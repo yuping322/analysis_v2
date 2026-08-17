@@ -23,7 +23,6 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
@@ -148,15 +147,15 @@ def load_factors_dateby_date(
 
             # Only check parquet files that contain our factors
             candidates: dict[str, list[str]] = {}
-            remaining = [f for f in factors if f not in factor_data.get("", {}) 
+            remaining = [f for f in factors if f not in factor_data.get("", {})
                          or date_str not in factor_data[f]]
-            
+
             # Actually, let's check all files that might have our factors
             for pfile_path in date_dir.glob("*.parquet"):
                 pname = pfile_path.name
                 if pname in pmap:
                     candidates[pfile_path] = pmap[pname]
-            
+
             if not candidates:
                 continue
 
@@ -204,8 +203,9 @@ def evaluate_factors(
     min_dates: int = 20,
 ) -> dict[str, dict[str, dict]]:
     """Build panels and compute IC for each factor."""
-    from analysis_v2.core.ic_core import cross_sectional_ic
     from analysis_v2.evaluation.unified.evaluator import FactorEval
+
+    from analysis_v2.core.ic_core import cross_sectional_ic
 
     results: dict[str, dict[str, dict]] = {}
     fwd_dates = {}

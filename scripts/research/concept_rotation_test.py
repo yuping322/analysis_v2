@@ -12,7 +12,12 @@ Output:
 """
 from __future__ import annotations
 
-import importlib.util, json, subprocess, sys, time, warnings
+import importlib.util
+import json
+import subprocess
+import sys
+import time
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,7 +25,9 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.market_impact import compute_turnover_cost, estimate_capacity
+from analysis_v2.backtesting.market_impact import (
+    compute_turnover_cost,
+)
 from analysis_v2.core import FactorCache
 from analysis_v2.data.concept_industry_mapping import load_concept_industry_mapping
 from analysis_v2.data.concept_loader import load_concept_board_mapping
@@ -38,8 +45,11 @@ OUT_ROOT = Path("data_cache/temp/research")
 RESEARCH_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "research" / "industry_rotation_research"
 sys.path.insert(0, str(Path(__file__).parent.parent / "docs" / "research" / "industry_rotation_research"))
 from industry_multi_factor_ic import (  # noqa: E402
-    compute_davol, compute_momentum_sharpe,
-    load_industry_daily_l1, load_prosperity_l1, zscore_cross_section,
+    compute_davol,
+    compute_momentum_sharpe,
+    load_industry_daily_l1,
+    load_prosperity_l1,
+    zscore_cross_section,
 )
 
 _v2_path = RESEARCH_DIR / "01_industry_rotation_v2.py"
@@ -166,7 +176,7 @@ def backtest_with_ac_costs(
 
             n_stocks = len(new_pos)
             ew = 1.0 / n_stocks if n_stocks > 0 else 0.0
-            new_weights = {s: ew for s in new_pos}
+            new_weights = dict.fromkeys(new_pos, ew)
 
             # Compute AC transaction cost for this rebalance
             if prev_pos and dt in close_stock.index and dt in adv20.index and dt in daily_vol.index:

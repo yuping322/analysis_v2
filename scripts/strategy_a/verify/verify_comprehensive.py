@@ -20,7 +20,6 @@ import time
 import warnings
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
@@ -29,6 +28,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import importlib
+
 importlib.import_module("analysis_v2.factors.strategy_a")
 importlib.import_module("analysis_v2.factors.strategy_a_novel")
 from analysis_v2.factors.base import FactorRegistry
@@ -184,7 +184,7 @@ def verify_defense_factors(start_date: str = "2026-03-01", end_date: str = "2026
 
 def verify_novel_factors(start_date: str = "2026-03-01", end_date: str = "2026-06-01") -> list[dict]:
     print(f"\n{'='*72}")
-    print(f"  Novel Factors — Batch Verification")
+    print("  Novel Factors — Batch Verification")
     print(f"  Range: {start_date} -> {end_date}")
     print(f"{'='*72}")
 

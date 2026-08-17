@@ -7,11 +7,11 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
@@ -21,7 +21,6 @@ import pandas as pd
 # Add QuantGPT to path for analyzer import
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "QuantGPT"))
 
-from analyzer.metrics import calc_metrics, compute_dsr, dsr_deflated_sharpe
 from analyzer.config import CJK_FONTS
 
 # CJK font setup
@@ -83,7 +82,7 @@ def plot_equity_and_drawdown(returns, output_dir):
     plt.tight_layout()
     fig.savefig(output_dir / "chart01_equity_drawdown.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ chart01_equity_drawdown.png")
+    print("  ✓ chart01_equity_drawdown.png")
 
 
 def plot_yearly_returns(returns, output_dir):
@@ -121,7 +120,7 @@ def plot_yearly_returns(returns, output_dir):
     plt.tight_layout()
     fig.savefig(output_dir / "chart02_yearly_returns.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ chart02_yearly_returns.png")
+    print("  ✓ chart02_yearly_returns.png")
 
 
 def plot_ic_timeseries(ic, output_dir):
@@ -143,7 +142,7 @@ def plot_ic_timeseries(ic, output_dir):
     plt.tight_layout()
     fig.savefig(output_dir / "chart03_ic_timeseries.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ chart03_ic_timeseries.png")
+    print("  ✓ chart03_ic_timeseries.png")
 
 
 def plot_rolling_performance(returns, output_dir):
@@ -173,7 +172,7 @@ def plot_rolling_performance(returns, output_dir):
     plt.tight_layout()
     fig.savefig(output_dir / "chart04_rolling_performance.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ chart04_rolling_performance.png")
+    print("  ✓ chart04_rolling_performance.png")
 
 
 def plot_monthly_heatmap(returns, output_dir):
@@ -210,7 +209,7 @@ def plot_monthly_heatmap(returns, output_dir):
     plt.tight_layout()
     fig.savefig(output_dir / "chart05_monthly_heatmap.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ chart05_monthly_heatmap.png")
+    print("  ✓ chart05_monthly_heatmap.png")
 
 
 def plot_excess_returns(returns, output_dir):
@@ -240,7 +239,7 @@ def plot_excess_returns(returns, output_dir):
     plt.tight_layout()
     fig.savefig(output_dir / "chart06_excess_returns.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ chart06_excess_returns.png")
+    print("  ✓ chart06_excess_returns.png")
 
 
 def plot_dashboard(returns, ic, summary, output_dir):
@@ -363,7 +362,7 @@ IC 周数: {summary['ic_weeks']}"""
                  fontsize=14, fontweight="bold", y=0.98)
     fig.savefig(output_dir / "chart07_dashboard.png", dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"  ✓ chart07_dashboard.png")
+    print("  ✓ chart07_dashboard.png")
 
 
 def main():
@@ -371,10 +370,10 @@ def main():
     returns, ic, summary = load_data()
 
     s = returns["top50"].dropna()
-    print(f"\n数据概览:")
+    print("\n数据概览:")
     print(f"  Top-50: {len(s)}周, {s.index[0].date()} → {s.index[-1].date()}")
     print(f"  IC: {len(ic)}周, 均值={ic['ic'].mean():.4f}")
-    print(f"\n生成图表...")
+    print("\n生成图表...")
 
     plot_equity_and_drawdown(returns, OUTPUT_DIR)
     plot_yearly_returns(returns, OUTPUT_DIR)

@@ -72,8 +72,6 @@ def _get_existing_columns(date_dir: str) -> set:
 
 def _merge_cols_into_stable(date_dir: str, stable_date_dir: str):
     """将 backfill 算出的新列合并到主目录（只追加不覆盖）。"""
-    import pyarrow.parquet as pq
-    import pyarrow as pa
     import pandas as pd
 
     if not os.path.isdir(date_dir):
@@ -127,8 +125,7 @@ def run_backfill(start_date: str, end_date: str,
         cur = start
         while cur < end:
             wn = cur + pd.DateOffset(months=window_months)
-            if wn > end:
-                wn = end
+            wn = min(wn, end)
             windows.append((cur.strftime("%Y-%m-%d"), (wn - pd.Timedelta(days=1)).strftime("%Y-%m-%d")))
             cur = wn + pd.Timedelta(days=1)
     else:

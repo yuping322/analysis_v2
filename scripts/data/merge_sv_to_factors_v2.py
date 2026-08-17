@@ -12,12 +12,10 @@ from __future__ import annotations
 import argparse
 import logging
 import shutil
-import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -72,7 +70,7 @@ def merge_one_date(date_str: str, dry_run: bool = False):
         if not sv_fp.exists():
             return (date_str, -1, "no sv file")
 
-        # Read factor file 
+        # Read factor file
         ff_pf = pq.ParquetFile(str(factor_fp))
         ff = ff_pf.read().to_pandas()
         ff = ff.set_index("symbol")

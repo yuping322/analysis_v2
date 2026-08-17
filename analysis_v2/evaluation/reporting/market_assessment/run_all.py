@@ -73,7 +73,7 @@ def _run_factor_availability(
     end_date: str = "2026-07-01",
 ) -> dict:
     """只输出因子可用性，不计算维度收益。"""
-    from .factor_loader import summarize_availability, get_preset
+    from .factor_loader import get_preset, summarize_availability
 
     if isinstance(preset, str):
         dims = get_preset(preset)

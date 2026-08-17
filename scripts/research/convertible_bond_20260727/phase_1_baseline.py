@@ -4,7 +4,6 @@
 """
 from __future__ import annotations
 
-import logging
 import sys
 from pathlib import Path
 from typing import Any
@@ -13,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _shared import RunContext, setup_logging, ROOT
+from _shared import ROOT, RunContext, setup_logging
 
 CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
 
@@ -97,8 +96,8 @@ def walk_forward_backtest(
         "annual_return": ann_ret,
         "sharpe_gross": sharpe,
         "max_drawdown": max_dd,
-        "n_dates": int(len(port_rets)),
-        "n_rebalances": int(len(rebal_dates)),
+        "n_dates": len(port_rets),
+        "n_rebalances": len(rebal_dates),
         "ic_mean": stats.get("mean_ic", 0.0),
         "ic_ir": stats.get("ir", 0.0),
         "ic_t_stat": stats.get("t_stat", 0.0),

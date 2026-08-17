@@ -11,7 +11,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-
 # ══ Simple volatility-based impact (backward-compatible) ══
 
 
@@ -183,9 +182,9 @@ def estimate_capacity(
 
 
 __all__ = [
-    "estimate_market_impact",
-    "estimate_market_impact_series",
     "almgren_chriss_impact_bps",
     "compute_turnover_cost",
     "estimate_capacity",
+    "estimate_market_impact",
+    "estimate_market_impact_series",
 ]

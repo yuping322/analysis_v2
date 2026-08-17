@@ -321,7 +321,7 @@ def compute_chip_panels(
     panels = {"chip_asr": {}, "chip_cyqk_c": {}, "chip_ckdw": {}, "chip_prp": {}}
 
     if daily is not None and not daily.empty and "symbol" in daily.columns:
-        iter_sym = symbols if symbols else sorted(daily["symbol"].unique())
+        iter_sym = symbols or sorted(daily["symbol"].unique())
         for sym in iter_sym:
             sub = daily[daily["symbol"] == sym].sort_values("date")
             if sub.empty:
@@ -335,7 +335,7 @@ def compute_chip_panels(
             for k, arr in p.items():
                 panels[f"chip_{k}"][sym] = pd.Series(arr, index=idx)
     elif isinstance(close, pd.DataFrame) and not close.empty:
-        iter_sym = symbols if symbols else list(close.columns)
+        iter_sym = symbols or list(close.columns)
         for sym in iter_sym:
             if sym not in close.columns:
                 continue
@@ -367,7 +367,6 @@ class ChipBatch:
 #   chip_cost_depth    5d IC=-0.060  10d IC=-0.091   (negative signal)
 #   chip_vwap_gap_20d  5d IC=+0.071   (N=6 only)
 
-import numpy as np  # noqa: E402 (already imported, safe)
 
 @FactorRegistry.register("chip_cost_depth", aliases=["CHIP_COST_DEPTH"])
 class ChipCostDepthFactor(FactorBase):

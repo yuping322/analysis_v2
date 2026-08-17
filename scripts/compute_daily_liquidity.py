@@ -4,9 +4,11 @@
 Output: data_cache/market_data/daily/etf_hist_liquidity.parquet
   Columns: etf_code, adv_wan_daily (万元), avg_volume, avg_close
 """
-import os, sys
+import os
+import sys
+
 import pandas as pd
-import numpy as np
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 DATA_DIR = 'data_cache/market_data/daily/etf_hist'
@@ -14,7 +16,7 @@ OUTPUT = 'data_cache/market_data/daily/etf_hist_liquidity.parquet'
 
 def main():
     print(f"Scanning daily hist partitions in {DATA_DIR}...")
-    
+
     # Read all daily hist data
     daily_files = sorted([
         os.path.join(DATA_DIR, d, 'data.parquet')
@@ -63,14 +65,14 @@ def main():
         spot_lookup = spot.set_index('code')['adv_wan_spot'].to_dict()
         liquidity['adv_wan_spot'] = liquidity['etf_code'].map(
             lambda c: spot_lookup.get(c[:6], 0))
-        
+
         # Compare
         zero_spot = liquidity[liquidity['adv_wan_spot'] == 0]
         print(f"\nCodes with spot=0 but daily_hist>0: {len(zero_spot[zero_spot['adv_wan_daily'] > 0])}")
-        
+
         # Show some examples
         examples = zero_spot[zero_spot['adv_wan_daily'] > 100].sort_values('adv_wan_daily', ascending=False).head(10)
-        print(f"Top 10 by daily hist liquidity (where spot=0):")
+        print("Top 10 by daily hist liquidity (where spot=0):")
         for _, r in examples.iterrows():
             print(f"  {r['etf_code']}: daily_hist adv={r['adv_wan_daily']:.0f}万, spot={r['adv_wan_spot']:.0f}万, {r['n_days']} days")
 

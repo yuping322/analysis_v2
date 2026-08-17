@@ -229,8 +229,7 @@ class QPOptimizerComponent(ComponentBase):
             max_turnover=max_turnover,
         )
 
-    def __call__(self, ctx: "Context") -> pd.DataFrame:
-        from analysis_v2.ml.platform.protocols.context import Context
+    def __call__(self, ctx: Context) -> pd.DataFrame:
 
         alpha: pd.Series = ctx.panel("alpha_panel").iloc[:, 0]
         tradable: pd.Series = ctx.panel("tradable_panel").iloc[:, 0]

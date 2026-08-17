@@ -2,8 +2,12 @@
 """全量 129 策略统一口径对比。"""
 from __future__ import annotations
 
-import json, logging, re, sys, time, warnings
-from datetime import datetime
+import json
+import logging
+import re
+import sys
+import time
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +32,7 @@ OUT_DIR = PROJ / "data_cache/temp/research/unified_full_comparison"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # 股票池推断
-POOL_PAT = {k: re.compile(v, re.I) for k, v in {
+POOL_PAT = {k: re.compile(v, re.IGNORECASE) for k, v in {
     "csi1000": r"csi1000|zz1000|中证1000",
     "csi500": r"csi500|zz500|中证500",
     "hs300": r"hs300|沪深300|000300",

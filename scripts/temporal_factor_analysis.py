@@ -10,15 +10,13 @@ Usage:
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr, norm
+from scipy.stats import norm, spearmanr
 
 # ── 确保能导入项目模块 ──────────────────────────────────────────
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -493,7 +491,7 @@ def main():
     print("=" * 60)
     print("因子时序增强分析")
     print("=" * 60)
-    print(f"\n[Step 0] 加载数据...")
+    print("\n[Step 0] 加载数据...")
     df = load_all_data(data_dir)
     factors = get_valid_factor_names(df)
     print(f"  股票: {df['instrument'].nunique()}")
@@ -501,25 +499,25 @@ def main():
     print(f"  因子: {len(factors)}")
 
     # Step 1: 计算日频 IC
-    print(f"\n[Step 1] 计算日频 Spearman Rank IC...")
+    print("\n[Step 1] 计算日频 Spearman Rank IC...")
     ic_df = compute_daily_ic(df, factors)
     print(f"  IC 数据: {len(ic_df)} 条")
 
     # Step 2: 滚动 IC 均线
-    print(f"\n[Step 2] 计算 IC 均线 (40/60/120)...")
+    print("\n[Step 2] 计算 IC 均线 (40/60/120)...")
     ic_df = compute_rolling_ic_mean(ic_df, [40, 60, 120])
 
     # Step 3: 历史上下界
-    print(f"\n[Step 3] 计算历史上下界 (120天窗口, 5%/95% 分位)...")
+    print("\n[Step 3] 计算历史上下界 (120天窗口, 5%/95% 分位)...")
     ic_df = compute_historical_bounds(ic_df)
 
     # Step 4: 短周期改善检测（在 40 日均线上）
-    print(f"\n[Step 4] 短周期改善检测...")
+    print("\n[Step 4] 短周期改善检测...")
     ic_df = compute_improvement(ic_df, "ic_ma40")
     ic_df = compute_signal(ic_df)
 
     # ── 构建最新结果 ──
-    print(f"\n构建最新结果矩阵...")
+    print("\n构建最新结果矩阵...")
     latest = get_latest_result(ic_df)
     factor_data = build_factor_data(ic_df)
 
@@ -612,12 +610,12 @@ def main():
     print(f"\n✓ 完成! 耗时 {elapsed:.1f}s")
     print(f"  报告: {report_path}")
     print(f"\n信号分布: {summary['signal_counts']}")
-    print(f"\nTop 5 因子:")
+    print("\nTop 5 因子:")
     for r in summary["top5"]:
         print(f"  {r['factor']:30s}  score={r['composite_score']:.1f}  "
               f"signal={r['signal']:10s}  IC_20d={r['ic_20d']:.4f}  pos={r['position_pct']}%")
     if summary["reversal_candidates"]:
-        print(f"\n反转信号因子 (位置<20% + 有改善):")
+        print("\n反转信号因子 (位置<20% + 有改善):")
         for r in summary["reversal_candidates"]:
             print(f"  {r['factor']:30s}  pos={r['position_pct']:.0f}%  "
                   f"signal={r['signal']:10s}  score={r['composite_score']:.1f}")

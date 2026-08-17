@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """样本外验证: Train 2022-2023, Test 2024-2026. 推荐策略是否 collapse?"""
 from __future__ import annotations
-import json, time, warnings, sys
-from pathlib import Path
+
+import json
+import time
+import warnings
 from collections import OrderedDict
-import duckdb, numpy as np, pandas as pd
+from pathlib import Path
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 TRAIN = ("2022-01-01", "2023-12-31")
@@ -376,7 +383,7 @@ def main():
     years_list=[2024,2025,2026]
     print(f"\n{'─'*110}")
     hdr=f"{'Strategy':<26}"
-    for y in years_list: hdr+=f" {str(y):>8}"
+    for y in years_list: hdr+=f" {y!s:>8}"
     print(f"{'OOS 逐年收益':^110}")
     print(hdr); print("-"*len(hdr))
     for label in strategies:

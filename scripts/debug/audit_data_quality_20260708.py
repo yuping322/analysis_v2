@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 import sys
 import traceback
 from collections import Counter
@@ -70,8 +69,8 @@ DTYPE_ALIASES = {
     "uint16": {"uint16", "uint16()", "uint16 unsigned"},
     "uint32": {"uint32", "uint32()", "uint32 unsigned"},
     "uint64": {"uint64", "uint64()", "uint64 unsigned"},
-    "float32": {"float", "float32", "float32()", "float"},
-    "float64": {"double", "float64", "float64()", "double"},
+    "float32": {"float", "float32", "float32()"},
+    "float64": {"double", "float64", "float64()"},
     "bool": {"bool", "boolean"},
 }
 
@@ -317,11 +316,10 @@ def scan_table(
             full_scan = name in KNOWN_DRIFT_TABLES
             if full_scan:
                 scan_parts = all_parts
+            elif len(all_parts) <= 40:
+                scan_parts = all_parts
             else:
-                if len(all_parts) <= 40:
-                    scan_parts = all_parts
-                else:
-                    scan_parts = all_parts[:20] + all_parts[-20:]
+                scan_parts = all_parts[:20] + all_parts[-20:]
 
             # per-partition column set tracker
             colset_by_part: dict[str, set[str]] = {}
@@ -418,7 +416,6 @@ def scan_table(
                             try:
                                 t = pq.read_table(files[0], columns=pk_check_cols)
                                 if t.num_rows > 0:
-                                    import pyarrow as pa
                                     pk_t = t.select(pk_check_cols)
                                     n = pk_t.num_rows
                                     unique_n = pk_t.groupby(pk_check_cols).aggregate([]).num_rows
@@ -516,8 +513,7 @@ def scan_table(
             # worth -10 points. We'll interpret accordingly.
             if pb and report.partitions > 0 and not partition_col_in_file:
                 report.health_score -= 10
-                if report.health_score < 0:
-                    report.health_score = 0
+                report.health_score = max(report.health_score, 0)
                 # update status border after applying
                 if report.health_status != "ERROR":
                     if report.health_score >= 95:
@@ -614,13 +610,12 @@ def write_markdown(rows: list[TableReport], drifts: list[Drift], all_tables: lis
     ]
     with open(MD_PATH, "w") as f:
         f.write("# Data Quality Audit Report (Phase 1)\n\n")
-        f.write(f"- Audit date: 2026-07-08\n")
+        f.write("- Audit date: 2026-07-08\n")
         f.write(f"- Tables scanned: {len(rows)} / {len(all_tables)} registered\n")
         f.write(f"- Total drifts recorded: **{len(drifts)}**\n\n")
         f.write("## Health status summary\n\n")
         f.write("| Status | Count |\n|---|---|\n")
-        for s in ["OK", "WARN", "BAD", "CRIT", "ERROR"]:
-            f.write(f"| {s} | {by_loc.get(s, 0)} |\n")
+        f.writelines(f"| {s} | {by_loc.get(s, 0)} |\n" for s in ["OK", "WARN", "BAD", "CRIT", "ERROR"])
         f.write("\n## Worst 20 tables (by health_score)\n\n")
         top = sorted(rows, key=lambda r: r.health_score)[:20]
         f.write("| table | storage_layer | health | cols (actual/schema) | missing | extra | dtype | pk_dup | drift | error |\n")
@@ -639,8 +634,7 @@ def write_markdown(rows: list[TableReport], drifts: list[Drift], all_tables: lis
         f.write("\n## Drifts counts per table (top 20)\n\n")
         drift_counter = Counter(d.table for d in drifts)
         f.write("| table | drifts |\n|---|---|\n")
-        for t, c in drift_counter.most_common(20):
-            f.write(f"| {t} | {c} |\n")
+        f.writelines(f"| {t} | {c} |\n" for t, c in drift_counter.most_common(20))
 
 
 def print_summary(rows: list[TableReport], md_path: Path) -> None:

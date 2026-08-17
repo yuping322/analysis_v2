@@ -22,7 +22,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import pandas as pd
-
 from analysis_v2.schemas.quarterly import (
     FINANCE_INDICATORS,
     FINANCIAL_BALANCE,

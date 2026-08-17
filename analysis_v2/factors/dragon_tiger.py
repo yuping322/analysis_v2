@@ -84,7 +84,7 @@ def _load_dt_detail_panel(
     for p in paths:
         date_str = os.path.basename(os.path.dirname(p))
         try:
-            dt = pd.Timestamp(date_str[len("date="):] if date_str.startswith("date=") else date_str)
+            dt = pd.Timestamp(date_str.removeprefix("date="))
         except (ValueError, KeyError):
             continue
         if dt < pd.Timestamp(start_date) or dt > pd.Timestamp(end_date):
@@ -118,7 +118,7 @@ def _load_dt_agg_panel(
     for p in paths:
         date_str = os.path.basename(os.path.dirname(p))
         try:
-            dt = pd.Timestamp(date_str[len("date="):] if date_str.startswith("date=") else date_str)
+            dt = pd.Timestamp(date_str.removeprefix("date="))
         except (ValueError, KeyError):
             continue
         if dt < pd.Timestamp(start_date) or dt > pd.Timestamp(end_date):
@@ -412,9 +412,9 @@ class DtInstConcentrationFactor(FactorBase):
 
 
 __all__ = [
-    "DtInstNetFactor",
-    "DtInstNetAggFactor",
-    "DtRetailNetFactor",
     "DtFollowInstFactor",
     "DtInstConcentrationFactor",
+    "DtInstNetAggFactor",
+    "DtInstNetFactor",
+    "DtRetailNetFactor",
 ]

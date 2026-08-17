@@ -63,7 +63,7 @@ def probe_tushare(token_ok: bool, end_date: str, logger) -> dict:
             out["available"] = True
             out["fields"]["cb_basic"] = list(df_list.columns)
             out["sample"]["cb_basic"] = _to_records(df_list, 3)
-            out["n_listed"] = int(len(df_list))
+            out["n_listed"] = len(df_list)
             if "list_date" in df_list.columns:
                 ld = pd.to_datetime(df_list["list_date"], errors="coerce").dropna()
                 if not ld.empty:
@@ -87,7 +87,7 @@ def probe_tushare(token_ok: bool, end_date: str, logger) -> dict:
             else:
                 out["fields"]["cb_daily"] = list(df_hist.columns)
                 out["sample"]["cb_daily"] = _to_records(df_hist, 3)
-                out["n_cb_daily_rows"] = int(len(df_hist))
+                out["n_cb_daily_rows"] = len(df_hist)
                 if "trade_date" in df_hist.columns:
                     dates = pd.to_datetime(df_hist["trade_date"]).sort_values()
                     out["cb_daily_date_range"] = [str(dates.iloc[0].date()), str(dates.iloc[-1].date())]
@@ -149,7 +149,7 @@ def probe_akshare(end_date: str, logger) -> dict:
         out["available"] = True
         out["fields"]["bond_cb_jsl"] = list(df_list.columns)
         out["sample"]["bond_cb_jsl"] = _to_records(df_list, 3)
-        out["n_listed"] = int(len(df_list))
+        out["n_listed"] = len(df_list)
         # 看是否含溢价率/转股价/正股价 (供自算)
         for col in df_list.columns:
             if any(k in col for k in ["溢价", "premium", "转股价", "正股", "现价", "发行"]):
@@ -298,7 +298,7 @@ def main() -> int:
         pass
     # 也允许 .env / config.py 配置; 此处做软检测, 缺则降级
     try:
-        from analysis_v2.core.config import _tushare_token  # noqa: F401
+        from analysis_v2.core.config import _tushare_token
         token_ok = token_ok or bool(_tushare_token())
     except Exception:
         pass

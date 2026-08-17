@@ -42,9 +42,8 @@ def build_universe() -> list[str]:
 
 def compute_chip_panels(symbols: list[str], end_date: str, logger) -> dict[str, pd.DataFrame]:
     """用 chip_distribution.compute_chip_panels 跑 batch (输入 2D DataFrame)."""
-    from analysis_v2.factors.chip_distribution import compute_chip_panels
-
     from analysis_v2.core import FactorCache
+    from analysis_v2.factors.chip_distribution import compute_chip_panels
     cache = FactorCache()
     start = (pd.Timestamp(end_date) - pd.DateOffset(years=8)).strftime("%Y-%m-%d")
     panel = cache.load_market_panel(start, end_date)
@@ -171,8 +170,8 @@ def main() -> int:
         md = []
         md.append("# Phase A — 筹码分布 chip_* 重复度检查")
         md.append("")
-        md.append(f"- **方向**: 筹码分布 (ASR/CYQK_C/CKDW/PRP) — 代理版")
-        md.append(f"- **方案**: docs/research/bplus_unmined_directions_20260723.md §1.2")
+        md.append("- **方向**: 筹码分布 (ASR/CYQK_C/CKDW/PRP) — 代理版")
+        md.append("- **方案**: docs/research/bplus_unmined_directions_20260723.md §1.2")
         md.append(f"- **Universe**: {UNIVERSE} (n={len(symbols)})")
         md.append(f"- **Range**: {START} ~ {END}")
         md.append(f"- **Kill 阈值**: |Spearman| >= {KILL_RHO}")

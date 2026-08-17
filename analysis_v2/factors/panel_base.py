@@ -106,7 +106,7 @@ class PanelFactorBase(FactorBase):
                 symbols=list(symbols) if symbols else [],
                 **kwargs_panel,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning(
                 "PanelFactorBase %s: 构造 panel 失败 (%s) - 返回空 DataFrame",
                 type(self).__name__, exc,

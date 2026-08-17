@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """情绪周期真实数据验证 — 最终版. 只做SQL快的部分."""
 
-import json, logging, sys, time, uuid
+import json
+import logging
+import time
+import uuid
 from datetime import datetime
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
 from scipy import stats
 
 logger = logging.getLogger("sentiment_final")
@@ -186,7 +192,7 @@ def main():
     lines.append("\n## 3. Heuristic Regime IC (全量)")
     if len(ic_df) > 0:
         lines.append(f"\n共{len(ic_df)}天 (因子: 5日动量, 20日动量, 20日波动率)")
-        lines.append(f"对比: 原报告(9.4%阈值)全样本IC均值 -0.031~-0.044")
+        lines.append("对比: 原报告(9.4%阈值)全样本IC均值 -0.031~-0.044")
         lines.append("")
 
         for rg in sorted(ic_df["regime"].unique()):

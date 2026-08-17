@@ -59,8 +59,9 @@ def test_1a_no_shift_minus_one():
 
 def test_1b_make_factors_clean():
     """make_factors in fast_batch_evaluator uses clean returns."""
-    from analysis_v2.evaluation.statistics.fast_batch_evaluator import make_factors
     import inspect
+
+    from analysis_v2.evaluation.statistics.fast_batch_evaluator import make_factors
     src = inspect.getsource(make_factors)
     check("1b. make_factors no shift(-1)", "shift(-1)" not in src)
 

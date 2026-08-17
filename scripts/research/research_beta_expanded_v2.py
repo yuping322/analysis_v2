@@ -10,10 +10,16 @@
 """
 
 from __future__ import annotations
-import json, time, warnings, sys
-from pathlib import Path
+
+import json
+import time
+import warnings
 from collections import OrderedDict
-import numpy as np, pandas as pd
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 TS = time.strftime("%Y%m%d_%H%M%S")
@@ -388,7 +394,7 @@ def build_pit_lookup(pit_df):
 
 def get_pit_stocks(dt, lu, cols):
     d=dt.strftime("%Y-%m-%d") if hasattr(dt,"strftime") else str(dt)[:10]
-    for lookback in range(0,62):
+    for lookback in range(62):
         from datetime import timedelta
         if hasattr(dt,"strftime"):
             c=(dt-timedelta(days=lookback)).strftime("%Y-%m-%d")
@@ -452,7 +458,7 @@ def main():
     print(f"  ETF data: {ec.shape} | HS300: {len(hsc)} days")
 
     # Load HS300 PIT ──
-    pit_df=C.execute(f"""SELECT * FROM read_parquet('data_cache/market_data/snapshot/index_components/**/*.parquet',union_by_name=True)
+    pit_df=C.execute("""SELECT * FROM read_parquet('data_cache/market_data/snapshot/index_components/**/*.parquet',union_by_name=True)
         WHERE index_code='000300.SH'
     """).fetchdf()
     pit_df["date"]=pit_df["date"].astype(str)
@@ -597,7 +603,7 @@ def main():
     print(f"  Alpha panel: {alpha_scores.shape}")
 
     # ALPHA ONLY
-    print(f"\n  PureAlpha backtest...")
+    print("\n  PureAlpha backtest...")
     nav_alpha_is = run_alpha(sc.loc[ts:te], alpha_scores.loc[ts:te], pl, BROAD_TOP_N)
     nav_alpha_oos = run_alpha(sc.loc[vs:ve], alpha_scores.loc[vs:ve], pl, BROAD_TOP_N)
     bench_hs = hsc.loc[vs:ve]/hsc.loc[vs:ve].iloc[0]

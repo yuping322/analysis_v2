@@ -197,7 +197,7 @@ def compute_all_factors(panels: dict[str, Any]) -> dict[str, pd.DataFrame]:
     Returns a combined factor_panels dict suitable for compare_all().
     """
     _log_section("Step 1: Computing JQ factors (83)")
-    from analysis_v2.ml.platform.components.factors.jq_factors import (  # noqa: C0415
+    from analysis_v2.ml.platform.components.factors.jq_factors import (
         compute_jq_factor_panels,
     )
 
@@ -205,7 +205,7 @@ def compute_all_factors(panels: dict[str, Any]) -> dict[str, pd.DataFrame]:
     logger.info("  Computed %d JQ factors", len(jq_panels))
 
     _log_section("Step 2: Computing Strategy B factors (8)")
-    from analysis_v2.ml.platform.data.data_adapter import (  # noqa: C0415
+    from analysis_v2.ml.platform.data.data_adapter import (
         compute_all_factors_b,
     )
 
@@ -213,7 +213,7 @@ def compute_all_factors(panels: dict[str, Any]) -> dict[str, pd.DataFrame]:
     logger.info("  Computed %d Strategy B factors", len(sb_panels))
 
     _log_section("Step 2.5: Computing Baseline factors + Prod stubs")
-    from analysis_v2.ml.platform.components.factors.baseline_factors import (  # noqa: C0415
+    from analysis_v2.ml.platform.components.factors.baseline_factors import (
         compute_baseline_factor_panels,
     )
 
@@ -249,14 +249,15 @@ def run_full_comparison(
     Returns:
         (results_dict, flattened_df) from compare_all().
     """
-    from analysis_v2.ml.platform.components.strategy.comparison import (  # noqa: C0415
+    from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+        ALL_STRATEGIES,
+        BT_PERIODS,
+    )
+
+    from analysis_v2.ml.platform.components.strategy.comparison import (
         compare_all,
         print_summary,
         results_to_dataframe,
-    )
-    from analysis_v2.ml.platform.components.strategy.strategy_registry import (  # noqa: C0415
-        ALL_STRATEGIES,
-        BT_PERIODS,
     )
 
     # Phase 1: Compute all factors
@@ -310,7 +311,7 @@ def run_full_comparison(
     # Phase 3: Print summary
     _log_section("Step 5: Results Summary")
     print_summary(results, ALL_STRATEGIES, metric="total_return", rebalance="10d")
-    print("")
+    print()
     print_summary(results, ALL_STRATEGIES, metric="sharpe_ratio", rebalance="10d")
 
     _log_section("Step 6: Detailed Report Generation")
@@ -350,7 +351,7 @@ def main() -> None:
     with open(md_path, "w") as f:
         f.write("# JQ Strategy Comparison Report\n\n")
         f.write(f"- Generated: {datetime.now().isoformat()}\n")
-        f.write(f"- Strategies: 98 total (27 existing + 71 JQ)\n")
+        f.write("- Strategies: 98 total (27 existing + 71 JQ)\n")
         f.write(f"- Stocks: {N_STOCKS}, Days: {N_DATES}\n")
         f.write(f"- Top-K: {TOP_K}, Cost: {COST_BP}bp\n\n")
 

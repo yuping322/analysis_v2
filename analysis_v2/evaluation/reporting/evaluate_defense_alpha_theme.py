@@ -19,15 +19,15 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.evaluation.statistics.fast_batch_evaluator import (
+    _load_cached_factors,
+    fast_ic_eval,
     load_raw_data,
     make_factors,
-    fast_ic_eval,
-    _load_cached_factors,
 )
 
 logger = logging.getLogger("factor_pool_ext")
-from analysis_v2.factors.portfolio_dividend import build_dividend_ttm_panel
 from analysis_v2.core.factor_cache import FactorCache
+from analysis_v2.factors.portfolio_dividend import build_dividend_ttm_panel
 
 
 def safe_div(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
@@ -79,7 +79,7 @@ def _load_event_panel(
     for date_str, df in panels.items():
         if df is None or df.empty:
             continue
-        cols = ["symbol"] + (extra_cols if extra_cols else [target_col])
+        cols = ["symbol"] + (extra_cols or [target_col])
         avail = [c for c in cols if c in df.columns and c != "date"]
         if not avail:
             continue
@@ -489,7 +489,7 @@ def add_defense_composite(panels: dict) -> dict:
         c_mean = composite.mean(axis=1)
         c_std = composite.std(axis=1).replace(0, np.nan)
         panels["defense_composite_z"] = composite.sub(c_mean, axis=0).div(c_std, axis=0)
-        logger.info(f"[Defense] Composite built from {len(sub_means)} dimensions: " +
+        logger.info(f"[Defense] Composite built from {len(sub_means)} dimensions: "
                     f"quality={len(q_cols)}, value={len(v_cols)}, lowvol={len(lv_cols)}, dividend={len(d_cols)}")
     return panels
 
@@ -931,8 +931,6 @@ def add_macro_factors(panels, cache_dir, start_date, end_date, rets):
 def add_growth_composite(panels: dict) -> dict:
     """Build Growth Composite from yoy_* factors (from cached financial parquet)."""
     # Try loading yoy data directly from financial parquet (cached concat loses them)
-    import glob
-    from pathlib import Path
     cache_dir = "data_cache"
     _c_key = "__growth_rebuilt"
     if panels.get(_c_key):
@@ -1041,7 +1039,7 @@ def add_macro_composite(panels: dict) -> dict:
         ranked_parts.append(-panels[k].rank(axis=1, pct=True))
 
     if len(ranked_parts) == 0:
-        logger.info(f"  [Macro] No macro factors available, skip composite")
+        logger.info("  [Macro] No macro factors available, skip composite")
         return panels
 
     with warnings.catch_warnings():
@@ -1204,7 +1202,7 @@ def add_sector_industry_factors(panels, cache_dir, c, rets, start_date="2026-01-
     """
     import time
     t0 = time.time()
-    
+
     logger.info("[Industry] Adding industry factors from industry_meta...")
 
     meta_path = Path(cache_dir) / "market_data" / "meta" / "industry"
@@ -1344,12 +1342,12 @@ def build_sector_report(
     # Ensure rets_conc index matches rets index type
     if rets_conc is not None and not isinstance(rets_conc.index, type(rets.index)):
         rets_conc.index = pd.to_datetime(rets_conc.index)
-    
+
     window_end = pd.to_datetime(rets.index[-1])
     window_start = window_end - pd.Timedelta(days=30)
     dates_mask = pd.to_datetime(rets.index) >= window_start
     dates = rets.index[dates_mask]
-    
+
     rows = []
     for d_idx, d in enumerate(dates):
         d_str = str(d)[:10]
@@ -1388,7 +1386,7 @@ def build_sector_report(
                     ret_wins[w] = cum_ret.mean() if len(cum_ret.dropna()) > 0 else None
                 else:
                     ret_wins[w] = None
-                
+
 
             row = {"date": d_str, "industry": ind, "n_stocks": n_stocks, "avg_return": avg_ret}
             for w_ret, val in ret_wins.items():
@@ -1469,7 +1467,7 @@ def evaluate_new_factors(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
-    
+
     # Compute warmup start for rolling window initialization
     from pandas import Timestamp
     eval_start_ts = Timestamp(start_date)
@@ -1521,7 +1519,7 @@ def evaluate_new_factors(
                 .sort_index().astype(float)
                 .pipe(lambda x: x.set_index(pd.to_datetime(x.index)))
             )
-        
+
         val_pivot = _val_pivot("pe_ratio")
         val_pivot = val_pivot.reindex(index=rets.index, columns=rets.columns)
 
@@ -1891,7 +1889,7 @@ def evaluate_new_factors(
     logger.info(f"Total time: {elapsed:.1f}s")
 
     print(f"\n{'='*70}")
-    print(f"  18D FACTOR SYSTEM EVALUATION SUMMARY")
+    print("  18D FACTOR SYSTEM EVALUATION SUMMARY")
     print(f"  Period: {start_date} → {end_date}")
     print(f"  Total factors evaluated: {len(result)}")
     print(f"  Categories: {result['category'].value_counts().to_dict()}")
@@ -1921,12 +1919,12 @@ if __name__ == "__main__":
         format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
     )
     result = evaluate_new_factors()
-    print(f"\nDone. Top 20 factors by score:")
+    print("\nDone. Top 20 factors by score:")
     print(result.head(20)[["factor", "category", "ic_mean",
                             "ic_ir", "score"]].to_string())
 
     # Per-category summary
-    print(f"\n--- Per-Category Summary ---")
+    print("\n--- Per-Category Summary ---")
     cat_summary = result.groupby("category").agg(
         n_factors=("factor", "count"),
         mean_ic=("ic_mean", "mean"),

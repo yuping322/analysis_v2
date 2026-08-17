@@ -30,10 +30,10 @@ import time
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
-from analysis_v2.core.cli_output import header, subheader, print_table, summary
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.core.cli_output import header, print_table, subheader, summary
 
 START = "2024-01-01"
 END = "2026-06-01"
@@ -189,8 +189,8 @@ def main() -> None:
         best_s = state_agg.idxmax()
         by_state.append({
             "状态": label,
-            f"最佳阈值": f"{best_s:.0%}",
-            f"IC": f"{state_agg[best_s]:.5f}",
+            "最佳阈值": f"{best_s:.0%}",
+            "IC": f"{state_agg[best_s]:.5f}",
             f"总体最佳({best_t:.0%})IC": f"{state_agg[best_t]:.5f}",
             "Δ": f"{state_agg[best_s] - state_agg[best_t]:+.5f}",
         })
@@ -234,12 +234,12 @@ def main() -> None:
         low_best = df.groupby("threshold")["ic_low_vol"].mean().idxmax()
         if high_best != low_best:
             print(f"\n  高波动最佳: {high_best:.0%}  vs  低波动最佳: {low_best:.0%}")
-            print(f"  → 建议使用自适应阈值 (根据波动率切换)")
+            print("  → 建议使用自适应阈值 (根据波动率切换)")
         else:
             print(f"\n  高/低波动最佳阈值一致: {high_best:.0%}")
             print(f"  → 建议使用固定阈值 {high_best:.0%}")
 
-    print(f"\n  最佳阈值拐点分析:")
+    print("\n  最佳阈值拐点分析:")
     for i, t in enumerate(THRESHOLDS):
         ic_val = best_threshold_overall[t]
         print(f"    {t:.0%}: IC={ic_val:.5f}")

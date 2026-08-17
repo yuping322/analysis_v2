@@ -17,11 +17,18 @@ import warnings
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from sklearn.linear_model import LinearRegression
 
 from analysis_v2.core import FactorCache
-from analysis_v2.core.cli_output import header, subheader, print_table, summary, done, kv
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.core.cli_output import (
+    done,
+    header,
+    kv,
+    print_table,
+    subheader,
+    summary,
+)
 
 warnings.filterwarnings("ignore")
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")

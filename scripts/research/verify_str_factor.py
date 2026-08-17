@@ -18,9 +18,9 @@ from itertools import product
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
 logger = logging.getLogger("verify_str")

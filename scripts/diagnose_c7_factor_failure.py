@@ -15,8 +15,8 @@ Usage:
 from __future__ import annotations
 
 import logging
-import time
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -135,7 +135,7 @@ def detect_regime_v1(index_close: pd.Series, min_len=65) -> str:
     recent_ret = index_close.iloc[-1] / index_close.iloc[-21] - 1 if len(index_close) >= 21 else 0
     if current_er > 0.3 and recent_ret > 0.02:
         return "QUIET_UP"
-    elif current_er > 0.3 and recent_ret < -0.02:
+    if current_er > 0.3 and recent_ret < -0.02:
         return "BEAR" if is_high_vol else "BEAR"
     if is_high_vol:
         return "HIGH_VOL"
@@ -158,7 +158,7 @@ def main():
     logger.info("Loading C7 factors + market data...")
     panels, ohlcv = load_all()
     logger.info("Loaded %d/%d factors, close has %d dates x %d stocks",
-                len(panels), len(C7_FACTORS,),
+                len(panels), len(C7_FACTORS),
                 ohlcv["close"].shape[0], ohlcv["close"].shape[1])
 
     close = ohlcv["close"]

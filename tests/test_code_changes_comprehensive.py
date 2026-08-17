@@ -75,7 +75,7 @@ class TestResearchDuckDBPanel:
         src = (pathlib.Path("analysis_v2/cli_commands/research.py")).read_text()
         # Find _cmd_mine_eval_internal section
         start = src.find("def _cmd_mine_eval_internal")
-        end = src.find("# ── 3.", start) 
+        end = src.find("# ── 3.", start)
         func_src = src[start:end] if end > start else src[start:start + 5000]
         # Check it uses rng = np.random.default_rng(42)
         assert "default_rng(42)" in func_src or "rng = np.random.default_rng(42)"

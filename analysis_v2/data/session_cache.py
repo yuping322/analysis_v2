@@ -22,6 +22,9 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from analysis_v2.schemas import TABLES as _TABLES
+from analysis_v2.schemas import build_method_table_map
+
 from ..core.config import CACHE_DIR
 from ..core.fin_cache import (
     _df_key,
@@ -32,8 +35,6 @@ from ..core.fin_cache import (
 from ..core.fin_cache import (
     clear as _clear_fin_cache,
 )
-from analysis_v2.schemas import TABLES as _TABLES
-from analysis_v2.schemas import build_method_table_map
 from ..core.store import DuckDBEngine
 
 if TYPE_CHECKING:
@@ -421,7 +422,7 @@ class SessionDataSource:
             return
         for sym, grp in df.groupby("symbol", sort=False):
             processed = grp.reset_index(drop=True).set_index(
-                pd.to_datetime(grp["date"], )
+                pd.to_datetime(grp["date"] )
             )
             processed.index.name = None
             self._index_daily[str(sym).lower()] = processed
@@ -472,7 +473,7 @@ class SessionDataSource:
                 sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
                 if max_count is not None and len(sub_df) > max_count:
                     sub_df = sub_df.tail(max_count)
-                sub_df.index = pd.to_datetime(sub_df["date"], )
+                sub_df.index = pd.to_datetime(sub_df["date"] )
                 sub_df.index.name = None
                 self._daily[sym_str][str(adj_type).lower()] = sub_df
 
@@ -591,7 +592,7 @@ class SessionDataSource:
                     if not df.empty and "date" not in df.columns:
                         df = df.reset_index()
                     if not df.empty and "date" in df.columns:
-                        df["date"] = pd.to_datetime(df["date"], )
+                        df["date"] = pd.to_datetime(df["date"] )
                 # Only mark partition scan as failed when full scan also fails.
                 # If full scan succeeds, let future calls retry partition scan.
                 if df.empty:
@@ -818,11 +819,11 @@ class SessionDataSource:
                 for sym, g in df.groupby("symbol"):
                     if sort_val:
                         processed = g.sort_values(date_col).set_index(
-                            pd.to_datetime(g[date_col], )
+                            pd.to_datetime(g[date_col] )
                         )
                     else:
                         processed = g.set_index(
-                            pd.to_datetime(g[date_col], )
+                            pd.to_datetime(g[date_col] )
                         )
                     if name.startswith("financial_"):
                         processed = processed.sort_index()
@@ -995,7 +996,7 @@ class SessionDataSource:
                 )
                 for sym, g in df.groupby("symbol"):
                     processed = g.set_index(
-                        pd.to_datetime(g[table_info["date_col"]], )
+                        pd.to_datetime(g[table_info["date_col"]] )
                     )
                     if _should_lazy_cache(processed):
                         all_processed[str(sym).lower()] = processed
@@ -1268,7 +1269,7 @@ class SessionDataSource:
                     for adj_type, adj_group in group.groupby("adjust"):
                         sub_df = adj_group.reset_index(drop=True)
                         sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
-                        sub_df.index = pd.to_datetime(sub_df["date"], )
+                        sub_df.index = pd.to_datetime(sub_df["date"] )
                         sub_df.index.name = None
                         self._daily[sym_key][str(adj_type).lower()] = sub_df
                     if not self._daily[sym_key]:
@@ -1442,7 +1443,7 @@ class SessionDataSource:
             df = df.rename(columns={"ts_code": "symbol"})
             for sym, grp in df.groupby("symbol", sort=False):
                 processed = grp.reset_index(drop=True).set_index(
-                    pd.to_datetime(grp["date"], )
+                    pd.to_datetime(grp["date"] )
                 )
                 processed.index.name = None
                 self._index_daily[str(sym).lower()] = processed
@@ -1854,7 +1855,7 @@ class SessionDataSource:
             )
             for sym, g in df.groupby("symbol"):
                 processed = g.set_index(
-                    pd.to_datetime(g[table_info["date_col"]], )
+                    pd.to_datetime(g[table_info["date_col"]] )
                 ).sort_index()
                 numeric_cols = processed.select_dtypes(include="number").columns
                 if len(numeric_cols) > 0:

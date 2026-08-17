@@ -4,14 +4,17 @@ from __future__ import annotations
 import argparse
 import logging
 from pathlib import Path
+
 import pandas as pd
 
 # Lazy imports: pandas, MarketState, SentimentCycleRegimeSignal are inside functions
 logger = logging.getLogger(__name__)
 
 from analysis_v2.core.store.parquet import write_atomic_parquet
+
 ROOT = Path(__file__).resolve().parents[2]
-from analysis_v2.core.config import TEMP_MARKET_STATE_DIR, TEMP_MARKET_ANALYSIS_DIR
+from analysis_v2.core.config import TEMP_MARKET_ANALYSIS_DIR, TEMP_MARKET_STATE_DIR
+
 HISTORY_FILE = TEMP_MARKET_STATE_DIR / "oos_validation.parquet"
 ALPHA_FILE = TEMP_MARKET_ANALYSIS_DIR / "merged_daily_alpha.csv"
 STATE_PANEL = TEMP_MARKET_STATE_DIR / "state_panel.parquet"
@@ -33,7 +36,10 @@ def _cmd_report(args: argparse.Namespace) -> int:
     """Print market state report: current state, duration, conditional alphas."""
 
     # Lazy imports for market state types
-    from analysis_v2.evaluation.statistics.regime.market_state import MarketState, compute_state_conditional_alpha
+    from analysis_v2.evaluation.statistics.regime.market_state import (
+        MarketState,
+        compute_state_conditional_alpha,
+    )
 
     if not HISTORY_FILE.exists():
         logger.error("No state history found. Run `python -m analysis_v2.evaluation.regime.market_state` first.")
@@ -108,8 +114,9 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
 def _detect_sentiment_cycle(refresh: bool = False) -> pd.DataFrame | None:
     """Detect sentiment cycle regime with caching."""
-    import pandas as pd
     from datetime import datetime, timedelta
+
+    import pandas as pd
 
     from analysis_v2.signals.regime import SentimentCycleRegimeSignal
 
@@ -199,8 +206,11 @@ def _show_sentiment_cycle(df: pd.DataFrame | None) -> None:
 def _cmd_run(args: argparse.Namespace) -> int:
     """Run full market state validation."""
     from pathlib import Path
+
     from analysis_v2.evaluation.statistics.regime.market_state import (
-        run_full_validation, StateConfig, STATE_PANEL,
+        STATE_PANEL,
+        StateConfig,
+        run_full_validation,
     )
 
     if not Path(STATE_PANEL).exists():

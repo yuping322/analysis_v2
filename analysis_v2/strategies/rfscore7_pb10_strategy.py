@@ -29,9 +29,8 @@ import pandas as pd
 
 from analysis_v2.core import FactorCache
 
-from .registry import strategy_registry
 from .base import BaseStrategy
-from .registry import StrategyMeta
+from .registry import StrategyMeta, strategy_registry
 
 logger = logging.getLogger(__name__)
 

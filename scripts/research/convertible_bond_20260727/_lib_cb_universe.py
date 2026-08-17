@@ -55,8 +55,8 @@ def build_universe(
         mask_active_in_window = df["delist_date_dt"].isna() & mask_listed_in_window
 
     result = df[mask_active_in_window].copy()
-    n_active = int(len(result[result["delist_date_dt"].isna()]))
-    n_retired = int(len(result[result["delist_date_dt"].notna()]))
+    n_active = len(result[result["delist_date_dt"].isna()])
+    n_retired = len(result[result["delist_date_dt"].notna()])
 
     logger.info(
         "universe built: total=%d active=%d retired=%d date_range=%s~%s",
@@ -109,7 +109,7 @@ def universe_summary(
     )
 
     return {
-        "n_total": int(len(result)),
+        "n_total": len(result),
         "n_active": n_active,
         "n_retired": n_retired,
         "earliest_list": earliest_list,

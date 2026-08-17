@@ -22,8 +22,8 @@ for _name in [
 ]:
     logging.getLogger(_name).setLevel(logging.WARNING)
 
-from analysis_v2.factors.base import FactorRegistry, FactorBase
 import analysis_v2.factors.technical  # noqa: F401
+from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 END_DATE = "2026-05-15"
 N_TRIALS = 3
@@ -190,7 +190,7 @@ def _run_benchmark() -> None:
               f"({min(vals):.1f}x-{max(vals):.1f}x)")
 
     sp_vals = [v for _, _, v in all_sp]
-    print(f"\n## Key takeaways")
+    print("\n## Key takeaways")
     print(f"  Overall avg speedup: {statistics.mean(sp_vals):.1f}x")
     print(f"  Vec faster in {sum(1 for v in sp_vals if v>1)}/{len(sp_vals)} combos")
     print(f"  Best: {max(sp_vals):.1f}x, worst: {min(sp_vals):.1f}x")
@@ -209,7 +209,6 @@ def _detailed_profile() -> None:
     compute_factors_batch calls, and separately time the shared panel build.
     """
     from analysis_v2.factors._panel_ctx import clear_batch_ctx
-    from analysis_v2.data.context import DataSourceContext
 
     n_stocks, n_days, n_factors = 10, 10, 5
     syms = SYMBOLS[:n_stocks]
@@ -225,8 +224,8 @@ def _detailed_profile() -> None:
     print(f"  thread: {thread_picked}")
     print(f"  cpu_count={os.cpu_count()}")
     print(f"  stock_workers=cpu//4={max(1,(os.cpu_count()or 8)//4)}")
-    print(f"  NOTE: n_factors=5 > 4, so compute_factors_batch uses "
-          f"ThreadPoolExecutor(min(5,4,cpu)=4) at factor level\n")
+    print("  NOTE: n_factors=5 > 4, so compute_factors_batch uses "
+          "ThreadPoolExecutor(min(5,4,cpu)=4) at factor level\n")
 
     # ---- Measure build_panel separately ----
     t = {}
@@ -305,22 +304,22 @@ def _detailed_profile() -> None:
               f"(I/O≈{build_cold:.3f}s + compute≈{compute:.3f}s)")
 
     # ---- Key insights ----
-    print(f"\n### Key Observations")
+    print("\n### Key Observations")
     s2 = r2["total"] / r1["total"] if r1["total"] > 0 else 0
     print(f"  1. SAME factors, serial: vec={r1['total']:.3f}s vs "
           f"forced-thread={r2['total']:.3f}s = {s2:.1f}x")
-    print(f"     Vec: 1 bulk I/O → numba on panel → vec_to_wide")
-    print(f"     Thread: 1 bulk I/O (shared ctx) + N×M per-stock I/O + per-stock pandas")
-    print(f"  2. Parallel (serial=False) at stock level:")
+    print("     Vec: 1 bulk I/O → numba on panel → vec_to_wide")
+    print("     Thread: 1 bulk I/O (shared ctx) + N×M per-stock I/O + per-stock pandas")
+    print("  2. Parallel (serial=False) at stock level:")
     print(f"     vec={r4['total']:.3f}s vs thread={r5['total']:.3f}s "
           f"= {r5['total']/r4['total']:.1f}x" if r4["total"] > 0 else "")
-    print(f"  3. Thread path bottleneck: each stock's compute() calls "
-          f"get_stock_daily(single) individually.")
+    print("  3. Thread path bottleneck: each stock's compute() calls "
+          "get_stock_daily(single) individually.")
     print(f"     {n_stocks} stocks × {n_factors} factors = "
           f"{n_stocks * n_factors} individual parquet scans")
-    print(f"     vs vec path: 1 scan for all stocks")
-    print(f"  4. Factor-level ThreadPool (n_factors>4) + stock-level "
-          f"ThreadPool (serial=False) = nested pools → thread oversubscription")
+    print("     vs vec path: 1 scan for all stocks")
+    print("  4. Factor-level ThreadPool (n_factors>4) + stock-level "
+          "ThreadPool (serial=False) = nested pools → thread oversubscription")
 
 
 # ==================================================================
@@ -332,11 +331,11 @@ def _large_profile() -> None:
     1. Vectorized: panel_utils (all stocks at once, pandas groupby)
     2. Threaded: per-stock FactorBase.compute_batch (ThreadPoolExecutor)
     """
-    from analysis_v2.factors._panel_ctx import clear_batch_ctx
     from analysis_v2.factor_batch.panel_utils import (
-        compute_ma_ema_factors, compute_oscillator_factors,
-        compute_trend_factors,
+        compute_ma_ema_factors,
+        compute_oscillator_factors,
     )
+    from analysis_v2.factors._panel_ctx import clear_batch_ctx
 
     n_stocks, n_days, n_factors = 100, 60, 10
     syms = SYMBOLS[:n_stocks]
@@ -460,24 +459,24 @@ def _large_profile() -> None:
     def _sp(v1, v2):
         return f"{v2/v1:.2f}x" if v1 > 0 else "-"
 
-    print(f"\nBuild Panel (I/O):")
+    print("\nBuild Panel (I/O):")
     print(f"  cold: {build_cold:.3f}s")
     print(f"  warm: {build_warm:.3f}s")
 
-    print(f"\nFactor Computation (same factors, warm cache):")
-    print(f"| Path     | MA/EMA (s) | Speedup | RSI (s)  | Speedup |")
-    print(f"|----------|-----------|---------|----------|---------|")
+    print("\nFactor Computation (same factors, warm cache):")
+    print("| Path     | MA/EMA (s) | Speedup | RSI (s)  | Speedup |")
+    print("|----------|-----------|---------|----------|---------|")
     print(f"| Vec      | {t_ma_vec:.3f}     |   -     | {t_rsi_vec:.3f}   |   -     |")
     print(f"| Thread   | {t_ma_thread:.3f}     | {_sp(t_ma_vec, t_ma_thread):>6} | {t_rsi_thread:.3f}   | {_sp(t_rsi_vec, t_rsi_thread):>6} |")
 
-    print(f"\n## Key Insights")
-    print(f"  1. Vectorized (panel_utils): batch compute ALL stocks at once")
-    print(f"     - Single pandas groupby, no threading overhead")
-    print(f"     - Benefits: O(stocks) operations → O(1) bulk numpy ops")
-    print(f"  2. Threaded (FactorBase.compute_batch): per-stock loop")
-    print(f"     - Each stock: I/O + compute + assembly")
-    print(f"     - Thread pool for parallelism, but GIL limits CPU-bound work")
-    print(f"  3. Same factors comparison:")
+    print("\n## Key Insights")
+    print("  1. Vectorized (panel_utils): batch compute ALL stocks at once")
+    print("     - Single pandas groupby, no threading overhead")
+    print("     - Benefits: O(stocks) operations → O(1) bulk numpy ops")
+    print("  2. Threaded (FactorBase.compute_batch): per-stock loop")
+    print("     - Each stock: I/O + compute + assembly")
+    print("     - Thread pool for parallelism, but GIL limits CPU-bound work")
+    print("  3. Same factors comparison:")
     print(f"     - MA/EMA: vec={t_ma_vec:.3f}s vs thread={t_ma_thread:.3f}s = {_sp(t_ma_vec, t_ma_thread)}")
     print(f"     - RSI:    vec={t_rsi_vec:.3f}s vs thread={t_rsi_thread:.3f}s = {_sp(t_rsi_vec, t_rsi_thread)}")
 

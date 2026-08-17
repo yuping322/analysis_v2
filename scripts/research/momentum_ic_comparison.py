@@ -31,10 +31,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import TEMP_REPORTS_DIR
-from analysis_v2.evaluation.unified import FactorEval
 
 # ---------------------------------------------------------------------------
 # 配置
@@ -499,7 +499,7 @@ def _build_markdown_report(meta: dict, res_df: pd.DataFrame) -> str:
     lines.append("")
     lines.append(f"- 显著 (|t|>2) 配比: ETF {sig_etf}/{n_combos}, Stock {sig_st}/{n_combos}")
     lines.append(
-        f"- IC 符号: ETF 12/12 个组合 MeanIC > 0; Stock 12/12 个组合 MeanIC < 0"
+        "- IC 符号: ETF 12/12 个组合 MeanIC > 0; Stock 12/12 个组合 MeanIC < 0"
         if etf_sign_positive == n_combos and st_sign_negative == n_combos
         else f"- IC 符号: ETF {etf_sign_positive}/{n_combos} 正向; Stock {st_sign_negative}/{n_combos} 负向"
     )

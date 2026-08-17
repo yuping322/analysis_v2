@@ -75,7 +75,7 @@ def test_jq_deprecation_warning():
             del sys.modules[mod]
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always", DeprecationWarning)
-        import analysis_v2.factors.jq  # noqa: F811
+        import analysis_v2.factors.jq
     dep_msgs = [x for x in w if issubclass(x.category, DeprecationWarning) and "deprecated" in str(x.message).lower()]
     if len(dep_msgs) == 0:
         pytest.skip("jq模块不再触发DeprecationWarning（预期行为）")
@@ -277,4 +277,4 @@ def test_cross_sectional_modules_independent():
     # signals/cross_sectional — 信号处理
     from analysis_v2.signals.cross_sectional import ConceptRotationSignal
     assert issubclass(ConceptRotationSignal, object)
-    print(f"cross_sectional modules OK: each has distinct purpose and imports fine")
+    print("cross_sectional modules OK: each has distinct purpose and imports fine")

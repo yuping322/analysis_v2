@@ -15,9 +15,11 @@ Key question: is risk_mom20 actually the best, or is there a better combination?
 """
 from __future__ import annotations
 
-import json, time, warnings
-from pathlib import Path
+import json
+import time
+import warnings
 from collections import OrderedDict
+from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -553,14 +555,14 @@ def main():
         print(f"  Best improvement:     {best_combo['avg_shp'] - v3_row['avg_shp']:+.3f} Sharpe points")
 
         if best_combo['avg_shp'] > v3_row['avg_shp'] + 0.1:
-            print(f"  ✅ Significant improvement over baseline!")
+            print("  ✅ Significant improvement over baseline!")
         elif best_combo['avg_shp'] > v3_row['avg_shp']:
-            print(f"  ⚠️  Marginal improvement over baseline.")
+            print("  ⚠️  Marginal improvement over baseline.")
         else:
-            print(f"  ❌ No configuration meaningfully beats risk_mom20 alone.")
+            print("  ❌ No configuration meaningfully beats risk_mom20 alone.")
 
     # Regime analysis
-    print(f"\n  [Regime Dependence — Best Config]")
+    print("\n  [Regime Dependence — Best Config]")
     if combo_rows:
         best = combo_rows[0]
         std_shp = best['std_shp']
@@ -569,19 +571,19 @@ def main():
             ratio = std_shp / abs(avg_shp)
             print(f"    σ/μ ratio: {ratio:.1f}x")
             if ratio > 2:
-                print(f"    Status: HIGH regime dependence — not deployable as-is")
+                print("    Status: HIGH regime dependence — not deployable as-is")
             elif ratio > 1:
-                print(f"    Status: MODERATE regime dependence")
+                print("    Status: MODERATE regime dependence")
             else:
-                print(f"    Status: LOW regime dependence — robust across regimes")
+                print("    Status: LOW regime dependence — robust across regimes")
 
     # Which factors have positive average Sharpe?
     pos_factors = [r for r in individual_rows if r['avg_shp'] > 0]
     neg_factors = [r for r in individual_rows if r['avg_shp'] <= 0]
-    print(f"\n  Factors with positive avg OOS Sharpe:")
+    print("\n  Factors with positive avg OOS Sharpe:")
     for r in pos_factors:
         print(f"    ✅ {r['name']:15s} (Sharpe {r['avg_shp']:+.3f}, Win {r['win_rate']:.0%}, BeatHS {r['beat_rate']:.0%})")
-    print(f"  Factors with negative avg OOS Sharpe:")
+    print("  Factors with negative avg OOS Sharpe:")
     for r in neg_factors:
         print(f"    ❌ {r['name']:15s} (Sharpe {r['avg_shp']:+.3f})")
 

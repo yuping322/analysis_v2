@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import EVAL_BASE, ensure_run_dir, git_sha, make_run_id  # noqa: E402
+from common import EVAL_BASE, ensure_run_dir, git_sha, make_run_id
 
 logger = logging.getLogger(__name__)
 

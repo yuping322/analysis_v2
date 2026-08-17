@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 
 class HTMLReport:
@@ -256,7 +255,7 @@ class HTMLReport:
     # HTML table
     # ------------------------------------------------------------------
 
-    def add_table(self, title: str, headers: list[str], rows: list[list[str]], 
+    def add_table(self, title: str, headers: list[str], rows: list[list[str]],
                   column_styles: list[str] | None = None) -> HTMLReport:
         """Add an HTML table section."""
         header_cells = "".join(f"<th>{h}</th>" for h in headers)

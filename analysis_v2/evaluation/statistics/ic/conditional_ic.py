@@ -93,7 +93,7 @@ def compute_conditional_ic(
 
     ic_conditional_clean = ic_conditional_series.dropna()
     n_total = len(ic_full.dropna())
-    n_conditional = int(len(ic_conditional_clean))
+    n_conditional = len(ic_conditional_clean)
     cond_mean = (
         float(ic_conditional_clean.mean()) if n_conditional > 0 else np.nan
     )

@@ -4,7 +4,6 @@
 """
 from __future__ import annotations
 
-import sys
 import time
 import warnings
 from pathlib import Path
@@ -234,14 +233,14 @@ def run_pattern_analysis(daily_df: pd.DataFrame) -> dict:
     df_regime["regime"] = [regime_map[c] for c in km.labels_]
     df = df.merge(df_regime[["date", "regime"]], on="date", how="left")
 
-    print(f"\n  2b — 市场状态 (KMeans k=3):")
+    print("\n  2b — 市场状态 (KMeans k=3):")
     for reg in ["熊市", "震荡", "牛市"]:
         n = (df["regime"] == reg).sum()
         mr = df.loc[df["regime"] == reg, "market_return"].mean()
         print(f"    {reg:<6s}: {n:4d}天, 日收益 {mr:+.6f}")
 
     regime_perf = {}
-    print(f"\n  维度 × 状态 alpha:")
+    print("\n  维度 × 状态 alpha:")
     print(f"  {'维度':<16s} {'熊市':>10s} {'震荡':>10s} {'牛市':>10s} {'最佳':>10s}")
     print("  " + "-" * 56)
     for col in dim_cols:
@@ -254,7 +253,7 @@ def run_pattern_analysis(daily_df: pd.DataFrame) -> dict:
     df["weekday"] = df["date"].dt.dayofweek
     wd_names = ["周一", "周二", "周三", "周四", "周五"]
     seasonality = {}
-    print(f"\n  2c — 星期效应:")
+    print("\n  2c — 星期效应:")
     print(f"  {'维度':<16s} ", end="")
     for w in wd_names:
         print(f"{w:>10s}", end="")
@@ -270,7 +269,7 @@ def run_pattern_analysis(daily_df: pd.DataFrame) -> dict:
         print()
 
     autocorr = {}
-    print(f"\n  2d — 自相关 (lag1/5/20):")
+    print("\n  2d — 自相关 (lag1/5/20):")
     print(f"  {'维度':<16s} {'Lag1':>8s} {'Lag5':>8s} {'Lag20':>8s}")
     print("  " + "-" * 50)
     for col in dim_cols:
@@ -282,7 +281,7 @@ def run_pattern_analysis(daily_df: pd.DataFrame) -> dict:
     df["month"] = df["date"].dt.month
     mn_names = ["1月", "2月", "3月", "4月", "5月", "6月"]
     month_effects = {}
-    print(f"\n  2e — 月度效应 (1-6月):")
+    print("\n  2e — 月度效应 (1-6月):")
     print(f"  {'维度':<16s} ", end="")
     for m in mn_names:
         print(f"{m:>10s}", end="")
@@ -309,7 +308,7 @@ def run_pattern_analysis(daily_df: pd.DataFrame) -> dict:
 def save_results(overall_df, rolling_results, any_sig, pattern_results):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     overall_df.to_csv(OUTPUT_DIR / "significance_summary.csv", index=False)
-    print(f"\n  ✓ significance_summary.csv")
+    print("\n  ✓ significance_summary.csv")
 
     rolling_long = []
     for col, wins in rolling_results.items():
@@ -321,12 +320,12 @@ def save_results(overall_df, rolling_results, any_sig, pattern_results):
                                   "mean": float(r["mean"]), "t_stat": float(r["t_stat"]),
                                   "p_value": float(r["p_value"]), "significant_05": bool(r["significant_05"])})
     pd.DataFrame(rolling_long).to_csv(OUTPUT_DIR / "significance_rolling.csv", index=False)
-    print(f"  ✓ significance_rolling.csv")
+    print("  ✓ significance_rolling.csv")
 
     pattern_results["corr_matrix"].to_csv(OUTPUT_DIR / "pattern_correlation.csv")
     pattern_results["regime_df"].to_csv(OUTPUT_DIR / "pattern_regime.csv", index=False)
     pd.DataFrame(pattern_results["seasonality"]).T.to_csv(OUTPUT_DIR / "pattern_seasonality.csv")
-    print(f"  ✓ pattern_correlation.csv + regime + seasonality")
+    print("  ✓ pattern_correlation.csv + regime + seasonality")
 
     _write_report(overall_df, any_sig, pattern_results)
 
@@ -432,7 +431,7 @@ def _write_report(overall_df, any_sig, pattern_results):
     lines.append("\n---\n_由 scripts/historical_alpha_significance.py 生成_\n")
     report_path = OUTPUT_DIR / "report_significance.md"
     report_path.write_text("\n".join(lines), encoding="utf-8")
-    print(f"  ✓ report_significance.md")
+    print("  ✓ report_significance.md")
 
 
 # ═══════════════════════════════════════════════════════════════

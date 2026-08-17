@@ -28,7 +28,7 @@ def test_title_explicit() -> None:
 def test_chinese_does_not_garble() -> None:
     html_str = md_to_html("# 测试报告\n生成时间：2026-04-28")
     assert "测试报告" in html_str
-    assert "<meta charset=\"utf-8\">" in html_str
+    assert '<meta charset="utf-8">' in html_str
 
 
 def test_emoji_preserved() -> None:

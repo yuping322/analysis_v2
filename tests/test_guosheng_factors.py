@@ -20,7 +20,7 @@ import pytest
 import importlib
 
 import analysis_v2.factors.guosheng as _gs
-import analysis_v2.factors.cross_sectional as _cs  # noqa: F401 - ensure CS factors registered
+import analysis_v2.factors.cross_sectional as _cs
 
 from analysis_v2.data.context import DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
@@ -390,7 +390,7 @@ class TestGuoshengComputeReturnTypes:
                     f"returned {type(result).__name__}, expected pd.Series",
                 )
             return (name, True, "")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             return (name, False, f"{type(e).__name__}: {e}")
 
     def test_fast_factors_all_return_series(self) -> None:
@@ -445,7 +445,7 @@ class TestGuoshengBatchReturns:
                 )
                 if not isinstance(result, pd.DataFrame):
                     failures.append((name, f"returned {type(result).__name__}"))
-            except Exception:  # noqa: BLE001
+            except Exception:
                 # These factors may legitimately fail with insufficient data
                 # from MockDataSource — that's acceptable
                 pass
@@ -505,7 +505,7 @@ class TestGuoshengEdgeCases:
             try:
                 result = f.compute("SYM001", end_date=None)
                 assert isinstance(result, pd.Series)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 pytest.fail(f"Factor '{name}' crashed with end_date=None: {e}")
 
     def test_compute_batch_empty_symbol_list(self) -> None:
@@ -515,7 +515,7 @@ class TestGuoshengEdgeCases:
             try:
                 result = f.compute_batch([], end_date="2024-12-31")
                 assert isinstance(result, (pd.DataFrame, pd.Series))
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 pytest.fail(f"Factor '{name}' crashed with empty symbols: {e}")
 
     def test_compute_batch_none_end_date(self) -> None:

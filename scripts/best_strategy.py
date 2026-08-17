@@ -25,12 +25,10 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 import time
 import warnings
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -942,8 +940,8 @@ def save_output(
         f"| Final Capital | ¥{metrics.get('final_capital', 0):,.0f} | — | — |",
         "",
         f"**Factor Types**: {'OHLCV-only' if config.ohlcv_only else 'OHLCV + Parquet'}",
-        f"**Trading Costs**: commission 0.03% + stamp 0.1%(sell) + slippage 0.1%",
-        f"**Regime**: CSI300 40d vol + A-stock 20d breadth → 4 states",
+        "**Trading Costs**: commission 0.03% + stamp 0.1%(sell) + slippage 0.1%",
+        "**Regime**: CSI300 40d vol + A-stock 20d breadth → 4 states",
         "",
         "### Factors Used",
         "",
@@ -1079,7 +1077,7 @@ def main() -> int:
 
     # Print report
     print(f"\n{'='*62}")
-    print(f"  REGIME-CONDITIONAL FACTOR STRATEGY")
+    print("  REGIME-CONDITIONAL FACTOR STRATEGY")
     print(f"{'='*62}")
     print(f"  Period:       {cfg.start} → {cfg.end}")
     print(f"  Days:         {metrics.get('n_trading_days', '?')}  "

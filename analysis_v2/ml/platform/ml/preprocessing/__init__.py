@@ -21,21 +21,21 @@ if TYPE_CHECKING:
 
 # Re-export all functions from vendored module
 from analysis_v2.ml.platform.ml.preprocessing.factor_preprocessor import (
-    # 1. Winsorization
-    winsorize_cross_section,
-    # 2. Imputation
-    impute_factors,
-    # 3. Standardization
-    standardize_factors,
-    # 3b. Kalman filter denoising
-    kalman_filter_factors,
-    # 4. Temporal features
-    add_temporal_features,
-    # 5. Neutralization
-    neutralize_factors,
     # Internal helpers (for testing)
     _classify_factor,
     _wls_ridge_residual,
+    # 4. Temporal features
+    add_temporal_features,
+    # 2. Imputation
+    impute_factors,
+    # 3b. Kalman filter denoising
+    kalman_filter_factors,
+    # 5. Neutralization
+    neutralize_factors,
+    # 3. Standardization
+    standardize_factors,
+    # 1. Winsorization
+    winsorize_cross_section,
 )
 
 logger = logging.getLogger(__name__)

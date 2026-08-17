@@ -18,11 +18,9 @@ warnings.filterwarnings("ignore")
 logging.getLogger("analysis_v2").setLevel(logging.ERROR)
 
 import numpy as np
-import pandas as pd  # noqa: E402
 
 from analysis_v2.core import FactorCache  # noqa: E402
 from analysis_v2.evaluation.reporting.factor_report import FactorReport  # noqa: E402
-
 
 REPORT_DIR = Path(__file__).resolve().parents[2] / "data_cache" / "temp" / "reports"
 

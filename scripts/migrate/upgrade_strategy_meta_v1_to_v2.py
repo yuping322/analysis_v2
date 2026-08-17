@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import ast
 import logging
-import re
 from pathlib import Path
 
 logger = logging.getLogger(__name__)

@@ -59,8 +59,9 @@ def classify(rc: int, tail: str) -> str:
 
 def _scan_factor_dates(factors: list[str]) -> dict[str, tuple[str, str]]:
     """Scan parquet schemas to find actual date range for each factor."""
-    import pyarrow.parquet as pq
     from collections import defaultdict
+
+    import pyarrow.parquet as pq
 
     factor_cache = REPO / "data_cache" / "factors"
     factor_dates: dict[str, list[str]] = defaultdict(list)

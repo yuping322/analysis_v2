@@ -6,7 +6,6 @@ GBDT residual enhancement (Phase 2, default off).
 
 from __future__ import annotations
 
-
 import logging
 
 import numpy as np

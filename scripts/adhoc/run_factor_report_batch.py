@@ -81,7 +81,7 @@ def main() -> int:
             elif rc == 124:
                 verdict = "TIMEOUT"; done["timeout"] += 1
             else:
-                verdict = f"FAIL"; done["fail"] += 1
+                verdict = "FAIL"; done["fail"] += 1
             log.info("%-40s rc=%-4s t=%6.1fs verdict=%s | %s", factor, rc, elapsed, verdict, tail.replace("\n", " ")[:200])
             log.info(
                 "totals ok=%d fail=%d no_data=%d timeout=%d elapsed=%.1fs",

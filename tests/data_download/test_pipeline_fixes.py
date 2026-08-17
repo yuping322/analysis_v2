@@ -10,7 +10,8 @@ class TestWriteAtomicParquetNormalization:
 
     def test_dictionary_string_to_string(self, tmp_path):
         from analysis_v2.core.store.parquet import write_atomic_parquet
-        import pyarrow as pa, pyarrow.parquet as pq
+        import pyarrow as pa
+        import pyarrow.parquet as pq
         dict_arr = pa.array(["000001.SZ", "600000.SH"]).dictionary_encode()
         assert pa.types.is_dictionary(dict_arr.type)
         table = pa.table({"symbol": dict_arr, "close": [10.0, 12.0]})
@@ -21,7 +22,8 @@ class TestWriteAtomicParquetNormalization:
 
     def test_dictionary_date_to_date32(self, tmp_path):
         from analysis_v2.core.store.parquet import write_atomic_parquet
-        import pyarrow as pa, pyarrow.parquet as pq
+        import pyarrow as pa
+        import pyarrow.parquet as pq
         dict_arr = pa.array(["2026-01-02", "2026-01-03"]).dictionary_encode()
         table = pa.table({"s": pa.array(["a","b"]), "date": dict_arr, "c": [1.0, 2.0]})
         target = tmp_path / "t.parquet"
@@ -31,7 +33,8 @@ class TestWriteAtomicParquetNormalization:
 
     def test_timestamp_to_date32(self, tmp_path):
         from analysis_v2.core.store.parquet import write_atomic_parquet
-        import pyarrow as pa, pyarrow.parquet as pq
+        import pyarrow as pa
+        import pyarrow.parquet as pq
         ts = pa.array([pd.Timestamp("2026-01-02")], type=pa.timestamp("us"))
         table = pa.table({"s": pa.array(["a"]), "date": ts, "c": [1.0]})
         target = tmp_path / "t.parquet"
@@ -41,7 +44,8 @@ class TestWriteAtomicParquetNormalization:
 
     def test_large_string_to_string(self, tmp_path):
         from analysis_v2.core.store.parquet import write_atomic_parquet
-        import pyarrow as pa, pyarrow.parquet as pq
+        import pyarrow as pa
+        import pyarrow.parquet as pq
         table = pa.table({"s": pa.array(["a", "b"], type=pa.large_string()), "c": [1.0, 2.0]})
         target = tmp_path / "t.parquet"
         write_atomic_parquet(table.to_pandas(), target, schema={"s": "string", "c": "float64"})
@@ -49,7 +53,8 @@ class TestWriteAtomicParquetNormalization:
 
     def test_null_to_string(self, tmp_path):
         from analysis_v2.core.store.parquet import write_atomic_parquet
-        import pyarrow as pa, pyarrow.parquet as pq
+        import pyarrow as pa
+        import pyarrow.parquet as pq
         df = pd.DataFrame({"s": ["a"], "n": [None]})
         target = tmp_path / "t.parquet"
         write_atomic_parquet(df, target, schema={"s": "string", "n": "string"})

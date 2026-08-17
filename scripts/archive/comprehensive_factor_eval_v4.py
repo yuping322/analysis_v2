@@ -11,15 +11,16 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 - 综合评估: analysis-v2 eval comprehensive
 - API 详见 docs/api_reference.md
 """
-import pandas as pd
-import numpy as np
+import glob
 import os
+import pathlib
 import sys
 import time
 import warnings
-import pathlib
-import glob
 from collections import defaultdict
+
+import numpy as np
+import pandas as pd
 
 warnings.filterwarnings("ignore")
 
@@ -718,7 +719,7 @@ def main():
     results_df.to_csv(OUTPUT_DIR / "scored_eval_v4.csv", index=False)
 
     print(f"\n{'='*90}")
-    print(f"  v4 评估完成")
+    print("  v4 评估完成")
     print(f"{'='*90}")
     print(f"  Total: {len(results_df)} factors, {S} stocks, {len(c)} days")
     for cat in ["1_防御底仓", "2_进攻Alpha", "3_小盘暴露", "4_短线题材"]:

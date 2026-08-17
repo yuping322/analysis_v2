@@ -52,7 +52,7 @@ def read_and_merge(args):
         })
     else:
         v2 = pd.DataFrame()
-    
+
     # --- v2_15dim (如果存在, 合并到 v2) ---
     if args.v2_15dim:
         v2_15 = pd.read_csv(args.v2_15dim)
@@ -104,7 +104,7 @@ def read_and_merge(args):
                 tuple, axis=1).isin(_existing)]
             v2 = pd.concat([v2, _pre_new], ignore_index=True)
             print(f"  {_pre_key}: {len(_pre_df)} total, {len(_pre_new)} new added")
-    
+
     # --- v1 数据 (补充 lift 列) ---
     if args.v1_csv:
         v1 = pd.read_csv(args.v1_csv)
@@ -119,7 +119,7 @@ def read_and_merge(args):
         merged = v2.merge(v1, on=["factor", "slicer", "slice"], how="outer")
     else:
         merged = v2
-    
+
     # FDR fallback: v2 无 FDR 时用 v1
     if "v1_fdr_sig" in merged.columns:
         merged["v2_fdr_sig"] = merged["v2_fdr_sig"].fillna(merged["v1_fdr_sig"])
@@ -131,7 +131,7 @@ def read_and_merge(args):
     # v2_dir fallback
     merged["v2_dir"] = merged["v2_dir"].fillna(
         merged["v2_ic_mean"].apply(lambda x: "long" if x > 0 else "short" if x < 0 else "neutral"))
-    
+
     # --- robust_score 数据 ---
     if args.robust_score:
         rs = pd.read_csv(args.robust_score)
@@ -139,7 +139,7 @@ def read_and_merge(args):
                   "sign_consistency", "n_windows", "mean_ic", "n_dates_panel",
                   "w20_signal_frac", "w40_signal_frac", "w60_signal_frac"]]
         merged = merged.merge(rs, on="factor", how="left")
-    
+
     # --- validators (可选) ---
     if args.validators:
         val = pd.read_csv(args.validators)
@@ -149,14 +149,14 @@ def read_and_merge(args):
             "fdr_significant": "val_fdr_sig",
         })
         merged = merged.merge(val, on=["factor", "slicer", "slice"], how="left")
-    
+
     return merged
 
 
 def compute_summary(df: pd.DataFrame, args) -> dict:
     """生成结构化规律摘要. 返回 {section_title: md_string}."""
     sections = {}
-    
+
     # --- 1. 最强条件效应 Top 50 ---
     # 用 v2_ic_ir 绝对值排序
     if "v2_ic_ir" in df.columns:
@@ -169,7 +169,7 @@ def compute_summary(df: pd.DataFrame, args) -> dict:
         sections["top50_conditional"] = top50[["factor", "slicer", "slice", "v2_dir",
                                                 "v2_ic_mean", "v2_ic_ir", "v2_fdr_sig",
                                                 "v2_decay", "v2_year_cons", "class"]]
-    
+
     # --- 2. 每维度区分度排名 ---
     if "v2_ic_ir" in df.columns and "slicer" in df.columns:
         dim_stats = df.dropna(subset=["v2_ic_ir"]).groupby("slicer").agg(
@@ -180,7 +180,7 @@ def compute_summary(df: pd.DataFrame, args) -> dict:
             n_total=("v2_fdr_sig", "count"),
         ).sort_values("mean_abs_ir", ascending=False)
         sections["dim_rankings"] = dim_stats
-    
+
     # --- 3. 因子稳定性排名 ---
     if "factor" in df.columns and "class" in df.columns:
         stable = df.dropna(subset=["class"])
@@ -197,7 +197,7 @@ def compute_summary(df: pd.DataFrame, args) -> dict:
                     robust_score=("robust_score", "first"),
                 ).sort_values(["fdr_rate", "mean_abs_ir"], ascending=[False, False])
                 sections["c_class_ranking"] = C_rank
-    
+
     # --- 4. 噪声排除名单 (GRAY + 低 FDR) ---
     if "class" in df.columns:
         noise = df[df["class"].isin({"GRAY", "EMPTY"})].copy()
@@ -206,7 +206,7 @@ def compute_summary(df: pd.DataFrame, args) -> dict:
             sections["noise_persistent"] = noise_persist[["factor", "slicer", "slice",
                                                            "v2_ic_mean", "v2_ic_ir",
                                                            "class", "robust_score"]].drop_duplicates(subset=["factor"])
-    
+
     # --- 5. IC 衰减/增强 Top 10 ---
     if "v2_decay" in df.columns:
         decay = df.dropna(subset=["v2_decay", "v2_fdr_sig"])
@@ -223,7 +223,7 @@ def compute_summary(df: pd.DataFrame, args) -> dict:
         if not flipped.empty:
             sections["decay_flipped"] = flipped[["factor", "slicer", "slice",
                                                   "v2_ic_mean", "v2_ic_ir", "v2_decay"]].head(10)
-    
+
     # --- 6. 年度稳定性 ---
     if "v2_year_cons" in df.columns:
         yr = df.dropna(subset=["v2_year_cons", "v2_fdr_sig"])
@@ -232,7 +232,7 @@ def compute_summary(df: pd.DataFrame, args) -> dict:
         yr_unstable = yr[yr["v2_year_cons"] < 0.7].drop_duplicates(subset=["factor"])
         sections["yearly_stable"] = yr_stable[["factor", "class", "v2_ic_mean", "v2_ic_ir", "v2_year_cons"]]
         sections["yearly_unstable"] = yr_unstable[["factor", "class", "v2_ic_mean", "v2_ic_ir", "v2_year_cons"]]
-    
+
     # --- 7. 行业翻转检测 ---
     if "slicer" in df.columns:
         ind = df[df["slicer"] == "industry_l1"].dropna(subset=["v2_dir"])
@@ -246,7 +246,7 @@ def compute_summary(df: pd.DataFrame, args) -> dict:
             flip["flip_frac"] = flip[["n_short", "n_long"]].min(axis=1) / flip["n_factors"]
             flip = flip.sort_values("flip_frac", ascending=False)
             sections["industry_flip"] = flip
-    
+
     # --- 8. 最可信规律 (C 类 + FDR 率 > 80%) ---
     if "class" in df.columns and "v2_fdr_sig" in df.columns:
         best = df[(df["class"] == "C")].copy()
@@ -257,7 +257,7 @@ def compute_summary(df: pd.DataFrame, args) -> dict:
             sections["most_trustworthy"] = best_df[["factor", "slicer", "slice",
                                                       "v2_ic_mean", "v2_ic_ir", "v2_decay",
                                                       "v2_year_cons", "robust_score"]].drop_duplicates(subset=["factor"])
-    
+
     return sections
 
 
@@ -283,7 +283,7 @@ def write_conclusions_md(sections: dict, out_path: Path):
     lines = []
     lines.append("# Conditional IC 规律综合报告\n")
     lines.append(f"生成时间: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}\n")
-    
+
     # 1. Top 50 条件效应
     section_no = 0
 
@@ -297,7 +297,7 @@ def write_conclusions_md(sections: dict, out_path: Path):
         display = display.round({"v2_ic_mean": 4, "v2_ic_ir": 3, "v2_decay": 2, "v2_year_cons": 3})
         lines.append(display.to_string(index=False) + "\n")
         lines.append(f"\n(前 20 条, 共 {len(df)} 条. 完整列表见 patterns_consolidated.csv)\n")
-    
+
     # 2. 维度区分度排名
     if "dim_rankings" in sections:
         df = sections["dim_rankings"]
@@ -308,7 +308,7 @@ def write_conclusions_md(sections: dict, out_path: Path):
         for slicer, row in df.iterrows():
             lines.append(f"| {slicer} | {row['fdr_rate']:.1%} | {row['mean_abs_ir']:.3f} | "
                         f"{row['median_abs_ir']:.3f} | {int(row.get('n_significant',0))}/{int(row.get('n_total',0))} |\n")
-    
+
     # 3. C 类因子排名
     if "c_class_ranking" in sections:
         df = sections["c_class_ranking"]
@@ -320,7 +320,7 @@ def write_conclusions_md(sections: dict, out_path: Path):
             lines.append(f"| {factor} | {int(row['n_slicers'])} | {row['fdr_rate']:.0%} | "
                         f"{row['mean_abs_ir']:.3f} | {row['mean_decay']:.2f} | "
                         f"{row['mean_year_cons']:.2f} | {row['robust_score']:.3f} |\n")
-    
+
     # 4. 噪声排除
     if "noise_persistent" in sections:
         df = sections["noise_persistent"]
@@ -331,7 +331,7 @@ def write_conclusions_md(sections: dict, out_path: Path):
             lines.append("这些因子被 robust_score 定性为噪声, 但在某些切片上仍显著。\n\n")
             for _, row in df.head(15).iterrows():
                 lines.append(f"- {row['factor']}: IC={row.get('v2_ic_mean', 0):+.4f}, 切片={row['slicer']}/{row['slice']}\n")
-    
+
     # 5. IC 衰减/增强
     for key, label in [("decay_enhanced", "信号增强 (decay > 1.5)"),
                         ("decay_weakened", "信号衰减 (decay < 0.7)"),
@@ -346,7 +346,7 @@ def write_conclusions_md(sections: dict, out_path: Path):
                     lines.append(f"- {row['factor']} @ {row['slicer']}/{row['slice']}: "
                                 f"IC={row['v2_ic_mean']:+.4f}, IR={row['v2_ic_ir']:+.2f}, "
                                 f"decay={row['v2_decay']:.2f}\n")
-    
+
     # 6. 年度稳定性
     for key, label in [("yearly_stable", "年度稳定 (consistency >= 0.9)"),
                         ("yearly_unstable", "年度不稳定 (consistency < 0.7)")]:
@@ -359,7 +359,7 @@ def write_conclusions_md(sections: dict, out_path: Path):
                 for _, row in df.head(10).iterrows():
                     lines.append(f"- {row['factor']}: IC={row['v2_ic_mean']:+.4f}, "
                                 f"consistency={row['v2_year_cons']:.2f}, class={row.get('class','?')}\n")
-    
+
     # 7. 行业翻转
     if "industry_flip" in sections:
         df = sections["industry_flip"]
@@ -370,7 +370,7 @@ def write_conclusions_md(sections: dict, out_path: Path):
         for sector, row in df.head(15).iterrows():
             lines.append(f"| {sector} | {int(row['n_factors'])} | {int(row['n_short'])}/{int(row['n_long'])} | "
                         f"{row['flip_frac']:.1%} |\n")
-    
+
     # 8. 最可信规律
     if "most_trustworthy" in sections:
         df = sections["most_trustworthy"]
@@ -383,7 +383,7 @@ def write_conclusions_md(sections: dict, out_path: Path):
                             f"IR={row.get('v2_ic_ir',0):+.2f}, decay={row.get('v2_decay',0):.2f}, "
                             f"consistency={row.get('v2_year_cons',0):.2f}, "
                             f"rs={row.get('robust_score',0):.3f}\n")
-    
+
     # Summary metrics
     lines.append("---\n")
     lines.append("## 数据覆盖摘要\n\n")
@@ -391,7 +391,7 @@ def write_conclusions_md(sections: dict, out_path: Path):
         pass
     else:
         lines.append("此次运行的覆盖范围请见 patterns_consolidated.csv。\n")
-    
+
     out_path.write_text("\n".join(lines))
     print(f"[OK] PATTERNS_CONCLUSIONS.md: {len(lines)} lines")
 
@@ -414,39 +414,39 @@ def main():
     ap.add_argument("--out-dir", default=str(ROOT / "scripts/cond_ic/output"),
                     help="输出目录")
     args = ap.parse_args()
-    
+
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    
+
     print("=== generate_patterns ===")
     print("Reading and merging data...", flush=True)
-    
+
     # 检查文件是否存在
     for name, path in [("v2_4dim", args.v2_4dim), ("robust_score", args.robust_score)]:
         if not Path(path).exists():
             print(f"[ERR] {name} not found: {path}")
             return
-    
+
     df = read_and_merge(args)
     if df.empty:
         print("[ERR] No data loaded")
         return
     print(f"Merged: {len(df)} rows, {len(df.columns)} cols")
     print(f"Columns: {list(df.columns)}")
-    
+
     # 计算规律摘要
     sections = compute_summary(df, args)
     print(f"Sections: {list(sections.keys())}")
-    
+
     # 写 consolidated CSV
     csv_path = out_dir / "patterns_consolidated.csv"
     write_consolidated_csv(df, csv_path)
-    
+
     # 写结论 MD
     md_path = out_dir / "PATTERNS_CONCLUSIONS.md"
     write_conclusions_md(sections, md_path)
-    
-    print(f"\n[OK] Done. Output files:")
+
+    print("\n[OK] Done. Output files:")
     print(f"  {csv_path}")
     print(f"  {md_path}")
 

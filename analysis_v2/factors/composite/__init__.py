@@ -10,10 +10,10 @@ from .gated_builder import (
 )
 
 __all__ = [
-    "GateCondition",
-    "GatedConfig",
-    "GatedCompositeBuilder",
     "CompositeSearchConfig",
+    "GateCondition",
+    "GatedCompositeBuilder",
+    "GatedConfig",
     "build_composite_from_config",
     "search_composite_factors",
 ]

@@ -20,7 +20,6 @@ import time
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 import duckdb
 import numpy as np
@@ -417,7 +416,7 @@ def main() -> None:
         "top_by_sharpe": [r.__dict__ for r in results[:20]],
         "all_configs": [r.__dict__ for r in results],
         "meta": {
-            "n_lup_rows": int(len(lup)),
+            "n_lup_rows": len(lup),
             "n_days_lup": int(lup["d"].nunique()),
             "date_range": [str(lup["d"].min().date()), str(lup["d"].max().date())],
             "s1_signal": {
@@ -451,9 +450,9 @@ def main() -> None:
         "## 数据与成本",
         f"- 涨停池: {len(lup):,} 行, 覆盖 {lup['d'].nunique()} 个交易日",
         f"- 日期范围: {lup['d'].min().date()} ~ {lup['d'].max().date()}",
-        f"- 单边成本: 买入 0.13% (slip 0.1% + 佣金 0.03%)",
-        f"- 卖出成本: 0.13% (佣金 0.03% + 印花税 0.1%)",
-        f"- 总往返成本: 0.26%",
+        "- 单边成本: 买入 0.13% (slip 0.1% + 佣金 0.03%)",
+        "- 卖出成本: 0.13% (佣金 0.03% + 印花税 0.1%)",
+        "- 总往返成本: 0.26%",
         "",
         "## S1 择时信号 (按日平均封板质量三分位)",
         f"- bullish: {int((s1=='bullish').sum())}天",

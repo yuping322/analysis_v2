@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 主动基金品类分类与权重矩阵
 
@@ -12,13 +11,11 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
-
 # ── 品类分类规则 ──
 # (fund_type, invest_type) → 品类名
 # 优先级从高到低
 
-ACTIVE_CATEGORY_RULES: List[Tuple[str, str, str]] = [
+ACTIVE_CATEGORY_RULES: list[tuple[str, str, str]] = [
     # 纯债型: 债券型 + 非指数
     ("债券型", "债券型", "主动债券基金"),
     ("债券型", "稳健增长型", "主动债券基金"),
@@ -49,7 +46,7 @@ ACTIVE_CATEGORY_RULES: List[Tuple[str, str, str]] = [
 EXCLUDED_FUND_TYPES = {"货币型", "REITs", "其他"}
 
 # ── 主动基金品类权重矩阵 (4维度: return/risk/cost/stability) ──
-ACTIVE_WEIGHTS: Dict[str, Dict[str, float]] = {
+ACTIVE_WEIGHTS: dict[str, dict[str, float]] = {
     "主动股混基金": {"return": 0.35, "risk": 0.20, "cost": 0.10, "stability": 0.25},
     "主动债券基金": {"return": 0.25, "risk": 0.30, "cost": 0.15, "stability": 0.20},
     "灵活配置基金": {"return": 0.30, "risk": 0.25, "cost": 0.10, "stability": 0.25},
@@ -74,9 +71,9 @@ ACTIVE_FEE_RANGES = {
 
 def classify_active_fund(
     name: str,
-    fund_type: Optional[str] = None,
-    invest_type: Optional[str] = None,
-) -> Optional[str]:
+    fund_type: str | None = None,
+    invest_type: str | None = None,
+) -> str | None:
     """
     主动基金分类
 
@@ -128,7 +125,7 @@ def classify_active_fund(
     return None
 
 
-def get_weights(category: str) -> Dict[str, float]:
+def get_weights(category: str) -> dict[str, float]:
     """获取品类权重矩阵"""
     return ACTIVE_WEIGHTS.get(category, DEFAULT_ACTIVE_WEIGHTS)
 
@@ -138,7 +135,7 @@ def get_risk_profile(category: str) -> str:
     return ACTIVE_RISK_PROFILE.get(category, "equity")
 
 
-def get_active_categories_info() -> List[Dict]:
+def get_active_categories_info() -> list[dict]:
     """返回主动基金品类列表及权重"""
     result = []
     for cat, w in ACTIVE_WEIGHTS.items():

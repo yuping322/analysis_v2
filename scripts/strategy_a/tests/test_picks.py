@@ -6,7 +6,6 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-import pytest
 
 project_root = Path(__file__).resolve().parent.parent.parent.parent
 SCRIPTS_DIR = project_root / "scripts/strategy_a"

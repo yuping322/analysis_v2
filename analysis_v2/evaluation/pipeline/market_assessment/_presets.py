@@ -108,7 +108,14 @@ def get_active_dims() -> list[str]:
 
 
 __all__ = [
-    "PRESET_4D", "PRESET_8D", "PRESET_15D", "PRESET_18D", "PRESET_ALL",
-    "PRESETS", "PRESET_NAMES", "PRESET_DESCRIPTIONS",
-    "get_preset", "get_active_dims",
+    "PRESETS",
+    "PRESET_4D",
+    "PRESET_8D",
+    "PRESET_15D",
+    "PRESET_18D",
+    "PRESET_ALL",
+    "PRESET_DESCRIPTIONS",
+    "PRESET_NAMES",
+    "get_active_dims",
+    "get_preset",
 ]

@@ -28,7 +28,6 @@ import pandas as pd
 
 from analysis_v2.strategies.base import BaseStrategy
 
-
 # ── Pure-function financial screens ─────────────────────────────────────────
 
 
@@ -270,6 +269,6 @@ class Strat09_HighGrowth_PEG(BaseStrategy):
 
 __all__ = [
     "Strat09_HighGrowth_PEG",
-    "high_growth_screen",
     "calc_peg",
+    "high_growth_screen",
 ]

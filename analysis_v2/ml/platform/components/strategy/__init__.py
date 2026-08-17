@@ -3,9 +3,13 @@
 
 from __future__ import annotations
 
+from analysis_v2.ml.platform.components.strategy.strategy import (
+    CombinedStrategy,
+    CombinedStrategyComponent,
+)
 from analysis_v2.strategies.comparison import (
-    StrategyComparisonComponent,
     BT_PERIODS,
+    StrategyComparisonComponent,
     compare_all,
     compute_ic,
     print_summary,
@@ -15,10 +19,6 @@ from analysis_v2.strategies.config import (
     DEFAULT_V4_CONFIG,
     StrategyMeta,
     V4Config,
-)
-from analysis_v2.ml.platform.components.strategy.strategy import (
-    CombinedStrategy,
-    CombinedStrategyComponent,
 )
 from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
@@ -40,14 +40,14 @@ __all__ = [
     "ALL_STRATEGIES",
     "BASELINE_STRATEGIES",
     "BT_PERIODS",
-    "CombinedStrategy",
-    "CombinedStrategyComponent",
     "DEFAULT_V4_CONFIG",
     "JQ_STRATEGIES",
     "LEGACY_STRATEGIES",
     "MIGRATED_JQ_STRATEGIES",
     "NEW_FACTOR_STRATEGIES",
     "SINGLE_FACTOR_STRATEGIES",
+    "CombinedStrategy",
+    "CombinedStrategyComponent",
     "StrategyComparisonComponent",
     "StrategyMeta",
     "V4Config",

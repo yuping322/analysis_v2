@@ -15,11 +15,11 @@ import time
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
-from analysis_v2.core.cli_output import header, print_table, summary
+from analysis_v2.core.cli_output import header, print_table
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 logger = logging.getLogger(__name__)
 

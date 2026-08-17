@@ -16,21 +16,17 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.strategies.config import (
-    DEFAULT_V4_CONFIG,
-    V4Config,
-)
-from analysis_v2.strategies.registry import (
-    get_weights,
-)
-from analysis_v2.factors.cross_section_ops import (
-    build_composite,
-    safe_rank,
-)
 from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
+)
+from analysis_v2.factors.cross_section_ops import (
+    build_composite,
+)
+from analysis_v2.strategies.config import (
+    DEFAULT_V4_CONFIG,
+    V4Config,
 )
 
 logger = logging.getLogger(__name__)

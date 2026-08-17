@@ -6,9 +6,6 @@ CrossFamilyModel (rolling ridge/elastic net) + predict_alpha_linear.
 
 from __future__ import annotations
 
-
-
-
 import numpy as np
 import pandas as pd
 

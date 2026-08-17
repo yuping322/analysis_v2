@@ -222,7 +222,7 @@ class DataLoader:
         Returns {name: DataFrame(date x symbol)} with each being a panel.
         """
         t0 = time.time()
-        
+
         # Group factors by source file
         file_to_factors = {}
         for name in factor_names:
@@ -231,17 +231,17 @@ class DataLoader:
                 continue
             fname, col = entry
             file_to_factors.setdefault(fname, []).append((name, col))
-        
+
         if not file_to_factors:
             logger.warning("No recognized factor names: %s", factor_names)
             return {}
-        
+
         # Determine date range
         s_dt, e_dt = pd.Timestamp(start), pd.Timestamp(end)
-        
+
         # Load from each file for each date
         all_records: dict[str, list] = {name: [] for name in factor_names}
-        
+
         factors_base = self.root / "factors"
         for year_dir in sorted(factors_base.iterdir()):
             if not year_dir.is_dir() or not year_dir.name.isdigit():
@@ -255,7 +255,7 @@ class DataLoader:
                     continue
                 if dt < s_dt or dt > e_dt:
                     continue
-                
+
                 for fname, factors in file_to_factors.items():
                     fpath = date_dir / fname
                     if not fpath.exists():
@@ -274,7 +274,7 @@ class DataLoader:
                                 )
                     except Exception:
                         continue
-        
+
         # Build panels: {name: DataFrame(date x symbol)}
         result = {}
         loaded_count = 0
@@ -297,7 +297,7 @@ class DataLoader:
                 loaded_count += 1
             except Exception:
                 continue
-        
+
         logger.info("Loaded %d/%d factors in %.1fs", loaded_count, len(factor_names), time.time() - t0)
         return result
 
@@ -335,7 +335,7 @@ class DataLoader:
         panel = pdf.pivot(index="date", columns="symbol", values="change_pct")
         panel.index = pd.to_datetime(panel.index)
         self._returns = panel.sort_index()
-        logger.info("Returns loaded: %d dates x %d stocks (%.1fs)", 
+        logger.info("Returns loaded: %d dates x %d stocks (%.1fs)",
                      len(panel), panel.shape[1], time.time() - t0)
         return self._returns
 
@@ -747,7 +747,7 @@ class AlphaStrategy:
             if len(sub) < 3:
                 continue
             regime_metrics[regime] = {
-                "n_days": int(len(sub)),
+                "n_days": len(sub),
                 "total_return_pct": float(((1 + sub["net_return"]).prod() - 1) * 100),
                 "mean_daily_bps": float(sub["net_return"].mean() * 10000),
                 "win_rate": float((sub["net_return"] > 0).mean()),

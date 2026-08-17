@@ -78,16 +78,15 @@ class SignalGateBridge:
 
         if condition.operator == "gt":
             return strength > condition.threshold
-        elif condition.operator == "lt":
+        if condition.operator == "lt":
             return strength < condition.threshold
-        elif condition.operator == "eq":
+        if condition.operator == "eq":
             return strength == condition.threshold
-        elif condition.operator == "between":
+        if condition.operator == "between":
             lo, hi = condition.threshold  # type: ignore[misc]
             return (strength >= lo) & (strength <= hi)
-        else:
-            logger.warning("Unknown operator: %s", condition.operator)
-            return pd.Series(dtype=bool)
+        logger.warning("Unknown operator: %s", condition.operator)
+        return pd.Series(dtype=bool)
 
 
 class SignalGateComponent(ComponentBase):

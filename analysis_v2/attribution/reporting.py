@@ -5,11 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-import pandas as pd
-
 from analysis_v2.attribution.judgment_log import JudgmentLog
 from analysis_v2.attribution.matrix import AttributionMatrix
-from analysis_v2.attribution.decomposition import ReturnDecomposer
 from analysis_v2.core.config import TEMP_EVALUATION_DIR
 
 

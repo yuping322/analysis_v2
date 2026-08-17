@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import time
 from datetime import datetime
 from pathlib import Path
 
@@ -10,7 +9,6 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core import FactorCache
-from analysis_v2.core.cli_output import done
 from analysis_v2.evaluation.statistics.facade import FactorEval
 
 MIN_STOCKS = 200

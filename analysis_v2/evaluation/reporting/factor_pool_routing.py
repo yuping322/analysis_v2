@@ -40,7 +40,6 @@ def candidates_to_unified(
     Returns:
         (row_dict, FactorCertificate) tuples for the top-N candidates.
     """
-    from analysis_v2.evaluation.unified_types import FactorCertificate, FactorSpec
 
     candidates = result.head(top_n)
     ue = UnifiedEvaluator()

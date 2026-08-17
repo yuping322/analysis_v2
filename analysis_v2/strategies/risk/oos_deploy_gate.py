@@ -82,7 +82,7 @@ class OOSDeployGate:
     def _cert_path(self, strategy_name: str) -> Path:
         return self.certificate_dir / f"{strategy_name}.json"
 
-    def check(self, strategy_meta: "StrategyMeta") -> OOSDeployGateResult:
+    def check(self, strategy_meta: StrategyMeta) -> OOSDeployGateResult:
         """Run the gate against ``strategy_meta``.
 
         Returns an :class:`OOSDeployGateResult` with ``passed`` set to True iff
@@ -150,11 +150,11 @@ class OOSDeployGate:
         return result
 
     def check_many(
-        self, strategy_metas: list["StrategyMeta"]
+        self, strategy_metas: list[StrategyMeta]
     ) -> list[OOSDeployGateResult]:
         return [self.check(m) for m in strategy_metas]
 
-    def _thresholds_for(self, meta: "StrategyMeta") -> OOSGateConfig:
+    def _thresholds_for(self, meta: StrategyMeta) -> OOSGateConfig:
         overrides = meta.config.get("oos_thresholds", {}) if hasattr(
             meta, "config"
         ) else {}
@@ -173,7 +173,7 @@ class OOSDeployGate:
         return dataclasses.replace(self.default_thresholds, **clean)
 
     def _maybe_demote(
-        self, meta: "StrategyMeta", result: OOSDeployGateResult
+        self, meta: StrategyMeta, result: OOSDeployGateResult
     ) -> None:
         if not self.auto_demote:
             return

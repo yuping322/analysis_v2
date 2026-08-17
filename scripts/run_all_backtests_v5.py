@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
 """Run real backtests for all 10 migration strategies."""
-import sys, json, math, warnings
+import json
+import math
+import warnings
 from pathlib import Path
+
 warnings.filterwarnings('ignore')
 
-import numpy as np, pandas as pd, pyarrow.parquet as pq
+import numpy as np
+import pandas as pd
+import pyarrow.parquet as pq
 
+from analysis_v2.backtesting.factor_strategy import (
+    FactorStrategyConfig,
+    run_factor_strategy_backtest,
+)
 from analysis_v2.core import FactorCache
-from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
 
 START, END = '2020-01-02', '2025-12-31'
 OUT = Path('data_cache/temp/backtest/strat_comparison_all')

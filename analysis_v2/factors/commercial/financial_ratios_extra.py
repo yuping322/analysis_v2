@@ -615,11 +615,11 @@ class InventoryTurnoverRateQFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
             group_shift_n_periods,
         )
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -699,11 +699,11 @@ class AssetTurnoverTTMFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
             group_shift_n_periods,
         )
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -806,8 +806,8 @@ class RoeTTMFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -888,8 +888,8 @@ class RoaParentTTMFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         ctx = get_or_create_ctx(
             _ctx,

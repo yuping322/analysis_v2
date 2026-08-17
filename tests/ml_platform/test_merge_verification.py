@@ -301,7 +301,7 @@ class TestBridgeFileIntegrity:
 
     def _module_exists(self, module_name: str) -> bool:
         """检查模块是否可 import（避免触发 DuckDB 初始化）。"""
-        top_pkg = module_name.split(".")[0]
+        top_pkg = module_name.split(".", maxsplit=1)[0]
         if top_pkg in (
             "os", "sys", "typing", "logging", "abc", "datetime",
             "pathlib", "json", "csv", "warnings", "copy", "math",
@@ -343,7 +343,7 @@ class TestBridgeFileIntegrity:
                     if not self._module_exists(mod_name):
                         bad.append(f"{fpath}: {mod_name}")
 
-        assert not bad, f"坏 import 引用:\n" + "\n".join(bad)
+        assert not bad, "坏 import 引用:\n" + "\n".join(bad)
 
     def test_bridge_no_alpha_lab_imports(self) -> None:
         """bridge 文件不引用已删除的 ml.alpha_lab。"""

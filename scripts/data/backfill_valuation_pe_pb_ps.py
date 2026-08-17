@@ -186,7 +186,7 @@ def main() -> int:
             flush=True,
         )
 
-    print("", flush=True)
+    print(flush=True)
     for tgt, _ in LOCAL_COLS:
         print(f"  {tgt}: {per_col_totals[tgt]} filled", flush=True)
     if args.dry_run:

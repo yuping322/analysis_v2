@@ -1,9 +1,10 @@
 """评估数据不变性因子（Level 1-3）在近期市场的收益空间（2024-01 ~ 2026-07）"""
 from pathlib import Path
+
 import pandas as pd
-import numpy as np
-from analysis_v2.core.factor_cache import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
+
+from analysis_v2.core.factor_cache import FactorCache
 
 OUT = Path("data_cache/temp/research/invariant_factor_returns_20260707.md")
 OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -91,11 +92,11 @@ df = df.sort_values("ic_mean", ascending=False)
 lines = []
 lines.append("# 数据不变性因子近期收益空间评估 (2024-01 ~ 2026-07)")
 lines.append("")
-lines.append(f"- **评估日期**: 2026-07-07")
+lines.append("- **评估日期**: 2026-07-07")
 lines.append(f"- **时间窗口**: {start} ~ {end}")
-lines.append(f"- **股票范围**: 全市场（自动过滤 nan）")
-lines.append(f"- **因子日收益关系**: 截面 rank IC (Spearman) + 日频分组等权收益")
-lines.append(f"- **评估工具**: `FactorCache` + `FactorEval`")
+lines.append("- **股票范围**: 全市场（自动过滤 nan）")
+lines.append("- **因子日收益关系**: 截面 rank IC (Spearman) + 日频分组等权收益")
+lines.append("- **评估工具**: `FactorCache` + `FactorEval`")
 lines.append("")
 
 lines.append("---")

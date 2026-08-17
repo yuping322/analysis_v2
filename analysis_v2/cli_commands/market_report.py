@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 from analysis_v2.core.config import TEMP_REPORTS_DIR
+
 DEFAULT_REPORT_PATH = TEMP_REPORTS_DIR
 
 # Index proxies for each market segment (used for trend/regime)
@@ -170,13 +171,12 @@ def _cmd_report(args: argparse.Namespace) -> int:
 # ── Helpers ────────────────────────────────────────────────────
 
 
-def _compute_breadth(close: "pd.DataFrame") -> float:
+def _compute_breadth(close: pd.DataFrame) -> float:
     """Advance/decline ratio proxy on the latest row.
 
     Returns the fraction of stocks that closed up over the window
     relative to the start of the window.
     """
-    import numpy as np
 
     if close.empty or len(close) < 2:
         return float("nan")
@@ -191,9 +191,8 @@ def _compute_breadth(close: "pd.DataFrame") -> float:
     return float(n_up / n_total) if n_total else float("nan")
 
 
-def _compute_trend(close: "pd.DataFrame") -> str:
+def _compute_trend(close: pd.DataFrame) -> str:
     """Classify trend as +0.5σ / 0 / -0.5σ using index proxy mean z."""
-    import numpy as np
 
     if close.empty or len(close) < 2:
         return "neutral"
@@ -213,9 +212,8 @@ def _compute_trend(close: "pd.DataFrame") -> str:
     return "neutral"
 
 
-def _compute_volatility(close: "pd.DataFrame") -> float:
+def _compute_volatility(close: pd.DataFrame) -> float:
     """Cross-sectional daily-return std, expressed in σ units."""
-    import numpy as np
 
     if close.empty or len(close) < 5:
         return float("nan")
@@ -227,7 +225,7 @@ def _compute_volatility(close: "pd.DataFrame") -> float:
     return float(daily_std / long_std)
 
 
-def _section_trend(close: "pd.DataFrame") -> str:
+def _section_trend(close: pd.DataFrame) -> str:
     """Index-level trend section."""
     lines: list[str] = []
     if close.empty:
@@ -249,9 +247,8 @@ def _section_trend(close: "pd.DataFrame") -> str:
     return "\n".join(lines) if lines else "(no index data)"
 
 
-def _section_volatility(close: "pd.DataFrame") -> str:
+def _section_volatility(close: pd.DataFrame) -> str:
     """Volatility section: cross-sectional dispersion + VIX-equivalent proxy."""
-    import numpy as np
 
     if close.empty or len(close) < 20:
         return "(insufficient data)"
@@ -267,7 +264,7 @@ def _section_volatility(close: "pd.DataFrame") -> str:
     return "\n".join(lines)
 
 
-def _section_flow(cache: "FactorCache", start: str, end: str) -> str:
+def _section_flow(cache: FactorCache, start: str, end: str) -> str:
     """Capital flow section: best-effort, depends on which tables are present.
 
     Uses factor cache panels; if a panel isn't available we skip silently.
@@ -277,7 +274,7 @@ def _section_flow(cache: "FactorCache", start: str, end: str) -> str:
 
 
 def _section_factor_perf(
-    cache: "FactorCache", ev: "FactorEval", latest_date: Any, days: int
+    cache: FactorCache, ev: FactorEval, latest_date: Any, days: int
 ) -> str:
     """Factor performance over the past `days` calendar days.
 
@@ -321,7 +318,7 @@ def _section_factor_perf(
     return "\n".join(lines)
 
 
-def _section_regime(close: "pd.DataFrame") -> str:
+def _section_regime(close: pd.DataFrame) -> str:
     """Regime detection — uses MarketState history if available, else falls back."""
 
     # Try MarketState history first
@@ -357,7 +354,7 @@ def _section_regime(close: "pd.DataFrame") -> str:
         return f"- Regime detection unavailable: {exc}"
 
 
-def _section_actions(close: "pd.DataFrame") -> str:
+def _section_actions(close: pd.DataFrame) -> str:
     """Action suggestions based on breadth + volatility proxy."""
     breadth = _compute_breadth(close)
     vol_sigma = _compute_volatility(close)

@@ -17,7 +17,6 @@ import logging
 import numpy as np
 import pandas as pd
 
-from .base import FactorRegistry
 from .defense_panel_base import DefenseBatchFactor, load_ohlcv_panels_v2, safe_div
 
 logger = logging.getLogger(__name__)

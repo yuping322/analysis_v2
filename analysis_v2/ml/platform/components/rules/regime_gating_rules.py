@@ -213,9 +213,9 @@ class RegimeGateComponent(ComponentBase):
 
 
 __all__ = [
-    "RegimeGateComponent",
     "STYLES",
     "STYLE_MULTIPLIER_BY_REGIME",
+    "RegimeGateComponent",
     "apply_regime_style_gate",
     "compose_regime",
     "compute_trend_regime",

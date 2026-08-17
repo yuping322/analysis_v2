@@ -444,8 +444,8 @@ def main() -> int:
     report_lines.append("# 情绪周期方案 — 机会验证实验")
     report_lines.append(f"\n> 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     report_lines.append(f"> Run ID: {run_id}")
-    report_lines.append(f"\n## 数据概览")
-    report_lines.append(f"- 数据源: stock_daily (涨停识别: change_pct >= 9.5%)")
+    report_lines.append("\n## 数据概览")
+    report_lines.append("- 数据源: stock_daily (涨停识别: change_pct >= 9.5%)")
     report_lines.append(f"- 交易日数: {len(daily)}")
     report_lines.append(f"- 日期范围: {daily['date'].min().date()} ~ {daily['date'].max().date()}")
     report_lines.append(f"- 日均涨停数: {daily['n_up'].mean():.0f}")
@@ -456,7 +456,7 @@ def main() -> int:
     logger.info("Testing H1: Premium Momentum...")
     h1 = test_h1_premium_momentum(daily)
     results["H1_premium_momentum"] = h1
-    report_lines.append(f"\n## H1: 溢价率动量 (S1 核心)")
+    report_lines.append("\n## H1: 溢价率动量 (S1 核心)")
     for lag in [1, 2, 3, 5, 10]:
         if lag in [int(k.split("_")[1]) for k in h1 if k.startswith("lag_")]:
             v = h1[f"lag_{lag}"]
@@ -470,7 +470,7 @@ def main() -> int:
     logger.info("Testing H2: Premium → Limit-up Count...")
     h2 = test_h2_prem_to_limit_count(daily)
     results["H2_prem_to_limit_count"] = h2
-    report_lines.append(f"\n## H2: 溢价率 → 次日涨停家数")
+    report_lines.append("\n## H2: 溢价率 → 次日涨停家数")
     report_lines.append(f"- Pearson: r={h2.get('pearson_r','?')}, p={h2.get('pearson_p','?')}")
     report_lines.append(f"- **判定**: {h2.get('verdict', '?')}")
 
@@ -478,10 +478,10 @@ def main() -> int:
     logger.info("Testing H3: Limit-up Count → Premium...")
     h3 = test_h3_limit_count_to_prem(daily)
     results["H3_limit_count_to_premium"] = h3
-    report_lines.append(f"\n## H3: 涨停家数 → 次日溢价率")
+    report_lines.append("\n## H3: 涨停家数 → 次日溢价率")
     report_lines.append(f"- Pearson: r={h3.get('pearson_r','?')}, p={h3.get('pearson_p','?')}")
     if "quintiles" in h3:
-        report_lines.append(f"\n- 分位数:")
+        report_lines.append("\n- 分位数:")
         for q, v in h3["quintiles"].items():
             report_lines.append(f"  - {q}: n={v['n']}, n_up={v['n_up_mean']}, prem_next={v.get('prem_next_mean','?')}")
     report_lines.append(f"\n- **判定**: {h3.get('verdict', '?')}")
@@ -490,9 +490,9 @@ def main() -> int:
     logger.info("Testing H4: Regime Timing...")
     h4 = test_h4_regime_timing(daily)
     results["H4_regime_timing"] = h4
-    report_lines.append(f"\n## H4: Regime 择时")
-    report_lines.append(f"\n| Regime | 天数 | 次日溢价均值 | 胜率 |")
-    report_lines.append(f"|--------|------|-------------|------|")
+    report_lines.append("\n## H4: Regime 择时")
+    report_lines.append("\n| Regime | 天数 | 次日溢价均值 | 胜率 |")
+    report_lines.append("|--------|------|-------------|------|")
     for regime in ["HEAT", "COLD", "WARMING", "COOLING", "NEUTRAL"]:
         if regime in h4:
             v = h4[regime]
@@ -506,7 +506,7 @@ def main() -> int:
     logger.info("Testing H5: Regime Conditional Momentum...")
     h5 = test_h5_regime_conditional_momentum(daily)
     results["H5_regime_conditional_momentum"] = h5
-    report_lines.append(f"\n## H5: Regime 条件化溢价动量")
+    report_lines.append("\n## H5: Regime 条件化溢价动量")
     for regime in ["HEAT", "COLD", "WARMING", "COOLING"]:
         if regime in h5:
             v = h5[regime]
@@ -517,7 +517,7 @@ def main() -> int:
     logger.info("Testing S2: Seal Quality...")
     s2 = test_s2_seal_quality(daily)
     results["S2_seal_quality"] = s2
-    report_lines.append(f"\n## S2: 封板质量溢价（limit_up_pool 数据）")
+    report_lines.append("\n## S2: 封板质量溢价（limit_up_pool 数据）")
     if s2.get("status") == "tested":
         for q, v in s2.get("quintiles", {}).items():
             report_lines.append(f"| {q} | n={v['n']} | mean={v['mean_pct']*100:.2f}% | quality={v['mean_quality']:.3f} | win={v['win_rate']:.1%} |")
@@ -525,10 +525,10 @@ def main() -> int:
         report_lines.append(f"\n- **判定**: {s2.get('verdict', '?')}")
     else:
         report_lines.append(f"\n- {s2.get('note', '数据不足')}")
-        report_lines.append(f"\n- **判定**: ❌ 数据不足，无法验证")
+        report_lines.append("\n- **判定**: ❌ 数据不足，无法验证")
 
     # ── 综合判定 ──────────────────────────────────────────────────────────
-    report_lines.append(f"\n## 综合判定")
+    report_lines.append("\n## 综合判定")
 
     verdicts = {
         "H1 溢价率动量": h1["verdict"],
@@ -539,24 +539,24 @@ def main() -> int:
         "S2 封板质量": s2.get("verdict", "❌ 数据不足"),
     }
 
-    report_lines.append(f"\n| 假设 | 判定 |")
-    report_lines.append(f"|------|------|")
+    report_lines.append("\n| 假设 | 判定 |")
+    report_lines.append("|------|------|")
     for hyp, verdict in verdicts.items():
         report_lines.append(f"| {hyp} | {verdict} |")
 
     n_pass = sum(1 for v in verdicts.values() if "✅" in v)
     n_total = len(verdicts)
-    report_lines.append(f"\n### 结论")
+    report_lines.append("\n### 结论")
     report_lines.append(f"- 通过率: {n_pass}/{n_total}")
     report_lines.append(f"- 核心假设 (H1-H5): {'✅ 溢价率动量存在' if '✅' in h1.get('verdict','') else '❌ 溢价率动量不存在 — 情绪周期自反博弈链的第一环断裂'}")
     report_lines.append(f"- 唯一稳健信号 (S2): {'已确认' if s2.get('status') == 'tested' and s2.get('significant') else '数据不足，留待验证'}")
 
     if "❌" in h1.get("verdict", ""):
-        report_lines.append(f"\n### 方案评估")
-        report_lines.append(f"该方案的核心理论 (溢价率动量传导) 在数据上不成立。")
-        report_lines.append(f"plan 中提出的自反博弈链（封板质量→溢价率→打板资金→溢价率）第一环已断裂。")
-        report_lines.append(f"S2 (封板质量) 是唯一有统计显著性的信号，但其可交易性受限于跳空缺口。")
-        report_lines.append(f"建议聚焦 S2 的深度开发（缺口调整后收益），而非全框架实施。")
+        report_lines.append("\n### 方案评估")
+        report_lines.append("该方案的核心理论 (溢价率动量传导) 在数据上不成立。")
+        report_lines.append("plan 中提出的自反博弈链（封板质量→溢价率→打板资金→溢价率）第一环已断裂。")
+        report_lines.append("S2 (封板质量) 是唯一有统计显著性的信号，但其可交易性受限于跳空缺口。")
+        report_lines.append("建议聚焦 S2 的深度开发（缺口调整后收益），而非全框架实施。")
 
     elapsed = time.time() - t0
     report_lines.append(f"\n---\n共计耗时: {elapsed:.1f}s")

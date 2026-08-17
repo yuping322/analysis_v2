@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
 """S2+S1 最终可信回测 v6 — 全修复."""
-import json,os,sys,time,warnings
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
-import duckdb,numpy as np,pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 os.chdir(str(p:=Path('/Users/fengzhi/Downloads/git2/analysis_v2')))
 sys.path.insert(0,str(p))
@@ -92,7 +100,7 @@ def bt(d,s1,lb,buyable=True,ftm=1330,srt='fd_amount',k=3,ir=0.3,sf='n',ic=IC):
 def main():
     t0=time.time();d=ld();s=s1s(d);nd=d['d'].nunique()
     print(f"D:{len(d)} dt:{nd} S1:{(s=='b').sum()}b {(s=='n').sum()}n {(s=='b_').sum()}b",file=sys.stderr)
-    
+
     CFG=[]
     for sf in ['n','b','bn']:
         CFG.append(dict(lb=f"A_{sf}",buyable=False,ftm=0,srt='sq',k=5,ir=0.15,sf=sf))
@@ -101,23 +109,23 @@ def main():
         CFG.append(dict(lb=f"B_t{k}_ir{ir:.0f}",buyable=True,ftm=1330,srt='fd_amount',k=k,ir=ir,sf='n'))
     for k,ir in [(1,0.15),(3,0.3)]:
         CFG.append(dict(lb=f"C_t{k}_ir{ir:.0f}",buyable=True,ftm=1400,srt='fd_amount',k=k,ir=ir,sf='n'))
-    
+
     res=[r for r in (bt(d,s,**c) for c in CFG) if r]
     res.sort(key=lambda x:-x['sh'])
-    
+
     print(f"\n{'='*150}\n  S2+S1 v6 最终可信回测 (全修复)\n{'='*150}")
-    print(f"  ✅=可信  ⚠️=偏高  ❌=不现实(过拟合)")
+    print("  ✅=可信  ⚠️=偏高  ❌=不现实(过拟合)")
     print(f"  {'Label':<20} {'年化%':>6} {'Sharpe':>6} {'MDD%':>5} {'Win%':>4} {'仓%':>3} {'日收益%':>7} {'总收益%':>7} {'天数':>4} {'连跌':>3} {'跳过':>4}")
     print(f"  {'-'*110}")
     for r in res:
         ir=r['cfg']['ir']
         ok='✅' if r['sh']<3 else('⚠️' if r['sh']<6 else'❌')
         print(f"  {ok} {r['lb']:<18} {r['art']*100:>5.1f}% {r['sh']:>6.2f} {r['mdd']*100:>4.1f}% {r['wr']*100:>3.0f}% {ir*100:>2.0f}% {r['adr']*100:>6.3f}% {r['tr']*100:>6.1f}% {r['nd']:>4} {r['ll']:>3} {r['nskp']:>4}")
-    
-    print(f"\n详细 Top 3:")
+
+    print("\n详细 Top 3:")
     for r in res[:3]:
         c=r['cfg'];print(f"  [{r['lb']}] AR={r['art']*100:.1f}% SH={r['sh']:.2f} MDD={r['mdd']*100:.1f}% WR={r['wr']*100:.0f}% ND={r['nd']} 总{r['tr']*100:.1f}% 仓{c['ir']*100:.0f}% 日{r['adr']*100:.3f}% 跳{r['nskp']}d")
-    
+
     ts=time.strftime('%Y%m%d_%H%M%S');uid=f"{int(time.time())%1000000:06x}"[-6:]
     out=OB/f"s2_v6_{ts}_{uid}";out.mkdir()
     lines=["# S2+S1 v6 最终回测",f"生成:{ts}","",
@@ -130,7 +138,7 @@ def main():
         ir=r['cfg']['ir']
         lines.append(f"| {r['lb']} | {r['art']*100:.1f}% | {r['sh']:.2f} | {r['mdd']*100:.1f}% | {r['wr']*100:.0f}% | {ir*100:.0f}% | {r['adr']*100:.3f}% | {r['tr']*100:.1f}% | {r['nd']} | {r['ll']} | {r['nskp']} |")
     (out/'report.md').write_text('\n'.join(lines))
-    (out/'result.json').write_text(json.dumps(dict(meta=dict(n=int(len(d)),nd=nd,cst=CST,
+    (out/'result.json').write_text(json.dumps(dict(meta=dict(n=len(d),nd=nd,cst=CST,
         s1=dict(b=int((s=='b').sum()),n=int((s=='n').sum()),be=int((s=='b_').sum()))),results=res),indent=2,default=str))
     print(f"→ {out}",file=sys.stderr)
 

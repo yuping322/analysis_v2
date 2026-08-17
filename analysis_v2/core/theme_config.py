@@ -16,13 +16,9 @@ ThemeLocalProvider 从 parquet 缓存 + JSON 文件加载主题定义。
 from __future__ import annotations
 
 import importlib
-import json
 import logging
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import ClassVar
-
-from .config import THEME_DATA_DIR
 
 logger = logging.getLogger(__name__)
 

@@ -14,7 +14,6 @@ import gc
 import glob
 import json
 import logging
-import os
 import time
 from pathlib import Path
 
@@ -33,7 +32,6 @@ for name in ("analysis_v2", "analysis_v2.core", "FactorCache",
 logger = logging.getLogger("full_eval")
 logger.setLevel(logging.INFO)
 
-import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
@@ -207,7 +205,7 @@ def main():
     print(f"Gate:    {OUT_DIR / 'gate_results.csv'}")
     print(f"Champions: {registry_path}")
     if champions:
-        print(f"\nTop 5 champions:")
+        print("\nTop 5 champions:")
         for c in champions[:5]:
             print(f"  {c['name']:35s} IC={c['ic_mean']:.4f} IR={c['ir']:.3f}")
 

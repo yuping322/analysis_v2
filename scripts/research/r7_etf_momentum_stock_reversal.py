@@ -18,7 +18,6 @@ Cost: COMM=0.05%, SLIP_S=0.1%, SLIP_E=0.03%, STAMP=0.05%
 """
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 
@@ -428,8 +427,8 @@ def run():
     lines.append("| **D** | 5d reversal (-close.pct_change(5) + vol) | Ultra-short weekly reversal |")
     lines.append("")
     lines.append("## Cost Model\n")
-    lines.append(f"| Component | Stocks | ETF |")
-    lines.append(f"|-----------|--------|-----|")
+    lines.append("| Component | Stocks | ETF |")
+    lines.append("|-----------|--------|-----|")
     lines.append(f"| Commission | {COMM:.2%} | {COMM:.2%} |")
     lines.append(f"| Slippage | {SLIP_S:.2%} | {SLIP_E:.2%} |")
     lines.append(f"| Stamp duty | {STAMP:.2%} | 0 |")
@@ -490,7 +489,7 @@ def run():
     as_list = [("A", a), ("B", b), ("C", c), ("D", d)]
     beats = [(v, m["ar"]) for v, m in as_list if m["ar"] > a["ar"]]
     if beats:
-        lines.append(f"- ✅ Variants beating baseline: " + ", ".join(f"{v}(+{m-a['ar']:.2%})" for v, m in beats))
+        lines.append("- ✅ Variants beating baseline: " + ", ".join(f"{v}(+{m-a['ar']:.2%})" for v, m in beats))
     else:
         lines.append(f"- ❌ No variant beats baseline ({a['ar']:.2%})")
     lines.append("")

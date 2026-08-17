@@ -8,6 +8,7 @@ from analysis_v2.signals.base import SignalBase
 
 def _get_factors():
     from scipy.stats import spearmanr
+
     from analysis_v2.indicators.quant_lab_factors import (
         baker_wurgler_proxy,
         ma_signal,

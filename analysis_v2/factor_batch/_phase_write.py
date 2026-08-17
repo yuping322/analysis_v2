@@ -12,20 +12,19 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import glob as _glob
-import gc
 import logging
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
-import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from ..core.config import FACTOR_CACHE_DIR
 from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+
+from ..core.config import FACTOR_CACHE_DIR
 from ..core.store.normalize import normalize_for_storage
 from ..core.store.parquet import write_atomic_parquet
 from ._audit import _detect_nan_columns, _detect_sparse_columns, _write_audit_log

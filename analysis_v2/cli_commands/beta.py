@@ -18,7 +18,6 @@ import logging
 import time
 from collections import OrderedDict
 from datetime import datetime
-from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -635,17 +634,15 @@ def _cmd_list(args: argparse.Namespace) -> int:
 def _cmd_etf_alpha(args: argparse.Namespace) -> int:
     """Run ETF+Alpha two-layer backtest."""
     import time
-    from pathlib import Path
 
     import duckdb
 
+    from analysis_v2.core.config import TEMP_BETA_DIR
+    from analysis_v2.core.run_context import get_run_context
     from analysis_v2.strategies.etf_alpha_two_layer import (
         DEFAULT_ETF_CODES,
-        DEFAULT_ETF2IND,
         ETFAlphaTwoLayer,
     )
-    from analysis_v2.core.config import TEMP_BETA_DIR, TEMP_HSN300_INDUSTRY
-    from analysis_v2.core.run_context import get_run_context
 
     ctx = get_run_context()
     t0 = time.time()

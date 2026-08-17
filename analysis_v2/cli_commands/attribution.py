@@ -21,17 +21,29 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.attribution import AttributionMatrix, JudgmentLog, JudgmentRecord, generate_attribution_report
-from analysis_v2.core.run_context import has_run_context, get_run_context
+from analysis_v2.attribution import (
+    AttributionMatrix,
+    JudgmentLog,
+    JudgmentRecord,
+    generate_attribution_report,
+)
+from analysis_v2.core.run_context import get_run_context, has_run_context
+from analysis_v2.core.theme_cache import (
+    get_dataframe as _get_cache_df,
+)
 
 # ── 缓存基础设施 ──────────────────────────────────────────────────
 from analysis_v2.core.theme_cache import (
     get_dict as _get_cache,
-    set_dict as _set_cache,
-    get_dataframe as _get_cache_df,
-    set_dataframe as _set_cache_df,
-    cached_or_compute as _cached_or_compute,
+)
+from analysis_v2.core.theme_cache import (
     invalidate as _invalidate_cache,
+)
+from analysis_v2.core.theme_cache import (
+    set_dataframe as _set_cache_df,
+)
+from analysis_v2.core.theme_cache import (
+    set_dict as _set_cache,
 )
 
 logger = logging.getLogger(__name__)

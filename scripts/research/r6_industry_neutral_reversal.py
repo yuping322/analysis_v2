@@ -226,7 +226,7 @@ def compute_overall_ic(
             "mean_ic": float(ic.mean()),
             "ir": float(ic.mean() / ic.std(ddof=1)) if ic.std(ddof=1) > 0 else np.nan,
             "t_stat": float(stats.ttest_1samp(ic, 0).statistic) if len(ic) >= 5 else np.nan,
-            "n_dates": int(len(ic)),
+            "n_dates": len(ic),
         }
     return out
 
@@ -308,7 +308,7 @@ def within_industry_ls_strategy(
         "status": "ok",
         "industry": industry,
         "n_stocks": len(sym_in),
-        "n_days": int(len(series)),
+        "n_days": len(series),
         "ann_return": ann,
         "ann_vol": vol,
         "sharpe": sharpe,
@@ -378,9 +378,9 @@ def main() -> None:
     w("# R6 - Industry-Neutral Reversal Analysis (SW L1)")
     w("")
     w(f"- Period: {START} ~ {END}")
-    w(f"- Universe: all A-shares with SW L1 classification")
-    w(f"- Reversal factor: `reversal_10 = -close.pct_change(10)`  (positive = recent loser)")
-    w(f"- Forward horizons: 5d, 10d")
+    w("- Universe: all A-shares with SW L1 classification")
+    w("- Reversal factor: `reversal_10 = -close.pct_change(10)`  (positive = recent loser)")
+    w("- Forward horizons: 5d, 10d")
     w(f"- Industry min stock count: {MIN_INDUSTRY_STOCKS}")
     w(f"- Within-industry LS: long top {LS_TOP_PCT:.0%} / short bottom {LS_BOT_PCT:.0%}, daily rebalance")
     w("")

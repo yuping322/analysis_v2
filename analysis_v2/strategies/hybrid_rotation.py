@@ -20,17 +20,16 @@ End-to-end backtest (NAV + positions):
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from analysis_v2.api.human_picks import (
-    HumanPick, PickValidation, load_human_picks, validate_picks,
+    HumanPick,
+    load_human_picks,
 )
-from analysis_v2.api.industry_signal import IndustrySignal, SignalExport
 from analysis_v2.strategies.industry_rotation import IndustryRotationV1
 
 logger = logging.getLogger(__name__)

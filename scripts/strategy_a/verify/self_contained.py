@@ -31,10 +31,9 @@ warnings.filterwarnings("ignore")
 
 _SCRIPT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_SCRIPT_DIR))
-from lib.common import FACTOR_DIR, safe_rank, build_composite, BT_PERIODS
-from lib.common import load_factors_baseline as load_factors
 import src.strategy_definitions as sd
-
+from lib.common import BT_PERIODS, build_composite
+from lib.common import load_factors_baseline as load_factors
 
 # ── Simplified backtest result ────────────────────────────────────────────────
 
@@ -176,7 +175,7 @@ def main() -> None:
     periodic_ic(factors, rets)
     periodic_bt(close, factors)
     results_s12 = random_benchmark(close, build_composite(factors, sd.ALL_STRATEGIES["S12_StrategyA"].weights, close), "2026-01-01", "2026-06-30")
-    print(f"\n── 随机对照 S12_StrategyA (2026H1) ──")
+    print("\n── 随机对照 S12_StrategyA (2026H1) ──")
     print(f"  策略: {results_s12['strategy_return']:+.1%}  随机均值: {results_s12['random_mean']:+.1%}  z={results_s12['z_score']:.2f}")
 
     out = _SCRIPT_DIR.parent / "results" / "verify_v2_results.json"

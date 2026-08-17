@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -259,7 +260,7 @@ def run(panel_dir: Path, out_dir: Path) -> None:
     avg_switch = stability["n_switches"].mean()
     print(f"  % stocks with mode_share ≥ 0.8: {stable_share:.1f}%")
     print(f"  avg switches per stock (over 9 transitions): {avg_switch:.2f}")
-    print(f"  distribution of n_distinct_clusters visited:")
+    print("  distribution of n_distinct_clusters visited:")
     print(stability["n_distinct_clusters"].value_counts().sort_index().to_string())
 
     print("[C] load style indices and compute lead/lag correlation")

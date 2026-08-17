@@ -7,7 +7,15 @@ Phase 1 因子开发：
 5. Analyst 预测因子 (需下载)
 6. 统一评估
 """
-import pandas as pd, numpy as np, os, warnings, sys, time, pathlib
+import os
+import pathlib
+import sys
+import time
+import warnings
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
@@ -126,7 +134,7 @@ new_panels = {}
 
 def cross_section_panel(bt_full, freq="D"):
     """Convert block trade / dragon tiger record data to daily cross-section panels"""
-    pass  # We'll compute cross-sectional factors below
+    # We'll compute cross-sectional factors below
 
 # ── 5a. BlockTrade factors ──
 if len(bt_full) > 0:
@@ -134,7 +142,7 @@ if len(bt_full) > 0:
     bt_full["premium_rate"] = pd.to_numeric(bt_full.get("premium_rate", pd.Series([0]*len(bt_full))), errors="coerce")
     bt_full["amount_to_float_ratio"] = pd.to_numeric(bt_full.get("amount_to_float_ratio", pd.Series([0]*len(bt_full))), errors="coerce")
     bt_full["volume"] = pd.to_numeric(bt_full.get("volume", pd.Series([0]*len(bt_full))), errors="coerce")
-    
+
     # Aggregate per stock per date
     bt_daily = bt_full.groupby(["date", "symbol"]).agg(
         bt_trade_count=("rank", "count"),
@@ -144,7 +152,7 @@ if len(bt_full) > 0:
         bt_min_premium=("premium_rate", "min"),
         bt_amount_ratio=("amount_to_float_ratio", "mean"),
     ).reset_index()
-    
+
     bt_pivot = {}
     for col in ["bt_trade_count", "bt_total_amount", "bt_avg_premium", "bt_min_premium", "bt_amount_ratio"]:
         p = bt_daily.pivot_table(index="date", columns="symbol", values=col, aggfunc="first").sort_index()
@@ -154,7 +162,7 @@ if len(bt_full) > 0:
         bt_pivot[col] = p
         new_panels[f"block_{col[3:]}"] = p
         print(f"    block_{col[3:]}: {p.shape}")
-    
+
     # Block signal: negative premium (discount) + high amount = institutional buying signal
     if "bt_avg_premium" in bt_pivot and "bt_total_amount" in bt_pivot:
         premium = bt_pivot["bt_avg_premium"]
@@ -171,7 +179,7 @@ if len(dt_full) > 0:
     print("  5b. DragonTiger 因子...")
     for col in ["buy_amount", "sell_amount", "net_amount"]:
         dt_full[col] = pd.to_numeric(dt_full[col], errors="coerce")
-    
+
     dt_daily = dt_full.groupby(["date", "symbol"]).agg(
         dt_net_amount=("net_amount", "sum"),
         dt_buy_amount=("buy_amount", "sum"),
@@ -180,7 +188,7 @@ if len(dt_full) > 0:
     ).reset_index()
     dt_daily["dt_buy_sell_ratio"] = (dt_daily["dt_buy_amount"] / dt_daily["dt_sell_amount"].replace(0, np.nan))
     dt_daily["dt_net_amount_ratio"] = (dt_daily["dt_net_amount"] / (dt_daily["dt_buy_amount"] + dt_daily["dt_sell_amount"]).replace(0, np.nan))
-    
+
     for col in ["dt_net_amount", "dt_buy_sell_ratio", "dt_net_amount_ratio", "dt_count"]:
         p = dt_daily.pivot_table(index="date", columns="symbol", values=col, aggfunc="first").sort_index()
         p = p.reindex(c.index).fillna(0)
@@ -188,7 +196,7 @@ if len(dt_full) > 0:
         p = p[common]
         new_panels[f"{col}"] = p
         print(f"    {col}: {p.shape}")
-    
+
     # DT strength: net amount / (buy + sell)
     if "dt_net_amount" in new_panels:
         dt_net = new_panels["dt_net_amount"]
@@ -196,7 +204,7 @@ if len(dt_full) > 0:
         dt_z = (dt_net - dt_net.mean()) / dt_net.std().replace(0, np.nan)
         new_panels["dt_zscore"] = dt_z
         print(f"    dt_zscore: {dt_z.shape}")
-    
+
     # Average strength over past 10 days
     if "dt_net_amount" in new_panels:
         dt_ma5 = new_panels["dt_net_amount"].rolling(5, min_periods=1).mean()
@@ -212,21 +220,21 @@ try:
     dh["代码"] = dh["代码"].astype(str).str.upper()
     # Cumulative div yield = cumulative_dividend / market_cap
     div_map = dh.set_index("代码")[["累计股息", "分红次数"]].to_dict("index")
-    
+
     cum_div = pd.Series(index=c.columns, dtype=np.float64)
     div_count = pd.Series(index=c.columns, dtype=np.float64)
     for sym in c.columns:
         info = div_map.get(sym, {})
         cum_div[sym] = info.get("累计股息", np.nan)
         div_count[sym] = info.get("分红次数", np.nan)
-    
+
     # Normalize by latest price
     latest_price = c.iloc[-1]
     # cumulative div yield = cumulative dividends / latest price(s)
     # Use mc if available
     mc_mask = latest_price.index.intersection(list(val_map.keys()))
     mc_series = pd.Series({s: val_map[s].get("market_cap", np.nan) for s in mc_mask})
-    
+
     if len(cum_div.dropna()) > 100:
         new_panels["dividend_cum_yield"] = cum_div.dropna()
         print(f"    dividend_cum_yield: n={len(cum_div.dropna())}")
@@ -246,7 +254,7 @@ if analyst_map:
     print("  5d. Analyst EPS Growth 因子...")
     eps_growth_1y = pd.Series(index=c.columns, dtype=np.float64)
     eps_growth_2y = pd.Series(index=c.columns, dtype=np.float64)
-    
+
     for sym in c.columns:
         info = analyst_map.get(sym)
         if info:
@@ -257,12 +265,12 @@ if analyst_map:
                 eps_growth_1y[sym] = (e26 - e25) / abs(e25)
             if pd.notna(e25) and pd.notna(e27) and e25 != 0 and e25 > 0:
                 eps_growth_2y[sym] = (e27 - e25) / abs(e25)
-    
+
     new_panels["analyst_eps_growth_1y"] = eps_growth_1y.dropna()
     new_panels["analyst_eps_growth_2y"] = eps_growth_2y.dropna()
     print(f"    analyst_eps_growth_1y: n={len(new_panels['analyst_eps_growth_1y'])}")
     print(f"    analyst_eps_growth_2y: n={len(new_panels['analyst_eps_growth_2y'])}")
-    
+
     # Analyst rating score
     if "研报数" in af.columns and "机构投资评级(近六个月)-买入" in af.columns:
         rating_map = {}
@@ -271,13 +279,13 @@ if analyst_map:
             rpt_count = row.get("研报数", 0)
             buy_rating = row.get("机构投资评级(近六个月)-买入", 0)
             rating_map[sym] = {"rpt_count": rpt_count, "buy_rating": buy_rating}
-        
+
         rating_scores = pd.Series(index=c.columns, dtype=np.float64)
         for sym in c.columns:
             info = rating_map.get(sym, {})
             if info.get("rpt_count", 0) > 0:
                 rating_scores[sym] = info["rpt_count"]
-        
+
         new_panels["analyst_report_count"] = rating_scores.dropna()
         print(f"    analyst_report_count: n={len(new_panels['analyst_report_count'])}")
 
@@ -316,10 +324,10 @@ if "dividend_score" in new_panels:
     z_dividend = zscore(new_panels["dividend_score"])
     components["dividend"] = z_dividend
     defense_score = (z_quality + z_value + z_lowvol + z_dividend) / 4
-    print(f"    4-维度复合得分 (quality + value + lowvol + dividend)")
+    print("    4-维度复合得分 (quality + value + lowvol + dividend)")
 else:
     defense_score = (z_quality + z_value + z_lowvol) / 3
-    print(f"    3-维度复合得分 (quality + value + lowvol, dividend缺失)")
+    print("    3-维度复合得分 (quality + value + lowvol, dividend缺失)")
 
 new_panels["defense_composite"] = defense_score.dropna()
 print(f"    defense_composite: n={len(defense_score.dropna())}")
@@ -346,14 +354,14 @@ for name, panel in new_panels.items():
         common_d = panel.index.intersection(fr.index) if hasattr(panel, 'index') and hasattr(panel, 'columns') else None
         if common_d is None or len(common_d) < 10:
             continue
-        
+
         fp = panel if hasattr(panel, 'columns') else panel.to_frame().T
         if fp.ndim == 1:
             fp = fp.to_frame().T
-        
+
         if len(common_d) < 15:
             continue
-        
+
         try:
             ic_s = cross_sectional_ic(fp, fr.loc[common_d], method="rank", min_stocks=30)
         except:
@@ -361,7 +369,7 @@ for name, panel in new_panels.items():
         ic_s = ic_s.dropna()
         if len(ic_s) < 10:
             continue
-        
+
         s = ic_summary(ic_s)
         results.append({
             "factor": name,

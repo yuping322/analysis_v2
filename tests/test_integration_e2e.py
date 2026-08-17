@@ -17,7 +17,7 @@ from analysis_v2.evaluation.panel_utils import build_factor_panel, build_returns
 from analysis_v2.evaluation.statistics.audit.pit_audit import run_pit_audit
 from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
 from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
- 
+
 def _sample_panels(n_days: int = 420, n_names: int = 50) -> tuple[pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng(7)
     idx = pd.bdate_range("2024-01-01", periods=n_days)

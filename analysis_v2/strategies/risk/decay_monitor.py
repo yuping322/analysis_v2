@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -125,7 +125,7 @@ class DecayMonitor:
 
     def evaluate_against_value(
         self,
-        strategy_meta: "StrategyMeta",
+        strategy_meta: StrategyMeta,
         current_oos_sharpe: float,
         *,
         ratio_override: float | None = None,
@@ -201,8 +201,8 @@ class DecayMonitor:
 
     def evaluate(
         self,
-        strategy_meta: "StrategyMeta",
-        strategy: "Strategy",
+        strategy_meta: StrategyMeta,
+        strategy: Strategy,
         factor_panels: dict[str, pd.DataFrame],
         close_panel: pd.DataFrame,
         *,
@@ -223,7 +223,7 @@ class DecayMonitor:
                 costs=DEFAULT_COSTS,
                 execution_lag=1,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.exception("decay execution failed for %s", strategy_meta.name)
             return DecayVerdict(
                 strategy_name=strategy_meta.name,

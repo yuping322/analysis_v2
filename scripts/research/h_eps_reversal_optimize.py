@@ -32,23 +32,14 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from analysis_v2.core import FactorCache
-
-from industry_multi_factor_ic import (  # noqa: E402
+from industry_multi_factor_ic import (
     compute_davol,
     compute_momentum_sharpe,
     load_industry_daily_l1,
     load_prosperity_l1,
     zscore_cross_section,
 )
-from industry_rotation_strategies import (  # noqa: E402
-    benchmark_ew,
-    backtest_strategy,
-    compute_metrics,
-    load_market_data,
-    load_stock_factors,
-    load_stock_l1_mapping,
-    BENCH_NAME,
+from industry_rotation_strategies import (
     COMM,
     END,
     IS_END,
@@ -63,7 +54,15 @@ from industry_rotation_strategies import (  # noqa: E402
     START,
     TOP_K_PER_INDUSTRY,
     TWO_WAY_COST,
+    backtest_strategy,
+    benchmark_ew,
+    compute_metrics,
+    load_market_data,
+    load_stock_factors,
+    load_stock_l1_mapping,
 )
+
+from analysis_v2.core import FactorCache
 
 warnings.filterwarnings("ignore")
 
@@ -177,8 +176,8 @@ def write_results(out_dir: Path, all_results: dict, bench_full: dict, bench_is: 
     lines.append("# H_eps_reversal Optimization — Parameter Sweep + New Factors")
     lines.append("")
     lines.append(f"**Date**: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
-    lines.append(f"**Baseline**: H_eps_reversal (50% yoy_eps + 50% 20d reversal, 3 industries x 10 stocks, 20d rebal)")
-    lines.append(f"**Baseline performance**: AR +15.64%, Sharpe +0.691, MDD -29.68% (Full 2020-2026); OOS Sharpe +1.539")
+    lines.append("**Baseline**: H_eps_reversal (50% yoy_eps + 50% 20d reversal, 3 industries x 10 stocks, 20d rebal)")
+    lines.append("**Baseline performance**: AR +15.64%, Sharpe +0.691, MDD -29.68% (Full 2020-2026); OOS Sharpe +1.539")
     lines.append("")
 
     # Phase A: EPS weight x reversal window
@@ -254,7 +253,7 @@ def write_results(out_dir: Path, all_results: dict, bench_full: dict, bench_is: 
                          f"{r['fold_sharpes'][2]:+.3f} | {r['fold_sharpes'][3]:+.3f} | "
                          f"{r['avg_sharpe']:+.3f} | {r['avg_ar']:+.2%} |")
         lines.append("")
-        lines.append(f"**Per-fold details** (Sharpe, AR, MDD, N days):")
+        lines.append("**Per-fold details** (Sharpe, AR, MDD, N days):")
         lines.append("")
         for r in phase_d_results:
             lines.append(f"### {r['config_name']}")
@@ -278,29 +277,29 @@ def write_results(out_dir: Path, all_results: dict, bench_full: dict, bench_is: 
         lines.append("")
         baseline_full = bench_full
         baseline_oos = bench_oos
-        lines.append(f"**vs Baseline H_eps_reversal (50/50/20d)**:")
+        lines.append("**vs Baseline H_eps_reversal (50/50/20d)**:")
         lines.append(f"- Full Sharpe: {best_metrics['full']['sharpe']:+.3f} vs +0.691 baseline = {best_metrics['full']['sharpe'] - 0.691:+.3f}")
         lines.append(f"- OOS Sharpe: {best_metrics['oos']['sharpe']:+.3f} vs +1.539 baseline = {best_metrics['oos']['sharpe'] - 1.539:+.3f}")
         lines.append(f"- Full AR: {best_metrics['full']['ann_ret']:+.2%} vs +15.64% baseline = {(best_metrics['full']['ann_ret'] - 0.1564):+.2%}")
         lines.append("")
-    lines.append(f"## Methodology Notes")
+    lines.append("## Methodology Notes")
     lines.append("")
-    lines.append(f"- Industry layer: composite_3f (mom_60d - crowding + 0.5*prosperity), unchanged from Phase 0")
-    lines.append(f"- Stock variants: parameterized blend of fundamental rank + reversal rank (higher = better)")
+    lines.append("- Industry layer: composite_3f (mom_60d - crowding + 0.5*prosperity), unchanged from Phase 0")
+    lines.append("- Stock variants: parameterized blend of fundamental rank + reversal rank (higher = better)")
     lines.append(f"- Cost model: COMM={COMM:.2%} SLIP={SLIP:.2%} STAMP={STAMP:.2%} = {ONE_WAY_COST:.2%}/side, {TWO_WAY_COST:.2%} round-trip")
-    lines.append(f"- Rebalance every 20 trading days (configurable)")
+    lines.append("- Rebalance every 20 trading days (configurable)")
     lines.append(f"- Equal-weight, max {N_INDUSTRIES_GRID[-1] * TOP_K_GRID[-1]} stocks (3 ind x 10 = 30 baseline)")
     lines.append(f"- Liquidity filter: top-{int((1 - MIN_LIQUIDITY_RANK) * 100)}% by 20d ADV, price >= {MIN_PRICE:.0f}")
     lines.append("")
-    lines.append(f"## Caveats")
+    lines.append("## Caveats")
     lines.append("")
     lines.append(f"- Single IS/OOS split: 2020-01-{IS_END} = IS, {IS_END}+1 ~ {END} = OOS")
-    lines.append(f"- Walk-forward adds 4 expanding-window folds for robustness")
-    lines.append(f"- Parameter sweep is over IS period; OOS still uses single 2025-2026 split (Phase D walk-forward also tested)")
-    lines.append(f"- Overfitting risk: more parameters = more search space")
+    lines.append("- Walk-forward adds 4 expanding-window folds for robustness")
+    lines.append("- Parameter sweep is over IS period; OOS still uses single 2025-2026 split (Phase D walk-forward also tested)")
+    lines.append("- Overfitting risk: more parameters = more search space")
     lines.append("")
     lines.append("---")
-    lines.append(f"*Generated by scripts/research/h_eps_reversal_optimize.py*")
+    lines.append("*Generated by scripts/research/h_eps_reversal_optimize.py*")
     lines.append(f"*Run ID: {out_dir.name.split('_')[-1]}*")
     lines.append(f"*Elapsed: {elapsed:.1f}s*")
 

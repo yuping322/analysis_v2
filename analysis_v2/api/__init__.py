@@ -591,7 +591,7 @@ def conditional_ic(
         start=start,
         end=end,
         factor_list=",".join(factors) if factors else None,
-        reference=reference if reference else "none",
+        reference=reference or "none",
         fdr_alpha=fdr_alpha,
         output=return_csv,
     )
@@ -601,8 +601,9 @@ def conditional_ic(
 
     # 拉回 CSV（_cmd_conditional_ic 落盘了）
     import pathlib
-    from analysis_v2.core.run_context import get_run_context
+
     from analysis_v2.core.config import TEMP_EVALUATION_DIR
+    from analysis_v2.core.run_context import get_run_context
 
     ctx = get_run_context()
     csv_path = (
@@ -686,6 +687,7 @@ def list_presets() -> dict[str, list[str]]:
 def _api_factor_ingest(name, *, start, end, champions_dir=None):
     """v2 ingestion for one champion."""
     import pandas as pd
+
     from analysis_v2.core import FactorCache
     from analysis_v2.factors import (
         DEFAULT_CHAMPIONS_DIR,
@@ -719,8 +721,9 @@ def _api_factor_graduate(
 ):
     """Graduate a certified champion."""
     from pathlib import Path
-    from analysis_v2.factors.champions.graduation import graduate_champion
+
     from analysis_v2.factors import DEFAULT_CHAMPIONS_DIR, ChampionRegistry
+    from analysis_v2.factors.champions.graduation import graduate_champion
 
     storage = champions_dir or DEFAULT_CHAMPIONS_DIR
     registry = ChampionRegistry(storage_path=storage)
@@ -743,6 +746,7 @@ def _api_factor_graduate(
 def _api_strategy_certify(name, *, start, end, cert_dir=None):
     """Generate OOS deploy certificate for a strategy."""
     from pathlib import Path
+
     from analysis_v2.core import FactorCache
     from analysis_v2.strategies import (
         ALL_STRATEGIES,
@@ -768,6 +772,7 @@ def _api_strategy_certify(name, *, start, end, cert_dir=None):
 def _api_strategy_decay(name, *, current_oos_sharpe, cert_dir=None, state_dir=None):
     """Run decay monitor against a strategy value."""
     from pathlib import Path
+
     from analysis_v2.strategies.registry import ALL_STRATEGIES
     from analysis_v2.strategies.risk.decay_monitor import DecayMonitor
 
@@ -824,7 +829,6 @@ def ml_publish_score(
 def ml_promote(name: str, version: str) -> dict[str, str]:
     """Point a model name at a validated candidate version."""
     from analysis_v2.ml import ModelRegistry
-
     from analysis_v2.ml.promotion import validate_promotion
 
     registry = ModelRegistry()
@@ -1652,20 +1656,19 @@ def factor_manifest(start: str, end: str) -> dict[str, Any]:
 
 
 # ══ W6-MVP: Industry signal output ══
-from analysis_v2.api.industry_signal import (  # noqa: E402
-    IndustrySignal,
-    export_signals_csv,
-    generate_industry_signals,
-)
-
 # ══ W6-MVP: Human stock pick import ══
-from analysis_v2.api.human_picks import (  # noqa: E402
+from analysis_v2.api.human_picks import (
     HumanPick,
     HybridPortfolio,
     PickValidation,
     build_hybrid_portfolio,
     load_human_picks,
     validate_picks,
+)
+from analysis_v2.api.industry_signal import (
+    IndustrySignal,
+    export_signals_csv,
+    generate_industry_signals,
 )
 
 __all__ = [

@@ -77,7 +77,7 @@ class TestDeletedModulesUnreachable:
                "import analysis_v2.core.expr_eval" in text:
                 result.append(str(pyfile))
         assert not result, (
-            f"Files still importing from deleted core/expr_eval:\n"
+            "Files still importing from deleted core/expr_eval:\n"
             + "\n".join(f"  {f}" for f in result)
         )
 
@@ -96,7 +96,7 @@ class TestDeletedModulesUnreachable:
                "import analysis_v2.factor_batch.expr_evaluator" in text:
                 result.append(str(pyfile))
         assert not result, (
-            f"Files still importing from deleted factor_batch/expr_evaluator:\n"
+            "Files still importing from deleted factor_batch/expr_evaluator:\n"
             + "\n".join(f"  {f}" for f in result)
         )
 
@@ -515,7 +515,7 @@ class TestModuleLoadChain:
 # ═══════════════════════════════════════════════════════════════════
 
 
-class TestICCoreFunctions():
+class TestICCoreFunctions:
     """IC 核心函数通过 core.ic_core 提供，数据验证。"""
 
     def test_cross_sectional_ic_known_values(self):

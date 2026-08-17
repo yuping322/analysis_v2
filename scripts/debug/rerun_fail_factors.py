@@ -156,15 +156,14 @@ def main():
         # Append to results.tsv every 5 factors
         if i % 5 == 0 or i == len(to_run):
             with open(RESULTS_TSV, "a") as f:
-                for s, fac, sz, el, inf in results[-5:]:
-                    f.write(f"{s}\t{fac}\t{sz}\t{el}\t{inf}\n")
+                f.writelines(f"{s}\t{fac}\t{sz}\t{el}\t{inf}\n" for s, fac, sz, el, inf in results[-5:])
 
         eta = (time.time() - t_total) / i * (len(to_run) - i)
         print(f"  ETA: {eta/60:.0f} min remaining")
 
     ok_count = sum(1 for r in results if r[0] == "OK")
     fail_count = sum(1 for r in results if r[0] == "FAIL")
-    print(f"\n=== DONE ===")
+    print("\n=== DONE ===")
     print(f"OK: {ok_count}, FAIL: {fail_count}")
 
 

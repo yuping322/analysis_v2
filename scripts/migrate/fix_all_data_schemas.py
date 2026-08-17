@@ -14,38 +14,63 @@
 
 from __future__ import annotations
 
+import gc
 import glob
 import logging
 import os
 import sys
-import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
-import gc
 
 # ── 项目路径 ──────────────────────────────────────────────────────
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_DIR))
 
 from analysis_v2.schemas.daily import (
-    ADJ_FACTOR, AH_PREMIUM, BLOCK_TRADE, BOND_YIELD, CALL_AUCTION,
-    DAILY_BASIC, DRAGON_TIGER, DRAGON_TIGER_DETAIL, INDEX_DAILY,
-    INDEX_VALUATION, INDUSTRY_DAILY, LIMIT_DATA, MACRO_INDICATOR,
-    MARGIN_TRADING, MARKET_SPOT, MONEY_FLOW, NORTH_HOLDINGS,
-    NORTH_MONEY, STOCK_DAILY, STOCK_MINUTE, STOCK_VALUATION,
+    ADJ_FACTOR,
+    AH_PREMIUM,
+    BLOCK_TRADE,
+    BOND_YIELD,
+    CALL_AUCTION,
+    DAILY_BASIC,
+    DRAGON_TIGER,
+    DRAGON_TIGER_DETAIL,
+    INDEX_DAILY,
+    INDEX_VALUATION,
+    INDUSTRY_DAILY,
+    LIMIT_DATA,
+    MACRO_INDICATOR,
+    MARGIN_TRADING,
+    MARKET_SPOT,
+    MONEY_FLOW,
+    NORTH_HOLDINGS,
+    NORTH_MONEY,
+    STOCK_DAILY,
+    STOCK_MINUTE,
+    STOCK_VALUATION,
 )
-from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from analysis_v2.schemas.quarterly import (
-    ANALYST_FORECAST, BALANCE_DETAILED, CASHFLOW_DETAILED,
-    FINA_INDICATOR, FINANCE_INDICATORS, FINANCIAL_BALANCE,
-    FINANCIAL_CASHFLOW, FINANCIAL_INCOME, GOODWILL, INCOME_DETAILED,
-    INSTITUTION_HOLDINGS, SHAREHOLDER, TOP10_FLOAT_SHAREHOLDERS,
+    ANALYST_FORECAST,
+    BALANCE_DETAILED,
+    CASHFLOW_DETAILED,
+    FINA_INDICATOR,
+    FINANCE_INDICATORS,
+    FINANCIAL_BALANCE,
+    FINANCIAL_CASHFLOW,
+    FINANCIAL_INCOME,
+    GOODWILL,
+    INCOME_DETAILED,
+    INSTITUTION_HOLDINGS,
+    SHAREHOLDER,
+    TOP10_FLOAT_SHAREHOLDERS,
     TOP_SHAREHOLDERS,
 )
+
 from analysis_v2.core.store.normalize import normalize_for_storage
+from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 
 logger = logging.getLogger("fix_all_data_schemas")
 

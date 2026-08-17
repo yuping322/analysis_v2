@@ -20,7 +20,7 @@ def scan_one(parquet_path: str, cols: list[str]) -> tuple[int, dict[str, int]]:
     try:
         df = pd.read_parquet(parquet_path, columns=cols + ["symbol"])
     except Exception:
-        return 0, {c: 0 for c in cols}
+        return 0, dict.fromkeys(cols, 0)
     n = len(df)
     nans = {c: int(df[c].isna().sum()) for c in cols if c in df.columns}
     return n, nans
@@ -50,8 +50,8 @@ def main() -> int:
 
     cols = args.cols
     total_rows = 0
-    total_nan = {c: 0 for c in cols}
-    missing_col_parts = {c: 0 for c in cols}
+    total_nan = dict.fromkeys(cols, 0)
+    missing_col_parts = dict.fromkeys(cols, 0)
     empty_parts = 0
     files = [os.path.join(p, "data.parquet") for p in parts]
 

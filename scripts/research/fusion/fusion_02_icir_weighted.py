@@ -37,10 +37,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.evaluation.unified import FactorEval
 
 # 候选因子列表 (按需求给定). str_salience 在 cache 中不可用 → 运行时自动跳过.
 CANDIDATE_FACTORS: list[str] = [
@@ -134,7 +134,7 @@ def _weights_ic_only(ic_mean: dict[str, float]) -> dict[str, float]:
     arr = np.where(np.isfinite(arr), arr, 0.0)
     denom = np.abs(arr).sum()
     if denom == 0:
-        return {k: 0.0 for k in keys}
+        return dict.fromkeys(keys, 0.0)
     return {k: float(v / denom) for k, v in zip(keys, arr)}
 
 
@@ -235,7 +235,7 @@ def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     return {
         "ann_ret": ann_ret, "sharpe": sharpe, "max_dd": max_dd,
         "calmar": calmar, "monthly_win": monthly_win,
-        "n_days": int(n), "n_months": int(len(monthly)),
+        "n_days": int(n), "n_months": len(monthly),
     }
 
 

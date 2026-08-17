@@ -23,6 +23,7 @@ Usage:
 from __future__ import annotations
 
 import warnings
+
 warnings.warn(
     "scripts/strategy_a/src/run_comprehensive_official.py is deprecated. Use analysis_v2.ml.platform components instead.",
     DeprecationWarning,
@@ -44,7 +45,8 @@ warnings.filterwarnings("ignore")
 # Path setup
 _SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPT_DIR.parent))
-from lib.common import FACTOR_DIR, load_factors_baseline as load_factors, get_rets, build_composite, BT_PERIODS
+from lib.common import BT_PERIODS, build_composite, get_rets
+from lib.common import load_factors_baseline as load_factors
 from src.strategy_definitions import ALL_STRATEGIES
 
 OUTPUT_DIR = _SCRIPT_DIR.parent / "results"
@@ -53,15 +55,16 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 CHART_DIR.mkdir(parents=True, exist_ok=True)
 
 # CJK font
-from lib.cjk_font import setup_cjk, savefig
+from lib.cjk_font import savefig, setup_cjk
+
 CJK_FONT = setup_cjk()
 
 # Strategy configs
 # Strategy configs from authoritative registry (strategy_definitions.py)
 # Filter strategies to only those with available factors
-_BASELINE_NAMES = {name for name, meta in ALL_STRATEGIES.items() 
-                   if meta.group in ("baseline",) 
-                   and all(f not in ("corr_c10_amt20", "val_pb_amt_corr", 
+_BASELINE_NAMES = {name for name, meta in ALL_STRATEGIES.items()
+                   if meta.group in ("baseline",)
+                   and all(f not in ("corr_c10_amt20", "val_pb_amt_corr",
                                      "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt",
                                      "val_pb_corr_only", "v34a_simple",
                                      "corr_c10_only", "corr_c10_vol60")
@@ -88,7 +91,8 @@ EVAL_PERIODS = [
 def backtest_all(close: pd.DataFrame, factors: dict[str, pd.DataFrame],
                  top_k: int = 30, rebalance: str = "weekly") -> dict:
     from analysis_v2.backtesting.factor_strategy import (
-        FactorStrategyConfig, run_factor_strategy_backtest,
+        FactorStrategyConfig,
+        run_factor_strategy_backtest,
     )
     all_results: dict = {}
     for sname, sweights in STRATEGIES.items():
@@ -186,7 +190,8 @@ def run_orthogonality(factors: dict[str, pd.DataFrame]):
 
 def run_walk_forward(close: pd.DataFrame, factors: dict[str, pd.DataFrame]):
     from analysis_v2.backtesting.factor_strategy import (
-        FactorStrategyConfig, run_factor_strategy_backtest,
+        FactorStrategyConfig,
+        run_factor_strategy_backtest,
     )
     windows = [
         ("2024H1→2024H2", "2024-01-01", "2024-06-30", "2024-07-01", "2024-12-31"),
@@ -214,7 +219,8 @@ def run_walk_forward(close: pd.DataFrame, factors: dict[str, pd.DataFrame]):
 def run_bootstrap_ci(close: pd.DataFrame, factors: dict[str, pd.DataFrame],
                      n_bootstrap: int = 200):
     from analysis_v2.backtesting.factor_strategy import (
-        FactorStrategyConfig, run_factor_strategy_backtest,
+        FactorStrategyConfig,
+        run_factor_strategy_backtest,
     )
     rng = np.random.default_rng(42)
     period = "2026H1"

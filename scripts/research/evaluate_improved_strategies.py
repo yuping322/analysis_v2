@@ -17,9 +17,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
-from analysis_v2.core.cli_output import header, done, print_table
+
+from analysis_v2.core import FactorCache
+from analysis_v2.core.cli_output import done, header, print_table
 
 CACHE_DIR = Path(__file__).resolve().parent.parent.parent / "data_cache"
 OUTPUT_DIR = CACHE_DIR / "temp" / "research" / "strategy_eval"
@@ -40,7 +41,6 @@ def _load_factor(cache: FactorCache, name: str) -> pd.DataFrame | None:
 
 
 def compute_str_factor(cache: FactorCache, window: int = 5, delta: float = 1.0) -> pd.DataFrame | None:
-    from analysis_v2.factors.capital_gain_overhang import StrSalienceFactor
     return None
 
 
@@ -201,7 +201,7 @@ def main():
         else:
             panels = [p for p in cfg["panels"].values() if p is not None and not p.empty]
             if not panels:
-                done(f"    SKIP: no panels")
+                done("    SKIP: no panels")
                 continue
             common_symbols = panels[0].columns
             common_dates = panels[0].index

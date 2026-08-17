@@ -25,8 +25,8 @@ import logging
 import subprocess
 import sys
 import warnings
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -60,8 +60,11 @@ RESEARCH_DIR = (
 sys.path.insert(0, str(RESEARCH_DIR))
 
 from industry_multi_factor_ic import (  # noqa: E402
-    compute_davol, compute_momentum_sharpe,
-    load_industry_daily_l1, load_prosperity_l1, zscore_cross_section,
+    compute_davol,
+    compute_momentum_sharpe,
+    load_industry_daily_l1,
+    load_prosperity_l1,
+    zscore_cross_section,
 )
 
 _v2_path = RESEARCH_DIR / "01_industry_rotation_v2.py"

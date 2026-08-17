@@ -94,8 +94,8 @@ class _PipelineCtx:
     __slots__ = (
         "config",
         "dates",
-        "output_dir",
         "file_groups",
+        "output_dir",
         "processed_dates",
     )
 

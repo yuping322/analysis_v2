@@ -14,9 +14,11 @@ not on BA strategies that already have built-in beta timing (verified in v6).
 
 from __future__ import annotations
 
-import json, time, warnings, sys
-from pathlib import Path
+import json
+import time
+import warnings
 from collections import OrderedDict
+from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -535,7 +537,7 @@ def main():
     print("="*70)
     print(f"  Data: {DATA_START} → {DATA_END}")
     print(f"  Windows: {len(WINDOWS)}")
-    print(f"  Strategies: PureAlpha, PureAlpha+RO (best from v6), BA risk_mom_dom")
+    print("  Strategies: PureAlpha, PureAlpha+RO (best from v6), BA risk_mom_dom")
     print(f"  Signals: price_pos({SP['w_pos']}) + vol_z({SP['w_vol']}) + mom_z({SP['w_mom']})")
     print(f"  Thresholds: dynamic {RO_PCT_LOW}th/{RO_PCT_HIGH}th percentiles from training window")
     print(f"  Regime rebalance: every {RO_FREQ}d, min_exposure={MIN_EX}")

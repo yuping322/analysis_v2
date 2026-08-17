@@ -104,7 +104,7 @@ def build_composite(
         if close is not None:
             return pd.DataFrame(0.5, index=close.index, columns=close.columns)
         return pd.DataFrame()
-    
+
     ref = next(iter(factors.values()))
     comp = pd.DataFrame(0.5, index=ref.index, columns=ref.columns)
     missing = [n for n in weights if n not in factors or factors[n] is None or factors[n].empty]
@@ -183,15 +183,15 @@ def to_multiindex(wide: pd.DataFrame, name: str = "") -> pd.DataFrame:
 
 
 __all__ = [
+    "build_composite",
     "cross_rank",
     "cross_zscore",
-    "negate",
     "ind_neutralize",
-    "safe_rank",
-    "build_composite",
+    "negate",
     "rolling_corr",
-    "rolling_std",
-    "rolling_mean",
     "rolling_ewm",
+    "rolling_mean",
+    "rolling_std",
+    "safe_rank",
     "to_multiindex",
 ]

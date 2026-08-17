@@ -35,10 +35,9 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.evaluation.statistics.facade import FactorEval  # noqa: E402
-
 from analysis_v2.core import FactorCache  # noqa: E402
 from analysis_v2.core.oscillator_set import OSCILLATOR_FACTOR_NAMES  # noqa: E402
+from analysis_v2.evaluation.statistics.facade import FactorEval  # noqa: E402
 
 
 def _get_factor_panel(name, start, end):

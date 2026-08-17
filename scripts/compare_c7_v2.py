@@ -28,14 +28,13 @@ logging.basicConfig(
 )
 logger = logging.getLogger("compare_c7_v2")
 
-from analysis_v2.ml.platform.components.backtest.long_only import run_bt
-from analysis_v2.factors.cross_section_ops import build_composite, safe_rank
 from analysis_v2.ml.platform.components.strategy.c7 import (
     C7_RegimeAdaptiveAlpha,
-    ALPHA_FAMILIES,
-    ALPHA_FACTORS,
     compute_reversal_from_close,
 )
+
+from analysis_v2.factors.cross_section_ops import build_composite
+from analysis_v2.ml.platform.components.backtest.long_only import run_bt
 
 # Paths
 BASE = Path("data_cache")

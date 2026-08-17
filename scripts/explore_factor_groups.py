@@ -26,7 +26,6 @@ import sys
 import time
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
 
 import duckdb
 import numpy as np
@@ -328,9 +327,13 @@ def intra_family_ridge(panels: dict, ret: pd.DataFrame, cat_map: dict) -> dict[s
         if len(Xt) < 100: continue
         Xa, ya = np.array(Xt), np.array(yt)
         if Xa.shape[1] > 50:
-            from analysis_v2.ml.platform.components.synthesis.intra_family import _pca_preprocess
+            from analysis_v2.ml.platform.components.synthesis.intra_family import (
+                _pca_preprocess,
+            )
             Xa = _pca_preprocess(Xa, 50)
-        from analysis_v2.ml.platform.components.synthesis.intra_family import _ridge_predict
+        from analysis_v2.ml.platform.components.synthesis.intra_family import (
+            _ridge_predict,
+        )
 
         vs = len(Xa)//2; best_a, best_l = RIDGE_ALPHA, float("inf")
         for a in [0.1,0.5,1.0,5.0,10.0]:

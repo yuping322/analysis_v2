@@ -31,9 +31,8 @@ import logging
 import numpy as np
 import pandas as pd
 
-from .registry import strategy_registry
 from .base import BaseStrategy
-from .registry import StrategyMeta
+from .registry import StrategyMeta, strategy_registry
 
 logger = logging.getLogger(__name__)
 

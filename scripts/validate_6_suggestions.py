@@ -1,11 +1,12 @@
 """验证6条建议的效果 — 基于修复后的 judgment_log 数据"""
 from __future__ import annotations
-import json, sys, glob
+
+import glob
 from datetime import datetime
 from pathlib import Path
+
 import duckdb
 import numpy as np
-import pandas as pd
 
 OUTPUT_DIR = Path("data_cache/temp/research")
 OUTPUT_FILE = OUTPUT_DIR / f"validate_6_suggestions_{datetime.now():%Y%m%d_%H%M%S}.md"
@@ -62,7 +63,7 @@ for src in jd["exposure"].unique():
     yoy = src_ids["causal_chain"].str.startswith("yoy_eps", na=False).sum()
     R.append(f"- **{src}**: n={len(sub)} P={spr:.3f} (动量={mom} yoy_eps={yoy})")
 
-R.append(f"\n**失败归因:** 25例时序太早 / 方向正确但力度不足 / 宏观冲击")
+R.append("\n**失败归因:** 25例时序太早 / 方向正确但力度不足 / 宏观冲击")
 R.append("")
 
 # ── 建议2: horizon ──
@@ -106,7 +107,7 @@ if gaps:
     R.append(f"\n**数据中断 ({len(gaps)} 处):**")
     for g in gaps: R.append(f"- {g}")
 else:
-    R.append(f"\n✅ 因子数据无明显中断")
+    R.append("\n✅ 因子数据无明显中断")
 
 # 行情统计
 ds = duckdb.query(f"""
@@ -114,12 +115,13 @@ ds = duckdb.query(f"""
            ROUND(COUNT(*)*1.0/COUNT(DISTINCT date)) as avg_stk
     FROM '{STOCK_DAILY_GLOB}' GROUP BY y ORDER BY y
 """).fetchdf()
-R.append(f"\n**行情数据质量:**")
+R.append("\n**行情数据质量:**")
 R.append(ds.to_markdown(index=False) + "\n")
 
 # ── 建议4/5/6 ──
 R.append(h("建议4/5/6: 主题结构分析"))
 from analysis_v2.core.theme_config import ThemeRegistry
+
 r = ThemeRegistry()
 all_t = r.list_themes()
 concept_t = r.list_concept_themes()
@@ -128,7 +130,7 @@ R.append(f"- 总: {len(all_t)} | 概念: {len(concept_t)} | 行业: {len(industr
 
 cs = [(t, r.get_basket(t)) for t in concept_t]
 cs.sort(key=lambda x: -len(x[1]))
-R.append(f"\n**概念主题 (按规模):**")
+R.append("\n**概念主题 (按规模):**")
 for name, basket in cs[:25]:
     src = r.get_theme(name).source if r.get_theme(name) else "?"
     R.append(f"  {name:20s} {len(basket):>4d}只 ({src})")
@@ -150,7 +152,7 @@ cs_syms = set()
 for n in concept_t: cs_syms.update(r.get_basket(n))
 ind_syms = set()
 for n in industry_t: ind_syms.update(r.get_basket(n))
-R.append(f"\n**去行业影响:**")
+R.append("\n**去行业影响:**")
 R.append(f"  概念唯一: {len(cs_syms - ind_syms)} | 行业唯一: {len(ind_syms - cs_syms)} | 重叠: {len(cs_syms & ind_syms)}")
 
 # ── 写入 ──

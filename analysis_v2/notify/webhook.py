@@ -72,4 +72,4 @@ class WebhookNotifier(Notifier):
         return {"message": message, "level": level.value, **meta}
 
 
-__all__ = ["WebhookNotifier", "WebhookChannel"]
+__all__ = ["WebhookChannel", "WebhookNotifier"]

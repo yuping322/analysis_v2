@@ -261,14 +261,13 @@ class SentimentCycleRegimeSignal(SignalBase):
         avg = (z_limit + z_prem) / 2
         if avg <= self.ice_threshold:
             return "ice"
-        elif avg <= self.cold_threshold:
+        if avg <= self.cold_threshold:
             return "cold"
-        elif avg <= self.hot_threshold:
+        if avg <= self.hot_threshold:
             return "neutral"
-        elif avg <= self.overheat_threshold:
+        if avg <= self.overheat_threshold:
             return "hot"
-        else:
-            return "overheat"
+        return "overheat"
 
     def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
         # 加载全期 change_pct + adjust 面板（adjust 用于去重 qfq/none/hfq）

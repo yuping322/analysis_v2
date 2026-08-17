@@ -31,9 +31,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
-from analysis_v2.core import FactorCache
 from slicers import build_all_slicers
 
+from analysis_v2.core import FactorCache
 
 # ---------------- Conditional IC ----------------
 
@@ -153,14 +153,14 @@ def run_conditional_scan(
 ) -> pd.DataFrame:
     """主条件 IC 扫描."""
     cache = cache or FactorCache()
-    
+
     print("loading returns panel...", flush=True)
     ohlcv = cache.load_market_panel(start=start, end=end)
     close = ohlcv["close"]
     # forward returns for holding period
     returns_panel = np.log(close.shift(-holding_period) / close).iloc[:-holding_period]
     print(f"returns panel: {returns_panel.shape}", flush=True)
-    
+
     # 先把所有切片器预计算（一次性算 mask）
     print("precomputing slicer masks...", flush=True)
     slicer_masks: dict[str, dict[str, pd.DataFrame]] = {}
@@ -185,10 +185,10 @@ def run_conditional_scan(
             print(f"  {sname}: {len(masks)} slices  ({list(masks.keys())[:3]}...)", flush=True)
         except Exception as e:
             print(f"  {sname} ERR: {type(e).__name__}: {e}", flush=True)
-    
+
     rows: list[dict] = []
     t0 = time.time()
-    
+
     for i, fname in enumerate(factors, 1):
         try:
             t_factor = time.time()
@@ -204,7 +204,7 @@ def run_conditional_scan(
                 continue
             fdf = fdf.loc[common_dates, common_syms]
             rdt = returns_panel.loc[common_dates, common_syms]
-            
+
             # 全局 IC
             global_ic, n_global, _ = [], 0, 0
             ics_global = []
@@ -215,7 +215,7 @@ def run_conditional_scan(
                     ics_global.append(ic)
             ics_global = np.array(ics_global)
             gstat = summarize_ic(ics_global)
-            
+
             row_global = {
                 "factor": fname,
                 "slicer": "_GLOBAL_",
@@ -233,7 +233,7 @@ def run_conditional_scan(
                 "alpha_in_slice": 1.0,  # 全市场
             }
             rows.append(row_global)
-            
+
             # 条件 IC：每个切片器 × 每个切片
             for sname, masks in slicer_masks.items():
                 for lname, mask_df in masks.items():
@@ -250,9 +250,9 @@ def run_conditional_scan(
                         fdf, rdt, ~mask_df, min_n_per_dt=30,
                     )
                     stat_out = summarize_ic(ics_out)
-                    
+
                     n_stock_avg = int(mask_df.sum(axis=1).mean()) if not mask_df.empty else 0
-                    
+
                     row = {
                         "factor": fname,
                         "slicer": sname,
@@ -274,18 +274,18 @@ def run_conditional_scan(
                                           if mask_df.size > 0 else np.nan,
                     }
                     rows.append(row)
-            
+
             el = time.time() - t_factor
             print(f"  [{i}/{len(factors)}] {fname[:25]:<25} "
                   f"global_ic={gstat['mean']:+.4f} ({el:.2f}s)", flush=True)
         except Exception as e:
             print(f"  [ERR] {fname}: {type(e).__name__}: {e}", flush=True)
             continue
-    
+
     df = pd.DataFrame(rows)
     # 全局基准用于刚补的 lift
     gmap = df[df["slicer"] == "_GLOBAL_"].set_index("factor")[["ic_mean", "ic_ir"]].to_dict()
-    
+
     # BH FDR across all (factor, slicer, slice) p_values
     if not df.empty and "ic_p_value_in" in df.columns:
         valid_mask = df["ic_p_value_in"].notna()
@@ -294,12 +294,12 @@ def run_conditional_scan(
             sig = bh_fdr(ps, alpha=0.05)
             df["fdr_significant"] = False
             df.loc[valid_mask, "fdr_significant"] = sig
-    
+
     if out_path:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         df.to_csv(out_path, index=False)
         print(f"\n[OK] saved {out_path} rows={len(df)}", flush=True)
-    
+
     print(f"\n=== Total time: {time.time() - t0:.1f}s ===")
     return df
 
@@ -323,11 +323,11 @@ def main():
                     help="预测持有期（天数，默认 1=T+1）")
 
     args = ap.parse_args()
-    
+
     # 因子
     if args.prefilter:
         # 10 因子 top by |ic_ir|
-        n = args.factors if args.factors > 0 else 0
+        n = max(0, args.factors)
         factors = sample_factor_list(n, full_eval_csv=args.prefilter)
         print(f"prefilter mode: top {len(factors)} factors")
     elif args.factor_group:
@@ -354,7 +354,7 @@ def main():
         all_slicers = build_all_slicers(args.start, args.end, keep=keep_list)
         slicers_to_use = all_slicers
     print(f"\nusing {len(slicers_to_use)} slicers")
-    
+
     out_path = ROOT / args.out
     df = run_conditional_scan(
         factors=factors,
@@ -364,7 +364,7 @@ def main():
         out_path=out_path,
         holding_period=args.holding_period,
     )
-    
+
     # 摘要
     if not df.empty and "slicer" in df.columns:
         cond_df = df[df["slicer"] != "_GLOBAL_"]
@@ -377,7 +377,7 @@ def main():
                     "lift_mean", "lift_ir", "fdr_significant"]
             cols = [c for c in cols if c in top.columns]
             print(top[cols].to_string(index=False))
-        
+
         print("\n=== Top 15 by lift (improvement over global) ===")
         if "lift_ir" in cond_df.columns and len(cond_df) > 0:
             top2 = cond_df.dropna(subset=["lift_ir"]).copy()

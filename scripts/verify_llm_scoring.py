@@ -65,8 +65,8 @@ def score_news_both(source_id: str = "wallstreetcn-quick", limit: int = 100) -> 
     if news_df.empty:
         return pd.DataFrame()
 
-    from analysis_v2.data.news.scorers import NewsLLMScorer
     from analysis_v2.data.news.entity_linking import stock_name_to_code
+    from analysis_v2.data.news.scorers import NewsLLMScorer
 
     llm_scorer = NewsLLMScorer(fallback_to_rule=False)
     records = []

@@ -20,7 +20,6 @@
 """
 from __future__ import annotations
 
-import json
 import re
 import time
 import warnings
@@ -278,7 +277,7 @@ def main():
     print(f"\n  1. factor_list.txt 共注册 {len(factors_in_list)} 个因子")
     print(f"     (CATEGORIES 块: {sum(category_counts.values())})")
 
-    print(f"\n  2. 加载样本数据...")
+    print("\n  2. 加载样本数据...")
     full, data_factor_cols = load_sample_data(n_days=5)
     data_factor_set = {c.lower() for c in data_factor_cols}
     print(f"     数据含 {len(data_factor_cols)} 个因子列, 样本 {len(full):,} 行")
@@ -286,7 +285,7 @@ def main():
         print("  FAIL: 数据不可用")
         return
 
-    print(f"\n  3. 因子注册状态分类...")
+    print("\n  3. 因子注册状态分类...")
     in_list_in_data = [f for f in factors_in_list if f.lower() in data_factor_set]
     in_list_not_data = [f for f in factors_in_list if f.lower() not in data_factor_set]
     _factors_lower = {f.lower() for f in factors_in_list}
@@ -295,7 +294,7 @@ def main():
     print(f"     注册+无数据:   {len(in_list_not_data):>4d} (声明但未计算)")
     print(f"     有数据+未注册: {len(in_data_not_list):>4d} (计算但未声明)")
 
-    print(f"\n  4. 维度-因子映射分析...")
+    print("\n  4. 维度-因子映射分析...")
     mapped_factors = set()
     dim_mapping_records = []
     for dim, cfg in DIMENSION_PROXIES.items():
@@ -316,7 +315,7 @@ def main():
     print(f"     映射因子数(去重): {len(mapped_factors)}")
     print(f"     映射失败(不在数据中): {len({c.lower() for c in mapped_factors} - data_factor_set)}")
 
-    print(f"\n  5. 冗余度分析 (相关性)...")
+    print("\n  5. 冗余度分析 (相关性)...")
     sample = full.head(20000)
     numeric_cols = [c.lower() for c in in_list_in_data if c.lower() in sample.columns]
     df_num = sample[numeric_cols].apply(pd.to_numeric, errors='coerce').fillna(0)
@@ -331,7 +330,7 @@ def main():
     red_df.to_csv(OUT_DIR / "factor_redundancy.csv", index=False, encoding="utf-8-sig")
     print(f"     高相关对 (|r|>0.9): {len(red_df)}")
 
-    print(f"\n  6. 维度-代理 R² 覆盖率...")
+    print("\n  6. 维度-代理 R² 覆盖率...")
     r2_records = []
     for dim, cfg in DIMENSION_PROXIES.items():
         proxy_cols = [c for c in cfg["cols"] if c in df_num.columns]
@@ -357,7 +356,7 @@ def main():
     r2_df = pd.DataFrame(r2_records)
     r2_df.to_csv(OUT_DIR / "dimension_coverage_r2.csv", index=False, encoding="utf-8-sig")
 
-    print(f"\n  7. 计算因子 IC (30天)...")
+    print("\n  7. 计算因子 IC (30天)...")
     files_30 = sorted(Path("data_cache/ml_data/factors_all/2025").glob("factors_*.csv"))[:30]
     target_cols = in_list_in_data[:60]
     print(f"     将对 {len(target_cols)} 个因子在 {len(files_30)} 天上计算 IC...")
@@ -406,7 +405,7 @@ def main():
     ic_df.to_csv(OUT_DIR / "factor_ic_30d.csv", index=False, encoding="utf-8-sig")
     print(f"     完成 IC 计算: {len(ic_df)} 因子")
 
-    print(f"\n  8. 生成因子状态总表...")
+    print("\n  8. 生成因子状态总表...")
     status_records = []
     for f in factors_in_list:
         in_data = f in data_factor_set
@@ -435,19 +434,19 @@ def main():
     status_df = pd.DataFrame(status_records)
     status_df.to_csv(OUT_DIR / "factor_status.csv", index=False, encoding="utf-8-sig")
 
-    print(f"\n  9. 生成 Markdown 报告...")
+    print("\n  9. 生成 Markdown 报告...")
     generate_report(status_df, ic_df, r2_df, red_df, in_data_not_list, in_list_not_data,
                     mapping_df, factors_in_list, data_factor_cols, mapped_factors, in_list_in_data)
 
     print(f"\n{'='*95}")
-    print(f"  OK. 输出:")
+    print("  OK. 输出:")
     print(f"     {OUT_DIR}/")
-    print(f"     - factor_dimension_mapping.csv")
-    print(f"     - factor_status.csv")
-    print(f"     - dimension_coverage_r2.csv")
-    print(f"     - factor_ic_30d.csv")
-    print(f"     - factor_redundancy.csv")
-    print(f"     - factor_audit_report.md")
+    print("     - factor_dimension_mapping.csv")
+    print("     - factor_status.csv")
+    print("     - dimension_coverage_r2.csv")
+    print("     - factor_ic_30d.csv")
+    print("     - factor_redundancy.csv")
+    print("     - factor_audit_report.md")
     print(f"{'='*95}")
 
 
@@ -462,7 +461,7 @@ def generate_report(status_df, ic_df, r2_df, red_df, in_data_not_list, in_list_n
     report = []
     report.append("# 因子-维度映射审计报告\n")
     report.append(f"**生成时间**: {time.strftime('%Y-%m-%d %H:%M:%S')}  ")
-    report.append(f"**数据范围**: 2025年5天样本 (用于相关性和IC分析), 30天IC  ")
+    report.append("**数据范围**: 2025年5天样本 (用于相关性和IC分析), 30天IC  ")
     report.append(f"**总注册因子**: {len(factors_in_list)} | **数据列**: {len(data_factor_cols)} | **维度数**: {len(DIMENSION_PROXIES)}\n")
 
     report.append("---\n")
@@ -496,16 +495,16 @@ def generate_report(status_df, ic_df, r2_df, red_df, in_data_not_list, in_list_n
     report.append(f"- **{len(name_mismatch)} 个代理因子在数据中找不到** (命名不一致)")
     if len(name_mismatch) > 0:
         report.append(f"- 命名不一致清单: {', '.join(name_mismatch['因子'].tolist())}")
-        report.append(f"  - 这些因子在 DIMENSION_PROXIES 中的名称与数据列不匹配\n")
+        report.append("  - 这些因子在 DIMENSION_PROXIES 中的名称与数据列不匹配\n")
     else:
-        report.append(f"- ✅ 所有代理因子名称均与数据列一致\n")
+        report.append("- ✅ 所有代理因子名称均与数据列一致\n")
 
     report.append("### Q4: 哪些因子实际在发挥作用？\n")
     if not ic_df.empty:
         sig_factors = ic_df[ic_df["t统计量"].abs() > 2]
         report.append(f"- 30 天 IC 检验中, **{len(sig_factors)}/{len(ic_df)} 个因子 |t|>2** (统计显著)")
         top5 = ic_df.head(5)[["因子", "IC均值(%)", "ICIR", "t统计量", "是否在维度映射中"]]
-        report.append(f"\n**IC 前 5 因子**:\n")
+        report.append("\n**IC 前 5 因子**:\n")
         report.append(top5.to_markdown(index=False))
         report.append("")
         mapped_ic = ic_df[ic_df["是否在维度映射中"] == True]
@@ -579,13 +578,13 @@ def generate_report(status_df, ic_df, r2_df, red_df, in_data_not_list, in_list_n
 
     report.append("## 9 - 操作建议 (基于现状)\n")
     report.append("### A. 立即可做 (1-2 天):")
-    report.append(f"1. **命名不一致**: 已修复 DIMENSION_PROXIES 中的因子名与数据列一致")
+    report.append("1. **命名不一致**: 已修复 DIMENSION_PROXIES 中的因子名与数据列一致")
     report.append(f"2. **注册 {len(in_data_not_list)} 个孤儿因子**: 把数据里有但没注册的因子补到 `factor_list.txt`")
     report.append(f"3. **清理 {len(in_list_not_data)} 个冗余代码**: 把因子注册表里没算的因子标记为 deprecated 或从代码中删除")
-    report.append(f"\n### B. 短期改进 (1 周):")
+    report.append("\n### B. 短期改进 (1 周):")
     report.append(f"4. **合并高相关对**: {len(red_df)} 对冗余, 选代表即可")
     report.append(f"5. **扩展维度映射**: 13 维度只有 {len(mapped_factors)} 个代理, 还可加 100+ 个有 IC 的因子")
-    report.append(f"6. **重新计算 6.3 年 IC**: 当前 30 天样本不足, 至少 1 年才能稳定\n")
+    report.append("6. **重新计算 6.3 年 IC**: 当前 30 天样本不足, 至少 1 年才能稳定\n")
 
     report.append("### C. 需要补充的数据:")
     report.append("1. **因子 IC 长时间序列**: 至少 1 年, 验证因子的稳定性")

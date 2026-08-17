@@ -18,7 +18,6 @@ import logging
 import re
 
 import pandas as pd
-
 from migrate_base import BaseMigration
 
 logger = logging.getLogger("migrate.12")
@@ -43,17 +42,16 @@ def _normalize_index_code(code: str) -> str:
         # SH vs SZ inference: SSE indices start with 000/001/880/950, SZSE with 399/980
         if code.startswith(("000", "001", "880", "950")):
             return f"{code}.SH"
-        elif code.startswith(("399", "980")):
+        if code.startswith(("399", "980")):
             return f"{code}.SZ"
-        else:
-            return f"{code}.SH"
+        return f"{code}.SH"
     if re.match(r"^\d{6}\.SH$|^\d{6}\.SZ$", code):
         return code
     # lowercase or wrong suffix → strip and re-append
     base = code.split(".")[0]
     if base.startswith(("000", "001", "880", "950")):
         return f"{base}.SH"
-    elif base.startswith(("399", "980")):
+    if base.startswith(("399", "980")):
         return f"{base}.SZ"
     return f"{base}.SH"
 

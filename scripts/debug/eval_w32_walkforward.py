@@ -4,18 +4,28 @@
 复用 eval_w32_r5.py 的函数, 切分日期范围跑两次.
 """
 from __future__ import annotations
-import json, os, sys, time
+
+import json
+import os
+import sys
+import time
+
 sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 import duckdb
-import pandas as pd, numpy as np
+import pandas as pd
 
 from analysis_v2.backtesting.etf_backtest import run_beta_alpha
-from analysis_v2.cli_commands.etf import _load_hs300_pit, _load_industry_map
+from analysis_v2.cli_commands.etf import _load_industry_map
 from scripts.debug.eval_w32_r5 import (
-    load_universe_pit, load_etf_panels, load_stock_panels,
-    build_stock_to_industry, build_industry_limup,
-    run_v19_with_alpha_mask, run_v19_with_etf_filter,
-    metrics, SIGNALS,
+    SIGNALS,
+    build_industry_limup,
+    build_stock_to_industry,
+    load_etf_panels,
+    load_stock_panels,
+    load_universe_pit,
+    metrics,
+    run_v19_with_alpha_mask,
+    run_v19_with_etf_filter,
 )
 
 START, END = "2020-01-01", "2026-06-30"
@@ -107,9 +117,9 @@ def main():
         print(f"  OOS S = {is_best['oos_sharpe']:.3f}   AnnRet = {is_best['oos_annret']*100:.2f}%   MaxDD = {is_best['oos_maxdd']*100:.1f}%")
         print(f"  OOS actual best top-K = {oos_best['topk']} (S={oos_best['oos_sharpe']:.3f})")
         if is_best['topk'] != oos_best['topk']:
-            print(f"  >> IS-best top-K != OOS-best top-K -- top-K=12 may be overfit to IS")
+            print("  >> IS-best top-K != OOS-best top-K -- top-K=12 may be overfit to IS")
         else:
-            print(f"  >> IS-best top-K == OOS-best top-K: 高分注意, 但仍要看 OOS rank 是否稳")
+            print("  >> IS-best top-K == OOS-best top-K: 高分注意, 但仍要看 OOS rank 是否稳")
 
     out_dir = "data_cache/temp/backtest/w32_walkforward"
     os.makedirs(out_dir, exist_ok=True)

@@ -1,5 +1,11 @@
 """全量 IC 扫描 v1：通过 FactorCache 直接读 1027 因子，分批跑 fast_ic_eval，合并结果。"""
-import time, logging, os, gc, glob, sys
+import gc
+import glob
+import logging
+import os
+import sys
+import time
+
 import pandas as pd
 import pyarrow.parquet as pq
 
@@ -29,6 +35,7 @@ os.makedirs(out_dir, exist_ok=True)
 
 # 检查已有 chunk 文件，支持断点续跑
 import re
+
 done_chunks = set()
 for fn in os.listdir(out_dir):
     m = re.match(r'results_chunk_(\d+)\.csv', fn)
@@ -76,6 +83,7 @@ if panels and chunk_idx not in done_chunks:
 
 # 合并所有 chunk
 import glob as glb
+
 all_csvs = sorted(glb.glob(f'{out_dir}/results_chunk_*.csv'))
 logger.info(f"Merging {len(all_csvs)} chunk CSVs...")
 merged = pd.concat([pd.read_csv(f) for f in all_csvs], ignore_index=True)
@@ -86,10 +94,10 @@ merged.to_csv(f'{out_dir}/results_merged.csv', index=False)
 logger.info(f"=== Total: {len(merged)} factors, {time.time()-t0:.0f}s ===")
 
 # Top 30
-print(f"\n=== Top 30 by score ===")
+print("\n=== Top 30 by score ===")
 print(merged.head(30)[['factor','n_dates','n_stocks','ic_mean','ic_ir','score']].to_string())
 
-print(f"\n=== Score distribution ===")
+print("\n=== Score distribution ===")
 print(f"  Score > 80: {(merged.score > 80).sum()}")
 print(f"  Score 60-80: {((merged.score > 60) & (merged.score <= 80)).sum()}")
 print(f"  Score 40-60: {((merged.score > 40) & (merged.score <= 60)).sum()}")

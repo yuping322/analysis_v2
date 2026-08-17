@@ -10,13 +10,11 @@ import json
 import unicodedata
 from typing import Any
 
-
 import pandas as pd
 
 from analysis_v2.core.config import DEFAULT_COUNT, FACTOR_CACHE_DIR
-from analysis_v2.data._error import API_EXCEPTIONS
-
 from analysis_v2.core.console import out
+from analysis_v2.data._error import API_EXCEPTIONS
 
 
 def alias_warning(alias: str, replacement: str) -> None:

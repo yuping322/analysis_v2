@@ -18,7 +18,6 @@ import time
 import warnings
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
@@ -126,7 +125,7 @@ def main():
             print(f"  Status: {'PASS [OK]' if close/tot > 0.99 else 'WARN [NG]'}")
             print(f"  Match:  {close}/{tot} ({close/tot*100:.1f}%)")
         else:
-            print(f"  Status: NO OVERLAP")
+            print("  Status: NO OVERLAP")
     except Exception as e:
         print(f"  Status: ERROR — {e}")
     gc.collect()

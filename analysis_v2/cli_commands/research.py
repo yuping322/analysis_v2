@@ -137,9 +137,9 @@ def _dedup_specified_factors(args: argparse.Namespace) -> dict:
     """
     from datetime import datetime
 
+    from analysis_v2.core.panel import build_returns_panel
     from analysis_v2.evaluation.pipeline.discovery import FactorDiscovery
     from analysis_v2.evaluation.pipeline.loader import DataLoader
-    from analysis_v2.core.panel import build_returns_panel
     from analysis_v2.evaluation.statistics import dedup_by_correlation
 
     factor_names = [f.strip() for f in args.factors.split(",")]

@@ -1,18 +1,23 @@
 """Short-run v2: 修正日期对齐问题。使用 FactorCache.with_returns() 确保对齐。"""
 from __future__ import annotations
-import sys, time
+
+import sys
+import time
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
 import numpy as np
 import pandas as pd
+
 pd.set_option('display.width', 200)
 
+from slicers import CategoricalSlicer, build_all_slicers
+
 from analysis_v2.core import FactorCache
-from slicers import build_all_slicers, CategoricalSlicer
-from explorer import summarize_ic
+
 
 def cs_ic_panel(f_df, r_df):
     """向量化 IC 计算，跳过日期对不齐的问题。"""
@@ -101,12 +106,12 @@ for i, fname in enumerate(test_factors):
             print(f"  [{i+1:2d}] {fname:<25s}: [FAIL] 不足 10 个有效日期")
             row["status"] = "LOW_DATA"
             records.append(row); continue
-        
+
         row["status"] = f"OK({res['n_dates']}d)"
         row["global_ic"] = res["mean_ic"]
         row["global_ir"] = res["ir"]
         row["n_dates"] = res["n_dates"]
-        
+
         # 采样条件切片 (前3切片器 × 前3切片)
         slices_str = []
         for sname, masks in sorted(slicer_masks.items())[:3]:
@@ -116,7 +121,7 @@ for i, fname in enumerate(test_factors):
                 if r2 and r2["n_dates"] >= 10:
                     slices_str.append(f"{sname}/{slice_name}: IC={r2['mean_ic']:.4f}")
         row["slices"] = "; ".join(slices_str[:5])
-        
+
         t = time.time() - t1
         row["time_s"] = t
         print(f"  [{i+1:2d}] {fname:<25s}: IC={res['mean_ic']:7.4f} IR={res['ir']:6.2f} [{t:.1f}s]")

@@ -1,10 +1,9 @@
 """硬性过滤 — 流动性 / 存续期 / 数据完整度 / 异常检测"""
 from __future__ import annotations
-from datetime import datetime, timedelta
-from typing import Optional
 
-from .config import MIN_TRADING_DAYS, MIN_FUND_SIZE, LIQUIDITY_PARAMS
-from .categories import classify_etf
+from datetime import datetime
+
+from .config import LIQUIDITY_PARAMS, MIN_TRADING_DAYS
 
 
 def liquidity_filter(adv_20d: float, category: str) -> tuple[bool, str]:
@@ -27,7 +26,7 @@ def size_filter(fund_size: float, category: str) -> tuple[bool, str]:
     return True, ""
 
 
-def age_filter(listing_date: Optional[str]) -> tuple[bool, str]:
+def age_filter(listing_date: str | None) -> tuple[bool, str]:
     """存续期过滤"""
     if listing_date is None:
         return False, "无成立日期"
@@ -51,7 +50,7 @@ def data_integrity_filter(n_trading_days: int, n_periods: int) -> tuple[bool, st
 def hard_filters(code: str, name: str, category: str,
                  n_trading_days: int = 0, adv_20d: float = 0,
                  fund_size: float = 0,
-                 listing_date: Optional[str] = None,
+                 listing_date: str | None = None,
                  n_achievement_periods: int = 0,
                  is_active_fund: bool = False) -> tuple[bool, list[str]]:
     """

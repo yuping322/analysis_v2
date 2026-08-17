@@ -8,8 +8,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.evaluation.gates.base import Gate
 
@@ -151,7 +149,6 @@ class CalibrationGate(Gate):
             return None
 
         # H 期收益
-        import numpy as np
 
         horizon = ctx.config.get("horizon", 1)
         fwd_returns = close_df.shift(-horizon) / close_df - 1

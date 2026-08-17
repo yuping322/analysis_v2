@@ -15,17 +15,16 @@ Usage:
 """
 
 from __future__ import annotations
-import json
 
+import json
 import logging
 import time
 import warnings
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import MARKET_DATA_DIR, CACHE_DIR
+from analysis_v2.core.config import CACHE_DIR, MARKET_DATA_DIR
 from analysis_v2.ml.platform.components.backtest.long_only import run_bt
 from analysis_v2.ml.platform.data.data_adapter import _load_daily, load_raw_market_data
 
@@ -79,8 +78,8 @@ def load_sme_market_data(
     sme_cols = sorted(set(sme_codes) & set(ts_col))
     logger.info("SME board stocks: %d out of %d", len(sme_cols), len(ts_col))
 
-    for key in ["close", "circ_mv", "high", "low", "volume", "amount", 
-                "pb", "turnover_rate_f", "large_net_inflow", 
+    for key in ["close", "circ_mv", "high", "low", "volume", "amount",
+                "pb", "turnover_rate_f", "large_net_inflow",
                 "dv_ttm", "pe_ratio"]:
         if key in panels and isinstance(panels[key], pd.DataFrame):
             avail = [c for c in sme_cols if c in panels[key].columns]
@@ -307,10 +306,10 @@ def print_report(webcli_results: dict, platform_df: pd.DataFrame | None):
         note = "" if wm.any() else " (no data)"
         print(f"  {dname:<30} {jq_ann:>9.1%} {plat_ann:>11.1%} {jq_shp:>9.2f} {plat_shp:>11.2f}{note}")
 
-    print(f"\n  Note: JQ results are from 2014-2024, platform results are from 2024-2026.")
-    print(f"  Different time periods, universes, and methodologies affect comparability.")
-    print(f"  The platform run uses the same backtest engine (long-only, top-K, no stop-loss,")
-    print(f"  T+1 execution) for all strategies for fair comparison.")
+    print("\n  Note: JQ results are from 2014-2024, platform results are from 2024-2026.")
+    print("  Different time periods, universes, and methodologies affect comparability.")
+    print("  The platform run uses the same backtest engine (long-only, top-K, no stop-loss,")
+    print("  T+1 execution) for all strategies for fair comparison.")
 
 
 # ── Main ────────────────────────────────────────────────────────────────

@@ -198,7 +198,7 @@ def evaluate(results: dict, returns: pd.DataFrame) -> dict:
             common_dates = panel.index.intersection(returns.index)
             if len(common_dates) < 10:
                 log.warning("    %s: too few dates (%d)", name, len(common_dates))
-                evaluated[name] = {"status": "insufficient_data", "dates": int(len(common_dates))}
+                evaluated[name] = {"status": "insufficient_data", "dates": len(common_dates)}
                 continue
 
             f = panel.loc[common_dates]
@@ -233,8 +233,8 @@ def evaluate(results: dict, returns: pd.DataFrame) -> dict:
 
             stats = {
                 "status": "ok",
-                "dates": int(len(common_dates)),
-                "stocks_avg": int(len(common_syms)),
+                "dates": len(common_dates),
+                "stocks_avg": len(common_syms),
                 "coverage": coverage,
                 "ic_mean": float(ic_s.get("mean_ic", np.nan)),
                 "ic_std": float(ic_s.get("std_ic", np.nan)),
@@ -275,7 +275,7 @@ def generate_report(results: dict, output_dir: Path, stats: dict) -> int:
         "EBIT/EV*": ["ebit_to_ev"],
         "行业反转": ["industry_reversal_20d", "industry_reversal_60d"],
     }
-    TIER = {k: "S" for k in ["CPV", "动量分解", "Alpha191*"]}
+    TIER = dict.fromkeys(["CPV", "动量分解", "Alpha191*"], "S")
     TIER.update({"CGO": "A", "GP/A*": "A", "EBIT/EV*": "A", "行业反转": "A"})
 
     lines = [
@@ -331,7 +331,7 @@ def generate_report(results: dict, output_dir: Path, stats: dict) -> int:
         "## 关键发现",
         "",
         "### CPV — 价量相关性因子",
-        f"- **全部 4 个 CPV 因子的 IC 为负，符合华泰研报理论**：低相关性（价量背离）→ 未来修复性上涨",
+        "- **全部 4 个 CPV 因子的 IC 为负，符合华泰研报理论**：低相关性（价量背离）→ 未来修复性上涨",
         f"- pv_corr_5d 最显著：IC={stats['cpv_ic']:.4f}，IR={stats['cpv_ir']:.1f}",
         "- 若取反号（买低 CPV 分位），IC 翻转成正向 → 有选股价值",
         "",

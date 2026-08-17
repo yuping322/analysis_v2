@@ -32,8 +32,8 @@ import sys
 import time
 import warnings
 from datetime import datetime, timezone
-from pathlib import Path
 from itertools import product
+from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -301,7 +301,7 @@ def main():
           f"(IS sh={best['sharpe']:.3f}, ar={best['ann_ret']:+.3f}, "
           f"mdd={best['mdd']:.3f})")
 
-    print(f"\n[4/4] Running OOS test (locked params, 一次性, 不回头)...")
+    print("\n[4/4] Running OOS test (locked params, 一次性, 不回头)...")
     t_oos = time.time()
     oos_m = run_backtest_hn(mod, oos_data, best["n"], best["k"],
                             best["r"], best["w_eps"])
@@ -455,7 +455,7 @@ def _build_report(r):
         "- IS grid 跑完前不允许调整参数范围 / 数据范围 / 决策门门槛",
         "- 不允许把 M8 OOS 结果写回 v3 M1 报告 (防新一轮窥探)",
         "",
-        f"**Wall time**: 见 manifest.json",
+        "**Wall time**: 见 manifest.json",
     ]
     return "\n".join(lines)
 

@@ -74,8 +74,8 @@ def _parse_args() -> argparse.Namespace:
 
 def _iter_partitions(table: str):
     """生成 (partition_value, parquet_path)。"""
-    from analysis_v2.schemas import get_table_schema
     from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.schemas import get_table_schema
 
     s = get_table_schema(table)
     base = CACHE_DIR / "market_data" / s.storage_layer / table
@@ -115,7 +115,7 @@ def cmd_dry_run(tables: list[str]) -> int:
         print(f"    target orphans: {orphans}")
         print(f"    found in data:  {sorted(actual_orphans)}")
         if not actual_orphans:
-            print(f"    no work needed")
+            print("    no work needed")
     print()
     print("NOTE: --yes 后会逐分区重写 parquet（备份到 BACKUP_DIR），保留 7 天")
     return 0
@@ -163,8 +163,8 @@ def cmd_run(tables: list[str], skip_confirm: bool) -> int:
                     if not backup_path.exists():
                         shutil.copy2(path, backup_path)
                     # write back via AtomicWriter
-                    from analysis_v2.core.store.parquet import AtomicWriter
                     from analysis_v2.core.config import CACHE_DIR
+                    from analysis_v2.core.store.parquet import AtomicWriter
                     writer = AtomicWriter(CACHE_DIR / "market_data")
                     # Reconstruct primary_key from schema
                     pk = s.primary_key if isinstance(s.primary_key, list) else [s.primary_key] if s.primary_key else []
@@ -192,13 +192,13 @@ def cmd_run(tables: list[str], skip_confirm: bool) -> int:
         mf.write("# end of run\n\n")
 
     print()
-    print(f"=== TOTAL ===")
+    print("=== TOTAL ===")
     print(f"fixed:   {total_fixed}")
     print(f"skipped: {total_skipped}")
     print(f"errors:  {total_errors}")
     print()
     print(f"backups at: {BACKUP_DIR}")
-    print(f"7 天观察期后可执行: --rollback 恢复 或直接 rm 备份")
+    print("7 天观察期后可执行: --rollback 恢复 或直接 rm 备份")
     return 0 if total_errors == 0 else 1
 
 
@@ -238,7 +238,6 @@ def cmd_rollback() -> int:
             df = pd.read_parquet(f)
             # Try to detect partition
             from analysis_v2.schemas import get_table_schema
-            from analysis_v2.core.config import CACHE_DIR
             s = get_table_schema(table)
             if not s.partition_by:
                 continue

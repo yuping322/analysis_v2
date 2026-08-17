@@ -25,16 +25,15 @@ import subprocess
 import time
 import warnings
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from scipy.optimize import minimize
 
 from analysis_v2.core.cli_output import header, print_table
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 warnings.filterwarnings("ignore")
 logging.basicConfig(
@@ -441,7 +440,7 @@ def run() -> dict:
             rp_pnl.append((hd, sum(w_rp[j] * ls_all[j] for j in range(active_n))))
 
     print(f"  共 {len(rebalance_idx)} 次调仓, {len(ms_pnl)} 个交易日")
-    print(f"  最后 5 次权重 (w_ms):")
+    print("  最后 5 次权重 (w_ms):")
     for wh in weight_history[-5:]:
         w_str = ", ".join(f"{k}:{v:.3f}" for k, v in wh["w_ms"].items())
         print(f"    {wh['date']}: {w_str}")
@@ -555,7 +554,7 @@ def run() -> dict:
     )
 
     print(f"\n  ✓ 结果已保存: {out_dir}")
-    print(f"    - result.json")
+    print("    - result.json")
     print(f"  ✓ 耗时: {time.time() - t0:.1f}s")
 
     return result

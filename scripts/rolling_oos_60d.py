@@ -27,6 +27,7 @@ PROJECT_ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import importlib.util
+
 spec = importlib.util.spec_from_file_location("v3", PROJECT_ROOT / "scripts/agent10_integrate_v3.py")
 v3 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(v3)
@@ -177,7 +178,7 @@ for d in mkt_ret_s.index:
     # 否则保持 state
     regime[d] = state
 
-print(f"\n  regime 分布:")
+print("\n  regime 分布:")
 print(f"    v2 (动量+低波): {(regime == 'v2').sum()} 天")
 print(f"    v3 (杀跌+高波): {(regime == 'v3').sum()} 天")
 
@@ -238,7 +239,7 @@ switch_picks = {d: (v2_picks[d] if regime.get(d) == "v2" else v3_picks[d]) for d
 sw_pnl, sw_detail = daily_pnl(switch_picks, oos_window)
 
 # Benchmark: 中盘 Q30-Q70 等权
-bench_picks = {d: None for d in oos_window}  # placeholder
+bench_picks = dict.fromkeys(oos_window)  # placeholder
 # 取中盘 100 只 (避免太大)
 print("\n计算基准 (中盘 100 只) ...")
 bench_picks_100 = {}
@@ -273,7 +274,7 @@ print("=" * 70)
 
 def summarize(pnl, name, mkt_df):
     if len(pnl) == 0:
-        return
+        return None
     pnl = pnl.merge(mkt_df, on="date", suffixes=("", "_mkt"))
     pnl["excess"] = pnl["ret"] - pnl["ret_mkt"]
     cum = (1 + pnl["ret"]).cumprod()
@@ -303,7 +304,7 @@ print("Step 6: Switch 策略 regime 命中分析")
 print("=" * 70)
 if sw_full is not None and len(sw_full) > 0:
     sw_full["regime"] = sw_full["date"].map(regime)
-    print(f"\n  regime 命中表现:")
+    print("\n  regime 命中表现:")
     for r in ["v2", "v3"]:
         sub = sw_full[sw_full["regime"] == r]
         if len(sub) == 0:
@@ -343,9 +344,9 @@ L.append("")
 L.append("## 1. 窗口与方法")
 L.append("")
 L.append(f"- OOS 窗口: {oos_window[0]} ~ {oos_window[-1]} ({len(oos_window)} 天)")
-L.append(f"- 持有期: 1 日 (T+1 close / T close - 1)")
+L.append("- 持有期: 1 日 (T+1 close / T close - 1)")
 L.append(f"- Universe: 中盘 Q30-Q70 (~{len(bench_picks_100[oos_window[0]])} 只)")
-L.append(f"- 5 个组合: 纯 v2 / 纯 v3 / Switch / Benchmark / Random")
+L.append("- 5 个组合: 纯 v2 / 纯 v3 / Switch / Benchmark / Random")
 L.append("")
 L.append("## 2. Regime 切换规则")
 L.append("")

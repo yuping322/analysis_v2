@@ -20,9 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 import subprocess
-import sys
 import threading
 from collections import defaultdict
 from datetime import datetime, timezone

@@ -16,7 +16,6 @@ from scipy.stats import spearmanr
 from analysis_v2.core.config import FACTOR_CACHE_DIR
 from analysis_v2.evaluation.statistics.scoring.family_map import FAMILY_MAP
 
-
 FAMILY_ORDER = ["basics", "emotion", "growth", "momentum", "pershare", "quality", "risk", "style", "technical"]
 ALL_FACTORS = [f for fam in FAMILY_ORDER for f in FAMILY_MAP.get(fam, [])]
 factor_dir = FACTOR_CACHE_DIR
@@ -30,7 +29,7 @@ for yr_dir in sorted([d for d in factor_dir.iterdir() if d.is_dir() and d.name.i
     date_dirs = sorted([d for d in yr_dir.iterdir() if d.is_dir() and d.name[0:2].isdigit()])
     if not date_dirs:
         continue
-    
+
     col_to_file: dict[str, str] = {}
     for d in date_dirs:
         for f in d.glob("*.parquet"):
@@ -57,14 +56,14 @@ for f in ALL_FACTORS:
     for yr in sorted(year_date_cols):
         if fkey in year_date_cols[yr]:
             avail_years.append(yr)
-    
+
     # 取实际的列名（2026 优先）
     actual_col = None
     for yr in [2026, 2025, 2024, 2023, 2022, 2021, 2020]:
         if yr in year_date_cols and fkey in year_date_cols[yr]:
             actual_col = year_date_cols[yr][fkey]
             break
-    
+
     factor_analysis.append({
         "factor": f,
         "actual_col": actual_col,
@@ -73,14 +72,14 @@ for f in ALL_FACTORS:
     })
 
 df_fa = pd.DataFrame(factor_analysis)
-print(f"\n因子可用性统计:")
+print("\n因子可用性统计:")
 for n in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]:
     cnt = (df_fa["n_years"] == n).sum()
     if cnt > 0:
         print(f"  {n:2d} 年: {cnt:3d} 因子")
 
 # ── 3. 读取有数据的因子并做 IC ──────────────────────────────
-print(f"\nLoading data & computing IC...")
+print("\nLoading data & computing IC...")
 
 def read_factor_data(actual_col: str, year_range: tuple[int, int]) -> pd.DataFrame:
     """读取某个因子全部年份数据，返回(date × symbol)面板."""
@@ -146,22 +145,22 @@ for r in factor_analysis:
     f = r["factor"]
     ac = r["actual_col"]
     n_yrs = r["n_years"]
-    
+
     if ac is None or n_yrs < 2:
         continue
-    
+
     panel = read_factor_data(ac, (2016, 2026))
     if panel.empty:
         continue
-    
+
     # Align dates with returns
     common_dates = sorted(set(panel.index) & set(returns.index))
     if len(common_dates) < 20:
         continue
-    
+
     panel_a = panel.loc[common_dates]
     ret_a = returns.loc[common_dates]
-    
+
     # Daily cross-sectional rank IC
     ics = []
     for dt in common_dates:
@@ -172,16 +171,16 @@ for r in factor_analysis:
             continue
         ic, _ = spearmanr(f_vals[common_syms], r_vals[common_syms])
         ics.append(ic)
-    
+
     if len(ics) < 20:
         continue
-    
+
     ics = np.array(ics)
     mean_ic = float(np.mean(ics))
     std_ic = float(np.std(ics))
     ir = mean_ic / std_ic if std_ic > 0 else 0.0
     pos_ratio = float((ics > 0).mean())
-    
+
     results.append({
         "factor": f,
         "actual_col": ac,
@@ -198,15 +197,15 @@ if len(df_res) > 0:
     df_res = df_res.sort_values("mean_ic", ascending=False)
     print(f"\n=== IC 评估结果 ({len(df_res)} 因子) ===")
     print(df_res.to_string(index=False))
-    
+
     # Family summary
-    print(f"\n=== 家族摘要 ===")
+    print("\n=== 家族摘要 ===")
     for fam in FAMILY_ORDER:
         fam_factors = FAMILY_MAP.get(fam, [])
         found = df_res[df_res["factor"].isin(fam_factors)]
         if len(found) > 0:
             print(f"  {fam:12s}: {len(found):3d}/{len(fam_factors):3d}  mean_ic={found['mean_ic'].mean():+.4f}  ir={found['ic_ir'].mean():+.4f}")
-    
+
     out_dir = FACTOR_CACHE_DIR / "temp" / "evaluation"
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "cross_year_ic_results.csv"

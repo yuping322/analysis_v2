@@ -9,11 +9,11 @@ import inspect
 import logging
 import os
 import threading
-from pathlib import Path
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any, Literal, TypedDict
 
 import pandas as pd
@@ -1809,7 +1809,7 @@ class FactorRegistry:
                 )
 
                 mark_oscillators_deprecated()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 # sweep 失败不应阻断因子加载, 但要让人看到
                 # (否则 28 oscillator 会在 daily batch 静默复活)
                 logger.exception(

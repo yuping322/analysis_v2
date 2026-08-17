@@ -7,9 +7,9 @@ chunked dispatch.
 """
 
 from analysis_v2.strategies._runtime.conditional.dispatch import (
+    BranchSpec,
     ConditionalFactorSets,
     CrossSectionConditionalSets,
-    BranchSpec,
     generate_conditional,
     generate_cross_section_conditional,
 )

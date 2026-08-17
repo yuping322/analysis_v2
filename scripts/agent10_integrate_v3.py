@@ -58,6 +58,7 @@ FAMILY_WEIGHTS = {
 
 # ---------- 因子家族分类 (复用 v2 的正则) ----------
 import re
+
 from analysis_v2.cli_commands.factor.stock_cluster import FAMILY_REGEX  # noqa: E402
 
 

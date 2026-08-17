@@ -56,8 +56,9 @@ section("A. Static Code Analysis — No Look-Ahead Patterns")
 def test_a1_no_shift_minus_one():
     """make_factors must NOT use shift(-1)."""
     try:
-        from analysis_v2.evaluation.statistics.fast_batch_evaluator import make_factors
         import inspect
+
+        from analysis_v2.evaluation.statistics.fast_batch_evaluator import make_factors
         src = inspect.getsource(make_factors)
         check("A1. make_factors has no shift(-1)", "shift(-1)" not in src)
     except Exception as e:
@@ -330,6 +331,7 @@ def test_e2_factor_names_available():
         from analysis_v2.ml.platform.components.strategy.strategy_registry import (
             ALL_STRATEGIES,
         )
+
         from analysis_v2.core.cache.store import FactorStore
 
         store = FactorStore(base_dir=str(PROJECT_ROOT / "data_cache/factors"))
@@ -361,7 +363,7 @@ def test_e2_factor_names_available():
 
 if __name__ == "__main__":
     t0 = time.time()
-    print(f"\n  Comprehensive Factor Fix Verification")
+    print("\n  Comprehensive Factor Fix Verification")
     print(f"  Started: {time.strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"  Python: {sys.version.split()[0]}")
 

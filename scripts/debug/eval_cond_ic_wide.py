@@ -26,25 +26,31 @@ from __future__ import annotations
 
 import argparse
 import json
-import pathlib
 import time
-from datetime import datetime, timezone as _tz
+from datetime import datetime
+from datetime import timezone as _tz
 
 import duckdb
 import pandas as pd
 
-from analysis_v2.core import FactorCache
-from analysis_v2.core.config import TEMP_DIR
-from analysis_v2.core.run_context import get_run_context, has_run_context, init_run_context
-from analysis_v2.evaluation.statistics.ic.conditional_ic import (
-    build_eligibility_mask,
-    scan_factor_library,
-)
 from analysis_v2.backtesting.etf_backtest import compute_beta_alpha_eligibility
 from analysis_v2.cli_commands.etf import (
     ETF_CODES,
-    _load_hs300_pit, _load_index_pit, _merge_pit,
+    _load_hs300_pit,
+    _load_index_pit,
     _load_industry_map,
+    _merge_pit,
+)
+from analysis_v2.core import FactorCache
+from analysis_v2.core.config import TEMP_DIR
+from analysis_v2.core.run_context import (
+    get_run_context,
+    has_run_context,
+    init_run_context,
+)
+from analysis_v2.evaluation.statistics.ic.conditional_ic import (
+    build_eligibility_mask,
+    scan_factor_library,
 )
 
 

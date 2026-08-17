@@ -40,6 +40,7 @@ def run(args: argparse.Namespace) -> int:
         from analysis_v2.evaluation.pipeline.market_assessment import list_presets
         presets = list_presets()
         import pandas as pd
+
         from analysis_v2.core.cli_utils import _print_table
         pd_rows = [{"name": name, "description": desc} for name, desc in presets.items()]
         _print_table(pd.DataFrame(pd_rows))

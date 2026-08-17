@@ -6,16 +6,17 @@ Phase 2: LightGBM 概率预测 overlay
 """
 from __future__ import annotations
 
-import json, time, warnings, sys
-from pathlib import Path
+import json
+import time
+import warnings
 from collections import OrderedDict
+from pathlib import Path
 
 import duckdb
 import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
-from scipy import stats
 
 DATA_START = "2020-01-01"
 DATA_END   = "2026-06-30"
@@ -68,7 +69,7 @@ def load_hs300_data(start=DATA_START, end=DATA_END):
     for dt in sorted(pit_df["trade_date"].unique()):
         pit_lookup[dt] = set(pit_df[pit_df["trade_date"]==dt]["symbol"].str.upper().tolist())
     all_syms = sorted(set(s.upper() for s in pit_df["symbol"].unique()))
-    
+
     # Close prices
     ss = ", ".join(repr(s) for s in all_syms)
     df = C.execute(f"""SELECT UPPER(symbol) AS symbol, date, close
@@ -76,7 +77,7 @@ def load_hs300_data(start=DATA_START, end=DATA_END):
         WHERE UPPER(symbol) IN ({ss}) AND date>='{start}' AND date<='{end}'
     """).fetchdf()
     close = df.drop_duplicates(["date","symbol"]).pivot(index="date",columns="symbol",values="close").sort_index().astype(float)
-    
+
     # Valuation
     dfv = C.execute(f"""SELECT UPPER(symbol) AS symbol, date,
         pb_ratio,pe_ratio,ps_ratio,pcf_ratio,peg_ratio,dv_ratio,turnover_ratio,market_cap
@@ -86,7 +87,7 @@ def load_hs300_data(start=DATA_START, end=DATA_END):
     valuation = {}
     for col in ["pb_ratio","pe_ratio","ps_ratio","pcf_ratio","peg_ratio","dv_ratio","turnover_ratio","market_cap"]:
         valuation[col] = dfv.drop_duplicates(["date","symbol"]).pivot(index="date",columns="symbol",values=col).sort_index()
-    
+
     return close, valuation, pit_lookup, all_syms
 
 def load_hs300_index():
@@ -168,7 +169,7 @@ def compute_purealpha_nav(close, valuation, alpha_scores, pit_lookup):
     for i, today in enumerate(dates):
         if i == 0: continue
         yd = dates[i-1]
-        
+
         # Return from existing positions
         if pos:
             dr = 0.0
@@ -181,14 +182,14 @@ def compute_purealpha_nav(close, valuation, alpha_scores, pit_lookup):
             nav.iloc[i] = nav.iloc[i-1] * (1 + dr)
         else:
             nav.iloc[i] = nav.iloc[i-1]
-        
+
         # Monthly rebalance
         if today in rebal_dates:
             # Get eligible stocks (in HS300 at this date)
             pit_dates = sorted(k for k in pit_lookup if k <= yd)
             hs300_set = pit_lookup[pit_dates[-1]] if pit_dates else set()
             eligible = sorted(hs300_set & set(close.columns) & set(alpha_scores.columns))
-            
+
             if len(eligible) >= 10:
                 ts = alpha_scores.loc[yd, eligible].dropna()
                 top = ts.sort_values(ascending=False).head(ALPHA_TOP_N).index.tolist()
@@ -218,45 +219,45 @@ def compute_regime_signal(regime_data):
 def compute_ml_features(regime_data, close_index):
     """Build feature DataFrame for ML model."""
     df = regime_data.copy()
-    
+
     # Extract z-scores
     prem_z = df['prem_z'].values if 'prem_z' in df.columns else df['prem_z']
     limit_z = df['limit_z'].values if 'limit_z' in df.columns else 0
-    
+
     # Align to HS300
     idx_close = close_index.reindex(df.index)
     idx_ret = idx_close.pct_change()
-    
+
     features = pd.DataFrame(index=df.index)
     features['prem_z'] = df['prem_z']
     features['limit_z'] = df['limit_z']
     features['premium_rate'] = df['premium_rate']
     features['limit_count'] = df['limit_count']
-    
+
     # Regime dummies
     for regime in ['ice','cold','neutral','hot','overheat']:
         features[f'r_{regime}'] = (df['regime'] == regime).astype(int)
-    
+
     # Lagged prem_z
     for lag in [1,2,3,5]:
         features[f'prem_z_lag{lag}'] = df['prem_z'].shift(lag)
         features[f'limit_z_lag{lag}'] = df['limit_z'].shift(lag)
-    
+
     # HS300 returns
     features['ret_300'] = idx_ret
     for d in [5,10,20]:
         features[f'mom_{d}d'] = (idx_close / idx_close.shift(d) - 1)
     features['vol_20d'] = idx_ret.rolling(20).std() * np.sqrt(250)
-    
+
     # Add index breadth (CSI1000 vs CSI300 to approximate breadth)
     features['ret_ma5'] = idx_ret.rolling(5).mean()
-    
+
     # Target: regime_next (tomorrow's regime)
     features['regime_next'] = df['regime'].shift(-1)
-    
+
     # Target: ret_next (tomorrow's return)
     features['ret_next'] = idx_ret.shift(-1)
-    
+
     return features
 
 def compute_metrics(nav: pd.Series, bench: pd.Series | None = None) -> dict:
@@ -290,8 +291,7 @@ def compute_daily_returns(nav_series):
     """Compute daily returns from NAV series."""
     if nav_series.iloc[0] == 1.0:
         return nav_series.pct_change().fillna(0)
-    else:
-        return nav_series.pct_change().fillna(0)
+    return nav_series.pct_change().fillna(0)
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Main
@@ -303,7 +303,7 @@ def main():
     print("=" * 70)
     print(f"  Data: {DATA_START} → {DATA_END}")
     print(f"  Windows: {len(WINDOWS)}")
-    print(f"  Alpha config: quality/value_multi/turnover_mom/mom20/short_rev/lowvol/size")
+    print("  Alpha config: quality/value_multi/turnover_mom/mom20/short_rev/lowvol/size")
     print()
 
     # Step 1: Load data
@@ -333,7 +333,7 @@ def main():
 
     # Step 5: Walkforward evaluation
     print("\n[5/6] Running walkforward evaluation...")
-    
+
     STRATEGIES = ["PureAlpha", "PA+RegimeFSM", "PA+RegimeLGBM"]
     all_results = {}
 
@@ -355,10 +355,10 @@ def main():
         nav_is = compute_purealpha_nav(close_tr, sv_tr, asc_tr, pit_lookup)
         # OOS: use alpha scores in test period
         nav_te = compute_purealpha_nav(close_te, sv_te, asc_te, pit_lookup)
-        
+
         bench_is = hs300_index.loc[ts:te]
         bench_te = hs300_index.loc[vs:ve]
-        
+
         all_results[f"{wn}_PureAlpha_IS"] = compute_metrics(nav_is, bench_is)
         all_results[f"{wn}_PureAlpha_OOS"] = compute_metrics(nav_te, bench_te)
         print(f"    PA IS: {all_results[f'{wn}_PureAlpha_IS']['sharpe']:.3f}")
@@ -368,7 +368,7 @@ def main():
         # Position from regime signal + 3d smoothing
         regime_tr = regime_signal.loc[ts:te].copy()
         regime_te = regime_signal.loc[vs:ve].copy()
-        
+
         pos_map = {'ice': 0.8, 'cold': 0.5, 'neutral': 1.0, 'hot': 0.3, 'overheat': 0.8}
         # Refined: use the signal column for interaction effect
         for df_slice in [regime_tr, regime_te]:
@@ -376,14 +376,14 @@ def main():
             df_slice.loc[(df_slice['signal']==1), 'pos_raw'] = 1.3
             df_slice.loc[(df_slice['signal']==-1), 'pos_raw'] = 0.3
             df_slice['pos'] = df_slice['pos_raw'].rolling(3, min_periods=1).mean()
-        
+
         # IS overlay
         pa_is_ret = compute_daily_returns(nav_is)
         regime_pos_is = regime_tr['pos'].reindex(pa_is_ret.index).fillna(1.0)
         overlay_is_ret = regime_pos_is.shift(1).fillna(1.0) * pa_is_ret
         overlay_nav_is = (1 + overlay_is_ret).cumprod()
         all_results[f"{wn}_PA+RegimeFSM_IS"] = compute_metrics(overlay_nav_is, bench_is)
-        
+
         # OOS overlay
         pa_te_ret = compute_daily_returns(nav_te)
         regime_pos_te = regime_te['pos'].reindex(pa_te_ret.index).fillna(1.0)
@@ -393,27 +393,27 @@ def main():
         print(f"    RegimeFSM OOS: {all_results[f'{wn}_PA+RegimeFSM_OOS']['sharpe']:.3f}")
 
         # --- Phase 2: LightGBM regime prediction ---
-        from sklearn.preprocessing import LabelEncoder
         import lightgbm as lgb
-        
+        from sklearn.preprocessing import LabelEncoder
+
         # Get ML features for train and test
         feat_tr = ml_features.loc[ts:te].dropna(subset=['regime_next']).copy()
         feat_te = ml_features.loc[vs:ve].dropna(subset=['regime_next']).copy()
-        
+
         if len(feat_tr) > 50 and len(feat_te) > 10:
             # Features + target for regime multiclass classification
-            feat_cols = [c for c in feat_tr.columns 
+            feat_cols = [c for c in feat_tr.columns
                         if c not in ['regime_next', 'ret_next']]
-            
+
             # Encode regime
             le = LabelEncoder()
             le.fit(['ice','cold','neutral','hot','overheat'])
             y_tr = le.transform(feat_tr['regime_next'])
             y_te = le.transform(feat_te['regime_next'])
-            
+
             X_tr = feat_tr[feat_cols].fillna(0).values
             X_te = feat_te[feat_cols].fillna(0).values
-            
+
             # Train LightGBM multiclass
             model = lgb.LGBMClassifier(
                 n_estimators=200, max_depth=4, num_leaves=16,
@@ -422,49 +422,49 @@ def main():
                 verbose=-1
             )
             model.fit(X_tr, y_tr)
-            
+
             # Predict probabilities
             proba = model.predict_proba(X_te)
-            
+
             # Position from probabilities:
             # P(ice) → buy signal, P(hot) → sell signal
             # Combine with predicted prem_z direction
             ice_idx = le.transform(['ice'])[0]
             hot_idx = le.transform(['hot'])[0]
             neutral_idx = le.transform(['neutral'])[0]
-            
+
             # Also get predicted prem_z direction
             # For simplicity, use current prem_z as proxy
             prem_z_te = feat_te['prem_z'].values
-            
+
             # Position: P(ice) * ice_premz + P(hot) * hot_premz + P(neutral) * neutral_premz
             p_ice = proba[:, ice_idx]
             p_hot = proba[:, hot_idx]
             p_neutral = proba[:, neutral_idx]
-            
+
             # Prem_z direction interaction
             prem_z_neg = (prem_z_te <= 0).astype(float)
             prem_z_pos = (prem_z_te > 0).astype(float)
-            
+
             # Position function with interaction
-            pos_lgbm = (1.0 
+            pos_lgbm = (1.0
                        + p_ice * prem_z_neg * 0.4    # ICE+premz≤0 → buy
                        + p_neutral * prem_z_neg * 0.15  # NEUTRAL+premz≤0 → mild buy
                        - p_hot * prem_z_pos * 0.5    # HOT+premz>0 → sell
                        - p_hot * 0.15)               # HOT (unconditional) → mild sell
             pos_lgbm = np.clip(pos_lgbm, 0.0, 1.5)
-            
+
             # Create series aligned to test period
             pos_lgbm_s = pd.Series(pos_lgbm, index=feat_te.index)
-            
+
             # Smooth
             pos_lgbm_smooth = pos_lgbm_s.rolling(3, min_periods=1).mean()
-            
+
             # Apply to PureAlpha returns
             lgbm_pos = pos_lgbm_smooth.reindex(pa_te_ret.index).fillna(1.0)
             lgbm_ret = lgbm_pos.shift(1).fillna(1.0) * pa_te_ret
             lgbm_nav = (1 + lgbm_ret).cumprod()
-            
+
             all_results[f"{wn}_PA+RegimeLGBM_IS"] = compute_metrics(nav_is, bench_is)  # Same IS as PureAlpha
             all_results[f"{wn}_PA+RegimeLGBM_OOS"] = compute_metrics(lgbm_nav, bench_te)
             print(f"    RegimeLGBM OOS: {all_results[f'{wn}_PA+RegimeLGBM_OOS']['sharpe']:.3f}")
@@ -472,7 +472,7 @@ def main():
             # Fallback: copy from FSM
             all_results[f"{wn}_PA+RegimeLGBM_IS"] = all_results[f"{wn}_PA+RegimeFSM_IS"]
             all_results[f"{wn}_PA+RegimeLGBM_OOS"] = all_results[f"{wn}_PA+RegimeFSM_OOS"]
-            print(f"    RegimeLGBM: insufficient data, fallback to FSM")
+            print("    RegimeLGBM: insufficient data, fallback to FSM")
 
     # Step 6: Aggregate and report
     print("\n\n[6/6] Aggregating results...")
@@ -509,7 +509,7 @@ def main():
     print("WALKFORWARD RESULTS — PureAlpha + Regime Overlay")
     print("=" * 130)
     print()
-    
+
     # Summary table
     print(f"{'Strategy':<24} {'AvgOOSShp':>10} {'Std':>7} {'AnnRet%':>9} {'Calmar':>8} {'Win%':>6} {'MaxShp':>8} {'MinShp':>8}")
     print("-" * 85)

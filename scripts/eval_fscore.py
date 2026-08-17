@@ -6,8 +6,13 @@ computes F-Score (0-9), runs IC.
 Usage: uv run python3 scripts/eval_fscore.py
 """
 from __future__ import annotations
-import sys, time, json, warnings
+
+import json
+import sys
+import time
+import warnings
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -39,7 +44,7 @@ def load_fscore_data():
     consol_dir = ROOT / "data_cache/factors/consolidated_full"
     s_dt, e_dt = pd.Timestamp(START), pd.Timestamp(END)
     available = [c for c in FSCORE_COLS]
-    
+
     rows = []
     for yr in range(s_dt.year, e_dt.year + 1):
         yr_dir = consol_dir / str(yr)
@@ -52,7 +57,7 @@ def load_fscore_data():
         import pyarrow.parquet as pq
         file_cols = pq.read_schema(first_file[0]).names
         avail = [c for c in available if c in file_cols]
-        
+
         for fp in sorted(yr_dir.glob("*.parquet")):
             try:
                 dt = pd.Timestamp(fp.stem)
@@ -66,7 +71,7 @@ def load_fscore_data():
                 continue
             df["date"] = fp.stem
             rows.append(df)
-    
+
     full = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
     full["symbol"] = full["symbol"].str.strip().str.lower()
     print(f"  F-Score data: {len(full):,} rows ({time.time()-t0:.1f}s)", file=sys.stderr)
@@ -76,59 +81,59 @@ def compute_fscore(df):
     """Compute F-Score binary components."""
     t0 = time.time()
     df = df.sort_values(["symbol", "date"]).copy()
-    
+
     # Binary F-Score components (Piotroski 2000)
     components = {}
-    
+
     # F1: Positive ROA
     components["F_ROA"] = (df["ROA1"].fillna(0) > 0).astype(float)
     # Also use ROA2 if available
     if "ROA2" in df.columns:
         components["F_ROA"] = (components["F_ROA"] + (df["ROA2"].fillna(0) > 0).astype(float)).clip(0, 1)
-    
+
     # F2: Positive CFO
     if "ocfp" in df.columns:
         components["F_CFO"] = (df["ocfp"].fillna(0) > 0).astype(float)
-    
+
     # F3: ROA change (YoY)
     if "yoy_total_assets" in df.columns:
         components["F_DROA"] = (df["yoy_total_assets"].fillna(0) > 0).astype(float)
-    
+
     # F4: CFO > ROA (accrual)
     if "ocfp" in df.columns and "ROA1" in df.columns:
         components["F_ACCRUAL"] = (df["ocfp"].fillna(0) > df["ROA1"].fillna(0)).astype(float)
-    
+
     # F5: Decreased leverage
     if "leverage" in df.columns:
         lev_chg = df.groupby("symbol")["leverage"].diff()
         components["D_LEVER"] = (lev_chg.fillna(0) < 0).astype(float)
-    
+
     # F6: Improved gross margin
     if "DELTA_MARGIN" in df.columns:
         components["D_MARGIN"] = (df["DELTA_MARGIN"].fillna(0) > 0).astype(float)
     elif "gross_margin" in df.columns:
         mg_chg = df.groupby("symbol")["gross_margin"].diff()
         components["D_MARGIN"] = (mg_chg.fillna(0) > 0).astype(float)
-    
+
     # F7: Improved asset turnover
     if "DELTA_TURN" in df.columns:
         components["D_TURN"] = (df["DELTA_TURN"].fillna(0) > 0).astype(float)
-    
+
     # F8: No equity offering
     if "EQ_OFFSER" in df.columns:
         components["EQ_OFFER"] = (df["EQ_OFFSER"].fillna(1) == 0).astype(float)
-    
+
     # Sum to F-Score
     df_fscore = pd.DataFrame(components)
     df["fscore"] = df_fscore.sum(axis=1)
-    
+
     n_comp = len(components)
     print(f"  F-Score computed ({n_comp}/9 components): {df['fscore'].notna().sum():,} rows ({time.time()-t0:.1f}s)", file=sys.stderr)
-    print(f"  F-Score distribution:", file=sys.stderr)
+    print("  F-Score distribution:", file=sys.stderr)
     for v in range(int(df["fscore"].min()), int(df["fscore"].max()) + 1):
         pct = (df["fscore"] == v).mean() * 100
         print(f"    {v}: {pct:.1f}%", file=sys.stderr)
-    
+
     return df
 
 def main():
@@ -138,18 +143,18 @@ def main():
     if df.empty:
         print("FATAL: No F-Score data available", file=sys.stderr)
         return 1
-    
-    print(f"[2/3] Computing F-Score...", file=sys.stderr)
+
+    print("[2/3] Computing F-Score...", file=sys.stderr)
     df = compute_fscore(df)
-    
-    print(f"[3/3] Evaluating IC...", file=sys.stderr)
+
+    print("[3/3] Evaluating IC...", file=sys.stderr)
     from analysis_v2.evaluation.unified import FactorEval
     eval_obj = FactorEval()
-    
+
     # Pivot to panel
     panel = df.pivot_table(index="date", columns="symbol", values="fscore", aggfunc="first")
     print(f"  F-Score panel: {panel.shape} ({len(panel)} dates, {panel.shape[1]} stocks)", file=sys.stderr)
-    
+
     # Load close prices for returns
     market_dir = ROOT / "data_cache/market_data/daily/stock_daily"
     dates = sorted(market_dir.glob("date=*"))
@@ -172,13 +177,13 @@ def main():
     close_panel = close_all.pivot_table(index="date", columns="symbol", values="close", aggfunc="last")
     close_panel = close_panel.reindex(columns=panel.columns, index=panel.index).astype(float)
     returns = close_panel.pct_change().shift(-1)
-    
+
     # IC
     ic = eval_obj.ic(panel, returns)
     summary = eval_obj.ic_summary(ic)
-    
+
     print(f"\n{'='*50}", file=sys.stderr)
-    print(f"F-SCORE IC RESULTS", file=sys.stderr)
+    print("F-SCORE IC RESULTS", file=sys.stderr)
     print(f"{'='*50}", file=sys.stderr)
     for k, v in summary.items():
         if isinstance(v, float):
@@ -188,7 +193,7 @@ def main():
         else:
             print(f"  {k}: {v}", file=sys.stderr)
     print(f"  Total time: {time.time()-t0:.1f}s", file=sys.stderr)
-    
+
     output = dict(summary, n_dates=len(panel), start=START, end=END,
                   elapsed_s=round(time.time()-t0, 1))
     (OUTPUT_DIR / "result.json").write_text(json.dumps(output, indent=2, default=str))

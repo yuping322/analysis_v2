@@ -43,7 +43,7 @@ def evaluate_one(name: str, cache: FactorCache, rets: pd.DataFrame, evaluator: F
     rec: dict = {"factor": name}
     try:
         f = cache.get(name, START, END)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         rec["error"] = f"load_fail: {type(e).__name__}: {e}"
         return rec
     if f is None or f.empty:
@@ -68,7 +68,7 @@ def evaluate_one(name: str, cache: FactorCache, rets: pd.DataFrame, evaluator: F
         rec["ic_t_stat"] = float(ic_summary.get("t_stat", np.nan) or np.nan)
         rec["ic_p_value"] = float(ic_summary.get("p_value", np.nan) or np.nan)
         rec["ic_pos_pct"] = float(ic_summary.get("pos_pct", np.nan) or np.nan)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         rec["ic_error"] = f"{type(e).__name__}"
 
     try:
@@ -82,7 +82,7 @@ def evaluate_one(name: str, cache: FactorCache, rets: pd.DataFrame, evaluator: F
         rec["factor_std"] = float(q.get("std", np.nan) or np.nan)
         rec["factor_min"] = float(q.get("min", np.nan) or np.nan)
         rec["factor_max"] = float(q.get("max", np.nan) or np.nan)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         rec["quality_error"] = f"{type(e).__name__}"
 
     try:
@@ -95,11 +95,11 @@ def evaluate_one(name: str, cache: FactorCache, rets: pd.DataFrame, evaluator: F
                 ls_clean.mean() / ls_clean.std() * np.sqrt(252)
                 if ls_clean.std() > 0 else 0.0
             )
-            rec["ls_n_days"] = int(len(ls_clean))
+            rec["ls_n_days"] = len(ls_clean)
             rec["ls_cum_return"] = float((1 + ls_clean).prod() - 1)
         else:
             rec["ls_n_days"] = 0
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         rec["ls_error"] = f"{type(e).__name__}"
 
     try:
@@ -108,7 +108,7 @@ def evaluate_one(name: str, cache: FactorCache, rets: pd.DataFrame, evaluator: F
             row = sig.iloc[0]
             rec["ls_t_stat"] = float(row.get("t", np.nan) or np.nan)
             rec["ls_p_value"] = float(row.get("p", np.nan) or np.nan)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         rec["sig_error"] = f"{type(e).__name__}"
 
     try:
@@ -129,7 +129,7 @@ def evaluate_one(name: str, cache: FactorCache, rets: pd.DataFrame, evaluator: F
         else:
             rec["grp_n_groups"] = ng
             rec["grp_monotonic"] = False
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         rec["grp_error"] = f"{type(e).__name__}"
 
     return rec
@@ -229,7 +229,7 @@ def main() -> int:
         name = row["factor"]
         try:
             rec = evaluate_one(name, cache, rets, evaluator)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             rec = {"factor": name, "error": f"top_level: {type(e).__name__}: {e}"}
         rows.append(rec)
         if (i + 1) % 5 == 0 or (i + 1) == len(results_p1):
@@ -294,13 +294,13 @@ def render_html(df: pd.DataFrame, trend_df: pd.DataFrame | None = None) -> str:
             return "<td class='num'>—</td>"
         # 检查 empty 标签 (只对 ic_hX / ir_hX 列起作用)
         if col.startswith(("ic_h", "ir_h")):
-            half = col.split("_")[-1]  # 'h1' / 'h2'
+            half = col.rsplit("_", maxsplit=1)[-1]  # 'h1' / 'h2'
             empty_key = f"empty_{half}"
             if empty_key in row.index:
                 empty_flag = row.get(empty_key)
                 if empty_flag == 1:
                     label = "无数据"
-                    tip = f"该因子在前/后半段时间窗内非 NaN stock < 30, 截面 IC 不可计算"
+                    tip = "该因子在前/后半段时间窗内非 NaN stock < 30, 截面 IC 不可计算"
                     return f"<td class='num empty' title='{tip}'>{label}</td>"
                 if empty_flag == 2:
                     label = "截面无方差"

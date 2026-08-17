@@ -11,9 +11,16 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 - 综合评估: analysis-v2 eval comprehensive
 - API 详见 docs/api_reference.md
 """
-import pandas as pd, numpy as np, os, warnings, sys, time
-from pathlib import Path
+import os
+import sys
+import time
+import warnings
 from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -302,13 +309,13 @@ defense["specific_risk"] = pd.concat(resid_parts, axis=1)
 # 1. 分红+低波复合
 if "dividend_yield" in defense and "volatility_60_inv" in defense:
     defense["guotiao_div_lowvol"] = (
-        defense["dividend_yield"].rank(axis=1, pct=True) + 
+        defense["dividend_yield"].rank(axis=1, pct=True) +
         defense["volatility_60_inv"].rank(axis=1, pct=True)
     ) / 2
 # 2. 质量+价值复合
 if "profitability" in defense and "value_composite" in defense:
     defense["guotiao_qual_val"] = (
-        defense["profitability"].rank(axis=1, pct=True) + 
+        defense["profitability"].rank(axis=1, pct=True) +
         defense["value_composite"].rank(axis=1, pct=True)
     ) / 2
 # 3. 小盘质量 (size * quality)
@@ -321,7 +328,7 @@ defense["low_leverage"] = -defense.get("volatility_60", rets.rolling(60).std())
 # 5. 高股息低波动
 if "dividend_yield" in defense:
     defense["div_lowvol_rank"] = (
-        defense["dividend_yield"].rank(axis=1, pct=True) * 0.6 + 
+        defense["dividend_yield"].rank(axis=1, pct=True) * 0.6 +
         defense["volatility_60_inv"].rank(axis=1, pct=True) * 0.4
     )
 
@@ -396,7 +403,7 @@ alpha["macd_signal"] = macd_line - macd_line.ewm(span=9).mean()
 alpha["macd_hist"] = alpha["macd_signal"]
 alpha["macd_norm"] = macd_line / c.replace(0, np.nan)
 # MACD cross
-alpha["macd_buy"] = ((macd_line > macd_line.ewm(span=9).mean())).astype(float).diff()
+alpha["macd_buy"] = (macd_line > macd_line.ewm(span=9).mean()).astype(float).diff()
 
 # TRIX
 for p in [5, 10, 15]:
@@ -452,7 +459,6 @@ for p in [5, 10, 20, 60]:
     alpha[f"roc_{p}"] = c.pct_change(p) * 100
 
 # PLRC (Partial Linear Regression Coefficient) - simple rolling slope
-import scipy.stats as sp_stats
 for period in [6, 12, 24]:
     if len(c) < period + 5:
         continue
@@ -475,7 +481,7 @@ for lookback in [20, 60]:
         syms_in = [s for s in syms if s in mom.columns]
         if len(syms_in) < 5: continue
         ind_mom[ind_name] = mom[syms_in].mean(axis=1)
-    
+
     ind_mom_df = pd.DataFrame(ind_mom, index=c.index)
     # Map back to stocks
     ind_mom_stock = pd.DataFrame(0.0, index=c.index, columns=c.columns)
@@ -547,7 +553,7 @@ if len(tech_symbols) > 20:
     # Technology relative strength vs market
     mkt_ret_s = rets.mean(axis=1)
     alpha["tech_relative_strength"] = (tech_ret - mkt_ret_s).expanding().mean()
-    # Technology momentum  
+    # Technology momentum
     alpha["tech_momentum_20d"] = rets[tech_symbols].mean(axis=1).rolling(20).mean()
     # Technology factor loading
     for col in c.columns:
@@ -609,7 +615,7 @@ if vp_mc is not None:
     smb["mcap_rank"] = mc.rank(axis=1, pct=True)
     smb["inv_mcap"] = -mc
     smb["mcap_non_linear"] = -(mc.sub(mc.mean(axis=1), axis=0)) ** 2
-    
+
 vp_cmc = val_panel("circulating_market_cap")
 if vp_cmc is not None:
     cmc = np.log(vp_cmc)
@@ -859,13 +865,13 @@ for cat, cat_label in [
 ]:
     sub = results_df[results_df["category"] == cat].sort_values("score", ascending=False, na_position="last")
     if len(sub) == 0: continue
-    
+
     print(f"{'='*90}")
     print(f"  {cat_label} ({len(sub)} factors)")
     print(f"{'='*90}")
     print(f"  {'Factor':<32} {'IC1d':>8} {'IC5d':>8} {'IC10d':>8} {'IR5d':>8} {'Pos5d':>7} {'Nstk':>5} {'Score':>7}")
     print(f"  {'-'*32} {'-'*8} {'-'*8} {'-'*8} {'-'*8} {'-'*7} {'-'*5} {'-'*7}")
-    
+
     for _, r in sub.iterrows():
         def fmt(k):
             v = r.get(k)
@@ -875,17 +881,17 @@ for cat, cat_label in [
         nstk = r.get("n_stocks", 0)
         score = r.get("score", 0)
         print(f"  {r['factor']:<32} {fmt('ic_1d'):>8} {fmt('ic_5d'):>8} {fmt('ic_10d'):>8} {fmt('ir_5d'):>8} {fmt('pos_5d'):>7} {nstk:>5} {score:>7.1f}")
-    
+
     # Top/Bottom 5
     top = sub.head(5)
     bot = sub.tail(5)
-    
+
     def format_items(s):
         return ", ".join([f"{r['factor']}(IC5={r['ic_5d']:+.4f},IR5={r['ir_5d']:+.4f})" for _, r in s.iterrows()])
-    
+
     print(f"\n  → 最佳5(按Score): {format_items(top)}")
     print(f"  → 最差5(按Score): {format_items(bot)}")
-    
+
     # Direction analysis
     ic5_vals = sub["ic_5d"].dropna()
     ir5_vals = sub["ir_5d"].dropna()
@@ -893,7 +899,7 @@ for cat, cat_label in [
     neg_count = (ic5_vals < 0).sum()
     print(f"  → Mean IC5d={ic5_vals.mean():+.4f} | Mean |IC5d|={ic5_vals.abs().mean():.4f} | Mean IR5d={ir5_vals.mean():+.4f}")
     print(f"  → 正向: {pos_count} | 负向: {neg_count} | 正向比例: {pos_count/len(ic5_vals)*100:.0f}%")
-    
+
     # Check specific categories
     if cat == "3_小盘暴露":
         # Test: is size a reverse indicator?
@@ -903,16 +909,16 @@ for cat, cat_label in [
                 r = row.iloc[0]
                 ic5 = r.get("ic_5d")
                 print(f"  → [{col_name}] IC5d={ic5:+.4f} — {'正向(大盘优)' if ic5>0 else '负向(小盘优)' if ic5 else '中性'}")
-    
+
     if cat == "2_进攻Alpha":
         # Check tech-related factors
         tech_factors = [r for r in sub["factor"] if "tech" in r.lower()]
         if tech_factors:
             tech_sub = sub[sub["factor"].isin(tech_factors)]
-            print(f"  → 科技因子表现:")
+            print("  → 科技因子表现:")
             for _, r in tech_sub.iterrows():
                 print(f"    {r['factor']:35s} IC5d={r['ic_5d']:+.4f}")
-    
+
     if cat == "4_短线题材":
         # Check concept heat, breakout
         key_hot = ["concept_heat", "breakout_20d", "breakout_60d"]
@@ -921,7 +927,7 @@ for cat, cat_label in [
             if len(row) > 0:
                 r = row.iloc[0]
                 print(f"  → [{f}] IC5d={r['ic_5d']:+.4f}, IR5d={r['ir_5d']:+.4f}")
-    
+
     print()
 
 print(f"  报告保存: {OUTPUT_DIR}/comprehensive_eval_v2.csv")

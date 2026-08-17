@@ -47,7 +47,7 @@ def load_forecasts() -> pd.DataFrame:
         try:
             df = pd.read_parquet(f)
             dfs.append(df)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.warning("  %s: %s", f, e)
     if not dfs:
         return pd.DataFrame()

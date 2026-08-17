@@ -122,7 +122,7 @@ class MLTrainer:
         return {
             **summary,
             "icir_annual": float(clean.mean() / std * np.sqrt(252)) if std > 0 else 0.0,
-            "oof_rows": int(len(oof)),
+            "oof_rows": len(oof),
             "oof_dates": int(oof["feature_date"].nunique()),
             "oof_coverage": float(
                 oof.groupby("feature_date")["symbol"].nunique().mean()

@@ -568,10 +568,10 @@ class CGOTWAPFactor(FactorBase):
 
 
 __all__ = [
-    "CapitalGainOverhangFactor",
-    "StrSalienceFactor",
-    "CGOComputeBatchFactor",
     "CGO120Factor",
     "CGO250Factor",
+    "CGOComputeBatchFactor",
     "CGOTWAPFactor",
+    "CapitalGainOverhangFactor",
+    "StrSalienceFactor",
 ]

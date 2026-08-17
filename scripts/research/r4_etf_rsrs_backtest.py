@@ -348,7 +348,7 @@ def render_report(results: dict, rsrs: pd.Series, idx_close: pd.Series, etf_c: p
     lines.append("## Configuration")
     lines.append("")
     lines.append(f"- **Period**: {START} → {END}")
-    lines.append(f"- **ETF pool**: 27 ETFs (Pure Beta rotation — no stock alpha path)")
+    lines.append("- **ETF pool**: 27 ETFs (Pure Beta rotation — no stock alpha path)")
     lines.append(f"- **Rebalance**: monthly, top-{BN} by 20d momentum×R² score")
     lines.append(f"- **Cash vehicle**: {CASH_C} (money market ETF)")
     lines.append(f"- **Trading cost**: {TC_ETF:.2%} per round-trip")
@@ -373,8 +373,8 @@ def render_report(results: dict, rsrs: pd.Series, idx_close: pd.Series, etf_c: p
     sig_sell_05 = (rsrs_clean < -0.5).sum()
     sig_buy_10 = (rsrs_clean > 1.0).sum()
     sig_sell_10 = (rsrs_clean < -1.0).sum()
-    lines.append(f"| Stat | Value |")
-    lines.append(f"|------|-------|")
+    lines.append("| Stat | Value |")
+    lines.append("|------|-------|")
     lines.append(f"| Mean | {rsrs_clean.mean():.4f} |")
     lines.append(f"| Std  | {rsrs_clean.std():.4f} |")
     lines.append(f"| Min  | {rsrs_clean.min():.4f} |")
@@ -508,7 +508,7 @@ def render_report(results: dict, rsrs: pd.Series, idx_close: pd.Series, etf_c: p
     dd_red_c = (a_mdd - c_mdd) / abs(a_mdd) * 100 if a_mdd < 0 else 0
     dd_red_d = (a_mdd - d_mdd) / abs(a_mdd) * 100 if a_mdd < 0 else 0
 
-    lines.append(f"### Comparison vs 聚宽 claim (RGDD: -45% → -25%)")
+    lines.append("### Comparison vs 聚宽 claim (RGDD: -45% → -25%)")
     lines.append("")
     lines.append(f"- **Our baseline maxDD**: {a_mdd:.2%}")
     lines.append(f"- **B (thresh=0.7) maxDD**: {b_mdd:.2%}  (reduced {dd_red_b:.0f}% relative)")

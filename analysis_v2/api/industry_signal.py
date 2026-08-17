@@ -44,16 +44,19 @@ class SignalExport:
 
 def _load_data_and_compute(start: str, end: str):
     """Load market data and compute factors needed for signals."""
-    import duckdb
-    import numpy as np
-    from analysis_v2.core import FactorCache
-
-    from docs.research.industry_rotation_research.industry_multi_factor_ic import (
-        compute_davol, compute_momentum_sharpe,
-        load_industry_daily_l1, load_prosperity_l1, zscore_cross_section,
-    )
     import importlib.util
     import sys
+
+    import duckdb
+
+    from analysis_v2.core import FactorCache
+    from docs.research.industry_rotation_research.industry_multi_factor_ic import (
+        compute_davol,
+        compute_momentum_sharpe,
+        load_industry_daily_l1,
+        load_prosperity_l1,
+        zscore_cross_section,
+    )
 
     RESEARCH_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "research" / "industry_rotation_research"
     _v2_path = RESEARCH_DIR / "01_industry_rotation_v2.py"
@@ -171,7 +174,9 @@ class SignalExporter:
             if include_regime_gate:
                 date_pos = close_panel.index.get_loc(dt) if dt in close_panel.index else -1
                 if date_pos >= 0:
-                    from analysis_v2.strategies.industry_rotation import IndustryRotationV1
+                    from analysis_v2.strategies.industry_rotation import (
+                        IndustryRotationV1,
+                    )
                     is_safe, gate_info = IndustryRotationV1._check_market_gate(
                         close_panel, int(date_pos),
                     )

@@ -18,9 +18,10 @@ Aggregates across windows: average Sharpe, win rate, consistency scores.
 """
 from __future__ import annotations
 
-import json, time, warnings, sys
+import json
+import time
+import warnings
 from pathlib import Path
-from collections import OrderedDict
 
 import duckdb
 import numpy as np
@@ -698,7 +699,7 @@ def main():
         nav = run_beta_backtest(ef_train, ev_train, bs_simple_train, hsc_train)
         all_results[f"{wn}_PB_simple_IS"] = m = compute_metrics(nav, hsc_train)
         is_shp = m.get('sharpe', 0)
-        
+
         nav = run_beta_backtest(ef_test, ev_test, bs_simple_test, hsc_test)
         all_results[f"{wn}_PB_simple_OOS"] = m = compute_metrics(nav, hsc_test)
         oos_shp = m.get('sharpe', 0)
@@ -708,7 +709,7 @@ def main():
         nav = run_beta_backtest(ef_train, ev_train, bs_enhanced_train, hsc_train)
         all_results[f"{wn}_PB_enhanced_IS"] = m = compute_metrics(nav, hsc_train)
         is_shp = m.get('sharpe', 0)
-        
+
         nav = run_beta_backtest(ef_test, ev_test, bs_enhanced_test, hsc_test)
         all_results[f"{wn}_PB_enhanced_OOS"] = m = compute_metrics(nav, hsc_test)
         oos_shp = m.get('sharpe', 0)
@@ -718,7 +719,7 @@ def main():
         nav = run_alpha_backtest(sc_train, sv_train, svv_train, pit_lookup, ac_v2_train, top_n=20)
         all_results[f"{wn}_PureAlpha_IS"] = m = compute_metrics(nav, hsc_train)
         is_shp = m.get('sharpe', 0)
-        
+
         nav = run_alpha_backtest(sc_test, sv_test, svv_test, pit_lookup, ac_v2_test, top_n=20)
         all_results[f"{wn}_PureAlpha_OOS"] = m = compute_metrics(nav, hsc_test)
         oos_shp = m.get('sharpe', 0)
@@ -731,7 +732,7 @@ def main():
         )
         all_results[f"{wn}_BA_IS"] = m = compute_metrics(nav, hsc_train)
         is_shp = m.get('sharpe', 0)
-        
+
         nav = run_ba_backtest(
             ef_test, ev_test, sc_test, sv_test, svv_test,
             pit_lookup, hs300_industry, bs_simple_test, ac_v2_test, hsc_test,

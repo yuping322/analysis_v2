@@ -17,8 +17,6 @@
 from __future__ import annotations
 
 import logging
-import os
-from analysis_v2.core.config import TUSHARE_TOKEN
 import shutil
 import sys
 import time
@@ -58,7 +56,7 @@ def delete_path(path: Path, label: str) -> bool:
         stats["cleanup"] += 1
         log.info(f"  DELETED file: {path}")
         return True
-    elif path.is_dir():
+    if path.is_dir():
         shutil.rmtree(path)
         stats["cleanup"] += 1
         log.info(f"  DELETED dir: {path}")
@@ -100,7 +98,7 @@ def phase1_cleanup():
             delete_path(bad_shibor, "Empty shibor_rate partition")
         else:
             # Has data but wrong date format — rename
-            log.warning(f"  shibor/date=20260702 has data! Renaming needed (see Phase 3)")
+            log.warning("  shibor/date=20260702 has data! Renaming needed (see Phase 3)")
     else:
         log.info("  shibor/date=20260702: already cleaned")
 
@@ -719,6 +717,7 @@ def main():
 
     if not SKIP_BACKFILL:
         import tushare as ts
+
         from analysis_v2.core.config import TUSHARE_TOKEN
         ts.set_token(TUSHARE_TOKEN)
         pro = ts.pro_api()

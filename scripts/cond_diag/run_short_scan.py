@@ -1,5 +1,7 @@
 from __future__ import annotations
-import sys, time
+
+import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -8,8 +10,9 @@ sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
 import numpy as np
 import pandas as pd
-from analysis_v2.core import FactorCache
 from explorer_v2 import compute_ic_series, ic_summary
+
+from analysis_v2.core import FactorCache
 
 cache = FactorCache()
 start, end = "2024-01-01", "2026-07-01"

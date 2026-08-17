@@ -6,9 +6,6 @@ equal_rank_score / ridge_family_score / pc1_score / stack_family_scores_oof.
 
 from __future__ import annotations
 
-
-
-
 import numpy as np
 import pandas as pd
 

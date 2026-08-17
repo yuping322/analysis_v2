@@ -58,6 +58,6 @@ for d in dates:
             total_empty += len(empty)
         print()
 
-print(f"=== 汇总 ===")
+print("=== 汇总 ===")
 print(f"总缺失文件数: {total_missing}")
 print(f"总空文件数: {total_empty}")

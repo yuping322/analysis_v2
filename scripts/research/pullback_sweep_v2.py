@@ -296,7 +296,7 @@ def main():
 
     (out_dir / "report.md").write_text("\n".join(md))
     print(f"\nDone → {out_dir}")
-    print(f"\n=== summary ===")
+    print("\n=== summary ===")
     print(f"V4 winner: Sharpe={sweep_results['base']['kpis']['V4_winner']['sharpe']:.3f} "
           f"AnnRet={sweep_results['base']['kpis']['V4_winner']['annual_return']*100:.2f}% "
           f"MaxDD={sweep_results['base']['kpis']['V4_winner']['max_drawdown']*100:.2f}%")

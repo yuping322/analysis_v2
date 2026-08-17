@@ -21,8 +21,6 @@ import json
 import logging
 from pathlib import Path
 
-from analysis_v2.core.config import CHAMPIONS_REGISTRY_PATH as _DEFAULT_CHAMPIONS_PATH
-
 from .base import FactorRegistry
 from .compound import (
     CompoundExpressionFactor,

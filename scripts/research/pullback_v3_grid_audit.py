@@ -196,7 +196,7 @@ def _segment_metrics(eq_dates, equity_curve, weights, close, label: str) -> dict
         "annual_return": float(ann_return) if not np.isnan(ann_return) else 0.0,
         "max_drawdown": float(max_dd) if not np.isnan(max_dd) else 0.0,
         "win_rate": float(win_rate),
-        "n_days": int(len(eq)),
+        "n_days": len(eq),
         "total_return": float(total_return),
     }
 
@@ -351,11 +351,11 @@ def build_summary_md(grid_res: dict, seg_res: dict) -> str:
     elif delta_sh < 0:
         note = "winner 略胜 grid 任意 cell."
     else:
-        note = f"grid 略胜 winner, |Δ|<0.05 视为同精度, 不切换."
+        note = "grid 略胜 winner, |Δ|<0.05 视为同精度, 不切换."
     md.append(f"- **Δ(best − winner) Sharpe**: {delta_sh:+.3f} → {note}")
     # 邻域 highlight: 列出 top 3
     top3 = df_grid.nlargest(3, "sharpe")
-    md.append(f"- **Top-3 grid cells**:")
+    md.append("- **Top-3 grid cells**:")
     for _, r in top3.iterrows():
         md.append(f"  - top_n={int(r['industry_top_n'])}, lookback={int(r['industry_lookback'])}: "
                   f"Sharpe={r['sharpe']:.3f}, AnnRet={r['annual_return']*100:+.2f}%, "
@@ -404,7 +404,7 @@ def build_summary_md(grid_res: dict, seg_res: dict) -> str:
     n_quarterly = len(seg_res["quarterly"])
     n_win_quarterly = sum(1 for q in seg_res["quarterly"] if q["strat"]["sharpe"] > q["bh"]["sharpe"])
     n_win_quarterly_ar = sum(1 for q in seg_res["quarterly"] if q["strat"]["annual_return"] > q["bh"]["annual_return"])
-    md.append(f"### 6.1 胜率统计")
+    md.append("### 6.1 胜率统计")
     md.append("")
     md.append(f"- 年度 Sharpe 跑赢 BH: **{n_win_annual}/{n_annual}** 年")
     md.append(f"- 年度 AnnRet 跑赢 BH: **{n_win_annual_ar}/{n_annual}** 年")
@@ -461,7 +461,7 @@ def main():
     (out_dir / "report.md").write_text(md)
 
     print(f"\nDone → {out_dir}")
-    print(f"\n=== summary ===")
+    print("\n=== summary ===")
     base = grid_res["baseline"]
     print(f"winner baseline: Sharpe={base['sharpe']:.3f} AnnRet={base['annual_return']*100:+.2f}% MaxDD={base['max_drawdown']*100:.2f}%")
     best_idx = pd.DataFrame(grid_res["grid"])["sharpe"].idxmax()

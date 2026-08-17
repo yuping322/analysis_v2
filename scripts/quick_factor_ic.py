@@ -35,7 +35,8 @@ def main():
     cache = FactorCache()
 
     # 1. 选因子：从注册表按类别抽样
-    import subprocess, json
+    import json
+    import subprocess
     r = subprocess.run(["analysis-v2", "factor", "list", "--json"],
                         capture_output=True, text=True, check=True)
     all_factors = json.loads(r.stdout)
@@ -67,7 +68,7 @@ def main():
     avail = cache.list_available(args.start, args.end)
     avail_set = set(avail) if isinstance(avail, (list, set)) else set()
     if not avail_set:
-        print(f"WARNING: list_available 返回空，仍尝试逐个加载")
+        print("WARNING: list_available 返回空，仍尝试逐个加载")
     picks_avail = [p for p in picks if p in avail_set] if avail_set else picks
     print(f"可用因子: {len(picks_avail)}/{len(picks)}")
 
@@ -97,7 +98,7 @@ def main():
     print(f"  前瞻收益面板: {len(fwd_5d)} 行, {time.time()-t2:.1f}s")
 
     # 5. 计算每个因子的截面 IC（Spearman rank correlation）
-    print(f"\n计算 IC...")
+    print("\n计算 IC...")
     t3 = time.time()
     results = []
     for name, panel in panels.items():
@@ -154,11 +155,11 @@ def main():
     print(f"\n=== Top {args.top} 因子（按 IR 排序）===")
     print(res.head(args.top).to_string(index=False, float_format=lambda x: f"{x:.4f}"))
 
-    print(f"\n=== Bottom 5（负向因子）===")
+    print("\n=== Bottom 5（负向因子）===")
     print(res.tail(5).to_string(index=False, float_format=lambda x: f"{x:.4f}"))
 
     # 7. 类别汇总
-    print(f"\n=== 类别平均 IR ===")
+    print("\n=== 类别平均 IR ===")
     res["category"] = res["factor"].str.split("_").str[0]
     cat_summary = res.groupby("category").agg(
         n=("factor", "count"),

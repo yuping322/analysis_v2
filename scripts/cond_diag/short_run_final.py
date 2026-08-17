@@ -1,13 +1,17 @@
 """Final: 模仿 explorer.py 的运行方式加载数据和收益率。"""
 from __future__ import annotations
-import sys, time
+
+import sys
+import time
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
 import numpy as np
 import pandas as pd
+
 from analysis_v2.core import FactorCache
 
 cache = FactorCache()
@@ -60,27 +64,27 @@ for f in test_factors:
                 print(f"  {f:<25s}: [UNSTACK FAIL] {e}"); continue
         if not isinstance(panel, pd.DataFrame) or panel.empty:
             print(f"  {f:<25s}: [EMPTY]"); continue
-        
+
         # 对齐索引
         f_aligned = panel.copy()
         f_aligned.index = f_aligned.index.astype("datetime64[us]")
-        
+
         # 找到共同列（符号交集）
         common_syms = f_aligned.columns.intersection(r_aligned.columns)
         if len(common_syms) < 100:
             print(f"  {f:<25s}: [LOW_SYMS] only {len(common_syms)} symbols"); continue
-        
+
         f_aligned = f_aligned[common_syms]
         r_sub = r_aligned[common_syms]
-        
+
         # 找到共同日期
         common_dates = f_aligned.index.intersection(r_sub.index)
         if len(common_dates) < 50:
             print(f"  {f:<25s}: [LOW_DATES] only {len(common_dates)} dates"); continue
-        
+
         f_sub = f_aligned.loc[common_dates]
         r_sub = r_sub.loc[common_dates]
-        
+
         # 逐日期 IC
         ics = []
         for dt in common_dates:
@@ -92,16 +96,16 @@ for f in test_factors:
             f_r = f_row[valid].rank()
             r_r = r_row[valid].rank()
             ics.append(float(f_r.corr(r_r)))
-        
+
         if len(ics) < 10:
             print(f"  {f:<25s}: [LOW_IC] only {len(ics)} valid IC days"); continue
-        
+
         ics_a = np.array(ics)
         mean_ic = float(np.mean(ics_a))
-        std_ic = float(np.std(ics_a, ddof=1)) 
+        std_ic = float(np.std(ics_a, ddof=1))
         ir = mean_ic / std_ic if std_ic > 0 else 0.0
         pos_frac = float((ics_a > 0).mean())
-        
+
         elapsed = time.time() - t1
         print(f"  {f:<25s}: IC={mean_ic:+.4f} IR={ir:+.2f} n={len(ics):3d} syms={len(common_syms):4d} pos={pos_frac:.2f} [{elapsed:.1f}s]")
         results.append((f, mean_ic, ir, len(ics), len(common_syms), pos_frac, "OK"))
@@ -110,7 +114,7 @@ for f in test_factors:
         print(f"  {f:<25s}: [ERR] {type(e).__name__}: {str(e)[:80]} [{elapsed:.1f}s]")
         results.append((f, 0, 0, 0, 0, 0, f"ERR:{type(e).__name__}"))
 
-print(f"\n[3] 汇总")
+print("\n[3] 汇总")
 ok = sum(1 for r in results if r[6] == "OK")
 print(f"  成功: {ok}/{len(results)}  |  总耗时: {time.time()-t0:.0f}s")
 print(f"  结果: {[r[0] for r in results if r[6]=='OK']}")

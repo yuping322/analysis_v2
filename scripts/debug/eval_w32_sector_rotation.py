@@ -400,7 +400,7 @@ def main() -> None:
     print("=" * 72)
     print("W3.2 Sector Rotation + Leader Pick — Grid Search (v2 自构行业指数)")
     print(f"  Period: {START} ~ {END}")
-    print(f"  Baseline: v19 Sharpe=1.110 / W3.1 wide=1.301")
+    print("  Baseline: v19 Sharpe=1.110 / W3.1 wide=1.301")
     print("=" * 72)
 
     print("\n[1/3] Loading data...")
@@ -477,7 +477,7 @@ def main() -> None:
         "",
         f"- **Period**: {START} ~ {END}",
         f"- **Universe**: HS300+ZZ500 PIT 合并 (~{len(universe_syms)} symbols, 同 W3.1)",
-        f"- **Sector signal source**: 自构 31 个申万一级行业等权指数 (industry.parquet industry_l1)",
+        "- **Sector signal source**: 自构 31 个申万一级行业等权指数 (industry.parquet industry_l1)",
         f"- **Trading cost**: comm={COMM} slip={SLIP} stamp={STAMP_DUTY}",
         f"- **Holdings**: {N_INDUSTRIES} 行业 × {N_PER_INDUSTRY} 股 = 9 只持仓",
         "",
@@ -613,7 +613,7 @@ def main() -> None:
     print(f"  Output: {out_dir}")
     print(f"  跑过 v19 (Sharpe>1.110): {len(beat_v19)}/{len(ranking)}")
     print(f"  跑过 W3.1 wide (Sharpe>1.301): {len(beat_w31)}/{len(ranking)}")
-    print(f"  Top 5:")
+    print("  Top 5:")
     for k, v in ranking[:5]:
         print(f"    {k}: Sharpe={v['sharpe_ratio']:.3f} AnnRet={v['annual_return']*100:.2f}% MaxDD={v['max_drawdown']*100:.2f}%")
 

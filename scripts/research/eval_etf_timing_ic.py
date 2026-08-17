@@ -30,17 +30,27 @@ import pandas as pd
 
 # ── 触发因子注册 ──
 import analysis_v2.factors.etf_timing  # noqa: F401
+from analysis_v2.evaluation.statistics.facade import FactorEval
+from analysis_v2.factors.etf_timing.money_flow.margin_change import (
+    compute_margin_balance_change,
+)
+from analysis_v2.factors.etf_timing.money_flow.north_money import (
+    compute_north_money_signal,
+)
+from analysis_v2.factors.etf_timing.trend.adx import compute_adx
+from analysis_v2.factors.etf_timing.trend.donchian_breakout import (
+    compute_donchian_breakout,
+)
 from analysis_v2.factors.etf_timing.trend.ma_alignment import compute_ma_alignment
 from analysis_v2.factors.etf_timing.trend.macd_cross import compute_macd_cross_signal
-from analysis_v2.factors.etf_timing.trend.adx import compute_adx
-from analysis_v2.factors.etf_timing.trend.donchian_breakout import compute_donchian_breakout
 from analysis_v2.factors.etf_timing.trend.trend_r2 import compute_trend_r2_score
-from analysis_v2.factors.etf_timing.volatility.realized_vol import compute_realized_vol_percentile
-from analysis_v2.factors.etf_timing.volatility.vol_target import compute_vol_target_weight
+from analysis_v2.factors.etf_timing.volatility.realized_vol import (
+    compute_realized_vol_percentile,
+)
 from analysis_v2.factors.etf_timing.volatility.rsrs_zscore import compute_rsrs_zscore
-from analysis_v2.factors.etf_timing.money_flow.north_money import compute_north_money_signal
-from analysis_v2.factors.etf_timing.money_flow.margin_change import compute_margin_balance_change
-from analysis_v2.evaluation.statistics.facade import FactorEval
+from analysis_v2.factors.etf_timing.volatility.vol_target import (
+    compute_vol_target_weight,
+)
 
 
 def _broadcast_to_close(close: pd.DataFrame, sig: pd.Series) -> pd.DataFrame:

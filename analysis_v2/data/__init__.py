@@ -91,7 +91,6 @@ except ImportError:
 # `MarketDataMixin` 是新栈 `domains/market.py` 里的另一个类，`RealTimeMixin`
 # 早在 P6-A3 就搬到了 `data/context.py`。
 # 类型别名本来就只是从 `core/types.py` 转手，这里直接指向源头。
-from ..data.context import DataSourceContext
 from ..core.types import (
     AdjustType,
     FinancialTable,
@@ -99,6 +98,7 @@ from ..core.types import (
     MinuteFreq,
     ReportPeriod,
 )
+from ..data.context import DataSourceContext
 
 # data_v2 唯一导出冻结公共 API（P6-B3 并入，见上方模块 docstring）
 from .mixin import DomainMixin, LiveSource, View, build_view

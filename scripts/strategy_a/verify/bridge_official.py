@@ -40,7 +40,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 _SCRIPT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_SCRIPT_DIR))
-from lib.common import FACTOR_DIR, load_factors_baseline, get_rets, BT_PERIODS, build_composite
+from lib.common import BT_PERIODS, build_composite, get_rets, load_factors_baseline
 from src.strategy_definitions import ALL_STRATEGIES
 
 OUTPUT_DIR = _SCRIPT_DIR / "results" / "bridge"
@@ -129,7 +129,6 @@ def run_ic_evaluation(
     Returns:
         {period_label: {factor_name: {ic_mean, ic_ir, ...}}}
     """
-    from analysis_v2.evaluation.statistics.fast_batch_evaluator import fast_ic_eval
 
     # Align factors + rets index for each period
     eval_periods = [
@@ -273,7 +272,8 @@ def run_bootstrap_ci(
             continue
 
         from analysis_v2.backtesting.factor_strategy import (
-            FactorStrategyConfig, run_factor_strategy_backtest,
+            FactorStrategyConfig,
+            run_factor_strategy_backtest,
         )
         cfg = FactorStrategyConfig(top_k=top_k, rebalance="weekly", direction="long")
         actual_bt = run_factor_strategy_backtest(c_slice, f_slice, config=cfg)

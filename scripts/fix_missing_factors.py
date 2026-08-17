@@ -5,7 +5,11 @@
 用法: python3 scripts/fix_missing_factors.py
 """
 
-import sys, os, time, logging, json
+import json
+import logging
+import os
+import sys
+import time
 from pathlib import Path
 
 # 确保在项目根目录运行
@@ -86,13 +90,13 @@ def main():
 
     # 加载所有股票代码
     all_symbols = load_all_symbols()
-    
+
     # Phase 1: 07-16 缺失因子（全pool ~5500 symbols）
     categories_0716 = [
         "defense_event", "industry", "macro", "momentum", "sentiment",
         "defense_value", "gs_quant", "return_derived", "risk_factors", "strategy_a",
     ]
-    
+
     log.info(f"\n{'='*50}")
     log.info("Phase 1: 07-16 missing categories")
     result_0716 = compute_categories(
@@ -109,7 +113,7 @@ def main():
         "defense_value", "gs_quant", "return_derived", "risk_factors", "strategy_a",
         "cross_sectional",
     ]
-    
+
     log.info(f"\n{'='*50}")
     log.info("Phase 2: 07-17 missing categories")
     result_0717 = compute_categories(

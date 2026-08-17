@@ -82,11 +82,9 @@ def test_peak_memory_below_baseline() -> None:
 @pytest.mark.skip(reason="基线未测量，跳过")
 def test_no_excessive_gc_collect() -> None:
     """gc.collect() 调用次数不应超过预期。"""
-    pass
 
 
 @pytest.mark.slow
 @pytest.mark.skip(reason="基线未测量，跳过")
 def test_memory_after_release_below_threshold() -> None:
     """Stage 2 末尾释放缓存后 RSS 应低于阈值。"""
-    pass

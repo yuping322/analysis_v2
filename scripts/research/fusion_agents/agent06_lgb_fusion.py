@@ -357,8 +357,7 @@ def main():
         pred_end = pred_start + pd.DateOffset(months=1)
         if pred_start >= pd.to_datetime(OOS_END):
             break
-        if pred_end > pd.to_datetime(OOS_END):
-            pred_end = pd.to_datetime(OOS_END)
+        pred_end = min(pred_end, pd.to_datetime(OOS_END))
         train_d = [d for d in all_dates if train_start <= d < train_end]
         pred_d = [d for d in all_dates if pred_start <= d < pred_end]
         if len(train_d) >= 20 and len(pred_d) >= 5:

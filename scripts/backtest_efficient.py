@@ -1,12 +1,11 @@
 """回测 pb_ratio 在 HS300 上 2020-2025 — 完整版（含长端、短端、多空）. """
 
-import time
 import json
-import sys
+import time
 from pathlib import Path
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 t0 = time.time()
 print("加载数据...")
@@ -42,6 +41,7 @@ print(f"对齐: close={close.shape}, pb={pb.shape}, 股票={len(hs300_with_facto
 print(f"总耗时: {time.time()-t0:.1f}s")
 
 from analysis_v2.data import get_index_daily
+
 bench = get_index_daily("000300.SH", "2020-01-01", "2025-12-31")
 bench_returns = bench["close"].pct_change().dropna() if bench is not None and not bench.empty else None
 
@@ -58,6 +58,7 @@ runner = BacktestRunner(config)
 
 # IC 评估
 from analysis_v2.evaluation.statistics.facade import FactorEval
+
 eval_obj = FactorEval()
 forward_ret = close.pct_change().shift(-1)
 aligned_pb = pb.reindex(forward_ret.index).reindex(columns=forward_ret.columns)
@@ -81,7 +82,7 @@ def run_and_report(pb_data, direction_label, factor_label, save_suffix):
     cum_max = equity.expanding().max()
     dd = (equity - cum_max) / cum_max
     max_dd = dd.min() if not dd.empty else 0
-    
+
     print(f"\n{'='*50}")
     print(f"  {factor_label} (long only)")
     print(f"{'='*50}")
@@ -90,7 +91,7 @@ def run_and_report(pb_data, direction_label, factor_label, save_suffix):
     print(f"  年化波动率: {ann_vol:.2%}")
     print(f"  夏普比率:   {sharpe:.2f}")
     print(f"  最大回撤:   {max_dd:.2%}")
-    
+
     equity.to_csv(f"data_cache/temp/backtest/backtest_pb_ratio_2020_2025/equity_{save_suffix}.csv")
     return {"total_return": total_return, "ann_return": ann_return, "ann_vol": ann_vol,
             "sharpe": sharpe, "max_drawdown": max_dd}
@@ -118,7 +119,7 @@ cum_max3 = equity3.expanding().max()
 dd3 = (equity3 - cum_max3) / cum_max3
 max_dd3 = dd3.min() if not dd3.empty else 0
 print(f"\n{'='*50}")
-print(f"  PB ratio (long-short, 多高PB空低PB)")
+print("  PB ratio (long-short, 多高PB空低PB)")
 print(f"{'='*50}")
 print(f"  总收益率:   {tr3:.2%}")
 print(f"  年化收益率: {ann_r3:.2%}")
@@ -141,7 +142,7 @@ cum_max4 = equity4.expanding().max()
 dd4 = (equity4 - cum_max4) / cum_max4
 max_dd4 = dd4.min() if not dd4.empty else 0
 print(f"\n{'='*50}")
-print(f"  -PB ratio (long-short, 多低PB空高PB)")
+print("  -PB ratio (long-short, 多低PB空高PB)")
 print(f"{'='*50}")
 print(f"  总收益率:   {tr4:.2%}")
 print(f"  年化收益率: {ann_r4:.2%}")
@@ -153,7 +154,7 @@ print(f"  最大回撤:   {max_dd4:.2%}")
 ic_series = eval_obj.ic(aligned_pb, forward_ret, method="rank")
 ic_summary = eval_obj.ic_summary(ic_series)
 print(f"\n{'='*50}")
-print(f"  Rank IC 分析")
+print("  Rank IC 分析")
 print(f"{'='*50}")
 print(f"  IC 均值:   {ic_summary.get('mean_ic', 0):.6f}")
 print(f"  IC 标准差: {ic_summary.get('std_ic', 0):.6f}")
@@ -162,7 +163,7 @@ print(f"  IC t统计:  {ic_summary.get('t_stat', 0):.4f}")
 
 # 分组收益
 groups = eval_obj.group_returns(pb, forward_ret, n_groups=5)
-print(f"\n分组收益 (PB分5档, 0=低PB, 4=高PB):")
+print("\n分组收益 (PB分5档, 0=低PB, 4=高PB):")
 for i, r in enumerate(groups.get("mean_return", [])):
     print(f"  Group {i}: {r:.4%}")
 ls_val = groups.get("top_minus_bottom", 0)

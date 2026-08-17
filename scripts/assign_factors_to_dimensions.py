@@ -11,8 +11,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 # ── 13 个维度的定义 ──
 _DIMENSIONS = [
     "防御底仓(Defense)",

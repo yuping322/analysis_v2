@@ -7,8 +7,8 @@ Reuses:
   - test method: merged_daily_alpha.csv 13-dim daily alpha + Pearson + BH-FDR
 """
 from __future__ import annotations
+
 import logging
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -136,7 +136,7 @@ def compute_liquidity_full() -> pd.Series:
 
 def classify_market_regime_full() -> pd.Series:
     """Reuse evaluation/regime/classifier.py:classify_regime (start from 2018)."""
-    from analysis_v2.indicators.regime import RegimeConfig, Regime
+    from analysis_v2.indicators.regime import Regime, RegimeConfig
     idir = ROOT / "data_cache" / "market_data" / "daily" / "index_daily"
     if not idir.exists():
         return pd.Series(dtype=object)

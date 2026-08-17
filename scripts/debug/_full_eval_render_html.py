@@ -204,7 +204,7 @@ def render_html(
         if not in_trend:
             return "<td class='num na' title='该因子未在 trend top-N 内, 跳过趋势计算'>未算</td>"
         if col.startswith(("ic_h", "ir_h")):
-            half = col.split("_")[-1]
+            half = col.rsplit("_", maxsplit=1)[-1]
             empty_key = f"empty_{half}"
             if empty_key in row.index:
                 empty_flag = row.get(empty_key)
@@ -227,10 +227,10 @@ def render_html(
             if col == "delta_ir":
                 tip = "H1 或 H2 段无数据, 算不出 ΔIR"
             elif col.startswith("ir_h"):
-                half = col.split("_")[-1]
+                half = col.rsplit("_", maxsplit=1)[-1]
                 tip = f"{half} 段因子面板无足够数据或截面方差=0, IR 不可计算"
             elif col.startswith("ic_h"):
-                half = col.split("_")[-1]
+                half = col.rsplit("_", maxsplit=1)[-1]
                 tip = f"{half} 段因子面板无足够数据或截面方差=0, IC 不可计算"
             return f"<td class='num nan' title='{tip}'>—</td>"
         cls = "num"
@@ -715,7 +715,7 @@ def main() -> int:
             for k in ("n_factors_target", "n_factors_dropped"):
                 if rj.get(k):
                     stats[k] = rj[k]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             print(f"  (warn: read {result_json.name} failed: {e})")
     dropped_csv = eval_dir / "dropped_factors.csv"
     if dropped_csv.exists() and "n_factors_dropped" not in stats:

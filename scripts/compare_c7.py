@@ -12,7 +12,6 @@ Output:
 
 from __future__ import annotations
 
-import json
 import logging
 import sys
 import time
@@ -20,25 +19,23 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
-from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.ml.platform.components.backtest.long_only import (
-    BTResult,
-    run_bt,
-)
 from analysis_v2.ml.platform.components.strategy.c7 import (
-    C7_RegimeAdaptiveAlpha,
     ALPHA_FACTORS,
-    ALPHA_FAMILIES,
-    REGIME_WEIGHT_PRIORS,
+    C7_RegimeAdaptiveAlpha,
 )
 from analysis_v2.ml.platform.components.strategy.strategy_registry import (
     ALL_STRATEGIES,
     get_weights,
 )
+
+from analysis_v2.core.factor_cache import FactorCache
 from analysis_v2.factors.cross_section_ops import (
     build_composite,
     safe_rank,
+)
+from analysis_v2.ml.platform.components.backtest.long_only import (
+    BTResult,
+    run_bt,
 )
 
 logging.basicConfig(

@@ -21,15 +21,13 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.factors.cross_section_ops import (
-    cross_rank,
-    cross_zscore,
+    build_composite,
     negate,
     rolling_corr,
+    rolling_ewm,
     rolling_mean,
     rolling_std,
-    rolling_ewm,
     safe_rank,
-    build_composite,
 )
 
 logger = logging.getLogger(__name__)

@@ -11,7 +11,6 @@ G3 交易成本敏感度, G4 vs baseline, G5 收益相关性 < 0.7。
 """
 from __future__ import annotations
 
-import json
 import sys
 import time
 from pathlib import Path
@@ -82,7 +81,7 @@ def compute_metrics(nav: pd.Series) -> dict:
         "ann_ret": round(float(ann_ret), 4),
         "ann_vol": round(float(ann_vol), 4),
         "max_dd": round(float(max_dd), 4),
-        "n_days": int(len(nav)),
+        "n_days": len(nav),
     }
 
 
@@ -163,16 +162,16 @@ def main() -> int:
     close = _load_etf_panel(CACHE_ROOT, START, END)
     print(f"  {time.time()-t0:.1f}s, shape={close.shape}")
 
+    from analysis_v2.strategies.etf_momentum_gated import ETFMomentumGatedStrategy
     from analysis_v2.strategies.etf_timing_gated import (
-        ETFTimingGated_D1Donchian,
+        ETFTimingCompositeStrategy,
         ETFTimingGated_D1Adx,
+        ETFTimingGated_D1Donchian,
         ETFTimingGated_D4North,
         ETFTimingGated_D5LargeSmall,
         ETFTimingGated_D7Pe,
         ETFTimingGated_D8Usd,
-        ETFTimingCompositeStrategy,
     )
-    from analysis_v2.strategies.etf_momentum_gated import ETFMomentumGatedStrategy
 
     strategies = {
         "baseline_momentum_only": ETFMomentumGatedStrategy(),

@@ -1,10 +1,14 @@
-
 #!/usr/bin/env python3
 """E1/E2 Analysis script"""
 from __future__ import annotations
-import json, sys, time
+
+import json
+import time
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
 from scipy.stats import spearmanr
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
@@ -19,18 +23,18 @@ def compute_ic(panel, factor_col, ret_col):
         valid = grp[[factor_col, ret_col]].dropna()
         if len(valid) < 20: continue
         rho, p = spearmanr(valid[factor_col], valid[ret_col])
-        ics.append({"date": str(dt), "rankic": float(rho), "p": float(p), "n": int(len(valid))})
+        ics.append({"date": str(dt), "rankic": float(rho), "p": float(p), "n": len(valid)})
     if not ics: return {"mean_ic": 0, "std_ic": 0, "ir": 0, "n_days": 0, "n_pos": 0}
     ic_df = pd.DataFrame(ics)
     m, s = ic_df["rankic"].mean(), ic_df["rankic"].std()
     return {"mean_ic": round(float(m), 4), "std_ic": round(float(s), 4),
             "ir": round(float(m/s), 4) if s>0 else 0,
-            "n_days": int(len(ic_df)), "n_pos": int((ic_df["rankic"]>0).sum())}
+            "n_days": len(ic_df), "n_pos": int((ic_df["rankic"]>0).sum())}
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    
+
     print("1. Loading stock_daily...", end=" ", flush=True)
     p = q("""
         SELECT symbol, date, close, pre_close, change_pct, amount, volume
@@ -144,6 +148,6 @@ def main():
         r["e2_ensemble"][lab]=compute_ic(ens,"es",col)
     (OUT/"results.json").write_text(json.dumps(r,indent=2))
     print(f"\nDone {time.time()-t0:.0f}s. Results: {OUT}/")
-    
+
 if __name__ == "__main__":
     main()

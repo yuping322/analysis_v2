@@ -97,7 +97,7 @@ def test_expression_equivalence_both_paths(tmp_path, monkeypatch):
     assert spec is not None and spec.loader is not None
     module = _iu.module_from_spec(spec)
     spec.loader.exec_module(module)
-    grad_cls = getattr(module, "EquivChampGradFactor")
+    grad_cls = module.EquivChampGradFactor
 
     # Verify structural invariants.
     assert grad_cls.name == "equiv_champ"

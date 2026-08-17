@@ -12,10 +12,10 @@ Output:
 """
 from __future__ import annotations
 
+import json
+import logging
 import sys
 import time
-import logging
-import json
 from pathlib import Path
 
 import numpy as np
@@ -187,7 +187,7 @@ def ic_summary(ic: pd.Series) -> dict:
         "t_stat": float(t_stat),
         "p_value": float(p_value),
         "hit_rate": hit_rate,
-        "n_dates": int(len(ic)),
+        "n_dates": len(ic),
         "positive_pct": hit_rate,
     }
 
@@ -463,7 +463,7 @@ def main() -> None:
     lines.append("# R4 — Production Factor Definitive Scan")
     lines.append("")
     lines.append(f"**Period:** {START} ~ {END}  ")
-    lines.append(f"**Universe:** All A-shares  ")
+    lines.append("**Universe:** All A-shares  ")
     lines.append(
         f"**Market data shape:** close={close.shape[0]} days × "
         f"{close.shape[1]} symbols  "

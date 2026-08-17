@@ -65,7 +65,7 @@ def compute_next_day_returns() -> pd.DataFrame:
             d = d.dropna(subset=["close", "pre_close"])
             d = d[d["pre_close"] > 0]
             rows.append(d)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
     full = pd.concat(rows, ignore_index=True)
     full["date"] = pd.to_datetime(full["date"])
@@ -82,15 +82,15 @@ def compute_daily_alpha(panel: pd.DataFrame, rets: pd.DataFrame) -> pd.DataFrame
     def per_date(g: pd.DataFrame) -> pd.Series:
         if len(g) < MIN_N:
             return pd.Series(
-                {"analyst_alpha": np.nan, "n_top": 0, "n_all": int(len(g))}
+                {"analyst_alpha": np.nan, "n_top": 0, "n_all": len(g)}
             )
         cutoff = g["change_ratio"].quantile(1 - TOP_PCT)
         top = g[g["change_ratio"] >= cutoff]
         return pd.Series(
             {
                 "analyst_alpha": float(top["next_ret"].mean() - g["next_ret"].mean()),
-                "n_top": int(len(top)),
-                "n_all": int(len(g)),
+                "n_top": len(top),
+                "n_all": len(g),
             }
         )
 

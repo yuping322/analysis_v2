@@ -33,14 +33,14 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from analysis_v2.core.config import FACTOR_CACHE_DIR, ML_DATA_DIR
-
+from analysis_v2.core.config import FACTOR_CACHE_DIR
 
 _parent = Path(__file__).resolve().parent
 if str(_parent) not in sys.path:
     sys.path.insert(0, str(_parent))
 
-from assign_factors_to_dimensions import assign_dimensions, get_all_dims
+from assign_factors_to_dimensions import assign_dimensions
+
 # ── 13 维度定义（与 Phase 3 一致）──
 DIMENSIONS = [
     "防御底仓(Defense)",
@@ -316,7 +316,7 @@ def load_factors_consolidated(
     all_dfs = []
     t0 = time.time()
     merged_dir = os.path.join(
-        data_dir if data_dir else ".",
+        data_dir or ".",
         "consolidated_merged"
     )
 
@@ -520,7 +520,7 @@ def main():
         has_val = full["future_return_1d"].notna().sum() if "future_return_1d" in full.columns else 0
         print(f"  future_return_1d 合并完成: {has_val:,}/{len(full):,} 行有值 ({has_val/max(len(full),1):.1%})")
     else:
-        print(f"  ⚠️ future_return_1d.parquet 不存在，alpha 将全部跳过")
+        print("  ⚠️ future_return_1d.parquet 不存在，alpha 将全部跳过")
 
 
     print(f"  日期范围: {full['date'].min().date()} → {full['date'].max().date()}")
@@ -532,13 +532,13 @@ def main():
     factor_catalog = load_factor_catalog()
     # 缓存年份分组（一次性），避免每个因子重复 groupby 4.3M 行
     _full_date_yr = full["date"].dt.year if "date" in full.columns else None
-    
+
     # 预计算所有候选因子的各年份 NaN 率（一次性 batch 处理）
     _all_candidate_factors: set[str] = set()
     for _dim in DIMENSIONS:
         _all_candidate_factors.update(get_dimension_factors(full, _dim, factor_catalog))
     _all_candidate_factors = {c for c in _all_candidate_factors if c in full.columns}
-    
+
     _coverage_cache: dict[str, list[float]] = {}
     if _all_candidate_factors and _full_date_yr is not None:
         print(f"  预计算 {len(_all_candidate_factors)} 个因子的各年份覆盖率...", end=" ", flush=True)
@@ -631,7 +631,7 @@ def main():
     print(f"\n  共 {len(daily_df)} 个交易日")
 
     # ── Step 4: 月度聚合 + 统计显著性检验 ──
-    print(f"\n  Step 4: 月度聚合 + t-test 显著性检验...")
+    print("\n  Step 4: 月度聚合 + t-test 显著性检验...")
     daily_df["month"] = daily_df["date"].dt.to_period("M")
 
     monthly_mean = daily_df.groupby("month")[DIMENSIONS].mean()
@@ -656,7 +656,7 @@ def main():
             pvalue_matrix.loc[month, dim] = float(p_val)
 
     # ── Step 5: 概要统计 ──
-    print(f"\n  Step 5: 维度概要统计...")
+    print("\n  Step 5: 维度概要统计...")
     summary_rows = []
     for dim in DIMENSIONS:
         if dim not in monthly_mean.columns:
@@ -699,7 +699,7 @@ def main():
               f"{r['显著率']:>6.1%} {r['月均alpha']:>+7.4f} {r['累计alpha']:>+7.4f}")
 
     # ── Step 6: 滚动窗口 alpha (12 个月) ──
-    print(f"\n  Step 6: 12 个月滚动 alpha...")
+    print("\n  Step 6: 12 个月滚动 alpha...")
     roll_window = 12
     rolling_alpha = daily_df.set_index("date")[DIMENSIONS].rolling(
         window=roll_window * 21, min_periods=roll_window * 10
@@ -711,11 +711,11 @@ def main():
     rolling_count = rolling_count.resample("ME").mean()
 
     # ── Step 7: 维度间相关性矩阵 ──
-    print(f"\n  Step 7: 维度间相关性矩阵...")
+    print("\n  Step 7: 维度间相关性矩阵...")
     corr_matrix = monthly_mean[DIMENSIONS].corr()
 
     # ── Step 8: 输出 ──
-    print(f"\n  Step 8: 写入输出文件...")
+    print("\n  Step 8: 写入输出文件...")
 
     summary_df.to_csv(os.path.join(output_dir, "historical_alpha_summary_v2.csv"), index=False)
     monthly_mean.to_csv(os.path.join(output_dir, "historical_alpha_monthly_v2.csv"))
@@ -727,7 +727,7 @@ def main():
     corr_matrix.to_csv(os.path.join(output_dir, "historical_alpha_correlation_v2.csv"))
     daily_df.to_csv(os.path.join(output_dir, "historical_alpha_daily_v2.csv"), index=False)
 
-    print(f"\n  输出文件:")
+    print("\n  输出文件:")
     for fname in [
         "historical_alpha_summary_v2.csv",
         "historical_alpha_monthly_v2.csv",

@@ -14,9 +14,17 @@ S2+S1 隔日打板 — 最终可信回测 v2.
 
 输出: data_cache/temp/research/s2_v2_{ts}/
 """
-import json, os, sys, time, warnings
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 os.chdir(str(p:=Path('/Users/fengzhi/Downloads/git2/analysis_v2')))
 sys.path.insert(0,str(p))
@@ -166,7 +174,7 @@ def main():
         md.append(f"| {r['lb']} | {r['art']*100:.1f}% | {r['sh']:.2f} | {r['mdd']*100:.1f}% | {r['wr']*100:.0f}% | {i*100:.0f}% | {r['adr']*100:.3f}% | {r['asr']*100:.2f}% | {r['tr']*100:.1f}% | {r['ll']} | {r['nd']} |")
     md.append(f"\n{len(res)}配置, {time.time()-t0:.1f}s")
     (out/'report.md').write_text('\n'.join(md))
-    j=dict(meta=dict(n=int(len(df)),nd=int(df['d'].nunique()),r=[str(df['d'].min().date()),str(df['d'].max().date())],cst=CST,ic=IC/1e4,mp=MP/1e4,
+    j=dict(meta=dict(n=len(df),nd=int(df['d'].nunique()),r=[str(df['d'].min().date()),str(df['d'].max().date())],cst=CST,ic=IC/1e4,mp=MP/1e4,
         s1=dict(b=int((s1=='bullish').sum()),n=int((s1=='neutral').sum()),be=int((s1=='bearish').sum()))),results=res)
     (out/'result.json').write_text(json.dumps(j,indent=2,default=str))
     (out/'manifest.json').write_text(json.dumps(dict(cmd='bt_v2',es=round(time.time()-t0,1),n=len(res))))

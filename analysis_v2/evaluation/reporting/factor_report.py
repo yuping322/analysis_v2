@@ -26,16 +26,16 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 
 from analysis_v2.core import backtest_hooks
-from analysis_v2.evaluation.statistics.data_validation import (
-    print_validation_report,
-    validate_factor_data,
-)
-from analysis_v2.evaluation.statistics.audit.trace import TraceResult, trace_snapshot
 from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
 from analysis_v2.evaluation.statistics import (
     EvaluationResult,
     FactorScore,
     QualityGateResult,
+)
+from analysis_v2.evaluation.statistics.audit.trace import TraceResult, trace_snapshot
+from analysis_v2.evaluation.statistics.data_validation import (
+    print_validation_report,
+    validate_factor_data,
 )
 from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
@@ -292,7 +292,7 @@ class FactorReport:
             import traceback; traceback.print_exc()
             return None
 
-    def _backtest_phase(self, **kwargs: Any) -> "UnifiedBacktestResult":
+    def _backtest_phase(self, **kwargs: Any) -> UnifiedBacktestResult:
         """Phase 2: 回测。"""
         logger.info("Starting backtest phase for '%s'", self.factor_name)
         _BacktestRunner = backtest_hooks.require(backtest_hooks.RUNNER)
@@ -337,7 +337,9 @@ class FactorReport:
     def to_json(self, path: str) -> None:
         """导出结果为 JSON。"""
         if self._result:
-            from analysis_v2.evaluation.reporting.report_builder import export_metrics_json
+            from analysis_v2.evaluation.reporting.report_builder import (
+                export_metrics_json,
+            )
 
             Path(path).write_text(
                 json.dumps(export_metrics_json(self._result), indent=2, default=str)

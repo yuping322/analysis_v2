@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import time
 import warnings
-from pathlib import Path
 
 import pandas as pd
 
 warnings.filterwarnings("ignore")
 
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
+
+from analysis_v2.core import FactorCache
 
 START = "2024-01-01"
 END = "2026-07-06"
@@ -78,9 +78,9 @@ def main():
 
         if results:
             df = pd.DataFrame(results).sort_values("ic_mean", ascending=False)
-            print(f"\n  Top:")
+            print("\n  Top:")
             print(df.head(5).to_string(index=False))
-            print(f"  Bottom:")
+            print("  Bottom:")
             print(df.tail(3).to_string(index=False))
 
 

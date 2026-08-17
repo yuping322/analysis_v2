@@ -27,7 +27,6 @@
 
 from __future__ import annotations
 
-import sys
 import time
 import warnings
 from pathlib import Path
@@ -333,9 +332,9 @@ def plot_dim_composite(daily_df: pd.DataFrame) -> str:
     """
     import matplotlib
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
     import matplotlib.dates as mdates
     import matplotlib.font_manager as fm
+    import matplotlib.pyplot as plt
     _FONT_CANDIDATES = [
         "PingFang SC", "PingFang HK", "Heiti TC", "Kaiti SC",
         "STHeiti", "Arial Unicode MS", "SimHei", "Noto Sans CJK SC",
@@ -481,11 +480,11 @@ def main() -> None:
         print(f"  {row['维度']:<12s} {row['维度中文']:<10s} {row['子因子数']:>8d}  {', '.join(subs)}")
 
     # Step 2: 加载原始因子数据, 按日计算多方法综合值
-    print(f"\n  Step 2: 加载原始因子数据, 计算多方法综合值...")
+    print("\n  Step 2: 加载原始因子数据, 计算多方法综合值...")
     multi_df = compute_all_methods(FACTOR_ROOT, years=[2024, 2025, 2026])
 
     # Step 3: 画图
-    print(f"\n  Step 3: 画图...")
+    print("\n  Step 3: 画图...")
     fig1_path, fig2_path = plot_dim_composite(multi_df)
 
     # Step 4: 输出多方法综合值
@@ -513,7 +512,7 @@ def main() -> None:
         cn = CN_NAMES[dim]
         print(f"  {dim:<12s}({cn:<6s}) raw-ew={r_raw_ew:.3f}  raw-pca={r_raw_pca:.3f}  ew-pca={r_ew_pca:.3f}")
 
-    print(f"\n  输出文件:")
+    print("\n  输出文件:")
     print(f"    {card_path}     — 维度因子卡片")
     print(f"    {out_path}     — 多方法综合值")
     print(f"    {fig1_path}  — 合成方法对比图")

@@ -1,6 +1,5 @@
 """推荐标签系统"""
 from __future__ import annotations
-from typing import Any
 
 from .dimensions import liquidity_grade
 

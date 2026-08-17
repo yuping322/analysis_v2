@@ -34,12 +34,12 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from scipy.optimize import minimize
 from sklearn.covariance import LedoitWolf
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.evaluation.unified import FactorEval
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -591,7 +591,7 @@ def _render_report(
         f"持仓: top-{TOP_N} 等权\n"
     )
     lines.append(
-        f"协方差估计: sklearn LedoitWolf 收缩  |  优化器: scipy SLSQP\n"
+        "协方差估计: sklearn LedoitWolf 收缩  |  优化器: scipy SLSQP\n"
     )
     lines.append(f"使用因子 ({len(factors)}): {', '.join(factors)}\n")
     if skipped:

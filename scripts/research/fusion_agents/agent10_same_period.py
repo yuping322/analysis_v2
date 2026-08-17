@@ -17,9 +17,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
-from analysis_v2.core.cli_output import header, done, print_table
+
+from analysis_v2.core import FactorCache
+from analysis_v2.core.cli_output import done, header, print_table
 
 START = "2020-01-01"
 END = "2026-06-01"

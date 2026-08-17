@@ -12,14 +12,12 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from analysis_v2.core.config import FAMILY_MAP_PATH, FACTOR_CACHE_DIR
+from analysis_v2.core.config import FACTOR_CACHE_DIR
 from analysis_v2.evaluation.statistics.scoring.family_map import (
+    FAMILY_DECAY_SPEED,
     FAMILY_MAP,
     classify_column,
-    ALL_FACTORS as FM_FACTORS,
-    FAMILY_DECAY_SPEED,
 )
-from analysis_v2.core.config import FACTOR_CACHE_DIR
 
 DECAY = FAMILY_DECAY_SPEED
 FAMILY_ORDER = ["basics", "emotion", "growth", "momentum", "pershare", "quality", "risk", "style", "technical"]
@@ -107,7 +105,7 @@ df_cross = pd.DataFrame(cross)
 found = df_cross[df_cross["found"]]
 not_found = df_cross[~df_cross["found"]]
 
-print(f"\n=== 四. 命名交叉匹配 ===")
+print("\n=== 四. 命名交叉匹配 ===")
 print(f"family_map 因子可在实际数据中找到: {len(found)}/{len(df_cross)} ({len(not_found)} 未找到)")
 for fam in FAMILY_ORDER:
     sub = df_cross[df_cross["family"] == fam]

@@ -14,22 +14,25 @@ from __future__ import annotations
 
 import argparse
 import json
-import pathlib
 import time
 
 import duckdb
 import numpy as np
 import pandas as pd
 
+from analysis_v2.backtesting.etf_backtest import (
+    _compute_metrics,
+    _compute_vpt20,
+    run_beta_alpha,
+)
+from analysis_v2.cli_commands.etf import (
+    ETF_CODES,
+    _load_hs300_pit,
+    _load_industry_map,
+)
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import TEMP_BACKTEST_DIR
 from analysis_v2.core.run_context import init_run_context
-from analysis_v2.backtesting.etf_backtest import (
-    run_beta_alpha, _compute_vpt20, _compute_metrics,
-)
-from analysis_v2.cli_commands.etf import (
-    ETF_CODES, _load_hs300_pit, _load_industry_map,
-)
 
 
 def _zscore_cross_sectional(panel: pd.DataFrame) -> pd.DataFrame:

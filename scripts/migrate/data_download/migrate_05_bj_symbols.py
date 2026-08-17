@@ -18,7 +18,6 @@ import logging
 import re
 
 import pandas as pd
-
 from migrate_base import BaseMigration
 
 logger = logging.getLogger("migrate.05")

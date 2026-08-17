@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import sys
@@ -25,7 +26,6 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-import argparse
 
 import duckdb
 import numpy as np
@@ -731,7 +731,7 @@ def gen_report(ic_results: dict, market_stats: dict, event_study: dict | None = 
     elif n_factors_with_good_ic >= 1:
         lines.append(f"- [~] **\u622a\u9762\u9009\u80a1\u57fa\u7840\u8f83\u5f31**: \u4ec5{n_factors_with_good_ic}\u4e2a\u56e0\u5b50\u5177\u6709\u663e\u8457\u7684\u5168\u6837\u672cIC")
     else:
-        lines.append(f"- [-] **\u622a\u9762\u9009\u80a1\u57fa\u7840\u4e0d\u6210\u7acb**: \u6240\u6709\u56e0\u5b50\u5168\u6837\u672cIC\u4e0d\u663e\u8457")
+        lines.append("- [-] **\u622a\u9762\u9009\u80a1\u57fa\u7840\u4e0d\u6210\u7acb**: \u6240\u6709\u56e0\u5b50\u5168\u6837\u672cIC\u4e0d\u663e\u8457")
     lines.append("")
 
     # Final verdict

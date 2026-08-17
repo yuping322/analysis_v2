@@ -79,8 +79,7 @@ def extract_all(output_path: str = "train_v0/factors.jsonl") -> int:
             seen.add(obj_name)
 
     with open(output, "w") as f:
-        for r in records:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
 
     print(f"Wrote {len(records)} records to {output}")
     return len(records)

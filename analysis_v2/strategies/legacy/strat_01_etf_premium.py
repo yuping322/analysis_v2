@@ -74,7 +74,7 @@ def _load_etf_hist_panel(
                 df = pd.read_parquet(fp, columns=["etf_code", column, "amount"])
                 df["date"] = dt
                 records.append(df[["date", "etf_code", column, "amount"]])
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 logger.debug("Skip %s: %s", fp, e)
                 continue
 
@@ -116,7 +116,7 @@ def _load_fund_nav_panel(start: str, end: str) -> pd.DataFrame:
                 df = pd.read_parquet(fp, columns=["fund_code", "nav"])
                 df["date"] = dt
                 records.append(df[["date", "fund_code", "nav"]])
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 logger.debug("Skip %s: %s", fp, e)
                 continue
 

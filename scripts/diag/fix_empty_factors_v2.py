@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
 import time
 from pathlib import Path
@@ -24,10 +23,10 @@ import pandas as pd
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(ROOT))
 
-from analysis_v2.factor_batch._phase_write import _write_factors
-from analysis_v2.factor_batch.types import BatchResult, BatchConfig
-from analysis_v2.factor_batch.config import get_file_group_for_category
 from analysis_v2.core.symbols import get_stock_pool
+from analysis_v2.factor_batch._phase_write import _write_factors
+from analysis_v2.factor_batch.config import get_file_group_for_category
+from analysis_v2.factor_batch.types import BatchConfig, BatchResult
 from analysis_v2.factors import FactorRegistry
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -103,7 +102,6 @@ def _direct_backfill_valuation(cat: str, dates: list[str], pool: str) -> int:
                 z = (log_mc - log_mc.mean()) / log_mc.std(ddof=0)
                 z3 = z ** 3
                 # simple residual: subtract z projection
-                from numpy.polynomial import polynomial as P
                 coef = np.polyfit(z[z.notna()], z3[z.notna()], deg=1)
                 resid = z3 - np.polyval(coef, z)
                 out[fname] = resid
@@ -258,7 +256,6 @@ def main():
 
 
 import numpy as np  # noqa: E402
-
 
 if __name__ == "__main__":
     main()

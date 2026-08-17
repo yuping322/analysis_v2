@@ -2,7 +2,6 @@
 """P13 成长质量低波 vs P4/P6 — 独立回测脚本，不经过策略注册."""
 from __future__ import annotations
 
-import json
 import sys
 import time
 import warnings

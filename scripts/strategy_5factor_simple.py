@@ -12,9 +12,14 @@ Composite: equal-weight z-score -> daily rank -> quintile long-short
 """
 
 from __future__ import annotations
-import json, sys, time
+
+import json
+import time
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
 from scipy.stats import spearmanr
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -60,7 +65,7 @@ def load_raw(start: str, end: str) -> pd.DataFrame:
     """)
 
     print("  SQL合并+窗口计算...", flush=True)
-    con.execute(f"""
+    con.execute("""
         CREATE VIEW merged AS
         SELECT d.symbol, d.d, d.volume, d.close, d.amount,
                v.market_cap,
@@ -211,7 +216,7 @@ def main():
     print("\n── IS (2020-2025) ──")
     t0 = time.time()
     d1 = load_raw(IS_START, IS_END)
-    print(f"  Compute signals...", end=" ", flush=True)
+    print("  Compute signals...", end=" ", flush=True)
     s1 = compute_composite(d1)
     print(f"  ({time.time()-t0:.0f}s)")
     r1 = evaluate(s1, "5-Factor IS")
@@ -220,7 +225,7 @@ def main():
     print("\n── OOS (2026-H1) ──")
     t0 = time.time()
     d2 = load_raw(OOS_START, OOS_END)
-    print(f"  Compute signals...", end=" ", flush=True)
+    print("  Compute signals...", end=" ", flush=True)
     s2 = compute_composite(d2)
     print(f"  ({time.time()-t0:.0f}s)")
     r2 = evaluate(s2, "5-Factor OOS")
@@ -229,7 +234,7 @@ def main():
     print("\n── Full (2020-2026H1) ──")
     t0 = time.time()
     d3 = load_raw(IS_START, OOS_END)
-    print(f"  Compute signals...", end=" ", flush=True)
+    print("  Compute signals...", end=" ", flush=True)
     s3 = compute_composite(d3)
     print(f"  ({time.time()-t0:.0f}s)")
     r3 = evaluate(s3, "5-Factor Full")

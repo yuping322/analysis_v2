@@ -13,10 +13,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 START = "2020-01-01"
 END = "2026-06-30"

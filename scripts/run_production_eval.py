@@ -19,9 +19,9 @@ import pandas as pd
 
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
 
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
-from analysis_v2.factors.base import FactorRegistry
+
+from analysis_v2.core import FactorCache
 
 START = "2023-01-01"
 END = "2026-07-01"
@@ -139,8 +139,7 @@ def eval_strategy(name: str, display: str, factor_names: list[str],
         return {"display": display, "status": "no_data"}
     if name == "P6v2_V5RiskControl":
         del panels["prod_close_rank_std"]  # P6v2 same as P6, just risk control overlay
-        if "prod_close_rank_std" in panels:
-            del panels["prod_close_rank_std"]
+        panels.pop("prod_close_rank_std", None)
 
     composite = _build_composite(panels)
     if composite.empty:
@@ -156,7 +155,7 @@ def eval_strategy(name: str, display: str, factor_names: list[str],
     ic_mean = float(ic_c.mean()) if len(ic_c) > 0 else float("nan")
     ic_ir = float(ic_c.mean() / ic_c.std() * np.sqrt(252)) if len(ic_c) > 5 and ic_c.std() > 0 else 0.0
     ic_pos = float((ic_c > 0).mean()) if len(ic_c) > 0 else 0.0
-    ic_n = int(len(ic_c))
+    ic_n = len(ic_c)
 
     bt = _top_k_backtest(f_aligned, r_aligned, TOP_K, REBALANCE_DAYS)
     print(f"  IC: {ic_mean:+.4f}  IR: {ic_ir:.2f}  pos: {ic_pos:.1%}  n: {ic_n}")

@@ -91,15 +91,15 @@ _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
     (
         "f-string in logger call (G004)",
         r"logger\.(?:error|warning|info|debug)\s*\(\s*f[\"']",
-        "Use lazy % formatting — `logger.warning(\"%s\", value)` instead of f-string; "
+        'Use lazy % formatting — `logger.warning("%s", value)` instead of f-string; '
         "f-strings are evaluated even when the log level is disabled",
         "low",
     ),
     (
         "bare except Exception without logging",
         r"except\s+(Exception)\s*(?:as\s+\w+)?:\s*\n\s+(?:pass|return\s+(?:pd\.DataFrame\(\)|True)\s*)$",
-        "Bare except with no logging hides all failures; add `logger.warning(\"<context>: %s\", exc_val)` "
-        "or `logger.exception(\"<context>\")` — see P1-3 in the adapter column contract plan",
+        'Bare except with no logging hides all failures; add `logger.warning("<context>: %s", exc_val)` '
+        'or `logger.exception("<context>")` — see P1-3 in the adapter column contract plan',
         "medium",
     ),
 ]

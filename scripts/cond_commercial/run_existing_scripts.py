@@ -9,6 +9,7 @@
    [3] 写数据盘点 md (对应 cond_ic_run/DATA_INVENTORY.md)
 """
 from __future__ import annotations
+
 import sys
 import time
 import warnings
@@ -29,7 +30,8 @@ OUT = Path(__file__).resolve().parent / "output"
 
 # ============== 复用 cond_ic/explorer_financial.py 的因子列表 ==============
 # (从 explorer_financial.py 复制, 标记为该脚本的内容)
-from commercial_loader import get as c_get, load_market_panel
+from commercial_loader import get as c_get
+from commercial_loader import load_market_panel
 
 # (Reused) cond_ic/explorer_financial.py 的 FINANCIAL_FACTORS
 FINANCIAL_FACTORS = [
@@ -128,7 +130,7 @@ def compute_ic_series_vectorized(fdf: pd.DataFrame, rdt: pd.DataFrame, mask_df: 
 
 
 # ============== 复用 cond_ic/slicers.py ==============
-from slicers import build_all_slicers, CategoricalSlicer
+from slicers import CategoricalSlicer, build_all_slicers
 
 
 def bh_fdr_qvalues(p_values: np.ndarray) -> np.ndarray:
@@ -149,7 +151,7 @@ def bh_fdr_qvalues(p_values: np.ndarray) -> np.ndarray:
 def step1_cond_fundamental_logic(start="2024-01-01", end="2026-07-01"):
     """[1] 复用 cond_ic/explorer_financial.py 的财务因子 IC 流程 → 商业数据."""
     print("\n" + "=" * 70)
-    print(f"[1/3] 复用 cond_ic/explorer_financial.py 的逻辑 (财务因子 IC, 商业数据)")
+    print("[1/3] 复用 cond_ic/explorer_financial.py 的逻辑 (财务因子 IC, 商业数据)")
     print("=" * 70)
     cache_avail = __import__("pandas").read_csv(OUT / "catalog.csv")
     avail = set(cache_avail["factor"].tolist())
@@ -200,7 +202,7 @@ def step1_cond_fundamental_logic(start="2024-01-01", end="2026-07-01"):
             tr = ds.iloc[:n_train]; te = ds.iloc[n_train:]
             rows.append({
                 "factor": fname, "slicer": "_GLOBAL_", "slice": "_ALL_",
-                "n_dates": int(len(ds)), "ic_mean": ic_mean, "ic_ir": ic_ir,
+                "n_dates": len(ds), "ic_mean": ic_mean, "ic_ir": ic_ir,
                 "ic_p_value": float(p_val), "pos_frac": float((ds > 0).mean()),
                 "train_ic": float(tr.mean()), "test_ic": float(te.mean()),
                 "source_script": "cond_ic/explorer_financial.py (复用)",
@@ -224,7 +226,7 @@ def step1_cond_fundamental_logic(start="2024-01-01", end="2026-07-01"):
 def step2_cond_ic_explorer_v2_logic(start="2024-01-01", end="2026-07-01"):
     """[2] 复用 cond_ic/explorer_v2.py 的 4 维 slicer + 全局 IC 逻辑 → 商业因子集."""
     print("\n" + "=" * 70)
-    print(f"[2/3] 复用 cond_ic/explorer_v2.py 的 4 维 slicer (商业独有 + alpha101/191)")
+    print("[2/3] 复用 cond_ic/explorer_v2.py 的 4 维 slicer (商业独有 + alpha101/191)")
     print("=" * 70)
     # 用 catalog 选目标
     cat = pd.read_csv(OUT / "catalog.csv")
@@ -299,7 +301,7 @@ def step2_cond_ic_explorer_v2_logic(start="2024-01-01", end="2026-07-01"):
                     tr = valid[:n_train]; te = valid[n_train:]
                     rows.append({
                         "factor": fname, "slicer": "_GLOBAL_", "slice": "_ALL_",
-                        "n_dates": int(len(valid)), "ic_mean": m, "ic_ir": ir,
+                        "n_dates": len(valid), "ic_mean": m, "ic_ir": ir,
                         "ic_p_value": float(p_val), "pos_frac": float(np.mean(valid > 0)),
                         "train_ic": float(tr.mean()), "test_ic": float(te.mean()),
                         "source_script": "cond_ic/explorer_v2.py (复用)",
@@ -328,7 +330,7 @@ def step2_cond_ic_explorer_v2_logic(start="2024-01-01", end="2026-07-01"):
                     tr = valid[:n_train]; te = valid[n_train:]
                     rows.append({
                         "factor": fname, "slicer": sname, "slice": str(slice_name),
-                        "n_dates": int(len(valid)), "ic_mean": m_v, "ic_ir": ir_v,
+                        "n_dates": len(valid), "ic_mean": m_v, "ic_ir": ir_v,
                         "ic_p_value": float(p_val), "pos_frac": float(np.mean(valid > 0)),
                         "train_ic": float(tr.mean()), "test_ic": float(te.mean()),
                         "source_script": "cond_ic/explorer_v2.py (复用)",
@@ -354,7 +356,7 @@ def step2_cond_ic_explorer_v2_logic(start="2024-01-01", end="2026-07-01"):
 def step3_cond_ic_run_inventory():
     """[3] 对应 cond_ic_run/DATA_INVENTORY.md: 写商业数据健康度盘点 md."""
     print("\n" + "=" * 70)
-    print(f"[3/3] 写 COND_IC_RUN_COMMERCIAL_INVENTORY.md (对应 cond_ic_run/DATA_INVENTORY.md)")
+    print("[3/3] 写 COND_IC_RUN_COMMERCIAL_INVENTORY.md (对应 cond_ic_run/DATA_INVENTORY.md)")
     print("=" * 70)
     cat = pd.read_csv(OUT / "catalog.csv")
     lines = []

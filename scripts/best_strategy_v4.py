@@ -16,10 +16,13 @@ Multi-Factor Ranking Strategy v4
   5. 0.15% 双边交易成本
 """
 
-import os, json, time
+import json
+import os
+import time
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-from datetime import datetime
 import pyarrow.parquet as pq
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -276,7 +279,7 @@ def report(s, b, met, regime, label, rb):
     print(f"  MWinRate:  {met['mw']:>9.1%}")
     print(f"  AvgTO:     {met.get('avg_to',0):>9.1%}")
 
-    print(f"\n  Yearly:")
+    print("\n  Yearly:")
     print(f"  {'Year':>6} {'Strat':>9} {'Sharpe':>7} {'Bench':>9} {'Excess':>9}")
     for yr in range(s.index[0].year, s.index[-1].year + 1):
         sy, by = s[s.index.year == yr], b[b.index.year == yr]
@@ -289,7 +292,7 @@ def report(s, b, met, regime, label, rb):
 
     if regime is not None:
         rm = regime.to_dict()
-        print(f"\n  Regime:")
+        print("\n  Regime:")
         for rg in ["LOW_VOL", "NORMAL", "HIGH_VOL"]:
             mk = pd.Series(s.index).map(lambda d: rm.get(d.strftime("%Y-%m-%d"), "")) == rg
             if mk.sum() < 5:

@@ -26,12 +26,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
+from analysis_v2.evaluation.unified.evaluator import FactorEval
 
 from analysis_v2.core.config import TEMP_EVALUATION_DIR
 from analysis_v2.evaluation.statistics.enhanced_metrics import (
     compute_enhanced_metrics,
 )
-from analysis_v2.evaluation.unified.evaluator import FactorEval
 
 logging.basicConfig(
     level=logging.WARNING,
@@ -196,7 +196,7 @@ def main():
     print(f"{'='*60}")
 
     # Step 1: 扫描所有因子
-    print(f"\n[1/4] 扫描所有因子...")
+    print("\n[1/4] 扫描所有因子...")
     categories = scan_all_factors(START, END)
     all_names = [n for names in categories.values() for n in names]
     print(f"  发现 {sum(len(v) for v in categories.values())} 个因子，{len(categories)} 个分类")
@@ -204,13 +204,13 @@ def main():
         print(f"    {cat}: {len(names)}")
 
     # Step 2: 加载行情
-    print(f"\n[2/4] 加载行情 close...")
+    print("\n[2/4] 加载行情 close...")
     close = load_market_close(START, END)
     returns = close.pct_change().iloc[1:]
     print(f"  close: {close.shape}, returns: {returns.shape}")
 
     # Step 3: 逐分类加载 + 评估
-    print(f"\n[3/4] 逐分类评测...")
+    print("\n[3/4] 逐分类评测...")
     eval = FactorEval()
     all_rows: list[dict] = []
 
@@ -236,7 +236,7 @@ def main():
                 valid_panels[n] = panel
 
         if not valid_panels:
-            print(f"0 valid (min 10 dates)")
+            print("0 valid (min 10 dates)")
             continue
 
         # enhanced_metrics
@@ -260,7 +260,7 @@ def main():
         print(f"{len(valid_panels)} evaluated, {time.time()-t_cat:.1f}s")
 
     # Step 4: 汇总
-    print(f"\n[4/4] 汇总...")
+    print("\n[4/4] 汇总...")
     if not all_rows:
         print("无有效评测结果")
         return
@@ -317,15 +317,15 @@ def main():
 
 def _write_report(output_dir: Path, result: dict, df: pd.DataFrame, grade_counts: dict):
     lines = [
-        f"# 全因子评测报告 v2",
-        f"",
+        "# 全因子评测报告 v2",
+        "",
         f"- 评测范围: {result['start']} ~ {result['end']}",
         f"- 因子总数: {result['n_factors_total']}",
         f"- 成功评测: {result['n_factors_evaluated']}",
         f"- 耗时: {result['elapsed_seconds']}s",
-        f"",
-        f"## 评级分布",
-        f"",
+        "",
+        "## 评级分布",
+        "",
     ]
     for k in ("A", "B", "C", "D"):
         cnt = grade_counts.get(k, 0)

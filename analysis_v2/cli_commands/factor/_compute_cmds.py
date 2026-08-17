@@ -318,10 +318,10 @@ def _cmd_orthogonalize(args: argparse.Namespace) -> int:
     加载 --factors 列表 (逗号分隔) 的因子面板，按 --method 做正交化，
     结果写 parquet 到 --output-dir (默认 data_cache/temp/factor/orthogonalize_<run_id>/)。
     """
-    from analysis_v2.factors.orthogonalize import orthogonalize
+    from analysis_v2.core.config import TEMP_FACTOR_DIR
     from analysis_v2.core.factor_cache import FactorCache
     from analysis_v2.core.run_context import get_run_context
-    from analysis_v2.core.config import TEMP_FACTOR_DIR
+    from analysis_v2.factors.orthogonalize import orthogonalize
 
     if not getattr(args, "factors", None):
         err("--factors required (comma-separated factor names)")

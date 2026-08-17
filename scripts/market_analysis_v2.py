@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -134,7 +133,7 @@ def analyze_breadth(df: pd.DataFrame) -> dict:
     # Decile returns
     decile_labels = [f"p{i*10}" for i in range(1, 10)]
     deciles = {f"p{i*10}": round(rets.quantile(i / 10), 2) for i in range(1, 10)}
-    
+
     # Top/bottom decile dispersion
     if n_total >= 20:
         top = rets.quantile(0.9)
@@ -353,7 +352,7 @@ def analyze_factor_style(df: pd.DataFrame) -> dict:
             continue
         ret = df.loc[vals.index, ret_col]
         try:
-            quintiles = pd.qcut(vals, 5, labels=[f"Q1(low)", "Q2", "Q3", "Q4", f"Q5(high)"])
+            quintiles = pd.qcut(vals, 5, labels=["Q1(low)", "Q2", "Q3", "Q4", "Q5(high)"])
             q1_mask = quintiles == "Q1(low)"
             q5_mask = quintiles == "Q5(high)"
             result[f"{label}_Q1_ret"] = round(ret[q1_mask].median(), 2)
@@ -682,7 +681,7 @@ def print_report(summary: pd.DataFrame):
             if top_key in summary.columns and bot_key in summary.columns:
                 t_val = last.get(top_key, "N/A")
                 b_val = last.get(bot_key, "N/A")
-                print(f"  {label:<20}: 赢家={str(t_val):>10}  输家={str(b_val):>10}")
+                print(f"  {label:<20}: 赢家={t_val!s:>10}  输家={b_val!s:>10}")
     print()
 
     # ── 7. Size Style ──
@@ -778,11 +777,11 @@ def print_report(summary: pd.DataFrame):
         spread = top10 - bot10
         print(f"  市场分化度(90/10分位差): {spread:.1f}%")
         if spread > 50:
-            print(f"  ⚠️ 极端分化 — 头部和尾部收益差距巨大，市场极度分裂")
+            print("  ⚠️ 极端分化 — 头部和尾部收益差距巨大，市场极度分裂")
         elif spread > 30:
-            print(f"  ⚠️ 高度分化 — 结构性行情明显")
+            print("  ⚠️ 高度分化 — 结构性行情明显")
         else:
-            print(f"  正常分化区间")
+            print("  正常分化区间")
 
     # Size style
     if "stylesize_small_large_spread" in summary.columns:

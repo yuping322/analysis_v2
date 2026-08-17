@@ -16,9 +16,15 @@ This script tests:
 Run: .venv/bin/python scripts/prc_v3_definitive.py
 """
 
-import pandas as pd, numpy as np, warnings, os, time, json, sys
+import json
+import time
+import warnings
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
 from sklearn.linear_model import LogisticRegression
+
 warnings.filterwarnings("ignore")
 
 PATHS = {k: f"data_cache/temp/research/{v}" for k,v in {
@@ -170,19 +176,19 @@ def main():
     dates_sorted=sorted(fp["date_str"].unique())
     is_dates=[d for d in dates_sorted if d<"2025-07-01"]; oos_dates=[d for d in dates_sorted if d>="2025-07-01"]
     print(f"IS={len(is_dates)} OOS={len(oos_dates)}")
-    
+
     print("\nBuilding predictions...")
     preds=build_preds(reg_df)
     print(f"  {len(preds)} prediction dates")
-    
+
     print("\nRunning OOS experiments...")
     all_res=[]
-    
+
     # Exposure types to test:
     E = ["sent_only","qr_fear","prc_binary","prc_cont","prc_x_qr","prc_x_sent","qr+prc_exit"]
     # Frequencies to test:
     F = [10, 5]
-    
+
     for freq in F:
         print(f"\n--- Frequency: {freq}d ---")
         for et in E:
@@ -191,14 +197,14 @@ def main():
             m["freq"]=freq; m["exp_type"]=et; m["scenario"]=f"{et}_{freq}d_OOS"
             all_res.append(m)
             print(f"  {et:20s} Sharpe={m['sharpe']:.4f} Ret={m['ann_ret']*100:.1f}% DD={m['max_dd']*100:.1f}% Int={m['intervention_pct']*100:.0f}%")
-    
+
     df=pd.DataFrame(all_res)
     df.to_csv(OUTPUT/"results.csv",index=False)
-    
-    print(f"\nSorted by Sharpe:")
+
+    print("\nSorted by Sharpe:")
     for _,r in df.sort_values("sharpe",ascending=False).iterrows():
         print(f"  {r['scenario']:30s} Sharpe={r['sharpe']:.4f} Ret={r['ann_ret']*100:.1f}% DD={r['max_dd']*100:.1f}% Calmar={r['calmar']:.2f}")
-    
+
     save_report(df, t0)
     print(f"\nDone. {time.time()-t0:.0f}s → {OUTPUT}/")
 

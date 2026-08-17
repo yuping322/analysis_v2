@@ -7,7 +7,6 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-
 BASE = Path("data_cache/market_data/daily")
 TARGET = BASE / "fund_portfolio"
 

@@ -37,12 +37,9 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 
 from __future__ import annotations
 
-import os
-import sys
 import argparse
-import math
-from datetime import datetime, date
-from typing import Any, Dict, List, Optional, Tuple
+import os
+from datetime import date, datetime
 
 import numpy as np
 import pandas as pd
@@ -118,7 +115,7 @@ def classify_etf_v2(name: str) -> str:
 # V2 品类权重矩阵（对齐框架文档 4.2 节）
 # ---------------------------------------------------------------
 # 顺序: return, risk, liquidity, cost, stability, tracking
-WEIGHT_MATRIX_V2: Dict[str, Tuple[float, float, float, float, float, float]] = {
+WEIGHT_MATRIX_V2: dict[str, tuple[float, float, float, float, float, float]] = {
     "国债ETF":      (0.15, 0.20, 0.30, 0.20, 0.05, 0.10),
     "政金债ETF":    (0.15, 0.20, 0.30, 0.20, 0.05, 0.10),
     "国开债ETF":    (0.15, 0.20, 0.30, 0.20, 0.05, 0.10),
@@ -166,7 +163,7 @@ def is_homogeneous_category(category: str, ret_cv: float) -> bool:
     
     同质化品类：收益率几乎相同，百分位会人为放大微小差异
     """
-    fixed = {"国债ETF", "政金债ETF", "国开债ETF", "信用债ETF", 
+    fixed = {"国债ETF", "政金债ETF", "国开债ETF", "信用债ETF",
              "公司债ETF", "科创债ETF", "货币ETF", "短融ETF"}
     if category in fixed:
         return True
@@ -232,7 +229,7 @@ def linear_score(value: float, x1: float, y1: float, x2: float, y2: float) -> fl
     return float(max(0, min(100, y1 + (value - x1) * (y2 - y1) / (x2 - x1))))
 
 
-def parse_rank(rank_str: str) -> Optional[float]:
+def parse_rank(rank_str: str) -> float | None:
     if rank_str is None or not isinstance(rank_str, str):
         return None
     try:
@@ -339,8 +336,8 @@ def calc_confidence(ach_df: pd.DataFrame, listing_date) -> dict:
         else:
             ld = listing_date if hasattr(ld := listing_date, 'date') else listing_date
         years_since = (date.today() - ld).days / 365.0
-        timespan = (100 if years_since >= 3 else 
-                    70 if years_since >= 1 else 
+        timespan = (100 if years_since >= 3 else
+                    70 if years_since >= 1 else
                     50 if years_since >= 0.5 else 20)
     elif n_annual >= 3:
         timespan = 70
@@ -563,7 +560,7 @@ def generate_bond_deepdive(all_results: dict) -> str:
 
     now = datetime.now().strftime('%Y-%m-%d %H:%M')
     lines = [
-        f"# 债券类ETF深度分析报告\n",
+        "# 债券类ETF深度分析报告\n",
         f"> 生成时间: {now}\n",
         "> 目的：识别同质化品类内的真实差异\n",
         "",

@@ -7,11 +7,10 @@ StrategyLifecycleTracker — 策略状态追踪
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Literal
 
 from .config import LifecycleConfig, Stage, stage_label
-
 
 Bottleneck = Literal["data_infra", "no_pipeline", "no_live_channel", "strategy_flaw", "verification_missing"]
 

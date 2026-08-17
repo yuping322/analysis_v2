@@ -2,12 +2,14 @@
 """Small-cap Value Defense - single-date snapshot restored script."""
 
 from __future__ import annotations
+
 import argparse
 import json
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+
 import pandas as pd
 
 _REPO = Path(__file__).resolve().parent.parent
@@ -16,7 +18,8 @@ sys.path.insert(0, str(_REPO))
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import TEMP_DIR
 from analysis_v2.strategies.legacy.strat_12_breadth_gated_position import (
-    Strat12_BreadthGatedPosition, calc_hs300_breadth,
+    Strat12_BreadthGatedPosition,
+    calc_hs300_breadth,
 )
 
 _OUT_BASE = TEMP_DIR / "research"

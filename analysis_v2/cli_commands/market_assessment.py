@@ -8,10 +8,7 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 from pathlib import Path
-
-
 
 logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -30,9 +27,14 @@ def _generate_charts() -> list[str]:
     saved = []
 
     import numpy as np
-    import pandas as pd
-    from analysis_v2.evaluation.reporting.market_assessment import DIMENSION_8, DIMENSION_13
-    from analysis_v2.evaluation.reporting.market_assessment.dim_significance import load_alpha
+
+    from analysis_v2.evaluation.reporting.market_assessment import (
+        DIMENSION_8,
+        DIMENSION_13,
+    )
+    from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
+        load_alpha,
+    )
 
     alpha = load_alpha()
 
@@ -40,9 +42,9 @@ def _generate_charts() -> list[str]:
     try:
         import matplotlib
         matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        import matplotlib.font_manager as fm
         import matplotlib.colors as mcolors
+        import matplotlib.font_manager as fm
+        import matplotlib.pyplot as plt
 
         _font_candidates = ["PingFang SC", "PingFang HK", "Heiti TC", "STHeiti",
                             "Kaiti SC", "Arial Unicode MS", "SimHei", "Noto Sans CJK SC"]
@@ -62,8 +64,8 @@ def _generate_charts() -> list[str]:
     try:
         import matplotlib
         matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
         import matplotlib.colors as mcolors
+        import matplotlib.pyplot as plt
 
         windows = range(0, len(alpha), 120)  # 6-month sliding (120 trading days)
         dims_plot = [d for d in DIMENSION_13 if d in alpha.columns]
@@ -143,8 +145,8 @@ def _generate_charts() -> list[str]:
             X = alpha[use].dropna().values
             if len(X) < 5:
                 return np.array([])
-            from sklearn.preprocessing import StandardScaler
             from sklearn.decomposition import PCA
+            from sklearn.preprocessing import StandardScaler
             return PCA().fit(StandardScaler().fit_transform(X)).explained_variance_ratio_
 
         evr_8 = _pca_evr(DIMENSION_8) * 100
@@ -215,15 +217,30 @@ def run(args: argparse.Namespace) -> int:
     global _OUT_DIR
 
     import pandas as pd
+
     from analysis_v2.evaluation.reporting.market_assessment import (
-        DIMENSION_8, DIMENSION_13, INPUT_DIR, create_output_dir,
+        DIMENSION_8,
+        DIMENSION_13,
+        INPUT_DIR,
+        create_output_dir,
     )
-    from analysis_v2.evaluation.reporting.market_assessment.charts import generate_all_charts
-    from analysis_v2.evaluation.reporting.market_assessment.dim_significance import load_alpha, run_significance
-    from analysis_v2.evaluation.reporting.market_assessment.dim_framework import validate as validate_framework
+    from analysis_v2.evaluation.reporting.market_assessment.analyst_supplement import (
+        status,
+    )
+    from analysis_v2.evaluation.reporting.market_assessment.blind_spot import (
+        validate as validate_blind,
+    )
+    from analysis_v2.evaluation.reporting.market_assessment.charts import (
+        generate_all_charts,
+    )
+    from analysis_v2.evaluation.reporting.market_assessment.dim_framework import (
+        validate as validate_framework,
+    )
+    from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
+        load_alpha,
+        run_significance,
+    )
     from analysis_v2.evaluation.reporting.market_assessment.factor_audit import audit
-    from analysis_v2.evaluation.reporting.market_assessment.blind_spot import validate as validate_blind
-    from analysis_v2.evaluation.reporting.market_assessment.analyst_supplement import status
 
     # ── 创建输出目录 ──
     _OUT_DIR = create_output_dir("market_analysis")

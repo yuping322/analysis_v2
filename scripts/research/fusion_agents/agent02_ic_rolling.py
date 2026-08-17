@@ -38,10 +38,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header, print_table, subheader
-from analysis_v2.evaluation.unified import FactorEval
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +123,7 @@ def align_panels(
 def weights_equal(names: list[str]) -> dict[str, float]:
     """等权。"""
     w = 1.0 / len(names)
-    return {n: w for n in names}
+    return dict.fromkeys(names, w)
 
 
 def weights_ic_static(
@@ -500,7 +500,7 @@ def main() -> None:
 
     # 写 report.md (供人读)
     with open(out_dir / "report.md", "w", encoding="utf-8") as f:
-        f.write(f"# agent02 IC 滚动加权融合报告\n\n")
+        f.write("# agent02 IC 滚动加权融合报告\n\n")
         f.write(f"- 数据区间: {START} → {END}\n")
         f.write(f"- 训练窗口: {TRAIN_WIN}d, 持有期: {HOLD_WIN}d\n")
         f.write(f"- 因子: {', '.join(factor_names)}\n")

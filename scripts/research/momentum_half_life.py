@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import json
 import logging
-from pathlib import Path
 
 import matplotlib
 
@@ -32,14 +31,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import pyarrow.dataset as ds
 import pyarrow.compute as pc
-from scipy.optimize import curve_fit
+import pyarrow.dataset as ds
+from analysis_v2.evaluation.unified import FactorEval
 from scipy import stats
+from scipy.optimize import curve_fit
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import TEMP_REPORTS_DIR
-from analysis_v2.evaluation.unified import FactorEval
 
 logging.basicConfig(
     level=logging.INFO,
@@ -554,7 +553,7 @@ def generate_report(results: dict):
         ratio = stock_hl / etf_hl if etf_hl > 0 else float("nan")
         lines.append(f"- 个股 vs ETF 半衰期比: {ratio:.2f}x")
         if ratio < 1:
-            lines.append("- 个股动量衰减更快, 验证了\"个股噪音更大、均值回复更快\"的假设")
+            lines.append('- 个股动量衰减更快, 验证了"个股噪音更大、均值回复更快"的假设')
         else:
             lines.append("- 个股动量衰减更慢 (与预期不符, 需进一步分析)")
     lines.append("")

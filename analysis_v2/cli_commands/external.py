@@ -76,7 +76,10 @@ def _cmd_list(args: argparse.Namespace) -> int:
             factor = FactorRegistry.get(name)
         except Exception:
             continue
-        from analysis_v2.factors.external import PanelExpressionFactor, StoredValueFactor
+        from analysis_v2.factors.external import (
+            PanelExpressionFactor,
+            StoredValueFactor,
+        )
 
         if isinstance(factor, PanelExpressionFactor):
             ftype = "panel"

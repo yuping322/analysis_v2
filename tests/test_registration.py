@@ -25,7 +25,6 @@ _INTRADAY_ENABLED = os.environ.get("ANALYSIS_SKIP_INTRADAY", "1") == "0"
 def _ensure_all_factors_loaded():
     """模块级自动触发惰性加载，确保所有因子子模块已导入。"""
     FactorRegistry._ensure_loaded()
-    yield
 
 
 @pytest.fixture(scope="module")
@@ -160,7 +159,7 @@ class TestCommercialAliases:
             except ValueError:
                 failures.append(f"{comm_name} → ValueError (not found)")
         assert not failures, (
-            f"COMMERCIAL_ALIASES resolution failures:\n" + "\n".join(failures)
+            "COMMERCIAL_ALIASES resolution failures:\n" + "\n".join(failures)
         )
 
 

@@ -18,6 +18,7 @@ Unified Backtest — 旧+新策略 × 多频率 × 多期间的统一回测引�
 from __future__ import annotations
 
 import warnings
+
 warnings.warn(
     "scripts/strategy_a/src/backtest_unified.py is deprecated. Use analysis_v2.ml.platform components instead.",
     DeprecationWarning,
@@ -29,9 +30,8 @@ import json
 import sys
 import time
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -40,17 +40,13 @@ warnings.filterwarnings("ignore")
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPT_DIR.parent))
-from lib.common import FACTOR_DIR, safe_rank, build_composite, BT_PERIODS
+from lib.common import BT_PERIODS, FACTOR_DIR, build_composite
+from lib.common import load_factors_extended as load_factors
 from src.strategy_definitions import (
     ALL_STRATEGIES,
-    get_factor_names,
-    get_strategy_names,
-    get_weights,
-    get_strategy_display,
     StrategyMeta,
+    get_strategy_display,
 )
-from lib.common import load_factors_extended as load_factors
-
 
 # ── Rebalance Mask ────────────────────────────────────────────────────────────
 
@@ -134,13 +130,13 @@ def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
 
 # ── Batch ─────────────────────────────────────────────────────────────────────
 
-def backtest_all(close: pd.DataFrame, factor_cache: Dict[str, pd.DataFrame],
-                 strategies: Optional[Dict[str, StrategyMeta]] = None,
-                 top_k: int = 30, rebalance: str = "weekly") -> Dict[str, Dict[str, BTResult]]:
+def backtest_all(close: pd.DataFrame, factor_cache: dict[str, pd.DataFrame],
+                 strategies: dict[str, StrategyMeta] | None = None,
+                 top_k: int = 30, rebalance: str = "weekly") -> dict[str, dict[str, BTResult]]:
     """Run all strategies × all periods."""
     if strategies is None:
         strategies = ALL_STRATEGIES
-    results: Dict[str, Dict[str, BTResult]] = {}
+    results: dict[str, dict[str, BTResult]] = {}
     for sname, smeta in strategies.items():
         comp = build_composite(factor_cache, dict(smeta.weights), close)
         results[sname] = {}
@@ -153,7 +149,7 @@ def backtest_all(close: pd.DataFrame, factor_cache: Dict[str, pd.DataFrame],
 
 # ── Display ───────────────────────────────────────────────────────────────────
 
-def print_summary(results: Dict[str, Dict[str, BTResult]], top_k: int, rebalance: str):
+def print_summary(results: dict[str, dict[str, BTResult]], top_k: int, rebalance: str):
     """Print results table."""
     print(f"\n{'='*80}")
     print(f"  Top-{top_k} 周调仓回测结果 ({rebalance})")
@@ -208,7 +204,7 @@ def main() -> int:
         return 0
 
     close, factor_cache = load_factors()
-    strategies: Optional[Dict[str, StrategyMeta]] = None
+    strategies: dict[str, StrategyMeta] | None = None
     if args.strategy:
         if args.strategy not in ALL_STRATEGIES:
             print(f"Unknown strategy: {args.strategy}")
@@ -222,7 +218,7 @@ def main() -> int:
     elapsed = time.time() - t0
 
     if args.json:
-        json_results: Dict = {}
+        json_results: dict = {}
         for sname, spr in results.items():
             json_results[sname] = {}
             for plabel, bt in spr.items():

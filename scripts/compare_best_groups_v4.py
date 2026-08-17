@@ -25,9 +25,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = ROOT / "data_cache/temp/evaluation/best_groups_comparison_v4"
@@ -349,7 +349,7 @@ def print_comparison(results: list[dict]):
         return
 
     print(f"\n{'=' * 120}")
-    print(f"  BEST GROUPS COMPARISON")
+    print("  BEST GROUPS COMPARISON")
     print(f"{'=' * 120}")
     print(f"{'Label':<48} {'Method':<12} {'MeanIC':<10} {'IC_IR':<10} {'LS Sharpe':<12} {'LS CumRet':<14} {'WinRate':<10} {'N'}")
     print(f"{'-' * 120}")
@@ -386,7 +386,7 @@ def main():
     v3_csv = ROOT / "data_cache/temp/evaluation/strategy_evolution_v3/results.csv"
     if v3_csv.exists():
         top_strategies = get_best_strategies(str(v3_csv))
-        print(f"Top strategies from V3:", file=sys.stderr)
+        print("Top strategies from V3:", file=sys.stderr)
         print(top_strategies.to_string(index=False), file=sys.stderr)
     else:
         print(f"V3 results not found at {v3_csv}", file=sys.stderr)
@@ -419,7 +419,7 @@ def main():
 
     # --- Part A: Evaluate V3 equal-weight groups ---
     print(f"\n{'='*60}", file=sys.stderr)
-    print(f"Part A: V3-style equal-weight groups", file=sys.stderr)
+    print("Part A: V3-style equal-weight groups", file=sys.stderr)
     print(f"{'='*60}", file=sys.stderr)
 
     for gid in sorted(groups.keys()):
@@ -436,7 +436,7 @@ def main():
 
     # --- Part B: ml/v2-style PC1-anchor groups ---
     print(f"\n{'='*60}", file=sys.stderr)
-    print(f"Part B: ml/v2-style PC1-anchor groups", file=sys.stderr)
+    print("Part B: ml/v2-style PC1-anchor groups", file=sys.stderr)
     print(f"{'='*60}", file=sys.stderr)
 
     for gid in sorted(groups.keys()):
@@ -457,7 +457,7 @@ def main():
 
     # --- Part C: Cross-family IC_IR-weighted alpha ---
     print(f"\n{'='*60}", file=sys.stderr)
-    print(f"Part C: Cross-family IC_IR-weighted alpha", file=sys.stderr)
+    print("Part C: Cross-family IC_IR-weighted alpha", file=sys.stderr)
     print(f"{'='*60}", file=sys.stderr)
 
     all_cats = [c for c in category_info if len(category_info[c]["selected"]) >= 1]

@@ -9,10 +9,13 @@ PRC: Predictive Regime Cascade — PoC
 输出: result.json, report.md, equity curves, prc_predictions.parquet
 """
 
-import pandas as pd
-import numpy as np
-import warnings, os, time, json
+import json
+import time
+import warnings
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
 warnings.filterwarnings("ignore")
@@ -418,9 +421,9 @@ def main():
 
     # Report
     lines = [
-        f"# PRC Predictive Regime Cascade — PoC\n",
+        "# PRC Predictive Regime Cascade — PoC\n",
         f"**{pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}** | {time.time()-t0:.0f}s\n",
-        f"\n## 摘要\n",
+        "\n## 摘要\n",
     ]
     for _, r in oos_only.iterrows():
         lines.append(f"- **{r['scenario']}**: Sharpe={r['sharpe']:.4f}, "
@@ -430,7 +433,7 @@ def main():
         if len(baseline_oos) > 0:
             imp = best_prc["sharpe"] - baseline_oos.iloc[0]["sharpe"]
             lines.append(f"\n**Δ Sharpe (PRC vs 基线)**: {imp:+.4f}\n")
-    lines.append(f"\n## OOS 全量\n\n| Scenario | Sharpe | AnnRet% | MaxDD% | Calmar | WinRate |\n")
+    lines.append("\n## OOS 全量\n\n| Scenario | Sharpe | AnnRet% | MaxDD% | Calmar | WinRate |\n")
     lines.append("|---|---:|---:|---:|---:|---:|\n")
     for _, r in oos_only.iterrows():
         lines.append(f"| {r['scenario']} | {r['sharpe']:.4f} | "
@@ -456,7 +459,7 @@ def main():
         "elapsed_sec": round(time.time() - t0, 1),
         "n_scenarios": len(all_results),
         "best_baseline_oos": baseline_oos.iloc[0].to_dict() if len(baseline_oos) > 0 else None,
-        "best_prc_oos": best_prc if best_prc else None,
+        "best_prc_oos": best_prc or None,
     }
     (OUTPUT / "result.json").write_text(json.dumps(summary, indent=2, default=str))
     print(f"\nDone. {time.time()-t0:.0f}s", flush=True)

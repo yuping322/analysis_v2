@@ -23,12 +23,12 @@ Period: 2020-01-01 ~ 2026-06-30
 
 from __future__ import annotations
 
+import json
 import os
 import sys
-import json
 import time
 import warnings
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from typing import Any
 
 import numpy as np
@@ -173,7 +173,7 @@ def _ic_summary(ic: pd.Series) -> dict[str, float]:
         "mean_ic": float(ic.mean()),
         "ir": float(ic.mean() / std) if std > 0 else np.nan,
         "t_stat": float(stats.ttest_1samp(ic, 0).statistic) if len(ic) >= 5 else np.nan,
-        "n_dates": int(len(ic)),
+        "n_dates": len(ic),
     }
 
 
@@ -327,7 +327,7 @@ def _universe_ic(
             if t not in rev.index or t not in fwd_returns[h].index:
                 continue
             if h == FWD_DAYS[0]:  # count universe size once
-                universe_sizes.append(int(len(cols)))
+                universe_sizes.append(len(cols))
             rv = rev.loc[t, cols]
             fv = fwd_returns[h].loc[t, cols]
             df = pd.concat([rv, fv], axis=1, keys=["r", "f"]).dropna()
@@ -672,7 +672,7 @@ def step6_ls_strategy(
         return {
             "label": label,
             "status": "ok",
-            "n_days": int(len(series)),
+            "n_days": len(series),
             "n_rebal": len(eligible_rebal),
             "ann_return": ann_ret,
             "ann_vol": ann_vol,
@@ -710,11 +710,11 @@ def write_report(
     lines.append("# R8 Liquidity-Filtered Reversal Factor Analysis")
     lines.append("")
     lines.append(f"**Period**: {START} ~ {END}")
-    lines.append(f"**Factor**: reversal_20 = -close.pct_change(20)")
-    lines.append(f"**Reversal IC horizons**: 5d, 10d")
-    lines.append(f"**Rebalance**: monthly (last trading day)")
-    lines.append(f"**LS strategy**: top-10% long, bottom-10% short, hold 20d")
-    lines.append(f"**No transaction costs, no slippage**")
+    lines.append("**Factor**: reversal_20 = -close.pct_change(20)")
+    lines.append("**Reversal IC horizons**: 5d, 10d")
+    lines.append("**Rebalance**: monthly (last trading day)")
+    lines.append("**LS strategy**: top-10% long, bottom-10% short, hold 20d")
+    lines.append("**No transaction costs, no slippage**")
     lines.append("")
     lines.append("---")
     lines.append("")

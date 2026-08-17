@@ -26,8 +26,8 @@ Method:
 
 from __future__ import annotations
 
-import warnings
 import logging
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -75,7 +75,6 @@ def load_hs300_symbols() -> list[str]:
     if not dirs:
         return [f"{i:06d}.SZ" for i in range(1, 101)]
 
-    import pyarrow.parquet as pq
     from pathlib import Path as P
 
     pdfs = []

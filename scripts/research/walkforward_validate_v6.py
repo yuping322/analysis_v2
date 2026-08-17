@@ -22,9 +22,11 @@ Strategy matrix (11 total):
 """
 from __future__ import annotations
 
-import json, time, warnings, sys
-from pathlib import Path
+import json
+import time
+import warnings
 from collections import OrderedDict
+from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -427,7 +429,7 @@ def run_ba_backtest(etf_close, stock_close, pit_lookup, beta_scores, alpha_score
                 etf_wt = 1.0 / len(top_etfs)
                 if etf in FIXED_INCOME_ETFS:
                     continue  # skip fixed income for stock allocation
-                elif etf in BROAD_ETFS:
+                if etf in BROAD_ETFS:
                     # Broad ETF -> pick from full HS300
                     closest = max([k for k in pit_lookup if k <= td], default=None) if pit_lookup else None
                     hs300 = set(pit_lookup.get(closest, [])) if closest else set()
@@ -675,7 +677,7 @@ def main():
             bste = slice_panel(beta_scores_all[bname], vs, ve)
             nav = run_beta_backtest(ef_te, bste)
             m = compute_metrics(nav, hsc_te); all_results[f"{wn}_B_{bname}_OOS"] = m
-            print(f" .", end="", flush=True)
+            print(" .", end="", flush=True)
 
         # Alpha-only (each config)
         for aname in ALPHA_CONFIGS:
@@ -685,7 +687,7 @@ def main():
             aste = slice_panel(alpha_scores_all[aname], vs, ve)
             nav = run_alpha_backtest(sc_te, pit_lookup, aste, BROAD_TOP_N)
             m = compute_metrics(nav, hsc_te); all_results[f"{wn}_A_{aname}_OOS"] = m
-            print(f" .", end="", flush=True)
+            print(" .", end="", flush=True)
 
         # Beta+Alpha combo (each Beta × each Alpha)
         for bname in BETA_CONFIGS:
@@ -698,12 +700,12 @@ def main():
                 aste = slice_panel(alpha_scores_all[aname], vs, ve)
                 nav = run_ba_backtest(ef_te, sc_te, pit_lookup, bste, aste)
                 m = compute_metrics(nav, hsc_te); all_results[f"{wn}_BA_{bname}_{aname}_OOS"] = m
-                print(f" .", end="", flush=True)
+                print(" .", end="", flush=True)
 
-        print(f"  done")
+        print("  done")
 
     # ── Step 5: Aggregate ──
-    print(f"\n[5/5] Aggregating results...")
+    print("\n[5/5] Aggregating results...")
 
     # Build aggregate per strategy
     strat_keys = []
@@ -800,7 +802,7 @@ def main():
     # Compare baseline Alpha vs flow-based Alpha
     if "A_baseline" in aggregate and any(f"A_{k}" in aggregate for k in ALPHA_CONFIGS if k != "baseline"):
         ba = aggregate["A_baseline"]
-        print(f"\n  Alpha config comparison (OOS Sharpe):")
+        print("\n  Alpha config comparison (OOS Sharpe):")
         print(f"  {'Config':20s}  {'Sharpe':>8s}  {'AnnRet':>8s}  {'WinRate':>8s}")
         for aname in ALPHA_CONFIGS:
             label = f"A_{aname}"

@@ -290,7 +290,7 @@ def main():
                 f"| `{fname}` | {period} | {' | '.join(parts)} | {n_str} |")
 
     # Also test raw (non-ranked) factor IC
-    print(f"\n[Raw factor IC — non-ranked]")
+    print("\n[Raw factor IC — non-ranked]")
     print(f"{'Factor':<18s} {'P':<4s} {'5d IC':>8s} {'5d IR':>7s} {'5d W':>6s}  "
           f"{'10d IC':>8s} {'10d IR':>7s} {'10d W':>6s}  "
           f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>6s} {'N':>5s}")

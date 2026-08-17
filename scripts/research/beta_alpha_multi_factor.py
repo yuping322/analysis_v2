@@ -14,7 +14,11 @@ Output: data_cache/temp/research/beta_alpha_multifactor_{ts}/
 """
 from __future__ import annotations
 
-import json, os, sys, time, warnings
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
 
 import duckdb
@@ -185,9 +189,8 @@ def get_hs300_industry_map(symbols: set[str]) -> dict[str, str | list[str]]:
         ind_df = pd.read_parquet(ind_path)
         col = "industry_l1" if "industry_l1" in ind_df.columns else "industry"
         return {k: v for k, v in zip(ind_df["symbol"], ind_df[col]) if pd.notna(v)}
-    else:
-        print("WARNING: hs300_industry.parquet not found, industry mapping disabled")
-        return {}
+    print("WARNING: hs300_industry.parquet not found, industry mapping disabled")
+    return {}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -680,7 +683,7 @@ def main():
 
     # Step 5: Run backtests
     print("\n[5/5] Running backtest (full period)...")
-    
+
     # Run full backtest: Beta+Alpha (multi-factor)
     ba_nav, ba_log = run_backtest(
         etf_close, etf_volume, stock_close, stock_volume, stock_valuation,
@@ -720,7 +723,7 @@ def main():
             ba_v = ba_metrics.get(key, "N/A")
             pb_v = pb_metrics.get(key, "N/A")
             hs_v = hs300_metrics.get(key, "N/A")
-        print(f"{label:<15} {str(ba_v):<20} {str(pb_v):<20} {str(hs_v):<20}")
+        print(f"{label:<15} {ba_v!s:<20} {pb_v!s:<20} {hs_v!s:<20}")
 
     # Year by year comparison
     print("\nYear-by-year:")

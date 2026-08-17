@@ -2,10 +2,12 @@
 from __future__ import annotations
 from pathlib import Path
 import sys; sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import time
+
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
-import time
+
 from analysis_v2.core.ic_core import cross_sectional_ic
 
 FACTOR_DIR = Path("data_cache/factors")
@@ -186,7 +188,7 @@ def main():
         "pure_mf_gate": [("amount", -0.30), ("volume", -0.25), ("single_day_vpt_12", -0.15),
                          ("force_index_ma", -0.15), ("champion_gen_1", 0.15), ("_gate", "bbic")],
     }
-    ENSEMBLES = {"ens_equal": {k: 1.0 for k in COMPOSITES}}
+    ENSEMBLES = {"ens_equal": dict.fromkeys(COMPOSITES, 1.0)}
     CHAMP_SET = {"champion_gen_1", "champion_gen_7", "champion_gen_8", "champion_gen_10"}
 
     def build(zs, fw):

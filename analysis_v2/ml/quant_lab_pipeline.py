@@ -57,4 +57,4 @@ def _write_outputs(out, results, start, end, pool, names):  # noqa: PLR0913
     (out / "result.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
     _ = names  # reserved for future filter/iteration use
 
-__all__ = ["run_quant_lab", "SIGNAL_MAP"]
+__all__ = ["SIGNAL_MAP", "run_quant_lab"]

@@ -150,7 +150,6 @@ def main():
 
     index_files = sorted(glob.glob("data_cache/market_data/daily/index_daily/*/data.parquet"))
     index_records = []
-    from datetime import datetime
 
     s_dt, e_dt = pd.to_datetime(START), pd.to_datetime(END)
     for fp in index_files:
@@ -243,8 +242,8 @@ def main():
     # Index results
     lines.append("## 沪深300 指数 RSRS 表现")
     lines.append("")
-    lines.append(f"| 指标 | 值 |")
-    lines.append(f"|------|-----|")
+    lines.append("| 指标 | 值 |")
+    lines.append("|------|-----|")
     lines.append(f"| 总信号日 | {idx_hr['buy_count']+idx_hr['sell_count']} |")
     for k in ["buy_count", "sell_count", "buy_hit_rate", "sell_hit_rate",
               "buy_avg_return", "sell_avg_return", "keep_avg_return",
@@ -273,8 +272,8 @@ def main():
     lines.append(f"### 买入信号命中率 Top {n_show}")
     lines.append("")
     top_buy = df_stocks.sort_values("buy_hit_rate", ascending=False).head(n_show)
-    lines.append(f"| 股票 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |")
-    lines.append(f"|------|-----------|-----------|-------------|-------------|-------------|")
+    lines.append("| 股票 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |")
+    lines.append("|------|-----------|-----------|-------------|-------------|-------------|")
     for _, r in top_buy.iterrows():
         lines.append(
             f"| {r['symbol']} | {r['buy_hit_rate']:.2%} | "
@@ -286,8 +285,8 @@ def main():
     lines.append(f"### 买入信号命中率 Bottom {n_show}")
     lines.append("")
     bot_buy = df_stocks.sort_values("buy_hit_rate", ascending=True).head(n_show)
-    lines.append(f"| 股票 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |")
-    lines.append(f"|------|-----------|-----------|-------------|-------------|-------------|")
+    lines.append("| 股票 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |")
+    lines.append("|------|-----------|-----------|-------------|-------------|-------------|")
     for _, r in bot_buy.iterrows():
         lines.append(
             f"| {r['symbol']} | {r['buy_hit_rate']:.2%} | "
@@ -300,8 +299,8 @@ def main():
     lines.append("## 按市值十分位分组")
     lines.append("")
     decile_groups = df_stocks.groupby("cap_decile")
-    lines.append(f"| 市值分位 | 股票数 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |")
-    lines.append(f"|---------|-------|-----------|-----------|-------------|-------------|-------------|")
+    lines.append("| 市值分位 | 股票数 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |")
+    lines.append("|---------|-------|-----------|-----------|-------------|-------------|-------------|")
     for dec in range(1, 11):
         g = decile_groups.get_group(dec)
         label = "最小" if dec == 1 else ("最大" if dec == 10 else "")
@@ -312,7 +311,7 @@ def main():
             f"{g['corr_rsrs_fwdret'].mean():.3f} |"
         )
     lines.append("")
-    lines.append(f"*注: decile 1 = 市值最小, decile 10 = 市值最大*")
+    lines.append("*注: decile 1 = 市值最小, decile 10 = 市值最大*")
     lines.append("")
 
     # Signal frequency distribution

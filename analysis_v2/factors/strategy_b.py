@@ -252,11 +252,18 @@ FACTOR_PANEL_DEPS: dict[str, list[str]] = {
 STRATEGY_B_FACTOR_NAMES: list[str] = list(STRATEGY_B_FACTORS.keys())
 
 __all__ = [
-    "STRATEGY_B_FACTORS", "CACHED_VARIANT_FACTORS",
-    "STRATEGY_B_FACTOR_NAMES", "FACTOR_PANEL_DEPS",
-    "factor_corr_c10_amt20", "factor_val_pb_amt_corr",
-    "factor_xa_qvix500_mom10_amt_corr", "factor_val_pb_corr_only",
-    "factor_corr_c10_only", "factor_corr_c10_vol60",
-    "factor_llr_low_corr_amt", "factor_llr_low_corr_amt_cached",
-    "factor_v34a_simple", "factor_v34a_simple_cached",
+    "CACHED_VARIANT_FACTORS",
+    "FACTOR_PANEL_DEPS",
+    "STRATEGY_B_FACTORS",
+    "STRATEGY_B_FACTOR_NAMES",
+    "factor_corr_c10_amt20",
+    "factor_corr_c10_only",
+    "factor_corr_c10_vol60",
+    "factor_llr_low_corr_amt",
+    "factor_llr_low_corr_amt_cached",
+    "factor_v34a_simple",
+    "factor_v34a_simple_cached",
+    "factor_val_pb_amt_corr",
+    "factor_val_pb_corr_only",
+    "factor_xa_qvix500_mom10_amt_corr",
 ]

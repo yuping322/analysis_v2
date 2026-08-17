@@ -13,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-from typing import Callable
+from collections.abc import Callable
 
 from analysis_v2.factors import FactorRegistry
 

@@ -15,9 +15,9 @@ Q1 趋势性分析：用二阶导数（加速度）看哪些指标有明显的�
   4. 综合"趋势强度分数"
 """
 from pathlib import Path
-import pandas as pd
+
 import numpy as np
-from scipy import stats
+import pandas as pd
 
 ROOT = Path("data_cache/temp/evaluation/market_analysis")
 DAILY = ROOT / "merged_daily_alpha.csv"

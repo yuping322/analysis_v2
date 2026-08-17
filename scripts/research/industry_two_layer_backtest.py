@@ -30,10 +30,20 @@
   D 组 Sharpe < A 组 -0.1 -> REJECT (退回 v3 M5 quant_only)
 """
 from __future__ import annotations
-import argparse, importlib.util, json, sys, time, warnings
+
+import argparse
+import importlib.util
+import json
+import sys
+import time
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 OUT_ROOT = Path("data_cache/temp/research")
@@ -114,7 +124,7 @@ def _ensure_human_csv():
     placeholder = pd.DataFrame(columns=["date", "industry_l1", "symbol", "rank_human", "note"])
     placeholder.to_csv(HUMAN_PICKS_CSV, index=False)
     print(f"  human_picks_v1.csv: NOT FOUND. Generated empty placeholder at {HUMAN_PICKS_CSV}")
-    print(f"  -> Groups B/D/E will be BLOCKED. Fill in real picks to enable.")
+    print("  -> Groups B/D/E will be BLOCKED. Fill in real picks to enable.")
     return placeholder, False
 
 
@@ -241,7 +251,7 @@ def _two_layer_backtest(data, l1_picker, n_industries, top_k, rebal_days, label=
     daily_ret = daily_ret.dropna()
     if len(daily_ret) < 60:
         return {"label": label, "sharpe": None, "ann_ret": None, "mdd": None,
-                "n_days": int(len(daily_ret)), "cost_bps_total": round(cost_bps_total, 2)}
+                "n_days": len(daily_ret), "cost_bps_total": round(cost_bps_total, 2)}
     import math
     rets = daily_ret.values
     sharpe = float(rets.mean() / rets.std(ddof=1) * math.sqrt(252)) if rets.std(ddof=1) > 0 else 0.0
@@ -249,7 +259,7 @@ def _two_layer_backtest(data, l1_picker, n_industries, top_k, rebal_days, label=
     ann_ret = float((cum.iloc[-1]) ** (252.0 / len(daily_ret)) - 1)
     mdd = float((cum / cum.cummax() - 1).min())
     return {"label": label, "sharpe": sharpe, "ann_ret": ann_ret, "mdd": mdd,
-            "n_days": int(len(daily_ret)), "cost_bps_total": round(cost_bps_total, 2)}
+            "n_days": len(daily_ret), "cost_bps_total": round(cost_bps_total, 2)}
 
 
 def _decide(groups):
@@ -363,7 +373,7 @@ def main():
     params = {"selected_groups": selected_groups, "baseline_params": BASELINE_PARAMS,
               "start": START, "end": END, "is_end": IS_END, "has_real_human": has_human}
     result = {"run_id": run_id, "params": params,
-              "human_picks_csv_rows": int(len(human_df)),
+              "human_picks_csv_rows": len(human_df),
               "groups": groups_results, "decision": decision, "target_decision": target_dec,
               "wall_sec": round(wall_sec, 1)}
     with open(out_dir / "result.json", "w") as f:

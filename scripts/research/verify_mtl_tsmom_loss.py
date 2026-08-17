@@ -22,12 +22,12 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from scipy.optimize import minimize
 from scipy.stats import ttest_1samp
 
 from analysis_v2.core.cli_output import done, header, print_table, subheader
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 logging.basicConfig(
     level=logging.WARNING,

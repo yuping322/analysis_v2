@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """S2+S1 最终真实回测 v7 — 全修复: A线动态K, 年化天数, 一字板过滤, 严格Sharpe."""
-import json,os,sys,time,warnings
+import os
+import sys
+import time
+import warnings
 from pathlib import Path; os.chdir(str(Path('/Users/fengzhi/Downloads/git2/analysis_v2')))
 sys.path.insert(0,os.getcwd())
-import duckdb,numpy as np,pandas as pd; warnings.filterwarnings("ignore")
+import duckdb; import numpy as np; import pandas as pd; warnings.filterwarnings("ignore")
 
 DD=Path('data_cache/market_data/daily/stock_daily')
 LP=Path('data_cache/market_data/limit_up_pool_tushare/limit_up_all.parquet')

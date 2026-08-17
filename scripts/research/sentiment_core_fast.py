@@ -3,11 +3,16 @@
 
 from __future__ import annotations
 
-import json, os, sys, time
+import json
+import os
+import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
-import duckdb, numpy as np, pandas as pd
+import duckdb
+import numpy as np
+import pandas as pd
 from scipy import stats
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -186,7 +191,7 @@ def main() -> int:
     # Save
     out_dir = OUTPUT_BASE / _rid
     out_dir.mkdir(parents=True, exist_ok=True)
-    
+
     def clean(obj):
         if isinstance(obj, (np.integer,)): return int(obj)
         if isinstance(obj, (np.floating,)): return float(obj)
@@ -195,16 +200,16 @@ def main() -> int:
 
     with open(out_dir / "result.json", "w") as f:
         json.dump(json.loads(json.dumps(results, default=clean)), f, ensure_ascii=False, indent=2)
-    
+
     # Report
     lines = []
     lines.append("# Sentiment Cycle — Core Hypothesis Experiment")
     lines.append(f"\n生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     lines.append(f"数据: stock_daily, limit_threshold={LIMIT_THRESH}%, min_stocks={MIN_STOCKS}/天")
     lines.append("")
-    lines.append(f"## 📊 数据概览")
-    lines.append(f"| 指标 | 值 |")
-    lines.append(f"|------|-----|")
+    lines.append("## 📊 数据概览")
+    lines.append("| 指标 | 值 |")
+    lines.append("|------|-----|")
     lines.append(f"| 交易日数 | {ts['n_dates']} |")
     lines.append(f"| 日期范围 | {ts['date_range']} |")
     lines.append(f"| 平均溢价率 | {ts['prem_mean']}% |")
@@ -213,9 +218,9 @@ def main() -> int:
     lines.append(f"| 溢价为正比率 | {ts['win_rate']} |")
     lines.append("")
 
-    lines.append(f"## H1: 溢价率动量 (S1 核心)")
-    lines.append(f"| Lag | r | p-value | 显著 |")
-    lines.append(f"|-----|-----|--------|------|")
+    lines.append("## H1: 溢价率动量 (S1 核心)")
+    lines.append("| Lag | r | p-value | 显著 |")
+    lines.append("|-----|-----|--------|------|")
     for lag in [1, 2, 3, 5, 10, 20]:
         k = f"lag_{lag}"
         if k in h1:
@@ -223,12 +228,12 @@ def main() -> int:
     lines.append(f"方向一致率: {h1.get('direction_consistency', '?')}")
     lines.append("")
 
-    lines.append(f"## H2: 溢价率 → 次日涨停数")
+    lines.append("## H2: 溢价率 → 次日涨停数")
     lines.append(f"| Pearson r={h2['pearson_r']}, p={h2['pearson_p']:.6f}, {'✅显著' if h2['significant'] else '❌不显著'} |")
     lines.append(f"| Spearman ρ={h2['spearman_r']}, p={h2['spearman_p']:.6f} |")
     lines.append("")
 
-    lines.append(f"## H3: 涨停数 → 次日溢价率")
+    lines.append("## H3: 涨停数 → 次日溢价率")
     lines.append(f"| Pearson r={h3['pearson_r']}, p={h3['pearson_p']:.6f}, {'✅显著' if h3['significant'] else '❌不显著'} |")
     lines.append(f"| Spearman ρ={h3['spearman_r']}, p={h3['spearman_p']:.6f} |")
     qs = h3.get("quintiles", {})
@@ -236,7 +241,7 @@ def main() -> int:
     lines.append(f"| Q5 次日溢价率: {qs.get('Q5_high',{}).get('prem_next_mean','?')}% |")
     lines.append("")
 
-    lines.append(f"## H4: Regime 择时")
+    lines.append("## H4: Regime 择时")
     t = h4["timing"]
     lines.append(f"| Hot→次日 {t['hot_next_mean']}% (胜率 {t['hot_next_win']}) |")
     lines.append(f"| Cold→次日 {t['cold_next_mean']}% (胜率 {t['cold_next_win']}) |")
@@ -245,14 +250,14 @@ def main() -> int:
         lines.append(f"| Mann-Whitney p={t['mw_p']:.6f} {'✅' if t['mw_sig'] else '❌'} |")
     lines.append("")
 
-    lines.append(f"## H5: 封板质量 (S2)")
+    lines.append("## H5: 封板质量 (S2)")
     for label, d in sorted(h5.items()):
         lines.append(f"| 阈值≥{label}: 强封{d['strong_mean']}% vs 弱封{d['weak_mean']}%, spread={d['spread']}%, p={d['p_value']:.6f} {'✅' if d['significant'] else '❌'} |")
     lines.append("")
 
-    lines.append(f"## 🎯 综合判定")
-    lines.append(f"| 假设 | 判定 |")
-    lines.append(f"|------|------|")
+    lines.append("## 🎯 综合判定")
+    lines.append("| 假设 | 判定 |")
+    lines.append("|------|------|")
     lines.append(f"| H1 溢价率动量 | {'✅ PASS' if h1.get('lag_1',{}).get('sig',False) and abs(h1.get('lag_1',{}).get('r',0))>0.1 else '❌ FAIL'} (Lag-1 r={h1.get('lag_1',{}).get('r','?')}) |")
     lines.append(f"| H2 溢价率→涨停数 | {'✅' if h2['significant'] else '❌'} (r={h2['pearson_r']}) |")
     lines.append(f"| H3 涨停数→溢价率 | {'✅' if h3['significant'] else '❌'} (r={h3['pearson_r']}) |")
@@ -260,8 +265,8 @@ def main() -> int:
     for label, d in sorted(h5.items()):
         lines.append(f"| H5 封板质量>{label} | {'✅' if d['significant'] else '❌'} (spread={d['spread']}%) |")
 
-    lines.append(f"\n**核心结论**: 情绪周期核心假设(H1溢价率动量)在本数据下**不成立**。")
-    lines.append(f"**ALL hypotheses FAIL. No significant edge found in the sentiment cycle framework.**")
+    lines.append("\n**核心结论**: 情绪周期核心假设(H1溢价率动量)在本数据下**不成立**。")
+    lines.append("**ALL hypotheses FAIL. No significant edge found in the sentiment cycle framework.**")
 
     with open(out_dir / "report.md", "w") as f:
         f.write("\n".join(lines))

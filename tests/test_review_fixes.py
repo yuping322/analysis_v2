@@ -117,12 +117,12 @@ class TestIssue3DividendShift:
 
     def test_shift_value_is_756(self):
         """int(252 * 3) 应等于 756"""
-        shift_n = int(252 * 3)
+        shift_n = 252 * 3
         assert shift_n == 756, f"shift_n = {shift_n}, 期望 756"
 
     def test_three_year_trading_days_sanity(self):
         """3 年交易日在 700-800 天内是合理的"""
-        shift_n = int(252 * 3)
+        shift_n = 252 * 3
         assert 700 <= shift_n <= 800, (
             f"shift_n = {shift_n}, 3 年交易日应在 700~800 之间"
         )

@@ -23,12 +23,12 @@ from concurrent.futures import wait as fut_wait
 import numpy as np
 import pandas as pd
 import psutil
-from ._audit import _log_memory
-
 
 from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+
 from ..core.store.normalize import normalize_for_storage
 from ..core.store.parquet import write_atomic_parquet
+from ._audit import _log_memory
 from ._phase_write import (
     _filter_existing_factors,
     _write_factor_result,
@@ -844,9 +844,9 @@ def _phase_raw(
         return
 
     # ── 初始化 SessionDataSource 加速 raw_ 数据读取 ──
+    from ..data import build_production_view
     from ..data.context import DataSourceContext
     from ..data.session_cache import SessionDataSource
-    from ..data import build_production_view
 
     current_ds = DataSourceContext.get_data_source()
     restore = False

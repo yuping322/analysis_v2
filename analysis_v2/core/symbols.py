@@ -207,9 +207,8 @@ def get_symbols_for_universe(
     """
     from .config import (
         ALL_SYMBOLS_FILE,
-        INDICES,
         COMMODITY_FUTURES_AKS_CODES,
-        MARKET_DATA_DIR,
+        INDICES,
     )
 
     if universe == "stocks":

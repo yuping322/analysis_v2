@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import sys
 import numpy as np
 import pandas as pd
 from sklearn.decomposition import PCA
@@ -141,7 +140,7 @@ def main():
     print(f"\n{'─'*95}")
     print("四、4 周滚动窗口 PCA — 8 因子的载荷稳定性")
     print(f"{'─'*95}")
-    print(f"  检验方法: 每次取 20 天, 计算 8 维 PCA, 看 PC1/PC2 解释方差的逐窗口变化")
+    print("  检验方法: 每次取 20 天, 计算 8 维 PCA, 看 PC1/PC2 解释方差的逐窗口变化")
     print(f"  窗口数: {len(merged) - 20 + 1}")
     rolling_pcs = []
     for i in range(20, len(merged) + 1):
@@ -166,7 +165,7 @@ def main():
             sd = np.std(arr)
             cv = sd / mu if mu > 0 else 0
             print(f"  {name:<24s} {mu:>8.3f} {sd:>8.3f} {min(arr):>8.3f} {max(arr):>8.3f} {cv:>7.2%}")
-        print(f"  解读: CV < 15% = 稳定; 15-30% = 中度波动; > 30% = 不稳定")
+        print("  解读: CV < 15% = 稳定; 15-30% = 中度波动; > 30% = 不稳定")
 
     # ── Part 5: 留一周交叉验证 ──
     print(f"\n{'─'*95}")
@@ -196,8 +195,8 @@ def main():
             if subset:
                 print(f"  {label:<10s} {np.mean(subset):>+14.3f} "
                       f"{max(subset):>+10.3f} {min(subset):>+10.3f}")
-        print(f"  注: 此为同期均值法(训练期 z 均值与测试期 rot 均值的相关)")
-        print(f"       数值越高代表该框架的维度排序对下期收益的预测能力越强")
+        print("  注: 此为同期均值法(训练期 z 均值与测试期 rot 均值的相关)")
+        print("       数值越高代表该框架的维度排序对下期收益的预测能力越强")
 
     # ── Part 6: 8 因子 vs 4 因子综合评分 ──
     print(f"\n{'─'*95}")
@@ -289,7 +288,7 @@ def main():
     print(f"\n  >>> 结论: {verdict} <<<")
 
     # 风险提示
-    print(f"""
+    print("""
 落地建议:
   1. 核心 4 维 (Defense / Alpha / SMB / Theme): 跨市况稳定, 必须保留
   2. 4 个高价值新增 (Leverage / Efficiency / CashFlow / Liquidity):

@@ -9,8 +9,6 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import pandas as pd
-
 from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.evaluation.gates.base import Gate
 

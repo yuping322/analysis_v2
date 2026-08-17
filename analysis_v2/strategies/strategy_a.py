@@ -23,7 +23,6 @@ Strategies:
 from __future__ import annotations
 
 import pandas as pd
-import numpy as np
 
 from analysis_v2.backtesting.factor_strategy import (
     FactorStrategyConfig,
@@ -148,8 +147,8 @@ STRATEGY_A_CLASSES: dict[str, type] = {n: globals()[n] for n in STRATEGY_A_CONFI
 STRATEGY_A_NAMES: list[str] = sorted(STRATEGY_A_CONFIGS.keys())
 
 __all__ = [
-    "STRATEGY_A_CONFIGS",
     "STRATEGY_A_CLASSES",
+    "STRATEGY_A_CONFIGS",
     "STRATEGY_A_NAMES",
     "StrategyA_Base",
     "_build_composite",

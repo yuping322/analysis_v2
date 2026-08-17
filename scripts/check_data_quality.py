@@ -2,10 +2,15 @@
 数据质量检查脚本
 检查最近一周的数据质量 + 因子值
 """
-import pandas as pd, numpy as np, os, warnings
+import os
+import warnings
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 
 CACHE_ROOT = Path("data_cache/market_data/daily")
 LAST_WEEK = [f"2026-06-{d:02d}" for d in range(22, 27)]
@@ -29,15 +34,15 @@ for dt in LAST_WEEK:
     cols = sorted(df.columns.tolist())
     n_stocks = len(df)
     nan_close = df["close"].isna().sum() if "close" in df.columns else n_stocks
-    
+
     # Check schema
     has_pre_close = "pre_close" in df.columns
     has_adjust = "adjust" in df.columns
     has_change_pct = "change_pct" in df.columns
     has_pct_change = "pct_change" in df.columns
-    
+
     symbol_case = "upper" if df["symbol"].str.contains("[A-Z]").any() else "lower"
-    
+
     print(f"  {'✅' if nan_close==0 else '⚠️'} {dt}: {n_stocks:>5} stocks, "
           f"close NaN={nan_close}/{n_stocks}")
     print(f"     schema: pre_close={'✓' if has_pre_close else '✗'}, "
@@ -63,7 +68,7 @@ print(f"  距离2026-06-26已过去 {(datetime(2026,6,26)-datetime.strptime(last
 # Check recent dates
 recent_val_dates = [d.split("=")[1] for d in val_dirs[-10:]]
 print(f"  最近10个估值数据日期: {recent_val_dates}")
-print(f"  ⚠️ 估值数据从 2026-05-11 开始只有1只股票，严重影响价值/分红因子")
+print("  ⚠️ 估值数据从 2026-05-11 开始只有1只股票，严重影响价值/分红因子")
 
 # ═══════ 3. 截面数据加载与因子计算 ═══════
 print("\n[3] 加载每日数据并计算因子...")
@@ -77,21 +82,21 @@ def load_week_data(dates):
         if not files:
             continue
         df = pd.read_parquet(files[0])
-        
+
         # Normalize symbol to uppercase
         df["symbol"] = df["symbol"].str.upper()
-        
+
         # Get close and other columns
         needed = {"symbol", "close", "high", "low", "volume", "amount"}
         for c in ["pre_close", "change_pct"]:
             if c in df.columns:
                 needed.add(c)
-        
+
         existing = needed & set(df.columns)
         df = df[list(existing)].copy()
         df["date"] = dt
         all_data[dt] = df
-    
+
     return all_data
 
 raw = load_week_data(LAST_WEEK)
@@ -147,18 +152,18 @@ def summarize_series(s, name, n_bins=5, ascending=True):
     if len(s) < 100:
         print(f"  ⚠️ {name}: only {len(s)} valid values (too few)")
         return
-    
+
     # Quintile boundaries
     qs = s.quantile([0, 0.2, 0.4, 0.6, 0.8, 1.0])
-    
+
     # Corresponding returns
     cats = pd.qcut(s, n_bins, labels=[f"Q{i}" for i in range(1, n_bins+1)], duplicates="drop")
     ret_by_q = ret_5d.groupby(cats).mean()
-    
+
     print(f"  {name}:")
     print(f"    range [{qs.iloc[0]:.4f}, {qs.iloc[-1]:.4f}] | mean={s.mean():.4f} | median={s.median():.4f}")
     print(f"    valid: {len(s)}/{panel.shape[1]} stocks | NaN: {(panel.shape[1]-len(s))}/{panel.shape[1]}")
-    
+
     # Show quintile returns
     if len(ret_by_q) >= 3:
         ret_str = " | ".join([f"{k}={v*100:+.2f}%" for k, v in ret_by_q.items()])
@@ -232,7 +237,7 @@ print("─" * 65)
 # More accurate: use close as proxy (higher close != larger cap, but let's see)
 # Actually without market cap, we can't compute size directly
 # Use close * volume as rough proxy
-size_proxy = (panel.mean() * pd.Series({s: merged[merged["symbol"]==s]["volume"].mean() 
+size_proxy = (panel.mean() * pd.Series({s: merged[merged["symbol"]==s]["volume"].mean()
                                          for s in panel.columns})).sort_values()
 size_proxy = size_proxy.replace(0, np.nan).dropna()
 # Actually let's use log(close) as rough proxy

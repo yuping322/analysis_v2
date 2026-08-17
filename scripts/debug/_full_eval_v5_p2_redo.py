@@ -124,7 +124,7 @@ def main() -> int:
                     p_value = float(row.get("ic_pvalue", 0) or 0)
                 if coverage is None or (isinstance(coverage, float) and np.isnan(coverage)):
                     coverage = 1.0 - float(f_aligned.isna().mean().mean())
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 err_msg = str(e)[:80]
                 mean_ic = float(row.get("ic_mean", 0) or 0)
                 ic_ir = float(row.get("ic_ir", 0) or 0)
@@ -162,7 +162,7 @@ def main() -> int:
             gate_rows.append(rec)
             print(f"  [{i+1}/{len(top)}] {name}: IR={ic_ir:.3f}, t={t_stat:.2f}, "
                   f"cov={coverage:.3f}, pass={gate_pass}")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             gate_rows.append({"factor": name, "gate_pass": False, "error": str(e)[:80]})
 
     gate_df = pd.DataFrame(gate_rows)

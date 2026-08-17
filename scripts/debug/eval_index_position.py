@@ -143,7 +143,7 @@ def _window_stat(series: pd.Series, current: float | None) -> WindowStat:
         dmin = (current - mn) / (mx - mn) * 100
         dmax = (mx - current) / (mx - mn) * 100
     return WindowStat(
-        n=int(len(s)),
+        n=len(s),
         current=float(current),
         minimum=mn,
         maximum=mx,
@@ -247,14 +247,13 @@ def _score_recommendation(
 
     if score <= -2:
         return "🟢 低位可买", "；".join(parts)
-    elif score <= -1:
+    if score <= -1:
         return "🟡 偏低 可考虑定投", "；".join(parts)
-    elif score <= 0:
+    if score <= 0:
         return "⚪ 中性", "；".join(parts)
-    elif score <= 1:
+    if score <= 1:
         return "🟠 偏高 谨慎", "；".join(parts)
-    else:
-        return "🔴 高位 规避", "；".join(parts)
+    return "🔴 高位 规避", "；".join(parts)
 
 
 def _normalize_relative_strength(df_price: pd.DataFrame, anchor_date: pd.Timestamp | None = None) -> pd.DataFrame:
@@ -361,7 +360,7 @@ def analyze_index(
         alias=meta["alias"],
         latest_date=pd.Timestamp(latest_date).strftime("%Y-%m-%d"),
         latest_close=latest_close,
-        price_history_days=int(len(sub)),
+        price_history_days=len(sub),
         price_window_5y=p_5y,
         price_window_1y=p_1y,
         price_window_60d=p_60d,
@@ -494,7 +493,7 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
             lines.append("")
 
         # 综合结论
-        lines.append(f"### 综合结论")
+        lines.append("### 综合结论")
         lines.append("")
         lines.append(f"**评级**：{m.recommendation}")
         lines.append(f"**理由**：{m.recommendation_reason}")
@@ -591,7 +590,7 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
     lines.append("## 复现命令")
     lines.append("")
     lines.append("```bash")
-    lines.append(f"uv run python3 scripts/debug/eval_index_position.py")
+    lines.append("uv run python3 scripts/debug/eval_index_position.py")
     lines.append("```")
     lines.append("")
 
@@ -600,15 +599,15 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
 
 def main() -> None:
     t0 = time.time()
-    print(f"[1/4] 读取 index_daily...", flush=True)
+    print("[1/4] 读取 index_daily...", flush=True)
     df_price = _read_all_index_daily(set(TARGET_INDICES.keys()))
     print(f"  rows: {len(df_price)}, indices: {sorted(df_price['index_code'].unique())}", flush=True)
 
-    print(f"[2/4] 读取 index_valuation...", flush=True)
+    print("[2/4] 读取 index_valuation...", flush=True)
     df_val = _read_all_index_valuation(set(TARGET_INDICES.keys()))
     print(f"  rows: {len(df_val)}, indices: {sorted(df_val['index_code'].unique())}", flush=True)
 
-    print(f"[3/4] 计算各指数指标...", flush=True)
+    print("[3/4] 计算各指数指标...", flush=True)
     metrics: list[IndexMetrics] = []
     for code, meta in TARGET_INDICES.items():
         print(f"  -> {code} ({meta['name']})", flush=True)
@@ -620,7 +619,7 @@ def main() -> None:
     latest_dates = [m.latest_date for m in metrics]
     latest_date = max(latest_dates)
 
-    print(f"[4/4] 生成报告与 result.json...", flush=True)
+    print("[4/4] 生成报告与 result.json...", flush=True)
     report_md = build_report_md(metrics, relative_df, anchor, latest_date)
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")

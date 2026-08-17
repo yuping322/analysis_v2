@@ -47,8 +47,8 @@ class DSRGate(Gate):
         return "dsr"
 
     def evaluate(self, ctx: GateContext) -> GateResult:
-        from analysis_v2.evaluation.unified_types import GateResult as GR
         from analysis_v2.evaluation.statistics.audit.ledger import Ledger
+        from analysis_v2.evaluation.unified_types import GateResult as GR
 
         # 获取 IC 序列
         ic_series = self._extract_ic(ctx)

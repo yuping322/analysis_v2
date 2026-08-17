@@ -5,8 +5,6 @@
 - 跳过已写入的 symbol（按年份检测）
 """
 
-import re
-import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -15,7 +13,6 @@ import duckdb
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
-
 
 CACHE_ROOT = Path("data_cache/quarterly")
 START_DATE = "20120101"

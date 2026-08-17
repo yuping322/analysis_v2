@@ -1,12 +1,15 @@
 """纯量价版 ens_equal — 2年IC验证 (panel-vectorized)
 """
-import json, time, math
+import json
+import math
+import time
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr, ttest_1samp
-import pyarrow.dataset as ds
 import pyarrow.compute as pc
+import pyarrow.dataset as ds
+from scipy.stats import spearmanr, ttest_1samp
 
 SRC = Path(__file__).resolve().parent.parent
 MKT = str(SRC / "data_cache/market_data/daily/stock_daily")
@@ -71,17 +74,17 @@ def compute_ic(start="2024-06-01", end="2026-06-30"):
         }).dropna()
         if len(day) < 200: continue
         day = day[(day["ret_next"] > -0.11) & (day["ret_next"] < 0.11)]
-        
+
         r = day[["amount","volume","vpt_12","force_index_ma","emac_120","bbic"]].rank(pct=True)
         mf_rev = -0.35*r["amount"] - 0.25*r["volume"] - 0.15*r["vpt_12"] - 0.15*r["force_index_ma"]
         aplus = 0.15*r["emac_120"] + 0.12*r["bbic"] - 0.07*r["amount"] - 0.05*r["volume"]
         champ = 0.20*r["emac_120"] + 0.15*r["bbic"] - 0.15*r["amount"] - 0.10*r["volume"] - 0.05*r["force_index_ma"]
         pure = -0.30*r["amount"] - 0.25*r["volume"] - 0.15*r["vpt_12"] - 0.15*r["force_index_ma"]
         ens = mf_rev.rank(pct=True) + aplus.rank(pct=True) + champ.rank(pct=True) + pure.rank(pct=True)
-        
+
         ic_val, _ = spearmanr(ens, day["ret_next"])
         ic_vals.append({"date": dates[idx], "ic": round(float(ic_val), 6), "n": len(day)})
-        
+
         if len(ic_vals) % 50 == 0 and len(ic_vals) > 0:
             recent = np.mean([x["ic"] for x in ic_vals[-50:]]) if ic_vals else 0
             print(f"  ... {len(ic_vals)}d, avg_IC={recent:+.4f}", flush=True)

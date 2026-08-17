@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
 from analysis_v2.core.ic_core import cross_sectional_ic
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -169,11 +170,11 @@ def evaluate(composite, fwd_ret, name=""):
     f = composite.loc[cd, cs]
     r = fwd_ret.loc[cd, cs]
     if f.size == 0 or r.size == 0:
-        return {k: 0.0 for k in ["ic","ir","pos","mono","cov","score","n","stk"]}
+        return dict.fromkeys(["ic", "ir", "pos", "mono", "cov", "score", "n", "stk"], 0.0)
 
     ic_s = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
     if len(ic_s) < 5:
-        return {k: 0.0 for k in ["ic","ir","pos","mono","cov","score","n","stk"]}
+        return dict.fromkeys(["ic", "ir", "pos", "mono", "cov", "score", "n", "stk"], 0.0)
 
     ic = float(ic_s.mean())
     std = float(ic_s.std())
@@ -238,7 +239,7 @@ def main():
         t0 = time.time()
         panels, _ = load_panels(factors)
         if len(panels) < 2:
-            print(f"  SKIP: no data")
+            print("  SKIP: no data")
             continue
 
         # Rank normalize

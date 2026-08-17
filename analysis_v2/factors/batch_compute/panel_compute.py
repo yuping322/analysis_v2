@@ -49,23 +49,45 @@ from analysis_v2.indicators.indicators import (
 from analysis_v2.indicators.indicators import (
     var_95 as _ind_var_95,
 )
-
 from analysis_v2.indicators.kernels.group_rolling import (
     pct_change as _rpct,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_dot as _rdot,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_ewm_alpha as _rewm,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_kurt as _rkurt,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_max as _rmax,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_mean as _rm,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_min as _rmin,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_rank as _rrank,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_skew as _rskew,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_std as _rs,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_sum as _rsum,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     rolling_var as _rvar,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
     shift as _rshift,
 )
-
 
 logger = logging.getLogger(__name__)
 

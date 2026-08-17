@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.core.cli_output import header, done, print_table
+from analysis_v2.core.cli_output import done, header, print_table
 
 OUTPUT_DIR = Path("data_cache/temp/research") / "ml_vs_fusion"
 

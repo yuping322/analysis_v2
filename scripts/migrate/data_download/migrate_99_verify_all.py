@@ -12,12 +12,9 @@ into the migration pipeline so it runs automatically.
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 
 import pandas as pd
-
-from migrate_base import BaseMigration, MARKET_DATA_DIR, STATE_FILE
+from migrate_base import STATE_FILE, BaseMigration
 
 MIGRATION_ORDER = [
     "00_verify_state", "01_change_pct_unit", "02_turnover_rate_unit",

@@ -97,8 +97,8 @@ def _ensure_ds():
     `build_production_view()`（只读本地 parquet 缓存），比当年绕开的
     路径更快，不是退化。
     """
-    from ..data.context import DataSourceContext
     from ..data import build_production_view
+    from ..data.context import DataSourceContext
 
     ds = build_production_view()
     DataSourceContext.set_data_source(ds)

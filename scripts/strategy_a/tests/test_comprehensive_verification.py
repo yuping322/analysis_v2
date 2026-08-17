@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import sys
 import warnings
 from dataclasses import dataclass
@@ -20,10 +19,10 @@ FACTOR_DIR = SCRIPTS_DIR / "factors_cache"
 RESULTS_DIR = SCRIPTS_DIR / "results"
 sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR / "tests"))
+from _verification_utils import BTResult, run_bt
+from lib.common import build_composite, safe_rank
+from lib.common import load_factors_baseline as load_factors
 from src.strategy_definitions import ALL_STRATEGIES
-from lib.common import safe_rank, build_composite, load_factors_baseline as load_factors
-from _verification_utils import run_bt, BTResult
-
 
 # =============================================================================
 # Part 1: Synthetic data tests -- mathematical correctness

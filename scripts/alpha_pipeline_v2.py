@@ -15,7 +15,6 @@ import sys
 import time
 import warnings
 from datetime import datetime
-from functools import reduce
 from pathlib import Path
 
 import numpy as np
@@ -233,7 +232,8 @@ def load_regime_state(start: str, end: str) -> pd.DataFrame | None:
             if panel.empty:
                 continue
             from analysis_v2.evaluation.statistics.regime.market_state import (
-                StateConfig, classify_market_state,
+                StateConfig,
+                classify_market_state,
             )
             cfg = StateConfig(min_state_days=5)
             return classify_market_state(panel, cfg)
@@ -466,17 +466,17 @@ def main():
 
     # report.md
     lines = [
-        f"# Alpha Pipeline v2 — 三档对比报告",
-        f"",
+        "# Alpha Pipeline v2 — 三档对比报告",
+        "",
         f"**日期**: {start} → {end}",
         f"**因子**: {len(valid_names)}/{len(ALL_FACTORS)} 可用 (5 家族)",
         f"**交易成本**: {COST*100:.1f}%/边",
         f"**耗时**: {time.time()-t0:.1f}s",
-        f"",
-        f"## 因子可用性",
-        f"",
-        f"| 家族 | 因子 | IC 均值 |",
-        f"|---|---|---|",
+        "",
+        "## 因子可用性",
+        "",
+        "| 家族 | 因子 | IC 均值 |",
+        "|---|---|---|",
     ]
     for fam, members in FACTOR_FAMILIES.items():
         for m in members:
@@ -486,11 +486,11 @@ def main():
             ic_str = f"{ic_val:.4f}" if ic_val is not None else "N/A"
             lines.append(f"| {fam} | {ok} `{m}` | {ic_str} |")
     lines += [
-        f"",
-        f"## 三档对比",
-        f"",
-        f"| 指标 | 静态等权 (A) | 动态权重 (B) | 动态+Regime (C) |",
-        f"|---|---|---|---|",
+        "",
+        "## 三档对比",
+        "",
+        "| 指标 | 静态等权 (A) | 动态权重 (B) | 动态+Regime (C) |",
+        "|---|---|---|---|",
     ]
 
     row_spec = [
@@ -515,17 +515,17 @@ def main():
     # 最佳
     best = max(results, key=lambda k: results[k].get("ls_sharpe", -999))
     lines += [
-        f"",
-        f"## 结论",
-        f"",
+        "",
+        "## 结论",
+        "",
         f"**最佳**: {best}",
-        f"",
+        "",
         f"- IC: {results[best].get('mean_ic',0):.4f} (IR {results[best].get('ir',0):.2f})",
         f"- 多空年化: {results[best].get('ls_annual',0):.2%}",
         f"- 夏普: {results[best].get('ls_sharpe',0):.2f}",
         f"- 最大回撤: {results[best].get('ls_max_dd',0):.2%}",
-        f"",
-        f"---",
+        "",
+        "---",
         f"*生成时间: {datetime.now().isoformat()}*",
     ]
 

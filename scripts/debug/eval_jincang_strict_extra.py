@@ -31,7 +31,6 @@ if str(_SCRIPTS_DIR) not in sys.path:
 
 from eval_jincang_strict import (  # type: ignore  # noqa: E402
     ALPHA_FUNCS,
-    UNIVERSE_DEFS,
     build_mktcap_pit,
     load_etf_close,
     load_stock_ohlcv,
@@ -43,7 +42,6 @@ from analysis_v2.backtesting.etf_backtest import _compute_metrics  # noqa: E402
 from analysis_v2.cli_commands.etf import _load_industry_map  # noqa: E402
 from analysis_v2.core.config import TEMP_DIR  # noqa: E402
 from analysis_v2.core.run_context import init_run_context  # noqa: E402
-
 
 EXTRA_UNIVERSES = [
     ("cs_top800", "mktcap", (800, None)),
@@ -284,8 +282,8 @@ def main(start="2020-01-01", end="2026-06-30", baseline_csv: str | None = None):
         "oos_period": "2024-01-01 ~ 2026-06-30",
         "n_extra_universes": 2,
         "n_alphas": 5,
-        "n_extra_cells": int(len(extra_df)),
-        "n_full_cells": int(len(full_df)),
+        "n_extra_cells": len(extra_df),
+        "n_full_cells": len(full_df),
         "baseline_csv": str(baseline_path) if baseline_path else None,
     }, indent=2), encoding="utf-8")
     print(f"\n[n4] DONE, out_dir={out_dir}, total time={time.time()-t0:.0f}s")

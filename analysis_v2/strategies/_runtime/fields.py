@@ -23,8 +23,9 @@ FieldSpec is **declarative metadata** — the dataclass fields on
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
 

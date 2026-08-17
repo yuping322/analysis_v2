@@ -22,7 +22,7 @@ def _make_mock_factor(series: pd.Series) -> FactorBase:
     """Create a minimal FactorBase subclass that returns a fixed series."""
     mock = MagicMock(spec=FactorBase)
     mock.compute.return_value = series
-    mock.compute_batch.return_value = pd.DataFrame({sym: series for sym in ["TEST.SZ"]})
+    mock.compute_batch.return_value = pd.DataFrame(dict.fromkeys(["TEST.SZ"], series))
     mock.name = "mock_factor"
     return mock
 

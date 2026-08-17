@@ -28,8 +28,8 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
-from analysis_v2.core.field_mapping import normalize_symbol
 
+from analysis_v2.core.field_mapping import normalize_symbol
 
 logging.basicConfig(
     level=logging.INFO,

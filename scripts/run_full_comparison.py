@@ -22,7 +22,6 @@ import time
 import warnings
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -43,22 +42,25 @@ warnings.filterwarnings("ignore")
 
 def _load_platform():
     t = time.time()
-    from analysis_v2.ml.platform.data.data_adapter import (
-        load_raw_market_data,
-        compute_all_factors_b,
+    from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+        ALL_STRATEGIES,
+    )
+
+    from analysis_v2.ml.platform.components.factors.baseline_factors import (
+        BASELINE_FACTORS,
+        compute_baseline_factor_panels,
     )
     from analysis_v2.ml.platform.components.factors.jq_factors import (
-        compute_jq_factor_panels,
         JQ_FACTOR_REGISTRY,
+        compute_jq_factor_panels,
     )
-    from analysis_v2.ml.platform.components.factors.baseline_factors import (
-        compute_baseline_factor_panels,
-        BASELINE_FACTORS,
-    )
-    from analysis_v2.ml.platform.components.strategy.strategy_registry import ALL_STRATEGIES
     from analysis_v2.ml.platform.components.strategy.comparison import (
         compare_all,
         results_to_dataframe,
+    )
+    from analysis_v2.ml.platform.data.data_adapter import (
+        compute_all_factors_b,
+        load_raw_market_data,
     )
     logger.info("Platform loaded in %.1fs", time.time() - t)
     return {

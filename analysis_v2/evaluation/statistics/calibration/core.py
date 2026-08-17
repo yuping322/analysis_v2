@@ -15,7 +15,6 @@ from typing import Any
 import numpy as np
 from scipy import stats
 
-
 # Default calibration dict produced by `calibrate_ic` on the empirical
 # data set.  Updated when a new calibration run is available.
 _DEFAULT_CALIBRATION: dict[str, Any] = {

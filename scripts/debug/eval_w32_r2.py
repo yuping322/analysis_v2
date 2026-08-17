@@ -33,7 +33,6 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Callable
 
 import duckdb
 import numpy as np
@@ -509,8 +508,8 @@ def main():
         "# W3.2 R2 — Sector Rotation 大网格结果",
         "",
         f"- Period: {START} ~ {END}",
-        f"- Universe: HS300+ZZ500 PIT",
-        f"- 月度调仓，固定",
+        "- Universe: HS300+ZZ500 PIT",
+        "- 月度调仓，固定",
         "",
         "## Baseline 对照",
         "| 配置 | Sharpe | AnnRet | MaxDD |",
@@ -534,7 +533,7 @@ def main():
     beat_w31 = [k for k, v in ranking if v["sharpe_ratio"] > 1.301]
     lines += [
         "",
-        f"## 总结",
+        "## 总结",
         f"- 跑过 v19 (S>1.110): {len(beat_v19)}/{len(ranking)}",
         f"- 跑过 W3.1 wide (S>1.301): {len(beat_w31)}/{len(ranking)}",
     ]
@@ -584,7 +583,7 @@ def main():
     print(f"  Output: {out_dir}")
     print(f"  beat_v19: {len(beat_v19)}/{len(ranking)}")
     print(f"  beat_w31_wide: {len(beat_w31)}/{len(ranking)}")
-    print(f"  Top 5:")
+    print("  Top 5:")
     for k, v in ranking[:5]:
         print(f"    {k}: S={v['sharpe_ratio']:.3f} R={v['annual_return']*100:.1f}% DD={v['max_drawdown']*100:.1f}%")
     conn.close()

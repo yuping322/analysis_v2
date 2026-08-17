@@ -19,8 +19,8 @@ import os
 import sys
 import time
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -323,7 +323,7 @@ class PeriodICResult:
     ic_series: list[float] = field(default_factory=list, repr=False)
 
     @classmethod
-    def from_ic_series(cls, ic: pd.Series) -> "PeriodICResult":
+    def from_ic_series(cls, ic: pd.Series) -> PeriodICResult:
         ic_clean = ic.dropna()
         if len(ic_clean) == 0:
             return cls(ic_mean=float("nan"), ic_ir=float("nan"), ic_std=float("nan"),

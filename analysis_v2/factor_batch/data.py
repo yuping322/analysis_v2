@@ -10,8 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..core.config import CACHE_DIR
-from ..data.context import DataSourceContext
 from ..data import View, build_production_view
+from ..data.context import DataSourceContext
 
 DEFAULT_DATA_DIR = str(CACHE_DIR / "market_data")
 

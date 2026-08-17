@@ -61,7 +61,7 @@ SCHEMES = {
         # T3 惩罚
         "交易活跃(Activity)": -0.05,
     },
-    "equal_13": {d: 1/13 for d in DIMS},
+    "equal_13": dict.fromkeys(DIMS, 1 / 13),
 }
 
 # 跳过 杠杆风险(累计α -0.079), 成长性(-0.040), 流动性(-0.020), 短线题材(-0.142)
@@ -146,7 +146,7 @@ def main():
     print("\n--- 年度收益 ---")
     print(yearly.to_string(float_format=lambda x: f"{x:.1%}"))
 
-    print(f"\n--- 月度胜率 ---")
+    print("\n--- 月度胜率 ---")
     for k, v in monthly_win.items():
         print(f"  {k}: {v:.1%}")
 

@@ -16,14 +16,16 @@ Output:
 
 from __future__ import annotations
 
-import json, time, warnings, sys
+import json
+import sys
+import time
+import warnings
 from pathlib import Path
-from collections import OrderedDict
 
 import duckdb
+import lightgbm as lgb
 import numpy as np
 import pandas as pd
-import lightgbm as lgb
 from sklearn.preprocessing import StandardScaler
 
 warnings.filterwarnings("ignore")
@@ -314,14 +316,13 @@ def compute_features(hs300_close: pd.Series) -> pd.DataFrame:
             return -1
         if x < -0.03:
             return 0  # severe bear
-        elif x < -0.01:
+        if x < -0.01:
             return 1  # mild bear
-        elif x < 0.01:
+        if x < 0.01:
             return 2  # neutral
-        elif x < 0.03:
+        if x < 0.03:
             return 3  # mild bull
-        else:
-            return 4  # strong bull
+        return 4  # strong bull
 
     features["label_5class"] = features["fwd_5d"].apply(_label_5class)
 
@@ -365,7 +366,7 @@ class MLRegimeClassifier:
         y = train_df["label_5class"].values.astype(int)
 
         if len(X) < 60 or len(set(y)) < 2:
-            print(f"    ML: SKIP (insufficient data or classes)")
+            print("    ML: SKIP (insufficient data or classes)")
             return
 
         # Check class balance
@@ -668,11 +669,11 @@ def main():
     print("=" * 70)
     print(f"  Data: {DATA_START} → {DATA_END}")
     print(f"  Windows: {len(WINDOWS)}")
-    print(f"  Strategies: PureAlpha, PA+RO_v61, PA+RO_ML_5class")
+    print("  Strategies: PureAlpha, PA+RO_v61, PA+RO_ML_5class")
     print(f"  ML Config: estimators={N_ESTIMATORS}, lr={LEARNING_RATE}, "
           f"leaves={NUM_LEAVES}")
-    print(f"  ML Target: 5-class from fwd_5d "
-          f"(<-3%, -3~-1%, -1~1%, 1~3%, >3%)")
+    print("  ML Target: 5-class from fwd_5d "
+          "(<-3%, -3~-1%, -1~1%, 1~3%, >3%)")
     print(f"  Confidence threshold: {CONFIDENCE_THRESHOLD}")
     print()
 
@@ -793,7 +794,7 @@ def main():
                 print(f"    ML   OOS: Sharpe={m_ml.get('sharpe',0):.3f}  "
                       f"AnnRet={m_ml.get('ann_ret',0)*100:+.1f}%")
         else:
-            print(f"    ML   OOS: SKIP (insufficient data)")
+            print("    ML   OOS: SKIP (insufficient data)")
             # Fall back to PureAlpha
             all_results[f"{wn}_PA+RO_ML_OOS"] = m_oos.copy()
             all_navs[f"{wn}_PA+RO_ML_OOS"] = pa_oos.copy()

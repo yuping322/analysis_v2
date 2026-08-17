@@ -11,7 +11,6 @@ Usage:
 
 import logging
 import sys
-from pathlib import Path
 
 import pandas as pd
 
@@ -103,11 +102,11 @@ def main() -> int:
         returns_dict[p] = r.dropna(how="all")
 
     # ── 4. 计算因子 + Rank IC ────────────────────────────────────
+    from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
     from analysis_v2.factors.expression.evaluator import (
         evaluate_panel_expression,
         is_safe,
     )
-    from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
 
     rows: list[dict] = []
     for name, expr in expressions:

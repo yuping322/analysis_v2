@@ -23,9 +23,11 @@ Key innovations:
 
 from __future__ import annotations
 
-import json, time, warnings, sys
+import json
+import sys
+import time
+import warnings
 from pathlib import Path
-from collections import OrderedDict
 
 import duckdb
 import numpy as np
@@ -660,10 +662,10 @@ def main():
     print("=" * 80)
     print(f"  Data: {DATA_START} → {DATA_END}")
     print(f"  Windows: {len(WINDOWS)}")
-    print(f"  Strategies: PureAlpha, PA+RO_v61, PA+Crash, PA+Regime, PA+Hybrid")
+    print("  Strategies: PureAlpha, PA+RO_v61, PA+Crash, PA+Regime, PA+Hybrid")
     print(f"  Layer 2 (Crash): {CRASH_CONSECUTIVE_DAYS}+d adv<{CRASH_ADV_THRESHOLD} → {CRASH_EXPOSURE}")
-    print(f"  Layer 1 (Regime): 3-state based on breadth+vol")
-    print(f"  Layer 2+1: Crash overrides regime")
+    print("  Layer 1 (Regime): 3-state based on breadth+vol")
+    print("  Layer 2+1: Crash overrides regime")
     print()
 
     # ── Step 1: Load Data ──

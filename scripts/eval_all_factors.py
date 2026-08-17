@@ -56,7 +56,7 @@ def discover_factors() -> dict[str, list[str]]:
                 cname = f.stem.replace("factors_", "")
                 all_cols[cname] = cols
     else:
-        raise RuntimeError(f"No yearly factor directories found")
+        raise RuntimeError("No yearly factor directories found")
 
     return all_cols
 
@@ -83,7 +83,7 @@ def main():
         print(f"  {cat}: {len(names)}")
 
     # Step 2: Load close once
-    print(f"\n[1/3] 加载行情数据...")
+    print("\n[1/3] 加载行情数据...")
     market = load_market_data(start=START, end=END)
     close_panel = market.get("close")
     if close_panel is None or close_panel.empty:
@@ -92,7 +92,7 @@ def main():
     print(f"  close: {close_panel.shape}")
 
     # Step 3: Evaluate by category
-    print(f"\n[2/3] 逐分类评估...")
+    print("\n[2/3] 逐分类评估...")
     all_results: list[pd.DataFrame] = []
 
     for cat, names in sorted(categories.items()):
@@ -119,7 +119,7 @@ def main():
         print(f"{n} ok, {elapsed:.1f}s")
 
     # Step 4: Merge and rank
-    print(f"\n[3/3] 汇总结果...")
+    print("\n[3/3] 汇总结果...")
     if all_results:
         merged = pd.concat(all_results, ignore_index=True)
         merged = merged.sort_values("ic_ir", ascending=False)
@@ -199,16 +199,16 @@ def _write_report(
     grade_counts: dict,
 ):
     lines = [
-        f"# 全因子评测报告",
-        f"",
+        "# 全因子评测报告",
+        "",
         f"- 评测范围: {result_data['start']} ~ {result_data['end']}",
         f"- 因子总数: {result_data['n_factors_total']}",
         f"- 成功评测: {result_data['n_factors_evaluated']}",
         f"- 空结果: {result_data['n_factors_null']}",
         f"- 耗时: {result_data['elapsed_seconds']}s",
-        f"",
-        f"## 评级分布",
-        f"",
+        "",
+        "## 评级分布",
+        "",
     ]
     for k in ("A", "B", "C", "D"):
         cnt = grade_counts.get(k, 0)

@@ -4,9 +4,14 @@ Phase 1-6: Intra-category dedup → Category composites → Cross-category dedup
 """
 from __future__ import annotations
 
-import argparse, gc, json, logging, sys, time
-from pathlib import Path
+import argparse
+import gc
+import json
+import logging
+import sys
+import time
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -540,7 +545,9 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
         return {"error": f"Only {len(composite_ics)} valid composite IC series"}
 
     # Cross-family ridge on IC series
-    from analysis_v2.ml.platform.components.synthesis.cross_family import CrossFamilyModel
+    from analysis_v2.ml.platform.components.synthesis.cross_family import (
+        CrossFamilyModel,
+    )
 
     # Build panel of IC series
     ic_panel = pd.DataFrame({cat: composite_ics[cat] for cat in composite_ics})
@@ -776,7 +783,7 @@ def main():
     print(f"  Categories processed: {len(deduped_cats)}", file=sys.stderr)
     print(f"  Composites built: {len(composites)}", file=sys.stderr)
     print(f"  Cross-category groups: {len(groups)} thresholds", file=sys.stderr)
-    print("", file=sys.stderr)
+    print(file=sys.stderr)
 
     print("  ── IC Evaluation (ranked by |IC|) ──", file=sys.stderr)
     for thresh_str, ev in sorted(ic_results.items(), key=lambda x: abs(x[1].get("mean_ic", 0)), reverse=True):
@@ -786,7 +793,7 @@ def main():
             print(f"    T={thresh_str}: IC={ev['mean_ic']:.5f}  IR={ev['ir']:.3f}  "
                   f"Pos={ev['pos_ratio']:.1%}  N={ev['n_dates']}", file=sys.stderr)
 
-    print("", file=sys.stderr)
+    print(file=sys.stderr)
     print("  ── Backtest (ranked by Sharpe) ──", file=sys.stderr)
     for thresh_str, bt in sorted(bt_results.items(), key=lambda x: abs(x[1].get("sharpe", 0)), reverse=True):
         if "error" in bt:
@@ -795,13 +802,13 @@ def main():
             print(f"    T={thresh_str}: Sharpe={bt['sharpe']:.2f}  AnnRet={bt['annual_return']:.2%}  "
                   f"MaxDD={bt['max_drawdown']:.2%}  Win={bt['win_rate']:.1%}  N={bt['n_trading_days']}", file=sys.stderr)
 
-    print("", file=sys.stderr)
+    print(file=sys.stderr)
     if mlv2_results and "error" not in mlv2_results:
         print("  ── ml/v2 Cross-Family Comparison ──", file=sys.stderr)
         print(f"    Model IC (test): {mlv2_results['model_ic_mean']:.5f}", file=sys.stderr)
         print(f"    Equal-weight IC: {mlv2_results['benchmark_eq_ic']:.5f}", file=sys.stderr)
         print(f"    Prediction vs Actual correlation: {mlv2_results.get('pred_vs_actual_corr', 'N/A')}", file=sys.stderr)
-        if "weights" in mlv2_results and mlv2_results["weights"]:
+        if mlv2_results.get("weights"):
             top_w = sorted(mlv2_results["weights"].items(), key=lambda x: -abs(x[1]))[:5]
             print(f"    Top family weights: {dict(top_w)}", file=sys.stderr)
     elif mlv2_results:

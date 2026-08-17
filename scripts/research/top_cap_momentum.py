@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 import logging
 import warnings
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -270,12 +269,12 @@ def run_subperiod(
     logger.info(f"  Close panel: {close.shape}")
 
     # Compute momentum
-    logger.info(f"  Computing 25d momentum...")
+    logger.info("  Computing 25d momentum...")
     momentum = compute_momentum_25d(close)
     momentum = momentum.loc[momentum.index >= pd.Timestamp(start)]
 
     # Forward returns
-    logger.info(f"  Computing forward returns...")
+    logger.info("  Computing forward returns...")
     fwd_returns = cache.forward_returns(close, periods=periods)
 
     results = {}
@@ -411,7 +410,7 @@ def main():
 
     report = []
     report.append("# Large-Cap Momentum IC Validation\n")
-    report.append(f"**Date**: 2026-07-06 | **Method**: 25d momentum (slope×R²) vs forward returns\n")
+    report.append("**Date**: 2026-07-06 | **Method**: 25d momentum (slope×R²) vs forward returns\n")
     report.append(f"**Universe**: All A-shares | **Total stocks (peak)**: ~{total_est}\n")
 
     report.append("## Methodology\n")
@@ -424,8 +423,8 @@ def main():
 
     # Threshold box
     report.append("### Critical Threshold\n\n")
-    report.append(f"| Metric | Value |\n")
-    report.append(f"|--------|-------|\n")
+    report.append("| Metric | Value |\n")
+    report.append("|--------|-------|\n")
 
     pos_tiers = [(n, ic) for n, ic in full_ic_by_tier if not np.isnan(ic) and ic > 0]
     neg_tiers = [(n, ic) for n, ic in full_ic_by_tier if not np.isnan(ic) and ic < 0]

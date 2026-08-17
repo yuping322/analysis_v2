@@ -105,7 +105,6 @@ class TestRegime:
 
 class MockRow(dict):
     """dict subclass with .get() interface matching _seal_quality usage."""
-    pass
 
 
 def _r(**kwargs) -> dict:

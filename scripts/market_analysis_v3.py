@@ -21,11 +21,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
-from pathlib import Path
-
-import logging
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -238,7 +233,7 @@ def to_factor_symbol(s: str) -> str:
         code, suffix = s.rsplit(".", 1)
         if suffix == "sh":
             return f"{code}.XSHG"
-        elif suffix == "sz":
+        if suffix == "sz":
             return f"{code}.XSHE"
         return s
     except Exception:
@@ -339,7 +334,7 @@ def _load_macro_ts(base_dir: str, col: str) -> dict[str, float] | None:
                         result[date_str] = float(val)
             except Exception:
                 pass
-    return result if result else None
+    return result or None
 
 
 def analyze_concept_sentiment(
@@ -1068,14 +1063,14 @@ def print_report(summary: pd.DataFrame):
             print(f"  数据日期: {lst.get('concept_date', '')}")
             print(f"  概念数量: {lst.get('concept_n_concepts', 0)}")
             print()
-            print(f"  🔥 最热门概念 (Top5):")
+            print("  🔥 最热门概念 (Top5):")
             for i in range(1, 6):
                 name = lst.get(f"concept_hot{i}_concept", "")
                 sent = lst.get(f"concept_hot{i}_sentiment", 0)
                 if name:
                     print(f"    {i}. {name:<20} 情绪={sent:+.3f}")
             print()
-            print(f"  🧊 最冷门概念 (Bottom5):")
+            print("  🧊 最冷门概念 (Bottom5):")
             for i in range(1, 6):
                 name = lst.get(f"concept_cold{i}_concept", "")
                 sent = lst.get(f"concept_cold{i}_sentiment", 0)
@@ -1163,9 +1158,9 @@ def print_report(summary: pd.DataFrame):
     disp_ = lst.get("breadth_dispersion_90_10", 0)
     print(f"  市场结构: 顶10%={top10:+.2f}%  底10%={bot10:+.2f}%  分位差={disp_:.1f}%")
     if disp_ > 50:
-        print(f"  ⚠️ 极端分化  -  市场极度分裂")
+        print("  ⚠️ 极端分化  -  市场极度分裂")
     elif disp_ > 30:
-        print(f"  ⚠️ 高度分化  -  结构性行情")
+        print("  ⚠️ 高度分化  -  结构性行情")
 
     # Sector
     if "sector_top1_sector" in summary.columns:

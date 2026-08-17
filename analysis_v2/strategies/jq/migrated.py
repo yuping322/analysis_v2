@@ -21,11 +21,9 @@ Derived factors needed (computed from OHLCV):
 
 from __future__ import annotations
 
-from typing import Dict
+from analysis_v2.strategies.config import StrategyMeta
 
-from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
-
-MIGRATED_JQ_STRATEGIES: Dict[str, StrategyMeta] = {}
+MIGRATED_JQ_STRATEGIES: dict[str, StrategyMeta] = {}
 
 
 def _register(meta: StrategyMeta) -> None:

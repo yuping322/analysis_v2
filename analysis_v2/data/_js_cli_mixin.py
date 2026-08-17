@@ -130,7 +130,7 @@ class JsCliAdapterMixin:
                 timeout=10,
             )
             return "error" not in result and result.get("data") is not None
-        except Exception:  # noqa: BLE001
+        except Exception:
             return False
 
     def is_available(self) -> bool:

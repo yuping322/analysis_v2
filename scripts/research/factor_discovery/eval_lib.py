@@ -16,6 +16,7 @@ import pandas as pd
 from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.pool_filters import filter_by_limit
 from analysis_v2.evaluation.statistics.facade import FactorEval
+
 logger = logging.getLogger(__name__)
 
 EVAL = FactorEval()
@@ -151,7 +152,7 @@ def evaluate_factor(
         except Exception:
             grp = None
         h_metrics: dict[str, Any] = {
-            "n_dates": int(len(ic_clean)),
+            "n_dates": len(ic_clean),
             "ic_mean": float(ic_clean.mean()),
             "ic_std": float(ic_clean.std()),
             "ic_ir": float(ir_series.mean()) if len(ir_series) > 0 else 0.0,

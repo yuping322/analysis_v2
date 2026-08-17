@@ -28,6 +28,7 @@ _spec = importlib.util.spec_from_file_location(
 prod = importlib.util.module_from_spec(_spec)
 # 伪造父包, 避免 hybrid import 时找不到
 import types
+
 parent = types.ModuleType("analysis_v2.strategies")
 parent.__path__ = [str(PROJ / "analysis_v2/strategies")]
 sys.modules["analysis_v2.strategies"] = parent

@@ -1,7 +1,7 @@
-import pandas as pd
-import numpy as np
-from scipy import stats
 import os
+
+import pandas as pd
+from scipy import stats
 
 DATA_DIR = "data_cache/ml_data/factors_all/2026"
 dates = ["20260622", "20260625", "20260626"]
@@ -26,7 +26,7 @@ for col in ["rsi_14", "bias20", "bias_20", "roc20", "roc_20", "macdc", "boll_up"
         pass
 
 print(f"{'='*70}")
-print(f"  A股因子数据洞察报告 (2026-06-22 ~ 2026-06-26)")
+print("  A股因子数据洞察报告 (2026-06-22 ~ 2026-06-26)")
 print(f"{'='*70}")
 
 # ── 1. Market Status ──
@@ -281,7 +281,7 @@ print(f"高Beta(>1.2): {high_r:.1f}%")
 
 roc75 = td["roc20"].quantile(0.75)
 defensive = td[(td["raw_beta"] < 0.8) & (td["roc20"] > roc75)].sort_values("roc20", ascending=False)
-print(f"\n防御型强势股TOP 5（低Beta高ROC20）:")
+print("\n防御型强势股TOP 5（低Beta高ROC20）:")
 print(f"{'股票':<10} {'Beta':>8} {'ROC20%':>8} {'市值(亿)':>10}")
 for _, row in defensive.head(5).iterrows():
     inst = str(row["instrument"])[-6:]
@@ -291,11 +291,11 @@ for _, row in defensive.head(5).iterrows():
 oversold_cci = td[td["cci20"] < -100].sort_values("cci20")
 overbought_cci = td[td["cci20"] > 100].sort_values("cci20", ascending=False)
 print(f"\n{'─'*70}")
-print(f"七、CCI超买超卖信号")
+print("七、CCI超买超卖信号")
 print(f"{'─'*70}")
 print(f"CCI>100(超买): {len(overbought_cci)}只 | CCI<-100(超卖): {len(oversold_cci)}只")
 
-print(f"\n超卖反弹机会 (CCI<-100, TOP 10):")
+print("\n超卖反弹机会 (CCI<-100, TOP 10):")
 if len(oversold_cci) > 0:
     print(f"{'股票':<10} {'CCI20':>8} {'ROC20%':>8} {'市值(亿)':>10}")
     for _, row in oversold_cci.head(10).iterrows():
@@ -304,7 +304,7 @@ if len(oversold_cci) > 0:
 else:
     print("无")
 
-print(f"\n超买预警 (CCI>100, TOP 10):")
+print("\n超买预警 (CCI>100, TOP 10):")
 if len(overbought_cci) > 0:
     print(f"{'股票':<10} {'CCI20':>8} {'ROC20%':>8} {'市值(亿)':>10}")
     for _, row in overbought_cci.head(10).iterrows():
@@ -317,12 +317,12 @@ print("八、最强/最弱股票（按ROC20排序）")
 print(f"{'─'*70}")
 strong = td.nlargest(5, "roc20")
 weak = td.nsmallest(5, "roc20")
-print(f"\nTOP 5（最强）:")
+print("\nTOP 5（最强）:")
 print(f"{'股票':<10} {'ROC20%':>8} {'动量':>8} {'市值(亿)':>10}")
 for _, row in strong.iterrows():
     inst = str(row["instrument"])[-6:]
     print(f"{inst:<10} {row['roc20']:>8.2f} {row['momentum']:>8.2f} {row['market_cap']/1e8:>10.1f}")
-print(f"\nBOTTOM 5（最弱）:")
+print("\nBOTTOM 5（最弱）:")
 print(f"{'股票':<10} {'ROC20%':>8} {'动量':>8} {'市值(亿)':>10}")
 for _, row in weak.iterrows():
     inst = str(row["instrument"])[-6:]
@@ -340,12 +340,12 @@ cci_med = cci_latest.median()
 
 print(f"\n当前市场特征：CCI中位数{cci_med:.1f}，MACD多头占比{macd_bull:.1f}%，ROC20中位数{roc_med:.2f}，BIAS20>0占比{bias_pct:.1f}%。")
 if cci_med > 100:
-    print(f"→ 市场过热(CCI中位数>100)，注意回调风险")
+    print("→ 市场过热(CCI中位数>100)，注意回调风险")
 elif cci_med < -100:
-    print(f"→ 市场超卖(CCI中位数<-100)，孕育反弹机会")
+    print("→ 市场超卖(CCI中位数<-100)，孕育反弹机会")
 elif macd_bull > 60:
-    print(f"→ MACD多头主导，趋势偏多")
+    print("→ MACD多头主导，趋势偏多")
 elif macd_bull < 40:
-    print(f"→ MACD空头主导，趋势偏空")
+    print("→ MACD空头主导，趋势偏空")
 else:
-    print(f"→ 市场中性偏稳")
+    print("→ 市场中性偏稳")

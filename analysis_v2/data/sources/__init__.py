@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import inspect
-from functools import lru_cache
+from functools import cache, lru_cache
 from typing import Any
 
 
-@lru_cache(maxsize=None)
+@cache
 def _accepts_manager(fn: Any) -> bool:
     """这个 fetcher 的签名里有没有 `manager` 参数。
 

@@ -15,7 +15,6 @@ import numpy as np
 import pandas as pd
 
 from .functions import (
-    EXPRESSION_FUNCS,
     BARSLAST,
     BARSLASTCOUNT,
     COUNT,
@@ -23,6 +22,7 @@ from .functions import (
     DOWN,
     EVERY,
     EXIST,
+    EXPRESSION_FUNCS,
     SLOPE,
     UP,
     ts_argmax,
@@ -52,7 +52,6 @@ from .phase2_ops import (
     last_diff_value,
     ts_backfill,
     ts_ir,
-
 )
 
 logger = logging.getLogger(__name__)
@@ -662,17 +661,17 @@ def evaluate_panel_expression(
     def _panel_cs_std(x: pd.DataFrame) -> pd.Series:
         """Cross-sectional std across stocks, broadcast same value on each date (C1)."""
         cs = panel.std(axis=1)
-        return pd.DataFrame({col: cs for col in panel.columns}, index=panel.index)
+        return pd.DataFrame(dict.fromkeys(panel.columns, cs), index=panel.index)
 
     def _panel_cs_skew(x: pd.DataFrame) -> pd.Series:
         """Cross-sectional skewness across stocks, broadcast same value on each date (C2)."""
         cs = panel.skew(axis=1)
-        return pd.DataFrame({col: cs for col in panel.columns}, index=panel.index)
+        return pd.DataFrame(dict.fromkeys(panel.columns, cs), index=panel.index)
 
     def _panel_cs_quantile(x: pd.DataFrame, q: float) -> pd.Series:
         """Cross-sectional q-quantile across stocks, broadcast same value on each date (C3)."""
         cs = panel.quantile(float(q), axis=1)
-        return pd.DataFrame({col: cs for col in panel.columns}, index=panel.index)
+        return pd.DataFrame(dict.fromkeys(panel.columns, cs), index=panel.index)
 
     safe_dict["cs_std"] = _panel_cs_std
     safe_dict["cs_skew"] = _panel_cs_skew

@@ -12,14 +12,13 @@ statistics — 因子统计专用类型定义
 from __future__ import annotations
 
 import dataclasses
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 import pandas as pd
-
 
 # ═══════════════════════════════════════════════════════════════
 # Enums
@@ -416,14 +415,29 @@ class EvaluationResult:
 
 
 __all__ = [
-    "ICType", "CorrectionMethod", "OverfittingTest", "AlertSeverity",
-    "ICResult", "GroupReturnResult", "StabilityResult", "CapacityResult",
-    "QualityGateResult",
-    "FDRResult", "DataMiningResult", "OutOfSampleResult",
-    "PerformanceComparison", "FeatureStability", "EconomicRobustness", "OverfittingResult",
-    "MonitoringAlert", "FactorMetadata",
-    "AdvTestResult", "AdversarialResult",
-    "AntiOverfitTestResult", "AntiOverfitStatsResult",
-    "RollingMonitorResult", "FactorScore",
+    "AdvTestResult",
+    "AdversarialResult",
+    "AlertSeverity",
+    "AntiOverfitStatsResult",
+    "AntiOverfitTestResult",
+    "CapacityResult",
+    "CorrectionMethod",
+    "DataMiningResult",
+    "EconomicRobustness",
     "EvaluationResult",
+    "FDRResult",
+    "FactorMetadata",
+    "FactorScore",
+    "FeatureStability",
+    "GroupReturnResult",
+    "ICResult",
+    "ICType",
+    "MonitoringAlert",
+    "OutOfSampleResult",
+    "OverfittingResult",
+    "OverfittingTest",
+    "PerformanceComparison",
+    "QualityGateResult",
+    "RollingMonitorResult",
+    "StabilityResult",
 ]

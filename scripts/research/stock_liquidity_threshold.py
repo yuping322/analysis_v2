@@ -8,8 +8,8 @@ Computes monthly liquidity deciles for A-shares 2020-2026 and measures:
 Finds the minimum liquidity threshold for effective momentum rotation.
 """
 
-import warnings
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -23,7 +23,6 @@ sys.path.insert(0, str(REPO_ROOT))
 warnings.filterwarnings("ignore")
 
 from analysis_v2.core.config import (
-    MARKET_DATA_DIR,
     TEMP_REPORTS_DIR,
 )
 from analysis_v2.core.factor_cache import FactorCache
@@ -340,7 +339,7 @@ for dim_name in liquidity_dims:
         threshold_row = sub[sub["decile"] == threshold_decile].iloc[0]
         print(f"    IC below |t|=1.96 at decile {threshold_decile} (liq={threshold_row['median_liquidity']:.2e})")
     else:
-        print(f"    IC stays significant across ALL deciles (well-specified even for illiquid)")
+        print("    IC stays significant across ALL deciles (well-specified even for illiquid)")
     print(f"    Hit rate trend: {best['mean_hit_rate']:.3f} → {worst['mean_hit_rate']:.3f}")
 
 # ── 7. Coverage analysis: how many stocks pass thresholds ────────
@@ -365,12 +364,12 @@ if not latest_data.empty:
         # Absolute amount levels
         thresholds_yuan = [5e6, 1e7, 5e7, 1e8, 5e8, 1e9]
         print(f"\n  Top {pct}% amount threshold: {amount_threshold:,.0f} CNY ({n_pass_amount}/{total_stocks} stocks)")
-        print(f"  Amount cutoff | Stocks passing | % of universe")
+        print("  Amount cutoff | Stocks passing | % of universe")
         for thresh in thresholds_yuan:
             n_pass = (amounts >= thresh).sum()
             print(f"  {thresh:>12,.0f} | {n_pass:>13} | {n_pass/total_stocks*100:>5.1f}%")
 
-    print(f"\n  Turnover rate thresholds:")
+    print("\n  Turnover rate thresholds:")
     for tr_thresh in [0.005, 0.01, 0.02, 0.03, 0.05, 0.10]:
         n_pass_tr = (turnovers >= tr_thresh).sum()
         print(f"  {tr_thresh:>6.2%} | {n_pass_tr:>13} | {n_pass_tr/total_stocks*100:>5.1f}%")

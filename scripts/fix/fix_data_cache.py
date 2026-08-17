@@ -102,8 +102,8 @@ def phase3_compute_factors():
             logger.info(f"  删除空目录 {date}")
             shutil.rmtree(factor_dir)
 
-    from analysis_v2.factor_batch.types import BatchConfig
     from analysis_v2.factor_batch.pipeline import run
+    from analysis_v2.factor_batch.types import BatchConfig
 
     config = BatchConfig(
         start_date="2026-07-20",
@@ -153,8 +153,8 @@ def phase4_fix_talib():
 
     logger.info("  重建 factors_talib (category=talib)...")
 
-    from analysis_v2.factor_batch.types import BatchConfig
     from analysis_v2.factor_batch.pipeline import run
+    from analysis_v2.factor_batch.types import BatchConfig
 
     config = BatchConfig(
         start_date="2026-07-13",

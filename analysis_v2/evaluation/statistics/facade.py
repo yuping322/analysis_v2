@@ -217,7 +217,7 @@ class FactorEval:
                         "ic_mean": float(valid.mean()),
                         "ic_std": float(valid.std()) if len(valid) > 1 else 0.0,
                         "ic_pos_pct": float((valid > 0).mean()),
-                        "n_days": int(len(valid)),
+                        "n_days": len(valid),
                     }
                 )
 

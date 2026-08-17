@@ -12,6 +12,7 @@ PROJECT_ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import importlib.util
+
 spec = importlib.util.spec_from_file_location("v3", PROJECT_ROOT / "scripts/agent10_integrate_v3.py")
 v3 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(v3)

@@ -2,12 +2,18 @@
 """10 策略迁移回测 - 真实 consolidated_v3_yearly 因子 + stock_valuation 估值因子.
 分块计算 - 避免per-date循环低效.
 """
-import json, warnings, math
-from pathlib import Path
+import json
+import math
+import warnings
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
+
 warnings.filterwarnings('ignore')
-import numpy as np, pandas as pd, pyarrow.parquet as pq
+import numpy as np
+import pandas as pd
+import pyarrow.parquet as pq
+
 
 # ── Backtest engine ──
 @dataclass
@@ -88,6 +94,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 print('Load close...', flush=True)
 from analysis_v2.core import FactorCache
+
 close = FactorCache().load_market_panel(START, END)['close']
 close.columns = [c.upper() for c in close.columns]
 print(f'  close: {close.shape}')

@@ -30,7 +30,7 @@ class _PendingDataFactor(FactorBase):
     pending_source = ""
 
     def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs  # noqa: ARG002
+        self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         # 占位：数据源接入前始终返回空。数据到位后替换为真实实现。
         return pd.Series(dtype=float)

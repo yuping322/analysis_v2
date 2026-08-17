@@ -281,7 +281,7 @@ def main() -> None:
     print("\n构建因子面板 (从OHLCV算 ADX/CMF/RSI/ROC) ...")
     panel = build_panel(ohlcv, pe_df)
     print(f"  面板: {len(panel)} 行, 覆盖 {panel.symbol.nunique()} 只, {panel.date.nunique()} 天")
-    print(f"  NaN 比例:")
+    print("  NaN 比例:")
     for c in ["adx_14", "cmf_20", "rsi_14", "roc_20", "pe"]:
         if c in panel.columns:
             print(f"    {c}: {panel[c].isna().mean()*100:.1f}%")

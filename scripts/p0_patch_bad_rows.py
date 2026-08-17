@@ -12,6 +12,7 @@ Bug 根因: stock_daily_dim_alpha.py 第 145 行 fillna(0.0) + 早期因子无�
   - 不改业务逻辑 (不算因子、不调整权重)
 """
 from pathlib import Path
+
 import pandas as pd
 
 ROOT = Path("data_cache/temp/evaluation/market_analysis")
@@ -57,6 +58,7 @@ print(f"\n共剔除 {n_bad_stock + n_bad_dim} 行污染数据")
 # 重新生成 merged_*
 print("\n重新生成 merged_daily_alpha.csv / merged_monthly_alpha.csv ...")
 import subprocess
+
 result = subprocess.run(
     ["python3", "scripts/merged_dim_alpha_analysis.py"],
     capture_output=True, text=True, timeout=600,

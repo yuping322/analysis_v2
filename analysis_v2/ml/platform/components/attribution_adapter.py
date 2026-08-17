@@ -6,7 +6,7 @@ PERIPHERY: no caching, errors don't block pipeline.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pandas as pd
 

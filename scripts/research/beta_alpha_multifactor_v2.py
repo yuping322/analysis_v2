@@ -11,9 +11,11 @@ Key improvements over v1:
 """
 from __future__ import annotations
 
-import json, time, warnings, sys
-from pathlib import Path
+import json
+import time
+import warnings
 from collections import OrderedDict
+from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -752,7 +754,7 @@ for s_name, _, _ in SCENARIOS:
 
 # Year-by-year for top 3
 top3 = sorted(results.keys(), key=lambda k: results[k].get("sharpe", -99), reverse=True)[:3]
-print(f"\nYear-by-year (top 3 by Sharpe):")
+print("\nYear-by-year (top 3 by Sharpe):")
 print(f"{'Year':<8} {'HS300':>8} ", end="")
 for s in top3:
     print(f"{s:>18} ", end="")
@@ -814,7 +816,7 @@ try:
     fig.tight_layout()
     fig.savefig(OUT / "nav_comparison.png", dpi=150)
     plt.close()
-    print(f"\nChart saved")
+    print("\nChart saved")
 except ImportError as e:
     print(f"\nChart skipped: {e}")
 

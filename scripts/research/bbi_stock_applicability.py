@@ -219,7 +219,7 @@ def backtest_bbi_filter(
 
     if len(daily_returns) < 5:
         return {
-            "n_trades": int(len(trades)),
+            "n_trades": len(trades),
             "ann_return": float(trades["return"].mean() * (252 / hold_days)),
             "max_dd": 0.0,
             "sharpe": 0.0,
@@ -240,7 +240,7 @@ def backtest_bbi_filter(
     max_dd = drawdown.min()
 
     return {
-        "n_trades": int(len(trades)),
+        "n_trades": len(trades),
         "ann_return": float(ann_ret),
         "max_dd": float(max_dd) if not np.isnan(max_dd) else 0.0,
         "sharpe": float(sharpe),

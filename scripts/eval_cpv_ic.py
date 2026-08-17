@@ -5,7 +5,10 @@ CPV Factor IC Evaluation using project daily data.
 
 from __future__ import annotations
 
-import logging, sys, warnings, argparse
+import argparse
+import logging
+import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -148,7 +151,7 @@ def generate_report(results: dict, n_total: int, start: str, end: str, note: str
         "# CPV Factor IC Evaluation Report",
         "",
         f"**Date**: {pd.Timestamp.now().strftime('%Y-%m-%d')}",
-        f"**Analyst**: Codex AI",
+        "**Analyst**: Codex AI",
         "**Factor**: CPV Composite (Huatai High-Frequency Price-Volume Correlation)",
         "",
         "---",
@@ -172,7 +175,7 @@ def generate_report(results: dict, n_total: int, start: str, end: str, note: str
         "|------|-------|",
         "| Factor family | CPV (Price-Volume Correlation) |",
         "| Data granularity | **Daily** (1-min needed for Huatai paper) |",
-        f"| Universe | CSI 500 constituents |",
+        "| Universe | CSI 500 constituents |",
         f"| Sample period | {start} ~ {end} |",
         "| Rebalance horizon | 5-day forward return |",
         "| IC method | Cross-sectional Spearman rank |",
@@ -260,7 +263,7 @@ def main():
     args = parser.parse_args()
 
     print("\n" + "=" * 60)
-    print(f"  CPV Factor IC Evaluation")
+    print("  CPV Factor IC Evaluation")
     print(f"  CSI 500 | {args.start} ~ {args.end} | {args.horizon}d forward")
     print("=" * 60)
 

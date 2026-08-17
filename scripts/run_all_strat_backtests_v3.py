@@ -2,14 +2,22 @@
 """Unified backtest for all 10 migration strategies.
 Writes report to data_cache/temp/backtest/strat_comparison_all/report.md
 """
-import json, warnings, importlib, math, sys
+import json
+import math
+import warnings
 from pathlib import Path
+
 warnings.filterwarnings("ignore")
-import numpy as np, pandas as pd
+import numpy as np
+import pandas as pd
+
 pd.set_option("display.width", 160)
 
+from analysis_v2.backtesting.factor_strategy import (
+    FactorStrategyConfig,
+    run_factor_strategy_backtest,
+)
 from analysis_v2.core import FactorCache
-from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
 
 START, END = "2018-01-01", "2025-12-31"
 OUT = Path("data_cache/temp/backtest/strat_comparison_all")
@@ -23,6 +31,8 @@ print(f"  stock close: {close.shape}", flush=True)
 
 # ETF hist
 import pyarrow.parquet as pq
+
+
 def load_parquet_panel(base, cols, code_col="code", val_col="close"):
     recs = []
     for p in sorted(base.glob("date=*/*.parquet")):

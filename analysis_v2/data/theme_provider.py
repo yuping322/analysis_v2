@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
-from pathlib import Path
-from typing import Any, ClassVar
+from typing import ClassVar
 
 from ..core.config import THEME_DATA_DIR
 

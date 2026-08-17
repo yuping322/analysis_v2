@@ -14,10 +14,6 @@ from analysis_v2.backtesting.execution import (
     ExecutionConfig,
     check_volume_feasibility,
 )
-from analysis_v2.indicators.price_limit import (
-    check_price_limit,
-    identify_stock_type,
-)
 from analysis_v2.backtesting.market_impact import (
     estimate_market_impact,
     estimate_market_impact_series,
@@ -31,20 +27,24 @@ from analysis_v2.backtesting.walk_forward import (
     purged_walk_forward_backtest,
     walk_forward_backtest,
 )
-from analysis_v2.evaluation.statistics.capacity_analysis import (
-    CapacityAnalysis,
-    estimate_strategy_capacity,
-    estimate_trade_capacity_from_factor,
-    strategy_concentration_risk,
-)
-from analysis_v2.evaluation.statistics.significance.fdr import FDRController
 from analysis_v2.evaluation.neutralization import (
     NeutralizationMethod,
     NeutralizationPipeline,
     NeutralizationResult,
     NeutralizationStep,
 )
+from analysis_v2.evaluation.statistics.capacity_analysis import (
+    CapacityAnalysis,
+    estimate_strategy_capacity,
+    estimate_trade_capacity_from_factor,
+    strategy_concentration_risk,
+)
 from analysis_v2.evaluation.statistics.overfitting import OverfittingDetector
+from analysis_v2.evaluation.statistics.significance.fdr import FDRController
+from analysis_v2.indicators.price_limit import (
+    check_price_limit,
+    identify_stock_type,
+)
 
 SHORT_ALPHA_API_VERSION = "1.0"
 

@@ -11,12 +11,9 @@ from __future__ import annotations
 import json
 import re
 import time
-from datetime import datetime, timezone, timedelta
-from pathlib import Path
-from typing import Any
 import urllib.request
-
-import pandas as pd
+from datetime import timedelta, timezone
+from typing import Any
 
 _SH_TZ = timezone(timedelta(hours=8))
 _HEADERS = {
@@ -26,8 +23,9 @@ _HEADERS = {
 
 # Import contract from the real project
 import sys
+
 sys.path.insert(0, "scripts/research/announcement_pit")
-from contract import normalise_event_frame, write_events, merge_events, read_events
+from contract import read_events
 
 # --- Helper ---
 
@@ -56,7 +54,7 @@ def main():
     # 1. Read some cached announcements to find art_codes
     events = read_events("2026-07-15", "2026-07-23")
     print(f"Cached events: {len(events)} (before enrichment)")
-    
+
     # 2. Get art_codes from existing source_urls
     urls = events["source_url"].dropna().unique().tolist()
     art_codes = []
@@ -65,11 +63,11 @@ def main():
         if ac:
             art_codes.append(ac)
     print(f"Unique art_codes extracted: {len(art_codes)}")
-    
+
     # 3. Test enrich 10 samples with eitime
     samples = art_codes[:10]
     print(f"\nTesting {len(samples)} art_codes...")
-    
+
     eitime_found = 0
     for i, ac in enumerate(samples):
         result = _get_eitime(ac)
@@ -79,9 +77,9 @@ def main():
             eitime_found += 1
         print(f"  [{has}] {ac[:30]:<35} eitime={result['eitime']:<25} stock={result['stock']:<10}")
         time.sleep(0.05)
-    
+
     print(f"\n✓ eitime hit rate: {eitime_found}/{len(samples)} ({100 * eitime_found // len(samples)}%)")
-    
+
     # 4. Estimate full runtime
     total = len(art_codes)
     est_s = total * 0.15
@@ -89,7 +87,7 @@ def main():
     print(f"\nFull batch ({total} art_codes):")
     print(f"  Serial: ~{est_s:.0f}s ({est_s/60:.1f} min)")
     print(f"  Async (50 conn): ~{est_parallel:.1f}s")
-    
+
     # 5. Verify that eitime can be matched back to existing events
     # We would match on source_url containing art_code
     print("\n✓ POC complete: eitime enrichment is feasible")

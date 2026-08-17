@@ -62,7 +62,7 @@ def test_backtest_engine_parity(rebalance, old_factors_b, old_close_b):
 
     assert_backtest_equality(
         new_bt, old_bt,
-        strategy_name=f"corr_c10_amt20",
+        strategy_name="corr_c10_amt20",
         context=f"rebalance={rebalance}",
     )
 

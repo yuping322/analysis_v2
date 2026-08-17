@@ -323,7 +323,7 @@ def main() -> None:
         f"**Date**: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}",
         f"**DT range**: {dt_min.date()} → {dt_max.date()}",
         f"**Horizons**: {FORWARD_HORIZONS}-day forward returns",
-        f"**Limitation**: ~60 trading days — no IS/OOS split; IC is informational only.",
+        "**Limitation**: ~60 trading days — no IS/OOS split; IC is informational only.",
         "",
         "## Summary",
         "",

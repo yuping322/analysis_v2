@@ -13,14 +13,13 @@ import json
 import os
 import sys
 import traceback
-from collections import Counter
 from datetime import datetime
 from glob import glob
 
 import pyarrow.parquet as pq
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from analysis_v2.schemas import list_tables, get_table_schema
+from analysis_v2.schemas import get_table_schema, list_tables
 
 OUT_DIR = "data_cache/temp/research/audit_20260708"
 os.makedirs(OUT_DIR, exist_ok=True)
@@ -415,8 +414,7 @@ with open(csv_path, "w", newline="") as f:
 # ---------- write JSONL ----------
 jsonl_path = os.path.join(OUT_DIR, "drifts_detail.jsonl")
 with open(jsonl_path, "w") as f:
-    for d in drifts:
-        f.write(json.dumps(d, ensure_ascii=False, default=str) + "\n")
+    f.writelines(json.dumps(d, ensure_ascii=False, default=str) + "\n" for d in drifts)
 
 # ---------- write report.md ----------
 report_lines = []
@@ -440,7 +438,7 @@ total_files = sum(r["total_files"] for r in rows if isinstance(r["total_files"],
 total_partitions = sum(r["partitions"] for r in rows if isinstance(r["partitions"], int))
 
 report_lines.append("## 1. 总览统计\n")
-report_lines.append(f"| 指标 | 数值 |\n|---|---|\n")
+report_lines.append("| 指标 | 数值 |\n|---|---|\n")
 report_lines.append(f"| 注册表总数 | {total} |\n")
 report_lines.append(f"| 存在数据(>0文件) | {exists} |\n")
 report_lines.append(f"| 无数据(0文件) | {no_data} |\n")
@@ -449,8 +447,8 @@ report_lines.append(f"| Schema未注册 | {missing_schema} |\n")
 report_lines.append(f"| 总数据量 | {_fmt_mb(total_size_mb)} MB |\n")
 report_lines.append(f"| 总分区数 | {total_partitions} |\n")
 report_lines.append(f"| 总文件数 | {total_files} |\n")
-report_lines.append(f"\n### 健康分布\n")
-report_lines.append(f"| 状态 | 数量 |\n|---|---|\n")
+report_lines.append("\n### 健康分布\n")
+report_lines.append("| 状态 | 数量 |\n|---|---|\n")
 report_lines.append(f"| HEALTHY(≥80) | {healthy} |\n")
 report_lines.append(f"| WARN(50-79) | {warn} |\n")
 report_lines.append(f"| DEGRADED(1-49) | {degraded} |\n")
@@ -533,7 +531,7 @@ if error_tables:
 with open(os.path.join(OUT_DIR, "report.md"), "w") as f:
     f.writelines(report_lines)
 
-print(f"\nOutput files:")
+print("\nOutput files:")
 print(f"  {csv_path} — {len(rows)} rows")
 print(f"  {jsonl_path} — {len(drifts)} lines")
 print(f"  {os.path.join(OUT_DIR, 'report.md')} — {len(report_lines)} lines")

@@ -17,11 +17,10 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd
 
-from analysis_v2.factor_batch._phase_write import _write_factors
-from analysis_v2.factor_batch.types import BatchResult
-from analysis_v2.factor_batch.types import BatchConfig
-from analysis_v2.factor_batch.config import get_file_group_for_category
 from analysis_v2.core.symbols import get_stock_pool
+from analysis_v2.factor_batch._phase_write import _write_factors
+from analysis_v2.factor_batch.config import get_file_group_for_category
+from analysis_v2.factor_batch.types import BatchConfig, BatchResult
 from analysis_v2.factors import FactorRegistry
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")

@@ -362,7 +362,7 @@ def main() -> None:
 
     # 打印
     print("\n" + "=" * 140)
-    print(f"  S2+S1 最终可信回测 (按 Sharpe 排序)")
+    print("  S2+S1 最终可信回测 (按 Sharpe 排序)")
     print("=" * 140)
     print(f"  {'Label':<35} {'年化%':>7} {'Sharpe':>7} {'MDD%':>6} {'Win%':>5} "
           f"{'日均仓%':>8} {'单只%':>7} {'总收益%':>10}")
@@ -397,7 +397,7 @@ def main() -> None:
         d.pop("daily_rets", None)
         result_json[r.label] = d
     result_json["meta"] = {
-        "n_merged_rows": int(len(merged)),
+        "n_merged_rows": len(merged),
         "n_days": int(merged["d"].nunique()),
         "date_range": [str(merged["d"].min().date()), str(merged["d"].max().date())],
         "cost_total": COST_TOTAL,

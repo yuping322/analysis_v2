@@ -8,7 +8,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ..core.config import WARMUP_MARGIN
 from .base import FactorBase, FactorRegistry
 
 

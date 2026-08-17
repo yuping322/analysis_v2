@@ -18,12 +18,12 @@
     作为 ML 输入特征（非 alpha 信号）。
 """
 
-from analysis_v2.ml.primitives.kalman_preprocessor import KalmanPreprocessor
 from analysis_v2.ml.primitives.extreme_label_builder import ExtremeLabelBuilder
+from analysis_v2.ml.primitives.kalman_preprocessor import KalmanPreprocessor
 from analysis_v2.ml.primitives.str_factor_feature import STRFactorFeature
 
 __all__ = [
-    "KalmanPreprocessor",
     "ExtremeLabelBuilder",
+    "KalmanPreprocessor",
     "STRFactorFeature",
 ]

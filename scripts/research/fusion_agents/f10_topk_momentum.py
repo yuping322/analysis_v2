@@ -29,11 +29,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.cli_output import header, print_table, summary
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 logging.basicConfig(
     level=logging.WARNING,
@@ -339,7 +339,7 @@ def run() -> dict:
         }
 
     # 6. Top-K IC 加权 (K = 5)
-    print(f"  [3/6] Top-K IC 加权 (K=5)...")
+    print("  [3/6] Top-K IC 加权 (K=5)...")
     port, hist = run_topk_rotation(
         factors, returns, k=5, weighted="ic", use_momentum=False
     )

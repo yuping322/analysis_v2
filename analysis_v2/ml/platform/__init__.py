@@ -32,9 +32,7 @@ import sys
 from typing import Any
 
 # ---- Lightweight imports (eager) ------------------------------------------
-
 from analysis_v2.ml.platform.adapters import ParquetAdapter, parquet_reader
-
 from analysis_v2.ml.platform.data import (
     build_wide_panel,
     get_pool_symbols,
@@ -43,14 +41,12 @@ from analysis_v2.ml.platform.data import (
     load_factor_panel,
     multiindex_to_wide,
 )
-
 from analysis_v2.ml.platform.pipeline import (
     PipelineBuilder,
     PipelineBuildError,
     PipelineRunError,
     Step,
 )
-
 from analysis_v2.ml.platform.primitives import (
     cross_sectional_rank,
     ema,
@@ -67,7 +63,6 @@ from analysis_v2.ml.platform.primitives import (
     sma,
     wma,
 )
-
 from analysis_v2.ml.platform.protocols import (
     CalendarProtocol,
     Component,
@@ -84,13 +79,11 @@ from analysis_v2.ml.platform.protocols import (
     TargetPosition,
     component,
 )
-
 from analysis_v2.ml.platform.registry import (
     ComponentRegistry,
     RegistryError,
     registry,
 )
-
 from analysis_v2.ml.platform.scenarios import ScenarioError, ScenarioLoader, loader
 
 # ---- Heavy sub-modules loaded lazily --------------------------------------
@@ -122,7 +115,7 @@ def __getattr__(name: str) -> Any:
     if name == "backtest":
         from analysis_v2.ml.platform.bridge import PipelineBacktest as _PPBT
         bt = _PPBT()
-        setattr(sys.modules[__name__], "backtest", bt)
+        sys.modules[__name__].backtest = bt
         return bt
     if name in _LAZY_NAMES:
         mod = importlib.import_module(_LAZY_NAMES[name])
@@ -153,9 +146,9 @@ __all__ = [
     "OrderType",
     "PanelMeta",
     "ParquetAdapter",
+    "PipelineBacktest",
     "PipelineBuildError",
     "PipelineBuilder",
-    "PipelineBacktest",
     "PipelineRunError",
     "RegimeState",
     "RegistryError",
@@ -179,8 +172,8 @@ __all__ = [
     "list_available_factors",
     "list_pools",
     "load_factor_panel",
-    "log_return",
     "loader",
+    "log_return",
     "multiindex_to_wide",
     "parquet_reader",
     "pct_change",

@@ -20,7 +20,6 @@ from typing import Any, Protocol, runtime_checkable
 
 import pandas as pd
 
-
 # ═════════════════════════════════════════════════════════════════════════
 #  Strategy Protocol
 # ═════════════════════════════════════════════════════════════════════════
@@ -187,8 +186,8 @@ class WeightedCompositeStrategy:
         behaviour when ``weight_compose=equal`` and ``standardize=zscore``,
         plus all 5 other ops when explicitly configured.
         """
-        from analysis_v2.strategies._runtime.weight.compose import resolve_compose_op
         from analysis_v2.strategies._runtime.selection import apply_rebalance_mask
+        from analysis_v2.strategies._runtime.weight.compose import resolve_compose_op
 
         meta = self._meta
 

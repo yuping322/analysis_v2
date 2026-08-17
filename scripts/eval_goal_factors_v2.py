@@ -314,7 +314,7 @@ def _recompute_single(name: str, ohlcv: dict) -> pd.DataFrame:
     if name in ("pv_corr_5d",) or name.startswith("neg_pv_corr_5d"):
         raw = close.rolling(5, min_periods=5).corr(volume)
         return -raw if name.startswith("neg_") else raw
-    elif name == "momentum_decomposition":
+    if name == "momentum_decomposition":
         if open_ is not None:
             intraday_ret = (close / open_ - 1).fillna(0)
             overnight_ret = (open_ / pre_close - 1).fillna(0)
@@ -323,7 +323,7 @@ def _recompute_single(name: str, ohlcv: dict) -> pd.DataFrame:
             overnight_signal = (overnight_ret * (1 - vol_60d)).rolling(20).mean()
             return intra_signal + overnight_signal
         return (close / close.shift(20) - 1).rolling(5).mean()
-    elif name == "capital_gain_overhang":
+    if name == "capital_gain_overhang":
         cost_ma = close.rolling(126, min_periods=60).mean()
         return ((close / cost_ma - 1) * 100).clip(-50, 50)
     return pd.DataFrame(index=close.index, columns=close.columns, dtype=float)
@@ -342,7 +342,7 @@ def evaluate_factors(results: dict, returns: pd.DataFrame) -> dict:
             common_dates = panel.index.intersection(returns.index)
             if len(common_dates) < 10:
                 log.warning("    %s: too few dates (%d)", name, len(common_dates))
-                evaluated[name] = {"status": "insufficient_data", "dates": int(len(common_dates))}
+                evaluated[name] = {"status": "insufficient_data", "dates": len(common_dates)}
                 continue
 
             f = panel.loc[common_dates]
@@ -380,8 +380,8 @@ def evaluate_factors(results: dict, returns: pd.DataFrame) -> dict:
 
             stats = {
                 "status": "ok",
-                "dates": int(len(common_dates)),
-                "stocks_avg": int(len(common_syms)),
+                "dates": len(common_dates),
+                "stocks_avg": len(common_syms),
                 "coverage": coverage,
                 "ic_mean": float(ic_s.get("mean_ic", np.nan)),
                 "ic_std": float(ic_s.get("std_ic", np.nan)),
@@ -444,11 +444,11 @@ def long_short_backtest(factor: pd.DataFrame, returns: pd.DataFrame,
 
     common_dates = factor.index.intersection(returns.index)
     if len(common_dates) < 20:
-        return {"status": "insufficient_data", "dates": int(len(common_dates))}
+        return {"status": "insufficient_data", "dates": len(common_dates)}
 
     common_syms = factor.columns.intersection(returns.columns)
     if len(common_syms) < 30:
-        return {"status": "insufficient_data", "symbols": int(len(common_syms))}
+        return {"status": "insufficient_data", "symbols": len(common_syms)}
 
     f = factor.loc[common_dates, common_syms]
     r = returns.loc[common_dates, common_syms]
@@ -623,7 +623,7 @@ def generate_report(results: dict, corr_matrix=None,
         "## 关键发现",
         "",
         "### CPV — 价量相关性（HS300 池）",
-        f"- CPV 在 HS300 上 IC 负值且显著，与全市场一致",
+        "- CPV 在 HS300 上 IC 负值且显著，与全市场一致",
         "- 取反号后 IC 翻转成正向 → 确认长期有效性",
         "",
         "### 动量分解 + 球队硬币",
@@ -631,15 +631,15 @@ def generate_report(results: dict, corr_matrix=None,
         "- 优于传统动量分解，日内×高波动的条件效应在 A 股成立",
         "",
         "### 行业反转（HS300）",
-        f"- 60 日行业反转在 HS300 上的负 RankIC 信号更清晰",
+        "- 60 日行业反转在 HS300 上的负 RankIC 信号更清晰",
         "- 行业反转在 60 日窗口的容量更大，适合 HS300",
         "",
         "### 局限",
-        f"1. **价格代理因子**：GP/A 和 EBIT/EV 需替换真实财务数据",
-        f"2. **CGO 简化**：用 MA(126) 代理成本基础，非真实筹码成本",
-        f"3. **Alpha191 简化**：完整 191 个公式应走表达式引擎",
-        f"4. **HS300 proxy**：用 amount 代理市值，非真实 index constituents",
-        f"5. **交易成本**：LS 回测未扣除滑点和手续费",
+        "1. **价格代理因子**：GP/A 和 EBIT/EV 需替换真实财务数据",
+        "2. **CGO 简化**：用 MA(126) 代理成本基础，非真实筹码成本",
+        "3. **Alpha191 简化**：完整 191 个公式应走表达式引擎",
+        "4. **HS300 proxy**：用 amount 代理市值，非真实 index constituents",
+        "5. **交易成本**：LS 回测未扣除滑点和手续费",
     ])
 
     report = "\n".join(lines)
@@ -729,7 +729,7 @@ def main():
     # 输出 top 因子建议
     ok_list = [(n, r) for n, r in results.items() if r.get("status") == "ok"]
     if ok_list:
-        print(f"\n=== TOP 因子推荐（按 IR 排序）===")
+        print("\n=== TOP 因子推荐（按 IR 排序）===")
         ok_list.sort(key=lambda x: -x[1].get("ic_ir", -999))
         for n, r in ok_list[:5]:
             print(f"  {n}: IC={r['ic_mean']:.4f}, IR={r['ic_ir']:.3f}, "

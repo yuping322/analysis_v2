@@ -12,15 +12,12 @@ Output:
 from __future__ import annotations
 
 import gc
-import glob
 import logging
 import os
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 
 # Ensure logs/ exists
 os.makedirs("logs", exist_ok=True)
@@ -112,7 +109,7 @@ def main() -> None:
     md = ["# Full Factor IC Scan (2026-01-05 ~ 2026-06-30)\n"]
     md.append(f"- Total factors evaluated: **{len(df)}**\n")
     md.append(f"- Time: {time.time()-t0:.0f}s\n")
-    md.append(f"- Date range: 2026-01-05 ~ 2026-06-30\n\n")
+    md.append("- Date range: 2026-01-05 ~ 2026-06-30\n\n")
     md.append("## Top 30 by Score\n\n")
     md.append("| Rank | Factor | IC Mean | IC IR | Score |\n")
     md.append("|------|--------|----------|--------|-------|\n")

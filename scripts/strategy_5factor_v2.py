@@ -9,9 +9,15 @@ For each signal, determine actual IC direction from IS period, then build compos
 """
 
 from __future__ import annotations
-import json, warnings, time
+
+import json
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
 from scipy.stats import spearmanr
 
 warnings.filterwarnings("ignore")
@@ -79,7 +85,7 @@ def load_period(start, end):
     """)
 
     # Merged with windows
-    con.execute(f"""
+    con.execute("""
         CREATE VIEW merged AS
         SELECT d.symbol, d.d, d.volume, d.close, d.amount,
                v.market_cap, v.circ_market_cap,

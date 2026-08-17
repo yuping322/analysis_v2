@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """IC evaluation for cross-asset factors.
 
 Two IC modes:
@@ -20,7 +19,6 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -28,7 +26,8 @@ from scipy.stats import spearmanr
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from factors.cross_asset_momentum import FACTOR_REGISTRY as MOM_REGISTRY, POOLS
+from factors.cross_asset_momentum import FACTOR_REGISTRY as MOM_REGISTRY
+from factors.cross_asset_momentum import POOLS
 
 ROOT = Path(__file__).resolve().parent.parent
 ETF_DIR = ROOT / "data_cache" / "etf"
@@ -40,7 +39,7 @@ ETF_FILES = {
 }
 
 
-def load_etf_returns() -> Dict[str, pd.DataFrame]:
+def load_etf_returns() -> dict[str, pd.DataFrame]:
     result = {}
     for pool, fname in ETF_FILES.items():
         df = pd.read_parquet(ETF_DIR / fname)
@@ -65,9 +64,9 @@ def _get_raw_basis_df() -> pd.DataFrame:
 
 def cross_sectional_ic(
     factor_df: pd.DataFrame,
-    etf_returns: Dict[str, pd.DataFrame],
+    etf_returns: dict[str, pd.DataFrame],
     horizon: str = "ret_5d",
-) -> Dict:
+) -> dict:
     """Cross-sectional IC across pools per date."""
     common_dates = factor_df.index
     ic_list: list[float] = []
@@ -108,9 +107,9 @@ def cross_sectional_ic(
 
 def per_pool_full_sample_ic(
     factor_df: pd.DataFrame,
-    etf_returns: Dict[str, pd.DataFrame],
+    etf_returns: dict[str, pd.DataFrame],
     horizon: str = "ret_5d",
-) -> Dict[str, Dict]:
+) -> dict[str, dict]:
     """Full-sample Spearman IC for each pool: factor(t) ~ forward_return(t+h)."""
     results = {}
     for pool in POOLS:
@@ -147,7 +146,7 @@ def per_pool_full_sample_ic(
     return results
 
 
-def _nan_result() -> Dict:
+def _nan_result() -> dict:
     return {"mean_ic": np.nan, "p_value": np.nan, "n_dates": 0}
 def _get_raw_basis_mom_df() -> pd.DataFrame:
     """Raw (unranked) 5-day basis change per pool."""
@@ -187,9 +186,9 @@ _RAW_BASIS_FN = {
 
 def evaluate_factor(
     factor_name: str,
-    horizons: Optional[List[str]] = None,
+    horizons: list[str] | None = None,
     verbose: bool = True,
-) -> Dict:
+) -> dict:
     if horizons is None:
         horizons = ["ret_5d", "ret_20d"]
 
@@ -207,7 +206,7 @@ def evaluate_factor(
         raw_fn = _RAW_BASIS_FN.get(fd.name, _get_raw_basis_df)
         raw_basis_df = raw_fn()
 
-    result: Dict = {
+    result: dict = {
         "factor_name": fd.name, "label": fd.label, "family": fd.family,
         "description": fd.description,
         "cross_sectional": {}, "per_pool_ranked": {}, "per_pool_raw_basis": {},
@@ -228,7 +227,7 @@ def evaluate_factor(
         pool_ics = per_pool_full_sample_ic(factor_df, etf_returns, horizon=horizon)
         result["per_pool_ranked"][horizon] = pool_ics
         if verbose:
-            print(f"    Per-pool (ranked):")
+            print("    Per-pool (ranked):")
             for pool in POOLS:
                 pi = pool_ics[pool]
                 sig = _star(pi.get("p_value"))
@@ -240,7 +239,7 @@ def evaluate_factor(
             raw_ics = per_pool_full_sample_ic(raw_basis_df, etf_returns, horizon=horizon)
             result["per_pool_raw_basis"][horizon] = raw_ics
             if verbose:
-                print(f"    Per-pool (RAW basis):")
+                print("    Per-pool (RAW basis):")
                 for pool in POOLS:
                     pi = raw_ics[pool]
                     sig = _star(pi.get("p_value"))
@@ -248,7 +247,7 @@ def evaluate_factor(
                           f"p={pi['p_value']:.6f}  n={pi['n_dates']} {sig}")
 
     if verbose and raw_basis_df is not None:
-        print(f"\n    Raw basis stats:")
+        print("\n    Raw basis stats:")
         for pool in POOLS:
             b = raw_basis_df[pool].dropna()
             fmt = ".6f" if abs(b.mean()) > 100 or abs(b.mean()) < 0.0001 else ".4%"
@@ -276,10 +275,10 @@ def _star(pval) -> str:
 # ---------------------------------------------------------------------------
 
 def evaluate_all_factors(
-    factor_names: Optional[List[str]] = None,
-    horizons: Optional[List[str]] = None,
-    output_json: Optional[str] = None,
-) -> List[Dict]:
+    factor_names: list[str] | None = None,
+    horizons: list[str] | None = None,
+    output_json: str | None = None,
+) -> list[dict]:
     if factor_names is None:
         factor_names = list(MOM_REGISTRY.keys())
     if horizons is None:

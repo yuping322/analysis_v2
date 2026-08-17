@@ -39,15 +39,15 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import matplotlib
 import numpy as np
 import pandas as pd
-import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from analysis_v2.backtesting.strategy_runner import run_strategy_backtest
 from analysis_v2.backtesting.cost_model import TradingCosts
+from analysis_v2.backtesting.strategy_runner import run_strategy_backtest
 from analysis_v2.core.config import TEMP_DIR
 
 logger = logging.getLogger(__name__)
@@ -665,7 +665,7 @@ def write_report(out_dir: Path, results: list[dict], params: dict,
             "  2. **2% 固定止损过紧**：A股日内波动常 3-5%，2% 止损被噪声扫掉的\n"
             "     概率高（win_rate 46.8%，但平均亏损>盈利）；\n"
             "  3. **max_hold=20d 强制平仓锁死涨幅**：trailing stop 应放更长，让\n"
-            "     \"踩中的留\"真正留下来；\n"
+            '     "踩中的留"真正留下来；\n'
             "  4. **未做市场 regime 过滤**：熊市满仓踩雷是 MaxDD -49% 的主因。\n"
         )
         md.append(

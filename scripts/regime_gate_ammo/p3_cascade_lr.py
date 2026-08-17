@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import logging
 import sys
 from pathlib import Path
@@ -30,7 +29,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (  # noqa: E402
+from common import (
     CALIBRATION_DIR,
     DEFAULT_END,
     DEFAULT_START,
@@ -42,7 +41,7 @@ from common import (  # noqa: E402
     write_json,
     write_text,
 )
-from p0_health_scan import (  # noqa: E402
+from p0_health_scan import (
     build_cross_asset_composite,
     build_gold_ts_momentum,
     build_industry_crowding,
@@ -218,8 +217,8 @@ def main(
                             "end": str(X_train.index.max().date())},
         "test_window": {"start": str(X_test.index.min().date()) if len(X_test) else None,
                         "end": str(X_test.index.max().date()) if len(X_test) else None},
-        "n_train": int(len(X_train)),
-        "n_test": int(len(X_test)),
+        "n_train": len(X_train),
+        "n_test": len(X_test),
         "data_fingerprint_sha256_16": fp,
         "auc": {
             "train": round(train_auc, 4),

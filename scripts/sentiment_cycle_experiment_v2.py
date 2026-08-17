@@ -31,19 +31,18 @@ from __future__ import annotations
 import json
 import logging
 import os
-import time
-import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, asdict
-from datetime import datetime
-from pathlib import Path
-from typing import Any
-
-import numpy as np
-import pandas as pd
 
 # ── 项目路径 ──
 import sys
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -133,8 +132,9 @@ def fetch_akshare_recent_pools(dates_to_try: list[str]) -> dict[str, dict[str, p
     返回: {date: {"today": df, "previous": df, "zbgc": df}}
     仅返回有数据的日期。
     """
-    import akshare as ak
     import time as _time
+
+    import akshare as ak
 
     pool_funcs = {
         "today": ("stock_zt_pool_em", 5),
@@ -282,9 +282,7 @@ def compute_board_quality_from_akshare(
                 if col in today_df.columns:
                     first_times = today_df[col].dropna().tolist()
                     break
-                else:
-                    # Try 昨日封板时间 (previous pool)
-                    pass
+                # Try 昨日封板时间 (previous pool)
         else:
             limit_times_list = []
 
@@ -792,8 +790,8 @@ def generate_chart(metrics: pd.DataFrame, regime_df: pd.DataFrame, out_path: Pat
     try:
         import matplotlib
         matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
         import matplotlib.dates as mdates
+        import matplotlib.pyplot as plt
     except ImportError:
         log.warning("matplotlib 未安装, 跳过图表生成")
         return ""
@@ -978,7 +976,7 @@ def generate_data_quality_assessment(metrics: pd.DataFrame, akshare_days: int) -
     insane = (pr.abs() > 30).sum()
     lines.append(f"- **溢价率**: {len(pr)} 天有数据, {insane} 天异常 (>30%)\n")
     lines.append(f"  - 范围: {pr.min():.2f}% ~ {pr.max():.2f}%, 均值: {pr.mean():.2f}%\n")
-    lines.append(f"  - 来源: stock_daily parquet (3000 天)\n")
+    lines.append("  - 来源: stock_daily parquet (3000 天)\n")
 
     # 封板质量
     lt = metrics["avg_limit_times"].dropna() if "avg_limit_times" in metrics.columns else pd.Series([], dtype=float)
@@ -992,11 +990,11 @@ def generate_data_quality_assessment(metrics: pd.DataFrame, akshare_days: int) -
     lines.append(f"- **龙虎榜**: {len(dt)} 天有数据\n")
 
     # 数据缺口
-    lines.append(f"- **数据缺口**:\n")
-    lines.append(f"  - limit_data parquet 缺少 open_times/limit_times/first_time 等字段\n")
-    lines.append(f"  - limit_up_pool parquet 只有 'computed:stock_daily' 合成数据, 无真实封板信息\n")
-    lines.append(f"  - 连板高度数据仅 akshare 近 30 天可用\n")
-    lines.append(f"  - 配置 Tushare Token (`ANALYSIS_TUSHAR_TOKEN`) 可补齐全历史涨停池\n")
+    lines.append("- **数据缺口**:\n")
+    lines.append("  - limit_data parquet 缺少 open_times/limit_times/first_time 等字段\n")
+    lines.append("  - limit_up_pool parquet 只有 'computed:stock_daily' 合成数据, 无真实封板信息\n")
+    lines.append("  - 连板高度数据仅 akshare 近 30 天可用\n")
+    lines.append("  - 配置 Tushare Token (`ANALYSIS_TUSHAR_TOKEN`) 可补齐全历史涨停池\n")
 
     return "".join(lines)
 

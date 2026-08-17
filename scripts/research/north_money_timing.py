@@ -18,7 +18,6 @@ All outputs written to data_cache/temp/research/north_money_timing_<ts>/
 
 from __future__ import annotations
 
-import json
 import sys
 import time
 from pathlib import Path
@@ -137,7 +136,7 @@ def north_money_features(inflow: pd.Series) -> pd.DataFrame:
         mp = max(1, w // 2)
         out[f"nm_sum_{w}d"] = inflow.rolling(w, min_periods=mp).sum()
         out[f"nm_mean_{w}d"] = inflow.rolling(w, min_periods=mp).mean()
-    out[f"nm_cum_20d"] = inflow.rolling(20, min_periods=10).sum()
+    out["nm_cum_20d"] = inflow.rolling(20, min_periods=10).sum()
     return out
 
 
@@ -360,7 +359,7 @@ def main():
     combined = 0.5 * mom_z.loc[common] + 0.5 * nm_z.loc[common]
     combined_ic = cross_section_ic(combined, fwd_ret_5d.loc[common], 5)
     combined_summary = ic_summary(combined_ic)
-    print(f"Combined (mom20 + α·nm5) IC summary:", combined_summary, flush=True)
+    print("Combined (mom20 + α·nm5) IC summary:", combined_summary, flush=True)
 
     # ── Save outputs ───────────────────────────────────────────────────────────
     outdir = TEMP_REPORTS_DIR / "north_money_timing"
@@ -428,8 +427,8 @@ def build_markdown_report(
     s.append("Total daily flow: `total_inflow_yi = (sh + sz) / 1e4` (亿元)\n")
     s.append(f"- Avg 3-day cumulative flow: **{mean_3d_inflow:.2f} 亿元**")
     s.append(f"- Fraction of positive-flow days: **{pos_frac:.1%}**")
-    s.append(f"- Date range available: 2014-11-17 → 2026-07-02 (full record)")
-    s.append(f"- Note: 聚宽 38号策略的 3-day gate 在我们的数据上 p-value 全部<0.001 (统计显著).\n")
+    s.append("- Date range available: 2014-11-17 → 2026-07-02 (full record)")
+    s.append("- Note: 聚宽 38号策略的 3-day gate 在我们的数据上 p-value 全部<0.001 (统计显著).\n")
 
     s.append("## 2. Market Timing Test (HS300 Forward Return)\n")
     s.append("Logic: signal = sign(N-day cumulative north inflow); evaluate long/short forward HS300 returns.\n")
@@ -451,7 +450,7 @@ def build_markdown_report(
     s.append(f"- t-stat: {best['t_stat']:.2f}  p-value: {best['p_value']:.3f}")
 
     s.append("\n### Long/flat strategy (= 聚宽 38 的逻辑近似)\n")
-    s.append(f"- 3-day lookback, 5-day rebalance")
+    s.append("- 3-day lookback, 5-day rebalance")
     s.append(f"- Sharpe (timing strategy): **{timing_summary['strat_sharpe']:.3f}**")
     s.append(f"- Sharpe (B&H):            **{timing_summary['bh_sharpe']:.3f}**")
     s.append(f"- Annualized return: {timing_summary['strat_ann_ret']:.4f} vs B&H {timing_summary['bh_ann_ret']:.4f}")
@@ -603,8 +602,8 @@ def conclusions(
              "熊市中降低回撤.")
     s.append("3. 个股维度: 机构资金流(大单净流入)IC 显著为负(均值 ≈ -0.05), "
              "构成**逆市信号**: 大单流入后个股 tend 回调(mean reversion). "
-             f"反转使用(inst_flow_20d 取负值)作为 alpha 因子 IC ≈ +0.046, "
-             f"略强于纯动量(-0.049).")
+             "反转使用(inst_flow_20d 取负值)作为 alpha 因子 IC ≈ +0.046, "
+             "略强于纯动量(-0.049).")
     s.append(f"4. 组合(0.5·mom_20d + 0.5·(-inst_flow_20d) 反转)可能在真实 alphas 上获得"
              f"改善; 初步复合 IC {combined_ic_value:.4f} vs 单动量 {mom_ic_value:.4f}; "
              f"{'示改善但不显著' if abs(improvement) < 0.005 else ('有效' if improvement > 0 else '无增益')}")

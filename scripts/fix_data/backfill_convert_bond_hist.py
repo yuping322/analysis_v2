@@ -11,7 +11,6 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-
 CACHE_DIR = Path("data_cache/market_data/daily/convert_bond_hist")
 START = date(2015, 7, 1)
 END = date(2026, 7, 22)

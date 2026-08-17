@@ -10,12 +10,14 @@ Compare reversal-related factors across categories:
 Output: data_cache/temp/reports/r6_factor_comparison/report.md
 """
 
-from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
-import pandas as pd
-import numpy as np
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
+
+from analysis_v2.core import FactorCache
 
 START = "2020-01-01"
 END = "2025-12-31"
@@ -233,7 +235,7 @@ def main():
     lines.append(f"Pairwise Spearman correlation ({len(ic_df)} factors)")
     lines.append("```")
     lines.append("")
-    lines.append(f"**Lowest-correlation pair among Top-10 IC5d factors**:")
+    lines.append("**Lowest-correlation pair among Top-10 IC5d factors**:")
     if best_pair:
         lines.append(f"- Factor A: **{best_pair[0]}**")
         lines.append(f"- Factor B: **{best_pair[1]}**")
@@ -242,7 +244,7 @@ def main():
         lines.append("### Suggested 2-Factor Composite")
         lines.append(f"- Equal-weight ensemble of `{best_pair[0]}` and `{best_pair[1]}`")
         lines.append(f"- Expected benefit: low correlation ({best_corr_val:.4f}) captures diverse reversal signals")
-        lines.append(f"- Estimated IC improvement: moderate; composite IC ~ mean of individual + diversification benefit")
+        lines.append("- Estimated IC improvement: moderate; composite IC ~ mean of individual + diversification benefit")
         lines.append("")
         lines.append("### Complete Correlation Table (Top 10)")
         lines.append("")

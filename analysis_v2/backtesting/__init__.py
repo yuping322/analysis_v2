@@ -45,20 +45,13 @@ from analysis_v2.backtesting.attribution import (
     compute_sector_weights_from_holdings,
     factor_attribution,
 )
-from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts, apply_costs
-from analysis_v2.backtesting.unified_bt import run_backtest as run_unified_backtest
-from analysis_v2.backtesting.strategy_runner import (
-    ExecutionResult,
-    StrategyBacktest,
-    execute_weights,
-    run_strategy_backtest,
-)
 from analysis_v2.backtesting.comparison import (
     BatchResult,
     compare_strategies,
     run_batch_backtest,
     strategies_to_dataframe,
 )
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts, apply_costs
 from analysis_v2.backtesting.data_prep import (
     align_data,
     extract_close_from_ohlcv,
@@ -66,20 +59,23 @@ from analysis_v2.backtesting.data_prep import (
     prepare_factor_wide,
 )
 from analysis_v2.backtesting.engine import single_factor_backtest
+from analysis_v2.backtesting.execution import (
+    ExecutionConfig,
+    check_volume_feasibility,
+)
 from analysis_v2.backtesting.factor_strategy import (
     FactorStrategyBacktest,
     FactorStrategyConfig,
     run_factor_strategy_backtest,
 )
-from analysis_v2.backtesting.execution import (
-    ExecutionConfig,
-    check_volume_feasibility,
+
+# Factor timing (dynamic weighting)
+from analysis_v2.backtesting.factor_timing import (
+    combine_with_timing,
+    evaluate_timing_improvement,
+    momentum_aware_weights,
+    rolling_ic_weights,
 )
-from analysis_v2.indicators.price_limit import (
-    check_price_limit,
-    identify_stock_type,
-)
-from analysis_v2.backtesting.runner import BacktestRunner
 from analysis_v2.backtesting.market_impact import (
     estimate_market_impact,
     estimate_market_impact_series,
@@ -139,9 +135,9 @@ from analysis_v2.backtesting.risk_drawdown import (
     portfolio_stop_loss_overlay,
 )
 from analysis_v2.backtesting.risk_position import (
+    inverse_vol_weights,
     kelly_criterion,
     risk_parity_position,
-    inverse_vol_weights,
     rolling_risk_parity_weights,
 )
 
@@ -159,21 +155,7 @@ from analysis_v2.backtesting.risk_volatility import (
     compute_volatility_from_prices,
     compute_volatility_summary,
 )
-
-# Runner types (unified backtest result types for BacktestRunner)
-from analysis_v2.backtesting.types import (
-    BacktestConfig,
-    BenchmarkComparison,
-    HoldingEntry,
-    HoldingSnapshot,
-    PeriodBreakdown,
-    QuantileSignalGenerator,
-    RollingMetrics,
-    TradeAnalysis,
-    TradeRecord,
-    UnifiedBacktestResult,
-)
-
+from analysis_v2.backtesting.runner import BacktestRunner
 from analysis_v2.backtesting.signal_loader import (
     SignalLoader,
     SignalLoaderWithFilter,
@@ -204,7 +186,12 @@ from analysis_v2.backtesting.statistical_tests import (
     calculate_significance,
     sensitivity_analysis,
 )
-
+from analysis_v2.backtesting.strategy_runner import (
+    ExecutionResult,
+    StrategyBacktest,
+    execute_weights,
+    run_strategy_backtest,
+)
 from analysis_v2.backtesting.structure_evolution import (
     StructureEvolution,
     calculate_hhi_time_series,
@@ -217,6 +204,20 @@ from analysis_v2.backtesting.trade_analyzer import (
     rebuild_round_trips,
 )
 
+# Runner types (unified backtest result types for BacktestRunner)
+from analysis_v2.backtesting.types import (
+    BacktestConfig,
+    BenchmarkComparison,
+    HoldingEntry,
+    HoldingSnapshot,
+    PeriodBreakdown,
+    QuantileSignalGenerator,
+    RollingMetrics,
+    TradeAnalysis,
+    TradeRecord,
+    UnifiedBacktestResult,
+)
+from analysis_v2.backtesting.unified_bt import run_backtest as run_unified_backtest
 from analysis_v2.backtesting.validation import BacktestValidator, ValidationError
 from analysis_v2.backtesting.walk_forward import (
     PurgedWalkForwardConfig,
@@ -228,14 +229,6 @@ from analysis_v2.backtesting.walk_forward import (
     walk_forward_backtest,
     walk_forward_validation_report,
 )
-
-# Factor timing (dynamic weighting)
-from analysis_v2.backtesting.factor_timing import (
-    combine_with_timing,
-    evaluate_timing_improvement,
-    momentum_aware_weights,
-    rolling_ic_weights,
-)
 from analysis_v2.backtesting.weights import (
     equal_weights,
     inverse_covariance_weights,
@@ -246,6 +239,10 @@ from analysis_v2.core.types import (
     BacktestResult,
     FactorQualitySummary,
     SharedAnalysisConfig,
+)
+from analysis_v2.indicators.price_limit import (
+    check_price_limit,
+    identify_stock_type,
 )
 
 __all__ = [
@@ -429,16 +426,16 @@ __all__ = [
 #
 # 注册的是类/函数本身而不是实例——Runner 要按调用方的 config 现场构造。
 # 执行核心留在本包，符合 CLAUDE.md 硬规则第 4 条与 ADR-0005：回测数学只有一处实现。
-from analysis_v2.core.backtest_hooks import (  # noqa: E402
+from analysis_v2.core.backtest_hooks import (
     CONFIG as _HOOK_CONFIG,
 )
-from analysis_v2.core.backtest_hooks import (  # noqa: E402
+from analysis_v2.core.backtest_hooks import (
     PURGED_WALK_FORWARD as _HOOK_PWF,
 )
-from analysis_v2.core.backtest_hooks import (  # noqa: E402
+from analysis_v2.core.backtest_hooks import (
     RUNNER as _HOOK_RUNNER,
 )
-from analysis_v2.core.backtest_hooks import (  # noqa: E402
+from analysis_v2.core.backtest_hooks import (
     BacktestHookRegistry as _HookRegistry,
 )
 

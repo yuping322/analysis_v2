@@ -5,9 +5,9 @@
 """
 
 import sys
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
-from collections import defaultdict
 
 # 添加项目路径
 PROJECT_ROOT = Path(__file__).parent.parent.parent

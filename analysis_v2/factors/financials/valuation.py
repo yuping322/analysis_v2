@@ -4,36 +4,15 @@
 from __future__ import annotations
 
 import logging
-from typing import ClassVar
 
 import numpy as np
 import pandas as pd
 
-from ...core.fin_cache import (
-    _col_cache,
-    _df_key,
-    _norm_balance_cache,
-    _norm_cashflow_cache,
-    _norm_income_cache,
-    _ttm_cache,
-)
-from ...core.utils import calc_ttm, safe_divide
-from ...data._error import API_EXCEPTIONS
-from ..base import FactorBase, FactorComputeError, FactorRegistry
-from ...core.fin_normalize import (
-    _NS,
-    _normalize_balance,
-    _normalize_cashflow,
-    _normalize_income,
-)
-
+from ...core.utils import safe_divide
+from ..base import FactorBase, FactorRegistry
 from ._utils import (
-    _ttm,
     _get_col,
-    _get_revenue,
     _get_total_shares,
-    _calc_yoy_growth,
-    _SerialComputeBatchMixin,
 )
 
 logger = logging.getLogger(__name__)
@@ -106,8 +85,8 @@ class PEGFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         ctx = get_or_create_ctx(
             _ctx,

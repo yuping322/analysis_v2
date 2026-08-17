@@ -18,8 +18,7 @@ import sys
 import warnings
 
 import json
-import sys
-import unittest.mock as mock
+from unittest import mock
 
 # 预置 backtest mock — 避免数据层死锁（必须在 import analysis_v2.* 之前）
 sys.modules.setdefault("analysis_v2.backtesting", mock.MagicMock())

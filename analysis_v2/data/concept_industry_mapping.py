@@ -23,8 +23,8 @@ def _get_manager():
     global _manager
     if _manager is None:
         from analysis_v2.core.config import CACHE_DIR
-        from analysis_v2.schemas import TABLES
         from analysis_v2.core.store import StoreManager
+        from analysis_v2.schemas import TABLES
 
         _manager = StoreManager(str(CACHE_DIR / "market_data"), table_registry=TABLES)
     return _manager
@@ -129,9 +129,9 @@ def get_industry_concepts(industry_name: str) -> list[str]:
 
 
 __all__ = [
-    "load_concept_industry_mapping",
+    "get_concept_industries",
     "get_concept_industry_map",
     "get_industry_concept_map",
-    "get_concept_industries",
     "get_industry_concepts",
+    "load_concept_industry_mapping",
 ]

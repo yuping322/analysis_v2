@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime
 import pathlib
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -20,9 +20,8 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from analysis_v2.core import FactorCache
-from analysis_v2.core.run_context import get_run_context, has_run_context
-
 from analysis_v2.core.console import err, out
+from analysis_v2.core.run_context import get_run_context, has_run_context
 
 logger = logging.getLogger(__name__)
 
@@ -669,12 +668,12 @@ def _bt(close, fp, tk=30, rb="monthly"):
 #  certify
 # ───────────────────────────────────────────────────────────────
 def _cmd_certify(args):
+    from analysis_v2.core import FactorCache
     from analysis_v2.strategies import (
         ALL_STRATEGIES,
         dump_strategy_oos_certificate,
         generate_strategy_oos_certificate,
     )
-    from analysis_v2.core import FactorCache
 
     name = args.name
     meta = ALL_STRATEGIES.get(name)

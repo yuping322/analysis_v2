@@ -16,15 +16,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-import numpy as np
 import pandas as pd
 
 from scripts.research.factor_discovery.eval_lib import (
-    CACHE, DEFAULT_START, DEFAULT_END,
-    EVAL,
-    build_industry_panel, build_returns_panel, build_universe_mask,
-    evaluate_factor, factor_correlation_vs_baselines, factor_panel_quality,
-    load_factor_panel, walk_forward_oos,
+    CACHE,
+    DEFAULT_END,
+    DEFAULT_START,
+    build_industry_panel,
+    build_returns_panel,
+    build_universe_mask,
+    evaluate_factor,
+    factor_correlation_vs_baselines,
+    factor_panel_quality,
+    load_factor_panel,
+    walk_forward_oos,
 )
 
 logger = logging.getLogger("factor_discovery_fast")

@@ -12,7 +12,12 @@
 """
 from __future__ import annotations
 
-import importlib.util, json, subprocess, sys, time, warnings
+import importlib.util
+import json
+import subprocess
+import sys
+import time
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,11 +26,14 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.backtesting.risk_drawdown import (
-    RiskParams, risk_overlay,
+    RiskParams,
+    risk_overlay,
 )
+
 # Direct path-based import to avoid package __init__ side effects.
 sys.path.insert(0, str(Path(__file__).parent))
-from _shared_backtest import position_turnover  # noqa: E402
+from _shared_backtest import position_turnover
+
 from analysis_v2.core import FactorCache
 
 warnings.filterwarnings("ignore")
@@ -39,8 +47,11 @@ OUT_ROOT = Path("data_cache/temp/research")
 RESEARCH_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "research" / "industry_rotation_research"
 sys.path.insert(0, str(Path(__file__).parent.parent / "docs" / "research" / "industry_rotation_research"))
 from industry_multi_factor_ic import (  # noqa: E402
-    compute_davol, compute_momentum_sharpe,
-    load_industry_daily_l1, load_prosperity_l1, zscore_cross_section,
+    compute_davol,
+    compute_momentum_sharpe,
+    load_industry_daily_l1,
+    load_prosperity_l1,
+    zscore_cross_section,
 )
 
 _v2_path = RESEARCH_DIR / "01_industry_rotation_v2.py"
@@ -186,11 +197,11 @@ def backtest_with_risk(
 
             n_stocks = len(new_pos)
             ew = 1.0 / n_stocks if n_stocks > 0 else 0.0
-            raw_w_series = pd.Series({s: ew for s in new_pos})
+            raw_w_series = pd.Series(dict.fromkeys(new_pos, ew))
             # Hold the OLD position for turnover calculation; update prev_pos for the next iteration.
             _old_prev_pos = prev_pos
             prev_pos = new_pos
-            prev_weights = {s: ew for s in new_pos}
+            prev_weights = dict.fromkeys(new_pos, ew)
 
             # ── Apply risk overlay on weights ──
             if any(layers):
@@ -217,7 +228,7 @@ def backtest_with_risk(
 
                 adj_weights = adj_w_series.to_dict()
             else:
-                adj_weights = {s: ew for s in new_pos}
+                adj_weights = dict.fromkeys(new_pos, ew)
                 current_position = 1.0
 
             turnover_sum += position_turnover(_old_prev_pos, new_pos)

@@ -22,7 +22,6 @@ import logging
 import time
 from collections import OrderedDict
 from pathlib import Path
-
 from typing import Literal, overload
 
 import numpy as np
@@ -30,12 +29,10 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from analysis_v2.core.data_quality_constants import (
-
     DEFAULT_PANELS_CACHE_MAXSIZE,
     MIN_SYMBOLS_PER_DATE,
     MIN_UNIQUE_RETURN_PER_DATE,
 )
-
 
 # 常用因子名别名 (不依赖 FactorRegistry, 避免循环导入)
 _FACTOR_ALIASES: dict[str, str] = {
@@ -1068,7 +1065,7 @@ class FactorCache:
             if overlap:
                 df = df.drop(columns=list(overlap))
             merged = merged.merge(df, on=["date", "symbol"], how="outer")
-        
+
         # After merging regular factor files, check consolidated_v3 for any
         # remaining unfound factors (e.g., aroon_*, bbic, cci_* etc.)
         if factors is not None:
@@ -1079,7 +1076,7 @@ class FactorCache:
                 if v3_df is not None:
                     merged = merged.merge(v3_df, on=["date", "symbol"], how="outer")
                     logger.debug("V3 merge: added %d missing cols from consolidated_v3", len(set(v3_df.columns) - {"date", "symbol"}))
-        
+
         return merged
 
     def _build_column_index(self, first_dir: Path) -> None:

@@ -290,7 +290,7 @@ def load_money_flow_panel(
 def load_industry_close_panel(
     _cache_dir: str,
     start_date: str,
-    end_date: str,  # noqa: ARG001
+    end_date: str,
 ) -> pd.DataFrame | None:
     """加载行业指数日线 → date×industry_code close panel（走 EventLive 实时拉）"""
 

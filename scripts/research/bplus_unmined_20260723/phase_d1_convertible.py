@@ -75,7 +75,7 @@ def rank_double_low(bonds: list[dict]) -> list[dict]:
 
 
 def evaluate_top20(ranked: list[dict], logger) -> dict:
-    _ = logger  # noqa: F841 — used in future expansion
+    _ = logger
     """Top-20 快照评分."""
     top20 = ranked[:20]
     if not top20:

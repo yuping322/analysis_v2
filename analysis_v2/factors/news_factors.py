@@ -69,7 +69,6 @@ class NewsSentimentTrendFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
         from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
 
         ctx = get_or_create_ctx(
@@ -178,7 +177,6 @@ class NewsBurstIntensityFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
         from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
 
         ctx = get_or_create_ctx(
@@ -360,7 +358,6 @@ class AnalystRatingChangeFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
         from analysis_v2.indicators.kernels.group_rolling import shift as _rshift
 
         ctx = get_or_create_ctx(
@@ -414,7 +411,6 @@ class AnalystAttentionFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
         from analysis_v2.indicators.kernels.group_rolling import rolling_sum as _rsum
 
         ctx = get_or_create_ctx(
@@ -700,7 +696,6 @@ class AnnouncementCountFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
         from analysis_v2.indicators.kernels.group_rolling import rolling_sum as _rsum
 
         ctx = get_or_create_ctx(

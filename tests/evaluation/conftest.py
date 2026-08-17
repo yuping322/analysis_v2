@@ -15,7 +15,7 @@ import pytest
 # walk_forward 子模块缓存进 sys.modules——后续的
 # `from analysis_v2.backtesting.walk_forward import X` 会直接命中缓存，不再
 # 依赖父包对象的 __path__ 解析，不受同会话里其他文件的 mock 顺序影响。
-import analysis_v2.backtesting.walk_forward  # noqa: F401
+import analysis_v2.backtesting.walk_forward
 
 
 def _make_panel(n_dates=100, n_symbols=50, seed=42):

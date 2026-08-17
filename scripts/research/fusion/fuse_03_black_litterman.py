@@ -14,11 +14,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.cli_output import header, print_table
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 logger = logging.getLogger(__name__)
 
@@ -275,7 +275,7 @@ def run() -> dict:
     )
     print_table(cmp, title="Black-Litterman vs 等权 Baseline")
 
-    avg_weights = {n: 0.0 for n in final_names}
+    avg_weights = dict.fromkeys(final_names, 0.0)
     for wh in weight_history:
         for n in final_names:
             avg_weights[n] += wh["weights"][n]

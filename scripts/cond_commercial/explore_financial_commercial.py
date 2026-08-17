@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
 from commercial_loader import get as c_get
 from commercial_loader import list_available as c_list_avail
-from slicers import build_all_slicers, CategoricalSlicer
+from slicers import CategoricalSlicer, build_all_slicers
 
 # ----- 商业数据有名字的财务质量因子 (从 catalog.csv 选 cov>=0.3) -----
 COMMERCIAL_FINANCIAL = [
@@ -281,7 +281,7 @@ def main():
         sig = sgrp["fdr_significant"].sum()
         print(f"  {sname:<20}: {sig}/{len(sgrp)} ({sig/len(sgrp)*100:.0f}%)")
 
-    print(f"\n=== 因子平均 |IC| (Top 10 by |IC|) ===")
+    print("\n=== 因子平均 |IC| (Top 10 by |IC|) ===")
     by_f = valid.groupby("factor")["ic_mean"].apply(lambda s: float(s.abs().mean())).sort_values(ascending=False).head(10)
     for f, v in by_f.items():
         print(f"  {f[:30]:<30}: |IC|={v:.4f}")

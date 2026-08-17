@@ -38,10 +38,10 @@ import pandas as pd
 warnings.filterwarnings("ignore")
 
 # scikit-learn
-from sklearn.linear_model import LogisticRegression
-from sklearn.svm import SVC
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -102,7 +102,7 @@ def load_index_constituents(index_code: str, at_date: str) -> list[str]:
     try:
         df = pd.read_parquet(best[1], columns=["index_code", "symbol"])
         return df[df["index_code"] == index_code]["symbol"].tolist()
-    except Exception:  # noqa: S112
+    except Exception:
         return []
 
 
@@ -135,7 +135,7 @@ def load_valuation_at(
         try:
             df = pd.read_parquet(parquet_path, columns=cols)
             return df[df["symbol"].isin(symbols)].set_index("symbol")
-        except Exception:  # noqa: S112
+        except Exception:
             return pd.DataFrame()
     # 如果没有精确匹配，找最近的
     best: tuple[int, str] | None = None
@@ -150,7 +150,7 @@ def load_valuation_at(
     try:
         df = pd.read_parquet(best[1], columns=cols)
         return df[df["symbol"].isin(symbols)].set_index("symbol")
-    except Exception:  # noqa: S112
+    except Exception:
         return pd.DataFrame()
 
 

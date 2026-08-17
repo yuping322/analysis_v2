@@ -42,7 +42,6 @@ NEEDS_WARMUP = {
     "corr_c10_vol60",
     "v34a_simple",
     "llr_low_corr_amt",
-    "corr_c10_amt20",
 }
 
 
@@ -136,25 +135,25 @@ def _compute_ref_factor(name: str, p: dict) -> pd.DataFrame:
         val = _cross_zscore(_negate(ts_corr_10)) + _cross_zscore(_negate(ts_amt_std_20))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "corr_c10_only":
+    if name == "corr_c10_only":
         val = _cross_zscore(_negate(ts_corr_10))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "corr_c10_vol60":
+    if name == "corr_c10_vol60":
         val = _cross_zscore(_negate(ts_corr_10)) + _cross_zscore(_negate(ts_vol_std_60))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "val_pb_amt_corr":
+    if name == "val_pb_amt_corr":
         val = (_cross_zscore(_negate(pb))
                + _cross_zscore(_negate(ts_amt_std_20))
                + _cross_zscore(_negate(ts_corr_10)))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "val_pb_corr_only":
+    if name == "val_pb_corr_only":
         val = _cross_zscore(_negate(pb)) + _cross_zscore(_negate(ts_corr_10))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "xa_qvix500_mom10_amt_corr":
+    if name == "xa_qvix500_mom10_amt_corr":
         ret_idx = ci.pct_change().fillna(0)
         rv20 = ret_idx.rolling(20).std(ddof=0) * np.sqrt(252)
         rv20 = rv20.reindex(close.index).ffill()
@@ -165,7 +164,7 @@ def _compute_ref_factor(name: str, p: dict) -> pd.DataFrame:
                + _cross_zscore(_negate(ts_corr_10)))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "llr_low_corr_amt":
+    if name == "llr_low_corr_amt":
         ts_mean_60 = close.T.rolling(60).mean().T
         ts_std_60 = close.T.rolling(60).std(ddof=0).T
         ts_z = (close - ts_mean_60) / ts_std_60.replace(0, np.nan)
@@ -174,7 +173,7 @@ def _compute_ref_factor(name: str, p: dict) -> pd.DataFrame:
                + _cross_zscore(_negate(ts_amt_std_20)))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "v34a_simple":
+    if name == "v34a_simple":
         ts_mean_60 = close.T.rolling(60).mean().T
         ts_std_60 = close.T.rolling(60).std(ddof=0).T
         narrow = ((high - low) / close).T.rolling(20).mean().T
@@ -222,26 +221,26 @@ def _compute_factorbase_formula(name: str, p: dict) -> pd.DataFrame:
                + _cross_zscore(_negate(ts_amt_std_20)))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "corr_c10_only":
+    if name == "corr_c10_only":
         val = _cross_zscore(_negate(ts_corr_10))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "corr_c10_vol60":
+    if name == "corr_c10_vol60":
         val = (_cross_zscore(_negate(ts_corr_10))
                + _cross_zscore(_negate(ts_vol_std_60)))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "val_pb_amt_corr":
+    if name == "val_pb_amt_corr":
         val = (_cross_zscore(_negate(pb))
                + _cross_zscore(_negate(ts_amt_std_20))
                + _cross_zscore(_negate(ts_corr_10)))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "val_pb_corr_only":
+    if name == "val_pb_corr_only":
         val = _cross_zscore(_negate(pb)) + _cross_zscore(_negate(ts_corr_10))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "xa_qvix500_mom10_amt_corr":
+    if name == "xa_qvix500_mom10_amt_corr":
         ret_idx = ci.pct_change().fillna(0)
         rv20 = ret_idx.rolling(20).std(ddof=0) * np.sqrt(252)
         rv20 = rv20.reindex(close.index).ffill()
@@ -252,7 +251,7 @@ def _compute_factorbase_formula(name: str, p: dict) -> pd.DataFrame:
                + _cross_zscore(_negate(ts_corr_10)))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "llr_low_corr_amt":
+    if name == "llr_low_corr_amt":
         ts_mean_60 = close.T.rolling(60).mean().T
         ts_std_60 = close.T.rolling(60).std(ddof=0).T
         ts_z = (close - ts_mean_60) / ts_std_60.replace(0, np.nan)
@@ -261,7 +260,7 @@ def _compute_factorbase_formula(name: str, p: dict) -> pd.DataFrame:
                + _cross_zscore(_negate(ts_amt_std_20)))
         return _cross_rank(val).fillna(0.5)
 
-    elif name == "v34a_simple":
+    if name == "v34a_simple":
         ts_mean_60 = close.T.rolling(60).mean().T
         ts_std_60 = close.T.rolling(60).std(ddof=0).T
         narrow = ((high - low) / close).T.rolling(20).mean().T

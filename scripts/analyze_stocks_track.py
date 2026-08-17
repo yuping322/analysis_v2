@@ -11,7 +11,6 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-import numpy as np
 
 PROJECT_ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(PROJECT_ROOT))

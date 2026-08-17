@@ -148,7 +148,7 @@ def rolling_portfolio(
             )
         else:
             n = len(factor_panels)
-            weights = {name: 1.0 / n for name in factor_panels}
+            weights = dict.fromkeys(factor_panels, 1.0 / n)
 
         for i in range(rb_idx, hold_end):
             dt = all_dates[i]

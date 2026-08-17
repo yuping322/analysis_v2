@@ -217,7 +217,7 @@ def test_jq_strategies_weights_valid():
                 missing.append(factor_name)
         if missing:
             bad_strategies.append(f"  {name}: {missing}")
-    
+
     if bad_strategies:
         logger.warning(
             "Strategies with unknown factor references (%d):\n%s",
@@ -437,7 +437,7 @@ def test_jq_single_stock(factor_name: str):
     for dep in deps:
         if dep in available:
             kwargs[dep] = available[dep]
-    
+
     # Skip if required panels are not available
     if not all(d in kwargs for d in deps if d):
         pytest.skip(f"Required deps {deps} not all available for single-stock test")

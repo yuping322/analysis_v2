@@ -26,6 +26,7 @@ Baseline 策略（复用 strategy_a 已有因子, CSI1000 子集）:
 from __future__ import annotations
 
 import warnings
+
 warnings.warn(
     "scripts/strategy_b/run_compare.py is deprecated. Use analysis_v2.ml.platform.components.strategy.comparison.compare_all instead.",
     DeprecationWarning,
@@ -34,10 +35,9 @@ warnings.warn(
 
 
 import json
-import sys
 import time
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -294,18 +294,18 @@ def main():
 
     t_global = time.time()
     print("=" * 90)
-    print(f"  Strategy B — 新因子策略 vs 现有 Baseline 对比回测")
+    print("  Strategy B — 新因子策略 vs 现有 Baseline 对比回测")
     print(f"  股票池: CSI1000 | 调仓: {args.rebalance} | Top-{args.top_k} | 成本: {args.cost}bp")
     print("=" * 90)
 
     # Load strategy_b factors (CSI1000)
-    print(f"\n[load] B factors ...", end=" ", flush=True)
+    print("\n[load] B factors ...", end=" ", flush=True)
     t0 = time.time()
     close_b, factors_b = load_factors_b()
     print(f"done ({time.time()-t0:.1f}s) {close_b.shape}")
 
     # Load strategy_a baseline factors, restricted to CSI1000
-    print(f"[load] A baseline factors ...", end=" ", flush=True)
+    print("[load] A baseline factors ...", end=" ", flush=True)
     t0 = time.time()
     close_a, factors_a = load_factors_a(list(close_b.columns))
     print(f"done ({time.time()-t0:.1f}s) {close_a.shape}")
@@ -314,13 +314,13 @@ def main():
     close = close_b.sort_index()
 
     # ── Run new strategies ──
-    print(f"\n>>> New Factor Strategies (CSI1000) <<<")
+    print("\n>>> New Factor Strategies (CSI1000) <<<")
     results_new = backtest_all(close, factors_b, STRAT_NEW,
                                rebalance=args.rebalance, top_k=args.top_k, cost_bp=args.cost)
     print_summary(results_new, STRAT_NEW, "新因子策略 — CSI1000")
 
     # ── Run baseline strategies ──
-    print(f"\n>>> Baseline Strategies (CSI1000 subset) <<<")
+    print("\n>>> Baseline Strategies (CSI1000 subset) <<<")
     results_baseline = backtest_all(close, factors_a, STRAT_BASELINE,
                                     rebalance=args.rebalance, top_k=args.top_k, cost_bp=args.cost)
     print_summary(results_baseline, STRAT_BASELINE, "Baseline 策略 — CSI1000")

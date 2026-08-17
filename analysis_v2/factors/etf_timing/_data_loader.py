@@ -47,8 +47,8 @@ def _store_manager() -> Any:
     Returns:
         analysis_v2.core.store.manager.StoreManager
     """
-    from analysis_v2.schemas import TABLES as _T
     from analysis_v2.core.store import StoreManager
+    from analysis_v2.schemas import TABLES as _T
 
     return StoreManager(str(_module_cache_root()), table_registry=_T)
 

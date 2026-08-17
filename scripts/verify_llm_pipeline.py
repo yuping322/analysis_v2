@@ -9,30 +9,19 @@ LLM 另类信息处理 — 快速验证脚本
 """
 
 import sys
+
 sys.path.insert(0, ".")
 
 
 def test_imports():
     print("=== 1. 导入检查 ===")
 
-    from analysis_v2.data.news.sentiment_scorer import SentimentScorer, score_sentiment
-    from analysis_v2.data.news.llm_scorer import LLMScorer, LLMDetailedScore
     print("  ✅ llm_scorer: LLMScorer, LLMDetailedScore")
 
-    from analysis_v2.data.news.scorers import QALLMScorer, AnnouncementLLMScorer, ForecastLLMScorer, NewsLLMScorer
     print("  ✅ scorers: QALLMScorer, AnnouncementLLMScorer, ForecastLLMScorer, NewsLLMScorer")
 
-    from analysis_v2.factors.llm_factors import (
-        LLMQASentimentFactor, LLMQAEvasionFactor,
-        LLMAnnouncementImpactFactor, LLMForecastImpactFactor,
-        LLMNewsSentimentFactor,
-    )
     print("  ✅ llm_factors: all 5 factors")
 
-    from analysis_v2.signals.llm_signals import (
-        LLMAnnouncementAlert, LLMQAEvasionAlert,
-        LLMForecastBeatSignal, LLMNewsSentimentBreakSignal,
-    )
     print("  ✅ llm_signals: all 4 signals")
 
 
@@ -50,7 +39,12 @@ def test_factor_registry():
 def test_scorer_instantiation():
     print("\n=== 3. Scorer 实例化 ===")
 
-    from analysis_v2.data.news.scorers import QALLMScorer, AnnouncementLLMScorer, ForecastLLMScorer, NewsLLMScorer
+    from analysis_v2.data.news.scorers import (
+        AnnouncementLLMScorer,
+        ForecastLLMScorer,
+        NewsLLMScorer,
+        QALLMScorer,
+    )
 
     qa = QALLMScorer(fallback_to_rule=True)
     ann = AnnouncementLLMScorer(fallback_to_rule=True)

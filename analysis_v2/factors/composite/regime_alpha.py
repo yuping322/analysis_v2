@@ -17,12 +17,12 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.factor_cache import FactorCache
+from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.indicators.regime import (
+    Regime,
     RegimeConfig,
     classify_regime,
-    Regime,
 )
-from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 

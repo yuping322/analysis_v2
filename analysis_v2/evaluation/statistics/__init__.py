@@ -38,6 +38,7 @@ from ._types import (
     RollingMonitorResult,
     StabilityResult,
 )
+
 # ── 审计（见 audit/ 子包） ─────────────────────────────────────
 from .audit import (
     BatchAuditResult,
@@ -76,9 +77,6 @@ from .factor_quality import (
     run_multi_date_comparison,
 )
 
-# ── 显著性（见 significance/ 子包） ───────────────────────────
-from .significance import FDRController
-
 # ── IC / 相关性 / 正交性（见 ic/ 子包） ───────────────────────
 from .ic import (
     FactorCorrelationResult,
@@ -98,6 +96,10 @@ from .ic import (
 )
 from .monitoring import FactorMonitor
 
+# ── 统计引擎 ────────────────────────────────────────────────
+from .quality_gate import QualityGate, quantize_factor
+from .registry import FactorRegistry
+
 # ── 稳健性（见 robustness/ 子包） ─────────────────────────────
 from .robustness import (
     AdversarialValidator,
@@ -105,10 +107,6 @@ from .robustness import (
     OverfittingDetector,
     compute_pbo,
 )
-
-# ── 统计引擎 ────────────────────────────────────────────────
-from .quality_gate import QualityGate, quantize_factor
-from .registry import FactorRegistry
 
 # ── 打分 / 归类（见 scoring/ 子包） ────────────────────────────
 from .scoring import (
@@ -127,5 +125,8 @@ from .scoring import (
     rank_factors,
     validate_family_map,
 )
+
+# ── 显著性（见 significance/ 子包） ───────────────────────────
+from .significance import FDRController
 
 __all__ = [k for k in dir() if not k.startswith("_")]

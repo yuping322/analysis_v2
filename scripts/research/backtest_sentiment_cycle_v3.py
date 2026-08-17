@@ -25,7 +25,7 @@ import os
 import sys
 import time
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import duckdb
@@ -336,7 +336,7 @@ def main() -> None:
     # 打印
     print()
     print("=" * 130)
-    print(f"  S2+S1 真实可执行打板策略对比 (按 Sharpe 排序)")
+    print("  S2+S1 真实可执行打板策略对比 (按 Sharpe 排序)")
     print("=" * 130)
     print(f"  {'Label':<35} {'年化%':>7} {'Sharpe':>7} {'MDD%':>6} {'Win%':>5} "
           f"{'日均仓':>7} {'日均只':>6} {'买入失败%':>9} {'总收益%':>11}")
@@ -373,9 +373,9 @@ def main() -> None:
         "top_by_sharpe": [r.__dict__ for r in results[:10]],
         "all_configs": [r.__dict__ for r in results],
         "meta": {
-            "n_lup_rows": int(len(lup)),
+            "n_lup_rows": len(lup),
             "n_days_lup": int(lup["d"].nunique()),
-            "n_merged": int(len(merged)),
+            "n_merged": len(merged),
             "date_range": [str(lup["d"].min().date()), str(lup["d"].max().date())],
             "costs": {
                 "buy_cost": 0.0013,

@@ -12,33 +12,33 @@ import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
 logger = logging.getLogger("monthly_trend")
 
 from analysis_v2.ml.platform.components.strategy.strategy_registry import ALL_STRATEGIES
+
 from analysis_v2.ml.platform.components.strategy.comparison import compare_all
 
 # Top 16 strategies to track
 TRACK_STRATEGIES = [
     "rolling_ic_fusion_v4",        # T1 stable
-    "m6_positive_alpha",           
-    "quantgpt_v13_prime_csi1000",  
-    "quantgpt_v3_real_csi1000",    
-    "pure_moneyflow_csi500",       
-    "f7_f15_resonance",            
-    "wq_three_factors",            
-    "S2_GrowthFlow",               
-    "pure_momentum_csi500",        
-    "pure_52w_high_csi500",        
-    "month_end_effect",            
-    "S1_YoyOnly",                  
-    "P4_BestV5",                   
-    "P6_SecondSalaryV1",           
-    "H2_ProdTop5_Mom60_Rev1y",     
-    "C7_Adaptive",                 
+    "m6_positive_alpha",
+    "quantgpt_v13_prime_csi1000",
+    "quantgpt_v3_real_csi1000",
+    "pure_moneyflow_csi500",
+    "f7_f15_resonance",
+    "wq_three_factors",
+    "S2_GrowthFlow",
+    "pure_momentum_csi500",
+    "pure_52w_high_csi500",
+    "month_end_effect",
+    "S1_YoyOnly",
+    "P4_BestV5",
+    "P6_SecondSalaryV1",
+    "H2_ProdTop5_Mom60_Rev1y",
+    "C7_Adaptive",
 ]
 
 # Monthly periods: 2024-01 through 2026-06
@@ -83,9 +83,14 @@ AGGREGATE_PERIODS = [
 ]
 
 
-from analysis_v2.ml.platform.components.factors.jq_factors import compute_jq_factor_panels
-from analysis_v2.ml.platform.components.factors.baseline_factors import compute_baseline_factor_panels
+from analysis_v2.ml.platform.components.factors.baseline_factors import (
+    compute_baseline_factor_panels,
+)
+from analysis_v2.ml.platform.components.factors.jq_factors import (
+    compute_jq_factor_panels,
+)
 from analysis_v2.ml.platform.data.data_adapter import compute_all_factors_b
+
 
 def load_market_data(start: str, end: str) -> dict:
     """Load data using the same pipeline as compare_all_strategies.py."""
@@ -99,7 +104,7 @@ def load_market_data(start: str, end: str) -> dict:
 def main():
     start, end = "2024-01-01", "2026-06-30"
     panels = load_market_data(start, end)
-    
+
     logger.info("Computing factors...")
     t0 = time.time()
     jq_factors = compute_jq_factor_panels(panels)
@@ -109,13 +114,13 @@ def main():
     factor_panels.update(sb_factors)
     factor_panels.update(bl_factors)
     logger.info("Factors: %d panels in %.1fs", len(factor_panels), time.time() - t0)
-    
+
     close = panels["close"]
-    
+
     # Filter strategies to just our tracked ones
     strategies = {k: ALL_STRATEGIES[k] for k in TRACK_STRATEGIES if k in ALL_STRATEGIES}
     logger.info("Running %d tracked strategies...", len(strategies))
-    
+
     # Step 1: Monthly runs
     logger.info("Phase 1: Monthly periods (%d months)...", len(MONTHLY_PERIODS))
     t0 = time.time()
@@ -129,7 +134,7 @@ def main():
         cost_bp=0.8,
     )
     logger.info("Monthly runs: %.1fs", time.time() - t0)
-    
+
     # Step 2: Aggregate periods
     logger.info("Phase 2: Aggregate periods...")
     agg_results = compare_all(
@@ -141,7 +146,7 @@ def main():
         top_k=30,
         cost_bp=0.8,
     )
-    
+
     # Combine
     combined = {}
     for sname in TRACK_STRATEGIES:
@@ -152,15 +157,15 @@ def main():
         # Aggregate
         if sname in agg_results:
             combined[sname]["aggregate"] = agg_results[sname]
-    
+
     # Build report
     out_dir = Path("data_cache/temp/research/strategy_monthly_trend")
     out_dir.mkdir(parents=True, exist_ok=True)
-    
+
     # Full results
     with open(out_dir / "full_results.json", "w") as f:
         json.dump(combined, f, default=str, indent=2)
-    
+
     # Monthly returns matrix: strategy × month → return
     monthly_matrix = {}
     for sname, data in combined.items():
@@ -169,12 +174,12 @@ def main():
         for plabel, reb_dict in monthly_dict.items():
             for reb, metrics in reb_dict.items():
                 monthly_matrix[sname][plabel] = metrics.get("total_return", 0.0)
-    
+
     df = pd.DataFrame(monthly_matrix).T  # strategy as rows, months as columns
     df = df.fillna(0.0)
     df.to_parquet(out_dir / "monthly_returns.parquet")
     df.to_csv(out_dir / "monthly_returns.csv")
-    
+
     # Aggregate results
     agg_rows = []
     for sname, data in combined.items():
@@ -190,12 +195,12 @@ def main():
     agg_df = pd.DataFrame(agg_rows)
     agg_df.to_parquet(out_dir / "aggregate.parquet")
     agg_df.to_csv(out_dir / "aggregate.csv")
-    
+
     # Trend analysis
     print("\n" + "=" * 80)
     print("月度收益趋势分析")
     print("=" * 80)
-    
+
     # For each strategy: look at 2024 H2 vs 2025 H2 vs 2026 H1 progression
     # 2024 months: col index 0-11, 2025: 12-23, 2026: 24-29
     if len(df.columns) >= 30:
@@ -209,14 +214,14 @@ def main():
         period_df = pd.DataFrame(periods)
         period_df["trend"] = period_df.apply(
             lambda r: "↑ 越来越好" if (
-                r["2024H2"] > r["2024H1"] and 
+                r["2024H2"] > r["2024H1"] and
                 r["2025H1"] > r["2024H2"]
             ) else "↗ 缓慢改善" if (
                 r["2025H1"] > r["2024H2"]
             ) else "↘ 缓慢衰退" if (
                 r["2025H1"] < r["2024H2"]
             ) else "↓ 越来越差" if (
-                r["2025H1"] < r["2024H2"] and 
+                r["2025H1"] < r["2024H2"] and
                 r["2025H2"] < r["2025H1"]
             ) else "∼ 震荡", axis=1
         )
@@ -226,23 +231,23 @@ def main():
         period_df["月胜率_2026H1"] = (df.iloc[:, 24:30] > 0).sum(axis=1) / 6
         period_df["近3月趋势"] = df.iloc[:, 27:30].mean(axis=1) - df.iloc[:, 24:27].mean(axis=1)
         period_df["趋势判断"] = period_df["近3月趋势"].apply(
-            lambda x: "🚀 加速" if x > 0.03 else 
+            lambda x: "🚀 加速" if x > 0.03 else
                       "📈 微升" if x > 0.005 else
                       "📉 微降" if x > -0.03 else
                       "💀 恶化"
         )
-        
+
         # Sort by 2026H1 monthly average return
         period_df = period_df.sort_values("近3月趋势", ascending=False)
-        
+
         print("\n策略排名（按最近趋势强度）:\n")
         print(f"{'#':<4s} {'策略':<32s} {'2024H1':>8s} {'2024H2':>8s} {'2025H1':>8s} {'2025H2':>8s} {'2026H1':>8s} {'趋势':>6s} {'近3月':>8s}")
         print("-" * 88)
         for i, (sname, row) in enumerate(period_df.iterrows()):
             print(f"{i+1:<4d} {sname:<32s} {row['2024H1']*100:>+7.2f}% {row['2024H2']*100:>+7.2f}% {row['2025H1']*100:>+7.2f}% {row['2025H2']*100:>+7.2f}% {row['2026H1']*100:>+7.2f}% {row['trend']:>6s} {row['近3月趋势']*100:>+7.2f}%")
-        
+
         period_df.to_csv(out_dir / "trend_analysis.csv")
-    
+
     # Year-over-year progression
     print("\n\n年度月均收益对比:\n")
     yearly = {}
@@ -260,7 +265,7 @@ def main():
     print("-" * 62)
     for sname, row in yearly_df.iterrows():
         print(f"{sname:<32s} {row['2024']*100:>+7.2f}% {row['2025']*100:>+7.2f}% {row['2026H1']*100:>+7.2f}% {row['年度趋势']:>4s}")
-    
+
     print(f"\n\nFull output: {out_dir}/")
     return 0
 

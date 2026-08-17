@@ -56,9 +56,9 @@ __all__ = [
     "OOSDeployGateResult",
     "RiskPipeline",
     "StrategyCertificateConfig",
-    "dump_strategy_oos_certificate",
-    "generate_strategy_oos_certificate",
     "ThresholdCashAllocator",
     "apply_cash_to_weights",
+    "dump_strategy_oos_certificate",
     "enforce_min_holdings",
+    "generate_strategy_oos_certificate",
 ]

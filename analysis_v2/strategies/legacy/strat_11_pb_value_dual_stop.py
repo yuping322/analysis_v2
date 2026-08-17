@@ -4,17 +4,19 @@ Migrated from testlixingren/strategies/smallcap_defense/smallcap_defense_v3.py.
 """
 
 from __future__ import annotations
+
 import logging
-from typing import Any
+
 import pandas as pd
+
 from analysis_v2.strategies.base import BaseStrategy
 from analysis_v2.strategies.legacy.strat_12_breadth_gated_position import (
-    small_cap_value_universe,
-    value_score,
-    DEFAULT_MIN_CAP,
     DEFAULT_MAX_CAP,
     DEFAULT_MAX_PB,
     DEFAULT_MAX_PE,
+    DEFAULT_MIN_CAP,
+    small_cap_value_universe,
+    value_score,
 )
 
 logger = logging.getLogger(__name__)

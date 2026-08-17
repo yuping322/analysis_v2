@@ -41,10 +41,10 @@ logging.basicConfig(
 # 这保证复用 framework 的缓存、数据加载、评估设施
 
 from analysis_v2.api import (
-    load_factors,
     factor_availability,
-    list_presets,
     list_dimensions,
+    list_presets,
+    load_factors,
     load_market_data,
     quick_eval,
 )

@@ -443,7 +443,7 @@ def main():
     if sparse_below_30:
         print(f"Warning: {len(sparse_below_30)} window_mismatch factors have <30 dates in scan; "
               f"they will fail the date threshold check in run_one_factor()", flush=True)
-        print(f"  Use --min-dates N to filter or accept the FAIL results", flush=True)
+        print("  Use --min-dates N to filter or accept the FAIL results", flush=True)
 
     if args.dry_run:
         print("\n[Dry-run mode] No factors will be processed.", flush=True)

@@ -47,8 +47,9 @@ CASH_SYMBOL = "511880.SH"
 
 def load_etf_ohlcv(pool: list[str], start: str, end: str) -> dict[str, pd.DataFrame]:
     """Load OHLCV for each ETF via AutoDataSource."""
-    from analysis_v2.data.context import DataSourceContext
     import time
+
+    from analysis_v2.data.context import DataSourceContext
     src = DataSourceContext.get_data_source()
     result = {}
     for sym in pool:
@@ -313,8 +314,7 @@ def run_backtest(
             daily_ret += ret / n_pos
 
             # Trailing stop logic
-            if cur_px > p["peak_price"]:
-                p["peak_price"] = cur_px
+            p["peak_price"] = max(p["peak_price"], cur_px)
             gain_from_entry = (p["peak_price"] / p["entry_price"]) - 1
             if gain_from_entry >= trailing_stop_activate:
                 p["stop_active"] = True

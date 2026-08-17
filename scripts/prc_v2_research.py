@@ -13,10 +13,14 @@ Usage:
   .venv/bin/python scripts/prc_v2_research.py
 """
 
-import pandas as pd
-import numpy as np
-import warnings, os, time, json, sys
+import json
+import sys
+import time
+import warnings
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 warnings.filterwarnings("ignore")
 
@@ -352,21 +356,19 @@ def run_bt(dates, fp, close_lk, date_grps, factor_cols,
                 # Continuous: 1.0 - P_TD - 0.5*P_HV, clamped [0, 1]
                 target = 1.0 - p["P_TD"] - 0.5 * p["P_HV"]
                 target = max(0.0, min(1.0, target))
-            else:
-                if p["P_TD"] > td_th:
-                    target = 0.0
-                elif p["P_HV"] > hv_th:
-                    target = 0.5
-                else:
-                    target = 1.0
-        else:
-            # Reactive: use actual regime (lag 0 — slight lookahead)
-            if regime == "TRENDING_DOWN":
+            elif p["P_TD"] > td_th:
                 target = 0.0
-            elif regime == "HIGH_VOL":
+            elif p["P_HV"] > hv_th:
                 target = 0.5
             else:
                 target = 1.0
+        # Reactive: use actual regime (lag 0 — slight lookahead)
+        elif regime == "TRENDING_DOWN":
+            target = 0.0
+        elif regime == "HIGH_VOL":
+            target = 0.5
+        else:
+            target = 1.0
 
         # Sentiment overlay
         if sent_exp:
@@ -431,8 +433,7 @@ def run_bt(dates, fp, close_lk, date_grps, factor_cols,
                 elif p["P_HV"] > hv_th:
                     new_exp = min(new_exp, 0.5)
             # Only reduce exposure mid-cycle (increase only on rebalance)
-            if new_exp < cur_exp:
-                cur_exp = new_exp
+            cur_exp = min(cur_exp, new_exp)
 
         rows.append({
             "date": date, "regime": regime, "sent_regime": sent_r,
@@ -650,9 +651,9 @@ def main():
 
     # Report
     baseline_row = oos_only[oos_only["scenario"] == "A_baseline_OOS"]
-    lines = [f"# PRC v2 Research — Enhanced Regime Prediction & Exposure\n",
+    lines = ["# PRC v2 Research — Enhanced Regime Prediction & Exposure\n",
              f"**{pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}** | {time.time()-t0:.0f}s\n",
-             f"\n## 摘要\n"]
+             "\n## 摘要\n"]
 
     # Add key comparison
     if len(baseline_row) > 0:
@@ -664,8 +665,8 @@ def main():
                     f"回撤={r['max_dd']*100:.1f}%, 干预={r['intervention_pct']*100:.0f}%\n")
             lines.append(line)
 
-    lines.append(f"\n## OOS 全量\n\n")
-    lines.append(f"| Scenario | Sharpe | ΔSharpe | AnnRet% | MaxDD% | Calmar | Intervention% | WinRate |\n")
+    lines.append("\n## OOS 全量\n\n")
+    lines.append("| Scenario | Sharpe | ΔSharpe | AnnRet% | MaxDD% | Calmar | Intervention% | WinRate |\n")
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|\n")
     for _, r in oos_only.iterrows():
         delta = (r["sharpe"] - bs) if len(baseline_row) > 0 else 0

@@ -36,7 +36,9 @@ def run(args: argparse.Namespace) -> int:
 
     t0 = time.time()
 
-    from analysis_v2.evaluation.reporting.market_assessment.run_all import run as run_all
+    from analysis_v2.evaluation.reporting.market_assessment.run_all import (
+        run as run_all,
+    )
 
     result = run_all(
         preset=preset,

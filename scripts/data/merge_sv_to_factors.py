@@ -12,12 +12,10 @@ from __future__ import annotations
 import argparse
 import logging
 import shutil
-import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -107,7 +105,7 @@ def merge_one_date(date_str: str, dry_run: bool = False):
         # Map columns and update NaN cells only
         sv_indexed = sv.set_index("symbol")
         ff_indexed = ff_df.set_index("symbol")
-        
+
         n_updated = 0
         for sv_col, ff_col in COL_MAP.items():
             if sv_col not in sv_indexed.columns or ff_col not in ff_indexed.columns:
@@ -130,7 +128,7 @@ def merge_one_date(date_str: str, dry_run: bool = False):
         # Write back
         ff_df = ff_indexed.reset_index()
         # Keep original column order
-        
+
         if dry_run:
             return (date_str, n_updated, f"would update {n_updated} cells")
 

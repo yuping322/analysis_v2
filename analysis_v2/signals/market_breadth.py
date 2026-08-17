@@ -647,12 +647,12 @@ class TRINSignal(SignalBase):
 
 __all__ = [
     "AdvanceDeclineSignal",
+    "IndustryNewHighLowSignal",
     "MarketBreadthThrust",
     "McClellanOscSignal",
     "NewHighLowRatioSignal",
     "StocksAboveMASignal",
     "TRINSignal",
-    "IndustryNewHighLowSignal",
 ]
 
 

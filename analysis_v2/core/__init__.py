@@ -58,14 +58,10 @@ from .strategy_config import StrategyConfig
 
 # 数据结构
 from .types import (
-    # 类型别名（原在 data.abstract_data_source）
-    AdjustType,
-    FinancialTable,
-    IndustryLevel,
-    MinuteFreq,
-    ReportPeriod,
     # 原 types 导出
     OHLCV,
+    # 类型别名（原在 data.abstract_data_source）
+    AdjustType,
     BacktestEngine,
     # Integration types (formerly types_integration)
     BacktestResult,
@@ -79,15 +75,19 @@ from .types import (
     FactorMiner,
     FactorQualitySummary,
     FactorValue,
+    FinancialTable,
     FormulaCompiler,
     GenerationResult,
     IndicatorResult,
+    IndustryLevel,
     MiningResult,
+    MinuteFreq,
     MonitorProtocol,
     Position,
     PositionRule,
     PositionUpdate,
     QuoteEvent,
+    ReportPeriod,
     ResonanceResult,
     ScanResult,
     SharedAnalysisConfig,

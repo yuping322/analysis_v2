@@ -7,7 +7,7 @@ schema 定义，并在 TABLES 注册表中注册，确保 analysis_v2 写盘链�
 
 from __future__ import annotations
 
-from analysis_v2.schemas.base import CacheTable, TABLES
+from analysis_v2.schemas.base import TABLES, CacheTable
 
 # ── CONVERT_BOND_UNIVERSE ─────────────────────────────────────────
 CONVERT_BOND_UNIVERSE = CacheTable(
@@ -112,8 +112,8 @@ for _tbl in (
         TABLES.register(_tbl)
 
 __all__ = [
-    "CONVERT_BOND_UNIVERSE",
     "CONVERT_BOND_DAILY",
-    "CONVERT_BOND_TERMS",
     "CONVERT_BOND_DERIVED",
+    "CONVERT_BOND_TERMS",
+    "CONVERT_BOND_UNIVERSE",
 ]

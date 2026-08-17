@@ -38,9 +38,9 @@ from pathlib import Path
 from typing import Any
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -64,7 +64,8 @@ def _run_id() -> str:
 
 def load_stock_data() -> pd.DataFrame:
     """加载 stock_daily 数据，使用 duckdb 处理异构 schema。"""
-    import duckdb, glob
+
+    import duckdb
 
     logger.info("Loading stock_daily parquet...")
     t0 = time.time()
@@ -542,7 +543,7 @@ def chart_summary_dashboard(daily: pd.DataFrame, results: dict, output_dir: Path
     ax.plot(recent["date"], recent["prem"], linewidth=0.8, color="blue", alpha=0.7)
     ax.plot(recent["date"], recent["prem_ma10"], linewidth=1.5, color="red")
     ax.axhline(y=0, color="gray", linestyle="--", alpha=0.5)
-    ax.set_title(f"Premium (Last 200 days)")
+    ax.set_title("Premium (Last 200 days)")
     ax.set_ylabel("%")
     ax.grid(alpha=0.3)
     ax.tick_params(axis="x", rotation=45)
@@ -687,7 +688,7 @@ def main() -> int:
     charts_dir = output_dir / "charts"
     charts_dir.mkdir(parents=True, exist_ok=True)
 
-    logger.info(f"=== Sentiment Cycle Refined Experiment ===")
+    logger.info("=== Sentiment Cycle Refined Experiment ===")
     logger.info(f"Run ID: {run_id}")
     logger.info(f"Output: {output_dir}")
 
@@ -856,8 +857,8 @@ def main() -> int:
     report_lines.append("# 情绪周期方案 — 精炼验证报告")
     report_lines.append(f"\n> 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     report_lines.append(f"> Run ID: {run_id}")
-    report_lines.append(f"\n## 数据概览")
-    report_lines.append(f"- 数据源: stock_daily（涨停检测: change_pct ≥ 9.4%）")
+    report_lines.append("\n## 数据概览")
+    report_lines.append("- 数据源: stock_daily（涨停检测: change_pct ≥ 9.4%）")
     report_lines.append(f"- 交易日数: {len(daily)}")
     report_lines.append(f"- 日期范围: {daily['date'].min().date()} ~ {daily['date'].max().date()}")
     report_lines.append(f"- 日均涨停数: {daily['n_up'].mean():.0f}")
@@ -923,14 +924,14 @@ def main() -> int:
     report_lines.append(f"| S2 封板质量 | {'⚠️' if s2.get('pass') else '❌'} | 方向反转需注意 |")
 
     n_pass = sum(1 for v in verdicts.values() if v)
-    report_lines.append(f"\n### 结论")
+    report_lines.append("\n### 结论")
     report_lines.append(f"- **通过率: {n_pass}/6**")
     report_lines.append(f"- 溢价率存在 weak 但统计显著的动量 (Lag-1 r≈{h1_lag1_r:.3f}, p={h1_lag1_p:.6f})")
     report_lines.append(f"- 溢价率→涨停数的预测力中等偏强 (r≈{h2_r:.2f}) → 自反博弈链第二环确认")
-    report_lines.append(f"- Regime条件化后溢价动量显著增强 → 情绪周期状态机框架有效")
-    report_lines.append(f"- S2 封板质量方向反转 → 弱封>强封, 需gap调整")
+    report_lines.append("- Regime条件化后溢价动量显著增强 → 情绪周期状态机框架有效")
+    report_lines.append("- S2 封板质量方向反转 → 弱封>强封, 需gap调整")
 
-    report_lines.append(f"\n### 实战建议")
+    report_lines.append("\n### 实战建议")
     report_lines.append("1. **Regime状态机作为风险管控工具** — ICE时全面回避，WARMING时积极")
     report_lines.append(f"2. **S1 Q4-Q5做多 (日频信号)** — 溢价率分档多空 spread {h1.get('lag_1', {}).get('pearson_r', '?')*100:.2f}%")
     report_lines.append("3. **S2 反向下注** — 强封(高封板质量)次日实际表现更差，弱封可能更好")

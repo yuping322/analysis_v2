@@ -292,7 +292,7 @@ def main():
     args = parser.parse_args()
 
     from analysis_v2.core.config import TEMP_EVALUATION_DIR
-    from analysis_v2.core.run_context import init_run_context, has_run_context
+    from analysis_v2.core.run_context import has_run_context, init_run_context
 
     if not has_run_context():
         init_run_context(domain="eval", command="event_factors")

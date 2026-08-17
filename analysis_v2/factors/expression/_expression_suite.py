@@ -8,7 +8,6 @@ Usage:
 from __future__ import annotations
 
 import ast
-import os
 from typing import Any
 
 import numpy as np
@@ -256,7 +255,7 @@ def _extract_field_names(expr: str) -> set[str]:
                                 "ema", "rsi", "macd", "skew", "autocorr",
                                 "obv", "industry", "adv20", "adv60", "adv120",
                                 "boll_upper", "boll_lower", "boll_mid",
-                                "sma", "ema", "atr"}:
+                                "sma", "atr"}:
                 fields.add(name)
     # Filter out function names
     func_names = {"ts_mean", "ts_std", "ts_max", "ts_min", "ts_sum",

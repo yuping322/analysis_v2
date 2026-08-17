@@ -11,20 +11,24 @@ Step 2: 短期运行测试
   - 记录成功/失败原因
 """
 from __future__ import annotations
-import sys, time
+
+import sys
+import time
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
-import numpy as np
 import pandas as pd
+
 pd.set_option('display.max_columns', None)
 pd.set_option('display.max_rows', 200)
 pd.set_option('display.width', 220)
 
-from analysis_v2.core import FactorCache
 from slicers import build_all_slicers
+
+from analysis_v2.core import FactorCache
 
 cache = FactorCache()
 start, end = "2024-01-01", "2026-07-01"
@@ -110,7 +114,6 @@ for f in sampled_factors:
 results["sample_coverage"] = sample_coverage
 
 # 识别 1281 中哪些跑过了 v1/v2
-from analysis_v2.core.config import FACTOR_CACHE_DIR
 v1_factors = set(pd.read_csv(ROOT / "scripts/cond_ic/output/robust_score_v1.csv")["factor"])
 v2_factors = set(pd.read_csv(ROOT / "scripts/cond_ic/output/robust_score_v2_full.csv")["factor"])
 not_run = all_available - v1_factors - v2_factors
@@ -211,7 +214,6 @@ for sname, slicer in slicers.items():
         slicer_masks[sname] = masks
 
 # 对每个因子做 IC 扫描
-from explorer import run_conditional_scan
 perf_records = []
 for f in test_factors:
     t0 = time.time()
@@ -231,12 +233,12 @@ for f in test_factors:
             print(f"  {f:<35s}: [FAIL] empty")
             perf_records.append({"factor": f, "status": "EMPTY", "time": time.time()-t0})
             continue
-        
+
         # 全局 IC
         from explorer import compute_ic_series_on_mask, summarize_ic
         ic_arr, nd = compute_ic_series_on_mask(panel, returns, None)
         summary = summarize_ic(ic_arr)
-        
+
         print(f"  {f:<35s}: IC={summary['mean']:.4f} IR={summary['ir']:.2f} n={summary['n']} [{time.time()-t0:.1f}s]")
         perf_records.append({
             "factor": f, "status": "OK", "time": time.time()-t0,

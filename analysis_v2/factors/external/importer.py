@@ -5,7 +5,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..base import ExpressionFactor, FactorRegistry
+from ..base import FactorRegistry
 from .panel_factor import PanelExpressionFactor
 from .stored_factor import StoredValueFactor
 
@@ -127,7 +127,7 @@ def _load_json(path: str) -> dict[str, Any]:
     import os
     if not os.path.exists(path):
         raise FileNotFoundError(f"File not found: {path}")
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 

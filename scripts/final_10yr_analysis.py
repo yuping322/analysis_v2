@@ -151,7 +151,7 @@ def run_significance(daily: pd.DataFrame) -> tuple:
               f"{r['正比例']:>7.1%} {r['t统计量']:>+9.3f} {r['p值']:>8.4f} "
               f"{r['FDR_q']:>8.4f} {r['夏普(年化)']:>+7.2f}{sig}")
 
-    print(f"\n  滚动窗口 t-test (W=60, stride=5):")
+    print("\n  滚动窗口 t-test (W=60, stride=5):")
     rolling_results = {}
     for dim in ALL_DIMS:
         s = daily[dim].dropna().reset_index(drop=True)
@@ -176,7 +176,7 @@ def run_significance(daily: pd.DataFrame) -> tuple:
             "总窗口数": len(wins),
         }
 
-    print(f"\n  每个维度至少一个区间显著:")
+    print("\n  每个维度至少一个区间显著:")
     for dim in ALL_DIMS:
         info = any_sig.get(dim, {})
         verdict = "✅" if info.get("nominal") else "❌"
@@ -224,7 +224,7 @@ def run_patterns(daily: pd.DataFrame) -> dict:
         df["regime"] = "震荡"
 
     regime_perf = {}
-    print(f"\n  维度 × 市场状态:")
+    print("\n  维度 × 市场状态:")
     print(f"  {'维度':<12s} {'熊市(bp)':>10s} {'震荡(bp)':>10s} {'牛市(bp)':>10s} {'最佳':>8s}")
     print("  " + "-" * 50)
     for dim in ALL_DIMS:
@@ -241,7 +241,7 @@ def run_patterns(daily: pd.DataFrame) -> dict:
     df["weekday"] = df["date"].dt.dayofweek
     wd_names = ["周一", "周二", "周三", "周四", "周五"]
     wd_effect = {}
-    print(f"\n  星期效应 (bp):")
+    print("\n  星期效应 (bp):")
     print(f"  {'维度':<12s} ", end="")
     for w in wd_names:
         print(f"{w:>8s}", end="")
@@ -257,7 +257,7 @@ def run_patterns(daily: pd.DataFrame) -> dict:
         print()
 
     autocorr = {}
-    print(f"\n  自相关 (Lag1/5/20):")
+    print("\n  自相关 (Lag1/5/20):")
     print(f"  {'维度':<12s} {'Lag1':>8s} {'Lag5':>8s} {'Lag20':>8s} {'特征':>10s}")
     print("  " + "-" * 48)
     for dim in ALL_DIMS:
@@ -272,7 +272,7 @@ def run_patterns(daily: pd.DataFrame) -> dict:
     df["month"] = df["date"].dt.month
     mn_names = ["1月", "2月", "3月", "4月", "5月", "6月"]
     month_eff = {}
-    print(f"\n  月度效应 (1-6月, bp):")
+    print("\n  月度效应 (1-6月, bp):")
     print(f"  {'维度':<12s} ", end="")
     for m in mn_names:
         print(f"{m:>9s}", end="")
@@ -309,7 +309,7 @@ def generate_report(daily: pd.DataFrame, monthly: pd.DataFrame,
     lines.append(f"**生成时间**: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}\n")
     lines.append(f"**数据区间**: {daily['date'].min().date()} → {daily['date'].max().date()}\n")
     lines.append(f"**总交易日**: {len(daily)} 天 / {len(monthly)} 个月\n")
-    lines.append(f"**技术维度**: 2014-2026 (12年, 6个), 基本面维度: 2020-2026 (6年, 7个)\n\n---\n")
+    lines.append("**技术维度**: 2014-2026 (12年, 6个), 基本面维度: 2020-2026 (6年, 7个)\n\n---\n")
 
     lines.append("## 1 — 全期显著性 (t-test + FDR + Bootstrap 95% CI)\n")
     lines.append("| 维度 | 天数 | 月数 | 均值(bp) | 正比例 | t统计量 | p值 | FDR q | 夏普 | 备注 |")
@@ -426,7 +426,7 @@ def generate_report(daily: pd.DataFrame, monthly: pd.DataFrame,
             direction = "正(趋势)" if l1 > 0 else "负(均值回复)"
             lines.append(f"- **{dim}**: Lag1={l1:+.3f} → {direction}")
 
-    lines.append(f"\n---\n_由 scripts/final_10yr_analysis.py 生成_\n")
+    lines.append("\n---\n_由 scripts/final_10yr_analysis.py 生成_\n")
     return "\n".join(lines)
 
 
@@ -457,11 +457,11 @@ def main():
     report = generate_report(daily, monthly, sig, any_sig, patterns)
 
     sig.to_csv(OUTPUT_DIR / "10yr_significance.csv", index=False)
-    print(f"  ✓ 10yr_significance.csv")
+    print("  ✓ 10yr_significance.csv")
 
     report_path = OUTPUT_DIR / "10yr_report.md"
     report_path.write_text(report, encoding="utf-8")
-    print(f"  ✓ 10yr_report.md")
+    print("  ✓ 10yr_report.md")
 
     t_elapsed = time.time() - t0
     print(f"\n{'=' * 95}")

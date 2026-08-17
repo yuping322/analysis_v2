@@ -36,7 +36,7 @@ import json
 import logging
 import sys
 import time
-from dataclasses import dataclass, asdict, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -44,30 +44,30 @@ from typing import Any
 import duckdb
 import numpy as np
 import pandas as pd
+from analysis_v2.ml.platform.components.strategy.jq_strategies import (
+    JQ_STRATEGIES,
+)
+from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+    ALL_STRATEGIES,
+)
+
+from analysis_v2.ml.platform.components.factors.jq_factors import (
+    JQ_FACTOR_REGISTRY,
+    compute_jq_factor_panels,
+)
+from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
+    FACTOR_PANEL_DEPS as SB_PANEL_DEPS,
+)
+from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
+    STRATEGY_B_FACTOR_NAMES,
+    STRATEGY_B_FACTORS,
+)
 
 # ── Platform imports ──────────────────────────────────────────────────────
-
 from analysis_v2.ml.platform.components.strategy.comparison import (
     compare_all,
     print_summary,
     results_to_dataframe,
-)
-from analysis_v2.ml.platform.components.strategy.strategy_registry import (
-    ALL_STRATEGIES,
-    BT_PERIODS,
-)
-from analysis_v2.ml.platform.components.strategy.jq_strategies import (
-    JQ_STRATEGIES,
-)
-from analysis_v2.ml.platform.components.factors.jq_factors import (
-    compute_jq_factor_panels,
-    JQ_FACTOR_REGISTRY,
-    JQ_FACTOR_CATEGORIES,
-)
-from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
-    STRATEGY_B_FACTORS,
-    STRATEGY_B_FACTOR_NAMES,
-    FACTOR_PANEL_DEPS as SB_PANEL_DEPS,
 )
 
 logger = logging.getLogger(__name__)
@@ -312,21 +312,21 @@ def save_results(results: dict[str, Any], meta: RunMeta, output_dir: Path) -> No
         json.dump(result_data, f, indent=2, default=str)
 
     report_lines: list[str] = [
-        f"# JQ Strategy Comparison Report\n",
+        "# JQ Strategy Comparison Report\n",
         f"- **Date**: {meta.timestamp}",
         f"- **Duration**: {meta.duration_s:.1f}s",
         f"- **Strategies**: {meta.n_strategies}",
         f"- **Periods**: {meta.n_periods}",
         f"- **Rebalances**: {meta.n_rebalances}",
         f"- **Top-K**: {meta.top_k}",
-        f"",
+        "",
     ]
 
     # IC summary
-    if "_ic_meta" in results and results["_ic_meta"]:
-        report_lines.append(f"\n## Factor IC Summary\n")
-        report_lines.append(f"| Factor | IC Mean | IC IR | Pos% | Days |")
-        report_lines.append(f"|--------|---------|-------|------|------|")
+    if results.get("_ic_meta"):
+        report_lines.append("\n## Factor IC Summary\n")
+        report_lines.append("| Factor | IC Mean | IC IR | Pos% | Days |")
+        report_lines.append("|--------|---------|-------|------|------|")
         for fname in sorted(results["_ic_meta"]):
             d = results["_ic_meta"][fname]
             report_lines.append(
@@ -335,12 +335,12 @@ def save_results(results: dict[str, Any], meta: RunMeta, output_dir: Path) -> No
             )
 
     # Top performers
-    report_lines.append(f"\n## Top-Performing Strategies\n")
+    report_lines.append("\n## Top-Performing Strategies\n")
     period_labels = list({p[0] for p in DEFAULT_PERIODS})
     for plabel in period_labels:
         report_lines.append(f"### Period: {plabel}\n")
-        report_lines.append(f"| Rank | Strategy | Ret (10d) | Sharpe (10d) | Ret (20d) | Sharpe (20d) |")
-        report_lines.append(f"|------|----------|-----------|--------------|-----------|--------------|")
+        report_lines.append("| Rank | Strategy | Ret (10d) | Sharpe (10d) | Ret (20d) | Sharpe (20d) |")
+        report_lines.append("|------|----------|-----------|--------------|-----------|--------------|")
         top: list[tuple[str, float, float, float, float]] = []
         for sname, sdata in results.items():
             if sname == "_ic_meta":
@@ -412,6 +412,7 @@ def compute_cross_metrics(
 
 
 import warnings
+
 warnings.filterwarnings("ignore", category=RuntimeWarning, message=".*constant.*correlation.*")
 warnings.filterwarnings("ignore", category=RuntimeWarning, message="An input array is constant")
 
@@ -512,7 +513,7 @@ def main():
     cross = compute_cross_metrics(results)
     top = sorted(cross.items(), key=lambda x: x[1]["mean_sharpe"], reverse=True)
     print(f"\n{'─' * 60}")
-    print(f"  Top 10 by Mean Sharpe (all periods x rebalances)")
+    print("  Top 10 by Mean Sharpe (all periods x rebalances)")
     print(f"{'─' * 60}")
     print(f"  {'Strategy':30s} {'Ret':>9s} {'Sharpe':>9s} {'Calmar':>9s} {'Win%':>8s}")
     print(f"  {'─' * 65}")

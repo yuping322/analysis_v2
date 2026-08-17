@@ -19,16 +19,15 @@ import logging
 import subprocess
 import time
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from scipy.optimize import minimize
 
 from analysis_v2.core.cli_output import header, print_table
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 logging.basicConfig(
     level=logging.WARNING, format="%(levelname)s | %(name)s | %(message)s"
@@ -120,7 +119,7 @@ def _min_variance_weights(ls_train: pd.DataFrame,
     df = df.fillna(col_means)
     X = df.values
     if X.shape[0] < 5:
-        return {k: 1.0 / n for k in factors}
+        return dict.fromkeys(factors, 1.0 / n)
 
     try:
         if method == "raw":
@@ -134,7 +133,7 @@ def _min_variance_weights(ls_train: pd.DataFrame,
             raise ValueError(f"unknown method: {method}")
     except Exception as e:
         logger.warning("cov(%s) fail: %s — fallback equal", method, e)
-        return {k: 1.0 / n for k in factors}
+        return dict.fromkeys(factors, 1.0 / n)
 
     cov = (cov + cov.T) / 2
     # 确保正定

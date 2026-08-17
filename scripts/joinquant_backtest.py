@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 因子时序增强 — 多因子选股回测
 聚宽平台可运行版本
@@ -80,7 +79,7 @@ def do_rebalance(context):
 
     candidates = get_candidates(context)
     if len(candidates) < g.top_n * 3:
-        log.warn("候选不足 %s", len(candidates))
+        log.warning("候选不足 %s", len(candidates))
         return
 
     price_data = fetch_price_data(candidates, context)
@@ -104,7 +103,7 @@ def do_rebalance(context):
 
     scores = compute_scores(factor_values)
     if scores is None or len(scores) < g.top_n:
-        log.warn("有效股票不足 %s", len(scores) if scores is not None else 0)
+        log.warning("有效股票不足 %s", len(scores) if scores is not None else 0)
         return
 
     selected = scores.head(g.top_n).index.tolist()

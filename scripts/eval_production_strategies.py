@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import logging
 import time
-from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
@@ -24,9 +23,12 @@ import pandas as pd
 
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
 
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
-from analysis_v2.ml.platform.components.strategy.production_strategies import PRODUCTION_STRATEGIES
+from analysis_v2.ml.platform.components.strategy.production_strategies import (
+    PRODUCTION_STRATEGIES,
+)
+
+from analysis_v2.core import FactorCache
 
 START = "2023-01-01"
 END = "2026-07-01"
@@ -180,12 +182,12 @@ def evaluate_strategy(
             missing.append(f)
 
     if len(factor_panels) < 1:
-        print(f"  ❌ No factors available — skipping")
+        print("  ❌ No factors available — skipping")
         return {"name": name, "display": meta.display, "skipped": True, "missing": missing}
 
     factor_df = _build_composite_panel(factor_panels, negate, dates)
     if factor_df.empty:
-        print(f"  ❌ Composite empty after alignment")
+        print("  ❌ Composite empty after alignment")
         return {"name": name, "display": meta.display, "skipped": True, "missing": missing}
 
     common_dates = sorted(factor_df.index.intersection(returns.index))
@@ -203,7 +205,7 @@ def evaluate_strategy(
     # 分组收益
     grp = eval_obj.group_returns(f_aligned, r_aligned, n_groups=5)
     if grp is not None and not grp.empty:
-        print(f"  Groups:")
+        print("  Groups:")
         for _, row in grp.iterrows():
             print(f"    G{int(row['group'])+1}: mean={row['mean']:.4%}  sharpe={row['sharpe']:.3f}")
         g1 = grp[grp["group"] == 0]["mean"].iloc[0] if len(grp[grp["group"] == 0]) else 0
@@ -279,7 +281,7 @@ def main():
     report.append(f"**生成时间**: {datetime.now().isoformat(timespec='seconds')}  ")
     report.append(f"**时间段**: {START} → {END}  ")
     report.append(f"**回测参数**: Top-{TOP_K} 等权, {REBALANCE_DAYS}交易日调仓, 无交易成本  ")
-    report.append(f"**股票池**: 全 A 股 (剔除 ST/688)\n")
+    report.append("**股票池**: 全 A 股 (剔除 ST/688)\n")
     report.append("---\n\n")
 
     # Summary table

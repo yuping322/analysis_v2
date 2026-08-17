@@ -21,14 +21,17 @@ Target: OOS Sharpe > 0.876 (v6.1 handcrafted benchmark)
 
 from __future__ import annotations
 
-import json, time, warnings, sys
-from pathlib import Path
+import json
+import sys
+import time
+import warnings
 from collections import OrderedDict
+from pathlib import Path
 
 import duckdb
+import lightgbm as lgb
 import numpy as np
 import pandas as pd
-import lightgbm as lgb
 from sklearn.preprocessing import StandardScaler
 
 warnings.filterwarnings("ignore")
@@ -270,10 +273,9 @@ class MLRegimePredictor:
     def get_exposure(self, risk: float, ex_low: float = 0.35, ex_high: float = 0.70) -> float:
         if risk <= ex_low:
             return 1.0
-        elif risk >= ex_high:
+        if risk >= ex_high:
             return MIN_EX
-        else:
-            return 1.0 - (1.0 - MIN_EX) * (risk - ex_low) / (ex_high - ex_low + 1e-10)
+        return 1.0 - (1.0 - MIN_EX) * (risk - ex_low) / (ex_high - ex_low + 1e-10)
 
 
 def compute_metrics(nav: pd.Series, bench: pd.Series | None = None) -> dict:
@@ -404,7 +406,7 @@ def main():
     # [2] Load ETF + Stock data
     print("\n[2/5] Loading ETF & Stock data...")
     etf_close = load_etf_data(DATA_START, DATA_END)
-    hs300_pool = C.execute(f"""
+    hs300_pool = C.execute("""
         SELECT DISTINCT symbol FROM read_parquet('data_cache/market_data/daily/stock_valuation/**/*.parquet', union_by_name=True)
         WHERE date >= '2020-06-01' AND date <= '2020-07-01' AND market_cap > 0
     """).fetchdf()['symbol'].str.upper().tolist()
@@ -470,7 +472,7 @@ def main():
         # RO ML
         train_features = features.loc[ts:te].dropna(subset=[c for c in feature_cols if not c.startswith('fwd_')] + ['fwd_drawdown_20d'])
         if len(train_features) < 60:
-            print(f"    RO_ML:    SKIP (insufficient data)")
+            print("    RO_ML:    SKIP (insufficient data)")
             continue
         predictor = MLRegimePredictor(feature_cols)
         predictor.train(features, ts, te)

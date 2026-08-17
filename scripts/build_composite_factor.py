@@ -30,8 +30,9 @@ from scipy.spatial.distance import squareform
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
 from analysis_v2.evaluation.statistics.factor_returns import compute_factor_returns
+
+from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +95,7 @@ def compute_correlation_matrix(
     sampled_dates = dates[::sample_step]
 
     # Find top stocks by coverage
-    coverage = pd.Series({s: 0 for s in first_panel.columns}, dtype=float)
+    coverage = pd.Series(dict.fromkeys(first_panel.columns, 0), dtype=float)
     for name in names:
         for s in panels[name].columns:
             if s in coverage.index:
@@ -195,8 +196,9 @@ def evaluate_composite(
     name: str = "composite",
 ) -> dict:
     """Evaluate a composite factor panel."""
-    from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
-    from analysis_v2.evaluation.statistics.factor_returns import compute_factor_returns
+    from analysis_v2.evaluation.statistics.enhanced_metrics import (
+        compute_enhanced_metrics,
+    )
 
     metrics = compute_enhanced_metrics(
         {name: composite_panel}, close_panel, min_dates=10, min_stocks=30,

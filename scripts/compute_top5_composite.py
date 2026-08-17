@@ -2,9 +2,14 @@
 
 Walk-forward multi-signal composite with dynamic sign detection + IC weights.
 """
-import time, json, warnings
+import json
+import time
+import warnings
 from pathlib import Path
-import numpy as np, pandas as pd, duckdb
+
+import duckdb
+import numpy as np
+import pandas as pd
 
 warnings.filterwarnings("ignore")
 CACHE = Path("data_cache")
@@ -149,7 +154,7 @@ COMPOSITES = [
     ("icw_rolling",  sign_rolling, wt_icw,  "IC-weighted, rolling sign + |IC|"),
 ]
 
-print(f"\nBuilding composites...")
+print("\nBuilding composites...")
 results = {}
 build_info = {}
 for (cname, sfn, wfn, desc) in COMPOSITES:

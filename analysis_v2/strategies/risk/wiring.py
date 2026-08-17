@@ -53,7 +53,6 @@ from .cash_allocator import (
     ThresholdCashAllocator,
 )
 from .decay_monitor import DecayConfig, DecayMonitor
-from .min_holdings import MinHoldingsConfig
 from .oos_deploy_gate import OOSDeployGate, OOSGateConfig
 from .pipeline import RiskPipeline
 
@@ -115,7 +114,7 @@ def _build_oos_gate(oos_cfg: dict[str, Any]) -> OOSDeployGate:
     )
 
 
-def build_risk_pipeline(meta: "StrategyMeta") -> RiskPipeline:
+def build_risk_pipeline(meta: StrategyMeta) -> RiskPipeline:
     """Build a RiskPipeline from a StrategyMeta's optional ``risk`` config.
 
     Reads ``meta.config["risk"]`` if present; otherwise returns a pipeline
@@ -161,7 +160,7 @@ def build_risk_pipeline(meta: "StrategyMeta") -> RiskPipeline:
     )
 
 
-def has_risk_config(meta: "StrategyMeta") -> bool:
+def has_risk_config(meta: StrategyMeta) -> bool:
     """Return True if ``meta.config["risk"]`` carries any sub-block.
 
     Used by the compiler to decide whether to wrap the strategy with
@@ -186,9 +185,9 @@ class RiskAwareStrategy:
         and for callers that want to invoke OOS gate / decay checks.
     """
 
-    inner: "Strategy"
+    inner: Strategy
     pipeline: RiskPipeline
-    meta: "StrategyMeta" = field(default=None)  # type: ignore[assignment]
+    meta: StrategyMeta = field(default=None)  # type: ignore[assignment]
 
     @property
     def name(self) -> str:

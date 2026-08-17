@@ -13,9 +13,10 @@ Usage:
     uv run python scripts/eval_fund_score.py --category 债券型   # 指定类别
 """
 
-import sys, time, warnings
+import sys
+import time
+import warnings
 from datetime import datetime
-from typing import Optional
 
 import akshare as ak
 import numpy as np
@@ -92,7 +93,7 @@ def compute_metrics(df: pd.DataFrame) -> dict:
     ytd = ytd.iloc[0] if not ytd.empty else None
 
     if periodic.empty:
-        return {k: 0 for k in ["ret","risk_dd","calmar","consistency","rank_trend"]}
+        return dict.fromkeys(["ret", "risk_dd", "calmar", "consistency", "rank_trend"], 0)
 
     # --- 收集所有 period 数据 ---
     rows = []
@@ -218,7 +219,7 @@ def get_fund_name(code: str) -> str:
     return _FUND_NAME_CACHE.get(code.zfill(6), code)
 
 
-def fetch_achievement(code: str) -> Optional[pd.DataFrame]:
+def fetch_achievement(code: str) -> pd.DataFrame | None:
     for attempt in range(3):
         try:
             df = ak.fund_individual_achievement_xq(code)

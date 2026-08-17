@@ -3,14 +3,18 @@
 对比 baseline vs +STR vs +Extreme vs +Kalman vs 全上
 """
 from __future__ import annotations
+
 import sys
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
-from analysis_v2.core.cli_output import header, done, print_table
+
+from analysis_v2.core import FactorCache
+from analysis_v2.core.cli_output import done, header, print_table
 
 START = "2024-01-01"; END = "2025-12-31"
 

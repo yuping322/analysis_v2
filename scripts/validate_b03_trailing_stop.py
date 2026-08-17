@@ -245,8 +245,7 @@ def apply_trailing_stop(
                 break
 
             # Update trailing
-            if cum_ret > peak_since_entry:
-                peak_since_entry = cum_ret
+            peak_since_entry = max(peak_since_entry, cum_ret)
 
             if cum_ret >= (1 + activation):
                 trailing_active = True

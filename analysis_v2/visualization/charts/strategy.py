@@ -30,14 +30,13 @@ def _empty_figure(engine="plotly", message="No data available"):
         )
         fig.update_layout(template=TEMPLATE)
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        fig, ax = plt.subplots(figsize=(6, 4))
-        ax.text(0.5, 0.5, message, ha="center", va="center",
-                transform=ax.transAxes, fontsize=14, color=COLOR_NEUTRAL)
-        return fig
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.text(0.5, 0.5, message, ha="center", va="center",
+            transform=ax.transAxes, fontsize=14, color=COLOR_NEUTRAL)
+    return fig
 
 
 def _setup_mpl():
@@ -104,25 +103,24 @@ def plot_strategy_nav(
                          tickfont=dict(size=FONT_TICK_SIZE))
         return fig
 
-    else:
-        plt = _setup_mpl()
-        fig, ax = plt.subplots(figsize=(12, 6))
-        cmap = plt.cm.tab10(np.linspace(0, 1, len(strategies)))
-        for (name, nav), color in zip(strategies.items(), cmap):
-            normalized = nav / nav.iloc[0]
-            ax.plot(nav.index, normalized, label=name, color=color, linewidth=1.5)
-        if benchmark is not None and not benchmark.empty:
-            bench_norm = benchmark / benchmark.iloc[0]
-            ax.plot(benchmark.index, bench_norm, label="Benchmark",
-                    color="gray", linestyle="--", linewidth=1.2)
-        ax.axhline(y=1.0, color="gray", linestyle=":", linewidth=0.7)
-        ax.set_title("Strategy NAV Comparison", fontsize=14)
-        ax.set_xlabel("Date")
-        ax.set_ylabel("NAV (Normalized)")
-        ax.legend(loc="best", fontsize=9)
-        ax.grid(True, alpha=0.3)
-        fig.tight_layout()
-        return fig
+    plt = _setup_mpl()
+    fig, ax = plt.subplots(figsize=(12, 6))
+    cmap = plt.cm.tab10(np.linspace(0, 1, len(strategies)))
+    for (name, nav), color in zip(strategies.items(), cmap):
+        normalized = nav / nav.iloc[0]
+        ax.plot(nav.index, normalized, label=name, color=color, linewidth=1.5)
+    if benchmark is not None and not benchmark.empty:
+        bench_norm = benchmark / benchmark.iloc[0]
+        ax.plot(benchmark.index, bench_norm, label="Benchmark",
+                color="gray", linestyle="--", linewidth=1.2)
+    ax.axhline(y=1.0, color="gray", linestyle=":", linewidth=0.7)
+    ax.set_title("Strategy NAV Comparison", fontsize=14)
+    ax.set_xlabel("Date")
+    ax.set_ylabel("NAV (Normalized)")
+    ax.legend(loc="best", fontsize=9)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
 
 
 # ── 2. Strategy Comparison (4-panel) ────────────────────────────────
@@ -161,8 +159,8 @@ def plot_strategy_comparison(
     diff_clean = diff.dropna()
 
     if engine == "plotly":
-        from plotly.subplots import make_subplots
         import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
 
         specs = [
             [{"type": "scatter"}, {"type": "histogram"}],
@@ -273,62 +271,61 @@ def plot_strategy_comparison(
         fig.update_yaxes(title_text="Sample Quantiles", row=2, col=2)
         return fig
 
+    plt = _setup_mpl()
+    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+
+    # [0,0] Time series
+    axes[0, 0].plot(common_idx, jq_vals, label="JQ", alpha=0.7, linewidth=1)
+    axes[0, 0].plot(common_idx, jk2bt_vals, label="jk2bt", alpha=0.7, linewidth=1)
+    axes[0, 0].set_title("Time Series", fontsize=12)
+    axes[0, 0].legend(fontsize=9)
+    axes[0, 0].grid(True, alpha=0.3)
+
+    # [0,1] Histogram
+    if len(diff_clean) > 0:
+        axes[0, 1].hist(diff_clean, bins=50, edgecolor="black",
+                        alpha=0.7, color="steelblue")
+        axes[0, 1].axvline(x=0, color="r", linestyle="--", linewidth=2,
+                           label="Zero")
+        axes[0, 1].axvline(x=diff_clean.mean(), color="g", linewidth=2,
+                           label=f"Mean: {diff_clean.mean():.4f}")
+        axes[0, 1].legend(fontsize=9)
+    axes[0, 1].set_title("Difference Distribution", fontsize=12)
+    axes[0, 1].grid(True, alpha=0.3)
+
+    # [1,0] Scatter
+    axes[1, 0].scatter(jq_vals, jk2bt_vals, alpha=0.5, s=10)
+    min_v = float(min(jq_vals.min(), jk2bt_vals.min()))
+    max_v = float(max(jq_vals.max(), jk2bt_vals.max()))
+    axes[1, 0].plot([min_v, max_v], [min_v, max_v], "r--",
+                    label="y=x", linewidth=2)
+    if HAS_SCIPY and len(jq_vals) > 2:
+        slope, intercept, r_value, _, _ = scipy_stats.linregress(jq_vals, jk2bt_vals)
+        axes[1, 0].annotate(
+            f"R²={r_value ** 2:.4f}\nSlope={slope:.4f}\nIntercept={intercept:.4f}",
+            xy=(0.05, 0.95), xycoords="axes fraction",
+            fontsize=10, va="top",
+            bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.5),
+        )
+    axes[1, 0].set_xlabel("JQ")
+    axes[1, 0].set_ylabel("jk2bt")
+    axes[1, 0].set_title("Scatter", fontsize=12)
+    axes[1, 0].legend(fontsize=9)
+    axes[1, 0].grid(True, alpha=0.3)
+
+    # [1,1] Q-Q Plot
+    if HAS_SCIPY and len(diff_clean) > 10:
+        scipy_stats.probplot(diff_clean, dist="norm", plot=axes[1, 1])
+        axes[1, 1].set_title("Q-Q Plot", fontsize=12)
     else:
-        plt = _setup_mpl()
-        fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+        axes[1, 1].text(0.5, 0.5, "Insufficient data for Q-Q plot",
+                        ha="center", va="center",
+                        transform=axes[1, 1].transAxes, fontsize=12)
+    axes[1, 1].grid(True, alpha=0.3)
 
-        # [0,0] Time series
-        axes[0, 0].plot(common_idx, jq_vals, label="JQ", alpha=0.7, linewidth=1)
-        axes[0, 0].plot(common_idx, jk2bt_vals, label="jk2bt", alpha=0.7, linewidth=1)
-        axes[0, 0].set_title("Time Series", fontsize=12)
-        axes[0, 0].legend(fontsize=9)
-        axes[0, 0].grid(True, alpha=0.3)
-
-        # [0,1] Histogram
-        if len(diff_clean) > 0:
-            axes[0, 1].hist(diff_clean, bins=50, edgecolor="black",
-                            alpha=0.7, color="steelblue")
-            axes[0, 1].axvline(x=0, color="r", linestyle="--", linewidth=2,
-                               label="Zero")
-            axes[0, 1].axvline(x=diff_clean.mean(), color="g", linewidth=2,
-                               label=f"Mean: {diff_clean.mean():.4f}")
-            axes[0, 1].legend(fontsize=9)
-        axes[0, 1].set_title("Difference Distribution", fontsize=12)
-        axes[0, 1].grid(True, alpha=0.3)
-
-        # [1,0] Scatter
-        axes[1, 0].scatter(jq_vals, jk2bt_vals, alpha=0.5, s=10)
-        min_v = float(min(jq_vals.min(), jk2bt_vals.min()))
-        max_v = float(max(jq_vals.max(), jk2bt_vals.max()))
-        axes[1, 0].plot([min_v, max_v], [min_v, max_v], "r--",
-                        label="y=x", linewidth=2)
-        if HAS_SCIPY and len(jq_vals) > 2:
-            slope, intercept, r_value, _, _ = scipy_stats.linregress(jq_vals, jk2bt_vals)
-            axes[1, 0].annotate(
-                f"R²={r_value ** 2:.4f}\nSlope={slope:.4f}\nIntercept={intercept:.4f}",
-                xy=(0.05, 0.95), xycoords="axes fraction",
-                fontsize=10, va="top",
-                bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.5),
-            )
-        axes[1, 0].set_xlabel("JQ")
-        axes[1, 0].set_ylabel("jk2bt")
-        axes[1, 0].set_title("Scatter", fontsize=12)
-        axes[1, 0].legend(fontsize=9)
-        axes[1, 0].grid(True, alpha=0.3)
-
-        # [1,1] Q-Q Plot
-        if HAS_SCIPY and len(diff_clean) > 10:
-            scipy_stats.probplot(diff_clean, dist="norm", plot=axes[1, 1])
-            axes[1, 1].set_title("Q-Q Plot", fontsize=12)
-        else:
-            axes[1, 1].text(0.5, 0.5, "Insufficient data for Q-Q plot",
-                            ha="center", va="center",
-                            transform=axes[1, 1].transAxes, fontsize=12)
-        axes[1, 1].grid(True, alpha=0.3)
-
-        fig.suptitle("Strategy Data Comparison", fontsize=14, fontweight="bold")
-        fig.tight_layout()
-        return fig
+    fig.suptitle("Strategy Data Comparison", fontsize=14, fontweight="bold")
+    fig.tight_layout()
+    return fig
 
 
 # ── 3. Strategy Metrics ──────────────────────────────────────────────
@@ -356,8 +353,8 @@ def plot_strategy_metrics(
     n_rows = (n_metrics + n_cols - 1) // n_cols
 
     if engine == "plotly":
-        from plotly.subplots import make_subplots
         import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
 
         fig = make_subplots(
             rows=n_rows, cols=n_cols,
@@ -394,35 +391,34 @@ def plot_strategy_metrics(
                          tickfont=dict(size=FONT_TICK_SIZE))
         return fig
 
-    else:
-        plt = _setup_mpl()
-        fig, axes = plt.subplots(n_rows, n_cols, figsize=(16, 4 * n_rows))
-        axes = axes.flatten()
-        cmap = plt.cm.tab10(np.linspace(0, 1, len(labels)))
+    plt = _setup_mpl()
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(16, 4 * n_rows))
+    axes = axes.flatten()
+    cmap = plt.cm.tab10(np.linspace(0, 1, len(labels)))
 
-        for idx, (key, name, fmt) in enumerate(metric_defs):
-            ax = axes[idx]
-            values = [metrics[label].get(key, 0) for label in labels]
-            bars = ax.bar(range(len(labels)), values, color=cmap[:len(labels)],
-                          alpha=0.7, edgecolor="black")
-            ax.set_title(name, fontsize=12)
-            ax.set_xticks(range(len(labels)))
-            ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
-            ax.grid(True, alpha=0.3, axis="y")
+    for idx, (key, name, fmt) in enumerate(metric_defs):
+        ax = axes[idx]
+        values = [metrics[label].get(key, 0) for label in labels]
+        bars = ax.bar(range(len(labels)), values, color=cmap[:len(labels)],
+                      alpha=0.7, edgecolor="black")
+        ax.set_title(name, fontsize=12)
+        ax.set_xticks(range(len(labels)))
+        ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
+        ax.grid(True, alpha=0.3, axis="y")
 
-            for bar, val in zip(bars, values):
-                ax.text(
-                    bar.get_x() + bar.get_width() / 2,
-                    bar.get_height(),
-                    fmt(val), ha="center", va="bottom", fontsize=8,
-                )
+        for bar, val in zip(bars, values):
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                bar.get_height(),
+                fmt(val), ha="center", va="bottom", fontsize=8,
+            )
 
-        for idx in range(n_metrics, len(axes)):
-            axes[idx].set_visible(False)
+    for idx in range(n_metrics, len(axes)):
+        axes[idx].set_visible(False)
 
-        fig.suptitle("Strategy Metrics Comparison", fontsize=14, y=1.01)
-        fig.tight_layout()
-        return fig
+    fig.suptitle("Strategy Metrics Comparison", fontsize=14, y=1.01)
+    fig.tight_layout()
+    return fig
 
 
 # ── 4. Correlation Bar ────────────────────────────────────────────────
@@ -465,28 +461,27 @@ def plot_correlation_bar(
                          tickfont=dict(size=FONT_TICK_SIZE))
         return fig
 
-    else:
-        plt = _setup_mpl()
-        fig, ax = plt.subplots(figsize=(10, max(4, 0.35 * len(labels))))
-        colors = ["green" if v >= 0 else "red" for v in values]
-        bars = ax.barh(range(len(labels)), values, color=colors, alpha=0.7)
-        ax.set_yticks(range(len(labels)))
-        ax.set_yticklabels(labels, fontsize=9)
-        ax.axvline(x=0, color="black", linewidth=1)
-        ax.set_xlabel("Pearson Correlation")
-        ax.set_title("Correlation Bar", fontsize=14)
-        ax.grid(True, alpha=0.3, axis="x")
+    plt = _setup_mpl()
+    fig, ax = plt.subplots(figsize=(10, max(4, 0.35 * len(labels))))
+    colors = ["green" if v >= 0 else "red" for v in values]
+    bars = ax.barh(range(len(labels)), values, color=colors, alpha=0.7)
+    ax.set_yticks(range(len(labels)))
+    ax.set_yticklabels(labels, fontsize=9)
+    ax.axvline(x=0, color="black", linewidth=1)
+    ax.set_xlabel("Pearson Correlation")
+    ax.set_title("Correlation Bar", fontsize=14)
+    ax.grid(True, alpha=0.3, axis="x")
 
-        for bar, val in zip(bars, values):
-            ax.text(
-                bar.get_width() + (0.01 if val >= 0 else -0.01),
-                bar.get_y() + bar.get_height() / 2,
-                f"{val:.4f}", ha="left" if val >= 0 else "right",
-                va="center", fontsize=8,
-            )
+    for bar, val in zip(bars, values):
+        ax.text(
+            bar.get_width() + (0.01 if val >= 0 else -0.01),
+            bar.get_y() + bar.get_height() / 2,
+            f"{val:.4f}", ha="left" if val >= 0 else "right",
+            va="center", fontsize=8,
+        )
 
-        fig.tight_layout()
-        return fig
+    fig.tight_layout()
+    return fig
 
 
 # ── 5. Strategy Matrix ──────────────────────────────────────────────
@@ -542,31 +537,30 @@ def plot_strategy_matrix(
                          tickfont=dict(size=FONT_TICK_SIZE))
         return fig
 
-    else:
-        plt = _setup_mpl()
-        fig, ax = plt.subplots(figsize=(
-            max(8, 2 * len(matrix_df.columns)),
-            max(6, 0.5 * len(matrix_df)),
-        ))
+    plt = _setup_mpl()
+    fig, ax = plt.subplots(figsize=(
+        max(8, 2 * len(matrix_df.columns)),
+        max(6, 0.5 * len(matrix_df)),
+    ))
 
-        im = ax.imshow(z_values, cmap="RdYlGn_r" if is_category else "RdYlGn",
-                       aspect="auto", vmin=zmin, vmax=zmax)
-        cbar = fig.colorbar(im, ax=ax, shrink=0.8)
+    im = ax.imshow(z_values, cmap="RdYlGn_r" if is_category else "RdYlGn",
+                   aspect="auto", vmin=zmin, vmax=zmax)
+    cbar = fig.colorbar(im, ax=ax, shrink=0.8)
 
-        ax.set_xticks(range(len(matrix_df.columns)))
-        ax.set_xticklabels(matrix_df.columns, rotation=45, ha="right", fontsize=9)
-        ax.set_yticks(range(len(matrix_df.index)))
-        ax.set_yticklabels(matrix_df.index, fontsize=9)
+    ax.set_xticks(range(len(matrix_df.columns)))
+    ax.set_xticklabels(matrix_df.columns, rotation=45, ha="right", fontsize=9)
+    ax.set_yticks(range(len(matrix_df.index)))
+    ax.set_yticklabels(matrix_df.index, fontsize=9)
 
-        for i in range(z_values.shape[0]):
-            for j in range(z_values.shape[1]):
-                ax.text(j, i, str(text_labels[i, j]),
-                        ha="center", va="center", fontsize=9,
-                        color="white" if is_category and z_values[i, j] <= 1.5 else "black")
+    for i in range(z_values.shape[0]):
+        for j in range(z_values.shape[1]):
+            ax.text(j, i, str(text_labels[i, j]),
+                    ha="center", va="center", fontsize=9,
+                    color="white" if is_category and z_values[i, j] <= 1.5 else "black")
 
-        ax.set_title("Strategy Classification Matrix", fontsize=14)
-        fig.tight_layout()
-        return fig
+    ax.set_title("Strategy Classification Matrix", fontsize=14)
+    fig.tight_layout()
+    return fig
 
 
 # ── 6. Market Sentiment ─────────────────────────────────────────────
@@ -584,8 +578,8 @@ def plot_market_sentiment(
     dates = sentiment_data.get("dates", None)
 
     if engine == "plotly":
-        from plotly.subplots import make_subplots
         import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
 
         fig = make_subplots(
             rows=5, cols=1,
@@ -672,63 +666,62 @@ def plot_market_sentiment(
                          tickfont=dict(size=FONT_TICK_SIZE))
         return fig
 
-    else:
-        plt = _setup_mpl()
-        fig, axes = plt.subplots(5, 1, figsize=(16, 20))
+    plt = _setup_mpl()
+    fig, axes = plt.subplots(5, 1, figsize=(16, 20))
 
-        # Panel 1
-        breadth = sentiment_data.get("breadth")
-        if breadth is not None and not breadth.empty:
-            x = breadth.index if dates is None else dates
-            axes[0].plot(x, breadth.values, label="Breadth", color="green", linewidth=1)
-            axes[0].axhline(y=70, color="r", linestyle="--", alpha=0.5)
-            axes[0].axhline(y=30, color="g", linestyle="--", alpha=0.5)
-            axes[0].set_title("Market Breadth")
-            axes[0].grid(True, alpha=0.3)
+    # Panel 1
+    breadth = sentiment_data.get("breadth")
+    if breadth is not None and not breadth.empty:
+        x = breadth.index if dates is None else dates
+        axes[0].plot(x, breadth.values, label="Breadth", color="green", linewidth=1)
+        axes[0].axhline(y=70, color="r", linestyle="--", alpha=0.5)
+        axes[0].axhline(y=30, color="g", linestyle="--", alpha=0.5)
+        axes[0].set_title("Market Breadth")
+        axes[0].grid(True, alpha=0.3)
 
-        # Panel 2
-        crowding = sentiment_data.get("crowding")
-        if crowding is not None and not crowding.empty:
-            x = crowding.index if dates is None else dates
-            axes[1].plot(x, crowding.values, label="Crowding", color="red", linewidth=1)
-            axes[1].set_title("Crowding Rate")
-            axes[1].grid(True, alpha=0.3)
+    # Panel 2
+    crowding = sentiment_data.get("crowding")
+    if crowding is not None and not crowding.empty:
+        x = crowding.index if dates is None else dates
+        axes[1].plot(x, crowding.values, label="Crowding", color="red", linewidth=1)
+        axes[1].set_title("Crowding Rate")
+        axes[1].grid(True, alpha=0.3)
 
-        # Panel 3
-        fed = sentiment_data.get("fed")
-        graham = sentiment_data.get("graham")
-        if fed is not None and not fed.empty:
-            x = fed.index if dates is None else dates
-            axes[2].plot(x, fed.values, label="FED", color="green", linewidth=1.5)
-        if graham is not None and not graham.empty:
-            x = graham.index if dates is None else dates
-            axes[2].plot(x, graham.values, label="Graham", color="gray",
-                         linestyle="--", linewidth=1.5)
-        axes[2].set_title("FED & Graham Index")
-        axes[2].legend(fontsize=9)
-        axes[2].grid(True, alpha=0.3)
+    # Panel 3
+    fed = sentiment_data.get("fed")
+    graham = sentiment_data.get("graham")
+    if fed is not None and not fed.empty:
+        x = fed.index if dates is None else dates
+        axes[2].plot(x, fed.values, label="FED", color="green", linewidth=1.5)
+    if graham is not None and not graham.empty:
+        x = graham.index if dates is None else dates
+        axes[2].plot(x, graham.values, label="Graham", color="gray",
+                     linestyle="--", linewidth=1.5)
+    axes[2].set_title("FED & Graham Index")
+    axes[2].legend(fontsize=9)
+    axes[2].grid(True, alpha=0.3)
 
-        # Panel 4
-        new_high = sentiment_data.get("new_high_ratio")
-        if new_high is not None and not new_high.empty:
-            x = new_high.index if dates is None else dates
-            axes[3].plot(x, new_high.values, label="New High Ratio", color="orange", linewidth=1)
-            axes[3].set_title("New High Ratio")
-            axes[3].grid(True, alpha=0.3)
+    # Panel 4
+    new_high = sentiment_data.get("new_high_ratio")
+    if new_high is not None and not new_high.empty:
+        x = new_high.index if dates is None else dates
+        axes[3].plot(x, new_high.values, label="New High Ratio", color="orange", linewidth=1)
+        axes[3].set_title("New High Ratio")
+        axes[3].grid(True, alpha=0.3)
 
-        # Panel 5
-        gsisi = sentiment_data.get("gsisi")
-        if gsisi is not None and not gsisi.empty:
-            x = gsisi.index if dates is None else dates
-            axes[4].plot(x, gsisi.values, label="GSISI", color="purple", linewidth=1)
-            axes[4].axhline(y=0.3, color="r", linestyle="--", alpha=0.5)
-            axes[4].axhline(y=-0.3, color="g", linestyle="--", alpha=0.5)
-        axes[4].set_title("GSISI Sentiment Index")
-        axes[4].grid(True, alpha=0.3)
+    # Panel 5
+    gsisi = sentiment_data.get("gsisi")
+    if gsisi is not None and not gsisi.empty:
+        x = gsisi.index if dates is None else dates
+        axes[4].plot(x, gsisi.values, label="GSISI", color="purple", linewidth=1)
+        axes[4].axhline(y=0.3, color="r", linestyle="--", alpha=0.5)
+        axes[4].axhline(y=-0.3, color="g", linestyle="--", alpha=0.5)
+    axes[4].set_title("GSISI Sentiment Index")
+    axes[4].grid(True, alpha=0.3)
 
-        fig.suptitle("Market Sentiment Dashboard", fontsize=14, fontweight="bold")
-        fig.tight_layout()
-        return fig
+    fig.suptitle("Market Sentiment Dashboard", fontsize=14, fontweight="bold")
+    fig.tight_layout()
+    return fig
 
 
 # ── 7. Summary Heatmap ──────────────────────────────────────────────
@@ -774,31 +767,30 @@ def plot_summary_heatmap(
                          tickfont=dict(size=FONT_TICK_SIZE))
         return fig
 
-    else:
-        plt = _setup_mpl()
-        fig, ax = plt.subplots(figsize=(
-            max(10, 1.5 * len(z.columns)),
-            max(6, 0.5 * len(z)),
-        ))
+    plt = _setup_mpl()
+    fig, ax = plt.subplots(figsize=(
+        max(10, 1.5 * len(z.columns)),
+        max(6, 0.5 * len(z)),
+    ))
 
-        try:
-            import seaborn as sns
-            sns.heatmap(
-                z, annot=True, fmt=".4f", cmap="RdYlGn",
-                center=0, ax=ax, cbar_kws={"shrink": 0.8},
-            )
-        except ImportError:
-            im = ax.imshow(z.values, cmap="RdYlGn", aspect="auto")
-            fig.colorbar(im, ax=ax, shrink=0.8)
-            ax.set_xticks(range(len(z.columns)))
-            ax.set_xticklabels(z.columns, rotation=45, ha="right", fontsize=9)
-            ax.set_yticks(range(len(z.index)))
-            ax.set_yticklabels(z.index, fontsize=9)
-            for i in range(z.shape[0]):
-                for j in range(z.shape[1]):
-                    ax.text(j, i, f"{z.values[i, j]:.4f}",
-                            ha="center", va="center", fontsize=9)
+    try:
+        import seaborn as sns
+        sns.heatmap(
+            z, annot=True, fmt=".4f", cmap="RdYlGn",
+            center=0, ax=ax, cbar_kws={"shrink": 0.8},
+        )
+    except ImportError:
+        im = ax.imshow(z.values, cmap="RdYlGn", aspect="auto")
+        fig.colorbar(im, ax=ax, shrink=0.8)
+        ax.set_xticks(range(len(z.columns)))
+        ax.set_xticklabels(z.columns, rotation=45, ha="right", fontsize=9)
+        ax.set_yticks(range(len(z.index)))
+        ax.set_yticklabels(z.index, fontsize=9)
+        for i in range(z.shape[0]):
+            for j in range(z.shape[1]):
+                ax.text(j, i, f"{z.values[i, j]:.4f}",
+                        ha="center", va="center", fontsize=9)
 
-        ax.set_title("Summary Comparison Heatmap", fontsize=14)
-        fig.tight_layout()
-        return fig
+    ax.set_title("Summary Comparison Heatmap", fontsize=14)
+    fig.tight_layout()
+    return fig

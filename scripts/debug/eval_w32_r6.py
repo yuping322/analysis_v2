@@ -125,9 +125,9 @@ def main():
     lines = [
         "# W3.2 R6 — v19 wide + R3 best 真等权 mix 结果",
         "",
-        f"- Period: 2020-01 ~ 2026-06",
-        f"- v19 wide NAV from R5 (复现 S=0.939)",
-        f"- R3 best NAV = A_limup20__comp_liq__3x7__M (S=0.711)",
+        "- Period: 2020-01 ~ 2026-06",
+        "- v19 wide NAV from R5 (复现 S=0.939)",
+        "- R3 best NAV = A_limup20__comp_liq__3x7__M (S=0.711)",
         "",
         "## Baseline", "| 配置 | Sharpe | AnnRet | MaxDD |", "|---|---|---|---|",
         "| v19 baseline (cli) | 1.110 | 28.5% | -35.3% |",

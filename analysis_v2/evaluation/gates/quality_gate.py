@@ -5,8 +5,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
 from analysis_v2.evaluation.gates.base import Gate
 from analysis_v2.evaluation.statistics.quality_gate import QualityGate
 from analysis_v2.evaluation.statistics.scoring import FactorScorer

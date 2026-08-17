@@ -26,7 +26,6 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import duckdb
 import numpy as np
@@ -235,7 +234,7 @@ def test_h4_regime_timing(df: pd.DataFrame) -> dict:
     for i in range(len(df_reg) - 1):
         if df_reg["regime"].iloc[i] == "hot":
             hot_shifts.append(df_reg["prem"].iloc[i + 1])
-    
+
     cold_shifts = []
     for i in range(len(df_reg) - 1):
         if df_reg["regime"].iloc[i] == "cold":
@@ -344,9 +343,9 @@ def gen_report(results: dict) -> str:
     lines.append("")
 
     ts = results["premium_series"]
-    lines.append(f"## 📊 数据概览")
-    lines.append(f"| 指标 | 值 |")
-    lines.append(f"|------|-----|")
+    lines.append("## 📊 数据概览")
+    lines.append("| 指标 | 值 |")
+    lines.append("|------|-----|")
     lines.append(f"| 交易日数 | {ts['n_dates']} |")
     lines.append(f"| 日期范围 | {ts['date_range']} |")
     lines.append(f"| 平均溢价率 | {ts['prem_mean']}% |")
@@ -356,24 +355,24 @@ def gen_report(results: dict) -> str:
     lines.append(f"| 溢价为正比率 | {ts['win_rate']} |")
     lines.append("")
 
-    lines.append(f"## H1: 溢价率动量 (S1 核心)")
+    lines.append("## H1: 溢价率动量 (S1 核心)")
     h1 = results["h1_momentum"]
-    lines.append(f"\n假设: premium(t) → premium(t+1) 存在正自相关")
-    lines.append(f"\n| Lag | 相关系数 | p-value | 显著 |")
-    lines.append(f"|-----|---------|---------|------|")
+    lines.append("\n假设: premium(t) → premium(t+1) 存在正自相关")
+    lines.append("\n| Lag | 相关系数 | p-value | 显著 |")
+    lines.append("|-----|---------|---------|------|")
     for lag in [1, 2, 3, 5, 10, 20]:
         key = f"lag_{lag}_r"
         if key in h1:
             sig = "✅ YES" if h1[f"lag_{lag}_sig"] else "❌ no"
             lines.append(f"| {lag} | {h1[key]} | {h1[f'lag_{lag}_p']:.6f} | {sig} |")
     lines.append(f"\n方向一致性: {h1['direction_consistency']}")
-    lines.append(f"")
+    lines.append("")
 
-    lines.append(f"## H2: 溢价率 → 次日涨停家数")
+    lines.append("## H2: 溢价率 → 次日涨停家数")
     h2 = results["h2_prem_to_sentiment"]
-    lines.append(f"\n假设: 今日溢价率越高 → 明日涨停家数越多")
-    lines.append(f"| 指标 | 值 |")
-    lines.append(f"|------|-----|")
+    lines.append("\n假设: 今日溢价率越高 → 明日涨停家数越多")
+    lines.append("| 指标 | 值 |")
+    lines.append("|------|-----|")
     lines.append(f"| Pearson r | {h2['pearson_r']} |")
     lines.append(f"| p-value | {h2['pearson_p']:.6f} |")
     lines.append(f"| Spearman ρ | {h2['spearman_r']} |")
@@ -381,32 +380,32 @@ def gen_report(results: dict) -> str:
     lines.append(f"| 判定 | {'✅ 显著' if h2['significant'] else '❌ 不显著'} |")
     lines.append("")
 
-    lines.append(f"## H3: 涨停家数 → 次日溢价率 (反转)")
+    lines.append("## H3: 涨停家数 → 次日溢价率 (反转)")
     h3 = results["h3_sentiment_to_prem"]
-    lines.append(f"\n假设: 今日涨停家数过高 → 明日溢价率回落 (均值回复)")
-    lines.append(f"| 指标 | 值 |")
-    lines.append(f"|------|-----|")
+    lines.append("\n假设: 今日涨停家数过高 → 明日溢价率回落 (均值回复)")
+    lines.append("| 指标 | 值 |")
+    lines.append("|------|-----|")
     lines.append(f"| Pearson r | {h3['pearson_r']} |")
     lines.append(f"| p-value | {h3['pearson_p']:.6f} |")
     lines.append(f"| Spearman ρ | {h3['spearman_r']} |")
     lines.append(f"| p-value | {h3['spearman_p']:.6f} |")
     lines.append(f"| 判定 | {'✅ 显著' if h3['significant'] else '❌ 不显著'} |")
 
-    quintiles = h3.get("quintiles", {})    
-    lines.append(f"\n涨停家数五分位:")
-    lines.append(f"| 分组 | 天数 | 平均涨停数 | 次日溢价率均值 |")
-    lines.append(f"|------|------|-----------|--------------|")
+    quintiles = h3.get("quintiles", {})
+    lines.append("\n涨停家数五分位:")
+    lines.append("| 分组 | 天数 | 平均涨停数 | 次日溢价率均值 |")
+    lines.append("|------|------|-----------|--------------|")
     for ql in ["Q1_low", "Q2", "Q3", "Q4", "Q5_high"]:
         if ql in quintiles:
             q = quintiles[ql]
             lines.append(f"| {ql} | {q['n']} | {q['n_up_mean']} | {q['prem_mean']}% |")
     lines.append("")
 
-    lines.append(f"## H4: Regime 时机择时")
+    lines.append("## H4: Regime 时机择时")
     h4 = results["h4_regime_timing"]
     timing = h4["timing"]
-    lines.append(f"\n| 指标 | Hot regime (多) | Cold regime (空) | Spread |")
-    lines.append(f"|------|----------------|-----------------|--------|")
+    lines.append("\n| 指标 | Hot regime (多) | Cold regime (空) | Spread |")
+    lines.append("|------|----------------|-----------------|--------|")
     lines.append(f"| 次日溢价率均值 | {timing['next_day_prem_if_hot']['mean']}% | {timing['next_day_prem_if_cold']['mean']}% | {timing['spread']}% |")
     lines.append(f"| 胜率 | {timing['next_day_prem_if_hot']['win_rate']} | {timing['next_day_prem_if_cold']['win_rate']} | — |")
     lines.append(f"| 样本数 | {timing['next_day_prem_if_hot']['n']} | {timing['next_day_prem_if_cold']['n']} | — |")
@@ -414,23 +413,23 @@ def gen_report(results: dict) -> str:
         lines.append(f"| Mann-Whitney p | — | — | {timing['mw_p']:.6f} |")
         lines.append(f"| 判定 | — | — | {'✅ 显著' if timing.get('mw_sig') else '❌ 不显著'} |")
 
-    lines.append(f"\nRegime 分布:")
+    lines.append("\nRegime 分布:")
     regimes = h4["regimes"]
-    lines.append(f"| Regime | 天数 | 溢价率均值 | 胜率 | 平均涨停 |")
-    lines.append(f"|--------|------|-----------|------|---------|")
+    lines.append("| Regime | 天数 | 溢价率均值 | 胜率 | 平均涨停 |")
+    lines.append("|--------|------|-----------|------|---------|")
     for reg in ["hot", "cold", "neutral"]:
         r = regimes.get(reg, {})
         if r:
             lines.append(f"| {reg} | {r['n_days']} | {r['prem_mean']}% | {r['win_rate']} | {r['n_up_mean']} |")
     lines.append("")
 
-    lines.append(f"## H5: 封板质量 (S2)")
+    lines.append("## H5: 封板质量 (S2)")
     h5 = results.get("h5_seal_quality", {})
     for thresh_key, thresh_data in h5.items():
         threshold = thresh_key.replace("threshold_", "") + "%"
         lines.append(f"\n### 阈值: >= {threshold}")
-        lines.append(f"| 指标 | 强封 | 弱封 |")
-        lines.append(f"|------|------|------|")
+        lines.append("| 指标 | 强封 | 弱封 |")
+        lines.append("|------|------|------|")
         lines.append(f"| 样本数 | {thresh_data['strong_n']} | {thresh_data['weak_n']} |")
         lines.append(f"| 次日溢价率均值 | {thresh_data['strong_mean_prem']}% | {thresh_data['weak_mean_prem']}% |")
         lines.append(f"| 胜率 | {thresh_data['strong_win_rate']} | {thresh_data['weak_win_rate']} |")
@@ -441,19 +440,19 @@ def gen_report(results: dict) -> str:
     lines.append("")
 
     # Verdict
-    lines.append(f"## 🎯 综合判定")
+    lines.append("## 🎯 综合判定")
     h1_sig = h1.get("lag_1_sig", False) and h1.get("lag_1_r", 0) > 0.1
     h2_sig = h2.get("significant", False)
     h3_sig = h3.get("significant", False)
     h4_sig = timing.get("mw_sig", False)
-    
+
     s1_verdict = "✅ PASS" if h1_sig else "❌ FAIL"
     h2_verdict = "✅ PASS" if h2_sig else "❌ FAIL"
     h3_verdict = "✅ PASS" if h3_sig else "❌ FAIL"
     h4_verdict = "✅ SIGNIFICANT" if h4_sig else "❌ NOT SIGNIFICANT"
-    
-    lines.append(f"| 假设 | 判定 | 核心指标 |")
-    lines.append(f"|------|------|---------|")
+
+    lines.append("| 假设 | 判定 | 核心指标 |")
+    lines.append("|------|------|---------|")
     lines.append(f"| H1: 溢价率动量 | {s1_verdict} | Lag-1 r={h1.get('lag_1_r', '?')} |")
     lines.append(f"| H2: 溢价率→涨停数 | {h2_verdict} | r={h2['pearson_r']}, p={h2['pearson_p']:.4f} |")
     lines.append(f"| H3: 涨停数→溢价率 | {h3_verdict} | r={h3['pearson_r']}, p={h3['pearson_p']:.4f} |")
@@ -465,9 +464,9 @@ def gen_report(results: dict) -> str:
         s2_v = "✅ PASS" if td.get("significant") else "❌ FAIL"
         lines.append(f"| H5: 封板质量 {thresh_short} | {s2_v} | Spread={td.get('spread','?')}%, p={td.get('p_value',0):.4f} |")
 
-    lines.append(f"\n**核心结论**: 溢价率动量(H1)不成立, 溢价率→涨停数(H2)不成立, ")
-    lines.append(f"涨停数→溢价率反转(H3)不成立, Regime择时(H4)不显著。")
-    lines.append(f"封板质量(H5)在严格阈值下有统计显著效应。")
+    lines.append("\n**核心结论**: 溢价率动量(H1)不成立, 溢价率→涨停数(H2)不成立, ")
+    lines.append("涨停数→溢价率反转(H3)不成立, Regime择时(H4)不显著。")
+    lines.append("封板质量(H5)在严格阈值下有统计显著效应。")
 
     return "\n".join(lines)
 
@@ -569,21 +568,21 @@ def main() -> int:
 
         # Print summary
         print(f"\n{'='*60}")
-        print(f"Sentiment Cycle Core Experiment — Complete")
+        print("Sentiment Cycle Core Experiment — Complete")
         print(f"{'='*60}")
         print(f"Output: {out_dir}")
         print(f"Premium series: {results['premium_series']['n_dates']} days")
-        print(f"H1 (momentum) Lag-1: r={results['h1_momentum'].get('lag_1_r','?')}" + 
+        print(f"H1 (momentum) Lag-1: r={results['h1_momentum'].get('lag_1_r','?')}"
               f" {'✅' if results['h1_momentum'].get('lag_1_sig',False) else '❌'}")
-        print(f"H2 (prem→up): r={results['h2_prem_to_sentiment']['pearson_r']}" +
+        print(f"H2 (prem→up): r={results['h2_prem_to_sentiment']['pearson_r']}"
               f" {'✅' if results['h2_prem_to_sentiment']['significant'] else '❌'}")
-        print(f"H3 (up→prem): r={results['h3_sentiment_to_prem']['pearson_r']}" +
+        print(f"H3 (up→prem): r={results['h3_sentiment_to_prem']['pearson_r']}"
               f" {'✅' if results['h3_sentiment_to_prem']['significant'] else '❌'}")
         timing = results['h4_regime_timing']['timing']
-        print(f"H4 (regime): spread={timing['spread']}%" +
+        print(f"H4 (regime): spread={timing['spread']}%"
               f" {'✅' if timing.get('mw_sig',False) else '❌'}")
         for k, v in results.get('h5_seal_quality', {}).items():
-            print(f"H5 ({k}): spread={v['spread']}%" +
+            print(f"H5 ({k}): spread={v['spread']}%"
                   f" {'✅' if v['significant'] else '❌'}")
         print(f"{'='*60}\n")
 

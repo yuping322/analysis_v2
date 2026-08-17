@@ -27,13 +27,11 @@ warnings.warn(
 )
 from pathlib import Path
 
-import pandas as pd
-
 warnings.filterwarnings("ignore")
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPT_DIR.parent))
-from lib.common import FACTOR_DIR, load_factors_baseline, build_composite
+from lib.common import build_composite, load_factors_baseline
 from src.strategy_definitions import ALL_STRATEGIES
 
 

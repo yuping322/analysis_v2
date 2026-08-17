@@ -26,17 +26,16 @@ import numpy as np
 import pandas as pd
 
 from ..core.utils import safe_divide
-from ..core import FactorCache
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
-__all__ = [  # noqa: E501
-    "build_dividend_ttm_panel",
+__all__ = [
     "DividendConsistency3yFactor",
     "DividendCoverageFactor",
     "DividendGrowth3yFactor",
     "DividendPayoutRatioFactor",
+    "build_dividend_ttm_panel",
 ]
 
 
@@ -292,7 +291,7 @@ class DividendGrowth3yFactor(FactorBase):
 
         aligned_now = trailing.reindex(daily_df.index, method="ffill")
         # 3 年前同期窗口：把 trailing 向前平移 3 年的交易日数
-        shift_n = int(252 * 3)  # ≈ 3 年的交易日数
+        shift_n = 252 * 3  # ≈ 3 年的交易日数
         aligned_3y = trailing.shift(shift_n).reindex(daily_df.index, method="ffill")
 
         result = safe_divide(aligned_now, aligned_3y) - 1.0

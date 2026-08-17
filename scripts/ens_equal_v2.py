@@ -1,12 +1,15 @@
 """纯量价版 ens_equal — 2年IC验证 (pyarrow dataset + vectorized)
 """
-import sys, json, time, math
+import json
+import math
+import time
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr, ttest_1samp
-import pyarrow.dataset as ds
 import pyarrow.compute as pc
+import pyarrow.dataset as ds
+from scipy.stats import spearmanr, ttest_1samp
 
 SRC = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 MKT = str(SRC / "data_cache/market_data/daily/stock_daily")
@@ -54,7 +57,6 @@ def compute_ic(start="2024-06-01", end="2026-06-30"):
         ema[:119] = np.nan
 
         # BBIC: rolling 20 SMA + std
-        from numpy.lib.stride_tricks import sliding_window_view
         bbic = np.full(n, np.nan)
         if n >= 20:
             for i in range(19, n):

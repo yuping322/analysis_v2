@@ -19,7 +19,6 @@ import numpy as np
 import pandas as pd
 
 from ..core import FactorCache
-from ..core.config import FACTOR_CACHE_DIR
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 

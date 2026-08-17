@@ -8,7 +8,6 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 
-import numpy as np
 import pandas as pd
 
 from ...core.fin_cache import (

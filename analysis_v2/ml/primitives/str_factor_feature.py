@@ -35,7 +35,6 @@ STR 因子（Salience Theory 凸显性理论）是行为金融学因子，
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 import numpy as np
 import pandas as pd

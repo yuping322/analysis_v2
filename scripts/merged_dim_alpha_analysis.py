@@ -202,7 +202,7 @@ def print_report(sig: pd.DataFrame, rolling: pd.DataFrame, regimes: pd.DataFrame
                  monthly: pd.DataFrame, daily: pd.DataFrame):
     """Print comprehensive report."""
     print(f"\n{'='*100}")
-    print(f"  10年维度 Alpha 综合分析报告")
+    print("  10年维度 Alpha 综合分析报告")
     print(f"  日期: {daily['date'].min().date()} → {daily['date'].max().date()}")
     print(f"  总交易日: {len(daily)}")
     print(f"  总月数: {len(monthly)}")
@@ -217,7 +217,7 @@ def print_report(sig: pd.DataFrame, rolling: pd.DataFrame, regimes: pd.DataFrame
     for _, r in sig.iterrows():
         sig_flag = "✅" if r["显著(5%)"] else "❌"
         print(f"  {r['维度']:<12s} {r['月数']:>5d} {r['均值']*10000:>+9.1f} {r['累计']*10000:>+9.1f} {r['正比例']:>7.1%} {r['t统计量']:>+9.3f} {r['p值']:>8.4f} {sig_flag:>6s} {r['夏普(年化)']:>+7.2f}")
-    
+
     sig_pos = sig[sig["显著(5%)"]]
     print(f"\n  显著正alpha维度: {', '.join(sig_pos[sig_pos['均值']>0]['维度'].tolist()) or '无'}")
     print(f"  显著负alpha维度: {', '.join(sig_pos[sig_pos['均值']<0]['维度'].tolist()) or '无'}")
@@ -276,7 +276,7 @@ def print_report(sig: pd.DataFrame, rolling: pd.DataFrame, regimes: pd.DataFrame
     print("=" * 100)
 
     # Tech dims conclusion
-    print(f"\n  🔬 技术维度（2014-2023，10年数据）：")
+    print("\n  🔬 技术维度（2014-2023，10年数据）：")
     for dim in TECH_DIMS:
         r = sig[sig["维度"] == dim]
         if len(r) == 0:
@@ -292,7 +292,7 @@ def print_report(sig: pd.DataFrame, rolling: pd.DataFrame, regimes: pd.DataFrame
     # Financial dims conclusion
     fin_df = sig[sig["维度"].isin(FIN_DIMS)]
     if len(fin_df) > 0:
-        print(f"\n  📊 财务/基本面维度（2020-2026，~5年数据）：")
+        print("\n  📊 财务/基本面维度（2020-2026，~5年数据）：")
         for _, r in fin_df.iterrows():
             print(f"    {r['维度']:<10s}: "
                   f"{'✅ 显著' if r['显著(5%)'] else '❌ 不显著'} "
@@ -302,7 +302,7 @@ def print_report(sig: pd.DataFrame, rolling: pd.DataFrame, regimes: pd.DataFrame
                   f"夏普{r['夏普(年化)']:+.2f}")
 
     # Overall
-    print(f"\n  💡 综合结论：")
+    print("\n  💡 综合结论：")
     best_dims = sig[sig["显著(5%)"]].sort_values("夏普(年化)", ascending=False)
     # Build best-dims string separately to avoid f-string quoting issues
     parts = []

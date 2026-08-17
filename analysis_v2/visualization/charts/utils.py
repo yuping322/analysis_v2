@@ -7,7 +7,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.font_manager as fm
 import matplotlib.pyplot as plt
-import numpy as np
 
 
 def empty_figure(
@@ -31,14 +30,13 @@ def empty_figure(
             yaxis={"visible": False},
         )
         return fig
-    else:
-        fig, ax = plt.subplots(figsize=(width, height))
-        ax.text(0.5, 0.5, message, ha="center", va="center",
-                transform=ax.transAxes, fontsize=14, color="#94a3b8")
-        ax.set_frame_on(False)
-        ax.set_xticks([])
-        ax.set_yticks([])
-        return fig
+    fig, ax = plt.subplots(figsize=(width, height))
+    ax.text(0.5, 0.5, message, ha="center", va="center",
+            transform=ax.transAxes, fontsize=14, color="#94a3b8")
+    ax.set_frame_on(False)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    return fig
 
 
 _FONT_CANDIDATES = [
@@ -101,7 +99,10 @@ def style_chart_axis(ax, title: str = "", ylabel: str = ""):
 def apply_plotly_layout(fig, title: str = ""):
     """Apply consistent styling to plotly figures."""
     from analysis_v2.visualization.theme import (
-        FONT_FAMILY, FONT_TITLE_SIZE, MARGIN, FONT_LEGEND_SIZE,
+        FONT_FAMILY,
+        FONT_LEGEND_SIZE,
+        FONT_TITLE_SIZE,
+        MARGIN,
     )
     fig.update_layout(
         title={"text": title, "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY}},

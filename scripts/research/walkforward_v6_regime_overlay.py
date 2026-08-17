@@ -28,9 +28,11 @@ Output: result.json with per-window + aggregate metrics.
 
 from __future__ import annotations
 
-import json, time, warnings, sys
-from pathlib import Path
+import json
+import time
+import warnings
 from collections import OrderedDict
+from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -453,27 +455,27 @@ def apply_regime_overlay(base_nav: pd.Series, regime_signal: pd.DataFrame,
     """
     dates = base_nav.index.tolist()
     base_returns = base_nav.pct_change().fillna(0)
-    
+
     # Build the exposure series for each day
     # We want: effective_return[t] = exposure[t] * base_return[t]
     # Where exposure[t] comes from the regime signal on date t-1 or same day
-    
+
     # Merge regime signal dates with NAV dates
     signal_dates = regime_signal.index.tolist()
-    
+
     overlay_nav = pd.Series(1.0, index=dates)
-    
+
     # Track exposure changes for cost calculation
     prev_exposure = 1.0
     rebal_counter = 0
     last_rebal_exposure = 1.0
     cumulative_cost = 0.0
-    
+
     for i, today in enumerate(dates):
         if i == 0:
             overlay_nav.iloc[0] = 1.0
             continue
-        
+
         # Get signal value on or before today (use previous close)
         # Find the most recent signal date <= today
         signal_idx = signal_dates[0] if signal_dates[0] <= today else None
@@ -481,18 +483,18 @@ def apply_regime_overlay(base_nav: pd.Series, regime_signal: pd.DataFrame,
             if sd <= today:
                 signal_idx = sd
                 break
-        
+
         if signal_idx is None:
             exposure = 1.0
         else:
             exposure = float(regime_signal.loc[signal_idx, "exposure"])
-        
+
         # Emergency cut: if risk is extremely high, override to min exposure immediately
         if signal_idx is not None:
             risk = float(regime_signal.loc[signal_idx, "composite_risk"])
             if risk >= EMERGENCY:
                 exposure = MIN_EX
-        
+
         # Rebalance every RO_FREQ days (or on emergency)
         rebal_counter += 1
         apply_cost = False
@@ -506,7 +508,7 @@ def apply_regime_overlay(base_nav: pd.Series, regime_signal: pd.DataFrame,
             if abs(exposure - last_rebal_exposure) > 0.01:
                 apply_cost = True
                 last_rebal_exposure = exposure
-        
+
         # Apply exposure to base return
         daily_ret = float(base_returns.iloc[i])
         if hs300_close is not None and today in hs300_close.index:
@@ -515,15 +517,15 @@ def apply_regime_overlay(base_nav: pd.Series, regime_signal: pd.DataFrame,
             effective_ret = exposure * daily_ret
         else:
             effective_ret = exposure * daily_ret
-        
+
         # Apply cost on rebalance
         if apply_cost:
             effective_ret -= REGIME_COST
-        
+
         overlay_nav.iloc[i] = overlay_nav.iloc[i-1] * (1 + effective_ret)
         if apply_cost:
             cumulative_cost += REGIME_COST
-    
+
     return overlay_nav
 
 # ═══════════════════════════════════════════════════════════════
@@ -578,7 +580,7 @@ def main():
     print("="*70)
     print(f"  Data: {DATA_START} → {DATA_END}")
     print(f"  Windows: {len(WINDOWS)}")
-    print(f"  Strategies: PureAlpha, PureAlpha+RO, BA_risk_mom_dom, BA_risk_mom_dom+RO, BA_r2_20d_alone, BA_r2_20d_alone+RO")
+    print("  Strategies: PureAlpha, PureAlpha+RO, BA_risk_mom_dom, BA_risk_mom_dom+RO, BA_r2_20d_alone, BA_r2_20d_alone+RO")
     print(f"  Regime signals: price_pos({SP['w_pos']}) + vol_ratio({SP['w_vol']}) + mom_decay({SP['w_mom']})")
     print(f"  Exposure: [{EX_LOW}, {EX_HIGH}] → [{1.0}, {MIN_EX}]")
     print(f"  Regime rebalance: every {RO_FREQ}d (emergency at {EMERGENCY})")
@@ -645,14 +647,14 @@ def main():
         all_results[f"{wn}_PureAlpha_IS"] = compute_metrics(nav_pa_is, hsc_tr)
         nav_pa_oos = run_alpha_backtest(sc_te, pit_lookup, slice_panel(alpha_scores, vs, ve), BROAD_TOP_N)
         m = compute_metrics(nav_pa_oos, hsc_te); all_results[f"{wn}_PureAlpha_OOS"] = m
-        print(f" PA", end="")
+        print(" PA", end="")
 
         # ═══ PureAlpha + RO ═══
         nav_ro_is = apply_regime_overlay(nav_pa_is, rs_tr, hsc_tr)
         all_results[f"{wn}_PureAlpha+RO_IS"] = compute_metrics(nav_ro_is, hsc_tr)
         nav_ro_oos = apply_regime_overlay(nav_pa_oos, rs_te, hsc_te)
         m = compute_metrics(nav_ro_oos, hsc_te); all_results[f"{wn}_PureAlpha+RO_OOS"] = m
-        print(f" RO", end="")
+        print(" RO", end="")
 
         # ═══ BA_risk_mom_dom (baseline) ═══
         bstr = slice_panel(beta_scores_all["risk_mom_dom"], ts, te)
@@ -661,7 +663,7 @@ def main():
         bste = slice_panel(beta_scores_all["risk_mom_dom"], vs, ve)
         nav_ba_oos = run_ba_backtest(ef_te, sc_te, pit_lookup, bste, slice_panel(alpha_scores, vs, ve))
         m = compute_metrics(nav_ba_oos, hsc_te); all_results[f"{wn}_BA_risk_mom_dom_OOS"] = m
-        print(f" BA", end="")
+        print(" BA", end="")
 
         # ═══ BA_risk_mom_dom + RO ═══
         nav_baro_is = apply_regime_overlay(nav_ba_is, rs_tr, hsc_tr)
@@ -796,8 +798,8 @@ def main():
                   "exposure":{"low":EX_LOW,"high":EX_HIGH,"min":MIN_EX},
                   "regime_rebalance":{"freq_days":RO_FREQ,"emergency":EMERGENCY},
                   "cost_bps":{"etf_round_trip":ETF_COST*10000,"stock_round_trip":STOCK_COST*10000,"regime_overlay":REGIME_COST*10000}},
-        "signal_summary":{"high_risk_days":int(len(high_risk)),"low_risk_days":int(len(low_risk)),
-                          "total_days":int(len(regime_signals_full))},
+        "signal_summary":{"high_risk_days":len(high_risk),"low_risk_days":len(low_risk),
+                          "total_days":len(regime_signals_full)},
         "per_window":{k:v for k,v in all_results.items() if isinstance(v,dict)},
         "aggregate":aggregate}
     with open(OUT/"result.json","w") as f: json.dump(result_data,f,indent=2,default=str)

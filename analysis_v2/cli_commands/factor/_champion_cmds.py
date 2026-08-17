@@ -81,7 +81,7 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     cache = FactorCache()
     try:
         close_panel = cache.load_market_panel(args.start, args.end).get("close")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         err(f"failed to load close panel {args.start}~{args.end}: {exc!r}")
         return 2
 
@@ -97,7 +97,7 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
         # 仅以 close_panel 的形状创建空因子面板，让各 gate 自取所需。
         factor_panel = pd.DataFrame(0.0, index=close_panel.index,
                                      columns=close_panel.columns)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning("compile_formula failed for %s: %r", name, exc)
         factor_panel = pd.DataFrame(0.0, index=close_panel.index,
                                      columns=close_panel.columns)
@@ -166,7 +166,7 @@ def _cmd_graduate(args: argparse.Namespace) -> int:
     except IneligibleForGraduation as exc:
         err(f"graduate refused: {exc}")
         return 1
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         err(f"graduate failed: {exc!r}")
         return 2
 

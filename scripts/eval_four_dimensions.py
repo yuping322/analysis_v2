@@ -1,8 +1,15 @@
 """
 用 evaluation 框架评估四类因子（轻量版 — 只跑 core.ic_core 的 cross_sectional_ic + ic_summary）
 """
-import pandas as pd, numpy as np, os, warnings, sys, time
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -187,7 +194,7 @@ for cat_name, panels in all_panels.items():
         if fp is None or fp.empty or fp.shape[1] < 50:
             continue
         row = {"category": cat_name, "factor": name, "n_stocks": fp.shape[1]}
-        
+
         for period in [1, 5, 10, 20]:
             fr = fwd_rets[period]
             # Align: factor panel and forward returns sharing same dates
@@ -196,29 +203,29 @@ for cat_name, panels in all_panels.items():
                 continue
             fp_a = fp.loc[common_d]
             fr_a = fr.loc[common_d]
-            
+
             valid_rows = fp_a.notna().any(axis=1)
             fp_a = fp_a[valid_rows]
             fr_a = fr_a[valid_rows]
-            
+
             if len(fp_a) < 20 or fp_a.shape[1] < 30:
                 continue
-            
+
             try:
                 ic_series = cross_sectional_ic(fp_a, fr_a, method="rank", min_stocks=30)
             except Exception as e:
                 continue
-            
+
             valid_ic = ic_series.dropna()
             if len(valid_ic) < 15:
                 continue
-            
+
             summary = ic_summary(valid_ic)
             row[f"ic_{period}d"] = round(summary["ic_mean"], 4)
             row[f"ir_{period}d"] = round(summary["ic_ir"], 4)
             row[f"pos_{period}d"] = round(summary["ic_positive_ratio"], 3)
             row[f"n_dates_{period}d"] = summary["n_dates"]
-        
+
         all_results.append(row)
 
 results_df = pd.DataFrame(all_results)
@@ -231,16 +238,16 @@ print(f"  评估因子数: {len(results_df)}")
 for cat in ["1_防御底仓", "2_进攻Alpha", "3_小盘暴露", "4_短线题材"]:
     sub = results_df[results_df["category"] == cat]
     if len(sub) == 0: continue
-    
+
     print(f"\n{'='*65}")
     print(f"  {cat} ({len(sub)} factors)")
     print(f"{'='*65}")
     print(f"  {'Factor':<28} {'IC1d':>6} {'IR1d':>6} {'IC5d':>6} {'IR5d':>6} {'IC10d':>6} {'IC20d':>6}")
     print(f"  {'-'*28} {'-'*6} {'-'*6} {'-'*6} {'-'*6} {'-'*6} {'-'*6}")
-    
+
     sort_col = "ic_5d" if "ic_5d" in sub.columns else "ic_1d" if "ic_1d" in sub.columns else None
     sub_sorted = sub.sort_values(sort_col, ascending=False, na_position="last") if sort_col else sub
-    
+
     for _, r in sub_sorted.iterrows():
         def fmt(k):
             v = r.get(k)

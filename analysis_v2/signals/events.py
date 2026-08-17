@@ -732,7 +732,7 @@ class MarketAnomalySignal(SignalBase):
             if code_col is None:
                 return _EMPTY
             anomalies[code_col] = anomalies[code_col].astype(str)
-            symbol_code = symbol.split(".")[0] if "." in symbol else symbol
+            symbol_code = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
             symbol_anomalies = anomalies[
                 (anomalies[code_col] == symbol_code)
                 | (anomalies[code_col].str.split(".").str[0] == symbol_code)
@@ -794,12 +794,12 @@ class MarketAnomalySignal(SignalBase):
 __all__ = [
     "CorpActionSignal",
     "DividendExDateSignal",
+    "DividendPlanHighRatioSignal",
     "EarningsCalendarSignal",
     "EquityPledgeSignal",
+    "ManagementHoldingsChangeSignal",
+    "PerformanceExpressSurpriseSignal",
     "RestrictedUnlockSignal",
     "ShareRepurchaseSignal",
-    "ManagementHoldingsChangeSignal",
-    "DividendPlanHighRatioSignal",
-    "PerformanceExpressSurpriseSignal",
     "ShareholderConcentrationChangeSignal",
 ]

@@ -25,8 +25,11 @@ warnings.filterwarnings("ignore")
 PROJ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJ))
 
+from analysis_v2.core.config import (
+    COMMODITY_FUTURES_AKS_CODES,
+    COMMODITY_FUTURES_SYMBOLS,
+)
 from analysis_v2.data.context import DataSourceContext
-from analysis_v2.core.config import COMMODITY_FUTURES_SYMBOLS, COMMODITY_FUTURES_AKS_CODES
 
 START = "2020-01-01"
 END = datetime.now().strftime("%Y-%m-%d")
@@ -308,7 +311,7 @@ def main():
     print(f"  {len(panel)} 行, {panel.index.get_level_values('symbol').nunique()} 合约, {time.time()-t0:.1f}s")
 
     t1 = time.time()
-    print(f"\n计算因子...")
+    print("\n计算因子...")
     factors = compute(panel)
     print(f"  {len(factors)} 行, {time.time()-t1:.1f}s")
 
@@ -318,7 +321,7 @@ def main():
 
     if args.ic:
         t2 = time.time()
-        print(f"\n计算 IC...")
+        print("\n计算 IC...")
         ic_df = evaluate_ic(factors)
         print(f"  {time.time()-t2:.1f}s")
         if not ic_df.empty:

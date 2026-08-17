@@ -34,16 +34,15 @@ sys.path.insert(0, str(Path(__file__).parent))
 import duckdb
 import numpy as np
 import pandas as pd
-
-from analysis_v2.core import FactorCache
-
-from industry_multi_factor_ic import (  # noqa: E402
+from industry_multi_factor_ic import (
     compute_davol,
     compute_momentum_sharpe,
     load_industry_daily_l1,
     load_prosperity_l1,
     zscore_cross_section,
 )
+
+from analysis_v2.core import FactorCache
 
 warnings.filterwarnings("ignore")
 

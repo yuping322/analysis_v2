@@ -15,8 +15,8 @@ from scipy import stats as scipy_stats
 
 sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 
-from analysis_v2.evaluation.reporting.report_builder import build_full_html
 from analysis_v2.evaluation.reporting.factor_report import FactorReportResult
+from analysis_v2.evaluation.reporting.report_builder import build_full_html
 
 
 def load_data(factor_name: str, data_dir: Path):
@@ -335,7 +335,7 @@ def build_report(fn, summary, ic_ts, cum_ret):
     old_total_ret = summary.get("bt_total_return", 0)
     old_maxdd = summary.get("bt_max_drawdown", 0)
     old_n_dates = summary.get("bt_n_dates", 0)
-    print(f"  旧指标 → 新指标（修正后）：")
+    print("  旧指标 → 新指标（修正后）：")
     print(f"    累计收益: {float(old_total_ret)*100:.2f}% → {bt.total_return*100:.2f}%")
     print(f"    Sharpe:   {float(old_sharpe):.1f} → {bt.sharpe_ratio:.1f}")
     print(f"    MaxDD:    {float(old_maxdd)*100:.2f}% → {bt.max_drawdown*100:.2f}%")

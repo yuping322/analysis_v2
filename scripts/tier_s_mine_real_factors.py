@@ -5,14 +5,14 @@ from __future__ import annotations
 import json
 import logging
 import time
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified.evaluator import FactorEval
 
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified.evaluator import FactorEval
 
 logger = logging.getLogger(__name__)
 
@@ -301,7 +301,7 @@ def run():
         ret_s = ret_last[ret_last.index.isin(common)]
         gp_s = gp_df.set_index("symbol").loc[ret_s.index, "gp_a"]
         ic_val = gp_s.corr(ret_s, method="spearman") if len(gp_s) > 30 else None
-        all_results["gpa"] = {"gp_a_cs": {"mean_ic": round(float(ic_val), 6) if ic_val is not None else None, "n_symbols": int(len(gp_s))}}
+        all_results["gpa"] = {"gp_a_cs": {"mean_ic": round(float(ic_val), 6) if ic_val is not None else None, "n_symbols": len(gp_s)}}
 
     # EBIT/EV (cross-sectional)
     logger.info("")
@@ -321,7 +321,7 @@ def run():
             ret_s = ret_last[ret_last.index.isin(common)]
             ev_s = ebv_df.set_index("symbol").loc[ret_s.index, "ebit_ev"]
             ic2 = ev_s.corr(ret_s, method="spearman") if len(ev_s) > 30 else None
-            all_results["ebit_ev"] = {"ebit_ev_cs": {"mean_ic": round(float(ic2), 6) if ic2 is not None else None, "n_symbols": int(len(ev_s))}}
+            all_results["ebit_ev"] = {"ebit_ev_cs": {"mean_ic": round(float(ic2), 6) if ic2 is not None else None, "n_symbols": len(ev_s)}}
 
     # Ranking
     ranked = []
@@ -418,7 +418,7 @@ def run():
 
     elapsed = time.time() - t0
     logger.info("Done in %.1fs -> %s", elapsed, out_dir)
-    print("")
+    print()
     print("Done -> " + str(out_dir))
     print("  report.md, result.json, manifest.json")
 

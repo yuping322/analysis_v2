@@ -215,10 +215,8 @@ def _table(rows: list[str]) -> str:
             aligns.append("text-align:left")
     def cells(line: str) -> list[str]:
         s = line.strip()
-        if s.startswith("|"):
-            s = s[1:]
-        if s.endswith("|"):
-            s = s[:-1]
+        s = s.removeprefix("|")
+        s = s.removesuffix("|")
         return [c.strip() for c in s.split("|")]
     head = cells(rows[0])
     out = ['<table>']

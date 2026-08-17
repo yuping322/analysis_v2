@@ -538,7 +538,7 @@ def main():
     lines = [
         "# W3.2 R3 — Sector Rotation 大网格结果 (扩展信号 + 真涨停龙头)",
         "",
-        f"- Period: {START} ~ {END}", f"- Universe: HS300+ZZ500 PIT (~800 symbols) + HS300 only 对照",
+        f"- Period: {START} ~ {END}", "- Universe: HS300+ZZ500 PIT (~800 symbols) + HS300 only 对照",
         "",
         "## Baseline", "| 配置 | Sharpe | AnnRet | MaxDD |", "|---|---|---|---|",
         "| v19 baseline | 1.110 | 28.5% | -35.3% |",
@@ -587,7 +587,7 @@ def main():
     print(f"  Output: {out_dir}")
     print(f"  beat_v19: {len(beat_v19)}/{len(ranking)}")
     print(f"  beat_w31_wide: {len(beat_w31)}/{len(ranking)}")
-    print(f"  Top 10:")
+    print("  Top 10:")
     for k, v in ranking[:10]:
         print(f"    {k}: S={v['sharpe_ratio']:.3f} R={v['annual_return']*100:.1f}% DD={v['max_drawdown']*100:.1f}%")
     conn.close()

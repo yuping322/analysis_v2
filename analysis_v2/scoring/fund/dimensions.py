@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 主动基金 4 维度评分函数
 
@@ -13,12 +12,11 @@
 
 from __future__ import annotations
 
-import math
-from typing import Any, Dict, Optional
+from typing import Any
 
 import numpy as np
 
-from .categories import get_risk_profile, ACTIVE_FEE_RANGES
+from .categories import ACTIVE_FEE_RANGES, get_risk_profile
 
 
 def tanh_score(value: float, lam: float = 2.0) -> float:
@@ -39,7 +37,7 @@ def linear_score(value: float, x1: float, y1: float, x2: float, y2: float) -> fl
 #  1. 收益维度
 # ═══════════════════════════════════════════════
 
-def score_return(ach_series: Any) -> Dict[str, Any]:
+def score_return(ach_series: Any) -> dict[str, Any]:
     """
     收益评分 (0-100)
 
@@ -94,7 +92,7 @@ def score_return(ach_series: Any) -> Dict[str, Any]:
 #  2. 风险维度
 # ═══════════════════════════════════════════════
 
-def score_risk(ach_series: Any, category: str = "主动股混基金") -> Dict[str, Any]:
+def score_risk(ach_series: Any, category: str = "主动股混基金") -> dict[str, Any]:
     """
     风险评分 (0-100)
 
@@ -172,9 +170,9 @@ def score_risk(ach_series: Any, category: str = "主动股混基金") -> Dict[st
 def score_cost(
     name: str,
     category: str = "主动股混基金",
-    real_mgmt_fee: Optional[float] = None,
-    real_cust_fee: Optional[float] = None,
-) -> Dict[str, Any]:
+    real_mgmt_fee: float | None = None,
+    real_cust_fee: float | None = None,
+) -> dict[str, Any]:
     """
     成本评分 (0-100)
 
@@ -213,7 +211,7 @@ def score_cost(
 #  4. 稳定性维度
 # ═══════════════════════════════════════════════
 
-def score_stability(ach_series: Any) -> Dict[str, Any]:
+def score_stability(ach_series: Any) -> dict[str, Any]:
     """
     稳定性评分 (0-100)
 

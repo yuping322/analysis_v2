@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """analysis_v2 因子质量评估 — qsearch 桥接版 (逐因子流式处理)"""
-import sys, os, json, time, warnings
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
 
 # 仓库根从 __file__ 推导（scripts/research_eval/ → 上两级），不要写死本机路径。
@@ -14,9 +18,9 @@ warnings.filterwarnings("ignore")
 os.environ["PYTHONUNBUFFERED"] = "1"
 
 T0 = time.time()
-from analysis_v2.evaluation.statistics import FactorScorer, QualityGate
-import numpy as np
 import pandas as pd
+
+from analysis_v2.evaluation.statistics import FactorScorer, QualityGate
 
 FACTOR_DATA = QSEARCH / "output/research/factor_data/all_stocks_factors_5y.parquet"
 FWD_RET_DIR = QSEARCH / "output/research/factor_data"
@@ -52,7 +56,7 @@ t_load = 0.0; t_eval = 0.0
 
 print(f"Factors: {len(factors)} | Stocks: {fwd_rets[5].shape[1]} | Dates: {fwd_rets[5].shape[0]}", flush=True)
 print(f"Families: {', '.join(families)}", flush=True)
-print(f"", flush=True)
+print(flush=True)
 
 for i, finfo in enumerate(factors):
     name = finfo["name"]; family = finfo["family"]
@@ -62,7 +66,7 @@ for i, finfo in enumerate(factors):
     df = pd.read_parquet(FACTOR_DATA, columns=["trade_date", "stock_code", name])
     df["trade_date"] = pd.to_datetime(df["trade_date"])
     t_load += time.time() - t0
-    
+
     if len(df) < 1000:
         print(f"[{i+1:2d}/{len(factors)}] — {name:<24} SKIP (<1k rows)", flush=True)
         continue
@@ -73,7 +77,7 @@ for i, finfo in enumerate(factors):
     ).sort_index()
     panel.index.name = None  # QualityGate expects unnamed index
     panel.columns.name = None  # QualityGate expects unnamed columns
-    
+
     common_d = panel.index.intersection(fwd_rets[5].index)
     panel = panel.loc[common_d]
     if len(panel) < 30:
@@ -141,7 +145,7 @@ sdf.index += 1; sdf.index.name = "rank"
 sdf.to_csv(OUTPUT_DIR / "analysis_v2_factor_scores.csv", float_format="%.6f")
 
 print(f"\n{'='*70}", flush=True)
-print(f"Top 20 by IC_IR:", flush=True)
+print("Top 20 by IC_IR:", flush=True)
 print(f"{'Rank':>5} {'Factor':<22} {'IC':>9} {'IR':>7} {'Pos%':>6} {'Spread':>8} {'Score':>7} {'Grade':>5}  {'Family':<12}", flush=True)
 print(f"{'─'*80}", flush=True)
 for idx, row in sdf.head(20).iterrows():
@@ -152,7 +156,7 @@ fam = sdf.groupby("family").agg(
     N=("factor","count"), IC=("ic_mean","mean"), IR=("ic_ir","mean"),
     Score=("score","mean"), Spread=("ann_spread","mean")
 ).sort_values("IC", ascending=False)
-print(f"\nFamily summary:", flush=True)
+print("\nFamily summary:", flush=True)
 print(f"{'Family':<16} {'N':>3} {'Avg IC':>9} {'Avg IR':>8} {'Score':>7} {'Spread':>10}", flush=True)
 print(f"{'─'*54}", flush=True)
 for idx, row in fam.iterrows():
@@ -198,7 +202,7 @@ if len(cand) > 0:
     cand["w"] = cand["ic_mean"] * cand["ic_ir"] * cand["ic_ir"]
     cand["wp"] = (cand["w"] / cand["w"].sum() * 100).round(2)
     cand = cand.sort_values("wp", ascending=False)
-    print(f"\nIC²-weighted strategy weights:", flush=True)
+    print("\nIC²-weighted strategy weights:", flush=True)
     print(f"{'Factor':<22}{'IC':>9}{'IR':>7}{'Weight%':>8}", flush=True)
     print(f"{'─'*50}", flush=True)
     for _, rw in cand.head(15).iterrows():

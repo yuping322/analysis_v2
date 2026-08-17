@@ -5,7 +5,6 @@ Supports both Plotly (default) and Matplotlib backends via the engine parameter.
 from __future__ import annotations
 
 import re
-from typing import Any
 
 _GRADE_COLORS = {
     "A": "#10b981",
@@ -33,7 +32,7 @@ _NA_COLOR = "#94a3b8"
 
 def _empty_figure(
     engine: str = "plotly", message: str = "No data available"
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if engine == "plotly":
         import plotly.graph_objects as go
 
@@ -48,24 +47,23 @@ def _empty_figure(
         )
         fig.update_layout(template="plotly_white")
         return fig
-    else:
-        import matplotlib
+    import matplotlib
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=(6, 4))
-        ax.text(0.5, 0.5, message, ha="center", va="center", transform=ax.transAxes)
-        return fig
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.text(0.5, 0.5, message, ha="center", va="center", transform=ax.transAxes)
+    return fig
 
 
 def _apply_layout_plotly(fig, title="", width=None, height=None):
     from analysis_v2.visualization.theme import (
-        FONT_FAMILY,
-        FONT_TITLE_SIZE,
-        FONT_LEGEND_SIZE,
         FONT_AXIS_TITLE_SIZE,
+        FONT_FAMILY,
+        FONT_LEGEND_SIZE,
         FONT_TICK_SIZE,
+        FONT_TITLE_SIZE,
         MARGIN,
         TEMPLATE,
     )
@@ -124,7 +122,7 @@ def plot_score_bar(
     engine: str = "plotly",
     title: str = "因子评分排行",
     figsize: tuple = (7, 3.5),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if not factors:
         return _empty_figure(engine, "No factor data")
 
@@ -169,42 +167,41 @@ def plot_score_bar(
             barmode="overlay",
         )
         return fig
-    else:
-        import matplotlib
+    import matplotlib
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        from matplotlib.patches import Patch
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Patch
 
-        fig, ax = plt.subplots(figsize=(figsize[0], max(figsize[1], len(factors) * 0.38)))
-        fig.set_facecolor(_BG_COLOR)
+    fig, ax = plt.subplots(figsize=(figsize[0], max(figsize[1], len(factors) * 0.38)))
+    fig.set_facecolor(_BG_COLOR)
 
-        bars = ax.barh(range(len(names)), scores, color=grade_colors, height=0.65, edgecolor="none")
-        ax.set_yticks(range(len(names)))
-        ax.set_yticklabels(names, fontsize=10, color=_TEXT_COLOR)
-        ax.set_xlim(0, 100)
+    bars = ax.barh(range(len(names)), scores, color=grade_colors, height=0.65, edgecolor="none")
+    ax.set_yticks(range(len(names)))
+    ax.set_yticklabels(names, fontsize=10, color=_TEXT_COLOR)
+    ax.set_xlim(0, 100)
 
-        for bar, score, grade in zip(bars, scores, grade_labels):
-            ax.text(
-                score + 1.5,
-                bar.get_y() + bar.get_height() / 2,
-                f"{score:.0f} ({grade})" if grade else f"{score:.0f}",
-                va="center",
-                fontsize=9,
-                color=_TEXT_COLOR,
-                fontweight="500",
-            )
+    for bar, score, grade in zip(bars, scores, grade_labels):
+        ax.text(
+            score + 1.5,
+            bar.get_y() + bar.get_height() / 2,
+            f"{score:.0f} ({grade})" if grade else f"{score:.0f}",
+            va="center",
+            fontsize=9,
+            color=_TEXT_COLOR,
+            fontweight="500",
+        )
 
-        _style_mpl_ax(ax, title, xlabel="综合评分 (0-100)")
-        ax.set_xlabel("综合评分 (0-100)", fontsize=9, color=_MUTED_COLOR)
+    _style_mpl_ax(ax, title, xlabel="综合评分 (0-100)")
+    ax.set_xlabel("综合评分 (0-100)", fontsize=9, color=_MUTED_COLOR)
 
-        legend_items = [
-            Patch(facecolor=color, label=f"{g} 级") for g, color in _GRADE_COLORS.items()
-        ]
-        ax.legend(handles=legend_items, loc="lower right", fontsize=8, frameon=False, ncol=4)
+    legend_items = [
+        Patch(facecolor=color, label=f"{g} 级") for g, color in _GRADE_COLORS.items()
+    ]
+    ax.legend(handles=legend_items, loc="lower right", fontsize=8, frameon=False, ncol=4)
 
-        fig.tight_layout()
-        return fig
+    fig.tight_layout()
+    return fig
 
 
 # ---------------------------------------------------------------------------
@@ -217,7 +214,7 @@ def plot_grade_pie(
     engine: str = "plotly",
     title: str = "因子类别分布",
     figsize: tuple = (4.5, 3.5),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if not factors:
         return _empty_figure(engine, "No factor data")
 
@@ -246,32 +243,31 @@ def plot_grade_pie(
         )
         _apply_layout_plotly(fig, title=title)
         return fig
-    else:
-        import matplotlib
+    import matplotlib
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        fig.set_facecolor(_BG_COLOR)
+    fig, ax = plt.subplots(figsize=figsize)
+    fig.set_facecolor(_BG_COLOR)
 
-        wedges, texts, autotexts = ax.pie(
-            sizes,
-            labels=labels,
-            colors=colors,
-            autopct="%1.0f%%",
-            startangle=90,
-            pctdistance=0.75,
-            textprops={"fontsize": 10, "color": _TEXT_COLOR},
-        )
-        for t in autotexts:
-            t.set_fontsize(9)
-            t.set_color("#fff")
-            t.set_fontweight("600")
+    wedges, texts, autotexts = ax.pie(
+        sizes,
+        labels=labels,
+        colors=colors,
+        autopct="%1.0f%%",
+        startangle=90,
+        pctdistance=0.75,
+        textprops={"fontsize": 10, "color": _TEXT_COLOR},
+    )
+    for t in autotexts:
+        t.set_fontsize(9)
+        t.set_color("#fff")
+        t.set_fontweight("600")
 
-        ax.set_title(title, fontsize=13, fontweight="600", color="#1e293b", pad=8)
-        fig.tight_layout()
-        return fig
+    ax.set_title(title, fontsize=13, fontweight="600", color="#1e293b", pad=8)
+    fig.tight_layout()
+    return fig
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +280,7 @@ def plot_grade_summary(
     engine: str = "plotly",
     title: str = "因子等级分布",
     figsize: tuple = (6, 4),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if not factors:
         return _empty_figure(engine, "No factor data")
 
@@ -316,35 +312,34 @@ def plot_grade_summary(
         fig.update_xaxes(title_text="等级")
         fig.update_yaxes(title_text="因子数量", dtick=1)
         return fig
-    else:
-        import matplotlib
+    import matplotlib
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        fig.set_facecolor(_BG_COLOR)
+    fig, ax = plt.subplots(figsize=figsize)
+    fig.set_facecolor(_BG_COLOR)
 
-        bars = ax.bar(grade_labels, counts, color=bar_colors, width=0.55, edgecolor="none")
+    bars = ax.bar(grade_labels, counts, color=bar_colors, width=0.55, edgecolor="none")
 
-        for bar, count in zip(bars, counts):
-            ax.text(
-                bar.get_x() + bar.get_width() / 2,
-                bar.get_height() + 0.1,
-                str(count),
-                ha="center",
-                va="bottom",
-                fontsize=11,
-                fontweight="600",
-                color=_TEXT_COLOR,
-            )
+    for bar, count in zip(bars, counts):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 0.1,
+            str(count),
+            ha="center",
+            va="bottom",
+            fontsize=11,
+            fontweight="600",
+            color=_TEXT_COLOR,
+        )
 
-        _style_mpl_ax(ax, title, xlabel="等级", ylabel="因子数量")
-        ax.set_xlabel("等级", fontsize=9, color=_MUTED_COLOR)
-        ax.set_ylabel("因子数量", fontsize=9, color=_MUTED_COLOR)
-        ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
-        fig.tight_layout()
-        return fig
+    _style_mpl_ax(ax, title, xlabel="等级", ylabel="因子数量")
+    ax.set_xlabel("等级", fontsize=9, color=_MUTED_COLOR)
+    ax.set_ylabel("因子数量", fontsize=9, color=_MUTED_COLOR)
+    ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
+    fig.tight_layout()
+    return fig
 
 
 # ---------------------------------------------------------------------------
@@ -357,7 +352,7 @@ def plot_sharpe_comparison(
     engine: str = "plotly",
     title: str = "各策略 Sharpe 对比",
     figsize: tuple = (8, 10),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if not strategies:
         return _empty_figure(engine, "No strategy data")
 
@@ -419,45 +414,43 @@ def plot_sharpe_comparison(
         fig.update_yaxes(title_text="")
         fig.update_layout(legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1})
         return fig
-    else:
-        import matplotlib
+    import matplotlib
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        import numpy as np
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        fig.set_facecolor(_BG_COLOR)
+    fig, ax = plt.subplots(figsize=figsize)
+    fig.set_facecolor(_BG_COLOR)
 
-        bars = ax.barh(y_pos, actual, color=bar_colors, height=0.65, edgecolor="none")
+    bars = ax.barh(y_pos, actual, color=bar_colors, height=0.65, edgecolor="none")
 
-        ref_y = [y for y, r in zip(y_pos, ref) if r is not None]
-        ref_x = [r for r in ref if r is not None]
-        if ref_x:
-            ax.scatter(ref_x, ref_y, marker="D", s=50, color="#1e293b", zorder=5, label="参考 Sharpe")
+    ref_y = [y for y, r in zip(y_pos, ref) if r is not None]
+    ref_x = [r for r in ref if r is not None]
+    if ref_x:
+        ax.scatter(ref_x, ref_y, marker="D", s=50, color="#1e293b", zorder=5, label="参考 Sharpe")
 
-        ax.set_yticks(y_pos)
-        ax.set_yticklabels(names, fontsize=9, color=_TEXT_COLOR)
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels(names, fontsize=9, color=_TEXT_COLOR)
 
-        for bar, val in zip(bars, actual):
-            ax.text(
-                bar.get_width() + (0.02 if val >= 0 else -0.15),
-                bar.get_y() + bar.get_height() / 2,
-                f"{val:+.3f}",
-                va="center",
-                fontsize=8,
-                color=_TEXT_COLOR,
-                fontweight="500",
-            )
+    for bar, val in zip(bars, actual):
+        ax.text(
+            bar.get_width() + (0.02 if val >= 0 else -0.15),
+            bar.get_y() + bar.get_height() / 2,
+            f"{val:+.3f}",
+            va="center",
+            fontsize=8,
+            color=_TEXT_COLOR,
+            fontweight="500",
+        )
 
-        ax.axvline(x=0, color=_GRID_COLOR, linewidth=0.8)
-        _style_mpl_ax(ax, title, xlabel="Sharpe Ratio")
-        ax.set_xlabel("Sharpe Ratio", fontsize=9, color=_MUTED_COLOR)
-        ax.set_ylabel("")
-        if ref_x:
-            ax.legend(loc="lower right", fontsize=8, frameon=False)
-        fig.tight_layout()
-        return fig
+    ax.axvline(x=0, color=_GRID_COLOR, linewidth=0.8)
+    _style_mpl_ax(ax, title, xlabel="Sharpe Ratio")
+    ax.set_xlabel("Sharpe Ratio", fontsize=9, color=_MUTED_COLOR)
+    ax.set_ylabel("")
+    if ref_x:
+        ax.legend(loc="lower right", fontsize=8, frameon=False)
+    fig.tight_layout()
+    return fig
 
 
 # ---------------------------------------------------------------------------
@@ -470,7 +463,7 @@ def plot_ref_vs_actual(
     engine: str = "plotly",
     title: str = "实测 vs 参考 Sharpe",
     figsize: tuple = (8, 6),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if not strategies:
         return _empty_figure(engine, "No strategy data")
 
@@ -532,38 +525,36 @@ def plot_ref_vs_actual(
         fig.update_xaxes(title_text="参考 Sharpe")
         fig.update_yaxes(title_text="实测 Sharpe")
         return fig
-    else:
-        import matplotlib
+    import matplotlib
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        import numpy as np
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        fig.set_facecolor(_BG_COLOR)
+    fig, ax = plt.subplots(figsize=figsize)
+    fig.set_facecolor(_BG_COLOR)
 
-        ax.scatter(ref_vals, act_vals, c=scatter_colors, s=50, edgecolors="#fff", linewidths=0.5, zorder=3)
+    ax.scatter(ref_vals, act_vals, c=scatter_colors, s=50, edgecolors="#fff", linewidths=0.5, zorder=3)
 
-        ax.plot(line_vals, line_vals, color=_MUTED_COLOR, linestyle="--", linewidth=1, label="y=x")
+    ax.plot(line_vals, line_vals, color=_MUTED_COLOR, linestyle="--", linewidth=1, label="y=x")
 
-        for name, rx, axv in zip(names, ref_vals, act_vals):
-            ax.annotate(
-                name,
-                (rx, axv),
-                xytext=(5, 5),
-                textcoords="offset points",
-                fontsize=7,
-                color=_TEXT_COLOR,
-                alpha=0.8,
-            )
+    for name, rx, axv in zip(names, ref_vals, act_vals):
+        ax.annotate(
+            name,
+            (rx, axv),
+            xytext=(5, 5),
+            textcoords="offset points",
+            fontsize=7,
+            color=_TEXT_COLOR,
+            alpha=0.8,
+        )
 
-        ax.set_xlabel("参考 Sharpe", fontsize=9, color=_MUTED_COLOR)
-        ax.set_ylabel("实测 Sharpe", fontsize=9, color=_MUTED_COLOR)
-        _style_mpl_ax(ax, title, xlabel="参考 Sharpe", ylabel="实测 Sharpe")
-        ax.legend(loc="upper left", fontsize=8, frameon=False)
-        ax.grid(True, alpha=0.3)
-        fig.tight_layout()
-        return fig
+    ax.set_xlabel("参考 Sharpe", fontsize=9, color=_MUTED_COLOR)
+    ax.set_ylabel("实测 Sharpe", fontsize=9, color=_MUTED_COLOR)
+    _style_mpl_ax(ax, title, xlabel="参考 Sharpe", ylabel="实测 Sharpe")
+    ax.legend(loc="upper left", fontsize=8, frameon=False)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
 
 
 # ---------------------------------------------------------------------------
@@ -576,7 +567,7 @@ def plot_category_pie(
     engine: str = "plotly",
     title: str = "策略验证分布",
     figsize: tuple = (5, 4),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if not strategies:
         return _empty_figure(engine, "No strategy data")
 
@@ -614,32 +605,31 @@ def plot_category_pie(
         )
         _apply_layout_plotly(fig, title=title)
         return fig
-    else:
-        import matplotlib
+    import matplotlib
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        fig.set_facecolor(_BG_COLOR)
+    fig, ax = plt.subplots(figsize=figsize)
+    fig.set_facecolor(_BG_COLOR)
 
-        wedges, texts, autotexts = ax.pie(
-            sizes,
-            labels=labels,
-            colors=colors,
-            autopct="%1.0f%%",
-            startangle=90,
-            pctdistance=0.75,
-            textprops={"fontsize": 9, "color": _TEXT_COLOR},
-        )
-        for t in autotexts:
-            t.set_fontsize(9)
-            t.set_color("#fff")
-            t.set_fontweight("600")
+    wedges, texts, autotexts = ax.pie(
+        sizes,
+        labels=labels,
+        colors=colors,
+        autopct="%1.0f%%",
+        startangle=90,
+        pctdistance=0.75,
+        textprops={"fontsize": 9, "color": _TEXT_COLOR},
+    )
+    for t in autotexts:
+        t.set_fontsize(9)
+        t.set_color("#fff")
+        t.set_fontweight("600")
 
-        ax.set_title(title, fontsize=13, fontweight="600", color="#1e293b", pad=8)
-        fig.tight_layout()
-        return fig
+    ax.set_title(title, fontsize=13, fontweight="600", color="#1e293b", pad=8)
+    fig.tight_layout()
+    return fig
 
 
 # ---------------------------------------------------------------------------
@@ -652,7 +642,7 @@ def plot_category_cards(
     engine: str = "plotly",
     title: str = "各类别验证结果分布",
     figsize: tuple = (10, 6),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if not strategies:
         return _empty_figure(engine, "No strategy data")
 
@@ -711,49 +701,48 @@ def plot_category_cards(
         fig.update_xaxes(title_text="类别")
         fig.update_yaxes(title_text="策略数量", dtick=1)
         return fig
-    else:
-        import matplotlib
+    import matplotlib
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        import numpy as np
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
 
-        fig, ax = plt.subplots(figsize=figsize)
-        fig.set_facecolor(_BG_COLOR)
+    fig, ax = plt.subplots(figsize=figsize)
+    fig.set_facecolor(_BG_COLOR)
 
-        x = np.arange(len(sorted_cids))
-        width = 0.2
+    x = np.arange(len(sorted_cids))
+    width = 0.2
 
-        for idx, (values, color, blabel) in enumerate(
-            zip(
-                [pass_counts, warn_counts, fail_counts, na_counts],
-                bar_colors,
-                bar_labels,
-            )
-        ):
-            offset = (idx - 1.5) * width
-            bars = ax.bar(x + offset, values, width, label=blabel, color=color, edgecolor="none")
-            for bar, val in zip(bars, values):
-                if val > 0:
-                    ax.text(
-                        bar.get_x() + bar.get_width() / 2,
-                        bar.get_height() + 0.1,
-                        str(val),
-                        ha="center",
-                        va="bottom",
-                        fontsize=8,
-                        color=_TEXT_COLOR,
-                    )
+    for idx, (values, color, blabel) in enumerate(
+        zip(
+            [pass_counts, warn_counts, fail_counts, na_counts],
+            bar_colors,
+            bar_labels,
+        )
+    ):
+        offset = (idx - 1.5) * width
+        bars = ax.bar(x + offset, values, width, label=blabel, color=color, edgecolor="none")
+        for bar, val in zip(bars, values):
+            if val > 0:
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2,
+                    bar.get_height() + 0.1,
+                    str(val),
+                    ha="center",
+                    va="bottom",
+                    fontsize=8,
+                    color=_TEXT_COLOR,
+                )
 
-        ax.set_xticks(x)
-        ax.set_xticklabels(labels, fontsize=9, color=_TEXT_COLOR)
-        _style_mpl_ax(ax, title, xlabel="类别", ylabel="策略数量")
-        ax.set_xlabel("类别", fontsize=9, color=_MUTED_COLOR)
-        ax.set_ylabel("策略数量", fontsize=9, color=_MUTED_COLOR)
-        ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
-        ax.legend(loc="upper right", fontsize=8, frameon=False)
-        fig.tight_layout()
-        return fig
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=9, color=_TEXT_COLOR)
+    _style_mpl_ax(ax, title, xlabel="类别", ylabel="策略数量")
+    ax.set_xlabel("类别", fontsize=9, color=_MUTED_COLOR)
+    ax.set_ylabel("策略数量", fontsize=9, color=_MUTED_COLOR)
+    ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
+    ax.legend(loc="upper right", fontsize=8, frameon=False)
+    fig.tight_layout()
+    return fig
 
 
 # ---------------------------------------------------------------------------
@@ -766,7 +755,7 @@ def plot_strategy_status(
     engine: str = "plotly",
     title: str = "策略验证总览",
     figsize: tuple = (10, 4),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if not strategies:
         return _empty_figure(engine, "No strategy data")
 
@@ -819,41 +808,40 @@ def plot_strategy_status(
             margin={"t": 80, "b": 40, "l": 40, "r": 40},
         )
         return fig
-    else:
-        import matplotlib
+    import matplotlib
 
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        fig.set_facecolor(_BG_COLOR)
+    fig, ax = plt.subplots(figsize=figsize)
+    fig.set_facecolor(_BG_COLOR)
 
-        metric_labels = ["策略总数", "验证通过", "部分验证", "未通过", "需外部数据", "匹配率"]
-        metric_values = [total, pass_count, warn_count, fail_count, na_count, round(match_rate, 1)]
-        metric_colors = ["#6366f1", _PASS_COLOR, _WARN_COLOR, _FAIL_COLOR, _NA_COLOR, "#6366f1"]
-        suffixes = ["", "", "", "", "", "%"]
+    metric_labels = ["策略总数", "验证通过", "部分验证", "未通过", "需外部数据", "匹配率"]
+    metric_values = [total, pass_count, warn_count, fail_count, na_count, round(match_rate, 1)]
+    metric_colors = ["#6366f1", _PASS_COLOR, _WARN_COLOR, _FAIL_COLOR, _NA_COLOR, "#6366f1"]
+    suffixes = ["", "", "", "", "", "%"]
 
-        y_pos = list(range(len(metric_labels)))
+    y_pos = list(range(len(metric_labels)))
 
-        bars = ax.barh(y_pos, metric_values, color=metric_colors, height=0.6, edgecolor="none")
+    bars = ax.barh(y_pos, metric_values, color=metric_colors, height=0.6, edgecolor="none")
 
-        ax.set_yticks(y_pos)
-        ax.set_yticklabels(metric_labels, fontsize=10, color=_TEXT_COLOR)
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels(metric_labels, fontsize=10, color=_TEXT_COLOR)
 
-        for bar, val, suffix in zip(bars, metric_values, suffixes):
-            label = f"{val}{suffix}"
-            ax.text(
-                bar.get_width() + 0.3,
-                bar.get_y() + bar.get_height() / 2,
-                label,
-                va="center",
-                fontsize=10,
-                fontweight="600",
-                color=_TEXT_COLOR,
-            )
+    for bar, val, suffix in zip(bars, metric_values, suffixes):
+        label = f"{val}{suffix}"
+        ax.text(
+            bar.get_width() + 0.3,
+            bar.get_y() + bar.get_height() / 2,
+            label,
+            va="center",
+            fontsize=10,
+            fontweight="600",
+            color=_TEXT_COLOR,
+        )
 
-        _style_mpl_ax(ax, title)
-        ax.set_xlabel("")
-        ax.tick_params(axis="x", labelbottom=False)
-        fig.tight_layout()
-        return fig
+    _style_mpl_ax(ax, title)
+    ax.set_xlabel("")
+    ax.tick_params(axis="x", labelbottom=False)
+    fig.tight_layout()
+    return fig

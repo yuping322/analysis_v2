@@ -25,7 +25,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 logger = logging.getLogger("verify_c7_longrun")
 
 # Direct imports to bypass broken __init__ chain
-from analysis_v2.factors.cross_section_ops import build_composite, safe_rank
+from analysis_v2.factors.cross_section_ops import build_composite
 
 c7_mod = importlib.import_module("analysis_v2.ml.platform.components.strategy.c7")
 ALPHA_FACTORS = c7_mod.ALPHA_FACTORS

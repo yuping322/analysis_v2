@@ -6,7 +6,9 @@ Three strategies:
   C) RSRS + MA20 confirm: B + close > MA20 required for non-cash positions
 """
 
-import json, time, warnings
+import json
+import time
+import warnings
 from pathlib import Path
 
 import duckdb
@@ -260,10 +262,9 @@ def backtest_rsrs_gate(
                     dr += w * (etf.loc[t, code] / etf.loc[y, code] - 1)
             nav.iloc[i] = nav.iloc[i - 1] * (1 + dr)
             days_in += 1
-        else:
-            if CASH_CODE in etf.columns:
-                cash_ret = etf.loc[t, CASH_CODE] / etf.loc[y, CASH_CODE] - 1
-                nav.iloc[i] = nav.iloc[i - 1] * (1 + cash_ret)
+        elif CASH_CODE in etf.columns:
+            cash_ret = etf.loc[t, CASH_CODE] / etf.loc[y, CASH_CODE] - 1
+            nav.iloc[i] = nav.iloc[i - 1] * (1 + cash_ret)
 
         # Monthly rebalance only when regime == BUY
         if t in rebal_dates and regime == "BUY":
@@ -316,10 +317,9 @@ def backtest_rsrs_ma(
                     dr += w * (etf.loc[t, code] / etf.loc[y, code] - 1)
             nav.iloc[i] = nav.iloc[i - 1] * (1 + dr)
             days_in += 1
-        else:
-            if CASH_CODE in etf.columns:
-                cash_ret = etf.loc[t, CASH_CODE] / etf.loc[y, CASH_CODE] - 1
-                nav.iloc[i] = nav.iloc[i - 1] * (1 + cash_ret)
+        elif CASH_CODE in etf.columns:
+            cash_ret = etf.loc[t, CASH_CODE] / etf.loc[y, CASH_CODE] - 1
+            nav.iloc[i] = nav.iloc[i - 1] * (1 + cash_ret)
 
         if t in rebal_dates and regime == "BUY":
             pk = scores.loc[y].dropna().sort_values(ascending=False).head(TOP_K).index.tolist()
@@ -397,8 +397,8 @@ def main():
     # RSRS stats
     lines.append("## RSRS Score Statistics")
     lines.append("")
-    lines.append(f"| Stat | Value |")
-    lines.append(f"|------|-------|")
+    lines.append("| Stat | Value |")
+    lines.append("|------|-------|")
     lines.append(f"| Mean | {rsrs.mean():.4f} |")
     lines.append(f"| Std  | {rsrs.std():.4f} |")
     lines.append(f"| Min  | {rsrs.min():.4f} |")
@@ -475,13 +475,13 @@ def main():
     max_dd_date = dd_r_series.idxmin()
     peak_before = cum_r.loc[:max_dd_date].idxmax()
 
-    lines.append(f"### Max Drawdown Reduction")
+    lines.append("### Max Drawdown Reduction")
     lines.append("")
     lines.append(f"- **Baseline MaxDD**: {b_mdd:.1%}")
     lines.append(f"- **RSRS Gate MaxDD**: {r_mdd:.1%} (reduced {dd_reduction_r:.0f}% relative)")
     lines.append(f"- **RSRS+MA MaxDD**: {rm_mdd:.1%} (reduced {dd_reduction_rm:.0f}% relative)")
     lines.append("")
-    lines.append(f"### Return Impact")
+    lines.append("### Return Impact")
     lines.append("")
     lines.append(f"- **Baseline AR**: {b_ar:.1%}")
     lines.append(f"- **RSRS Gate AR**: {r_ar:.1%} (delta: {r_ar - b_ar:+.1%})")
@@ -491,10 +491,10 @@ def main():
     lines.append("")
     lines.append(f"- Peak: {peak_before.date()} (NAV={cum_r.loc[peak_before]:.3f})")
     lines.append(f"- Trough: {max_dd_date.date()} (NAV={cum_r.loc[max_dd_date]:.3f})")
-    lines.append(f"- The peak was set in early 2021 (post-2020 bull run).")
-    lines.append(f"- The trough was in Sep 2024 (after 3+ years of A-share bear market).")
-    lines.append(f"- RSRS went to cash multiple times during this period but recoveries")
-    lines.append(f"  between cash periods were insufficient to regain the original peak.")
+    lines.append("- The peak was set in early 2021 (post-2020 bull run).")
+    lines.append("- The trough was in Sep 2024 (after 3+ years of A-share bear market).")
+    lines.append("- RSRS went to cash multiple times during this period but recoveries")
+    lines.append("  between cash periods were insufficient to regain the original peak.")
     lines.append("")
     lines.append("### Expected vs Actual")
     lines.append("")
@@ -510,7 +510,7 @@ def main():
     else:
         verdict = f"⚠️ PARTIAL — RSRS Gate ({r_mdd:.1%}) reduced DD by {dd_reduction_r:.0f}% vs baseline ({b_mdd:.1%}), but did not reach the -25% target"
 
-    lines.append(f"- Reference target (聚宽策略 17/24): maxDD -25% ~ -30% from baseline -44%")
+    lines.append("- Reference target (聚宽策略 17/24): maxDD -25% ~ -30% from baseline -44%")
     lines.append(f"- **Verdict**: {verdict}")
     lines.append("")
     lines.append("**Why we land at -32.2% instead of -25%:**")

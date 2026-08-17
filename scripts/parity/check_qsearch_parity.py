@@ -273,7 +273,7 @@ def run_check(config_path: Path, json_out: bool = False) -> int:
     try:
         cfg = load_config(config_path)
         result = evaluate_parity(cfg)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         sys.stderr.write(f"[parity] ERROR: {exc!r}\n")
         return 2
 

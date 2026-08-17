@@ -4,9 +4,11 @@ Migrated from testlixingren/strategies/smallcap_defense/smallcap_dividend_defens
 """
 
 from __future__ import annotations
+
 import logging
-from typing import Any
+
 import pandas as pd
+
 from analysis_v2.strategies.base import BaseStrategy
 
 logger = logging.getLogger(__name__)

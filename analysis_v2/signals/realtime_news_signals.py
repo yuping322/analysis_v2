@@ -290,7 +290,7 @@ class RealtimeHotRankSignal(SignalBase):
             return _EMPTY
 
         # 归一化 symbol 格式匹配
-        sym_clean = symbol.split(".")[0]
+        sym_clean = symbol.split(".", maxsplit=1)[0]
         row = df[df["symbol"].astype(str).str.contains(sym_clean, na=False)]
         if row.empty:
             return _EMPTY
@@ -365,9 +365,9 @@ class StockNewsBurstSignal(SignalBase):
             direction = "buy" if sent_mean > 0 else "sell"
         elif "title" in df.columns:
             all_titles = " ".join(df["title"].astype(str))
-            up_words = {"涨", "升", "涨", "突破", "新高", "利好", "增持", "买入",
+            up_words = {"涨", "升", "突破", "新高", "利好", "增持", "买入",
                         "大涨", "涨停", "拉升", "走强", "回升", "反弹", "推荐"}
-            down_words = {"跌", "降", "跌", "破位", "新低", "利空", "减持", "卖出",
+            down_words = {"跌", "降", "破位", "新低", "利空", "减持", "卖出",
                           "大跌", "跌停", "跳水", "走弱", "回落", "下调", "回避", "风险"}
             # 中文字符 — 优先用中文内容判断
             import re

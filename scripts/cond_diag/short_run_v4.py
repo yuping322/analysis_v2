@@ -1,21 +1,22 @@
 """Run using explorer.py's proven data loading path."""
 from __future__ import annotations
-import sys, time
+
+import sys
+import time
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
-import numpy as np
 import pandas as pd
+
 from analysis_v2.core import FactorCache
-from slicers import build_all_slicers, CategoricalSlicer
 
 cache = FactorCache()
 start, end = "2024-01-01", "2026-07-01"
 
-# 使用 explorer.py 的加载方式  
-from explorer import compute_ic_series_on_mask, summarize_ic
+# 使用 explorer.py 的加载方式
 
 print("=" * 60)
 print("SHORT RUN v4: explorer 数据加载路径")
@@ -48,7 +49,7 @@ for f in test_factors:
         if not isinstance(panel, pd.DataFrame) or panel.empty:
             print(f"  {f:<25s}: [EMPTY]")
             continue
-        
+
         dtypes = panel.index.dtype if hasattr(panel.index, 'dtype') else '?'
         idx0 = str(panel.index[0])[:10]
         idx_last = str(panel.index[-1])[:10]

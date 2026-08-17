@@ -7,7 +7,10 @@ fwd_ret = groupby(symbol)['change_pct'].shift(-1) = 明日收益率
 """
 
 from __future__ import annotations
-import json, os, sys
+
+import json
+import os
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -17,7 +20,7 @@ import pandas as pd
 from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-from analysis_v2.timing_engine.limit_regime import LimitRegimeDetector, LimitRegime
+from analysis_v2.timing_engine.limit_regime import LimitRegime, LimitRegimeDetector
 
 PROJECT = Path(__file__).resolve().parent.parent.parent
 OUTDIR = PROJECT / "data_cache/temp/research"
@@ -284,12 +287,12 @@ result = {
 # Report
 top25_list = top25
 md = [
-    f"# 情绪周期全策略优化 v3 (修复fwd_ret)",
+    "# 情绪周期全策略优化 v3 (修复fwd_ret)",
     f"> Run ID: {RUN_ID}",
-    f"",
-    f"## Top 25 (Sharpe排序, 仅展示n≥20)",
-    f"| # | 策略 | Sharpe | n | 日均% | boot_p | 胜率 |",
-    f"|---|---|---|---|---|---|---|",
+    "",
+    "## Top 25 (Sharpe排序, 仅展示n≥20)",
+    "| # | 策略 | Sharpe | n | 日均% | boot_p | 胜率 |",
+    "|---|---|---|---|---|---|---|",
 ]
 for i, k in enumerate(top25_list):
     v = scoreboard[k]
@@ -309,7 +312,7 @@ md.extend(["", "## 统计", f"- Variants: {result['n_variants']}", f"- Significa
            f"- Data: {sd['date'].min().date()} ~ {sd['date'].max().date()}"])
 (OUT / "report.md").write_text("\n".join(md))
 
-print(f"\n=== Done ===")
+print("\n=== Done ===")
 print(f"Output: {OUT}/")
 for i, k in enumerate(top25_list[:10]):
     v = scoreboard[k]

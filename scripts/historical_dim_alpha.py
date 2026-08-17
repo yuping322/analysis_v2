@@ -15,7 +15,7 @@
 """
 
 from __future__ import annotations
-import sys
+
 import argparse
 import time
 from pathlib import Path
@@ -269,7 +269,7 @@ def main():
             "最佳alpha": best_alpha,
         })
         print(f"  {dim:<24s} {len(m):>6d} {positive_months:>10d} {contribution_rate:>7.1%} "
-              f"{cumulative_alpha:>+11.4f} {str(best_month):>14s} {best_alpha:>+9.4f}")
+              f"{cumulative_alpha:>+11.4f} {best_month!s:>14s} {best_alpha:>+9.4f}")
 
     summary_df = pd.DataFrame(summary_rows)
     print("\n  解读:")

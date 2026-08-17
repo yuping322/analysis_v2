@@ -205,8 +205,7 @@ def main() -> None:
             f.write(f"- Clusters @ |r|>={thr}: {df['cluster_id'].nunique()}\n")
         f.write("\n## Top 20 near-collinear pairs\n\n")
         f.write("| factor_a | factor_b | r |\n|---|---|---|\n")
-        for _, row in pairs_sorted.head(20).iterrows():
-            f.write(f"| {row['factor_a']} | {row['factor_b']} | {row['r']:+.3f} |\n")
+        f.writelines(f"| {row['factor_a']} | {row['factor_b']} | {row['r']:+.3f} |\n" for _, row in pairs_sorted.head(20).iterrows())
 
     print(
         f"[5/5] done → {OUT} | ENB={enb:.1f} | "

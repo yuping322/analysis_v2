@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import IO
 
-from .exceptions import CacheError, LockTimeoutError
+from .exceptions import LockTimeoutError
 
 logger = logging.getLogger(__name__)
 

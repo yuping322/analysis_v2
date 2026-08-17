@@ -20,9 +20,10 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from analysis_v2.evaluation.unified import FactorEval
+
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import done, header
-from analysis_v2.evaluation.unified import FactorEval
 
 START = "2018-01-01"
 END = "2025-12-31"
@@ -86,14 +87,14 @@ def main():
 
     # ── 加载所有需要的因子 ──
     done("Loading factors...")
-    
+
     # Baseline factors
     yoy = _get("yoy_eps_q", ffill=120)
     dq = _get("dim_quality", ffill=120)
     defprof = _get("defense_profitability", ffill=120)
     liq = _get("liquidity_amihud", ffill=120)
     flow = _get("flow_net_mom_20", ffill=5)
-    
+
     # New factors
     corr = _get("corr_c10_amt20", ffill=5)
     val = _get("val_pb_amt_corr", ffill=5)
@@ -347,7 +348,7 @@ def main():
 
     md.insert(0, f"# Task 07 — 集成底仓 & 全策略综合对比\n\n**生成时间**: {time.strftime('%Y-%m-%d %H:%M:%S')}\n**参数**: {START}~{END}, Top{TOP_K}, {REBALANCE_DAYS}d调仓, {COST_BP}bp成本\n\n")
 
-    md.append(f"\n### 集成策略说明\n\n")
+    md.append("\n### 集成策略说明\n\n")
     md.append("| 集成策略 | 构成 | 权重 |\n|---|---|---|\n")
     md.append("| Int_P4_P6_C7_EW | P4 24因子 + P6 4因子 + C7 4因子 | 各因子等权(1.0), 共32因子 |\n")
     md.append("| Int_P6_GrowthDef_Yoy_EW | P6(1/3) + YoyOnly(1/3) + GrowthDefense(1/3) | 4因子各0.075 + yoy_eps_q 0.333 + dim_quality 0.167 + def_profitability 0.167 |\n")

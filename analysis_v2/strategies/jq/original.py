@@ -15,10 +15,7 @@ Usage::
 
 from __future__ import annotations
 
-from typing import Any
-
 from analysis_v2.strategies.config import StrategyMeta
-
 
 # ═════════════════════════════════════════════════════════════════════════
 # JQ Strategy Definitions — All 71 Strategies with Extracted/Aproximated Weights
@@ -717,7 +714,7 @@ __all__ = [
     "JQ_STRATEGIES",
     "JQ_STRATEGY_NAMES",
     "JQ_WEIGHT_STRATEGIES",
-    "get_jq_weights",
     "get_jq_strategies_by_pool",
     "get_jq_weight_based",
+    "get_jq_weights",
 ]

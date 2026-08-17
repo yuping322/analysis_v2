@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import logging
-import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -25,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import pandas as pd
 
+from analysis_v2.core.config import TEMP_DIR
 from scripts.research.factor_discovery.eval_lib import (
     CACHE,
     DEFAULT_END,
@@ -39,7 +39,6 @@ from scripts.research.factor_discovery.eval_lib import (
     load_factor_panel,
     walk_forward_oos,
 )
-from analysis_v2.core.config import TEMP_DIR
 
 logger = logging.getLogger("factor_discovery")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")

@@ -18,7 +18,6 @@ Output: data_cache/temp/reports/r2_etf_momentum_stock_reversal/report.md
 """
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 
@@ -458,8 +457,8 @@ def run():
     lines.append("")
 
     lines.append("## Cost Model\n")
-    lines.append(f"| Component | Value |")
-    lines.append(f"|-----------|-------|")
+    lines.append("| Component | Value |")
+    lines.append("|-----------|-------|")
     lines.append(f"| Commission | {COMM:.2%} |")
     lines.append(f"| Stock slippage | {SLIP_S:.2%} |")
     lines.append(f"| ETF slippage | {SLIP_E:.2%} |")

@@ -3,7 +3,15 @@ Phase 1 因子修复版:
 - 修复 dividend 和 analyst 的 symbol 匹配
 - 修复 1D Series evaluation
 """
-import pandas as pd, numpy as np, os, warnings, sys, time, pathlib
+import os
+import pathlib
+import sys
+import time
+import warnings
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
@@ -162,21 +170,21 @@ if "dt_net_amount" in new_panels:
 print("\n[4/6] 下载 Dividend + Analyst 数据...")
 try:
     import akshare as ak
-    
+
     # ── Dividend ──
     dh = ak.stock_history_dividend()
     dh["代码"] = dh["代码"].astype(str).str.upper().str.strip()
     dh = dh.drop_duplicates(subset=["代码"])
     div_cum = {row["代码"]: row["累计股息"] for _, row in dh.iterrows() if pd.notna(row.get("累计股息"))}
     div_cnt = {row["代码"]: row["分红次数"] for _, row in dh.iterrows() if pd.notna(row.get("分红次数"))}
-    
+
     cum_div = pd.Series(index=all_symbols, dtype=np.float64)
     div_cnt_s = pd.Series(index=all_symbols, dtype=np.float64)
     for sym in all_symbols:
         base = sym.split(".")[0]
         cum_div[sym] = div_cum.get(base, np.nan)
         div_cnt_s[sym] = div_cnt.get(base, np.nan)
-    
+
     # Normalize by price
     latest_prices = c.iloc[-1]
     valid = cum_div.dropna().index.intersection(latest_prices.dropna().index)
@@ -188,12 +196,12 @@ try:
         print(f"  dividend_cum_yield: n={len(div_yield.dropna())}")
     else:
         print("  ⚠️ dividend: 只匹配了少量股票")
-    
+
     # ── Analyst forecast ──
     af = ak.stock_profit_forecast_em()
     af["代码"] = af["代码"].astype(str).str.upper().str.strip()
     af = af.drop_duplicates(subset=["代码"])
-    
+
     eps_g1 = {}
     eps_g2 = {}
     rpt_cnt = {}
@@ -203,7 +211,7 @@ try:
         e26 = pd.to_numeric(row.get("2026预测每股收益", np.nan), errors="coerce")
         e27 = pd.to_numeric(row.get("2027预测每股收益", np.nan), errors="coerce")
         rpt = pd.to_numeric(row.get("研报数", 0), errors="coerce")
-        
+
         if pd.notna(e25) and pd.notna(e26) and e25 > 0:
             # Find which full symbol matches
             full_sym = base_to_sym.get(base)
@@ -217,7 +225,7 @@ try:
             full_sym = base_to_sym.get(base)
             if full_sym:
                 rpt_cnt[full_sym] = rpt
-    
+
     if eps_g1:
         eps1_s = pd.Series({k: v for k, v in eps_g1.items() if k in all_symbols})
         new_panels["analyst_eps_growth_1y"] = eps1_s
@@ -230,7 +238,7 @@ try:
         rpt_s = pd.Series({k: v for k, v in rpt_cnt.items() if k in all_symbols})
         new_panels["analyst_report_count"] = rpt_s
         print(f"  analyst_report_count: n={len(rpt_s)}")
-    
+
 except Exception as e:
     print(f"  ⚠️ Error: {e}")
     import traceback
@@ -268,7 +276,7 @@ results = []
 for name, panel in new_panels.items():
     for period in [1, 5, 10, 20]:
         fr = fwd_rets[period]
-        
+
         # Handle both 2D (panel) and 1D (cross-section) factors
         if hasattr(panel, 'columns'):  # 2D panel (date x symbol)
             fp = panel
@@ -278,16 +286,16 @@ for name, panel in new_panels.items():
             fp.index = [c.index[-1]]
         else:
             continue
-        
+
         fp = fp[frozenset(fp.columns).intersection(fr.columns)]
         if fp.shape[1] < 30:
             continue
-        
+
         # Align dates
         common_d = fp.index.intersection(fr.index)
         if len(common_d) < 10:
             continue
-        
+
         try:
             ic_s = cross_sectional_ic(fp.loc[common_d], fr.loc[common_d], method="rank", min_stocks=30)
         except:
@@ -295,7 +303,7 @@ for name, panel in new_panels.items():
         ic_s = ic_s.dropna()
         if len(ic_s) < 10:
             continue
-        
+
         s = ic_summary(ic_s)
         results.append({
             "factor": name,

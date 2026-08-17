@@ -31,15 +31,14 @@ import logging
 import subprocess
 import time
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.cli_output import header, print_table
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 logging.basicConfig(
     level=logging.WARNING, format="%(levelname)s | %(name)s | %(message)s"
@@ -253,7 +252,7 @@ def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     return {
         "ann_ret": ann_ret, "sharpe": sharpe, "max_dd": max_dd,
         "calmar": calmar, "monthly_win": win,
-        "n_days": int(n), "n_months": int(len(monthly)),
+        "n_days": int(n), "n_months": len(monthly),
     }
 
 

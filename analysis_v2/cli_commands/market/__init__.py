@@ -47,6 +47,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 def _register_flat_sentiment_aliases(subparsers: argparse._SubParsersAction) -> None:
     """Keep the historical ``market sentiment-*`` command spellings alive."""
     from pathlib import Path
+
     from analysis_v2.cli_commands.market.sentiment import (
         _run_collect,
         _run_script,

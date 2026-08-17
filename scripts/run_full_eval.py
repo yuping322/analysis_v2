@@ -8,16 +8,14 @@
 """
 from __future__ import annotations
 
-import time
 import logging
-import os
-import gc
 import pickle
-from pathlib import Path
+import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 logging.basicConfig(
     level=logging.INFO,
@@ -120,8 +118,9 @@ def main():
     logger.info("Saved close panel for subprocesses")
 
     # 2. Get all factor names (from FactorCache listing)
-    import pyarrow.parquet as pq
     import glob
+
+    import pyarrow.parquet as pq
 
     files = sorted(glob.glob("data_cache/factors/consolidated_v3/2026/factors_*.parquet"))
     s = pq.read_schema(files[0])

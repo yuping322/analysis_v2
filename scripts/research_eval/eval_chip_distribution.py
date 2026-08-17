@@ -13,7 +13,6 @@ import logging
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -25,7 +24,10 @@ sys.path.insert(0, str(_ANALYSIS_V2))
 sys.path.insert(0, str(_PROJECT))
 
 from analysis_v2.analysis_v2.factors import FactorRegistry
-from analysis_v2.analysis_v2.factors.chip_distribution import _load_stock_daily, _to_wide
+from analysis_v2.analysis_v2.factors.chip_distribution import (
+    _load_stock_daily,
+    _to_wide,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("eval_chip")
@@ -43,7 +45,7 @@ INDUSTRY_PATH = _PROJECT / "data" / "industry" / "industry_sw_2026-06.parquet"
 
 # ── helpers ─────────────────────────────────────────────────────────────
 
-def _load_data_with_industry(start: str, end: str) -> Optional[pd.DataFrame]:
+def _load_data_with_industry(start: str, end: str) -> pd.DataFrame | None:
     """Load stock OHLCV + merge industry column."""
     df = _load_stock_daily(start_date=start, end_date=end)
     if df is None or df.empty:
@@ -61,7 +63,7 @@ def _load_data_with_industry(start: str, end: str) -> Optional[pd.DataFrame]:
     return df
 
 
-def _compute_production_factor(df: pd.DataFrame, expr: str, name: str) -> Optional[pd.DataFrame]:
+def _compute_production_factor(df: pd.DataFrame, expr: str, name: str) -> pd.DataFrame | None:
     """Compute a production-side factor expression on long-format df, return wide."""
     try:
         from quantgpt.services.expression import parse_expression
@@ -370,24 +372,24 @@ def run() -> None:
         h5_oos = prp_oos[prp_oos["horizon"] == 5]
         ic_is = h5_is["mean_ic"].values[0] if len(h5_is) > 0 else np.nan
         ic_oos = h5_oos["mean_ic"].values[0] if len(h5_oos) > 0 else np.nan
-        print(f"\n  [PRP sign-flip check]")
+        print("\n  [PRP sign-flip check]")
         print(f"    IS  IC(h=5) = {ic_is:+.4f}")
         print(f"    OOS IC(h=5) = {ic_oos:+.4f}")
         if not np.isnan(ic_is) and not np.isnan(ic_oos):
             flipped = (ic_is * ic_oos) < 0
             print(f"    Sign flipped: {'YES' if flipped else 'NO'}")
-            print(f"    Action: add to CLEAN_V1 at 10% weight; monitor 2-month OOS IC;")
-            print(f"      auto-zero weight if direction flips again.")
+            print("    Action: add to CLEAN_V1 at 10% weight; monitor 2-month OOS IC;")
+            print("      auto-zero weight if direction flips again.")
 
     # ASR vs 相对成交额动量
     if "ASR" in all_is and "相对成交额动量" in all_is:
         c_asr_rel = _cross_sectional_correlation(all_is["ASR"], all_is["相对成交额动量"])
-        print(f"\n  [ASR vs 相对成交额动量]")
+        print("\n  [ASR vs 相对成交额动量]")
         print(f"    |r| = {abs(c_asr_rel):.3f}")
         if abs(c_asr_rel) > 0.7:
-            print(f"    RECOMMEND: exclude ASR from CLEAN_V1 (high overlap, |r| > 0.70).")
+            print("    RECOMMEND: exclude ASR from CLEAN_V1 (high overlap, |r| > 0.70).")
         else:
-            print(f"    Overlap acceptable (|r| < 0.70).")
+            print("    Overlap acceptable (|r| < 0.70).")
 
     # CKDW flipped comparison
     ckdw_oos = results_df[(results_df["factor"] == "CKDW") & (results_df["regime"] == "OOS") & (results_df["horizon"] == 5)]
@@ -395,7 +397,7 @@ def run() -> None:
     if not ckdw_oos.empty and not ckdwf_oos.empty:
         ic_orig = ckdw_oos["mean_ic"].values[0]
         ic_flip = ckdwf_oos["mean_ic"].values[0]
-        print(f"\n  [CKDW sign-flip]")
+        print("\n  [CKDW sign-flip]")
         print(f"    Original OOS IC(h=5) = {ic_orig:+.4f}")
         print(f"    Flipped  OOS IC(h=5) = {ic_flip:+.4f}")
         better = "FLIPPED" if ic_flip > ic_orig else "ORIGINAL"
@@ -407,11 +409,11 @@ def run() -> None:
     if not cyqk_oos.empty and not cyqko_oos.empty:
         ic_orig = cyqk_oos["mean_ic"].values[0]
         ic_orth = cyqko_oos["mean_ic"].values[0]
-        print(f"\n  [CYQK_C orthogonalisation]")
+        print("\n  [CYQK_C orthogonalisation]")
         print(f"    Original   OOS IC(h=5) = {ic_orig:+.4f}")
         print(f"    Orthogonal OOS IC(h=5) = {ic_orth:+.4f}")
         if not np.isnan(ic_orth):
-            print(f"    Residual corr with IndNeut收益波动 reduced to near-zero.")
+            print("    Residual corr with IndNeut收益波动 reduced to near-zero.")
 
     # Save reports
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")

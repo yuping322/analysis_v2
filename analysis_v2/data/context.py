@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from analysis_v2.core.types import DataSourceLike as AbstractDataSource
+
     from . import View
 
 
@@ -217,13 +218,17 @@ class DataSourceContext:
 
             ds = MootdxLiveSource(**kwargs)
         else:
-            from analysis_v2.core.exceptions import DataSourceUnavailableError  # noqa: PLC0415
+            from analysis_v2.core.exceptions import (
+                DataSourceUnavailableError,
+            )
 
             msg = f"数据源 '{source}' 不存在或不支持实时行情。当前仅 'mootdx' 可用"
             raise DataSourceUnavailableError(msg)
 
         if not isinstance(ds, RealTimeMixin):
-            from analysis_v2.core.exceptions import DataSourceUnavailableError  # noqa: PLC0415
+            from analysis_v2.core.exceptions import (
+                DataSourceUnavailableError,
+            )
 
             msg = f"数据源 '{source}' 未实现 RealTimeMixin，无法提供实时行情"
             raise DataSourceUnavailableError(msg)

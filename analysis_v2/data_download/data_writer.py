@@ -17,14 +17,12 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.schemas import TABLES, get_table_schema, list_tables
 from analysis_v2.core.store.manager import StoreManager
-from analysis_v2.core.store.normalize import normalize_for_storage
+from analysis_v2.schemas import TABLES, get_table_schema, list_tables
 
 logger = logging.getLogger(__name__)
 
@@ -299,9 +297,8 @@ def fix_partition_schema(
         dry_run: True 只报告不写入
 
     Returns:
-        写入的行数（dry_run 时返回预计行数）
+        \b写入的行数（dry_run 时返回预计行数）
     """
-    from pathlib import Path
 
     manager = _get_manager()
     schema_def = get_table_schema(table_name)
@@ -450,12 +447,12 @@ def repair_partition_date_types(
 
 
 __all__ = [
+    "detect_schema_drift",
+    "extract_partition_value",
+    "fix_all_schema_drift",
+    "fix_partition_schema",
+    "list_registered_tables",
+    "repair_partition_date_types",
     "write_aligned",
     "write_batch",
-    "list_registered_tables",
-    "extract_partition_value",
-    "repair_partition_date_types",
-    "detect_schema_drift",
-    "fix_partition_schema",
-    "fix_all_schema_drift",
 ]

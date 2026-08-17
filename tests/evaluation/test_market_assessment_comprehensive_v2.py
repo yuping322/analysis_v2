@@ -505,7 +505,7 @@ class TestFactorAudit:
 # SECTION G: 新模块 — run_all
 # ════════════════════════════════════════════════════════════════
 
-@pytest.mark.skip(reason="Requires real factor data (calls run_all.run(mode=\"assess\") which loads factors from disk)")
+@pytest.mark.skip(reason='Requires real factor data (calls run_all.run(mode="assess") which loads factors from disk)')
 
 class TestRunAll:
     """run_all.run() 入口测试（mock 数据模式）。"""

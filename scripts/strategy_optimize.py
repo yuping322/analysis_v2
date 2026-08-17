@@ -10,7 +10,8 @@
 
 from __future__ import annotations
 
-import json, time
+import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -171,7 +172,7 @@ def main():
         "CPV_only": {"cpv": novel["cpv_pv_corr"]},
         "TeamCoin_only": {"tc": novel["team_coin_cond_mom"]},
         "Novel3": novel,
-        "Novel3+CGOx2": {**novel, **{"cgo_x2": novel["cgo"]}},
+        "Novel3+CGOx2": {**novel, "cgo_x2": novel["cgo"]},
         "Novel3+Proxy5": {**novel, **proxy},
         "CGO+CPV": {"cgo": novel["cgo"], "cpv": novel["cpv_pv_corr"]},
         "CGO+TeamCoin": {"cgo": novel["cgo"], "tc": novel["team_coin_cond_mom"]},

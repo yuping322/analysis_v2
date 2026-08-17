@@ -32,8 +32,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
+from slicers import CategoricalSlicer, build_all_slicers
+
 from analysis_v2.core import FactorCache
-from slicers import build_all_slicers, CategoricalSlicer
 
 
 def filter_significant(
@@ -141,47 +142,47 @@ def main():
     ap.add_argument("--max-per-factor", type=int, default=5,
                     help="每个因子最多保留 N 个最强切片（避免一个因子占满全部 top）")
     args = ap.parse_args()
-    
+
     cond_path = ROOT / args.inp
     out_dir = ROOT / args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
-    
+
     print(f"loading {cond_path}...", flush=True)
     cond_df = pd.read_csv(cond_path)
-    
+
     sig = filter_significant(cond_df, abs_ir_min=args.abs_ir_min)
     print(f"\nafter filter |IR|>={args.abs_ir_min} + FDR + n_dates>=60: {len(sig)} groups")
-    
+
     # 排除指定因子
     if args.exclude:
         excl = [x.strip() for x in args.exclude.split(",") if x.strip()]
         before = len(sig)
         sig = sig[~sig["factor"].isin(excl)]
         print(f"  excluded {before - len(sig)} rows for factors: {excl}")
-    
+
     # 每因子最多保留 N 个最强
     if args.max_per_factor > 0:
         sig = (sig.sort_values("abs_ic_ir", ascending=False)
                    .groupby("factor", group_keys=False)
                    .head(args.max_per_factor))
         print(f"  max {args.max_per_factor} per factor → kept {len(sig)}")
-    
+
     # 截 max_groups
     sig = sig.head(args.max_groups)
     print(f"  → keep top {len(sig)} by |IR|\n")
-    
+
     if len(sig) == 0:
         print("[no significant groups passing filter]")
         print("Try lowering --abs-ir-min to 0.5 or relaxing --n-dates to 30.")
         return
-    
+
     # 构建 slicers
     print("building slicers...", flush=True)
     cache = FactorCache()
     start = "2026-01-01"
     end = args.end
     slicers = build_all_slicers(start, end)
-    
+
     # 预计算 masks
     print("\nprecomputing masks...", flush=True)
     ohlcv = cache.load_market_panel(start=start, end=end)
@@ -202,12 +203,12 @@ def main():
             print(f"  {sname}: {len(masks)} slices")
         except Exception as e:
             print(f"  {sname} ERR: {type(e).__name__}: {e}")
-    
+
     # 选股
     rows = []
     portfolio_rows = []
     t0 = time.time()
-    
+
     for i, (_, row) in enumerate(sig.iterrows(), 1):
         factor = row["factor"]
         sname = row["slicer"]
@@ -215,7 +216,7 @@ def main():
         ic_mean = row["ic_mean_in"]
         ic_ir = row["ic_ir_in"]
         direction = "long" if ic_mean > 0 else "short"
-        
+
         # 取今天该 universe
         mask_df = slicer_masks.get(sname, {}).get(slice_name)
         if mask_df is None or mask_df.empty:
@@ -223,7 +224,7 @@ def main():
         universe = get_today_universe(mask_df)
         if len(universe) < 10:
             continue
-        
+
         # 取 today factor 值
         f_vals = get_today_factor_values(cache, factor, universe, end=end)
         if fvals_empty := f_vals.empty:
@@ -231,17 +232,17 @@ def main():
         f_vals = f_vals.dropna()
         if len(f_vals) < 10:
             continue
-        
+
         # 按 direction 排序
         if direction == "long":
             sorted_syms = f_vals.sort_values(ascending=False)
         else:
             sorted_syms = f_vals.sort_values(ascending=True)
         top_syms = list(sorted_syms.head(args.top_n).index)
-        
+
         # 拉 meta
         meta_df = get_today_meta(cache, top_syms, end=end)
-        
+
         # 写入 group row
         group_id = f"{factor}|{sname}|{slice_name}|{direction}"
         rows.append({
@@ -261,7 +262,7 @@ def main():
             "universe_size_today": len(universe),
             "top20_symbols_csv": ",".join(top_syms),
         })
-        
+
         # 每股写入 portfolio_rows
         for sym in top_syms:
             mv = meta_df.loc[sym] if sym in meta_df.index else pd.Series()
@@ -280,26 +281,26 @@ def main():
                 "market_cap_yi": mv.get("market_cap") if isinstance(mv, pd.Series) else np.nan,
                 "pb_ratio": mv.get("pb_ratio") if isinstance(mv, pd.Series) else np.nan,
             })
-        
+
         el = time.time() - t0
         bar = "█" * (i * 30 // len(sig))
         print(f"  [{i}/{len(sig)}] {factor[:18]:<18} {sname[:12]:<12} {slice_name[:6]:<6} {direction}  #syms={len(universe):>4}  IC={ic_mean:+.4f}  IR={ic_ir:+.2f}  ({el:.0f}s)", flush=True)
-    
+
     groups_df = pd.DataFrame(rows)
     portfolio_df = pd.DataFrame(portfolio_rows)
-    
+
     groups_out = out_dir / "actionable_groups.csv"
     portfolio_out = out_dir / "portfolio_today.csv"
     groups_df.to_csv(groups_out, index=False)
     portfolio_df.to_csv(portfolio_out, index=False)
     print(f"\n[OK] saved {groups_out} ({len(groups_df)} groups)")
     print(f"[OK] saved {portfolio_out} ({len(portfolio_df)} stock rows)")
-    
+
     # 打印汇总 top 15 strongest groups
     if not groups_df.empty:
         print("\n=== Top 15 strongest (factor × slice) combos ===\n")
         print(groups_df.head(15)[["factor","slicer","slice","direction","ic_mean_in","ic_ir_abs","universe_size_today","top20_symbols_csv"]].to_string(index=False, max_colwidth=50))
-    
+
     # 打印每个 group 的 top 3 股票
     print("\n\n=== Stock picks per top 10 groups ===\n")
     for _, g in groups_df.head(10).iterrows():

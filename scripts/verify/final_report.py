@@ -1,8 +1,8 @@
 """生成修复后的最终报告"""
-import pandas as pd
-import numpy as np
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
+
+import pandas as pd
 
 OUT = Path("data_cache/verify_5factor")
 report_path = OUT / "FINAL_REPORT.md"
@@ -92,13 +92,12 @@ with open(report_path, "w") as f:
     # 列出 TOP 30
     f.write("| 排名 | 股票 | 收盘 | 市值(亿) | 综合分 | rnoa | quick | SP | 残波 |\n")
     f.write("|------|------|------|----------|--------|------|-------|-----|------|\n")
-    for i, r in top30.iterrows():
-        f.write(f"| {i+1} | {r.symbol} | {r.close:.2f} | {r.market_cap/1e8:.0f} | "
+    f.writelines(f"| {i+1} | {r.symbol} | {r.close:.2f} | {r.market_cap/1e8:.0f} | "
                 f"{r.composite_score:.1f} | "
                 f"{r.rnoa_ttm_pct:.0f} | {r.quick_ratio_pct:.0f} | "
-                f"{r.sales_to_price_ratio_pct:.0f} | {r.residual_volatility_pct:.0f} |\n")
+                f"{r.sales_to_price_ratio_pct:.0f} | {r.residual_volatility_pct:.0f} |\n" for i, r in top30.iterrows())
 
-    f.write(f"""
+    f.write("""
 
 ---
 

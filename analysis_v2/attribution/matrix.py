@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import duckdb
-import numpy as np
 import pandas as pd
 
 from analysis_v2.core.config import JUDGMENT_LOG_PATH
@@ -176,7 +175,7 @@ class AttributionMatrix:
         if df.empty or len(df) < 3:
             return {
                 "excess_bad": 0.0,       # Any negative excess is "bad"
-                "excess_severe": 0.0,    # Any negative excess is "severe"  
+                "excess_severe": 0.0,    # Any negative excess is "severe"
                 "dd_bad": 0.0,           # Any drawdown is "bad"
                 "dd_severe": 0.02,       # 2% drawdown is "severe"
                 "conf_low": 0.3,

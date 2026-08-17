@@ -456,7 +456,7 @@ class TestAnalyzeCapStratificationIntegration:
             captured_exprs.append((direction, factor_s.name if hasattr(factor_s, 'name') else '?'))
             return [
                 {
-                    "group": f"< 100亿 (small)",
+                    "group": "< 100亿 (small)",
                     "sharpe_ratio": 0.5,
                     "avg_n_stocks": 10,
                     "total_return": 0.05,
@@ -509,7 +509,7 @@ class TestAnalyzeCapStratificationIntegration:
         def mock_bt_cap_split(factor_s, cap_df, close_wide, direction, **kwargs):
             return [
                 {
-                    "group": f"< 100亿 (small)",
+                    "group": "< 100亿 (small)",
                     "sharpe_ratio": 0.5,
                     "avg_n_stocks": 10,
                     "total_return": 0.05,

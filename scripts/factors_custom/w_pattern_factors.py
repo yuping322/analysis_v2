@@ -10,8 +10,9 @@ W 底形态因子 — 把事件研究固化为可批量跑 IC 的横截面因子
 注册后会被 factor_batch 自动发现并每日计算。
 """
 from __future__ import annotations
-from analysis_v2.factors.base import ExpressionFactor
+
 from analysis_v2.factors import FactorRegistry
+from analysis_v2.factors.base import ExpressionFactor
 
 # 1) 横盘强度因子
 # 60 日 (high-low)/close_median，越小越横盘

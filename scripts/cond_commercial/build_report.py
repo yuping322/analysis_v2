@@ -5,9 +5,10 @@
 写: COMMERCIAL_FINAL_REPORT.md
 """
 from __future__ import annotations
+
 from pathlib import Path
+
 import pandas as pd
-import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(__file__).resolve().parent / "output"
@@ -24,7 +25,7 @@ def main():
     L = lines.append
     L("# 商业因子综合分析报告 — 三套原脚本逻辑复用版")
     L("")
-    L(f"**数据源**: `data_cache/ml_data/factors_all/` (用户购买的商业因子)")
+    L("**数据源**: `data_cache/ml_data/factors_all/` (用户购买的商业因子)")
     L(f"**生成时间**: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')}")
     L("")
     L("**核心做法**: 三套原脚本 `scripts/cond_ic/{explorer_financial.py,explorer_v2.py,cond_ic_run}` 写死从 `FactorCache` 读本地因子库,不能直接读商业数据。本目录的解决:")
@@ -40,7 +41,7 @@ def main():
     L("")
     L("| 项目 | 数值 |")
     L("|---|---|")
-    L(f"| 总文件数 (factors_YYYYMMDD.parquet) | 3677 (2017~2026) |")
+    L("| 总文件数 (factors_YYYYMMDD.parquet) | 3677 (2017~2026) |")
     L(f"| 唯一因子列 (跨年 schema 合并) | {len(cat)} |")
     L(f"| 时间窗口 | {cat['first_date'].min()[:4]} ~ {cat['last_date'].max()[:4]} |")
     L(f"| 商业独有 (本地 FactorCache 无) | {(~cat['in_local_cache']).sum()} |")
@@ -87,7 +88,7 @@ def main():
     L("## 4. 复用 `cond_ic/explorer_v2.py` — 商业独有 + 4 维条件 IC")
     L("")
     L(f"输出文件: `cond_ic_explorer_v2_commercial.csv` ({len(only2)} 行, FDR 显著 **{int(only2['fdr_significant'].sum())}**)")
-    L(f"评估: 38 商业独有 + alpha101/191, 切片维度: market_cap_q5 / pb_q5 / pe_q5 / ps_q5 (复用自 cond_ic/slicers.py)")
+    L("评估: 38 商业独有 + alpha101/191, 切片维度: market_cap_q5 / pb_q5 / pe_q5 / ps_q5 (复用自 cond_ic/slicers.py)")
     L("")
     L("### 4.1 复用版的全局 IC Top 10")
     L("")
@@ -172,7 +173,7 @@ def main():
     L("")
     L("### 7.3 不推 — OOS 反转 (train/test 反号)")
     L("")
-    bad = all_glob[(all_glob["ic_mean"].abs() > 0.01) & ((all_glob["train_ic"] * all_glob["test_ic"] < 0))]
+    bad = all_glob[(all_glob["ic_mean"].abs() > 0.01) & (all_glob["train_ic"] * all_glob["test_ic"] < 0)]
     if len(bad) > 0:
         L(f"**{len(bad)} 个因子 train/test 反号** (OOS 过拟合嫌疑):")
         L("")
@@ -189,7 +190,7 @@ def main():
     L("|---|---|---|---|")
     L(f"| `cond_ic/explorer_financial.py` 财务 IC 流程 | `cond_ic_explorer_financial_commercial.csv` | {len(fin2)} | {int(fin2['fdr_significant'].sum())} |")
     L(f"| `cond_ic/explorer_v2.py` 4 维 slicer 流程 | `cond_ic_explorer_v2_commercial.csv` | {len(only2)} | {int(only2['fdr_significant'].sum())} |")
-    L(f"| `cond_ic_run/DATA_INVENTORY.md` 报告格式 | `COND_IC_RUN_COMMERCIAL_INVENTORY.md` | (md) | - |")
+    L("| `cond_ic_run/DATA_INVENTORY.md` 报告格式 | `COND_IC_RUN_COMMERCIAL_INVENTORY.md` | (md) | - |")
     L("")
     L("**复用做法**:")
     L("- `run_existing_scripts.py` 直接调用原 `slicers.build_all_slicers`, `bh_fdr_qvalues` 等核心函数")

@@ -32,9 +32,9 @@ import warnings
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 logging.basicConfig(
@@ -169,7 +169,7 @@ def main():
     print(f"    可用因子: {len(available)}/{len(FACTOR_NAMES)} → {available}")
     print(f"    Returns shape: {returns.shape}")
 
-    print(f"\n[2] 计算三种融合方案...")
+    print("\n[2] 计算三种融合方案...")
 
     fused_base = compute_value_mean(panels)
     fused_rank_mean = compute_rank_mean(panels)

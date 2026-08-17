@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """ETF rotation with 北向资金 gate — compare 3d/5d/10d gate variants vs baseline."""
 from __future__ import annotations
-import json, time, warnings
+
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 START, END = "2020-01-01", "2026-06-30"

@@ -11,7 +11,10 @@
 """
 
 from __future__ import annotations
-import json, os, sys
+
+import json
+import os
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -21,7 +24,7 @@ import pandas as pd
 from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-from analysis_v2.timing_engine.limit_regime import LimitRegimeDetector, LimitRegime
+from analysis_v2.timing_engine.limit_regime import LimitRegime, LimitRegimeDetector
 
 PROJECT = Path(__file__).resolve().parent.parent.parent
 DATA = PROJECT / "data_cache/market_data/daily"
@@ -143,7 +146,7 @@ if len(s1) > 0:
     # S1 Q5 (all)
     for h, h_col in [('1d', 'fwd_ret')]:
         sr = s1[s1['is_q5']].groupby('date')['fwd_ret'].mean()
-        s1_results[f"S1_Q5_all_day"] = _metrics(sr, "S1_Q5_all_day")
+        s1_results["S1_Q5_all_day"] = _metrics(sr, "S1_Q5_all_day")
 
     # S1 Q5 per regime
     for regime_type, regime_label in [
@@ -314,12 +317,12 @@ result = {
 
 # Report
 md = [
-    f"# 情绪周期全策略优化结果",
+    "# 情绪周期全策略优化结果",
     f"> Run ID: {RUN_ID}",
-    f"",
-    f"## Top 20 (按 Sharpe)",
-    f"| # | 策略 | Sharpe | n | 日均% | boot_p | 胜率 |",
-    f"|---|---|---|---|---|---|---|",
+    "",
+    "## Top 20 (按 Sharpe)",
+    "| # | 策略 | Sharpe | n | 日均% | boot_p | 胜率 |",
+    "|---|---|---|---|---|---|---|",
 ]
 for i, k in enumerate(top20):
     v = scoreboard[k]
@@ -344,7 +347,7 @@ md.extend(["", "## 统计", f"- 测试变体: {result['n_variants']}", f"- 显�
            f"- 数据: {sd['date'].min().date()} ~ {sd['date'].max().date()}"])
 (OUT / "report.md").write_text("\n".join(md))
 
-print(f"\n=== DONE ===")
+print("\n=== DONE ===")
 print(f"Results: {OUT}/")
 for i, k in enumerate(top20[:10]):
     print(f"  {i+1}. {k}: Sharpe={scoreboard[k]['sharpe']}, boot_p={scoreboard[k].get('boot_p','?')}")

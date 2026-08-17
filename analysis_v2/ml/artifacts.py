@@ -16,7 +16,7 @@ from analysis_v2.ml.trainer import TrainingOutput
 
 def current_git_sha() -> str:
     try:
-        return subprocess.check_output(  # noqa: S603
+        return subprocess.check_output(
             ["git", "rev-parse", "HEAD"],  # noqa: S607
             text=True,
         ).strip()

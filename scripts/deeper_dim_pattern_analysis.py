@@ -199,7 +199,7 @@ def phase2_pca_analysis(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
 def phase3_dimension_clustering(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
     print("\n═══ Phase 3: 维度聚类 ═══")
     try:
-        from scipy.cluster.hierarchy import linkage, fcluster
+        from scipy.cluster.hierarchy import fcluster, linkage
     except ImportError:
         print("  W scipy.cluster not available, skipping")
         return {}
@@ -239,7 +239,7 @@ def phase3_dimension_clustering(daily: pd.DataFrame, monthly: pd.DataFrame) -> d
                 if not pd.isna(r) and abs(r) > 0.5:
                     high_pairs.append((d1, d2, r))
 
-    print(f"\n  3b — 高相关对 (|r|>0.5):")
+    print("\n  3b — 高相关对 (|r|>0.5):")
     if high_pairs:
         for d1, d2, r in sorted(high_pairs, key=lambda x: -abs(x[2])):
             print(f"    {d1} x {d2}: r={r:+.3f}")
@@ -318,7 +318,7 @@ def phase4_cycle_analysis(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
             "pos_neg_ratio": avg_pos / max(avg_neg, 1),
         }
 
-    print(f"  4a — 持续周期统计 (日均):")
+    print("  4a — 持续周期统计 (日均):")
     print(f"  {'dim':<12s} {'pos':>6s} {'neg':>6s} {'avg+':>8s} {'avg-':>8s} {'max+':>8s} {'max-':>8s} {'+/':>8s}")
     print("  " + "-" * 66)
     for dim in ALL_DIMS:
@@ -353,7 +353,7 @@ def phase5_analyst_investigation(daily: pd.DataFrame) -> dict:
         print(f"  连续段数: {(gaps > 1).sum() + 1}")
 
     with_analyst = daily.loc[daily["Analyst"].notna(), "Analyst"]
-    print(f"\n  5b — Analyst 有数据时的性能:")
+    print("\n  5b — Analyst 有数据时的性能:")
     t_stat, p_val = ttest(with_analyst, 0)
     print(f"    t-test: t={t_stat:.3f}, p={p_val:.4f}")
     print(f"    正比例: {(with_analyst > 0).mean():.0%}")
@@ -393,7 +393,7 @@ def phase5_analyst_investigation(daily: pd.DataFrame) -> dict:
             r = overlap["Analyst"].corr(overlap[d])
             analyst_corr[d] = r
 
-    print(f"\n  5d — Analyst 与其他维度相关:")
+    print("\n  5d — Analyst 与其他维度相关:")
     for d, r in sorted(analyst_corr.items(), key=lambda x: -abs(x[1])):
         print(f"    Analyst x {d}: r={r:+.3f}")
 
@@ -420,7 +420,7 @@ def phase6_seasonal(daily: pd.DataFrame) -> dict:
 
     q_names = ["Q1", "Q2", "Q3", "Q4"]
     q_mean = daily.groupby("quarter")[ALL_DIMS].mean()
-    print(f"\n  6a — 季度 Alpha (bp):")
+    print("\n  6a — 季度 Alpha (bp):")
     header = f"  {'dim':<12s} " + "".join(f"{q:>8s}" for q in q_names)
     print(header)
     print("  " + "-" * (12 + 9 * 4))
@@ -432,7 +432,7 @@ def phase6_seasonal(daily: pd.DataFrame) -> dict:
         print(f"  {dim:<12s} " + " ".join(vals))
 
     h_mean = daily.groupby("half")[ALL_DIMS].mean()
-    print(f"\n  6b — 半年 Alpha (bp):")
+    print("\n  6b — 半年 Alpha (bp):")
     print(f"  {'dim':<12s} {'H1':>10s} {'H2':>10s} {'H2-H1':>10s}")
     print("  " + "-" * 44)
     for dim in ALL_DIMS:
@@ -447,7 +447,7 @@ def phase6_seasonal(daily: pd.DataFrame) -> dict:
 
     jan_feb = daily[daily["month_num"].isin([1, 2])]
     rest = daily[~daily["month_num"].isin([1, 2])]
-    print(f"\n  6c — 春节效应 (1-2月 vs 3-12月, bp):")
+    print("\n  6c — 春节效应 (1-2月 vs 3-12月, bp):")
     print(f"  {'dim':<12s} {'1-2月':>10s} {'3-12月':>10s} {'diff':>10s}")
     print("  " + "-" * 44)
     for dim in ALL_DIMS:
@@ -466,7 +466,7 @@ def phase6_seasonal(daily: pd.DataFrame) -> dict:
 def phase7_factor_rotation(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
     print("\n═══ Phase 7: 因子轮动节奏 ═══")
 
-    print(f"\n  7a — 月度符号翻转率:")
+    print("\n  7a — 月度符号翻转率:")
     print(f"  {'dim':<12s} {'翻转':>8s} {'总月':>8s} {'率':>8s}")
     print("  " + "-" * 40)
     rotation_rates = {}
@@ -482,7 +482,7 @@ def phase7_factor_rotation(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
         print(f"  {dim:<12s} {int(flips):>8d} {len(s):>8d} {rate:>7.1%}  {char}")
 
     daily_pct = daily[ALL_DIMS].pct_change()
-    print(f"\n  7b — 跨维度领先滞后 (日频):")
+    print("\n  7b — 跨维度领先滞后 (日频):")
     lead_lag = {}
     for d1 in TECH_DIMS[:3]:  # only check tech dims as leaders
         for d2 in ALL_DIMS:
@@ -502,7 +502,7 @@ def phase7_factor_rotation(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
     strong_leads.sort(key=lambda x: -abs(x[2]))
 
     if strong_leads:
-        print(f"  强领先关系 (|r|>0.1):")
+        print("  强领先关系 (|r|>0.1):")
         for ld, tg, r in strong_leads[:10]:
             print(f"    {ld}(t-1) -> {tg}(t): r={r:+.3f}")
         if len(strong_leads) > 10:
@@ -540,7 +540,7 @@ def generate_supplement_report(results: dict) -> str:
     lines.append("# 10年维度 Alpha 深层规律性分析补遗（2014-2026）")
     lines.append("")
     lines.append(f"**生成时间**: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}")
-    lines.append(f"**数据**: merged_daily_alpha.csv (2975天, 12.3年技术维度, 6.3年基本面维度)")
+    lines.append("**数据**: merged_daily_alpha.csv (2975天, 12.3年技术维度, 6.3年基本面维度)")
     lines.append("**方法**: 年度分拆 -> PCA降维 -> 层次聚类 -> 周期持续性 -> Analyst专项 -> 季度周期 -> 因子轮动")
     hr()
 
@@ -579,7 +579,7 @@ def generate_supplement_report(results: dict) -> str:
         n_50 = pca.get("n_50", 0)
         n_70 = pca.get("n_70", 0)
         n_90 = pca.get("n_90", 0)
-        p(f"13 个维度背后，实际独立信号数（PCA 结果）：")
+        p("13 个维度背后，实际独立信号数（PCA 结果）：")
         p(f"- {n_50} 个主成分解释 50% 方差, {n_70} 个解释 70%, {n_90} 个解释 90%")
         p(f"- 建议降维数: {pca.get('n_components_recommend', '?')} (覆盖 70% 方差)")
 
@@ -738,7 +738,7 @@ def main():
     report = generate_supplement_report(results)
     report_path = OUTPUT_DIR / "deeper_pattern_report.md"
     report_path.write_text(report, encoding="utf-8")
-    print(f"\n  OK deeper_pattern_report.md")
+    print("\n  OK deeper_pattern_report.md")
 
     serializable = {}
     for k, v in results.items():
@@ -751,7 +751,7 @@ def main():
 
     with open(OUTPUT_DIR / "deeper_pattern_results.json", "w") as f:
         json.dump(serializable, f, default=str, ensure_ascii=False, indent=2)
-    print(f"  OK deeper_pattern_results.json")
+    print("  OK deeper_pattern_results.json")
 
     t_elapsed = time.time() - t0
     print(f"\n{'=' * 95}")

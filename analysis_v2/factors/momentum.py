@@ -575,9 +575,9 @@ class CR20Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.indicators.kernels.group_rolling import rolling_sum as _rsum
         from analysis_v2.indicators.kernels.group_rolling import shift as _rshift
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
@@ -827,8 +827,8 @@ class FiftyTwoWeekCloseRankFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.indicators.kernels.group_rolling import rolling_rank as _rrank
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.indicators.kernels.group_rolling import rolling_rank as _rrank
 
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
@@ -1225,8 +1225,8 @@ class SingleDayVPTFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.indicators.kernels.group_rolling import pct_change as _rpct
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.indicators.kernels.group_rolling import pct_change as _rpct
 
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
@@ -1277,9 +1277,9 @@ class SingleDayVPT6Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.indicators.kernels.group_rolling import pct_change as _rpct
         from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
@@ -1331,9 +1331,9 @@ class SingleDayVPT12Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.indicators.kernels.group_rolling import pct_change as _rpct
         from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs
@@ -1392,9 +1392,9 @@ class Volume1MFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.indicators.kernels.group_rolling import pct_change as _rpct
         from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, 0, **kwargs

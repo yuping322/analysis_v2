@@ -110,7 +110,7 @@ def compute_backtest_metrics(
         if len(sub) < 3:
             continue
         regime_perf[regime] = {
-            "n_days": int(len(sub)),
+            "n_days": len(sub),
             "market_mean_bps": float(sub["market_ret"].mean() * 10000),
             "strategy_mean_bps": float(sub["net_ret"].mean() * 10000),
             "win_rate": float((sub["net_ret"] > 0).mean()),

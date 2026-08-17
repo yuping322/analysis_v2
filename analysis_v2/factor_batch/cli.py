@@ -11,10 +11,10 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import logging
 import os
 import time
-import gc
 from datetime import datetime
 
 from analysis_v2.core.logging_config import setup_logging
@@ -186,25 +186,24 @@ def _compute_date_windows(start_date: str, end_date: str, window_months: int | N
     """
     if window_months is None or window_months <= 0:
         return [(start_date, end_date)]
-    
+
     import pandas as _pd
     start = _pd.Timestamp(start_date)
     end = _pd.Timestamp(end_date)
-    
+
     # 计算区间总月数，如果小于 window_months 直接返回单窗口
     total_months = (end.year - start.year) * 12 + (end.month - start.month)
     if total_months <= window_months:
         return [(start_date, end_date)]
-    
+
     windows: list[tuple[str, str]] = []
     current = start
     while current < end:
         window_end = current + _pd.DateOffset(months=window_months) - _pd.Timedelta(days=1)
-        if window_end > end:
-            window_end = end
+        window_end = min(window_end, end)
         windows.append((current.strftime("%Y-%m-%d"), window_end.strftime("%Y-%m-%d")))
         current = window_end + _pd.Timedelta(days=1)
-    
+
     logger.info(
         "Date range %s ~ %s split into %d windows (~%d months each)",
         start_date, end_date, len(windows), window_months,
@@ -292,7 +291,9 @@ def _run_cli(args: argparse.Namespace) -> int:
         config = BatchConfig(**config_kwargs)
 
         # ── 内存检查（在加载 SessionDataSource 之前，避免大象进屋后再查票） ──
-        from ..factor_batch._phase_compute import _check_memory_available as _check_pre_mem
+        from ..factor_batch._phase_compute import (
+            _check_memory_available as _check_pre_mem,
+        )
         can_dispatch, avail_mb, mem_msg = _check_pre_mem()
         logger.info("Pre-load memory check: %s", mem_msg)
         if not can_dispatch:
@@ -304,14 +305,14 @@ def _run_cli(args: argparse.Namespace) -> int:
             continue
 
         # ── 数据源（每窗口独立 SessionDataSource，数据量被窗口范围限定） ──
+        from ..data import build_production_view
         from ..data.context import DataSourceContext
         from ..data.session_cache import SessionDataSource
-        from ..data import build_production_view
 
         t = time.time()
         base_ds = build_production_view()
-        from datetime import timedelta as _timedelta
         from datetime import datetime as _datetime
+        from datetime import timedelta as _timedelta
         lookback_days_val = args.lookback_days if args.lookback_days is not None else 120
         lb_start = (_datetime.strptime(ws, "%Y-%m-%d") - _timedelta(days=lookback_days_val * 2)).strftime("%Y-%m-%d")
         total_days = (_datetime.strptime(we, "%Y-%m-%d") - _datetime.strptime(lb_start, "%Y-%m-%d")).days

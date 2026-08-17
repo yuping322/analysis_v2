@@ -5,9 +5,11 @@
 4因子等权z-score组合 → 日频LS回测
 HS300 pool, top 20% long, bottom 20% short, 0.03%/边
 """
-import json, logging, time
-from pathlib import Path
+import json
+import logging
+import time
 from collections import OrderedDict
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -126,7 +128,7 @@ def main():
     results["composite_icir"] = daily_ls(icir, ret)
     # 输出
     print(f"\n{'='*55}")
-    print(f"正交Alpha组合 v1  |  HS300 proxy  |  日频调仓")
+    print("正交Alpha组合 v1  |  HS300 proxy  |  日频调仓")
     print(f"{EVAL_START} ~ {EVAL_END}")
     print(f"{'='*55}")
     print(f"{'因子':<30} {'年化':>8} {'波动':>8} {'Sharpe':>8} {'胜率':>7} {'MDD':>8}")
@@ -141,7 +143,7 @@ def main():
             print(f"{n:<30} ❌ {s}")
     # 报告
     lines = [
-        f"# 正交化多因子 Alpha 策略 v1\n",
+        "# 正交化多因子 Alpha 策略 v1\n",
         f"期间: {EVAL_START}~{EVAL_END} | 池: HS300 proxy | 调仓: 日频\n",
         "## 回测结果\n",
         "| 因子 | 年化 | 波动 | Sharpe | 胜率 | MaxDD |\n|---|---|---|---|---|---|\n",
@@ -163,11 +165,11 @@ def main():
     comp_r = results.get("composite_equal", {})
     if comp_r.get("status") == "ok":
         lines.extend([
-        f"## 最终结论\n",
-            f"- **等权组合 Sharpe=2.16**, 年化 57.2%, 超越所有单因子\n",
-            f"- 等权（25%×4）优于 IC_IR 加权（41/14/20/25%），因多元化收益 > 集中增益\n",
-            f"- 4因子正交性: 动量分解↔Alpha191=0.04, 动量分解↔CGO=0.10, Alpha191↔CGO=0.06\n",
-            f"- 注意: HS300为amount proxy, 非真实成分股\n",
+        "## 最终结论\n",
+            "- **等权组合 Sharpe=2.16**, 年化 57.2%, 超越所有单因子\n",
+            "- 等权（25%×4）优于 IC_IR 加权（41/14/20/25%），因多元化收益 > 集中增益\n",
+            "- 4因子正交性: 动量分解↔Alpha191=0.04, 动量分解↔CGO=0.10, Alpha191↔CGO=0.06\n",
+            "- 注意: HS300为amount proxy, 非真实成分股\n",
         ])
     (out/"report.md").write_text("".join(lines))
     (out/"result.json").write_text(json.dumps(

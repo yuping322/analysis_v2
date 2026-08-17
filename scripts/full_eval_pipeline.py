@@ -5,9 +5,15 @@
 - P3: Top-N → UnifiedEvaluator Gate
 - P4: 证书写入 champions_registry.json
 """
-import os, sys, gc, glob, json, time, logging, pyarrow.parquet as pq
+import gc
+import glob
+import json
+import logging
+import os
+import time
+
 import pandas as pd
-import numpy as np
+import pyarrow.parquet as pq
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("full_eval")
@@ -83,7 +89,7 @@ if all_results:
     # Top 50 by score
     top = full.sort_values('score', ascending=False).head(50).reset_index(drop=True)
     top.to_csv(f'{OUT_DIR}/top50.csv', index=False)
-    print(f"\n=== Top 20 by score ===")
+    print("\n=== Top 20 by score ===")
     print(top[['factor','n_dates','n_stocks','ic_mean','ic_ir','score']].head(20).to_string())
 
     # ─────────────────────────────────────────────────
@@ -143,10 +149,10 @@ if all_results:
 
         # Print summary
         passed = [c for c in certificates if c['gate_status'] == 'PASS']
-        print(f"\n=== Champion Registry ===")
+        print("\n=== Champion Registry ===")
         print(f"Total eval: {len(full)} factors")
         print(f"Certificates: {len(certificates)}, PASS: {len(passed)}")
-        print(f"\nPASS factors:")
+        print("\nPASS factors:")
         for c in passed:
             print(f"  {c['factor']:35s} IC={c['ic_mean']:.4f} IR={c['ic_ir']:.3f} score={c['score']:.1f}")
     except Exception as e:

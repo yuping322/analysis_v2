@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr, pearsonr
+from scipy.stats import pearsonr, spearmanr
 
 from analysis_v2.core import FactorCache
 
@@ -167,7 +167,7 @@ def main():
         if len(hd)<5: continue
         lr=dr.loc[hd,[s for s in lg if s in dr.columns]].mean(axis=1)
         sr=dr.loc[hd,[s for s in sh if s in dr.columns]].mean(axis=1)
-        ls20.append(float(((1+lr-sr-0.002).prod()-1)))
+        ls20.append(float((1+lr-sr-0.002).prod()-1))
 
     ar=av=sh=mdd=None
     if len(ls20)>=3:
@@ -197,13 +197,13 @@ def main():
     w("\n## Equal-Weight Composite vs Best Single")
     best=df.iloc[0]
     w(f"| Metric | Best Single ({best['f']}) | Composite (top-3 EW) |")
-    w(f"|---|---|---|"); w(f"| IC5d | {fmt(best['ic'])} | {fmt(cmu)} |"); w(f"| IR5d | {fmt(best['ir'],'+.2f')} | {fmt(cir,'+.2f')} |")
+    w("|---|---|---|"); w(f"| IC5d | {fmt(best['ic'])} | {fmt(cmu)} |"); w(f"| IR5d | {fmt(best['ir'],'+.2f')} | {fmt(cir,'+.2f')} |")
     if cmu is not None and best["ic"] is not None:
         d=cmu-best["ic"]; w(f"\nComposite **{'beats' if d>0 else 'lags'}** best single by {abs(d):.4f}")
 
     w(f"\n## Monthly Long-Short: {bn}")
     w("Long top-10%, short bottom-10%, monthly rebalance, 20d hold, 0.2% cost")
-    w(f"| Metric | Value |"); w(f"|---|---|")
+    w("| Metric | Value |"); w("|---|---|")
     w(f"| Ann Return | {fmt(ar,'+.2%')} |"); w(f"| Ann Vol | {fmt(av,'.2%')} |")
     w(f"| Sharpe | {fmt(sh,'+.2f')} |"); w(f"| Max DD | {fmt(mdd,'.2%')} |"); w(f"| N Periods | {len(ls20)} |")
 

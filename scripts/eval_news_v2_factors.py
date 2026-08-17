@@ -2,7 +2,10 @@
 News V2 因子 IC 快速评估
 """
 
-import os, sys, warnings
+import os
+import sys
+import warnings
+
 os.environ["ANALYSIS_LOG_LEVEL"] = "ERROR"
 warnings.filterwarnings("ignore")
 
@@ -12,11 +15,13 @@ import pandas as pd
 sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 
 import importlib as _il
+
 # Direct import to bypass broken lazy loader (financials module has syntax error)
 _factor_mod = _il.import_module('.news_v2_factors', 'analysis_v2.factors')
-from analysis_v2.factors.base import FactorRegistry
-from analysis_v2.data import get_stock_daily
 from analysis_v2.evaluation.unified import FactorEval
+
+from analysis_v2.data import get_stock_daily
+from analysis_v2.factors.base import FactorRegistry
 
 FACTOR_NAMES = [
     "evt_earnings_signal", "evt_restructuring_signal", "evt_dividend_signal",
@@ -81,7 +86,7 @@ for fn in FACTOR_NAMES:
 
     dates = sorted(set(r.index) & set(ret_5d.index))
     if len(dates) < 5:
-        print(f"<5d")
+        print("<5d")
         continue
 
     ic_vals = []
@@ -102,10 +107,10 @@ for fn in FACTOR_NAMES:
         results.append((fn, mean_ic, std_ic, ir, pos / len(ic_vals), len(ic_vals)))
         print(f"IC={mean_ic:.4f} IR={ir:.2f} n={len(ic_vals)}")
     else:
-        print(f"<3IC")
+        print("<3IC")
 
 print(f"\n{'='*60}")
-print(f"News V2 因子 IC 评估结果")
+print("News V2 因子 IC 评估结果")
 print(f"{'='*60}")
 print(f"期: {START} ~ {END}, 股票: {len(SYMBOLS)}")
 print(f"\n{'因子':30s} {'MeanIC':>8s} {'Std':>8s} {'IR':>8s} {'Pos%':>6s} {'N':>4s}")

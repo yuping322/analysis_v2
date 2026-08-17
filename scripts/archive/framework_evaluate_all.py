@@ -34,12 +34,9 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 
 from __future__ import annotations
 
-import os
-import sys
 import argparse
-import math
+import os
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -102,7 +99,7 @@ def classify_etf(name: str) -> str:
 # ════════════════════════════════════════════════════════════════
 # 品类权重矩阵（框架 4.2 节）
 # ════════════════════════════════════════════════════════════════
-WEIGHT_MATRIX: Dict[str, Tuple[float, float, float, float, float, float]] = {
+WEIGHT_MATRIX: dict[str, tuple[float, float, float, float, float, float]] = {
     "利率债ETF":     (0.15, 0.20, 0.30, 0.20, 0.05, 0.10),
     "信用债ETF":     (0.15, 0.25, 0.25, 0.15, 0.05, 0.15),
     "科创债ETF":     (0.15, 0.15, 0.35, 0.20, 0.05, 0.10),
@@ -172,7 +169,7 @@ def linear_score(value: float, x1: float, y1: float, x2: float, y2: float) -> fl
     return float(max(0, min(100, score)))
 
 
-def parse_rank(rank_str: str) -> Optional[float]:
+def parse_rank(rank_str: str) -> float | None:
     if rank_str is None or not isinstance(rank_str, str):
         return None
     try:
@@ -305,13 +302,13 @@ def compute_raw_metrics(ach_data: pd.DataFrame, fee_map: dict) -> dict:
     return all_metrics
 
 
-def build_category_groups(ach_data: pd.DataFrame, fee_map: dict) -> Tuple[dict, dict]:
+def build_category_groups(ach_data: pd.DataFrame, fee_map: dict) -> tuple[dict, dict]:
     """按品类分组"""
     el = pd.read_parquet(ETF_LIST)
     el["clean_code"] = el["etf_code"].str.replace(r"\.(SZ|SH)$", "", regex=True)
     name_map = dict(zip(el["clean_code"], el["name"]))
 
-    cat_groups: Dict[str, list] = {}
+    cat_groups: dict[str, list] = {}
 
     for code in ach_data["fund_code"].unique():
         name = name_map.get(code, code)
@@ -511,7 +508,7 @@ def generate_comparison(all_results_framework: dict) -> str:
             elif diff < -15:
                 note = "新方法显著下降"
             lines.append(f"| {r['code']} | {r['name'][:16]} | {cat[:8]} | {old:.0f} | {new:.0f} | {diff:+.0f} | {note} |")
-        lines.extend(["| ... | (品类内共{}只)".format(len(results)), "", ""])
+        lines.extend([f"| ... | (品类内共{len(results)}只)", "", ""])
     return "\n".join(lines)
 
 

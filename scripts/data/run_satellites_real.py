@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("satellites")
@@ -70,9 +69,8 @@ def verify_factor_registered(factor_name: str) -> bool:
             meta = FactorRegistry.get_meta(factor_name) or {}
             logger.info("  ✓ %s: category=%s, desc=%s", factor_name, meta.get("category", "?"), meta.get("description", "?")[:50])
             return True
-        else:
-            logger.warning("  ✗ %s: NOT registered", factor_name)
-            return False
+        logger.warning("  ✗ %s: NOT registered", factor_name)
+        return False
     except Exception as e:
         logger.warning("  ✗ %s: error=%s", factor_name, e)
         return False
@@ -190,7 +188,9 @@ def main() -> int:
 
     # Step 4: Funnel 报告
     logger.info("\n=== Step 4: Funnel 报告 ===")
-    from analysis_v2.evaluation.reporting.strategy_lifecycle.funnel_report_generator import generate_funnel_markdown
+    from analysis_v2.evaluation.reporting.strategy_lifecycle.funnel_report_generator import (
+        generate_funnel_markdown,
+    )
     md = generate_funnel_markdown()
     output_dir = Path("data_cache") / "temp" / "research"
     output_dir.mkdir(parents=True, exist_ok=True)

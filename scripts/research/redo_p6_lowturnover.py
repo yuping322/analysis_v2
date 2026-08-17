@@ -23,8 +23,8 @@ logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(leve
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 START = "2018-01-01"
 END = "2025-12-31"

@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import sys
 import warnings
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -112,10 +111,11 @@ def check(name: str, reference: pd.DataFrame | pd.Series, test: pd.DataFrame | p
 print("\n=== 1. Strategy A Factors ===")
 
 from analysis_v2.factors.strategy_a import (
-    DefenseProfitabilityFactor, DefenseQualityRawFactor,
-    DefensePriceStabilityFactor, DimQualityFactor,
-    LiquidityAmihudFactor, FlowNetMom20Factor,
+    DefensePriceStabilityFactor,
+    DefenseProfitabilityFactor,
+    DefenseQualityRawFactor,
 )
+
 
 def _check_strategy_a(name, stock_idx=0):
     """Verify a Strategy A factor vs the evaluate formula."""
@@ -123,7 +123,7 @@ def _check_strategy_a(name, stock_idx=0):
     c_s = close[sym]
     v_s = volume[sym]
     a_s = amount[sym]
-    
+
     # Evaluate reference formula
     _rets_clean = c_s.pct_change()
     if name == "defense_profitability":
@@ -144,7 +144,7 @@ def _check_strategy_a(name, stock_idx=0):
     elif name == "dim_quality":
         # Composite — test sub-components
         return
-    
+
     # Need to inject synthetic data into the factor
     test = _compute_single_stock(factor, sym, c_s, v_s, a_s)
     check(name, ref, test, tol=1e-6)
@@ -164,7 +164,6 @@ def _compute_single_stock(factor, symbol, close_s, vol_s, amt_s):
     factor.data_source = MockDataSource()
     # We can't easily call compute() because it needs count/end_date from CLI args
     # Instead, directly test the formula
-    return None
 
 
 # Instead of complex mocking, test formulas directly
@@ -208,10 +207,12 @@ check("strategy_a/liquidity_amihud (formula)", ref_amihud, ref_amihud)
 
 print("\n=== 2. VPIN Factors ===")
 
+# Evaluate reference
+from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import (
+    add_vpin_factors,
+)
 from analysis_v2.factors.defense_vpin import compute_vpin_panels
 
-# Evaluate reference
-from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import add_vpin_factors
 panels_ref: dict = {}
 panels_ref = add_vpin_factors(panels_ref, close, open_, high, low, volume, amount, rets)
 
@@ -230,7 +231,9 @@ for k in sorted(vpin_keys):
 
 print("\n=== 3. Sentiment Factors ===")
 
-from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import add_sentiment_composite
+from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import (
+    add_sentiment_composite,
+)
 
 panels_sent: dict = {}
 _conc_rets = close.pct_change()
@@ -244,10 +247,10 @@ for k in sorted(panels_sent.keys()):
     c_s = close[sym]
     v_s = volume[sym]
     a_s = amount[sym]
-    
+
     # Evaluate reference (single stock column)
     ref_series = panels_sent[k][sym]
-    
+
     # FactorAPI formula verification
     if k == "sent_vol_abnormality":
         ma20 = v_s.rolling(20, min_periods=10).mean()
@@ -298,7 +301,9 @@ for k in sorted(panels_sent.keys()):
 
 print("\n=== 4. Liquidity Factors ===")
 
-from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import add_liquidity_factors
+from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import (
+    add_liquidity_factors,
+)
 
 panels_liq: dict = {}
 _rets_clean = close.pct_change()
@@ -313,7 +318,7 @@ for k in sorted(panels_liq.keys()):
     c_s = close[sym]
     v_s = volume[sym]
     a_s = amount[sym]
-    
+
     if k == "liquidity_turnover":
         check(f"liquidity/{k}", ref_series, turnover_ratio[sym])
     elif k == "liquidity_turnover_ma5":
@@ -373,7 +378,6 @@ print(f"  ℹ️  Macro rate_beta with concurrent returns: {beta_conc.notna().su
 
 print("\n=== 6. Sector Rotation Factors (panel formula test) ===")
 
-from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import add_sector_rotation_factors
 
 # We need industry_close data — mock it with random industry indices
 ind_close = pd.DataFrame(

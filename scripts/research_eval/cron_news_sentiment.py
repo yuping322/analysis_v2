@@ -9,9 +9,12 @@ Usage:
     python scripts/research_eval/cron_news_sentiment.py --backfill 2026-06-01 2026-07-20
 """
 from __future__ import annotations
-import argparse, logging
+
+import argparse
+import logging
 from datetime import date, datetime, timedelta
 from pathlib import Path
+
 import akshare as ak
 import pandas as pd
 

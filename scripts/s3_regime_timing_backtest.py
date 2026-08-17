@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 
+
 def _json_default(obj):
     if hasattr(obj, 'strftime'):
         return obj.strftime('%Y-%m-%d')
@@ -45,12 +46,10 @@ def _json_default(obj):
         return float(obj)
     return str(obj)
 import logging
-import os
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import duckdb
 import numpy as np
@@ -87,7 +86,7 @@ def get_limit_up_set(con, date_str):
     if not ld.exists():
         return set()
     rows = con.execute(
-        f"SELECT DISTINCT symbol FROM read_parquet('{str(ld)}') WHERE limit_type IN ('" + chr(0x6da8)+chr(0x505c) + "', 'up')"
+        f"SELECT DISTINCT symbol FROM read_parquet('{ld!s}') WHERE limit_type IN ('" + chr(0x6da8)+chr(0x505c) + "', 'up')"
     ).fetchall()
     return {r[0] for r in rows}
 
@@ -126,7 +125,7 @@ def compute_premium_series(con, dates, min_up_stocks=DEFAULT_MIN_UP_STOCKS):
             "premium_mean": float(rets.mean()),
             "premium_median": float(rets.median()),
             "premium_std": float(rets.std()) if len(rets) > 1 else 0.0,
-            "sample_size": int(len(rets)),
+            "sample_size": len(rets),
         })
     return pd.DataFrame(rows)
 
@@ -303,7 +302,9 @@ def compute_metrics(equity, daily_ret, bh_equity, initial_capital, n_trades):
 def test_signal_interface_feasibility(regime_df, index_returns):
     """测试 daily_hold_backtest 对单标的 regime 择时的可行性。"""
     try:
-        from analysis_v2.backtesting.sparse_signal import daily_hold_backtest  # noqa: PLC0415
+        from analysis_v2.backtesting.sparse_signal import (
+            daily_hold_backtest,
+        )
     except ImportError as e:
         return {"feasible": False, "error": f"import failed: {e}"}
 
@@ -344,7 +345,7 @@ def test_signal_interface_feasibility(regime_df, index_returns):
             "n_daily_returns": len(dr),
             "n_trades": int(getattr(result, "trades", 0)),
         }
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return {"feasible": False, "error": f"daily_hold_backtest failed: {type(e).__name__}: {e}"}
 
 

@@ -4,12 +4,13 @@
 """
 
 import re
-import pandas as pd
-import numpy as np
-import duckdb
 
-from analysis_v2.core.theme_config import ThemeRegistry
+import duckdb
+import numpy as np
+import pandas as pd
+
 from analysis_v2.attribution.judgment_log import JudgmentLog, JudgmentRecord
+from analysis_v2.core.theme_config import ThemeRegistry
 
 # ── 配置 ──
 MOMENTUM_LOOKBACK = 20
@@ -34,48 +35,48 @@ all_results = []
 for jd in JUDGMENT_DATES:
     year = jd[:4]
     raw_path = f"data_cache/factors/{year}/{jd}/factors_raw_daily.parquet"
-    
+
     try:
         raw_df = duckdb.sql(f"SELECT * FROM read_parquet('{raw_path}') WHERE symbol IS NOT NULL").fetchdf()
     except Exception:
         print(f"  ⚠️ {jd}: raw_daily 不可用")
         continue
-    
+
     raw_df["symbol"] = raw_df["symbol"].str.lower()
-    
+
     # 解析 lag 列: 按 lag 序号排序
     close_cols = sorted([c for c in raw_df.columns if re.match(r'^raw_daily_close_lag\d+$', c)],
                        key=lambda x: int(re.search(r'(\d+)', x).group(1)))
     vol_cols = sorted([c for c in raw_df.columns if re.match(r'^raw_daily_volume_lag\d+$', c)],
                      key=lambda x: int(re.search(r'(\d+)', x).group(1)))
-    
+
     # 需要 lag0 (当天) + lag1~lag20 (回溯)
     needed_close = close_cols[:MOMENTUM_LOOKBACK+1]  # lag0 + lag1..lagMOMENTUM
     needed_vol = vol_cols[:MOMENTUM_LOOKBACK+1]
-    
+
     if len(needed_close) < MOMENTUM_LOOKBACK + 1 or len(needed_vol) < MOMENTUM_LOOKBACK + 1:
         print(f"  ⚠️ {jd}: 数据不足 (close={len(needed_close)}, vol={len(needed_vol)})")
         continue
-    
+
     close_vals = raw_df[needed_close].values
     vol_vals = raw_df[needed_vol].values
-    
+
     # 动量信号: 当前价 (lag0) 超过过去20天 (lag1..lag20) 最高价
     current_close = close_vals[:, 0]
     past_close = close_vals[:, 1:]
     max_20d = np.nanmax(past_close, axis=1)
-    
+
     current_vol = vol_vals[:, 0]
     past_vol = vol_vals[:, 1:]
     avg_vol_20d = np.nanmean(past_vol, axis=1)
-    
+
     mask = (current_close > max_20d * BREAKOUT_THRESHOLD) & (current_vol > avg_vol_20d * VOLUME_CONFIRMATION)
     momentum_stocks = raw_df[mask]["symbol"].tolist()
-    
+
     n_total = len(raw_df)
     n_momentum = len(momentum_stocks)
     print(f"  📅 {jd}: {n_total} stocks, {n_momentum} momentum ({n_momentum/n_total*100:.1f}%)")
-    
+
     # 生成判断
     judgments = []
     seen_syms = set()
@@ -96,28 +97,28 @@ for jd in JUDGMENT_DATES:
                     ))
                     seen_syms.add(key)
                 break
-    
+
     if not judgments:
-        print(f"    → 无主题内信号")
+        print("    → 无主题内信号")
         continue
-    
+
     print(f"    → {len(judgments)} judgments")
-    
+
     log = JudgmentLog()
     log._conn.execute(f"DELETE FROM judgments WHERE run_id = 'horizon_test_{jd}'")
     log._conn.execute("DELETE FROM outcomes WHERE judgment_id NOT IN (SELECT id FROM judgments)")
     log.record(judgments)
-    
+
     ids = log._conn.execute(f"SELECT id FROM judgments WHERE run_id = 'horizon_test_{jd}' ORDER BY id").fetchdf()["id"].tolist()
-    
+
     outcomes = log.compute_outcomes(horizon_days=HORIZONS, judgment_ids=ids, market_data_glob=MARKET_DATA_GLOB)
-    
+
     if outcomes.empty:
-        print(f"    → ⚠️ 无 outcomes")
+        print("    → ⚠️ 无 outcomes")
         continue
-    
+
     print(f"    → {len(outcomes)} outcomes")
-    
+
     for h in HORIZONS:
         sub = outcomes[outcomes["horizon_days"] == h]
         if sub.empty:
@@ -128,12 +129,12 @@ for jd in JUDGMENT_DATES:
         ae = sub["excess_return"].mean()
         prec = n_pos / n
         f1 = 2 * prec * 1.0 / (prec + 1.0)
-        
+
         all_results.append({
             "date": jd, "horizon": h, "n": n, "precision": round(prec, 3),
             "f1": round(f1, 3), "avg_excess": round(ae, 4), "hit_rate": round(hr, 3),
         })
-        
+
         print(f"    h={h:3d}: n={n:3d} prec={prec:.3f} hit={hr:.3f} excess={ae:+.4f} f1={f1:.3f}")
 
 # 汇总
@@ -152,7 +153,7 @@ if all_results:
                   f"avg_f1={sub['f1'].mean():.3f}  "
                   f"wavg_excess={w_avg:+.4f}  "
                   f"avg_hit={sub['hit_rate'].mean():.3f}")
-    
+
     print(f"\n{'─'*60}")
     for _, r in summary.iterrows():
         print(f"  {r['date']:<12} h={int(r['horizon']):>3d}  n={int(r['n']):>3d}  "

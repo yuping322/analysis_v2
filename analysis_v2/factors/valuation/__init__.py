@@ -29,12 +29,12 @@ from analysis_v2.factors.base import FactorBase, FactorRegistry
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "CirculatingMarketCapFactor",
+    "DvRatioFactor",
+    "DvTtmFactor",
+    "MarketCapFactor",
     "PBRatioFactor",
     "PERatioFactor",
-    "MarketCapFactor",
-    "CirculatingMarketCapFactor",
-    "DvTtmFactor",
-    "DvRatioFactor",
     "compute_valuation_panels",
 ]
 
@@ -93,7 +93,7 @@ def _panel_loader(end_date, count=500):
 # market_cap   → style_value.MarketCapFactor
 # dv_ttm       → defense_dividend.dividend_yield_ttm
 # dv_ratio     → defense_dividend.dividend_yield_trailing
-# 
+#
 # 本包只提供 compute_valuation_panels() 批量面板函数。
 # 别名已由原注册模块自带，不需要重复注册。
 

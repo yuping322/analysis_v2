@@ -6,7 +6,7 @@ Each preset defines which charts to generate, their order, and output settings.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -26,12 +26,12 @@ class PresetConfig:
 # =====================================================================
 # Chart definitions: (name, function_ref, kwargs, group)
 # =====================================================================
-# function_ref is a string like "factor_ic.plot_ic_timeseries" 
+# function_ref is a string like "factor_ic.plot_ic_timeseries"
 # that core.py resolves to the actual function
 
 # Quick preset: 4 core charts for fast overview
 QUICK_CHARTS = [
-    {"name": "ic_timeseries", "func": "factor_ic.plot_ic_timeseries", 
+    {"name": "ic_timeseries", "func": "factor_ic.plot_ic_timeseries",
      "kwargs": {}, "group": "IC分析"},
     {"name": "equity_curve", "func": "backtest.plot_equity_curve",
      "kwargs": {}, "group": "回测表现"},

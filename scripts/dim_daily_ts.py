@@ -14,8 +14,11 @@
 """
 
 from __future__ import annotations
-import sys, time, warnings
+
+import time
+import warnings
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -254,12 +257,12 @@ def main():
     # 4a. 等权
     dim_cols = [d for d in ALL_DIMS if d in daily_df.columns]
     daily_df["ew_equal"] = daily_df[dim_cols].mean(axis=1)
-    print(f"    ✅ 等权综合指数 (ew_equal)")
+    print("    ✅ 等权综合指数 (ew_equal)")
 
     # 4b. IC 滚动加权 (60 天)
     ic_idx = compute_ic_weighted_index(daily_df, dim_cols)
     daily_df = daily_df.merge(ic_idx, on="date", how="left")
-    print(f"    ✅ IC 滚动加权综合指数 (ic_weighted, 60d rolling IC)")
+    print("    ✅ IC 滚动加权综合指数 (ic_weighted, 60d rolling IC)")
 
     # 4c. 主成分 PC1
     from sklearn.decomposition import PCA
@@ -297,8 +300,8 @@ def main():
     print("\n  画图...", flush=True)
     import matplotlib
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
     import matplotlib.dates as mdates
+    import matplotlib.pyplot as plt
     plt.rcParams['font.sans-serif'] = ['PingFang HK', 'Heiti TC', 'Kaiti SC']
     plt.rcParams['axes.unicode_minus'] = False
 
@@ -326,20 +329,20 @@ def main():
     fig = plt.figure(figsize=(20, 28))
 
     # 图 1: 13 维度原始 z-score 时间序列
-    print(f"     图 1: 13 维度 z-score 时间序列...", flush=True)
+    print("     图 1: 13 维度 z-score 时间序列...", flush=True)
     ax1 = fig.add_subplot(5, 2, 1)
     dim_data = daily_df[dim_cols]
     plot_dim_ts(ax1, dim_data, [CN_NAMES.get(d, d) for d in dim_cols], "13 维度 z-score 时间序列 (2024-2026)")
 
     # 图 2: 等权 vs IC 加权 vs PCA 综合指数
-    print(f"     图 2: 3 种综合指数...", flush=True)
+    print("     图 2: 3 种综合指数...", flush=True)
     ax2 = fig.add_subplot(5, 2, 2)
     idx_data = daily_df[["ew_equal", "ic_weighted", "pca_pc1", "pca_pc2"]]
     plot_dim_ts(ax2, idx_data, ["等权", "IC滚动加权", "PCA PC1", "PCA PC2"],
                 "4 种整合方式对比")
 
     # 图 3-6: 4 大类 Macro 指数 (每类画在一个子图, 附带内部维度)
-    print(f"     图 3-6: Macro 综合指数 + 内部维度...", flush=True)
+    print("     图 3-6: Macro 综合指数 + 内部维度...", flush=True)
     macro_sub_axes = [(1, 1), (1, 2), (2, 1), (2, 2)]
     colors_map = {
         "防御型": plt.cm.Blues, "进攻型": plt.cm.Reds,
@@ -367,7 +370,7 @@ def main():
         plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha="right", fontsize=7)
 
     # 图 7: 8 维度精简框架 vs 13 维全部
-    print(f"     图 7: 8 维精简 vs 13 维全部...", flush=True)
+    print("     图 7: 8 维精简 vs 13 维全部...", flush=True)
     ax7 = fig.add_subplot(5, 2, 7)
     rec_8 = ["Defense", "Alpha", "SMB", "Theme", "Leverage", "Efficiency", "CashFlow", "Liquidity"]
     data_8 = daily_df[[d for d in rec_8 if d in daily_df.columns]]
@@ -384,7 +387,7 @@ def main():
     plt.setp(ax7.xaxis.get_majorticklabels(), rotation=45, ha="right", fontsize=7)
 
     # 图 8: alpha 能力时间序列
-    print(f"     图 8: alpha (Top10% 超额收益) 20 日滚动...", flush=True)
+    print("     图 8: alpha (Top10% 超额收益) 20 日滚动...", flush=True)
     ax8 = fig.add_subplot(5, 2, 8)
     alpha_data = daily_df[[f"{d}_alpha" for d in dim_cols]]
     # 只画 6 个关键维度
@@ -404,7 +407,7 @@ def main():
     plt.setp(ax8.xaxis.get_majorticklabels(), rotation=45, ha="right", fontsize=7)
 
     # 图 9: 维度相关性热力图
-    print(f"     图 9: 维度相关性热力图...", flush=True)
+    print("     图 9: 维度相关性热力图...", flush=True)
     ax9 = fig.add_subplot(5, 2, 9)
     corr = daily_df[dim_cols].corr()
     im = ax9.imshow(corr.values, cmap="RdBu_r", vmin=-1, vmax=1, aspect="auto")
@@ -416,7 +419,7 @@ def main():
     fig.colorbar(im, ax=ax9, shrink=0.6)
 
     # 图 10: 各维度月度热力图 (维度×月份 mean(z-score))
-    print(f"     图 10: 维度×月份热力图...", flush=True)
+    print("     图 10: 维度×月份热力图...", flush=True)
     ax10 = fig.add_subplot(5, 2, 10)
     daily_df["month"] = daily_df["date"].dt.to_period("M")
     monthly_mat = daily_df.groupby("month")[dim_cols].mean()

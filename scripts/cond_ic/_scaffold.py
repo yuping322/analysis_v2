@@ -55,7 +55,7 @@ def check_market_panel(start: str, end: str) -> None:
     try:
         panel = cache.load_market_panel(start=start, end=end)
         if panel is None:
-            print(f"[--] market_panel None")
+            print("[--] market_panel None")
             return
         if isinstance(panel, dict):
             print(f"[OK] market_panel       : dict keys={list(panel.keys())[:6]}")

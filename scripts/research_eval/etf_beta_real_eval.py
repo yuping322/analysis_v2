@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """ETF Beta Score 真实数据 Walk-Forward IC 评估."""
 from __future__ import annotations
-import os, sys, time, warnings
-from datetime import datetime, timedelta
+
+import os
+import sys
+import warnings
+from datetime import datetime
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
+
 warnings.filterwarnings("ignore")
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
@@ -169,7 +174,7 @@ if __name__ == "__main__":
         print("=" * 60)
         close, volume = load_pool_data(pool, "2023-01-01", "2026-06-30")
         if close.empty:
-            print(f"  No data")
+            print("  No data")
             results[pool] = {"status": "no_data"}
             continue
         print(f"  Stocks: {len(close.columns)}, Dates: {len(close)}")

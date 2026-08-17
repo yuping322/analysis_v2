@@ -20,7 +20,6 @@ from _shared import (
     DEFAULT_END,
     DEFAULT_START,
     KILL_RHO,
-    OUT_ROOT,
     RunContext,
     decide_kill,
     panel_rank_corr,
@@ -172,10 +171,10 @@ def main() -> int:
 
         # Markdown 报告
         md_lines = [
-            f"# Phase A — salience_str 重复度检查",
+            "# Phase A — salience_str 重复度检查",
             "",
-            f"- **方向**: salience_str (凸显理论STR因子)",
-            f"- **方案**: docs/research/bplus_unmined_directions_20260723.md §1.1",
+            "- **方向**: salience_str (凸显理论STR因子)",
+            "- **方案**: docs/research/bplus_unmined_directions_20260723.md §1.1",
             f"- **Universe**: {UNIVERSE} (n={len(symbols)})",
             f"- **Range**: {START} ~ {END}",
             f"- **Kill 阈值**: |Spearman| >= {KILL_RHO}",
@@ -186,7 +185,7 @@ def main() -> int:
             f"- 最大 |rho|: {max_abs_rho:.3f} ({max_pair[0]} vs {max_pair[1]})",
             f"- 备注: {decision.get('reason', '')}",
             "",
-            f"## 目标因子",
+            "## 目标因子",
             "",
             "| 因子 | 实现 |",
             "|---|---|",
@@ -195,7 +194,7 @@ def main() -> int:
             md_lines.append(f"| {n} | `{q}` (window={w}) |")
         md_lines += [
             "",
-            f"## 参考因子 (短反转族)",
+            "## 参考因子 (短反转族)",
             "",
             "| 因子 | 数据可得 |",
             "|---|---|",
@@ -206,7 +205,7 @@ def main() -> int:
 
         md_lines += [
             "",
-            f"## 截面 Spearman 秩相关",
+            "## 截面 Spearman 秩相关",
             "",
             "| target | ref | mean | median | median_abs | std | n_dates |",
             "|---|---|---:|---:|---:|---:|---:|",

@@ -121,13 +121,13 @@ class TestSignalRegistration:
     """
 
     def _import_tushare(self):
-        import analysis_v2.signals.sentiment_cycle_tushare  # noqa: F401
+        import analysis_v2.signals.sentiment_cycle_tushare
 
     def _import_akshare(self):
-        import analysis_v2.signals.sentiment_cycle_akshare  # noqa: F401
+        import analysis_v2.signals.sentiment_cycle_akshare
 
     def _import_sentiment(self):
-        import analysis_v2.signals.sentiment  # noqa: F401
+        import analysis_v2.signals.sentiment
 
     def test_tushare_signals_registered(self):
         """Tushare 信号注册成功。"""

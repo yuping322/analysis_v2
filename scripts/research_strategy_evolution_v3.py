@@ -9,15 +9,16 @@ Usage:
     uv run --no-sync python3 scripts/research_strategy_evolution_v3.py --end 2026-06-30
 """
 
-import pyarrow.parquet as pq
 import argparse
 import json
 import sys
 import time
 import warnings
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 from scipy import stats
 
 warnings.filterwarnings("ignore")
@@ -487,32 +488,32 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
                     dates, args, t_elapsed):
     """Write report.md."""
     lines = [
-        f"# Strategy Evolution Report (Phase 3)",
-        f"",
+        "# Strategy Evolution Report (Phase 3)",
+        "",
         f"_Generated: 2026-07-04 | Data: consolidated_full/2026 ({args.start} \u2192 {args.end})_",
         f"_Trading dates: {len(dates)}_",
-        f"",
-        f"## Overview",
-        f"",
-        f"This report builds on Phase 1-2 category comparison with:",
-        f"",
-        f"1. **Coverage pre-filter (Phase 6)** \u2014 Only factors in >=80% of all dates",
-        f"2. **Correlation pruning (Phase 7)** \u2014 Within each category, drop IC-corr > 0.9",
-        f"3. **IC_IR weighting (Phase 8)** \u2014 Weight factors by per-factor IC_IR",
-        f"4. **Multi-fold walk-forward (Phase 9)** \u2014 3-fold rolling (2mo train \u2192 1mo test)",
-        f"5. **Correlation analysis** \u2014 Return correlation between strategy groups",
-        f"6. **Time-series plots** \u2014 Cumulative returns of top strategies",
-        f"",
+        "",
+        "## Overview",
+        "",
+        "This report builds on Phase 1-2 category comparison with:",
+        "",
+        "1. **Coverage pre-filter (Phase 6)** \u2014 Only factors in >=80% of all dates",
+        "2. **Correlation pruning (Phase 7)** \u2014 Within each category, drop IC-corr > 0.9",
+        "3. **IC_IR weighting (Phase 8)** \u2014 Weight factors by per-factor IC_IR",
+        "4. **Multi-fold walk-forward (Phase 9)** \u2014 3-fold rolling (2mo train \u2192 1mo test)",
+        "5. **Correlation analysis** \u2014 Return correlation between strategy groups",
+        "6. **Time-series plots** \u2014 Cumulative returns of top strategies",
+        "",
     ]
 
     # Phase 1: Full-period evaluation (top 15 by Sharpe)
     p1 = [r for r in all_results if r.get("phase") == "1_full" and "error" not in r]
     p1.sort(key=lambda x: x.get("sharpe", -999), reverse=True)
     lines += [
-        f"## Phase 1: Full-Period Evaluation (Top 15)",
-        f"",
-        f"| Rank | Group | N | MeanIC | IC_IR | Sharpe | CumRet | MDD | WinRate |",
-        f"|------|-------|---|--------|-------|--------|--------|-----|---------|",
+        "## Phase 1: Full-Period Evaluation (Top 15)",
+        "",
+        "| Rank | Group | N | MeanIC | IC_IR | Sharpe | CumRet | MDD | WinRate |",
+        "|------|-------|---|--------|-------|--------|--------|-----|---------|",
     ]
     for i, r in enumerate(p1[:15]):
         lines.append(
@@ -526,15 +527,15 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
     if wf:
         wf.sort(key=lambda x: x.get("sharpe", -999), reverse=True)
         lines += [
-            f"",
-            f"## Phase 2: Walk-forward Validation",
-            f"",
-            f"_Train: first 60% of dates | Test: last 40%_",
-            f"",
-            f"### Adaptive vs Original on Test Period",
-            f"",
-            f"| Rank | Strategy | Period | N | Sharpe | CumRet | WinRate | p-value |",
-            f"|------|----------|--------|---|--------|--------|---------|---------|",
+            "",
+            "## Phase 2: Walk-forward Validation",
+            "",
+            "_Train: first 60% of dates | Test: last 40%_",
+            "",
+            "### Adaptive vs Original on Test Period",
+            "",
+            "| Rank | Strategy | Period | N | Sharpe | CumRet | WinRate | p-value |",
+            "|------|----------|--------|---|--------|--------|---------|---------|",
         ]
         for i, r in enumerate(wf[:20]):
             lines.append(
@@ -548,11 +549,11 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
     if b3:
         b3.sort(key=lambda x: x.get("sharpe", -999), reverse=True)
         lines += [
-            f"",
-            f"## Phase 3: Blended Strategies",
-            f"",
-            f"| Strategy | N | MeanIC | IC_IR | Sharpe | CumRet | WinRate |",
-            f"|----------|---|--------|-------|--------|--------|---------|",
+            "",
+            "## Phase 3: Blended Strategies",
+            "",
+            "| Strategy | N | MeanIC | IC_IR | Sharpe | CumRet | WinRate |",
+            "|----------|---|--------|-------|--------|--------|---------|",
         ]
         for r in b3:
             lines.append(
@@ -566,13 +567,13 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
     if a4:
         a4.sort(key=lambda x: x.get("sharpe", -999), reverse=True)
         lines += [
-            f"",
-            f"## Phase 4: Adaptive IC-Threshold Strategies (Full Period)",
-            f"",
-            f"_Factor selection by per-category IC rank_",
-            f"",
-            f"| Strategy | N | MeanIC | IC_IR | Sharpe | CumRet | WinRate |",
-            f"|----------|---|--------|-------|--------|--------|---------|",
+            "",
+            "## Phase 4: Adaptive IC-Threshold Strategies (Full Period)",
+            "",
+            "_Factor selection by per-category IC rank_",
+            "",
+            "| Strategy | N | MeanIC | IC_IR | Sharpe | CumRet | WinRate |",
+            "|----------|---|--------|-------|--------|--------|---------|",
         ]
         for r in a4[:15]:
             lines.append(
@@ -584,13 +585,13 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
 
     if not corr_df.empty:
         lines += [
-            f"",
-            f"## Phase 5: Strategy Correlation",
-            f"",
-            f"_Spearman correlation of daily long-short returns_",
-            f"",
-            f"See correlation_heatmap.png for visual.",
-            f"",
+            "",
+            "## Phase 5: Strategy Correlation",
+            "",
+            "_Spearman correlation of daily long-short returns_",
+            "",
+            "See correlation_heatmap.png for visual.",
+            "",
         ]
         vals = []
         for i, c1 in enumerate(corr_df.columns):
@@ -600,8 +601,8 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
         if vals:
             vals.sort(key=lambda x: -abs(x[2]))
             lines += [
-                f"| Strategy A | Strategy B | Correlation |",
-                f"|------------|------------|-------------|",
+                "| Strategy A | Strategy B | Correlation |",
+                "|------------|------------|-------------|",
             ]
             for c1, c2, v in vals[:10]:
                 lines.append(f"| {c1[:24]} | {c2[:24]} | {v:+.3f} |")
@@ -617,10 +618,10 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
         if not seg:
             continue
         seg.sort(key=lambda x: x.get("sharpe", 0), reverse=True)
-        lines += [f"", f"## {phase_title}", f""]
+        lines += ["", f"## {phase_title}", ""]
         lines += [
-            f"| Strategy | N | MeanIC | IC_IR | Sharpe | CumRet | WinRate |",
-            f"|----------|---|--------|-------|--------|--------|---------|",
+            "| Strategy | N | MeanIC | IC_IR | Sharpe | CumRet | WinRate |",
+            "|----------|---|--------|-------|--------|--------|---------|",
         ]
         for r in seg[:15]:
             lines.append(
@@ -631,12 +632,12 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
             )
 
     lines += [
-        f"",
-        f"## Visual Outputs",
-        f"",
-        f"- cumulative_returns.png \u2014 Cumulative returns of top 8 strategies",
-        f"- correlation_heatmap.png \u2014 Return correlation heatmap",
-        f"",
+        "",
+        "## Visual Outputs",
+        "",
+        "- cumulative_returns.png \u2014 Cumulative returns of top 8 strategies",
+        "- correlation_heatmap.png \u2014 Return correlation heatmap",
+        "",
     ]
 
     lines.append(f"\n_Total runtime: {t_elapsed:.1f}s_")
@@ -656,7 +657,7 @@ def filter_columns_by_coverage(panel_dates, all_factor_names, min_pct=0.8):
     n_dates = len(panel_dates)
     min_have = int(n_dates * min_pct)
 
-    counts = {f: 0 for f in all_factor_names}
+    counts = dict.fromkeys(all_factor_names, 0)
     for dt in panel_dates:
         p = CONSOLIDATED / f"{dt}.parquet"
         if not p.exists():
@@ -703,7 +704,7 @@ def prune_columns_by_correlation(cat_info, fp, dates, rets, threshold=0.9):
         valid_names = [n for n in selected if n in per_factor_ic.columns and per_factor_ic[n].notna().sum() > 5]
         if len(valid_names) <= 1:
             updated[cat] = dict(info)
-            updated[cat]["selected"] = valid_names if valid_names else selected
+            updated[cat]["selected"] = valid_names or selected
             total_after += len(updated[cat]["selected"])
             continue
 
@@ -915,7 +916,7 @@ def main():
         print("FATAL: no factor data", file=sys.stderr)
         return
 
-    print(f"Loading close data...", file=sys.stderr)
+    print("Loading close data...", file=sys.stderr)
     close_dict = load_close(args.start, args.end)
     rets = build_rets(close_dict, dates)
     print(f"Returns panel: {rets.shape}", file=sys.stderr)
@@ -939,18 +940,18 @@ def main():
 
     # ── Phase 2: Walk-forward ──
     print(f"\n{'=' * 80}", file=sys.stderr)
-    print(f"Phase 2: Walk-forward validation", file=sys.stderr)
+    print("Phase 2: Walk-forward validation", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
     wf_results, wf_adaptive = walk_forward(fp, rets, dates, cat_info)
     for r in wf_results:
         r["phase"] = "2_walkforward"
         all_results.append(r)
-        status = "OK" if "error" not in r else f"ERR"
+        status = "OK" if "error" not in r else "ERR"
         print(f"  {r['name']:50s} {status} Sharpe={r.get('sharpe', 'N/A')}", file=sys.stderr)
 
     # ── Phase 3: Blended ──
     print(f"\n{'=' * 80}", file=sys.stderr)
-    print(f"Phase 3: Blended strategies", file=sys.stderr)
+    print("Phase 3: Blended strategies", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
     blended = build_blended_strategies(cat_info)
     for nm, facs in blended.items():
@@ -961,7 +962,7 @@ def main():
 
     # ── Phase 4: Adaptive IC-threshold (full period) ──
     print(f"\n{'=' * 80}", file=sys.stderr)
-    print(f"Phase 4: Adaptive IC-threshold (full period)", file=sys.stderr)
+    print("Phase 4: Adaptive IC-threshold (full period)", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
     per_factor_ic = compute_per_factor_ic(fp, dates, rets)
     print(f"  Per-factor IC: {len(per_factor_ic.columns)} factors", file=sys.stderr)
@@ -975,7 +976,7 @@ def main():
 
     # ── Phase 5: Correlation analysis ──
     print(f"\n{'=' * 80}", file=sys.stderr)
-    print(f"Phase 5: Correlation analysis", file=sys.stderr)
+    print("Phase 5: Correlation analysis", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
     core_groups = {
         k: strategies[k] for k in strategies
@@ -996,7 +997,7 @@ def main():
     # Phase 6: Coverage Filter
     # ═══════════════════════════════════════════════════════════
     print(f"\n{'=' * 80}", file=sys.stderr)
-    print(f"Phase 6: Coverage analysis & filtered strategies", file=sys.stderr)
+    print("Phase 6: Coverage analysis & filtered strategies", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
 
     all_strategy_factors = sorted(set(sum(strategies.values(), [])))
@@ -1022,7 +1023,7 @@ def main():
     # Phase 7: Correlation-Pruned Strategies
     # ═══════════════════════════════════════════════════════════
     print(f"\n{'=' * 80}", file=sys.stderr)
-    print(f"Phase 7: Correlation-pruned strategies (full period)", file=sys.stderr)
+    print("Phase 7: Correlation-pruned strategies (full period)", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
 
     pruned_cat_info = prune_columns_by_correlation(cat_info, fp, dates, rets, threshold=0.9)
@@ -1055,7 +1056,7 @@ def main():
     # Phase 8: IC_IR-Weighted Strategies
     # ═══════════════════════════════════════════════════════════
     print(f"\n{'=' * 80}", file=sys.stderr)
-    print(f"Phase 8: IC_IR-weighted strategies on pruned factors", file=sys.stderr)
+    print("Phase 8: IC_IR-weighted strategies on pruned factors", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
 
     ic_weights = {}
@@ -1076,7 +1077,7 @@ def main():
     # Phase 9: Multi-Fold Walk-Forward
     # ═══════════════════════════════════════════════════════════
     print(f"\n{'=' * 80}", file=sys.stderr)
-    print(f"Phase 9: Multi-fold walk-forward validation", file=sys.stderr)
+    print("Phase 9: Multi-fold walk-forward validation", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
 
     wf_agg, _, wf_fold_results = walk_forward_folds(fp, rets, dates, cat_info, n_folds=3)
@@ -1099,7 +1100,7 @@ def main():
 
     # ── Plots ──
     print(f"\n{'=' * 80}", file=sys.stderr)
-    print(f"Generating plots...", file=sys.stderr)
+    print("Generating plots...", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
     plot_cumulative_returns(all_results, strategies, fp, dates, rets)
     plot_correlation_heatmap(corr_df)

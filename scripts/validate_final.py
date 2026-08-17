@@ -6,16 +6,18 @@
 
 from __future__ import annotations
 
-import json, time, gc
+import gc
+import json
+import time
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from scipy import stats as sp_stats
 
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 OUTPUT_DIR = Path("data_cache/temp/research/factor_groups")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

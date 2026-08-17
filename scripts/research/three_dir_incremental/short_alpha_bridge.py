@@ -20,7 +20,6 @@ from __future__ import annotations
 import csv
 import json
 import logging
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -163,13 +162,12 @@ def write_csv(rows: list[dict[str, Any]], path: Path | None = None) -> str | Non
             w.writerows(rows)
         logger.info("Wrote %s (%d rows)", path, len(rows))
         return None
-    else:
-        import io
-        buf = io.StringIO()
-        w = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(rows)
-        return buf.getvalue()
+    import io
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
+    w.writeheader()
+    w.writerows(rows)
+    return buf.getvalue()
 
 
 def write_json(rows: list[dict[str, Any]], path: Path | None = None) -> str | None:

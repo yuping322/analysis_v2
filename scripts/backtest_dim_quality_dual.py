@@ -13,8 +13,8 @@ Usage:
 from __future__ import annotations
 
 import logging
-import time
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -119,7 +119,7 @@ def main():
         bt = results[label]
         lines.append(f"| {label} | {bt.annual_return*100:+.2f}% | {bt.sharpe_ratio:+.2f} | {bt.max_drawdown*100:.2f}% | {bt.calmar_ratio:+.2f} | {bt.win_rate:.3f} | {bt.n_days} |")
 
-    lines.append(f"\n### Note\n")
+    lines.append("\n### Note\n")
     lines.append(f"- `gs_rolling_volatility` has {gs_vol.shape[0]} dates of data (limited coverage)")
     lines.append(f"- `dim_quality` has {dim_q.shape[0]} dates of data")
     lines.append("- Dual factor uses equal-weight rank composite (handles NaN by falling through)")

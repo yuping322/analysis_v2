@@ -26,12 +26,12 @@ import pandas as pd
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import (
-    header,
-    subheader,
-    print_table,
-    summary,
     done,
+    header,
     kv,
+    print_table,
+    subheader,
+    summary,
 )
 
 warnings.filterwarnings("ignore")

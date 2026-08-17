@@ -12,9 +12,17 @@ S2+S1 隔日打板 — 最终可信回测.
 
 输出: data_cache/temp/research/s2_backtest_final_{ts}/
 """
-import json, os, sys, time, warnings
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 os.chdir(str(p:=Path('/Users/fengzhi/Downloads/git2/analysis_v2')))
 sys.path.insert(0,str(p))
@@ -118,7 +126,7 @@ def main():
         print(f"\n[{r['lb']}] TR={r['tr']*100:.1f}% AR={r['art']*100:.1f}% SH={r['sh']:.2f} MDD={r['mdd']*100:.1f}% WR={r['wr']*100:.0f}% LL={r['ll']}d T5={r['t5']*100:.0f}%")
     ts=time.strftime('%Y%m%d_%H%M%S');uid=f"{int(time.time())%1000000:06x}"[-6:]
     out=OB/f"s2_final_{ts}_{uid}";out.mkdir(parents=True)
-    jmeta=dict(n=int(len(df)),nd=int(df['d'].nunique()),r=[str(df['d'].min().date()),str(df['d'].max().date())],cst=CST,ic=IC,mp=MP,
+    jmeta=dict(n=len(df),nd=int(df['d'].nunique()),r=[str(df['d'].min().date()),str(df['d'].max().date())],cst=CST,ic=IC,mp=MP,
                s1=dict(b=int((s1=='bullish').sum()),n=int((s1=='neutral').sum()),be=int((s1=='bearish').sum())),es=round(time.time()-t0,1))
     j={'meta':jmeta,'results':res}
     (out/'result.json').write_text(json.dumps(j,indent=2,default=str))

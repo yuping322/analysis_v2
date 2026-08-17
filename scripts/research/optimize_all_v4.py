@@ -11,7 +11,10 @@
 """
 
 from __future__ import annotations
-import json, os, sys
+
+import json
+import os
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -21,7 +24,7 @@ import pandas as pd
 from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-from analysis_v2.timing_engine.limit_regime import LimitRegimeDetector, LimitRegime
+from analysis_v2.timing_engine.limit_regime import LimitRegime, LimitRegimeDetector
 
 PROJECT = Path(__file__).resolve().parent.parent.parent
 OUTDIR = PROJECT / "data_cache/temp/research"
@@ -189,7 +192,7 @@ if len(s1) > 0:
 
     # ── Buyable ratios ──
     for reg_str in [None, 'ICE', 'WARMING', 'HEAT', 'COOLING']:
-        label = reg_str if reg_str else 'ALL'
+        label = reg_str or 'ALL'
         if reg_str:
             mask = s1['is_q5'] & (s1['regime_str'] == reg_str)
         else:
@@ -307,15 +310,15 @@ net_results = [(k, v) for k, v in scoreboard.items() if 'sharpe' in v and v['n']
 net_results.sort(key=lambda x: x[1]['sharpe'], reverse=True)
 
 md = [
-    f"# 情绪周期全策略优化 v4 — 成本模型 + Winsorize",
+    "# 情绪周期全策略优化 v4 — 成本模型 + Winsorize",
     f"> Run ID: {RUN_ID}",
-    f"",
-    f"## 参数",
-    f"- Winsorize: |fwd_ret| < 20%",
+    "",
+    "## 参数",
+    "- Winsorize: |fwd_ret| < 20%",
     f"- 佣金: {COMMISSION*100}% | 印花税: {STAMP*100}% | 总双边成本: {COST_BPS}%",
-    f"- Gap 处理: intraday_ret = fwd_ret - gap (买在开盘, 卖在收盘)",
-    f"- Buyable: gap < 9.5%",
-    f"",
+    "- Gap 处理: intraday_ret = fwd_ret - gap (买在开盘, 卖在收盘)",
+    "- Buyable: gap < 9.5%",
+    "",
     "## Top 20 (净收益, buyable-only + 含成本)",
     "| # | 策略 | Sharpe | n | 日均% | boot_p | 胜率 |",
     "|---|---|---|---|---|---|---|",
@@ -389,16 +392,16 @@ md.extend(["", "## 统计",
 
 (OUT / "report.md").write_text("\n".join(md))
 
-print(f"\n=== Done ===")
+print("\n=== Done ===")
 print(f"Output: {OUT}/")
 
-print(f"\nTop 10 (net_bo, buyable-only + cost):")
+print("\nTop 10 (net_bo, buyable-only + cost):")
 net_bo = [(k, v) for k, v in scoreboard.items() if 'net_bo' in k and 'sharpe' in v and v['n'] >= 20]
 net_bo.sort(key=lambda x: x[1]['sharpe'], reverse=True)
 for i, (k, v) in enumerate(net_bo[:10]):
     print(f"  {i+1}. {k}: Sharpe={v['sharpe']} n={v['n']} mean={v['mean_pct']}% boot_p={v.get('boot_p','?')}")
 
-print(f"\nTop 10 (intraday, all):")
+print("\nTop 10 (intraday, all):")
 id_all = [(k, v) for k, v in scoreboard.items() if 'intraday' in k and 'bo' not in k and 'sharpe' in v and v['n'] >= 20]
 id_all.sort(key=lambda x: x[1]['sharpe'], reverse=True)
 for i, (k, v) in enumerate(id_all[:10]):

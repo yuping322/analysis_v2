@@ -8,9 +8,7 @@
 输出：两种方案的 Precision / Recall / F1 / 超额收益对比表
 """
 
-import json
 import sys
-from pathlib import Path
 
 # ── 配置 ──────────────────────────────────────────────────────
 JUDGMENT_DATE = "2025-12-31"     # 判断日期（必须有 raw_daily + financial 数据）
@@ -19,13 +17,11 @@ BREAKOUT_THRESHOLD = 1.00        # 突破阈值（1.00 = 超过20日最高价即
 VOLUME_CONFIRMATION = 1.00       # 成交量确认阈值（1.00 = 超过20日均量即触发）
 MARKET_DATA_GLOB = "data_cache/market_data/daily/stock_daily/*/*.parquet"
 
-import pandas as pd
 import numpy as np
-import duckdb
+import pandas as pd
 
-from analysis_v2.core.theme_config import ThemeRegistry
 from analysis_v2.attribution.judgment_log import JudgmentLog, JudgmentRecord
-from analysis_v2.attribution.matrix import AttributionMatrix
+from analysis_v2.core.theme_config import ThemeRegistry
 
 print("=" * 72)
 print("  动量突破 vs yoy_eps — 入场信号对比验证")
@@ -76,7 +72,7 @@ print(f"   可用 close 列: {len(avail_close)}/{MOMENTUM_LOOKBACK+1}")
 print(f"   可用 volume 列: {len(avail_vol)}/{MOMENTUM_LOOKBACK+1}")
 
 if len(avail_close) < MOMENTUM_LOOKBACK:
-    print(f"⚠️  lag 数据不足，尝试以可用数据计算")
+    print("⚠️  lag 数据不足，尝试以可用数据计算")
     actual_lookback = len(avail_close) - 1
 else:
     actual_lookback = MOMENTUM_LOOKBACK
@@ -119,7 +115,7 @@ def to_xshe(sym: str) -> str:
             s += ".XSHE"
     return s
 
-print(f"\n🎯 生成动量判断...")
+print("\n🎯 生成动量判断...")
 momentum_judgments = []
 n_theme_signal = 0
 
@@ -131,10 +127,10 @@ for idx in raw_df.index:
         continue
     if not momentum_signal[idx]:
         continue
-    
+
     n_theme_signal += 1
     conf = min(0.9, max(0.3, float(max_20d[idx] / close_lag0[idx] if close_lag0[idx] > 0 else 0.5)))
-    
+
     # Use all themes (capped at 2 to avoid explosion)
     for theme in themes_for_stock[:2]:
         # Skip industry themes for cleaner comparison
@@ -154,7 +150,7 @@ for idx in raw_df.index:
 print(f"   主题篮子中符合条件的判断: {len(momentum_judgments)} 条")
 
 # ── Step 5: 生成 yoy_eps 判断 (对照) ───────────────────────────
-print(f"\n🎯 生成 yoy_eps 对照判断...")
+print("\n🎯 生成 yoy_eps 对照判断...")
 
 eps_judgments = []
 eps_median = fin_df["yoy_eps"].median()
@@ -192,7 +188,7 @@ if not momentum_judgments and not eps_judgments:
     sys.exit(1)
 
 # ── Step 6: 写入判断日志 ───────────────────────────────────────
-print(f"\n💾 写入判断日志...")
+print("\n💾 写入判断日志...")
 log = JudgmentLog()
 
 # Clear previous validate runs
@@ -207,7 +203,7 @@ if eps_judgments:
     n_e = log.record(eps_judgments)
     print(f"   yoy_eps 判断: 写入 {n_e} 条")
 # ── Step 7: 计算事后验证 ───────────────────────────────────────
-print(f"\n📈 计算事后验证收益...")
+print("\n📈 计算事后验证收益...")
 
  # Compute ONCE for all judgments (compute_outcomes deletes all outcomes first)
 all_ids = log._conn.execute(
@@ -247,7 +243,7 @@ if not outcomes.empty:
     print()
 
 # ── Step 8: 归因矩阵对比 ───────────────────────────────────────
-print(f"\n📊 归因矩阵对比 (horizon=60)...")
+print("\n📊 归因矩阵对比 (horizon=60)...")
 
 for run_id, label in [("momentum_validate", "动量"), ("yoyeps_validate", "yoy_eps")]:
     count = log._conn.execute(
@@ -257,9 +253,9 @@ for run_id, label in [("momentum_validate", "动量"), ("yoyeps_validate", "yoy_
     if count == 0:
         print(f"   {label}: 无 outcomes，跳过")
         continue
-    
+
     # Compute confusion matrix
-    result = log._conn.execute(f"""
+    result = log._conn.execute("""
         SELECT 
             j.action,
             CASE WHEN o.excess_return > 0 THEN 1 ELSE 0 END as actual_positive
@@ -267,29 +263,29 @@ for run_id, label in [("momentum_validate", "动量"), ("yoyeps_validate", "yoy_
         JOIN outcomes o ON j.id = o.judgment_id 
         WHERE j.run_id=? AND o.horizon_days=60
     """, [run_id]).fetchdf()
-    
+
     if result.empty:
         continue
-    
+
     tp = ((result["action"] == "buy") & (result["actual_positive"] == 1)).sum()
     fp = ((result["action"] == "buy") & (result["actual_positive"] == 0)).sum()
     fn = ((result["action"] != "buy") & (result["actual_positive"] == 1)).sum() if "sell" in result["action"].values else 0
     tn = ((result["action"] != "buy") & (result["actual_positive"] == 0)).sum() if "sell" in result["action"].values else 0
-    
+
     n_total = len(result)
     precision = tp / (tp + fp) if (tp + fp) > 0 else 0
     recall = tp / (tp + fn) if (tp + fn) > 0 else 0
     accuracy = (tp + tn) / n_total if n_total > 0 else 0
     f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0
-    
+
     # Average excess return
-    avg_excess = log._conn.execute(f"""
+    avg_excess = log._conn.execute("""
         SELECT AVG(o.excess_return) as avg_ex
         FROM outcomes o 
         JOIN judgments j ON j.id = o.judgment_id
         WHERE j.run_id=? AND o.horizon_days=60 AND o.excess_return IS NOT NULL
     """, [run_id]).fetchone()[0] or 0
-    
+
     print(f"   {label}:")
     print(f"     TP={tp}  FP={fp}  FN={fn}  TN={tn}")
     print(f"     Precision={precision:.3f}  Recall={recall:.3f}  F1={f1:.3f}")
@@ -313,42 +309,42 @@ print("  " + "-" * len(header))
 
 for run_id, label in [("momentum_validate", "动量突破"), ("yoyeps_validate", "yoy_eps")]:
     nj = log._conn.execute("SELECT COUNT(*) FROM judgments WHERE run_id=?", [run_id]).fetchone()[0]
-    
+
     for horizon in [60]:
         no = log._conn.execute("""
             SELECT COUNT(*) FROM outcomes o JOIN judgments j ON j.id=o.judgment_id
             WHERE j.run_id=? AND o.horizon_days=?
         """, [run_id, horizon]).fetchone()[0]
-        
+
         if no == 0:
             print(f"  {label:<18} {nj:>6} {no:>10} {'N/A':>6} {'N/A':>6} {'N/A':>6} {'N/A':>9}")
             continue
-        
-        result = log._conn.execute(f"""
+
+        result = log._conn.execute("""
             SELECT j.action, o.excess_return
             FROM judgments j JOIN outcomes o ON j.id=o.judgment_id
             WHERE j.run_id=? AND o.horizon_days=?
         """, [run_id, horizon]).fetchdf()
-        
+
         tp = ((result["action"] == "buy") & (result["excess_return"] > 0)).sum()
         fp = ((result["action"] == "buy") & (result["excess_return"] <= 0)).sum()
         fn = ((result["action"] != "buy") & (result["excess_return"] > 0)).sum()
-        
+
         prec = tp / (tp + fp) if (tp + fp) > 0 else 0
         rec = tp / (tp + fn) if (tp + fn) > 0 else 0
         f1 = 2*prec*rec/(prec+rec) if (prec+rec) > 0 else 0
         ex = result["excess_return"].mean()
-        
+
         print(f"  {label:<18} {nj:>6} {no:>10} {prec:>6.3f} {rec:>6.3f} {f1:>6.3f} {ex:>+9.4f}")
 
 print()
 print("=" * 72)
 
 # ── Step 10: 失败归因对比 ───────────────────────────────────────
-print(f"\n🔍 假阳性归因 (horizon=60)...")
+print("\n🔍 假阳性归因 (horizon=60)...")
 
 for run_id, label in [("momentum_validate", "动量"), ("yoyeps_validate", "yoy_eps")]:
-    fps = log._conn.execute(f"""
+    fps = log._conn.execute("""
         SELECT j.date, j.symbol, j.theme, j.causal_chain, o.excess_return, o.forward_return,
                o.benchmark_return
         FROM judgments j JOIN outcomes o ON j.id=o.judgment_id
@@ -356,16 +352,16 @@ for run_id, label in [("momentum_validate", "动量"), ("yoyeps_validate", "yoy_
         ORDER BY o.excess_return
         LIMIT 5
     """, [run_id]).fetchdf()
-    
+
     if fps.empty:
         print(f"   {label}: 无假阳性")
         continue
-    
-    n_fp = log._conn.execute(f"""
+
+    n_fp = log._conn.execute("""
         SELECT COUNT(*) FROM judgments j JOIN outcomes o ON j.id=o.judgment_id
         WHERE j.run_id=? AND o.horizon_days=60 AND j.action='buy' AND o.excess_return <= 0
     """, [run_id]).fetchone()[0]
-    
+
     print(f"   {label}: {n_fp} 个假阳性 (Top 5 最差)")
     for _, fp in fps.iterrows():
         print(f"     {fp['symbol']:<12} {fp['theme']:<16} excess={fp['excess_return']:+.2%}  fwd={fp['forward_return']:+.2%}  bench={fp['benchmark_return']:+.2%}")

@@ -31,7 +31,10 @@ import pandas as pd
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(ROOT))
-from analysis_v2.evaluation.statistics.scoring.dimension_mapping import batch_map, get_all_dims  # noqa: E402
+from analysis_v2.evaluation.statistics.scoring.dimension_mapping import (  # noqa: E402
+    batch_map,
+    get_all_dims,
+)
 
 MA_DIR = ROOT / "data_cache/temp/evaluation/market_analysis"
 FINAL_DIR = MA_DIR / "final_report"
@@ -77,7 +80,7 @@ def cross_sectional_zscore(panel: pd.DataFrame, dim_to_factors: dict) -> pd.Data
     symbols = panel.index
     out = pd.DataFrame(index=symbols, columns=get_all_dims(), dtype=float)
     out[:] = 0.0
-    n_factors_used = {d: 0 for d in get_all_dims()}
+    n_factors_used = dict.fromkeys(get_all_dims(), 0)
     for dim, factors in dim_to_factors.items():
         cols = [f for f in factors if f in panel.columns]
         if not cols:
@@ -368,7 +371,7 @@ def main():
     (OUT_DIR / "report.md").write_text(md)
 
     print(f"\n输出: {OUT_DIR}/")
-    print(f"  result.json, equity_curve.csv, holdings.csv, report.md")
+    print("  result.json, equity_curve.csv, holdings.csv, report.md")
 
 
 def generate_md(result: dict, m_port: dict, m_bench: dict) -> str:

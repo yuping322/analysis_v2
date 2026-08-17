@@ -524,4 +524,4 @@ __all__ = [
 # `"signal_factors": ".signal_factors"`，指向 `factors/signal_factors.py` 这个
 # `import *` 存根，由存根把本模块拉起来——那让 factors 静态依赖了 signals。
 # 现在改由本包自己触发，谁 import signals 谁就拿到这批因子。
-from . import signal_factors as _signal_factors  # noqa: E402,F401
+from . import signal_factors as _signal_factors

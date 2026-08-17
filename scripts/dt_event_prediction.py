@@ -17,7 +17,6 @@ DT 事件预测实验 — 用 T 日因子预测 T+1 日龙虎榜上榜
 
 import gc
 import glob
-import os
 import time
 import warnings
 from pathlib import Path
@@ -59,7 +58,7 @@ FACTOR_FILES = [
 # 从 factors_raw 中排除的列（不需要所有滞后项）
 RAW_EXCLUDE_COLS = set()
 for field in ["open", "high", "low", "volume"]:
-    for lag in range(0, 60):
+    for lag in range(60):
         RAW_EXCLUDE_COLS.add(f"raw_daily_{field}_lag{lag}")
 
 # 保留的 raw 列（最近的值有助于预测）
@@ -478,7 +477,7 @@ def main():
             print(f"\n  预期日收益: {estimated_daily_return*100:.2f}%")
             print(f"  预期 Sharpe: {estimated_sharpe:.2f}")
         else:
-            print(f"\n  precision@30 低于 10%，不估算策略收益")
+            print("\n  precision@30 低于 10%，不估算策略收益")
 
     elapsed = time.time() - t0
     print(f"\n总耗时: {elapsed:.0f}s")

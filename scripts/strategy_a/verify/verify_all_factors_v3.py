@@ -5,7 +5,6 @@ Focus: naming coverage + formula correctness via panel data
 
 from __future__ import annotations
 
-import gc
 import sys
 import warnings
 from pathlib import Path
@@ -19,6 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import importlib
+
 MODULES = [
     "analysis_v2.factors.strategy_a", "analysis_v2.factors.strategy_a_novel",
     "analysis_v2.factors.defense_vpin", "analysis_v2.factors.defense_sentiment",
@@ -215,7 +215,7 @@ if mapped_fail:
         print(f"    {orig} → {fb}")
 
 # Check which ones are UNREGISTERED (not just differently named)
-print(f"\n  Truly missing (not even registered under any name):")
+print("\n  Truly missing (not even registered under any name):")
 for orig_name, fb_name in mapped_fail:
     try:
         f = reg.get(orig_name)
@@ -379,7 +379,7 @@ try:
             print(f"  defense_vpin_5: ERROR {e}")
 
     # Summary
-    print(f"\n  Cross-validation summary:")
+    print("\n  Cross-validation summary:")
     all_ok = True
     for name, match, n, mx in checks:
         status = "OK" if match > 0.99 else "MISMATCH"

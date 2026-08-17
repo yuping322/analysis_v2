@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -545,7 +544,7 @@ def main():
         })
 
     ic_df = pd.DataFrame(ic_results).sort_values("mean_ic", key=abs, ascending=False)
-    print(f"\nTop 20 by |mean_IC|:")
+    print("\nTop 20 by |mean_IC|:")
     for _, row in ic_df.head(20).iterrows():
         print(f"  {row['factor']:30s}  IC={row['mean_ic']:+.6f}  IR={row['ic_ir']:+.4f}  n={row['n_dates']}")
 
@@ -625,7 +624,7 @@ def main():
 
         # Top strategies for backtest
         top = summary.nlargest(10, "ls_sharpe")
-        print(f"\nTop 10 strategies (for backtesting):")
+        print("\nTop 10 strategies (for backtesting):")
         for _, row in top.iterrows():
             print(f"  {row['strategy']:40s}  {row['method']:15s}  "
                   f"IC={row['mean_ic']:+.4f}  IR={row['ic_ir']:+.4f}  "

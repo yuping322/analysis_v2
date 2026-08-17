@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from collections.abc import Callable
+from pathlib import Path
 
 import pandas as pd
 
 from analysis_v2.core.types import BacktestResult
+
 from .base import BaseStrategy
 
 

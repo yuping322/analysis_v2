@@ -29,36 +29,32 @@ import logging
 import math
 import sys
 from pathlib import Path
-from typing import Iterable
 
 import numpy as np
 import pandas as pd
 from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (  # noqa: E402
+from common import (
     DEFAULT_END,
     DEFAULT_START,
-    DATA_CACHE,
-    FACTORS_DIR,
     Manifest,
     ensure_run_dir,
     git_sha,
-    load_factor_panel,
     load_market_panel,
     make_run_id,
     write_csv,
     write_json,
     write_text,
 )
-from p0_health_scan import (  # noqa: E402
+from p0_health_scan import (
     build_cross_asset_composite,
     build_gold_ts_momentum,
     build_industry_crowding,
     build_market_breadth,
     build_shibor_ts_momentum,
 )
-from p1_signal_freeze import SIGNAL_DEFS, apply_rule  # noqa: E402
+from p1_signal_freeze import SIGNAL_DEFS, apply_rule
 
 logger = logging.getLogger(__name__)
 
@@ -333,19 +329,18 @@ def main(start: str = DEFAULT_START, end: str = DEFAULT_END,
                 vote = "n/a"
             elif p is None:
                 vote = "n/a"
+            # pass = positive diff and p < 0.10
+            # For direction=higher_is_off, we WANT on_minus_off > 0 (gate correctly blocks)
+            # Actually direction only tells us which side is risky; gate_on = risky bet allowed
+            # So on_minus_off > 0 means gate_on days had higher returns = good for the gate
+            elif omo > 0 and p < 0.10:
+                vote = "PASS"
+            elif omo > 0 and p < 0.20:
+                vote = "WEAK"
+            elif omo < 0:
+                vote = "FAIL"
             else:
-                # pass = positive diff and p < 0.10
-                # For direction=higher_is_off, we WANT on_minus_off > 0 (gate correctly blocks)
-                # Actually direction only tells us which side is risky; gate_on = risky bet allowed
-                # So on_minus_off > 0 means gate_on days had higher returns = good for the gate
-                if omo > 0 and p < 0.10:
-                    vote = "PASS"
-                elif omo > 0 and p < 0.20:
-                    vote = "WEAK"
-                elif omo < 0:
-                    vote = "FAIL"
-                else:
-                    vote = "MARGINAL"
+                vote = "MARGINAL"
             votes.append(vote)
             verdicts[f"{sig_name}|{proxy_name}"] = {
                 "on_minus_off": omo,

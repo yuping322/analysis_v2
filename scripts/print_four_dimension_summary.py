@@ -1,6 +1,5 @@
 """Print scored summary of four-dimension factor evaluation."""
 import pandas as pd
-import numpy as np
 
 results_df = pd.read_csv("output/temp/evaluation/four_dimensions/comprehensive_eval.csv")
 results_df = results_df.dropna(subset=["ic_5d"])
@@ -39,7 +38,7 @@ for cat, cat_name in cat_map.items():
     print("-" * 95)
     print(f"  {'Factor':<30} {'IC1d':>8} {'IC5d':>8} {'IC10d':>8} {'IR5d':>8} {'Pos5d':>7} {'Score':>7}")
     print(f"  {'-'*28} {'-'*8} {'-'*8} {'-'*8} {'-'*8} {'-'*7} {'-'*7}")
-    
+
     for _, r in sub.iterrows():
         ic1 = f"{r['ic_1d']:+.4f}" if pd.notna(r.get("ic_1d")) else "  N/A "
         ic5 = f"{r['ic_5d']:+.4f}" if pd.notna(r.get("ic_5d")) else "  N/A "
@@ -48,14 +47,14 @@ for cat, cat_name in cat_map.items():
         pos5 = f"{r['pos_5d']:.3f}" if pd.notna(r.get("pos_5d")) else "  N/A "
         score = f"{r['score']:.1f}"
         print(f"  {r['factor']:<30} {ic1:>8} {ic5:>8} {ic10:>8} {ir5:>8} {pos5:>7} {score:>7}")
-    
+
     top3 = sub.head(3)
     bot3 = sub.tail(3)
     top_strs = [f"{r['factor']}(IC5={r['ic_5d']:+.3f})" for _, r in top3.iterrows()]
     bot_strs = [f"{r['factor']}(IC5={r['ic_5d']:+.3f})" for _, r in bot3.iterrows()]
     print(f"\n  Top 3: {', '.join(top_strs)}")
     print(f"  Bottom 3: {', '.join(bot_strs)}")
-    
+
     ic5_vals = sub["ic_5d"].dropna()
     ir5_vals = sub["ir_5d"].dropna()
     print(f"  Mean IC5d: {ic5_vals.mean():+.4f} | Mean |IC5d|: {ic5_vals.abs().mean():.4f} | Mean IR5d: {ir5_vals.mean():+.4f}")
@@ -64,4 +63,4 @@ results_df.to_csv("output/temp/evaluation/four_dimensions/scored_eval.csv", inde
 print()
 print("=" * 95)
 print(f"  Total: {len(results_df)} factors evaluated across 4 categories")
-print(f"  Saved: output/temp/evaluation/four_dimensions/scored_eval.csv")
+print("  Saved: output/temp/evaluation/four_dimensions/scored_eval.csv")

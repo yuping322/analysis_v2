@@ -1,7 +1,11 @@
 """QuantGPT backtest on best combos — long-format zscore, no pivot alignment issues"""
-import sys, time, numpy as np, pandas as pd
-from pathlib import Path
+import sys
+import time
 from itertools import combinations
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 sys.path.insert(0, '/Users/fengzhi/Downloads/git2/QuantGPT')
 from quantgpt.infra.task_executor import _run_backtest_precomputed_in_process

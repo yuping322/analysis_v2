@@ -4,36 +4,12 @@
 from __future__ import annotations
 
 import logging
-from typing import ClassVar
 
-import numpy as np
 import pandas as pd
 
-from ...core.fin_cache import (
-    _col_cache,
-    _df_key,
-    _norm_balance_cache,
-    _norm_cashflow_cache,
-    _norm_income_cache,
-    _ttm_cache,
-)
-from ...core.utils import calc_ttm, safe_divide
-from ...data._error import API_EXCEPTIONS
-from ..base import FactorBase, FactorComputeError, FactorRegistry
-from ...core.fin_normalize import (
-    _NS,
-    _normalize_balance,
-    _normalize_cashflow,
-    _normalize_income,
-)
-
+from ..base import FactorBase, FactorRegistry
 from ._utils import (
-    _ttm,
     _get_col,
-    _get_revenue,
-    _get_total_shares,
-    _calc_yoy_growth,
-    _SerialComputeBatchMixin,
 )
 
 logger = logging.getLogger(__name__)

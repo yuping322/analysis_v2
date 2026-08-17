@@ -27,8 +27,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from analysis_v2.core.field_mapping import normalize_symbol
 
+from analysis_v2.core.field_mapping import normalize_symbol
 
 # 添加项目根目录到路径
 PROJECT_ROOT = Path(__file__).parent.parent.parent

@@ -39,16 +39,15 @@ import re
 import sys
 import time
 import uuid
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import duckdb
 import numpy as np
 import pandas as pd
-from analysis_v2.core.field_mapping import normalize_symbol
 
+from analysis_v2.core.field_mapping import normalize_symbol
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_CACHE = PROJECT_ROOT / "data_cache"
@@ -269,7 +268,7 @@ def compute_ic(factor_df: pd.DataFrame, regime_map: dict | None = None) -> list[
             ic_ir=ic_ir,
             positive_ratio=pos_ratio,
             n_days=n,
-            n_obs=int(len(df[df["date_str"].isin(ic_data["date_str"])])),
+            n_obs=len(df[df["date_str"].isin(ic_data["date_str"])]),
             significance=sig,
         ))
     return results
@@ -334,7 +333,7 @@ def generate_report(ic_results, ls_results, n_stocks, n_dt_days, n_regime_days, 
         "# DT Regime-Conditional Alpha 实验报告\n",
         f"生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n",
         f"stock_daily 覆盖: {n_stocks} 只股票, {n_regime_days} 天\n",
-        f"dragon_tiger 覆盖: 893 天 (2021-07~2026-06)\n",
+        "dragon_tiger 覆盖: 893 天 (2021-07~2026-06)\n",
         f"有效重叠: {n_dt_days} 天\n",
         f"耗时: {elapsed:.1f}s\n---\n",
     ]
@@ -414,11 +413,11 @@ def main():
     daily = load_stock_daily_pct(MIN_DATE)
     if daily.empty or len(daily) < 1000:
         log.error("stock_daily 数据不足, 退出")
-        return
+        return None
     dt_df = load_dragon_tiger_all()
     if dt_df.empty or len(dt_df) < 100:
         log.error("dragon_tiger 数据不足, 退出")
-        return
+        return None
 
     log.info("[2/5] 计算情绪 regime...")
     limit_counts = compute_limit_up_count(daily)
@@ -432,7 +431,7 @@ def main():
     factor_df = compute_dt_factor(dt_df, daily)
     if factor_df.empty:
         log.error("DT 因子计算失败")
-        return
+        return None
 
     n_stocks = int(daily["symbol"].nunique())
     n_dt_days = int(factor_df["date"].nunique())

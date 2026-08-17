@@ -2,8 +2,13 @@
 四类维度所有因子的最近一周截面值
 修復：120天歷史窗口、不誤濾 hfq 導致數據丟失
 """
-import pandas as pd, numpy as np, os, warnings, sys
-from pathlib import Path
+import os
+import sys
+import warnings
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 CACHE = "data_cache/market_data/daily"
@@ -21,19 +26,19 @@ all_dfs = []
 for dt in dates:
     dpath = os.path.join(CACHE, "stock_daily", f"date={dt}")
     files = [f for f in os.listdir(dpath) if f.endswith(".parquet")]
-    if not files: 
+    if not files:
         print(f"  ⚠️ {dt}: 文件缺失", file=sys.stderr)
         continue
     try:
         df = pd.read_parquet(os.path.join(dpath, files[0]))
-    except: 
+    except:
         print(f"  ⚠️ {dt}: 讀取失敗", file=sys.stderr)
         continue
-    if "close" not in df.columns: 
+    if "close" not in df.columns:
         continue
-    if "volume" not in df.columns: 
+    if "volume" not in df.columns:
         continue
-    
+
     # 關鍵修復：不要按 hfq 過濾！
     # 5月後的數據只有 qfq，6/22的數據根本沒有 adjust 列
     # 直接 drop_duplicates 取每個 symbol 第一個 row（已是最常價格）
@@ -97,7 +102,7 @@ print("="*70)
 factors_1 = {}
 
 # Quality
-quality_raw = (log_ret.rolling(60, min_periods=20).mean().iloc[-1] / 
+quality_raw = (log_ret.rolling(60, min_periods=20).mean().iloc[-1] /
                rets.rolling(60, min_periods=20).std().iloc[-1].replace(0, np.nan))
 factors_1["quality_raw"] = quality_raw
 
@@ -117,7 +122,7 @@ factors_1["volatility_20"] = rets.rolling(20, min_periods=10).std().iloc[-1]
 factors_1["volatility_60"] = vol_60
 if len(rets) >= 120:
     factors_1["volatility_120"] = rets.rolling(120, min_periods=40).std().iloc[-1]
-    factors_1["sharpe_120"] = (rets.rolling(120, min_periods=40).mean().iloc[-1] / 
+    factors_1["sharpe_120"] = (rets.rolling(120, min_periods=40).mean().iloc[-1] /
                                  rets.rolling(120, min_periods=40).std().iloc[-1].replace(0, np.nan))
 factors_1["downside_risk_60"] = rets.rolling(60, min_periods=20).apply(
     lambda x: x[x<0].std() if (x<0).sum()>5 else np.nan, raw=True).iloc[-1]
@@ -193,9 +198,9 @@ factors_2["macd_histogram"] = (macd_line - signal).iloc[-1]
 log_r = np.log(c / c.shift(1))
 signed_vol = v * np.sign(log_r.fillna(0))
 for w in [5, 10, 20]:
-    factors_2[f"vpin_{w}"] = (signed_vol.rolling(w, min_periods=3).sum().abs() / 
+    factors_2[f"vpin_{w}"] = (signed_vol.rolling(w, min_periods=3).sum().abs() /
                                v.rolling(w, min_periods=3).sum().replace(0, np.nan)).iloc[-1]
-    factors_2[f"order_imbalance_{w}"] = (signed_vol.rolling(w, min_periods=3).sum() / 
+    factors_2[f"order_imbalance_{w}"] = (signed_vol.rolling(w, min_periods=3).sum() /
                                           v.rolling(w, min_periods=3).sum().replace(0, np.nan)).iloc[-1]
 
 # OBV
@@ -204,7 +209,7 @@ obv_series = (v * close_change.apply(np.sign)).cumsum()
 factors_2["obv_slope_20"] = obv_series.diff(20).iloc[-1]
 
 # CMF
-mfv = ((c.iloc[-1] - c.rolling(2).min().iloc[-1]) - 
+mfv = ((c.iloc[-1] - c.rolling(2).min().iloc[-1]) -
        (c.rolling(2).max().iloc[-1] - c.iloc[-1])) / \
        (c.rolling(2).max().iloc[-1] - c.rolling(2).min().iloc[-1]).replace(0, np.nan) * v.iloc[-1]
 cmf_20 = mfv.rolling(20).sum() / v.rolling(20).sum().replace(0, np.nan)
@@ -326,11 +331,11 @@ print("\n" + "="*70)
 print("  6. 数据规律总结")
 print("="*70)
 
-print(f"\n  本周市场概况:")
+print("\n  本周市场概况:")
 print(f"    全市场5日收益: mean={ret_5d.mean()*100:+.2f}% median={ret_5d.median()*100:+.2f}%")
 print(f"    上涨/下跌: {(ret_5d>0).sum()}/{(ret_5d<0).sum()} stocks")
 
-print(f"\n  缺失值 (>10%):")
+print("\n  缺失值 (>10%):")
 for cat_name, factors in [("防御", factors_1), ("Alpha", factors_2), ("SMB", factors_3), ("情绪", factors_4)]:
     for name, s in factors.items():
         if isinstance(s, (int, float, np.integer, np.floating)): continue
@@ -339,7 +344,7 @@ for cat_name, factors in [("防御", factors_1), ("Alpha", factors_2), ("SMB", f
         if missing > 10:
             print(f"    ⚠️ {cat_name}/{name:<30} missing={missing:.0f}% (n={len(ss)}/{c.shape[1]})")
 
-print(f"\n  本周最大分位差因子 (top 15):")
+print("\n  本周最大分位差因子 (top 15):")
 all_factors = {**factors_1, **factors_2, **factors_3, **factors_4}
 res = []
 for name, s in all_factors.items():

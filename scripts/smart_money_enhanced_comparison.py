@@ -9,15 +9,16 @@ Improvements over smart_money_comparison.py:
   4. Simple turnover analysis for top/bottom quantile portfolios
 """
 
+import logging
+import time
+
 import numpy as np
 import pandas as pd
-import time
-import logging
-
-from analysis_v2.data.context import DataSourceContext
 from analysis_v2.evaluation.unified import FactorEval
+
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header
+from analysis_v2.data.context import DataSourceContext
 
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s:%(name)s:%(message)s")
 logger = logging.getLogger(__name__)
@@ -124,7 +125,7 @@ def compute_s1_for_stock(symbol: str, verbose: bool = False) -> dict | None:
                 daily = series.resample("D").last().dropna()
                 results[(w, t)] = daily
 
-        return results if results else None
+        return results or None
     except Exception as e:
         if verbose:
             warn(f"{symbol}: {e}")

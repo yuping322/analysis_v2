@@ -153,10 +153,10 @@ def _register_eval_aliases(sub: argparse._SubParsersAction) -> None:
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:  # noqa: C901 - 本来就卡在阈值上（10），_cmd_diagnose 加一条名字校验就超了
-    from .research import _cmd_html_report, _cmd_report_tear_sheet, _cmd_dedup
+    from .evaluation import register as _register_evaluation
     from .factor._eval_cmds import _cmd_eval, register_eval_by_index
     from .factor._report_cmds import register as _register_report
-    from .evaluation import register as _register_evaluation
+    from .research import _cmd_dedup, _cmd_html_report, _cmd_report_tear_sheet
 
     p = subparsers.add_parser(
         "eval", help="因子评估：IC/IR / 报告 / Tear Sheet / 认证 / 去重"
@@ -256,7 +256,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:  # noqa: C901 - �
     pd2.set_defaults(handler=_cmd_dedup)
 
     # ── weekly (moved from mine domain — evaluation-orbit code) ──
-    from analysis_v2.core.config import DEFAULT_POOL_START, DEFAULT_POOL_END
+    from analysis_v2.core.config import DEFAULT_POOL_END, DEFAULT_POOL_START
+
     from .research import _cmd_weekly
 
     pw = sub.add_parser("weekly", help="周度因子研究管道")
@@ -339,6 +340,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:  # noqa: C901 - �
     pdg.set_defaults(handler=_cmd_discover_groups)
 
     # ── diagnose (P0#5) — 三层链路健康度定位 ───────────────────────
+    from analysis_v2.core.factor_cache import FactorCache
     from analysis_v2.evaluation.link_health import (
         LayerHealth,
         data_health,
@@ -346,7 +348,6 @@ def register(subparsers: argparse._SubParsersAction) -> None:  # noqa: C901 - �
         factor_health,
         strategy_health,
     )
-    from analysis_v2.core.factor_cache import FactorCache
 
     def _cmd_diagnose(args: argparse.Namespace) -> int:
         """运行三层链路诊断 (data / factor / strategy)。
@@ -545,27 +546,28 @@ def _cmd_conditional_ic(args: argparse.Namespace) -> int:
     import json
     import pathlib
     import time as _time
-    from datetime import datetime, timezone as _tz
+    from datetime import datetime
+    from datetime import timezone as _tz
 
     import duckdb
     import pandas as pd
 
+    from analysis_v2.backtesting.etf_backtest import compute_beta_alpha_eligibility
+    from analysis_v2.cli_commands.etf import (
+        ETF_CODES,
+        _load_hs300_pit,
+        _load_industry_map,
+    )
+    from analysis_v2.core import FactorCache
     from analysis_v2.core.config import TEMP_EVALUATION_DIR
     from analysis_v2.core.run_context import (
         get_run_context,
         has_run_context,
         init_run_context,
     )
-    from analysis_v2.core import FactorCache
     from analysis_v2.evaluation.statistics.ic.conditional_ic import (
         build_eligibility_mask,
         scan_factor_library,
-    )
-    from analysis_v2.backtesting.etf_backtest import compute_beta_alpha_eligibility
-    from analysis_v2.cli_commands.etf import (
-        ETF_CODES,
-        _load_hs300_pit,
-        _load_industry_map,
     )
 
     if not has_run_context():

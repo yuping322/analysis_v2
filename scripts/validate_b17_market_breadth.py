@@ -222,8 +222,8 @@ def backtest_score(
             "calmar_ratio": float(calmar),
             "win_rate": float(win_rate),
             "trading_days": int(n),
-            "positive_days": int(len(pos_days)),
-            "negative_days": int(len(neg_days)),
+            "positive_days": len(pos_days),
+            "negative_days": len(neg_days),
         },
     }
 

@@ -263,7 +263,9 @@ class RuleR03PolicyPlusIndustry(SignalBase):
         if not industry:
             return None
         try:
-            from analysis_v2.data.news.sector_aggregator import aggregate_industry_sentiment
+            from analysis_v2.data.news.sector_aggregator import (
+                aggregate_industry_sentiment,
+            )
             df = aggregate_industry_sentiment(date=_now_date(end_date), level="sw_l1")
             if df is not None and not df.empty:
                 row = df[df["industry"] == industry]

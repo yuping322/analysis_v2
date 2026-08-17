@@ -88,8 +88,8 @@ def evaluate_signal(
     if fwd_days is None:
         fwd_days = [5, 20]
 
-    from analysis_v2.signals.base import SignalRegistry
     from analysis_v2.data.context import DataSourceContext
+    from analysis_v2.signals.base import SignalRegistry
 
     ds = DataSourceContext.get_data_source()
     DataSourceContext.set_data_source(ds)

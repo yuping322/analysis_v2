@@ -24,7 +24,7 @@ from analysis_v2.data_quality.doctor import DoctorReport, collect_report
 
 
 def _print_human(report: DoctorReport) -> None:
-    print(f"# Data Layer Doctor\n")
+    print("# Data Layer Doctor\n")
     print(f"Verdict: **{report.verdict}**")
     print(f"Exit code: {report.exit_code}")
     print(f"Timestamp: {report.timestamp}\n")

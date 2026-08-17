@@ -34,14 +34,13 @@ from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from analysis_v2.sentiment_scorer import SentimentScorer
 from analysis_v2.data_pipeline import (
+    DATA_DIR,
     fetch_all_sentiment,
     load_pool_codes,
     qg_to_bare,
-    to_qg_code,
-    DATA_DIR,
 )
+from analysis_v2.sentiment_scorer import SentimentScorer
 
 logging.basicConfig(
     level=logging.INFO,
@@ -427,7 +426,7 @@ def generate_report(
     lines.append("")
     lines.append("Methodology: For each date, compute Spearman rank correlation between ")
     lines.append("factor values and forward returns across all hs300 stocks. ")
-    lines.append(f"IS period: first 70% of available dates. OOS period: last 30%.")
+    lines.append("IS period: first 70% of available dates. OOS period: last 30%.")
     lines.append("")
 
     for res in results:

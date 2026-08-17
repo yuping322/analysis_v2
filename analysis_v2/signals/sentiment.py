@@ -21,8 +21,9 @@ from scipy import stats
 
 logger = logging.getLogger(__name__)
 
-from ..core.utils import normalize_date_str, safe_divide
 from analysis_v2.core import FactorCache
+
+from ..core.utils import normalize_date_str, safe_divide
 from .base import SignalBase, SignalRegistry
 
 
@@ -1119,15 +1120,15 @@ class DragonTigerSentimentSignal(SignalBase):
 
 
 __all__ = [
-    "PremiumTimingSignal",
-    "SealQualitySignal",
-    "DragonTigerSentimentSignal",
     "BelowNetRatioSignal",
     "CrowdingRatioSignal",
+    "DragonTigerSentimentSignal",
     "FedModelSignal",
     "GISISignal",
     "GrahamIndexSignal",
     "NewHighRatioSignal",
+    "PremiumTimingSignal",
+    "SealQualitySignal",
     "compute_below_net_ratio",
     "compute_crowding_ratio",
     "compute_fed_model",

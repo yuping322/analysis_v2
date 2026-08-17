@@ -49,7 +49,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core import FactorCache  # noqa: E402
+from analysis_v2.core import FactorCache
 
 warnings.filterwarnings("ignore")
 
@@ -401,21 +401,20 @@ def compute_adx_gate(close_l1: pd.DataFrame, period: int = 14) -> pd.DataFrame:
             except Exception:
                 continue
         return pd.DataFrame(adx_arr, index=close_l1.index, columns=close_l1.columns) >= ADX_THRESHOLD
-    else:
-        # Pure numpy ADX approximation
-        tr = pd.concat([
-            close_l1 - close_l1.shift(1),
-            (close_l1 - close_l1.shift(1)).abs(),
-            (close_l1.shift(1) - close_l1).abs()
-        ], axis=1).max(axis=1)
-        atr = tr.rolling(period, min_periods=period).mean()
-        plus_dm = (close_l1 - close_l1.shift(1)).clip(lower=0)
-        minus_dm = (close_l1.shift(1) - close_l1).clip(lower=0)
-        plus_di = 100 * plus_dm.rolling(period, min_periods=period).sum() / atr
-        minus_di = 100 * minus_dm.rolling(period, min_periods=period).sum() / atr
-        dx = ((plus_di - minus_di) / (plus_di + minus_di).replace(0, np.nan)).abs() * 100
-        adx = dx.rolling(period, min_periods=period).mean()
-        return adx >= ADX_THRESHOLD
+    # Pure numpy ADX approximation
+    tr = pd.concat([
+        close_l1 - close_l1.shift(1),
+        (close_l1 - close_l1.shift(1)).abs(),
+        (close_l1.shift(1) - close_l1).abs()
+    ], axis=1).max(axis=1)
+    atr = tr.rolling(period, min_periods=period).mean()
+    plus_dm = (close_l1 - close_l1.shift(1)).clip(lower=0)
+    minus_dm = (close_l1.shift(1) - close_l1).clip(lower=0)
+    plus_di = 100 * plus_dm.rolling(period, min_periods=period).sum() / atr
+    minus_di = 100 * minus_dm.rolling(period, min_periods=period).sum() / atr
+    dx = ((plus_di - minus_di) / (plus_di + minus_di).replace(0, np.nan)).abs() * 100
+    adx = dx.rolling(period, min_periods=period).mean()
+    return adx >= ADX_THRESHOLD
 
 
 def compute_composite_3f(close_l1: pd.DataFrame, volume_l1: pd.DataFrame,

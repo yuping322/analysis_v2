@@ -22,7 +22,6 @@ import pathlib
 import sys
 import time
 import traceback
-from collections.abc import Callable
 
 import pandas as pd
 
@@ -30,8 +29,8 @@ import pandas as pd
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.schemas import TABLES, list_tables
 from analysis_v2.core.store import StoreManager
+from analysis_v2.schemas import TABLES, list_tables
 
 CACHE_DIR = PROJECT_ROOT / "data_cache"
 MARKET_DATA_DIR = CACHE_DIR / "market_data"
@@ -339,7 +338,7 @@ def main():
 
     # 终端输出
     print(f"\n{'='*80}")
-    print(f"  数据全景质量检查报告")
+    print("  数据全景质量检查报告")
     print(f"  检查 {len(all_tables)} 张表，耗时 {elapsed:.1f}s，错误 {len(errors)}")
     print(f"{'='*80}\n")
 

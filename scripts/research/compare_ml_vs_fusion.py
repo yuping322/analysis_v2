@@ -12,9 +12,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
-from analysis_v2.core.cli_output import header, done, print_table
+
+from analysis_v2.core import FactorCache
+from analysis_v2.core.cli_output import done, header, print_table
 
 CACHE_DIR = Path(__file__).resolve().parent.parent.parent / "data_cache"
 OUTPUT_DIR = CACHE_DIR / "temp" / "research" / "ml_vs_fusion"
@@ -191,7 +192,7 @@ def main():
     json_path = OUTPUT_DIR / "result.json"
     json_path.write_text(json.dumps({"strategies": rows}, indent=2))
     md_path = OUTPUT_DIR / "report.md"
-    md_lines = ["# ML vs Fusion 统一对比\n", f"| Rank | Strategy | AnnRet | Sharpe | MDD | Calmar | IC | IR | WinRate |\n",
+    md_lines = ["# ML vs Fusion 统一对比\n", "| Rank | Strategy | AnnRet | Sharpe | MDD | Calmar | IC | IR | WinRate |\n",
                 "|---|---|---|---|---|---|---|---:|\n"]
     for i, r in enumerate(rows):
         md_lines.append(f"| {i+1} | {r['Strategy']} | {r['AnnRet']} | {r['Sharpe']} | {r['MDD']} | {r['Calmar']} | {r['IC']} | {r['IR']} | {r['WinRate']} |\n")

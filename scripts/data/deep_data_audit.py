@@ -14,11 +14,12 @@ For every table:
 Usage: uv run python3 scripts/data/deep_data_audit.py [--quick] [--verbose]
 """
 from __future__ import annotations
-import os, sys
+
+import sys
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-import pyarrow as pa
+
 import pyarrow.parquet as pq
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -213,12 +214,11 @@ def assess_recency(result):
     days_old = (today - ld).days
     if days_old <= 3:
         return f"fresh ({days_old}d old)"
-    elif days_old <= 14:
+    if days_old <= 14:
         return f"recent ({days_old}d old)"
-    elif days_old <= 60:
+    if days_old <= 60:
         return f"stale ({days_old}d old)"
-    else:
-        return f"very stale ({days_old}d old)"
+    return f"very stale ({days_old}d old)"
 
 
 def score_table(result):
@@ -299,7 +299,7 @@ def print_results(results):
             issues = []
             if r.get("type_conflicts"): issues.append(f"type_conflicts({len(r['type_conflicts'])})")
             if r.get("empty_partitions"): issues.append(f"empty({len(r['empty_partitions'])})")
-            if r.get("date_type_conflicts"): issues.append(f"date_type_mixed")
+            if r.get("date_type_conflicts"): issues.append("date_type_mixed")
             if r.get("missing_data_parquet"): issues.append(f"missing_pq({len(r['missing_data_parquet'])})")
             log(f"  [ {r['score']}/10 ] {r['table']:35s} {r['partitions']:4d} partitions  "
                  f"{r['first_date'] or 'N/A'} → {r['last_date'] or 'N/A'}  "
@@ -327,22 +327,22 @@ def print_results(results):
         log()
 
     log(f"{'='*90}")
-    log(f"  SUMMARY")
+    log("  SUMMARY")
     log(f"{'='*90}")
 
     # Recency overview
-    log(f"\nRecency:")
+    log("\nRecency:")
     for r in sorted(results, key=lambda x: x["last_date"] or "0"):
         log(f"  {r['table']:35s} last={r['last_date'] or 'N/A':12s} ({r['recency']})")
 
     # Tables with issues breakdown
-    log(f"\nNext steps:")
+    log("\nNext steps:")
     if broken:
         log(f"  FIX: {len(broken)} broken tables need immediate attention")
     if warning:
         log(f"  REVIEW: {len(warning)} tables with warnings")
     if len(healthy) == len(results):
-        log(f"  All tables are healthy!")
+        log("  All tables are healthy!")
 
     # Recency issues
     very_stale = [r for r in results if "very stale" in r.get("recency", "")]

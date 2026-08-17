@@ -19,9 +19,11 @@ Strategies:
 """
 from __future__ import annotations
 
-import json, time, warnings, sys
-from pathlib import Path
+import json
+import time
+import warnings
 from collections import OrderedDict
+from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -435,7 +437,7 @@ def main():
     print(f"  Data: {DATA_START} → {DATA_END}")
     print(f"  Windows: {len(WINDOWS)}")
     print(f"  Beta configs: {list(BETA_CONFIGS.keys())}")
-    print(f"  Strategies: Beta-only (4) + PureAlpha (1) + Beta+Alpha (4) = 9")
+    print("  Strategies: Beta-only (4) + PureAlpha (1) + Beta+Alpha (4) = 9")
     print()
 
     # ── Step 1: Load Data ──
@@ -486,14 +488,14 @@ def main():
             bste = slice_panel(beta_scores_all[bname], vs, ve)
             nav = run_beta_backtest(ef_te, bste)
             m = compute_metrics(nav, hsc_te); all_results[f"{wn}_B_{bname}_OOS"] = m
-            print(f" .", end="", flush=True)
+            print(" .", end="", flush=True)
 
         # PureAlpha
         nav = run_alpha_backtest(sc_tr, pit_lookup, slice_panel(alpha_scores, ts, te), BROAD_TOP_N)
         all_results[f"{wn}_PureAlpha_IS"] = compute_metrics(nav, hsc_tr)
         nav = run_alpha_backtest(sc_te, pit_lookup, slice_panel(alpha_scores, vs, ve), BROAD_TOP_N)
         m = compute_metrics(nav, hsc_te); all_results[f"{wn}_PureAlpha_OOS"] = m
-        print(f" .", end="", flush=True)
+        print(" .", end="", flush=True)
 
         # Beta+Alpha combo
         for bname in BETA_CONFIGS:
@@ -503,7 +505,7 @@ def main():
             bste = slice_panel(beta_scores_all[bname], vs, ve)
             nav = run_ba_backtest(ef_te, sc_te, pit_lookup, bste, slice_panel(alpha_scores, vs, ve))
             m = compute_metrics(nav, hsc_te); all_results[f"{wn}_BA_{bname}_OOS"] = m
-            print(f" .", end="", flush=True)
+            print(" .", end="", flush=True)
 
     # ── Step 5: Aggregate ──
     print("\n\n[5/5] Aggregating results...")
@@ -609,7 +611,7 @@ def main():
         pa = aggregate["PureAlpha"]
         print(f"\n  PureAlpha: OOS Sharpe μ={pa['avg_oos_sharpe']:+.3f}, σ={pa['std_oos_sharpe']:.3f}")
 
-    print(f"\n  [BA vs Beta comparison]")
+    print("\n  [BA vs Beta comparison]")
     for label in ba_labels:
         if label not in aggregate: continue
         ba = aggregate[label]
@@ -629,7 +631,7 @@ def main():
             print(f"{label2:<30} {info}")
 
     # Regime analysis
-    print(f"\n  [Regime Dependence]")
+    print("\n  [Regime Dependence]")
     for label in S:
         if label not in aggregate: continue
         a = aggregate[label]

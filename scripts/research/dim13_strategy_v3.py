@@ -18,7 +18,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
 
 FINAL_DIR = Path("data_cache/temp/evaluation/market_analysis/final_report")
 OUT_DIR = FINAL_DIR / "backtest_strategy"
@@ -371,7 +370,7 @@ def main():
 
     # ── 权重演化分析 ──
     avg_w = bt["weights"].mean()
-    print(f"\n平均权重分布:")
+    print("\n平均权重分布:")
     for dim, v in avg_w.sort_values(ascending=False).items():
         print(f"  {dim}: {v:.3%}")
 

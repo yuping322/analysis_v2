@@ -20,7 +20,6 @@ import pandas as pd
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.ml.platform.ml.preprocessing import kalman_filter_factors
 
 logger = logging.getLogger(__name__)
 
@@ -372,8 +371,8 @@ def main() -> None:
         f"top-{TOP_N} 等权\n",
         f"Kalman: obs_var={OBS_VAR}, trans_var={TRANS_VAR}\n",
         "\n## 因子分组\n\n",
-        f"| 类型 | 因子 | 处理方式 |\n",
-        f"|------|------|----------|\n",
+        "| 类型 | 因子 | 处理方式 |\n",
+        "|------|------|----------|\n",
     ]
     for k in vol_avail:
         lines.append(f"| 波动率类 | {k} | Kalman 平滑 |\n")

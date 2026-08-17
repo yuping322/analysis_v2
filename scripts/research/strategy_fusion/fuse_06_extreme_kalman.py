@@ -20,10 +20,10 @@ import warnings
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
-from analysis_v2.core.cli_output import header, subheader, print_table, summary
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.core.cli_output import header, print_table, subheader
 
 warnings.filterwarnings("ignore")
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s | %(message)s")
@@ -190,9 +190,9 @@ def main():
         synergy = (kalman_extreme_ic - raw_extreme_ic) / abs(raw_extreme_ic) * 100
         print(f"\n  卡尔曼+极端 vs 原始+极端 IC 变化: {synergy:+.1f}%")
         if synergy > 0:
-            print(f"  ✅ 卡尔曼去噪确实让极端样本训练更有效")
+            print("  ✅ 卡尔曼去噪确实让极端样本训练更有效")
         else:
-            print(f"  ❌ 卡尔曼+极端并不优于纯极端训练")
+            print("  ❌ 卡尔曼+极端并不优于纯极端训练")
 
     print()
 

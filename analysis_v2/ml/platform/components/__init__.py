@@ -1,5 +1,18 @@
 """Component Library — reusable strategy components."""
 
+from analysis_v2.factors.strategy_b import (
+    FACTOR_PANEL_DEPS,
+    STRATEGY_B_FACTORS,
+    factor_corr_c10_amt20,
+    factor_corr_c10_only,
+    factor_corr_c10_vol60,
+    factor_llr_low_corr_amt,
+    factor_v34a_simple,
+    factor_val_pb_amt_corr,
+    factor_val_pb_corr_only,
+    factor_xa_qvix500_mom10_amt_corr,
+)
+from analysis_v2.ml.platform.components.attribution_adapter import AttributionComponent
 from analysis_v2.ml.platform.components.backtest import (
     BTResult,
     DailyBacktestEngine,
@@ -18,11 +31,6 @@ from analysis_v2.ml.platform.components.backtest_adapter import (
 )
 from analysis_v2.ml.platform.components.data_source import DataSourceComponent
 from analysis_v2.ml.platform.components.factor_eval import FactorEvalComponent
-from analysis_v2.ml.platform.components.factors_adapter import (
-    FactorPipelineComponent,
-    RegisteredFactorComponent,
-)
-from analysis_v2.ml.platform.components.report import ReportPipelineComponent
 from analysis_v2.ml.platform.components.factor_wrappers import (
     Alpha158MA5,
     Alpha158MA10,
@@ -35,17 +43,19 @@ from analysis_v2.ml.platform.components.factor_wrappers import (
 from analysis_v2.ml.platform.components.factor_wrappers import (
     RSRSSignal as RSRSSignalFactor,
 )
-from analysis_v2.factors.strategy_b import (  # noqa: E402
-    FACTOR_PANEL_DEPS,
-    STRATEGY_B_FACTORS,
-    factor_corr_c10_amt20,
-    factor_corr_c10_only,
-    factor_corr_c10_vol60,
-    factor_llr_low_corr_amt,
-    factor_v34a_simple,
-    factor_val_pb_amt_corr,
-    factor_val_pb_corr_only,
-    factor_xa_qvix500_mom10_amt_corr,
+from analysis_v2.ml.platform.components.factors_adapter import (
+    FactorPipelineComponent,
+    RegisteredFactorComponent,
+)
+from analysis_v2.ml.platform.components.fusion import (
+    ExtremeSampleTrainer,
+    ICWeightedCombiner,
+    InverseVolCombiner,
+    IRWeightedCombiner,
+    LedoitWolfMinVarianceOptimizer,
+    RiskParityCombiner,
+    RollingICWeightedCombiner,
+    STRFactorComponent,
 )
 from analysis_v2.ml.platform.components.optimization import (
     GridSearchOptimizer,
@@ -66,6 +76,12 @@ from analysis_v2.ml.platform.components.portfolio import (
     QPOptimizer,
     QPOptimizerComponent,
     TopNEqualWeightOptimizer,
+)
+from analysis_v2.ml.platform.components.report import ReportPipelineComponent
+from analysis_v2.ml.platform.components.signal_gate_adapter import (
+    GateCondition,
+    SignalGateBridge,
+    SignalGateComponent,
 )
 from analysis_v2.ml.platform.components.signal_wrappers import (
     BreakoutSignal,
@@ -118,34 +134,18 @@ from analysis_v2.ml.platform.components.synthesis import (
     ridge_family_score,
     stack_family_scores_oof,
 )
+from analysis_v2.ml.platform.components.timing_adapter import (
+    ThresholdSignalComponent,
+)
 from analysis_v2.ml.platform.components.v3_adapters import (
     V3Momentum1m,
     V3Momentum3m,
     V3TurnoverRate,
     V3Volatility20d,
 )
-from analysis_v2.ml.platform.components.timing_adapter import (
-    ThresholdSignalComponent,
-)
 from analysis_v2.ml.platform.components.viz_adapter import (
     BacktestVisualizationComponent,
     ICVisualizationComponent,
-)
-from analysis_v2.ml.platform.components.attribution_adapter import AttributionComponent
-from analysis_v2.ml.platform.components.signal_gate_adapter import (
-    GateCondition,
-    SignalGateBridge,
-    SignalGateComponent,
-)
-from analysis_v2.ml.platform.components.fusion import (
-    ExtremeSampleTrainer,
-    ICWeightedCombiner,
-    InverseVolCombiner,
-    IRWeightedCombiner,
-    LedoitWolfMinVarianceOptimizer,
-    RiskParityCombiner,
-    RollingICWeightedCombiner,
-    STRFactorComponent,
 )
 
 __all__ = [
