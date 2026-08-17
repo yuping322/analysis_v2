@@ -29,13 +29,18 @@ def _collect_leaf_commands(
 
 
 def test_14_domains() -> None:
-    """There must be exactly 29 top-level domains.
+    """There must be exactly 31 top-level domains.
 
     2026-07-28 P0.5 死代码清理新增 4 个（pipeline/trace/schema/dt，见
     docs/research/code_config_doc_boundary_20260728.md §6）：之前写了
     register() 但从未接进 _DOMAIN_SPECS，全库零 import 路径。
+
+    2026-07-30 又接通 2 个（report / notify，见 cli_commands/__init__.py
+    的 _DOMAIN_SPECS 注释）：模块早就存在，只是没接线。这个快照当时没跟着
+    改，从那以后一直红——CI 那时跑不到 pytest（ruff 先失败短路），没人看见。
+    2026-08-17 补上。
     """
-    assert len(DOMAINS) == 29, f"Expected 29 domains, got {len(DOMAINS)}"
+    assert len(DOMAINS) == 31, f"Expected 31 domains, got {len(DOMAINS)}"
 
 
 @pytest.mark.slow
@@ -56,6 +61,8 @@ def test_all_domains_register() -> None:
         "theme", "timing", "viz", "news",
         # 2026-07-28 P0.5 死代码清理新增，见 test_14_domains 注释：
         "pipeline", "trace", "schema", "dt",
+        # 2026-07-30 接通，见 test_14_domains 注释：
+        "report", "notify",
     }
     assert registered == expected, f"Domain mismatch: {registered} != {expected}"
 
@@ -116,8 +123,15 @@ def test_market_aggregator_has_five_subcommands() -> None:
                 if isinstance(sa, argparse._SubParsersAction):
                     sub_actions.update(sa.choices.keys())
             break
-        expected = {
+    # 注意上面那个 `expected = {...}` 原本缩在 for 循环体里（缩进错位），
+    # 恰好落在 `break` 之后，实际从未在 break 路径上执行到，靠的是循环
+    # 结束后残留的名字——这里提出来放平。
+    expected = {
         "state", "assess", "assess-run", "dims", "news", "score", "sentiment",
+        # 2026-08-17：这批子命令一直存在，快照没收录。
+        "preset",
+        "sentiment-collect", "sentiment-real", "sentiment-run", "sentiment-s1",
+        "sentiment-s2", "sentiment-tushare", "sentiment-verify",
     }
     assert sub_actions == expected, (
         f"Market sub-commands mismatch: {sub_actions} != {expected}"

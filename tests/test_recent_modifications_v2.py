@@ -37,9 +37,13 @@ class TestCLIRestructuring:
     """Verify the CLI restructuring: 14 domains (incl. assess-run + beta + cheatsheet)."""
 
     def test_10_domains(self):
-        """There must be exactly 29 domains now (see test_cli_registration.py::test_14_domains)."""
+        """There must be exactly 31 domains now (see test_cli_registration.py::test_14_domains).
+
+        2026-08-17：29 → 31。2026-07-30 接通了 report / notify 两个域，这个
+        快照和 test_cli_registration.py 里的那份一起漏改，从那以后一直红。
+        """
         from analysis_v2.cli_commands import DOMAINS
-        assert len(DOMAINS) == 29, f"Expected 29, got {len(DOMAINS)}"
+        assert len(DOMAINS) == 31, f"Expected 31, got {len(DOMAINS)}"
 
     def test_domain_paths_correct(self):
         """Each domain must have a valid module path."""
@@ -83,6 +87,9 @@ class TestCLIRestructuring:
                      "cheatsheet", "api", "doctor", "task", "dim_cmds",
                      "etf", "strategy_commands", "fusion", "score", "ml",
                      "news",
+                     # 2026-07-30 接通 report / notify 域（模块早已存在，只是
+                     # 没接线，见 cli_commands/__init__.py 的 _DOMAIN_SPECS 注释）：
+                     "report_commands", "notify",
                      # 2026-07-28 P0.5 死代码清理新增：
                      "pipeline_cli", "backtest_trace", "schema_cmds", "signal_dt"]
         assert names == expected, f"Domain order/names mismatch: {names}"
@@ -354,6 +361,46 @@ class _LogCapture:
 # ══════════════════════════════════════════════════════════════════
 
 
+@pytest.fixture(autouse=True)
+def _isolate_theme_singletons():
+    """把主题相关的全部单例状态在用例前后存档还原。
+
+    2026-08-17：本类里的用例会把 ThemeRegistry / ThemeLocalProvider 的类属性
+    置 None 再塞测试数据，**且不还原**，于是互相污染：单跑各自都过，两条一起
+    跑第二条红，全量并行跑（xdist 按用例分发，前置用例不固定）红的是哪一条要
+    看运气——同一个 commit 两次全量跑的失败集合能差好几条，这里是来源之一。
+
+    关键是 `theme_config._theme_provider` 这个**模块级全局**：用例只清了两个
+    类的类属性，漏了它，而 `ThemeRegistry._load()` 走的正是
+    `_get_provider()` → 这个全局缓存。实测清掉类属性后注入测试数据仍然拿到
+    空 `_cache`，把这个全局一并清掉才生效。
+    """
+    from analysis_v2.core import theme_config as tc
+    from analysis_v2.data.theme_provider import ThemeLocalProvider
+
+    saved_global = tc._theme_provider
+    saved_attrs = {
+        (tc.ThemeRegistry, "_instance"): tc.ThemeRegistry._instance,
+        (ThemeLocalProvider, "_instance"): ThemeLocalProvider._instance,
+        (ThemeLocalProvider, "_themes"): ThemeLocalProvider._themes,
+        (ThemeLocalProvider, "_symbol_to_themes"): ThemeLocalProvider._symbol_to_themes,
+        (ThemeLocalProvider, "_baskets"): ThemeLocalProvider._baskets,
+    }
+    # 进入用例前先清干净，让每条用例都从"未初始化"开始，不继承上一条的残留。
+    tc._theme_provider = None
+    tc.ThemeRegistry._instance = None
+    ThemeLocalProvider._instance = None
+    ThemeLocalProvider._themes = None
+    ThemeLocalProvider._symbol_to_themes = None
+    ThemeLocalProvider._baskets = None
+    try:
+        yield
+    finally:
+        tc._theme_provider = saved_global
+        for (cls, attr), value in saved_attrs.items():
+            setattr(cls, attr, value)
+
+
 class TestThemeConfigChanges:
     """Verify theme_config.py: load order swap + empty symbol handling."""
 
@@ -410,52 +457,71 @@ class TestThemeConfigChanges:
         ThemeLocalProvider._symbol_to_themes = None
         ThemeLocalProvider._baskets = None
 
-    def test_missing_theme_file_no_crash(self):
-        """Missing theme_definitions.json must not cause import error."""
-        from analysis_v2.core.theme_config import ThemeRegistry
+    def test_missing_theme_file_no_crash(self, tmp_path):
+        """theme_definitions.json 不存在时 ThemeRegistry 必须能正常构造，不抛异常。
 
-        # Backup original path value
+        2026-08-17 去掉了一条与本用例主旨无关、且依赖本地数据的断言。
+
+        原来这里除了"不崩"还断言 `len(registry._cache) > 0`。但本用例故意把
+        `THEME_DATA_DIR` 指向一个不存在的目录，此时 `_cache` 唯一可能的来源是
+        概念板块数据（`_add_concept_themes()` 读 `data_cache/temp/concept_members`）。
+        那份数据不在版本库里（`data_cache*` 整个在 .gitignore 里），干净检出的
+        环境上必然为空，这条断言必然失败——它测的其实是"本地有没有概念数据"，
+        跟"缺主题文件会不会崩"是两回事。
+
+        用例名和 docstring 说的都是"no crash"，现在断言的就是这个。概念数据
+        存在时顺带验证一下 `_cache` 确实被填上了，不存在就跳过那半句。
+        """
         import analysis_v2.core.config as cfg
-        original_dir = cfg.THEME_DATA_DIR
+        from analysis_v2.core import theme_config as tc
 
-        try:
-            # Point to a non-existent dir
-            with tempfile.TemporaryDirectory() as tmp:
-                fake_dir = Path(tmp) / "nonexistent"
-                # Temporarily mock the directory ref by patching
-                from unittest.mock import patch as _patch
-                with _patch.object(cfg, "THEME_DATA_DIR", fake_dir):
-                    # Re-import ThemeRegistry with mocked path
-                    # It's already imported, but we can instantiate it
-                    from analysis_v2.core.theme_config import ThemeRegistry
-                    registry = ThemeRegistry()
-                    assert registry is not None
-                    # Must have themes loaded (ThemeRegistry._cache, not _themes)
-                    assert len(registry._cache) > 0, "Cache must not be empty after init"
-        except Exception as e:
-            if "already registered" in str(e):
-                pass  # Handle potential singleton conflict
-            else:
-                raise
+        fake_dir = tmp_path / "nonexistent"
+        with patch.object(cfg, "THEME_DATA_DIR", fake_dir):
+            tc._theme_provider = None
+            tc.ThemeRegistry._instance = None
+            registry = tc.ThemeRegistry()  # 不抛异常就是本用例要的结论
 
-    def test_bad_json_theme_file_no_crash(self):
-        """Invalid JSON in theme_definitions.json must not crash __init__."""
-        from analysis_v2.core.config import THEME_DATA_DIR
-        theme_file = THEME_DATA_DIR / "theme_definitions.json"
+        assert registry is not None
+        assert isinstance(registry._cache, dict)
 
-        original = None
-        if theme_file.exists():
-            original = theme_file.read_text(encoding="utf-8")
+        concept_dir = cfg.TEMP_DIR / "concept_members"
+        if concept_dir.exists() and any(concept_dir.iterdir()):
+            assert len(registry._cache) > 0, (
+                "有概念板块数据时，缺主题文件也应能从概念数据填充 _cache"
+            )
 
-        try:
-            theme_file.parent.mkdir(parents=True, exist_ok=True)
-            theme_file.write_text("{{{ NOT JSON }}}", encoding="utf-8")
-            from analysis_v2.core.theme_config import ThemeRegistry
-            registry = ThemeRegistry()
+    def test_bad_json_theme_file_no_crash(self, tmp_path):
+        """Invalid JSON in theme_definitions.json must not crash __init__.
+
+        2026-08-17 改成写 tmp_path，不再碰真实的 `THEME_DATA_DIR`。
+
+        原来它往真实数据目录写 `{{{ NOT JSON }}}`，靠 `finally` 还原，但那个
+        还原有两个洞，两个都实际发生过：
+
+        1. `if original is not None` —— 文件**原本不存在**时 `original` 是
+           None，`finally` 什么都不做，损坏的文件就**永久留在磁盘上**。
+           实测：`data_cache/themes/theme_definitions.json` 曾被这条测试创建
+           成 `{{{ NOT JSON }}}` 并留下，导致 `test_missing_theme_file_no_crash`
+           之后单跑都是红的（"Cache must not be empty after init"），看起来
+           像代码坏了，其实是测试污染了数据。
+        2. 进程被 SIGTERM 打断（CI 超时、本地 Ctrl-C）时 `finally` 根本不会跑。
+
+        `data_cache*` 在 .gitignore 里，git 也救不回来。测试不该写真实数据
+        目录——改成 monkeypatch 到 tmp_path，进程怎么死都不会留下脏数据。
+        """
+        import analysis_v2.core.config as cfg
+        from analysis_v2.core import theme_config as tc
+
+        theme_file = tmp_path / "theme_definitions.json"
+        theme_file.write_text("{{{ NOT JSON }}}", encoding="utf-8")
+
+        with patch.object(cfg, "THEME_DATA_DIR", tmp_path), patch.object(
+            tc, "THEME_DATA_DIR", tmp_path, create=True
+        ):
+            tc._theme_provider = None
+            tc.ThemeRegistry._instance = None
+            registry = tc.ThemeRegistry()
             assert registry is not None
-        finally:
-            if original is not None:
-                theme_file.write_text(original, encoding="utf-8")
 
 
 # ══════════════════════════════════════════════════════════════════

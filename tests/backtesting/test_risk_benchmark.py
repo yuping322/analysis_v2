@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from analysis_v2.backtesting.risk_benchmark import (
     calculate_capture_ratios,
@@ -54,14 +55,29 @@ def test_capture_ratios_basic():
 
 
 def test_capture_ratios_negative_correlation():
-    """Down capture uses abs(strat) so it is always positive."""
-    dates = pd.date_range("2024-01-01", periods=10, freq="D")
-    # Benchmark down days: strategy goes up
+    """基准下跌日策略反而上涨 → down capture 为**负**（保护性）。
+
+    2026-08-17 改断言。原来这条测试写的是"down capture uses abs(strat) so it is
+    always positive"、`assert down > 0`——但 `calculate_capture_ratios` 里根本
+    没有 `abs()`，它的 docstring 和代码注释都明确说的是相反的语义：
+
+        Down-capture: signed strategy return / signed benchmark return on
+        benchmark down days.  A strategy that rises while the benchmark falls
+        therefore has negative down capture.
+
+    实现是对的（signed 也是 down-capture 的标准定义：下跌区间策略累计收益 /
+    基准累计收益，策略逆势上涨自然得到负值），是这条测试在描述一个不存在的
+    `abs()`。有人改了实现并留了理由注释，没回头改这条测试。
+
+    这组数据：基准下跌日合计 -0.05，策略在这些日子合计 +0.04 → -0.8。
+    """
+    # 基准下跌日策略上涨（净 +0.04），是"下跌保护"的典型形态
     bench = pd.Series([0.01, -0.01, 0.01, -0.01, 0.01, -0.01, 0.01, -0.01, 0.01, -0.01])
     strat = pd.Series(
         [0.005, -0.02, 0.005, 0.015, 0.005, 0.01, 0.005, 0.02, 0.005, 0.015]
     )
     up, down = calculate_capture_ratios(strat, bench)
-    # calculate_capture_ratios uses abs(strat[down_mask]) so down is always positive
     assert isinstance(down, float)
-    assert down > 0  # positive because abs() is used on strat returns per standard definition
+    assert down < 0, "策略在基准下跌日净赚钱，down capture 必须是负的"
+    assert down == pytest.approx(strat[bench < 0].sum() / bench[bench < 0].sum())
+    assert up == pytest.approx(strat[bench > 0].sum() / bench[bench > 0].sum())
