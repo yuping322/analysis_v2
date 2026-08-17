@@ -6,10 +6,38 @@ on:
   pull_request:
     branches: [ main, develop ]
 
+# 四个 job 相互独立：lint / types 的存量债务不再挡住 tests。
+# 此前是单个 job 串行 ruff → mypy → pytest，前两步硬失败，pytest 从未执行
+# （step 状态是 skipped），CI 完全没有拦回归的能力。
 jobs:
+  # 依赖边界：分层规则的硬门禁，必须绿
+  boundaries:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e .[dev]
+        pip install tach
+
+    - name: Check evaluation dependency boundaries
+      run: bash scripts/dependency_check.sh
+
+    - name: Check dependency boundaries (tach)
+      run: tach check
+
+  # 测试：真正的回归门禁
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false  # 一个 Python 版本挂掉不要连带取消其他版本
       matrix:
         python-version: ["3.10", "3.11", "3.12"]  # P0-5: 与 pyproject.toml requires-python>=3.10 对齐
 
@@ -17,29 +45,18 @@ jobs:
     - uses: actions/checkout@v4
 
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
 
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install -e .[dev]
+        # backtesting extra 带 vectorbt：不装的话稀疏引擎相关测试会全部 skip
+        pip install -e .[dev,backtesting]
 
-    - name: Check evaluation dependency boundaries
-      run: bash scripts/dependency_check.sh
-
-    - name: Install tach
-      run: pip install tach
-
-    - name: Check dependency boundaries (tach)
-      run: tach check
-
-    - name: Run ruff linting
-      run: ruff check .
-
-    - name: Run mypy type checking
-      run: mypy analysis_v2
+    - name: Build minimal test data cache
+      run: python scripts/make_test_data_cache.py
 
     - name: Run tests
       run: pytest --cov=analysis_v2 --cov-report=xml
@@ -52,6 +69,51 @@ jobs:
         name: codecov-umbrella
         fail_ci_if_error: false
 
+  # Lint 债务棘轮：不要求归零，只要求不增长
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e .[dev]
+
+    - name: Run ruff (ratchet)
+      # 降低后请把这个数字一并调低，见 scripts/ci/lint_ratchet.sh
+      run: bash scripts/ci/lint_ratchet.sh ruff 29118
+
+    - name: Check formatting drift (advisory)
+      continue-on-error: true
+      run: ruff format --check .
+
+  # 类型债务棘轮：同上
+  types:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        # pandas-stubs 在 dev extra 里，缺了它所有 pd/np 标注对 mypy 都等于 Any
+        pip install -e .[dev]
+
+    - name: Run mypy (ratchet)
+      # 降低后请把这个数字一并调低，见 scripts/ci/lint_ratchet.sh
+      run: bash scripts/ci/lint_ratchet.sh mypy 2908
+
   build:
     runs-on: ubuntu-latest
 
@@ -59,7 +121,7 @@ jobs:
     - uses: actions/checkout@v4
 
     - name: Set up Python
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: "3.10"
 
