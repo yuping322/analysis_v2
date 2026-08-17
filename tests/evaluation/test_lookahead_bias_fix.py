@@ -135,24 +135,36 @@ class TestCodeConsistency:
         ],
     )
     def test_factor_builder_receives_concurrent_rets(self, func_name):
-        """Each factor-building function must receive concurrent_rets."""
-        src = self._read_src()
-        lines = src.split("\n")
-        # Find the function call (not def)
-        found_call = False
-        for i, line in enumerate(lines):
-            stripped = line.strip()
-            # Skip def lines — we want call sites
-            if stripped.startswith("def "):
-                continue
-            if func_name in stripped:
-                # Check that concurrent_rets appears in nearby lines
-                # (multi-line calls)
-                window = "\n".join(lines[max(0, i - 1) : i + 5])
-                if "concurrent_rets" in window:
-                    found_call = True
-                    break
-        assert found_call, f"{func_name} call does not pass concurrent_rets"
+        """Each factor-building function must receive concurrent_rets.
+
+        用 AST 找调用节点并检查实参，而不是在源码里开行窗口扫描：后者依赖调用
+        写成几行。`ruff format` 把 add_defense_quality(...) 从 3 行展开成每行
+        一个参数（18 行）后，concurrent_rets 掉出了原来的 6 行窗口，测试就假
+        报失败——实参一直都在传。
+        """
+        tree = ast.parse(self._read_src())
+
+        def _mentions_concurrent_rets(node: ast.Call) -> bool:
+            for arg in node.args:
+                if isinstance(arg, ast.Name) and arg.id == "concurrent_rets":
+                    return True
+            return any(
+                kw.arg == "concurrent_rets"
+                or (isinstance(kw.value, ast.Name) and kw.value.id == "concurrent_rets")
+                for kw in node.keywords
+            )
+
+        calls = [
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Name)
+            and n.func.id == func_name
+        ]
+        assert calls, f"no call site found for {func_name}"
+        assert any(_mentions_concurrent_rets(c) for c in calls), (
+            f"{func_name} call does not pass concurrent_rets"
+        )
 
     def test_ic_eval_still_uses_forward_rets(self):
         """IC evaluation functions must still receive rets (forward returns)."""
