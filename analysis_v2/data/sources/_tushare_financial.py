@@ -161,7 +161,8 @@ def _fetch_disclosure_date(source: Any, pro: Any, start: str | None, end: str | 
     """**未验证**。走 pro.disclosure_date()。
 
     旧 adapter（get_disclosure_date）只用 OutputNormalizer.resolve_date_column
-    把 end_date 归一成 date、丢弃 ann_date，pre_date/actual_date/modify_date
+    （该类已随旧栈 adapter 一并删除）把 end_date 归一成 date、丢弃
+    ann_date，pre_date/actual_date/modify_date
     完全没处理——对本表要填的 disclosure_date/actual_date 两列没有帮助，
     等于旧代码这部分从未被真正用起来过。这里按 tushare 官方文档公开的
     disclosure_date() 字段名（ts_code/ann_date/end_date/pre_date/

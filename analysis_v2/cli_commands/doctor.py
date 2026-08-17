@@ -76,7 +76,7 @@ _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
     (
         "hardcoded endpoint whitelist (standard_cols)",
         r"(?:standard_cols|expected_cols|keep_cols|output_cols)\s*=\s*\[.*\"date\"",
-        "Use `OutputNormalizer.filter_to_schema(df, table_name)` — the single source of truth "
+        "Use `DataNormalizer.normalize(table_name, df)` — the single source of truth "
         "for per-table column allowlist lives in schemas, not in adapter code",
         "high",
     ),
@@ -84,8 +84,9 @@ _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
         "hardcoded date column rename chain",
         r"(?:end_date|ann_date|trade_date|publish_date)\s*=\s*"
         r"df\.rename\s*\(.*\b(?:date|pub_date)\b",
-        "Use `OutputNormalizer.resolve_date_column(df)` — the date column resolution "
-        "logic is centralized in OutputNormalizer to prevent the *_pct silent-drop incident",
+        "Use `normalize_for_storage(df, schema=...)` — the date column resolution "
+        "logic is centralized in core/store/normalize.py::_normalize_date_columns "
+        "to prevent the *_pct silent-drop incident",
         "high",
     ),
     (

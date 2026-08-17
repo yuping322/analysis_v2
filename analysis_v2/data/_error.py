@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import logging
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeoutError
-from enum import Enum
 from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
@@ -19,24 +16,6 @@ RETRYABLE_EXCEPTIONS = (
     OSError,
 )
 
-
-class ErrorType(Enum):
-    """P6-B1（2026-08-07）从 `router.py` 搬来——`classify_error` 判断异常是
-    否可重试，跟 router.py 本身的路由/分发逻辑无关，是被路由决策和多个
-    adapter 共用的独立小工具，router.py 删除后继续留在 `_error.py`（跟
-    `RETRYABLE_EXCEPTIONS`/`log_api_error` 等既有工具同类）。
-    """
-
-    RETRYABLE = "retryable"
-    API_ERROR = "api_error"
-    FATAL = "fatal"
-
-
-# router.py::API_ERROR_EXCEPTIONS——跟本文件已有的 API_EXCEPTIONS 是两个
-# 不同用途的元组（API_EXCEPTIONS 给 CLI 顶层 try/except 兜底用，覆盖面更
-# 宽；这个只给 classify_error 判断"参数/数据错误"用，原样保留 router.py
-# 的窄集合，不合并，避免改变 classify_error 的既有分类行为）。
-_API_ERROR_EXCEPTIONS = (KeyError, ValueError, TypeError, IndexError)
 
 # 消息级瞬态错误特征：部分数据源抛通用 Exception 但携带可重试的错误信息
 _RETRYABLE_MSG_SIGNALS = (
@@ -57,16 +36,6 @@ _RETRYABLE_MSG_SIGNALS = (
 )
 
 
-def classify_error(e: Exception) -> ErrorType:
-    if isinstance(e, RETRYABLE_EXCEPTIONS):
-        return ErrorType.RETRYABLE
-    msg = str(e).lower()
-    if any(sig in msg for sig in _RETRYABLE_MSG_SIGNALS):
-        return ErrorType.RETRYABLE
-    if isinstance(e, _API_ERROR_EXCEPTIONS):
-        return ErrorType.API_ERROR
-    return ErrorType.FATAL
-
 API_EXCEPTIONS = (
     ArithmeticError,  # ZeroDivisionError, FloatingPointError, OverflowError
     ValueError,
@@ -81,10 +50,6 @@ API_EXCEPTIONS = (
     AttributeError,
 )
 
-# 共享线程池，避免每次调用创建新线程
-_EXECUTOR = ThreadPoolExecutor(max_workers=4)
-
-
 def log_api_error(action: str, e: Exception, level: str = "error") -> None:
     """统一记录 API 调用错误日志"""
     log_fn = getattr(logger, level)
@@ -98,20 +63,6 @@ def log_api_error(action: str, e: Exception, level: str = "error") -> None:
             log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
     except Exception:
         log_fn("%s failed (unknown, %s): %s", action, type(e).__name__, e)
-
-
-def call_with_timeout(fn, timeout: float = 30.0, *args, **kwargs):
-    """带超时的函数调用，使用共享线程池"""
-    future = _EXECUTOR.submit(fn, *args, **kwargs)
-    try:
-        return future.result(timeout=timeout)
-    except FutureTimeoutError:
-        logger.warning(
-            "%s timed out after %.0fs",
-            getattr(fn, "__name__", "unknown"),
-            timeout,
-        )
-        return None
 
 
 _SUBPROCESS_CALL_SCRIPT = (
@@ -132,7 +83,7 @@ def call_akshare_in_subprocess(func_name: str, timeout: float = 20.0, **kwargs):
 
     部分 akshare 接口（如 *_ths 系列）内部用 py_mini_racer（内嵌 V8）解密页面。
     V8 isolate 的创建/销毁必须限定在单一进程生命周期内——通过共享线程池
-    （call_with_timeout）调用这类接口，在进程退出阶段清理线程时会与 V8
+    调用这类接口，在进程退出阶段清理线程时会与 V8
     的 isolate 销毁产生跨线程冲突，触发 SIGSEGV（"Disposing the isolate
     that is entered by a thread"），且无法被 Python 异常捕获。子进程隔离
     彻底规避此问题：V8 isolate 随子进程一起创建和销毁，互不干扰。

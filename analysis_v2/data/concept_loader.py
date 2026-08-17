@@ -154,12 +154,6 @@ def get_concept_names() -> list[str]:
     return sorted(mapping.keys())
 
 
-def get_concept_stocks(concept_name: str) -> list[str]:
-    """获取指定概念板块的股票列表。不存在时返回空列表。"""
-    mapping = load_concept_board_mapping()
-    return list(mapping.get(concept_name, []))
-
-
 def get_stock_concepts(symbol: str) -> list[str]:
     """获取股票所属的所有概念板块。"""
     mapping = load_concept_board_mapping()

@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 import pandas as pd
 
@@ -31,9 +31,6 @@ from ._error import log_api_error
 class MockSourceBase:
     """`MockDataSource` 唯一的基类。"""
 
-    def _empty_df(self) -> pd.DataFrame:
-        return pd.DataFrame()
-
     def _normalize_date(self, date: str | None) -> str | None:
         """标准化日期格式：YYYY-MM-DD -> YYYYMMDD"""
         if date is None:
@@ -41,14 +38,6 @@ class MockSourceBase:
         if hasattr(date, "strftime"):
             return date.strftime("%Y%m%d")
         return tushare_date(date)
-
-    def _normalize_df_columns(
-        self, df: pd.DataFrame, col_map: dict[str, str]
-    ) -> pd.DataFrame:
-        """标准化 DataFrame 列名"""
-        if df is None or df.empty:
-            return pd.DataFrame()
-        return df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
     def _normalize_symbol(self, symbol: str | None) -> str | None:
         """把任意常见 symbol 形态归一为本源 native 形态（6 位纯数字代码）。
@@ -141,22 +130,6 @@ class MockSourceBase:
             if col in df.columns:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
         return df
-
-    # `DataSeriesMeta` 原是 `abstract_data_source.py` 内部定义的 frozen
-    # dataclass，随该文件一起删除。全仓库零消费者，且下面两个方法都是
-    # `raise NotImplementedError` 的空壳（MockDataSource 没有覆写），把它
-    # 单独搬过来只是换个地方放死代码。标注退化成 `Any`，如实反映"这两个
-    # 方法没有实现，也没有可校验的返回契约"。
-    def describe_series(self, series_id: str) -> Any:
-        """查询单条数据序列的元信息
-
-        Args:
-            series_id: 序列ID，格式如 "stock_daily:000001.XSHE:qfq"
-
-        Returns:
-            DataSeriesMeta
-        """
-        raise NotImplementedError
 
     def get_adj_factor(
         self,
@@ -783,21 +756,6 @@ class MockSourceBase:
         warnings.warn(f"{type(self).__name__} does not implement get_theme_list")
         return pd.DataFrame()
 
-    def list_series(
-        self,
-        symbol: str,
-        category: str | None = None,
-    ) -> list[Any]:
-        """列出指定品种可用的数据序列
-
-        Args:
-            symbol: 品种代码
-            category: 按类别过滤，为 None 时返回全部
-
-        Returns:
-            List[DataSeriesMeta]，每条描述一个数据序列的元信息
-        """
-        raise NotImplementedError
 
     def resolve_symbol_themes(self, symbol: str) -> list[str]:
         """解析股票所属主题。子类可选覆盖。"""

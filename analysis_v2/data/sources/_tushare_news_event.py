@@ -29,8 +29,8 @@ news_flash / stock_announcement）的实现是对旧 adapter 代码的忠实移�
   方法在 tushare_adapter.py 和 akshare_adapter.py 里都不是真实远程调用——
   原实现是 `from analysis_v2.data.storage import StorageDataSource; return
   ds.get_news_sentiment_daily(...)`（storage.py 已于 P6-B1、2026-08-07 物理
-  删除，现改为 `_sentiment_reader.py::_read_sentiment_table()` 直接经
-  `StoreManager` 读，语义不变），即读本地已落盘的缓存再转手返回，不是
+  删除；其后继 `_sentiment_reader.py` 因两个 adapter 消费者同批退役而从未
+  被接线，已一并删除），即读本地已落盘的缓存再转手返回，不是
   向外部 API 发请求。这与 `docs/reference/table_inventory.csv` 里
   `concept_sentiment`/`industry_news_sentiment` 的 `provider_method` 为空
   互相印证（后两者确实没有任何实现）；但 `news_sentiment_daily` 在

@@ -220,8 +220,8 @@ def get_symbols_for_universe(
                 if s.strip() and not s.startswith("#")
             ]
         else:
-            # 与 data_download.config.DEFAULT_SYMBOLS 一致；core 不得反向依赖
-            # data_download（tach 边界），故在此内联
+            # 原与 data_download.config.DEFAULT_SYMBOLS 一致；该模块已因零引用
+            # 删除，此处是仅存的一份（core 不得反向依赖 data_download，tach 边界）
             symbols = ["002001.SZ", "002415.SZ", "002594.SZ"]
         if max_symbols is not None:
             symbols = symbols[:max_symbols]
