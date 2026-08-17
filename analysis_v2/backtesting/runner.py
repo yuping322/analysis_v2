@@ -108,6 +108,11 @@ def _factor_to_signal_mask(
     **这会改变 engine="sparse" 的回测数值**（默认 config.rebalance_freq="M"，
     从每日调仓变成月末调仓）。是修复不是回归：分档路径一直是按
     rebalance_freq 调仓的，两条路径现在口径一致。
+
+    影响面（2026-08-17 实测）：**仓库内没有任何生产代码设 `engine="sparse"`**，
+    全部命中点都在 tests/ 里；`data_cache/` 下也没有任何引用 sparse 的
+    json/parquet/csv 基线。也就是说这次数值变更没有需要重算的落盘产物。
+    外部若有基于旧值的基线，需要重算。
     """
     if factor is None or factor.empty:
         return pd.DataFrame()
@@ -377,6 +382,10 @@ class BacktestRunner:
             # 2026-08-17：以前这条路不传 slippage，而 daily_hold_backtest 也没有
             # 这个参数——分档/稀疏两条路都按 DEFAULT_COSTS.slippage（5bp/边）算，
             # 只有 daily-hold 按 0 算，收益被系统性高估。
+            #
+            # 影响面：`daily_hold_backtest` 的新参数默认 0.0，所以**直接调它**的
+            # 地方（scripts/s3_regime_timing_backtest.py 是仓库内唯一一处）数值
+            # 不变；只有走 BacktestRunner(signal_list=...) 这条路才会多算 5bp/边。
             slippage=config.slippage,
             benchmark=benchmark,
             risk_free_rate=config.risk_free_rate,

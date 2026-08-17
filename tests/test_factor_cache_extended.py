@@ -30,6 +30,14 @@ TINY_START = "2026-06-29"
 TINY_END = "2026-06-30"
 
 # 已知存在的因子
+# 本模块整体是"跑在本地真实因子缓存上"的集成套件：下面的 KNOWN_FACTOR /
+# SHORT_START 等常量断言的就是"我本机那份 data_cache/factors/ 里有什么"
+# （具体因子名、>100 只股票、2026 年的日期区间）。缓存不存在时，剩下能通过的
+# 只有 nonexistent / empty / short_range 这几条——它们是**因为没数据才通过**，
+# 留着也验证不了东西。见 tests/conftest.py 里 has_factor_cache() 附近的说明。
+pytestmark = pytest.mark.needs_factor_cache
+
+
 KNOWN_FACTOR = "pb_ratio"
 KNOWN_FACTORS = ["pb_ratio", "pe_ratio"]
 NONEXISTENT_FACTOR = "this_factor_does_not_exist_xyz"

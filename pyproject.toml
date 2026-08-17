@@ -144,6 +144,10 @@ markers = [
     "migration_valuation: migration tests for valuation input tier",
     "flaky: marks tests as flaky (rerun on failure)",
     "timeout: set test timeout in seconds (pytest-timeout)",
+    # 2026-08-17：断言本地真实因子缓存内容（因子名/股票数/日期区间）的用例。
+    # data_cache/factors/ 不在版本库里，干净检出上不存在——见 tests/conftest.py
+    # 里 has_factor_cache() 附近的说明。缓存存在时照常跑，不存在时自动跳过。
+    "needs_factor_cache: requires a populated local data_cache/factors/",
     "migration_macro: migration tests for macro input tier",
     "migration_mixed: migration tests for mixed input tier",
 ]

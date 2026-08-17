@@ -157,3 +157,57 @@ def synthetic_with_financial():
     return df
 
 
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# 因子缓存依赖（2026-08-17）
+# ══════════════════════════════════════════════════════════════════════════
+#
+# 上面那套 `_FIXTURE_TABLES` 机制只覆盖**行情**表（stock_daily 等），会在缺失时
+# 用 make_test_data_cache.py 生成可复现的样本数据。**因子缓存
+# （data_cache/factors/）不在其中**，干净检出上根本不存在。
+#
+# 于是一批测试在干净环境下必然失败：`KeyError: 'pb_ratio'`、空 DataFrame、
+# `assert df.shape[0] > 100` ……它们断言的是"我本机那份真实因子缓存里有什么"
+# （具体因子名、>100 只股票、2026 年的日期区间），不是代码行为。
+#
+# 这类断言**没法靠生成样本数据满足**：造一份数据去迎合 `shape[0] > 100` 只是
+# 让生成器去匹配断言，验证不了任何东西，是循环论证。它们本质是"跑在本地真实
+# 缓存上的集成测试"，从来就不该在干净检出上通过。
+#
+# 处理方式：标 `needs_factor_cache`，缓存**存在时照常跑**、不存在时按原因跳过。
+# 这样开发机（有真实缓存）覆盖不减，CI（无缓存）也不再把"环境没数据"报成
+# "代码坏了"淹没真实失败。
+
+
+def has_factor_cache() -> bool:
+    """本地是否存在非空的因子缓存。"""
+    from analysis_v2.core.config import FACTOR_CACHE_DIR
+
+    d = Path(FACTOR_CACHE_DIR)
+    return d.is_dir() and any(d.rglob("*.parquet"))
+
+
+#: 直接贴在测试类/函数上：`@requires_factor_cache`
+requires_factor_cache = pytest.mark.skipif(
+    not has_factor_cache(),
+    reason=(
+        "需要本地因子缓存 data_cache/factors/（断言的是真实缓存的内容："
+        "具体因子名/股票数/日期区间）。干净检出上不存在，"
+        "跑 `analysis-v2 factor factor-batch` 生成后本用例会自动参与。"
+    ),
+)
+
+
+def pytest_collection_modifyitems(config, items):
+    """把 `needs_factor_cache` marker 变成"无缓存则跳过"。
+
+    与 `requires_factor_cache` 装饰器等价，marker 形式方便在模块顶层写
+    `pytestmark = pytest.mark.needs_factor_cache`。
+    """
+    if has_factor_cache():
+        return
+    skip = pytest.mark.skip(reason=requires_factor_cache.kwargs["reason"])
+    for item in items:
+        if "needs_factor_cache" in item.keywords:
+            item.add_marker(skip)

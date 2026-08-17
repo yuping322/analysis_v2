@@ -13,7 +13,16 @@ import logging
 import io
 
 import pandas as pd
+import importlib.util
+
 import pytest
+from conftest import requires_factor_cache
+
+# CCI5 由 factors/technical_talib.py 在 TA-Lib 可用时动态注册（可选 extra: talib）。
+requires_talib = pytest.mark.skipif(
+    importlib.util.find_spec("talib") is None,
+    reason="用例以 CCI5 为探针，该因子由 TA-Lib 动态注册（extra: talib）",
+)
 
 # ── 共享 fixture ──────────────────────────────────────────────────
 
@@ -26,6 +35,7 @@ SHORT_END = "2026-06-30"
 # ══════════════════════════════════════════════════════════════════
 
 
+@requires_talib
 class TestImportCleanliness:
     """验证 FactorRegistry / FactorCache 导入时无 alias 警告"""
 
@@ -175,6 +185,7 @@ class TestFactorRegistryAliasSafety:
 # ══════════════════════════════════════════════════════════════════
 
 
+@requires_factor_cache
 class TestFactorCacheAliases:
     """验证 FactorCache._FACTOR_ALIASES 别名解析。
 
@@ -266,6 +277,7 @@ class TestFactorCacheAliases:
 # ══════════════════════════════════════════════════════════════════
 
 
+@requires_factor_cache
 class TestFactorCacheDataIntegrity:
     """验证修复未影响正常因子数据加载"""
 
