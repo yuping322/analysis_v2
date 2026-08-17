@@ -34,7 +34,10 @@ META_COLS = frozenset(
 
 def _cache_path(years: tuple[int, ...], min_coverage: float) -> Path:
     years_str = "_".join(str(y) for y in sorted(years))
-    return TEMP_ALPHA_LAB_CACHE_DIR / f"factor_panel_{years_str}_cov{min_coverage:.2f}.parquet"
+    return (
+        TEMP_ALPHA_LAB_CACHE_DIR
+        / f"factor_panel_{years_str}_cov{min_coverage:.2f}.parquet"
+    )
 
 
 def list_available_factors(
@@ -103,8 +106,12 @@ def load_factor_panel(
             else:
                 returns_panel = pd.DataFrame(index=cached.index)
                 returns_panel["future_return_1d"] = pd.NA
-            close_panel = cached[["close"]].copy() if "close" in cached.columns else None
-            drop_cols = [c for c in ("future_return_1d", "close") if c in cached.columns]
+            close_panel = (
+                cached[["close"]].copy() if "close" in cached.columns else None
+            )
+            drop_cols = [
+                c for c in ("future_return_1d", "close") if c in cached.columns
+            ]
             factor_panel = cached.drop(columns=drop_cols)
             if not include_close:
                 close_panel = None
@@ -160,9 +167,14 @@ def load_factor_panel(
     selected = [
         c
         for c in keep_cols
-        if c not in {"trade_date", "instrument"} and col_coverage.get(c, 0) >= coverage_threshold
+        if c not in {"trade_date", "instrument"}
+        and col_coverage.get(c, 0) >= coverage_threshold
     ]
-    dropped = [c for c in keep_cols if c not in selected and c not in {"trade_date", "instrument"}]
+    dropped = [
+        c
+        for c in keep_cols
+        if c not in selected and c not in {"trade_date", "instrument"}
+    ]
     if dropped:
         logger.info(
             "Dropped %d columns below coverage %.0f%% (have %d dates)",
@@ -171,7 +183,7 @@ def load_factor_panel(
             n_dates,
         )
 
-    raw = raw[["trade_date", "instrument"] + selected]
+    raw = raw[["trade_date", "instrument", *selected]]
     raw = raw.set_index(["trade_date", "instrument"])
     raw = raw.rename_axis(index={"trade_date": "date"})
     raw = raw.sort_index()
@@ -210,7 +222,11 @@ def load_factor_panel(
             if close_panel is not None:
                 to_save["close"] = close_panel["close"]
             to_save.to_parquet(cache_file)
-            logger.info("Cached panel to %s (%.1f MB)", cache_file, cache_file.stat().st_size / 1e6)
+            logger.info(
+                "Cached panel to %s (%.1f MB)",
+                cache_file,
+                cache_file.stat().st_size / 1e6,
+            )
         except Exception as e:
             logger.warning("Failed to cache panel: %s", e)
 

@@ -25,7 +25,7 @@ def _registry_factors() -> dict:
     `__factors` 在类体里是私有名，Python 自动 mangle 成
     `_FactorRegistry__factors`。
     """
-    from analysis_v2.factors.base import FactorRegistry  # noqa: PLC0415
+    from analysis_v2.factors.base import FactorRegistry
 
     FactorRegistry._ensure_loaded()
     return FactorRegistry._FactorRegistry__factors

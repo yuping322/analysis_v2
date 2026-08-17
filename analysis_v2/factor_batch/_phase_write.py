@@ -187,7 +187,11 @@ def _phase4_normalize_write(
                     dropped = [v for v in variants if v != best]
                     logger.info(
                         "[%s] dedup %s: keep %s (non-NaN %d), drop %s",
-                        date, key, best, int(df[best].notna().sum()), dropped,
+                        date,
+                        key,
+                        best,
+                        int(df[best].notna().sum()),
+                        dropped,
                     )
                     dedup_cols.append(best)
 
@@ -214,7 +218,9 @@ def _phase4_normalize_write(
                     # 原地回写，不走瘦身护栏：本阶段内容源自同一文件
                     # （新列集 ⊆ 旧列集），去重已按非 NaN 最多保留变体，
                     # 回写是持久化去重的唯一途径；重定向只会累积 _partial 垃圾。
-                    write_atomic_parquet(processed, parquet_file, schema=FACTOR_BASE_SCHEMA)
+                    write_atomic_parquet(
+                        processed, parquet_file, schema=FACTOR_BASE_SCHEMA
+                    )
                     _write += time.time() - t
 
                     t = time.time()
@@ -396,7 +402,9 @@ def _get_existing_cols(
                 )
             except Exception:
                 logger.error(
-                    "[%s] Rename failed for corrupted %s", date, parquet_file,
+                    "[%s] Rename failed for corrupted %s",
+                    date,
+                    parquet_file,
                 )
             seen_corrupted = True
             continue
@@ -467,7 +475,9 @@ def _write_factors_merge(
         logger.warning(
             "Small-universe guard: %s does not exist and new df has only %d rows "
             "(< %d). Redirecting write to %s",
-            os.path.basename(file_path), len(df), min_new_file_rows,
+            os.path.basename(file_path),
+            len(df),
+            min_new_file_rows,
             os.path.basename(partial_path),
         )
         file_path = partial_path
@@ -486,11 +496,15 @@ def _write_factors_merge(
                 if other_cols:
                     existing = pd.read_parquet(file_path)
                     if "date" in existing.columns:
-                        existing["date"] = pd.to_datetime(existing["date"], errors="coerce").astype("datetime64[us]")
+                        existing["date"] = pd.to_datetime(
+                            existing["date"], errors="coerce"
+                        ).astype("datetime64[us]")
                     if "symbol" in existing.columns:
                         existing["symbol"] = existing["symbol"].astype(str).str.lower()
                     if "date" in df.columns:
-                        df["date"] = pd.to_datetime(df["date"], errors="coerce").astype("datetime64[us]")
+                        df["date"] = pd.to_datetime(df["date"], errors="coerce").astype(
+                            "datetime64[us]"
+                        )
                     if "symbol" in df.columns:
                         df["symbol"] = df["symbol"].astype(str).str.lower()
                     merged = existing.merge(
@@ -527,7 +541,10 @@ def _write_factors_merge(
                 logger.error(
                     "[%s] Merge failed for %s: %s. NOT overwriting %s — "
                     "redirecting this run's data to a _partial quarantine file instead.",
-                    date, category, e, os.path.basename(file_path),
+                    date,
+                    category,
+                    e,
+                    os.path.basename(file_path),
                 )
 
         if merge_failed:

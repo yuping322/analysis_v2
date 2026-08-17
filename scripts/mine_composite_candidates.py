@@ -2,6 +2,7 @@
 因子挖掘：10 个候选组合因子评估 + 权重扰动 + 门控。
 每候选独立取日期交集。符号对齐后构建 date×symbol 面板。
 """
+
 from __future__ import annotations
 
 import argparse
@@ -18,49 +19,103 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 # ── 10 个候选组合定义 ──
 CANDIDATES: list[tuple[str, list[tuple[str, float]]]] = [
-    ("champion_alpha", [
-        ("champion_gen_1", 0.35), ("champion_gen_7", 0.25),
-        ("champion_gen_8", 0.25), ("champion_gen_10", 0.15),
-    ]),
-    ("mid_trend", [
-        ("emac_120", 0.25), ("emac_60", 0.25),
-        ("emac_26", 0.20), ("emac_20", 0.15), ("bbic", 0.15),
-    ]),
-    ("vol_price_rev_crowd", [
-        ("amount", -0.30), ("volume", -0.25),
-        ("force_index_ma", -0.20), ("single_day_vpt_12", -0.15),
-        ("gs_rolling_returns", -0.10),
-    ]),
-    ("low_crowd_trend", [
-        ("emac_120", 0.40), ("emac_60", 0.30),
-        ("volume", -0.20), ("amount", -0.10),
-    ]),
-    ("tech_trend_anti_crowd", [
-        ("bbic", 0.30), ("emac_120", 0.25), ("emac_60", 0.20),
-        ("amount", -0.15), ("volume", -0.10),
-    ]),
-    ("champ_tech_confirm", [
-        ("champion_gen_1", 0.30), ("champion_gen_7", 0.20),
-        ("champion_gen_8", 0.20), ("emac_120", 0.15), ("bbic", 0.15),
-    ]),
-    ("defense_alpha", [
-        ("champion_gen_1", 0.30), ("emac_120", 0.25), ("bbic", 0.20),
-        ("amount", -0.15), ("high_low_ratio", -0.10),
-    ]),
-    ("money_flow_reversal", [
-        ("amount", -0.30), ("volume", -0.25),
-        ("single_day_vpt_12", -0.20), ("force_index_ma", -0.15),
-        ("champion_gen_1", 0.10),
-    ]),
-    ("fundamental_anomaly_rev", [
-        ("invest_income_associates_to_total_profit", -1.0),
-        ("total_operating_cost_per_share", -1.0),
-    ]),
-    ("aplus_candidate", [
-        ("champion_gen_1", 0.25), ("champion_gen_7", 0.18),
-        ("champion_gen_8", 0.18), ("emac_120", 0.15),
-        ("bbic", 0.12), ("amount", -0.07), ("volume", -0.05),
-    ]),
+    (
+        "champion_alpha",
+        [
+            ("champion_gen_1", 0.35),
+            ("champion_gen_7", 0.25),
+            ("champion_gen_8", 0.25),
+            ("champion_gen_10", 0.15),
+        ],
+    ),
+    (
+        "mid_trend",
+        [
+            ("emac_120", 0.25),
+            ("emac_60", 0.25),
+            ("emac_26", 0.20),
+            ("emac_20", 0.15),
+            ("bbic", 0.15),
+        ],
+    ),
+    (
+        "vol_price_rev_crowd",
+        [
+            ("amount", -0.30),
+            ("volume", -0.25),
+            ("force_index_ma", -0.20),
+            ("single_day_vpt_12", -0.15),
+            ("gs_rolling_returns", -0.10),
+        ],
+    ),
+    (
+        "low_crowd_trend",
+        [
+            ("emac_120", 0.40),
+            ("emac_60", 0.30),
+            ("volume", -0.20),
+            ("amount", -0.10),
+        ],
+    ),
+    (
+        "tech_trend_anti_crowd",
+        [
+            ("bbic", 0.30),
+            ("emac_120", 0.25),
+            ("emac_60", 0.20),
+            ("amount", -0.15),
+            ("volume", -0.10),
+        ],
+    ),
+    (
+        "champ_tech_confirm",
+        [
+            ("champion_gen_1", 0.30),
+            ("champion_gen_7", 0.20),
+            ("champion_gen_8", 0.20),
+            ("emac_120", 0.15),
+            ("bbic", 0.15),
+        ],
+    ),
+    (
+        "defense_alpha",
+        [
+            ("champion_gen_1", 0.30),
+            ("emac_120", 0.25),
+            ("bbic", 0.20),
+            ("amount", -0.15),
+            ("high_low_ratio", -0.10),
+        ],
+    ),
+    (
+        "money_flow_reversal",
+        [
+            ("amount", -0.30),
+            ("volume", -0.25),
+            ("single_day_vpt_12", -0.20),
+            ("force_index_ma", -0.15),
+            ("champion_gen_1", 0.10),
+        ],
+    ),
+    (
+        "fundamental_anomaly_rev",
+        [
+            ("invest_income_associates_to_total_profit", -1.0),
+            ("total_operating_cost_per_share", -1.0),
+        ],
+    ),
+    (
+        "aplus_candidate",
+        [
+            ("champion_gen_1", 0.25),
+            ("champion_gen_7", 0.18),
+            ("champion_gen_8", 0.18),
+            ("emac_120", 0.15),
+            ("bbic", 0.12),
+            ("amount", -0.07),
+            ("volume", -0.05),
+        ],
+    ),
 ]
 
 
@@ -70,6 +125,7 @@ def load_panels(
 ) -> dict[str, pd.DataFrame]:
     """加载因子面板，返回 {factor: DataFrame(date×symbol)}."""
     import pyarrow.parquet as pq
+
     base = Path(cache_dir)
     cols = required_factors or []
     need_close = "close" not in cols
@@ -112,7 +168,9 @@ def load_panels(
         panels[c] = p
 
     if need_close:
-        close_p = full.pivot_table(index="_date", columns="symbol", values="close", aggfunc="first")
+        close_p = full.pivot_table(
+            index="_date", columns="symbol", values="close", aggfunc="first"
+        )
         min_obs = int(len(close_p) * 0.3)
         close_p = close_p.dropna(axis=1, thresh=min_obs)
         panels["close"] = close_p
@@ -132,10 +190,12 @@ def align_panels(zs: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
         return zs
     all_dates = sorted(set.intersection(*(set(p.index) for p in zs.values())))
     if "close" in zs:
-        common_stocks = sorted(set.intersection(
-            *(set(p.columns) for p in zs.values()),
-            set(zs["close"].columns),
-        ))
+        common_stocks = sorted(
+            set.intersection(
+                *(set(p.columns) for p in zs.values()),
+                set(zs["close"].columns),
+            )
+        )
     else:
         common_stocks = sorted(set.intersection(*(set(p.columns) for p in zs.values())))
     aligned = {}
@@ -151,11 +211,35 @@ def evaluate_composite(composite: pd.DataFrame, fwd_ret: pd.DataFrame) -> dict:
     f = composite.loc[cd, cs]
     r = fwd_ret.loc[cd, cs]
     if f.size == 0 or r.size == 0:
-        return dict.fromkeys(["ic_mean", "ic_ir", "ic_pos_ratio", "monotonicity", "coverage", "score", "n_dates", "n_stocks"], 0.0)
+        return dict.fromkeys(
+            [
+                "ic_mean",
+                "ic_ir",
+                "ic_pos_ratio",
+                "monotonicity",
+                "coverage",
+                "score",
+                "n_dates",
+                "n_stocks",
+            ],
+            0.0,
+        )
 
     ic_series = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
     if len(ic_series) < 5:
-        return dict.fromkeys(["ic_mean", "ic_ir", "ic_pos_ratio", "monotonicity", "coverage", "score", "n_dates", "n_stocks"], 0.0)
+        return dict.fromkeys(
+            [
+                "ic_mean",
+                "ic_ir",
+                "ic_pos_ratio",
+                "monotonicity",
+                "coverage",
+                "score",
+                "n_dates",
+                "n_stocks",
+            ],
+            0.0,
+        )
 
     ic_mean = float(ic_series.mean())
     ic_std = float(ic_series.std())
@@ -176,17 +260,23 @@ def evaluate_composite(composite: pd.DataFrame, fwd_ret: pd.DataFrame) -> dict:
     score = abs(ic_mean) * 500 + abs(ic_ir) * 100 + mono * 50 + ic_pos * 50
 
     result = {
-        "ic_mean": round(ic_mean, 6), "ic_ir": round(ic_ir, 4),
-        "ic_pos_ratio": round(ic_pos, 4), "monotonicity": round(mono, 4),
-        "coverage": round(coverage, 4), "score": round(score, 2),
-        "n_dates": len(ic_series), "n_stocks": f.shape[1],
+        "ic_mean": round(ic_mean, 6),
+        "ic_ir": round(ic_ir, 4),
+        "ic_pos_ratio": round(ic_pos, 4),
+        "monotonicity": round(mono, 4),
+        "coverage": round(coverage, 4),
+        "score": round(score, 2),
+        "n_dates": len(ic_series),
+        "n_stocks": f.shape[1],
     }
     for q in range(n_q):
-        result[f"Q{q+1}"] = round(float(q_vals[q]), 6)
+        result[f"Q{q + 1}"] = round(float(q_vals[q]), 6)
     return result
 
 
-def build_composite(zs: dict[str, pd.DataFrame], fw: list[tuple[str, float]]) -> pd.DataFrame:
+def build_composite(
+    zs: dict[str, pd.DataFrame], fw: list[tuple[str, float]]
+) -> pd.DataFrame:
     result = None
     for f, w in fw:
         p = zs[f] * w
@@ -197,8 +287,12 @@ def build_composite(zs: dict[str, pd.DataFrame], fw: list[tuple[str, float]]) ->
     return result
 
 
-def build_composite_gated(zs: dict[str, pd.DataFrame], fw: list[tuple[str, float]],
-                          gate_factor: str, champ_set: set[str]) -> pd.DataFrame:
+def build_composite_gated(
+    zs: dict[str, pd.DataFrame],
+    fw: list[tuple[str, float]],
+    gate_factor: str,
+    champ_set: set[str],
+) -> pd.DataFrame:
     gate = zs[gate_factor]
     result = None
     for f, w in fw:
@@ -210,8 +304,9 @@ def build_composite_gated(zs: dict[str, pd.DataFrame], fw: list[tuple[str, float
     return result
 
 
-def weight_perturbation(fw: list[tuple[str, float]], factors: set[str],
-                        scales: list[float]) -> list[list[tuple[str, float]]]:
+def weight_perturbation(
+    fw: list[tuple[str, float]], factors: set[str], scales: list[float]
+) -> list[list[tuple[str, float]]]:
     variants = []
     for factor in sorted(factors):
         for s in scales:
@@ -233,7 +328,12 @@ def main():
     out_dir = Path("output/composite_mining")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    champ_set = {"champion_gen_1", "champion_gen_7", "champion_gen_8", "champion_gen_10"}
+    champ_set = {
+        "champion_gen_1",
+        "champion_gen_7",
+        "champion_gen_8",
+        "champion_gen_10",
+    }
     all_results = []
     all_perturb = []
     all_gate = []
@@ -248,7 +348,7 @@ def main():
         print(f"  Factors: {factors_needed}")
 
         t0 = time.time()
-        panels = load_panels(required_factors=factors_needed + ["close"])
+        panels = load_panels(required_factors=[*factors_needed, "close"])
         if len(panels) < 2:
             print("  SKIP: no data loaded")
             continue
@@ -267,14 +367,22 @@ def main():
         result["time_s"] = round(time.time() - t0, 2)
         all_results.append(result)
 
-        passed = all([result.get("ic_mean", 0) > 0.05, result.get("ic_ir", 0) > 0.8,
-                      result.get("monotonicity", 0) > 0.7, result.get("coverage", 0) > 0.3,
-                      result.get("score", 0) > 90])
-        print(f"  IC={result['ic_mean']:.4f} IR={result['ic_ir']:.3f} "
-              f"POS={result['ic_pos_ratio']:.2f} MONO={result['monotonicity']:.2f} "
-              f"COV={result['coverage']:.2f} SCORE={result['score']:.1f} "
-              f"N={result['n_dates']} stocks={result['n_stocks']} t={result['time_s']:.1f}s"
-              f"{' ✓ TARGET' if passed else ''}")
+        passed = all(
+            [
+                result.get("ic_mean", 0) > 0.05,
+                result.get("ic_ir", 0) > 0.8,
+                result.get("monotonicity", 0) > 0.7,
+                result.get("coverage", 0) > 0.3,
+                result.get("score", 0) > 90,
+            ]
+        )
+        print(
+            f"  IC={result['ic_mean']:.4f} IR={result['ic_ir']:.3f} "
+            f"POS={result['ic_pos_ratio']:.2f} MONO={result['monotonicity']:.2f} "
+            f"COV={result['coverage']:.2f} SCORE={result['score']:.1f} "
+            f"N={result['n_dates']} stocks={result['n_stocks']} t={result['time_s']:.1f}s"
+            f"{' ✓ TARGET' if passed else ''}"
+        )
 
         # ── Weight perturbation ──
         if args.perturb:
@@ -306,7 +414,9 @@ def main():
         df = df.sort_values("score", ascending=False)
         df.to_csv(out_dir / "candidate_results.csv", index=False)
     if all_perturb:
-        pd.DataFrame(all_perturb).to_csv(out_dir / "perturbation_results.csv", index=False)
+        pd.DataFrame(all_perturb).to_csv(
+            out_dir / "perturbation_results.csv", index=False
+        )
     if all_gate:
         pd.DataFrame(all_gate).to_csv(out_dir / "gate_results.csv", index=False)
 
@@ -314,12 +424,20 @@ def main():
     print("FINAL RANKING")
     print("=" * 80)
     for _, row in df.iterrows():
-        passed = all([row.get("ic_mean", 0) > 0.05, row.get("ic_ir", 0) > 0.8,
-                      row.get("monotonicity", 0) > 0.7, row.get("coverage", 0) > 0.3,
-                      row.get("score", 0) > 90])
-        print(f"  {row['name']:30s} | IC={row['ic_mean']:.4f} IR={row['ic_ir']:.3f} "
-              f"MONO={row['monotonicity']:.2f} COV={row['coverage']:.2f} "
-              f"SCORE={row['score']:.1f} N={row['n_dates']}{' ✓' if passed else ''}")
+        passed = all(
+            [
+                row.get("ic_mean", 0) > 0.05,
+                row.get("ic_ir", 0) > 0.8,
+                row.get("monotonicity", 0) > 0.7,
+                row.get("coverage", 0) > 0.3,
+                row.get("score", 0) > 90,
+            ]
+        )
+        print(
+            f"  {row['name']:30s} | IC={row['ic_mean']:.4f} IR={row['ic_ir']:.3f} "
+            f"MONO={row['monotonicity']:.2f} COV={row['coverage']:.2f} "
+            f"SCORE={row['score']:.1f} N={row['n_dates']}{' ✓' if passed else ''}"
+        )
 
     print(f"\nResults → {out_dir}/")
 

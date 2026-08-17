@@ -85,8 +85,10 @@ def dates():
 @pytest.fixture
 def close(dates, symbols, rng):
     """Synthetic close prices (random walk per symbol)."""
-    data = {s: 100.0 + np.cumsum(rng.normal(0, 1, len(dates)).cumsum() * 0.1)
-            for s in symbols}
+    data = {
+        s: 100.0 + np.cumsum(rng.normal(0, 1, len(dates)).cumsum() * 0.1)
+        for s in symbols
+    }
     return pd.DataFrame(data, index=dates).astype(float)
 
 
@@ -148,13 +150,25 @@ def close_index(dates):
 
 
 @pytest.fixture
-def factor_panels(close, volume, amount, pb, high, low, circ_mv,
-                  turnover_rate_f, large_net_inflow, close_index):
+def factor_panels(
+    close,
+    volume,
+    amount,
+    pb,
+    high,
+    low,
+    circ_mv,
+    turnover_rate_f,
+    large_net_inflow,
+    close_index,
+):
     """Pre-compute all 8 strategy_b factors for testing."""
-    industry_df = pd.DataFrame({
-        "symbol": list(close.columns),
-        "industry_code": [f"I{i % 10:02d}" for i in range(len(close.columns))],
-    })
+    industry_df = pd.DataFrame(
+        {
+            "symbol": list(close.columns),
+            "industry_code": [f"I{i % 10:02d}" for i in range(len(close.columns))],
+        }
+    )
     return {
         "close": close,
         "volume": volume,
@@ -273,8 +287,19 @@ class TestFactorComputation:
     """Verify each factor function produces correct output with synthetic data."""
 
     @pytest.fixture(autouse=True)
-    def setup(self, close, volume, amount, pb, high, low, circ_mv,
-              turnover_rate_f, large_net_inflow, close_index):
+    def setup(
+        self,
+        close,
+        volume,
+        amount,
+        pb,
+        high,
+        low,
+        circ_mv,
+        turnover_rate_f,
+        large_net_inflow,
+        close_index,
+    ):
         self.close = close
         self.volume = volume
         self.amount = amount
@@ -337,14 +362,23 @@ class TestFactorComputation:
         self._check_factor(fp, "llr_low_corr_amt")
 
     def test_factor_v34a_simple(self):
-        industry_df = pd.DataFrame({
-            "symbol": list(self.close.columns),
-            "industry_code": [f"I{i % 10:02d}" for i in range(len(self.close.columns))],
-        })
+        industry_df = pd.DataFrame(
+            {
+                "symbol": list(self.close.columns),
+                "industry_code": [
+                    f"I{i % 10:02d}" for i in range(len(self.close.columns))
+                ],
+            }
+        )
         fp = factor_v34a_simple(
-            self.close, self.volume, self.amount,
-            self.high, self.low,
-            self.circ_mv, self.turnover_rate_f, self.large_net_inflow,
+            self.close,
+            self.volume,
+            self.amount,
+            self.high,
+            self.low,
+            self.circ_mv,
+            self.turnover_rate_f,
+            self.large_net_inflow,
             industry_df=industry_df,
         )
         self._check_factor(fp, "v34a_simple")
@@ -352,9 +386,14 @@ class TestFactorComputation:
     def test_factor_v34a_simple_no_industry(self):
         """v34a should also work without industry neutralization."""
         fp = factor_v34a_simple(
-            self.close, self.volume, self.amount,
-            self.high, self.low,
-            self.circ_mv, self.turnover_rate_f, self.large_net_inflow,
+            self.close,
+            self.volume,
+            self.amount,
+            self.high,
+            self.low,
+            self.circ_mv,
+            self.turnover_rate_f,
+            self.large_net_inflow,
             industry_df=None,
         )
         self._check_factor(fp, "v34a_simple_no_ind")
@@ -362,9 +401,14 @@ class TestFactorComputation:
     def test_all_factors_via_registry(self):
         """All factors in STRATEGY_B_FACTORS should produce valid output."""
         panels = {
-            "close": self.close, "volume": self.volume, "amount": self.amount,
-            "pb": self.pb, "high": self.high, "low": self.low,
-            "circ_mv": self.circ_mv, "turnover_rate_f": self.turnover_rate_f,
+            "close": self.close,
+            "volume": self.volume,
+            "amount": self.amount,
+            "pb": self.pb,
+            "high": self.high,
+            "low": self.low,
+            "circ_mv": self.circ_mv,
+            "turnover_rate_f": self.turnover_rate_f,
             "large_net_inflow": self.large_net_inflow,
             "close_index": self.close_index,
         }
@@ -373,18 +417,21 @@ class TestFactorComputation:
             from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
                 FACTOR_PANEL_DEPS,
             )
+
             deps = FACTOR_PANEL_DEPS[name]
             kwargs = {k: panels[k] for k in deps if k in panels}
             if "industry_df" not in deps:
                 fp = fn(**kwargs)
             else:
-                industry_df = pd.DataFrame({
-                    "symbol": list(panels["close"].columns),
-                    "industry_code": [
-                        f"I{i % 10:02d}"
-                        for i in range(len(panels["close"].columns))
-                    ],
-                })
+                industry_df = pd.DataFrame(
+                    {
+                        "symbol": list(panels["close"].columns),
+                        "industry_code": [
+                            f"I{i % 10:02d}"
+                            for i in range(len(panels["close"].columns))
+                        ],
+                    }
+                )
                 fp = fn(**kwargs, industry_df=industry_df)
             self._check_factor(fp, name)
 
@@ -600,7 +647,12 @@ class TestParityWithOldCode:
     migrated platform implementations and the original scripts.
     """
 
-    REFERENCE_DIR = Path(__file__).resolve().parent.parent / "scripts" / "strategy_b" / "factors_cache"
+    REFERENCE_DIR = (
+        Path(__file__).resolve().parent.parent
+        / "scripts"
+        / "strategy_b"
+        / "factors_cache"
+    )
 
     @pytest.fixture(scope="class")
     def reference_close(self):
@@ -631,8 +683,11 @@ class TestParityWithOldCode:
         panels = {"close": ref_close}
         # Try to load volume from market data
         import glob
+
         try:
-            files = sorted(glob.glob(str(base / "stock_daily" / "date=*" / "data.parquet")))
+            files = sorted(
+                glob.glob(str(base / "stock_daily" / "date=*" / "data.parquet"))
+            )
             if files:
                 sdf = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
                 sdf["date"] = pd.to_datetime(sdf["date"])
@@ -641,7 +696,9 @@ class TestParityWithOldCode:
                         panels[col] = sdf.pivot_table(
                             index="date", columns="symbol", values=col
                         ).sort_index()
-            files = sorted(glob.glob(str(base / "daily_basic" / "date=*" / "data.parquet")))
+            files = sorted(
+                glob.glob(str(base / "daily_basic" / "date=*" / "data.parquet"))
+            )
             if files:
                 bdf = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
                 bdf["date"] = pd.to_datetime(bdf["date"])
@@ -650,7 +707,9 @@ class TestParityWithOldCode:
                         panels[col] = bdf.pivot_table(
                             index="date", columns="symbol", values=col
                         ).sort_index()
-            files = sorted(glob.glob(str(base / "money_flow" / "date=*" / "data.parquet")))
+            files = sorted(
+                glob.glob(str(base / "money_flow" / "date=*" / "data.parquet"))
+            )
             if files:
                 mdf = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
                 mdf["date"] = pd.to_datetime(mdf["date"])
@@ -670,7 +729,9 @@ class TestParityWithOldCode:
         else:
             pytest.skip(f"No reference data at {self.REFERENCE_DIR}")
 
-    @pytest.mark.xfail(reason="platform vs old reference values diverge by ~99.85% — needs recalibration")
+    @pytest.mark.xfail(
+        reason="platform vs old reference values diverge by ~99.85% — needs recalibration"
+    )
     def test_factor_parity_corr_c10_amt20(self, reference_close, reference_factors):
         """Compare platform factor with old reference (identical expected)."""
         if "corr_c10_amt20" not in reference_factors:
@@ -689,7 +750,9 @@ class TestParityWithOldCode:
             obj="corr_c10_amt20 parity",
         )
 
-    @pytest.mark.xfail(reason="volume panel may be missing from market data — needs data alignment")
+    @pytest.mark.xfail(
+        reason="volume panel may be missing from market data — needs data alignment"
+    )
     def test_factor_parity_val_pb_amt_corr(self, reference_close, reference_factors):
         if "val_pb_amt_corr" not in reference_factors:
             pytest.skip("val_pb_amt_corr reference not available")
@@ -717,17 +780,21 @@ class TestParityWithOldCode:
         from analysis_v2.strategies.registry import (
             get_weights,
         )
+
         weights = get_weights("S4_Composite")
         factor_panels = {}
         for name in weights:
             if name in reference_factors:
                 factor_panels[name] = reference_factors[name]
         if len(factor_panels) < len(weights):
-            pytest.skip(f"Missing factors for S4: want {list(weights.keys())}, have {list(factor_panels.keys())}")
+            pytest.skip(
+                f"Missing factors for S4: want {list(weights.keys())}, have {list(factor_panels.keys())}"
+            )
         comp = build_composite(factor_panels, weights, reference_close)
         result = run_bt(reference_close, comp, top_k=30, rebalance="10d")
         assert result.total_return != 0.0
         assert result.sharpe_ratio != 0.0
+
 
 # =========================================================================
 # 6. End-to-End Pipeline Test
@@ -741,8 +808,12 @@ class TestEndToEndPipeline:
         p = factor_panels
         # Compute a few factors
         factors = {
-            "corr_c10_amt20": factor_corr_c10_amt20(p["close"], p["volume"], p["amount"]),
-            "llr_low_corr_amt": factor_llr_low_corr_amt(p["close"], p["volume"], p["amount"]),
+            "corr_c10_amt20": factor_corr_c10_amt20(
+                p["close"], p["volume"], p["amount"]
+            ),
+            "llr_low_corr_amt": factor_llr_low_corr_amt(
+                p["close"], p["volume"], p["amount"]
+            ),
         }
         # Build composite
         weights = {"corr_c10_amt20": 0.6, "llr_low_corr_amt": 0.4}
@@ -754,8 +825,14 @@ class TestEndToEndPipeline:
         assert result.avg_names <= 20.1
         # The result dict should have all fields
         d = result.to_dict()
-        for key in ("total_return", "sharpe_ratio", "max_drawdown",
-                     "avg_turnover", "n_days", "total_cost"):
+        for key in (
+            "total_return",
+            "sharpe_ratio",
+            "max_drawdown",
+            "avg_turnover",
+            "n_days",
+            "total_cost",
+        ):
             assert key in d, f"Missing key in to_dict: {key}"
 
 

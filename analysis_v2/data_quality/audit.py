@@ -32,32 +32,55 @@ from analysis_v2.core.field_mapping import normalize_symbol as _norm_symbol
 from analysis_v2.schemas import TABLES
 
 _RENAME_HINTS: dict[str, str] = {
-    "pe": "pe_ratio", "pe_ttm": "pe_ratio", "pb": "pb_ratio",
-    "ps": "ps_ratio", "pcf": "pcf_ratio", "peg": "peg_ratio",
-    "turnover": "turnover_rate", "turnover_ratio_f": "turnover_ratio",
-    "total_share": "total_shares", "float_share": "circulating_shares",
-    "circ_mv": "circulating_market_cap", "total_mv": "market_cap",
-    "ts_code": "symbol", "trade_date": "date", "vol": "volume",
-    "pct_chg": "change_pct", "prev_close": "pre_close",
+    "pe": "pe_ratio",
+    "pe_ttm": "pe_ratio",
+    "pb": "pb_ratio",
+    "ps": "ps_ratio",
+    "pcf": "pcf_ratio",
+    "peg": "peg_ratio",
+    "turnover": "turnover_rate",
+    "turnover_ratio_f": "turnover_ratio",
+    "total_share": "total_shares",
+    "float_share": "circulating_shares",
+    "circ_mv": "circulating_market_cap",
+    "total_mv": "market_cap",
+    "ts_code": "symbol",
+    "trade_date": "date",
+    "vol": "volume",
+    "pct_chg": "change_pct",
+    "prev_close": "pre_close",
 }
 
 
 @dataclass
 class Issue:
-    table: str; partition: str; check: str; severity: str; detail: str
-    fixable: bool = False; fix_applied: bool = False; before: Any = None; after: Any = None
+    table: str
+    partition: str
+    check: str
+    severity: str
+    detail: str
+    fixable: bool = False
+    fix_applied: bool = False
+    before: Any = None
+    after: Any = None
 
 
 @dataclass
 class TableAudit:
-    table: str; issues: list[Issue] = field(default_factory=list)
-    partitions_scanned: int = 0; skipped: bool = False; skip_reason: str = ""
+    table: str
+    issues: list[Issue] = field(default_factory=list)
+    partitions_scanned: int = 0
+    skipped: bool = False
+    skip_reason: str = ""
 
     @property
     def status(self) -> str:
-        if self.skipped: return "SKIP"
-        if not self.issues: return "OK"
-        if all(i.fix_applied for i in self.issues if i.fixable): return "FIXED"
+        if self.skipped:
+            return "SKIP"
+        if not self.issues:
+            return "OK"
+        if all(i.fix_applied for i in self.issues if i.fixable):
+            return "FIXED"
         return "ISSUES"
 
 
@@ -65,37 +88,78 @@ class TableAudit:
 # Checks
 # ======================================================================
 
-def _check_schema(issues: list[Issue], table: str, partition: str,
-                  cols: set[str], schema_def: dict[str, str]) -> None:
+
+def _check_schema(
+    issues: list[Issue],
+    table: str,
+    partition: str,
+    cols: set[str],
+    schema_def: dict[str, str],
+) -> None:
     expected = set(schema_def)
     missing = sorted(expected - cols)
     if missing:
-        issues.append(Issue(table, partition, "missing_columns", "high",
-                            f"missing {len(missing)} schema cols: {missing[:5]}",
-                            fixable=True, before=missing))
+        issues.append(
+            Issue(
+                table,
+                partition,
+                "missing_columns",
+                "high",
+                f"missing {len(missing)} schema cols: {missing[:5]}",
+                fixable=True,
+                before=missing,
+            )
+        )
     extra = sorted(cols - expected)
     bad = [c for c in extra if c.endswith(("_new", "_x", "_y"))]
     if bad:
-        issues.append(Issue(table, partition, "extra_columns", "medium",
-                            f"pollution: {bad[:5]}", fixable=True, before=bad))
+        issues.append(
+            Issue(
+                table,
+                partition,
+                "extra_columns",
+                "medium",
+                f"pollution: {bad[:5]}",
+                fixable=True,
+                before=bad,
+            )
+        )
 
 
-def _check_renames(issues: list[Issue], table: str, partition: str,
-                   cols: set[str], schema_def: dict[str, str]) -> dict[str, str]:
+def _check_renames(
+    issues: list[Issue],
+    table: str,
+    partition: str,
+    cols: set[str],
+    schema_def: dict[str, str],
+) -> dict[str, str]:
     renames: dict[str, str] = {}
     for col in cols:
         t = _RENAME_HINTS.get(col)
         if t and t in schema_def:
             renames[col] = t
     if renames:
-        issues.append(Issue(table, partition, "column_rename", "high",
-                            f"rename {len(renames)}: {dict(list(renames.items())[:3])}",
-                            fixable=True, before=renames))
+        issues.append(
+            Issue(
+                table,
+                partition,
+                "column_rename",
+                "high",
+                f"rename {len(renames)}: {dict(list(renames.items())[:3])}",
+                fixable=True,
+                before=renames,
+            )
+        )
     return renames
 
 
-def _check_date_type(issues: list[Issue], table: str, partition: str,
-                     pf: pq.ParquetFile, schema_def: dict[str, str]) -> None:
+def _check_date_type(
+    issues: list[Issue],
+    table: str,
+    partition: str,
+    pf: pq.ParquetFile,
+    schema_def: dict[str, str],
+) -> None:
     drift: list[tuple[str, str]] = []
     for col in schema_def:
         if schema_def[col] != "date" or col not in pf.schema_arrow.names:
@@ -105,64 +169,136 @@ def _check_date_type(issues: list[Issue], table: str, partition: str,
         if "timestamp" in t:
             drift.append((col, t))
     if drift:
-        issues.append(Issue(table, partition, "date_type", "medium",
-                            f"{len(drift)} cols timestamp→date32: {drift[:2]}",
-                            fixable=True, before=drift))
+        issues.append(
+            Issue(
+                table,
+                partition,
+                "date_type",
+                "medium",
+                f"{len(drift)} cols timestamp→date32: {drift[:2]}",
+                fixable=True,
+                before=drift,
+            )
+        )
 
 
-def _check_source(cols: set[str], schema_def: dict[str, str],
-                  issues: list[Issue], table: str, partition: str) -> None:
+def _check_source(
+    cols: set[str],
+    schema_def: dict[str, str],
+    issues: list[Issue],
+    table: str,
+    partition: str,
+) -> None:
     if "_source" in cols and "_source" not in schema_def:
-        issues.append(Issue(table, partition, "_source_pollution", "low",
-                            "pollution column", fixable=True, before=["_source"]))
+        issues.append(
+            Issue(
+                table,
+                partition,
+                "_source_pollution",
+                "low",
+                "pollution column",
+                fixable=True,
+                before=["_source"],
+            )
+        )
 
 
-def _check_symbol(issues: list[Issue], table: str, partition: str, df: pd.DataFrame) -> None:
-    if "symbol" not in df.columns: return
+def _check_symbol(
+    issues: list[Issue], table: str, partition: str, df: pd.DataFrame
+) -> None:
+    if "symbol" not in df.columns:
+        return
     bad: list[str] = []
     for s in df["symbol"].dropna().astype(str).unique():
         try:
             n = _norm_symbol(s)
-            if n != s and len(bad) < 5: bad.append(s)
+            if n != s and len(bad) < 5:
+                bad.append(s)
         except (ValueError, TypeError):
-            if len(bad) < 5: bad.append(s)
+            if len(bad) < 5:
+                bad.append(s)
     if bad:
-        issues.append(Issue(table, partition, "symbol_format", "high",
-                            f"{len(bad)} unnormalised: {bad}",
-                            fixable=True, before=bad))
+        issues.append(
+            Issue(
+                table,
+                partition,
+                "symbol_format",
+                "high",
+                f"{len(bad)} unnormalised: {bad}",
+                fixable=True,
+                before=bad,
+            )
+        )
 
 
-def _check_stale(issues: list[Issue], table: str, partition: str,
-                 freq: str, today: datetime) -> None:
+def _check_stale(
+    issues: list[Issue], table: str, partition: str, freq: str, today: datetime
+) -> None:
     try:
         lag = (today - datetime.strptime(partition, "%Y-%m-%d")).days
-    except ValueError: return
+    except ValueError:
+        return
     thresh = 30 if freq == "daily" else 90
     if lag > thresh:
-        issues.append(Issue(table, partition, "stale_data", "medium",
-                            f"latest partition {lag}d old (> {thresh}d)", fixable=False))
+        issues.append(
+            Issue(
+                table,
+                partition,
+                "stale_data",
+                "medium",
+                f"latest partition {lag}d old (> {thresh}d)",
+                fixable=False,
+            )
+        )
 
 
 def _check_empty(issues: list[Issue], table: str, partition: str, rows: int) -> None:
     if rows == 0:
-        issues.append(Issue(table, partition, "empty_partition", "low",
-                            "0 rows", fixable=False))
+        issues.append(
+            Issue(table, partition, "empty_partition", "low", "0 rows", fixable=False)
+        )
 
 
 # ======================================================================
 # Partition audit
 # ======================================================================
 
-def audit_partition(table: str, meta: Any, partition: str,
-                    ppath: Path, today: datetime,
-                    is_first: bool, is_latest: bool) -> list[Issue]:
+
+def audit_partition(
+    table: str,
+    meta: Any,
+    partition: str,
+    ppath: Path,
+    today: datetime,
+    is_first: bool,
+    is_latest: bool,
+) -> list[Issue]:
     issues: list[Issue] = []
     if not ppath.exists():
-        issues.append(Issue(table, partition, "missing_file", "high", "file not found", fixable=False))
+        issues.append(
+            Issue(
+                table,
+                partition,
+                "missing_file",
+                "high",
+                "file not found",
+                fixable=False,
+            )
+        )
         return issues
-    try: pf = pq.ParquetFile(ppath)
+    try:
+        pf = pq.ParquetFile(ppath)
     except Exception as exc:
-        issues.append(Issue(table, partition, "unreadable", "high", f"cannot read: {exc}", fixable=False))
+        issues.append(
+            Issue(
+                table,
+                partition,
+                "unreadable",
+                "high",
+                f"cannot read: {exc}",
+                fixable=False,
+            )
+        )
         return issues
 
     cols = set(pf.schema_arrow.names)
@@ -174,12 +310,14 @@ def audit_partition(table: str, meta: Any, partition: str,
     _check_renames(issues, table, partition, cols, sd)
     _check_date_type(issues, table, partition, pf, sd)
     _check_source(cols, sd, issues, table, partition)
-    if is_latest: _check_stale(issues, table, partition, meta.frequency, today)
+    if is_latest:
+        _check_stale(issues, table, partition, meta.frequency, today)
     if is_first and rows > 0:
         try:
             df = pf.read(columns=None).to_pandas().head(5000)
             _check_symbol(issues, table, partition, df)
-        except Exception: pass
+        except Exception:
+            pass
     return issues
 
 
@@ -187,72 +325,161 @@ def audit_partition(table: str, meta: Any, partition: str,
 # Fix partition
 # ======================================================================
 
-def fix_partition(issues: list[Issue], table: str, partition: str,
-                  ppath: Path, audit_log: list[dict[str, Any]]) -> int:
-    if not ppath.exists(): return 0
-    try: df = pd.read_parquet(ppath)
-    except Exception: return 0
-    if df.empty: return 0
 
-    fixes = 0; ts = datetime.now().isoformat()
+def fix_partition(
+    issues: list[Issue],
+    table: str,
+    partition: str,
+    ppath: Path,
+    audit_log: list[dict[str, Any]],
+) -> int:
+    if not ppath.exists():
+        return 0
+    try:
+        df = pd.read_parquet(ppath)
+    except Exception:
+        return 0
+    if df.empty:
+        return 0
+
+    fixes = 0
+    ts = datetime.now().isoformat()
 
     # rename
     renames: dict[str, str] = {}
     for i in issues:
-        if i.check == "column_rename" and not i.fix_applied and isinstance(i.before, dict):
+        if (
+            i.check == "column_rename"
+            and not i.fix_applied
+            and isinstance(i.before, dict)
+        ):
             renames.update(i.before)
     if renames:
         df = df.rename(columns=renames)
-        audit_log.append(dict(table=table, partition=partition, fix_type="column_rename",
-                              before=list(renames.keys()), after=list(renames.values()),
-                              timestamp=ts, path=str(ppath))); fixes += 1
+        audit_log.append(
+            {
+                "table": table,
+                "partition": partition,
+                "fix_type": "column_rename",
+                "before": list(renames.keys()),
+                "after": list(renames.values()),
+                "timestamp": ts,
+                "path": str(ppath),
+            }
+        )
+        fixes += 1
 
     # symbol
-    if any(i.check == "symbol_format" and not i.fix_applied for i in issues) and "symbol" in df.columns:
-        df["symbol"] = df["symbol"].map(lambda s: _norm_symbol(s) if isinstance(s, str) and s.strip() else s)
-        audit_log.append(dict(table=table, partition=partition, fix_type="symbol_normalize",
-                              before="raw", after="normalized", timestamp=ts, path=str(ppath))); fixes += 1
+    if (
+        any(i.check == "symbol_format" and not i.fix_applied for i in issues)
+        and "symbol" in df.columns
+    ):
+        df["symbol"] = df["symbol"].map(
+            lambda s: _norm_symbol(s) if isinstance(s, str) and s.strip() else s
+        )
+        audit_log.append(
+            {
+                "table": table,
+                "partition": partition,
+                "fix_type": "symbol_normalize",
+                "before": "raw",
+                "after": "normalized",
+                "timestamp": ts,
+                "path": str(ppath),
+            }
+        )
+        fixes += 1
 
     # date32
     if any(i.check == "date_type" and not i.fix_applied for i in issues):
         for c in ("date", "trade_date"):
             if c in df.columns and pd.api.types.is_datetime64_any_dtype(df[c]):
-                df[c] = df[c].dt.date; fixes += 1
-        if fixes: audit_log.append(dict(table=table, partition=partition, fix_type="date_to_date32",
-                                        before="timestamp", after="date32", timestamp=ts, path=str(ppath)))
+                df[c] = df[c].dt.date
+                fixes += 1
+        if fixes:
+            audit_log.append(
+                {
+                    "table": table,
+                    "partition": partition,
+                    "fix_type": "date_to_date32",
+                    "before": "timestamp",
+                    "after": "date32",
+                    "timestamp": ts,
+                    "path": str(ppath),
+                }
+            )
 
     # drop pollution
-    if any(i.check in ("_source_pollution", "extra_columns") and not i.fix_applied for i in issues):
-        drop = [c for c in df.columns if c == "_source" or c.endswith(("_new", "_x", "_y"))]
+    if any(
+        i.check in ("_source_pollution", "extra_columns") and not i.fix_applied
+        for i in issues
+    ):
+        drop = [
+            c for c in df.columns if c == "_source" or c.endswith(("_new", "_x", "_y"))
+        ]
         if drop:
             df = df.drop(columns=drop)
-            audit_log.append(dict(table=table, partition=partition, fix_type="drop_pollution",
-                                  before=drop, after="[removed]", timestamp=ts, path=str(ppath))); fixes += 1
+            audit_log.append(
+                {
+                    "table": table,
+                    "partition": partition,
+                    "fix_type": "drop_pollution",
+                    "before": drop,
+                    "after": "[removed]",
+                    "timestamp": ts,
+                    "path": str(ppath),
+                }
+            )
+            fixes += 1
 
     # add missing cols
     missing = set()
     for i in issues:
-        if i.check == "missing_columns" and not i.fix_applied and isinstance(i.before, list):
+        if (
+            i.check == "missing_columns"
+            and not i.fix_applied
+            and isinstance(i.before, list)
+        ):
             missing.update(i.before)
     if missing:
         sd = TABLES.get(table).schema
         add = [c for c in sd if c not in df.columns]
-        for c in add: df[c] = pd.NA
-        if add: audit_log.append(dict(table=table, partition=partition, fix_type="add_missing_columns",
-                                       before="[missing]", after=add, timestamp=ts, path=str(ppath))); fixes += 1
+        for c in add:
+            df[c] = pd.NA
+        if add:
+            audit_log.append(
+                {
+                    "table": table,
+                    "partition": partition,
+                    "fix_type": "add_missing_columns",
+                    "before": "[missing]",
+                    "after": add,
+                    "timestamp": ts,
+                    "path": str(ppath),
+                }
+            )
+            fixes += 1
 
-    if fixes == 0: return 0
+    if fixes == 0:
+        return 0
     tmp = ppath.with_suffix(ppath.suffix + ".tmp." + uuid.uuid4().hex[:8])
     try:
         df.to_parquet(tmp, index=False, compression="snappy")
         os.replace(tmp, ppath)
     except Exception:
-        if tmp.exists(): tmp.unlink()
+        if tmp.exists():
+            tmp.unlink()
         raise
 
     for i in issues:
-        if i.check in ("column_rename", "symbol_format", "_source_pollution",
-                       "extra_columns", "missing_columns", "date_type"):
+        if i.check in (
+            "column_rename",
+            "symbol_format",
+            "_source_pollution",
+            "extra_columns",
+            "missing_columns",
+            "date_type",
+        ):
             i.fix_applied = True
     return fixes
 
@@ -263,47 +490,79 @@ def fix_partition(issues: list[Issue], table: str, partition: str,
 
 DEFAULT_SAMPLE_LIMIT = 50
 
+
 def _even_sample(total: int, n: int) -> list[int]:
-    if n >= total: return list(range(total))
-    if n <= 0: return []
+    if n >= total:
+        return list(range(total))
+    if n <= 0:
+        return []
     return sorted({round(i * (total - 1) / (n - 1)) for i in range(n)})
 
-def audit_tables(table_names: list[str], *, do_fix: bool = False,
-                 sample_limit: int = DEFAULT_SAMPLE_LIMIT) -> tuple[list[TableAudit], list[dict[str, Any]]]:
-    today = datetime.now(); audit_log: list[dict[str, Any]] = []; audits: list[TableAudit] = []
+
+def audit_tables(
+    table_names: list[str],
+    *,
+    do_fix: bool = False,
+    sample_limit: int = DEFAULT_SAMPLE_LIMIT,
+) -> tuple[list[TableAudit], list[dict[str, Any]]]:
+    today = datetime.now()
+    audit_log: list[dict[str, Any]] = []
+    audits: list[TableAudit] = []
     store = _get_store()
     for tbl in table_names:
         meta = TABLES.get_or_none(tbl)
         if meta is None:
-            audits.append(TableAudit(table=tbl, skipped=True, skip_reason="unknown_table")); continue
+            audits.append(
+                TableAudit(table=tbl, skipped=True, skip_reason="unknown_table")
+            )
+            continue
         audit = TableAudit(table=tbl)
-        pv_list = store._partition.list_all_partitions(tbl, meta.storage_layer, meta.partition_by)
+        pv_list = store._partition.list_all_partitions(
+            tbl, meta.storage_layer, meta.partition_by
+        )
         if not pv_list:
-            audit.skipped = True; audit.skip_reason = "no_partitions"
-            audits.append(audit); continue
+            audit.skipped = True
+            audit.skip_reason = "no_partitions"
+            audits.append(audit)
+            continue
         audit.partitions_scanned = len(pv_list)
         indices = _even_sample(len(pv_list), min(sample_limit, len(pv_list)))
         for idx, pv_idx in enumerate(indices):
             pv = pv_list[pv_idx]
-            files = store._partition.list_partition_files(tbl, meta.storage_layer, meta.partition_by, pv)
-            if not files: continue
-            pp = Path(files[0]); is_first = idx == 0; is_latest = idx == len(indices) - 1
-            audit.issues.extend(audit_partition(tbl, meta, pv, pp, today, is_first, is_latest))
+            files = store._partition.list_partition_files(
+                tbl, meta.storage_layer, meta.partition_by, pv
+            )
+            if not files:
+                continue
+            pp = Path(files[0])
+            is_first = idx == 0
+            is_latest = idx == len(indices) - 1
+            audit.issues.extend(
+                audit_partition(tbl, meta, pv, pp, today, is_first, is_latest)
+            )
         if do_fix:
             by_part: dict[str, list[Issue]] = {}
             for i in audit.issues:
-                if i.fixable: by_part.setdefault(i.partition, []).append(i)
+                if i.fixable:
+                    by_part.setdefault(i.partition, []).append(i)
             for pv, pissues in by_part.items():
-                files = store._partition.list_partition_files(tbl, meta.storage_layer, meta.partition_by, pv)
-                if files: fix_partition(pissues, tbl, pv, Path(files[0]), audit_log)
+                files = store._partition.list_partition_files(
+                    tbl, meta.storage_layer, meta.partition_by, pv
+                )
+                if files:
+                    fix_partition(pissues, tbl, pv, Path(files[0]), audit_log)
         audits.append(audit)
     return audits, audit_log
 
+
 _store: Any = None
+
+
 def _get_store():
     global _store
     if _store is None:
         from analysis_v2.core.store.manager import StoreManager
+
         _store = StoreManager(MARKET_DATA_DIR, table_registry=TABLES)
     return _store
 
@@ -312,8 +571,15 @@ def _get_store():
 # Reporting
 # ======================================================================
 
-def write_report(audits: list[TableAudit], path: Path, *, today_str: str,
-                 total_registered: int, did_fix: bool) -> None:
+
+def write_report(
+    audits: list[TableAudit],
+    path: Path,
+    *,
+    today_str: str,
+    total_registered: int,
+    did_fix: bool,
+) -> None:
     lines = [
         "# Data Audit Report",
         f"- Date: {today_str}",
@@ -325,41 +591,68 @@ def write_report(audits: list[TableAudit], path: Path, *, today_str: str,
         "|---|---|---|---|---|",
     ]
     for a in audits:
-        ni = len(a.issues); nf = sum(1 for i in a.issues if i.fix_applied)
-        if a.skipped: lines.append(f"| {a.table} | — | — | — | SKIP ({a.skip_reason}) |")
-        else: lines.append(f"| {a.table} | {a.partitions_scanned} | {ni} | {nf} | {a.status} |")
-    lines.append(""); lines.append("## Detailed Findings")
+        ni = len(a.issues)
+        nf = sum(1 for i in a.issues if i.fix_applied)
+        if a.skipped:
+            lines.append(f"| {a.table} | — | — | — | SKIP ({a.skip_reason}) |")
+        else:
+            lines.append(
+                f"| {a.table} | {a.partitions_scanned} | {ni} | {nf} | {a.status} |"
+            )
+    lines.append("")
+    lines.append("## Detailed Findings")
     for a in audits:
-        if a.skipped or not a.issues: continue
+        if a.skipped or not a.issues:
+            continue
         lines.append(f"### {a.table}")
         lines.append(f"- Partitions scanned: {a.partitions_scanned}")
         by_check: dict[str, list[Issue]] = {}
-        for i in a.issues: by_check.setdefault(i.check, []).append(i)
+        for i in a.issues:
+            by_check.setdefault(i.check, []).append(i)
         for ck, ilist in by_check.items():
             s = ilist[0]
-            lines.append(f"- **{ck}** ({s.severity}): {len(ilist)} [partition={s.partition}] — {s.detail}")
+            lines.append(
+                f"- **{ck}** ({s.severity}): {len(ilist)} [partition={s.partition}] — {s.detail}"
+            )
         lines.append("")
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def write_audit_log(audits: list[TableAudit], audit_log: list[dict[str, Any]],
-                    log_path: Path, *, dry_run: bool) -> None:
+def write_audit_log(
+    audits: list[TableAudit],
+    audit_log: list[dict[str, Any]],
+    log_path: Path,
+    *,
+    dry_run: bool,
+) -> None:
     """把本次 audit 的 issues + fix 记录追加写入 jsonl 日志。"""
     entries: list[dict[str, Any]] = []
     for a in audits:
         for i in a.issues:
-            entries.append(dict(table=i.table, partition=i.partition, check=i.check,
-                                severity=i.severity, detail=i.detail, fixable=i.fixable,
-                                fix_applied=i.fix_applied, dry_run=dry_run,
-                                timestamp=datetime.now().isoformat()))
+            entries.append(
+                {
+                    "table": i.table,
+                    "partition": i.partition,
+                    "check": i.check,
+                    "severity": i.severity,
+                    "detail": i.detail,
+                    "fixable": i.fixable,
+                    "fix_applied": i.fix_applied,
+                    "dry_run": dry_run,
+                    "timestamp": datetime.now().isoformat(),
+                }
+            )
     entries.extend(audit_log)
     with open(log_path, "w", encoding="utf-8") as f:
-        f.writelines(json.dumps(e, ensure_ascii=False, default=str) + "\n" for e in entries)
+        f.writelines(
+            json.dumps(e, ensure_ascii=False, default=str) + "\n" for e in entries
+        )
 
 
 # ======================================================================
 # Weekly gap report
 # ======================================================================
+
 
 def _parse_iso(ts: str) -> datetime | None:
     """解析 ISO 字符串为 aware datetime；失败或空时返回 None。"""
@@ -490,9 +783,13 @@ def _format_weekly_report(
     if missing_daily or missing_event:
         lines.append("## Missing Sync Dates (weekdays expected)")
         if missing_daily:
-            lines.append(f"- daily: {', '.join(missing_daily) if missing_daily else '—'}")
+            lines.append(
+                f"- daily: {', '.join(missing_daily) if missing_daily else '—'}"
+            )
         if missing_event:
-            lines.append(f"- event: {', '.join(missing_event) if missing_event else '—'}")
+            lines.append(
+                f"- event: {', '.join(missing_event) if missing_event else '—'}"
+            )
         lines.append("")
 
     failed_runs = [m for m in manifests if m.get("exit_code", 0) != 0]
@@ -547,7 +844,9 @@ def build_weekly_gap_report(now: datetime | None = None) -> WeeklyGapReport:
     for m in manifests:
         by_plan.setdefault(m.get("plan", "unknown"), []).append(m)
 
-    missing_daily, missing_event = _compute_missing_sync_dates(manifests, week_ago, today)
+    missing_daily, missing_event = _compute_missing_sync_dates(
+        manifests, week_ago, today
+    )
 
     by_check: dict[str, list[dict[str, Any]]] = {}
     for e in audit_entries:

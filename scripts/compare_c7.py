@@ -166,7 +166,12 @@ def find_available_factors(
             panel = cache.get(name, start, end)
             if not panel.empty:
                 available[name] = panel
-                logger.info("  Loaded factor '%s': %d dates, %d stocks", name, len(panel), len(panel.columns))
+                logger.info(
+                    "  Loaded factor '%s': %d dates, %d stocks",
+                    name,
+                    len(panel),
+                    len(panel.columns),
+                )
             else:
                 logger.warning("  Factor '%s' is empty", name)
         except Exception as e:
@@ -191,15 +196,23 @@ def main():
         logger.error("Failed to load close prices")
         return
 
-    logger.info("Close panel: %d dates x %d stocks", len(close_panel), len(close_panel.columns))
+    logger.info(
+        "Close panel: %d dates x %d stocks", len(close_panel), len(close_panel.columns)
+    )
 
     # 2. Load returns
     returns_panel = cache.daily_returns("2018-01-01", "2026-07-01")
-    logger.info("Returns panel: %d dates x %d stocks", len(returns_panel), len(returns_panel.columns)) if not returns_panel.empty else None
+    logger.info(
+        "Returns panel: %d dates x %d stocks",
+        len(returns_panel),
+        len(returns_panel.columns),
+    ) if not returns_panel.empty else None
 
     # 3. Load index data for regime detection
     index_close = load_index_data(cache)
-    logger.info("Index data: %d records", len(index_close)) if not index_close.empty else None
+    logger.info(
+        "Index data: %d records", len(index_close)
+    ) if not index_close.empty else None
 
     # 4. Load all necessary factors
     all_needed_factors = set()
@@ -216,7 +229,9 @@ def main():
     all_needed_factors.update(ALPHA_FACTORS)
 
     logger.info("Loading %d unique factors...", len(all_needed_factors))
-    factor_panels = find_available_factors(cache, list(all_needed_factors), "2018-01-01", "2026-07-01")
+    factor_panels = find_available_factors(
+        cache, list(all_needed_factors), "2018-01-01", "2026-07-01"
+    )
     logger.info("Loaded %d/%d factors", len(factor_panels), len(all_needed_factors))
 
     # 5. For each period + rebalance, run all strategies
@@ -228,7 +243,11 @@ def main():
         logger.info("%s", "=" * 60)
 
         c_slice = close_panel.loc[pstart:pend] if pstart and pend else close_panel
-        r_slice = returns_panel.loc[pstart:pend] if not returns_panel.empty and pstart and pend else returns_panel
+        r_slice = (
+            returns_panel.loc[pstart:pend]
+            if not returns_panel.empty and pstart and pend
+            else returns_panel
+        )
 
         for rfreq in REBALANCE_FREQS:
             logger.info("  Rebalance: %s", rfreq)
@@ -241,7 +260,15 @@ def main():
                     # Volume filter - use reverse volume ranking
                     if "volume" in factor_panels:
                         vf = safe_rank(-factor_panels["volume"])  # low volume = good
-                        result = run_bt(c_slice, vf.loc[c_slice.index].reindex(columns=c_slice.columns, method="ffill"), top_k=30, rebalance=rfreq, cost_bp=0.8)
+                        result = run_bt(
+                            c_slice,
+                            vf.loc[c_slice.index].reindex(
+                                columns=c_slice.columns, method="ffill"
+                            ),
+                            top_k=30,
+                            rebalance=rfreq,
+                            cost_bp=0.8,
+                        )
                     else:
                         result = run_benchmark(c_slice, pstart, pend, rfreq)
                 else:
@@ -249,23 +276,32 @@ def main():
                     try:
                         weights = get_weights(sname)
                         # Filter to only available factors
-                        avail_weights = {k: v for k, v in weights.items() if k in factor_panels}
+                        avail_weights = {
+                            k: v for k, v in weights.items() if k in factor_panels
+                        }
                         if not avail_weights:
-                            logger.warning("    No factors available for %s, skipping", sname)
+                            logger.warning(
+                                "    No factors available for %s, skipping", sname
+                            )
                             continue
                         # Normalize weights
                         total_w = sum(avail_weights.values())
-                        avail_weights = {k: v / total_w for k, v in avail_weights.items()}
+                        avail_weights = {
+                            k: v / total_w for k, v in avail_weights.items()
+                        }
 
                         comp = build_composite(factor_panels, avail_weights, c_slice)
-                        result = run_bt(c_slice, comp, top_k=30, rebalance=rfreq, cost_bp=0.8)
+                        result = run_bt(
+                            c_slice, comp, top_k=30, rebalance=rfreq, cost_bp=0.8
+                        )
                     except Exception as e:
                         logger.warning("    Error for %s: %s", sname, e)
                         continue
 
                 key = (plabel, rfreq, sname)
                 all_results[key] = result
-                logger.info("    %s: ret=%+.2f%% shr=%.2f mdd=%.1f%%",
+                logger.info(
+                    "    %s: ret=%+.2f%% shr=%.2f mdd=%.1f%%",
                     sdisplay,
                     result.total_return * 100,
                     result.sharpe_ratio,
@@ -287,7 +323,11 @@ def main():
 
                 # For each rebalance window, detect regime at the latest index point
                 regime_detected, regime_detail = c7.detect_regime(index_close)
-                logger.info("    Regime: %s (%s)", regime_detected, regime_detail.get("description", ""))
+                logger.info(
+                    "    Regime: %s (%s)",
+                    regime_detected,
+                    regime_detail.get("description", ""),
+                )
 
                 # Build composite score
                 result_dict = c7.run(
@@ -303,11 +343,14 @@ def main():
                     continue
 
                 # Backtest
-                result = run_bt(c_slice, composite, top_k=30, rebalance=rfreq, cost_bp=0.8)
+                result = run_bt(
+                    c_slice, composite, top_k=30, rebalance=rfreq, cost_bp=0.8
+                )
 
                 key = (plabel, rfreq, c7_name)
                 all_results[key] = result
-                logger.info("    [C7] %s: regime=%s ret=%+.2f%% shr=%.2f mdd=%.1f%% weights=%s",
+                logger.info(
+                    "    [C7] %s: regime=%s ret=%+.2f%% shr=%.2f mdd=%.1f%% weights=%s",
                     c7_display,
                     regime_detected,
                     result.total_return * 100,
@@ -361,7 +404,11 @@ def generate_report(results: dict):
                 "C7_Prior": "Regime state-dependent factor (pure prior, no IC blending)",
             }.get(sname, "C7 variant")
         elif sname in ALL_STRATEGIES:
-            desc = getattr(ALL_STRATEGIES.get(sname), "description", "").split("\\n")[0] if ALL_STRATEGIES.get(sname) else ""
+            desc = (
+                getattr(ALL_STRATEGIES.get(sname), "description", "").split("\\n")[0]
+                if ALL_STRATEGIES.get(sname)
+                else ""
+            )
             desc = desc[:100] if desc else ""
         else:
             desc = ""
@@ -392,7 +439,11 @@ def generate_report(results: dict):
                 header += f" {p:>16s} |"
             header += f" {'Mean':>10s} |"
             lines.append(header)
-            lines.append(f"|{':-':-^31s}|" + "|".join(f"{':-':-^18s}" for _ in periods) + f"|{':-':-^12s}|")
+            lines.append(
+                f"|{':-':-^31s}|"
+                + "|".join(f"{':-':-^18s}" for _ in periods)
+                + f"|{':-':-^12s}|"
+            )
 
             for sname in sorted(strategies_seen):
                 display = display_map.get(sname, sname)
@@ -428,10 +479,18 @@ def generate_report(results: dict):
     lines.append("")
     lines.append("## Key Insights")
     lines.append("")
-    lines.append("1. **Regime detection** adds value when factor weights shift between QUIET_UP (pro-momentum) and HIGH_VOL/BEAR (defensive).")
-    lines.append("2. **AlphaForge dynamic weights** should outperform pure prior by adapting IC-driven shifts.")
-    lines.append("3. **C7 vs C6**: Same 5 alpha families, but C7 adjusts weights by regime vs C6's fixed equal-weight.")
-    lines.append("4. **C7 vs C5**: C5 uses 4-state market_state.py classification; C7 uses cleaner 2D vol+trend detection from index data.")
+    lines.append(
+        "1. **Regime detection** adds value when factor weights shift between QUIET_UP (pro-momentum) and HIGH_VOL/BEAR (defensive)."
+    )
+    lines.append(
+        "2. **AlphaForge dynamic weights** should outperform pure prior by adapting IC-driven shifts."
+    )
+    lines.append(
+        "3. **C7 vs C6**: Same 5 alpha families, but C7 adjusts weights by regime vs C6's fixed equal-weight."
+    )
+    lines.append(
+        "4. **C7 vs C5**: C5 uses 4-state market_state.py classification; C7 uses cleaner 2D vol+trend detection from index data."
+    )
     lines.append("")
 
     report_path.write_text("\n".join(lines))

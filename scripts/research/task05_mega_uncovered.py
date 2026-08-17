@@ -52,10 +52,12 @@ OUTPUT_DIR = ROOT / "data_cache/temp/research/task05_mega_uncovered"
 
 # ── 1. 行情加载 ────────────────────────────────────────────────
 
+
 def load_market(cache: FactorCache) -> dict[str, pd.DataFrame]:
     ohlcv = cache.load_market_panel(START, END)
     if not ohlcv or "close" not in ohlcv:
-        raise RuntimeError("No market data")
+        msg = "No market data"
+        raise RuntimeError(msg)
     close = ohlcv["close"]
     volume = ohlcv["volume"]
     amount = ohlcv.get("amount", volume)
@@ -63,14 +65,22 @@ def load_market(cache: FactorCache) -> dict[str, pd.DataFrame]:
     fwd_ret = returns.shift(-1)
     adv20 = volume.rolling(20, min_periods=5).mean()
     print(f"  [行情] {close.shape[1]} stocks, {len(close)} dates", file=sys.stderr)
-    return {"close": close, "volume": volume, "amount": amount,
-            "returns": returns, "fwd_ret": fwd_ret, "adv20": adv20}
+    return {
+        "close": close,
+        "volume": volume,
+        "amount": amount,
+        "returns": returns,
+        "fwd_ret": fwd_ret,
+        "adv20": adv20,
+    }
 
 
 # ── 2. 因子加载与构造 ──────────────────────────────────────────
 
-def safe_get(cache: FactorCache, name: str, start: str, end: str,
-             ffill_days: int = 0) -> pd.DataFrame:
+
+def safe_get(
+    cache: FactorCache, name: str, start: str, end: str, ffill_days: int = 0
+) -> pd.DataFrame:
     try:
         p = cache.get(name, start, end)
         if p is not None and not p.empty and p.notna().sum().sum() > 0:
@@ -93,11 +103,18 @@ def rank_standardize(panel: pd.DataFrame) -> pd.DataFrame:
 
 # ── 3. 策略定义 ────────────────────────────────────────────────
 
+
 def build_c7(
-    cache: FactorCache, market: dict[str, pd.DataFrame],
+    cache: FactorCache,
+    market: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
     """C7_RegimeAdaptiveAlpha: 4 family factors + c7_reversal, regime-prior → AlphaForge."""
-    names = ["corr_c10_amt20", "dim_quality", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr"]
+    names = [
+        "corr_c10_amt20",
+        "dim_quality",
+        "val_pb_amt_corr",
+        "xa_qvix500_mom10_amt_corr",
+    ]
     panels: dict[str, pd.DataFrame] = {}
     for n in names:
         p = safe_get(cache, n, START, END, ffill_days=5)
@@ -118,7 +135,9 @@ def build_c7(
 
     # Build date range
     all_dates = sorted(set.intersection(*[set(p.index) for p in panels.values()]))
-    composite = pd.DataFrame(index=all_dates, columns=panels[names[0]].columns, dtype=float)
+    composite = pd.DataFrame(
+        index=all_dates, columns=panels[names[0]].columns, dtype=float
+    )
 
     # Compute regime per date (rolling window)
     close_series = close.mean(axis=1)
@@ -127,14 +146,38 @@ def build_c7(
     er_20 = pd.Series(index=close_series.index, dtype=float)
     for i in range(20, len(close_series)):
         ret = close_series.iloc[i] / close_series.iloc[i - 20] - 1
-        movement = (close_series.iloc[i - 20:i + 1].pct_change().abs().sum())
+        movement = close_series.iloc[i - 20 : i + 1].pct_change().abs().sum()
         er_20.iloc[i] = abs(ret) / movement if movement > 0 else 0
 
     priors = {
-        "QUIET_UP":    {"corr_c10_amt20": 0.20, "dim_quality": 0.15, "val_pb_amt_corr": 0.25, "xa_qvix500_mom10_amt_corr": 0.30, "c7_reversal": 0.10},
-        "QUIET_NORMAL": {"corr_c10_amt20": 0.20, "dim_quality": 0.20, "val_pb_amt_corr": 0.20, "xa_qvix500_mom10_amt_corr": 0.20, "c7_reversal": 0.20},
-        "HIGH_VOL":    {"corr_c10_amt20": 0.30, "dim_quality": 0.30, "val_pb_amt_corr": 0.20, "xa_qvix500_mom10_amt_corr": 0.10, "c7_reversal": 0.10},
-        "BEAR":        {"corr_c10_amt20": 0.35, "dim_quality": 0.35, "val_pb_amt_corr": 0.10, "xa_qvix500_mom10_amt_corr": 0.05, "c7_reversal": 0.15},
+        "QUIET_UP": {
+            "corr_c10_amt20": 0.20,
+            "dim_quality": 0.15,
+            "val_pb_amt_corr": 0.25,
+            "xa_qvix500_mom10_amt_corr": 0.30,
+            "c7_reversal": 0.10,
+        },
+        "QUIET_NORMAL": {
+            "corr_c10_amt20": 0.20,
+            "dim_quality": 0.20,
+            "val_pb_amt_corr": 0.20,
+            "xa_qvix500_mom10_amt_corr": 0.20,
+            "c7_reversal": 0.20,
+        },
+        "HIGH_VOL": {
+            "corr_c10_amt20": 0.30,
+            "dim_quality": 0.30,
+            "val_pb_amt_corr": 0.20,
+            "xa_qvix500_mom10_amt_corr": 0.10,
+            "c7_reversal": 0.10,
+        },
+        "BEAR": {
+            "corr_c10_amt20": 0.35,
+            "dim_quality": 0.35,
+            "val_pb_amt_corr": 0.10,
+            "xa_qvix500_mom10_amt_corr": 0.05,
+            "c7_reversal": 0.15,
+        },
     }
     all_factor_names = list(priors["QUIET_UP"].keys())
     fwd_ret = market["fwd_ret"]
@@ -153,7 +196,10 @@ def build_c7(
             regime = "QUIET_NORMAL"
         elif not pd.isna(v) and v > vol_5yr_80pct * 0.8:
             regime = "HIGH_VOL"
-        elif e > 0.5 and (ret_20d / close_series.iloc[0] if close_series.iloc[0] > 0 else 0) > 0:
+        elif (
+            e > 0.5
+            and (ret_20d / close_series.iloc[0] if close_series.iloc[0] > 0 else 0) > 0
+        ):
             regime = "QUIET_UP"
         elif e > 0.5:
             regime = "BEAR"
@@ -174,15 +220,20 @@ def build_c7(
             try:
                 dt_idx = fpanel.index.get_loc(dt)
                 start_idx = max(0, dt_idx - 60)
-                window = fpanel.iloc[start_idx:dt_idx + 1]
+                window = fpanel.iloc[start_idx : dt_idx + 1]
                 r_window = fwd_ret.reindex(index=window.index, columns=window.columns)
-                common_s = window.columns.intersection(r_window.columns) if r_window is not None else []
+                common_s = (
+                    window.columns.intersection(r_window.columns)
+                    if r_window is not None
+                    else []
+                )
                 if len(common_s) < 50 or len(window) < 10:
                     ic_weights[fn] = prior[fn]
                     continue
                 w = window.loc[:, common_s]
                 rw = r_window.loc[:, common_s]
                 from scipy.stats import spearmanr
+
                 ics = []
                 for d in window.index:
                     x = w.loc[d].dropna()
@@ -217,10 +268,16 @@ def build_c7(
 
 
 def build_p6v2(
-    cache: FactorCache, market: dict[str, pd.DataFrame],
+    cache: FactorCache,
+    market: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
     """P6v2: 4 prod factors + breadth gating (HS300 MA20 breadth)."""
-    p6_factors = ["prod_low_close_var", "prod_low_volume_var", "prod_low_turnover_20d", "prod_close_rank_std"]
+    p6_factors = [
+        "prod_low_close_var",
+        "prod_low_volume_var",
+        "prod_low_turnover_20d",
+        "prod_close_rank_std",
+    ]
     p6_weights = [0.30, 0.25, 0.25, 0.20]
 
     panels: list[pd.DataFrame] = []
@@ -238,12 +295,18 @@ def build_p6v2(
     if hs300.empty:
         hs300 = close
     # Use SHSE.000300 if available
-    hs300_cons = [c for c in close.columns if c.startswith("000300") or c.startswith("SHSE.000300")]
+    hs300_cons = [
+        c
+        for c in close.columns
+        if c.startswith("000300") or c.startswith("SHSE.000300")
+    ]
     if not hs300_cons:
         # Approximation: use daily breadth of all stocks vs MA20
         hs300_close = close
     else:
-        hs300_close = close[hs300_cons[0]] if len(hs300_cons) == 1 else close[hs300_cons]
+        hs300_close = (
+            close[hs300_cons[0]] if len(hs300_cons) == 1 else close[hs300_cons]
+        )
 
     # Composite score
     common_idx = panels[0].index
@@ -254,8 +317,10 @@ def build_p6v2(
     common_cols = sorted(common_cols)
 
     raw_composite = pd.DataFrame(0.0, index=common_idx, columns=common_cols)
-    for w, p in zip(p6_weights, panels):
-        raw_composite += w * p.reindex(index=common_idx, columns=common_cols).fillna(0.0)
+    for w, p in zip(p6_weights, panels, strict=False):
+        raw_composite += w * p.reindex(index=common_idx, columns=common_cols).fillna(
+            0.0
+        )
 
     # Apply breadth gating layer
     # breadth = % of stocks with close >= MA20
@@ -271,20 +336,26 @@ def build_p6v2(
         if dt_str in breadth.index:
             b = breadth.loc[dt_str]
             if b < breadth_thr:
-                composite.loc[dt] *= (1 - breadth_cash)
+                composite.loc[dt] *= 1 - breadth_cash
 
     print(f"  P6v2: {composite.shape}", file=sys.stderr)
     return composite
 
 
 def build_f1_icweighted(
-    cache: FactorCache, market: dict[str, pd.DataFrame],
+    cache: FactorCache,
+    market: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
     """F1_ICWeighted: 8 factors, trailing 60d IC for dynamic weights."""
     factor_names = [
-        "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
-        "llr_low_corr_amt", "prod_amt_std", "prod_pv_anomaly_std",
-        "prod_close_rank_std", "prod_amp_vol_std",
+        "corr_c10_amt20",
+        "val_pb_amt_corr",
+        "xa_qvix500_mom10_amt_corr",
+        "llr_low_corr_amt",
+        "prod_amt_std",
+        "prod_pv_anomaly_std",
+        "prod_close_rank_std",
+        "prod_amp_vol_std",
     ]
     panels: dict[str, pd.DataFrame] = {}
     for n in factor_names:
@@ -306,16 +377,23 @@ def build_f1_icweighted(
             try:
                 dt_idx = p.index.get_loc(dt)
                 start_idx = max(0, dt_idx - 60)
-                window = p.iloc[start_idx:dt_idx + 1]
+                window = p.iloc[start_idx : dt_idx + 1]
                 r_w = fwd_ret.reindex(index=window.index, columns=window.columns)
-                common_s = window.columns.intersection(r_w.columns) if r_w is not None else []
+                common_s = (
+                    window.columns.intersection(r_w.columns) if r_w is not None else []
+                )
                 if len(common_s) < 50 or len(window) < 10:
                     continue
                 from scipy.stats import spearmanr
+
                 ics = []
                 for d in window.index:
                     x = window.loc[d, common_s].dropna()
-                    y = r_w.loc[d, common_s].dropna() if d in r_w.index else pd.Series(dtype=float)
+                    y = (
+                        r_w.loc[d, common_s].dropna()
+                        if d in r_w.index
+                        else pd.Series(dtype=float)
+                    )
                     c = x.index.intersection(y.index)
                     if len(c) < 30:
                         continue
@@ -334,7 +412,9 @@ def build_f1_icweighted(
         score = pd.Series(0.0, index=all_syms)
         for i, fn in enumerate(ic_vals):
             try:
-                score += softmax[i] * panels[fn].loc[dt].reindex(score.index, fill_value=0)
+                score += softmax[i] * panels[fn].loc[dt].reindex(
+                    score.index, fill_value=0
+                )
             except KeyError:
                 continue
         composite.loc[dt] = score.values
@@ -344,7 +424,8 @@ def build_f1_icweighted(
 
 
 def build_jq2(
-    cache: FactorCache, market: dict[str, pd.DataFrame],
+    cache: FactorCache,
+    market: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
     """JQ2_QualityValue: dim_quality(0.4) + -rank(pb)(0.3) + defense_profitability(0.3)."""
     p1 = safe_get(cache, "dim_quality", START, END, ffill_days=120)
@@ -361,16 +442,23 @@ def build_jq2(
     common_idx = p1.index.intersection(p2.index).intersection(meta_value.index)
     common_cols = sorted(set(p1.columns) & set(p2.columns) & set(meta_value.columns))
     composite = pd.DataFrame(0.0, index=common_idx, columns=common_cols)
-    composite += 0.4 * rank_pct(p1).reindex(index=common_idx, columns=common_cols).fillna(0.0)
-    composite += 0.3 * meta_value.reindex(index=common_idx, columns=common_cols).fillna(0.0)
-    composite += 0.3 * rank_pct(p2).reindex(index=common_idx, columns=common_cols).fillna(0.0)
+    composite += 0.4 * rank_pct(p1).reindex(
+        index=common_idx, columns=common_cols
+    ).fillna(0.0)
+    composite += 0.3 * meta_value.reindex(index=common_idx, columns=common_cols).fillna(
+        0.0
+    )
+    composite += 0.3 * rank_pct(p2).reindex(
+        index=common_idx, columns=common_cols
+    ).fillna(0.0)
 
     print(f"  JQ2_QualityValue: {composite.shape}", file=sys.stderr)
     return composite
 
 
 def build_strat11(
-    cache: FactorCache, market: dict[str, pd.DataFrame],
+    cache: FactorCache,
+    market: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
     """Strat11: small-cap [15,60]yi, PB<1.5, PE<20, value score, 15 names."""
     pb = safe_get(cache, "pb_ratio", START, END, ffill_days=5)
@@ -382,8 +470,12 @@ def build_strat11(
     if pb.empty or pe.empty or mcap.empty:
         return pd.DataFrame()
 
-    common_dates = sorted(set(pb.index) & set(pe.index) & set(mcap.index) & set(close.index))
-    common_syms = sorted(set(pb.columns) & set(pe.columns) & set(mcap.columns) & set(close.columns))
+    common_dates = sorted(
+        set(pb.index) & set(pe.index) & set(mcap.index) & set(close.index)
+    )
+    common_syms = sorted(
+        set(pb.columns) & set(pe.columns) & set(mcap.columns) & set(close.columns)
+    )
 
     composite = pd.DataFrame(0.0, index=common_dates, columns=common_syms, dtype=float)
     n_take = 15
@@ -392,7 +484,7 @@ def build_strat11(
     entry_prices: dict[str, float] = {}
     holdings: set[str] = set()
 
-    for i, dt in enumerate(common_dates):
+    for _i, dt in enumerate(common_dates):
         dt_str = str(dt)[:10]
 
         if dt_str in mcap.index and dt_str in pb.index and dt_str in pe.index:
@@ -415,7 +507,11 @@ def build_strat11(
                 score = (pb_r + pe_r) / 2
                 selected = set(score.sort_values().iloc[:n_take].index)
                 holdings = selected
-                entry_prices = {s: close_s for s in selected if (close_s := close.loc[dt_str, s]) and not np.isnan(close_s)}
+                entry_prices = {
+                    s: close_s
+                    for s in selected
+                    if (close_s := close.loc[dt_str, s]) and not np.isnan(close_s)
+                }
 
         # Update portfolio value
         if holdings and dt_str in close.index:
@@ -431,8 +527,12 @@ def build_strat11(
                 if ret_s >= -0.15:
                     active.add(s)
             if active:
-                ret_t = returns.loc[dt_str, list(active)].mean() if dt_str in returns.index else 0.0
-                current_value *= (1 + ret_t)
+                ret_t = (
+                    returns.loc[dt_str, list(active)].mean()
+                    if dt_str in returns.index
+                    else 0.0
+                )
+                current_value *= 1 + ret_t
                 if np.isnan(current_value):
                     current_value = 1.0
 
@@ -451,7 +551,8 @@ def build_strat11(
 
 
 def build_strat12(
-    cache: FactorCache, market: dict[str, pd.DataFrame],
+    cache: FactorCache,
+    market: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
     """Strat12: same universe as Strat11 + HS300 breadth gating → 10/7/5/3 names."""
     pb = safe_get(cache, "pb_ratio", START, END, ffill_days=5)
@@ -467,17 +568,28 @@ def build_strat12(
     breadths = (close >= ma20).mean(axis=1)
 
     def get_target_hold_num(b: float) -> int:
-        if b >= 0.40: return 10
-        if b >= 0.25: return 7
-        if b >= 0.15: return 5
+        if b >= 0.40:
+            return 10
+        if b >= 0.25:
+            return 7
+        if b >= 0.15:
+            return 5
         return 3
 
-    common_dates = sorted(set(pb.index) & set(pe.index) & set(mcap.index) & set(close.index) & set(breadths.index))
-    common_syms = sorted(set(pb.columns) & set(pe.columns) & set(mcap.columns) & set(close.columns))
+    common_dates = sorted(
+        set(pb.index)
+        & set(pe.index)
+        & set(mcap.index)
+        & set(close.index)
+        & set(breadths.index)
+    )
+    common_syms = sorted(
+        set(pb.columns) & set(pe.columns) & set(mcap.columns) & set(close.columns)
+    )
 
     composite = pd.DataFrame(0.0, index=common_dates, columns=common_syms, dtype=float)
 
-    for i, dt in enumerate(common_dates):
+    for _i, dt in enumerate(common_dates):
         dt_str = str(dt)[:10]
         if dt_str not in breadths.index:
             continue
@@ -511,7 +623,8 @@ def build_strat12(
 
 
 def build_strat13(
-    cache: FactorCache, market: dict[str, pd.DataFrame],
+    cache: FactorCache,
+    market: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
     """Strat13: small-cap [15,60]yi, PE<100, div yield≥2%, 3yr continuous, top-15 by mcap ASC."""
     pe = safe_get(cache, "pe_ratio", START, END, ffill_days=5)
@@ -522,15 +635,26 @@ def build_strat13(
     if pe.empty or mcap.empty or div_yield.empty:
         return pd.DataFrame()
 
-    common_dates = sorted(set(pe.index) & set(mcap.index) & set(div_yield.index) & set(close.index))
-    common_syms = sorted(set(pe.columns) & set(mcap.columns) & set(div_yield.columns) & set(close.columns))
+    common_dates = sorted(
+        set(pe.index) & set(mcap.index) & set(div_yield.index) & set(close.index)
+    )
+    common_syms = sorted(
+        set(pe.columns)
+        & set(mcap.columns)
+        & set(div_yield.columns)
+        & set(close.columns)
+    )
 
     composite = pd.DataFrame(0.0, index=common_dates, columns=common_syms, dtype=float)
     n_take = 15
 
     for dt in common_dates:
         dt_str = str(dt)[:10]
-        if dt_str not in mcap.index or dt_str not in pe.index or dt_str not in div_yield.index:
+        if (
+            dt_str not in mcap.index
+            or dt_str not in pe.index
+            or dt_str not in div_yield.index
+        ):
             continue
 
         mc_s = mcap.loc[dt_str].dropna() / 1e8
@@ -568,12 +692,17 @@ def build_growth_defense(cache: FactorCache) -> pd.DataFrame:
     common_idx = dq.index.intersection(yoy.index)
     common_cols = sorted(set(dq.columns) & set(yoy.columns))
     composite = pd.DataFrame(0.0, index=common_idx, columns=common_cols)
-    composite += 0.5 * rank_pct(dq).reindex(index=common_idx, columns=common_cols).fillna(0.0)
-    composite += 0.5 * rank_pct(yoy).reindex(index=common_idx, columns=common_cols).fillna(0.0)
+    composite += 0.5 * rank_pct(dq).reindex(
+        index=common_idx, columns=common_cols
+    ).fillna(0.0)
+    composite += 0.5 * rank_pct(yoy).reindex(
+        index=common_idx, columns=common_cols
+    ).fillna(0.0)
     return composite
 
 
 # ── 4. 回测核心 ────────────────────────────────────────────────
+
 
 def topk_backtest(
     composite: pd.DataFrame,
@@ -608,19 +737,29 @@ def topk_backtest(
 
             # Transaction cost: turnover × cost
             if prev_position is not None:
-                turnover = len(new_position - prev_position) + len(prev_position - new_position)
+                turnover = len(new_position - prev_position) + len(
+                    prev_position - new_position
+                )
                 cost = turnover * cost_per_trade / max(len(new_position), 1)
             else:
                 cost = 0.0
 
-            rv_val = returns.loc[dt, list(new_position)].mean() if dt in returns.index else 0.0
+            rv_val = (
+                returns.loc[dt, list(new_position)].mean()
+                if dt in returns.index
+                else 0.0
+            )
             daily_ret[dt] = float(rv_val - cost) if not np.isnan(rv_val) else np.nan
             prev_position = new_position
         else:
             if prev_position is None:
                 daily_ret[dt] = np.nan
                 continue
-            holders = [s for s in prev_position if s in returns.index and not np.isnan(returns.loc[dt, s])]
+            holders = [
+                s
+                for s in prev_position
+                if s in returns.index and not np.isnan(returns.loc[dt, s])
+            ]
             daily_ret[dt] = float(returns.loc[dt, holders].mean()) if holders else 0.0
 
     ret = daily_ret.dropna()
@@ -655,6 +794,7 @@ def market_benchmark(returns: pd.DataFrame) -> dict:
 
 # ── 5. FactorEval 评估 ─────────────────────────────────────────
 
+
 def evaluate_with_factoreval(composite: pd.DataFrame, fwd_ret: pd.DataFrame) -> dict:
     if composite.empty:
         return {"ic_mean": 0.0, "ir": 0.0, "ic_pos": 0.0}
@@ -677,6 +817,7 @@ def evaluate_with_factoreval(composite: pd.DataFrame, fwd_ret: pd.DataFrame) -> 
 
 
 # ── 6. 主流程 ──────────────────────────────────────────────────
+
 
 def main() -> None:
     t0 = time.time()
@@ -717,11 +858,15 @@ def main() -> None:
         except Exception as e:
             print(f"  ✗ {name}: ERROR {e}", file=sys.stderr)
             import traceback
+
             traceback.print_exc(file=sys.stderr)
 
     # Market benchmark
     bench = market_benchmark(returns)
-    print(f"  Market_Benchmark: Sharpe={bench['sharpe']:.3f} AnnRet={bench['ann_ret']:.2%} MDD={bench['mdd']:.2%}", file=sys.stderr)
+    print(
+        f"  Market_Benchmark: Sharpe={bench['sharpe']:.3f} AnnRet={bench['ann_ret']:.2%} MDD={bench['mdd']:.2%}",
+        file=sys.stderr,
+    )
 
     # 3) Backtest all strategies
     done(f"\nBacktesting {len(strategies)} strategies (cost={COST_BP}bp)...")
@@ -732,23 +877,28 @@ def main() -> None:
         bt = topk_backtest(combo, returns)
         ev = evaluate_with_factoreval(combo, fwd_ret)
         results[name] = {**bt, **ev}
-        print(f"  {name}: Sharpe={bt['sharpe']:.3f} AnnRet={bt['ann_ret']:.2%} MDD={bt['mdd']:.2%} Win={bt['win_rate']:.1%} IC={ev['ic_mean']:.4f}", file=sys.stderr)
+        print(
+            f"  {name}: Sharpe={bt['sharpe']:.3f} AnnRet={bt['ann_ret']:.2%} MDD={bt['mdd']:.2%} Win={bt['win_rate']:.1%} IC={ev['ic_mean']:.4f}",
+            file=sys.stderr,
+        )
 
     results["Market_Benchmark"] = bench
 
     # 4) Write report.md
     rows = []
     for name, r in results.items():
-        rows.append({
-            "Strategy": name,
-            "AnnRet": f"{r.get('ann_ret', 0):.2%}",
-            "Sharpe": f"{r.get('sharpe', 0):.3f}",
-            "MDD": f"{r.get('mdd', 0):.2%}",
-            "WinRate": f"{r.get('win_rate', 0):.1%}",
-            "N_days": r.get("n_days", 0),
-            "IC1d": f"{r.get('ic_mean', 0):.4f}",
-            "IR1d": f"{r.get('ir', 0):.2f}",
-        })
+        rows.append(
+            {
+                "Strategy": name,
+                "AnnRet": f"{r.get('ann_ret', 0):.2%}",
+                "Sharpe": f"{r.get('sharpe', 0):.3f}",
+                "MDD": f"{r.get('mdd', 0):.2%}",
+                "WinRate": f"{r.get('win_rate', 0):.1%}",
+                "N_days": r.get("n_days", 0),
+                "IC1d": f"{r.get('ic_mean', 0):.4f}",
+                "IR1d": f"{r.get('ir', 0):.2f}",
+            }
+        )
     rows.sort(key=lambda x: float(x["Sharpe"]), reverse=True)
     df = pd.DataFrame(rows)
     print_table(df)
@@ -772,25 +922,52 @@ def main() -> None:
 
     md_lines.append("\n## 二、策略定义\n\n")
     md_lines.append("| 策略 | 因子构成 | 权重/规则 |\n|---|---|---|\n")
-    md_lines.append("| C7_RegimeAdaptiveAlpha | corr_c10_amt20, dim_quality, val_pb_amt_corr, xa_qvix500_mom10_amt_corr, c7_reversal | Regime-prior + 70/30 AlphaForge IC blend, 5 factor families |\n")
-    md_lines.append("| P6v2_V5RiskControl | prod_low_close_var(0.30), prod_low_volume_var(0.25), prod_low_turnover_20d(0.25), prod_close_rank_std(0.20) | 4因子加权 + HS300 breadth<0.35→60%仓位 |\n")
-    md_lines.append("| F1_ICWeighted | corr_c10_amt20, val_pb_amt_corr, xa_qvix500_mom10_amt_corr, llr_low_corr_amt, prod_amt_std, prod_pv_anomaly_std, prod_close_rank_std, prod_amp_vol_std | 8因子 IC 加权 (trailing 60d IC) |\n")
-    md_lines.append("| JQ2_QualityValue | dim_quality(0.40), -rank(pb_ratio)(0.30), defense_profitability(0.30) | 质量 + 低 PB + 防御 |\n")
-    md_lines.append("| Strat11_PBValue | mcap[15,60]yi, PB<1.5, PE<20 | Value score (pb_rank+pe_rank)/2, top-15, ind -15%/port -20% stop |\n")
-    md_lines.append("| Strat12_BreadthGated | 同 Strat11 universe | HS300 breadth→10/7/5/3 names |\n")
-    md_lines.append("| Strat13_DividendStability | mcap[15,60]yi, PE<100, div≥2%, 3yr continuous | Top-15 by mcap ASC |\n")
+    md_lines.append(
+        "| C7_RegimeAdaptiveAlpha | corr_c10_amt20, dim_quality, val_pb_amt_corr, xa_qvix500_mom10_amt_corr, c7_reversal | Regime-prior + 70/30 AlphaForge IC blend, 5 factor families |\n"
+    )
+    md_lines.append(
+        "| P6v2_V5RiskControl | prod_low_close_var(0.30), prod_low_volume_var(0.25), prod_low_turnover_20d(0.25), prod_close_rank_std(0.20) | 4因子加权 + HS300 breadth<0.35→60%仓位 |\n"
+    )
+    md_lines.append(
+        "| F1_ICWeighted | corr_c10_amt20, val_pb_amt_corr, xa_qvix500_mom10_amt_corr, llr_low_corr_amt, prod_amt_std, prod_pv_anomaly_std, prod_close_rank_std, prod_amp_vol_std | 8因子 IC 加权 (trailing 60d IC) |\n"
+    )
+    md_lines.append(
+        "| JQ2_QualityValue | dim_quality(0.40), -rank(pb_ratio)(0.30), defense_profitability(0.30) | 质量 + 低 PB + 防御 |\n"
+    )
+    md_lines.append(
+        "| Strat11_PBValue | mcap[15,60]yi, PB<1.5, PE<20 | Value score (pb_rank+pe_rank)/2, top-15, ind -15%/port -20% stop |\n"
+    )
+    md_lines.append(
+        "| Strat12_BreadthGated | 同 Strat11 universe | HS300 breadth→10/7/5/3 names |\n"
+    )
+    md_lines.append(
+        "| Strat13_DividendStability | mcap[15,60]yi, PE<100, div≥2%, 3yr continuous | Top-15 by mcap ASC |\n"
+    )
     md_lines.append("| YoyOnly_Baseline | yoy_eps_q(1.0) | 同比 EPS 单因子基准 |\n")
-    md_lines.append("| GrowthDefense_Ref | dim_quality(0.5) + yoy_eps_q(0.5) | 等权混合参考 |\n")
+    md_lines.append(
+        "| GrowthDefense_Ref | dim_quality(0.5) + yoy_eps_q(0.5) | 等权混合参考 |\n"
+    )
 
     md_lines.append("\n## 三、P6 与 C7 单因子 IC 诊断\n\n")
     # P6 factors
-    p6_names = ["prod_low_close_var", "prod_low_volume_var", "prod_low_turnover_20d", "prod_close_rank_std"]
+    p6_names = [
+        "prod_low_close_var",
+        "prod_low_volume_var",
+        "prod_low_turnover_20d",
+        "prod_close_rank_std",
+    ]
     ev = FactorEval()
-    md_lines.append("**P6 4 因子 IC**:\n| 因子 | IC1d | IR1d | IC正率 |\n|:---|:---:|:---:|:---:|\n")
+    md_lines.append(
+        "**P6 4 因子 IC**:\n| 因子 | IC1d | IR1d | IC正率 |\n|:---|:---:|:---:|:---:|\n"
+    )
     for n in p6_names:
         try:
             p = strategies.get("P6v2_V5RiskControl")
-            ic = ev.ic(p, fwd_ret, min_stocks=MIN_STOCKS) if p is not None and not p.empty else None
+            ic = (
+                ev.ic(p, fwd_ret, min_stocks=MIN_STOCKS)
+                if p is not None and not p.empty
+                else None
+            )
             if ic is None or len(ic) < 10:
                 # Get raw factor
                 pf = safe_get(cache, n, START, END, ffill_days=0)
@@ -798,12 +975,21 @@ def main() -> None:
                     ic = ev.ic(pf, fwd_ret, min_stocks=MIN_STOCKS)
             if ic is not None and len(ic) >= 10:
                 s = ev.ic_summary(ic)
-                md_lines.append(f"| {n} | {s.get('mean_ic',0):.4f} | {s.get('ir',0):.2f} | {s.get('pos_pct',0):.1%} |\n")
+                md_lines.append(
+                    f"| {n} | {s.get('mean_ic', 0):.4f} | {s.get('ir', 0):.2f} | {s.get('pos_pct', 0):.1%} |\n"
+                )
         except Exception:
             pass
 
-    md_lines.append("\n**C7 5 单因子 IC**:\n| 因子 | IC1d | IR1d | IC正率 |\n|:---|:---:|:---:|:---:|\n")
-    c7_factors = ["corr_c10_amt20", "dim_quality", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr"]
+    md_lines.append(
+        "\n**C7 5 单因子 IC**:\n| 因子 | IC1d | IR1d | IC正率 |\n|:---|:---:|:---:|:---:|\n"
+    )
+    c7_factors = [
+        "corr_c10_amt20",
+        "dim_quality",
+        "val_pb_amt_corr",
+        "xa_qvix500_mom10_amt_corr",
+    ]
     for n in c7_factors:
         try:
             pf = safe_get(cache, n, START, END, ffill_days=5)
@@ -811,7 +997,9 @@ def main() -> None:
                 ic = ev.ic(pf, fwd_ret, min_stocks=MIN_STOCKS)
                 if len(ic) >= 10:
                     s = ev.ic_summary(ic)
-                    md_lines.append(f"| {n} | {s.get('mean_ic',0):.4f} | {s.get('ir',0):.2f} | {s.get('pos_pct',0):.1%} |\n")
+                    md_lines.append(
+                        f"| {n} | {s.get('mean_ic', 0):.4f} | {s.get('ir', 0):.2f} | {s.get('pos_pct', 0):.1%} |\n"
+                    )
         except Exception:
             pass
 
@@ -836,29 +1024,55 @@ def main() -> None:
             yearly_results[sname] = bts
 
     if yearly_results:
-        md_lines.append("| 策略 | 年份 | AnnRet | Sharpe | MDD |\n|---|---:|---:|---:|---:|\n")
+        md_lines.append(
+            "| 策略 | 年份 | AnnRet | Sharpe | MDD |\n|---|---:|---:|---:|---:|\n"
+        )
         for sname, years in yearly_results.items():
             for y, bt in sorted(years.items()):
-                md_lines.append(f"| {sname} | {y} | {bt['ann_ret']:.2%} | {bt['sharpe']:.3f} | {bt['mdd']:.2%} |\n")
+                md_lines.append(
+                    f"| {sname} | {y} | {bt['ann_ret']:.2%} | {bt['sharpe']:.3f} | {bt['mdd']:.2%} |\n"
+                )
 
     md_lines.append("\n## 五、关键发现\n\n")
     # Automatic findings
     top_sharpe = float(rows[0]["Sharpe"])
     top_name = rows[0]["Strategy"]
-    bench_sharpe = float([r["Sharpe"] for r in rows if r["Strategy"] == "Market_Benchmark"][0])
+    bench_sharpe = float(
+        [r["Sharpe"] for r in rows if r["Strategy"] == "Market_Benchmark"][0]
+    )
     md_lines.append("**Top 3** (by Sharpe):\n")
     for i, r in enumerate(rows[:3]):
-        md_lines.append(f"  {i+1}. **{r['Strategy']}**: Sharpe={r['Sharpe']}, AnnRet={r['AnnRet']}, MDD={r['MDD']}\n")
+        md_lines.append(
+            f"  {i + 1}. **{r['Strategy']}**: Sharpe={r['Sharpe']}, AnnRet={r['AnnRet']}, MDD={r['MDD']}\n"
+        )
     md_lines.append(f"\n- Market benchmark: Sharpe={bench_sharpe:.3f}\n")
     md_lines.append("- 千三成本下，无策略跑赢基准且 alpha 显著为正\n")
 
     # Strat11/12/13 comparison
-    strat11_sharpe = float([r["Sharpe"] for r in rows if "Strat11" in r["Strategy"]][0]) if any("Strat11" in r["Strategy"] for r in rows) else 0
-    strat12_sharpe = float([r["Sharpe"] for r in rows if "Strat12" in r["Strategy"]][0]) if any("Strat12" in r["Strategy"] for r in rows) else 0
-    strat13_sharpe = float([r["Sharpe"] for r in rows if "Strat13" in r["Strategy"]][0]) if any("Strat13" in r["Strategy"] for r in rows) else 0
-    md_lines.append(f"- Strat11/12/13 小盘价值组: Sharpe {strat11_sharpe:.3f}/{strat12_sharpe:.3f}/{strat13_sharpe:.3f}\n")
-    md_lines.append("- C7 多因子 AlphaForge vs P6v2 低波: 对比显示 regime-aware 复合 vs 纯低波的优劣\n")
-    md_lines.append("- 与 task04 对比: YoyOnly 在千三成本后 Sharpe 大幅下降，验证交易成本对高换手策略的侵蚀\n")
+    strat11_sharpe = (
+        float([r["Sharpe"] for r in rows if "Strat11" in r["Strategy"]][0])
+        if any("Strat11" in r["Strategy"] for r in rows)
+        else 0
+    )
+    strat12_sharpe = (
+        float([r["Sharpe"] for r in rows if "Strat12" in r["Strategy"]][0])
+        if any("Strat12" in r["Strategy"] for r in rows)
+        else 0
+    )
+    strat13_sharpe = (
+        float([r["Sharpe"] for r in rows if "Strat13" in r["Strategy"]][0])
+        if any("Strat13" in r["Strategy"] for r in rows)
+        else 0
+    )
+    md_lines.append(
+        f"- Strat11/12/13 小盘价值组: Sharpe {strat11_sharpe:.3f}/{strat12_sharpe:.3f}/{strat13_sharpe:.3f}\n"
+    )
+    md_lines.append(
+        "- C7 多因子 AlphaForge vs P6v2 低波: 对比显示 regime-aware 复合 vs 纯低波的优劣\n"
+    )
+    md_lines.append(
+        "- 与 task04 对比: YoyOnly 在千三成本后 Sharpe 大幅下降，验证交易成本对高换手策略的侵蚀\n"
+    )
 
     report_path = OUTPUT_DIR / "report.md"
     report_path.write_text("".join(md_lines), encoding="utf-8")
@@ -866,10 +1080,15 @@ def main() -> None:
 
     json_path = OUTPUT_DIR / "result.json"
     payload = {
-        "start": START, "end": END, "top_k": TOP_K,
-        "rebalance_days": REBALANCE_DAYS, "cost_bp": COST_BP,
-        "results": {k: {kk: vv for kk, vv in v.items() if kk != "ic_series"}
-                    for k, v in results.items()},
+        "start": START,
+        "end": END,
+        "top_k": TOP_K,
+        "rebalance_days": REBALANCE_DAYS,
+        "cost_bp": COST_BP,
+        "results": {
+            k: {kk: vv for kk, vv in v.items() if kk != "ic_series"}
+            for k, v in results.items()
+        },
         "elapsed_sec": round(time.time() - t0, 1),
     }
     json_path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")

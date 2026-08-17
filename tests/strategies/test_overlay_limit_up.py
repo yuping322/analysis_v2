@@ -25,18 +25,14 @@ class _FakeContext:
 class TestNearLimitUpOverlay:
     def test_noop_when_threshold_zero(self) -> None:
         overlay = NearLimitUpOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         result = overlay.apply(weights, meta, _FakeContext())
         pd.testing.assert_frame_equal(result, weights)
 
     def test_noop_when_threshold_none(self) -> None:
         overlay = NearLimitUpOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.near_limit_up_filter = None
         result = overlay.apply(weights, meta, _FakeContext())
@@ -44,9 +40,7 @@ class TestNearLimitUpOverlay:
 
     def test_noop_when_no_panel(self) -> None:
         overlay = NearLimitUpOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.near_limit_up_filter = 0.02
         ctx = _FakeContext()
@@ -56,9 +50,7 @@ class TestNearLimitUpOverlay:
 
     def test_noop_when_panel_none(self) -> None:
         overlay = NearLimitUpOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.near_limit_up_filter = 0.02
         ctx = _FakeContext()
@@ -99,9 +91,7 @@ class TestNearLimitUpOverlay:
         meta = _FakeMeta()
         meta.near_limit_up_filter = 0.02
         ctx = _FakeContext()
-        ctx.market_panels = {
-            "near_limit_up": pd.DataFrame({"A": [0.99]}, index=dates)
-        }
+        ctx.market_panels = {"near_limit_up": pd.DataFrame({"A": [0.99]}, index=dates)}
         original = weights.copy()
         result = overlay.apply(weights, meta, ctx)
         pd.testing.assert_frame_equal(weights, original)

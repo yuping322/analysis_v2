@@ -156,7 +156,8 @@ def get_df_column_set(df: pd.DataFrame) -> set[str]:
 
 def require_columns(df: pd.DataFrame, *required: str) -> None:
     if df.empty:
-        raise ValueError("DataFrame is empty, cannot validate required columns")
+        msg = "DataFrame is empty, cannot validate required columns"
+        raise ValueError(msg)
     df_cols = get_df_column_set(df)
     missing = [col for col in required if col.lower() not in df_cols]
     if missing:

@@ -40,7 +40,7 @@ EIGHT_DIMENSIONS: dict[str, dict[str, Any]] = {
             "defense_quality_raw",
             "defense_accrual_proxy",
         ],
-        "invert": [],           # higher is better for all
+        "invert": [],  # higher is better for all
         "min_factors": 2,
     },
     "Value": {
@@ -188,13 +188,11 @@ def _avg_rank(
             # Extend index backward so ffill can propagate values
             combined_idx = ref.index.union(df.index).sort_values()
             ffilled.append(
-                df.reindex(index=combined_idx)
-                .ffill()
-                .reindex(index=ref.index)
+                df.reindex(index=combined_idx).ffill().reindex(index=ref.index)
             )
         aligned = ffilled
     with warnings.catch_warnings():
-        warnings.simplefilter('ignore', RuntimeWarning)
+        warnings.simplefilter("ignore", RuntimeWarning)
         arr = np.stack([df.values for df in aligned], axis=-1)
         avg = np.nanmean(arr, axis=-1)
     result = pd.DataFrame(avg, index=ref.index, columns=ref.columns)
@@ -210,6 +208,7 @@ def _per_date_rank_ic(
 ) -> pd.Series:
     """Per-date Spearman rank-IC between factor and forward return."""
     from analysis_v2.core.ic_core import cross_sectional_ic
+
     return cross_sectional_ic(factor, forward_ret, method="rank", min_stocks=min_stocks)
 
 
@@ -236,7 +235,7 @@ def add_eight_dim_composites(panels: dict) -> dict:
             c_mean = composite.mean(axis=1)
             c_std = composite.std(axis=1).replace(0, np.nan)
             with warnings.catch_warnings():
-                warnings.simplefilter('ignore', RuntimeWarning)
+                warnings.simplefilter("ignore", RuntimeWarning)
                 panels[f"{key}_z"] = composite.sub(c_mean, axis=0).div(c_std, axis=0)
             logger.info(
                 f"  [8Dim] {dim_name}: composite from "
@@ -439,9 +438,7 @@ def format_8d_report(
     # ── Regime ──
     if regime_result is not None and len(regime_result) > 0:
         lines.append("\n## 2. Cross-Regime Evaluation\n")
-        lines.append(
-            "| Regime | Dimension | IC Mean | IC IR | Win Rate | N Dates |"
-        )
+        lines.append("| Regime | Dimension | IC Mean | IC IR | Win Rate | N Dates |")
         lines.append("|--------|-----------|---------|-------|----------|---------|")
         for _, row in regime_result.iterrows():
             lines.append(
@@ -451,15 +448,23 @@ def format_8d_report(
             )
 
     # ── Orthogonality ──
-    if orthogonality is not None and isinstance(orthogonality, pd.DataFrame) and len(orthogonality) > 1:
+    if (
+        orthogonality is not None
+        and isinstance(orthogonality, pd.DataFrame)
+        and len(orthogonality) > 1
+    ):
         lines.append("\n## 3. Dimension Orthogonality (Spearman Correlation)\n")
         lines.append("| | " + " | ".join(orthogonality.columns) + " |")
         lines.append("|" + "|".join(["---"] * (len(orthogonality.columns) + 1)) + "|")
+
         def _safe_fmt(v: float) -> str:
             """Format float, return "  nan  " for NaN."""
             return f"{v:>7.4f}" if not pd.isna(v) else "   nan "
+
         for idx in orthogonality.index:
-            row_vals = [_safe_fmt(orthogonality.loc[idx, c]) for c in orthogonality.columns]
+            row_vals = [
+                _safe_fmt(orthogonality.loc[idx, c]) for c in orthogonality.columns
+            ]
             lines.append(f"| {idx:<10} | {' | '.join(row_vals)} |")
 
         # Avg absolute correlation (excl. diagonal)
@@ -477,15 +482,12 @@ def format_8d_report(
                 f"{np.mean(off_diag):.4f}"
             )
             lines.append(
-                f"- **Max absolute off-diagonal correlation**: "
-                f"{np.max(off_diag):.4f}"
+                f"- **Max absolute off-diagonal correlation**: {np.max(off_diag):.4f}"
             )
 
     # ── Factor coverage ──
     lines.append("\n## 4. Factor Coverage\n")
-    lines.append(
-        "| Dimension | Label | # Factors (Available/Defined) | Description |"
-    )
+    lines.append("| Dimension | Label | # Factors (Available/Defined) | Description |")
     lines.append("|-----------|-------|------|-------------|")
     for dim, cfg in EIGHT_DIMENSIONS.items():
         avail = factor_availability.get(dim, 0) if factor_availability else 0
@@ -533,7 +535,9 @@ def evaluate_eight_dimensions(
 
     # 3. Cross-regime evaluation
     logger.info("[3/4] Cross-regime evaluation...")
-    regime_result = cross_regime_evaluation(panels, rets, regimes, min_stocks=min_stocks)
+    regime_result = cross_regime_evaluation(
+        panels, rets, regimes, min_stocks=min_stocks
+    )
 
     # 4. Orthogonality
     logger.info("[4/4] Computing orthogonality...")
@@ -549,7 +553,9 @@ def evaluate_eight_dimensions(
             )
     # Format report
     report = format_8d_report(
-        ic_summary, regime_result, orthogonality,
+        ic_summary,
+        regime_result,
+        orthogonality,
         factor_availability=factor_availability,
     )
 
@@ -558,9 +564,9 @@ def evaluate_eight_dimensions(
 
     # Print summary
     if ic_summary is not None and len(ic_summary) > 0:
-        print(f"\n{'='*70}")
+        print(f"\n{'=' * 70}")
         print("  8-DIMENSION ALPHA EVALUATION SUMMARY")
-        print(f"{'='*70}")
+        print(f"{'=' * 70}")
         for _, row in ic_summary.iterrows():
             ic_val = row["ic_mean"] if not pd.isna(row["ic_mean"]) else 0.0
             bar = "■" * max(0, min(50, int(ic_val * 100 + 50)))

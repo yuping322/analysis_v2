@@ -40,6 +40,7 @@ class LLMAnnouncementAlert(SignalBase):
                 return _EMPTY
 
             from analysis_v2.data.news.scorers import AnnouncementLLMScorer
+
             scorer = AnnouncementLLMScorer()
 
             signals = []
@@ -50,19 +51,21 @@ class LLMAnnouncementAlert(SignalBase):
                 score = detail.emotional_score
                 if abs(score) >= self.threshold:
                     direction = "buy" if score > 0 else "sell"
-                    signals.append({
-                        "date": str(row.get("announce_date", end_date or ""))[:10],
-                        "type": "llm_announcement_alert",
-                        "direction": direction,
-                        "strength": min(1.0, abs(score)),
-                        "metadata": {
-                            "title": title[:80],
-                            "llm_score": score,
-                            "magnitude": detail.magnitude,
-                            "reasoning": detail.reasoning,
-                            "is_fallback": detail.is_fallback,
-                        },
-                    })
+                    signals.append(
+                        {
+                            "date": str(row.get("announce_date", end_date or ""))[:10],
+                            "type": "llm_announcement_alert",
+                            "direction": direction,
+                            "strength": min(1.0, abs(score)),
+                            "metadata": {
+                                "title": title[:80],
+                                "llm_score": score,
+                                "magnitude": detail.magnitude,
+                                "reasoning": detail.reasoning,
+                                "is_fallback": detail.is_fallback,
+                            },
+                        }
+                    )
             return pd.DataFrame(signals) if signals else _EMPTY
         except Exception as e:
             logger.warning("LLMAnnouncementAlert failed for %s: %s", symbol, e)
@@ -86,6 +89,7 @@ class LLMQAEvasionAlert(SignalBase):
                 return _EMPTY
 
             from analysis_v2.data.news.scorers import QALLMScorer
+
             scorer = QALLMScorer()
 
             signals = []
@@ -95,18 +99,20 @@ class LLMQAEvasionAlert(SignalBase):
                 detail = scorer.score_detailed(answer, ctx)
                 evasion = detail.get("evasion_score", 0.0)
                 if evasion >= self.threshold and detail.confidence > 0.5:
-                    signals.append({
-                        "date": str(row.get("q_date", end_date or ""))[:10],
-                        "type": "llm_qa_evasion_alert",
-                        "direction": "sell",
-                        "strength": min(1.0, evasion),
-                        "metadata": {
-                            "question": str(row.get("question", ""))[:80],
-                            "evasion_score": evasion,
-                            "event_type": detail.event_type,
-                            "is_fallback": detail.is_fallback,
-                        },
-                    })
+                    signals.append(
+                        {
+                            "date": str(row.get("q_date", end_date or ""))[:10],
+                            "type": "llm_qa_evasion_alert",
+                            "direction": "sell",
+                            "strength": min(1.0, evasion),
+                            "metadata": {
+                                "question": str(row.get("question", ""))[:80],
+                                "evasion_score": evasion,
+                                "event_type": detail.event_type,
+                                "is_fallback": detail.is_fallback,
+                            },
+                        }
+                    )
             return pd.DataFrame(signals) if signals else _EMPTY
         except Exception as e:
             logger.warning("LLMQAEvasionAlert failed for %s: %s", symbol, e)
@@ -130,6 +136,7 @@ class LLMForecastBeatSignal(SignalBase):
                 return _EMPTY
 
             from analysis_v2.data.news.scorers import ForecastLLMScorer
+
             scorer = ForecastLLMScorer()
 
             signals = []
@@ -146,19 +153,21 @@ class LLMForecastBeatSignal(SignalBase):
                 score = detail.emotional_score
                 if abs(score) >= self.threshold:
                     direction = "buy" if score > 0 else "sell"
-                    signals.append({
-                        "date": str(row.get("announce_date", end_date or ""))[:10],
-                        "type": "llm_forecast_beat",
-                        "direction": direction,
-                        "strength": min(1.0, abs(score)),
-                        "metadata": {
-                            "forecast_type": str(row.get("forecast_type", "")),
-                            "llm_score": score,
-                            "event_type": detail.event_type,
-                            "period": str(row.get("period", "")),
-                            "is_fallback": detail.is_fallback,
-                        },
-                    })
+                    signals.append(
+                        {
+                            "date": str(row.get("announce_date", end_date or ""))[:10],
+                            "type": "llm_forecast_beat",
+                            "direction": direction,
+                            "strength": min(1.0, abs(score)),
+                            "metadata": {
+                                "forecast_type": str(row.get("forecast_type", "")),
+                                "llm_score": score,
+                                "event_type": detail.event_type,
+                                "period": str(row.get("period", "")),
+                                "is_fallback": detail.is_fallback,
+                            },
+                        }
+                    )
             return pd.DataFrame(signals) if signals else _EMPTY
         except Exception as e:
             logger.warning("LLMForecastBeatSignal failed for %s: %s", symbol, e)
@@ -202,20 +211,22 @@ class LLMNewsSentimentBreakSignal(SignalBase):
                 if abs(diff) >= self.threshold:
                     direction = "buy" if llm_score > rule_score else "sell"
                     # LLM 正于词典意味着 LLM 发现了词典没看到的利好（反之亦然）
-                    signals.append({
-                        "date": str(row.get("pub_date", end_date or ""))[:10],
-                        "type": "llm_news_sentiment_break",
-                        "direction": direction,
-                        "strength": min(1.0, abs(diff)),
-                        "metadata": {
-                            "title": title[:80],
-                            "llm_score": llm_score,
-                            "rule_score": rule_score,
-                            "diff": diff,
-                            "reasoning": llm_detail.reasoning,
-                            "is_fallback": llm_detail.is_fallback,
-                        },
-                    })
+                    signals.append(
+                        {
+                            "date": str(row.get("pub_date", end_date or ""))[:10],
+                            "type": "llm_news_sentiment_break",
+                            "direction": direction,
+                            "strength": min(1.0, abs(diff)),
+                            "metadata": {
+                                "title": title[:80],
+                                "llm_score": llm_score,
+                                "rule_score": rule_score,
+                                "diff": diff,
+                                "reasoning": llm_detail.reasoning,
+                                "is_fallback": llm_detail.is_fallback,
+                            },
+                        }
+                    )
             return pd.DataFrame(signals) if signals else _EMPTY
         except Exception as e:
             logger.warning("LLMNewsSentimentBreakSignal failed for %s: %s", symbol, e)

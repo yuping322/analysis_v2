@@ -54,7 +54,7 @@ def _q(n: int = 8, start: str = "2021-03-31") -> pd.DatetimeIndex:
 def _is_same(a: list[float], b: list[float]) -> bool:
     """Compare float lists ignoring np vs builtin type."""
     return len(a) == len(b) and all(
-        (np.isnan(x) and np.isnan(y)) or x == pytest.approx(y) for x, y in zip(a, b)
+        (np.isnan(x) and np.isnan(y)) or x == pytest.approx(y) for x, y in zip(a, b, strict=False)
     )
 
 
@@ -64,7 +64,9 @@ class MockSubFactor:
     def __init__(self, series: pd.Series):
         self._series = series
 
-    def compute(self, symbol: str = "", end_date: str | None = None, **kwargs) -> pd.Series:
+    def compute(
+        self, symbol: str = "", end_date: str | None = None, **kwargs
+    ) -> pd.Series:
         return self._series
 
     def compute_batch(self, symbols: list[str] | None = None, **kwargs) -> pd.DataFrame:
@@ -72,13 +74,15 @@ class MockSubFactor:
 
 
 # Names of primitive factors that the binary sub-factors look up.
-_PRIMITIVE_NAMES = frozenset({
-    "roa_ttm",
-    "net_operate_cash_flow_to_asset",
-    "roe_ttm",
-    "net_profit_ttm",
-    "net_operate_cash_flow_ttm",
-})
+_PRIMITIVE_NAMES = frozenset(
+    {
+        "roa_ttm",
+        "net_operate_cash_flow_to_asset",
+        "roe_ttm",
+        "net_profit_ttm",
+        "net_operate_cash_flow_ttm",
+    }
+)
 
 
 @contextmanager
@@ -130,6 +134,7 @@ def _mock_ds_from_financial(
 # 1. ROA1  —  1 if ROA_TTM > 0 else 0
 # ══════════════════════════════════════════════════════════════════════════
 
+
 class TestROA1:
     def test_positive_gives_1(self):
         s = pd.Series([0.05, 0.03, 0.02, 0.01], index=_q(4))
@@ -164,6 +169,7 @@ class TestROA1:
 # 2. ROA2  —  1 if CFO/A > 0 else 0
 # ══════════════════════════════════════════════════════════════════════════
 
+
 class TestROA2:
     def test_positive_gives_1(self):
         s = pd.Series([0.1, 0.08, 0.06, 0.04], index=_q(4))
@@ -184,7 +190,9 @@ class TestROA2:
         assert list(r.values) == [1.0, 0.0, 0.0, 0.0]
 
     def test_empty_upstream_returns_empty(self):
-        with _with_primitives({"net_operate_cash_flow_to_asset": MockSubFactor(pd.Series(dtype=float))}):
+        with _with_primitives(
+            {"net_operate_cash_flow_to_asset": MockSubFactor(pd.Series(dtype=float))}
+        ):
             r = FactorRegistry.get("ROA2").compute("x")
         assert r.empty
 
@@ -195,6 +203,7 @@ class TestROA2:
 #
 # Implementation: delta.where(delta >= 0, 0).where(delta < 0, 1)
 # NaN → NaN >= 0 → False → 0;  NaN < 0 → False → 1  ⇒  first 4 = 1
+
 
 class TestDeltaROE:
     def _check(self, values: list[float], expected: list[float]):
@@ -239,6 +248,7 @@ class TestDeltaROE:
 # ══════════════════════════════════════════════════════════════════════════
 # Same .where() pattern as DELTA_ROE → first 4 = 1
 
+
 class TestDeltaROA1:
     def _check(self, values: list[float], expected: list[float]):
         dates = _q(8)
@@ -276,6 +286,7 @@ class TestDeltaROA1:
 # ══════════════════════════════════════════════════════════════════════════
 # Same .where() pattern → first 4 = 1
 
+
 class TestDeltaROA2:
     def _check(self, values: list[float], expected: list[float]):
         dates = _q(8)
@@ -307,6 +318,7 @@ class TestDeltaROA2:
 # 6. ACCRUAL  —  1 if (NetProfit_TTM − CFO_TTM) <= 0 else 0
 # ══════════════════════════════════════════════════════════════════════════
 
+
 class TestAccrual:
     """ACCRUAL uses FactorRegistry.get for *two* upstream factors."""
 
@@ -315,10 +327,12 @@ class TestAccrual:
         dates = _q(4)
         profit = pd.Series([100.0] * 4, index=dates)
         cf = pd.Series([120.0] * 4, index=dates)
-        with _with_primitives({
-            "net_profit_ttm": MockSubFactor(profit),
-            "net_operate_cash_flow_ttm": MockSubFactor(cf),
-        }):
+        with _with_primitives(
+            {
+                "net_profit_ttm": MockSubFactor(profit),
+                "net_operate_cash_flow_ttm": MockSubFactor(cf),
+            }
+        ):
             r = FactorRegistry.get("ACCRUAL").compute("x")
         assert list(r.values) == [1.0, 1.0, 1.0, 1.0]
 
@@ -326,10 +340,12 @@ class TestAccrual:
         """Net profit == cash flow → accrual == 0 → 1."""
         dates = _q(4)
         s = pd.Series([100.0] * 4, index=dates)
-        with _with_primitives({
-            "net_profit_ttm": MockSubFactor(s),
-            "net_operate_cash_flow_ttm": MockSubFactor(s),
-        }):
+        with _with_primitives(
+            {
+                "net_profit_ttm": MockSubFactor(s),
+                "net_operate_cash_flow_ttm": MockSubFactor(s),
+            }
+        ):
             r = FactorRegistry.get("ACCRUAL").compute("x")
         assert list(r.values) == [1.0, 1.0, 1.0, 1.0]
 
@@ -338,10 +354,12 @@ class TestAccrual:
         dates = _q(4)
         profit = pd.Series([100.0] * 4, index=dates)
         cf = pd.Series([50.0] * 4, index=dates)
-        with _with_primitives({
-            "net_profit_ttm": MockSubFactor(profit),
-            "net_operate_cash_flow_ttm": MockSubFactor(cf),
-        }):
+        with _with_primitives(
+            {
+                "net_profit_ttm": MockSubFactor(profit),
+                "net_operate_cash_flow_ttm": MockSubFactor(cf),
+            }
+        ):
             r = FactorRegistry.get("ACCRUAL").compute("x")
         assert list(r.values) == [0.0, 0.0, 0.0, 0.0]
 
@@ -349,20 +367,24 @@ class TestAccrual:
         dates = _q(4)
         profit = pd.Series([100.0] * 4, index=dates)
         cf = pd.Series([150.0, 50.0, 120.0, 80.0], index=dates)
-        with _with_primitives({
-            "net_profit_ttm": MockSubFactor(profit),
-            "net_operate_cash_flow_ttm": MockSubFactor(cf),
-        }):
+        with _with_primitives(
+            {
+                "net_profit_ttm": MockSubFactor(profit),
+                "net_operate_cash_flow_ttm": MockSubFactor(cf),
+            }
+        ):
             r = FactorRegistry.get("ACCRUAL").compute("x")
         assert list(r.values) == [1.0, 0.0, 1.0, 0.0]
 
     def test_disjoint_index_returns_empty(self):
         profit = pd.Series([100.0], index=[pd.Timestamp("2021-03-31")])
         cf = pd.Series([120.0], index=[pd.Timestamp("2021-06-30")])
-        with _with_primitives({
-            "net_profit_ttm": MockSubFactor(profit),
-            "net_operate_cash_flow_ttm": MockSubFactor(cf),
-        }):
+        with _with_primitives(
+            {
+                "net_profit_ttm": MockSubFactor(profit),
+                "net_operate_cash_flow_ttm": MockSubFactor(cf),
+            }
+        ):
             r = FactorRegistry.get("ACCRUAL").compute("x")
         assert r.empty
 
@@ -378,6 +400,7 @@ class TestAccrual:
 # Implementation: pd.Series(0, ...); result[delta < 0] = 1.0
 # NaN positions: delta < 0 → False → 0.0
 
+
 class TestDeltaLever:
     def _check(self, df: pd.DataFrame, expected: list[float]):
         ds = _mock_ds_from_financial(balance=df)
@@ -387,26 +410,35 @@ class TestDeltaLever:
 
     def test_deleveraging_scores_1(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "total_liabilities": [100, 105, 110, 115, 95, 90, 85, 80],
-            "total_assets": [200] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "total_liabilities": [100, 105, 110, 115, 95, 90, 85, 80],
+                "total_assets": [200] * 8,
+            },
+            index=dates,
+        )
         self._check(df, [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
 
     def test_leveraging_scores_0(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "total_liabilities": [80, 85, 90, 95, 100, 105, 110, 115],
-            "total_assets": [200] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "total_liabilities": [80, 85, 90, 95, 100, 105, 110, 115],
+                "total_assets": [200] * 8,
+            },
+            index=dates,
+        )
         self._check(df, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 
     def test_mixed(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "total_liabilities": [100, 100, 100, 100, 90, 110, 90, 110],
-            "total_assets": [200] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "total_liabilities": [100, 100, 100, 100, 90, 110, 90, 110],
+                "total_assets": [200] * 8,
+            },
+            index=dates,
+        )
         self._check(df, [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0])
 
     def test_empty_balance_returns_empty(self):
@@ -425,10 +457,13 @@ class TestDeltaLever:
 
     def test_zero_assets_does_not_crash(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "total_liabilities": [100] * 8,
-            "total_assets": [0] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "total_liabilities": [100] * 8,
+                "total_assets": [0] * 8,
+            },
+            index=dates,
+        )
         ds = _mock_ds_from_financial(balance=df)
         with patch(_DS_PATCH_PATH, return_value=ds):
             r = FactorRegistry.get("DELTA_LEVER").compute("x")
@@ -441,6 +476,7 @@ class TestDeltaLever:
 # Implementation: pd.Series(0, ...); result[delta > 0] = 1.0
 # NaN positions: delta > 0 → False → 0.0
 
+
 class TestDeltaLiquid:
     def _check(self, df: pd.DataFrame, expected: list[float]):
         ds = _mock_ds_from_financial(balance=df)
@@ -450,26 +486,35 @@ class TestDeltaLiquid:
 
     def test_improving_liquidity_scores_1(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "current_assets": [200, 210, 220, 230, 260, 270, 280, 290],
-            "current_liabilities": [100] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "current_assets": [200, 210, 220, 230, 260, 270, 280, 290],
+                "current_liabilities": [100] * 8,
+            },
+            index=dates,
+        )
         self._check(df, [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
 
     def test_declining_liquidity_scores_0(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "current_assets": [260, 270, 280, 290, 200, 210, 220, 230],
-            "current_liabilities": [100] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "current_assets": [260, 270, 280, 290, 200, 210, 220, 230],
+                "current_liabilities": [100] * 8,
+            },
+            index=dates,
+        )
         self._check(df, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 
     def test_mixed(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "current_assets": [200, 200, 200, 200, 250, 150, 250, 150],
-            "current_liabilities": [100] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "current_assets": [200, 200, 200, 200, 250, 150, 250, 150],
+                "current_liabilities": [100] * 8,
+            },
+            index=dates,
+        )
         self._check(df, [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0])
 
     def test_missing_current_liabilities_returns_empty(self):
@@ -482,10 +527,13 @@ class TestDeltaLiquid:
 
     def test_zero_current_liabilities_does_not_crash(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "current_assets": [100] * 8,
-            "current_liabilities": [0] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "current_assets": [100] * 8,
+                "current_liabilities": [0] * 8,
+            },
+            index=dates,
+        )
         ds = _mock_ds_from_financial(balance=df)
         with patch(_DS_PATCH_PATH, return_value=ds):
             r = FactorRegistry.get("DLTA_LIQUID").compute("x")
@@ -498,6 +546,7 @@ class TestDeltaLiquid:
 # Implementation: diff.where(diff > 0, 0).where(diff <= 0, 1)
 # NaN → NaN > 0 → False → 0;  NaN <= 0 → False → 1  ⇒  first 4 = 1
 
+
 class TestDeltaMargin:
     def _check(self, df: pd.DataFrame, expected: list[float]):
         ds = _mock_ds_from_financial(income=df)
@@ -507,26 +556,35 @@ class TestDeltaMargin:
 
     def test_improving_margin_scores_1(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "total_revenue": [100] * 4 + [120] * 4,
-            "operating_cost": [60] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "total_revenue": [100] * 4 + [120] * 4,
+                "operating_cost": [60] * 8,
+            },
+            index=dates,
+        )
         self._check(df, [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
 
     def test_declining_margin_scores_0(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "total_revenue": [120] * 4 + [100] * 4,
-            "operating_cost": [60] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "total_revenue": [120] * 4 + [100] * 4,
+                "operating_cost": [60] * 8,
+            },
+            index=dates,
+        )
         self._check(df, [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0])
 
     def test_mixed(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "total_revenue": [100, 100, 100, 100, 120, 90, 120, 90],
-            "operating_cost": [60] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "total_revenue": [100, 100, 100, 100, 120, 90, 120, 90],
+                "operating_cost": [60] * 8,
+            },
+            index=dates,
+        )
         self._check(df, [1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0])
 
     def test_missing_cost_returns_empty(self):
@@ -539,10 +597,13 @@ class TestDeltaMargin:
 
     def test_zero_revenue_does_not_crash(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "total_revenue": [0] * 8,
-            "operating_cost": [60] * 8,
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "total_revenue": [0] * 8,
+                "operating_cost": [60] * 8,
+            },
+            index=dates,
+        )
         ds = _mock_ds_from_financial(income=df)
         with patch(_DS_PATCH_PATH, return_value=ds):
             r = FactorRegistry.get("DELTA_MARGIN").compute("x")
@@ -555,10 +616,14 @@ class TestDeltaMargin:
 # Implementation: diff.where(diff <= 0, 0).where(diff > 0, 1)
 # NaN → NaN <= 0 → False → 0;  NaN > 0 → False → 1  ⇒  first 4 = 1
 
+
 class TestEqOffser:
-    def _check(self, income: pd.DataFrame | None = None,
-               balance: pd.DataFrame | None = None,
-               expected: list[float] | None = None) -> pd.Series:
+    def _check(
+        self,
+        income: pd.DataFrame | None = None,
+        balance: pd.DataFrame | None = None,
+        expected: list[float] | None = None,
+    ) -> pd.Series:
         ds = _mock_ds_from_financial(income=income, balance=balance)
         with patch(_DS_PATCH_PATH, return_value=ds):
             r = FactorRegistry.get("EQ_OFFSER").compute("x")
@@ -573,16 +638,22 @@ class TestEqOffser:
 
     def test_dilution_scores_0(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "total_shares": [100, 100, 100, 100, 120, 120, 120, 120],
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "total_shares": [100, 100, 100, 100, 120, 120, 120, 120],
+            },
+            index=dates,
+        )
         self._check(income=df, expected=[1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0])
 
     def test_decrease_also_scores_1(self):
         dates = _q(8)
-        df = pd.DataFrame({
-            "total_shares": [100, 100, 100, 100, 80, 80, 80, 80],
-        }, index=dates)
+        df = pd.DataFrame(
+            {
+                "total_shares": [100, 100, 100, 100, 80, 80, 80, 80],
+            },
+            index=dates,
+        )
         self._check(income=df, expected=[1.0] * 8)
 
     def test_falls_back_to_balance(self):
@@ -603,9 +674,11 @@ class TestEqOffser:
 # ══════════════════════════════════════════════════════════════════════════
 # Same .where() pattern as DELTA_MARGIN → first 4 = 1
 
+
 class TestDeltaCATurn:
-    def _check(self, income: pd.DataFrame, balance: pd.DataFrame,
-               expected: list[float]):
+    def _check(
+        self, income: pd.DataFrame, balance: pd.DataFrame, expected: list[float]
+    ):
         ds = _mock_ds_from_financial(income=income, balance=balance)
         with patch(_DS_PATCH_PATH, return_value=ds):
             r = FactorRegistry.get("DELTA_CATURN").compute("x")
@@ -614,25 +687,34 @@ class TestDeltaCATurn:
     def test_improving_turnover_scores_1(self):
         dates = _q(8)
         inc = pd.DataFrame({"total_revenue": [100] * 8}, index=dates)
-        bal = pd.DataFrame({
-            "current_assets": [200, 200, 200, 200, 100, 100, 100, 100],
-        }, index=dates)
+        bal = pd.DataFrame(
+            {
+                "current_assets": [200, 200, 200, 200, 100, 100, 100, 100],
+            },
+            index=dates,
+        )
         self._check(inc, bal, [1.0] * 8)
 
     def test_declining_turnover_scores_0(self):
         dates = _q(8)
         inc = pd.DataFrame({"total_revenue": [100] * 8}, index=dates)
-        bal = pd.DataFrame({
-            "current_assets": [100, 100, 100, 100, 200, 200, 200, 200],
-        }, index=dates)
+        bal = pd.DataFrame(
+            {
+                "current_assets": [100, 100, 100, 100, 200, 200, 200, 200],
+            },
+            index=dates,
+        )
         self._check(inc, bal, [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0])
 
     def test_mixed(self):
         dates = _q(8)
         inc = pd.DataFrame({"total_revenue": [100] * 8}, index=dates)
-        bal = pd.DataFrame({
-            "current_assets": [200, 200, 200, 200, 100, 300, 100, 300],
-        }, index=dates)
+        bal = pd.DataFrame(
+            {
+                "current_assets": [200, 200, 200, 200, 100, 300, 100, 300],
+            },
+            index=dates,
+        )
         self._check(inc, bal, [1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0])
 
     def test_missing_column_returns_empty(self):
@@ -659,9 +741,11 @@ class TestDeltaCATurn:
 # ══════════════════════════════════════════════════════════════════════════
 # Same .where() pattern → first 4 = 1
 
+
 class TestDeltaTurn:
-    def _check(self, income: pd.DataFrame, balance: pd.DataFrame,
-               expected: list[float]):
+    def _check(
+        self, income: pd.DataFrame, balance: pd.DataFrame, expected: list[float]
+    ):
         ds = _mock_ds_from_financial(income=income, balance=balance)
         with patch(_DS_PATCH_PATH, return_value=ds):
             r = FactorRegistry.get("DELTA_TURN").compute("x")
@@ -670,25 +754,34 @@ class TestDeltaTurn:
     def test_improving_turnover_scores_1(self):
         dates = _q(8)
         inc = pd.DataFrame({"total_revenue": [100] * 8}, index=dates)
-        bal = pd.DataFrame({
-            "total_assets": [500, 500, 500, 500, 250, 250, 250, 250],
-        }, index=dates)
+        bal = pd.DataFrame(
+            {
+                "total_assets": [500, 500, 500, 500, 250, 250, 250, 250],
+            },
+            index=dates,
+        )
         self._check(inc, bal, [1.0] * 8)
 
     def test_declining_turnover_scores_0(self):
         dates = _q(8)
         inc = pd.DataFrame({"total_revenue": [100] * 8}, index=dates)
-        bal = pd.DataFrame({
-            "total_assets": [250, 250, 250, 250, 500, 500, 500, 500],
-        }, index=dates)
+        bal = pd.DataFrame(
+            {
+                "total_assets": [250, 250, 250, 250, 500, 500, 500, 500],
+            },
+            index=dates,
+        )
         self._check(inc, bal, [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0])
 
     def test_mixed(self):
         dates = _q(8)
         inc = pd.DataFrame({"total_revenue": [100] * 8}, index=dates)
-        bal = pd.DataFrame({
-            "total_assets": [500, 500, 500, 500, 250, 600, 250, 600],
-        }, index=dates)
+        bal = pd.DataFrame(
+            {
+                "total_assets": [500, 500, 500, 500, 250, 600, 250, 600],
+            },
+            index=dates,
+        )
         self._check(inc, bal, [1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0])
 
     def test_missing_total_assets_returns_empty(self):
@@ -705,13 +798,15 @@ class TestDeltaTurn:
 # 13. PBRATIO  —  1 if pb_ratio < 1 else 0
 # ══════════════════════════════════════════════════════════════════════════
 
+
 class TestPBRatio:
     """Reads valuation data: pb_ratio."""
 
     def test_below_1_scores_1(self):
         ds = MagicMock()
         ds.get_valuation.return_value = pd.DataFrame(
-            {"pb_ratio": [0.5, 0.8, 0.99, 0.999]}, index=_q(4),
+            {"pb_ratio": [0.5, 0.8, 0.99, 0.999]},
+            index=_q(4),
         )
         with patch(_DS_PATCH_PATH, return_value=ds):
             r = FactorRegistry.get("PBRATIO").compute("x")
@@ -720,7 +815,8 @@ class TestPBRatio:
     def test_at_or_above_1_scores_0(self):
         ds = MagicMock()
         ds.get_valuation.return_value = pd.DataFrame(
-            {"pb_ratio": [1.0, 1.5, 2.0, 0.0]}, index=_q(4),
+            {"pb_ratio": [1.0, 1.5, 2.0, 0.0]},
+            index=_q(4),
         )
         with patch(_DS_PATCH_PATH, return_value=ds):
             r = FactorRegistry.get("PBRATIO").compute("x")
@@ -736,7 +832,8 @@ class TestPBRatio:
     def test_missing_pb_column_returns_empty(self):
         ds = MagicMock()
         ds.get_valuation.return_value = pd.DataFrame(
-            {"pe_ratio": [15]}, index=_q(1),
+            {"pe_ratio": [15]},
+            index=_q(1),
         )
         with patch(_DS_PATCH_PATH, return_value=ds):
             r = FactorRegistry.get("PBRATIO").compute("x")
@@ -747,19 +844,31 @@ class TestPBRatio:
 # Composite F_SCORE  —  Σ of 13 binary sub-factors (0 – 13)
 # ══════════════════════════════════════════════════════════════════════════
 
+
 class TestFScore:
     """F_SCORE = sum(ROA1, ROA2, DELTA_ROE, DELTA_ROA1, DELTA_ROA2,
     ACCRUAL, DELTA_LEVER, DLTA_LIQUID, DELTA_MARGIN, EQ_OFFSER,
     DELTA_CATURN, DELTA_TURN, PBRATIO)."""
 
     _SUB_KEYS = [
-        "ROA1", "ROA2", "DELTA_ROE", "DELTA_ROA1", "DELTA_ROA2",
-        "ACCRUAL", "DELTA_LEVER", "DLTA_LIQUID", "DELTA_MARGIN",
-        "EQ_OFFSER", "DELTA_CATURN", "DELTA_TURN", "PBRATIO",
+        "ROA1",
+        "ROA2",
+        "DELTA_ROE",
+        "DELTA_ROA1",
+        "DELTA_ROA2",
+        "ACCRUAL",
+        "DELTA_LEVER",
+        "DLTA_LIQUID",
+        "DELTA_MARGIN",
+        "EQ_OFFSER",
+        "DELTA_CATURN",
+        "DELTA_TURN",
+        "PBRATIO",
     ]
 
-    def _mock_all(self, value: float, dates: pd.DatetimeIndex | None = None
-                  ) -> dict[str, MagicMock]:
+    def _mock_all(
+        self, value: float, dates: pd.DatetimeIndex | None = None
+    ) -> dict[str, MagicMock]:
         if dates is None:
             dates = _q(4)
         mocks: dict[str, MagicMock] = {}
@@ -772,16 +881,20 @@ class TestFScore:
     def test_all_zeros_sums_to_0(self):
         mocks = self._mock_all(0.0)
         fscore = FactorRegistry.get("F_SCORE")
-        with patch("analysis_v2.factors.base.FactorRegistry.get",
-                    side_effect=lambda name, **kw: mocks.get(name)):
+        with patch(
+            "analysis_v2.factors.base.FactorRegistry.get",
+            side_effect=lambda name, **kw: mocks.get(name),
+        ):
             r = fscore.compute("x")
         assert list(r.values) == [0.0, 0.0, 0.0, 0.0]
 
     def test_all_ones_sums_to_13(self):
         mocks = self._mock_all(1.0)
         fscore = FactorRegistry.get("F_SCORE")
-        with patch("analysis_v2.factors.base.FactorRegistry.get",
-                    side_effect=lambda name, **kw: mocks.get(name)):
+        with patch(
+            "analysis_v2.factors.base.FactorRegistry.get",
+            side_effect=lambda name, **kw: mocks.get(name),
+        ):
             r = fscore.compute("x")
         assert list(r.values) == [13.0, 13.0, 13.0, 13.0]
 
@@ -795,8 +908,10 @@ class TestFScore:
             mf.compute.return_value = pd.Series([val] * len(dates), index=dates)
             mocks[key] = mf
         fscore = FactorRegistry.get("F_SCORE")
-        with patch("analysis_v2.factors.base.FactorRegistry.get",
-                    side_effect=lambda name, **kw: mocks.get(name)):
+        with patch(
+            "analysis_v2.factors.base.FactorRegistry.get",
+            side_effect=lambda name, **kw: mocks.get(name),
+        ):
             r = fscore.compute("x")
         assert list(r.values) == [7.0, 7.0, 7.0, 7.0]
 
@@ -811,8 +926,10 @@ class TestFScore:
                 mf.compute.return_value = pd.Series([1.0] * len(dates), index=dates)
             mocks[key] = mf
         fscore = FactorRegistry.get("F_SCORE")
-        with patch("analysis_v2.factors.base.FactorRegistry.get",
-                    side_effect=lambda name, **kw: mocks.get(name)):
+        with patch(
+            "analysis_v2.factors.base.FactorRegistry.get",
+            side_effect=lambda name, **kw: mocks.get(name),
+        ):
             r = fscore.compute("x")
         assert list(r.values) == [12.0, 12.0, 12.0, 12.0]
 
@@ -823,8 +940,10 @@ class TestFScore:
             mf.compute.return_value = pd.Series(dtype=float)
             mocks[key] = mf
         fscore = FactorRegistry.get("F_SCORE")
-        with patch("analysis_v2.factors.base.FactorRegistry.get",
-                    side_effect=lambda name, **kw: mocks.get(name)):
+        with patch(
+            "analysis_v2.factors.base.FactorRegistry.get",
+            side_effect=lambda name, **kw: mocks.get(name),
+        ):
             r = fscore.compute("x")
         assert r.empty
 
@@ -842,8 +961,9 @@ class TestFScore:
             return mocks.get(name)
 
         fscore = FactorRegistry.get("F_SCORE")
-        with patch("analysis_v2.factors.base.FactorRegistry.get",
-                    side_effect=side_effect):
+        with patch(
+            "analysis_v2.factors.base.FactorRegistry.get", side_effect=side_effect
+        ):
             r = fscore.compute("x")
         assert list(r.values) == [12.0, 12.0, 12.0, 12.0]
 
@@ -857,7 +977,9 @@ class TestFScore:
             mf.compute.return_value = pd.Series([val] * len(dates), index=dates)
             mocks[key] = mf
         fscore = FactorRegistry.get("F_SCORE")
-        with patch("analysis_v2.factors.base.FactorRegistry.get",
-                    side_effect=lambda name, **kw: mocks.get(name)):
+        with patch(
+            "analysis_v2.factors.base.FactorRegistry.get",
+            side_effect=lambda name, **kw: mocks.get(name),
+        ):
             r = fscore.compute("x")
         assert list(r.values) == [6.0, 6.0, 6.0, 6.0]

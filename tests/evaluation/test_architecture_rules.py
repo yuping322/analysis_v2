@@ -48,7 +48,9 @@ def test_layer1_no_upward_imports():
             for mod in _iter_imports(f):
                 if mod.startswith(FORBIDDEN_PREFIXES):
                     violations.append(f"{rel}: {mod}")
-    assert not violations, "Layer 1 (statistics/gates) 禁止依赖上层:\n" + "\n".join(violations)
+    assert not violations, "Layer 1 (statistics/gates) 禁止依赖上层:\n" + "\n".join(
+        violations
+    )
 
 
 # 规则 2: evaluation/ 根目录模块冻结名单。新增顶层 .py 文件需显式加入白名单并说明理由。

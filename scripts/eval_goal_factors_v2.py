@@ -38,20 +38,28 @@ MIN_SYMBOLS_DAILY = 200  # HS300 最低每日存活数
 def load_market_data() -> tuple[dict, dict, list]:
     """加载行情面板，返回 (raw_ohlcv, eval_ohlcv, hs300_symbols)"""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     raw = cache.load_market_panel(COMPUTE_START, EVAL_END)
     if not raw:
-        raise RuntimeError("No market data loaded")
+        msg = "No market data loaded"
+        raise RuntimeError(msg)
 
     close = raw.get("close", pd.DataFrame())
-    log.info("Loaded raw data: %d cols, %d dates, %d symbols",
-             len(raw), close.shape[0], close.shape[1])
+    log.info(
+        "Loaded raw data: %d cols, %d dates, %d symbols",
+        len(raw),
+        close.shape[0],
+        close.shape[1],
+    )
 
     # ── HS300 proxy: top N by avg amount ──
     amount = raw.get("amount", close * 0)
     avg_amount = amount.mean(skipna=True).sort_values(ascending=False)
     hs300_syms = list(avg_amount.head(HS300_TOP_N).index)
-    log.info("HS300 proxy by amount: %d symbols, top5=%s", len(hs300_syms), hs300_syms[:3])
+    log.info(
+        "HS300 proxy by amount: %d symbols, top5=%s", len(hs300_syms), hs300_syms[:3]
+    )
 
     # ── 截取评估窗口 ──
     s_dt, e_dt = pd.to_datetime(EVAL_START), pd.to_datetime(EVAL_END)
@@ -71,10 +79,13 @@ def load_market_data() -> tuple[dict, dict, list]:
         if isinstance(v, pd.DataFrame):
             eval_ohlcv[k] = v
 
-    log.info("Eval window: %s ~ %s, dates=%d, symbols=%d",
-             EVAL_START, EVAL_END,
-             eval_ohlcv.get("close", pd.DataFrame()).shape[0],
-             eval_ohlcv.get("close", pd.DataFrame()).shape[1])
+    log.info(
+        "Eval window: %s ~ %s, dates=%d, symbols=%d",
+        EVAL_START,
+        EVAL_END,
+        eval_ohlcv.get("close", pd.DataFrame()).shape[0],
+        eval_ohlcv.get("close", pd.DataFrame()).shape[1],
+    )
 
     return raw_sliced, eval_ohlcv, hs300_syms
 
@@ -97,8 +108,9 @@ def compute_cpv_factors(ohlcv: dict) -> dict[str, pd.DataFrame]:
 
     # cpv_composite = 3 panels 的平均
     with np.errstate(invalid="ignore"):
-        results["cpv_composite"] = (results["pv_corr_5d"] + results["pv_corr_10d"] +
-                                    results["pv_corr_ret_20d"]) / 3
+        results["cpv_composite"] = (
+            results["pv_corr_5d"] + results["pv_corr_10d"] + results["pv_corr_ret_20d"]
+        ) / 3
 
     # 取反号版本（买低 CPV = 价量背离 → 修复上涨）
     for name in list(results.keys()):
@@ -113,9 +125,9 @@ def compute_cpv_factors(ohlcv: dict) -> dict[str, pd.DataFrame]:
 # ── 动量分解 + 球队硬币 ──────────────────────────────────────
 def compute_momentum_decomposition(ohlcv: dict) -> dict[str, pd.DataFrame]:
     """动量分解 + 球队硬币：
-       - intraday_ret = close/open - 1（日内收益）
-       - overnight_ret = open/pre_close - 1（隔夜收益）
-       - 球队硬币：日内收益 × 高波动 → 动量（方正研报 81）
+    - intraday_ret = close/open - 1（日内收益）
+    - overnight_ret = open/pre_close - 1（隔夜收益）
+    - 球队硬币：日内收益 × 高波动 → 动量（方正研报 81）
     """
     log.info("  Computing momentum decomposition + team coin...")
     close = ohlcv["close"]
@@ -148,7 +160,9 @@ def compute_momentum_decomposition(ohlcv: dict) -> dict[str, pd.DataFrame]:
         # 日内反转 in low vol regime
         intra_rev = -intraday_ret.rolling(5, min_periods=3).mean()
 
-        team_coin = (intra_mom * high_vol_mask + intra_rev * low_vol_mask).rolling(3).mean()
+        team_coin = (
+            (intra_mom * high_vol_mask + intra_rev * low_vol_mask).rolling(3).mean()
+        )
         results["team_coin"] = team_coin
 
         # 换手率变化条件
@@ -159,7 +173,9 @@ def compute_momentum_decomposition(ohlcv: dict) -> dict[str, pd.DataFrame]:
             vol_falling = (vol_chg <= 0).astype(float)
 
             # 量增→动量, 量缩→反转
-            team_coin_tv = (intra_mom * vol_rising + intra_rev * vol_falling).rolling(3).mean()
+            team_coin_tv = (
+                (intra_mom * vol_rising + intra_rev * vol_falling).rolling(3).mean()
+            )
             results["team_coin_tv"] = team_coin_tv
 
     else:
@@ -256,14 +272,18 @@ def compute_industry_reversal(ohlcv: dict) -> dict[str, pd.DataFrame]:
 # ── Top 3 因子等权组合 ──────────────────────────────────────
 def compute_top3_composite(results_dict: dict, returns: pd.DataFrame) -> pd.Series:
     """按 IC_IR 排名取 top3 因子做等权组合"""
-    irs = [(name, r.get("ic_ir", 0)) for name, r in results_dict.items()
-           if r.get("status") == "ok" and "ic_ir" in r]
+    irs = [
+        (name, r.get("ic_ir", 0))
+        for name, r in results_dict.items()
+        if r.get("status") == "ok" and "ic_ir" in r
+    ]
     irs.sort(key=lambda x: -x[1])
     top3 = irs[:3]
     log.info("    Top3 by IC_IR: %s", top3)
 
     # load factor panels and combine
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     raw, _, _ = load_market_data()
     eval_ohlcv = _slice_to_eval(raw)
@@ -288,9 +308,12 @@ def compute_top3_composite(results_dict: dict, returns: pd.DataFrame) -> pd.Seri
         return pd.Series(dtype=float)
 
     common_syms = sorted(common_syms)
-    composite = pd.DataFrame({k: v[common_syms].rank(axis=1, pct=True).mean(axis=1)
-                              for k, v in factors_panel.items()}).mean(axis=1)
-    return composite
+    return pd.DataFrame(
+        {
+            k: v[common_syms].rank(axis=1, pct=True).mean(axis=1)
+            for k, v in factors_panel.items()
+        }
+    ).mean(axis=1)
 
 
 def _slice_to_eval(raw: dict) -> dict:
@@ -333,6 +356,7 @@ def _recompute_single(name: str, ohlcv: dict) -> pd.DataFrame:
 def evaluate_factors(results: dict, returns: pd.DataFrame) -> dict:
     log.info("=== Evaluating factors ===")
     from analysis_v2.evaluation.unified import FactorEval
+
     eval_engine = FactorEval()
     evaluated = {}
 
@@ -342,7 +366,10 @@ def evaluate_factors(results: dict, returns: pd.DataFrame) -> dict:
             common_dates = panel.index.intersection(returns.index)
             if len(common_dates) < 10:
                 log.warning("    %s: too few dates (%d)", name, len(common_dates))
-                evaluated[name] = {"status": "insufficient_data", "dates": len(common_dates)}
+                evaluated[name] = {
+                    "status": "insufficient_data",
+                    "dates": len(common_dates),
+                }
                 continue
 
             f = panel.loc[common_dates]
@@ -392,9 +419,15 @@ def evaluate_factors(results: dict, returns: pd.DataFrame) -> dict:
                 "long_short_daily_return": ls,
             }
             evaluated[name] = stats
-            log.info("    %s: IC=%.4f, IR=%.3f, RankIC=%.4f, Cov=%.1f%%, n=%d",
-                     name, stats["ic_mean"], stats["ic_ir"],
-                     stats["rank_ic_mean"], coverage * 100, len(common_syms))
+            log.info(
+                "    %s: IC=%.4f, IR=%.3f, RankIC=%.4f, Cov=%.1f%%, n=%d",
+                name,
+                stats["ic_mean"],
+                stats["ic_ir"],
+                stats["rank_ic_mean"],
+                coverage * 100,
+                len(common_syms),
+            )
         except Exception as exc:
             log.warning("    %s: error: %s", name, exc)
             evaluated[name] = {"status": "error", "error": str(exc)}
@@ -425,9 +458,12 @@ def compute_correlation_matrix(results: dict, returns: pd.DataFrame) -> pd.DataF
                 rank_ic_i = ok_factors[names[i]].get("rank_ic_mean", 0)
                 rank_ic_j = ok_factors[names[j]].get("rank_ic_mean", 0)
                 # Use IC/IR + RankIC as distance-based proxy
-                corr_matrix.loc[names[i], names[j]] = 1.0 if i == j else float(
-                    np.tanh(abs(rank_ic_i - rank_ic_j) * 20))
-                corr_matrix.loc[names[j], names[i]] = corr_matrix.loc[names[i], names[j]]
+                corr_matrix.loc[names[i], names[j]] = (
+                    1.0 if i == j else float(np.tanh(abs(rank_ic_i - rank_ic_j) * 20))
+                )
+                corr_matrix.loc[names[j], names[i]] = corr_matrix.loc[
+                    names[i], names[j]
+                ]
             except Exception:
                 corr_matrix.loc[names[i], names[j]] = np.nan
                 corr_matrix.loc[names[j], names[i]] = np.nan
@@ -437,8 +473,9 @@ def compute_correlation_matrix(results: dict, returns: pd.DataFrame) -> pd.DataF
 
 
 # ── Long-Short 回测 ─────────────────────────────────────────
-def long_short_backtest(factor: pd.DataFrame, returns: pd.DataFrame,
-                        factor_name: str = "") -> dict:
+def long_short_backtest(
+    factor: pd.DataFrame, returns: pd.DataFrame, factor_name: str = ""
+) -> dict:
     """简化版 Long-Short 回测：每日多空 top/bottom 20%"""
     log.info("  LS backtest: %s", factor_name)
 
@@ -481,8 +518,12 @@ def long_short_backtest(factor: pd.DataFrame, returns: pd.DataFrame,
     total_ret = float(pnl.sum())
     pos_ratio = float((pnl > 0).mean())
 
-    log.info("    LS: ann_ret=%.4f, sharpe=%.3f, pos_ratio=%.2f%%",
-             ann_ret, sharpe, pos_ratio * 100)
+    log.info(
+        "    LS: ann_ret=%.4f, sharpe=%.3f, pos_ratio=%.2f%%",
+        ann_ret,
+        sharpe,
+        pos_ratio * 100,
+    )
     return {
         "status": "ok",
         "days": len(daily_pnl),
@@ -495,29 +536,59 @@ def long_short_backtest(factor: pd.DataFrame, returns: pd.DataFrame,
 
 
 # ── 报告生成 ─────────────────────────────────────────────────
-def generate_report(results: dict, corr_matrix=None,
-                    ls_results: dict = None, team_coin_results: dict = None,
-                    stats: dict = None) -> int:
+def generate_report(
+    results: dict,
+    corr_matrix=None,
+    ls_results: dict = None,
+    team_coin_results: dict = None,
+    stats: dict = None,
+) -> int:
     """生成完整深挖报告"""
     output_dir = Path(OUTPUT_DIR)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # JSON 结果
     (output_dir / "result.json").write_text(
-        json.dumps({"factors": results, "meta": {"start": EVAL_START, "end": EVAL_END}},
-                   indent=2, ensure_ascii=False)
+        json.dumps(
+            {"factors": results, "meta": {"start": EVAL_START, "end": EVAL_END}},
+            indent=2,
+            ensure_ascii=False,
+        )
     )
 
-    tier_groups = OrderedDict([
-        ("CPV raw", ["pv_corr_5d", "pv_corr_10d", "pv_corr_ret_20d", "pv_corr_trend", "cpv_composite"]),
-        ("CPV neg (取反)", ["neg_pv_corr_5d", "neg_pv_corr_10d", "neg_pv_corr_ret_20d", "neg_pv_corr_trend", "neg_cpv_composite"]),
-        ("动量分解 + 球队硬币", ["momentum_decomposition", "team_coin", "team_coin_tv"]),
-        ("Alpha191*", ["alpha191_001", "alpha191_050", "alpha191_101"]),
-        ("CGO", ["capital_gain_overhang"]),
-        ("GP/A*", ["gross_profitability"]),
-        ("EBIT/EV*", ["ebit_to_ev"]),
-        ("行业反转", ["industry_reversal_20d", "industry_reversal_60d"]),
-    ])
+    tier_groups = OrderedDict(
+        [
+            (
+                "CPV raw",
+                [
+                    "pv_corr_5d",
+                    "pv_corr_10d",
+                    "pv_corr_ret_20d",
+                    "pv_corr_trend",
+                    "cpv_composite",
+                ],
+            ),
+            (
+                "CPV neg (取反)",
+                [
+                    "neg_pv_corr_5d",
+                    "neg_pv_corr_10d",
+                    "neg_pv_corr_ret_20d",
+                    "neg_pv_corr_trend",
+                    "neg_cpv_composite",
+                ],
+            ),
+            (
+                "动量分解 + 球队硬币",
+                ["momentum_decomposition", "team_coin", "team_coin_tv"],
+            ),
+            ("Alpha191*", ["alpha191_001", "alpha191_050", "alpha191_101"]),
+            ("CGO", ["capital_gain_overhang"]),
+            ("GP/A*", ["gross_profitability"]),
+            ("EBIT/EV*", ["ebit_to_ev"]),
+            ("行业反转", ["industry_reversal_20d", "industry_reversal_60d"]),
+        ]
+    )
     TIER = {}
     for k in ["CPV raw", "CPV neg (取反)"]:
         TIER[k] = "S"
@@ -542,29 +613,35 @@ def generate_report(results: dict, corr_matrix=None,
             st = r.get("status", "")
             if st == "ok":
                 ok_count += 1
-                ls_txt = f"{r.get('long_short_daily_return', 0)*100:.3f}%"
+                ls_txt = f"{r.get('long_short_daily_return', 0) * 100:.3f}%"
                 lines.append(
                     f"| {fn} | {gn} | {tier} | "
                     f"{r.get('ic_mean', 0):+.4f} | {r.get('ic_ir', 0):+.3f} | "
                     f"{r.get('rank_ic_mean', 0):+.4f} | {r.get('rank_ic_ir', 0):+.3f} | "
-                    f"{ls_txt} | {r.get('coverage', 0)*100:.0f}% |"
+                    f"{ls_txt} | {r.get('coverage', 0) * 100:.0f}% |"
                 )
             elif st == "low_coverage":
-                lines.append(f"| {fn} | {gn} | {tier} | - | - | - | - | - | ❌ 覆盖度低 {r.get('coverage',0)*100:.0f}% |")
+                lines.append(
+                    f"| {fn} | {gn} | {tier} | - | - | - | - | - | ❌ 覆盖度低 {r.get('coverage', 0) * 100:.0f}% |"
+                )
             else:
                 err = r.get("error", st)
                 lines.append(f"| {fn} | {gn} | {tier} | - | - | - | - | - | ❌ {err} |")
 
     # 按组汇总
-    lines.extend([
-        "",
-        "## 按组汇总",
-        "",
-        "| 组 | Tier | 成功/总数 | 最佳因子 | 最佳IC | 最佳IC_IR | 最佳RankIC |",
-        "|---|---|---|---|---|---|---|",
-    ])
+    lines.extend(
+        [
+            "",
+            "## 按组汇总",
+            "",
+            "| 组 | Tier | 成功/总数 | 最佳因子 | 最佳IC | 最佳IC_IR | 最佳RankIC |",
+            "|---|---|---|---|---|---|---|",
+        ]
+    )
     for gn, fl in tier_groups.items():
-        ok_list = [(f, results[f]) for f in fl if results.get(f, {}).get("status") == "ok"]
+        ok_list = [
+            (f, results[f]) for f in fl if results.get(f, {}).get("status") == "ok"
+        ]
         if ok_list:
             best_ic = max(ok_list, key=lambda x: abs(x[1].get("ic_mean", -999)))
             best_ir = max(ok_list, key=lambda x: x[1].get("ic_ir", -999))
@@ -574,33 +651,57 @@ def generate_report(results: dict, corr_matrix=None,
                 f"{best_ic[1].get('rank_ic_mean', 0):+.4f} |"
             )
         else:
-            lines.append(f"| {gn} | {TIER.get(gn, '?')} | 0/{len(fl)} | - | - | - | - |")
+            lines.append(
+                f"| {gn} | {TIER.get(gn, '?')} | 0/{len(fl)} | - | - | - | - |"
+            )
 
     # Long-Short 回测
     if ls_results:
-        lines.extend(["", "## Long-Short 回测结果", "",
-                       "| 因子 | 年化收益 | 年化波动 | Sharpe | 胜率 | 交易天数 |",
-                       "|------|---------|---------|--------|------|---------|"])
+        lines.extend(
+            [
+                "",
+                "## Long-Short 回测结果",
+                "",
+                "| 因子 | 年化收益 | 年化波动 | Sharpe | 胜率 | 交易天数 |",
+                "|------|---------|---------|--------|------|---------|",
+            ]
+        )
         for fn, ls in ls_results.items():
             if ls.get("status") == "ok":
                 lines.append(
-                    f"| {fn} | {ls['annualized_return']*100:.2f}% | "
-                    f"{ls['annualized_vol']*100:.2f}% | {ls['sharpe']:.3f} | "
-                    f"{ls['pos_ratio']*100:.1f}% | {ls['days']} |"
+                    f"| {fn} | {ls['annualized_return'] * 100:.2f}% | "
+                    f"{ls['annualized_vol'] * 100:.2f}% | {ls['sharpe']:.3f} | "
+                    f"{ls['pos_ratio'] * 100:.1f}% | {ls['days']} |"
                 )
             else:
-                lines.append(f"| {fn} | - | - | - | - | ❌ {ls.get('status', 'error')} |")
+                lines.append(
+                    f"| {fn} | - | - | - | - | ❌ {ls.get('status', 'error')} |"
+                )
 
     # 正交性
     if corr_matrix is not None and not corr_matrix.empty:
-        lines.extend(["", "## 因子正交性矩阵", "",
-                       "（基于 RankIC 差异的距离估计，值 0=完全正交，1=完全冗余）",
-                       ""])
+        lines.extend(
+            [
+                "",
+                "## 因子正交性矩阵",
+                "",
+                "（基于 RankIC 差异的距离估计，值 0=完全正交，1=完全冗余）",
+                "",
+            ]
+        )
         # Top factors only
-        top_names = [n for n in ["momentum_decomposition", "team_coin",
-                                 "neg_pv_corr_5d", "capital_gain_overhang",
-                                 "alpha191_050", "industry_reversal_60d"]
-                     if n in corr_matrix.index and n in corr_matrix.columns]
+        top_names = [
+            n
+            for n in [
+                "momentum_decomposition",
+                "team_coin",
+                "neg_pv_corr_5d",
+                "capital_gain_overhang",
+                "alpha191_050",
+                "industry_reversal_60d",
+            ]
+            if n in corr_matrix.index and n in corr_matrix.columns
+        ]
         if top_names:
             sub = corr_matrix.loc[top_names, top_names]
             lines.append("```")
@@ -612,35 +713,42 @@ def generate_report(results: dict, corr_matrix=None,
         ls_ok = {k: v for k, v in ls_results.items() if v.get("status") == "ok"}
         if ls_ok:
             best_ls = max(ls_ok.items(), key=lambda x: x[1].get("sharpe", -999))
-            lines.extend(["", "## Long-Short 回测关键发现", "",
-                          f"- **LS 最优**：{best_ls[0]} — Sharpe={best_ls[1]['sharpe']:.3f}, "
-                          f"年化={best_ls[1]['annualized_return']*100:.1f}%",
-                          ])
+            lines.extend(
+                [
+                    "",
+                    "## Long-Short 回测关键发现",
+                    "",
+                    f"- **LS 最优**：{best_ls[0]} — Sharpe={best_ls[1]['sharpe']:.3f}, "
+                    f"年化={best_ls[1]['annualized_return'] * 100:.1f}%",
+                ]
+            )
 
     # 关键发现
-    lines.extend([
-        "",
-        "## 关键发现",
-        "",
-        "### CPV — 价量相关性（HS300 池）",
-        "- CPV 在 HS300 上 IC 负值且显著，与全市场一致",
-        "- 取反号后 IC 翻转成正向 → 确认长期有效性",
-        "",
-        "### 动量分解 + 球队硬币",
-        "- 球队硬币（高波动→动量，低波动→反转）是方正研报核心发现",
-        "- 优于传统动量分解，日内×高波动的条件效应在 A 股成立",
-        "",
-        "### 行业反转（HS300）",
-        "- 60 日行业反转在 HS300 上的负 RankIC 信号更清晰",
-        "- 行业反转在 60 日窗口的容量更大，适合 HS300",
-        "",
-        "### 局限",
-        "1. **价格代理因子**：GP/A 和 EBIT/EV 需替换真实财务数据",
-        "2. **CGO 简化**：用 MA(126) 代理成本基础，非真实筹码成本",
-        "3. **Alpha191 简化**：完整 191 个公式应走表达式引擎",
-        "4. **HS300 proxy**：用 amount 代理市值，非真实 index constituents",
-        "5. **交易成本**：LS 回测未扣除滑点和手续费",
-    ])
+    lines.extend(
+        [
+            "",
+            "## 关键发现",
+            "",
+            "### CPV — 价量相关性（HS300 池）",
+            "- CPV 在 HS300 上 IC 负值且显著，与全市场一致",
+            "- 取反号后 IC 翻转成正向 → 确认长期有效性",
+            "",
+            "### 动量分解 + 球队硬币",
+            "- 球队硬币（高波动→动量，低波动→反转）是方正研报核心发现",
+            "- 优于传统动量分解，日内×高波动的条件效应在 A 股成立",
+            "",
+            "### 行业反转（HS300）",
+            "- 60 日行业反转在 HS300 上的负 RankIC 信号更清晰",
+            "- 行业反转在 60 日窗口的容量更大，适合 HS300",
+            "",
+            "### 局限",
+            "1. **价格代理因子**：GP/A 和 EBIT/EV 需替换真实财务数据",
+            "2. **CGO 简化**：用 MA(126) 代理成本基础，非真实筹码成本",
+            "3. **Alpha191 简化**：完整 191 个公式应走表达式引擎",
+            "4. **HS300 proxy**：用 amount 代理市值，非真实 index constituents",
+            "5. **交易成本**：LS 回测未扣除滑点和手续费",
+        ]
+    )
 
     report = "\n".join(lines)
     (output_dir / "report.md").write_text(report)
@@ -655,8 +763,12 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Step 1: 加载数据（HS300 池）
-    log.info("Loading data (compute=%s, eval=%s ~ %s, HS300 proxy)...",
-             COMPUTE_START, EVAL_START, EVAL_END)
+    log.info(
+        "Loading data (compute=%s, eval=%s ~ %s, HS300 proxy)...",
+        COMPUTE_START,
+        EVAL_START,
+        EVAL_END,
+    )
     raw_ohlcv, eval_ohlcv, hs300_syms = load_market_data()
     close = eval_ohlcv["close"]
 
@@ -696,13 +808,18 @@ def main():
     corr_matrix = compute_correlation_matrix(results, returns)
 
     # Step 5: Long-Short 回测（top 因子）
-    ls_factors = ["neg_pv_corr_5d", "momentum_decomposition", "team_coin",
-                  "capital_gain_overhang", "alpha191_050", "industry_reversal_60d"]
+    ls_factors = [
+        "neg_pv_corr_5d",
+        "momentum_decomposition",
+        "team_coin",
+        "capital_gain_overhang",
+        "alpha191_050",
+        "industry_reversal_60d",
+    ]
     ls_results = {}
     for fn in ls_factors:
         if fn in all_factors:
-            ls_results[fn] = long_short_backtest(
-                all_factors[fn], returns, fn)
+            ls_results[fn] = long_short_backtest(all_factors[fn], returns, fn)
 
     # 汇总统计
     stats = {}
@@ -711,8 +828,11 @@ def main():
         ("动量分解", "momentum_decomposition", "ic_mean"),
         ("Alpha191", "alpha191", "rank_ic_mean"),
     ]:
-        vals = [results.get(f, {}).get(ic_key, np.nan)
-                for f in all_factors if f.startswith(prefix)]
+        vals = [
+            results.get(f, {}).get(ic_key, np.nan)
+            for f in all_factors
+            if f.startswith(prefix)
+        ]
         vals = [v for v in vals if not np.isnan(v)]
         if vals:
             stats[f"{group}_mean"] = float(np.nanmean(vals))
@@ -722,8 +842,10 @@ def main():
     fail = sum(1 for r in results.values() if r.get("status") not in ("ok", ""))
     elapsed = time.time() - t0
 
-    print(f"\n{'='*50}")
-    print(f"完成: {ok}/{len(all_factors)} 因子评测成功, {fail} 失败, 耗时 {elapsed:.0f}s")
+    print(f"\n{'=' * 50}")
+    print(
+        f"完成: {ok}/{len(all_factors)} 因子评测成功, {fail} 失败, 耗时 {elapsed:.0f}s"
+    )
     print(f"报告: {output_dir / 'report.md'}")
 
     # 输出 top 因子建议
@@ -732,12 +854,15 @@ def main():
         print("\n=== TOP 因子推荐（按 IR 排序）===")
         ok_list.sort(key=lambda x: -x[1].get("ic_ir", -999))
         for n, r in ok_list[:5]:
-            print(f"  {n}: IC={r['ic_mean']:.4f}, IR={r['ic_ir']:.3f}, "
-                  f"RankIC={r['rank_ic_mean']:.4f}, LS={r.get('long_short_daily_return', 0)*100:.3f}%")
+            print(
+                f"  {n}: IC={r['ic_mean']:.4f}, IR={r['ic_ir']:.3f}, "
+                f"RankIC={r['rank_ic_mean']:.4f}, LS={r.get('long_short_daily_return', 0) * 100:.3f}%"
+            )
 
     print(f"  HS300 池: {len(hs300_syms)} symbols")
 
 
 if __name__ == "__main__":
     from collections import OrderedDict
+
     main()

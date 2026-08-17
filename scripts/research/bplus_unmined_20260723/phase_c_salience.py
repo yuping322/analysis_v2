@@ -1,4 +1,5 @@
 """Phase C — salience_str D5 组合 + 可成交性/成本压力 (0/15/30bp)."""
+
 from __future__ import annotations
 
 import sys
@@ -14,6 +15,7 @@ from _phase_c_run import run_phase_c
 
 def compute(market: dict) -> dict[str, pd.DataFrame]:
     from analysis_v2.factors.salience_str import compute_str_panel
+
     pct = market["close"].pct_change(fill_method=None)
     return {
         "salience_str_5d": compute_str_panel(pct, window=5),

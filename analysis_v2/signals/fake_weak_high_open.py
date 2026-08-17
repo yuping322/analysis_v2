@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import pandas as pd
@@ -36,9 +35,7 @@ class FakeWeakHighOpenSignal(SignalBase):
         return row.get("close", 0) < row.get("open", 0)
 
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=120
-        )
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=120)
 
         if df.empty:
             return pd.DataFrame(
@@ -67,7 +64,9 @@ class FakeWeakHighOpenSignal(SignalBase):
             if not (self.high_open_min <= open_pct <= self.high_open_max):
                 continue
 
-            intraday_strength = (today["high"] - today["open"]) / max(today["open"], 1e-9) * 100
+            intraday_strength = (
+                (today["high"] - today["open"]) / max(today["open"], 1e-9) * 100
+            )
             if intraday_strength < 0.5:
                 continue
 

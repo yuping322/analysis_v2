@@ -958,6 +958,7 @@ class MonitorProtocol(Protocol):
         turnover_series: pd.Series,
     ) -> Any: ...
 
+
 # ── Data Source Type Aliases ───────────────────────────────────────────
 # 原定义在 data.abstract_data_source，用到 core 中时上移以避免 core→data 反向依赖
 

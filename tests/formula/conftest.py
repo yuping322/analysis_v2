@@ -19,7 +19,8 @@ def single_stock_ohlcv() -> pd.DataFrame:
             "low": 95.0 + np.arange(n) * 0.1,
             "close": 100.0 + np.arange(n) * 0.2,
             "volume": 1_000_000.0 + np.arange(n) * 1_000,
-            "amount": (100.0 + np.arange(n) * 0.2) * (1_000_000.0 + np.arange(n) * 1_000),
+            "amount": (100.0 + np.arange(n) * 0.2)
+            * (1_000_000.0 + np.arange(n) * 1_000),
         },
         index=dates,
     )

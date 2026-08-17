@@ -81,8 +81,8 @@ def main() -> None:
                 if not r.empty:
                     all_results.append(r)
                     logger.info(
-                        f"  [{i+1}/{len(avail)}] evaluated {len(panels)} → kept {len(r)} "
-                        f"({time.time()-t0:.0f}s total)"
+                        f"  [{i + 1}/{len(avail)}] evaluated {len(panels)} → kept {len(r)} "
+                        f"({time.time() - t0:.0f}s total)"
                     )
             except Exception as e:
                 logger.warning(f"  eval chunk failed: {e}")
@@ -95,7 +95,7 @@ def main() -> None:
         return
 
     df = pd.concat(all_results, ignore_index=True)
-    df = df.drop_duplicates(subset='factor').reset_index(drop=True)
+    df = df.drop_duplicates(subset="factor").reset_index(drop=True)
     df = df.sort_values("score", ascending=False).reset_index(drop=True)
 
     df.to_csv(out_dir / "results_v3.csv", index=False)
@@ -108,20 +108,20 @@ def main() -> None:
     # 6. Markdown report
     md = ["# Full Factor IC Scan (2026-01-05 ~ 2026-06-30)\n"]
     md.append(f"- Total factors evaluated: **{len(df)}**\n")
-    md.append(f"- Time: {time.time()-t0:.0f}s\n")
+    md.append(f"- Time: {time.time() - t0:.0f}s\n")
     md.append("- Date range: 2026-01-05 ~ 2026-06-30\n\n")
     md.append("## Top 30 by Score\n\n")
     md.append("| Rank | Factor | IC Mean | IC IR | Score |\n")
     md.append("|------|--------|----------|--------|-------|\n")
     for i, row in top.head(30).iterrows():
         md.append(
-            f"| {i+1} | {row['factor']} | {row['ic_mean']:.4f} | "
+            f"| {i + 1} | {row['factor']} | {row['ic_mean']:.4f} | "
             f"{row['ic_ir']:.3f} | {row['score']:.1f} |\n"
         )
 
     (out_dir / "report.md").write_text("".join(md))
     logger.info(f"Report written to {out_dir / 'report.md'}")
-    logger.info(f"=== Done: {time.time()-t0:.0f}s ===")
+    logger.info(f"=== Done: {time.time() - t0:.0f}s ===")
 
 
 if __name__ == "__main__":

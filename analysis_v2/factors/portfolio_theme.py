@@ -57,8 +57,7 @@ def _industry_amount_panel(end_date: str | None) -> pd.DataFrame | None:
         cols[ind] = df["amount"].astype(float)
     if not cols:
         return None
-    panel = pd.DataFrame(cols).sort_index()
-    return panel
+    return pd.DataFrame(cols).sort_index()
 
 
 @lru_cache(maxsize=4)
@@ -346,7 +345,7 @@ class BakerWurglerSentimentFactor(FactorBase):
             return pd.DataFrame()
 
         # 1) turnover_pct
-        from analysis_v2.factors.api.core import FactorAPI  # noqa: PLC0415
+        from analysis_v2.factors.api.core import FactorAPI
 
         api = FactorAPI()
         count = kwargs.get("count") or 252

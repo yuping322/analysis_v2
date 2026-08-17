@@ -21,7 +21,9 @@ from .base import FactorBase, FactorRegistry
 logger = __import__("logging").getLogger(__name__)
 
 
-def _shadow_components(open_: pd.Series, high: pd.Series, low: pd.Series, close: pd.Series) -> pd.DataFrame:
+def _shadow_components(
+    open_: pd.Series, high: pd.Series, low: pd.Series, close: pd.Series
+) -> pd.DataFrame:
     """计算 K 线的上下影线、总长、实体长度。
 
     返回含 upper_shadow / lower_shadow / total_range / body 的 DataFrame。
@@ -46,7 +48,9 @@ def _shadow_components(open_: pd.Series, high: pd.Series, low: pd.Series, close:
     )
 
 
-def _rolling_mean_ratio(numerator: pd.Series, total: pd.Series, window: int) -> pd.Series:
+def _rolling_mean_ratio(
+    numerator: pd.Series, total: pd.Series, window: int
+) -> pd.Series:
     """滚动窗口内的 (sum(num) / sum(total)) 比例。
 
     要求窗口内 total 之和 > 0, 否则置 NaN。窗口含 NaN 的位置返回 NaN。
@@ -67,7 +71,9 @@ def _rolling_mean_ratio(numerator: pd.Series, total: pd.Series, window: int) -> 
     return out.where(valid_sum >= window, np.nan)
 
 
-def _shadow_imbalance(upper: pd.Series, lower: pd.Series, total: pd.Series, window: int) -> pd.Series:
+def _shadow_imbalance(
+    upper: pd.Series, lower: pd.Series, total: pd.Series, window: int
+) -> pd.Series:
     """滚动窗口内 (sum(lower) - sum(upper)) / sum(total)。"""
     diff = lower - upper
     num = diff.where(total.notna(), 0.0)
@@ -257,7 +263,9 @@ class ShadowImbalanceFactor(FactorBase):
 
         parts = _shadow_components(df["open"], df["high"], df["low"], df["close"])
         s = _shadow_imbalance(
-            parts["upper_shadow"], parts["lower_shadow"], parts["total_range"],
+            parts["upper_shadow"],
+            parts["lower_shadow"],
+            parts["total_range"],
             window=10,
         )
         s = s.rename("shadow_imbalance")

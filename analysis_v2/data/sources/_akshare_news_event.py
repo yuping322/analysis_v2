@@ -50,16 +50,29 @@ if TYPE_CHECKING:
     import pandas as pd
 
 _INSIDER_TRADE_COLUMNS = [
-    "symbol", "trade_date", "trader_name", "relation", "change_shares",
-    "change_price", "hold_shares_after", "change_type", "_source",
+    "symbol",
+    "trade_date",
+    "trader_name",
+    "relation",
+    "change_shares",
+    "change_price",
+    "hold_shares_after",
+    "change_type",
+    "_source",
 ]
 _NEWS_FLASH_COLUMNS = [
-    "pub_date", "pub_time", "title", "content", "source", "source_id", "_source",
+    "pub_date",
+    "pub_time",
+    "title",
+    "content",
+    "source",
+    "source_id",
+    "_source",
 ]
 
 
 def _to_canonical_symbol(raw: str) -> str | None:
-    """"SH688403" / "SZ301608" -> "688403.SH" / "301608.SZ"。雪球接口原生
+    """ "SH688403" / "SZ301608" -> "688403.SH" / "301608.SZ"。雪球接口原生
     返回带交易所前缀的代码，不是我们 schema 用的后缀形态——真实调用验证过
     这个格式（见文件头注释）。个别行 `股票代码` 为空（雪球数据本身有缺失，
     真实响应里见过 NaN），跳过。
@@ -73,11 +86,11 @@ def _to_canonical_symbol(raw: str) -> str | None:
 
 
 def _fetch_insider_trade(
-    source: Any,  # noqa: ARG001 - 固定签名占位
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，董监高交易没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实调用验证过：`stock_inner_trade_xq()` 返回全市场董监高变动明细，
     列 `股票代码/股票名称/变动日期/变动人/变动股数/成交均价/变动后持股数/
@@ -85,16 +98,20 @@ def _fetch_insider_trade(
     一致。`change_type`（增持/减持/不变）是旧 adapter 按 `change_shares`
     正负号推导的本地计算，不是接口原生字段，这里照抄同样的推导。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     raw = ak.stock_inner_trade_xq()
     if raw is None or raw.empty:
         return pd.DataFrame(columns=_INSIDER_TRADE_COLUMNS)
     col_map = {
-        "股票代码": "symbol", "股票名称": "name", "变动日期": "trade_date",
-        "变动人": "trader_name", "变动股数": "change_shares",
-        "成交均价": "change_price", "变动后持股数": "hold_shares_after",
+        "股票代码": "symbol",
+        "股票名称": "name",
+        "变动日期": "trade_date",
+        "变动人": "trader_name",
+        "变动股数": "change_shares",
+        "成交均价": "change_price",
+        "变动后持股数": "hold_shares_after",
         "与董监高关系": "relation",
     }
     df = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
@@ -123,19 +140,19 @@ def _fetch_insider_trade(
 
 
 def _fetch_news_flash(
-    source: Any,  # noqa: ARG001 - 固定签名占位
-    start: str | None,  # noqa: ARG001 - 接口本身不支持区间查询，见 docstring
-    end: str | None,  # noqa: ARG001 - 同上
-    symbols: Sequence[str] | None,  # noqa: ARG001 - 快讯不按 symbol 过滤
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，快讯没有复权概念
+    source: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实调用验证过（新浪一路）：`stock_info_global_sina()` 返回 `时间/内容`
     两列快讯流水（不支持按日期区间查询，接口本身只返回最新一批，旧 adapter
     对这张表的处理方式相同——不做区间过滤，直接全量返回，`start`/`end` 参数
     这里同样不使用，跟旧 adapter 行为一致）。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     raw = ak.stock_info_global_sina()
     if raw is None or raw.empty:
@@ -155,17 +172,23 @@ def _fetch_news_flash(
 
 
 _MAJOR_CONTRACT_COLUMNS = [
-    "symbol", "announce_date", "contract_type", "contract_name",
-    "contract_amount", "revenue_ratio", "counterpart", "_source",
+    "symbol",
+    "announce_date",
+    "contract_type",
+    "contract_name",
+    "contract_amount",
+    "revenue_ratio",
+    "counterpart",
+    "_source",
 ]
 
 
 def _fetch_major_contract(
-    source: Any,  # noqa: ARG001 - 固定签名占位
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，重大合同没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实调用验证（2026-08-05）：`stock_zdhtmx_em(start_date, end_date)`
     返回 `股票代码/股票简称/其他签署方/合同类型/合同名称/合同金额/
@@ -174,8 +197,8 @@ def _fetch_major_contract(
     get_major_contract` 的 `date_col` 择一逻辑一致）。symbol 是不带交易所
     后缀的裸代码，用 `_guess_exchange_suffix` 补后缀。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     sd = (start or "20180101").replace("-", "")
     ed = (end or pd.Timestamp.today().strftime("%Y%m%d")).replace("-", "")
@@ -184,16 +207,21 @@ def _fetch_major_contract(
         return pd.DataFrame(columns=_MAJOR_CONTRACT_COLUMNS)
     date_col = "公告日期" if "公告日期" in raw.columns else "签署日期"
     col_map = {
-        "股票代码": "symbol", "合同类型": "contract_type",
-        "合同名称": "contract_name", "合同金额": "contract_amount",
-        "占上年度营业收入比例": "revenue_ratio", "其他签署方": "counterpart",
+        "股票代码": "symbol",
+        "合同类型": "contract_type",
+        "合同名称": "contract_name",
+        "合同金额": "contract_amount",
+        "占上年度营业收入比例": "revenue_ratio",
+        "其他签署方": "counterpart",
         date_col: "announce_date",
     }
     df = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
     if date_col == "签署日期" and "公告日期" in raw.columns:
         df["announce_date"] = df["announce_date"].fillna(raw["公告日期"])
-    df["symbol"] = df["symbol"].astype(str).apply(
-        lambda code: f"{code}.{_guess_exchange_suffix(code)}"
+    df["symbol"] = (
+        df["symbol"]
+        .astype(str)
+        .apply(lambda code: f"{code}.{_guess_exchange_suffix(code)}")
     )
     df["announce_date"] = pd.to_datetime(
         df["announce_date"], errors="coerce"
@@ -217,15 +245,23 @@ def _guess_exchange_suffix(code: str) -> str:
     return "SH" if code.startswith("6") else "SZ"
 
 
-_STOCK_HOT_RANK_COLUMNS = ["date", "hot_rank", "symbol", "stock_name", "price", "change", "change_pct"]
+_STOCK_HOT_RANK_COLUMNS = [
+    "date",
+    "hot_rank",
+    "symbol",
+    "stock_name",
+    "price",
+    "change",
+    "change_pct",
+]
 
 
 def _fetch_stock_hot_rank(
-    source: Any,  # noqa: ARG001 - 固定签名占位
-    start: str | None,  # noqa: ARG001 - 实时快照接口，不支持历史区间
-    end: str | None,  # noqa: ARG001 - 同上
+    source: Any,
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，人气榜没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实调用验证（2026-08-05）：`stock_hot_rank_em()` 返回
     `当前排名/代码/股票名称/最新价/涨跌额/涨跌幅`，代码已经带 SZ/SH 前缀
@@ -234,16 +270,20 @@ def _fetch_stock_hot_rank(
     取数当天日期。schema 本身没有 `_source` 字段（与本文件其它表不同），
     不加这一列。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     raw = ak.stock_hot_rank_em()
     if raw is None or raw.empty:
         return pd.DataFrame(columns=_STOCK_HOT_RANK_COLUMNS)
     df = raw.rename(
         columns={
-            "当前排名": "hot_rank", "代码": "symbol", "股票名称": "stock_name",
-            "最新价": "price", "涨跌额": "change", "涨跌幅": "change_pct",
+            "当前排名": "hot_rank",
+            "代码": "symbol",
+            "股票名称": "stock_name",
+            "最新价": "price",
+            "涨跌额": "change",
+            "涨跌幅": "change_pct",
         }
     )
     df["symbol"] = df["symbol"].apply(_to_canonical_symbol)
@@ -257,15 +297,23 @@ def _fetch_stock_hot_rank(
     return df[_STOCK_HOT_RANK_COLUMNS]
 
 
-_STOCK_NEWS_COLUMNS = ["symbol", "pub_date", "title", "content", "url", "source", "source_id"]
+_STOCK_NEWS_COLUMNS = [
+    "symbol",
+    "pub_date",
+    "title",
+    "content",
+    "url",
+    "source",
+    "source_id",
+]
 
 
 def _fetch_stock_news(
-    source: Any,  # noqa: ARG001 - 固定签名占位
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，个股新闻没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实调用验证（2026-08-05）：`stock_news_em(symbol=...)` 返回
     `关键词/新闻标题/新闻内容/发布时间/文章来源/新闻链接`。这个接口一次只
@@ -281,22 +329,25 @@ def _fetch_stock_news(
     `option_context` 只在这一次调用里临时关掉 Arrow 字符串后端绕开，不改
     全局 pandas 配置，不修改 akshare 安装包本身。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_STOCK_NEWS_COLUMNS)
 
     def _fetch_one(symbol: str) -> Any | None:
         code = symbol.split(".", maxsplit=1)[0]
-        with pd.option_context("future.infer_string", False):  # noqa: FBT003
+        with pd.option_context("future.infer_string", False):
             raw = ak.stock_news_em(symbol=code)
         if raw is None or raw.empty:
             return None
         df = raw.rename(
             columns={
-                "新闻标题": "title", "新闻内容": "content", "发布时间": "pub_date",
-                "文章来源": "source", "新闻链接": "url",
+                "新闻标题": "title",
+                "新闻内容": "content",
+                "发布时间": "pub_date",
+                "文章来源": "source",
+                "新闻链接": "url",
             }
         )
         df["symbol"] = symbol

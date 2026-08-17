@@ -1,6 +1,7 @@
 """Unified backtest: all ML strategies vs production report.
 Uses FactorCache availability check to skip missing factors fast.
 """
+
 import time
 from pathlib import Path
 
@@ -31,6 +32,7 @@ for name, meta in ALL_STRATEGIES.items():
 print(f"  Total strategies: {len(ALL_STRATEGIES)}")
 print(f"  Unique factors registered: {len(all_fnames)}")
 
+
 # ── 3. Filter to truly runnable ──
 def is_runnable(meta):
     fnames = list(meta.weights.keys())
@@ -39,6 +41,7 @@ def is_runnable(meta):
     if any(f.startswith("__") for f in fnames):
         return False
     return all(f in avail for f in fnames)
+
 
 runnable_strategies = {n: m for n, m in ALL_STRATEGIES.items() if is_runnable(m)}
 loaded_factors = {f for m in runnable_strategies.values() for f in m.weights}
@@ -57,7 +60,7 @@ for f in sorted(loaded_factors):
     fp = cache.get(f, "2018-01-01", "2025-12-31")
     if fp is not None and not fp.empty:
         factor_panels[f] = fp
-print(f"  Loaded {len(factor_panels)} factors in {time.time()-t0:.1f}s")
+print(f"  Loaded {len(factor_panels)} factors in {time.time() - t0:.1f}s")
 
 # ── 5. Market data ──
 print("Loading market data...")
@@ -82,12 +85,16 @@ results = compare_all(
     cost_bp=0.8,
     include_ic=True,
 )
-print(f"Done in {time.time()-t0:.1f}s")
+print(f"Done in {time.time() - t0:.1f}s")
 
 # ── 7. Flatten & save ──
 df = results_to_dataframe(results)
-df["group"] = df["strategy"].map(lambda n: ALL_STRATEGIES[n].group if n in ALL_STRATEGIES else "unknown")
-df["display"] = df["strategy"].map(lambda n: ALL_STRATEGIES[n].display if n in ALL_STRATEGIES else n)
+df["group"] = df["strategy"].map(
+    lambda n: ALL_STRATEGIES[n].group if n in ALL_STRATEGIES else "unknown"
+)
+df["display"] = df["strategy"].map(
+    lambda n: ALL_STRATEGIES[n].display if n in ALL_STRATEGIES else n
+)
 csv_path = OUTPUT_DIR / "unified_backtest_20260706.csv"
 df.to_csv(csv_path, index=False)
 print(f"\nSaved: {csv_path}")
@@ -95,12 +102,16 @@ print(f"\nSaved: {csv_path}")
 # ── 8. TOP-30 ──
 top = df.nlargest(30, "sharpe_ratio")
 print()
-print(f"{'='*100}")
+print(f"{'=' * 100}")
 print("  TOP-30 STRATEGIES  |  2018-2025 | 20d reb | 0.8bp cost | Top-30 等权")
-print(f"{'='*100}")
-print(f"  {'Rank':>4s} {'Display':35s} {'Group':14s} {'AnnRet':>7s} {'Sharpe':>7s} {'MDD':>8s} {'Win%':>5s}")
+print(f"{'=' * 100}")
+print(
+    f"  {'Rank':>4s} {'Display':35s} {'Group':14s} {'AnnRet':>7s} {'Sharpe':>7s} {'MDD':>8s} {'Win%':>5s}"
+)
 for i, (_, r) in enumerate(top.iterrows()):
-    print(f"  {i+1:>4d} {r['display']:35s} {r['group']:14s} {r['annual_return']:>+6.2%} {r['sharpe_ratio']:>+6.2f} {r['max_drawdown']:>+7.2%} {r['win_rate']:>4.1%}")
+    print(
+        f"  {i + 1:>4d} {r['display']:35s} {r['group']:14s} {r['annual_return']:>+6.2%} {r['sharpe_ratio']:>+6.2f} {r['max_drawdown']:>+7.2%} {r['win_rate']:>4.1%}"
+    )
 
 # ── 9. Report comparison ──
 report = {
@@ -112,32 +123,48 @@ report = {
     "P6_SecondSalaryV1": (0.2821, 1.302),
 }
 print()
-print(f"{'='*80}")
+print(f"{'=' * 80}")
 print("  PRODUCTION STRATEGIES — Report vs Unified (with 0.8bp cost)")
-print(f"{'='*80}")
-print(f"  {'Strategy':25s} {'Report AR':>10s} {'Unified AR':>11s} {'Report SP':>10s} {'Unified SP':>10s}")
+print(f"{'=' * 80}")
+print(
+    f"  {'Strategy':25s} {'Report AR':>10s} {'Unified AR':>11s} {'Report SP':>10s} {'Unified SP':>10s}"
+)
 for pname, (rep_ar, rep_sh) in report.items():
     n = df[df["strategy"] == pname]
     if n.empty:
         print(f"  {ALL_STRATEGIES[pname].display:25s} {'MISSING':>21s}")
         continue
     r = n.iloc[0]
-    print(f"  {ALL_STRATEGIES[pname].display:25s} {rep_ar:>+9.2%} {r['annual_return']:>+10.2%} {rep_sh:>9.2f} {r['sharpe_ratio']:>9.2f}")
+    print(
+        f"  {ALL_STRATEGIES[pname].display:25s} {rep_ar:>+9.2%} {r['annual_return']:>+10.2%} {rep_sh:>9.2f} {r['sharpe_ratio']:>9.2f}"
+    )
 
 # ── 10. IC ──
 if "_ic_meta" in results:
     ic = results["_ic_meta"]
     ic_csv = OUTPUT_DIR / "unified_ic_20260706.csv"
-    ic_df = pd.DataFrame([
-        {"factor": f, "ic_mean": v["ic_mean"], "ic_ir": v["ic_ir"], "ic_pos": v["ic_positive_pct"], "n_days": v["n_days"]}
-        for f, v in ic.items()
-    ])
+    ic_df = pd.DataFrame(
+        [
+            {
+                "factor": f,
+                "ic_mean": v["ic_mean"],
+                "ic_ir": v["ic_ir"],
+                "ic_pos": v["ic_positive_pct"],
+                "n_days": v["n_days"],
+            }
+            for f, v in ic.items()
+        ]
+    )
     ic_df.to_csv(ic_csv, index=False)
-    top_ic = ic_df.reindex(ic_df["ic_mean"].abs().sort_values(ascending=False).index).head(15)
+    top_ic = ic_df.reindex(
+        ic_df["ic_mean"].abs().sort_values(ascending=False).index
+    ).head(15)
     print()
     print("  TOP-15 FACTORS BY |IC|")
     print(f"  {'Factor':35s} {'IC_mean':>8s} {'IR':>7s} {'Pos%':>6s}")
     for _, r in top_ic.iterrows():
-        print(f"  {r['factor']:35s} {r['ic_mean']:>+7.4f} {r['ic_ir']:>+6.2f} {r['ic_pos']:>5.1%}")
+        print(
+            f"  {r['factor']:35s} {r['ic_mean']:>+7.4f} {r['ic_ir']:>+6.2f} {r['ic_pos']:>5.1%}"
+        )
 
 print(f"\nFull CSV: {csv_path}")

@@ -55,9 +55,10 @@ def apply_costs(
     ``turnover`` is the *unhalved* sum of absolute weight changes (see
     ``strategy_runner.execute_weights``). Returns ``(net_returns, cost_series)``.
     """
-    cost = turnover * (costs.commission + costs.slippage) + costs.stamp_tax * turnover.clip(
-        lower=0.0
-    ) / 2.0
+    cost = (
+        turnover * (costs.commission + costs.slippage)
+        + costs.stamp_tax * turnover.clip(lower=0.0) / 2.0
+    )
     return gross_returns - cost, cost
 
 

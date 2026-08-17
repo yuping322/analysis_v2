@@ -45,7 +45,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("sentiment_opportunity")
 
 # ── 路径 ──────────────────────────────────────────────────────────────────
@@ -63,8 +65,12 @@ def _run_id() -> str:
     return f"sentiment_opportunity_{ts}_{suffix}"
 
 
-def compute_premium_series(con: duckdb.DuckDBPyConnection, threshold: float = 9.5,
-                           min_stocks: int = 5, start_year: int = 2018) -> pd.DataFrame:
+def compute_premium_series(
+    con: duckdb.DuckDBPyConnection,
+    threshold: float = 9.5,
+    min_stocks: int = 5,
+    start_year: int = 2018,
+) -> pd.DataFrame:
     """
     从 stock_daily 计算每日溢价率（涨停股的次日平均收益）。
 
@@ -75,7 +81,9 @@ def compute_premium_series(con: duckdb.DuckDBPyConnection, threshold: float = 9.
 
     返回: DataFrame[date, prem, n_up]
     """
-    logger.info(f"Computing premium series (threshold={threshold}%, since {start_year})...")
+    logger.info(
+        f"Computing premium series (threshold={threshold}%, since {start_year})..."
+    )
     df = con.execute(f"""
         SELECT symbol, date::VARCHAR as d, change_pct
         FROM read_parquet('{SD_DIR}/*/data.parquet', union_by_name=True)
@@ -90,12 +98,20 @@ def compute_premium_series(con: duckdb.DuckDBPyConnection, threshold: float = 9.
 
     # 过滤：涨停股 + 次日收益合理范围
     up = df[(df["change_pct"] >= threshold) & (df["next_pct"].between(-20, 30))].copy()
-    daily = up.groupby("date").agg(
-        n_up=("next_pct", "count"),
-        prem=("next_pct", "mean"),
-    ).reset_index()
-    daily = daily[daily["n_up"] >= min_stocks].sort_values("date").reset_index(drop=True)
-    logger.info(f"  => {len(daily)} trading days, avg {daily['n_up'].mean():.0f} limit-up/day")
+    daily = (
+        up.groupby("date")
+        .agg(
+            n_up=("next_pct", "count"),
+            prem=("next_pct", "mean"),
+        )
+        .reset_index()
+    )
+    daily = (
+        daily[daily["n_up"] >= min_stocks].sort_values("date").reset_index(drop=True)
+    )
+    logger.info(
+        f"  => {len(daily)} trading days, avg {daily['n_up'].mean():.0f} limit-up/day"
+    )
     return daily
 
 
@@ -126,6 +142,7 @@ def compute_regime(daily: pd.DataFrame) -> pd.DataFrame:
 # ══════════════════════════════════════════════════════════════════════════
 # 主测试函数
 # ══════════════════════════════════════════════════════════════════════════
+
 
 def test_h1_premium_momentum(daily: pd.DataFrame) -> dict:
     """H1: 溢价率动量 — prem(t) 能否预测 prem(t+1)。"""
@@ -162,7 +179,9 @@ def test_h1_premium_momentum(daily: pd.DataFrame) -> dict:
 
     # 综述
     lag1_sig = results.get("lag_1", {}).get("significant", False)
-    results["verdict"] = "✅ PASS" if lag1_sig else "❌ FAIL — prem(t) 不能预测 prem(t+1)"
+    results["verdict"] = (
+        "✅ PASS" if lag1_sig else "❌ FAIL — prem(t) 不能预测 prem(t+1)"
+    )
     return results
 
 
@@ -179,7 +198,7 @@ def test_h2_prem_to_limit_count(daily: pd.DataFrame) -> dict:
             "pearson_sig": bool(p_p < 0.05),
             "spearman_r": round(float(r_s), 4),
             "spearman_p": round(float(p_s), 6),
-            "verdict": "✅ PASS — 溢价率可预测次日涨停数" if p_p < 0.05 else "❌ FAIL"
+            "verdict": "✅ PASS — 溢价率可预测次日涨停数" if p_p < 0.05 else "❌ FAIL",
         }
     return {"verdict": "❌ 数据不足"}
 
@@ -192,14 +211,21 @@ def test_h3_limit_count_to_prem(daily: pd.DataFrame) -> dict:
         r_p, p_p = stats.pearsonr(n_up[:-1], prem[1:])
         # 分位数分析
         daily_q = daily.copy()
-        daily_q["qtile"] = pd.qcut(daily_q["n_up"], 5, labels=["Q1_low", "Q2", "Q3", "Q4", "Q5_high"], duplicates="drop")
+        daily_q["qtile"] = pd.qcut(
+            daily_q["n_up"],
+            5,
+            labels=["Q1_low", "Q2", "Q3", "Q4", "Q5_high"],
+            duplicates="drop",
+        )
         quints = {}
         for lbl, grp in daily_q.groupby("qtile", observed=True):
             prem_next = grp["prem"].shift(-1)
             quints[str(lbl)] = {
                 "n": len(grp),
                 "n_up_mean": round(float(grp["n_up"].mean()), 1),
-                "prem_next_mean": round(float(prem_next.mean()), 4) if len(prem_next) > 1 else None,
+                "prem_next_mean": round(float(prem_next.mean()), 4)
+                if len(prem_next) > 1
+                else None,
             }
         return {
             "pearson_r": round(float(r_p), 4),
@@ -231,7 +257,7 @@ def test_h4_regime_timing(daily: pd.DataFrame) -> dict:
     hot = df[df["regime"] == "HEAT"]["next_prem"].dropna()
     cold = df[df["regime"] == "COLD"]["next_prem"].dropna()
     if len(hot) > 5 and len(cold) > 5:
-        mw_stat, mw_p = stats.mannwhitneyu(hot, cold, alternative="two-sided")
+        _mw_stat, mw_p = stats.mannwhitneyu(hot, cold, alternative="two-sided")
         results["HEAT_vs_COLD"] = {
             "heat_mean": round(float(hot.mean()), 4),
             "cold_mean": round(float(cold.mean()), 4),
@@ -240,7 +266,11 @@ def test_h4_regime_timing(daily: pd.DataFrame) -> dict:
             "significant": bool(mw_p < 0.05),
         }
 
-    results["verdict"] = "✅ PASS" if results.get("HEAT_vs_COLD", {}).get("significant") else "❌ FAIL — regime 不预测次日溢价率差异"
+    results["verdict"] = (
+        "✅ PASS"
+        if results.get("HEAT_vs_COLD", {}).get("significant")
+        else "❌ FAIL — regime 不预测次日溢价率差异"
+    )
     return results
 
 
@@ -265,7 +295,9 @@ def test_h5_regime_conditional_momentum(daily: pd.DataFrame) -> dict:
             }
 
     any_sig = any(v.get("significant") for v in results.values())
-    results["verdict"] = "✅ PASS — 条件化后显著" if any_sig else "❌ FAIL — 条件化不改善预测力"
+    results["verdict"] = (
+        "✅ PASS — 条件化后显著" if any_sig else "❌ FAIL — 条件化不改善预测力"
+    )
     return results
 
 
@@ -277,7 +309,7 @@ def test_s2_seal_quality(daily_series: pd.DataFrame) -> dict:
     """
     results: dict[str, Any] = {
         "status": "insufficient_data",
-        "note": "limit_up_pool data available from 2026-01 to 2026-06, 84 dates only"
+        "note": "limit_up_pool data available from 2026-01 to 2026-06, 84 dates only",
     }
 
     try:
@@ -344,15 +376,21 @@ def test_s2_seal_quality(daily_series: pd.DataFrame) -> dict:
         sd_df["next_date"] = sd_df.groupby("symbol")["date"].shift(-1)
         sd_df["next_pct_raw"] = sd_df.groupby("symbol")["next_pct"].shift(-1)
 
-        merged = valid.merge(sd_df, left_on=["symbol", "date"], right_on=["symbol", "date"], how="left")
+        merged = valid.merge(
+            sd_df, left_on=["symbol", "date"], right_on=["symbol", "date"], how="left"
+        )
 
         # 分5组
         merged = merged.dropna(subset=["next_pct_raw"])
         if len(merged) < 100:
             return results
 
-        merged["qtile"] = pd.qcut(merged["quality"], 5, labels=["Q1_weak", "Q2", "Q3", "Q4", "Q5_strong"],
-                                  duplicates="drop")
+        merged["qtile"] = pd.qcut(
+            merged["quality"],
+            5,
+            labels=["Q1_weak", "Q2", "Q3", "Q4", "Q5_strong"],
+            duplicates="drop",
+        )
 
         quints = {}
         for lbl, grp in merged.groupby("qtile", observed=True):
@@ -369,14 +407,18 @@ def test_s2_seal_quality(daily_series: pd.DataFrame) -> dict:
         if len(q1) > 5 and len(q5) > 5:
             spread = float(q5.mean() - q1.mean())
             _, p = stats.ttest_ind(q5, q1, equal_var=False)
-            results.update({
-                "status": "tested",
-                "quintiles": quints,
-                "spread_pct": round(spread, 4),
-                "p_value": round(float(p), 6),
-                "significant": bool(p < 0.05),
-                "verdict": "✅ PASS — 封板质量差异显著" if p < 0.05 else "❌ FAIL — 差异不显著",
-            })
+            results.update(
+                {
+                    "status": "tested",
+                    "quintiles": quints,
+                    "spread_pct": round(spread, 4),
+                    "p_value": round(float(p), 6),
+                    "significant": bool(p < 0.05),
+                    "verdict": "✅ PASS — 封板质量差异显著"
+                    if p < 0.05
+                    else "❌ FAIL — 差异不显著",
+                }
+            )
         con.close()
     except Exception as e:
         results["error"] = str(e)
@@ -398,8 +440,18 @@ def test_s1s2_combined(daily: pd.DataFrame) -> dict:
 def run_git_info() -> dict:
     """获取 git 信息用于 manifest。"""
     try:
-        sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=PROJECT_ROOT).stdout.strip()
-        branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True, cwd=PROJECT_ROOT).stdout.strip()
+        sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            cwd=PROJECT_ROOT,
+        ).stdout.strip()
+        branch = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True,
+            text=True,
+            cwd=PROJECT_ROOT,
+        ).stdout.strip()
         return {"git_sha": sha, "branch": branch}
     except Exception:
         return {"git_sha": "unknown", "branch": "unknown"}
@@ -447,9 +499,11 @@ def main() -> int:
     report_lines.append("\n## 数据概览")
     report_lines.append("- 数据源: stock_daily (涨停识别: change_pct >= 9.5%)")
     report_lines.append(f"- 交易日数: {len(daily)}")
-    report_lines.append(f"- 日期范围: {daily['date'].min().date()} ~ {daily['date'].max().date()}")
+    report_lines.append(
+        f"- 日期范围: {daily['date'].min().date()} ~ {daily['date'].max().date()}"
+    )
     report_lines.append(f"- 日均涨停数: {daily['n_up'].mean():.0f}")
-    report_lines.append(f"- 日均溢价率: {daily['prem'].mean()*100:.2f}%")
+    report_lines.append(f"- 日均溢价率: {daily['prem'].mean() * 100:.2f}%")
     report_lines.append(f"- regime分布: {daily['regime'].value_counts().to_dict()}")
 
     # ── H1: 溢价率动量 ────────────────────────────────────────────────────
@@ -460,9 +514,13 @@ def main() -> int:
     for lag in [1, 2, 3, 5, 10]:
         if lag in [int(k.split("_")[1]) for k in h1 if k.startswith("lag_")]:
             v = h1[f"lag_{lag}"]
-            report_lines.append(f"| Lag-{lag} | r={v['pearson_r']} | p={v['p_value']} | {'✅' if v['significant'] else '❌'} |")
+            report_lines.append(
+                f"| Lag-{lag} | r={v['pearson_r']} | p={v['p_value']} | {'✅' if v['significant'] else '❌'} |"
+            )
         # Simple approach
-    report_lines.append(f"\n- 加速度自相关: r={h1.get('acceleration', {}).get('pearson_r', 'N/A')}")
+    report_lines.append(
+        f"\n- 加速度自相关: r={h1.get('acceleration', {}).get('pearson_r', 'N/A')}"
+    )
     report_lines.append(f"- 方向一致性: {h1['direction_consistency']:.2%}")
     report_lines.append(f"\n**判定**: {h1['verdict']}")
 
@@ -471,7 +529,9 @@ def main() -> int:
     h2 = test_h2_prem_to_limit_count(daily)
     results["H2_prem_to_limit_count"] = h2
     report_lines.append("\n## H2: 溢价率 → 次日涨停家数")
-    report_lines.append(f"- Pearson: r={h2.get('pearson_r','?')}, p={h2.get('pearson_p','?')}")
+    report_lines.append(
+        f"- Pearson: r={h2.get('pearson_r', '?')}, p={h2.get('pearson_p', '?')}"
+    )
     report_lines.append(f"- **判定**: {h2.get('verdict', '?')}")
 
     # ── H3: 涨停数 → 溢价率 ──────────────────────────────────────────────
@@ -479,11 +539,15 @@ def main() -> int:
     h3 = test_h3_limit_count_to_prem(daily)
     results["H3_limit_count_to_premium"] = h3
     report_lines.append("\n## H3: 涨停家数 → 次日溢价率")
-    report_lines.append(f"- Pearson: r={h3.get('pearson_r','?')}, p={h3.get('pearson_p','?')}")
+    report_lines.append(
+        f"- Pearson: r={h3.get('pearson_r', '?')}, p={h3.get('pearson_p', '?')}"
+    )
     if "quintiles" in h3:
         report_lines.append("\n- 分位数:")
         for q, v in h3["quintiles"].items():
-            report_lines.append(f"  - {q}: n={v['n']}, n_up={v['n_up_mean']}, prem_next={v.get('prem_next_mean','?')}")
+            report_lines.append(
+                f"  - {q}: n={v['n']}, n_up={v['n_up_mean']}, prem_next={v.get('prem_next_mean', '?')}"
+            )
     report_lines.append(f"\n- **判定**: {h3.get('verdict', '?')}")
 
     # ── H4: Regime Timing ────────────────────────────────────────────────
@@ -496,10 +560,14 @@ def main() -> int:
     for regime in ["HEAT", "COLD", "WARMING", "COOLING", "NEUTRAL"]:
         if regime in h4:
             v = h4[regime]
-            report_lines.append(f"| {regime} | {v['n_days']} | {v['next_prem_mean']*100:.2f}% | {v['win_rate']:.1%} |")
+            report_lines.append(
+                f"| {regime} | {v['n_days']} | {v['next_prem_mean'] * 100:.2f}% | {v['win_rate']:.1%} |"
+            )
     if "HEAT_vs_COLD" in h4:
         v = h4["HEAT_vs_COLD"]
-        report_lines.append(f"\n- HEAT vs COLD spread: {v['spread']*100:.2f}%, MW p={v.get('MW_p','?')}")
+        report_lines.append(
+            f"\n- HEAT vs COLD spread: {v['spread'] * 100:.2f}%, MW p={v.get('MW_p', '?')}"
+        )
     report_lines.append(f"\n- **判定**: {h4.get('verdict', '?')}")
 
     # ── H5: Regime 条件化动量 ────────────────────────────────────────────
@@ -510,7 +578,9 @@ def main() -> int:
     for regime in ["HEAT", "COLD", "WARMING", "COOLING"]:
         if regime in h5:
             v = h5[regime]
-            report_lines.append(f"| {regime} | n={v['n_days']} | Lag-1 r={v['lag1_r']} | p={v['lag1_p']} | {'✅' if v['significant'] else '❌'} |")
+            report_lines.append(
+                f"| {regime} | n={v['n_days']} | Lag-1 r={v['lag1_r']} | p={v['lag1_p']} | {'✅' if v['significant'] else '❌'} |"
+            )
     report_lines.append(f"\n- **判定**: {h5.get('verdict', '?')}")
 
     # ── S2: 封板质量 ──────────────────────────────────────────────────────
@@ -520,8 +590,12 @@ def main() -> int:
     report_lines.append("\n## S2: 封板质量溢价（limit_up_pool 数据）")
     if s2.get("status") == "tested":
         for q, v in s2.get("quintiles", {}).items():
-            report_lines.append(f"| {q} | n={v['n']} | mean={v['mean_pct']*100:.2f}% | quality={v['mean_quality']:.3f} | win={v['win_rate']:.1%} |")
-        report_lines.append(f"\n- Q5-Q1 spread: {s2['spread_pct']*100:.2f}%, p={s2['p_value']}")
+            report_lines.append(
+                f"| {q} | n={v['n']} | mean={v['mean_pct'] * 100:.2f}% | quality={v['mean_quality']:.3f} | win={v['win_rate']:.1%} |"
+            )
+        report_lines.append(
+            f"\n- Q5-Q1 spread: {s2['spread_pct'] * 100:.2f}%, p={s2['p_value']}"
+        )
         report_lines.append(f"\n- **判定**: {s2.get('verdict', '?')}")
     else:
         report_lines.append(f"\n- {s2.get('note', '数据不足')}")
@@ -548,15 +622,25 @@ def main() -> int:
     n_total = len(verdicts)
     report_lines.append("\n### 结论")
     report_lines.append(f"- 通过率: {n_pass}/{n_total}")
-    report_lines.append(f"- 核心假设 (H1-H5): {'✅ 溢价率动量存在' if '✅' in h1.get('verdict','') else '❌ 溢价率动量不存在 — 情绪周期自反博弈链的第一环断裂'}")
-    report_lines.append(f"- 唯一稳健信号 (S2): {'已确认' if s2.get('status') == 'tested' and s2.get('significant') else '数据不足，留待验证'}")
+    report_lines.append(
+        f"- 核心假设 (H1-H5): {'✅ 溢价率动量存在' if '✅' in h1.get('verdict', '') else '❌ 溢价率动量不存在 — 情绪周期自反博弈链的第一环断裂'}"
+    )
+    report_lines.append(
+        f"- 唯一稳健信号 (S2): {'已确认' if s2.get('status') == 'tested' and s2.get('significant') else '数据不足，留待验证'}"
+    )
 
     if "❌" in h1.get("verdict", ""):
         report_lines.append("\n### 方案评估")
         report_lines.append("该方案的核心理论 (溢价率动量传导) 在数据上不成立。")
-        report_lines.append("plan 中提出的自反博弈链（封板质量→溢价率→打板资金→溢价率）第一环已断裂。")
-        report_lines.append("S2 (封板质量) 是唯一有统计显著性的信号，但其可交易性受限于跳空缺口。")
-        report_lines.append("建议聚焦 S2 的深度开发（缺口调整后收益），而非全框架实施。")
+        report_lines.append(
+            "plan 中提出的自反博弈链（封板质量→溢价率→打板资金→溢价率）第一环已断裂。"
+        )
+        report_lines.append(
+            "S2 (封板质量) 是唯一有统计显著性的信号，但其可交易性受限于跳空缺口。"
+        )
+        report_lines.append(
+            "建议聚焦 S2 的深度开发（缺口调整后收益），而非全框架实施。"
+        )
 
     elapsed = time.time() - t0
     report_lines.append(f"\n---\n共计耗时: {elapsed:.1f}s")

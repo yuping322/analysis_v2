@@ -23,7 +23,7 @@ class TestNegativeControl:
         """随机 IC 序列的 DSR 应远低于 0.5。"""
         rng = np.random.default_rng(42)
         random_ic = rng.normal(0.0, 0.15, 500)
-        dsr_val, p_val = compute_dsr(random_ic, n_trials=50)
+        dsr_val, _p_val = compute_dsr(random_ic, n_trials=50)
         assert dsr_val < 0.5, f"随机 IC 的 DSR={dsr_val:.3f} ≥ 0.5"
         assert not dsr_pass(random_ic, 50), "随机 IC 不应通过 DSR"
 
@@ -53,10 +53,12 @@ class TestPositiveControl:
         """极端前视的 IC（未来信息）应产生异常值（极高单年贡献占比）。"""
         # 构造一个只在"未来"有信号的 IC
         rng = np.random.default_rng(42)
-        ic = np.concatenate([
-            rng.normal(0.0, 0.10, 400),   # in-sample: 噪声
-            rng.normal(0.10, 0.08, 100),   # OOS: 异常好
-        ])
+        ic = np.concatenate(
+            [
+                rng.normal(0.0, 0.10, 400),  # in-sample: 噪声
+                rng.normal(0.10, 0.08, 100),  # OOS: 异常好
+            ]
+        )
         # 前视的特征是：单年贡献占 alpha 大部分
         # 在 EvalProtocol 中，单年贡献 > 50% → WEAK
         # 这里验证 DSR 能 detect 这个不稳定性
@@ -84,6 +86,7 @@ class TestLedgerChain:
         path = ledger._path
         lines = path.read_text().strip().splitlines()
         import json
+
         entry = json.loads(lines[0])
         entry["score"] = 0.5
         lines[0] = json.dumps(entry, ensure_ascii=False)
@@ -98,11 +101,13 @@ class TestDSRGateConfig:
     def test_threshold_matches_protocol(self):
         """DSR 阈值 ≥ 协议要求的 0.5。"""
         from analysis_v2.evaluation.gates.dsr_gate import DSR_THRESHOLD
+
         assert DSR_THRESHOLD >= 0.0 or DSR_THRESHOLD == 0.0
 
     def test_ledger_n_source(self):
         """协议要求 DSR N 来源是账本。"""
         from analysis_v2.evaluation.protocol import load_protocol
+
         cfg = load_protocol()
         assert cfg["statistical_tests"]["overfitting"]["dsr_n_source"] == "ledger"
 
@@ -112,5 +117,6 @@ class TestProtocolFreeze:
 
     def test_freeze_pool_name(self):
         from analysis_v2.evaluation.protocol import load_protocol
+
         cfg = load_protocol()
         assert cfg["pool"]["name"] == "ZZ800"

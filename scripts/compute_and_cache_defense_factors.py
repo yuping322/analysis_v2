@@ -45,7 +45,7 @@ def robust_zscore(s: pd.Series, cap: float = 5.0) -> pd.Series:
 
 def compute_defense_profitability(close: pd.Series) -> pd.Series:
     """过去20天正收益天数占比 — 使用普通pct_change(), 无前视偏差.
-    
+
     与 evaluate_defense_alpha_theme.py 和 FactorBase 一致:
     (pos_ratio - 0.5) centering.
     """
@@ -55,7 +55,7 @@ def compute_defense_profitability(close: pd.Series) -> pd.Series:
 
 def compute_defense_quality_raw(close: pd.Series) -> pd.Series:
     """60日风险调整收益: mean(log_return) / vol_60.
-    
+
     与 evaluate_defense_alpha_theme.py 和 FactorBase 一致.
     原始公式: log_ret.rolling(60).mean() / vol_60
     值越高 = 质量越好 (风险调整后收益越高).
@@ -67,7 +67,7 @@ def compute_defense_quality_raw(close: pd.Series) -> pd.Series:
 
 def compute_defense_price_stability(close: pd.Series) -> pd.Series:
     """防御价格稳定性 — -cv_60(波动率/60日均价), 负向: 值越高越稳定.
-    
+
     与 evaluate_defense_alpha_theme.py 和 FactorBase 一致.
     """
     rets = close.pct_change()
@@ -78,7 +78,7 @@ def compute_defense_price_stability(close: pd.Series) -> pd.Series:
 
 def compute_dim_quality(close: pd.Series) -> pd.Series:
     """质量复合: 等权z-score合成 defense_profitability + defense_quality_raw + defense_price_stability.
-    
+
     与 evaluate_defense_alpha_theme.py 和 FactorBase 一致.
     所有子因子用 robust_zscore 标准化后等权平均.
     """
@@ -96,14 +96,13 @@ def compute_dim_quality(close: pd.Series) -> pd.Series:
     cv_60 = vol_60 / close.rolling(window=60).mean().replace(0, np.nan)
     dps = -cv_60
 
-    combined = pd.DataFrame(
+    return pd.DataFrame(
         {
             "dp": robust_zscore(dp.ffill().fillna(0)),
             "dqr": robust_zscore(dqr.ffill().fillna(0)),
             "dps": robust_zscore(dps.ffill().fillna(0)),
         }
     ).mean(axis=1, skipna=True)
-    return combined
 
 
 def compute_liquidity_amihud(close: pd.Series, amount: pd.Series) -> pd.Series:
@@ -150,7 +149,16 @@ def load_symbol_data(symbol: str, max_days: int = 600) -> pd.DataFrame | None:
         try:
             df = pd.read_parquet(
                 fpath,
-                columns=["symbol", "open", "high", "low", "close", "volume", "amount", "adjust"],
+                columns=[
+                    "symbol",
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "volume",
+                    "amount",
+                    "adjust",
+                ],
             )
             sub = df[(df["symbol"] == sym_lower) & (df["adjust"] == "none")]
             if sub.empty:
@@ -187,7 +195,9 @@ def list_all_symbols() -> list[str]:
 # ─── caching ─────────────────────────────────────────────
 
 
-def compute_and_cache(symbols: list[str], *, verify: bool = False, limit_symbols: int | None = None):
+def compute_and_cache(
+    symbols: list[str], *, verify: bool = False, limit_symbols: int | None = None
+):
     """Compute defense factors for given symbols and cache to data_cache/factors/.
 
     Creates files like:
@@ -222,13 +232,17 @@ def compute_and_cache(symbols: list[str], *, verify: bool = False, limit_symbols
         all_results[sym] = factors
         symbol_count += 1
         if (i + 1) % 50 == 0 or i == 0:
-            perc = f"{i+1}/{len(symbols)}" if symbols else "?"
+            perc = f"{i + 1}/{len(symbols)}" if symbols else "?"
             print(f"  [{perc}] {symbol_count} symbols with data")
 
     # Organize by date
     factor_cols = [
-        "defense_profitability", "defense_quality_raw", "defense_price_stability",
-        "dim_quality", "liquidity_amihud", "defense_accrual_proxy",
+        "defense_profitability",
+        "defense_quality_raw",
+        "defense_price_stability",
+        "dim_quality",
+        "liquidity_amihud",
+        "defense_accrual_proxy",
     ]
 
     date_groups: dict[str, list[dict]] = {}
@@ -241,7 +255,11 @@ def compute_and_cache(symbols: list[str], *, verify: bool = False, limit_symbols
             has_valid = False
             for col in factor_cols:
                 val = row.get(col)
-                if isinstance(val, (int, float)) and not np.isnan(val) and np.isfinite(val):
+                if (
+                    isinstance(val, (int, float))
+                    and not np.isnan(val)
+                    and np.isfinite(val)
+                ):
                     record[col] = val
                     has_valid = True
                 else:
@@ -262,9 +280,9 @@ def compute_and_cache(symbols: list[str], *, verify: bool = False, limit_symbols
         cached_count += 1
 
     elapsed = time.time() - t0
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print("  Summary")
-    print(f"{'='*50}")
+    print(f"{'=' * 50}")
     print(f"  Symbols with data: {symbol_count}")
     print(f"  Date directories cached: {cached_count}")
     print(f"  Time: {elapsed:.1f}s")
@@ -277,9 +295,9 @@ def compute_and_cache(symbols: list[str], *, verify: bool = False, limit_symbols
 
 def verify_cache(symbols: list[str], factor_cols: list[str]):
     """Verify cached data can be read back correctly."""
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print("  Verifying cache")
-    print(f"{'='*50}")
+    print(f"{'=' * 50}")
 
     # Find most recent strategy_a cache files
     cache_files = sorted(Path(FACTOR_CACHE).rglob("factors_strategy_a.parquet"))
@@ -297,7 +315,9 @@ def verify_cache(symbols: list[str], factor_cols: list[str]):
                 if sym in df["symbol"].values:
                     row = df[df["symbol"] == sym]
                     vals = " | ".join(
-                        f"{c}={row[c].values[0]:.4f}" if c in row.columns and not np.isnan(row[c].values[0]) else f"{c}=N/A"
+                        f"{c}={row[c].values[0]:.4f}"
+                        if c in row.columns and not np.isnan(row[c].values[0])
+                        else f"{c}=N/A"
                         for c in factor_cols[:4]
                     )
                     print(f"    {sym}: {vals}")
@@ -311,14 +331,24 @@ def verify_cache(symbols: list[str], factor_cols: list[str]):
 def main():
     parser = argparse.ArgumentParser(description="Compute and cache defense factors")
     parser.add_argument("--symbols", type=str, help="Comma-separated symbols")
-    parser.add_argument("--all", action="store_true", help="Process all available symbols")
-    parser.add_argument("--verify-only", action="store_true", help="Only verify cache, don't compute")
-    parser.add_argument("--limit", type=int, default=None, help="Limit symbol count (for testing)")
+    parser.add_argument(
+        "--all", action="store_true", help="Process all available symbols"
+    )
+    parser.add_argument(
+        "--verify-only", action="store_true", help="Only verify cache, don't compute"
+    )
+    parser.add_argument(
+        "--limit", type=int, default=None, help="Limit symbol count (for testing)"
+    )
     args = parser.parse_args()
 
     factor_cols = [
-        "defense_profitability", "defense_quality_raw", "defense_price_stability",
-        "dim_quality", "liquidity_amihud", "defense_accrual_proxy",
+        "defense_profitability",
+        "defense_quality_raw",
+        "defense_price_stability",
+        "dim_quality",
+        "liquidity_amihud",
+        "defense_accrual_proxy",
     ]
 
     if args.verify_only:
@@ -332,7 +362,14 @@ def main():
     elif args.symbols:
         symbols = [s.strip() for s in args.symbols.split(",")]
     else:
-        symbols = ["000001.sz", "000002.sz", "000333.sz", "600519.sh", "000858.sz", "002415.sz"]
+        symbols = [
+            "000001.sz",
+            "000002.sz",
+            "000333.sz",
+            "600519.sh",
+            "000858.sz",
+            "002415.sz",
+        ]
         print(f"Testing with default symbols: {symbols}")
 
     compute_and_cache(symbols, verify=True, limit_symbols=args.limit)

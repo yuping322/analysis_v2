@@ -58,6 +58,7 @@ CSI300_CODE = "000300.SH"
 @dataclass
 class Thresholds:
     """动态路由阈值（从 testlixingren/common.py 移植，已冻结）。"""
+
     breadth_empty: float = 0.15
     breadth_defensive: float = 0.25
     breadth_cautious: float = 0.35
@@ -69,6 +70,7 @@ class Thresholds:
 @dataclass
 class RouteDecision:
     """路由决策输出。"""
+
     state: str
     target_holdings: int
     equity_weight: float
@@ -83,13 +85,10 @@ class RouteDecision:
 def decide_route_v1(breadth: float, threshold: Thresholds) -> RouteDecision:
     """动态路由 V1：广度 → 仓位映射。"""
     if breadth < threshold.breadth_empty:
-        return RouteDecision("EMPTY", 0, 0.0, 0.6, 0.4,
-                              "空仓: 市场宽度过低，全面防守")
+        return RouteDecision("EMPTY", 0, 0.0, 0.6, 0.4, "空仓: 市场宽度过低，全面防守")
     if breadth < threshold.breadth_defensive:
-        return RouteDecision("DEFENSIVE", 10, 0.4, 0.4, 0.2,
-                              "防守: 宽度低迷，控制仓位")
-    return RouteDecision("RISK_ON", 15, 0.8, 0.1, 0.1,
-                          "进攻: 宽度健康，积极做多")
+        return RouteDecision("DEFENSIVE", 10, 0.4, 0.4, 0.2, "防守: 宽度低迷，控制仓位")
+    return RouteDecision("RISK_ON", 15, 0.8, 0.1, 0.1, "进攻: 宽度健康，积极做多")
 
 
 # ── 状态路由 V2（扩展版，从 regime_router_v2.py 移植） ──────────────
@@ -105,22 +104,18 @@ def decide_route_v2(
 ) -> RouteDecision:
     """动态路由 V2：广度 + RSRS + 估值 → 分级仓位。"""
     if valuation_signal == "高估" or breadth > threshold.breadth_overshoot:
-        return RouteDecision("高估防守", 8, 0.15, 0.40, 0.45,
-                              "估值偏高或宽度过热，降仓防守")
+        return RouteDecision(
+            "高估防守", 8, 0.15, 0.40, 0.45, "估值偏高或宽度过热，降仓防守"
+        )
     if breadth < threshold.breadth_empty:
-        return RouteDecision("EMPTY", 0, 0.0, 0.6, 0.4,
-                              "市场过冷，空仓等待")
+        return RouteDecision("EMPTY", 0, 0.0, 0.6, 0.4, "市场过冷，空仓等待")
     if breadth >= 0.5 and rsrs_z >= 0.7 and sent_signal >= 0.3:
-        return RouteDecision("趋势进攻", 20, 0.85, 0.10, 0.05,
-                              "趋势强劲，高仓位进攻")
+        return RouteDecision("趋势进攻", 20, 0.85, 0.10, 0.05, "趋势强劲，高仓位进攻")
     if breadth >= threshold.breadth_defensive and rsrs_z >= threshold.rsrs_min:
-        return RouteDecision("RISK_ON", 18, 0.75, 0.15, 0.10,
-                              "市场正常，进攻仓位")
+        return RouteDecision("RISK_ON", 18, 0.75, 0.15, 0.10, "市场正常，进攻仓位")
     if breadth >= threshold.breadth_cautious and not trend_off:
-        return RouteDecision("CAUTIOUS", 12, 0.60, 0.25, 0.15,
-                              "谨慎: 存在负向过滤条件")
-    return RouteDecision("DEFENSIVE", 10, 0.40, 0.40, 0.20,
-                          "防守状态")
+        return RouteDecision("CAUTIOUS", 12, 0.60, 0.25, 0.15, "谨慎: 存在负向过滤条件")
+    return RouteDecision("DEFENSIVE", 10, 0.40, 0.40, 0.20, "防守状态")
 
 
 # ── 数据加载 ──────────────────────────────────────────────────────────
@@ -201,7 +196,9 @@ def load_index_data(
 
     s_dt = datetime.strptime(start, "%Y-%m-%d")
     # RSRS norm_window 需要足够的历史数据
-    rsrs_start = (s_dt - timedelta(days=int(rsrs_norm_window * 1.5))).strftime("%Y-%m-%d")
+    rsrs_start = (s_dt - timedelta(days=int(rsrs_norm_window * 1.5))).strftime(
+        "%Y-%m-%d"
+    )
     # 最早不早于 2018-01-01
     rsrs_start = max(rsrs_start, "2018-01-01")
 
@@ -299,12 +296,12 @@ def compute_rsrs(
     r2_arr = np.full(len(dates), np.nan)
 
     for i in range(window, len(dates)):
-        x = lows[i - window: i]
-        y = highs[i - window: i]
+        x = lows[i - window : i]
+        y = highs[i - window : i]
         try:
-            slope, intercept, r_value, p_value, std_err = st.linregress(x, y)
+            slope, _intercept, r_value, _p_value, _std_err = st.linregress(x, y)
             beta_arr[i] = slope
-            r2_arr[i] = r_value ** 2
+            r2_arr[i] = r_value**2
         except Exception:
             pass
 
@@ -320,7 +317,9 @@ def compute_rsrs(
     ret[0] = 0.0
     ret_std = pd.Series(ret, index=dates).rolling(window).std()
     ret_quantile = ret_std.rolling(norm_window, min_periods=60).rank(pct=True)
-    df["passivation"] = df["z_score"] * (df["r_squared"] ** (2 * ret_quantile.fillna(0.5)))
+    df["passivation"] = df["z_score"] * (
+        df["r_squared"] ** (2 * ret_quantile.fillna(0.5))
+    )
 
     return df
 
@@ -368,7 +367,7 @@ def build_market_state_panel(
     data["sentiment"] = data["sentiment"].fillna(0.5)
 
     decisions: list[RouteDecision] = []
-    for idx, row in data.iterrows():
+    for _idx, row in data.iterrows():
         if version == "v1":
             d = decide_route_v1(float(row["breadth_smoothed"]), threshold)
         else:
@@ -382,15 +381,22 @@ def build_market_state_panel(
             )
         decisions.append(d)
 
-    dec_df = pd.DataFrame([
-        {"state": d.state, "target_holdings": d.target_holdings,
-         "equity_weight": d.equity_weight, "bond_weight": d.bond_weight,
-         "cash_weight": d.cash_weight, "description": d.description}
-        for d in decisions
-    ], index=data.index)
-    data = pd.concat([data, dec_df], axis=1)
+    dec_df = pd.DataFrame(
+        [
+            {
+                "state": d.state,
+                "target_holdings": d.target_holdings,
+                "equity_weight": d.equity_weight,
+                "bond_weight": d.bond_weight,
+                "cash_weight": d.cash_weight,
+                "description": d.description,
+            }
+            for d in decisions
+        ],
+        index=data.index,
+    )
+    return pd.concat([data, dec_df], axis=1)
 
-    return data
 
 
 # ── 统计与输出 ────────────────────────────────────────────────────────
@@ -451,11 +457,13 @@ def compute_statistics(panel: pd.DataFrame) -> dict[str, Any]:
     state_changes = (panel["state"] != panel["state"].shift(1)).sum()
     stats["state_transition_rate"] = float(state_changes / len(panel))
 
-    monthly = panel.resample("ME").agg({
-        "breadth": "mean",
-        "equity_weight": "mean" if "equity_weight" in panel.columns else "first",
-        "state": lambda s: s.mode().iloc[0] if not s.mode().empty else s.iloc[0],
-    })
+    monthly = panel.resample("ME").agg(
+        {
+            "breadth": "mean",
+            "equity_weight": "mean" if "equity_weight" in panel.columns else "first",
+            "state": lambda s: s.mode().iloc[0] if not s.mode().empty else s.iloc[0],
+        }
+    )
     stats["monthly_summary"] = {
         str(k.date()): {
             "breadth": float(v["breadth"]),
@@ -468,7 +476,9 @@ def compute_statistics(panel: pd.DataFrame) -> dict[str, Any]:
     return stats
 
 
-def format_report(panel: pd.DataFrame, stats: dict[str, Any], threshold: Thresholds) -> str:
+def format_report(
+    panel: pd.DataFrame, stats: dict[str, Any], threshold: Thresholds
+) -> str:
     """生成人类可读的 Markdown 报告。"""
     lines = [
         "# 市场状态分析报告\n",
@@ -487,36 +497,43 @@ def format_report(panel: pd.DataFrame, stats: dict[str, Any], threshold: Thresho
         else:
             lines.append(f"| {k} | {v} |")
 
-    lines.extend([
-        "\n## 状态分布\n",
-        "| 状态 | 天数 | 占比 |",
-        "|------|------|------|",
-    ])
+    lines.extend(
+        [
+            "\n## 状态分布\n",
+            "| 状态 | 天数 | 占比 |",
+            "|------|------|------|",
+        ]
+    )
     for state_name, info in sorted(
         stats.get("state_distribution", {}).items(),
-        key=lambda x: x[1]["pct"], reverse=True,
+        key=lambda x: x[1]["pct"],
+        reverse=True,
     ):
         lines.append(f"| {state_name} | {info['days']} | {info['pct']:.1%} |")
 
-    lines.extend([
-        "\n## 市场宽度统计\n",
-        f"- 最小值: {stats['breadth_extremes']['min']:.2%} ({stats['breadth_extremes']['min_date']})",
-        f"- 最大值: {stats['breadth_extremes']['max']:.2%} ({stats['breadth_extremes']['max_date']})",
-        f"- 均值: {stats['breadth_extremes']['mean']:.2%}",
-        f"- 标准差: {stats['breadth_extremes']['std']:.2%}",
-        f"- 宽度 < 15% 天数: {stats['breadth_extremes']['below_15pct']}",
-        f"- 宽度 > 70% 天数: {stats['breadth_extremes']['above_70pct']}",
-    ])
+    lines.extend(
+        [
+            "\n## 市场宽度统计\n",
+            f"- 最小值: {stats['breadth_extremes']['min']:.2%} ({stats['breadth_extremes']['min_date']})",
+            f"- 最大值: {stats['breadth_extremes']['max']:.2%} ({stats['breadth_extremes']['max_date']})",
+            f"- 均值: {stats['breadth_extremes']['mean']:.2%}",
+            f"- 标准差: {stats['breadth_extremes']['std']:.2%}",
+            f"- 宽度 < 15% 天数: {stats['breadth_extremes']['below_15pct']}",
+            f"- 宽度 > 70% 天数: {stats['breadth_extremes']['above_70pct']}",
+        ]
+    )
 
     if "rsrs_summary" in stats:
         rs = stats["rsrs_summary"]
-        lines.extend([
-            "\n## RSRS 统计\n",
-            f"- 平均 Z-score: {rs['mean_z']:.3f}",
-            f"- 标准差 Z: {rs['std_z']:.3f}",
-            f"- 最新 Z-score: {rs['latest_z']:.3f}",
-            f"- 最新钝化 RSRS: {rs['latest_passivation']:.4f}",
-        ])
+        lines.extend(
+            [
+                "\n## RSRS 统计\n",
+                f"- 平均 Z-score: {rs['mean_z']:.3f}",
+                f"- 标准差 Z: {rs['std_z']:.3f}",
+                f"- 最新 Z-score: {rs['latest_z']:.3f}",
+                f"- 最新钝化 RSRS: {rs['latest_passivation']:.4f}",
+            ]
+        )
 
     lines.append("\n## 配置参数\n")
     for k, v in asdict(threshold).items():
@@ -534,11 +551,13 @@ def format_report(panel: pd.DataFrame, stats: dict[str, Any], threshold: Thresho
         )
 
     if "monthly_summary" in stats:
-        lines.extend([
-            "\n## 月度汇总\n",
-            "| 月份 | 平均宽度 | 权益仓位 | 主导状态 |",
-            "|------|----------|----------|----------|",
-        ])
+        lines.extend(
+            [
+                "\n## 月度汇总\n",
+                "| 月份 | 平均宽度 | 权益仓位 | 主导状态 |",
+                "|------|----------|----------|----------|",
+            ]
+        )
         for month_str, info in stats["monthly_summary"].items():
             lines.append(
                 f"| {month_str} | {info['breadth']:.1%} | "
@@ -549,7 +568,9 @@ def format_report(panel: pd.DataFrame, stats: dict[str, Any], threshold: Thresho
 
 
 def format_result_json(
-    panel: pd.DataFrame, stats: dict[str, Any], threshold: Thresholds,
+    panel: pd.DataFrame,
+    stats: dict[str, Any],
+    threshold: Thresholds,
 ) -> dict[str, Any]:
     """结构化输出，供后续程序使用。"""
     return {
@@ -573,9 +594,11 @@ def write_output(result: dict[str, Any], report_str: str, run_id: str) -> Path:
         f.write(report_str)
 
     manifest = {
-        "run_id": run_id, "cmd": "market_state_analyzer",
+        "run_id": run_id,
+        "cmd": "market_state_analyzer",
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "exit_code": 0, "python_version": sys.version.split()[0],
+        "exit_code": 0,
+        "python_version": sys.version.split()[0],
     }
     with open(out_dir / "manifest.json", "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
@@ -623,7 +646,9 @@ def main() -> None:
         sys.exit(1)
 
     logger.info("计算 RSRS...")
-    index_df = load_index_data(CSI300_CODE, args.start, args.end, rsrs_norm_window=args.rsrs_norm)
+    index_df = load_index_data(
+        CSI300_CODE, args.start, args.end, rsrs_norm_window=args.rsrs_norm
+    )
     logger.info("  指数数据: %d 行", len(index_df))
     rsrs = compute_rsrs(index_df, args.rsrs_window, args.rsrs_norm)
     logger.info("  RSRS 计算完成: %d 行", len(rsrs))
@@ -634,7 +659,9 @@ def main() -> None:
     logger.info("  FED 模型完成")
 
     logger.info("运行状态路由 (v%s)...", args.version)
-    panel = build_market_state_panel(breadth, rsrs, fed_spread, threshold, version=args.version)
+    panel = build_market_state_panel(
+        breadth, rsrs, fed_spread, threshold, version=args.version
+    )
     logger.info("  状态面板: %d 行", len(panel))
     if panel.empty:
         logger.error("状态面板为空")

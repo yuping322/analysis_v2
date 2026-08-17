@@ -39,7 +39,7 @@ def test_tushare_fetch_routes_domain_table_to_correct_fetcher(monkeypatch):
     路由过去，不是掉进"不支持表"的 ValueError。"""
     calls = []
 
-    def _fake_fetcher(source, pro, start, end, symbols, adjust):  # noqa: PLR0913
+    def _fake_fetcher(source, pro, start, end, symbols, adjust):
         calls.append((source, pro, start, end, symbols, adjust))
         import pandas as pd
 
@@ -52,7 +52,14 @@ def test_tushare_fetch_routes_domain_table_to_correct_fetcher(monkeypatch):
     out = src.fetch("concept_list", "2026-08-01", "2026-08-03", ["000001.SZ"])
 
     assert len(calls) == 1
-    assert calls[0] == (src, "fake-pro", "2026-08-01", "2026-08-03", ["000001.SZ"], None)
+    assert calls[0] == (
+        src,
+        "fake-pro",
+        "2026-08-01",
+        "2026-08-03",
+        ["000001.SZ"],
+        None,
+    )
     assert list(out["symbol"]) == ["000001.SZ"]
 
 

@@ -25,18 +25,14 @@ class _FakeContext:
 class TestBreadthOverlay:
     def test_noop_when_no_gate(self) -> None:
         overlay = BreadthOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         result = overlay.apply(weights, meta, _FakeContext())
         pd.testing.assert_frame_equal(result, weights)
 
     def test_noop_when_gate_empty_dict(self) -> None:
         overlay = BreadthOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.breadth_gate = {}
         result = overlay.apply(weights, meta, _FakeContext())
@@ -44,9 +40,7 @@ class TestBreadthOverlay:
 
     def test_noop_when_no_metric(self) -> None:
         overlay = BreadthOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.breadth_gate = {"threshold": 0.5}
         result = overlay.apply(weights, meta, _FakeContext())
@@ -54,9 +48,7 @@ class TestBreadthOverlay:
 
     def test_noop_when_no_threshold(self) -> None:
         overlay = BreadthOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.breadth_gate = {"metric": "advance_ratio_5d"}
         result = overlay.apply(weights, meta, _FakeContext())
@@ -64,9 +56,7 @@ class TestBreadthOverlay:
 
     def test_noop_when_metric_not_in_panels(self) -> None:
         overlay = BreadthOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.breadth_gate = {
             "metric": "nonexistent",
@@ -82,9 +72,7 @@ class TestBreadthOverlay:
     def test_less_than_breach_scales_down(self) -> None:
         overlay = BreadthOverlay()
         dates = pd.to_datetime(["2024-01-15", "2024-01-16", "2024-01-17"])
-        weights = pd.DataFrame(
-            {"X": [100.0, 200.0, 300.0]}, index=dates
-        )
+        weights = pd.DataFrame({"X": [100.0, 200.0, 300.0]}, index=dates)
         meta = _FakeMeta()
         meta.breadth_gate = {
             "metric": "advance_ratio",
@@ -107,9 +95,7 @@ class TestBreadthOverlay:
     def test_greater_than_breach(self) -> None:
         overlay = BreadthOverlay()
         dates = pd.to_datetime(["2024-01-15", "2024-01-16"])
-        weights = pd.DataFrame(
-            {"X": [100.0, 200.0]}, index=dates
-        )
+        weights = pd.DataFrame({"X": [100.0, 200.0]}, index=dates)
         meta = _FakeMeta()
         meta.breadth_gate = {
             "metric": "vix",
@@ -118,9 +104,7 @@ class TestBreadthOverlay:
             "cash_pct": 1.0,
         }
         ctx = _FakeContext()
-        ctx.breadth_panels = {
-            "vix": pd.Series([30.0, 20.0], index=dates, dtype=float)
-        }
+        ctx.breadth_panels = {"vix": pd.Series([30.0, 20.0], index=dates, dtype=float)}
         result = overlay.apply(weights, meta, ctx)
         # 30 > 25 → full cash
         assert result.loc["2024-01-15", "X"] == 0.0
@@ -129,9 +113,7 @@ class TestBreadthOverlay:
 
     def test_default_operator_is_less_than(self) -> None:
         overlay = BreadthOverlay()
-        weights = pd.DataFrame(
-            {"X": [100.0]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"X": [100.0]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.breadth_gate = {"metric": "ar", "threshold": 0.5, "cash_pct": 0.5}
         ctx = _FakeContext()
@@ -141,12 +123,13 @@ class TestBreadthOverlay:
 
     def test_returns_new_dataframe(self) -> None:
         overlay = BreadthOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.breadth_gate = {
-            "metric": "ar", "operator": "<", "threshold": 0.5, "cash_pct": 0.5
+            "metric": "ar",
+            "operator": "<",
+            "threshold": 0.5,
+            "cash_pct": 0.5,
         }
         ctx = _FakeContext()
         ctx.breadth_panels = {"ar": pd.Series([0.3], index=weights.index)}

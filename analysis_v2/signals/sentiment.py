@@ -123,7 +123,9 @@ def compute_gisi(
             "%Y-%m-%d"
         )
     else:
-        start_date = normalize_date_str(start_date) or datetime.now().strftime("%Y-%m-%d")
+        start_date = normalize_date_str(start_date) or datetime.now().strftime(
+            "%Y-%m-%d"
+        )
 
     try:
         index_df = data_source.get_index_daily(
@@ -855,10 +857,10 @@ class NewHighRatioSignal(SignalBase):
         return pd.DataFrame(signals)
 
 
-
 # ═══════════════════════════════════════════════════════════════
 # Sentiment Cycle — S1 Premium Timing Signal
 # ═══════════════════════════════════════════════════════════════
+
 
 @SignalRegistry.register
 class PremiumTimingSignal(SignalBase):
@@ -891,11 +893,15 @@ class PremiumTimingSignal(SignalBase):
         if end_date is None:
             end_date = datetime.now().strftime("%Y-%m-%d")
         panels = FactorCache().load_market_panel(
-            "2015-01-01", end_date, columns=["change_pct"],
+            "2015-01-01",
+            end_date,
+            columns=["change_pct"],
         )
         change_pct = panels.get("change_pct")
         if change_pct is None or change_pct.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         long = change_pct.stack().rename("change_pct").reset_index()
         long = long[long["change_pct"].notna()]
         long["change_pct"] = long["change_pct"].clip(-11.0, 11.0)
@@ -905,7 +911,9 @@ class PremiumTimingSignal(SignalBase):
         df = df.sort_values("date").reset_index(drop=True)
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         lq = df["limit_count"].quantile(self.low_quantile)
         uq = df["limit_count"].quantile(self.high_quantile)
@@ -922,15 +930,19 @@ class PremiumTimingSignal(SignalBase):
                 direction = "hold"
                 strength = (uq - row["limit_count"]) / (uq - lq) if uq > lq else 0.5
 
-            signals.append({
-                "date": str(row["date"])[:10],
-                "type": self.name,
-                "direction": direction,
-                "strength": round(float(strength), 4),
-                "metadata": {"limit_count": int(row["limit_count"]),
-                              "threshold_low": round(float(lq), 1),
-                              "threshold_high": round(float(uq), 1)},
-            })
+            signals.append(
+                {
+                    "date": str(row["date"])[:10],
+                    "type": self.name,
+                    "direction": direction,
+                    "strength": round(float(strength), 4),
+                    "metadata": {
+                        "limit_count": int(row["limit_count"]),
+                        "threshold_low": round(float(lq), 1),
+                        "threshold_high": round(float(uq), 1),
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -938,6 +950,7 @@ class PremiumTimingSignal(SignalBase):
 # ═══════════════════════════════════════════════════════════════
 # Sentiment Cycle — S2 Seal Quality Signal
 # ═══════════════════════════════════════════════════════════════
+
 
 @SignalRegistry.register
 class SealQualitySignal(SignalBase):
@@ -970,12 +983,16 @@ class SealQualitySignal(SignalBase):
         if end_date is None:
             end_date = datetime.now().strftime("%Y-%m-%d")
         panels = FactorCache().load_market_panel(
-            "2015-01-01", end_date, columns=["change_pct", "adjust"],
+            "2015-01-01",
+            end_date,
+            columns=["change_pct", "adjust"],
         )
         change_pct = panels.get("change_pct")
         adjust = panels.get("adjust")
         if change_pct is None or change_pct.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         long = change_pct.stack().rename("change_pct").reset_index()
         long = long[long["change_pct"].notna()]
         if adjust is not None and not adjust.empty:
@@ -983,10 +1000,10 @@ class SealQualitySignal(SignalBase):
             long = long.merge(long_adj, on=["date", "symbol"], how="left")
             order = {"qfq": 0, "hfq": 1}
             long["_adj_rank"] = long["adjust"].map(order).fillna(2)
-            long = long.sort_values(
-                ["symbol", "date", "_adj_rank"]
-            ).drop_duplicates(subset=["symbol", "date"], keep="first").drop(
-                columns=["_adj_rank"]
+            long = (
+                long.sort_values(["symbol", "date", "_adj_rank"])
+                .drop_duplicates(subset=["symbol", "date"], keep="first")
+                .drop(columns=["_adj_rank"])
             )
         long["change_pct"] = long["change_pct"].clip(-11.0, 11.0)
         long = long[long["date"] <= pd.Timestamp(end_date)]
@@ -1003,37 +1020,47 @@ class SealQualitySignal(SignalBase):
         )
         with_next["_strong_prem"] = with_next["next_return"].where(is_strong)
         with_next["_weak_prem"] = with_next["next_return"].where(is_weak)
-        grouped = with_next.groupby("date").agg(
-            strong_prem=("_strong_prem", "mean"),
-            weak_prem=("_weak_prem", "mean"),
-            strong_count=("_strong_prem", "count"),
-            weak_count=("_weak_prem", "count"),
-        ).reset_index()
-        df = grouped[
-            (grouped["strong_count"] >= 3) & (grouped["weak_count"] >= 3)
-        ].sort_values("date").reset_index(drop=True)
+        grouped = (
+            with_next.groupby("date")
+            .agg(
+                strong_prem=("_strong_prem", "mean"),
+                weak_prem=("_weak_prem", "mean"),
+                strong_count=("_strong_prem", "count"),
+                weak_count=("_weak_prem", "count"),
+            )
+            .reset_index()
+        )
+        df = (
+            grouped[(grouped["strong_count"] >= 3) & (grouped["weak_count"] >= 3)]
+            .sort_values("date")
+            .reset_index(drop=True)
+        )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         for _, row in df.iterrows():
             spread = row["strong_prem"] - row["weak_prem"]
             direction = "long" if spread > 0 else "short"
             strength = min(abs(spread) / 2.0, 1.0)
-            signals.append({
-                "date": str(row["date"])[:10],
-                "type": self.name,
-                "direction": direction,
-                "strength": round(float(strength), 4),
-                "metadata": {
-                    "spread_pct": round(float(spread), 4),
-                    "strong_prem": round(float(row["strong_prem"]), 4),
-                    "weak_prem": round(float(row["weak_prem"]), 4),
-                    "n_strong": int(row["strong_count"]),
-                    "n_weak": int(row["weak_count"]),
-                },
-            })
+            signals.append(
+                {
+                    "date": str(row["date"])[:10],
+                    "type": self.name,
+                    "direction": direction,
+                    "strength": round(float(strength), 4),
+                    "metadata": {
+                        "spread_pct": round(float(spread), 4),
+                        "strong_prem": round(float(row["strong_prem"]), 4),
+                        "weak_prem": round(float(row["weak_prem"]), 4),
+                        "n_strong": int(row["strong_count"]),
+                        "n_weak": int(row["weak_count"]),
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
 
@@ -1041,6 +1068,7 @@ class SealQualitySignal(SignalBase):
 # ═══════════════════════════════════════════════════════════════
 # Sentiment Cycle — S4 Dragon Tiger Sentiment Signal
 # ═══════════════════════════════════════════════════════════════
+
 
 @SignalRegistry.register
 class DragonTigerSentimentSignal(SignalBase):
@@ -1064,34 +1092,55 @@ class DragonTigerSentimentSignal(SignalBase):
             end_date = datetime.now().strftime("%Y-%m-%d")
         # 通过 FactorCache 加载 dragon_tiger 按日分区的元面板
         panels = FactorCache().load_meta_panel(
-            "dragon_tiger", "2015-01-01", end_date, ignore_partition=True,
+            "dragon_tiger",
+            "2015-01-01",
+            end_date,
+            ignore_partition=True,
         )
         if not isinstance(panels, dict) or not panels:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         rows: list[pd.DataFrame] = []
-        for dt, df_dt in panels.items():
+        for _dt, df_dt in panels.items():
             if df_dt is None or df_dt.empty:
                 continue
             if "net_amount" not in df_dt.columns:
                 continue
-            sub = df_dt[["date", "net_amount"] + (["reason"] if "reason" in df_dt.columns else [])].copy()
+            sub = df_dt[
+                ["date", "net_amount"]
+                + (["reason"] if "reason" in df_dt.columns else [])
+            ].copy()
             if "reason" in sub.columns:
-                sub = sub[sub["reason"].astype(str).str.contains("涨幅|涨停", regex=True, na=False)]
+                sub = sub[
+                    sub["reason"]
+                    .astype(str)
+                    .str.contains("涨幅|涨停", regex=True, na=False)
+                ]
             if not sub.empty:
                 sub["date"] = pd.to_datetime(sub["date"])
                 rows.append(sub)
         if not rows:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         all_df = pd.concat(rows, ignore_index=True)
         all_df = all_df[all_df["date"] <= pd.Timestamp(end_date)]
-        df = all_df.groupby("date", as_index=False).agg(
-            total_net=("net_amount", "sum"),
-            n_records=("net_amount", "count"),
-            n_positive=("net_amount", lambda s: int((s > 0).sum())),
-        ).sort_values("date").reset_index(drop=True)
+        df = (
+            all_df.groupby("date", as_index=False)
+            .agg(
+                total_net=("net_amount", "sum"),
+                n_records=("net_amount", "count"),
+                n_positive=("net_amount", lambda s: int((s > 0).sum())),
+            )
+            .sort_values("date")
+            .reset_index(drop=True)
+        )
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         signals = []
         for _, row in df.iterrows():
@@ -1104,19 +1153,22 @@ class DragonTigerSentimentSignal(SignalBase):
                 direction = "neutral"
             max_abs = max(abs(net), abs(self.min_net_amount))
             strength = min(abs(net) / max_abs, 1.0) if max_abs > 0 else 0.5
-            signals.append({
-                "date": str(row["date"])[:10],
-                "type": self.name,
-                "direction": direction,
-                "strength": round(float(strength), 4),
-                "metadata": {
-                    "total_net_yuan": round(float(net), 2),
-                    "n_records": int(row["n_records"]),
-                    "positive_ratio": round(float(row["n_positive"] / max(row["n_records"], 1)), 4),
-                },
-            })
+            signals.append(
+                {
+                    "date": str(row["date"])[:10],
+                    "type": self.name,
+                    "direction": direction,
+                    "strength": round(float(strength), 4),
+                    "metadata": {
+                        "total_net_yuan": round(float(net), 2),
+                        "n_records": int(row["n_records"]),
+                        "positive_ratio": round(
+                            float(row["n_positive"] / max(row["n_records"], 1)), 4
+                        ),
+                    },
+                }
+            )
         return pd.DataFrame(signals)
-
 
 
 __all__ = [

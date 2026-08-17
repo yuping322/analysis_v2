@@ -909,12 +909,7 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
         result = fast_ic_eval(panels_eval, rets_eval, min_dates=15, min_stocks=30)
 
         # Filter to strategy factors
-        factor_names = list(weight_map.keys()) + [
-            "dim_size",
-            "dim_lowvol",
-            "dim_momentum",
-            "dim_sector",
-        ]
+        factor_names = [*list(weight_map.keys()), "dim_size", "dim_lowvol", "dim_momentum", "dim_sector"]
         sub = result[result["factor"].isin(factor_names)].sort_values(
             "ic_ir", ascending=False
         )
@@ -979,8 +974,9 @@ def _load_factor_price_from_files(
     if "date" in raw.columns and "symbol" in raw.columns:
         val_cols = [c for c in raw.columns if c not in ("date", "symbol")]
         if len(val_cols) == 0:
+            msg = "Factor file must have at least one value column besides date/symbol"
             raise ValueError(
-                "Factor file must have at least one value column besides date/symbol"
+                msg
             )
         val_col = val_cols[0]
         factor_name = val_col

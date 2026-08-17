@@ -118,8 +118,7 @@ def compute_ic_series(
     denom = np.sqrt(f_sq * r_sq)
     cov = (f_c * r_c).sum(axis=1)
     corr = np.where(denom > 0, cov / denom, np.nan)
-    corr = np.where(n >= min_n, corr, np.nan)
-    return corr
+    return np.where(n >= min_n, corr, np.nan)
 
 
 def ic_summary(ics) -> dict:

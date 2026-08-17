@@ -24,7 +24,9 @@ class FactorCandidate:
             payload["factor_id"] = str(payload.get("name", "factor"))
         if "name" not in payload:
             payload["name"] = str(payload["factor_id"])
-        return cls(**{k: v for k, v in payload.items() if k in cls.__dataclass_fields__})
+        return cls(
+            **{k: v for k, v in payload.items() if k in cls.__dataclass_fields__}
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

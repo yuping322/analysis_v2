@@ -18,6 +18,7 @@ user_end_date"这个歧义。
 2026-08-10：第 2 项 `TestRateLimitRetry`（TushareDataSource.
 _call_pro_with_retry）随 tushare_adapter.py 按用户指示直接删除，不迁移。
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,18 +30,22 @@ import pytest
 class TestNormalizeSymbol920BJ:
     def test_920978_pure_digit_resolves_to_BJ(self):
         from analysis_v2.core.field_mapping import normalize_symbol
+
         assert normalize_symbol("920978") == "920978.BJ"
 
     def test_920978_with_BJ_suffix_idempotent(self):
         from analysis_v2.core.field_mapping import normalize_symbol
+
         assert normalize_symbol("920978.BJ") == "920978.BJ"
 
     def test_old_83x_new_third_board(self):
         from analysis_v2.core.field_mapping import normalize_symbol
+
         assert normalize_symbol("830899") == "830899.BJ"
 
     def test_existing_SH_SZ_still_works(self):
         from analysis_v2.core.field_mapping import normalize_symbol
+
         assert normalize_symbol("600519") == "600519.SH"
         assert normalize_symbol("000001") == "000001.SZ"
         assert normalize_symbol("300750") == "300750.SZ"
@@ -59,16 +64,20 @@ class TestNormalizeSymbol920BJ:
 class TestTablesCliArg:
     def test_tables_arg_registered_and_default_none(self):
         from analysis_v2.cli_commands.data import register
+
         parser = argparse.ArgumentParser()
         sub = parser.add_subparsers(dest="cmd", required=True)
         register(sub)
         # sync 子命令应该接受 --tables
-        ns = parser.parse_args(["data", "sync", "--tables", "stock_daily,daily_basic", "daily"])
+        ns = parser.parse_args(
+            ["data", "sync", "--tables", "stock_daily,daily_basic", "daily"]
+        )
         assert hasattr(ns, "tables")
         assert ns.tables == "stock_daily,daily_basic"
 
     def test_no_tables_arg_means_None(self):
         from analysis_v2.cli_commands.data import register
+
         parser = argparse.ArgumentParser()
         sub = parser.add_subparsers(dest="cmd", required=True)
         register(sub)
@@ -79,12 +88,16 @@ class TestTablesCliArg:
 # ── Fix 5: stock_valuation 70% threshold ─────────────────────────────────
 class TestStockValuationThreshold:
     """fetcher.py 已在 2026-07-25 部署 70% 阈值，本测试用脚本侧验证语义"""
-    @pytest.mark.parametrize("rows,expected_min", [
-        (14, 3868),     # 14 行远低于 70%，应 BLOCK
-        (306, 3868),    # 306 行 < 3868，应 BLOCK
-        (1645, 3868),   # 1645 行 < 3868，应 BLOCK
-        (5526, 3868),   # 5526 >= 3868，应通过
-    ])
+
+    @pytest.mark.parametrize(
+        "rows,expected_min",
+        [
+            (14, 3868),  # 14 行远低于 70%，应 BLOCK
+            (306, 3868),  # 306 行 < 3868，应 BLOCK
+            (1645, 3868),  # 1645 行 < 3868，应 BLOCK
+            (5526, 3868),  # 5526 >= 3868，应通过
+        ],
+    )
     def test_threshold_logic(self, rows, expected_min):
         expected_count = 5526
         min_expected = int(expected_count * 0.7)

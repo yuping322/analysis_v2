@@ -99,9 +99,11 @@ class MLPipeline(ComponentBase):
             model=model.model if hasattr(model, "model") else model,
         )
         if not isinstance(result, pd.DataFrame):
-            raise TypeError("model inference must return a DataFrame")
+            msg_0 = "model inference must return a DataFrame"
+            raise TypeError(msg_0)
         if len(result) != len(ohlcv.index):
-            raise ValueError("model inference row count does not match input panel")
+            msg_0 = "model inference row count does not match input panel"
+            raise ValueError(msg_0)
         result.index = ohlcv.index
         return result[["ml_score", "score_rank"]]
 

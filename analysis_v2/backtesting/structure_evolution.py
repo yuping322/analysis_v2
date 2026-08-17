@@ -30,7 +30,7 @@ def _linear_trend(series: pd.Series) -> tuple[float, float]:
 
     x = np.arange(len(series))
     y = series.values
-    slope, intercept, r_value, p_value, std_err = scipy_stats.linregress(x, y)
+    slope, _intercept, _r_value, p_value, _std_err = scipy_stats.linregress(x, y)
     return float(slope), float(p_value)
 
 

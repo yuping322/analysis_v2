@@ -15,7 +15,7 @@ def _fill_industry_fetch_date(df: pd.DataFrame) -> pd.DataFrame:
     handler 层用 ``datetime.now().date()`` 注入，不是来自 API 响应本身——
     data_v2 里这类"取数时刻"字段挪到 transform，Source 只做远程调用不掺入
     本地时间。延迟 import pandas：schemas 包本身零依赖。"""
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if "fetch_date" in df.columns and df["fetch_date"].notna().all():
         return df

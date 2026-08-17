@@ -664,7 +664,7 @@ def _cmd_etf_alpha(args: argparse.Namespace) -> int:
 
     # allowlisted: ETF alpha 计算读 hs300_industry 单文件产物（CLI 已生成）
     ind_df = pd.read_parquet(str(TEMP_HSN300_INDUSTRY))
-    im = {k: v for k, v in zip(ind_df["symbol"], ind_df["industry_l1"]) if pd.notna(v)}
+    im = {k: v for k, v in zip(ind_df["symbol"], ind_df["industry_l1"], strict=False) if pd.notna(v)}
     ss = ",".join(repr(s.upper()) for s in sorted(im))
     df = C.execute(f"""SELECT UPPER(symbol) AS s,date AS d,close
         FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet',union_by_name=True)

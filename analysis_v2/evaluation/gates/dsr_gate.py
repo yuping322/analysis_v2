@@ -27,7 +27,10 @@ def _protocol_dsr_threshold() -> float:
     """协议阈值的唯一来源；协议不可用时退回 0.0（与当前冻结值一致）。"""
     try:
         from analysis_v2.evaluation.protocol import load_protocol
-        return float(load_protocol()["statistical_tests"]["overfitting"]["dsr_threshold"])
+
+        return float(
+            load_protocol()["statistical_tests"]["overfitting"]["dsr_threshold"]
+        )
     except Exception:
         return 0.0
 
@@ -72,9 +75,15 @@ class DSRGate(Gate):
 
         warnings = []
         if not passed:
-            warnings.append(f"DSR={dsr_val:.3f} < {self._threshold} (trials={n_trials})")
+            warnings.append(
+                f"DSR={dsr_val:.3f} < {self._threshold} (trials={n_trials})"
+            )
 
-        ctx.cache["dsr_result"] = {"dsr": dsr_val, "p_value": p_val, "n_trials": n_trials}
+        ctx.cache["dsr_result"] = {
+            "dsr": dsr_val,
+            "p_value": p_val,
+            "n_trials": n_trials,
+        }
 
         return GR(
             gate_name=self.name,

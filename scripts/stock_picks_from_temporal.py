@@ -45,18 +45,19 @@ def get_factor_weights(report: dict) -> pd.DataFrame:
         if r["position_pct"] is not None and r["position_pct"] < 15:
             bonus = 1.2
         weight = base_w * bonus
-        rows.append({
-            "factor": r["factor"],
-            "weight": round(weight, 4),
-            "signal": r["signal"],
-            "composite_score": r["composite_score"],
-            "position_pct": r["position_pct"],
-            "ic_20d": r["ic_20d"],
-            "weight_raw": base_w,
-        })
+        rows.append(
+            {
+                "factor": r["factor"],
+                "weight": round(weight, 4),
+                "signal": r["signal"],
+                "composite_score": r["composite_score"],
+                "position_pct": r["position_pct"],
+                "ic_20d": r["ic_20d"],
+                "weight_raw": base_w,
+            }
+        )
     wdf = pd.DataFrame(rows)
-    wdf = wdf[wdf["weight"] > 0.1].sort_values("weight", ascending=False)
-    return wdf
+    return wdf[wdf["weight"] > 0.1].sort_values("weight", ascending=False)
 
 
 from analysis_v2.core.config import FACTOR_FAMILY_MAP
@@ -75,8 +76,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--top-n", type=int, default=30)
     parser.add_argument("--date", type=str, default="2026-05-20")
-    parser.add_argument("--min-stocks", type=int, default=50,
-                        help="因子有效截面最少股票数")
+    parser.add_argument(
+        "--min-stocks", type=int, default=50, help="因子有效截面最少股票数"
+    )
     args = parser.parse_args()
 
     latest_date = args.date

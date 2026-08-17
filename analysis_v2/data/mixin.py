@@ -216,7 +216,7 @@ def _finish_default_read(
             df = df.tail(count)
 
     if sort_col:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         df = df.set_index(pd.to_datetime(df[sort_col]))
     return df
@@ -238,9 +238,9 @@ def _fetch_live_raw(
     没有可用实时源时返回空表 + 打日志，不是异常——跟 `_warn_if_never_downloaded`
     对本地表"没数据"的语义保持一致：调用方看到的是"这次没拿到"，不是崩溃。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
-    from .sources.tushare import TushareSource  # noqa: PLC0415
+    from .sources.tushare import TushareSource
 
     try:
         return TushareSource().fetch(table_name, start, end, symbols)
@@ -260,12 +260,12 @@ def _live_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
     """
 
     def reader(
-        self: View,  # noqa: ARG001
+        self: View,
         symbol: str | Sequence[str] | None = None,
         start_date: str | None = None,
         end_date: str | None = None,
-        count: int | None = None,  # noqa: ARG001
-        **kwargs: Any,  # noqa: ARG001
+        count: int | None = None,
+        **kwargs: Any,
     ) -> pd.DataFrame:
         symbols = [symbol] if isinstance(symbol, str) else symbol
         raw = _fetch_live_raw(td.name, start_date, end_date, symbols)
@@ -303,7 +303,7 @@ def _live_cached_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
         if not df.empty:
             return _finish_default_read(df, td, date_col, entity_col, count)
 
-        from ..core.store.writer import write_table  # noqa: PLC0415
+        from ..core.store.writer import write_table
 
         symbols = [symbol] if isinstance(symbol, str) else symbol
         raw = _fetch_live_raw(td.name, start_date, end_date, symbols)

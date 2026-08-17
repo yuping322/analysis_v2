@@ -8,6 +8,7 @@
     from analysis_v2.evaluation.reporting.market_assessment.factor_audit import audit
     result = audit()
 """
+
 from __future__ import annotations
 
 import logging
@@ -68,8 +69,17 @@ def audit() -> dict:
             top_ic = df.dropna(subset=["t统计量"]).nlargest(10, "t统计量")
             logger.info("\nIC 排名前 10:")
             for _, r in top_ic.iterrows():
-                logger.info("  %-45s  IC=%+.2f%%  t=%+.2f", r["因子"], r.get("IC均值", 0), r["t统计量"])
-            result["top_ic"] = top_ic[["因子", "IC均值", "t统计量"]].head(10).to_dict(orient="records") if len(top_ic) else []
+                logger.info(
+                    "  %-45s  IC=%+.2f%%  t=%+.2f",
+                    r["因子"],
+                    r.get("IC均值", 0),
+                    r["t统计量"],
+                )
+            result["top_ic"] = (
+                top_ic[["因子", "IC均值", "t统计量"]].head(10).to_dict(orient="records")
+                if len(top_ic)
+                else []
+            )
 
     if not result:
         logger.warning("  factor_audit: empty result (input data may not exist)")
@@ -77,5 +87,7 @@ def audit() -> dict:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
     audit()

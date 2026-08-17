@@ -1,10 +1,11 @@
 """Fast-path 修复 factors_talib: 直接使用 panel_utils.compute_talib_factors
-   走 vectorized groupby 路径,补足 T3/TRIX 大周期 (50/60/120) 的 lookback.
+走 vectorized groupby 路径,补足 T3/TRIX 大周期 (50/60/120) 的 lookback.
 
-   原 fix_factors_talib_fast.py 用 260 天 lookback, 不足以覆盖 T3(120) 的
-   6*120 EMA chain warmup (~720 trading days). T3_50/60/120/TRIX_120 全部
-   100% NaN. 此版本用 DuckDB 一次性读 1500 天 + 单次 groupby 计算.
+原 fix_factors_talib_fast.py 用 260 天 lookback, 不足以覆盖 T3(120) 的
+6*120 EMA chain warmup (~720 trading days). T3_50/60/120/TRIX_120 全部
+100% NaN. 此版本用 DuckDB 一次性读 1500 天 + 单次 groupby 计算.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -18,13 +19,15 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.factor_batch.panel_utils import compute_talib_factors  # noqa: E402
+from analysis_v2.factor_batch.panel_utils import compute_talib_factors
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("fix_talib")
 
 
-def load_panel_via_duckdb(start_date: str, end_date: str, lookback_days: int) -> pd.DataFrame:
+def load_panel_via_duckdb(
+    start_date: str, end_date: str, lookback_days: int
+) -> pd.DataFrame:
     """用 DuckDB 一次性读取 lookback 区间内所有 adjust=none 的行情.
 
     比原版的逐日 pd.read_parquet 快 30x+.
@@ -105,7 +108,12 @@ def main() -> int:
     args = parser.parse_args()
 
     factors_dir = Path(args.factors_dir)
-    log.info("Loading panel via DuckDB: %s -> %s (lookback=%d)", args.start_date, args.end_date, args.lookback_days)
+    log.info(
+        "Loading panel via DuckDB: %s -> %s (lookback=%d)",
+        args.start_date,
+        args.end_date,
+        args.lookback_days,
+    )
     panel = load_panel_via_duckdb(args.start_date, args.end_date, args.lookback_days)
     log.info(
         "Panel rows: %d, syms: %d, dates: %d",

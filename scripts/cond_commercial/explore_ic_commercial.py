@@ -2,10 +2,11 @@
 
 读 scripts/cond_commercial/output/catalog.csv 选:
 - 商业独有 (not in FactorCache) + cov >= 0.3 : 18 个 (ACCURAL, ROA1/2 等)
-- alpha101_* (56 个, 用 2024+ schema) 
+- alpha101_* (56 个, 用 2024+ schema)
 - alpha191_* (191 个, 大多只在 2026 部分数据)
 共 ~250 个商业独有因子,对每个跑全局 IC + 4 维切片条件 IC。
 """
+
 from __future__ import annotations
 
 import sys
@@ -32,13 +33,19 @@ OUT = Path(__file__).resolve().parent / "output"
 def load_target_factors() -> list[str]:
     df = pd.read_csv(CATALOG)
     # 优先组: 商业独有 cov>=0.3
-    cand = df[(~df["in_local_cache"]) & (df["coverage"] >= 0.3)].sort_values("coverage", ascending=False)
+    cand = df[(~df["in_local_cache"]) & (df["coverage"] >= 0.3)].sort_values(
+        "coverage", ascending=False
+    )
     out = list(cand["factor"])
     # 其次: alpha101 (商业独有家族)
-    a101 = df[(df["factor"].str.startswith("alpha101_")) & (~df["in_local_cache"])].sort_values("coverage", ascending=False)
+    a101 = df[
+        (df["factor"].str.startswith("alpha101_")) & (~df["in_local_cache"])
+    ].sort_values("coverage", ascending=False)
     out += list(a101["factor"])
     # 再其次: alpha191 (只在 2026 少量数据)
-    a191 = df[(df["factor"].str.startswith("alpha191_")) & (~df["in_local_cache"])].sort_values("coverage", ascending=False)
+    a191 = df[
+        (df["factor"].str.startswith("alpha191_")) & (~df["in_local_cache"])
+    ].sort_values("coverage", ascending=False)
     out += list(a191["factor"])
     return out
 
@@ -60,12 +67,16 @@ def bh_fdr_qvalues(p_values: np.ndarray) -> np.ndarray:
 
 def main():
     import argparse
+
     p = argparse.ArgumentParser()
     p.add_argument("--start", default="2024-01-01")
     p.add_argument("--end", default="2026-07-21")
     p.add_argument("--limit", type=int, default=0)
-    p.add_argument("--include-alpha", default="auto",
-                   help="alpha101+alpha191 因子: 'auto'(高 cov 前 30)|'all'|0/空=跳过")
+    p.add_argument(
+        "--include-alpha",
+        default="auto",
+        help="alpha101+alpha191 因子: 'auto'(高 cov 前 30)|'all'|0/空=跳过",
+    )
     p.add_argument("--out", default=None)
     args = p.parse_args()
 
@@ -87,15 +98,18 @@ def main():
     print(f"实际目标: {len(targets)} 个")
 
     if args.limit and args.limit < len(targets):
-        targets = targets[:args.limit]
+        targets = targets[: args.limit]
         print(f"--limit: 跑前 {args.limit} 个")
 
     # 4 维精简 slicer (cond_ic/explorer_v2.py 同款)
     print(f"\n窗口: {args.start} ~ {args.end}")
     all_slicers = build_all_slicers(args.start, args.end)
-    slicer_names = [n for n, s in all_slicers.items()
-                    if s is not None
-                    and n in {"market_cap_q5", "pb_q5", "pe_q5", "ps_q5", "dv_ttm_q5"}]
+    slicer_names = [
+        n
+        for n, s in all_slicers.items()
+        if s is not None
+        and n in {"market_cap_q5", "pb_q5", "pe_q5", "ps_q5", "dv_ttm_q5"}
+    ]
     print(f"使用 slicer ({len(slicer_names)}): {slicer_names}")
 
     print("\n[1] 预计算掩码...")
@@ -124,7 +138,9 @@ def main():
     rets = c_get("future_return_1d", args.start, args.end)
     if rets is None or rets.empty:
         # fallback
-        close = c_get("close", args.start, args.end) or c_get("price_no_fq", args.start, args.end)
+        close = c_get("close", args.start, args.end) or c_get(
+            "price_no_fq", args.start, args.end
+        )
         rets = close.pct_change().shift(-1) if close is not None else None
     if rets is None or rets.empty:
         print("[FAIL] 无收益")
@@ -168,23 +184,39 @@ def main():
                 ic_std = float(ds.std()) if len(ds) > 1 else 0.0
                 ic_ir = ic_mean / ic_std if ic_std > 0 else 0.0
                 t_stat = ic_mean / (ic_std / np.sqrt(len(ds))) if ic_std > 0 else 0.0
-                p_value = 2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(ds) - 1)) if len(ds) > 2 else 1.0
+                p_value = (
+                    2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(ds) - 1))
+                    if len(ds) > 2
+                    else 1.0
+                )
                 train = ds.iloc[:n_train]
                 test = ds.iloc[n_train:]
-                all_rows.append({
-                    "factor": fname, "slicer": "_GLOBAL_", "slice": "_ALL_",
-                    "n_dates": len(ds), "ic_mean": ic_mean, "ic_ir": ic_ir,
-                    "ic_p_value": p_value, "pos_frac": float((ds > 0).mean()),
-                    "train_ic": float(train.mean()), "test_ic": float(test.mean()),
-                    "n_stocks": int(rets.iloc[0].notna().sum()),
-                })
+                all_rows.append(
+                    {
+                        "factor": fname,
+                        "slicer": "_GLOBAL_",
+                        "slice": "_ALL_",
+                        "n_dates": len(ds),
+                        "ic_mean": ic_mean,
+                        "ic_ir": ic_ir,
+                        "ic_p_value": p_value,
+                        "pos_frac": float((ds > 0).mean()),
+                        "train_ic": float(train.mean()),
+                        "test_ic": float(test.mean()),
+                        "n_stocks": int(rets.iloc[0].notna().sum()),
+                    }
+                )
             # === 切片 IC ===
             for sname, masks in slicer_masks.items():
                 for slice_name, mask in masks.items():
                     if mask is None or mask.empty:
                         continue
                     try:
-                        mask_al = mask.reindex(index=common, columns=common_cols).fillna(False).astype(bool)
+                        mask_al = (
+                            mask.reindex(index=common, columns=common_cols)
+                            .fillna(False)
+                            .astype(bool)
+                        )
                         n_pos = int(mask_al.values.sum())
                         if n_pos < 1000:
                             continue
@@ -208,25 +240,50 @@ def main():
                         ic_mean = float(ds.mean())
                         ic_std = float(ds.std()) if len(ds) > 1 else 0.0
                         ic_ir = ic_mean / ic_std if ic_std > 0 else 0.0
-                        t_stat = ic_mean / (ic_std / np.sqrt(len(ds))) if ic_std > 0 else 0.0
-                        p_value = 2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(ds) - 1)) if len(ds) > 2 else 1.0
+                        t_stat = (
+                            ic_mean / (ic_std / np.sqrt(len(ds))) if ic_std > 0 else 0.0
+                        )
+                        p_value = (
+                            2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(ds) - 1))
+                            if len(ds) > 2
+                            else 1.0
+                        )
                         pos_frac = float((ds > 0).mean())
-                        train_ic = float(ds.iloc[:n_train].mean()) if n_train > 0 else np.nan
-                        test_ic = float(ds.iloc[n_train:].mean()) if n_train < len(ds) else np.nan
-                        all_rows.append({
-                            "factor": fname, "slicer": sname, "slice": str(slice_name),
-                            "n_dates": len(ds), "ic_mean": ic_mean, "ic_ir": ic_ir,
-                            "ic_p_value": p_value, "pos_frac": pos_frac,
-                            "train_ic": train_ic, "test_ic": test_ic,
-                            "n_stocks": n_pos,
-                        })
+                        train_ic = (
+                            float(ds.iloc[:n_train].mean()) if n_train > 0 else np.nan
+                        )
+                        test_ic = (
+                            float(ds.iloc[n_train:].mean())
+                            if n_train < len(ds)
+                            else np.nan
+                        )
+                        all_rows.append(
+                            {
+                                "factor": fname,
+                                "slicer": sname,
+                                "slice": str(slice_name),
+                                "n_dates": len(ds),
+                                "ic_mean": ic_mean,
+                                "ic_ir": ic_ir,
+                                "ic_p_value": p_value,
+                                "pos_frac": pos_frac,
+                                "train_ic": train_ic,
+                                "test_ic": test_ic,
+                                "n_stocks": n_pos,
+                            }
+                        )
                     except Exception:
                         continue
             elapsed = time.time() - t0
             f_el = time.time() - f_start
             if (i + 1) % 3 == 0 or i == len(targets) - 1:
-                print(f"  [{i+1}/{len(targets)}] {fname[:30]:<30} ({f_el:.1f}s) elapsed={elapsed:.0f}s rows={len(all_rows)}", flush=True)
-                log_f.write(f"[OK] {fname} rows={len(all_rows)} elapsed={elapsed:.0f}s\n")
+                print(
+                    f"  [{i + 1}/{len(targets)}] {fname[:30]:<30} ({f_el:.1f}s) elapsed={elapsed:.0f}s rows={len(all_rows)}",
+                    flush=True,
+                )
+                log_f.write(
+                    f"[OK] {fname} rows={len(all_rows)} elapsed={elapsed:.0f}s\n"
+                )
                 log_f.flush()
         except Exception as e:
             print(f"  [ERR] {fname}: {e}", flush=True)
@@ -247,7 +304,7 @@ def main():
         df["fdr_q_value"] = q_vals
         df["fdr_significant"] = q_vals < 0.05
         n_fdr = int(df["fdr_significant"].sum())
-        print(f"FDR 显著: {n_fdr}/{len(df)} ({n_fdr/len(df)*100:.1f}%)")
+        print(f"FDR 显著: {n_fdr}/{len(df)} ({n_fdr / len(df) * 100:.1f}%)")
 
     df.to_csv(out_path, index=False)
     print(f"\n[OK] 保存: {out_path} ({len(df)} rows)")
@@ -260,22 +317,26 @@ def main():
     top = top.sort_values("abs_ic", ascending=False).head(20)
     for _, r in top.iterrows():
         sig = "***" if r.get("fdr_significant") else "  "
-        print(f"  {sig} {r['factor'][:25]:<25} {r['slicer'][:12]:<12} {str(r['slice'])[:10]:<10} "
-              f"ic={r['ic_mean']:+.4f} ir={r['ic_ir']:.2f} fdr={r.get('fdr_q_value', 1):.4f} "
-              f"train={r['train_ic']:+.4f} test={r['test_ic']:+.4f}")
+        print(
+            f"  {sig} {r['factor'][:25]:<25} {r['slicer'][:12]:<12} {str(r['slice'])[:10]:<10} "
+            f"ic={r['ic_mean']:+.4f} ir={r['ic_ir']:.2f} fdr={r.get('fdr_q_value', 1):.4f} "
+            f"train={r['train_ic']:+.4f} test={r['test_ic']:+.4f}"
+        )
 
     print("\n=== 全局 IC 强因子 Top 15 ===")
     glob = df[df["slicer"] == "_GLOBAL_"].copy()
     glob = glob.sort_values("ic_mean", key=lambda s: s.abs(), ascending=False).head(15)
     for _, r in glob.iterrows():
-        print(f"  IC={r['ic_mean']:+.4f}  IR={r['ic_ir']:.2f}  train={r['train_ic']:+.4f} test={r['test_ic']:+.4f}  {r['factor']}")
+        print(
+            f"  IC={r['ic_mean']:+.4f}  IR={r['ic_ir']:.2f}  train={r['train_ic']:+.4f} test={r['test_ic']:+.4f}  {r['factor']}"
+        )
 
     print("\n=== 维度 FDR 显著率 ===")
     for sname, sgrp in df.groupby("slicer"):
         sig = int(sgrp["fdr_significant"].sum())
-        print(f"  {sname:<20}: {sig}/{len(sgrp)} ({sig/len(sgrp)*100:.0f}%)")
+        print(f"  {sname:<20}: {sig}/{len(sgrp)} ({sig / len(sgrp) * 100:.0f}%)")
 
-    print(f"\n总耗时: {time.time()-t0:.0f}s")
+    print(f"\n总耗时: {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

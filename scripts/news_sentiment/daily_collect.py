@@ -93,9 +93,7 @@ def _compute_zscore(df: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def aggregate_industry_sentiment(
-    daily_df: pd.DataFrame, day_str: str
-) -> pd.DataFrame:
+def aggregate_industry_sentiment(daily_df: pd.DataFrame, day_str: str) -> pd.DataFrame:
     """每日情绪 → 行业级聚合 → industry_news_sentiment 表。
 
     daily_df: per-symbol sentiment 日面板（含 sentiment_mean / news_volume / positive_ratio）。
@@ -142,18 +140,24 @@ def aggregate_industry_sentiment(
 
     total_symbols_by_ind = ind_n.groupby("industry_l1")["symbol_norm"].nunique()
 
-    agg = merged.groupby("industry_l1").agg(
-        stock_count=("symbol_norm", "nunique"),
-        sentiment_mean=("sentiment_mean", "mean"),
-        sentiment_std=("sentiment_mean", "std"),
-        news_volume_total=("news_volume", "sum"),
-        positive_ratio=(
-            "sentiment_mean",
-            lambda x: (x > 0).sum() / max(len(x), 1),
-        ),
-    ).reset_index()
+    agg = (
+        merged.groupby("industry_l1")
+        .agg(
+            stock_count=("symbol_norm", "nunique"),
+            sentiment_mean=("sentiment_mean", "mean"),
+            sentiment_std=("sentiment_mean", "std"),
+            news_volume_total=("news_volume", "sum"),
+            positive_ratio=(
+                "sentiment_mean",
+                lambda x: (x > 0).sum() / max(len(x), 1),
+            ),
+        )
+        .reset_index()
+    )
     agg["coverage_ratio"] = agg.apply(
-        lambda r: r["stock_count"] / max(total_symbols_by_ind.get(r["industry_l1"], 1), 1),
+        lambda r: (
+            r["stock_count"] / max(total_symbols_by_ind.get(r["industry_l1"], 1), 1)
+        ),
         axis=1,
     )
 
@@ -184,10 +188,18 @@ def aggregate_industry_sentiment(
     agg["sentiment_zscore_mean"] = 0.0
 
     cols = [
-        "industry", "date", "stock_count", "coverage_ratio",
-        "sentiment_mean", "sentiment_std", "news_volume_total",
-        "positive_ratio", "sentiment_zscore_mean",
-        "top_stocks", "bottom_stocks", "_source",
+        "industry",
+        "date",
+        "stock_count",
+        "coverage_ratio",
+        "sentiment_mean",
+        "sentiment_std",
+        "news_volume_total",
+        "positive_ratio",
+        "sentiment_zscore_mean",
+        "top_stocks",
+        "bottom_stocks",
+        "_source",
     ]
     return agg[cols]
 
@@ -244,7 +256,9 @@ def process_sentiment(
         symbol_str=scored["symbol_str"].str.split(",")
     ).explode("symbol_str")
     scored_exploded["symbol"] = scored_exploded["symbol_str"].str.strip()
-    daily = aggregate_daily_sentiment(scored_exploded, date_column="pub_date", symbol_column="symbol")
+    daily = aggregate_daily_sentiment(
+        scored_exploded, date_column="pub_date", symbol_column="symbol"
+    )
     if daily.empty:
         logger.warning("empty sentiment daily for %s", day_str)
         return pd.DataFrame()
@@ -261,7 +275,9 @@ def process_sentiment(
     if write_cache:
         manager = StoreManager(str(CACHE_DIR / "market_data"), table_registry=TABLES)
         try:
-            manager.upsert_write("news_sentiment_daily", result, partition_value=day_str)
+            manager.upsert_write(
+                "news_sentiment_daily", result, partition_value=day_str
+            )
             logger.info(
                 "news_sentiment_daily: wrote %d rows (date=%s)", len(result), day_str
             )
@@ -300,7 +316,9 @@ def run_daily(
         "date": day_str,
         "raw_new_items": raw_count,
         "sentiment_rows": len(sentiment_df),
-        "sentiment_symbols": sentiment_df["symbol"].nunique() if not sentiment_df.empty else 0,
+        "sentiment_symbols": sentiment_df["symbol"].nunique()
+        if not sentiment_df.empty
+        else 0,
         "industry_rows": len(industry_df),
         "mode": mode,
     }
@@ -308,12 +326,30 @@ def run_daily(
 
 def main():
     parser = argparse.ArgumentParser(description="Phase N0 新闻情绪每日采集")
-    parser.add_argument("--date", type=str, default=None, help="日期 YYYY-MM-DD，默认今天")
-    parser.add_argument("--with-sentiment", action="store_true", default=True, help="同时跑情感处理")
-    parser.add_argument("--no-sentiment", action="store_true", default=False, help="只采集 raw，不跑情感")
-    parser.add_argument("--no-industry", action="store_true", default=False, help="不产出行业聚合")
-    parser.add_argument("--with-policy", action="store_true", default=False, help="额外拉 tushare 政策新闻")
-    parser.add_argument("--mode", type=str, default="rule", choices=["rule", "hybrid", "llm"])
+    parser.add_argument(
+        "--date", type=str, default=None, help="日期 YYYY-MM-DD，默认今天"
+    )
+    parser.add_argument(
+        "--with-sentiment", action="store_true", default=True, help="同时跑情感处理"
+    )
+    parser.add_argument(
+        "--no-sentiment",
+        action="store_true",
+        default=False,
+        help="只采集 raw，不跑情感",
+    )
+    parser.add_argument(
+        "--no-industry", action="store_true", default=False, help="不产出行业聚合"
+    )
+    parser.add_argument(
+        "--with-policy",
+        action="store_true",
+        default=False,
+        help="额外拉 tushare 政策新闻",
+    )
+    parser.add_argument(
+        "--mode", type=str, default="rule", choices=["rule", "hybrid", "llm"]
+    )
     parser.add_argument("--no-cache-write", action="store_true", default=False)
     args = parser.parse_args()
 

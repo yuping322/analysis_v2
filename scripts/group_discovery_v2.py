@@ -48,6 +48,7 @@ MDIR = str(PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
 #  Phase 0: Discover
 # ══════════════════════════════════════════════════════════════════
 
+
 def discover_factor_categories() -> dict[str, list[str]]:
     """Return {registry_category: [factor_name, ...]} for factors with viable cache data.
 
@@ -64,10 +65,12 @@ def discover_factor_categories() -> dict[str, list[str]]:
     # 2. Cache: what's actually on disk with date coverage
     disc = FactorDiscovery(FDIR)
     disc.build_factor_index()
-    cache_index = disc._index  # pd.DataFrame with factor_name, n_dates, n_stocks, category
+    cache_index = (
+        disc._index
+    )  # pd.DataFrame with factor_name, n_dates, n_stocks, category
 
     # 3. Build a mapping from factor_name → registry category
-    name_to_regcat = dict(zip(reg_df["factor"], reg_df["category"]))
+    name_to_regcat = dict(zip(reg_df["factor"], reg_df["category"], strict=False))
 
     # 4. For each cache-discovered factor, check if it has enough data
     viable_factors: set[str] = set()
@@ -86,7 +89,9 @@ def discover_factor_categories() -> dict[str, list[str]]:
     names_by_cat = {k: v for k, v in names_by_cat.items() if len(v) >= 2}
     # Skip catch-all "other" category (unrelated factors, no meaning for intra-category dedup)
     if "other" in names_by_cat:
-        logger.info("Skipping catch-all other category (%d factors)", len(names_by_cat["other"]))
+        logger.info(
+            "Skipping catch-all other category (%d factors)", len(names_by_cat["other"])
+        )
         del names_by_cat["other"]
 
     logger.info(
@@ -104,6 +109,7 @@ def discover_factor_categories() -> dict[str, list[str]]:
 # ══════════════════════════════════════════════════════════════════
 #  IC computation
 # ══════════════════════════════════════════════════════════════════
+
 
 def _compute_rank_ic(
     factor_panel: pd.DataFrame,
@@ -135,6 +141,7 @@ def _compute_rank_ic(
 # ══════════════════════════════════════════════════════════════════
 #  Dedup helpers
 # ══════════════════════════════════════════════════════════════════
+
 
 def dedup_by_correlation(
     factors_meta: list[dict],
@@ -179,6 +186,7 @@ def dedup_by_correlation(
 #  Phase 1: Intra-category dedup
 # ══════════════════════════════════════════════════════════════════
 
+
 def intra_category_dedup(
     names_by_cat: dict[str, list[str]],
     start: str,
@@ -203,14 +211,18 @@ def intra_category_dedup(
     returns = close.pct_change(fill_method=None).shift(-1).dropna(how="all")
     del close
     gc.collect()
-    logger.info("Returns panel: %d dates × %d stocks", len(returns), len(returns.columns))
+    logger.info(
+        "Returns panel: %d dates × %d stocks", len(returns), len(returns.columns)
+    )
 
     results = {}  # cat -> [deduped factor names]
     t0 = time.time()
 
     for cat, factors in sorted(names_by_cat.items(), key=lambda x: -len(x[1])):
         factor_list = factors[:max_factors]
-        logger.info("[%s] Loading %d/%d factors...", cat, len(factor_list), len(factors))
+        logger.info(
+            "[%s] Loading %d/%d factors...", cat, len(factor_list), len(factors)
+        )
 
         # Load only these factors
         panels = loader.load_factor_panels(
@@ -228,10 +240,12 @@ def intra_category_dedup(
             ic = _compute_rank_ic(panel, returns, min_stocks=MIN_STOCKS)
             if ic is not None and len(ic) > MIN_DATES:
                 factor_ics[name] = ic
-                factor_meta.append({
-                    "name": name,
-                    "score": abs(float(ic.mean())),
-                })
+                factor_meta.append(
+                    {
+                        "name": name,
+                        "score": abs(float(ic.mean())),
+                    }
+                )
 
         del panels
         gc.collect()
@@ -251,8 +265,15 @@ def intra_category_dedup(
             len(factor_meta),
             factor_meta[0]["score"] if factor_meta else 0,
         )
-        for r_name, r_info in sorted(removed.items(), key=lambda x: -abs(x[1]["correlation"]))[:3]:
-            logger.info("    removed: %s (r=%.3f with %s)", r_name, r_info["correlation"], r_info["correlated_with"])
+        for r_name, r_info in sorted(
+            removed.items(), key=lambda x: -abs(x[1]["correlation"])
+        )[:3]:
+            logger.info(
+                "    removed: %s (r=%.3f with %s)",
+                r_name,
+                r_info["correlation"],
+                r_info["correlated_with"],
+            )
 
         del factor_meta, factor_ics, selected, removed
         gc.collect()
@@ -265,6 +286,7 @@ def intra_category_dedup(
 # ══════════════════════════════════════════════════════════════════
 #  Phase 2: Category composites (equal-weight z-score)
 # ══════════════════════════════════════════════════════════════════
+
 
 def build_category_composites(
     deduped_cats: dict[str, list[str]],
@@ -305,7 +327,7 @@ def build_category_composites(
         date_series: dict[pd.Timestamp, pd.Series] = {}
         for dt in common_dates:
             z_vals = []
-            for name, panel in panels.items():
+            for _name, panel in panels.items():
                 if dt not in panel.index:
                     continue
                 s = panel.loc[dt].dropna()
@@ -349,6 +371,7 @@ def build_category_composites(
 #  Phase 3: Cross-category dedup
 # ══════════════════════════════════════════════════════════════════
 
+
 def cross_category_dedup(
     composites: dict[str, pd.Series],
     thresholds: list[float],
@@ -373,9 +396,7 @@ def cross_category_dedup(
     # Compute IC series for each composite
     composite_ics: dict[str, pd.Series] = {}
     for cat, comp_s in composites.items():
-        dates = sorted(
-            set(comp_s.index.get_level_values("date")) & set(returns.index)
-        )
+        dates = sorted(set(comp_s.index.get_level_values("date")) & set(returns.index))
         if len(dates) < MIN_DATES:
             continue
         ic_vals = {}
@@ -406,7 +427,7 @@ def cross_category_dedup(
         ]
         metas.sort(key=lambda x: x["score"], reverse=True)
 
-        selected, removed = dedup_by_correlation(metas, composite_ics, threshold=thresh)
+        selected, _removed = dedup_by_correlation(metas, composite_ics, threshold=thresh)
         kept = [s["name"] for s in selected]
         groups[thresh] = kept
         logger.info("  T=%.2f: %d kept / %d total", thresh, len(kept), len(metas))
@@ -419,6 +440,7 @@ def cross_category_dedup(
 # ══════════════════════════════════════════════════════════════════
 #  Phase 4: IC evaluation
 # ══════════════════════════════════════════════════════════════════
+
 
 def evaluate_groups(
     composites: dict[str, pd.Series],
@@ -445,9 +467,7 @@ def evaluate_groups(
             continue
 
         # Find all dates where ALL composites have data
-        date_sets = [
-            set(c.index.get_level_values("date")) for c in valid.values()
-        ]
+        date_sets = [set(c.index.get_level_values("date")) for c in valid.values()]
         all_dates = sorted(set.intersection(*date_sets))
         all_dates = [d for d in all_dates if d in returns.index]
         if len(all_dates) < 10:
@@ -505,6 +525,7 @@ def evaluate_groups(
 #  Phase 5: Backtest
 # ══════════════════════════════════════════════════════════════════
 
+
 def backtest_groups(
     composites: dict[str, pd.Series],
     groups: dict[float, list[str]],
@@ -532,7 +553,8 @@ def backtest_groups(
         all_dates = sorted(set.intersection(*date_sets))
         date_idx = returns_daily.index
         all_dates = [
-            d for d in all_dates
+            d
+            for d in all_dates
             if d in date_idx and date_idx.get_loc(d) + 1 < len(date_idx)
         ]
         if len(all_dates) < 20:
@@ -562,12 +584,14 @@ def backtest_groups(
             sorted_sig = sig.sort_values(ascending=False)
             long_ret = float(rets[sorted_sig.head(top_n).index].mean())
             short_ret = float(rets[sorted_sig.tail(top_n).index].mean())
-            daily_ls.append({
-                "date": str(dt.date()),
-                "long": long_ret,
-                "short": short_ret,
-                "ls": long_ret - short_ret,
-            })
+            daily_ls.append(
+                {
+                    "date": str(dt.date()),
+                    "long": long_ret,
+                    "short": short_ret,
+                    "ls": long_ret - short_ret,
+                }
+            )
 
         if not daily_ls:
             continue
@@ -601,6 +625,7 @@ def backtest_groups(
 #  Phase 6: ml/v2 cross-family comparison
 # ══════════════════════════════════════════════════════════════════
 
+
 def run_mlv2_comparison(
     composites: dict[str, pd.Series],
     start: str,
@@ -620,9 +645,7 @@ def run_mlv2_comparison(
     # Compute IC series for each composite
     composite_ics: dict[str, pd.Series] = {}
     for cat, comp_s in composites.items():
-        dates = sorted(
-            set(comp_s.index.get_level_values("date")) & set(returns.index)
-        )
+        dates = sorted(set(comp_s.index.get_level_values("date")) & set(returns.index))
         if len(dates) < MIN_DATES:
             continue
         ic_vals = {}
@@ -710,12 +733,16 @@ def run_mlv2_comparison(
     eq_mean = float(eq_pred.mean())
 
     # Weights
-    weights = dict(zip(ic_panel.columns, beta.round(4)))
+    weights = dict(zip(ic_panel.columns, beta.round(4), strict=False))
     top_w = sorted(weights.items(), key=lambda x: abs(x[1]), reverse=True)[:8]
 
     logger.info("  Best alpha: %.4f", best_alpha)
-    logger.info("  Test: model_IC=%.4f, eq_weight_IC=%.4f, corr=%.3f",
-                float(pred_vals.mean()), eq_mean, corr)
+    logger.info(
+        "  Test: model_IC=%.4f, eq_weight_IC=%.4f, corr=%.3f",
+        float(pred_vals.mean()),
+        eq_mean,
+        corr,
+    )
     logger.info("  Top weights: %s", dict(top_w))
 
     return {
@@ -735,6 +762,7 @@ def run_mlv2_comparison(
 #  Helpers: save / print
 # ══════════════════════════════════════════════════════════════════
 
+
 def _save_json(data, path: Path):
     with open(path, "w") as f:
         json.dump(data, f, indent=2, ensure_ascii=False, default=str)
@@ -752,6 +780,7 @@ def _summary_section(title: str, items: list[str], indent: str = "  "):
 #  Main
 # ══════════════════════════════════════════════════════════════════
 
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default=START)
@@ -763,8 +792,13 @@ def main():
         nargs="+",
         default=CROSSCAT_THRESHOLDS,
     )
-    parser.add_argument("--skip-phases", type=int, nargs="*", default=[],
-                        help="Skip phase numbers (e.g. --skip-phases 5 6)")
+    parser.add_argument(
+        "--skip-phases",
+        type=int,
+        nargs="*",
+        default=[],
+        help="Skip phase numbers (e.g. --skip-phases 5 6)",
+    )
     args = parser.parse_args()
 
     start, end = args.start, args.end
@@ -812,7 +846,9 @@ def main():
         logger.info("=" * 60)
         logger.info("PHASE 1: Intra-category dedup")
         deduped_cats = intra_category_dedup(
-            names_by_cat, start, end,
+            names_by_cat,
+            start,
+            end,
             threshold=args.intra_threshold,
             max_factors=MAX_FACTORS_PER_CATEGORY,
         )
@@ -853,7 +889,10 @@ def main():
         logger.info("=" * 60)
         logger.info("PHASE 3: Cross-category dedup")
         groups = cross_category_dedup(
-            composites, list(args.cross_thresholds), start, end,
+            composites,
+            list(args.cross_thresholds),
+            start,
+            end,
         )
         _save_json(
             {str(k): v for k, v in groups.items()},
@@ -954,8 +993,12 @@ def main():
         lines.append("")
         lines.append("ml/v2 Cross-Family Comparison:")
         lines.append(f"  Ridge model IC (test):   {mlv2_results['model_ic_mean']:.5f}")
-        lines.append(f"  Equal-weight IC (test):  {mlv2_results['benchmark_eq_ic']:.5f}")
-        lines.append(f"  Pred vs Actual corr:     {mlv2_results['pred_vs_actual_corr']:.4f}")
+        lines.append(
+            f"  Equal-weight IC (test):  {mlv2_results['benchmark_eq_ic']:.5f}"
+        )
+        lines.append(
+            f"  Pred vs Actual corr:     {mlv2_results['pred_vs_actual_corr']:.4f}"
+        )
         lines.append(f"  Best alpha:              {mlv2_results['best_alpha']}")
         if mlv2_results.get("top_weights"):
             lines.append(f"  Top weights: {dict(mlv2_results['top_weights'])}")
@@ -972,21 +1015,28 @@ def main():
     print("  GROUP DISCOVERY v2 - RESULTS", file=sys.stderr)
     print("=" * 70, file=sys.stderr)
     print(f"  Output: {out_dir}", file=sys.stderr)
-    print(f"  Config: {start} → {end}, intra_T={args.intra_threshold}, "
-          f"cross_Ts={list(args.cross_thresholds)}", file=sys.stderr)
+    print(
+        f"  Config: {start} → {end}, intra_T={args.intra_threshold}, "
+        f"cross_Ts={list(args.cross_thresholds)}",
+        file=sys.stderr,
+    )
     for line in lines:
         print(f"  {line}", file=sys.stderr)
     print("=" * 70, file=sys.stderr)
 
     # Write manifest
     with open(out_dir / "manifest.json", "w") as f:
-        json.dump({
-            "run_id": run_id,
-            "command": " ".join(sys.argv),
-            "start": start,
-            "end": end,
-            "exit_code": 0,
-        }, f, indent=2)
+        json.dump(
+            {
+                "run_id": run_id,
+                "command": " ".join(sys.argv),
+                "start": start,
+                "end": end,
+                "exit_code": 0,
+            },
+            f,
+            indent=2,
+        )
 
     logger.info("All done → %s", out_dir)
 

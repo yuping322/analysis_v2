@@ -36,17 +36,27 @@ logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
 START, END = "2024-01-01", "2026-06-01"
 
 BASELINE_FACTORS = [
-    "ma_5", "ma_10", "ma_20", "rsi_6", "rsi_14",
-    "atr_14", "force_index", "amt_1m_3m",
+    "ma_5",
+    "ma_10",
+    "ma_20",
+    "rsi_6",
+    "rsi_14",
+    "atr_14",
+    "force_index",
+    "amt_1m_3m",
 ]
 
 
-def compute_str(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+def compute_str(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     ret = close.pct_change().iloc[1:]
     abs_r = ret.abs() ** delta
     numerator = (abs_r * np.sign(ret)).rolling(window, min_periods=window).sum()
     denominator = abs_r.rolling(window, min_periods=window).sum()
-    return (numerator / denominator.replace(0, np.nan)).replace([np.inf, -np.inf], np.nan)
+    return (numerator / denominator.replace(0, np.nan)).replace(
+        [np.inf, -np.inf], np.nan
+    )
 
 
 def compute_cgo_simplified(close: pd.DataFrame) -> pd.DataFrame:
@@ -60,7 +70,8 @@ def compute_cgo_simplified(close: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_momentum_decomposition_simplified(
-    close: pd.DataFrame, open_: pd.DataFrame | None = None,
+    close: pd.DataFrame,
+    open_: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """简化动量分解: 日内收益×波动 + 隔夜收益×(1-波动)
 
@@ -82,25 +93,33 @@ def cross_section_rank(panel: pd.DataFrame) -> pd.DataFrame:
 
 
 def align_panels(*panels: pd.DataFrame) -> list[pd.DataFrame]:
-    common_idx = sorted(set.intersection(*(set(p.index) for p in panels if not p.empty)))
-    common_cols = sorted(set.intersection(*(set(p.columns) for p in panels if not p.empty)))
+    common_idx = sorted(
+        set.intersection(*(set(p.index) for p in panels if not p.empty))
+    )
+    common_cols = sorted(
+        set.intersection(*(set(p.columns) for p in panels if not p.empty))
+    )
     if not common_idx or not common_cols:
         return [pd.DataFrame() for _ in panels]
     return [p.loc[common_idx, common_cols] for p in panels]
 
 
-def orthogonalize(
-    target: pd.DataFrame, explainers: list[pd.DataFrame]
-) -> pd.DataFrame:
-    common_symbols = sorted(set(target.columns) & set.intersection(*(set(e.columns) for e in explainers)))
-    common_dates = sorted(set(target.index) & set.intersection(*(set(e.index) for e in explainers)))
+def orthogonalize(target: pd.DataFrame, explainers: list[pd.DataFrame]) -> pd.DataFrame:
+    common_symbols = sorted(
+        set(target.columns) & set.intersection(*(set(e.columns) for e in explainers))
+    )
+    common_dates = sorted(
+        set(target.index) & set.intersection(*(set(e.index) for e in explainers))
+    )
     if len(common_dates) < 10 or len(common_symbols) < 10:
         return pd.DataFrame()
 
     result = pd.DataFrame(index=common_dates, columns=common_symbols, dtype=float)
     for dt in common_dates:
         y = target.loc[dt, common_symbols].values.astype(float)
-        xs = np.column_stack([e.loc[dt, common_symbols].values.astype(float) for e in explainers])
+        xs = np.column_stack(
+            [e.loc[dt, common_symbols].values.astype(float) for e in explainers]
+        )
         valid = ~(np.isnan(y) | np.isnan(xs).any(axis=1))
         if valid.sum() < 10:
             continue
@@ -119,7 +138,14 @@ def eval_factor(
 ) -> dict:
     common = factor.index.intersection(returns.index)
     if len(common) < 10:
-        return {"version": label, "mean_ic": np.nan, "ir": np.nan, "ls_ann": np.nan, "pos_pct": np.nan, "n_dates": 0}
+        return {
+            "version": label,
+            "mean_ic": np.nan,
+            "ir": np.nan,
+            "ls_ann": np.nan,
+            "pos_pct": np.nan,
+            "n_dates": 0,
+        }
     f = factor.loc[common]
     r = returns.loc[common]
     ic = eval_obj.ic(f, r)
@@ -138,23 +164,46 @@ def eval_factor(
 
 
 def compute_baseline(
-    cache: FactorCache, eval_obj: FactorEval, returns: pd.DataFrame,
+    cache: FactorCache,
+    eval_obj: FactorEval,
+    returns: pd.DataFrame,
     universe: list[str] | None = None,
 ) -> dict:
     panels = cache.get_many(BASELINE_FACTORS, START, END, return_format="dict")
     panels = {k: v for k, v in panels.items() if not v.empty}
     if len(panels) < 3:
-        return {"version": "baseline_8factors", "mean_ic": np.nan, "ir": np.nan, "ls_ann": np.nan, "pos_pct": np.nan, "n_dates": 0}
+        return {
+            "version": "baseline_8factors",
+            "mean_ic": np.nan,
+            "ir": np.nan,
+            "ls_ann": np.nan,
+            "pos_pct": np.nan,
+            "n_dates": 0,
+        }
 
-    common_symbols = sorted(set.intersection(*(set(v.columns) for v in panels.values())))
+    common_symbols = sorted(
+        set.intersection(*(set(v.columns) for v in panels.values()))
+    )
     if universe is not None:
         common_symbols = sorted(set(common_symbols) & set(universe))
-    common_dates = sorted(set.intersection(*(set(v.index) for v in panels.values()), set(returns.index)))
+    common_dates = sorted(
+        set.intersection(*(set(v.index) for v in panels.values()), set(returns.index))
+    )
     if len(common_dates) < 10 or len(common_symbols) < 50:
-        return {"version": "baseline_8factors", "mean_ic": np.nan, "ir": np.nan, "ls_ann": np.nan, "pos_pct": np.nan, "n_dates": 0}
+        return {
+            "version": "baseline_8factors",
+            "mean_ic": np.nan,
+            "ir": np.nan,
+            "ls_ann": np.nan,
+            "pos_pct": np.nan,
+            "n_dates": 0,
+        }
 
     names = list(panels.keys())
-    composite = sum(panels[n].loc[common_dates, common_symbols].rank(axis=1, pct=True) for n in names) / len(names)
+    composite = sum(
+        panels[n].loc[common_dates, common_symbols].rank(axis=1, pct=True)
+        for n in names
+    ) / len(names)
     r = returns.loc[common_dates, common_symbols]
     ic = eval_obj.ic(composite, r)
     s = eval_obj.ic_summary(ic)
@@ -162,8 +211,12 @@ def compute_baseline(
     ls_mean = ls.dropna().mean()
     ls_ann = ls_mean * 252
     return {
-        "version": "baseline_8factors", "mean_ic": s["mean_ic"], "ir": s["ir"],
-        "ls_ann": round(ls_ann, 6), "pos_pct": s["pos_pct"], "n_dates": s["n_days"],
+        "version": "baseline_8factors",
+        "mean_ic": s["mean_ic"],
+        "ir": s["ir"],
+        "ls_ann": round(ls_ann, 6),
+        "pos_pct": s["pos_pct"],
+        "n_dates": s["n_days"],
     }
 
 
@@ -227,11 +280,13 @@ def main():
         print("  三因子公共日期/股票为空，终止")
         return
     factors_raw = {}
-    for (k, _), p in zip(factors_raw_map.items(), aligned):
+    for (k, _), p in zip(factors_raw_map.items(), aligned, strict=False):
         factors_raw[k] = p
     # 这里用 close 的所有符号，因为简化 CGO/MD 使用了完整 close，没有其他列不一致问题
-    #（简化版 CGO/MD 只需要 close/open，它们长度一致）
-    print(f"    三因子共同覆盖: {len(factors_raw['STR'])} dates × {len(factors_raw['STR'].columns)} symbols")
+    # （简化版 CGO/MD 只需要 close/open，它们长度一致）
+    print(
+        f"    三因子共同覆盖: {len(factors_raw['STR'])} dates × {len(factors_raw['STR'].columns)} symbols"
+    )
     print()
 
     # ── 3. 正交化 ────────────────────────────────────────────
@@ -250,15 +305,22 @@ def main():
 
     subheader("正交化后相关性矩阵")
     stack_raw = pd.concat(
-        {k: v.stack() for k, v in factors_raw.items()}, names=["factor", "date", "symbol"]
+        {k: v.stack() for k, v in factors_raw.items()},
+        names=["factor", "date", "symbol"],
     ).unstack("factor")
     stack_orth = pd.concat(
         {k.replace("_orth", ""): v.stack() for k, v in factors_orth.items()},
         names=["factor", "date", "symbol"],
     ).unstack("factor")
 
-    kv("正交化前 平均相关", f"{stack_raw.corr().abs().values[np.triu_indices(3, k=1)].mean():.4f}")
-    kv("正交化后 平均相关", f"{stack_orth.corr().abs().values[np.triu_indices(3, k=1)].mean():.4f}")
+    kv(
+        "正交化前 平均相关",
+        f"{stack_raw.corr().abs().values[np.triu_indices(3, k=1)].mean():.4f}",
+    )
+    kv(
+        "正交化后 平均相关",
+        f"{stack_orth.corr().abs().values[np.triu_indices(3, k=1)].mean():.4f}",
+    )
 
     print_table(stack_raw.corr().round(4), "正交化前三因子截面秩相关系数")
     print_table(stack_orth.corr().round(4), "正交化后三因子截面秩相关系数")
@@ -270,16 +332,20 @@ def main():
     def align_orth(
         f_raw: dict, f_orth: dict, ret: pd.DataFrame
     ) -> tuple[dict, pd.DataFrame]:
-        common_syms = sorted(set.intersection(
-            *(set(v.columns) for v in f_raw.values()),
-            *(set(v.columns) for v in f_orth.values()),
-            set(ret.columns),
-        ))
-        common_dts = sorted(set.intersection(
-            *(set(v.index) for v in f_raw.values()),
-            *(set(v.index) for v in f_orth.values()),
-            set(ret.index),
-        ))
+        common_syms = sorted(
+            set.intersection(
+                *(set(v.columns) for v in f_raw.values()),
+                *(set(v.columns) for v in f_orth.values()),
+                set(ret.columns),
+            )
+        )
+        common_dts = sorted(
+            set.intersection(
+                *(set(v.index) for v in f_raw.values()),
+                *(set(v.index) for v in f_orth.values()),
+                set(ret.index),
+            )
+        )
         if len(common_dts) < 10 or len(common_syms) < 10:
             return {}, ret.iloc[:0, :0]
         a = {}
@@ -310,7 +376,9 @@ def main():
         scheme_c = sum(aligned[n] * w for n, w in weights.items())
         kv("IC-IR权重", {n: round(w, 4) for n, w in weights.items()})
     else:
-        scheme_c = pd.DataFrame(index=r_aligned.index, columns=r_aligned.columns, dtype=float)
+        scheme_c = pd.DataFrame(
+            index=r_aligned.index, columns=r_aligned.columns, dtype=float
+        )
     print()
 
     results = []
@@ -322,8 +390,12 @@ def main():
         r = eval_factor(eval_obj, panel, r_aligned, label)
         results.append(r)
 
-    bl = compute_baseline(cache, eval_obj, returns,
-                          universe=list(aligned.get("STR", pd.DataFrame()).columns))
+    bl = compute_baseline(
+        cache,
+        eval_obj,
+        returns,
+        universe=list(aligned.get("STR", pd.DataFrame()).columns),
+    )
     results.append(bl)
 
     df = pd.DataFrame(results)
@@ -335,12 +407,15 @@ def main():
     print_table(df.round(4), "各方案 IC/IR 对比（按 IR 降序）")
     print()
 
-    summary({
-        "Top 方案": df.iloc[0]["version"],
-        "mean_IC": f"{df.iloc[0]['mean_ic']:.4f}",
-        "IR": f"{df.iloc[0]['ir']:.2f}",
-        "L/S年化": f"{df.iloc[0]['ls_ann']:.4f}",
-    }, "最佳表现")
+    summary(
+        {
+            "Top 方案": df.iloc[0]["version"],
+            "mean_IC": f"{df.iloc[0]['mean_ic']:.4f}",
+            "IR": f"{df.iloc[0]['ir']:.2f}",
+            "L/S年化": f"{df.iloc[0]['ls_ann']:.4f}",
+        },
+        "最佳表现",
+    )
     print()
 
     done()

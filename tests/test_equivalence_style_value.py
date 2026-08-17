@@ -13,8 +13,11 @@ from analysis_v2.factors import FactorRegistry
 
 
 class _PatchedMockDataSource(MockDataSource):
-    def get_valuation(self, symbol, start_date=None, end_date=None, count=None, **kwargs):
+    def get_valuation(
+        self, symbol, start_date=None, end_date=None, count=None, **kwargs
+    ):
         return super().get_valuation(symbol, start_date, end_date)
+
 
 SYMBOLS = ["000001.SZ", "600000.SH"]
 END_DATE = "2026-05-15"

@@ -52,7 +52,7 @@ def compute_momentum_25d(close: pd.DataFrame) -> pd.DataFrame:
         x = np.arange(window, dtype=float)
         x_mean = x.mean()
         x_centered = x - x_mean
-        xx = (x_centered ** 2).sum()
+        xx = (x_centered**2).sum()
 
         y = chunk.values  # (window, n_symbols)
         y_mean = np.nanmean(y, axis=0)
@@ -64,8 +64,8 @@ def compute_momentum_25d(close: pd.DataFrame) -> pd.DataFrame:
         slope = np.where(denom != 0, numer / denom, np.nan)
 
         # R² = (sum((x - x_mean)*(y - y_mean)))^2 / (sum((x - x_mean)^2) * sum((y - y_mean)^2))
-        y_var = np.nansum(y_centered ** 2, axis=0)
-        r2_num = numer ** 2
+        y_var = np.nansum(y_centered**2, axis=0)
+        r2_num = numer**2
         r2_denom = denom * y_var
         r2 = np.where((r2_denom != 0) & (y_var != 0), r2_num / r2_denom, np.nan)
 
@@ -155,9 +155,7 @@ def compute_ic_for_tier(
     dates_log: dict[int, list[str]] = {p: [] for p in periods}
     n_stocks_log: dict[int, list[int]] = {p: [] for p in periods}
 
-    common_dates = momentum.index.intersection(
-        fwd_returns[periods[0]].index
-    )
+    common_dates = momentum.index.intersection(fwd_returns[periods[0]].index)
 
     for dt in common_dates:
         ym = pd.Timestamp(dt).to_period("M")
@@ -182,7 +180,9 @@ def compute_ic_for_tier(
 
             # Filter by tier
             if allowed is not None:
-                common_symbols = list(allowed & set(mom_vals.index) & set(ret_vals.index))
+                common_symbols = list(
+                    allowed & set(mom_vals.index) & set(ret_vals.index)
+                )
             else:
                 common_symbols = list(
                     set(mom_vals.dropna().index) & set(ret_vals.dropna().index)
@@ -217,7 +217,15 @@ def compute_summary(result: dict, periods: list[int]) -> dict:
     for p in periods:
         series = result["ic_series"][p]
         if not series:
-            summary[p] = {"mean_ic": np.nan, "std_ic": np.nan, "ir": np.nan, "t_stat": np.nan, "p_value": np.nan, "n_obs": 0, "pos_pct": np.nan}
+            summary[p] = {
+                "mean_ic": np.nan,
+                "std_ic": np.nan,
+                "ir": np.nan,
+                "t_stat": np.nan,
+                "p_value": np.nan,
+                "n_obs": 0,
+                "pos_pct": np.nan,
+            }
             continue
         arr = np.array(series)
         n = len(arr)
@@ -242,9 +250,11 @@ def _t_cdf(t: float, df: int) -> float:
     """Approximate Student's t CDF using scipy if available, else normal."""
     try:
         from scipy.stats import t as t_dist
+
         return float(t_dist.cdf(t, df))
     except ImportError:
         from scipy.stats import norm
+
         return float(norm.cdf(t))
 
 
@@ -289,11 +299,17 @@ def run_subperiod(
     return results
 
 
-def make_table(results: dict, tier_labels: list[str], periods: list[int], label: str) -> str:
+def make_table(
+    results: dict, tier_labels: list[str], periods: list[int], label: str
+) -> str:
     """Build markdown table for one sub-period."""
     lines = [f"### {label}\n"]
-    lines.append("| Tier | Period | Mean IC | Std IC | IR | t-stat | p-value | Pos% | N obs |")
-    lines.append("|------|--------|---------|--------|----|--------|---------|------|-------|")
+    lines.append(
+        "| Tier | Period | Mean IC | Std IC | IR | t-stat | p-value | Pos% | N obs |"
+    )
+    lines.append(
+        "|------|--------|---------|--------|----|--------|---------|------|-------|"
+    )
 
     for tier in tier_labels:
         if tier not in results:
@@ -339,7 +355,9 @@ def main():
     tier_symbols = get_monthly_cap_tiers(cache, full_start, full_end, tier_ns)
 
     all_symbols = cache.load_market_panel(full_start, full_end, columns=["close"])
-    total_symbols = len(all_symbols.get("close", pd.DataFrame()).columns) if all_symbols else 0
+    total_symbols = (
+        len(all_symbols.get("close", pd.DataFrame()).columns) if all_symbols else 0
+    )
     for label in tier_labels:
         if label == "all":
             continue
@@ -410,14 +428,26 @@ def main():
 
     report = []
     report.append("# Large-Cap Momentum IC Validation\n")
-    report.append("**Date**: 2026-07-06 | **Method**: 25d momentum (slope×R²) vs forward returns\n")
-    report.append(f"**Universe**: All A-shares | **Total stocks (peak)**: ~{total_est}\n")
+    report.append(
+        "**Date**: 2026-07-06 | **Method**: 25d momentum (slope×R²) vs forward returns\n"
+    )
+    report.append(
+        f"**Universe**: All A-shares | **Total stocks (peak)**: ~{total_est}\n"
+    )
 
     report.append("## Methodology\n")
-    report.append("1. **Cap ranking**: Each month, rank stocks by circulating_market_cap (PIT), select top-N\n")
-    report.append("2. **Momentum factor**: 25-day rolling OLS slope × R² (Joenshine 聚宽 pattern)\n")
-    report.append("3. **Forward returns**: 5d / 10d / 20d cross-sectional Spearman IC\n")
-    report.append("4. **IC computed only within the cap tier** (relative ranking within peer group)\n\n")
+    report.append(
+        "1. **Cap ranking**: Each month, rank stocks by circulating_market_cap (PIT), select top-N\n"
+    )
+    report.append(
+        "2. **Momentum factor**: 25-day rolling OLS slope × R² (Joenshine 聚宽 pattern)\n"
+    )
+    report.append(
+        "3. **Forward returns**: 5d / 10d / 20d cross-sectional Spearman IC\n"
+    )
+    report.append(
+        "4. **IC computed only within the cap tier** (relative ranking within peer group)\n\n"
+    )
 
     report.append("## Key Findings\n")
 
@@ -430,34 +460,52 @@ def main():
     neg_tiers = [(n, ic) for n, ic in full_ic_by_tier if not np.isnan(ic) and ic < 0]
 
     if pos_tiers:
-        best_n, best_ic = pos_tiers[0]
-        report.append(f"| Top-N with strongest +IC (10d) | Top-{pos_tiers[-1][0]}: IC = {pos_tiers[-1][1]:.4f} |\n")
+        _best_n, _best_ic = pos_tiers[0]
+        report.append(
+            f"| Top-N with strongest +IC (10d) | Top-{pos_tiers[-1][0]}: IC = {pos_tiers[-1][1]:.4f} |\n"
+        )
         if len(pos_tiers) > 1:
-            report.append(f"| Range of +IC tiers | Top-{pos_tiers[0][0]} to Top-{pos_tiers[-1][0]} |\n")
+            report.append(
+                f"| Range of +IC tiers | Top-{pos_tiers[0][0]} to Top-{pos_tiers[-1][0]} |\n"
+            )
     if neg_tiers:
-        report.append(f"| First tier with negative IC | Top-{neg_tiers[0][0]}: IC = {neg_tiers[0][1]:.4f} |\n")
+        report.append(
+            f"| First tier with negative IC | Top-{neg_tiers[0][0]}: IC = {neg_tiers[0][1]:.4f} |\n"
+        )
 
     if crossover_n:
         report.append(f"| **Crossover rank threshold** ≈ | **Top-{crossover_n}** |\n")
     report.append(f"| Full-universe 10d IC | {full_all_ic:.4f} |\n\n")
 
     report.append("### Full-Period IC (2018-2026)\n\n")
-    report.append("| Tier | Est. stocks | 5d IC | 10d IC | 20d IC | 10d IR | 10d p-val | 10d Pos% |\n")
-    report.append("|------|------------|-------|--------|--------|--------|-----------|----------|\n")
+    report.append(
+        "| Tier | Est. stocks | 5d IC | 10d IC | 20d IC | 10d IR | 10d p-val | 10d Pos% |\n"
+    )
+    report.append(
+        "|------|------------|-------|--------|--------|--------|-----------|----------|\n"
+    )
 
     for tier in tier_labels:
         s5 = full_results.get(tier, {}).get(5, {})
         s10 = full_results.get(tier, {}).get(10, {})
         s20 = full_results.get(tier, {}).get(20, {})
         n_stocks = len(tier_symbols.get(tier, set())) if tier != "all" else total_est
-        ic5 = f"{s5.get('mean_ic', np.nan):.4f}" if s5.get('n_obs', 0) > 0 else "—"
-        ic10 = s10.get('mean_ic', np.nan)
-        ic20 = s20.get('mean_ic', np.nan)
-        ir10 = s10.get('ir', np.nan)
-        p10 = s10.get('p_value', np.nan)
-        pos10 = s10.get('pos_pct', np.nan)
-        marker = " ⭐" if (not np.isnan(ic10) and ic10 > 0.02 and not np.isnan(p10) and p10 < 0.05) else ""
-        marker2 = " ⚠" if (not np.isnan(ic10) and ic10 < -0.01 and not np.isnan(p10) and p10 < 0.1) else ""
+        ic5 = f"{s5.get('mean_ic', np.nan):.4f}" if s5.get("n_obs", 0) > 0 else "—"
+        ic10 = s10.get("mean_ic", np.nan)
+        ic20 = s20.get("mean_ic", np.nan)
+        ir10 = s10.get("ir", np.nan)
+        p10 = s10.get("p_value", np.nan)
+        pos10 = s10.get("pos_pct", np.nan)
+        marker = (
+            " ⭐"
+            if (not np.isnan(ic10) and ic10 > 0.02 and not np.isnan(p10) and p10 < 0.05)
+            else ""
+        )
+        marker2 = (
+            " ⚠"
+            if (not np.isnan(ic10) and ic10 < -0.01 and not np.isnan(p10) and p10 < 0.1)
+            else ""
+        )
         report.append(
             f"| {tier} | ~{n_stocks}"
             f" | {ic5}"

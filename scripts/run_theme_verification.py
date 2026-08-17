@@ -84,7 +84,7 @@ def run_theme_config() -> dict:
 
     print("  Top 15 主题（按标的数）:")
     print(f"  {'主题':24s} {'标的数':>6s} {'来源':>15s}")
-    print(f"  {'-'*48}")
+    print(f"  {'-' * 48}")
     for name, size in theme_sizes[:15]:
         theme = r.get_theme(name)
         source = theme.source if theme else "N/A"
@@ -93,11 +93,28 @@ def run_theme_config() -> dict:
     print()
 
     # Show concept themes
-    concept_names = [t for t in r.list_themes() if t in [
-        '芯片', '物理AI', 'AI数据中心', '半导体国产替代', '创新药',
-        'AI算力', '存储芯片', '功率半导体', '券商价值重估', '大消费',
-        '智能眼镜', '液冷技术', '机器人', '油气贸易人民币结算', '光纤产业'
-    ]]
+    concept_names = [
+        t
+        for t in r.list_themes()
+        if t
+        in [
+            "芯片",
+            "物理AI",
+            "AI数据中心",
+            "半导体国产替代",
+            "创新药",
+            "AI算力",
+            "存储芯片",
+            "功率半导体",
+            "券商价值重估",
+            "大消费",
+            "智能眼镜",
+            "液冷技术",
+            "机器人",
+            "油气贸易人民币结算",
+            "光纤产业",
+        ]
+    ]
     if concept_names:
         print(f"  概念主题: {len(concept_names)} — {', '.join(concept_names)}")
         print("  （股票映射依赖数据源，当前为空列表）")
@@ -148,17 +165,27 @@ def run_market_data_overview() -> dict:
     """).fetchdf()
 
     if len(recent):
-        print(f"  最近 {len(recent)} 个交易日（{recent['date'].min()} ~ {recent['date'].max()}）:")
+        print(
+            f"  最近 {len(recent)} 个交易日（{recent['date'].min()} ~ {recent['date'].max()}）:"
+        )
         print(f"    日均股票数: {int(recent['n_stocks'].mean())}")
-        print(f"    最大股票数: {int(recent['n_stocks'].max())}（{recent.loc[recent['n_stocks'].idxmax(), 'date']}）")
-        print(f"    最小股票数: {int(recent['n_stocks'].min())}（{recent.loc[recent['n_stocks'].idxmin(), 'date']}）")
+        print(
+            f"    最大股票数: {int(recent['n_stocks'].max())}（{recent.loc[recent['n_stocks'].idxmax(), 'date']}）"
+        )
+        print(
+            f"    最小股票数: {int(recent['n_stocks'].min())}（{recent.loc[recent['n_stocks'].idxmin(), 'date']}）"
+        )
         print()
 
     # Industry coverage (from ThemeRegistry)
     from analysis_v2.core.theme_config import ThemeRegistry
+
     _tr = ThemeRegistry()
-    ind_sizes = [(n.replace('行业_',''), len(_tr.get_basket(n)))
-                 for n in _tr.list_themes() if n.startswith('行业_')]
+    ind_sizes = [
+        (n.replace("行业_", ""), len(_tr.get_basket(n)))
+        for n in _tr.list_themes()
+        if n.startswith("行业_")
+    ]
     ind_sizes.sort(key=lambda x: -x[1])
     if ind_sizes:
         print("  Top 10 行业（基于 ThemeRegistry 主题定义，按上市公司数）:")
@@ -188,7 +215,13 @@ def run_synergy_analysis() -> dict:
     print()
 
     # For each of the 5 hardcoded themes + top 5 industries, compute basket coherence
-    priority_themes = ["AI_基础设施", "电力瓶颈", "半导体国产替代", "新能源汽车", "中特估/高股息"]
+    priority_themes = [
+        "AI_基础设施",
+        "电力瓶颈",
+        "半导体国产替代",
+        "新能源汽车",
+        "中特估/高股息",
+    ]
     # Add top 5 industries by stock count
     industry_sizes = []
     for name in themes:
@@ -267,7 +300,11 @@ def run_synergy_analysis() -> dict:
             daily_cors = wide.groupby("date")["ret"].std()
             avg_sync = float(daily_cors.mean()) * 100
 
-            basket_vol = float(returns_df["basket_avg_ret"].std() * np.sqrt(252) * 100) if len(returns_df) > 20 else 0
+            basket_vol = (
+                float(returns_df["basket_avg_ret"].std() * np.sqrt(252) * 100)
+                if len(returns_df) > 20
+                else 0
+            )
 
             results[theme_name] = {
                 "n_stocks": len(basket),
@@ -282,13 +319,17 @@ def run_synergy_analysis() -> dict:
 
     # Show results
     if results:
-        print(f"  {'主题':24s} {'篮子大小':>8s} {'有效标的':>8s} {'日收益标准差':>12s} {'年化波动':>10s}")
-        print(f"  {'-'*64}")
+        print(
+            f"  {'主题':24s} {'篮子大小':>8s} {'有效标的':>8s} {'日收益标准差':>12s} {'年化波动':>10s}"
+        )
+        print(f"  {'-' * 64}")
         for name, res in results.items():
             display = name.replace("行业_", "")
             if len(display) > 22:
                 display = display[:20] + ".."
-            print(f"  {display:24s} {res['n_stocks']:8d} {res['n_with_data']:8d} {res['avg_ret_std']:>12s} {res['basket_ann_vol']:>10s}")
+            print(
+                f"  {display:24s} {res['n_stocks']:8d} {res['n_with_data']:8d} {res['avg_ret_std']:>12s} {res['basket_ann_vol']:>10s}"
+            )
 
     return results
 
@@ -298,7 +339,7 @@ def run_synergy_analysis() -> dict:
 # ═══════════════════════════════════════════════════════════════
 def run_event_study_real() -> dict:
     """使用真实数据运行事件研究。
-    
+
     以 2025 年各行业龙头股的大幅涨跌日作为事件日，
     检验事件后同主题篮子的异常收益。
     """
@@ -372,7 +413,7 @@ def run_event_study_real() -> dict:
                     WITH post_close AS (
                         SELECT symbol, date, close
                         FROM read_parquet('{STOCK_DAILY_GLOB}')
-                        WHERE symbol IN ({','.join(db_basket[:50])})  -- limit 50 stocks
+                        WHERE symbol IN ({",".join(db_basket[:50])})  -- limit 50 stocks
                             AND date BETWEEN '{event_date}' AND (
                                 SELECT MIN(date) FROM read_parquet('{STOCK_DAILY_GLOB}')
                                 WHERE date > '{event_date}'::DATE AND date < '{event_date}'::DATE + 10
@@ -382,7 +423,7 @@ def run_event_study_real() -> dict:
                     event_price AS (
                         SELECT symbol, close as base_close
                         FROM read_parquet('{STOCK_DAILY_GLOB}')
-                        WHERE symbol IN ({','.join(db_basket[:50])})
+                        WHERE symbol IN ({",".join(db_basket[:50])})
                             AND date = '{event_date}'
                             AND close > 0
                     )
@@ -396,29 +437,38 @@ def run_event_study_real() -> dict:
                     WHERE pc.date > '{event_date}'::DATE
                 """).fetchdf()
 
-                if not post_ret.empty and post_ret["avg_return_pct"].iloc[0] is not None:
+                if (
+                    not post_ret.empty
+                    and post_ret["avg_return_pct"].iloc[0] is not None
+                ):
                     avg_ret = float(post_ret["avg_return_pct"].iloc[0])
                     n_stocks = int(post_ret["n_stocks"].iloc[0])
-                    event_results.append({
-                        "event_symbol": event_sym,
-                        "event_date": event_date,
-                        "event_ind": event_ind,
-                        "theme": theme_name,
-                        "basket_avg_return": f"{avg_ret:+.2f}%",
-                        "basket_std": f"{float(post_ret['std_return_pct'].iloc[0]):+.2f}%",
-                        "n_stocks": n_stocks,
-                    })
+                    event_results.append(
+                        {
+                            "event_symbol": event_sym,
+                            "event_date": event_date,
+                            "event_ind": event_ind,
+                            "theme": theme_name,
+                            "basket_avg_return": f"{avg_ret:+.2f}%",
+                            "basket_std": f"{float(post_ret['std_return_pct'].iloc[0]):+.2f}%",
+                            "n_stocks": n_stocks,
+                        }
+                    )
             except Exception as e:
                 pass
 
     if event_results:
-        print(f"  {'Event Symbol':16s} {'Event Date':12s} {'Theme':24s} {'Basket Ret':>12s} {'N Stocks':>8s}")
-        print(f"  {'-'*74}")
+        print(
+            f"  {'Event Symbol':16s} {'Event Date':12s} {'Theme':24s} {'Basket Ret':>12s} {'N Stocks':>8s}"
+        )
+        print(f"  {'-' * 74}")
         for res in event_results:
             display_theme = res["theme"].replace("行业_", "")
             if len(display_theme) > 22:
                 display_theme = display_theme[:20] + ".."
-            print(f"  {res['event_symbol']:16s} {res['event_date']:12s} {display_theme:24s} {res['basket_avg_return']:>12s} {res['n_stocks']:8d}")
+            print(
+                f"  {res['event_symbol']:16s} {res['event_date']:12s} {display_theme:24s} {res['basket_avg_return']:>12s} {res['n_stocks']:8d}"
+            )
         print()
         print("  注: 事件后收益为 event_date 到下一个交易日（约 1~5 天）的收益率")
     else:
@@ -472,8 +522,8 @@ def run_real_attribution() -> dict:
     sell_count = (factor_df["signal"] == "sell").sum()
 
     print("  基于 yoy_eps 信号:")
-    print(f"    Buy:  {buy_count} 只（yoy_eps > {eps_median*1.5:.2f}）")
-    print(f"    Sell: {sell_count} 只（yoy_eps < {-abs(eps_median*1.5):.2f}）")
+    print(f"    Buy:  {buy_count} 只（yoy_eps > {eps_median * 1.5:.2f}）")
+    print(f"    Sell: {sell_count} 只（yoy_eps < {-abs(eps_median * 1.5):.2f}）")
     print(f"    Hold: {len(factor_df) - buy_count - sell_count} 只")
     print()
 
@@ -495,16 +545,18 @@ def run_real_attribution() -> dict:
         for theme in themes[:2]:
             causal = f"yoy_eps={row['yoy_eps']:.3f}"
             conf = min(0.9, max(0.3, abs(float(row.get("yoy_eps", 0) or 0))))
-            judgments.append(JudgmentRecord(
-                run_id="real_attribution_2025",
-                date=input_date,
-                symbol=sym,
-                theme=theme,
-                exposure="long" if signal == "buy" else "short",
-                causal_chain=causal,
-                confidence=conf,
-                action=signal,
-            ))
+            judgments.append(
+                JudgmentRecord(
+                    run_id="real_attribution_2025",
+                    date=input_date,
+                    symbol=sym,
+                    theme=theme,
+                    exposure="long" if signal == "buy" else "short",
+                    causal_chain=causal,
+                    confidence=conf,
+                    action=signal,
+                )
+            )
 
     print(f"  生成判断: {len(judgments)} 条（基于真实因子信号）")
     print()
@@ -523,7 +575,9 @@ def run_real_attribution() -> dict:
         horizon_days=[20, 60],
         market_data_glob=STOCK_DAILY_GLOB,
     )
-    print(f"  Outcomes computed: {len(outcomes_df)} 条（{outcomes_df['horizon_days'].nunique()} 个 horizon）")
+    print(
+        f"  Outcomes computed: {len(outcomes_df)} 条（{outcomes_df['horizon_days'].nunique()} 个 horizon）"
+    )
 
     print()
 
@@ -572,14 +626,28 @@ if __name__ == "__main__":
 
     # Summary
     print(hr("SUMMARY"))
-    print(f"  主题数:                    {results.get('themes', {}).get('n_themes', 'N/A')}")
-    print(f"  覆盖股票数:                {results.get('themes', {}).get('n_total_symbols', 'N/A')}")
-    print(f"  行情数据范围:              {results.get('market_data', {}).get('min_date', 'N/A')} ~ {results.get('market_data', {}).get('max_date', 'N/A')}")
-    print(f"  交易日数:                  {results.get('market_data', {}).get('trading_days', 'N/A')}")
-    print(f"  总股票数:                  {results.get('market_data', {}).get('total_symbols', 'N/A')}")
+    print(
+        f"  主题数:                    {results.get('themes', {}).get('n_themes', 'N/A')}"
+    )
+    print(
+        f"  覆盖股票数:                {results.get('themes', {}).get('n_total_symbols', 'N/A')}"
+    )
+    print(
+        f"  行情数据范围:              {results.get('market_data', {}).get('min_date', 'N/A')} ~ {results.get('market_data', {}).get('max_date', 'N/A')}"
+    )
+    print(
+        f"  交易日数:                  {results.get('market_data', {}).get('trading_days', 'N/A')}"
+    )
+    print(
+        f"  总股票数:                  {results.get('market_data', {}).get('total_symbols', 'N/A')}"
+    )
     print(f"  主题共振分析主题数:        {len(results.get('synergy', {}))}")
-    print(f"  极端事件数:                {results.get('event_study', {}).get('n_events', 'N/A')}")
-    print(f"  归因分析判断数:            {results.get('attribution', {}).get('n_judgments', 'N/A')}")
+    print(
+        f"  极端事件数:                {results.get('event_study', {}).get('n_events', 'N/A')}"
+    )
+    print(
+        f"  归因分析判断数:            {results.get('attribution', {}).get('n_judgments', 'N/A')}"
+    )
     print("  归因报告:                  OUTPUT_DIR/")
     print()
     print("=" * 72)

@@ -3,6 +3,7 @@
 These are contract tests that lock the W1 walk-forward baseline.
 They do NOT require external data; they verify structural invariants.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -22,8 +23,10 @@ class TestIndustryRotationOOSBaseline:
     BASELINE_OOS_SHARPE_STD = 0.771
     BASELINE_STABILITY = 0.625  # 5/8 windows positive OOS Sharpe
     BASELINE_BEST_PARAMS = {
-        "n_industries": 4, "top_k_per_industry": 5,
-        "rebal_days": 10, "w_eps": 0.5,
+        "n_industries": 4,
+        "top_k_per_industry": 5,
+        "rebal_days": 10,
+        "w_eps": 0.5,
     }
 
     # ── Contract tests (no data needed) ──
@@ -31,9 +34,12 @@ class TestIndustryRotationOOSBaseline:
     def test_locked_params_match_w1_best(self):
         """Verify frozen params in IndustryRotationV1 match W1 output."""
         from analysis_v2.strategies.industry_rotation import IndustryRotationV1
+
         s = IndustryRotationV1()
         assert s.N_INDUSTRIES == self.BASELINE_BEST_PARAMS["n_industries"]
-        assert s.K_STOCKS_PER_INDUSTRY == self.BASELINE_BEST_PARAMS["top_k_per_industry"]
+        assert (
+            s.K_STOCKS_PER_INDUSTRY == self.BASELINE_BEST_PARAMS["top_k_per_industry"]
+        )
         assert s.REBAL_DAYS == self.BASELINE_BEST_PARAMS["rebal_days"]
         assert s.W_EPS == self.BASELINE_BEST_PARAMS["w_eps"]
 
@@ -48,12 +54,14 @@ class TestIndustryRotationOOSBaseline:
     def test_strategy_registered_in_registry(self):
         """Contract: IndustryRotationV1 is registered with correct name."""
         from analysis_v2.strategies.registry import ALL_STRATEGIES
+
         names = [s.name for s in ALL_STRATEGIES.values()]
         assert "IR1_IndustryRotation" in names
 
     def test_strategy_implements_protocol(self):
         """Contract: IndustryRotationV1 follows the Strategy protocol."""
         from analysis_v2.strategies.industry_rotation import IndustryRotationV1
+
         s = IndustryRotationV1()
         assert isinstance(s.name, str)
         assert hasattr(s, "generate")
@@ -62,6 +70,7 @@ class TestIndustryRotationOOSBaseline:
     def test_required_factors_listed(self):
         """Contract: required factor names are accessible."""
         from analysis_v2.strategies.industry_rotation import IndustryRotationV1
+
         s = IndustryRotationV1()
         assert s.FACTOR_DMI == "dmi"
         assert s.FACTOR_YOY_EPS == "yoy_eps"
@@ -72,12 +81,14 @@ class TestIndustryRotationOOSBaseline:
     def test_total_positions_consistent(self):
         """Contract: N × K = TOTAL_POSITIONS."""
         from analysis_v2.strategies.industry_rotation import IndustryRotationV1
+
         s = IndustryRotationV1()
         assert s.N_INDUSTRIES * s.K_STOCKS_PER_INDUSTRY == s.TOTAL_POSITIONS
 
     def test_risk_params_defaults_present(self):
         """Contract: W4 risk parameters are defined (for future integration)."""
         from analysis_v2.strategies.industry_rotation import IndustryRotationV1
+
         s = IndustryRotationV1()
         assert 0.0 < s.MAX_DRAWDOWN_EXIT <= 0.50
         assert 0.0 < s.DRAWDOWN_REDUCE_50 <= 0.30
@@ -100,12 +111,15 @@ class TestIndustryRotationOOSBaseline:
 
         dummy = pd.DataFrame(
             np.random.randn(len(dates), len(symbols)) * 0.02,
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         close = (1 + dummy).cumprod()
         factor_panels = {
-            "dmi": dummy, "yoy_eps": dummy,
-            "momentum_60d": dummy, "crowding_davol20": dummy,
+            "dmi": dummy,
+            "yoy_eps": dummy,
+            "momentum_60d": dummy,
+            "crowding_davol20": dummy,
             "prosperity_yoy": dummy,
         }
 
@@ -120,7 +134,9 @@ class TestIndustryRotationOOSBaseline:
         # With use_risk_overlay=True + stock_to_l1 (no crash)
         stock_to_l1 = {sym: f"IND_{(i % 5)}" for i, sym in enumerate(symbols)}
         w3 = s.generate(
-            factor_panels, close,
-            use_risk_overlay=True, stock_to_l1=stock_to_l1,
+            factor_panels,
+            close,
+            use_risk_overlay=True,
+            stock_to_l1=stock_to_l1,
         )
         assert isinstance(w3, pd.DataFrame)

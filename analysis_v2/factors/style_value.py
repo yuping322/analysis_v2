@@ -141,9 +141,7 @@ def _valuation_fast_path(  # noqa: PLR0911
     Returns DataFrame 表示已完成（index=date, columns=symbols）。
     """
     try:
-        raw = data_source.get_valuation(
-            symbols, start_date=None, end_date=end_date
-        )
+        raw = data_source.get_valuation(symbols, start_date=None, end_date=end_date)
     except Exception:
         return None
 
@@ -304,7 +302,12 @@ class CirculatingMarketCapFactor(FactorBase):
     ) -> pd.DataFrame:
         if _ctx is None:
             fast = _valuation_fast_path(
-                "circulating_market_cap", self.data_source, symbols, end_date, start_date, **kwargs
+                "circulating_market_cap",
+                self.data_source,
+                symbols,
+                end_date,
+                start_date,
+                **kwargs,
             )
             if fast is not None:
                 return fast
@@ -941,16 +944,18 @@ class CubeOfSizeFactor(FactorBase):
         # Cross-sectional zscore + OLS orthogonalisation per date
         # References: size_derived.py _ols_residual, Barra CNE5 size factor
         from analysis_v2.factors.size_derived import _ols_residual
+
         n_dates = ln_mc_arr.shape[0]
         for i in range(n_dates):
             row = ln_mc_arr[i]
             row_valid = ~np.isnan(row)
             if row_valid.sum() < 5:
                 continue
-            z = (row[row_valid] - row[row_valid].mean()) / (row[row_valid].std() + 1e-12)
+            z = (row[row_valid] - row[row_valid].mean()) / (
+                row[row_valid].std() + 1e-12
+            )
             result[i, row_valid] = _ols_residual(z)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
-
 
 
 @FactorRegistry.register(
@@ -989,9 +994,7 @@ class EbitToEvFactor(FactorBase):
     min_history = 0
     error_policy = "tolerant"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(
             symbol, table="income", period="quarterly"
         )

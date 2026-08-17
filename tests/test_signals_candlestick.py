@@ -49,12 +49,8 @@ SIGNAL_CASES = [
     ),
     pytest.param(EngulfingSignal(), "engulfing", "candlestick", id="engulfing"),
     pytest.param(HaramiSignal(), "harami", "candlestick", id="harami"),
-    pytest.param(
-        MorningStarSignal(), "morning_star", "candlestick", id="morning_star"
-    ),
-    pytest.param(
-        EveningStarSignal(), "evening_star", "candlestick", id="evening_star"
-    ),
+    pytest.param(MorningStarSignal(), "morning_star", "candlestick", id="morning_star"),
+    pytest.param(EveningStarSignal(), "evening_star", "candlestick", id="evening_star"),
     pytest.param(
         PiercingLineSignal(), "piercing_line", "candlestick", id="piercing_line"
     ),
@@ -64,9 +60,7 @@ SIGNAL_CASES = [
         "candlestick",
         id="dark_cloud_cover",
     ),
-    pytest.param(
-        ThreeWhiteBlackSignal(), "three_wb", "candlestick", id="three_wb"
-    ),
+    pytest.param(ThreeWhiteBlackSignal(), "three_wb", "candlestick", id="three_wb"),
 ]
 
 
@@ -139,7 +133,9 @@ class TestCandlestickDetect:
 
     @pytest.mark.parametrize("signal,exp_name,exp_type", SIGNAL_CASES)
     def test_empty_on_missing_columns(self, signal, exp_name, exp_type):
-        df = pd.DataFrame({"foo": [1.0, 2.0]}, index=pd.bdate_range("2024-01-01", periods=2))
+        df = pd.DataFrame(
+            {"foo": [1.0, 2.0]}, index=pd.bdate_range("2024-01-01", periods=2)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
         signal._data_source = mock_ds

@@ -20,6 +20,7 @@ PIT 行为:
   - 该模块在历史区间会 silently return 空集, 即等同无过滤
   - 未来接入 `data sync daily --categories st_history` 后 PIT 完整
 """
+
 from __future__ import annotations
 
 from pathlib import Path

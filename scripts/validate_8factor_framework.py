@@ -18,12 +18,19 @@ from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
 CORE_4 = ["防御底仓(Defense)", "进攻Alpha(Alpha)", "小盘SMB(SMB)", "短线题材(Theme)"]
-NEW_9 = ["成长性(Growth)", "杠杆风险(Leverage)", "会计质量(Accounting)",
-         "交易活跃(Activity)", "技术摆动(Oscillator)",
-         "流动性偿债(Liquidity)", "运营效率(Efficiency)", "现金流质量(CashFlow)", "分析师预期(Analyst)"]
+NEW_9 = [
+    "成长性(Growth)",
+    "杠杆风险(Leverage)",
+    "会计质量(Accounting)",
+    "交易活跃(Activity)",
+    "技术摆动(Oscillator)",
+    "流动性偿债(Liquidity)",
+    "运营效率(Efficiency)",
+    "现金流质量(CashFlow)",
+    "分析师预期(Analyst)",
+]
 ALL_13 = CORE_4 + NEW_9
-RECOMMENDED_8 = CORE_4 + ["杠杆风险(Leverage)", "运营效率(Efficiency)",
-                          "现金流质量(CashFlow)", "流动性偿债(Liquidity)"]
+RECOMMENDED_8 = [*CORE_4, "杠杆风险(Leverage)", "运营效率(Efficiency)", "现金流质量(CashFlow)", "流动性偿债(Liquidity)"]
 MED_COLS = [f"cat_{c}_median" for c in ALL_13]
 ROT_COLS = [f"rotation_{c}_excess" for c in ALL_13]
 
@@ -50,10 +57,14 @@ def pca_summary(df: pd.DataFrame, dims: list[str]) -> dict:
 
 def orthogonality_score(df: pd.DataFrame, dims: list[str]) -> dict:
     """计算每个维度与核心 4 维的最大 |corr|。"""
-    corr_data = {c: df[f"cat_{c}_median"] for c in dims if f"cat_{c}_median" in df.columns}
+    corr_data = {
+        c: df[f"cat_{c}_median"] for c in dims if f"cat_{c}_median" in df.columns
+    }
     corr_df = pd.DataFrame(corr_data).corr()
-    cross = corr_df.loc[[c for c in CORE_4 if c in corr_df.columns],
-                       [c for c in NEW_9 if c in corr_df.columns]]
+    cross = corr_df.loc[
+        [c for c in CORE_4 if c in corr_df.columns],
+        [c for c in NEW_9 if c in corr_df.columns],
+    ]
     result = {}
     for c in NEW_9:
         if c in cross.columns:
@@ -67,41 +78,56 @@ def main():
 
     df4 = pd.read_csv(f4)
     df8 = pd.read_csv(f8)
-    merged = pd.concat([df4, df8]).drop_duplicates(subset=["date"]).sort_values("date").reset_index(drop=True)
+    merged = (
+        pd.concat([df4, df8])
+        .drop_duplicates(subset=["date"])
+        .sort_values("date")
+        .reset_index(drop=True)
+    )
 
     print("=" * 95)
     print("  8 因子框架最终验证 — 40 日合并窗口 + 市况分层 + 滚动稳定性")
     print("=" * 95)
-    print(f"\n  4w 窗口: {df4['date'].iloc[0]} → {df4['date'].iloc[-1]} ({len(df4)} 天)")
+    print(
+        f"\n  4w 窗口: {df4['date'].iloc[0]} → {df4['date'].iloc[-1]} ({len(df4)} 天)"
+    )
     print(f"  8w 窗口: {df8['date'].iloc[0]} → {df8['date'].iloc[-1]} ({len(df8)} 天)")
-    print(f"  合并去重: {merged['date'].iloc[0]} → {merged['date'].iloc[-1]} ({len(merged)} 天)")
+    print(
+        f"  合并去重: {merged['date'].iloc[0]} → {merged['date'].iloc[-1]} ({len(merged)} 天)"
+    )
 
     print("\n  市况分布 (regime_roc20_trend):")
     for regime, cnt in merged["regime_roc20_trend"].value_counts().items():
         pct = cnt / len(merged) * 100
         print(f"    {regime:<15s} {cnt:>3d} 天 ({pct:>5.1f}%)")
-    print(f"  breadth_advance_pct 范围: {merged['breadth_advance_pct'].min():.1f}% - "
-          f"{merged['breadth_advance_pct'].max():.1f}%")
+    print(
+        f"  breadth_advance_pct 范围: {merged['breadth_advance_pct'].min():.1f}% - "
+        f"{merged['breadth_advance_pct'].max():.1f}%"
+    )
 
     # ── Part 1: 合并窗口 PCA + 正交性 ──
-    print(f"\n{'─'*95}")
+    print(f"\n{'─' * 95}")
     print("一、合并 40 日窗口 — 13 维 vs 8 维 vs 4 维 PCA 对比")
-    print(f"{'─'*95}")
-    for label, dims in [("13 维 (全部)", ALL_13),
-                        ("8 维 (推荐精简)", RECOMMENDED_8),
-                        ("4 维 (原始核心)", CORE_4)]:
+    print(f"{'─' * 95}")
+    for label, dims in [
+        ("13 维 (全部)", ALL_13),
+        ("8 维 (推荐精简)", RECOMMENDED_8),
+        ("4 维 (原始核心)", CORE_4),
+    ]:
         s = pca_summary(merged, dims)
         if s:
-            print(f"  {label:<22s} 有效维度={s['n_eff']}  "
-                  f"PC1={s['pc1']:.1%}  PC2={s['pc2']:.1%}  PC3={s['pc3']:.1%}  "
-                  f"累计90%={s['cum_90']:.1%}")
+            print(
+                f"  {label:<22s} 有效维度={s['n_eff']}  "
+                f"PC1={s['pc1']:.1%}  PC2={s['pc2']:.1%}  PC3={s['pc3']:.1%}  "
+                f"累计90%={s['cum_90']:.1%}"
+            )
 
     # ── Part 2: 正交性 40 日 ──
-    print(f"\n{'─'*95}")
+    print(f"\n{'─' * 95}")
     print("二、40 日合并窗口 — 新 9 维与核心 4 维的正交性")
-    print(f"{'─'*95}")
+    print(f"{'─' * 95}")
     print(f"  {'维度':<24s} {'与4维最大|r|':>14s} {'正交评级':>10s} {'建议':>10s}")
-    print(f"  {'-'*65}")
+    print(f"  {'-' * 65}")
     ortho_40d = orthogonality_score(merged, ALL_13)
     for c in sorted(ortho_40d.keys(), key=lambda x: ortho_40d[x]):
         r = ortho_40d[c]
@@ -110,18 +136,20 @@ def main():
         print(f"  {c:<24s} {r:>14.3f} {grade:>10s} {keep:>10s}")
 
     # ── Part 3: 市况分层 PCA ──
-    print(f"\n{'─'*95}")
+    print(f"\n{'─' * 95}")
     print("三、市况分层 — 8 因子在不同 regime 下的有效维度与载荷反转")
-    print(f"{'─'*95}")
+    print(f"{'─' * 95}")
     regime_groups = {
         "STRONG_BEAR": merged[merged["regime_roc20_trend"] == "STRONG_BEAR"],
         "STRONG_BULL": merged[merged["regime_roc20_trend"] == "STRONG_BULL"],
         "SIDEWAYS": merged[merged["regime_roc20_trend"] == "SIDEWAYS"],
     }
-    print(f"  {'regime':<14s} {'天数':>5s} {'有效维度':>10s} {'PC1方差':>10s} "
-          f"{'Def mean z':>12s} {'Alp mean z':>12s} {'SMB mean z':>12s} "
-          f"{'Lvg mean z':>12s} {'Liq mean z':>12s}")
-    print(f"  {'-'*100}")
+    print(
+        f"  {'regime':<14s} {'天数':>5s} {'有效维度':>10s} {'PC1方差':>10s} "
+        f"{'Def mean z':>12s} {'Alp mean z':>12s} {'SMB mean z':>12s} "
+        f"{'Lvg mean z':>12s} {'Liq mean z':>12s}"
+    )
+    print(f"  {'-' * 100}")
     for regime, sub in regime_groups.items():
         if len(sub) < 5:
             print(f"  {regime:<14s} {len(sub):>5d} {'<样本不足>':>10s}")
@@ -132,53 +160,72 @@ def main():
         smb_z = sub["cat_小盘SMB(SMB)_median"].mean()
         lvg_z = sub["cat_杠杆风险(Leverage)_median"].mean()
         liq_z = sub["cat_流动性偿债(Liquidity)_median"].mean()
-        print(f"  {regime:<14s} {len(sub):>5d} {s['n_eff']:>10d} {s['pc1']:>9.1%} "
-              f"{def_z:>+12.3f} {alp_z:>+12.3f} {smb_z:>+12.3f} "
-              f"{lvg_z:>+12.3f} {liq_z:>+12.3f}")
+        print(
+            f"  {regime:<14s} {len(sub):>5d} {s['n_eff']:>10d} {s['pc1']:>9.1%} "
+            f"{def_z:>+12.3f} {alp_z:>+12.3f} {smb_z:>+12.3f} "
+            f"{lvg_z:>+12.3f} {liq_z:>+12.3f}"
+        )
 
     # ── Part 4: 4w 滚动 PCA 稳定性 ──
-    print(f"\n{'─'*95}")
+    print(f"\n{'─' * 95}")
     print("四、4 周滚动窗口 PCA — 8 因子的载荷稳定性")
-    print(f"{'─'*95}")
+    print(f"{'─' * 95}")
     print("  检验方法: 每次取 20 天, 计算 8 维 PCA, 看 PC1/PC2 解释方差的逐窗口变化")
     print(f"  窗口数: {len(merged) - 20 + 1}")
     rolling_pcs = []
     for i in range(20, len(merged) + 1):
-        sub = merged.iloc[i - 20:i]
+        sub = merged.iloc[i - 20 : i]
         s = pca_summary(sub, RECOMMENDED_8)
         if s:
-            rolling_pcs.append({
-                "end_date": sub["date"].iloc[-1],
-                "n_eff": s["n_eff"],
-                "pc1": s["pc1"],
-                "pc2": s["pc2"],
-                "regime": sub["regime_roc20_trend"].iloc[-1],
-            })
+            rolling_pcs.append(
+                {
+                    "end_date": sub["date"].iloc[-1],
+                    "n_eff": s["n_eff"],
+                    "pc1": s["pc1"],
+                    "pc2": s["pc2"],
+                    "regime": sub["regime_roc20_trend"].iloc[-1],
+                }
+            )
     if rolling_pcs:
         pc1_arr = [r["pc1"] for r in rolling_pcs]
         pc2_arr = [r["pc2"] for r in rolling_pcs]
         neff_arr = [r["n_eff"] for r in rolling_pcs]
-        print(f"  {'指标':<24s} {'mean':>8s} {'std':>8s} {'min':>8s} {'max':>8s} {'CV':>8s}")
-        for name, arr in [("PC1 解释方差", pc1_arr), ("PC2 解释方差", pc2_arr),
-                          ("有效维度数", neff_arr)]:
+        print(
+            f"  {'指标':<24s} {'mean':>8s} {'std':>8s} {'min':>8s} {'max':>8s} {'CV':>8s}"
+        )
+        for name, arr in [
+            ("PC1 解释方差", pc1_arr),
+            ("PC2 解释方差", pc2_arr),
+            ("有效维度数", neff_arr),
+        ]:
             mu = np.mean(arr)
             sd = np.std(arr)
             cv = sd / mu if mu > 0 else 0
-            print(f"  {name:<24s} {mu:>8.3f} {sd:>8.3f} {min(arr):>8.3f} {max(arr):>8.3f} {cv:>7.2%}")
+            print(
+                f"  {name:<24s} {mu:>8.3f} {sd:>8.3f} {min(arr):>8.3f} {max(arr):>8.3f} {cv:>7.2%}"
+            )
         print("  解读: CV < 15% = 稳定; 15-30% = 中度波动; > 30% = 不稳定")
 
     # ── Part 5: 留一周交叉验证 ──
-    print(f"\n{'─'*95}")
+    print(f"\n{'─' * 95}")
     print("五、留一周交叉验证 — 8 因子 vs 4 因子 vs 13 因子对下周的 Rotation 预测能力")
-    print(f"{'─'*95}")
+    print(f"{'─' * 95}")
     train_windows = []
     for i in range(0, len(merged) - 5, 5):
-        train = merged.iloc[i:i + 20]
-        test = merged.iloc[i + 20:i + 25] if i + 25 <= len(merged) else merged.iloc[i + 20:]
+        train = merged.iloc[i : i + 20]
+        test = (
+            merged.iloc[i + 20 : i + 25]
+            if i + 25 <= len(merged)
+            else merged.iloc[i + 20 :]
+        )
         if len(train) < 15 or len(test) < 1:
             continue
         # 计算每个维度在 train 期的 z-score 排名, 对 test 期 rotation 收益做 spearman
-        for dims, label in [(CORE_4, "4 维"), (RECOMMENDED_8, "8 维"), (ALL_13, "13 维")]:
+        for dims, label in [
+            (CORE_4, "4 维"),
+            (RECOMMENDED_8, "8 维"),
+            (ALL_13, "13 维"),
+        ]:
             # 正确做法: 训练期各维度的 z 均值(截面信号) 与 测试期各维度的 rotation 合计 相关
             train_signal = np.array([train[f"cat_{c}_median"].mean() for c in dims])
             test_rot = np.array([test[f"rotation_{c}_excess"].sum() for c in dims])
@@ -186,22 +233,31 @@ def main():
                 corr = np.corrcoef(train_signal, test_rot)[0, 1]
             else:
                 corr = 0
-            train_windows.append({"label": label, "corr": corr if not np.isnan(corr) else 0,
-                                   "n_test": len(test)})
+            train_windows.append(
+                {
+                    "label": label,
+                    "corr": corr if not np.isnan(corr) else 0,
+                    "n_test": len(test),
+                }
+            )
     if train_windows:
-        print(f"  {'框架':<10s} {'平均预测相关':>14s} {'最优窗口':>10s} {'最差窗口':>10s}")
+        print(
+            f"  {'框架':<10s} {'平均预测相关':>14s} {'最优窗口':>10s} {'最差窗口':>10s}"
+        )
         for label in ["4 维", "8 维", "13 维"]:
             subset = [w["corr"] for w in train_windows if w["label"] == label]
             if subset:
-                print(f"  {label:<10s} {np.mean(subset):>+14.3f} "
-                      f"{max(subset):>+10.3f} {min(subset):>+10.3f}")
+                print(
+                    f"  {label:<10s} {np.mean(subset):>+14.3f} "
+                    f"{max(subset):>+10.3f} {min(subset):>+10.3f}"
+                )
         print("  注: 此为同期均值法(训练期 z 均值与测试期 rot 均值的相关)")
         print("       数值越高代表该框架的维度排序对下期收益的预测能力越强")
 
     # ── Part 6: 8 因子 vs 4 因子综合评分 ──
-    print(f"\n{'─'*95}")
+    print(f"\n{'─' * 95}")
     print("六、8 因子 vs 4 因子综合评分 (基于全 40 日窗口)")
-    print(f"{'─'*95}")
+    print(f"{'─' * 95}")
 
     def score_dims(df, dims):
         # 指标 1: 信息分辨率 (日均 z 极差)
@@ -234,18 +290,22 @@ def main():
     scores_8 = score_dims(merged, RECOMMENDED_8)
     scores_13 = score_dims(merged, ALL_13)
 
-    print(f"  {'指标':<14s} {'4 维':>10s} {'8 维':>10s} {'13 维':>10s} {'8vs4 提升':>12s} {'13vs8 提升':>12s}")
-    print(f"  {'-'*70}")
+    print(
+        f"  {'指标':<14s} {'4 维':>10s} {'8 维':>10s} {'13 维':>10s} {'8vs4 提升':>12s} {'13vs8 提升':>12s}"
+    )
+    print(f"  {'-' * 70}")
     for k in scores_4.keys():
         s4, s8, s13 = scores_4[k], scores_8[k], scores_13[k]
         gain_84 = (s8 - s4) / abs(s4) * 100 if s4 != 0 else 0
         gain_138 = (s13 - s8) / abs(s8) * 100 if s8 != 0 else 0
-        print(f"  {k:<14s} {s4:>10.3f} {s8:>10.3f} {s13:>10.3f} {gain_84:>+11.1f}% {gain_138:>+11.1f}%")
+        print(
+            f"  {k:<14s} {s4:>10.3f} {s8:>10.3f} {s13:>10.3f} {gain_84:>+11.1f}% {gain_138:>+11.1f}%"
+        )
 
     # ── Part 7: 最终结论 ──
-    print(f"\n{'═'*95}")
+    print(f"\n{'═' * 95}")
     print("七、最终结论: 8 因子能否卡住市场?")
-    print(f"{'═'*95}")
+    print(f"{'═' * 95}")
 
     # 判定规则
     eff_8 = pca_summary(merged, RECOMMENDED_8)["n_eff"]

@@ -11,6 +11,7 @@ Bug 根因: stock_daily_dim_alpha.py 第 145 行 fillna(0.0) + 早期因子无�
   - 重新生成 merged_daily_alpha.csv 和月度矩阵
   - 不改业务逻辑 (不算因子、不调整权重)
 """
+
 from pathlib import Path
 
 import pandas as pd
@@ -20,10 +21,13 @@ STOCK_FILE = ROOT / "stock_daily_daily_alpha.csv"
 DIM_FILE = ROOT / "dim_daily_alpha.csv"
 
 TECH_NO_SMB = [
-    "防御底仓(Defense)", "进攻Alpha(Alpha)",
-    "短线题材(Theme)", "交易活跃(Activity)", "技术摆动(Oscillator)",
+    "防御底仓(Defense)",
+    "进攻Alpha(Alpha)",
+    "短线题材(Theme)",
+    "交易活跃(Activity)",
+    "技术摆动(Oscillator)",
 ]
-TECH_ALL = TECH_NO_SMB + ["小盘SMB(SMB)"]
+TECH_ALL = [*TECH_NO_SMB, "小盘SMB(SMB)"]
 
 
 def detect_bad_rows(df: pd.DataFrame) -> pd.Series:
@@ -61,9 +65,12 @@ import subprocess
 
 result = subprocess.run(
     ["python3", "scripts/merged_dim_alpha_analysis.py"],
-    capture_output=True, text=True, timeout=600,
+    capture_output=True,
+    text=True,
+    timeout=600,
 )
 print(result.stdout[-2000:] if result.stdout else "(no stdout)")
 if result.returncode != 0:
     print(f"STDERR: {result.stderr[-2000:]}")
-    raise RuntimeError("merge failed")
+    msg = "merge failed"
+    raise RuntimeError(msg)

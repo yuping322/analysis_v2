@@ -25,55 +25,76 @@ ANTIPATTERNS: list[dict] = [
         "id": "R001",
         "name": "直接数据源 import",
         "message": "请用 analysis-v2 data sync 或 AutoDataSource",
-        "test": lambda src: bool(re.search(
-            r'^\s*(import|from)\s+(akshare|tushare|baostock)\b', src,
-            re.MULTILINE,
-        )),
+        "test": lambda src: bool(
+            re.search(
+                r"^\s*(import|from)\s+(akshare|tushare|baostock)\b",
+                src,
+                re.MULTILINE,
+            )
+        ),
     },
     {
         "id": "R002",
         "name": "手动 IC 计算（spearmanr）",
         "message": "请用 FactorEval.ic() / .ic_summary()",
-        "test": lambda src: bool(re.search(
-            r'(scipy\.stats\.spearmanr|spearmanr\s*\()', src,
-        )),
+        "test": lambda src: bool(
+            re.search(
+                r"(scipy\.stats\.spearmanr|spearmanr\s*\()",
+                src,
+            )
+        ),
     },
     {
         "id": "R003",
         "name": "手动 IC 计算（df.corr spearman）",
         "message": "请用 FactorEval.ic() / .ic_summary()",
-        "test": lambda src: bool(re.search(
-            r'\.corr\(.*spearman', src, re.IGNORECASE,
-        )),
+        "test": lambda src: bool(
+            re.search(
+                r"\.corr\(.*spearman",
+                src,
+                re.IGNORECASE,
+            )
+        ),
     },
     {
         "id": "R004",
         "name": "手动分组收益（pd.qcut/pd.cut）",
         "message": "请用 FactorEval.group_returns()",
-        "test": lambda src: bool(re.search(
-            r'(pd|pandas)\.(qcut|cut)\s*\(', src,
-        )),
+        "test": lambda src: bool(
+            re.search(
+                r"(pd|pandas)\.(qcut|cut)\s*\(",
+                src,
+            )
+        ),
     },
     {
         "id": "R005",
         "name": "手动算收益率（pct_change/shift）",
         "message": "请用 FactorCache.with_returns()",
-        "test": lambda src: bool(re.search(
-            r'\.(pct_change|shift)\s*\(.*\b(ret|return|收益)\b', src, re.IGNORECASE,
-        )),
+        "test": lambda src: bool(
+            re.search(
+                r"\.(pct_change|shift)\s*\(.*\b(ret|return|收益)\b",
+                src,
+                re.IGNORECASE,
+            )
+        ),
     },
     {
         "id": "R006",
         "name": "直接 read_parquet 遍历分区",
         "message": "请用 FactorCache.get() / FactorCache.load_market_panel()",
-        "test": lambda src: bool(re.search(
-            r'read_parquet.*(iterdir|glob|listdir|walk)', src,
-        )),
+        "test": lambda src: bool(
+            re.search(
+                r"read_parquet.*(iterdir|glob|listdir|walk)",
+                src,
+            )
+        ),
     },
 ]
 
 
 # ── 豁免规则 ────────────────────────────────────────────────
+
 
 def is_exempt(filepath: Path) -> bool:
     """检查文件是否应被豁免（debug 目录、测试文件等）"""
@@ -97,6 +118,7 @@ def is_analysis_v2_internal(filepath: Path) -> bool:
 
 # ── 检查器 ──────────────────────────────────────────────────
 
+
 def check_file(filepath: Path, fix_hint: bool = False) -> list[dict]:
     """检查单个文件，返回违规列表。"""
     if is_exempt(filepath):
@@ -113,27 +135,34 @@ def check_file(filepath: Path, fix_hint: bool = False) -> list[dict]:
     findings: list[dict] = []
     for rule in ANTIPATTERNS:
         if rule["test"](source):
-            findings.append({
-                "file": str(filepath),
-                "rule": rule["id"],
-                "name": rule["name"],
-                "message": rule["message"],
-            })
+            findings.append(
+                {
+                    "file": str(filepath),
+                    "rule": rule["id"],
+                    "name": rule["name"],
+                    "message": rule["message"],
+                }
+            )
     return findings
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Script reuse lint")
     parser.add_argument(
-        "paths", nargs="+", type=str,
+        "paths",
+        nargs="+",
+        type=str,
         help="File or directory paths to check",
     )
     parser.add_argument(
-        "--fix-hint", action="store_true",
+        "--fix-hint",
+        action="store_true",
         help="Output suggestions instead of blocking exit",
     )
     parser.add_argument(
-        "--verbose", "-v", action="store_true",
+        "--verbose",
+        "-v",
+        action="store_true",
         help="Show all findings even in exempt files",
     )
     args = parser.parse_args()

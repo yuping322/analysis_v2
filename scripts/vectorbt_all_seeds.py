@@ -107,10 +107,14 @@ def build_panel(start: str, end: str, max_syms: int):
         extra_end = pd.Timestamp(end) + pd.Timedelta(days=60)
         yr_dirs = sorted(MARKET_DATA.iterdir())
         filtered = [
-            d for d in yr_dirs
-            if d.is_dir() and start <= d.name.replace("date=", "") <= extra_end.strftime("%Y-%m-%d")
+            d
+            for d in yr_dirs
+            if d.is_dir()
+            and start <= d.name.replace("date=", "") <= extra_end.strftime("%Y-%m-%d")
         ]
-        paths = [str(p) for d in filtered for p in d.iterdir() if p.suffix == ".parquet"]
+        paths = [
+            str(p) for d in filtered for p in d.iterdir() if p.suffix == ".parquet"
+        ]
         if paths:
             conn = duckdb.connect()
             pl = ", ".join(f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths)
@@ -132,8 +136,17 @@ def build_panel(start: str, end: str, max_syms: int):
     # Limit symbols
     if max_syms < panel.index.get_level_values("symbol").nunique():
         if "market_cap" in panel.columns:
-            mc = panel["market_cap"].groupby(level="symbol").median().sort_values(ascending=False)
-            panel = panel.loc[panel.index.get_level_values("symbol").isin(set(mc.head(max_syms).index))]
+            mc = (
+                panel["market_cap"]
+                .groupby(level="symbol")
+                .median()
+                .sort_values(ascending=False)
+            )
+            panel = panel.loc[
+                panel.index.get_level_values("symbol").isin(
+                    set(mc.head(max_syms).index)
+                )
+            ]
 
     # Build close_wide
     close_wide = panel["close"].unstack(level="symbol").sort_index()
@@ -141,16 +154,31 @@ def build_panel(start: str, end: str, max_syms: int):
 
     n_sym = close_wide.shape[1]
     n_dt = close_wide.shape[0]
-    fcols = [c for c in panel.columns if c not in {"date", "symbol", "close", "fwd_ret"}]
-    print(f"Panel: ({panel.shape[0]}, {len(fcols)} factors) close_wide: {close_wide.shape} ({time.time()-t0:.1f}s)")
+    fcols = [
+        c for c in panel.columns if c not in {"date", "symbol", "close", "fwd_ret"}
+    ]
+    print(
+        f"Panel: ({panel.shape[0]}, {len(fcols)} factors) close_wide: {close_wide.shape} ({time.time() - t0:.1f}s)"
+    )
     return panel, close_wide
 
 
 def safe_eval(expr: str, panel: pd.DataFrame) -> pd.Series | None:
     _ALLOWED = {
-        ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub,
-        ast.Mult, ast.Div, ast.Mod, ast.USub,
-        ast.Name, ast.Constant, ast.Load, ast.Call, ast.Subscript,
+        ast.Expression,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.Mod,
+        ast.USub,
+        ast.Name,
+        ast.Constant,
+        ast.Load,
+        ast.Call,
+        ast.Subscript,
     }
     try:
         tree = ast.parse(expr, mode="eval")
@@ -162,20 +190,22 @@ def safe_eval(expr: str, panel: pd.DataFrame) -> pd.Series | None:
         if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
             return None
     safe = {c: panel[c] for c in panel.columns}
-    safe.update({
-        "abs": np.abs,
-        "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-        "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
-        "rank": lambda x: x.rank(pct=True),
-        "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
-        "sma": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-        "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
-        "std": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).std(),
-        "mean": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
-        "max": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).max(),
-        "min": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).min(),
-        "median": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).median(),
-    })
+    safe.update(
+        {
+            "abs": np.abs,
+            "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
+            "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
+            "rank": lambda x: x.rank(pct=True),
+            "zscore": lambda x: (x - x.mean()) / (x.std() + 1e-12),
+            "sma": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+            "ema": lambda x, w=5: x.ewm(span=w, min_periods=1).mean(),
+            "std": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).std(),
+            "mean": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).mean(),
+            "max": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).max(),
+            "min": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).min(),
+            "median": lambda x, w=5: x.rolling(w, min_periods=max(1, w // 2)).median(),
+        }
+    )
     try:
         r = eval(expr, {"__builtins__": {}}, safe)
         if isinstance(r, pd.Series):
@@ -186,18 +216,32 @@ def safe_eval(expr: str, panel: pd.DataFrame) -> pd.Series | None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Vectorbt batch backtest for all seed champions")
+    parser = argparse.ArgumentParser(
+        description="Vectorbt batch backtest for all seed champions"
+    )
     parser.add_argument("--start", default="2026-01-05")
     parser.add_argument("--end", default="2026-05-08")
     parser.add_argument("--syms", type=int, default=500, help="Max symbols")
     parser.add_argument("--quantiles", type=int, default=5)
     parser.add_argument("--capital", type=float, default=1_000_000)
-    parser.add_argument("--size", type=float, default=0.2, help="Position size per signal (0.2 = 20%)")
-    parser.add_argument("--direction", default="long", choices=["long", "short", "long_short"])
+    parser.add_argument(
+        "--size", type=float, default=0.2, help="Position size per signal (0.2 = 20%)"
+    )
+    parser.add_argument(
+        "--direction", default="long", choices=["long", "short", "long_short"]
+    )
     args = parser.parse_args()
 
     # Load the best champion per seed from our earlier IC eval
-    ic_json = PROJECT_ROOT / "data_cache" / "temp" / "backtest" / "ga_champions" / "all_seeds" / "comparison.json"
+    ic_json = (
+        PROJECT_ROOT
+        / "data_cache"
+        / "temp"
+        / "backtest"
+        / "ga_champions"
+        / "all_seeds"
+        / "comparison.json"
+    )
     if not ic_json.exists():
         print(f"ERROR: Run eval_all_seeds.py first — {ic_json} not found")
         return
@@ -219,7 +263,9 @@ def main():
 
     # Build panel once
     panel, close_wide = build_panel(args.start, args.end, args.syms)
-    print(f"  Close wide: {close_wide.shape}, symbols={close_wide.shape[1]}, dates={close_wide.shape[0]}")
+    print(
+        f"  Close wide: {close_wide.shape}, symbols={close_wide.shape[1]}, dates={close_wide.shape[0]}"
+    )
 
     # Load CSI300 benchmark
     bench_prices = load_benchmark(args.start, args.end)
@@ -228,17 +274,23 @@ def main():
         bench_rets = bench_prices.pct_change().dropna()
         # Reindex to match close_wide dates
         bench_rets = bench_rets.reindex(close_wide.index).fillna(0)
-        print(f"  Benchmark (CSI300): {len(bench_rets)} dates, "
-              f"ret={float(bench_rets.sum()):+.4%}  ann={float((1+bench_rets.mean())**252-1):+.2%}")
+        print(
+            f"  Benchmark (CSI300): {len(bench_rets)} dates, "
+            f"ret={float(bench_rets.sum()):+.4%}  ann={float((1 + bench_rets.mean()) ** 252 - 1):+.2%}"
+        )
     else:
         bench_rets = None
 
     # Run vectorbt backtest for each seed's best champion
     print(f"\n{'=' * 90}")
     print("  Vectorbt Backtest — Best Champion Per Seed")
-    print(f"  Period: {args.start} → {args.end}  |  Top {args.syms} stocks  |  Direction: {args.direction}")
+    print(
+        f"  Period: {args.start} → {args.end}  |  Top {args.syms} stocks  |  Direction: {args.direction}"
+    )
     print(f"{'=' * 90}")
-    print(f"  {'Seed':<16} {'Expression':<30} {'Ret':>7} {'Ann':>7} {'Sharpe':>6} {'Win%':>6} {'MDD':>7} {'Calm':>6} {'Trades':>5} {'Alpha':>7}")
+    print(
+        f"  {'Seed':<16} {'Expression':<30} {'Ret':>7} {'Ann':>7} {'Sharpe':>6} {'Win%':>6} {'MDD':>7} {'Calm':>6} {'Trades':>5} {'Alpha':>7}"
+    )
     print(f"  {'─' * 88}")
 
     results = []
@@ -269,71 +321,103 @@ def main():
                 benchmark=bench_rets,
                 strict_validation=False,
             )
-            results.append({
-                "seed": seed_name,
-                "expression": expr,
-
-                # ── Core performance ──
-                "total_return": res.total_return,
-                "annual_return": res.annual_return,
-                "sharpe_ratio": res.sharpe_ratio,
-                "max_drawdown": res.max_drawdown,
-                "win_rate": res.win_rate,
-                "n_trades": res.trades,
-                "volatility": res.volatility,
-                "calmar_ratio": res.calmar_ratio,
-
-                # ── Benchmark-relative (vs CSI300) ──
-                "alpha": res.alpha,
-                "beta": res.beta,
-                "information_ratio": res.information_ratio,
-                "tracking_error": res.tracking_error,
-                "up_capture": res.up_capture,
-                "down_capture": res.down_capture,
-                "treynor_ratio": res.treynor_ratio,
-                "relative_drawdown": res.relative_drawdown,
-
-                # ── Period breakdown ──
-                "monthly_win_rate": res.period.monthly_win_rate,
-                "best_month": list(res.period.best_month) if res.period.best_month else ["", 0.0],
-                "worst_month": list(res.period.worst_month) if res.period.worst_month else ["", 0.0],
-                "monthly_returns": res.period.monthly_returns,
-                "yearly_returns": res.period.yearly_returns,
-
-                # ── Rolling metrics ──
-                "rolling_sharpe": res.rolling.rolling_sharpe[:10] if hasattr(res, "rolling") else [],
-                "rolling_volatility": res.rolling.rolling_volatility[:10] if hasattr(res, "rolling") else [],
-
-                # ── Trade analysis ──
-                "trade_analysis": res.trade.trade_analysis if hasattr(res, "trade") else {},
-
-                # ── Statistical tests ──
-                "sharpe_ci_lower": res.stats.sharpe_ci_lower if hasattr(res.stats, "sharpe_ci_lower") else 0,
-                "sharpe_ci_upper": res.stats.sharpe_ci_upper if hasattr(res.stats, "sharpe_ci_upper") else 0,
-                "return_p_value": res.stats.return_p_value if hasattr(res.stats, "return_p_value") else 0,
-                "annual_return_ci_lower": res.stats.annual_return_ci_lower if hasattr(res.stats, "annual_return_ci_lower") else 0,
-                "annual_return_ci_upper": res.stats.annual_return_ci_upper if hasattr(res.stats, "annual_return_ci_upper") else 0,
-
-                # ── Config snapshot ──
-                "config": {
-                    "initial_capital": res.run_config.get("initial_capital", 0) if hasattr(res, "run_config") else 0,
-                    "commission": res.run_config.get("commission", 0) if hasattr(res, "run_config") else 0,
-                    "n_quantiles": res.run_config.get("n_quantiles", 0) if hasattr(res, "run_config") else 0,
-                    "direction": res.run_config.get("direction", "") if hasattr(res, "run_config") else "",
-                    "size": res.run_config.get("size", 0) if hasattr(res, "run_config") else 0,
-                },
-            })
+            results.append(
+                {
+                    "seed": seed_name,
+                    "expression": expr,
+                    # ── Core performance ──
+                    "total_return": res.total_return,
+                    "annual_return": res.annual_return,
+                    "sharpe_ratio": res.sharpe_ratio,
+                    "max_drawdown": res.max_drawdown,
+                    "win_rate": res.win_rate,
+                    "n_trades": res.trades,
+                    "volatility": res.volatility,
+                    "calmar_ratio": res.calmar_ratio,
+                    # ── Benchmark-relative (vs CSI300) ──
+                    "alpha": res.alpha,
+                    "beta": res.beta,
+                    "information_ratio": res.information_ratio,
+                    "tracking_error": res.tracking_error,
+                    "up_capture": res.up_capture,
+                    "down_capture": res.down_capture,
+                    "treynor_ratio": res.treynor_ratio,
+                    "relative_drawdown": res.relative_drawdown,
+                    # ── Period breakdown ──
+                    "monthly_win_rate": res.period.monthly_win_rate,
+                    "best_month": list(res.period.best_month)
+                    if res.period.best_month
+                    else ["", 0.0],
+                    "worst_month": list(res.period.worst_month)
+                    if res.period.worst_month
+                    else ["", 0.0],
+                    "monthly_returns": res.period.monthly_returns,
+                    "yearly_returns": res.period.yearly_returns,
+                    # ── Rolling metrics ──
+                    "rolling_sharpe": res.rolling.rolling_sharpe[:10]
+                    if hasattr(res, "rolling")
+                    else [],
+                    "rolling_volatility": res.rolling.rolling_volatility[:10]
+                    if hasattr(res, "rolling")
+                    else [],
+                    # ── Trade analysis ──
+                    "trade_analysis": res.trade.trade_analysis
+                    if hasattr(res, "trade")
+                    else {},
+                    # ── Statistical tests ──
+                    "sharpe_ci_lower": res.stats.sharpe_ci_lower
+                    if hasattr(res.stats, "sharpe_ci_lower")
+                    else 0,
+                    "sharpe_ci_upper": res.stats.sharpe_ci_upper
+                    if hasattr(res.stats, "sharpe_ci_upper")
+                    else 0,
+                    "return_p_value": res.stats.return_p_value
+                    if hasattr(res.stats, "return_p_value")
+                    else 0,
+                    "annual_return_ci_lower": res.stats.annual_return_ci_lower
+                    if hasattr(res.stats, "annual_return_ci_lower")
+                    else 0,
+                    "annual_return_ci_upper": res.stats.annual_return_ci_upper
+                    if hasattr(res.stats, "annual_return_ci_upper")
+                    else 0,
+                    # ── Config snapshot ──
+                    "config": {
+                        "initial_capital": res.run_config.get("initial_capital", 0)
+                        if hasattr(res, "run_config")
+                        else 0,
+                        "commission": res.run_config.get("commission", 0)
+                        if hasattr(res, "run_config")
+                        else 0,
+                        "n_quantiles": res.run_config.get("n_quantiles", 0)
+                        if hasattr(res, "run_config")
+                        else 0,
+                        "direction": res.run_config.get("direction", "")
+                        if hasattr(res, "run_config")
+                        else "",
+                        "size": res.run_config.get("size", 0)
+                        if hasattr(res, "run_config")
+                        else 0,
+                    },
+                }
+            )
 
             print(
                 f"  {seed_name:<16} {expr[:28]:<30} {res.total_return:>6.2%}  "
                 f"{res.annual_return:>6.2%}  {res.sharpe_ratio:>5.2f}  "
-                f"{getattr(res,'win_rate',0):>5.1%}  {res.max_drawdown:>6.2%}  "
-                f"{getattr(res,'calmar_ratio',0):>5.2f}  {res.trades:>5d}  "
+                f"{getattr(res, 'win_rate', 0):>5.1%}  {res.max_drawdown:>6.2%}  "
+                f"{getattr(res, 'calmar_ratio', 0):>5.2f}  {res.trades:>5d}  "
                 f"{res.alpha:>+.4f}"
             )
         except Exception as e:
             print(f"  {seed_name:<16} ERROR: {e}")
-            results.append({"seed": seed_name, "expression": expr, "status": "error", "error": str(e)})
+            results.append(
+                {
+                    "seed": seed_name,
+                    "expression": expr,
+                    "status": "error",
+                    "error": str(e),
+                }
+            )
 
     # Summary
     print(f"  {'─' * 90}")
@@ -344,26 +428,41 @@ def main():
         best_sharpe = max(valid, key=lambda r: r["sharpe_ratio"])
         best_calmar = max(valid, key=lambda r: r.get("calmar_ratio", 0))
 
-        print(f"\n  Best Return : {best_ret['seed']}  Ret={best_ret['total_return']:+.2%}  Sharpe={best_ret['sharpe_ratio']:.2f}")
-        print(f"  Best Sharpe : {best_sharpe['seed']}  Sharpe={best_sharpe['sharpe_ratio']:.2f}  Ret={best_sharpe['total_return']:+.2%}")
-        print(f"  Best Calmar : {best_calmar['seed']}  Calmar={best_calmar.get('calmar_ratio',0):.2f}  MDD={best_calmar['max_drawdown']:.2%}")
+        print(
+            f"\n  Best Return : {best_ret['seed']}  Ret={best_ret['total_return']:+.2%}  Sharpe={best_ret['sharpe_ratio']:.2f}"
+        )
+        print(
+            f"  Best Sharpe : {best_sharpe['seed']}  Sharpe={best_sharpe['sharpe_ratio']:.2f}  Ret={best_sharpe['total_return']:+.2%}"
+        )
+        print(
+            f"  Best Calmar : {best_calmar['seed']}  Calmar={best_calmar.get('calmar_ratio', 0):.2f}  MDD={best_calmar['max_drawdown']:.2%}"
+        )
 
     # Save
-    out_dir = PROJECT_ROOT / "data_cache" / "temp" / "backtest" / "ga_champions" / "all_seeds"
+    out_dir = (
+        PROJECT_ROOT / "data_cache" / "temp" / "backtest" / "ga_champions" / "all_seeds"
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "vectorbt_comparison.json"
     with open(out_path, "w", encoding="utf-8") as f:
-        json.dump({
-            "start": args.start,
-            "end": args.end,
-            "n_syms": args.syms,
-            "quantiles": args.quantiles,
-            "capital": args.capital,
-            "size": args.size,
-            "direction": args.direction,
-            "results": results,
-        }, f, indent=2, ensure_ascii=False, default=str)
+        json.dump(
+            {
+                "start": args.start,
+                "end": args.end,
+                "n_syms": args.syms,
+                "quantiles": args.quantiles,
+                "capital": args.capital,
+                "size": args.size,
+                "direction": args.direction,
+                "results": results,
+            },
+            f,
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        )
     print(f"\n  Saved → {out_path}")
+
 
 if __name__ == "__main__":
     main()

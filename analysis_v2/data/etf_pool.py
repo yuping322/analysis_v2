@@ -101,17 +101,28 @@ ETF_INDUSTRY_MAP: dict[str, str | list[str]] = {
 }
 
 # 2018 年前已上市的 ETF 子集（用于全样本回测）
-ETF_POOL_17: dict[str, str] = {k: v for k, v in ETF_POOL_27.items() if k in {
-    "510300.SH", "510050.SH", "510500.SH",
-    "159915.SZ",
-    "512880.SH", "512800.SH",
-    "518880.SH",
-    "513100.SH", "513500.SH",
-    "511010.SH", "511880.SH",
-    "512010.SH", "510150.SH",
-    "159928.SZ",
-    "510880.SH",
-}}
+ETF_POOL_17: dict[str, str] = {
+    k: v
+    for k, v in ETF_POOL_27.items()
+    if k
+    in {
+        "510300.SH",
+        "510050.SH",
+        "510500.SH",
+        "159915.SZ",
+        "512880.SH",
+        "512800.SH",
+        "518880.SH",
+        "513100.SH",
+        "513500.SH",
+        "511010.SH",
+        "511880.SH",
+        "512010.SH",
+        "510150.SH",
+        "159928.SZ",
+        "510880.SH",
+    }
+}
 
 
 def etf_pool_for_date(date: str) -> dict[str, str]:
@@ -168,7 +179,9 @@ def load_etf_panel(
         return pd.DataFrame()
 
     rows = rows.drop_duplicates(["date", "symbol"])
-    rows = rows.pivot_table(index="date", columns="symbol", values=columns, aggfunc="first")
+    rows = rows.pivot_table(
+        index="date", columns="symbol", values=columns, aggfunc="first"
+    )
     rows.columns = [f"{col}_{sym}" for col, sym in rows.columns]
     rows.index = pd.to_datetime(rows.index)
     return rows.sort_index()
@@ -204,7 +217,9 @@ def load_etf_close_panel(
         return pd.DataFrame()
 
     rows = rows.drop_duplicates(["date", "symbol"])
-    panel = rows.pivot_table(index="date", columns="symbol", values="close").sort_index()
+    panel = rows.pivot_table(
+        index="date", columns="symbol", values="close"
+    ).sort_index()
     panel.index = pd.to_datetime(panel.index)
     return panel
 

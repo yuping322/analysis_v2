@@ -65,7 +65,8 @@ class FDRController:
         """
         pvals = np.array(pvalues)
         if len(pvals) > 0 and ((pvals < 0).any() or (pvals > 1).any()):
-            raise ValueError("FDRController: p-values must be in [0, 1]")
+            msg = "FDRController: p-values must be in [0, 1]"
+            raise ValueError(msg)
         if len(pvals) < self.config["min_tests"]:
             logger.warning("检验次数过少，可能导致不准确的校正")
             return FDRResult(

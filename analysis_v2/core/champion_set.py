@@ -23,9 +23,12 @@
 from __future__ import annotations
 
 import logging
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 import pandas as pd
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -353,7 +356,7 @@ def load_25_champions(
     Returns:
         缺失的 25 代表会以 warning 记入日志, 但不影响其他因子返回。
     """
-    from analysis_v2.core.factor_cache import FactorCache  # noqa: PLC0415
+    from analysis_v2.core.factor_cache import FactorCache
 
     cache: FactorCache = FactorCache()
     panels = cache.get_many(
@@ -390,6 +393,7 @@ def coverage_report(
     end: str,
     *,
     min_pct: float = 0.01,
+    registered: Iterable[str] | None = None,
 ) -> pd.DataFrame:
     """对 25 代表做一次可用性体检。
 
@@ -401,11 +405,23 @@ def coverage_report(
         DataFrame 列: name, family, cluster_size, ic, ir, ref_coverage,
                       actual_coverage, status, registered
     """
-    from analysis_v2.core.factor_cache import FactorCache  # noqa: PLC0415
+    from analysis_v2.core.factor_cache import FactorCache
+
+    if registered is None:
+        # core 是 Layer 0，不能依赖 factors(Layer 1) 的 FactorRegistry
+        # （tach 强制），所以注册表必须由调用方注入。
+        # 上层用法：coverage_report(..., registered=registered_factors())
+        msg = (
+            "coverage_report() 需要 `registered`（已注册因子名集合）。"
+            "core 层拿不到 FactorRegistry，请由 factors 层注入，例如："
+            "from analysis_v2.factors.champion_set_filter import registered_factors; "
+            "coverage_report(start, end, registered=registered_factors())"
+        )
+        raise ValueError(msg)
 
     cache: FactorCache = FactorCache()
     availability = cache.availability(names(), start=start, end=end)
-    registered_set = set(registered_factors())
+    registered_set = set(registered)
 
     rows = []
     for c in CHAMPION_25:

@@ -33,8 +33,10 @@ END = "2026-07-01"
 GROUPS = {
     "G1_MomentumPower": {
         "factors": [
-            "price_1m", "factor_momentum",
-            "defense_profitability", "dim_quality",
+            "price_1m",
+            "factor_momentum",
+            "defense_profitability",
+            "dim_quality",
             "raw_money_flow_large_net_inflow_lag0",
             "raw_money_flow_super_large_net_inflow_lag0",
         ],
@@ -44,29 +46,58 @@ GROUPS = {
     },
     "G5_GrowthQuality": {
         "factors": [
-            "price_1m", "yoy_roe", "yoy_ocfps_q", "sue",
+            "price_1m",
+            "yoy_roe",
+            "yoy_ocfps_q",
+            "sue",
             "defense_profitability",
             "xa_qvix500_mom10_amt_corr",
             "raw_money_flow_super_large_net_inflow_lag0",
-            "rank_1m", "raw_daily_volume_lag0",
+            "rank_1m",
+            "raw_daily_volume_lag0",
         ],
     },
 }
 
 BARRA_FACTORS = [
-    "beta", "beta_raw", "momentum", "relative_strength",
-    "residual_volatility", "cumulative_range", "historical_sigma",
-    "liquidity_barra", "earnings_yield", "book_to_price",
-    "size", "non_linear_size", "profitability", "growth", "leverage", "bab",
+    "beta",
+    "beta_raw",
+    "momentum",
+    "relative_strength",
+    "residual_volatility",
+    "cumulative_range",
+    "historical_sigma",
+    "liquidity_barra",
+    "earnings_yield",
+    "book_to_price",
+    "size",
+    "non_linear_size",
+    "profitability",
+    "growth",
+    "leverage",
+    "bab",
 ]
 
 BENCHMARK_FACTORS = [
-    "amount_ma_5", "amount_ma_20", "bias_5", "bias_10",
-    "vol_ma_5", "vol_ma_10", "vol_ma_20",
-    "rsi_6", "rsi_14", "momentum_3", "momentum_5",
-    "skew_60", "kurt_60", "kurt_120",
-    "obv", "cmf_20",
-    "dvol_20", "dvol_60", "dvol_120",
+    "amount_ma_5",
+    "amount_ma_20",
+    "bias_5",
+    "bias_10",
+    "vol_ma_5",
+    "vol_ma_10",
+    "vol_ma_20",
+    "rsi_6",
+    "rsi_14",
+    "momentum_3",
+    "momentum_5",
+    "skew_60",
+    "kurt_60",
+    "kurt_120",
+    "obv",
+    "cmf_20",
+    "dvol_20",
+    "dvol_60",
+    "dvol_120",
 ]
 
 
@@ -75,7 +106,9 @@ def ew_zscore_composite(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     names = list(panels.keys())
     if not names:
         return pd.DataFrame()
-    result = pd.DataFrame(0.0, index=panels[names[0]].index, columns=panels[names[0]].columns)
+    result = pd.DataFrame(
+        0.0, index=panels[names[0]].index, columns=panels[names[0]].columns
+    )
     for n in names:
         p = panels[n].rank(axis=1, pct=True)
         p = (p - p.mean(axis=1)) / p.std(axis=1).replace(0, np.nan)
@@ -113,7 +146,9 @@ def stacked_composite(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return ew_zscore_composite(panels)
 
 
-def ridge_composite(panels: dict[str, pd.DataFrame], ret: pd.DataFrame, alpha: float = 1.0) -> pd.DataFrame:
+def ridge_composite(
+    panels: dict[str, pd.DataFrame], ret: pd.DataFrame, alpha: float = 1.0
+) -> pd.DataFrame:
     """组内 Ridge 回归权重."""
     names = list(panels.keys())
     if not names:
@@ -138,7 +173,9 @@ def ridge_composite(panels: dict[str, pd.DataFrame], ret: pd.DataFrame, alpha: f
     return result
 
 
-def orthogonalize(factor: pd.DataFrame, risk_panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
+def orthogonalize(
+    factor: pd.DataFrame, risk_panels: dict[str, pd.DataFrame]
+) -> pd.DataFrame:
     """对风险因子做截面回归, 返回残差."""
     common_d = factor.index.intersection(
         list(risk_panels.values())[0].index if risk_panels else factor.index
@@ -148,7 +185,9 @@ def orthogonalize(factor: pd.DataFrame, risk_panels: dict[str, pd.DataFrame]) ->
     risk_names = list(risk_panels.keys())
     for dt in common_d:
         f = factor.loc[dt].fillna(0).values
-        X = np.column_stack([risk_panels[n].loc[dt].fillna(0).values for n in risk_names])
+        X = np.column_stack(
+            [risk_panels[n].loc[dt].fillna(0).values for n in risk_names]
+        )
         X = np.column_stack([np.ones(X.shape[0]), X])
         valid = ~(np.isnan(X).any(axis=1) | np.isnan(f))
         if valid.sum() < 30:
@@ -249,7 +288,9 @@ def main():
                 list(barra_panels.values())[0].columns if barra_panels else c.columns
             )
             c_aligned = c[barra_common_s]
-            residual = orthogonalize(c_aligned, barra_panels) if barra_panels else c_aligned
+            residual = (
+                orthogonalize(c_aligned, barra_panels) if barra_panels else c_aligned
+            )
             r_aligned = r[barra_common_s]
             ic_resid = eval_.ic(residual, r_aligned).dropna()
             if len(ic_resid) >= 20:
@@ -258,7 +299,9 @@ def main():
                     "ic_mean": round(float(ic_resid.mean()), 6),
                     "ic_ir": round(
                         float(ic_resid.mean() / ic_resid.std() * np.sqrt(len(ic_resid)))
-                        if ic_resid.std() > 1e-10 else 0.0, 4
+                        if ic_resid.std() > 1e-10
+                        else 0.0,
+                        4,
                     ),
                     "t_stat": round(float(t_res), 4),
                     "p_value": round(float(p_res), 6),
@@ -275,7 +318,11 @@ def main():
 
             # Long-Short Sharpe
             ls = eval_.long_short(c, r, n_groups=5).dropna()
-            ls_sharpe = float(ls.mean() / ls.std() * np.sqrt(252)) if len(ls) > 5 and ls.std() > 1e-10 else 0.0
+            ls_sharpe = (
+                float(ls.mean() / ls.std() * np.sqrt(252))
+                if len(ls) > 5 and ls.std() > 1e-10
+                else 0.0
+            )
 
             group_results[cname] = {
                 "raw_ic": {
@@ -302,19 +349,23 @@ def main():
                     ic_a = ic_clean.loc[inc_dates].values
                     ic_b = bench_ic.loc[inc_dates].values
                     inc_ic = float(np.mean(ic_a - ic_b))
-                    t_inc, p_inc = sp_stats.ttest_rel(ic_a, ic_b) if len(ic_a) > 1 else (0, 1)
+                    t_inc, p_inc = (
+                        sp_stats.ttest_rel(ic_a, ic_b) if len(ic_a) > 1 else (0, 1)
+                    )
                 else:
                     inc_ic, t_inc, p_inc = 0.0, 0.0, 1.0
                 group_results[cname]["incremental_ic_vs_benchmark"] = {
                     "delta_ic": round(inc_ic, 6),
                     "t_stat": round(float(t_inc), 4),
                     "p_value": round(float(p_inc), 6),
-                    "n_days": len(inc_dates) if 'inc_dates' in dir() else 0,
+                    "n_days": len(inc_dates) if "inc_dates" in dir() else 0,
                 }
                 group_results[cname]["c2_pass"] = inc_ic > 0.005
 
-            print(f"  {gname}/{cname}: IC={summary['mean_ic']:.4f} IR={summary['ir']:.2f}"
-                  f" {'C1=OK' if c1_pass else 'C1=--'} LS_Sharpe={ls_sharpe:.2f}")
+            print(
+                f"  {gname}/{cname}: IC={summary['mean_ic']:.4f} IR={summary['ir']:.2f}"
+                f" {'C1=OK' if c1_pass else 'C1=--'} LS_Sharpe={ls_sharpe:.2f}"
+            )
 
         results[gname] = group_results
 

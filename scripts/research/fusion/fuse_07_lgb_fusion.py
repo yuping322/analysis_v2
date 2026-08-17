@@ -136,7 +136,7 @@ def compute_metrics(ret: pd.Series) -> dict:
 # ── 主流程 ──
 
 
-def run() -> dict:  # noqa: C901, PLR0912, PLR0915
+def run() -> dict:
     t0 = time.time()
     header("LightGBM Nonlinear Fusion (fuse_07)")
 

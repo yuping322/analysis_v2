@@ -226,5 +226,9 @@ def test_ic_decay_no_extra_shift():
 
     decay = FactorEval.ic_decay(factor, close, max_lag=5, min_stocks=2)
     assert list(decay.index) == [1, 2, 3, 4, 5], "All lag periods should be present"
-    assert not decay["ic_mean"].isna().all(), "At least some IC values should be non-NaN"
-    assert decay["ic_pos_pct"].between(0, 1).all(), "ic_pos_pct should be between 0 and 1"
+    assert not decay["ic_mean"].isna().all(), (
+        "At least some IC values should be non-NaN"
+    )
+    assert decay["ic_pos_pct"].between(0, 1).all(), (
+        "ic_pos_pct should be between 0 and 1"
+    )

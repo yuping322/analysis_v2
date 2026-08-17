@@ -32,8 +32,8 @@ logger = logging.getLogger(__name__)
 # ── Config ────────────────────────────────────────────────────────────────────
 
 PERIODS = [
-    ("oos1",   "2021-01-01", "2023-12-31"),
-    ("oos2",   "2024-01-01", "2026-07-01"),
+    ("oos1", "2021-01-01", "2023-12-31"),
+    ("oos2", "2024-01-01", "2026-07-01"),
 ]
 
 FACTOR = "prod_market_cap_inv"
@@ -45,8 +45,10 @@ CASH_DAILY_RATE = 0.025 / 252
 
 # ── Calendar Gate Logic ──────────────────────────────────────────────────────
 
+
 def calendar_gate_schedule(
-    start: str, end: str,
+    start: str,
+    end: str,
     exit_months: list[int] | None = None,
     buffer_days: int = 5,
 ) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
@@ -77,7 +79,9 @@ def calendar_gate_schedule(
     return pairs
 
 
-def is_in_cash_mode(dt: pd.Timestamp, schedule: list[tuple[pd.Timestamp, pd.Timestamp]]) -> bool:
+def is_in_cash_mode(
+    dt: pd.Timestamp, schedule: list[tuple[pd.Timestamp, pd.Timestamp]]
+) -> bool:
     """Check if a given date falls within any cash-out window."""
     for exit_day, entry_day in schedule:
         if exit_day <= dt < entry_day:
@@ -86,6 +90,7 @@ def is_in_cash_mode(dt: pd.Timestamp, schedule: list[tuple[pd.Timestamp, pd.Time
 
 
 # ── Strategy Implementation ───────────────────────────────────────────────────
+
 
 def top_k_strategy(
     factor_panel: pd.DataFrame,
@@ -125,9 +130,8 @@ def top_k_strategy(
             if dt not in daily_rets.index:
                 continue
 
-            in_cash = (
-                calendar_schedule is not None
-                and is_in_cash_mode(dt, calendar_schedule)
+            in_cash = calendar_schedule is not None and is_in_cash_mode(
+                dt, calendar_schedule
             )
 
             if in_cash:
@@ -142,9 +146,16 @@ def top_k_strategy(
 
 # ── Metrics ───────────────────────────────────────────────────────────────────
 
+
 def strategy_metrics(returns: pd.Series) -> dict:
     if returns.empty or returns.isna().all():
-        return {"ann_ret": None, "ann_vol": None, "sharpe": None, "max_dd": None, "calmar": None}
+        return {
+            "ann_ret": None,
+            "ann_vol": None,
+            "sharpe": None,
+            "max_dd": None,
+            "calmar": None,
+        }
     ret = returns.dropna()
     ann_factor = 252
     ann_ret = ret.mean() * ann_factor
@@ -196,6 +207,7 @@ def print_table(rows: list[dict], keys: list[str] | None = None) -> None:
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
+
 def main():
     cache = FactorCache()
     eval_obj = FactorEval()
@@ -204,9 +216,9 @@ def main():
     all_strat_results: list[dict] = []
 
     for label, start, end in PERIODS:
-        print(f"\n{'='*64}")
+        print(f"\n{'=' * 64}")
         print(f"  PERIOD: {label}  ({start} ~ {end})")
-        print(f"{'='*64}")
+        print(f"{'=' * 64}")
 
         # ── Load factor ──
         mc = cache.get(FACTOR, start, end)
@@ -226,8 +238,10 @@ def main():
         print("\n  --- IC / IR ---")
         ic_series = eval_obj.ic(mc, returns_5d)
         ic_summary = eval_obj.ic_summary(ic_series)
-        print(f"  mean_IC={ic_summary['mean_ic']:.4f}  IR={ic_summary['ir']:.4f}  "
-              f"pos_pct={ic_summary['pos_pct']:.2%}  n_days={ic_summary['n_days']}")
+        print(
+            f"  mean_IC={ic_summary['mean_ic']:.4f}  IR={ic_summary['ir']:.4f}  "
+            f"pos_pct={ic_summary['pos_pct']:.2%}  n_days={ic_summary['n_days']}"
+        )
         all_ic_results.append({"period": label, **ic_summary})
 
         # ── 2. Calendar schedule ──
@@ -236,60 +250,90 @@ def main():
         # ── 3. Strategy: without calendar gate ──
         print("\n  --- Strategy: market_cap_inv only (no gate) ---")
         rets_no_gate = top_k_strategy(
-            mc, close, top_k=TOP_K, rebalance_days=REBALANCE_DAYS,
+            mc,
+            close,
+            top_k=TOP_K,
+            rebalance_days=REBALANCE_DAYS,
         )
         m_no = strategy_metrics(rets_no_gate)
-        print(f"  CAGR={m_no['cagr']:>+8.4f}  Sharpe={m_no['sharpe']:>8.4f}  "
-              f"MaxDD={m_no['max_dd']:>8.4f}  Calmar={m_no['calmar']:>8.4f}  "
-              f"PosM={m_no['pos_month_pct']:>8.2%}")
-        all_strat_results.append({
-            "period": label, "variant": "no_gate", **m_no,
-        })
+        print(
+            f"  CAGR={m_no['cagr']:>+8.4f}  Sharpe={m_no['sharpe']:>8.4f}  "
+            f"MaxDD={m_no['max_dd']:>8.4f}  Calmar={m_no['calmar']:>8.4f}  "
+            f"PosM={m_no['pos_month_pct']:>8.2%}"
+        )
+        all_strat_results.append(
+            {
+                "period": label,
+                "variant": "no_gate",
+                **m_no,
+            }
+        )
 
         # ── 4. Strategy: with calendar gate ──
         print("\n  --- Strategy: market_cap_inv + CalendarGate ---")
         rets_gate = top_k_strategy(
-            mc, close, top_k=TOP_K, rebalance_days=REBALANCE_DAYS,
+            mc,
+            close,
+            top_k=TOP_K,
+            rebalance_days=REBALANCE_DAYS,
             calendar_schedule=cal,
         )
         m_gate = strategy_metrics(rets_gate)
-        print(f"  CAGR={m_gate['cagr']:>+8.4f}  Sharpe={m_gate['sharpe']:>8.4f}  "
-              f"MaxDD={m_gate['max_dd']:>8.4f}  Calmar={m_gate['calmar']:>8.4f}  "
-              f"PosM={m_gate['pos_month_pct']:>8.2%}")
-        all_strat_results.append({
-            "period": label, "variant": "with_gate", **m_gate,
-        })
+        print(
+            f"  CAGR={m_gate['cagr']:>+8.4f}  Sharpe={m_gate['sharpe']:>8.4f}  "
+            f"MaxDD={m_gate['max_dd']:>8.4f}  Calmar={m_gate['calmar']:>8.4f}  "
+            f"PosM={m_gate['pos_month_pct']:>8.2%}"
+        )
+        all_strat_results.append(
+            {
+                "period": label,
+                "variant": "with_gate",
+                **m_gate,
+            }
+        )
 
         # ── 5. Improvement ──
         sharp_diff = m_gate["sharpe"] - m_no["sharpe"] if m_no["sharpe"] else 0
         dd_diff = m_gate["max_dd"] - m_no["max_dd"] if m_no["max_dd"] else 0
         cagr_diff = m_gate["cagr"] - m_no["cagr"] if m_no["cagr"] else 0
         print("\n  --- Improvement ---")
-        print(f"  Sharpe Δ={sharp_diff:>+8.4f}  MaxDD Δ={dd_diff:>+8.4f}  CAGR Δ={cagr_diff:>+8.4f}")
+        print(
+            f"  Sharpe Δ={sharp_diff:>+8.4f}  MaxDD Δ={dd_diff:>+8.4f}  CAGR Δ={cagr_diff:>+8.4f}"
+        )
 
     # ── Summary ────────────────────────────────────────────────────────────────
-    print(f"\n{'='*64}")
+    print(f"\n{'=' * 64}")
     print("  SUMMARY: IC")
-    print(f"{'='*64}")
+    print(f"{'=' * 64}")
     ic_keys = ["period", "mean_ic", "ir", "pos_pct", "n_days"]
     print_table(all_ic_results, ic_keys)
 
-    print(f"\n{'='*64}")
+    print(f"\n{'=' * 64}")
     print("  SUMMARY: STRATEGY (no_gate vs with_gate)")
-    print(f"{'='*64}")
-    strat_keys = ["period", "variant", "cagr", "sharpe", "max_dd", "calmar", "pos_month_pct"]
+    print(f"{'=' * 64}")
+    strat_keys = [
+        "period",
+        "variant",
+        "cagr",
+        "sharpe",
+        "max_dd",
+        "calmar",
+        "pos_month_pct",
+    ]
     print_table(all_strat_results, strat_keys)
 
     # ── Aggregated verdict ──
-    print(f"\n{'='*64}")
+    print(f"\n{'=' * 64}")
     print("  VERDICT")
-    print(f"{'='*64}")
+    print(f"{'=' * 64}")
 
     no_gates = [r for r in all_strat_results if r["variant"] == "no_gate"]
     with_gates = [r for r in all_strat_results if r["variant"] == "with_gate"]
 
     avg_sharpe_no = np.mean([r["sharpe"] for r in no_gates if r["sharpe"] is not None])
-    avg_sharpe_gate = np.mean([r["sharpe"] for r in with_gates if r["sharpe"] is not None])
+    avg_sharpe_gate = np.mean(
+        [r["sharpe"] for r in with_gates if r["sharpe"] is not None]
+    )
     avg_dd_no = np.mean([r["max_dd"] for r in no_gates if r["max_dd"] is not None])
     avg_dd_gate = np.mean([r["max_dd"] for r in with_gates if r["max_dd"] is not None])
     avg_cagr_no = np.mean([r["cagr"] for r in no_gates if r["cagr"] is not None])
@@ -300,9 +344,15 @@ def main():
     cagr_change = avg_cagr_gate - avg_cagr_no
 
     print("\n  Avg (all periods):")
-    print(f"    No Gate:  Sharpe={avg_sharpe_no:.4f}  MaxDD={avg_dd_no:.4f}  CAGR={avg_cagr_no:.4f}")
-    print(f"    With Gate: Sharpe={avg_sharpe_gate:.4f}  MaxDD={avg_dd_gate:.4f}  CAGR={avg_cagr_gate:.4f}")
-    print(f"    Δ Sharpe={avg_sharpe_gate - avg_sharpe_no:+.4f}  Δ MaxDD={avg_dd_gate - avg_dd_no:+.4f}  Δ CAGR={cagr_change:+.4f}")
+    print(
+        f"    No Gate:  Sharpe={avg_sharpe_no:.4f}  MaxDD={avg_dd_no:.4f}  CAGR={avg_cagr_no:.4f}"
+    )
+    print(
+        f"    With Gate: Sharpe={avg_sharpe_gate:.4f}  MaxDD={avg_dd_gate:.4f}  CAGR={avg_cagr_gate:.4f}"
+    )
+    print(
+        f"    Δ Sharpe={avg_sharpe_gate - avg_sharpe_no:+.4f}  Δ MaxDD={avg_dd_gate - avg_dd_no:+.4f}  Δ CAGR={cagr_change:+.4f}"
+    )
 
     if sharp_up and dd_down:
         print("\n  ✅ CalendarGate improves Sharpe AND reduces drawdown")
@@ -314,9 +364,13 @@ def main():
         print("\n  ❌ CalendarGate does NOT improve Sharpe NOR reduce drawdown")
 
     print("\n  Targets from JQ #47562: 89.35% ann / Sharpe 3.00 / DD -18.63%")
-    best_gate = max(with_gates, key=lambda r: r["sharpe"] if r["sharpe"] is not None else -np.inf)
-    print(f"  Best gate period: {best_gate['period']} — "
-          f"CAGR={best_gate['cagr']:.2%} Sharpe={best_gate['sharpe']:.2f} MaxDD={best_gate['max_dd']:.2%}")
+    best_gate = max(
+        with_gates, key=lambda r: r["sharpe"] if r["sharpe"] is not None else -np.inf
+    )
+    print(
+        f"  Best gate period: {best_gate['period']} — "
+        f"CAGR={best_gate['cagr']:.2%} Sharpe={best_gate['sharpe']:.2f} MaxDD={best_gate['max_dd']:.2%}"
+    )
 
 
 if __name__ == "__main__":

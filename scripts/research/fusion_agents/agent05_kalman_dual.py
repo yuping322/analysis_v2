@@ -56,7 +56,9 @@ RUN_ID = f"agent05_kalman_dual_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M
 OUT = CACHE_DIR / "temp" / "research" / "fusion_agents" / RUN_ID
 
 
-def compute_str(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+def compute_str(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     ret = close.pct_change().dropna(how="all")
     dates, symbols = ret.index, ret.columns
     result = pd.DataFrame(index=dates, columns=symbols, dtype=float)
@@ -69,7 +71,9 @@ def compute_str(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.
     return result
 
 
-def str_bias_detrend(str_raw: pd.DataFrame, close: pd.DataFrame, span: int = 20) -> pd.DataFrame:
+def str_bias_detrend(
+    str_raw: pd.DataFrame, close: pd.DataFrame, span: int = 20
+) -> pd.DataFrame:
     str_ema = str_raw.ewm(span=span, adjust=False).mean()
     return str_raw - str_ema
 
@@ -78,7 +82,9 @@ def rank_pct(df: pd.DataFrame) -> pd.DataFrame:
     return df.rank(axis=1, pct=True)
 
 
-def backtest(pred: pd.DataFrame, returns: pd.DataFrame, top_n: int = TOP_N, hold: int = HOLD_DAYS) -> pd.Series:
+def backtest(
+    pred: pd.DataFrame, returns: pd.DataFrame, top_n: int = TOP_N, hold: int = HOLD_DAYS
+) -> pd.Series:
     dates = list(pred.index)
     pnl: list[tuple[pd.Timestamp, float]] = []
     for i in range(0, len(dates), hold):
@@ -98,7 +104,14 @@ def backtest(pred: pd.DataFrame, returns: pd.DataFrame, top_n: int = TOP_N, hold
 def compute_metrics(daily_ret: pd.Series) -> dict:
     ret = daily_ret.dropna()
     if len(ret) < 5:
-        return {"ann_ret": 0, "sharpe": 0, "mdd": 0, "calmar": 0, "win_rate": 0, "n_days": 0}
+        return {
+            "ann_ret": 0,
+            "sharpe": 0,
+            "mdd": 0,
+            "calmar": 0,
+            "win_rate": 0,
+            "n_days": 0,
+        }
     n = len(ret)
     ann_ret = float(ret.mean() * 252)
     std = float(ret.std() * np.sqrt(252))
@@ -172,31 +185,53 @@ def run() -> dict:
     sig_baseline = rank_pct(
         pd.DataFrame(
             np.nanmean(
-                np.stack([factors[k].reindex(index=common_dates, columns=returns_a.columns).rank(axis=1, pct=True).values for k in avail], axis=-1),
+                np.stack(
+                    [
+                        factors[k]
+                        .reindex(index=common_dates, columns=returns_a.columns)
+                        .rank(axis=1, pct=True)
+                        .values
+                        for k in avail
+                    ],
+                    axis=-1,
+                ),
                 axis=-1,
             ),
-            index=common_dates, columns=returns_a.columns,
+            index=common_dates,
+            columns=returns_a.columns,
         )
     )
 
     # B: 全场 EMA 平滑等权
     sig_ema = pd.DataFrame(
         np.nanmean(
-            np.stack([
-                factors[k].reindex(index=common_dates, columns=returns_a.columns).ewm(span=EMA_SPAN, adjust=False).mean().rank(axis=1, pct=True).values
-                for k in avail
-            ], axis=-1),
+            np.stack(
+                [
+                    factors[k]
+                    .reindex(index=common_dates, columns=returns_a.columns)
+                    .ewm(span=EMA_SPAN, adjust=False)
+                    .mean()
+                    .rank(axis=1, pct=True)
+                    .values
+                    for k in avail
+                ],
+                axis=-1,
+            ),
             axis=-1,
         ),
-        index=common_dates, columns=returns_a.columns,
+        index=common_dates,
+        columns=returns_a.columns,
     )
 
     # C: Kalman 双轨 — 波动率类平滑 + 趋势类原始
     kalman_cache = {}
     if vol_avail:
-        vol_panels = [factors[k].reindex(index=common_dates, columns=returns_a.columns).copy() for k in vol_avail]
+        vol_panels = [
+            factors[k].reindex(index=common_dates, columns=returns_a.columns).copy()
+            for k in vol_avail
+        ]
         long_parts = []
-        for k, panel in zip(vol_avail, vol_panels):
+        for k, panel in zip(vol_avail, vol_panels, strict=False):
             df = panel.stack().reset_index()
             df.columns = ["date", "stock_id", k]
             long_parts.append(df)
@@ -205,19 +240,31 @@ def run() -> dict:
             for part in long_parts[1:]:
                 long_df = long_df.merge(part, on=["date", "stock_id"], how="outer")
             long_df = long_df.sort_values(["stock_id", "date"]).reset_index(drop=True)
-            smoothed = kalman_filter_factors(long_df, vol_avail, observation_variance=OBS_VAR, transition_variance=TRANS_VAR)
+            smoothed = kalman_filter_factors(
+                long_df,
+                vol_avail,
+                observation_variance=OBS_VAR,
+                transition_variance=TRANS_VAR,
+            )
             for k in vol_avail:
-                kalman_cache[k] = smoothed.pivot(index="date", columns="stock_id", values=k).reindex(index=common_dates, columns=returns_a.columns)
+                kalman_cache[k] = smoothed.pivot(
+                    index="date", columns="stock_id", values=k
+                ).reindex(index=common_dates, columns=returns_a.columns)
 
     sig_kalman_parts = []
     for k in avail:
         panel = factors[k].reindex(index=common_dates, columns=returns_a.columns)
         if k in vol_avail and k in kalman_cache:
-            panel = kalman_cache[k].reindex(index=common_dates, columns=returns_a.columns).fillna(panel)
+            panel = (
+                kalman_cache[k]
+                .reindex(index=common_dates, columns=returns_a.columns)
+                .fillna(panel)
+            )
         sig_kalman_parts.append(panel.rank(axis=1, pct=True))
     sig_kalman = pd.DataFrame(
         np.nanmean(np.stack([s.values for s in sig_kalman_parts], axis=-1), axis=-1),
-        index=common_dates, columns=returns_a.columns,
+        index=common_dates,
+        columns=returns_a.columns,
     )
 
     signals = {
@@ -232,14 +279,16 @@ def run() -> dict:
     for name, sig in signals.items():
         ic_s = eval.ic(sig, returns_a, method="rank")
         summary = eval.ic_summary(ic_s)
-        ic_rows.append({
-            "策略": name,
-            "IC_mean": f"{summary['mean_ic']:.4f}",
-            "IC_std": f"{summary['std_ic']:.4f}",
-            "IR": f"{summary['ir']:.3f}",
-            "IC_pos%": f"{summary['pos_pct']:.1%}",
-            "n_days": summary["n_days"],
-        })
+        ic_rows.append(
+            {
+                "策略": name,
+                "IC_mean": f"{summary['mean_ic']:.4f}",
+                "IC_std": f"{summary['std_ic']:.4f}",
+                "IR": f"{summary['ir']:.3f}",
+                "IC_pos%": f"{summary['pos_pct']:.1%}",
+                "n_days": summary["n_days"],
+            }
+        )
     print_table(pd.DataFrame(ic_rows), "IC/IR 对比")
 
     # ── 5. 回测 ──
@@ -252,40 +301,53 @@ def run() -> dict:
     for name, pnl in bt_results.items():
         metrics_dict[name] = compute_metrics(pnl)
 
-    perf_df = pd.DataFrame({
-        "年化收益": [f"{metrics_dict[n]['ann_ret']*100:+6.2f}%" for n in signals],
-        "夏普比": [f"{metrics_dict[n]['sharpe']:.3f}" for n in signals],
-        "最大回撤": [f"{metrics_dict[n]['mdd']*100:.2f}%" for n in signals],
-        "卡玛比": [f"{metrics_dict[n]['calmar']:.3f}" for n in signals],
-        "胜率": [f"{metrics_dict[n]['win_rate']:.1%}" for n in signals],
-        "天数": [metrics_dict[n]["n_days"] for n in signals],
-    }, index=list(signals.keys()))
+    perf_df = pd.DataFrame(
+        {
+            "年化收益": [f"{metrics_dict[n]['ann_ret'] * 100:+6.2f}%" for n in signals],
+            "夏普比": [f"{metrics_dict[n]['sharpe']:.3f}" for n in signals],
+            "最大回撤": [f"{metrics_dict[n]['mdd'] * 100:.2f}%" for n in signals],
+            "卡玛比": [f"{metrics_dict[n]['calmar']:.3f}" for n in signals],
+            "胜率": [f"{metrics_dict[n]['win_rate']:.1%}" for n in signals],
+            "天数": [metrics_dict[n]["n_days"] for n in signals],
+        },
+        index=list(signals.keys()),
+    )
     print_table(perf_df, "策略绩效对比 (top50, 21d 调仓)")
 
     c = metrics_dict["C_Kalman双轨"]
     b = metrics_dict["A_baseline"]
     print("\n  Kalman双轨 vs Baseline:")
-    print(f"  年化收益: {c['ann_ret']*100:+6.2f}% vs {b['ann_ret']*100:+6.2f}% (Δ{c['ann_ret']-b['ann_ret']*100:+.2f}%)")
-    print(f"  夏普比:   {c['sharpe']:.3f} vs {b['sharpe']:.3f} (Δ{c['sharpe']-b['sharpe']:+.4f})")
-    print(f"  最大回撤: {c['mdd']*100:.2f}% vs {b['mdd']*100:.2f}%")
-    print(f"  MDD Δ:   {(c['mdd']-b['mdd'])*100:+.2f}%")
+    print(
+        f"  年化收益: {c['ann_ret'] * 100:+6.2f}% vs {b['ann_ret'] * 100:+6.2f}% (Δ{c['ann_ret'] - b['ann_ret'] * 100:+.2f}%)"
+    )
+    print(
+        f"  夏普比:   {c['sharpe']:.3f} vs {b['sharpe']:.3f} (Δ{c['sharpe'] - b['sharpe']:+.4f})"
+    )
+    print(f"  最大回撤: {c['mdd'] * 100:.2f}% vs {b['mdd'] * 100:.2f}%")
+    print(f"  MDD Δ:   {(c['mdd'] - b['mdd']) * 100:+.2f}%")
 
     # ── 保存 ──
     OUT.mkdir(parents=True, exist_ok=True)
     ic_summaries = {}
     for n in signals:
         s = eval.ic_summary(eval.ic(signals[n], returns_a, method="rank"))
-        ic_summaries[n] = {"mean_ic": s["mean_ic"], "ir": s["ir"], "n_days": s["n_days"]}
+        ic_summaries[n] = {
+            "mean_ic": s["mean_ic"],
+            "ir": s["ir"],
+            "n_days": s["n_days"],
+        }
 
     result_data = {
         "params": {
-            "start": START, "end": END,
+            "start": START,
+            "end": END,
             "vol_factors": vol_avail,
             "trend_factors": TREND_FACTORS,
             "swing_factors": SWING_FACTORS,
             "str_name": str_name,
             "all_factors": avail,
-            "top_n": TOP_N, "hold_days": HOLD_DAYS,
+            "top_n": TOP_N,
+            "hold_days": HOLD_DAYS,
             "ema_span": EMA_SPAN,
             "kalman_obs_var": OBS_VAR,
             "kalman_trans_var": TRANS_VAR,
@@ -294,7 +356,9 @@ def run() -> dict:
         "performance": metrics_dict,
         "elapsed_sec": round(time.time() - t0, 1),
     }
-    (OUT / "result.json").write_text(json.dumps(result_data, ensure_ascii=False, indent=2, default=str))
+    (OUT / "result.json").write_text(
+        json.dumps(result_data, ensure_ascii=False, indent=2, default=str)
+    )
 
     lines = [
         "# agent05: Kalman 双轨融合\n\n",
@@ -320,32 +384,53 @@ def run() -> dict:
     lines.append("|------|--------:|------:|--------:|------:|----:|---:|\n")
     for n in signals:
         m = metrics_dict[n]
-        lines.append(f"| {n} | {m['ann_ret']*100:+6.2f}% | {m['sharpe']:.3f} | {m['mdd']*100:.2f}% | {m['calmar']:.3f} | {m['win_rate']:.1%} | {m['n_days']} |\n")
+        lines.append(
+            f"| {n} | {m['ann_ret'] * 100:+6.2f}% | {m['sharpe']:.3f} | {m['mdd'] * 100:.2f}% | {m['calmar']:.3f} | {m['win_rate']:.1%} | {m['n_days']} |\n"
+        )
 
     base_sharpe = metrics_dict["A_baseline"]["sharpe"]
     ema_sharpe = metrics_dict["B_EMA全场"]["sharpe"]
     kalman_sharpe = metrics_dict["C_Kalman双轨"]["sharpe"]
     lines.append("\n## 对比结论\n\n")
     lines.append(f"- Baseline 夏普: {base_sharpe:.3f}\n")
-    lines.append(f"- EMA 全场夏普: {ema_sharpe:.3f} (Δ{ema_sharpe-base_sharpe:+.3f})\n")
-    lines.append(f"- Kalman 双轨夏普: {kalman_sharpe:.3f} (Δ{kalman_sharpe-base_sharpe:+.3f})\n")
-    best = max([("baseline", base_sharpe), ("EMA", ema_sharpe), ("Kalman双轨", kalman_sharpe)], key=lambda x: x[1])
+    lines.append(
+        f"- EMA 全场夏普: {ema_sharpe:.3f} (Δ{ema_sharpe - base_sharpe:+.3f})\n"
+    )
+    lines.append(
+        f"- Kalman 双轨夏普: {kalman_sharpe:.3f} (Δ{kalman_sharpe - base_sharpe:+.3f})\n"
+    )
+    best = max(
+        [("baseline", base_sharpe), ("EMA", ema_sharpe), ("Kalman双轨", kalman_sharpe)],
+        key=lambda x: x[1],
+    )
     lines.append(f"\n🏆 最佳: {best[0]} (夏普 {best[1]:.3f})\n")
 
     (OUT / "report.md").write_text("".join(lines))
 
     import subprocess as sp
+
     try:
-        sha = sp.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=CACHE_DIR.parent, stderr=sp.DEVNULL, text=True).strip()
+        sha = sp.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=CACHE_DIR.parent,
+            stderr=sp.DEVNULL,
+            text=True,
+        ).strip()
     except Exception:
         sha = "unknown"
-    (OUT / "manifest.json").write_text(json.dumps({
-        "command": "agent05_kalman_dual",
-        "params": result_data["params"],
-        "git_sha": sha,
-        "exit_code": 0,
-        "timestamp": datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S"),
-    }, ensure_ascii=False, indent=2))
+    (OUT / "manifest.json").write_text(
+        json.dumps(
+            {
+                "command": "agent05_kalman_dual",
+                "params": result_data["params"],
+                "git_sha": sha,
+                "exit_code": 0,
+                "timestamp": datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S"),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
 
     print(f"\n结果: {OUT}")
     print(f"耗时: {time.time() - t0:.1f}s")

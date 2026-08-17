@@ -367,8 +367,7 @@ def cci(
             lambda x: np.abs(x - x.mean()).mean(), raw=True
         )
     with np.errstate(divide="ignore", invalid="ignore"):
-        cci_value = (tp - ma_tp) / (0.015 * md.replace(0, np.nan))
-    return cci_value
+        return (tp - ma_tp) / (0.015 * md.replace(0, np.nan))
 
 
 def atr(
@@ -442,7 +441,8 @@ def obv(close: pd.Series, volume: pd.Series) -> pd.Series:
     if close.isna().all() or volume.isna().all():
         return pd.Series(np.nan, index=close.index)
     if (volume < 0).any():
-        raise ValueError("obv: volume contains negative values")
+        msg = "obv: volume contains negative values"
+        raise ValueError(msg)
     direction = np.sign(close.diff())
     direction.iloc[0] = 0 if pd.notna(close.iloc[0]) else np.nan
     return (volume * direction).cumsum()
@@ -744,7 +744,8 @@ def parkinson_volatility(
         Parkinson波动率序列
     """
     if (high < low).any():
-        raise ValueError("parkinson_volatility: high < low detected, invalid OHLC data")
+        msg = "parkinson_volatility: high < low detected, invalid OHLC data"
+        raise ValueError(msg)
     hl_ratio = high / low.replace(0, np.nan)
     hl_ratio = hl_ratio.clip(lower=1e-10)
     log_hl = np.log(hl_ratio) ** 2
@@ -777,8 +778,9 @@ def garman_klass_volatility(
         Garman-Klass波动率序列
     """
     if (high < low).any():
+        msg = "garman_klass_volatility: high < low detected, invalid OHLC data"
         raise ValueError(
-            "garman_klass_volatility: high < low detected, invalid OHLC data"
+            msg
         )
     hl_ratio = high / low.replace(0, np.nan)
     hl_ratio = hl_ratio.clip(lower=1e-10)
@@ -818,8 +820,9 @@ def rogers_satchell_volatility(
         Rogers-Satchell波动率序列
     """
     if (high < low).any():
+        msg = "rogers_satchell_volatility: high < low detected, invalid OHLC data"
         raise ValueError(
-            "rogers_satchell_volatility: high < low detected, invalid OHLC data"
+            msg
         )
     safe = 1e-12
     h_div_c = (high / close.replace(0, np.nan)).clip(lower=safe)
@@ -1002,7 +1005,8 @@ def kama(close: pd.Series, window: int = 20) -> pd.Series:
 def parkinson_vol(high: pd.Series, low: pd.Series, window: int = 20) -> pd.Series:
     """Parkinson波动率估计"""
     if (high < low).any():
-        raise ValueError("parkinson_vol: high < low detected, invalid OHLC data")
+        msg = "parkinson_vol: high < low detected, invalid OHLC data"
+        raise ValueError(msg)
     log_hl = np.log(high / low.replace(0, np.nan))
     return (
         np.sqrt(1 / (4 * np.log(2)))
@@ -1020,12 +1024,15 @@ def garman_klass_vol(
 ) -> pd.Series:
     """Garman-Klass波动率估计"""
     if (high < low).any():
-        raise ValueError("garman_klass_vol: high < low detected, invalid OHLC data")
+        msg = "garman_klass_vol: high < low detected, invalid OHLC data"
+        raise ValueError(msg)
     log_hl = np.log(high / low.replace(0, np.nan))
     log_ho = np.log(high / open_.replace(0, np.nan))
     log_lo = np.log(low / open_.replace(0, np.nan))
     log_co = np.log(close / open_.replace(0, np.nan))
-    gk = 0.5 * log_hl**2 - (2 * np.log(2) - 1) * log_co**2  # Bug 11: log_hl 已平方, log_co 也已平方
+    gk = (
+        0.5 * log_hl**2 - (2 * np.log(2) - 1) * log_co**2
+    )  # Bug 11: log_hl 已平方, log_co 也已平方
     return np.sqrt(gk.rolling(window, min_periods=1).mean()) * np.sqrt(252)
 
 
@@ -1101,7 +1108,8 @@ def ma_multi_align(
 def force_index(close: pd.Series, volume: pd.Series) -> pd.Series:
     """力量指数: (close - close_prev) * volume"""
     if (volume < 0).any():
-        raise ValueError("force_index: volume contains negative values")
+        msg = "force_index: volume contains negative values"
+        raise ValueError(msg)
     if close.isna().all() or volume.isna().all():
         return pd.Series(np.nan, index=close.index)
     diff = close - close.shift(1)

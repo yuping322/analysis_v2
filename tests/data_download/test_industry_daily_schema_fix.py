@@ -12,6 +12,7 @@ Fix:
   2. The 12 broken partitions were physically re-written by
      scripts/data/fix_industry_daily_schema.py with the same col_map.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -46,9 +47,18 @@ def test_no_partition_uses_tushare_raw_columns(industry_partitions):
 def test_known_broken_dates_are_fixed(industry_partitions):
     """The 12 partitions known to have been broken must NOT use tushare raw cols."""
     known_bad_dates = {
-        "2026-07-02", "2026-07-03", "2026-07-06", "2026-07-07",
-        "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-13",
-        "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17",
+        "2026-07-02",
+        "2026-07-03",
+        "2026-07-06",
+        "2026-07-07",
+        "2026-07-08",
+        "2026-07-09",
+        "2026-07-10",
+        "2026-07-13",
+        "2026-07-14",
+        "2026-07-15",
+        "2026-07-16",
+        "2026-07-17",
     }
     bad = []
     for p in industry_partitions:
@@ -89,10 +99,12 @@ def test_string_columns_use_string_not_large_string(industry_partitions):
             continue
         try:
             schema = pq.ParquetFile(fp).schema_arrow
-        except Exception:  # noqa: S112 - tolerate corrupt/missing partitions
+        except Exception:
             continue
         for field in schema:
             if field.name in string_cols and str(field.type) == "large_string":
                 bad.append((p.name, field.name, str(field.type)))
                 break
-    assert not bad, f"{len(bad)} partition(s) use large_string for schema-required string cols: {bad[:3]}"
+    assert not bad, (
+        f"{len(bad)} partition(s) use large_string for schema-required string cols: {bad[:3]}"
+    )

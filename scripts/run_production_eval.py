@@ -17,7 +17,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 
 from analysis_v2.evaluation.unified import FactorEval
 
@@ -33,26 +35,118 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # 策略定义
 STRATEGIES = [
-    ("P1_ConcentratedV1", "集中V1 (6短波等权)", ["prod_amt_std", "prod_pv_anomaly_std", "prod_vol_mean_decline",
-                                                   "prod_close_rank_std", "prod_amp_vol_std", "prod_indneut_ret_amt_std"]),
-    ("P3_ConcentratedV3", "集中V3 (6短波+2非短波)", ["prod_amt_std", "prod_pv_anomaly_std", "prod_vol_mean_decline",
-                                                     "prod_close_rank_std", "prod_amp_vol_std", "prod_indneut_ret_amt_std",
-                                                     "prod_reversal_5d", "prod_low_turnover_20d"]),
-    ("P6_SecondSalaryV1", "第二工资V1 (4稳定因子)", ["prod_low_close_var", "prod_low_volume_var",
-                                                    "prod_low_turnover_20d", "prod_close_rank_std"]),
-    ("P6v2_V5RiskControl", "第二工资V2 (P6+V5风控)", ["prod_low_close_var", "prod_low_volume_var",
-                                                      "prod_low_turnover_20d", "prod_close_rank_std"]),
-    ("P11_DividendLowVol", "分红低波P11 (7因子等权)", ["f_score", "cfp", "bps", "tata",
-                                                    "gs_ret_std_20", "beta_raw", "liquidity_amihud"]),
-    ("P11_4Core", "分红低波P11_4核心", ["f_score", "bps", "gs_ret_std_20", "liquidity_amihud"]),
-    ("C3_VFFactor", "成交量过滤+因子排序", ["corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt"]),
-    ("C5_RegimeAlphaForge", "状态条件+AlphaForge", ["yoy_eps_q", "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr", "dim_quality"]),
-    ("C6_CompositeAlpha", "复合Alpha (5因子等权)", ["yoy_eps_q", "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr", "dim_quality"]),
-    ("C7_RegimeAdaptiveAlpha", "自适应Alpha (4因子)", ["corr_c10_amt20", "dim_quality", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr"]),
+    (
+        "P1_ConcentratedV1",
+        "集中V1 (6短波等权)",
+        [
+            "prod_amt_std",
+            "prod_pv_anomaly_std",
+            "prod_vol_mean_decline",
+            "prod_close_rank_std",
+            "prod_amp_vol_std",
+            "prod_indneut_ret_amt_std",
+        ],
+    ),
+    (
+        "P3_ConcentratedV3",
+        "集中V3 (6短波+2非短波)",
+        [
+            "prod_amt_std",
+            "prod_pv_anomaly_std",
+            "prod_vol_mean_decline",
+            "prod_close_rank_std",
+            "prod_amp_vol_std",
+            "prod_indneut_ret_amt_std",
+            "prod_reversal_5d",
+            "prod_low_turnover_20d",
+        ],
+    ),
+    (
+        "P6_SecondSalaryV1",
+        "第二工资V1 (4稳定因子)",
+        [
+            "prod_low_close_var",
+            "prod_low_volume_var",
+            "prod_low_turnover_20d",
+            "prod_close_rank_std",
+        ],
+    ),
+    (
+        "P6v2_V5RiskControl",
+        "第二工资V2 (P6+V5风控)",
+        [
+            "prod_low_close_var",
+            "prod_low_volume_var",
+            "prod_low_turnover_20d",
+            "prod_close_rank_std",
+        ],
+    ),
+    (
+        "P11_DividendLowVol",
+        "分红低波P11 (7因子等权)",
+        [
+            "f_score",
+            "cfp",
+            "bps",
+            "tata",
+            "gs_ret_std_20",
+            "beta_raw",
+            "liquidity_amihud",
+        ],
+    ),
+    (
+        "P11_4Core",
+        "分红低波P11_4核心",
+        ["f_score", "bps", "gs_ret_std_20", "liquidity_amihud"],
+    ),
+    (
+        "C3_VFFactor",
+        "成交量过滤+因子排序",
+        [
+            "corr_c10_amt20",
+            "val_pb_amt_corr",
+            "xa_qvix500_mom10_amt_corr",
+            "llr_low_corr_amt",
+        ],
+    ),
+    (
+        "C5_RegimeAlphaForge",
+        "状态条件+AlphaForge",
+        [
+            "yoy_eps_q",
+            "corr_c10_amt20",
+            "val_pb_amt_corr",
+            "xa_qvix500_mom10_amt_corr",
+            "dim_quality",
+        ],
+    ),
+    (
+        "C6_CompositeAlpha",
+        "复合Alpha (5因子等权)",
+        [
+            "yoy_eps_q",
+            "corr_c10_amt20",
+            "val_pb_amt_corr",
+            "xa_qvix500_mom10_amt_corr",
+            "dim_quality",
+        ],
+    ),
+    (
+        "C7_RegimeAdaptiveAlpha",
+        "自适应Alpha (4因子)",
+        [
+            "corr_c10_amt20",
+            "dim_quality",
+            "val_pb_amt_corr",
+            "xa_qvix500_mom10_amt_corr",
+        ],
+    ),
 ]
 
 
-def _top_k_backtest(factor: pd.DataFrame, returns: pd.DataFrame, top_k: int, rebalance_days: int) -> dict:
+def _top_k_backtest(
+    factor: pd.DataFrame, returns: pd.DataFrame, top_k: int, rebalance_days: int
+) -> dict:
     dates = sorted(factor.index.intersection(returns.index))
     daily_ret = pd.Series(index=dates, dtype=float)
     position: set | None = None
@@ -89,8 +183,14 @@ def _top_k_backtest(factor: pd.DataFrame, returns: pd.DataFrame, top_k: int, reb
 
 def _build_composite(factor_panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """Per-date rank-standardize + equal-weight composite."""
-    negate = {"prod_market_cap_inv", "prod_pb_inv", "F_SCORE"}  # these need negation or special handling
-    common_dates = sorted(set.intersection(*(set(p.index) for p in factor_panels.values())))
+    negate = {
+        "prod_market_cap_inv",
+        "prod_pb_inv",
+        "F_SCORE",
+    }  # these need negation or special handling
+    common_dates = sorted(
+        set.intersection(*(set(p.index) for p in factor_panels.values()))
+    )
     rows = {}
     for dt in common_dates:
         scores = []
@@ -120,10 +220,16 @@ def _build_composite(factor_panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return fdf
 
 
-def eval_strategy(name: str, display: str, factor_names: list[str],
-                  baseline_factors: dict, cache_factors: dict, returns: pd.DataFrame,
-                  eval_obj: FactorEval) -> dict:
-    print(f"\n{'='*58} {name}")
+def eval_strategy(
+    name: str,
+    display: str,
+    factor_names: list[str],
+    baseline_factors: dict,
+    cache_factors: dict,
+    returns: pd.DataFrame,
+    eval_obj: FactorEval,
+) -> dict:
+    print(f"\n{'=' * 58} {name}")
     panels = {}
     for f in factor_names:
         if f in baseline_factors:
@@ -153,29 +259,54 @@ def eval_strategy(name: str, display: str, factor_names: list[str],
     ic = eval_obj.ic(f_aligned, r_aligned, min_stocks=MIN_STOCKS)
     ic_c = ic.dropna()
     ic_mean = float(ic_c.mean()) if len(ic_c) > 0 else float("nan")
-    ic_ir = float(ic_c.mean() / ic_c.std() * np.sqrt(252)) if len(ic_c) > 5 and ic_c.std() > 0 else 0.0
+    ic_ir = (
+        float(ic_c.mean() / ic_c.std() * np.sqrt(252))
+        if len(ic_c) > 5 and ic_c.std() > 0
+        else 0.0
+    )
     ic_pos = float((ic_c > 0).mean()) if len(ic_c) > 0 else 0.0
     ic_n = len(ic_c)
 
     bt = _top_k_backtest(f_aligned, r_aligned, TOP_K, REBALANCE_DAYS)
     print(f"  IC: {ic_mean:+.4f}  IR: {ic_ir:.2f}  pos: {ic_pos:.1%}  n: {ic_n}")
     if bt["ann_ret"]:
-        print(f"  Top-{TOP_K}: ann={bt['ann_ret']:+.2%}  sharpe={bt['sharpe']:.2f}  mdd={bt['mdd']:.2%}")
+        print(
+            f"  Top-{TOP_K}: ann={bt['ann_ret']:+.2%}  sharpe={bt['sharpe']:.2f}  mdd={bt['mdd']:.2%}"
+        )
 
-    return {"display": display, "status": "ok", "ic_mean": ic_mean, "ic_ir": ic_ir,
-            "ic_pos": ic_pos, "ic_n": ic_n, "ann_ret": bt.get("ann_ret"),
-            "sharpe": bt.get("sharpe"), "mdd": bt.get("mdd")}
+    return {
+        "display": display,
+        "status": "ok",
+        "ic_mean": ic_mean,
+        "ic_ir": ic_ir,
+        "ic_pos": ic_pos,
+        "ic_n": ic_n,
+        "ann_ret": bt.get("ann_ret"),
+        "sharpe": bt.get("sharpe"),
+        "mdd": bt.get("mdd"),
+    }
 
 
 def _benchmark(returns: pd.DataFrame) -> dict:
     daily = returns.mean(axis=1).dropna()
     ann = float(np.exp(np.log(1 + daily).sum() * 252 / len(daily)) - 1)
-    sharpe = float(daily.mean() / daily.std() * np.sqrt(252)) if daily.std() > 0 else 0.0
+    sharpe = (
+        float(daily.mean() / daily.std() * np.sqrt(252)) if daily.std() > 0 else 0.0
+    )
     cum = np.cumprod(1 + daily.values)
     peak = np.maximum.accumulate(cum)
     mdd = float(np.min((cum - peak) / peak))
-    return {"display": "等权基准", "status": "ok", "ic_mean": float("nan"), "ic_ir": 0.0,
-            "ic_pos": 0.0, "ic_n": 0, "ann_ret": ann, "sharpe": sharpe, "mdd": mdd}
+    return {
+        "display": "等权基准",
+        "status": "ok",
+        "ic_mean": float("nan"),
+        "ic_ir": 0.0,
+        "ic_pos": 0.0,
+        "ic_n": 0,
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+    }
 
 
 def main():
@@ -207,16 +338,22 @@ def main():
         "close": close,
         "high": ohlcv.get("high", close * 1.01),
         "low": ohlcv.get("low", close * 0.99),
-        "volume": ohlcv.get("volume", pd.DataFrame(1e7, index=close.index, columns=close.columns)),
-        "amount": ohlcv.get("amount", pd.DataFrame(1e9, index=close.index, columns=close.columns)),
+        "volume": ohlcv.get(
+            "volume", pd.DataFrame(1e7, index=close.index, columns=close.columns)
+        ),
+        "amount": ohlcv.get(
+            "amount", pd.DataFrame(1e9, index=close.index, columns=close.columns)
+        ),
         "vwap": ohlcv.get("vwap", close),
     }
     # Ensure integer column names for industry (needed for indneut)
-    industry_df = pd.DataFrame({"symbol": list(close.columns[:100]), "industry_code": ["ind_0"] * 100})
+    industry_df = pd.DataFrame(
+        {"symbol": list(close.columns[:100]), "industry_code": ["ind_0"] * 100}
+    )
     panels["industry_df"] = industry_df
 
     baseline_factors: dict = {}
-    print(f"  → {len(baseline_factors)} baseline factors in {time.time()-t1:.1f}s")
+    print(f"  → {len(baseline_factors)} baseline factors in {time.time() - t1:.1f}s")
 
     # --- Step 2: load cache factors for P11 ---
     print("\nStep 2: 加载缓存因子...")
@@ -236,29 +373,38 @@ def main():
             print(f"  ✅ {f}: {p.shape}")
         else:
             print(f"  ❌ {f}: not in cache")
-    print(f"  → {len(cache_factors)} cache factors in {time.time()-t2:.1f}s")
+    print(f"  → {len(cache_factors)} cache factors in {time.time() - t2:.1f}s")
 
     # --- Step 3: evaluate each strategy ---
     print("\nStep 3: 评估策略...")
     results = []
     for name, display, fnames in STRATEGIES:
-        r = eval_strategy(name, display, fnames, baseline_factors, cache_factors, returns, eval_obj)
+        r = eval_strategy(
+            name, display, fnames, baseline_factors, cache_factors, returns, eval_obj
+        )
         results.append(r)
 
     bench = _benchmark(returns)
     results.append(bench)
 
     # --- Step 4: output ---
-    print(f"\n\n{'='*70}")
+    print(f"\n\n{'=' * 70}")
     print("  策略对比汇总")
-    print(f"{'='*70}")
-    print(f"{'策略':30s} {'IC':>7s} {'IR':>6s} {'IC胜率':>6s} {'IC天数':>5s} {'年化':>8s} {'夏普':>8s} {'最大回撤':>8s}")
+    print(f"{'=' * 70}")
+    print(
+        f"{'策略':30s} {'IC':>7s} {'IR':>6s} {'IC胜率':>6s} {'IC天数':>5s} {'年化':>8s} {'夏普':>8s} {'最大回撤':>8s}"
+    )
     print("-" * 82)
     valid = sorted(
-        [r for r in results if r.get("status") == "ok" and r.get("ann_ret") is not None],
-        key=lambda x: x.get("sharpe", -999), reverse=True
+        [
+            r
+            for r in results
+            if r.get("status") == "ok" and r.get("ann_ret") is not None
+        ],
+        key=lambda x: x.get("sharpe", -999),
+        reverse=True,
     )
-    for i, r in enumerate(valid):
+    for _i, r in enumerate(valid):
         ic = r.get("ic_mean", 0)
         ir = r.get("ic_ir", 0)
         pos = r.get("ic_pos", 0)
@@ -269,15 +415,18 @@ def main():
         ann_s = f"{ann:+.2%}" if ann else "N/A"
         mdd_s = f"{mdd:.2%}" if mdd else "N/A"
         ic_s = f"{ic:+.4f}" if not np.isnan(ic) else "  N/A"
-        print(f"{r['display'][:30]:30s} {ic_s:>7s} {ir:>6.2f} {pos:>5.1%} {n:>5d} "
-              f"{ann_s:>8s} {sharpe:>+8.3f} {mdd_s:>8s}")
+        print(
+            f"{r['display'][:30]:30s} {ic_s:>7s} {ir:>6.2f} {pos:>5.1%} {n:>5d} "
+            f"{ann_s:>8s} {sharpe:>+8.3f} {mdd_s:>8s}"
+        )
 
-    print(f"\n  总用时: {time.time()-t0:.1f}s")
+    print(f"\n  总用时: {time.time() - t0:.1f}s")
     print(f"  输出: {OUT_DIR}")
 
     # Save JSON
     import json
-    out = {"strategies": valid, "time_taken": time.time()-t0}
+
+    out = {"strategies": valid, "time_taken": time.time() - t0}
     (OUT_DIR / "result.json").write_text(json.dumps(out, indent=2, default=str))
 
 

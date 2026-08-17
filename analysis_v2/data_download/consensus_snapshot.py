@@ -82,7 +82,8 @@ class ConsensusSnapshotDownloader:
 
         logger.info(
             "Downloading consensus snapshot for %s (%d symbols)...",
-            date, len(symbols),
+            date,
+            len(symbols),
         )
 
         frames: list[pd.DataFrame] = []
@@ -123,7 +124,9 @@ class ConsensusSnapshotDownloader:
             index=False,
         )
         logger.info(
-            "Written %d records to consensus_snapshots/%s", len(df), date_partition,
+            "Written %d records to consensus_snapshots/%s",
+            len(df),
+            date_partition,
         )
         return len(df)
 
@@ -131,9 +134,11 @@ class ConsensusSnapshotDownloader:
         """加载全量股票列表"""
         try:
             from ..core.symbols import get_all_symbols
+
             return get_all_symbols()
         except Exception:
             from ..core.config import ALL_SYMBOLS_FILE
+
             if ALL_SYMBOLS_FILE.exists():
                 with open(ALL_SYMBOLS_FILE) as f:
                     return [line.strip() for line in f if line.strip()]
@@ -142,4 +147,6 @@ class ConsensusSnapshotDownloader:
     def snapshot_exists(self, date: str) -> bool:
         """检查指定日期快照是否已存在"""
         date_partition = f"date={date}"
-        return (self.snapshot_dir / date_partition / "analyst_forecast.parquet").exists()
+        return (
+            self.snapshot_dir / date_partition / "analyst_forecast.parquet"
+        ).exists()

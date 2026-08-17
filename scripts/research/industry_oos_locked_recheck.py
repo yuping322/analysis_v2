@@ -23,6 +23,7 @@
     OOS locked Sharpe in [0.3, 0.5) -> REVIEW
     OOS locked Sharpe < 0.3   -> FAIL
 """
+
 from __future__ import annotations
 
 import argparse
@@ -162,11 +163,11 @@ def _slice_data(data, start, end):
         "composite_3f": data["composite_3f"].loc[s:e],
         "money_flow_strength": (
             data["money_flow_strength"].loc[s:e]
-            if data["money_flow_strength"] is not None else None
+            if data["money_flow_strength"] is not None
+            else None
         ),
         "dmi_panel": (
-            data["dmi_panel"].loc[s:e]
-            if data["dmi_panel"] is not None else None
+            data["dmi_panel"].loc[s:e] if data["dmi_panel"] is not None else None
         ),
         "stock_factors": data["stock_factors"],
         "stock_to_l1": data["stock_to_l1"],
@@ -176,31 +177,51 @@ def _slice_data(data, start, end):
 def run_backtest_hn(mod, data, n, k, r, w_eps):
     """Run H+N 50/50 blend; return aggregate metrics."""
     h_res = mod.backtest_strategy(
-        close_l1=data["close_l1"], close_stock=data["close_stock"],
-        adv20=data["adv20"], returns=data["returns"],
-        stock_factors=data["stock_factors"], stock_to_l1=data["stock_to_l1"],
+        close_l1=data["close_l1"],
+        close_stock=data["close_stock"],
+        adv20=data["adv20"],
+        returns=data["returns"],
+        stock_factors=data["stock_factors"],
+        stock_to_l1=data["stock_to_l1"],
         variant_name="H_eps_reversal",
         composite_3f=data["composite_3f"],
-        money_flow_strength=data["money_flow_strength"], dmi_panel=data["dmi_panel"],
-        top_k_per_industry=k, n_industries=n, rebal_days=r, w_eps=w_eps,
+        money_flow_strength=data["money_flow_strength"],
+        dmi_panel=data["dmi_panel"],
+        top_k_per_industry=k,
+        n_industries=n,
+        rebal_days=r,
+        w_eps=w_eps,
         **FROZEN,
     )
     n_res = mod.backtest_strategy(
-        close_l1=data["close_l1"], close_stock=data["close_stock"],
-        adv20=data["adv20"], returns=data["returns"],
-        stock_factors=data["stock_factors"], stock_to_l1=data["stock_to_l1"],
+        close_l1=data["close_l1"],
+        close_stock=data["close_stock"],
+        adv20=data["adv20"],
+        returns=data["returns"],
+        stock_factors=data["stock_factors"],
+        stock_to_l1=data["stock_to_l1"],
         variant_name="N_eps_dmi",
         composite_3f=data["composite_3f"],
-        money_flow_strength=data["money_flow_strength"], dmi_panel=data["dmi_panel"],
-        top_k_per_industry=k, n_industries=n, rebal_days=r, w_eps=w_eps,
+        money_flow_strength=data["money_flow_strength"],
+        dmi_panel=data["dmi_panel"],
+        top_k_per_industry=k,
+        n_industries=n,
+        rebal_days=r,
+        w_eps=w_eps,
         **FROZEN,
     )
     h_ret = h_res.get("daily_ret", pd.Series(dtype=float)).dropna()
     n_ret = n_res.get("daily_ret", pd.Series(dtype=float)).dropna()
     common_idx = h_ret.index.intersection(n_ret.index)
     if len(common_idx) < 60:
-        return {"sharpe": 0.0, "ann_ret": 0.0, "mdd": 0.0,
-                "n_days": 0, "win_rate": 0.0, "avg_turnover": 0.0}
+        return {
+            "sharpe": 0.0,
+            "ann_ret": 0.0,
+            "mdd": 0.0,
+            "n_days": 0,
+            "win_rate": 0.0,
+            "avg_turnover": 0.0,
+        }
     blend = 0.5 * h_ret.reindex(common_idx) + 0.5 * n_ret.reindex(common_idx)
     n = len(blend)
     ann = float(np.exp(np.log1p(blend).sum() * 252 / n) - 1)
@@ -211,8 +232,14 @@ def run_backtest_hn(mod, data, n, k, r, w_eps):
     mdd = float(np.min((cum - peak) / peak))
     win = float((blend > 0).mean())
     avg_turn = (h_res.get("avg_turnover", 0) + n_res.get("avg_turnover", 0)) / 2
-    return {"sharpe": sharpe, "ann_ret": ann, "mdd": mdd,
-            "n_days": n, "win_rate": win, "avg_turnover": avg_turn}
+    return {
+        "sharpe": sharpe,
+        "ann_ret": ann,
+        "mdd": mdd,
+        "n_days": n,
+        "win_rate": win,
+        "avg_turnover": avg_turn,
+    }
 
 
 def is_pareto_optimal(points, maximize=("sharpe",), minimize=("mdd", "avg_turnover")):
@@ -226,7 +253,8 @@ def is_pareto_optimal(points, maximize=("sharpe",), minimize=("mdd", "avg_turnov
             better_max = all(pj[m] >= pi[m] for m in maximize)
             better_min = all(pj[m] <= pi[m] for m in minimize)
             strictly_better = any(pj[m] > pi[m] for m in maximize) or any(
-                pj[m] < pi[m] for m in minimize)
+                pj[m] < pi[m] for m in minimize
+            )
             if better_max and better_min and strictly_better:
                 flags[i] = False
                 break
@@ -235,8 +263,9 @@ def is_pareto_optimal(points, maximize=("sharpe",), minimize=("mdd", "avg_turnov
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--quick", action="store_true",
-                        help="Quick smoke test: 3 cells instead of 162")
+    parser.add_argument(
+        "--quick", action="store_true", help="Quick smoke test: 3 cells instead of 162"
+    )
     args = parser.parse_args()
 
     t0 = time.time()
@@ -276,38 +305,53 @@ def main():
     for i, (n, k, r, w) in enumerate(grid_iter, 1):
         t_cell = time.time()
         m = run_backtest_hn(mod, is_data, n, k, r, w)
-        is_rows.append({
-            "n": n, "k": k, "r": r, "w_eps": w,
-            "sharpe": m["sharpe"], "ann_ret": m["ann_ret"],
-            "mdd": m["mdd"], "win_rate": m["win_rate"],
-            "avg_turnover": m["avg_turnover"], "n_days": m["n_days"],
-        })
+        is_rows.append(
+            {
+                "n": n,
+                "k": k,
+                "r": r,
+                "w_eps": w,
+                "sharpe": m["sharpe"],
+                "ann_ret": m["ann_ret"],
+                "mdd": m["mdd"],
+                "win_rate": m["win_rate"],
+                "avg_turnover": m["avg_turnover"],
+                "n_days": m["n_days"],
+            }
+        )
         if i % 20 == 0 or i == len(grid_iter):
-            print(f"  [{i:>3}/{len(grid_iter)}] n={n},k={k},r={r},w={w} "
-                  f"sh={m['sharpe']:.3f} ar={m['ann_ret']:+.3f} "
-                  f"mdd={m['mdd']:.3f} ({time.time()-t_cell:.1f}s)")
-    print(f"  IS grid done: {time.time()-t_is:.1f}s")
+            print(
+                f"  [{i:>3}/{len(grid_iter)}] n={n},k={k},r={r},w={w} "
+                f"sh={m['sharpe']:.3f} ar={m['ann_ret']:+.3f} "
+                f"mdd={m['mdd']:.3f} ({time.time() - t_cell:.1f}s)"
+            )
+    print(f"  IS grid done: {time.time() - t_is:.1f}s")
 
     # Pareto-optimal params
     pareto_flags = is_pareto_optimal(is_rows)
-    pareto_rows = [r for r, f in zip(is_rows, pareto_flags) if f]
+    pareto_rows = [r for r, f in zip(is_rows, pareto_flags, strict=False) if f]
     pareto_sorted = sorted(pareto_rows, key=lambda x: -x["sharpe"])
     if not pareto_sorted:
         print("  WARN: no Pareto-optimal cell found; using top-Sharpe IS cell")
         pareto_sorted = sorted(is_rows, key=lambda x: -x["sharpe"])
     best = pareto_sorted[0]
-    print(f"\n[3/4] Locked params: N={best['n']}, K={best['k']}, "
-          f"R={best['r']}, w_eps={best['w_eps']} "
-          f"(IS sh={best['sharpe']:.3f}, ar={best['ann_ret']:+.3f}, "
-          f"mdd={best['mdd']:.3f})")
+    print(
+        f"\n[3/4] Locked params: N={best['n']}, K={best['k']}, "
+        f"R={best['r']}, w_eps={best['w_eps']} "
+        f"(IS sh={best['sharpe']:.3f}, ar={best['ann_ret']:+.3f}, "
+        f"mdd={best['mdd']:.3f})"
+    )
 
     print("\n[4/4] Running OOS test (locked params, 一次性, 不回头)...")
     t_oos = time.time()
-    oos_m = run_backtest_hn(mod, oos_data, best["n"], best["k"],
-                            best["r"], best["w_eps"])
-    print(f"  OOS locked done: {time.time()-t_oos:.1f}s")
-    print(f"  OOS Sharpe: {oos_m['sharpe']:.3f}, AR: {oos_m['ann_ret']:+.3f}, "
-          f"MDD: {oos_m['mdd']:.3f}")
+    oos_m = run_backtest_hn(
+        mod, oos_data, best["n"], best["k"], best["r"], best["w_eps"]
+    )
+    print(f"  OOS locked done: {time.time() - t_oos:.1f}s")
+    print(
+        f"  OOS Sharpe: {oos_m['sharpe']:.3f}, AR: {oos_m['ann_ret']:+.3f}, "
+        f"MDD: {oos_m['mdd']:.3f}"
+    )
 
     is_to_oos_drop = best["sharpe"] - oos_m["sharpe"]
     if oos_m["sharpe"] >= GO_SHARPE:
@@ -328,12 +372,16 @@ def main():
             "all_results": is_rows,
             "pareto_count": len(pareto_rows),
             "best_is_params": {
-                "n": best["n"], "k": best["k"],
-                "r": best["r"], "w_eps": best["w_eps"],
+                "n": best["n"],
+                "k": best["k"],
+                "r": best["r"],
+                "w_eps": best["w_eps"],
             },
             "best_is_metrics": {
-                "sharpe": best["sharpe"], "ann_ret": best["ann_ret"],
-                "mdd": best["mdd"], "avg_turnover": best["avg_turnover"],
+                "sharpe": best["sharpe"],
+                "ann_ret": best["ann_ret"],
+                "mdd": best["mdd"],
+                "avg_turnover": best["avg_turnover"],
                 "n_days": best["n_days"],
             },
         },
@@ -377,11 +425,13 @@ def main():
     with open(out_dir / "report.md", "w") as f:
         f.write(report)
 
-    print(f"\n{'='*60}")
-    print(f"  Decision: {decision}  (OOS locked Sh={oos_m['sharpe']:.3f}, "
-          f"IS->OOS drop={is_to_oos_drop:+.3f})")
+    print(f"\n{'=' * 60}")
+    print(
+        f"  Decision: {decision}  (OOS locked Sh={oos_m['sharpe']:.3f}, "
+        f"IS->OOS drop={is_to_oos_drop:+.3f})"
+    )
     print(f"  Output: {out_dir}")
-    print(f"  Wall time: {time.time()-t0:.1f}s")
+    print(f"  Wall time: {time.time() - t0:.1f}s")
     print("=" * 60)
 
 
@@ -415,12 +465,12 @@ def _build_report(r):
         f"| Sharpe | {is_m['sharpe']:.3f} | {oos_m['sharpe']:.3f} | "
         f"{r['is_to_oos_drop']:+.3f} |",
         f"| AnnRet | {is_m['ann_ret']:+.3f} | {oos_m['ann_ret']:+.3f} | "
-        f"{(oos_m['ann_ret']-is_m['ann_ret'])*100:+.1f}pp |",
+        f"{(oos_m['ann_ret'] - is_m['ann_ret']) * 100:+.1f}pp |",
         f"| MDD | {is_m['mdd']:.3f} | {oos_m['mdd']:.3f} | "
-        f"{(oos_m['mdd']-is_m['mdd'])*100:+.1f}pp |",
+        f"{(oos_m['mdd'] - is_m['mdd']) * 100:+.1f}pp |",
         f"| AvgTurnover | {is_m['avg_turnover']:.3f} | "
         f"{oos_m['avg_turnover']:.3f} | "
-        f"{(oos_m['avg_turnover']-is_m['avg_turnover'])*100:+.1f}pp |",
+        f"{(oos_m['avg_turnover'] - is_m['avg_turnover']) * 100:+.1f}pp |",
         f"| WinRate | — | {oos_m['win_rate']:.3f} | — |",
         f"| N days | {is_m['n_days']} | {oos_m['n_days']} | — |",
         "",

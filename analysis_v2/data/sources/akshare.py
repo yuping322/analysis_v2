@@ -60,8 +60,17 @@ if TYPE_CHECKING:
     import pandas as pd
 
 _STOCK_DAILY_COLUMNS = [
-    "symbol", "date", "open", "high", "low", "close", "volume", "amount",
-    "turnover_rate", "adjust", "_source",
+    "symbol",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "amount",
+    "turnover_rate",
+    "adjust",
+    "_source",
 ]
 
 _DOMAIN_FETCHERS: dict[str, Any] = {}
@@ -93,7 +102,7 @@ def supported_tables() -> frozenset[str]:
 
 
 def _split_symbol(symbol: str) -> tuple[str, str]:
-    """"000001.SZ" -> ("sz", "000001")；"600000.SH" -> ("sh", "600000")。"""
+    """ "000001.SZ" -> ("sz", "000001")；"600000.SH" -> ("sh", "600000")。"""
     code, _, exchange = symbol.partition(".")
     return exchange.lower(), code
 
@@ -130,10 +139,15 @@ class AKShareSinaSource:
         symbols: Sequence[str] | None,
         adjust: str | None,
     ) -> pd.DataFrame:
-        import akshare as ak  # noqa: PLC0415
-        import pandas as pd  # noqa: PLC0415
+        import akshare as ak
+        import pandas as pd
 
-        adj_map: dict[str | None, str] = {"qfq": "qfq", "hfq": "hfq", None: "", "none": ""}
+        adj_map: dict[str | None, str] = {
+            "qfq": "qfq",
+            "hfq": "hfq",
+            None: "",
+            "none": "",
+        }
         ak_adjust = adj_map.get(adjust, "")
         ts_start = tushare_date(start) if start else "19900101"
         ts_end = tushare_date(end) if end else "20500101"

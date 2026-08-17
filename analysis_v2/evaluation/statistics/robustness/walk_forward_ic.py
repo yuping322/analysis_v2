@@ -153,7 +153,9 @@ class WalkForwardSplitter:
 
         logger.info(
             "WalkForwardSplitter.split: generated %d splits from %d dates (scheme=%s)",
-            len(splits), n_dates, self.scheme,
+            len(splits),
+            n_dates,
+            self.scheme,
         )
         return splits
 
@@ -272,9 +274,14 @@ def run_walk_forward_ic(
         raw_splits = splitter.split(list(dates))
     except ValueError as e:
         return WalkForwardICReport(
-            n_splits=0, avg_train_ic_ir=0.0, avg_test_ic_ir=0.0,
-            overall_score=0.0, consistency=0.0, passed=False,
-            windows_adjusted=windows_adjusted, error=str(e),
+            n_splits=0,
+            avg_train_ic_ir=0.0,
+            avg_test_ic_ir=0.0,
+            overall_score=0.0,
+            consistency=0.0,
+            passed=False,
+            windows_adjusted=windows_adjusted,
+            error=str(e),
         )
 
     # Keep only the most recent n_splits (sliding window over the tail).
@@ -307,9 +314,14 @@ def run_walk_forward_ic(
 
     if not split_results:
         return WalkForwardICReport(
-            n_splits=0, avg_train_ic_ir=0.0, avg_test_ic_ir=0.0,
-            overall_score=0.0, consistency=0.0, passed=False,
-            windows_adjusted=windows_adjusted, error="no valid splits",
+            n_splits=0,
+            avg_train_ic_ir=0.0,
+            avg_test_ic_ir=0.0,
+            overall_score=0.0,
+            consistency=0.0,
+            passed=False,
+            windows_adjusted=windows_adjusted,
+            error="no valid splits",
         )
 
     avg_train_ir = float(np.mean([s.train_ic_ir for s in split_results]))
@@ -317,7 +329,8 @@ def run_walk_forward_ic(
     overall_score = 0.3 * avg_train_ir + 0.7 * avg_test_ir
 
     n_passed = sum(
-        1 for s in split_results
+        1
+        for s in split_results
         if abs(s.test_ic_ir) >= min_ic_ir and s.ic_drop <= max_ic_drop
     )
     consistency = n_passed / len(split_results)

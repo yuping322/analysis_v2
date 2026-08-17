@@ -17,10 +17,10 @@ logger = logging.getLogger(__name__)
 
 
 def _cmd_build_weights(args: argparse.Namespace) -> int:
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
-    from analysis_v2.ml.build_weights import build_weights  # noqa: PLC0415
-    from analysis_v2.ml.contract import (  # noqa: PLC0415
+    from analysis_v2.ml.build_weights import build_weights
+    from analysis_v2.ml.contract import (
         SCORE_PANEL_DIR,
         load_score_panel,
     )
@@ -74,7 +74,7 @@ def _cmd_build_weights(args: argparse.Namespace) -> int:
 
 
 def _cmd_list_scores(_args: argparse.Namespace) -> int:
-    from analysis_v2.ml.contract import SCORE_PANEL_DIR  # noqa: PLC0415
+    from analysis_v2.ml.contract import SCORE_PANEL_DIR
 
     if not SCORE_PANEL_DIR.exists():
         out("No score panels found.")
@@ -94,7 +94,7 @@ def _cmd_list_scores(_args: argparse.Namespace) -> int:
 
 
 def _cmd_list_weights(_args: argparse.Namespace) -> int:
-    from analysis_v2.ml.contract import WEIGHTS_DIR  # noqa: PLC0415
+    from analysis_v2.ml.contract import WEIGHTS_DIR
 
     if not WEIGHTS_DIR.exists():
         out("No weights found.")

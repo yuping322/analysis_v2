@@ -3,7 +3,7 @@
 DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替。
 
 此文件为历史脚本，保留用于参考。请勿复制此文件的代码模式
-(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC / 
+(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC /
  groupby(industry).transform 自写中性化)。
 
 替代方案：
@@ -12,6 +12,7 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 - 综合评估: analysis-v2 eval comprehensive
 - API 详见 docs/api_reference.md
 """
+
 # -*- coding: utf-8 -*-
 """债券基金/ETF 综合评估 V5 — 基于 V4 框架改进，专注债券品类.
 
@@ -76,35 +77,36 @@ V5_BENCHMARK_OVERRIDES: dict[str, tuple[str, str]] = {
 # =============================================================================
 V5_BOND_WEIGHTS: dict[str, tuple[float, float, float, float, float, float]] = {
     # 利率债 (高度同质化: 成本决定一切)
-    "国债ETF":      (0.10, 0.20, 0.10, 0.45, 0.10, 0.05),
-    "政金债ETF":    (0.10, 0.20, 0.10, 0.45, 0.10, 0.05),
-    "国开债ETF":    (0.10, 0.20, 0.10, 0.45, 0.10, 0.05),
-    "30年国债ETF":  (0.20, 0.30, 0.10, 0.25, 0.10, 0.05),
+    "国债ETF": (0.10, 0.20, 0.10, 0.45, 0.10, 0.05),
+    "政金债ETF": (0.10, 0.20, 0.10, 0.45, 0.10, 0.05),
+    "国开债ETF": (0.10, 0.20, 0.10, 0.45, 0.10, 0.05),
+    "30年国债ETF": (0.20, 0.30, 0.10, 0.25, 0.10, 0.05),
     # 信用债 (有一定差异: 久期/信用风险)
-    "信用债ETF":    (0.15, 0.25, 0.10, 0.35, 0.10, 0.05),
-    "公司债ETF":    (0.15, 0.25, 0.10, 0.35, 0.10, 0.05),
-    "科创债ETF":    (0.20, 0.25, 0.15, 0.25, 0.10, 0.05),
+    "信用债ETF": (0.15, 0.25, 0.10, 0.35, 0.10, 0.05),
+    "公司债ETF": (0.15, 0.25, 0.10, 0.35, 0.10, 0.05),
+    "科创债ETF": (0.20, 0.25, 0.15, 0.25, 0.10, 0.05),
     # 可转债 (兼具股性: 收益更重要)
-    "可转债ETF":    (0.30, 0.30, 0.15, 0.10, 0.10, 0.05),
+    "可转债ETF": (0.30, 0.30, 0.15, 0.10, 0.10, 0.05),
     # 短融 (超短久期: 成本+流动性最关键)
-    "短融ETF":      (0.05, 0.10, 0.20, 0.50, 0.10, 0.05),
+    "短融ETF": (0.05, 0.10, 0.20, 0.50, 0.10, 0.05),
     # 城投债/地方债 (同质化较高)
-    "城投债ETF":    (0.15, 0.25, 0.10, 0.35, 0.10, 0.05),
-    "地方债ETF":    (0.10, 0.20, 0.10, 0.45, 0.10, 0.05),
+    "城投债ETF": (0.15, 0.25, 0.10, 0.35, 0.10, 0.05),
+    "地方债ETF": (0.10, 0.20, 0.10, 0.45, 0.10, 0.05),
     # 主动纯债基金 (基金经理能力更重要)
-    "主动纯债基金":   (0.30, 0.30, 0.00, 0.15, 0.25, 0.00),
-    "主动混合债券基金":(0.30, 0.30, 0.00, 0.15, 0.25, 0.00),
+    "主动纯债基金": (0.30, 0.30, 0.00, 0.15, 0.25, 0.00),
+    "主动混合债券基金": (0.30, 0.30, 0.00, 0.15, 0.25, 0.00),
 }
+
 
 # =============================================================================
 # V5 改进 #3: rank% 惩罚 + 新基金调整 + 风险惩罚
 # =============================================================================
 def parse_rank_pct(rank_str: str) -> float | None:
     """解析 '周期收益同类排名' 字符串如 '244/558' → 百分位 43.7%"""
-    if not isinstance(rank_str, str) or '/' not in rank_str:
+    if not isinstance(rank_str, str) or "/" not in rank_str:
         return None
     try:
-        num, denom = rank_str.split('/')
+        num, denom = rank_str.split("/")
         return int(num) / int(denom) * 100
     except (ValueError, ZeroDivisionError):
         return None
@@ -116,7 +118,7 @@ def compute_rank_penalty(ach_df: pd.DataFrame) -> tuple[float, float]:
     逻辑: 取近1月/近3月/近6月/今年以来/近1年的平均 rank%
         - avg_rank% > 50%: penalty = (avg_rank% - 50%) * 0.6 (最高 30 分扣减)
         - avg_rank% < 20%: bonus = (20% - avg_rank%) * 0.5 (最高 10 分奖励)
-    
+
     参考: akshare trade_score → 如果 YTD + 去年皆 > 50% → penalty=-30
 
     Returns:
@@ -160,7 +162,7 @@ def compute_new_fund_adjustment(listing_date: date | None, n_daily: int) -> floa
         - listing_date 存在且 < 2 年: sqrt(age_in_days / 730)
         - listing_date 不存在但 n_daily < 20: sqrt(n_daily / 60)
         - 否则: 1.0 (无调整)
-    
+
     参考: akshare trade_score → sqrt(1/5) for n_years < 2
     """
     if listing_date is not None:
@@ -178,9 +180,9 @@ def compute_new_fund_adjustment(listing_date: date | None, n_daily: int) -> floa
 def compute_risk_penalty(ach_df: pd.DataFrame) -> float:
     """风险惩罚: 最大回撤扣减.
 
-    逻辑: 取所有周期的最大回撤的平均值, 
+    逻辑: 取所有周期的最大回撤的平均值,
           penalty = -0.3 * avg_max_dd
-    
+
     参考: akshare trade_score → S_raw - 0.3 * max_dd
     """
     dd_col = "本产品最大回撤"
@@ -200,12 +202,14 @@ def compute_risk_penalty(ach_df: pd.DataFrame) -> float:
     return -0.3 * avg_dd
 
 
-def compute_v5_weighted_return(ach_df: pd.DataFrame) -> tuple[float, float, dict[str, float], float, float]:
+def compute_v5_weighted_return(
+    ach_df: pd.DataFrame,
+) -> tuple[float, float, dict[str, float], float, float]:
     """综合收益评分: V4 加权收益 + rank% 惩罚 + 风险惩罚 + 新基金调整.
 
     Returns:
         (adjusted_return, trend_strength, period_values, avg_rank_pct, fund_score_delta)
-        
+
         fund_score_delta = rank_penalty + risk_penalty (总分修正, 非加权收益层面的修正)
     """
     # V4 基础: 加权收益
@@ -226,9 +230,12 @@ def compute_v5_weighted_return(ach_df: pd.DataFrame) -> tuple[float, float, dict
 # =============================================================================
 # V5 品类内评分 (override V4 evaluate_category_v4)
 # =============================================================================
-def evaluate_bond_category_v5(items: list[dict], category: str,
-                               fee_map: dict[str, float],
-                               spot_map: dict[str, dict[str, float]]) -> list[dict]:
+def evaluate_bond_category_v5(
+    items: list[dict],
+    category: str,
+    fee_map: dict[str, float],
+    spot_map: dict[str, dict[str, float]],
+) -> list[dict]:
     """债券品类内评分 — V5 改进版."""
     n = len(items)
     if n == 0:
@@ -251,7 +258,11 @@ def evaluate_bond_category_v5(items: list[dict], category: str,
         score_delta_list.append(score_delta)
 
         # 新基金调整
-        n_daily = item.get("daily_stats", {}).get("n_daily", 0) if item.get("daily_stats") else 0
+        n_daily = (
+            item.get("daily_stats", {}).get("n_daily", 0)
+            if item.get("daily_stats")
+            else 0
+        )
         adj = compute_new_fund_adjustment(item.get("listing_date"), n_daily)
         new_fund_adj_list.append(adj)
 
@@ -261,7 +272,11 @@ def evaluate_bond_category_v5(items: list[dict], category: str,
     new_fund_adj_arr = np.array(new_fund_adj_list)
 
     # ── 2. CV (同质化判断) ──
-    ret_cv = float(np.std(ret_arr, ddof=1) / max(abs(np.mean(ret_arr)), 0.001)) if n > 1 else 0.5
+    ret_cv = (
+        float(np.std(ret_arr, ddof=1) / max(abs(np.mean(ret_arr)), 0.001))
+        if n > 1
+        else 0.5
+    )
     is_homo = category in v4.HOMOGENEOUS_FIXED or ret_cv < 0.3
 
     # ── 3. 费率 ──
@@ -375,7 +390,9 @@ def evaluate_bond_category_v5(items: list[dict], category: str,
     liq_scores = np.full(n, 0.0)
     for i in range(n):
         if adv_arr[i] >= threshold:
-            liq_scores[i] = min(100, 50 + (adv_arr[i] - threshold) / (5000 - threshold) * 50)
+            liq_scores[i] = min(
+                100, 50 + (adv_arr[i] - threshold) / (5000 - threshold) * 50
+            )
         else:
             liq_scores[i] = max(0, adv_arr[i] / threshold * 30)
     liq_scores = np.clip(liq_scores, 0, 100)
@@ -408,7 +425,7 @@ def evaluate_bond_category_v5(items: list[dict], category: str,
             "tracking": round(tracking_scores[i], 1),
         }
         # V4 基础分
-        base_score = sum(ds[d] * w for d, w in zip(v4.DIM_NAMES, weights))
+        base_score = sum(ds[d] * w for d, w in zip(v4.DIM_NAMES, weights, strict=False))
 
         # V5 改进: rank% 惩罚 + 风险惩罚
         delta = score_delta_arr[i]  # rank_penalty + risk_penalty
@@ -422,20 +439,26 @@ def evaluate_bond_category_v5(items: list[dict], category: str,
 
         total_scores[i] = v5_score
 
-        v5_score_details.append({
-            "base_score": round(base_score, 1),
-            "rank_penalty": round(score_delta_list[i] - compute_risk_penalty(items[i]["ach_df"]), 1),
-            "risk_penalty": round(compute_risk_penalty(items[i]["ach_df"]), 1),
-            "new_fund_adj": round(adj, 3),
-            "v5_delta": round(delta, 1),
-            "avg_rank_pct": round(rank_pct_list[i], 1),
-        })
+        v5_score_details.append(
+            {
+                "base_score": round(base_score, 1),
+                "rank_penalty": round(
+                    score_delta_list[i] - compute_risk_penalty(items[i]["ach_df"]), 1
+                ),
+                "risk_penalty": round(compute_risk_penalty(items[i]["ach_df"]), 1),
+                "new_fund_adj": round(adj, 3),
+                "v5_delta": round(delta, 1),
+                "avg_rank_pct": round(rank_pct_list[i], 1),
+            }
+        )
 
     # ── 品类内排名 ──
     sorted_idx = np.argsort(-total_scores)
 
     # ── 基准超额 ──
-    bench_info = V5_BENCHMARK_OVERRIDES.get(category, v4.BENCHMARK_MAP.get(category, v4.THEME_DEFAULT_BENCHMARK))
+    bench_info = V5_BENCHMARK_OVERRIDES.get(
+        category, v4.BENCHMARK_MAP.get(category, v4.THEME_DEFAULT_BENCHMARK)
+    )
     benchmark_name = bench_info[1]
     bench_ret = np.median(ret_arr) if n >= 3 else 0.0
 
@@ -473,52 +496,60 @@ def evaluate_bond_category_v5(items: list[dict], category: str,
             conf = min(conf, 30)
 
         sd = v5_score_details[idx]
-        results.append({
-            "code": item["code"],
-            "name": item["name"],
-            "category": category,
-            "broad_category": v4.get_broad_category(category),
-            "is_etf": item["is_etf"],
-            "category_rank": rank,
-            "total_score": round(float(total_scores[idx]), 1),
-            "v4_base_score": sd["base_score"],
-            "dim_scores": ds,
-            "weighted_return": round(float(wr), 2),
-            "excess_return": round(float(excess), 2),
-            "benchmark": benchmark_name,
-            "trend_strength": round(float(trend_arr[idx]), 2),
-            "max_dd": daily_s.get("max_dd") if daily_s else None,
-            "vol_ann": daily_s.get("vol_ann") if daily_s else None,
-            "calmar": daily_s.get("calmar") if daily_s else None,
-            "n_daily": nd,
-            "total_fee": round(float(fee_arr[idx]), 2),
-            "adv_wan": round(float(adv_arr[idx]), 0),
-            "confidence": conf,
-            "cv_category": round(float(ret_cv), 2),
-            "homogeneous": is_homo,
-            "periods": period_data_list[idx],
-            # V5 新增字段
-            "avg_rank_pct": sd["avg_rank_pct"],
-            "rank_penalty": sd["rank_penalty"],
-            "risk_penalty": sd["risk_penalty"],
-            "new_fund_adj": sd["new_fund_adj"],
-            "v5_delta": sd["v5_delta"],
-            "listing_date": str(item.get("listing_date", "")) if item.get("listing_date") else "",
-        })
+        results.append(
+            {
+                "code": item["code"],
+                "name": item["name"],
+                "category": category,
+                "broad_category": v4.get_broad_category(category),
+                "is_etf": item["is_etf"],
+                "category_rank": rank,
+                "total_score": round(float(total_scores[idx]), 1),
+                "v4_base_score": sd["base_score"],
+                "dim_scores": ds,
+                "weighted_return": round(float(wr), 2),
+                "excess_return": round(float(excess), 2),
+                "benchmark": benchmark_name,
+                "trend_strength": round(float(trend_arr[idx]), 2),
+                "max_dd": daily_s.get("max_dd") if daily_s else None,
+                "vol_ann": daily_s.get("vol_ann") if daily_s else None,
+                "calmar": daily_s.get("calmar") if daily_s else None,
+                "n_daily": nd,
+                "total_fee": round(float(fee_arr[idx]), 2),
+                "adv_wan": round(float(adv_arr[idx]), 0),
+                "confidence": conf,
+                "cv_category": round(float(ret_cv), 2),
+                "homogeneous": is_homo,
+                "periods": period_data_list[idx],
+                # V5 新增字段
+                "avg_rank_pct": sd["avg_rank_pct"],
+                "rank_penalty": sd["rank_penalty"],
+                "risk_penalty": sd["risk_penalty"],
+                "new_fund_adj": sd["new_fund_adj"],
+                "v5_delta": sd["v5_delta"],
+                "listing_date": str(item.get("listing_date", ""))
+                if item.get("listing_date")
+                else "",
+            }
+        )
     return results
 
 
 # =============================================================================
 # V5 V4-to-V5 对比报告
 # =============================================================================
-def generate_v5_comparison_report(v5_results: list[dict], v4_results: list[dict] = None) -> str:
+def generate_v5_comparison_report(
+    v5_results: list[dict], v4_results: list[dict] = None
+) -> str:
     """生成 V5 债券评估报告 + V4/V5 对比."""
     lines = []
     lines.append("# 债券基金/ETF 综合评估报告 V5")
     lines.append("")
     lines.append(f"> **评估日期**: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
     lines.append("> **评估方法**: V5 排名百分位惩罚 + 新基金调整 + 债券专属权重")
-    lines.append("> **数据**: 雪球 13 周期业绩 + daily hist + 费率 + Spot(流动性) + 后补 10 只债券 ETF")
+    lines.append(
+        "> **数据**: 雪球 13 周期业绩 + daily hist + 费率 + Spot(流动性) + 后补 10 只债券 ETF"
+    )
     lines.append("> **改进**:")
     lines.append(">   1. 排名百分位惩罚: 各周期 rank% > 50% → 扣分 (最高扣 30 分)")
     lines.append(">   2. 新基金调整: 上市 < 2 年 → sqrt(上市天数/730) 下调")
@@ -536,8 +567,12 @@ def generate_v5_comparison_report(v5_results: list[dict], v4_results: list[dict]
     # ── 汇总表 ──
     lines.append("## 一、债券品类汇总")
     lines.append("")
-    lines.append("| 品类 | 基金数 | V5 平均分 | V5 Top1 | V5得分 | 收益% | rank% | 费率% | 基准 |")
-    lines.append("|------|--------|-----------|---------|--------|-------|-------|-------|------|")
+    lines.append(
+        "| 品类 | 基金数 | V5 平均分 | V5 Top1 | V5得分 | 收益% | rank% | 费率% | 基准 |"
+    )
+    lines.append(
+        "|------|--------|-----------|---------|--------|-------|-------|-------|------|"
+    )
     for cat in sorted(by_cat.keys()):
         items = by_cat[cat]
         avg = float(np.mean([r["total_score"] for r in items]))
@@ -553,7 +588,8 @@ def generate_v5_comparison_report(v5_results: list[dict], v4_results: list[dict]
         lines.append(
             f"| {cat} | {len(items)} | {avg:.0f} | "
             f"{top1['code']} {top1['name'][:16]} | **{top1['total_score']:.0f}** | "
-            f"{ret:.2f} | {rp_s} | {fee:.2f}% | {bench} |")
+            f"{ret:.2f} | {rp_s} | {fee:.2f}% | {bench} |"
+        )
     lines.append("")
 
     # ── 品类内详细排名 ──
@@ -564,8 +600,12 @@ def generate_v5_comparison_report(v5_results: list[dict], v4_results: list[dict]
         bench = items[0].get("benchmark", "-")
         lines.append(f"### {cat} ({len(items)}只, 基准: {bench})")
         lines.append("")
-        lines.append("| # | 代码 | 名称 | 类型 | V5总分 | V4基分 | Δ(惩罚/调整) | 收益% | rank% | 风险罚 | 新基金调整 | 费率% | ADV万 | 排在前原因 |")
-        lines.append("|---|------|------|------|--------|--------|-------------|-------|-------|--------|------------|-------|-------|-----------|")
+        lines.append(
+            "| # | 代码 | 名称 | 类型 | V5总分 | V4基分 | Δ(惩罚/调整) | 收益% | rank% | 风险罚 | 新基金调整 | 费率% | ADV万 | 排在前原因 |"
+        )
+        lines.append(
+            "|---|------|------|------|--------|--------|-------------|-------|-------|--------|------------|-------|-------|-----------|"
+        )
         for r in items[:10]:
             ds = r["dim_scores"]
             ret = r["weighted_return"] or 0
@@ -582,9 +622,10 @@ def generate_v5_comparison_report(v5_results: list[dict], v4_results: list[dict]
                 f"**{r['total_score']:.0f}** | {base:.0f} | {delta:+.1f} | "
                 f"{ret:.2f} | {rp_s} | {r.get('risk_penalty', 0):+.1f} | "
                 f"{r.get('new_fund_adj', 1):.2f} | {r['total_fee']:.2f} | "
-                f"{r['adv_wan']:.0f} | {v4.generate_reason_str(r)[:40]} |")
+                f"{r['adv_wan']:.0f} | {v4.generate_reason_str(r)[:40]} |"
+            )
         if len(items) > 10:
-            lines.append(f"| ... | (还有{len(items)-10}只) | | | | | | | | | | | |")
+            lines.append(f"| ... | (还有{len(items) - 10}只) | | | | | | | | | | | |")
         lines.append("")
 
     return "\n".join(lines)
@@ -596,8 +637,9 @@ def generate_v5_comparison_report(v5_results: list[dict], v4_results: list[dict]
 def main() -> int:
     parser = argparse.ArgumentParser(description="V5 债券评估")
     parser.add_argument("--min-score", type=float, default=0, help="最低分数过滤")
-    parser.add_argument("--v4-csv", type=str, default=None,
-                        help="V4 CSV 路径 (用于对比)")
+    parser.add_argument(
+        "--v4-csv", type=str, default=None, help="V4 CSV 路径 (用于对比)"
+    )
     args = parser.parse_args()
 
     print("=" * 60)
@@ -606,7 +648,9 @@ def main() -> int:
 
     # ── 加载 V4 数据 (使用后补的 merged 数据) ──
     print("\n>> 加载数据 (V4 + 后补)...")
-    merged_ach_path = os.path.join(os.path.dirname(os.path.dirname(v4.ACH_DATA)), "data_merged.parquet")
+    merged_ach_path = os.path.join(
+        os.path.dirname(os.path.dirname(v4.ACH_DATA)), "data_merged.parquet"
+    )
     if os.path.exists(merged_ach_path):
         print("   使用后补数据 (含 10 只补录债券 ETF)")
         ach_data = pd.read_parquet(merged_ach_path)
@@ -627,17 +671,18 @@ def main() -> int:
 
     print(f"   雪球基金: {ach_data['fund_code'].nunique()}, ETF 列表: {len(etf_codes)}")
 
-
     # ── 修复流动性数据: 用 daily hist volume*close 替代 spot 中缺失的 adv_wan ──
     print("\n>> 修复流动性数据 (daily hist volume*close)...")
-    liq_path = os.path.join(v4.ROOT, "data_cache/market_data/daily/etf_hist_liquidity.parquet")
+    liq_path = os.path.join(
+        v4.ROOT, "data_cache/market_data/daily/etf_hist_liquidity.parquet"
+    )
     if os.path.exists(liq_path):
         liq_df = pd.read_parquet(liq_path)
-        liq_map = dict(zip(liq_df['etf_code'], liq_df['adv_wan_daily']))
+        liq_map = dict(zip(liq_df["etf_code"], liq_df["adv_wan_daily"], strict=False))
         fixed_count = 0
         for code, info in spot_map.items():
             if info.get("adv_wan", 0) < 10:
-                for suffix in ['', '.SH', '.SZ']:
+                for suffix in ["", ".SH", ".SZ"]:
                     key = code[:6].zfill(6) + suffix
                     if key in liq_map and liq_map[key] > info.get("adv_wan", 0):
                         info["adv_wan"] = liq_map[key]
@@ -649,8 +694,12 @@ def main() -> int:
                 spot_map[base] = {"adv_wan": adv}
                 fixed_count += 1
         print(f"   修复了 {fixed_count} 个代码的流动性数据")
-        bond_codes = [c for c in spot_map if str(c).startswith('511')]
-        bond_advs = [(c, spot_map[c]['adv_wan']) for c in bond_codes if spot_map[c]['adv_wan'] > 0]
+        bond_codes = [c for c in spot_map if str(c).startswith("511")]
+        bond_advs = [
+            (c, spot_map[c]["adv_wan"])
+            for c in bond_codes
+            if spot_map[c]["adv_wan"] > 0
+        ]
         bond_advs.sort(key=lambda x: -x[1])
         print("   债券 ETF 流动性 (修复后):")
         for c, adv in bond_advs[:5]:
@@ -666,7 +715,9 @@ def main() -> int:
     for f in daily_files:
         try:
             df = pd.read_parquet(f, columns=["etf_code"])
-            all_daily_codes.update(df["etf_code"].astype(str).str[:6].str.zfill(6).tolist())
+            all_daily_codes.update(
+                df["etf_code"].astype(str).str[:6].str.zfill(6).tolist()
+            )
         except Exception:
             continue
     ach_codes = set(ach_data["fund_code"].astype(str).str.zfill(6).tolist())
@@ -677,7 +728,7 @@ def main() -> int:
             if s:
                 daily_cache[code] = s
         if (i + 1) % 200 == 0:
-            print(f"   {i+1}/{len(target_codes)}")
+            print(f"   {i + 1}/{len(target_codes)}")
     print(f"   daily hist 命中: {len(daily_cache)} / {len(target_codes)}")
 
     # ── 分类 (V4 规则) ──
@@ -690,12 +741,16 @@ def main() -> int:
         name = name_map.get(c, c)
         is_etf = c in etf_codes
         cat = v4.classify_fund_v4(name, is_etf)
-        groups.setdefault(cat, []).append({
-            "code": c, "name": name, "ach_df": fund_ach,
-            "listing_date": date_map.get(c),
-            "is_etf": is_etf,
-            "daily_stats": daily_cache.get(c),
-        })
+        groups.setdefault(cat, []).append(
+            {
+                "code": c,
+                "name": name,
+                "ach_df": fund_ach,
+                "listing_date": date_map.get(c),
+                "is_etf": is_etf,
+                "daily_stats": daily_cache.get(c),
+            }
+        )
 
     print(f"   分类: {len(groups)} 个细分类别")
     print(f"   覆盖基金总数: {sum(len(v) for v in groups.values())}")
@@ -722,35 +777,46 @@ def main() -> int:
 
     # ── 输出 CSV/Parquet ──
     ts = datetime.now().strftime("%Y%m%d_%H%M")
-    df_out = pd.DataFrame([{
-        "code": r["code"], "name": r["name"],
-        "category": r["category"], "broad_category": r["broad_category"],
-        "is_etf": r["is_etf"], "category_rank": r["category_rank"],
-        "total_score": r["total_score"],
-        "v4_base_score": r.get("v4_base_score", r["total_score"]),
-        "v5_delta": r.get("v5_delta", 0),
-        "benchmark": r.get("benchmark", ""),
-        "dim_return": r["dim_scores"]["return"],
-        "dim_risk": r["dim_scores"]["risk"],
-        "dim_liquidity": r["dim_scores"]["liquidity"],
-        "dim_cost": r["dim_scores"]["cost"],
-        "dim_stability": r["dim_scores"]["stability"],
-        "dim_tracking": r["dim_scores"]["tracking"],
-        "weighted_return": r["weighted_return"],
-        "excess_return": r["excess_return"],
-        "trend_strength": r.get("trend_strength", 0),
-        "max_dd": r["max_dd"], "vol_ann": r["vol_ann"],
-        "calmar": r["calmar"], "n_daily": r["n_daily"],
-        "total_fee": r["total_fee"], "adv_wan": r["adv_wan"],
-        "confidence": r["confidence"],
-        "avg_rank_pct": r.get("avg_rank_pct", 50),
-        "rank_penalty": r.get("rank_penalty", 0),
-        "risk_penalty": r.get("risk_penalty", 0),
-        "new_fund_adj": r.get("new_fund_adj", 1.0),
-        "listing_date": r.get("listing_date", ""),
-        "reason": v4.generate_reason_str(r),
-        "tags": ",".join(r.get("tags", [])),
-    } for r in v5_results])
+    df_out = pd.DataFrame(
+        [
+            {
+                "code": r["code"],
+                "name": r["name"],
+                "category": r["category"],
+                "broad_category": r["broad_category"],
+                "is_etf": r["is_etf"],
+                "category_rank": r["category_rank"],
+                "total_score": r["total_score"],
+                "v4_base_score": r.get("v4_base_score", r["total_score"]),
+                "v5_delta": r.get("v5_delta", 0),
+                "benchmark": r.get("benchmark", ""),
+                "dim_return": r["dim_scores"]["return"],
+                "dim_risk": r["dim_scores"]["risk"],
+                "dim_liquidity": r["dim_scores"]["liquidity"],
+                "dim_cost": r["dim_scores"]["cost"],
+                "dim_stability": r["dim_scores"]["stability"],
+                "dim_tracking": r["dim_scores"]["tracking"],
+                "weighted_return": r["weighted_return"],
+                "excess_return": r["excess_return"],
+                "trend_strength": r.get("trend_strength", 0),
+                "max_dd": r["max_dd"],
+                "vol_ann": r["vol_ann"],
+                "calmar": r["calmar"],
+                "n_daily": r["n_daily"],
+                "total_fee": r["total_fee"],
+                "adv_wan": r["adv_wan"],
+                "confidence": r["confidence"],
+                "avg_rank_pct": r.get("avg_rank_pct", 50),
+                "rank_penalty": r.get("rank_penalty", 0),
+                "risk_penalty": r.get("risk_penalty", 0),
+                "new_fund_adj": r.get("new_fund_adj", 1.0),
+                "listing_date": r.get("listing_date", ""),
+                "reason": v4.generate_reason_str(r),
+                "tags": ",".join(r.get("tags", [])),
+            }
+            for r in v5_results
+        ]
+    )
 
     csv_path = os.path.join(OUTPUT_DIR, f"framework_eval_v5_{ts}.csv")
     parquet_path = os.path.join(OUTPUT_DIR, f"framework_eval_v5_{ts}.parquet")

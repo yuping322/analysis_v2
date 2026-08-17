@@ -23,20 +23,63 @@ logger = logging.getLogger(__name__)
 # 原从 evaluation.cli.config.ScoringConfig 懒加载，
 # 但 statistics/ 不应依赖 cli/。直接定义在此消除跨子包反向依赖。
 _SCORING_THRESHOLDS: dict[int, dict[str, float]] = {
-    1: {"ic": 0.03, "ir": 0.8, "ret": 0.15, "mono": 0.85, "turn": 0.60, "tau": 8, "sharpe": 1.0, "net_ir": 0.2, "cap": 3},
-    5: {"ic": 0.05, "ir": 1.0, "ret": 0.12, "mono": 0.85, "turn": 0.40, "tau": 10, "sharpe": 0.8, "net_ir": 0.3, "cap": 5},
-    10: {"ic": 0.05, "ir": 1.0, "ret": 0.10, "mono": 0.80, "turn": 0.30, "tau": 12, "sharpe": 0.8, "net_ir": 0.3, "cap": 5},
-    20: {"ic": 0.04, "ir": 0.8, "ret": 0.08, "mono": 0.75, "turn": 0.25, "tau": 15, "sharpe": 0.7, "net_ir": 0.3, "cap": 5},
+    1: {
+        "ic": 0.03,
+        "ir": 0.8,
+        "ret": 0.15,
+        "mono": 0.85,
+        "turn": 0.60,
+        "tau": 8,
+        "sharpe": 1.0,
+        "net_ir": 0.2,
+        "cap": 3,
+    },
+    5: {
+        "ic": 0.05,
+        "ir": 1.0,
+        "ret": 0.12,
+        "mono": 0.85,
+        "turn": 0.40,
+        "tau": 10,
+        "sharpe": 0.8,
+        "net_ir": 0.3,
+        "cap": 5,
+    },
+    10: {
+        "ic": 0.05,
+        "ir": 1.0,
+        "ret": 0.10,
+        "mono": 0.80,
+        "turn": 0.30,
+        "tau": 12,
+        "sharpe": 0.8,
+        "net_ir": 0.3,
+        "cap": 5,
+    },
+    20: {
+        "ic": 0.04,
+        "ir": 0.8,
+        "ret": 0.08,
+        "mono": 0.75,
+        "turn": 0.25,
+        "tau": 15,
+        "sharpe": 0.7,
+        "net_ir": 0.3,
+        "cap": 5,
+    },
 }
+
 
 def _ensure_thresholds() -> dict[int, dict[str, float]]:
     return _SCORING_THRESHOLDS
+
 
 def __getattr__(name: str) -> Any:
     if name == "DYNAMIC_THRESHOLDS":
         return _ensure_thresholds()
     msg = f"module {__name__!r} has no attribute {name!r}"
     raise AttributeError(msg)
+
 
 # IC 维度评分：|IC| -> 0-100 分段线性映射（P2-13 重校）。
 # 锚点基于 A 股日频截面因子的现实分布校准：|IC| 0.02（弱可用）->40，

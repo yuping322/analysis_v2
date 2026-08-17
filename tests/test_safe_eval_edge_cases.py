@@ -34,7 +34,7 @@ class TestExpressionEdgeCases:
         assert r.iloc[4] == 2.5, "Normal division should work"
 
     def test_sqrt_of_negative_clips_to_zero(self):
-        """平方根负数 → 0（safe_sqrt 将负值 clip 为 0 后开方）. """
+        """平方根负数 → 0（safe_sqrt 将负值 clip 为 0 后开方）."""
         from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
 
         dates = pd.date_range("2026-01-01", periods=3, freq="D")
@@ -80,8 +80,11 @@ class TestCapStratificationThroughExpression:
     def test_cap_stratification_internal_code(self):
         """验证 cap_stratification 模块分析函数存在且无 import 错误."""
         from analysis_v2.evaluation.statistics.cap_stratification import (
-            analyze_cap_stratification, load_market_cap_from_cache, bt_cap_split,
+            analyze_cap_stratification,
+            load_market_cap_from_cache,
+            bt_cap_split,
         )
+
         assert callable(analyze_cap_stratification)
         assert callable(load_market_cap_from_cache)
         assert callable(bt_cap_split)
@@ -89,6 +92,7 @@ class TestCapStratificationThroughExpression:
     def test_safe_eval_documented_in_comments(self):
         """确认 _safe_eval 的 inlining 注释存在."""
         import pathlib
+
         src = pathlib.Path(
             "analysis_v2/evaluation/statistics/cap_stratification.py"
         ).read_text()
@@ -107,9 +111,7 @@ class TestCapStratificationThroughExpression:
         )
         raw = {"close": panel, "volume": panel * 10}
 
-        r = evaluate_panel_expression(
-            "ts_skewness(close, 5)", panel, raw_columns=raw
-        )
+        r = evaluate_panel_expression("ts_skewness(close, 5)", panel, raw_columns=raw)
         assert not r.isna().all(), "ts_skewness should produce some non-NaN values"
 
     def test_ts_kurtosis_operator(self):
@@ -124,9 +126,7 @@ class TestCapStratificationThroughExpression:
         )
         raw = {"close": panel, "volume": panel * 10}
 
-        r = evaluate_panel_expression(
-            "ts_kurtosis(close, 5)", panel, raw_columns=raw
-        )
+        r = evaluate_panel_expression("ts_kurtosis(close, 5)", panel, raw_columns=raw)
         assert not r.isna().all(), "ts_kurtosis should produce some non-NaN values"
 
 
@@ -136,6 +136,7 @@ class TestPanelUtilsEdgeCases:
     def test_build_factor_panel_empty_dict_raises(self):
         """空 dict → ValueError."""
         from analysis_v2.core.panel import build_factor_panel
+
         with pytest.raises(ValueError):
             build_factor_panel({})
 

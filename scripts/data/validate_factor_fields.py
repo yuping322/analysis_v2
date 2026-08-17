@@ -37,72 +37,142 @@ FACTOR_CACHE_DIR = PROJECT_ROOT / "data_cache" / "factors"
 # 来源: analysis_v2/schemas/__init__.py → build_flatten_config()
 EXPECTED_RAW_FIELDS: dict[str, list[str]] = {
     "daily": [
-        "close", "pre_close", "change", "change_pct",
-        "open", "high", "low", "volume", "amount",
+        "close",
+        "pre_close",
+        "change",
+        "change_pct",
+        "open",
+        "high",
+        "low",
+        "volume",
+        "amount",
     ],
     "valuation": [
-        "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
-        "market_cap", "circulating_market_cap",
-        "dv_ratio", "dv_ttm", "turnover_ratio",
+        "pe_ratio",
+        "pb_ratio",
+        "ps_ratio",
+        "pcf_ratio",
+        "market_cap",
+        "circulating_market_cap",
+        "dv_ratio",
+        "dv_ttm",
+        "turnover_ratio",
     ],
     "money_flow": [
-        "net_inflow", "super_large_net_inflow", "large_net_inflow",
+        "net_inflow",
+        "super_large_net_inflow",
+        "large_net_inflow",
     ],
     "finance_indicators": [
-        "roe", "roa", "gross_profit_margin", "net_profit_margin",
-        "debt_to_asset", "current_ratio", "quick_ratio",
-        "eps", "eps_weighted", "eps_adjusted", "eps_deducted",
-        "eps_kc", "eps_diluted", "eps_yoy", "bps",
-        "revenue", "net_profit",
-        "operating_revenue_yoy", "net_profit_yoy",
-        "net_profit_cut", "net_profit_cut_yoy",
-        "operating_profit_yoy", "ebit", "ebitda",
+        "roe",
+        "roa",
+        "gross_profit_margin",
+        "net_profit_margin",
+        "debt_to_asset",
+        "current_ratio",
+        "quick_ratio",
+        "eps",
+        "eps_weighted",
+        "eps_adjusted",
+        "eps_deducted",
+        "eps_kc",
+        "eps_diluted",
+        "eps_yoy",
+        "bps",
+        "revenue",
+        "net_profit",
+        "operating_revenue_yoy",
+        "net_profit_yoy",
+        "net_profit_cut",
+        "net_profit_cut_yoy",
+        "operating_profit_yoy",
+        "ebit",
+        "ebitda",
     ],
     "shareholder": [
-        "num_shareholders", "num_shareholders_change", "num_shareholders_change_pct",
+        "num_shareholders",
+        "num_shareholders_change",
+        "num_shareholders_change_pct",
     ],
     "analyst_forecast": [
-        "eps_mean", "num_analysts",
+        "eps_mean",
+        "num_analysts",
     ],
     "restricted_release": [
-        "release_shares", "release_ratio", "release_market_value",
+        "release_shares",
+        "release_ratio",
+        "release_market_value",
     ],
     "performance_forecast": [
-        "net_profit_lower", "net_profit_upper",
-        "change_ratio_lower", "change_ratio_upper",
+        "net_profit_lower",
+        "net_profit_upper",
+        "change_ratio_lower",
+        "change_ratio_upper",
     ],
     "audit_opinion": [
         "opinion_type",
     ],
     "industry": [
-        "industry", "industry_code",
+        "industry",
+        "industry_code",
     ],
     "north_holdings": [
-        "hold_shares", "hold_ratio", "hold_amount",
+        "hold_shares",
+        "hold_ratio",
+        "hold_amount",
     ],
     "financial_income": [
-        "operating_revenue", "total_revenue", "operating_profit",
-        "net_profit", "total_profit", "income_tax_expense",
-        "net_profit_parent", "adjusted_net_profit",
-        "operating_cost", "sale_expense", "admin_expense",
-        "financial_expense", "eps", "diluted_eps",
-        "interest_expense", "interest_income",
-        "non_operating_income", "non_operating_expense",
-        "fair_value_change_income", "invest_income",
+        "operating_revenue",
+        "total_revenue",
+        "operating_profit",
+        "net_profit",
+        "total_profit",
+        "income_tax_expense",
+        "net_profit_parent",
+        "adjusted_net_profit",
+        "operating_cost",
+        "sale_expense",
+        "admin_expense",
+        "financial_expense",
+        "eps",
+        "diluted_eps",
+        "interest_expense",
+        "interest_income",
+        "non_operating_income",
+        "non_operating_expense",
+        "fair_value_change_income",
+        "invest_income",
         "asset_impairment_loss",
     ],
     "financial_balance": [
-        "total_assets", "current_assets", "cash_equivalents",
-        "notes_receivable", "accounts_receivable", "inventory",
-        "fixed_assets", "total_liabilities", "current_liabilities",
-        "short_term_loan", "equity_parent", "total_shares",
-        "capital_reserve", "surplus_reserve", "undistributed_profit",
-        "long_term_debt", "bonds_payable",
+        "total_assets",
+        "current_assets",
+        "cash_equivalents",
+        "notes_receivable",
+        "accounts_receivable",
+        "inventory",
+        "fixed_assets",
+        "total_liabilities",
+        "current_liabilities",
+        "short_term_loan",
+        "equity_parent",
+        "total_shares",
+        "capital_reserve",
+        "surplus_reserve",
+        "undistributed_profit",
+        "long_term_debt",
+        "bonds_payable",
     ],
     "financial_cashflow": [
-        "operating_cf", "investing_cf", "financing_cf",
-        "net_increase_cash", "goods_service_cash", "employee_cash",
-        "tax_cash", "free_cash_flow", "capex",
+        "operating_cf",
+        "investing_cf",
+        "financing_cf",
+        "net_increase_cash",
+        "goods_service_cash",
+        "employee_cash",
+        "tax_cash",
+        "free_cash_flow",
+        "capex",
         "depreciation_amortization",
     ],
 }
@@ -123,6 +193,7 @@ RAW_SOURCE_PREFIXES: dict[str, str] = {
     "raw_financial_": "financial",  # financial_{table}_{field}
 }
 
+
 # pipeline era 定义（基于文件名集合）
 def classify_era(files: list[str]) -> str:
     """根据目录中 parquet 文件名判断 pipeline era"""
@@ -142,6 +213,7 @@ def classify_era(files: list[str]) -> str:
 # ═══════════════════════════════════════════════════════════════
 # 数据结构
 # ═══════════════════════════════════════════════════════════════
+
 
 @dataclass
 class ColumnCheck:
@@ -203,6 +275,7 @@ class Report:
 # 文件发现
 # ═══════════════════════════════════════════════════════════════
 
+
 def discover_files(base_dir: Path) -> list[dict]:
     """遍历 data_cache/factors/，返回所有 parquet 文件元信息"""
     files = []
@@ -210,7 +283,7 @@ def discover_files(base_dir: Path) -> list[dict]:
         print(f"FATAL: {base_dir} 不存在", file=sys.stderr)
         return files
 
-    for root, dirs, entries in os.walk(base_dir):
+    for root, _dirs, entries in os.walk(base_dir):
         rel = os.path.relpath(root, base_dir)
         if rel == ".":
             continue
@@ -221,19 +294,22 @@ def discover_files(base_dir: Path) -> list[dict]:
         for entry in entries:
             if not entry.endswith(".parquet"):
                 continue
-            files.append({
-                "filepath": os.path.join(root, entry),
-                "year": year,
-                "date": date_str,
-                "filename": entry,
-                "filetype": entry.replace(".parquet", ""),
-            })
+            files.append(
+                {
+                    "filepath": os.path.join(root, entry),
+                    "year": year,
+                    "date": date_str,
+                    "filename": entry,
+                    "filetype": entry.replace(".parquet", ""),
+                }
+            )
     return files
 
 
 # ═══════════════════════════════════════════════════════════════
 # 单文件校验
 # ═══════════════════════════════════════════════════════════════
+
 
 def parse_raw_field_name(col: str) -> tuple[str | None, str | None]:
     """解析 raw_ 列名 → (source, field)
@@ -245,7 +321,7 @@ def parse_raw_field_name(col: str) -> tuple[str | None, str | None]:
     """
     for prefix, source in RAW_SOURCE_PREFIXES.items():
         if col.startswith(prefix):
-            rest = col[len(prefix):]
+            rest = col[len(prefix) :]
             if source == "financial":
                 # raw_financial_{table}_{field}
                 parts = rest.split("_", 1)
@@ -268,8 +344,11 @@ def check_file(filepath: str, era: str) -> FileCheckResult:
     ftype = fname.replace(".parquet", "")
 
     result = FileCheckResult(
-        filepath=fp, date=date_str, year=year,
-        filetype=ftype, era=era,
+        filepath=fp,
+        date=date_str,
+        year=year,
+        filetype=ftype,
+        era=era,
     )
 
     try:
@@ -321,9 +400,13 @@ def check_file(filepath: str, era: str) -> FileCheckResult:
                     if field not in expected and "_" in field:
                         # 对于 financial，field 是 {table}_{field}
                         # 检查 field 是否以任何预期 field 结尾
-                        if not any(field.endswith(f) or field.startswith(f) for f in expected):
+                        if not any(
+                            field.endswith(f) or field.startswith(f) for f in expected
+                        ):
                             if source == "financial":
-                                check_field = field.split("_", 1)[1] if "_" in field else field
+                                check_field = (
+                                    field.split("_", 1)[1] if "_" in field else field
+                                )
                                 if check_field not in expected:
                                     result.raw_field_issues.append(
                                         f"UNEXPECTED_RAW_FIELD: {col} (source={source}, "
@@ -364,26 +447,38 @@ def check_file(filepath: str, era: str) -> FileCheckResult:
                     # 常数列
                     cc.is_normalized = None
                     cc.normalization_note = f"CONSTANT: all={mean:.4f}"
-                elif all(v in (0, 1) for v in (min_v, max_v)) and max_v == 1 and min_v == 0:
+                elif (
+                    all(v in (0, 1) for v in (min_v, max_v))
+                    and max_v == 1
+                    and min_v == 0
+                ):
                     # 哑变量 (0/1)
                     cc.is_normalized = False
                     cc.normalization_note = "DUMMY(0/1)"
                 elif -0.5 < mean < 0.5 and 0.5 < std < 3.0:
                     # 很可能是 z-score 归一化
                     cc.is_normalized = True
-                    cc.normalization_note = f"ZSCORE_LIKE: mean={mean:.4f}, std={std:.4f}"
+                    cc.normalization_note = (
+                        f"ZSCORE_LIKE: mean={mean:.4f}, std={std:.4f}"
+                    )
                 elif 0 < min_v and max_v <= 1:
                     # 可能是 rank 归一化 (0, 1]
                     cc.is_normalized = True
-                    cc.normalization_note = f"RANK_LIKE: range=({min_v:.4f}, {max_v:.4f}]"
+                    cc.normalization_note = (
+                        f"RANK_LIKE: range=({min_v:.4f}, {max_v:.4f}]"
+                    )
                 elif abs(mean) > 100 and std > 10:
                     # 量级很大的值，肯定未归一化
                     cc.is_normalized = False
-                    cc.normalization_note = f"RAW_MAGNITUDE: mean={mean:.2f}, std={std:.2f}"
+                    cc.normalization_note = (
+                        f"RAW_MAGNITUDE: mean={mean:.2f}, std={std:.2f}"
+                    )
                 elif abs(mean) > 1 and std > 1:
                     # 量级不像是 z-score，可能是 raw ratio 或 price
                     cc.is_normalized = False
-                    cc.normalization_note = f"NOT_NORMALIZED: mean={mean:.4f}, std={std:.4f}"
+                    cc.normalization_note = (
+                        f"NOT_NORMALIZED: mean={mean:.4f}, std={std:.4f}"
+                    )
                 else:
                     # 不确定
                     cc.is_normalized = None
@@ -407,6 +502,7 @@ def check_file(filepath: str, era: str) -> FileCheckResult:
 # 跨日期一致性检查
 # ═══════════════════════════════════════════════════════════════
 
+
 def check_cross_date_consistency(
     files_by_key: dict,
     all_results: list[FileCheckResult],
@@ -423,7 +519,7 @@ def check_cross_date_consistency(
             continue
         # 找列集合完全一致的日期
         col_sets = [(r.date, {c.name for c in r.columns}) for r in rs]
-        ref_date, ref_set = col_sets[0]
+        _ref_date, ref_set = col_sets[0]
         added: set[str] = set()
         removed: set[str] = set()
         issue_dates: list[str] = []
@@ -434,7 +530,9 @@ def check_cross_date_consistency(
                 removed |= ref_set - cols
 
         result = CrossDateCheck(
-            year=year, era=era, filetype=ftype,
+            year=year,
+            era=era,
+            filetype=ftype,
             n_dates=len(rs),
             stable=len(issue_dates) == 0,
             added_cols=added,
@@ -450,6 +548,7 @@ def check_cross_date_consistency(
 # ═══════════════════════════════════════════════════════════════
 # 报告生成
 # ═══════════════════════════════════════════════════════════════
+
 
 def normalize_val(v):
     """Make value JSON-serializable"""
@@ -472,7 +571,9 @@ def generate_report(
     readable = sum(1 for r in file_results if r.readable)
     unreadable = total - readable
     has_issues = sum(
-        1 for r in file_results if not r.readable
+        1
+        for r in file_results
+        if not r.readable
         or not r.required_cols_ok
         or r.dtype_issues
         or r.raw_field_issues
@@ -480,8 +581,10 @@ def generate_report(
         or r.other_issues
     )
     total_issues = sum(
-        len(r.required_cols_issues) + len(r.dtype_issues)
-        + len(r.raw_field_issues) + len(r.normalization_issues)
+        len(r.required_cols_issues)
+        + len(r.dtype_issues)
+        + len(r.raw_field_issues)
+        + len(r.normalization_issues)
         + len(r.other_issues)
         for r in file_results
     )
@@ -518,7 +621,9 @@ def generate_report(
             norm_counts["raw_cols"] += raw_count
 
     # era 汇总
-    era_counts: dict[str, dict] = defaultdict(lambda: {"files": 0, "dates": set(), "years": set()})
+    era_counts: dict[str, dict] = defaultdict(
+        lambda: {"files": 0, "dates": set(), "years": set()}
+    )
     for r in file_results:
         era_counts[r.era]["files"] += 1
         era_counts[r.era]["dates"].add(r.date)
@@ -566,15 +671,17 @@ def print_terminal_report(report: Report):
     print(f"  列不稳定的分组:   {s['cross_date_unstable']}")
 
     print("\n🔄 Pipeline Era 分布")
-    for era, info in sorted(s['era_summary'].items()):
-        print(f"  {era:15s}: {info['files']:4d} 文件, {info['dates']:3d} 日期, years={info['years']}")
+    for era, info in sorted(s["era_summary"].items()):
+        print(
+            f"  {era:15s}: {info['files']:4d} 文件, {info['dates']:3d} 日期, years={info['years']}"
+        )
 
     print("\n⚠️  问题类型统计")
-    for issue_type, count in sorted(s['issue_counts'].items()):
+    for issue_type, count in sorted(s["issue_counts"].items()):
         print(f"  {issue_type:35s}: {count:4d}")
 
     print("\n📐 归一化统计 (非 raw 列)")
-    nc = s['norm_counts']
+    nc = s["norm_counts"]
     print(f"  raw 列:           {nc.get('raw_cols', 0):6d}")
     print(f"  已归一化:         {nc.get('normalized_ok', 0):6d}")
     print(f"  未归一化:         {nc.get('not_normalized', 0):6d}")
@@ -645,9 +752,13 @@ def print_terminal_report(report: Report):
             print(f"  {r.year}/{r.era}/{r.filetype}: {r.n_dates} 日期")
             print(f"    列不稳定的日期数: {len(r.issue_dates)}")
             if r.added_cols:
-                print(f"    新增列 ({(len(r.added_cols))}): {sorted(r.added_cols)[:10]}")
+                print(
+                    f"    新增列 ({(len(r.added_cols))}): {sorted(r.added_cols)[:10]}"
+                )
             if r.removed_cols:
-                print(f"    消失列 ({(len(r.removed_cols))}): {sorted(r.removed_cols)[:10]}")
+                print(
+                    f"    消失列 ({(len(r.removed_cols))}): {sorted(r.removed_cols)[:10]}"
+                )
 
     print("\n" + "=" * 70)
 
@@ -665,13 +776,21 @@ def save_json_report(report: Report, output_path: str):
         entry = asdict(r)
         entry["filepath"] = str(entry["filepath"])
         # 只保留有问题的文件
-        if (not r.readable or not r.required_cols_ok or r.dtype_issues
-                or r.raw_field_issues or r.normalization_issues or r.other_issues):
+        if (
+            not r.readable
+            or not r.required_cols_ok
+            or r.dtype_issues
+            or r.raw_field_issues
+            or r.normalization_issues
+            or r.other_issues
+        ):
             # 清理 columns 只保留异常列
             bad_cols = []
             for cc in r.columns:
                 cc_d = asdict(cc)
-                if (not cc.is_raw and cc.is_normalized is False) or cc.normalization_note:
+                if (
+                    not cc.is_raw and cc.is_normalized is False
+                ) or cc.normalization_note:
                     bad_cols.append(cc_d)
             entry["columns"] = bad_cols
             data["file_results"].append(entry)
@@ -692,14 +811,17 @@ def save_json_report(report: Report, output_path: str):
 # 主程序
 # ═══════════════════════════════════════════════════════════════
 
+
 def main():
     parser = argparse.ArgumentParser(description="因子数据全面扫描检查")
     parser.add_argument(
-        "--report", default=str(PROJECT_ROOT / "output" / "factor_validation_report.json"),
+        "--report",
+        default=str(PROJECT_ROOT / "output" / "factor_validation_report.json"),
         help="JSON 报告输出路径",
     )
     parser.add_argument(
-        "--skip-cross-date", action="store_true",
+        "--skip-cross-date",
+        action="store_true",
         help="跳过跨日期一致性检查（文件多时较慢）",
     )
     args = parser.parse_args()
@@ -732,7 +854,9 @@ def main():
         dir_key = f"{fmeta['year']}/{fmeta['date']}"
         era = classify_era(by_dir.get(dir_key, []))
         if (i + 1) % 50 == 0 or i == 0 or i == n - 1:
-            print(f"  [{i+1}/{n}] {fmeta['year']}/{fmeta['date']}/{fmeta['filename']} (era={era})")
+            print(
+                f"  [{i + 1}/{n}] {fmeta['year']}/{fmeta['date']}/{fmeta['filename']} (era={era})"
+            )
         result = check_file(fmeta["filepath"], era)
         file_results.append(result)
 

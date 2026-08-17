@@ -103,9 +103,8 @@ class NewsSentimentFactor(FactorBase):
         roll_mean = daily.rolling(window=20, min_periods=5).mean()
         roll_std = daily.rolling(window=20, min_periods=5).std().replace(0, np.nan)
         zscore = (daily - roll_mean) / roll_std
-        zscore = zscore.fillna(0.0)
+        return zscore.fillna(0.0)
 
-        return zscore
 
 
 @FactorRegistry.register("news_sentiment_raw", aliases=["NEWS_SENTIMENT_RAW"])
@@ -172,5 +171,4 @@ class NewsSentimentRawFactor(FactorBase):
         symbol_news["sentiment_score"] = symbol_news["title"].apply(_score)
         dates = pd.to_datetime(symbol_news["pub_date"]).dt.normalize()
         daily = symbol_news.groupby(dates)["sentiment_score"].mean()
-        daily = daily.sort_index()
-        return daily
+        return daily.sort_index()

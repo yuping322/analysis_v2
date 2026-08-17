@@ -303,10 +303,13 @@ class Rank1mFactor(FactorBase):
         return result
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        raise NotImplementedError(
+        msg = (
             "Rank1M 需要横截面排名，单只股票无法计算。"
             " 请使用 compute_batch(symbols=[...]) 获取全市场横截面排名。"
             " 公式: 1 − cross_sectional_percentile_rank(close/close.shift(20) − 1)"
+        )
+        raise NotImplementedError(
+            msg
         )
 
 

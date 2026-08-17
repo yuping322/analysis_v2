@@ -101,7 +101,9 @@ def run_assessment(
     if verbose:
         logger.info("\n[Step 1/5] 因子可用性检查...")
     availability = summarize_availability(
-        dims, start_date=start_date, end_date=end_date,
+        dims,
+        start_date=start_date,
+        end_date=end_date,
     )
     results["availability"] = {}
     for dim, info in availability.items():
@@ -124,7 +126,9 @@ def run_assessment(
     if verbose:
         logger.info("\n[Step 2/5] 加载因子面板...")
     dim_factors = load_dimensions(
-        dims, start_date=start_date, end_date=end_date,
+        dims,
+        start_date=start_date,
+        end_date=end_date,
     )
     if verbose:
         n_panels = sum(len(p) for p in dim_factors.values())
@@ -141,24 +145,33 @@ def run_assessment(
             "n_high_nan": len(dq.get("high_nan_factors", [])),
         }
         if verbose:
-            logger.info("  质量: %d天 × %d股票, %d/%d高NaN因子",
-                        dq.get("n_total_dates", 0),
-                        dq.get("n_symbols_cross_section", 0),
-                        len(dq.get("high_nan_factors", [])),
-                        dq.get("n_total_factors", 0))
+            logger.info(
+                "  质量: %d天 × %d股票, %d/%d高NaN因子",
+                dq.get("n_total_dates", 0),
+                dq.get("n_symbols_cross_section", 0),
+                len(dq.get("high_nan_factors", [])),
+                dq.get("n_total_factors", 0),
+            )
 
     # ── Step 2.5: 加载收益率 + 前向填充 ──
     ret_panel_raw = load_daily_returns(
-        start_date=start_date, end_date=end_date,
+        start_date=start_date,
+        end_date=end_date,
     )
     if isinstance(ret_panel_raw, pd.DataFrame) and not ret_panel_raw.empty:
         ret_dates = pd.DatetimeIndex(sorted(ret_panel_raw.index))
-        logger.info("  收益率数据: %d 个交易日 (%s → %s)",
-                    len(ret_dates), ret_dates[0].date(), ret_dates[-1].date())
+        logger.info(
+            "  收益率数据: %d 个交易日 (%s → %s)",
+            len(ret_dates),
+            ret_dates[0].date(),
+            ret_dates[-1].date(),
+        )
 
         # 前向填充因子面板以覆盖完整收益率序列
         dim_factors = forward_fill_factor_panels(
-            dim_factors, ret_dates, max_gap_days=5,
+            dim_factors,
+            ret_dates,
+            max_gap_days=5,
         )
         ret_panel = ret_panel_raw
     else:
@@ -182,8 +195,7 @@ def run_assessment(
 
     metric_unit = "%/d (long-short)" if ret_panel is not None else "sigma (z-score)"
     if verbose:
-        logger.info("  维度面板: %d天 × %d维度 [%s]",
-                    *dim_alpha.shape, metric_unit)
+        logger.info("  维度面板: %d天 × %d维度 [%s]", *dim_alpha.shape, metric_unit)
         for d in dim_alpha.columns:
             logger.info("    %-18s mean=%+.4f%%/d", d, dim_alpha[d].mean())
 
@@ -222,12 +234,22 @@ def run_assessment(
         if verbose:
             n_fdr = sum(1 for v in results["significance"].values() if v["fdr_sig"])
             n_nom = sum(1 for v in results["significance"].values() if v["nom_sig"])
-            logger.info("  FDR显著: %d/%d | Nominal显著: %d/%d",
-                        n_fdr, len(sig_df), n_nom, len(sig_df))
+            logger.info(
+                "  FDR显著: %d/%d | Nominal显著: %d/%d",
+                n_fdr,
+                len(sig_df),
+                n_nom,
+                len(sig_df),
+            )
             for d, v in results["significance"].items():
                 sig_mark = "✅" if v["fdr_sig"] else ("●" if v["nom_sig"] else " ")
-                logger.info("    %-18s mean=%+.4f%%/d t=%+.3f  %s",
-                            d, v["mean_pct"], v["t"], sig_mark)
+                logger.info(
+                    "    %-18s mean=%+.4f%%/d t=%+.3f  %s",
+                    d,
+                    v["mean_pct"],
+                    v["t"],
+                    sig_mark,
+                )
 
     if verbose:
         logger.info("  done in %.1fs", time.time() - t0)
@@ -236,9 +258,7 @@ def run_assessment(
     t0 = time.time()
     if verbose:
         logger.info("\n[Step 4b/5] 市场状态快照...")
-    market_state = _analyze_market_state(
-        dim_alpha, results.get("significance", {})
-    )
+    market_state = _analyze_market_state(dim_alpha, results.get("significance", {}))
     results["market_state"] = market_state
     if verbose:
         logger.info("  %s", market_state.get("summary", ""))
@@ -247,13 +267,19 @@ def run_assessment(
     if verbose:
         logger.info("\n[Step 5/5] 生成输出文件...")
     report_md = _build_markdown_report(
-        results, dim_alpha, sig_df, preset_name, start_date, end_date,
+        results,
+        dim_alpha,
+        sig_df,
+        preset_name,
+        start_date,
+        end_date,
     )
     report_path = out_dir / "report.md"
     report_path.write_text(report_md)
 
     # result.json
     import json
+
     res_out = {k: v for k, v in results.items() if k != "_raw"}
     res_out["output_dir"] = str(out_dir)
     res_out["elapsed_seconds"] = round(time.time() - t_start, 1)
@@ -263,6 +289,7 @@ def run_assessment(
     # manifest.json
     import uuid
     from datetime import datetime
+
     manifest = {
         "command": "market_assessment",
         "params": {
@@ -392,7 +419,9 @@ def _analyze_market_state(
         state = "broad_weakness"
     else:
         # Dominant dimension
-        ranked = sorted(dim_alpha.columns, key=lambda d: float(latest.get(d, 0)), reverse=True)
+        ranked = sorted(
+            dim_alpha.columns, key=lambda d: float(latest.get(d, 0)), reverse=True
+        )
         top = ranked[0] if ranked else ""
         top_val = float(latest.get(top, 0))
         second_val = float(latest.get(ranked[1], 0)) if len(ranked) > 1 else 0
@@ -431,7 +460,7 @@ def _build_markdown_report(
         "",
         "## 1. 核心维度收益（全期均值，long-short portfolio return %/d）",
         "",
-        '| 维度 | 均值(%/d) | t值 | p值 | FDR显著 | Nominal显著 | 因子可用 |',
+        "| 维度 | 均值(%/d) | t值 | p值 | FDR显著 | Nominal显著 | 因子可用 |",
         "|------|:--------:|:---:|:---:|:-------:|:----------:|:-------:|",
     ]
 
@@ -446,13 +475,15 @@ def _build_markdown_report(
         )
 
     # 维度可用性
-    lines.extend([
-        "",
-        "## 2. 因子可用性",
-        "",
-        "| 维度 | 可用/需求 | 缺失因子 |",
-        "|------|:---------:|----------|",
-    ])
+    lines.extend(
+        [
+            "",
+            "## 2. 因子可用性",
+            "",
+            "| 维度 | 可用/需求 | 缺失因子 |",
+            "|------|:---------:|----------|",
+        ]
+    )
     for dim, info in sorted(results.get("availability", {}).items()):
         missing = info.get("missing_factors", [])
         missing_str = ", ".join(missing[:5])
@@ -464,25 +495,29 @@ def _build_markdown_report(
 
     # 数据质量
     dq = results.get("data_quality", {})
-    lines.extend([
-        "",
-        "## 3. 数据质量",
-        "",
-        "| 指标 | 值 |",
-        "|------|:--:|",
-        f"| 因子面板总日期数 | {dq.get('n_total_dates', '?')} |",
-        f"| 因子面板总数 | {dq.get('n_total_factors', '?')} |",
-        f"| 截面股票数 | {dq.get('n_symbols_cross_section', '?')} |",
-        f"| 高NaN因子数(>50%%) | {dq.get('n_high_nan', '?')} |",
-        f"| 总交易日数 | {len(dim_alpha)} |",
-    ])
+    lines.extend(
+        [
+            "",
+            "## 3. 数据质量",
+            "",
+            "| 指标 | 值 |",
+            "|------|:--:|",
+            f"| 因子面板总日期数 | {dq.get('n_total_dates', '?')} |",
+            f"| 因子面板总数 | {dq.get('n_total_factors', '?')} |",
+            f"| 截面股票数 | {dq.get('n_symbols_cross_section', '?')} |",
+            f"| 高NaN因子数(>50%%) | {dq.get('n_high_nan', '?')} |",
+            f"| 总交易日数 | {len(dim_alpha)} |",
+        ]
+    )
 
     # 各维度覆盖度
-    lines.extend([
-        "",
-        "| 维度 | 有效天数 | 覆盖度 | 均值(%/d) | 趋势(5d) |",
-        "|------|:-------:|:-----:|:---------:|:--------:|",
-    ])
+    lines.extend(
+        [
+            "",
+            "| 维度 | 有效天数 | 覆盖度 | 均值(%/d) | 趋势(5d) |",
+            "|------|:-------:|:-----:|:---------:|:--------:|",
+        ]
+    )
     for d in dim_alpha.columns:
         valid_dates = int(dim_alpha[d].notna().sum())
         coverage = valid_dates / max(len(dim_alpha), 1) * 100
@@ -496,13 +531,15 @@ def _build_markdown_report(
 
     # 近期日收益
     n_show = min(len(dim_alpha), 20)
-    lines.extend([
-        "",
-        f"## 4. 最近{n_show}日维度收益 (%/d)",
-        "",
-        "| 日期 | " + " | ".join(dim_alpha.columns) + " |",
-        "| " + "|".join([":---"] * (len(dim_alpha.columns) + 1)) + " |",
-    ])
+    lines.extend(
+        [
+            "",
+            f"## 4. 最近{n_show}日维度收益 (%/d)",
+            "",
+            "| 日期 | " + " | ".join(dim_alpha.columns) + " |",
+            "| " + "|".join([":---"] * (len(dim_alpha.columns) + 1)) + " |",
+        ]
+    )
     tail = dim_alpha.tail(n_show)
     for dt in tail.index:
         vals = [
@@ -522,17 +559,19 @@ def _build_markdown_report(
     # 市场状态
     ms_summary = ms.get("summary", "数据不足")
     dims_state = ms.get("dimensions", {})
-    lines.extend([
-        "",
-        "## 6. 当前市场状态",
-        "",
-        f"- **最近日期**: {ms.get('latest_date', '?')}",
-        f"- **状态**: {ms.get('state', '?')}",
-        f"- **判断**: {ms_summary}",
-        "",
-        "| 维度 | 当日(%/d) | 60日百分位 | 趋势(5d) | 状态 |",
-        "|------|:--------:|:---------:|:--------:|:----:|",
-    ])
+    lines.extend(
+        [
+            "",
+            "## 6. 当前市场状态",
+            "",
+            f"- **最近日期**: {ms.get('latest_date', '?')}",
+            f"- **状态**: {ms.get('state', '?')}",
+            f"- **判断**: {ms_summary}",
+            "",
+            "| 维度 | 当日(%/d) | 60日百分位 | 趋势(5d) | 状态 |",
+            "|------|:--------:|:---------:|:--------:|:----:|",
+        ]
+    )
     for d in dim_alpha.columns:
         ds = dims_state.get(d, {})
         val = ds.get("current", 0)
@@ -545,15 +584,15 @@ def _build_markdown_report(
             icon = "❄️"
         else:
             icon = "—"
-        lines.append(
-            f"| {d} | {val:+.4f} | {pct:.0%} | {tr:+.4f} | {st} {icon} |"
-        )
+        lines.append(f"| {d} | {val:+.4f} | {pct:.0%} | {tr:+.4f} | {st} {icon} |")
 
-    lines.extend([
-        "",
-        "---",
-        f"> 报告版本: v1 | 引擎: {preset_name} | 流水线: factor_loader → dim_metrics → market_assessment",
-    ])
+    lines.extend(
+        [
+            "",
+            "---",
+            f"> 报告版本: v1 | 引擎: {preset_name} | 流水线: factor_loader → dim_metrics → market_assessment",
+        ]
+    )
 
     return "\n".join(lines)
 

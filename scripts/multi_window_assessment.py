@@ -59,7 +59,8 @@ def find_latest_assessment() -> tuple[Path, pd.DataFrame, dict, pd.DataFrame]:
             logger.info("Found latest assessment: %s (%d dates)", d.name, len(alpha))
             return d, alpha, result, sig
 
-    raise FileNotFoundError("No assessment with dim_daily_alpha.csv found")
+    msg = "No assessment with dim_daily_alpha.csv found"
+    raise FileNotFoundError(msg)
 
 
 def compute_window_stats(alpha: pd.DataFrame, start: str, end: str, label: str) -> dict:
@@ -70,7 +71,12 @@ def compute_window_stats(alpha: pd.DataFrame, start: str, end: str, label: str) 
     if window.empty:
         return {"label": label, "n_days": 0, "error": "no data"}
 
-    stats_dict: dict = {"label": label, "n_days": len(window), "start": start, "end": end}
+    stats_dict: dict = {
+        "label": label,
+        "n_days": len(window),
+        "start": start,
+        "end": end,
+    }
 
     for dim in alpha.columns:
         col = window[dim].dropna()
@@ -183,7 +189,8 @@ def build_multi_window_report(
             continue
 
         dims_line = " | ".join(
-            format_num(ws.get(d, {}).get("mean")) for d in ["Defense", "Alpha", "SMB", "Theme"]
+            format_num(ws.get(d, {}).get("mean"))
+            for d in ["Defense", "Alpha", "SMB", "Theme"]
         )
         state = infer_market_state(ws)
         lines.append(f"| {w['label']} | {ws['n_days']} | {dims_line} | {state} |")
@@ -196,7 +203,9 @@ def build_multi_window_report(
     ]
     for ws in all_win:
         if ws.get("n_days", 0) < 5:
-            lines.append(f"- **{ws['label']}** ({ws['n_days']}d): 样本不足, 不做 t-test")
+            lines.append(
+                f"- **{ws['label']}** ({ws['n_days']}d): 样本不足, 不做 t-test"
+            )
             continue
         sig_items = []
         for dim in ["Defense", "Alpha", "SMB", "Theme"]:
@@ -237,7 +246,9 @@ def build_multi_window_report(
         mm = mtd[dim].dropna().mean()
         fm = alpha_v[dim].dropna().mean()
 
-        vals = [v for v in [d3m, wm, mm, fm] if not (isinstance(v, float) and np.isnan(v))]
+        vals = [
+            v for v in [d3m, wm, mm, fm] if not (isinstance(v, float) and np.isnan(v))
+        ]
         if len(vals) >= 3:
             if vals[0] > vals[-1] * 1.15:
                 trend = "↑ 加速上行"
@@ -338,7 +349,9 @@ def build_multi_window_report(
             else:
                 t_str = f", t={format_num(ds.get('t'), '+.3f')}"
                 p_str = f", p={format_num(ds.get('p'), '.4f')}"
-                lines.append(f"- {dim}: {format_num(mn)}%/天 (n={ds['n']}{t_str}{p_str})")
+                lines.append(
+                    f"- {dim}: {format_num(mn)}%/天 (n={ds['n']}{t_str}{p_str})"
+                )
         lines.append("")
 
     # 6. 原始日收益表 (最近 20 个交易日)

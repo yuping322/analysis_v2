@@ -18,9 +18,11 @@ class ETFStrategyRegistry:
         if not isinstance(strategy_class, type) or not issubclass(
             strategy_class, BaseETFStrategy
         ):
-            raise TypeError("ETF registry accepts BaseETFStrategy subclasses")
+            msg = "ETF registry accepts BaseETFStrategy subclasses"
+            raise TypeError(msg)
         if not strategy_class.name:
-            raise ValueError("ETF strategy class must define a non-empty name")
+            msg = "ETF strategy class must define a non-empty name"
+            raise ValueError(msg)
         existing = self._classes.get(strategy_class.name)
         if existing is not None and existing is not strategy_class:
             raise ValueError(f"duplicate ETF strategy name: {strategy_class.name}")

@@ -1,5 +1,6 @@
 """补丁: 用正确的 train-test 配对重算预测能力"""
-with open('scripts/validate_8factor_framework.py') as f:
+
+with open("scripts/validate_8factor_framework.py") as f:
     src = f.read()
 
 old = """            # 计算每个维度在 train 期的 z-score 排名, 对 test 期 rotation 收益做 spearman
@@ -29,7 +30,7 @@ new = """            # 正确做法: 训练期各维度的 z 均值(截面信号
 
 if old in src:
     src = src.replace(old, new)
-    with open('scripts/validate_8factor_framework.py', 'w') as f:
+    with open("scripts/validate_8factor_framework.py", "w") as f:
         f.write(src)
     print("✓ 补丁已应用")
 else:

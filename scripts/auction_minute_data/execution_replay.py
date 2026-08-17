@@ -1,4 +1,5 @@
 """D3：真实竞价价与日线 open 代理的执行误差重放。"""
+
 from __future__ import annotations
 
 import argparse
@@ -43,8 +44,8 @@ def build_replay(auction: pd.DataFrame, daily: pd.DataFrame) -> pd.DataFrame:
     if "limit_up" in result:
         result["limit_up"] = pd.to_numeric(result["limit_up"], errors="coerce")
         result["auction_at_limit_up"] = (
-            (result["auction_price"] - result["limit_up"]).abs() <= 1e-6
-        )
+            result["auction_price"] - result["limit_up"]
+        ).abs() <= 1e-6
     return result.dropna(subset=["actual_return", "proxy_return"])
 
 
@@ -64,7 +65,9 @@ def summarize_replay(replay: pd.DataFrame) -> dict[str, Any]:
         "p95_absolute_error": float(replay["absolute_error"].quantile(0.95)),
     }
     if "auction_at_limit_up" in replay:
-        summary["auction_at_limit_up_ratio"] = float(replay["auction_at_limit_up"].mean())
+        summary["auction_at_limit_up_ratio"] = float(
+            replay["auction_at_limit_up"].mean()
+        )
     return summary
 
 
@@ -94,22 +97,32 @@ def load_daily_from_cache(auction: pd.DataFrame) -> pd.DataFrame:
 
 def _write_run(summary: dict[str, Any], replay: pd.DataFrame, output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
-    (output / "result.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2))
+    (output / "result.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2)
+    )
     write_atomic_parquet(replay, output / "replay.parquet")
     lines = ["# 日线近似误差报告", "", f"- 样本数: {summary.get('rows', 0)}"]
     if summary.get("status") == "ok":
-        lines.extend([
-            f"- 真实竞价平均收益: {summary['mean_actual_return']:.6f}",
-            f"- 日线 open 代理平均收益: {summary['mean_proxy_return']:.6f}",
-            f"- 平均收益误差（真实 - 代理）: {summary['mean_return_error']:.6f}",
-            f"- 绝对误差中位数: {summary['median_absolute_error']:.6f}",
-            f"- 绝对误差 P95: {summary['p95_absolute_error']:.6f}",
-        ])
+        lines.extend(
+            [
+                f"- 真实竞价平均收益: {summary['mean_actual_return']:.6f}",
+                f"- 日线 open 代理平均收益: {summary['mean_proxy_return']:.6f}",
+                f"- 平均收益误差（真实 - 代理）: {summary['mean_return_error']:.6f}",
+                f"- 绝对误差中位数: {summary['median_absolute_error']:.6f}",
+                f"- 绝对误差 P95: {summary['p95_absolute_error']:.6f}",
+            ]
+        )
     else:
         lines.append("- 当前没有可对齐的前向竞价样本；未做任何推断。")
     (output / "report.md").write_text("\n".join(lines) + "\n")
-    manifest = {"created_at": datetime.now(SH_TZ).isoformat(), "command": "execution_replay", "status": summary.get("status")}
-    (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+    manifest = {
+        "created_at": datetime.now(SH_TZ).isoformat(),
+        "command": "execution_replay",
+        "status": summary.get("status"),
+    }
+    (output / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2)
+    )
 
 
 def main() -> int:

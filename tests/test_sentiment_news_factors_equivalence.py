@@ -623,7 +623,7 @@ def _build_panel_context(
         news_rng = np.random.default_rng(seed + 250)
         sentiment_per_sym = news_rng.uniform(-1, 1, n_per_sym).astype(float)
         vol_per_sym = news_rng.integers(0, 20, n_per_sym).astype(float)
-        for i, sym in enumerate(symbols):
+        for i, _sym in enumerate(symbols):
             start = i * n_per_sym
             end = start + n_per_sym
             ctx._bcast_cache["news_sentiment_mean"][start:end] = sentiment_per_sym
@@ -654,7 +654,9 @@ def _build_panel_context(
 # ─────────────────────────────────────────────────────────────────
 
 
-def _compare(serial: pd.Series, batch_col: pd.Series, atol: float = 1e-5) -> tuple[bool, str]:
+def _compare(
+    serial: pd.Series, batch_col: pd.Series, atol: float = 1e-5
+) -> tuple[bool, str]:
     """Compare serial Series with a batch DataFrame column."""
     common_idx = serial.index.intersection(batch_col.index)
     if len(common_idx) == 0:
@@ -692,7 +694,9 @@ class TestSentimentFactorsEquivalence:
 
     def _run_factor(self, name: str) -> tuple[bool, str]:
         if name in SENTIMENT_XFAIL:
-            pytest.xfail(f"{name} implementation changed; compute() and compute_batch() differ substantially")
+            pytest.xfail(
+                f"{name} implementation changed; compute() and compute_batch() differ substantially"
+            )
 
         factor = FactorRegistry.get(name)
 

@@ -1,4 +1,5 @@
 """Tests for PipelineBuilder."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -20,6 +21,7 @@ from analysis_v2.ml.platform.pipeline.builder import Step
 # ------------------------------------------------------------------
 # Helpers
 # ------------------------------------------------------------------
+
 
 class PlusOne(ComponentBase):
     meta = ComponentMeta(name="plus_one", category="primitive", lifecycle="CORE")
@@ -252,7 +254,9 @@ class TestPipelineBuilderRun:
         call_count = [0]
 
         class PeriCounter(ComponentBase):
-            meta = ComponentMeta(name="peri_counter", category="test", lifecycle="PERIPHERY")
+            meta = ComponentMeta(
+                name="peri_counter", category="test", lifecycle="PERIPHERY"
+            )
 
             def __call__(self, inner_ctx):
                 call_count[0] += 1
@@ -271,7 +275,9 @@ class TestPipelineBuilderRun:
         call_count = [0]
 
         class SimpleCounter(ComponentBase):
-            meta = ComponentMeta(name="simple_counter", category="test", lifecycle="CORE")
+            meta = ComponentMeta(
+                name="simple_counter", category="test", lifecycle="CORE"
+            )
 
             def __call__(self, inner_ctx):
                 call_count[0] += 1

@@ -4,6 +4,7 @@ Inputs:  data_cache/temp/research/behavior_*/panel/snapshot_*.parquet
 Outputs: kmeans_clusters_*.parquet, kmeans_inertia.csv, cluster_summary.md,
          umap_2d.png, transition_stability.csv
 """
+
 from __future__ import annotations
 
 import sys
@@ -52,8 +53,16 @@ def _scale(snap: pd.DataFrame) -> tuple[np.ndarray, pd.Index]:
     """Standardize features, drop rows with NaN in any metric."""
     df = snap.dropna(subset=METRICS).set_index("symbol")[METRICS].copy()
     # log-transform skewed count metrics
-    for c in ["dt_appearances", "dt_net_amount", "block_trade_count", "limit_up_freq", "limit_down_freq",
-              "up_streak_freq", "down_streak_freq", "vol_abnormality_freq"]:
+    for c in [
+        "dt_appearances",
+        "dt_net_amount",
+        "block_trade_count",
+        "limit_up_freq",
+        "limit_down_freq",
+        "up_streak_freq",
+        "down_streak_freq",
+        "vol_abnormality_freq",
+    ]:
         df[c] = np.log1p(df[c].clip(lower=0))
     X = StandardScaler().fit_transform(df.values)
     return X, df.index
@@ -65,7 +74,11 @@ def explore_k(snap: pd.DataFrame) -> tuple[pd.DataFrame, int]:
     rows = []
     for k in range(4, 13):
         km = KMeans(n_clusters=k, n_init=10, random_state=42).fit(X)
-        sil = silhouette_score(X, km.labels_, sample_size=2000, random_state=42) if len(X) > 2000 else silhouette_score(X, km.labels_)
+        sil = (
+            silhouette_score(X, km.labels_, sample_size=2000, random_state=42)
+            if len(X) > 2000
+            else silhouette_score(X, km.labels_)
+        )
         rows.append({"k": k, "inertia": km.inertia_, "silhouette": sil})
     df = pd.DataFrame(rows)
     # use elbow: pick smallest k where silhouette gain drops by < 30%
@@ -92,7 +105,9 @@ def cluster_summary(snap: pd.DataFrame, labels: pd.Series) -> pd.DataFrame:
     return summary
 
 
-def stability(snapshots: dict[pd.Timestamp, pd.DataFrame], km: KMeans, k: int) -> pd.DataFrame:
+def stability(
+    snapshots: dict[pd.Timestamp, pd.DataFrame], km: KMeans, k: int
+) -> pd.DataFrame:
     """Assign each stock in each snapshot using nearest cluster centroid; track identity."""
     assignments = {}
     for date, snap in snapshots.items():
@@ -101,7 +116,9 @@ def stability(snapshots: dict[pd.Timestamp, pd.DataFrame], km: KMeans, k: int) -
         assignments[date] = pd.Series(labels, index=symbols, name="cluster_id")
     # union all symbols
     all_symbols = sorted(set().union(*[set(a.index) for a in assignments.values()]))
-    mat = pd.DataFrame(index=all_symbols, columns=list(snapshots.keys()), dtype="Float64")
+    mat = pd.DataFrame(
+        index=all_symbols, columns=list(snapshots.keys()), dtype="Float64"
+    )
     for d, a in assignments.items():
         mat[d] = a
     # per-stock stability: mode share
@@ -111,7 +128,14 @@ def stability(snapshots: dict[pd.Timestamp, pd.DataFrame], km: KMeans, k: int) -
         if len(vals) == 0:
             continue
         counts = vals.value_counts()
-        mode_share.append({"symbol": sym, "n_snapshots": len(vals), "mode": counts.idxmax(), "mode_share": counts.max() / len(vals)})
+        mode_share.append(
+            {
+                "symbol": sym,
+                "n_snapshots": len(vals),
+                "mode": counts.idxmax(),
+                "mode_share": counts.max() / len(vals),
+            }
+        )
     return pd.DataFrame(mode_share)
 
 
@@ -121,7 +145,7 @@ def umap_plot(snap: pd.DataFrame, labels: pd.Series, out_path: Path) -> None:
     except ImportError:
         print("[A] umap not installed; skipping 2D plot")
         return
-    X, symbols = _scale(snap)
+    X, _symbols = _scale(snap)
     reducer = umap.UMAP(n_components=2, random_state=42, n_neighbors=30, min_dist=0.3)
     emb = reducer.fit_transform(X)
     fig, ax = plt.subplots(figsize=(10, 8))
@@ -139,7 +163,8 @@ def run(panel_dir: Path, out_dir: Path) -> None:
     snapshots = _load_snapshots(panel_dir)
     print(f"[A] loaded {len(snapshots)} snapshots")
     if not snapshots:
-        raise RuntimeError("no snapshots found")
+        msg = "no snapshots found"
+        raise RuntimeError(msg)
 
     # use latest snapshot for k exploration
     latest_date = max(snapshots.keys())
@@ -152,7 +177,9 @@ def run(panel_dir: Path, out_dir: Path) -> None:
 
     # fit on latest, apply to all
     km, latest_labels = fit_kmeans(latest, rec_k)
-    latest_labels.to_frame("cluster_id").to_parquet(out_dir / f"kmeans_clusters_{latest_date.strftime('%Y%m%d')}.parquet")
+    latest_labels.to_frame("cluster_id").to_parquet(
+        out_dir / f"kmeans_clusters_{latest_date.strftime('%Y%m%d')}.parquet"
+    )
 
     summary = cluster_summary(latest, latest_labels)
     summary.to_csv(out_dir / "cluster_summary.csv")
@@ -173,7 +200,9 @@ def run(panel_dir: Path, out_dir: Path) -> None:
     # write markdown report
     with open(out_dir / "report.md", "w") as f:
         f.write("# Direction A — Cross-Sectional Clustering\n\n")
-        f.write("## Methodology\n\nKMeans on 12 standardized behavior metrics (log1p on count metrics), ")
+        f.write(
+            "## Methodology\n\nKMeans on 12 standardized behavior metrics (log1p on count metrics), "
+        )
         f.write("k=4..12 swept on latest snapshot, selected by max silhouette.\n\n")
         f.write(f"## Result\n\n- Chosen k: **{rec_k}**\n")
         f.write(f"- # snapshots: {len(snapshots)}\n")
@@ -188,6 +217,7 @@ def run(panel_dir: Path, out_dir: Path) -> None:
 
 if __name__ == "__main__":
     import argparse
+
     p = argparse.ArgumentParser()
     p.add_argument("--panel-dir", required=True)
     p.add_argument("--out-dir", required=True)

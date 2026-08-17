@@ -89,7 +89,6 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "analyst": ".analyst",
     "consensus_revision": ".consensus_revision",
     "synergy_factor": ".synergy_factor",
-
     "champion_factors": ".champion_factors",
     "commercial": ".commercial",
     "commercial_bridge": ".commercial_bridge",
@@ -153,20 +152,20 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "defense_macro": ".defense_macro",
     # sector rotation + industry factors
     "defense_sector": ".defense_sector",
-   # strategy_a — 防御底仓因子（含 defense_profitability, dim_quality, 等）
+    # strategy_a — 防御底仓因子（含 defense_profitability, dim_quality, 等）
     "strategy_a": ".strategy_a",
     # strategy_a_novel — 新型因子（corr, val, v34a 等）
     "strategy_a_novel": ".strategy_a_novel",
     # VPIN 因子（按日频面板计算）
-   "defense_vpin": ".defense_vpin",
+    "defense_vpin": ".defense_vpin",
     # Sentiment 因子（量价情绪、连板、Amihud 等）
-   "defense_sentiment": ".defense_sentiment",
+    "defense_sentiment": ".defense_sentiment",
     # Fund Flow 因子（资金流净流入/大小单动量）
     "defense_fund_flow": ".defense_fund_flow",
-     # Capital Gain Overhang（处置效应 / 行为金融学）
-     "capital_gain_overhang": ".capital_gain_overhang",
-     # CGO 批量面板版（含 cgo_capital_gain_overhang 注册）
-     "cgo_capital_gain_overhang": ".capital_gain_overhang",
+    # Capital Gain Overhang（处置效应 / 行为金融学）
+    "capital_gain_overhang": ".capital_gain_overhang",
+    # CGO 批量面板版（含 cgo_capital_gain_overhang 注册）
+    "cgo_capital_gain_overhang": ".capital_gain_overhang",
     # Buy/Sell Pressure（量价买卖压力因子）
     "buy_pressure": ".buy_sell_pressure",
     # Momentum Decomposition（动量分解 / 球队硬币）
@@ -238,7 +237,7 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     #   (f_score/tata ← style_quality.py；cfp/gs_ret_std_20 ← guosheng.py；
     #    fifty_two_week_close_rank ← momentum.py)
     # 挂载它只会引入重复注册,故不挂载。文件保留作为实现参考。
-    }
+}
 
 _loaded_modules: set[str] = set()
 _pending_loads: list[str] = list(_LAZY_FACTOR_MODULES)
@@ -328,10 +327,17 @@ def __getattr__(name: str):
                 globals()["trend_efficiency"] = None
         return globals().get("trend_efficiency")
     # transforms.py 中的函数（rank, zscore, zscore_cross_section, rank_pct 等）
-    _TRANSFORM_FUNCS = frozenset({
-        "rank", "zscore", "winsorize", "neutralize",
-        "rank_pct", "rank_standardize_with_fill", "zscore_cross_section",
-    })
+    _TRANSFORM_FUNCS = frozenset(
+        {
+            "rank",
+            "zscore",
+            "winsorize",
+            "neutralize",
+            "rank_pct",
+            "rank_standardize_with_fill",
+            "zscore_cross_section",
+        }
+    )
     if name in _TRANSFORM_FUNCS:
         mod = importlib.import_module(".transforms", __package__)
         fn = getattr(mod, name, None)

@@ -149,8 +149,12 @@ def apply_rule(name: str, series: pd.Series) -> pd.Series:
     return (series < spec["threshold"]).fillna(False)
 
 
-def main(start: str = DEFAULT_START, end: str = DEFAULT_END,
-         run_id: str | None = None, write_outputs: bool = True) -> dict:
+def main(
+    start: str = DEFAULT_START,
+    end: str = DEFAULT_END,
+    run_id: str | None = None,
+    write_outputs: bool = True,
+) -> dict:
     run_id = run_id or make_run_id("p1")
     run_dir = ensure_run_dir(run_id) if write_outputs else None
     manifest = Manifest(
@@ -176,8 +180,7 @@ def main(start: str = DEFAULT_START, end: str = DEFAULT_END,
         write_text(run_dir / "p1_signals.md", render_md(payload))
         manifest.finish(exit_code=0)
         write_json(run_dir / "manifest.json", manifest.to_dict())
-        logger.info("[P1] %d signals frozen -> %s",
-                    len(SIGNAL_DEFS), run_dir)
+        logger.info("[P1] %d signals frozen -> %s", len(SIGNAL_DEFS), run_dir)
     return payload
 
 

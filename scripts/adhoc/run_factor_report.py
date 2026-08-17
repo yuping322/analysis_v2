@@ -7,6 +7,7 @@ Usage:
     uv run --no-sync python scripts/adhoc/run_factor_report.py <factor_name> \
         [--start 2024-01-01 --end 2025-12-31 --syms 300]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -19,8 +20,8 @@ logging.getLogger("analysis_v2").setLevel(logging.ERROR)
 
 import numpy as np
 
-from analysis_v2.core import FactorCache  # noqa: E402
-from analysis_v2.evaluation.reporting.factor_report import FactorReport  # noqa: E402
+from analysis_v2.core import FactorCache
+from analysis_v2.evaluation.reporting.factor_report import FactorReport
 
 REPORT_DIR = Path(__file__).resolve().parents[2] / "data_cache" / "temp" / "reports"
 
@@ -35,7 +36,9 @@ def main() -> int:
 
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     cache = FactorCache()
-    fw = cache.get(args.factor, args.start, args.end, ffill_days=0, ohlcv_fallback=False)
+    fw = cache.get(
+        args.factor, args.start, args.end, ffill_days=0, ohlcv_fallback=False
+    )
     if fw is None or fw.empty:
         print(f"NO_DATA {args.factor}")
         return 2
@@ -56,7 +59,9 @@ def main() -> int:
     print(f"PANEL {args.factor} dates={fw.shape[0]} symbols={fw.shape[1]}")
 
     report = FactorReport(
-        factor_data=fw, price_data=None, factor_name=args.factor,
+        factor_data=fw,
+        price_data=None,
+        factor_name=args.factor,
     )
     report.run(run_backtest=False, skip_validation=True)
     out = REPORT_DIR / f"{args.factor}_report.html"

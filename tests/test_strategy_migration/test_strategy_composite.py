@@ -117,7 +117,8 @@ def test_combined_strategies_reference_correct_factors(old_factors_b):
             if fname not in old_factors_b:
                 logger.info(
                     "Strategy '%s' references factor '%s' not in cache (may need refresh)",
-                    sname, fname,
+                    sname,
+                    fname,
                 )
 
 
@@ -153,7 +154,11 @@ def test_composite_partial_factors(old_factors_b, old_close_b):
     # Should handle gracefully, only use existing factors
     composite = build_composite(
         {k: v for k, v in factors_subset.items() if v is not None},
-        {k: v for k, v in weights.items() if k in factors_subset and factors_subset[k] is not None},
+        {
+            k: v
+            for k, v in weights.items()
+            if k in factors_subset and factors_subset[k] is not None
+        },
         old_close_b,
     )
     assert composite is not None

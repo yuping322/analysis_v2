@@ -40,7 +40,8 @@ THRESHOLDS = [0.05, 0.10, 0.15, 0.20]
 
 
 def extreme_returns(
-    returns: pd.DataFrame, threshold: float,
+    returns: pd.DataFrame,
+    threshold: float,
 ) -> pd.DataFrame:
     """逐日截断收益率: 只保留排名 top/bottom threshold 的标签, 中间置 NaN.
 
@@ -119,8 +120,10 @@ def main():
     missing = [n for n in FACTOR_NAMES if n not in factors]
     if missing:
         print(f"  ⚠ 缺失因子 ({len(missing)}): {', '.join(missing)}")
-    print(f"  ✓ 加载 {len(available)} 个因子, "
-          f"收益率面板: {returns.shape[0]} 天 × {returns.shape[1]} 标的")
+    print(
+        f"  ✓ 加载 {len(available)} 个因子, "
+        f"收益率面板: {returns.shape[0]} 天 × {returns.shape[1]} 标的"
+    )
 
     if not available:
         print("  无可用因子, 退出")
@@ -132,15 +135,21 @@ def main():
         subheader(f"阈值 = {threshold:.0%}")
         for name in available:
             row = compare_labels(
-                factors[name], returns, name, threshold, eval_,
+                factors[name],
+                returns,
+                name,
+                threshold,
+                eval_,
             )
             all_rows.append(row)
             delta = row["ic_diff"]
             sign = "+" if delta >= 0 else ""
-            print(f"  {name:30s} "
-                  f"全量 IC={row['mean_ic_full']:+.4f}  "
-                  f"极端 IC={row['mean_ic_extreme']:+.4f}  "
-                  f"Δ={sign}{delta:+.4f}")
+            print(
+                f"  {name:30s} "
+                f"全量 IC={row['mean_ic_full']:+.4f}  "
+                f"极端 IC={row['mean_ic_extreme']:+.4f}  "
+                f"Δ={sign}{delta:+.4f}"
+            )
 
     # 汇总表格
     header("汇总对比")
@@ -151,10 +160,17 @@ def main():
         subset = df[df["threshold"] == f"{threshold:.0%}"].copy()
         if subset.empty:
             continue
-        show = subset[[
-            "factor", "mean_ic_full", "ir_full", "mean_ic_extreme", "ir_extreme",
-            "ic_diff", "ir_diff",
-        ]].round(4)
+        show = subset[
+            [
+                "factor",
+                "mean_ic_full",
+                "ir_full",
+                "mean_ic_extreme",
+                "ir_extreme",
+                "ic_diff",
+                "ir_diff",
+            ]
+        ].round(4)
         print_table(show)
 
     # 总体统计
@@ -167,14 +183,16 @@ def main():
         ir_diffs = subset["ir_diff"].dropna()
         improve_ic = (ic_diffs > 0).sum()
         improve_ir = (ir_diffs > 0).sum()
-        summary({
-            "阈值": f"{threshold:.0%}",
-            "因子数": len(subset),
-            "IC 改善因子数": f"{improve_ic}/{len(subset)}",
-            "平均 IC 提升": f"{ic_diffs.mean():+.4f}",
-            "IR 改善因子数": f"{improve_ir}/{len(subset)}",
-            "平均 IR 提升": f"{ir_diffs.mean():+.4f}",
-        })
+        summary(
+            {
+                "阈值": f"{threshold:.0%}",
+                "因子数": len(subset),
+                "IC 改善因子数": f"{improve_ic}/{len(subset)}",
+                "平均 IC 提升": f"{ic_diffs.mean():+.4f}",
+                "IR 改善因子数": f"{improve_ir}/{len(subset)}",
+                "平均 IR 提升": f"{ir_diffs.mean():+.4f}",
+            }
+        )
 
     header("结论")
     total_rows = len(df)
@@ -183,17 +201,26 @@ def main():
     avg_ic_improvement = df["ic_diff"].mean()
     first_improved = (
         df.groupby("threshold")["ic_diff"].apply(lambda x: (x > 0).sum())
-        if not df.empty else pd.Series()
+        if not df.empty
+        else pd.Series()
     )
     print(f"  总对比次数: {total_rows}")
-    print(f"  IC 改善次数: {ic_improved}/{total_rows} ({ic_improved/total_rows*100:.1f}%)")
-    print(f"  IR 改善次数: {ir_improved}/{total_rows} ({ir_improved/total_rows*100:.1f}%)")
+    print(
+        f"  IC 改善次数: {ic_improved}/{total_rows} ({ic_improved / total_rows * 100:.1f}%)"
+    )
+    print(
+        f"  IR 改善次数: {ir_improved}/{total_rows} ({ir_improved / total_rows * 100:.1f}%)"
+    )
     print(f"  平均 IC 变化: {avg_ic_improvement:+.4f}")
 
     if ic_improved > total_rows * 0.5:
-        print(f"\n  → 极端样本训练显著提升 IC (改善率 {ic_improved/total_rows*100:.0f}%)")
+        print(
+            f"\n  → 极端样本训练显著提升 IC (改善率 {ic_improved / total_rows * 100:.0f}%)"
+        )
     else:
-        print(f"\n  → 极端样本训练对 IC 无明显提升 (改善率 {ic_improved/total_rows*100:.0f}%)")
+        print(
+            f"\n  → 极端样本训练对 IC 无明显提升 (改善率 {ic_improved / total_rows * 100:.0f}%)"
+        )
 
 
 if __name__ == "__main__":

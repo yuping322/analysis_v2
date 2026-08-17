@@ -256,7 +256,7 @@ def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | No
     if not dates:
         cal_hint = ""
         with contextlib.suppress(Exception):  # 只为补一句提示，取不到就算了
-            from ..data.context import DataSourceContext  # noqa: PLC0415
+            from ..data.context import DataSourceContext
 
             ds = DataSourceContext.get_data_source()
             cal = ds.get_trading_calendar() if ds is not None else None
@@ -488,13 +488,15 @@ def _run_impl(
 # ═══════════════════════════════════════════════════════════════
 
 
-
 def _load_default_symbols() -> list[str]:
     """从 all_symbols.txt 加载默认股票池。"""
     try:
         from analysis_v2.core.config import ALL_SYMBOLS_FILE
+
         with open(ALL_SYMBOLS_FILE) as f:
-            return [line.strip() for line in f if line.strip() and not line.startswith('#')]
+            return [
+                line.strip() for line in f if line.strip() and not line.startswith("#")
+            ]
     except Exception:
         return ["000001.SZ", "002415.SZ", "002594.SZ"]
 
@@ -504,9 +506,11 @@ def _validate_config(config: BatchConfig) -> None:
     if config.symbols is None:
         config.symbols = _load_default_symbols()
     if not config.symbols:
-        raise ValueError("symbols must not be empty")
+        msg = "symbols must not be empty"
+        raise ValueError(msg)
     if not config.start_date or not config.end_date:
-        raise ValueError("start_date and end_date are required")
+        msg = "start_date and end_date are required"
+        raise ValueError(msg)
     if config.start_date > config.end_date:
         raise ValueError(f"start_date {config.start_date} > end_date {config.end_date}")
 
@@ -514,7 +518,8 @@ def _validate_config(config: BatchConfig) -> None:
     valid = filter_valid_symbols(config.symbols, data_dir)
     total_requested = len(config.symbols)
     if not valid:
-        raise ValueError("No valid symbols found in market data cache")
+        msg = "No valid symbols found in market data cache"
+        raise ValueError(msg)
     if len(valid) < total_requested:
         filter_ratio = 1.0 - len(valid) / total_requested
         if filter_ratio >= 0.90:
@@ -522,14 +527,18 @@ def _validate_config(config: BatchConfig) -> None:
                 "Filtered %d/%d invalid symbols (%.0f%%): %d remain "
                 "- possible data format issue "
                 "(e.g. stock_daily not in Hive-partitioned format)",
-                total_requested - len(valid), total_requested,
-                filter_ratio * 100, len(valid),
+                total_requested - len(valid),
+                total_requested,
+                filter_ratio * 100,
+                len(valid),
             )
         elif filter_ratio >= 0.50:
             logger.warning(
                 "Filtered %d/%d invalid symbols (%.0f%%): %d remain",
-                total_requested - len(valid), total_requested,
-                filter_ratio * 100, len(valid),
+                total_requested - len(valid),
+                total_requested,
+                filter_ratio * 100,
+                len(valid),
             )
         else:
             logger.info(
@@ -598,7 +607,11 @@ def _resolve_factors(config: BatchConfig) -> list[str]:
     """
     from ..factors import FactorRegistry
 
-    factors = list(config.factors) if config.factors else FactorRegistry.list_factors(status="active")
+    factors = (
+        list(config.factors)
+        if config.factors
+        else FactorRegistry.list_factors(status="active")
+    )
     exclude = set(config.exclude_categories or ())
     if config.categories:
         exclude -= set(config.categories)

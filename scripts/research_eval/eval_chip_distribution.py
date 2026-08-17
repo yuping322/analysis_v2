@@ -7,6 +7,7 @@ Tasks:
   3. CKDW sign-flip (OOS IC = -0.022 → negative).
   4. ASR vs 相对成交额动量 |r| = 0.825 → exclusion recommendation.
 """
+
 from __future__ import annotations
 
 import logging
@@ -18,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 _ANALYSIS_V2 = Path(__file__).resolve().parents[1]  # analysis_v2/
-_PROJECT = _ANALYSIS_V2.parent                        # QuantGPT/
+_PROJECT = _ANALYSIS_V2.parent  # QuantGPT/
 
 sys.path.insert(0, str(_ANALYSIS_V2))
 sys.path.insert(0, str(_PROJECT))
@@ -29,7 +30,9 @@ from analysis_v2.analysis_v2.factors.chip_distribution import (
     _to_wide,
 )
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("eval_chip")
 
 # ── IS / OOS split ──────────────────────────────────────────────────────
@@ -44,6 +47,7 @@ INDUSTRY_PATH = _PROJECT / "data" / "industry" / "industry_sw_2026-06.parquet"
 
 
 # ── helpers ─────────────────────────────────────────────────────────────
+
 
 def _load_data_with_industry(start: str, end: str) -> pd.DataFrame | None:
     """Load stock OHLCV + merge industry column."""
@@ -63,7 +67,9 @@ def _load_data_with_industry(start: str, end: str) -> pd.DataFrame | None:
     return df
 
 
-def _compute_production_factor(df: pd.DataFrame, expr: str, name: str) -> pd.DataFrame | None:
+def _compute_production_factor(
+    df: pd.DataFrame, expr: str, name: str
+) -> pd.DataFrame | None:
     """Compute a production-side factor expression on long-format df, return wide."""
     try:
         from quantgpt.services.expression import parse_expression
@@ -104,8 +110,12 @@ def _compute_forward_returns(df: pd.DataFrame, horizons: list[int]) -> pd.DataFr
     return pd.concat(all_fwd, ignore_index=True)
 
 
-def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
-                horizon: int, factor_name: str = "") -> dict:
+def _compute_ic(
+    factor_df: pd.DataFrame,
+    fwd_returns: pd.DataFrame,
+    horizon: int,
+    factor_name: str = "",
+) -> dict:
     """Cross-sectional Spearman rank IC per date."""
     factor_stack = factor_df.stack().reset_index()
     factor_stack.columns = ["date", "symbol", "fv"]
@@ -116,8 +126,14 @@ def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
 
     merged = factor_stack.merge(fwd, on=["date", "symbol"], how="inner")
     if merged.empty:
-        return {"factor": factor_name, "horizon": horizon,
-                "mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n_dates": 0}
+        return {
+            "factor": factor_name,
+            "horizon": horizon,
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "win_rate": np.nan,
+            "n_dates": 0,
+        }
 
     ics = []
     for _, grp in merged.groupby("date"):
@@ -132,9 +148,14 @@ def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
     ic_ir = mean_ic / ic_std if ic_std and ic_std > 0 else np.nan
     win_rate = float(np.mean(ics_arr > 0)) if len(ics_arr) > 0 else np.nan
 
-    return {"factor": factor_name, "horizon": horizon,
-            "mean_ic": mean_ic, "ic_ir": ic_ir, "win_rate": win_rate,
-            "n_dates": len(ics_arr)}
+    return {
+        "factor": factor_name,
+        "horizon": horizon,
+        "mean_ic": mean_ic,
+        "ic_ir": ic_ir,
+        "win_rate": win_rate,
+        "n_dates": len(ics_arr),
+    }
 
 
 def _cross_sectional_residual(y_df: pd.DataFrame, x_df: pd.DataFrame) -> pd.DataFrame:
@@ -182,6 +203,7 @@ def _cross_sectional_correlation(a_df: pd.DataFrame, b_df: pd.DataFrame) -> floa
 
 # ── main ────────────────────────────────────────────────────────────────
 
+
 def run() -> None:
     print("=" * 80)
     print("  Chip Distribution Factor Analysis")
@@ -226,7 +248,9 @@ def run() -> None:
             raw_oos.index = pd.to_datetime(raw_oos.index)
             chip_factors_oos[name] = raw_oos.loc[OOS_START:OOS_END].sort_index()
 
-    logger.info("Loaded %d chip factors IS, %d OOS", len(chip_factors), len(chip_factors_oos))
+    logger.info(
+        "Loaded %d chip factors IS, %d OOS", len(chip_factors), len(chip_factors_oos)
+    )
 
     # 3. Compute production reference factors
     indneut_vol_expr = "rank(indneutralize(-ts_std(returns, 10), industry))"
@@ -235,8 +259,10 @@ def run() -> None:
     prod_factors: dict[str, pd.DataFrame] = {}
     prod_factors_oos: dict[str, pd.DataFrame] = {}
 
-    for tag, expr in [("IndNeut收益波动", indneut_vol_expr),
-                       ("相对成交额动量", rel_turn_mom_expr)]:
+    for tag, expr in [
+        ("IndNeut收益波动", indneut_vol_expr),
+        ("相对成交额动量", rel_turn_mom_expr),
+    ]:
         wide_is = _compute_production_factor(df_is, expr, tag)
         wide_oos = _compute_production_factor(df_oos, expr, tag)
         if wide_is is not None:
@@ -244,8 +270,11 @@ def run() -> None:
         if wide_oos is not None:
             prod_factors_oos[tag] = wide_oos
 
-    logger.info("Loaded %d production factors IS, %d OOS",
-                len(prod_factors), len(prod_factors_oos))
+    logger.info(
+        "Loaded %d production factors IS, %d OOS",
+        len(prod_factors),
+        len(prod_factors_oos),
+    )
 
     # 4. Cross-sectional correlation matrix (IS)
     all_is = {**chip_factors, **prod_factors}
@@ -290,9 +319,13 @@ def run() -> None:
     cyqk_orth_oos = None
 
     if "CYQK_C" in all_is and "IndNeut收益波动" in all_is:
-        cyqk_orth_is = _cross_sectional_residual(all_is["CYQK_C"], all_is["IndNeut收益波动"])
+        cyqk_orth_is = _cross_sectional_residual(
+            all_is["CYQK_C"], all_is["IndNeut收益波动"]
+        )
         if not cyqk_orth_is.empty:
-            corr_after = _cross_sectional_correlation(cyqk_orth_is, all_is["IndNeut收益波动"])
+            corr_after = _cross_sectional_correlation(
+                cyqk_orth_is, all_is["IndNeut收益波动"]
+            )
             print(f"  Residual corr with IndNeut收益波动 (IS): {corr_after:+.4f}")
 
     if "CYQK_C" in chip_factors_oos and "IndNeut收益波动" in prod_factors_oos:
@@ -354,10 +387,12 @@ def run() -> None:
     print(header)
     print("-" * len(header))
     for _, r in results_df.iterrows():
-        ic = f"{r['mean_ic']:+.4f}" if not np.isnan(r['mean_ic']) else "    nan"
-        ir = f"{r['ic_ir']:+.3f}" if not np.isnan(r['ic_ir']) else "   nan"
-        wr = f"{r['win_rate']:.1%}" if not np.isnan(r['win_rate']) else " nan"
-        print(f"{r['factor']:<20} {int(r['horizon']):>3} {r['regime']:>6} {ic:>8} {ir:>8} {wr:>7} {int(r['n_dates']):>5}")
+        ic = f"{r['mean_ic']:+.4f}" if not np.isnan(r["mean_ic"]) else "    nan"
+        ir = f"{r['ic_ir']:+.3f}" if not np.isnan(r["ic_ir"]) else "   nan"
+        wr = f"{r['win_rate']:.1%}" if not np.isnan(r["win_rate"]) else " nan"
+        print(
+            f"{r['factor']:<20} {int(r['horizon']):>3} {r['regime']:>6} {ic:>8} {ir:>8} {wr:>7} {int(r['n_dates']):>5}"
+        )
 
     # 9. Diagnostics & recommendations
     print("\n" + "-" * 80)
@@ -365,8 +400,12 @@ def run() -> None:
     print("-" * 80)
 
     # PRP sign flip check
-    prp_is = results_df[(results_df["factor"] == "PRP") & (results_df["regime"] == "IS")]
-    prp_oos = results_df[(results_df["factor"] == "PRP") & (results_df["regime"] == "OOS")]
+    prp_is = results_df[
+        (results_df["factor"] == "PRP") & (results_df["regime"] == "IS")
+    ]
+    prp_oos = results_df[
+        (results_df["factor"] == "PRP") & (results_df["regime"] == "OOS")
+    ]
     if not prp_is.empty and not prp_oos.empty:
         h5_is = prp_is[prp_is["horizon"] == 5]
         h5_oos = prp_oos[prp_oos["horizon"] == 5]
@@ -383,17 +422,29 @@ def run() -> None:
 
     # ASR vs 相对成交额动量
     if "ASR" in all_is and "相对成交额动量" in all_is:
-        c_asr_rel = _cross_sectional_correlation(all_is["ASR"], all_is["相对成交额动量"])
+        c_asr_rel = _cross_sectional_correlation(
+            all_is["ASR"], all_is["相对成交额动量"]
+        )
         print("\n  [ASR vs 相对成交额动量]")
         print(f"    |r| = {abs(c_asr_rel):.3f}")
         if abs(c_asr_rel) > 0.7:
-            print("    RECOMMEND: exclude ASR from CLEAN_V1 (high overlap, |r| > 0.70).")
+            print(
+                "    RECOMMEND: exclude ASR from CLEAN_V1 (high overlap, |r| > 0.70)."
+            )
         else:
             print("    Overlap acceptable (|r| < 0.70).")
 
     # CKDW flipped comparison
-    ckdw_oos = results_df[(results_df["factor"] == "CKDW") & (results_df["regime"] == "OOS") & (results_df["horizon"] == 5)]
-    ckdwf_oos = results_df[(results_df["factor"] == "CKDW_flipped") & (results_df["regime"] == "OOS") & (results_df["horizon"] == 5)]
+    ckdw_oos = results_df[
+        (results_df["factor"] == "CKDW")
+        & (results_df["regime"] == "OOS")
+        & (results_df["horizon"] == 5)
+    ]
+    ckdwf_oos = results_df[
+        (results_df["factor"] == "CKDW_flipped")
+        & (results_df["regime"] == "OOS")
+        & (results_df["horizon"] == 5)
+    ]
     if not ckdw_oos.empty and not ckdwf_oos.empty:
         ic_orig = ckdw_oos["mean_ic"].values[0]
         ic_flip = ckdwf_oos["mean_ic"].values[0]
@@ -404,8 +455,16 @@ def run() -> None:
         print(f"    {better} version has stronger signal.")
 
     # CYQK_C_orth comparison
-    cyqk_oos = results_df[(results_df["factor"] == "CYQK_C") & (results_df["regime"] == "OOS") & (results_df["horizon"] == 5)]
-    cyqko_oos = results_df[(results_df["factor"] == "CYQK_C_orth") & (results_df["regime"] == "OOS") & (results_df["horizon"] == 5)]
+    cyqk_oos = results_df[
+        (results_df["factor"] == "CYQK_C")
+        & (results_df["regime"] == "OOS")
+        & (results_df["horizon"] == 5)
+    ]
+    cyqko_oos = results_df[
+        (results_df["factor"] == "CYQK_C_orth")
+        & (results_df["regime"] == "OOS")
+        & (results_df["horizon"] == 5)
+    ]
     if not cyqk_oos.empty and not cyqko_oos.empty:
         ic_orig = cyqk_oos["mean_ic"].values[0]
         ic_orth = cyqko_oos["mean_ic"].values[0]

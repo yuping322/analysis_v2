@@ -2,6 +2,7 @@
 第二轮挖掘: 基于首轮结果优化 — rank标准化 + 扩展扰动 + 双门控 + 复合组合。
 目标: IR>0.8
 """
+
 from __future__ import annotations
 
 import sys
@@ -19,72 +20,134 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # ── 首轮 Top 候选的改进版 ──
 CANDIDATES: list[tuple[str, list[tuple[str, float]]]] = [
     # money_flow_reversal base (best)
-    ("mf_reversal_v2", [
-        ("amount", -0.35), ("volume", -0.25),
-        ("single_day_vpt_12", -0.15), ("force_index_ma", -0.15),
-        ("champion_gen_1", 0.10),
-    ]),
+    (
+        "mf_reversal_v2",
+        [
+            ("amount", -0.35),
+            ("volume", -0.25),
+            ("single_day_vpt_12", -0.15),
+            ("force_index_ma", -0.15),
+            ("champion_gen_1", 0.10),
+        ],
+    ),
     # money_flow_reversal with more champion
-    ("mf_reversal_v3", [
-        ("amount", -0.25), ("volume", -0.20),
-        ("single_day_vpt_12", -0.15), ("force_index_ma", -0.10),
-        ("champion_gen_1", 0.15), ("champion_gen_7", 0.15),
-    ]),
+    (
+        "mf_reversal_v3",
+        [
+            ("amount", -0.25),
+            ("volume", -0.20),
+            ("single_day_vpt_12", -0.15),
+            ("force_index_ma", -0.10),
+            ("champion_gen_1", 0.15),
+            ("champion_gen_7", 0.15),
+        ],
+    ),
     # defense_alpha + gating built-in
-    ("defense_bbic_gate", [
-        ("champion_gen_1", 0.30), ("emac_120", 0.25), ("bbic", 0.20),
-        ("amount", -0.15), ("high_low_ratio", -0.10),
-        ("_gate", "bbic"),  # special: gate on bbic
-    ]),
+    (
+        "defense_bbic_gate",
+        [
+            ("champion_gen_1", 0.30),
+            ("emac_120", 0.25),
+            ("bbic", 0.20),
+            ("amount", -0.15),
+            ("high_low_ratio", -0.10),
+            ("_gate", "bbic"),  # special: gate on bbic
+        ],
+    ),
     # aplus_candidate + emac120 gate
-    ("aplus_emac_gate", [
-        ("champion_gen_1", 0.25), ("champion_gen_7", 0.18),
-        ("champion_gen_8", 0.18), ("emac_120", 0.15),
-        ("bbic", 0.12), ("amount", -0.07), ("volume", -0.05),
-        ("_gate", "emac_120"),
-    ]),
+    (
+        "aplus_emac_gate",
+        [
+            ("champion_gen_1", 0.25),
+            ("champion_gen_7", 0.18),
+            ("champion_gen_8", 0.18),
+            ("emac_120", 0.15),
+            ("bbic", 0.12),
+            ("amount", -0.07),
+            ("volume", -0.05),
+            ("_gate", "emac_120"),
+        ],
+    ),
     # aplus_candidate + bbic gate
-    ("aplus_bbic_gate", [
-        ("champion_gen_1", 0.25), ("champion_gen_7", 0.18),
-        ("champion_gen_8", 0.18), ("emac_120", 0.15),
-        ("bbic", 0.12), ("amount", -0.07), ("volume", -0.05),
-        ("_gate", "bbic"),
-    ]),
+    (
+        "aplus_bbic_gate",
+        [
+            ("champion_gen_1", 0.25),
+            ("champion_gen_7", 0.18),
+            ("champion_gen_8", 0.18),
+            ("emac_120", 0.15),
+            ("bbic", 0.12),
+            ("amount", -0.07),
+            ("volume", -0.05),
+            ("_gate", "bbic"),
+        ],
+    ),
     # aggressive champion + trend
-    ("champ_trend_v2", [
-        ("champion_gen_1", 0.20), ("champion_gen_10", 0.15),
-        ("emac_120", 0.20), ("bbic", 0.15),
-        ("amount", -0.15), ("volume", -0.10), ("force_index_ma", -0.05),
-    ]),
+    (
+        "champ_trend_v2",
+        [
+            ("champion_gen_1", 0.20),
+            ("champion_gen_10", 0.15),
+            ("emac_120", 0.20),
+            ("bbic", 0.15),
+            ("amount", -0.15),
+            ("volume", -0.10),
+            ("force_index_ma", -0.05),
+        ],
+    ),
     # full champion suite + bbic gate
-    ("champ_suite_gate", [
-        ("champion_gen_1", 0.20), ("champion_gen_7", 0.15),
-        ("champion_gen_8", 0.15), ("champion_gen_10", 0.10),
-        ("bbic", 0.20), ("emac_120", 0.10),
-        ("amount", -0.10),
-        ("_gate", "bbic"),
-    ]),
+    (
+        "champ_suite_gate",
+        [
+            ("champion_gen_1", 0.20),
+            ("champion_gen_7", 0.15),
+            ("champion_gen_8", 0.15),
+            ("champion_gen_10", 0.10),
+            ("bbic", 0.20),
+            ("emac_120", 0.10),
+            ("amount", -0.10),
+            ("_gate", "bbic"),
+        ],
+    ),
     # orthogonal: champion + volume reversal + bbic gate
-    ("champ_vol_rev_gate", [
-        ("champion_gen_1", 0.25), ("champion_gen_7", 0.15),
-        ("bbic", 0.15), ("amount", -0.20), ("volume", -0.15),
-        ("force_index_ma", -0.10),
-        ("_gate", "bbic"),
-    ]),
+    (
+        "champ_vol_rev_gate",
+        [
+            ("champion_gen_1", 0.25),
+            ("champion_gen_7", 0.15),
+            ("bbic", 0.15),
+            ("amount", -0.20),
+            ("volume", -0.15),
+            ("force_index_ma", -0.10),
+            ("_gate", "bbic"),
+        ],
+    ),
     # pure gated money flow
-    ("pure_mf_gate", [
-        ("amount", -0.30), ("volume", -0.25),
-        ("single_day_vpt_12", -0.15), ("force_index_ma", -0.15),
-        ("champion_gen_1", 0.15),
-        ("_gate", "bbic"),
-    ]),
+    (
+        "pure_mf_gate",
+        [
+            ("amount", -0.30),
+            ("volume", -0.25),
+            ("single_day_vpt_12", -0.15),
+            ("force_index_ma", -0.15),
+            ("champion_gen_1", 0.15),
+            ("_gate", "bbic"),
+        ],
+    ),
     # emac120 gate + bbic gate combined (double gate)
-    ("double_gate", [
-        ("champion_gen_1", 0.25), ("champion_gen_7", 0.15),
-        ("champion_gen_8", 0.15), ("bbic", 0.20),
-        ("amount", -0.15), ("volume", -0.10),
-        ("_gate", "emac_120"), ("_gate2", "bbic"),
-    ]),
+    (
+        "double_gate",
+        [
+            ("champion_gen_1", 0.25),
+            ("champion_gen_7", 0.15),
+            ("champion_gen_8", 0.15),
+            ("bbic", 0.20),
+            ("amount", -0.15),
+            ("volume", -0.10),
+            ("_gate", "emac_120"),
+            ("_gate2", "bbic"),
+        ],
+    ),
 ]
 
 CHAMP_SET = {"champion_gen_1", "champion_gen_7", "champion_gen_8", "champion_gen_10"}
@@ -92,6 +155,7 @@ CHAMP_SET = {"champion_gen_1", "champion_gen_7", "champion_gen_8", "champion_gen
 
 def load_panels(required_factors):
     import pyarrow.parquet as pq
+
     base = Path("data_cache/factors")
     cols = list(required_factors)
     need_close = "close" not in cols
@@ -134,7 +198,9 @@ def load_panels(required_factors):
         panels[c] = p.sort_index()
 
     if need_close:
-        close_p = full.pivot_table(index="_date", columns="symbol", values="close", aggfunc="first")
+        close_p = full.pivot_table(
+            index="_date", columns="symbol", values="close", aggfunc="first"
+        )
         close_p = close_p.sort_index()
         # forward fill close then drop leading NaNs
         close_p = close_p.ffill().bfill()
@@ -170,11 +236,15 @@ def evaluate(composite, fwd_ret, name=""):
     f = composite.loc[cd, cs]
     r = fwd_ret.loc[cd, cs]
     if f.size == 0 or r.size == 0:
-        return dict.fromkeys(["ic", "ir", "pos", "mono", "cov", "score", "n", "stk"], 0.0)
+        return dict.fromkeys(
+            ["ic", "ir", "pos", "mono", "cov", "score", "n", "stk"], 0.0
+        )
 
     ic_s = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
     if len(ic_s) < 5:
-        return dict.fromkeys(["ic", "ir", "pos", "mono", "cov", "score", "n", "stk"], 0.0)
+        return dict.fromkeys(
+            ["ic", "ir", "pos", "mono", "cov", "score", "n", "stk"], 0.0
+        )
 
     ic = float(ic_s.mean())
     std = float(ic_s.std())
@@ -192,9 +262,16 @@ def evaluate(composite, fwd_ret, name=""):
     cov = float((f.notna().sum(axis=1) > 0).mean())
     score = abs(ic) * 500 + abs(ir) * 100 + mono * 50 + pos * 50
 
-    return {"ic": round(ic, 6), "ir": round(ir, 4), "pos": round(pos, 4),
-            "mono": round(mono, 4), "cov": round(cov, 4), "score": round(score, 2),
-            "n": len(ic_s), "stk": f.shape[1]}
+    return {
+        "ic": round(ic, 6),
+        "ir": round(ir, 4),
+        "pos": round(pos, 4),
+        "mono": round(mono, 4),
+        "cov": round(cov, 4),
+        "score": round(score, 2),
+        "n": len(ic_s),
+        "stk": f.shape[1],
+    }
 
 
 def build(zs, fw):
@@ -257,11 +334,19 @@ def main():
         result["t"] = round(time.time() - t0, 2)
         all_results.append(result)
 
-        passed = result["ic"] > 0.05 and result["ir"] > 0.8 and result["mono"] > 0.7 and result["cov"] > 0.3 and result["score"] > 90
-        print(f"  IC={result['ic']:.4f} IR={result['ir']:.3f} POS={result['pos']:.2f} "
-              f"MONO={result['mono']:.2f} COV={result['cov']:.2f} SCORE={result['score']:.1f} "
-              f"N={result['n']} stk={result['stk']} t={result['t']:.1f}s"
-              f"{' ✓ TARGET' if passed else ''}")
+        passed = (
+            result["ic"] > 0.05
+            and result["ir"] > 0.8
+            and result["mono"] > 0.7
+            and result["cov"] > 0.3
+            and result["score"] > 90
+        )
+        print(
+            f"  IC={result['ic']:.4f} IR={result['ir']:.3f} POS={result['pos']:.2f} "
+            f"MONO={result['mono']:.2f} COV={result['cov']:.2f} SCORE={result['score']:.1f} "
+            f"N={result['n']} stk={result['stk']} t={result['t']:.1f}s"
+            f"{' ✓ TARGET' if passed else ''}"
+        )
 
         # Perturbation on champion weights
         pert_factors = {f for f, _ in fw if f in CHAMP_SET}
@@ -291,9 +376,17 @@ def main():
     print("ROUND 2 FINAL")
     print("=" * 80)
     for _, row in df.iterrows():
-        passed = row["ic"] > 0.05 and row["ir"] > 0.8 and row["mono"] > 0.7 and row["cov"] > 0.3 and row["score"] > 90
-        print(f"  {row['name']:35s} | IC={row['ic']:.4f} IR={row['ir']:.3f} "
-              f"MONO={row['mono']:.2f} SCORE={row['score']:.1f} N={row['n']}{' ✓' if passed else ''}")
+        passed = (
+            row["ic"] > 0.05
+            and row["ir"] > 0.8
+            and row["mono"] > 0.7
+            and row["cov"] > 0.3
+            and row["score"] > 90
+        )
+        print(
+            f"  {row['name']:35s} | IC={row['ic']:.4f} IR={row['ir']:.3f} "
+            f"MONO={row['mono']:.2f} SCORE={row['score']:.1f} N={row['n']}{' ✓' if passed else ''}"
+        )
 
     print(f"\n→ {out_dir}/round2_results.csv")
 

@@ -21,7 +21,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", stream=sys.stderr)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    stream=sys.stderr,
+)
 logger = logging.getLogger("verify_c7_longrun")
 
 # Direct imports to bypass broken __init__ chain
@@ -33,7 +37,9 @@ compute_regime_series = c7_mod.compute_regime_series
 build_adaptive_composite_from_panels = c7_mod.build_adaptive_composite_from_panels
 build_adaptive_composite_alphaforge = c7_mod.build_adaptive_composite_alphaforge
 
-bt_mod = importlib.import_module("analysis_v2.ml.platform.components.backtest.long_only")
+bt_mod = importlib.import_module(
+    "analysis_v2.ml.platform.components.backtest.long_only"
+)
 run_bt = bt_mod.run_bt
 
 BASE = Path("data_cache")
@@ -43,11 +49,28 @@ INDEX_DIR = BASE / "market_data" / "daily" / "index_daily"
 OUT_DIR = BASE / "temp" / "research"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-FACTOR_NAMES = ["corr_c10_amt20", "dim_quality", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt"]
+FACTOR_NAMES = [
+    "corr_c10_amt20",
+    "dim_quality",
+    "val_pb_amt_corr",
+    "xa_qvix500_mom10_amt_corr",
+    "llr_low_corr_amt",
+]
 
-BASELINE_5F = {"corr_c10_amt20": 0.25, "dim_quality": 0.25, "val_pb_amt_corr": 0.25, "xa_qvix500_mom10_amt_corr": 0.25}
+BASELINE_5F = {
+    "corr_c10_amt20": 0.25,
+    "dim_quality": 0.25,
+    "val_pb_amt_corr": 0.25,
+    "xa_qvix500_mom10_amt_corr": 0.25,
+}
 
-S4_WEIGHTS = {"corr_c10_amt20": 0.40, "dim_quality": 0.35, "val_pb_amt_corr": 0.35, "xa_qvix500_mom10_amt_corr": 0.20, "llr_low_corr_amt": 0.05}
+S4_WEIGHTS = {
+    "corr_c10_amt20": 0.40,
+    "dim_quality": 0.35,
+    "val_pb_amt_corr": 0.35,
+    "xa_qvix500_mom10_amt_corr": 0.20,
+    "llr_low_corr_amt": 0.05,
+}
 
 STRATEGIES = {
     "EW": "等权基准(EW)",
@@ -85,6 +108,7 @@ REBALANCE_FREQS = ["5d", "10d", "20d"]
 
 # ── Data Loading ─────────────────────────────────────────────────────────
 
+
 def load_close_panel(start: str, end: str) -> pd.DataFrame:
     s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
     records = []
@@ -103,16 +127,26 @@ def load_close_panel(start: str, end: str) -> pd.DataFrame:
         try:
             df = pd.read_parquet(parq, columns=["symbol", "close"])
             df["date"] = dt
-            records.append(df[["date", "symbol", "close"]].drop_duplicates(subset=["symbol"]))
+            records.append(
+                df[["date", "symbol", "close"]].drop_duplicates(subset=["symbol"])
+            )
         except Exception:
             continue
     if not records:
         return pd.DataFrame()
-    panel = pd.concat(records, ignore_index=True).pivot(index="date", columns="symbol", values="close")
+    panel = pd.concat(records, ignore_index=True).pivot(
+        index="date", columns="symbol", values="close"
+    )
     panel.index = pd.to_datetime(panel.index)
     panel = panel.sort_index().ffill()
     panel = panel.dropna(how="all", axis=1)
-    logger.info("Close panel: %d dates x %d stocks (%s to %s)", len(panel), panel.shape[1], panel.index[0].date(), panel.index[-1].date())
+    logger.info(
+        "Close panel: %d dates x %d stocks (%s to %s)",
+        len(panel),
+        panel.shape[1],
+        panel.index[0].date(),
+        panel.index[-1].date(),
+    )
     return panel
 
 
@@ -134,7 +168,13 @@ def load_index_close(index_symbol: str = "000300.SH") -> pd.Series:
     if not records:
         return pd.Series(dtype=float)
     s = pd.DataFrame(records).sort_values("date").set_index("date")["close"]
-    logger.info("Index %s: %d records (%s to %s)", index_symbol, len(s), s.index[0].date(), s.index[-1].date())
+    logger.info(
+        "Index %s: %d records (%s to %s)",
+        index_symbol,
+        len(s),
+        s.index[0].date(),
+        s.index[-1].date(),
+    )
     return s
 
 
@@ -155,20 +195,23 @@ def load_factors(needed: list[str], start: str, end: str) -> dict[str, pd.DataFr
                     date_dirs.append(d)
             except Exception:
                 continue
-    logger.info("Scanning %d date dirs for %d factors...", len(date_dirs), len(factor_set))
+    logger.info(
+        "Scanning %d date dirs for %d factors...", len(date_dirs), len(factor_set)
+    )
     rows = []
     for dd in date_dirs:
         dt = pd.to_datetime(dd.name)
         for fp in sorted(dd.glob("factors_strategy_a*.parquet")):
             try:
                 import pyarrow.parquet as pq
+
                 schema = pq.read_schema(fp)
             except Exception:
                 continue
             avail = factor_set & set(schema.names)
             if not avail:
                 continue
-            cols = ["symbol"] + list(avail)
+            cols = ["symbol", *list(avail)]
             try:
                 df = pd.read_parquet(fp, columns=cols)
             except Exception:
@@ -177,7 +220,14 @@ def load_factors(needed: list[str], start: str, end: str) -> dict[str, pd.DataFr
             for fname in avail:
                 col = df[["symbol", fname]].dropna()
                 for _, r in col.iterrows():
-                    rows.append({"date": dt, "symbol": r["symbol"], "factor": fname, "value": r[fname]})
+                    rows.append(
+                        {
+                            "date": dt,
+                            "symbol": r["symbol"],
+                            "factor": fname,
+                            "value": r[fname],
+                        }
+                    )
     if not rows:
         return {}
     all_df = pd.DataFrame(rows)
@@ -189,7 +239,9 @@ def load_factors(needed: list[str], start: str, end: str) -> dict[str, pd.DataFr
         p = sub.pivot(index="date", columns="symbol", values="value").sort_index()
         p.index = pd.to_datetime(p.index)
         panels[fname] = p
-    logger.info("Loaded %d/%d factors: %s", len(panels), len(needed), list(panels.keys()))
+    logger.info(
+        "Loaded %d/%d factors: %s", len(panels), len(needed), list(panels.keys())
+    )
     return panels
 
 
@@ -199,6 +251,7 @@ def compute_returns(close: pd.DataFrame) -> pd.DataFrame:
 
 
 # ── Strategy Builders ───────────────────────────────────────────────────
+
 
 def build_ew_score(panel: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(0.5, index=panel.index, columns=panel.columns)
@@ -222,20 +275,37 @@ def build_s4_composite(factor_panels: dict, close: pd.DataFrame) -> pd.DataFrame
 
 
 def build_c7_adaptive_composite(regime_series, factor_panels, close):
-    c7_factors = {k: v for k, v in factor_panels.items() if k in ALPHA_FACTORS and k != "c7_reversal"}
+    c7_factors = {
+        k: v
+        for k, v in factor_panels.items()
+        if k in ALPHA_FACTORS and k != "c7_reversal"
+    }
     if len(c7_factors) < 3:
         return pd.DataFrame()
-    return build_adaptive_composite_from_panels(regime_series=regime_series, factor_panels=c7_factors, close_panel=close)
+    return build_adaptive_composite_from_panels(
+        regime_series=regime_series, factor_panels=c7_factors, close_panel=close
+    )
 
 
 def build_c7_ic_composite(regime_series, factor_panels, returns, close, ic_blend=0.70):
-    c7_factors = {k: v for k, v in factor_panels.items() if k in ALPHA_FACTORS and k != "c7_reversal"}
+    c7_factors = {
+        k: v
+        for k, v in factor_panels.items()
+        if k in ALPHA_FACTORS and k != "c7_reversal"
+    }
     if len(c7_factors) < 3:
         return pd.DataFrame()
-    return build_adaptive_composite_alphaforge(regime_series=regime_series, factor_panels=c7_factors, returns_panel=returns, close_panel=close, ic_blend_ratio=ic_blend)
+    return build_adaptive_composite_alphaforge(
+        regime_series=regime_series,
+        factor_panels=c7_factors,
+        returns_panel=returns,
+        close_panel=close,
+        ic_blend_ratio=ic_blend,
+    )
 
 
 # ── Main Comparison ─────────────────────────────────────────────────────
+
 
 def main():
     t0 = time.time()
@@ -261,38 +331,58 @@ def main():
             logger.warning("  No close data for %s, skipping", plabel)
             continue
 
-        r_slice = returns.loc[c_slice.index[0]:c_slice.index[-1]] if not returns.empty else pd.DataFrame()
+        r_slice = (
+            returns.loc[c_slice.index[0] : c_slice.index[-1]]
+            if not returns.empty
+            else pd.DataFrame()
+        )
         regime_dates = c_slice.index
         rs = compute_regime_series(index_close, regime_dates)
         regime_counts = rs.value_counts()
         logger.info("  Regime: %s", {k: int(v) for k, v in regime_counts.items()})
 
         c7_adaptive = build_c7_adaptive_composite(rs, factor_panels, c_slice)
-        c7_adaptive_ic = build_c7_ic_composite(rs, factor_panels, r_slice, c_slice, 0.70)
-        c7_adaptive_ic_50 = build_c7_ic_composite(rs, factor_panels, r_slice, c_slice, 0.50)
+        c7_adaptive_ic = build_c7_ic_composite(
+            rs, factor_panels, r_slice, c_slice, 0.70
+        )
+        c7_adaptive_ic_50 = build_c7_ic_composite(
+            rs, factor_panels, r_slice, c_slice, 0.50
+        )
 
         for rfreq in REBALANCE_FREQS:
             logger.info("  Rebalance: %s", rfreq)
 
             ew_score = build_ew_score(c_slice)
-            all_results[(plabel, rfreq, "EW")] = run_bt(c_slice, ew_score, top_k=30, rebalance=rfreq, cost_bp=0.8)
+            all_results[(plabel, rfreq, "EW")] = run_bt(
+                c_slice, ew_score, top_k=30, rebalance=rfreq, cost_bp=0.8
+            )
 
             f5 = build_5f_equal_composite(factor_panels, c_slice)
             if not f5.empty:
-                all_results[(plabel, rfreq, "5F_Equal")] = run_bt(c_slice, f5, top_k=30, rebalance=rfreq, cost_bp=0.8)
+                all_results[(plabel, rfreq, "5F_Equal")] = run_bt(
+                    c_slice, f5, top_k=30, rebalance=rfreq, cost_bp=0.8
+                )
 
             s4 = build_s4_composite(factor_panels, c_slice)
             if not s4.empty:
-                all_results[(plabel, rfreq, "S4")] = run_bt(c_slice, s4, top_k=30, rebalance=rfreq, cost_bp=0.8)
+                all_results[(plabel, rfreq, "S4")] = run_bt(
+                    c_slice, s4, top_k=30, rebalance=rfreq, cost_bp=0.8
+                )
 
             if not c7_adaptive.empty:
-                all_results[(plabel, rfreq, "C7_Adaptive")] = run_bt(c_slice, c7_adaptive, top_k=30, rebalance=rfreq, cost_bp=0.8)
+                all_results[(plabel, rfreq, "C7_Adaptive")] = run_bt(
+                    c_slice, c7_adaptive, top_k=30, rebalance=rfreq, cost_bp=0.8
+                )
 
             if not c7_adaptive_ic.empty:
-                all_results[(plabel, rfreq, "C7_Adaptive_IC")] = run_bt(c_slice, c7_adaptive_ic, top_k=30, rebalance=rfreq, cost_bp=0.8)
+                all_results[(plabel, rfreq, "C7_Adaptive_IC")] = run_bt(
+                    c_slice, c7_adaptive_ic, top_k=30, rebalance=rfreq, cost_bp=0.8
+                )
 
             if not c7_adaptive_ic_50.empty:
-                all_results[(plabel, rfreq, "C7_Adaptive_IC_50")] = run_bt(c_slice, c7_adaptive_ic_50, top_k=30, rebalance=rfreq, cost_bp=0.8)
+                all_results[(plabel, rfreq, "C7_Adaptive_IC_50")] = run_bt(
+                    c_slice, c7_adaptive_ic_50, top_k=30, rebalance=rfreq, cost_bp=0.8
+                )
 
     generate_report(all_results, index_close)
     elapsed = time.time() - t0
@@ -301,15 +391,18 @@ def main():
 
 # ── Report Generation ───────────────────────────────────────────────────
 
+
 def _fmt_pct(v):
     if v is None:
         return "N/A"
-    return f"{v*100:+.2f}%"
+    return f"{v * 100:+.2f}%"
+
 
 def _fmt_val(v, dec=2):
     if v is None:
         return "N/A"
     return f"{v:.{dec}f}"
+
 
 def generate_report(results, index_close=None):
     report_path = OUT_DIR / "C7_longrun_validation_report.md"
@@ -320,7 +413,9 @@ def generate_report(results, index_close=None):
     lines.append("")
     lines.append(f"Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}")
     lines.append("")
-    lines.append(f"Backtest: top-k=30, cost_bp=0.8, rebalance frequencies: {', '.join(REBALANCE_FREQS)}")
+    lines.append(
+        f"Backtest: top-k=30, cost_bp=0.8, rebalance frequencies: {', '.join(REBALANCE_FREQS)}"
+    )
     lines.append("")
     lines.append("## Strategy List")
     lines.append("")
@@ -356,12 +451,18 @@ def generate_report(results, index_close=None):
     # 1. Full sample
     lines.append("## 1. 全样本总览 (20d 换仓)")
     lines.append("")
-    lines.append("| Strategy | Ann. Return | Sharpe | Max DD | Calmar | Win Rate | Turnover |")
-    lines.append("|----------|-----------|--------|--------|--------|----------|----------|")
+    lines.append(
+        "| Strategy | Ann. Return | Sharpe | Max DD | Calmar | Win Rate | Turnover |"
+    )
+    lines.append(
+        "|----------|-----------|--------|--------|--------|----------|----------|"
+    )
     for sname in strategies_seen:
         bt = results.get(("全样本(2018-2026)", "20d", sname))
         if bt:
-            lines.append(f"| {STRATEGIES.get(sname, sname)} | {_fmt_pct(bt.annual_return)} | {_fmt_val(bt.sharpe_ratio)} | {_fmt_pct(bt.max_drawdown)} | {_fmt_val(bt.calmar_ratio)} | {_fmt_val(bt.win_rate, 3)} | {_fmt_val(bt.avg_turnover, 3)} |")
+            lines.append(
+                f"| {STRATEGIES.get(sname, sname)} | {_fmt_pct(bt.annual_return)} | {_fmt_val(bt.sharpe_ratio)} | {_fmt_pct(bt.max_drawdown)} | {_fmt_val(bt.calmar_ratio)} | {_fmt_val(bt.win_rate, 3)} | {_fmt_val(bt.avg_turnover, 3)} |"
+            )
     lines.append("")
 
     for rfreq in ["5d", "10d"]:
@@ -372,11 +473,18 @@ def generate_report(results, index_close=None):
         for sname in strategies_seen:
             bt = results.get(("全样本(2018-2026)", rfreq, sname))
             if bt:
-                lines.append(f"| {STRATEGIES.get(sname, sname)} | {_fmt_pct(bt.annual_return)} | {_fmt_val(bt.sharpe_ratio)} | {_fmt_pct(bt.max_drawdown)} | {_fmt_val(bt.calmar_ratio)} |")
+                lines.append(
+                    f"| {STRATEGIES.get(sname, sname)} | {_fmt_pct(bt.annual_return)} | {_fmt_val(bt.sharpe_ratio)} | {_fmt_pct(bt.max_drawdown)} | {_fmt_val(bt.calmar_ratio)} |"
+                )
         lines.append("")
 
     # 2. Year-by-year Sharpe
-    yearly_periods = [p for p in PERIODS if p[0] not in ("全样本(2018-2026)", "2024H1 震荡", "2024H2 牛市启动", "2026H1 下跌")]
+    yearly_periods = [
+        p
+        for p in PERIODS
+        if p[0]
+        not in ("全样本(2018-2026)", "2024H1 震荡", "2024H2 牛市启动", "2026H1 下跌")
+    ]
     lines.append("## 2. 逐年 Sharpe (20d 换仓)")
     lines.append("")
     hdr = "| Strategy |"
@@ -384,7 +492,12 @@ def generate_report(results, index_close=None):
         hdr += f" {p[0]:>10s} |"
     hdr += " Mean | Std | Min/Max |"
     lines.append(hdr)
-    lines.append("|" + "----------|" + "|".join(":" * 12 for _ in yearly_periods) + "|:---:|:---:|:---:|")
+    lines.append(
+        "|"
+         "----------|"
+        + "|".join(":" * 12 for _ in yearly_periods)
+        + "|:---:|:---:|:---:|"
+    )
     for sname in strategies_seen:
         vals = [results.get((p[0], "20d", sname)) for p in yearly_periods]
         vs = [bt.sharpe_ratio for bt in vals if bt]
@@ -402,8 +515,12 @@ def generate_report(results, index_close=None):
     # 3. Bear market analysis
     lines.append("## 3. 熊市/下跌段回撤保护分析 (20d 换仓)")
     lines.append("")
-    lines.append("| Strategy | 2018熊市 | 2022大跌 | 2024H1震荡 | 2026H1下跌 | 熊市平均 |")
-    lines.append("|----------|----------|----------|------------|------------|----------|")
+    lines.append(
+        "| Strategy | 2018熊市 | 2022大跌 | 2024H1震荡 | 2026H1下跌 | 熊市平均 |"
+    )
+    lines.append(
+        "|----------|----------|----------|------------|------------|----------|"
+    )
     for sname in strategies_seen:
         vals = [results.get((label, "20d", sname)) for label, _, _ in BEAR_SEGMENTS]
         vs = [bt.annual_return for bt in vals if bt]
@@ -439,7 +556,9 @@ def generate_report(results, index_close=None):
             continue
         rs = compute_regime_series(index_close, regime_dates)
         rd = {k: int(v) for k, v in rs.value_counts().items()}
-        lines.append(f"| {plabel:<30s} | {rd.get('QUIET_NORMAL', 0):>5d} | {rd.get('QUIET_UP', 0):>5d} | {rd.get('HIGH_VOL', 0):>5d} | {rd.get('BEAR', 0):>5d} |")
+        lines.append(
+            f"| {plabel:<30s} | {rd.get('QUIET_NORMAL', 0):>5d} | {rd.get('QUIET_UP', 0):>5d} | {rd.get('HIGH_VOL', 0):>5d} | {rd.get('BEAR', 0):>5d} |"
+        )
     lines.append("")
 
     # 5. Year-by-year per rebalance
@@ -460,7 +579,9 @@ def generate_report(results, index_close=None):
             for p in yearly_ps:
                 hdr += f" {p[0]:>12s} |"
             lines.append(hdr)
-            lines.append("|" + "-" * 22 + "|" + "|".join("-" * 14 for _ in yearly_ps) + "|")
+            lines.append(
+                "|" + "-" * 22 + "|" + "|".join("-" * 14 for _ in yearly_ps) + "|"
+            )
             for sname in strategies_seen:
                 row = f"| {STRATEGIES.get(sname, sname):>20s} |"
                 for p in yearly_ps:
@@ -478,9 +599,17 @@ def generate_report(results, index_close=None):
         bt0 = results.get((plabel, "20d", "C7_Adaptive"))
         bt7 = results.get((plabel, "20d", "C7_Adaptive_IC"))
         bt5 = results.get((plabel, "20d", "C7_Adaptive_IC_50"))
-        candidates = [(b, l) for b, l in [(bt0, "C7"), (bt7, "IC70"), (bt5, "IC50")] if b is not None]
-        best = max(candidates, key=lambda x: x[0].sharpe_ratio)[1] if candidates else "—"
-        lines.append(f"| {plabel:<30s} | {_fmt_val(bt0.sharpe_ratio if bt0 else None):>8s} | {_fmt_val(bt7.sharpe_ratio if bt7 else None):>8s} | {_fmt_val(bt5.sharpe_ratio if bt5 else None):>8s} | {best:<5s} |")
+        candidates = [
+            (b, l)
+            for b, l in [(bt0, "C7"), (bt7, "IC70"), (bt5, "IC50")]
+            if b is not None
+        ]
+        best = (
+            max(candidates, key=lambda x: x[0].sharpe_ratio)[1] if candidates else "—"
+        )
+        lines.append(
+            f"| {plabel:<30s} | {_fmt_val(bt0.sharpe_ratio if bt0 else None):>8s} | {_fmt_val(bt7.sharpe_ratio if bt7 else None):>8s} | {_fmt_val(bt5.sharpe_ratio if bt5 else None):>8s} | {best:<5s} |"
+        )
     lines.append("")
 
     report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")

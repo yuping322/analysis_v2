@@ -10,6 +10,7 @@ Section layout:
   §3 — Symbol-level drawdown monitoring (original)
   §4 — W4 risk overlay (drawdown stop, vol target, sector cap, risk_overlay)
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -36,29 +37,37 @@ def compute_drawdown(prices: pd.Series) -> pd.Series:
     cummax = prices.cummax()
     with np.errstate(divide="ignore", invalid="ignore"):
         drawdown = (cummax - prices) / cummax
-    drawdown = drawdown.where(cummax != 0, np.nan)
-    return drawdown
+    return drawdown.where(cummax != 0, np.nan)
 
 
 def compute_max_drawdown(prices: pd.Series) -> DrawdownResult:
     """Find the maximum drawdown period from a price series."""
     if prices.empty:
-        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+        return DrawdownResult(
+            max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0
+        )
     if not prices.index.is_unique:
-        raise ValueError("Found non-unique values in index")
+        msg = "Found non-unique values in index"
+        raise ValueError(msg)
 
     drawdown = compute_drawdown(prices)
     if drawdown.empty:
-        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+        return DrawdownResult(
+            max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0
+        )
 
     max_dd = drawdown.max()
     if max_dd == 0 or pd.isna(max_dd):
-        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+        return DrawdownResult(
+            max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0
+        )
 
     try:
         end_idx = drawdown.idxmax()
     except ValueError:
-        return DrawdownResult(max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0)
+        return DrawdownResult(
+            max_drawdown=0.0, start_date=None, end_date=None, recovery_days=0
+        )
 
     end_loc = prices.index.get_loc(end_idx)
     if isinstance(end_loc, (slice, np.ndarray)):
@@ -67,8 +76,8 @@ def compute_max_drawdown(prices: pd.Series) -> DrawdownResult:
     start_idx = cummax_until_end.idxmax()
 
     if end_loc < len(prices) - 1:
-        recovery_mask = prices.iloc[end_loc + 1:] >= cummax_until_end.iloc[end_loc]
-        recovery_idx = prices.iloc[end_loc + 1:][recovery_mask]
+        recovery_mask = prices.iloc[end_loc + 1 :] >= cummax_until_end.iloc[end_loc]
+        recovery_idx = prices.iloc[end_loc + 1 :][recovery_mask]
         if len(recovery_idx) > 0:
             if isinstance(prices.index, pd.DatetimeIndex):
                 recovery_days = (recovery_idx.index[0] - end_idx).days
@@ -79,13 +88,22 @@ def compute_max_drawdown(prices: pd.Series) -> DrawdownResult:
     else:
         recovery_days = 0
 
-    return DrawdownResult(max_drawdown=max_dd, start_date=start_idx, end_date=end_idx, recovery_days=recovery_days)
+    return DrawdownResult(
+        max_drawdown=max_dd,
+        start_date=start_idx,
+        end_date=end_idx,
+        recovery_days=recovery_days,
+    )
 
 
 def compute_recovery_time(prices: pd.Series) -> dict:
     """Analyze recovery metrics for a price series."""
     if len(prices) == 0:
-        return {"max_recovery_days": 0, "current_recovery_days": 0, "in_drawdown": False}
+        return {
+            "max_recovery_days": 0,
+            "current_recovery_days": 0,
+            "in_drawdown": False,
+        }
 
     drawdown = compute_drawdown(prices)
     cummax = prices.cummax()
@@ -124,7 +142,11 @@ def compute_recovery_time(prices: pd.Series) -> dict:
             recovery_days = int(prices.index[-1] - dd_start)
         max_recovery = max(max_recovery, recovery_days)
 
-    return {"max_recovery_days": max_recovery, "current_recovery_days": current_recovery if in_drawdown else 0, "in_drawdown": in_drawdown}
+    return {
+        "max_recovery_days": max_recovery,
+        "current_recovery_days": current_recovery if in_drawdown else 0,
+        "in_drawdown": in_drawdown,
+    }
 
 
 def compute_absolute_drawdown(series: pd.Series) -> pd.Series:
@@ -145,11 +167,21 @@ def compute_max_absolute_drawdown(series: pd.Series) -> float:
 def monitor_drawdown_from_prices(prices: pd.Series, threshold: float = 0.1) -> dict:
     """Check if current drawdown exceeds threshold."""
     if prices.empty:
-        return {"current_drawdown": np.nan, "max_drawdown": np.nan, "exceeds_threshold": False, "alert": False}
+        return {
+            "current_drawdown": np.nan,
+            "max_drawdown": np.nan,
+            "exceeds_threshold": False,
+            "alert": False,
+        }
     drawdown = compute_drawdown(prices)
     current_dd = drawdown.iloc[-1]
     max_dd = drawdown.max()
-    return {"current_drawdown": current_dd, "max_drawdown": max_dd, "exceeds_threshold": current_dd > threshold, "alert": current_dd > threshold}
+    return {
+        "current_drawdown": current_dd,
+        "max_drawdown": max_dd,
+        "exceeds_threshold": current_dd > threshold,
+        "alert": current_dd > threshold,
+    }
 
 
 def calculate_ulcer_index(prices: pd.Series, window: int = 14) -> float:
@@ -170,8 +202,7 @@ def calculate_ulcer_index_series(prices: pd.Series, window: int = 14) -> pd.Seri
     if prices.empty or len(prices) < window:
         return pd.Series(dtype=float)
     dd = compute_drawdown(prices)
-    ui = dd.rolling(window).apply(lambda x: float(np.sqrt(np.mean(x**2))), raw=True)
-    return ui
+    return dd.rolling(window).apply(lambda x: float(np.sqrt(np.mean(x**2))), raw=True)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -179,7 +210,9 @@ def calculate_ulcer_index_series(prices: pd.Series, window: int = 14) -> pd.Seri
 # ══════════════════════════════════════════════════════════════════════
 
 
-def portfolio_stop_loss_overlay(returns: pd.Series, threshold: float = -0.20, min_days: int = 60) -> pd.Series:
+def portfolio_stop_loss_overlay(
+    returns: pd.Series, threshold: float = -0.20, min_days: int = 60
+) -> pd.Series:
     """Post-process stop-loss: zeros out returns after NAV drawdown hits threshold.
 
     Args:
@@ -207,8 +240,7 @@ def portfolio_stop_loss_overlay(returns: pd.Series, threshold: float = -0.20, mi
     if first_hit_loc < min_days:
         return returns
     mask = np.arange(len(returns)) < first_hit_loc
-    result = returns.where(pd.Series(mask, index=returns.index), 0.0)
-    return result
+    return returns.where(pd.Series(mask, index=returns.index), 0.0)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -216,11 +248,21 @@ def portfolio_stop_loss_overlay(returns: pd.Series, threshold: float = -0.20, mi
 # ══════════════════════════════════════════════════════════════════════
 
 
-def monitor_drawdown(symbol: str, threshold: float = 0.1, end_date: str | None = None) -> dict:
+def monitor_drawdown(
+    symbol: str, threshold: float = 0.1, end_date: str | None = None
+) -> dict:
     """Monitor drawdown for a single symbol using stored daily data."""
-    df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date, count=250)
+    df = DataSourceContext.get_data_source().get_stock_daily(
+        symbol, end_date=end_date, count=250
+    )
     if df.empty:
-        return {"symbol": symbol, "current_drawdown": np.nan, "max_drawdown": np.nan, "exceeds_threshold": False, "alert": False}
+        return {
+            "symbol": symbol,
+            "current_drawdown": np.nan,
+            "max_drawdown": np.nan,
+            "exceeds_threshold": False,
+            "alert": False,
+        }
     result = monitor_drawdown_from_prices(df["close"], threshold=threshold)
     result["symbol"] = symbol
     return result
@@ -234,6 +276,7 @@ def monitor_drawdown(symbol: str, threshold: float = 0.1, end_date: str | None =
 @dataclass
 class RiskParams:
     """Frozen risk parameters for multi-layer risk overlay."""
+
     max_drawdown_exit: float = 0.25
     drawdown_reduce_50: float = 0.15
     drawdown_recover_full: float = 0.10
@@ -279,13 +322,13 @@ def apply_drawdown_stop(
     if dd <= -params.drawdown_reduce_50 and current_position > 0.5:
         new_position = 0.5
     elif dd > -params.drawdown_recover_full and current_position < 1.0:
-        recent = nav_series.iloc[-params.recovery_confirm_days:]
+        recent = nav_series.iloc[-params.recovery_confirm_days :]
         recent_peak = recent.cummax()
         recent_dd = (recent.iloc[-1] - recent_peak.iloc[-1]) / recent_peak.iloc[-1]
         if recent_dd > -params.drawdown_recover_full:
             new_position = 1.0
     elif dd > -params.drawdown_recover_half and current_position < 0.5:
-        recent = nav_series.iloc[-params.recovery_confirm_days:]
+        recent = nav_series.iloc[-params.recovery_confirm_days :]
         recent_peak = recent.cummax()
         recent_dd = (recent.iloc[-1] - recent_peak.iloc[-1]) / recent_peak.iloc[-1]
         if recent_dd > -params.drawdown_recover_half:

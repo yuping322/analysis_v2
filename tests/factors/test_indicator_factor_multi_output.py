@@ -37,9 +37,13 @@ def ohlcv_panel() -> pd.DataFrame:
 def _make_factor(name: str, func, inputs, params, output_names):
     """Create an IndicatorFactor from analysis_v2.factories."""
     from analysis_v2.factors.factory import IndicatorFactor
+
     return IndicatorFactor(
-        name=name, func=func, inputs=inputs,
-        params=params, output_names=output_names,
+        name=name,
+        func=func,
+        inputs=inputs,
+        params=params,
+        output_names=output_names,
     )
 
 
@@ -51,6 +55,7 @@ def _compute(factor, ohlcv_panel, symbols=None):
     for PanelContext.
     """
     from analysis_v2.factors._panel_ctx import PanelContext
+
     if symbols is None:
         symbols = ohlcv_panel.columns.get_level_values(1).unique().tolist()
     tidy = (
@@ -60,7 +65,8 @@ def _compute(factor, ohlcv_panel, symbols=None):
     )
     ctx = PanelContext(daily=tidy)
     return factor.compute_batch(
-        symbols, _ctx=ctx,
+        symbols,
+        _ctx=ctx,
         end_date=str(ohlcv_panel.index[-1].date()),
     )
 
@@ -70,7 +76,10 @@ class TestMacdMultiOutput:
 
     def test_macd_three_output_columns(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_macd", talib.MACD,
+
+        factor = _make_factor(
+            "test_macd",
+            talib.MACD,
             ["close", "close", "close"],
             {"fastperiod": 12, "slowperiod": 26, "signalperiod": 9},
             ["MACD", "MACDSIGNAL", "MACDHIST"],
@@ -84,7 +93,10 @@ class TestMacdMultiOutput:
 
     def test_macd_nan_warmup(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_macd", talib.MACD,
+
+        factor = _make_factor(
+            "test_macd",
+            talib.MACD,
             ["close", "close", "close"],
             {"fastperiod": 12, "slowperiod": 26, "signalperiod": 9},
             ["MACD", "MACDSIGNAL", "MACDHIST"],
@@ -96,7 +108,10 @@ class TestMacdMultiOutput:
     def test_macd_identity(self, ohlcv_panel):
         """MACDHIST = MACD - MACDSIGNAL"""
         import talib
-        factor = _make_factor("test_macd", talib.MACD,
+
+        factor = _make_factor(
+            "test_macd",
+            talib.MACD,
             ["close", "close", "close"],
             {"fastperiod": 12, "slowperiod": 26, "signalperiod": 9},
             ["MACD", "MACDSIGNAL", "MACDHIST"],
@@ -111,7 +126,10 @@ class TestMacdMultiOutput:
 
     def test_macd_different_across_stocks(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_macd", talib.MACD,
+
+        factor = _make_factor(
+            "test_macd",
+            talib.MACD,
             ["close", "close", "close"],
             {"fastperiod": 12, "slowperiod": 26, "signalperiod": 9},
             ["MACD", "MACDSIGNAL", "MACDHIST"],
@@ -127,7 +145,10 @@ class TestBbandsMultiOutput:
 
     def test_bbands_three_output_columns(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_bbands", talib.BBANDS,
+
+        factor = _make_factor(
+            "test_bbands",
+            talib.BBANDS,
             ["close"],
             {"timeperiod": 20, "nbdevup": 2, "nbdevdn": 2},
             ["UPPER", "MIDDLE", "LOWER"],
@@ -141,7 +162,10 @@ class TestBbandsMultiOutput:
 
     def test_bbands_band_order(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_bbands", talib.BBANDS,
+
+        factor = _make_factor(
+            "test_bbands",
+            talib.BBANDS,
             ["close"],
             {"timeperiod": 20, "nbdevup": 2, "nbdevdn": 2},
             ["UPPER", "MIDDLE", "LOWER"],
@@ -152,20 +176,30 @@ class TestBbandsMultiOutput:
 
     def test_bbands_middle_is_sma(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_bbands", talib.BBANDS,
+
+        factor = _make_factor(
+            "test_bbands",
+            talib.BBANDS,
             ["close"],
             {"timeperiod": 20, "nbdevup": 2, "nbdevdn": 2},
             ["UPPER", "MIDDLE", "LOWER"],
         )
-        sma = _make_factor("test_sma", talib.SMA,
-            ["close"], {"timeperiod": 20}, ["value"],
+        sma = _make_factor(
+            "test_sma",
+            talib.SMA,
+            ["close"],
+            {"timeperiod": 20},
+            ["value"],
         )
         bbands = _compute(factor, ohlcv_panel)
         sma_result = _compute(sma, ohlcv_panel)
-        merged = pd.concat([
-            bbands["MIDDLE_A"].rename("middle"),
-            sma_result["value_A"].rename("sma"),
-        ], axis=1).dropna()
+        merged = pd.concat(
+            [
+                bbands["MIDDLE_A"].rename("middle"),
+                sma_result["value_A"].rename("sma"),
+            ],
+            axis=1,
+        ).dropna()
         np.testing.assert_array_almost_equal(
             merged["middle"].values, merged["sma"].values, decimal=10
         )
@@ -176,7 +210,10 @@ class TestStochMultiOutput:
 
     def test_stoch_two_output_columns(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_stoch", talib.STOCH,
+
+        factor = _make_factor(
+            "test_stoch",
+            talib.STOCH,
             ["high", "low", "close"],
             {"fastk_period": 5, "slowk_period": 3, "slowd_period": 3},
             ["SLOWK", "SLOWD"],
@@ -189,7 +226,10 @@ class TestStochMultiOutput:
 
     def test_stoch_bounds(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_stoch", talib.STOCH,
+
+        factor = _make_factor(
+            "test_stoch",
+            talib.STOCH,
             ["high", "low", "close"],
             {"fastk_period": 5, "slowk_period": 3, "slowd_period": 3},
             ["SLOWK", "SLOWD"],
@@ -202,7 +242,10 @@ class TestStochMultiOutput:
 
     def test_stoch_k_more_volatile_than_d(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_stoch", talib.STOCH,
+
+        factor = _make_factor(
+            "test_stoch",
+            talib.STOCH,
             ["high", "low", "close"],
             {"fastk_period": 5, "slowk_period": 3, "slowd_period": 3},
             ["SLOWK", "SLOWD"],
@@ -217,8 +260,13 @@ class TestSingleOutputRegression:
 
     def test_rsi_single_output(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_rsi", talib.RSI,
-            ["close"], {"timeperiod": 14}, ["value"],
+
+        factor = _make_factor(
+            "test_rsi",
+            talib.RSI,
+            ["close"],
+            {"timeperiod": 14},
+            ["value"],
         )
         result = _compute(factor, ohlcv_panel)
         assert not result.empty
@@ -230,14 +278,23 @@ class TestSingleOutputRegression:
     def test_sma_vs_pandas(self, ohlcv_panel):
         """SMA batch result matches pandas rolling mean."""
         import talib
-        factor = _make_factor("test_sma", talib.SMA,
-            ["close"], {"timeperiod": 5}, ["value"],
+
+        factor = _make_factor(
+            "test_sma",
+            talib.SMA,
+            ["close"],
+            {"timeperiod": 5},
+            ["value"],
         )
         result = _compute(factor, ohlcv_panel)
         ref = ohlcv_panel.xs("close", axis=1, level=0)["A"].rolling(5).mean()
-        merged = pd.concat([
-            result["value_A"].rename("batch"), ref.rename("ref"),
-        ], axis=1).dropna()
+        merged = pd.concat(
+            [
+                result["value_A"].rename("batch"),
+                ref.rename("ref"),
+            ],
+            axis=1,
+        ).dropna()
         np.testing.assert_array_almost_equal(
             merged["batch"].values, merged["ref"].values, decimal=10
         )
@@ -250,15 +307,23 @@ class TestEdgeCases:
         from analysis_v2.factors.factory import IndicatorFactor
         import talib
         from analysis_v2.factors._panel_ctx import PanelContext
-        factor = _make_factor("test_sma", talib.SMA,
-            ["close"], {"timeperiod": 5}, ["value"],
+
+        factor = _make_factor(
+            "test_sma",
+            talib.SMA,
+            ["close"],
+            {"timeperiod": 5},
+            ["value"],
         )
         ctx = PanelContext(daily=pd.DataFrame())
         assert factor.compute_batch(["A"], _ctx=ctx).empty
 
     def test_single_stock_macd(self, ohlcv_panel):
         import talib
-        factor = _make_factor("test_macd", talib.MACD,
+
+        factor = _make_factor(
+            "test_macd",
+            talib.MACD,
             ["close", "close", "close"],
             {"fastperiod": 12, "slowperiod": 26, "signalperiod": 9},
             ["MACD", "MACDSIGNAL", "MACDHIST"],
@@ -272,12 +337,18 @@ class TestEdgeCases:
         """Fewer rows than timeperiod should return NaN."""
         import talib
         from analysis_v2.factors._panel_ctx import PanelContext
-        factor = _make_factor("test_sma", talib.SMA,
-            ["close"], {"timeperiod": 20}, ["value"],
+
+        factor = _make_factor(
+            "test_sma",
+            talib.SMA,
+            ["close"],
+            {"timeperiod": 20},
+            ["value"],
         )
         dates = pd.date_range("2024-01-01", periods=5, freq="B")
         panel = pd.DataFrame(
-            np.random.randn(5, 1), index=dates,
+            np.random.randn(5, 1),
+            index=dates,
             columns=pd.MultiIndex.from_product([["close"], ["A"]]),
         )
         tidy = (

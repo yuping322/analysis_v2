@@ -68,7 +68,8 @@ class GateRegistry(Registry):
                 "Gate %s failed default construction (%s); registering "
                 "under class name as a fallback key — check its __init__ "
                 "for required args without defaults.",
-                gate_cls.__name__, e,
+                gate_cls.__name__,
+                e,
             )
             cls._items[gate_cls.__name__] = gate_cls
         return gate_cls
@@ -94,7 +95,9 @@ class GateRegistry(Registry):
             except Exception as e:
                 logging.getLogger(__name__).error(
                     "Failed to instantiate gate '%s' (config=%s): %s",
-                    name, cfg.get(name, {}), e,
+                    name,
+                    cfg.get(name, {}),
+                    e,
                 )
         return instances
 

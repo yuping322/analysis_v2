@@ -20,7 +20,14 @@ class TestParse:
 
     @pytest.mark.parametrize(
         "name",
-        ["equal", "ic_weighted", "ir_weighted", "rolling_ic", "risk_parity", "inverse_vol"],
+        [
+            "equal",
+            "ic_weighted",
+            "ir_weighted",
+            "rolling_ic",
+            "risk_parity",
+            "inverse_vol",
+        ],
     )
     def test_known_ops_without_params(self, name: str) -> None:
         spec = WeightComposeSpec.parse(name)

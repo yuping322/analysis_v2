@@ -21,7 +21,15 @@ def panel():
     dates = pd.date_range("2026-01-01", periods=5)
     symbols = ["A", "B", "C", "D"]
     return pd.DataFrame(
-        np.array([[10, 20, 30, 40], [15, 25, 35, 45], [5, 15, 25, 35], [100, 200, 300, 400], [1, 2, 3, 4]]),
+        np.array(
+            [
+                [10, 20, 30, 40],
+                [15, 25, 35, 45],
+                [5, 15, 25, 35],
+                [100, 200, 300, 400],
+                [1, 2, 3, 4],
+            ]
+        ),
         index=dates,
         columns=symbols,
     )
@@ -102,7 +110,10 @@ def test_cs_std_basic(panel):
 
 
 def test_cs_std_constant():
-    df = pd.DataFrame({"A": [1, 2], "B": [1, 2], "C": [1, 2]}, index=pd.date_range("2026-01-01", periods=2))
+    df = pd.DataFrame(
+        {"A": [1, 2], "B": [1, 2], "C": [1, 2]},
+        index=pd.date_range("2026-01-01", periods=2),
+    )
     s = cs_std(df)
     assert s.isna().all().all()
 
@@ -120,7 +131,9 @@ def test_cs_quantile_basic(panel):
 
 
 def test_cs_quantile_few_columns():
-    df = pd.DataFrame({"A": [1, 2], "B": [10, 20]}, index=pd.date_range("2026-01-01", periods=2))
+    df = pd.DataFrame(
+        {"A": [1, 2], "B": [10, 20]}, index=pd.date_range("2026-01-01", periods=2)
+    )
     q = cs_quantile(df, n_quantiles=5)
     assert q.shape == df.shape
     # duplicates="drop" reduces 5→2 quantiles; returns 0 and 4 (last bucket)

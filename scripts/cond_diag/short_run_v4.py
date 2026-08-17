@@ -1,4 +1,5 @@
 """Run using explorer.py's proven data loading path."""
+
 from __future__ import annotations
 
 import sys
@@ -27,9 +28,17 @@ available = set(cache.list_available(start, end))
 
 # 只用有数据的因子
 test_factors = [
-    "cr_20", "bear_power", "dt_strength", "boll_pct_b", "talib_rsi_14",
-    "pb_ratio", "market_cap", "pe_ratio",
-    "prod_close_std", "prod_amt_std", "cci_88",
+    "cr_20",
+    "bear_power",
+    "dt_strength",
+    "boll_pct_b",
+    "talib_rsi_14",
+    "pb_ratio",
+    "market_cap",
+    "pe_ratio",
+    "prod_close_std",
+    "prod_amt_std",
+    "cci_88",
 ]
 test_factors = [f for f in test_factors if f in available]
 
@@ -44,17 +53,21 @@ for f in test_factors:
         if isinstance(panel, dict):
             panel = panel[list(panel.keys())[0]]
         if isinstance(panel, pd.DataFrame) and panel.index.nlevels == 2:
-            try: panel = panel.unstack()
-            except: pass
+            try:
+                panel = panel.unstack()
+            except:
+                pass
         if not isinstance(panel, pd.DataFrame) or panel.empty:
             print(f"  {f:<25s}: [EMPTY]")
             continue
 
-        dtypes = panel.index.dtype if hasattr(panel.index, 'dtype') else '?'
+        dtypes = panel.index.dtype if hasattr(panel.index, "dtype") else "?"
         idx0 = str(panel.index[0])[:10]
         idx_last = str(panel.index[-1])[:10]
-        print(f"  {f:<25s}: shape={panel.shape}, n_dates={len(panel)}, idx={dtypes}, [{idx0}~{idx_last}] [{time.time()-t1:.1f}s]")
+        print(
+            f"  {f:<25s}: shape={panel.shape}, n_dates={len(panel)}, idx={dtypes}, [{idx0}~{idx_last}] [{time.time() - t1:.1f}s]"
+        )
     except Exception as e:
         print(f"  {f:<25s}: [ERR] {type(e).__name__}: {str(e)[:80]}")
 
-print(f"\nTotal: {time.time()-t0:.0f}s")
+print(f"\nTotal: {time.time() - t0:.0f}s")

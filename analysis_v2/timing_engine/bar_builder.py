@@ -159,8 +159,15 @@ class BarBuilder:
             current["low"] = tick.price
             sh_tick = _to_shanghai(tick.timestamp)
             current["start_time"] = _SHANGHAI_TZ.localize(
-                datetime(sh_tick.year, sh_tick.month, sh_tick.day,
-                         bar_key // 60, bar_key % 60, 0, 0)
+                datetime(
+                    sh_tick.year,
+                    sh_tick.month,
+                    sh_tick.day,
+                    bar_key // 60,
+                    bar_key % 60,
+                    0,
+                    0,
+                )
             )
         else:
             current["high"] = max(current["high"], tick.price)

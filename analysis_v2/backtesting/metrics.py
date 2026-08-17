@@ -70,8 +70,10 @@ def calculate_metrics(
     max_drawdown_signed = float(drawdown.min())  # 最负即最大回撤
     max_dd = abs(max_drawdown_signed)
 
-    calmar = float(annual_return / max_dd) if abs(max_dd) > 1e-10 else (
-        float('nan') if abs(max_dd) <= 1e-12 else float(annual_return / max_dd)
+    calmar = (
+        float(annual_return / max_dd)
+        if abs(max_dd) > 1e-10
+        else (float("nan") if abs(max_dd) <= 1e-12 else float(annual_return / max_dd))
     )
 
     win_rate = float((returns > 0).mean())
@@ -158,8 +160,7 @@ def calculate_concentration(weights: pd.Series) -> float:
     hhi = float((weights**2).sum())
     if n <= 1:
         return 1.0
-    normalized = (hhi - 1.0 / n) / (1.0 - 1.0 / n)
-    return normalized
+    return (hhi - 1.0 / n) / (1.0 - 1.0 / n)
 
 
 def calculate_holding_period(trades: list) -> float:

@@ -63,30 +63,64 @@ def _build_factor_lookup(
 
 _FALLBACK_FACTOR_GROUPS: dict[str, list[str]] = {
     "value_size": [
-        "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
-        "market_cap", "circulating_market_cap",
-        "natural_log_of_market_cap", "cube_of_size",
+        "pe_ratio",
+        "pb_ratio",
+        "ps_ratio",
+        "pcf_ratio",
+        "market_cap",
+        "circulating_market_cap",
+        "natural_log_of_market_cap",
+        "cube_of_size",
     ],
     "momentum_roc": [
-        "momentum_10", "momentum_20", "roc_6", "roc_12", "roc_20",
+        "momentum_10",
+        "momentum_20",
+        "roc_6",
+        "roc_12",
+        "roc_20",
     ],
     "moving_avg": [
-        "ma_5", "ma_10", "ma_20", "ma_60", "ma_120", "ema_5", "ema_12", "ema_26",
+        "ma_5",
+        "ma_10",
+        "ma_20",
+        "ma_60",
+        "ma_120",
+        "ema_5",
+        "ema_12",
+        "ema_26",
     ],
     "macd": [
-        "macd_dif", "macd_dea", "macd_hist",
+        "macd_dif",
+        "macd_dea",
+        "macd_hist",
     ],
     "oscillator": [
-        "rsi_6", "rsi_14", "kdj_k", "kdj_d", "kdj_j", "bias_5", "bias_10", "bias_20",
+        "rsi_6",
+        "rsi_14",
+        "kdj_k",
+        "kdj_d",
+        "kdj_j",
+        "bias_5",
+        "bias_10",
+        "bias_20",
     ],
     "bollinger": [
-        "boll_mid", "boll_upper", "boll_lower",
+        "boll_mid",
+        "boll_upper",
+        "boll_lower",
     ],
     "volume": [
-        "vol_ma_5", "vol_ma_10", "vol_ma_20", "amount_ma_5", "amount_ma_10", "amount_ma_20",
+        "vol_ma_5",
+        "vol_ma_10",
+        "vol_ma_20",
+        "amount_ma_5",
+        "amount_ma_10",
+        "amount_ma_20",
     ],
     "volatility": [
-        "atr_14", "volatility_20", "volatility_60",
+        "atr_14",
+        "volatility_20",
+        "volatility_60",
     ],
 }
 
@@ -211,8 +245,7 @@ def load_day(date_str: str) -> pd.DataFrame:
     df["date"] = df["date"].astype(str)
     df["symbol"] = df["symbol"].astype(str)
     # Drop any duplicate columns
-    df = df.loc[:, ~df.columns.duplicated()]
-    return df
+    return df.loc[:, ~df.columns.duplicated()]
 
 
 def get_factor_cols(df: pd.DataFrame) -> list[str]:
@@ -221,7 +254,9 @@ def get_factor_cols(df: pd.DataFrame) -> list[str]:
 
 
 # ── 1. Distribution per day ───────────────────────────────────────────────────
-def compute_distributions(dfs: dict[str, pd.DataFrame], factor_cols: list[str]) -> pd.DataFrame:
+def compute_distributions(
+    dfs: dict[str, pd.DataFrame], factor_cols: list[str]
+) -> pd.DataFrame:
     """
     For each date and factor, compute mean/std/min/max/count/nulls.
     Use only KEY_FACTORS subset if available, else first 50 factor cols.
@@ -269,7 +304,7 @@ def compute_cross_day_correlations(
     all overlapping symbols.
     """
     rows = []
-    pairs = list(zip(ordered_dates[:-1], ordered_dates[1:]))
+    pairs = list(zip(ordered_dates[:-1], ordered_dates[1:], strict=False))
     for d1, d2 in pairs:
         df1 = dfs[d1].set_index("symbol")
         df2 = dfs[d2].set_index("symbol")
@@ -348,7 +383,7 @@ def detect_anomalies(
                 continue
             z = (day_df[col] - gs["mean"]) / gs["std"]
             mask = z.abs() > threshold
-            for sym, zval in zip(day_df.loc[mask, "symbol"], z[mask]):
+            for sym, zval in zip(day_df.loc[mask, "symbol"], z[mask], strict=False):
                 flagged.append(
                     {
                         "date": date,
@@ -407,9 +442,15 @@ def compute_sparsity(
         .reset_index()
     )
     agg["sparsity_group"] = agg["mean_null_pct"].apply(
-        lambda x: "Dense (<5%)"
-        if x < 5
-        else ("Sparse (5-50%)" if x < 50 else ("Very Sparse (50-95%)" if x < 95 else "Nearly Empty (>95%)"))
+        lambda x: (
+            "Dense (<5%)"
+            if x < 5
+            else (
+                "Sparse (5-50%)"
+                if x < 50
+                else ("Very Sparse (50-95%)" if x < 95 else "Nearly Empty (>95%)")
+            )
+        )
     )
     return agg.sort_values("mean_null_pct")
 
@@ -419,7 +460,9 @@ def fmt_table(df: pd.DataFrame, cols: list[str], max_rows: int = 20) -> str:
     """Format a DataFrame slice as markdown table."""
     display = df[cols].head(max_rows).copy()
     for col in display.select_dtypes(include=np.number).columns:
-        display[col] = display[col].apply(lambda x: f"{x:.4f}" if abs(x) < 100 else f"{x:.2f}")
+        display[col] = display[col].apply(
+            lambda x: f"{x:.4f}" if abs(x) < 100 else f"{x:.2f}"
+        )
     return display.to_markdown(index=False)
 
 
@@ -491,7 +534,9 @@ def write_report(
         if len(factor_data) == 0:
             continue
         h3(f"**{factor}**")
-        tbl = factor_data[["date", "count", "mean", "std", "min", "max", "null_pct"]].copy()
+        tbl = factor_data[
+            ["date", "count", "mean", "std", "min", "max", "null_pct"]
+        ].copy()
         tbl["mean"] = tbl["mean"].apply(lambda x: f"{x:.4f}")
         tbl["std"] = tbl["std"].apply(lambda x: f"{x:.4f}")
         tbl["min"] = tbl["min"].apply(lambda x: f"{x:.4f}")
@@ -513,7 +558,8 @@ def write_report(
     )
     # CV = coefficient of variation = std/mean (for scale-free comparison)
     stability_summary["cv"] = stability_summary.apply(
-        lambda r: r["cv"] / abs(r["mean_mean"]) if r["mean_mean"] != 0 else np.nan, axis=1
+        lambda r: r["cv"] / abs(r["mean_mean"]) if r["mean_mean"] != 0 else np.nan,
+        axis=1,
     )
     stability_summary = stability_summary.sort_values("cv")
     lines.append(
@@ -536,11 +582,15 @@ def write_report(
     )
 
     h2("3.1 Per-pair correlations (sample factors)")
-    sample_for_corr = [f for f in sample_factors if f in corr_df["factor"].unique()][:20]
+    sample_for_corr = [f for f in sample_factors if f in corr_df["factor"].unique()][
+        :20
+    ]
     corr_sample = corr_df[corr_df["factor"].isin(sample_for_corr)][
         ["date_pair", "factor", "n_overlap", "spearman_rho", "p_value"]
     ].copy()
-    corr_sample["spearman_rho"] = corr_sample["spearman_rho"].apply(lambda x: f"{x:.4f}")
+    corr_sample["spearman_rho"] = corr_sample["spearman_rho"].apply(
+        lambda x: f"{x:.4f}"
+    )
     lines.append(corr_sample.head(40).to_markdown(index=False) + "\n")
 
     h2("3.2 Aggregate stability per factor (across all pairs)")
@@ -555,11 +605,28 @@ def write_report(
     unstable = stability_df[stability_df["stability_flag"].isin(["NEGATIVE", "LOW"])]
     if len(unstable) > 0:
         h3("Factors with LOW or NEGATIVE stability")
-        lines.append(unstable[["factor", "mean_rho", "min_rho", "max_rho", "count_pairs", "stability_flag"]].to_markdown(index=False) + "\n")
+        lines.append(
+            unstable[
+                [
+                    "factor",
+                    "mean_rho",
+                    "min_rho",
+                    "max_rho",
+                    "count_pairs",
+                    "stability_flag",
+                ]
+            ].to_markdown(index=False)
+            + "\n"
+        )
 
     h3("Top 20 most stable factors")
     stable = stability_df[stability_df["stability_flag"] == "OK"].head(20)
-    lines.append(stable[["factor", "mean_rho", "min_rho", "max_rho", "count_pairs"]].to_markdown(index=False) + "\n")
+    lines.append(
+        stable[["factor", "mean_rho", "min_rho", "max_rho", "count_pairs"]].to_markdown(
+            index=False
+        )
+        + "\n"
+    )
 
     # Day-to-day transition analysis
     h2("3.3 Day-of-week effect on stability")
@@ -568,17 +635,34 @@ def write_report(
     for d in ordered_dates:
         dow = pd.Timestamp(d).day_name()
         dow_map[d] = dow
-    corr_df["dow_from"] = corr_df["date_pair"].apply(lambda x: dow_map.get(x.split(" → ")[0], ""))
-    corr_df["dow_to"] = corr_df["date_pair"].apply(lambda x: dow_map.get(x.split(" → ")[1], ""))
+    corr_df["dow_from"] = corr_df["date_pair"].apply(
+        lambda x: dow_map.get(x.split(" → ")[0], "")
+    )
+    corr_df["dow_to"] = corr_df["date_pair"].apply(
+        lambda x: dow_map.get(x.split(" → ")[1], "")
+    )
 
     dow_effect = (
         corr_df.groupby("date_pair")
-        .agg(median_rho=("spearman_rho", "median"), mean_rho=("spearman_rho", "mean"), n=("factor", "count"))
+        .agg(
+            median_rho=("spearman_rho", "median"),
+            mean_rho=("spearman_rho", "mean"),
+            n=("factor", "count"),
+        )
         .reset_index()
     )
-    dow_effect["dow_from"] = dow_effect["date_pair"].apply(lambda x: dow_map.get(x.split(" → ")[0], ""))
-    dow_effect["dow_to"] = dow_effect["date_pair"].apply(lambda x: dow_map.get(x.split(" → ")[1], ""))
-    lines.append(dow_effect[["date_pair", "dow_from", "dow_to", "median_rho", "mean_rho", "n"]].to_markdown(index=False) + "\n")
+    dow_effect["dow_from"] = dow_effect["date_pair"].apply(
+        lambda x: dow_map.get(x.split(" → ")[0], "")
+    )
+    dow_effect["dow_to"] = dow_effect["date_pair"].apply(
+        lambda x: dow_map.get(x.split(" → ")[1], "")
+    )
+    lines.append(
+        dow_effect[
+            ["date_pair", "dow_from", "dow_to", "median_rho", "mean_rho", "n"]
+        ].to_markdown(index=False)
+        + "\n"
+    )
     lines.append(
         "*(Note: Mon→Tue spans the weekend — typically more regime shift than intraday transitions)*\n"
     )
@@ -587,12 +671,14 @@ def write_report(
     h1("4. Anomaly Detection (z-score > 3 or < -3 vs 7-day mean)")
 
     total_anomalies = sum(len(df) for df in anomaly_results.values())
-    lines.append(f"Total anomaly-flagged (symbol, factor) pairs across all days: **{total_anomalies}**\n")
+    lines.append(
+        f"Total anomaly-flagged (symbol, factor) pairs across all days: **{total_anomalies}**\n"
+    )
 
     h2("4.1 Anomaly count per date")
     anom_counts = pd.DataFrame(
         [(d, len(df)) for d, df in anomaly_results.items()],
-        columns=["date", "anomaly_count"]
+        columns=["date", "anomaly_count"],
     )
     lines.append(anom_counts.to_markdown(index=False) + "\n")
 
@@ -612,28 +698,34 @@ def write_report(
     all_anomalies = pd.concat(list(anomaly_results.values()), ignore_index=True)
     freq_anom = (
         all_anomalies.groupby("factor")
-        .agg(n_anomalies=("factor", "count"), mean_abs_z=("z_score", lambda x: x.abs().mean()))
+        .agg(
+            n_anomalies=("factor", "count"),
+            mean_abs_z=("z_score", lambda x: x.abs().mean()),
+        )
         .reset_index()
         .sort_values("n_anomalies", ascending=False)
     )
-    lines.append(
-        freq_anom.head(20).to_markdown(index=False) + "\n"
-    )
+    lines.append(freq_anom.head(20).to_markdown(index=False) + "\n")
 
     # ── Section 5: Sparsity Patterns ──────────────────────────────────────────
     h1("5. Factor Sparsity Patterns")
 
     for group_name, group_df in sparsity_df.groupby("sparsity_group"):
         lines.append(f"\n**Group: {group_name}** ({len(group_df)} factors)\n")
-        lines.append(group_df[["factor", "mean_null_pct", "max_null_pct", "days_with_data"]].head(15).to_markdown(index=False) + "\n")
+        lines.append(
+            group_df[["factor", "mean_null_pct", "max_null_pct", "days_with_data"]]
+            .head(15)
+            .to_markdown(index=False)
+            + "\n"
+        )
 
     h2("5.1 Sparsity summary statistics")
     lines.append(
         f"Total factors analyzed: {len(sparsity_df)}\n\n"
-        f"- Dense (<5% null):   {(sparsity_df['sparsity_group']=='Dense (<5%)').sum()} factors\n"
-        f"- Sparse (5-50%):     {(sparsity_df['sparsity_group']=='Sparse (5-50%)').sum()} factors\n"
-        f"- Very Sparse (50-95%): {(sparsity_df['sparsity_group']=='Very Sparse (50-95%)').sum()} factors\n"
-        f"- Nearly Empty (>95%): {(sparsity_df['sparsity_group']=='Nearly Empty (>95%)').sum()} factors\n"
+        f"- Dense (<5% null):   {(sparsity_df['sparsity_group'] == 'Dense (<5%)').sum()} factors\n"
+        f"- Sparse (5-50%):     {(sparsity_df['sparsity_group'] == 'Sparse (5-50%)').sum()} factors\n"
+        f"- Very Sparse (50-95%): {(sparsity_df['sparsity_group'] == 'Very Sparse (50-95%)').sum()} factors\n"
+        f"- Nearly Empty (>95%): {(sparsity_df['sparsity_group'] == 'Nearly Empty (>95%)').sum()} factors\n"
     )
 
     # ── Section 6: Key Observations ────────────────────────────────────────────
@@ -645,14 +737,16 @@ def write_report(
     last_pair = corr_df[corr_df["date_pair"] == corr_df["date_pair"].iloc[-1]].copy()
     # Correlate factor means across days
     mean_by_day = (
-        dist_df.groupby(["date", "factor"])
-        .agg(m=("mean", "first"))
-        .reset_index()
+        dist_df.groupby(["date", "factor"]).agg(m=("mean", "first")).reset_index()
     )
     pivot_mean = mean_by_day.pivot(index="factor", columns="date", values="m")
     # Keep factors with low sparsity
-    dense_factors = sparsity_df[sparsity_df["sparsity_group"] == "Dense (<5%)"]["factor"].tolist()
-    pivot_dense = pivot_mean.loc[[f for f in dense_factors if f in pivot_mean.index]].dropna()
+    dense_factors = sparsity_df[sparsity_df["sparsity_group"] == "Dense (<5%)"][
+        "factor"
+    ].tolist()
+    pivot_dense = pivot_mean.loc[
+        [f for f in dense_factors if f in pivot_mean.index]
+    ].dropna()
     if len(pivot_dense) > 5:
         # Compute correlation of means across days between all dense factors
         corr_matrix = pivot_dense.T.corr().abs()
@@ -662,14 +756,20 @@ def write_report(
             for j in range(i + 1, len(corr_matrix.columns)):
                 if corr_matrix.iloc[i, j] > 0.9:
                     high_corr_pairs.append(
-                        (corr_matrix.columns[i], corr_matrix.columns[j], corr_matrix.iloc[i, j])
+                        (
+                            corr_matrix.columns[i],
+                            corr_matrix.columns[j],
+                            corr_matrix.iloc[i, j],
+                        )
                     )
         if high_corr_pairs:
             lines.append(
                 "Factor pairs with >0.9 mean-correlation across days "
                 "(suggesting they are near-duplicates):\n"
             )
-            pair_df = pd.DataFrame(high_corr_pairs, columns=["factor_a", "factor_b", "corr"])
+            pair_df = pd.DataFrame(
+                high_corr_pairs, columns=["factor_a", "factor_b", "corr"]
+            )
             lines.append(pair_df.to_markdown(index=False) + "\n")
         else:
             lines.append("No near-duplicate factor pairs (corr > 0.9) detected.\n")
@@ -685,9 +785,15 @@ def write_report(
     if monday_dates:
         monday_means = dist_pivot.loc[monday_dates].mean()
         other_means = dist_pivot.loc[other_dates].mean()
-        dow_effect = ((monday_means - other_means) / other_means.abs()).replace([np.inf, -np.inf], np.nan).dropna()
+        dow_effect = (
+            ((monday_means - other_means) / other_means.abs())
+            .replace([np.inf, -np.inf], np.nan)
+            .dropna()
+        )
         strongest_dow = dow_effect.abs().sort_values(ascending=False).head(10)
-        lines.append("Factors with strongest Monday-vs-other-days relative difference:\n")
+        lines.append(
+            "Factors with strongest Monday-vs-other-days relative difference:\n"
+        )
         lines.append(
             pd.DataFrame(
                 {
@@ -702,13 +808,15 @@ def write_report(
     h2("6.3 Weekend gap effect on cross-day stability")
     weekend_pairs = [
         f"{d1} → {d2}"
-        for d1, d2 in zip(ordered_dates[:-1], ordered_dates[1:])
-        if dow_map.get(d1) in ("Friday", "Thursday") and dow_map.get(d2) in ("Monday", "Tuesday")
+        for d1, d2 in zip(ordered_dates[:-1], ordered_dates[1:], strict=False)
+        if dow_map.get(d1) in ("Friday", "Thursday")
+        and dow_map.get(d2) in ("Monday", "Tuesday")
     ]
     weekday_pairs = [
         f"{d1} → {d2}"
-        for d1, d2 in zip(ordered_dates[:-1], ordered_dates[1:])
-        if dow_map.get(d1) not in ("Friday", "Thursday") and dow_map.get(d2) not in ("Monday", "Tuesday")
+        for d1, d2 in zip(ordered_dates[:-1], ordered_dates[1:], strict=False)
+        if dow_map.get(d1) not in ("Friday", "Thursday")
+        and dow_map.get(d2) not in ("Monday", "Tuesday")
     ]
     weekend_corr = corr_df[corr_df["date_pair"].isin(weekend_pairs)]["spearman_rho"]
     weekday_corr = corr_df[corr_df["date_pair"].isin(weekday_pairs)]["spearman_rho"]
@@ -732,7 +840,12 @@ def write_report(
     ai_stability = stability_df[stability_df["factor"].isin(ai_factors)]
     if len(ai_stability) > 0:
         lines.append(f"Analyzed {len(ai_factors)} AI factors.\n")
-        lines.append(ai_stability[["factor", "mean_rho", "stability_flag"]].head(20).to_markdown(index=False) + "\n")
+        lines.append(
+            ai_stability[["factor", "mean_rho", "stability_flag"]]
+            .head(20)
+            .to_markdown(index=False)
+            + "\n"
+        )
         ai_unstable = ai_stability[ai_stability["stability_flag"] != "OK"]
         if len(ai_unstable) > 0:
             lines.append(
@@ -752,12 +865,20 @@ def write_report(
             .agg(
                 overall_mean=("mean", "mean"),
                 overall_std=("std", "mean"),
-                cross_day_cv=("mean", lambda x: x.std() / abs(x.mean()) if x.mean() != 0 else np.nan),
+                cross_day_cv=(
+                    "mean",
+                    lambda x: x.std() / abs(x.mean()) if x.mean() != 0 else np.nan,
+                ),
             )
             .reset_index()
             .sort_values("overall_std", ascending=False)
         )
-        lines.append(gs_summary[["factor", "overall_mean", "overall_std"]].head(15).to_markdown(index=False) + "\n")
+        lines.append(
+            gs_summary[["factor", "overall_mean", "overall_std"]]
+            .head(15)
+            .to_markdown(index=False)
+            + "\n"
+        )
 
     # ── Footer ────────────────────────────────────────────────────────────────
     h1("7. Appendix: Methodology")
@@ -793,18 +914,20 @@ def write_report(
         lines.append(
             "High intra-group correlation indicates factors in the same group are redundant.\n"
         )
-        intra_df = pd.DataFrame([
-            {
-                "group": g,
-                "n_factors": d["n_factors"],
-                "mean": d["mean"],
-                "mean_abs": d["mean_abs"],
-                "max": d["max"],
-                "min": d["min"],
-                "high_pairs_0.7": d["high_corr_pairs"],
-            }
-            for g, d in factor_corr_result.get("intra_group", {}).items()
-        ])
+        intra_df = pd.DataFrame(
+            [
+                {
+                    "group": g,
+                    "n_factors": d["n_factors"],
+                    "mean": d["mean"],
+                    "mean_abs": d["mean_abs"],
+                    "max": d["max"],
+                    "min": d["min"],
+                    "high_pairs_0.7": d["high_corr_pairs"],
+                }
+                for g, d in factor_corr_result.get("intra_group", {}).items()
+            ]
+        )
         if len(intra_df) > 0:
             intra_df = intra_df.sort_values("mean_abs", ascending=False)
             lines.append(intra_df.to_markdown(index=False) + "\n")
@@ -815,7 +938,9 @@ def write_report(
         )
         inter_matrix = factor_corr_result.get("inter_group", {}).get("matrix")
         if inter_matrix is not None:
-            lines.append(f"Mean inter-group correlation: **{factor_corr_result['inter_group']['mean']:.4f}**\n\n")
+            lines.append(
+                f"Mean inter-group correlation: **{factor_corr_result['inter_group']['mean']:.4f}**\n\n"
+            )
             lines.append("**Correlation Matrix:**\n")
             lines.append(inter_matrix.to_markdown() + "\n")
 
@@ -835,13 +960,15 @@ def write_report(
                 # Determine which group each factor belongs to
                 g1 = lookup.get(f1, lookup.get(f1.lower(), "unknown"))
                 g2 = lookup.get(f2, lookup.get(f2.lower(), "unknown"))
-                pair_rows.append({
-                    "factor_a": f1,
-                    "group_a": g1,
-                    "factor_b": f2,
-                    "group_b": g2,
-                    "corr": corr,
-                })
+                pair_rows.append(
+                    {
+                        "factor_a": f1,
+                        "group_a": g1,
+                        "factor_b": f2,
+                        "group_b": g2,
+                        "corr": corr,
+                    }
+                )
             pair_df = pd.DataFrame(pair_rows)
             lines.append(pair_df.to_markdown(index=False) + "\n")
         else:
@@ -851,9 +978,13 @@ def write_report(
         # Identify most problematic groups
         if intra_df is not None and len(intra_df) > 0:
             most_redundant = intra_df.nlargest(3, "mean_abs")
-            lines.append("**Most redundant groups (highest intra-group correlation):**\n")
+            lines.append(
+                "**Most redundant groups (highest intra-group correlation):**\n"
+            )
             for _, row in most_redundant.iterrows():
-                lines.append(f"- **{row['group']}**: mean |corr| = {row['mean_abs']:.3f}, {row['high_pairs_0.7']} high-corr pairs\n")
+                lines.append(
+                    f"- **{row['group']}**: mean |corr| = {row['mean_abs']:.3f}, {row['high_pairs_0.7']} high-corr pairs\n"
+                )
 
             # Identify cross-group correlations
             if inter_matrix is not None:
@@ -921,7 +1052,9 @@ def compute_factor_correlations(
     # Get grouped factors that exist in data
     grouped_in_data = [f for f in all_data_factors if f in data_to_group]
 
-    print(f"    Grouped factors in data: {len(grouped_in_data)}/{len(all_data_factors)}")
+    print(
+        f"    Grouped factors in data: {len(grouped_in_data)}/{len(all_data_factors)}"
+    )
 
     # === 新策略：按组处理，每个组单独构建面板 ===
     # 对于每个因子，记录它有数据的日期
@@ -1012,7 +1145,9 @@ def compute_factor_correlations(
 
         corr = df.corr(method="spearman")
         daily_corrs.append(corr)
-        daily_info.append({"date": date, "n_factors": len(values), "n_symbols": len(df)})
+        daily_info.append(
+            {"date": date, "n_factors": len(values), "n_symbols": len(df)}
+        )
 
     if not daily_corrs:
         print("    WARNING: No valid daily correlations, skipping")
@@ -1095,7 +1230,9 @@ def compute_factor_correlations(
             inter_matrix.loc[g1, g2] = np.nanmean(vals) if vals else np.nan
 
     results["inter_group"]["matrix"] = inter_matrix
-    results["inter_group"]["mean"] = float(np.nanmean(inter_matrix.values)) if not inter_matrix.empty else 0.0
+    results["inter_group"]["mean"] = (
+        float(np.nanmean(inter_matrix.values)) if not inter_matrix.empty else 0.0
+    )
 
     # High correlation pairs
     high_pairs = []
@@ -1103,7 +1240,9 @@ def compute_factor_correlations(
         for j in range(i + 1, len(avg_corr)):
             corr_val = avg_corr.iloc[i, j]
             if not np.isnan(corr_val) and abs(corr_val) > 0.7:
-                high_pairs.append((avg_corr.index[i], avg_corr.columns[j], float(corr_val)))
+                high_pairs.append(
+                    (avg_corr.index[i], avg_corr.columns[j], float(corr_val))
+                )
 
     high_pairs.sort(key=lambda x: -abs(x[2]))
     results["high_pairs"] = high_pairs[:30]
@@ -1163,15 +1302,24 @@ def main():
 
     print("\n[6/6] Computing factor correlations (intra-group & inter-group)...")
     corr_result = compute_factor_correlations(dfs, FACTOR_GROUPS)
-    print(f"  Groups: {len(FACTOR_GROUPS)}, Overall mean |corr|: {corr_result['overall'].get('mean_abs_corr', 'N/A')}")
-    print(f"  High-corr pairs (>0.7): {corr_result['overall'].get('high_corr_pairs_0.7', 0)}")
+    print(
+        f"  Groups: {len(FACTOR_GROUPS)}, Overall mean |corr|: {corr_result['overall'].get('mean_abs_corr', 'N/A')}"
+    )
+    print(
+        f"  High-corr pairs (>0.7): {corr_result['overall'].get('high_corr_pairs_0.7', 0)}"
+    )
 
     print("\nWriting report...")
     top_anomalies = per_date_top_anomalies(anomaly_results, top_n=5)
     report_path = write_report(
-        dist_df, corr_df, stability_df,
-        anomaly_results, top_anomalies,
-        sparsity_df, dfs, ordered_dates,
+        dist_df,
+        corr_df,
+        stability_df,
+        anomaly_results,
+        top_anomalies,
+        sparsity_df,
+        dfs,
+        ordered_dates,
         factor_cols,
         factor_corr_result=corr_result,
         factor_groups=FACTOR_GROUPS,

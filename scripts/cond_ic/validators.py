@@ -19,6 +19,7 @@
         --in scripts/cond_ic/output/cond_ic_v1.csv \
         --out scripts/cond_ic/output/validators_v1.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,14 +33,15 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from _common import bh_fdr_qvalues  # noqa: E402
-from slicers import CategoricalSlicer, build_all_slicers  # noqa: E402
+from _common import bh_fdr_qvalues
+from slicers import CategoricalSlicer, build_all_slicers
 
 from analysis_v2.core import FactorCache
 
 # ---------------- FDR (BH) ----------------
 
 # ---------------- Bootstrap ----------------
+
 
 def bootstrap_ic_mean(
     factor_df: pd.DataFrame,
@@ -59,8 +61,13 @@ def bootstrap_ic_mean(
     rng = np.random.default_rng(seed)
     n_dates = len(factor_df.index)
     if n_dates < 30:
-        return {"mean": np.nan, "ci_low": np.nan, "ci_high": np.nan,
-                "frac_positive": np.nan, "n_iter": 0}
+        return {
+            "mean": np.nan,
+            "ci_low": np.nan,
+            "ci_high": np.nan,
+            "frac_positive": np.nan,
+            "n_iter": 0,
+        }
     n_iter = min(n_iter, 100)
     sample_size = max(20, int(n_dates * sample_frac))
 
@@ -72,8 +79,13 @@ def bootstrap_ic_mean(
 
     valid_ics = daily_ics[~np.isnan(daily_ics)]
     if len(valid_ics) < 5:
-        return {"mean": np.nan, "ci_low": np.nan, "ci_high": np.nan,
-                "frac_positive": np.nan, "n_iter": 0}
+        return {
+            "mean": np.nan,
+            "ci_low": np.nan,
+            "ci_high": np.nan,
+            "frac_positive": np.nan,
+            "n_iter": 0,
+        }
 
     # Step 2: Bootstrap from pre-computed IC series (O(n_iter * sample_size), 无 IC 重算)
     indices = np.arange(len(valid_ics))
@@ -83,19 +95,27 @@ def bootstrap_ic_mean(
         means.append(float(np.mean(valid_ics[idx])))
 
     if not means:
-        return {"mean": np.nan, "ci_low": np.nan, "ci_high": np.nan,
-                "frac_positive": np.nan, "n_iter": 0}
+        return {
+            "mean": np.nan,
+            "ci_low": np.nan,
+            "ci_high": np.nan,
+            "frac_positive": np.nan,
+            "n_iter": 0,
+        }
     arr = np.array(means)
     return {
         "mean": float(np.mean(arr)),
         "ci_low": float(np.percentile(arr, 2.5)),
         "ci_high": float(np.percentile(arr, 97.5)),
-        "frac_positive": float((arr > 0).mean()) if np.mean(arr) > 0 else float((arr < 0).mean()),
+        "frac_positive": float((arr > 0).mean())
+        if np.mean(arr) > 0
+        else float((arr < 0).mean()),
         "n_iter": len(means),
     }
 
 
 # ---------------- Stability ----------------
+
 
 def split_stability(
     factor_df: pd.DataFrame,
@@ -120,7 +140,11 @@ def split_stability(
         second_ics = precomputed_ics[n_pre_split:]
         first_ic = float(np.nanmean(first_ics)) if len(first_ics) > 0 else np.nan
         second_ic = float(np.nanmean(second_ics)) if len(second_ics) > 0 else np.nan
-        diff = second_ic - first_ic if not (np.isnan(first_ic) or np.isnan(second_ic)) else np.nan
+        diff = (
+            second_ic - first_ic
+            if not (np.isnan(first_ic) or np.isnan(second_ic))
+            else np.nan
+        )
         return {"first_ic": first_ic, "second_ic": second_ic, "diff": diff}
 
     def compute_ic_panel(f_df, r_df, m_df):
@@ -128,7 +152,11 @@ def split_stability(
         for i in range(len(f_df)):
             f_row = f_df.iloc[i]
             r_row = r_df.iloc[i]
-            m_row = m_df.iloc[i].astype(bool) if i < len(m_df) else pd.Series(True, index=f_row.index)
+            m_row = (
+                m_df.iloc[i].astype(bool)
+                if i < len(m_df)
+                else pd.Series(True, index=f_row.index)
+            )
             valid = f_row.notna() & r_row.notna() & m_row
             if int(valid.sum()) < 30:
                 continue
@@ -139,13 +167,26 @@ def split_stability(
             ics.append(f.corr(r))
         return float(np.mean(ics)) if len(ics) >= 5 else np.nan
 
-    first_ic = compute_ic_panel(factor_df.iloc[:n_split], returns_df.iloc[:n_split], mask_df.iloc[:n_split] if not mask_df.empty else mask_df)
-    second_ic = compute_ic_panel(factor_df.iloc[n_split:], returns_df.iloc[n_split:], mask_df.iloc[n_split:] if not mask_df.empty else mask_df)
-    diff = second_ic - first_ic if not (np.isnan(first_ic) or np.isnan(second_ic)) else np.nan
+    first_ic = compute_ic_panel(
+        factor_df.iloc[:n_split],
+        returns_df.iloc[:n_split],
+        mask_df.iloc[:n_split] if not mask_df.empty else mask_df,
+    )
+    second_ic = compute_ic_panel(
+        factor_df.iloc[n_split:],
+        returns_df.iloc[n_split:],
+        mask_df.iloc[n_split:] if not mask_df.empty else mask_df,
+    )
+    diff = (
+        second_ic - first_ic
+        if not (np.isnan(first_ic) or np.isnan(second_ic))
+        else np.nan
+    )
     return {"first_ic": first_ic, "second_ic": second_ic, "diff": diff}
 
 
 # ---------------- OOS ----------------
+
 
 def oos_split(
     factor_df: pd.DataFrame,
@@ -157,10 +198,21 @@ def oos_split(
 ) -> dict:
     """OOS：前 60% 训练 → 后 40% 测试。"""
     # 在条件 IC 内只是把日期切两段，看 IC 一致性
-    res = split_stability(factor_df, returns_df, mask_df, split=train_split, min_dates=min_dates, precomputed_ics=precomputed_ics)
+    res = split_stability(
+        factor_df,
+        returns_df,
+        mask_df,
+        split=train_split,
+        min_dates=min_dates,
+        precomputed_ics=precomputed_ics,
+    )
     train_ic = res["first_ic"]
     test_ic = res["second_ic"]
-    decay = (test_ic - train_ic) / abs(train_ic) if (train_ic and not np.isnan(train_ic) and not np.isnan(test_ic)) else np.nan
+    decay = (
+        (test_ic - train_ic) / abs(train_ic)
+        if (train_ic and not np.isnan(train_ic) and not np.isnan(test_ic))
+        else np.nan
+    )
     return {
         "train_ic": train_ic,
         "test_ic": test_ic,
@@ -173,8 +225,8 @@ def oos_split(
     }
 
 
-
 # ---------------- Shared IC helper ----------------
+
 
 def _compute_daily_ic_series(
     factor_df: pd.DataFrame,
@@ -188,7 +240,11 @@ def _compute_daily_ic_series(
         f_row = factor_df.loc[dt]
         r_row = returns_df.loc[dt]
         if not mask_df.empty:
-            m_row = mask_df.loc[dt].astype(bool) if dt in mask_df.index else pd.Series(True, index=f_row.index)
+            m_row = (
+                mask_df.loc[dt].astype(bool)
+                if dt in mask_df.index
+                else pd.Series(True, index=f_row.index)
+            )
         else:
             m_row = pd.Series(True, index=f_row.index)
         valid = f_row.notna() & r_row.notna() & m_row
@@ -205,19 +261,26 @@ def _compute_daily_ic_series(
     return np.array(ics, dtype=float)
 
 
-
 # ---------------- Main ----------------
+
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--in", dest="inp", default="scripts/cond_ic/output/cond_ic_v1_full.csv")
+    ap.add_argument(
+        "--in", dest="inp", default="scripts/cond_ic/output/cond_ic_v1_full.csv"
+    )
     ap.add_argument("--out", default="scripts/cond_ic/output/validators_v2.csv")
     ap.add_argument("--start", default="2024-01-01")
     ap.add_argument("--end", default="2026-07-31")
-    ap.add_argument("--bootstrap-iter", type=int, default=1000,
-                    help="Bootstrap 迭代次数（v3 设计 1000）")
-    ap.add_argument("--limit", type=int, default=0,
-                    help="只跑 Top N (by |ic_ir_in|)，0 = 跑全部")
+    ap.add_argument(
+        "--bootstrap-iter",
+        type=int,
+        default=1000,
+        help="Bootstrap 迭代次数（v3 设计 1000）",
+    )
+    ap.add_argument(
+        "--limit", type=int, default=0, help="只跑 Top N (by |ic_ir_in|)，0 = 跑全部"
+    )
     args = ap.parse_args()
 
     cond_path = ROOT / args.inp
@@ -233,7 +296,11 @@ def main():
     if args.limit > 0 and "ic_ir_in" in cond_df.columns:
         cond_df = cond_df.dropna(subset=["ic_ir_in"]).copy()
         cond_df["abs_ir"] = cond_df["ic_ir_in"].abs()
-        cond_df = cond_df.sort_values("abs_ir", ascending=False).head(args.limit).reset_index(drop=True)
+        cond_df = (
+            cond_df.sort_values("abs_ir", ascending=False)
+            .head(args.limit)
+            .reset_index(drop=True)
+        )
         print(f"limited to top {len(cond_df)} by |ic_ir_in|")
 
     cache = FactorCache()
@@ -259,7 +326,11 @@ def main():
                 continue
             for lname, m in masks.items():
                 if isinstance(m, pd.DataFrame):
-                    masks[lname] = m.reindex(index=returns_panel.index, columns=returns_panel.columns, fill_value=False)
+                    masks[lname] = m.reindex(
+                        index=returns_panel.index,
+                        columns=returns_panel.columns,
+                        fill_value=False,
+                    )
             slicer_masks[sname] = masks
             print(f"  {sname}: {len(masks)} slices")
         except Exception as e:
@@ -278,7 +349,7 @@ def main():
     factor_cache_get_cache: dict[str, pd.DataFrame] = {}
 
     t0 = time.time()
-    for i, row in cond_df.iterrows():
+    for _i, row in cond_df.iterrows():
         fname = row["factor"]
         sname = row["slicer"]
         lname = row["slice"]
@@ -305,8 +376,9 @@ def main():
             daily_ics = _compute_daily_ic_series(fdf, rdt, mask_df)
 
             # Bootstrap
-            bs = bootstrap_ic_mean(fdf, rdt, mask_df, n_iter=args.bootstrap_iter,
-                                   precomputed_ics=daily_ics)
+            bs = bootstrap_ic_mean(
+                fdf, rdt, mask_df, n_iter=args.bootstrap_iter, precomputed_ics=daily_ics
+            )
 
             # Stability
             st = split_stability(fdf, rdt, mask_df, precomputed_ics=daily_ics)
@@ -338,9 +410,14 @@ def main():
             out_rows.append(new_row)
             if (len(out_rows) % 10) == 0:
                 el = time.time() - t0
-                print(f"  [{len(out_rows)}/{len(cond_df)}] {fname[:18]:<18} {sname[:15]:<15} {lname[:10]::<10}  bs={bs['mean']:+.4f} oos={oos['test_ic']:+.4f}  ({el:.1f}s)", flush=True)
+                print(
+                    f"  [{len(out_rows)}/{len(cond_df)}] {fname[:18]:<18} {sname[:15]:<15} {lname[:10]::<10}  bs={bs['mean']:+.4f} oos={oos['test_ic']:+.4f}  ({el:.1f}s)",
+                    flush=True,
+                )
         except Exception as e:
-            print(f"  [ERR] {fname} {sname} {lname}: {type(e).__name__}: {e}", flush=True)
+            print(
+                f"  [ERR] {fname} {sname} {lname}: {type(e).__name__}: {e}", flush=True
+            )
 
     out_df = pd.DataFrame(out_rows)
     out_path = ROOT / args.out
@@ -353,9 +430,19 @@ def main():
         top = out_df.dropna(subset=["bootstrap_mean"]).copy()
         top["abs_bs"] = top["bootstrap_mean"].abs()
         top = top.sort_values("abs_bs", ascending=False).head(10)
-        cols = ["factor", "slicer", "slice", "ic_ir_in", "bootstrap_mean",
-                "bootstrap_ci_low", "bootstrap_ci_high", "bootstrap_stable_frac",
-                "fdr_significant", "oos_test_ic", "oos_consistent_sign"]
+        cols = [
+            "factor",
+            "slicer",
+            "slice",
+            "ic_ir_in",
+            "bootstrap_mean",
+            "bootstrap_ci_low",
+            "bootstrap_ci_high",
+            "bootstrap_stable_frac",
+            "fdr_significant",
+            "oos_test_ic",
+            "oos_consistent_sign",
+        ]
         print(top[cols].to_string(index=False))
 
 

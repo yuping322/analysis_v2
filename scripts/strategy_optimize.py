@@ -22,13 +22,17 @@ END = "2025-12-31"
 MAX_SYMBOLS = 2000
 
 PROXY_FACTORS = [
-    "liquidity_amihud", "flow_net_mom_20", "single_day_vpt",
-    "volume_1m", "corr_c10_vol60",
+    "liquidity_amihud",
+    "flow_net_mom_20",
+    "single_day_vpt",
+    "volume_1m",
+    "corr_c10_vol60",
 ]
 
 
 def load_all(start: str, end: str, max_syms: int) -> dict:
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     md = cache.load_market_panel(start, end)
     for k in ["close", "amount", "volume", "open"]:
@@ -56,8 +60,12 @@ def load_all(start: str, end: str, max_syms: int) -> dict:
     flag = vol20.gt(vol20.median(axis=1), axis=0).astype(float) * 2 - 1
     novel = {
         "team_coin_cond_mom": (ret20 * flag).rank(axis=1, pct=True),
-        "cpv_pv_corr": (-cr.rolling(20, min_periods=10).corr(vl)).rank(axis=1, pct=True),
-        "cgo": ((cr / cr.rolling(20, min_periods=10).mean() - 1.0) * -1.0).rank(axis=1, pct=True),
+        "cpv_pv_corr": (-cr.rolling(20, min_periods=10).corr(vl)).rank(
+            axis=1, pct=True
+        ),
+        "cgo": ((cr / cr.rolling(20, min_periods=10).mean() - 1.0) * -1.0).rank(
+            axis=1, pct=True
+        ),
     }
 
     # proxy factors
@@ -68,17 +76,32 @@ def load_all(start: str, end: str, max_syms: int) -> dict:
             if df is not None and not df.empty:
                 common = [s for s in symbols if s in df.columns]
                 p = df[common].sort_index()
-                p = p.reindex(index=close.index, columns=close.columns).ffill().bfill().fillna(0.5)
+                p = (
+                    p.reindex(index=close.index, columns=close.columns)
+                    .ffill()
+                    .bfill()
+                    .fillna(0.5)
+                )
                 proxy[fname] = p.rank(axis=1, pct=True)
         except Exception:
             pass
 
-    return {"close": md["close"], "symbols": symbols, "novel": novel, "proxy": proxy,
-            "max_syms": max_syms}
+    return {
+        "close": md["close"],
+        "symbols": symbols,
+        "novel": novel,
+        "proxy": proxy,
+        "max_syms": max_syms,
+    }
 
 
-def bt(factor_panels: dict[str, pd.DataFrame], close: pd.DataFrame,
-       top_k: int, rebal: int, name: str = "") -> dict:
+def bt(
+    factor_panels: dict[str, pd.DataFrame],
+    close: pd.DataFrame,
+    top_k: int,
+    rebal: int,
+    name: str = "",
+) -> dict:
     fwd = close.shift(-rebal) / close - 1.0
     n = len(factor_panels)
     if n == 0:
@@ -86,7 +109,12 @@ def bt(factor_panels: dict[str, pd.DataFrame], close: pd.DataFrame,
 
     processed = {}
     for fname, panel in factor_panels.items():
-        p = panel.reindex(index=close.index, columns=close.columns).ffill().bfill().fillna(0.5)
+        p = (
+            panel.reindex(index=close.index, columns=close.columns)
+            .ffill()
+            .bfill()
+            .fillna(0.5)
+        )
         if "cgo" in fname.lower():
             p = 1.0 - p
         processed[fname] = p
@@ -122,6 +150,7 @@ def bt(factor_panels: dict[str, pd.DataFrame], close: pd.DataFrame,
         common = score.dropna().align(fr, join="inner")
         if len(common[0]) >= 20:
             from scipy.stats import spearmanr
+
             ic, _ = spearmanr(common[0], common[1])
         else:
             ic = np.nan
@@ -143,9 +172,16 @@ def bt(factor_panels: dict[str, pd.DataFrame], close: pd.DataFrame,
     wr = float((dr > 0).mean())
     icm = float(np.nanmean(ic_list)) if ic_list else 0
 
-    return {"name": name, "ann_return": round(ar, 6), "sharpe": round(sp, 4),
-            "max_dd": round(md, 6), "calmar": round(ca, 4), "win_rate": round(wr, 4),
-            "avg_ic": round(icm, 4), "n_trades": len(rd)}
+    return {
+        "name": name,
+        "ann_return": round(ar, 6),
+        "sharpe": round(sp, 4),
+        "max_dd": round(md, 6),
+        "calmar": round(ca, 4),
+        "win_rate": round(wr, 4),
+        "avg_ic": round(icm, 4),
+        "n_trades": len(rd),
+    }
 
 
 def main():
@@ -158,7 +194,9 @@ def main():
     data = load_all(START, END, MAX_SYMBOLS)
     close = data["close"]
     novel, proxy = data["novel"], data["proxy"]
-    print(f"  close: {close.shape}, novel: {list(novel.keys())}, proxy: {list(proxy.keys())}")
+    print(
+        f"  close: {close.shape}, novel: {list(novel.keys())}, proxy: {list(proxy.keys())}"
+    )
 
     param_grid = [
         (top_k, rebal, top_k, rebal)
@@ -197,30 +235,38 @@ def main():
     # Show top-20
     print(f"\n  {len(results)} of {total} combos succeeded\n")
     results.sort(key=lambda x: -x["sharpe"])
-    print(f"{'Rank':<5} {'Weight':<20} {'k':<5} {'d':<4} {'AnnRet':>8} {'Sharpe':>7} {'MaxDD':>7} {'Calmar':>7} {'Win':>5} {'IC':>5}")
+    print(
+        f"{'Rank':<5} {'Weight':<20} {'k':<5} {'d':<4} {'AnnRet':>8} {'Sharpe':>7} {'MaxDD':>7} {'Calmar':>7} {'Win':>5} {'IC':>5}"
+    )
     print("-" * 76)
     for i, r in enumerate(results[:30]):
-        print(f"{i+1:<5} {r['ws_name']:<20} {r['top_k']:<5} {r['rebal_days']:<4} "
-              f"{r['ann_return']:>+7.2%} {r['sharpe']:>7.3f} {r['max_dd']:>6.2%} "
-              f"{r['calmar']:>7.3f} {r['win_rate']:>4.1%} {r['avg_ic']:>+5.3f}")
+        print(
+            f"{i + 1:<5} {r['ws_name']:<20} {r['top_k']:<5} {r['rebal_days']:<4} "
+            f"{r['ann_return']:>+7.2%} {r['sharpe']:>7.3f} {r['max_dd']:>6.2%} "
+            f"{r['calmar']:>7.3f} {r['win_rate']:>4.1%} {r['avg_ic']:>+5.3f}"
+        )
 
     # Best per category
     print("\n  Best per weight scheme:\n")
-    print(f"{'Weight':<20} {'Best_k':<5} {'Best_d':<5} {'AnnRet':>8} {'Sharpe':>7} {'MaxDD':>7} {'Calmar':>7}")
+    print(
+        f"{'Weight':<20} {'Best_k':<5} {'Best_d':<5} {'AnnRet':>8} {'Sharpe':>7} {'MaxDD':>7} {'Calmar':>7}"
+    )
     print("-" * 65)
     for ws_name in weight_sets:
         ws_results = [r for r in results if r["ws_name"] == ws_name]
         if not ws_results:
             continue
         best = max(ws_results, key=lambda x: x["sharpe"])
-        print(f"{ws_name:<20} {best['top_k']:<5} {best['rebal_days']:<5} "
-              f"{best['ann_return']:>+7.2%} {best['sharpe']:>7.3f} "
-              f"{best['max_dd']:>6.2%} {best['calmar']:>7.3f}")
+        print(
+            f"{ws_name:<20} {best['top_k']:<5} {best['rebal_days']:<5} "
+            f"{best['ann_return']:>+7.2%} {best['sharpe']:>7.3f} "
+            f"{best['max_dd']:>6.2%} {best['calmar']:>7.3f}"
+        )
 
     elapsed = time.time() - t0
     print(f"\n  Total: {elapsed:.0f}s")
 
-    out = dict(elapsed_seconds=elapsed, results=results)
+    out = {"elapsed_seconds": elapsed, "results": results}
     p = Path("data_cache/temp/research/team_coin_grid.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     with open(p, "w") as f:

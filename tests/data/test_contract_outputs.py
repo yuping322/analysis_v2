@@ -37,7 +37,7 @@ class TestAuditReportStructure:
         report = _latest_report()
         for fn in report["functions"]:
             for key in ("file", "function", "lineno", "dropped_columns", "severity"):
-                assert key in fn, f"{fn.get('function','?')} 缺少 {key}"
+                assert key in fn, f"{fn.get('function', '?')} 缺少 {key}"
 
     def test_money_flow_not_high_severity(self) -> None:
         """事件 3 修复后 money_flow 不得再出现在 HIGH 列表中。"""

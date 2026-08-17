@@ -254,7 +254,9 @@ def run() -> dict:
             "top_pct": TOP_PCT,
         },
     }
-    (out_dir / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+    (out_dir / "result.json").write_text(
+        json.dumps(result, indent=2, ensure_ascii=False)
+    )
     print(f"\n  结果已保存: {out_dir}/result.json")
 
     header("Done")

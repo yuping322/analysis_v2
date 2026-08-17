@@ -24,6 +24,7 @@ W3.2 v1 直接读 industry_daily 失败：industry_daily 在 2020-2025 只覆盖
 基准: v19 Sharpe=1.110 / W3.1 wide=1.301
 成本: comm=0.0005 slip=0.001 stamp=0.0005
 """
+
 from __future__ import annotations
 
 import json
@@ -51,7 +52,9 @@ OUT_BASE = Path("data_cache/temp/backtest/w32_sector_rotation")
 # ─────────────────────────────────────────────────────────────────────
 # Data loading
 # ─────────────────────────────────────────────────────────────────────
-def load_universe_pit(conn: duckdb.DuckDBPyConnection) -> tuple[dict[str, set[str]], list[str]]:
+def load_universe_pit(
+    conn: duckdb.DuckDBPyConnection,
+) -> tuple[dict[str, set[str]], list[str]]:
     """HS300 + ZZ500 PIT 合并 → universe."""
     snaps = conn.execute("""
         SELECT date, UPPER(symbol) AS s
@@ -135,7 +138,7 @@ def load_stock_panels(
     print(
         f"  close={panels['close'].shape}, volume={panels['volume'].shape}, "
         f"amount={panels['amount'].shape}, circ_mv={circ_mv.shape} "
-        f"[{time.time()-t0:.1f}s]"
+        f"[{time.time() - t0:.1f}s]"
     )
     return panels["close"], panels["volume"], panels["amount"], circ_mv
 
@@ -169,7 +172,7 @@ def build_industry_index_panel(
         out[ind_name] = (1 + ind_ret.fillna(0)).cumprod()
 
     out = out.dropna(axis=1, how="all")
-    print(f"  Industry index panel: {out.shape}  [{time.time()-t0:.1f}s]")
+    print(f"  Industry index panel: {out.shape}  [{time.time() - t0:.1f}s]")
     return out
 
 
@@ -195,28 +198,34 @@ def build_industry_limitup_count(
         out[ind_name] = cnt.rolling(20, min_periods=10).sum()
 
     out = out.dropna(axis=1, how="all")
-    print(f"  Limit-up count panel: {out.shape}  [{time.time()-t0:.1f}s]")
+    print(f"  Limit-up count panel: {out.shape}  [{time.time() - t0:.1f}s]")
     return out
 
 
 # ─────────────────────────────────────────────────────────────────────
 # 板块信号 (3 种) — 取截至 y 日的 panel, 返回 cross-section
 # ─────────────────────────────────────────────────────────────────────
-def signal_industry_20d(ind_index: pd.DataFrame, limup: pd.DataFrame, asof: pd.Timestamp) -> pd.Series:
+def signal_industry_20d(
+    ind_index: pd.DataFrame, limup: pd.DataFrame, asof: pd.Timestamp
+) -> pd.Series:
     if asof not in ind_index.index:
         return pd.Series(dtype=float)
     s = ind_index.pct_change(20, fill_method=None).loc[asof]
     return s.dropna()
 
 
-def signal_industry_60d(ind_index: pd.DataFrame, limup: pd.DataFrame, asof: pd.Timestamp) -> pd.Series:
+def signal_industry_60d(
+    ind_index: pd.DataFrame, limup: pd.DataFrame, asof: pd.Timestamp
+) -> pd.Series:
     if asof not in ind_index.index:
         return pd.Series(dtype=float)
     s = ind_index.pct_change(60, fill_method=None).loc[asof]
     return s.dropna()
 
 
-def signal_limup_count_20d(ind_index: pd.DataFrame, limup: pd.DataFrame, asof: pd.Timestamp) -> pd.Series:
+def signal_limup_count_20d(
+    ind_index: pd.DataFrame, limup: pd.DataFrame, asof: pd.Timestamp
+) -> pd.Series:
     if asof not in limup.index:
         return pd.Series(dtype=float)
     s = limup.loc[asof]
@@ -266,7 +275,13 @@ def pick_composite(close, circ_mv, amount, members, asof_y, n):
     mv = circ_mv.loc[asof_y, avail].dropna()
     if len(mv) < 5:
         return []
-    ret20 = close[avail].pct_change(20, fill_method=None).loc[asof_y].reindex(mv.index).dropna()
+    ret20 = (
+        close[avail]
+        .pct_change(20, fill_method=None)
+        .loc[asof_y]
+        .reindex(mv.index)
+        .dropna()
+    )
     if len(ret20) < 5:
         return []
     amt20 = amount[avail].rolling(20).mean().loc[asof_y].reindex(mv.index).dropna()
@@ -311,9 +326,13 @@ def backtest(
 
     all_dates = close.index.tolist()
     if rebal == "M":
-        rebal_idx = pd.date_range(all_dates[0], all_dates[-1], freq="ME").intersection(close.index)
+        rebal_idx = pd.date_range(all_dates[0], all_dates[-1], freq="ME").intersection(
+            close.index
+        )
     else:
-        rebal_idx = pd.date_range(all_dates[0], all_dates[-1], freq="W-MON").intersection(close.index)
+        rebal_idx = pd.date_range(
+            all_dates[0], all_dates[-1], freq="W-MON"
+        ).intersection(close.index)
     rebal_dates = {pd.Timestamp(d) for d in rebal_idx.values}
 
     nav = pd.Series(1.0, index=all_dates, dtype=float)
@@ -368,7 +387,9 @@ def backtest(
             continue
 
         pos = [(s, 1.0 / len(sel)) for s in sel]
-        holdings_log.append({"date": y_str, "industries": top_inds, "holdings": sel, "n": len(sel)})
+        holdings_log.append(
+            {"date": y_str, "industries": top_inds, "holdings": sel, "n": len(sel)}
+        )
 
     ret = nav.pct_change().dropna()
     ann_ret = float(nav.iloc[-1] ** (252 / len(nav)) - 1) if len(nav) > 1 else 0
@@ -406,7 +427,7 @@ def main() -> None:
     print("\n[1/3] Loading data...")
     pit, universe_syms = load_universe_pit(conn)
     ind_map = load_industry_map(conn)
-    close, volume, amount, circ_mv = load_stock_panels(conn, universe_syms)
+    close, _volume, amount, circ_mv = load_stock_panels(conn, universe_syms)
 
     print("\n[2/3] Building industry-level signals...")
     ind_index = build_industry_index_panel(close, ind_map, pit)
@@ -426,28 +447,39 @@ def main() -> None:
                     print(f"  → {label} ...", end=" ", flush=True)
                     t1 = time.time()
                     r = backtest(
-                        ind_index, limup, ind_map, close, circ_mv, amount, pit,
-                        sig_name, pick_name, rebal,
+                        ind_index,
+                        limup,
+                        ind_map,
+                        close,
+                        circ_mv,
+                        amount,
+                        pit,
+                        sig_name,
+                        pick_name,
+                        rebal,
                     )
                     m = r["metrics"]
                     print(
                         f"Sharpe={m['sharpe_ratio']:.3f} "
-                        f"AnnRet={m['annual_return']*100:.2f}% "
-                        f"MaxDD={m['max_drawdown']*100:.2f}% "
+                        f"AnnRet={m['annual_return'] * 100:.2f}% "
+                        f"MaxDD={m['max_drawdown'] * 100:.2f}% "
                         f"holdings={len(r['holdings'])} "
-                        f"[{time.time()-t1:.1f}s]"
+                        f"[{time.time() - t1:.1f}s]"
                     )
                     results[label] = r["metrics"]
                     navs[label] = r["nav"]
                 except Exception as e:
                     import traceback
+
                     print(f"ERROR: {e}")
                     traceback.print_exc()
                     results[label] = {"error": str(e)}
 
     print("\n[4/4] Writing outputs...")
     ts = time.strftime("%Y%m%d_%H%M%S")
-    out_dir = OUT_BASE.parent / f"w32_sector_rotation_{ts}_{abs(hash(ts)) % 0xFFFFFF:06x}"
+    out_dir = (
+        OUT_BASE.parent / f"w32_sector_rotation_{ts}_{abs(hash(ts)) % 0xFFFFFF:06x}"
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
 
     ranking = sorted(
@@ -459,16 +491,28 @@ def main() -> None:
     result_obj = {
         "start": START,
         "end": END,
-        "baseline_v19": {"sharpe": 1.110, "annual_return": 0.285, "max_drawdown": -0.353},
-        "baseline_w31_wide": {"sharpe": 1.301, "annual_return": 0.359, "max_drawdown": -0.272},
+        "baseline_v19": {
+            "sharpe": 1.110,
+            "annual_return": 0.285,
+            "max_drawdown": -0.353,
+        },
+        "baseline_w31_wide": {
+            "sharpe": 1.301,
+            "annual_return": 0.359,
+            "max_drawdown": -0.272,
+        },
         "configs": {k: v for k, v in results.items()},
         "ranking": [{"config": k, **v} for k, v in ranking],
     }
-    (out_dir / "result.json").write_text(json.dumps(result_obj, indent=2, ensure_ascii=False))
+    (out_dir / "result.json").write_text(
+        json.dumps(result_obj, indent=2, ensure_ascii=False)
+    )
 
     if navs:
         nav_df = pd.concat(navs, axis=1)
-        nav_df.columns = ["_".join(c) if isinstance(c, tuple) else c for c in nav_df.columns]
+        nav_df.columns = [
+            "_".join(c) if isinstance(c, tuple) else c for c in nav_df.columns
+        ]
         nav_df.to_parquet(out_dir / "nav.parquet")
 
     # report.md
@@ -510,8 +554,8 @@ def main() -> None:
         sig, pick, rebal_lbl = parts[0], parts[1], parts[2]
         lines.append(
             f"| {i} | {sig} / {pick} / {rebal_lbl} | "
-            f"{v['sharpe_ratio']:.3f} | {v['annual_return']*100:.2f}% | "
-            f"{v['max_drawdown']*100:.2f}% | {v['calmar_ratio']:.3f} | "
+            f"{v['sharpe_ratio']:.3f} | {v['annual_return'] * 100:.2f}% | "
+            f"{v['max_drawdown'] * 100:.2f}% | {v['calmar_ratio']:.3f} | "
             f"{v['win_rate']:.3f} |"
         )
 
@@ -547,7 +591,9 @@ def main() -> None:
                 if isinstance(m_s, float) and isinstance(w_s, float)
                 else "?"
             )
-            lines.append(f"| {sig} / {pick} | {m_s if isinstance(m_s,float) else '?'} | {w_s if isinstance(w_s,float) else '?'} | {delta} |")
+            lines.append(
+                f"| {sig} / {pick} | {m_s if isinstance(m_s, float) else '?'} | {w_s if isinstance(w_s, float) else '?'} | {delta} |"
+            )
 
     lines += [
         "",
@@ -557,9 +603,15 @@ def main() -> None:
         "|---|---|---|---|",
     ]
     for sig in SIGNALS:
-        shp = [v["sharpe_ratio"] for k, v in results.items() if k.startswith(f"{sig}__") and "error" not in v]
+        shp = [
+            v["sharpe_ratio"]
+            for k, v in results.items()
+            if k.startswith(f"{sig}__") and "error" not in v
+        ]
         if shp:
-            lines.append(f"| {sig} | {sig} | {sum(shp)/len(shp):.3f} | {max(shp):.3f} |")
+            lines.append(
+                f"| {sig} | {sig} | {sum(shp) / len(shp):.3f} | {max(shp):.3f} |"
+            )
 
     lines += [
         "",
@@ -569,9 +621,15 @@ def main() -> None:
         "|---|---|---|---|",
     ]
     for pick in PICKS:
-        shp = [v["sharpe_ratio"] for k, v in results.items() if k.split("__")[1] == pick and "error" not in v]
+        shp = [
+            v["sharpe_ratio"]
+            for k, v in results.items()
+            if k.split("__")[1] == pick and "error" not in v
+        ]
         if shp:
-            lines.append(f"| {pick} | {pick} | {sum(shp)/len(shp):.3f} | {max(shp):.3f} |")
+            lines.append(
+                f"| {pick} | {pick} | {sum(shp) / len(shp):.3f} | {max(shp):.3f} |"
+            )
 
     lines += [
         "",
@@ -581,11 +639,12 @@ def main() -> None:
         "- 自构行业指数 = 等权, 非市值加权 (与 industry_daily 真实指数有偏差)",
         "- 涨停判定用 9.5% 阈值 (普通 10% / ST 5% 的折中), 不区分 ST",
         "- 不走 ETF 路径, 不与 v19 字节锁共享 alpha_scores",
-        f"- 成本: 单边 {COST_STK*100:.2f}%",
+        f"- 成本: 单边 {COST_STK * 100:.2f}%",
     ]
     (out_dir / "report.md").write_text("\n".join(lines))
 
     import subprocess
+
     sha = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
     ).stdout.strip()
@@ -609,13 +668,15 @@ def main() -> None:
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
 
-    print(f"\n✓ Done in {time.time()-t0:.1f}s")
+    print(f"\n✓ Done in {time.time() - t0:.1f}s")
     print(f"  Output: {out_dir}")
     print(f"  跑过 v19 (Sharpe>1.110): {len(beat_v19)}/{len(ranking)}")
     print(f"  跑过 W3.1 wide (Sharpe>1.301): {len(beat_w31)}/{len(ranking)}")
     print("  Top 5:")
     for k, v in ranking[:5]:
-        print(f"    {k}: Sharpe={v['sharpe_ratio']:.3f} AnnRet={v['annual_return']*100:.2f}% MaxDD={v['max_drawdown']*100:.2f}%")
+        print(
+            f"    {k}: Sharpe={v['sharpe_ratio']:.3f} AnnRet={v['annual_return'] * 100:.2f}% MaxDD={v['max_drawdown'] * 100:.2f}%"
+        )
 
     conn.close()
 

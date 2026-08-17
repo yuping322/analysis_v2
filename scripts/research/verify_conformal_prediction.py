@@ -48,7 +48,9 @@ def main():
     print(f"Factors: {FACTOR_NAMES}")
     print(f"Period:  {START}  ->  {END}")
     print(f"Alpha:   {ALPHA}  (=> {1 - ALPHA:.0%} PI)")
-    print(f"Split:   train {TRAIN_RATIO:.0%} / calib {CALIB_RATIO:.0%} / test {1 - TRAIN_RATIO - CALIB_RATIO:.0%}")
+    print(
+        f"Split:   train {TRAIN_RATIO:.0%} / calib {CALIB_RATIO:.0%} / test {1 - TRAIN_RATIO - CALIB_RATIO:.0%}"
+    )
     print()
 
     # 1. Load data
@@ -58,7 +60,9 @@ def main():
     factor_dict, returns = cache.with_returns(FACTOR_NAMES, START, END)
 
     # 2. Stack into flat table: one row per (date, symbol) cross-section
-    print(f"  Stacking {len(FACTOR_NAMES)} factor panels x {len(returns):,} return entries...")
+    print(
+        f"  Stacking {len(FACTOR_NAMES)} factor panels x {len(returns):,} return entries..."
+    )
     factor_flat = pd.concat(
         {name: panel.stack() for name, panel in factor_dict.items()},
         axis=1,
@@ -133,9 +137,8 @@ def main():
     )
 
     # Coverage
-    covered = (
-        (test_results["y_true"] >= test_results["y_lower"])
-        & (test_results["y_true"] <= test_results["y_upper"])
+    covered = (test_results["y_true"] >= test_results["y_lower"]) & (
+        test_results["y_true"] <= test_results["y_upper"]
     )
     coverage = covered.mean()
     avg_width = (test_results["y_upper"] - test_results["y_lower"]).mean()
@@ -145,22 +148,28 @@ def main():
 
     # 7. IC on all test predictions (per-date Spearman rank correlation)
     ic_all = compute_ic(test_results, "y_pred", "y_true", MIN_STOCKS_FOR_IC)
-    print(f"  IC (all):           {ic_all['mean_ic']:+.4f}  "
-          f"(std={ic_all['std_ic']:.4f}, n_dates={ic_all['n_dates']})")
+    print(
+        f"  IC (all):           {ic_all['mean_ic']:+.4f}  "
+        f"(std={ic_all['std_ic']:.4f}, n_dates={ic_all['n_dates']})"
+    )
 
     # 8. Conformal filter: only stocks where y_lower > 0
     filtered = test_results[test_results["y_lower"] > 0]
     n_filtered = len(filtered)
     pct_filtered = n_filtered / len(test_results) * 100
     print("\nConformal filter (y_lower > 0)")
-    print(f"  Stocks retained: {n_filtered:,} / {len(test_results):,}  ({pct_filtered:.1f}%)")
+    print(
+        f"  Stocks retained: {n_filtered:,} / {len(test_results):,}  ({pct_filtered:.1f}%)"
+    )
 
     if n_filtered >= MIN_STOCKS_FOR_IC:
         ic_filt = compute_ic(filtered, "y_pred", "y_true", MIN_STOCKS_FOR_IC)
         hit_rate_filt = (filtered["y_true"] > 0).mean()
         hit_rate_all = (test_results["y_true"] > 0).mean()
-        print(f"  IC (filtered):      {ic_filt['mean_ic']:+.4f}  "
-              f"(std={ic_filt['std_ic']:.4f}, n_dates={ic_filt['n_dates']})")
+        print(
+            f"  IC (filtered):      {ic_filt['mean_ic']:+.4f}  "
+            f"(std={ic_filt['std_ic']:.4f}, n_dates={ic_filt['n_dates']})"
+        )
         print(f"  Hit rate (filtered): {hit_rate_filt:.3f}  (all: {hit_rate_all:.3f})")
         print(f"  IC delta:           {ic_filt['mean_ic'] - ic_all['mean_ic']:+.4f}")
     else:
@@ -168,20 +177,36 @@ def main():
         ic_filt = {"mean_ic": float("nan")}
 
     # 9. Per-date breakdown
-    print(f"\n{'Date':<14} {'n_all':>6} {'IC_all':>8} {'n_filt':>6} {'IC_filt':>8} {'cov':>6}")
+    print(
+        f"\n{'Date':<14} {'n_all':>6} {'IC_all':>8} {'n_filt':>6} {'IC_filt':>8} {'cov':>6}"
+    )
     print("-" * 54)
     for date, grp in test_results.groupby(level=0):
         grp_filt = grp[grp["y_lower"] > 0]
-        cov = ((grp["y_true"] >= grp["y_lower"]) & (grp["y_true"] <= grp["y_upper"])).mean()
+        cov = (
+            (grp["y_true"] >= grp["y_lower"]) & (grp["y_true"] <= grp["y_upper"])
+        ).mean()
         ic_a = _safe_ic(grp["y_pred"], grp["y_true"])
-        ic_f = _safe_ic(grp_filt["y_pred"], grp_filt["y_true"]) if len(grp_filt) >= MIN_STOCKS_FOR_IC else np.nan
-        print(f"{str(date)[:14]:<14} {len(grp):>6} {ic_a:>+8.4f} {len(grp_filt):>6} {ic_f:>+8.4f} {cov:>6.3f}")
+        ic_f = (
+            _safe_ic(grp_filt["y_pred"], grp_filt["y_true"])
+            if len(grp_filt) >= MIN_STOCKS_FOR_IC
+            else np.nan
+        )
+        print(
+            f"{str(date)[:14]:<14} {len(grp):>6} {ic_a:>+8.4f} {len(grp_filt):>6} {ic_f:>+8.4f} {cov:>6.3f}"
+        )
 
     print()
     print("=" * 60)
-    delta_str = f"IC delta: {ic_filt['mean_ic'] - ic_all['mean_ic']:+.4f}" if n_filtered >= MIN_STOCKS_FOR_IC else ""
-    print(f"Coverage: {coverage:.1%} vs target {1-ALPHA:.0%} "
-          f"{'ON TARGET' if abs(coverage - (1-ALPHA)) < 0.03 else 'off'}")
+    delta_str = (
+        f"IC delta: {ic_filt['mean_ic'] - ic_all['mean_ic']:+.4f}"
+        if n_filtered >= MIN_STOCKS_FOR_IC
+        else ""
+    )
+    print(
+        f"Coverage: {coverage:.1%} vs target {1 - ALPHA:.0%} "
+        f"{'ON TARGET' if abs(coverage - (1 - ALPHA)) < 0.03 else 'off'}"
+    )
     print(delta_str)
     print("=" * 60)
 
@@ -193,7 +218,9 @@ def _safe_ic(pred: pd.Series, true: pd.Series) -> float:
     return ic if not np.isnan(ic) else np.nan
 
 
-def compute_ic(df: pd.DataFrame, pred_col: str, true_col: str, min_stocks: int = 10) -> dict:
+def compute_ic(
+    df: pd.DataFrame, pred_col: str, true_col: str, min_stocks: int = 10
+) -> dict:
     ics = []
     for _, grp in df.groupby(level=0):
         if len(grp) < min_stocks:

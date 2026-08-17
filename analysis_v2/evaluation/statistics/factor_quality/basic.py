@@ -11,7 +11,6 @@ from analysis_v2.core.config import FACTOR_CACHE_DIR
 logger = logging.getLogger(__name__)
 
 
-
 def _normalize_factor_name(name: str) -> list[str]:
     """Generate possible column names for a factor (handles naming mismatches)."""
     candidates = [name]
@@ -176,5 +175,3 @@ def run_basic_validation(
         report_lines.append("  Status: ISSUES FOUND")
 
     return "\n".join(report_lines)
-
-

@@ -85,11 +85,13 @@ def compute_factors_from_raw(grp: pd.DataFrame) -> pd.DataFrame:
     dps = 1.0 / (1.0 + z.abs())
 
     # 4. dim_quality (z-score composite of dp, dqr, dps)
-    dim_q = pd.DataFrame({
-        "dp": _robust_zscore(dp.ffill().fillna(0)),
-        "dqr": _robust_zscore(dqr.ffill().fillna(0)),
-        "dps": _robust_zscore(dps.ffill().fillna(0)),
-    }).mean(axis=1, skipna=True)
+    dim_q = pd.DataFrame(
+        {
+            "dp": _robust_zscore(dp.ffill().fillna(0)),
+            "dqr": _robust_zscore(dqr.ffill().fillna(0)),
+            "dps": _robust_zscore(dps.ffill().fillna(0)),
+        }
+    ).mean(axis=1, skipna=True)
 
     # 5. liquidity_amihud
     safe_amt = amount.replace(0, np.nan)
@@ -102,14 +104,16 @@ def compute_factors_from_raw(grp: pd.DataFrame) -> pd.DataFrame:
     vol_rank = (vol / vol_ma20.replace(0, np.nan)).rank(pct=True)
     accrual = price_rank - vol_rank
 
-    result = pd.DataFrame({
-        "defense_profitability": dp,
-        "defense_quality_raw": dqr,
-        "defense_price_stability": dps,
-        "dim_quality": dim_q,
-        "liquidity_amihud": liq,
-        "defense_accrual_proxy": accrual,
-    })
+    result = pd.DataFrame(
+        {
+            "defense_profitability": dp,
+            "defense_quality_raw": dqr,
+            "defense_price_stability": dps,
+            "dim_quality": dim_q,
+            "liquidity_amihud": liq,
+            "defense_accrual_proxy": accrual,
+        }
+    )
 
     # 7. flow_net_mom_20
     if "net_inflow" in grp.columns:
@@ -126,7 +130,9 @@ def compute_factors_from_raw(grp: pd.DataFrame) -> pd.DataFrame:
 
 def load_stock_panel(start_date: str, end_date: str) -> pd.DataFrame:
     """Load stock daily data with warmup using pyarrow (no duckdb dependency)."""
-    warmup_start = (pd.Timestamp(start_date) - timedelta(days=WARMUP_DAYS)).strftime("%Y-%m-%d")
+    warmup_start = (pd.Timestamp(start_date) - timedelta(days=WARMUP_DAYS)).strftime(
+        "%Y-%m-%d"
+    )
 
     date_dirs = sorted(MARKET_DIR.glob("date=*"))
     parts = []
@@ -138,13 +144,25 @@ def load_stock_panel(start_date: str, end_date: str) -> pd.DataFrame:
             try:
                 df_day = pd.read_parquet(
                     pf,
-                    columns=["symbol", "open", "high", "low", "close", "volume", "amount", "adjust", "date"],
+                    columns=[
+                        "symbol",
+                        "open",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "amount",
+                        "adjust",
+                        "date",
+                    ],
                 )
                 df_day = df_day[df_day["adjust"].str.lower().isin(["none", "hfq"])]
                 if df_day.empty:
                     continue
                 df_day["symbol"] = df_day["symbol"].str.lower()
-                df_day = df_day.sort_values("adjust").drop_duplicates(subset=["symbol"], keep="first")
+                df_day = df_day.sort_values("adjust").drop_duplicates(
+                    subset=["symbol"], keep="first"
+                )
                 parts.append(df_day)
             except Exception:
                 continue
@@ -164,7 +182,9 @@ def load_money_flow(start_date: str, end_date: str) -> pd.DataFrame:
     if not MONEY_FLOW_DIR.exists():
         return pd.DataFrame()
 
-    warmup_start = (pd.Timestamp(start_date) - timedelta(days=WARMUP_DAYS)).strftime("%Y-%m-%d")
+    warmup_start = (pd.Timestamp(start_date) - timedelta(days=WARMUP_DAYS)).strftime(
+        "%Y-%m-%d"
+    )
     date_dirs = sorted(MONEY_FLOW_DIR.glob("date=*"))
     parts = []
     for dd in date_dirs:
@@ -184,8 +204,7 @@ def load_money_flow(start_date: str, end_date: str) -> pd.DataFrame:
 
     df = pd.concat(parts, ignore_index=True)
     df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(["symbol", "date"]).set_index(["symbol", "date"])
-    return df
+    return df.sort_values(["symbol", "date"]).set_index(["symbol", "date"])
 
 
 def load_cached_factors(date_str: str, factors: list[str]) -> pd.DataFrame | None:
@@ -268,13 +287,23 @@ def verify_single_symbol():
         for factor in DEFENSE_FACTORS:
             if factor not in cached.columns or factor not in recomputed.columns:
                 continue
-            cached_val = cached.loc[sym, factor] if pd.notna(cached.loc[sym, factor]) else None
-            recomputed_val = recomputed.loc[dt, factor] if pd.notna(recomputed.loc[dt, factor]) else None
+            cached_val = (
+                cached.loc[sym, factor] if pd.notna(cached.loc[sym, factor]) else None
+            )
+            recomputed_val = (
+                recomputed.loc[dt, factor]
+                if pd.notna(recomputed.loc[dt, factor])
+                else None
+            )
 
             row[f"{factor}_cached"] = cached_val
             row[f"{factor}_recomputed"] = recomputed_val
 
-            if cached_val is not None and recomputed_val is not None and abs(recomputed_val) < 1e10:
+            if (
+                cached_val is not None
+                and recomputed_val is not None
+                and abs(recomputed_val) < 1e10
+            ):
                 diff = abs(cached_val - recomputed_val) / (abs(cached_val) + 1e-12)
                 row[f"{factor}_diff"] = diff
             else:
@@ -289,8 +318,10 @@ def verify_single_symbol():
     df = pd.DataFrame(results)
     print(f"  Comparing {len(df)} dates\n")
 
-    print(f"  {'Factor':27s} {'n_dates':>8s} {'avg_diff':>10s} {'max_diff':>10s} {'status':>8s}")
-    print(f"  {'-'*27} {'-'*8} {'-'*10} {'-'*10} {'-'*8}")
+    print(
+        f"  {'Factor':27s} {'n_dates':>8s} {'avg_diff':>10s} {'max_diff':>10s} {'status':>8s}"
+    )
+    print(f"  {'-' * 27} {'-' * 8} {'-' * 10} {'-' * 10} {'-' * 8}")
     passed = 0
     failed = 0
     for factor in DEFENSE_FACTORS:
@@ -299,7 +330,9 @@ def verify_single_symbol():
             continue
         vals = df[col].dropna()
         if len(vals) == 0:
-            print(f"  {factor:27s} {'N/A':>8s} {'N/A':>10s} {'N/A':>10s} {'⚠️ skip':>8s}")
+            print(
+                f"  {factor:27s} {'N/A':>8s} {'N/A':>10s} {'N/A':>10s} {'⚠️ skip':>8s}"
+            )
             continue
         avg = vals.mean()
         mx = vals.max()
@@ -343,7 +376,7 @@ def verify_cross_section(date_str: str = "2026-06-30"):
         last_row.index = [sym]
         all_recomputed.append(last_row)
         if (i + 1) % 1000 == 0:
-            print(f"    [{i+1}/{total_syms}] symbols processed")
+            print(f"    [{i + 1}/{total_syms}] symbols processed")
 
     if not all_recomputed:
         print("  ❌ Failed to recompute any factors")
@@ -357,8 +390,10 @@ def verify_cross_section(date_str: str = "2026-06-30"):
         print("  ❌ Too few common symbols for meaningful comparison")
         return None
 
-    print(f"\n  {'Factor':27s} {'n_syms':>8s} {'avg_diff':>10s} {'max_diff':>10s} {'corr':>8s} {'status':>8s}")
-    print(f"  {'-'*27} {'-'*8} {'-'*10} {'-'*10} {'-'*8} {'-'*8}")
+    print(
+        f"\n  {'Factor':27s} {'n_syms':>8s} {'avg_diff':>10s} {'max_diff':>10s} {'corr':>8s} {'status':>8s}"
+    )
+    print(f"  {'-' * 27} {'-' * 8} {'-' * 10} {'-' * 10} {'-' * 8} {'-' * 8}")
 
     passed = 0
     failed = 0
@@ -375,7 +410,9 @@ def verify_cross_section(date_str: str = "2026-06-30"):
         n_valid = valid.sum()
 
         if n_valid < 10:
-            print(f"  {factor:27s} {n_valid:>8d} {'N/A':>10s} {'N/A':>10s} {'N/A':>8s} {'⚠️ skip':>8s}")
+            print(
+                f"  {factor:27s} {n_valid:>8d} {'N/A':>10s} {'N/A':>10s} {'N/A':>8s} {'⚠️ skip':>8s}"
+            )
             continue
 
         ca_v, re_v = ca[valid].values, re[valid].values
@@ -390,7 +427,9 @@ def verify_cross_section(date_str: str = "2026-06-30"):
         else:
             failed += 1
 
-        print(f"  {factor:27s} {n_valid:>8d} {avg_diff:>10.2e} {max_diff:>10.2e} {corr:>8.4f} {ok:>8s}")
+        print(
+            f"  {factor:27s} {n_valid:>8d} {avg_diff:>10.2e} {max_diff:>10.2e} {corr:>8.4f} {ok:>8s}"
+        )
 
     print(f"\n  Result: {passed}/{passed + failed} factors passed ✅")
     return cached, recomputed
@@ -432,8 +471,14 @@ def verify_no_lookahead():
             grp_t.loc[grp_t.index > cutoff, "volume"] = np.nan
             factors_t = compute_factors_from_raw(grp_t)
 
-            v_full = full_factors.loc[cutoff, factor] if cutoff in full_factors.index else np.nan
-            v_trunc = factors_t.loc[cutoff, factor] if cutoff in factors_t.index else np.nan
+            v_full = (
+                full_factors.loc[cutoff, factor]
+                if cutoff in full_factors.index
+                else np.nan
+            )
+            v_trunc = (
+                factors_t.loc[cutoff, factor] if cutoff in factors_t.index else np.nan
+            )
 
             if pd.notna(v_full) and pd.notna(v_trunc):
                 diff = abs(v_full - v_trunc)
@@ -486,7 +531,9 @@ def verify_duplicate_symbols():
                 dupes = lower[lower.duplicated(keep=False)]
                 n_dupes = len(dupes)
                 if n_dupes > 0:
-                    msg.append(f"consolidated: {n_dupes} dupes (e.g., {list(dupes.unique()[:3])})")
+                    msg.append(
+                        f"consolidated: {n_dupes} dupes (e.g., {list(dupes.unique()[:3])})"
+                    )
                     found_issues += n_dupes
             except Exception as e:
                 msg.append(f"consolidated error: {e}")
@@ -516,7 +563,9 @@ def verify_edge_cases():
     close_c = pd.Series(np.ones(200) * 100.0, name="close")
     amount_c = pd.Series(np.ones(200) * 1e8, name="amount")
     volume_c = pd.Series(np.ones(200) * 1e7, name="volume")
-    f_c = compute_factors_from_raw(pd.DataFrame({"close": close_c, "amount": amount_c, "volume": volume_c}))
+    f_c = compute_factors_from_raw(
+        pd.DataFrame({"close": close_c, "amount": amount_c, "volume": volume_c})
+    )
     try:
         dp_c = f_c["defense_profitability"].dropna().iloc[-1]
         assert abs(dp_c - 0.0) < 1e-10
@@ -531,7 +580,9 @@ def verify_edge_cases():
 
     # 5b. Monotonic up
     close_u = pd.Series(np.linspace(100, 200, 200), name="close")
-    f_u = compute_factors_from_raw(pd.DataFrame({"close": close_u, "amount": amount_c, "volume": volume_c}))
+    f_u = compute_factors_from_raw(
+        pd.DataFrame({"close": close_u, "amount": amount_c, "volume": volume_c})
+    )
     try:
         dp_u = f_u["defense_profitability"].dropna().iloc[-1]
         assert abs(dp_u - 1.0) < 0.01
@@ -542,7 +593,9 @@ def verify_edge_cases():
 
     # 5c. Monotonic down
     close_d = pd.Series(np.linspace(200, 100, 200), name="close")
-    f_d = compute_factors_from_raw(pd.DataFrame({"close": close_d, "amount": amount_c, "volume": volume_c}))
+    f_d = compute_factors_from_raw(
+        pd.DataFrame({"close": close_d, "amount": amount_c, "volume": volume_c})
+    )
     try:
         dp_d = f_d["defense_profitability"].dropna().iloc[-1]
         assert abs(dp_d - 0.0) < 0.01
@@ -555,7 +608,9 @@ def verify_edge_cases():
     close_z = pd.Series([100.0, 101.0, 102.0, 103.0], name="close")
     amount_z = pd.Series([1e8, 0.0, 0.0, 1e8], name="amount")
     volume_z = pd.Series(np.ones(4) * 1e7, name="volume")
-    f_z = compute_factors_from_raw(pd.DataFrame({"close": close_z, "amount": amount_z, "volume": volume_z}))
+    f_z = compute_factors_from_raw(
+        pd.DataFrame({"close": close_z, "amount": amount_z, "volume": volume_z})
+    )
     try:
         n_valid = f_z["liquidity_amihud"].notna().sum()
         assert n_valid == 1, f"zero amount → only 1 valid (last entry), got {n_valid}"
@@ -567,16 +622,22 @@ def verify_edge_cases():
     # 5e. Short data (< 60 days): vol_60 will be all NaN → ffill → fillna(0) → valid values
     #   Because robust_zscore(all_zeros) produces valid values
     np.random.seed(42)
-    close_s = pd.Series(100 * np.exp(np.cumsum(np.random.normal(0, 0.01, 30))), name="close")
+    close_s = pd.Series(
+        100 * np.exp(np.cumsum(np.random.normal(0, 0.01, 30))), name="close"
+    )
     amount_s = pd.Series(np.ones(30) * 1e8, name="amount")
     volume_s = pd.Series(np.ones(30) * 1e7, name="volume")
-    f_s = compute_factors_from_raw(pd.DataFrame({"close": close_s, "amount": amount_s, "volume": volume_s}))
+    f_s = compute_factors_from_raw(
+        pd.DataFrame({"close": close_s, "amount": amount_s, "volume": volume_s})
+    )
     try:
         # defense_quality_raw: vol_60 all NaN, ffill→NaN, fillna(0)→all 0s
         # robust_zscore(all 0s) → 0 (mad=0 case returns normalized which is 0 for constant)
         # quality_raw = -0 = 0 → always valid
         n_dqr = f_s["defense_quality_raw"].notna().sum()
-        assert n_dqr == 30, f"short data → quality_raw all valid (const 0s), expected 30, got {n_dqr}"
+        assert n_dqr == 30, (
+            f"short data → quality_raw all valid (const 0s), expected 30, got {n_dqr}"
+        )
         print("  5e. Short data (<60d)     ✅")
         passed += 1
     except AssertionError as e:
@@ -590,7 +651,9 @@ def verify_edge_cases():
     amount_e.iloc[50] = np.inf
     volume_e = pd.Series(np.ones(200) * 1e7, name="volume")
     try:
-        f_e = compute_factors_from_raw(pd.DataFrame({"close": close_e, "amount": amount_e, "volume": volume_e}))
+        f_e = compute_factors_from_raw(
+            pd.DataFrame({"close": close_e, "amount": amount_e, "volume": volume_e})
+        )
         print("  5f. Extreme values (inf)  ✅ No crash")
         passed += 1
     except Exception as e:
@@ -629,8 +692,12 @@ def main():
                 if col in df_single.columns:
                     vals = df_single[col].dropna()
                     if len(vals) > 0:
-                        results["single_symbol"][f"{factor}_avg_diff"] = float(vals.mean())
-                        results["single_symbol"][f"{factor}_max_diff"] = float(vals.max())
+                        results["single_symbol"][f"{factor}_avg_diff"] = float(
+                            vals.mean()
+                        )
+                        results["single_symbol"][f"{factor}_max_diff"] = float(
+                            vals.max()
+                        )
     except Exception as e:
         print(f"  ❌ Test 1 error: {e}")
         results["single_symbol"]["error"] = str(e)
@@ -641,7 +708,9 @@ def main():
         cs = verify_cross_section("2026-06-30")
         if cs is not None:
             results["cross_section"]["n_cached"] = len(cs[0])
-            results["cross_section"]["n_common"] = len(cs[0].index.intersection(cs[1].index))
+            results["cross_section"]["n_common"] = len(
+                cs[0].index.intersection(cs[1].index)
+            )
     except Exception as e:
         print(f"  ❌ Test 2 error: {e}")
         results["cross_section"]["error"] = str(e)
@@ -681,10 +750,18 @@ def main():
     print("📋 Summary")
     print("=" * 60)
     print(f"  Elapsed: {elapsed:.1f}s")
-    for test_name in ["single_symbol", "cross_section", "pit_invariance", "duplicate_symbols", "edge_cases"]:
+    for test_name in [
+        "single_symbol",
+        "cross_section",
+        "pit_invariance",
+        "duplicate_symbols",
+        "edge_cases",
+    ]:
         tr = results.get(test_name, {})
         err = "error" in tr
-        fail = test_name == "pit_invariance" and tr.get("passed", 0) != tr.get("total", 0)
+        fail = test_name == "pit_invariance" and tr.get("passed", 0) != tr.get(
+            "total", 0
+        )
         dup = test_name == "duplicate_symbols" and tr.get("n_duplicate_rows", 0) > 0
         if err:
             print(f"  ⚠️ {test_name}")
@@ -695,12 +772,19 @@ def main():
         else:
             print(f"  ✅ {test_name}")
 
-    print("\n  Key Insight: data_cache/factors/ (cached) == recomputed from raw market data")
+    print(
+        "\n  Key Insight: data_cache/factors/ (cached) == recomputed from raw market data"
+    )
     print("  architecture: analysis_v2/factors/ (code) → data_cache/factors/ (data)")
     print(f"\n  Report: {out_dir / timestamp}/")
 
     with open(out_dir / timestamp / "result.json", "w") as f:
-        json.dump({"timestamp": timestamp, "elapsed_s": elapsed, "results": results}, f, indent=2, default=str)
+        json.dump(
+            {"timestamp": timestamp, "elapsed_s": elapsed, "results": results},
+            f,
+            indent=2,
+            default=str,
+        )
     print("\n📝 Saved ✓")
     return results
 

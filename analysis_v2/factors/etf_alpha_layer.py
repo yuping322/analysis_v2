@@ -37,20 +37,30 @@ def _etf_r2_momentum(close: pd.Series, window: int = 20, **kwargs) -> pd.Series:
     return close.rolling(window).apply(_r2_momentum, raw=True)
 
 
-def _etf_alpha_score(close: pd.Series, window: int = 20, mom_weight: float = 0.7, **kwargs) -> pd.Series:
+def _etf_alpha_score(
+    close: pd.Series, window: int = 20, mom_weight: float = 0.7, **kwargs
+) -> pd.Series:
     mom = close.rolling(window).apply(_r2_momentum, raw=True)
     vol = np.log(close / close.shift(1)).rolling(20).std() * np.sqrt(252)
     return mom_weight * mom + (1 - mom_weight) * (1 - vol)
 
 
-FactorRegistry.register("etf_r2_momentum", _etf_r2_momentum,
-                        inputs=["close"], params={"window": 20},
-                        category="momentum",
-                        description="ETF R²动量：log-linear 增长×R²",
-                        aliases=["ETF_R2_MOM"])
+FactorRegistry.register(
+    "etf_r2_momentum",
+    _etf_r2_momentum,
+    inputs=["close"],
+    params={"window": 20},
+    category="momentum",
+    description="ETF R²动量：log-linear 增长×R²",
+    aliases=["ETF_R2_MOM"],
+)
 
-FactorRegistry.register("etf_alpha_score", _etf_alpha_score,
-                        inputs=["close"], params={"window": 20, "mom_weight": 0.7},
-                        category="momentum",
-                        description="个股Alpha分数：rank(R²动量)×0.7 + rank(-波动率)×0.3",
-                        aliases=["ETF_ALPHA_SCORE"])
+FactorRegistry.register(
+    "etf_alpha_score",
+    _etf_alpha_score,
+    inputs=["close"],
+    params={"window": 20, "mom_weight": 0.7},
+    category="momentum",
+    description="个股Alpha分数：rank(R²动量)×0.7 + rank(-波动率)×0.3",
+    aliases=["ETF_ALPHA_SCORE"],
+)

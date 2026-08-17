@@ -104,7 +104,8 @@ class StrategyA_Base(BaseStrategy):
 
     def run(self):
         if not self._factor_panels or self._close is None:
-            raise ValueError("factor_panels and close required in on_init config")
+            msg = "factor_panels and close required in on_init config"
+            raise ValueError(msg)
         comp = _build_composite(self._factor_panels, self.weights)
         cfg = FactorStrategyConfig(
             top_k=self.k,
@@ -120,7 +121,7 @@ class StrategyA_Base(BaseStrategy):
 
 
 def _make_strategy_class(name: str, weights: dict, desc: str, tags: list[str]):
-    cls = type(
+    return type(
         name,
         (StrategyA_Base,),
         {
@@ -131,7 +132,6 @@ def _make_strategy_class(name: str, weights: dict, desc: str, tags: list[str]):
             "__module__": __name__,
         },
     )
-    return cls
 
 
 for _sname, _sconf in STRATEGY_A_CONFIGS.items():

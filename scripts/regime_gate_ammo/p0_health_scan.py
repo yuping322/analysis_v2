@@ -119,7 +119,9 @@ def build_cross_asset_composite(start: str, end: str) -> pd.Series:
 
 def build_market_breadth(start: str, end: str) -> pd.Series:
     """Advance/decline ratio (advancers / decliners). T+0 known."""
-    panel = load_market_panel(start, end, columns=["close", "pre_close"], min_symbols=500)
+    panel = load_market_panel(
+        start, end, columns=["close", "pre_close"], min_symbols=500
+    )
     if "close" not in panel or "pre_close" not in panel:
         return pd.Series(dtype=float)
     close = panel["close"]
@@ -162,7 +164,7 @@ def build_industry_crowding(start: str, end: str) -> pd.Series:
         if amt.sum() <= 0:
             continue
         w = amt / amt.sum()
-        out[pd.Timestamp(d)] = float(np.sum(w ** 2))
+        out[pd.Timestamp(d)] = float(np.sum(w**2))
     return pd.Series(out).sort_index()
 
 
@@ -178,8 +180,11 @@ def build_limit_up_count(start: str, end: str) -> pd.Series:
         return pd.Series(dtype=float)
     df = df.dropna(subset=["limit_type"])
     df["date"] = pd.to_datetime(df["date"])
-    counts = df[df["limit_type"].astype(str).str.contains("涨停", na=False)] \
-        .groupby("date").size()
+    counts = (
+        df[df["limit_type"].astype(str).str.contains("涨停", na=False)]
+        .groupby("date")
+        .size()
+    )
     return counts.sort_index().rename("limit_up_count")
 
 
@@ -262,8 +267,12 @@ SIGNALS = [
 ]
 
 
-def main(start: str = DEFAULT_START, end: str = DEFAULT_END,
-         run_id: str | None = None, write_outputs: bool = True) -> dict:
+def main(
+    start: str = DEFAULT_START,
+    end: str = DEFAULT_END,
+    run_id: str | None = None,
+    write_outputs: bool = True,
+) -> dict:
     run_id = run_id or make_run_id("p0")
     run_dir = ensure_run_dir(run_id) if write_outputs else None
     manifest = Manifest(
@@ -314,7 +323,9 @@ def main(start: str = DEFAULT_START, end: str = DEFAULT_END,
         write_json(run_dir / "manifest.json", manifest.to_dict())
         logger.info(
             "[P0] %d/%d signals PASS -> %s",
-            len(survivors), len(SIGNALS), run_dir,
+            len(survivors),
+            len(SIGNALS),
+            run_dir,
         )
     return results
 
@@ -335,8 +346,8 @@ def render_md(results: dict) -> str:
         lines.append(
             f"| {name} | **{v['verdict']}** | {v['valid_obs']} | "
             f"{v['span_years']} | {v['first_date']} | {v['last_date']} | "
-            f"{v['max_gap_days']} | {round(v['nan_ratio']*100,1)} | "
-            f"{v['known_at_lag']} | {v.get('economic_justification','')} |"
+            f"{v['max_gap_days']} | {round(v['nan_ratio'] * 100, 1)} | "
+            f"{v['known_at_lag']} | {v.get('economic_justification', '')} |"
         )
     lines.append("")
     lines.append("## Survivors")

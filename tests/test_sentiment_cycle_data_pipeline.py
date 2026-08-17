@@ -23,8 +23,11 @@ pytestmark = [pytest.mark.slow]
 def _check_data_integrity(path: Path, required_cols: set[str]) -> dict:
     """Check parquet data integrity and return stats."""
     import duckdb
+
     con = duckdb.connect()
-    df = con.execute(f"SELECT * FROM read_parquet('{path}/date=*/data.parquet', union_by_name=true, hive_partitioning=true)").fetchdf()
+    df = con.execute(
+        f"SELECT * FROM read_parquet('{path}/date=*/data.parquet', union_by_name=true, hive_partitioning=true)"
+    ).fetchdf()
 
     info = {
         "rows": len(df),
@@ -45,9 +48,11 @@ def _check_data_integrity(path: Path, required_cols: set[str]) -> dict:
         if len(unique_dates) > 1:
             gaps = []
             for i in range(len(unique_dates) - 1):
-                diff = (pd.Timestamp(unique_dates[i+1]) - pd.Timestamp(unique_dates[i])).days
+                diff = (
+                    pd.Timestamp(unique_dates[i + 1]) - pd.Timestamp(unique_dates[i])
+                ).days
                 if diff > 5:  # More than 5 day gap
-                    gaps.append((unique_dates[i], unique_dates[i+1], diff))
+                    gaps.append((unique_dates[i], unique_dates[i + 1], diff))
             info["date_gaps"] = gaps
 
     for col in df.columns:
@@ -62,14 +67,20 @@ def _check_data_integrity(path: Path, required_cols: set[str]) -> dict:
 # 1. Tushare 涨停池数据完整性
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestTushareLimitUpData:
     """Tushare 涨停池 Parquet 数据完整性检查。"""
 
     LUP_PATH = PROJ / "data_cache" / "market_data" / "daily" / "limit_up_pool_tushare"
 
     REQUIRED_COLS = {
-        "ts_code", "trade_date", "pct_chg", "fd_amount",
-        "first_time", "open_times", "limit_times",
+        "ts_code",
+        "trade_date",
+        "pct_chg",
+        "fd_amount",
+        "first_time",
+        "open_times",
+        "limit_times",
     }
 
     def test_file_exists(self):
@@ -102,7 +113,9 @@ class TestTushareLimitUpData:
             pytest.skip("Tushare data not available")
 
         info = _check_data_integrity(self.LUP_PATH, self.REQUIRED_COLS)
-        assert info["date_unique"] >= 60, f"Only {info['date_unique']} unique dates (< 60)"
+        assert info["date_unique"] >= 60, (
+            f"Only {info['date_unique']} unique dates (< 60)"
+        )
 
     def test_pct_chg_range(self):
         """涨停股票的涨跌幅应该在合理范围内。"""
@@ -110,6 +123,7 @@ class TestTushareLimitUpData:
             pytest.skip("Tushare data not available")
 
         import duckdb
+
         con = duckdb.connect()
         df = con.execute(f"""
             SELECT pct_chg FROM read_parquet('{self.LUP_PATH}/date=*/data.parquet', union_by_name=true, hive_partitioning=true)
@@ -121,7 +135,9 @@ class TestTushareLimitUpData:
         # 涨停股票 pct_chg 应该在 3%~22% 之间
         # 过滤掉 -100 等异常值
         pct_clean = pct[(pct > -20) & (pct < 25)]
-        assert len(pct_clean) > len(pct) * 0.90, f"Too many outliers: {len(pct) - len(pct_clean)}"
+        assert len(pct_clean) > len(pct) * 0.90, (
+            f"Too many outliers: {len(pct) - len(pct_clean)}"
+        )
         assert pct_clean.median() > 3, f"Median too low: {pct_clean.median()}"
         assert pct_clean.max() < 25, f"Max pct_chg too high: {pct_clean.max()}"
 
@@ -131,6 +147,7 @@ class TestTushareLimitUpData:
             pytest.skip("Tushare data not available")
 
         import duckdb
+
         con = duckdb.connect()
         df = con.execute(f"""
             SELECT limit_times, COUNT(*) as cnt
@@ -142,15 +159,22 @@ class TestTushareLimitUpData:
 
         if len(df) > 0:
             total = df["cnt"].sum()
-            first_board = df[df["limit_times"] == 1]["cnt"].sum() if 1 in df["limit_times"].values else 0
+            first_board = (
+                df[df["limit_times"] == 1]["cnt"].sum()
+                if 1 in df["limit_times"].values
+                else 0
+            )
             pct_first = first_board / total * 100
             assert pct_first > 30, f"1-board only {pct_first:.1f}% (too low)"
-            print(f"\n1-board: {pct_first:.1f}%, max limit_times: {df['limit_times'].max()}")
+            print(
+                f"\n1-board: {pct_first:.1f}%, max limit_times: {df['limit_times'].max()}"
+            )
 
 
 # ═══════════════════════════════════════════════════════════════════
 # 2. stock_daily 行情数据完整性（用于溢价率计算）
 # ═══════════════════════════════════════════════════════════════════
+
 
 class TestStockDailyData:
     """行情数据验证 — 溢价率计算的基础。"""
@@ -169,6 +193,7 @@ class TestStockDailyData:
             pytest.skip("Daily data not available")
 
         import duckdb
+
         con = duckdb.connect()
         result = con.execute(f"""
             SELECT column_name FROM (DESCRIBE SELECT * FROM read_parquet('{self.DAILY_DIR}/date=*/data.parquet'))
@@ -180,6 +205,7 @@ class TestStockDailyData:
 # ═══════════════════════════════════════════════════════════════════
 # 3. 龙虎榜数据完整性
 # ═══════════════════════════════════════════════════════════════════
+
 
 class TestDragonTigerData:
     """龙虎榜数据格式验证。"""
@@ -200,25 +226,38 @@ class TestDragonTigerData:
             pytest.skip("Dragon tiger data not found")
 
         import duckdb
+
         con = duckdb.connect()
-        cols = con.execute(f"""
+        cols = (
+            con.execute(f"""
             SELECT column_name FROM (DESCRIBE SELECT * FROM read_parquet('{self.DT_DIR}/date=*/data.parquet'))
-        """).fetchdf()["column_name"].tolist()
+        """)
+            .fetchdf()["column_name"]
+            .tolist()
+        )
 
         col_set = set(cols)
-        required = {"symbol", "net_amount"} if "net_amount" in col_set else \
-                   {"buy_amount", "sell_amount"} if {"buy_amount", "sell_amount"}.issubset(col_set) else {}
+        required = (
+            {"symbol", "net_amount"}
+            if "net_amount" in col_set
+            else {"buy_amount", "sell_amount"}
+            if {"buy_amount", "sell_amount"}.issubset(col_set)
+            else {}
+        )
         if not required:
             # Check for any meaningful columns
             meaningful = [c for c in cols if c not in ("date", "ts_code")]
             assert len(meaningful) >= 3, f"Too few meaningful columns: {cols}"
         else:
-            assert required.issubset(col_set), f"Missing: {required - col_set}. Found: {cols}"
+            assert required.issubset(col_set), (
+                f"Missing: {required - col_set}. Found: {cols}"
+            )
 
 
 # ═══════════════════════════════════════════════════════════════════
 # 4. Akshare 涨停池缓存（实时数据）
 # ═══════════════════════════════════════════════════════════════════
+
 
 class TestAkshareLimitUpPool:
     """Akshare 涨停池缓存完整性（实时采集数据窗口）。"""
@@ -235,6 +274,7 @@ class TestAkshareLimitUpPool:
             pytest.skip("No date partitions in limit_up_pool")
 
         import duckdb
+
         con = duckdb.connect()
         df = con.execute(f"""
             SELECT * FROM read_parquet('{self.LUP_DIR}/date=*/limit_up.parquet') LIMIT 5
@@ -245,8 +285,17 @@ class TestAkshareLimitUpPool:
         print(f"\nAkshare LUP cols: {list(df.columns)}, dates: {len(date_dirs)}")
 
         # Check for limit_up pool specific cols
-        meaningful = {"涨停价", "封板资金", "封板时间", "首次封板时间", "最后封板时间",
-                       "炸板次数", "连板数", "code", "symbol"}
+        meaningful = {
+            "涨停价",
+            "封板资金",
+            "封板时间",
+            "首次封板时间",
+            "最后封板时间",
+            "炸板次数",
+            "连板数",
+            "code",
+            "symbol",
+        }
         found = meaningful & set(df.columns)
         if found:
             print(f"Akshare LUP has sentiment cols: {found}")
@@ -255,6 +304,7 @@ class TestAkshareLimitUpPool:
 # ═══════════════════════════════════════════════════════════════════
 # 5. 采集流程模拟
 # ═══════════════════════════════════════════════════════════════════
+
 
 class TestCollectionPipeline:
     """采集流程的配置和准备状态验证，不实际运行采集。"""
@@ -294,12 +344,16 @@ class TestCollectionPipeline:
 
     def test_daily_data_partition_format(self):
         """日频数据分区格式验证（date=YYYY-MM-DD）。"""
-        dd = self.__class__.DAILY_DIR if hasattr(self.__class__, 'DAILY_DIR') else \
-             PROJ / "data_cache" / "market_data" / "daily" / "stock_daily"
+        dd = (
+            self.__class__.DAILY_DIR
+            if hasattr(self.__class__, "DAILY_DIR")
+            else PROJ / "data_cache" / "market_data" / "daily" / "stock_daily"
+        )
         if not dd.exists():
             pytest.skip("Daily data not available")
 
         import re
+
         date_dirs = sorted(dd.glob("date=*"))
         if not date_dirs:
             pytest.skip("No date partitions")

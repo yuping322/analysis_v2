@@ -314,7 +314,7 @@ def _empty_metrics(reason: str = "no_data") -> dict[str, Any]:
 # ── Full Comparison ─────────────────────────────────────────────────────
 
 
-def compare_all(  # noqa: PLR0913
+def compare_all(
     close: pd.DataFrame,
     factor_panels: dict[str, pd.DataFrame],
     strategies: dict[str, Any] | None = None,

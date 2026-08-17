@@ -190,9 +190,9 @@ def main():
     print(f"\n  Total registered factors: {total_registered}")
 
     # ── Part 1: Name mapping coverage ──
-    print(f"\n{'─'*76}")
+    print(f"\n{'─' * 76}")
     print("  1. Name Mapping Coverage")
-    print(f"{'─'*76}")
+    print(f"{'─' * 76}")
 
     mapped = 0
     unmapped = []
@@ -206,18 +206,20 @@ def main():
         except Exception:
             unmapped.append((orig_name, fb_name))
 
-    print(f"  Mapped: {mapped}/{len(NAME_MAP)} ({100*mapped/len(NAME_MAP):.1f}%)")
+    print(f"  Mapped: {mapped}/{len(NAME_MAP)} ({100 * mapped / len(NAME_MAP):.1f}%)")
     if unmapped:
         print(f"  Unmapped ({len(unmapped)}):")
         for orig, fb in unmapped:
             print(f"    {orig} → {fb}: NOT_FOUND")
 
     # ── Part 2: Module-level file checks ──
-    print(f"\n{'─'*76}")
+    print(f"\n{'─' * 76}")
     print("  2. Module Coverage (all defense_*.py)")
-    print(f"{'─'*76}")
+    print(f"{'─' * 76}")
 
-    factor_dir = Path(__file__).resolve().parent.parent.parent / "analysis_v2" / "factors"
+    factor_dir = (
+        Path(__file__).resolve().parent.parent.parent / "analysis_v2" / "factors"
+    )
     for fp in sorted(factor_dir.glob("defense_*.py")):
         cls_count = 0
         with open(fp) as f:
@@ -239,29 +241,46 @@ def main():
             print(f"  {fn:<30} {cls_count:>3} FactorBase subclasses")
 
     # ── Part 3: Compute validation for key factors ──
-    print(f"\n{'─'*76}")
+    print(f"\n{'─' * 76}")
     print("  3. Per-Stock compute() validation")
-    print(f"{'─'*76}")
+    print(f"{'─' * 76}")
 
     from analysis_v2.data.context import DataSourceContext
+
     ds = DataSourceContext.get_data_source()
 
     test_symbol = "000300.sz"
     factors_to_test = [
-        "defense_profitability", "defense_quality_raw", "defense_price_stability",
-        "dim_quality", "defense_accrual_proxy",
-        "defense_vol_abnormality", "defense_vol_deviation",
-        "defense_amount_abnormality", "defense_amount_trend",
-        "defense_turnover_change", "defense_turnover",
-        "defense_vpin_5", "defense_vpin_10",
+        "defense_profitability",
+        "defense_quality_raw",
+        "defense_price_stability",
+        "dim_quality",
+        "defense_accrual_proxy",
+        "defense_vol_abnormality",
+        "defense_vol_deviation",
+        "defense_amount_abnormality",
+        "defense_amount_trend",
+        "defense_turnover_change",
+        "defense_turnover",
+        "defense_vpin_5",
+        "defense_vpin_10",
         "defense_amihud_illiq_20",
-        "value_earnings_yield", "value_book_to_price",
-        "dividend_yield_ttm", "dividend_stability",
-        "sent_vol_ratio", "sent_adv_ratio", "sent_limit_proximity",
-        "block_premium_rate", "block_count",
-        "dt_buy_amount", "dt_net_amount",
-        "limit_up_flag", "limit_up_times",
-        "flow_net", "flow_net_mom_5", "flow_retail_dominance",
+        "value_earnings_yield",
+        "value_book_to_price",
+        "dividend_yield_ttm",
+        "dividend_stability",
+        "sent_vol_ratio",
+        "sent_adv_ratio",
+        "sent_limit_proximity",
+        "block_premium_rate",
+        "block_count",
+        "dt_buy_amount",
+        "dt_net_amount",
+        "limit_up_flag",
+        "limit_up_times",
+        "flow_net",
+        "flow_net_mom_5",
+        "flow_retail_dominance",
         "rate_beta",
     ]
 
@@ -278,9 +297,11 @@ def main():
             if ser is not None and not ser.empty and ser.dropna().shape[0] > 0:
                 vals = ser.dropna()
                 ok += 1
-                print(f"  [OK] {name:<30} n={len(vals):>4}  "
-                      f"mean={vals.mean():+.4f}  "
-                      f"[{vals.min():+.4f}, {vals.max():+.4f}]")
+                print(
+                    f"  [OK] {name:<30} n={len(vals):>4}  "
+                    f"mean={vals.mean():+.4f}  "
+                    f"[{vals.min():+.4f}, {vals.max():+.4f}]"
+                )
             else:
                 print(f"  [OK] {name:<30} EMPTY/ALL_NAN (expected for some)")
                 ok += 1
@@ -290,17 +311,18 @@ def main():
             print(f"  [NG] {name:<30} ERROR: {msg}")
         gc.collect()
 
-    print(f"\n  Compute: {ok}/{ok+fail} OK  {fail} FAIL")
+    print(f"\n  Compute: {ok}/{ok + fail} OK  {fail} FAIL")
 
     # ── Part 4: Cross-validation with panel data ──
-    print(f"\n{'─'*76}")
+    print(f"\n{'─' * 76}")
     print("  4. Cross-validation (panel formula vs FactorBase)")
-    print(f"{'─'*76}")
+    print(f"{'─' * 76}")
 
     try:
         from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data
+
         print("  Loading panel data...", end=" ", flush=True)
-        c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc = load_raw_data(
+        c, _o, _h, _l, v, a_amt, rets, concurrent_rets, _pe, _mc = load_raw_data(
             "data_cache", "2025-09-01", "2026-06-01"
         )
         print(f"OK: c={c.shape}, rets={rets.shape}")
@@ -324,7 +346,11 @@ def main():
         fb_val = inst.compute(sym, end_date="2026-06-01", count=250)
 
         if not panel_val.dropna().empty and fb_val is not None and not fb_val.empty:
-            fb_idx = pd.to_datetime(fb_val.index) if not isinstance(fb_val.index, pd.DatetimeIndex) else fb_val.index
+            fb_idx = (
+                pd.to_datetime(fb_val.index)
+                if not isinstance(fb_val.index, pd.DatetimeIndex)
+                else fb_val.index
+            )
             common = panel_val.dropna().index.intersection(fb_idx)
             if len(common) > 5:
                 a = panel_val.loc[common]
@@ -335,8 +361,10 @@ def main():
                 print(f"    Panel mean:  {a.mean():+.6f}")
                 print(f"    FB mean:     {b.mean():+.6f}")
                 print(f"    Max diff:    {diff.max():.8f}")
-                print(f"    Within 1e-8: {(diff < 1e-8).mean()*100:.1f}%")
-                print(f"    Result: {'PASS [OK]' if (diff < 1e-6).mean() > 0.99 else 'CHECK [see detail]'}")
+                print(f"    Within 1e-8: {(diff < 1e-8).mean() * 100:.1f}%")
+                print(
+                    f"    Result: {'PASS [OK]' if (diff < 1e-6).mean() > 0.99 else 'CHECK [see detail]'}"
+                )
 
         ########################
         # defense_vol_abnormality
@@ -349,7 +377,11 @@ def main():
         fb_val = inst.compute(sym, end_date="2026-06-01", count=250)
 
         if not panel_val.dropna().empty and fb_val is not None and not fb_val.empty:
-            fb_idx = pd.to_datetime(fb_val.index) if not isinstance(fb_val.index, pd.DatetimeIndex) else fb_val.index
+            fb_idx = (
+                pd.to_datetime(fb_val.index)
+                if not isinstance(fb_val.index, pd.DatetimeIndex)
+                else fb_val.index
+            )
             common = panel_val.dropna().index.intersection(fb_idx)
             if len(common) > 5:
                 a = panel_val.loc[common]
@@ -360,8 +392,10 @@ def main():
                 print(f"    Panel mean:  {a.mean():+.6f}")
                 print(f"    FB mean:     {b.mean():+.6f}")
                 print(f"    Max diff:    {diff.max():.8f}")
-                print(f"    Within 1e-8: {(diff < 1e-8).mean()*100:.1f}%")
-                print(f"    Result: {'PASS [OK]' if (diff < 1e-6).mean() > 0.99 else 'CHECK [see detail]'}")
+                print(f"    Within 1e-8: {(diff < 1e-8).mean() * 100:.1f}%")
+                print(
+                    f"    Result: {'PASS [OK]' if (diff < 1e-6).mean() > 0.99 else 'CHECK [see detail]'}"
+                )
 
         ########################
         # vpin_vpin_5
@@ -376,7 +410,11 @@ def main():
         fb_val = inst.compute(sym, end_date="2026-06-01", count=250)
 
         if not panel_val.dropna().empty and fb_val is not None and not fb_val.empty:
-            fb_idx = pd.to_datetime(fb_val.index) if not isinstance(fb_val.index, pd.DatetimeIndex) else fb_val.index
+            fb_idx = (
+                pd.to_datetime(fb_val.index)
+                if not isinstance(fb_val.index, pd.DatetimeIndex)
+                else fb_val.index
+            )
             common = panel_val.dropna().index.intersection(fb_idx)
             if len(common) > 5:
                 a = panel_val.loc[common]
@@ -387,8 +425,10 @@ def main():
                 print(f"    Panel mean:  {a.mean():+.6f}")
                 print(f"    FB mean:     {b.mean():+.6f}")
                 print(f"    Max diff:    {diff.max():.8f}")
-                print(f"    Within 1e-8: {(diff < 1e-8).mean()*100:.1f}%")
-                print(f"    Result: {'PASS [OK]' if (diff < 1e-6).mean() > 0.99 else 'CHECK [see detail]'}")
+                print(f"    Within 1e-8: {(diff < 1e-8).mean() * 100:.1f}%")
+                print(
+                    f"    Result: {'PASS [OK]' if (diff < 1e-6).mean() > 0.99 else 'CHECK [see detail]'}"
+                )
 
         ########################
         # defense_amount_abnormality
@@ -400,7 +440,11 @@ def main():
         fb_val = inst.compute(sym, end_date="2026-06-01", count=250)
 
         if not panel_val.dropna().empty and fb_val is not None and not fb_val.empty:
-            fb_idx = pd.to_datetime(fb_val.index) if not isinstance(fb_val.index, pd.DatetimeIndex) else fb_val.index
+            fb_idx = (
+                pd.to_datetime(fb_val.index)
+                if not isinstance(fb_val.index, pd.DatetimeIndex)
+                else fb_val.index
+            )
             common = panel_val.dropna().index.intersection(fb_idx)
             if len(common) > 5:
                 a = panel_val.loc[common]
@@ -411,21 +455,28 @@ def main():
                 print(f"    Panel mean:  {a.mean():+.6f}")
                 print(f"    FB mean:     {b.mean():+.6f}")
                 print(f"    Max diff:    {diff.max():.8f}")
-                print(f"    Within 1e-8: {(diff < 1e-8).mean()*100:.1f}%")
-                print(f"    Result: {'PASS [OK]' if (diff < 1e-6).mean() > 0.99 else 'CHECK [see detail]'}")
+                print(f"    Within 1e-8: {(diff < 1e-8).mean() * 100:.1f}%")
+                print(
+                    f"    Result: {'PASS [OK]' if (diff < 1e-6).mean() > 0.99 else 'CHECK [see detail]'}"
+                )
 
     except Exception as e:
         import traceback
+
         print(f"  Cross-validation failed: {e}")
         traceback.print_exc()
 
     # ── Summary ──
-    print(f"\n{'='*76}")
+    print(f"\n{'=' * 76}")
     print("  总结")
-    print(f"{'='*76}")
-    print(f"  Factor name mapping: {mapped}/{len(NAME_MAP)} ({100*mapped/len(NAME_MAP):.1f}%)")
-    print(f"  Per-stock compute:   {ok}/{ok+fail} OK")
-    print(f"\n  {'ALL PASS' if mapped == len(NAME_MAP) and fail == 0 else 'NEEDS ATTENTION'}")
+    print(f"{'=' * 76}")
+    print(
+        f"  Factor name mapping: {mapped}/{len(NAME_MAP)} ({100 * mapped / len(NAME_MAP):.1f}%)"
+    )
+    print(f"  Per-stock compute:   {ok}/{ok + fail} OK")
+    print(
+        f"\n  {'ALL PASS' if mapped == len(NAME_MAP) and fail == 0 else 'NEEDS ATTENTION'}"
+    )
     print()
 
 

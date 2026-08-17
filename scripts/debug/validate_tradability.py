@@ -57,8 +57,18 @@ def main() -> None:
     sv = _read_raw("daily_basic")
     sv["symbol"] = sv["symbol"].str.lower()
     sv = sv[sv["symbol"].isin(stock_cols)]
-    pb = sv.pivot_table(index="date", columns="symbol", values="pb", aggfunc="last").reindex(close.index).ffill()
-    mc = sv.pivot_table(index="date", columns="symbol", values="total_mv", aggfunc="last").reindex(close.index).ffill()
+    pb = (
+        sv.pivot_table(index="date", columns="symbol", values="pb", aggfunc="last")
+        .reindex(close.index)
+        .ffill()
+    )
+    mc = (
+        sv.pivot_table(
+            index="date", columns="symbol", values="total_mv", aggfunc="last"
+        )
+        .reindex(close.index)
+        .ffill()
+    )
     quality = ((pb > 0) & (mc.rank(axis=1, ascending=False) <= 1000)).fillna(False)
 
     rel = close.div(idx_close, axis=0)
@@ -110,15 +120,19 @@ def main() -> None:
     print(f"{'基准HS300':<16}{ai:>8.2%}{si:>8.2f}")
     # 相对基准
     ex = s - i_
-    print(f"\n相对基准超额(毛): 年化 {ann(ex)[0]:.2%}  t={ann(ex)[0]/(ex.std(ddof=1)/np.sqrt(len(ex))) if len(ex)>1 else 0:.2f}")
+    print(
+        f"\n相对基准超额(毛): 年化 {ann(ex)[0]:.2%}  t={ann(ex)[0] / (ex.std(ddof=1) / np.sqrt(len(ex))) if len(ex) > 1 else 0:.2f}"
+    )
 
     # 分年度
     if isinstance(monthly_dates, pd.DatetimeIndex):
         yrs = pd.Series(s, index=monthly_dates[: len(s)]).resample("YE").sum()
         yrs_i = pd.Series(i_, index=monthly_dates[: len(i_)]).resample("YE").sum()
         print("\n分年度收益（毛）")
-        for y, (a, b) in enumerate(zip(yrs, yrs_i)):
-            print(f"  {yrs.index[y].year}: 策略 {a:.2%}   基准 {b:.2%}   超额 {a-b:+.2%}")
+        for y, (a, b) in enumerate(zip(yrs, yrs_i, strict=False)):
+            print(
+                f"  {yrs.index[y].year}: 策略 {a:.2%}   基准 {b:.2%}   超额 {a - b:+.2%}"
+            )
 
 
 if __name__ == "__main__":

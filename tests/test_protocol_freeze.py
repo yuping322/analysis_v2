@@ -13,7 +13,13 @@ from pathlib import Path
 import yaml
 import pytest
 
-PROTOCOL_PATH = Path(__file__).resolve().parent.parent / "analysis_v2" / "evaluation" / "protocol" / "v1.yaml"
+PROTOCOL_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "analysis_v2"
+    / "evaluation"
+    / "protocol"
+    / "v1.yaml"
+)
 
 
 @pytest.fixture(scope="module")

@@ -12,6 +12,7 @@
   factors_volatility.parquet
   _ohlcv_backfill.parquet
 """
+
 from __future__ import annotations
 
 from pathlib import Path

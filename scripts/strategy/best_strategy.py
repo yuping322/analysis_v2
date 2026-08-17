@@ -26,6 +26,7 @@ Usage:
 Output:
   output/strategy/best/<run_id>/{report.md,results.json,manifest.json}
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,8 +45,9 @@ import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s",
-                    datefmt="%H:%M:%S")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s", datefmt="%H:%M:%S"
+)
 logger = logging.getLogger("strategy")
 
 # Project paths
@@ -55,13 +57,18 @@ os.chdir(str(AV2))
 
 OUTPUT_BASE = Path("/Users/fengzhi/Downloads/git2/analysis_v2/output/strategy/best")
 
+
 # --- Numpy JSON encoder ----------------------------------------------------
 class NpEncoder(json.JSONEncoder):
     def default(self, o):
-        if isinstance(o, (np.integer, int)): return int(o)
-        if isinstance(o, (np.floating, float)): return float(o)
-        if isinstance(o, np.ndarray): return o.tolist()
-        if isinstance(o, np.bool_): return bool(o)
+        if isinstance(o, (np.integer, int)):
+            return int(o)
+        if isinstance(o, (np.floating, float)):
+            return float(o)
+        if isinstance(o, np.ndarray):
+            return o.tolist()
+        if isinstance(o, np.bool_):
+            return bool(o)
         return super().default(o)
 
 
@@ -74,14 +81,15 @@ class Config:
       - Regime: 20d return + cross-sectional volatility + breadth
       - Rebalance: 20 trading days (~monthly)
     """
+
     start: str = "2025-01-01"
     end: str = "2026-07-01"
     rebalance_freq: int = 20
     initial_capital: float = 1_000_000.0
     min_price: float = 2.0
-    commission: float = 0.0002       # 0.02%
-    stamp_tax: float = 0.001         # 0.10%
-    slippage: float = 0.0008         # 0.08%
+    commission: float = 0.0002  # 0.02%
+    stamp_tax: float = 0.001  # 0.10%
+    slippage: float = 0.0008  # 0.08%
 
     # Volume filter levels per regime
     vf_bull: float = 0.05
@@ -97,22 +105,25 @@ class Config:
 
     # Factor overlay (optional)
     use_fscore: bool = True
-    fscore_min: int = 4              # Minimum F-Score (range 0-9)
+    fscore_min: int = 4  # Minimum F-Score (range 0-9)
 
-    run_id: str = field(default_factory=lambda:
-                        datetime.now().strftime("best_%Y%m%d_%H%M%S_%f")[:26])
+    run_id: str = field(
+        default_factory=lambda: datetime.now().strftime("best_%Y%m%d_%H%M%S_%f")[:26]
+    )
     mode: str = "champion"  # champion / all / validate
 
 
 def load_market(start: str, end: str) -> dict[str, pd.DataFrame]:
     """Load OHLCV data via FactorCache."""
     from analysis_v2.core import FactorCache
+
     return FactorCache().load_market_panel(start, end)
 
 
 def load_factor(name: str, start: str, end: str) -> pd.DataFrame | None:
     """Load a single factor via FactorCache."""
     from analysis_v2.core import FactorCache
+
     try:
         return FactorCache().get(name, start, end)
     except Exception as e:
@@ -153,8 +164,12 @@ def detect_regimes(close: pd.DataFrame, cfg: Config) -> pd.Series:
     sr = pd.Series({dt: v for dt, v in regimes}, name="regime")
     sr.index = pd.DatetimeIndex(sr.index)
     counts = sr.value_counts()
-    logger.info("Regime distribution: %s",
-                ", ".join(f"{k}={v}d ({v/len(sr)*100:.0f}%)" for k, v in sorted(counts.items())))
+    logger.info(
+        "Regime distribution: %s",
+        ", ".join(
+            f"{k}={v}d ({v / len(sr) * 100:.0f}%)" for k, v in sorted(counts.items())
+        ),
+    )
     return sr
 
 
@@ -189,7 +204,9 @@ def backtest(cfg: Config) -> dict[str, Any]:
         fs = load_factor("f_score", cfg.start, cfg.end)
         if fs is not None and not fs.empty:
             fscore_data = fs.astype(np.float32)
-            logger.info(f"Loaded F-Score: {fs.shape}, min={fs.min().min():.0f}, max={fs.max().max():.0f}")
+            logger.info(
+                f"Loaded F-Score: {fs.shape}, min={fs.min().min():.0f}, max={fs.max().max():.0f}"
+            )
         else:
             logger.warning("F-Score not available, falling back to volume-only")
             cfg.use_fscore = False
@@ -211,7 +228,7 @@ def backtest(cfg: Config) -> dict[str, Any]:
 
     logger.info(f"Backtesting {cfg.start} → {cfg.end} ({n_dates}d, {py:.1f}yr)")
 
-    for i, date in enumerate(dates):
+    for _i, date in enumerate(dates):
         dt = pd.Timestamp(date)
         px = close.loc[dt]
         cur_val = cash + safe_portfolio_value(holdings, px)
@@ -219,7 +236,9 @@ def backtest(cfg: Config) -> dict[str, Any]:
         if date in rebal_dates:
             regime = regime_sr.get(dt, "normal")
             regime_log.append(regime)
-            vf = {"bull": cfg.vf_bull, "bear": cfg.vf_bear, "normal": cfg.vf_normal}[regime]
+            vf = {"bull": cfg.vf_bull, "bear": cfg.vf_bear, "normal": cfg.vf_normal}[
+                regime
+            ]
 
             # -- Layer 1: Price filter --
             px_ok = set(px[px >= cfg.min_price].dropna().index)
@@ -240,7 +259,9 @@ def backtest(cfg: Config) -> dict[str, Any]:
                 if len(overlapping) >= 200:  # Minimum viable portfolio
                     universe = overlapping
                 else:
-                    logger.debug(f"{dt.date()}: F-Score overlap {len(overlapping)}, too small, skipping")
+                    logger.debug(
+                        f"{dt.date()}: F-Score overlap {len(overlapping)}, too small, skipping"
+                    )
 
             selected = sorted(universe)
             if len(selected) < 50:
@@ -304,7 +325,11 @@ def backtest(cfg: Config) -> dict[str, Any]:
     sharpe = (ar - rf) / vol if vol > 0 else 0.0
     cm = np.maximum.accumulate(eq_arr)
     dd_arr = (eq_arr - cm) / cm
-    mdd = float(np.min(dd_arr[np.isfinite(dd_arr)])) if np.any(np.isfinite(dd_arr)) else 0.0
+    mdd = (
+        float(np.min(dd_arr[np.isfinite(dd_arr)]))
+        if np.any(np.isfinite(dd_arr))
+        else 0.0
+    )
     neg = ret_arr[ret_arr < 0]
     dvol = float(np.std(neg, ddof=1)) * np.sqrt(td) if len(neg) > 5 else vol
     sortino = (ar - rf) / dvol if dvol > 0 else 0.0
@@ -350,7 +375,7 @@ def backtest(cfg: Config) -> dict[str, Any]:
             if len(idx) > 20:
                 ia = idx.reindex(pd.DatetimeIndex(dates), method="ffill").dropna()
                 cst = float(ia.iloc[-1] / ia.iloc[0] - 1)
-                ir = ia.pct_change().dropna().values[:len(dates)]
+                ir = ia.pct_change().dropna().values[: len(dates)]
                 csa = float((1 + cst) ** (1 / py) - 1)
                 csv = float(np.std(ir, ddof=1) * np.sqrt(td)) if len(ir) > 5 else 0
                 css = float((csa - rf) / csv) if csv > 0 else 0
@@ -382,16 +407,19 @@ def backtest(cfg: Config) -> dict[str, Any]:
         "positions": pos_curve,
         "regime_log": regime_log,
         "config": {
-            "start": cfg.start, "end": cfg.end,
-            "vf_bull": cfg.vf_bull, "vf_normal": cfg.vf_normal, "vf_bear": cfg.vf_bear,
-            "use_fscore": cfg.use_fscore, "fscore_min": cfg.fscore_min,
+            "start": cfg.start,
+            "end": cfg.end,
+            "vf_bull": cfg.vf_bull,
+            "vf_normal": cfg.vf_normal,
+            "vf_bear": cfg.vf_bear,
+            "use_fscore": cfg.use_fscore,
+            "fscore_min": cfg.fscore_min,
             "rebalance": cfg.rebalance_freq,
         },
     }
 
 
-def run_walkforward(cfg: Config, train_months: int = 6,
-                     test_months: int = 2) -> dict:
+def run_walkforward(cfg: Config, train_months: int = 6, test_months: int = 2) -> dict:
     """Walk-forward validation: rolling train/test windows.
 
     Tests volume filter variants (EW, VF20%, VF40%) across non-overlapping
@@ -422,20 +450,26 @@ def run_walkforward(cfg: Config, train_months: int = 6,
     while start_idx + train_days + test_days <= n_dates:
         train_end = start_idx + train_days
         test_end = train_end + test_days
-        windows.append({
-            "train_start": start_idx, "train_end": train_end,
-            "test_start": train_end, "test_end": test_end,
-            "n_test": test_days,
-        })
+        windows.append(
+            {
+                "train_start": start_idx,
+                "train_end": train_end,
+                "test_start": train_end,
+                "test_end": test_end,
+                "n_test": test_days,
+            }
+        )
         start_idx += test_days  # non-overlapping
 
-    logger.info(f"Walk-forward: {len(windows)} windows "
-                f"({train_months}m train / {test_months}m test)")
+    logger.info(
+        f"Walk-forward: {len(windows)} windows "
+        f"({train_months}m train / {test_months}m test)"
+    )
 
     results = []
     for wi, w in enumerate(windows):
-        train_dates = dates[w["train_start"]:w["train_end"]]
-        test_dates = dates[w["test_start"]:w["test_end"]]
+        train_dates = dates[w["train_start"] : w["train_end"]]
+        test_dates = dates[w["test_start"] : w["test_end"]]
 
         test_results = []
         for vf_label, vf_pct in [("EW", 0.0), ("VF20", 0.20), ("VF40", 0.40)]:
@@ -443,8 +477,11 @@ def run_walkforward(cfg: Config, train_months: int = 6,
             for i, d in enumerate(test_dates):
                 dt = pd.Timestamp(d)
                 px = close_all.loc[dt]
-                vol = volume_all.loc[dt] if (volume_all is not None and
-                                              dt in volume_all.index) else None
+                vol = (
+                    volume_all.loc[dt]
+                    if (volume_all is not None and dt in volume_all.index)
+                    else None
+                )
                 px_ok = px[px >= cfg.min_price].dropna()
 
                 if vf_pct > 0 and vol is not None and len(vol.dropna()) > 100:
@@ -459,7 +496,7 @@ def run_walkforward(cfg: Config, train_months: int = 6,
 
                 selected = sorted(universe)
                 if i > 0:
-                    prev_dt_i = pd.Timestamp(test_dates[i-1])
+                    prev_dt_i = pd.Timestamp(test_dates[i - 1])
                     prev_px_i = close_all.loc[prev_dt_i]
                     common = list(set(selected) & set(prev_px_i.index))
                     if len(common) > 50:
@@ -475,25 +512,32 @@ def run_walkforward(cfg: Config, train_months: int = 6,
             ar_test = (1 + tr_test) ** (1 / py_test) - 1 if py_test > 0 else 0
             vol_test = float(np.std(arr, ddof=1) * np.sqrt(252)) if len(arr) > 5 else 0
             sr_test = (ar_test - 0.025) / vol_test if vol_test > 0 else 0
-            test_results.append({
-                "label": vf_label, "ret": tr_test, "sharpe": sr_test,
-                "n_days": len(arr),
-            })
+            test_results.append(
+                {
+                    "label": vf_label,
+                    "ret": tr_test,
+                    "sharpe": sr_test,
+                    "n_days": len(arr),
+                }
+            )
 
-        results.append({
-            "window": wi,
-            "train_start": str(train_dates[0].date()),
-            "train_end": str(train_dates[-1].date()),
-            "test_start": str(test_dates[0].date()),
-            "test_end": str(test_dates[-1].date()),
-            "variants": test_results,
-        })
+        results.append(
+            {
+                "window": wi,
+                "train_start": str(train_dates[0].date()),
+                "train_end": str(train_dates[-1].date()),
+                "test_start": str(test_dates[0].date()),
+                "test_end": str(test_dates[-1].date()),
+                "variants": test_results,
+            }
+        )
 
     return {"windows": results, "n_windows": len(results)}
 
 
-def make_report(all_results: dict[str, dict], wf_results: dict | None,
-                elapsed: float) -> str:
+def make_report(
+    all_results: dict[str, dict], wf_results: dict | None, elapsed: float
+) -> str:
     """Generate comprehensive Markdown report."""
     lines = [
         "# Best Strategy — Final Implementation Report",
@@ -531,12 +575,18 @@ def make_report(all_results: dict[str, dict], wf_results: dict | None,
     # -- Variant comparison --
     if len(all_results) > 1:
         lines += ["## Variant Comparison", ""]
-        lines += ["| Rank | Variant | Description | Return | Sharpe | Max DD | Excess EW | Holdings | Turnover |"]
-        lines += ["|:---:|:------:|:-----------|------:|------:|------:|:--------:|:-------:|:--------:|"]
+        lines += [
+            "| Rank | Variant | Description | Return | Sharpe | Max DD | Excess EW | Holdings | Turnover |"
+        ]
+        lines += [
+            "|:---:|:------:|:-----------|------:|------:|------:|:--------:|:-------:|:--------:|"
+        ]
 
-        ranked = sorted(all_results.items(),
-                        key=lambda x: x[1].get("metrics", {}).get("sharpe", 0),
-                        reverse=True)
+        ranked = sorted(
+            all_results.items(),
+            key=lambda x: x[1].get("metrics", {}).get("sharpe", 0),
+            reverse=True,
+        )
         for rank, (label, result) in enumerate(ranked, 1):
             m = result.get("metrics", {})
             lines += [
@@ -576,10 +626,10 @@ def make_report(all_results: dict[str, dict], wf_results: dict | None,
         if cfg_obj:
             lines += ["", "**Configuration**:", ""]
             lines += [
-                f"| Volume filter (bull/normal/bear) | {cfg_obj.vf_bull*100:.0f}% / {cfg_obj.vf_normal*100:.0f}% / {cfg_obj.vf_bear*100:.0f}% |",
+                f"| Volume filter (bull/normal/bear) | {cfg_obj.vf_bull * 100:.0f}% / {cfg_obj.vf_normal * 100:.0f}% / {cfg_obj.vf_bear * 100:.0f}% |",
                 f"| F-Score filter | {'Yes >= ' + str(cfg_obj.fscore_min) if cfg_obj.use_fscore else 'No'} |",
                 f"| Rebalance | {cfg_obj.rebalance_freq}d |",
-                f"| Round-trip cost | {(cfg_obj.commission+cfg_obj.stamp_tax+cfg_obj.slippage)*2*100:.2f}% |",
+                f"| Round-trip cost | {(cfg_obj.commission + cfg_obj.stamp_tax + cfg_obj.slippage) * 2 * 100:.2f}% |",
             ]
 
         # Sub-period decomposition
@@ -594,40 +644,50 @@ def make_report(all_results: dict[str, dict], wf_results: dict | None,
                     ei = min((pi + 1) * chunk, len(eq_array))
                     if ei <= si:
                         continue
-                    pr = eq_array[ei-1] / eq_array[si] - 1 if eq_array[si] > 0 else 0
+                    pr = eq_array[ei - 1] / eq_array[si] - 1 if eq_array[si] > 0 else 0
                     # Approximate date range
-                    lines.append(f"  | Sub-period {pi+1} (days {si}-{ei}) | {pr*100:+.2f}% |")
+                    lines.append(
+                        f"  | Sub-period {pi + 1} (days {si}-{ei}) | {pr * 100:+.2f}% |"
+                    )
         lines.append("")
 
     # -- Walk-forward validation --
     if wf_results and "windows" in wf_results:
         windows = wf_results["windows"]
         lines += ["## Walk-Forward Validation", ""]
-        lines += ["| Window | Train → Test | EW Ret | VF20 Ret | VF20 Sharpe | VF40 Ret | VF40 Sharpe |"]
-        lines += ["|:-----:|:-----------|:-----:|:--------:|:----------:|:--------:|:----------:|"]
+        lines += [
+            "| Window | Train → Test | EW Ret | VF20 Ret | VF20 Sharpe | VF40 Ret | VF40 Sharpe |"
+        ]
+        lines += [
+            "|:-----:|:-----------|:-----:|:--------:|:----------:|:--------:|:----------:|"
+        ]
 
         ew_excess_vf20 = []
         ew_excess_vf40 = []
         for w in windows:
             train_range = f"{w['train_start'][:10]}→{w['train_end'][:10]}"
-            v0 = next((v for v in w['variants'] if v['label'] == 'EW'), {})
-            v1 = next((v for v in w['variants'] if v['label'] == 'VF20'), {})
-            v2 = next((v for v in w['variants'] if v['label'] == 'VF40'), {})
-            ew_r = v0.get('ret', 0)
-            vf20_r = v1.get('ret', 0)
-            vf40_r = v2.get('ret', 0)
+            v0 = next((v for v in w["variants"] if v["label"] == "EW"), {})
+            v1 = next((v for v in w["variants"] if v["label"] == "VF20"), {})
+            v2 = next((v for v in w["variants"] if v["label"] == "VF40"), {})
+            ew_r = v0.get("ret", 0)
+            vf20_r = v1.get("ret", 0)
+            vf40_r = v2.get("ret", 0)
             ew_excess_vf20.append(vf20_r - ew_r)
             ew_excess_vf40.append(vf40_r - ew_r)
             lines += [
                 f"| {w['window']} | {train_range}→{w['test_start'][:10]} | "
-                f"{ew_r*100:+.2f}% | {vf20_r*100:+.2f}% | {v1.get('sharpe', 0):.3f} | "
-                f"{vf40_r*100:+.2f}% | {v2.get('sharpe', 0):.3f} |"
+                f"{ew_r * 100:+.2f}% | {vf20_r * 100:+.2f}% | {v1.get('sharpe', 0):.3f} | "
+                f"{vf40_r * 100:+.2f}% | {v2.get('sharpe', 0):.3f} |"
             ]
 
         exc_vf20 = float(np.mean(ew_excess_vf20)) * 100 if ew_excess_vf20 else 0
         exc_vf40 = float(np.mean(ew_excess_vf40)) * 100 if ew_excess_vf40 else 0
-        pct_pos_vf20 = float(np.mean(np.array(ew_excess_vf20) > 0)) * 100 if ew_excess_vf20 else 0
-        pct_pos_vf40 = float(np.mean(np.array(ew_excess_vf40) > 0)) * 100 if ew_excess_vf40 else 0
+        pct_pos_vf20 = (
+            float(np.mean(np.array(ew_excess_vf20) > 0)) * 100 if ew_excess_vf20 else 0
+        )
+        pct_pos_vf40 = (
+            float(np.mean(np.array(ew_excess_vf40) > 0)) * 100 if ew_excess_vf40 else 0
+        )
 
         lines += ["", "**Walk-Forward Summary**:", ""]
         lines += [
@@ -662,8 +722,9 @@ def make_report(all_results: dict[str, dict], wf_results: dict | None,
     return "\n".join(lines)
 
 
-def save(all_results: dict[str, dict], wf_results: dict | None,
-         cfg: Config, elapsed: float) -> Path:
+def save(
+    all_results: dict[str, dict], wf_results: dict | None, cfg: Config, elapsed: float
+) -> Path:
     """Save report, metrics, and manifest to output directory."""
     od = OUTPUT_BASE / cfg.run_id
     od.mkdir(parents=True, exist_ok=True)
@@ -678,25 +739,37 @@ def save(all_results: dict[str, dict], wf_results: dict | None,
         }
 
     (od / "results.json").write_text(
-        json.dumps({
-            "variants": save_results,
-            "walkforward": wf_results,
-            "elapsed_seconds": round(elapsed, 1),
-        }, indent=2, cls=NpEncoder))
+        json.dumps(
+            {
+                "variants": save_results,
+                "walkforward": wf_results,
+                "elapsed_seconds": round(elapsed, 1),
+            },
+            indent=2,
+            cls=NpEncoder,
+        )
+    )
 
     (od / "report.md").write_text(
-        make_report(all_results, wf_results, elapsed), encoding="utf-8")
+        make_report(all_results, wf_results, elapsed), encoding="utf-8"
+    )
 
-    (od / "manifest.json").write_text(json.dumps({
-        "command": "best_strategy.py",
-        "version": "1.0",
-        "mode": cfg.mode,
-        "start": cfg.start,
-        "end": cfg.end,
-        "exit_code": 0,
-        "elapsed_seconds": round(elapsed, 1),
-        "timestamp": datetime.now().isoformat(),
-    }, indent=2, cls=NpEncoder))
+    (od / "manifest.json").write_text(
+        json.dumps(
+            {
+                "command": "best_strategy.py",
+                "version": "1.0",
+                "mode": cfg.mode,
+                "start": cfg.start,
+                "end": cfg.end,
+                "exit_code": 0,
+                "elapsed_seconds": round(elapsed, 1),
+                "timestamp": datetime.now().isoformat(),
+            },
+            indent=2,
+            cls=NpEncoder,
+        )
+    )
 
     logger.info(f"Saved to {od}/")
     return od
@@ -704,22 +777,55 @@ def save(all_results: dict[str, dict], wf_results: dict | None,
 
 def run_variants(cfg: Config) -> dict[str, dict]:
     """Run multiple strategy variants and return all results."""
-    base_kwargs = {"start": cfg.start, "end": cfg.end,
-                   "run_id": cfg.run_id, "mode": cfg.mode}
+    base_kwargs = {
+        "start": cfg.start,
+        "end": cfg.end,
+        "run_id": cfg.run_id,
+        "mode": cfg.mode,
+    }
 
     variant_configs = [
-        ("Champion", "Regime-adaptive VF + F-Score >= 4",
-         Config(vf_bull=0.05, vf_normal=0.15, vf_bear=0.40,
-                use_fscore=True, fscore_min=4, **base_kwargs)),
-        ("Champion-NoFS", "Regime-adaptive VF only",
-         Config(vf_bull=0.05, vf_normal=0.15, vf_bear=0.40,
-                use_fscore=False, **base_kwargs)),
-        ("Fixed-VF40", "Fixed 40% volume filter",
-         Config(vf_bull=0.40, vf_normal=0.40, vf_bear=0.40,
-                use_fscore=False, **base_kwargs)),
-        ("EW-Bench", "Equal-weight benchmark",
-         Config(vf_bull=0.0, vf_normal=0.0, vf_bear=0.0,
-                use_fscore=False, **base_kwargs)),
+        (
+            "Champion",
+            "Regime-adaptive VF + F-Score >= 4",
+            Config(
+                vf_bull=0.05,
+                vf_normal=0.15,
+                vf_bear=0.40,
+                use_fscore=True,
+                fscore_min=4,
+                **base_kwargs,
+            ),
+        ),
+        (
+            "Champion-NoFS",
+            "Regime-adaptive VF only",
+            Config(
+                vf_bull=0.05,
+                vf_normal=0.15,
+                vf_bear=0.40,
+                use_fscore=False,
+                **base_kwargs,
+            ),
+        ),
+        (
+            "Fixed-VF40",
+            "Fixed 40% volume filter",
+            Config(
+                vf_bull=0.40,
+                vf_normal=0.40,
+                vf_bear=0.40,
+                use_fscore=False,
+                **base_kwargs,
+            ),
+        ),
+        (
+            "EW-Bench",
+            "Equal-weight benchmark",
+            Config(
+                vf_bull=0.0, vf_normal=0.0, vf_bear=0.0, use_fscore=False, **base_kwargs
+            ),
+        ),
     ]
 
     results = {}
@@ -736,9 +842,11 @@ def run_variants(cfg: Config) -> dict[str, dict]:
             continue
 
         m = result["metrics"]
-        logger.info(f"  {label}: Sharpe={m['sharpe']:.3f} Ret={m['total_return_pct']:+.2f}% "
-                    f"DD={m['max_dd_pct']:.2f}% Excess={m['excess_vs_ew_pct']:+.2f}% "
-                    f"({bt:.1f}s)")
+        logger.info(
+            f"  {label}: Sharpe={m['sharpe']:.3f} Ret={m['total_return_pct']:+.2f}% "
+            f"DD={m['max_dd_pct']:.2f}% Excess={m['excess_vs_ew_pct']:+.2f}% "
+            f"({bt:.1f}s)"
+        )
 
         results[label] = {**result, "desc": desc, "cfg": vcfg}
 
@@ -747,16 +855,22 @@ def run_variants(cfg: Config) -> dict[str, dict]:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Best Strategy — Volume-Filter Core + Regime Adaptation")
+        description="Best Strategy — Volume-Filter Core + Regime Adaptation"
+    )
     parser.add_argument("--start", default="2025-01-01")
     parser.add_argument("--end", default="2026-07-01")
-    parser.add_argument("--mode", choices=["champion", "all", "validate"],
-                        default="champion",
-                        help="Run champion, all variants, or walk-forward")
-    parser.add_argument("--no-fscore", action="store_true",
-                        help="Disable F-Score overlay")
-    parser.add_argument("--validate", action="store_true",
-                        help="Run walk-forward validation")
+    parser.add_argument(
+        "--mode",
+        choices=["champion", "all", "validate"],
+        default="champion",
+        help="Run champion, all variants, or walk-forward",
+    )
+    parser.add_argument(
+        "--no-fscore", action="store_true", help="Disable F-Score overlay"
+    )
+    parser.add_argument(
+        "--validate", action="store_true", help="Run walk-forward validation"
+    )
     args = parser.parse_args()
 
     cfg = Config(start=args.start, end=args.end, mode=args.mode)
@@ -778,14 +892,16 @@ def main():
         windows = wf["windows"]
         exc_vf40 = []
         for w in windows:
-            ew_r = next((v['ret'] for v in w['variants'] if v['label'] == 'EW'), 0)
-            vf40_r = next((v['ret'] for v in w['variants'] if v['label'] == 'VF40'), 0)
+            ew_r = next((v["ret"] for v in w["variants"] if v["label"] == "EW"), 0)
+            vf40_r = next((v["ret"] for v in w["variants"] if v["label"] == "VF40"), 0)
             exc_vf40.append(vf40_r - ew_r)
         if exc_vf40:
             me = float(np.mean(exc_vf40)) * 100
             pp = float(np.mean(np.array(exc_vf40) > 0)) * 100
-            logger.info(f"VF40: Mean excess={me:+.2f}% | % pos={pp:.0f}% | "
-                        f"windows={len(windows)}")
+            logger.info(
+                f"VF40: Mean excess={me:+.2f}% | % pos={pp:.0f}% | "
+                f"windows={len(windows)}"
+            )
 
         report = make_report({}, wf, time.time() - t_start)
         print("\n" + report)
@@ -798,20 +914,30 @@ def main():
     print("\n" + "=" * 60)
     print("BEST STRATEGY — RESULTS")
     print("=" * 60)
-    print(f"\n{'Variant':<20s} {'Return':>8s} {'Sharpe':>7s} {'DD':>7s} {'Excess':>7s} {'Holdings':>8s}")
+    print(
+        f"\n{'Variant':<20s} {'Return':>8s} {'Sharpe':>7s} {'DD':>7s} {'Excess':>7s} {'Holdings':>8s}"
+    )
     print("-" * 60)
 
-    ranked = sorted(results.items(),
-                    key=lambda x: x[1].get("metrics", {}).get("sharpe", 0),
-                    reverse=True)
+    ranked = sorted(
+        results.items(),
+        key=lambda x: x[1].get("metrics", {}).get("sharpe", 0),
+        reverse=True,
+    )
     for label, result in ranked:
         m = result.get("metrics", {})
-        print(f"  {label:<20s} {m.get('total_return_pct', 0):>+7.2f}% "
-              f"{m.get('sharpe', 0):>7.3f} {m.get('max_dd_pct', 0):>6.2f}% "
-              f"{m.get('excess_vs_ew_pct', 0):>+6.2f}% "
-              f"{m.get('avg_holdings', 0):>8.0f}")
+        print(
+            f"  {label:<20s} {m.get('total_return_pct', 0):>+7.2f}% "
+            f"{m.get('sharpe', 0):>7.3f} {m.get('max_dd_pct', 0):>6.2f}% "
+            f"{m.get('excess_vs_ew_pct', 0):>+6.2f}% "
+            f"{m.get('avg_holdings', 0):>8.0f}"
+        )
 
-    wf = run_walkforward(cfg, train_months=6, test_months=2) if len(results) > 1 else None
+    wf = (
+        run_walkforward(cfg, train_months=6, test_months=2)
+        if len(results) > 1
+        else None
+    )
     od = save(results, wf, cfg, elapsed)
     print(f"\nSaved: {od}/")
     print("  report.md | results.json | manifest.json")

@@ -54,7 +54,9 @@ def test_tushare_etf_list_maps_and_sets_fetch_date():
             "list_date": ["20121228"],
         }
     )
-    pro = _FakePro(fund_basic=lambda **kw: raw if kw.get("market") == "E" else pd.DataFrame())
+    pro = _FakePro(
+        fund_basic=lambda **kw: raw if kw.get("market") == "E" else pd.DataFrame()
+    )
     fetch = TUSHARE_FETCHERS["etf_list"]
 
     out = fetch(None, pro, None, None, None, None)
@@ -254,9 +256,12 @@ def test_tushare_convert_bond_hist_no_symbols_no_manager_returns_empty():
 
 
 def test_akshare_etf_list_only_has_price_snapshot_fields(monkeypatch):
-    raw = pd.DataFrame({"代码": ["sz159998"], "名称": ["计算机ETF天弘"], "最新价": [0.993]})
+    raw = pd.DataFrame(
+        {"代码": ["sz159998"], "名称": ["计算机ETF天弘"], "最新价": [0.993]}
+    )
     monkeypatch.setattr(
-        "akshare.fund_etf_category_sina", lambda symbol: raw  # noqa: ARG005
+        "akshare.fund_etf_category_sina",
+        lambda symbol: raw,  # noqa: ARG005
     )
     fetch = AKSHARE_FETCHERS["etf_list"]
 

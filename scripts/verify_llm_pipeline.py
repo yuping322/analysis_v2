@@ -18,7 +18,9 @@ def test_imports():
 
     print("  ✅ llm_scorer: LLMScorer, LLMDetailedScore")
 
-    print("  ✅ scorers: QALLMScorer, AnnouncementLLMScorer, ForecastLLMScorer, NewsLLMScorer")
+    print(
+        "  ✅ scorers: QALLMScorer, AnnouncementLLMScorer, ForecastLLMScorer, NewsLLMScorer"
+    )
 
     print("  ✅ llm_factors: all 5 factors")
 

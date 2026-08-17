@@ -17,6 +17,7 @@ Usage:
 
 Output: ranking.json + result.json + manifest.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -203,10 +204,15 @@ def main() -> int:
             logger.debug("factor %s skipped: %s", fname, exc)
         if (i + 1) % 20 == 0:
             logger.info(
-                "Loaded %d/%d factors (%d usable)", i + 1, len(factor_names), len(pred_files)
+                "Loaded %d/%d factors (%d usable)",
+                i + 1,
+                len(factor_names),
+                len(pred_files),
             )
 
-    logger.info("Final: %d factors with data out of %d", len(pred_files), len(factor_names))
+    logger.info(
+        "Final: %d factors with data out of %d", len(pred_files), len(factor_names)
+    )
 
     out_dir = Path(
         args.output_dir
@@ -262,7 +268,9 @@ def main() -> int:
                     logger.debug("neutralize failed for %s: %s", fname, exc)
 
             if universe_snapshots is not None:
-                factor_panel = filter_panel_to_universe(factor_panel, universe_snapshots)
+                factor_panel = filter_panel_to_universe(
+                    factor_panel, universe_snapshots
+                )
 
             result = single_factor_backtest(
                 ohlcv=close_panel,
@@ -302,7 +310,9 @@ def main() -> int:
 
     ranking = pd.DataFrame(ranking_records)
     if not ranking.empty:
-        ranking = ranking.sort_values("sharpe_ratio", ascending=False).reset_index(drop=True)
+        ranking = ranking.sort_values("sharpe_ratio", ascending=False).reset_index(
+            drop=True
+        )
         ranking["rank"] = range(1, len(ranking) + 1)
 
     ranking_records = ranking.to_dict(orient="records") if not ranking.empty else []
@@ -349,7 +359,9 @@ def _git_sha() -> str:
         import subprocess
 
         return subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"], stderr=subprocess.DEVNULL, text=True
+            ["git", "rev-parse", "--short", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         return "unknown"

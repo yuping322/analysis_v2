@@ -17,14 +17,19 @@ import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 
 def _get_symbol_pool(size=100) -> list[str]:
     import glob
+
     pdf = None
-    candidates = sorted(glob.glob("data_cache/market_data/daily/stock_daily/date=*-*-*"))
+    candidates = sorted(
+        glob.glob("data_cache/market_data/daily/stock_daily/date=*-*-*")
+    )
     if candidates:
         for d in reversed(candidates):
             fn = os.path.join(d, "data.parquet")
@@ -41,7 +46,9 @@ def _get_symbol_pool(size=100) -> list[str]:
         return ["000001.SZ", "000002.SZ", "000858.SZ", "002415.SZ", "600519.SH"]
     all_symbols = sorted(pdf["symbol"].unique().tolist())
     rng = np.random.RandomState(42)
-    chosen = rng.choice(all_symbols, min(size, len(all_symbols)), replace=False).tolist()
+    chosen = rng.choice(
+        all_symbols, min(size, len(all_symbols)), replace=False
+    ).tolist()
     result = []
     for s in chosen:
         code, exch = s.split(".")
@@ -49,7 +56,9 @@ def _get_symbol_pool(size=100) -> list[str]:
     return result
 
 
-def _get_forward_returns(symbol: str, dates: list[str], ds, fwd_days: list[int]) -> dict:
+def _get_forward_returns(
+    symbol: str, dates: list[str], ds, fwd_days: list[int]
+) -> dict:
     try:
         start = min(dates) if dates else "2020-01-01"
         end = max(dates) if dates else "2026-06-30"
@@ -211,22 +220,32 @@ def evaluate_signal(
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--signals", type=str, required=True, help="Comma-separated signal names")
+    parser.add_argument(
+        "--signals", type=str, required=True, help="Comma-separated signal names"
+    )
     parser.add_argument("--output", type=str, required=True, help="Output JSON path")
     parser.add_argument("--symbols", type=int, default=80, help="Stock pool size")
-    parser.add_argument("--max-stocks", type=int, default=50, help="Max stocks per signal")
-    parser.add_argument("--end-date", type=str, default="2026-05-01", help="Detection end date")
+    parser.add_argument(
+        "--max-stocks", type=int, default=50, help="Max stocks per signal"
+    )
+    parser.add_argument(
+        "--end-date", type=str, default="2026-05-01", help="Detection end date"
+    )
     args = parser.parse_args()
 
     signal_names = [s.strip() for s in args.signals.split(",")]
     symbols = _get_symbol_pool(args.symbols)
-    print(f"Signals: {len(signal_names)}, Stock pool: {len(symbols)}, Max per signal: {args.max_stocks}")
+    print(
+        f"Signals: {len(signal_names)}, Stock pool: {len(symbols)}, Max per signal: {args.max_stocks}"
+    )
 
     results = []
     for i, name in enumerate(signal_names):
         print(f"  [{i + 1}/{len(signal_names)}] {name} ...", end="", flush=True)
         try:
-            r = evaluate_signal(name, symbols, end_date=args.end_date, max_stocks=args.max_stocks)
+            r = evaluate_signal(
+                name, symbols, end_date=args.end_date, max_stocks=args.max_stocks
+            )
             results.append(r)
             trig = r.get("triggers", 0)
             wr5 = r.get("win_rate_5")
@@ -243,7 +262,9 @@ def main():
         json.dump(results, f, indent=2, ensure_ascii=False)
 
     print(f"\nDone. Results saved to {args.output}")
-    print(f"Signals evaluated: {len(results)}, with triggers: {sum(1 for r in results if r.get('triggers', 0) > 0)}")
+    print(
+        f"Signals evaluated: {len(results)}, with triggers: {sum(1 for r in results if r.get('triggers', 0) > 0)}"
+    )
 
 
 if __name__ == "__main__":

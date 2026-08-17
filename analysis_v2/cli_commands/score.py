@@ -144,6 +144,7 @@ def _cmd_score_etf(args: argparse.Namespace) -> int:
 def _cmd_score_fund(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.scoring import FundScorer
+
         scorer = FundScorer()
         scorer.load_achievement_data()
         category = getattr(args, "category", None)
@@ -165,6 +166,7 @@ def _cmd_score_fund(args: argparse.Namespace) -> int:
 def _cmd_score_portfolio(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.scoring import evaluate_portfolio, render_portfolio_report
+
         results = evaluate_portfolio(
             start=getattr(args, "start", None),
             end=getattr(args, "end", None),
@@ -186,6 +188,7 @@ def _cmd_score_crowding(args: argparse.Namespace) -> int:
             compute_crowding_score,
             render_dashboard_ascii,
         )
+
         cfg = CrowdingConfig()
         score = compute_crowding_score(cfg)
         dashboard = render_dashboard_ascii(score)

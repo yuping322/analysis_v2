@@ -3,6 +3,7 @@
 
 扫描 ETF 择时所需的全部数据源,输出 availability_matrix.csv 作为后续因子可行性依据。
 """
+
 from __future__ import annotations
 
 import json
@@ -30,7 +31,13 @@ def scan_table(rel: str, name: str, desc: str, dims: list[str]) -> dict:
             "last_date": None,
             "status": "MISSING",
         }
-    dates = sorted([p.name.split("=")[1] for p in base.iterdir() if p.is_dir() and p.name.startswith("date=")])
+    dates = sorted(
+        [
+            p.name.split("=")[1]
+            for p in base.iterdir()
+            if p.is_dir() and p.name.startswith("date=")
+        ]
+    )
     n = len(dates)
     if n == 0:
         return {
@@ -115,7 +122,7 @@ TABLES = [
 
 def main() -> int:
     rows = []
-    for rel, desc, why, dims in TABLES:
+    for rel, _desc, why, dims in TABLES:
         print(f"scanning {rel}...", flush=True)
         rows.append(scan_table(rel, rel, why, dims))
 
@@ -140,7 +147,9 @@ def main() -> int:
         },
         "tables": rows,
     }
-    (OUT_DIR / "availability_summary.json").write_text(json.dumps(summary, indent=2, default=str))
+    (OUT_DIR / "availability_summary.json").write_text(
+        json.dumps(summary, indent=2, default=str)
+    )
     return 0
 
 

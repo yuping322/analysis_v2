@@ -1,6 +1,7 @@
 """
 基础财务因子子模块
 """
+
 from __future__ import annotations
 
 import logging
@@ -16,6 +17,7 @@ from ._utils import (
 )
 
 logger = logging.getLogger(__name__)
+
 
 @FactorRegistry.register("PEG", aliases=["市盈率相对盈利增长比率"])
 class PEGFactor(FactorBase):
@@ -105,7 +107,9 @@ class PEGFactor(FactorBase):
 
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        np_lag4 = group_shift_n_periods(np_ttm, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+        np_lag4 = group_shift_n_periods(np_ttm, gl, ng, ctx.report_months, 4).to_numpy(
+            dtype=float
+        )
 
         with np.errstate(divide="ignore", invalid="ignore"):
             growth = np.where(np.abs(np_lag4) > 1e-12, np_ttm / np_lag4 - 1, np.nan)
@@ -122,6 +126,7 @@ class PEGFactor(FactorBase):
                 peg[invalid] = pe[invalid] / (safe[invalid] * 100)
 
         return vec_to_wide(peg, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("net_asset_per_share", aliases=["每股净资产_pershare"])
 class NetAssetPerShareFactor(FactorBase):
@@ -217,6 +222,7 @@ class NetAssetPerShareFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "net_assets_per_share", aliases=["net_assets", "每股净资产", "BPS"]
 )
@@ -298,6 +304,7 @@ class NetAssetsPerShareFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "predicted_earnings_to_price_ratio",
     aliases=["预测市盈率倒数", "forward_earnings_yield"],
@@ -375,6 +382,7 @@ class PredictedEarningsToPriceRatioFactor(FactorBase):
         f_eps = ctx.analyst("eps_mean")
         result = np.where(ctx.close > 1e-10, f_eps / ctx.close, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("retained_earnings_per_share", aliases=["每股留存收益"])
 class RetainedEarningsPerShareFactor(FactorBase):
@@ -455,6 +463,7 @@ class RetainedEarningsPerShareFactor(FactorBase):
                 np.abs(total_shares) > 1e-12, retained_earnings / total_shares, np.nan
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("retained_profit_per_share", aliases=["每股未分配利润"])
 class RetainedProfitPerShareFactor(FactorBase):

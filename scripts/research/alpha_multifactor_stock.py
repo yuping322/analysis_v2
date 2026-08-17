@@ -44,7 +44,9 @@ log = logging.getLogger("alpha_test")
 # ── Paths ──────────────────────────────────────────────────────────────────────
 PROJECT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 HS300_PIT = PROJECT / "output/etf_to_stock_beta_alpha_v4_final/hs300_data.pkl"
-OUTPUT = PROJECT / Path(f"data_cache/temp/research/alpha_multifactor_stock_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
+OUTPUT = PROJECT / Path(
+    f"data_cache/temp/research/alpha_multifactor_stock_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+)
 
 # We'll compute market returns (hs300 benchmark) from the valuation market_cap
 MARKET_DATA = PROJECT / "data_cache/market_data/daily"
@@ -93,6 +95,7 @@ FACTORS = {
 
 # ── Data Loading ────────────────────────────────────────────────────────────────
 
+
 def load_pit_hs300() -> dict[str, list[str]]:
     """Load PIT HS300 constituents (rebalance-date -> symbol list)."""
     with open(HS300_PIT, "rb") as f:
@@ -104,7 +107,9 @@ def load_pit_hs300() -> dict[str, list[str]]:
     return hs300_history
 
 
-def load_daily_factor(con: duckdb.DuckDBPyConnection, field: str, start: str, end: str, symbols: set[str]) -> pd.DataFrame:
+def load_daily_factor(
+    con: duckdb.DuckDBPyConnection, field: str, start: str, end: str, symbols: set[str]
+) -> pd.DataFrame:
     """Load a single daily factor for given symbols & date range."""
     sym_list = ",".join(f"'{s}'" for s in symbols)
     df = con.execute(f"""
@@ -122,7 +127,9 @@ def load_daily_factor(con: duckdb.DuckDBPyConnection, field: str, start: str, en
     return df
 
 
-def load_market_prices(con: duckdb.DuckDBPyConnection, symbols: set[str], start: str, end: str) -> pd.DataFrame:
+def load_market_prices(
+    con: duckdb.DuckDBPyConnection, symbols: set[str], start: str, end: str
+) -> pd.DataFrame:
     """Load daily close prices from stock_valuation's market_cap proxy."""
     # We'll use stock_valuation.turnover as a check; for returns we need actual close prices
     # Load from stock_daily or market_data
@@ -156,6 +163,7 @@ def compute_returns(close: pd.DataFrame) -> pd.DataFrame:
 
 # ── Factor Evaluation ───────────────────────────────────────────────────────────
 
+
 def winsorize_series(s: pd.Series, lower: float, upper: float) -> pd.Series:
     """Winsorize at given percentiles."""
     lo, hi = np.percentile(s.dropna(), [lower, upper])
@@ -169,7 +177,7 @@ def cross_sectional_rank(df: pd.DataFrame, date: pd.Timestamp, factor_col: str) 
         return {}
     vals = subset[factor_col].values
     ranks = pd.Series(vals).rank(pct=True).values
-    return dict(zip(subset["symbol"], ranks))
+    return dict(zip(subset["symbol"], ranks, strict=False))
 
 
 def evaluate_factor(
@@ -219,7 +227,7 @@ def evaluate_factor(
     ls_df = pd.DataFrame(ls_returns)
     ls_mean = ls_df["ls_ret"].mean() if not ls_df.empty else 0.0
 
-    result = {
+    return {
         "factor": factor_name,
         "descr": descr,
         "n_dates": len(ic_df),
@@ -230,16 +238,16 @@ def evaluate_factor(
         "mean_ls_ret_21d": round(float(ls_mean * 100), 4),  # in percent
         "ann_ls_ret": round(float(ls_mean * 12 * 100), 2),  # annualized, percent
     }
-    return result
 
 
 # ── Main ────────────────────────────────────────────────────────────────────────
+
 
 def main():
     t0 = time.time()
     OUTPUT.mkdir(parents=True, exist_ok=True)
     log.info("Alpha multi-factor stock analysis")
-    log.info(f"{'='*60}")
+    log.info(f"{'=' * 60}")
 
     con = duckdb.connect()
 
@@ -260,11 +268,15 @@ def main():
         df = load_daily_factor(con, field, "2018-01-01", "2026-06-30", all_symbols)
         # Winsorize
         if not df.empty:
-            df["val"] = winsorize_series(df["val"], finfo["winsor"][0], finfo["winsor"][1])
+            df["val"] = winsorize_series(
+                df["val"], finfo["winsor"][0], finfo["winsor"][1]
+            )
             # Apply transform
             df["val"] = finfo["transform"](df["val"])
         factor_data[fname] = df
-        log.info(f"  {fname} ({field}): {len(df)} rows, from {df['dt'].min().date() if not df.empty else 'N/A'}")
+        log.info(
+            f"  {fname} ({field}): {len(df)} rows, from {df['dt'].min().date() if not df.empty else 'N/A'}"
+        )
 
     # 3. Load market returns for the same symbols
     log.info("\nLoading market prices...")
@@ -276,9 +288,9 @@ def main():
     log.info(f"  forward 21d returns: {len(returns)} rows")
 
     # 4. Evaluate each factor individually
-    log.info(f"\n{'='*60}")
+    log.info(f"\n{'=' * 60}")
     log.info("Individual factor evaluation (RankIC + Long-Short)")
-    log.info(f"{'='*60}")
+    log.info(f"{'=' * 60}")
 
     results = []
     for fname, finfo in FACTORS.items():
@@ -287,12 +299,14 @@ def main():
         if "error" in res:
             log.info(f"  {fname:30s} ❌ {res['error']}")
         else:
-            log.info(f"  {fname:30s} IC={res['mean_ic']:.4f}  IR={res['ir']:.4f}  LS(ann)={res['ann_ls_ret']:.2f}%  t={res['t_stat']:.2f}")
+            log.info(
+                f"  {fname:30s} IC={res['mean_ic']:.4f}  IR={res['ir']:.4f}  LS(ann)={res['ann_ls_ret']:.2f}%  t={res['t_stat']:.2f}"
+            )
 
     # 5. Multi-factor composite: simple equal-weight z-score sum
-    log.info(f"\n{'='*60}")
+    log.info(f"\n{'=' * 60}")
     log.info("Multi-factor composite (equal-weight z-score)")
-    log.info(f"{'='*60}")
+    log.info(f"{'=' * 60}")
 
     # Build composite score for each date
     composite_results = []
@@ -310,7 +324,9 @@ def main():
                 fd.loc[grp.index, "zscore"] = 0.0
 
     # Merge all z-scores
-    all_dates = sorted(set().union(*[set(fd["dt"]) for fd in factor_data.values() if not fd.empty]))
+    all_dates = sorted(
+        set().union(*[set(fd["dt"]) for fd in factor_data.values() if not fd.empty])
+    )
     composite_list = []
     for dt in all_dates:
         scores = {}
@@ -332,16 +348,22 @@ def main():
                 composite_list.append({"dt": dt, "symbol": sym, "val": score})
 
     composite_df = pd.DataFrame(composite_list)
-    log.info(f"  Composite score: {len(composite_df)} rows, {composite_df['dt'].nunique()} dates")
+    log.info(
+        f"  Composite score: {len(composite_df)} rows, {composite_df['dt'].nunique()} dates"
+    )
 
     # Evaluate composite
-    composite_res = evaluate_factor(composite_df, returns, "multifactor_composite", "Equal-weight z-score composite")
+    composite_res = evaluate_factor(
+        composite_df, returns, "multifactor_composite", "Equal-weight z-score composite"
+    )
     results.append(composite_res)
     if "error" not in composite_res:
-        log.info(f"  multi_composite   IC={composite_res['mean_ic']:.4f}  IR={composite_res['ir']:.4f}  LS(ann)={composite_res['ann_ls_ret']:.2f}%  t={composite_res['t_stat']:.2f}")
+        log.info(
+            f"  multi_composite   IC={composite_res['mean_ic']:.4f}  IR={composite_res['ir']:.4f}  LS(ann)={composite_res['ann_ls_ret']:.2f}%  t={composite_res['t_stat']:.2f}"
+        )
 
     # 6. Save results
-    log.info(f"\n{'='*60}")
+    log.info(f"\n{'=' * 60}")
     log.info("Saving results...")
 
     # Save result.json

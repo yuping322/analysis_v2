@@ -60,25 +60,25 @@ CANDIDATE_FACTORS: list[str] = [
 ]
 START = "2024-01-01"
 END = "2026-06-01"
-TRAIN_DAYS = 60        # 滚动 60 天训练 (按需求)
-HOLD_DAYS = 20         # 月频调仓
-TOP_N = 50             # top-50 等权持仓
-IC_MIN_STOCKS = 30     # IC 最少股票数
-STR_WINDOW = 5         # str_salience 窗口
+TRAIN_DAYS = 60  # 滚动 60 天训练 (按需求)
+HOLD_DAYS = 20  # 月频调仓
+TOP_N = 50  # top-50 等权持仓
+IC_MIN_STOCKS = 30  # IC 最少股票数
+STR_WINDOW = 5  # str_salience 窗口
 STR_DELTA = 1.0
 
 
 # ── 数据准备 ───────────────────────────────────────────────────────────────────
 
 
-def _compute_str_salience(close: pd.DataFrame,
-                          window: int = STR_WINDOW,
-                          delta: float = STR_DELTA) -> pd.DataFrame:
+def _compute_str_salience(
+    close: pd.DataFrame, window: int = STR_WINDOW, delta: float = STR_DELTA
+) -> pd.DataFrame:
     """STR = sum(|r|^δ * sign(r)) / sum(|r|^δ) (近 window 日)."""
     ret = close.pct_change()
     out = pd.DataFrame(index=ret.index, columns=ret.columns, dtype=float)
     for i in range(window, len(ret)):
-        chunk = ret.iloc[i - window: i]
+        chunk = ret.iloc[i - window : i]
         abs_d = chunk.abs() ** delta
         numer = (abs_d * np.sign(chunk)).sum(skipna=True)
         denom = abs_d.sum(skipna=True)
@@ -101,19 +101,21 @@ def _select_factors(cache: FactorCache) -> tuple[list[str], list[str]]:
             print(f"  [skip] {name}: 区间内无数据")
             continue
         keep.append(name)
-        print(f"  [ok]   {name}: matched={info['matched']}/{info['total']} "
-              f"coverage={info.get('coverage', 0):.2%}")
+        print(
+            f"  [ok]   {name}: matched={info['matched']}/{info['total']} "
+            f"coverage={info.get('coverage', 0):.2%}"
+        )
     return keep, skip
 
 
 # ── IC / IR / 权重 ─────────────────────────────────────────────────────────────
 
 
-def _ic_series(factor: pd.DataFrame, returns: pd.DataFrame,
-               eval_engine: FactorEval) -> pd.Series:
+def _ic_series(
+    factor: pd.DataFrame, returns: pd.DataFrame, eval_engine: FactorEval
+) -> pd.Series:
     """单因子逐日 IC (Spearman rank)."""
-    return eval_engine.ic(factor, returns, method="rank",
-                          min_stocks=IC_MIN_STOCKS)
+    return eval_engine.ic(factor, returns, method="rank", min_stocks=IC_MIN_STOCKS)
 
 
 def _rolling_ic_stats(ic_s: pd.Series, train_dates: list) -> tuple[float, float]:
@@ -139,7 +141,7 @@ def _weights_ic_only(ic_means: dict[str, float]) -> dict[str, float]:
     if denom == 0:
         # 全 IC<0 退化为等权
         return {k: 1.0 / len(ic_means) for k in ic_means}
-    return {k: float(v / denom) for k, v in zip(ic_means, arr)}
+    return {k: float(v / denom) for k, v in zip(ic_means, arr, strict=False)}
 
 
 def _weights_ir(ir_map: dict[str, float]) -> dict[str, float]:
@@ -149,24 +151,25 @@ def _weights_ir(ir_map: dict[str, float]) -> dict[str, float]:
     if denom == 0:
         # 所有 IR ≤ 0 → 退化为等权 (避免 0 权重导致空仓)
         return {k: 1.0 / len(ir_map) for k in ir_map}
-    return {k: float(v / denom) for k, v in zip(ir_map, arr)}
+    return {k: float(v / denom) for k, v in zip(ir_map, arr, strict=False)}
 
 
 # ── 合成 & 回测 ────────────────────────────────────────────────────────────────
 
 
-def _dynamic_combine(weights_per_date: dict[pd.Timestamp, dict[str, float]],
-                     factor_panels: dict[str, pd.DataFrame],
-                     ret_panel: pd.DataFrame,
-                     factors: list[str]) -> pd.DataFrame:
+def _dynamic_combine(
+    weights_per_date: dict[pd.Timestamp, dict[str, float]],
+    factor_panels: dict[str, pd.DataFrame],
+    ret_panel: pd.DataFrame,
+    factors: list[str],
+) -> pd.DataFrame:
     """每天用最近调仓日权重合成因子面板.
 
     每日对每个因子做截面 rank-normalize (0~1), 然后 0-fill, 加权求和.
     这样不同因子的 scale 差异 + 稀疏缺口不会导致组合后大面积 NaN.
     """
     sorted_reb = sorted(weights_per_date.keys())
-    full = pd.DataFrame(0.0, index=ret_panel.index,
-                        columns=ret_panel.columns)
+    full = pd.DataFrame(0.0, index=ret_panel.index, columns=ret_panel.columns)
     # 预先算每因子的截面 rank (按列 rank → 除以 max)
     rank_panels: dict[str, pd.DataFrame] = {}
     for k in factors:
@@ -188,14 +191,17 @@ def _dynamic_combine(weights_per_date: dict[pd.Timestamp, dict[str, float]],
         if latest is None:
             continue
         w = weights_per_date[latest]
-        row = sum(w[k] * rank_panels[k].loc[d]
-                  for k in factors if k in rank_panels)
+        row = sum(w[k] * rank_panels[k].loc[d] for k in factors if k in rank_panels)
         full.loc[d] = row
     return full
 
 
-def _backtest_pnl(combined: pd.DataFrame, ret_panel: pd.DataFrame,
-                  top_n: int = TOP_N, hold_days: int = HOLD_DAYS) -> pd.Series:
+def _backtest_pnl(
+    combined: pd.DataFrame,
+    ret_panel: pd.DataFrame,
+    top_n: int = TOP_N,
+    hold_days: int = HOLD_DAYS,
+) -> pd.Series:
     """月频调仓: top-n 等权持有 → 日收益序列.
 
     只从 ret_panel index 中 >= 第一个调仓日的日期开始交易,
@@ -232,13 +238,27 @@ def _backtest_pnl(combined: pd.DataFrame, ret_panel: pd.DataFrame,
 def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     """日收益 → 标准绩效指标."""
     if daily_ret.empty:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "max_dd": 0.0,
-                "calmar": 0.0, "monthly_win": 0.0, "n_days": 0, "n_months": 0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "monthly_win": 0.0,
+            "n_days": 0,
+            "n_months": 0,
+        }
     rets = daily_ret.dropna()
     n = len(rets)
     if n == 0:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "max_dd": 0.0,
-                "calmar": 0.0, "monthly_win": 0.0, "n_days": 0, "n_months": 0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "monthly_win": 0.0,
+            "n_days": 0,
+            "n_months": 0,
+        }
     total = float((1 + rets).prod())
     ann_ret = float(total ** (252 / n) - 1) if n > 0 else 0.0
     sd = float(rets.std())
@@ -250,9 +270,13 @@ def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     monthly = (1 + rets).resample("ME").apply(lambda x: x.prod() - 1)
     win = float((monthly > 0).mean()) if len(monthly) > 0 else 0.0
     return {
-        "ann_ret": ann_ret, "sharpe": sharpe, "max_dd": max_dd,
-        "calmar": calmar, "monthly_win": win,
-        "n_days": int(n), "n_months": len(monthly),
+        "ann_ret": ann_ret,
+        "sharpe": sharpe,
+        "max_dd": max_dd,
+        "calmar": calmar,
+        "monthly_win": win,
+        "n_days": int(n),
+        "n_months": len(monthly),
     }
 
 
@@ -271,8 +295,7 @@ def run() -> dict:
 
     # 自算 str_salience
     print("  ── 自算 str_salience (cache 无, 从 close 推导)...")
-    factor_panels, returns = cache.with_returns(factors, START, END,
-                                                ffill_days=5)
+    factor_panels, returns = cache.with_returns(factors, START, END, ffill_days=5)
     try:
         ohlcv = cache.load_market_panel(START, END)
         close = ohlcv["close"]
@@ -322,7 +345,7 @@ def run() -> dict:
 
     for i in rebalance_idx:
         d = common_dates[i]
-        train_dates = common_dates[max(0, i - TRAIN_DAYS): i]
+        train_dates = common_dates[max(0, i - TRAIN_DAYS) : i]
         if len(train_dates) < TRAIN_DAYS // 2:
             continue
         ic_means: dict[str, float] = {}
@@ -336,13 +359,15 @@ def run() -> dict:
         ic_only_w[d] = _weights_ic_only(ic_means)
         ir_w[d] = _weights_ir(ir_map)
 
-        per_reb_stats.append({
-            "date": pd.Timestamp(d).strftime("%Y-%m-%d"),
-            "ic_mean": {k: round(ic_means[k], 4) for k in factors},
-            "ir": {k: round(ir_map[k], 4) for k in factors},
-            "w_ic": {k: round(ic_only_w[d][k], 4) for k in factors},
-            "w_ir": {k: round(ir_w[d][k], 4) for k in factors},
-        })
+        per_reb_stats.append(
+            {
+                "date": pd.Timestamp(d).strftime("%Y-%m-%d"),
+                "ic_mean": {k: round(ic_means[k], 4) for k in factors},
+                "ir": {k: round(ir_map[k], 4) for k in factors},
+                "w_ic": {k: round(ic_only_w[d][k], 4) for k in factors},
+                "w_ir": {k: round(ir_w[d][k], 4) for k in factors},
+            }
+        )
 
     print(f"  共 {len(rebalance_idx)} 次调仓")
 
@@ -364,26 +389,31 @@ def run() -> dict:
     # ── 输出对比表 ──
     print("\n[5] 三策略绩效对比:")
     rows = []
-    for name, key in [("等权 Baseline", "baseline"),
-                     ("IC 加权", "ic_only"),
-                     ("IR 加权", "ir_weight")]:
+    for name, key in [
+        ("等权 Baseline", "baseline"),
+        ("IC 加权", "ic_only"),
+        ("IR 加权", "ir_weight"),
+    ]:
         s = metrics[key]
-        rows.append({
-            "策略": name,
-            "年化收益": f"{s['ann_ret'] * 100:+.2f}%",
-            "Sharpe": f"{s['sharpe']:.3f}",
-            "最大回撤": f"{s['max_dd'] * 100:.2f}%",
-            "Calmar": f"{s['calmar']:.2f}",
-            "月胜率": f"{s['monthly_win'] * 100:.1f}%",
-            "天数": s["n_days"],
-        })
+        rows.append(
+            {
+                "策略": name,
+                "年化收益": f"{s['ann_ret'] * 100:+.2f}%",
+                "Sharpe": f"{s['sharpe']:.3f}",
+                "最大回撤": f"{s['max_dd'] * 100:.2f}%",
+                "Calmar": f"{s['calmar']:.2f}",
+                "月胜率": f"{s['monthly_win'] * 100:.1f}%",
+                "天数": s["n_days"],
+            }
+        )
     cmp_df = pd.DataFrame(rows)
     print_table(cmp_df, title="三策略绩效对比")
 
     # 最优策略 (按 Sharpe)
     by_sharpe = max(metrics.items(), key=lambda x: x[1]["sharpe"])
-    print(f"\n  → 最优 (按 Sharpe): {by_sharpe[0]} "
-          f"(Sharpe={by_sharpe[1]['sharpe']:.3f})")
+    print(
+        f"\n  → 最优 (按 Sharpe): {by_sharpe[0]} (Sharpe={by_sharpe[1]['sharpe']:.3f})"
+    )
 
     # 最后一次调仓的权重对比
     print("\n[6] 最后一次调仓日 — IC vs IR 权重对比:")
@@ -391,13 +421,15 @@ def run() -> dict:
         last = per_reb_stats[-1]
         rows2 = []
         for k in factors:
-            rows2.append({
-                "因子": k,
-                "IC_mean": f"{last['ic_mean'].get(k, 0):+.4f}",
-                "IR": f"{last['ir'].get(k, 0):+.4f}",
-                "w_ic": f"{last['w_ic'].get(k, 0) * 100:+.2f}%",
-                "w_ir": f"{last['w_ir'].get(k, 0) * 100:+.2f}%",
-            })
+            rows2.append(
+                {
+                    "因子": k,
+                    "IC_mean": f"{last['ic_mean'].get(k, 0):+.4f}",
+                    "IR": f"{last['ir'].get(k, 0):+.4f}",
+                    "w_ic": f"{last['w_ic'].get(k, 0) * 100:+.2f}%",
+                    "w_ir": f"{last['w_ir'].get(k, 0) * 100:+.2f}%",
+                }
+            )
         w_df = pd.DataFrame(rows2)
         print_table(w_df, title=f"调仓日 {last['date']} 权重对比")
 
@@ -412,9 +444,12 @@ def run() -> dict:
         "params": {
             "factors": factors,
             "skipped": skipped,
-            "start": START, "end": END,
-            "train_days": TRAIN_DAYS, "hold_days": HOLD_DAYS,
-            "top_n": TOP_N, "ic_min_stocks": IC_MIN_STOCKS,
+            "start": START,
+            "end": END,
+            "train_days": TRAIN_DAYS,
+            "hold_days": HOLD_DAYS,
+            "top_n": TOP_N,
+            "ic_min_stocks": IC_MIN_STOCKS,
         },
         "weights_last_rebalance": per_reb_stats[-1] if per_reb_stats else {},
         "per_rebalance_stats": per_reb_stats,
@@ -428,14 +463,18 @@ def run() -> dict:
     try:
         sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=CACHE_DIR.parent, stderr=subprocess.DEVNULL, text=True,
+            cwd=CACHE_DIR.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         sha = "unknown"
     manifest = {
         "command": "f02_ir_weight",
         "params": {"start": START, "end": END, "factors": factors},
-        "git_sha": sha, "exit_code": 0, "timestamp": ts,
+        "git_sha": sha,
+        "exit_code": 0,
+        "timestamp": ts,
     }
     (out_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)

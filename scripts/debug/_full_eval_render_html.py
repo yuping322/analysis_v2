@@ -257,7 +257,9 @@ def render_html(
             "density": "panel 非空率 (1 - NaN 比例)",
             "legacy": "旧版 gate 脚本输出，口径见生成脚本",
         }.get(str(kind), str(kind))
-        return f"<td class='num' title='gate coverage 口径: {kind_label}'>{fmt(v, 3)}</td>"
+        return (
+            f"<td class='num' title='gate coverage 口径: {kind_label}'>{fmt(v, 3)}</td>"
+        )
 
     rows_html = []
     for _, row in df.iterrows():
@@ -318,7 +320,7 @@ def render_html(
                 if has_trend
                 else ""
             )
-            +             f"<td class='num'>{fmt(row.get('ic_t_stat'))}</td>"
+            + f"<td class='num'>{fmt(row.get('ic_t_stat'))}</td>"
             f"<td class='num'>{fmt(row.get('ic_p_value'), 4)}</td>"
             f"<td class='num'>{fmt_int(row.get('n_dates_ic'))}</td>"
             f"<td class='num' title='stock coverage = n_stocks / 全市场股票数'>{fmt(row.get('coverage'), 3)}</td>"
@@ -370,7 +372,7 @@ def render_html(
                 f"未入表 {stats['n_factors_dropped']} 个 (逐因子原因见 dropped_factors.csv)"
             )
 
-    html = f"""<!doctype html>
+    return f"""<!doctype html>
 <html lang='zh-CN'>
 <head>
 <meta charset='utf-8'>
@@ -488,7 +490,6 @@ document.querySelectorAll('th').forEach((th, i) => {{
 </body>
 </html>
 """
-    return html
 
 
 # ── Main 入口 ──────────────────────────────────────────────────
@@ -685,18 +686,45 @@ def main() -> int:
     if trend_df is not None and not trend_df.empty:
         csv_df = csv_df.merge(trend_df, on="factor", how="left")
     full_eval_cols = [
-        "factor", "in_top",
-        "n_dates", "n_dates_ic", "n_stocks",
-        "ic_mean", "ic_std", "ic_ir", "ic_t_stat", "ic_pos_ratio", "ic_p_value",
-        "ic_decay", "spread_return", "annualized_spread", "spread_t_stat",
-        "max_drawdown", "turnover", "score", "coverage",
-        "grp_n_groups", "grp_bottom_mean", "grp_top_mean",
-        "grp_top_minus_bottom", "grp_monotonic",
-        "gate_pass", "gate_ic_ir", "gate_t_stat", "gate_p_value",
-        "gate_coverage", "gate_coverage_kind",
-        "is_champion", "dedup_dropped",
-        "ic_h1", "ir_h1", "ic_h2", "ir_h2", "delta_ir",
-        "limited_coverage", "data_gap_pct",
+        "factor",
+        "in_top",
+        "n_dates",
+        "n_dates_ic",
+        "n_stocks",
+        "ic_mean",
+        "ic_std",
+        "ic_ir",
+        "ic_t_stat",
+        "ic_pos_ratio",
+        "ic_p_value",
+        "ic_decay",
+        "spread_return",
+        "annualized_spread",
+        "spread_t_stat",
+        "max_drawdown",
+        "turnover",
+        "score",
+        "coverage",
+        "grp_n_groups",
+        "grp_bottom_mean",
+        "grp_top_mean",
+        "grp_top_minus_bottom",
+        "grp_monotonic",
+        "gate_pass",
+        "gate_ic_ir",
+        "gate_t_stat",
+        "gate_p_value",
+        "gate_coverage",
+        "gate_coverage_kind",
+        "is_champion",
+        "dedup_dropped",
+        "ic_h1",
+        "ir_h1",
+        "ic_h2",
+        "ir_h2",
+        "delta_ir",
+        "limited_coverage",
+        "data_gap_pct",
     ]
     full_eval_cols = [c for c in full_eval_cols if c in csv_df.columns]
     full_eval_path = eval_dir / "full_eval.csv"

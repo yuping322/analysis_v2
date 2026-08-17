@@ -20,6 +20,7 @@ Usage:
   uv run python scripts/strategy_a/src/run_comprehensive_official.py --reuse-backtest
   uv run python scripts/strategy_a/src/run_comprehensive_official.py --top-k 50
 """
+
 from __future__ import annotations
 
 import warnings
@@ -62,13 +63,25 @@ CJK_FONT = setup_cjk()
 # Strategy configs
 # Strategy configs from authoritative registry (strategy_definitions.py)
 # Filter strategies to only those with available factors
-_BASELINE_NAMES = {name for name, meta in ALL_STRATEGIES.items()
-                   if meta.group in ("baseline",)
-                   and all(f not in ("corr_c10_amt20", "val_pb_amt_corr",
-                                     "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt",
-                                     "val_pb_corr_only", "v34a_simple",
-                                     "corr_c10_only", "corr_c10_vol60")
-                           for f in getattr(meta, "factors_needed", [meta.factors_needed]))}
+_BASELINE_NAMES = {
+    name
+    for name, meta in ALL_STRATEGIES.items()
+    if meta.group in ("baseline",)
+    and all(
+        f
+        not in (
+            "corr_c10_amt20",
+            "val_pb_amt_corr",
+            "xa_qvix500_mom10_amt_corr",
+            "llr_low_corr_amt",
+            "val_pb_corr_only",
+            "v34a_simple",
+            "corr_c10_only",
+            "corr_c10_vol60",
+        )
+        for f in getattr(meta, "factors_needed", [meta.factors_needed])
+    )
+}
 
 STRATEGIES: dict[str, dict[str, float]] = {
     name: dict(meta.weights)
@@ -88,12 +101,18 @@ EVAL_PERIODS = [
 # 1. OFFICIAL BACKTEST
 # ════════════════════════════════════════════════════════════════
 
-def backtest_all(close: pd.DataFrame, factors: dict[str, pd.DataFrame],
-                 top_k: int = 30, rebalance: str = "weekly") -> dict:
+
+def backtest_all(
+    close: pd.DataFrame,
+    factors: dict[str, pd.DataFrame],
+    top_k: int = 30,
+    rebalance: str = "weekly",
+) -> dict:
     from analysis_v2.backtesting.factor_strategy import (
         FactorStrategyConfig,
         run_factor_strategy_backtest,
     )
+
     all_results: dict = {}
     for sname, sweights in STRATEGIES.items():
         comp = build_composite(factors, sweights, close)
@@ -103,7 +122,9 @@ def backtest_all(close: pd.DataFrame, factors: dict[str, pd.DataFrame],
             f_s = comp.loc[pstart:pend]
             if f_s.empty or c_s.empty:
                 continue
-            cfg = FactorStrategyConfig(top_k=top_k, rebalance=rebalance, direction="long")
+            cfg = FactorStrategyConfig(
+                top_k=top_k, rebalance=rebalance, direction="long"
+            )
             out = run_factor_strategy_backtest(c_s, f_s, config=cfg)
             r = out.result
             period_results[plabel] = {
@@ -117,7 +138,10 @@ def backtest_all(close: pd.DataFrame, factors: dict[str, pd.DataFrame],
                 "avg_names": out.diagnostics.get("avg_names", 0.0),
             }
         all_results[sname] = period_results
-        rets_str = "  ".join(f"{period_results.get(p[0], {}).get('total_return', 0):+6.1%}" for p in BT_PERIODS)
+        rets_str = "  ".join(
+            f"{period_results.get(p[0], {}).get('total_return', 0):+6.1%}"
+            for p in BT_PERIODS
+        )
         print(f"  {sname:24s}: {rets_str}")
     return all_results
 
@@ -125,6 +149,7 @@ def backtest_all(close: pd.DataFrame, factors: dict[str, pd.DataFrame],
 # ════════════════════════════════════════════════════════════════
 # 2. IC EVALUATION
 # ════════════════════════════════════════════════════════════════
+
 
 def run_ic_evaluation(factors: dict[str, pd.DataFrame], rets: pd.DataFrame) -> dict:
     ic_results: dict = {}
@@ -141,13 +166,23 @@ def run_ic_evaluation(factors: dict[str, pd.DataFrame], rets: pd.DataFrame) -> d
             ic_std = float(daily_ic.std()) if len(daily_ic) > 1 else 1.0
             ic_ir = float(ic_mean / ic_std * np.sqrt(252)) if ic_std > 1e-12 else 0.0
             ic_per_factor[fname] = {
-                "ic_mean": ic_mean, "ic_std": ic_std, "ic_ir": ic_ir,
-                "ic_positive_pct": float((daily_ic > 0).mean()) if len(daily_ic) > 0 else 0.0,
+                "ic_mean": ic_mean,
+                "ic_std": ic_std,
+                "ic_ir": ic_ir,
+                "ic_positive_pct": float((daily_ic > 0).mean())
+                if len(daily_ic) > 0
+                else 0.0,
                 "n_days": len(daily_ic),
             }
         ic_results[plabel] = ic_per_factor
-        best = max(ic_per_factor.items(), key=lambda x: abs(x[1]["ic_mean"])) if ic_per_factor else ("-", {})
-        print(f"  {plabel}: {len(ic_per_factor)} factors, best {best[0]} IC={best[1].get('ic_mean', 0):+.4f}")
+        best = (
+            max(ic_per_factor.items(), key=lambda x: abs(x[1]["ic_mean"]))
+            if ic_per_factor
+            else ("-", {})
+        )
+        print(
+            f"  {plabel}: {len(ic_per_factor)} factors, best {best[0]} IC={best[1].get('ic_mean', 0):+.4f}"
+        )
     return ic_results
 
 
@@ -155,13 +190,17 @@ def run_ic_evaluation(factors: dict[str, pd.DataFrame], rets: pd.DataFrame) -> d
 # 3. PIT AUDIT
 # ════════════════════════════════════════════════════════════════
 
+
 def run_pit_audit_all(factors: dict[str, pd.DataFrame], close: pd.DataFrame):
     try:
         from analysis_v2.evaluation.statistics.audit.pit_audit import audit_factor_panel
+
         for fname, fp in factors.items():
             audit = audit_factor_panel(fp, close)
             passed = audit.get("passed", False)
-            print(f"  {fname:30s}: {'✅' if passed else '⚠️'}  max_leakage={audit.get('max_leakage', 0):.4f}")
+            print(
+                f"  {fname:30s}: {'✅' if passed else '⚠️'}  max_leakage={audit.get('max_leakage', 0):.4f}"
+            )
     except ImportError:
         print("  [WARN] pit_audit not available, skipping")
 
@@ -170,11 +209,12 @@ def run_pit_audit_all(factors: dict[str, pd.DataFrame], close: pd.DataFrame):
 # 4. ORTHOGONALITY
 # ════════════════════════════════════════════════════════════════
 
+
 def run_orthogonality(factors: dict[str, pd.DataFrame]):
     fnames = sorted(factors)
     print("  Factor correlations (Spearman):")
     for i, n1 in enumerate(fnames):
-        for n2 in fnames[i + 1:]:
+        for n2 in fnames[i + 1 :]:
             f1 = factors[n1].stack()
             f2 = factors[n2].stack()
             valid = f1.notna() & f2.notna()
@@ -188,19 +228,23 @@ def run_orthogonality(factors: dict[str, pd.DataFrame]):
 # 5. WALK FORWARD
 # ════════════════════════════════════════════════════════════════
 
+
 def run_walk_forward(close: pd.DataFrame, factors: dict[str, pd.DataFrame]):
     from analysis_v2.backtesting.factor_strategy import (
         FactorStrategyConfig,
         run_factor_strategy_backtest,
     )
+
     windows = [
         ("2024H1→2024H2", "2024-01-01", "2024-06-30", "2024-07-01", "2024-12-31"),
         ("2025H1→2025H2", "2025-01-01", "2025-06-30", "2025-07-01", "2025-12-31"),
     ]
-    for wname, train_start, train_end, test_start, test_end in windows:
+    for wname, _train_start, _train_end, test_start, test_end in windows:
         print(f"  {wname}:")
-        for sname, sweights in [("S8_GrowthDefense", STRATEGIES["S8_GrowthDefense"]),
-                                  ("S16_QualityGrowth", STRATEGIES["S16_QualityGrowth"])]:
+        for sname, sweights in [
+            ("S8_GrowthDefense", STRATEGIES["S8_GrowthDefense"]),
+            ("S16_QualityGrowth", STRATEGIES["S16_QualityGrowth"]),
+        ]:
             comp = build_composite(factors, sweights, close)
             cfg = FactorStrategyConfig(top_k=30, rebalance="weekly", direction="long")
             test_close = close.loc[test_start:test_end]
@@ -209,19 +253,24 @@ def run_walk_forward(close: pd.DataFrame, factors: dict[str, pd.DataFrame]):
                 continue
             out = run_factor_strategy_backtest(test_close, test_factor, config=cfg)
             r = out.result
-            print(f"    {sname:24s}: ret={r.total_return:+6.1%} sharpe={r.sharpe_ratio:.2f}")
+            print(
+                f"    {sname:24s}: ret={r.total_return:+6.1%} sharpe={r.sharpe_ratio:.2f}"
+            )
 
 
 # ════════════════════════════════════════════════════════════════
 # 6. BOOTSTRAP CI
 # ════════════════════════════════════════════════════════════════
 
-def run_bootstrap_ci(close: pd.DataFrame, factors: dict[str, pd.DataFrame],
-                     n_bootstrap: int = 200):
+
+def run_bootstrap_ci(
+    close: pd.DataFrame, factors: dict[str, pd.DataFrame], n_bootstrap: int = 200
+):
     from analysis_v2.backtesting.factor_strategy import (
         FactorStrategyConfig,
         run_factor_strategy_backtest,
     )
+
     rng = np.random.default_rng(42)
     period = "2026H1"
     _, pstart, pend = [p for p in BT_PERIODS if p[0] == period][0]
@@ -241,20 +290,33 @@ def run_bootstrap_ci(close: pd.DataFrame, factors: dict[str, pd.DataFrame],
             rand_bt = run_factor_strategy_backtest(c_s[rand_cols], rand_f, config=cfg)
             random_rets.append(float(rand_bt.result.total_return))
         rand_arr = np.array(random_rets)
-        z = float((actual - rand_arr.mean()) / rand_arr.std()) if rand_arr.std() > 1e-12 else 0.0
-        print(f"  {sname:24s}: actual={actual:+6.1%}  bootstrap μ={rand_arr.mean():+6.1%}  z={z:.2f}")
+        z = (
+            float((actual - rand_arr.mean()) / rand_arr.std())
+            if rand_arr.std() > 1e-12
+            else 0.0
+        )
+        print(
+            f"  {sname:24s}: actual={actual:+6.1%}  bootstrap μ={rand_arr.mean():+6.1%}  z={z:.2f}"
+        )
 
 
 # ════════════════════════════════════════════════════════════════
 # 7. CHARTS
 # ════════════════════════════════════════════════════════════════
 
-def generate_charts(all_results: dict, close: pd.DataFrame, factors: dict[str, pd.DataFrame],
-                    ic_results: dict):
+
+def generate_charts(
+    all_results: dict,
+    close: pd.DataFrame,
+    factors: dict[str, pd.DataFrame],
+    ic_results: dict,
+):
     t0 = time.time()
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     _ = plt  # keep reference
 
     # --- Chart 1: Period returns comparison ---
@@ -265,15 +327,37 @@ def generate_charts(all_results: dict, close: pd.DataFrame, factors: dict[str, p
     n_p = len(periods)
     x = np.arange(n_s)
     w = 0.18
-    colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
-              "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22"]
+    colors = [
+        "#1f77b4",
+        "#ff7f0e",
+        "#2ca02c",
+        "#d62728",
+        "#9467bd",
+        "#8c564b",
+        "#e377c2",
+        "#7f7f7f",
+        "#bcbd22",
+    ]
     for pi, plabel in enumerate(periods):
-        vals = [all_results[s].get(plabel, {}).get("total_return", 0) for s in sname_list]
-        ax.bar(x + (pi - n_p / 2 + 0.5) * w, vals, w, label=plabel, color=colors[pi % len(colors)], alpha=0.85)
+        vals = [
+            all_results[s].get(plabel, {}).get("total_return", 0) for s in sname_list
+        ]
+        ax.bar(
+            x + (pi - n_p / 2 + 0.5) * w,
+            vals,
+            w,
+            label=plabel,
+            color=colors[pi % len(colors)],
+            alpha=0.85,
+        )
     ax.set_xticks(x)
-    ax.set_xticklabels([s[:12] for s in sname_list], rotation=25, ha="right", fontsize=10)
+    ax.set_xticklabels(
+        [s[:12] for s in sname_list], rotation=25, ha="right", fontsize=10
+    )
     ax.set_ylabel("Total Return", fontsize=14)
-    ax.set_title("各策略跨期收益 (官方 factor_strategy 回测)", fontsize=16, fontweight="bold")
+    ax.set_title(
+        "各策略跨期收益 (官方 factor_strategy 回测)", fontsize=16, fontweight="bold"
+    )
     ax.legend(fontsize=11)
     ax.grid(True, alpha=0.3, axis="y")
     ax.axhline(y=0, color="black", linewidth=0.8)
@@ -281,10 +365,15 @@ def generate_charts(all_results: dict, close: pd.DataFrame, factors: dict[str, p
 
     # --- Chart 2: Sharpe heatmap ---
     fig, ax = plt.subplots(figsize=(12, max(7, n_s * 0.45)))
-    sh_data = pd.DataFrame({
-        s: {plabel: all_results[s].get(plabel, {}).get("sharpe_ratio", 0) for plabel in periods}
-        for s in sname_list
-    }).T
+    sh_data = pd.DataFrame(
+        {
+            s: {
+                plabel: all_results[s].get(plabel, {}).get("sharpe_ratio", 0)
+                for plabel in periods
+            }
+            for s in sname_list
+        }
+    ).T
     im = ax.imshow(sh_data.values, cmap="RdYlGn", aspect="auto", vmin=-1, vmax=3)
     ax.set_xticks(range(n_p))
     ax.set_xticklabels(periods, fontsize=11)
@@ -293,7 +382,15 @@ def generate_charts(all_results: dict, close: pd.DataFrame, factors: dict[str, p
     ax.set_title("Sharpe Ratio 热力图", fontsize=16, fontweight="bold")
     for i in range(n_s):
         for j in range(n_p):
-            ax.text(j, i, f"{sh_data.values[i, j]:.2f}", ha="center", va="center", fontsize=9, fontweight="bold")
+            ax.text(
+                j,
+                i,
+                f"{sh_data.values[i, j]:.2f}",
+                ha="center",
+                va="center",
+                fontsize=9,
+                fontweight="bold",
+            )
     plt.colorbar(im, ax=ax, fraction=0.02)
     savefig(fig, CHART_DIR / "sharpe_heatmap.png")
 
@@ -334,15 +431,17 @@ def generate_charts(all_results: dict, close: pd.DataFrame, factors: dict[str, p
         ax.axhline(y=0, color="black", linewidth=0.8)
         savefig(fig, CHART_DIR / "ic_metrics_2026H1.png")
 
-    print(f"  Charts → {CHART_DIR} ({time.time()-t0:.0f}s)")
+    print(f"  Charts → {CHART_DIR} ({time.time() - t0:.0f}s)")
 
 
 # ════════════════════════════════════════════════════════════════
 # MAIN
 # ════════════════════════════════════════════════════════════════
 
+
 def main() -> int:
     import argparse
+
     parser = argparse.ArgumentParser(description="Strategy A — 全链路官方模块验证")
     parser.add_argument("--skip-backtest", action="store_true")
     parser.add_argument("--skip-eval", action="store_true")
@@ -410,10 +509,10 @@ def main() -> int:
         print("\n[7/7] Charts:")
         generate_charts(all_results, close, factors, ic_results or {})
 
-    print(f"\n{'='*80}")
-    print(f"  All done! Total time: {time.time()-t_global:.0f}s")
+    print(f"\n{'=' * 80}")
+    print(f"  All done! Total time: {time.time() - t_global:.0f}s")
     print(f"  Outputs → {OUTPUT_DIR}")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
     return 0
 
 

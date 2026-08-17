@@ -168,7 +168,8 @@ def time_series_cv(
 ) -> list[dict]:
     """时序 Walk-Forward 交叉验证，返回每折的评估指标。"""
     if not config.feature_cols:
-        raise ValueError("feature_cols 不能为空")
+        msg = "feature_cols 不能为空"
+        raise ValueError(msg)
     if config.label_col not in df.columns:
         raise ValueError(f"标签列 {config.label_col} 不存在")
 
@@ -198,8 +199,8 @@ def time_series_cv(
         val_df = df[df["trade_date"].isin(val_dates)]
 
         # 过滤有效样本
-        train_valid = train_df[config.feature_cols + [config.label_col]].dropna()
-        val_valid = val_df[config.feature_cols + [config.label_col]].dropna()
+        train_valid = train_df[[*config.feature_cols, config.label_col]].dropna()
+        val_valid = val_df[[*config.feature_cols, config.label_col]].dropna()
 
         if len(train_valid) < 50 or len(val_valid) < 10:
             continue
@@ -294,7 +295,7 @@ def train_model(
     cv_metrics = time_series_cv(df, config)
 
     # 全量训练
-    valid_df = df[feature_cols + [label_col]].dropna()
+    valid_df = df[[*feature_cols, label_col]].dropna()
     if len(valid_df) < 50:
         raise ValueError(f"有效训练样本不足：{len(valid_df)}")
 
@@ -309,12 +310,12 @@ def train_model(
     feature_importance: dict[str, float] = {}
     if hasattr(model, "feature_importances_"):
         total = model.feature_importances_.sum()
-        for name, imp in zip(feature_cols, model.feature_importances_):
+        for name, imp in zip(feature_cols, model.feature_importances_, strict=False):
             feature_importance[name] = float(imp / total) if total > 0 else 0.0
     elif hasattr(model, "coef_"):
         coefs = np.abs(model.coef_)
         total = coefs.sum()
-        for name, coef in zip(feature_cols, coefs):
+        for name, coef in zip(feature_cols, coefs, strict=False):
             feature_importance[name] = float(coef / total) if total > 0 else 0.0
 
     train_dates = (

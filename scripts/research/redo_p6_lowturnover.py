@@ -19,7 +19,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -45,7 +47,9 @@ def load_data():
     return close, volume, returns
 
 
-def compute_raw_factors(close: pd.DataFrame, volume: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def compute_raw_factors(
+    close: pd.DataFrame, volume: pd.DataFrame
+) -> dict[str, pd.DataFrame]:
     """rank-pct 版本 P6 四因子。"""
     print("Computing P6 raw factors (rank-pct) ...")
 
@@ -81,16 +85,21 @@ def compute_raw_factors(close: pd.DataFrame, volume: pd.DataFrame) -> dict[str, 
     return result
 
 
-def build_composite(factors: dict[str, pd.DataFrame], weights: list[float]) -> pd.DataFrame:
+def build_composite(
+    factors: dict[str, pd.DataFrame], weights: list[float]
+) -> pd.DataFrame:
     names = list(factors.keys())
-    composite = pd.DataFrame(0.0, index=factors[names[0]].index, columns=factors[names[0]].columns)
-    for name, w in zip(names, weights):
+    composite = pd.DataFrame(
+        0.0, index=factors[names[0]].index, columns=factors[names[0]].columns
+    )
+    for name, w in zip(names, weights, strict=False):
         composite += factors[name].fillna(0) * w
     return composite
 
 
-def backtest(signal: pd.DataFrame, returns: pd.DataFrame,
-             rebal_period: int, cost: float = 0.0) -> pd.Series:
+def backtest(
+    signal: pd.DataFrame, returns: pd.DataFrame, rebal_period: int, cost: float = 0.0
+) -> pd.Series:
     common_symbols = signal.columns.intersection(returns.columns)
     signal = signal[common_symbols]
     ret = returns[common_symbols]
@@ -140,19 +149,22 @@ def compute_turnover(signal: pd.DataFrame, rebal_period: int) -> float:
 
     pos = pos.div(pos.abs().sum(axis=1).replace(0, np.nan), axis=0).fillna(0)
     turnover = pos.diff().abs().sum(axis=1)
-    mean_turnover = float(turnover.mean())
-    return mean_turnover
+    return float(turnover.mean())
 
 
 def metrics(returns: pd.Series) -> dict:
     cum = (1 + returns).cumprod()
     n_years = len(returns) / 252
-    ann_ret = float(cum.iloc[-1] ** (1 / n_years) - 1) if n_years > 0 and cum.iloc[-1] > 0 else 0.0
+    ann_ret = (
+        float(cum.iloc[-1] ** (1 / n_years) - 1)
+        if n_years > 0 and cum.iloc[-1] > 0
+        else 0.0
+    )
     ann_vol = float(returns.std() * np.sqrt(252))
     sharpe = ann_ret / ann_vol if ann_vol > 0 else 0.0
     dd = cum / cum.cummax() - 1
     mdd = float(dd.min())
-    return dict(ann_ret=ann_ret, sharpe=sharpe, mdd=mdd, ann_vol=ann_vol)
+    return {"ann_ret": ann_ret, "sharpe": sharpe, "mdd": mdd, "ann_vol": ann_vol}
 
 
 def main():
@@ -162,12 +174,19 @@ def main():
     factors = compute_raw_factors(close, volume)
 
     # Align
-    common_symbols = sorted(set.intersection(*(set(f.columns) for f in factors.values())))
-    common_dates = pd.to_datetime(sorted(set.intersection(
-        *(set(f.index) for f in factors.values()))))
-    print(f"\nCommon alignment: {len(common_dates)} dates x {len(common_symbols)} stocks")
+    common_symbols = sorted(
+        set.intersection(*(set(f.columns) for f in factors.values()))
+    )
+    common_dates = pd.to_datetime(
+        sorted(set.intersection(*(set(f.index) for f in factors.values())))
+    )
+    print(
+        f"\nCommon alignment: {len(common_dates)} dates x {len(common_symbols)} stocks"
+    )
 
-    factors_aligned = {k: v.loc[common_dates, common_symbols] for k, v in factors.items()}
+    factors_aligned = {
+        k: v.loc[common_dates, common_symbols] for k, v in factors.items()
+    }
     ret_a = returns.loc[common_dates, common_symbols]
 
     # ====== 配置 ======
@@ -175,17 +194,22 @@ def main():
         # (label, period, weights, cost)
         # P6 原始权重: [0.30, 0.25, 0.25, 0.20]
         # P6 variants
-        {"label": "P6_20d",   "period": 20, "weights": [0.30, 0.25, 0.25, 0.20]},
-        {"label": "P6_40d",   "period": 40, "weights": [0.30, 0.25, 0.25, 0.20]},
-        {"label": "P6_60d",   "period": 60, "weights": [0.30, 0.25, 0.25, 0.20]},
+        {"label": "P6_20d", "period": 20, "weights": [0.30, 0.25, 0.25, 0.20]},
+        {"label": "P6_40d", "period": 40, "weights": [0.30, 0.25, 0.25, 0.20]},
+        {"label": "P6_60d", "period": 60, "weights": [0.30, 0.25, 0.25, 0.20]},
         # 去掉 p3 (换手因子自身), 剩下 [0.40, 0.35, 0.25], 20d
         {"label": "NoP3_20d", "period": 20, "weights": [0.40, 0.35, 0.00, 0.25]},
         # p1 降到 0.15, 其余拉升, 60d
-        {"label": "LowP1_60d","period": 60, "weights": [0.15, 0.35, 0.25, 0.25]},
+        {"label": "LowP1_60d", "period": 60, "weights": [0.15, 0.35, 0.25, 0.25]},
     ]
 
     # ====== 因子命名列表 ======
-    factor_names = ["p1_low_close_var", "p2_low_vol_var", "p3_low_turnover", "p4_close_rank_std"]
+    factor_names = [
+        "p1_low_close_var",
+        "p2_low_vol_var",
+        "p3_low_turnover",
+        "p4_close_rank_std",
+    ]
 
     # ====== 构建 composite signals ======
     composites = {}
@@ -217,26 +241,32 @@ def main():
                 "cost": cost,
                 "period": period,
             }
-            print(f"  cost={cost:.1%}: sharpe={m['sharpe']:.4f}, ann_ret={m['ann_ret']:.2%}")
+            print(
+                f"  cost={cost:.1%}: sharpe={m['sharpe']:.4f}, ann_ret={m['ann_ret']:.2%}"
+            )
 
             if cost == 0.003:
-                rows.append({
-                    "版本": label,
-                    "调仓周期": f"{period}d",
-                    "换手率": f"{turnover:.4f}",
-                    "无成本Sharpe": f"{m['sharpe']:.4f}" if cost == 0.0 else "",
-                    "千三Sharpe": f"{m['sharpe']:.4f}",
-                    "年化收益": f"{m['ann_ret']:.2%}",
-                })
+                rows.append(
+                    {
+                        "版本": label,
+                        "调仓周期": f"{period}d",
+                        "换手率": f"{turnover:.4f}",
+                        "无成本Sharpe": f"{m['sharpe']:.4f}" if cost == 0.0 else "",
+                        "千三Sharpe": f"{m['sharpe']:.4f}",
+                        "年化收益": f"{m['ann_ret']:.2%}",
+                    }
+                )
             elif cost == 0.0:
-                rows.append({
-                    "版本": label,
-                    "调仓周期": f"{period}d",
-                    "换手率": f"{turnover:.4f}",
-                    "无成本Sharpe": f"{m['sharpe']:.4f}",
-                    "千三Sharpe": "",
-                    "年化收益": f"{m['ann_ret']:.2%}",
-                })
+                rows.append(
+                    {
+                        "版本": label,
+                        "调仓周期": f"{period}d",
+                        "换手率": f"{turnover:.4f}",
+                        "无成本Sharpe": f"{m['sharpe']:.4f}",
+                        "千三Sharpe": "",
+                        "年化收益": f"{m['ann_ret']:.2%}",
+                    }
+                )
 
     # ====== 汇总表 ======
     lines = []
@@ -249,7 +279,9 @@ def main():
     lines.append("| p1 | `-close.rolling(20).var().rank(pct=True)` | 0.30 |")
     lines.append("| p2 | `-volume.rolling(20).var().rank(pct=True)` | 0.25 |")
     lines.append("| p3 | `-(volume/adv20).rolling(20).mean().rank(pct=True)` | 0.25 |")
-    lines.append("| p4 | `-close.rank(pct=True)*100 → rolling(15).std().rank(pct=True)` | 0.20 |")
+    lines.append(
+        "| p4 | `-close.rank(pct=True)*100 → rolling(15).std().rank(pct=True)` | 0.20 |"
+    )
     lines.append("")
     lines.append("## 变体说明")
     lines.append("")
@@ -267,13 +299,19 @@ def main():
     lines.append("|------|---------|-------|------------|-----------|---------|")
 
     for row in rows:
-        lines.append(f"| {row['版本']} | {row['调仓周期']} | {row['换手率']} | {row['无成本Sharpe']} | {row['千三Sharpe']} | {row['年化收益']} |")
+        lines.append(
+            f"| {row['版本']} | {row['调仓周期']} | {row['换手率']} | {row['无成本Sharpe']} | {row['千三Sharpe']} | {row['年化收益']} |"
+        )
 
     lines.append("")
     lines.append("## 全成本对比")
     lines.append("")
-    lines.append("| 版本 | 调仓周期 | 换手率 | 无成本Sharpe | 万五Sharpe | 千一Sharpe | 千三Sharpe |")
-    lines.append("|------|---------|-------|------------|-----------|-----------|-----------|")
+    lines.append(
+        "| 版本 | 调仓周期 | 换手率 | 无成本Sharpe | 万五Sharpe | 千一Sharpe | 千三Sharpe |"
+    )
+    lines.append(
+        "|------|---------|-------|------------|-----------|-----------|-----------|"
+    )
 
     for cfg in configs:
         label = cfg["label"]
@@ -285,7 +323,9 @@ def main():
             r = backtest(sig, ret_a, period, cost=cost)
             m = metrics(r)
             sharpe_list.append(f"{m['sharpe']:.4f}")
-        lines.append(f"| {label} | {period}d | {turnover:.4f} | {' | '.join(sharpe_list)} |")
+        lines.append(
+            f"| {label} | {period}d | {turnover:.4f} | {' | '.join(sharpe_list)} |"
+        )
 
     lines.append("")
     lines.append("## 年化收益明细（千三成本）")
@@ -299,7 +339,9 @@ def main():
         sig = composites[label]
         r = backtest(sig, ret_a, period, cost=0.003)
         m = metrics(r)
-        lines.append(f"| {label} | {m['ann_ret']:.2%} | {m['sharpe']:.4f} | {m['mdd']:.2%} |")
+        lines.append(
+            f"| {label} | {m['ann_ret']:.2%} | {m['sharpe']:.4f} | {m['mdd']:.2%} |"
+        )
 
     report = "\n".join(lines) + "\n"
     (OUT_DIR / "report.md").write_text(report)
@@ -314,9 +356,13 @@ def main():
             }
             for c in configs
         ],
-        "results": {k: {kk: vv for kk, vv in v.items()} for k, v in all_results.items()},
+        "results": {
+            k: {kk: vv for kk, vv in v.items()} for k, v in all_results.items()
+        },
     }
-    (OUT_DIR / "result.json").write_text(json.dumps(result_json, indent=2, default=str) + "\n")
+    (OUT_DIR / "result.json").write_text(
+        json.dumps(result_json, indent=2, default=str) + "\n"
+    )
     print(f"JSON:   {OUT_DIR / 'result.json'}")
 
 

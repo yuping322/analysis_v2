@@ -35,10 +35,10 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 # ── 配置常量 ──
-_MIN_SYMBOLS = 30        # 至少需要多少只股票才做截面分位
-_TOP_FRAC = 0.1          # 多空分位：前 10% vs 后 10%
+_MIN_SYMBOLS = 30  # 至少需要多少只股票才做截面分位
+_TOP_FRAC = 0.1  # 多空分位：前 10% vs 后 10%
 _BOTTOM_FRAC = 0.1
-_CLIP_STD = 3            # z-score 截断
+_CLIP_STD = 3  # z-score 截断
 
 
 def _compute_factor_return(
@@ -48,13 +48,13 @@ def _compute_factor_return(
 ) -> pd.Series:
     """
     从单因子面板计算因子日收益（z-score 多空分位价差）。
-    
+
     方法:
       1. 每日截面计算 z-score（按日去均值除标准差），clip 到 ±3σ
       2. 按 clipped z-score 排序，取前 top_frac% 做多、后 bottom_frac% 做空
       3. 多空价差 = mean(top) - mean(bottom)
       4. 结果单位为 σ（标准差），跨因子可比
-    
+
     Returns:
         Series(index=date, values=z-score spread in σ units)
     """
@@ -84,7 +84,9 @@ def _compute_factor_return(
         sorted_idx = np.argsort(z)
         sorted_z = z[sorted_idx]
 
-        returns[date_idx] = float(np.mean(sorted_z[-n_top:])) - float(np.mean(sorted_z[:n_bot]))
+        returns[date_idx] = float(np.mean(sorted_z[-n_top:])) - float(
+            np.mean(sorted_z[:n_bot])
+        )
 
     return returns.dropna().dropna()
 
@@ -96,7 +98,7 @@ def _compute_factor_return_inverted(
 ) -> pd.Series:
     """
     反向因子的日收益计算（值越高越差，如波动率、风险指标）。
-    
+
     方法：先 z-score，取负值（反向），clip 到 ±3σ，再按正常分位计算多空差。
     与 _compute_factor_return 唯一区别是 z = -(vals - mean) / std。
     结果单位为 σ（标准差）。
@@ -128,7 +130,9 @@ def _compute_factor_return_inverted(
         sorted_idx = np.argsort(z)
         sorted_z = z[sorted_idx]
 
-        returns[date_idx] = float(np.mean(sorted_z[-n_top:])) - float(np.mean(sorted_z[:n_bot]))
+        returns[date_idx] = float(np.mean(sorted_z[-n_top:])) - float(
+            np.mean(sorted_z[:n_bot])
+        )
 
     return returns.dropna().dropna()
 
@@ -194,9 +198,13 @@ def compute_factor_long_short_return(
                 bot_rets = ret_row.reindex(bot_symbols).dropna().values.astype(float)
                 if len(top_rets) >= 3 and len(bot_rets) >= 3:
                     if invert:
-                        returns[date_idx] = float(np.nanmean(bot_rets)) - float(np.nanmean(top_rets))
+                        returns[date_idx] = float(np.nanmean(bot_rets)) - float(
+                            np.nanmean(top_rets)
+                        )
                     else:
-                        returns[date_idx] = float(np.nanmean(top_rets)) - float(np.nanmean(bot_rets))
+                        returns[date_idx] = float(np.nanmean(top_rets)) - float(
+                            np.nanmean(bot_rets)
+                        )
                     continue
 
         # Fallback: use z-score spread
@@ -225,7 +233,7 @@ def compute_dim_daily_alpha(
 ) -> pd.DataFrame:
     """
     从维度因子面板计算维度日收益。
-    
+
     对每个维度的每个因子算 z-score 多空分位价差 → 等权聚合到维度。
     结果单位为 %/天（当使用 ret_panel 时，为实际多空组合收益率），跨维度可比。
 
@@ -233,15 +241,16 @@ def compute_dim_daily_alpha(
         dim_factors: {维度名: {因子名: DataFrame(date × symbol)}}
                     来自 factor_loader.load_dimensions()
         dim_config: 维度配置（含 invert 列表）
-        ret_panel: pd.DataFrame | None — DataFrame(date × symbol) 
+        ret_panel: pd.DataFrame | None — DataFrame(date × symbol)
                     当日收益率（change_pct, 如 0.01 = 1%）
                     可供所有因子使用 compute_factor_long_short_return 计算真实多空收益
                     不传则使用 z-score spread
-    
+
     Returns:
         DataFrame(index=date, columns=dim_names)  ret_panel 有值时为 %/天，否则为 σ
     """
     from .factor_loader import DIMENSION_FACTOR_MAP
+
     if dim_config is None:
         dim_config = DIMENSION_FACTOR_MAP
 
@@ -264,7 +273,9 @@ def compute_dim_daily_alpha(
             # If ret_panel available, use long-short portfolio return
             if ret_panel is not None:
                 fr = compute_factor_long_short_return(
-                    panel, ret_panel, invert=(fname in invert_set),
+                    panel,
+                    ret_panel,
+                    invert=(fname in invert_set),
                 )
                 if not fr.empty:
                     factor_returns.append(fr)
@@ -293,7 +304,8 @@ def compute_dim_daily_alpha(
 
     logger.info(
         "Computed dim daily alpha for %d dims in %.1fs",
-        len(result.columns), time.time() - t0,
+        len(result.columns),
+        time.time() - t0,
     )
     return result
 
@@ -303,12 +315,12 @@ def compute_significance(
 ) -> pd.DataFrame:
     """
     对维度日收益做全期 t-test + FDR + 滚动窗口显著性。
-    
+
     复用 dim_significance 中的统计函数，确保一次性验证口径一致。
-    
+
     Args:
         dim_alpha: DataFrame(index=date, columns=dim)
-    
+
     Returns:
         DataFrame with columns: dim, n, mean, t, p, fdr_q, fdr_sig, ...
     """
@@ -332,7 +344,9 @@ def compute_significance(
 
     df = pd.DataFrame(rows).dropna(subset=["p"])
     controller = FDRController()
-    fdr_result = controller.correct_multiple_testing(df["p"].tolist(), method="benjamini_hochberg")
+    fdr_result = controller.correct_multiple_testing(
+        df["p"].tolist(), method="benjamini_hochberg"
+    )
     df["fdr_q"] = fdr_result.corrected_pvalues
     df["fdr_sig"] = fdr_result.rejected
     df["nom_sig"] = df["p"] < 0.05
@@ -345,10 +359,10 @@ def rolling_dim_scores(
 ) -> dict[str, pd.DataFrame]:
     """
     滚动窗口维度统计量。
-    
+
     对每个维度按固定窗口重算均值、百分位、趋势。
     窗口大小默认 20d/60d/120d，与一次性验证的统计口径一致。
-    
+
     Returns:
         {
             "mean_20d": DataFrame,   # 20d 滚动均值
@@ -394,7 +408,7 @@ def dim_daily_view(
 ) -> dict[str, Any]:
     """
     当前维度状态快照（用于每日看板推送）。
-    
+
     Returns:
         dict with keys:
           - date: 最近日期
@@ -414,8 +428,10 @@ def dim_daily_view(
 
     # 趋势
     trend_5 = (
-        dim_alpha.tail(5).mean() - dim_alpha.tail(10).head(5).mean()
-    ) if len(dim_alpha) >= 10 else pd.Series(0.0, index=dim_alpha.columns)
+        (dim_alpha.tail(5).mean() - dim_alpha.tail(10).head(5).mean())
+        if len(dim_alpha) >= 10
+        else pd.Series(0.0, index=dim_alpha.columns)
+    )
 
     dims_view: dict[str, dict] = {}
     for d in dim_alpha.columns:
@@ -468,5 +484,10 @@ def _regime_label(val_sigma: float, pct: float, trend: float) -> str:
 
 if __name__ == "__main__":
     import sys
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s", stream=sys.stdout)
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(name)s] %(message)s",
+        stream=sys.stdout,
+    )
     print("dim_metrics.py module OK")

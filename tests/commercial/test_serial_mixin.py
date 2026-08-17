@@ -36,7 +36,8 @@ class _ErrFactor(_SerialComputeBatchMixin, FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs):
         from ..data._error import API_EXCEPTIONS
 
-        raise API_EXCEPTIONS[0]("mock API error")
+        msg = "mock API error"
+        raise API_EXCEPTIONS[0](msg)
 
 
 class _MixedFactor(_SerialComputeBatchMixin, FactorBase):
@@ -52,7 +53,8 @@ class _MixedFactor(_SerialComputeBatchMixin, FactorBase):
         if symbol in self._fail_symbols:
             from ..data._error import API_EXCEPTIONS
 
-            raise API_EXCEPTIONS[0]("mock API error")
+            msg = "mock API error"
+            raise API_EXCEPTIONS[0](msg)
         dates = pd.date_range("2025-01-01", periods=3, freq="D")
         return pd.Series([10.0, 20.0, 30.0], index=dates)
 
@@ -65,7 +67,8 @@ class _StrictFactor(_SerialComputeBatchMixin, FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs):
         from ..data._error import API_EXCEPTIONS
 
-        raise API_EXCEPTIONS[0]("mock API error")
+        msg = "mock API error"
+        raise API_EXCEPTIONS[0](msg)
 
 
 class TestSerialComputeBatchMixin:

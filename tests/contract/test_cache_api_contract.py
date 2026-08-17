@@ -35,9 +35,7 @@ class TestFactorStoreInterface:
         store_methods = {m for m in dir(FactorStore) if not m.startswith("_")}
 
         for method in required_methods:
-            assert method in store_methods, (
-                f"FactorStore must have {method}() method"
-            )
+            assert method in store_methods, f"FactorStore must have {method}() method"
 
     def test_factor_store_read_signature(self):
         """FactorStore.read() should accept date, category, symbols, factors."""
@@ -83,7 +81,9 @@ class TestFactorCacheManagerConsistency:
         # FactorCacheManager should expose core store methods
         assert hasattr(manager, "put"), "FactorCacheManager should have put()"
         assert hasattr(manager, "put_temp"), "FactorCacheManager should have put_temp()"
-        assert hasattr(manager, "get"), "FactorCacheManager should have get() (deprecated)"
+        assert hasattr(manager, "get"), (
+            "FactorCacheManager should have get() (deprecated)"
+        )
 
     def test_cache_manager_put_creates_file(self):
         """FactorCacheManager.put() should create parquet file."""
@@ -92,11 +92,13 @@ class TestFactorCacheManagerConsistency:
         with tempfile.TemporaryDirectory() as tmpdir:
             manager = FactorCacheManager(tmpdir)
 
-            test_data = pd.DataFrame({
-                "symbol": ["000001.XSHE"],
-                "date": ["2026-01-01"],
-                "factor_value": [1.5]
-            })
+            test_data = pd.DataFrame(
+                {
+                    "symbol": ["000001.XSHE"],
+                    "date": ["2026-01-01"],
+                    "factor_value": [1.5],
+                }
+            )
 
             # put() should not raise
             try:

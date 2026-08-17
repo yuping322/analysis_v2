@@ -8,6 +8,7 @@ Three-way factor verification:
 
 Usage: uv run python scripts/verify_factors_aligned.py
 """
+
 from __future__ import annotations
 
 import sys
@@ -64,10 +65,12 @@ def load_cached_factor(symbol: str, target_dates: set[str], factor_name: str) ->
                 pass
     return values
 
+
 # ── Load data via DuckDB (same as caching script) ──
 def load_panel_symbol(symbol: str, start_date: str, end_date: str) -> pd.DataFrame:
     """Load OHLCV for one symbol via DuckDB, same SQL as caching script."""
     import duckdb
+
     where_date = ""
     if start_date:
         where_date += f" AND date >= CAST('{start_date}' AS DATE)"
@@ -97,6 +100,7 @@ def load_panel_symbol(symbol: str, start_date: str, end_date: str) -> pd.DataFra
     df = df.set_index("date").sort_index()
     return df.astype(float)
 
+
 # ── Compute using caching script formulas ──
 def compute_caching_script(df: pd.DataFrame) -> pd.DataFrame:
     """Compute all factors using the exact formulas from compute_all_defense_factors.py."""
@@ -122,11 +126,13 @@ def compute_caching_script(df: pd.DataFrame) -> pd.DataFrame:
 
     # dim_quality
     dp_ffill = dp.ffill().fillna(0)
-    dim_q = pd.DataFrame({
-        "dp": robust_zscore_series(dp_ffill),
-        "dqr": robust_zscore_series(dqr.ffill().fillna(0)),
-        "dps": robust_zscore_series(dps.ffill().fillna(0)),
-    }).mean(axis=1, skipna=True)
+    dim_q = pd.DataFrame(
+        {
+            "dp": robust_zscore_series(dp_ffill),
+            "dqr": robust_zscore_series(dqr.ffill().fillna(0)),
+            "dps": robust_zscore_series(dps.ffill().fillna(0)),
+        }
+    ).mean(axis=1, skipna=True)
 
     # liquidity_amihud
     ret_abs = close.pct_change().abs()
@@ -140,14 +146,18 @@ def compute_caching_script(df: pd.DataFrame) -> pd.DataFrame:
     vol_rank = (vol / vol_ma20.replace(0, np.nan)).rank(pct=True)
     accrual = price_rank - vol_rank
 
-    return pd.DataFrame({
-        "defense_profitability": dp,
-        "defense_quality_raw": dqr,
-        "defense_price_stability": dps,
-        "dim_quality": dim_q,
-        "liquidity_amihud": liq,
-        "defense_accrual_proxy": accrual,
-    }, index=df.index)
+    return pd.DataFrame(
+        {
+            "defense_profitability": dp,
+            "defense_quality_raw": dqr,
+            "defense_price_stability": dps,
+            "dim_quality": dim_q,
+            "liquidity_amihud": liq,
+            "defense_accrual_proxy": accrual,
+        },
+        index=df.index,
+    )
+
 
 # ── Compute using FactorBase formulas (same as updated strategy_a.py) ──
 def compute_factorbase(df: pd.DataFrame) -> pd.DataFrame:
@@ -176,11 +186,13 @@ def compute_factorbase(df: pd.DataFrame) -> pd.DataFrame:
 
     # dim_quality
     dp_ffill = dp.ffill().fillna(0)
-    dim_q = pd.DataFrame({
-        "dp": _simple_robust_zscore(dp_ffill),
-        "dqr": _simple_robust_zscore(dqr.ffill().fillna(0)),
-        "dps": _simple_robust_zscore(dps.ffill().fillna(0)),
-    }).mean(axis=1, skipna=True)
+    dim_q = pd.DataFrame(
+        {
+            "dp": _simple_robust_zscore(dp_ffill),
+            "dqr": _simple_robust_zscore(dqr.ffill().fillna(0)),
+            "dps": _simple_robust_zscore(dps.ffill().fillna(0)),
+        }
+    ).mean(axis=1, skipna=True)
 
     # liquidity_amihud * 1e8
     ret_abs = close.pct_change().abs()
@@ -194,34 +206,39 @@ def compute_factorbase(df: pd.DataFrame) -> pd.DataFrame:
     vol_rank = (vol / vol_ma20.replace(0, np.nan)).rank(pct=True)
     accrual = price_rank - vol_rank
 
-    return pd.DataFrame({
-        "defense_profitability": dp,
-        "defense_quality_raw": dqr,
-        "defense_price_stability": dps,
-        "dim_quality": dim_q,
-        "liquidity_amihud": liq,
-        "defense_accrual_proxy": accrual,
-    }, index=df.index)
+    return pd.DataFrame(
+        {
+            "defense_profitability": dp,
+            "defense_quality_raw": dqr,
+            "defense_price_stability": dps,
+            "dim_quality": dim_q,
+            "liquidity_amihud": liq,
+            "defense_accrual_proxy": accrual,
+        },
+        index=df.index,
+    )
 
 
 def main():
     # Pick test symbols that have data across the full range
     test_symbols = ["000001.sz", "000002.sz", "600519.sh", "000300.sz"]
     # Pick a range of test dates
-    test_dates = [f"2024-0{m}-15" for m in range(1, 7)] + \
-                 [f"2024-{m:02d}-15" for m in range(7, 13)] + \
-                 [f"2025-0{m}-15" for m in range(1, 7)] + \
-                 [f"2025-{m:02d}-15" for m in range(7, 13)] + \
-                 [f"2026-0{m}-15" for m in range(1, 7)]
+    test_dates = (
+        [f"2024-0{m}-15" for m in range(1, 7)]
+        + [f"2024-{m:02d}-15" for m in range(7, 13)]
+        + [f"2025-0{m}-15" for m in range(1, 7)]
+        + [f"2025-{m:02d}-15" for m in range(7, 13)]
+        + [f"2026-0{m}-15" for m in range(1, 7)]
+    )
     target_date_set = set(test_dates)
 
     results = []
     t0 = time.time()
 
     for symbol in test_symbols:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"  Testing: {symbol}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         # Load data like caching script
         print("  Loading data via DuckDB...")
@@ -239,7 +256,10 @@ def main():
 
         # Compare each factor
         for factor_name in FACTOR_NAMES:
-            if factor_name not in cs_factors.columns or factor_name not in fb_factors.columns:
+            if (
+                factor_name not in cs_factors.columns
+                or factor_name not in fb_factors.columns
+            ):
                 continue
 
             # For each test date, compare three values
@@ -255,26 +275,46 @@ def main():
                 cache_val = cached.get(dt_str, np.nan)
 
                 # Compute deltas
-                cs_vs_cache = abs(float(cs_val) - float(cache_val)) if not (np.isnan(cs_val) or np.isnan(cache_val)) else np.nan
-                fb_vs_cs = abs(float(fb_val) - float(cs_val)) if not (np.isnan(fb_val) or np.isnan(cs_val)) else np.nan
-                fb_vs_cache = abs(float(fb_val) - float(cache_val)) if not (np.isnan(fb_val) or np.isnan(cache_val)) else np.nan
+                cs_vs_cache = (
+                    abs(float(cs_val) - float(cache_val))
+                    if not (np.isnan(cs_val) or np.isnan(cache_val))
+                    else np.nan
+                )
+                fb_vs_cs = (
+                    abs(float(fb_val) - float(cs_val))
+                    if not (np.isnan(fb_val) or np.isnan(cs_val))
+                    else np.nan
+                )
+                fb_vs_cache = (
+                    abs(float(fb_val) - float(cache_val))
+                    if not (np.isnan(fb_val) or np.isnan(cache_val))
+                    else np.nan
+                )
 
-                results.append({
-                    "symbol": symbol,
-                    "date": dt_str,
-                    "factor": factor_name,
-                    "caching_script": float(cs_val) if not np.isnan(cs_val) else None,
-                    "factorbase": float(fb_val) if not np.isnan(fb_val) else None,
-                    "cached": float(cache_val) if not np.isnan(cache_val) else None,
-                    "cs_vs_cache": float(cs_vs_cache) if not np.isnan(cs_vs_cache) else None,
-                    "fb_vs_cs": float(fb_vs_cs) if not np.isnan(fb_vs_cs) else None,
-                    "fb_vs_cache": float(fb_vs_cache) if not np.isnan(fb_vs_cache) else None,
-                })
+                results.append(
+                    {
+                        "symbol": symbol,
+                        "date": dt_str,
+                        "factor": factor_name,
+                        "caching_script": float(cs_val)
+                        if not np.isnan(cs_val)
+                        else None,
+                        "factorbase": float(fb_val) if not np.isnan(fb_val) else None,
+                        "cached": float(cache_val) if not np.isnan(cache_val) else None,
+                        "cs_vs_cache": float(cs_vs_cache)
+                        if not np.isnan(cs_vs_cache)
+                        else None,
+                        "fb_vs_cs": float(fb_vs_cs) if not np.isnan(fb_vs_cs) else None,
+                        "fb_vs_cache": float(fb_vs_cache)
+                        if not np.isnan(fb_vs_cache)
+                        else None,
+                    }
+                )
 
     # ── Summary ──
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("  VERIFICATION SUMMARY")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     if not results:
         print("  No results! Check data availability.")
@@ -287,38 +327,48 @@ def main():
     if len(cs_vs_cache_ok) > 0:
         ok_pct = (cs_vs_cache_ok < 1e-10).mean() * 100
         max_err = cs_vs_cache_ok.max()
-        print(f"\n  1. Caching Script vs Cached Values: {ok_pct:.1f}% match (max_err={max_err:.2e})")
+        print(
+            f"\n  1. Caching Script vs Cached Values: {ok_pct:.1f}% match (max_err={max_err:.2e})"
+        )
 
     # FactorBase vs Caching Script (tests if formulas match)
     fb_vs_cs_ok = df_r["fb_vs_cs"].dropna()
     if len(fb_vs_cs_ok) > 0:
         ok_pct = (fb_vs_cs_ok < 1e-10).mean() * 100
         max_err = fb_vs_cs_ok.max()
-        print(f"  2. FactorBase vs Caching Script: {ok_pct:.1f}% match (max_err={max_err:.2e})")
+        print(
+            f"  2. FactorBase vs Caching Script: {ok_pct:.1f}% match (max_err={max_err:.2e})"
+        )
 
     # FactorBase vs Cache (end-to-end)
     fb_vs_cache_ok = df_r["fb_vs_cache"].dropna()
     if len(fb_vs_cache_ok) > 0:
         ok_pct = (fb_vs_cache_ok < 1e-10).mean() * 100
         max_err = fb_vs_cache_ok.max()
-        print(f"  3. FactorBase vs Cached Values: {ok_pct:.1f}% match (max_err={max_err:.2e})")
+        print(
+            f"  3. FactorBase vs Cached Values: {ok_pct:.1f}% match (max_err={max_err:.2e})"
+        )
 
     # Show details for mismatches
     bad = df_r[df_r["fb_vs_cs"] > 1e-10].dropna(subset=["fb_vs_cs"])
     if len(bad) > 0:
         print("\n  MISMATCHES (FactorBase vs Caching Script, > 1e-10):")
         for _, row in bad.iterrows():
-            print(f"    {row['symbol']:>12} @ {row['date']}  {row['factor']:<25} "
-                  f"FB={row['factorbase']:.8e}  CS={row['caching_script']:.8e}  "
-                  f"diff={row['fb_vs_cs']:.2e}")
+            print(
+                f"    {row['symbol']:>12} @ {row['date']}  {row['factor']:<25} "
+                f"FB={row['factorbase']:.8e}  CS={row['caching_script']:.8e}  "
+                f"diff={row['fb_vs_cs']:.2e}"
+            )
 
     bad2 = df_r[df_r["cs_vs_cache"] > 1e-10].dropna(subset=["cs_vs_cache"])
     if len(bad2) > 0:
         print("\n  CACHE STALE (Caching Script vs Cached, > 1e-10):")
         for _, row in bad2.iterrows():
-            print(f"    {row['symbol']:>12} @ {row['date']}  {row['factor']:<25} "
-                  f"CS={row['caching_script']:.8e}  Cache={row['cached']:.8e}  "
-                  f"diff={row['cs_vs_cache']:.2e}")
+            print(
+                f"    {row['symbol']:>12} @ {row['date']}  {row['factor']:<25} "
+                f"CS={row['caching_script']:.8e}  Cache={row['cached']:.8e}  "
+                f"diff={row['cs_vs_cache']:.2e}"
+            )
 
     # By-factor summary
     print("\n  By Factor (FactorBase vs Caching Script):")
@@ -330,7 +380,7 @@ def main():
             print(f"    {fname:<30} {ok:>5.1f}%  max_diff={mx:.2e}  n={len(sub)}")
 
     print(f"\n  Total comparisons: {len(df_r)}")
-    print(f"  Time: {time.time()-t0:.1f}s")
+    print(f"  Time: {time.time() - t0:.1f}s")
 
     # Return verdict
     all_ok = True

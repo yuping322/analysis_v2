@@ -60,12 +60,18 @@ def test_all_strategies_merged():
 def test_no_overlap_between_groups():
     """No strategy name appears in more than one sub-group."""
     names = set()
-    for group in [BASELINE_STRATEGIES, NEW_FACTOR_STRATEGIES,
-                  SINGLE_FACTOR_STRATEGIES, COMBINED_STRATEGIES,
-                  PRODUCTION_STRATEGIES, JQ_STRATEGIES,
-                  MIGRATED_JQ_STRATEGIES, LEGACY_STRATEGIES,
-                  ETF_ROTATION_STRATEGIES,
-                  FUSION_STRATEGIES]:
+    for group in [
+        BASELINE_STRATEGIES,
+        NEW_FACTOR_STRATEGIES,
+        SINGLE_FACTOR_STRATEGIES,
+        COMBINED_STRATEGIES,
+        PRODUCTION_STRATEGIES,
+        JQ_STRATEGIES,
+        MIGRATED_JQ_STRATEGIES,
+        LEGACY_STRATEGIES,
+        ETF_ROTATION_STRATEGIES,
+        FUSION_STRATEGIES,
+    ]:
         for name in group:
             assert name not in names, f"Duplicate strategy name: {name}"
             names.add(name)
@@ -113,13 +119,23 @@ def test_get_factor_names_includes_all():
     names = get_factor_names()
     # Required factors that should appear somewhere
     for required in [
-        "yoy_eps_q", "defense_profitability", "dim_quality",
-        "liquidity_amihud", "flow_net_mom_20",
-        "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
-        "corr_c10_only", "corr_c10_vol60", "val_pb_corr_only",
-        "llr_low_corr_amt", "v34a_simple",
+        "yoy_eps_q",
+        "defense_profitability",
+        "dim_quality",
+        "liquidity_amihud",
+        "flow_net_mom_20",
+        "corr_c10_amt20",
+        "val_pb_amt_corr",
+        "xa_qvix500_mom10_amt_corr",
+        "corr_c10_only",
+        "corr_c10_vol60",
+        "val_pb_corr_only",
+        "llr_low_corr_amt",
+        "v34a_simple",
     ]:
-        assert required in names, f"Required factor '{required}' not in get_factor_names()"
+        assert required in names, (
+            f"Required factor '{required}' not in get_factor_names()"
+        )
 
 
 def test_get_factor_names_unique():
@@ -137,9 +153,13 @@ def test_get_strategies_by_group_baseline():
     """get_strategies_by_group('baseline') includes all BASELINE strategies plus COMBINED."""
     baseline = get_strategies_by_group("baseline")
     for name in BASELINE_STRATEGIES:
-        assert name in baseline, f"Missing BASELINE strategy '{name}' in group 'baseline'"
+        assert name in baseline, (
+            f"Missing BASELINE strategy '{name}' in group 'baseline'"
+        )
     for name in COMBINED_STRATEGIES:
-        assert name in baseline, f"Missing COMBINED strategy '{name}' in group 'baseline'"
+        assert name in baseline, (
+            f"Missing COMBINED strategy '{name}' in group 'baseline'"
+        )
     for name in NEW_FACTOR_STRATEGIES:
         assert name not in baseline, (
             f"NEW_FACTOR strategy '{name}' should not be in group 'baseline'"
@@ -233,6 +253,7 @@ def test_bt_periods_structure():
 def test_bt_periods_chronological():
     """BT_PERIODS are sorted chronologically."""
     from datetime import date
+
     dates = []
     for _, start, _ in BT_PERIODS:
         parts = start.split("-")

@@ -19,9 +19,9 @@ print("=" * 72)
 reg = ThemeRegistry()
 
 # ── 1. 主题规模分布 ──
-print(f"\n{'─'*60}")
+print(f"\n{'─' * 60}")
 print("1. 主题规模分布")
-print(f"{'─'*60}")
+print(f"{'─' * 60}")
 
 all_themes = reg.list_themes()
 concept = sorted([t for t in all_themes if not t.startswith("行业_")])
@@ -42,9 +42,9 @@ for t, s in sorted(industry_sizes, key=lambda x: -x[1])[:15]:
     print(f"    {t:<20s} {s:>3d} stocks {bar}")
 
 # ── 2. 多主题归属 ──
-print(f"\n{'─'*60}")
+print(f"\n{'─' * 60}")
 print("2. 多主题归属分析")
-print(f"{'─'*60}")
+print(f"{'─' * 60}")
 
 # 检查symbol_to_themes
 symbol_themes = {}
@@ -82,34 +82,50 @@ print(f"\n  概念主题内股票: {len(concept_symbols)}")
 print(f"  其中多主题: {multi_concept}")
 
 # ── 3. 去掉行业主题后对验证的影响 ──
-print(f"\n{'─'*60}")
+print(f"\n{'─' * 60}")
 print("3. 去行业主题的影响")
-print(f"{'─'*60}")
+print(f"{'─' * 60}")
 
 # 查看现有 judgments 中来自行业主题的比例
 log = JudgmentLog()
 try:
-    j = log._conn.execute("SELECT theme, COUNT(*) as n FROM judgments GROUP BY theme ORDER BY n DESC").fetchdf()
+    j = log._conn.execute(
+        "SELECT theme, COUNT(*) as n FROM judgments GROUP BY theme ORDER BY n DESC"
+    ).fetchdf()
     total_judgments = len(j)
-    industry_judgments = j[j['theme'].str.startswith("行业_", na=False)]['n'].sum() if not j.empty else 0
-    concept_judgments = j[~j['theme'].str.startswith("行业_", na=False)]['n'].sum() if not j.empty else 0
+    industry_judgments = (
+        j[j["theme"].str.startswith("行业_", na=False)]["n"].sum() if not j.empty else 0
+    )
+    concept_judgments = (
+        j[~j["theme"].str.startswith("行业_", na=False)]["n"].sum()
+        if not j.empty
+        else 0
+    )
 
     print(f"  总判断数: {j['n'].sum() if not j.empty else 0}")
-    print(f"  来自行业主题: {industry_judgments} (占比: {industry_judgments/(j['n'].sum())*100:.0f}%)" if j['n'].sum() > 0 else "  无数据")
-    print(f"  来自概念主题: {concept_judgments} (占比: {concept_judgments/(j['n'].sum())*100:.0f}%)" if j['n'].sum() > 0 else "")
+    print(
+        f"  来自行业主题: {industry_judgments} (占比: {industry_judgments / (j['n'].sum()) * 100:.0f}%)"
+        if j["n"].sum() > 0
+        else "  无数据"
+    )
+    print(
+        f"  来自概念主题: {concept_judgments} (占比: {concept_judgments / (j['n'].sum()) * 100:.0f}%)"
+        if j["n"].sum() > 0
+        else ""
+    )
 
     # Top 10 主题
     print("\n  Top 10 主题 (按判断数):")
     for _, r in j.head(10).iterrows():
-        marker = " [CONCEPT]" if not r['theme'].startswith("行业_") else ""
+        marker = " [CONCEPT]" if not r["theme"].startswith("行业_") else ""
         print(f"    {r['theme']:<20s} {int(r['n']):>4d}{marker}")
 except Exception as e:
     print(f"  读取 judgments 失败: {e}")
 
 # ── 4. 估算概念主题补全后的效果 ──
-print(f"\n{'─'*60}")
+print(f"\n{'─' * 60}")
 print("4. 概念主题补全估算")
-print(f"{'─'*60}")
+print(f"{'─' * 60}")
 
 # 获取所有 A 股
 try:
@@ -118,7 +134,7 @@ try:
         FROM read_parquet('data_cache/market_data/daily/stock_daily/*/*.parquet')
         WHERE date >= '2025-01-01'
     """).fetchdf()
-    all_symbols = set(stock_pool['symbol'].tolist())
+    all_symbols = set(stock_pool["symbol"].tolist())
 
     # 当前覆盖
     current_covered = set()
@@ -135,30 +151,42 @@ try:
     uncovered = all_symbols - current_covered - industry_covered
 
     print(f"  A股总数: {len(all_symbols)}")
-    print(f"  被概念主题覆盖: {len(current_covered)} ({len(current_covered)/len(all_symbols)*100:.1f}%)")
-    print(f"  被行业主题覆盖: {len(industry_covered)} ({len(industry_covered)/len(all_symbols)*100:.1f}%)")
-    print(f"  未被覆盖: {len(uncovered)} ({len(uncovered)/len(all_symbols)*100:.1f}%)")
+    print(
+        f"  被概念主题覆盖: {len(current_covered)} ({len(current_covered) / len(all_symbols) * 100:.1f}%)"
+    )
+    print(
+        f"  被行业主题覆盖: {len(industry_covered)} ({len(industry_covered) / len(all_symbols) * 100:.1f}%)"
+    )
+    print(
+        f"  未被覆盖: {len(uncovered)} ({len(uncovered) / len(all_symbols) * 100:.1f}%)"
+    )
 
     # 概念主题内平均每主题股票数 vs 如果把行业股票按合理方式分配
     avg_concept_size = np.mean([s for _, s in concept_sizes]) if concept_sizes else 0
     print(f"\n  概念主题平均规模: {avg_concept_size:.0f} 只")
-    print(f"  如果补全到每主题30只: +{sum(max(0, 30 - s) for _, s in concept_sizes)} 只")
-    print(f"  如果补全到每主题50只: +{sum(max(0, 50 - s) for _, s in concept_sizes)} 只")
+    print(
+        f"  如果补全到每主题30只: +{sum(max(0, 30 - s) for _, s in concept_sizes)} 只"
+    )
+    print(
+        f"  如果补全到每主题50只: +{sum(max(0, 50 - s) for _, s in concept_sizes)} 只"
+    )
 
 except Exception as e:
     print(f"  估算失败: {e}")
 
 # ── 5. 验证信号覆盖差异 ──
-print(f"\n{'─'*60}")
+print(f"\n{'─' * 60}")
 print("5. 信号覆盖对比")
-print(f"{'─'*60}")
+print(f"{'─' * 60}")
 
 for jd in ["2025-12-31", "2026-03-31"]:
     year = jd[:4]
     raw_path = f"data_cache/factors/{year}/{jd}/factors_raw_daily.parquet"
 
     try:
-        raw_df = duckdb.sql(f"SELECT symbol FROM read_parquet('{raw_path}') WHERE symbol IS NOT NULL").fetchdf()
+        raw_df = duckdb.sql(
+            f"SELECT symbol FROM read_parquet('{raw_path}') WHERE symbol IS NOT NULL"
+        ).fetchdf()
         raw_df["symbol"] = raw_df["symbol"].str.lower()
         all_stocks = set(raw_df["symbol"].tolist())
 
@@ -187,6 +215,6 @@ for jd in ["2025-12-31", "2026-03-31"]:
     except Exception as e:
         print(f"\n  {jd}: ⚠️ {e}")
 
-print(f"\n{'='*72}")
+print(f"\n{'=' * 72}")
 print("  完成")
-print(f"{'='*72}")
+print(f"{'=' * 72}")

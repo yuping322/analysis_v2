@@ -31,7 +31,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     from analysis_v2.cli_commands.news import register as _register_news
     from analysis_v2.cli_commands.score import register as _register_score
 
-    p = subparsers.add_parser("market", help="市场分析：状态/评估/维度/新闻/评分/情绪周期/涨停池验证/数据采集")
+    p = subparsers.add_parser(
+        "market", help="市场分析：状态/评估/维度/新闻/评分/情绪周期/涨停池验证/数据采集"
+    )
     sub = p.add_subparsers(dest="action", required=True)
 
     _register_state(sub)

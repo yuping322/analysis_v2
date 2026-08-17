@@ -19,7 +19,11 @@ from tqdm import tqdm
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REPORT_PATH = PROJECT_ROOT / "docs" / "research" / "cpv_ic_report.md"
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
 logger = logging.getLogger("eval_cpv_ic")
 warnings.filterwarnings("ignore")
 
@@ -27,23 +31,30 @@ warnings.filterwarnings("ignore")
 def get_csi500_symbols() -> list[str]:
     sys.path.insert(0, str(PROJECT_ROOT / "analysis_v2"))
     from analysis_v2.core.symbols import get_stock_pool
+
     syms = get_stock_pool("ZZ500")
     if syms:
         logger.info("Got %d CSI 500 constituents", len(syms))
         return syms
-    raise RuntimeError("Failed to get CSI 500 symbols")
+    msg = "Failed to get CSI 500 symbols"
+    raise RuntimeError(msg)
 
 
 def load_daily_data(symbols: list[str], start: str, end: str) -> dict:
     sys.path.insert(0, str(PROJECT_ROOT / "analysis_v2"))
     from analysis_v2.data.context import DataSourceContext
+
     ds = DataSourceContext.get_data_source()
     data = {}
     for sym in tqdm(symbols, desc="Loading daily data", unit="stock"):
         try:
             df = ds.get_stock_daily(sym, start_date=start, end_date=end, adjust="qfq")
-            if df is not None and not df.empty and {"close","volume"}.issubset(df.columns):
-                df = df[["close","volume"]].copy()
+            if (
+                df is not None
+                and not df.empty
+                and {"close", "volume"}.issubset(df.columns)
+            ):
+                df = df[["close", "volume"]].copy()
                 df.index = pd.to_datetime(df.index)
                 data[sym] = df
         except Exception as e:
@@ -53,7 +64,12 @@ def load_daily_data(symbols: list[str], start: str, end: str) -> dict:
 
 def compute_cpv_factors(data: dict) -> dict:
     logger.info("Computing CPV factors ...")
-    panels = {"pv_corr_5d":{},"pv_corr_10d":{},"pv_corr_ret_20d":{},"cpv_composite":{}}
+    panels = {
+        "pv_corr_5d": {},
+        "pv_corr_10d": {},
+        "pv_corr_ret_20d": {},
+        "cpv_composite": {},
+    }
     for sym, df in tqdm(data.items(), desc="Computing CPV", unit="stock"):
         close = df["close"].astype(float)
         volume = df["volume"].astype(float)
@@ -86,7 +102,9 @@ def compute_forward_returns(data: dict, horizon: int = 5) -> pd.DataFrame:
     return panel
 
 
-def compute_spearman_ic(fp: pd.DataFrame, rp: pd.DataFrame, min_stocks: int = 20) -> pd.Series:
+def compute_spearman_ic(
+    fp: pd.DataFrame, rp: pd.DataFrame, min_stocks: int = 20
+) -> pd.Series:
     cd = fp.index.intersection(rp.index)
     cs = fp.columns.intersection(rp.columns).unique()
     if len(cd) < 10 or len(cs) < min_stocks:
@@ -112,30 +130,34 @@ def evaluate(panels: dict, ret_panel: pd.DataFrame, start: str, end: str) -> dic
     for name, panel in panels.items():
         panel_in = panel.loc[start:end]
         if panel_in.empty:
-            results[name] = {"mean_ic":0,"ic_ir":0,"n_dates":0}
+            results[name] = {"mean_ic": 0, "ic_ir": 0, "n_dates": 0}
             continue
         ic = compute_spearman_ic(panel_in, ret_in)
         valid = ic.dropna()
         if len(valid) < 10:
-            results[name] = {"mean_ic":0,"ic_ir":0,"n_dates":len(valid)}
+            results[name] = {"mean_ic": 0, "ic_ir": 0, "n_dates": len(valid)}
             continue
         mi = float(valid.mean())
         sd = float(valid.std())
-        ir = mi/sd if sd > 1e-10 else 0.0
+        ir = mi / sd if sd > 1e-10 else 0.0
         hr = float((valid > 0).mean())
         r60 = valid.rolling(60, min_periods=20).mean()
         results[name] = {
-            "mean_ic": round(mi,5), "ic_std": round(sd,5),
-            "ic_ir": round(ir,3), "hit_rate": round(hr,4),
+            "mean_ic": round(mi, 5),
+            "ic_std": round(sd, 5),
+            "ic_ir": round(ir, 3),
+            "hit_rate": round(hr, 4),
             "n_dates": len(valid),
             "n_symbols_avg": int(panel_in.notna().sum(axis=1).mean()),
-            "max_roll_60": round(float(r60.max()),5),
-            "min_roll_60": round(float(r60.min()),5),
+            "max_roll_60": round(float(r60.max()), 5),
+            "min_roll_60": round(float(r60.min()), 5),
         }
     return results
 
 
-def generate_report(results: dict, n_total: int, start: str, end: str, note: str) -> str:
+def generate_report(
+    results: dict, n_total: int, start: str, end: str, note: str
+) -> str:
     cpv = results.get("cpv_composite", {})
     mi = cpv.get("mean_ic", 0)
     ir = cpv.get("ic_ir", 0)
@@ -161,11 +183,17 @@ def generate_report(results: dict, n_total: int, start: str, end: str, note: str
     ]
 
     if abs(mi) > 0.03:
-        lines.append(f"**|IC| = {abs(mi):.4f} > 0.03**: The CPV factor demonstrates statistically meaningful predictive power. Recommend CacheTable registration.")
+        lines.append(
+            f"**|IC| = {abs(mi):.4f} > 0.03**: The CPV factor demonstrates statistically meaningful predictive power. Recommend CacheTable registration."
+        )
     elif abs(mi) > 0.015:
-        lines.append(f"**|IC| = {abs(mi):.4f} (0.015-0.03)**: Moderate predictive power. CacheTable optional.")
+        lines.append(
+            f"**|IC| = {abs(mi):.4f} (0.015-0.03)**: Moderate predictive power. CacheTable optional."
+        )
     else:
-        lines.append(f"**|IC| = {abs(mi):.4f} < 0.015**: Limited predictive power on daily data. Minute data may yield stronger signal.")
+        lines.append(
+            f"**|IC| = {abs(mi):.4f} < 0.015**: Limited predictive power on daily data. Minute data may yield stronger signal."
+        )
 
     lines += [
         "",
@@ -180,8 +208,8 @@ def generate_report(results: dict, n_total: int, start: str, end: str, note: str
         "| Rebalance horizon | 5-day forward return |",
         "| IC method | Cross-sectional Spearman rank |",
         f"| Total symbols | {n_total} |",
-        f"| Avg symbols/date | {cpv.get('n_symbols_avg','N/A')} |",
-        f"| Evaluation dates | {cpv.get('n_dates',0)} |",
+        f"| Avg symbols/date | {cpv.get('n_symbols_avg', 'N/A')} |",
+        f"| Evaluation dates | {cpv.get('n_dates', 0)} |",
         "",
         f"> **Note**: {note}",
         "",
@@ -194,19 +222,19 @@ def generate_report(results: dict, n_total: int, start: str, end: str, note: str
     for name, label in fl.items():
         r = results.get(name, {})
         lines.append(
-            f"| {label} | {r.get('mean_ic',0):.4f} | {r.get('ic_std',0):.4f} | "
-            f"{r.get('ic_ir',0):.3f} | {r.get('hit_rate',0):.2%} | "
-            f"{r.get('max_roll_60',0):.4f} | {r.get('min_roll_60',0):.4f} | "
-            f"{r.get('n_dates',0):.0f} |"
+            f"| {label} | {r.get('mean_ic', 0):.4f} | {r.get('ic_std', 0):.4f} | "
+            f"{r.get('ic_ir', 0):.3f} | {r.get('hit_rate', 0):.2%} | "
+            f"{r.get('max_roll_60', 0):.4f} | {r.get('min_roll_60', 0):.4f} | "
+            f"{r.get('n_dates', 0):.0f} |"
         )
 
     lines += [
         "",
         "## 4. Interpretation",
         "",
-        f"- **Mean IC**: {mi:+.4f} ({'positive' if mi>0 else 'negative'} correlation with future returns)",
-        f"- **IC IR**: {ir:.3f} ({'good' if ir>0.3 else 'moderate' if ir>0.15 else 'low'} stability)",
-        f"- **Hit Rate**: {cpv.get('hit_rate',0):.1%}",
+        f"- **Mean IC**: {mi:+.4f} ({'positive' if mi > 0 else 'negative'} correlation with future returns)",
+        f"- **IC IR**: {ir:.3f} ({'good' if ir > 0.3 else 'moderate' if ir > 0.15 else 'low'} stability)",
+        f"- **Hit Rate**: {cpv.get('hit_rate', 0):.1%}",
         "",
         "## 5. Minimum Data Granularity: 1-minute bars",
         "",
@@ -238,7 +266,9 @@ def generate_report(results: dict, n_total: int, start: str, end: str, note: str
             "```",
         ]
     else:
-        lines.append(f"**NOT recommended** yet: |IC| = {abs(mi):.4f} <= 0.03. Defer until minute data available.")
+        lines.append(
+            f"**NOT recommended** yet: |IC| = {abs(mi):.4f} <= 0.03. Defer until minute data available."
+        )
 
     lines += [
         "",
@@ -269,7 +299,7 @@ def main():
 
     symbols = get_csi500_symbols()
     if args.symbols > 0:
-        symbols = symbols[:args.symbols]
+        symbols = symbols[: args.symbols]
     print(f"\n  Symbols: {len(symbols)}")
 
     data = load_daily_data(symbols, args.start, args.end)
@@ -287,7 +317,9 @@ def main():
 
     print("\n  --- IC Results ---")
     for name, r in results.items():
-        print(f"  {name:25s}: IC={r.get('mean_ic',0):+.4f}  IR={r.get('ic_ir',0):.3f}  hit={r.get('hit_rate',0):.2%}  n={r.get('n_dates',0)}")
+        print(
+            f"  {name:25s}: IC={r.get('mean_ic', 0):+.4f}  IR={r.get('ic_ir', 0):.3f}  hit={r.get('hit_rate', 0):.2%}  n={r.get('n_dates', 0)}"
+        )
 
     note = (
         "This eval uses the project's daily OHLCV data. "
@@ -302,7 +334,9 @@ def main():
     print(f"\n  Report: {REPORT_PATH}")
 
     mi = results.get("cpv_composite", {}).get("mean_ic", 0)
-    print(f"\n  >>> |IC| = {abs(mi):.4f} -> {'REGISTER CacheTable' if abs(mi)>0.03 else 'NOT recommended yet'}")
+    print(
+        f"\n  >>> |IC| = {abs(mi):.4f} -> {'REGISTER CacheTable' if abs(mi) > 0.03 else 'NOT recommended yet'}"
+    )
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ CostGate — 费后信号检验（protocol/v1.yaml 的 cost 节）。
 advisory：协议要求"参考年化成本 3-4%"，这里给出的是费后信号是否存活的
 参考判断，不作为单独否决因子的硬门槛。
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any

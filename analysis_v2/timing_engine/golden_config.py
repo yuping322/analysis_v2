@@ -161,7 +161,7 @@ def print_golden_config(config: dict) -> None:
     print(f"{'=' * 70}")
 
     print(f"\n  ── Daily/Intraday Signals ({len(intraday)}) ──")
-    for i, s in enumerate(intraday):
+    for _i, s in enumerate(intraday):
         w = weights.get(s, 1.0)
         flag = "✅" if w >= 1.5 else ("❌" if w <= 0.5 else "⚡")
         print(f"    {flag} {s:<26s} w={w:.1f}")

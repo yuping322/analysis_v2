@@ -53,8 +53,8 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from analysis_v2.backtesting.cost_model import TradingCosts  # noqa: E402
-from analysis_v2.backtesting.strategy_runner import execute_weights  # noqa: E402
+from analysis_v2.backtesting.cost_model import TradingCosts
+from analysis_v2.backtesting.strategy_runner import execute_weights
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +130,7 @@ def load_config(path: Path) -> ParityConfig:
         slippage=float(costs_payload.get("slippage", 0.0005)),
         stamp_tax=float(costs_payload.get("stamp_tax", 0.0005)),
     )
-    cfg = ParityConfig(
+    return ParityConfig(
         strategy_name=str(payload["strategy_name"]),
         period=dict(payload.get("period", {})),
         weights_source=dict(payload.get("weights_source", {})),
@@ -139,7 +139,6 @@ def load_config(path: Path) -> ParityConfig:
         expected_results=dict(payload.get("expected_results", {})),
         parity_tolerance=dict(payload.get("parity_tolerance", {})),
     )
-    return cfg
 
 
 # ─── Data loading ──────────────────────────────────────────────────────
@@ -162,25 +161,22 @@ def _apply_period(df: pd.DataFrame, period: dict[str, str]) -> pd.DataFrame:
 def load_weights(cfg: ParityConfig) -> pd.DataFrame:
     src = cfg.weights_source
     if src.get("type", "parquet") != "parquet":
-        raise ValueError(
-            f"Unsupported weights_source.type: {src.get('type')!r}"
-        )
+        raise ValueError(f"Unsupported weights_source.type: {src.get('type')!r}")
     df = _load_parquet(Path(src["path"]))
     df = _apply_period(df, cfg.period)
     filter_syms = src.get("symbol_filter")
     if filter_syms:
         df = df[list(filter_syms)]
     if df.shape[0] == 0:
-        raise ValueError("no rows in weights matrix after period/symbol filter")
+        msg = "no rows in weights matrix after period/symbol filter"
+        raise ValueError(msg)
     return df
 
 
 def load_close(cfg: ParityConfig) -> pd.DataFrame:
     src = cfg.close_source
     if src.get("type", "parquet") != "parquet":
-        raise ValueError(
-            f"Unsupported close_source.type: {src.get('type')!r}"
-        )
+        raise ValueError(f"Unsupported close_source.type: {src.get('type')!r}")
     df = _load_parquet(Path(src["path"]))
     if isinstance(df.columns, pd.MultiIndex):
         # shape (date, field); drop everything except close.
@@ -189,7 +185,8 @@ def load_close(cfg: ParityConfig) -> pd.DataFrame:
             df.columns = df.columns.get_level_values(0)
     df = _apply_period(df, cfg.period)
     if df.shape[0] == 0:
-        raise ValueError("no rows in close panel after period filter")
+        msg = "no rows in close panel after period filter"
+        raise ValueError(msg)
     return df
 
 
@@ -197,7 +194,9 @@ def load_close(cfg: ParityConfig) -> pd.DataFrame:
 
 
 def compute_actual_metrics(
-    weights: pd.DataFrame, close: pd.DataFrame, costs: TradingCosts,
+    weights: pd.DataFrame,
+    close: pd.DataFrame,
+    costs: TradingCosts,
 ) -> dict[str, float]:
     """Run ``execute_weights`` and compute top-line metrics."""
     returns = close.pct_change(fill_method=None)
@@ -222,9 +221,12 @@ def evaluate_parity(cfg: ParityConfig) -> ParityResult:
     for metric, exp_value in expected.items():
         act = actual.get(metric, float("nan"))
         diffs[metric] = float(act) - float(exp_value)
-        tolerance = float(cfg.parity_tolerance.get(
-            f"{metric}_abs", cfg.parity_tolerance.get("default_abs", 1e-6),
-        ))
+        tolerance = float(
+            cfg.parity_tolerance.get(
+                f"{metric}_abs",
+                cfg.parity_tolerance.get("default_abs", 1e-6),
+            )
+        )
         if not math.isfinite(act):
             violations.append(
                 f"{metric}: actual={act} is non-finite (expected {exp_value})"
@@ -278,18 +280,21 @@ def run_check(config_path: Path, json_out: bool = False) -> int:
         return 2
 
     if json_out:
-        sys.stdout.write(json.dumps(
-            {
-                "strategy_name": result.strategy_name,
-                "passed": result.passed,
-                "actual": result.actual,
-                "expected": result.expected,
-                "diffs": result.diffs,
-                "violations": result.violations,
-            },
-            indent=2,
-            default=float,
-        ) + "\n")
+        sys.stdout.write(
+            json.dumps(
+                {
+                    "strategy_name": result.strategy_name,
+                    "passed": result.passed,
+                    "actual": result.actual,
+                    "expected": result.expected,
+                    "diffs": result.diffs,
+                    "violations": result.violations,
+                },
+                indent=2,
+                default=float,
+            )
+            + "\n"
+        )
     else:
         sys.stdout.write(_format_report(result))
     return 0 if result.passed else 1
@@ -297,10 +302,17 @@ def run_check(config_path: Path, json_out: bool = False) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="qsearch parity check")
-    parser.add_argument("--config", required=True, type=Path,
-                        help="Path to YAML config describing the strategy")
-    parser.add_argument("--json", action="store_true",
-                        help="Emit JSON to stdout instead of report.md text")
+    parser.add_argument(
+        "--config",
+        required=True,
+        type=Path,
+        help="Path to YAML config describing the strategy",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit JSON to stdout instead of report.md text",
+    )
     args = parser.parse_args()
     return run_check(args.config, args.json)
 

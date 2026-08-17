@@ -179,12 +179,14 @@ class PackageIO:
                 for ci, stock in enumerate(cols):
                     v = vals[ri][ci] if ri < len(vals) and ci < len(vals[ri]) else None
                     if v is not None and not (isinstance(v, float) and np.isnan(v)):
-                        rows.append({
-                            "trade_date": date,
-                            "stock_code": stock,
-                            "factor_id": factor_id,
-                            "value": v,
-                        })
+                        rows.append(
+                            {
+                                "trade_date": date,
+                                "stock_code": stock,
+                                "factor_id": factor_id,
+                                "value": v,
+                            }
+                        )
         if rows:
             df = pd.DataFrame(rows)
             parquet_path = out_dir / cls.CANDIDATE_FILES["factors_parquet"]
@@ -305,8 +307,10 @@ class PackageIO:
             dates = sorted(grp["trade_date"].unique())
             stocks = sorted(grp["stock_code"].unique())
             pivot = grp.pivot_table(
-                index="trade_date", columns="stock_code",
-                values="value", aggfunc="first",
+                index="trade_date",
+                columns="stock_code",
+                values="value",
+                aggfunc="first",
             )
             pivot = pivot.reindex(index=dates, columns=stocks)
             result[fid] = {
@@ -327,11 +331,13 @@ class PackageIO:
         rows = []
         for c in failed_certificates:
             for reason in c.get("failure_reasons", []):
-                rows.append({
-                    "factor_id": c.get("factor_id", ""),
-                    "factor_name": c.get("factor_name", ""),
-                    "reason": reason,
-                })
+                rows.append(
+                    {
+                        "factor_id": c.get("factor_id", ""),
+                        "factor_name": c.get("factor_name", ""),
+                        "reason": reason,
+                    }
+                )
         if rows:
             df = pd.DataFrame(rows)
             parquet_path = out_dir / cls.CERTIFICATE_FILES["failed_reasons"]

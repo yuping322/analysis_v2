@@ -35,7 +35,7 @@ def _ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataF
     Matches scripts/strategy_b/compute_factors.py::_ind_neutralize exactly.
     Uses raw factor values (assumes already ranked) — does NOT re-rank.
     """
-    ind_map = dict(zip(industry_df["symbol"].str.lower(), industry_df["industry_code"]))
+    ind_map = dict(zip(industry_df["symbol"].str.lower(), industry_df["industry_code"], strict=False))
     result = factor.copy() * np.nan
 
     for date, row in factor.iterrows():

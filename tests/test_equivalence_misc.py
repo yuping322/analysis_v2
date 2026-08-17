@@ -1,4 +1,5 @@
 """Equivalence tests for news/north/macro/analyst/growth factors."""
+
 from __future__ import annotations
 
 import numpy as np

@@ -103,7 +103,8 @@ def load_stock_close(years: list[int]) -> pd.DataFrame:
                     continue
 
     if not dfs:
-        raise ValueError("No stock close data found")
+        msg = "No stock close data found"
+        raise ValueError(msg)
 
     df = pd.concat(dfs, ignore_index=True)
     df["date"] = pd.to_datetime(df["date"])
@@ -141,7 +142,8 @@ def load_benchmark(years: list[int]) -> pd.Series:
                     continue
 
     if not dfs:
-        raise ValueError("No benchmark data found")
+        msg = "No benchmark data found"
+        raise ValueError(msg)
 
     df = pd.concat(dfs, ignore_index=True)
     df["date"] = pd.to_datetime(df["date"])
@@ -161,8 +163,7 @@ def pivot_factor(df: pd.DataFrame, factor_col: str) -> pd.DataFrame:
     # Drop duplicates (keep last) to avoid pivot errors
     df = df.drop_duplicates(subset=["date", "symbol"], keep="last")
     wide = df.pivot(index="date", columns="symbol", values=factor_col)
-    wide = wide.sort_index()
-    return wide
+    return wide.sort_index()
 
 
 def generate_long_short_signals(
@@ -502,8 +503,9 @@ def run_full_backtest(
     )
 
     if is_ensemble:
+        msg = "Use generate_ensemble_signals directly instead of is_ensemble=True"
         raise ValueError(
-            "Use generate_ensemble_signals directly instead of is_ensemble=True"
+            msg
         )
 
     # Align close and factor

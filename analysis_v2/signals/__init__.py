@@ -342,7 +342,6 @@ __all__ = [
     "PiercingLineSignal",
     "DarkCloudCoverSignal",
     "ThreeWhiteBlackSignal",
-
     # 趋势信号
     "ADXTrendSignal",
     "DMICrossSignal",
@@ -483,16 +482,13 @@ __all__ = [
     "PremiumTimingRealSignal",
     "TushareSealQualitySignal",
     "TusharePremiumTimingSignal",
-
     "ThemeResonanceSignal",
-
     # 打板/短线信号 (来自 testlixingren)
     "SecondBoardSignal",
     "FirstBoardLowOpenSignal",
     "FakeWeakHighOpenSignal",
     "SectorTopBottomSignal",
     "DragonTigerTimingSignal",
-
     # 实时新闻信号（绝对阈值，不依赖历史基线）
     "NewsFlashRateSignal",
     "SourceAnomalySignal",
@@ -500,7 +496,6 @@ __all__ = [
     "RealtimeHotRankSignal",
     "StockNewsBurstSignal",
     "MarketNewsIntensitySignal",
-
     # 事件驱动决策规则 (v3)
     "RuleR01ConsensusPositiveSentiment",
     "RuleR02NewsburstLlmDoubleConfirm",
@@ -514,7 +509,6 @@ __all__ = [
     "RuleR10EventDensityAttack",
     "ALL_RULE_SIGNAL_NAMES",
 ]
-
 
 
 # 信号 → 截面因子的桥接注册。`signal_factors` 模块在 import 时把 signal_* 因子

@@ -17,6 +17,7 @@ Known pitfalls (from prior research):
 
 Includes rolling IS (year-by-year) to catch overfitting patterns.
 """
+
 from __future__ import annotations
 
 import logging
@@ -50,8 +51,18 @@ MIN_SYMBOLS_PER_DATE = 10  # skip dates with fewer active bonds
 
 # ── Factor definitions (name, description, compute_key, category) ──
 FACTOR_DEFS = [
-    ("cb_underlying_momentum", "Underlying momentum 20d", "underlying_momentum", "stock"),
-    ("cb_underlying_reversal", "Underlying reversal 5d", "underlying_reversal", "stock"),
+    (
+        "cb_underlying_momentum",
+        "Underlying momentum 20d",
+        "underlying_momentum",
+        "stock",
+    ),
+    (
+        "cb_underlying_reversal",
+        "Underlying reversal 5d",
+        "underlying_reversal",
+        "stock",
+    ),
     ("cb_premium", "Conversion premium (negated)", "premium", "cb"),
     ("cb_premium_5d", "Premium 5d change (negated)", "premium_5d", "cb"),
     ("cb_delta", "Delta (conv_value/(conv_value+bond_value))", "delta", "cb"),
@@ -66,6 +77,7 @@ FACTOR_DEFS = [
 # Data loading
 # ═════════════════════════════════════════════════════════════════════════
 
+
 def _load_cb_daily() -> pd.DataFrame:
     """Load CB daily data from parquet. Returns long-format DataFrame."""
     if not CB_DAILY_PATH.exists():
@@ -73,23 +85,36 @@ def _load_cb_daily() -> pd.DataFrame:
         sys.exit(1)
     df = pd.read_parquet(CB_DAILY_PATH)
     df["date"] = pd.to_datetime(df["date"])
-    required = ["date", "symbol", "close", "underlying_close",
-                "conversion_premium", "bond_premium",
-                "conversion_value", "bond_value"]
+    required = [
+        "date",
+        "symbol",
+        "close",
+        "underlying_close",
+        "conversion_premium",
+        "bond_premium",
+        "conversion_value",
+        "bond_value",
+    ]
     missing = set(required) - set(df.columns)
     if missing:
         logger.error("Missing columns in CB daily: %s", missing)
         sys.exit(1)
-    logger.info("Loaded CB daily: %d rows, %d symbols, %d dates",
-                len(df), df["symbol"].nunique(), df["date"].nunique())
+    logger.info(
+        "Loaded CB daily: %d rows, %d symbols, %d dates",
+        len(df),
+        df["symbol"].nunique(),
+        df["date"].nunique(),
+    )
     return df
 
 
-def _to_wide(df: pd.DataFrame, value_col: str,
-             date_col: str = "date", symbol_col: str = "symbol") -> pd.DataFrame:
+def _to_wide(
+    df: pd.DataFrame, value_col: str, date_col: str = "date", symbol_col: str = "symbol"
+) -> pd.DataFrame:
     """Pivot long-format to wide (date x symbol)."""
-    wide = df.pivot_table(index=date_col, columns=symbol_col,
-                          values=value_col, aggfunc="first")
+    wide = df.pivot_table(
+        index=date_col, columns=symbol_col, values=value_col, aggfunc="first"
+    )
     wide.index = pd.to_datetime(wide.index)
     return wide.sort_index()
 
@@ -98,8 +123,10 @@ def _to_wide(df: pd.DataFrame, value_col: str,
 # Forward returns
 # ═════════════════════════════════════════════════════════════════════════
 
-def _compute_forward_returns(close_wide: pd.DataFrame,
-                             horizons: list[int]) -> pd.DataFrame:
+
+def _compute_forward_returns(
+    close_wide: pd.DataFrame, horizons: list[int]
+) -> pd.DataFrame:
     """Compute forward log returns from wide close DataFrame.
 
     Returns long-format: date, symbol, forward_return, horizon.
@@ -118,6 +145,7 @@ def _compute_forward_returns(close_wide: pd.DataFrame,
 # ═════════════════════════════════════════════════════════════════════════
 # Factor computation
 # ═════════════════════════════════════════════════════════════════════════
+
 
 def _cross_sectional_rank(wide: pd.DataFrame) -> pd.DataFrame:
     """Cross-sectional rank per date (average method, NaN-safe)."""
@@ -185,8 +213,9 @@ def compute_all_factors(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
     factors["cb_liquidity"] = liq_frame
 
     n_computed = sum(1 for v in factors.values() if not v.isna().all().all())
-    logger.info("Computed %d/%d factors (1 marked data pending)",
-                n_computed, len(factors))
+    logger.info(
+        "Computed %d/%d factors (1 marked data pending)", n_computed, len(factors)
+    )
     return factors
 
 
@@ -194,10 +223,13 @@ def compute_all_factors(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
 # IC computation
 # ═════════════════════════════════════════════════════════════════════════
 
-def _compute_ic_dates(factor_wide: pd.DataFrame,
-                      fwd_returns: pd.DataFrame,
-                      horizon: int,
-                      factor_name: str = "") -> dict:
+
+def _compute_ic_dates(
+    factor_wide: pd.DataFrame,
+    fwd_returns: pd.DataFrame,
+    horizon: int,
+    factor_name: str = "",
+) -> dict:
     """Cross-sectional Spearman rank IC per date for one horizon."""
     fwd = fwd_returns[fwd_returns["horizon"] == horizon].copy()
     fwd["date"] = pd.to_datetime(fwd["date"])
@@ -208,9 +240,16 @@ def _compute_ic_dates(factor_wide: pd.DataFrame,
 
     merged = factor_stack.merge(fwd, on=["date", "symbol"], how="inner")
     if merged.empty:
-        return {"factor": factor_name, "horizon": horizon,
-                "mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan,
-                "n_dates": 0, "period": "", "category": ""}
+        return {
+            "factor": factor_name,
+            "horizon": horizon,
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "win_rate": np.nan,
+            "n_dates": 0,
+            "period": "",
+            "category": "",
+        }
 
     ics = []
     for _, grp in merged.groupby("date"):
@@ -226,15 +265,23 @@ def _compute_ic_dates(factor_wide: pd.DataFrame,
     ic_ir = mean_ic / ic_std if ic_std and ic_std > 0 else np.nan
     win_rate = float(np.mean(ics_arr > 0)) if len(ics_arr) > 0 else np.nan
 
-    return {"factor": factor_name, "horizon": horizon,
-            "mean_ic": mean_ic, "ic_ir": ic_ir, "win_rate": win_rate,
-            "n_dates": len(ics_arr)}
+    return {
+        "factor": factor_name,
+        "horizon": horizon,
+        "mean_ic": mean_ic,
+        "ic_ir": ic_ir,
+        "win_rate": win_rate,
+        "n_dates": len(ics_arr),
+    }
 
 
-def run_period(factors: dict[str, pd.DataFrame],
-               fwd_returns: pd.DataFrame,
-               label: str,
-               start: str, end: str) -> list[dict]:
+def run_period(
+    factors: dict[str, pd.DataFrame],
+    fwd_returns: pd.DataFrame,
+    label: str,
+    start: str,
+    end: str,
+) -> list[dict]:
     """Run IC evaluation for all factors over one period."""
     start_dt = pd.Timestamp(start)
     end_dt = pd.Timestamp(end)
@@ -246,13 +293,19 @@ def run_period(factors: dict[str, pd.DataFrame],
 
         if fperiod.empty or fperiod.isna().all().all():
             for h in FORWARD_HORIZONS:
-                results.append({
-                    "factor": fname, "horizon": h,
-                    "mean_ic": np.nan, "ic_ir": np.nan,
-                    "win_rate": np.nan, "n_dates": 0,
-                    "period": label, "category": cat,
-                    "status": "data_pending",
-                })
+                results.append(
+                    {
+                        "factor": fname,
+                        "horizon": h,
+                        "mean_ic": np.nan,
+                        "ic_ir": np.nan,
+                        "win_rate": np.nan,
+                        "n_dates": 0,
+                        "period": label,
+                        "category": cat,
+                        "status": "data_pending",
+                    }
+                )
             continue
 
         for h in FORWARD_HORIZONS:
@@ -265,8 +318,9 @@ def run_period(factors: dict[str, pd.DataFrame],
     return results
 
 
-def run_rolling_is(factors: dict[str, pd.DataFrame],
-                   fwd_returns: pd.DataFrame) -> list[dict]:
+def run_rolling_is(
+    factors: dict[str, pd.DataFrame], fwd_returns: pd.DataFrame
+) -> list[dict]:
     """Rolling IS: year-by-year IS to detect overfitting."""
     years = [
         ("2023", "2023-01-01", "2023-12-31"),
@@ -283,6 +337,7 @@ def run_rolling_is(factors: dict[str, pd.DataFrame],
 # ═════════════════════════════════════════════════════════════════════════
 # Report formatting
 # ═════════════════════════════════════════════════════════════════════════
+
 
 def _fmt(val, style="ic"):
     """Format a single value for display."""
@@ -304,8 +359,7 @@ def _val_from_row(sub, horizon, col):
     r = sub[sub["horizon"] == horizon]
     if r.empty:
         return np.nan
-    v = r.iloc[0][col]
-    return v
+    return r.iloc[0][col]
 
 
 def print_results(df_r: pd.DataFrame, title: str) -> None:
@@ -329,13 +383,18 @@ def print_results(df_r: pd.DataFrame, title: str) -> None:
             sub = sub_all[sub_all["factor"] == fname]
             status = sub["status"].iloc[0] if "status" in sub.columns else "ok"
             if status == "data_pending":
-                print(f"{fname:<28s} {'[data pending - no amount/volume in CB parquet]'}")
+                print(
+                    f"{fname:<28s} {'[data pending - no amount/volume in CB parquet]'}"
+                )
                 continue
 
             vals = {}
             for h in [5, 10, 20]:
-                for col, st_ in [("mean_ic", "ic"), ("ic_ir", "ir"),
-                                 ("win_rate", "wr")]:
+                for col, st_ in [
+                    ("mean_ic", "ic"),
+                    ("ic_ir", "ir"),
+                    ("win_rate", "wr"),
+                ]:
                     v = _val_from_row(sub, h, col)
                     vals[f"{col}_{h}"] = v if not np.isnan(v) else np.nan
 
@@ -347,18 +406,17 @@ def print_results(df_r: pd.DataFrame, title: str) -> None:
 
             print(
                 f"{fname:<28s} "
-                f"{_s('mean_ic_5','ic'):>8s} {_s('ic_ir_5','ir'):>7s} "
-                f"{_s('win_rate_5','wr'):>7s}  "
-                f"{_s('mean_ic_10','ic'):>8s} {_s('ic_ir_10','ir'):>7s} "
-                f"{_s('win_rate_10','wr'):>7s}  "
-                f"{_s('mean_ic_20','ic'):>8s} {_s('ic_ir_20','ir'):>7s} "
-                f"{_s('win_rate_20','wr'):>7s} "
+                f"{_s('mean_ic_5', 'ic'):>8s} {_s('ic_ir_5', 'ir'):>7s} "
+                f"{_s('win_rate_5', 'wr'):>7s}  "
+                f"{_s('mean_ic_10', 'ic'):>8s} {_s('ic_ir_10', 'ir'):>7s} "
+                f"{_s('win_rate_10', 'wr'):>7s}  "
+                f"{_s('mean_ic_20', 'ic'):>8s} {_s('ic_ir_20', 'ir'):>7s} "
+                f"{_s('win_rate_20', 'wr'):>7s} "
                 f"{_fmt(_val_from_row(sub, 5, 'n_dates'), 'n'):>5s}"
             )
 
 
-def build_md_report(df_is_oos: pd.DataFrame,
-                    df_rolling: pd.DataFrame) -> str:
+def build_md_report(df_is_oos: pd.DataFrame, df_rolling: pd.DataFrame) -> str:
     """Build Markdown report string."""
     report_date = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")
     lines = [
@@ -383,10 +441,14 @@ def build_md_report(df_is_oos: pd.DataFrame,
         "",
         "## Primary Results: IS vs OOS",
         "",
-        ("| Factor | Period | 5d IC | 5d IR | 5d Win | "
-         "10d IC | 10d IR | 10d Win | 20d IC | 20d IR | 20d Win | N |"),
-        ("|--------|--------|-------|-------|--------|"
-         "--------|--------|---------|--------|--------|---------|---|"),
+        (
+            "| Factor | Period | 5d IC | 5d IR | 5d Win | "
+            "10d IC | 10d IR | 10d Win | 20d IC | 20d IR | 20d Win | N |"
+        ),
+        (
+            "|--------|--------|-------|-------|--------|"
+            "--------|--------|---------|--------|--------|---------|---|"
+        ),
     ]
 
     for period in ["IS", "OOS"]:
@@ -401,8 +463,11 @@ def build_md_report(df_is_oos: pd.DataFrame,
             else:
                 parts = []
                 for h in [5, 10, 20]:
-                    for col, st_ in [("mean_ic", "ic"), ("ic_ir", "ir"),
-                                     ("win_rate", "wr")]:
+                    for col, st_ in [
+                        ("mean_ic", "ic"),
+                        ("ic_ir", "ir"),
+                        ("win_rate", "wr"),
+                    ]:
                         v = _val_from_row(sub, h, col)
                         parts.append(_fmt(v if not np.isnan(v) else np.nan, st_))
                 n_str = _fmt(_val_from_row(sub, 5, "n_dates"), "n")
@@ -418,10 +483,14 @@ def build_md_report(df_is_oos: pd.DataFrame,
             "> Purpose: detect overfitting by comparing each year's IS IC "
             "to the final OOS period.",
             "",
-            ("| Factor | Period | 5d IC | 5d IR | 5d Win | "
-             "20d IC | 20d IR | 20d Win | N |"),
-            ("|--------|--------|-------|-------|--------|"
-             "--------|--------|---------|---|"),
+            (
+                "| Factor | Period | 5d IC | 5d IR | 5d Win | "
+                "20d IC | 20d IR | 20d Win | N |"
+            ),
+            (
+                "|--------|--------|-------|-------|--------|"
+                "--------|--------|---------|---|"
+            ),
         ]
         for period in sorted(df_rolling["period"].unique()):
             sub_p = df_rolling[df_rolling["period"] == period]
@@ -433,8 +502,11 @@ def build_md_report(df_is_oos: pd.DataFrame,
                 else:
                     parts = []
                     for h in [5, 20]:
-                        for col, st_ in [("mean_ic", "ic"), ("ic_ir", "ir"),
-                                         ("win_rate", "wr")]:
+                        for col, st_ in [
+                            ("mean_ic", "ic"),
+                            ("ic_ir", "ir"),
+                            ("win_rate", "wr"),
+                        ]:
                             v = _val_from_row(sub, h, col)
                             parts.append(_fmt(v if not np.isnan(v) else np.nan, st_))
                     n_v = _val_from_row(sub, 5, "n_dates")
@@ -472,6 +544,7 @@ def build_md_report(df_is_oos: pd.DataFrame,
 # ═════════════════════════════════════════════════════════════════════════
 # Main
 # ═════════════════════════════════════════════════════════════════════════
+
 
 def main():
     print("=" * 100)

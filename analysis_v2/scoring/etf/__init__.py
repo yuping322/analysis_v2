@@ -4,6 +4,7 @@ This module provides asset scoring for ETFs and active funds.
 Domain boundary: product scoring, selection, categorization, star ratings.
 This is separate from factor evaluation (IC, FDR, overfitting, gates) in the evaluation core.
 """
+
 from .scorer import ETFEvaluator
 
 __all__ = ["ETFEvaluator"]

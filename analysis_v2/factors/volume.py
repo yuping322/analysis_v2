@@ -745,7 +745,9 @@ class MoneyFlow20Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("money_flow_20_trend", aliases=["MONEYFLOW20_TREND", "moneyflow20_trend"])
+@FactorRegistry.register(
+    "money_flow_20_trend", aliases=["MONEYFLOW20_TREND", "moneyflow20_trend"]
+)
 class MoneyFlow20TrendFactor(FactorBase):
     name = "money_flow_20_trend"
     category = "volume"

@@ -31,7 +31,7 @@ from scipy.stats import spearmanr
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.core.ic_core import cross_sectional_ic  # noqa: E402
+from analysis_v2.core.ic_core import cross_sectional_ic
 
 N_STOCKS = 60
 N_DAYS = 500
@@ -66,7 +66,7 @@ def build_synthetic_panel(seed: int = SEED) -> pd.DataFrame:
     amount = np.abs(1e7 + 5e6 * true_liq + rng.normal(0, 1e6, (N_DAYS, N_STOCKS)))
 
     idx = pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"])
-    df = pd.DataFrame(
+    return pd.DataFrame(
         {
             "close": price.reshape(-1),
             "amount": amount.reshape(-1),
@@ -74,7 +74,6 @@ def build_synthetic_panel(seed: int = SEED) -> pd.DataFrame:
         },
         index=idx,
     )
-    return df
 
 
 def _rolling_mean(s, w):
@@ -91,11 +90,24 @@ def base_factors(panel):
     log_ret = np.log(close / close.groupby(level="symbol").shift(1))
 
     factors = {
-        "mom_20": log_ret.groupby(level="symbol").rolling(20, min_periods=10).mean().droplevel(0),
-        "rev_5": -log_ret.groupby(level="symbol").rolling(5, min_periods=3).mean().droplevel(0),
-        "vol_20": log_ret.groupby(level="symbol").rolling(20, min_periods=10).std().droplevel(0),
-        "amount_ma_5": amount.groupby(level="symbol").rolling(5, min_periods=3).mean().droplevel(0),
-        "price_pos_20": (close - _rolling_mean(close, 20)) / (_rolling_std(close, 20) + 1e-9),
+        "mom_20": log_ret.groupby(level="symbol")
+        .rolling(20, min_periods=10)
+        .mean()
+        .droplevel(0),
+        "rev_5": -log_ret.groupby(level="symbol")
+        .rolling(5, min_periods=3)
+        .mean()
+        .droplevel(0),
+        "vol_20": log_ret.groupby(level="symbol")
+        .rolling(20, min_periods=10)
+        .std()
+        .droplevel(0),
+        "amount_ma_5": amount.groupby(level="symbol")
+        .rolling(5, min_periods=3)
+        .mean()
+        .droplevel(0),
+        "price_pos_20": (close - _rolling_mean(close, 20))
+        / (_rolling_std(close, 20) + 1e-9),
         "liquidity_inv": -np.log1p(amount),
     }
     return {k: v.rename(k) for k, v in factors.items()}
@@ -106,7 +118,7 @@ def template_resid_rets(F, panel, base_F):
     ret = panel["next_ret"].shift(1)
     panel_xy = pd.concat({"F": F, "ret": ret}, axis=1).dropna()
     out = pd.Series(index=F.index, dtype=float)
-    for date, grp in panel_xy.groupby(level="date"):
+    for _date, grp in panel_xy.groupby(level="date"):
         if len(grp) < 10:
             continue
         y = grp["F"].values
@@ -132,7 +144,13 @@ def template_tszscore(F, panel, base_F, window=5):
 
 def template_rank_minus_size(F, panel, base_F):
     """C1: 截面 rank(F) - rank(amount_ma_5)。"""
-    size = panel["amount"].groupby(level="symbol").rolling(20, min_periods=10).mean().droplevel(0)
+    size = (
+        panel["amount"]
+        .groupby(level="symbol")
+        .rolling(20, min_periods=10)
+        .mean()
+        .droplevel(0)
+    )
     r_F = F.groupby(level="date").rank(pct=True)
     r_size = size.groupby(level="date").rank(pct=True)
     return (r_F - r_size).rename(F.name or "x")
@@ -177,23 +195,50 @@ def template_short_long_diff(F, panel, base_F):
 def evaluate_factor(factor, panel):
     df = pd.concat({"f": factor, "r": panel["next_ret"]}, axis=1).dropna()
     if len(df) < 100:
-        return {"ic_mean": float("nan"), "ic_std": float("nan"), "icir": float("nan"), "n_dates": 0}
+        return {
+            "ic_mean": float("nan"),
+            "ic_std": float("nan"),
+            "icir": float("nan"),
+            "n_dates": 0,
+        }
     f_wide = df["f"].unstack(level="symbol")
     r_wide = df["r"].unstack(level="symbol")
     ic_series = cross_sectional_ic(f_wide, r_wide).dropna()
     if len(ic_series) == 0:
-        return {"ic_mean": float("nan"), "ic_std": float("nan"), "icir": float("nan"), "n_dates": 0}
+        return {
+            "ic_mean": float("nan"),
+            "ic_std": float("nan"),
+            "icir": float("nan"),
+            "n_dates": 0,
+        }
     ic_mean = float(ic_series.mean())
     ic_std = float(ic_series.std())
     icir = ic_mean / ic_std if ic_std > 0 else 0.0
-    return {"ic_mean": ic_mean, "ic_std": ic_std, "icir": icir, "n_dates": len(ic_series)}
+    return {
+        "ic_mean": ic_mean,
+        "ic_std": ic_std,
+        "icir": icir,
+        "n_dates": len(ic_series),
+    }
 
 
 TEMPLATES = [
-    ("T1_resid_rets", template_resid_rets, "滚动回归残差（C4）— results.md 验证 ICIR>2"),
+    (
+        "T1_resid_rets",
+        template_resid_rets,
+        "滚动回归残差（C4）— results.md 验证 ICIR>2",
+    ),
     ("T2_tszscore", template_tszscore, "时序 zscore（C7）— results.md 验证 ICIR>2"),
-    ("T3_rank_minus_size", template_rank_minus_size, "扣规模 rank 差（C1）— results.md 验证 ICIR>2"),
-    ("T4_multi_window_sma", template_multi_window_sma, "多窗口 SMA 共振（C2）— 多周期投票"),
+    (
+        "T3_rank_minus_size",
+        template_rank_minus_size,
+        "扣规模 rank 差（C1）— results.md 验证 ICIR>2",
+    ),
+    (
+        "T4_multi_window_sma",
+        template_multi_window_sma,
+        "多窗口 SMA 共振（C2）— 多周期投票",
+    ),
     ("T5_interaction", template_interaction, "rank 交互（C5）— 双因子同时极端"),
     ("T6_stochastic", template_stochastic_position, "区间位置归一化（C18）— 极值鲁棒"),
     ("T7_short_long_diff", template_short_long_diff, "短长差（C7）— 因子加速度"),
@@ -205,7 +250,7 @@ def correlation_with_base(fused, base):
     if len(df) < 100:
         return float("nan")
     corrs = []
-    for date, grp in df.groupby(level="date"):
+    for _date, grp in df.groupby(level="date"):
         if len(grp) >= 5:
             rho, _ = spearmanr(grp["f"], grp["b"])
             if not np.isnan(rho):
@@ -231,13 +276,20 @@ def run():
             try:
                 fused = t_fn(base_F, panel, base_F)
             except Exception as e:
-                rows.append({
-                    "template": t_name, "template_desc": t_desc, "base": base_name,
-                    "fused_ic": float("nan"), "base_ic": base_metrics[base_name]["ic_mean"],
-                    "delta_ic": float("nan"), "icir": float("nan"),
-                    "max_corr_to_base": float("nan"), "kept": False,
-                    "reason": f"apply_failed: {type(e).__name__}",
-                })
+                rows.append(
+                    {
+                        "template": t_name,
+                        "template_desc": t_desc,
+                        "base": base_name,
+                        "fused_ic": float("nan"),
+                        "base_ic": base_metrics[base_name]["ic_mean"],
+                        "delta_ic": float("nan"),
+                        "icir": float("nan"),
+                        "max_corr_to_base": float("nan"),
+                        "kept": False,
+                        "reason": f"apply_failed: {type(e).__name__}",
+                    }
+                )
                 continue
 
             fused_m = evaluate_factor(fused, panel)
@@ -253,26 +305,39 @@ def run():
                 and corr_to_base < 0.85
             )
             reason = (
-                "pass" if kept
+                "pass"
+                if kept
                 else f"fail: improv={improvement:.2f}, ic={fused_m['ic_mean']:.3f}, corr={corr_to_base:.2f}"
             )
-            rows.append({
-                "template": t_name, "template_desc": t_desc, "base": base_name,
-                "base_ic": base_m["ic_mean"], "fused_ic": fused_m["ic_mean"],
-                "delta_ic": delta_ic, "improvement_pct": improvement,
-                "icir": fused_m["icir"], "max_corr_to_base": corr_to_base,
-                "kept": bool(kept), "reason": reason,
-            })
+            rows.append(
+                {
+                    "template": t_name,
+                    "template_desc": t_desc,
+                    "base": base_name,
+                    "base_ic": base_m["ic_mean"],
+                    "fused_ic": fused_m["ic_mean"],
+                    "delta_ic": delta_ic,
+                    "improvement_pct": improvement,
+                    "icir": fused_m["icir"],
+                    "max_corr_to_base": corr_to_base,
+                    "kept": bool(kept),
+                    "reason": reason,
+                }
+            )
 
     elapsed = time.time() - t0
     n_kept = sum(1 for r in rows if r["kept"])
     return {
         "elapsed_sec": round(elapsed, 2),
-        "n_stocks": N_STOCKS, "n_days": N_DAYS,
-        "n_base_factors": len(bases), "n_templates": len(TEMPLATES),
-        "n_candidates": len(rows), "n_kept": n_kept,
+        "n_stocks": N_STOCKS,
+        "n_days": N_DAYS,
+        "n_base_factors": len(bases),
+        "n_templates": len(TEMPLATES),
+        "n_candidates": len(rows),
+        "n_kept": n_kept,
         "kept_ratio": round(n_kept / len(rows), 3) if rows else 0.0,
-        "rows": rows, "base_metrics": base_metrics,
+        "rows": rows,
+        "base_metrics": base_metrics,
     }
 
 
@@ -285,10 +350,14 @@ def write_outputs(summary):
     result_path = out_dir / "result.json"
     result = {
         "summary": {
-            "n_stocks": summary["n_stocks"], "n_days": summary["n_days"],
-            "n_base_factors": summary["n_base_factors"], "n_templates": summary["n_templates"],
-            "n_candidates": summary["n_candidates"], "n_kept": summary["n_kept"],
-            "kept_ratio": summary["kept_ratio"], "elapsed_sec": summary["elapsed_sec"],
+            "n_stocks": summary["n_stocks"],
+            "n_days": summary["n_days"],
+            "n_base_factors": summary["n_base_factors"],
+            "n_templates": summary["n_templates"],
+            "n_candidates": summary["n_candidates"],
+            "n_kept": summary["n_kept"],
+            "kept_ratio": summary["kept_ratio"],
+            "elapsed_sec": summary["elapsed_sec"],
         },
         "base_metrics": summary["base_metrics"],
         "candidates": summary["rows"],
@@ -297,20 +366,25 @@ def write_outputs(summary):
 
     report_path = out_dir / "report.md"
     lines = [
-        "# 因子融合验证报告", "",
+        "# 因子融合验证报告",
+        "",
         f"- 运行 ID: `{run_id}`",
         f"- 数据: 合成面板 {summary['n_stocks']} 股票 × {summary['n_days']} 天",
         f"- 基础因子: {summary['n_base_factors']} 个",
         f"- 融合模板: {summary['n_templates']} 个",
         f"- 候选总数: {summary['n_candidates']}",
-        f"- **通过门槛: {summary['n_kept']} / {summary['n_candidates']} ({summary['kept_ratio']*100:.1f}%)**",
+        f"- **通过门槛: {summary['n_kept']} / {summary['n_candidates']} ({summary['kept_ratio'] * 100:.1f}%)**",
         f"- 耗时: {summary['elapsed_sec']:.1f} 秒",
-        "", "## 1. 基础因子 IC（基线）", "",
+        "",
+        "## 1. 基础因子 IC（基线）",
+        "",
         "| 基础因子 | IC 均值 | IC 标准差 | ICIR |",
         "|---------|--------|----------|------|",
     ]
     for name, m in summary["base_metrics"].items():
-        lines.append(f"| `{name}` | {m['ic_mean']:.4f} | {m['ic_std']:.4f} | {m['icir']:.2f} |")
+        lines.append(
+            f"| `{name}` | {m['ic_mean']:.4f} | {m['ic_std']:.4f} | {m['icir']:.2f} |"
+        )
 
     lines.extend(["", "## 2. 各模板 × 基础因子结果", ""])
     by_template = {}
@@ -321,57 +395,93 @@ def write_outputs(summary):
         t_desc = t_rows[0]["template_desc"]
         lines.append(f"### {t_name} — {t_desc}")
         lines.append("")
-        lines.append("| 基础因子 | 基线 IC | 融合 IC | Δ IC | 改善% | ICIR | 与基础相关 | 通过 |")
-        lines.append("|---------|--------|--------|------|------|------|-----------|------|")
+        lines.append(
+            "| 基础因子 | 基线 IC | 融合 IC | Δ IC | 改善% | ICIR | 与基础相关 | 通过 |"
+        )
+        lines.append(
+            "|---------|--------|--------|------|------|------|-----------|------|"
+        )
         for r in t_rows:
             mark = "✅" if r["kept"] else "❌"
             base_ic = f"{r['base_ic']:.3f}" if not np.isnan(r["base_ic"]) else "nan"
             fused_ic = f"{r['fused_ic']:.3f}" if not np.isnan(r["fused_ic"]) else "nan"
             delta = f"{r['delta_ic']:+.3f}" if not np.isnan(r["delta_ic"]) else "nan"
-            imp = f"{r['improvement_pct']*100:.0f}%" if not np.isnan(r["improvement_pct"]) else "nan"
+            imp = (
+                f"{r['improvement_pct'] * 100:.0f}%"
+                if not np.isnan(r["improvement_pct"])
+                else "nan"
+            )
             icir = f"{r['icir']:.2f}" if not np.isnan(r["icir"]) else "nan"
-            corr = f"{r['max_corr_to_base']:.2f}" if not np.isnan(r["max_corr_to_base"]) else "nan"
-            lines.append(f"| `{r['base']}` | {base_ic} | {fused_ic} | {delta} | {imp} | {icir} | {corr} | {mark} |")
+            corr = (
+                f"{r['max_corr_to_base']:.2f}"
+                if not np.isnan(r["max_corr_to_base"])
+                else "nan"
+            )
+            lines.append(
+                f"| `{r['base']}` | {base_ic} | {fused_ic} | {delta} | {imp} | {icir} | {corr} | {mark} |"
+            )
         lines.append("")
 
-    lines.extend([
-        "## 3. 结论", "",
-        f"在合成数据上，{summary['n_kept']} / {summary['n_candidates']} ({summary['kept_ratio']*100:.1f}%) 的 (模板, 基础因子) 组合通过了门槛。",
-        "", "**门槛定义**：",
-        "1. |ΔIC| / |基线 IC| > 30%（显著提升，不是噪声）",
-        "2. |融合 IC| > 0.02（绝对 IC 足够大）",
-        "3. |融合与基础因子相关| < 0.85（产生新信号，不是简单重缩放）",
-        "", "**模板有效性排序**（按通过率）：", "",
-    ])
+    lines.extend(
+        [
+            "## 3. 结论",
+            "",
+            f"在合成数据上，{summary['n_kept']} / {summary['n_candidates']} ({summary['kept_ratio'] * 100:.1f}%) 的 (模板, 基础因子) 组合通过了门槛。",
+            "",
+            "**门槛定义**：",
+            "1. |ΔIC| / |基线 IC| > 30%（显著提升，不是噪声）",
+            "2. |融合 IC| > 0.02（绝对 IC 足够大）",
+            "3. |融合与基础因子相关| < 0.85（产生新信号，不是简单重缩放）",
+            "",
+            "**模板有效性排序**（按通过率）：",
+            "",
+        ]
+    )
     pass_rate = sorted(
-        [(t, sum(1 for r in rows if r["kept"]), len(rows)) for t, rows in by_template.items()],
+        [
+            (t, sum(1 for r in rows if r["kept"]), len(rows))
+            for t, rows in by_template.items()
+        ],
         key=lambda x: -x[1],
     )
     for t, n_pass, n_total in pass_rate:
         lines.append(f"- `{t}`: {n_pass}/{n_total} 通过")
 
-    lines.extend([
-        "", "## 4. 复现说明", "",
-        "```bash",
-        "python scripts/validate_factor_synthesis.py",
-        "```", "",
-        f"脚本输出目录: `{out_dir.relative_to(PROJECT_ROOT)}/`",
-    ])
+    lines.extend(
+        [
+            "",
+            "## 4. 复现说明",
+            "",
+            "```bash",
+            "python scripts/validate_factor_synthesis.py",
+            "```",
+            "",
+            f"脚本输出目录: `{out_dir.relative_to(PROJECT_ROOT)}/`",
+        ]
+    )
     report_path.write_text("\n".join(lines))
 
     manifest = {
         "run_id": run_id,
         "command": "python scripts/validate_factor_synthesis.py",
         "args": {},
-        "exit_code": 0, "started_at": ts, "elapsed_sec": summary["elapsed_sec"],
+        "exit_code": 0,
+        "started_at": ts,
+        "elapsed_sec": summary["elapsed_sec"],
         "git_sha": "n/a",
-        "inputs": {"n_stocks": summary["n_stocks"], "n_days": summary["n_days"], "seed": SEED},
+        "inputs": {
+            "n_stocks": summary["n_stocks"],
+            "n_days": summary["n_days"],
+            "seed": SEED,
+        },
         "outputs": {
             "result_json": str(result_path.relative_to(PROJECT_ROOT)),
             "report_md": str(report_path.relative_to(PROJECT_ROOT)),
         },
     }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False)
+    )
     return out_dir
 
 
@@ -386,7 +496,9 @@ def main():
     out_dir = write_outputs(summary)
     print()
     print(f"结果写入: {out_dir.relative_to(PROJECT_ROOT)}/")
-    print(f"通过率: {summary['n_kept']}/{summary['n_candidates']} ({summary['kept_ratio']*100:.1f}%)")
+    print(
+        f"通过率: {summary['n_kept']}/{summary['n_candidates']} ({summary['kept_ratio'] * 100:.1f}%)"
+    )
     return 0 if summary["n_kept"] > 0 else 2
 
 

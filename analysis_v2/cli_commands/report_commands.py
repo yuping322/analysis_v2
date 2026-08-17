@@ -207,7 +207,7 @@ def _pretty_print(result: dict[str, Any]) -> None:
             out(f"{section_data}\n")
 
 
-def _render_human(cmd: str, result: dict[str, Any]) -> None:  # noqa: ARG001
+def _render_human(cmd: str, result: dict[str, Any]) -> None:
     if result.get("exit_code", 0) != 0:
         err(result.get("error", "Unknown error"))
         return
@@ -217,9 +217,7 @@ def _render_human(cmd: str, result: dict[str, Any]) -> None:  # noqa: ARG001
     out(f"\nReport saved to {ctx.result_path}")
 
 
-def _wrap_handler(
-    fn: Callable[..., dict[str, Any]], cmd: str
-) -> Callable[..., int]:
+def _wrap_handler(fn: Callable[..., dict[str, Any]], cmd: str) -> Callable[..., int]:
     def wrapper(args: Any) -> int:
         result = fn(args)
         exit_code = result.get("exit_code", 0)
@@ -229,6 +227,7 @@ def _wrap_handler(
         else:
             _render_human(cmd, result)
         return exit_code
+
     return wrapper
 
 

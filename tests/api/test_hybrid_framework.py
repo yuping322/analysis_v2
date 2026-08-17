@@ -1,4 +1,5 @@
 """Tests for analysis_v2.api.industry_signal and analysis_v2.api.human_picks."""
+
 from __future__ import annotations
 
 import tempfile
@@ -8,17 +9,24 @@ import pandas as pd
 import pytest
 
 from analysis_v2.api.human_picks import (
-    HumanPick, HybridPortfolio, PickValidation,
-    build_hybrid_portfolio, load_human_picks, validate_picks,
+    HumanPick,
+    HybridPortfolio,
+    PickValidation,
+    build_hybrid_portfolio,
+    load_human_picks,
+    validate_picks,
 )
 from analysis_v2.api.industry_signal import (
-    IndustrySignal, SignalExport, SignalExporter,
-    export_industry_signals, export_signals_csv, generate_industry_signals,
+    IndustrySignal,
+    SignalExport,
+    SignalExporter,
+    export_industry_signals,
+    export_signals_csv,
+    generate_industry_signals,
 )
 
 
 class TestIndustrySignal:
-
     def test_industry_signal_dataclass(self):
         sig = IndustrySignal(
             date="2026-07-13",
@@ -40,8 +48,8 @@ class TestIndustrySignal:
     # 无关的另一个既有 bug，不在本次任务范围内，未修。
     @pytest.mark.xfail(
         reason="_load_data_and_compute() dynamically loads "
-               "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
-               "importlib, which does not exist in the repo (FileNotFoundError)",
+        "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
+        "importlib, which does not exist in the repo (FileNotFoundError)",
         strict=False,
     )
     def test_generate_industry_signals_returns_signal_export(self):
@@ -52,8 +60,8 @@ class TestIndustrySignal:
 
     @pytest.mark.xfail(
         reason="_load_data_and_compute() dynamically loads "
-               "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
-               "importlib, which does not exist in the repo (FileNotFoundError)",
+        "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
+        "importlib, which does not exist in the repo (FileNotFoundError)",
         strict=False,
     )
     def test_exporter_to_dataframe(self):
@@ -67,8 +75,8 @@ class TestIndustrySignal:
 
     @pytest.mark.xfail(
         reason="_load_data_and_compute() dynamically loads "
-               "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
-               "importlib, which does not exist in the repo (FileNotFoundError)",
+        "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
+        "importlib, which does not exist in the repo (FileNotFoundError)",
         strict=False,
     )
     def test_signals_have_regime_info(self):
@@ -80,14 +88,15 @@ class TestIndustrySignal:
 
     @pytest.mark.xfail(
         reason="_load_data_and_compute() dynamically loads "
-               "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
-               "importlib, which does not exist in the repo (FileNotFoundError)",
+        "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
+        "importlib, which does not exist in the repo (FileNotFoundError)",
         strict=False,
     )
     def test_csv_export_writes_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             p = export_industry_signals(
-                "2026-06-01", "2026-07-13",
+                "2026-06-01",
+                "2026-07-13",
                 Path(tmpdir) / "test.csv",
             )
             assert p.exists()
@@ -96,7 +105,6 @@ class TestIndustrySignal:
 
 
 class TestHumanPicks:
-
     def test_load_human_picks_from_csv(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             csv_path = Path(tmpdir) / "picks.csv"

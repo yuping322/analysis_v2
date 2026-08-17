@@ -35,7 +35,7 @@ if "analysis_v2.backtesting" not in sys.modules:
         sys.modules["analysis_v2.backtesting"] = pkg
 
 importlib.import_module("analysis_v2.backtesting.strategy_compose")
-from analysis_v2.backtesting.strategy_compose import (  # noqa: E402
+from analysis_v2.backtesting.strategy_compose import (
     Strategy,
     backtest_strategy,
     compare_strategies,
@@ -59,13 +59,17 @@ def dates() -> pd.DatetimeIndex:
 @pytest.fixture
 def factor_a(symbols, dates) -> pd.DataFrame:
     rng = np.random.default_rng(0)
-    return pd.DataFrame(rng.normal(size=(len(dates), len(symbols))), index=dates, columns=symbols)
+    return pd.DataFrame(
+        rng.normal(size=(len(dates), len(symbols))), index=dates, columns=symbols
+    )
 
 
 @pytest.fixture
 def factor_b(symbols, dates) -> pd.DataFrame:
     rng = np.random.default_rng(1)
-    return pd.DataFrame(rng.normal(size=(len(dates), len(symbols))), index=dates, columns=symbols)
+    return pd.DataFrame(
+        rng.normal(size=(len(dates), len(symbols))), index=dates, columns=symbols
+    )
 
 
 @pytest.fixture
@@ -222,8 +226,18 @@ def test_backtest_long_short_smoke(factor_a, factor_b, returns_panel):
 
 
 def test_compare_strategies_dataframe(factor_a, factor_b, returns_panel):
-    s1 = Strategy(name="eq", factors=["a", "b"], composite_method="equal_weight", direction="long_short")
-    s2 = Strategy(name="rk", factors=["a", "b"], composite_method="rank_composite", direction="long_short")
+    s1 = Strategy(
+        name="eq",
+        factors=["a", "b"],
+        composite_method="equal_weight",
+        direction="long_short",
+    )
+    s2 = Strategy(
+        name="rk",
+        factors=["a", "b"],
+        composite_method="rank_composite",
+        direction="long_short",
+    )
     df = compare_strategies(
         [s1, s2],
         factor_panels={"a": factor_a, "b": factor_b},
@@ -231,4 +245,10 @@ def test_compare_strategies_dataframe(factor_a, factor_b, returns_panel):
     )
     assert isinstance(df, pd.DataFrame)
     assert len(df) == 2
-    assert {"strategy", "composite_method", "sharpe", "annual_return", "max_drawdown"} <= set(df.columns)
+    assert {
+        "strategy",
+        "composite_method",
+        "sharpe",
+        "annual_return",
+        "max_drawdown",
+    } <= set(df.columns)

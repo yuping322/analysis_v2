@@ -536,7 +536,7 @@ class TestCombinedPipeline:
         assert not ind.empty
 
         # 4) 评估
-        for name, panel in factor.items():
+        for _name, panel in factor.items():
             ic = eval_api.ic(panel, returns)
             ls = eval_api.long_short(panel, returns)
             # IC/LS may be empty if insufficient data for short range

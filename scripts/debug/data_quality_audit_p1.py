@@ -47,8 +47,7 @@ def _resolve_dir(table_name: str, storage_layer: str) -> pathlib.Path:
 def _get_partitions(table_dir: pathlib.Path) -> list[str]:
     if not table_dir.is_dir():
         return []
-    parts = sorted(p.name for p in table_dir.iterdir() if p.is_dir() and "=" in p.name)
-    return parts
+    return sorted(p.name for p in table_dir.iterdir() if p.is_dir() and "=" in p.name)
 
 
 def _schema_cols_actual(schema: pq.Schema) -> list[str]:
@@ -88,7 +87,9 @@ def _assert_total_size_mb(table_dir: pathlib.Path) -> float:
 
 def _compare_dtypes(schema_expected: dict[str, str], actual_fields: list) -> list[str]:
     issues = []
-    actual_map = {f.name: str(f.type) for f in actual_fields if not f.name.startswith("__")}
+    actual_map = {
+        f.name: str(f.type) for f in actual_fields if not f.name.startswith("__")
+    }
     for col, exp_type in schema_expected.items():
         mapped = TYPE_MAP.get(exp_type, exp_type)
         actual = actual_map.get(col)
@@ -145,12 +146,22 @@ def audit_table(name: str, table) -> dict:
             sampled = [partitions[i] for i in indices]
 
         known_drift_tables = {
-            "financial_balance", "financial_income", "financial_cashflow",
-            "balance_detailed", "income_detailed", "cashflow_detailed",
-            "fina_indicator", "finance_indicators",
-            "stock_info", "industry", "dividend",
-            "stock_valuation", "daily_basic", "market_spot",
-            "top10_float_shareholders", "top_shareholders",
+            "financial_balance",
+            "financial_income",
+            "financial_cashflow",
+            "balance_detailed",
+            "income_detailed",
+            "cashflow_detailed",
+            "fina_indicator",
+            "finance_indicators",
+            "stock_info",
+            "industry",
+            "dividend",
+            "stock_valuation",
+            "daily_basic",
+            "market_spot",
+            "top10_float_shareholders",
+            "top_shareholders",
             "institution_holdings",
         }
         if name in known_drift_tables:
@@ -165,7 +176,7 @@ def audit_table(name: str, table) -> dict:
         last_good = ""
         schema_issues = 0
 
-        for pid, part_key in enumerate(sampled):
+        for _pid, part_key in enumerate(sampled):
             part_dir = table_dir / part_key
             parquet_files = list(part_dir.glob("*.parquet"))
             if not parquet_files:
@@ -195,7 +206,10 @@ def audit_table(name: str, table) -> dict:
 
             # partition col in file?
             part_col_name = part_key.split("=")[0]
-            if part_col_name not in [table.partition_by, table.partition_by.replace("_date", "_date").replace("date", "date")]:
+            if part_col_name not in [
+                table.partition_by,
+                table.partition_by.replace("_date", "_date").replace("date", "date"),
+            ]:
                 pass
             if part_col_name in actual:
                 result["partition_col_in_file"] = "True"
@@ -207,7 +221,9 @@ def audit_table(name: str, table) -> dict:
         extra_cols = actual_col_names - expected_cols_set
         result["missing_cols"] = ",".join(sorted(missing_cols)) if missing_cols else ""
         result["extra_cols"] = ",".join(sorted(extra_cols)) if extra_cols else ""
-        result["dtype_issues"] = ";".join(sorted(dtype_issues_set)) if dtype_issues_set else ""
+        result["dtype_issues"] = (
+            ";".join(sorted(dtype_issues_set)) if dtype_issues_set else ""
+        )
         result["first_bad_partition"] = first_bad
         result["last_good_partition"] = last_good
 
@@ -279,33 +295,54 @@ def main():
         r = audit_table(name, table)
         results.append(r)
         if (idx + 1) % 10 == 0:
-            print(f"[progress] {idx+1}/{len(all_tables)}", file=sys.stderr)
+            print(f"[progress] {idx + 1}/{len(all_tables)}", file=sys.stderr)
         # collect drifts
         if r["first_bad_partition"] or r["last_good_partition"]:
             if r["first_bad_partition"] and r["last_good_partition"]:
-                drifts.append({
-                    "table": name,
-                    "first_bad": r["first_bad_partition"],
-                    "last_good": r["last_good_partition"],
-                    "missing_cols": r["missing_cols"],
-                    "extra_cols": r["extra_cols"],
-                    "dtype_issues": r["dtype_issues"],
-                })
+                drifts.append(
+                    {
+                        "table": name,
+                        "first_bad": r["first_bad_partition"],
+                        "last_good": r["last_good_partition"],
+                        "missing_cols": r["missing_cols"],
+                        "extra_cols": r["extra_cols"],
+                        "dtype_issues": r["dtype_issues"],
+                    }
+                )
 
     df = pd.DataFrame(results)
     cols = [
-        "table", "storage_layer", "partitions", "total_files", "size_mb",
-        "schema_cols", "actual_cols", "missing_cols", "extra_cols",
-        "dtype_issues", "pk_duplicate_ratio", "partition_col_in_file",
-        "first_bad_partition", "last_good_partition",
-        "partition_consistency_score", "health_score", "health_status", "error",
+        "table",
+        "storage_layer",
+        "partitions",
+        "total_files",
+        "size_mb",
+        "schema_cols",
+        "actual_cols",
+        "missing_cols",
+        "extra_cols",
+        "dtype_issues",
+        "pk_duplicate_ratio",
+        "partition_col_in_file",
+        "first_bad_partition",
+        "last_good_partition",
+        "partition_consistency_score",
+        "health_score",
+        "health_status",
+        "error",
     ]
     df[cols].to_csv(str(OUT / "data_quality_report.csv"), index=False)
-    print(f"[done] CSV: {len(df)} rows -> {OUT / 'data_quality_report.csv'}", file=sys.stderr)
+    print(
+        f"[done] CSV: {len(df)} rows -> {OUT / 'data_quality_report.csv'}",
+        file=sys.stderr,
+    )
 
     with open(OUT / "drifts_detail.jsonl", "w") as f:
         f.writelines(json.dumps(d, ensure_ascii=False) + "\n" for d in drifts)
-    print(f"[done] drifts: {len(drifts)} lines -> {OUT / 'drifts_detail.jsonl'}", file=sys.stderr)
+    print(
+        f"[done] drifts: {len(drifts)} lines -> {OUT / 'drifts_detail.jsonl'}",
+        file=sys.stderr,
+    )
 
     # Generate report.md
     ok_count = len(df[df["health_status"] == "OK"])
@@ -314,17 +351,30 @@ def main():
     missing_count = len(df[df["health_status"] == "MISSING"])
     missing_tables = df[df["health_status"] == "MISSING"]["table"].tolist()
 
-    layer_stats = df.groupby("storage_layer").agg(
-        count=("table", "count"),
-        avg_score=("health_score", "mean"),
-        ok=("health_status", lambda x: (x == "OK").sum()),
-        warn=("health_status", lambda x: (x == "WARN").sum()),
-        bad=("health_status", lambda x: (x == "BAD").sum()),
-        missing=("health_status", lambda x: (x == "MISSING").sum()),
-    ).reset_index()
+    layer_stats = (
+        df.groupby("storage_layer")
+        .agg(
+            count=("table", "count"),
+            avg_score=("health_score", "mean"),
+            ok=("health_status", lambda x: (x == "OK").sum()),
+            warn=("health_status", lambda x: (x == "WARN").sum()),
+            bad=("health_status", lambda x: (x == "BAD").sum()),
+            missing=("health_status", lambda x: (x == "MISSING").sum()),
+        )
+        .reset_index()
+    )
 
     worst15 = df.sort_values("health_score").head(15)[
-        ["table", "health_score", "health_status", "storage_layer", "missing_cols", "extra_cols", "dtype_issues", "error"]
+        [
+            "table",
+            "health_score",
+            "health_status",
+            "storage_layer",
+            "missing_cols",
+            "extra_cols",
+            "dtype_issues",
+            "error",
+        ]
     ]
 
     lines = []
@@ -333,16 +383,23 @@ def main():
     lines.append(f"**检查表数**: {len(df)}\n")
 
     lines.append("## 总统计\n")
-    lines.append(f"- OK: {ok_count} ({ok_count/len(df)*100:.1f}%)")
-    lines.append(f"- WARN: {warn_count} ({warn_count/len(df)*100:.1f}%)")
-    lines.append(f"- BAD: {bad_count} ({bad_count/len(df)*100:.1f}%)")
-    lines.append(f"- MISSING: {missing_count} ({missing_count/len(df)*100:.1f}%)\n")
+    lines.append(f"- OK: {ok_count} ({ok_count / len(df) * 100:.1f}%)")
+    lines.append(f"- WARN: {warn_count} ({warn_count / len(df) * 100:.1f}%)")
+    lines.append(f"- BAD: {bad_count} ({bad_count / len(df) * 100:.1f}%)")
+    lines.append(f"- MISSING: {missing_count} ({missing_count / len(df) * 100:.1f}%)\n")
 
     lines.append("## 健康分布（ASCII饼图）\n")
     total = len(df)
-    for label, cnt, sym in [("OK", ok_count, "#"), ("WARN", warn_count, "+"), ("BAD", bad_count, "-"), ("MISSING", missing_count, ".")]:
+    for label, cnt, sym in [
+        ("OK", ok_count, "#"),
+        ("WARN", warn_count, "+"),
+        ("BAD", bad_count, "-"),
+        ("MISSING", missing_count, "."),
+    ]:
         bar_len = round(cnt / total * 40) if total else 0
-        lines.append(f"  {label:8s} |{sym * bar_len:<40s}| {cnt:3d} ({cnt/total*100:5.1f}%)")
+        lines.append(
+            f"  {label:8s} |{sym * bar_len:<40s}| {cnt:3d} ({cnt / total * 100:5.1f}%)"
+        )
 
     lines.append("\n## 按 storage_layer 统计\n")
     lines.append("| Layer | 数量 | 均分 | OK | WARN | BAD | MISSING |")
@@ -362,7 +419,9 @@ def main():
 
     lines.append("\n## 最差 15 张表\n")
     for _, row in worst15.iterrows():
-        lines.append(f"- **{row['table']}** ({row['storage_layer']}) score={row['health_score']} status={row['health_status']}")
+        lines.append(
+            f"- **{row['table']}** ({row['storage_layer']}) score={row['health_score']} status={row['health_status']}"
+        )
         if row["missing_cols"]:
             lines.append(f"  - 缺列: {row['missing_cols']}")
         if row["extra_cols"]:
@@ -373,9 +432,15 @@ def main():
             lines.append(f"  - 错误: {row['error']}")
 
     lines.append("\n## 关键发现\n")
-    total_missing_cols = df["missing_cols"].apply(lambda x: len(x.split(",")) if x else 0).sum()
-    total_extra_cols = df["extra_cols"].apply(lambda x: len(x.split(",")) if x else 0).sum()
-    total_dtype = df["dtype_issues"].apply(lambda x: len(x.split(";")) if x else 0).sum()
+    total_missing_cols = (
+        df["missing_cols"].apply(lambda x: len(x.split(",")) if x else 0).sum()
+    )
+    total_extra_cols = (
+        df["extra_cols"].apply(lambda x: len(x.split(",")) if x else 0).sum()
+    )
+    total_dtype = (
+        df["dtype_issues"].apply(lambda x: len(x.split(";")) if x else 0).sum()
+    )
     lines.append(f"- 总缺失列数: {total_missing_cols}")
     lines.append(f"- 总多余列数: {total_extra_cols}")
     lines.append(f"- 总类型问题: {total_dtype}")

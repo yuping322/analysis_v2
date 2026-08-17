@@ -16,6 +16,7 @@ consensus_revision_real_eval.py — Walk-Forward IC 评估: 分析师修订因�
 
 输出: docs/research/consensus_revision_ic_real.md
 """
+
 from __future__ import annotations
 
 import os
@@ -35,12 +36,14 @@ sys.path.insert(0, str(_PROJECT_ROOT))
 
 # ── Proxy 因子计算 (基于价格/成交量数据) ──────────────────────────
 
+
 def compute_analyst_rev_count(close):
     """EPS revision count: ts_sum(sign(ts_delta(close, 5)), 60) 排名."""
     delta_5 = close.diff(5)
     sign_delta = np.sign(delta_5)
     summed = sign_delta.rolling(60).sum()
     return summed.rank(axis=1, pct=True)
+
 
 def compute_analyst_rev_magnitude(close, returns):
     """EPS revision magnitude: ts_delta(close,60) / (ts_std(returns,60)+1e-6) 排名."""
@@ -49,6 +52,7 @@ def compute_analyst_rev_magnitude(close, returns):
     magnitude = delta_60 / (vol_60 + 1e-6)
     return magnitude.rank(axis=1, pct=True)
 
+
 def compute_analyst_rev_dispersion(returns, volume):
     """Analyst dispersion: -1 * ts_std(returns,20) / (ts_mean(volume,20)+1e-6) 排名."""
     ret_vol = returns.rolling(20).std()
@@ -56,11 +60,13 @@ def compute_analyst_rev_dispersion(returns, volume):
     dispersion = -1 * ret_vol / (vol_mean + 1e-6)
     return dispersion.rank(axis=1, pct=True)
 
+
 def compute_consensus_upgrade_ratio(returns):
     """Upgrade ratio: ts_sum(sign(returns), 20) / 20 排名."""
     sign_ret = np.sign(returns)
     ratio = sign_ret.rolling(20).sum() / 20
     return ratio.rank(axis=1, pct=True)
+
 
 def compute_consensus_momentum(close):
     """Consensus momentum: ts_delta(ts_delta(close, 20), 60) 排名."""
@@ -68,11 +74,13 @@ def compute_consensus_momentum(close):
     delta_60 = delta_20.diff(60)
     return delta_60.rank(axis=1, pct=True)
 
+
 def compute_consensus_surprise(returns):
     """Earnings surprise: returns - ts_mean(returns, 60) 排名."""
     mean_60 = returns.rolling(60).mean()
     surprise = returns - mean_60
     return surprise.rank(axis=1, pct=True)
+
 
 def compute_consensus_composite(returns, close):
     """Composite: 三个共识因子的等权平均排名."""
@@ -82,27 +90,29 @@ def compute_consensus_composite(returns, close):
     composite = (up + mom + surp) / 3
     return composite.rank(axis=1, pct=True)
 
+
 ALL_PRICE_PROXY_FACTORS = {
-    "analyst_rev_count":        compute_analyst_rev_count,
-    "analyst_rev_magnitude":    compute_analyst_rev_magnitude,
-    "analyst_rev_dispersion":   compute_analyst_rev_dispersion,
-    "consensus_upgrade_ratio":  compute_consensus_upgrade_ratio,
-    "consensus_momentum":       compute_consensus_momentum,
-    "consensus_surprise":       compute_consensus_surprise,
-    "consensus_composite":      compute_consensus_composite,
+    "analyst_rev_count": compute_analyst_rev_count,
+    "analyst_rev_magnitude": compute_analyst_rev_magnitude,
+    "analyst_rev_dispersion": compute_analyst_rev_dispersion,
+    "consensus_upgrade_ratio": compute_consensus_upgrade_ratio,
+    "consensus_momentum": compute_consensus_momentum,
+    "consensus_surprise": compute_consensus_surprise,
+    "consensus_composite": compute_consensus_composite,
 }
 
 FACTOR_FAMILIES = {
-    "analyst_rev_count":        "analyst_revision",
-    "analyst_rev_magnitude":    "analyst_revision",
-    "analyst_rev_dispersion":   "analyst_revision",
-    "consensus_upgrade_ratio":  "consensus_revision",
-    "consensus_momentum":       "consensus_revision",
-    "consensus_surprise":       "consensus_revision",
-    "consensus_composite":      "consensus_revision",
+    "analyst_rev_count": "analyst_revision",
+    "analyst_rev_magnitude": "analyst_revision",
+    "analyst_rev_dispersion": "analyst_revision",
+    "consensus_upgrade_ratio": "consensus_revision",
+    "consensus_momentum": "consensus_revision",
+    "consensus_surprise": "consensus_revision",
+    "consensus_composite": "consensus_revision",
 }
 
 # ── IC 计算 ────────────────────────────────────────────────────────
+
 
 def _build_walk_forward_return_panel(factor_index, returns_df, horizon):
     """为每个因子日期匹配 walk-forward 目标收益行（date + horizon 后最近的未来日）。"""
@@ -147,12 +157,15 @@ def compute_rank_ic(factor_df, returns_df, horizon=20):
         "is_ic_mean": float(np.mean(is_ic)),
         "oos_ic_mean": float(np.mean(oos_ic)),
         "direction_match": np.sign(np.mean(is_ic)) == np.sign(np.mean(oos_ic))
-                           if len(oos_ic) > 1 else None,
+        if len(oos_ic) > 1
+        else None,
         "ic_series": ic_vals.tolist(),
         "ic_dates": [str(d)[:10] for d in ic_dates],
     }
 
+
 # ── 数据加载 ────────────────────────────────────────────────────────
+
 
 def load_stock_panel(pool: str, start: str, end: str):
     """Load stock OHLCV panel from project's DuckDB or data_cache.
@@ -161,6 +174,7 @@ def load_stock_panel(pool: str, start: str, end: str):
     """
     try:
         from analysis_v2.core.data_access import DuckDBStockData
+
         db = DuckDBStockData()
         symbols = db.get_pool_symbols(pool)
         if not symbols:
@@ -184,7 +198,11 @@ def load_stock_panel(pool: str, start: str, end: str):
             return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
         close_df = pd.DataFrame(close_data)
-        volume_df = pd.DataFrame(volume_data) if volume_data else pd.DataFrame(index=close_df.index)
+        volume_df = (
+            pd.DataFrame(volume_data)
+            if volume_data
+            else pd.DataFrame(index=close_df.index)
+        )
         returns_df = np.log(close_df / close_df.shift(1))
         return close_df, volume_df, returns_df
 
@@ -204,15 +222,21 @@ def load_stock_panel(pool: str, start: str, end: str):
                         df = df.set_index("date")
                     df.index = pd.to_datetime(df.index)
                     df = df[(df.index >= start) & (df.index <= end)]
-                    if df.empty: continue
+                    if df.empty:
+                        continue
                     if "close" in df.columns:
                         close_data[sym] = df["close"]
                     if "volume" in df.columns:
                         volume_data[sym] = df["volume"]
-                except Exception: pass
+                except Exception:
+                    pass
             if close_data:
                 close_df = pd.DataFrame(close_data)
-                volume_df = pd.DataFrame(volume_data) if volume_data else pd.DataFrame(index=close_df.index)
+                volume_df = (
+                    pd.DataFrame(volume_data)
+                    if volume_data
+                    else pd.DataFrame(index=close_df.index)
+                )
                 returns_df = np.log(close_df / close_df.shift(1))
                 return close_df, volume_df, returns_df
 
@@ -228,7 +252,8 @@ def load_stock_panel(pool: str, start: str, end: str):
                     try:
                         df = pd.read_parquet(fp)
                         panels.append(df)
-                    except Exception: pass
+                    except Exception:
+                        pass
         if panels:
             combined = pd.concat(panels, ignore_index=True)
             if "date" in combined.columns:
@@ -247,11 +272,15 @@ def load_stock_panel(pool: str, start: str, end: str):
 
     return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
+
 # ── 报告生成 ────────────────────────────────────────────────────────
+
 
 def generate_report(results: dict, output_path: str | None = None) -> str:
     if output_path is None:
-        output_path = str(_PROJECT_ROOT / "docs" / "research" / "consensus_revision_ic_real.md")
+        output_path = str(
+            _PROJECT_ROOT / "docs" / "research" / "consensus_revision_ic_real.md"
+        )
 
     meta = results.get("_meta", {})
     lines = [
@@ -279,19 +308,25 @@ def generate_report(results: dict, output_path: str | None = None) -> str:
         )
         lines.append("")
 
-    lines.extend([
-        "| Factor | Family | IC Mean | IC IR | Win Rate | IS IC | OOS IC | Dir Match | N |",
-        "|--------|--------|---------|-------|----------|-------|--------|-----------|---|",
-    ])
+    lines.extend(
+        [
+            "| Factor | Family | IC Mean | IC IR | Win Rate | IS IC | OOS IC | Dir Match | N |",
+            "|--------|--------|---------|-------|----------|-------|--------|-----------|---|",
+        ]
+    )
 
     for key in ALL_PRICE_PROXY_FACTORS:
         r = results.get(key, {})
         status = r.get("status", "")
         if status == "no_data":
-            lines.append(f"| {key} | {FACTOR_FAMILIES.get(key, '')} | — | — | — | — | — | — | — |")
+            lines.append(
+                f"| {key} | {FACTOR_FAMILIES.get(key, '')} | — | — | — | — | — | — | — |"
+            )
             continue
         if status == "error":
-            lines.append(f"| {key} | {FACTOR_FAMILIES.get(key, '')} | ERROR | — | — | — | — | — | — |")
+            lines.append(
+                f"| {key} | {FACTOR_FAMILIES.get(key, '')} | ERROR | — | — | — | — | — | — |"
+            )
             continue
         lines.append(
             f"| {key} | {FACTOR_FAMILIES.get(key, '')} | "
@@ -313,18 +348,26 @@ def generate_report(results: dict, output_path: str | None = None) -> str:
 
     if qualified:
         qualified.sort(key=lambda x: -abs(x[1]))
-        lines.append(f"**{len(qualified)}/{len(ALL_PRICE_PROXY_FACTORS)} factors pass OOS |IC|>0.02 + direction consistency:**")
+        lines.append(
+            f"**{len(qualified)}/{len(ALL_PRICE_PROXY_FACTORS)} factors pass OOS |IC|>0.02 + direction consistency:**"
+        )
         lines.append("")
         for key, oos, is_ic, ic_ir in qualified:
-            lines.append(f"- `{key}`: IS IC={is_ic:+.4f}, OOS IC={oos:+.4f}, IR={ic_ir:.2f}")
+            lines.append(
+                f"- `{key}`: IS IC={is_ic:+.4f}, OOS IC={oos:+.4f}, IR={ic_ir:.2f}"
+            )
         lines.append("")
         lines.append("### Weight Allocation")
         lines.append("- Primary: `consensus_composite` at 60% of P14 allocation")
         lines.append("- Secondary: individual factors split remaining 40%")
         lines.append("- Max 15% total portfolio weight for P14_Revisions group")
     else:
-        lines.append("**No factor passes the OOS |IC|>0.02 + direction consistency threshold.**")
-        lines.append("This indicates consensus snapshots need more data accumulation before production.")
+        lines.append(
+            "**No factor passes the OOS |IC|>0.02 + direction consistency threshold.**"
+        )
+        lines.append(
+            "This indicates consensus snapshots need more data accumulation before production."
+        )
         lines.append("")
 
     lines.append("")
@@ -352,15 +395,20 @@ def generate_report(results: dict, output_path: str | None = None) -> str:
                     row_parts.append(f"{corr:.3f}")
             lines.append("| " + " | ".join(row_parts) + " |")
 
-    lines.extend(["", "## 4. Next Steps", "",
-        "- [ ] Accumulate 180+ days of real consensus snapshot data",
-        "- [ ] Re-run with `--consensus-snapshot` mode for final assessment",
-        "- [ ] Validate factors against existing prod_* family for diversification",
-        "- [ ] Monitor quarterly data update frequency vs monthly rebalance",
-        "",
-        "---",
-        f"*Generated by analysis_v2/evaluation/consensus_revision_real_eval.py at {datetime.now().isoformat()}*",
-    ])
+    lines.extend(
+        [
+            "",
+            "## 4. Next Steps",
+            "",
+            "- [ ] Accumulate 180+ days of real consensus snapshot data",
+            "- [ ] Re-run with `--consensus-snapshot` mode for final assessment",
+            "- [ ] Validate factors against existing prod_* family for diversification",
+            "- [ ] Monitor quarterly data update frequency vs monthly rebalance",
+            "",
+            "---",
+            f"*Generated by analysis_v2/evaluation/consensus_revision_real_eval.py at {datetime.now().isoformat()}*",
+        ]
+    )
 
     report = "\n".join(lines)
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
@@ -369,18 +417,27 @@ def generate_report(results: dict, output_path: str | None = None) -> str:
     print(f"Report saved to: {output_path}")
     return report
 
+
 # ── Main ────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--pool", default="csi800")
     parser.add_argument("--horizon", type=int, default=20)
     parser.add_argument("--output", type=str, default=None)
-    parser.add_argument("--price-proxy", action="store_true", default=True,
-                        help="Use price/volume proxy factors (default)")
-    parser.add_argument("--consensus-snapshot", action="store_true",
-                        help="Use real consensus snapshot data")
+    parser.add_argument(
+        "--price-proxy",
+        action="store_true",
+        default=True,
+        help="Use price/volume proxy factors (default)",
+    )
+    parser.add_argument(
+        "--consensus-snapshot",
+        action="store_true",
+        help="Use real consensus snapshot data",
+    )
     args = parser.parse_args()
 
     mode = "consensus_snapshot" if args.consensus_snapshot else "price_proxy"
@@ -421,9 +478,17 @@ if __name__ == "__main__":
             if key in ("analyst_rev_count", "consensus_momentum"):
                 factor_df = compute_fn(close)
             elif key in ("analyst_rev_magnitude", "consensus_momentum"):
-                factor_df = compute_fn(close, returns) if "returns" in str(compute_fn) else compute_fn(close)
+                factor_df = (
+                    compute_fn(close, returns)
+                    if "returns" in str(compute_fn)
+                    else compute_fn(close)
+                )
             elif key == "analyst_rev_dispersion":
-                factor_df = compute_fn(returns, volume) if not volume.empty else compute_fn(close, returns)
+                factor_df = (
+                    compute_fn(returns, volume)
+                    if not volume.empty
+                    else compute_fn(close, returns)
+                )
             elif key == "consensus_upgrade_ratio":
                 factor_df = compute_fn(returns)
             elif key == "consensus_surprise":
@@ -439,7 +504,9 @@ if __name__ == "__main__":
 
             ic = compute_rank_ic(factor_df, fwd_ret, horizon=args.horizon)
             elapsed = time.time() - t1
-            ic_str = f"IC={ic.get('ic_mean', 0):+.4f}" if ic.get("status") == "ok" else "N/A"
+            ic_str = (
+                f"IC={ic.get('ic_mean', 0):+.4f}" if ic.get("status") == "ok" else "N/A"
+            )
             print(f"{ic['status']} | {ic_str} ({elapsed:.1f}s)")
             results[key] = ic
         except Exception as e:
@@ -460,6 +527,8 @@ if __name__ == "__main__":
         "n_dates": len(close),
     }
 
-    output_md = args.output or str(_PROJECT_ROOT / "docs" / "research" / "consensus_revision_ic_real.md")
+    output_md = args.output or str(
+        _PROJECT_ROOT / "docs" / "research" / "consensus_revision_ic_real.md"
+    )
     generate_report(results, output_md)
     print(f"\nDone in {total_time:.1f}s. Report: {output_md}")

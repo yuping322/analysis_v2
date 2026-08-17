@@ -71,13 +71,23 @@ def test_ts_index_daily_renames_real_columns():
         }
     )
     pro = _FakePro(index_daily=raw)
-    out = TS_FETCHERS["index_daily"](None, pro, "2026-07-01", "2026-07-31", ["000001.SH"], None)
+    out = TS_FETCHERS["index_daily"](
+        None, pro, "2026-07-01", "2026-07-31", ["000001.SH"], None
+    )
     assert out.loc[0, "index_code"] == "000001.SH"
     assert out.loc[0, "date"] == "2026-07-31"
     assert out.loc[0, "volume"] == 597529427.0
     assert out.loc[0, "_source"] == "tushare"
     assert list(out.columns) == [
-        "index_code", "date", "open", "high", "low", "close", "volume", "amount", "_source",
+        "index_code",
+        "date",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount",
+        "_source",
     ]
 
 
@@ -97,7 +107,9 @@ def _index_weight_raw() -> pd.DataFrame:
 
 def test_ts_index_components_drops_weight_column():
     pro = _FakePro(index_weight=_index_weight_raw())
-    out = TS_FETCHERS["index_components"](None, pro, "2026-07-31", "2026-07-31", ["399300.SZ"], None)
+    out = TS_FETCHERS["index_components"](
+        None, pro, "2026-07-31", "2026-07-31", ["399300.SZ"], None
+    )
     assert list(out.columns) == ["index_code", "date", "symbol", "_source"]
     assert set(out["symbol"]) == {"300750.SZ", "600519.SH"}
     assert out.loc[0, "date"] == "2026-07-31"
@@ -106,7 +118,9 @@ def test_ts_index_components_drops_weight_column():
 def test_ts_index_weight_keeps_weight_as_percentage_points():
     """真实验证：weight 是百分数点（如 4.012 = 4.012%），不做换算。"""
     pro = _FakePro(index_weight=_index_weight_raw())
-    out = TS_FETCHERS["index_weight"](None, pro, "2026-07-31", "2026-07-31", ["399300.SZ"], None)
+    out = TS_FETCHERS["index_weight"](
+        None, pro, "2026-07-31", "2026-07-31", ["399300.SZ"], None
+    )
     assert out.loc[out["symbol"] == "300750.SZ", "weight"].iloc[0] == 4.012
 
 
@@ -127,7 +141,9 @@ def test_ts_index_minute_splits_date_and_time():
         }
     )
     pro = _FakePro(stk_mins=raw)
-    out = TS_FETCHERS["index_minute"](None, pro, "2026-07-31", "2026-07-31", ["000001.SH"], None)
+    out = TS_FETCHERS["index_minute"](
+        None, pro, "2026-07-31", "2026-07-31", ["000001.SH"], None
+    )
     assert out.loc[0, "index_code"] == "000001.SH"
     assert out.loc[0, "date"] == "2026-07-31"
     assert out.loc[0, "time"] == "09:35:00"
@@ -153,7 +169,9 @@ def test_ts_index_monthly_and_weekly_rename_shared_columns():
     )
     pro = _FakePro(index_monthly=raw, index_weekly=raw)
     for table in ("index_monthly", "index_weekly"):
-        out = TS_FETCHERS[table](None, pro, "2026-07-01", "2026-07-31", ["000001.SH"], None)
+        out = TS_FETCHERS[table](
+            None, pro, "2026-07-01", "2026-07-31", ["000001.SH"], None
+        )
         assert out.loc[0, "index_code"] == "000001.SH"
         assert out.loc[0, "date"] == "2026-07-31"
         assert out.loc[0, "_source"] == "tushare"
@@ -190,7 +208,7 @@ def test_ts_index_spot_keeps_only_latest_date_per_index():
 
 
 def test_ts_industry_uses_index_member_all_when_available():
-    """真实验证过的列名：l1_code/l1_name/l2_code/l2_name/l3_code/l3_name/... """
+    """真实验证过的列名：l1_code/l1_name/l2_code/l2_name/l3_code/l3_name/..."""
     memb = pd.DataFrame(
         {
             "l1_code": ["801780.SI"],
@@ -254,7 +272,9 @@ def test_ts_industry_daily_renames_and_drops_extra_columns():
         }
     )
     pro = _FakePro(sw_daily=raw)
-    out = TS_FETCHERS["industry_daily"](None, pro, "2026-07-01", "2026-07-31", None, None)
+    out = TS_FETCHERS["industry_daily"](
+        None, pro, "2026-07-01", "2026-07-31", None, None
+    )
     assert out.loc[0, "industry_code"] == "801780.SI"
     assert out.loc[0, "industry_name"] == "银行"
     assert out.loc[0, "change_pct"] == 0.5
@@ -280,7 +300,9 @@ def test_ak_index_daily_uses_sina_no_amount():
         )
 
     _install_fake_akshare(stock_zh_index_daily=_fake_stock_zh_index_daily)
-    out = AK_FETCHERS["index_daily"](None, "2026-07-31", "2026-08-03", ["000001.SH"], None)
+    out = AK_FETCHERS["index_daily"](
+        None, "2026-07-31", "2026-08-03", ["000001.SH"], None
+    )
     assert set(out["index_code"]) == {"000001.SH"}
     assert out["amount"].isna().all()
     assert out.loc[out["date"] == "2026-07-31", "close"].iloc[0] == 3832.3

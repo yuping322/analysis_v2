@@ -7,6 +7,7 @@ using HS300 RSRS as the cash/rotation gate.
 Period: 2020-01-01 ~ 2026-06-30.
 Output: data_cache/temp/reports/r2_rsrs/report.md
 """
+
 from __future__ import annotations
 
 import json
@@ -26,11 +27,11 @@ ADJ_BASE = Path("data_cache/market_data/daily/adj_factor")
 PERIOD_START = "2020-01-01"
 PERIOD_END = "2026-06-30"
 
-RSRS_N = 18           # regression window (阻力支撑回归窗口)
-RSRS_M = 600          # z-score lookback (修正标准分回看)
+RSRS_N = 18  # regression window (阻力支撑回归窗口)
+RSRS_M = 600  # z-score lookback (修正标准分回看)
 BUY_THRESH = 0.7
 SELL_THRESH = -0.7
-FWD_DAYS = 5          # forward return horizon for hit-rate test
+FWD_DAYS = 5  # forward return horizon for hit-rate test
 MIN_DAYS_FOR_RSRS = RSRS_M + RSRS_N + 60  # need M+N+zscore cushion
 
 REPORT_DIR = Path("data_cache/temp/reports/r2_rsrs")
@@ -83,7 +84,9 @@ def _rolling_polyfit_r2(high: np.ndarray, low: np.ndarray, n: int) -> np.ndarray
     return slope * r2  # β * R²
 
 
-def rsrs_score_series(high: np.ndarray, low: np.ndarray, n: int = RSRS_N, m: int = RSRS_M) -> np.ndarray:
+def rsrs_score_series(
+    high: np.ndarray, low: np.ndarray, n: int = RSRS_N, m: int = RSRS_M
+) -> np.ndarray:
     """RSRS modified standard score series aligned to the LAST m-... bars.
 
     Returns z-score of (slope * R²) at each bar beyond warmup (n+m-1).
@@ -100,7 +103,7 @@ def rsrs_score_series(high: np.ndarray, low: np.ndarray, n: int = RSRS_N, m: int
     z = (s - mean) / std
     # Re-align to original length: first n-1 positions were warmup
     full = np.full(len(high), np.nan)
-    full[n - 1:] = z.values
+    full[n - 1 :] = z.values
     return full
 
 
@@ -116,8 +119,11 @@ def load_etf_panel() -> pd.DataFrame:
     [open, high, low, close, volume, amount].
     """
     print("[1/4] Loading ETF data ...", flush=True)
-    dates = [d for d in _read_partition_dates(ETF_BASE)
-             if PERIOD_START <= d.split("=", 1)[1] <= PERIOD_END]
+    dates = [
+        d
+        for d in _read_partition_dates(ETF_BASE)
+        if PERIOD_START <= d.split("=", 1)[1] <= PERIOD_END
+    ]
     print(f"    dates in window: {len(dates)}", flush=True)
 
     parts = []
@@ -125,19 +131,27 @@ def load_etf_panel() -> pd.DataFrame:
         f = ETF_BASE / d / "data.parquet"
         if not f.exists():
             continue
-        df = pd.read_parquet(f, columns=["etf_code", "open", "high", "low", "close", "volume", "amount"])
+        df = pd.read_parquet(
+            f, columns=["etf_code", "open", "high", "low", "close", "volume", "amount"]
+        )
         actual_date = pd.to_datetime(d.split("=", 1)[1])
         df["date"] = actual_date
         parts.append(df)
     if not parts:
-        raise RuntimeError("No ETF data found in window")
+        msg = "No ETF data found in window"
+        raise RuntimeError(msg)
     long_df = pd.concat(parts, ignore_index=True)
     long_df = long_df.dropna(subset=["high", "low"])
-    print(f"    rows: {len(long_df):,}, unique ETFs: {long_df['etf_code'].nunique()}", flush=True)
+    print(
+        f"    rows: {len(long_df):,}, unique ETFs: {long_df['etf_code'].nunique()}",
+        flush=True,
+    )
     return long_df
 
 
-def load_index_panel(codes: list[str], start: str | None = None, end: str | None = None) -> dict:
+def load_index_panel(
+    codes: list[str], start: str | None = None, end: str | None = None
+) -> dict:
     """Load index daily data for given codes; returns dict[code -> DataFrame indexed by date].
 
     Uses the parquet partition dir date (date=YYYY-MM-DD) as the canonical date
@@ -159,16 +173,21 @@ def load_index_panel(codes: list[str], start: str | None = None, end: str | None
         f = IDX_BASE / d / "data.parquet"
         if not f.exists():
             continue
-        df = pd.read_parquet(f, columns=["index_code", "open", "high", "low", "close", "volume"])
+        df = pd.read_parquet(
+            f, columns=["index_code", "open", "high", "low", "close", "volume"]
+        )
         df["date"] = pd.to_datetime(actual)
         parts.append(df)
     if not parts:
-        raise RuntimeError("No index data")
+        msg = "No index data"
+        raise RuntimeError(msg)
     long_df = pd.concat(parts, ignore_index=True)
     long_df = long_df[long_df["index_code"].isin(codes)]
     out = {}
     for code in codes:
-        sub = long_df[long_df["index_code"] == code].sort_values("date").set_index("date")
+        sub = (
+            long_df[long_df["index_code"] == code].sort_values("date").set_index("date")
+        )
         sub = sub[~sub.index.duplicated(keep="last")]
         out[code] = sub
         print(f"    {code}: {len(sub)} bars", flush=True)
@@ -245,7 +264,7 @@ def classify_etf(code: str) -> str:
     """Coarse classification by ticker prefix."""
     n = code.split(".", maxsplit=1)[0]
     if n.startswith("51"):
-        return "broad_index"     # 510050/510300/510500, 511xxx (bond), 512xxx (sector), 513xxx (intl)
+        return "broad_index"  # 510050/510300/510500, 511xxx (bond), 512xxx (sector), 513xxx (intl)
     if n.startswith("512"):
         return "sector"
     if n.startswith("513"):
@@ -260,7 +279,12 @@ def classify_etf(code: str) -> str:
         return "star50_sub"
     if n.startswith("520"):
         return "broad_index_v2"
-    if n.startswith("560") or n.startswith("561") or n.startswith("562") or n.startswith("563"):
+    if (
+        n.startswith("560")
+        or n.startswith("561")
+        or n.startswith("562")
+        or n.startswith("563")
+    ):
         return "sector"
     if n.startswith("159"):
         return "sz_spot_etf"
@@ -278,7 +302,9 @@ def main():
     t0 = time.time()
     long_df = load_etf_panel()
     # Filter to period
-    long_df = long_df[(long_df["date"] >= PERIOD_START) & (long_df["date"] <= PERIOD_END)]
+    long_df = long_df[
+        (long_df["date"] >= PERIOD_START) & (long_df["date"] <= PERIOD_END)
+    ]
     print(f"    rows in period: {len(long_df):,}", flush=True)
 
     # Per-ETF evaluation
@@ -300,14 +326,17 @@ def main():
         if i % 100 == 0:
             print(f"    {i}/{len(etf_codes)} done, skipped {skipped}", flush=True)
 
-    print(f"    total evaluated: {len(results)}, skipped (insufficient history): {skipped}", flush=True)
+    print(
+        f"    total evaluated: {len(results)}, skipped (insufficient history): {skipped}",
+        flush=True,
+    )
 
     # Aggregate stats
     print("[4/4] Aggregating + backtest ...", flush=True)
     agg = build_aggregate(results)
     bt = backtest_hs300_gated(long_df)
     write_report(results, agg, bt, t0)
-    print(f"Done in {time.time()-t0:.1f}s. Report -> {REPORT_PATH}", flush=True)
+    print(f"Done in {time.time() - t0:.1f}s. Report -> {REPORT_PATH}", flush=True)
 
 
 def build_aggregate(results: dict) -> dict:
@@ -316,12 +345,36 @@ def build_aggregate(results: dict) -> dict:
         return {}
 
     n_total = len(rows)
-    n_buy_good = sum(1 for r in rows if r["buy_hit_rate"] is not None and r["n_buy"] >= 30 and r["buy_hit_rate"] > 0.5)
-    n_sell_good = sum(1 for r in rows if r["sell_hit_rate"] is not None and r["n_sell"] >= 30 and r["sell_hit_rate"] > 0.5)
-    n_either = sum(1 for r in rows if (
-        (r["buy_hit_rate"] is not None and r["n_buy"] >= 30 and r["buy_hit_rate"] > 0.5) or
-        (r["sell_hit_rate"] is not None and r["n_sell"] >= 30 and r["sell_hit_rate"] > 0.5)
-    ))
+    n_buy_good = sum(
+        1
+        for r in rows
+        if r["buy_hit_rate"] is not None
+        and r["n_buy"] >= 30
+        and r["buy_hit_rate"] > 0.5
+    )
+    n_sell_good = sum(
+        1
+        for r in rows
+        if r["sell_hit_rate"] is not None
+        and r["n_sell"] >= 30
+        and r["sell_hit_rate"] > 0.5
+    )
+    n_either = sum(
+        1
+        for r in rows
+        if (
+            (
+                r["buy_hit_rate"] is not None
+                and r["n_buy"] >= 30
+                and r["buy_hit_rate"] > 0.5
+            )
+            or (
+                r["sell_hit_rate"] is not None
+                and r["n_sell"] >= 30
+                and r["sell_hit_rate"] > 0.5
+            )
+        )
+    )
 
     # Per-class breakdown
     by_class = {}
@@ -332,8 +385,20 @@ def build_aggregate(results: dict) -> dict:
     for c, lst in by_class.items():
         class_stats[c] = {
             "n": len(lst),
-            "avg_buy_hit": _mean_safe([r["buy_hit_rate"] for r in lst if r["buy_hit_rate"] is not None and r["n_buy"] >= 30]),
-            "avg_sell_hit": _mean_safe([r["sell_hit_rate"] for r in lst if r["sell_hit_rate"] is not None and r["n_sell"] >= 30]),
+            "avg_buy_hit": _mean_safe(
+                [
+                    r["buy_hit_rate"]
+                    for r in lst
+                    if r["buy_hit_rate"] is not None and r["n_buy"] >= 30
+                ]
+            ),
+            "avg_sell_hit": _mean_safe(
+                [
+                    r["sell_hit_rate"]
+                    for r in lst
+                    if r["sell_hit_rate"] is not None and r["n_sell"] >= 30
+                ]
+            ),
             "avg_z_mean": _mean_safe([r["z_mean"] for r in lst]),
             "avg_pct_buy": _mean_safe([r["pct_gt_0_7"] for r in lst]),
             "avg_pct_sell": _mean_safe([r["pct_lt_neg_0_7"] for r in lst]),
@@ -347,8 +412,20 @@ def build_aggregate(results: dict) -> dict:
         "pct_buy_hitrate_50pct": n_buy_good / n_total,
         "pct_sell_hitrate_50pct": n_sell_good / n_total,
         "pct_either_hitrate_50pct": n_either / n_total,
-        "avg_buy_hit_all": _mean_safe([r["buy_hit_rate"] for r in rows if r["buy_hit_rate"] is not None and r["n_buy"] >= 30]),
-        "avg_sell_hit_all": _mean_safe([r["sell_hit_rate"] for r in rows if r["sell_hit_rate"] is not None and r["n_sell"] >= 30]),
+        "avg_buy_hit_all": _mean_safe(
+            [
+                r["buy_hit_rate"]
+                for r in rows
+                if r["buy_hit_rate"] is not None and r["n_buy"] >= 30
+            ]
+        ),
+        "avg_sell_hit_all": _mean_safe(
+            [
+                r["sell_hit_rate"]
+                for r in rows
+                if r["sell_hit_rate"] is not None and r["n_sell"] >= 30
+            ]
+        ),
         "by_class": class_stats,
     }
 
@@ -390,7 +467,9 @@ def backtest_hs300_gated(etf_long: pd.DataFrame):
     hs300_m = hs300["rsrs"].resample("ME").last().dropna()
 
     # Align
-    common_dates = monthly_close.index.intersection(mom.index).intersection(hs300_m.index)
+    common_dates = monthly_close.index.intersection(mom.index).intersection(
+        hs300_m.index
+    )
     common_dates = common_dates[common_dates >= pd.Timestamp("2020-06-01")]
     if len(common_dates) < 12:
         return {"error": "insufficient monthly data"}
@@ -427,19 +506,23 @@ def backtest_hs300_gated(etf_long: pd.DataFrame):
         strat_ret = weight * float(fwd_rets.mean())
 
         # Equal-weight benchmark: all tradable ETFs
-        fwd_all = (monthly_close.loc[next_month_end, tradable] / close_row.loc[tradable]) - 1
+        fwd_all = (
+            monthly_close.loc[next_month_end, tradable] / close_row.loc[tradable]
+        ) - 1
         bench_ret = float(fwd_all.mean()) if len(tradable) else 0.0
 
-        monthly_returns.append({
-            "month": str(month_end.date()),
-            "z": float(z_state),
-            "regime": position_label,
-            "weight": weight,
-            "n_tradable": len(tradable),
-            "top3": top3,
-            "strat_ret": strat_ret,
-            "bench_ret": bench_ret,
-        })
+        monthly_returns.append(
+            {
+                "month": str(month_end.date()),
+                "z": float(z_state),
+                "regime": position_label,
+                "weight": weight,
+                "n_tradable": len(tradable),
+                "top3": top3,
+                "strat_ret": strat_ret,
+                "bench_ret": bench_ret,
+            }
+        )
         history.append(month_end.date())
 
     if not monthly_returns:
@@ -460,7 +543,22 @@ def backtest_hs300_gated(etf_long: pd.DataFrame):
     n_full = int((df["regime"] == "FULL_ROTATION").sum())
     n_half = int((df["regime"] == "HALF").sum())
     n_cash = int((df["regime"] == "CASH").sum())
-    months = [(__import__('datetime').datetime(__import__('datetime').date.fromisoformat(m).year, __import__('datetime').date.fromisoformat(m).month, 1)).date().isoformat() for m in None] if False else []  # placeholder, never used
+    months = (
+        [
+            (
+                __import__("datetime").datetime(
+                    __import__("datetime").date.fromisoformat(m).year,
+                    __import__("datetime").date.fromisoformat(m).month,
+                    1,
+                )
+            )
+            .date()
+            .isoformat()
+            for m in None
+        ]
+        if False
+        else []
+    )  # placeholder, never used
 
     return {
         "n_months": len(df),
@@ -488,29 +586,47 @@ def write_report(results: dict, agg: dict, bt: dict, t0: float):
     lines = []
     lines.append("# R2_RSRS: RSRS Timing Signal Validation on ETF Universe\n")
     lines.append(f"**Period**: {PERIOD_START} → {PERIOD_END}")
-    lines.append(f"**RSRS params**: N={RSRS_N}, M={RSRS_M}, buy>={BUY_THRESH}, sell<={SELL_THRESH}")
-    lines.append(f"**Universe**: {agg.get('n_total', 0)} ETFs evaluated (insufficient-history skipped)")
+    lines.append(
+        f"**RSRS params**: N={RSRS_N}, M={RSRS_M}, buy>={BUY_THRESH}, sell<={SELL_THRESH}"
+    )
+    lines.append(
+        f"**Universe**: {agg.get('n_total', 0)} ETFs evaluated (insufficient-history skipped)"
+    )
     lines.append(f"**Generated**: {time.strftime('%Y-%m-%d %H:%M:%S')}")
     lines.append("")
 
     lines.append("## TL;DR")
     lines.append("")
-    lines.append(f"- **{agg.get('n_buy_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_buy_hitrate_50pct', 0):.1%}) have BUY signal hit-rate > 50% (n_buy ≥ 30)")
-    lines.append(f"- **{agg.get('n_sell_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_sell_hitrate_50pct', 0):.1%}) have SELL signal hit-rate > 50% (n_sell ≥ 30)")
-    lines.append(f"- **{agg.get('n_either_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_either_hitrate_50pct', 0):.1%}) have either side valid above 50%")
+    lines.append(
+        f"- **{agg.get('n_buy_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_buy_hitrate_50pct', 0):.1%}) have BUY signal hit-rate > 50% (n_buy ≥ 30)"
+    )
+    lines.append(
+        f"- **{agg.get('n_sell_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_sell_hitrate_50pct', 0):.1%}) have SELL signal hit-rate > 50% (n_sell ≥ 30)"
+    )
+    lines.append(
+        f"- **{agg.get('n_either_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_either_hitrate_50pct', 0):.1%}) have either side valid above 50%"
+    )
     if agg.get("avg_buy_hit_all") is not None:
-        lines.append(f"- Average BUY hit rate across all valid ETFs: **{agg['avg_buy_hit_all']:.1%}**")
+        lines.append(
+            f"- Average BUY hit rate across all valid ETFs: **{agg['avg_buy_hit_all']:.1%}**"
+        )
     if agg.get("avg_sell_hit_all") is not None:
-        lines.append(f"- Average SELL hit rate across all valid ETFs: **{agg['avg_sell_hit_all']:.1%}**")
+        lines.append(
+            f"- Average SELL hit rate across all valid ETFs: **{agg['avg_sell_hit_all']:.1%}**"
+        )
     lines.append("")
 
     lines.append("## Verdict")
     lines.append("")
     if (agg.get("pct_either_hitrate_50pct", 0) or 0) < 0.5:
-        lines.append("**RSRS does NOT transfer well to individual ETFs.** The signal was designed for indices; on a single ETF, "
-                     "the high/low regression is noisier and the threshold of 0.7 is hit far too rarely to produce enough samples.")
+        lines.append(
+            "**RSRS does NOT transfer well to individual ETFs.** The signal was designed for indices; on a single ETF, "
+            "the high/low regression is noisier and the threshold of 0.7 is hit far too rarely to produce enough samples."
+        )
     else:
-        lines.append("**RSRS shows partial transferability.** A meaningful share of ETFs pass the 50% hit-rate bar.")
+        lines.append(
+            "**RSRS shows partial transferability.** A meaningful share of ETFs pass the 50% hit-rate bar."
+        )
     lines.append("")
 
     # Aggregate table
@@ -530,7 +646,9 @@ def write_report(results: dict, agg: dict, bt: dict, t0: float):
     # Per-class comparison
     lines.append("## Performance by ETF Class")
     lines.append("")
-    lines.append("| Class | N | Avg BUY hit | Avg SELL hit | Avg z mean | Avg %buy>0.7 | Avg %sell<-0.7 |")
+    lines.append(
+        "| Class | N | Avg BUY hit | Avg SELL hit | Avg z mean | Avg %buy>0.7 | Avg %sell<-0.7 |"
+    )
     lines.append("|---|---:|---:|---:|---:|---:|---:|")
     for cls, st in sorted(agg.get("by_class", {}).items(), key=lambda x: -x[1]["n"]):
         bh = st["avg_buy_hit"]
@@ -538,27 +656,36 @@ def write_report(results: dict, agg: dict, bt: dict, t0: float):
         zm = st["avg_z_mean"]
         pb = st["avg_pct_buy"]
         ps = st["avg_pct_sell"]
-        lines.append(f"| {cls} | {st['n']} | "
-                     f"{bh:.1%} if bh is not None else 'n/a' | "
-                     f"{sh:.1%} if sh is not None else 'n/a' | "
-                     f"{zm:+.3f} if zm is not None else 'n/a' | "
-                     f"{pb:.2%} if pb is not None else 'n/a' | "
-                     f"{ps:.2%} if ps is not None else 'n/a' |")
+        lines.append(
+            f"| {cls} | {st['n']} | "
+            f"{bh:.1%} if bh is not None else 'n/a' | "
+            f"{sh:.1%} if sh is not None else 'n/a' | "
+            f"{zm:+.3f} if zm is not None else 'n/a' | "
+            f"{pb:.2%} if pb is not None else 'n/a' | "
+            f"{ps:.2%} if ps is not None else 'n/a' |"
+        )
     lines.append("")
 
     # Top/bottom ETF highlights
     lines.append("## Top-15 ETFs by BUY hit-rate (n_buy ≥ 30)")
     lines.append("")
-    lines.append("| ETF | Class | Bars | n_buy | BUY hit | n_sell | SELL hit | z mean |")
+    lines.append(
+        "| ETF | Class | Bars | n_buy | BUY hit | n_sell | SELL hit | z mean |"
+    )
     lines.append("|---|---|---:|---:|---:|---:|---:|---:|")
-    candidates = [(c, r) for c, r in results.items()
-                   if r["buy_hit_rate"] is not None and r["n_buy"] >= 30]
+    candidates = [
+        (c, r)
+        for c, r in results.items()
+        if r["buy_hit_rate"] is not None and r["n_buy"] >= 30
+    ]
     candidates.sort(key=lambda x: -x[1]["buy_hit_rate"])
     for code, r in candidates[:15]:
-        lines.append(f"| {code} | {r['class']} | {r['n_bars']} | {r['n_buy']} | "
-                     f"{r['buy_hit_rate']:.1%} | {r['n_sell']} | "
-                     f"{r['sell_hit_rate']:.1% if r['sell_hit_rate'] is not None else 'n/a'} | "
-                     f"{r['z_mean']:+.3f} |")
+        lines.append(
+            f"| {code} | {r['class']} | {r['n_bars']} | {r['n_buy']} | "
+            f"{r['buy_hit_rate']:.1%} | {r['n_sell']} | "
+            f"{r['sell_hit_rate']:.1% if r['sell_hit_rate'] is not None else 'n/a'} | "
+            f"{r['z_mean']:+.3f} |"
+        )
     lines.append("")
 
     # Worst 10
@@ -567,14 +694,20 @@ def write_report(results: dict, agg: dict, bt: dict, t0: float):
     lines.append("| ETF | Class | Bars | n_buy | BUY hit |")
     lines.append("|---|---|---:|---:|---:|")
     for code, r in candidates[-10:]:
-        lines.append(f"| {code} | {r['class']} | {r['n_bars']} | {r['n_buy']} | {r['buy_hit_rate']:.1%} |")
+        lines.append(
+            f"| {code} | {r['class']} | {r['n_bars']} | {r['n_buy']} | {r['buy_hit_rate']:.1%} |"
+        )
     lines.append("")
 
     # Full per-ETF table
     lines.append("## Per-ETF RSRS Statistics (Full Table)")
     lines.append("")
-    lines.append("| ETF | Class | First | Last | Bars | z mean | z std | %z>0.7 | %z<-0.7 | n_buy | n_sell | BUY hit | SELL hit | fwd_ret BUY | fwd_ret SELL | fwd_ret KEEP |")
-    lines.append("|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    lines.append(
+        "| ETF | Class | First | Last | Bars | z mean | z std | %z>0.7 | %z<-0.7 | n_buy | n_sell | BUY hit | SELL hit | fwd_ret BUY | fwd_ret SELL | fwd_ret KEEP |"
+    )
+    lines.append(
+        "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+    )
     for code in sorted(results.keys()):
         r = results[code]
         bh = f"{r['buy_hit_rate']:.1%}" if r["buy_hit_rate"] is not None else "-"
@@ -599,7 +732,9 @@ def write_report(results: dict, agg: dict, bt: dict, t0: float):
         lines.append("**Strategy logic**:")
         lines.append("- At each month-end, compute HS300 RSRS modified standard score")
         lines.append(f"- If z < {SELL_THRESH}: 100% cash that month")
-        lines.append(f"- If z > {BUY_THRESH}: 100% in top-3 ETFs by 21-day momentum (full rotation)")
+        lines.append(
+            f"- If z > {BUY_THRESH}: 100% in top-3 ETFs by 21-day momentum (full rotation)"
+        )
         lines.append("- Otherwise: 50% cash, 50% top-3 momentum")
         lines.append("")
         lines.append("### Strategy vs Benchmark")
@@ -610,15 +745,26 @@ def write_report(results: dict, agg: dict, bt: dict, t0: float):
         lines.append(f"| Months FULL | {bt['n_full']} | - |")
         lines.append(f"| Months HALF | {bt['n_half']} | - |")
         lines.append(f"| Months CASH | {bt['n_cash']} | - |")
-        lines.append(f"| Final NAV | {bt['final_strat_nav']:.4f} | {bt['final_bench_nav']:.4f} |")
-        lines.append(f"| Annualized return | {bt['strat_ann_return']:+.2%} | {bt['bench_ann_return']:+.2%} |")
-        lines.append(f"| Annualized vol | {bt['strat_ann_vol']:.2%} | {bt['bench_ann_vol']:.2%} |")
-        lines.append(f"| Sharpe | {bt['strat_sharpe']:.3f} | {bt['bench_sharpe']:.3f} |")
-        lines.append(f"| Max drawdown | {bt['strat_max_dd']:.2%} | {bt['bench_max_dd']:.2%} |")
+        lines.append(
+            f"| Final NAV | {bt['final_strat_nav']:.4f} | {bt['final_bench_nav']:.4f} |"
+        )
+        lines.append(
+            f"| Annualized return | {bt['strat_ann_return']:+.2%} | {bt['bench_ann_return']:+.2%} |"
+        )
+        lines.append(
+            f"| Annualized vol | {bt['strat_ann_vol']:.2%} | {bt['bench_ann_vol']:.2%} |"
+        )
+        lines.append(
+            f"| Sharpe | {bt['strat_sharpe']:.3f} | {bt['bench_sharpe']:.3f} |"
+        )
+        lines.append(
+            f"| Max drawdown | {bt['strat_max_dd']:.2%} | {bt['bench_max_dd']:.2%} |"
+        )
         lines.append(f"| Excess return (annualized) | {bt['excess_ann']:+.2%} | - |")
         lines.append("")
         verdict_bt = (
-            "RSRS gate **adds value** vs equal-weight." if bt["strat_sharpe"] > bt["bench_sharpe"] + 0.05
+            "RSRS gate **adds value** vs equal-weight."
+            if bt["strat_sharpe"] > bt["bench_sharpe"] + 0.05
             else "RSRS gate **underperforms** equal-weight."
         )
         lines.append(f"**Verdict**: {verdict_bt}")
@@ -631,48 +777,86 @@ def write_report(results: dict, agg: dict, bt: dict, t0: float):
         lines.append("|---|---|---:|---:|---|---:|---:|")
         for m in bt["monthly"][-12:]:
             top3_str = ", ".join(m["top3"])
-            lines.append(f"| {m['month']} | {m['regime']} | {m['z']:+.2f} | "
-                         f"{m['weight']:.1f} | {top3_str} | "
-                         f"{m['strat_ret']:+.2%} | {m['bench_ret']:+.2%} |")
+            lines.append(
+                f"| {m['month']} | {m['regime']} | {m['z']:+.2f} | "
+                f"{m['weight']:.1f} | {top3_str} | "
+                f"{m['strat_ret']:+.2%} | {m['bench_ret']:+.2%} |"
+            )
     lines.append("")
 
     # Methodology
     lines.append("## Methodology")
     lines.append("")
-    lines.append("1. **Data source**: `data_cache/market_data/daily/etf_hist/` per-date parquet.")
-    lines.append("2. **Universe**: every ETF with bars in the period. ETFs with < 600+N+60 bars are skipped for insufficient RSRS warmup.")
-    lines.append("3. **RSRS calculation**: For each bar `i`, run OLS over `high = α + β·low` on N=18 prior bars. β·R² is the regime-support score. Modified standard z = (β·R² − mean_M) / std_M using M=600-day lookback.")
-    lines.append("4. **Signal**: z > 0.7 → BUY next day; z < −0.7 → SELL next day; otherwise KEEP.")
+    lines.append(
+        "1. **Data source**: `data_cache/market_data/daily/etf_hist/` per-date parquet."
+    )
+    lines.append(
+        "2. **Universe**: every ETF with bars in the period. ETFs with < 600+N+60 bars are skipped for insufficient RSRS warmup."
+    )
+    lines.append(
+        "3. **RSRS calculation**: For each bar `i`, run OLS over `high = α + β·low` on N=18 prior bars. β·R² is the regime-support score. Modified standard z = (β·R² − mean_M) / std_M using M=600-day lookback."
+    )
+    lines.append(
+        "4. **Signal**: z > 0.7 → BUY next day; z < −0.7 → SELL next day; otherwise KEEP."
+    )
     lines.append("5. **Forward return**: log(close[t+5]/close[t]).")
     lines.append("6. **Hit rate**: BUY hit = P(forward>0 | BUY signal).")
-    lines.append("7. **Backtest**: month-end gate via HS300 RSRS, top-3 ETF by 21-day momentum, no transaction cost.")
+    lines.append(
+        "7. **Backtest**: month-end gate via HS300 RSRS, top-3 ETF by 21-day momentum, no transaction cost."
+    )
     lines.append("")
     lines.append(f"_Elapsed: {time.time() - t0:.1f}s_")
 
     REPORT_PATH.write_text("\n".join(lines), encoding="utf-8")
 
     # JSON output
-    RESULT_PATH.write_text(json.dumps({
-        "aggregate": agg,
-        "backtest": {k: v for k, v in bt.items() if k != "monthly"} | {"monthly_len": len(bt.get("monthly", []))},
-        "n_etfs": len(results),
-    }, indent=2, default=str), encoding="utf-8")
+    RESULT_PATH.write_text(
+        json.dumps(
+            {
+                "aggregate": agg,
+                "backtest": {k: v for k, v in bt.items() if k != "monthly"}
+                | {"monthly_len": len(bt.get("monthly", []))},
+                "n_etfs": len(results),
+            },
+            indent=2,
+            default=str,
+        ),
+        encoding="utf-8",
+    )
 
     # Manifest
-    MANIFEST_PATH.write_text(json.dumps({
-        "command": "scripts/research/r2_rsrs_etf_full.py",
-        "period": [PERIOD_START, PERIOD_END],
-        "rsrs_params": {"N": RSRS_N, "M": RSRS_M, "buy": BUY_THRESH, "sell": SELL_THRESH},
-        "elapsed_sec": time.time() - t0,
-        "git_sha": _git_sha(),
-        "exit_code": 0,
-    }, indent=2), encoding="utf-8")
+    MANIFEST_PATH.write_text(
+        json.dumps(
+            {
+                "command": "scripts/research/r2_rsrs_etf_full.py",
+                "period": [PERIOD_START, PERIOD_END],
+                "rsrs_params": {
+                    "N": RSRS_N,
+                    "M": RSRS_M,
+                    "buy": BUY_THRESH,
+                    "sell": SELL_THRESH,
+                },
+                "elapsed_sec": time.time() - t0,
+                "git_sha": _git_sha(),
+                "exit_code": 0,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
 
 
 def _git_sha():
     try:
         import subprocess
-        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=os.getcwd()).decode().strip()
+
+        return (
+            subprocess.check_output(
+                ["git", "rev-parse", "--short", "HEAD"], cwd=os.getcwd()
+            )
+            .decode()
+            .strip()
+        )
     except Exception:
         return "unknown"
 
@@ -680,9 +864,13 @@ def _git_sha():
 # Avoid stray f-string errors in older-style table rendering above.
 def _patched_class_table(agg):
     """Re-render the by-class table cleanly for safety."""
-    out = ["", "## Performance by ETF Class", "",
-           "| Class | N | Avg BUY hit | Avg SELL hit | Avg z mean | Avg %buy>0.7 | Avg %sell<-0.7 |",
-           "|---|---:|---:|---:|---:|---:|---:|"]
+    out = [
+        "",
+        "## Performance by ETF Class",
+        "",
+        "| Class | N | Avg BUY hit | Avg SELL hit | Avg z mean | Avg %buy>0.7 | Avg %sell<-0.7 |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
     for cls, st in sorted(agg.get("by_class", {}).items(), key=lambda x: -x[1]["n"]):
         bh = st["avg_buy_hit"]
         sh = st["avg_sell_hit"]
@@ -711,25 +899,39 @@ def write_report_v2(results, agg, bt, t0):
     ap("# R2_RSRS: RSRS Timing Signal Validation on ETF Universe")
     ap("")
     ap(f"**Period**: {PERIOD_START} → {PERIOD_END}")
-    ap(f"**RSRS params**: N={RSRS_N}, M={RSRS_M}, buy>={BUY_THRESH}, sell<={SELL_THRESH}")
+    ap(
+        f"**RSRS params**: N={RSRS_N}, M={RSRS_M}, buy>={BUY_THRESH}, sell<={SELL_THRESH}"
+    )
     ap(f"**Universe**: {agg.get('n_total', 0)} ETFs evaluated")
     ap(f"**Generated**: {time.strftime('%Y-%m-%d %H:%M:%S')}")
     ap("")
     ap("## TL;DR")
     ap("")
-    ap(f"- **{agg.get('n_buy_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_buy_hitrate_50pct', 0):.1%}) have BUY hit-rate > 50% (n_buy ≥ 30)")
-    ap(f"- **{agg.get('n_sell_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_sell_hitrate_50pct', 0):.1%}) have SELL hit-rate > 50% (n_sell ≥ 30)")
-    ap(f"- **{agg.get('n_either_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_either_hitrate_50pct', 0):.1%}) have either side valid above 50%")
+    ap(
+        f"- **{agg.get('n_buy_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_buy_hitrate_50pct', 0):.1%}) have BUY hit-rate > 50% (n_buy ≥ 30)"
+    )
+    ap(
+        f"- **{agg.get('n_sell_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_sell_hitrate_50pct', 0):.1%}) have SELL hit-rate > 50% (n_sell ≥ 30)"
+    )
+    ap(
+        f"- **{agg.get('n_either_hitrate_50pct', 0)} / {agg.get('n_total', 0)}** ETFs ({agg.get('pct_either_hitrate_50pct', 0):.1%}) have either side valid above 50%"
+    )
     if agg.get("avg_buy_hit_all") is not None:
-        ap(f"- Average BUY hit rate across all valid ETFs: **{agg['avg_buy_hit_all']:.1%}**")
+        ap(
+            f"- Average BUY hit rate across all valid ETFs: **{agg['avg_buy_hit_all']:.1%}**"
+        )
     if agg.get("avg_sell_hit_all") is not None:
-        ap(f"- Average SELL hit rate across all valid ETFs: **{agg['avg_sell_hit_all']:.1%}**")
+        ap(
+            f"- Average SELL hit rate across all valid ETFs: **{agg['avg_sell_hit_all']:.1%}**"
+        )
     ap("")
     ap("## Verdict")
     ap("")
     if (agg.get("pct_either_hitrate_50pct", 0) or 0) < 0.5:
-        ap("**RSRS does NOT transfer well to individual ETFs.** The signal was designed for indices; on a single ETF, "
-           "the high/low regression is noisier and the threshold of 0.7 is hit far too rarely to produce enough samples.")
+        ap(
+            "**RSRS does NOT transfer well to individual ETFs.** The signal was designed for indices; on a single ETF, "
+            "the high/low regression is noisier and the threshold of 0.7 is hit far too rarely to produce enough samples."
+        )
     else:
         ap("**RSRS shows partial transferability.**")
     ap("")
@@ -738,10 +940,17 @@ def write_report_v2(results, agg, bt, t0):
     ap("")
     ap("| Metric | Value |")
     ap("|---|---|")
-    for k in ("n_total", "n_buy_hitrate_50pct", "n_sell_hitrate_50pct",
-              "n_either_hitrate_50pct", "pct_buy_hitrate_50pct",
-              "pct_sell_hitrate_50pct", "pct_either_hitrate_50pct",
-              "avg_buy_hit_all", "avg_sell_hit_all"):
+    for k in (
+        "n_total",
+        "n_buy_hitrate_50pct",
+        "n_sell_hitrate_50pct",
+        "n_either_hitrate_50pct",
+        "pct_buy_hitrate_50pct",
+        "pct_sell_hitrate_50pct",
+        "pct_either_hitrate_50pct",
+        "avg_buy_hit_all",
+        "avg_sell_hit_all",
+    ):
         if k in agg:
             v = agg[k]
             if isinstance(v, float):
@@ -757,25 +966,34 @@ def write_report_v2(results, agg, bt, t0):
     ap("")
     ap("| ETF | Class | Bars | n_buy | BUY hit | n_sell | SELL hit | z mean |")
     ap("|---|---|---:|---:|---:|---:|---:|---:|")
-    candidates = [(c, r) for c, r in results.items()
-                   if r["buy_hit_rate"] is not None and r["n_buy"] >= 30]
+    candidates = [
+        (c, r)
+        for c, r in results.items()
+        if r["buy_hit_rate"] is not None and r["n_buy"] >= 30
+    ]
     candidates.sort(key=lambda x: -x[1]["buy_hit_rate"])
     for code, r in candidates[:15]:
         sh = f"{r['sell_hit_rate']:.1%}" if r["sell_hit_rate"] is not None else "-"
-        ap(f"| {code} | {r['class']} | {r['n_bars']} | {r['n_buy']} | "
-           f"{r['buy_hit_rate']:.1%} | {r['n_sell']} | {sh} | {r['z_mean']:+.3f} |")
+        ap(
+            f"| {code} | {r['class']} | {r['n_bars']} | {r['n_buy']} | "
+            f"{r['buy_hit_rate']:.1%} | {r['n_sell']} | {sh} | {r['z_mean']:+.3f} |"
+        )
     ap("")
     ap("## Bottom-10 ETFs by BUY hit-rate (n_buy ≥ 30)")
     ap("")
     ap("| ETF | Class | Bars | n_buy | BUY hit |")
     ap("|---|---|---:|---:|---:|")
     for code, r in candidates[-10:]:
-        ap(f"| {code} | {r['class']} | {r['n_bars']} | {r['n_buy']} | {r['buy_hit_rate']:.1%} |")
+        ap(
+            f"| {code} | {r['class']} | {r['n_bars']} | {r['n_buy']} | {r['buy_hit_rate']:.1%} |"
+        )
     ap("")
     # Full per-ETF
     ap("## Per-ETF RSRS Statistics (Full Table)")
     ap("")
-    ap("| ETF | Class | First | Last | Bars | z mean | z std | %z>0.7 | %z<-0.7 | n_buy | n_sell | BUY hit | SELL hit | fwd_ret BUY | fwd_ret SELL | fwd_ret KEEP |")
+    ap(
+        "| ETF | Class | First | Last | Bars | z mean | z std | %z>0.7 | %z<-0.7 | n_buy | n_sell | BUY hit | SELL hit | fwd_ret BUY | fwd_ret SELL | fwd_ret KEEP |"
+    )
     ap("|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for code in sorted(results.keys()):
         r = results[code]
@@ -784,10 +1002,12 @@ def write_report_v2(results, agg, bt, t0):
         fb = f"{r['fwd_return_buy']:+.4f}" if r["fwd_return_buy"] is not None else "-"
         fs = f"{r['fwd_return_sell']:+.4f}" if r["fwd_return_sell"] is not None else "-"
         fk = f"{r['fwd_return_keep']:+.4f}" if r["fwd_return_keep"] is not None else "-"
-        ap(f"| {code} | {r['class']} | {r['first_date']} | {r['last_date']} | "
-           f"{r['n_bars']} | {r['z_mean']:+.3f} | {r['z_std']:.3f} | "
-           f"{r['pct_gt_0_7']:.2%} | {r['pct_lt_neg_0_7']:.2%} | "
-           f"{r['n_buy']} | {r['n_sell']} | {bh} | {sh} | {fb} | {fs} | {fk} |")
+        ap(
+            f"| {code} | {r['class']} | {r['first_date']} | {r['last_date']} | "
+            f"{r['n_bars']} | {r['z_mean']:+.3f} | {r['z_std']:.3f} | "
+            f"{r['pct_gt_0_7']:.2%} | {r['pct_lt_neg_0_7']:.2%} | "
+            f"{r['n_buy']} | {r['n_sell']} | {bh} | {sh} | {fb} | {fs} | {fk} |"
+        )
     ap("")
     # Backtest
     ap("## HS300-Gated Monthly Momentum Backtest (2020-2026)")
@@ -798,7 +1018,9 @@ def write_report_v2(results, agg, bt, t0):
         ap("**Strategy logic**:")
         ap("- At each month-end, compute HS300 RSRS modified standard score")
         ap(f"- If z < {SELL_THRESH}: 100% cash that month")
-        ap(f"- If z > {BUY_THRESH}: 100% in top-3 ETFs by 21-day momentum (full rotation)")
+        ap(
+            f"- If z > {BUY_THRESH}: 100% in top-3 ETFs by 21-day momentum (full rotation)"
+        )
         ap("- Otherwise: 50% cash, 50% top-3 momentum")
         ap("")
         ap("### Strategy vs Benchmark")
@@ -810,14 +1032,21 @@ def write_report_v2(results, agg, bt, t0):
         ap(f"| Months HALF | {bt['n_half']} | - |")
         ap(f"| Months CASH | {bt['n_cash']} | - |")
         ap(f"| Final NAV | {bt['final_strat_nav']:.4f} | {bt['final_bench_nav']:.4f} |")
-        ap(f"| Annualized return | {bt['strat_ann_return']:+.2%} | {bt['bench_ann_return']:+.2%} |")
-        ap(f"| Annualized vol | {bt['strat_ann_vol']:.2%} | {bt['bench_ann_vol']:.2%} |")
+        ap(
+            f"| Annualized return | {bt['strat_ann_return']:+.2%} | {bt['bench_ann_return']:+.2%} |"
+        )
+        ap(
+            f"| Annualized vol | {bt['strat_ann_vol']:.2%} | {bt['bench_ann_vol']:.2%} |"
+        )
         ap(f"| Sharpe | {bt['strat_sharpe']:.3f} | {bt['bench_sharpe']:.3f} |")
         ap(f"| Max drawdown | {bt['strat_max_dd']:.2%} | {bt['bench_max_dd']:.2%} |")
         ap(f"| Excess return (annualized) | {bt['excess_ann']:+.2%} | - |")
         ap("")
-        verdict_bt = ("RSRS gate **adds value**." if bt["strat_sharpe"] > bt["bench_sharpe"] + 0.05
-                      else "RSRS gate **underperforms** equal-weight.")
+        verdict_bt = (
+            "RSRS gate **adds value**."
+            if bt["strat_sharpe"] > bt["bench_sharpe"] + 0.05
+            else "RSRS gate **underperforms** equal-weight."
+        )
         ap(f"**Verdict**: {verdict_bt}")
         ap("")
         ap("### Last 12 Months Detail")
@@ -826,38 +1055,68 @@ def write_report_v2(results, agg, bt, t0):
         ap("|---|---|---:|---:|---|---:|---:|")
         for m in bt["monthly"][-12:]:
             top3_str = ", ".join(m["top3"])
-            ap(f"| {m['month']} | {m['regime']} | {m['z']:+.2f} | "
-               f"{m['weight']:.1f} | {top3_str} | "
-               f"{m['strat_ret']:+.2%} | {m['bench_ret']:+.2%} |")
+            ap(
+                f"| {m['month']} | {m['regime']} | {m['z']:+.2f} | "
+                f"{m['weight']:.1f} | {top3_str} | "
+                f"{m['strat_ret']:+.2%} | {m['bench_ret']:+.2%} |"
+            )
     ap("")
     ap("## Methodology")
     ap("")
-    ap("1. **Data source**: `data_cache/market_data/daily/etf_hist/` per-date parquet partitions.")
-    ap("2. **Universe**: every ETF with bars in the period. ETFs with < 600+18+60 bars are skipped for insufficient RSRS warmup.")
-    ap("3. **RSRS calculation**: For each bar `i`, run OLS over `high = α + β·low` on N=18 prior bars. β·R² is the regime-support score. Modified standard z = (β·R² − mean_M) / std_M using M=600-day lookback.")
-    ap("4. **Signal**: z > 0.7 → BUY next day; z < −0.7 → SELL next day; otherwise KEEP.")
+    ap(
+        "1. **Data source**: `data_cache/market_data/daily/etf_hist/` per-date parquet partitions."
+    )
+    ap(
+        "2. **Universe**: every ETF with bars in the period. ETFs with < 600+18+60 bars are skipped for insufficient RSRS warmup."
+    )
+    ap(
+        "3. **RSRS calculation**: For each bar `i`, run OLS over `high = α + β·low` on N=18 prior bars. β·R² is the regime-support score. Modified standard z = (β·R² − mean_M) / std_M using M=600-day lookback."
+    )
+    ap(
+        "4. **Signal**: z > 0.7 → BUY next day; z < −0.7 → SELL next day; otherwise KEEP."
+    )
     ap("5. **Forward return**: log(close[t+5]/close[t]).")
     ap("6. **Hit rate**: BUY hit = P(forward>0 | BUY signal).")
-    ap("7. **Backtest**: month-end gate via HS300 RSRS, top-3 ETF by 21-day momentum, no transaction cost.")
+    ap(
+        "7. **Backtest**: month-end gate via HS300 RSRS, top-3 ETF by 21-day momentum, no transaction cost."
+    )
     ap("")
     ap(f"_Elapsed: {time.time() - t0:.1f}s_")
 
     REPORT_PATH.write_text("\n".join(lines), encoding="utf-8")
 
-    RESULT_PATH.write_text(json.dumps({
-        "aggregate": agg,
-        "backtest": {k: v for k, v in bt.items() if k != "monthly"},
-        "n_etfs": len(results),
-    }, indent=2, default=str), encoding="utf-8")
+    RESULT_PATH.write_text(
+        json.dumps(
+            {
+                "aggregate": agg,
+                "backtest": {k: v for k, v in bt.items() if k != "monthly"},
+                "n_etfs": len(results),
+            },
+            indent=2,
+            default=str,
+        ),
+        encoding="utf-8",
+    )
 
-    MANIFEST_PATH.write_text(json.dumps({
-        "command": "scripts/research/r2_rsrs_etf_full.py",
-        "period": [PERIOD_START, PERIOD_END],
-        "rsrs_params": {"N": RSRS_N, "M": RSRS_M, "buy": BUY_THRESH, "sell": SELL_THRESH},
-        "elapsed_sec": time.time() - t0,
-        "git_sha": _git_sha(),
-        "exit_code": 0,
-    }, indent=2), encoding="utf-8")
+    MANIFEST_PATH.write_text(
+        json.dumps(
+            {
+                "command": "scripts/research/r2_rsrs_etf_full.py",
+                "period": [PERIOD_START, PERIOD_END],
+                "rsrs_params": {
+                    "N": RSRS_N,
+                    "M": RSRS_M,
+                    "buy": BUY_THRESH,
+                    "sell": SELL_THRESH,
+                },
+                "elapsed_sec": time.time() - t0,
+                "git_sha": _git_sha(),
+                "exit_code": 0,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
 
 
 # Override write_report in module namespace

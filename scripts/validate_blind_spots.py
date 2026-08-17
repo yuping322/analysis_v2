@@ -6,6 +6,7 @@ Reuses:
   - regime classifier: analysis_v2/evaluation/regime/classifier.py
   - test method: merged_daily_alpha.csv 13-dim daily alpha + Pearson + BH-FDR
 """
+
 from __future__ import annotations
 
 import logging
@@ -17,15 +18,44 @@ from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
 ROOT = Path(__file__).parent.parent
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 log = logging.getLogger("blindspot")
 
-OUT_DIR = ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "blind_spot_validation"
+OUT_DIR = (
+    ROOT
+    / "data_cache"
+    / "temp"
+    / "evaluation"
+    / "market_analysis"
+    / "blind_spot_validation"
+)
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-ALPHA_FILE = ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "merged_daily_alpha.csv"
-DIM_NAMES = ["Defense", "Alpha", "SMB", "Theme", "Activity", "Oscillator",
-             "Growth", "Leverage", "Accounting", "Liquidity", "Efficiency", "CashFlow", "Analyst"]
+ALPHA_FILE = (
+    ROOT
+    / "data_cache"
+    / "temp"
+    / "evaluation"
+    / "market_analysis"
+    / "merged_daily_alpha.csv"
+)
+DIM_NAMES = [
+    "Defense",
+    "Alpha",
+    "SMB",
+    "Theme",
+    "Activity",
+    "Oscillator",
+    "Growth",
+    "Leverage",
+    "Accounting",
+    "Liquidity",
+    "Efficiency",
+    "CashFlow",
+    "Analyst",
+]
 TECH = ["Defense", "Alpha", "Theme", "Activity", "Oscillator"]
 
 
@@ -75,8 +105,10 @@ def compute_stress_full() -> pd.Series:
     bond["spread"] = bond["y10"] - bond["y1"]
     bond = bond.sort_index()
 
-    sh = _read_part_dir(ROOT / "data_cache" / "market_data" / "daily" / "shibor_rate",
-                        cols=["shibor_overnight"])
+    sh = _read_part_dir(
+        ROOT / "data_cache" / "market_data" / "daily" / "shibor_rate",
+        cols=["shibor_overnight"],
+    )
     if sh.empty:
         return pd.Series(dtype=float)
     sh["shibor_overnight"] = pd.to_numeric(sh["shibor_overnight"], errors="coerce")
@@ -92,8 +124,10 @@ def compute_stress_full() -> pd.Series:
 
 
 def compute_growth_full() -> pd.Series:
-    pmi = _read_part_dir(ROOT / "data_cache" / "market_data" / "daily" / "pmi_index",
-                         cols=["pmi_manufacturing"])
+    pmi = _read_part_dir(
+        ROOT / "data_cache" / "market_data" / "daily" / "pmi_index",
+        cols=["pmi_manufacturing"],
+    )
     if pmi.empty:
         return pd.Series(dtype=float)
     pmi["pmi_manufacturing"] = pd.to_numeric(pmi["pmi_manufacturing"], errors="coerce")
@@ -109,8 +143,9 @@ def compute_growth_full() -> pd.Series:
 
 
 def compute_inflation_full() -> pd.Series:
-    cpi = _read_part_dir(ROOT / "data_cache" / "market_data" / "daily" / "cpi_data",
-                         cols=["cpi_yoy"])
+    cpi = _read_part_dir(
+        ROOT / "data_cache" / "market_data" / "daily" / "cpi_data", cols=["cpi_yoy"]
+    )
     if cpi.empty:
         return pd.Series(dtype=float)
     cpi["cpi_yoy"] = pd.to_numeric(cpi["cpi_yoy"], errors="coerce")
@@ -122,8 +157,9 @@ def compute_inflation_full() -> pd.Series:
 
 
 def compute_liquidity_full() -> pd.Series:
-    m2 = _read_part_dir(ROOT / "data_cache" / "market_data" / "daily" / "m2_supply",
-                        cols=["m2_yoy"])
+    m2 = _read_part_dir(
+        ROOT / "data_cache" / "market_data" / "daily" / "m2_supply", cols=["m2_yoy"]
+    )
     if m2.empty:
         return pd.Series(dtype=float)
     m2["m2_yoy"] = pd.to_numeric(m2["m2_yoy"], errors="coerce")
@@ -137,6 +173,7 @@ def compute_liquidity_full() -> pd.Series:
 def classify_market_regime_full() -> pd.Series:
     """Reuse evaluation/regime/classifier.py:classify_regime (start from 2018)."""
     from analysis_v2.indicators.regime import Regime, RegimeConfig
+
     idir = ROOT / "data_cache" / "market_data" / "daily" / "index_daily"
     if not idir.exists():
         return pd.Series(dtype=object)
@@ -147,7 +184,9 @@ def classify_market_regime_full() -> pd.Series:
             df = pd.read_parquet(f, columns=["index_code", "close"])
             hs = df[df["index_code"].astype(str).str.contains("000300", na=False)]
             if len(hs) > 0:
-                rows.append((f.parent.name.replace("date=", ""), float(hs["close"].iloc[0])))
+                rows.append(
+                    (f.parent.name.replace("date=", ""), float(hs["close"].iloc[0]))
+                )
         except Exception:
             continue
     if len(rows) < 100:
@@ -212,10 +251,16 @@ def compute_industry_momentum(lookback: int = 20) -> pd.Series:
         return pd.Series(dtype=float)
     data = pd.concat(rows, ignore_index=True)
     data["date"] = pd.to_datetime(data["date"])
-    pivot = data.pivot_table(index="date", columns="industry_name", values="close", aggfunc="first").sort_index()
+    pivot = data.pivot_table(
+        index="date", columns="industry_name", values="close", aggfunc="first"
+    ).sort_index()
     rets = pivot.pct_change(lookback)
     daily = rets.apply(
-        lambda r: (r.nlargest(3).mean() - r.nsmallest(3).mean()) if r.notna().sum() >= 6 else np.nan,
+        lambda r: (
+            (r.nlargest(3).mean() - r.nsmallest(3).mean())
+            if r.notna().sum() >= 6
+            else np.nan
+        ),
         axis=1,
     )
     return daily.dropna()
@@ -224,16 +269,23 @@ def compute_industry_momentum(lookback: int = 20) -> pd.Series:
 def rolling_corr(x: pd.Series, y: pd.Series, window: int = 24):
     s = pd.concat([x.rename("x"), y.rename("y")], axis=1).dropna()
     if len(s) < 30:
-        return {"n": len(s), "r": np.nan, "t": np.nan, "p": np.nan, "sig_w": 0, "tot_w": 0}
+        return {
+            "n": len(s),
+            "r": np.nan,
+            "t": np.nan,
+            "p": np.nan,
+            "sig_w": 0,
+            "tot_w": 0,
+        }
     r, p = stats.pearsonr(s["x"], s["y"])
-    t = r * np.sqrt((len(s) - 2) / max(1 - r ** 2, 1e-9))
+    t = r * np.sqrt((len(s) - 2) / max(1 - r**2, 1e-9))
     sw, tw = 0, 0
     for i in range(window, len(s) + 1):
-        w = s.iloc[i - window:i]
+        w = s.iloc[i - window : i]
         if w["x"].std() < 1e-9 or w["y"].std() < 1e-9:
             continue
         try:
-            wr, wp = stats.pearsonr(w["x"], w["y"])
+            _wr, wp = stats.pearsonr(w["x"], w["y"])
         except Exception:
             continue
         tw += 1
@@ -249,7 +301,9 @@ def main():
 
     log.info("[Blind 1a] macro_stress_index (full range)...")
     stress = compute_stress_full()
-    log.info(f"  stress: {stress.index.min().date()} -> {stress.index.max().date()}, n={len(stress)}")
+    log.info(
+        f"  stress: {stress.index.min().date()} -> {stress.index.max().date()}, n={len(stress)}"
+    )
 
     log.info("[Blind 1b] market regime classifier (from 2018)...")
     regime = classify_market_regime_full()
@@ -260,35 +314,47 @@ def main():
 
     log.info("[Blind 4a] growth_regime (PMI)...")
     growth = compute_growth_full()
-    log.info(f"  growth: {growth.index.min().date()} -> {growth.index.max().date()}, n={len(growth)}")
+    log.info(
+        f"  growth: {growth.index.min().date()} -> {growth.index.max().date()}, n={len(growth)}"
+    )
 
     log.info("[Blind 4b] inflation_regime (CPI)...")
     inflation = compute_inflation_full()
-    log.info(f"  inflation: {inflation.index.min().date()} -> {inflation.index.max().date()}, n={len(inflation)}")
+    log.info(
+        f"  inflation: {inflation.index.min().date()} -> {inflation.index.max().date()}, n={len(inflation)}"
+    )
 
     log.info("[Blind 4c] liquidity_regime (M2)...")
     liquidity = compute_liquidity_full()
-    log.info(f"  liquidity: {liquidity.index.min().date()} -> {liquidity.index.max().date()}, n={len(liquidity)}")
+    log.info(
+        f"  liquidity: {liquidity.index.min().date()} -> {liquidity.index.max().date()}, n={len(liquidity)}"
+    )
 
     log.info("[Blind 2] dividend top-bottom (sampling)...")
     div = compute_dividend_factor()
-    log.info(f"  div: {div.index.min().date() if len(div) else 'EMPTY'} -> {div.index.max().date() if len(div) else 'EMPTY'}, n={len(div)}")
+    log.info(
+        f"  div: {div.index.min().date() if len(div) else 'EMPTY'} -> {div.index.max().date() if len(div) else 'EMPTY'}, n={len(div)}"
+    )
 
     log.info("[Blind 3] industry top-bottom momentum (20d)...")
     ind = compute_industry_momentum(lookback=20)
-    log.info(f"  ind: {ind.index.min().date()} -> {ind.index.max().date()}, n={len(ind)}")
+    log.info(
+        f"  ind: {ind.index.min().date()} -> {ind.index.max().date()}, n={len(ind)}"
+    )
 
-    macro_combined = pd.DataFrame({"g": growth, "i": inflation, "l": liquidity}).mean(axis=1)
+    macro_combined = pd.DataFrame({"g": growth, "i": inflation, "l": liquidity}).mean(
+        axis=1
+    )
 
     blind_spots = {
-        "regime_stress":       stress.reindex(alpha.index).ffill(),
-        "regime_classifier":   regime_num.reindex(alpha.index).ffill(),
-        "macro_growth":        growth.reindex(alpha.index).ffill(),
-        "macro_inflation":     inflation.reindex(alpha.index).ffill(),
-        "macro_liquidity":     liquidity.reindex(alpha.index).ffill(),
-        "macro_combined":      macro_combined.reindex(alpha.index).ffill(),
-        "dividend_topbot":     div.reindex(alpha.index).fillna(0),
-        "industry_topbot":     ind.reindex(alpha.index).fillna(0),
+        "regime_stress": stress.reindex(alpha.index).ffill(),
+        "regime_classifier": regime_num.reindex(alpha.index).ffill(),
+        "macro_growth": growth.reindex(alpha.index).ffill(),
+        "macro_inflation": inflation.reindex(alpha.index).ffill(),
+        "macro_liquidity": liquidity.reindex(alpha.index).ffill(),
+        "macro_combined": macro_combined.reindex(alpha.index).ffill(),
+        "dividend_topbot": div.reindex(alpha.index).fillna(0),
+        "industry_topbot": ind.reindex(alpha.index).fillna(0),
     }
 
     rows = []
@@ -328,44 +394,63 @@ def main():
         nf = int(s["fdr_sig"].sum())
         nn = int((s["p"] < 0.05).sum())
         best = s.loc[s["t"].abs().idxmax()] if len(s) > 0 else None
-        summary.append({
-            "blind_spot": bs,
-            "n_dims": len(s),
-            "n_fdr_sig": nf,
-            "n_nom_sig": nn,
-            "best_dim": best["dim"] if best is not None else "",
-            "best_r": best["r"] if best is not None else np.nan,
-            "best_t": best["t"] if best is not None else np.nan,
-            "best_p": best["p"] if best is not None else np.nan,
-        })
+        summary.append(
+            {
+                "blind_spot": bs,
+                "n_dims": len(s),
+                "n_fdr_sig": nf,
+                "n_nom_sig": nn,
+                "best_dim": best["dim"] if best is not None else "",
+                "best_r": best["r"] if best is not None else np.nan,
+                "best_t": best["t"] if best is not None else np.nan,
+                "best_p": best["p"] if best is not None else np.nan,
+            }
+        )
     sdf = pd.DataFrame(summary)
     sdf.to_csv(OUT_DIR / "blind_spot_summary.csv", index=False)
     log.info("\n" + sdf.to_string(index=False))
 
-    rep = ["# 4 大盲点验证报告\n", "## 0 — 验证方法\n",
-           "- 数据: `data_cache/market_data/` (宏观/行业/分红/股票日线 parquet)",
-           "- 公式复用: `analysis_v2/factors/macro.py` 中 `MacroStressIndexFactor` (line 622-647)、`GrowthRegimeFactor` (line 444-481)、`InflationRegimeFactor` (line 482-512)、`LiquidityRegimeFactor` (line 513-553)",
-           "- 市场状态分类复用: `analysis_v2/evaluation/regime/classifier.py:classify_regime`",
-           "- 检验方法: `merged_daily_alpha.csv` 13 维日 alpha + Pearson 滚动相关 + BH-FDR",
-           "- 数据清洗: 剔除 138 天 5 维同值污染",
-           ""]
+    rep = [
+        "# 4 大盲点验证报告\n",
+        "## 0 — 验证方法\n",
+        "- 数据: `data_cache/market_data/` (宏观/行业/分红/股票日线 parquet)",
+        "- 公式复用: `analysis_v2/factors/macro.py` 中 `MacroStressIndexFactor` (line 622-647)、`GrowthRegimeFactor` (line 444-481)、`InflationRegimeFactor` (line 482-512)、`LiquidityRegimeFactor` (line 513-553)",
+        "- 市场状态分类复用: `analysis_v2/evaluation/regime/classifier.py:classify_regime`",
+        "- 检验方法: `merged_daily_alpha.csv` 13 维日 alpha + Pearson 滚动相关 + BH-FDR",
+        "- 数据清洗: 剔除 138 天 5 维同值污染",
+        "",
+    ]
     rep.append("## 1 — 盲点验证结果汇总\n")
     for _, r in sdf.iterrows():
-        verdict = "✅ 有效" if r["n_fdr_sig"] >= 1 else ("⚠️ 弱" if r["n_nom_sig"] >= 1 else "❌ 无效")
+        verdict = (
+            "✅ 有效"
+            if r["n_fdr_sig"] >= 1
+            else ("⚠️ 弱" if r["n_nom_sig"] >= 1 else "❌ 无效")
+        )
         rep.append(f"### {r['blind_spot']}  {verdict}")
-        rep.append(f"- 显著维度数: FDR={r['n_fdr_sig']}, Nom={r['n_nom_sig']} / {r['n_dims']}")
+        rep.append(
+            f"- 显著维度数: FDR={r['n_fdr_sig']}, Nom={r['n_nom_sig']} / {r['n_dims']}"
+        )
         if r["best_dim"]:
-            rep.append(f"- 最佳维度: {r['best_dim']} (r={r['best_r']:+.3f}, t={r['best_t']:+.2f}, p={r['best_p']:.2e})")
+            rep.append(
+                f"- 最佳维度: {r['best_dim']} (r={r['best_r']:+.3f}, t={r['best_t']:+.2f}, p={r['best_p']:.2e})"
+            )
         rep.append("")
 
     rep.append("## 2 — 完整 Pearson 相关矩阵\n")
-    pvt = df.pivot_table(index="blind_spot", columns="dim", values="r", aggfunc="first").round(3)
+    pvt = df.pivot_table(
+        index="blind_spot", columns="dim", values="r", aggfunc="first"
+    ).round(3)
     rep.append(pvt.to_markdown())
     rep.append("\n## 3 — p 值矩阵\n")
-    pvp = df.pivot_table(index="blind_spot", columns="dim", values="p", aggfunc="first").round(4)
+    pvp = df.pivot_table(
+        index="blind_spot", columns="dim", values="p", aggfunc="first"
+    ).round(4)
     rep.append(pvp.to_markdown())
     rep.append("\n## 4 — FDR 显著标记 (✅)\n")
-    pvf = df.pivot_table(index="blind_spot", columns="dim", values="fdr_sig", aggfunc="first")
+    pvf = df.pivot_table(
+        index="blind_spot", columns="dim", values="fdr_sig", aggfunc="first"
+    )
     rep.append(pvf.replace({True: "✅", False: ""}).to_markdown())
 
     (OUT_DIR / "blind_spot_report.md").write_text("\n".join(rep))

@@ -25,6 +25,7 @@ from analysis_v2.data.news.sentiment_scorer import (
 # Entity Linking
 # ═══════════════════════════════════════════════════════════════
 
+
 class TestEntityLinking:
     def test_ensure_loaded_populates_dict(self):
         _COMBINED_DICT.clear()
@@ -77,11 +78,13 @@ class TestEntityLinking:
     def test_xueqiu_hotstock_route(self):
         from analysis_v2.data.news.entity_linking import link_news_to_stocks
 
-        df = pd.DataFrame({
-            "id": [1],
-            "title": ["贵州茅台"],
-            "source_id": ["xueqiu-hotstock"],
-        })
+        df = pd.DataFrame(
+            {
+                "id": [1],
+                "title": ["贵州茅台"],
+                "source_id": ["xueqiu-hotstock"],
+            }
+        )
         result = link_news_to_stocks(df)
         assert result["symbols"].iloc[0] == ["600519.XSHG"]
 
@@ -96,6 +99,7 @@ class TestEntityLinking:
 # ═══════════════════════════════════════════════════════════════
 # Sentiment Scorer
 # ═══════════════════════════════════════════════════════════════
+
 
 class TestSentimentScorerInterface:
     def test_abc_cannot_instantiate(self):
@@ -155,6 +159,7 @@ class TestSentimentScorerInterface:
 # CacheTable Schema
 # ═══════════════════════════════════════════════════════════════
 
+
 class TestStockHotRankSchema:
     def test_schema_registered(self):
         from analysis_v2.schemas import TABLES
@@ -181,9 +186,12 @@ class TestStockHotRankSchema:
 # SentimentScorer Pipeline Integration
 # ═══════════════════════════════════════════════════════════════
 
+
 class TestSentimentScorerIntegration:
     def test_rule_scorer_works_with_pipeline(self):
-        from analysis_v2.data.news.news_sentiment_pipeline import get_daily_news_sentiment
+        from analysis_v2.data.news.news_sentiment_pipeline import (
+            get_daily_news_sentiment,
+        )
 
         result = get_daily_news_sentiment(date="2026-07-01")
         if result.empty:

@@ -1,4 +1,5 @@
 """Industry exposure cap enforces ±5% per industry on the target portfolio."""
+
 import pandas as pd
 from tests.vectorbt_support import requires_vectorbt
 
@@ -65,7 +66,7 @@ def _make_industry_concentrated_ohlcv(n_dates=20, n_syms=10, seed=42):
     # Factor: top 2 always Tech, rest bottom
     factor = pd.DataFrame(-10.0, index=idx, columns=cols)
     factor.iloc[:, 0] = 10.0  # S0000 always top
-    factor.iloc[:, 1] = 9.0   # S0001 always 2nd
+    factor.iloc[:, 1] = 9.0  # S0001 always 2nd
 
     # OHLCV in MultiIndex (date, symbol) format
     rows = []
@@ -73,7 +74,9 @@ def _make_industry_concentrated_ohlcv(n_dates=20, n_syms=10, seed=42):
         for c in cols:
             p = float(close.at[d, c])
             rows.append((d, c, p, p, p, p, 1_000_000.0))
-    ohlcv = pd.DataFrame(rows, columns=["date", "symbol", "open", "high", "low", "close", "volume"])
+    ohlcv = pd.DataFrame(
+        rows, columns=["date", "symbol", "open", "high", "low", "close", "volume"]
+    )
     ohlcv = ohlcv.set_index(["date", "symbol"])
 
     industry_map = {f"S{i:04d}": "Tech" if i < 2 else "Bank" for i in range(n_syms)}
@@ -87,20 +90,26 @@ def test_industry_limit_wired_into_single_factor_backtest():
 
     ohlcv, factor, ind_map = _make_industry_concentrated_ohlcv()
 
-    common = dict(
-        factor_name="test",
-        n_quantiles=5,
-        enable_limit_filter=False,
-        enable_market_impact=False,
-        proactive_stop_loss=False,
-    )
+    common = {
+        "factor_name": "test",
+        "n_quantiles": 5,
+        "enable_limit_filter": False,
+        "enable_market_impact": False,
+        "proactive_stop_loss": False,
+    }
 
     result_off = single_factor_backtest(
-        ohlcv=ohlcv, factor=factor, industry_limit_pct=0.0, **common,
+        ohlcv=ohlcv,
+        factor=factor,
+        industry_limit_pct=0.0,
+        **common,
     )
     result_on = single_factor_backtest(
-        ohlcv=ohlcv, factor=factor,
-        industry_limit_pct=0.5, industry_map=ind_map, **common,
+        ohlcv=ohlcv,
+        factor=factor,
+        industry_limit_pct=0.5,
+        industry_map=ind_map,
+        **common,
     )
 
     eq_off = np.asarray(result_off.equity_curve, dtype=float)
@@ -121,7 +130,8 @@ def test_industry_limit_lazy_loads_industry_map_when_omitted():
     ohlcv, factor, _ = _make_industry_concentrated_ohlcv()
     # No industry_map passed — should not crash, just skip the limit
     result = single_factor_backtest(
-        ohlcv=ohlcv, factor=factor,
+        ohlcv=ohlcv,
+        factor=factor,
         industry_limit_pct=0.5,  # requested, but no map → no-op
         n_quantiles=5,
         enable_limit_filter=False,

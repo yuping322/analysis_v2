@@ -117,7 +117,7 @@ class SourceRegistry:
         preferred = self._METHOD_QA_PREFERRED.get(method, self.QA_SPOT_CHECK_SOURCES)
 
         if available_only:
-            from .sources import available_sources  # noqa: PLC0415
+            from .sources import available_sources
 
             _available = set(available_sources())
             preferred = [s for s in preferred if s in _available]
@@ -138,7 +138,7 @@ class SourceRegistry:
         exclude_missing_token: bool = True,
     ) -> list[str]:
         """返回所有已注册源（按 SOURCES 注册顺序），用于 availability 全量测试等。"""
-        from .sources import available_sources  # noqa: PLC0415
+        from .sources import available_sources
 
         result = list(self.SOURCES.keys())
         if available_only:

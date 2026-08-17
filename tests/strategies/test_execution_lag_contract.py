@@ -82,7 +82,7 @@ class TestExecutionLagContract:
         Lag ownership: weights apply to t+1's return, NOT t's. This is
         enforced by `pct_change().shift(-1)` in the kernel.
         """
-        factor_panels, close = _single_symbol_panels()
+        _factor_panels, close = _single_symbol_panels()
         returns = close.pct_change(fill_method=None).shift(-1)
         # Returns[0] should equal (close[1] - close[0]) / close[0] = 1/100 = 0.01
         assert abs(returns.iloc[0, 0] - 0.01) < 1e-9

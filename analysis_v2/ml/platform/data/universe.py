@@ -101,7 +101,11 @@ def get_pool_symbols(
         try:
             real_syms = _get_real_pool(real_code, date=None)
         except Exception as e:
-            logger.warning("get_stock_pool(%s) failed: %s — fallback to cap quantiles", real_code, e)
+            logger.warning(
+                "get_stock_pool(%s) failed: %s — fallback to cap quantiles",
+                real_code,
+                e,
+            )
             real_syms = []
         if real_syms:
             normalized = {_normalize_factorall_symbol(s) for s in real_syms}
@@ -123,9 +127,17 @@ def get_pool_symbols(
     if pool_upper == "HS300":
         return set(sorted_idx[: min(300, n // 4)])
     if pool_upper == "ZZ500":
-        return set(sorted_idx[300:800]) if n >= 800 else set(sorted_idx[n // 4 : 3 * n // 4])
+        return (
+            set(sorted_idx[300:800])
+            if n >= 800
+            else set(sorted_idx[n // 4 : 3 * n // 4])
+        )
     if pool_upper == "ZZ1000":
-        return set(sorted_idx[300:1300]) if n >= 1300 else set(sorted_idx[n // 4 : 3 * n // 4])
+        return (
+            set(sorted_idx[300:1300])
+            if n >= 1300
+            else set(sorted_idx[n // 4 : 3 * n // 4])
+        )
     if pool_upper == "SMALL":
-        return set(sorted_idx[max(1, n * 3 // 4):])
+        return set(sorted_idx[max(1, n * 3 // 4) :])
     return panel_syms

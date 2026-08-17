@@ -35,7 +35,6 @@ from .base import FactorBase, FactorRegistry
 logger = logging.getLogger(__name__)
 
 
-
 # ── 辅助函数 ────────────────────────────────────────────────────
 
 
@@ -92,7 +91,9 @@ def _fetch_money_flow(
     start_str = start.strftime("%Y-%m-%d")
     end_str = end.strftime("%Y-%m-%d")
 
-    parts = FactorCache().load_meta_panel("money_flow", start_str, end_str, ignore_partition=True)
+    parts = FactorCache().load_meta_panel(
+        "money_flow", start_str, end_str, ignore_partition=True
+    )
     if not isinstance(parts, dict) or not parts:
         return pd.Series(dtype=float)
 
@@ -100,7 +101,12 @@ def _fetch_money_flow(
     rows: list[pd.DataFrame] = []
     for ds in sorted(parts.keys()):
         df = parts[ds]
-        if df is None or df.empty or "symbol" not in df.columns or "net_inflow" not in df.columns:
+        if (
+            df is None
+            or df.empty
+            or "symbol" not in df.columns
+            or "net_inflow" not in df.columns
+        ):
             continue
         sub = df[df["symbol"].str.lower().str.strip() == sym]
         if sub.empty:
@@ -131,9 +137,7 @@ class DefenseProfitabilityFactor(FactorBase):
     description = "防御盈利能力 — 过去20日正收益天数占比"
     min_history = 70
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -145,6 +149,7 @@ class DefenseProfitabilityFactor(FactorBase):
         result = (rets > 0).rolling(window=20, min_periods=5).mean()
         return _trim_result(result, count)
 
+
 # ── 1b. defense_accrual_proxy (应计利润 proxy) ──────────────
 
 
@@ -152,7 +157,7 @@ class DefenseProfitabilityFactor(FactorBase):
 class DefenseAccrualProxyFactor(FactorBase):
     """应计利润 proxy: 价格趋势 vs 成交量趋势的背离.
 
-        mom_20.rank(pct=True) - (v / vol_ma20).rank(pct=True)
+    mom_20.rank(pct=True) - (v / vol_ma20).rank(pct=True)
     """
 
     name = "defense_accrual_proxy"
@@ -160,9 +165,7 @@ class DefenseAccrualProxyFactor(FactorBase):
     description = "应计利润 proxy — 价格动量与成交量趋势的背离"
     min_history = 70
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -195,9 +198,7 @@ class DefenseQualityRawFactor(FactorBase):
     description = "防御质量 — -robust_zscore(vol_60), 低波动=高质量"
     min_history = 110
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 300
         df = self.data_source.get_stock_daily(
@@ -228,9 +229,7 @@ class DefensePriceStabilityFactor(FactorBase):
     description = "防御价格稳定性 — 1/(1+|z(vol_60)|)"
     min_history = 110
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 300
         df = self.data_source.get_stock_daily(
@@ -263,9 +262,7 @@ class DimQualityFactor(FactorBase):
     description = "质量复合因子 — 盈利能力+波动率质量+价格稳定性的等权合成"
     min_history = 110
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 300
         df = self.data_source.get_stock_daily(
@@ -318,9 +315,7 @@ class LiquidityAmihudFactor(FactorBase):
     description = "Amihud 非流动性 — |收益| / 成交额 (x1e8)"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -352,9 +347,7 @@ class FlowNetMom20Factor(FactorBase):
     description = "20 日资金净流入动量 — 累计资金净流入"
     min_history = 70
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 120) if count else 120
 
@@ -376,9 +369,7 @@ class FlowNetMom20Factor(FactorBase):
 # ── 7. strategy_a_composite (顶级复合) ─────────────────────────
 
 
-@FactorRegistry.register(
-    "strategy_a_composite", aliases=["STRATEGY_A", "strategy_a"]
-)
+@FactorRegistry.register("strategy_a_composite", aliases=["STRATEGY_A", "strategy_a"])
 class StrategyACompositeFactor(FactorBase):
     """Strategy A 顶级复合得分.
 
@@ -411,20 +402,12 @@ class StrategyACompositeFactor(FactorBase):
         "flow_net_mom_20": 0.15,
     }
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
-        syms = (
-            ds.list_symbols()
-            if ds and hasattr(ds, "list_symbols")
-            else [symbol]
-        )
-        df = self.compute_batch(
-            syms, end_date=end_date, start_date=end_date, **kwargs
-        )
+        syms = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
+        df = self.compute_batch(syms, end_date=end_date, start_date=end_date, **kwargs)
         if df is None or df.empty or symbol not in df.columns:
             return pd.Series(dtype=float)
         ser = df[symbol]
@@ -450,8 +433,12 @@ class StrategyACompositeFactor(FactorBase):
         reverse_names = [t[0] for t in self.SUB_FACTORS if t[1]]
 
         panels = FactorCache().get_many(
-            factor_names, start_date, end_date or pd.Timestamp.today().strftime("%Y-%m-%d"),
-            ffill_days=0, ohlcv_fallback=False, return_format="dict",
+            factor_names,
+            start_date,
+            end_date or pd.Timestamp.today().strftime("%Y-%m-%d"),
+            ffill_days=0,
+            ohlcv_fallback=False,
+            return_format="dict",
         )
         if not panels:
             return pd.DataFrame()
@@ -469,7 +456,11 @@ class StrategyACompositeFactor(FactorBase):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             for dt in dates:
-                row_data = {nm: panels[nm].loc[dt] for nm in factor_names if dt in panels[nm].index}
+                row_data = {
+                    nm: panels[nm].loc[dt]
+                    for nm in factor_names
+                    if dt in panels[nm].index
+                }
                 panel = pd.DataFrame(row_data).dropna(how="all")
                 if panel.empty or panel.shape[1] < 2:
                     continue
@@ -562,5 +553,7 @@ class YoyEpsQFactor(FactorBase):
             start_date = "2024-01-01"
         if end_date is None:
             end_date = "2026-06-30"
-        result = _load_financial_factor(start_ymd=start_date, end_ymd=end_date, factor_col="yoy_eps_q")
+        result = _load_financial_factor(
+            start_ymd=start_date, end_ymd=end_date, factor_col="yoy_eps_q"
+        )
         return result.sort_index()

@@ -7,6 +7,7 @@ Usage:
   uv run python3 scripts/data/merge_sv_to_factors_v2.py --dry-run
   uv run python3 scripts/data/merge_sv_to_factors_v2.py
 """
+
 from __future__ import annotations
 
 import argparse
@@ -20,7 +21,9 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("merge_sv2")
 
 COL_MAP = {
@@ -43,12 +46,16 @@ def get_factor_dates() -> list[str]:
     if not FACTOR_ROOT.exists():
         return result
     for yr in FACTOR_ROOT.iterdir():
-        if not yr.is_dir(): continue
-        try: int(yr.name)
-        except ValueError: continue
+        if not yr.is_dir():
+            continue
+        try:
+            int(yr.name)
+        except ValueError:
+            continue
         for d in sorted(yr.iterdir()):
             fp = d / "factors_financial.parquet"
-            if not fp.exists(): continue
+            if not fp.exists():
+                continue
             try:
                 pf = pq.ParquetFile(str(fp))
                 if "pb_ratio" in pf.schema_arrow.names and pf.metadata.num_rows > 100:
@@ -77,7 +84,7 @@ def merge_one_date(date_str: str, dry_run: bool = False):
 
         # Read SV file (no 'date' col - partition key)
         sv_pf = pq.ParquetFile(str(sv_fp))
-        sv_cols = ["symbol"] + list(COL_MAP.keys())
+        sv_cols = ["symbol", *list(COL_MAP.keys())]
         sv_cols = [c for c in sv_cols if c in sv_pf.schema_arrow.names]
         if not sv_cols or sv_cols == ["symbol"]:
             return (date_str, 0, "no sv cols to merge")
@@ -126,7 +133,7 @@ def main():
 
     dates = get_factor_dates()
     if args.limit:
-        dates = dates[:args.limit]
+        dates = dates[: args.limit]
 
     if not dates:
         logger.info("No dates to process")

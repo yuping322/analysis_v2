@@ -87,9 +87,7 @@ class CombinedStrategyComponent(ComponentBase):
             except KeyError:
                 pass
 
-        factor_panels: dict[str, pd.DataFrame] = ctx.metadata.get(
-            "factor_panels", {}
-        )
+        factor_panels: dict[str, pd.DataFrame] = ctx.metadata.get("factor_panels", {})
         ml_model = ctx.metadata.get("ml_model", None)
         ml_factor_cols = ctx.metadata.get("ml_factor_cols", None)
         ml_score_panel = ctx.metadata.get("ml_score_panel", None)

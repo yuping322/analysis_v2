@@ -23,7 +23,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 
@@ -42,24 +44,44 @@ def build_event_panels(
     if bt is not None:
         panels["block_count"] = bt
 
-    bt_pr = _build_event_panel("block_trade", end_date=end_date, count=count, agg_col="premium_rate", agg_func="mean")
+    bt_pr = _build_event_panel(
+        "block_trade",
+        end_date=end_date,
+        count=count,
+        agg_col="premium_rate",
+        agg_func="mean",
+    )
     if bt_pr is not None:
         panels["block_premium_rate"] = bt_pr
 
     # Dragon tiger panels
     logger.info("Building dragon_tiger panels...")
-    dt_net = _build_event_panel("dragon_tiger", end_date=end_date, count=count, agg_col="net_amount", agg_func="sum")
+    dt_net = _build_event_panel(
+        "dragon_tiger",
+        end_date=end_date,
+        count=count,
+        agg_col="net_amount",
+        agg_func="sum",
+    )
     if dt_net is not None:
         panels["dt_net_amount"] = dt_net
 
-    dt_buy = _build_event_panel("dragon_tiger", end_date=end_date, count=count, agg_col="buy_amount", agg_func="sum")
+    dt_buy = _build_event_panel(
+        "dragon_tiger",
+        end_date=end_date,
+        count=count,
+        agg_col="buy_amount",
+        agg_func="sum",
+    )
     if dt_buy is not None and dt_net is not None:
         strength = dt_net / dt_buy.replace(0, np.nan)
         panels["dt_strength"] = strength
 
     # Limit up panels
     logger.info("Building limit_up panels...")
-    lu = _build_event_panel("limit_up_pool", end_date=end_date, count=count, agg_col=None)
+    lu = _build_event_panel(
+        "limit_up_pool", end_date=end_date, count=count, agg_col=None
+    )
     if lu is not None:
         panels["limit_up_flag"] = lu.clip(0, 1)
         panels["limit_up_20d_count"] = lu.clip(0, 1).rolling(20, min_periods=5).sum()
@@ -259,6 +281,7 @@ def write_outputs(
         f.write("\n".join(lines))
 
     import subprocess as sp
+
     git_sha = ""
     try:
         git_sha = sp.check_output(
@@ -283,12 +306,22 @@ def write_outputs(
 def main():
     import argparse
 
-    parser = argparse.ArgumentParser(description="Event factor comprehensive evaluation")
-    parser.add_argument("--start", type=str, required=True, help="Start date YYYY-MM-DD")
+    parser = argparse.ArgumentParser(
+        description="Event factor comprehensive evaluation"
+    )
+    parser.add_argument(
+        "--start", type=str, required=True, help="Start date YYYY-MM-DD"
+    )
     parser.add_argument("--end", type=str, required=True, help="End date YYYY-MM-DD")
-    parser.add_argument("--factors", type=str, default="block_premium_rate,dt_net_amount,dt_strength,limit_up_20d_count,mt_buy_ratio")
+    parser.add_argument(
+        "--factors",
+        type=str,
+        default="block_premium_rate,dt_net_amount,dt_strength,limit_up_20d_count,mt_buy_ratio",
+    )
     parser.add_argument("--output", type=str, default=None, help="Output directory")
-    parser.add_argument("--count", type=int, default=250, help="Lookback days for event data")
+    parser.add_argument(
+        "--count", type=int, default=250, help="Lookback days for event data"
+    )
     args = parser.parse_args()
 
     from analysis_v2.core.config import TEMP_EVALUATION_DIR
@@ -297,8 +330,13 @@ def main():
     if not has_run_context():
         init_run_context(domain="eval", command="event_factors")
     from analysis_v2.core.run_context import get_run_context
+
     ctx = get_run_context()
-    output_dir = pathlib.Path(args.output) if args.output else ctx.output_dir(TEMP_EVALUATION_DIR)
+    output_dir = (
+        pathlib.Path(args.output)
+        if args.output
+        else ctx.output_dir(TEMP_EVALUATION_DIR)
+    )
 
     factors = [f.strip() for f in args.factors.split(",")]
 

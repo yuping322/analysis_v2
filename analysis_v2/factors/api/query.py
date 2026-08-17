@@ -197,9 +197,11 @@ class QueryBuilder:
             ValueError: 证券列表或因子列表为空
         """
         if not self._securities:
-            raise ValueError("No securities specified. Call .securities() first.")
+            msg = "No securities specified. Call .securities() first."
+            raise ValueError(msg)
         if not self._factors:
-            raise ValueError("No factors specified. Call .factors() first.")
+            msg = "No factors specified. Call .factors() first."
+            raise ValueError(msg)
 
         # 去重
         securities = list(dict.fromkeys(self._securities))

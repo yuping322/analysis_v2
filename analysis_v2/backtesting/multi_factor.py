@@ -10,6 +10,7 @@ from analysis_v2.core.types import BacktestResult
 
 try:
     from analysis_v2.evaluation.statistics.quality_gate import QualityGate
+
     EVAL_AVAILABLE = True
 except ImportError:
     EVAL_AVAILABLE = False

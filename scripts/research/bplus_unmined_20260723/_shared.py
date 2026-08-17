@@ -9,6 +9,7 @@
   - decide_kill: 应用 Kill 规则 (|r| >= 0.6)
   - KILL_RHO 阈值常量
 """
+
 from __future__ import annotations
 
 import json
@@ -135,7 +136,8 @@ class RunContext:
             "domain": self.domain,
             "args": args or sys.argv[1:],
             "started_at": self.started_at,
-            "finished_at": self.finished_at or datetime.now().isoformat(timespec="seconds"),
+            "finished_at": self.finished_at
+            or datetime.now().isoformat(timespec="seconds"),
             "exit_code": self.exit_code,
             "host": socket.gethostname(),
             "platform": platform.platform(),
@@ -206,11 +208,18 @@ def decide_kill(rho_mean: float, rho_median_abs: float) -> dict[str, Any]:
     注意: 无相关数据 (targets 空 / refs 空) 不算 Kill, 算 inconclusive。
     """
     if not np.isfinite(rho_mean):
-        return {"kill": False, "inconclusive": True,
-                "trigger": "no_overlap (no corr computed)",
-                "value": float("nan")}
+        return {
+            "kill": False,
+            "inconclusive": True,
+            "trigger": "no_overlap (no corr computed)",
+            "value": float("nan"),
+        }
     if abs(rho_mean) >= KILL_RHO:
         return {"kill": True, "trigger": f"|mean rho| >= {KILL_RHO}", "value": rho_mean}
     if np.isfinite(rho_median_abs) and rho_median_abs >= KILL_RHO:
-        return {"kill": True, "trigger": f"median |rho| >= {KILL_RHO}", "value": rho_median_abs}
+        return {
+            "kill": True,
+            "trigger": f"median |rho| >= {KILL_RHO}",
+            "value": rho_median_abs,
+        }
     return {"kill": False, "inconclusive": False, "trigger": None, "value": rho_mean}

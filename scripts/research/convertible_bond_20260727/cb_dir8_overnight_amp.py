@@ -4,6 +4,7 @@
 - 日内振幅 (high-low)/close 大 → 资金活跃 → 次日动量延续
 - close vs pre_close 偏差 → 隔夜动量
 """
+
 from __future__ import annotations
 
 import sys
@@ -15,7 +16,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -26,10 +29,16 @@ def _load_cached(table: str) -> pd.DataFrame | None:
 
 
 def overnight_momentum_backtest(
-    daily: pd.DataFrame, start: str, end: str, n_top: int = 15,
-    rebal_days: int = 5, hold_days: int = 5,
+    daily: pd.DataFrame,
+    start: str,
+    end: str,
+    n_top: int = 15,
+    rebal_days: int = 5,
+    hold_days: int = 5,
 ) -> dict:
-    close = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
+    close = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
     close = close.loc[start:end].copy()
 
     # 隔夜动量：昨日收盘 → 今日收盘的涨幅（shift(1)，非 shift(-1)）
@@ -39,7 +48,9 @@ def overnight_momentum_backtest(
 
     weights = pd.DataFrame(0.0, index=close.index, columns=close.columns)
     start_dt = pd.Timestamp(start)
-    rebal_dates = pd.date_range(start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D")
+    rebal_dates = pd.date_range(
+        start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D"
+    )
 
     for dt in rebal_dates:
         if dt not in overnight_rank.index:
@@ -79,12 +90,22 @@ def overnight_momentum_backtest(
 
 
 def amplitude_backtest(
-    daily: pd.DataFrame, start: str, end: str, n_top: int = 15,
-    rebal_days: int = 5, hold_days: int = 5,
+    daily: pd.DataFrame,
+    start: str,
+    end: str,
+    n_top: int = 15,
+    rebal_days: int = 5,
+    hold_days: int = 5,
 ) -> dict:
-    close = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
-    high = daily.pivot_table(index="trade_date", columns="ts_code", values="high", aggfunc="first")
-    low = daily.pivot_table(index="trade_date", columns="ts_code", values="low", aggfunc="first")
+    close = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
+    high = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="high", aggfunc="first"
+    )
+    low = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="low", aggfunc="first"
+    )
     close = close.loc[start:end].copy()
     high = high.loc[start:end].copy()
     low = low.loc[start:end].copy()
@@ -97,7 +118,9 @@ def amplitude_backtest(
 
     weights = pd.DataFrame(0.0, index=close.index, columns=close.columns)
     start_dt = pd.Timestamp(start)
-    rebal_dates = pd.date_range(start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D")
+    rebal_dates = pd.date_range(
+        start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D"
+    )
 
     for dt in rebal_dates:
         if dt not in amp_rank.index:
@@ -156,19 +179,25 @@ def main() -> int:
     for n in [10, 15, 20]:
         for rebal in [5, 10]:
             for hold in [5, 10]:
-                r = overnight_momentum_backtest(daily, start, end, n_top=n, rebal_days=rebal, hold_days=hold)
+                r = overnight_momentum_backtest(
+                    daily, start, end, n_top=n, rebal_days=rebal, hold_days=hold
+                )
                 on_results.append(r)
 
     amp_results = []
     for n in [10, 15, 20]:
         for rebal in [5, 10]:
             for hold in [5, 10]:
-                r = amplitude_backtest(daily, start, end, n_top=n, rebal_days=rebal, hold_days=hold)
+                r = amplitude_backtest(
+                    daily, start, end, n_top=n, rebal_days=rebal, hold_days=hold
+                )
                 amp_results.append(r)
 
     best_on = max(on_results, key=lambda x: x["sharpe_gross"]) if on_results else {}
     best_amp = max(amp_results, key=lambda x: x["sharpe_gross"]) if amp_results else {}
-    kill_pass = max(best_on.get("sharpe_gross", 0), best_amp.get("sharpe_gross", 0)) >= 0.5
+    kill_pass = (
+        max(best_on.get("sharpe_gross", 0), best_amp.get("sharpe_gross", 0)) >= 0.5
+    )
 
     payload = {
         "phase": "dir8_overnight",

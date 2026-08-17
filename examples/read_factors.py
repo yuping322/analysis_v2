@@ -158,8 +158,7 @@ def read_cached_range(
         logger.warning("No data in range %s ~ %s", start, end)
         return pd.DataFrame()
 
-    df = store.read_range(start, end, "factors", symbols=symbols)
-    return df
+    return store.read_range(start, end, "factors", symbols=symbols)
 
 
 def read_single_factor(
@@ -248,7 +247,7 @@ def read_factors_by_api(
 
     api = FactorAPI()
 
-    result = api.get_factors(
+    return api.get_factors(
         securities=securities,
         factors=factors,
         start_date=start_date,
@@ -258,7 +257,6 @@ def read_factors_by_api(
         standardize=standardize,
     )
 
-    return result
 
 
 def _format_result(result: Any) -> None:

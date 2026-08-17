@@ -47,7 +47,9 @@ def load_index_ohlcv(
         if dt < s_dt or dt > e_dt:
             continue
         try:
-            df = pd.read_parquet(fp, columns=["index_code", "high", "low", "close", "volume"])
+            df = pd.read_parquet(
+                fp, columns=["index_code", "high", "low", "close", "volume"]
+            )
         except Exception:
             continue
         m = df[df["index_code"] == symbol]
@@ -63,8 +65,7 @@ def load_index_ohlcv(
 
     result = pd.concat(records, ignore_index=True)
     result = result.sort_values("date").reset_index(drop=True)
-    result = result.drop_duplicates(subset="date")
-    return result
+    return result.drop_duplicates(subset="date")
 
 
 # =========================================================================
@@ -167,7 +168,7 @@ def compute_rsrs_variants(ohlcv: pd.DataFrame, window: int = 18) -> pd.DataFrame
     wls_q_filled = q_series.fillna(0.5)
     rsrs_wls = wls_z * (wls_r2_series ** (2 * wls_q_filled))
 
-    result = pd.DataFrame(
+    return pd.DataFrame(
         {
             "date": ohlcv["date"].values,
             "close": close,
@@ -179,7 +180,6 @@ def compute_rsrs_variants(ohlcv: pd.DataFrame, window: int = 18) -> pd.DataFrame
             "RSRS_wls": rsrs_wls,
         }
     )
-    return result
 
 
 # =========================================================================
@@ -324,7 +324,9 @@ def main():
     parser = argparse.ArgumentParser(
         description="验证 RSRS 6 种变体在沪深300上的择时效果"
     )
-    parser.add_argument("--window", type=int, default=18, help="RSRS 回看窗口 (默认 18)")
+    parser.add_argument(
+        "--window", type=int, default=18, help="RSRS 回看窗口 (默认 18)"
+    )
     args = parser.parse_args()
 
     t0 = time.time()
@@ -338,7 +340,9 @@ def main():
     if ohlcv.empty:
         print("ERROR: 无法加载沪深300数据")
         sys.exit(1)
-    print(f"  → {len(ohlcv)} 个交易日 ({ohlcv['date'].iloc[0].date()} ~ {ohlcv['date'].iloc[-1].date()})")
+    print(
+        f"  → {len(ohlcv)} 个交易日 ({ohlcv['date'].iloc[0].date()} ~ {ohlcv['date'].iloc[-1].date()})"
+    )
 
     print("\n[2/3] 计算 6 种 RSRS 变体 ...")
     df = compute_rsrs_variants(ohlcv, window=args.window)
@@ -352,7 +356,9 @@ def main():
     ]
     for v in variants:
         valid_count = df[v].notna().sum()
-        print(f"  {v:<22} → {valid_count:>5d} 个有效信号 ({valid_count / len(df) * 100:.0f}% 覆盖率)")
+        print(
+            f"  {v:<22} → {valid_count:>5d} 个有效信号 ({valid_count / len(df) * 100:.0f}% 覆盖率)"
+        )
 
     print("\n[3/3] 回测择时效果 ...")
     all_results = []
@@ -366,7 +372,9 @@ def main():
     # 各变体最佳表现汇总
     print("\n\n各变体最佳表现:")
     print("-" * 80)
-    print(f"{'变体':<22} {'最优阈值':<12} {'年化收益':<12} {'夏普':<10} {'胜率':<10} {'交易次数':<10}")
+    print(
+        f"{'变体':<22} {'最优阈值':<12} {'年化收益':<12} {'夏普':<10} {'胜率':<10} {'交易次数':<10}"
+    )
     print("-" * 80)
     for v in variants:
         best = max(

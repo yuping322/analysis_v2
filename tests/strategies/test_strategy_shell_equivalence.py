@@ -25,7 +25,9 @@ from scripts.audit_strategy_equivalence import (
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-BASELINES_DIR = PROJECT_ROOT / "data_cache" / "temp" / "audit" / "strategy_shell" / "baselines"
+BASELINES_DIR = (
+    PROJECT_ROOT / "data_cache" / "temp" / "audit" / "strategy_shell" / "baselines"
+)
 RUNS_DIR = PROJECT_ROOT / "data_cache" / "temp" / "audit" / "strategy_shell" / "runs"
 
 # P0-c6 validated strategies. fscore_quality / regime_s3 are excluded
@@ -54,8 +56,18 @@ def _run_path(name: str) -> Path:
 # long-short strategies; top-K long-only strategies should skip it.
 _APPLICABLE = {
     "curated_combo": ["structural_iso", "monotone_top_k", "dynamic_weight_fn_replace"],
-    "f1": ["structural_iso", "monotone_long_short", "monotone_top_k", "dynamic_weight_fn_replace"],
-    "f2": ["structural_iso", "monotone_long_short", "monotone_top_k", "dynamic_weight_fn_replace"],
+    "f1": [
+        "structural_iso",
+        "monotone_long_short",
+        "monotone_top_k",
+        "dynamic_weight_fn_replace",
+    ],
+    "f2": [
+        "structural_iso",
+        "monotone_long_short",
+        "monotone_top_k",
+        "dynamic_weight_fn_replace",
+    ],
 }
 
 

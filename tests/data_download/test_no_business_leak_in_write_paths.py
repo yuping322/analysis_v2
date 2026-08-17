@@ -17,6 +17,7 @@ P6-B1（2026-08-07）：``downloader.py``/``fetcher.py`` 已随 legacy 数据栈
 删除（不再是写入路径），原本针对它们的 ``TestFetcherUpsertWriteIsPureIO`` 类
 与 ``_WRITE_PATH_FILES`` 里的 downloader.py 检查一并移除。
 """
+
 from __future__ import annotations
 
 import ast
@@ -81,7 +82,9 @@ class TestWritePathsHaveNoNewBusinessLogic:
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 fname = node.name
-                if any(re.search(pat, f"def {fname}(") for pat in _BUSINESS_LOGIC_PATTERNS):
+                if any(
+                    re.search(pat, f"def {fname}(") for pat in _BUSINESS_LOGIC_PATTERNS
+                ):
                     if fname not in allowed_size:
                         new_funcs.append(fname)
                     else:
@@ -94,9 +97,8 @@ class TestWritePathsHaveNoNewBusinessLogic:
             f"{path} 新增了审计未登记的业务函数（应在 _KNOWN_EXISTING_BUSINESS_FUNCS 登记）:\n"
             + "\n".join(f"  {n}" for n in new_funcs)
         )
-        assert not size_violations, (
-            f"{path} 存量业务函数体膨胀:\n"
-            + "\n".join(f"  {v}" for v in size_violations)
+        assert not size_violations, f"{path} 存量业务函数体膨胀:\n" + "\n".join(
+            f"  {v}" for v in size_violations
         )
 
         # 2. 写入路径文件里出现的"业务调用行"只能指向已知存量函数
@@ -122,7 +124,9 @@ class TestWritePathsHaveNoNewBusinessLogic:
                     violations.append((pat, i, line))
         assert not violations, (
             f"{path} 写入路径新增业务调用（目标函数不在审计快照里）:\n"
-            + "\n".join(f"  L{ln} [{pat}]: {line.strip()}" for pat, ln, line in violations)
+            + "\n".join(
+                f"  L{ln} [{pat}]: {line.strip()}" for pat, ln, line in violations
+            )
         )
 
 

@@ -3,6 +3,7 @@ Comprehensive bug hunt: factor expression engine.
 
 Tests: lexer, parser, compiler, evaluator, functions, security, operator precedence.
 """
+
 from __future__ import annotations
 
 import ast
@@ -31,15 +32,42 @@ from analysis_v2.factors.expression.evaluator import (
 )
 from analysis_v2.factors.expression.functions import (
     EXPRESSION_FUNCS,
-    SMA, EMA, REF, HHV, LLV, SUM, AVE, STD,
-    COUNT, EVERY, EXIST, CROSS, UP, DOWN,
-    BARSLAST, BARSLASTCOUNT,
-    ABS, SQRT, LN, POW,
-    ts_mean, ts_sum, ts_rank, ts_zscore,
-    ts_argmax, ts_argmin,
-    ts_corr, ts_cov,
-    scale, sign, exp, sigmoid, tanh,
-    BBANDS, RSI, MACD,
+    SMA,
+    EMA,
+    REF,
+    HHV,
+    LLV,
+    SUM,
+    AVE,
+    STD,
+    COUNT,
+    EVERY,
+    EXIST,
+    CROSS,
+    UP,
+    DOWN,
+    BARSLAST,
+    BARSLASTCOUNT,
+    ABS,
+    SQRT,
+    LN,
+    POW,
+    ts_mean,
+    ts_sum,
+    ts_rank,
+    ts_zscore,
+    ts_argmax,
+    ts_argmin,
+    ts_corr,
+    ts_cov,
+    scale,
+    sign,
+    exp,
+    sigmoid,
+    tanh,
+    BBANDS,
+    RSI,
+    MACD,
     DMA,
 )
 
@@ -204,7 +232,10 @@ def test_parser_function_no_args():
     tokens = tokenize("RANDOM()")
     try:
         ast_node = parse(tokens)
-        check("zero-arg func", ast_node.node_type == "func" and len(ast_node.children) == 0)
+        check(
+            "zero-arg func",
+            ast_node.node_type == "func" and len(ast_node.children) == 0,
+        )
     except ValueError:
         check("zero-arg func", True)  # parser rejects zero-arg functions
 
@@ -325,7 +356,13 @@ def test_eval_function_log_zero():
     df_zero = df.copy()
     df_zero.loc[df_zero.index[0], "volume"] = 0.0
     r = evaluate_expression("log(volume)", df_zero)
-    check("log(0) handled", np.isfinite(r.iloc[1:]).all() and not np.isfinite(r.iloc[0]) if pd.isna(r.iloc[0]) else not np.isfinite(r.iloc[0]) or pd.isna(r.iloc[0]), f"first={r.iloc[0]}")
+    check(
+        "log(0) handled",
+        np.isfinite(r.iloc[1:]).all() and not np.isfinite(r.iloc[0])
+        if pd.isna(r.iloc[0])
+        else not np.isfinite(r.iloc[0]) or pd.isna(r.iloc[0]),
+        f"first={r.iloc[0]}",
+    )
 
 
 def test_eval_division_by_zero():
@@ -381,8 +418,11 @@ def test_scale_all_same():
     series = pd.Series([5.0, 5.0, 5.0, 5.0])
     r = scale(series)
     check("scale constant", r.isna().sum() == 0, str(r.values))
-    check("  all values same", (r == 0.5).all() or (r.diff().dropna().abs() < 1e-10).all(),
-          f"got {r.values}")
+    check(
+        "  all values same",
+        (r == 0.5).all() or (r.diff().dropna().abs() < 1e-10).all(),
+        f"got {r.values}",
+    )
 
 
 def test_scale_single_element():
@@ -397,7 +437,11 @@ def test_ts_zscore_constant():
     r = ts_zscore(series, 5)
     check("ts_zscore constant", r.isna().sum() <= 4, f"nan count: {r.isna().sum()}")
     # Last values should be exactly or approximately 0
-    check("  last values ~0", r.iloc[-1] == 0.0 or abs(r.iloc[-1]) < 1e-10, f"got {r.iloc[-1]}")
+    check(
+        "  last values ~0",
+        r.iloc[-1] == 0.0 or abs(r.iloc[-1]) < 1e-10,
+        f"got {r.iloc[-1]}",
+    )
 
 
 def test_bbands_ignores_nbdevdn():
@@ -407,8 +451,11 @@ def test_bbands_ignores_nbdevdn():
     # Both bands should be symmetrical around mid (not asymmetrical as nbdevdn=1 would suggest)
     upper_dist = upper - mid
     lower_dist = mid - lower
-    check("BBANDS symmetric (ignores nbdevdn)", (upper_dist - lower_dist).abs().mean() < 0.01,
-          f"upper_dist.mean={upper_dist.mean():.4f}, lower_dist.mean={lower_dist.mean():.4f}")
+    check(
+        "BBANDS symmetric (ignores nbdevdn)",
+        (upper_dist - lower_dist).abs().mean() < 0.01,
+        f"upper_dist.mean={upper_dist.mean():.4f}, lower_dist.mean={lower_dist.mean():.4f}",
+    )
 
 
 def test_ts_rank_nan_handling():
@@ -478,7 +525,9 @@ def test_mylang_hhv():
 
 def test_mylang_if():
     r = evaluate_formula("IF(CLOSE > OPEN, HIGH, LOW)", df)
-    expected = pd.Series(np.where(df["close"] > df["open"], df["high"], df["low"]), index=df.index)
+    expected = pd.Series(
+        np.where(df["close"] > df["open"], df["high"], df["low"]), index=df.index
+    )
     pd.testing.assert_series_equal(r, expected)
     check("IF(COND,HIGH,LOW)", True)
 
@@ -707,8 +756,7 @@ print("=" * 60)
 def test_momentum():
     r = evaluate_formula("CLOSE / REF(CLOSE, 5) - 1", df)
     expected = df["close"] / df["close"].shift(5) - 1
-    check("momentum close/ref(close,5)-1",
-          r.iloc[5:].equals(expected.iloc[5:]))
+    check("momentum close/ref(close,5)-1", r.iloc[5:].equals(expected.iloc[5:]))
 
 
 def test_rsi_expression():
@@ -718,7 +766,10 @@ def test_rsi_expression():
 
 def test_macd():
     r = evaluate_formula("MACD(CLOSE, 12, 26, 9)", df)
-    check("MACD multi-output", isinstance(r, pd.Series) or "MACD returns tuple" in str(type(r)))
+    check(
+        "MACD multi-output",
+        isinstance(r, pd.Series) or "MACD returns tuple" in str(type(r)),
+    )
 
 
 def test_percent_change():

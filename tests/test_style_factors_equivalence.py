@@ -239,7 +239,10 @@ class SyntheticDataSource:
 
 
 def compare_series(
-    serial: pd.Series, batch: pd.Series, rtol: float = 1e-5, atol: float = 1e-8,
+    serial: pd.Series,
+    batch: pd.Series,
+    rtol: float = 1e-5,
+    atol: float = 1e-8,
     allow_nan_mismatch: bool = False,
 ) -> tuple[bool, str]:
     """Compare serial and batch results by position (not index).
@@ -267,7 +270,10 @@ def compare_series(
     batch_nan = np.isnan(batch_vals)
 
     if not (serial_nan == batch_nan).all() and not allow_nan_mismatch:
-        return False, f"NaN positions differ: serial={serial_nan.sum()}, batch={batch_nan.sum()}"
+        return (
+            False,
+            f"NaN positions differ: serial={serial_nan.sum()}, batch={batch_nan.sum()}",
+        )
 
     valid_mask = ~(serial_nan | batch_nan)
     if valid_mask.sum() > 0:

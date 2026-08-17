@@ -1,4 +1,5 @@
 """Tests for industry_rotation.py — IndustryRotationV1 strategy."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -98,7 +99,7 @@ class TestIndustryRotationV1:
             assert 7 <= median_diff.total_seconds() / 86400 <= 16  # loose bound
 
     def test_generate_missing_factors_returns_empty(self, strategy, sample_panels):
-        factor_panels, close_panel = sample_panels
+        _factor_panels, close_panel = sample_panels
         empty_result = strategy.generate({}, close_panel)
         assert empty_result.empty
 
@@ -112,7 +113,9 @@ class TestIndustryRotationV1:
 
     def test_generate_with_kwargs_override(self, strategy, sample_panels):
         factor_panels, close_panel = sample_panels
-        w1 = strategy.generate(factor_panels, close_panel, n_industries=2, top_k_per_industry=3)
+        w1 = strategy.generate(
+            factor_panels, close_panel, n_industries=2, top_k_per_industry=3
+        )
         if len(w1) > 0:
             max_pos = w1.iloc[0][w1.iloc[0] > 0].count()
             assert max_pos <= 2 * 3  # 2 industries * 3 stocks

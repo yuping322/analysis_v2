@@ -52,11 +52,16 @@ if str(PROJECT_ROOT) not in sys.path:
 DATA_CACHE = PROJECT_ROOT / "data_cache"
 OUTPUT_ROOT = DATA_CACHE / "temp" / "research"
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
 log = logging.getLogger("sentiment_v2")
 
 # ── 常量 ──
 LIMIT_UP_THRESHOLD = 9.8  # change_pct >= 9.8 视为涨停
+
 
 # ── 数据结构 ──
 @dataclass
@@ -64,7 +69,7 @@ class DailyMetrics:
     date: str
     limit_up_count: float = 0.0
     limit_down_count: float = 0.0
-    premium_rate: float = 0.0      # 溢价率 (%), 基于纯 stock_daily
+    premium_rate: float = 0.0  # 溢价率 (%), 基于纯 stock_daily
     premium_median: float = 0.0
     premium_pos_ratio: float = 0.0
     premium_std: float = 0.0
@@ -80,16 +85,22 @@ class DailyMetrics:
     # 综合情绪
     mood_score: float = 0.0
 
+
 @dataclass
 class VerificationResult:
-    name: str; metric: str; value: float
+    name: str
+    metric: str
+    value: float
     p_value: float | None = None
     significance: str = "unknown"
-    n_samples: int = 0; note: str = ""
+    n_samples: int = 0
+    note: str = ""
+
 
 # ════════════════════════════════════════════════
 #  1. 数据加载
 # ════════════════════════════════════════════════
+
 
 def load_stock_daily(root: Path, max_dates: int = 3000) -> pd.DataFrame:
     path = root / "market_data" / "daily" / "stock_daily"
@@ -106,7 +117,12 @@ def load_stock_daily(root: Path, max_dates: int = 3000) -> pd.DataFrame:
             chunks.append(df)
     if not chunks:
         return pd.DataFrame()
-    return pd.concat(chunks, ignore_index=True).sort_values(["symbol", "date"]).reset_index(drop=True)
+    return (
+        pd.concat(chunks, ignore_index=True)
+        .sort_values(["symbol", "date"])
+        .reset_index(drop=True)
+    )
+
 
 def load_dragon_tiger(root: Path) -> pd.DataFrame:
     path = root / "market_data" / "daily" / "dragon_tiger"
@@ -123,9 +139,16 @@ def load_dragon_tiger(root: Path) -> pd.DataFrame:
             chunks.append(df)
     if not chunks:
         return pd.DataFrame()
-    return pd.concat(chunks, ignore_index=True).sort_values(["symbol", "date"]).reset_index(drop=True)
+    return (
+        pd.concat(chunks, ignore_index=True)
+        .sort_values(["symbol", "date"])
+        .reset_index(drop=True)
+    )
 
-def fetch_akshare_recent_pools(dates_to_try: list[str]) -> dict[str, dict[str, pd.DataFrame]]:
+
+def fetch_akshare_recent_pools(
+    dates_to_try: list[str],
+) -> dict[str, dict[str, pd.DataFrame]]:
     """
     用 akshare 批量获取近期的涨停池数据。
 
@@ -147,12 +170,18 @@ def fetch_akshare_recent_pools(dates_to_try: list[str]) -> dict[str, dict[str, p
     done = 0
 
     # 用 ThreadPoolExecutor 并行拉取
-    def fetch_one(date_fmt: str, pool_key: str, func_name: str, retry: int) -> tuple[str, str, pd.DataFrame | None]:
+    def fetch_one(
+        date_fmt: str, pool_key: str, func_name: str, retry: int
+    ) -> tuple[str, str, pd.DataFrame | None]:
         func = getattr(ak, func_name)
         for attempt in range(retry):
             try:
                 df = func(date=date_fmt)
-                return date_fmt, pool_key, df if (df is not None and not df.empty) else None
+                return (
+                    date_fmt,
+                    pool_key,
+                    df if (df is not None and not df.empty) else None,
+                )
             except Exception:
                 if attempt < retry - 1:
                     _time.sleep(0.5)
@@ -182,6 +211,7 @@ def fetch_akshare_recent_pools(dates_to_try: list[str]) -> dict[str, dict[str, p
 
     log.info(f"  akshare 获取完成: {len(results)} 天有数据")
     return results
+
 
 def fetch_and_cache_akshare_daily(
     dates_to_try: list[str],
@@ -239,6 +269,7 @@ def fetch_and_cache_akshare_daily(
                 df.to_parquet(f)
 
     return results
+
 
 def compute_board_quality_from_akshare(
     akshare_data: dict[str, dict[str, pd.DataFrame]],
@@ -303,20 +334,26 @@ def compute_board_quality_from_akshare(
                     chg = pd.to_numeric(prev_df[col], errors="coerce")
                     break
 
-        ltimes_arr = np.array(limit_times_list, dtype=float) if limit_times_list else np.array([])
+        ltimes_arr = (
+            np.array(limit_times_list, dtype=float)
+            if limit_times_list
+            else np.array([])
+        )
         avg_lt = float(np.mean(ltimes_arr)) if len(ltimes_arr) > 0 else 0.0
         highest = int(np.max(ltimes_arr)) if len(ltimes_arr) > 0 else 0
         zhaban_rate = zhaban_count / max(total_pool, 1)
 
-        records.append({
-            "date": pd.Timestamp(date_str),
-            "akshare_up_count": float(up_count),
-            "akshare_zhaban_count": float(zhaban_count),
-            "avg_limit_times_akshare": float(avg_lt),
-            "highest_board_akshare": int(highest),
-            "zhaban_rate_akshare": float(zhaban_rate),
-            "net_pool_count_akshare": float(up_count - zhaban_count),
-        })
+        records.append(
+            {
+                "date": pd.Timestamp(date_str),
+                "akshare_up_count": float(up_count),
+                "akshare_zhaban_count": float(zhaban_count),
+                "avg_limit_times_akshare": float(avg_lt),
+                "highest_board_akshare": int(highest),
+                "zhaban_rate_akshare": float(zhaban_rate),
+                "net_pool_count_akshare": float(up_count - zhaban_count),
+            }
+        )
 
     if not records:
         return pd.DataFrame()
@@ -353,14 +390,16 @@ def compute_premium_from_akshare_previous(
         if len(chg) == 0:
             continue
 
-        records.append({
-            "date": pd.Timestamp(date_str),
-            "akshare_premium_count": float(len(chg)),
-            "akshare_premium_rate": float(chg.mean()),
-            "akshare_premium_median": float(chg.median()),
-            "akshare_premium_pos_ratio": float((chg > 0).mean()),
-            "akshare_premium_std": float(chg.std()),
-        })
+        records.append(
+            {
+                "date": pd.Timestamp(date_str),
+                "akshare_premium_count": float(len(chg)),
+                "akshare_premium_rate": float(chg.mean()),
+                "akshare_premium_median": float(chg.median()),
+                "akshare_premium_pos_ratio": float((chg > 0).mean()),
+                "akshare_premium_std": float(chg.std()),
+            }
+        )
 
     if not records:
         return pd.DataFrame()
@@ -370,6 +409,7 @@ def compute_premium_from_akshare_previous(
 # ════════════════════════════════════════════════
 #  2. 核心计算: S1 溢价率 + S2 封板质量 + 情绪分
 # ════════════════════════════════════════════════
+
 
 def compute_market_metrics(
     daily: pd.DataFrame,
@@ -392,31 +432,50 @@ def compute_market_metrics(
     limit_up_counts = daily_up.groupby("date").size().reset_index(name="limit_up_count")
 
     # 等权市场收益
-    market_return = daily.groupby("date")["change_pct"].mean().reset_index(name="market_return")
+    market_return = (
+        daily.groupby("date")["change_pct"].mean().reset_index(name="market_return")
+    )
 
     # 溢价率: 读取 daily_up 中涨停股票的下个交易日涨幅
     _stock_cal = daily[["symbol", "date"]].copy()
     _stock_cal["next_date"] = _stock_cal.groupby("symbol")["date"].shift(-1)
-    limit_up_dates = daily_up[["symbol", "date"]].copy().merge(
-        _stock_cal[["symbol", "date", "next_date"]], on=["symbol", "date"], how="inner"
+    limit_up_dates = (
+        daily_up[["symbol", "date"]]
+        .copy()
+        .merge(
+            _stock_cal[["symbol", "date", "next_date"]],
+            on=["symbol", "date"],
+            how="inner",
+        )
     )
     daily_prices = daily[["symbol", "date", "change_pct"]]
     premium = limit_up_dates.merge(
-        daily_prices, left_on=["symbol", "next_date"], right_on=["symbol", "date"],
-        how="inner", suffixes=("", "_next"),
+        daily_prices,
+        left_on=["symbol", "next_date"],
+        right_on=["symbol", "date"],
+        how="inner",
+        suffixes=("", "_next"),
     )
-    premium = premium.dropna(subset=["change_pct"]).rename(columns={"change_pct": "next_day_return"})
+    premium = premium.dropna(subset=["change_pct"]).rename(
+        columns={"change_pct": "next_day_return"}
+    )
     premium["next_day_return"] = premium["next_day_return"].clip(-50, 50)
 
-    daily_premium = premium.groupby("date").agg(
-        premium_rate=("next_day_return", "mean"),
-        premium_median=("next_day_return", "median"),
-        premium_std=("next_day_return", "std"),
-        premium_count=("next_day_return", "count"),
-    ).reset_index()
-    premium_pos = premium.groupby("date").apply(
-        lambda g: (g["next_day_return"] > 0).mean(), include_groups=False
-    ).reset_index(name="premium_pos_ratio")
+    daily_premium = (
+        premium.groupby("date")
+        .agg(
+            premium_rate=("next_day_return", "mean"),
+            premium_median=("next_day_return", "median"),
+            premium_std=("next_day_return", "std"),
+            premium_count=("next_day_return", "count"),
+        )
+        .reset_index()
+    )
+    premium_pos = (
+        premium.groupby("date")
+        .apply(lambda g: (g["next_day_return"] > 0).mean(), include_groups=False)
+        .reset_index(name="premium_pos_ratio")
+    )
     daily_premium = daily_premium.merge(premium_pos, on="date", how="left")
 
     # ── 合并 ──
@@ -432,23 +491,39 @@ def compute_market_metrics(
 
     # ── S1b: 用 akshare 昨日涨停池覆盖近期的溢价率 (更精确) ──
     if premium_akshare is not None and not premium_akshare.empty:
-        merge_cols = ["date", "akshare_premium_rate", "akshare_premium_median",
-                       "akshare_premium_pos_ratio", "akshare_premium_std", "akshare_premium_count"]
+        merge_cols = [
+            "date",
+            "akshare_premium_rate",
+            "akshare_premium_median",
+            "akshare_premium_pos_ratio",
+            "akshare_premium_std",
+            "akshare_premium_count",
+        ]
         result = result.merge(premium_akshare[merge_cols], on="date", how="left")
         # 有 akshare 数据的日期, 覆盖 stock_daily 计算值
         mask = result["akshare_premium_rate"].notna()
         result.loc[mask, "premium_rate"] = result.loc[mask, "akshare_premium_rate"]
         result.loc[mask, "premium_median"] = result.loc[mask, "akshare_premium_median"]
-        result.loc[mask, "premium_pos_ratio"] = result.loc[mask, "akshare_premium_pos_ratio"]
+        result.loc[mask, "premium_pos_ratio"] = result.loc[
+            mask, "akshare_premium_pos_ratio"
+        ]
         result.loc[mask, "premium_std"] = result.loc[mask, "akshare_premium_std"]
 
     # ── S2: 封板质量指标 ──
     if akshare_enriched is not None and not akshare_enriched.empty:
-        merge_cols = ["date", "avg_limit_times_akshare", "highest_board_akshare",
-                       "zhaban_rate_akshare", "akshare_up_count", "akshare_zhaban_count"]
+        merge_cols = [
+            "date",
+            "avg_limit_times_akshare",
+            "highest_board_akshare",
+            "zhaban_rate_akshare",
+            "akshare_up_count",
+            "akshare_zhaban_count",
+        ]
         result = result.merge(akshare_enriched[merge_cols], on="date", how="left")
         result["avg_limit_times"] = result.get("avg_limit_times_akshare", 0).fillna(0)
-        result["highest_board"] = result.get("highest_board_akshare", 0).fillna(0).astype(int)
+        result["highest_board"] = (
+            result.get("highest_board_akshare", 0).fillna(0).astype(int)
+        )
         result["zhaban_rate"] = result.get("zhaban_rate_akshare", 0).fillna(0)
         result["breakout_rate"] = result["zhaban_rate"]  # 炸板率作为 breakout_rate
     else:
@@ -459,9 +534,13 @@ def compute_market_metrics(
 
     # ── 龙虎榜 ──
     if dt_df is not None and not dt_df.empty:
-        dt_daily = dt_df.groupby("date")["net_amount"].sum().reset_index(name="dt_net_amount")
+        dt_daily = (
+            dt_df.groupby("date")["net_amount"].sum().reset_index(name="dt_net_amount")
+        )
         dt_daily["dt_net_amount_b"] = dt_daily["dt_net_amount"] / 1e8
-        result = result.merge(dt_daily[["date", "dt_net_amount_b"]], on="date", how="left")
+        result = result.merge(
+            dt_daily[["date", "dt_net_amount_b"]], on="date", how="left"
+        )
     else:
         result["dt_net_amount_b"] = 0.0
 
@@ -512,6 +591,7 @@ def compute_mood_score_v2(metrics: pd.DataFrame) -> pd.Series:
 #  3. 情绪周期状态机 (v2 改进版)
 # ════════════════════════════════════════════════
 
+
 def classify_regime_v2(metrics: pd.DataFrame) -> pd.DataFrame:
     """
     v2 情绪周期分类器: 用分位数 + 动量方向做分类, 更灵敏。
@@ -551,7 +631,14 @@ def classify_regime_v2(metrics: pd.DataFrame) -> pd.DataFrame:
         l20 = row.get("mood_low_20", ms) or ms
 
         if pd.isna(ms):
-            regimes.append({"date": row["date"], "regime": "未知", "regime_score": 0.0, "confidence": 0.0})
+            regimes.append(
+                {
+                    "date": row["date"],
+                    "regime": "未知",
+                    "regime_score": 0.0,
+                    "confidence": 0.0,
+                }
+            )
             continue
 
         near_high = ms >= h20 * 0.95 and h20 > 0.1
@@ -592,7 +679,14 @@ def classify_regime_v2(metrics: pd.DataFrame) -> pd.DataFrame:
             score = -0.1
             conf = 0.3
 
-        regimes.append({"date": row["date"], "regime": regime, "regime_score": score, "confidence": conf})
+        regimes.append(
+            {
+                "date": row["date"],
+                "regime": regime,
+                "regime_score": score,
+                "confidence": conf,
+            }
+        )
 
     regime_df = pd.DataFrame(regimes)
 
@@ -601,8 +695,8 @@ def classify_regime_v2(metrics: pd.DataFrame) -> pd.DataFrame:
     if len(regime_df) > 5:
         for i in range(2, len(regime_df) - 2):
             curr = regime_df.iloc[i]["regime"]
-            prev2 = regime_df.iloc[i - 2:i]["regime"].tolist()
-            next2 = regime_df.iloc[i + 1:i + 3]["regime"].tolist()
+            prev2 = regime_df.iloc[i - 2 : i]["regime"].tolist()
+            next2 = regime_df.iloc[i + 1 : i + 3]["regime"].tolist()
             if len(prev2) == 2 and len(next2) == 2:
                 if curr != prev2[0] and curr != next2[-1]:
                     regime_df.at[i, "regime_smooth"] = prev2[0]
@@ -613,6 +707,7 @@ def classify_regime_v2(metrics: pd.DataFrame) -> pd.DataFrame:
 # ════════════════════════════════════════════════
 #  4. 验证
 # ════════════════════════════════════════════════
+
 
 def verify_s1(metrics: pd.DataFrame) -> list[VerificationResult]:
     results = []
@@ -625,11 +720,15 @@ def verify_s1(metrics: pd.DataFrame) -> list[VerificationResult]:
     v1 = df.dropna(subset=["premium_rate", "premium_t1"])
     if len(v1) > 10:
         r = v1["premium_rate"].corr(v1["premium_t1"])
-        results.append(VerificationResult(
-            name="S1_溢价率自相关", metric="pearson_r", value=float(r),
-            n_samples=len(v1),
-            significance="significant" if abs(r) > 0.05 else "not_significant",
-        ))
+        results.append(
+            VerificationResult(
+                name="S1_溢价率自相关",
+                metric="pearson_r",
+                value=float(r),
+                n_samples=len(v1),
+                significance="significant" if abs(r) > 0.05 else "not_significant",
+            )
+        )
 
     # H2: 上穿零轴 -> 次日涨停增加
     df["cross_up"] = (df["premium_rate"] > 0) & (df["premium_rate"].shift(1) <= 0)
@@ -638,10 +737,15 @@ def verify_s1(metrics: pd.DataFrame) -> list[VerificationResult]:
     if len(cross) > 5:
         bl = df["limit_up_count"].mean()
         up = (cross["limit_up_t1"].mean() - bl) / max(bl, 1) * 100
-        results.append(VerificationResult(
-            name="S1_溢价率上穿0效应", metric="limit_up_uplift_pct", value=float(up),
-            n_samples=len(cross), note=f"基准={bl:.0f}, 上穿后={cross['limit_up_t1'].mean():.0f}",
-        ))
+        results.append(
+            VerificationResult(
+                name="S1_溢价率上穿0效应",
+                metric="limit_up_uplift_pct",
+                value=float(up),
+                n_samples=len(cross),
+                note=f"基准={bl:.0f}, 上穿后={cross['limit_up_t1'].mean():.0f}",
+            )
+        )
 
     # H3: 溢价率加速度 -> 次日情绪
     df["premium_acc"] = df["premium_rate"].diff().diff()
@@ -649,11 +753,15 @@ def verify_s1(metrics: pd.DataFrame) -> list[VerificationResult]:
     v2 = df.dropna(subset=["premium_acc", "mood_t1"])
     if len(v2) > 10:
         r = v2["premium_acc"].corr(v2["mood_t1"])
-        results.append(VerificationResult(
-            name="S1_溢价率加速度→情绪", metric="pearson_r", value=float(r),
-            n_samples=len(v2),
-            significance="significant" if abs(r) > 0.03 else "not_significant",
-        ))
+        results.append(
+            VerificationResult(
+                name="S1_溢价率加速度→情绪",
+                metric="pearson_r",
+                value=float(r),
+                n_samples=len(v2),
+                significance="significant" if abs(r) > 0.03 else "not_significant",
+            )
+        )
 
     return results
 
@@ -661,12 +769,20 @@ def verify_s1(metrics: pd.DataFrame) -> list[VerificationResult]:
 def verify_s2(metrics: pd.DataFrame) -> list[VerificationResult]:
     results = []
     # 仅在 akshare 数据可用时验证
-    if "avg_limit_times" not in metrics.columns or metrics["avg_limit_times"].sum() == 0:
-        results.append(VerificationResult(
-            name="S2_封板质量→溢价率", metric="pearson_r", value=0,
-            n_samples=0, significance="not_significant",
-            note="无 akshare 封板质量数据 (仅近 30 天可用), 无法验证",
-        ))
+    if (
+        "avg_limit_times" not in metrics.columns
+        or metrics["avg_limit_times"].sum() == 0
+    ):
+        results.append(
+            VerificationResult(
+                name="S2_封板质量→溢价率",
+                metric="pearson_r",
+                value=0,
+                n_samples=0,
+                significance="not_significant",
+                note="无 akshare 封板质量数据 (仅近 30 天可用), 无法验证",
+            )
+        )
         return results
 
     df = metrics.dropna(subset=["avg_limit_times", "premium_rate"]).copy()
@@ -677,11 +793,15 @@ def verify_s2(metrics: pd.DataFrame) -> list[VerificationResult]:
     v1 = df.dropna(subset=["lt_t1", "premium_rate"])
     if len(v1) > 5:
         r = v1["lt_t1"].corr(v1["premium_rate"])
-        results.append(VerificationResult(
-            name="S2_连板高度→溢价率", metric="pearson_r", value=float(r),
-            n_samples=len(v1),
-            significance="significant" if abs(r) > 0.05 else "not_significant",
-        ))
+        results.append(
+            VerificationResult(
+                name="S2_连板高度→溢价率",
+                metric="pearson_r",
+                value=float(r),
+                n_samples=len(v1),
+                significance="significant" if abs(r) > 0.05 else "not_significant",
+            )
+        )
 
     # 炸板率
     if "zhaban_rate" in df.columns and df["zhaban_rate"].sum() > 0:
@@ -689,11 +809,15 @@ def verify_s2(metrics: pd.DataFrame) -> list[VerificationResult]:
         v2 = df.dropna(subset=["zb_t1", "premium_rate"])
         if len(v2) > 5:
             r = v2["zb_t1"].corr(v2["premium_rate"])
-            results.append(VerificationResult(
-                name="S2_炸板率→溢价率", metric="pearson_r", value=float(r),
-                n_samples=len(v2),
-                significance="significant" if abs(r) > 0.05 else "not_significant",
-            ))
+            results.append(
+                VerificationResult(
+                    name="S2_炸板率→溢价率",
+                    metric="pearson_r",
+                    value=float(r),
+                    n_samples=len(v2),
+                    significance="significant" if abs(r) > 0.05 else "not_significant",
+                )
+            )
 
     return results
 
@@ -709,38 +833,52 @@ def verify_chain(metrics: pd.DataFrame) -> list[VerificationResult]:
     c1 = df.dropna(subset=["premium_rate", "up_t1"])
     if len(c1) > 10:
         r = c1["premium_rate"].corr(c1["up_t1"])
-        results.append(VerificationResult(
-            name="兑现链①: 溢价率(t)→涨停数(t+1)", metric="pearson_r", value=float(r),
-            n_samples=len(c1),
-            significance="significant" if abs(r) > 0.05 else "not_significant",
-        ))
+        results.append(
+            VerificationResult(
+                name="兑现链①: 溢价率(t)→涨停数(t+1)",
+                metric="pearson_r",
+                value=float(r),
+                n_samples=len(c1),
+                significance="significant" if abs(r) > 0.05 else "not_significant",
+            )
+        )
 
     # 兑现链②: 涨停数(t) -> 溢价率(t+1)
     df["premium_t1"] = df["premium_rate"].shift(-1)
     c2 = df.dropna(subset=["limit_up_count", "premium_t1"])
     if len(c2) > 10:
         r = c2["limit_up_count"].corr(c2["premium_t1"])
-        results.append(VerificationResult(
-            name="兑现链②: 涨停数(t)→溢价率(t+1)", metric="pearson_r", value=float(r),
-            n_samples=len(c2),
-            significance="significant" if abs(r) > 0.05 else "not_significant",
-        ))
+        results.append(
+            VerificationResult(
+                name="兑现链②: 涨停数(t)→溢价率(t+1)",
+                metric="pearson_r",
+                value=float(r),
+                n_samples=len(c2),
+                significance="significant" if abs(r) > 0.05 else "not_significant",
+            )
+        )
 
     # 兑现链③: 综合: 溢价率(t) -> 溢价率(t+1) -> 涨停数(t+2)
     df["up_t2"] = df["limit_up_count"].shift(-2)
     c3 = df.dropna(subset=["premium_rate", "up_t2"])
     if len(c3) > 10:
         r = c3["premium_rate"].corr(c3["up_t2"])
-        results.append(VerificationResult(
-            name="兑现链③: 溢价率(t)→涨停数(t+2)", metric="pearson_r", value=float(r),
-            n_samples=len(c3),
-            significance="significant" if abs(r) > 0.05 else "not_significant",
-        ))
+        results.append(
+            VerificationResult(
+                name="兑现链③: 溢价率(t)→涨停数(t+2)",
+                metric="pearson_r",
+                value=float(r),
+                n_samples=len(c3),
+                significance="significant" if abs(r) > 0.05 else "not_significant",
+            )
+        )
 
     return results
 
 
-def verify_rc(metrics: pd.DataFrame, regime_df: pd.DataFrame) -> list[VerificationResult]:
+def verify_rc(
+    metrics: pd.DataFrame, regime_df: pd.DataFrame
+) -> list[VerificationResult]:
     results = []
     merged = metrics.merge(regime_df[["date", "regime_smooth"]], on="date", how="left")
     for regime in ["冰点", "回暖", "发酵", "高潮", "退潮"]:
@@ -753,11 +891,14 @@ def verify_rc(metrics: pd.DataFrame, regime_df: pd.DataFrame) -> list[Verificati
             continue
         r = v["premium_rate"].corr(v["pt1"])
         desc = "正相关延续" if r > 0 else "负相关反转"
-        results.append(VerificationResult(
-            name=f"RC_{regime}_溢价率自相关",
-            metric=f"pearson_r, {regime}期({len(v)}天): {desc}",
-            value=float(r), n_samples=len(v),
-        ))
+        results.append(
+            VerificationResult(
+                name=f"RC_{regime}_溢价率自相关",
+                metric=f"pearson_r, {regime}期({len(v)}天): {desc}",
+                value=float(r),
+                n_samples=len(v),
+            )
+        )
     return results
 
 
@@ -770,11 +911,15 @@ def verify_dt(metrics: pd.DataFrame) -> list[VerificationResult]:
     v = df.dropna(subset=["dt_net_amount_b", "premium_t1"])
     if len(v) > 5:
         r = v["dt_net_amount_b"].corr(v["premium_t1"])
-        results.append(VerificationResult(
-            name="S4_龙虎榜净买入→溢价", metric="pearson_r", value=float(r),
-            n_samples=len(v),
-            significance="significant" if abs(r) > 0.05 else "not_significant",
-        ))
+        results.append(
+            VerificationResult(
+                name="S4_龙虎榜净买入→溢价",
+                metric="pearson_r",
+                value=float(r),
+                n_samples=len(v),
+                significance="significant" if abs(r) > 0.05 else "not_significant",
+            )
+        )
     return results
 
 
@@ -782,13 +927,17 @@ def verify_dt(metrics: pd.DataFrame) -> list[VerificationResult]:
 #  5. 图表
 # ════════════════════════════════════════════════
 
-def generate_chart(metrics: pd.DataFrame, regime_df: pd.DataFrame, out_path: Path) -> str:
+
+def generate_chart(
+    metrics: pd.DataFrame, regime_df: pd.DataFrame, out_path: Path
+) -> str:
     """
     生成溢价率 + 情绪分时序图, 带 regime 着色。
     返回图片路径。如果 matplotlib 不可用则返回 None。
     """
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.dates as mdates
         import matplotlib.pyplot as plt
@@ -806,21 +955,36 @@ def generate_chart(metrics: pd.DataFrame, regime_df: pd.DataFrame, out_path: Pat
 
     # 配色
     regime_colors = {
-        "冰点": "#2c3e50", "回暖": "#3498db", "发酵": "#e67e22",
-        "高潮": "#e74c3c", "退潮": "#95a5a6", "未知": "#bdc3c7",
+        "冰点": "#2c3e50",
+        "回暖": "#3498db",
+        "发酵": "#e67e22",
+        "高潮": "#e74c3c",
+        "退潮": "#95a5a6",
+        "未知": "#bdc3c7",
     }
 
     # Panel 1: 溢价率 + regime 背景
     ax = axes[0]
-    ax.plot(merged["date_dt"], merged["premium_rate"], color="#2c3e50", linewidth=0.8, label="溢价率(%)")
+    ax.plot(
+        merged["date_dt"],
+        merged["premium_rate"],
+        color="#2c3e50",
+        linewidth=0.8,
+        label="溢价率(%)",
+    )
     # 着色 regime 背景
     rg_unique = merged["regime_smooth"].dropna().unique()
     for reg in rg_unique:
         mask = merged["regime_smooth"] == reg
         color = regime_colors.get(reg, "#bdc3c7")
         ax.fill_between(
-            merged["date_dt"], 0, 1,
-            where=mask.values, color=color, alpha=0.15, transform=ax.get_xaxis_transform(),
+            merged["date_dt"],
+            0,
+            1,
+            where=mask.values,
+            color=color,
+            alpha=0.15,
+            transform=ax.get_xaxis_transform(),
             label=reg,
         )
     ax.axhline(0, color="gray", linewidth=0.5, linestyle="--")
@@ -830,13 +994,26 @@ def generate_chart(metrics: pd.DataFrame, regime_df: pd.DataFrame, out_path: Pat
 
     # Panel 2: 涨停数
     ax2 = axes[1]
-    ax2.bar(merged["date_dt"], merged["limit_up_count"], color="#e74c3c", alpha=0.7, width=0.8, label="涨停数")
+    ax2.bar(
+        merged["date_dt"],
+        merged["limit_up_count"],
+        color="#e74c3c",
+        alpha=0.7,
+        width=0.8,
+        label="涨停数",
+    )
     ax2.set_ylabel("涨停数")
     ax2.legend(loc="upper left")
 
     # Panel 3: 情绪分
     ax3 = axes[2]
-    ax3.plot(merged["date_dt"], merged["mood_score"], color="#2980b9", linewidth=0.8, label="情绪分")
+    ax3.plot(
+        merged["date_dt"],
+        merged["mood_score"],
+        color="#2980b9",
+        linewidth=0.8,
+        label="情绪分",
+    )
     ax3.axhline(-0.3, color="orange", linewidth=0.5, linestyle=":")
     ax3.axhline(0.3, color="orange", linewidth=0.5, linestyle=":")
     ax3.fill_between(merged["date_dt"], -0.3, 0.3, alpha=0.1, color="gray")
@@ -861,11 +1038,19 @@ def generate_chart(metrics: pd.DataFrame, regime_df: pd.DataFrame, out_path: Pat
 #  6. 报告生成
 # ════════════════════════════════════════════════
 
+
 def generate_report_v2(
-    metrics: pd.DataFrame, regime_df: pd.DataFrame,
-    s1_results: list, s2_results: list, chain_results: list,
-    rc_results: list, dt_results: list,
-    akshare_dates: int, n_stocks: int, n_days: int, elapsed: float,
+    metrics: pd.DataFrame,
+    regime_df: pd.DataFrame,
+    s1_results: list,
+    s2_results: list,
+    chain_results: list,
+    rc_results: list,
+    dt_results: list,
+    akshare_dates: int,
+    n_stocks: int,
+    n_days: int,
+    elapsed: float,
     chart_path: str = "",
 ) -> str:
     lines = [
@@ -909,18 +1094,24 @@ def generate_report_v2(
     lines.append("---\n## 3. S1 验证: 溢价率动量传导\n\n")
     for r in s1_results:
         note = f" ({r.note})" if r.note else ""
-        lines.append(f"- **{r.name}**: {r.value:.4f} (n={r.n_samples}, {r.significance}){note}\n")
+        lines.append(
+            f"- **{r.name}**: {r.value:.4f} (n={r.n_samples}, {r.significance}){note}\n"
+        )
 
     # 4. S2
     lines.append("\n---\n## 4. S2 验证: 封板质量领先溢价\n\n")
     for r in s2_results:
         note = f" ({r.note})" if r.note else ""
-        lines.append(f"- **{r.name}**: {r.value:.4f} (n={r.n_samples}, {r.significance}){note}\n")
+        lines.append(
+            f"- **{r.name}**: {r.value:.4f} (n={r.n_samples}, {r.significance}){note}\n"
+        )
 
     # 5. 兑现链
     lines.append("\n---\n## 5. 兑现链检验\n\n")
     for r in chain_results:
-        lines.append(f"- **{r.name}**: {r.value:.4f} (n={r.n_samples}, {r.significance})\n")
+        lines.append(
+            f"- **{r.name}**: {r.value:.4f} (n={r.n_samples}, {r.significance})\n"
+        )
 
     # 6. Regime-conditional
     lines.append("\n---\n## 6. Regime-conditional 分析\n\n")
@@ -930,7 +1121,9 @@ def generate_report_v2(
     # 7. 龙虎榜
     lines.append("\n---\n## 7. 龙虎榜信号联合 (S4)\n\n")
     for r in dt_results:
-        lines.append(f"- **{r.name}**: {r.value:.4f} (n={r.n_samples}, {r.significance})\n")
+        lines.append(
+            f"- **{r.name}**: {r.value:.4f} (n={r.n_samples}, {r.significance})\n"
+        )
 
     # 8. 数据质量
     lines.append("\n---\n## 8. 数据质量评估\n\n")
@@ -938,7 +1131,11 @@ def generate_report_v2(
 
     # 9. 结论
     lines.append("\n---\n## 9. 结论与建议\n\n")
-    lines.append(generate_conclusions_v2(s1_results, s2_results, chain_results, rc_results, dt_results, metrics))
+    lines.append(
+        generate_conclusions_v2(
+            s1_results, s2_results, chain_results, rc_results, dt_results, metrics
+        )
+    )
 
     return "".join(lines)
 
@@ -951,7 +1148,9 @@ def compute_transition_matrix(regime_df: pd.DataFrame) -> str:
 
     lines = ["| 从 \\ 到 | " + " | ".join(available) + " |\n"]
     lines.append("|" + "|".join(["---"] * (len(available) + 1)) + "|\n")
-    df_tmp = pd.DataFrame({"from": regime_df["regime_smooth"], "to": regime_df["regime_smooth"].shift(-1)})
+    df_tmp = pd.DataFrame(
+        {"from": regime_df["regime_smooth"], "to": regime_df["regime_smooth"].shift(-1)}
+    )
 
     for r_from in available:
         trans = df_tmp[df_tmp["from"] == r_from]
@@ -975,26 +1174,44 @@ def generate_data_quality_assessment(metrics: pd.DataFrame, akshare_days: int) -
     pr = metrics["premium_rate"].dropna()
     insane = (pr.abs() > 30).sum()
     lines.append(f"- **溢价率**: {len(pr)} 天有数据, {insane} 天异常 (>30%)\n")
-    lines.append(f"  - 范围: {pr.min():.2f}% ~ {pr.max():.2f}%, 均值: {pr.mean():.2f}%\n")
+    lines.append(
+        f"  - 范围: {pr.min():.2f}% ~ {pr.max():.2f}%, 均值: {pr.mean():.2f}%\n"
+    )
     lines.append("  - 来源: stock_daily parquet (3000 天)\n")
 
     # 封板质量
-    lt = metrics["avg_limit_times"].dropna() if "avg_limit_times" in metrics.columns else pd.Series([], dtype=float)
+    lt = (
+        metrics["avg_limit_times"].dropna()
+        if "avg_limit_times" in metrics.columns
+        else pd.Series([], dtype=float)
+    )
     has_board_quality = len(lt) > 0 and lt.sum() > 0
-    lines.append(f"- **封板质量**: {'有 akshare 数据 (近 ' + str(akshare_days) + ' 天)' if has_board_quality else '无有效数据 (依赖 akshare 实时接口)'}\n")
+    lines.append(
+        f"- **封板质量**: {'有 akshare 数据 (近 ' + str(akshare_days) + ' 天)' if has_board_quality else '无有效数据 (依赖 akshare 实时接口)'}\n"
+    )
     if has_board_quality:
         lines.append(f"  - 平均连板高度: {lt.mean():.2f}\n")
 
     # 龙虎榜
-    dt = metrics["dt_net_amount_b"].dropna() if "dt_net_amount_b" in metrics.columns else pd.Series([], dtype=float)
+    dt = (
+        metrics["dt_net_amount_b"].dropna()
+        if "dt_net_amount_b" in metrics.columns
+        else pd.Series([], dtype=float)
+    )
     lines.append(f"- **龙虎榜**: {len(dt)} 天有数据\n")
 
     # 数据缺口
     lines.append("- **数据缺口**:\n")
-    lines.append("  - limit_data parquet 缺少 open_times/limit_times/first_time 等字段\n")
-    lines.append("  - limit_up_pool parquet 只有 'computed:stock_daily' 合成数据, 无真实封板信息\n")
+    lines.append(
+        "  - limit_data parquet 缺少 open_times/limit_times/first_time 等字段\n"
+    )
+    lines.append(
+        "  - limit_up_pool parquet 只有 'computed:stock_daily' 合成数据, 无真实封板信息\n"
+    )
     lines.append("  - 连板高度数据仅 akshare 近 30 天可用\n")
-    lines.append("  - 配置 Tushare Token (`ANALYSIS_TUSHAR_TOKEN`) 可补齐全历史涨停池\n")
+    lines.append(
+        "  - 配置 Tushare Token (`ANALYSIS_TUSHAR_TOKEN`) 可补齐全历史涨停池\n"
+    )
 
     return "".join(lines)
 
@@ -1040,7 +1257,9 @@ def generate_conclusions_v2(
     premium_day_ratio = (metrics["premium_rate"] > 0).mean()
 
     lines.append("\n**综合判断**\n\n")
-    lines.append(f"溢价率 {pr_mean:.2f}% ({pr_std:.2f}% sd), 正向概率 {premium_day_ratio:.0%}\n\n")
+    lines.append(
+        f"溢价率 {pr_mean:.2f}% ({pr_std:.2f}% sd), 正向概率 {premium_day_ratio:.0%}\n\n"
+    )
 
     lines.append("""
 | 假设 | 数据基础 | 当前证据 | 推进条件 |
@@ -1052,8 +1271,12 @@ def generate_conclusions_v2(
 """)
 
     lines.append("\n**下一步**\n\n")
-    lines.append("1. 集成 DragonTigerSignal: `analysis_v2/signals/dragon_tiger.py` 已有\n")
-    lines.append("2. 配置 Tushare Token 获取全历史涨停池 (含 pool_type, limit_times, first_time)\n")
+    lines.append(
+        "1. 集成 DragonTigerSignal: `analysis_v2/signals/dragon_tiger.py` 已有\n"
+    )
+    lines.append(
+        "2. 配置 Tushare Token 获取全历史涨停池 (含 pool_type, limit_times, first_time)\n"
+    )
     lines.append("3. S1 择时信号可以直接用溢价率(t) 的加速度作为入场条件\n")
     lines.append("4. S2 需等全历史数据到位后再验证\n")
     lines.append("5. 考虑将溢价率时间序列导出到 evaluation/ 模块做正式 IC 测试\n")
@@ -1066,7 +1289,11 @@ def build_result_json(s1, s2, chain, rc, dt, n_stocks, n_days, akshare_days) -> 
     return {
         "experiment": "sentiment_cycle_v2",
         "timestamp": datetime.now().isoformat(),
-        "data_summary": {"n_stocks": n_stocks, "n_days": n_days, "akshare_covered_days": akshare_days},
+        "data_summary": {
+            "n_stocks": n_stocks,
+            "n_days": n_days,
+            "akshare_covered_days": akshare_days,
+        },
         "hypotheses": {
             "S1_premium_momentum": {"tests": [asdict(r) for r in s1]},
             "S2_board_quality": {"tests": [asdict(r) for r in s2]},
@@ -1084,6 +1311,7 @@ def build_result_json(s1, s2, chain, rc, dt, n_stocks, n_days, akshare_days) -> 
 # ════════════════════════════════════════════════
 #  7. Main
 # ════════════════════════════════════════════════
+
 
 def main():
     t0 = time.time()
@@ -1145,17 +1373,33 @@ def main():
 
     # result.json
     result = build_result_json(
-        s1_results, s2_results, chain_results, rc_results, dt_results,
-        n_stocks, n_days, akshare_days,
+        s1_results,
+        s2_results,
+        chain_results,
+        rc_results,
+        dt_results,
+        n_stocks,
+        n_days,
+        akshare_days,
     )
-    (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "result.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
     # report.md
     report = generate_report_v2(
-        metrics, regime_df,
-        s1_results, s2_results, chain_results,
-        rc_results, dt_results,
-        akshare_days, n_stocks, n_days, elapsed, chart_path,
+        metrics,
+        regime_df,
+        s1_results,
+        s2_results,
+        chain_results,
+        rc_results,
+        dt_results,
+        akshare_days,
+        n_stocks,
+        n_days,
+        elapsed,
+        chart_path,
     )
     (out_dir / "report.md").write_text(report, encoding="utf-8")
 
@@ -1167,7 +1411,9 @@ def main():
         "exit_code": 0,
         "elapsed_seconds": round(elapsed, 1),
     }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
     # stdout summary
     log.info("=" * 60)

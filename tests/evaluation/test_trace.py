@@ -23,9 +23,7 @@ def small_panels():
     dates = pd.date_range("2024-01-01", periods=5, freq="D")
     symbols = [f"S{i:04d}" for i in range(10)]
 
-    factor = pd.DataFrame(
-        np.random.randn(5, 10), index=dates, columns=symbols
-    )
+    factor = pd.DataFrame(np.random.randn(5, 10), index=dates, columns=symbols)
     # price starts at 100, drifts with random walks
     price = pd.DataFrame(
         100.0 + np.cumsum(np.random.randn(5, 10) * 2, axis=0),
@@ -76,7 +74,7 @@ class TestComputeForwardReturns:
         )
         rets = _compute_forward_returns(price, "2024-01-01", holding_period=5)
         # day 0 price → day 5 price
-        expected = (price.iloc[5] / price.iloc[0] - 1.0)
+        expected = price.iloc[5] / price.iloc[0] - 1.0
         pd.testing.assert_series_equal(rets, expected)
 
     def test_date_not_in_index(self):
@@ -99,7 +97,11 @@ class TestTraceSnapshot:
         """Basic run returns correct types with expected structure."""
         factor, price = small_panels
         result = trace_snapshot(
-            factor, price, date="2024-01-03", n_quantiles=5, position="l",
+            factor,
+            price,
+            date="2024-01-03",
+            n_quantiles=5,
+            position="l",
         )
         assert isinstance(result, TraceResult)
         assert result.figure is not None
@@ -119,7 +121,10 @@ class TestTraceSnapshot:
             columns=symbols,
         )
         result = trace_snapshot(
-            empty_factor, price, date="2024-01-03", n_quantiles=5,
+            empty_factor,
+            price,
+            date="2024-01-03",
+            n_quantiles=5,
         )
         assert isinstance(result, TraceResult)
         assert result.quantile_returns.empty
@@ -131,10 +136,15 @@ class TestTraceSnapshot:
         symbols = [f"S{i:04d}" for i in range(10)]
         factor = pd.DataFrame(np.random.randn(1, 10), index=dates, columns=symbols)
         price = pd.DataFrame(
-            100.0 + np.random.randn(1, 10) * 2, index=dates, columns=symbols,
+            100.0 + np.random.randn(1, 10) * 2,
+            index=dates,
+            columns=symbols,
         )
         result = trace_snapshot(
-            factor, price, date="2024-01-01", n_quantiles=3,
+            factor,
+            price,
+            date="2024-01-01",
+            n_quantiles=3,
         )
         assert isinstance(result, TraceResult)
         assert not result.quantile_returns.empty
@@ -143,7 +153,11 @@ class TestTraceSnapshot:
         """Short position flag works."""
         factor, price = small_panels
         result = trace_snapshot(
-            factor, price, date="2024-01-03", n_quantiles=5, position="s",
+            factor,
+            price,
+            date="2024-01-03",
+            n_quantiles=5,
+            position="s",
         )
         assert isinstance(result, TraceResult)
         assert len(result.top_holdings) >= 1
@@ -152,7 +166,11 @@ class TestTraceSnapshot:
         """Window parameter controls number of dates in quantile_returns."""
         factor, price = small_panels
         result = trace_snapshot(
-            factor, price, date="2024-01-03", n_quantiles=5, window=1,
+            factor,
+            price,
+            date="2024-01-03",
+            n_quantiles=5,
+            window=1,
         )
         assert isinstance(result, TraceResult)
 
@@ -161,7 +179,10 @@ class TestTraceSnapshot:
         factor, price = small_panels
         nq = 5
         result = trace_snapshot(
-            factor, price, date="2024-01-03", n_quantiles=nq,
+            factor,
+            price,
+            date="2024-01-03",
+            n_quantiles=nq,
         )
         qr = result.quantile_returns
         if not qr.empty:
@@ -173,7 +194,10 @@ class TestTraceSnapshot:
         """top_holdings values should be list of (str, float) tuples."""
         factor, price = small_panels
         result = trace_snapshot(
-            factor, price, date="2024-01-03", n_quantiles=5,
+            factor,
+            price,
+            date="2024-01-03",
+            n_quantiles=5,
         )
         for bin_label, holdings in result.top_holdings.items():
             assert isinstance(bin_label, int)

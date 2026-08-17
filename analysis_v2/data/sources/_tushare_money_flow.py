@@ -58,7 +58,7 @@ if TYPE_CHECKING:
 def _ts_date(d: str | None) -> str | None:
     if not d:
         return None
-    from ...core.date_utils import tushare_date  # noqa: PLC0415
+    from ...core.date_utils import tushare_date
 
     return tushare_date(d)
 
@@ -66,10 +66,19 @@ def _ts_date(d: str | None) -> str | None:
 # ==================== money_flow ====================
 
 _MONEY_FLOW_COLUMNS = [
-    "symbol", "date", "net_inflow", "super_large_net_inflow", "large_net_inflow",
-    "medium_net_inflow", "small_net_inflow", "net_inflow_pct",
-    "super_large_net_inflow_pct", "large_net_inflow_pct", "medium_net_inflow_pct",
-    "small_net_inflow_pct", "_source",
+    "symbol",
+    "date",
+    "net_inflow",
+    "super_large_net_inflow",
+    "large_net_inflow",
+    "medium_net_inflow",
+    "small_net_inflow",
+    "net_inflow_pct",
+    "super_large_net_inflow_pct",
+    "large_net_inflow_pct",
+    "medium_net_inflow_pct",
+    "small_net_inflow_pct",
+    "_source",
 ]
 _TIER_SPECS = (
     ("elg", "super_large_net_inflow"),
@@ -79,7 +88,14 @@ _TIER_SPECS = (
 )
 
 
-def _fetch_money_flow(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_money_flow(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04，ts_code=000001.SZ）。走 pro.moneyflow()，逐
     symbol 请求（该端点不支持逗号拼接批量 ts_code，与旧 adapter 一致的单
     symbol 调用方式）。
@@ -93,7 +109,7 @@ def _fetch_money_flow(source: Any, pro: Any, start: str | None, end: str | None,
     比"字段（这是东财资金流接口特有的衍生指标，需要用净额 / 当日成交额算，
     moneyflow() 本身不返回成交额分母），不生造，留空。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_MONEY_FLOW_COLUMNS)
@@ -153,12 +169,24 @@ def _fetch_money_flow(source: Any, pro: Any, start: str | None, end: str | None,
 # ==================== north_holdings ====================
 
 _NORTH_HOLDINGS_COLUMNS = [
-    "symbol", "date", "holding_shares", "holding_ratio", "hold_amount",
-    "change_ratio", "_source",
+    "symbol",
+    "date",
+    "holding_shares",
+    "holding_ratio",
+    "hold_amount",
+    "change_ratio",
+    "_source",
 ]
 
 
-def _fetch_north_holdings(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_north_holdings(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """**未做真实调用验证**（IP 配额限制）。走 pro.hk_hold()，逐 symbol
     请求。字段映射依据旧 adapter 代码里已经写出的 rename（vol→hold_shares、
     ratio→hold_ratio、amount→hold_amount，注释里给出的真实返回列是
@@ -167,7 +195,7 @@ def _fetch_north_holdings(source: Any, pro: Any, start: str | None, end: str | N
     目标名少了"ing"，不是同一套列名）。change_ratio 该端点没有对应字段，
     不生造，留空。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_NORTH_HOLDINGS_COLUMNS)
@@ -205,12 +233,24 @@ def _fetch_north_holdings(source: Any, pro: Any, start: str | None, end: str | N
 # ==================== north_money ====================
 
 _NORTH_MONEY_COLUMNS = [
-    "date", "net_inflow", "sh_north_net_inflow", "sz_north_net_inflow",
-    "north_net_inflow", "south_net_inflow", "_source",
+    "date",
+    "net_inflow",
+    "sh_north_net_inflow",
+    "sz_north_net_inflow",
+    "north_net_inflow",
+    "south_net_inflow",
+    "_source",
 ]
 
 
-def _fetch_north_money(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_north_money(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 pro.moneyflow_hsgt()，真实返回列：
     trade_date, ggt_ss, ggt_sz, hgt, sgt, north_money, south_money（没有任何
     "_netbuy" 后缀列，旧 adapter 的 col_map 全部落空，见文件头注释）。
@@ -225,7 +265,7 @@ def _fetch_north_money(source: Any, pro: Any, start: str | None, end: str | None
     合理区间（不是从数值反推单位，是拿已知的"资金流系列接口统一用万元"
     文档约定去核对数量级是否合理，核对通过）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     ts_start = _ts_date(start)
     ts_end = _ts_date(end)
@@ -242,8 +282,11 @@ def _fetch_north_money(source: Any, pro: Any, start: str | None, end: str | None
     df["south_net_inflow"] = pd.to_numeric(df.get("south_money"), errors="coerce")
 
     money_cols = [
-        "sh_north_net_inflow", "sz_north_net_inflow", "net_inflow",
-        "north_net_inflow", "south_net_inflow",
+        "sh_north_net_inflow",
+        "sz_north_net_inflow",
+        "net_inflow",
+        "north_net_inflow",
+        "south_net_inflow",
     ]
     for c in money_cols:
         df[c] = df[c] * 1e4

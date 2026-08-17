@@ -107,17 +107,23 @@ def build_composite(
 
     ref = next(iter(factors.values()))
     comp = pd.DataFrame(0.5, index=ref.index, columns=ref.columns)
-    missing = [n for n in weights if n not in factors or factors[n] is None or factors[n].empty]
+    missing = [
+        n for n in weights if n not in factors or factors[n] is None or factors[n].empty
+    ]
     if missing:
         logger.warning(
             "build_composite: %d/%d weighted factors missing from panels, skipped: %s",
-            len(missing), len(weights), missing,
+            len(missing),
+            len(weights),
+            missing,
         )
     for name, w in weights.items():
         if name in missing:
             continue
         rk = safe_rank(factors[name])
-        comp += (rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5) * w
+        comp += (
+            rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5
+        ) * w
     if close is not None:
         comp = comp.reindex(index=close.index, columns=close.columns).sort_index()
     else:

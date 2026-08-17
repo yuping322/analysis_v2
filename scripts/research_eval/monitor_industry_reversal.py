@@ -14,6 +14,7 @@ Output:
     logs/industry_reversal_monitor.json — alert log with timestamps
     logs/industry_reversal_daily.csv — daily monitoring snapshot
 """
+
 from __future__ import annotations
 
 import json
@@ -66,10 +67,12 @@ def _load_industry_map() -> pd.Series | None:
     return df.set_index("stock_code")["industry_sw_l1"]
 
 
-def _load_stock_close(start: str, end: str, max_stocks: int = MAX_STOCKS) -> pd.DataFrame | None:
+def _load_stock_close(
+    start: str, end: str, max_stocks: int = MAX_STOCKS
+) -> pd.DataFrame | None:
     paths = (
-        sorted(STOCKS_DIR.glob("sh_*.parquet"))[:max_stocks // 2]
-        + sorted(STOCKS_DIR.glob("sz_*.parquet"))[:max_stocks // 2]
+        sorted(STOCKS_DIR.glob("sh_*.parquet"))[: max_stocks // 2]
+        + sorted(STOCKS_DIR.glob("sz_*.parquet"))[: max_stocks // 2]
     )
     close_dict: dict[str, pd.Series] = {}
     for p in paths:
@@ -95,7 +98,9 @@ def _load_stock_close(start: str, end: str, max_stocks: int = MAX_STOCKS) -> pd.
     return result
 
 
-def _compute_industry_rets(close_wide: pd.DataFrame, ind_map: pd.Series) -> pd.DataFrame:
+def _compute_industry_rets(
+    close_wide: pd.DataFrame, ind_map: pd.Series
+) -> pd.DataFrame:
     rets = close_wide.pct_change(fill_method=None)
     ind_stocks: dict[str, list[str]] = {}
     for sym in close_wide.columns:
@@ -115,7 +120,9 @@ def _compute_industry_rets(close_wide: pd.DataFrame, ind_map: pd.Series) -> pd.D
 
 
 def _compute_industry_reversal_factor(
-    close_wide: pd.DataFrame, ind_map: pd.Series, window: int,
+    close_wide: pd.DataFrame,
+    ind_map: pd.Series,
+    window: int,
 ) -> pd.DataFrame | None:
     ind_rets = _compute_industry_rets(close_wide, ind_map)
     if ind_rets.empty:
@@ -134,13 +141,17 @@ def _compute_industry_reversal_factor(
     return pd.DataFrame(factor_dict).sort_index().dropna(how="all")
 
 
-def _compute_forward_returns(close_wide: pd.DataFrame, horizons: list[int]) -> dict[int, pd.DataFrame]:
+def _compute_forward_returns(
+    close_wide: pd.DataFrame, horizons: list[int]
+) -> dict[int, pd.DataFrame]:
     log_ret = np.log(close_wide / close_wide.shift(1))
     return {h: log_ret.rolling(h).sum().shift(-h) for h in horizons}
 
 
 def _compute_daily_ic_series(
-    factor_wide: pd.DataFrame, fwd_ret: pd.DataFrame, min_symbols: int = 10,
+    factor_wide: pd.DataFrame,
+    fwd_ret: pd.DataFrame,
+    min_symbols: int = 10,
 ) -> pd.Series:
     factor_stack = factor_wide.stack().reset_index()
     factor_stack.columns = ["date", "symbol", "fv"]
@@ -168,14 +179,17 @@ def _rolling_stats(ic_series: pd.Series, window: int) -> pd.DataFrame:
         return pd.DataFrame(columns=["date", "mean_ic", "win_rate"])
     roll_mean = ic_series.rolling(window, min_periods=max(10, window // 2)).mean()
     roll_win = ic_series.rolling(window, min_periods=max(10, window // 2)).apply(
-        lambda x: (x > 0).mean(), raw=True,
+        lambda x: (x > 0).mean(),
+        raw=True,
     )
     result = pd.DataFrame({"mean_ic": roll_mean, "win_rate": roll_win}).dropna()
     result.index.name = "date"
     return result
 
 
-def _check_alert(roll_df: pd.DataFrame, alert_window: int, factor_name: str, horizon: int) -> list[dict]:
+def _check_alert(
+    roll_df: pd.DataFrame, alert_window: int, factor_name: str, horizon: int
+) -> list[dict]:
     if len(roll_df) < alert_window:
         return []
     recent = roll_df.iloc[-alert_window:]
@@ -183,35 +197,41 @@ def _check_alert(roll_df: pd.DataFrame, alert_window: int, factor_name: str, hor
     weak_ic = recent["mean_ic"].abs() < IC_THRESHOLD
     low_wr = recent["win_rate"] < WIN_RATE_THRESHOLD
     if weak_ic.all() and low_wr.all():
-        alerts.append({
-            "type": "DECAY",
-            "factor": factor_name,
-            "horizon": horizon,
-            "severity": "WARNING",
-            "message": (
-                f"Rolling {alert_window}d mean IC < {IC_THRESHOLD} and "
-                f"win_rate < {WIN_RATE_THRESHOLD:.0%} for {alert_window} consecutive days"
-            ),
-            "latest_mean_ic": round(float(recent["mean_ic"].iloc[-1]), 6),
-            "latest_win_rate": round(float(recent["win_rate"].iloc[-1]), 4),
-            "window_mean_ic": round(float(recent["mean_ic"].mean()), 6),
-        })
+        alerts.append(
+            {
+                "type": "DECAY",
+                "factor": factor_name,
+                "horizon": horizon,
+                "severity": "WARNING",
+                "message": (
+                    f"Rolling {alert_window}d mean IC < {IC_THRESHOLD} and "
+                    f"win_rate < {WIN_RATE_THRESHOLD:.0%} for {alert_window} consecutive days"
+                ),
+                "latest_mean_ic": round(float(recent["mean_ic"].iloc[-1]), 6),
+                "latest_win_rate": round(float(recent["win_rate"].iloc[-1]), 4),
+                "window_mean_ic": round(float(recent["mean_ic"].mean()), 6),
+            }
+        )
     if len(recent) >= 5:
         recent_sign = int(np.sign(recent["mean_ic"].iloc[-1]))
         mid_sign = int(np.sign(recent["mean_ic"].iloc[-alert_window // 2]))
         if recent_sign != 0 and mid_sign != 0 and recent_sign != mid_sign:
-            alerts.append({
-                "type": "SIGN_FLIP",
-                "factor": factor_name,
-                "horizon": horizon,
-                "severity": "INFO",
-                "message": (
-                    f"Rolling IC sign flipped from {mid_sign:+d} to {recent_sign:+d} "
-                    f"within {alert_window} days"
-                ),
-                "latest_mean_ic": round(float(recent["mean_ic"].iloc[-1]), 6),
-                "midpoint_mean_ic": round(float(recent["mean_ic"].iloc[-alert_window // 2]), 6),
-            })
+            alerts.append(
+                {
+                    "type": "SIGN_FLIP",
+                    "factor": factor_name,
+                    "horizon": horizon,
+                    "severity": "INFO",
+                    "message": (
+                        f"Rolling IC sign flipped from {mid_sign:+d} to {recent_sign:+d} "
+                        f"within {alert_window} days"
+                    ),
+                    "latest_mean_ic": round(float(recent["mean_ic"].iloc[-1]), 6),
+                    "midpoint_mean_ic": round(
+                        float(recent["mean_ic"].iloc[-alert_window // 2]), 6
+                    ),
+                }
+            )
     return alerts
 
 
@@ -230,12 +250,17 @@ def _save_alerts(alerts: list[dict]) -> None:
         json.dump(alerts, f, indent=2, ensure_ascii=False, default=str)
 
 
-def run(rolling_window: int = ROLLING_WINDOW, alert_window: int = ALERT_WINDOW,
-        max_stocks: int = MAX_STOCKS) -> None:
+def run(
+    rolling_window: int = ROLLING_WINDOW,
+    alert_window: int = ALERT_WINDOW,
+    max_stocks: int = MAX_STOCKS,
+) -> None:
     print("=" * 80)
     print("  Industry Reversal Production Monitoring")
     print(f"  Rolling window: {rolling_window}d  Alert window: {alert_window}d")
-    print(f"  IC threshold: {IC_THRESHOLD}  Win rate threshold: {WIN_RATE_THRESHOLD:.0%}")
+    print(
+        f"  IC threshold: {IC_THRESHOLD}  Win rate threshold: {WIN_RATE_THRESHOLD:.0%}"
+    )
     print("=" * 80)
 
     ind_map = _load_industry_map()
@@ -249,9 +274,13 @@ def run(rolling_window: int = ROLLING_WINDOW, alert_window: int = ALERT_WINDOW,
     if close_wide is None or close_wide.empty:
         logger.error("No stock data loaded.")
         sys.exit(1)
-    logger.info("Loaded %d dates x %d stocks (%s to %s)",
-                len(close_wide), close_wide.shape[1],
-                str(close_wide.index[0])[:10], str(close_wide.index[-1])[:10])
+    logger.info(
+        "Loaded %d dates x %d stocks (%s to %s)",
+        len(close_wide),
+        close_wide.shape[1],
+        str(close_wide.index[0])[:10],
+        str(close_wide.index[-1])[:10],
+    )
 
     fwd_dict = _compute_forward_returns(close_wide, FORWARD_HORIZONS)
     existing_alerts = _load_existing_alerts()
@@ -273,11 +302,18 @@ def run(rolling_window: int = ROLLING_WINDOW, alert_window: int = ALERT_WINDOW,
                 continue
             latest = roll_df.iloc[-1]
             alert = _check_alert(roll_df, alert_window, fname, h)
-            status = "WARNING" if any(a["severity"] == "WARNING" for a in alert) else \
-                     "INFO" if any(a["severity"] == "INFO" for a in alert) else "OK"
+            status = (
+                "WARNING"
+                if any(a["severity"] == "WARNING" for a in alert)
+                else "INFO"
+                if any(a["severity"] == "INFO" for a in alert)
+                else "OK"
+            )
 
-            line = (f"  {fname:<16s} h={h:>2d}  mean_IC={latest['mean_ic']:+.4f}  "
-                    f"win_rate={latest['win_rate']:.2%}  n={len(roll_df):>4d}  [{status}]")
+            line = (
+                f"  {fname:<16s} h={h:>2d}  mean_IC={latest['mean_ic']:+.4f}  "
+                f"win_rate={latest['win_rate']:.2%}  n={len(roll_df):>4d}  [{status}]"
+            )
             print(line)
             if alert:
                 for a in alert:
@@ -307,13 +343,16 @@ def run(rolling_window: int = ROLLING_WINDOW, alert_window: int = ALERT_WINDOW,
             if roll_df.empty:
                 continue
             latest = roll_df.iloc[-1]
-            snap_data.append({
-                "factor": fname, "horizon": h,
-                "date": str(roll_df.index[-1])[:10],
-                "rolling_mean_ic": round(float(latest["mean_ic"]), 6),
-                "rolling_win_rate": round(float(latest["win_rate"]), 4),
-                "n_dates": len(roll_df),
-            })
+            snap_data.append(
+                {
+                    "factor": fname,
+                    "horizon": h,
+                    "date": str(roll_df.index[-1])[:10],
+                    "rolling_mean_ic": round(float(latest["mean_ic"]), 6),
+                    "rolling_win_rate": round(float(latest["win_rate"]), 4),
+                    "n_dates": len(roll_df),
+                }
+            )
     if snap_data:
         pd.DataFrame(snap_data).to_csv(snap_path, index=False)
         logger.info("Daily snapshot: %s", snap_path)
@@ -321,9 +360,14 @@ def run(rolling_window: int = ROLLING_WINDOW, alert_window: int = ALERT_WINDOW,
 
 if __name__ == "__main__":
     import argparse
+
     ap = argparse.ArgumentParser(description="Industry reversal production monitor")
     ap.add_argument("--window", type=int, default=ROLLING_WINDOW)
     ap.add_argument("--alert-window", type=int, default=ALERT_WINDOW)
     ap.add_argument("--max-stocks", type=int, default=MAX_STOCKS)
     args = ap.parse_args()
-    run(rolling_window=args.window, alert_window=args.alert_window, max_stocks=args.max_stocks)
+    run(
+        rolling_window=args.window,
+        alert_window=args.alert_window,
+        max_stocks=args.max_stocks,
+    )

@@ -72,11 +72,17 @@ _COMPAT: dict[str, tuple[str, str]] = {
     "bt_cap_split": (".statistics", "bt_cap_split"),
     "load_market_cap_from_cache": (".statistics", "load_market_cap_from_cache"),
     "estimate_strategy_capacity": (".statistics", "estimate_strategy_capacity"),
-    "estimate_trade_capacity_from_factor": (".statistics", "estimate_trade_capacity_from_factor"),
+    "estimate_trade_capacity_from_factor": (
+        ".statistics",
+        "estimate_trade_capacity_from_factor",
+    ),
     "strategy_concentration_risk": (".statistics", "strategy_concentration_risk"),
     "run_basic_validation": (".statistics", "run_basic_validation"),
     "run_comprehensive_validation": (".statistics", "run_comprehensive_validation"),
-    "run_factor_cleaning_verification": (".statistics", "run_factor_cleaning_verification"),
+    "run_factor_cleaning_verification": (
+        ".statistics",
+        "run_factor_cleaning_verification",
+    ),
     "run_multi_date_comparison": (".statistics", "run_multi_date_comparison"),
     "AdversarialResult": (".statistics", "AdversarialResult"),
     "AdvTestResult": (".statistics", "AdvTestResult"),
@@ -122,14 +128,26 @@ _COMPAT: dict[str, tuple[str, str]] = {
     "CandidatePackageManifest": (".protocol", "CandidatePackageManifest"),
     "CertificatePackage": (".protocol", "CertificatePackage"),
     "PackageIO": (".protocol", "PackageIO"),
-    "compute_factor_correlation": (".statistics.factor_correlation", "compute_factor_correlation"),
-    "compute_factor_orthogonality": (".statistics.factor_correlation", "compute_factor_orthogonality"),
+    "compute_factor_correlation": (
+        ".statistics.factor_correlation",
+        "compute_factor_correlation",
+    ),
+    "compute_factor_orthogonality": (
+        ".statistics.factor_correlation",
+        "compute_factor_orthogonality",
+    ),
     "EventStudyAnalyzer": (".statistics.event_study", "EventStudyAnalyzer"),
     "EventStudyConfig": (".statistics.event_study", "EventStudyConfig"),
     "EventStudyResult": (".statistics.event_study", "EventStudyResult"),
-    "QuarterlyFactorRefresh": (".statistics.quarterly_reeval", "QuarterlyFactorRefresh"),
+    "QuarterlyFactorRefresh": (
+        ".statistics.quarterly_reeval",
+        "QuarterlyFactorRefresh",
+    ),
     "QuarterlyResult": (".statistics.quarterly_reeval", "QuarterlyResult"),
-    "compute_quarterly_refresh": (".statistics.quarterly_reeval", "compute_quarterly_refresh"),
+    "compute_quarterly_refresh": (
+        ".statistics.quarterly_reeval",
+        "compute_quarterly_refresh",
+    ),
     "report": (".statistics.quarterly_reeval", "report"),
 }
 
@@ -137,7 +155,9 @@ _COMPAT: dict[str, tuple[str, str]] = {
 def resolve(name: str):
     """`evaluation.__getattr__` 的实现委托。未登记的名字抛 AttributeError。"""
     if name not in _COMPAT:
-        raise AttributeError(f"module 'analysis_v2.evaluation' has no attribute {name!r}")
+        raise AttributeError(
+            f"module 'analysis_v2.evaluation' has no attribute {name!r}"
+        )
 
     mod_path, attr_name = _COMPAT[name]
     canonical = (

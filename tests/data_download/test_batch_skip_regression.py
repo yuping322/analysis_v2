@@ -34,8 +34,15 @@ class _BatchSource:
         self.requested.append(list(symbols or []))
         rows = [
             {
-                "symbol": s, "date": d, "open": 1.0, "high": 1.0, "low": 1.0,
-                "close": 1.0, "volume": 1.0, "amount": 1.0, "adjust": "none",
+                "symbol": s,
+                "date": d,
+                "open": 1.0,
+                "high": 1.0,
+                "low": 1.0,
+                "close": 1.0,
+                "volume": 1.0,
+                "amount": 1.0,
+                "adjust": "none",
             }
             for s in (symbols or [])
             for d in pd.date_range(start, end)
@@ -50,7 +57,9 @@ def test_sequential_symbol_batches_all_get_written(tmp_path):
 
     for batch in batches:
         download_and_write_managed(
-            _TD, src, view.manager,
+            _TD,
+            src,
+            view.manager,
             FetchContext(start=_START, end=_END, symbols=batch),
         )
 
@@ -83,11 +92,15 @@ def test_partially_overlapping_batch_refetches(tmp_path):
     src = _BatchSource()
 
     download_and_write_managed(
-        _TD, src, view.manager,
+        _TD,
+        src,
+        view.manager,
         FetchContext(start=_START, end=_END, symbols=["000001.SZ"]),
     )
     download_and_write_managed(
-        _TD, src, view.manager,
+        _TD,
+        src,
+        view.manager,
         FetchContext(start=_START, end=_END, symbols=["000001.SZ", "600000.SH"]),
     )
 

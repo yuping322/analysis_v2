@@ -6,6 +6,7 @@ convert_price_initial → 多次下修记录。
 
 策略：找出每只券 convert_price 历史最低点的日期（最深度下修）→ 做多后续 20 日。
 """
+
 from __future__ import annotations
 
 import sys
@@ -16,7 +17,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -26,7 +29,9 @@ def _load_cached(table: str) -> pd.DataFrame | None:
     return None
 
 
-def analyze_down_revision(daily: pd.DataFrame, share: pd.DataFrame, hold_days: int = 20) -> dict:
+def analyze_down_revision(
+    daily: pd.DataFrame, share: pd.DataFrame, hold_days: int = 20
+) -> dict:
     """每只券的 convert_price 下调历史 + 下调后涨跌幅。"""
     share = share.copy()
     share["publish_date"] = pd.to_datetime(share.get("publish_date"), errors="coerce")
@@ -46,7 +51,7 @@ def analyze_down_revision(daily: pd.DataFrame, share: pd.DataFrame, hold_days: i
             continue
         # 找首次下降（连续比前一行小）
         for i in range(1, len(prices)):
-            if prices[i] < prices[i-1]:
+            if prices[i] < prices[i - 1]:
                 down_dates[ts_code] = pd.Timestamp(dates[i])
                 break
 
@@ -55,21 +60,31 @@ def analyze_down_revision(daily: pd.DataFrame, share: pd.DataFrame, hold_days: i
 
     records = []
     for ts_code, down_dt in down_dates.items():
-        bond = daily[daily["ts_code"] == ts_code].sort_values("trade_date").set_index("trade_date")
+        bond = (
+            daily[daily["ts_code"] == ts_code]
+            .sort_values("trade_date")
+            .set_index("trade_date")
+        )
         if bond.empty:
             continue
-        pre_mask = (bond.index >= down_dt - pd.Timedelta(days=hold_days)) & (bond.index < down_dt)
-        post_mask = (bond.index >= down_dt) & (bond.index <= down_dt + pd.Timedelta(days=hold_days))
+        pre_mask = (bond.index >= down_dt - pd.Timedelta(days=hold_days)) & (
+            bond.index < down_dt
+        )
+        post_mask = (bond.index >= down_dt) & (
+            bond.index <= down_dt + pd.Timedelta(days=hold_days)
+        )
         pre = bond.loc[pre_mask, "close"].dropna()
         post = bond.loc[post_mask, "close"].dropna()
         if len(pre) < 2 or len(post) < 2:
             continue
-        records.append({
-            "ts_code": ts_code,
-            "down_date": down_dt.strftime("%Y-%m-%d"),
-            "pre_ret": float(pre.iloc[-1] / pre.iloc[0] - 1),
-            "post_ret": float(post.iloc[-1] / post.iloc[0] - 1),
-        })
+        records.append(
+            {
+                "ts_code": ts_code,
+                "down_date": down_dt.strftime("%Y-%m-%d"),
+                "pre_ret": float(pre.iloc[-1] / pre.iloc[0] - 1),
+                "post_ret": float(post.iloc[-1] / post.iloc[0] - 1),
+            }
+        )
 
     if not records:
         return {"error": "no valid down events with price data"}
@@ -141,7 +156,9 @@ def main() -> int:
             "### 事件样本",
         ]
         for e in stats.get("events", [])[:10]:
-            md.append(f"- {e['down_date']} {e['ts_code']}: pre={e['pre_ret']:.4f} post={e['post_ret']:.4f}")
+            md.append(
+                f"- {e['down_date']} {e['ts_code']}: pre={e['pre_ret']:.4f} post={e['post_ret']:.4f}"
+            )
 
     run.write_report_md("\n".join(md))
     run.finish(0 if kill_pass else 1)

@@ -5,6 +5,7 @@
 
 输出: data_cache/temp/research/dim_mapping_audit_report.csv
 """
+
 from __future__ import annotations
 
 import sys
@@ -30,7 +31,7 @@ TEST_DATE = "2024-01-02"
 
 def load_factor(date_str: str) -> pd.DataFrame:
     year = date_str[:4]
-    path = FACTORS_DIR / year / f"factors_{date_str.replace('-','')}.parquet"
+    path = FACTORS_DIR / year / f"factors_{date_str.replace('-', '')}.parquet"
     df = pd.read_parquet(path)
     df.columns = [c.strip().lower() for c in df.columns]
     return df
@@ -88,16 +89,22 @@ def audit_mapping():
                 continue
             corr = z_f.corr(dim_scores[d])
             # 也手动做个 quick 二元判断
-            records.append({
-                "factor": f,
-                "dimension": d,
-                "correlation_with_dim": round(corr, 4) if not pd.isna(corr) else 0.0,
-                "n_dims_mapped": len(dims),
-                "is_plausible": "",
-            })
+            records.append(
+                {
+                    "factor": f,
+                    "dimension": d,
+                    "correlation_with_dim": round(corr, 4)
+                    if not pd.isna(corr)
+                    else 0.0,
+                    "n_dims_mapped": len(dims),
+                    "is_plausible": "",
+                }
+            )
 
     audit_df = pd.DataFrame(records)
-    audit_df = audit_df.sort_values(["dimension", "correlation_with_dim"], ascending=[True, False])
+    audit_df = audit_df.sort_values(
+        ["dimension", "correlation_with_dim"], ascending=[True, False]
+    )
 
     # 总结
     print("\n--- 因子-维度相关分布 ---")
@@ -117,7 +124,9 @@ def audit_mapping():
     print("\n--- 低相关因子 (r<0.2) 详情 ---")
     low_corr = audit_df[audit_df["correlation_with_dim"] < 0.2]
     for _, row in low_corr.iterrows():
-        print(f"  {row['factor']:<38} → {row['dimension']:<24} r={row['correlation_with_dim']:.3f}")
+        print(
+            f"  {row['factor']:<38} → {row['dimension']:<24} r={row['correlation_with_dim']:.3f}"
+        )
 
     return audit_df
 

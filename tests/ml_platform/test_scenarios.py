@@ -1,4 +1,5 @@
 """Tests for ScenarioLoader — YAML → PipelineBuilder."""
+
 from __future__ import annotations
 
 import tempfile
@@ -49,7 +50,9 @@ pipeline:
 @pytest.fixture
 def sample_df() -> pd.DataFrame:
     dates = pd.date_range("2024-01-01", periods=10, freq="D")
-    idx = pd.MultiIndex.from_product([["A", "B"], dates], names=["instrument", "datetime"])
+    idx = pd.MultiIndex.from_product(
+        [["A", "B"], dates], names=["instrument", "datetime"]
+    )
     np.random.seed(42)
     prices = 100 + np.cumsum(np.random.randn(20).reshape(10, 2), axis=0).ravel()
     return pd.DataFrame({"close": prices}, index=idx)

@@ -140,7 +140,9 @@ def test_no_cached_factors_is_not_reported_as_healthy(tmp_path, monkeypatch, cap
     cache_root = tmp_path / "factors"
     (cache_root / "2025" / "2025-06-16").mkdir(parents=True)
     # 只有 _partial_，没有正式文件——正是 guard 重定向后的样子
-    (cache_root / "2025" / "2025-06-16" / "_partial_factors_technical_1.parquet").write_bytes(b"")
+    (
+        cache_root / "2025" / "2025-06-16" / "_partial_factors_technical_1.parquet"
+    ).write_bytes(b"")
 
     monkeypatch.setattr(_cache_cmds, "FACTOR_CACHE_DIR", str(cache_root), raising=False)
     monkeypatch.setattr(

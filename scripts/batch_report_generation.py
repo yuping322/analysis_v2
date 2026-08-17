@@ -60,12 +60,8 @@ def load_factor_panel(
                 try:
                     schema = pq.read_schema(str(f))
                     if factor_name in schema.names:
-                        df_day = pd.read_parquet(
-                            f, columns=["symbol", factor_name]
-                        )
-                        found[ddir.name] = df_day.set_index("symbol")[
-                            factor_name
-                        ]
+                        df_day = pd.read_parquet(f, columns=["symbol", factor_name])
+                        found[ddir.name] = df_day.set_index("symbol")[factor_name]
                         break
                 except Exception:
                     continue
@@ -73,9 +69,7 @@ def load_factor_panel(
     if not found:
         return pd.DataFrame()
 
-    found_dedup = {
-        k: v[~v.index.duplicated(keep="last")] for k, v in found.items()
-    }
+    found_dedup = {k: v[~v.index.duplicated(keep="last")] for k, v in found.items()}
     factor_wide = pd.DataFrame(found_dedup).T
     factor_wide.index = pd.to_datetime(factor_wide.index)
     factor_wide = factor_wide.sort_index()
@@ -191,8 +185,7 @@ def main():
 
     # Check existing reports
     existing = {
-        p.name.replace("_report.html", "")
-        for p in REPORTS_DIR.glob("*_report.html")
+        p.name.replace("_report.html", "") for p in REPORTS_DIR.glob("*_report.html")
     }
     print(f"Existing reports (any factors): {len(existing)}")
     existing_in_list = existing & set(fixable)
@@ -229,9 +222,7 @@ def main():
         if output.exists():
             skipped += 1
             if (i + 1) % 20 == 0:
-                print(
-                    f"  [{i+1}/{len(factors_to_process)}] {factor_name}... skip"
-                )
+                print(f"  [{i + 1}/{len(factors_to_process)}] {factor_name}... skip")
             continue
 
         ok, msg = generate_single_report(factor_name, close_cache)
@@ -239,34 +230,32 @@ def main():
         if ok:
             succeeded += 1
             print(
-                f"  [{i+1}/{len(factors_to_process)}] {factor_name}... OK ({msg}) [{elapsed:.1f}s]"
+                f"  [{i + 1}/{len(factors_to_process)}] {factor_name}... OK ({msg}) [{elapsed:.1f}s]"
             )
         else:
             failed += 1
             print(
-                f"  [{i+1}/{len(factors_to_process)}] {factor_name}... FAIL ({msg}) [{elapsed:.1f}s]"
+                f"  [{i + 1}/{len(factors_to_process)}] {factor_name}... FAIL ({msg}) [{elapsed:.1f}s]"
             )
 
         # Periodic GC
         if (i + 1) % 20 == 0:
             gc.collect()
             elapsed_total = time.time() - t0
-            eta = (elapsed_total / max(i + 1, 1)) * (
-                len(factors_to_process) - i - 1
-            )
+            eta = (elapsed_total / max(i + 1, 1)) * (len(factors_to_process) - i - 1)
             print(
-                f"  --- Progress: {i+1}/{len(factors_to_process)} | "
+                f"  --- Progress: {i + 1}/{len(factors_to_process)} | "
                 f"elapsed={timedelta(seconds=int(elapsed_total))} | "
                 f"~ETA={timedelta(seconds=int(eta))} ---"
             )
 
     total = time.time() - t0
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"Completed in {total:.1f}s")
     print(f"Generated: {succeeded}")
     print(f"Failed: {failed}")
     print(f"Skipped (already existed): {skipped}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
 
 if __name__ == "__main__":

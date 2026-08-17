@@ -132,7 +132,7 @@ def linear_composite(
     ws = [weights[n][scheme] for n in factor_names]
     total_w = sum(ws)
     result = None
-    for name, w in zip(factor_names, ws):
+    for name, w in zip(factor_names, ws, strict=False):
         z = zscore_panels[name] * w
         result = z.copy() if result is None else result + z
     return result / total_w
@@ -168,5 +168,4 @@ def build_features(
         panels.append(s)
     X = pd.concat(panels, axis=1)
     X = X.loc[X.index.get_level_values("date").isin(dates)]
-    X = X.loc[X.index.get_level_values("symbol").isin(symbols)]
-    return X
+    return X.loc[X.index.get_level_values("symbol").isin(symbols)]

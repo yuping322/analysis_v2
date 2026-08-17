@@ -14,6 +14,7 @@ regime 规则:
   IF momentum < 0 AND vol_20 >= vol_median → 杀跌+高波 (v3 风格)
   否则 → 维持上一个 regime (or 初始 v3)
 """
+
 from __future__ import annotations
 
 import sys
@@ -28,12 +29,16 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 import importlib.util
 
-spec = importlib.util.spec_from_file_location("v3", PROJECT_ROOT / "scripts/agent10_integrate_v3.py")
+spec = importlib.util.spec_from_file_location(
+    "v3", PROJECT_ROOT / "scripts/agent10_integrate_v3.py"
+)
 v3 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(v3)
 
 FACTORS_DIR = PROJECT_ROOT / "data_cache/ml_data/factors_all/2026"
-OUT_DIR = PROJECT_ROOT / "data_cache/temp/evaluation/phase1_2026/integration_v3/rolling_oos"
+OUT_DIR = (
+    PROJECT_ROOT / "data_cache/temp/evaluation/phase1_2026/integration_v3/rolling_oos"
+)
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ===== 1. 加载所有日期和价格 =====
@@ -60,7 +65,7 @@ for f in files:
         if s.notna().sum() < 1000:
             continue
     price_dict[date] = s
-print(f"  {len(price_dict)} dates, {time.time()-t0:.1f}s")
+print(f"  {len(price_dict)} dates, {time.time() - t0:.1f}s")
 
 # 加载 consensus
 print("\n加载 consensus 因子 ...")
@@ -82,7 +87,9 @@ def pick_v2_style(date: str) -> pd.DataFrame:
         return pd.DataFrame()
     df = pd.read_csv(path)
     filt = (
-        (df["is_st"] == 0) & (df["is_suspended"] == 1) & (df["risk_flag"] == 1)
+        (df["is_st"] == 0)
+        & (df["is_suspended"] == 1)
+        & (df["risk_flag"] == 1)
         & (df["market_cap"] > 0)
     )
     if "price_no_fq" in df.columns and df["price_no_fq"].notna().sum() > 1000:
@@ -100,7 +107,9 @@ def pick_v2_style(date: str) -> pd.DataFrame:
     # v2 风格: rank(pct) 等权 (不翻转方向)
     ranks = df[factor_cols].rank(pct=True, na_option="bottom")
     df["total_score"] = ranks.mean(axis=1)
-    return df.sort_values("total_score", ascending=False).head(10).reset_index(drop=True)
+    return (
+        df.sort_values("total_score", ascending=False).head(10).reset_index(drop=True)
+    )
 
 
 def pick_v3_style(date: str) -> pd.DataFrame:
@@ -116,7 +125,7 @@ for date in date_list:
     p = pick_v2_style(date)
     if len(p) >= 10:
         v2_picks[date] = p["instrument"].tolist()
-print(f"  {len(v2_picks)} dates, {time.time()-t0:.1f}s")
+print(f"  {len(v2_picks)} dates, {time.time() - t0:.1f}s")
 
 print("预计算 v3 选股 ...")
 t0 = time.time()
@@ -128,7 +137,7 @@ for date in date_list:
             v3_picks[date] = p["instrument"].tolist()
     except Exception:
         continue
-print(f"  {len(v3_picks)} dates, {time.time()-t0:.1f}s")
+print(f"  {len(v3_picks)} dates, {time.time() - t0:.1f}s")
 
 # ===== 3. 大盘基准 (全市场平均) =====
 print("\n" + "=" * 70)
@@ -152,13 +161,13 @@ for d in date_list:
 
 mkt_ret_s = pd.Series(mkt_ret).sort_index()
 print(f"  基准日: {len(mkt_ret_s)} 天")
-print(f"  5日均收益: {mkt_ret_s.rolling(5).mean().mean()*100:+.3f}%")
-print(f"  20日波动率: {mkt_ret_s.rolling(20).std().mean()*100:.3f}%")
+print(f"  5日均收益: {mkt_ret_s.rolling(5).mean().mean() * 100:+.3f}%")
+print(f"  20日波动率: {mkt_ret_s.rolling(20).std().mean() * 100:.3f}%")
 
 # 20 日波动率中位数 (作为 regime 阈值)
 vol_20 = mkt_ret_s.rolling(20).std()
 vol_threshold = vol_20.median()
-print(f"  vol 阈值: {vol_threshold*100:.3f}%")
+print(f"  vol 阈值: {vol_threshold * 100:.3f}%")
 
 # regime: momentum_5 (5日动量) + vol_20
 momentum_5 = mkt_ret_s.rolling(5).mean()
@@ -191,13 +200,18 @@ LOOKBACK_DAYS = 30  # 用前 30 天作为 'regime 计算历史', 然后 OOS 跑 
 OOS_DAYS = 60
 
 # 从有 regime 计算的日期开始
-valid_dates = [d for d in mkt_ret_s.index if not pd.isna(vol_20.get(d)) and d in v2_picks and d in v3_picks]
+valid_dates = [
+    d
+    for d in mkt_ret_s.index
+    if not pd.isna(vol_20.get(d)) and d in v2_picks and d in v3_picks
+]
 print(f"  可用日期: {len(valid_dates)}")
 if len(valid_dates) < OOS_DAYS:
     print(f"  ⚠️  样本量不足 {OOS_DAYS} 天, 用全部 {len(valid_dates)} 天")
 
 oos_window = valid_dates[-OOS_DAYS:] if len(valid_dates) >= OOS_DAYS else valid_dates
 print(f"  OOS 窗口: {oos_window[0]} ~ {oos_window[-1]} ({len(oos_window)} 天)")
+
 
 # 计算每个策略的每日收益
 def daily_pnl(picks_dict, dates, hold=HOLD):
@@ -224,8 +238,14 @@ def daily_pnl(picks_dict, dates, hold=HOLD):
         if not rets:
             continue
         pnl.append({"date": d, "ret": np.mean(rets), "n_stocks": len(rets)})
-        detail.append({"date": d, "future_date": future_d, "ret": np.mean(rets),
-                       "stocks": ",".join(insts[:5])})
+        detail.append(
+            {
+                "date": d,
+                "future_date": future_d,
+                "ret": np.mean(rets),
+                "stocks": ",".join(insts[:5]),
+            }
+        )
     return pd.DataFrame(pnl), pd.DataFrame(detail)
 
 
@@ -234,8 +254,11 @@ v2_pnl, v2_detail = daily_pnl(v2_picks, oos_window)
 v3_pnl, v3_detail = daily_pnl(v3_picks, oos_window)
 
 # Switch: 根据 regime 选 v2 或 v3
-switch_picks = {d: (v2_picks[d] if regime.get(d) == "v2" else v3_picks[d]) for d in oos_window
-                if d in v2_picks and d in v3_picks}
+switch_picks = {
+    d: (v2_picks[d] if regime.get(d) == "v2" else v3_picks[d])
+    for d in oos_window
+    if d in v2_picks and d in v3_picks
+}
 sw_pnl, sw_detail = daily_pnl(switch_picks, oos_window)
 
 # Benchmark: 中盘 Q30-Q70 等权
@@ -247,16 +270,30 @@ for d in oos_window:
     path = FACTORS_DIR / f"factors_{d}.csv"
     if not path.exists():
         continue
-    df = pd.read_csv(path, usecols=['instrument', 'market_cap', 'is_st', 'is_suspended',
-                                     'risk_flag', 'price_no_fq'])
-    filt = ((df['is_st']==0) & (df['is_suspended']==1) & (df['risk_flag']==1)
-            & (df['market_cap']>0) & (df['price_no_fq']>0))
+    df = pd.read_csv(
+        path,
+        usecols=[
+            "instrument",
+            "market_cap",
+            "is_st",
+            "is_suspended",
+            "risk_flag",
+            "price_no_fq",
+        ],
+    )
+    filt = (
+        (df["is_st"] == 0)
+        & (df["is_suspended"] == 1)
+        & (df["risk_flag"] == 1)
+        & (df["market_cap"] > 0)
+        & (df["price_no_fq"] > 0)
+    )
     df = df[filt]
-    mc_q30, mc_q70 = df['market_cap'].quantile([0.3, 0.7])
-    df = df[(df['market_cap']>=mc_q30) & (df['market_cap']<=mc_q70)]
+    mc_q30, mc_q70 = df["market_cap"].quantile([0.3, 0.7])
+    df = df[(df["market_cap"] >= mc_q30) & (df["market_cap"] <= mc_q70)]
     if len(df) > 100:
         df = df.sample(100, random_state=42)  # 固定随机种子
-    bench_picks_100[d] = df['instrument'].tolist()
+    bench_picks_100[d] = df["instrument"].tolist()
 bench_pnl, _ = daily_pnl(bench_picks_100, oos_window)
 
 # 大盘 (所有 close 价 mean)
@@ -272,6 +309,7 @@ print("\n" + "=" * 70)
 print("Step 5: 60 天 OOS 汇总")
 print("=" * 70)
 
+
 def summarize(pnl, name, mkt_df):
     if len(pnl) == 0:
         return None
@@ -286,10 +324,16 @@ def summarize(pnl, name, mkt_df):
     excess_mean = pnl["excess"].mean()
     excess_std = pnl["excess"].std()
     print(f"\n[{name}] 样本 {n} 天")
-    print(f"  累计收益: {total*100:+.2f}%  (基准 {total_mkt*100:+.2f}%)")
-    print(f"  日均: {pnl['ret'].mean()*100:+.3f}%  胜率: {win*100:.1f}%")
-    print(f"  日均 excess: {excess_mean*100:+.3f}%  excess std: {excess_std*100:.3f}%")
-    print(f"  IR (excess mean/std): {excess_mean/excess_std:.3f}" if excess_std > 0 else "  IR: n/a")
+    print(f"  累计收益: {total * 100:+.2f}%  (基准 {total_mkt * 100:+.2f}%)")
+    print(f"  日均: {pnl['ret'].mean() * 100:+.3f}%  胜率: {win * 100:.1f}%")
+    print(
+        f"  日均 excess: {excess_mean * 100:+.3f}%  excess std: {excess_std * 100:.3f}%"
+    )
+    print(
+        f"  IR (excess mean/std): {excess_mean / excess_std:.3f}"
+        if excess_std > 0
+        else "  IR: n/a"
+    )
     return pnl
 
 
@@ -309,8 +353,10 @@ if sw_full is not None and len(sw_full) > 0:
         sub = sw_full[sw_full["regime"] == r]
         if len(sub) == 0:
             continue
-        print(f"    在 {r} regime 下: {len(sub)} 天, 累计 {((1+sub['ret']).prod()-1)*100:+.2f}%, "
-              f"日均 {sub['ret'].mean()*100:+.3f}%, 胜率 {(sub['ret']>0).mean()*100:.0f}%")
+        print(
+            f"    在 {r} regime 下: {len(sub)} 天, 累计 {((1 + sub['ret']).prod() - 1) * 100:+.2f}%, "
+            f"日均 {sub['ret'].mean() * 100:+.3f}%, 胜率 {(sub['ret'] > 0).mean() * 100:.0f}%"
+        )
 
     # 切换与不切换的差
     if v2_full is not None and v3_full is not None:
@@ -321,9 +367,11 @@ if sw_full is not None and len(sw_full) > 0:
         best_daily = pd.DataFrame({"v2": v2_daily, "v3": v3_daily}).max(axis=1)
         cum_best = (1 + best_daily).prod() - 1
         cum_switch = (1 + sw_daily).prod() - 1
-        print(f"\n  Switch 累计: {cum_switch*100:+.2f}%")
-        print(f"  Best-of-two 累计 (oracle 上界): {cum_best*100:+.2f}%")
-        print(f"  Switch / Oracle = {cum_switch/cum_best*100:.1f}% (regime 检测效率)")
+        print(f"\n  Switch 累计: {cum_switch * 100:+.2f}%")
+        print(f"  Best-of-two 累计 (oracle 上界): {cum_best * 100:+.2f}%")
+        print(
+            f"  Switch / Oracle = {cum_switch / cum_best * 100:.1f}% (regime 检测效率)"
+        )
 
 # ===== 7. 输出 =====
 print("\n" + "=" * 70)
@@ -351,16 +399,21 @@ L.append("")
 L.append("## 2. Regime 切换规则")
 L.append("")
 L.append("- 5 日大盘动量 + 20 日大盘波动率")
-L.append(f"- vol 阈值 (20d std 中位数): {vol_threshold*100:.3f}%")
+L.append(f"- vol 阈值 (20d std 中位数): {vol_threshold * 100:.3f}%")
 L.append("- `momentum > 0 AND vol < 阈值` → v2 (动量 + 低波)")
 L.append("- `momentum < 0 AND vol >= 阈值` → v3 (杀跌 + 高波)")
 L.append("- 其它: 维持上一个 regime")
 L.append("")
-L.append(f"- v2 命中: {(regime == 'v2').sum()} 天 ({(regime == 'v2').sum()/len(regime)*100:.0f}%)")
-L.append(f"- v3 命中: {(regime == 'v3').sum()} 天 ({(regime == 'v3').sum()/len(regime)*100:.0f}%)")
+L.append(
+    f"- v2 命中: {(regime == 'v2').sum()} 天 ({(regime == 'v2').sum() / len(regime) * 100:.0f}%)"
+)
+L.append(
+    f"- v3 命中: {(regime == 'v3').sum()} 天 ({(regime == 'v3').sum() / len(regime) * 100:.0f}%)"
+)
 L.append("")
 L.append("## 3. 累计收益对比")
 L.append("")
+
 
 # 算累计净值
 def cum_ret(pnl):
@@ -376,6 +429,7 @@ cum_sw = cum_ret(sw_pnl)
 cum_bench = cum_ret(bench_pnl)
 cum_mkt = (1 + mkt_pnl.set_index("date")["ret"]).cumprod()
 
+
 # 算最大回撤
 def max_dd(series):
     peak = series.cummax()
@@ -385,8 +439,12 @@ def max_dd(series):
 
 L.append("| 策略 | 累计收益 | 年化 | 最大回撤 | 胜率 | 日均 |")
 L.append("|---|---:|---:|---:|---:|---:|")
-for name, cum in [("纯 v2", cum_v2), ("纯 v3", cum_v3),
-                  ("Switch (regime-aware)", cum_sw), ("Benchmark (中盘 100)", cum_bench)]:
+for name, cum in [
+    ("纯 v2", cum_v2),
+    ("纯 v3", cum_v3),
+    ("Switch (regime-aware)", cum_sw),
+    ("Benchmark (中盘 100)", cum_bench),
+]:
     if cum is None:
         continue
     total = cum.iloc[-1] - 1

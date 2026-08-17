@@ -11,6 +11,7 @@ _get_default_symbols_for_backfill`）/ Bug B（`DataFetcher._fetch_stock_daily`�
 两组测试随 `data_download/cli.py`/`fetcher.py` 一起删除，见
 docs/plans/data_v2_migration_plan_20260803.md P6-B1 执行记录。
 """
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -47,7 +48,9 @@ class TestResolveTradingDaysBatchFiltersWeekends:
     def test_drops_non_calendar_dates_when_calendar_present(self):
         from analysis_v2.factor_batch.pipeline import _resolve_trading_days_batch
 
-        cal_dates = [pd.Timestamp(d) for d in ["2026-07-06", "2026-07-07", "2026-07-08"]]
+        cal_dates = [
+            pd.Timestamp(d) for d in ["2026-07-06", "2026-07-07", "2026-07-08"]
+        ]
 
         with patch(
             "analysis_v2.data.context.DataSourceContext.get_data_source"

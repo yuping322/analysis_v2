@@ -125,10 +125,9 @@ def _load_fund_nav_panel(start: str, end: str) -> pd.DataFrame:
 
     raw = pd.concat(records, ignore_index=True)
     raw["fund_code"] = raw["fund_code"].str.upper()
-    panel = raw.pivot_table(
+    return raw.pivot_table(
         index="date", columns="fund_code", values="nav", aggfunc="first"
     ).sort_index()
-    return panel
 
 
 def compute_premium_panel(
@@ -160,8 +159,7 @@ def compute_premium_panel(
     premium = close / nav_known - 1.0
 
     # 过滤异常值（|premium| > 30% 视为脏数据/分红未复权）
-    premium = premium.where(premium.abs() < 0.30)
-    return premium
+    return premium.where(premium.abs() < 0.30)
 
 
 # ---------------------------------------------------------------------------

@@ -20,6 +20,7 @@
     cap_masks = slicers["market_cap_q5"].slice_panel()
     # -> {"Q1": DataFrame[date × symbol bool], "Q2": ..., ...}
 """
+
 from __future__ import annotations
 
 import sys
@@ -37,6 +38,7 @@ from analysis_v2.core import FactorCache
 
 # ---------------- Slicer ABC ----------------
 
+
 class Slicer(ABC):
     name: str = ""
     description: str = ""
@@ -47,6 +49,7 @@ class Slicer(ABC):
 
 
 # ---------------- Quantile Slicer ----------------
+
 
 class QuantileSlicer(Slicer):
     """通用分位切片器。"""
@@ -68,11 +71,13 @@ class QuantileSlicer(Slicer):
         panel = self.panel
         n_q = self.n_q
         if panel.empty:
-            return {f"Q{q+1}": pd.DataFrame() for q in range(n_q)}
+            return {f"Q{q + 1}": pd.DataFrame() for q in range(n_q)}
         out: dict[str, pd.DataFrame] = {}
         # 每天 5 分位，先构建 mask DataFrame
         for q in range(n_q):
-            out[f"Q{q+1}"] = pd.DataFrame(False, index=panel.index, columns=panel.columns)
+            out[f"Q{q + 1}"] = pd.DataFrame(
+                False, index=panel.index, columns=panel.columns
+            )
         for dt in panel.index:
             row = panel.loc[dt]
             valid = row.notna()
@@ -88,13 +93,14 @@ class QuantileSlicer(Slicer):
                 actual_n = qs.max() + 1
                 for q in range(int(actual_n)):
                     syms_in_q = qs[qs == q].index
-                    out[f"Q{q+1}"].loc[dt, syms_in_q] = True
+                    out[f"Q{q + 1}"].loc[dt, syms_in_q] = True
             except Exception:
                 continue
         return out
 
 
 # ---------------- Threshold Slicer ----------------
+
 
 class ThresholdSlicer(Slicer):
     """按阈值切片（如价格区间 [0,5), [5,10)...）。"""
@@ -119,6 +125,7 @@ class ThresholdSlicer(Slicer):
 
 # ---------------- Categorical Slicer ----------------
 
+
 class CategoricalSlicer(Slicer):
     """按类别切片（如行业）。"""
 
@@ -142,8 +149,9 @@ class CategoricalSlicer(Slicer):
             symbols_in_cat = symbols_in_cat.intersection(reference_panel.columns)
             if len(symbols_in_cat) < self.min_symbols:
                 continue
-            mask = pd.DataFrame(False, index=reference_panel.index,
-                                columns=reference_panel.columns)
+            mask = pd.DataFrame(
+                False, index=reference_panel.index, columns=reference_panel.columns
+            )
             mask[symbols_in_cat] = True
             out[str(cat)] = mask
         return out
@@ -151,13 +159,18 @@ class CategoricalSlicer(Slicer):
 
 # ---------------- Builders ----------------
 
-def _safe_squeeze_load(cache: FactorCache, table: str, start: str, end: str) -> dict[str, pd.DataFrame] | pd.DataFrame:
-    panel = cache.load_meta_panel(table, start=start, end=end)
-    return panel
+
+def _safe_squeeze_load(
+    cache: FactorCache, table: str, start: str, end: str
+) -> dict[str, pd.DataFrame] | pd.DataFrame:
+    return cache.load_meta_panel(table, start=start, end=end)
 
 
 def build_market_cap_slicer(
-    cache: FactorCache, start: str, end: str, n_q: int = 5,
+    cache: FactorCache,
+    start: str,
+    end: str,
+    n_q: int = 5,
 ) -> QuantileSlicer:
     """市值桶（流通市值）。"""
     val = cache.load_meta_panel("stock_valuation", start=start, end=end)
@@ -186,14 +199,18 @@ def build_market_cap_slicer(
 
 
 def build_industry_slicer(
-    cache: FactorCache, n_syms_min: int = 30,
+    cache: FactorCache,
+    n_syms_min: int = 30,
 ) -> CategoricalSlicer | None:
     """直接从 meta/industry parquet 读取最新完整快照（cache 接口只读出 1 行）。"""
-    base = Path("/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/meta/industry")
+    base = Path(
+        "/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/meta/industry"
+    )
     if not base.exists():
         return None
-    candidates = sorted(base.glob("fetch_date=*/data.parquet"),
-                        key=lambda p: p.parent.name)
+    candidates = sorted(
+        base.glob("fetch_date=*/data.parquet"), key=lambda p: p.parent.name
+    )
     # 取最近含 1000 行以上的快照
     for cand in reversed(candidates):
         try:
@@ -202,15 +219,20 @@ def build_industry_slicer(
                 df["symbol"] = df["symbol"].str.lower()
                 df = df.drop_duplicates(subset="symbol")
                 s = df.set_index("symbol")["industry_l1"]
-                return CategoricalSlicer(s, name="industry_l1",
-                                          min_symbols_per_cat=n_syms_min)
+                return CategoricalSlicer(
+                    s, name="industry_l1", min_symbols_per_cat=n_syms_min
+                )
         except Exception:
             continue
     return None
 
 
 def build_volatility_slicer(
-    cache: FactorCache, start: str, end: str, window: int = 60, n_q: int = 5,
+    cache: FactorCache,
+    start: str,
+    end: str,
+    window: int = 60,
+    n_q: int = 5,
 ) -> QuantileSlicer:
     """60d realized vol。返回 date × symbol。"""
     ohlcv = cache.load_market_panel(start=start, end=end)
@@ -221,7 +243,11 @@ def build_volatility_slicer(
 
 
 def build_turnover_slicer(
-    cache: FactorCache, start: str, end: str, window: int = 30, n_q: int = 5,
+    cache: FactorCache,
+    start: str,
+    end: str,
+    window: int = 30,
+    n_q: int = 5,
 ) -> QuantileSlicer:
     """30d 平均换手率，从 stock_daily.turnover_rate 取。"""
     sd = cache.load_meta_panel("stock_daily", start=start, end=end)
@@ -247,17 +273,31 @@ def build_turnover_slicer(
 
 
 def build_pb_slicer(
-    cache: FactorCache, start: str, end: str, n_q: int = 5,
+    cache: FactorCache,
+    start: str,
+    end: str,
+    n_q: int = 5,
 ) -> QuantileSlicer:
     """PB 5 分位（剔除负 PB）。"""
     return _build_valuation_quantile_slicer(
-        cache, start, end, col="pb_ratio", n_q=n_q, name="pb_q5", drop_negative=True,
+        cache,
+        start,
+        end,
+        col="pb_ratio",
+        n_q=n_q,
+        name="pb_q5",
+        drop_negative=True,
     )
 
 
 def _build_valuation_quantile_slicer(
-    cache: FactorCache, start: str, end: str,
-    col: str, name: str, n_q: int = 5, drop_negative: bool = False,
+    cache: FactorCache,
+    start: str,
+    end: str,
+    col: str,
+    name: str,
+    n_q: int = 5,
+    drop_negative: bool = False,
 ) -> QuantileSlicer:
     """通用估值分位切片器，复用 stock_valuation 表。"""
     val = cache.load_meta_panel("stock_valuation", start=start, end=end)
@@ -285,27 +325,41 @@ def _build_valuation_quantile_slicer(
 
 
 def build_pe_slicer(cache, start, end, n_q=5):
-    return _build_valuation_quantile_slicer(cache, start, end, "pe_ratio", "pe_q5", n_q, drop_negative=True)
+    return _build_valuation_quantile_slicer(
+        cache, start, end, "pe_ratio", "pe_q5", n_q, drop_negative=True
+    )
 
 
 def build_ps_slicer(cache, start, end, n_q=5):
-    return _build_valuation_quantile_slicer(cache, start, end, "ps_ratio", "ps_q5", n_q, drop_negative=True)
+    return _build_valuation_quantile_slicer(
+        cache, start, end, "ps_ratio", "ps_q5", n_q, drop_negative=True
+    )
 
 
 def build_pcf_slicer(cache, start, end, n_q=5):
-    return _build_valuation_quantile_slicer(cache, start, end, "pcf_ratio", "pcf_q5", n_q, drop_negative=True)
+    return _build_valuation_quantile_slicer(
+        cache, start, end, "pcf_ratio", "pcf_q5", n_q, drop_negative=True
+    )
 
 
 def build_peg_slicer(cache, start, end, n_q=5):
-    return _build_valuation_quantile_slicer(cache, start, end, "peg_ratio", "peg_q5", n_q)
+    return _build_valuation_quantile_slicer(
+        cache, start, end, "peg_ratio", "peg_q5", n_q
+    )
 
 
 def build_dv_ttm_slicer(cache, start, end, n_q=5):
-    return _build_valuation_quantile_slicer(cache, start, end, "dv_ttm", "dv_ttm_q5", n_q)
+    return _build_valuation_quantile_slicer(
+        cache, start, end, "dv_ttm", "dv_ttm_q5", n_q
+    )
 
 
 def build_amount_slicer(
-    cache: FactorCache, start: str, end: str, window: int = 30, n_q: int = 5,
+    cache: FactorCache,
+    start: str,
+    end: str,
+    window: int = 30,
+    n_q: int = 5,
 ) -> QuantileSlicer:
     """近 30 日成交额均值分位。"""
     sd = cache.load_meta_panel("stock_daily", start=start, end=end)
@@ -331,7 +385,11 @@ def build_amount_slicer(
 
 
 def build_amplitude_slicer(
-    cache: FactorCache, start: str, end: str, window: int = 20, n_q: int = 5,
+    cache: FactorCache,
+    start: str,
+    end: str,
+    window: int = 20,
+    n_q: int = 5,
 ) -> QuantileSlicer:
     """近 20 日振幅均值分位。"""
     sd = cache.load_meta_panel("stock_daily", start=start, end=end)
@@ -357,7 +415,9 @@ def build_amplitude_slicer(
 
 
 def build_price_slicer(
-    cache: FactorCache, start: str, end: str,
+    cache: FactorCache,
+    start: str,
+    end: str,
 ) -> ThresholdSlicer:
     """价格区间。"""
     ohlcv = cache.load_market_panel(start=start, end=end)
@@ -373,7 +433,9 @@ def build_price_slicer(
 
 
 def build_index_membership_slicer(
-    cache: FactorCache, start: str, end: str,
+    cache: FactorCache,
+    start: str,
+    end: str,
 ) -> QuantileSlicer:
     """指数归属（HS300/ZZ500/ZZ1000/None）代理：市值排序后切 4 段。"""
     val = cache.load_meta_panel("stock_valuation", start=start, end=end)
@@ -402,14 +464,19 @@ def build_index_membership_slicer(
 
 
 def build_listing_age_slicer(
-    cache: FactorCache, start: str, end: str,
+    cache: FactorCache,
+    start: str,
+    end: str,
 ) -> ThresholdSlicer | None:
     """上市时长 4 桶，直接从 meta/stock_info parquet 读最新完整快照。"""
-    base = Path("/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/meta/stock_info")
+    base = Path(
+        "/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/meta/stock_info"
+    )
     if not base.exists():
         return None
-    candidates = sorted(base.glob("fetch_date=*/data.parquet"),
-                        key=lambda p: p.parent.name)
+    candidates = sorted(
+        base.glob("fetch_date=*/data.parquet"), key=lambda p: p.parent.name
+    )
     info_df = None
     for cand in reversed(candidates):
         try:
@@ -423,6 +490,7 @@ def build_listing_age_slicer(
         return None
     info_df = info_df.drop_duplicates(subset="symbol").copy()
     info_df["symbol"] = info_df["symbol"].str.lower()
+
     # stock_info 里的 symbol 是 '000001' 不带 '.sz'，需要根据规则补 suffix
     def _add_suffix(sym: str) -> str:
         if sym.startswith("6"):
@@ -432,10 +500,13 @@ def build_listing_age_slicer(
         if sym.startswith(("8", "4")):
             return sym + ".bj"
         return sym
+
     # 已带 .xx 后缀的不动
     needs_fix = ~info_df["symbol"].str.contains(r"\.", regex=True)
     if needs_fix.any():
-        info_df.loc[needs_fix, "symbol"] = info_df.loc[needs_fix, "symbol"].apply(_add_suffix)
+        info_df.loc[needs_fix, "symbol"] = info_df.loc[needs_fix, "symbol"].apply(
+            _add_suffix
+        )
     info_df["list_date"] = pd.to_datetime(info_df["list_date"])
     ref_date = pd.to_datetime(end)
     info_df["years"] = (ref_date - info_df["list_date"]).dt.days / 365.25
@@ -444,7 +515,12 @@ def build_listing_age_slicer(
     close = ohlcv["close"]
     ymap = info_df.set_index("symbol")["years"]
     final_masks: dict[str, pd.DataFrame] = {}
-    for label, lo, hi in [("<2y", 0, 2), ("2-5y", 2, 5), ("5-10y", 5, 10), (">10y", 10, np.inf)]:
+    for label, lo, hi in [
+        ("<2y", 0, 2),
+        ("2-5y", 2, 5),
+        ("5-10y", 5, 10),
+        (">10y", 10, np.inf),
+    ]:
         syms = ymap[(ymap >= lo) & (ymap < hi)].index
         syms = syms.intersection(close.columns)
         mask = pd.DataFrame(False, index=close.index, columns=close.columns)
@@ -453,8 +529,10 @@ def build_listing_age_slicer(
 
     class _ListingAgeSlicer(Slicer):
         name = "listing_age"
+
         def __init__(self_, _masks):
             self_._masks = _masks
+
         def slice_panel(self_):
             return self_._masks
 
@@ -463,11 +541,13 @@ def build_listing_age_slicer(
 
 # ---- P1c: 2D Cross Slicer ----
 
+
 class CrossSlicer(Slicer):
     """2D 交叉切片器：将两个 1D 切片的 mask 取交集。
-    
+
     例如 market_cap_q5 × vol_60d_q5 产生 25 个切片组合。
     """
+
     def __init__(self, slicer_a: Slicer, slicer_b: Slicer, name: str = ""):
         self.slicer_a = slicer_a
         self.slicer_b = slicer_b
@@ -486,12 +566,16 @@ class CrossSlicer(Slicer):
 
 # ---- P1d: Market State Slicer ----
 
+
 class MarketStateSlicer(Slicer):
     """市场状态切片器：基于市场整体走势划分状态。
-    
+
     状态：trending_up, trending_down, ranging, high_vol, low_vol
     """
-    def __init__(self, close_panel: pd.DataFrame, name: str = "market_state", lookback: int = 5):
+
+    def __init__(
+        self, close_panel: pd.DataFrame, name: str = "market_state", lookback: int = 5
+    ):
         self.close = close_panel
         self.name = name
         self.lookback = lookback
@@ -501,8 +585,11 @@ class MarketStateSlicer(Slicer):
         ret = mkt.pct_change()
 
         states: dict[str, list[pd.Timestamp]] = {
-            "trending_up": [], "trending_down": [],
-            "ranging": [], "high_vol": [], "low_vol": [],
+            "trending_up": [],
+            "trending_down": [],
+            "ranging": [],
+            "high_vol": [],
+            "low_vol": [],
         }
 
         vol = ret.rolling(20).std()
@@ -514,7 +601,7 @@ class MarketStateSlicer(Slicer):
 
             try:
                 s = ffill_ret.loc[:dt]
-                recent = s.iloc[-self.lookback:].dropna()
+                recent = s.iloc[-self.lookback :].dropna()
                 if len(recent) < 3:
                     states["ranging"].append(dt)
                 elif (recent > 0).mean() > 0.8:
@@ -554,9 +641,10 @@ class MarketStateSlicer(Slicer):
 
 # ---- P1e: Calendar Effect Slicer ----
 
+
 class CalendarSlicer(Slicer):
     """日历效应切片器：基于日期特征划分。
-    
+
     状态：
     - month_start: 月初 5 个交易日
     - month_end: 月末 5 个交易日
@@ -565,6 +653,7 @@ class CalendarSlicer(Slicer):
     - pre_holiday: 节前
     - post_holiday: 节后
     """
+
     def __init__(self, close_panel: pd.DataFrame, name: str = "calendar"):
         self.close = close_panel
         self.name = name
@@ -584,10 +673,16 @@ class CalendarSlicer(Slicer):
             if i < 5 or dates[i - 5].month != dt.month:
                 month_starts.append(dt)
             # 月末（后 5 个交易日）
-            if i >= len(dates) - 5 or (i + 5 < len(dates) and dates[i + 5].month != dt.month):
+            if i >= len(dates) - 5 or (
+                i + 5 < len(dates) and dates[i + 5].month != dt.month
+            ):
                 month_ends.append(dt)
             # 季末（3/6/9/12 月最后一周）
-            if (dt.month in (3, 6, 9, 12) and i >= len(dates) - 7) or                (i + 7 < len(dates) and dates[min(i + 7, len(dates)-1)].month != dt.month and dt.month in (3, 6, 9, 12)):
+            if (dt.month in (3, 6, 9, 12) and i >= len(dates) - 7) or (
+                i + 7 < len(dates)
+                and dates[min(i + 7, len(dates) - 1)].month != dt.month
+                and dt.month in (3, 6, 9, 12)
+            ):
                 quarter_ends.append(dt)
             # 财报季：4月（年报）、8月（中报）、10月（三季报）
             if dt.month in (4, 8, 10):
@@ -614,15 +709,17 @@ class CalendarSlicer(Slicer):
 
 # ---- P1f: Macro State Slicer (Proxy) ----
 
+
 class MacroStateSlicer(Slicer):
     """宏观状态代理切片器：用市场可观测变量划分状态。
-    
+
     状态（使用 close/ret 计算的 proxy）：
     - bull_market: 近 60 日涨幅 > 10%
     - bear_market: 近 60 日跌幅 > 10%
     - low_rate: 流动性宽松 proxy（低波动 + 正收益）
     - high_rate: 流动性收紧 proxy（高波动 + 负收益）
     """
+
     def __init__(self, close_panel: pd.DataFrame, name: str = "macro_proxy"):
         self.close = close_panel
         self.name = name
@@ -649,9 +746,21 @@ class MacroStateSlicer(Slicer):
                 states["bull"].append(dt)
             if pd.notna(r60) and r60 < -0.10:
                 states["bear"].append(dt)
-            if pd.notna(r60) and pd.notna(v20) and vol_median > 0 and r60 > 0 and v20 < vol_median:
+            if (
+                pd.notna(r60)
+                and pd.notna(v20)
+                and vol_median > 0
+                and r60 > 0
+                and v20 < vol_median
+            ):
                 states["easy"].append(dt)
-            if pd.notna(r60) and pd.notna(v20) and vol_median > 0 and r60 < 0 and v20 > vol_median * 1.5:
+            if (
+                pd.notna(r60)
+                and pd.notna(v20)
+                and vol_median > 0
+                and r60 < 0
+                and v20 > vol_median * 1.5
+            ):
                 states["tight"].append(dt)
 
         for label, dates_list in states.items():
@@ -666,9 +775,10 @@ class MacroStateSlicer(Slicer):
         return out
 
 
-
 def build_market_state_slicer(
-    cache, start, end,
+    cache,
+    start,
+    end,
 ):
     """Market state: close > 200d MA = bull, else = bear"""
     try:
@@ -682,19 +792,30 @@ def build_market_state_slicer(
 
     class _MarketStateSlicer(Slicer):
         name = "market_state"
+
         def __init__(self_, _bull, _bear):
             self_._bull, self_._bear = _bull, _bear
+
         def slice_panel(self_):
             return {"bull": self_._bull, "bear": self_._bear}
+
     return _MarketStateSlicer(bull, bear)
 
 
-def build_all_slicers(start: str, end: str, n_q: int = 5, keep: list[str] | None = None, cache: Any | None = None) -> dict[str, Any]:
+def build_all_slicers(
+    start: str,
+    end: str,
+    n_q: int = 5,
+    keep: list[str] | None = None,
+    cache: Any | None = None,
+) -> dict[str, Any]:
     """一键构造所有切片器（第一批 8 个维度）。"""
     cache = cache or FactorCache()
     slicers: dict[str, Any] = {}
     _keep_set = set(keep) if keep else None
-    def _k(name): return _keep_set is None or name in _keep_set
+
+    def _k(name):
+        return _keep_set is None or name in _keep_set
 
     print(f"building slicers for {start} ~ {end}...")
 
@@ -711,12 +832,16 @@ def build_all_slicers(start: str, end: str, n_q: int = 5, keep: list[str] | None
     # 3. 波动率桶
     print("  - vol_60d_q5")
     if _k("vol_60d_q5"):
-        slicers["vol_60d_q5"] = build_volatility_slicer(cache, start, end, window=60, n_q=n_q)
+        slicers["vol_60d_q5"] = build_volatility_slicer(
+            cache, start, end, window=60, n_q=n_q
+        )
 
     # 4. 换手率桶
     print("  - turn_30d_q5")
     if _k("turn_30d_q5"):
-        slicers["turn_30d_q5"] = build_turnover_slicer(cache, start, end, window=30, n_q=n_q)
+        slicers["turn_30d_q5"] = build_turnover_slicer(
+            cache, start, end, window=30, n_q=n_q
+        )
 
     # 5. 估值桩
     print("  - pb_q5")
@@ -739,9 +864,13 @@ def build_all_slicers(start: str, end: str, n_q: int = 5, keep: list[str] | None
     # 5g. 量价扩展
     print("  - amount_30d_q5 / amp_20d_q5")
     if _k("amount_30d_q5"):
-        slicers["amount_30d_q5"] = build_amount_slicer(cache, start, end, window=30, n_q=n_q)
+        slicers["amount_30d_q5"] = build_amount_slicer(
+            cache, start, end, window=30, n_q=n_q
+        )
     if _k("amp_20d_q5"):
-        slicers["amp_20d_q5"] = build_amplitude_slicer(cache, start, end, window=20, n_q=n_q)
+        slicers["amp_20d_q5"] = build_amplitude_slicer(
+            cache, start, end, window=20, n_q=n_q
+        )
 
     # 6. 价格区间
     print("  - price_band")
@@ -766,7 +895,9 @@ def build_all_slicers(start: str, end: str, n_q: int = 5, keep: list[str] | None
     if _k("cross_mcap_vol"):
         cap_slicer = build_market_cap_slicer(cache, start, end, n_q=n_q)
         vol_slicer = build_volatility_slicer(cache, start, end, window=60, n_q=n_q)
-        slicers["cross_mcap_vol"] = CrossSlicer(cap_slicer, vol_slicer, name="cross_mcap_vol")
+        slicers["cross_mcap_vol"] = CrossSlicer(
+            cap_slicer, vol_slicer, name="cross_mcap_vol"
+        )
 
     # P1d-P1f: Load ohlcv once for all market-proxy slicers
     _needs_market = any(_k(x) for x in ["market_state", "calendar", "macro_proxy"])
@@ -791,6 +922,7 @@ def build_all_slicers(start: str, end: str, n_q: int = 5, keep: list[str] | None
 
 
 # ---------------- Self-test ----------------
+
 
 def main():
     start, end = "2026-01-01", "2026-07-31"
@@ -817,9 +949,11 @@ def main():
             # 看第一个切片的统计
             k = list(masks.keys())[0]
             mask = masks[k]
-            n_stocks = int(mask.sum(axis=1).mean()) if hasattr(mask, 'sum') else 0
-            n_dates = mask.shape[0] if hasattr(mask, 'shape') else 0
-            print(f"    '{k}' → shape={getattr(mask,'shape',None)}  stocks/day={n_stocks}")
+            n_stocks = int(mask.sum(axis=1).mean()) if hasattr(mask, "sum") else 0
+            n_dates = mask.shape[0] if hasattr(mask, "shape") else 0
+            print(
+                f"    '{k}' → shape={getattr(mask, 'shape', None)}  stocks/day={n_stocks}"
+            )
         except Exception as e:
             print(f"  {name} ERR: {type(e).__name__}: {e}")
 

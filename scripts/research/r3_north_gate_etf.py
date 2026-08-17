@@ -8,6 +8,7 @@ Key question: does 北向gate improve Sharpe and reduce MDD?
 Cost: 0.08%/trade. Cash: 511880.SH (~2%/yr).
 Period: 2020-01-01 to 2026-06-30.
 """
+
 from __future__ import annotations
 
 import json
@@ -32,16 +33,33 @@ LOOKBACK = 20
 OUT = Path("data_cache/temp/reports/r3_north_gate_etf")
 
 ETF_CODES = {
-    "510300.SH": "沪深300", "510050.SH": "上证50", "510500.SH": "中证500",
-    "512100.SH": "中证1000", "159915.SZ": "创业板", "588000.SH": "科创50",
-    "512880.SH": "证券", "512800.SH": "银行", "512200.SH": "房地产",
-    "512690.SH": "酒", "159928.SZ": "消费", "512010.SH": "医药",
-    "512170.SH": "医疗", "512760.SH": "芯片", "512480.SH": "半导体",
-    "515700.SH": "新能源车", "515030.SH": "新能源车2", "515050.SH": "通信",
-    "159980.SZ": "有色", "518880.SH": "黄金",
-    "513100.SH": "纳指", "513500.SH": "标普500", "513050.SH": "中概互联网",
+    "510300.SH": "沪深300",
+    "510050.SH": "上证50",
+    "510500.SH": "中证500",
+    "512100.SH": "中证1000",
+    "159915.SZ": "创业板",
+    "588000.SH": "科创50",
+    "512880.SH": "证券",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
+    "512690.SH": "酒",
+    "159928.SZ": "消费",
+    "512010.SH": "医药",
+    "512170.SH": "医疗",
+    "512760.SH": "芯片",
+    "512480.SH": "半导体",
+    "515700.SH": "新能源车",
+    "515030.SH": "新能源车2",
+    "515050.SH": "通信",
+    "159980.SZ": "有色",
+    "518880.SH": "黄金",
+    "513100.SH": "纳指",
+    "513500.SH": "标普500",
+    "513050.SH": "中概互联网",
     "513180.SH": "恒生科技",
-    "511010.SH": "国债", "511220.SH": "城投债", "511880.SH": "货币",
+    "511010.SH": "国债",
+    "511220.SH": "城投债",
+    "511880.SH": "货币",
 }
 
 TRADING_ETFS = [c for c in ETF_CODES if c != CASH_CODE]
@@ -119,7 +137,9 @@ def backtest(
 ) -> dict:
     dates = close.index.tolist()
     nav = pd.Series(1.0, index=dates, dtype=float)
-    rebalance_dates = set(pd.date_range(dates[0], dates[-1], freq=FREQ).intersection(dates))
+    rebalance_dates = set(
+        pd.date_range(dates[0], dates[-1], freq=FREQ).intersection(dates)
+    )
 
     pos: list[tuple[str, float]] = []
     cash_dates = 0
@@ -153,7 +173,11 @@ def backtest(
                     continue
                 if t in close.index:
                     vt = close.loc[t, sym]
-                    vy_prev = close.loc[dates[i - 1], sym] if dates[i - 1] in close.index else np.nan
+                    vy_prev = (
+                        close.loc[dates[i - 1], sym]
+                        if dates[i - 1] in close.index
+                        else np.nan
+                    )
                     if pd.notna(vt) and pd.notna(vy_prev) and vy_prev > 0:
                         dr += w * (vt / vy_prev - 1)
             nav.iloc[i] = nav.iloc[i - 1] * (1 + dr)
@@ -203,8 +227,7 @@ def backtest(
 def build_north_gate(north_daily: pd.Series, dates: list, window: int) -> pd.Series:
     """Returns negative cumulative inflow days as gate signal."""
     cum = north_daily.rolling(window, min_periods=window).sum()
-    valid = cum.reindex(dates).fillna(0)
-    return valid  # raw cumulative value (negative = outflow)
+    return cum.reindex(dates).fillna(0)
 
 
 def main():
@@ -224,15 +247,20 @@ def main():
         f"'data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True) "
         f"WHERE etf_code IN ({codes_str}) AND date>= '{START}' AND date<= '{END}'"
     ).fetchdf()
-    close = df.drop_duplicates(["date", "symbol"]).pivot(
-        index="date", columns="symbol", values="close"
-    ).sort_index().ffill()
-    print(f"  Shape: {close.shape} [{time.time()-t0:.0f}s]")
+    close = (
+        df.drop_duplicates(["date", "symbol"])
+        .pivot(index="date", columns="symbol", values="close")
+        .sort_index()
+        .ffill()
+    )
+    print(f"  Shape: {close.shape} [{time.time() - t0:.0f}s]")
 
     # --- Step 2: Momentum scores ---
     print("\n[2/5] Computing 20d momentum (slope×R²)...")
     scores = compute_scores(close)
-    print(f"  Score range: {scores.min().min():.4f} to {scores.max().max():.4f} [{time.time()-t0:.0f}s]")
+    print(
+        f"  Score range: {scores.min().min():.4f} to {scores.max().max():.4f} [{time.time() - t0:.0f}s]"
+    )
 
     # --- Step 3: North money ---
     print("\n[3/5] Loading 北向资金 data...")
@@ -242,9 +270,11 @@ def main():
         "WHERE date >= '2014-01-01' ORDER BY date"
     ).fetchdf()
     north_df = north_df.drop_duplicates("date").sort_values("date")
-    north_df["total"] = north_df["sh_north_net_inflow"].fillna(0) + north_df["sz_north_net_inflow"].fillna(0)
+    north_df["total"] = north_df["sh_north_net_inflow"].fillna(0) + north_df[
+        "sz_north_net_inflow"
+    ].fillna(0)
     north_daily = north_df.set_index("date")["total"]
-    print(f"  North money: {len(north_daily)} days [{time.time()-t0:.0f}s]")
+    print(f"  North money: {len(north_daily)} days [{time.time() - t0:.0f}s]")
 
     # --- Step 4: Build gate signals ---
     print("\n[4/5] Building gate signals...")
@@ -268,16 +298,26 @@ def main():
     for w, label in [(3, "3d"), (5, "5d"), (10, "10d")]:
         g = gates_3d if w == 3 else (gates_5d if w == 5 else gates_10d)
         neg_days = (g < 0).sum()
-        print(f"  {label} north gate: {neg_days}/{len(g)} days negative ({100*neg_days/len(g):.1f}%)")
+        print(
+            f"  {label} north gate: {neg_days}/{len(g)} days negative ({100 * neg_days / len(g):.1f}%)"
+        )
 
     # --- Step 5: Run backtests ---
     print(f"\n[5/5] Running {len(variants)} backtests...")
     results = {}
     for vname, cfg in variants.items():
-        r = backtest(close, scores, gate_value=cfg["gate_value"], gate_half=cfg["half"], name=vname)
+        r = backtest(
+            close,
+            scores,
+            gate_value=cfg["gate_value"],
+            gate_half=cfg["half"],
+            name=vname,
+        )
         results[vname] = r
         m = r["m"]
-        print(f"  {vname}: AR={m['ar']:.2%} Sharpe={m['sp']:.2f} MDD={m['mdd']:.2%} InMarket={m['ptime']:.0%} Gates={m.get('gates',0)} [{time.time()-t0:.0f}s]")
+        print(
+            f"  {vname}: AR={m['ar']:.2%} Sharpe={m['sp']:.2f} MDD={m['mdd']:.2%} InMarket={m['ptime']:.0%} Gates={m.get('gates', 0)} [{time.time() - t0:.0f}s]"
+        )
 
     con.close()
 
@@ -293,7 +333,8 @@ def main():
     # Determine best gate by Sharpe
     sorted_sharpe = sorted(
         [(k, v["m"]["sp"]) for k, v in results.items() if k != "A: No Gate"],
-        key=lambda x: x[1], reverse=True
+        key=lambda x: x[1],
+        reverse=True,
     )
     best_name = sorted_sharpe[0][0] if sorted_sharpe else "A: No Gate"
     best_m = results.get(best_name, {}).get("m", {})
@@ -302,31 +343,53 @@ def main():
     lines.append("# R3: ETF动量轮动 + 北向资金Gate\n")
     lines.append("## 关键结论\n")
     if best_improves_sharpe:
-        lines.append(f"> 北向资金gate可提升Sharpe：纯动量Sharpe {ng_m.get('sp',0):.2f} → {best_name} Sharpe {best_m.get('sp',0):.2f}。但以降低收益为代价。\n")
+        lines.append(
+            f"> 北向资金gate可提升Sharpe：纯动量Sharpe {ng_m.get('sp', 0):.2f} → {best_name} Sharpe {best_m.get('sp', 0):.2f}。但以降低收益为代价。\n"
+        )
     else:
-        lines.append(f"> 北向资金gate未能提升Sharpe。纯动量（Sharpe {ng_m.get('sp',0):.2f}）优于所有gate变体。\n")
+        lines.append(
+            f"> 北向资金gate未能提升Sharpe。纯动量（Sharpe {ng_m.get('sp', 0):.2f}）优于所有gate变体。\n"
+        )
 
-    lines.append(f"**Period**: {START} → {END}  |  **Cost**: 0.08%/trade (0.05% comm + 0.03% slip)\n")
-    lines.append(f"**ETF池**: {len(TRADING_ETFS)}只  |  **动量**: 20d slope×R²  |  **调仓**: Monthly, Top-{TOP_N}等权\n")
-    lines.append(f"**现金**: {CASH_CODE} (货币基金, ~2%/年)  |  **Gate半仓**: 50%现金 + 50% Top-1 ETF\n")
+    lines.append(
+        f"**Period**: {START} → {END}  |  **Cost**: 0.08%/trade (0.05% comm + 0.03% slip)\n"
+    )
+    lines.append(
+        f"**ETF池**: {len(TRADING_ETFS)}只  |  **动量**: 20d slope×R²  |  **调仓**: Monthly, Top-{TOP_N}等权\n"
+    )
+    lines.append(
+        f"**现金**: {CASH_CODE} (货币基金, ~2%/年)  |  **Gate半仓**: 50%现金 + 50% Top-1 ETF\n"
+    )
 
     # --- Results table ---
     lines.append("## 绩效总览\n")
-    bench_ar = (close["510300.SH"].iloc[-1] / close["510300.SH"].iloc[0]) ** (250 / len(close)) - 1 if len(close) > 0 else 0
+    bench_ar = (
+        (close["510300.SH"].iloc[-1] / close["510300.SH"].iloc[0]) ** (250 / len(close))
+        - 1
+        if len(close) > 0
+        else 0
+    )
     hdr = "| Variant | AR | Sharpe | MDD | Calmar | Vol | IR | InMarket | Gates |"
     sep = "|:---|---:|---:|---:|---:|---:|---:|---:|---:|"
     lines.append(hdr)
     lines.append(sep)
 
-    for vname in ["A: No Gate", "B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
-                   "E: 3d North < 0 Half", "F: 5d North < 0 Half", "G: 10d North < 0 Half"]:
+    for vname in [
+        "A: No Gate",
+        "B: 3d North < 0",
+        "C: 5d North < 0",
+        "D: 10d North < 0",
+        "E: 3d North < 0 Half",
+        "F: 5d North < 0 Half",
+        "G: 10d North < 0 Half",
+    ]:
         r = results.get(vname)
         if r is None:
             continue
         m = r["m"]
         lines.append(
             f"| {vname} | {m['ar']:.2%} | {m['sp']:.2f} | {m['mdd']:.2%} | "
-            f"{m.get('cl',0):.2f} | {m.get('av',0):.2%} | {m.get('ir',0):.2f} | "
+            f"{m.get('cl', 0):.2f} | {m.get('av', 0):.2%} | {m.get('ir', 0):.2f} | "
             f"{m['ptime']:.0%} | {m.get('gates', 0)} |"
         )
 
@@ -344,20 +407,44 @@ def main():
     lines.append(yhdr)
     lines.append(ysep)
 
-    for vname in ["A: No Gate", "B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
-                   "E: 3d North < 0 Half", "F: 5d North < 0 Half", "G: 10d North < 0 Half"]:
+    for vname in [
+        "A: No Gate",
+        "B: 3d North < 0",
+        "C: 5d North < 0",
+        "D: 10d North < 0",
+        "E: 3d North < 0 Half",
+        "F: 5d North < 0 Half",
+        "G: 10d North < 0 Half",
+    ]:
         r = results.get(vname)
         if r is None:
             continue
         yr = r["m"].get("yr", {})
-        row = "| " + vname + " |" + "".join(f" {yr.get(y, 0):.2%} |" if yr.get(y) is not None else " N/A |" for y in all_yrs)
+        row = (
+            "| "
+            + vname
+            + " |"
+            + "".join(
+                f" {yr.get(y, 0):.2%} |" if yr.get(y) is not None else " N/A |"
+                for y in all_yrs
+            )
+        )
         lines.append(row)
 
     # --- Gate activations by year ---
     lines.append("\n## Gate激活次数（按年）\n")
-    gate_variants = [v for v in ["B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
-                                  "E: 3d North < 0 Half", "F: 5d North < 0 Half", "G: 10d North < 0 Half"]
-                      if v in results]
+    gate_variants = [
+        v
+        for v in [
+            "B: 3d North < 0",
+            "C: 5d North < 0",
+            "D: 10d North < 0",
+            "E: 3d North < 0 Half",
+            "F: 5d North < 0 Half",
+            "G: 10d North < 0 Half",
+        ]
+        if v in results
+    ]
 
     ghdr = "| Year |" + "".join(f" {v} |" for v in gate_variants)
     gsep = "|:---|" + "---:|" * len(gate_variants)
@@ -376,9 +463,13 @@ def main():
     for vname in results:
         m = results[vname]["m"]
         lines.append(f"### {vname}")
-        lines.append(f"- AR={m['ar']:.2%} Sharpe={m['sp']:.2f} MDD={m['mdd']:.2%} "
-                     f"Calmar={m.get('cl',0):.2f} Vol={m.get('av',0):.2%} IR={m.get('ir',0):.2f}")
-        lines.append(f"- In Market: {m['ptime']:.0%} | Gate activations: {m.get('gates', 0)}")
+        lines.append(
+            f"- AR={m['ar']:.2%} Sharpe={m['sp']:.2f} MDD={m['mdd']:.2%} "
+            f"Calmar={m.get('cl', 0):.2f} Vol={m.get('av', 0):.2%} IR={m.get('ir', 0):.2f}"
+        )
+        lines.append(
+            f"- In Market: {m['ptime']:.0%} | Gate activations: {m.get('gates', 0)}"
+        )
         yr_str = ", ".join(f"{y}={v:.2%}" for y, v in sorted(m.get("yr", {}).items()))
         if yr_str:
             lines.append(f"- Yearly: {yr_str}")
@@ -395,29 +486,47 @@ def main():
         arrow_ar = "↑" if dar > 0 else "↓"
         arrow_sp = "↑" if dsp > 0 else "↓"
         arrow_mdd = "↓" if dmdd < 0 else "↑"
-        lines.append(f"- **{vname}**: AR {dar:+.2%}{arrow_ar}, "
-                     f"Sharpe {dsp:+.3f}{arrow_sp}, MDD {dmdd:+.2%}{arrow_mdd}, "
-                     f"InMarket {dpt:+.0%}")
+        lines.append(
+            f"- **{vname}**: AR {dar:+.2%}{arrow_ar}, "
+            f"Sharpe {dsp:+.3f}{arrow_sp}, MDD {dmdd:+.2%}{arrow_mdd}, "
+            f"InMarket {dpt:+.0%}"
+        )
 
     # --- Key question answer ---
     lines.append("\n## 核心问题：北向gate能否提升Sharpe和降低MDD？\n")
 
     if best_improves_sharpe:
         lines.append("### ✅ 部分改善\n")
-        lines.append(f"**{best_name}** Sharpe {best_m.get('sp',0):.2f} vs 纯动量 {ng_m.get('sp',0):.2f}")
-        lines.append(f"MDD: {best_m.get('mdd',0):.2%} vs 纯动量 {ng_m.get('mdd',0):.2%}")
+        lines.append(
+            f"**{best_name}** Sharpe {best_m.get('sp', 0):.2f} vs 纯动量 {ng_m.get('sp', 0):.2f}"
+        )
+        lines.append(
+            f"MDD: {best_m.get('mdd', 0):.2%} vs 纯动量 {ng_m.get('mdd', 0):.2%}"
+        )
     else:
         lines.append("### ❌ 不能\n")
 
     lines.append("\n**量化对比**:\n")
     lines.append(f"| 指标 | 纯动量 | 最佳Gate ({best_name}) | 变化 |")
     lines.append("|:---|---:|---:|---:|")
-    lines.append(f"| 年化收益 | {ng_m.get('ar',0):.2%} | {best_m.get('ar',0):.2%} | {best_m.get('ar',0)-ng_m.get('ar',0):+.2%} |")
-    lines.append(f"| Sharpe | {ng_m.get('sp',0):.2f} | {best_m.get('sp',0):.2f} | {best_m.get('sp',0)-ng_m.get('sp',0):+.3f} |")
-    lines.append(f"| MDD | {ng_m.get('mdd',0):.2%} | {best_m.get('mdd',0):.2%} | {best_m.get('mdd',0)-ng_m.get('mdd',0):+.2%} |")
-    lines.append(f"| Calmar | {ng_m.get('cl',0):.2f} | {best_m.get('cl',0):.2f} | {best_m.get('cl',0)-ng_m.get('cl',0):+.2f} |")
-    lines.append(f"| 市场时间 | {ng_m.get('ptime',0):.0%} | {best_m.get('ptime',0):.0%} | {best_m.get('ptime',0)-ng_m.get('ptime',0):+.0%} |")
-    lines.append(f"| IR vs 基准 | {ng_m.get('ir',0):.2f} | {best_m.get('ir',0):.2f} | {best_m.get('ir',0)-ng_m.get('ir',0):+.2f} |")
+    lines.append(
+        f"| 年化收益 | {ng_m.get('ar', 0):.2%} | {best_m.get('ar', 0):.2%} | {best_m.get('ar', 0) - ng_m.get('ar', 0):+.2%} |"
+    )
+    lines.append(
+        f"| Sharpe | {ng_m.get('sp', 0):.2f} | {best_m.get('sp', 0):.2f} | {best_m.get('sp', 0) - ng_m.get('sp', 0):+.3f} |"
+    )
+    lines.append(
+        f"| MDD | {ng_m.get('mdd', 0):.2%} | {best_m.get('mdd', 0):.2%} | {best_m.get('mdd', 0) - ng_m.get('mdd', 0):+.2%} |"
+    )
+    lines.append(
+        f"| Calmar | {ng_m.get('cl', 0):.2f} | {best_m.get('cl', 0):.2f} | {best_m.get('cl', 0) - ng_m.get('cl', 0):+.2f} |"
+    )
+    lines.append(
+        f"| 市场时间 | {ng_m.get('ptime', 0):.0%} | {best_m.get('ptime', 0):.0%} | {best_m.get('ptime', 0) - ng_m.get('ptime', 0):+.0%} |"
+    )
+    lines.append(
+        f"| IR vs 基准 | {ng_m.get('ir', 0):.2f} | {best_m.get('ir', 0):.2f} | {best_m.get('ir', 0) - ng_m.get('ir', 0):+.2f} |"
+    )
 
     # Key observations
     lines.append("\n## 关键观察\n")
@@ -428,15 +537,23 @@ def main():
         if m:
             yr = m.get("yr", {})
             # Find years where gate outperformed
-            lines.append(f"- **{vname}**: {m.get('gates',0)} activations total, "
-                         f"market time {m.get('ptime',0):.0%}, "
-                         f"best year: {max(yr.items(), key=lambda x: x[1])[0] if yr else 'N/A'} "
-                         f"({max(yr.values()):.2%})")
+            lines.append(
+                f"- **{vname}**: {m.get('gates', 0)} activations total, "
+                f"market time {m.get('ptime', 0):.0%}, "
+                f"best year: {max(yr.items(), key=lambda x: x[1])[0] if yr else 'N/A'} "
+                f"({max(yr.values()):.2%})"
+            )
 
-    for vname in ["E: 3d North < 0 Half", "F: 5d North < 0 Half", "G: 10d North < 0 Half"]:
+    for vname in [
+        "E: 3d North < 0 Half",
+        "F: 5d North < 0 Half",
+        "G: 10d North < 0 Half",
+    ]:
         m = results.get(vname, {}).get("m", {})
         if m:
-            lines.append(f"- **{vname}** (半仓): AR={m.get('ar',0):.2%} Sharpe={m.get('sp',0):.2f} MDD={m.get('mdd',0):.2%}")
+            lines.append(
+                f"- **{vname}** (半仓): AR={m.get('ar', 0):.2%} Sharpe={m.get('sp', 0):.2f} MDD={m.get('mdd', 0):.2%}"
+            )
 
     # Save report
     OUT.mkdir(parents=True, exist_ok=True)
@@ -447,14 +564,20 @@ def main():
     # Save JSON
     all_results = {}
     for vname, r in results.items():
-        key = vname.lower().replace(" ", "_").replace(":", "").replace("<", "lt").replace(">", "gt")
+        key = (
+            vname.lower()
+            .replace(" ", "_")
+            .replace(":", "")
+            .replace("<", "lt")
+            .replace(">", "gt")
+        )
         all_results[key] = r["m"]
     (OUT / "result.json").write_text(
         json.dumps(all_results, ensure_ascii=False, indent=2, default=str),
         encoding="utf-8",
     )
     print(f"  JSON:  {OUT / 'result.json'}")
-    print(f"\n  Total: {time.time()-t0:.0f}s")
+    print(f"\n  Total: {time.time() - t0:.0f}s")
     print()
     print(report)
 

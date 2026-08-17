@@ -124,6 +124,5 @@ def test_factors_does_not_import_signals_statically():
 
     assert not offenders, (
         "factors 不得 import signals（L1 → L2 反向依赖）。"
-        "注意**延迟 import 不算绕过**，静态依赖照样成立：\n  "
-        + "\n  ".join(offenders)
+        "注意**延迟 import 不算绕过**，静态依赖照样成立：\n  " + "\n  ".join(offenders)
     )

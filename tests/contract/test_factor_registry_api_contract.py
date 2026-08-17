@@ -94,7 +94,7 @@ class TestFactorRegistryThreadSafety:
 
         with ThreadPoolExecutor(max_workers=4) as ex:
             futures = {ex.submit(resolve_alias, a): a for a in aliases}
-            for f in as_completed(futures):
+            for _f in as_completed(futures):
                 pass  # Just ensure all complete
 
         assert len(errors) == 0, f"Errors during concurrent alias resolution: {errors}"
@@ -122,7 +122,8 @@ class TestFactorRegistryComputeBatchContract:
             error_policy = "tolerant"
 
             def compute(self, symbol, end_date=None, **kwargs):
-                raise RuntimeError("Intentional failure")
+                msg = "Intentional failure"
+                raise RuntimeError(msg)
 
         # compute_batch should return DataFrame (possibly empty)
         result = FactorRegistry.compute_batch("failing_factor", ["000001.SZ"])

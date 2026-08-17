@@ -753,8 +753,7 @@ class CrossSectionalFactor(FactorBase):
         result = pd.DataFrame({"date": date_str, "symbol": date_symbols})
         for col_name, series in result_cols.items():
             result[col_name] = series.values
-        result = result[result["symbol"].isin(symbols)]
-        return result
+        return result[result["symbol"].isin(symbols)]
 
 
 class AliasConflictError(ValueError):
@@ -1235,7 +1234,8 @@ class FactorRegistry:
             ValueError: 如果 name 为 None 或因子不存在
         """
         if name is None:
-            raise ValueError("FactorRegistry.get(): name must not be None")
+            msg = "FactorRegistry.get(): name must not be None"
+            raise ValueError(msg)
         name_lower = name.lower()
         while True:
             with cls._lock:
@@ -1347,7 +1347,7 @@ class FactorRegistry:
         raw = ds.get_stock_daily(
             symbols, end_date=end_date, count=fetch_count, adjust="qfq"
         )
-        from ._vectorize import coerce_symbol_panel_to_dict  # noqa: PLC0415
+        from ._vectorize import coerce_symbol_panel_to_dict
 
         raw_dict = coerce_symbol_panel_to_dict(raw)
         if raw_dict is None:

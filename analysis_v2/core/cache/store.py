@@ -72,9 +72,7 @@ class FactorStore:
 
     def _validate_date(self, date: str) -> None:
         if not self._DATE_PATTERN.match(date):
-            raise ValueError(
-                f"Invalid date format: {date!r}, expected YYYY-MM-DD"
-            )
+            raise ValueError(f"Invalid date format: {date!r}, expected YYYY-MM-DD")
 
     def _check_post_upsert_quality(
         self, data: pd.DataFrame, date: str, category: str
@@ -85,7 +83,9 @@ class FactorStore:
         if n_symbols < 10:
             logger.warning(
                 "[%s/%s] Coverage: only %d symbols (suspiciously low)",
-                date, category, n_symbols,
+                date,
+                category,
+                n_symbols,
             )
         # 2. 关键列 null 比率
         for col in ("close", "volume", "amount", "turnover_rate"):
@@ -94,14 +94,20 @@ class FactorStore:
                 if null_ratio > 0.5:
                     logger.warning(
                         "[%s/%s] %s null ratio = %.0f%%",
-                        date, category, col, null_ratio * 100,
+                        date,
+                        category,
+                        col,
+                        null_ratio * 100,
                     )
         # 3. 全 NaN 列
         all_nan = [c for c in data.columns if data[c].isna().all()]
         if all_nan:
             logger.warning(
                 "[%s/%s] %d all-NaN columns: %s",
-                date, category, len(all_nan), all_nan[:5],
+                date,
+                category,
+                len(all_nan),
+                all_nan[:5],
             )
 
     def _date_dir(self, date: str) -> Path:
@@ -120,7 +126,11 @@ class FactorStore:
     # ── 多进程写入 ──────────────────────────────────────────────
 
     def write_temp(
-        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None,
+        self,
+        date: str,
+        category: str,
+        data: pd.DataFrame,
+        pid: int | None = None,
         schema: dict[str, str] | None = None,
     ) -> Path:
         """写入临时 parquet 文件（每个进程独立调用）"""
@@ -244,7 +254,9 @@ class FactorStore:
         bak_path = date_dir / f"{category}.parquet.bak"
         lock_path = date_dir / f"_merge_{category}.lock"
 
-        with FileLock(lock_path, timeout=MERGE_LOCK_TIMEOUT, allowed_base=self.base_dir):
+        with FileLock(
+            lock_path, timeout=MERGE_LOCK_TIMEOUT, allowed_base=self.base_dir
+        ):
             # ─ 备份已有文件（在锁内，防止并发 merge 竞态）─
             if target_path.exists():
                 os.replace(str(target_path), str(bak_path))
@@ -357,17 +369,29 @@ class FactorStore:
 
         for attempt in range(max_retries):
             try:
-                with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
+                with FileLock(
+                    lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir
+                ):
                     self._merge_write_inner(
-                        date_dir, date, category, new_data, meta, on,
-                        preserve_old, force,
+                        date_dir,
+                        date,
+                        category,
+                        new_data,
+                        meta,
+                        on,
+                        preserve_old,
+                        force,
                     )
                 break
             except LockTimeoutError:
                 if attempt < max_retries - 1:
                     logger.warning(
                         "[%s] Lock timeout on %s, retry %d/%d in %.1fs",
-                        date, category, attempt + 1, max_retries, retry_delay,
+                        date,
+                        category,
+                        attempt + 1,
+                        max_retries,
+                        retry_delay,
                     )
                     time.sleep(retry_delay)
                     retry_delay *= 2
@@ -413,9 +437,7 @@ class FactorStore:
                     corrupted_path,
                 )
                 old_df = pd.DataFrame(columns=preserve_old or ["date", "symbol"])
-            merged = old_df.merge(
-                new_data, on=on, how="outer", suffixes=("_old", "")
-            )
+            merged = old_df.merge(new_data, on=on, how="outer", suffixes=("_old", ""))
             for col in old_df.columns:
                 if col in preserve_old:
                     continue
@@ -437,9 +459,7 @@ class FactorStore:
             data = new_data
 
         nan_cols = [
-            c
-            for c in data.columns
-            if c not in preserve_old and data[c].isna().all()
+            c for c in data.columns if c not in preserve_old and data[c].isna().all()
         ]
         if nan_cols:
             data = data.drop(columns=nan_cols)
@@ -456,7 +476,6 @@ class FactorStore:
         tmp = date_dir / f"{category}.{uuid.uuid4().hex}.parquet.tmp"
         data.to_parquet(tmp, index=False, compression="snappy")
         os.replace(tmp, target)
-
 
         # Post-upsert quality gate
         self._check_post_upsert_quality(data, date, category)
@@ -522,13 +541,16 @@ class FactorStore:
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             target = date_dir / "factors.parquet"
 
-            data = normalize_for_storage(data, primary_key=["symbol", "date"], schema=FACTOR_BASE_SCHEMA, preserve_extra=True)
+            data = normalize_for_storage(
+                data,
+                primary_key=["symbol", "date"],
+                schema=FACTOR_BASE_SCHEMA,
+                preserve_extra=True,
+            )
 
             tmp = date_dir / f"factors.{uuid.uuid4().hex}.parquet.tmp"
             data.to_parquet(tmp, index=False, compression="snappy")
             os.replace(tmp, target)
-
-
 
         if meta is None:
             meta = {}
@@ -571,7 +593,11 @@ class FactorStore:
     # ── 直接写入（带 category）──────────────────────────────────
 
     def put(
-        self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None,
+        self,
+        date: str,
+        category: str,
+        data: pd.DataFrame,
+        meta: dict | None = None,
         schema: dict[str, str] | None = None,
     ) -> Path:
         """直接写入（带 category，原子写入 + 文件锁）"""
@@ -766,7 +792,9 @@ class FactorStore:
             result = result.merge(coldf, on=["date", "symbol"], how="left")
 
         # 广播全局因子（无 symbol 列的文件）到所有 symbol
-        symbols_in_result = result["symbol"].unique().tolist() if "symbol" in result.columns else [""]
+        symbols_in_result = (
+            result["symbol"].unique().tolist() if "symbol" in result.columns else [""]
+        )
         for gf in reversed(global_frames):
             for col in gf.columns:
                 if col in ("date",):
@@ -1053,7 +1081,9 @@ class FactorStore:
             try:
                 conn.close()
             except Exception as e:
-                logger.debug("close: DuckDB connection close failed for thread %s: %s", tid, e)
+                logger.debug(
+                    "close: DuckDB connection close failed for thread %s: %s", tid, e
+                )
         self._connections.clear()
 
     def __del__(self):

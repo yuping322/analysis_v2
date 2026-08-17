@@ -82,8 +82,7 @@ def _broadcast_snapshot(
     if len(dates) == 0:
         dates = pd.DatetimeIndex([end_dt])
     data = {
-        sym: pd.Series(value_by_symbol.get(sym, np.nan), index=dates)
-        for sym in symbols
+        sym: pd.Series(value_by_symbol.get(sym, np.nan), index=dates) for sym in symbols
     }
     return pd.DataFrame(data)
 

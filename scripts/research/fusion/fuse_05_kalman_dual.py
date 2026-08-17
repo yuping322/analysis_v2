@@ -48,7 +48,9 @@ logging.basicConfig(
 # ── 辅助 ──
 
 
-def compute_str_salience(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+def compute_str_salience(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     """STR = sum(|r_i|^d * sign(r_i)) / sum(|r_i|^d) over last `window` days."""
     ret = close.pct_change().dropna(how="all")
     dates = ret.index
@@ -63,13 +65,17 @@ def compute_str_salience(close: pd.DataFrame, window: int = 5, delta: float = 1.
     return result
 
 
-def str_bias_detrend(str_raw: pd.DataFrame, close: pd.DataFrame, span: int = 20) -> pd.DataFrame:
+def str_bias_detrend(
+    str_raw: pd.DataFrame, close: pd.DataFrame, span: int = 20
+) -> pd.DataFrame:
     """STR bias 去趋势: STR - EMA(STR, span)."""
     str_ema = str_raw.ewm(span=span, adjust=False).mean()
     return str_raw - str_ema
 
 
-def _ls_return(factor: pd.DataFrame, ret_panel: pd.DataFrame, top_n: int = TOP_N) -> pd.Series:
+def _ls_return(
+    factor: pd.DataFrame, ret_panel: pd.DataFrame, top_n: int = TOP_N
+) -> pd.Series:
     """逐日多空收益: long top_n - short bottom_n 等权."""
     common = factor.index.intersection(ret_panel.index)
     ls_vals: list[tuple[pd.Timestamp, float]] = []
@@ -103,7 +109,9 @@ def _combine_ls(
     daily_w = {}
     for d, w in weight_history:
         daily_w[d] = w
-    common_dates = sorted(set.intersection(*[set(ls_by_factor[k].index) for k in factors]))
+    common_dates = sorted(
+        set.intersection(*[set(ls_by_factor[k].index) for k in factors])
+    )
     pnl: list[tuple[pd.Timestamp, float]] = []
     for d in common_dates:
         total = 0.0
@@ -118,7 +126,15 @@ def _combine_ls(
 def _metrics(daily_ret: pd.Series) -> dict:
     s = daily_ret.dropna()
     if len(s) < 10:
-        return {"ann_ret": 0, "vol": 0, "sharpe": 0, "max_dd": 0, "calmar": 0, "monthly_win": 0, "n_days": len(s)}
+        return {
+            "ann_ret": 0,
+            "vol": 0,
+            "sharpe": 0,
+            "max_dd": 0,
+            "calmar": 0,
+            "monthly_win": 0,
+            "n_days": len(s),
+        }
     n = len(s)
     total = float((1 + s).prod())
     ann_ret = total ** (252 / n) - 1
@@ -130,7 +146,15 @@ def _metrics(daily_ret: pd.Series) -> dict:
     calmar = ann_ret / abs(max_dd) if max_dd < 0 else 0
     monthly = (1 + s).resample("ME").apply(lambda x: x.prod() - 1)
     monthly_win = float((monthly > 0).mean()) if len(monthly) > 0 else 0
-    return {"ann_ret": ann_ret, "vol": vol, "sharpe": sharpe, "max_dd": max_dd, "calmar": calmar, "monthly_win": monthly_win, "n_days": n}
+    return {
+        "ann_ret": ann_ret,
+        "vol": vol,
+        "sharpe": sharpe,
+        "max_dd": max_dd,
+        "calmar": calmar,
+        "monthly_win": monthly_win,
+        "n_days": n,
+    }
 
 
 # ── 主流程 ──
@@ -208,12 +232,16 @@ def main() -> None:
         long_df = long_df.sort_values(["stock_id", "date"]).reset_index(drop=True)
 
         # 限制股票数提速 (top 800 by data coverage)
-        stock_cov = long_df.groupby("stock_id")[vol_avail].apply(
-            lambda g: g.notna().mean().mean()
-        ).sort_values(ascending=False)
+        stock_cov = (
+            long_df.groupby("stock_id")[vol_avail]
+            .apply(lambda g: g.notna().mean().mean())
+            .sort_values(ascending=False)
+        )
         keep_stocks = list(stock_cov.head(800).index)
         long_df = long_df[long_df["stock_id"].isin(keep_stocks)].copy()
-        print(f"  Kalman 处理股票: {len(keep_stocks)} (覆盖率 {stock_cov.iloc[0]:.0%}~{stock_cov.iloc[min(799, len(stock_cov)-1)]:.0%})")
+        print(
+            f"  Kalman 处理股票: {len(keep_stocks)} (覆盖率 {stock_cov.iloc[0]:.0%}~{stock_cov.iloc[min(799, len(stock_cov) - 1)]:.0%})"
+        )
 
         # 高效 Kalman: 每只股票 1 次 KF, 同时处理 5 个因子 (更快)
         from pykalman import KalmanFilter as _KF
@@ -226,7 +254,7 @@ def main() -> None:
         n_stk = len(stock_groups)
         for idx, (sid, grp) in enumerate(stock_groups):
             if (idx + 1) % 200 == 0:
-                print(f"  Kalman 进度: {idx+1}/{n_stk}")
+                print(f"  Kalman 进度: {idx + 1}/{n_stk}")
             grp = grp.sort_values("date")
             dates = grp["date"].values
             for k in vol_avail:
@@ -290,13 +318,17 @@ def main() -> None:
     print(f"  共 {len(reb_idx)} 次调仓")
 
     def _build_strategy(
-        ls_df: pd.DataFrame, factors_list: list[str], name: str,
+        ls_df: pd.DataFrame,
+        factors_list: list[str],
+        name: str,
     ) -> tuple[pd.Series, list]:
         ew_w_hist: list[tuple[pd.Timestamp, dict[str, float]]] = []
         for i in reb_idx:
             d = common_dates[i]
             train = ls_df.iloc[i - TRAIN_DAYS : i]
-            mean_ret = np.array([train[k].mean(skipna=True) for k in factors_list], dtype=float)
+            mean_ret = np.array(
+                [train[k].mean(skipna=True) for k in factors_list], dtype=float
+            )
             mean_ret = np.nan_to_num(mean_ret, nan=0.0)
             sign_adj = np.where(mean_ret < 0, -1.0, 1.0)
             if abs(mean_ret).max() < 1e-10:
@@ -319,18 +351,30 @@ def main() -> None:
     # 7. 对比
     print("\n" + "=" * 70)
     print("  Baseline (原始8因子等权)    vs  Kalman 双轨")
-    print(f"  年化收益:   {m_baseline['ann_ret']*100:+6.2f}%           {m_dual['ann_ret']*100:+6.2f}%")
-    print(f"  年化波动:   {m_baseline['vol']*100:>8.2f}%           {m_dual['vol']*100:>8.2f}%")
-    print(f"  Sharpe:     {m_baseline['sharpe']:>8.3f}           {m_dual['sharpe']:>8.3f}")
-    print(f"  最大回撤:   {m_baseline['max_dd']*100:>8.2f}%           {m_dual['max_dd']*100:>8.2f}%")
-    print(f"  Calmar:     {m_baseline['calmar']:>8.2f}           {m_dual['calmar']:>8.2f}")
-    print(f"  月胜率:     {m_baseline['monthly_win']*100:>8.1f}%           {m_dual['monthly_win']*100:>8.1f}%")
+    print(
+        f"  年化收益:   {m_baseline['ann_ret'] * 100:+6.2f}%           {m_dual['ann_ret'] * 100:+6.2f}%"
+    )
+    print(
+        f"  年化波动:   {m_baseline['vol'] * 100:>8.2f}%           {m_dual['vol'] * 100:>8.2f}%"
+    )
+    print(
+        f"  Sharpe:     {m_baseline['sharpe']:>8.3f}           {m_dual['sharpe']:>8.3f}"
+    )
+    print(
+        f"  最大回撤:   {m_baseline['max_dd'] * 100:>8.2f}%           {m_dual['max_dd'] * 100:>8.2f}%"
+    )
+    print(
+        f"  Calmar:     {m_baseline['calmar']:>8.2f}           {m_dual['calmar']:>8.2f}"
+    )
+    print(
+        f"  月胜率:     {m_baseline['monthly_win'] * 100:>8.1f}%           {m_dual['monthly_win'] * 100:>8.1f}%"
+    )
     print("=" * 70)
 
-    print(f"\n  Δ收益:   {(m_dual['ann_ret'] - m_baseline['ann_ret'])*100:+.2f}%")
-    print(f"  Δ波动率: {(m_dual['vol'] - m_baseline['vol'])*100:+.2f}%")
+    print(f"\n  Δ收益:   {(m_dual['ann_ret'] - m_baseline['ann_ret']) * 100:+.2f}%")
+    print(f"  Δ波动率: {(m_dual['vol'] - m_baseline['vol']) * 100:+.2f}%")
     print(f"  Δ夏普比: {m_dual['sharpe'] - m_baseline['sharpe']:+.4f}")
-    print(f"  ΔMDD:    {(m_dual['max_dd'] - m_baseline['max_dd'])*100:+.2f}%")
+    print(f"  ΔMDD:    {(m_dual['max_dd'] - m_baseline['max_dd']) * 100:+.2f}%")
     print(f"  ΔCalmar: {m_dual['calmar'] - m_baseline['calmar']:+.2f}")
 
     # 8. 保存结果
@@ -347,7 +391,8 @@ def main() -> None:
             "factors": orig_avail,
             "dual_factors": dual_avail,
             "vol_factors_kalman": vol_avail,
-            "trend_factors_raw": [k for k in trend_avail if k in avail] + ([str_name] if str_is_vol else []),
+            "trend_factors_raw": [k for k in trend_avail if k in avail]
+            + ([str_name] if str_is_vol else []),
             "start": START,
             "end": END,
             "train_days": TRAIN_DAYS,
@@ -366,9 +411,7 @@ def main() -> None:
     lines = [
         "# fuse_05 — Kalman 双轨融合\n",
         f"数据范围: {START} → {END}\n",
-        f"训练窗口: {TRAIN_DAYS}d  |  "
-        f"持有: {HOLD_DAYS}d  |  "
-        f"top-{TOP_N} 等权\n",
+        f"训练窗口: {TRAIN_DAYS}d  |  持有: {HOLD_DAYS}d  |  top-{TOP_N} 等权\n",
         f"Kalman: obs_var={OBS_VAR}, trans_var={TRANS_VAR}\n",
         "\n## 因子分组\n\n",
         "| 类型 | 因子 | 处理方式 |\n",
@@ -385,28 +428,28 @@ def main() -> None:
         "|------|------------------:|-----------:|---:|\n"
     )
     lines.append(
-        f"| 年化收益 | {m_baseline['ann_ret']*100:+6.2f}% | {m_dual['ann_ret']*100:+6.2f}% "
-        f"| {(m_dual['ann_ret']-m_baseline['ann_ret'])*100:+.2f}% |\n"
+        f"| 年化收益 | {m_baseline['ann_ret'] * 100:+6.2f}% | {m_dual['ann_ret'] * 100:+6.2f}% "
+        f"| {(m_dual['ann_ret'] - m_baseline['ann_ret']) * 100:+.2f}% |\n"
     )
     lines.append(
-        f"| 年化波动 | {m_baseline['vol']*100:.2f}% | {m_dual['vol']*100:.2f}% "
-        f"| {(m_dual['vol']-m_baseline['vol'])*100:+.2f}% |\n"
+        f"| 年化波动 | {m_baseline['vol'] * 100:.2f}% | {m_dual['vol'] * 100:.2f}% "
+        f"| {(m_dual['vol'] - m_baseline['vol']) * 100:+.2f}% |\n"
     )
     lines.append(
         f"| Sharpe | {m_baseline['sharpe']:.3f} | {m_dual['sharpe']:.3f} "
-        f"| {m_dual['sharpe']-m_baseline['sharpe']:+.4f} |\n"
+        f"| {m_dual['sharpe'] - m_baseline['sharpe']:+.4f} |\n"
     )
     lines.append(
-        f"| 最大回撤 | {m_baseline['max_dd']*100:.2f}% | {m_dual['max_dd']*100:.2f}% "
-        f"| {(m_dual['max_dd']-m_baseline['max_dd'])*100:+.2f}% |\n"
+        f"| 最大回撤 | {m_baseline['max_dd'] * 100:.2f}% | {m_dual['max_dd'] * 100:.2f}% "
+        f"| {(m_dual['max_dd'] - m_baseline['max_dd']) * 100:+.2f}% |\n"
     )
     lines.append(
         f"| Calmar | {m_baseline['calmar']:.2f} | {m_dual['calmar']:.2f} "
-        f"| {m_dual['calmar']-m_baseline['calmar']:+.2f} |\n"
+        f"| {m_dual['calmar'] - m_baseline['calmar']:+.2f} |\n"
     )
     lines.append(
-        f"| 月胜率 | {m_baseline['monthly_win']*100:.1f}% | {m_dual['monthly_win']*100:.1f}% "
-        f"| {(m_dual['monthly_win']-m_baseline['monthly_win'])*100:+.1f}% |\n"
+        f"| 月胜率 | {m_baseline['monthly_win'] * 100:.1f}% | {m_dual['monthly_win'] * 100:.1f}% "
+        f"| {(m_dual['monthly_win'] - m_baseline['monthly_win']) * 100:+.1f}% |\n"
     )
     lines.append(f"\n耗时: {time.time() - t0:.1f}s\n")
 
@@ -415,7 +458,9 @@ def main() -> None:
     try:
         sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=CACHE_DIR.parent, stderr=subprocess.DEVNULL, text=True,
+            cwd=CACHE_DIR.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         sha = "unknown"

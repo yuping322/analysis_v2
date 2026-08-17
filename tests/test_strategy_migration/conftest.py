@@ -53,6 +53,7 @@ def old_close_b() -> pd.DataFrame:
 def old_factors_b() -> dict[str, pd.DataFrame]:
     """Pre-computed factors from strategy_b's compute_factors.py (ground truth)."""
     from analysis_v2.ml.platform.data.data_adapter import load_factors_from_cache
+
     _, factors = load_factors_from_cache(str(STRATEGY_B_CACHE))
     return factors
 
@@ -67,6 +68,7 @@ def old_close_a() -> pd.DataFrame:
 def old_factors_a() -> dict[str, pd.DataFrame]:
     """Pre-computed factors from strategy_a's cache (ground truth)."""
     from analysis_v2.ml.platform.data.data_adapter import load_factors_from_cache
+
     _, factors = load_factors_from_cache(str(STRATEGY_A_CACHE))
     return factors
 
@@ -92,17 +94,18 @@ def raw_market_panels() -> dict[str, Any] | None:
     Enable with RAW_MARKET_DATA_LOAD=1 env var.
     """
     import os as _os
+
     if not _os.environ.get("RAW_MARKET_DATA_LOAD"):
         return None
 
     try:
         from analysis_v2.ml.platform.data.data_adapter import load_raw_market_data
-        panels = load_raw_market_data(
+
+        return load_raw_market_data(
             start_ymd="2023-10-01",
             end_ymd="2026-07-03",
             csi1000_only=False,
         )
-        return panels
     except (FileNotFoundError, Exception) as e:
         return None
 
@@ -145,7 +148,9 @@ def assert_factor_equality(
     )
 
     # Check values
-    match = np.allclose(new_aligned.values, old_aligned.values, rtol=rtol, atol=atol, equal_nan=True)
+    match = np.allclose(
+        new_aligned.values, old_aligned.values, rtol=rtol, atol=atol, equal_nan=True
+    )
     if not match:
         diff = np.abs(new_aligned.values - old_aligned.values)
         max_diff = np.nanmax(diff)
@@ -179,6 +184,7 @@ def assert_backtest_equality(
         strategy_name: Strategy name for error messages.
         context: Additional context string.
     """
+
     def _to_dict(bt: Any) -> dict[str, float]:
         if isinstance(bt, dict):
             return bt
@@ -204,8 +210,10 @@ def assert_backtest_equality(
                 abs_diff = abs(nv - ov)
                 ok = rel_diff <= rtol or abs_diff <= atol
                 if not ok:
-                    print(f"  [{label}] {m}: new={nv:.6f} old={ov:.6f} "
-                          f"rel_diff={rel_diff:.6f} abs_diff={abs_diff:.6f}")
+                    print(
+                        f"  [{label}] {m}: new={nv:.6f} old={ov:.6f} "
+                        f"rel_diff={rel_diff:.6f} abs_diff={abs_diff:.6f}"
+                    )
 
 
 def run_old_backtest(close, factor, top_k=30, rebalance="10d"):
@@ -215,6 +223,7 @@ def run_old_backtest(close, factor, top_k=30, rebalance="10d"):
     ground-truth comparison.
     """
     from analysis_v2.ml.platform.components.backtest.long_only import BTResult
+
     idx = factor.index.intersection(close.index).sort_values()
     cols = factor.columns.intersection(close.columns)
     f = factor.loc[idx, cols].sort_index()
@@ -265,8 +274,14 @@ def run_old_backtest(close, factor, top_k=30, rebalance="10d"):
     avg_to = float(to.mean()) if len(to) > 0 else 0.0
 
     return BTResult(
-        total_return=tr, annual_return=ar, sharpe_ratio=sr,
-        max_drawdown=mdd, calmar_ratio=ar / abs(mdd) if mdd < 0 else 0.0,
-        win_rate=wr, avg_turnover=avg_to,
-        total_trades=len(w.index), n_days=days, total_cost=float(cost_val.sum()),
+        total_return=tr,
+        annual_return=ar,
+        sharpe_ratio=sr,
+        max_drawdown=mdd,
+        calmar_ratio=ar / abs(mdd) if mdd < 0 else 0.0,
+        win_rate=wr,
+        avg_turnover=avg_to,
+        total_trades=len(w.index),
+        n_days=days,
+        total_cost=float(cost_val.sum()),
     )

@@ -22,20 +22,52 @@ sys.path.insert(0, str(PROJECT_ROOT))
 DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
 
 SCHEMA_TABLES = [
-    "stock_daily", "stock_valuation", "index_daily", "index_valuation",
-    "adj_factor", "stock_minute", "stock_weekly", "stock_monthly",
-    "index_weekly", "index_monthly", "index_weight",
-    "money_flow", "north_money", "north_holdings",
-    "margin_trading", "limit_data", "limit_up_pool", "limit_down_pool",
-    "block_trade", "block_deal_summary", "dragon_tiger", "dragon_tiger_detail",
-    "bond_yield", "shibor_rate", "gold_price", "crude_oil",
-    "currency_exchange_rate", "commodity_futures_daily",
-    "cpi_data", "ppi_data", "pmi_index", "gdp_data",
-    "foreign_trade", "m2_supply", "social_financing",
-    "etf_hist", "fund_nav", "fund_portfolio",
-    "industry_daily", "market_spot",
-    "daily_basic", "stk_limit_price",
-    "ah_premium", "macro_indicator", "industry_news_sentiment", "concept_sentiment",
+    "stock_daily",
+    "stock_valuation",
+    "index_daily",
+    "index_valuation",
+    "adj_factor",
+    "stock_minute",
+    "stock_weekly",
+    "stock_monthly",
+    "index_weekly",
+    "index_monthly",
+    "index_weight",
+    "money_flow",
+    "north_money",
+    "north_holdings",
+    "margin_trading",
+    "limit_data",
+    "limit_up_pool",
+    "limit_down_pool",
+    "block_trade",
+    "block_deal_summary",
+    "dragon_tiger",
+    "dragon_tiger_detail",
+    "bond_yield",
+    "shibor_rate",
+    "gold_price",
+    "crude_oil",
+    "currency_exchange_rate",
+    "commodity_futures_daily",
+    "cpi_data",
+    "ppi_data",
+    "pmi_index",
+    "gdp_data",
+    "foreign_trade",
+    "m2_supply",
+    "social_financing",
+    "etf_hist",
+    "fund_nav",
+    "fund_portfolio",
+    "industry_daily",
+    "market_spot",
+    "daily_basic",
+    "stk_limit_price",
+    "ah_premium",
+    "macro_indicator",
+    "industry_news_sentiment",
+    "concept_sentiment",
 ]
 
 
@@ -46,14 +78,22 @@ def get_table_stats(table_dir: str) -> dict | None:
 
     # List all entries
     entries = sorted(os.listdir(dpath))
-    partitions = sorted([
-        p for p in entries
-        if not p.startswith(".") and os.path.isdir(os.path.join(dpath, p))
-    ])
-    flat_files = sorted([
-        p for p in entries
-        if not p.startswith(".") and p.endswith(".parquet") and os.path.isfile(os.path.join(dpath, p))
-    ])
+    partitions = sorted(
+        [
+            p
+            for p in entries
+            if not p.startswith(".") and os.path.isdir(os.path.join(dpath, p))
+        ]
+    )
+    flat_files = sorted(
+        [
+            p
+            for p in entries
+            if not p.startswith(".")
+            and p.endswith(".parquet")
+            and os.path.isfile(os.path.join(dpath, p))
+        ]
+    )
 
     first_date = last_date = None
     total_rows = 0
@@ -207,7 +247,9 @@ def main():
                 pass
         extra = f" [{', '.join(issues)}]" if issues else ""
         date_range = f"{r['first_date'][:10] if r['first_date'] else '?'} → {r['last_date'][:10] if r['last_date'] else '?'}"
-        print(f"  {icon} {table:30s} {r['health']:3d}/100  {date_range:25s} {r['partitions']:5d}分区{r['rows_sampled']:6d}行{extra}")
+        print(
+            f"  {icon} {table:30s} {r['health']:3d}/100  {date_range:25s} {r['partitions']:5d}分区{r['rows_sampled']:6d}行{extra}"
+        )
 
     # Missing tables
     if missing:
@@ -216,7 +258,7 @@ def main():
             print(f"     - {t}")
 
     # Detailed symbol issues
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print("  🔤 符号格式详细分析")
     print("=" * 70)
     for table, r in sorted_tables:
@@ -225,7 +267,7 @@ def main():
             print(f"     samples={r['symbol_samples'][:5]}")
 
     # Detailed NaN columns
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print("  📈 高 NaN 列 (>80%)")
     print("=" * 70)
     for table, r in sorted_tables:
@@ -235,16 +277,20 @@ def main():
                 print(f"  ⚠ {table:30s} {col:30s} {pct:5.1f}%  NaN  dtype={dtype}")
 
     # Summary
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print("  📋 总结")
     healths = [r["health"] for r in results.values()]
     avg = sum(healths) / max(len(healths), 1) if healths else 0
     print(f"  平均健康分: {avg:.1f}/100")
     print(f"  表总数: {len(results)}")
     print(f"  缺失表: {len(missing)}")
-    print(f"  符号问题: {sum(1 for r in results.values() if r.get('symbol_issues'))} 张表")
+    print(
+        f"  符号问题: {sum(1 for r in results.values() if r.get('symbol_issues'))} 张表"
+    )
     print(f"  高NaN列: {sum(1 for r in results.values() if r.get('serious_nan'))} 张表")
-    print(f"  数据过期(>7d): {sum(1 for r in results.values() if r.get('last_date') and (lambda d: (datetime.now() - datetime.strptime(d[:10], '%Y-%m-%d')).days > 7)(r['last_date']))} 张表")
+    print(
+        f"  数据过期(>7d): {sum(1 for r in results.values() if r.get('last_date') and (lambda d: (datetime.now() - datetime.strptime(d[:10], '%Y-%m-%d')).days > 7)(r['last_date']))} 张表"
+    )
     print("=" * 70)
 
 

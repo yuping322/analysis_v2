@@ -40,106 +40,106 @@ def get_all_dims() -> list[str]:
 _ALPHA101_MAP: dict[str, list[str]] = {}
 _alpha_dims = [
     ["短线题材(Theme)", "进攻Alpha(Alpha)"],  # 001
-    ["防御底仓(Defense)"],                     # 002
+    ["防御底仓(Defense)"],  # 002
     ["进攻Alpha(Alpha)", "技术摆动(Oscillator)"],  # 003
-    ["短线题材(Theme)"],                       # 004
+    ["短线题材(Theme)"],  # 004
     ["短线题材(Theme)", "交易活跃(Activity)"],  # 005
     ["防御底仓(Defense)", "技术摆动(Oscillator)"],  # 006
-    ["交易活跃(Activity)"],                    # 007
-    ["短线题材(Theme)"],                       # 008
-    ["防御底仓(Defense)"],                     # 009
-    ["进攻Alpha(Alpha)"],                      # 010
-    ["进攻Alpha(Alpha)"],                      # 011
-    ["短线题材(Theme)"],                       # 012
+    ["交易活跃(Activity)"],  # 007
+    ["短线题材(Theme)"],  # 008
+    ["防御底仓(Defense)"],  # 009
+    ["进攻Alpha(Alpha)"],  # 010
+    ["进攻Alpha(Alpha)"],  # 011
+    ["短线题材(Theme)"],  # 012
     ["交易活跃(Activity)", "短线题材(Theme)"],  # 013
-    ["交易活跃(Activity)"],                    # 014
-    ["进攻Alpha(Alpha)"],                      # 015
-    ["短线题材(Theme)"],                       # 016
-    ["短线题材(Theme)", "进攻Alpha(Alpha)"],    # 017
-    ["防御底仓(Defense)"],                     # 018
-    ["进攻Alpha(Alpha)"],                      # 019
-    ["交易活跃(Activity)"],                    # 020
-    ["进攻Alpha(Alpha)", "短线题材(Theme)"],    # 021
-    ["短线题材(Theme)"],                       # 022
-    ["交易活跃(Activity)"],                    # 023
+    ["交易活跃(Activity)"],  # 014
+    ["进攻Alpha(Alpha)"],  # 015
+    ["短线题材(Theme)"],  # 016
+    ["短线题材(Theme)", "进攻Alpha(Alpha)"],  # 017
+    ["防御底仓(Defense)"],  # 018
+    ["进攻Alpha(Alpha)"],  # 019
+    ["交易活跃(Activity)"],  # 020
+    ["进攻Alpha(Alpha)", "短线题材(Theme)"],  # 021
+    ["短线题材(Theme)"],  # 022
+    ["交易活跃(Activity)"],  # 023
     ["交易活跃(Activity)", "技术摆动(Oscillator)"],  # 024
-    ["短线题材(Theme)"],                       # 025
-    ["进攻Alpha(Alpha)"],                      # 026
+    ["短线题材(Theme)"],  # 025
+    ["进攻Alpha(Alpha)"],  # 026
     ["防御底仓(Defense)", "技术摆动(Oscillator)"],  # 027
-    ["防御底仓(Defense)"],                     # 028
-    ["防御底仓(Defense)"],                     # 029
-    ["防御底仓(Defense)"],                     # 030
-    ["防御底仓(Defense)"],                     # 031
-    ["进攻Alpha(Alpha)"],                      # 032
-    ["进攻Alpha(Alpha)"],                      # 033
+    ["防御底仓(Defense)"],  # 028
+    ["防御底仓(Defense)"],  # 029
+    ["防御底仓(Defense)"],  # 030
+    ["防御底仓(Defense)"],  # 031
+    ["进攻Alpha(Alpha)"],  # 032
+    ["进攻Alpha(Alpha)"],  # 033
     ["技术摆动(Oscillator)", "进攻Alpha(Alpha)"],  # 034
-    ["技术摆动(Oscillator)"],                   # 035
-    ["技术摆动(Oscillator)"],                   # 036
-    ["技术摆动(Oscillator)"],                   # 037
+    ["技术摆动(Oscillator)"],  # 035
+    ["技术摆动(Oscillator)"],  # 036
+    ["技术摆动(Oscillator)"],  # 037
     ["技术摆动(Oscillator)", "短线题材(Theme)"],  # 038
-    ["技术摆动(Oscillator)"],                   # 039
-    ["交易活跃(Activity)"],                    # 040
-    ["交易活跃(Activity)"],                    # 041
-    ["进攻Alpha(Alpha)"],                      # 042
+    ["技术摆动(Oscillator)"],  # 039
+    ["交易活跃(Activity)"],  # 040
+    ["交易活跃(Activity)"],  # 041
+    ["进攻Alpha(Alpha)"],  # 042
     ["进攻Alpha(Alpha)", "技术摆动(Oscillator)"],  # 043
-    ["防御底仓(Defense)"],                     # 044
-    ["防御底仓(Defense)"],                     # 045
-    ["防御底仓(Defense)"],                     # 046
-    ["防御底仓(Defense)"],                     # 047
-    ["防御底仓(Defense)"],                     # 048
-    ["技术摆动(Oscillator)"],                   # 049
+    ["防御底仓(Defense)"],  # 044
+    ["防御底仓(Defense)"],  # 045
+    ["防御底仓(Defense)"],  # 046
+    ["防御底仓(Defense)"],  # 047
+    ["防御底仓(Defense)"],  # 048
+    ["技术摆动(Oscillator)"],  # 049
     ["技术摆动(Oscillator)", "进攻Alpha(Alpha)"],  # 050
-    ["交易活跃(Activity)"],                    # 051
-    ["进攻Alpha(Alpha)"],                      # 052
-    ["短线题材(Theme)"],                       # 053
-    ["短线题材(Theme)"],                       # 054
-    ["进攻Alpha(Alpha)"],                      # 055
-    ["防御底仓(Defense)"],                     # 056
+    ["交易活跃(Activity)"],  # 051
+    ["进攻Alpha(Alpha)"],  # 052
+    ["短线题材(Theme)"],  # 053
+    ["短线题材(Theme)"],  # 054
+    ["进攻Alpha(Alpha)"],  # 055
+    ["防御底仓(Defense)"],  # 056
     ["防御底仓(Defense)", "进攻Alpha(Alpha)"],  # 057
-    ["防御底仓(Defense)"],                     # 058
-    ["防御底仓(Defense)"],                     # 059
-    ["防御底仓(Defense)"],                     # 060
+    ["防御底仓(Defense)"],  # 058
+    ["防御底仓(Defense)"],  # 059
+    ["防御底仓(Defense)"],  # 060
     ["短线题材(Theme)", "技术摆动(Oscillator)"],  # 061
-    ["短线题材(Theme)"],                       # 062
-    ["防御底仓(Defense)"],                     # 063
-    ["短线题材(Theme)"],                       # 064
-    ["交易活跃(Activity)"],                    # 065
-    ["进攻Alpha(Alpha)"],                      # 066
-    ["防御底仓(Defense)"],                     # 067
-    ["短线题材(Theme)"],                       # 068
-    ["短线题材(Theme)"],                       # 069
-    ["进攻Alpha(Alpha)"],                      # 070
-    ["短线题材(Theme)"],                       # 071
-    ["进攻Alpha(Alpha)", "短线题材(Theme)"],    # 072
-    ["防御底仓(Defense)"],                     # 073
-    ["防御底仓(Defense)"],                     # 074
-    ["交易活跃(Activity)"],                    # 075
-    ["交易活跃(Activity)"],                    # 076
-    ["交易活跃(Activity)"],                    # 077
-    ["交易活跃(Activity)"],                    # 078
-    ["交易活跃(Activity)"],                    # 079
-    ["交易活跃(Activity)"],                    # 080
-    ["交易活跃(Activity)"],                    # 081
-    ["交易活跃(Activity)"],                    # 082
-    ["短线题材(Theme)"],                       # 083
-    ["短线题材(Theme)"],                       # 084
-    ["短线题材(Theme)"],                       # 085
-    ["短线题材(Theme)"],                       # 086
-    ["短线题材(Theme)"],                       # 087
+    ["短线题材(Theme)"],  # 062
+    ["防御底仓(Defense)"],  # 063
+    ["短线题材(Theme)"],  # 064
+    ["交易活跃(Activity)"],  # 065
+    ["进攻Alpha(Alpha)"],  # 066
+    ["防御底仓(Defense)"],  # 067
+    ["短线题材(Theme)"],  # 068
+    ["短线题材(Theme)"],  # 069
+    ["进攻Alpha(Alpha)"],  # 070
+    ["短线题材(Theme)"],  # 071
+    ["进攻Alpha(Alpha)", "短线题材(Theme)"],  # 072
+    ["防御底仓(Defense)"],  # 073
+    ["防御底仓(Defense)"],  # 074
+    ["交易活跃(Activity)"],  # 075
+    ["交易活跃(Activity)"],  # 076
+    ["交易活跃(Activity)"],  # 077
+    ["交易活跃(Activity)"],  # 078
+    ["交易活跃(Activity)"],  # 079
+    ["交易活跃(Activity)"],  # 080
+    ["交易活跃(Activity)"],  # 081
+    ["交易活跃(Activity)"],  # 082
+    ["短线题材(Theme)"],  # 083
+    ["短线题材(Theme)"],  # 084
+    ["短线题材(Theme)"],  # 085
+    ["短线题材(Theme)"],  # 086
+    ["短线题材(Theme)"],  # 087
     ["短线题材(Theme)", "交易活跃(Activity)"],  # 088
-    ["短线题材(Theme)"],                       # 089
-    ["短线题材(Theme)"],                       # 090
-    ["短线题材(Theme)"],                       # 091
-    ["进攻Alpha(Alpha)"],                      # 092
+    ["短线题材(Theme)"],  # 089
+    ["短线题材(Theme)"],  # 090
+    ["短线题材(Theme)"],  # 091
+    ["进攻Alpha(Alpha)"],  # 092
     ["进攻Alpha(Alpha)", "防御底仓(Defense)"],  # 093
-    ["进攻Alpha(Alpha)"],                      # 094
-    ["进攻Alpha(Alpha)"],                      # 095
-    ["进攻Alpha(Alpha)"],                      # 096
-    ["进攻Alpha(Alpha)"],                      # 097
-    ["进攻Alpha(Alpha)"],                      # 098
-    ["进攻Alpha(Alpha)"],                      # 099
-    ["进攻Alpha(Alpha)"],                      # 100
-    ["进攻Alpha(Alpha)"],                      # 101
+    ["进攻Alpha(Alpha)"],  # 094
+    ["进攻Alpha(Alpha)"],  # 095
+    ["进攻Alpha(Alpha)"],  # 096
+    ["进攻Alpha(Alpha)"],  # 097
+    ["进攻Alpha(Alpha)"],  # 098
+    ["进攻Alpha(Alpha)"],  # 099
+    ["进攻Alpha(Alpha)"],  # 100
+    ["进攻Alpha(Alpha)"],  # 101
 ]
 for i, dims in enumerate(_alpha_dims, start=1):
     _ALPHA101_MAP[f"alpha101_{i:03d}"] = dims
@@ -379,7 +379,9 @@ def assign_dimensions(factor_name: str, category: str | None) -> list[str]:
     # 2. alpha191 前缀匹配
     if name.startswith("alpha191_") or (category and category == "alpha191"):
         _base = name.replace("alpha191_", "")
-        for prefix, dims in sorted(_ALPHA191_PREFIX_MAP.items(), key=lambda x: -len(x[0])):
+        for prefix, dims in sorted(
+            _ALPHA191_PREFIX_MAP.items(), key=lambda x: -len(x[0])
+        ):
             if _base.startswith(prefix):
                 return _dedup(dims)
         return ["进攻Alpha(Alpha)"]
@@ -400,7 +402,6 @@ def assign_dimensions(factor_name: str, category: str | None) -> list[str]:
     for keyword, dim in _KEYWORD_RULES:
         if keyword in name:
             return [dim]
-
 
     # 5.5. 原始因子批量映射（raw_daily_* 命名）
     for prefix, dim in _RAW_FACTOR_RULES:

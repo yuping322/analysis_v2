@@ -49,7 +49,9 @@ def load_industry_data() -> pd.DataFrame:
     # One-hot encode industry_l1
     dummies = pd.get_dummies(df["industry_l1"], prefix="", prefix_sep="")
     # Sanitize column names: replace spaces/special chars with _
-    dummies.columns = [c.replace(" ", "_").replace("(", "").replace(")", "") for c in dummies.columns]
+    dummies.columns = [
+        c.replace(" ", "_").replace("(", "").replace(")", "") for c in dummies.columns
+    ]
     dummies = dummies.astype(np.int8)
 
     result = pd.concat([df[["symbol"]], dummies], axis=1)
@@ -134,8 +136,12 @@ def write_sector_factors(
         merged = merged.sort_values("symbol").reset_index(drop=True)
 
         if dry_run:
-            logger.info("  [DRY RUN] Would write: %s/factors_sector.parquet (%d rows, %d cols)",
-                        d, len(merged), len(merged.columns))
+            logger.info(
+                "  [DRY RUN] Would write: %s/factors_sector.parquet (%d rows, %d cols)",
+                d,
+                len(merged),
+                len(merged.columns),
+            )
             written += 1
             continue
 
@@ -144,22 +150,36 @@ def write_sector_factors(
         written += 1
 
         if written % 10 == 0:
-            logger.info("  Wrote %s/factors_sector.parquet (%d/%d)", d, written, len(target_dirs))
+            logger.info(
+                "  Wrote %s/factors_sector.parquet (%d/%d)",
+                d,
+                written,
+                len(target_dirs),
+            )
 
-    logger.info("Written %d sector factor files%s", written,
-                " (dry-run)" if dry_run else "")
+    logger.info(
+        "Written %d sector factor files%s", written, " (dry-run)" if dry_run else ""
+    )
     return written
 
 
 def main():
     parser = argparse.ArgumentParser(description="Compute industry dummy factors")
-    parser.add_argument("--start", default="2026-06-01", help="Start date (default: 2026-06-01)")
-    parser.add_argument("--end", default="2026-07-03", help="End date (default: 2026-07-03)")
-    parser.add_argument("--dry-run", action="store_true", help="Preview without writing")
+    parser.add_argument(
+        "--start", default="2026-06-01", help="Start date (default: 2026-06-01)"
+    )
+    parser.add_argument(
+        "--end", default="2026-07-03", help="End date (default: 2026-07-03)"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Preview without writing"
+    )
     args = parser.parse_args()
 
     ind_df = load_industry_data()
-    write_sector_factors(ind_df, start_date=args.start, end_date=args.end, dry_run=args.dry_run)
+    write_sector_factors(
+        ind_df, start_date=args.start, end_date=args.end, dry_run=args.dry_run
+    )
 
     logger.info("Done.")
 

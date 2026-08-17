@@ -6,6 +6,7 @@
 用法：
   uv run python3 scripts/alpha_pipeline_v2.py [--start 2024-06-01] [--end 2026-06-30]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -33,17 +34,23 @@ START = "2024-06-01"
 END = "2026-06-30"
 COST = 0.001  # 0.1% 单边
 REGIME_POS = {
-    "cluster_upside": 1.0, "rotation_speculative": 0.5,
-    "risk_off_defensive": 0.6, "calm": 0.8,
+    "cluster_upside": 1.0,
+    "rotation_speculative": 0.5,
+    "risk_off_defensive": 0.6,
+    "calm": 0.8,
 }
 
 # 五类因子（已确认存在于 factors/ 或 market_data 中）
 # 五类因子 — 覆盖度分三层
 # 核心层 (>=4000 股票): 可跑动态权重
 CORE_FACTORS = [
-    "liquidity_amihud", "defense_price_stability",  # 低波
-    "dim_quality", "defense_quality_raw",  # 质量
-    "pb_ratio", "pe_ratio", "dv_ratio",  # 价值
+    "liquidity_amihud",
+    "defense_price_stability",  # 低波
+    "dim_quality",
+    "defense_quality_raw",  # 质量
+    "pb_ratio",
+    "pe_ratio",
+    "dv_ratio",  # 价值
     "flow_net_mom_20",  # 反转
 ]
 # 财务层 (2000+ 股票)
@@ -72,7 +79,7 @@ def read_factor_cache(dt: str, cols: list[str]) -> pd.DataFrame:
         schema_cols = set(pd.read_parquet(fp).iloc[:0].columns)
         need = [c for c in cols if c in schema_cols]
         if need:
-            df = pd.read_parquet(fp, columns=["symbol", "date"] + need)
+            df = pd.read_parquet(fp, columns=["symbol", "date", *need])
             df["symbol"] = df["symbol"].astype(str).str.lower()
             parts.append(df)
 
@@ -88,7 +95,9 @@ def read_factor_cache(dt: str, cols: list[str]) -> pd.DataFrame:
         p["date"] = pd.to_datetime(p["date"])
     merged = parts[0]
     for p in parts[1:]:
-        overlap = (set(merged.columns) - {"date", "symbol"}) & (set(p.columns) - {"date", "symbol"})
+        overlap = (set(merged.columns) - {"date", "symbol"}) & (
+            set(p.columns) - {"date", "symbol"}
+        )
         if overlap:
             p = p.drop(columns=list(overlap))
         merged = merged.merge(p, on=["date", "symbol"], how="outer")
@@ -103,8 +112,18 @@ def read_valuation(dt: str) -> pd.DataFrame:
     fps = list(d.glob("*.parquet"))
     if not fps:
         return pd.DataFrame()
-    df = pd.read_parquet(fps[0], columns=["symbol", "date", "pe_ratio", "pb_ratio",
-                                           "ps_ratio", "pcf_ratio", "dv_ratio"])
+    df = pd.read_parquet(
+        fps[0],
+        columns=[
+            "symbol",
+            "date",
+            "pe_ratio",
+            "pb_ratio",
+            "ps_ratio",
+            "pcf_ratio",
+            "dv_ratio",
+        ],
+    )
     df["symbol"] = df["symbol"].astype(str).str.lower()
     df["date"] = pd.to_datetime(df["date"])
     # 处理无穷大和极端值
@@ -157,8 +176,11 @@ def load_all(start: str, end: str):
             logger.info("  加载进度: %d/%d", i, len(dates))
 
         # 因子缓存中的列（排除估值因子）
-        cache_cols = [c for c in ALL_FACTORS if c not in
-                       ("pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio")]
+        cache_cols = [
+            c
+            for c in ALL_FACTORS
+            if c not in ("pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio")
+        ]
         if cache_cols:
             fdf = read_factor_cache(dt, cache_cols)
             if not fdf.empty:
@@ -178,9 +200,21 @@ def load_all(start: str, end: str):
     logger.info("合并数据...")
 
     # 合并因子
-    factor_all = pd.concat(factor_records, ignore_index=True) if factor_records else pd.DataFrame()
-    val_all = pd.concat(valuation_records, ignore_index=True) if valuation_records else pd.DataFrame()
-    ret_all = pd.concat(return_records, ignore_index=True) if return_records else pd.DataFrame()
+    factor_all = (
+        pd.concat(factor_records, ignore_index=True)
+        if factor_records
+        else pd.DataFrame()
+    )
+    val_all = (
+        pd.concat(valuation_records, ignore_index=True)
+        if valuation_records
+        else pd.DataFrame()
+    )
+    ret_all = (
+        pd.concat(return_records, ignore_index=True)
+        if return_records
+        else pd.DataFrame()
+    )
 
     # 合并因子+估值
     if not factor_all.empty and not val_all.empty:
@@ -192,7 +226,8 @@ def load_all(start: str, end: str):
         merged = factor_all
     else:
         logger.error("无数据！")
-        raise RuntimeError("No data loaded")
+        msg = "No data loaded"
+        raise RuntimeError(msg)
 
     # 构建面板
     logger.info("构建面板...")
@@ -200,8 +235,9 @@ def load_all(start: str, end: str):
     cols = [c for c in merged.columns if c not in ("date", "symbol")]
     for col in cols:
         try:
-            panel = merged.pivot_table(index="date", columns="symbol",
-                                       values=col, aggfunc="first")
+            panel = merged.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
             panel = panel.apply(pd.to_numeric, errors="coerce").sort_index()
             # 前向填充（最多 5 天）
             panel = panel.ffill(axis=0, limit=5)
@@ -211,10 +247,13 @@ def load_all(start: str, end: str):
     logger.info("面板数: %d", len(panels))
 
     # 收益率面板
-    ret_panel = ret_all.pivot_table(index="date", columns="symbol",
-                                     values="change_pct", aggfunc="first")
+    ret_panel = ret_all.pivot_table(
+        index="date", columns="symbol", values="change_pct", aggfunc="first"
+    )
     ret_panel = ret_panel.apply(pd.to_numeric, errors="coerce").sort_index()
-    logger.info("收益率面板: %d dates × %d symbols", len(ret_panel), len(ret_panel.columns))
+    logger.info(
+        "收益率面板: %d dates × %d symbols", len(ret_panel), len(ret_panel.columns)
+    )
 
     return panels, ret_panel
 
@@ -228,13 +267,16 @@ def load_regime_state(start: str, end: str) -> pd.DataFrame | None:
     for path in paths:
         if path.exists():
             panel = pd.read_parquet(path)
-            panel = panel[panel["date"].between(pd.to_datetime(start), pd.to_datetime(end))]
+            panel = panel[
+                panel["date"].between(pd.to_datetime(start), pd.to_datetime(end))
+            ]
             if panel.empty:
                 continue
             from analysis_v2.evaluation.statistics.regime.market_state import (
                 StateConfig,
                 classify_market_state,
             )
+
             cfg = StateConfig(min_state_days=5)
             return classify_market_state(panel, cfg)
     logger.warning("No state_panel — regime gating disabled")
@@ -245,8 +287,7 @@ def safe_fill(df: pd.DataFrame) -> pd.DataFrame:
     """横截面 rank 标准化"""
     df = df.rank(axis=1, pct=True)
     df = df.clip(lower=0.01, upper=0.99)
-    df = (df - df.mean(axis=1)) / df.std(axis=1).replace(0, np.nan)
-    return df
+    return (df - df.mean(axis=1)) / df.std(axis=1).replace(0, np.nan)
 
 
 def combine_equal(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -262,8 +303,9 @@ def combine_equal(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     col_counts = Counter()
     for v in valid:
         col_counts.update(v.columns)
-    wide_cols = [c for c, cnt in col_counts.most_common()
-                 if cnt >= max(2, int(n_factor * 0.4))]
+    wide_cols = [
+        c for c, cnt in col_counts.most_common() if cnt >= max(2, int(n_factor * 0.4))
+    ]
     if not wide_cols:
         wide_cols = [c for c, cnt in col_counts.most_common(100)]
 
@@ -274,7 +316,8 @@ def combine_equal(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
             if c in v.columns:
                 result.loc[v.index, c] = result.loc[v.index, c].add(v[c], fill_value=0)
                 count.loc[v.index, c] = count.loc[v.index, c].add(
-                    v[c].notna().astype(int), fill_value=0)
+                    v[c].notna().astype(int), fill_value=0
+                )
 
     result = result / count.replace(0, float("nan"))
     result = result.sort_index()
@@ -282,13 +325,20 @@ def combine_equal(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return result
 
 
-def combine_dynamic(panels: dict[str, pd.DataFrame], returns: pd.DataFrame,
-                       names: list[str] | None = None) -> pd.DataFrame:
+def combine_dynamic(
+    panels: dict[str, pd.DataFrame],
+    returns: pd.DataFrame,
+    names: list[str] | None = None,
+) -> pd.DataFrame:
     """动态权重：rolling IC 权重加权。简化版。"""
     from analysis_v2.core.ic_core import cross_sectional_ic as cs_ic
 
     if names is None:
-        names = [k for k in CORE_FACTORS if k in panels and panels[k] is not None and not panels[k].empty]
+        names = [
+            k
+            for k in CORE_FACTORS
+            if k in panels and panels[k] is not None and not panels[k].empty
+        ]
     if len(names) < 2:
         return combine_equal(panels)
 
@@ -321,26 +371,39 @@ def combine_dynamic(panels: dict[str, pd.DataFrame], returns: pd.DataFrame,
 
     for name in names:
         w = weights_norm[name]
-        p = safe_fill(panels[name]).reindex(index=combined.index, columns=combined.columns)
+        p = safe_fill(panels[name]).reindex(
+            index=combined.index, columns=combined.columns
+        )
         combined += w.values[:, None] * p.fillna(0).values
         coverage += (~p.isna()).astype(int)
 
     combined = combined.where(coverage > 0, np.nan)
-    logger.info("  动态权重(%d因子, w=%d): %d d x %d s",
-                len(names), window, len(combined), combined.notna().any(axis=0).sum())
+    logger.info(
+        "  动态权重(%d因子, w=%d): %d d x %d s",
+        len(names),
+        window,
+        len(combined),
+        combined.notna().any(axis=0).sum(),
+    )
     return combined
 
 
-def compute_regime_gate(regime: pd.DataFrame | None, dates: pd.DatetimeIndex) -> pd.Series:
+def compute_regime_gate(
+    regime: pd.DataFrame | None, dates: pd.DatetimeIndex
+) -> pd.Series:
     if regime is None:
         return pd.Series(1.0, index=dates)
     rm = regime.set_index("date")["state"]
-    pos = pd.Series([REGIME_POS.get(rm.get(d, "calm"), 0.8) for d in dates], index=dates)
+    pos = pd.Series(
+        [REGIME_POS.get(rm.get(d, "calm"), 0.8) for d in dates], index=dates
+    )
     logger.info("Regime 平均仓位: %.1f%%", pos.mean() * 100)
     return pos
 
 
-def cross_ic(factor: pd.DataFrame, returns: pd.DataFrame, min_stocks: int = 30) -> pd.Series:
+def cross_ic(
+    factor: pd.DataFrame, returns: pd.DataFrame, min_stocks: int = 30
+) -> pd.Series:
     """截面 IC 序列"""
     common_dates = factor.index.intersection(returns.index)
     ics = {}
@@ -354,8 +417,12 @@ def cross_ic(factor: pd.DataFrame, returns: pd.DataFrame, min_stocks: int = 30) 
     return pd.Series(ics, name="ic").dropna()
 
 
-def long_short(factor: pd.DataFrame, returns: pd.DataFrame,
-               top_pct: float = 0.2, cost: float = COST) -> pd.Series:
+def long_short(
+    factor: pd.DataFrame,
+    returns: pd.DataFrame,
+    top_pct: float = 0.2,
+    cost: float = COST,
+) -> pd.Series:
     """多空收益（扣成本）"""
     common_dates = factor.index.intersection(returns.index)
     ls = {}
@@ -382,19 +449,29 @@ def long_short(factor: pd.DataFrame, returns: pd.DataFrame,
 def compute_metrics(ic: pd.Series, ls_ret: pd.Series, label: str) -> dict:
     m: dict = {"label": label}
     if len(ic) > 5:
-        m.update(n_dates_ic=len(ic), mean_ic=float(ic.mean()),
-                 ic_std=float(ic.std()), ir=float(ic.mean()/ic.std()) if ic.std()>0 else 0,
-                 ic_positive=float((ic>0).mean()))
+        m.update(
+            n_dates_ic=len(ic),
+            mean_ic=float(ic.mean()),
+            ic_std=float(ic.std()),
+            ir=float(ic.mean() / ic.std()) if ic.std() > 0 else 0,
+            ic_positive=float((ic > 0).mean()),
+        )
     if len(ls_ret) > 5:
         tot = float(ls_ret.sum())
         n = max(len(ls_ret), 1)
-        ann = (1+tot)**(252/n)-1
-        vol = float(ls_ret.std()*np.sqrt(252))
-        dd = float((ls_ret.cumsum().cummax()-ls_ret.cumsum()).max())
+        ann = (1 + tot) ** (252 / n) - 1
+        vol = float(ls_ret.std() * np.sqrt(252))
+        dd = float((ls_ret.cumsum().cummax() - ls_ret.cumsum()).max())
         rf = 0.03
-        m.update(n_dates_ls=n, ls_total=tot, ls_annual=ann, ls_vol=vol,
-                 ls_sharpe=(ann-rf)/vol if vol>0 else 0,
-                 ls_max_dd=dd, ls_calmar=ann/dd if dd>0 else 0)
+        m.update(
+            n_dates_ls=n,
+            ls_total=tot,
+            ls_annual=ann,
+            ls_vol=vol,
+            ls_sharpe=(ann - rf) / vol if vol > 0 else 0,
+            ls_max_dd=dd,
+            ls_calmar=ann / dd if dd > 0 else 0,
+        )
     return m
 
 
@@ -426,7 +503,11 @@ def main():
     logger.info("构建组合...")
     eq = combine_equal(valid_panels)
     dy = combine_dynamic(valid_panels, returns)
-    pos = compute_regime_gate(regime, dy.index) if regime is not None else pd.Series(1.0, index=dy.index)
+    pos = (
+        compute_regime_gate(regime, dy.index)
+        if regime is not None
+        else pd.Series(1.0, index=dy.index)
+    )
     dy_reg = dy.multiply(pos, axis=0)
 
     # Step 4: 评估
@@ -440,10 +521,13 @@ def main():
         ic = cross_ic(pf.loc[common], returns.loc[common])
         ls = long_short(pf.loc[common], returns.loc[common])
         results[label] = compute_metrics(ic, ls, label)
-        logger.info("  %s: IC=%.4f  Sharpe=%.2f  n=%d",
-                     label, results[label].get("mean_ic",0),
-                     results[label].get("ls_sharpe",0),
-                     len(common))
+        logger.info(
+            "  %s: IC=%.4f  Sharpe=%.2f  n=%d",
+            label,
+            results[label].get("mean_ic", 0),
+            results[label].get("ls_sharpe", 0),
+            len(common),
+        )
 
     # Step 5: 输出
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -451,18 +535,34 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # result.json
-    ser = {k: {kk: vv for kk, vv in v.items() if isinstance(vv, (int,float))}
-           for k, v in results.items()}
-    ser["meta"] = {"start": start, "end": end, "factors": len(valid_names),
-                   "cost": COST, "elapsed": round(time.time()-t0, 1)}
+    ser = {
+        k: {kk: vv for kk, vv in v.items() if isinstance(vv, (int, float))}
+        for k, v in results.items()
+    }
+    ser["meta"] = {
+        "start": start,
+        "end": end,
+        "factors": len(valid_names),
+        "cost": COST,
+        "elapsed": round(time.time() - t0, 1),
+    }
     (out_dir / "result.json").write_text(json.dumps(ser, indent=2, ensure_ascii=False))
 
     # 单因子 IC 分析
     from analysis_v2.core.ic_core import cross_sectional_ic as _cs_ic
+
     single_ics = {}
     for name in valid_names:
         ic = _cs_ic(safe_fill(panels[name]), returns, min_stocks=30).dropna()
-        single_ics[name] = {"mean_ic": float(ic.mean()), "n_dates": len(ic), "ir": float(ic.mean()/ic.std()) if ic.std()>0 else 0} if len(ic)>5 else {}
+        single_ics[name] = (
+            {
+                "mean_ic": float(ic.mean()),
+                "n_dates": len(ic),
+                "ir": float(ic.mean() / ic.std()) if ic.std() > 0 else 0,
+            }
+            if len(ic) > 5
+            else {}
+        )
 
     # report.md
     lines = [
@@ -470,8 +570,8 @@ def main():
         "",
         f"**日期**: {start} → {end}",
         f"**因子**: {len(valid_names)}/{len(ALL_FACTORS)} 可用 (5 家族)",
-        f"**交易成本**: {COST*100:.1f}%/边",
-        f"**耗时**: {time.time()-t0:.1f}s",
+        f"**交易成本**: {COST * 100:.1f}%/边",
+        f"**耗时**: {time.time() - t0:.1f}s",
         "",
         "## 因子可用性",
         "",
@@ -494,7 +594,8 @@ def main():
     ]
 
     row_spec = [
-        ("IC 均值", "mean_ic", "{:.4f}"), ("IC IR", "ir", "{:.2f}"),
+        ("IC 均值", "mean_ic", "{:.4f}"),
+        ("IC IR", "ir", "{:.2f}"),
         ("IC 正值率", "ic_positive", "{:.1%}"),
         ("多空年化", "ls_annual", "{:.2%}"),
         ("多空波动", "ls_vol", "{:.2%}"),
@@ -520,10 +621,10 @@ def main():
         "",
         f"**最佳**: {best}",
         "",
-        f"- IC: {results[best].get('mean_ic',0):.4f} (IR {results[best].get('ir',0):.2f})",
-        f"- 多空年化: {results[best].get('ls_annual',0):.2%}",
-        f"- 夏普: {results[best].get('ls_sharpe',0):.2f}",
-        f"- 最大回撤: {results[best].get('ls_max_dd',0):.2%}",
+        f"- IC: {results[best].get('mean_ic', 0):.4f} (IR {results[best].get('ir', 0):.2f})",
+        f"- 多空年化: {results[best].get('ls_annual', 0):.2%}",
+        f"- 夏普: {results[best].get('ls_sharpe', 0):.2f}",
+        f"- 最大回撤: {results[best].get('ls_max_dd', 0):.2%}",
         "",
         "---",
         f"*生成时间: {datetime.now().isoformat()}*",
@@ -531,8 +632,16 @@ def main():
 
     (out_dir / "report.md").write_text("\n".join(lines))
     (out_dir / "manifest.json").write_text(
-        json.dumps({"cmd": "alpha_pipeline_v2.py", "args": {"start": start, "end": end},
-                     "ts": datetime.now().isoformat(), "exit": 0}, indent=2))
+        json.dumps(
+            {
+                "cmd": "alpha_pipeline_v2.py",
+                "args": {"start": start, "end": end},
+                "ts": datetime.now().isoformat(),
+                "exit": 0,
+            },
+            indent=2,
+        )
+    )
 
     logger.info("结果目录: %s", out_dir)
     print("\n" + "\n".join(lines))

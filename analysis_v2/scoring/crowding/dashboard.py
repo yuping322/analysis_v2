@@ -48,11 +48,11 @@ def compute_crowding_score(
 
     weights = cfg.component_weights
     total = (
-        weights[0] * w_score +
-        weights[1] * s_score +
-        weights[2] * c_score +
-        weights[3] * v_score +
-        weights[4] * l_score
+        weights[0] * w_score
+        + weights[1] * s_score
+        + weights[2] * c_score
+        + weights[3] * v_score
+        + weights[4] * l_score
     )
 
     alerts: list[dict[str, str]] = []
@@ -60,24 +60,49 @@ def compute_crowding_score(
 
     if w_score > 60:
         level = "high" if w_score > 80 else "yellow"
-        alerts.append({"dimension": "weight", "severity": level,
-                       "message": f"HHI={metrics.hhi:.3f}, 前3权重{metrics.cr3:.1%}"})
+        alerts.append(
+            {
+                "dimension": "weight",
+                "severity": level,
+                "message": f"HHI={metrics.hhi:.3f}, 前3权重{metrics.cr3:.1%}",
+            }
+        )
         recommendations.append("检查权重上限约束, 考虑再平衡")
     if s_score > 60:
-        alerts.append({"dimension": "style", "severity": "high" if s_score > 80 else "yellow",
-                       "message": f"最高风格暴露={metrics.max_style_exposure:.2f}"})
+        alerts.append(
+            {
+                "dimension": "style",
+                "severity": "high" if s_score > 80 else "yellow",
+                "message": f"最高风格暴露={metrics.max_style_exposure:.2f}",
+            }
+        )
         recommendations.append("对暴露最高的风格做对冲或减仓")
     if c_score > 60:
-        alerts.append({"dimension": "correlation", "severity": "high" if c_score > 80 else "yellow",
-                       "message": f"平均相关性={metrics.r_avg:.3f}, 膨胀={metrics.r_inflate:.1f}x"})
+        alerts.append(
+            {
+                "dimension": "correlation",
+                "severity": "high" if c_score > 80 else "yellow",
+                "message": f"平均相关性={metrics.r_avg:.3f}, 膨胀={metrics.r_inflate:.1f}x",
+            }
+        )
         recommendations.append("检查近期市场风格是否切换, 降低杠杆")
     if v_score > 60:
-        alerts.append({"dimension": "volatility", "severity": "high" if v_score > 80 else "yellow",
-                       "message": f"波动率膨胀VE={metrics.ve:.2f}"})
+        alerts.append(
+            {
+                "dimension": "volatility",
+                "severity": "high" if v_score > 80 else "yellow",
+                "message": f"波动率膨胀VE={metrics.ve:.2f}",
+            }
+        )
         recommendations.append("增加现金比例, 考虑尾部对冲")
     if l_score > 60:
-        alerts.append({"dimension": "liquidity", "severity": "high" if l_score > 80 else "yellow",
-                       "message": f"持仓重叠度={metrics.overlap_ratio:.2f}"})
+        alerts.append(
+            {
+                "dimension": "liquidity",
+                "severity": "high" if l_score > 80 else "yellow",
+                "message": f"持仓重叠度={metrics.overlap_ratio:.2f}",
+            }
+        )
         recommendations.append("检查共享持仓, 制定退出顺序")
 
     return CrowdingScore(
@@ -114,32 +139,74 @@ def render_dashboard_ascii(score: CrowdingScore, metrics: CrowdingMetrics) -> st
     clr = _COLOR_MAP.get(score.level, "⚪")
     lines = []
     lines.append("┌─────────────────────────────────────────────────────────────┐")
-    lines.append(f"│  策略拥挤度仪表盘                     {score.report_date}         {clr} {score.total:.0f}/100 │")
-    lines.append(f"│  整体拥挤度评分: {score.total:.0f}  ── {_level_label(score.level)} ── 警报级别: [{_alert_label(score.level)}] │")
+    lines.append(
+        f"│  策略拥挤度仪表盘                     {score.report_date}         {clr} {score.total:.0f}/100 │"
+    )
+    lines.append(
+        f"│  整体拥挤度评分: {score.total:.0f}  ── {_level_label(score.level)} ── 警报级别: [{_alert_label(score.level)}] │"
+    )
     lines.append("├─────────────────────────────────────────────────────────────┤")
 
     comp = score.components
-    lines.append("│ ┌──────────────────────┐ ┌──────────────────────┐ ┌──────────────────────┐ │")
-    lines.append("│ │ 权重集中度           │ │ 风格暴露集中度       │ │ 相关性膨胀           │ │")
-    lines.append(f"│ │ {_color_dot(comp['weight_concentration'])} HHI = {metrics.hhi:.3f}         │ │ {_color_dot(comp['style_exposure'])} 最高暴露 = {metrics.max_style_exposure:.2f}      │ │ {_color_dot(comp['correlation_inflation'])} R_avg = {metrics.r_avg:.2f}       │ │")
-    lines.append(f"│ │     前3: {metrics.cr3:.0%}               │ │     风格: {_top_style(metrics.style_exposures)} │ │     R_inflate = {metrics.r_inflate:.1f}x  │ │")
-    lines.append(f"│ │     前5: {metrics.cr5:.0%}               │ │     得分: {comp['style_exposure']:.0f}/100       │ │     得分: {comp['correlation_inflation']:.0f}/100 │ │")
-    lines.append("│ └──────────────────────┘ └──────────────────────┘ └──────────────────────┘ │")
+    lines.append(
+        "│ ┌──────────────────────┐ ┌──────────────────────┐ ┌──────────────────────┐ │"
+    )
+    lines.append(
+        "│ │ 权重集中度           │ │ 风格暴露集中度       │ │ 相关性膨胀           │ │"
+    )
+    lines.append(
+        f"│ │ {_color_dot(comp['weight_concentration'])} HHI = {metrics.hhi:.3f}         │ │ {_color_dot(comp['style_exposure'])} 最高暴露 = {metrics.max_style_exposure:.2f}      │ │ {_color_dot(comp['correlation_inflation'])} R_avg = {metrics.r_avg:.2f}       │ │"
+    )
+    lines.append(
+        f"│ │     前3: {metrics.cr3:.0%}               │ │     风格: {_top_style(metrics.style_exposures)} │ │     R_inflate = {metrics.r_inflate:.1f}x  │ │"
+    )
+    lines.append(
+        f"│ │     前5: {metrics.cr5:.0%}               │ │     得分: {comp['style_exposure']:.0f}/100       │ │     得分: {comp['correlation_inflation']:.0f}/100 │ │"
+    )
+    lines.append(
+        "│ └──────────────────────┘ └──────────────────────┘ └──────────────────────┘ │"
+    )
 
-    lines.append("│ ┌──────────────────────┐ ┌──────────────────────┐                          │")
-    lines.append("│ │ 波动率膨胀           │ │ 流动性拥挤           │                          │")
-    lines.append(f"│ │ {_color_dot(comp['volatility_expansion'])} VE = {metrics.ve:.2f}           │ │ {_color_dot(comp['liquidity_crowding'])} 重叠度 = {metrics.overlap_ratio:.2f}      │                          │")
-    lines.append(f"│ │     得分: {comp['volatility_expansion']:.0f}/100       │ │     得分: {comp['liquidity_crowding']:.0f}/100       │                          │")
-    lines.append("│ └──────────────────────┘ └──────────────────────┘                          │")
+    lines.append(
+        "│ ┌──────────────────────┐ ┌──────────────────────┐                          │"
+    )
+    lines.append(
+        "│ │ 波动率膨胀           │ │ 流动性拥挤           │                          │"
+    )
+    lines.append(
+        f"│ │ {_color_dot(comp['volatility_expansion'])} VE = {metrics.ve:.2f}           │ │ {_color_dot(comp['liquidity_crowding'])} 重叠度 = {metrics.overlap_ratio:.2f}      │                          │"
+    )
+    lines.append(
+        f"│ │     得分: {comp['volatility_expansion']:.0f}/100       │ │     得分: {comp['liquidity_crowding']:.0f}/100       │                          │"
+    )
+    lines.append(
+        "│ └──────────────────────┘ └──────────────────────┘                          │"
+    )
 
     lines.append("├─────────────────────────────────────────────────────────────┤")
     lines.append("│ ┌─── 高风险区域监控 ─────────────────────────────────────┐ │")
     if score.region_scores:
-        for region_name, region_val in sorted(score.region_scores.items(), key=lambda x: -x[1]):
-            rclr = "🔴" if region_val > 70 else ("🟠" if region_val > 50 else ("🟡" if region_val > 30 else "🟢"))
+        for region_name, region_val in sorted(
+            score.region_scores.items(), key=lambda x: -x[1]
+        ):
+            rclr = (
+                "🔴"
+                if region_val > 70
+                else ("🟠" if region_val > 50 else ("🟡" if region_val > 30 else "🟢"))
+            )
             trend = "↑↑" if region_val > 70 else ("→" if region_val > 40 else "↓")
-            level_word = "行动" if region_val > 70 else ("关注" if region_val > 50 else ("注意" if region_val > 30 else "正常"))
-            lines.append(f"│  {region_name:<20s}  {region_val:>3.0f}/100  {trend}  {rclr} {level_word}         │")
+            level_word = (
+                "行动"
+                if region_val > 70
+                else (
+                    "关注"
+                    if region_val > 50
+                    else ("注意" if region_val > 30 else "正常")
+                )
+            )
+            lines.append(
+                f"│  {region_name:<20s}  {region_val:>3.0f}/100  {trend}  {rclr} {level_word}         │"
+            )
     else:
         lines.append("│  无区域评分数据                                              │")
     lines.append("│ └─────────────────────────────────────────────────────────┘ │")
@@ -151,16 +218,26 @@ def render_dashboard_ascii(score: CrowdingScore, metrics: CrowdingMetrics) -> st
     for dim_name, dim_score in sorted(comp.items(), key=lambda x: -x[1]):
         short = dim_name.replace("_", " ")[:12]
         trend = "↑" if dim_score > 50 else ("→" if dim_score > 20 else "↓")
-        lines.append(f"│ │ {short:<12s} {_bar(dim_score)} {dim_score:.0f}  {trend}     │ │")
+        lines.append(
+            f"│ │ {short:<12s} {_bar(dim_score)} {dim_score:.0f}  {trend}     │ │"
+        )
     lines.append("│ └─────────────────────────────────────────────────────────┘ │")
 
     lines.append("├─────────────────────────────────────────────────────────────┤")
     lines.append(f"│ 警报: {len(score.alerts)}条活跃 ")
-    for i, alert in enumerate(score.alerts[:3]):
-        icon = "🔴" if alert["severity"] == "critical" else ("🟠" if alert["severity"] == "high" else "🟡")
-        lines.append(f"│   {icon} [{alert['severity'].upper()}] {alert['message']:<50s} │")
+    for _i, alert in enumerate(score.alerts[:3]):
+        icon = (
+            "🔴"
+            if alert["severity"] == "critical"
+            else ("🟠" if alert["severity"] == "high" else "🟡")
+        )
+        lines.append(
+            f"│   {icon} [{alert['severity'].upper()}] {alert['message']:<50s} │"
+        )
     if len(score.alerts) > 3:
-        lines.append(f"│   ... 另有 {len(score.alerts) - 3} 条警报                               │")
+        lines.append(
+            f"│   ... 另有 {len(score.alerts) - 3} 条警报                               │"
+        )
 
     lines.append("├─────────────────────────────────────────────────────────────┤")
     lines.append("│ 建议: ")
@@ -193,11 +270,18 @@ def render_dashboard_compact(score: CrowdingScore) -> str:
 
 
 def _level_label(level: str) -> str:
-    return {"low": "低拥挤", "medium": "中度拥挤", "high": "高度拥挤", "critical": "极度拥挤"}.get(level, level)
+    return {
+        "low": "低拥挤",
+        "medium": "中度拥挤",
+        "high": "高度拥挤",
+        "critical": "极度拥挤",
+    }.get(level, level)
 
 
 def _alert_label(level: str) -> str:
-    return {"low": "正常", "medium": "注意", "high": "警告", "critical": "行动"}.get(level, level)
+    return {"low": "正常", "medium": "注意", "high": "警告", "critical": "行动"}.get(
+        level, level
+    )
 
 
 def _color_dot(score: float) -> str:

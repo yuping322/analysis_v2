@@ -37,7 +37,10 @@ logger = logging.getLogger(__name__)
 #  Helper: ATR computation
 # ═════════════════════════════════════════════════════════════════════════
 
-def _atr(high: pd.DataFrame, low: pd.DataFrame, close: pd.DataFrame, window: int = 6) -> pd.DataFrame:
+
+def _atr(
+    high: pd.DataFrame, low: pd.DataFrame, close: pd.DataFrame, window: int = 6
+) -> pd.DataFrame:
     """Average True Range (wide panel).
 
     TR = max(high - low, abs(high - prev_close), abs(low - prev_close))
@@ -62,9 +65,7 @@ def _decay_linear(panel: pd.DataFrame, window: int) -> pd.DataFrame:
     """
     weights = np.arange(1, window + 1, dtype=float)
     weights /= weights.sum()
-    return panel.T.rolling(window).apply(
-        lambda x: np.dot(x, weights), raw=True
-    ).T
+    return panel.T.rolling(window).apply(lambda x: np.dot(x, weights), raw=True).T
 
 
 def _group_zscore(panel: pd.DataFrame, window: int) -> pd.DataFrame:
@@ -621,11 +622,7 @@ def factor_mcts(
     lowv = negate(rolling_std(rets, 20))
     rev = negate(close.pct_change(periods=5, fill_method=None))
     qual = negate(rolling_std(rets, 20))
-    val = (
-        safe_rank(lowv) * 0.4
-        + safe_rank(rev) * 0.3
-        + safe_rank(qual) * 0.3
-    )
+    val = safe_rank(lowv) * 0.4 + safe_rank(rev) * 0.3 + safe_rank(qual) * 0.3
     return safe_rank(val).fillna(0.5)
 
 
@@ -656,6 +653,7 @@ def factor_mcts_ensemble(
 #  Alpha Zoo Factors
 # ═════════════════════════════════════════════════════════════════════════
 
+
 def factor_value_flow(
     close: pd.DataFrame,
     amount: pd.DataFrame,
@@ -666,7 +664,11 @@ def factor_value_flow(
     val = safe_rank(negate(close))  # Low close as value proxy
     if pb_data is not None:
         val = val + safe_rank(negate(pb_data))
-    flow_val = close * amount if "volume" not in kwargs else kwargs.get("volume", amount) * close
+    flow_val = (
+        close * amount
+        if "volume" not in kwargs
+        else kwargs.get("volume", amount) * close
+    )
     val = val + safe_rank(flow_val)
     return safe_rank(val).fillna(0.5)
 
@@ -704,7 +706,9 @@ def factor_cross_flow(
 
     Used for crossflow/lhb strategies as fallback.
     """
-    val = safe_rank(close * volume) + safe_rank(negate(close.pct_change(periods=5, fill_method=None)))
+    val = safe_rank(close * volume) + safe_rank(
+        negate(close.pct_change(periods=5, fill_method=None))
+    )
     return safe_rank(val).fillna(0.5)
 
 
@@ -1026,11 +1030,10 @@ def factor_old_ema_placeholder(
     return pd.DataFrame(0.5, index=pd.RangeIndex(1), columns=["DEFAULT"])
 
 
-
-
 # ═════════════════════════════════════════════════════════════════════════
 #  Calendar/date-based factors
 # ═════════════════════════════════════════════════════════════════════════
+
 
 def factor_calendar_total(
     close: pd.DataFrame,
@@ -1277,7 +1280,6 @@ ALL_JQ_FACTOR_NAMES: list[str] = sorted(ALL_JQ_FACTORS.keys())
 # Backward-compatibility aliases
 
 
-
 def compute_all_jq_factors(
     panels: dict[str, Any],
     factor_names: list[str] | None = None,
@@ -1411,6 +1413,7 @@ JQ_FACTOR_CATEGORIES: dict[str, str] = {
     "vwap": "HIGH",
 }
 
+
 def compute_jq_composite(
     factor_panels: dict[str, pd.DataFrame],
     weights: dict[str, float],
@@ -1430,8 +1433,6 @@ def compute_jq_composite(
         Composite score wide panel.
     """
     return build_composite(factor_panels, weights, close_panel)
-
-
 
 
 # ═════════════════════════════════════════════════════════════════════════

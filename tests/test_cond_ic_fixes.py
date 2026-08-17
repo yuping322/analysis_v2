@@ -49,15 +49,20 @@ class TestImportCleanliness:
         logger.removeHandler(handler)
 
         warning_lines = [l for l in captured.splitlines() if "WARNING" in l]
-        alias_lines = [l for l in captured.splitlines() if "Alias" in l and "WARNING" in l]
+        alias_lines = [
+            l for l in captured.splitlines() if "Alias" in l and "WARNING" in l
+        ]
 
         # 如果还有警告，打印它们在测试输出中
         for l in alias_lines:
             print(f"  [remnant] {l.strip()}")
 
         # 断言: 无 alias 相关的 WARNING
-        alias_warnings = [l for l in alias_lines if "shadow" in l.lower() or "remap" in l.lower()
-                          or "conflict" in l.lower()]
+        alias_warnings = [
+            l
+            for l in alias_lines
+            if "shadow" in l.lower() or "remap" in l.lower() or "conflict" in l.lower()
+        ]
         assert len(alias_warnings) == 0, (
             f"Expected 0 alias WARNINGs, got {len(alias_warnings)}: "
             + "; ".join(w.strip() for w in alias_warnings[:5])
@@ -76,7 +81,9 @@ class TestImportCleanliness:
         captured = buf.getvalue()
         logger.removeHandler(handler)
 
-        warning_lines = [l for l in captured.splitlines() if "WARNING" in l and "alias" in l.lower()]
+        warning_lines = [
+            l for l in captured.splitlines() if "WARNING" in l and "alias" in l.lower()
+        ]
         assert len(warning_lines) == 0, f"Got {len(warning_lines)} alias WARNINGs"
 
 
@@ -126,7 +133,7 @@ class TestFactorRegistryAliasSafety:
 
     def test_no_shadow_aliases_affect_resolution(self):
         """确认遮蔽冲突虽然被记录，但不影响因子查询结果。
-        
+
         冲突记录保留用于审计，但别名并未注册到 __aliases 中。
         因此 FactorRegistry.get() 应返回原始的已注册因子。
         """
@@ -191,13 +198,17 @@ class TestFactorCacheAliases:
     def test_vol_60d_alias(self, cache):
         """vol_60d 应通过别名加载为 volatility_60 数据"""
         df = cache.get("vol_60d", SHORT_START, SHORT_END)
-        assert df is not None and not df.empty, "vol_60d should load (alias → volatility_60)"
+        assert df is not None and not df.empty, (
+            "vol_60d should load (alias → volatility_60)"
+        )
         assert df.shape[1] >= 10, f"vol_60d should have many symbols, got {df.shape[1]}"
 
     def test_vol_20d_alias(self, cache):
         """vol_20d 应通过 _FACTOR_ALIASES 加载"""
         df = cache.get("vol_20d", SHORT_START, SHORT_END)
-        assert df is not None and not df.empty, "vol_20d should load (alias → volatility_20)"
+        assert df is not None and not df.empty, (
+            "vol_20d should load (alias → volatility_20)"
+        )
         assert df.shape[1] >= 100
 
     def test_gs_sterling_ratio_alias(self, cache):

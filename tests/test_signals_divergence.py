@@ -56,7 +56,9 @@ class TestRSIDivergenceSignal:
         assert list(result.columns) == EXPECTED_COLS
 
     def test_rsi_divergence_empty_on_no_close(self):
-        df = pd.DataFrame({"open": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3))
+        df = pd.DataFrame(
+            {"open": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
         signal = RSIDivergenceSignal(window=14, lookback=30, data_source=mock_ds)
@@ -114,7 +116,9 @@ class TestRSIDivergenceSignal:
             pytest.skip("Not enough signals to check contradiction")
         by_date = result.groupby(result["date"].astype(str))["direction"].apply(set)
         contradictory = by_date[by_date.apply(lambda x: "buy" in x and "sell" in x)]
-        assert len(contradictory) == 0, f"buy+sell on same date: {list(contradictory.index)}"
+        assert len(contradictory) == 0, (
+            f"buy+sell on same date: {list(contradictory.index)}"
+        )
 
 
 class TestMACDDivergenceSignal:
@@ -143,7 +147,9 @@ class TestMACDDivergenceSignal:
         assert list(result.columns) == EXPECTED_COLS
 
     def test_macd_divergence_empty_on_no_close(self):
-        df = pd.DataFrame({"open": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3))
+        df = pd.DataFrame(
+            {"open": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
         signal = MACDDivergenceSignal(lookback=30, data_source=mock_ds)

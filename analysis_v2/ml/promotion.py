@@ -30,7 +30,8 @@ def validate_promotion(
     icir = float(metrics["icir_annual"])
     coverage = float(metrics.get("coverage", 1.0))
     if not all(math.isfinite(value) for value in (oof_dates, mean_ic, icir, coverage)):
-        raise MLPromotionRejected("promotion metrics contain non-finite values")
+        msg = "promotion metrics contain non-finite values"
+        raise MLPromotionRejected(msg)
     if oof_dates < gate.min_oof_dates:
         raise MLPromotionRejected(f"OOF dates {oof_dates} < {gate.min_oof_dates}")
     if coverage < gate.min_coverage:

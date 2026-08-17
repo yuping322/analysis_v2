@@ -8,6 +8,7 @@
 
 输出：data_cache/temp/research/factor_teardown_<ts>/{result.json, report.md}
 """
+
 from __future__ import annotations
 
 import json
@@ -30,10 +31,21 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
 logger = logging.getLogger("factor_teardown")
 
 ALL_FACTORS = [
-    "liquidity_amihud", "defense_price_stability",
-    "dim_quality", "defense_quality_raw", "f_score", "roa1", "yoy_roe",
-    "pb_ratio", "pe_ratio", "ps_ratio", "pcf_ratio", "dv_ratio",
-    "factor_momentum", "beta", "flow_net_mom_20",
+    "liquidity_amihud",
+    "defense_price_stability",
+    "dim_quality",
+    "defense_quality_raw",
+    "f_score",
+    "roa1",
+    "yoy_roe",
+    "pb_ratio",
+    "pe_ratio",
+    "ps_ratio",
+    "pcf_ratio",
+    "dv_ratio",
+    "factor_momentum",
+    "beta",
+    "flow_net_mom_20",
 ]
 
 FACTOR_FAMILIES = {
@@ -62,7 +74,7 @@ def read_factor_cache(dt: str, cols: list[str]) -> pd.DataFrame:
             continue
         need = [c for c in cols if c in schema_cols]
         if need:
-            df = pd.read_parquet(fp, columns=["symbol", "date"] + need)
+            df = pd.read_parquet(fp, columns=["symbol", "date", *need])
             df["symbol"] = df["symbol"].astype(str).str.lower()
             parts.append(df)
     if not parts:
@@ -71,7 +83,9 @@ def read_factor_cache(dt: str, cols: list[str]) -> pd.DataFrame:
         p["date"] = pd.to_datetime(p["date"])
     merged = parts[0]
     for p in parts[1:]:
-        overlap = (set(merged.columns) - {"date", "symbol"}) & (set(p.columns) - {"date", "symbol"})
+        overlap = (set(merged.columns) - {"date", "symbol"}) & (
+            set(p.columns) - {"date", "symbol"}
+        )
         if overlap:
             p = p.drop(columns=list(overlap))
         merged = merged.merge(p, on=["date", "symbol"], how="outer")
@@ -85,8 +99,10 @@ def read_valuation(dt: str) -> pd.DataFrame:
     fps = list(d.glob("*.parquet"))
     if not fps:
         return pd.DataFrame()
-    df = pd.read_parquet(fps[0], columns=["symbol", "pe_ratio", "pb_ratio",
-                                           "ps_ratio", "pcf_ratio", "dv_ratio"])
+    df = pd.read_parquet(
+        fps[0],
+        columns=["symbol", "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio"],
+    )
     df["symbol"] = df["symbol"].astype(str).str.lower()
     df["date"] = pd.Timestamp(dt)
     for c in ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio"]:
@@ -127,8 +143,11 @@ def get_scheduled_dates(start: str, end: str) -> list[str]:
 def load_period(start: str, end: str):
     dates = get_scheduled_dates(start, end)
     factor_records, val_records, ret_records = [], [], []
-    cache_cols = [c for c in ALL_FACTORS if c not in
-                  ("pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio")]
+    cache_cols = [
+        c
+        for c in ALL_FACTORS
+        if c not in ("pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio")
+    ]
     for dt in dates:
         fdf = read_factor_cache(dt, cache_cols)
         if not fdf.empty:
@@ -141,8 +160,14 @@ def load_period(start: str, end: str):
             rdf["date"] = pd.to_datetime(dt)
             ret_records.append(rdf)
 
-    factor_all = pd.concat(factor_records, ignore_index=True) if factor_records else pd.DataFrame()
-    val_all = pd.concat(val_records, ignore_index=True) if val_records else pd.DataFrame()
+    factor_all = (
+        pd.concat(factor_records, ignore_index=True)
+        if factor_records
+        else pd.DataFrame()
+    )
+    val_all = (
+        pd.concat(val_records, ignore_index=True) if val_records else pd.DataFrame()
+    )
     if not factor_all.empty and not val_all.empty:
         factor_all["date"] = pd.to_datetime(factor_all["date"])
         merged = factor_all.merge(val_all, on=["date", "symbol"], how="outer")
@@ -156,14 +181,18 @@ def load_period(start: str, end: str):
     panels = {}
     for col in [c for c in merged.columns if c not in ("date", "symbol")]:
         try:
-            p = merged.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+            p = merged.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
             p = p.apply(pd.to_numeric, errors="coerce").sort_index().ffill(limit=5)
             panels[col] = p
         except Exception:
             continue
 
     ret = pd.concat(ret_records, ignore_index=True)
-    ret_panel = ret.pivot_table(index="date", columns="symbol", values="change_pct", aggfunc="first")
+    ret_panel = ret.pivot_table(
+        index="date", columns="symbol", values="change_pct", aggfunc="first"
+    )
     ret_panel = ret_panel.apply(pd.to_numeric, errors="coerce").sort_index()
     return panels, ret_panel
 
@@ -177,7 +206,9 @@ def standardize(panel: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame((a - rm) / rs, index=idx, columns=cols)
 
 
-def cross_ic_no_lookahead(factor: pd.DataFrame, returns: pd.DataFrame, min_stocks: int = 30) -> pd.Series:
+def cross_ic_no_lookahead(
+    factor: pd.DataFrame, returns: pd.DataFrame, min_stocks: int = 30
+) -> pd.Series:
     common = factor.index.intersection(returns.index).sort_values()
     ics = {}
     for i in range(len(common) - 1):
@@ -191,8 +222,12 @@ def cross_ic_no_lookahead(factor: pd.DataFrame, returns: pd.DataFrame, min_stock
     return pd.Series(ics).dropna()
 
 
-def long_short_no_lookahead(factor: pd.DataFrame, returns: pd.DataFrame,
-                            top_pct: float = 0.2, cost: float = 0.001) -> pd.Series:
+def long_short_no_lookahead(
+    factor: pd.DataFrame,
+    returns: pd.DataFrame,
+    top_pct: float = 0.2,
+    cost: float = 0.001,
+) -> pd.Series:
     common = factor.index.intersection(returns.index).sort_values()
     ls = {}
     prev_long = prev_short = None
@@ -215,13 +250,16 @@ def long_short_no_lookahead(factor: pd.DataFrame, returns: pd.DataFrame,
     return pd.Series(ls).dropna()
 
 
-def rolling_ic_series(factor: pd.DataFrame, returns: pd.DataFrame,
-                      window: int = 60) -> pd.Series:
+def rolling_ic_series(
+    factor: pd.DataFrame, returns: pd.DataFrame, window: int = 60
+) -> pd.Series:
     """每 mode 内部滚动 IC，看时间衰减"""
     full_ic = cross_ic_no_lookahead(factor, returns, min_stocks=30)
     if len(full_ic) < 5:
         return pd.Series(dtype=float)
-    return full_ic.rolling(window=window, min_periods=max(10, window // 2)).mean().dropna()
+    return (
+        full_ic.rolling(window=window, min_periods=max(10, window // 2)).mean().dropna()
+    )
 
 
 def metrics(ic: pd.Series, ls: pd.Series) -> dict:
@@ -255,7 +293,9 @@ def main():
 
     results: dict[str, dict] = {}
     for name in ALL_FACTORS:
-        results[name] = {"family": next((f for f, ms in FACTOR_FAMILIES.items() if name in ms), "?")}
+        results[name] = {
+            "family": next((f for f, ms in FACTOR_FAMILIES.items() if name in ms), "?")
+        }
 
     for pid, start, end in PERIODS:
         logger.info("加载 %s: %s → %s", pid, start, end)
@@ -276,10 +316,22 @@ def main():
             # 衰减：早期窗口均值 vs 末期窗口均值
             n = len(ic)
             quarter1 = ic.iloc[: n // 4].mean() if n >= 12 else np.nan
-            quarter4 = ic.iloc[-n // 4:].mean() if n >= 12 else np.nan
-            m["ic_q1"] = float(quarter1) if quarter1 is not None and not np.isnan(quarter1) else None
-            m["ic_q4"] = float(quarter4) if quarter4 is not None and not np.isnan(quarter4) else None
-            m["ic_decay"] = m["ic_q4"] - m["ic_q1"] if m["ic_q1"] is not None and m["ic_q4"] is not None else None
+            quarter4 = ic.iloc[-n // 4 :].mean() if n >= 12 else np.nan
+            m["ic_q1"] = (
+                float(quarter1)
+                if quarter1 is not None and not np.isnan(quarter1)
+                else None
+            )
+            m["ic_q4"] = (
+                float(quarter4)
+                if quarter4 is not None and not np.isnan(quarter4)
+                else None
+            )
+            m["ic_decay"] = (
+                m["ic_q4"] - m["ic_q1"]
+                if m["ic_q1"] is not None and m["ic_q4"] is not None
+                else None
+            )
 
             results[name][pid] = m
 
@@ -375,7 +427,7 @@ def main():
         "**评估期**: 2025 全年 + 2026 H1",
         f"**因子数**: {len(ALL_FACTORS)}",
         "**评分维度**: IC 显著性 / 平均夏普 / 正值率 / 衰减 / 跨期一致性",
-        f"**耗时**: {time.time()-t0:.1f}s",
+        f"**耗时**: {time.time() - t0:.1f}s",
         "",
         "## 评分判定标准",
         "",
@@ -396,6 +448,7 @@ def main():
         "| 家族 | 因子 | 25IC | 26IC | 25Sharpe | 26Sharpe | 25衰减 | 26衰减 | 评分 | 判定 |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
+
     def _fmt(v, fmt_str="+.4f"):
         return f"{v:{fmt_str}}" if v is not None else "N/A"
 
@@ -405,7 +458,9 @@ def main():
         m2 = info.get("2026_h1", {})
         verdict = info.get("verdict", "—")
         score = info.get("score", -1)
-        verdict_mark = {"沉淀": "🟢", "观察": "🟡", "剔除": "🔴", "数据不全": "⚪"}.get(verdict, "")
+        verdict_mark = {"沉淀": "🟢", "观察": "🟡", "剔除": "🔴", "数据不全": "⚪"}.get(
+            verdict, ""
+        )
         lines.append(
             f"| {info['family']} | `{name}` | "
             f"{_fmt(m1.get('mean_ic'))} | {_fmt(m2.get('mean_ic'))} | "
@@ -415,9 +470,15 @@ def main():
         )
 
     # 沉淀列表
-    sediment = [(name, info) for name, info in results.items() if info.get("verdict") == "沉淀"]
-    observe = [(name, info) for name, info in results.items() if info.get("verdict") == "观察"]
-    drop = [(name, info) for name, info in results.items() if info.get("verdict") == "剔除"]
+    sediment = [
+        (name, info) for name, info in results.items() if info.get("verdict") == "沉淀"
+    ]
+    observe = [
+        (name, info) for name, info in results.items() if info.get("verdict") == "观察"
+    ]
+    drop = [
+        (name, info) for name, info in results.items() if info.get("verdict") == "剔除"
+    ]
 
     lines += [
         "",
@@ -425,7 +486,10 @@ def main():
         "",
     ]
     if sediment:
-        lines += ["| 家族 | 因子 | 25IC | 26IC | 25Sharpe | 26Sharpe | 评分细节 |", "|---|---|---|---|---|---|---|"]
+        lines += [
+            "| 家族 | 因子 | 25IC | 26IC | 25Sharpe | 26Sharpe | 评分细节 |",
+            "|---|---|---|---|---|---|---|",
+        ]
         for name, info in sediment:
             m1 = info.get("2025_full", {})
             m2 = info.get("2026_h1", {})
@@ -477,15 +541,15 @@ def main():
         m2 = info.get("2026_h1", {})
         ic1 = m1.get("mean_ic", 0)
         ic2 = m2.get("mean_ic", 0)
-        lines.append(
-            f"# {name}  (家族={family}, 25IC={ic1:+.4f}, 26IC={ic2:+.4f})"
-        )
+        lines.append(f"# {name}  (家族={family}, 25IC={ic1:+.4f}, 26IC={ic2:+.4f})")
     if sediment:
         sed_names = [n for n, _ in sediment]
         lines.append("")
         lines.append("FACTOR_REGISTRY = {")
         for name in sed_names:
-            lines.append(f'    "{name}": FactorMeta(family="{results[name]["family"]}"),')
+            lines.append(
+                f'    "{name}": FactorMeta(family="{results[name]["family"]}"),'
+            )
         lines.append("}")
     lines.append("```")
     lines += ["", "---", f"*生成时间: {datetime.now().isoformat()}*"]

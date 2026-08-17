@@ -59,7 +59,9 @@ class ResidualGBDTOverlay:
         if eta not in self.ETA_GRID:
             raise ValueError(f"eta 必须在 {self.ETA_GRID} 中，got {eta}")
         if objective not in ("regression", "lambdarank"):
-            raise ValueError(f"objective 必须是 'regression' 或 'lambdarank'，got {objective}")
+            raise ValueError(
+                f"objective 必须是 'regression' 或 'lambdarank'，got {objective}"
+            )
         self.eta = eta
         self.enabled = enabled
         self.objective = objective
@@ -70,7 +72,8 @@ class ResidualGBDTOverlay:
         try:
             import lightgbm as lgb
         except ImportError as e:
-            raise ImportError("LightGBM 未安装，无法使用 ResidualGBDTOverlay") from e
+            msg = "LightGBM 未安装，无法使用 ResidualGBDTOverlay"
+            raise ImportError(msg) from e
 
         common_params = {
             "n_estimators": 200,

@@ -29,9 +29,14 @@ import pandas as pd
 
 FACTOR_CACHE = Path("data_cache/factors")
 NOVEL_FACTOR_NAMES = [
-    "corr_c10_amt20", "corr_c10_only", "corr_c10_vol60",
-    "val_pb_amt_corr", "val_pb_corr_only",
-    "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt", "v34a_simple",
+    "corr_c10_amt20",
+    "corr_c10_only",
+    "corr_c10_vol60",
+    "val_pb_amt_corr",
+    "val_pb_corr_only",
+    "xa_qvix500_mom10_amt_corr",
+    "llr_low_corr_amt",
+    "v34a_simple",
 ]
 WARMUP_DAYS = 130  # enough for 60-day rolling windows + padding
 
@@ -101,9 +106,8 @@ def _load_stock_panel(start_date, end_date):
     # Merge
     merged = sd.merge(db, on=["date", "symbol"], how="left")
     merged = merged.merge(mf, on=["date", "symbol"], how="left")
-    merged = merged.sort_values(["symbol", "date"]).reset_index(drop=True)
+    return merged.sort_values(["symbol", "date"]).reset_index(drop=True)
 
-    return merged
 
 
 def _load_index_series(start_date, end_date, index_code="000905.SH"):
@@ -148,8 +152,12 @@ def _load_industry_map():
         return {}
     meta = pd.read_parquet(parquet_files[0])
     meta["symbol"] = meta["symbol"].str.lower()
-    meta["industry_l2"] = meta.get("industry_l2", meta.get("industry_code", "OTHER")).fillna("OTHER").astype(str)
-    return dict(zip(meta["symbol"], meta["industry_l2"]))
+    meta["industry_l2"] = (
+        meta.get("industry_l2", meta.get("industry_code", "OTHER"))
+        .fillna("OTHER")
+        .astype(str)
+    )
+    return dict(zip(meta["symbol"], meta["industry_l2"], strict=False))
 
 
 def _pivot(df: pd.DataFrame, col: str) -> pd.DataFrame:
@@ -160,7 +168,9 @@ def _pivot(df: pd.DataFrame, col: str) -> pd.DataFrame:
     return panel
 
 
-def compute_all_factors(merged_df: pd.DataFrame, close_index: pd.Series, ind_map: dict) -> dict:
+def compute_all_factors(
+    merged_df: pd.DataFrame, close_index: pd.Series, ind_map: dict
+) -> dict:
     """Compute all 8 novel factors from merged flat DataFrame."""
     # Pivot into wide panels
     close = _pivot(merged_df, "close")
@@ -182,7 +192,9 @@ def compute_all_factors(merged_df: pd.DataFrame, close_index: pd.Series, ind_map
     ts_vol_std_60 = log_vol_1.T.rolling(60).std().T
 
     def _cross_zscore(fp):
-        return fp.subtract(fp.mean(axis=1), axis=0).div(fp.std(axis=1).replace(0, np.nan), axis=0)
+        return fp.subtract(fp.mean(axis=1), axis=0).div(
+            fp.std(axis=1).replace(0, np.nan), axis=0
+        )
 
     def _cross_rank(fp):
         return fp.rank(axis=1, pct=True, na_option="keep")
@@ -211,9 +223,11 @@ def compute_all_factors(merged_df: pd.DataFrame, close_index: pd.Series, ind_map
     factors["corr_c10_vol60"] = _cross_rank(val3).fillna(0.5)
 
     # 4. val_pb_amt_corr
-    val4 = (_cross_zscore(_negate(pb))
-            + _cross_zscore(_negate(ts_amt_std_20))
-            + _cross_zscore(_negate(ts_corr_10)))
+    val4 = (
+        _cross_zscore(_negate(pb))
+        + _cross_zscore(_negate(ts_amt_std_20))
+        + _cross_zscore(_negate(ts_corr_10))
+    )
     factors["val_pb_amt_corr"] = _cross_rank(val4).fillna(0.5)
 
     # 5. val_pb_corr_only
@@ -222,28 +236,36 @@ def compute_all_factors(merged_df: pd.DataFrame, close_index: pd.Series, ind_map
 
     # 6. xa_qvix500_mom10_amt_corr
     qvix_term = ts_mom.mul(-rv20, axis=0)
-    val6 = (_cross_zscore(qvix_term)
-            + _cross_zscore(_negate(ts_amt_std_20))
-            + _cross_zscore(_negate(ts_corr_10)))
+    val6 = (
+        _cross_zscore(qvix_term)
+        + _cross_zscore(_negate(ts_amt_std_20))
+        + _cross_zscore(_negate(ts_corr_10))
+    )
     factors["xa_qvix500_mom10_amt_corr"] = _cross_rank(val6).fillna(0.5)
 
     # 7. llr_low_corr_amt
     ts_z = (close - ts_mean_60) / ts_std_60.replace(0, np.nan)
-    val7 = (_cross_zscore(_negate(ts_z))
-            + _cross_zscore(_negate(ts_corr_10))
-            + _cross_zscore(_negate(ts_amt_std_20)))
+    val7 = (
+        _cross_zscore(_negate(ts_z))
+        + _cross_zscore(_negate(ts_corr_10))
+        + _cross_zscore(_negate(ts_amt_std_20))
+    )
     factors["llr_low_corr_amt"] = _cross_rank(val7).fillna(0.5)
 
     # 8. v34a_simple
     narrow = ((high - low) / close).T.rolling(20).mean().T
     llr = (close - ts_mean_60) / ts_std_60.replace(0, np.nan)
-    comp_a = (_cross_zscore(_negate(ts_corr_10)) * 0.40
-              + _cross_zscore(_negate(narrow)) * 0.30
-              + _cross_zscore(_negate(llr)) * 0.30)
-    val8 = (_cross_zscore(comp_a) * 0.55
-            + _cross_zscore(_negate(circ_mv)) * 0.15
-            + _cross_zscore(_negate(turnover_rate_f)) * 0.15
-            + _cross_zscore(_negate(money_flow)) * 0.15)
+    comp_a = (
+        _cross_zscore(_negate(ts_corr_10)) * 0.40
+        + _cross_zscore(_negate(narrow)) * 0.30
+        + _cross_zscore(_negate(llr)) * 0.30
+    )
+    val8 = (
+        _cross_zscore(comp_a) * 0.55
+        + _cross_zscore(_negate(circ_mv)) * 0.15
+        + _cross_zscore(_negate(turnover_rate_f)) * 0.15
+        + _cross_zscore(_negate(money_flow)) * 0.15
+    )
     raw8 = _cross_rank(val8).fillna(0.5)
     if ind_map:
         raw8 = _fast_ind_neutralize(raw8, ind_map)
@@ -268,7 +290,9 @@ def _fast_ind_neutralize(factor: pd.DataFrame, ind_map: dict) -> pd.DataFrame:
             result.loc[date, symbols] = valid.values
             continue
         Y = valid.values
-        dummies = pd.get_dummies(ind_codes).drop(columns=[unique_inds[0]], errors="ignore")
+        dummies = pd.get_dummies(ind_codes).drop(
+            columns=[unique_inds[0]], errors="ignore"
+        )
         X = dummies.values.astype(float)
         try:
             beta = np.linalg.lstsq(X, Y, rcond=None)[0]
@@ -329,8 +353,10 @@ def compute_all(start_date: str | None, end_date: str | None):
         if panel.empty:
             print(f"  {name:30s}: EMPTY")
         else:
-            print(f"  {name:30s}: {panel.shape}  "
-                  f"mean={panel.mean().mean():.4f}  nan={panel.isna().sum().sum()}")
+            print(
+                f"  {name:30s}: {panel.shape}  "
+                f"mean={panel.mean().mean():.4f}  nan={panel.isna().sum().sum()}"
+            )
     print(f"  Compute time: {time.time() - t1:.1f}s")
 
     # ── Cache by date ──
@@ -362,19 +388,19 @@ def compute_all(start_date: str | None, end_date: str | None):
             continue
 
         df = pd.DataFrame(rows)
-        pivoted = df.pivot_table(index=["date", "symbol"],
-                                  values=fnames,
-                                  aggfunc="first").reset_index()
+        pivoted = df.pivot_table(
+            index=["date", "symbol"], values=fnames, aggfunc="first"
+        ).reset_index()
         cols = ["date", "symbol"] + [f for f in fnames if f in pivoted.columns]
         pivoted = pivoted[cols]
         pivoted.to_parquet(out_path, index=False)
         write_count += 1
 
     print(f"  Wrote {write_count} date files in {time.time() - write_t0:.1f}s")
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print(f"  Total time: {time.time() - t0:.1f}s")
     print(f"  Factors computed: {len(fnames)} factors across {len(all_dates)} dates")
-    print(f"{'='*50}")
+    print(f"{'=' * 50}")
 
     # ── Summary stats ──
     for name in fnames:
@@ -383,7 +409,9 @@ def compute_all(start_date: str | None, end_date: str | None):
             continue
         total_possible = len(all_dates) * panel.shape[1]
         valid = panel.notna().sum().sum()
-        print(f"  {name}: {valid}/{total_possible} non-null ({100*valid/max(total_possible,1):.0f}%)")
+        print(
+            f"  {name}: {valid}/{total_possible} non-null ({100 * valid / max(total_possible, 1):.0f}%)"
+        )
 
 
 def verify():
@@ -420,9 +448,12 @@ def verify():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Cache strategy_a_novel factors to data_cache/factors/")
+        description="Cache strategy_a_novel factors to data_cache/factors/"
+    )
     parser.add_argument("--start-date", help="Start date (YYYY-MM-DD)")
-    parser.add_argument("--end-date", default="2026-07-04", help="End date (YYYY-MM-DD)")
+    parser.add_argument(
+        "--end-date", default="2026-07-04", help="End date (YYYY-MM-DD)"
+    )
     parser.add_argument("--verify-only", action="store_true", help="Only verify cache")
     args = parser.parse_args()
     if args.verify_only:

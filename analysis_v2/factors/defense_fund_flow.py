@@ -60,7 +60,9 @@ def _fetch_money_flow_all(
         end_dt = pd.Timestamp.today()
     start_dt = end_dt - pd.Timedelta(days=int(n_days * 1.5))
 
-    parts = cache.load_meta_panel("money_flow", start_dt.strftime("%Y-%m-%d"), end_dt.strftime("%Y-%m-%d"))
+    parts = cache.load_meta_panel(
+        "money_flow", start_dt.strftime("%Y-%m-%d"), end_dt.strftime("%Y-%m-%d")
+    )
     if not parts:
         return pd.DataFrame()
 
@@ -71,8 +73,14 @@ def _fetch_money_flow_all(
         if sub.empty:
             continue
         row: dict = {"date": pd.Timestamp(date_str)}
-        for col in ["net_inflow", "net_inflow_pct", "super_large_net_inflow",
-                     "large_net_inflow", "medium_net_inflow", "small_net_inflow"]:
+        for col in [
+            "net_inflow",
+            "net_inflow_pct",
+            "super_large_net_inflow",
+            "large_net_inflow",
+            "medium_net_inflow",
+            "small_net_inflow",
+        ]:
             row[col] = sub.iloc[0].get(col, float("nan"))
         rows.append(row)
 
@@ -108,13 +116,13 @@ class _BaseFundFlowFactor(FactorBase):
 
     _column: str = ""
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 120) if count else 120
 
-        series = _fetch_column(symbol, self._column, end_date=end_date, n_days=fetch_count)
+        series = _fetch_column(
+            symbol, self._column, end_date=end_date, n_days=fetch_count
+        )
         if series.empty:
             return pd.Series(dtype=float)
 
@@ -134,6 +142,7 @@ class _BaseFundFlowFactor(FactorBase):
 @FactorRegistry.register("flow_net", aliases=["MONEY_FLOW_NET_INFLOW"])
 class FlowNetFactor(_BaseFundFlowFactor):
     """资金净流入金额 (元)."""
+
     name = "flow_net"
     description = "单日资金净流入金额 (元)"
     _column = "net_inflow"
@@ -142,6 +151,7 @@ class FlowNetFactor(_BaseFundFlowFactor):
 @FactorRegistry.register("flow_net_pct", aliases=["MONEY_FLOW_NET_PCT"])
 class FlowNetPctFactor(_BaseFundFlowFactor):
     """资金净流入占比 (%)."""
+
     name = "flow_net_pct"
     description = "单日资金净流入占比"
     _column = "net_inflow_pct"
@@ -150,6 +160,7 @@ class FlowNetPctFactor(_BaseFundFlowFactor):
 @FactorRegistry.register("flow_super", aliases=["MONEY_FLOW_SUPER_LARGE"])
 class FlowSuperFactor(_BaseFundFlowFactor):
     """超大单净流入."""
+
     name = "flow_super"
     description = "超大单资金净流入"
     _column = "super_large_net_inflow"
@@ -158,6 +169,7 @@ class FlowSuperFactor(_BaseFundFlowFactor):
 @FactorRegistry.register("flow_large", aliases=["MONEY_FLOW_LARGE"])
 class FlowLargeFactor(_BaseFundFlowFactor):
     """大单净流入."""
+
     name = "flow_large"
     description = "大单资金净流入"
     _column = "large_net_inflow"
@@ -166,6 +178,7 @@ class FlowLargeFactor(_BaseFundFlowFactor):
 @FactorRegistry.register("flow_small", aliases=["MONEY_FLOW_SMALL"])
 class FlowSmallFactor(_BaseFundFlowFactor):
     """小单净流入."""
+
     name = "flow_small"
     description = "小单资金净流入"
     _column = "small_net_inflow"
@@ -186,13 +199,13 @@ class FlowNetMom5Factor(FactorBase):
     description = "5 日资金净流入动量 — 平均净流入"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 120) if count else 120
 
-        inflow = _fetch_column(symbol, "net_inflow", end_date=end_date, n_days=fetch_count)
+        inflow = _fetch_column(
+            symbol, "net_inflow", end_date=end_date, n_days=fetch_count
+        )
         if inflow.empty:
             return pd.Series(dtype=float)
 
@@ -224,21 +237,13 @@ class FlowRetailDominanceFactor(FactorBase):
     description = "散户主导度 — 小单减大单净流入, 正值表示散户活跃"
     min_history = 1
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         # Cross-sectional factor: fallback to compute_batch
         from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
-        syms = (
-            ds.list_symbols()
-            if ds and hasattr(ds, "list_symbols")
-            else [symbol]
-        )
-        df = self.compute_batch(
-            syms, end_date=end_date, start_date=end_date, **kwargs
-        )
+        syms = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
+        df = self.compute_batch(syms, end_date=end_date, start_date=end_date, **kwargs)
         if df is None or df.empty or symbol not in df.columns:
             return pd.Series(dtype=float)
         ser = df[symbol]
@@ -263,9 +268,7 @@ class FlowRetailDominanceFactor(FactorBase):
         )
 
 
-@FactorRegistry.register(
-    "flow_super_ratio", aliases=["MONEY_FLOW_SUPER_RATIO"]
-)
+@FactorRegistry.register("flow_super_ratio", aliases=["MONEY_FLOW_SUPER_RATIO"])
 class FlowSuperRatioFactor(FactorBase):
     """超大单占比: |super| / (|super| + |large|).
 
@@ -277,20 +280,12 @@ class FlowSuperRatioFactor(FactorBase):
     description = "超大单占比 — |超大单| / (|超大单| + |大单|)"
     min_history = 1
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
-        syms = (
-            ds.list_symbols()
-            if ds and hasattr(ds, "list_symbols")
-            else [symbol]
-        )
-        df = self.compute_batch(
-            syms, end_date=end_date, start_date=end_date, **kwargs
-        )
+        syms = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
+        df = self.compute_batch(syms, end_date=end_date, start_date=end_date, **kwargs)
         if df is None or df.empty or symbol not in df.columns:
             return pd.Series(dtype=float)
         ser = df[symbol]
@@ -314,9 +309,7 @@ class FlowSuperRatioFactor(FactorBase):
         )
 
 
-@FactorRegistry.register(
-    "flow_composite", aliases=["MONEY_FLOW_COMPOSITE"]
-)
+@FactorRegistry.register("flow_composite", aliases=["MONEY_FLOW_COMPOSITE"])
 class FlowCompositeFactor(FactorBase):
     """资金流综合得分: (rank(net_mom_20) + rank(-retail_dominance)) / 2.
 
@@ -328,20 +321,12 @@ class FlowCompositeFactor(FactorBase):
     description = "资金流综合得分 — 净流入动量 + 散户背离"
     min_history = 1
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
-        syms = (
-            ds.list_symbols()
-            if ds and hasattr(ds, "list_symbols")
-            else [symbol]
-        )
-        df = self.compute_batch(
-            syms, end_date=end_date, start_date=end_date, **kwargs
-        )
+        syms = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
+        df = self.compute_batch(syms, end_date=end_date, start_date=end_date, **kwargs)
         if df is None or df.empty or symbol not in df.columns:
             return pd.Series(dtype=float)
         ser = df[symbol]
@@ -399,9 +384,7 @@ class FlowCompositeFactor(FactorBase):
 # ── 截面复合工具 ────────────────────────────────────────────────
 
 
-def _super_ratio_op(
-    super_l: pd.Series, large: pd.Series
-) -> pd.Series:
+def _super_ratio_op(super_l: pd.Series, large: pd.Series) -> pd.Series:
     """|super| / (|super| + |large|)."""
     denom = super_l.abs() + large.abs()
     return super_l.abs().div(denom.replace(0, np.nan))
@@ -443,7 +426,8 @@ def _cross_sectional_composite(
         if len(base_names) == 2:
             result = op(panels_in[base_names[0]], panels_in[base_names[1]])
         else:
-            raise NotImplementedError("Only 2-factor composites supported")
+            msg = "Only 2-factor composites supported"
+            raise NotImplementedError(msg)
 
         if result.dropna().empty:
             continue
@@ -460,9 +444,7 @@ def _cross_sectional_composite(
 # ── 缓存读取工具 (与 strategy_a.py 共享模式) ───────────────────
 
 
-def _resolve_dates(
-    cache_dir: str, start: str | None, end: str | None
-) -> list[str]:
+def _resolve_dates(cache_dir: str, start: str | None, end: str | None) -> list[str]:
     """生成日期范围（不再手动扫描目录，由 FactorCache 处理）。"""
     s = pd.Timestamp(start) if start else pd.Timestamp("2020-01-01")
     e = pd.Timestamp(end) if end else pd.Timestamp.today()

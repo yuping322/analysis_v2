@@ -185,7 +185,8 @@ def compute_industry_factors(
     """
     if industry_data is None:
         if data_source is None:
-            raise ValueError("Must provide either industry_data or data_source")
+            msg = "Must provide either industry_data or data_source"
+            raise ValueError(msg)
         industry_data = data_source.get_industry_classification(symbols)
 
     if industry_data.empty:
@@ -209,7 +210,7 @@ def compute_industry_factors(
             industry_data = pd.DataFrame({"symbol": symbols, "industry": "Unknown"})
 
     industry_map = dict(
-        zip(industry_data["symbol"].astype(str), industry_data["industry"])
+        zip(industry_data["symbol"].astype(str), industry_data["industry"], strict=False)
     )
 
     result_data = []
@@ -344,7 +345,7 @@ class IndustryDummyFactor(FactorBase):
                     )
 
             industry_map = dict(
-                zip(industry_data["symbol"].astype(str), industry_data["industry"])
+                zip(industry_data["symbol"].astype(str), industry_data["industry"], strict=False)
             )
 
             result = {}

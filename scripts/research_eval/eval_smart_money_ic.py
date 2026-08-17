@@ -9,6 +9,7 @@ Computes the "smart money" Q factors (天风证券 聪明钱因子 2.0):
 Data: QG data/stocks/*.parquet (close, volume, pct_change)
 IC: cross-sectional Spearman rank IC, IS/OOS split by pool
 """
+
 from __future__ import annotations
 
 import logging
@@ -42,10 +43,11 @@ MAX_STOCKS = 500
 
 # ── Data loading ────────────────────────────────────────────────────────────
 
+
 def _load_all_stocks(start: str, end: str) -> pd.DataFrame | None:
     """Load close, volume, pct_change from parquet files. Max MAX_STOCKS stocks."""
-    sh_paths = sorted(STOCKS_DIR.glob("sh_*.parquet"))[:MAX_STOCKS // 2]
-    sz_paths = sorted(STOCKS_DIR.glob("sz_*.parquet"))[:MAX_STOCKS // 2]
+    sh_paths = sorted(STOCKS_DIR.glob("sh_*.parquet"))[: MAX_STOCKS // 2]
+    sz_paths = sorted(STOCKS_DIR.glob("sz_*.parquet"))[: MAX_STOCKS // 2]
     paths = sh_paths + sz_paths
 
     logger.info("Loading %d parquet files...", len(paths))
@@ -64,7 +66,9 @@ def _load_all_stocks(start: str, end: str) -> pd.DataFrame | None:
         if df.empty:
             continue
         # Normalize: "sh.600000" / "sh_600000" → "sh_600000"
-        df["stock_code"] = df["stock_code"].astype(str).str.replace(".", "_", regex=False)
+        df["stock_code"] = (
+            df["stock_code"].astype(str).str.replace(".", "_", regex=False)
+        )
         dfs.append(df)
 
     if not dfs:
@@ -84,6 +88,7 @@ def _load_all_stocks(start: str, end: str) -> pd.DataFrame | None:
 
 
 # ── Factor computation ──────────────────────────────────────────────────────
+
 
 def _compute_q_factor(
     close_wide: pd.DataFrame,
@@ -112,9 +117,7 @@ def _compute_q_factor(
             wv = v[t - window + 1 : t + 1]
             ws = s[t - window + 1 : t + 1]
 
-            valid = (
-                ~np.isnan(ws) & ~np.isnan(wc) & ~np.isnan(wv) & (wv > 0)
-            )
+            valid = ~np.isnan(ws) & ~np.isnan(wc) & ~np.isnan(wv) & (wv > 0)
             n_valid = valid.sum()
             if n_valid < 3:
                 continue
@@ -138,7 +141,9 @@ def _compute_q_factor(
     return q
 
 
-def compute_all_q_factors(df_long: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+def compute_all_q_factors(
+    df_long: pd.DataFrame,
+) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     """Compute Q factors for all window sizes. Returns ({name: date x stock DataFrame}, close_wide)."""
     logger.info("Pivoting to wide format (date x stock)...")
     close_wide = df_long.pivot_table(
@@ -157,7 +162,9 @@ def compute_all_q_factors(df_long: pd.DataFrame) -> tuple[dict[str, pd.DataFrame
     close_wide = close_wide[common_cols]
     vol_wide = vol_wide[common_cols]
 
-    logger.info("Wide shape: %d dates x %d stocks", close_wide.shape[0], close_wide.shape[1])
+    logger.info(
+        "Wide shape: %d dates x %d stocks", close_wide.shape[0], close_wide.shape[1]
+    )
 
     # S = abs(pct_change) / ln(volume + 1)
     logger.info("Computing S = abs(pct_change) / ln(volume + 1)...")
@@ -171,13 +178,20 @@ def compute_all_q_factors(df_long: pd.DataFrame) -> tuple[dict[str, pd.DataFrame
         t0 = time.time()
         q = _compute_q_factor(close_wide, vol_wide, s_wide, window=win)
         elapsed = time.time() - t0
-        logger.info("  %s done in %.1fs, %d dates x %d stocks", name, elapsed, q.shape[0], q.shape[1])
+        logger.info(
+            "  %s done in %.1fs, %d dates x %d stocks",
+            name,
+            elapsed,
+            q.shape[0],
+            q.shape[1],
+        )
         results[name] = q
 
     return results, close_wide
 
 
 # ── Forward returns ─────────────────────────────────────────────────────────
+
 
 def _compute_forward_returns(
     close_wide: pd.DataFrame, horizons: list[int]
@@ -200,6 +214,7 @@ def _compute_forward_returns(
 
 # ── IC computation ──────────────────────────────────────────────────────────
 
+
 def _compute_ic(
     factor_wide: pd.DataFrame,
     fwd_returns: pd.DataFrame,
@@ -217,8 +232,12 @@ def _compute_ic(
     merged = factor_stack.merge(fwd, on=["date", "symbol"], how="inner")
     if merged.empty:
         return {
-            "factor": factor_name, "horizon": horizon,
-            "mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n_dates": 0,
+            "factor": factor_name,
+            "horizon": horizon,
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "win_rate": np.nan,
+            "n_dates": 0,
         }
 
     ics = []
@@ -236,8 +255,11 @@ def _compute_ic(
     win_rate = float(np.mean(ics_arr > 0)) if len(ics_arr) > 0 else np.nan
 
     return {
-        "factor": factor_name, "horizon": horizon,
-        "mean_ic": mean_ic, "ic_ir": ic_ir, "win_rate": win_rate,
+        "factor": factor_name,
+        "horizon": horizon,
+        "mean_ic": mean_ic,
+        "ic_ir": ic_ir,
+        "win_rate": win_rate,
         "n_dates": len(ics_arr),
     }
 
@@ -259,6 +281,7 @@ def _get_pool_stocks(all_stocks: pd.Index, pool_name: str) -> pd.Index:
 
 
 # ── Main logic ──────────────────────────────────────────────────────────────
+
 
 def run_period(
     close_wide: pd.DataFrame,
@@ -282,7 +305,9 @@ def run_period(
     for pool in pools:
         pool_stocks = _get_pool_stocks(cw.columns, pool)
         if len(pool_stocks) < 5:
-            logger.warning("  %s/%s: too few stocks (%d)", label, pool, len(pool_stocks))
+            logger.warning(
+                "  %s/%s: too few stocks (%d)", label, pool, len(pool_stocks)
+            )
             continue
 
         fwd_pool = fwd_returns[fwd_returns["symbol"].isin(pool_stocks)]
@@ -334,7 +359,9 @@ def main():
     # Parse factor name, pool, period from composite key
     df_r["period"] = df_r["factor"].str.extract(r"_(IS|OOS)$")
     df_r["factor_pool"] = df_r["factor"].str.replace(r"_(IS|OOS)$", "", regex=True)
-    df_r[["factor_name", "pool"]] = df_r["factor_pool"].str.extract(r"^(.+?)_(all|hs300|csi500)$")
+    df_r[["factor_name", "pool"]] = df_r["factor_pool"].str.extract(
+        r"^(.+?)_(all|hs300|csi500)$"
+    )
 
     # ── Terminal output ──────────────────────────────────────────────────
     print("\n" + "=" * 100)
@@ -383,8 +410,10 @@ def main():
                     ic_val = r["mean_ic"]
                     return {
                         "ic": f"{ic_val:+.4f}" if not np.isnan(ic_val) else "-",
-                        "ir": f"{r['ic_ir']:+.3f}" if not np.isnan(r['ic_ir']) else "-",
-                        "wr": f"{r['win_rate']:.1%}" if not np.isnan(r['win_rate']) else "-",
+                        "ir": f"{r['ic_ir']:+.3f}" if not np.isnan(r["ic_ir"]) else "-",
+                        "wr": f"{r['win_rate']:.1%}"
+                        if not np.isnan(r["win_rate"])
+                        else "-",
                         "n": str(r["n_dates"]) if r["n_dates"] > 0 else "-",
                     }
 

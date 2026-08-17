@@ -7,6 +7,7 @@
 实际意义：负溢价的券 → 实际"折价"交易 → 套利机会。
 策略：负溢价（转股价值 - 转债价格 > 阈值）做多。
 """
+
 from __future__ import annotations
 
 import sys
@@ -17,7 +18,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -40,7 +43,9 @@ def analyze_negative_premium(
     """
     universe = universe.copy()
     universe["conv_price"] = pd.to_numeric(universe.get("conv_price"), errors="coerce")
-    universe["maturity_date"] = pd.to_datetime(universe.get("maturity_date"), errors="coerce")
+    universe["maturity_date"] = pd.to_datetime(
+        universe.get("maturity_date"), errors="coerce"
+    )
     universe = universe[universe["conv_price"].notna() & (universe["conv_price"] > 0)]
 
     if universe.empty:
@@ -67,7 +72,11 @@ def analyze_negative_premium(
 
     records = []
     for ts_code, conv_price in conv_price_map.items():
-        bond = daily[daily["ts_code"] == ts_code].sort_values("trade_date").set_index("trade_date")
+        bond = (
+            daily[daily["ts_code"] == ts_code]
+            .sort_values("trade_date")
+            .set_index("trade_date")
+        )
         if bond.empty:
             continue
 
@@ -89,19 +98,27 @@ def analyze_negative_premium(
             future = bond[bond.index > neg_date]
             for h in [5, 10, 20]:
                 if len(future) > h:
-                    exit_price = future["close"].iloc[h - 1] if h <= len(future) else future["close"].iloc[-1]
+                    exit_price = (
+                        future["close"].iloc[h - 1]
+                        if h <= len(future)
+                        else future["close"].iloc[-1]
+                    )
                     exit_dt = future.index[min(h - 1, len(future) - 1)]
                     ret = float(exit_price / entry_price - 1)
-                    records.append({
-                        "ts_code": ts_code,
-                        "entry_date": str(neg_date.date()),
-                        "exit_date": str(exit_dt.date()),
-                        "hold_days": h,
-                        "premium_pct_at_entry": float(neg_days.loc[neg_date, "approx_premium_pct"]),
-                        "entry_price": float(entry_price),
-                        "exit_price": float(exit_price),
-                        "ret": ret,
-                    })
+                    records.append(
+                        {
+                            "ts_code": ts_code,
+                            "entry_date": str(neg_date.date()),
+                            "exit_date": str(exit_dt.date()),
+                            "hold_days": h,
+                            "premium_pct_at_entry": float(
+                                neg_days.loc[neg_date, "approx_premium_pct"]
+                            ),
+                            "entry_price": float(entry_price),
+                            "exit_price": float(exit_price),
+                            "ret": ret,
+                        }
+                    )
 
     if not records:
         return {"error": "无负溢价样本"}

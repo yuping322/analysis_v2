@@ -28,7 +28,7 @@ class ValuationDataMixin(DomainMixin):
         count: int | None = None,
         **kwargs: Any,
     ) -> pd.DataFrame:
-        from ...schemas.contracts.valuation import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.valuation import TABLES
 
         td = next(t for t in TABLES if t.name == "stock_valuation")
         return _default_reader(td)(
@@ -43,7 +43,7 @@ class ValuationDataMixin(DomainMixin):
     ) -> pd.DataFrame:
         """指数估值——按 index_code 变体过滤，不是标准 symbol 实体列，照抄旧
         `data/storage.py::get_index_valuation`。"""
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         where: dict[str, Any] = {"index_code": _index_code_variants(index_symbol)}
         if end_date:

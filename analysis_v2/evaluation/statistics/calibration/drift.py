@@ -63,18 +63,14 @@ def check_calibration_health(
             stale = True
             healthy = False
             messages.append(
-                f"Calibration is {age_days_actual:.1f} days old "
-                f"(limit {age_days} days)"
+                f"Calibration is {age_days_actual:.1f} days old (limit {age_days} days)"
             )
 
     slope = calibration.get("slope", 1.0)
     if abs(slope - 1.0) > slope_change:
         slope_drift = True
         healthy = False
-        messages.append(
-            f"Slope {slope:.3f} drifts more than {slope_change} "
-            f"from 1.0"
-        )
+        messages.append(f"Slope {slope:.3f} drifts more than {slope_change} from 1.0")
 
     intercept = calibration.get("intercept", 0.0)
     predicted_ic = slope * 0.03 + intercept

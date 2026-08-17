@@ -34,8 +34,7 @@ def _make_df(
     if extra_cols:
         data.update(extra_cols)
     df = pd.DataFrame(data)
-    df = df.sort_values(["date", "stock_id"]).reset_index(drop=True)
-    return df
+    return df.sort_values(["date", "stock_id"]).reset_index(drop=True)
 
 
 # ---------------------------------------------------------------------------

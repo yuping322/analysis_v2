@@ -83,9 +83,7 @@ def test_derived_table_reads_upstream_and_transforms(tmp_path, raw_quotes):
     rows = download_and_write(DERIVED_TABLE, None, view.manager, ctx)
     assert rows == 2
 
-    got = view.get_dummy_high_price_flag(
-        start_date="2026-08-01", end_date="2026-08-01"
-    )
+    got = view.get_dummy_high_price_flag(start_date="2026-08-01", end_date="2026-08-01")
     flags = dict(zip(got["symbol"], got["flagged"], strict=True))
     assert flags == {"000001.SZ": False, "000002.SZ": True}
 
@@ -93,7 +91,9 @@ def test_derived_table_reads_upstream_and_transforms(tmp_path, raw_quotes):
 def test_derived_table_never_calls_source(tmp_path, raw_quotes):
     """derived 表传 source=None 也能跑通——证明它真的不联网。"""
     view = build_view([REMOTE_TABLE, DERIVED_TABLE], base_dir=tmp_path)
-    download_and_write(REMOTE_TABLE, _MockSource(raw_quotes), view.manager, FetchContext())
+    download_and_write(
+        REMOTE_TABLE, _MockSource(raw_quotes), view.manager, FetchContext()
+    )
     rows = download_and_write(DERIVED_TABLE, None, view.manager, FetchContext())
     assert rows == 2
 
@@ -120,7 +120,9 @@ def test_adding_a_table_touches_only_its_own_tabledef(tmp_path, raw_quotes):
     frame = pd.DataFrame(
         {"symbol": ["000001.SZ"], "date": ["2026-08-01"], "volume": [1000.0]}
     )
-    rows = download_and_write(third_table, _MockSource(frame), view.manager, FetchContext())
+    rows = download_and_write(
+        third_table, _MockSource(frame), view.manager, FetchContext()
+    )
     assert rows == 1
     got = view.get_dummy_volume(start_date="2026-08-01", end_date="2026-08-01")
     assert got["volume"].iloc[0] == 1000.0

@@ -12,6 +12,7 @@
 对部分 r < 0.2 但概念清晰的因子特殊保留:
   例如: 估值类因子(pb/pe/ps)虽 r=0.02-0.17 但概念上属于防御底仓
 """
+
 from __future__ import annotations
 
 import sys
@@ -26,7 +27,6 @@ from analysis_v2.evaluation.statistics.scoring.dimension_mapping import get_all_
 # 只有在这里列出的因子才会被计入对应维度
 # 格式: {lowercase_factor_name: dimension_name}
 PRECISE_MAP: dict[str, str] = {
-
     # ═══ 防御底仓(Defense) — 低估值+低波动+高质量+股息 ═══
     # 估值类 (r 虽有偏差, 概念明确)
     "pb_ratio": "防御底仓(Defense)",
@@ -36,7 +36,7 @@ PRECISE_MAP: dict[str, str] = {
     "pcf_ratio": "防御底仓(Defense)",
     "bp": "防御底仓(Defense)",
     "book_to_price": "防御底仓(Defense)",
-    "cash_flow_to_price_ratio": "防御底仓(Defense)",    # r=0.52
+    "cash_flow_to_price_ratio": "防御底仓(Defense)",  # r=0.52
     "dividend_yield_ratio": "防御底仓(Defense)",
     # 低波动 (r 0.75-0.79)
     "beta": "防御底仓(Defense)",
@@ -63,7 +63,6 @@ PRECISE_MAP: dict[str, str] = {
     "percentile_20": "防御底仓(Defense)",
     "percentile_60": "防御底仓(Defense)",
     "close_location_value": "防御底仓(Defense)",
-
     # ═══ 进攻Alpha(Alpha) — 动量+反转+技术因子 ═══
     "momentum": "进攻Alpha(Alpha)",
     "mom_1y": "进攻Alpha(Alpha)",
@@ -159,7 +158,6 @@ PRECISE_MAP: dict[str, str] = {
     "alpha101_021": "进攻Alpha(Alpha)",  # r=0.63
     "alpha101_053": "进攻Alpha(Alpha)",  # r=0.22
     "alpha191_097": "进攻Alpha(Alpha)",  # r=0.64
-
     # ═══ 小盘SMB(SMB) — 市值规模 ═══
     "market_cap": "小盘SMB(SMB)",
     "circulating_market_cap": "小盘SMB(SMB)",
@@ -170,7 +168,6 @@ PRECISE_MAP: dict[str, str] = {
     "capitalization": "小盘SMB(SMB)",
     "circulating_cap": "小盘SMB(SMB)",
     "ln_volume_mean_1m": "小盘SMB(SMB)",  # 成交量中位数=小盘代理
-
     # ═══ 短线题材(Theme) — 情绪+资金流向+反转 ═══
     "ar": "短线题材(Theme)",
     "br": "短线题材(Theme)",
@@ -188,7 +185,6 @@ PRECISE_MAP: dict[str, str] = {
     "reversal_1y": "短线题材(Theme)",  # r=0.82 年度反转
     "reversal_2y": "短线题材(Theme)",  # r=0.03 保留概念
     "reverse_1m": "短线题材(Theme)",  # 月内反转
-
     # ═══ 成长性(Growth) — 增长率 ═══
     "growth": "成长性(Growth)",  # r=0.85
     "growth_composite_score": "成长性(Growth)",
@@ -211,7 +207,6 @@ PRECISE_MAP: dict[str, str] = {
     "yoy_roe": "成长性(Growth)",  # r=0.16
     "peg": "成长性(Growth)",  # r=0.03
     "price_3m": "成长性(Growth)",  # 3个月价格动能=成长预期
-
     # ═══ 会计质量(Accounting) — 应计+盈余质量 ═══
     "m_score": "会计质量(Accounting)",
     "acca": "会计质量(Accounting)",
@@ -231,7 +226,6 @@ PRECISE_MAP: dict[str, str] = {
     "dlta_liquid": "会计质量(Accounting)",
     "roa1": "会计质量(Accounting)",  # r=0.74 这里与成长性重叠
     "roa2": "会计质量(Accounting)",
-
     # ═══  交易活跃(Activity) — 成交量+换手率 ═══
     "amount": "交易活跃(Activity)",  # r=0.64
     "amount_ratio": "交易活跃(Activity)",  # r=0.75
@@ -250,7 +244,6 @@ PRECISE_MAP: dict[str, str] = {
     "vroc_12": "交易活跃(Activity)",
     "a_vroc_6": "交易活跃(Activity)",
     "vosc": "交易活跃(Activity)",
-
     # ═══ 技术摆动(Oscillator) — 超买超卖+摆动指标 ═══
     "rsi_14": "技术摆动(Oscillator)",  # r=0.85
     "rsi_6": "技术摆动(Oscillator)",  # r=0.83
@@ -300,7 +293,6 @@ PRECISE_MAP: dict[str, str] = {
     "lower_shadow_ratio": "技术摆动(Oscillator)",  # r=0.70
     "upper_shadow_ratio": "技术摆动(Oscillator)",  # r=0.68
     "body_ratio": "技术摆动(Oscillator)",  # r=0.12
-
     # ═══ 流动性偿债(Liquidity) — 流动比率+偿债能力 ═══
     "current_ratio": "流动性偿债(Liquidity)",
     "quick_ratio": "流动性偿债(Liquidity)",
@@ -313,7 +305,6 @@ PRECISE_MAP: dict[str, str] = {
     "dlta_liquid": "流动性偿债(Liquidity)",
     "net_debt": "流动性偿债(Liquidity)",  # r=0.21
     "lt_debt_to_working_capital_ratio": "流动性偿债(Liquidity)",
-
     # ═══ 杠杆风险(Leverage) — 杠杆率 ═══
     "leverage": "杠杆风险(Leverage)",  # r=0.94
     "market_leverage": "杠杆风险(Leverage)",  # r=0.85
@@ -332,20 +323,17 @@ PRECISE_MAP: dict[str, str] = {
     "moneycap_assets": "杠杆风险(Leverage)",
     "operating_assets": "杠杆风险(Leverage)",
     "book_leverage": "杠杆风险(Leverage)",
-
     # ═══ 运营效率(Efficiency) — 周转率+资产效率 ═══
     "efficiency_ratio_20": "运营效率(Efficiency)",  # r=0.72
     "roa1": "运营效率(Efficiency)",  # r=0.87
     "roa2": "运营效率(Efficiency)",  # r=0.90
     "yoy_roe": "运营效率(Efficiency)",  # r=0.09
     "roe_ttm": "运营效率(Efficiency)",
-
     # ═══ 现金流质量(CashFlow) — 自由现金流+经营现金流 ═══
     "cfp": "现金流质量(CashFlow)",  # r=0.38
     "ocfp": "现金流质量(CashFlow)",  # r=0.20
     "cash_flow_to_price_ratio": "现金流质量(CashFlow)",  # r=1.0
     "cfo_to_ev": "现金流质量(CashFlow)",
-
     # ═══ 分析师预期(Analyst) — 分析师预测 ═══
     "sue": "分析师预期(Analyst)",  # r=1.0 (标准化未预期盈余)
     "analyst_sentiment": "分析师预期(Analyst)",
@@ -377,6 +365,7 @@ def precise_map_factor(factor_name: str) -> str | None:
 if __name__ == "__main__":
     # 测试: 对 factors_all 的所有因子做映射
     import pandas as pd
+
     FACTORS_DIR = ROOT / "data_cache/ml_data/factors_all"
     test_df = pd.read_parquet(FACTORS_DIR / "2024/factors_20240102.parquet")
     test_df.columns = [c.strip().lower() for c in test_df.columns]
@@ -398,5 +387,7 @@ if __name__ == "__main__":
             print(f"  {d:<24} {n:>3} 因子")
     um = mapped.get("UNMAPPED", [])
     print(f"  {'UNMAPPED':<24} {len(um):>3} 因子 (将被丢弃)")
-    print(f"\n总因子: {len(all_factors)} → 已映射 {sum(len(mapped.get(d, [])) for d in dim_order)}, 丢弃 {len(um)}")
+    print(
+        f"\n总因子: {len(all_factors)} → 已映射 {sum(len(mapped.get(d, [])) for d in dim_order)}, 丢弃 {len(um)}"
+    )
     print(f"\n丢弃因子样例: {um[:10]}")

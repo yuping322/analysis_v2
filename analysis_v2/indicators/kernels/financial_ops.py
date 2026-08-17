@@ -124,16 +124,16 @@ def ttm_ndarray(
     """
     if values is None or len(values) == 0 or np.all(np.isnan(values)):
         return values
-    from .group_rolling import (  # noqa: PLC0415
+    from .group_rolling import (
         _decumulate_quarterly,
         group_rolling_sum_n_periods,
     )
 
     ng = int(gl.max()) + 1 if len(gl) > 0 else 0
     decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
-    return group_rolling_sum_n_periods(
-        decum, gl, ng, report_months, 4, 4
-    ).to_numpy(dtype=float)
+    return group_rolling_sum_n_periods(decum, gl, ng, report_months, 4, 4).to_numpy(
+        dtype=float
+    )
 
 
 def yoy_ndarray(
@@ -148,7 +148,7 @@ def yoy_ndarray(
     """
     if values is None or len(values) == 0 or np.all(np.isnan(values)):
         return values
-    from .group_rolling import (  # noqa: PLC0415
+    from .group_rolling import (
         _decumulate_quarterly,
         group_ratio_change,
         group_shift_n_periods,
@@ -156,7 +156,9 @@ def yoy_ndarray(
 
     ng = int(gl.max()) + 1 if len(gl) > 0 else 0
     decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
-    lagged = group_shift_n_periods(decum, gl, ng, report_months, 4).to_numpy(dtype=float)
+    lagged = group_shift_n_periods(decum, gl, ng, report_months, 4).to_numpy(
+        dtype=float
+    )
     return group_ratio_change(decum, lagged).to_numpy(dtype=float)
 
 
@@ -172,7 +174,7 @@ def qoq_ndarray(
     """
     if values is None or len(values) == 0 or np.all(np.isnan(values)):
         return values
-    from .group_rolling import (  # noqa: PLC0415
+    from .group_rolling import (
         _decumulate_quarterly,
         group_ratio_change,
         group_shift_n_periods,
@@ -180,7 +182,9 @@ def qoq_ndarray(
 
     ng = int(gl.max()) + 1 if len(gl) > 0 else 0
     decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
-    lagged = group_shift_n_periods(decum, gl, ng, report_months, 1).to_numpy(dtype=float)
+    lagged = group_shift_n_periods(decum, gl, ng, report_months, 1).to_numpy(
+        dtype=float
+    )
     return group_ratio_change(decum, lagged).to_numpy(dtype=float)
 
 
@@ -198,7 +202,7 @@ def lag_ndarray(
     """
     if values is None or len(values) == 0 or np.all(np.isnan(values)):
         return values
-    from .group_rolling import (  # noqa: PLC0415
+    from .group_rolling import (
         _decumulate_quarterly,
         group_shift_n_periods,
     )

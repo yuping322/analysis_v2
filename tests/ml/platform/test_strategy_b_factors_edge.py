@@ -43,15 +43,23 @@ def close_panel(date_range, symbols) -> pd.DataFrame:
     rng = np.random.default_rng(42)
     return pd.DataFrame(
         20 + rng.normal(0, 2, size=(len(date_range), len(symbols))).cumsum(axis=0),
-        index=date_range, columns=symbols,
+        index=date_range,
+        columns=symbols,
     )
 
 
 @pytest.fixture(scope="module")
 def volume_panel(date_range, symbols) -> pd.DataFrame:
     return pd.DataFrame(
-        np.clip(np.random.default_rng(1).lognormal(14, 0.5, (len(date_range), len(symbols))), 1e5, None),
-        index=date_range, columns=symbols,
+        np.clip(
+            np.random.default_rng(1).lognormal(
+                14, 0.5, (len(date_range), len(symbols))
+            ),
+            1e5,
+            None,
+        ),
+        index=date_range,
+        columns=symbols,
     )
 
 
@@ -59,7 +67,8 @@ def volume_panel(date_range, symbols) -> pd.DataFrame:
 def amount_panel(date_range, symbols) -> pd.DataFrame:
     return pd.DataFrame(
         np.random.default_rng(2).lognormal(18, 0.5, (len(date_range), len(symbols))),
-        index=date_range, columns=symbols,
+        index=date_range,
+        columns=symbols,
     )
 
 
@@ -76,8 +85,15 @@ def low_panel(close_panel) -> pd.DataFrame:
 @pytest.fixture(scope="module")
 def pb_panel(date_range, symbols) -> pd.DataFrame:
     return pd.DataFrame(
-        np.clip(np.random.default_rng(3).lognormal(0.4, 0.5, (len(date_range), len(symbols))), 0.03, 30),
-        index=date_range, columns=symbols,
+        np.clip(
+            np.random.default_rng(3).lognormal(
+                0.4, 0.5, (len(date_range), len(symbols))
+            ),
+            0.03,
+            30,
+        ),
+        index=date_range,
+        columns=symbols,
     )
 
 
@@ -85,15 +101,23 @@ def pb_panel(date_range, symbols) -> pd.DataFrame:
 def circ_mv_panel(date_range, symbols) -> pd.DataFrame:
     return pd.DataFrame(
         np.random.default_rng(4).lognormal(21, 0.8, (len(date_range), len(symbols))),
-        index=date_range, columns=symbols,
+        index=date_range,
+        columns=symbols,
     )
 
 
 @pytest.fixture(scope="module")
 def turnover_panel(date_range, symbols) -> pd.DataFrame:
     return pd.DataFrame(
-        np.clip(np.random.default_rng(5).lognormal(-2, 0.5, (len(date_range), len(symbols))), 0.001, 0.5),
-        index=date_range, columns=symbols,
+        np.clip(
+            np.random.default_rng(5).lognormal(
+                -2, 0.5, (len(date_range), len(symbols))
+            ),
+            0.001,
+            0.5,
+        ),
+        index=date_range,
+        columns=symbols,
     )
 
 
@@ -101,7 +125,8 @@ def turnover_panel(date_range, symbols) -> pd.DataFrame:
 def net_inflow_panel(date_range, symbols) -> pd.DataFrame:
     return pd.DataFrame(
         np.random.default_rng(6).laplace(0, 1e7, (len(date_range), len(symbols))),
-        index=date_range, columns=symbols,
+        index=date_range,
+        columns=symbols,
     )
 
 
@@ -129,9 +154,13 @@ def test_all_nan_panels(factor_name, date_range, symbols):
     """All-NaN panels produce a DataFrame with the right shape, mostly NaN."""
     nan = pd.DataFrame(np.nan, index=date_range, columns=symbols)
     panels = {
-        "close": nan, "volume": nan, "amount": nan,
-        "high": nan, "low": nan,
-        "pb": nan, "circ_mv": nan,
+        "close": nan,
+        "volume": nan,
+        "amount": nan,
+        "high": nan,
+        "low": nan,
+        "pb": nan,
+        "circ_mv": nan,
         "turnover_rate_f": nan,
         "large_net_inflow": nan,
         "close_index": pd.Series(np.nan, index=date_range),
@@ -146,7 +175,9 @@ def test_all_nan_panels(factor_name, date_range, symbols):
     except Exception as e:
         pytest.fail(f"Factor '{factor_name}' raised {type(e).__name__}: {e}")
 
-    assert isinstance(result, pd.DataFrame), f"Factor '{factor_name}' did not return DataFrame"
+    assert isinstance(result, pd.DataFrame), (
+        f"Factor '{factor_name}' did not return DataFrame"
+    )
     assert result.shape == nan.shape, (
         f"Factor '{factor_name}' shape mismatch: {result.shape} vs {nan.shape}"
     )
@@ -165,17 +196,43 @@ def test_single_symbol(factor_name, date_range, symbols):
     n = len(date_range)
 
     panels = {
-        "close": pd.DataFrame(rng.uniform(15, 25, (n, 1)), index=date_range, columns=single_sym),
-        "volume": pd.DataFrame(np.clip(rng.lognormal(14, 0.5, (n, 1)), 1e5, None), index=date_range, columns=single_sym),
-        "amount": pd.DataFrame(rng.lognormal(18, 0.5, (n, 1)), index=date_range, columns=single_sym),
-        "high": pd.DataFrame(rng.uniform(15.5, 26, (n, 1)), index=date_range, columns=single_sym),
-        "low": pd.DataFrame(rng.uniform(14, 24, (n, 1)), index=date_range, columns=single_sym),
-        "pb": pd.DataFrame(np.clip(rng.lognormal(0.4, 0.3, (n, 1)), 0.03, 30), index=date_range, columns=single_sym),
-        "circ_mv": pd.DataFrame(rng.lognormal(21, 0.5, (n, 1)), index=date_range, columns=single_sym),
-        "turnover_rate_f": pd.DataFrame(np.clip(rng.lognormal(-2, 0.3, (n, 1)), 0.001, 0.5), index=date_range, columns=single_sym),
-        "large_net_inflow": pd.DataFrame(rng.laplace(0, 1e7, (n, 1)), index=date_range, columns=single_sym),
+        "close": pd.DataFrame(
+            rng.uniform(15, 25, (n, 1)), index=date_range, columns=single_sym
+        ),
+        "volume": pd.DataFrame(
+            np.clip(rng.lognormal(14, 0.5, (n, 1)), 1e5, None),
+            index=date_range,
+            columns=single_sym,
+        ),
+        "amount": pd.DataFrame(
+            rng.lognormal(18, 0.5, (n, 1)), index=date_range, columns=single_sym
+        ),
+        "high": pd.DataFrame(
+            rng.uniform(15.5, 26, (n, 1)), index=date_range, columns=single_sym
+        ),
+        "low": pd.DataFrame(
+            rng.uniform(14, 24, (n, 1)), index=date_range, columns=single_sym
+        ),
+        "pb": pd.DataFrame(
+            np.clip(rng.lognormal(0.4, 0.3, (n, 1)), 0.03, 30),
+            index=date_range,
+            columns=single_sym,
+        ),
+        "circ_mv": pd.DataFrame(
+            rng.lognormal(21, 0.5, (n, 1)), index=date_range, columns=single_sym
+        ),
+        "turnover_rate_f": pd.DataFrame(
+            np.clip(rng.lognormal(-2, 0.3, (n, 1)), 0.001, 0.5),
+            index=date_range,
+            columns=single_sym,
+        ),
+        "large_net_inflow": pd.DataFrame(
+            rng.laplace(0, 1e7, (n, 1)), index=date_range, columns=single_sym
+        ),
         "close_index": pd.Series(rng.uniform(5500, 6000, n), index=date_range),
-        "industry_df": pd.DataFrame({"symbol": ["000001.sz"], "industry_code": ["IND_01"]}),
+        "industry_df": pd.DataFrame(
+            {"symbol": ["000001.sz"], "industry_code": ["IND_01"]}
+        ),
     }
 
     fn = STRATEGY_B_FACTORS[factor_name]
@@ -184,10 +241,14 @@ def test_single_symbol(factor_name, date_range, symbols):
     try:
         result = fn(**kwargs)
     except Exception as e:
-        pytest.fail(f"Factor '{factor_name}' with single symbol raised {type(e).__name__}: {e}")
+        pytest.fail(
+            f"Factor '{factor_name}' with single symbol raised {type(e).__name__}: {e}"
+        )
 
     assert isinstance(result, pd.DataFrame)
-    assert result.shape == panels["close"].shape, f"Factor '{factor_name}' shape mismatch"
+    assert result.shape == panels["close"].shape, (
+        f"Factor '{factor_name}' shape mismatch"
+    )
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -209,7 +270,8 @@ def test_constant_panels(factor_name, date_range, symbols):
     rng = np.random.default_rng(42)
     varying_close = pd.DataFrame(
         100.0 + rng.normal(0, 0.01, (n, k)).cumsum(axis=0),
-        index=date_range, columns=symbols,
+        index=date_range,
+        columns=symbols,
     )
 
     ones = pd.DataFrame(1.0, index=date_range, columns=symbols)
@@ -234,7 +296,9 @@ def test_constant_panels(factor_name, date_range, symbols):
     try:
         result = fn(**kwargs)
     except Exception as e:
-        pytest.fail(f"Factor '{factor_name}' with constant panels raised {type(e).__name__}: {e}")
+        pytest.fail(
+            f"Factor '{factor_name}' with constant panels raised {type(e).__name__}: {e}"
+        )
 
     assert isinstance(result, pd.DataFrame)
     # With constant scores, cross-sectional rank is uniform — expect 0.5
@@ -255,29 +319,53 @@ def test_v34a_empty_industry_df():
     k = len(syms)
 
     panels = {
-        "close": pd.DataFrame(20 + rng.normal(0, 1, (60, k)).cumsum(axis=0), index=dates, columns=syms),
-        "volume": pd.DataFrame(rng.lognormal(14, 0.5, (60, k)), index=dates, columns=syms),
-        "amount": pd.DataFrame(rng.lognormal(18, 0.5, (60, k)), index=dates, columns=syms),
+        "close": pd.DataFrame(
+            20 + rng.normal(0, 1, (60, k)).cumsum(axis=0), index=dates, columns=syms
+        ),
+        "volume": pd.DataFrame(
+            rng.lognormal(14, 0.5, (60, k)), index=dates, columns=syms
+        ),
+        "amount": pd.DataFrame(
+            rng.lognormal(18, 0.5, (60, k)), index=dates, columns=syms
+        ),
         "high": pd.DataFrame(rng.uniform(20, 22, (60, k)), index=dates, columns=syms),
         "low": pd.DataFrame(rng.uniform(18, 20, (60, k)), index=dates, columns=syms),
-        "circ_mv": pd.DataFrame(rng.lognormal(21, 0.5, (60, k)), index=dates, columns=syms),
-        "turnover_rate_f": pd.DataFrame(np.clip(rng.lognormal(-2, 0.3, (60, k)), 0.001, 0.5), index=dates, columns=syms),
-        "large_net_inflow": pd.DataFrame(rng.laplace(0, 1e7, (60, k)), index=dates, columns=syms),
+        "circ_mv": pd.DataFrame(
+            rng.lognormal(21, 0.5, (60, k)), index=dates, columns=syms
+        ),
+        "turnover_rate_f": pd.DataFrame(
+            np.clip(rng.lognormal(-2, 0.3, (60, k)), 0.001, 0.5),
+            index=dates,
+            columns=syms,
+        ),
+        "large_net_inflow": pd.DataFrame(
+            rng.laplace(0, 1e7, (60, k)), index=dates, columns=syms
+        ),
     }
 
     # Without industry neutralization
     result_no_ind = factor_v34a_simple(
-        panels["close"], panels["volume"], panels["amount"],
-        panels["high"], panels["low"],
-        panels["circ_mv"], panels["turnover_rate_f"], panels["large_net_inflow"],
+        panels["close"],
+        panels["volume"],
+        panels["amount"],
+        panels["high"],
+        panels["low"],
+        panels["circ_mv"],
+        panels["turnover_rate_f"],
+        panels["large_net_inflow"],
         industry_df=None,
     )
 
     # With empty industry DataFrame
     result_empty_ind = factor_v34a_simple(
-        panels["close"], panels["volume"], panels["amount"],
-        panels["high"], panels["low"],
-        panels["circ_mv"], panels["turnover_rate_f"], panels["large_net_inflow"],
+        panels["close"],
+        panels["volume"],
+        panels["amount"],
+        panels["high"],
+        panels["low"],
+        panels["circ_mv"],
+        panels["turnover_rate_f"],
+        panels["large_net_inflow"],
         industry_df=pd.DataFrame(columns=["symbol", "industry_code"]),
     )
 
@@ -292,23 +380,44 @@ def test_v34a_single_industry():
     k = len(syms)
 
     panels = {
-        "close": pd.DataFrame(20 + rng.normal(0, 1, (60, k)).cumsum(axis=0), index=dates, columns=syms),
-        "volume": pd.DataFrame(rng.lognormal(14, 0.5, (60, k)), index=dates, columns=syms),
-        "amount": pd.DataFrame(rng.lognormal(18, 0.5, (60, k)), index=dates, columns=syms),
+        "close": pd.DataFrame(
+            20 + rng.normal(0, 1, (60, k)).cumsum(axis=0), index=dates, columns=syms
+        ),
+        "volume": pd.DataFrame(
+            rng.lognormal(14, 0.5, (60, k)), index=dates, columns=syms
+        ),
+        "amount": pd.DataFrame(
+            rng.lognormal(18, 0.5, (60, k)), index=dates, columns=syms
+        ),
         "high": pd.DataFrame(rng.uniform(20, 22, (60, k)), index=dates, columns=syms),
         "low": pd.DataFrame(rng.uniform(18, 20, (60, k)), index=dates, columns=syms),
-        "circ_mv": pd.DataFrame(rng.lognormal(21, 0.5, (60, k)), index=dates, columns=syms),
-        "turnover_rate_f": pd.DataFrame(np.clip(rng.lognormal(-2, 0.3, (60, k)), 0.001, 0.5), index=dates, columns=syms),
-        "large_net_inflow": pd.DataFrame(rng.laplace(0, 1e7, (60, k)), index=dates, columns=syms),
+        "circ_mv": pd.DataFrame(
+            rng.lognormal(21, 0.5, (60, k)), index=dates, columns=syms
+        ),
+        "turnover_rate_f": pd.DataFrame(
+            np.clip(rng.lognormal(-2, 0.3, (60, k)), 0.001, 0.5),
+            index=dates,
+            columns=syms,
+        ),
+        "large_net_inflow": pd.DataFrame(
+            rng.laplace(0, 1e7, (60, k)), index=dates, columns=syms
+        ),
     }
 
     # All stocks in same industry
-    ind_df = pd.DataFrame({"symbol": [s.lower() for s in syms], "industry_code": ["IND_00"] * 10})
+    ind_df = pd.DataFrame(
+        {"symbol": [s.lower() for s in syms], "industry_code": ["IND_00"] * 10}
+    )
 
     result = factor_v34a_simple(
-        panels["close"], panels["volume"], panels["amount"],
-        panels["high"], panels["low"],
-        panels["circ_mv"], panels["turnover_rate_f"], panels["large_net_inflow"],
+        panels["close"],
+        panels["volume"],
+        panels["amount"],
+        panels["high"],
+        panels["low"],
+        panels["circ_mv"],
+        panels["turnover_rate_f"],
+        panels["large_net_inflow"],
         industry_df=ind_df,
     )
 
@@ -323,11 +432,18 @@ def test_v34a_single_industry():
 
 def test_gapped_dates():
     """Factors handle panels with missing trading days (gapped index)."""
-    dates = pd.DatetimeIndex([
-        "2024-01-02", "2024-01-03", "2024-01-04",
-        "2024-01-08", "2024-01-09",  # gap: 01-05, 01-06, 01-07 are missing
-        "2024-01-10", "2024-01-11", "2024-01-12",
-    ])
+    dates = pd.DatetimeIndex(
+        [
+            "2024-01-02",
+            "2024-01-03",
+            "2024-01-04",
+            "2024-01-08",
+            "2024-01-09",  # gap: 01-05, 01-06, 01-07 are missing
+            "2024-01-10",
+            "2024-01-11",
+            "2024-01-12",
+        ]
+    )
     syms = ["A.SZ", "B.SZ", "C.SZ"]
     rng = np.random.default_rng(42)
     f = pd.DataFrame(rng.uniform(15, 25, (len(dates), 3)), index=dates, columns=syms)
@@ -341,7 +457,8 @@ def test_gapped_dates():
     # Now check specifically that corr_c10_only handles this
     volume_panel = pd.DataFrame(
         np.clip(rng.lognormal(14, 0.3, (len(dates), 3)), 1e5, None),
-        index=dates, columns=syms,
+        index=dates,
+        columns=syms,
     )
     try:
         result = factor_corr_c10_only(f, volume_panel)

@@ -11,6 +11,7 @@ DIMENSION 常量版本：v3 (2026-07-02)
 - v2: DIMENSION_DEPRECATED 移除 Growth, DIMENSION_8 保留但标记不建议
 - v1: 初始版本
 """
+
 from __future__ import annotations
 
 import uuid
@@ -35,7 +36,7 @@ _INPUT_PATTERNS: dict[str, str] = {
 
 def discover_inputs(input_dir: Path | None = None) -> dict[str, Path]:
     """扫描 INPUT_DIR 返回可用数据文件映射。
-    
+
     子模块调用此函数，不各自硬编码路径。
     """
     d = input_dir or INPUT_DIR
@@ -55,18 +56,42 @@ def verify_run_output(out_dir: Path) -> dict:
     results = {}
     for fname in expected:
         p = out_dir / fname
-        results[fname] = {"exists": p.exists(), "size_kb": round(p.stat().st_size / 1024, 1) if p.exists() else 0}
+        results[fname] = {
+            "exists": p.exists(),
+            "size_kb": round(p.stat().st_size / 1024, 1) if p.exists() else 0,
+        }
     return results
 
+
 # ── 13 维全量 (含 Analyst 但标记不可用) ──
-DIMENSION_13: list[str] = ["Defense", "Alpha", "SMB", "Theme", "Activity", "Oscillator",
-                           "Growth", "Leverage", "Accounting", "Liquidity",
-                           "Efficiency", "CashFlow", "Analyst"]
+DIMENSION_13: list[str] = [
+    "Defense",
+    "Alpha",
+    "SMB",
+    "Theme",
+    "Activity",
+    "Oscillator",
+    "Growth",
+    "Leverage",
+    "Accounting",
+    "Liquidity",
+    "Efficiency",
+    "CashFlow",
+    "Analyst",
+]
 
 # ── 8 维框架 (文档显示显著负alpha t=-8.4, 不建议单独使用) ──
 # 保留列表以兼容旧代码, 但请优先使用 DIMENSION_13
-DIMENSION_8: list[str] = ["Defense", "Alpha", "SMB", "Theme",
-                          "CashFlow", "Leverage", "Efficiency", "Liquidity"]
+DIMENSION_8: list[str] = [
+    "Defense",
+    "Alpha",
+    "SMB",
+    "Theme",
+    "CashFlow",
+    "Leverage",
+    "Efficiency",
+    "Liquidity",
+]
 
 # ── 废弃维度 (list, 保持接口兼容) ──
 # 依据: docs/market_dimension_analysis.md 权威结论总表
@@ -85,33 +110,68 @@ DIMENSION_DEPRECATED_REASONS: dict[str, str] = {
 # 依据: evaluation/market_assessment/FOUR_DIM_ASSESS_PLAN.md §3.1
 # 兼容 DIMENSION_8 / DIMENSION_13 但推荐使用新预设
 PRESET_4D: list[str] = ["Defense", "Alpha", "SMB", "Theme"]
-PRESET_8D: list[str] = list(PRESET_4D) + [
-    "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
-]
+PRESET_8D: list[str] = [*list(PRESET_4D), "VolumePrice", "VolatilityRisk", "Pattern", "Flow"]
 PRESET_15D: list[str] = [
-    "Defense", "Alpha", "SMB", "Theme",
-    "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
-    "Dividend", "Sector",
-    "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
+    "Defense",
+    "Alpha",
+    "SMB",
+    "Theme",
+    "VolumePrice",
+    "VolatilityRisk",
+    "Pattern",
+    "Flow",
+    "Dividend",
+    "Sector",
+    "CashFlow",
+    "Leverage",
+    "Efficiency",
+    "Trend",
+    "Growth",
 ]
 
 PRESET_18D: list[str] = [
-    "Defense", "Alpha", "SMB", "Theme",
-    "CashFlow", "Leverage", "Efficiency", "Liquidity",
-    "VolumePrice", "VolatilityRisk", "Trend", "Pattern",
-    "Dividend", "Growth", "Macro", "Sector", "Flow", "Analyst",
+    "Defense",
+    "Alpha",
+    "SMB",
+    "Theme",
+    "CashFlow",
+    "Leverage",
+    "Efficiency",
+    "Liquidity",
+    "VolumePrice",
+    "VolatilityRisk",
+    "Trend",
+    "Pattern",
+    "Dividend",
+    "Growth",
+    "Macro",
+    "Sector",
+    "Flow",
+    "Analyst",
     # 25-champions 新增 3 维度 (决策 I: 直接扩 18D)
-    "MacroLink", "ReversalShort", "BetaRisk",
+    "MacroLink",
+    "ReversalShort",
+    "BetaRisk",
 ]
 PRESET_ALL: list[str] = list(PRESET_18D)
 # 活跃维度预设（排除无因子数据的占位维度）
 PRESET_ACTIVE: list[str] = list(PRESET_4D) + [
-    "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
-    "Dividend", "Sector",
-    "CashFlow", "Leverage", "Efficiency", "Growth",
-    "Trend", "Liquidity",
+    "VolumePrice",
+    "VolatilityRisk",
+    "Pattern",
+    "Flow",
+    "Dividend",
+    "Sector",
+    "CashFlow",
+    "Leverage",
+    "Efficiency",
+    "Growth",
+    "Trend",
+    "Liquidity",
     # 25-champions 新增 3 维度 (active 默认全收, 实际是否跑看 cache 检测)
-    "MacroLink", "ReversalShort", "BetaRisk",
+    "MacroLink",
+    "ReversalShort",
+    "BetaRisk",
 ]
 
 
@@ -141,12 +201,15 @@ def get_preset_dimensions(preset_name: str) -> list[str]:
     name = preset_name.lower().strip()
     if name in DIMENSION_PRESETS:
         return list(DIMENSION_PRESETS[name])
-    raise ValueError(f"Unknown preset: {preset_name}. Valid: {list(DIMENSION_PRESETS.keys())}")
+    raise ValueError(
+        f"Unknown preset: {preset_name}. Valid: {list(DIMENSION_PRESETS.keys())}"
+    )
 
 
 def list_presets() -> dict[str, str]:
     """返回 {预设名: 说明} 字典。"""
     return dict(PRESET_NAMES)
+
 
 # 注意: Growth 滚动窗口显著(熊市防御+1.5bp), 不再归入废弃
 #       Leverage/Liquidity 虽与 Defense/Efficiency 有重叠但保留
@@ -173,7 +236,11 @@ def get_latest_output_dir(domain: str = "market_analysis") -> Path:
     parent = STABLE_EVALUATION_DIR / domain
     if not parent.exists():
         return parent
-    dirs = sorted(parent.iterdir(), key=lambda p: p.stat().st_mtime) if parent.exists() else []
+    dirs = (
+        sorted(parent.iterdir(), key=lambda p: p.stat().st_mtime)
+        if parent.exists()
+        else []
+    )
     return dirs[-1] if dirs else parent
 
 

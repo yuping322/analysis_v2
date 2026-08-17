@@ -15,6 +15,7 @@ ST/停牌目前没有统一的数据接入点，st_flags/suspended_flags 缺失�
 过滤直接跳过（不伪造），min_trading_days 和涨跌停只需要收盘价本身即可
 计算，因此这两项总是生效。
 """
+
 from __future__ import annotations
 
 from typing import Any

@@ -1,4 +1,5 @@
 """Tests for ML pipeline components."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -16,7 +17,9 @@ def _clean() -> None:
 @pytest.fixture
 def panel_ctx() -> Context:
     dates = pd.date_range("2024-01-01", periods=30, freq="D")
-    idx = pd.MultiIndex.from_product([["A", "B"], dates], names=["instrument", "datetime"])
+    idx = pd.MultiIndex.from_product(
+        [["A", "B"], dates], names=["instrument", "datetime"]
+    )
     np.random.seed(42)
     prices = 100 + np.cumsum(np.random.randn(60).reshape(30, 2), axis=0).ravel()
     df = pd.DataFrame({"close": prices}, index=idx)
@@ -68,7 +71,9 @@ class TestMLPipeline:
 
         p = MLPipeline(task="score", model_path="/nonexistent/model.pkl")
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
-        idx = pd.MultiIndex.from_product([["A"], dates], names=["instrument", "datetime"])
+        idx = pd.MultiIndex.from_product(
+            [["A"], dates], names=["instrument", "datetime"]
+        )
         df = pd.DataFrame({"close": [10, 11, 12, 13, 14]}, index=idx)
         pm = type("PM", (), {"name": "market_data", "frequency": "1d"})()
         ctx = Context(panels={"market_data": (df, pm)})

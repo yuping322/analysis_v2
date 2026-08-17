@@ -51,7 +51,10 @@ class TestBuildWeightsBasic:
 
     def test_n_stocks_controls_holdings(self, score_panel: pd.DataFrame) -> None:
         result = build_weights(
-            score_panel, n_stocks=5, rebalance_freq=1, max_turnover=2.0,
+            score_panel,
+            n_stocks=5,
+            rebalance_freq=1,
+            max_turnover=2.0,
         )
         max_held = (result.weights > 1e-8).sum(axis=1).max()
         assert max_held <= 5

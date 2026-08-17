@@ -45,9 +45,17 @@ def test_btresult_to_dict():
     assert d["sharpe_ratio"] == 1.5
     assert d["n_days"] == 100
     assert set(d.keys()) == {
-        "total_return", "annual_return", "sharpe_ratio", "max_drawdown",
-        "calmar_ratio", "win_rate", "avg_turnover", "avg_names",
-        "total_trades", "n_days", "total_cost",
+        "total_return",
+        "annual_return",
+        "sharpe_ratio",
+        "max_drawdown",
+        "calmar_ratio",
+        "win_rate",
+        "avg_turnover",
+        "avg_names",
+        "total_trades",
+        "n_days",
+        "total_cost",
     }
 
 
@@ -60,7 +68,9 @@ def test_run_bt_all_nan_factor(close_panel):
     """All-NaN factor panel produces a zero BTResult."""
     n = len(close_panel)
     k = len(close_panel.columns)
-    nan_factor = pd.DataFrame(np.nan, index=close_panel.index, columns=close_panel.columns)
+    nan_factor = pd.DataFrame(
+        np.nan, index=close_panel.index, columns=close_panel.columns
+    )
     result = run_bt(close_panel, nan_factor, top_k=30)
     assert isinstance(result, BTResult)
     assert result.total_return == 0.0
@@ -121,11 +131,13 @@ def test_run_bt_gapped_dates():
     stocks = [f"S{i:04d}" for i in range(30)]
     close = pd.DataFrame(
         10.0 * np.exp(np.cumsum(rng.normal(0, 0.02, (len(dates_gapped), 30)), axis=0)),
-        index=dates_gapped, columns=stocks,
+        index=dates_gapped,
+        columns=stocks,
     )
     factor = pd.DataFrame(
         rng.normal(0, 1, (len(dates_gapped), 30)),
-        index=dates_gapped, columns=stocks,
+        index=dates_gapped,
+        columns=stocks,
     )
     result = run_bt(close, factor, top_k=15, rebalance="10d")
     assert isinstance(result, BTResult)
@@ -301,7 +313,8 @@ def test_run_bt_weekly_vs_daily_trades():
     stocks = [f"S{i:04d}" for i in range(10)]
     close = pd.DataFrame(
         10.0 * np.exp(np.cumsum(rng.normal(0, 0.02, (60, 10)), axis=0)),
-        index=dates, columns=stocks,
+        index=dates,
+        columns=stocks,
     )
     factor = pd.DataFrame(rng.normal(0, 1, (60, 10)), index=dates, columns=stocks)
     result_daily = run_bt(close, factor, top_k=5, rebalance="daily")
@@ -323,8 +336,12 @@ def test_backtest_all(close_panel, seed):
 
     # Generate a few factor panels and strategies
     factors = {
-        "f1": pd.DataFrame(rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns),
-        "f2": pd.DataFrame(rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns),
+        "f1": pd.DataFrame(
+            rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns
+        ),
+        "f2": pd.DataFrame(
+            rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns
+        ),
     }
     strategies = {
         "Test1": {"f1": 1.0},
@@ -333,8 +350,13 @@ def test_backtest_all(close_panel, seed):
 
     periods = [("P1", "2024-01-01", "2024-03-01")]
     results = backtest_all(
-        close, factors, strategies,
-        top_k=5, rebalance="5d", min_stocks=1, periods=periods,
+        close,
+        factors,
+        strategies,
+        top_k=5,
+        rebalance="5d",
+        min_stocks=1,
+        periods=periods,
     )
 
     assert "Test1" in results
@@ -350,14 +372,18 @@ def test_backtest_all_multi_period(close_panel, seed):
     k = 20
     close = close_panel.iloc[:n, :k]
     factors = {
-        "f1": pd.DataFrame(rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns),
+        "f1": pd.DataFrame(
+            rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns
+        ),
     }
     strategies = {"S1": {"f1": 1.0}}
     periods = [
         ("P1", "2024-01-01", "2024-03-31"),
         ("P2", "2024-04-01", "2024-06-30"),
     ]
-    results = backtest_all(close, factors, strategies, top_k=10, rebalance="weekly", periods=periods)
+    results = backtest_all(
+        close, factors, strategies, top_k=10, rebalance="weekly", periods=periods
+    )
     assert "P1" in results["S1"]
     assert "P2" in results["S1"]
 
@@ -394,7 +420,9 @@ def test_component_call(close_panel, seed):
     n = 50
     k = 10
     close = close_panel.iloc[:n, :k]
-    fp = pd.DataFrame(rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns)
+    fp = pd.DataFrame(
+        rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns
+    )
 
     comp = LongOnlyBacktestComponent(top_k=5, rebalance="weekly", min_stocks=1)
     ctx = _MockContext(fp, close)
@@ -408,6 +436,7 @@ def test_component_call(close_panel, seed):
 
 def test_component_empty_context():
     """Component called with missing context panels returns empty DataFrame."""
+
     class _EmptyContext:
         def panel(self, name: str) -> pd.DataFrame:
             raise KeyError(name)
@@ -428,7 +457,9 @@ def test_long_only_backtest_wrapper(close_panel, seed):
     n = 50
     k = 10
     close = close_panel.iloc[:n, :k]
-    fp = pd.DataFrame(rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns)
+    fp = pd.DataFrame(
+        rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns
+    )
 
     bt = LongOnlyBacktest(top_k=5, rebalance="weekly", cost_bp=0.8, min_stocks=1)
     result = bt.run(close, fp)

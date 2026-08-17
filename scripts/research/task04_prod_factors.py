@@ -126,9 +126,7 @@ def composite_weighted(
 
 
 def composite_equal(factors: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    return composite_weighted(
-        factors, {k: 1.0 / len(factors) for k in factors}
-    )
+    return composite_weighted(factors, {k: 1.0 / len(factors) for k in factors})
 
 
 # ── 回测引擎 ────────────────────────────────────────────────────────────
@@ -161,7 +159,9 @@ def backtest(
                 continue
             new_pos = set(fv[common].nlargest(TOP_K).index)
             if pos is not None:
-                turnover_sum += len(new_pos.symmetric_difference(pos)) / 2 / max(TOP_K, 1)
+                turnover_sum += (
+                    len(new_pos.symmetric_difference(pos)) / 2 / max(TOP_K, 1)
+                )
             pos = new_pos
             rebal_cnt += 1
         if pos is None or not pos:
@@ -184,15 +184,18 @@ def backtest(
 
 def _empty_result() -> dict:
     return {
-        "ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0,
-        "n_days": 0, "win_rate": 0.0, "avg_turnover": 0.0,
-        "ic_mean": 0.0, "ir": 0.0,
+        "ann_ret": 0.0,
+        "sharpe": 0.0,
+        "mdd": 0.0,
+        "n_days": 0,
+        "win_rate": 0.0,
+        "avg_turnover": 0.0,
+        "ic_mean": 0.0,
+        "ir": 0.0,
     }
 
 
-def _calc_stats(
-    ret: pd.Series, turnover_sum: float, rebal_cnt: int
-) -> dict:
+def _calc_stats(ret: pd.Series, turnover_sum: float, rebal_cnt: int) -> dict:
     n = len(ret)
     if n < 60:
         return _empty_result()
@@ -205,8 +208,12 @@ def _calc_stats(
     win = float((ret > 0).mean())
     avg_turn = float(turnover_sum / max(rebal_cnt - 1, 1)) if rebal_cnt > 1 else 0.0
     return {
-        "ann_ret": ann, "sharpe": sharpe, "mdd": mdd,
-        "n_days": n, "win_rate": win, "avg_turnover": avg_turn,
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "n_days": n,
+        "win_rate": win,
+        "avg_turnover": avg_turn,
     }
 
 
@@ -220,14 +227,21 @@ def backtest_yearly(
 ) -> dict[str, dict]:
     yearly = {}
     for yr in range(2018, 2026):
-        sub_c = composite.loc[composite.index.year == yr] if yr in composite.index.year else pd.DataFrame()
+        sub_c = (
+            composite.loc[composite.index.year == yr]
+            if yr in composite.index.year
+            else pd.DataFrame()
+        )
         sub_r = fwd_ret.loc[fwd_ret.index.year == yr]
         if sub_c.empty or sub_r.empty:
             continue
         r = backtest(sub_c, sub_r)
         if r["n_days"] > 0:
             yearly[str(yr)] = r
-            print(f"  {label} {yr}: Ann={r['ann_ret']:.2%} Sharpe={r['sharpe']:.2f}", flush=True)
+            print(
+                f"  {label} {yr}: Ann={r['ann_ret']:.2%} Sharpe={r['sharpe']:.2f}",
+                flush=True,
+            )
     return yearly
 
 
@@ -242,17 +256,19 @@ def write_report(
     out_dir.mkdir(parents=True, exist_ok=True)
     rows = []
     for name, r in total.items():
-        rows.append({
-            "Strategy": name,
-            "AnnRet": f"{r['ann_ret']:.2%}",
-            "Sharpe": f"{r['sharpe']:.3f}",
-            "MDD": f"{r['mdd']:.2%}",
-            "WinRate": f"{r['win_rate']:.1%}",
-            "N_days": r["n_days"],
-            "Turnover": f"{r['avg_turnover']:.1%}",
-            "IC1d": f"{r.get('ic_mean', 0):.4f}",
-            "IR1d": f"{r.get('ir', 0):.2f}",
-        })
+        rows.append(
+            {
+                "Strategy": name,
+                "AnnRet": f"{r['ann_ret']:.2%}",
+                "Sharpe": f"{r['sharpe']:.3f}",
+                "MDD": f"{r['mdd']:.2%}",
+                "WinRate": f"{r['win_rate']:.1%}",
+                "N_days": r["n_days"],
+                "Turnover": f"{r['avg_turnover']:.1%}",
+                "IC1d": f"{r.get('ic_mean', 0):.4f}",
+                "IR1d": f"{r.get('ir', 0):.2f}",
+            }
+        )
     rows.sort(key=lambda x: float(x["Sharpe"]), reverse=True)
 
     lines = [
@@ -269,12 +285,14 @@ def write_report(
         ann_v = float(r["AnnRet"].strip("%"))
         mdd_v = float(r["MDD"].strip("%"))
         lines.append(
-            f"| {i+1} | {r['Strategy']} | {r['AnnRet']} | {r['Sharpe']} | {r['MDD']} | "
+            f"| {i + 1} | {r['Strategy']} | {r['AnnRet']} | {r['Sharpe']} | {r['MDD']} | "
             f"{r['WinRate']} | {r['Turnover']} | {r['N_days']} |\n"
         )
 
     lines.append("\n## 逐年 Sharpe 对比\n\n")
-    strategies = sorted(yearly.keys(), key=lambda s: total.get(s, {}).get("sharpe", 0), reverse=True)
+    strategies = sorted(
+        yearly.keys(), key=lambda s: total.get(s, {}).get("sharpe", 0), reverse=True
+    )
     years = sorted({yr for vy in yearly.values() for yr in vy})
     header = "| Year | " + " | ".join(s for s in strategies) + " |\n"
     sep = "|:---|" + "---:|" * len(strategies) + "\n"
@@ -289,21 +307,27 @@ def write_report(
 
     for s in strategies:
         anns = [
-            f"{yearly.get(s, {}).get(yr, {}).get('ann_ret', 0):+.1%}" if yearly.get(s, {}).get(yr, {}).get('ann_ret') else "—"
+            f"{yearly.get(s, {}).get(yr, {}).get('ann_ret', 0):+.1%}"
+            if yearly.get(s, {}).get(yr, {}).get("ann_ret")
+            else "—"
             for yr in years
         ]
-        lines.append(f"\n### {s} 年化收益\n| {' | '.join(years)} |\n| {' | '.join('---:' for _ in years)} |\n| {' | '.join(anns)} |\n")
+        lines.append(
+            f"\n### {s} 年化收益\n| {' | '.join(years)} |\n| {' | '.join('---:' for _ in years)} |\n| {' | '.join(anns)} |\n"
+        )
 
     (out_dir / "report.md").write_text("".join(lines), encoding="utf-8")
     print(f"  Report: {out_dir / 'report.md'}", flush=True)
 
     total_out = {k: dict(v.items()) for k, v in total.items()}
-    yearly_out = {
-        s: dict(v.items()) for s, v in yearly.items()
-    }
+    yearly_out = {s: dict(v.items()) for s, v in yearly.items()}
     (out_dir / "result.json").write_text(
-        json.dumps({"total": total_out, "yearly": yearly_out},
-                   ensure_ascii=False, indent=2, default=str),
+        json.dumps(
+            {"total": total_out, "yearly": yearly_out},
+            ensure_ascii=False,
+            indent=2,
+            default=str,
+        ),
         encoding="utf-8",
     )
 
@@ -317,9 +341,14 @@ def _benchmark(fwd_ret: pd.DataFrame) -> dict:
     cum = np.cumprod(1 + bench_ret.values)
     peak = np.maximum.accumulate(cum)
     return {
-        "ann_ret": ann, "sharpe": sharpe, "mdd": float(np.min((cum - peak) / peak)),
-        "n_days": n, "win_rate": float((bench_ret > 0).mean()),
-        "avg_turnover": 0.0, "ic_mean": 0.0, "ir": 0.0,
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": float(np.min((cum - peak) / peak)),
+        "n_days": n,
+        "win_rate": float((bench_ret > 0).mean()),
+        "avg_turnover": 0.0,
+        "ic_mean": 0.0,
+        "ir": 0.0,
     }
 
 
@@ -329,15 +358,28 @@ def _build_strategies(
     """Build all strategy composites. Returns (composites, yearly_results)."""
     prod_factors = compute_prod_factors(close, volume)
 
-    p6 = composite_weighted(prod_factors, {
-        "prod_low_close_var": 0.30, "prod_low_volume_var": 0.25,
-        "prod_low_turnover_20d": 0.25, "prod_close_rank_std": 0.20,
-    })
+    p6 = composite_weighted(
+        prod_factors,
+        {
+            "prod_low_close_var": 0.30,
+            "prod_low_volume_var": 0.25,
+            "prod_low_turnover_20d": 0.25,
+            "prod_close_rank_std": 0.20,
+        },
+    )
     print(f"\nP6 composite: {p6.shape}", flush=True)
 
-    liq = _load_panel_group(cache, ["liquidity", "liquidity_amihud", "liquidity_barra", "dlta_liquid"], "Liq")
-    risk = _load_panel_group(cache, ["beta_barra", "residual_volatility_barra", "liquidity_barra"], "Risk")
-    yoy = _load_panel_group(cache, ["yoy_np", "yoy_op", "yoy_or", "yoy_roe", "yoy_np_q"], "YoY")
+    liq = _load_panel_group(
+        cache,
+        ["liquidity", "liquidity_amihud", "liquidity_barra", "dlta_liquid"],
+        "Liq",
+    )
+    risk = _load_panel_group(
+        cache, ["beta_barra", "residual_volatility_barra", "liquidity_barra"], "Risk"
+    )
+    yoy = _load_panel_group(
+        cache, ["yoy_np", "yoy_op", "yoy_or", "yoy_roe", "yoy_np_q"], "YoY"
+    )
 
     return {
         "P6_ProdFactors": p6,
@@ -370,7 +412,10 @@ def main():
 
     print("\nComputing market benchmark...", flush=True)
     bench_total = _benchmark(fwd_ret)
-    print(f"  MarketBench: Ann={bench_total['ann_ret']:.2%} Sharpe={bench_total['sharpe']:.2f}", flush=True)
+    print(
+        f"  MarketBench: Ann={bench_total['ann_ret']:.2%} Sharpe={bench_total['sharpe']:.2f}",
+        flush=True,
+    )
 
     print("\nRunning backtests...", flush=True)
     total_results: dict[str, dict] = {}
@@ -381,7 +426,10 @@ def main():
             continue
         r = backtest(comp, fwd_ret)
         total_results[label] = r
-        print(f"  {label}: Ann={r['ann_ret']:.2%} Sharpe={r['sharpe']:.2f} MDD={r['mdd']:.2%}", flush=True)
+        print(
+            f"  {label}: Ann={r['ann_ret']:.2%} Sharpe={r['sharpe']:.2f} MDD={r['mdd']:.2%}",
+            flush=True,
+        )
         yr = backtest_yearly(comp, fwd_ret, label)
         if yr:
             yearly_results[label] = yr

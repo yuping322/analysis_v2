@@ -23,6 +23,7 @@ Baseline 策略（复用 strategy_a 已有因子, CSI1000 子集）:
 选股: Top-30, 等权, T+1 延迟, 0.8bp 成本
 期间: 2024全年 / 2025H1 / 2025H2 / 2026H1
 """
+
 from __future__ import annotations
 
 import warnings
@@ -58,9 +59,14 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 def load_factors_b() -> dict[str, pd.DataFrame]:
     """Load new factors from strategy_b factors_cache."""
     names = [
-        "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
-        "val_pb_corr_only", "corr_c10_only", "corr_c10_vol60",
-        "llr_low_corr_amt", "v34a_simple",
+        "corr_c10_amt20",
+        "val_pb_amt_corr",
+        "xa_qvix500_mom10_amt_corr",
+        "val_pb_corr_only",
+        "corr_c10_only",
+        "corr_c10_vol60",
+        "llr_low_corr_amt",
+        "v34a_simple",
     ]
     factors = {}
     for n in names:
@@ -70,16 +76,26 @@ def load_factors_b() -> dict[str, pd.DataFrame]:
     return close, factors
 
 
-def load_factors_a(csi1000_symbols: list[str]) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+def load_factors_a(
+    csi1000_symbols: list[str],
+) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
     """Load existing S8/S16 factors and restrict to CSI1000 symbols."""
     close_a = pd.read_parquet(FACTOR_A / "close.parquet").sort_index()
     factors_a = {}
-    for name in ["yoy_eps_q", "defense_profitability", "dim_quality", "liquidity_amihud", "flow_net_mom_20"]:
+    for name in [
+        "yoy_eps_q",
+        "defense_profitability",
+        "dim_quality",
+        "liquidity_amihud",
+        "flow_net_mom_20",
+    ]:
         f = pd.read_parquet(FACTOR_A / f"{name}.parquet").sort_index()
         factors_a[name] = f
     # Restrict to CSI1000 symbols
     common = sorted(set(close_a.columns) & set(csi1000_symbols))
-    print(f"[baseline] S8/S16 factors: {len(common)} CSI1000 stocks of {len(close_a.columns)} total")
+    print(
+        f"[baseline] S8/S16 factors: {len(common)} CSI1000 stocks of {len(close_a.columns)} total"
+    )
     close_a = close_a.reindex(columns=common)
     for name in factors_a:
         factors_a[name] = factors_a[name].reindex(columns=common)
@@ -133,9 +149,14 @@ def _rebalance_mask(index: pd.DatetimeIndex, freq: str) -> pd.Series:
     return s
 
 
-def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
-           top_k: int = 30, rebalance: str = "10d",
-           cost_bp: float = 0.8) -> BTResult:
+def run_bt(
+    close: pd.DataFrame,
+    factor: pd.DataFrame,
+    *,
+    top_k: int = 30,
+    rebalance: str = "10d",
+    cost_bp: float = 0.8,
+) -> BTResult:
     """Simplified long-only backtest with T+1 lag and transaction cost."""
     idx = factor.index.intersection(close.index).sort_values()
     cols = factor.columns.intersection(close.columns)
@@ -178,10 +199,16 @@ def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
     total_cost = float(cost.sum())
 
     return BTResult(
-        total_return=tr, annual_return=ar, sharpe_ratio=sr,
-        max_drawdown=mdd, calmar_ratio=cr, win_rate=wr,
-        total_trades=len(w.index), n_days=days, total_cost=total_cost,
-        period_ret=f"{tr*100:.1f}%",
+        total_return=tr,
+        annual_return=ar,
+        sharpe_ratio=sr,
+        max_drawdown=mdd,
+        calmar_ratio=cr,
+        win_rate=wr,
+        total_trades=len(w.index),
+        n_days=days,
+        total_cost=total_cost,
+        period_ret=f"{tr * 100:.1f}%",
     )
 
 
@@ -192,14 +219,17 @@ def safe_rank(fp: pd.DataFrame) -> pd.DataFrame:
     return fp.rank(axis=1, pct=True).clip(0.01, 0.99)
 
 
-def build_composite(factors: dict[str, pd.DataFrame], weights: dict[str, float],
-                    close: pd.DataFrame) -> pd.DataFrame:
+def build_composite(
+    factors: dict[str, pd.DataFrame], weights: dict[str, float], close: pd.DataFrame
+) -> pd.DataFrame:
     """Build composite from factor ranks (pct rank)."""
     ref = next(iter(factors.values()))
     comp = pd.DataFrame(0.5, index=ref.index, columns=ref.columns)
     for name, w in weights.items():
         rk = safe_rank(factors[name])
-        comp += (rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5) * w
+        comp += (
+            rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5
+        ) * w
     return comp.reindex(index=close.index)
 
 
@@ -210,11 +240,19 @@ STRAT_NEW = {
     "S1_CorrCore": {"corr_c10_amt20": 1.0},
     "S2_ValStable": {"val_pb_amt_corr": 1.0},
     "S3_XaRisk": {"xa_qvix500_mom10_amt_corr": 1.0},
-    "S4_Composite": {"corr_c10_amt20": 0.40, "val_pb_amt_corr": 0.35,
-                     "xa_qvix500_mom10_amt_corr": 0.20, "llr_low_corr_amt": 0.05},
+    "S4_Composite": {
+        "corr_c10_amt20": 0.40,
+        "val_pb_amt_corr": 0.35,
+        "xa_qvix500_mom10_amt_corr": 0.20,
+        "llr_low_corr_amt": 0.05,
+    },
     "S5_Quick": {"corr_c10_amt20": 0.50, "val_pb_corr_only": 0.50},
-    "S6_Full": {"corr_c10_amt20": 0.40, "val_pb_amt_corr": 0.30,
-                "xa_qvix500_mom10_amt_corr": 0.20, "v34a_simple": 0.10},
+    "S6_Full": {
+        "corr_c10_amt20": 0.40,
+        "val_pb_amt_corr": 0.30,
+        "xa_qvix500_mom10_amt_corr": 0.20,
+        "v34a_simple": 0.10,
+    },
 }
 
 # Baseline strategies (from existing strategy_a)
@@ -227,17 +265,27 @@ STRAT_BASELINE = {
 # ── Runner ────────────────────────────────────────────────────────────────────
 
 
-def backtest_all(close: pd.DataFrame, factors: dict[str, pd.DataFrame],
-                 strategies: dict[str, dict], rebalance: str = "10d",
-                 top_k: int = 30, cost_bp: float = 0.8) -> dict:
+def backtest_all(
+    close: pd.DataFrame,
+    factors: dict[str, pd.DataFrame],
+    strategies: dict[str, dict],
+    rebalance: str = "10d",
+    top_k: int = 30,
+    cost_bp: float = 0.8,
+) -> dict:
     """Run backtest for all strategies × periods."""
     results = {}
     for sname, weights in sorted(strategies.items()):
         comp = build_composite(factors, weights, close)
         sres = {}
         for plabel, ps, pe in BT_PERIODS:
-            r = run_bt(close.loc[ps:pe], comp.loc[ps:pe],
-                       top_k=top_k, rebalance=rebalance, cost_bp=cost_bp)
+            r = run_bt(
+                close.loc[ps:pe],
+                comp.loc[ps:pe],
+                top_k=top_k,
+                rebalance=rebalance,
+                cost_bp=cost_bp,
+            )
             sres[plabel] = {
                 "total_return": r.total_return,
                 "annual_return": r.annual_return,
@@ -255,14 +303,14 @@ def backtest_all(close: pd.DataFrame, factors: dict[str, pd.DataFrame],
 def print_summary(all_results: dict, strategies: dict, label: str = ""):
     """Print a summary table."""
     if label:
-        print(f"\n  {'─'*60}")
+        print(f"\n  {'─' * 60}")
         print(f"  {label}")
     hdr = f"  {'Strategy':20s}"
     for plabel, _, _ in BT_PERIODS:
         hdr += f" {plabel:>10s}"
     hdr += f" {'Avg (Sharpe)':>13s}"
     print(hdr)
-    print(f"  {'-'*85}")
+    print(f"  {'-' * 85}")
     for sname in sorted(strategies.keys()):
         sres = all_results.get(sname, {})
         sharps = []
@@ -284,9 +332,14 @@ def print_summary(all_results: dict, strategies: dict, label: str = ""):
 
 def main():
     import argparse
+
     parser = argparse.ArgumentParser(description="Strategy B — 新因子 vs 现有对比回测")
-    parser.add_argument("--rebalance", choices=["5d", "10d", "20d", "weekly", "monthly"],
-                        default="10d", help="调仓频率（用户推荐5d/10d/20d）")
+    parser.add_argument(
+        "--rebalance",
+        choices=["5d", "10d", "20d", "weekly", "monthly"],
+        default="10d",
+        help="调仓频率（用户推荐5d/10d/20d）",
+    )
     parser.add_argument("--top-k", type=int, default=30, help="选股数量")
     parser.add_argument("--cost", type=float, default=0.8, help="交易成本 (bp)")
     parser.add_argument("--json", action="store_true", help="JSON 输出")
@@ -295,34 +348,48 @@ def main():
     t_global = time.time()
     print("=" * 90)
     print("  Strategy B — 新因子策略 vs 现有 Baseline 对比回测")
-    print(f"  股票池: CSI1000 | 调仓: {args.rebalance} | Top-{args.top_k} | 成本: {args.cost}bp")
+    print(
+        f"  股票池: CSI1000 | 调仓: {args.rebalance} | Top-{args.top_k} | 成本: {args.cost}bp"
+    )
     print("=" * 90)
 
     # Load strategy_b factors (CSI1000)
     print("\n[load] B factors ...", end=" ", flush=True)
     t0 = time.time()
     close_b, factors_b = load_factors_b()
-    print(f"done ({time.time()-t0:.1f}s) {close_b.shape}")
+    print(f"done ({time.time() - t0:.1f}s) {close_b.shape}")
 
     # Load strategy_a baseline factors, restricted to CSI1000
     print("[load] A baseline factors ...", end=" ", flush=True)
     t0 = time.time()
     close_a, factors_a = load_factors_a(list(close_b.columns))
-    print(f"done ({time.time()-t0:.1f}s) {close_a.shape}")
+    print(f"done ({time.time() - t0:.1f}s) {close_a.shape}")
 
     # Align close panels (use B's close since it's CSI1000)
     close = close_b.sort_index()
 
     # ── Run new strategies ──
     print("\n>>> New Factor Strategies (CSI1000) <<<")
-    results_new = backtest_all(close, factors_b, STRAT_NEW,
-                               rebalance=args.rebalance, top_k=args.top_k, cost_bp=args.cost)
+    results_new = backtest_all(
+        close,
+        factors_b,
+        STRAT_NEW,
+        rebalance=args.rebalance,
+        top_k=args.top_k,
+        cost_bp=args.cost,
+    )
     print_summary(results_new, STRAT_NEW, "新因子策略 — CSI1000")
 
     # ── Run baseline strategies ──
     print("\n>>> Baseline Strategies (CSI1000 subset) <<<")
-    results_baseline = backtest_all(close, factors_a, STRAT_BASELINE,
-                                    rebalance=args.rebalance, top_k=args.top_k, cost_bp=args.cost)
+    results_baseline = backtest_all(
+        close,
+        factors_a,
+        STRAT_BASELINE,
+        rebalance=args.rebalance,
+        top_k=args.top_k,
+        cost_bp=args.cost,
+    )
     print_summary(results_baseline, STRAT_BASELINE, "Baseline 策略 — CSI1000")
 
     # ── Merge and output ──
@@ -335,13 +402,15 @@ def main():
     print(f"\n  Results saved: {output_path}")
 
     # ── Final summary comparison ──
-    print(f"\n{'='*90}")
+    print(f"\n{'=' * 90}")
     print(f"  FINAL COMPARISON — CSI1000, {args.rebalance} rebalance, Top-{args.top_k}")
-    print(f"{'='*90}")
+    print(f"{'=' * 90}")
 
     all_strats = {**STRAT_NEW, **STRAT_BASELINE}
-    print(f"\n  {'Strategy':22s} {'2024全年':>12s} {'2025H1':>12s} {'2025H2':>12s} {'2026H1':>12s}  {'AvgSR':>6s}  ALL+?")
-    print(f"  {'-'*90}")
+    print(
+        f"\n  {'Strategy':22s} {'2024全年':>12s} {'2025H1':>12s} {'2025H2':>12s} {'2026H1':>12s}  {'AvgSR':>6s}  ALL+?"
+    )
+    print(f"  {'-' * 90}")
     winners = {"count": 0, "name": ""}
     for sname in sorted(all_strats.keys()):
         sres = all_results.get(sname, {})
@@ -360,10 +429,10 @@ def main():
         line += f"  {avg_sr:>5.2f}  {'✅' if all_pos else '❌'}"
         print(line)
 
-    print(f"\n{'='*90}")
-    print(f"  Total time: {time.time()-t_global:.1f}s")
+    print(f"\n{'=' * 90}")
+    print(f"  Total time: {time.time() - t_global:.1f}s")
     print(f"  Output: {output_path}")
-    print(f"{'='*90}")
+    print(f"{'=' * 90}")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """共享回测引擎 + 报告工具 — task06/07/08 复用."""
+
 from __future__ import annotations
 
 import json
@@ -17,7 +18,8 @@ MIN_STOCKS = 200
 def load_market(cache: FactorCache, start: str, end: str) -> dict[str, pd.DataFrame]:
     ohlcv = cache.load_market_panel(start, end)
     if not ohlcv or "close" not in ohlcv:
-        raise RuntimeError("No market data")
+        msg = "No market data"
+        raise RuntimeError(msg)
     close = ohlcv["close"]
     volume = ohlcv["volume"]
     amount = ohlcv.get("amount", volume)
@@ -25,12 +27,19 @@ def load_market(cache: FactorCache, start: str, end: str) -> dict[str, pd.DataFr
     fwd_ret = returns.shift(-1)
     adv20 = volume.rolling(20, min_periods=5).mean()
     print(f"  [行情] {close.shape[1]} stocks, {len(close)} dates", flush=True)
-    return {"close": close, "volume": volume, "amount": amount,
-            "returns": returns, "fwd_ret": fwd_ret, "adv20": adv20}
+    return {
+        "close": close,
+        "volume": volume,
+        "amount": amount,
+        "returns": returns,
+        "fwd_ret": fwd_ret,
+        "adv20": adv20,
+    }
 
 
-def safe_get(cache: FactorCache, name: str, start: str, end: str,
-             ffill_days: int = 0) -> pd.DataFrame:
+def safe_get(
+    cache: FactorCache, name: str, start: str, end: str, ffill_days: int = 0
+) -> pd.DataFrame:
     try:
         p = cache.get(name, start, end)
         if p is not None and not p.empty and p.notna().sum().sum() > 0:
@@ -88,17 +97,31 @@ def topk_backtest(
     min_days: int = 60,
 ) -> dict:
     if composite.empty:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": 0, "win_rate": 0.0, "avg_turnover": 0.0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "n_days": 0,
+            "win_rate": 0.0,
+            "avg_turnover": 0.0,
+        }
     dates = sorted(composite.index.intersection(returns.index))
     if len(dates) < min_days:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": len(dates), "win_rate": 0.0, "avg_turnover": 0.0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "n_days": len(dates),
+            "win_rate": 0.0,
+            "avg_turnover": 0.0,
+        }
     cpb = cost_bp / 10000.0
     daily_ret = pd.Series(0.0, index=dates, dtype=float)
     pos: set[str] | None = None
     rebal_cnt = 0
     turnover_sum = 0.0
     for i, dt in enumerate(dates):
-        is_rebal = (i % rebalance_days == 0)
+        is_rebal = i % rebalance_days == 0
         if is_rebal:
             fv = composite.loc[dt].dropna()
             rv = returns.loc[dt]
@@ -109,7 +132,9 @@ def topk_backtest(
                 continue
             new_pos = set(fv[common].nlargest(top_k).index)
             if pos is not None:
-                turnover_sum += len(new_pos.symmetric_difference(pos)) / 2 / max(top_k, 1)
+                turnover_sum += (
+                    len(new_pos.symmetric_difference(pos)) / 2 / max(top_k, 1)
+                )
             pos = new_pos
             rebal_cnt += 1
         if pos is None or len(pos) == 0:
@@ -128,7 +153,14 @@ def topk_backtest(
     ret = daily_ret.dropna()
     n = len(ret)
     if n < min_days:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": n, "win_rate": 0.0, "avg_turnover": 0.0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "n_days": n,
+            "win_rate": 0.0,
+            "avg_turnover": 0.0,
+        }
     ann = float(np.exp(np.log1p(ret).sum() * 252 / n) - 1)
     std = float(ret.std())
     sharpe = float(ret.mean() / std * np.sqrt(252)) if std > 1e-10 else 0.0
@@ -137,7 +169,14 @@ def topk_backtest(
     mdd = float(np.min((cum - peak) / peak))
     win = float((ret > 0).mean())
     avg_turn = float(turnover_sum / max(rebal_cnt - 1, 1)) if rebal_cnt > 1 else 0.0
-    return {"ann_ret": ann, "sharpe": sharpe, "mdd": mdd, "n_days": n, "win_rate": win, "avg_turnover": avg_turn}
+    return {
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "n_days": n,
+        "win_rate": win,
+        "avg_turnover": avg_turn,
+    }
 
 
 def market_benchmark(returns: pd.DataFrame, cost_bp: int = 0) -> dict:
@@ -167,9 +206,13 @@ def evaluate_ic(composite: pd.DataFrame, fwd_ret: pd.DataFrame) -> dict:
     r = fwd_ret.loc[common_d, common_c]
     ic = ev.ic(f, r, min_stocks=MIN_STOCKS)
     s = ev.ic_summary(ic)
-    return {"ic_mean": s.get("mean_ic", 0.0), "ir": s.get("ir", 0.0),
-            "t_stat": s.get("t_stat", 0.0), "p_value": s.get("p_value", 1.0),
-            "ic_pos": s.get("pos_pct", 0.0)}
+    return {
+        "ic_mean": s.get("mean_ic", 0.0),
+        "ir": s.get("ir", 0.0),
+        "t_stat": s.get("t_stat", 0.0),
+        "p_value": s.get("p_value", 1.0),
+        "ic_pos": s.get("pos_pct", 0.0),
+    }
 
 
 def position_turnover(prev_pos, new_pos) -> float:
@@ -188,20 +231,24 @@ def position_turnover(prev_pos, new_pos) -> float:
     return n_changed / max(len(new_pos), 1)
 
 
-def write_report(results: dict[str, dict], out_dir: Path, title: str, note: str = "") -> None:
+def write_report(
+    results: dict[str, dict], out_dir: Path, title: str, note: str = ""
+) -> None:
     rows = []
     for name, r in results.items():
-        rows.append({
-            "Strategy": name,
-            "AnnRet": f"{r.get('ann_ret', 0):.2%}",
-            "Sharpe": f"{r.get('sharpe', 0):.3f}",
-            "MDD": f"{r.get('mdd', 0):.2%}",
-            "WinRate": f"{r.get('win_rate', 0):.1%}",
-            "N_days": r.get("n_days", 0),
-            "Turnover": f"{r.get('avg_turnover', 0):.1%}",
-            "IC1d": f"{r.get('ic_mean', 0):.4f}",
-            "IR1d": f"{r.get('ir', 0):.2f}",
-        })
+        rows.append(
+            {
+                "Strategy": name,
+                "AnnRet": f"{r.get('ann_ret', 0):.2%}",
+                "Sharpe": f"{r.get('sharpe', 0):.3f}",
+                "MDD": f"{r.get('mdd', 0):.2%}",
+                "WinRate": f"{r.get('win_rate', 0):.1%}",
+                "N_days": r.get("n_days", 0),
+                "Turnover": f"{r.get('avg_turnover', 0):.1%}",
+                "IC1d": f"{r.get('ic_mean', 0):.4f}",
+                "IR1d": f"{r.get('ir', 0):.2f}",
+            }
+        )
     rows.sort(key=lambda x: float(x["Sharpe"]), reverse=True)
     md_lines = [
         f"# {title}\n\n",
@@ -215,14 +262,18 @@ def write_report(results: dict[str, dict], out_dir: Path, title: str, note: str 
         mdd = float(r["MDD"].strip("%"))
         calmar = ann / abs(mdd) if abs(mdd) > 1e-6 else 0.0
         md_lines.append(
-            f"| {i+1} | {r['Strategy']} | {r['AnnRet']} | {r['Sharpe']} | {r['MDD']} | "
+            f"| {i + 1} | {r['Strategy']} | {r['AnnRet']} | {r['Sharpe']} | {r['MDD']} | "
             f"{r['WinRate']} | {r['Turnover']} | {r['IC1d']} | {r['IR1d']} |\n"
         )
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "report.md").write_text("".join(md_lines), encoding="utf-8")
     print(f"  Report: {out_dir / 'report.md'}", flush=True)
     (out_dir / "result.json").write_text(
-        json.dumps({k: {kk: vv for kk, vv in v.items()} for k, v in results.items()},
-                   ensure_ascii=False, indent=2, default=str),
+        json.dumps(
+            {k: {kk: vv for kk, vv in v.items()} for k, v in results.items()},
+            ensure_ascii=False,
+            indent=2,
+            default=str,
+        ),
         encoding="utf-8",
     )

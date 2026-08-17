@@ -35,7 +35,9 @@ class _FakeCache:
             name: pd.DataFrame(base + offset, index=self.dates, columns=self.symbols)
             for name, offset in (("pb_ratio", 1.0), ("pe_ratio", 2.0))
         }
-        self.close = pd.DataFrame(100.0 + base / 100, index=self.dates, columns=self.symbols)
+        self.close = pd.DataFrame(
+            100.0 + base / 100, index=self.dates, columns=self.symbols
+        )
 
     def get_many(self, names, start, end, **kwargs):
         return {name: self.panels[name] for name in names if name in self.panels}
@@ -104,13 +106,22 @@ class TestMLDataLoader:
 
         loader = MLDataLoader(_FakeCache())
         _, labels_rank = loader.load_features_and_labels(
-            KNOWN_FACTORS, SHORT_START, SHORT_END, label_method="rank",
+            KNOWN_FACTORS,
+            SHORT_START,
+            SHORT_END,
+            label_method="rank",
         )
         _, labels_raw = loader.load_features_and_labels(
-            KNOWN_FACTORS, SHORT_START, SHORT_END, label_method="raw",
+            KNOWN_FACTORS,
+            SHORT_START,
+            SHORT_END,
+            label_method="raw",
         )
         _, labels_zscore = loader.load_features_and_labels(
-            KNOWN_FACTORS, SHORT_START, SHORT_END, label_method="zscore",
+            KNOWN_FACTORS,
+            SHORT_START,
+            SHORT_END,
+            label_method="zscore",
         )
         if any(lbl.empty for lbl in [labels_rank, labels_raw, labels_zscore]):
             pytest.skip("some labels empty — ML data not available")
@@ -135,7 +146,7 @@ class TestMLDataLoader:
         from analysis_v2.ml import MLDataLoader
 
         loader = MLDataLoader(_FakeCache())
-        features, labels = loader.load_features_and_labels(
+        features, _labels = loader.load_features_and_labels(
             ["nonexistent_factor_xyz"],
             SHORT_START,
             SHORT_END,
@@ -148,7 +159,10 @@ class TestMLDataLoader:
         loader = MLDataLoader(_FakeCache())
         with pytest.raises(ValueError, match="Unknown label_method"):
             _, _ = loader.load_features_and_labels(
-                KNOWN_FACTORS, SHORT_START, SHORT_END, label_method="invalid",
+                KNOWN_FACTORS,
+                SHORT_START,
+                SHORT_END,
+                label_method="invalid",
             )
 
 
@@ -194,8 +208,12 @@ class TestModelRegistry:
 
         with tempfile.TemporaryDirectory() as tmp:
             reg = ModelRegistry(tmp)
-            reg.save_model("m2", {"v": 1}, "2026-01-01", ["a"], metrics={"val_sharpe": 0.5})
-            reg.save_model("m2", {"v": 2}, "2026-06-01", ["a"], metrics={"val_sharpe": 1.5})
+            reg.save_model(
+                "m2", {"v": 1}, "2026-01-01", ["a"], metrics={"val_sharpe": 0.5}
+            )
+            reg.save_model(
+                "m2", {"v": 2}, "2026-06-01", ["a"], metrics={"val_sharpe": 1.5}
+            )
             best = reg.get_best_version("m2", metric="val_sharpe")
             assert best.metrics["val_sharpe"] == 1.5
 
@@ -221,8 +239,14 @@ class TestModelRegistry:
 
         with tempfile.TemporaryDirectory() as tmp:
             reg = ModelRegistry(tmp)
-            reg.save_model("test_meta", [1, 2, 3], "2026-06-28", ["x", "y"],
-                           hyperparams={"a": 1}, metrics={"acc": 0.9})
+            reg.save_model(
+                "test_meta",
+                [1, 2, 3],
+                "2026-06-28",
+                ["x", "y"],
+                hyperparams={"a": 1},
+                metrics={"acc": 0.9},
+            )
             base = Path(tmp) / "test_meta"
             version_dir = sorted(base.iterdir())[-1]
             meta_path = version_dir / "meta.json"

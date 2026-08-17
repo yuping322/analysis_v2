@@ -4,6 +4,7 @@
 价格会向面值（100元）+ 剩余利息收敛。
 策略：到期前 30 日买入，持有到期。
 """
+
 from __future__ import annotations
 
 import sys
@@ -14,7 +15,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -29,7 +32,9 @@ def analyze_maturity_convergence(
 ) -> dict:
     """分析临近到期日的债券收益分布。"""
     universe = universe.copy()
-    universe["maturity_date"] = pd.to_datetime(universe.get("maturity_date"), errors="coerce")
+    universe["maturity_date"] = pd.to_datetime(
+        universe.get("maturity_date"), errors="coerce"
+    )
     universe = universe[universe["maturity_date"].notna()]
 
     if universe.empty:
@@ -62,14 +67,16 @@ def analyze_maturity_convergence(
         end_close = window_data["close"].iloc[-1]
         days_held = (window_data.index[-1] - window_data.index[0]).days
 
-        records.append({
-            "ts_code": ts_code,
-            "maturity_date": maturity_ts.strftime("%Y-%m-%d"),
-            "start_price": float(start_close),
-            "end_price": float(end_close),
-            "ret": float(end_close / start_close - 1),
-            "days_held": int(days_held),
-        })
+        records.append(
+            {
+                "ts_code": ts_code,
+                "maturity_date": maturity_ts.strftime("%Y-%m-%d"),
+                "start_price": float(start_close),
+                "end_price": float(end_close),
+                "ret": float(end_close / start_close - 1),
+                "days_held": int(days_held),
+            }
+        )
 
     if not records:
         return {"error": "无足够临到期样本"}

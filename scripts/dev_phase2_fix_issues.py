@@ -3,6 +3,7 @@ Phase 1 因子修复版:
 - 修复 dividend 和 analyst 的 symbol 匹配
 - 修复 1D Series evaluation
 """
+
 import os
 import pathlib
 import sys
@@ -28,7 +29,13 @@ t0 = time.time()
 
 # ═══════ 1. Load data ═══════
 print("\n[1/6] 加载行情数据...")
-dates = sorted([d.split("=")[1] for d in os.listdir(f"{CACHE}/stock_daily") if d.startswith("date=")])
+dates = sorted(
+    [
+        d.split("=")[1]
+        for d in os.listdir(f"{CACHE}/stock_daily")
+        if d.startswith("date=")
+    ]
+)
 dates = [d for d in dates if "2025-09-01" <= d <= "2026-06-26"]
 
 all_dfs = []
@@ -38,7 +45,8 @@ for dt in dates:
         df = df.drop_duplicates(subset=["symbol"])
         df["date"] = pd.to_datetime(dt)
         all_dfs.append(df)
-    except: continue
+    except:
+        continue
 
 full = pd.concat(all_dfs, ignore_index=True)
 full["symbol"] = full["symbol"].str.upper().str.strip()
@@ -49,11 +57,23 @@ sym_base = {s: s.split(".")[0] for s in all_symbols}
 base_to_sym = {v: k for k, v in sym_base.items()}
 print(f"  总股票: {len(all_symbols)}")
 
-c = full.pivot_table(index="date", columns="symbol", values="close").sort_index().astype(np.float64)
+c = (
+    full.pivot_table(index="date", columns="symbol", values="close")
+    .sort_index()
+    .astype(np.float64)
+)
 c = c.dropna(axis=1, thresh=60)
-v = full.pivot_table(index="date", columns="symbol", values="volume").sort_index().astype(np.float64)
+v = (
+    full.pivot_table(index="date", columns="symbol", values="volume")
+    .sort_index()
+    .astype(np.float64)
+)
 v = v[c.columns.intersection(v.columns)]
-a = full.pivot_table(index="date", columns="symbol", values="amount").sort_index().astype(np.float64)
+a = (
+    full.pivot_table(index="date", columns="symbol", values="amount")
+    .sort_index()
+    .astype(np.float64)
+)
 a = a[c.columns.intersection(a.columns)]
 rets = c.pct_change()
 log_ret = np.log(c / c.shift(1))
@@ -62,22 +82,31 @@ print(f"  {n_stocks} stocks x {len(c)} 天")
 
 # Valuation
 val_dir = f"{CACHE}/stock_valuation"
-val_dates = sorted([d.split("=")[1] for d in os.listdir(val_dir) if d.startswith("date=")])
+val_dates = sorted(
+    [d.split("=")[1] for d in os.listdir(val_dir) if d.startswith("date=")]
+)
 latest_full = None
 for d in reversed(val_dates):
     try:
         df = pd.read_parquet(f"{val_dir}/date={d}")
-        if len(df) > 1000: latest_full = d; break
-    except: continue
+        if len(df) > 1000:
+            latest_full = d
+            break
+    except:
+        continue
 print(f"  估值日期: {latest_full}")
 val_df = pd.read_parquet(f"{val_dir}/date={latest_full}")
 val_df["symbol"] = val_df["symbol"].str.upper().str.strip()
-val_map = val_df.set_index("symbol")[["market_cap", "pe_ratio", "pb_ratio"]].to_dict("index")
+val_map = val_df.set_index("symbol")[["market_cap", "pe_ratio", "pb_ratio"]].to_dict(
+    "index"
+)
 
 # ═══════ 2. BlockTrade ═══════
 print("\n[2/6] BlockTrade 因子...")
 bt_dir = f"{CACHE}/block_trade"
-bt_dates = sorted([d.split("=")[1] for d in os.listdir(bt_dir) if d.startswith("date=")])
+bt_dates = sorted(
+    [d.split("=")[1] for d in os.listdir(bt_dir) if d.startswith("date=")]
+)
 bt_dates = [d for d in bt_dates if d >= "2025-09-01"]
 
 all_bt = []
@@ -86,27 +115,48 @@ for dt in bt_dates:
         df = pd.read_parquet(f"{bt_dir}/date={dt}")
         df["date"] = pd.to_datetime(dt)
         all_bt.append(df)
-    except: continue
+    except:
+        continue
 bt_full = pd.concat(all_bt, ignore_index=True) if all_bt else pd.DataFrame()
 bt_full["symbol"] = bt_full["symbol"].str.upper().str.strip()
 
-bt_full["premium_rate"] = pd.to_numeric(bt_full.get("premium_rate", pd.Series([0]*len(bt_full))), errors="coerce")
-bt_full["amount_to_float_ratio"] = pd.to_numeric(bt_full.get("amount_to_float_ratio", pd.Series([0]*len(bt_full))), errors="coerce")
-bt_full["volume"] = pd.to_numeric(bt_full.get("volume", pd.Series([0]*len(bt_full))), errors="coerce")
-bt_full["amount"] = pd.to_numeric(bt_full.get("amount", pd.Series([0]*len(bt_full))), errors="coerce")
+bt_full["premium_rate"] = pd.to_numeric(
+    bt_full.get("premium_rate", pd.Series([0] * len(bt_full))), errors="coerce"
+)
+bt_full["amount_to_float_ratio"] = pd.to_numeric(
+    bt_full.get("amount_to_float_ratio", pd.Series([0] * len(bt_full))), errors="coerce"
+)
+bt_full["volume"] = pd.to_numeric(
+    bt_full.get("volume", pd.Series([0] * len(bt_full))), errors="coerce"
+)
+bt_full["amount"] = pd.to_numeric(
+    bt_full.get("amount", pd.Series([0] * len(bt_full))), errors="coerce"
+)
 
-bt_daily = bt_full.groupby(["date", "symbol"]).agg(
-    bt_trade_count=("rank", "count"),
-    bt_total_amount=("amount", "sum"),
-    bt_total_volume=("volume", "sum"),
-    bt_avg_premium=("premium_rate", "mean"),
-    bt_min_premium=("premium_rate", "min"),
-    bt_amount_ratio=("amount_to_float_ratio", "mean"),
-).reset_index()
+bt_daily = (
+    bt_full.groupby(["date", "symbol"])
+    .agg(
+        bt_trade_count=("rank", "count"),
+        bt_total_amount=("amount", "sum"),
+        bt_total_volume=("volume", "sum"),
+        bt_avg_premium=("premium_rate", "mean"),
+        bt_min_premium=("premium_rate", "min"),
+        bt_amount_ratio=("amount_to_float_ratio", "mean"),
+    )
+    .reset_index()
+)
 
 new_panels = {}
-for col in ["bt_trade_count", "bt_total_amount", "bt_avg_premium", "bt_min_premium", "bt_amount_ratio"]:
-    p = bt_daily.pivot_table(index="date", columns="symbol", values=col, aggfunc="first").sort_index()
+for col in [
+    "bt_trade_count",
+    "bt_total_amount",
+    "bt_avg_premium",
+    "bt_min_premium",
+    "bt_amount_ratio",
+]:
+    p = bt_daily.pivot_table(
+        index="date", columns="symbol", values=col, aggfunc="first"
+    ).sort_index()
     p = p.reindex(c.index).fillna(0)
     common = p.columns.intersection(c.columns)
     new_panels[f"block_{col[3:]}"] = p.reindex(c.index, columns=common, fill_value=0)
@@ -117,7 +167,9 @@ if "bt_avg_premium" in bt_daily.columns and "bt_total_amount" in bt_daily.column
     amount = new_panels["block_total_amount"]
     signal = premium.copy()
     signal[:] = 0
-    median_amt = amount.values[amount.values > 0].mean() if (amount.values > 0).any() else 0
+    median_amt = (
+        amount.values[amount.values > 0].mean() if (amount.values > 0).any() else 0
+    )
     signal[(premium < 0) & (amount > 0)] = 1
     signal[(premium < -0.03) & (amount > amount.quantile(0.75))] = 2
     new_panels["block_signal"] = signal
@@ -126,7 +178,9 @@ if "bt_avg_premium" in bt_daily.columns and "bt_total_amount" in bt_daily.column
 # ═══════ 3. DragonTiger ═══════
 print("\n[3/6] DragonTiger 因子...")
 dt_dir = f"{CACHE}/dragon_tiger"
-dt_dates = sorted([d.split("=")[1] for d in os.listdir(dt_dir) if d.startswith("date=")])
+dt_dates = sorted(
+    [d.split("=")[1] for d in os.listdir(dt_dir) if d.startswith("date=")]
+)
 dt_dates = [d for d in dt_dates if d >= "2025-09-01"]
 
 all_dt = []
@@ -135,24 +189,36 @@ for d in dt_dates:
         df = pd.read_parquet(f"{dt_dir}/date={d}")
         df["date"] = pd.to_datetime(d)
         all_dt.append(df)
-    except: continue
+    except:
+        continue
 dt_full = pd.concat(all_dt, ignore_index=True) if all_dt else pd.DataFrame()
 dt_full["symbol"] = dt_full["symbol"].str.upper().str.strip()
 
 for col in ["buy_amount", "sell_amount", "net_amount"]:
     dt_full[col] = pd.to_numeric(dt_full[col], errors="coerce")
 
-dt_daily = dt_full.groupby(["date", "symbol"]).agg(
-    dt_net_amount=("net_amount", "sum"),
-    dt_buy_amount=("buy_amount", "sum"),
-    dt_sell_amount=("sell_amount", "sum"),
-    dt_count=("rank", "count"),
-).reset_index()
-dt_daily["dt_buy_sell_ratio"] = (dt_daily["dt_buy_amount"] / dt_daily["dt_sell_amount"].replace(0, np.nan)).replace([np.inf, -np.inf], np.nan)
-dt_daily["dt_net_amount_ratio"] = (dt_daily["dt_net_amount"] / (dt_daily["dt_buy_amount"] + dt_daily["dt_sell_amount"]).replace(0, np.nan)).replace([np.inf, -np.inf], np.nan)
+dt_daily = (
+    dt_full.groupby(["date", "symbol"])
+    .agg(
+        dt_net_amount=("net_amount", "sum"),
+        dt_buy_amount=("buy_amount", "sum"),
+        dt_sell_amount=("sell_amount", "sum"),
+        dt_count=("rank", "count"),
+    )
+    .reset_index()
+)
+dt_daily["dt_buy_sell_ratio"] = (
+    dt_daily["dt_buy_amount"] / dt_daily["dt_sell_amount"].replace(0, np.nan)
+).replace([np.inf, -np.inf], np.nan)
+dt_daily["dt_net_amount_ratio"] = (
+    dt_daily["dt_net_amount"]
+    / (dt_daily["dt_buy_amount"] + dt_daily["dt_sell_amount"]).replace(0, np.nan)
+).replace([np.inf, -np.inf], np.nan)
 
 for col in ["dt_net_amount", "dt_buy_sell_ratio", "dt_net_amount_ratio", "dt_count"]:
-    p = dt_daily.pivot_table(index="date", columns="symbol", values=col, aggfunc="first").sort_index()
+    p = dt_daily.pivot_table(
+        index="date", columns="symbol", values=col, aggfunc="first"
+    ).sort_index()
     p = p.reindex(c.index).fillna(0)
     common = p.columns.intersection(c.columns)
     new_panels[f"{col}"] = p.reindex(c.index, columns=common, fill_value=0)
@@ -175,8 +241,16 @@ try:
     dh = ak.stock_history_dividend()
     dh["代码"] = dh["代码"].astype(str).str.upper().str.strip()
     dh = dh.drop_duplicates(subset=["代码"])
-    div_cum = {row["代码"]: row["累计股息"] for _, row in dh.iterrows() if pd.notna(row.get("累计股息"))}
-    div_cnt = {row["代码"]: row["分红次数"] for _, row in dh.iterrows() if pd.notna(row.get("分红次数"))}
+    div_cum = {
+        row["代码"]: row["累计股息"]
+        for _, row in dh.iterrows()
+        if pd.notna(row.get("累计股息"))
+    }
+    div_cnt = {
+        row["代码"]: row["分红次数"]
+        for _, row in dh.iterrows()
+        if pd.notna(row.get("分红次数"))
+    }
 
     cum_div = pd.Series(index=all_symbols, dtype=np.float64)
     div_cnt_s = pd.Series(index=all_symbols, dtype=np.float64)
@@ -242,6 +316,7 @@ try:
 except Exception as e:
     print(f"  ⚠️ Error: {e}")
     import traceback
+
     traceback.print_exc()
 
 # ═══════ 5. Composite Defense Score ═══════
@@ -258,8 +333,10 @@ for s in c.columns:
     value_series[s] = 1.0 / pb if pd.notna(pb) and pb > 0 else np.nan
 value_score = pd.Series(value_series).dropna()
 
+
 def zscore_df(s):
     return (s - s.mean()) / s.std() if pd.notna(s.std()) and s.std() > 1e-10 else s * 0
+
 
 composite = (zscore_df(profitability) + zscore_df(value_score) + zscore_df(low_vol)) / 3
 new_panels["defense_composite"] = composite.dropna()
@@ -278,9 +355,9 @@ for name, panel in new_panels.items():
         fr = fwd_rets[period]
 
         # Handle both 2D (panel) and 1D (cross-section) factors
-        if hasattr(panel, 'columns'):  # 2D panel (date x symbol)
+        if hasattr(panel, "columns"):  # 2D panel (date x symbol)
             fp = panel
-        elif hasattr(panel, 'index'):  # 1D Series (cross-section)
+        elif hasattr(panel, "index"):  # 1D Series (cross-section)
             # Convert to single-row panel (one date)
             fp = panel.to_frame().T
             fp.index = [c.index[-1]]
@@ -297,7 +374,9 @@ for name, panel in new_panels.items():
             continue
 
         try:
-            ic_s = cross_sectional_ic(fp.loc[common_d], fr.loc[common_d], method="rank", min_stocks=30)
+            ic_s = cross_sectional_ic(
+                fp.loc[common_d], fr.loc[common_d], method="rank", min_stocks=30
+            )
         except:
             continue
         ic_s = ic_s.dropna()
@@ -305,34 +384,41 @@ for name, panel in new_panels.items():
             continue
 
         s = ic_summary(ic_s)
-        results.append({
-            "factor": name,
-            "period": period,
-            "ic_mean": s["ic_mean"],
-            "ic_std": s["ic_std"],
-            "ic_ir": s["ic_ir"],
-            "ic_pos_ratio": s["ic_positive_ratio"],
-            "n_dates": s["n_dates"],
-            "n_stocks": fp.shape[1],
-        })
+        results.append(
+            {
+                "factor": name,
+                "period": period,
+                "ic_mean": s["ic_mean"],
+                "ic_std": s["ic_std"],
+                "ic_ir": s["ic_ir"],
+                "ic_pos_ratio": s["ic_positive_ratio"],
+                "n_dates": s["n_dates"],
+                "n_stocks": fp.shape[1],
+            }
+        )
 
 results_df = pd.DataFrame(results)
 if len(results_df) > 0:
     results_df = results_df.sort_values(["factor", "period"]).reset_index(drop=True)
 
 for period in [1, 5, 10, 20]:
-    sub = results_df[results_df["period"] == period].sort_values("ic_ir", ascending=False)
-    if len(sub) == 0: continue
+    sub = results_df[results_df["period"] == period].sort_values(
+        "ic_ir", ascending=False
+    )
+    if len(sub) == 0:
+        continue
     print(f"\n  ▸ 持有期 {period}日 ({len(sub)} 因子)")
     print(f"    {'Factor':<30} {'IC':>7} {'IR':>7} {'PosR':>6} {'N':>5}")
-    print(f"    {'-'*30} {'-'*7} {'-'*7} {'-'*6} {'-'*5}")
+    print(f"    {'-' * 30} {'-' * 7} {'-' * 7} {'-' * 6} {'-' * 5}")
     for _, r in sub.iterrows():
-        print(f"    {r['factor']:<30} {r['ic_mean']:>7.4f} {r['ic_ir']:>7.4f} {r['ic_pos_ratio']:>6.3f} {r['n_dates']:>5}")
+        print(
+            f"    {r['factor']:<30} {r['ic_mean']:>7.4f} {r['ic_ir']:>7.4f} {r['ic_pos_ratio']:>6.3f} {r['n_dates']:>5}"
+        )
 
 # Save
 results_path = OUTPUT_DIR / "phase1_factors_v2_eval.csv"
 results_df.to_csv(results_path, index=False)
 print(f"\n  结果保存: {results_path}")
-print(f"  总耗时: {time.time()-t0:.1f}s")
+print(f"  总耗时: {time.time() - t0:.1f}s")
 print(f"  因子总数: {len(new_panels)}")
 print(f"  评估组合数: {len(results_df)}")

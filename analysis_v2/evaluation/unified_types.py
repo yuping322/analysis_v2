@@ -55,7 +55,7 @@ class FactorSpec:
     direction: int = 1
     horizon: int = 1
     start: str | None = None  # 数据起始日期，None 时默认近 3 个月
-    end: str | None = None    # 数据结束日期，None 时默认昨天
+    end: str | None = None  # 数据结束日期，None 时默认昨天
     meta: dict[str, Any] = field(default_factory=dict)
 
     def resolve(self) -> Any:
@@ -91,14 +91,20 @@ class FactorSpec:
             # 未注册 → 作为表达式求值
             cache = FactorCache()
             from analysis_v2.factors.expression.evaluator import evaluate_expression
+
             ohlcv = cache.load_market_panel(_start, _end)
             if not ohlcv:
-                raise ValueError(
+                msg_0 = (
                     "FactorCache.load_market_panel() returned empty data. "
                     "This usually means cache is not available. "
                     "Run `analysis-v2 data sync daily` to populate."
                 )
-            df = ohlcv["close"].copy()  # placeholder; expression engine reads from multi-col df
+                raise ValueError(
+                    msg_0
+                )
+            df = ohlcv[
+                "close"
+            ].copy()  # placeholder; expression engine reads from multi-col df
             # Build a flat (long) frame compatible with the expression evaluator
             df = df.stack().reset_index()
             df.columns = ["trade_date", "stock_code", "close"]
@@ -124,11 +130,19 @@ class FactorSpec:
                 if target in df.columns and alias not in df.columns:
                     df[alias] = df[target]
             # Compute market_cap if missing: close * outstanding shares
-            if "market_cap" not in df.columns and "close" in df.columns and "outstanding_share" in df.columns:
+            if (
+                "market_cap" not in df.columns
+                and "close" in df.columns
+                and "outstanding_share" in df.columns
+            ):
                 df["market_cap"] = df["close"] * df["outstanding_share"]
             result = evaluate_expression(self.expression, df)
             # Convert Series (flat index) to DataFrame panel (date * symbol)
-            if isinstance(result, pd.Series) and "trade_date" in df.columns and "stock_code" in df.columns:
+            if (
+                isinstance(result, pd.Series)
+                and "trade_date" in df.columns
+                and "stock_code" in df.columns
+            ):
                 result = result.copy()
                 result.index = pd.MultiIndex.from_arrays(
                     [df["trade_date"], df["stock_code"]], names=["date", "symbol"]
@@ -173,6 +187,7 @@ class GateResult:
     payload 承载 Gate 内部产出的原始领域对象（QualityGateResult / OOSCertificate 等），
     供 UnifiedEvaluator 在证书回填阶段读取，取代此前 ctx.cache 的魔法字符串键。
     """
+
     gate_name: str
     passed: bool
     score: float = 0.0
@@ -191,8 +206,9 @@ class GateResult:
 @dataclass
 class GateContext:
     """Gate 运行时上下文，由 UnifiedEvaluator 构建并传入每个 Gate。"""
+
     factor_panel: Any  # pd.DataFrame
-    close_data: Any   # pd.DataFrame
+    close_data: Any  # pd.DataFrame
     returns_panel: dict[int, Any]  # {period: pd.DataFrame}
     universe: str
     factor_name: str = ""
@@ -208,23 +224,24 @@ class GateContext:
 @dataclass
 class FactorCertificate:
     """因子评估统一输出证书。"""
+
     factor_name: str
     spec: FactorSpec
 
     # 状态（与 protocol/v1.yaml 的 certificate.levels 一致）
-    status: str = "PENDING"       # PASS / WEAK / FAIL
-    grade: str = ""               # A+ / A / A- / ... / D
+    status: str = "PENDING"  # PASS / WEAK / FAIL
+    grade: str = ""  # A+ / A / A- / ... / D
     score: float = 0.0
 
     # 账本回执（record=True 时由 UnifiedEvaluator.evaluate 写入）
     ledger_hash: str | None = None
 
     # 核心 IC / 分组分析（来自 QualityGate）
-    quality_gate_result: Any = None   # QualityGateResult
-    score_result: Any = None          # FactorScore
+    quality_gate_result: Any = None  # QualityGateResult
+    score_result: Any = None  # FactorScore
 
     # OOS 证书
-    oos_certificate: Any = None       # OOSCertificate
+    oos_certificate: Any = None  # OOSCertificate
 
     # 各 Gate 结果
     gates: dict[str, GateResult] = field(default_factory=dict)
@@ -235,7 +252,7 @@ class FactorCertificate:
     anti_overfit_result: Any = None
 
     # 回测
-    backtest_result: Any = None       # UnifiedBacktestResult
+    backtest_result: Any = None  # UnifiedBacktestResult
 
     # 报告
     report_path: str | None = None
@@ -285,6 +302,8 @@ class FactorCertificate:
                 detail = f" - {g.warnings[0][:80]}"
             lines.append(f"  {icon} {name}{detail}")
         return "\n".join(lines)
+
+
 # ═══════════════════════════════════════════════════════════════
 # 配置
 # ═══════════════════════════════════════════════════════════════
@@ -305,6 +324,7 @@ _FDR_METHOD_MAP = {
 
 class UnifiedConfig(BaseModel):
     """UnifiedEvaluator 运行时配置。"""
+
     periods: tuple[int, ...] = (1, 5, 10, 20)
     do_backtest: bool = True
     report_dir: str | None = None
@@ -364,7 +384,7 @@ class UnifiedConfig(BaseModel):
         merged = {**gate_configs, **overrides.pop("gate_configs", {})}
         return cls(gate_configs=merged, protocol_version=version, **overrides)
 
-    @model_validator(mode='after')
+    @model_validator(mode="after")
     def _sync_periods(self) -> UnifiedConfig:
         """同步 periods 与 quality_gate.ic.return_horizons。
 
@@ -372,8 +392,8 @@ class UnifiedConfig(BaseModel):
         - 若调用方显式传了 quality_gate，以 quality_gate 为唯一真相源，覆盖 periods。
         - 两条路径都传时，quality_gate 优先。
         """
-        had_explicit_periods = 'periods' in self.model_fields_set
-        had_explicit_qg = 'quality_gate' in self.model_fields_set
+        had_explicit_periods = "periods" in self.model_fields_set
+        had_explicit_qg = "quality_gate" in self.model_fields_set
 
         if had_explicit_periods and not had_explicit_qg:
             # 通过 periods 设置：同步到 quality_gate

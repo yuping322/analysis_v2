@@ -41,14 +41,18 @@ OUT = Path("data_cache/temp/backtest/validate_b18_voltarget")
 OUT.mkdir(parents=True, exist_ok=True)
 
 
-def topk_backtest(composite: pd.DataFrame, close: pd.DataFrame, top_k: int, rebalance: int) -> pd.Series:
+def topk_backtest(
+    composite: pd.DataFrame, close: pd.DataFrame, top_k: int, rebalance: int
+) -> pd.Series:
     dates = sorted(composite.index.intersection(close.index))
     daily_rets = pd.Series(index=dates, dtype=float)
     position: set | None = None
     for i, dt in enumerate(dates):
         if i % rebalance == 0 or position is None:
             fv = composite.loc[dt].dropna()
-            rv = close.pct_change().loc[dt] if dt != dates[0] else pd.Series(dtype=float)
+            rv = (
+                close.pct_change().loc[dt] if dt != dates[0] else pd.Series(dtype=float)
+            )
             common = fv.index.intersection(rv.index) if not rv.empty else fv.index
             if len(common) < top_k:
                 daily_rets[dt] = np.nan
@@ -63,7 +67,9 @@ def topk_backtest(composite: pd.DataFrame, close: pd.DataFrame, top_k: int, reba
     return daily_rets.dropna()
 
 
-def vol_target_multiplier(rets: pd.Series, target_vol: float, window: int = 60) -> pd.Series:
+def vol_target_multiplier(
+    rets: pd.Series, target_vol: float, window: int = 60
+) -> pd.Series:
     realized = rets.rolling(window).std() * np.sqrt(252)
     mult = target_vol / realized.replace(0, np.nan)
     mult *= np.sqrt(252 / window)
@@ -75,7 +81,9 @@ def metrics(rets: pd.Series) -> dict:
     if len(rets) < 20:
         return {"ann_ret": np.nan, "sharpe": np.nan, "mdd": np.nan, "n": 0}
     ann = float(np.exp(np.log(1 + rets).sum() * 252 / len(rets)) - 1)
-    sharpe = float(rets.mean() / rets.std() * np.sqrt(252)) if rets.std() > 1e-12 else 0.0
+    sharpe = (
+        float(rets.mean() / rets.std() * np.sqrt(252)) if rets.std() > 1e-12 else 0.0
+    )
     cum = np.cumprod(1 + rets.values)
     peak = np.maximum.accumulate(cum)
     mdd = float(np.min((cum - peak) / peak))
@@ -105,7 +113,9 @@ def main():
     raw = topk_backtest(composite, close, TOP_K, REBALANCE)
     base = metrics(raw)
     print("\n  Baseline P6 (no vol target):")
-    print(f"    AnnRet={base['ann_ret']:+.2%}  Sharpe={base['sharpe']:.3f}  MDD={base['mdd']:.2%}  n={base['n']}")
+    print(
+        f"    AnnRet={base['ann_ret']:+.2%}  Sharpe={base['sharpe']:.3f}  MDD={base['mdd']:.2%}  n={base['n']}"
+    )
 
     # ── 3-4. Apply vol targeting ──────────────────────────────────────────
     target_vols = [0.10, 0.15, 0.20, 0.25]
@@ -114,24 +124,30 @@ def main():
         mult = vol_target_multiplier(raw, tv)
         adj = raw * mult
         m = metrics(adj)
-        mdd_delta = (m["mdd"] - base["mdd"]) / abs(base["mdd"]) if base["mdd"] != 0 else 0.0
+        mdd_delta = (
+            (m["mdd"] - base["mdd"]) / abs(base["mdd"]) if base["mdd"] != 0 else 0.0
+        )
         sharpe_delta = m["sharpe"] - base["sharpe"]
-        rows.append({
-            "target_vol": tv,
-            "ann_ret": m["ann_ret"],
-            "sharpe": m["sharpe"],
-            "mdd": m["mdd"],
-            "mdd_delta%": mdd_delta,
-            "sharpe_delta": sharpe_delta,
-            "n": m["n"],
-            "mult_mean": float(mult.mean()),
-            "mult_std": float(mult.std()),
-        })
+        rows.append(
+            {
+                "target_vol": tv,
+                "ann_ret": m["ann_ret"],
+                "sharpe": m["sharpe"],
+                "mdd": m["mdd"],
+                "mdd_delta%": mdd_delta,
+                "sharpe_delta": sharpe_delta,
+                "n": m["n"],
+                "mult_mean": float(mult.mean()),
+                "mult_std": float(mult.std()),
+            }
+        )
 
     df = pd.DataFrame(rows)
-    print(f"\n  {'='*68}")
-    print(f"  {'target_vol':>11s} {'AnnRet':>8s} {'Sharpe':>8s} {'MDD':>8s} {'MDDΔ%':>8s} {'SPΔ':>7s} {'mult_mean':>9s}")
-    print(f"  {'-'*68}")
+    print(f"\n  {'=' * 68}")
+    print(
+        f"  {'target_vol':>11s} {'AnnRet':>8s} {'Sharpe':>8s} {'MDD':>8s} {'MDDΔ%':>8s} {'SPΔ':>7s} {'mult_mean':>9s}"
+    )
+    print(f"  {'-' * 68}")
     for _, r in df.iterrows():
         print(
             f"  {r['target_vol']:>9.0%}  "
@@ -148,23 +164,36 @@ def main():
     mdd_reduced = r15["mdd_delta%"] <= -0.10
     sharpe_kept = abs(r15["sharpe_delta"]) <= 0.10
 
-    print(f"\n  {'='*68}")
+    print(f"\n  {'=' * 68}")
     print("  ANSWER: target_vol=0.15")
     print(f"    MDD change: {r15['mdd_delta%']:+.2%}")
     print(f"    Sharpe change: {r15['sharpe_delta']:+.3f}")
     if mdd_reduced and sharpe_kept:
-        print(f"    ✅ YES — MDD reduced ≥10% ({r15['mdd_delta%']:+.2%}) while Sharpe kept ({r15['sharpe_delta']:+.3f})")
+        print(
+            f"    ✅ YES — MDD reduced ≥10% ({r15['mdd_delta%']:+.2%}) while Sharpe kept ({r15['sharpe_delta']:+.3f})"
+        )
     elif mdd_reduced:
-        print(f"    ⚠ MDD reduced ≥10% ({r15['mdd_delta%']:+.2%}) but Sharpe changed {r15['sharpe_delta']:+.3f}")
+        print(
+            f"    ⚠ MDD reduced ≥10% ({r15['mdd_delta%']:+.2%}) but Sharpe changed {r15['sharpe_delta']:+.3f}"
+        )
     elif sharpe_kept:
-        print(f"    ⚠ Sharpe kept ({r15['sharpe_delta']:+.3f}) but MDD only reduced {r15['mdd_delta%']:+.2%}")
+        print(
+            f"    ⚠ Sharpe kept ({r15['sharpe_delta']:+.3f}) but MDD only reduced {r15['mdd_delta%']:+.2%}"
+        )
     else:
-        print(f"    ❌ NO — MDD {r15['mdd_delta%']:+.2%}, Sharpe Δ {r15['sharpe_delta']:+.3f}")
+        print(
+            f"    ❌ NO — MDD {r15['mdd_delta%']:+.2%}, Sharpe Δ {r15['sharpe_delta']:+.3f}"
+        )
 
     # ── Save ──────────────────────────────────────────────────────────────
     df.to_csv(OUT / "result.csv", index=False)
     result = {
-        "baseline": {"ann_ret": base["ann_ret"], "sharpe": base["sharpe"], "mdd": base["mdd"], "n": base["n"]},
+        "baseline": {
+            "ann_ret": base["ann_ret"],
+            "sharpe": base["sharpe"],
+            "mdd": base["mdd"],
+            "n": base["n"],
+        },
         "sweep": rows,
         "answer": {
             "mdd_reduced_by_10pct": bool(mdd_reduced),
@@ -173,6 +202,7 @@ def main():
         },
     }
     import json
+
     (OUT / "result.json").write_text(json.dumps(result, indent=2, default=str))
 
     report = f"""# B1-8: Volatility Target Sizer Validation
@@ -185,7 +215,7 @@ def main():
 
 | AnnRet | Sharpe | MDD | n |
 |:---:|:---:|:---:|:---:|
-| {base['ann_ret']:+.2%} | {base['sharpe']:.3f} | {base['mdd']:.2%} | {base['n']} |
+| {base["ann_ret"]:+.2%} | {base["sharpe"]:.3f} | {base["mdd"]:.2%} | {base["n"]} |
 
 ## Vol Target Sweep
 
@@ -198,7 +228,7 @@ def main():
     report += f"""
 ## Answer
 
-**target_vol=0.15**: MDD {r15['mdd_delta%']:+.2%}, Sharpe Δ {r15['sharpe_delta']:+.3f}
+**target_vol=0.15**: MDD {r15["mdd_delta%"]:+.2%}, Sharpe Δ {r15["sharpe_delta"]:+.3f}
 """
     if mdd_reduced and sharpe_kept:
         report += "\n✅ YES — Vol target sizing (15%, 60d) reduces MDD ≥10% while preserving Sharpe."
@@ -210,8 +240,8 @@ def main():
         report += "\n❌ NO — Neither condition met."
 
     (OUT / "report.md").write_text(report)
-    print(f"\n  Report: {OUT/'report.md'}")
-    print(f"  CSV:    {OUT/'result.csv'}")
+    print(f"\n  Report: {OUT / 'report.md'}")
+    print(f"  CSV:    {OUT / 'result.csv'}")
 
 
 if __name__ == "__main__":

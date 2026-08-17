@@ -559,10 +559,7 @@ class HeadShouldersTopSignal(SignalBase):
             low = df["low"].values
             close = df["close"].values
 
-            peaks = [
-                (i, high[i])
-                for i in _strict_local_extrema(high, side="high")
-            ]
+            peaks = [(i, high[i]) for i in _strict_local_extrema(high, side="high")]
 
             if len(peaks) < 3:
                 return pd.DataFrame(
@@ -572,7 +569,9 @@ class HeadShouldersTopSignal(SignalBase):
             n = len(high)
             region_size = n // 3
             left_region = [(idx, val) for idx, val in peaks if idx < region_size]
-            center_region = [(idx, val) for idx, val in peaks if region_size <= idx < 2 * region_size]
+            center_region = [
+                (idx, val) for idx, val in peaks if region_size <= idx < 2 * region_size
+            ]
             right_region = [(idx, val) for idx, val in peaks if idx >= 2 * region_size]
 
             if not (left_region and center_region and right_region):
@@ -589,8 +588,8 @@ class HeadShouldersTopSignal(SignalBase):
                     columns=["date", "type", "direction", "strength", "metadata"]
                 )
 
-            low_lh = np.min(low[left_peak[0]:head_peak[0] + 1])
-            low_hr = np.min(low[head_peak[0]:right_peak[0] + 1])
+            low_lh = np.min(low[left_peak[0] : head_peak[0] + 1])
+            low_hr = np.min(low[head_peak[0] : right_peak[0] + 1])
             neckline = min(low_lh, low_hr)
 
             last_close = close[-1]
@@ -654,10 +653,7 @@ class HeadShouldersBottomSignal(SignalBase):
             low = df["low"].values
             close = df["close"].values
 
-            troughs = [
-                (i, low[i])
-                for i in _strict_local_extrema(low, side="low")
-            ]
+            troughs = [(i, low[i]) for i in _strict_local_extrema(low, side="low")]
 
             if len(troughs) < 3:
                 return pd.DataFrame(
@@ -667,8 +663,14 @@ class HeadShouldersBottomSignal(SignalBase):
             n = len(low)
             region_size = n // 3
             left_region = [(idx, val) for idx, val in troughs if idx < region_size]
-            center_region = [(idx, val) for idx, val in troughs if region_size <= idx < 2 * region_size]
-            right_region = [(idx, val) for idx, val in troughs if idx >= 2 * region_size]
+            center_region = [
+                (idx, val)
+                for idx, val in troughs
+                if region_size <= idx < 2 * region_size
+            ]
+            right_region = [
+                (idx, val) for idx, val in troughs if idx >= 2 * region_size
+            ]
 
             if not (left_region and center_region and right_region):
                 return pd.DataFrame(
@@ -679,13 +681,15 @@ class HeadShouldersBottomSignal(SignalBase):
             head_trough = min(center_region, key=lambda x: x[1])
             right_trough = min(right_region, key=lambda x: x[1])
 
-            if not (left_trough[1] > head_trough[1] and right_trough[1] > head_trough[1]):
+            if not (
+                left_trough[1] > head_trough[1] and right_trough[1] > head_trough[1]
+            ):
                 return pd.DataFrame(
                     columns=["date", "type", "direction", "strength", "metadata"]
                 )
 
-            high_lh = np.max(high[left_trough[0]:head_trough[0] + 1])
-            high_hr = np.max(high[head_trough[0]:right_trough[0] + 1])
+            high_lh = np.max(high[left_trough[0] : head_trough[0] + 1])
+            high_hr = np.max(high[head_trough[0] : right_trough[0] + 1])
             neckline = max(high_lh, high_hr)
 
             last_close = close[-1]
@@ -870,15 +874,19 @@ class IslandReversalSignal(SignalBase):
                     if g1_type == "up" and g2_type == "down":
                         direction = "sell"
                         metadata = {
-                            "gap1_type": "up", "gap1_pct": float(g1_pct),
-                            "gap2_type": "down", "gap2_pct": float(g2_pct),
+                            "gap1_type": "up",
+                            "gap1_pct": float(g1_pct),
+                            "gap2_type": "down",
+                            "gap2_pct": float(g2_pct),
                             "island_days": island_days,
                         }
                     elif g1_type == "down" and g2_type == "up":
                         direction = "buy"
                         metadata = {
-                            "gap1_type": "down", "gap1_pct": float(g1_pct),
-                            "gap2_type": "up", "gap2_pct": float(g2_pct),
+                            "gap1_type": "down",
+                            "gap1_pct": float(g1_pct),
+                            "gap2_type": "up",
+                            "gap2_pct": float(g2_pct),
                             "island_days": island_days,
                         }
                     else:

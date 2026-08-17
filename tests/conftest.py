@@ -1,4 +1,5 @@
 """共享 pytest fixtures。"""
+
 from __future__ import annotations
 
 import os
@@ -125,17 +126,19 @@ def make_synthetic_daily(
         for d in dates:
             ret = sym_rng.normal(sym_drift, sym_vol)
             price *= np.exp(ret)
-            rows.append({
-                "date": d,
-                "symbol": sym,
-                "open": price * (1 + sym_rng.normal(0, 0.005)),
-                "high": price * (1 + abs(sym_rng.normal(0, 0.01))),
-                "low": price * (1 - abs(sym_rng.normal(0, 0.01))),
-                "close": price,
-                "volume": sym_rng.integers(1_000_000, 50_000_000),
-                "amount": price * sym_rng.integers(1_000_000, 50_000_000),
-                "turnover_rate": abs(sym_rng.normal(0.02, 0.01)),
-            })
+            rows.append(
+                {
+                    "date": d,
+                    "symbol": sym,
+                    "open": price * (1 + sym_rng.normal(0, 0.005)),
+                    "high": price * (1 + abs(sym_rng.normal(0, 0.01))),
+                    "low": price * (1 - abs(sym_rng.normal(0, 0.01))),
+                    "close": price,
+                    "volume": sym_rng.integers(1_000_000, 50_000_000),
+                    "amount": price * sym_rng.integers(1_000_000, 50_000_000),
+                    "turnover_rate": abs(sym_rng.normal(0.02, 0.01)),
+                }
+            )
     df = pd.DataFrame(rows)
     df["date"] = pd.to_datetime(df["date"])
     return df
@@ -155,5 +158,3 @@ def synthetic_with_financial():
     df["roe_ttm"] = df["symbol"].map(roe_map).astype(float)
     df["gross_profit_margin"] = df["symbol"].map(gpm_map).astype(float)
     return df
-
-

@@ -108,6 +108,7 @@ def compile_weighted_composite(meta: StrategyMeta) -> Strategy:
         "use build_strategy() for strategy_class strategies"
     )
 
+
 def _apply_risk_wrappers(strategy: Strategy, meta: StrategyMeta) -> Strategy:
     """Apply deployment risk wrappers at the canonical generate() outlet."""
     wrapped: Strategy = strategy
@@ -151,7 +152,8 @@ def _apply_risk_wrappers(strategy: Strategy, meta: StrategyMeta) -> Strategy:
 
 def _instantiate_algorithm(meta: StrategyMeta) -> Strategy:
     if not meta.strategy_class:
-        raise CompileError("strategy_class is empty")
+        msg = "strategy_class is empty"
+        raise CompileError(msg)
     module_path, _, cls_name = meta.strategy_class.rpartition(".")
     if not module_path:
         raise CompileError(
@@ -182,9 +184,7 @@ def _instantiate_algorithm(meta: StrategyMeta) -> Strategy:
     if isinstance(instance, Strategy):
         return instance
     if isinstance(instance, BaseStrategy):
-        factor_name = (
-            meta.factors_needed[0] if len(meta.factors_needed) == 1 else None
-        )
+        factor_name = meta.factors_needed[0] if len(meta.factors_needed) == 1 else None
         return BaseStrategyAdapter(
             instance,
             name=meta.name,

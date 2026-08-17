@@ -28,7 +28,8 @@ class LabelSpec(BaseModel):
         value: tuple[float, float] | None,
     ) -> tuple[float, float] | None:
         if value is not None and not 0 <= value[0] < value[1] <= 1:
-            raise ValueError("clip_quantiles must satisfy 0 <= low < high <= 1")
+            msg = "clip_quantiles must satisfy 0 <= low < high <= 1"
+            raise ValueError(msg)
         return value
 
 
@@ -49,7 +50,8 @@ class DatasetSpec(BaseModel):
     def validate_date_range(cls, value: date, info: Any) -> date:
         start = info.data.get("start")
         if start is not None and value <= start:
-            raise ValueError("end must be after start")
+            msg = "end must be after start"
+            raise ValueError(msg)
         return value
 
 

@@ -411,8 +411,10 @@ class TestWithRealData:
             assert len(result) > 0
             # 至少有几个信号条目
             assert result["date"].nunique() >= 1
-            print(f"SealQualityRealSignal: {len(result)} rows, "
-                  f"{result['date'].nunique()} days")
+            print(
+                f"SealQualityRealSignal: {len(result)} rows, "
+                f"{result['date'].nunique()} days"
+            )
 
     def test_seal_quality_direction_distribution(self):
         """SealQualityRealSignal 的信号方向分布合理（not all same）"""
@@ -427,10 +429,16 @@ class TestWithRealData:
         sig = SealQualityRealSignal(min_stocks=5)
         result = sig.detect()
         if len(result) > 20:
-            q1_premium = result[result["direction"] == "short"]["metadata"] \
-                .apply(lambda m: m.get("premium", 0)).mean()
-            q5_premium = result[result["direction"] == "long"]["metadata"] \
-                .apply(lambda m: m.get("premium", 0)).mean()
+            q1_premium = (
+                result[result["direction"] == "short"]["metadata"]
+                .apply(lambda m: m.get("premium", 0))
+                .mean()
+            )
+            q5_premium = (
+                result[result["direction"] == "long"]["metadata"]
+                .apply(lambda m: m.get("premium", 0))
+                .mean()
+            )
             print(f"Q1 avg premium: {q1_premium:.4f}, Q5 avg premium: {q5_premium:.4f}")
 
     def test_premium_timing_detect_returns_data(self):
@@ -439,8 +447,10 @@ class TestWithRealData:
         result = sig.detect()
         if len(result) > 0:
             assert result["date"].nunique() >= 1
-            print(f"PremiumTimingRealSignal: {len(result)} rows, "
-                  f"{result['date'].nunique()} days")
+            print(
+                f"PremiumTimingRealSignal: {len(result)} rows, "
+                f"{result['date'].nunique()} days"
+            )
 
     def test_premium_timing_direction_distribution(self):
         """PremiumTimingRealSignal 有多个方向"""
@@ -527,7 +537,9 @@ class TestDataDirectoryIntegrity:
     def test_lup_dir_exists(self):
         """涨停池目录应该存在或有合理说明"""
         if LUP_DIR.exists():
-            dates = sorted([d.name for d in LUP_DIR.iterdir() if d.name.startswith("date=")])
+            dates = sorted(
+                [d.name for d in LUP_DIR.iterdir() if d.name.startswith("date=")]
+            )
             print(f"涨停池数据日期: {dates}")
             assert len(dates) > 0
 
@@ -539,7 +551,14 @@ class TestDataDirectoryIntegrity:
         if not lup_files:
             pytest.skip("无涨停池 parquet 文件")
         df = pd.read_parquet(lup_files[0])
-        required_cols = {"代码", "名称", "封板资金", "流通市值", "首次封板时间", "炸板次数"}
+        required_cols = {
+            "代码",
+            "名称",
+            "封板资金",
+            "流通市值",
+            "首次封板时间",
+            "炸板次数",
+        }
         missing = required_cols - set(df.columns)
         if missing:
             print(f"File {lup_files[0]} missing columns: {missing}")
@@ -559,10 +578,10 @@ class TestSealQualityNumericalPrecision:
     @pytest.mark.parametrize(
         "fd, fmv, first, ot, expected_range",
         [
-            (1e6, 1e9, "093000", 0, (0.0009, 0.0011)),   # ratio=0.001
-            (5e7, 1e9, "100000", 0, (0.04, 0.046)),       # ratio=0.05, time=0.875
-            (2e8, 5e8, "093000", 1, (0.33, 0.37)),        # ratio=0.4, time=1.0, open=0.833
-            (1e8, 2e9, "093000", 2, (0.031, 0.036)),      # ratio=0.05, time=1.0, open=0.667
+            (1e6, 1e9, "093000", 0, (0.0009, 0.0011)),  # ratio=0.001
+            (5e7, 1e9, "100000", 0, (0.04, 0.046)),  # ratio=0.05, time=0.875
+            (2e8, 5e8, "093000", 1, (0.33, 0.37)),  # ratio=0.4, time=1.0, open=0.833
+            (1e8, 2e9, "093000", 2, (0.031, 0.036)),  # ratio=0.05, time=1.0, open=0.667
         ],
     )
     def test_numerical_accuracy(self, fd, fmv, first, ot, expected_range):

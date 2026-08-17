@@ -65,8 +65,9 @@ class PurgedWalkForward:
 
             overlap = label_end.loc[train_idx] >= test_start
             if bool(overlap.any()):
+                msg = "purged fold still contains overlapping labels"
                 raise MLDataLeakageError(
-                    "purged fold still contains overlapping labels"
+                    msg
                 )
 
             folds.append(

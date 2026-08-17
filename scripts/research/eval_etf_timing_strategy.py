@@ -56,21 +56,48 @@ def _broadcast_to_close(close: pd.DataFrame, sig: pd.Series) -> pd.DataFrame:
     sig = sig.reindex(close.index).ffill().fillna(0.0)
     return pd.DataFrame(
         np.tile(sig.values.reshape(-1, 1), (1, len(close.columns))),
-        index=close.index, columns=close.columns,
+        index=close.index,
+        columns=close.columns,
     )
 
 
 ETF_POOL_27 = [
-    "510300.SH", "510050.SH", "510500.SH", "512100.SH", "159915.SZ", "588000.SH",
-    "512880.SH", "512800.SH", "512200.SH", "512690.SH", "159928.SZ",
-    "512010.SH", "512170.SH", "512760.SH", "512480.SH",
-    "515700.SH", "515030.SH", "515050.SH", "159980.SZ",
-    "518880.SH", "513100.SH", "513500.SH", "513050.SH", "513180.SH",
-    "511010.SH", "511220.SH", "511880.SH",
+    "510300.SH",
+    "510050.SH",
+    "510500.SH",
+    "512100.SH",
+    "159915.SZ",
+    "588000.SH",
+    "512880.SH",
+    "512800.SH",
+    "512200.SH",
+    "512690.SH",
+    "159928.SZ",
+    "512010.SH",
+    "512170.SH",
+    "512760.SH",
+    "512480.SH",
+    "515700.SH",
+    "515030.SH",
+    "515050.SH",
+    "159980.SZ",
+    "518880.SH",
+    "513100.SH",
+    "513500.SH",
+    "513050.SH",
+    "513180.SH",
+    "511010.SH",
+    "511220.SH",
+    "511880.SH",
 ]
 
-D1_FACTORS = ["etf_ma_alignment", "etf_macd_cross", "etf_adx_trend",
-              "etf_donchian_breakout", "etf_price_r2"]
+D1_FACTORS = [
+    "etf_ma_alignment",
+    "etf_macd_cross",
+    "etf_adx_trend",
+    "etf_donchian_breakout",
+    "etf_price_r2",
+]
 D2_FACTORS = ["etf_realized_vol_pctile", "etf_vol_target_pos", "etf_rsrs_z"]
 D4_FACTORS = ["etf_north_inflow_10d", "etf_margin_chg_5d"]  # 临时因子（信号不同）
 
@@ -110,11 +137,15 @@ def _load_etf_ohlcv_local(start_date: str, end_date: str) -> dict[str, pd.DataFr
     long_df = long_df.drop_duplicates(subset=["date", "symbol"], keep="first")
     out = {}
     for col in ("open", "high", "low", "close", "volume"):
-        out[col] = long_df.pivot(index="date", columns="symbol", values=col).sort_index()
+        out[col] = long_df.pivot(
+            index="date", columns="symbol", values=col
+        ).sort_index()
     return out
 
 
-def _compute_factor_panel(factor_name: str, ohlcv, start_date, end_date, ds=None) -> pd.DataFrame:
+def _compute_factor_panel(
+    factor_name: str, ohlcv, start_date, end_date, ds=None
+) -> pd.DataFrame:
     close = ohlcv.get("close")
     high = ohlcv.get("high")
     low = ohlcv.get("low")
@@ -173,7 +204,7 @@ def _equal_weight_composite(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     if not panels:
         return pd.DataFrame()
     z_parts = []
-    for name, p in panels.items():
+    for _name, p in panels.items():
         if p is None or p.empty:
             continue
         z_parts.append(_cross_sectional_zscore(p))
@@ -211,7 +242,9 @@ def _weekly_rebalance_signals(composite: pd.DataFrame, top_k: int = 5) -> pd.Dat
     return pos
 
 
-def _backtest_nav(positions: pd.DataFrame, close: pd.DataFrame, freq: str = "W") -> tuple[pd.Series, dict]:
+def _backtest_nav(
+    positions: pd.DataFrame, close: pd.DataFrame, freq: str = "W"
+) -> tuple[pd.Series, dict]:
     """从周持仓权重日频推 NAV。
 
     Args:
@@ -306,7 +339,9 @@ def main() -> int:
     if d4_panels:
         composites["D4_only"] = _equal_weight_composite(d4_panels)
     if d1_panels and d2_panels and d4_panels:
-        composites["D1+D2+D4"] = _equal_weight_composite({**d1_panels, **d2_panels, **d4_panels})
+        composites["D1+D2+D4"] = _equal_weight_composite(
+            {**d1_panels, **d2_panels, **d4_panels}
+        )
     elif d1_panels and d2_panels:
         composites["D1+D2"] = _equal_weight_composite({**d1_panels, **d2_panels})
 
@@ -335,28 +370,39 @@ def main() -> int:
         oos_nav = nav[nav.index >= is_end]
         is_stats = _compute_stats(is_nav) if len(is_nav) > 30 else {}
         oos_stats = _compute_stats(oos_nav) if len(oos_nav) > 30 else {}
-        results.append({
-            "strategy": name,
-            "status": "OK",
-            "top_k": args.top_k,
-            **all_stats,
-            "is_sharpe": is_stats.get("sharpe"),
-            "is_ann_return": is_stats.get("ann_return"),
-            "is_max_drawdown": is_stats.get("max_drawdown"),
-            "is_n_days": is_stats.get("n_days"),
-            "oos_sharpe": oos_stats.get("sharpe"),
-            "oos_ann_return": oos_stats.get("ann_return"),
-            "oos_max_drawdown": oos_stats.get("max_drawdown"),
-            "oos_n_days": oos_stats.get("n_days"),
-        })
-        print(f"  all: Sharpe={all_stats['sharpe']:.3f} AnnRet={all_stats['ann_return']:.3f} "
-              f"MaxDD={all_stats['max_drawdown']:.3f}", file=sys.stderr)
+        results.append(
+            {
+                "strategy": name,
+                "status": "OK",
+                "top_k": args.top_k,
+                **all_stats,
+                "is_sharpe": is_stats.get("sharpe"),
+                "is_ann_return": is_stats.get("ann_return"),
+                "is_max_drawdown": is_stats.get("max_drawdown"),
+                "is_n_days": is_stats.get("n_days"),
+                "oos_sharpe": oos_stats.get("sharpe"),
+                "oos_ann_return": oos_stats.get("ann_return"),
+                "oos_max_drawdown": oos_stats.get("max_drawdown"),
+                "oos_n_days": oos_stats.get("n_days"),
+            }
+        )
+        print(
+            f"  all: Sharpe={all_stats['sharpe']:.3f} AnnRet={all_stats['ann_return']:.3f} "
+            f"MaxDD={all_stats['max_drawdown']:.3f}",
+            file=sys.stderr,
+        )
         if is_stats:
-            print(f"  IS:  Sharpe={is_stats['sharpe']:.3f} AnnRet={is_stats['ann_return']:.3f} "
-                  f"MaxDD={is_stats['max_drawdown']:.3f}", file=sys.stderr)
+            print(
+                f"  IS:  Sharpe={is_stats['sharpe']:.3f} AnnRet={is_stats['ann_return']:.3f} "
+                f"MaxDD={is_stats['max_drawdown']:.3f}",
+                file=sys.stderr,
+            )
         if oos_stats:
-            print(f"  OOS: Sharpe={oos_stats['sharpe']:.3f} AnnRet={oos_stats['ann_return']:.3f} "
-                  f"MaxDD={oos_stats['max_drawdown']:.3f}", file=sys.stderr)
+            print(
+                f"  OOS: Sharpe={oos_stats['sharpe']:.3f} AnnRet={oos_stats['ann_return']:.3f} "
+                f"MaxDD={oos_stats['max_drawdown']:.3f}",
+                file=sys.stderr,
+            )
 
     # 4) 等权基准（all ETF）
     print("\n[INFO] benchmark: equal-weight all 27 ETFs", file=sys.stderr)
@@ -366,22 +412,26 @@ def main() -> int:
     eq_stats = _compute_stats(eq_nav)
     is_eq = _compute_stats(eq_nav[eq_nav.index < pd.Timestamp(args.is_split)])
     oos_eq = _compute_stats(eq_nav[eq_nav.index >= pd.Timestamp(args.is_split)])
-    results.append({
-        "strategy": "benchmark_equal_weight",
-        "status": "OK",
-        **eq_stats,
-        "is_sharpe": is_eq.get("sharpe"),
-        "is_ann_return": is_eq.get("ann_return"),
-        "is_max_drawdown": is_eq.get("max_drawdown"),
-        "is_n_days": is_eq.get("n_days"),
-        "oos_sharpe": oos_eq.get("sharpe"),
-        "oos_ann_return": oos_eq.get("ann_return"),
-        "oos_max_drawdown": oos_eq.get("max_drawdown"),
-        "oos_n_days": oos_eq.get("n_days"),
-    })
+    results.append(
+        {
+            "strategy": "benchmark_equal_weight",
+            "status": "OK",
+            **eq_stats,
+            "is_sharpe": is_eq.get("sharpe"),
+            "is_ann_return": is_eq.get("ann_return"),
+            "is_max_drawdown": is_eq.get("max_drawdown"),
+            "is_n_days": is_eq.get("n_days"),
+            "oos_sharpe": oos_eq.get("sharpe"),
+            "oos_ann_return": oos_eq.get("ann_return"),
+            "oos_max_drawdown": oos_eq.get("max_drawdown"),
+            "oos_n_days": oos_eq.get("n_days"),
+        }
+    )
 
     # 5) 输出
-    _write_outputs(run_dir, results, navs, eq_nav, args, exit_code=0, elapsed=time.time() - t0)
+    _write_outputs(
+        run_dir, results, navs, eq_nav, args, exit_code=0, elapsed=time.time() - t0
+    )
     return 0
 
 
@@ -419,13 +469,19 @@ def _write_outputs(run_dir, results, navs, eq_nav, args, exit_code, elapsed):
         "args": vars(args),
     }
     (run_dir / "result.json").write_text(json.dumps(result, indent=2, default=str))
-    (run_dir / "manifest.json").write_text(json.dumps({
-        "run_id": run_dir.name,
-        "command": " ".join(sys.argv),
-        "exit_code": exit_code,
-        "timestamp": datetime.now().isoformat(),
-        "elapsed_sec": elapsed,
-    }, indent=2, default=str))
+    (run_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "run_id": run_dir.name,
+                "command": " ".join(sys.argv),
+                "exit_code": exit_code,
+                "timestamp": datetime.now().isoformat(),
+                "elapsed_sec": elapsed,
+            },
+            indent=2,
+            default=str,
+        )
+    )
 
     # navs.csv
     nav_df = pd.DataFrame({k: v for k, v in navs.items()})
@@ -444,11 +500,15 @@ def _write_outputs(run_dir, results, navs, eq_nav, args, exit_code, elapsed):
     md.append("- 调仓频率: 周频\n")
     md.append(f"- 耗时: {elapsed:.1f}s\n\n")
     md.append("## 策略绩效对比\n\n")
-    md.append("| 策略 | IS Sharpe | IS AnnRet | IS MaxDD | OOS Sharpe | OOS AnnRet | OOS MaxDD | All Sharpe | All AnnRet | All MaxDD |\n")
+    md.append(
+        "| 策略 | IS Sharpe | IS AnnRet | IS MaxDD | OOS Sharpe | OOS AnnRet | OOS MaxDD | All Sharpe | All AnnRet | All MaxDD |\n"
+    )
     md.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
     for r in results:
         if r.get("status") != "OK":
-            md.append(f"| {r['strategy']} | - | - | - | - | - | - | - | - | - | ({r.get('status')})\n")
+            md.append(
+                f"| {r['strategy']} | - | - | - | - | - | - | - | - | - | ({r.get('status')})\n"
+            )
             continue
         md.append(
             f"| {r['strategy']} | "

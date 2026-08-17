@@ -11,6 +11,7 @@ Background:
 
 If this test fails: 有人删了 status="active", 导致 deprecated 因子重新进 batch.
 """
+
 from __future__ import annotations
 
 from analysis_v2.factor_batch._pipeline_helpers import resolve_factors
@@ -32,8 +33,9 @@ def test_resolve_factors_excludes_deprecated_by_default():
     factors = resolve_factors(cfg)
 
     all_factors = list(FactorRegistry.list_factors())
-    deprecated = [f for f in all_factors
-                  if FactorRegistry.get(f).status == "deprecated"]
+    deprecated = [
+        f for f in all_factors if FactorRegistry.get(f).status == "deprecated"
+    ]
     leaked = [f for f in factors if f in deprecated]
     assert not leaked, (
         f"resolve_factors() leaked {len(leaked)} deprecated factors: {leaked[:5]}"
@@ -45,8 +47,9 @@ def test_resolve_factors_excludes_all_oscillators():
     cfg = _make_config()
     factors = set(resolve_factors(cfg))
 
-    registered_oscs = [n for n in OSCILLATOR_FACTOR_NAMES
-                       if n in FactorRegistry.list_factors()]
+    registered_oscs = [
+        n for n in OSCILLATOR_FACTOR_NAMES if n in FactorRegistry.list_factors()
+    ]
     leaked = [n for n in registered_oscs if n in factors]
     assert not leaked, (
         f"resolve_factors() 仍包含 {len(leaked)} 个 oscillator: {leaked[:5]}"
@@ -60,8 +63,7 @@ def test_pipeline_resolve_factors_also_filters():
     factors = set(_resolve_factors(cfg))
 
     registered = list(FactorRegistry.list_factors())
-    deprecated = [f for f in registered
-                  if FactorRegistry.get(f).status == "deprecated"]
+    deprecated = [f for f in registered if FactorRegistry.get(f).status == "deprecated"]
     leaked = [f for f in deprecated if f in factors]
     assert not leaked, (
         f"pipeline._resolve_factors() 漏 {len(leaked)} 个 deprecated: {leaked[:5]}"
@@ -85,8 +87,7 @@ def test_resolve_factors_active_subset_matches_registry():
     resolved = set(resolve_factors(cfg))
     active = set(FactorRegistry.list_factors(status="active"))
     assert resolved.issubset(active), (
-        f"resolve_factors 包含不在 active 列表里的因子: "
-        f"{sorted(resolved - active)[:5]}"
+        f"resolve_factors 包含不在 active 列表里的因子: {sorted(resolved - active)[:5]}"
     )
 
 

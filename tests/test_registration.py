@@ -158,8 +158,8 @@ class TestCommercialAliases:
                         )
             except ValueError:
                 failures.append(f"{comm_name} → ValueError (not found)")
-        assert not failures, (
-            "COMMERCIAL_ALIASES resolution failures:\n" + "\n".join(failures)
+        assert not failures, "COMMERCIAL_ALIASES resolution failures:\n" + "\n".join(
+            failures
         )
 
 
@@ -172,42 +172,87 @@ class TestNewFactorRegistration:
     """验证所有新因子已正确注册到 FactorRegistry。"""
 
     EXPECTED_FACTORS = [
-        "ROA1", "ROA2", "DELTA_ROE", "DELTA_ROA1", "DELTA_ROA2",
-        "ACCRUAL", "DELTA_LEVER", "DLTA_LIQUID", "DELTA_MARGIN",
-        "EQ_OFFSER", "DELTA_CATURN", "DELTA_TURN", "PBRATIO", "F_SCORE",
-        "roe_q", "roa_q", "development_expenditure",
-        "G_PER", "PB_ROE",
+        "ROA1",
+        "ROA2",
+        "DELTA_ROE",
+        "DELTA_ROA1",
+        "DELTA_ROA2",
+        "ACCRUAL",
+        "DELTA_LEVER",
+        "DLTA_LIQUID",
+        "DELTA_MARGIN",
+        "EQ_OFFSER",
+        "DELTA_CATURN",
+        "DELTA_TURN",
+        "PBRATIO",
+        "F_SCORE",
+        "roe_q",
+        "roa_q",
+        "development_expenditure",
+        "G_PER",
+        "PB_ROE",
         # 市场广度因子（此前 market_breadth 模块未挂载到 Registry）
-        "zt_count_full_a", "adv_decl_ratio", "adv_decl_line",
-        "trin", "mcclellan_osc", "mcclellan_summ",
+        "zt_count_full_a",
+        "adv_decl_ratio",
+        "adv_decl_line",
+        "trin",
+        "mcclellan_osc",
+        "mcclellan_summ",
         # 学术困境/估值长尾因子（O-Score/Campbell/KZ/CAPE/EVA/WACC/托宾Q）
-        "tobin_q", "o_score", "campbell_distress", "kz_index",
-        "cape_ratio", "wacc_estimate", "eva",
+        "tobin_q",
+        "o_score",
+        "campbell_distress",
+        "kz_index",
+        "cape_ratio",
+        "wacc_estimate",
+        "eva",
         # ESG 因子（综合/E/S/G分项/多源分歧度）
-        "esg_score", "esg_env_score", "esg_social_score",
-        "esg_gov_score", "esg_dispersion",
+        "esg_score",
+        "esg_env_score",
+        "esg_social_score",
+        "esg_gov_score",
+        "esg_dispersion",
         # 股权发行代理因子（补齐 MGMT 六异象）
-        "net_stock_issuance", "composite_equity_issuance",
-        "net_operating_assets", "investment_to_assets", "mgmt_mispricing",
+        "net_stock_issuance",
+        "composite_equity_issuance",
+        "net_operating_assets",
+        "investment_to_assets",
+        "mgmt_mispricing",
         # 高频/期权相关因子（Yang-Zhang波动率/跳跃风险代理/QVIX隐含波动率）
-        "yang_zhang_vol_20", "jump_risk_overnight_20", "qvix_300etf",
+        "yang_zhang_vol_20",
+        "jump_risk_overnight_20",
+        "qvix_300etf",
         # 经济学完备性补齐（无需新数据）：高阶矩/流动性价差/季节性/隔夜
-        "coskewness_60", "downside_beta_252", "idiosyncratic_skewness_60",
-        "corwin_schultz_spread", "roll_spread", "zero_return_ratio",
-        "return_seasonality", "overnight_return_20",
+        "coskewness_60",
+        "downside_beta_252",
+        "idiosyncratic_skewness_60",
+        "corwin_schultz_spread",
+        "roll_spread",
+        "zero_return_ratio",
+        "return_seasonality",
+        "overnight_return_20",
         # 动量精细化 + 企业价值倍数
-        "residual_momentum_12_1", "info_discreteness_12_1", "sales_to_ev",
+        "residual_momentum_12_1",
+        "info_discreteness_12_1",
+        "sales_to_ev",
         # 分析师预期扩展 + 股东结构（akshare adapter 已有数据，此前无因子消费）
-        "analyst_eps_dispersion", "analyst_coverage_count",
-        "shareholder_avg_holding_ratio", "top3_shareholder_concentration",
-        "shareholder_herfindahl", "institution_ownership_ratio",
+        "analyst_eps_dispersion",
+        "analyst_coverage_count",
+        "shareholder_avg_holding_ratio",
+        "top3_shareholder_concentration",
+        "shareholder_herfindahl",
+        "institution_ownership_ratio",
         "institution_holder_count",
         # 质量/派息复合因子
-        "sustainable_growth", "net_payout_yield", "qmj_quality_minus_junk",
+        "sustainable_growth",
+        "net_payout_yield",
+        "qmj_quality_minus_junk",
         # 行业相对估值（复用 pe_ratio + 行业分类，不新增数据源）
-        "industry_relative_pe", "industry_pe_percentile",
+        "industry_relative_pe",
+        "industry_pe_percentile",
         # 投资者关注/情绪明细（千股千评快照广播）
-        "institution_participation_degree", "stock_attention_index",
+        "institution_participation_degree",
+        "stock_attention_index",
     ]
 
     if _INTRADAY_ENABLED:
@@ -240,10 +285,24 @@ class TestNewFactorRegistration:
             assert callable(f.compute), f"{name}: compute not callable"
 
     def test_f_score_sub_factors_registered(self, loaded_registry):
-        for sub in ["ROA1", "ROA2", "DELTA_ROE", "DELTA_ROA1", "DELTA_ROA2",
-                     "ACCRUAL", "DELTA_LEVER", "DLTA_LIQUID", "DELTA_MARGIN",
-                     "EQ_OFFSER", "DELTA_CATURN", "DELTA_TURN", "PBRATIO"]:
-            assert loaded_registry.get(sub) is not None, f"F_SCORE sub-factor {sub} not registered"
+        for sub in [
+            "ROA1",
+            "ROA2",
+            "DELTA_ROE",
+            "DELTA_ROA1",
+            "DELTA_ROA2",
+            "ACCRUAL",
+            "DELTA_LEVER",
+            "DLTA_LIQUID",
+            "DELTA_MARGIN",
+            "EQ_OFFSER",
+            "DELTA_CATURN",
+            "DELTA_TURN",
+            "PBRATIO",
+        ]:
+            assert loaded_registry.get(sub) is not None, (
+                f"F_SCORE sub-factor {sub} not registered"
+            )
 
     def test_compound_factors_have_aliases(self, loaded_registry):
         g_per_aliases = [a.lower() for a in loaded_registry.get_aliases("G_PER")]
@@ -322,9 +381,9 @@ class TestFactorMetadata:
             sig = inspect.signature(f.compute)
             params = list(sig.parameters)
             assert "symbol" in params, f"{name}: compute missing 'symbol' param"
-            assert ("end_date" in params
-                    or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())), \
-                f"{name}: compute missing 'end_date' or **kwargs"
+            assert "end_date" in params or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+            ), f"{name}: compute missing 'end_date' or **kwargs"
 
     def test_factor_detail_exists(self, loaded_registry):
         for name in self._active_metadata:
@@ -402,8 +461,15 @@ class TestRegistryConsistency:
 
     def test_alias_samples_resolve(self, loaded_registry):
         samples = [
-            "debt_to_assets", "book_to_price_ratio", "earnings_to_price_ratio",
-            "roe_q", "roa_q", "G_PER", "PB_ROE", "ROA1", "F_SCORE",
+            "debt_to_assets",
+            "book_to_price_ratio",
+            "earnings_to_price_ratio",
+            "roe_q",
+            "roa_q",
+            "G_PER",
+            "PB_ROE",
+            "ROA1",
+            "F_SCORE",
         ]
         if _INTRADAY_ENABLED:
             samples.append("price_impact")
@@ -415,8 +481,14 @@ class TestRegistryConsistency:
 
     def test_all_aliases_resolve_back_to_canonical(self, loaded_registry):
         test_aliases = [
-            "debt_to_assets", "book_to_price_ratio", "earnings_to_price_ratio",
-            "NCFP", "G/PE", "PB-ROE", "roe_q", "roa_q",
+            "debt_to_assets",
+            "book_to_price_ratio",
+            "earnings_to_price_ratio",
+            "NCFP",
+            "G/PE",
+            "PB-ROE",
+            "roe_q",
+            "roa_q",
         ]
         for alias in test_aliases:
             via_alias = loaded_registry.get(alias)

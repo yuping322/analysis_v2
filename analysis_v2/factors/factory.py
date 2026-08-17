@@ -131,7 +131,7 @@ class IndicatorFactor(FactorBase):
             return result
         if isinstance(result, tuple):
             df_result = pd.DataFrame(
-                dict(zip(self._output_names, result)), index=df.index
+                dict(zip(self._output_names, result, strict=False)), index=df.index
             )
             if len(df_result) > target_count:
                 df_result = df_result.tail(target_count)
@@ -401,7 +401,8 @@ def create_factor(
             default_count,
         )
 
-    raise ValueError("必须提供已注册 name、talib_ 前缀 name、或 func 参数")
+    msg = "必须提供已注册 name、talib_ 前缀 name、或 func 参数"
+    raise ValueError(msg)
 
 
 def _create_talib_factor(

@@ -71,8 +71,7 @@ def _is_factor_weight_dict(v: Any) -> bool:
     if not isinstance(v, dict):
         return False
     return all(
-        isinstance(k, str) and isinstance(val, (int, float))
-        for k, val in v.items()
+        isinstance(k, str) and isinstance(val, (int, float)) for k, val in v.items()
     )
 
 
@@ -92,77 +91,93 @@ def _is_int_ge(v: Any, lo: int) -> bool:
     return isinstance(v, int) and v >= lo
 
 
-register_field(FieldSpec(
-    name="directional_weights",
-    type=dict,
-    default={},
-    validator=_is_factor_weight_dict,
-    added_in_phase="P0",
-    description="Factor name -> signed weight (negative flips direction).",
-))
+register_field(
+    FieldSpec(
+        name="directional_weights",
+        type=dict,
+        default={},
+        validator=_is_factor_weight_dict,
+        added_in_phase="P0",
+        description="Factor name -> signed weight (negative flips direction).",
+    )
+)
 
-register_field(FieldSpec(
-    name="negate_factors",
-    type=list,
-    default=[],
-    validator=_is_string_list,
-    added_in_phase="P0",
-    description="Subset of factor names to multiply by -1 before blending.",
-))
+register_field(
+    FieldSpec(
+        name="negate_factors",
+        type=list,
+        default=[],
+        validator=_is_string_list,
+        added_in_phase="P0",
+        description="Subset of factor names to multiply by -1 before blending.",
+    )
+)
 
-register_field(FieldSpec(
-    name="cross_section_weighting",
-    type=str,
-    default="equal",
-    validator=lambda v: _is_in(v, ("equal", "zscore", "rank_pct")),
-    added_in_phase="P0",
-    description="How to aggregate scores across the cross-section before selection.",
-))
+register_field(
+    FieldSpec(
+        name="cross_section_weighting",
+        type=str,
+        default="equal",
+        validator=lambda v: _is_in(v, ("equal", "zscore", "rank_pct")),
+        added_in_phase="P0",
+        description="How to aggregate scores across the cross-section before selection.",
+    )
+)
 
-register_field(FieldSpec(
-    name="standardize",
-    type=str,
-    default="raw",
-    validator=lambda v: _is_in(v, ("raw", "zscore", "rank_pct")),
-    added_in_phase="P0",
-    description="Per-factor transformation applied inside the compose op.",
-))
+register_field(
+    FieldSpec(
+        name="standardize",
+        type=str,
+        default="raw",
+        validator=lambda v: _is_in(v, ("raw", "zscore", "rank_pct")),
+        added_in_phase="P0",
+        description="Per-factor transformation applied inside the compose op.",
+    )
+)
 
-register_field(FieldSpec(
-    name="weight_compose",
-    type=WeightComposeSpec,
-    default=WeightComposeSpec(),
-    validator=lambda v: isinstance(v, WeightComposeSpec),
-    added_in_phase="P0",
-    description="Composite-score blending algorithm (equal / ic_weighted / ...).",
-))
+register_field(
+    FieldSpec(
+        name="weight_compose",
+        type=WeightComposeSpec,
+        default=WeightComposeSpec(),
+        validator=lambda v: isinstance(v, WeightComposeSpec),
+        added_in_phase="P0",
+        description="Composite-score blending algorithm (equal / ic_weighted / ...).",
+    )
+)
 
-register_field(FieldSpec(
-    name="top_k",
-    type=int,
-    default=30,
-    validator=lambda v: _is_int_in_range(v, 1, 1000),
-    added_in_phase="P0",
-    description="Number of symbols to select per rebalance.",
-))
+register_field(
+    FieldSpec(
+        name="top_k",
+        type=int,
+        default=30,
+        validator=lambda v: _is_int_in_range(v, 1, 1000),
+        added_in_phase="P0",
+        description="Number of symbols to select per rebalance.",
+    )
+)
 
-register_field(FieldSpec(
-    name="rebalance_days",
-    type=int,
-    default=5,
-    validator=lambda v: _is_int_in_range(v, 1, 252),
-    added_in_phase="P0",
-    description="Trading days between rebalances.",
-))
+register_field(
+    FieldSpec(
+        name="rebalance_days",
+        type=int,
+        default=5,
+        validator=lambda v: _is_int_in_range(v, 1, 252),
+        added_in_phase="P0",
+        description="Trading days between rebalances.",
+    )
+)
 
-register_field(FieldSpec(
-    name="min_factors_required",
-    type=int,
-    default=2,
-    validator=lambda v: _is_int_ge(v, 1),
-    added_in_phase="P0",
-    description="Minimum number of factors with non-null data required to compute score.",
-))
+register_field(
+    FieldSpec(
+        name="min_factors_required",
+        type=int,
+        default=2,
+        validator=lambda v: _is_int_ge(v, 1),
+        added_in_phase="P0",
+        description="Minimum number of factors with non-null data required to compute score.",
+    )
+)
 
 
 # ═══════════════════════════════════════════════════════════════════════════

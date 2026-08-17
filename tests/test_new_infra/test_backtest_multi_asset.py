@@ -20,7 +20,7 @@ def _price_panel(dates, symbols):
     data = {}
     for j, s in enumerate(symbols):
         vals = [100.0 + j * 10]
-        for i in range(1, len(dates)):
+        for _i in range(1, len(dates)):
             vals.append(vals[-1] * (1 + np.random.randn() * 0.01))
         data[s] = vals
     return pd.DataFrame(data, index=dates)
@@ -68,7 +68,9 @@ def test_rebalance_calendar_fixed():
 
 def test_rebalance_calendar_threshold():
     dates = pd.date_range("2026-01-01", periods=60, freq="D")
-    signals = pd.DataFrame({"A": np.random.rand(60), "B": np.random.rand(60)}, index=dates)
+    signals = pd.DataFrame(
+        {"A": np.random.rand(60), "B": np.random.rand(60)}, index=dates
+    )
     cal = RebalanceCalendar(mode="threshold", threshold=0.3, min_interval=5)
     rb = cal.get_rebalance_dates(dates, signals)
     assert len(rb) >= 1
@@ -225,7 +227,9 @@ def test_resolve_cash_returns_none():
 
 def test_resolve_cash_returns_found():
     dates = pd.date_range("2026-01-01", periods=10, freq="D")
-    panel = {"stock": pd.DataFrame({"CASH": [100.0 + i for i in range(10)]}, index=dates)}
+    panel = {
+        "stock": pd.DataFrame({"CASH": [100.0 + i for i in range(10)]}, index=dates)
+    }
     ret = _resolve_cash_returns("CASH", panel, 0.0001)
     assert ret is not None
     assert "cash_return" in ret.name if ret.name else False

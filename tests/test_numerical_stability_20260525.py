@@ -42,7 +42,9 @@ def check_for_inf(result: pd.Series | np.ndarray) -> bool:
     return bool(np.any(np.isinf(result)))
 
 
-def check_for_nan_problematic(result: pd.Series | np.ndarray, input_has_nan: bool = False) -> bool:
+def check_for_nan_problematic(
+    result: pd.Series | np.ndarray, input_has_nan: bool = False
+) -> bool:
     """Check if NaN propagation is problematic.
 
     Returns True if there's an unexpected NaN (input had no NaN but output has).
@@ -79,7 +81,9 @@ class TestDivisionOperations:
 
         # Near-zero denominator
         b_near_zero = pd.Series([2, 1e-15, 5])
-        result = safe_divide(a, b_near_zero, fill_value=np.nan, near_zero_threshold=1e-12)
+        result = safe_divide(
+            a, b_near_zero, fill_value=np.nan, near_zero_threshold=1e-12
+        )
         assert np.isnan(result.iloc[1])
 
     def test_safe_divide_scalar_denominator(self):
@@ -350,7 +354,9 @@ class TestSpecialFactors:
 
         # Should be very close to 1, not inf or NaN
         if len(corr.dropna()) > 0:
-            assert np.all(corr.dropna() < 1.1)  # Allow slight > 1 due to numerical precision
+            assert np.all(
+                corr.dropna() < 1.1
+            )  # Allow slight > 1 due to numerical precision
 
 
 # ============================================================================
@@ -468,7 +474,7 @@ class TestTechnicalIndicators:
 
         # Very small values that might cause issues
         close = pd.Series(np.full(100, 1e-15))
-        macd_line, signal, histogram = macd(close)
+        macd_line, _signal, _histogram = macd(close)
 
         # Should not produce inf
         assert not check_for_inf(macd_line.dropna())

@@ -4,6 +4,7 @@
     uv run python scripts/eval_pool.py --pool HS300 --start 2026-02-01 --end 2026-06-04
     uv run python scripts/eval_pool.py --pool K8_C0 --symbols 000001.SZ,000002.SZ --start ...
 """
+
 from __future__ import annotations
 
 import argparse

@@ -51,7 +51,9 @@ class MarketDrawbackDetector:
         if date_str is None:
             date_str = str(datetime.now(tz=None).date())
 
-        data = sentiment_data if sentiment_data is not None else self._fetch_data(date_str)
+        data = (
+            sentiment_data if sentiment_data is not None else self._fetch_data(date_str)
+        )
         if data is None:
             return DrawbackResult(
                 is_drawback=False,

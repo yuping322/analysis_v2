@@ -22,7 +22,9 @@ from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.factor_cache import FactorCache
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 logger = logging.getLogger("verify_str")
 
 
@@ -37,7 +39,7 @@ def compute_str(returns: pd.DataFrame, window: int, delta: float) -> pd.DataFram
     STR = sum(|r_i|^δ * sign(r_i)) / sum(|r_i|^δ)
     """
     abs_ret = returns.abs()
-    weighted = (abs_ret ** delta) * returns.apply(np.sign)
+    weighted = (abs_ret**delta) * returns.apply(np.sign)
     str_num = weighted.rolling(window, min_periods=max(5, window // 2)).sum()
     str_den = abs_ret.rolling(window, min_periods=max(5, window // 2)).sum()
     return str_num / str_den.replace(0, np.nan)
@@ -85,7 +87,9 @@ def main():
 
     # ── 3. 使用 FactorEval 评估 IC ─────────────────────────
     evaluator = FactorEval()
-    returns_aligned = returns.loc[returns.index >= min(f.index[0] for f in str_factors.values())]
+    returns_aligned = returns.loc[
+        returns.index >= min(f.index[0] for f in str_factors.values())
+    ]
 
     ic_results = []
     for name, panel in str_factors.items():
@@ -126,12 +130,16 @@ def main():
     rp = returns_aligned.loc[common_dates, common_symbols]
 
     ls_returns = evaluator.long_short(bp, rp, n_groups=10)
-    print(f"\nLong-Short 收益: mean={ls_returns.mean()*100:.4f}%, "
-          f"std={ls_returns.std()*100:.4f}%, "
-          f"sharpe={ls_returns.mean()/ls_returns.std()*np.sqrt(252) if ls_returns.std() > 0 else 0:.4f}")
+    print(
+        f"\nLong-Short 收益: mean={ls_returns.mean() * 100:.4f}%, "
+        f"std={ls_returns.std() * 100:.4f}%, "
+        f"sharpe={ls_returns.mean() / ls_returns.std() * np.sqrt(252) if ls_returns.std() > 0 else 0:.4f}"
+    )
 
     sig_res = evaluator.significance(ls_returns)
-    print(f"Long-Short 显著性: t={sig_res['t'].values[0]:.4f}, p={sig_res['p'].values[0]:.6f}")
+    print(
+        f"Long-Short 显著性: t={sig_res['t'].values[0]:.4f}, p={sig_res['p'].values[0]:.6f}"
+    )
 
     grp = evaluator.group_returns(bp, rp, n_groups=5)
     if not grp.empty:
@@ -141,8 +149,13 @@ def main():
     # ── 5. 与现有因子的相关性 ────────────────────────────
     logger.info("\n加载现有因子用于相关性对比...")
     existing_factor_names = [
-        "pe_ratio", "pb_ratio", "roc_20", "volatility_20",
-        "rsi_14", "bias_20", "money_flow_20",
+        "pe_ratio",
+        "pb_ratio",
+        "roc_20",
+        "volatility_20",
+        "rsi_14",
+        "bias_20",
+        "money_flow_20",
     ]
     existing = {}
     for fname in existing_factor_names:
@@ -157,15 +170,21 @@ def main():
         all_factors = {"best_str": best_panel, **existing}
         # Align all to same dates and symbols
         common_dates = set.intersection(*(set(df.index) for df in all_factors.values()))
-        common_symbols = set.intersection(*(set(df.columns) for df in all_factors.values()))
+        common_symbols = set.intersection(
+            *(set(df.columns) for df in all_factors.values())
+        )
         common_dates = sorted(common_dates)
         common_symbols = sorted(common_symbols)
         if len(common_dates) > 0 and len(common_symbols) > 0:
-            aligned = {k: v.loc[common_dates, common_symbols].stack().dropna()
-                       for k, v in all_factors.items()}
+            aligned = {
+                k: v.loc[common_dates, common_symbols].stack().dropna()
+                for k, v in all_factors.items()
+            }
             corr_df = pd.DataFrame(aligned)
             corr_mat = corr_df.corr(method="spearman")
-            print(f"\nSTR vs 现有因子 Spearman 相关性（{len(common_dates)} 天, {len(common_symbols)} 股票）:")
+            print(
+                f"\nSTR vs 现有因子 Spearman 相关性（{len(common_dates)} 天, {len(common_symbols)} 股票）:"
+            )
             print(corr_mat.round(4).to_string())
 
     # ── 6. 完整参数扫描结果表 ─────────────────────────────
@@ -176,7 +195,10 @@ def main():
     rank_ic = ic_df[ic_df["is_rank"]]
     for label, subset in [("raw STR", raw_ic), ("rank STR", rank_ic)]:
         pivot = subset.pivot_table(
-            index="window", columns="delta", values="mean_ic", aggfunc="first",
+            index="window",
+            columns="delta",
+            values="mean_ic",
+            aggfunc="first",
         )
         print(f"\n mean_IC ({label}):")
         print(pivot.round(6).to_string())

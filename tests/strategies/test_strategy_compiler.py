@@ -34,8 +34,12 @@ def _toy_panels(n_dates: int = 30, n_symbols: int = 20) -> tuple[dict, pd.DataFr
 
     rng = np.random.default_rng(42)
     factor_panels = {
-        "f1": pd.DataFrame(rng.normal(0, 1, (n_dates, n_symbols)), index=dates, columns=symbols),
-        "f2": pd.DataFrame(rng.normal(0, 1, (n_dates, n_symbols)), index=dates, columns=symbols),
+        "f1": pd.DataFrame(
+            rng.normal(0, 1, (n_dates, n_symbols)), index=dates, columns=symbols
+        ),
+        "f2": pd.DataFrame(
+            rng.normal(0, 1, (n_dates, n_symbols)), index=dates, columns=symbols
+        ),
     }
     close = pd.DataFrame(
         rng.normal(100, 1, (n_dates, n_symbols)).cumsum(axis=0) + 100,
@@ -103,9 +107,7 @@ class TestCompileFailures:
         # in __post_init__ sense only).
         from dataclasses import replace
 
-        meta = replace(
-            meta, weight_compose=WeightComposeSpec(op="definitely_not_real")
-        )
+        meta = replace(meta, weight_compose=WeightComposeSpec(op="definitely_not_real"))
         with pytest.raises(CompileError, match="not registered"):
             build_strategy(meta, _providers())
 

@@ -167,29 +167,39 @@ class RollingAlphaTest:
                 continue
 
             ls_arr = np.array(ls_daily)
-            sharpe = float(ls_arr.mean() / ls_arr.std() * np.sqrt(252)) if ls_arr.std() > 0 else 0.0
+            sharpe = (
+                float(ls_arr.mean() / ls_arr.std() * np.sqrt(252))
+                if ls_arr.std() > 0
+                else 0.0
+            )
             ann_ret = float(ls_arr.mean() * 252)
             cum = np.cumsum(ls_arr)
             running_max = np.maximum.accumulate(cum)
             dd = float((running_max - cum).max())
 
-            weights = {k: round(v, 4) for k, v in sorted(ic_means.items(), key=lambda x: -x[1])}
-            date_fmt = lambda d: d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)
+            weights = {
+                k: round(v, 4) for k, v in sorted(ic_means.items(), key=lambda x: -x[1])
+            }
+            date_fmt = lambda d: (
+                d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)
+            )
 
-            results.append(WindowAlphaResult(
-                window_id=len(results) + 1,
-                train_start=date_fmt(train_dates[0]),
-                train_end=date_fmt(train_dates[-1]),
-                test_start=date_fmt(test_dates[0]),
-                test_end=date_fmt(test_dates[-1]),
-                n_train=cfg.train_window,
-                n_test=len(test_dates),
-                oos_sharpe=round(sharpe, 4),
-                oos_return=round(ann_ret, 6),
-                oos_max_dd=round(dd, 6),
-                long_short_days=len(ls_daily),
-                weights=weights,
-            ))
+            results.append(
+                WindowAlphaResult(
+                    window_id=len(results) + 1,
+                    train_start=date_fmt(train_dates[0]),
+                    train_end=date_fmt(train_dates[-1]),
+                    test_start=date_fmt(test_dates[0]),
+                    test_end=date_fmt(test_dates[-1]),
+                    n_train=cfg.train_window,
+                    n_test=len(test_dates),
+                    oos_sharpe=round(sharpe, 4),
+                    oos_return=round(ann_ret, 6),
+                    oos_max_dd=round(dd, 6),
+                    long_short_days=len(ls_daily),
+                    weights=weights,
+                )
+            )
 
         if not results:
             return RollingAlphaResult()
@@ -203,6 +213,8 @@ class RollingAlphaTest:
             sharpe_std=float(np.std(sharpes)),
             sharpe_decay=float(sharpes[-1] - sharpes[0]) if len(sharpes) >= 2 else 0.0,
             last_window_sharpe=float(sharpes[-1]),
-            stability_score=float(np.mean(sharpes) / np.std(sharpes)) if np.std(sharpes) > 0 else 0.0,
+            stability_score=float(np.mean(sharpes) / np.std(sharpes))
+            if np.std(sharpes) > 0
+            else 0.0,
             n_windows=len(results),
         )

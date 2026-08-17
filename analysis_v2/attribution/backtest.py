@@ -51,6 +51,7 @@ DEFAULT_PARAM_GRID: dict[str, list[Any]] = {
 @dataclass
 class BacktestRun:
     """单次参数组合的运行结果"""
+
     params: dict[str, Any]
     n_judgments: int = 0
     n_outcomes: int = 0
@@ -135,15 +136,18 @@ class ThemeBacktestRunner:
             ON backtest_runs(precision DESC)
         """)
 
-    def _generate_grid(self, overrides: dict[str, list[Any]] | None = None) -> list[dict]:
+    def _generate_grid(
+        self, overrides: dict[str, list[Any]] | None = None
+    ) -> list[dict]:
         """生成参数组合列表（笛卡尔积）"""
         grid = dict(DEFAULT_PARAM_GRID)
         if overrides:
             grid.update(overrides)
         import itertools
+
         keys = list(grid.keys())
         combos = list(itertools.product(*[grid[k] for k in keys]))
-        return [dict(zip(keys, combo)) for combo in combos]
+        return [dict(zip(keys, combo, strict=False)) for combo in combos]
 
     def _run_single(self, params: dict) -> BacktestRun:
         """运行单组参数组合。
@@ -190,8 +194,12 @@ class ThemeBacktestRunner:
         # 3. 生成信号
         factor_df["signal"] = "hold"
         eps_median = factor_df["yoy_eps"].median()
-        factor_df.loc[factor_df["yoy_eps"] > eps_median * signal_threshold, "signal"] = "buy"
-        factor_df.loc[factor_df["yoy_eps"] < -abs(eps_median * signal_threshold), "signal"] = "sell"
+        factor_df.loc[
+            factor_df["yoy_eps"] > eps_median * signal_threshold, "signal"
+        ] = "buy"
+        factor_df.loc[
+            factor_df["yoy_eps"] < -abs(eps_median * signal_threshold), "signal"
+        ] = "sell"
 
         buy_signals = factor_df[factor_df["signal"] == "buy"]
         judgments = []
@@ -202,16 +210,18 @@ class ThemeBacktestRunner:
                 continue
             for theme in themes[:2]:
                 conf = min(0.9, max(0.3, abs(float(row.get("yoy_eps", 0) or 0))))
-                judgments.append(JudgmentRecord(
-                    run_id=f"backtest_{judgment_date}_{signal_threshold}_{horizon}",
-                    date=judgment_date,
-                    symbol=sym,
-                    theme=theme,
-                    exposure="long",
-                    causal_chain=f"yoy_eps={row['yoy_eps']:.3f}",
-                    confidence=conf,
-                    action="buy",
-                ))
+                judgments.append(
+                    JudgmentRecord(
+                        run_id=f"backtest_{judgment_date}_{signal_threshold}_{horizon}",
+                        date=judgment_date,
+                        symbol=sym,
+                        theme=theme,
+                        exposure="long",
+                        causal_chain=f"yoy_eps={row['yoy_eps']:.3f}",
+                        confidence=conf,
+                        action="buy",
+                    )
+                )
 
         if not judgments:
             logger.warning("No judgments generated for %s", params)
@@ -248,11 +258,14 @@ class ThemeBacktestRunner:
 
         # 6. 失败归因
         try:
-            fail_df = jdb.query_df("""
+            fail_df = jdb.query_df(
+                """
                 SELECT j.*, o.forward_return, o.excess_return, o.max_drawdown, o.confirmed
                 FROM judgments j INNER JOIN outcomes o ON j.id = o.judgment_id
                 WHERE o.horizon_days = ? AND o.confirmed = 0 AND j.action = 'buy'
-            """, [horizon])
+            """,
+                [horizon],
+            )
             if not fail_df.empty:
                 for _, row in fail_df.iterrows():
                     j_dict = {
@@ -266,7 +279,9 @@ class ThemeBacktestRunner:
                         "max_drawdown": row.get("max_drawdown", 0.0),
                     }
                     thresholds = AttributionMatrix.compute_quantile_thresholds(fail_df)
-                    ftype = AttributionMatrix.classify_failure(j_dict, o_dict, thresholds)
+                    ftype = AttributionMatrix.classify_failure(
+                        j_dict, o_dict, thresholds
+                    )
                     run.failure_types[ftype] = run.failure_types.get(ftype, 0) + 1
         except Exception:
             pass
@@ -285,7 +300,8 @@ class ThemeBacktestRunner:
             f"h{run.params['horizon']}"
         )
         try:
-            self._conn.execute("""
+            self._conn.execute(
+                """
                 INSERT OR REPLACE INTO backtest_runs
                 (run_id, params_json, n_judgments, n_outcomes,
                  precision, recall, accuracy, f1_score,
@@ -293,23 +309,28 @@ class ThemeBacktestRunner:
                  failure_types_json, avg_excess_return, avg_fwd_return,
                  started_at, finished_at, duration_s)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, [
-                run_id,
-                json.dumps(run.params, ensure_ascii=False),
-                run.n_judgments,
-                run.n_outcomes,
-                run.precision,
-                run.recall,
-                run.accuracy,
-                run.f1_score,
-                run.n_tp, run.n_fp, run.n_tn, run.n_fn,
-                json.dumps(run.failure_types, ensure_ascii=False),
-                run.avg_excess_return,
-                run.avg_fwd_return,
-                run.started_at,
-                run.finished_at,
-                run.duration_s,
-            ])
+            """,
+                [
+                    run_id,
+                    json.dumps(run.params, ensure_ascii=False),
+                    run.n_judgments,
+                    run.n_outcomes,
+                    run.precision,
+                    run.recall,
+                    run.accuracy,
+                    run.f1_score,
+                    run.n_tp,
+                    run.n_fp,
+                    run.n_tn,
+                    run.n_fn,
+                    json.dumps(run.failure_types, ensure_ascii=False),
+                    run.avg_excess_return,
+                    run.avg_fwd_return,
+                    run.started_at,
+                    run.finished_at,
+                    run.duration_s,
+                ],
+            )
         except Exception as e:
             logger.error("Failed to save run %s: %s", run_id, e)
 
@@ -319,8 +340,9 @@ class ThemeBacktestRunner:
         self._save_run(run)
         return run
 
-    def run_grid(self, param_overrides: dict[str, list[Any]] | None = None,
-                 max_combos: int = 0) -> pd.DataFrame:
+    def run_grid(
+        self, param_overrides: dict[str, list[Any]] | None = None, max_combos: int = 0
+    ) -> pd.DataFrame:
         """遍历全部参数组合并返回结果 DataFrame。
 
         Args:
@@ -373,23 +395,27 @@ class ThemeBacktestRunner:
         _rows = []
         for _, row in df.iterrows():
             params = json.loads(row["params_json"])
-            _rows.append({
-                "judgment_date": params.get("judgment_date", ""),
-                "signal_threshold": params.get("signal_threshold", 0),
-                "horizon": params.get("horizon", 0),
-                "n_judgments": row["n_judgments"],
-                "precision": row["precision"],
-                "recall": row["recall"],
-                "f1_score": row["f1_score"],
-                "n_tp": row["n_tp"],
-                "n_fp": row["n_fp"],
-                "avg_excess": row["avg_excess_return"],
-                "duration_s": row["duration_s"],
-            })
+            _rows.append(
+                {
+                    "judgment_date": params.get("judgment_date", ""),
+                    "signal_threshold": params.get("signal_threshold", 0),
+                    "horizon": params.get("horizon", 0),
+                    "n_judgments": row["n_judgments"],
+                    "precision": row["precision"],
+                    "recall": row["recall"],
+                    "f1_score": row["f1_score"],
+                    "n_tp": row["n_tp"],
+                    "n_fp": row["n_fp"],
+                    "avg_excess": row["avg_excess_return"],
+                    "duration_s": row["duration_s"],
+                }
+            )
 
         result = pd.DataFrame(_rows)
         if not result.empty:
-            result = result.sort_values("f1_score", ascending=False).reset_index(drop=True)
+            result = result.sort_values("f1_score", ascending=False).reset_index(
+                drop=True
+            )
         return result
 
     def generate_report(self) -> str:
@@ -423,45 +449,67 @@ class ThemeBacktestRunner:
 
             # 按日期分组
             lines.append("## 按 judgment_date 分组\n\n")
-            date_groups = df.groupby("judgment_date")["f1_score"].agg(["mean", "max", "count"]).round(3)
+            date_groups = (
+                df.groupby("judgment_date")["f1_score"]
+                .agg(["mean", "max", "count"])
+                .round(3)
+            )
             lines.append(date_groups.to_markdown())
             lines.append("\n\n")
 
             # 按 threshold 分组
             lines.append("## 按 signal_threshold 分组\n\n")
-            th_groups = df.groupby("signal_threshold")["f1_score"].agg(["mean", "max", "count"]).round(3)
+            th_groups = (
+                df.groupby("signal_threshold")["f1_score"]
+                .agg(["mean", "max", "count"])
+                .round(3)
+            )
             lines.append(th_groups.to_markdown())
             lines.append("\n\n")
 
             # 按 horizon 分组
             lines.append("## 按 horizon 分组\n\n")
-            h_groups = df.groupby("horizon")["f1_score"].agg(["mean", "max", "count"]).round(3)
+            h_groups = (
+                df.groupby("horizon")["f1_score"].agg(["mean", "max", "count"]).round(3)
+            )
             lines.append(h_groups.to_markdown())
             lines.append("\n\n")
 
             # 关键发现
             lines.append("## 关键发现\n\n")
             best = df.iloc[0]
-            lines.append(f"- **最优参数**: judgment_date={best['judgment_date']}, "
-                        f"signal_threshold={best['signal_threshold']}, "
-                        f"horizon={best['horizon']}\n")
-            lines.append(f"- **最优 F1**: {best['f1_score']:.3f} "
-                        f"(Precision={best['precision']:.3f}, Recall={best['recall']:.3f})\n")
+            lines.append(
+                f"- **最优参数**: judgment_date={best['judgment_date']}, "
+                f"signal_threshold={best['signal_threshold']}, "
+                f"horizon={best['horizon']}\n"
+            )
+            lines.append(
+                f"- **最优 F1**: {best['f1_score']:.3f} "
+                f"(Precision={best['precision']:.3f}, Recall={best['recall']:.3f})\n"
+            )
             lines.append(f"- **总判断数**: {int(df['n_judgments'].sum())}\n")
 
             # 按日期分析趋势
-            date_ranking = df.groupby("judgment_date")["f1_score"].mean().sort_values(ascending=False)
+            date_ranking = (
+                df.groupby("judgment_date")["f1_score"]
+                .mean()
+                .sort_values(ascending=False)
+            )
             if len(date_ranking) > 1:
                 best_date = date_ranking.index[0]
-                lines.append(f"- **最佳 judgment_date**: {best_date} "
-                            f"(avg F1={date_ranking.iloc[0]:.3f})\n")
+                lines.append(
+                    f"- **最佳 judgment_date**: {best_date} "
+                    f"(avg F1={date_ranking.iloc[0]:.3f})\n"
+                )
 
             # 最佳阈值
             th_ranking = df.groupby("signal_threshold")["f1_score"].mean()
             if len(th_ranking) > 1:
                 best_th = th_ranking.index[0]
-                lines.append(f"- **最佳 signal_threshold**: {best_th} "
-                            f"(avg F1={th_ranking.iloc[0]:.3f})\n")
+                lines.append(
+                    f"- **最佳 signal_threshold**: {best_th} "
+                    f"(avg F1={th_ranking.iloc[0]:.3f})\n"
+                )
 
             lines.append(f"- 共运行 {len(df)} 个参数组合\n")
 
@@ -484,6 +532,7 @@ class ThemeBacktestRunner:
 
         try:
             import matplotlib
+
             matplotlib.use("Agg")
             import matplotlib.pyplot as plt
 
@@ -494,8 +543,10 @@ class ThemeBacktestRunner:
             ax = axes[0, 0]
             if "judgment_date" in df.columns and "signal_threshold" in df.columns:
                 pivot = df.pivot_table(
-                    index="judgment_date", columns="signal_threshold",
-                    values="f1_score", aggfunc="mean"
+                    index="judgment_date",
+                    columns="signal_threshold",
+                    values="f1_score",
+                    aggfunc="mean",
                 )
                 im = ax.imshow(pivot.values, cmap="YlOrRd", aspect="auto")
                 ax.set_xticks(range(len(pivot.columns)))
@@ -509,8 +560,10 @@ class ThemeBacktestRunner:
             ax = axes[0, 1]
             if "horizon" in df.columns and "signal_threshold" in df.columns:
                 pivot = df.pivot_table(
-                    index="horizon", columns="signal_threshold",
-                    values="precision", aggfunc="mean"
+                    index="horizon",
+                    columns="signal_threshold",
+                    values="precision",
+                    aggfunc="mean",
                 )
                 im = ax.imshow(pivot.values, cmap="Blues", aspect="auto")
                 ax.set_xticks(range(len(pivot.columns)))
@@ -534,9 +587,14 @@ class ThemeBacktestRunner:
                 ax.set_xlabel("F1 Score")
                 ax.set_title("Top 10 Parameter Combos by F1")
                 # Annotate bars
-                for bar, score in zip(bars, df_sorted["f1_score"].values):
-                    ax.text(bar.get_width() + 0.01, bar.get_y() + bar.get_height()/2,
-                           f"{score:.3f}", va="center", fontsize=8)
+                for bar, score in zip(bars, df_sorted["f1_score"].values, strict=False):
+                    ax.text(
+                        bar.get_width() + 0.01,
+                        bar.get_y() + bar.get_height() / 2,
+                        f"{score:.3f}",
+                        va="center",
+                        fontsize=8,
+                    )
 
             # 4. Summary metrics
             ax = axes[1, 1]
@@ -552,10 +610,16 @@ class ThemeBacktestRunner:
                 f"Avg Precision: {df['precision'].mean():.3f}\n"
                 f"Avg Recall: {df['recall'].mean():.3f}\n"
             )
-            ax.text(0.1, 0.9, summary_text, transform=ax.transAxes,
-                   fontsize=12, verticalalignment="top",
-                   fontfamily="monospace",
-                   bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.5))
+            ax.text(
+                0.1,
+                0.9,
+                summary_text,
+                transform=ax.transAxes,
+                fontsize=12,
+                verticalalignment="top",
+                fontfamily="monospace",
+                bbox={"boxstyle": "round", "facecolor": "wheat", "alpha": 0.5},
+            )
 
             plt.tight_layout()
             fig.savefig(str(output_path), dpi=120, bbox_inches="tight")

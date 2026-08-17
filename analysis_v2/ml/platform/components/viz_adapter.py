@@ -62,7 +62,9 @@ class ICVisualizationComponent(ComponentBase):
                     ic_series = pd.Series(result["ic"])
 
         if ic_series is None or ic_series.empty:
-            logger.warning("ICVisualizationComponent: no eval_result with IC series — IC computation belongs to FactorEvalAdapter upstream")
+            logger.warning(
+                "ICVisualizationComponent: no eval_result with IC series — IC computation belongs to FactorEvalAdapter upstream"
+            )
             return pd.DataFrame()
 
         if len(ic_series) < 5:

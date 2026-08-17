@@ -42,11 +42,19 @@ STRATEGIES = {
     "S1_CorrCore": {"corr_c10_amt20": 1.0},
     "S2_ValStable": {"val_pb_amt_corr": 1.0},
     "S3_XaRisk": {"xa_qvix500_mom10_amt_corr": 1.0},
-    "S4_Composite": {"corr_c10_amt20": 0.40, "val_pb_amt_corr": 0.35,
-                     "xa_qvix500_mom10_amt_corr": 0.20, "llr_low_corr_amt": 0.05},
+    "S4_Composite": {
+        "corr_c10_amt20": 0.40,
+        "val_pb_amt_corr": 0.35,
+        "xa_qvix500_mom10_amt_corr": 0.20,
+        "llr_low_corr_amt": 0.05,
+    },
     "S5_Quick": {"corr_c10_amt20": 0.50, "val_pb_corr_only": 0.50},
-    "S6_Full": {"corr_c10_amt20": 0.40, "val_pb_amt_corr": 0.30,
-                "xa_qvix500_mom10_amt_corr": 0.20, "v34a_simple": 0.10},
+    "S6_Full": {
+        "corr_c10_amt20": 0.40,
+        "val_pb_amt_corr": 0.30,
+        "xa_qvix500_mom10_amt_corr": 0.20,
+        "v34a_simple": 0.10,
+    },
     "S7_CorrOnly": {"corr_c10_only": 1.0},
     "S8_CorrVol60": {"corr_c10_vol60": 1.0},
     "S9_LLR": {"llr_low_corr_amt": 1.0},
@@ -61,9 +69,14 @@ STRATEGY_NAMES = sorted(STRATEGIES.keys())
 def load_factors():
     close = pd.read_parquet(FACTOR_DIR / "close.parquet").sort_index()
     factor_names = [
-        "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
-        "val_pb_corr_only", "corr_c10_only", "corr_c10_vol60",
-        "llr_low_corr_amt", "v34a_simple",
+        "corr_c10_amt20",
+        "val_pb_amt_corr",
+        "xa_qvix500_mom10_amt_corr",
+        "val_pb_corr_only",
+        "corr_c10_only",
+        "corr_c10_vol60",
+        "llr_low_corr_amt",
+        "v34a_simple",
     ]
     factors = {}
     for name in factor_names:
@@ -114,9 +127,14 @@ def _rebalance_mask(index: pd.DatetimeIndex, freq: str) -> pd.Series:
     return mask
 
 
-def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
-           top_k: int = 30, rebalance: str = "10d",
-           cost_bp: float = 0.8) -> BTResult:
+def run_bt(
+    close: pd.DataFrame,
+    factor: pd.DataFrame,
+    *,
+    top_k: int = 30,
+    rebalance: str = "10d",
+    cost_bp: float = 0.8,
+) -> BTResult:
     idx = factor.index.intersection(close.index).sort_values()
     cols = factor.columns.intersection(close.columns)
     f = factor.loc[idx, cols].sort_index()
@@ -151,9 +169,15 @@ def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
     wr = float((net > 0).mean()) if len(net) > 0 else 0.0
 
     return BTResult(
-        total_return=tr, annual_return=ar, sharpe_ratio=sr,
-        max_drawdown=mdd, calmar_ratio=cr, win_rate=wr,
-        total_trades=len(w.index), n_days=days, total_cost=float(cost.sum()),
+        total_return=tr,
+        annual_return=ar,
+        sharpe_ratio=sr,
+        max_drawdown=mdd,
+        calmar_ratio=cr,
+        win_rate=wr,
+        total_trades=len(w.index),
+        n_days=days,
+        total_cost=float(cost.sum()),
     )
 
 
@@ -162,7 +186,9 @@ def build_composite(factors, weights, close):
     comp = pd.DataFrame(0.5, index=ref.index, columns=ref.columns)
     for name, w in weights.items():
         rk = safe_rank(factors[name])
-        comp += (rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5) * w
+        comp += (
+            rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5
+        ) * w
     return comp.reindex(index=close.index)
 
 
@@ -171,14 +197,24 @@ def build_composite(factors, weights, close):
 
 def main() -> int:
     import argparse
+
     parser = argparse.ArgumentParser(description="Strategy B 独立回测")
-    parser.add_argument("--strategy", type=str, default="S3_XaRisk",
-                        choices=STRATEGY_NAMES, help="策略名称")
+    parser.add_argument(
+        "--strategy",
+        type=str,
+        default="S3_XaRisk",
+        choices=STRATEGY_NAMES,
+        help="策略名称",
+    )
     parser.add_argument("--from", dest="start", type=str, default="2024-01-01")
     parser.add_argument("--to", dest="end", type=str, default="2026-06-30")
     parser.add_argument("--top-k", type=int, default=30)
-    parser.add_argument("--rebalance", type=str, default="10d",
-                        choices=["5d", "10d", "20d", "weekly", "monthly"])
+    parser.add_argument(
+        "--rebalance",
+        type=str,
+        default="10d",
+        choices=["5d", "10d", "20d", "weekly", "monthly"],
+    )
     parser.add_argument("--cost", type=float, default=0.8)
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--json", action="store_true")
@@ -188,7 +224,7 @@ def main() -> int:
     if args.list_strategies:
         print("Available strategies:")
         for name, weights in sorted(STRATEGIES.items()):
-            ws = ", ".join(f"{k}: {v*100:.0f}%" for k, v in weights.items())
+            ws = ", ".join(f"{k}: {v * 100:.0f}%" for k, v in weights.items())
             print(f"  {name:30s} {ws}")
         return 0
 
@@ -198,7 +234,9 @@ def main() -> int:
 
     t0 = time.time()
     close, factors = load_factors()
-    print(f"Loaded: close{close.shape}, {len(factors)} factors ({time.time()-t0:.1f}s)")
+    print(
+        f"Loaded: close{close.shape}, {len(factors)} factors ({time.time() - t0:.1f}s)"
+    )
 
     if args.all:
         periods = [
@@ -213,51 +251,71 @@ def main() -> int:
             comp = build_composite(factors, weights, close)
             row = {}
             for plabel, ps, pe in periods:
-                r = run_bt(close.loc[ps:pe], comp.loc[ps:pe],
-                           top_k=args.top_k, rebalance=args.rebalance, cost_bp=args.cost)
+                r = run_bt(
+                    close.loc[ps:pe],
+                    comp.loc[ps:pe],
+                    top_k=args.top_k,
+                    rebalance=args.rebalance,
+                    cost_bp=args.cost,
+                )
                 row[plabel] = {
-                    "ret": f"{r.total_return*100:.1f}%",
+                    "ret": f"{r.total_return * 100:.1f}%",
                     "sharpe": f"{r.sharpe_ratio:.2f}",
-                    "mdd": f"{r.max_drawdown*100:.1f}%",
+                    "mdd": f"{r.max_drawdown * 100:.1f}%",
                 }
             results[sname] = row
 
         if args.json:
             print(json.dumps(results, indent=2, ensure_ascii=False))
         else:
-            print(f"\n{'Strategy':30s} {'2024全年':>18s} {'2025H1':>18s} {'2025H2':>18s} {'2026H1':>18s}")
+            print(
+                f"\n{'Strategy':30s} {'2024全年':>18s} {'2025H1':>18s} {'2025H2':>18s} {'2026H1':>18s}"
+            )
             print("-" * 102)
             for sname in sorted(STRATEGIES.keys()):
                 r = results[sname]
-                parts = [f"{r[p]['ret']}/{r[p]['sharpe']}" for p in ["2024全年", "2025H1", "2025H2", "2026H1"]]
+                parts = [
+                    f"{r[p]['ret']}/{r[p]['sharpe']}"
+                    for p in ["2024全年", "2025H1", "2025H2", "2026H1"]
+                ]
                 print(f"  {sname:28s} {'  '.join(f'{x:>15s}' for x in parts)}")
     else:
         weights = STRATEGIES[args.strategy]
         comp = build_composite(factors, weights, close)
-        r = run_bt(close.loc[args.start:args.end], comp.loc[args.start:args.end],
-                    top_k=args.top_k, rebalance=args.rebalance, cost_bp=args.cost)
+        r = run_bt(
+            close.loc[args.start : args.end],
+            comp.loc[args.start : args.end],
+            top_k=args.top_k,
+            rebalance=args.rebalance,
+            cost_bp=args.cost,
+        )
 
         if args.json:
-            print(json.dumps({
-                "strategy": args.strategy,
-                "period": f"{args.start}_{args.end}",
-                "total_return": r.total_return,
-                "annual_return": r.annual_return,
-                "sharpe_ratio": r.sharpe_ratio,
-                "max_drawdown": r.max_drawdown,
-                "calmar_ratio": r.calmar_ratio,
-                "win_rate": r.win_rate,
-                "n_days": r.n_days,
-                "total_cost": r.total_cost,
-            }, indent=2))
+            print(
+                json.dumps(
+                    {
+                        "strategy": args.strategy,
+                        "period": f"{args.start}_{args.end}",
+                        "total_return": r.total_return,
+                        "annual_return": r.annual_return,
+                        "sharpe_ratio": r.sharpe_ratio,
+                        "max_drawdown": r.max_drawdown,
+                        "calmar_ratio": r.calmar_ratio,
+                        "win_rate": r.win_rate,
+                        "n_days": r.n_days,
+                        "total_cost": r.total_cost,
+                    },
+                    indent=2,
+                )
+            )
         else:
             print(f"\n=== {args.strategy} Backtest ({args.start} ~ {args.end}) ===\n")
-            print(f"  Total Return:    {r.total_return*100:.2f}%")
-            print(f"  Annual Return:   {r.annual_return*100:.2f}%")
+            print(f"  Total Return:    {r.total_return * 100:.2f}%")
+            print(f"  Annual Return:   {r.annual_return * 100:.2f}%")
             print(f"  Sharpe Ratio:    {r.sharpe_ratio:.2f}")
-            print(f"  Max Drawdown:    {r.max_drawdown*100:.1f}%")
+            print(f"  Max Drawdown:    {r.max_drawdown * 100:.1f}%")
             print(f"  Calmar Ratio:    {r.calmar_ratio:.2f}")
-            print(f"  Win Rate:        {r.win_rate*100:.1f}%")
+            print(f"  Win Rate:        {r.win_rate * 100:.1f}%")
             print(f"  Trading Days:    {r.n_days}")
 
     return 0

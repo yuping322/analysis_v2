@@ -18,6 +18,7 @@
   - data_cache/temp/evaluation/market_analysis/merged_daily_alpha.csv
       (原文件 + 替换 Analyst 列)
 """
+
 from __future__ import annotations
 
 import glob
@@ -81,9 +82,7 @@ def compute_daily_alpha(panel: pd.DataFrame, rets: pd.DataFrame) -> pd.DataFrame
 
     def per_date(g: pd.DataFrame) -> pd.Series:
         if len(g) < MIN_N:
-            return pd.Series(
-                {"analyst_alpha": np.nan, "n_top": 0, "n_all": len(g)}
-            )
+            return pd.Series({"analyst_alpha": np.nan, "n_top": 0, "n_all": len(g)})
         cutoff = g["change_ratio"].quantile(1 - TOP_PCT)
         top = g[g["change_ratio"] >= cutoff]
         return pd.Series(
@@ -94,8 +93,7 @@ def compute_daily_alpha(panel: pd.DataFrame, rets: pd.DataFrame) -> pd.DataFrame
             }
         )
 
-    out = merged.groupby("date").apply(per_date, include_groups=False).reset_index()
-    return out
+    return merged.groupby("date").apply(per_date, include_groups=False).reset_index()
 
 
 def replace_in_merged(daily_alpha: pd.DataFrame) -> None:
@@ -103,7 +101,9 @@ def replace_in_merged(daily_alpha: pd.DataFrame) -> None:
     df["date"] = pd.to_datetime(df["date"])
     before = df["Analyst"].notna().sum()
     df = df.drop(columns=["Analyst"]).merge(
-        daily_alpha[["date", "analyst_alpha"]].rename(columns={"analyst_alpha": "Analyst"}),
+        daily_alpha[["date", "analyst_alpha"]].rename(
+            columns={"analyst_alpha": "Analyst"}
+        ),
         on="date",
         how="left",
     )
@@ -121,8 +121,12 @@ def main() -> int:
     rets = compute_next_day_returns()
     daily = compute_daily_alpha(panel, rets)
     daily.to_csv(ALPHA_OUT, index=False)
-    logger.info("写入 %s: %d days, mean=%.4f bp", ALPHA_OUT, len(daily),
-                daily["analyst_alpha"].mean() * 1e4)
+    logger.info(
+        "写入 %s: %d days, mean=%.4f bp",
+        ALPHA_OUT,
+        len(daily),
+        daily["analyst_alpha"].mean() * 1e4,
+    )
     replace_in_merged(daily)
     return 0
 

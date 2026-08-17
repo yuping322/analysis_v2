@@ -17,7 +17,8 @@ def build_estimator(spec: EstimatorSpec) -> Any:
         try:
             from lightgbm import LGBMRegressor
         except ImportError as exc:  # pragma: no cover - optional environment
-            raise RuntimeError("lightgbm is required for estimator=lightgbm") from exc
+            msg = "lightgbm is required for estimator=lightgbm"
+            raise RuntimeError(msg) from exc
 
         params = {
             "n_estimators": 200,

@@ -71,16 +71,20 @@ STR_DELTA = 1.0
 class LSReturns:
     """按因子存储每日 Long-Short 日收益 (%, top_pct - bottom_pct)."""
 
-    def __init__(self, factors: dict[str, pd.DataFrame],
-                 returns: pd.DataFrame,
-                 top_pct: float = TOP_PCT,
-                 min_stocks: int = MIN_STOCKS):
+    def __init__(
+        self,
+        factors: dict[str, pd.DataFrame],
+        returns: pd.DataFrame,
+        top_pct: float = TOP_PCT,
+        min_stocks: int = MIN_STOCKS,
+    ):
         self.data: dict[str, pd.Series] = {}
         for name, panel in factors.items():
             self.data[name] = _ls_daily_returns(panel, returns, top_pct, min_stocks)
 
-    def estimate(self, train_dates: list,
-                 names: list[str]) -> tuple[np.ndarray, np.ndarray]:
+    def estimate(
+        self, train_dates: list, names: list[str]
+    ) -> tuple[np.ndarray, np.ndarray]:
         """返回 (μ, Σ) 基于 train_dates 时段的数据."""
         rows: dict[str, pd.Series] = {}
         all_idx: set = None
@@ -139,21 +143,20 @@ def _ledoit_wolf(x: np.ndarray, sample_cov: np.ndarray) -> float:
     denom = np.sum((sample_cov - F) ** 2)
     if denom < 1e-12:
         return 0.0
-    shrink = max(0.0, min(1.0, num / denom / T))
-    return shrink
+    return max(0.0, min(1.0, num / denom / T))
 
 
 # ── 辅助函数 ───────────────────────────────────────────────────────────────────
 
 
-def _compute_str_salience(close: pd.DataFrame,
-                          window: int = STR_WINDOW,
-                          delta: float = STR_DELTA) -> pd.DataFrame:
+def _compute_str_salience(
+    close: pd.DataFrame, window: int = STR_WINDOW, delta: float = STR_DELTA
+) -> pd.DataFrame:
     """STR = sum(|r|^d * sign(r)) / sum(|r|^d) (近 window 日)."""
     ret = close.pct_change()
     out = pd.DataFrame(index=ret.index, columns=ret.columns, dtype=float)
     for i in range(window, len(ret)):
-        chunk = ret.iloc[i - window: i]
+        chunk = ret.iloc[i - window : i]
         abs_d = chunk.abs() ** delta
         numer = (abs_d * np.sign(chunk)).sum(skipna=True)
         denom = abs_d.sum(skipna=True)
@@ -161,10 +164,12 @@ def _compute_str_salience(close: pd.DataFrame,
     return out
 
 
-def _ls_daily_returns(factor: pd.DataFrame,
-                      returns: pd.DataFrame,
-                      top_pct: float = TOP_PCT,
-                      min_stocks: int = MIN_STOCKS) -> pd.Series:
+def _ls_daily_returns(
+    factor: pd.DataFrame,
+    returns: pd.DataFrame,
+    top_pct: float = TOP_PCT,
+    min_stocks: int = MIN_STOCKS,
+) -> pd.Series:
     """单因子每日 Long-Short 收益 (%)，top_pct - bottom_pct."""
     common_dates = factor.index.intersection(returns.index)
     common_syms = factor.columns.intersection(returns.columns)
@@ -201,15 +206,19 @@ def _select_factors(cache: FactorCache) -> list[str]:
             print(f"  [skip] {name}: 区间内无数据")
             continue
         keep.append(name)
-        print(f"  [ok]   {name}: matched={info['matched']}/{info['total']} "
-              f"coverage={info.get('coverage', 0):.2%}")
+        print(
+            f"  [ok]   {name}: matched={info['matched']}/{info['total']} "
+            f"coverage={info.get('coverage', 0):.2%}"
+        )
     return keep
 
 
-def _compute_ls_return_for_panel(combined: pd.DataFrame,
-                                  returns: pd.DataFrame,
-                                  top_pct: float = TOP_PCT,
-                                  min_stocks: int = MIN_STOCKS) -> pd.Series:
+def _compute_ls_return_for_panel(
+    combined: pd.DataFrame,
+    returns: pd.DataFrame,
+    top_pct: float = TOP_PCT,
+    min_stocks: int = MIN_STOCKS,
+) -> pd.Series:
     """对一个综合因子面板 (rank) 算 LS 收益."""
     return _ls_daily_returns(combined, returns, top_pct, min_stocks)
 
@@ -247,9 +256,14 @@ def _maximize_sharpe(mu: np.ndarray, sigma: np.ndarray) -> np.ndarray:
         if (w_guess > MAX_W).any():
             w_guess = np.clip(w_guess, 0, MAX_W)
             w_guess = w_guess / w_guess.sum()
-        result = minimize(neg_sharpe, w_guess, method="SLSQP",
-                          bounds=bounds, constraints=constraints,
-                          options={"maxiter": 1000, "ftol": 1e-12})
+        result = minimize(
+            neg_sharpe,
+            w_guess,
+            method="SLSQP",
+            bounds=bounds,
+            constraints=constraints,
+            options={"maxiter": 1000, "ftol": 1e-12},
+        )
         if result.success and result.fun < best_val:
             best_w = result.x
             best_val = result.fun
@@ -260,24 +274,33 @@ def _risk_parity_weights(mu: np.ndarray, sigma: np.ndarray) -> np.ndarray:
     """简化风险平价: 逆方差归一化 (忽略相关性)."""
     inv_var = 1.0 / np.maximum(np.diag(sigma), 1e-10)
     w = np.clip(inv_var, 0, MAX_W)
-    w = w / w.sum()
-    return w
+    return w / w.sum()
 
 
 # ── 回测 ─────────────────────────────────────────────────────────────────────
 
 
-def _backtest(combined: pd.DataFrame, ret: pd.DataFrame,
-              top_pct: float = TOP_PCT,
-              min_stocks: int = MIN_STOCKS) -> pd.Series:
+def _backtest(
+    combined: pd.DataFrame,
+    ret: pd.DataFrame,
+    top_pct: float = TOP_PCT,
+    min_stocks: int = MIN_STOCKS,
+) -> pd.Series:
     """综合因子面板 → 月频调仓 LS 收益."""
     return _compute_ls_return_for_panel(combined, ret, top_pct, min_stocks)
 
 
 def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     if daily_ret.empty or len(daily_ret.dropna()) < 5:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "max_dd": 0.0,
-                "calmar": 0.0, "monthly_win": 0.0, "n_days": 0, "n_months": 0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "monthly_win": 0.0,
+            "n_days": 0,
+            "n_months": 0,
+        }
     rets = daily_ret.dropna().values / 100  # % → decimal
     n = len(rets)
     total = float(np.prod(1 + rets))
@@ -378,7 +401,7 @@ def run() -> dict:
 
     for ri in rebalance_idx:
         d = common_dates[ri]
-        train_dates = common_dates[max(0, ri - TRAIN_DAYS): ri]
+        train_dates = common_dates[max(0, ri - TRAIN_DAYS) : ri]
 
         if len(train_dates) < TRAIN_DAYS // 2:
             continue
@@ -401,17 +424,23 @@ def run() -> dict:
         # 风险平价
         w_rp = _risk_parity_weights(mu, sigma)
 
-        weight_history.append({
-            "date": d.strftime("%Y-%m-%d"),
-            "mu": {f: round(float(mu[i]), 4) for i, f in enumerate(active_factors)},
-            "w_eq": {f: round(w_eq[i], 4) for i, f in enumerate(active_factors)},
-            "w_ms": {f: round(w_ms[i], 4) for i, f in enumerate(active_factors)},
-            "w_rp": {f: round(w_rp[i], 4) for i, f in enumerate(active_factors)},
-        })
+        weight_history.append(
+            {
+                "date": d.strftime("%Y-%m-%d"),
+                "mu": {f: round(float(mu[i]), 4) for i, f in enumerate(active_factors)},
+                "w_eq": {f: round(w_eq[i], 4) for i, f in enumerate(active_factors)},
+                "w_ms": {f: round(w_ms[i], 4) for i, f in enumerate(active_factors)},
+                "w_rp": {f: round(w_rp[i], 4) for i, f in enumerate(active_factors)},
+            }
+        )
 
         # 持有期 LS 收益
         hold_end = common_dates[min(ri + HOLD_DAYS, n_days - 1)]
-        hold_dates = [dd for dd in common_dates if ri < common_dates.index(dd) <= common_dates.index(hold_end)]
+        hold_dates = [
+            dd
+            for dd in common_dates
+            if ri < common_dates.index(dd) <= common_dates.index(hold_end)
+        ]
 
         for hd in hold_dates:
             if hd not in common_dates:
@@ -419,7 +448,7 @@ def run() -> dict:
             # 每日对综合分值做 LS
             date_returns = returns.loc[hd]
             ls_all = []
-            for j, fname in enumerate(active_factors):
+            for _j, fname in enumerate(active_factors):
                 f_val = factor_panels[fname].loc[hd]
                 # 按因子值排序
                 common = f_val.dropna().index.intersection(date_returns.index)
@@ -458,19 +487,23 @@ def run() -> dict:
     metrics = {"baseline": m_eq, "max_sharpe": m_ms, "risk_parity": m_rp}
 
     rows = []
-    for name, key in [("等权 Baseline", "baseline"),
-                      ("最大 Sharpe", "max_sharpe"),
-                      ("风险平价", "risk_parity")]:
+    for name, key in [
+        ("等权 Baseline", "baseline"),
+        ("最大 Sharpe", "max_sharpe"),
+        ("风险平价", "risk_parity"),
+    ]:
         s = metrics[key]
-        rows.append({
-            "策略": name,
-            "年化收益": f"{s['ann_ret'] * 100:+.2f}%",
-            "Sharpe": f"{s['sharpe']:.3f}",
-            "最大回撤": f"{s['max_dd'] * 100:.2f}%",
-            "Calmar": f"{s['calmar']:.2f}",
-            "月胜率": f"{s['monthly_win'] * 100:.0f}%",
-            "天数": s["n_days"],
-        })
+        rows.append(
+            {
+                "策略": name,
+                "年化收益": f"{s['ann_ret'] * 100:+.2f}%",
+                "Sharpe": f"{s['sharpe']:.3f}",
+                "最大回撤": f"{s['max_dd'] * 100:.2f}%",
+                "Calmar": f"{s['calmar']:.2f}",
+                "月胜率": f"{s['monthly_win'] * 100:.0f}%",
+                "天数": s["n_days"],
+            }
+        )
     cmp_df = pd.DataFrame(rows)
     print_table(cmp_df, title="三策略绩效对比")
 
@@ -489,18 +522,20 @@ def run() -> dict:
         verdict_parts.append(f"Sharpe 未跑赢 ({sharpe_diff:+.3f}) — 过拟合信号")
 
     if ann_diff > 0:
-        verdict_parts.append(f"年化收益改善 (+{ann_diff*100:.2f}%)")
+        verdict_parts.append(f"年化收益改善 (+{ann_diff * 100:.2f}%)")
     else:
-        verdict_parts.append(f"年化收益退化 ({ann_diff*100:+.2f}%)")
+        verdict_parts.append(f"年化收益退化 ({ann_diff * 100:+.2f}%)")
 
     if mdd_diff < 0:
-        verdict_parts.append(f"MaxDD 改善 ({mdd_diff*100:.2f}%)")
+        verdict_parts.append(f"MaxDD 改善 ({mdd_diff * 100:.2f}%)")
     else:
-        verdict_parts.append(f"MaxDD 恶化 (+{mdd_diff*100:.2f}%)")
+        verdict_parts.append(f"MaxDD 恶化 (+{mdd_diff * 100:.2f}%)")
 
     verdict = ", ".join(verdict_parts)
     is_overfit = sharpe_diff < 0
-    print(f"  Sharpe差: {sharpe_diff:+.4f}, AnnRet差: {ann_diff*100:+.2f}%, MaxDD差: {mdd_diff*100:+.2f}%")
+    print(
+        f"  Sharpe差: {sharpe_diff:+.4f}, AnnRet差: {ann_diff * 100:+.2f}%, MaxDD差: {mdd_diff * 100:+.2f}%"
+    )
     print(f"  → 结论: {verdict}")
     if is_overfit:
         print("  ⚠ 最大 Sharpe OOS 未跑赢等权，存在过拟合风险")
@@ -524,9 +559,12 @@ def run() -> dict:
         },
         "params": {
             "factors": final_factors,
-            "start": START, "end": END,
-            "train_days": TRAIN_DAYS, "hold_days": HOLD_DAYS,
-            "top_pct": TOP_PCT, "min_stocks": MIN_STOCKS,
+            "start": START,
+            "end": END,
+            "train_days": TRAIN_DAYS,
+            "hold_days": HOLD_DAYS,
+            "top_pct": TOP_PCT,
+            "min_stocks": MIN_STOCKS,
             "max_weight": MAX_W,
         },
         "weight_history": weight_history,
@@ -540,14 +578,18 @@ def run() -> dict:
     try:
         sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=CACHE_DIR.parent, stderr=subprocess.DEVNULL, text=True,
+            cwd=CACHE_DIR.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         sha = "unknown"
     manifest = {
         "command": "f04_max_sharpe",
         "params": {"start": START, "end": END, "factors": final_factors},
-        "git_sha": sha, "exit_code": 0, "timestamp": ts,
+        "git_sha": sha,
+        "exit_code": 0,
+        "timestamp": ts,
     }
     (out_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)

@@ -36,9 +36,7 @@ class TestCalendarCashOverlay:
 
     def test_noop_when_months_none(self) -> None:
         overlay = CalendarCashOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.calendar_cash_months = None
         result = overlay.apply(weights, meta, _FakeContext())
@@ -64,9 +62,7 @@ class TestCalendarCashOverlay:
     def test_zeroes_multiple_months(self) -> None:
         overlay = CalendarCashOverlay()
         dates = pd.to_datetime(["2024-01-15", "2024-02-15", "2024-03-15", "2024-04-01"])
-        weights = pd.DataFrame(
-            {"X": [1.0, 2.0, 3.0, 4.0]}, index=dates
-        )
+        weights = pd.DataFrame({"X": [1.0, 2.0, 3.0, 4.0]}, index=dates)
         meta = _FakeMeta()
         meta.calendar_cash_months = [1, 3]  # Jan + Mar
         result = overlay.apply(weights, meta, _FakeContext())
@@ -78,9 +74,7 @@ class TestCalendarCashOverlay:
     def test_returns_new_dataframe(self) -> None:
         """Overlay must not mutate the input DataFrame."""
         overlay = CalendarCashOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.calendar_cash_months = [1]
         original = weights.copy()

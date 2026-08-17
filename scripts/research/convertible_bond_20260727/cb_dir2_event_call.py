@@ -5,6 +5,7 @@ cb_call 有 1888 条强赎记录。已知规律：强赎公告后 5-10 日内
 
 策略：call 公告日 → 做多近call_ann_date 的转债 → 持有 20 日。
 """
+
 from __future__ import annotations
 
 import sys
@@ -15,7 +16,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -25,7 +28,9 @@ def _load_cached(table: str) -> pd.DataFrame | None:
     return None
 
 
-def analyze_call_events(daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int = 20) -> dict:
+def analyze_call_events(
+    daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int = 20
+) -> dict:
     """计算 call 公告前/后 hold_days 的涨幅。"""
     terms = terms.copy()
     terms["ann_date"] = pd.to_datetime(terms.get("ann_date"), errors="coerce")
@@ -49,8 +54,12 @@ def analyze_call_events(daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int
             continue
 
         bond = bond.set_index("trade_date")
-        pre_mask = (bond.index >= ann_dt - pd.Timedelta(days=hold_days)) & (bond.index < ann_dt)
-        post_mask = (bond.index >= ann_dt) & (bond.index <= ann_dt + pd.Timedelta(days=hold_days))
+        pre_mask = (bond.index >= ann_dt - pd.Timedelta(days=hold_days)) & (
+            bond.index < ann_dt
+        )
+        post_mask = (bond.index >= ann_dt) & (
+            bond.index <= ann_dt + pd.Timedelta(days=hold_days)
+        )
 
         pre = bond.loc[pre_mask, "close"].dropna()
         post = bond.loc[post_mask, "close"].dropna()
@@ -60,14 +69,18 @@ def analyze_call_events(daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int
         pre_ret = pre.iloc[-1] / pre.iloc[0] - 1
         post_ret = post.iloc[-1] / post.iloc[0] - 1
 
-        records.append({
-            "ts_code": ts_code,
-            "call_type": row.get("call_type"),
-            "ann_date": ann_dt.strftime("%Y-%m-%d"),
-            "pre_ret": float(pre_ret),
-            "post_ret": float(post_ret),
-            "call_price": float(row.get("call_price", 0)) if pd.notna(row.get("call_price")) else 0,
-        })
+        records.append(
+            {
+                "ts_code": ts_code,
+                "call_type": row.get("call_type"),
+                "ann_date": ann_dt.strftime("%Y-%m-%d"),
+                "pre_ret": float(pre_ret),
+                "post_ret": float(post_ret),
+                "call_price": float(row.get("call_price", 0))
+                if pd.notna(row.get("call_price"))
+                else 0,
+            }
+        )
 
     if not records:
         return {"error": "no valid events"}
@@ -99,7 +112,9 @@ def analyze_call_events(daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int
     return stats
 
 
-def event_strategy_backtest(daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int = 10) -> dict:
+def event_strategy_backtest(
+    daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int = 10
+) -> dict:
     """做多 call 公告后的所有债券（等权），持有 hold_days。"""
     terms = terms.copy()
     terms["ann_date"] = pd.to_datetime(terms.get("ann_date"), errors="coerce")
@@ -114,7 +129,9 @@ def event_strategy_backtest(daily: pd.DataFrame, terms: pd.DataFrame, hold_days:
         if pd.isna(ann_dt):
             continue
         # 取公告当日持仓债券（仅含 daily 数据的）
-        codes_in_window = terms[terms["ann_date"] == ann_dt]["ts_code"].dropna().tolist()
+        codes_in_window = (
+            terms[terms["ann_date"] == ann_dt]["ts_code"].dropna().tolist()
+        )
         valid_codes = [c for c in codes_in_window if c in daily["ts_code"].unique()]
         if not valid_codes:
             continue
@@ -123,13 +140,23 @@ def event_strategy_backtest(daily: pd.DataFrame, terms: pd.DataFrame, hold_days:
         bond = daily[daily["ts_code"].isin(valid_codes)].copy()
         if bond.empty:
             continue
-        bond = bond.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
-        window_mask = (bond.index > ann_dt) & (bond.index <= ann_dt + pd.Timedelta(days=hold_days))
+        bond = bond.pivot_table(
+            index="trade_date", columns="ts_code", values="close", aggfunc="first"
+        )
+        window_mask = (bond.index > ann_dt) & (
+            bond.index <= ann_dt + pd.Timedelta(days=hold_days)
+        )
         window = bond.loc[window_mask]
         if window.shape[0] < 2:
             continue
-        ret = float(window.iloc[-1].dropna().iloc[0]) / float(window.iloc[0].dropna().iloc[0]) - 1
-        portfolio_returns.append({"ann_date": ann_dt, "n_bonds": len(valid_codes), "ret": float(ret)})
+        ret = (
+            float(window.iloc[-1].dropna().iloc[0])
+            / float(window.iloc[0].dropna().iloc[0])
+            - 1
+        )
+        portfolio_returns.append(
+            {"ann_date": ann_dt, "n_bonds": len(valid_codes), "ret": float(ret)}
+        )
 
     if not portfolio_returns:
         return {"error": "no events"}
@@ -205,7 +232,9 @@ def main() -> int:
             "**按事件类型**:",
         ]
         for t, stats in event_stats.get("by_type", {}).items():
-            md.append(f"- {t}: n={stats.get('n', 0)}, 均值={stats.get('post_ret_mean', 0):.4f}, hit={stats.get('hit_rate', 0):.1%}")
+            md.append(
+                f"- {t}: n={stats.get('n', 0)}, 均值={stats.get('post_ret_mean', 0):.4f}, hit={stats.get('hit_rate', 0):.1%}"
+            )
         md.append("")
     md += [
         "### 策略回测 (10 日持有)",

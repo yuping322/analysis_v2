@@ -243,9 +243,16 @@ def run() -> bool:
                count(CASE WHEN turnover_ratio IS NULL THEN 1 END)
         FROM read_parquet('{vpath}/**/*.parquet', hive_partitioning=true)
     """).fetchone()
-    logger.info("  sv: %s rows, ps=%s pcf=%s peg=%s dv_ratio=%s dv_ttm=%s tr=%s nulls",
-                f"{n_v:,}", f"{ps_n:,}", f"{pcf_n:,}", f"{peg_n:,}",
-                f"{dv_n:,}", f"{dvttm_n:,}", f"{tr_n:,}")
+    logger.info(
+        "  sv: %s rows, ps=%s pcf=%s peg=%s dv_ratio=%s dv_ttm=%s tr=%s nulls",
+        f"{n_v:,}",
+        f"{ps_n:,}",
+        f"{pcf_n:,}",
+        f"{peg_n:,}",
+        f"{dv_n:,}",
+        f"{dvttm_n:,}",
+        f"{tr_n:,}",
+    )
 
     # Stage 2: stock_daily.turnover_rate ← daily_basic.turnover_rate_f
     staging_d = _staging("stock_daily", TMP)
@@ -283,8 +290,10 @@ def run() -> bool:
     # ── Post-processing: Rename DuckDB-generated data_0.parquet → data.parquet ──
     # DuckDB's COPY TO with PARTITION_BY auto-generates "data_0.parquet" etc.
     # Rename them to "data.parquet" for cross-pipeline filename consistency.
-    for _staging_dir, _label in [(staging_v_data, "stock_valuation"),
-                                 (staging_d_data, "stock_daily")]:
+    for _staging_dir, _label in [
+        (staging_v_data, "stock_valuation"),
+        (staging_d_data, "stock_daily"),
+    ]:
         for _part_dir in Path(_staging_dir).glob("date=*"):
             for _p in _part_dir.glob("data_*.parquet"):
                 _target = _part_dir / "data.parquet"
@@ -296,13 +305,14 @@ def run() -> bool:
                 _p.rename(_target)
         logger.info("  %s: normalized parquet filenames → data.parquet", _label)
 
-
     # Stage 3: Swap
     logger.info("Swapping staging to production...")
-    _swap_in([
-        (staging_v_data, f"{MARKET}/stock_valuation"),
-        (staging_d_data, f"{MARKET}/stock_daily"),
-    ])
+    _swap_in(
+        [
+            (staging_v_data, f"{MARKET}/stock_valuation"),
+            (staging_d_data, f"{MARKET}/stock_daily"),
+        ]
+    )
 
     logger.info("Swap done (%s)", _elapsed(t0))
     return True
@@ -338,5 +348,7 @@ def _swap_in(pairs: list[tuple[str, str]]) -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
     run()

@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 
 def _method_to_table() -> dict[str, str]:
     """`provider_method` → 表名。由 schemas 契约层派生，不手写。"""
-    from analysis_v2.schemas import TABLES  # noqa: PLC0415
+    from analysis_v2.schemas import TABLES
 
     out: dict[str, str] = {}
     for name, table in TABLES.list_all().items():
@@ -111,10 +111,10 @@ def build_new_stack_sources() -> dict[str, Callable[[], Any]]:
     `_list_available_adapters()` 的约定一致，且 TushareSource 构造时会读
     token，不该在"列出可用源"这一步就触发。
     """
-    from analysis_v2.data.sources.akshare import (  # noqa: PLC0415
+    from analysis_v2.data.sources.akshare import (
         AKShareSinaSource,
     )
-    from analysis_v2.data.sources.tushare import TushareSource  # noqa: PLC0415
+    from analysis_v2.data.sources.tushare import TushareSource
 
     return {
         "akshare": lambda: _SourceAdapter("akshare", AKShareSinaSource()),

@@ -1,6 +1,7 @@
 """
 QualityGate — 封装已有的 QualityGate + FactorScorer。
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -45,9 +46,15 @@ class QualityGateWrapper(Gate):
             )
             ctx.cache["quality_gate_score_result"] = score_result
 
-            ic_mean = float(qg_result.ic_analysis.ic_mean) if qg_result.ic_analysis else 0.0
+            ic_mean = (
+                float(qg_result.ic_analysis.ic_mean) if qg_result.ic_analysis else 0.0
+            )
             ic_ir = float(qg_result.ic_analysis.ic_ir) if qg_result.ic_analysis else 0.0
-            spread_return = float(qg_result.group_analysis.spread_return) if qg_result.group_analysis else 0.0
+            spread_return = (
+                float(qg_result.group_analysis.spread_return)
+                if qg_result.group_analysis
+                else 0.0
+            )
 
             # QualityGateResult 有三态 (PASSED/WARNING/FAILED)；WARNING 应当只把证书
             # 降到 WEAK 而不是硬 FAIL，所以映射到 GateResult 的 WARNED 态（见
@@ -71,7 +78,10 @@ class QualityGateWrapper(Gate):
                 },
                 warnings=list(qg_result.warnings),
                 recommendations=list(qg_result.recommendations),
-                payload={"quality_gate_result": qg_result, "score_result": score_result},
+                payload={
+                    "quality_gate_result": qg_result,
+                    "score_result": score_result,
+                },
             )
 
             ctx.cache["quality_gate_result"] = result
@@ -79,10 +89,12 @@ class QualityGateWrapper(Gate):
 
         except Exception as e:
             import logging
+
             logging.getLogger(__name__).warning(
                 "QualityGateWrapper.evaluate(%s) failed: %s", ctx.factor_name, e
             )
             from analysis_v2.evaluation.unified_types import GateResult as GR
+
             result = GR(
                 gate_name=self.name,
                 passed=False,

@@ -28,8 +28,7 @@ def _make_ohlcv(n=200, seed=42):
     open_p = close * (1 + rng.randn(n) * 0.01)
     volume = rng.randint(1000000, 10000000, n)
     return pd.DataFrame(
-        {"open": open_p, "high": high, "low": low,
-         "close": close, "volume": volume},
+        {"open": open_p, "high": high, "low": low, "close": close, "volume": volume},
         index=dates,
     )
 
@@ -317,8 +316,7 @@ def _make_divergence_data(n=100):
     low[30:45] = close[30:45] * 0.995
     open_p = close * 0.995
     return pd.DataFrame(
-        {"open": open_p, "high": high, "low": low,
-         "close": close, "volume": volume},
+        {"open": open_p, "high": high, "low": low, "close": close, "volume": volume},
         index=dates,
     )
 

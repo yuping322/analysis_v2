@@ -8,6 +8,7 @@
   - bh_fdr(pvalues) -> DataFrame (BH q-values + 显著标记)
   - apply_phase_b_kill(ic_full, ic_is, ic_oos) -> verdict (pass / kill / borderline)
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,7 +19,9 @@ from scipy.stats import spearmanr, ttest_1samp
 
 
 # ── 前向收益 ──────────────────────────────────────────────────────────
-def forward_returns(close: pd.DataFrame, horizons: list[int]) -> dict[int, pd.DataFrame]:
+def forward_returns(
+    close: pd.DataFrame, horizons: list[int]
+) -> dict[int, pd.DataFrame]:
     """close.shift(-h) / close - 1. 缺失最后 h 行。
 
     Args:
@@ -36,8 +39,9 @@ def forward_returns(close: pd.DataFrame, horizons: list[int]) -> dict[int, pd.Da
 
 
 # ── 截面 IC (逐日 Spearman) ──────────────────────────────────────────
-def daily_ic(factor: pd.DataFrame, returns: pd.DataFrame,
-             min_obs: int = 30) -> pd.Series:
+def daily_ic(
+    factor: pd.DataFrame, returns: pd.DataFrame, min_obs: int = 30
+) -> pd.Series:
     """逐日截面 Spearman IC, 返回日期 Series."""
     common = factor.index.intersection(returns.index)
     factor = factor.loc[common]
@@ -69,16 +73,27 @@ def ic_summary(ic_series: pd.Series) -> dict[str, float]:
     s = ic_series.dropna()
     n = len(s)
     if n < 5:
-        return {"n": n, "mean": float("nan"), "std": float("nan"),
-                "t_stat": float("nan"), "ir": float("nan"),
-                "pos_pct": float("nan")}
+        return {
+            "n": n,
+            "mean": float("nan"),
+            "std": float("nan"),
+            "t_stat": float("nan"),
+            "ir": float("nan"),
+            "pos_pct": float("nan"),
+        }
     m = float(s.mean())
     sd = float(s.std(ddof=1))
     t = m / (sd / np.sqrt(n)) if sd > 0 else float("nan")
     ir = m / sd if sd > 0 else float("nan")
     pos_pct = float((s > 0).mean())
-    return {"n": int(n), "mean": m, "std": sd,
-            "t_stat": float(t), "ir": float(ir), "pos_pct": pos_pct}
+    return {
+        "n": int(n),
+        "mean": m,
+        "std": sd,
+        "t_stat": float(t),
+        "ir": float(ir),
+        "pos_pct": pos_pct,
+    }
 
 
 # ── BH FDR 校正 ──────────────────────────────────────────────────────
@@ -123,7 +138,7 @@ class PhaseBResult:
     kill_reason: str
 
 
-def evaluate_phase_b(  # noqa: PLR0913
+def evaluate_phase_b(
     factor_panel: pd.DataFrame,
     returns_panel: pd.DataFrame,
     is_end: str,
@@ -162,9 +177,15 @@ def evaluate_phase_b(  # noqa: PLR0913
     rolling_summary = {
         "window": 60,
         "n": len(rolling_clean),
-        "mean": float(rolling_clean.mean()) if not rolling_clean.empty else float("nan"),
-        "median": float(rolling_clean.median()) if not rolling_clean.empty else float("nan"),
-        "last": float(rolling_clean.iloc[-1]) if not rolling_clean.empty else float("nan"),
+        "mean": float(rolling_clean.mean())
+        if not rolling_clean.empty
+        else float("nan"),
+        "median": float(rolling_clean.median())
+        if not rolling_clean.empty
+        else float("nan"),
+        "last": float(rolling_clean.iloc[-1])
+        if not rolling_clean.empty
+        else float("nan"),
     }
 
     # t-test OOS 显著性 → p_value → BH q_value
@@ -188,7 +209,9 @@ def evaluate_phase_b(  # noqa: PLR0913
         reasons.append(f"|mean IC|={abs(full_stats['mean']):.4f} < {ic_min}")
     elif not aligned:
         verdict = "KILL"
-        reasons.append(f"IS/OOS sign flip: IS sign={is_sign:+.2f}, OOS sign={oos_sign:+.2f}")
+        reasons.append(
+            f"IS/OOS sign flip: IS sign={is_sign:+.2f}, OOS sign={oos_sign:+.2f}"
+        )
     elif not np.isfinite(oos_stats.get("mean", float("nan"))):
         verdict = "BORDERLINE"
         reasons.append("OOS mean IC NaN")

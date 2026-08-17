@@ -13,6 +13,7 @@
 输出:
     data_cache/temp/research/industry_wf_<run_id>/
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,7 +33,15 @@ import pandas as pd
 
 from analysis_v2.core import FactorCache
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "docs" / "research" / "industry_rotation_research"))
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).parent.parent
+        / "docs"
+        / "research"
+        / "industry_rotation_research"
+    ),
+)
 from industry_multi_factor_ic import (
     compute_davol,
     compute_momentum_sharpe,
@@ -54,7 +63,12 @@ TWO_WAY_COST = 2 * ONE_WAY_COST
 OUT_ROOT = Path("data_cache/temp/research")
 
 # ── 导入研究脚本 ──
-RESEARCH_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "research" / "industry_rotation_research"
+RESEARCH_DIR = (
+    Path(__file__).resolve().parent.parent.parent
+    / "docs"
+    / "research"
+    / "industry_rotation_research"
+)
 _v2_path = RESEARCH_DIR / "01_industry_rotation_v2.py"
 _spec = importlib.util.spec_from_file_location("ir_v2", _v2_path)
 _v2_mod = importlib.util.module_from_spec(_spec)
@@ -76,6 +90,7 @@ compute_industry_change_pct = _v2_mod.compute_industry_change_pct
 # ═════════════════════════════════════════════════════════════════════════
 #  Expanding Windows
 # ═════════════════════════════════════════════════════════════════════════
+
 
 def expanding_windows(
     start: str = "2020-01-01",
@@ -103,13 +118,15 @@ def expanding_windows(
             current = test_end + pd.DateOffset(days=1)
             continue
         wi += 1
-        windows.append({
-            "train_start": str(train_start.date()),
-            "train_end": str(train_end.date()),
-            "test_start": str(test_start.date()),
-            "test_end": str(test_end.date()),
-            "window_id": f"w{wi:02d}",
-        })
+        windows.append(
+            {
+                "train_start": str(train_start.date()),
+                "train_end": str(train_end.date()),
+                "test_start": str(test_start.date()),
+                "test_end": str(test_end.date()),
+                "window_id": f"w{wi:02d}",
+            }
+        )
         current = test_end + pd.DateOffset(days=1)
     return windows
 
@@ -117,6 +134,7 @@ def expanding_windows(
 # ═════════════════════════════════════════════════════════════════════════
 #  Grid Search (train-only)
 # ═════════════════════════════════════════════════════════════════════════
+
 
 def grid_search_in_window(
     train_start: str,
@@ -150,11 +168,11 @@ def grid_search_in_window(
             composite_3f=composite_3f.loc[train_start:train_end],
             money_flow_strength=(
                 money_flow_strength.loc[train_start:train_end]
-                if money_flow_strength is not None else None
+                if money_flow_strength is not None
+                else None
             ),
             dmi_panel=(
-                dmi_panel.loc[train_start:train_end]
-                if dmi_panel is not None else None
+                dmi_panel.loc[train_start:train_end] if dmi_panel is not None else None
             ),
             n_industries=params["n_industries"],
             top_k_per_industry=params["top_k_per_industry"],
@@ -182,6 +200,7 @@ def grid_search_in_window(
 #  Walk-Forward Main Loop
 # ═════════════════════════════════════════════════════════════════════════
 
+
 def run_walkforward(
     windows: list[dict],
     close_l1: pd.DataFrame,
@@ -199,17 +218,24 @@ def run_walkforward(
 ) -> list[dict]:
     """Execute walk-forward: per-window grid search on train, test on unseen."""
     wf_results = []
-    for wi, w in enumerate(windows):
-        print(f"\n  Window {w['window_id']}: train={w['train_start']}->{w['train_end']}  "
-              f"test={w['test_start']}->{w['test_end']}", flush=True)
+    for _wi, w in enumerate(windows):
+        print(
+            f"\n  Window {w['window_id']}: train={w['train_start']}->{w['train_end']}  "
+            f"test={w['test_start']}->{w['test_end']}",
+            flush=True,
+        )
 
         # Step 1: Grid search on train
         t0 = time.time()
         best = grid_search_in_window(
-            train_start=w["train_start"], train_end=w["train_end"],
-            close_l1=close_l1, close_stock=close_stock,
-            adv20=adv20, returns=returns,
-            stock_factors=stock_factors, stock_to_l1=stock_to_l1,
+            train_start=w["train_start"],
+            train_end=w["train_end"],
+            close_l1=close_l1,
+            close_stock=close_stock,
+            adv20=adv20,
+            returns=returns,
+            stock_factors=stock_factors,
+            stock_to_l1=stock_to_l1,
             composite_3f=composite_3f,
             money_flow_strength=money_flow_strength,
             dmi_panel=dmi_panel,
@@ -221,34 +247,45 @@ def run_walkforward(
 
         if best is None:
             print("    SKIP: all combos returned empty")
-            wf_results.append({
-                **w, "best_params": None, "train_sharpe": None,
-                "test_sharpe": None, "test_ar": None, "test_mdd": None,
-                "status": "failed_grid_search",
-            })
+            wf_results.append(
+                {
+                    **w,
+                    "best_params": None,
+                    "train_sharpe": None,
+                    "test_sharpe": None,
+                    "test_ar": None,
+                    "test_mdd": None,
+                    "status": "failed_grid_search",
+                }
+            )
             continue
 
-        print(f"    Train best: {best['params']}  Sh={best['train_sharpe']:.3f}  "
-              f"({train_time:.1f}s)")
+        print(
+            f"    Train best: {best['params']}  Sh={best['train_sharpe']:.3f}  "
+            f"({train_time:.1f}s)"
+        )
 
         # Step 2: Test on unseen
         t0 = time.time()
         bp = best["params"]
         test_result = backtest_strategy(
-            close_l1=close_l1.loc[w["test_start"]:w["test_end"]],
-            close_stock=close_stock.loc[w["test_start"]:w["test_end"]],
-            adv20=adv20.loc[w["test_start"]:w["test_end"]],
-            returns=returns.loc[w["test_start"]:w["test_end"]],
-            stock_factors=stock_factors, stock_to_l1=stock_to_l1,
+            close_l1=close_l1.loc[w["test_start"] : w["test_end"]],
+            close_stock=close_stock.loc[w["test_start"] : w["test_end"]],
+            adv20=adv20.loc[w["test_start"] : w["test_end"]],
+            returns=returns.loc[w["test_start"] : w["test_end"]],
+            stock_factors=stock_factors,
+            stock_to_l1=stock_to_l1,
             variant_name=variant_name,
-            composite_3f=composite_3f.loc[w["test_start"]:w["test_end"]],
+            composite_3f=composite_3f.loc[w["test_start"] : w["test_end"]],
             money_flow_strength=(
-                money_flow_strength.loc[w["test_start"]:w["test_end"]]
-                if money_flow_strength is not None else None
+                money_flow_strength.loc[w["test_start"] : w["test_end"]]
+                if money_flow_strength is not None
+                else None
             ),
             dmi_panel=(
-                dmi_panel.loc[w["test_start"]:w["test_end"]]
-                if dmi_panel is not None else None
+                dmi_panel.loc[w["test_start"] : w["test_end"]]
+                if dmi_panel is not None
+                else None
             ),
             n_industries=bp["n_industries"],
             top_k_per_industry=bp["top_k_per_industry"],
@@ -259,21 +296,25 @@ def run_walkforward(
         )
         test_sharpe = test_result.get("sharpe", 0.0)
 
-        print(f"    Test:  Sh={test_sharpe:.3f}  AR={test_result['ann_ret']:+.2%}  "
-              f"MDD={test_result['mdd']:.2%}  ({time.time()-t0:.1f}s)")
+        print(
+            f"    Test:  Sh={test_sharpe:.3f}  AR={test_result['ann_ret']:+.2%}  "
+            f"MDD={test_result['mdd']:.2%}  ({time.time() - t0:.1f}s)"
+        )
 
-        wf_results.append({
-            **w,
-            "best_params": best["params"],
-            "train_sharpe": best["train_sharpe"],
-            "train_ar": best["train_ar"],
-            "train_mdd": best["train_mdd"],
-            "test_sharpe": test_sharpe,
-            "test_ar": test_result["ann_ret"],
-            "test_mdd": test_result["mdd"],
-            "test_win_rate": test_result["win_rate"],
-            "status": "ok",
-        })
+        wf_results.append(
+            {
+                **w,
+                "best_params": best["params"],
+                "train_sharpe": best["train_sharpe"],
+                "train_ar": best["train_ar"],
+                "train_mdd": best["train_mdd"],
+                "test_sharpe": test_sharpe,
+                "test_ar": test_result["ann_ret"],
+                "test_mdd": test_result["mdd"],
+                "test_win_rate": test_result["win_rate"],
+                "status": "ok",
+            }
+        )
 
     return wf_results
 
@@ -282,11 +323,16 @@ def run_walkforward(
 #  Analysis
 # ═════════════════════════════════════════════════════════════════════════
 
+
 def analyze_walkforward(wf_results: list[dict]) -> dict:
     """Compute walk-forward summary metrics."""
     ok = [r for r in wf_results if r["status"] == "ok"]
     if not ok:
-        return {"error": "no successful windows", "n_windows": len(wf_results), "n_ok": 0}
+        return {
+            "error": "no successful windows",
+            "n_windows": len(wf_results),
+            "n_ok": 0,
+        }
 
     sharpe_list = [r["test_sharpe"] for r in ok]
     ar_list = [r["test_ar"] for r in ok]
@@ -319,7 +365,8 @@ def analyze_walkforward(wf_results: list[dict]) -> dict:
         decision = "FAIL — 策略在真正 OOS 上不成立，建议退回研究阶段"
 
     return {
-        "n_windows": len(wf_results), "n_ok": len(ok),
+        "n_windows": len(wf_results),
+        "n_ok": len(ok),
         "avg_oos_sharpe": round(avg_oos_sharpe, 4),
         "oos_sharpe_std": round(oos_sharpe_std, 4),
         "avg_oos_ar": round(avg_oos_ar, 4),
@@ -335,13 +382,21 @@ def analyze_walkforward(wf_results: list[dict]) -> dict:
 #  Report
 # ═════════════════════════════════════════════════════════════════════════
 
-def write_wf_report(out_dir: Path, summary: dict, wf_results: list[dict],
-                    variant_name: str, param_grid_size: int) -> None:
+
+def write_wf_report(
+    out_dir: Path,
+    summary: dict,
+    wf_results: list[dict],
+    variant_name: str,
+    param_grid_size: int,
+) -> None:
     lines = []
     lines.append(f"# Walk-Forward 复核: {variant_name}")
     lines.append("")
     lines.append(f"**参数空间**: {param_grid_size} 组合/窗口")
-    lines.append(f"**生成时间**: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
+    lines.append(
+        f"**生成时间**: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}"
+    )
     lines.append("")
 
     lines.append("## 汇总判定")
@@ -396,6 +451,7 @@ V1_FROZEN_PARAMS = {
     "rebal_days": 10,
     "w_eps": 0.5,
 }
+
 
 def main():
     parser = argparse.ArgumentParser(
@@ -452,7 +508,9 @@ def main():
     low_stock = mkt["low"]
     returns = mkt["returns"]
     adv20 = mkt["adv20"]
-    print(f"  个股: {close_stock.shape[1]}, {close_stock.index[0].date()} -> {close_stock.index[-1].date()}")
+    print(
+        f"  个股: {close_stock.shape[1]}, {close_stock.index[0].date()} -> {close_stock.index[-1].date()}"
+    )
 
     print("\n[3/6] 因子...")
     stock_factors = load_stock_factors(cache)
@@ -463,31 +521,42 @@ def main():
     close_l1_self = compute_industry_index(close_stock, volume_stock, stock_to_l1, 5)
     volume_l1_self = compute_industry_volume(volume_stock, stock_to_l1, 5)
     common = close_l1_2020.columns.intersection(close_l1_self.columns)
-    close_l1 = pd.concat([
-        close_l1_self[close_l1_self.index < "2020-01-01"][common],
-        close_l1_2020.loc["2020-01-01":, common],
-    ])
-    volume_l1 = pd.concat([
-        volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
-        volume_l1_2020.loc["2020-01-01":, common],
-    ])
+    close_l1 = pd.concat(
+        [
+            close_l1_self[close_l1_self.index < "2020-01-01"][common],
+            close_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
+    volume_l1 = pd.concat(
+        [
+            volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
+            volume_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     change_pct_l1 = compute_industry_change_pct(close_l1)
-    print(f"  {close_l1.shape}, {close_l1.index[0].date()} -> {close_l1.index[-1].date()}")
+    print(
+        f"  {close_l1.shape}, {close_l1.index[0].date()} -> {close_l1.index[-1].date()}"
+    )
 
     print("\n[4/6] composite_3f...")
     momentum_60d = compute_momentum_sharpe(close_l1, window=60)
     crowding_davol = compute_davol(volume_l1, window=20)
-    composite_3f = zscore_cross_section(momentum_60d) - zscore_cross_section(crowding_davol) + 0.5 * zscore_cross_section(prosperity)
+    composite_3f = (
+        zscore_cross_section(momentum_60d)
+        - zscore_cross_section(crowding_davol)
+        + 0.5 * zscore_cross_section(prosperity)
+    )
     print(f"  {composite_3f.shape}")
 
     print("\n[5/6] 个股因子...")
     t1 = time.time()
     money_flow_strength = compute_money_flow_strength(
-        close_stock, volume_stock, change_pct_l1, stock_to_l1, lookback=20, top_n=5)
-    print(f"  MFS: {money_flow_strength.shape} ({time.time()-t1:.1f}s)")
+        close_stock, volume_stock, change_pct_l1, stock_to_l1, lookback=20, top_n=5
+    )
+    print(f"  MFS: {money_flow_strength.shape} ({time.time() - t1:.1f}s)")
     t1 = time.time()
     dmi_panel = compute_dmi_panel(high_stock, low_stock, close_stock, period=14)
-    print(f"  DMI: {dmi_panel.shape} ({time.time()-t1:.1f}s)")
+    print(f"  DMI: {dmi_panel.shape} ({time.time() - t1:.1f}s)")
 
     # ── Walk-Forward ──
     print("\n[6/6] Walk-Forward...")
@@ -504,57 +573,86 @@ def main():
             for w in [0.2, 0.3, 0.5]
         ]
 
-    windows = expanding_windows(start=START, end=END, test_months=6, purge_days=10, min_train_months=24)
-    print(f"  Windows: {len(windows)}, Params: {len(param_grid)}, Total: {len(windows)*len(param_grid)} backtests")
+    windows = expanding_windows(
+        start=START, end=END, test_months=6, purge_days=10, min_train_months=24
+    )
+    print(
+        f"  Windows: {len(windows)}, Params: {len(param_grid)}, Total: {len(windows) * len(param_grid)} backtests"
+    )
     if args.window_idx is not None:
         if 0 <= args.window_idx < len(windows):
             windows = [windows[args.window_idx]]
             print(f"  [SINGLE-WINDOW] Running window {args.window_idx}: {windows[0]}")
         else:
-            print(f"  ERROR: --window-idx {args.window_idx} out of range [0, {len(windows)})")
+            print(
+                f"  ERROR: --window-idx {args.window_idx} out of range [0, {len(windows)})"
+            )
             sys.exit(1)
     for w in windows:
-        print(f"    {w['window_id']}: train={w['train_start']}->{w['train_end']}  test={w['test_start']}->{w['test_end']}")
+        print(
+            f"    {w['window_id']}: train={w['train_start']}->{w['train_end']}  test={w['test_start']}->{w['test_end']}"
+        )
 
     variant_name = "N_eps_dmi"
     wf_results = run_walkforward(
-        windows=windows, close_l1=close_l1, close_stock=close_stock,
-        adv20=adv20, returns=returns, stock_factors=stock_factors,
-        stock_to_l1=stock_to_l1, composite_3f=composite_3f,
-        money_flow_strength=money_flow_strength, dmi_panel=dmi_panel,
-        variant_name=variant_name, param_grid=param_grid,
+        windows=windows,
+        close_l1=close_l1,
+        close_stock=close_stock,
+        adv20=adv20,
+        returns=returns,
+        stock_factors=stock_factors,
+        stock_to_l1=stock_to_l1,
+        composite_3f=composite_3f,
+        money_flow_strength=money_flow_strength,
+        dmi_panel=dmi_panel,
+        variant_name=variant_name,
+        param_grid=param_grid,
         use_market_gate=args.use_market_gate,
     )
 
     summary = analyze_walkforward(wf_results)
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  决策: {summary['decision']}")
-    print(f"  OOS Sharpe: {summary['avg_oos_sharpe']:.3f} ± {summary['oos_sharpe_std']:.3f}")
+    print(
+        f"  OOS Sharpe: {summary['avg_oos_sharpe']:.3f} ± {summary['oos_sharpe_std']:.3f}"
+    )
     print(f"  Sharpe Drop: {summary['sharpe_drop']:.3f}")
     print(f"  Stability: {summary['stability']:.1%}")
     print(f"  Best Params: {summary.get('best_overall_params', {})}")
-    print(f"  Total: {time.time()-t0:.1f}s")
+    print(f"  Total: {time.time() - t0:.1f}s")
 
     write_wf_report(out_dir, summary, wf_results, variant_name, len(param_grid))
 
     result_json = {
-        "run_id": run_id, "variant": variant_name,
-        "param_grid_size": len(param_grid), "summary": summary,
+        "run_id": run_id,
+        "variant": variant_name,
+        "param_grid_size": len(param_grid),
+        "summary": summary,
         "windows": [{k: v for k, v in r.items()} for r in wf_results],
     }
-    (out_dir / "result.json").write_text(json.dumps(result_json, indent=2, ensure_ascii=False, default=str))
+    (out_dir / "result.json").write_text(
+        json.dumps(result_json, indent=2, ensure_ascii=False, default=str)
+    )
 
     git_sha = "unknown"
     try:
         git_sha = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"], stderr=subprocess.DEVNULL, text=True).strip()
+            ["git", "rev-parse", "--short", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
     except Exception:
         pass
     manifest = {
-        "run_id": run_id, "script": "scripts/research/industry_rotation_walkforward.py",
-        "start": START, "end": END, "variant": variant_name,
-        "n_windows": len(windows), "param_grid_size": len(param_grid),
-        "git_sha": git_sha, "timestamp": datetime.now(timezone.utc).isoformat(),
+        "run_id": run_id,
+        "script": "scripts/research/industry_rotation_walkforward.py",
+        "start": START,
+        "end": END,
+        "variant": variant_name,
+        "n_windows": len(windows),
+        "param_grid_size": len(param_grid),
+        "git_sha": git_sha,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "elapsed_seconds": round(time.time() - t0, 1),
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))

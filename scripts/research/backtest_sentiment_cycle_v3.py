@@ -17,6 +17,7 @@
 
 输出: data_cache/temp/research/s2_backtest_v3_<ts>/
 """
+
 from __future__ import annotations
 
 import json
@@ -41,11 +42,14 @@ sys.path.insert(0, str(PROJ))
 DAILY_DIR = PROJ / "data_cache/market_data/daily/stock_daily"
 LUP_PATH = PROJ / "data_cache/market_data/limit_up_pool_tushare/limit_up_all.parquet"
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S"
+)
 log = logging.getLogger("bt_v3")
 
 
 # ── 数据加载 ────────────────────────────────────────────────────────────────
+
 
 def parse_first_time(ft: Any) -> int | None:
     """解析 first_time (HHMMSS) -> HHMM (int)."""
@@ -111,21 +115,23 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 # ── 回测引擎 ────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class BTConfig:
     """回测配置."""
+
     label: str
-    ft_threshold: int = 1330          # 13:30后封板的股票才入选 (可买度约束)
-    sort_by: str = "fd_amount"        # 排序指标: fd_amount / sq / float_mv
-    top_k: int = 3                    # 选 K 只
-    invest_ratio: float = 0.30        # 仓位 (高集中度, 必要时全仓)
+    ft_threshold: int = 1330  # 13:30后封板的股票才入选 (可买度约束)
+    sort_by: str = "fd_amount"  # 排序指标: fd_amount / sq / float_mv
+    top_k: int = 3  # 选 K 只
+    invest_ratio: float = 0.30  # 仓位 (高集中度, 必要时全仓)
     min_position_capital: float = 50_000  # 单只最低5万
     slippage_buy: float = 0.001
     commission: float = 0.0003
     stamp: float = 0.001
     initial_capital: float = 1_000_000
-    cap_weighted: bool = False        # 是否按fd_amount加权
-    use_original_s2: bool = False     # 对照: 用原 S2 公式 (无 ft 约束)
+    cap_weighted: bool = False  # 是否按fd_amount加权
+    use_original_s2: bool = False  # 对照: 用原 S2 公式 (无 ft 约束)
 
 
 @dataclass
@@ -172,7 +178,7 @@ def run_backtest(merged: pd.DataFrame, cfg: BTConfig) -> BTResult | None:
     daily_buy_failures: list[float] = []
     daily_stock_rets: list[float] = []
 
-    for d, grp in pool.groupby("d"):
+    for _d, grp in pool.groupby("d"):
         n_pool_today = len(grp)
         if n_pool_today < 1:
             continue
@@ -183,7 +189,11 @@ def run_backtest(merged: pd.DataFrame, cfg: BTConfig) -> BTResult | None:
         top = sorted_grp.head(k).copy()
 
         # 资金分配
-        if cfg.cap_weighted and cfg.sort_by == "fd_amount" and top["fd_amount"].sum() > 0:
+        if (
+            cfg.cap_weighted
+            and cfg.sort_by == "fd_amount"
+            and top["fd_amount"].sum() > 0
+        ):
             weights = top["fd_amount"] / top["fd_amount"].sum()
         else:
             weights = pd.Series([1.0 / len(top)] * len(top), index=top.index)
@@ -217,7 +227,7 @@ def run_backtest(merged: pd.DataFrame, cfg: BTConfig) -> BTResult | None:
         # 加权收益 (相对总资金)
         portfolio_ret = float((per_stock_cap / capital * per_stock_ret).sum())
 
-        capital *= (1.0 + portfolio_ret)
+        capital *= 1.0 + portfolio_ret
         daily_rets.append(portfolio_ret)
         daily_holdings.append(len(top))
         daily_buy_failures.append((k - len(top)) / max(k, 1))
@@ -280,6 +290,7 @@ def run_backtest(merged: pd.DataFrame, cfg: BTConfig) -> BTResult | None:
 
 # ── 主程序 ──────────────────────────────────────────────────────────────────
 
+
 def main() -> None:
     t0 = time.time()
     log.warning("加载数据...")
@@ -289,7 +300,8 @@ def main() -> None:
 
     merged = lup.merge(
         daily[["code", "d", "open_next", "close", "ret_open_sell", "gap_open_pct"]],
-        on=["code", "d"], how="inner",
+        on=["code", "d"],
+        how="inner",
     )
     merged = merged[merged["ret_open_sell"].between(-0.21, 0.21)]
     merged = merged[merged["gap_open_pct"].between(-0.21, 0.21)]
@@ -299,29 +311,116 @@ def main() -> None:
     # ── 配置扫描 ──
     configs = [
         # 对照: 原 S2 (无可买度约束, 仅用于对比)
-        BTConfig(label="A_原S2(无约束)_Q5", use_original_s2=True, sort_by="sq", top_k=5,
-                  invest_ratio=0.10, min_position_capital=0),
+        BTConfig(
+            label="A_原S2(无约束)_Q5",
+            use_original_s2=True,
+            sort_by="sq",
+            top_k=5,
+            invest_ratio=0.10,
+            min_position_capital=0,
+        ),
         # 真实策略: 不同 ft 阈值 + top_k + 排序指标
-        BTConfig(label="B_ft1330_fd_top3", ft_threshold=1330, sort_by="fd_amount", top_k=3, invest_ratio=0.30),
-        BTConfig(label="B_ft1330_fd_top5", ft_threshold=1330, sort_by="fd_amount", top_k=5, invest_ratio=0.40),
-        BTConfig(label="B_ft1330_fd_top8", ft_threshold=1330, sort_by="fd_amount", top_k=8, invest_ratio=0.50),
-        BTConfig(label="B_ft1330_fd_top1", ft_threshold=1330, sort_by="fd_amount", top_k=1, invest_ratio=0.15),
-        BTConfig(label="C_ft1400_fd_top1", ft_threshold=1400, sort_by="fd_amount", top_k=1, invest_ratio=0.15),
-        BTConfig(label="C_ft1400_fd_top3", ft_threshold=1400, sort_by="fd_amount", top_k=3, invest_ratio=0.30),
-        BTConfig(label="C_ft1400_fd_top5", ft_threshold=1400, sort_by="fd_amount", top_k=5, invest_ratio=0.40),
-        BTConfig(label="D_ft1430_fd_top1", ft_threshold=1430, sort_by="fd_amount", top_k=1, invest_ratio=0.15),
-        BTConfig(label="D_ft1430_fd_top3", ft_threshold=1430, sort_by="fd_amount", top_k=3, invest_ratio=0.30),
-        BTConfig(label="D_ft1430_fd_top5", ft_threshold=1430, sort_by="fd_amount", top_k=5, invest_ratio=0.40),
-        BTConfig(label="E_ft1330_fd_top3_capw", ft_threshold=1330, sort_by="fd_amount",
-                 top_k=3, invest_ratio=0.30, cap_weighted=True),
+        BTConfig(
+            label="B_ft1330_fd_top3",
+            ft_threshold=1330,
+            sort_by="fd_amount",
+            top_k=3,
+            invest_ratio=0.30,
+        ),
+        BTConfig(
+            label="B_ft1330_fd_top5",
+            ft_threshold=1330,
+            sort_by="fd_amount",
+            top_k=5,
+            invest_ratio=0.40,
+        ),
+        BTConfig(
+            label="B_ft1330_fd_top8",
+            ft_threshold=1330,
+            sort_by="fd_amount",
+            top_k=8,
+            invest_ratio=0.50,
+        ),
+        BTConfig(
+            label="B_ft1330_fd_top1",
+            ft_threshold=1330,
+            sort_by="fd_amount",
+            top_k=1,
+            invest_ratio=0.15,
+        ),
+        BTConfig(
+            label="C_ft1400_fd_top1",
+            ft_threshold=1400,
+            sort_by="fd_amount",
+            top_k=1,
+            invest_ratio=0.15,
+        ),
+        BTConfig(
+            label="C_ft1400_fd_top3",
+            ft_threshold=1400,
+            sort_by="fd_amount",
+            top_k=3,
+            invest_ratio=0.30,
+        ),
+        BTConfig(
+            label="C_ft1400_fd_top5",
+            ft_threshold=1400,
+            sort_by="fd_amount",
+            top_k=5,
+            invest_ratio=0.40,
+        ),
+        BTConfig(
+            label="D_ft1430_fd_top1",
+            ft_threshold=1430,
+            sort_by="fd_amount",
+            top_k=1,
+            invest_ratio=0.15,
+        ),
+        BTConfig(
+            label="D_ft1430_fd_top3",
+            ft_threshold=1430,
+            sort_by="fd_amount",
+            top_k=3,
+            invest_ratio=0.30,
+        ),
+        BTConfig(
+            label="D_ft1430_fd_top5",
+            ft_threshold=1430,
+            sort_by="fd_amount",
+            top_k=5,
+            invest_ratio=0.40,
+        ),
+        BTConfig(
+            label="E_ft1330_fd_top3_capw",
+            ft_threshold=1330,
+            sort_by="fd_amount",
+            top_k=3,
+            invest_ratio=0.30,
+            cap_weighted=True,
+        ),
         # float_mv 反向 (低流通市值)
-        BTConfig(label="F_ft1330_lowmv_top3", ft_threshold=1330, sort_by="float_mv",
-                 top_k=3, invest_ratio=0.30),  # 默认降序, 大市值排前 (基准)
+        BTConfig(
+            label="F_ft1330_lowmv_top3",
+            ft_threshold=1330,
+            sort_by="float_mv",
+            top_k=3,
+            invest_ratio=0.30,
+        ),  # 默认降序, 大市值排前 (基准)
         # 全仓策略
-        BTConfig(label="G_ft1330_fd_top3_full", ft_threshold=1330, sort_by="fd_amount",
-                 top_k=3, invest_ratio=1.0),
-        BTConfig(label="H_ft1330_fd_top5_full", ft_threshold=1330, sort_by="fd_amount",
-                 top_k=5, invest_ratio=1.0),
+        BTConfig(
+            label="G_ft1330_fd_top3_full",
+            ft_threshold=1330,
+            sort_by="fd_amount",
+            top_k=3,
+            invest_ratio=1.0,
+        ),
+        BTConfig(
+            label="H_ft1330_fd_top5_full",
+            ft_threshold=1330,
+            sort_by="fd_amount",
+            top_k=5,
+            invest_ratio=1.0,
+        ),
     ]
 
     results = []
@@ -338,14 +437,18 @@ def main() -> None:
     print("=" * 130)
     print("  S2+S1 真实可执行打板策略对比 (按 Sharpe 排序)")
     print("=" * 130)
-    print(f"  {'Label':<35} {'年化%':>7} {'Sharpe':>7} {'MDD%':>6} {'Win%':>5} "
-          f"{'日均仓':>7} {'日均只':>6} {'买入失败%':>9} {'总收益%':>11}")
+    print(
+        f"  {'Label':<35} {'年化%':>7} {'Sharpe':>7} {'MDD%':>6} {'Win%':>5} "
+        f"{'日均仓':>7} {'日均只':>6} {'买入失败%':>9} {'总收益%':>11}"
+    )
     print("  " + "-" * 120)
     for r in results:
-        print(f"  {r.label:<35} {r.annual_return*100:>6.1f}% {r.sharpe:>7.2f} "
-              f"{r.max_drawdown*100:>5.1f}% {r.win_rate*100:>4.0f}% "
-              f"{r.avg_position_used*100:>6.1f}% {r.avg_holdings:>5.1f} "
-              f"{r.buy_failure_rate*100:>7.1f}% {r.total_return*100:>10.1f}%")
+        print(
+            f"  {r.label:<35} {r.annual_return * 100:>6.1f}% {r.sharpe:>7.2f} "
+            f"{r.max_drawdown * 100:>5.1f}% {r.win_rate * 100:>4.0f}% "
+            f"{r.avg_position_used * 100:>6.1f}% {r.avg_holdings:>5.1f} "
+            f"{r.buy_failure_rate * 100:>7.1f}% {r.total_return * 100:>10.1f}%"
+        )
     print()
 
     # 详细分布 Top 3
@@ -354,18 +457,32 @@ def main() -> None:
     print("=" * 100)
     for r in results[:3]:
         print(f"\n  [{r.label}]")
-        print(f"    配置: ft_threshold={r.config['ft_threshold']}, sort_by={r.config['sort_by']}, "
-              f"top_k={r.config['top_k']}, invest_ratio={r.config['invest_ratio']}")
-        print(f"    总收益: {r.total_return*100:.2f}%   年化: {r.annual_return*100:.2f}%")
-        print(f"    Sharpe: {r.sharpe:.2f}  Calmar: {r.calmar:.2f}  MDD: {r.max_drawdown*100:.2f}%")
-        print(f"    日胜率: {r.win_rate*100:.1f}%  月胜率: {r.monthly_win_rate*100:.1f}%")
-        print(f"    日均持仓: {r.avg_holdings:.1f}只  日均仓位: {r.avg_position_used*100:.1f}%")
-        print(f"    单只平均次日收益: {r.avg_stock_ret*100:.2f}%  买入失败率: {r.buy_failure_rate*100:.1f}%")
-        print(f"    100万起始资金 -> {r.final_capital/1e4:.0f}万  ({r.n_days}天, {r.n_trades}交易日)")
+        print(
+            f"    配置: ft_threshold={r.config['ft_threshold']}, sort_by={r.config['sort_by']}, "
+            f"top_k={r.config['top_k']}, invest_ratio={r.config['invest_ratio']}"
+        )
+        print(
+            f"    总收益: {r.total_return * 100:.2f}%   年化: {r.annual_return * 100:.2f}%"
+        )
+        print(
+            f"    Sharpe: {r.sharpe:.2f}  Calmar: {r.calmar:.2f}  MDD: {r.max_drawdown * 100:.2f}%"
+        )
+        print(
+            f"    日胜率: {r.win_rate * 100:.1f}%  月胜率: {r.monthly_win_rate * 100:.1f}%"
+        )
+        print(
+            f"    日均持仓: {r.avg_holdings:.1f}只  日均仓位: {r.avg_position_used * 100:.1f}%"
+        )
+        print(
+            f"    单只平均次日收益: {r.avg_stock_ret * 100:.2f}%  买入失败率: {r.buy_failure_rate * 100:.1f}%"
+        )
+        print(
+            f"    100万起始资金 -> {r.final_capital / 1e4:.0f}万  ({r.n_days}天, {r.n_trades}交易日)"
+        )
 
     # 保存结果
     ts = time.strftime("%Y%m%d_%H%M%S")
-    short_id = f"{int(time.time())%1000000:06x}"[-6:]
+    short_id = f"{int(time.time()) % 1000000:06x}"[-6:]
     out_dir = PROJ / "data_cache/temp/research" / f"s2_backtest_v3_{ts}_{short_id}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -427,34 +544,36 @@ def main() -> None:
     ]
     for i, r in enumerate(results[:15], 1):
         report.append(
-            f"| {i} | {r.label} | {r.annual_return*100:.1f}% | "
-            f"{r.sharpe:.2f} | {r.max_drawdown*100:.1f}% | "
-            f"{r.win_rate*100:.0f}% | {r.avg_position_used*100:.1f}% | "
-            f"{r.avg_holdings:.1f} | {r.buy_failure_rate*100:.1f}% | "
-            f"{r.total_return*100:.1f}% |"
+            f"| {i} | {r.label} | {r.annual_return * 100:.1f}% | "
+            f"{r.sharpe:.2f} | {r.max_drawdown * 100:.1f}% | "
+            f"{r.win_rate * 100:.0f}% | {r.avg_position_used * 100:.1f}% | "
+            f"{r.avg_holdings:.1f} | {r.buy_failure_rate * 100:.1f}% | "
+            f"{r.total_return * 100:.1f}% |"
         )
-    report.extend([
-        "",
-        "## 关键发现",
-        "",
-        f"1. **原 S2 (无约束) 的 Sharpe = {[r.sharpe for r in results if '原S2' in r.label][0]:.1f}** — 不可执行, 因为假设买到了早盘一字板",
-        f"2. **最强真实策略: {results[0].label}, Sharpe = {results[0].sharpe:.2f}, 年化 {results[0].annual_return*100:.1f}%**",
-        f"3. **真实策略胜率: {results[0].win_rate*100:.0f}%, MDD: {results[0].max_drawdown*100:.1f}%**",
-        f"4. **100万起始资金 → {results[0].final_capital/1e4:.0f}万** ({results[0].n_days}天)",
-        "",
-        "## 策略逻辑 (真实可执行版)",
-        "",
-        "```",
-        "for 每个交易日 T:",
-        "    1. 找出 T日 13:30+ 才首次封板的涨停股 (可买池)",
-        "    2. 按 fd_amount 降序排, 选前 K 只",
-        "    3. T日收盘前以涨停价买入 (滑点0.1% + 佣金0.03%)",
-        "    4. T+1日开盘卖出 (佣金0.03% + 印花税0.1%)",
-        "    5. 净收益 = open_next/close - 1 - 0.26%",
-        "```",
-        "",
-        f"共扫描 {len(results)} 个配置, 耗时 {time.time()-t0:.1f}s",
-    ])
+    report.extend(
+        [
+            "",
+            "## 关键发现",
+            "",
+            f"1. **原 S2 (无约束) 的 Sharpe = {[r.sharpe for r in results if '原S2' in r.label][0]:.1f}** — 不可执行, 因为假设买到了早盘一字板",
+            f"2. **最强真实策略: {results[0].label}, Sharpe = {results[0].sharpe:.2f}, 年化 {results[0].annual_return * 100:.1f}%**",
+            f"3. **真实策略胜率: {results[0].win_rate * 100:.0f}%, MDD: {results[0].max_drawdown * 100:.1f}%**",
+            f"4. **100万起始资金 → {results[0].final_capital / 1e4:.0f}万** ({results[0].n_days}天)",
+            "",
+            "## 策略逻辑 (真实可执行版)",
+            "",
+            "```",
+            "for 每个交易日 T:",
+            "    1. 找出 T日 13:30+ 才首次封板的涨停股 (可买池)",
+            "    2. 按 fd_amount 降序排, 选前 K 只",
+            "    3. T日收盘前以涨停价买入 (滑点0.1% + 佣金0.03%)",
+            "    4. T+1日开盘卖出 (佣金0.03% + 印花税0.1%)",
+            "    5. 净收益 = open_next/close - 1 - 0.26%",
+            "```",
+            "",
+            f"共扫描 {len(results)} 个配置, 耗时 {time.time() - t0:.1f}s",
+        ]
+    )
     (out_dir / "report.md").write_text("\n".join(report))
 
     manifest = {

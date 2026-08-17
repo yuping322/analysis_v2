@@ -8,6 +8,7 @@ Usage:
     python scripts/research_eval/cron_news_sentiment.py                       # today
     python scripts/research_eval/cron_news_sentiment.py --backfill 2026-06-01 2026-07-20
 """
+
 from __future__ import annotations
 
 import argparse
@@ -18,7 +19,9 @@ from pathlib import Path
 import akshare as ak
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("cron_news_sentiment")
 
 _AV2 = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
@@ -26,9 +29,14 @@ NS_DIR = _AV2 / "data_cache" / "market_data" / "daily" / "news_sentiment"
 NS_DIR.mkdir(parents=True, exist_ok=True)
 
 COL_MAP = {
-    "代码": "symbol", "名称": "name", "新闻标题": "title",
-    "新闻内容": "content", "发布时间": "pub_time", "新闻来源": "source",
-    "新闻链接": "url", "情感": "sentiment",
+    "代码": "symbol",
+    "名称": "name",
+    "新闻标题": "title",
+    "新闻内容": "content",
+    "发布时间": "pub_time",
+    "新闻来源": "source",
+    "新闻链接": "url",
+    "情感": "sentiment",
 }
 
 
@@ -69,7 +77,9 @@ def backfill(start: date, end: date) -> tuple[int, int]:
     d = start
     while d <= end:
         if d.weekday() >= 5:
-            skipped += 1; d += timedelta(days=1); continue
+            skipped += 1
+            d += timedelta(days=1)
+            continue
         logger.info("Fetching %s...", d)
         if download_date(d):
             downloaded += 1
@@ -81,7 +91,9 @@ def backfill(start: date, end: date) -> tuple[int, int]:
 
 def main():
     ap = argparse.ArgumentParser(description="Daily news sentiment download")
-    ap.add_argument("date", nargs="?", default=None, help="Date YYYYMMDD (default: today)")
+    ap.add_argument(
+        "date", nargs="?", default=None, help="Date YYYYMMDD (default: today)"
+    )
     ap.add_argument("--backfill", nargs=2, metavar=("START", "END"))
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()

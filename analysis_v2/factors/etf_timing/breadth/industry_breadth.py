@@ -13,12 +13,16 @@ from analysis_v2.factors.etf_timing._data_loader import load_industry_daily_pane
 
 def _load_industry_pivot(start: str, end: str) -> pd.DataFrame:
     """读 industry_daily, 转宽表 (date × industry_code), 值为 change_pct。"""
-    df = load_industry_daily_panel(start, end, columns=["date", "industry_code", "change_pct"])
+    df = load_industry_daily_panel(
+        start, end, columns=["date", "industry_code", "change_pct"]
+    )
     if df.empty:
         return pd.DataFrame()
     df = df.drop_duplicates(subset=["date", "industry_code"])
     df["date"] = pd.to_datetime(df["date"])
-    wide = df.pivot(index="date", columns="industry_code", values="change_pct").sort_index()
+    wide = df.pivot(
+        index="date", columns="industry_code", values="change_pct"
+    ).sort_index()
     return wide
 
 

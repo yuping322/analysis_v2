@@ -72,7 +72,7 @@ def strong_factor_panel(close_and_returns):
     Strong predictive factor: positively correlated with forward returns.
     factor = 2 * fwd_return + noise → IC should be ~0.8
     """
-    close, returns = close_and_returns
+    _close, returns = close_and_returns
     fwd = returns[1]
     np.random.seed(123)
     noise = np.random.randn(*fwd.shape) * 0.01
@@ -86,7 +86,7 @@ def negative_factor_panel(close_and_returns):
     Negative predictive factor: negatively correlated with forward returns.
     factor = -2 * fwd_return + noise → IC should be ~ -0.8
     """
-    close, returns = close_and_returns
+    _close, returns = close_and_returns
     fwd = returns[1]
     np.random.seed(456)
     noise = np.random.randn(*fwd.shape) * 0.01
@@ -99,7 +99,7 @@ def random_factor_panel(close_and_returns):
     """
     Random noise factor: no predictive power.
     """
-    close, returns = close_and_returns
+    _close, returns = close_and_returns
     fwd = returns[1]
     np.random.seed(99)
     return pd.DataFrame(

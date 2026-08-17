@@ -12,7 +12,9 @@ from analysis_v2.factors.etf_timing._data_loader import load_index_valuation_pan
 
 def _load_div_yield(start: str, end: str) -> pd.Series:
     """全市场指数 dividend_yield 中位数 (单位: 比率)."""
-    df = load_index_valuation_panel(start, end, columns=["date", "index_code", "dividend_yield"])
+    df = load_index_valuation_panel(
+        start, end, columns=["date", "index_code", "dividend_yield"]
+    )
     if df.empty:
         return pd.Series(dtype=float)
     df = df.dropna(subset=["dividend_yield"])

@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import numpy as np
@@ -11,10 +10,16 @@ def _hma(values: pd.Series, period: int) -> pd.Series:
     """Hull Moving Average"""
     half = int(period / 2)
     sqrt_period = int(np.sqrt(period))
-    wma_half = values.rolling(half).apply(lambda x: np.average(x, weights=np.arange(1, len(x) + 1)), raw=True)
-    wma_full = values.rolling(period).apply(lambda x: np.average(x, weights=np.arange(1, len(x) + 1)), raw=True)
+    wma_half = values.rolling(half).apply(
+        lambda x: np.average(x, weights=np.arange(1, len(x) + 1)), raw=True
+    )
+    wma_full = values.rolling(period).apply(
+        lambda x: np.average(x, weights=np.arange(1, len(x) + 1)), raw=True
+    )
     diff = 2 * wma_half - wma_full
-    return diff.rolling(sqrt_period).apply(lambda x: np.average(x, weights=np.arange(1, len(x) + 1)), raw=True)
+    return diff.rolling(sqrt_period).apply(
+        lambda x: np.average(x, weights=np.arange(1, len(x) + 1)), raw=True
+    )
 
 
 class DragonTigerTimingSignal(SignalBase):
@@ -73,7 +78,11 @@ class DragonTigerTimingSignal(SignalBase):
         if not dt_df.empty:
             dt_col = "date" if "date" in dt_df.columns else dt_df.index
             for j in range(len(dt_df)):
-                d = dt_col.iloc[j] if isinstance(dt_col, pd.Series) else dt_df["date"].iloc[j]
+                d = (
+                    dt_col.iloc[j]
+                    if isinstance(dt_col, pd.Series)
+                    else dt_df["date"].iloc[j]
+                )
                 dt_map[pd.Timestamp(d).date()] = dt_df.iloc[j].get("net_buy", 0)
 
         signals = []
@@ -93,7 +102,10 @@ class DragonTigerTimingSignal(SignalBase):
                 dt_signal = np.clip(net_buy_val / max(max_abs, 1e-9), -1.0, 1.0)
 
             price_ratio = (price - hma_val) / max(hma_val, 1e-9)
-            combined = price_ratio * (1 - self.net_buy_weight) + dt_signal * self.net_buy_weight
+            combined = (
+                price_ratio * (1 - self.net_buy_weight)
+                + dt_signal * self.net_buy_weight
+            )
 
             if combined > 0.02:
                 strength = min(combined / 0.1, 1.0)

@@ -12,7 +12,13 @@ from typing import Any, Literal
 
 from .config import LifecycleConfig, Stage, stage_label
 
-Bottleneck = Literal["data_infra", "no_pipeline", "no_live_channel", "strategy_flaw", "verification_missing"]
+Bottleneck = Literal[
+    "data_infra",
+    "no_pipeline",
+    "no_live_channel",
+    "strategy_flaw",
+    "verification_missing",
+]
 
 
 @dataclass
@@ -65,7 +71,9 @@ class StrategyLifecycleTracker:
     def get_by_stage(self, stage: Stage) -> list[StrategyLifecycleEntry]:
         return [e for e in self._entries.values() if e.stage == stage]
 
-    def promote(self, name: str, new_stage: Stage, reason: str = "") -> StrategyLifecycleEntry | None:
+    def promote(
+        self, name: str, new_stage: Stage, reason: str = ""
+    ) -> StrategyLifecycleEntry | None:
         entry = self._entries.get(name)
         if entry is None:
             return None
@@ -97,13 +105,19 @@ class StrategyLifecycleTracker:
         total = len(self._entries)
         if total == 0:
             return 0.0
-        from_plus = sum(1 for e in self._entries.values() if e.stage.order >= from_stage.order)
-        to_plus = sum(1 for e in self._entries.values() if e.stage.order >= to_stage.order)
+        from_plus = sum(
+            1 for e in self._entries.values() if e.stage.order >= from_stage.order
+        )
+        to_plus = sum(
+            1 for e in self._entries.values() if e.stage.order >= to_stage.order
+        )
         if from_plus == 0:
             return 0.0
         return to_plus / from_plus
 
-    def stuck_strategies(self, warning_days: int | None = None) -> list[StrategyLifecycleEntry]:
+    def stuck_strategies(
+        self, warning_days: int | None = None
+    ) -> list[StrategyLifecycleEntry]:
         wd = warning_days or self.config.stuck_warning_days
         return [e for e in self._entries.values() if e.is_stuck(wd)]
 

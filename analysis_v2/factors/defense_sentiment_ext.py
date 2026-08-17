@@ -40,8 +40,6 @@ def compute_sentiment_ext_panels(
     return {k: v for k, v in input_panels.items() if k.startswith("sent_")}
 
 
-
-
 # ── 1. sent_vol_ratio ─────────────────────────────────────────
 
 
@@ -54,9 +52,7 @@ class SentVolRatioFactor(FactorBase):
     description = "情绪 — 个股波动率与市场波动率比值"
     min_history = 70
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -65,8 +61,13 @@ class SentVolRatioFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         # No market-wide data in single-stock mode, return NaN series
-        logger.debug(f"sent_vol_ratio requires cross-sectional data; {symbol} returns NaN")
-        return pd.Series(dtype=float, index=_trim_result(df["close"].pct_change().rolling(20).std(), count).index)
+        logger.debug(
+            f"sent_vol_ratio requires cross-sectional data; {symbol} returns NaN"
+        )
+        return pd.Series(
+            dtype=float,
+            index=_trim_result(df["close"].pct_change().rolling(20).std(), count).index,
+        )
 
 
 # ── 2. sent_adv_ratio ─────────────────────────────────────────
@@ -85,9 +86,7 @@ class SentAdvRatioFactor(FactorBase):
     description = "情绪 — 市场涨跌比"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -95,8 +94,12 @@ class SentAdvRatioFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        logger.debug(f"sent_adv_ratio requires cross-sectional data; {symbol} returns NaN")
-        return pd.Series(dtype=float, index=_trim_result(df["close"].pct_change(), count).index)
+        logger.debug(
+            f"sent_adv_ratio requires cross-sectional data; {symbol} returns NaN"
+        )
+        return pd.Series(
+            dtype=float, index=_trim_result(df["close"].pct_change(), count).index
+        )
 
 
 # ── 3. sent_adv_ma5 ─────────────────────────────────────────
@@ -111,9 +114,7 @@ class SentAdvMa5Factor(FactorBase):
     description = "情绪 — 5日涨跌比移动平均"
     min_history = 25
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return SentAdvRatioFactor(name=self.name, data_source=self.data_source).compute(
             symbol, end_date=end_date, **kwargs
         )
@@ -131,9 +132,7 @@ class SentLimitProximityFactor(FactorBase):
     description = "情绪 — 涨停接近度"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -161,9 +160,7 @@ class SentCompositeFactor(FactorBase):
     description = "综合情绪指数"
     min_history = 70
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -176,5 +173,3 @@ class SentCompositeFactor(FactorBase):
         limit_prox = 0.1 - ret
         result = limit_prox.rank(pct=True)
         return _trim_result(result, count)
-
-

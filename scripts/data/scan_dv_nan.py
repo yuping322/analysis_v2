@@ -18,7 +18,7 @@ import pandas as pd
 
 def scan_one(parquet_path: str, cols: list[str]) -> tuple[int, dict[str, int]]:
     try:
-        df = pd.read_parquet(parquet_path, columns=cols + ["symbol"])
+        df = pd.read_parquet(parquet_path, columns=[*cols, "symbol"])
     except Exception:
         return 0, dict.fromkeys(cols, 0)
     n = len(df)
@@ -41,7 +41,8 @@ def main() -> int:
         return 1
 
     parts = sorted(
-        p for p in glob.glob(str(base / "date=*"))
+        p
+        for p in glob.glob(str(base / "date=*"))
         if args.start <= Path(p).name.split("=", 1)[1] <= args.end
     )
     print(f"{args.table}: {len(parts)} partitions in [{args.start}, {args.end}]")
@@ -56,6 +57,7 @@ def main() -> int:
     files = [os.path.join(p, "data.parquet") for p in parts]
 
     from time import time
+
     t0 = time()
     completed = 0
     with ProcessPoolExecutor(max_workers=args.workers) as ex:
@@ -72,10 +74,10 @@ def main() -> int:
                 else:
                     total_nan[c] += nans[c]
             if completed % 500 == 0:
-                print(f"  {completed}/{len(files)}  ({time()-t0:.0f}s)")
+                print(f"  {completed}/{len(files)}  ({time() - t0:.0f}s)")
 
     print()
-    print(f"== {args.table} scan done in {time()-t0:.0f}s ==")
+    print(f"== {args.table} scan done in {time() - t0:.0f}s ==")
     print(f"partitions scanned : {len(files)}")
     print(f"empty partitions   : {empty_parts}")
     print(f"total rows         : {total_rows:,}")
@@ -83,7 +85,9 @@ def main() -> int:
         rn = total_rows - total_nan[c] if total_rows else 0
         print(f"-- {c} --")
         print(f"  missing col partitions: {missing_col_parts[c]}/{len(files)}")
-        print(f"  total NaN cells      : {total_nan[c]:,} ({total_nan[c]/max(total_rows,1)*100:.1f}%)")
+        print(
+            f"  total NaN cells      : {total_nan[c]:,} ({total_nan[c] / max(total_rows, 1) * 100:.1f}%)"
+        )
         print(f"  non-NaN cells        : {rn:,}")
     return 0
 

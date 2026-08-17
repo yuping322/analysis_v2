@@ -360,9 +360,7 @@ class TestPartitionColumnNotFalselyFlaggedAsNullPK:
             view.manager.upsert_write(
                 "stock_daily", self._rows(), partition_value="2026-07-10"
             )
-        assert "pk_null" not in caplog.text, (
-            f"分区列被误判为主键空值：\n{caplog.text}"
-        )
+        assert "pk_null" not in caplog.text, f"分区列被误判为主键空值：\n{caplog.text}"
 
     def test_strict_mode_accepts_clean_partitioned_write(self, tmp_path, monkeypatch):
         monkeypatch.setenv("ANALYSIS_DATA_QUALITY_STRICT", "1")

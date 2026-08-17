@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../..'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../.."))
 DAILY_DIR = Path("data_cache/market_data/daily")
 EVENT_DIR = Path("data_cache/market_data/event")
 
@@ -17,6 +17,7 @@ try:
     from analysis_v2.schemas.daily import TABLES as DAILY_TABLES
     from analysis_v2.schemas.event import TABLES as EVENT_TABLES
     from analysis_v2.schemas.quarterly import TABLES as QUARTERLY_TABLES
+
     all_tables = {}
     for t in [DAILY_TABLES, EVENT_TABLES, QUARTERLY_TABLES]:
         for name in t.list():
@@ -34,7 +35,11 @@ results = []
 
 for ds_name in sorted(os.listdir(DAILY_DIR)):
     d = DAILY_DIR / ds_name
-    if not d.is_dir() or ds_name.startswith("_") or ds_name in ("_locks", "corrupted_backup"):
+    if (
+        not d.is_dir()
+        or ds_name.startswith("_")
+        or ds_name in ("_locks", "corrupted_backup")
+    ):
         continue
 
     date_dirs = sorted([x for x in os.listdir(d) if x.startswith("date=")])
@@ -85,7 +90,13 @@ for ds_name in sorted(os.listdir(DAILY_DIR)):
         if schema_expected:
             actual = set(r["fields_actual"])
             missing = sorted([f for f in schema_expected.keys() if f not in actual])
-            extra = sorted([f for f in r["fields_actual"] if f not in schema_expected and f not in ("_source", "index")])
+            extra = sorted(
+                [
+                    f
+                    for f in r["fields_actual"]
+                    if f not in schema_expected and f not in ("_source", "index")
+                ]
+            )
             if missing:
                 r["issues"].append("缺少字段: " + str(missing))
                 issues_by_type["missing_fields"].append((ds_name, missing))
@@ -113,7 +124,9 @@ for ds_name in sorted(os.listdir(DAILY_DIR)):
                 except Exception:
                     pass
         if us_count > 0 and ns_count > 0:
-            r["issues"].append(f"timestamp[us]:{us_count}, timestamp[ns]:{ns_count} (sampled)")
+            r["issues"].append(
+                f"timestamp[us]:{us_count}, timestamp[ns]:{ns_count} (sampled)"
+            )
 
     results.append(r)
 
@@ -147,7 +160,9 @@ for r in results:
     print(f"v {r['dataset']}")
     print(f"  Date Range: {r['date_range']}")
     print(f"  Date Types: {r['date_types']}")
-    print(f"  Fields: {len(r['fields_expected'])} expected, {len(r['fields_actual'])} actual")
+    print(
+        f"  Fields: {len(r['fields_expected'])} expected, {len(r['fields_actual'])} actual"
+    )
     if r["issues"]:
         print("  ! Issues:")
         for iss in r["issues"]:

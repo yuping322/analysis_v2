@@ -75,7 +75,9 @@ def test_peak_memory_below_baseline() -> None:
         "测量本身失效了，这条断言就是个摆设"
     )
     threshold = PEAK_MEMORY_MB_BASELINE * _SLACK_FACTOR
-    assert peak <= threshold, f"peak_memory_mb {peak} > 基线 {PEAK_MEMORY_MB_BASELINE} × {_SLACK_FACTOR} = {threshold}"
+    assert peak <= threshold, (
+        f"peak_memory_mb {peak} > 基线 {PEAK_MEMORY_MB_BASELINE} × {_SLACK_FACTOR} = {threshold}"
+    )
 
 
 @pytest.mark.slow

@@ -2,6 +2,7 @@
 """启动后台修复任务，用 Python subprocess 脱离当前会话。
 用法: python3 scripts/diag/launch_bg.py <category> <start> <end> [workers]
 """
+
 import subprocess
 import sys
 from pathlib import Path
@@ -25,7 +26,10 @@ log_f = open(log_path, "w")
 proc = subprocess.Popen(
     [
         str(ROOT / "scripts/diag/run_fix_batch.sh"),
-        category, start, end, workers,
+        category,
+        start,
+        end,
+        workers,
     ],
     stdout=log_f,
     stderr=subprocess.STDOUT,

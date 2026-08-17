@@ -18,8 +18,7 @@ def panel_data():
     dates = pd.date_range("2024-01-01", periods=20, freq="B")
     symbols = ["a", "b", "c"]
     idx = pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"])
-    data = pd.Series(np.arange(60, dtype=float), index=idx)
-    return data
+    return pd.Series(np.arange(60, dtype=float), index=idx)
 
 
 @pytest.fixture
@@ -27,8 +26,7 @@ def panel_data2():
     dates = pd.date_range("2024-01-01", periods=20, freq="B")
     symbols = ["a", "b", "c"]
     idx = pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"])
-    data = pd.Series(np.arange(60, 120, dtype=float), index=idx)
-    return data
+    return pd.Series(np.arange(60, 120, dtype=float), index=idx)
 
 
 class TestTsSum:
@@ -38,7 +36,7 @@ class TestTsSum:
         assert isinstance(result, pd.Series)
         assert len(result) == 60
         # safe_sma uses min_periods=w//2 = 1, so rolling sum = rolling mean * 3
-# For [0, 1, 2, 3, ...]: position 0 = 0*3=0, position 1 = 0.5*3=1.5
+        # For [0, 1, 2, 3, ...]: position 0 = 0*3=0, position 1 = 0.5*3=1.5
         assert result.iloc[0] == 0.0
         assert result.iloc[1] == 1.5
 
@@ -50,7 +48,9 @@ class TestTsSum:
         result = fn(panel_data, 30)
         assert isinstance(result, pd.Series)
         n_valid = result.notna().sum()
-        assert n_valid > 0, f"Expected some valid values, got all NaN (n_valid={n_valid})"
+        assert n_valid > 0, (
+            f"Expected some valid values, got all NaN (n_valid={n_valid})"
+        )
         assert not result.isna().all()
 
 
@@ -63,6 +63,7 @@ class TestTsMean:
 
     def test_same_as_sma(self, panel_data):
         from analysis_v2.core.transform import safe_sma
+
         fn = SAFE_EXPR_FUNCS["ts_mean"]
         result1 = fn(panel_data, 3)
         result2 = safe_sma(panel_data, 3)
@@ -246,7 +247,15 @@ class TestEdgeCases:
             [pd.DatetimeIndex([]), pd.Index([])], names=["date", "symbol"]
         )
         empty = pd.Series([], dtype=float, index=idx)
-        for name in ["ts_sum", "ts_mean", "ts_std", "ts_min", "ts_max", "Scale", "Delta"]:
+        for name in [
+            "ts_sum",
+            "ts_mean",
+            "ts_std",
+            "ts_min",
+            "ts_max",
+            "Scale",
+            "Delta",
+        ]:
             fn = SAFE_EXPR_FUNCS[name]
             result = fn(empty, 3 if name != "Scale" else 1)
             assert isinstance(result, pd.Series)

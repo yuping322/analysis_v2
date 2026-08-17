@@ -32,7 +32,7 @@ import pyarrow.parquet as pq
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from analysis_v2.schemas import get_table_schema, list_tables  # noqa: E402
+from analysis_v2.schemas import get_table_schema, list_tables
 
 MARKET_DATA = ROOT / "data_cache" / "market_data"
 
@@ -137,7 +137,7 @@ def audit_table(
                         present[col] += 1
                         arr = batch.column(batch.schema.get_field_index(col))
                         valid[col] += pc.count(arr, mode="only_valid").as_py()
-        except Exception:  # noqa: PERF203 — 坏文件必须跳过，性能影响可忽略
+        except Exception:
             read_errors += 1
             continue
 

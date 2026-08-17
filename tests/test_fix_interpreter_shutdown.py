@@ -27,6 +27,7 @@ from analysis_v2.data.context import DataSourceContext
 # Helpers
 # ═══════════════════════════════════════════════════════════════
 
+
 @pytest.fixture(autouse=True)
 def mock_datasource():
     """Mock DataSourceContext so FactorBase tests don't need real data."""
@@ -41,6 +42,7 @@ def mock_datasource():
 # ═══════════════════════════════════════════════════════════════
 # Fix 1: _execute_with_timeout 超时不关闭连接
 # ═══════════════════════════════════════════════════════════════
+
 
 class TestDuckDBTimeoutNoClose:
     """验证超时后 conn.close() 不会被调用, 只 interrupt()。"""
@@ -117,6 +119,7 @@ class TestDuckDBTimeoutNoClose:
 # Fix 2: compute_batch 降级到串行
 # ═══════════════════════════════════════════════════════════════
 
+
 class TestComputeBatchFallback:
     """验证 ThreadPool 中毒时自动降级到串行。"""
 
@@ -140,7 +143,8 @@ class TestComputeBatchFallback:
         factor = self._make_factor()
 
         with patch.object(
-            ThreadPoolExecutor, "submit",
+            ThreadPoolExecutor,
+            "submit",
             side_effect=RuntimeError(
                 "cannot schedule new futures after interpreter shutdown"
             ),
@@ -158,13 +162,12 @@ class TestComputeBatchFallback:
         factor = self._make_factor()
 
         with patch.object(
-            ThreadPoolExecutor, "submit",
+            ThreadPoolExecutor,
+            "submit",
             side_effect=RuntimeError("some other error"),
         ):
             with pytest.raises(RuntimeError, match="some other error"):
-                factor.compute_batch(
-                    ["000001.sz"], end_date="2024-01-10", serial=False
-                )
+                factor.compute_batch(["000001.sz"], end_date="2024-01-10", serial=False)
 
     def test_serial_path_unaffected(self, mock_datasource):
         """serial=True 路径不受 ThreadPool 影响。"""
@@ -181,6 +184,7 @@ class TestComputeBatchFallback:
 # ═══════════════════════════════════════════════════════════════
 # Fix 3: timeout 参数全链路透传
 # ═══════════════════════════════════════════════════════════════
+
 
 class TestDuckDBTimeoutParameter:
     """验证 timeout 参数从 batch_load → _execute_with_retry → _execute_with_timeout 透传。"""
@@ -242,6 +246,7 @@ class TestDuckDBTimeoutParameter:
 # 集成测试
 # ═══════════════════════════════════════════════════════════════
 
+
 class TestIntegrationScenarios:
     """模拟完整的 factor_batch pipeline 场景。"""
 
@@ -264,14 +269,13 @@ class TestIntegrationScenarios:
         factor = _LargeFactor()
 
         with patch.object(
-            ThreadPoolExecutor, "submit",
+            ThreadPoolExecutor,
+            "submit",
             side_effect=RuntimeError(
                 "cannot schedule new futures after interpreter shutdown"
             ),
         ):
-            result = factor.compute_batch(
-                symbols, end_date="2024-01-10", serial=False
-            )
+            result = factor.compute_batch(symbols, end_date="2024-01-10", serial=False)
 
         assert len(result.columns) == 50
         assert len(_LargeFactor.computed) == 50
@@ -291,7 +295,8 @@ class TestIntegrationScenarios:
         factor = _Factor()
 
         with patch.object(
-            ThreadPoolExecutor, "submit",
+            ThreadPoolExecutor,
+            "submit",
             side_effect=RuntimeError(
                 "cannot schedule new futures after interpreter shutdown"
             ),

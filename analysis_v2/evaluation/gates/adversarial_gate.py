@@ -37,7 +37,11 @@ class AdversarialGate(Gate):
         try:
             periods = ctx.config.get("periods", [1])
             returns = ctx.returns_panel.get(periods[0])
-            if returns is None or not hasattr(returns, "shape") or returns.shape[0] < 10:
+            if (
+                returns is None
+                or not hasattr(returns, "shape")
+                or returns.shape[0] < 10
+            ):
                 # passed=True so this doesn't block the pipeline on missing
                 # data, but score=0.0 (not 1.0) — a skipped check must not
                 # look like a "perfect" adversarial result.

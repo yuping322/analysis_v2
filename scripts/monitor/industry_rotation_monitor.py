@@ -16,6 +16,7 @@ Output per run:
 Cumulative NAV:
     data_cache/temp/monitor/nav_history.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -55,11 +56,13 @@ MIN_LIQ_RANK = 0.3
 # ── Import research module helpers ──
 RESEARCH_DIR = (
     Path(__file__).resolve().parent.parent.parent
-    / "docs" / "research" / "industry_rotation_research"
+    / "docs"
+    / "research"
+    / "industry_rotation_research"
 )
 sys.path.insert(0, str(RESEARCH_DIR))
 
-from industry_multi_factor_ic import (  # noqa: E402
+from industry_multi_factor_ic import (
     compute_davol,
     compute_momentum_sharpe,
     load_industry_daily_l1,
@@ -78,19 +81,21 @@ _spec.loader.exec_module(_v2_mod)
 #  Data loading (extended from industry_signal._load_data_and_compute)
 # ═════════════════════════════════════════════════════════════════════
 
+
 @dataclass
 class MonitorData:
     """All data needed for monitor run."""
-    composite_3f: pd.DataFrame       # date × industry
-    close_stock: pd.DataFrame        # date × symbol
-    volume_stock: pd.DataFrame       # date × symbol
-    returns: pd.DataFrame            # date × symbol
-    adv20: pd.DataFrame              # date × symbol
-    high_stock: pd.DataFrame         # date × symbol
-    low_stock: pd.DataFrame          # date × symbol
-    dmi_panel: pd.DataFrame          # date × symbol
-    yoy_eps_panel: pd.DataFrame      # date × symbol
-    stock_to_l1: dict[str, str]      # symbol → SW L1 industry
+
+    composite_3f: pd.DataFrame  # date × industry
+    close_stock: pd.DataFrame  # date × symbol
+    volume_stock: pd.DataFrame  # date × symbol
+    returns: pd.DataFrame  # date × symbol
+    adv20: pd.DataFrame  # date × symbol
+    high_stock: pd.DataFrame  # date × symbol
+    low_stock: pd.DataFrame  # date × symbol
+    dmi_panel: pd.DataFrame  # date × symbol
+    yoy_eps_panel: pd.DataFrame  # date × symbol
+    stock_to_l1: dict[str, str]  # symbol → SW L1 industry
 
 
 def load_monitor_data(con: duckdb.DuckDBPyConnection) -> MonitorData:
@@ -114,17 +119,23 @@ def load_monitor_data(con: duckdb.DuckDBPyConnection) -> MonitorData:
     else:
         adv20 = adv20_raw
 
-    close_l1_self = _v2_mod.compute_industry_index(close_stock, volume_stock, stock_to_l1, 5)
+    close_l1_self = _v2_mod.compute_industry_index(
+        close_stock, volume_stock, stock_to_l1, 5
+    )
     common = close_l1_2020.columns.intersection(close_l1_self.columns)
-    close_l1 = pd.concat([
-        close_l1_self[close_l1_self.index < "2020-01-01"][common],
-        close_l1_2020.loc["2020-01-01":, common],
-    ])
+    close_l1 = pd.concat(
+        [
+            close_l1_self[close_l1_self.index < "2020-01-01"][common],
+            close_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     volume_l1_self = _v2_mod.compute_industry_volume(volume_stock, stock_to_l1, 5)
-    volume_l1 = pd.concat([
-        volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
-        volume_l1_2020.loc["2020-01-01":, common],
-    ])
+    volume_l1 = pd.concat(
+        [
+            volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
+            volume_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
 
     momentum_60d = compute_momentum_sharpe(close_l1, window=60)
     crowding_davol = compute_davol(volume_l1, window=20)
@@ -157,14 +168,16 @@ def load_monitor_data(con: duckdb.DuckDBPyConnection) -> MonitorData:
 #  Signal + position generation for a single date
 # ═════════════════════════════════════════════════════════════════════
 
+
 @dataclass
 class DaySignal:
     """Signal and positions for one trading day."""
+
     date: str
-    top_industries: list[str]          # bottom-N by composite_3f (buy)
-    bottom_industries: list[str]       # top-N by composite_3f (avoid)
+    top_industries: list[str]  # bottom-N by composite_3f (buy)
+    bottom_industries: list[str]  # top-N by composite_3f (avoid)
     composite_scores: dict[str, float]
-    positions: dict[str, float]        # symbol → weight
+    positions: dict[str, float]  # symbol → weight
     gate_open: bool
     gate_breadth: float
     gate_vol_ratio: float
@@ -177,9 +190,21 @@ def _select_stocks(
     data: MonitorData,
 ) -> dict[str, float]:
     """Select top-K stocks per industry by EPS+DMI composite score."""
-    dmi_row = data.dmi_panel.loc[dt].dropna() if dt in data.dmi_panel.index else pd.Series(dtype=float)
-    eps_row = data.yoy_eps_panel.loc[dt].dropna() if dt in data.yoy_eps_panel.index else pd.Series(dtype=float)
-    price_row = data.close_stock.loc[dt] if dt in data.close_stock.index else pd.Series(dtype=float)
+    dmi_row = (
+        data.dmi_panel.loc[dt].dropna()
+        if dt in data.dmi_panel.index
+        else pd.Series(dtype=float)
+    )
+    eps_row = (
+        data.yoy_eps_panel.loc[dt].dropna()
+        if dt in data.yoy_eps_panel.index
+        else pd.Series(dtype=float)
+    )
+    price_row = (
+        data.close_stock.loc[dt]
+        if dt in data.close_stock.index
+        else pd.Series(dtype=float)
+    )
     adv_row = data.adv20.loc[dt] if dt in data.adv20.index else pd.Series(dtype=float)
 
     positions: dict[str, float] = {}
@@ -240,7 +265,8 @@ def compute_day_signal(
     if dt in data.close_stock.index:
         date_pos = data.close_stock.index.get_loc(dt)
         is_safe, gate_info = IndustryRotationV1._check_market_gate(
-            data.close_stock, int(date_pos),
+            data.close_stock,
+            int(date_pos),
         )
     else:
         is_safe, gate_info = True, {"breadth": 1.0, "vol_ratio": 0.0}
@@ -249,8 +275,16 @@ def compute_day_signal(
     if dt in data.composite_3f.index:
         row = data.composite_3f.loc[dt].dropna()
         scores = row.to_dict()
-        bottom_n = row.nsmallest(N_INDUSTRIES).index.tolist() if len(row) >= N_INDUSTRIES else []
-        top_n = row.nlargest(N_INDUSTRIES).index.tolist() if len(row) >= N_INDUSTRIES else []
+        bottom_n = (
+            row.nsmallest(N_INDUSTRIES).index.tolist()
+            if len(row) >= N_INDUSTRIES
+            else []
+        )
+        top_n = (
+            row.nlargest(N_INDUSTRIES).index.tolist()
+            if len(row) >= N_INDUSTRIES
+            else []
+        )
     else:
         scores = {}
         bottom_n = []
@@ -278,9 +312,11 @@ def compute_day_signal(
 #  NAV tracking
 # ═════════════════════════════════════════════════════════════════════
 
+
 @dataclass
 class NavRow:
     """One row in nav_history.csv."""
+
     date: str
     nav: float
     cash: float
@@ -296,28 +332,35 @@ def load_nav_history() -> list[NavRow]:
     df = pd.read_csv(NAV_PATH)
     rows: list[NavRow] = []
     for _, r in df.iterrows():
-        rows.append(NavRow(
-            date=str(r["date"]),
-            nav=float(r["nav"]),
-            cash=float(r.get("cash", 0.0)),
-            position_count=int(r.get("position_count", 0)),
-            gate_open=bool(r.get("gate_open", True)),
-            notes=str(r.get("notes", "")),
-        ))
+        rows.append(
+            NavRow(
+                date=str(r["date"]),
+                nav=float(r["nav"]),
+                cash=float(r.get("cash", 0.0)),
+                position_count=int(r.get("position_count", 0)),
+                gate_open=bool(r.get("gate_open", True)),
+                notes=str(r.get("notes", "")),
+            )
+        )
     return rows
 
 
 def save_nav_history(rows: list[NavRow]) -> None:
     """Save cumulative NAV history to CSV."""
     MONITOR_DIR.mkdir(parents=True, exist_ok=True)
-    df = pd.DataFrame([{
-        "date": r.date,
-        "nav": round(r.nav, 6),
-        "cash": round(r.cash, 6),
-        "position_count": r.position_count,
-        "gate_open": r.gate_open,
-        "notes": r.notes,
-    } for r in rows])
+    df = pd.DataFrame(
+        [
+            {
+                "date": r.date,
+                "nav": round(r.nav, 6),
+                "cash": round(r.cash, 6),
+                "position_count": r.position_count,
+                "gate_open": r.gate_open,
+                "notes": r.notes,
+            }
+            for r in rows
+        ]
+    )
     df.to_csv(NAV_PATH, index=False, encoding="utf-8-sig")
 
 
@@ -339,20 +382,23 @@ def append_nav(
     position_count = len([w for w in positions.values() if w > 1e-10])
 
     new_rows = list(prev_nav)
-    new_rows.append(NavRow(
-        date=date,
-        nav=new_nav,
-        cash=0.0,
-        position_count=position_count,
-        gate_open=gate_open,
-        notes=notes,
-    ))
+    new_rows.append(
+        NavRow(
+            date=date,
+            nav=new_nav,
+            cash=0.0,
+            position_count=position_count,
+            gate_open=gate_open,
+            notes=notes,
+        )
+    )
     return new_rows
 
 
 # ═════════════════════════════════════════════════════════════════════
 #  Run
 # ═════════════════════════════════════════════════════════════════════
+
 
 def run_one_day(
     date: str,
@@ -367,9 +413,14 @@ def run_one_day(
     """
     if date not in data.composite_3f.index:
         empty_signal = DaySignal(
-            date=date, top_industries=[], bottom_industries=[],
-            composite_scores={}, positions={},
-            gate_open=True, gate_breadth=1.0, gate_vol_ratio=0.0,
+            date=date,
+            top_industries=[],
+            bottom_industries=[],
+            composite_scores={},
+            positions={},
+            gate_open=True,
+            gate_breadth=1.0,
+            gate_vol_ratio=0.0,
             is_rebal=False,
         )
         return empty_signal, prev_nav, prev_positions, {"status": "no_data"}
@@ -412,9 +463,12 @@ def run_one_day(
     notes = "; ".join(notes_parts) if notes_parts else ""
 
     new_nav = append_nav(
-        date=date, daily_return=daily_ret,
-        positions=cur_positions, gate_open=signal.gate_open,
-        prev_nav=prev_nav, notes=notes,
+        date=date,
+        daily_return=daily_ret,
+        positions=cur_positions,
+        gate_open=signal.gate_open,
+        prev_nav=prev_nav,
+        notes=notes,
     )
 
     stats = {
@@ -442,7 +496,7 @@ def run_batch(
     n_rebal = 0
 
     for date in dates:
-        signal, nav, positions, stats = run_one_day(date, data, nav, positions)
+        signal, nav, positions, _stats = run_one_day(date, data, nav, positions)
         all_signals.append(signal)
         if not signal.gate_open:
             n_gate_closed += 1
@@ -472,30 +526,37 @@ def write_outputs(
     # signal.csv
     sig_rows = []
     for sig in signals:
-        sig_rows.append({
-            "date": sig.date,
-            "top_industries": " | ".join(sig.top_industries),
-            "bottom_industries": " | ".join(sig.bottom_industries),
-            "gate_open": sig.gate_open,
-            "breadth": f"{sig.gate_breadth:.2%}",
-            "vol_ratio": f"{sig.gate_vol_ratio:.2f}",
-            "is_rebal": sig.is_rebal,
-            "n_positions": len(sig.positions),
-        })
-    pd.DataFrame(sig_rows).to_csv(out_dir / "signal.csv", index=False, encoding="utf-8-sig")
+        sig_rows.append(
+            {
+                "date": sig.date,
+                "top_industries": " | ".join(sig.top_industries),
+                "bottom_industries": " | ".join(sig.bottom_industries),
+                "gate_open": sig.gate_open,
+                "breadth": f"{sig.gate_breadth:.2%}",
+                "vol_ratio": f"{sig.gate_vol_ratio:.2f}",
+                "is_rebal": sig.is_rebal,
+                "n_positions": len(sig.positions),
+            }
+        )
+    pd.DataFrame(sig_rows).to_csv(
+        out_dir / "signal.csv", index=False, encoding="utf-8-sig"
+    )
 
     # positions.csv (last day)
     last_sig = signals[-1] if signals else None
     if last_sig and last_sig.positions:
         pos_rows = [{"symbol": s, "weight": w} for s, w in last_sig.positions.items()]
-        pd.DataFrame(pos_rows).to_csv(out_dir / "positions.csv", index=False, encoding="utf-8-sig")
+        pd.DataFrame(pos_rows).to_csv(
+            out_dir / "positions.csv", index=False, encoding="utf-8-sig"
+        )
 
     # manifest.json
     git_sha = "unknown"
     try:
         git_sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            stderr=subprocess.DEVNULL, text=True,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         pass
@@ -514,7 +575,8 @@ def write_outputs(
         "exported_at": datetime.now(timezone.utc).isoformat(),
     }
     (out_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8",
+        json.dumps(manifest, indent=2, ensure_ascii=False),
+        encoding="utf-8",
     )
 
     return out_dir
@@ -524,33 +586,43 @@ def write_outputs(
 #  CLI
 # ═════════════════════════════════════════════════════════════════════
 
+
 def main():
     global REBAL_DAYS
     parser = argparse.ArgumentParser(
         description="R5: Industry rotation paper trading monitor",
     )
     parser.add_argument(
-        "--date", type=str, default=None,
+        "--date",
+        type=str,
+        default=None,
         help="Single date to run (YYYY-MM-DD). Default: latest available.",
     )
     parser.add_argument(
-        "--from", type=str, default=None, dest="from_date",
+        "--from",
+        type=str,
+        default=None,
+        dest="from_date",
         help="Start date for batch run (YYYY-MM-DD).",
     )
     parser.add_argument(
-        "--to", type=str, default=None,
+        "--to",
+        type=str,
+        default=None,
         help="End date for batch run (YYYY-MM-DD). Default: latest available.",
     )
     parser.add_argument(
-        "--rebal-days", type=int, default=REBAL_DAYS,
+        "--rebal-days",
+        type=int,
+        default=REBAL_DAYS,
         help=f"Rebalance frequency (default: {REBAL_DAYS}).",
     )
     parser.add_argument(
-        "--reset-nav", action="store_true",
+        "--reset-nav",
+        action="store_true",
         help="Reset NAV history to 1.0.",
     )
     args = parser.parse_args()
-
 
     print("=" * 60)
     print("  R5: Industry Rotation Paper Trading Monitor")
@@ -564,7 +636,9 @@ def main():
         data = load_monitor_data(con)
     finally:
         con.close()
-    print(f"  Stocks: {data.close_stock.shape[1]}, Industries: {data.composite_3f.shape[1]}")
+    print(
+        f"  Stocks: {data.close_stock.shape[1]}, Industries: {data.composite_3f.shape[1]}"
+    )
     print(f"  Period: {data.composite_3f.index[0]} ~ {data.composite_3f.index[-1]}")
 
     # Determine dates
@@ -592,14 +666,18 @@ def main():
     else:
         prev_nav = load_nav_history()
         if prev_nav:
-            print(f"  NAV: loaded {len(prev_nav)} rows, last={prev_nav[-1].date} nav={prev_nav[-1].nav:.4f}")
+            print(
+                f"  NAV: loaded {len(prev_nav)} rows, last={prev_nav[-1].date} nav={prev_nav[-1].nav:.4f}"
+            )
         else:
             print("  NAV: no history, starting at 1.0")
 
     # Run
     print("\n[2/3] Running...")
     signals, nav, summary = run_batch(
-        [str(d) for d in run_dates], data, prev_nav,
+        [str(d) for d in run_dates],
+        data,
+        prev_nav,
     )
 
     # Persist NAV

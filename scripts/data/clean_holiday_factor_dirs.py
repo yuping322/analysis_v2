@@ -66,7 +66,7 @@ def main() -> None:
     dirs = find_holiday_dirs(FACTORS_ROOT, STOCK_ROOT, args.year)
     total_size = sum(sum(f.stat().st_size for f in d.glob("*.parquet")) for d in dirs)
 
-    print(f"发现 {len(dirs)} 个节假日因子目录，共 {total_size/1024/1024:.1f}MB")
+    print(f"发现 {len(dirs)} 个节假日因子目录，共 {total_size / 1024 / 1024:.1f}MB")
     print()
 
     for d in sorted(dirs):
@@ -85,7 +85,7 @@ def main() -> None:
         shutil.rmtree(d)
         print(f"  已删除: {d}")
 
-    print(f"\n✅ 清理完成，释放 {total_size/1024/1024:.1f}MB")
+    print(f"\n✅ 清理完成，释放 {total_size / 1024 / 1024:.1f}MB")
 
 
 if __name__ == "__main__":

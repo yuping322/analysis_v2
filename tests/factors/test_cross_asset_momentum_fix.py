@@ -31,9 +31,15 @@ class TestCrossAssetDedup:
 
     def test_no_duplicates_works(self):
         signals = [
-            pd.Series([1.0, 2.0, 3.0], index=pd.date_range("2024-01-01", periods=3, freq="B")),
-            pd.Series([0.5, 1.5, 2.5], index=pd.date_range("2024-01-01", periods=3, freq="B")),
-            pd.Series([0.8, 1.8, 2.8], index=pd.date_range("2024-01-01", periods=3, freq="B")),
+            pd.Series(
+                [1.0, 2.0, 3.0], index=pd.date_range("2024-01-01", periods=3, freq="B")
+            ),
+            pd.Series(
+                [0.5, 1.5, 2.5], index=pd.date_range("2024-01-01", periods=3, freq="B")
+            ),
+            pd.Series(
+                [0.8, 1.8, 2.8], index=pd.date_range("2024-01-01", periods=3, freq="B")
+            ),
         ]
         result = _dedup_and_concat(signals)
         assert isinstance(result, pd.Series)
@@ -41,7 +47,7 @@ class TestCrossAssetDedup:
 
     def test_duplicates_removed(self):
         dates = pd.date_range("2024-01-01", periods=3, freq="B")
-        dup_dates = dates.tolist() + [dates[0], dates[1]]
+        dup_dates = [*dates.tolist(), dates[0], dates[1]]
         signals = [
             pd.Series([1.0, 2.0, 3.0, 4.0, 5.0], index=dup_dates),
             pd.Series([0.5, 1.5, 2.5], index=dates),
@@ -58,8 +64,12 @@ class TestCrossAssetDedup:
 
     def test_too_few_signals_returns_empty(self):
         signals = [
-            pd.Series([1.0, 2.0], index=pd.date_range("2024-01-01", periods=2, freq="B")),
-            pd.Series([0.5, 1.5], index=pd.date_range("2024-01-01", periods=2, freq="B")),
+            pd.Series(
+                [1.0, 2.0], index=pd.date_range("2024-01-01", periods=2, freq="B")
+            ),
+            pd.Series(
+                [0.5, 1.5], index=pd.date_range("2024-01-01", periods=2, freq="B")
+            ),
         ]
         result = _dedup_and_concat(signals)
         assert len(result) == 0
@@ -77,7 +87,7 @@ class TestCrossAssetDedup:
 
     def test_mixed_dup_and_clean(self):
         dates = pd.date_range("2024-01-01", periods=4, freq="B")
-        dup_list = dates.tolist() + [dates[0]]
+        dup_list = [*dates.tolist(), dates[0]]
         signals = [
             pd.Series([1.0, 2.0, 3.0, 4.0, 5.0], index=dup_list),
             pd.Series([0.5, 1.5, 2.5, 3.5], index=dates),
@@ -134,7 +144,7 @@ class TestCrossAssetDedup:
     def test_single_signal_with_dup(self):
         # Even though only 1 signal, the dedup logic still runs
         dates = pd.date_range("2024-01-01", periods=2, freq="B")
-        dup = dates.tolist() + [dates[0]]
+        dup = [*dates.tolist(), dates[0]]
         signals = [pd.Series([1.0, 2.0, 3.0], index=dup)]
         result = _dedup_and_concat(signals)
         assert len(result) == 0  # fewer than 3 signals

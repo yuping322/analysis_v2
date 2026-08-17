@@ -4,7 +4,7 @@ Best Strategy Ultimate — Regime-Conditional Factor Composite (Fixed)
 ====================================================================
 
 KEY FIXES (v2):
-  1. Removed 7 factors with no real data (financial & risk factors are 
+  1. Removed 7 factors with no real data (financial & risk factors are
      NaN placeholder files on most dates → only 9 truly available)
   2. Fixed deployable: sell ALL holdings, then deploy (1 - cash_ratio) * cash
      (old code couldn't rotate in DEFENSIVE: deployable was 0)
@@ -13,6 +13,7 @@ KEY FIXES (v2):
   5. Signal symbols properly filtered at construction time
   6. Output to data_cache/temp/research/ per project conventions
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,7 +32,11 @@ import pandas as pd
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
 logger = logging.getLogger(__name__)
 
 # ── Paths ─────────────────────────────────────────────────────
@@ -54,17 +59,17 @@ OUTPUT_BASE = AV2 / DATA_CACHE / "temp" / "research"
 
 FACTOR_DEFS: list[tuple[str, str, str, str]] = [
     # Strategy A (available daily, 5439+ rows)
-    ("dim_quality",          "factors_strategy_a.parquet",    "pos", "Quality"),
-    ("flow_net_mom_20",      "factors_strategy_a.parquet",    "pos", "Flow"),
-    ("defense_accrual_proxy","factors_strategy_a.parquet",    "neg", "Quality"),
-    ("liquidity_amihud",     "factors_strategy_a.parquet",    "neg", "Liquidity"),
+    ("dim_quality", "factors_strategy_a.parquet", "pos", "Quality"),
+    ("flow_net_mom_20", "factors_strategy_a.parquet", "pos", "Flow"),
+    ("defense_accrual_proxy", "factors_strategy_a.parquet", "neg", "Quality"),
+    ("liquidity_amihud", "factors_strategy_a.parquet", "neg", "Liquidity"),
     # Momentum (available ~94 dates, 4299-4249/5527 non-null)
-    ("price_1m",             "factors_momentum.parquet",      "pos", "Momentum"),
-    ("volume_1m",            "factors_momentum.parquet",      "pos", "Momentum"),
-    ("reversal_1y",          "factors_momentum.parquet",      "neg", "Momentum"),
+    ("price_1m", "factors_momentum.parquet", "pos", "Momentum"),
+    ("volume_1m", "factors_momentum.parquet", "pos", "Momentum"),
+    ("reversal_1y", "factors_momentum.parquet", "neg", "Momentum"),
     # Volume (available daily, 4225-4299/5527 non-null)
-    ("cmf_20",               "factors_volume.parquet",        "pos", "Flow"),
-    ("wvad",                 "factors_volume.parquet",        "pos", "Flow"),
+    ("cmf_20", "factors_volume.parquet", "pos", "Flow"),
+    ("wvad", "factors_volume.parquet", "pos", "Flow"),
 ]
 
 FACTOR_NAMES = [d[0] for d in FACTOR_DEFS]
@@ -74,35 +79,59 @@ N_FACTORS = len(FACTOR_DEFS)
 # Regime-conditional factor weights (sum to 1.0 per regime)
 REGIME_WEIGHTS: dict[str, dict[str, float]] = {
     "RISK_ON": {
-        "flow_net_mom_20": 0.20, "cmf_20": 0.15, "wvad": 0.12,
-        "price_1m": 0.15, "volume_1m": 0.10,
-        "dim_quality": 0.08, "reversal_1y": 0.04,
-        "liquidity_amihud": 0.06, "defense_accrual_proxy": 0.10,
+        "flow_net_mom_20": 0.20,
+        "cmf_20": 0.15,
+        "wvad": 0.12,
+        "price_1m": 0.15,
+        "volume_1m": 0.10,
+        "dim_quality": 0.08,
+        "reversal_1y": 0.04,
+        "liquidity_amihud": 0.06,
+        "defense_accrual_proxy": 0.10,
     },
     "NORMAL": {
-        "price_1m": 0.14, "flow_net_mom_20": 0.14,
-        "dim_quality": 0.12, "cmf_20": 0.10,
-        "volume_1m": 0.10, "wvad": 0.10,
-        "reversal_1y": 0.08, "liquidity_amihud": 0.08,
+        "price_1m": 0.14,
+        "flow_net_mom_20": 0.14,
+        "dim_quality": 0.12,
+        "cmf_20": 0.10,
+        "volume_1m": 0.10,
+        "wvad": 0.10,
+        "reversal_1y": 0.08,
+        "liquidity_amihud": 0.08,
         "defense_accrual_proxy": 0.14,
     },
     "CAUTIOUS": {
-        "dim_quality": 0.20, "price_1m": 0.15, "defense_accrual_proxy": 0.14,
-        "flow_net_mom_20": 0.10, "liquidity_amihud": 0.10,
-        "cmf_20": 0.08, "volume_1m": 0.08,
-        "wvad": 0.08, "reversal_1y": 0.07,
+        "dim_quality": 0.20,
+        "price_1m": 0.15,
+        "defense_accrual_proxy": 0.14,
+        "flow_net_mom_20": 0.10,
+        "liquidity_amihud": 0.10,
+        "cmf_20": 0.08,
+        "volume_1m": 0.08,
+        "wvad": 0.08,
+        "reversal_1y": 0.07,
     },
     "DEFENSIVE": {
-        "dim_quality": 0.25, "defense_accrual_proxy": 0.20,
-        "liquidity_amihud": 0.15, "flow_net_mom_20": 0.10,
-        "price_1m": 0.08, "cmf_20": 0.08,
-        "volume_1m": 0.05, "wvad": 0.05, "reversal_1y": 0.04,
+        "dim_quality": 0.25,
+        "defense_accrual_proxy": 0.20,
+        "liquidity_amihud": 0.15,
+        "flow_net_mom_20": 0.10,
+        "price_1m": 0.08,
+        "cmf_20": 0.08,
+        "volume_1m": 0.05,
+        "wvad": 0.05,
+        "reversal_1y": 0.04,
     },
 }
 
 REGIME_CASH: dict[str, float] = {
-    "RISK_ON": 0.00, "NORMAL": 0.00, "CAUTIOUS": 0.20, "DEFENSIVE": 0.30, "EMPTY": 1.00,
+    "RISK_ON": 0.00,
+    "NORMAL": 0.00,
+    "CAUTIOUS": 0.20,
+    "DEFENSIVE": 0.30,
+    "EMPTY": 1.00,
 }
+
 
 @dataclass
 class Config:
@@ -117,15 +146,18 @@ class Config:
     slippage: float = 0.001
     index_code: str = "000300.SH"
 
+
 # ═════════════════════════════════════════════════════════════════
 # 1. Data Loading
 # ═════════════════════════════════════════════════════════════════
+
 
 def _group_by_source() -> dict[str, list[str]]:
     groups: dict[str, list[str]] = {}
     for name, fname, _, _ in FACTOR_DEFS:
         groups.setdefault(fname, []).append(name)
     return groups
+
 
 def load_factors_panel(start: str, end: str) -> dict[str, pd.DataFrame]:
     """Scan factor date dirs and load requested factor columns into date×symbol panels."""
@@ -185,8 +217,11 @@ def load_factors_panel(start: str, end: str) -> dict[str, pd.DataFrame]:
         except Exception:
             continue
 
-    logger.info("Loaded %d/%d factors from %d date dirs", len(result), N_FACTORS, n_scanned)
+    logger.info(
+        "Loaded %d/%d factors from %d date dirs", len(result), N_FACTORS, n_scanned
+    )
     return result
+
 
 def load_market_panel(start: str, end: str) -> dict[str, pd.DataFrame]:
     """Load OHLCV from stock_daily parquet."""
@@ -204,7 +239,9 @@ def load_market_panel(start: str, end: str) -> dict[str, pd.DataFrame]:
             continue
         for fp in pdir.glob("*.parquet"):
             try:
-                df = pd.read_parquet(fp, columns=["symbol", "close", "volume", "amount"])
+                df = pd.read_parquet(
+                    fp, columns=["symbol", "close", "volume", "amount"]
+                )
             except Exception:
                 continue
             df["date"] = dt
@@ -219,10 +256,19 @@ def load_market_panel(start: str, end: str) -> dict[str, pd.DataFrame]:
     pdf = pdf.drop_duplicates(subset=["date", "symbol"])
     panels: dict[str, pd.DataFrame] = {}
     for col in ["close", "volume", "amount"]:
-        panels[col] = pdf.pivot(index="date", columns="symbol", values=col).sort_index().astype(np.float32)
-    panels["ret"] = panels["close"].pct_change().fillna(0).clip(-0.2, 0.2).astype(np.float32)
-    logger.info("Market: %d dates × %d symbols", len(panels["close"]), panels["close"].shape[1])
+        panels[col] = (
+            pdf.pivot(index="date", columns="symbol", values=col)
+            .sort_index()
+            .astype(np.float32)
+        )
+    panels["ret"] = (
+        panels["close"].pct_change().fillna(0).clip(-0.2, 0.2).astype(np.float32)
+    )
+    logger.info(
+        "Market: %d dates × %d symbols", len(panels["close"]), panels["close"].shape[1]
+    )
     return panels
+
 
 def load_index(idx_code: str = "000300.SH") -> pd.Series:
     """Load index close prices."""
@@ -247,17 +293,27 @@ def load_index(idx_code: str = "000300.SH") -> pd.Series:
     if not records:
         logger.warning("No index data for %s", idx_code)
         return pd.Series(dtype=float)
-    s = pd.DataFrame(records).sort_values("date").set_index("date")["close"].astype(np.float32).dropna()
+    s = (
+        pd.DataFrame(records)
+        .sort_values("date")
+        .set_index("date")["close"]
+        .astype(np.float32)
+        .dropna()
+    )
     logger.info("Index %s: %d days", idx_code, len(s))
     return s
+
 
 # ═════════════════════════════════════════════════════════════════
 # 2. Regime Detection
 # ═════════════════════════════════════════════════════════════════
 
-def detect_regime(idx_close: pd.Series, mkt_close: pd.DataFrame | None = None) -> pd.Series:
+
+def detect_regime(
+    idx_close: pd.Series, mkt_close: pd.DataFrame | None = None
+) -> pd.Series:
     """Detect regime from CSI300 vol + A-stock breadth.
-    
+
     FIX v2: Tightened DEFENSIVE to ≤0.28 breadth threshold.
             Require vol confirmation for DEFENSIVE (not just QUIET+DEFENSIVE → NORMAL).
     """
@@ -267,7 +323,9 @@ def detect_regime(idx_close: pd.Series, mkt_close: pd.DataFrame | None = None) -
         return pd.Series("NORMAL", index=pd.DatetimeIndex([pd.Timestamp.today()]))
 
     lv, hv = float(vol.quantile(0.33)), float(vol.quantile(0.67))
-    vol_r = vol.apply(lambda v: "QUIET" if v <= lv else ("HIGH_VOL" if v >= hv else "NORMAL"))
+    vol_r = vol.apply(
+        lambda v: "QUIET" if v <= lv else ("HIGH_VOL" if v >= hv else "NORMAL")
+    )
 
     if mkt_close is not None and not mkt_close.empty:
         ret_m = mkt_close.pct_change()
@@ -277,12 +335,15 @@ def detect_regime(idx_close: pd.Series, mkt_close: pd.DataFrame | None = None) -
         b_sma = brd.rolling(20, min_periods=5).mean().dropna()
         # FIX v2: DEFENSIVE threshold 0.35 → 0.28
         brd_r = b_sma.apply(
-            lambda b: "RISK_ON" if b >= 0.55
-            else ("DEFENSIVE" if b <= 0.28 else "NORMAL"))
+            lambda b: (
+                "RISK_ON" if b >= 0.55 else ("DEFENSIVE" if b <= 0.28 else "NORMAL")
+            )
+        )
     else:
         brd_r = pd.Series("NORMAL", index=vol_r.index)
 
     both = pd.DataFrame({"vol": vol_r, "brd": brd_r}).dropna()
+
     def _combo(r):
         # Extreme bear: High vol + very weak breadth → EMPTY
         if r["vol"] == "HIGH_VOL" and r["brd"] == "DEFENSIVE":
@@ -297,19 +358,23 @@ def detect_regime(idx_close: pd.Series, mkt_close: pd.DataFrame | None = None) -
             return "CAUTIOUS"
         # NORMAL breadth + QUIET/NORMAL vol → NORMAL
         return "NORMAL"
+
     reg = both.apply(_combo, axis=1)
     logger.info("Regime dist: %s", dict(reg.value_counts()))
     return reg
 
+
 # ═════════════════════════════════════════════════════════════════
 # 3. Signal Construction
 # ═════════════════════════════════════════════════════════════════
+
 
 def rank_norm(panel: pd.DataFrame, direction: str = "pos") -> pd.DataFrame:
     """Cross-sectional rank normalization to [-1, 1]."""
     r = panel.rank(axis=1, pct=True, na_option="keep")
     s = (r - 0.5) * 2
     return s * (1 if direction == "pos" else -1)
+
 
 def build_composite_signal(
     factor_panels: dict[str, pd.DataFrame],
@@ -318,7 +383,7 @@ def build_composite_signal(
     trading_symbols: set | None = None,
 ) -> pd.DataFrame:
     """Build regime-conditional composite signal.
-    
+
     FIX v2: Filter each date's composite to trading_symbols intersection.
     """
     normed: dict[str, pd.DataFrame] = {}
@@ -384,9 +449,11 @@ def build_composite_signal(
     logger.info("Signal: %d dates × %d symbols", len(signal), signal.shape[1])
     return signal
 
+
 # ═════════════════════════════════════════════════════════════════
 # 4. Backtest Engine
 # ═════════════════════════════════════════════════════════════════
+
 
 @dataclass
 class BacktestResult:
@@ -396,13 +463,16 @@ class BacktestResult:
     n_holdings: pd.Series = field(default_factory=pd.Series)
     regimes: pd.Series = field(default_factory=pd.Series)
 
+
 def run_backtest(
-    signal: pd.DataFrame, close: pd.DataFrame,
-    cfg: Config, regimes: pd.Series | None = None,
+    signal: pd.DataFrame,
+    close: pd.DataFrame,
+    cfg: Config,
+    regimes: pd.Series | None = None,
     equal_weight: bool = False,
 ) -> BacktestResult:
     """Backtest with T+1 settlement, transaction costs, regime cash overlay.
-    
+
     FIX v2: Sell ALL current holdings at each rebalance, then redeploy.
             deployable = cash * (1 - cash_ratio).
     """
@@ -423,13 +493,15 @@ def run_backtest(
     turn_curve = [0.0]
     pos_curve = [0]
     regime_curve: list[str] = []
-    rebalance_dates = set(common_dates[0::cfg.rebalance_freq]) | {common_dates[0]}
+    rebalance_dates = set(common_dates[0 :: cfg.rebalance_freq]) | {common_dates[0]}
 
     tag = "EW" if equal_weight else "SW"
 
     for i, date in enumerate(common_dates):
         if i == 0:
-            regime = str(regimes.get(date, "NORMAL")) if regimes is not None else "NORMAL"
+            regime = (
+                str(regimes.get(date, "NORMAL")) if regimes is not None else "NORMAL"
+            )
             regime_curve.append(regime)
             continue
 
@@ -540,11 +612,15 @@ def run_backtest(
         regimes=pd.Series(regime_curve, index=date_idx),
     )
 
+
 # ═════════════════════════════════════════════════════════════════
 # 5. Metrics & Reporting
 # ═════════════════════════════════════════════════════════════════
 
-def compute_metrics(bt: BacktestResult, cfg: Config, benchmark: pd.Series | None = None) -> dict[str, Any]:
+
+def compute_metrics(
+    bt: BacktestResult, cfg: Config, benchmark: pd.Series | None = None
+) -> dict[str, Any]:
     eq, dr = bt.equity, bt.daily_returns
     n = len(dr)
     if n < 5:
@@ -561,7 +637,9 @@ def compute_metrics(bt: BacktestResult, cfg: Config, benchmark: pd.Series | None
     calmar = abs(ann_ret / max(abs(max_dd), 0.01)) if max_dd < -0.01 else float("inf")
 
     neg_dr = dr[dr < 0]
-    dd_sd = float(np.sqrt(np.mean(neg_dr ** 2)) * np.sqrt(252)) if len(neg_dr) > 5 else 0.0
+    dd_sd = (
+        float(np.sqrt(np.mean(neg_dr**2)) * np.sqrt(252)) if len(neg_dr) > 5 else 0.0
+    )
     sortino = ann_ret / max(dd_sd, 0.001)
 
     win_rate = float((dr > 0).mean())
@@ -575,25 +653,39 @@ def compute_metrics(bt: BacktestResult, cfg: Config, benchmark: pd.Series | None
 
     # Regime breakdown
     regime_breakdown: dict[str, dict] = {}
-    if hasattr(bt, 'regimes') and not bt.regimes.empty:
-        reg_df = pd.DataFrame({
-            "return": dr.clip(-0.2, 0.2),
-            "regime": bt.regimes,
-        }).dropna()
+    if hasattr(bt, "regimes") and not bt.regimes.empty:
+        reg_df = pd.DataFrame(
+            {
+                "return": dr.clip(-0.2, 0.2),
+                "regime": bt.regimes,
+            }
+        ).dropna()
         for r in sorted(reg_df["regime"].unique()):
             sub = reg_df[reg_df["regime"] == r]
             r_mean = float(sub["return"].mean())
             r_std = float(sub["return"].std()) if len(sub) > 1 else 0.0
-            r_sharpe = r_mean / max(r_std, 1e-10) * np.sqrt(252) if r_std > 1e-10 else 0.0
+            r_sharpe = (
+                r_mean / max(r_std, 1e-10) * np.sqrt(252) if r_std > 1e-10 else 0.0
+            )
             regime_breakdown[r] = {
                 "n_days": len(sub),
                 "mean_return": round(r_mean * 100, 3),
                 "sharpe": round(r_sharpe, 2),
-                "total_return_pct": round(float((1 + sub["return"]).prod() - 1) * 100, 2),
+                "total_return_pct": round(
+                    float((1 + sub["return"]).prod() - 1) * 100, 2
+                ),
             }
 
-    avg_turn = float(bt.turnover.mean()) if hasattr(bt, 'turnover') and not bt.turnover.empty else 0.0
-    avg_hold = float(bt.n_holdings.mean()) if hasattr(bt, 'n_holdings') and not bt.n_holdings.empty else 0
+    avg_turn = (
+        float(bt.turnover.mean())
+        if hasattr(bt, "turnover") and not bt.turnover.empty
+        else 0.0
+    )
+    avg_hold = (
+        float(bt.n_holdings.mean())
+        if hasattr(bt, "n_holdings") and not bt.n_holdings.empty
+        else 0
+    )
 
     return {
         "total_return_pct": round(total_ret * 100, 2),
@@ -614,17 +706,21 @@ def compute_metrics(bt: BacktestResult, cfg: Config, benchmark: pd.Series | None
     }
 
 
-def print_report(metrics: dict[str, Any], elapsed: float, cfg: Config, label: str = "Strategy") -> None:
-    print(f"\n  {'─'*58}")
+def print_report(
+    metrics: dict[str, Any], elapsed: float, cfg: Config, label: str = "Strategy"
+) -> None:
+    print(f"\n  {'─' * 58}")
     print(f"  {label}")
-    print(f"  {'─'*58}")
+    print(f"  {'─' * 58}")
     print(f"  Period:      {cfg.start} → {cfg.end}")
     print(f"  Trading D:   {metrics.get('n_trading_days', '?')}")
     print(f"  Elapsed:     {elapsed:.1f}s")
     print(f"  Top-N:       {cfg.top_n} | Rebal: {cfg.rebalance_freq}d")
     m = lambda k: metrics.get(k, 0)
     print(f"  {'':20s} {'Return':>9s} {'Bench':>9s} {'Excess':>9s}")
-    print(f"  {'Total Return':20s} {m('total_return_pct'):>+8.2f}%  {m('benchmark_return_pct'):>+8.2f}%  {m('excess_return_pct'):>+8.2f}%")
+    print(
+        f"  {'Total Return':20s} {m('total_return_pct'):>+8.2f}%  {m('benchmark_return_pct'):>+8.2f}%  {m('excess_return_pct'):>+8.2f}%"
+    )
     print(f"  {'Annual Return':20s} {m('annual_return_pct'):>+8.2f}%")
     print(f"  {'Sharpe':20s} {m('sharpe_ratio'):>8.2f}")
     print(f"  {'Sortino':20s} {m('sortino_ratio'):>8.2f}")
@@ -641,17 +737,19 @@ def print_report(metrics: dict[str, Any], elapsed: float, cfg: Config, label: st
         print("\n  Regime Breakdown:")
         for r in sorted(rb.keys()):
             rd = rb[r]
-            print(f"    {r:12s} → {rd['n_days']:3d}d  ret={rd['total_return_pct']:+.2f}%  sharpe={rd['sharpe']:6.2f}")
+            print(
+                f"    {r:12s} → {rd['n_days']:3d}d  ret={rd['total_return_pct']:+.2f}%  sharpe={rd['sharpe']:6.2f}"
+            )
 
 
 def compare_reports(sw: dict, ew: dict, cfg: Config) -> None:
-    print(f"\n{'='*62}")
+    print(f"\n{'=' * 62}")
     print("  STRATEGY COMPARISON — Signal-Weight vs Equal-Weight")
-    print(f"{'='*62}")
+    print(f"{'=' * 62}")
     print(f"  Period: {cfg.start} → {cfg.end}")
-    print(f"  {'─'*58}")
+    print(f"  {'─' * 58}")
     print(f"  {'':20s} {'Signal-Wt':>10s} {'Equal-Wt':>10s} {'Delta':>10s}")
-    print(f"  {'─'*58}")
+    print(f"  {'─' * 58}")
     for k in ["total_return_pct", "sharpe_ratio", "max_drawdown_pct", "volatility_pct"]:
         sv = sw.get(k, 0)
         ev = ew.get(k, 0)
@@ -659,20 +757,31 @@ def compare_reports(sw: dict, ew: dict, cfg: Config) -> None:
         if k == "max_drawdown_pct":
             dv = sv - ev
         print(f"  {k:20s} {sv:>+9.2f}  {ev:>+9.2f}  {dv:>+9.2f}")
-    print(f"  {'─'*58}")
+    print(f"  {'─' * 58}")
     if sw.get("sharpe_ratio", 0) > ew.get("sharpe_ratio", 0):
-        print(f"  ✓ Signal-weighting adds alpha (Sharpe delta = {sw['sharpe_ratio']-ew['sharpe_ratio']:+.2f})")
+        print(
+            f"  ✓ Signal-weighting adds alpha (Sharpe delta = {sw['sharpe_ratio'] - ew['sharpe_ratio']:+.2f})"
+        )
     else:
-        print("  ✗ Signal-weighting underperforms equal-weight (not worth the complexity)")
+        print(
+            "  ✗ Signal-weighting underperforms equal-weight (not worth the complexity)"
+        )
 
 
 # ═════════════════════════════════════════════════════════════════
 # 6. Output
 # ═════════════════════════════════════════════════════════════════
 
-def save_output(metrics: dict, bt: BacktestResult, cfg: Config, elapsed: float,
-                ew_metrics: dict | None = None, ew_bt: BacktestResult | None = None) -> Path:
-    run_id = f"best_ultimate_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}_{np.random.randint(100000,999999):06d}"
+
+def save_output(
+    metrics: dict,
+    bt: BacktestResult,
+    cfg: Config,
+    elapsed: float,
+    ew_metrics: dict | None = None,
+    ew_bt: BacktestResult | None = None,
+) -> Path:
+    run_id = f"best_ultimate_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}_{np.random.randint(100000, 999999):06d}"
     out_dir = OUTPUT_BASE / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -680,10 +789,16 @@ def save_output(metrics: dict, bt: BacktestResult, cfg: Config, elapsed: float,
     serializable = {
         "metrics": {k: v for k, v in metrics.items() if k != "regime_breakdown"},
         "regime_breakdown": metrics.get("regime_breakdown", {}),
-        "equal_weight_baseline": {k: v for k, v in ew_metrics.items() if k != "regime_breakdown"} if ew_metrics else None,
+        "equal_weight_baseline": {
+            k: v for k, v in ew_metrics.items() if k != "regime_breakdown"
+        }
+        if ew_metrics
+        else None,
         "config": {
-            "start": cfg.start, "end": cfg.end,
-            "top_n": cfg.top_n, "rebalance_freq": cfg.rebalance_freq,
+            "start": cfg.start,
+            "end": cfg.end,
+            "top_n": cfg.top_n,
+            "rebalance_freq": cfg.rebalance_freq,
             "n_factors": N_FACTORS,
             "factor_names": FACTOR_NAMES,
             "regime_weights": {k: v for k, v in REGIME_WEIGHTS.items()},
@@ -695,15 +810,21 @@ def save_output(metrics: dict, bt: BacktestResult, cfg: Config, elapsed: float,
     }
 
     def fix(o):
-        if isinstance(o, (np.integer,)): return int(o)
-        if isinstance(o, (np.floating, np.float32, np.float64)): return float(o)
-        if isinstance(o, np.bool_): return bool(o)
-        if isinstance(o, dict): return {k: fix(v) for k, v in o.items()}
-        if isinstance(o, list): return [fix(v) for v in o]
+        if isinstance(o, (np.integer,)):
+            return int(o)
+        if isinstance(o, (np.floating, np.float32, np.float64)):
+            return float(o)
+        if isinstance(o, np.bool_):
+            return bool(o)
+        if isinstance(o, dict):
+            return {k: fix(v) for k, v in o.items()}
+        if isinstance(o, list):
+            return [fix(v) for v in o]
         return o
 
     (out_dir / "result.json").write_text(
-        json.dumps(fix(serializable), indent=2, ensure_ascii=False))
+        json.dumps(fix(serializable), indent=2, ensure_ascii=False)
+    )
 
     # Markdown report
     m = metrics
@@ -719,8 +840,11 @@ def save_output(metrics: dict, bt: BacktestResult, cfg: Config, elapsed: float,
         "|--------|----------------|--------|",
     ]
     for r in ["RISK_ON", "NORMAL", "CAUTIOUS", "DEFENSIVE"]:
-        emph = ", ".join(f"{k}={v*100:.0f}%" for k, v in sorted(REGIME_WEIGHTS[r].items(), key=lambda x: -x[1])[:5])
-        lines.append(f"| {r} | {emph} | {REGIME_CASH.get(r, 0)*100:.0f}% |")
+        emph = ", ".join(
+            f"{k}={v * 100:.0f}%"
+            for k, v in sorted(REGIME_WEIGHTS[r].items(), key=lambda x: -x[1])[:5]
+        )
+        lines.append(f"| {r} | {emph} | {REGIME_CASH.get(r, 0) * 100:.0f}% |")
 
     lines += [
         "",
@@ -743,10 +867,15 @@ def save_output(metrics: dict, bt: BacktestResult, cfg: Config, elapsed: float,
     ]
     rb = m.get("regime_breakdown", {})
     if rb:
-        lines += ["| Regime | Days | Return | Sharpe |", "|--------|------|--------|--------|"]
+        lines += [
+            "| Regime | Days | Return | Sharpe |",
+            "|--------|------|--------|--------|",
+        ]
         for r in sorted(rb.keys()):
             rd = rb[r]
-            lines.append(f"| {r} | {rd['n_days']} | {rd['total_return_pct']:+.2f}% | {rd['sharpe']:.2f} |")
+            lines.append(
+                f"| {r} | {rd['n_days']} | {rd['total_return_pct']:+.2f}% | {rd['sharpe']:.2f} |"
+            )
 
     # EW comparison
     if ew_metrics:
@@ -764,33 +893,50 @@ def save_output(metrics: dict, bt: BacktestResult, cfg: Config, elapsed: float,
 
     # Daily equity
     if bt and hasattr(bt, "equity") and not bt.equity.empty:
-        daily = pd.DataFrame({
-            "equity": bt.equity, "return": bt.daily_returns,
-            "turnover": bt.turnover, "holdings": bt.n_holdings,
-            "regime": bt.regimes,
-        })
+        daily = pd.DataFrame(
+            {
+                "equity": bt.equity,
+                "return": bt.daily_returns,
+                "turnover": bt.turnover,
+                "holdings": bt.n_holdings,
+                "regime": bt.regimes,
+            }
+        )
         daily.to_parquet(out_dir / "daily_equity.parquet")
         if ew_bt and hasattr(ew_bt, "equity") and not ew_bt.equity.empty:
-            ew_daily = pd.DataFrame({
-                "equity": ew_bt.equity, "return": ew_bt.daily_returns,
-                "turnover": ew_bt.turnover, "holdings": ew_bt.n_holdings,
-            })
+            ew_daily = pd.DataFrame(
+                {
+                    "equity": ew_bt.equity,
+                    "return": ew_bt.daily_returns,
+                    "turnover": ew_bt.turnover,
+                    "holdings": ew_bt.n_holdings,
+                }
+            )
             ew_daily.to_parquet(out_dir / "daily_equity_ew.parquet")
 
     # Manifest
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "command": "best_strategy_ultimate",
-        "start": cfg.start, "end": cfg.end,
-        "exit_code": 0, "elapsed_seconds": round(elapsed, 1),
-        "n_factors": N_FACTORS,
-    }, indent=2))
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "command": "best_strategy_ultimate",
+                "start": cfg.start,
+                "end": cfg.end,
+                "exit_code": 0,
+                "elapsed_seconds": round(elapsed, 1),
+                "n_factors": N_FACTORS,
+            },
+            indent=2,
+        )
+    )
 
     logger.info("Output: %s", out_dir)
     return out_dir
 
+
 # ═════════════════════════════════════════════════════════════════
 # 7. Pipeline
 # ═════════════════════════════════════════════════════════════════
+
 
 def run_pipeline(cfg: Config, quiet: bool = False) -> dict[str, Any]:
     t0 = time.time()
@@ -824,8 +970,9 @@ def run_pipeline(cfg: Config, quiet: bool = False) -> dict[str, Any]:
 
     # 4. Build signal (with trading symbols filter)
     all_trading_symbols = set(close.columns)
-    signal = build_composite_signal(factor_panels, regimes, REGIME_WEIGHTS,
-                                    trading_symbols=all_trading_symbols)
+    signal = build_composite_signal(
+        factor_panels, regimes, REGIME_WEIGHTS, trading_symbols=all_trading_symbols
+    )
     if signal.empty:
         return {"error": "Empty signal"}
 
@@ -833,36 +980,49 @@ def run_pipeline(cfg: Config, quiet: bool = False) -> dict[str, Any]:
         logger.info("Signal: %d dates, %d stocks avg", len(signal), signal.shape[1])
 
     # 5. Backtest (signal-weighted)
-    bt = run_backtest(signal, close, cfg, regimes if not regimes.empty else None,
-                      equal_weight=False)
+    bt = run_backtest(
+        signal, close, cfg, regimes if not regimes.empty else None, equal_weight=False
+    )
     metrics = compute_metrics(bt, cfg, idx)
     metrics["n_factors_loaded"] = len(factor_panels)
 
     # 6. Backtest (equal-weight baseline)
-    bt_ew = run_backtest(signal, close, cfg, regimes if not regimes.empty else None,
-                         equal_weight=True)
+    bt_ew = run_backtest(
+        signal, close, cfg, regimes if not regimes.empty else None, equal_weight=True
+    )
     ew_metrics = compute_metrics(bt_ew, cfg, idx)
 
     elapsed = time.time() - t0
     if not quiet:
         logger.info("─" * 45)
-        logger.info("Signal-Weighted:  Ret=%+.2f%% Sharpe=%.2f DD=%.2f%%",
-                     metrics.get("total_return_pct", 0),
-                     metrics.get("sharpe_ratio", 0),
-                     metrics.get("max_drawdown_pct", 0))
-        logger.info("Equal-Weighted:   Ret=%+.2f%% Sharpe=%.2f DD=%.2f%%",
-                     ew_metrics.get("total_return_pct", 0),
-                     ew_metrics.get("sharpe_ratio", 0),
-                     ew_metrics.get("max_drawdown_pct", 0))
-        logger.info("Benchmark:        Ret=%+.2f%%",
-                     metrics.get("benchmark_return_pct", 0))
+        logger.info(
+            "Signal-Weighted:  Ret=%+.2f%% Sharpe=%.2f DD=%.2f%%",
+            metrics.get("total_return_pct", 0),
+            metrics.get("sharpe_ratio", 0),
+            metrics.get("max_drawdown_pct", 0),
+        )
+        logger.info(
+            "Equal-Weighted:   Ret=%+.2f%% Sharpe=%.2f DD=%.2f%%",
+            ew_metrics.get("total_return_pct", 0),
+            ew_metrics.get("sharpe_ratio", 0),
+            ew_metrics.get("max_drawdown_pct", 0),
+        )
+        logger.info(
+            "Benchmark:        Ret=%+.2f%%", metrics.get("benchmark_return_pct", 0)
+        )
         logger.info("Elapsed: %.1fs", elapsed)
         print_report(metrics, elapsed, cfg, "SIGNAL-WEIGHTED STRATEGY")
         print_report(ew_metrics, elapsed, cfg, "EQUAL-WEIGHT BASELINE")
         compare_reports(metrics, ew_metrics, cfg)
 
-    return {"metrics": metrics, "bt": bt, "elapsed": elapsed,
-            "ew_metrics": ew_metrics, "ew_bt": bt_ew, "signal": signal}
+    return {
+        "metrics": metrics,
+        "bt": bt,
+        "elapsed": elapsed,
+        "ew_metrics": ew_metrics,
+        "ew_bt": bt_ew,
+        "signal": signal,
+    }
 
 
 def main() -> int:
@@ -874,8 +1034,10 @@ def main() -> int:
     args = parser.parse_args()
 
     cfg = Config(
-        start=args.start, end=args.end,
-        top_n=args.top_n, rebalance_freq=args.rebalance,
+        start=args.start,
+        end=args.end,
+        top_n=args.top_n,
+        rebalance_freq=args.rebalance,
     )
 
     result = run_pipeline(cfg)
@@ -883,8 +1045,14 @@ def main() -> int:
         print(f"Error: {result['error']}")
         return 1
 
-    out_dir = save_output(result["metrics"], result["bt"], cfg, result["elapsed"],
-                          result.get("ew_metrics"), result.get("ew_bt"))
+    out_dir = save_output(
+        result["metrics"],
+        result["bt"],
+        cfg,
+        result["elapsed"],
+        result.get("ew_metrics"),
+        result.get("ew_bt"),
+    )
     print(f"\n  Output: {out_dir}")
     return 0
 

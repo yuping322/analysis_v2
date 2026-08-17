@@ -31,29 +31,54 @@ STYLES: tuple[str, ...] = (
 
 STYLE_MULTIPLIER_BY_REGIME: dict[str, dict[str, float]] = {
     "high_volatility": {
-        "momentum": 0.5, "trend": 0.5, "small_cap": 0.6,
-        "quality": 1.2, "value": 1.1, "low_vol": 1.3,
-        "dividend": 1.2, "reversal": 0.9,
+        "momentum": 0.5,
+        "trend": 0.5,
+        "small_cap": 0.6,
+        "quality": 1.2,
+        "value": 1.1,
+        "low_vol": 1.3,
+        "dividend": 1.2,
+        "reversal": 0.9,
     },
     "low_volatility": {
-        "momentum": 1.2, "trend": 1.1, "small_cap": 1.1,
-        "quality": 0.9, "value": 0.9, "low_vol": 0.7,
-        "dividend": 0.8, "reversal": 1.1,
+        "momentum": 1.2,
+        "trend": 1.1,
+        "small_cap": 1.1,
+        "quality": 0.9,
+        "value": 0.9,
+        "low_vol": 0.7,
+        "dividend": 0.8,
+        "reversal": 1.1,
     },
     "trending_up": {
-        "momentum": 1.3, "trend": 1.3, "small_cap": 1.0,
-        "quality": 1.0, "value": 0.9, "low_vol": 0.8,
-        "dividend": 0.9, "reversal": 0.7,
+        "momentum": 1.3,
+        "trend": 1.3,
+        "small_cap": 1.0,
+        "quality": 1.0,
+        "value": 0.9,
+        "low_vol": 0.8,
+        "dividend": 0.9,
+        "reversal": 0.7,
     },
     "trending_down": {
-        "momentum": 0.5, "trend": 0.4, "small_cap": 0.7,
-        "quality": 1.2, "value": 1.2, "low_vol": 1.2,
-        "dividend": 1.3, "reversal": 0.8,
+        "momentum": 0.5,
+        "trend": 0.4,
+        "small_cap": 0.7,
+        "quality": 1.2,
+        "value": 1.2,
+        "low_vol": 1.2,
+        "dividend": 1.3,
+        "reversal": 0.8,
     },
     "ranging": {
-        "momentum": 0.7, "trend": 0.7, "small_cap": 1.0,
-        "quality": 1.0, "value": 1.0, "low_vol": 0.9,
-        "dividend": 1.0, "reversal": 1.3,
+        "momentum": 0.7,
+        "trend": 0.7,
+        "small_cap": 1.0,
+        "quality": 1.0,
+        "value": 1.0,
+        "low_vol": 0.9,
+        "dividend": 1.0,
+        "reversal": 1.3,
     },
 }
 
@@ -165,9 +190,7 @@ def compose_regime(
 
     composed = pd.Series("neutral", index=df.index, dtype=object)
     composed = composed.mask(trend != "neutral", trend)
-    composed = composed.mask(
-        (composed == "neutral") & (vol != "neutral"), vol
-    )
+    composed = composed.mask((composed == "neutral") & (vol != "neutral"), vol)
 
     df2 = df.copy()
     df2["regime"] = composed
@@ -206,7 +229,11 @@ class RegimeGateComponent(ComponentBase):
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
         md = ctx.panel("market_data")
-        logger.info("RegimeGate: regime_col=%s auto_detect=%s", self.regime_col, self.auto_detect)
+        logger.info(
+            "RegimeGate: regime_col=%s auto_detect=%s",
+            self.regime_col,
+            self.auto_detect,
+        )
         if self.auto_detect or self.regime_col not in md.columns:
             return compose_regime(md, vol_kw=self.vol_kw, trend_kw=self.trend_kw)
         return apply_regime_style_gate(md, regime_col=self.regime_col)

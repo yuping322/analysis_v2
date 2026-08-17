@@ -162,8 +162,7 @@ class NewsBurstIntensityFactor(FactorBase):
                 df = df.set_index("date")
             vol = df["news_volume"].sort_index().astype(float)
             ma20 = vol.rolling(20, min_periods=5).mean()
-            ratio = safe_divide(vol, ma20, fill_value=1.0)
-            return ratio
+            return safe_divide(vol, ma20, fill_value=1.0)
         except Exception:
             return pd.Series(dtype=float)
 

@@ -58,7 +58,9 @@ W_MAX = 0.5
 # ── 数据准备 ──
 
 
-def _compute_str(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+def _compute_str(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     ret = close.pct_change()
     out = pd.DataFrame(index=ret.index, columns=ret.columns, dtype=float)
     for i in range(window, len(ret)):
@@ -87,9 +89,9 @@ def _select_factors(cache: FactorCache) -> tuple[list[str], list[str]]:
 # ── Long-Short 训练数据 ──
 
 
-def _build_ls_matrix(factor_panels: dict[str, pd.DataFrame],
-                     returns: pd.DataFrame,
-                     factors: list[str]) -> pd.DataFrame:
+def _build_ls_matrix(
+    factor_panels: dict[str, pd.DataFrame], returns: pd.DataFrame, factors: list[str]
+) -> pd.DataFrame:
     cols: dict[str, pd.Series] = {}
     for k in factors:
         f = factor_panels[k]
@@ -99,16 +101,15 @@ def _build_ls_matrix(factor_panels: dict[str, pd.DataFrame],
         r_a = returns.loc[common_d, common_s]
         ls_series = FactorEval.long_short(f_a, r_a, n_groups=LS_GROUPS)
         cols[k] = ls_series
-    df = pd.DataFrame(cols)
-    return df
+    return pd.DataFrame(cols)
 
 
 # ── 最小方差优化 (支持不同协方差方法) ──
 
 
-def _min_variance_weights(ls_train: pd.DataFrame,
-                          method: str = "ledoit_wolf",
-                          w_max: float = W_MAX) -> dict[str, float]:
+def _min_variance_weights(
+    ls_train: pd.DataFrame, method: str = "ledoit_wolf", w_max: float = W_MAX
+) -> dict[str, float]:
     factors = list(ls_train.columns)
     n = len(factors)
     if n == 0:
@@ -126,6 +127,7 @@ def _min_variance_weights(ls_train: pd.DataFrame,
             cov = np.cov(X, rowvar=False)
         elif method == "ledoit_wolf":
             from sklearn.covariance import LedoitWolf
+
             lw = LedoitWolf()
             lw.fit(X)
             cov = lw.covariance_
@@ -149,15 +151,24 @@ def _min_variance_weights(ls_train: pd.DataFrame,
     def _grad(w: np.ndarray) -> np.ndarray:
         return 2.0 * cov @ w
 
-    cons = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0,
-             "jac": lambda w: np.ones_like(w)}]
+    cons = [
+        {
+            "type": "eq",
+            "fun": lambda w: np.sum(w) - 1.0,
+            "jac": lambda w: np.ones_like(w),
+        }
+    ]
     bounds = [(0.0, w_max)] * n
     x0 = np.full(n, 1.0 / n)
 
     try:
         res = minimize(
-            _portfolio_var, x0, method="SLSQP",
-            jac=_grad, bounds=bounds, constraints=cons,
+            _portfolio_var,
+            x0,
+            method="SLSQP",
+            jac=_grad,
+            bounds=bounds,
+            constraints=cons,
             options={"maxiter": 500, "ftol": 1e-10},
         )
         w = res.x if res.success else x0
@@ -181,10 +192,12 @@ def _weights_equal(factors: list[str]) -> dict[str, float]:
 # ── 合成 & 回测 ──
 
 
-def _dynamic_combine(weights_per_date: dict[pd.Timestamp, dict[str, float]],
-                     factor_panels: dict[str, pd.DataFrame],
-                     ret_panel: pd.DataFrame,
-                     factors: list[str]) -> pd.DataFrame:
+def _dynamic_combine(
+    weights_per_date: dict[pd.Timestamp, dict[str, float]],
+    factor_panels: dict[str, pd.DataFrame],
+    ret_panel: pd.DataFrame,
+    factors: list[str],
+) -> pd.DataFrame:
     sorted_reb = sorted(weights_per_date.keys())
     full = pd.DataFrame(0.0, index=ret_panel.index, columns=ret_panel.columns)
     for d in ret_panel.index:
@@ -210,8 +223,12 @@ def _dynamic_combine(weights_per_date: dict[pd.Timestamp, dict[str, float]],
     return full
 
 
-def _backtest_pnl(combined: pd.DataFrame, ret_panel: pd.DataFrame,
-                  top_n: int = TOP_N, hold_days: int = HOLD_DAYS) -> pd.Series:
+def _backtest_pnl(
+    combined: pd.DataFrame,
+    ret_panel: pd.DataFrame,
+    top_n: int = TOP_N,
+    hold_days: int = HOLD_DAYS,
+) -> pd.Series:
     all_dates = list(ret_panel.index)
     first_trade = None
     for d in ret_panel.index:
@@ -241,13 +258,25 @@ def _backtest_pnl(combined: pd.DataFrame, ret_panel: pd.DataFrame,
 
 def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     if daily_ret.empty:
-        return {"ann_ret": 0.0, "ann_vol": 0.0, "sharpe": 0.0,
-                "max_dd": 0.0, "calmar": 0.0, "n_days": 0}
+        return {
+            "ann_ret": 0.0,
+            "ann_vol": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "n_days": 0,
+        }
     rets = daily_ret.dropna()
     n = len(rets)
     if n == 0:
-        return {"ann_ret": 0.0, "ann_vol": 0.0, "sharpe": 0.0,
-                "max_dd": 0.0, "calmar": 0.0, "n_days": 0}
+        return {
+            "ann_ret": 0.0,
+            "ann_vol": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "n_days": 0,
+        }
     total = float((1 + rets).prod())
     ann_ret = float(total ** (252 / n) - 1) if n > 0 else 0.0
     ann_vol = float(rets.std() * np.sqrt(252))
@@ -257,8 +286,12 @@ def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     max_dd = float(dd.min())
     calmar = float(ann_ret / abs(max_dd)) if max_dd < 0 else 0.0
     return {
-        "ann_ret": ann_ret, "ann_vol": ann_vol, "sharpe": sharpe,
-        "max_dd": max_dd, "calmar": calmar, "n_days": int(n),
+        "ann_ret": ann_ret,
+        "ann_vol": ann_vol,
+        "sharpe": sharpe,
+        "max_dd": max_dd,
+        "calmar": calmar,
+        "n_days": int(n),
     }
 
 
@@ -296,7 +329,9 @@ def run() -> dict:
     date_sets = [set(p.index) for p in factor_panels.values()] + [set(returns.index)]
     common_dates = sorted(set.intersection(*date_sets))
     if len(common_dates) < TRAIN_DAYS + HOLD_DAYS:
-        raise RuntimeError(f"数据不足: {len(common_dates)} 天 (需要 {TRAIN_DAYS + HOLD_DAYS})")
+        raise RuntimeError(
+            f"数据不足: {len(common_dates)} 天 (需要 {TRAIN_DAYS + HOLD_DAYS})"
+        )
     returns = returns.loc[common_dates]
     for k in factor_panels:
         factor_panels[k] = factor_panels[k].loc[common_dates]
@@ -315,7 +350,9 @@ def run() -> dict:
         "ledoit_wolf": {},
     }
 
-    print(f"\n[3] 滚动训练 ({TRAIN_DAYS}d) → 计算 3 种策略权重 ({len(rebalance_idx)} 次调仓)...")
+    print(
+        f"\n[3] 滚动训练 ({TRAIN_DAYS}d) → 计算 3 种策略权重 ({len(rebalance_idx)} 次调仓)..."
+    )
     for i in rebalance_idx:
         d = common_dates[i]
         train_end = common_dates[max(0, i - 1)]
@@ -327,31 +364,43 @@ def run() -> dict:
 
         weights["equal"][d] = _weights_equal(factors)
         weights["raw_cov"][d] = _min_variance_weights(train_data, method="raw")
-        weights["ledoit_wolf"][d] = _min_variance_weights(train_data, method="ledoit_wolf")
+        weights["ledoit_wolf"][d] = _min_variance_weights(
+            train_data, method="ledoit_wolf"
+        )
 
     print("\n[4] 合成 + 回测 3 策略...")
     pnls: dict[str, pd.DataFrame] = {}
     panels_cache: dict[str, pd.DataFrame] = {}
     for label in ["equal", "raw_cov", "ledoit_wolf"]:
-        panels_cache[label] = _dynamic_combine(weights[label], factor_panels, returns, factors)
+        panels_cache[label] = _dynamic_combine(
+            weights[label], factor_panels, returns, factors
+        )
         pnls[label] = _backtest_pnl(panels_cache[label], returns)
 
-    metrics = {label: _metrics(pnls[label]) for label in ["equal", "raw_cov", "ledoit_wolf"]}
+    metrics = {
+        label: _metrics(pnls[label]) for label in ["equal", "raw_cov", "ledoit_wolf"]
+    }
 
     print("\n[5] 三策略绩效对比:")
-    label_names = {"equal": "等权 Baseline", "raw_cov": "裸协方差最小方差", "ledoit_wolf": "LW 收缩最小方差"}
+    label_names = {
+        "equal": "等权 Baseline",
+        "raw_cov": "裸协方差最小方差",
+        "ledoit_wolf": "LW 收缩最小方差",
+    }
     rows = []
     for label in ["equal", "raw_cov", "ledoit_wolf"]:
         s = metrics[label]
-        rows.append({
-            "策略": label_names[label],
-            "年化收益": f"{s['ann_ret'] * 100:+.2f}%",
-            "年化波动": f"{s['ann_vol'] * 100:.2f}%",
-            "Sharpe": f"{s['sharpe']:.3f}",
-            "最大回撤": f"{s['max_dd'] * 100:.2f}%",
-            "Calmar": f"{s['calmar']:.2f}",
-            "天数": s["n_days"],
-        })
+        rows.append(
+            {
+                "策略": label_names[label],
+                "年化收益": f"{s['ann_ret'] * 100:+.2f}%",
+                "年化波动": f"{s['ann_vol'] * 100:.2f}%",
+                "Sharpe": f"{s['sharpe']:.3f}",
+                "最大回撤": f"{s['max_dd'] * 100:.2f}%",
+                "Calmar": f"{s['calmar']:.2f}",
+                "天数": s["n_days"],
+            }
+        )
     print_table(pd.DataFrame(rows), title="三策略绩效对比")
 
     print("\n[6] 比较: LW vs Equal, LW vs Raw:")
@@ -359,13 +408,19 @@ def run() -> dict:
         lw = metrics["ledoit_wolf"]
         r = metrics[ref]
         print(f"\n  LW 收缩 vs {name}:")
-        print(f"    Sharpe:   {lw['sharpe']:.3f} vs {r['sharpe']:.3f} (Δ={lw['sharpe'] - r['sharpe']:+.3f})")
-        print(f"    AnnVol:   {lw['ann_vol']*100:.2f}% vs {r['ann_vol']*100:.2f}% (Δ={(lw['ann_vol']-r['ann_vol'])*10000:+.1f}bps)")
-        print(f"    MaxDD:    {lw['max_dd']*100:.2f}% vs {r['max_dd']*100:.2f}%")
+        print(
+            f"    Sharpe:   {lw['sharpe']:.3f} vs {r['sharpe']:.3f} (Δ={lw['sharpe'] - r['sharpe']:+.3f})"
+        )
+        print(
+            f"    AnnVol:   {lw['ann_vol'] * 100:.2f}% vs {r['ann_vol'] * 100:.2f}% (Δ={(lw['ann_vol'] - r['ann_vol']) * 10000:+.1f}bps)"
+        )
+        print(f"    MaxDD:    {lw['max_dd'] * 100:.2f}% vs {r['max_dd'] * 100:.2f}%")
         print(f"    Calmar:   {lw['calmar']:.2f} vs {r['calmar']:.2f}")
 
     best_sharpe = max(metrics.values(), key=lambda x: x["sharpe"])
-    best_label = [k for k, v in metrics.items() if v["sharpe"] == best_sharpe["sharpe"]][0]
+    best_label = [
+        k for k, v in metrics.items() if v["sharpe"] == best_sharpe["sharpe"]
+    ][0]
     verdict = (
         f"结论: LW 收缩最小方差 Sharpe={metrics['ledoit_wolf']['sharpe']:.3f}, "
         f"裸协方差 Sharpe={metrics['raw_cov']['sharpe']:.3f}, "
@@ -386,9 +441,13 @@ def run() -> dict:
         "params": {
             "factors": factors,
             "skipped": skipped,
-            "start": START, "end": END,
-            "train_days": TRAIN_DAYS, "hold_days": HOLD_DAYS,
-            "top_n": TOP_N, "w_max": W_MAX, "ls_groups": LS_GROUPS,
+            "start": START,
+            "end": END,
+            "train_days": TRAIN_DAYS,
+            "hold_days": HOLD_DAYS,
+            "top_n": TOP_N,
+            "w_max": W_MAX,
+            "ls_groups": LS_GROUPS,
         },
         "elapsed_sec": round(time.time() - t0, 1),
     }
@@ -399,14 +458,18 @@ def run() -> dict:
     try:
         sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=CACHE_DIR.parent, stderr=subprocess.DEVNULL, text=True,
+            cwd=CACHE_DIR.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         sha = "unknown"
     manifest = {
         "command": "agent08_shrinkage",
         "params": {"start": START, "end": END, "factors": factors},
-        "git_sha": sha, "exit_code": 0, "timestamp": ts,
+        "git_sha": sha,
+        "exit_code": 0,
+        "timestamp": ts,
     }
     (out_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)

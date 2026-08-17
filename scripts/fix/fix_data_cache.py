@@ -46,12 +46,18 @@ def phase1_download_stock_valuation():
         logger.info(f"  下载 {date} ...")
         result = subprocess.run(
             [
-                sys.executable, "-m", "analysis_v2.data_download.cli",
-                "--date", date,
-                "--table", "stock_valuation",
+                sys.executable,
+                "-m",
+                "analysis_v2.data_download.cli",
+                "--date",
+                date,
+                "--table",
+                "stock_valuation",
                 "--force",
             ],
-            capture_output=True, text=True, timeout=120,
+            capture_output=True,
+            text=True,
+            timeout=120,
             cwd=str(PROJECT_ROOT),
         )
         if result.returncode == 0:
@@ -74,7 +80,9 @@ def phase2_derived_columns():
 
     result = subprocess.run(
         [sys.executable, "-m", "analysis_v2.factor_batch.derived_columns"],
-        capture_output=True, text=True, timeout=600,
+        capture_output=True,
+        text=True,
+        timeout=600,
         cwd=str(PROJECT_ROOT),
     )
     if result.returncode == 0:
@@ -177,8 +185,11 @@ def phase4_fix_talib():
         talib_file = DATA_CACHE / "factors" / "2026" / date / "factors_talib.parquet"
         if talib_file.exists():
             import pandas as pd
+
             df = pd.read_parquet(talib_file)
-            logger.info(f"  {date}: factors_talib {len(df)} 行 x {len(df.columns)} 列 OK")
+            logger.info(
+                f"  {date}: factors_talib {len(df)} 行 x {len(df.columns)} 列 OK"
+            )
         else:
             logger.warning(f"  {date}: factors_talib 不存在!")
 
@@ -213,8 +224,12 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser(description="data_cache 修复脚本")
-    parser.add_argument("--phase", choices=["1", "2", "3", "4", "5", "all"],
-                        default="all", help="修复阶段 (默认: all)")
+    parser.add_argument(
+        "--phase",
+        choices=["1", "2", "3", "4", "5", "all"],
+        default="all",
+        help="修复阶段 (默认: all)",
+    )
     args = parser.parse_args()
 
     phases = {

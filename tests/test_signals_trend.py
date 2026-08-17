@@ -65,7 +65,9 @@ class TestADXTrendSignal:
         assert list(result.columns) == EXPECTED_COLS
 
     def test_adx_trend_empty_on_missing_columns(self):
-        df = pd.DataFrame({"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3))
+        df = pd.DataFrame(
+            {"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
         signal = ADXTrendSignal(window=14, trend_threshold=25, data_source=mock_ds)
@@ -140,7 +142,9 @@ class TestDMICrossSignal:
         assert list(result.columns) == EXPECTED_COLS
 
     def test_dmi_cross_empty_on_missing_columns(self):
-        df = pd.DataFrame({"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3))
+        df = pd.DataFrame(
+            {"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
         signal = DMICrossSignal(window=14, data_source=mock_ds)
@@ -200,7 +204,9 @@ class TestSARReversalSignal:
         df = _make_ohlcv(n=200)
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = SARReversalSignal(af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds)
+        signal = SARReversalSignal(
+            af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         assert isinstance(result, pd.DataFrame)
         assert list(result.columns) == EXPECTED_COLS
@@ -209,16 +215,22 @@ class TestSARReversalSignal:
         df = _make_ohlcv(n=5)
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = SARReversalSignal(af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds)
+        signal = SARReversalSignal(
+            af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         assert result.empty
         assert list(result.columns) == EXPECTED_COLS
 
     def test_sar_reversal_empty_on_missing_columns(self):
-        df = pd.DataFrame({"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3))
+        df = pd.DataFrame(
+            {"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = SARReversalSignal(af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds)
+        signal = SARReversalSignal(
+            af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         assert result.empty
         assert list(result.columns) == EXPECTED_COLS
@@ -226,7 +238,9 @@ class TestSARReversalSignal:
     def test_sar_reversal_empty_on_empty_df(self):
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = pd.DataFrame()
-        signal = SARReversalSignal(af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds)
+        signal = SARReversalSignal(
+            af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         assert result.empty
         assert list(result.columns) == EXPECTED_COLS
@@ -235,7 +249,9 @@ class TestSARReversalSignal:
         df = _make_ohlcv(n=200)
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = SARReversalSignal(af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds)
+        signal = SARReversalSignal(
+            af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         if result.empty:
             pytest.skip("No SAR reversal signals generated")
@@ -245,7 +261,9 @@ class TestSARReversalSignal:
         df = _make_ohlcv(n=200)
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = SARReversalSignal(af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds)
+        signal = SARReversalSignal(
+            af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         if result.empty:
             pytest.skip("No SAR reversal signals generated")
@@ -257,7 +275,9 @@ class TestSARReversalSignal:
         df = _make_ohlcv(n=200)
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = SARReversalSignal(af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds)
+        signal = SARReversalSignal(
+            af_start=0.02, af_increment=0.02, af_max=0.2, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         if result.empty:
             pytest.skip("No SAR reversal signals generated")
@@ -290,7 +310,9 @@ class TestTRIXSignal:
         assert list(result.columns) == EXPECTED_COLS
 
     def test_trix_signal_empty_on_missing_columns(self):
-        df = pd.DataFrame({"open": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3))
+        df = pd.DataFrame(
+            {"open": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
         signal = TRIXSignal(window=12, signal_period=9, data_source=mock_ds)
@@ -355,7 +377,9 @@ class TestAroonSignal:
         assert list(result.columns) == EXPECTED_COLS
 
     def test_aroon_signal_empty_on_missing_columns(self):
-        df = pd.DataFrame({"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3))
+        df = pd.DataFrame(
+            {"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
         signal = AroonSignal(window=25, upper=70, lower=30, data_source=mock_ds)
@@ -420,7 +444,9 @@ class TestSuperTrendSignal:
         assert list(result.columns) == EXPECTED_COLS
 
     def test_super_trend_empty_on_missing_columns(self):
-        df = pd.DataFrame({"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3))
+        df = pd.DataFrame(
+            {"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
         signal = SuperTrendSignal(atr_window=10, multiplier=3.0, data_source=mock_ds)
@@ -470,7 +496,9 @@ class TestIchimokuSignal:
         df = _make_ohlcv(n=300)
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = IchimokuSignal(tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds)
+        signal = IchimokuSignal(
+            tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         assert isinstance(result, pd.DataFrame)
         assert list(result.columns) == EXPECTED_COLS
@@ -479,16 +507,22 @@ class TestIchimokuSignal:
         df = _make_ohlcv(n=5)
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = IchimokuSignal(tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds)
+        signal = IchimokuSignal(
+            tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         assert result.empty
         assert list(result.columns) == EXPECTED_COLS
 
     def test_ichimoku_empty_on_missing_columns(self):
-        df = pd.DataFrame({"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3))
+        df = pd.DataFrame(
+            {"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = IchimokuSignal(tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds)
+        signal = IchimokuSignal(
+            tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         assert result.empty
         assert list(result.columns) == EXPECTED_COLS
@@ -496,7 +530,9 @@ class TestIchimokuSignal:
     def test_ichimoku_empty_on_empty_df(self):
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = pd.DataFrame()
-        signal = IchimokuSignal(tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds)
+        signal = IchimokuSignal(
+            tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         assert result.empty
         assert list(result.columns) == EXPECTED_COLS
@@ -505,7 +541,9 @@ class TestIchimokuSignal:
         df = _make_ohlcv(n=300)
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = IchimokuSignal(tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds)
+        signal = IchimokuSignal(
+            tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         if result.empty:
             pytest.skip("No Ichimoku signals generated")
@@ -515,7 +553,9 @@ class TestIchimokuSignal:
         df = _make_ohlcv(n=300)
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
-        signal = IchimokuSignal(tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds)
+        signal = IchimokuSignal(
+            tenkan=9, kijun=26, senkou=52, displacement=26, data_source=mock_ds
+        )
         result = signal.detect("000001.SZ")
         if result.empty:
             pytest.skip("No Ichimoku signals generated")
@@ -550,7 +590,9 @@ class TestDonchianChannelSignal:
         assert list(result.columns) == EXPECTED_COLS
 
     def test_donchian_empty_on_missing_columns(self):
-        df = pd.DataFrame({"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3))
+        df = pd.DataFrame(
+            {"close": [1, 2, 3]}, index=pd.bdate_range("2023-06-01", periods=3)
+        )
         mock_ds = MagicMock()
         mock_ds.get_stock_daily.return_value = df
         signal = DonchianChannelSignal(window=20, data_source=mock_ds)

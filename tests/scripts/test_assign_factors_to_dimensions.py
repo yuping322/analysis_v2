@@ -44,28 +44,34 @@ class TestAssignDimensions:
             got = assign_mod.assign_dimensions(name, "alpha101")
             assert len(got) == len(set(got)), f"{name} 有重复维度: {got}"
 
-    @pytest.mark.parametrize("prefix,expected_dim", [
-        ("alpha", ["进攻Alpha(Alpha)"]),
-        ("beta", ["防御底仓(Defense)"]),
-        ("size", ["小盘SMB(SMB)"]),
-        ("momentum", ["进攻Alpha(Alpha)", "技术摆动(Oscillator)"]),
-        ("volatility", ["防御底仓(Defense)"]),
-        ("liquidity", ["交易活跃(Activity)"]),
-        ("value", ["防御底仓(Defense)"]),
-    ])
+    @pytest.mark.parametrize(
+        "prefix,expected_dim",
+        [
+            ("alpha", ["进攻Alpha(Alpha)"]),
+            ("beta", ["防御底仓(Defense)"]),
+            ("size", ["小盘SMB(SMB)"]),
+            ("momentum", ["进攻Alpha(Alpha)", "技术摆动(Oscillator)"]),
+            ("volatility", ["防御底仓(Defense)"]),
+            ("liquidity", ["交易活跃(Activity)"]),
+            ("value", ["防御底仓(Defense)"]),
+        ],
+    )
     def test_alpha191_prefix_mapping(self, prefix, expected_dim):
         """alpha191 因子走前缀匹配映射。"""
         got = assign_mod.assign_dimensions(f"{prefix}_001", "alpha191")
         for d in expected_dim:
             assert d in got, f"{prefix} 应映射到 {d}, 实际 {got}"
 
-    @pytest.mark.parametrize("suffix,expected_dims", [
-        ("MA", ["技术摆动(Oscillator)"]),
-        ("VMA", ["交易活跃(Activity)"]),
-        ("KLEN", ["技术摆动(Oscillator)"]),
-        ("KVOL", ["交易活跃(Activity)"]),
-        ("SLOPE", ["进攻Alpha(Alpha)"]),
-    ])
+    @pytest.mark.parametrize(
+        "suffix,expected_dims",
+        [
+            ("MA", ["技术摆动(Oscillator)"]),
+            ("VMA", ["交易活跃(Activity)"]),
+            ("KLEN", ["技术摆动(Oscillator)"]),
+            ("KVOL", ["交易活跃(Activity)"]),
+            ("SLOPE", ["进攻Alpha(Alpha)"]),
+        ],
+    )
     def test_qlib_suffix_mapping(self, suffix, expected_dims):
         """qlib alpha158 因子走后缀匹配映射。"""
         got = assign_mod.assign_dimensions(f"qlib_alpha158_{suffix}", "qlib")
@@ -73,31 +79,37 @@ class TestAssignDimensions:
             assert d in got, f"{suffix} 应映射到 {d}, 实际 {got}"
 
     # ── Category 默认映射 ──
-    @pytest.mark.parametrize("category,expected_dim", [
-        ("valuation", "防御底仓(Defense)"),
-        ("growth", "成长性(Growth)"),
-        ("volume", "交易活跃(Activity)"),
-    ])
+    @pytest.mark.parametrize(
+        "category,expected_dim",
+        [
+            ("valuation", "防御底仓(Defense)"),
+            ("growth", "成长性(Growth)"),
+            ("volume", "交易活跃(Activity)"),
+        ],
+    )
     def test_category_mapping(self, category, expected_dim):
         """Category 默认映射。"""
         got = assign_mod.assign_dimensions("some_factor", category)
         assert expected_dim in got, f"{category} 应映射到 {expected_dim}, 实际 {got}"
 
     # ── 关键词匹配 ──
-    @pytest.mark.parametrize("factor_name,expected_dim", [
-        ("roe_ttm", "会计质量(Accounting)"),
-        ("revenue_growth_yoy", "成长性(Growth)"),
-        ("debt_to_asset_ratio", "杠杆风险(Leverage)"),
-        ("current_ratio", "流动性偿债(Liquidity)"),
-        ("asset_turnover", "运营效率(Efficiency)"),
-        ("operate_cash_flow", "现金流质量(CashFlow)"),
-        ("analyst_rating", "分析师预期(Analyst)"),
-        ("market_cap", "小盘SMB(SMB)"),
-        ("roc_20", "进攻Alpha(Alpha)"),
-        ("atr_14", "防御底仓(Defense)"),
-        ("turnover_rate", "交易活跃(Activity)"),
-        ("kdj_k", "技术摆动(Oscillator)"),
-    ])
+    @pytest.mark.parametrize(
+        "factor_name,expected_dim",
+        [
+            ("roe_ttm", "会计质量(Accounting)"),
+            ("revenue_growth_yoy", "成长性(Growth)"),
+            ("debt_to_asset_ratio", "杠杆风险(Leverage)"),
+            ("current_ratio", "流动性偿债(Liquidity)"),
+            ("asset_turnover", "运营效率(Efficiency)"),
+            ("operate_cash_flow", "现金流质量(CashFlow)"),
+            ("analyst_rating", "分析师预期(Analyst)"),
+            ("market_cap", "小盘SMB(SMB)"),
+            ("roc_20", "进攻Alpha(Alpha)"),
+            ("atr_14", "防御底仓(Defense)"),
+            ("turnover_rate", "交易活跃(Activity)"),
+            ("kdj_k", "技术摆动(Oscillator)"),
+        ],
+    )
     def test_keyword_mapping(self, factor_name, expected_dim):
         """关键词启发式映射。"""
         got = assign_mod.assign_dimensions(factor_name, "unknown_cat")
@@ -106,7 +118,9 @@ class TestAssignDimensions:
     # ── 兜底 Fallback ──
     def test_fallback_to_alpha(self):
         """完全无匹配的因子返回空列表（不再兜底到 进攻Alpha）。"""
-        got = assign_mod.assign_dimensions("xyzzy_nothing_matches_12345", "totally_unknown")
+        got = assign_mod.assign_dimensions(
+            "xyzzy_nothing_matches_12345", "totally_unknown"
+        )
         assert got == []
 
     def test_fallback_with_none_category(self):
@@ -167,13 +181,16 @@ class TestAssignDimensions:
         assert "交易活跃(Activity)" in got, f"VMA 应为交易活跃, 实际 {got}"
         assert "技术摆动(Oscillator)" not in got, "VMA 不应为技术摆动"
 
-    @pytest.mark.parametrize("factor_name, expected_dims", [
-        ("qlib_alpha158_MA", ["技术摆动(Oscillator)"]),
-        ("qlib_alpha158_VMA", ["交易活跃(Activity)"]),
-        ("qlib_alpha158_WVMA", ["交易活跃(Activity)"]),
-        ("qlib_alpha158_STD", ["防御底仓(Defense)"]),
-        ("qlib_alpha158_VSTD", ["交易活跃(Activity)"]),
-    ])
+    @pytest.mark.parametrize(
+        "factor_name, expected_dims",
+        [
+            ("qlib_alpha158_MA", ["技术摆动(Oscillator)"]),
+            ("qlib_alpha158_VMA", ["交易活跃(Activity)"]),
+            ("qlib_alpha158_WVMA", ["交易活跃(Activity)"]),
+            ("qlib_alpha158_STD", ["防御底仓(Defense)"]),
+            ("qlib_alpha158_VSTD", ["交易活跃(Activity)"]),
+        ],
+    )
     def test_suffix_independence(self, factor_name, expected_dims):
         """每个 suffix 独立验证, 保证长 suffix 不影响短 suffix 的匹配."""
         got = assign_mod.assign_dimensions(factor_name, "qlib")
@@ -188,13 +205,14 @@ class TestQLibSuffixDataIntegrity:
         """QLIB_SUFFIX_MAP 中不应有重复 key."""
         # Build the map manually from the source
         keys = list(assign_mod.QLIB_SUFFIX_MAP.keys())
-        assert len(keys) == len(set(keys)), f"存在重复 suffix key! 原始 {len(keys)}, 去重 {len(set(keys))}"
+        assert len(keys) == len(set(keys)), (
+            f"存在重复 suffix key! 原始 {len(keys)}, 去重 {len(set(keys))}"
+        )
 
     def test_suffix_map_has_expected_keys(self):
         """核心 suffix 必须存在."""
         for k in ["MA", "VMA", "WVMA", "STD", "VSTD", "SLOPE"]:
             assert k in assign_mod.QLIB_SUFFIX_MAP, f"缺少核心 suffix: {k}"
-
 
 
 class TestGetAllDims:
@@ -207,10 +225,18 @@ class TestGetAllDims:
     def test_contains_expected_dimensions(self):
         dims = assign_mod.get_all_dims()
         expected = [
-            "防御底仓(Defense)", "进攻Alpha(Alpha)", "小盘SMB(SMB)",
-            "短线题材(Theme)", "成长性(Growth)", "杠杆风险(Leverage)",
-            "会计质量(Accounting)", "交易活跃(Activity)", "技术摆动(Oscillator)",
-            "流动性偿债(Liquidity)", "运营效率(Efficiency)", "现金流质量(CashFlow)",
+            "防御底仓(Defense)",
+            "进攻Alpha(Alpha)",
+            "小盘SMB(SMB)",
+            "短线题材(Theme)",
+            "成长性(Growth)",
+            "杠杆风险(Leverage)",
+            "会计质量(Accounting)",
+            "交易活跃(Activity)",
+            "技术摆动(Oscillator)",
+            "流动性偿债(Liquidity)",
+            "运营效率(Efficiency)",
+            "现金流质量(CashFlow)",
             "分析师预期(Analyst)",
         ]
         for d in expected:

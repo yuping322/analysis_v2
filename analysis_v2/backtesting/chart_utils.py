@@ -28,6 +28,7 @@ def _viz():
         _VIZ_MOD = importlib.import_module("analysis_v2.visualization.charts")
     return _VIZ_MOD
 
+
 if TYPE_CHECKING:
     from analysis_v2.core.types import BacktestResult
 
@@ -134,7 +135,9 @@ def generate_single_charts(
         chart_dir,
         paths,
         lambda: (
-            _viz().plot_equity_curve(equity, benchmark=benchmark) if n_dates >= 1 else None
+            _viz().plot_equity_curve(equity, benchmark=benchmark)
+            if n_dates >= 1
+            else None
         ),
     )
 
@@ -171,7 +174,9 @@ def generate_single_charts(
             "monthly_returns.png",
             chart_dir,
             paths,
-            lambda _dr=daily_rets: _viz().plot_monthly_returns_bar(_dr, label=factor_name),
+            lambda _dr=daily_rets: _viz().plot_monthly_returns_bar(
+                _dr, label=factor_name
+            ),
         )
 
     logger.info("charts generated: %d | dir=%s", len(paths), chart_dir)
@@ -280,7 +285,9 @@ def generate_comparison_charts(
         "metrics_comparison.png",
         chart_dir,
         paths,
-        lambda: _viz().plot_metrics_comparison_bar(metrics) if len(metrics) >= 2 else None,
+        lambda: (
+            _viz().plot_metrics_comparison_bar(metrics) if len(metrics) >= 2 else None
+        ),
     )
 
     # 6–7. Per-factor drawdown + monthly returns

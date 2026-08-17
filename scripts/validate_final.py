@@ -26,21 +26,34 @@ END = "2026-07-01"
 
 GROUPS = {
     "G1_MomentumPower": [
-        "price_1m", "factor_momentum", "defense_profitability", "dim_quality",
+        "price_1m",
+        "factor_momentum",
+        "defense_profitability",
+        "dim_quality",
         "raw_money_flow_large_net_inflow_lag0",
         "raw_money_flow_super_large_net_inflow_lag0",
     ],
     "G3_GrowthEngine": ["price_1m", "yoy_roe", "yoy_ocfps_q"],
     "G5_GrowthQuality": [
-        "price_1m", "yoy_roe", "yoy_ocfps_q", "sue", "defense_profitability",
+        "price_1m",
+        "yoy_roe",
+        "yoy_ocfps_q",
+        "sue",
+        "defense_profitability",
         "xa_qvix500_mom10_amt_corr",
         "raw_money_flow_super_large_net_inflow_lag0",
-        "rank_1m", "raw_daily_volume_lag0",
+        "rank_1m",
+        "raw_daily_volume_lag0",
     ],
 }
 
 BARRA = ["beta", "momentum", "size", "book_to_price", "residual_volatility"]
-PROD = ["prod_amt_std", "prod_close_rank_std", "prod_volume_amplitude", "prod_ret_amt_std"]
+PROD = [
+    "prod_amt_std",
+    "prod_close_rank_std",
+    "prod_volume_amplitude",
+    "prod_ret_amt_std",
+]
 
 
 def orthogonalized_ic(comp, ret, risk_panels):
@@ -51,7 +64,9 @@ def orthogonalized_ic(comp, ret, risk_panels):
     vals = []
     for dt in common_d:
         fv = c.loc[dt].fillna(0).values
-        X = np.column_stack([risk_panels[k].loc[dt].fillna(0).values for k in risk_panels])
+        X = np.column_stack(
+            [risk_panels[k].loc[dt].fillna(0).values for k in risk_panels]
+        )
         X = np.column_stack([np.ones(X.shape[0]), X])
         valid = ~(np.isnan(X).any(axis=1) | np.isnan(fv))
         if valid.sum() < 30:
@@ -135,11 +150,20 @@ def main():
             m, s = ric.mean(), ric.std()
             ir = m / s * np.sqrt(len(ric)) if s > 1e-10 else 0
             t_ort, p_ort = sp_stats.ttest_1samp(ric, 0)
-            ort = {"ic": round(m, 4), "ir": round(ir, 2), "t": round(t_ort, 2), "p": round(p_ort, 4)}
+            ort = {
+                "ic": round(m, 4),
+                "ir": round(ir, 2),
+                "t": round(t_ort, 2),
+                "p": round(p_ort, 4),
+            }
 
         # Long-Short
         ls = eval_.long_short(c, r).dropna()
-        ls_s = float(ls.mean() / ls.std() * np.sqrt(252)) if len(ls) > 5 and ls.std() > 1e-10 else 0
+        ls_s = (
+            float(ls.mean() / ls.std() * np.sqrt(252))
+            if len(ls) > 5 and ls.std() > 1e-10
+            else 0
+        )
 
         # Incremental IC vs prod equally weighted
         inc = 0.0
@@ -160,33 +184,46 @@ def main():
 
         results[gname] = {
             "n_factors": len(gp),
-            "raw_ic": {"mean": sm["mean_ic"], "ir": sm["ir"], "t": round(t_ic, 2), "p": round(p_ic, 4), "n": sm["n_days"]},
+            "raw_ic": {
+                "mean": sm["mean_ic"],
+                "ir": sm["ir"],
+                "t": round(t_ic, 2),
+                "p": round(p_ic, 4),
+                "n": sm["n_days"],
+            },
             "barra_ort": ort,
             "ls_sharpe": round(ls_s, 2),
             "inc_ic_vs_prod": inc,
             "c1_pass": c1,
             "c2_pass": c2,
         }
-        print(f"  {gname}({len(gp)}f): IC={sm['mean_ic']:.4f} IR={sm['ir']:.2f}"
-              f" ort_t={ort.get('t',0):.2f} LS={ls_s:.2f} inc={inc:.4f}"
-              f" {'✓' if c1 else '✗'}{'✓' if c2 else '✗'}")
+        print(
+            f"  {gname}({len(gp)}f): IC={sm['mean_ic']:.4f} IR={sm['ir']:.2f}"
+            f" ort_t={ort.get('t', 0):.2f} LS={ls_s:.2f} inc={inc:.4f}"
+            f" {'✓' if c1 else '✗'}{'✓' if c2 else '✗'}"
+        )
 
     # Verdict
     c1_any = any(r.get("c1_pass", False) for r in results.values())
     c2_any = any(r.get("c2_pass", False) for r in results.values())
     best = max(results.values(), key=lambda x: x.get("ls_sharpe", 0)) if results else {}
     results["_verdict"] = {
-        "any_c1": c1_any, "any_c2": c2_any,
+        "any_c1": c1_any,
+        "any_c2": c2_any,
         "recommend": c1_any and c2_any,
         "best_ls_sharpe": best.get("ls_sharpe", 0),
-        "note": "should implement PC1 composite in ml/factor_combo" if (c1_any and c2_any) else "skip",
+        "note": "should implement PC1 composite in ml/factor_combo"
+        if (c1_any and c2_any)
+        else "skip",
     }
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     out = OUTPUT_DIR / f"validation_final_{ts}.json"
     out.write_text(json.dumps(results, indent=2, default=str))
-    print(f"\nDone ({time.time()-t0:.1f}s): {out}")
-    print(f"Verdict: C1={c1_any} C2={c2_any} → {'✅ implement' if c1_any and c2_any else '❌ skip'}")
+    print(f"\nDone ({time.time() - t0:.1f}s): {out}")
+    print(
+        f"Verdict: C1={c1_any} C2={c2_any} → {'✅ implement' if c1_any and c2_any else '❌ skip'}"
+    )
 
 
 if __name__ == "__main__":

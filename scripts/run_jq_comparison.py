@@ -134,10 +134,14 @@ def _generate_synthetic_panels(
     n_industries = 10
     industry_labels = [f"industry_{i}" for i in range(n_industries)]
     industry_arr = rng.choice(industry_labels, size=n_stocks)
-    industry_df = pd.DataFrame({
-        "symbol": [s.lower() for s in symbols],
-        "industry_code": [f"ind_{i}" for i in rng.randint(0, n_industries, size=n_stocks)],
-    })
+    industry_df = pd.DataFrame(
+        {
+            "symbol": [s.lower() for s in symbols],
+            "industry_code": [
+                f"ind_{i}" for i in rng.randint(0, n_industries, size=n_stocks)
+            ],
+        }
+    )
 
     # Supplementary panels for LOW-confidence stubs (just need them to exist)
     pe = pd.DataFrame(
@@ -267,6 +271,7 @@ def run_full_comparison(
     # Verify factor coverage across strategy groups
     _log_section("Step 3: Factor Coverage Analysis")
     from collections import defaultdict
+
     groups: dict[str, list[str]] = defaultdict(list)
     for sname, meta in ALL_STRATEGIES.items():
         groups[meta.group or "ungrouped"].append(sname)
@@ -292,8 +297,7 @@ def run_full_comparison(
 
     # Phase 2: Run comparison
     _log_section(
-        "Step 4: Running compare_all "
-        "(98 strategies x 4 periods x 3 rebalances)"
+        "Step 4: Running compare_all (98 strategies x 4 periods x 3 rebalances)"
     )
     logger.info("  This may take a few minutes...")
 

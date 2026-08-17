@@ -604,7 +604,7 @@ class StrategyMonitor:
         if len(valid) < self.r1_sharpe_window:
             return HealthColor.GREEN, 0.0
 
-        recent = valid.iloc[-self.r1_sharpe_window:]
+        recent = valid.iloc[-self.r1_sharpe_window :]
         sharpe = float(recent.mean() / max(recent.std(ddof=0), 1e-10) * np.sqrt(252))
 
         if sharpe >= self.r1_sharpe_green:
@@ -618,7 +618,7 @@ class StrategyMonitor:
         if len(valid) < self.r2_mdd_window:
             return HealthColor.GREEN, 0.0
 
-        recent = valid.iloc[-self.r2_mdd_window:]
+        recent = valid.iloc[-self.r2_mdd_window :]
         cum = (1 + recent).cumprod()
         roll_max = cum.expanding().max()
         drawdown = (cum / roll_max) - 1
@@ -658,12 +658,16 @@ class StrategyMonitor:
         return HealthColor.GREEN, 0.0, "无特定R3检查"
 
     def _check_calendar_effect(
-        self, factor_values: pd.DataFrame | None, market_data: pd.DataFrame | None,
+        self,
+        factor_values: pd.DataFrame | None,
+        market_data: pd.DataFrame | None,
     ) -> tuple[HealthColor, float, str]:
         return HealthColor.YELLOW, 0.0, "日历效应需月末收益数据验证"
 
     def _check_lowvol_logic(
-        self, factor_values: pd.DataFrame | None, market_data: pd.DataFrame | None,
+        self,
+        factor_values: pd.DataFrame | None,
+        market_data: pd.DataFrame | None,
     ) -> tuple[HealthColor, float, str]:
         if factor_values is not None and market_data is not None:
             if "close" in market_data.columns:
@@ -674,32 +678,44 @@ class StrategyMonitor:
         return HealthColor.GREEN, 0.0, "无数据, 默认通过"
 
     def _check_momentum_logic(
-        self, factor_values: pd.DataFrame | None, market_data: pd.DataFrame | None,
+        self,
+        factor_values: pd.DataFrame | None,
+        market_data: pd.DataFrame | None,
     ) -> tuple[HealthColor, float, str]:
         return HealthColor.GREEN, 0.0, "动量逻辑正常"
 
     def _check_anti_beta_logic(
-        self, factor_values: pd.DataFrame | None, market_data: pd.DataFrame | None,
+        self,
+        factor_values: pd.DataFrame | None,
+        market_data: pd.DataFrame | None,
     ) -> tuple[HealthColor, float, str]:
         return HealthColor.GREEN, 0.0, "反Beta逻辑正常"
 
     def _check_orthogonal_logic(
-        self, factor_values: pd.DataFrame | None, market_data: pd.DataFrame | None,
+        self,
+        factor_values: pd.DataFrame | None,
+        market_data: pd.DataFrame | None,
     ) -> tuple[HealthColor, float, str]:
         return HealthColor.GREEN, 0.0, "正交残差正常"
 
     def _check_v7_logic(
-        self, factor_values: pd.DataFrame | None, market_data: pd.DataFrame | None,
+        self,
+        factor_values: pd.DataFrame | None,
+        market_data: pd.DataFrame | None,
     ) -> tuple[HealthColor, float, str]:
         return HealthColor.GREEN, 0.0, "价量背离度正常"
 
     def _check_vwap_logic(
-        self, factor_values: pd.DataFrame | None, market_data: pd.DataFrame | None,
+        self,
+        factor_values: pd.DataFrame | None,
+        market_data: pd.DataFrame | None,
     ) -> tuple[HealthColor, float, str]:
         return HealthColor.GREEN, 0.0, "VWAP回归偏离正常"
 
     def _check_turnover_logic(
-        self, factor_values: pd.DataFrame | None, market_data: pd.DataFrame | None,
+        self,
+        factor_values: pd.DataFrame | None,
+        market_data: pd.DataFrame | None,
     ) -> tuple[HealthColor, float, str]:
         return HealthColor.GREEN, 0.0, "换手结构正常"
 
@@ -712,7 +728,9 @@ class StrategyMonitor:
     ) -> StrategyHealth:
         r1, r1_val = self._check_r1_performance(returns)
         r2, r2_val = self._check_r2_risk(returns)
-        r3, r3_val, r3_detail = self._check_r3_logic(strategy_name, factor_values, market_data)
+        r3, r3_val, r3_detail = self._check_r3_logic(
+            strategy_name, factor_values, market_data
+        )
 
         red_count = sum(1 for c in [r1, r2, r3] if c == HealthColor.RED)
         yellow_count = sum(1 for c in [r1, r2, r3] if c == HealthColor.YELLOW)
@@ -757,39 +775,50 @@ def determine_escalation(health: StrategyHealth) -> EscalationResult:
     if health.overall == HealthColor.RED:
         if health.r2_risk == HealthColor.RED and health.r3_logic == HealthColor.RED:
             return EscalationResult(
-                level="critical", action="retire",
+                level="critical",
+                action="retire",
                 reason="R2风险+R3逻辑双双红灯, 建议下线",
                 recovery_condition="需重新全流程OOS验证",
             )
-        if health.r1_performance == HealthColor.RED and health.r2_risk == HealthColor.RED:
+        if (
+            health.r1_performance == HealthColor.RED
+            and health.r2_risk == HealthColor.RED
+        ):
             return EscalationResult(
-                level="alarm", action="pause",
+                level="alarm",
+                action="pause",
                 reason="R1性能+R2风险双红灯, 暂停策略",
                 recovery_condition="R1+R2同时恢复黄区以上",
             )
         return EscalationResult(
-            level="alarm", action="reduce_50",
+            level="alarm",
+            action="reduce_50",
             reason="R1/R2/R3单维度红灯, 降仓50%",
             recovery_condition="恢复绿区连续5日",
         )
 
     if health.overall == HealthColor.YELLOW:
         return EscalationResult(
-            level="watch", action="none",
+            level="watch",
+            action="none",
             reason="黄灯预警, 持续监控",
             recovery_condition="绿区即恢复",
         )
 
     return EscalationResult(
-        level="none", action="none",
-        reason="正常", recovery_condition="",
+        level="none",
+        action="none",
+        reason="正常",
+        recovery_condition="",
     )
 
 
 def render_daily_check_ascii(healths: list[StrategyHealth]) -> str:
     lines = []
     lines.append("╔═══════════════════════════════════════════════╗")
-    lines.append(f"║  QUANTGPT 日检报告  {datetime.now(_CST).strftime('%Y-%m-%d')}              ║")
+    lines.append(
+        f"║  QUANTGPT 日检报告  {datetime.now(_CST).strftime('%Y-%m-%d')}              ║"
+    )
     lines.append("╠═══════════════════════════════════════════════╣")
     lines.append("║  策略              R1     R2     R3    总体  ║")
     lines.append("║  ───────────────  ────   ────   ────   ────  ║")
@@ -811,13 +840,19 @@ def render_daily_check_ascii(healths: list[StrategyHealth]) -> str:
 
         if h.overall == HealthColor.RED:
             red_count += 1
-            red_details.append(f"  🔴 {h.strategy_name}: R1={h.r1_value:.2f}, R2={h.r2_value:.2%}, R3={h.r3_detail}")
+            red_details.append(
+                f"  🔴 {h.strategy_name}: R1={h.r1_value:.2f}, R2={h.r2_value:.2%}, R3={h.r3_detail}"
+            )
         elif h.overall == HealthColor.YELLOW:
             yellow_count += 1
-            yellow_details.append(f"  🟡 {h.strategy_name}: R1={h.r1_value:.2f}, R2={h.r2_value:.2%}")
+            yellow_details.append(
+                f"  🟡 {h.strategy_name}: R1={h.r1_value:.2f}, R2={h.r2_value:.2%}"
+            )
 
     lines.append("╠═══════════════════════════════════════════════╣")
-    lines.append(f"║  🟢 {sum(1 for h in healths if h.overall == HealthColor.GREEN)}  🟡 {yellow_count}  🔴 {red_count}                          ║")
+    lines.append(
+        f"║  🟢 {sum(1 for h in healths if h.overall == HealthColor.GREEN)}  🟡 {yellow_count}  🔴 {red_count}                          ║"
+    )
 
     if red_details:
         lines.append("║  异常详情:                                    ║")
@@ -857,7 +892,9 @@ def render_weekly_trend_ascii(
         trend = "→"
         if prev and abs(prev.r1_value - h.r1_value) > 0.01:
             trend = "↑" if h.r1_value > prev.r1_value else "↓"
-        lines.append(f"| {h.strategy_name:<20s} | {r1_str:>8s} | {trend:>6s} | {'稳定':>10s} |")
+        lines.append(
+            f"| {h.strategy_name:<20s} | {r1_str:>8s} | {trend:>6s} | {'稳定':>10s} |"
+        )
 
     lines.append("")
     lines.append("## 3. 建议")
@@ -868,5 +905,3 @@ def render_weekly_trend_ascii(
             lines.append(f"- {h.strategy_name}: 黄灯关注, 建议本周重点审查")
 
     return "\n".join(lines)
-
-

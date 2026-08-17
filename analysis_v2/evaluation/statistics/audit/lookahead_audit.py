@@ -36,30 +36,66 @@ W_D5 = 10
 MIN_DATES_IC_RELIABLE = 30
 
 # d1 lookahead 正则
-_RE_LOOKAHEAD = re.compile(r"shift\(\s*-\d|\.lead\(|forward|lead\s*\(|next_day|t\+1|tomorrow")
+_RE_LOOKAHEAD = re.compile(
+    r"shift\(\s*-\d|\.lead\(|forward|lead\s*\(|next_day|t\+1|tomorrow"
+)
 
 # label 列白名单：不参与 IC 评分
 LABEL_NAMES = {
-    "future_return_1d", "future_return_5d", "future_return_10d",
-    "returns", "returns_5d", "returns_10d", "ret_1d", "ret_5d",
-    "fwd_return_1d", "fwd_return_5d", "fwd_return_10d",
-    "log_return_1d", "log_returns",
+    "future_return_1d",
+    "future_return_5d",
+    "future_return_10d",
+    "returns",
+    "returns_5d",
+    "returns_10d",
+    "ret_1d",
+    "ret_5d",
+    "fwd_return_1d",
+    "fwd_return_5d",
+    "fwd_return_10d",
+    "log_return_1d",
+    "log_returns",
 }
 
 # 元数据列：直接 class=meta_data
 META_NAMES = {
-    "symbol", "name", "ann_date", "end_date", "report_type",
-    "industry", "sw_industry", "concept", "date", "trade_date",
-    "list_date", "delist_date", "stock_code", "ts_code",
+    "symbol",
+    "name",
+    "ann_date",
+    "end_date",
+    "report_type",
+    "industry",
+    "sw_industry",
+    "concept",
+    "date",
+    "trade_date",
+    "list_date",
+    "delist_date",
+    "stock_code",
+    "ts_code",
 }
 
 # d5 子类先验分数
 _DEF5_PRIOR = {
-    "production_pool": 2, "dragon_tiger": 2, "money_flow": 2,
-    "raw_today": 2, "raw_pv_lag": 2, "raw_amount_lag": 2, "raw_volume_lag": 2,
-    "raw_close_lag": 2, "raw_open_lag": 2,
-    "alpha101": 0, "qlib_alpha158": 0, "talib": 0, "emac": 0, "cr": 0,
-    "classic_ta": 0, "valuation": 1, "fundamental": 1, "other": 1, "macro": 1,
+    "production_pool": 2,
+    "dragon_tiger": 2,
+    "money_flow": 2,
+    "raw_today": 2,
+    "raw_pv_lag": 2,
+    "raw_amount_lag": 2,
+    "raw_volume_lag": 2,
+    "raw_close_lag": 2,
+    "raw_open_lag": 2,
+    "alpha101": 0,
+    "qlib_alpha158": 0,
+    "talib": 0,
+    "emac": 0,
+    "cr": 0,
+    "classic_ta": 0,
+    "valuation": 1,
+    "fundamental": 1,
+    "other": 1,
+    "macro": 1,
 }
 
 # 风险分级阈值
@@ -70,21 +106,22 @@ LEVEL_MEDIUM = 20
 
 # ─────────────────── 结果 dataclass ───────────────────
 
+
 @dataclass
 class LookaheadAuditResult:
     """单因子 lookahead 审计结果。与 PITAuditResult 同风格。"""
 
     factor_name: str
-    factor_class: str       # label / meta_data / raw_price_volume / event_flow / derived_alpha / macro_factor
+    factor_class: str  # label / meta_data / raw_price_volume / event_flow / derived_alpha / macro_factor
     subclass: str
-    d1_score: int          # 0/1/2
-    d2_score: int          # 0/1/2
-    d4_score: int          # 0/1/2
-    d5_score: int          # 0/1/2
+    d1_score: int  # 0/1/2
+    d2_score: int  # 0/1/2
+    d4_score: int  # 0/1/2
+    d5_score: int  # 0/1/2
     lookahead_score: float
-    level: str             # critical / high / medium / low
-    ic_correct_mean: float          # t vs t+1
-    ic_wrong_mean: float            # t vs t
+    level: str  # critical / high / medium / low
+    ic_correct_mean: float  # t vs t+1
+    ic_wrong_mean: float  # t vs t
     sign_flip: bool
     n_dates_ic: float
     ic_ir: float
@@ -116,8 +153,10 @@ class LookaheadAuditResult:
 
 # ─────────────────── 公开 API ───────────────────
 
-def classify_factor(  # noqa: C901, PLR0911
-    name: str, registry_meta: dict | None = None,
+
+def classify_factor(  # noqa: PLR0911
+    name: str,
+    registry_meta: dict | None = None,
 ) -> tuple[str, str]:
     """根据因子名字与 registry meta 归 class / subclass。"""
     # 1. label
@@ -142,8 +181,12 @@ def classify_factor(  # noqa: C901, PLR0911
     if matched:
         return cls_sub
     # 6. macro_factor
-    if name.startswith(("gold_", "oil_", "fx_", "agriculture_", "cpi_", "pmi_", "gdp_")) or \
-       name in _MACRO_NAMES:
+    if (
+        name.startswith(
+            ("gold_", "oil_", "fx_", "agriculture_", "cpi_", "pmi_", "gdp_")
+        )
+        or name in _MACRO_NAMES
+    ):
         return "macro_factor", "macro"
     # 7. registry_meta 兜底
     cat = (registry_meta or {}).get("category", "")
@@ -156,24 +199,45 @@ def classify_factor(  # noqa: C901, PLR0911
     return "derived_alpha", "other"
 
 
-_RAW_TODAY_NAMES = frozenset({
-    "close", "open", "high", "low", "amount", "volume", "vwap",
-    "pe", "pb", "ps", "pcf", "market_cap",
-    "circulating_cap", "capitalization", "total_share",
-})
+_RAW_TODAY_NAMES = frozenset(
+    {
+        "close",
+        "open",
+        "high",
+        "low",
+        "amount",
+        "volume",
+        "vwap",
+        "pe",
+        "pb",
+        "ps",
+        "pcf",
+        "market_cap",
+        "circulating_cap",
+        "capitalization",
+        "total_share",
+    }
+)
 
-_MACRO_NAMES = frozenset({
-    "gold_vol", "gold_ts_momentum", "fx_vol", "oil_vol",
-    "agriculture_forestry_fishery", "cpi_yoy", "pmi",
-})
+_MACRO_NAMES = frozenset(
+    {
+        "gold_vol",
+        "gold_ts_momentum",
+        "fx_vol",
+        "oil_vol",
+        "agriculture_forestry_fishery",
+        "cpi_yoy",
+        "pmi",
+    }
+)
 
 _DERIVED_PREFIX_MAP: tuple[tuple[str, str, str], ...] = (
-    ("alpha101_",     "derived_alpha", "alpha101"),
+    ("alpha101_", "derived_alpha", "alpha101"),
     ("qlib_alpha158_", "derived_alpha", "qlib_alpha158"),
-    ("talib_",        "derived_alpha", "talib"),
-    ("prod_",         "derived_alpha", "production_pool"),
-    ("emac_",         "derived_alpha", "emac"),
-    ("cr_",           "derived_alpha", "cr"),
+    ("talib_", "derived_alpha", "talib"),
+    ("prod_", "derived_alpha", "production_pool"),
+    ("emac_", "derived_alpha", "emac"),
+    ("cr_", "derived_alpha", "cr"),
 )
 
 
@@ -192,7 +256,7 @@ def _classify_derived_alpha_by_prefix(name: str) -> tuple[tuple[str, str], bool]
     return ("derived_alpha", "other"), False
 
 
-def run_lookahead_audit(  # noqa: PLR0913
+def run_lookahead_audit(
     factor_panel: pd.DataFrame,
     close_panel: pd.DataFrame,
     *,
@@ -268,7 +332,9 @@ def run_lookahead_audit(  # noqa: PLR0913
     d1, d1_reason = _detector_1(factor_name, expr_str)
 
     # Detector 2
-    d2, ic_c, ic_w, sign_flip = _detector_2(factor_panel, rets_t1, rets_t0, n_dates_ic, ic_method)
+    d2, ic_c, ic_w, sign_flip = _detector_2(
+        factor_panel, rets_t1, rets_t0, n_dates_ic, ic_method
+    )
 
     # Detector 4
     d4 = _detector_4(ic_ir, n_dates_ic) if ic_ir is not None else 0
@@ -287,7 +353,9 @@ def run_lookahead_audit(  # noqa: PLR0913
     if d2 == 1 and sign_flip:
         failures.append(f"IC sign flip: t+1={ic_c:.4f} vs t={ic_w:.4f}")
     if d4 == 2 and ic_ir is not None and n_dates_ic is not None:
-        failures.append(f"abnormal |IR|={abs(ic_ir):.2f} with n_dates={int(n_dates_ic)}")
+        failures.append(
+            f"abnormal |IR|={abs(ic_ir):.2f} with n_dates={int(n_dates_ic)}"
+        )
 
     return LookaheadAuditResult(
         factor_name=factor_name,
@@ -312,6 +380,7 @@ def run_lookahead_audit(  # noqa: PLR0913
 
 # ─────────────────── 内部 detector ───────────────────
 
+
 def _detector_1(name: str, expr_str: str | None) -> tuple[int, str]:
     """返回 (0/1/2, reason)."""
     if expr_str and _RE_LOOKAHEAD.search(expr_str):
@@ -321,7 +390,7 @@ def _detector_1(name: str, expr_str: str | None) -> tuple[int, str]:
     return 0, ""
 
 
-def _detector_2(  # noqa: PLR0913
+def _detector_2(
     factor_panel: pd.DataFrame,
     rets_t1: pd.DataFrame,
     rets_t0: pd.DataFrame,
@@ -388,6 +457,7 @@ def _detector_5(subclass: str, ic_ir: float | None, family_median_ir: float) -> 
 
 
 # ─────────────────── helpers ───────────────────
+
 
 def _level(score: float) -> str:
     if score >= LEVEL_CRITICAL:

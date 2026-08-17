@@ -35,19 +35,39 @@ Output → data_cache/temp/evaluation/evaluation_full-scan_<ts>_<uid>/
   - champions_dedup.csv (去重后的最终 champion)
   - checkpoints/checkpoint_<chunk>.csv
 """
+
 from __future__ import annotations
 
 # ── 非因子列过滤（Bug B）：行业哑变量 + ETF 专属因子 ──────────────
 _INDUSTRY_COLUMNS: set[str] = {
-    "agriculture_forestry_fishery", "automobile", "banking",
-    "building_decoration", "building_materials", "chemical",
-    "communications", "computer", "electronics",
-    "environmental_protection", "food_beverage", "household_appliances",
-    "light_manufacturing", "machinery", "media", "mining",
-    "national_defense", "nonbank_finance", "nonferrous_metals",
-    "pharmaceutical_biotech", "power_equipment", "real_estate",
-    "retail_trade", "social_services", "steel", "textile_apparel",
-    "transportation", "utilities",
+    "agriculture_forestry_fishery",
+    "automobile",
+    "banking",
+    "building_decoration",
+    "building_materials",
+    "chemical",
+    "communications",
+    "computer",
+    "electronics",
+    "environmental_protection",
+    "food_beverage",
+    "household_appliances",
+    "light_manufacturing",
+    "machinery",
+    "media",
+    "mining",
+    "national_defense",
+    "nonbank_finance",
+    "nonferrous_metals",
+    "pharmaceutical_biotech",
+    "power_equipment",
+    "real_estate",
+    "retail_trade",
+    "social_services",
+    "steel",
+    "textile_apparel",
+    "transportation",
+    "utilities",
 }
 _NON_FACTOR_PREFIXES: tuple[str, ...] = ("etf_",)
 
@@ -128,7 +148,6 @@ _WORKER_CACHE_GB: FactorCache | None = None
 _WORKER_RETS_GB: pd.DataFrame | None = None
 
 
-
 # ── 孤儿 worker 保护（Bug D）：主进程意外退出时清理 worker pool ──
 _SIGNAL_HANDLER_INSTALLED: bool = False
 
@@ -150,7 +169,6 @@ def _install_worker_cleanup(pool_ref: list | None = None) -> None:
     signal.signal(signal.SIGTERM, _handler)
     signal.signal(signal.SIGINT, _handler)
     _SIGNAL_HANDLER_INSTALLED = True
-
 
 
 def _worker_init(start: str, end: str) -> None:
@@ -187,7 +205,9 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
     end = task["end"]
     min_dates = task.get("min_dates", 10)
     t_chunk = time.time()
-    print(f"[worker pid={os.getpid()}] chunk={chunk_id} start, lazy load...", flush=True)
+    print(
+        f"[worker pid={os.getpid()}] chunk={chunk_id} start, lazy load...", flush=True
+    )
 
     # Lazy load close/rets on first chunk in this worker
     try:
@@ -208,7 +228,10 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
             "elapsed_s": time.time() - t_chunk,
         }
     rss_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024
-    print(f"[worker pid={os.getpid()}] chunk={chunk_id} loaded (rss={rss_mb:.1f}MB), n_factors={len(names)}", flush=True)
+    print(
+        f"[worker pid={os.getpid()}] chunk={chunk_id} loaded (rss={rss_mb:.1f}MB), n_factors={len(names)}",
+        flush=True,
+    )
 
     pan: dict[str, pd.DataFrame] = {}
     chunk_factor_names: list[str] = []
@@ -235,10 +258,16 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
     first, last = chunk_factor_names[0], chunk_factor_names[-1]
     try:
         rss_pre = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024
-        print(f"[worker pid={os.getpid()}] chunk={chunk_id} pre fast_ic (rss={rss_pre:.1f}MB, pan={len(pan)} factors)", flush=True)
+        print(
+            f"[worker pid={os.getpid()}] chunk={chunk_id} pre fast_ic (rss={rss_pre:.1f}MB, pan={len(pan)} factors)",
+            flush=True,
+        )
         r = fast_ic_eval(pan, _WORKER_RETS, min_dates=max(min_dates, 10), min_stocks=30)  # type: ignore[arg-type]
         rss_post = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024
-        print(f"[worker pid={os.getpid()}] chunk={chunk_id} post fast_ic (rss={rss_post:.1f}MB, rows={0 if r.empty else len(r)})", flush=True)
+        print(
+            f"[worker pid={os.getpid()}] chunk={chunk_id} post fast_ic (rss={rss_post:.1f}MB, rows={0 if r.empty else len(r)})",
+            flush=True,
+        )
         rows = r.to_dict("records") if not r.empty else []
         return {
             "chunk_id": chunk_id,
@@ -263,6 +292,7 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
 
 # ── Stale registry cleanup (Bug 11 from v3) ─────────────────────────
 
+
 def _cleanup_stale_registry(existing: object, current_key: str) -> dict:
     if not isinstance(existing, dict):
         return {}
@@ -286,14 +316,15 @@ def _cleanup_stale_registry(existing: object, current_key: str) -> dict:
 
 # ── Schema-union factor list (Bug 12: 替代 v3 read_schema files[0])) ──
 
-def _build_factor_list(start: str, end: str, min_files: int) -> tuple[list[str], dict[str, int]]:
+
+def _build_factor_list(
+    start: str, end: str, min_files: int
+) -> tuple[list[str], dict[str, int]]:
     """跨 files 收集因子名，按出现文件数 >= min_files 过滤。
 
     Returns (sorted_factor_names, file_count_map)
     """
-    files = sorted(
-        glob.glob("data_cache/factors/consolidated_v3/*/factors_*.parquet")
-    )
+    files = sorted(glob.glob("data_cache/factors/consolidated_v3/*/factors_*.parquet"))
     # 仅取落在 [start, end] 的文件
     start_pd = pd.Timestamp(start)
     end_pd = pd.Timestamp(end)
@@ -313,49 +344,83 @@ def _build_factor_list(start: str, end: str, min_files: int) -> tuple[list[str],
     factor_file_count: Counter = Counter()
     for f in kept:
         s = pq.read_schema(f)
-        meta = {"date", "symbol", "__fragment_index", "__batch_index",
-                "__last_in_fragment", "__filename"}
+        meta = {
+            "date",
+            "symbol",
+            "__fragment_index",
+            "__batch_index",
+            "__last_in_fragment",
+            "__filename",
+        }
         cols = [c for c in s.names if c not in meta]
         for c in cols:
             factor_file_count[c] += 1
 
     # Bug B: 过滤非因子列（行业哑变量、ETF 专属因子等）
-    factors = sorted([
-        k for k, v in factor_file_count.items()
-        if v >= min_files and _is_meaningful_factor(k)
-    ])
+    factors = sorted(
+        [
+            k
+            for k, v in factor_file_count.items()
+            if v >= min_files and _is_meaningful_factor(k)
+        ]
+    )
     return factors, dict(factor_file_count)
 
 
 # ── Main pipeline ───────────────────────────────────────────────────
 
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Full factor IC scan v4")
     ap.add_argument("--start", default="2026-01-05")
     ap.add_argument("--end", default="2026-07-21")
-    ap.add_argument("--min-files", type=int, default=50,
-                    help="因子至少出现在 N 个文件中（默认 100/135 ≈ 稳健子集）")
+    ap.add_argument(
+        "--min-files",
+        type=int,
+        default=50,
+        help="因子至少出现在 N 个文件中（默认 100/135 ≈ 稳健子集）",
+    )
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--top-n", type=int, default=TOP_N)
     ap.add_argument("--chunk-size", type=int, default=CHUNK)
-    ap.add_argument("--min-dates", type=int, default=50,
-                    help="P1 排序时仅保留 n_dates >= 该值的因子进入 Top-N；"
-                    "防止稀疏因子（小样本 → IR 虚高）占走 top30。"
-                    "默认 50：约 50 个交易日的 IC 才被认为可比较。")
-    ap.add_argument("--min-coverage", type=float, default=0.3,
-                    help="Top-N 候选需 coverage = n_stocks/market_total >= 该值；"
-                    "防止仅覆盖少数股票的因子（dt_strength ~8%%）顶上来。"
-                    "默认 0.3：约 30%% 全市场股票有值。")
-    ap.add_argument("--dedup-corr", type=float, default=0.70,
-                    help="champions 阶段相关性阈值：|corr| >= 0.95 自动 drop（数学等价），"
-                    "|corr| >= 该值(默认 0.85) 仅在 high_corr_pairs.csv 标记，不 drop；"
-                    "设为 0 跳过整个 dedup。")
-    ap.add_argument("--skip-trend", action="store_true",
-                    help="跳过 P5 trend_half_split (前后半段 IC-IR)")
-    ap.add_argument("--skip-render", action="store_true",
-                    help="跳过 P6 full_eval.html 渲染")
-    ap.add_argument("--trend-top-n", type=int, default=50,
-                    help="trend 计算只取 top-N 因子 (默认 50; 越大越慢)")
+    ap.add_argument(
+        "--min-dates",
+        type=int,
+        default=50,
+        help="P1 排序时仅保留 n_dates >= 该值的因子进入 Top-N；"
+        "防止稀疏因子（小样本 → IR 虚高）占走 top30。"
+        "默认 50：约 50 个交易日的 IC 才被认为可比较。",
+    )
+    ap.add_argument(
+        "--min-coverage",
+        type=float,
+        default=0.3,
+        help="Top-N 候选需 coverage = n_stocks/market_total >= 该值；"
+        "防止仅覆盖少数股票的因子（dt_strength ~8%%）顶上来。"
+        "默认 0.3：约 30%% 全市场股票有值。",
+    )
+    ap.add_argument(
+        "--dedup-corr",
+        type=float,
+        default=0.70,
+        help="champions 阶段相关性阈值：|corr| >= 0.95 自动 drop（数学等价），"
+        "|corr| >= 该值(默认 0.85) 仅在 high_corr_pairs.csv 标记，不 drop；"
+        "设为 0 跳过整个 dedup。",
+    )
+    ap.add_argument(
+        "--skip-trend",
+        action="store_true",
+        help="跳过 P5 trend_half_split (前后半段 IC-IR)",
+    )
+    ap.add_argument(
+        "--skip-render", action="store_true", help="跳过 P6 full_eval.html 渲染"
+    )
+    ap.add_argument(
+        "--trend-top-n",
+        type=int,
+        default=50,
+        help="trend 计算只取 top-N 因子 (默认 50; 越大越慢)",
+    )
     args = ap.parse_args()
 
     START = args.start
@@ -372,12 +437,15 @@ def main() -> int:
     cache = FactorCache()
 
     # ── Build factor list (Bug 12) ──
-    all_names, file_counts = _build_factor_list(START, END, MIN_FILES)
+    all_names, _file_counts = _build_factor_list(START, END, MIN_FILES)
     n_target = len(all_names)
     # Bug E: 启动时 RSS 检查
     import resource as _res
+
     _rss_mb = _res.getrusage(_res.RUSAGE_SELF).ru_maxrss / 1024 / 1024
-    logger.info(f"Startup RSS: {_rss_mb:.0f} MB (workers={N_WORKERS}, factors={n_target})")
+    logger.info(
+        f"Startup RSS: {_rss_mb:.0f} MB (workers={N_WORKERS}, factors={n_target})"
+    )
     if _rss_mb > 4096:
         logger.warning("RSS > 4 GB at startup — may OOM. Consider --workers 2")
     # Bug D: 安装信号处理器
@@ -395,13 +463,15 @@ def main() -> int:
         _fh = logging.FileHandler(out_dir / "run.log", mode="w", encoding="utf-8")
         _fh.setFormatter(_fmt)
         logger.addHandler(_fh)
-        ctx.set_result({
-            "stage": "init",
-            "n_factors_target": n_target,
-            "min_files": MIN_FILES,
-            "start": START,
-            "end": END,
-        })
+        ctx.set_result(
+            {
+                "stage": "init",
+                "n_factors_target": n_target,
+                "min_files": MIN_FILES,
+                "start": START,
+                "end": END,
+            }
+        )
 
         # ── Market data ──
         logger.info("Loading market panel...")
@@ -418,8 +488,7 @@ def main() -> int:
         t_p1 = time.time()
         # Split factor list into chunks
         chunks: list[list[str]] = [
-            all_names[i:i + CHUNK_SIZE]
-            for i in range(0, len(all_names), CHUNK_SIZE)
+            all_names[i : i + CHUNK_SIZE] for i in range(0, len(all_names), CHUNK_SIZE)
         ]
         logger.info(
             f"P1: {n_target} factors × {len(chunks)} chunks × {N_WORKERS} workers"
@@ -444,7 +513,9 @@ def main() -> int:
             close_main = ohlcv_main["close"]
             rets_main = close_main.shift(-1) / close_main - 1
             rss_main = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024
-            logger.info(f"Main process loaded close: shape={close_main.shape}, rss={rss_main:.0f}MB")
+            logger.info(
+                f"Main process loaded close: shape={close_main.shape}, rss={rss_main:.0f}MB"
+            )
             for i, chunk in enumerate(chunks):
                 logger.info(f"  serial chunk={i} start, {len(chunk)} factors")
                 t_chunk_start = time.time()
@@ -462,31 +533,40 @@ def main() -> int:
                         if f is not None and not f.empty and f.notna().sum().sum() > 0:
                             pan[name] = f
                     except Exception as e:
-                        logger.warning(f"  chunk={cid} load fail name={name!r} err={e!r}")
+                        logger.warning(
+                            f"  chunk={cid} load fail name={name!r} err={e!r}"
+                        )
                 if not pan:
                     n_chunks_done += 1
-                    logger.info(f"  chunk={cid} empty, elapsed {time.time()-t_chunk_start:.0f}s")
+                    logger.info(
+                        f"  chunk={cid} empty, elapsed {time.time() - t_chunk_start:.0f}s"
+                    )
                     continue
                 try:
-                    r = fast_ic_eval(pan, rets_main, min_dates=max(MIN_DATES, 10), min_stocks=30)
+                    r = fast_ic_eval(
+                        pan, rets_main, min_dates=max(MIN_DATES, 10), min_stocks=30
+                    )
                     rows = r.to_dict("records") if not r.empty else []
                     for r_row in rows:
                         r_row["_chunk_id"] = cid
                     all_rows.extend(rows)
                     pd.DataFrame(rows).to_csv(
-                        out_dir_checkpoints / f"checkpoint_{cid:04d}.csv", index=False,
+                        out_dir_checkpoints / f"checkpoint_{cid:04d}.csv",
+                        index=False,
                     )
                     logger.info(
-                        f"  P1 [{n_chunks_done+1}/{len(chunks)}] chunk={cid} rows={len(rows)}, "
-                        f"{time.time()-t_chunk_start:.0f}s/chunk"
+                        f"  P1 [{n_chunks_done + 1}/{len(chunks)}] chunk={cid} rows={len(rows)}, "
+                        f"{time.time() - t_chunk_start:.0f}s/chunk"
                     )
                 except Exception as e:
-                    chunk_errors.append({
-                        "chunk_id": cid,
-                        "factor_first": chunk[0] if chunk else None,
-                        "factor_last": chunk[-1] if chunk else None,
-                        "error": f"{type(e).__name__}: {e}",
-                    })
+                    chunk_errors.append(
+                        {
+                            "chunk_id": cid,
+                            "factor_first": chunk[0] if chunk else None,
+                            "factor_last": chunk[-1] if chunk else None,
+                            "error": f"{type(e).__name__}: {e}",
+                        }
+                    )
                     logger.warning(f"  chunk={cid} eval fail: {e}")
                 n_chunks_done += 1
                 # 释放 pan 内存
@@ -499,8 +579,13 @@ def main() -> int:
             with mp.Pool(N_WORKERS) as pool:
                 pool_ref[0] = pool  # Bug D: wire pool ref for signal handler
                 tasks = [
-                    {"chunk_id": i, "factor_names": c, "start": START,
-                     "end": END, "min_dates": MIN_DATES}
+                    {
+                        "chunk_id": i,
+                        "factor_names": c,
+                        "start": START,
+                        "end": END,
+                        "min_dates": MIN_DATES,
+                    }
                     for i, c in enumerate(chunks)
                 ]
                 try:
@@ -510,12 +595,14 @@ def main() -> int:
                         rows = result["rows"]
                         err = result["error"]
                         if err is not None:
-                            chunk_errors.append({
-                                "chunk_id": cid,
-                                "factor_first": result["factor_first"],
-                                "factor_last": result["factor_last"],
-                                "error": err,
-                            })
+                            chunk_errors.append(
+                                {
+                                    "chunk_id": cid,
+                                    "factor_first": result["factor_first"],
+                                    "factor_last": result["factor_last"],
+                                    "error": err,
+                                }
+                            )
                         if rows:
                             for r in rows:
                                 r["_chunk_id"] = cid
@@ -548,12 +635,14 @@ def main() -> int:
                     f"({len(chunks) - n_chunks_done} missing) — aborting"
                 )
                 ctx.set_exit_code(1)
-                ctx.set_result({
-                    "stage": "p1_incomplete",
-                    "n_chunks_done": n_chunks_done,
-                    "n_chunks_total": len(chunks),
-                    "n_chunk_errors": len(chunk_errors),
-                })
+                ctx.set_result(
+                    {
+                        "stage": "p1_incomplete",
+                        "n_chunks_done": n_chunks_done,
+                        "n_chunks_total": len(chunks),
+                        "n_chunk_errors": len(chunk_errors),
+                    }
+                )
                 return 1
 
         if not all_rows:
@@ -564,19 +653,25 @@ def main() -> int:
         # Sort by |ic_ir| descending (matches v3 semantics)
         results = pd.DataFrame(all_rows)
         # Drop helper col from sort key (kept in csv for audit)
-        results = results.sort_values("ic_ir", key=abs, ascending=False).reset_index(drop=True)
+        results = results.sort_values("ic_ir", key=abs, ascending=False).reset_index(
+            drop=True
+        )
         # Bug 18: 在排序/过滤前给每行加 coverage_proxy = n_stocks / market_total
         # n_stocks 是 factor 面板的列数（worker 阶段从 fast_ic_eval 返回），
         # 除以全市场股票列数 ≈ 该因子触达的股票比例。
         if "n_stocks" in results.columns and n_market_stocks > 0:
-            results["coverage_proxy"] = results["n_stocks"].astype(float) / float(n_market_stocks)
+            results["coverage_proxy"] = results["n_stocks"].astype(float) / float(
+                n_market_stocks
+            )
         else:
             results["coverage_proxy"] = 1.0
         results.to_csv(out_dir / "results_p1.csv", index=False)
         n_p1_all = len(results)
         # Bug 18 + Bug 15: 先按 min-dates 过滤，再按 min-coverage 过滤
         if MIN_DATES > 0:
-            results_top = results[results["n_dates"] >= MIN_DATES].reset_index(drop=True)
+            results_top = results[results["n_dates"] >= MIN_DATES].reset_index(
+                drop=True
+            )
             logger.info(
                 f"P1 min-dates filter (>= {MIN_DATES}): {n_p1_all} → {len(results_top)}"
             )
@@ -601,27 +696,31 @@ def main() -> int:
         if chunk_errors:
             pd.DataFrame(chunk_errors).to_csv(out_dir / "chunk_errors.csv", index=False)
             logger.warning(f"  P1 chunk errors: {len(chunk_errors)}/{len(tasks)}")
-        logger.info(f"P1 done: {n_p1} valid factors, {time.time()-t_p1:.0f}s")
+        logger.info(f"P1 done: {n_p1} valid factors, {time.time() - t_p1:.0f}s")
 
-        ctx.set_result({
-            "stage": "p1_done",
-            "n_factors_target": n_target,
-            "n_factors_valid_all": n_p1_all,
-            "n_factors_valid_filtered": n_p1,
-            "min_files": MIN_FILES,
-            "min_dates": MIN_DATES,
-            "min_coverage": MIN_COVERAGE,
-            "n_market_stocks": n_market_stocks,
-            "start": START,
-            "end": END,
-            "n_workers": N_WORKERS,
-            "n_chunk_errors": len(chunk_errors),
-        })
+        ctx.set_result(
+            {
+                "stage": "p1_done",
+                "n_factors_target": n_target,
+                "n_factors_valid_all": n_p1_all,
+                "n_factors_valid_filtered": n_p1,
+                "min_files": MIN_FILES,
+                "min_dates": MIN_DATES,
+                "min_coverage": MIN_COVERAGE,
+                "n_market_stocks": n_market_stocks,
+                "start": START,
+                "end": END,
+                "n_workers": N_WORKERS,
+                "n_chunk_errors": len(chunk_errors),
+            }
+        )
 
         # ── P2: Gate evaluation ──
         t_p2 = time.time()
         top = results_top.head(TOPN).copy()
-        logger.info(f"P2: Gate eval for top {TOPN} factors (post min-dates={MIN_DATES})")
+        logger.info(
+            f"P2: Gate eval for top {TOPN} factors (post min-dates={MIN_DATES})"
+        )
 
         # 批量加载 top 因子面板，避免 P2 也走 N 次单因子 IO
         top_names = top["factor"].tolist()
@@ -634,12 +733,19 @@ def main() -> int:
         # 一次性 fast_ic_eval 替代逐因子 FactorEval（~78s/因子 → ~1s 全部）
         p2_fast_results: pd.DataFrame | None = None
         try:
-            valid_panels = {n: p for n, p in top_panels.items()
-                           if p is not None and isinstance(p, pd.DataFrame) and not p.empty}
+            valid_panels = {
+                n: p
+                for n, p in top_panels.items()
+                if p is not None and isinstance(p, pd.DataFrame) and not p.empty
+            }
             if valid_panels:
-                p2_fast_results = fast_ic_eval(valid_panels, rets, min_dates=10, min_stocks=30)
+                p2_fast_results = fast_ic_eval(
+                    valid_panels, rets, min_dates=10, min_stocks=30
+                )
         except Exception as fe:
-            logger.warning(f"P2 fast_ic_eval batch failed (fallback to P1 values): {fe}")
+            logger.warning(
+                f"P2 fast_ic_eval batch failed (fallback to P1 values): {fe}"
+            )
 
         # Fix 5: FDR correction — BH-FDR (Benjamini-Hochberg)
         # Bonferroni is too conservative for factor screening; BH-FDR controls
@@ -650,7 +756,11 @@ def main() -> int:
         n_tests = len(p_values)
         if n_tests > 0:
             bh_threshold = (p_values.index + 1) / n_tests * 0.05
-            bh_fdr_alpha = float(p_values[bh_threshold >= p_values.values].min()) if (bh_threshold >= p_values.values).any() else 1.0
+            bh_fdr_alpha = (
+                float(p_values[bh_threshold >= p_values.values].min())
+                if (bh_threshold >= p_values.values).any()
+                else 1.0
+            )
         else:
             bh_fdr_alpha = 1.0
         fdr_alpha = bh_fdr_alpha
@@ -664,7 +774,9 @@ def main() -> int:
                 if f is None or (isinstance(f, pd.DataFrame) and f.empty):
                     f = cache.get(name, START, END)
                 if f is None or (isinstance(f, pd.DataFrame) and f.empty):
-                    gate_rows.append({"factor": name, "gate_pass": False, "reason": "no_data"})
+                    gate_rows.append(
+                        {"factor": name, "gate_pass": False, "reason": "no_data"}
+                    )
                     continue
                 common_d = f.index.intersection(rets.index)
                 common_s = f.columns.intersection(rets.columns)
@@ -684,7 +796,7 @@ def main() -> int:
                     if p2_fast_results is not None and name in p2_fast_results.index:
                         fr = p2_fast_results.loc[name]
                         mean_ic = fr.get("ic_mean")
-                        ic_ir = fr.get("ic_ir")     # fast_ic_eval 已输出真 IR (mean/std)
+                        ic_ir = fr.get("ic_ir")  # fast_ic_eval 已输出真 IR (mean/std)
                         t_stat = fr.get("ic_t_stat")
                         p_value = fr.get("ic_pvalue")
                     else:
@@ -694,15 +806,21 @@ def main() -> int:
                     mean_ic = ic_ir = t_stat = None
                     p_value = None
 
-                if mean_ic is None or (isinstance(mean_ic, float) and np.isnan(mean_ic)):
+                if mean_ic is None or (
+                    isinstance(mean_ic, float) and np.isnan(mean_ic)
+                ):
                     mean_ic = float(row.get("ic_mean", 0) or 0)
                 if ic_ir is None or (isinstance(ic_ir, float) and np.isnan(ic_ir)):
                     ic_ir = float(row.get("ic_ir", 0) or 0)
                 if t_stat is None or (isinstance(t_stat, float) and np.isnan(t_stat)):
                     t_stat = float(row.get("ic_t_stat", 0) or 0)
-                if p_value is None or (isinstance(p_value, float) and np.isnan(p_value)):
+                if p_value is None or (
+                    isinstance(p_value, float) and np.isnan(p_value)
+                ):
                     _p1 = row.get("ic_pvalue", 1)
-                    if _p1 is not None and not (isinstance(_p1, float) and np.isnan(_p1)):
+                    if _p1 is not None and not (
+                        isinstance(_p1, float) and np.isnan(_p1)
+                    ):
                         p_value = float(_p1)
                     else:
                         p_value = 1.0
@@ -710,7 +828,9 @@ def main() -> int:
                 n_dates = int(row.get("n_dates", 0) or 0)
                 n_dates_ic = int(row.get("n_dates_ic", 0) or 0)
                 limited_coverage = coverage < 0.5
-                data_gap_pct = round(1.0 - (n_dates_ic / n_dates), 3) if n_dates > 0 else 1.0
+                data_gap_pct = (
+                    round(1.0 - (n_dates_ic / n_dates), 3) if n_dates > 0 else 1.0
+                )
 
                 gate_pass = (
                     abs(float(mean_ic or 0)) >= 0.02
@@ -735,13 +855,23 @@ def main() -> int:
                     rec["error"] = error_msg
                 gate_rows.append(rec)
             except Exception as e:
-                gate_rows.append({"factor": name, "gate_pass": False, "fdr_alpha": fdr_alpha, "error": str(e)[:80]})
-
+                gate_rows.append(
+                    {
+                        "factor": name,
+                        "gate_pass": False,
+                        "fdr_alpha": fdr_alpha,
+                        "error": str(e)[:80],
+                    }
+                )
 
         gate_df = pd.DataFrame(gate_rows)
         gate_df.to_csv(out_dir / "gate_results.csv", index=False)
-        n_pass = int(gate_df["gate_pass"].sum()) if "gate_pass" in gate_df.columns else 0
-        logger.info(f"P2 done: {n_pass}/{len(gate_df)} passed gate, {time.time()-t_p2:.0f}s")
+        n_pass = (
+            int(gate_df["gate_pass"].sum()) if "gate_pass" in gate_df.columns else 0
+        )
+        logger.info(
+            f"P2 done: {n_pass}/{len(gate_df)} passed gate, {time.time() - t_p2:.0f}s"
+        )
 
         # ── P3+P4: Champions registry (v5: 加相关性去重) ──
         if "gate_pass" in gate_df.columns:
@@ -751,19 +881,21 @@ def main() -> int:
         # Bug 19: 相关性去重 — |corr| > DEDUP_CORR 的因子，只保留 |IR| 最高的那个
         champions_raw: list[dict] = []
         for _, row in passing.iterrows():
-            champions_raw.append({
-                "name": row["factor"],
-                "ic_mean": float(row.get("ic_mean", 0) or 0),
-                "ic_ir": float(row.get("ic_ir", 0) or 0),
-                "t_stat": float(row.get("t_stat", 0) or 0),
-                "p_value": float(row.get("p_value", 0) or 0),
-                "coverage_stock": float(row.get("coverage_stock", 0) or 0),
-                "limited_coverage": bool(row.get("limited_coverage", False)),
-                "data_gap_pct": float(row.get("data_gap_pct", 0) or 0),
-                "promoted_at": pd.Timestamp.now().isoformat(),
-                "period": f"{START}~{END}",
-                "batch": out_dir.name,
-            })
+            champions_raw.append(
+                {
+                    "name": row["factor"],
+                    "ic_mean": float(row.get("ic_mean", 0) or 0),
+                    "ic_ir": float(row.get("ic_ir", 0) or 0),
+                    "t_stat": float(row.get("t_stat", 0) or 0),
+                    "p_value": float(row.get("p_value", 0) or 0),
+                    "coverage_stock": float(row.get("coverage_stock", 0) or 0),
+                    "limited_coverage": bool(row.get("limited_coverage", False)),
+                    "data_gap_pct": float(row.get("data_gap_pct", 0) or 0),
+                    "promoted_at": pd.Timestamp.now().isoformat(),
+                    "period": f"{START}~{END}",
+                    "batch": out_dir.name,
+                }
+            )
 
         if DEDUP_CORR > 0 and len(champions_raw) >= 2:
             # Bug B4: 两档阈值
@@ -794,10 +926,12 @@ def main() -> int:
                     fa = f.loc[common_d, common_s]
                     fb = kept_f.loc[common_d, common_s]
                     # 取 both 非空的共同行做扁平 corr
-                    stacked = pd.DataFrame({
-                        "a": fa.stack(),
-                        "b": fb.stack(),
-                    })
+                    stacked = pd.DataFrame(
+                        {
+                            "a": fa.stack(),
+                            "b": fb.stack(),
+                        }
+                    )
                     stacked = stacked.dropna()
                     if len(stacked) < 500:
                         continue
@@ -830,8 +964,10 @@ def main() -> int:
             n_dropped = len(dropped)
             n_row = max(n_kept, n_dropped)
             pd.DataFrame(
-                {"kept": [c["name"] for c in champions] + [""] * (n_row - n_kept),
-                 "dropped": dropped + [""] * (n_row - n_dropped)}
+                {
+                    "kept": [c["name"] for c in champions] + [""] * (n_row - n_kept),
+                    "dropped": dropped + [""] * (n_row - n_dropped),
+                }
             ).to_csv(out_dir / "champions_dedup.csv", index=False)
             # Bug B4: high-corr pairs 单独输出，供后续 grill
             if high_corr_pairs:
@@ -892,8 +1028,8 @@ def main() -> int:
             f"**Valid IC results (after min-dates={MIN_DATES} & min-coverage={MIN_COVERAGE})**: {n_p1}\n",
             f"**Reference universe**: {n_market_stocks} symbols\n",
             f"**Workers**: {N_WORKERS}, chunk size: {CHUNK_SIZE}\n",
-            f"**Time**: P1 {time.time()-t_p1:.0f}s, P2 {time.time()-t_p2:.0f}s, "
-            f"total {time.time()-started_at:.0f}s\n",
+            f"**Time**: P1 {time.time() - t_p1:.0f}s, P2 {time.time() - t_p2:.0f}s, "
+            f"total {time.time() - started_at:.0f}s\n",
             f"**Chunk errors**: {len(chunk_errors)}\n",
             f"**Dedup corr threshold**: {DEDUP_CORR}\n",
             f"**FDR alpha**: {fdr_alpha:.3e} (BH-FDR, n_tests={n_p1})\n",
@@ -904,7 +1040,7 @@ def main() -> int:
         ]
         for i, row in results_top.head(30).iterrows():
             md.append(
-                f"| {i+1} | {row['factor']} | {row['ic_mean']:.4f} | "
+                f"| {i + 1} | {row['factor']} | {row['ic_mean']:.4f} | "
                 f"{row['ic_ir']:.3f} | {int(row.get('n_dates', 0))} | "
                 f"{int(row.get('n_stocks', 0))} | "
                 f"{float(row.get('coverage_proxy', 0)):.2f} | "
@@ -913,7 +1049,9 @@ def main() -> int:
 
         md.append(f"\n## Gate Results ({n_pass}/{len(gate_df)} passed)\n\n")
         if not gate_df.empty:
-            md.append("| Factor | IC | IR | t_stat | p_value | FDR alpha | Coverage | Data Gap | Limited? | Pass? |\n|--------|-----|-----|-----|----------|-----------|----------|----------|----------|-------|\n")
+            md.append(
+                "| Factor | IC | IR | t_stat | p_value | FDR alpha | Coverage | Data Gap | Limited? | Pass? |\n|--------|-----|-----|-----|----------|-----------|----------|----------|----------|-------|\n"
+            )
             for _, row in gate_df.iterrows():
                 md.append(
                     f"| {row['factor']} | "
@@ -937,14 +1075,14 @@ def main() -> int:
         low_cov_factors = []
         data_gap_factors = []
         for c in champions:
-            cov = c.get('coverage_stock', 0) or 0
-            dg = c.get('data_gap_pct', 0) or 0
-            warn = ' ⚠️' if cov < 0.5 else ''
-            dg_warn = ' 📉' if dg > 0.15 else ''
+            cov = c.get("coverage_stock", 0) or 0
+            dg = c.get("data_gap_pct", 0) or 0
+            warn = " ⚠️" if cov < 0.5 else ""
+            dg_warn = " 📉" if dg > 0.15 else ""
             if cov < 0.5:
-                low_cov_factors.append(c['name'])
+                low_cov_factors.append(c["name"])
             if dg > 0.15:
-                data_gap_factors.append((c['name'], dg))
+                data_gap_factors.append((c["name"], dg))
             md.append(
                 f"- {c['name']}: IC={c['ic_mean']:.4f}, "
                 f"IR={c['ic_ir']:.3f}, cov={cov:.2f}, "
@@ -954,36 +1092,56 @@ def main() -> int:
             md.append(
                 "\n**Coverage note**: factors with coverage < 0.5 only have data "
                 "for a subset of stocks, which may carry selection bias: "
-                + ", ".join(low_cov_factors) + "\n"
+                + ", ".join(low_cov_factors)
+                + "\n"
             )
         if data_gap_factors:
             md.append(
                 "\n**Data gap note**: factors with >15% zero-stock dates "
                 "(source data unavailable or computation failed) may have "
                 "unreliable IC estimates: "
-                + ", ".join(f"{n} ({g:.0%})" for n, g in data_gap_factors) + "\n"
+                + ", ".join(f"{n} ({g:.0%})" for n, g in data_gap_factors)
+                + "\n"
             )
 
         # Fix 1: P1 vs Gate IC comparison diagnostic
         if not gate_df.empty:
             p1_vs_gate = results_top.merge(
-                gate_df[["factor", "ic_ir", "t_stat", "p_value", "fdr_alpha", "gate_pass"]],
-                on="factor", how="inner", suffixes=("_p1", "_gate")
+                gate_df[
+                    ["factor", "ic_ir", "t_stat", "p_value", "fdr_alpha", "gate_pass"]
+                ],
+                on="factor",
+                how="inner",
+                suffixes=("_p1", "_gate"),
             )
             if "ic_ir_p1" in p1_vs_gate.columns and "ic_ir_gate" in p1_vs_gate.columns:
-                p1_vs_gate["delta_ir"] = p1_vs_gate["ic_ir_gate"] - p1_vs_gate["ic_ir_p1"]
-                unstable = p1_vs_gate[p1_vs_gate["delta_ir"].abs() > 0.3].sort_values("delta_ir", key=abs, ascending=False)
+                p1_vs_gate["delta_ir"] = (
+                    p1_vs_gate["ic_ir_gate"] - p1_vs_gate["ic_ir_p1"]
+                )
+                unstable = p1_vs_gate[p1_vs_gate["delta_ir"].abs() > 0.3].sort_values(
+                    "delta_ir", key=abs, ascending=False
+                )
                 md.append("\n## P1 vs Gate IC Comparison\n\n")
                 if len(unstable):
-                    md.append(f"**{len(unstable)} factors with large IC-IR change (|ΔIR| > 0.3):**\n\n")
-                    md.append("| Factor | P1 IR | Gate IR | ΔIR | Gate |\n|--------|-------|---------|------|-------|\n")
+                    md.append(
+                        f"**{len(unstable)} factors with large IC-IR change (|ΔIR| > 0.3):**\n\n"
+                    )
+                    md.append(
+                        "| Factor | P1 IR | Gate IR | ΔIR | Gate |\n|--------|-------|---------|------|-------|\n"
+                    )
                     for _, r in unstable.iterrows():
-                        md.append(f"| {r['factor']} | {r['ic_ir_p1']:.3f} | {r['ic_ir_gate']:.3f} | {r['delta_ir']:+.3f} | {'✓' if r.get('gate_pass') else '✗'} |\n")
+                        md.append(
+                            f"| {r['factor']} | {r['ic_ir_p1']:.3f} | {r['ic_ir_gate']:.3f} | {r['delta_ir']:+.3f} | {'✓' if r.get('gate_pass') else '✗'} |\n"
+                        )
                 else:
-                    md.append("No factors show significant IC-IR change between P1 and Gate.\n")
+                    md.append(
+                        "No factors show significant IC-IR change between P1 and Gate.\n"
+                    )
 
         # v3 comparison block
-        v3_report = Path("data_cache/temp/evaluation/full_scan_20260708/gate_results.csv")
+        v3_report = Path(
+            "data_cache/temp/evaluation/full_scan_20260708/gate_results.csv"
+        )
         if v3_report.exists():
             try:
                 v3 = pd.read_csv(v3_report)
@@ -1011,47 +1169,58 @@ def main() -> int:
 
         # 在 P5/P6 之前先 set 一份 result，避免子进程异常或被信号杀掉时 result.json 仍是 P1 状态
         # P5/P6 完成后会再次 set 覆盖；如果 P5/P6 异常或主进程被杀，至少保留了 P2/P3 的成果
-        ctx.set_result({
-            "stage": "p3_done",
-            "n_factors_target": n_target,
-            "n_factors_valid_all": n_p1_all,
-            "n_factors_valid_filtered": n_p1,
-            "n_gate_pass": n_pass,
-            "n_champions": len(champions),
-            "trend_computed": False,
-            "html_computed": False,
-            "min_files": args.min_files,
-            "min_dates": args.min_dates,
-            "min_coverage": args.min_coverage,
-            "dedup_corr": args.dedup_corr,
-            "n_market_stocks": n_market_stocks,
-            "start": START,
-            "end": END,
-            "n_workers": args.workers,
-            "n_chunk_errors": len(chunk_errors),
-            "outputs": sorted(p.name for p in out_dir.iterdir() if p.is_file()),
-        })
+        ctx.set_result(
+            {
+                "stage": "p3_done",
+                "n_factors_target": n_target,
+                "n_factors_valid_all": n_p1_all,
+                "n_factors_valid_filtered": n_p1,
+                "n_gate_pass": n_pass,
+                "n_champions": len(champions),
+                "trend_computed": False,
+                "html_computed": False,
+                "min_files": args.min_files,
+                "min_dates": args.min_dates,
+                "min_coverage": args.min_coverage,
+                "dedup_corr": args.dedup_corr,
+                "n_market_stocks": n_market_stocks,
+                "start": START,
+                "end": END,
+                "n_workers": args.workers,
+                "n_chunk_errors": len(chunk_errors),
+                "outputs": sorted(p.name for p in out_dir.iterdir() if p.is_file()),
+            }
+        )
         if not args.skip_trend:
             try:
-                import subprocess as _sp  # noqa: PLC0415
+                import subprocess as _sp
+
                 trend_script = repo_root / "scripts" / "debug" / "_trend_half_split.py"
                 if trend_script.exists():
                     t_p5 = time.time()
-                    logger.info(f"P5: trend_half_split for top-{args.trend_top_n} factors")
+                    logger.info(
+                        f"P5: trend_half_split for top-{args.trend_top_n} factors"
+                    )
                     cmd = [
-                        sys.executable, str(trend_script),
-                        "--eval-dir", str(out_dir.resolve()),
-                        "--top-n", str(args.trend_top_n),
-                        "--start", START, "--end", END,
+                        sys.executable,
+                        str(trend_script),
+                        "--eval-dir",
+                        str(out_dir.resolve()),
+                        "--top-n",
+                        str(args.trend_top_n),
+                        "--start",
+                        START,
+                        "--end",
+                        END,
                     ]
                     # 不 capture: 子进程进度透传到主 log
                     proc = _sp.run(cmd, cwd=str(repo_root))  # noqa: S603
                     if proc.returncode == 0:
-                        logger.info(f"P5 done: trend_half_split.csv, {time.time()-t_p5:.0f}s")
-                    else:
-                        logger.warning(
-                            f"P5 FAIL (rc={proc.returncode})"
+                        logger.info(
+                            f"P5 done: trend_half_split.csv, {time.time() - t_p5:.0f}s"
                         )
+                    else:
+                        logger.warning(f"P5 FAIL (rc={proc.returncode})")
                 else:
                     logger.warning(f"P5 SKIP: {trend_script} not found")
             except Exception as e:
@@ -1061,28 +1230,34 @@ def main() -> int:
         # 输出单个 HTML，包含 Factor / Category / IC / trend / Gate / Champion
         if not args.skip_render:
             try:
-                import subprocess as _sp  # noqa: PLC0415
-                render_script = repo_root / "scripts" / "debug" / "_full_eval_render_html.py"
+                import subprocess as _sp
+
+                render_script = (
+                    repo_root / "scripts" / "debug" / "_full_eval_render_html.py"
+                )
                 if render_script.exists():
                     t_p6 = time.time()
                     period_str = f"{START} ~ {END}"
                     logger.info(f"P6: render full_eval.html (period={period_str})")
                     cmd = [
-                        sys.executable, str(render_script),
-                        "--eval-dir", str(out_dir.resolve()),
-                        "--period", period_str,
+                        sys.executable,
+                        str(render_script),
+                        "--eval-dir",
+                        str(out_dir.resolve()),
+                        "--period",
+                        period_str,
                     ]
                     proc = _sp.run(cmd, cwd=str(repo_root))  # noqa: S603
                     if proc.returncode == 0:
                         html_path = out_dir / "full_eval.html"
-                        size_kb = html_path.stat().st_size / 1024 if html_path.exists() else 0
+                        size_kb = (
+                            html_path.stat().st_size / 1024 if html_path.exists() else 0
+                        )
                         logger.info(
-                            f"P6 done: full_eval.html ({size_kb:.0f} KB), {time.time()-t_p6:.0f}s"
+                            f"P6 done: full_eval.html ({size_kb:.0f} KB), {time.time() - t_p6:.0f}s"
                         )
                     else:
-                        logger.warning(
-                            f"P6 FAIL (rc={proc.returncode})"
-                        )
+                        logger.warning(f"P6 FAIL (rc={proc.returncode})")
                 else:
                     logger.warning(f"P6 SKIP: {render_script} not found")
             except Exception as e:
@@ -1097,31 +1272,35 @@ def main() -> int:
         for p in (gate_path, champions_path, trend_path, html_path):
             if p.exists():
                 outputs.append(p.name)
-        ctx.set_result({
-            "stage": "all_done",
-            "n_factors_target": n_target,
-            "n_factors_valid_all": n_p1_all,
-            "n_factors_valid_filtered": n_p1,
-            "n_gate_pass": n_pass,
-            "n_champions": len(champions),
-            "trend_computed": trend_path.exists(),
-            "html_computed": html_path.exists(),
-            "min_files": args.min_files,
-            "min_dates": args.min_dates,
-            "min_coverage": args.min_coverage,
-            "dedup_corr": args.dedup_corr,
-            "n_market_stocks": n_market_stocks,
-            "start": START,
-            "end": END,
-            "n_workers": args.workers,
-            "n_chunk_errors": len(chunk_errors),
-            "outputs": outputs,
-        })
+        ctx.set_result(
+            {
+                "stage": "all_done",
+                "n_factors_target": n_target,
+                "n_factors_valid_all": n_p1_all,
+                "n_factors_valid_filtered": n_p1,
+                "n_gate_pass": n_pass,
+                "n_champions": len(champions),
+                "trend_computed": trend_path.exists(),
+                "html_computed": html_path.exists(),
+                "min_files": args.min_files,
+                "min_dates": args.min_dates,
+                "min_coverage": args.min_coverage,
+                "dedup_corr": args.dedup_corr,
+                "n_market_stocks": n_market_stocks,
+                "start": START,
+                "end": END,
+                "n_workers": args.workers,
+                "n_chunk_errors": len(chunk_errors),
+                "outputs": outputs,
+            }
+        )
         ctx.set_exit_code(0)
         logger.info("=== DONE v5 ===")
         logger.info(f"  out_dir = {out_dir}")
-        logger.info(f"  P1 valid: {n_p1}, P2 pass: {n_pass}, champions: {len(champions)}")
-        logger.info(f"  Total {time.time()-started_at:.0f}s")
+        logger.info(
+            f"  P1 valid: {n_p1}, P2 pass: {n_pass}, champions: {len(champions)}"
+        )
+        logger.info(f"  Total {time.time() - started_at:.0f}s")
         return 0
 
 
@@ -1132,7 +1311,8 @@ if __name__ == "__main__":
         logger = logging.getLogger(__name__)
         logger.error(
             "OOM (Bug E): Out of memory — try --workers 2 or reduce date range. "
-            "Error: %s", e
+            "Error: %s",
+            e,
         )
         sys.exit(2)
     except KeyboardInterrupt:

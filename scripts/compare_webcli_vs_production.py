@@ -37,7 +37,7 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Constants ───────────────────────────────────────────────────────────
 PERIOD = ("2024-01-01", "2026-06-30")
-BT_CONFIG = dict(top_k=30, rebalance="20d", cost_bp=0.8, min_stocks=200)
+BT_CONFIG = {"top_k": 30, "rebalance": "20d", "cost_bp": 0.8, "min_stocks": 200}
 
 # ── JQ Abstract Factor → Real Data Mapping ──────────────────────────────
 # 'computed': compute from OHLCV panels
@@ -230,9 +230,7 @@ def compute_all_factors(
 # ── Strategy Runner ─────────────────────────────────────────────────────
 
 
-def is_jq_strategy_mappable(
-    meta: Any, factor_pool: dict[str, pd.DataFrame]
-) -> bool:
+def is_jq_strategy_mappable(meta: Any, factor_pool: dict[str, pd.DataFrame]) -> bool:
     """Check if all factors for a JQ strategy are available."""
     for abstract in meta.factors_needed:
         mapped = JQ_FACTOR_MAP.get(abstract)
@@ -419,12 +417,14 @@ def print_comparison_table(results: list[dict]) -> str:
         lines.append(f"\n### {group} group ({len(gdf)} strategies)")
         lines.append(
             f"Avg Sharpe: {gdf['sharpe'].mean():.4f}, "
-            f"Avg AnnReturn: {gdf['ann_return'].mean()*100:.2f}%, "
-            f"Avg MaxDD: {gdf['max_dd'].mean()*100:.2f}%"
+            f"Avg AnnReturn: {gdf['ann_return'].mean() * 100:.2f}%, "
+            f"Avg MaxDD: {gdf['max_dd'].mean() * 100:.2f}%"
         )
         best = gdf.loc[gdf["sharpe"].idxmax()]
-        lines.append(f"Best: **{best['display']}** (Sharpe {best['sharpe']:.4f}, "
-                      f"Ann {best['ann_return']*100:.2f}%, DD {best['max_dd']*100:.2f}%)")
+        lines.append(
+            f"Best: **{best['display']}** (Sharpe {best['sharpe']:.4f}, "
+            f"Ann {best['ann_return'] * 100:.2f}%, DD {best['max_dd'] * 100:.2f}%)"
+        )
 
     # Top 10
     lines.append("\n## Top 10 by Sharpe")
@@ -432,7 +432,7 @@ def print_comparison_table(results: list[dict]) -> str:
         r = df.iloc[i]
         lines.append(
             f"{i + 1}. **{r['display']}** — Sharpe {r['sharpe']:.4f}, "
-            f"Ann {r['ann_return']*100:.2f}%, DD {r['max_dd']*100:.2f}%"
+            f"Ann {r['ann_return'] * 100:.2f}%, DD {r['max_dd'] * 100:.2f}%"
         )
 
     lines.append("")
@@ -453,7 +453,7 @@ def main():
     factor_pool = compute_all_factors(
         close, volume, amount, cache_factors, pe_wide, pb_wide, mc_wide
     )
-    logger.info(f"Factor pool: {len(factor_pool)} factors ({time.time()-t0:.1f}s)")
+    logger.info(f"Factor pool: {len(factor_pool)} factors ({time.time() - t0:.1f}s)")
 
     # ── Run production strategies ──
     results: list[dict] = []
@@ -464,16 +464,14 @@ def main():
         "combined": COMBINED_STRATEGIES,
     }
 
-    for group_name, strategies in prod_groups.items():
+    for _group_name, strategies in prod_groups.items():
         for sname, meta in strategies.items():
-            r = run_production_strategy(
-                sname, meta, factor_pool, close, BT_CONFIG
-            )
+            r = run_production_strategy(sname, meta, factor_pool, close, BT_CONFIG)
             if r:
                 results.append(r)
                 logger.info(
-                    f"  Prod {sname}: Ann={r['ann_return']*100:.2f}%, "
-                    f"Sharpe={r['sharpe']:.4f}, DD={r['max_dd']*100:.2f}%"
+                    f"  Prod {sname}: Ann={r['ann_return'] * 100:.2f}%, "
+                    f"Sharpe={r['sharpe']:.4f}, DD={r['max_dd'] * 100:.2f}%"
                 )
 
     # ── Run JQ strategies ──
@@ -499,12 +497,12 @@ def main():
         if r:
             results.append(r)
             logger.info(
-                f"  JQ {sname}: Ann={r['ann_return']*100:.2f}%, "
-                f"Sharpe={r['sharpe']:.4f}, DD={r['max_dd']*100:.2f}%"
+                f"  JQ {sname}: Ann={r['ann_return'] * 100:.2f}%, "
+                f"Sharpe={r['sharpe']:.4f}, DD={r['max_dd'] * 100:.2f}%"
             )
 
     # ── Output ──
-    logger.info(f"Total results: {len(results)} ({time.time()-t0:.1f}s)")
+    logger.info(f"Total results: {len(results)} ({time.time() - t0:.1f}s)")
 
     report = print_comparison_table(results)
 

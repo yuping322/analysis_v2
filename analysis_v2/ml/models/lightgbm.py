@@ -20,8 +20,9 @@ def build_lgbm_regressor(
     try:
         import lightgbm as lgb
     except ImportError as e:
+        msg = "lightgbm is required — install via `uv sync --extra ml`"
         raise ImportError(
-            "lightgbm is required — install via `uv sync --extra ml`"
+            msg
         ) from e
     return lgb.LGBMRegressor(
         n_estimators=n_estimators,
@@ -57,8 +58,9 @@ def build_lgbm_classifier(
     try:
         import lightgbm as lgb
     except ImportError as e:
+        msg = "lightgbm is required — install via `uv sync --extra ml`"
         raise ImportError(
-            "lightgbm is required — install via `uv sync --extra ml`"
+            msg
         ) from e
     return lgb.LGBMClassifier(
         n_estimators=n_estimators,

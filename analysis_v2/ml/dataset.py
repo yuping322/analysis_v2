@@ -56,7 +56,8 @@ class MLDatasetBuilder:
             common_dates = common_dates.intersection(pd.DatetimeIndex(panel.index))
         common_dates = common_dates[common_dates <= pd.Timestamp(spec.end)]
         if common_dates.empty:
-            raise MLDataUnavailableError("no common feature/price dates")
+            msg = "no common feature/price dates"
+            raise MLDataUnavailableError(msg)
 
         symbols = close.columns
         for panel in features.values():
@@ -102,7 +103,8 @@ class MLDatasetBuilder:
             frames.append(frame.reset_index(drop=True))
 
         if not frames:
-            raise MLDataUnavailableError("no rows with valid forward labels")
+            msg = "no rows with valid forward labels"
+            raise MLDataUnavailableError(msg)
         result = pd.concat(frames, ignore_index=True)
         result = result[result["label"].notna() & result["raw_label"].notna()].copy()
         result["feature_date"] = pd.to_datetime(result["feature_date"])
@@ -110,7 +112,8 @@ class MLDatasetBuilder:
         result["label_end"] = pd.to_datetime(result["label_end"])
         result = self._apply_coverage_filter(result, spec)
         if result.empty:
-            raise MLDataUnavailableError("all rows removed by coverage filter")
+            msg = "all rows removed by coverage filter"
+            raise MLDataUnavailableError(msg)
         return result.sort_values(["feature_date", "symbol"]).reset_index(drop=True)
 
     @staticmethod

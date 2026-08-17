@@ -64,8 +64,7 @@ class Component(Protocol):
 
     meta: ComponentMeta
 
-    def __call__(self, ctx: Any) -> pd.DataFrame:
-        ...
+    def __call__(self, ctx: Any) -> pd.DataFrame: ...
 
 
 # ---------------------------------------------------------------------------
@@ -116,7 +115,7 @@ def _validate_meta(cls: type, meta: ComponentMeta) -> None:
 # ---------------------------------------------------------------------------
 
 
-def component(  # noqa: PLR0913 — config builders naturally have many params
+def component(
     name: str,
     category: str = "primitive",
     lifecycle: str | Lifecycle = Lifecycle.CORE,

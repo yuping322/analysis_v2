@@ -22,7 +22,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 log = logging.getLogger("industry_dispersion")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,15 +50,19 @@ def load_industry_prices() -> pd.DataFrame:
     return data
 
 
-def compute_dispersion_z(prices: pd.DataFrame, lookback: int = 20, z_window: int = 252) -> pd.DataFrame:
+def compute_dispersion_z(
+    prices: pd.DataFrame, lookback: int = 20, z_window: int = 252
+) -> pd.DataFrame:
     pivot = prices.pivot_table(
         index="date", columns="industry_name", values="close", aggfunc="first"
     ).sort_index()
     rets = pivot.pct_change(lookback)
     spread = rets.apply(
-        lambda r: (r.nlargest(3).mean() - r.nsmallest(3).mean())
-        if r.notna().sum() >= 6
-        else np.nan,
+        lambda r: (
+            (r.nlargest(3).mean() - r.nsmallest(3).mean())
+            if r.notna().sum() >= 6
+            else np.nan
+        ),
         axis=1,
     )
     spread.name = "industry_topbot_bp"
@@ -64,19 +70,25 @@ def compute_dispersion_z(prices: pd.DataFrame, lookback: int = 20, z_window: int
     z.name = "industry_dispersion_z"
     n = pivot.notna().sum(axis=1)
     n.name = "industry_n_available"
-    result = pd.concat([z, spread * 10000, n], axis=1).dropna(subset=["industry_dispersion_z"])
+    result = pd.concat([z, spread * 10000, n], axis=1).dropna(
+        subset=["industry_dispersion_z"]
+    )
     return result.reset_index()
 
 
 def main():
     log.info("Loading industry daily prices ...")
     prices = load_industry_prices()
-    log.info(f"  loaded {len(prices)} rows, {prices['date'].nunique()} days, "
-             f"{prices['industry_name'].nunique()} industries")
+    log.info(
+        f"  loaded {len(prices)} rows, {prices['date'].nunique()} days, "
+        f"{prices['industry_name'].nunique()} industries"
+    )
 
     result = compute_dispersion_z(prices)
-    log.info(f"  output: {len(result)} days, "
-             f"range {result['date'].min().date()} → {result['date'].max().date()}")
+    log.info(
+        f"  output: {len(result)} days, "
+        f"range {result['date'].min().date()} → {result['date'].max().date()}"
+    )
 
     out_path = OUT_DIR / "industry_dispersion.parquet"
     result.to_parquet(out_path, index=False)
@@ -84,8 +96,10 @@ def main():
 
     # Quick stats summary
     z = result["industry_dispersion_z"]
-    log.info(f"  z-score: min={z.min():.2f}, max={z.max():.2f}, "
-             f"mean={z.mean():.2f}, std={z.std():.2f}")
+    log.info(
+        f"  z-score: min={z.min():.2f}, max={z.max():.2f}, "
+        f"mean={z.mean():.2f}, std={z.std():.2f}"
+    )
     for threshold in [1.0, 1.5]:
         pct_above = (z > threshold).mean() * 100
         log.info(f"  z > {threshold}: {pct_above:.1f}% of days")

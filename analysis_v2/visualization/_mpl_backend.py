@@ -78,7 +78,7 @@ def plot_ic_decay(
     )
     ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
 
-    for bar, val in zip(bars, values):
+    for bar, val in zip(bars, values, strict=False):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + (0.002 if val >= 0 else -0.008),
@@ -122,7 +122,7 @@ def plot_group_returns(
         linewidth=0.5,
     )
 
-    for bar, val in zip(bars, group_returns):
+    for bar, val in zip(bars, group_returns, strict=False):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + (0.001 if val >= 0 else -0.005),
@@ -139,7 +139,7 @@ def plot_group_returns(
         xycoords="axes fraction",
         ha="center",
         fontsize=10,
-        bbox=dict(boxstyle="round,pad=0.3", facecolor="lightyellow", alpha=0.8),
+        bbox={"boxstyle": "round,pad=0.3", "facecolor": "lightyellow", "alpha": 0.8},
     )
 
     ax.set_title(title, fontsize=12)
@@ -201,7 +201,7 @@ def plot_factor_radar(
     values += values[:1]
     angles += angles[:1]
 
-    fig, ax = plt.subplots(figsize=figsize, subplot_kw=dict(polar=True))
+    fig, ax = plt.subplots(figsize=figsize, subplot_kw={"polar": True})
     ax.fill(angles, values, alpha=0.25, color="#3498db")
     ax.plot(angles, values, color="#3498db", linewidth=2)
     ax.set_xticks(angles[:-1])
@@ -370,7 +370,7 @@ def plot_equity_curves_multi(
     fig, ax = plt.subplots(figsize=figsize)
     colors = plt.cm.tab10(np.linspace(0, 1, len(equity_dict)))
 
-    for (label, equity), color in zip(equity_dict.items(), colors):
+    for (label, equity), color in zip(equity_dict.items(), colors, strict=False):
         equity_arr = np.asarray(equity, dtype=float)
         normalised = equity_arr / equity_arr[0]
         dates = dates_dict.get(label, [])
@@ -396,7 +396,7 @@ def plot_cumulative_returns_comparison(
     fig, ax = plt.subplots(figsize=figsize)
     colors = plt.cm.tab10(np.linspace(0, 1, len(equity_dict)))
 
-    for (label, equity), color in zip(equity_dict.items(), colors):
+    for (label, equity), color in zip(equity_dict.items(), colors, strict=False):
         equity_arr = np.asarray(equity, dtype=float)
         cumret = (equity_arr / equity_arr[0] - 1) * 100
         dates = dates_dict.get(label, [])
@@ -422,7 +422,7 @@ def plot_holdings_count(
     fig, ax = plt.subplots(figsize=figsize)
     colors = plt.cm.tab10(np.linspace(0, 1, len(holdings_dict)))
 
-    for (label, holdings), color in zip(holdings_dict.items(), colors):
+    for (label, holdings), color in zip(holdings_dict.items(), colors, strict=False):
         dates = dates_dict.get(label, [])
         if len(holdings) > 0:
             ax.plot(dates, holdings, label=label, color=color, linewidth=1.2, alpha=0.7)
@@ -445,7 +445,7 @@ def plot_monthly_distribution(
     fig, ax = plt.subplots(figsize=figsize)
     colors = plt.cm.tab10(np.linspace(0, 1, len(daily_rets_dict)))
 
-    for (label, daily_rets), color in zip(daily_rets_dict.items(), colors):
+    for (label, daily_rets), color in zip(daily_rets_dict.items(), colors, strict=False):
         monthly = daily_rets.resample("ME").apply(lambda x: (1 + x).prod() - 1) * 100
         ax.hist(
             monthly.values,
@@ -509,7 +509,7 @@ def plot_metrics_comparison_bar(
         ax.set_xticklabels(labels, rotation=35, ha="right", fontsize=tick_font)
         ax.grid(True, alpha=0.3, axis="y")
 
-        for bar, val in zip(bars, values):
+        for bar, val in zip(bars, values, strict=False):
             ax.text(
                 bar.get_x() + bar.get_width() / 2.0,
                 bar.get_height(),

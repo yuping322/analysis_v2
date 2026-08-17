@@ -301,7 +301,11 @@ def run_spot_check(
         print("\n▸ 财务抽测 ...")
         syms = get_random_symbols(n, seed=44)
         if syms:
-            fin_sources = [s for s in source_list if s in registry.get_qa_sources("finance_indicators")]
+            fin_sources = [
+                s
+                for s in source_list
+                if s in registry.get_qa_sources("finance_indicators")
+            ]
             if fin_sources:
                 sec = spot_check_finance(syms, fin_sources)
                 sections.append(sec)

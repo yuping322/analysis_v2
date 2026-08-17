@@ -504,6 +504,7 @@ _MISC_INFO: dict[str, tuple[str, str, str, str]] = {
 
 # ── raw_* 派生 ────────────────────────────────────────────────────────
 
+
 def _build_raw_meta_rows() -> list[dict[str, str]]:
     """从 schemas.build_flatten_config() 派生所有 raw_* 因子元数据。"""
     # 延迟 import：避免 factors/__init__.py 加载本模块时与 schemas 形成循环
@@ -549,9 +550,7 @@ def _build_raw_meta_rows() -> list[dict[str, str]]:
                     name = f"raw_{scope}_{field}_lag{lag}"
                     if lag == 0:
                         intro = f"{field_zh}（当日值）"
-                        lag_clause = (
-                            "构造方法：取 raw_<scope>_<field> 序列在 t-0 日的值（无滞后）"
-                        )
+                        lag_clause = "构造方法：取 raw_<scope>_<field> 序列在 t-0 日的值（无滞后）"
                     else:
                         intro = f"{field_zh}（滞后 {lag} 日）"
                         lag_clause = (
@@ -567,12 +566,14 @@ def _build_raw_meta_rows() -> list[dict[str, str]]:
                         f"缺失处理：早于该股上市后 {lag} 个交易日为 NaN；停牌日填充为 NaN\n"
                         f"使用场景：滞后相关分析、低频信号构建、特征工程基础信号"
                     )
-                    rows.append({
-                        "factor": name,
-                        "category": info["category"],
-                        "factor_intro": intro,
-                        "factor_detail": detail,
-                    })
+                    rows.append(
+                        {
+                            "factor": name,
+                            "category": info["category"],
+                            "factor_intro": intro,
+                            "factor_detail": detail,
+                        }
+                    )
         else:
             # 单期产出：raw_<scope>_<field>（无 _lag 后缀）
             for field in fields:
@@ -588,20 +589,23 @@ def _build_raw_meta_rows() -> list[dict[str, str]]:
                     f"缺失处理：当期无新数据则填充为最近一期（avoid lookahead：以公告日为时点）\n"
                     f"使用场景：基本面/事件因子合成基础"
                 )
-                rows.append({
-                    "factor": name,
-                    "category": info["category"],
-                    "factor_intro": intro,
-                    "factor_detail": detail,
-                })
+                rows.append(
+                    {
+                        "factor": name,
+                        "category": info["category"],
+                        "factor_intro": intro,
+                        "factor_detail": detail,
+                    }
+                )
     return rows
 
 
 # ── talib_* 派生 ─────────────────────────────────────────────────────
 
+
 def _parse_talib_name(name: str) -> tuple[str, str]:
     """talib_MACD_dea -> ('MACD', 'dea');  talib_BBANDS_20_lower -> ('BBANDS', '20_lower')"""
-    rest = name[len("talib_"):]
+    rest = name[len("talib_") :]
     parts = rest.split("_", 1)
     func = parts[0]
     tail = parts[1] if len(parts) > 1 else ""
@@ -632,16 +636,19 @@ def _build_talib_meta_rows(
     rows: list[dict[str, str]] = []
     for name in talib_factors:
         intro, detail = _describe_talib(name)
-        rows.append({
-            "factor": name,
-            "category": "technical",
-            "factor_intro": intro,
-            "factor_detail": detail,
-        })
+        rows.append(
+            {
+                "factor": name,
+                "category": "technical",
+                "factor_intro": intro,
+                "factor_detail": detail,
+            }
+        )
     return rows
 
 
 # ── 通用 ────────────────────────────────────────────────────────────
+
 
 class CachedPanelFactor(FactorBase):
     """面板因子（数据已在 Parquet 落地，不需现场计算）。
@@ -713,7 +720,9 @@ class CachedPanelFactor(FactorBase):
         from analysis_v2.core import FactorCache
 
         cache = FactorCache()
-        panel = cache.get(self.name, start=start_date, end=end_date, ohlcv_fallback=False)
+        panel = cache.get(
+            self.name, start=start_date, end=end_date, ohlcv_fallback=False
+        )
         if panel is None or panel.empty:
             return pd.DataFrame()
         # FactorCache.get 返回 date × symbol 全市场面板，按 symbols 筛列
@@ -740,12 +749,14 @@ def _build_meta_rows() -> list[dict[str, str]]:
 
     # 零散因子
     for name, (cat, intro, code, detail) in _MISC_INFO.items():
-        rows.append({
-            "factor": name,
-            "category": cat,
-            "factor_intro": intro,
-            "factor_detail": f"生成代码：{code}\n{detail}",
-        })
+        rows.append(
+            {
+                "factor": name,
+                "category": cat,
+                "factor_intro": intro,
+                "factor_detail": f"生成代码：{code}\n{detail}",
+            }
+        )
 
     return rows
 

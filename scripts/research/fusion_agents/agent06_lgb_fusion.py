@@ -83,7 +83,8 @@ def load_data() -> tuple[dict[str, pd.DataFrame], pd.DataFrame, pd.DataFrame]:
     ohlcv = cache.load_market_panel(DATA_START, OOS_END, columns=["close"])
     close = ohlcv.get("close", pd.DataFrame())
     if close.empty:
-        raise RuntimeError("无 close 行情数据")
+        msg = "无 close 行情数据"
+        raise RuntimeError(msg)
 
     factors["STR(5d)"] = compute_str(close, window=5)
 
@@ -344,9 +345,7 @@ def main():
     factors, daily_ret, fwd_ret_5d = load_data()
     print(f"[数据] {time.time() - t:.1f}s")
 
-    all_dates = sorted(
-        pd.to_datetime(daily_ret.index).intersection(fwd_ret_5d.index)
-    )
+    all_dates = sorted(pd.to_datetime(daily_ret.index).intersection(fwd_ret_5d.index))
 
     # ── Walk-forward: 6mo train + 1mo pred ──
     splits: list[dict] = []
@@ -373,7 +372,9 @@ def main():
             )
         train_start += pd.DateOffset(months=1)
 
-    oos_splits = [s for s in splits if pd.to_datetime(s["pred_s"]) >= pd.to_datetime(OOS_START)]
+    oos_splits = [
+        s for s in splits if pd.to_datetime(s["pred_s"]) >= pd.to_datetime(OOS_START)
+    ]
     print(f"\n[Walk-forward] 全部 {len(splits)} 窗口, OOS 窗口 {len(oos_splits)}")
 
     # 仅保留 OOS 窗口（OOS_START 之后），训练数据向前回溯
@@ -392,9 +393,7 @@ def main():
 
     for wi, w in enumerate(splits):
         t0_w = time.time()
-        X, y, fnames = build_ml_dataset(
-            factors, fwd_ret_5d, w["train"], factor_names
-        )
+        X, y, fnames = build_ml_dataset(factors, fwd_ret_5d, w["train"], factor_names)
         if X.shape[0] < MIN_TRAIN_SAMPLE:
             print(
                 f"  [{wi:2d}] 跳 {w['pred_s']} → {w['pred_e']} "
@@ -472,9 +471,7 @@ def main():
             sp = score_lgb_predict(booster, factors, dt, fnames)
             if sp is not None:
                 pl_rows[dt] = sp
-            si = score_lgb_importance_weighted(
-                factors, dt, fnames, importance_map
-            )
+            si = score_lgb_importance_weighted(factors, dt, fnames, importance_map)
             if si is not None:
                 pi_rows[dt] = si
         if pl_rows:
@@ -497,21 +494,35 @@ def main():
         return
 
     p_lgb = pd.concat(pred_lgb_list).sort_index()
-    p_equal = pd.concat(pred_equal_list).sort_index() if pred_equal_list else pd.DataFrame()
+    p_equal = (
+        pd.concat(pred_equal_list).sort_index() if pred_equal_list else pd.DataFrame()
+    )
     p_imp = pd.concat(pred_imp_list).sort_index() if pred_imp_list else pd.DataFrame()
 
     ls_lgb = compute_ls_returns(p_lgb, daily_ret)
     ls_equal = (
-        compute_ls_returns(p_equal, daily_ret) if not p_equal.empty else pd.Series(dtype=float)
+        compute_ls_returns(p_equal, daily_ret)
+        if not p_equal.empty
+        else pd.Series(dtype=float)
     )
     ls_imp = (
-        compute_ls_returns(p_imp, daily_ret) if not p_imp.empty else pd.Series(dtype=float)
+        compute_ls_returns(p_imp, daily_ret)
+        if not p_imp.empty
+        else pd.Series(dtype=float)
     )
 
     # ── IC (5d fwd rank IC) ──
     ic_lgb = compute_daily_ic(p_lgb, fwd_ret_5d)
-    ic_equal = compute_daily_ic(p_equal, fwd_ret_5d) if not p_equal.empty else pd.Series(dtype=float)
-    ic_imp = compute_daily_ic(p_imp, fwd_ret_5d) if not p_imp.empty else pd.Series(dtype=float)
+    ic_equal = (
+        compute_daily_ic(p_equal, fwd_ret_5d)
+        if not p_equal.empty
+        else pd.Series(dtype=float)
+    )
+    ic_imp = (
+        compute_daily_ic(p_imp, fwd_ret_5d)
+        if not p_imp.empty
+        else pd.Series(dtype=float)
+    )
 
     def ic_summary(ic: pd.Series) -> dict:
         c = ic.dropna()
@@ -547,7 +558,7 @@ def main():
     # ── Report ──
     print()
     print("=" * 70)
-    print(f"OOS 绩效对比 (Long-Short top/bot {TOP_BOT_PCT*100:.0f}%)")
+    print(f"OOS 绩效对比 (Long-Short top/bot {TOP_BOT_PCT * 100:.0f}%)")
     print("=" * 70)
     print(
         f"{'策略':<22} {'AnnRet':>10} {'Sharpe':>8} {'MaxDD':>10} {'IC':>8} {'IR':>6}"
@@ -555,25 +566,25 @@ def main():
     print("-" * 70)
     print(
         f"{'1. 等权 baseline':<22} "
-        f"{stats_equal.get('ann_ret', 0)*100:>9.2f}% "
+        f"{stats_equal.get('ann_ret', 0) * 100:>9.2f}% "
         f"{stats_equal.get('sharpe', 0):>8.3f} "
-        f"{stats_equal.get('max_dd', 0)*100:>9.2f}% "
+        f"{stats_equal.get('max_dd', 0) * 100:>9.2f}% "
         f"{ic_equal_s.get('ic_mean', 0):>8.4f} "
         f"{ic_equal_s.get('ic_ir', 0):>6.3f}"
     )
     print(
         f"{'2. LGB 预测选股':<22} "
-        f"{stats_lgb['ann_ret']*100:>9.2f}% "
+        f"{stats_lgb['ann_ret'] * 100:>9.2f}% "
         f"{stats_lgb['sharpe']:>8.3f} "
-        f"{stats_lgb['max_dd']*100:>9.2f}% "
+        f"{stats_lgb['max_dd'] * 100:>9.2f}% "
         f"{ic_lgb_s['ic_mean']:>8.4f} "
         f"{ic_lgb_s['ic_ir']:>6.3f}"
     )
     print(
         f"{'3. LGB 重要性加权':<22} "
-        f"{stats_imp.get('ann_ret', 0)*100:>9.2f}% "
+        f"{stats_imp.get('ann_ret', 0) * 100:>9.2f}% "
         f"{stats_imp.get('sharpe', 0):>8.3f} "
-        f"{stats_imp.get('max_dd', 0)*100:>9.2f}% "
+        f"{stats_imp.get('max_dd', 0) * 100:>9.2f}% "
         f"{ic_imp_s.get('ic_mean', 0):>8.4f} "
         f"{ic_imp_s.get('ic_ir', 0):>6.3f}"
     )
@@ -600,9 +611,7 @@ def main():
             "3_lgb_importance_weighted": {**stats_imp, "ic": ic_imp_s},
         },
         "feature_importance": (
-            imp_agg.reset_index().to_dict(orient="records")
-            if not imp_agg.empty
-            else []
+            imp_agg.reset_index().to_dict(orient="records") if not imp_agg.empty else []
         ),
         "n_windows": len(splits),
         "n_windows_skipped": n_skipped,
@@ -641,9 +650,7 @@ def main():
         f"  LGB 重要性 vs 等权: ΔSharpe = {shp_imp - shp_eq:+.4f} "
         f"({'win' if shp_imp > shp_eq else 'loss'})"
     )
-    print(
-        f"  LGB 预测 vs LGB 重要性: ΔSharpe = {shp_lgb - shp_imp:+.4f}"
-    )
+    print(f"  LGB 预测 vs LGB 重要性: ΔSharpe = {shp_lgb - shp_imp:+.4f}")
     print(f"\n结果已保存: {OUT}/result.json")
 
 

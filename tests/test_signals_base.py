@@ -78,7 +78,8 @@ class FailingSignal(SignalBase):
     description = "A signal that always fails"
 
     def detect(self, symbol, end_date=None):
-        raise RuntimeError("Signal detection failed")
+        msg = "Signal detection failed"
+        raise RuntimeError(msg)
 
 
 # ─── SignalBase: Abstract method enforcement ─────────────────────────────────
@@ -482,7 +483,8 @@ class TestSignalDetectorDetectAll:
             description = "Also fails"
 
             def detect(self, symbol, end_date=None):
-                raise ValueError("Also failed")
+                msg = "Also failed"
+                raise ValueError(msg)
 
         detector.register(AlsoFailingSignal())
         result = detector.detect_all("000001.SZ")
@@ -548,7 +550,8 @@ class TestSignalDetectorDetectAll:
 
             def detect(self, symbol, end_date=None):
                 call_order.append("ordered_1")
-                raise RuntimeError("fail")
+                msg = "fail"
+                raise RuntimeError(msg)
 
         class OrderedSignal2(SignalBase):
             name = "ordered_2"

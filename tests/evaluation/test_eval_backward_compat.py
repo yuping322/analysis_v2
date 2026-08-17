@@ -104,9 +104,7 @@ class TestRootApiExports:
             CapacityAnalysis,
         )
 
-        assert callable(OverfittingDetector) or isinstance(
-            OverfittingDetector, type
-        )
+        assert callable(OverfittingDetector) or isinstance(OverfittingDetector, type)
 
     def test_audit_functions(self):
         from analysis_v2.evaluation import (
@@ -267,7 +265,8 @@ class TestEdgeCases:
         from analysis_v2.evaluation import EvaluationResult
 
         r = EvaluationResult(
-            factor_name="test", factor_id="test_001",
+            factor_name="test",
+            factor_id="test_001",
         )
         assert r.factor_id == "test_001"
         assert r.factor_name == "test"
@@ -321,7 +320,9 @@ class TestLazyNonDeprecatedImports:
                 _ = mod.__getattr__(name)
             except AttributeError:
                 pass
-            deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+            deprecations = [
+                w for w in caught if issubclass(w.category, DeprecationWarning)
+            ]
             assert len(deprecations) > 0, f"Expected deprecation warning for {name}"
 
 
@@ -338,6 +339,7 @@ class TestDirectSubmoduleImportsExtra:
                 FactorCandidate,
                 ICResult,
             )
+
             assert QualityGate is not None
 
     def test_reporting_submodule_extra(self):
@@ -350,6 +352,7 @@ class TestDirectSubmoduleImportsExtra:
                 CandidatePackage,
                 PackageIO,
             )
+
             assert UnifiedEvaluator is not None
 
     def test_gates_submodule_extra(self):
@@ -362,6 +365,7 @@ class TestDirectSubmoduleImportsExtra:
                 QualityGateWrapper,
                 FDRGate,
             )
+
             assert Gate is not None
 
     def test_root_public_api(self):
@@ -380,6 +384,7 @@ class TestDirectSubmoduleImportsExtra:
                 generate_oos_certificate,
                 ICResult,
             )
+
             assert QualityGate is not None
 
     def test_root_panel_utils(self):
@@ -392,6 +397,7 @@ class TestDirectSubmoduleImportsExtra:
                 panel_to_multiindex,
                 multiindex_to_panel,
             )
+
             assert callable(build_factor_panel)
 
     def test_ic_core_re_exports(self):
@@ -404,6 +410,7 @@ class TestDirectSubmoduleImportsExtra:
                 ic_mean,
                 ic_summary,
             )
+
             assert callable(cross_sectional_ic)
 
 

@@ -3,6 +3,7 @@
 用法:
     uv run python scripts/eval_pipeline.py --mode cluster --k 8 --start 2026-02-01 --end 2026-06-04
 """
+
 from __future__ import annotations
 
 import argparse
@@ -107,10 +108,16 @@ def run_cluster_mode(args: argparse.Namespace) -> int:
         if not df.empty:
             df.to_csv(out_csv, index=False)
             best = df.nlargest(5, "total_score")[["factor", "ic_ir", "total_score"]]
-            summary.append({"cluster": idx, "n_factors": len(df), "top5": best.to_dict("records")})
-            print(f"  Cluster {idx}: {len(df)} 因子, top score={df['total_score'].max():.1f}")
+            summary.append(
+                {"cluster": idx, "n_factors": len(df), "top5": best.to_dict("records")}
+            )
+            print(
+                f"  Cluster {idx}: {len(df)} 因子, top score={df['total_score'].max():.1f}"
+            )
 
-    (out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str))
+    (out_dir / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2, default=str)
+    )
     print(f"\n[{tag}] 完成 -> {out_dir}")
     return 0
 
@@ -118,11 +125,7 @@ def run_cluster_mode(args: argparse.Namespace) -> int:
 def run_index_mode(args: argparse.Namespace) -> int:
     from analysis_v2.cli_commands.factor.eval_by_index import evaluate_index
 
-    pools = (
-        args.pools.split(",")
-        if args.pools
-        else ["HS300", "ZZ500", "ZZ1000"]
-    )
+    pools = args.pools.split(",") if args.pools else ["HS300", "ZZ500", "ZZ1000"]
     out_dir = Path(args.output_root) / "indices"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -140,7 +143,9 @@ def run_index_mode(args: argparse.Namespace) -> int:
         if not df.empty:
             df.to_csv(out_csv, index=False)
             best = df.nlargest(5, "total_score")[["factor", "ic_ir", "total_score"]]
-            summary.append({"pool": pool, "n_factors": len(df), "top5": best.to_dict("records")})
+            summary.append(
+                {"pool": pool, "n_factors": len(df), "top5": best.to_dict("records")}
+            )
             print(
                 f"  [{pool}] {len(df)} 因子 ({time.time() - t0:.1f}s), "
                 f"top score={df['total_score'].max():.1f}"
@@ -148,7 +153,9 @@ def run_index_mode(args: argparse.Namespace) -> int:
         else:
             print(f"  [{pool}] 无结果")
 
-    (out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str))
+    (out_dir / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2, default=str)
+    )
     print(f"\n[indices] 完成 -> {out_dir}")
     return 0
 
@@ -164,13 +171,25 @@ def run_concept_mode(args: argparse.Namespace) -> int:
     else:
         # 默认从 cluster_patterns.json 抽取核心概念
         patterns_file = (
-            PROJECT_ROOT / "analysis_v2" / "cli_commands" / "factor" / "cluster_patterns.json"
+            PROJECT_ROOT
+            / "analysis_v2"
+            / "cli_commands"
+            / "factor"
+            / "cluster_patterns.json"
         )
         if patterns_file.exists():
             data = json.loads(patterns_file.read_text())
             concepts = list(data.get("patterns", {}).keys())
         else:
-            concepts = ["光伏", "锂电池", "军工", "创新药", "高成长", "低估值", "高盈利"]
+            concepts = [
+                "光伏",
+                "锂电池",
+                "军工",
+                "创新药",
+                "高成长",
+                "低估值",
+                "高盈利",
+            ]
         print(f"[concepts] 默认概念列表 ({len(concepts)}): {concepts[:5]}...")
 
     summary = []
@@ -188,7 +207,13 @@ def run_concept_mode(args: argparse.Namespace) -> int:
         if not df.empty:
             df.to_csv(out_csv, index=False)
             best = df.nlargest(5, "total_score")[["factor", "ic_ir", "total_score"]]
-            summary.append({"concept": concept, "n_factors": len(df), "top5": best.to_dict("records")})
+            summary.append(
+                {
+                    "concept": concept,
+                    "n_factors": len(df),
+                    "top5": best.to_dict("records"),
+                }
+            )
             print(
                 f"  [{concept}] {len(df)} 因子 ({time.time() - t0:.1f}s), "
                 f"top score={df['total_score'].max():.1f}"
@@ -196,7 +221,9 @@ def run_concept_mode(args: argparse.Namespace) -> int:
         else:
             print(f"  [{concept}] 无结果")
 
-    (out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str))
+    (out_dir / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2, default=str)
+    )
     print(f"\n[concepts] 完成 -> {out_dir}")
     return 0
 

@@ -38,7 +38,7 @@ def process_year(year: int, lookback: int = LOOKBACK) -> int:
         logging.warning("Factor cache dir %s not found", factor_year_dir)
         return 0
 
-    lookback_start = f"{year-1}-10-01"
+    lookback_start = f"{year - 1}-10-01"
     end = f"{year}-12-31"
     logging.info("Loading market panel %s → %s ...", lookback_start, end)
     t0 = time.time()
@@ -48,8 +48,12 @@ def process_year(year: int, lookback: int = LOOKBACK) -> int:
     except Exception as e:
         logging.exception("Failed to load market panel: %s", e)
         return 0
-    logging.info("Loaded %d dates × %d symbols in %.1fs",
-                 len(ohlcv["close"]), len(ohlcv["close"].columns), time.time() - t0)
+    logging.info(
+        "Loaded %d dates × %d symbols in %.1fs",
+        len(ohlcv["close"]),
+        len(ohlcv["close"].columns),
+        time.time() - t0,
+    )
 
     date_idx = ohlcv["close"].index
     all_symbols = ohlcv["close"].columns.tolist()
@@ -57,8 +61,11 @@ def process_year(year: int, lookback: int = LOOKBACK) -> int:
     date_positions = {d: i for i, d in enumerate(date_idx)}
 
     existing_dirs = set(d.name for d in factor_year_dir.iterdir() if d.is_dir())
-    target_dates = sorted(d for d in date_idx
-                          if d.year == year and d.strftime("%Y-%m-%d") in existing_dirs)
+    target_dates = sorted(
+        d
+        for d in date_idx
+        if d.year == year and d.strftime("%Y-%m-%d") in existing_dirs
+    )
     if not target_dates:
         logging.warning("No matching dates for %d", year)
         return 0
@@ -88,7 +95,7 @@ def process_year(year: int, lookback: int = LOOKBACK) -> int:
         for field in FIELDS:
             if field not in field_data:
                 continue
-            window = field_data[field][start_pos:pos + 1, :]
+            window = field_data[field][start_pos : pos + 1, :]
             n = window.shape[0]
             for lag in range(lookback):
                 if n > lag:
@@ -111,10 +118,16 @@ def process_year(year: int, lookback: int = LOOKBACK) -> int:
 
 
 def main():
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
     parser = argparse.ArgumentParser(description="Compute raw_daily_* lag factors")
-    parser.add_argument("--years", type=int, nargs="+",
-                        default=[2017, 2018, 2019, 2020, 2021, 2022, 2023, 2025])
+    parser.add_argument(
+        "--years",
+        type=int,
+        nargs="+",
+        default=[2017, 2018, 2019, 2020, 2021, 2022, 2023, 2025],
+    )
     parser.add_argument("--lookback", type=int, default=LOOKBACK)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -128,8 +141,13 @@ def main():
         t0 = time.time()
         n = process_year(year, lookback=args.lookback)
         elapsed = time.time() - t0
-        logging.info("=== %d done: %d dates in %.1fs (%.1f s/date) ===",
-                     year, n, elapsed, elapsed / max(n, 1))
+        logging.info(
+            "=== %d done: %d dates in %.1fs (%.1f s/date) ===",
+            year,
+            n,
+            elapsed,
+            elapsed / max(n, 1),
+        )
         total += n
     logging.info("=== All done: %d dates processed ===", total)
 

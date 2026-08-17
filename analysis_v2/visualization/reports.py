@@ -399,7 +399,9 @@ def generate_full_report(
             "spread_return": group_analysis.spread_return,
             "annualized_spread": group_analysis.annualized_spread,
             "monotonicity": group_analysis.monotonicity,
-            "quality_score": evaluation_result.score.total_score if evaluation_result.score else 0,
+            "quality_score": evaluation_result.score.total_score
+            if evaluation_result.score
+            else 0,
         }
     elif isinstance(evaluation_result, dict):
         ic_series = pd.Series(evaluation_result.get("ic_series", []))

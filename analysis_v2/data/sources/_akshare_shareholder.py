@@ -46,7 +46,7 @@ _CHANGE_RE = re.compile(r"(增持|减持)?\s*([\d.]+)\s*(万)?")
 
 
 def _parse_change_amount(text: Any) -> float | None:
-    """"增持25.00万" -> 250000.0；"减持4718.00" -> -4718.0；"未披露" ->
+    """ "增持25.00万" -> 250000.0；"减持4718.00" -> -4718.0；"未披露" ->
     None。方向前缀决定符号，"万" 后缀 *10000，没有可识别数字的原样返回
     None（不猜测）。"""
     if text is None:
@@ -64,7 +64,7 @@ def _parse_change_amount(text: Any) -> float | None:
 
 
 def _parse_plain_amount(text: Any) -> float | None:
-    """"25.47万" -> 254700.0（无方向前缀的场景，如"剩余股份总数"）。"""
+    """ "25.47万" -> 254700.0（无方向前缀的场景，如"剩余股份总数"）。"""
     if text is None:
         return None
     s = str(text).strip()
@@ -77,16 +77,16 @@ def _parse_plain_amount(text: Any) -> float | None:
     return value
 
 
-def _fetch_institution_holdings(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
+def _fetch_institution_holdings(
+    source: Any,
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame()
@@ -112,28 +112,39 @@ def _fetch_institution_holdings(  # noqa: PLR0913
         "截止日期": "report_date",
     }
     df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-    df["report_date"] = pd.to_datetime(df["report_date"], errors="coerce").dt.strftime("%Y-%m-%d")
+    df["report_date"] = pd.to_datetime(df["report_date"], errors="coerce").dt.strftime(
+        "%Y-%m-%d"
+    )
     df["holding_shares"] = pd.to_numeric(df["holding_shares"], errors="coerce")
     df["holding_ratio"] = pd.to_numeric(df["holding_ratio"], errors="coerce")
     df["change"] = pd.NA  # 该端点不提供环比变化，已知缺口
     df["_source"] = "akshare_sina"
-    keep = ["symbol", "report_date", "institution_code", "institution_name", "holding_shares", "holding_ratio", "change", "_source"]
+    keep = [
+        "symbol",
+        "report_date",
+        "institution_code",
+        "institution_name",
+        "holding_shares",
+        "holding_ratio",
+        "change",
+        "_source",
+    ]
     for col in keep:
         if col not in df.columns:
             df[col] = pd.NA
     return df[keep]
 
 
-def _fetch_shareholder_changes(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
+def _fetch_shareholder_changes(
+    source: Any,
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame()
@@ -151,16 +162,31 @@ def _fetch_shareholder_changes(  # noqa: PLR0913
     if not frames:
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True)
-    col_map = {"公告日期": "announce_date", "变动股东": "shareholder", "变动途径": "change_reason"}
+    col_map = {
+        "公告日期": "announce_date",
+        "变动股东": "shareholder",
+        "变动途径": "change_reason",
+    }
     df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-    df["announce_date"] = pd.to_datetime(df["announce_date"], errors="coerce").dt.strftime("%Y-%m-%d")
+    df["announce_date"] = pd.to_datetime(
+        df["announce_date"], errors="coerce"
+    ).dt.strftime("%Y-%m-%d")
     if "变动数量" in df.columns:
         df["change_shares"] = df["变动数量"].apply(_parse_change_amount)
     if "剩余股份总数" in df.columns:
         df["after_shares"] = df["剩余股份总数"].apply(_parse_plain_amount)
     df["change_ratio"] = pd.NA  # 该端点不直接提供占比，已知缺口
     df["_source"] = "akshare_ths"
-    keep = ["symbol", "announce_date", "shareholder", "change_shares", "change_ratio", "change_reason", "after_shares", "_source"]
+    keep = [
+        "symbol",
+        "announce_date",
+        "shareholder",
+        "change_shares",
+        "change_ratio",
+        "change_reason",
+        "after_shares",
+        "_source",
+    ]
     for col in keep:
         if col not in df.columns:
             df[col] = pd.NA

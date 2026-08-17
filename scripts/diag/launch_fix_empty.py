@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """后台启动 fix_empty_factors.py 任务。"""
+
 import subprocess
 import sys
 from datetime import datetime
@@ -18,8 +19,10 @@ log_f = open(log_path, "w")
 
 proc = subprocess.Popen(
     [str(ROOT / "scripts/diag/run_fix_empty_bg.sh"), category, start, end, pool],
-    stdout=log_f, stderr=subprocess.STDOUT,
-    cwd=str(ROOT), start_new_session=True,
+    stdout=log_f,
+    stderr=subprocess.STDOUT,
+    cwd=str(ROOT),
+    start_new_session=True,
 )
 print(f"Launched: cat={category} {start}..{end} pool={pool} PID={proc.pid}")
 print(f"Log: {log_path}")

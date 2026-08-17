@@ -5,6 +5,12 @@ Supports both Plotly (default) and Matplotlib backends via the engine parameter.
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    # 同 factor_ic.py：可选依赖运行时懒加载，标注需要名字可解析。
+    import matplotlib.pyplot as plt
+    import plotly.graph_objects as go
 
 _GRADE_COLORS = {
     "A": "#10b981",
@@ -14,9 +20,19 @@ _GRADE_COLORS = {
 }
 
 _COLOR_PALETTE = [
-    "#2563eb", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6",
-    "#06b6d4", "#ec4899", "#84cc16", "#f97316", "#6366f1",
-    "#14b8a6", "#e11d48", "#a855f7",
+    "#2563eb",
+    "#10b981",
+    "#f59e0b",
+    "#ef4444",
+    "#8b5cf6",
+    "#06b6d4",
+    "#ec4899",
+    "#84cc16",
+    "#f97316",
+    "#6366f1",
+    "#14b8a6",
+    "#e11d48",
+    "#a855f7",
 ]
 
 _BG_COLOR = "#ffffff"
@@ -96,7 +112,9 @@ def _style_mpl_ax(ax, title="", xlabel="", ylabel=""):
     ax.spines["bottom"].set_color(_GRID_COLOR)
     ax.tick_params(colors=_TEXT_COLOR, labelsize=9)
     if title:
-        ax.set_title(title, fontsize=13, fontweight="600", color="#1e293b", pad=12, loc="left")
+        ax.set_title(
+            title, fontsize=13, fontweight="600", color="#1e293b", pad=12, loc="left"
+        )
     if xlabel:
         ax.set_xlabel(xlabel, fontsize=9, color=_MUTED_COLOR)
     if ylabel:
@@ -142,7 +160,10 @@ def plot_score_bar(
                 y=names,
                 orientation="h",
                 marker_color=grade_colors,
-                text=[f"{s:.0f} ({g})" if g else f"{s:.0f}" for s, g in zip(scores, grade_labels)],
+                text=[
+                    f"{s:.0f} ({g})" if g else f"{s:.0f}"
+                    for s, g in zip(scores, grade_labels, strict=False)
+                ],
                 textposition="outside",
             )
         )
@@ -163,7 +184,13 @@ def plot_score_bar(
 
         _apply_layout_plotly(fig, title=title)
         fig.update_layout(
-            legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+            legend={
+                "orientation": "h",
+                "yanchor": "bottom",
+                "y": 1.02,
+                "xanchor": "right",
+                "x": 1,
+            },
             barmode="overlay",
         )
         return fig
@@ -176,12 +203,14 @@ def plot_score_bar(
     fig, ax = plt.subplots(figsize=(figsize[0], max(figsize[1], len(factors) * 0.38)))
     fig.set_facecolor(_BG_COLOR)
 
-    bars = ax.barh(range(len(names)), scores, color=grade_colors, height=0.65, edgecolor="none")
+    bars = ax.barh(
+        range(len(names)), scores, color=grade_colors, height=0.65, edgecolor="none"
+    )
     ax.set_yticks(range(len(names)))
     ax.set_yticklabels(names, fontsize=10, color=_TEXT_COLOR)
     ax.set_xlim(0, 100)
 
-    for bar, score, grade in zip(bars, scores, grade_labels):
+    for bar, score, grade in zip(bars, scores, grade_labels, strict=False):
         ax.text(
             score + 1.5,
             bar.get_y() + bar.get_height() / 2,
@@ -198,7 +227,9 @@ def plot_score_bar(
     legend_items = [
         Patch(facecolor=color, label=f"{g} 级") for g, color in _GRADE_COLORS.items()
     ]
-    ax.legend(handles=legend_items, loc="lower right", fontsize=8, frameon=False, ncol=4)
+    ax.legend(
+        handles=legend_items, loc="lower right", fontsize=8, frameon=False, ncol=4
+    )
 
     fig.tight_layout()
     return fig
@@ -251,7 +282,7 @@ def plot_grade_pie(
     fig, ax = plt.subplots(figsize=figsize)
     fig.set_facecolor(_BG_COLOR)
 
-    wedges, texts, autotexts = ax.pie(
+    _wedges, _texts, autotexts = ax.pie(
         sizes,
         labels=labels,
         colors=colors,
@@ -322,7 +353,7 @@ def plot_grade_summary(
 
     bars = ax.bar(grade_labels, counts, color=bar_colors, width=0.55, edgecolor="none")
 
-    for bar, count in zip(bars, counts):
+    for bar, count in zip(bars, counts, strict=False):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + 0.1,
@@ -360,7 +391,9 @@ def plot_sharpe_comparison(
     if not valid:
         return _empty_figure(engine, "No strategies with actual Sharpe data")
 
-    valid = sorted(valid, key=lambda s: s["actual_sharpe"])  # ascending for horizontal (bottom=lowest)
+    valid = sorted(
+        valid, key=lambda s: s["actual_sharpe"]
+    )  # ascending for horizontal (bottom=lowest)
     names = [s["name"] for s in valid]
     actual = [s["actual_sharpe"] for s in valid]
     ref = []
@@ -412,7 +445,15 @@ def plot_sharpe_comparison(
         _apply_layout_plotly(fig, title=title)
         fig.update_xaxes(title_text="Sharpe Ratio")
         fig.update_yaxes(title_text="")
-        fig.update_layout(legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1})
+        fig.update_layout(
+            legend={
+                "orientation": "h",
+                "yanchor": "bottom",
+                "y": 1.02,
+                "xanchor": "right",
+                "x": 1,
+            }
+        )
         return fig
     import matplotlib
 
@@ -424,15 +465,23 @@ def plot_sharpe_comparison(
 
     bars = ax.barh(y_pos, actual, color=bar_colors, height=0.65, edgecolor="none")
 
-    ref_y = [y for y, r in zip(y_pos, ref) if r is not None]
+    ref_y = [y for y, r in zip(y_pos, ref, strict=False) if r is not None]
     ref_x = [r for r in ref if r is not None]
     if ref_x:
-        ax.scatter(ref_x, ref_y, marker="D", s=50, color="#1e293b", zorder=5, label="参考 Sharpe")
+        ax.scatter(
+            ref_x,
+            ref_y,
+            marker="D",
+            s=50,
+            color="#1e293b",
+            zorder=5,
+            label="参考 Sharpe",
+        )
 
     ax.set_yticks(y_pos)
     ax.set_yticklabels(names, fontsize=9, color=_TEXT_COLOR)
 
-    for bar, val in zip(bars, actual):
+    for bar, val in zip(bars, actual, strict=False):
         ax.text(
             bar.get_width() + (0.02 if val >= 0 else -0.15),
             bar.get_y() + bar.get_height() / 2,
@@ -468,7 +517,8 @@ def plot_ref_vs_actual(
         return _empty_figure(engine, "No strategy data")
 
     valid = [
-        s for s in strategies
+        s
+        for s in strategies
         if s.get("actual_sharpe") is not None
         and isinstance(s.get("ref_sharpe"), (int, float))
     ]
@@ -504,7 +554,11 @@ def plot_ref_vs_actual(
                 x=ref_vals,
                 y=act_vals,
                 mode="markers",
-                marker={"color": scatter_colors, "size": 8, "line": {"width": 1, "color": "#fff"}},
+                marker={
+                    "color": scatter_colors,
+                    "size": 8,
+                    "line": {"width": 1, "color": "#fff"},
+                },
                 text=names,
                 hovertemplate="%{text}<br>参考: %{x:.3f}<br>实测: %{y:.3f}",
                 name="策略",
@@ -533,11 +587,26 @@ def plot_ref_vs_actual(
     fig, ax = plt.subplots(figsize=figsize)
     fig.set_facecolor(_BG_COLOR)
 
-    ax.scatter(ref_vals, act_vals, c=scatter_colors, s=50, edgecolors="#fff", linewidths=0.5, zorder=3)
+    ax.scatter(
+        ref_vals,
+        act_vals,
+        c=scatter_colors,
+        s=50,
+        edgecolors="#fff",
+        linewidths=0.5,
+        zorder=3,
+    )
 
-    ax.plot(line_vals, line_vals, color=_MUTED_COLOR, linestyle="--", linewidth=1, label="y=x")
+    ax.plot(
+        line_vals,
+        line_vals,
+        color=_MUTED_COLOR,
+        linestyle="--",
+        linewidth=1,
+        label="y=x",
+    )
 
-    for name, rx, axv in zip(names, ref_vals, act_vals):
+    for name, rx, axv in zip(names, ref_vals, act_vals, strict=False):
         ax.annotate(
             name,
             (rx, axv),
@@ -613,7 +682,7 @@ def plot_category_pie(
     fig, ax = plt.subplots(figsize=figsize)
     fig.set_facecolor(_BG_COLOR)
 
-    wedges, texts, autotexts = ax.pie(
+    _wedges, _texts, autotexts = ax.pie(
         sizes,
         labels=labels,
         colors=colors,
@@ -662,8 +731,13 @@ def plot_category_cards(
             cat_data[cid]["na"] += 1
 
     cat_names = {
-        "C1": "市场异象", "C2": "因子投资", "C3": "基本面量化",
-        "C4": "组合轮动", "C5": "跨市场", "C6": "另类数据", "C7": "特殊情境",
+        "C1": "市场异象",
+        "C2": "因子投资",
+        "C3": "基本面量化",
+        "C4": "组合轮动",
+        "C5": "跨市场",
+        "C6": "另类数据",
+        "C7": "特殊情境",
     }
 
     sorted_cids = sorted(cat_data.keys())
@@ -683,7 +757,7 @@ def plot_category_cards(
         for values, color, blabel in zip(
             [pass_counts, warn_counts, fail_counts, na_counts],
             bar_colors,
-            bar_labels,
+            bar_labels, strict=False,
         ):
             fig.add_trace(
                 go.Bar(
@@ -717,12 +791,14 @@ def plot_category_cards(
         zip(
             [pass_counts, warn_counts, fail_counts, na_counts],
             bar_colors,
-            bar_labels,
+            bar_labels, strict=False,
         )
     ):
         offset = (idx - 1.5) * width
-        bars = ax.bar(x + offset, values, width, label=blabel, color=color, edgecolor="none")
-        for bar, val in zip(bars, values):
+        bars = ax.bar(
+            x + offset, values, width, label=blabel, color=color, edgecolor="none"
+        )
+        for bar, val in zip(bars, values, strict=False):
             if val > 0:
                 ax.text(
                     bar.get_x() + bar.get_width() / 2,
@@ -773,11 +849,36 @@ def plot_strategy_status(
         fig = go.Figure()
         metrics = [
             {"label": "策略总数", "value": total, "color": "#6366f1", "suffix": ""},
-            {"label": "验证通过", "value": pass_count, "color": _PASS_COLOR, "suffix": ""},
-            {"label": "部分验证", "value": warn_count, "color": _WARN_COLOR, "suffix": ""},
-            {"label": "未通过", "value": fail_count, "color": _FAIL_COLOR, "suffix": ""},
-            {"label": "需外部数据", "value": na_count, "color": _NA_COLOR, "suffix": ""},
-            {"label": "匹配率", "value": round(match_rate, 1), "color": "#6366f1", "suffix": "%"},
+            {
+                "label": "验证通过",
+                "value": pass_count,
+                "color": _PASS_COLOR,
+                "suffix": "",
+            },
+            {
+                "label": "部分验证",
+                "value": warn_count,
+                "color": _WARN_COLOR,
+                "suffix": "",
+            },
+            {
+                "label": "未通过",
+                "value": fail_count,
+                "color": _FAIL_COLOR,
+                "suffix": "",
+            },
+            {
+                "label": "需外部数据",
+                "value": na_count,
+                "color": _NA_COLOR,
+                "suffix": "",
+            },
+            {
+                "label": "匹配率",
+                "value": round(match_rate, 1),
+                "color": "#6366f1",
+                "suffix": "%",
+            },
         ]
 
         for i, m in enumerate(metrics):
@@ -786,7 +887,10 @@ def plot_strategy_status(
                     mode="number+gauge",
                     value=m["value"],
                     title={"text": m["label"], "font": {"size": 14}},
-                    number={"suffix": m["suffix"], "font": {"size": 24, "color": m["color"]}},
+                    number={
+                        "suffix": m["suffix"],
+                        "font": {"size": 24, "color": m["color"]},
+                    },
                     gauge={
                         "axis": {"visible": False},
                         "bar": {"color": m["color"]},
@@ -816,19 +920,42 @@ def plot_strategy_status(
     fig, ax = plt.subplots(figsize=figsize)
     fig.set_facecolor(_BG_COLOR)
 
-    metric_labels = ["策略总数", "验证通过", "部分验证", "未通过", "需外部数据", "匹配率"]
-    metric_values = [total, pass_count, warn_count, fail_count, na_count, round(match_rate, 1)]
-    metric_colors = ["#6366f1", _PASS_COLOR, _WARN_COLOR, _FAIL_COLOR, _NA_COLOR, "#6366f1"]
+    metric_labels = [
+        "策略总数",
+        "验证通过",
+        "部分验证",
+        "未通过",
+        "需外部数据",
+        "匹配率",
+    ]
+    metric_values = [
+        total,
+        pass_count,
+        warn_count,
+        fail_count,
+        na_count,
+        round(match_rate, 1),
+    ]
+    metric_colors = [
+        "#6366f1",
+        _PASS_COLOR,
+        _WARN_COLOR,
+        _FAIL_COLOR,
+        _NA_COLOR,
+        "#6366f1",
+    ]
     suffixes = ["", "", "", "", "", "%"]
 
     y_pos = list(range(len(metric_labels)))
 
-    bars = ax.barh(y_pos, metric_values, color=metric_colors, height=0.6, edgecolor="none")
+    bars = ax.barh(
+        y_pos, metric_values, color=metric_colors, height=0.6, edgecolor="none"
+    )
 
     ax.set_yticks(y_pos)
     ax.set_yticklabels(metric_labels, fontsize=10, color=_TEXT_COLOR)
 
-    for bar, val, suffix in zip(bars, metric_values, suffixes):
+    for bar, val, suffix in zip(bars, metric_values, suffixes, strict=False):
         label = f"{val}{suffix}"
         ax.text(
             bar.get_width() + 0.3,

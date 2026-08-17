@@ -16,7 +16,6 @@ from analysis_v2.core.config import TEMP_VALIDATION_DIR
 DEFAULT_OUTPUT_DIR = str(TEMP_VALIDATION_DIR)
 
 
-
 from .scoring_rules import (
     _KNOWN_STALE,
     _color,

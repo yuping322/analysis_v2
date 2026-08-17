@@ -76,9 +76,14 @@ def walk_forward_eval(
         ic_series = cross_sectional_ic(f_w, r_w)
         if len(ic_series) < 60:
             return WalkForwardSummary(
-                factor_name=name, expression=expression,
-                n_splits=0, avg_train_ic_ir=0.0, avg_val_ic_ir=0.0,
-                overall_ic_ir=0.0, consistency_score=0.0, passed=False,
+                factor_name=name,
+                expression=expression,
+                n_splits=0,
+                avg_train_ic_ir=0.0,
+                avg_val_ic_ir=0.0,
+                overall_ic_ir=0.0,
+                consistency_score=0.0,
+                passed=False,
                 error=f"insufficient IC series ({len(ic_series)} days)",
             )
 
@@ -134,9 +139,14 @@ def walk_forward_eval(
 
         if not train_results:
             return WalkForwardSummary(
-                factor_name=name, expression=expression,
-                n_splits=0, avg_train_ic_ir=0.0, avg_val_ic_ir=0.0,
-                overall_ic_ir=0.0, consistency_score=0.0, passed=False,
+                factor_name=name,
+                expression=expression,
+                n_splits=0,
+                avg_train_ic_ir=0.0,
+                avg_val_ic_ir=0.0,
+                overall_ic_ir=0.0,
+                consistency_score=0.0,
+                passed=False,
                 error="no valid splits",
             )
 
@@ -146,13 +156,14 @@ def walk_forward_eval(
 
         n_passed = sum(
             1
-            for tr, va, drop in zip(train_results, val_results, ic_drops)
+            for tr, va, drop in zip(train_results, val_results, ic_drops, strict=False)
             if abs(va["ic_ir"]) >= min_ic_ir and drop <= 0.5
         )
         consistency = n_passed / len(train_results)
 
         return WalkForwardSummary(
-            factor_name=name, expression=expression,
+            factor_name=name,
+            expression=expression,
             n_splits=len(train_results),
             avg_train_ic_ir=avg_tr,
             avg_val_ic_ir=avg_va,
@@ -166,9 +177,14 @@ def walk_forward_eval(
     except Exception as e:
         logger.exception("walk_forward_eval %s failed: %s", name, e)
         return WalkForwardSummary(
-            factor_name=name, expression=expression,
-            n_splits=0, avg_train_ic_ir=0.0, avg_val_ic_ir=0.0,
-            overall_ic_ir=0.0, consistency_score=0.0, passed=False,
+            factor_name=name,
+            expression=expression,
+            n_splits=0,
+            avg_train_ic_ir=0.0,
+            avg_val_ic_ir=0.0,
+            overall_ic_ir=0.0,
+            consistency_score=0.0,
+            passed=False,
             error=str(e),
         )
 

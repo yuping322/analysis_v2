@@ -81,7 +81,7 @@ def _fetch_event_series(
     symbol: str,
     end_date: str | None = None,
     count: int = 250,
-    columns: list[str] | None = None,  # noqa: ARG001 - 兼容旧调用
+    columns: list[str] | None = None,
     agg_col: str | None = None,
     agg_func: str = "sum",
 ) -> pd.Series | None:
@@ -806,5 +806,4 @@ class DtNetAmountRankFactor(FactorBase):
         result = normalized.stack().reset_index()
         result.columns = ["date", "symbol", self.name]
         result["date"] = pd.to_datetime(result["date"])
-        result = result[result["symbol"].isin(symbols)]
-        return result
+        return result[result["symbol"].isin(symbols)]

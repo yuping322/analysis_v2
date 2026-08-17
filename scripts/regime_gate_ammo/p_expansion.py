@@ -82,15 +82,15 @@ def run_p0(start: str, end: str, run_dir: Path) -> dict:
 
 def render_p0_md(p0: dict) -> str:
     lines = ["# P0-exp - Macro Expansion Health", ""]
-    lines.append(
-        f"_Generated: {datetime.now().isoformat(timespec='seconds')}_  "
-    )
-    lines.append(
-        f"_Signals: {p0['n_passed']}/{p0['n_total']} PASS_"
-    )
+    lines.append(f"_Generated: {datetime.now().isoformat(timespec='seconds')}_  ")
+    lines.append(f"_Signals: {p0['n_passed']}/{p0['n_total']} PASS_")
     lines.append("")
-    lines.append("| Signal | Verdict | n_obs | first -> last | max_gap | known_at_lag | reason |")
-    lines.append("|--------|---------|-------|---------------|---------|-------------|--------|")
+    lines.append(
+        "| Signal | Verdict | n_obs | first -> last | max_gap | known_at_lag | reason |"
+    )
+    lines.append(
+        "|--------|---------|-------|---------------|---------|-------------|--------|"
+    )
     for name, v in p0["signals"].items():
         lines.append(
             f"| {name} | **{v['verdict']}** | {v['valid_obs']} | "
@@ -130,9 +130,7 @@ def run_p1(p0: dict) -> dict:
 
 def render_p1_md(p1: dict) -> str:
     lines = ["# P1-exp - Frozen Signal Definitions", ""]
-    lines.append(
-        f"_Generated: {datetime.now().isoformat(timespec='seconds')}_  "
-    )
+    lines.append(f"_Generated: {datetime.now().isoformat(timespec='seconds')}_  ")
     lines.append(f"_Signals frozen: {p1['n_signals']}_")
     lines.append("")
     for name, s in p1["signals"].items():
@@ -142,8 +140,9 @@ def render_p1_md(p1: dict) -> str:
         lines.append(f"- **Frequency**: {s['frequency']}")
         lines.append(f"- **Publish lag**: {s['publish_lag_days']} days")
         lines.append(f"- **Economic logic**: {s['economic_logic']}")
-        lines.append(f"- **Coverage**: {s['n_obs']} obs, "
-                     f"{s['first_date']} -> {s['last_date']}")
+        lines.append(
+            f"- **Coverage**: {s['n_obs']} obs, {s['first_date']} -> {s['last_date']}"
+        )
         lines.append("")
     return "\n".join(lines)
 
@@ -154,7 +153,9 @@ def render_p1_md(p1: dict) -> str:
 def _build_proxy(start: str, end: str, kind: str) -> pd.Series:
     """Build a proxy portfolio daily return series, mirroring p2 logic."""
     panel = load_market_panel(
-        start, end, columns=["close", "pre_close", "amount"],
+        start,
+        end,
+        columns=["close", "pre_close", "amount"],
         min_symbols=500,
     )
     if not panel:
@@ -200,7 +201,11 @@ def _build_proxy(start: str, end: str, kind: str) -> pd.Series:
             # 20d per-stock vol at date d
             past = daily_ret.loc[:d].iloc[-20:]
             per_stock_vol = past.std()
-            top = per_stock_vol.sort_values(ascending=False).head(max(1, len(per_stock_vol) // 10)).index
+            top = (
+                per_stock_vol.sort_values(ascending=False)
+                .head(max(1, len(per_stock_vol) // 10))
+                .index
+            )
             valid = [c for c in top if c in row.index]
             out[d] = float(row[valid].mean()) if valid else 0.0
         return pd.Series(out).sort_index()
@@ -249,7 +254,9 @@ def _gate_decision(s: pd.Series, rule: str) -> pd.Series:
 
 
 def _compute_gate_metrics(
-    gate: pd.Series, ret: pd.Series, year_col: pd.Series,
+    gate: pd.Series,
+    ret: pd.Series,
+    year_col: pd.Series,
 ) -> dict:
     """Compute §3 plan metrics: on/off days, on/off return, on-off, hit_rate,
     FPR, FNR, yearly_on_minus_off."""
@@ -264,9 +271,14 @@ def _compute_gate_metrics(
     off_days = int(off.sum())
     if on_days == 0 or off_days == 0:
         return {
-            "n_total": len(common), "n_on": on_days, "n_off": off_days,
-            "on_minus_off": None, "hit_rate": None,
-            "fpr": None, "fnr": None, "yearly": {},
+            "n_total": len(common),
+            "n_on": on_days,
+            "n_off": off_days,
+            "on_minus_off": None,
+            "hit_rate": None,
+            "fpr": None,
+            "fnr": None,
+            "yearly": {},
         }
 
     on_ret = r[on].mean() * 252
@@ -281,7 +293,7 @@ def _compute_gate_metrics(
     fnr = float((r[on] < 0).mean()) if on_days else None
 
     yearly = {}
-    for yr, idx in y.groupby(y):
+    for yr, _idx in y.groupby(y):
         mask_on = (g == 1) & (y == yr)
         mask_off = (g == 0) & (y == yr)
         if mask_on.sum() == 0 or mask_off.sum() == 0:
@@ -296,7 +308,9 @@ def _compute_gate_metrics(
             "n_off": int(mask_off.sum()),
         }
     return {
-        "n_total": len(common), "n_on": on_days, "n_off": off_days,
+        "n_total": len(common),
+        "n_on": on_days,
+        "n_off": off_days,
         "on_ret_ann": round(on_ret, 4),
         "off_ret_ann": round(off_ret, 4),
         "on_minus_off": round(on_minus_off, 4),
@@ -332,7 +346,11 @@ def _judge_per_proxy(metrics: dict) -> str:
 
 
 def run_p2(
-    start: str, end: str, p0: dict, p1: dict, run_dir: Path,
+    start: str,
+    end: str,
+    p0: dict,
+    p1: dict,
+    run_dir: Path,
 ) -> dict:
     survivors = p0["survivors"]
     frozen = p1["signals"]
@@ -367,14 +385,19 @@ def run_p2(
             verdict = _judge_per_proxy(metrics)
             votes.append(verdict)
             per_signal["per_proxy"][p] = {
-                "verdict": verdict, "metrics": metrics,
+                "verdict": verdict,
+                "metrics": metrics,
             }
             if run_dir:
                 csv_path = run_dir / f"p2_gate_{sig_name}_{p}.csv"
                 try:
-                    df = pd.concat({
-                        "gate": gate, "proxy_ret": ret,
-                    }, axis=1).dropna()
+                    df = pd.concat(
+                        {
+                            "gate": gate,
+                            "proxy_ret": ret,
+                        },
+                        axis=1,
+                    ).dropna()
                     df["year"] = df.index.year
                     df.to_csv(csv_path)
                 except Exception as e:
@@ -383,7 +406,8 @@ def run_p2(
         # Aggregate: per plan §6 P2, '三代理方向打架 → 淘汰'
         # Aggregate PASS = all 3 proxies PASS/WEAK with same direction
         positive_count = sum(
-            1 for p in proxies
+            1
+            for p in proxies
             if per_signal["per_proxy"][p]["metrics"]["on_minus_off"] is not None
             and per_signal["per_proxy"][p]["metrics"]["on_minus_off"] > 0
         )
@@ -406,7 +430,9 @@ def run_p2(
         out["signals"][sig_name] = per_signal
         logger.info(
             "[P2-exp] %s votes=%s agg=%s",
-            sig_name, per_signal["per_proxy_votes"], aggregate,
+            sig_name,
+            per_signal["per_proxy_votes"],
+            aggregate,
         )
     return out
 
@@ -466,9 +492,7 @@ def render_summary_md(p0: dict, p1: dict, p2: dict) -> str:
     if p2["n_signals"] == 0:
         lines.append("All expansion candidates killed in P0 (insufficient data).")
     else:
-        survivors = [
-            n for n, s in p2["signals"].items() if s["aggregate"] == "PASS"
-        ]
+        survivors = [n for n, s in p2["signals"].items() if s["aggregate"] == "PASS"]
         if survivors:
             lines.append(
                 f"**DELIVER** {', '.join(survivors)} to research channel "
@@ -492,9 +516,7 @@ def render_summary_md(p0: dict, p1: dict, p2: dict) -> str:
         pc = p2_s.get("positive_proxy_count", "n/a")
         p1_s = p1["signals"].get(name, {})
         p1_v = p1_s.get("version", "n/a")
-        lines.append(
-            f"| {name} | {v['verdict']} | {p1_v} | **{agg}** | {pc}/3 |"
-        )
+        lines.append(f"| {name} | {v['verdict']} | {p1_v} | **{agg}** | {pc}/3 |")
     lines.append("")
     lines.append("## Honest reading")
     lines.append("")
@@ -533,8 +555,12 @@ def main(
     run_id = run_id or make_run_id("expansion")
     run_dir = ensure_run_dir(run_id) if write_outputs else None
     manifest = Manifest(
-        run_id=run_id, command="p_expansion", phase="EXPANSION",
-        start_date=start, end_date=end, git_sha=git_sha(),
+        run_id=run_id,
+        command="p_expansion",
+        phase="EXPANSION",
+        start_date=start,
+        end_date=end,
+        git_sha=git_sha(),
     )
 
     p0 = run_p0(start, end, run_dir)
@@ -544,8 +570,11 @@ def main(
     summary = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "git_sha": git_sha(),
-        "start": start, "end": end,
-        "p0": p0, "p1": p1, "p2": p2,
+        "start": start,
+        "end": end,
+        "p0": p0,
+        "p1": p1,
+        "p2": p2,
         "n_survivors_p0": p0["n_passed"],
         "n_survivors_p2": sum(
             1 for s in p2["signals"].values() if s["aggregate"] == "PASS"
@@ -559,11 +588,13 @@ def main(
         write_text(run_dir / "p1_signals.md", render_p1_md(p1))
         write_json(run_dir / "p2_gate_review_summary.json", p2)
         write_text(
-            run_dir / "p2_gate_review_summary.md", render_p2_md(p2),
+            run_dir / "p2_gate_review_summary.md",
+            render_p2_md(p2),
         )
         write_json(run_dir / "expansion_summary.json", summary)
         write_text(
-            run_dir / "expansion_summary.md", render_summary_md(p0, p1, p2),
+            run_dir / "expansion_summary.md",
+            render_summary_md(p0, p1, p2),
         )
         manifest.finish(exit_code=0)
         write_json(run_dir / "manifest.json", manifest.to_dict())

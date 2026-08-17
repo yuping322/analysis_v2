@@ -24,6 +24,7 @@ Usage:
     uv run python3 scripts/data/backfill_valuation_pe_pb_ps.py \
         --start 2013-01-04 --end 2026-07-22
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,7 +39,9 @@ sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 
 from analysis_v2.core.config import MARKET_DATA_DIR
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("backfill_pepbps")
 
 SV_ROOT = MARKET_DATA_DIR / "daily" / "stock_valuation"
@@ -123,7 +126,7 @@ def main() -> int:
             """
         ).df()
         src_cols_needed = sorted({s for _, s in LOCAL_COLS})
-        db_cols_sql = ", ".join(['symbol', 'date'] + src_cols_needed)
+        db_cols_sql = ", ".join(["symbol", "date", *src_cols_needed])
         db = con.execute(
             f"""
             SELECT {db_cols_sql} FROM read_parquet('{db_glob}', hive_partitioning=1, union_by_name=true)
@@ -132,10 +135,16 @@ def main() -> int:
         ).df()
 
         if sv.empty:
-            print(f"  [{m_start} ~ {m_end}] no sv data ({time.time()-t:.1f}s)", flush=True)
+            print(
+                f"  [{m_start} ~ {m_end}] no sv data ({time.time() - t:.1f}s)",
+                flush=True,
+            )
             continue
         if db.empty:
-            print(f"  [{m_start} ~ {m_end}] no db data ({time.time()-t:.1f}s)", flush=True)
+            print(
+                f"  [{m_start} ~ {m_end}] no db data ({time.time() - t:.1f}s)",
+                flush=True,
+            )
             continue
 
         out = sv.copy()
@@ -169,6 +178,7 @@ def main() -> int:
             partition_str = date_val.strftime("%Y-%m-%d")
             if not args.dry_run:
                 import os
+
                 tmp_path = SV_ROOT / f"date={partition_str}" / "data.tmp.parquet"
                 final_path = SV_ROOT / f"date={partition_str}" / "data.parquet"
                 tmp_path.parent.mkdir(parents=True, exist_ok=True)
@@ -181,7 +191,7 @@ def main() -> int:
             n_partitions_updated += 1
 
         print(
-            f"  [{m_start} ~ {m_end}] done in {time.time()-t:.1f}s "
+            f"  [{m_start} ~ {m_end}] done in {time.time() - t:.1f}s "
             f"(filled={total_filled} parts={n_partitions_updated})",
             flush=True,
         )

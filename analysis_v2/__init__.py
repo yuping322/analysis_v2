@@ -228,7 +228,7 @@ _ATTR_MAP: dict[str, tuple[str, bool]] = {
 
 _CACHE: dict[str, object] = {}
 
-__all__ = list(_ATTR_MAP.keys()) + ["__version__"]
+__all__ = [*list(_ATTR_MAP.keys()), "__version__"]
 
 
 def __getattr__(name: str):

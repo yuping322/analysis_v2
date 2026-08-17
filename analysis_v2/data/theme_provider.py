@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from typing import ClassVar
 
 from ..core.config import THEME_DATA_DIR
@@ -21,10 +22,10 @@ def _is_valid_symbols(symbols: str | list | None) -> list[str]:
     if symbols is None:
         return []
     if isinstance(symbols, list):
-        return [s for s in symbols if s and str(s).strip() and str(s).lower() != 'nan']
+        return [s for s in symbols if s and str(s).strip() and str(s).lower() != "nan"]
     if isinstance(symbols, str):
-        parts = symbols.split(',')
-        return [s for s in parts if s and s.strip() and s.lower() != 'nan']
+        parts = symbols.split(",")
+        return [s for s in parts if s and s.strip() and s.lower() != "nan"]
     return []
 
 
@@ -64,6 +65,7 @@ class ThemeLocalProvider:
         if parquet_file.exists():
             try:
                 import pandas as pd
+
                 df = pd.read_parquet(parquet_file)
                 for _, row in df.iterrows():
                     name = row["name"]
@@ -71,15 +73,19 @@ class ThemeLocalProvider:
                     symbols = _is_valid_symbols(symbols_str)
                     if len(symbols) == 0:
                         skipped_empty += 1
-                        logger.debug("Skipping theme '%s' with zero valid symbols", name)
+                        logger.debug(
+                            "Skipping theme '%s' with zero valid symbols", name
+                        )
                         continue
                     entry = {
                         "name": name,
                         "symbols": symbols,
                         "description": row.get("description", ""),
-                        "keywords": (row.get("keywords", "").split(",")
-                                     if row.get("keywords", "") and row["keywords"] != "nan"
-                                     else []),
+                        "keywords": (
+                            row.get("keywords", "").split(",")
+                            if row.get("keywords", "") and row["keywords"] != "nan"
+                            else []
+                        ),
                         "source": row.get("source", "cache"),
                     }
                     themes.append(entry)
@@ -92,7 +98,9 @@ class ThemeLocalProvider:
                 self._add_concept_themes()
                 logger.info(
                     "ThemeLocalProvider: %d themes (%d skipped empty) from parquet + concepts (%d unique symbols)",
-                    len(self._themes), skipped_empty, len(self._symbol_to_themes),
+                    len(self._themes),
+                    skipped_empty,
+                    len(self._symbol_to_themes),
                 )
                 return
             except Exception as e:
@@ -142,31 +150,38 @@ class ThemeLocalProvider:
         if theme_file.exists():
             try:
                 import pandas as pd
+
                 rows = []
                 for t in themes:
-                    rows.append({
-                        "name": t["name"],
-                        "symbols": ",".join(t.get("symbols", [])),
-                        "description": t.get("description", ""),
-                        "keywords": ",".join(t.get("keywords", [])),
-                        "source": t.get("source", "json_file"),
-                    })
+                    rows.append(
+                        {
+                            "name": t["name"],
+                            "symbols": ",".join(t.get("symbols", [])),
+                            "description": t.get("description", ""),
+                            "keywords": ",".join(t.get("keywords", [])),
+                            "source": t.get("source", "json_file"),
+                        }
+                    )
                 if not rows:
                     return
                 df = pd.DataFrame(rows)
                 parquet_file.parent.mkdir(parents=True, exist_ok=True)
                 from analysis_v2.core.store.normalize import normalize_for_storage
+
                 normalized = normalize_for_storage(df)
                 tmp_path = str(parquet_file) + ".tmp." + __import__("uuid").uuid4().hex
                 normalized.to_parquet(tmp_path, index=False)
                 os.replace(tmp_path, parquet_file)
-                logger.info("ThemeLocalProvider: cached %d themes to parquet", len(themes))
+                logger.info(
+                    "ThemeLocalProvider: cached %d themes to parquet", len(themes)
+                )
             except Exception as e:
                 logger.warning("Failed to write themes parquet cache: %s", e)
 
         logger.info(
             "ThemeLocalProvider: loaded %d themes, %d unique symbols",
-            len(themes), len(symbol_to_themes),
+            len(themes),
+            len(symbol_to_themes),
         )
 
     def _add_concept_themes(self) -> None:
@@ -178,6 +193,7 @@ class ThemeLocalProvider:
         """
         try:
             from .concept_loader import load_concept_board_mapping
+
             concepts = load_concept_board_mapping()
         except ImportError:
             logger.debug("concept_loader not available, skipping concept themes")
@@ -210,8 +226,12 @@ class ThemeLocalProvider:
                         t["symbols"] = self._baskets[concept_name]
                         t["source"] = t.get("source", "json_file") + "+concept"
                         break
-                logger.debug("Concept '%s': merged %d stocks (total: %d)",
-                            concept_name, len(new_syms), len(self._baskets[concept_name]))
+                logger.debug(
+                    "Concept '%s': merged %d stocks (total: %d)",
+                    concept_name,
+                    len(new_syms),
+                    len(self._baskets[concept_name]),
+                )
             else:
                 # 新增主题
                 entry = {
@@ -234,7 +254,6 @@ class ThemeLocalProvider:
                 sum(1 for cn in concepts if cn in self._baskets),
                 len(self._themes),
             )
-
 
     def get_themes(self) -> list[dict]:
         """获取全部主题定义列表"""
@@ -269,6 +288,7 @@ class ThemeLocalProvider:
         """
         try:
             from ..data.context import DataSourceContext
+
             ds = DataSourceContext.get_data_source()
             return hasattr(ds, "get_industry_classification")
         except Exception:
@@ -290,6 +310,7 @@ class ThemeLocalProvider:
         """
         try:
             from ..data.context import DataSourceContext
+
             ds = DataSourceContext.get_data_source()
             industry = ds.get_industry_classification(symbol)
             industry_name = (industry or "").lower() if industry else ""

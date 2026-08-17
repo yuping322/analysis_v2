@@ -34,7 +34,8 @@ class InMemoryMarketDataProvider(BaseMarketDataProvider):
         request: MarketDataRequest,
     ) -> MarketDataBundle:
         if request.end > context.as_of:
-            raise ValueError("market-data request end is after decision cutoff")
+            msg = "market-data request end is after decision cutoff"
+            raise ValueError(msg)
         symbols = list(request.symbols)
         panels: dict[str, pd.DataFrame] = {}
         for field in request.fields:
@@ -90,13 +91,15 @@ class ParquetETFMarketDataProvider(BaseMarketDataProvider):
         request: MarketDataRequest,
     ) -> MarketDataBundle:
         if request.end > context.as_of:
-            raise ValueError("market-data request end is after decision cutoff")
+            msg = "market-data request end is after decision cutoff"
+            raise ValueError(msg)
         if not self.root.exists():
             raise FileNotFoundError(f"ETF parquet root does not exist: {self.root}")
         try:
             import duckdb
         except ImportError as exc:  # pragma: no cover - environment dependent
-            raise RuntimeError("ParquetETFMarketDataProvider requires duckdb") from exc
+            msg = "ParquetETFMarketDataProvider requires duckdb"
+            raise RuntimeError(msg) from exc
 
         fields = [field for field in request.fields if field != "date"]
         symbol_sql = ", ".join(_sql_string(symbol) for symbol in request.symbols)

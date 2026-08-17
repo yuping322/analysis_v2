@@ -50,7 +50,9 @@ def get_done_symbols(table_dir: Path) -> set[str]:
         return set()
 
 
-def fetch_one(pro_factory, ts_code: str, table: str, max_retry: int = 3) -> pd.DataFrame:
+def fetch_one(
+    pro_factory, ts_code: str, table: str, max_retry: int = 3
+) -> pd.DataFrame:
     """单股拉取，限流时自动退避 retry。"""
     for attempt in range(max_retry):
         try:
@@ -91,7 +93,7 @@ def fetch_one(pro_factory, ts_code: str, table: str, max_retry: int = 3) -> pd.D
                 continue
             if "timeout" in msg.lower() or "Connection" in msg:
                 # 网络抖动：指数退避
-                time.sleep(2 ** attempt)
+                time.sleep(2**attempt)
                 continue
             if attempt == max_retry - 1:
                 raise
@@ -120,6 +122,7 @@ def write_partition(df: pd.DataFrame, table_dir: Path) -> int:
 
 def main() -> None:
     import tushare as ts
+
     pro_api = ts.pro_api
 
     symbols = get_all_symbols()
@@ -137,10 +140,7 @@ def main() -> None:
         n_done = 0
         n_rows = 0
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
-            futs = {
-                ex.submit(fetch_one, pro_api, sym, table): sym
-                for sym in todo
-            }
+            futs = {ex.submit(fetch_one, pro_api, sym, table): sym for sym in todo}
             for fut in as_completed(futs):
                 sym = futs[fut]
                 try:
@@ -156,12 +156,12 @@ def main() -> None:
                 if n_done % 100 == 0:
                     print(
                         f"  [{table}] {n_done}/{len(todo)} "
-                        f"rows={n_rows:,} [{time.time()-t0:.0f}s]",
+                        f"rows={n_rows:,} [{time.time() - t0:.0f}s]",
                         flush=True,
                     )
         print(
             f"[{table}] done: {n_done}/{len(todo)} "
-            f"rows={n_rows:,} [{time.time()-t0:.0f}s]",
+            f"rows={n_rows:,} [{time.time() - t0:.0f}s]",
             flush=True,
         )
 

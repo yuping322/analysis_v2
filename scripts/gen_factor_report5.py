@@ -23,7 +23,9 @@ def load_data(factor_name: str, data_dir: Path):
     """Load pre-computed data for a factor."""
     summary = json.loads((data_dir / f"{factor_name}_summary.json").read_text())
     ic_ts = pd.read_csv(data_dir / f"{factor_name}_ic_ts.csv", parse_dates=["date"])
-    cum_ret = pd.read_csv(data_dir / f"{factor_name}_cum_return.csv", parse_dates=["date"])
+    cum_ret = pd.read_csv(
+        data_dir / f"{factor_name}_cum_return.csv", parse_dates=["date"]
+    )
     return summary, ic_ts, cum_ret
 
 
@@ -53,10 +55,17 @@ def make_trade_analysis(daily_returns: pd.Series) -> SimpleNamespace | None:
             cur = min(cur - 1, -1)
             max_cl = min(max_cl, cur)
     return SimpleNamespace(
-        total_trades=total, win_count=win_c, loss_count=loss_c,
-        win_rate=win_r, avg_win_pnl_pct=avg_w, avg_loss_pnl_pct=avg_l,
-        payoff_ratio=payoff, expectancy=exp, avg_holding_days=1.0,
-        max_consecutive_wins=max_cw, max_consecutive_losses=abs(max_cl),
+        total_trades=total,
+        win_count=win_c,
+        loss_count=loss_c,
+        win_rate=win_r,
+        avg_win_pnl_pct=avg_w,
+        avg_loss_pnl_pct=avg_l,
+        payoff_ratio=payoff,
+        expectancy=exp,
+        avg_holding_days=1.0,
+        max_consecutive_wins=max_cw,
+        max_consecutive_losses=abs(max_cl),
         commission_ratio=0.0003,
     )
 
@@ -75,7 +84,10 @@ def make_stability_analysis(ic_series: pd.Series) -> SimpleNamespace | None:
     adf_pv, is_st = 1.0, False
     try:
         from statsmodels.tsa.stattools import adfuller
-        adf_r = adfuller(ic_clean.values, maxlag=min(10, len(ic_clean)//4-1), autolag="AIC")
+
+        adf_r = adfuller(
+            ic_clean.values, maxlag=min(10, len(ic_clean) // 4 - 1), autolag="AIC"
+        )
         adf_pv = float(adf_r[1])
         is_st = bool(adf_pv < 0.05)
     except Exception:
@@ -92,10 +104,15 @@ def make_stability_analysis(ic_series: pd.Series) -> SimpleNamespace | None:
         except Exception:
             pass
     return SimpleNamespace(
-        rolling_ic_mean=rmean, rolling_ic_std=rstd, seasonality_score=ss,
-        turnover_ratio=0.0, distribution_stability=float(min(ds, 2.0)),
-        adf_pvalue=adf_pv, is_stationary=is_st,
-        rolling_ic_ts=ic_clean, market_regime_ic={},
+        rolling_ic_mean=rmean,
+        rolling_ic_std=rstd,
+        seasonality_score=ss,
+        turnover_ratio=0.0,
+        distribution_stability=float(min(ds, 2.0)),
+        adf_pvalue=adf_pv,
+        is_stationary=is_st,
+        rolling_ic_ts=ic_clean,
+        market_regime_ic={},
     )
 
 
@@ -125,7 +142,9 @@ def make_ic_analysis(summary, ic_ts):
         ic_nw_t_stat=float(summary.get("ic_nw_t_stat", 0)),
         ic_nw_p_value=float(summary.get("ic_nw_p_value", 1)),
         ic_by_period=ic_by_period,
-        rolling_ic=ic_series, monthly_ic=None, market_regime_ic={},
+        rolling_ic=ic_series,
+        monthly_ic=None,
+        market_regime_ic={},
     )
 
 
@@ -133,15 +152,23 @@ def make_group_analysis(summary, cum_ret):
     cum_returns = cum_ret.set_index("date")["cum_return"].sort_index()
     q1 = float(summary.get("group_q1_return", 0))
     q5 = float(summary.get("group_q5_return", 0))
-    q_returns = {"Q1": q1, "Q2": q1+(q5-q1)*0.25, "Q3": (q1+q5)/2, "Q4": q1+(q5-q1)*0.75, "Q5": q5}
+    q_returns = {
+        "Q1": q1,
+        "Q2": q1 + (q5 - q1) * 0.25,
+        "Q3": (q1 + q5) / 2,
+        "Q4": q1 + (q5 - q1) * 0.75,
+        "Q5": q5,
+    }
     return SimpleNamespace(
-        q1_return=q1, q5_return=q5,
+        q1_return=q1,
+        q5_return=q5,
         spread_return=float(summary.get("group_spread_return", 0)),
         spread_t_stat=float(summary.get("group_spread_t_stat", 0)),
         annualized_spread=float(summary.get("group_annualized_spread", 0)),
         max_drawdown=float(summary.get("group_max_drawdown", 0)),
         monotonicity=float(summary.get("group_monotonicity", 0)),
-        q_returns=q_returns, cumulative_returns=cum_returns,
+        q_returns=q_returns,
+        cumulative_returns=cum_returns,
     )
 
 
@@ -161,13 +188,17 @@ def make_backtest(summary, cum_ret):
     if len(dr) > 60:
         try:
             af = np.sqrt(252)
-            rsh_vals = (dr.rolling(60).mean() / dr.rolling(60).std().clip(lower=1e-10)) * af
+            rsh_vals = (
+                dr.rolling(60).mean() / dr.rolling(60).std().clip(lower=1e-10)
+            ) * af
             rsh_vals = rsh_vals.dropna()
             if len(rsh_vals) > 5:
                 rsh = rsh_vals
         except Exception:
             pass
-    rolling = SimpleNamespace(rolling_sharpe=rsh, window=60) if rsh is not None else None
+    rolling = (
+        SimpleNamespace(rolling_sharpe=rsh, window=60) if rsh is not None else None
+    )
 
     # Monthly breakdown
     pb = None
@@ -181,8 +212,15 @@ def make_backtest(summary, cum_ret):
             mr_df = mr.to_frame("return")
             mr_df["year"] = mr_df.index.year
             mr_df["month"] = mr_df.index.month
-            mpiv = mr_df.pivot_table(values="return", index="year", columns="month", aggfunc="mean")
-            pb = SimpleNamespace(monthly_win_rate=mwr, best_month=best, worst_month=worst, monthly_returns=mpiv)
+            mpiv = mr_df.pivot_table(
+                values="return", index="year", columns="month", aggfunc="mean"
+            )
+            pb = SimpleNamespace(
+                monthly_win_rate=mwr,
+                best_month=best,
+                worst_month=worst,
+                monthly_returns=mpiv,
+            )
         except Exception:
             pass
 
@@ -196,11 +234,19 @@ def make_backtest(summary, cum_ret):
 
     if len(drc) > 5:
         vol = float(drc.std() * ann_factor)
-        sharpe = float(drc.mean() / drc.std() * ann_factor) if drc.std() > 1e-12 else 0.0
+        sharpe = (
+            float(drc.mean() / drc.std() * ann_factor) if drc.std() > 1e-12 else 0.0
+        )
         dside = drc[drc < 0]
-        dside_s = float(dside.std() * ann_factor) if len(dside) > 2 and dside.std() > 1e-12 else vol
+        dside_s = (
+            float(dside.std() * ann_factor)
+            if len(dside) > 2 and dside.std() > 1e-12
+            else vol
+        )
         total_ret = float((1 + drc).prod() - 1)
-        annual_ret = float((1 + total_ret) ** (252 / len(drc)) - 1) if len(drc) > 0 else 0.0
+        annual_ret = (
+            float((1 + total_ret) ** (252 / len(drc)) - 1) if len(drc) > 0 else 0.0
+        )
         sortino = float(annual_ret / dside_s) if dside_s > 1e-12 else 0.0
         cum = (1 + drc).cumprod()
         dd = (cum - cum.cummax()) / cum.cummax()
@@ -218,44 +264,79 @@ def make_backtest(summary, cum_ret):
     cvar_95 = float(drc[drc <= drc.quantile(0.05)].mean()) if len(drc) > 20 else 0.0
 
     return SimpleNamespace(
-        total_return=total_ret, annual_return=annual_ret,
-        volatility=vol, sharpe_ratio=sharpe, sortino_ratio=sortino,
-        calmar_ratio=calmar, max_drawdown=max_dd,
-        var_95=var_95, cvar_95=cvar_95,
-        win_rate=win_rate, profit_factor=profit_factor,
-        turnover=0.0, n_dates=n_dates, n_stocks=n_stocks,
-        equity_curve=ed, daily_returns=dr, benchmark=None,
-        rolling=rolling, period_breakdown=pb, trade_analysis=ta,
+        total_return=total_ret,
+        annual_return=annual_ret,
+        volatility=vol,
+        sharpe_ratio=sharpe,
+        sortino_ratio=sortino,
+        calmar_ratio=calmar,
+        max_drawdown=max_dd,
+        var_95=var_95,
+        cvar_95=cvar_95,
+        win_rate=win_rate,
+        profit_factor=profit_factor,
+        turnover=0.0,
+        n_dates=n_dates,
+        n_stocks=n_stocks,
+        equity_curve=ed,
+        daily_returns=dr,
+        benchmark=None,
+        rolling=rolling,
+        period_breakdown=pb,
+        trade_analysis=ta,
     )
 
 
 def make_quality_gate(ic_a, grp_a, stab, summary, bt):
     def ic_chk():
-        pv = abs(getattr(ic_a, 'ic_nw_p_value', 1))
+        pv = abs(getattr(ic_a, "ic_nw_p_value", 1))
         ok = pv < 0.05
-        return SimpleNamespace(name="IC Significance", passed=ok,
-            detail=f"p-value={pv:.4e} {'< 0.05 → IC显著' if ok else '≥ 0.05 → IC不显著'}")
+        return SimpleNamespace(
+            name="IC Significance",
+            passed=ok,
+            detail=f"p-value={pv:.4e} {'< 0.05 → IC显著' if ok else '≥ 0.05 → IC不显著'}",
+        )
+
     def mono_chk():
         m = grp_a.monotonicity
         ok = abs(m) > 0.5
-        return SimpleNamespace(name="Monotonicity", passed=ok,
-            detail=f"单调性={m:.3f} {'→ 分组单调' if ok else '→ 不单调'}")
+        return SimpleNamespace(
+            name="Monotonicity",
+            passed=ok,
+            detail=f"单调性={m:.3f} {'→ 分组单调' if ok else '→ 不单调'}",
+        )
+
     def spread_chk():
         sp = grp_a.spread_return
         ok = abs(sp) > 0.005
-        return SimpleNamespace(name="Spread Significance", passed=ok,
-            detail=f"多空收益={sp:.4f} {'→ 显著' if ok else '→ 不显著'}")
+        return SimpleNamespace(
+            name="Spread Significance",
+            passed=ok,
+            detail=f"多空收益={sp:.4f} {'→ 显著' if ok else '→ 不显著'}",
+        )
+
     def stab_chk():
         if stab is None:
-            return SimpleNamespace(name="IC Stationarity", passed=False, detail="数据不足")
-        return SimpleNamespace(name="IC Stationarity", passed=stab.is_stationary,
-            detail=f"ADF p={stab.adf_pvalue:.4f} {'< 0.05 → IC平稳' if stab.is_stationary else '≥ 0.05 → IC非平稳'}")
+            return SimpleNamespace(
+                name="IC Stationarity", passed=False, detail="数据不足"
+            )
+        return SimpleNamespace(
+            name="IC Stationarity",
+            passed=stab.is_stationary,
+            detail=f"ADF p={stab.adf_pvalue:.4f} {'< 0.05 → IC平稳' if stab.is_stationary else '≥ 0.05 → IC非平稳'}",
+        )
+
     def sharpe_chk():
         if bt is None:
-            return SimpleNamespace(name="Sharpe Ratio", passed=False, detail="无回测数据")
+            return SimpleNamespace(
+                name="Sharpe Ratio", passed=False, detail="无回测数据"
+            )
         ok = bt.sharpe_ratio > 0.5
-        return SimpleNamespace(name="Sharpe Ratio", passed=ok,
-            detail=f"Sharpe={bt.sharpe_ratio:.2f} {'> 0.5 → 可接受' if ok else '≤ 0.5 → 偏低'}")
+        return SimpleNamespace(
+            name="Sharpe Ratio",
+            passed=ok,
+            detail=f"Sharpe={bt.sharpe_ratio:.2f} {'> 0.5 → 可接受' if ok else '≤ 0.5 → 偏低'}",
+        )
 
     checks = [ic_chk(), mono_chk(), spread_chk(), stab_chk(), sharpe_chk()]
     warns, recs = [], []
@@ -294,10 +375,15 @@ def make_quality_gate(ic_a, grp_a, stab, summary, bt):
         recs.append("按月检查IC波动规律")
 
     return SimpleNamespace(
-        ic_analysis=ic_a, group_analysis=grp_a,
-        stability_analysis=stab, capacity_analysis=None,
-        checks=checks, warnings=warns, recommendations=recs,
-        quality_score=float(summary.get("total_score", 0)), status="passed",
+        ic_analysis=ic_a,
+        group_analysis=grp_a,
+        stability_analysis=stab,
+        capacity_analysis=None,
+        checks=checks,
+        warnings=warns,
+        recommendations=recs,
+        quality_score=float(summary.get("total_score", 0)),
+        status="passed",
     )
 
 
@@ -305,6 +391,7 @@ def build_report(fn, summary, ic_ts, cum_ret):
     dsr = summary.get("dimension_scores", {})
     if isinstance(dsr, str):
         import ast
+
         try:
             dsr = ast.literal_eval(dsr)
         except Exception:
@@ -316,18 +403,27 @@ def build_report(fn, summary, ic_ts, cum_ret):
     stab = make_stability_analysis(ic_a.rolling_ic)
     bt = make_backtest(summary, cum_ret)
     qg = make_quality_gate(ic_a, grp_a, stab, summary, bt)
-    sc = SimpleNamespace(total_score=float(summary.get("total_score", 0)),
-                         grade=str(summary.get("grade", "N/A")),
-                         dimension_scores=ds)
-    ev = SimpleNamespace(status="completed", error_message=None,
+    sc = SimpleNamespace(
+        total_score=float(summary.get("total_score", 0)),
+        grade=str(summary.get("grade", "N/A")),
+        dimension_scores=ds,
+    )
+    ev = SimpleNamespace(
+        status="completed",
+        error_message=None,
         group_returns={
             "Q1": SimpleNamespace(mean=grp_a.q1_return, std=0, sharpe=0, max_dd=0),
             "Q5": SimpleNamespace(mean=grp_a.q5_return, std=0, sharpe=0, max_dd=0),
         },
     )
     r = FactorReportResult(
-        factor_name=fn, factor_id=fn, evaluation=ev,
-        backtest=bt, quality_gate=qg, score=sc, trace_snapshot=None,
+        factor_name=fn,
+        factor_id=fn,
+        evaluation=ev,
+        backtest=bt,
+        quality_gate=qg,
+        score=sc,
+        trace_snapshot=None,
     )
 
     # Print comparison
@@ -336,9 +432,11 @@ def build_report(fn, summary, ic_ts, cum_ret):
     old_maxdd = summary.get("bt_max_drawdown", 0)
     old_n_dates = summary.get("bt_n_dates", 0)
     print("  旧指标 → 新指标（修正后）：")
-    print(f"    累计收益: {float(old_total_ret)*100:.2f}% → {bt.total_return*100:.2f}%")
+    print(
+        f"    累计收益: {float(old_total_ret) * 100:.2f}% → {bt.total_return * 100:.2f}%"
+    )
     print(f"    Sharpe:   {float(old_sharpe):.1f} → {bt.sharpe_ratio:.1f}")
-    print(f"    MaxDD:    {float(old_maxdd)*100:.2f}% → {bt.max_drawdown*100:.2f}%")
+    print(f"    MaxDD:    {float(old_maxdd) * 100:.2f}% → {bt.max_drawdown * 100:.2f}%")
     print(f"    交易日数: {old_n_dates} → {bt.n_dates}")
 
     return build_full_html(r)
@@ -365,8 +463,10 @@ def main():
             continue
         print(f"\n=== {fn} on {pool} ({label}) ===")
         s, ic, cr = load_data(fn, pool_dir)
-        print(f"  IC: {s.get('ic_mean','N/A'):.4f}  IR: {s.get('ic_ir','N/A'):.4f}  "
-              f"Grade: {s.get('grade','N/A')}  Score: {s.get('total_score','N/A')}")
+        print(
+            f"  IC: {s.get('ic_mean', 'N/A'):.4f}  IR: {s.get('ic_ir', 'N/A'):.4f}  "
+            f"Grade: {s.get('grade', 'N/A')}  Score: {s.get('total_score', 'N/A')}"
+        )
         h = build_report(fn, s, ic, cr)
         p = out / f"{fn}_{pool}_report.html"
         p.write_text(h, encoding="utf-8")
@@ -374,7 +474,9 @@ def main():
 
     print("\nDone! 全部已完成。")
     print("已修复的错误：")
-    print("  1. 回测指标使用 cum_return.csv（因子组合真实收益），而非 equity.csv（全组合净值，接近零波动）")
+    print(
+        "  1. 回测指标使用 cum_return.csv（因子组合真实收益），而非 equity.csv（全组合净值，接近零波动）"
+    )
     print("  2. Sharpe/Sortino/MaxDD/ProfitFactor 从 cum_return 的日收益重新计算")
     print("  3. n_dates 从 cum_return 计算（之前是 0）")
     print("  4. 新增反转因子检测（IC<0 且单调性<0 → 提示取反使用）")

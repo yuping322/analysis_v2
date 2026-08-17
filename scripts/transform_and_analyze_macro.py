@@ -100,7 +100,11 @@ def transform_to_day_format():
         sym = f"{parts[-2]}.{parts[-1]}"
         df = pd.read_parquet(path)
         val = df[factor_name] if factor_name in df.columns else df.iloc[:, 0]
-        val.index = pd.to_datetime(val.index) if not isinstance(val.index, pd.DatetimeIndex) else val.index
+        val.index = (
+            pd.to_datetime(val.index)
+            if not isinstance(val.index, pd.DatetimeIndex)
+            else val.index
+        )
         val.name = sym
         all_sens.setdefault(factor_name, []).append(val)
 
@@ -117,16 +121,20 @@ def transform_to_day_format():
             path = year_dir / f"{fname}.parquet"
 
             row_data = {"date": date_str}
-            row_data.update({
-                sym: combined_sens.loc[dt, sym]
-                for sym in combined_sens.columns
-                if pd.notna(combined_sens.loc[dt, sym])
-            })
+            row_data.update(
+                {
+                    sym: combined_sens.loc[dt, sym]
+                    for sym in combined_sens.columns
+                    if pd.notna(combined_sens.loc[dt, sym])
+                }
+            )
             pdf = pd.DataFrame([row_data])
             pdf.to_parquet(path, index=False, compression="snappy")
             sens_count += 1
 
-        print(f"[OK] Layer 3 {fname}: {sens_count} day files, {len(series_list)} symbols")
+        print(
+            f"[OK] Layer 3 {fname}: {sens_count} day files, {len(series_list)} symbols"
+        )
 
     total = sum(1 for _ in out_root.rglob("*.parquet"))
     print(f"\n[OK] Total: {total} parquet files in day format")
@@ -174,10 +182,12 @@ def analyze_factor_values():
     print("\n--- 2. FACTOR CORRELATIONS (|r| > 0.6) ---")
     corr = combined.corr()
     corr_triu = corr.where(np.triu(np.ones(corr.shape), k=1).astype(bool))
-    pairs = [(corr_triu.columns[i], corr_triu.index[j], corr_triu.iloc[i, j])
-             for i in range(len(corr_triu.columns))
-             for j in range(len(corr_triu.index))
-             if abs(corr_triu.iloc[i, j]) > 0.6]
+    pairs = [
+        (corr_triu.columns[i], corr_triu.index[j], corr_triu.iloc[i, j])
+        for i in range(len(corr_triu.columns))
+        for j in range(len(corr_triu.index))
+        if abs(corr_triu.iloc[i, j]) > 0.6
+    ]
     pairs.sort(key=lambda x: -abs(x[2]))
     if pairs:
         print(f"{'Factor A':<30} {'Factor B':<30} {'Corr':>8}")
@@ -199,15 +209,21 @@ def analyze_factor_values():
     print("\n--- 4. FACTOR RELATIONSHIPS ---")
     if "cpi_yoy" in combined.columns and "ppi_yoy" in combined.columns:
         gap = combined["cpi_yoy"] - combined["ppi_yoy"]
-        print(f"CPI-PPI gap: mean={gap.mean():.2f}%, latest={gap.dropna().iloc[-1]:.2f}%")
+        print(
+            f"CPI-PPI gap: mean={gap.mean():.2f}%, latest={gap.dropna().iloc[-1]:.2f}%"
+        )
 
     if "m1_yoy" in combined.columns and "m2_yoy" in combined.columns:
         spread = combined["m1_yoy"] - combined["m2_yoy"]
-        print(f"M1-M2 spread: mean={spread.mean():.2f}%, latest={spread.dropna().iloc[-1]:.2f}%")
+        print(
+            f"M1-M2 spread: mean={spread.mean():.2f}%, latest={spread.dropna().iloc[-1]:.2f}%"
+        )
 
     if "bond_yield_10y" in combined.columns and "bond_yield_1y" in combined.columns:
         spread = combined["bond_yield_10y"] - combined["bond_yield_1y"]
-        print(f"10Y-1Y spread: mean={spread.mean():.2f}%, latest={spread.dropna().iloc[-1]:.2f}%")
+        print(
+            f"10Y-1Y spread: mean={spread.mean():.2f}%, latest={spread.dropna().iloc[-1]:.2f}%"
+        )
 
     # 5. Identify extreme values
     print("\n--- 5. EXTREME VALUES (beyond 3-sigma) ---")
@@ -216,15 +232,22 @@ def analyze_factor_values():
         if len(s) < 10:
             continue
         mean, std = s.mean(), s.std()
-        extreme = s[(s > mean + 3*std) | (s < mean - 3*std)]
+        extreme = s[(s > mean + 3 * std) | (s < mean - 3 * std)]
         if len(extreme) > 0:
-            print(f"  {col}: {len(extreme)} extreme dates, "
-                  f"latest extreme: {extreme.index[-1].date() if len(extreme) > 0 else 'none'} = {extreme.iloc[-1]:.4f} "
-                  f"(mean={mean:.4f}, std={std:.4f})")
+            print(
+                f"  {col}: {len(extreme)} extreme dates, "
+                f"latest extreme: {extreme.index[-1].date() if len(extreme) > 0 else 'none'} = {extreme.iloc[-1]:.4f} "
+                f"(mean={mean:.4f}, std={std:.4f})"
+            )
 
     # 6. Regime distribution (if available)
     print("\n--- 6. REGIME DISTRIBUTION (2026) ---")
-    for rname in ["inflation_regime", "growth_regime", "liquidity_regime", "cycle_phase"]:
+    for rname in [
+        "inflation_regime",
+        "growth_regime",
+        "liquidity_regime",
+        "cycle_phase",
+    ]:
         if rname in d2026.columns:
             dist = d2026[rname].value_counts().sort_index()
             regime_labels = {

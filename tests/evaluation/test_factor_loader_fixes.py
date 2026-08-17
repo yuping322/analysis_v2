@@ -47,9 +47,10 @@ from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
 # Fixtures — create synthetic parquet factor cache structure
 # ═══════════════════════════════════════════════════════════
 
+
 def _make_factor_dirs(root, year, date_strs, seed=42):
     """Create date directories under root/year/ with synthetic factors_*.parquet files.
-    
+
     Returns list of Path objects for the date dirs.
     """
     year_dir = root / str(year)
@@ -66,69 +67,79 @@ def _make_factor_dirs(root, year, date_strs, seed=42):
         symbols = [f"S{i:04d}" for i in range(n_symbols)]
 
         # factors_financial.parquet
-        pd.DataFrame({
-            "symbol": symbols,
-            "date": ds,
-            "price_1m": rng.normal(0, 5, n_symbols).tolist(),
-            "price_3m": rng.normal(0, 10, n_symbols).tolist(),
-            "pb_ratio": rng.uniform(0.5, 5, n_symbols).tolist(),
-            "pe_ratio": rng.uniform(5, 50, n_symbols).tolist(),
-            "dividend_yield_ratio": rng.uniform(0, 5, n_symbols).tolist(),
-            "natural_log_of_market_cap": rng.uniform(20, 28, n_symbols).tolist(),
-        }).to_parquet(d / "factors_financial.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "date": ds,
+                "price_1m": rng.normal(0, 5, n_symbols).tolist(),
+                "price_3m": rng.normal(0, 10, n_symbols).tolist(),
+                "pb_ratio": rng.uniform(0.5, 5, n_symbols).tolist(),
+                "pe_ratio": rng.uniform(5, 50, n_symbols).tolist(),
+                "dividend_yield_ratio": rng.uniform(0, 5, n_symbols).tolist(),
+                "natural_log_of_market_cap": rng.uniform(20, 28, n_symbols).tolist(),
+            }
+        ).to_parquet(d / "factors_financial.parquet")
 
         # factors_risk_factors.parquet
-        pd.DataFrame({
-            "symbol": symbols,
-            "date": ds,
-            "volatility_20": rng.uniform(0.5, 3, n_symbols).tolist(),
-            "volatility_60": rng.uniform(0.5, 2.5, n_symbols).tolist(),
-            "downside_risk": rng.uniform(0.3, 2, n_symbols).tolist(),
-            "var_95_20": rng.uniform(-4, -1, n_symbols).tolist(),
-            "max_drawdown_20": rng.uniform(-5, -0.5, n_symbols).tolist(),
-            "close_max_div_min_1m": rng.uniform(1.0, 1.5, n_symbols).tolist(),
-        }).to_parquet(d / "factors_risk_factors.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "date": ds,
+                "volatility_20": rng.uniform(0.5, 3, n_symbols).tolist(),
+                "volatility_60": rng.uniform(0.5, 2.5, n_symbols).tolist(),
+                "downside_risk": rng.uniform(0.3, 2, n_symbols).tolist(),
+                "var_95_20": rng.uniform(-4, -1, n_symbols).tolist(),
+                "max_drawdown_20": rng.uniform(-5, -0.5, n_symbols).tolist(),
+                "close_max_div_min_1m": rng.uniform(1.0, 1.5, n_symbols).tolist(),
+            }
+        ).to_parquet(d / "factors_risk_factors.parquet")
 
         # factors_sentiment.parquet
-        pd.DataFrame({
-            "symbol": symbols,
-            "date": ds,
-            "ar": rng.uniform(50, 200, n_symbols).tolist(),
-            "br": rng.uniform(50, 200, n_symbols).tolist(),
-            "psy": rng.uniform(20, 80, n_symbols).tolist(),
-            "vr": rng.uniform(0.5, 3, n_symbols).tolist(),
-            "force_index": rng.normal(0, 1e6, n_symbols).tolist(),
-        }).to_parquet(d / "factors_sentiment.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "date": ds,
+                "ar": rng.uniform(50, 200, n_symbols).tolist(),
+                "br": rng.uniform(50, 200, n_symbols).tolist(),
+                "psy": rng.uniform(20, 80, n_symbols).tolist(),
+                "vr": rng.uniform(0.5, 3, n_symbols).tolist(),
+                "force_index": rng.normal(0, 1e6, n_symbols).tolist(),
+            }
+        ).to_parquet(d / "factors_sentiment.parquet")
 
         # factors_volume.parquet
-        pd.DataFrame({
-            "symbol": symbols,
-            "date": ds,
-            "cmf_20": rng.uniform(-1, 1, n_symbols).tolist(),
-            "mawvad": rng.normal(0, 1e8, n_symbols).tolist(),
-            "money_flow_20": rng.normal(0, 1e9, n_symbols).tolist(),
-            "volume_ratio_20": rng.uniform(0.2, 5, n_symbols).tolist(),
-            "wvad": rng.normal(0, 1e9, n_symbols).tolist(),
-        }).to_parquet(d / "factors_volume.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "date": ds,
+                "cmf_20": rng.uniform(-1, 1, n_symbols).tolist(),
+                "mawvad": rng.normal(0, 1e8, n_symbols).tolist(),
+                "money_flow_20": rng.normal(0, 1e9, n_symbols).tolist(),
+                "volume_ratio_20": rng.uniform(0.2, 5, n_symbols).tolist(),
+                "wvad": rng.normal(0, 1e9, n_symbols).tolist(),
+            }
+        ).to_parquet(d / "factors_volume.parquet")
 
         # factors_technical.parquet
-        pd.DataFrame({
-            "symbol": symbols,
-            "date": ds,
-            "body_ratio": rng.uniform(0, 1, n_symbols).tolist(),
-            "upper_shadow_ratio": rng.uniform(0, 0.5, n_symbols).tolist(),
-            "lower_shadow_ratio": rng.uniform(0, 0.5, n_symbols).tolist(),
-            "close_location_value": rng.uniform(0, 1, n_symbols).tolist(),
-            "close_open_ratio": rng.uniform(0.95, 1.05, n_symbols).tolist(),
-            "high_low_ratio": rng.uniform(0.01, 0.05, n_symbols).tolist(),
-        }).to_parquet(d / "factors_technical.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "date": ds,
+                "body_ratio": rng.uniform(0, 1, n_symbols).tolist(),
+                "upper_shadow_ratio": rng.uniform(0, 0.5, n_symbols).tolist(),
+                "lower_shadow_ratio": rng.uniform(0, 0.5, n_symbols).tolist(),
+                "close_location_value": rng.uniform(0, 1, n_symbols).tolist(),
+                "close_open_ratio": rng.uniform(0.95, 1.05, n_symbols).tolist(),
+                "high_low_ratio": rng.uniform(0.01, 0.05, n_symbols).tolist(),
+            }
+        ).to_parquet(d / "factors_technical.parquet")
 
     return dirs
 
 
 def _make_flat_factor_dirs(root, year, date_strs):
     """Create date dirs where core sources (financial, sentiment, volume) have IDENTICAL values.
-    
+
     Uses same RNG seed per source per date → identical values across dates.
     Risk_factors and technical use different seed → different values.
     """
@@ -145,48 +156,63 @@ def _make_flat_factor_dirs(root, year, date_strs):
 
         # Financial - same seed every time = identical values
         rng = np.random.default_rng(42)
-        pd.DataFrame({
-            "symbol": symbols, "date": ds,
-            "price_1m": rng.normal(0, 5, n_symbols).tolist(),
-            "price_3m": rng.normal(0, 10, n_symbols).tolist(),
-            "pb_ratio": rng.uniform(0.5, 5, n_symbols).tolist(),
-            "pe_ratio": rng.uniform(5, 50, n_symbols).tolist(),
-            "dividend_yield_ratio": rng.uniform(0, 5, n_symbols).tolist(),
-        }).to_parquet(d / "factors_financial.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "date": ds,
+                "price_1m": rng.normal(0, 5, n_symbols).tolist(),
+                "price_3m": rng.normal(0, 10, n_symbols).tolist(),
+                "pb_ratio": rng.uniform(0.5, 5, n_symbols).tolist(),
+                "pe_ratio": rng.uniform(5, 50, n_symbols).tolist(),
+                "dividend_yield_ratio": rng.uniform(0, 5, n_symbols).tolist(),
+            }
+        ).to_parquet(d / "factors_financial.parquet")
 
         # Sentiment - same seed = identical values
         rng = np.random.default_rng(42)
-        pd.DataFrame({
-            "symbol": symbols, "date": ds,
-            "ar": rng.uniform(50, 200, n_symbols).tolist(),
-            "br": rng.uniform(50, 200, n_symbols).tolist(),
-            "psy": rng.uniform(20, 80, n_symbols).tolist(),
-        }).to_parquet(d / "factors_sentiment.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "date": ds,
+                "ar": rng.uniform(50, 200, n_symbols).tolist(),
+                "br": rng.uniform(50, 200, n_symbols).tolist(),
+                "psy": rng.uniform(20, 80, n_symbols).tolist(),
+            }
+        ).to_parquet(d / "factors_sentiment.parquet")
 
         # Volume - same seed = identical values
         rng = np.random.default_rng(42)
-        pd.DataFrame({
-            "symbol": symbols, "date": ds,
-            "cmf_20": rng.uniform(-1, 1, n_symbols).tolist(),
-            "mawvad": rng.normal(0, 1e8, n_symbols).tolist(),
-        }).to_parquet(d / "factors_volume.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "date": ds,
+                "cmf_20": rng.uniform(-1, 1, n_symbols).tolist(),
+                "mawvad": rng.normal(0, 1e8, n_symbols).tolist(),
+            }
+        ).to_parquet(d / "factors_volume.parquet")
 
         # Risk factors - different seed = NOT flat
         rng = np.random.default_rng(99)
-        pd.DataFrame({
-            "symbol": symbols, "date": ds,
-            "volatility_20": rng.uniform(0.5, 3, n_symbols).tolist(),
-            "volatility_60": rng.uniform(0.5, 2.5, n_symbols).tolist(),
-            "downside_risk": rng.uniform(0.3, 2, n_symbols).tolist(),
-        }).to_parquet(d / "factors_risk_factors.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "date": ds,
+                "volatility_20": rng.uniform(0.5, 3, n_symbols).tolist(),
+                "volatility_60": rng.uniform(0.5, 2.5, n_symbols).tolist(),
+                "downside_risk": rng.uniform(0.3, 2, n_symbols).tolist(),
+            }
+        ).to_parquet(d / "factors_risk_factors.parquet")
 
         # Technical - different seed = NOT flat
         rng = np.random.default_rng(123)
-        pd.DataFrame({
-            "symbol": symbols, "date": ds,
-            "body_ratio": rng.uniform(0, 1, n_symbols).tolist(),
-            "close_location_value": rng.uniform(0, 1, n_symbols).tolist(),
-        }).to_parquet(d / "factors_technical.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "date": ds,
+                "body_ratio": rng.uniform(0, 1, n_symbols).tolist(),
+                "close_location_value": rng.uniform(0, 1, n_symbols).tolist(),
+            }
+        ).to_parquet(d / "factors_technical.parquet")
 
     return dirs
 
@@ -207,17 +233,19 @@ def _make_market_data_root(root, date_strs, n_symbols=50):
         prev_close = close * 0.99
         change_pct = (close / prev_close - 1) * 100
 
-        pd.DataFrame({
-            "symbol": symbols,
-            "open": close * rng.uniform(0.98, 1.02, n_symbols),
-            "high": close * rng.uniform(1.01, 1.05, n_symbols),
-            "low": close * rng.uniform(0.95, 0.99, n_symbols),
-            "close": close,
-            "pre_close": prev_close,
-            "volume": rng.integers(1e5, 1e7, n_symbols),
-            "amount": rng.uniform(1e6, 1e9, n_symbols),
-            "change_pct": change_pct,
-        }).to_parquet(pdir / "data.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "open": close * rng.uniform(0.98, 1.02, n_symbols),
+                "high": close * rng.uniform(1.01, 1.05, n_symbols),
+                "low": close * rng.uniform(0.95, 0.99, n_symbols),
+                "close": close,
+                "pre_close": prev_close,
+                "volume": rng.integers(1e5, 1e7, n_symbols),
+                "amount": rng.uniform(1e6, 1e9, n_symbols),
+                "change_pct": change_pct,
+            }
+        ).to_parquet(pdir / "data.parquet")
 
 
 @pytest.fixture
@@ -231,6 +259,7 @@ def tmp_factor_root(tmp_path):
 # ═══════════════════════════════════════════════════════════
 # 1. _detect_flat_dates_raw_v2 tests
 # ═══════════════════════════════════════════════════════════
+
 
 class TestDetectFlatDatesRawV2:
     def test_normal_data_no_flat_dates(self, tmp_factor_root):
@@ -254,9 +283,27 @@ class TestDetectFlatDatesRawV2:
             d = year_dir / ds
             d.mkdir(exist_ok=True)
             dirs.append(d)
-            pd.DataFrame({"symbol": [f"S{i:04d}" for i in range(100)], "date": ds, "price_1m": [float(i) for i in range(100)]}).to_parquet(d / "factors_financial.parquet")
-            pd.DataFrame({"symbol": [f"S{i:04d}" for i in range(50)], "date": ds, "ar": [float(i) for i in range(50)]}).to_parquet(d / "factors_sentiment.parquet")
-            pd.DataFrame({"symbol": [f"S{i:04d}" for i in range(100)], "date": ds, "cmf_20": [float(i) for i in range(100)]}).to_parquet(d / "factors_volume.parquet")
+            pd.DataFrame(
+                {
+                    "symbol": [f"S{i:04d}" for i in range(100)],
+                    "date": ds,
+                    "price_1m": [float(i) for i in range(100)],
+                }
+            ).to_parquet(d / "factors_financial.parquet")
+            pd.DataFrame(
+                {
+                    "symbol": [f"S{i:04d}" for i in range(50)],
+                    "date": ds,
+                    "ar": [float(i) for i in range(50)],
+                }
+            ).to_parquet(d / "factors_sentiment.parquet")
+            pd.DataFrame(
+                {
+                    "symbol": [f"S{i:04d}" for i in range(100)],
+                    "date": ds,
+                    "cmf_20": [float(i) for i in range(100)],
+                }
+            ).to_parquet(d / "factors_volume.parquet")
         result = _detect_flat_dates_raw_v2(dirs)
         assert len(result) >= 1, f"Expected corrupt dates flagged, got {result}"
 
@@ -277,14 +324,21 @@ class TestDetectFlatDatesRawV2:
 # 2. _check_market_data_gaps tests
 # ═══════════════════════════════════════════════════════════
 
+
 class TestCheckMarketDataGaps:
     def test_gap_detected(self, tmp_path):
         factor_root = tmp_path / "factors"
         factor_root.mkdir(parents=True)
-        factor_dirs = _make_factor_dirs(factor_root, 2026, ["2026-06-15", "2026-06-16", "2026-06-17"])
-        _make_market_data_root(tmp_path, ["2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18"])
+        factor_dirs = _make_factor_dirs(
+            factor_root, 2026, ["2026-06-15", "2026-06-16", "2026-06-17"]
+        )
+        _make_market_data_root(
+            tmp_path, ["2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18"]
+        )
         gaps = _check_market_data_gaps(factor_dirs, cache_dir=str(tmp_path))
-        assert "2026-06-18" in gaps, f"Expected 2026-06-18 in gaps, got {list(gaps.keys())}"
+        assert "2026-06-18" in gaps, (
+            f"Expected 2026-06-18 in gaps, got {list(gaps.keys())}"
+        )
         assert "2026-06-15" not in gaps, "2026-06-15 should not be a gap"
 
     def test_no_gap_when_all_match(self, tmp_path):
@@ -307,6 +361,7 @@ class TestCheckMarketDataGaps:
 # 3. _compute_factors_from_ohlcv tests
 # ═══════════════════════════════════════════════════════════
 
+
 class TestComputeFactorsFromOhlcv:
     def test_basic_computation(self):
         n_days = 130
@@ -321,25 +376,49 @@ class TestComputeFactorsFromOhlcv:
             change_pct = (close / prev_close - 1) * 100
             for i, dt in enumerate(dates):
                 base_price = close[i]
-                records.append({
-                    "symbol": sym, "date": dt,
-                    "open": base_price * (1 + rng.normal(0, 0.005)),
-                    "high": base_price * (1 + abs(rng.normal(0, 0.01))),
-                    "low": base_price * (1 - abs(rng.normal(0, 0.01))),
-                    "close": base_price, "volume": rng.integers(1e5, 1e7),
-                    "amount": rng.uniform(1e6, 1e9),
-                    "change_pct": change_pct[i],
-                })
+                records.append(
+                    {
+                        "symbol": sym,
+                        "date": dt,
+                        "open": base_price * (1 + rng.normal(0, 0.005)),
+                        "high": base_price * (1 + abs(rng.normal(0, 0.01))),
+                        "low": base_price * (1 - abs(rng.normal(0, 0.01))),
+                        "close": base_price,
+                        "volume": rng.integers(1e5, 1e7),
+                        "amount": rng.uniform(1e6, 1e9),
+                        "change_pct": change_pct[i],
+                    }
+                )
         ohlcv = pd.DataFrame(records)
         ohlcv["date"] = pd.to_datetime(ohlcv["date"])
         ohlcv = ohlcv.set_index(["date", "symbol"])
         result = _compute_factors_from_ohlcv(ohlcv)
-        expected_cols = ["volatility_20", "volatility_60", "downside_risk", "var_95_20",
-                         "max_drawdown_20", "price_1m", "price_3m", "plrc_6", "plrc_12",
-                         "plrc_24", "bull_power", "body_ratio", "upper_shadow_ratio",
-                         "lower_shadow_ratio", "close_open_ratio", "high_low_ratio",
-                         "close_location_value", "cmf_20", "money_flow_20", "force_index",
-                         "volume_ratio_20", "psy", "ar", "br"]
+        expected_cols = [
+            "volatility_20",
+            "volatility_60",
+            "downside_risk",
+            "var_95_20",
+            "max_drawdown_20",
+            "price_1m",
+            "price_3m",
+            "plrc_6",
+            "plrc_12",
+            "plrc_24",
+            "bull_power",
+            "body_ratio",
+            "upper_shadow_ratio",
+            "lower_shadow_ratio",
+            "close_open_ratio",
+            "high_low_ratio",
+            "close_location_value",
+            "cmf_20",
+            "money_flow_20",
+            "force_index",
+            "volume_ratio_20",
+            "psy",
+            "ar",
+            "br",
+        ]
         for col in expected_cols:
             assert col in result.columns, f"Missing expected column: {col}"
         assert len(result) == 3, f"Expected 3 symbols, got {len(result)}"
@@ -349,14 +428,26 @@ class TestComputeFactorsFromOhlcv:
         symbols = ["S0001"]
         records = []
         for i, dt in enumerate(dates):
-            records.append({"symbol": "S0001", "date": dt, "open": 10.0 + i,
-                           "high": 11.0 + i, "low": 9.0 + i, "close": 10.0 + i,
-                           "volume": 1000000, "amount": 10000000, "change_pct": 0.5})
+            records.append(
+                {
+                    "symbol": "S0001",
+                    "date": dt,
+                    "open": 10.0 + i,
+                    "high": 11.0 + i,
+                    "low": 9.0 + i,
+                    "close": 10.0 + i,
+                    "volume": 1000000,
+                    "amount": 10000000,
+                    "change_pct": 0.5,
+                }
+            )
         ohlcv = pd.DataFrame(records)
         ohlcv["date"] = pd.to_datetime(ohlcv["date"])
         ohlcv = ohlcv.set_index(["date", "symbol"])
         result = _compute_factors_from_ohlcv(ohlcv)
-        assert pd.isna(result.loc["S0001", "volatility_20"]),             "volatility_20 should be NaN with <20 days of data"
+        assert pd.isna(result.loc["S0001", "volatility_20"]), (
+            "volatility_20 should be NaN with <20 days of data"
+        )
 
     def test_empty_input(self):
         result = _compute_factors_from_ohlcv(pd.DataFrame())
@@ -366,6 +457,7 @@ class TestComputeFactorsFromOhlcv:
 # ═══════════════════════════════════════════════════════════
 # 4. _compute_missing_factor_panels & _load_factor_panels integration
 # ═══════════════════════════════════════════════════════════
+
 
 class TestMissingFactorPanels:
     def test_flat_dates_removed(self, tmp_path):
@@ -378,7 +470,9 @@ class TestMissingFactorPanels:
         cwd = os.getcwd()
         os.chdir(tmp_path)
         try:
-            panels = _load_factor_panels(cache_dir=str(tmp_path), start_date="2026-06-15", end_date="2026-06-26")
+            panels = _load_factor_panels(
+                cache_dir=str(tmp_path), start_date="2026-06-15", end_date="2026-06-26"
+            )
         finally:
             os.chdir(cwd)
         if panels:
@@ -392,48 +486,66 @@ class TestMissingFactorPanels:
         factor_root.mkdir(parents=True)
         _make_factor_dirs(factor_root, 2026, ["2026-06-15", "2026-06-16", "2026-06-17"])
         lookback_start = pd.Timestamp("2026-06-18") - pd.Timedelta(days=135)
-        all_market = list(pd.date_range(lookback_start, "2026-06-22", freq="D").strftime("%Y-%m-%d"))
+        all_market = list(
+            pd.date_range(lookback_start, "2026-06-22", freq="D").strftime("%Y-%m-%d")
+        )
         _make_market_data_root(tmp_path, all_market, n_symbols=50)
         cwd = os.getcwd()
         os.chdir(tmp_path)
         try:
-            panels = _load_factor_panels(cache_dir=str(tmp_path), start_date="2026-06-15", end_date="2026-06-22")
+            panels = _load_factor_panels(
+                cache_dir=str(tmp_path), start_date="2026-06-15", end_date="2026-06-22"
+            )
         finally:
             os.chdir(cwd)
         if panels:
             vol20 = panels.get("volatility_20")
             if vol20 is not None:
                 dates_in_panel = [str(d.date()) for d in vol20.index]
-                assert "2026-06-18" in dates_in_panel,                     "Gap date 2026-06-18 should have volatility_20 from OHLCV fallback"
+                assert "2026-06-18" in dates_in_panel, (
+                    "Gap date 2026-06-18 should have volatility_20 from OHLCV fallback"
+                )
 
 
 # ═══════════════════════════════════════════════════════════
 # 5. Regression tests
 # ═══════════════════════════════════════════════════════════
 
+
 class TestRegressionBugs:
     def test_old_call_not_present(self):
         import analysis_v2.evaluation.reporting.market_assessment.factor_loader as fl
+
         with open(fl.__file__) as f:
             content = f.read()
-        assert "_detect_flat_dates_raw(raw)" not in content,             "Old broken call _detect_flat_dates_raw(raw) still present!"
+        assert "_detect_flat_dates_raw(raw)" not in content, (
+            "Old broken call _detect_flat_dates_raw(raw) still present!"
+        )
         load_start = content.find("def _load_factor_panels")
         next_def = content.find("\ndef ", load_start + 1)
         body = content[load_start:next_def]
-        assert "_detect_flat_dates_raw(" not in body,             "Old flat detection call in _load_factor_panels!"
+        assert "_detect_flat_dates_raw(" not in body, (
+            "Old flat detection call in _load_factor_panels!"
+        )
 
     def test_fallback_integrated(self):
         import analysis_v2.evaluation.reporting.market_assessment.factor_loader as fl
+
         with open(fl.__file__) as f:
             content = f.read()
         load_start = content.find("def _load_factor_panels")
         next_def = content.find("\ndef ", load_start + 1)
         body = content[load_start:next_def]
-        assert "_check_market_data_gaps" in body,             "_check_market_data_gaps not called in _load_factor_panels!"
-        assert "_compute_missing_factor_panels" in body,             "_compute_missing_factor_panels not called in _load_factor_panels!"
+        assert "_check_market_data_gaps" in body, (
+            "_check_market_data_gaps not called in _load_factor_panels!"
+        )
+        assert "_compute_missing_factor_panels" in body, (
+            "_compute_missing_factor_panels not called in _load_factor_panels!"
+        )
 
     def test_fallback_functions_exist(self):
         import analysis_v2.evaluation.reporting.market_assessment.factor_loader as fl
+
         with open(fl.__file__) as f:
             content = f.read()
         assert "def _check_market_data_gaps" in content
@@ -442,23 +554,33 @@ class TestRegressionBugs:
 
     def test_date_range_filter_present(self):
         import analysis_v2.evaluation.reporting.market_assessment.factor_loader as fl
+
         with open(fl.__file__) as f:
             content = f.read()
         load_start = content.find("def _load_factor_panels")
         next_def = content.find("\ndef ", load_start + 1)
         body = content[load_start:next_def]
-        assert "if s_dt <= pd.to_datetime(ds) <= e_dt" in body,             "Missing date range filter: if s_dt <= pd.to_datetime(ds) <= e_dt"
+        assert "if s_dt <= pd.to_datetime(ds) <= e_dt" in body, (
+            "Missing date range filter: if s_dt <= pd.to_datetime(ds) <= e_dt"
+        )
 
     def test_v2_function_exists(self):
         import analysis_v2.evaluation.reporting.market_assessment.factor_loader as fl
+
         with open(fl.__file__) as f:
             content = f.read()
         import re
+
         v2_defs = re.findall(r"def _detect_flat_dates_raw_v2\(", content)
-        assert len(v2_defs) == 1,             f"V2 function should be defined exactly once (found {len(v2_defs)})"
+        assert len(v2_defs) == 1, (
+            f"V2 function should be defined exactly once (found {len(v2_defs)})"
+        )
+
+
 # ═══════════════════════════════════════════════════════════
 # 6. _detect_flat_dates_raw_v2 — edge cases
 # ═══════════════════════════════════════════════════════════
+
 
 class TestDetectFlatDatesRawV2EdgeCases:
     """Edge cases for V2 flat detection with the grouping fix."""
@@ -486,20 +608,29 @@ class TestDetectFlatDatesRawV2EdgeCases:
             dirs.append(d)
             seed = 42 if i >= 1 else 99
             rng = np.random.default_rng(seed)
-            pd.DataFrame({
-                "symbol": symbols, "date": ds,
-                "price_1m": rng.normal(0, 5, n_symbols).tolist(),
-            }).to_parquet(d / "factors_financial.parquet")
+            pd.DataFrame(
+                {
+                    "symbol": symbols,
+                    "date": ds,
+                    "price_1m": rng.normal(0, 5, n_symbols).tolist(),
+                }
+            ).to_parquet(d / "factors_financial.parquet")
             rng2 = np.random.default_rng(seed)
-            pd.DataFrame({
-                "symbol": symbols, "date": ds,
-                "ar": rng2.uniform(50, 200, n_symbols).tolist(),
-            }).to_parquet(d / "factors_sentiment.parquet")
+            pd.DataFrame(
+                {
+                    "symbol": symbols,
+                    "date": ds,
+                    "ar": rng2.uniform(50, 200, n_symbols).tolist(),
+                }
+            ).to_parquet(d / "factors_sentiment.parquet")
             rng3 = np.random.default_rng(seed)
-            pd.DataFrame({
-                "symbol": symbols, "date": ds,
-                "cmf_20": rng3.uniform(-1, 1, n_symbols).tolist(),
-            }).to_parquet(d / "factors_volume.parquet")
+            pd.DataFrame(
+                {
+                    "symbol": symbols,
+                    "date": ds,
+                    "cmf_20": rng3.uniform(-1, 1, n_symbols).tolist(),
+                }
+            ).to_parquet(d / "factors_volume.parquet")
         result = _detect_flat_dates_raw_v2(dirs, n_consecutive=3)
         assert len(result) == 0, "2-day streak should not be flagged, got %s" % result
 
@@ -518,21 +649,30 @@ class TestDetectFlatDatesRawV2EdgeCases:
             dirs.append(d)
             # financial: different each day (using seed based on day index)
             rng_fin = np.random.default_rng(hash(ds) % 2**31)
-            pd.DataFrame({
-                "symbol": symbols, "date": ds,
-                "price_1m": rng_fin.normal(0, 5, n_symbols).tolist(),
-            }).to_parquet(d / "factors_financial.parquet")
+            pd.DataFrame(
+                {
+                    "symbol": symbols,
+                    "date": ds,
+                    "price_1m": rng_fin.normal(0, 5, n_symbols).tolist(),
+                }
+            ).to_parquet(d / "factors_financial.parquet")
             # sentiment: always same -> flat
-            pd.DataFrame({
-                "symbol": symbols, "date": ds,
-                "ar": [1.0] * n_symbols,
-            }).to_parquet(d / "factors_sentiment.parquet")
+            pd.DataFrame(
+                {
+                    "symbol": symbols,
+                    "date": ds,
+                    "ar": [1.0] * n_symbols,
+                }
+            ).to_parquet(d / "factors_sentiment.parquet")
             # volume: different each day
             rng_vol = np.random.default_rng(hash(ds + "_v") % 2**31)
-            pd.DataFrame({
-                "symbol": symbols, "date": ds,
-                "cmf_20": rng_vol.uniform(-1, 1, n_symbols).tolist(),
-            }).to_parquet(d / "factors_volume.parquet")
+            pd.DataFrame(
+                {
+                    "symbol": symbols,
+                    "date": ds,
+                    "cmf_20": rng_vol.uniform(-1, 1, n_symbols).tolist(),
+                }
+            ).to_parquet(d / "factors_volume.parquet")
         result = _detect_flat_dates_raw_v2(dirs, n_consecutive=3)
         assert len(result) == 0, (
             "Single flat dim source should not be flagged, got %s" % result
@@ -540,10 +680,12 @@ class TestDetectFlatDatesRawV2EdgeCases:
 
     def test_gap_between_flat_blocks(self, tmp_factor_root):
         """Flat block starting fresh with 23 (gap between 19 and 23)."""
-        dirs = _make_factor_dirs(tmp_factor_root, 2026,
-                                 [f"2026-06-{d:02d}" for d in range(15, 20)], seed=42)
-        dirs += _make_flat_factor_dirs(tmp_factor_root, 2026,
-                                       [f"2026-06-{d:02d}" for d in range(23, 27)])
+        dirs = _make_factor_dirs(
+            tmp_factor_root, 2026, [f"2026-06-{d:02d}" for d in range(15, 20)], seed=42
+        )
+        dirs += _make_flat_factor_dirs(
+            tmp_factor_root, 2026, [f"2026-06-{d:02d}" for d in range(23, 27)]
+        )
         result = _detect_flat_dates_raw_v2(dirs, n_consecutive=3)
         assert "2026-06-23" in result, (
             "First date of new flat block should be flagged, got %s" % result
@@ -567,8 +709,8 @@ class TestDetectFlatDatesRawV2EdgeCases:
 # 7. _check_market_data_gaps — edge cases
 # ═══════════════════════════════════════════════════════════
 
-class TestCheckMarketDataGapsEdgeCases:
 
+class TestCheckMarketDataGapsEdgeCases:
     def test_empty_factor_dirs(self, tmp_path):
         """Empty factor_dirs list -> check all market_data => gaps."""
         _make_market_data_root(tmp_path, ["2026-06-15", "2026-06-16"])
@@ -587,8 +729,9 @@ class TestCheckMarketDataGapsEdgeCases:
         """Factor dirs have dates not in market_data -> no gaps."""
         factor_root = tmp_path / "factors"
         factor_root.mkdir(parents=True)
-        dirs = _make_factor_dirs(factor_root, 2026,
-                                 ["2026-06-15", "2026-06-16", "2026-06-17"])
+        dirs = _make_factor_dirs(
+            factor_root, 2026, ["2026-06-15", "2026-06-16", "2026-06-17"]
+        )
         _make_market_data_root(tmp_path, ["2026-06-15", "2026-06-16"])
         gaps = _check_market_data_gaps(dirs, cache_dir=str(tmp_path))
         assert len(gaps) == 0, (
@@ -611,8 +754,8 @@ class TestCheckMarketDataGapsEdgeCases:
 # 8. _compute_factors_from_ohlcv — edge cases
 # ═══════════════════════════════════════════════════════════
 
-class TestComputeFactorsFromOhlcvEdgeCases:
 
+class TestComputeFactorsFromOhlcvEdgeCases:
     def test_single_symbol(self):
         """Single symbol with full lookback."""
         n_days = 130
@@ -621,12 +764,19 @@ class TestComputeFactorsFromOhlcvEdgeCases:
         rng = np.random.default_rng(42)
         close = 10.0 * np.cumprod(1 + rng.normal(0, 0.02, n_days))
         for i, dt in enumerate(dates):
-            records.append({
-                "symbol": "S0001", "date": dt,
-                "open": close[i] * 1.001, "high": close[i] * 1.02,
-                "low": close[i] * 0.98, "close": close[i],
-                "volume": 1000000, "amount": 10000000, "change_pct": 0.1,
-            })
+            records.append(
+                {
+                    "symbol": "S0001",
+                    "date": dt,
+                    "open": close[i] * 1.001,
+                    "high": close[i] * 1.02,
+                    "low": close[i] * 0.98,
+                    "close": close[i],
+                    "volume": 1000000,
+                    "amount": 10000000,
+                    "change_pct": 0.1,
+                }
+            )
         ohlcv = pd.DataFrame(records)
         ohlcv["date"] = pd.to_datetime(ohlcv["date"])
         ohlcv = ohlcv.set_index(["date", "symbol"])
@@ -646,12 +796,19 @@ class TestComputeFactorsFromOhlcvEdgeCases:
         close = 10.0 * np.cumprod(1 + rng.normal(0, 0.02, n_days))
         for sym_id in range(n_sym):
             for i, dt in enumerate(dates):
-                records.append({
-                    "symbol": "S%04d" % sym_id, "date": dt,
-                    "open": close[i] * 1.001, "high": close[i] * 1.02,
-                    "low": close[i] * 0.98, "close": close[i],
-                    "volume": 1000000, "amount": 10000000, "change_pct": 0.1,
-                })
+                records.append(
+                    {
+                        "symbol": "S%04d" % sym_id,
+                        "date": dt,
+                        "open": close[i] * 1.001,
+                        "high": close[i] * 1.02,
+                        "low": close[i] * 0.98,
+                        "close": close[i],
+                        "volume": 1000000,
+                        "amount": 10000000,
+                        "change_pct": 0.1,
+                    }
+                )
         ohlcv = pd.DataFrame(records)
         ohlcv["date"] = pd.to_datetime(ohlcv["date"])
         ohlcv = ohlcv.set_index(["date", "symbol"])
@@ -660,8 +817,10 @@ class TestComputeFactorsFromOhlcvEdgeCases:
         first_vals = result.iloc[0].values
         for sym_idx in range(1, n_sym):
             assert np.allclose(
-                result.iloc[sym_idx].values, first_vals,
-                rtol=1e-10, equal_nan=True,
+                result.iloc[sym_idx].values,
+                first_vals,
+                rtol=1e-10,
+                equal_nan=True,
             ), "Symbol %d has different factors" % sym_idx
 
     def test_zero_volume(self):
@@ -672,12 +831,19 @@ class TestComputeFactorsFromOhlcvEdgeCases:
         rng = np.random.default_rng(42)
         close = 10.0 * np.cumprod(1 + rng.normal(0, 0.02, n_days))
         for i, dt in enumerate(dates):
-            records.append({
-                "symbol": "S0001", "date": dt,
-                "open": close[i], "high": close[i],
-                "low": close[i], "close": close[i],
-                "volume": 0, "amount": 0, "change_pct": 0.0,
-            })
+            records.append(
+                {
+                    "symbol": "S0001",
+                    "date": dt,
+                    "open": close[i],
+                    "high": close[i],
+                    "low": close[i],
+                    "close": close[i],
+                    "volume": 0,
+                    "amount": 0,
+                    "change_pct": 0.0,
+                }
+            )
         ohlcv = pd.DataFrame(records)
         ohlcv["date"] = pd.to_datetime(ohlcv["date"])
         ohlcv = ohlcv.set_index(["date", "symbol"])
@@ -694,12 +860,19 @@ class TestComputeFactorsFromOhlcvEdgeCases:
         close = 10.0 * np.cumprod(1 + rng.uniform(-0.5, 0.5, n_days))
         for i, dt in enumerate(dates):
             ret = float((close[i] / close[max(0, i - 1)] - 1) * 100) if i > 0 else 0.0
-            records.append({
-                "symbol": "S0001", "date": dt,
-                "open": close[i], "high": close[i],
-                "low": close[i], "close": close[i],
-                "volume": 1000000, "amount": 1e9, "change_pct": ret,
-            })
+            records.append(
+                {
+                    "symbol": "S0001",
+                    "date": dt,
+                    "open": close[i],
+                    "high": close[i],
+                    "low": close[i],
+                    "close": close[i],
+                    "volume": 1000000,
+                    "amount": 1e9,
+                    "change_pct": ret,
+                }
+            )
         ohlcv = pd.DataFrame(records)
         ohlcv["date"] = pd.to_datetime(ohlcv["date"])
         ohlcv = ohlcv.set_index(["date", "symbol"])
@@ -716,18 +889,27 @@ class TestComputeFactorsFromOhlcvEdgeCases:
         n_days = 130
         dates = pd.date_range("2026-01-01", periods=n_days, freq="D")
         records = []
-        for i, dt in enumerate(dates):
-            records.append({
-                "symbol": "S0001", "date": dt,
-                "open": float("nan"), "high": float("nan"),
-                "low": float("nan"), "close": float("nan"),
-                "volume": float("nan"), "amount": float("nan"), "change_pct": float("nan"),
-            })
+        for _i, dt in enumerate(dates):
+            records.append(
+                {
+                    "symbol": "S0001",
+                    "date": dt,
+                    "open": float("nan"),
+                    "high": float("nan"),
+                    "low": float("nan"),
+                    "close": float("nan"),
+                    "volume": float("nan"),
+                    "amount": float("nan"),
+                    "change_pct": float("nan"),
+                }
+            )
         ohlcv = pd.DataFrame(records)
         ohlcv["date"] = pd.to_datetime(ohlcv["date"])
         ohlcv = ohlcv.set_index(["date", "symbol"])
         result = _compute_factors_from_ohlcv(ohlcv)
-        assert len(result) == 1  # 1 symbol, all NaN → computed, not filtered (quality gate only in load_daily_returns)
+        assert (
+            len(result) == 1
+        )  # 1 symbol, all NaN → computed, not filtered (quality gate only in load_daily_returns)
         assert result.isna().all().all(), "All values should be NaN with NaN input"
 
 
@@ -735,8 +917,8 @@ class TestComputeFactorsFromOhlcvEdgeCases:
 # 9. _compute_missing_factor_panels — edge cases
 # ═══════════════════════════════════════════════════════════
 
-class TestMissingFactorPanelsEdgeCases:
 
+class TestMissingFactorPanelsEdgeCases:
     def test_empty_missing_list(self, tmp_path):
         """Empty missing_dates list -> returns empty dict."""
         result = _compute_missing_factor_panels([], cache_dir=str(tmp_path))
@@ -759,9 +941,7 @@ class TestMissingFactorPanelsEdgeCases:
     def test_single_date_no_lookback(self, tmp_path):
         """Only 1 day of market data -> cannot compute lookback-based factors."""
         _make_market_data_root(tmp_path, ["2026-06-18"], n_symbols=30)
-        result = _compute_missing_factor_panels(
-            ["2026-06-18"], cache_dir=str(tmp_path)
-        )
+        result = _compute_missing_factor_panels(["2026-06-18"], cache_dir=str(tmp_path))
         # NOTE: < 500 symbols triggers data quality filter, returns empty DataFrame
         assert isinstance(result, dict), "Expected dict, got %s" % type(result)
 
@@ -777,8 +957,8 @@ class TestMissingFactorPanelsEdgeCases:
 # 10. _detect_zero_dates_v2
 # ═══════════════════════════════════════════════════════════
 
-class TestDetectZeroDatesV2:
 
+class TestDetectZeroDatesV2:
     def test_normal_data_no_zeros(self):
         """Normal data with varying values -> no zero dates detected."""
         dates = pd.date_range("2026-06-15", periods=5, freq="D")
@@ -786,12 +966,15 @@ class TestDetectZeroDatesV2:
         rng = np.random.default_rng(42)
         for dt in dates:
             for sym_id in range(50):
-                records.append({
-                    "date": dt, "symbol": "S%04d" % sym_id,
-                    "price_1m": float(rng.normal(0, 5)),
-                    "volatility_20": float(rng.uniform(0.5, 3)),
-                    "ar": float(rng.uniform(50, 200)),
-                })
+                records.append(
+                    {
+                        "date": dt,
+                        "symbol": "S%04d" % sym_id,
+                        "price_1m": float(rng.normal(0, 5)),
+                        "volatility_20": float(rng.uniform(0.5, 3)),
+                        "ar": float(rng.uniform(50, 200)),
+                    }
+                )
         raw = pd.DataFrame(records)
         result = _detect_zero_dates_v2(raw)
         assert len(result) == 0, "Expected no zero dates, got %s" % result
@@ -802,11 +985,18 @@ class TestDetectZeroDatesV2:
         records = []
         for dt in dates:
             for sym_id in range(50):
-                records.append({
-                    "date": dt, "symbol": "S%04d" % sym_id,
-                    "price_1m": 0.0, "volatility_20": 0.0, "ar": 0.0,
-                    "br": 0.0, "psy": 0.0, "vr": 0.0,
-                })
+                records.append(
+                    {
+                        "date": dt,
+                        "symbol": "S%04d" % sym_id,
+                        "price_1m": 0.0,
+                        "volatility_20": 0.0,
+                        "ar": 0.0,
+                        "br": 0.0,
+                        "psy": 0.0,
+                        "vr": 0.0,
+                    }
+                )
         raw = pd.DataFrame(records)
         result = _detect_zero_dates_v2(raw)
         assert len(result) >= 2, "Expected >=2 zero dates, got %s" % result
@@ -822,8 +1012,8 @@ class TestDetectZeroDatesV2:
 # 11. _build_factor_panels
 # ═══════════════════════════════════════════════════════════
 
-class TestBuildFactorPanels:
 
+class TestBuildFactorPanels:
     def test_basic_conversion(self):
         """3 dates, 5 symbols, 2 factor columns."""
         dates = [f"2026-06-{d:02d}" for d in range(15, 18)]
@@ -837,8 +1027,8 @@ class TestBuildFactorPanels:
         panels = _build_factor_panels(raw)
         assert "price_1m" in panels
         assert "ar" in panels
-        assert panels["price_1m"].shape == (3, 5), (
-            "Expected (3,5), got %s" % (panels["price_1m"].shape,)
+        assert panels["price_1m"].shape == (3, 5), "Expected (3,5), got %s" % (
+            panels["price_1m"].shape,
         )
 
     def test_empty_input(self):
@@ -851,10 +1041,14 @@ class TestBuildFactorPanels:
         dates = ["2026-06-15", "2026-06-16"]
         records = []
         for dt in dates:
-            records.append({
-                "date": dt, "symbol": "S0001",
-                "numeric_col": 1.0, "string_col": "hello",
-            })
+            records.append(
+                {
+                    "date": dt,
+                    "symbol": "S0001",
+                    "numeric_col": 1.0,
+                    "string_col": "hello",
+                }
+            )
         raw = pd.DataFrame(records)
         raw["date"] = pd.to_datetime(raw["date"])
         panels = _build_factor_panels(raw)
@@ -869,15 +1063,13 @@ class TestBuildFactorPanels:
 # 12. forward_fill_factor_panels
 # ═══════════════════════════════════════════════════════════
 
-class TestForwardFillFactorPanels:
 
+class TestForwardFillFactorPanels:
     def test_basic_forward_fill(self):
         """Basic forward-fill with no gaps."""
         dates = pd.date_range("2026-06-15", periods=5, freq="D")
         symbols = ["S0001", "S0002"]
-        data_panel = pd.DataFrame(
-            [[1.0, 2.0]] * 5, index=dates, columns=symbols
-        )
+        data_panel = pd.DataFrame([[1.0, 2.0]] * 5, index=dates, columns=symbols)
         dim_factors = {"Defense": {"price_1m": data_panel}}
         result = forward_fill_factor_panels(dim_factors, dates, max_gap_days=5)
         price_panel = result["Defense"]["price_1m"]
@@ -888,9 +1080,7 @@ class TestForwardFillFactorPanels:
         """Gap longer than max_gap_days -> filled values masked to NaN."""
         dates = pd.date_range("2026-06-15", periods=10, freq="D")
         symbols = ["S0001"]
-        partial = pd.DataFrame(
-            [[1.0], [2.0], [3.0]], index=dates[:3], columns=symbols
-        )
+        partial = pd.DataFrame([[1.0], [2.0], [3.0]], index=dates[:3], columns=symbols)
         dim_factors = {"Defense": {"price_1m": partial}}
         result = forward_fill_factor_panels(dim_factors, dates, max_gap_days=3)
         filled = result["Defense"]["price_1m"]
@@ -925,13 +1115,14 @@ class TestForwardFillFactorPanels:
 # 13. _load_factor_panels_cached
 # ═══════════════════════════════════════════════════════════
 
-class TestFactorPanelsCached:
 
+class TestFactorPanelsCached:
     def test_cache_miss_and_hit(self, tmp_path):
         """First call populates cache, second returns cached data."""
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
-    _load_factor_panels_cached,
+            _load_factor_panels_cached,
         )
+
         _clear_cache()
         factor_root = tmp_path / "factors"
         factor_root.mkdir(parents=True)
@@ -941,11 +1132,13 @@ class TestFactorPanelsCached:
         try:
             panels1 = _load_factor_panels_cached(
                 cache_dir=str(tmp_path),
-                start_date="2026-06-15", end_date="2026-06-15",
+                start_date="2026-06-15",
+                end_date="2026-06-15",
             )
             panels2 = _load_factor_panels_cached(
                 cache_dir=str(tmp_path),
-                start_date="2026-06-15", end_date="2026-06-15",
+                start_date="2026-06-15",
+                end_date="2026-06-15",
             )
             if panels1 and panels2:
                 assert len(panels1) == len(panels2), (
@@ -957,8 +1150,9 @@ class TestFactorPanelsCached:
     def test_cache_key_distinct_per_date_range(self, tmp_path):
         """Different date ranges -> different cache entries."""
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
-    _load_factor_panels_cached,
+            _load_factor_panels_cached,
         )
+
         _clear_cache()
         factor_root = tmp_path / "factors"
         factor_root.mkdir(parents=True)
@@ -968,11 +1162,13 @@ class TestFactorPanelsCached:
         try:
             panels1 = _load_factor_panels_cached(
                 cache_dir=str(tmp_path),
-                start_date="2026-06-15", end_date="2026-06-15",
+                start_date="2026-06-15",
+                end_date="2026-06-15",
             )
             panels2 = _load_factor_panels_cached(
                 cache_dir=str(tmp_path),
-                start_date="2026-06-16", end_date="2026-06-16",
+                start_date="2026-06-16",
+                end_date="2026-06-16",
             )
             assert isinstance(panels1, dict)
             assert isinstance(panels2, dict)
@@ -984,8 +1180,8 @@ class TestFactorPanelsCached:
 # 14. match_available_factors
 # ═══════════════════════════════════════════════════════════
 
-class TestMatchAvailableFactors:
 
+class TestMatchAvailableFactors:
     def test_all_matched(self):
         """All wanted factors are available."""
         panels = {"price_1m": pd.DataFrame(), "volatility_20": pd.DataFrame()}
@@ -1001,7 +1197,8 @@ class TestMatchAvailableFactors:
         panels = {"price_1m": pd.DataFrame()}
         dim_config = {
             "Defense": {
-                "factors": ["price_1m", "volatility_20", "ar"], "min_factors": 1
+                "factors": ["price_1m", "volatility_20", "ar"],
+                "min_factors": 1,
             },
         }
         result = match_available_factors(panels, dim_config)
@@ -1035,9 +1232,18 @@ class TestMatchAvailableFactors:
 # 15. DIMENSION_FACTOR_MAP integrity
 # ═══════════════════════════════════════════════════════════
 
-class TestDimensionFactorMapIntegrity:
 
-    DEPRECATED_DIMS = {"CashFlow", "Leverage", "Efficiency", "Liquidity", "Trend", "Growth", "Macro", "Sector"}
+class TestDimensionFactorMapIntegrity:
+    DEPRECATED_DIMS = {
+        "CashFlow",
+        "Leverage",
+        "Efficiency",
+        "Liquidity",
+        "Trend",
+        "Growth",
+        "Macro",
+        "Sector",
+    }
 
     def test_all_factors_lists_nonempty(self):
         """Every dimension has at least 1 factor."""
@@ -1054,7 +1260,9 @@ class TestDimensionFactorMapIntegrity:
                 continue
             msg = "Dim '%s': min_factors (%d) > len(factors) (%d)"
             assert cfg["min_factors"] <= len(cfg["factors"]), msg % (
-                dim, cfg["min_factors"], len(cfg["factors"])
+                dim,
+                cfg["min_factors"],
+                len(cfg["factors"]),
             )
 
     def test_invert_field_present(self):
@@ -1078,8 +1286,8 @@ class TestDimensionFactorMapIntegrity:
 # 16. PRESETS integrity
 # ═══════════════════════════════════════════════════════════
 
-class TestPresetsIntegrity:
 
+class TestPresetsIntegrity:
     def test_all_preset_dims_in_dim_map(self):
         """Every preset dimension exists in DIMENSION_FACTOR_MAP."""
         missing = []
@@ -1110,8 +1318,8 @@ class TestPresetsIntegrity:
 # 17. _load_factor_panels — integration edge cases
 # ═══════════════════════════════════════════════════════════
 
-class TestLoadFactorPanelsIntegration:
 
+class TestLoadFactorPanelsIntegration:
     def test_no_factor_dirs(self, tmp_path):
         """No factor cache at all -> empty dict."""
         cwd_back = os.getcwd()
@@ -1119,7 +1327,8 @@ class TestLoadFactorPanelsIntegration:
         try:
             panels = _load_factor_panels(
                 cache_dir=str(tmp_path / "nonexistent"),
-                start_date="2026-06-15", end_date="2026-06-20",
+                start_date="2026-06-15",
+                end_date="2026-06-20",
             )
             assert panels == {}, "Expected empty dict, got %d panels" % len(panels)
         finally:
@@ -1135,7 +1344,8 @@ class TestLoadFactorPanelsIntegration:
         try:
             panels = _load_factor_panels(
                 cache_dir=str(tmp_path),
-                start_date="2027-01-01", end_date="2027-01-10",
+                start_date="2027-01-01",
+                end_date="2027-01-10",
             )
             assert panels == {}, (
                 "Expected empty for date range with no data, got %d panels"
@@ -1148,23 +1358,27 @@ class TestLoadFactorPanelsIntegration:
         """Mix of normal and flat dates -> flat dates removed."""
         factor_root = tmp_path / "factors"
         factor_root.mkdir(parents=True)
-        _make_factor_dirs(factor_root, 2026,
-                          ["2026-06-15", "2026-06-16", "2026-06-17"], seed=42)
-        _make_flat_factor_dirs(factor_root, 2026,
-                               ["2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25"])
+        _make_factor_dirs(
+            factor_root, 2026, ["2026-06-15", "2026-06-16", "2026-06-17"], seed=42
+        )
+        _make_flat_factor_dirs(
+            factor_root, 2026, ["2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25"]
+        )
         cwd_back = os.getcwd()
         os.chdir(tmp_path)
         try:
             panels = _load_factor_panels(
                 cache_dir=str(tmp_path),
-                start_date="2026-06-15", end_date="2026-06-25",
+                start_date="2026-06-15",
+                end_date="2026-06-25",
             )
             if panels:
                 first_key = next(iter(panels))
                 remaining = [str(d.date()) for d in panels[first_key].index]
                 for fd in ["2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25"]:
                     assert fd not in remaining, (
-                        "Flat date %s should be removed, remaining: %s" % (fd, remaining)
+                        "Flat date %s should be removed, remaining: %s"
+                        % (fd, remaining)
                     )
         finally:
             os.chdir(cwd_back)
@@ -1174,8 +1388,8 @@ class TestLoadFactorPanelsIntegration:
 # 18. _find_clone_dates_in_panels
 # ═══════════════════════════════════════════════════════════
 
-class TestFindCloneDatesInPanels:
 
+class TestFindCloneDatesInPanels:
     def test_consecutive_pairs_identical(self):
         """Consecutive dates with identical mean factor values -> flagged."""
         dates = pd.date_range("2026-06-15", periods=5, freq="D")
@@ -1185,7 +1399,9 @@ class TestFindCloneDatesInPanels:
             "ar": pd.DataFrame(np.ones((5, 50)) * 50, index=dates, columns=symbols),
             "br": pd.DataFrame(np.ones((5, 50)) * 50, index=dates, columns=symbols),
             "psy": pd.DataFrame(np.ones((5, 50)) * 50, index=dates, columns=symbols),
-            "volatility_20": pd.DataFrame(np.ones((5, 50)), index=dates, columns=symbols),
+            "volatility_20": pd.DataFrame(
+                np.ones((5, 50)), index=dates, columns=symbols
+            ),
             "cmf_20": pd.DataFrame(np.ones((5, 50)), index=dates, columns=symbols),
         }
         clones = _find_clone_dates_in_panels(panels, match_frac=0.95)
@@ -1219,6 +1435,7 @@ class TestFindCloneDatesInPanels:
 # 19. _compute_factors_from_ohlcv --- property-based invariants
 # ===========================================================
 
+
 class TestComputeFactorsFromOhlcvInvariants:
     """Property-based invariants for OHLCV factor computation.
 
@@ -1229,8 +1446,15 @@ class TestComputeFactorsFromOhlcvInvariants:
     - NaN propagation: NaN in any (o,h,l,c) -> NaN for all candlestick factors
     """
 
-    def _make_random_ohlcv(self, n_days=130, n_symbols=5, seed=42,
-                            nan_frac=0.0, base_price=100.0, vol_scale=0.02):
+    def _make_random_ohlcv(
+        self,
+        n_days=130,
+        n_symbols=5,
+        seed=42,
+        nan_frac=0.0,
+        base_price=100.0,
+        vol_scale=0.02,
+    ):
         """Build random-walk OHLCV data with optional NaN injection."""
         rng = np.random.default_rng(seed)
         dates = pd.date_range("2026-01-01", periods=n_days, freq="D")
@@ -1251,16 +1475,30 @@ class TestComputeFactorsFromOhlcvInvariants:
             amount = volume * close_val
             change_pct = (close_val / prev - 1) * 100
             for i in range(n_days):
-                records.append({
-                    "symbol": sym, "date": dates[i],
-                    "open": open_px[i], "high": high_px[i],
-                    "low": low_px[i], "close": close_val[i],
-                    "volume": volume[i], "amount": amount[i],
-                    "change_pct": change_pct[i],
-                })
+                records.append(
+                    {
+                        "symbol": sym,
+                        "date": dates[i],
+                        "open": open_px[i],
+                        "high": high_px[i],
+                        "low": low_px[i],
+                        "close": close_val[i],
+                        "volume": volume[i],
+                        "amount": amount[i],
+                        "change_pct": change_pct[i],
+                    }
+                )
         df = pd.DataFrame(records)
         if nan_frac > 0:
-            for col in ["open", "high", "low", "close", "volume", "amount", "change_pct"]:
+            for col in [
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "amount",
+                "change_pct",
+            ]:
                 if col in df.columns:
                     nan_idx = rng.random(len(df)) < nan_frac
                     df.loc[nan_idx, col] = np.nan
@@ -1268,8 +1506,11 @@ class TestComputeFactorsFromOhlcvInvariants:
         return df.set_index(["date", "symbol"])
 
     def _all_factor_cols(self, result):
-        return [c for c in result.columns
-                if c not in ("date", "symbol") and not c.startswith("_")]
+        return [
+            c
+            for c in result.columns
+            if c not in ("date", "symbol") and not c.startswith("_")
+        ]
 
     def test_body_ratio_symmetry(self):
         """body_ratio + upper_shadow_ratio + lower_shadow_ratio ~= 1.0."""
@@ -1317,11 +1558,19 @@ class TestComputeFactorsFromOhlcvInvariants:
         dates = pd.date_range("2026-01-01", periods=n_days, freq="D")
         records = []
         for dt in dates:
-            records.append({
-                "symbol": "S0001", "date": dt,
-                "open": 100.0, "high": 100.0, "low": 100.0, "close": 100.0,
-                "volume": 1_000_000.0, "amount": 100_000_000.0, "change_pct": 0.0,
-            })
+            records.append(
+                {
+                    "symbol": "S0001",
+                    "date": dt,
+                    "open": 100.0,
+                    "high": 100.0,
+                    "low": 100.0,
+                    "close": 100.0,
+                    "volume": 1_000_000.0,
+                    "amount": 100_000_000.0,
+                    "change_pct": 0.0,
+                }
+            )
         ohlcv = pd.DataFrame(records)
         ohlcv["date"] = pd.to_datetime(ohlcv["date"])
         ohlcv = ohlcv.set_index(["date", "symbol"])
@@ -1347,9 +1596,12 @@ class TestComputeFactorsFromOhlcvInvariants:
         """No crash with random data from 10 different seeds."""
         for seed in range(10):
             ohlcv = self._make_random_ohlcv(
-                n_symbols=2, n_days=130, seed=seed * 1000 + seed)
+                n_symbols=2, n_days=130, seed=seed * 1000 + seed
+            )
             result = _compute_factors_from_ohlcv(ohlcv)
-            assert len(result) == 2  # 2 symbols → computed (quality gate only in load_daily_returns)
+            assert (
+                len(result) == 2
+            )  # 2 symbols → computed (quality gate only in load_daily_returns)
             cols = [c for c in result.columns if not c.startswith("_")]
             finite_frac = result[cols].dropna(how="all").notna().mean().mean()
             assert finite_frac > 0.5, (
@@ -1360,7 +1612,8 @@ class TestComputeFactorsFromOhlcvInvariants:
         """Random NaN injection -> NaN propagation for candlestick factors."""
         for nan_frac in [0.01, 0.05, 0.1]:
             ohlcv = self._make_random_ohlcv(
-                n_symbols=3, n_days=130, seed=500, nan_frac=nan_frac)
+                n_symbols=3, n_days=130, seed=500, nan_frac=nan_frac
+            )
             result = _compute_factors_from_ohlcv(ohlcv)
             for sym in result.index:
                 sym_data = ohlcv.xs(sym, level="symbol")
@@ -1377,11 +1630,19 @@ class TestComputeFactorsFromOhlcvInvariants:
         dates = pd.date_range("2026-01-01", periods=n_days, freq="D")
         records = []
         for dt in dates:
-            records.append({
-                "symbol": "S0001", "date": dt,
-                "open": 100.0, "high": 102.0, "low": 98.0, "close": 0.0,
-                "volume": 1_000_000.0, "amount": 100_000_000.0, "change_pct": -100.0,
-            })
+            records.append(
+                {
+                    "symbol": "S0001",
+                    "date": dt,
+                    "open": 100.0,
+                    "high": 102.0,
+                    "low": 98.0,
+                    "close": 0.0,
+                    "volume": 1_000_000.0,
+                    "amount": 100_000_000.0,
+                    "change_pct": -100.0,
+                }
+            )
         ohlcv = pd.DataFrame(records)
         ohlcv["date"] = pd.to_datetime(ohlcv["date"])
         ohlcv = ohlcv.set_index(["date", "symbol"])
@@ -1393,12 +1654,32 @@ class TestComputeFactorsFromOhlcvInvariants:
 
     def test_all_cols_present(self):
         """All expected factor columns are present in output."""
-        expected = {"volatility_20", "volatility_60", "downside_risk", "var_95_20",
-                    "max_drawdown_20", "price_1m", "price_3m", "plrc_6", "plrc_12",
-                    "plrc_24", "bull_power", "body_ratio", "upper_shadow_ratio",
-                    "lower_shadow_ratio", "close_open_ratio", "high_low_ratio",
-                    "close_location_value", "cmf_20", "money_flow_20", "force_index",
-                    "volume_ratio_20", "psy", "ar", "br"}
+        expected = {
+            "volatility_20",
+            "volatility_60",
+            "downside_risk",
+            "var_95_20",
+            "max_drawdown_20",
+            "price_1m",
+            "price_3m",
+            "plrc_6",
+            "plrc_12",
+            "plrc_24",
+            "bull_power",
+            "body_ratio",
+            "upper_shadow_ratio",
+            "lower_shadow_ratio",
+            "close_open_ratio",
+            "high_low_ratio",
+            "close_location_value",
+            "cmf_20",
+            "money_flow_20",
+            "force_index",
+            "volume_ratio_20",
+            "psy",
+            "ar",
+            "br",
+        }
         ohlcv = self._make_random_ohlcv(seed=99)
         result = _compute_factors_from_ohlcv(ohlcv)
         actual = set(result.columns)
@@ -1410,6 +1691,7 @@ class TestComputeFactorsFromOhlcvInvariants:
 # 20. NaN propagation --- extended regression tests
 # ===========================================================
 
+
 class TestNanRegressionExtended:
     """Extended NaN regression tests for _compute_factors_from_ohlcv.
 
@@ -1420,7 +1702,15 @@ class TestNanRegressionExtended:
     def _make_nan_ohlcv(self, n_symbols=5, n_days=130, nan_cols=None):
         """Create OHLCV where specified columns are all-NaN."""
         if nan_cols is None:
-            nan_cols = {"open", "high", "low", "close", "volume", "amount", "change_pct"}
+            nan_cols = {
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "amount",
+                "change_pct",
+            }
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-01-01", periods=n_days, freq="D")
         symbols = [f"S{i:04d}" for i in range(n_symbols)]
@@ -1440,10 +1730,14 @@ class TestNanRegressionExtended:
             change_pct = (close_val / prev - 1) * 100
             for i, dt in enumerate(dates):
                 record = {
-                    "symbol": sym, "date": dt,
-                    "open": open_px[i], "high": high_px[i],
-                    "low": low_px[i], "close": close_val[i],
-                    "volume": volume[i], "amount": amount[i],
+                    "symbol": sym,
+                    "date": dt,
+                    "open": open_px[i],
+                    "high": high_px[i],
+                    "low": low_px[i],
+                    "close": close_val[i],
+                    "volume": volume[i],
+                    "amount": amount[i],
                     "change_pct": change_pct[i],
                 }
                 for nc in nan_cols:
@@ -1464,9 +1758,15 @@ class TestNanRegressionExtended:
         """Only 'close' is NaN -> candlestick factors should be NaN."""
         ohlcv = self._make_nan_ohlcv(nan_cols={"close"})
         result = _compute_factors_from_ohlcv(ohlcv)
-        candle_cols = ["body_ratio", "upper_shadow_ratio", "lower_shadow_ratio",
-                       "close_open_ratio", "high_low_ratio", "close_location_value",
-                       "cmf_20"]
+        candle_cols = [
+            "body_ratio",
+            "upper_shadow_ratio",
+            "lower_shadow_ratio",
+            "close_open_ratio",
+            "high_low_ratio",
+            "close_location_value",
+            "cmf_20",
+        ]
         for col in candle_cols:
             assert result[col].isna().all(), (
                 f"Column '{col}' should be NaN when close is NaN"
@@ -1506,17 +1806,22 @@ class TestNanRegressionExtended:
             prev = np.roll(close_val, 1)
             prev[0] = close_val[0] * 0.99
             for i, dt in enumerate(dates):
-                is_nan = (sym_id == 1)
-                records.append({
-                    "symbol": sym, "date": dt,
-                    "open": float("nan") if is_nan else 100.0,
-                    "high": float("nan") if is_nan else 102.0,
-                    "low": float("nan") if is_nan else 98.0,
-                    "close": float("nan") if is_nan else close_val[i],
-                    "volume": float("nan") if is_nan else 1_000_000.0,
-                    "amount": float("nan") if is_nan else close_val[i] * 1_000_000.0,
-                    "change_pct": float("nan") if is_nan else 0.0,
-                })
+                is_nan = sym_id == 1
+                records.append(
+                    {
+                        "symbol": sym,
+                        "date": dt,
+                        "open": float("nan") if is_nan else 100.0,
+                        "high": float("nan") if is_nan else 102.0,
+                        "low": float("nan") if is_nan else 98.0,
+                        "close": float("nan") if is_nan else close_val[i],
+                        "volume": float("nan") if is_nan else 1_000_000.0,
+                        "amount": float("nan")
+                        if is_nan
+                        else close_val[i] * 1_000_000.0,
+                        "change_pct": float("nan") if is_nan else 0.0,
+                    }
+                )
         ohlcv = pd.DataFrame(records)
         ohlcv["date"] = pd.to_datetime(ohlcv["date"])
         ohlcv = ohlcv.set_index(["date", "symbol"])
@@ -1537,6 +1842,7 @@ class TestNanRegressionExtended:
 # 21. Boundary condition tests
 # ===========================================================
 
+
 class TestBoundaryConditions:
     """Edge-of-threshold tests for detection functions."""
 
@@ -1546,20 +1852,24 @@ class TestBoundaryConditions:
         for dt in ["2026-06-15", "2026-06-16", "2026-06-17"]:
             for sym_id in range(10):
                 val = 0.0 if dt == "2026-06-16" else 1.0
-                records.append({
-                    "date": dt, "symbol": "S%04d" % sym_id,
-                    "price_1m": val, "volatility_20": val, "ar": val,
-                    "br": val, "psy": val,
-                })
+                records.append(
+                    {
+                        "date": dt,
+                        "symbol": "S%04d" % sym_id,
+                        "price_1m": val,
+                        "volatility_20": val,
+                        "ar": val,
+                        "br": val,
+                        "psy": val,
+                    }
+                )
         raw = pd.DataFrame(records)
         raw["date"] = pd.to_datetime(raw["date"])
         result = _detect_zero_dates_v2(raw)
         assert "2026-06-16" in result, (
             f"Expected 2026-06-16 in zero dates, got {result}"
         )
-        assert "2026-06-15" not in result, (
-            f"2026-06-15 should not be zero: {result}"
-        )
+        assert "2026-06-15" not in result, f"2026-06-15 should not be zero: {result}"
 
     def test_clone_detection_exactly_5_panels(self):
         """Clone detection works with exactly 5 panels (boundary)."""
@@ -1570,7 +1880,9 @@ class TestBoundaryConditions:
             "ar": pd.DataFrame(np.ones((5, 50)) * 50, index=dates, columns=symbols),
             "br": pd.DataFrame(np.ones((5, 50)) * 50, index=dates, columns=symbols),
             "psy": pd.DataFrame(np.ones((5, 50)) * 50, index=dates, columns=symbols),
-            "volatility_20": pd.DataFrame(np.ones((5, 50)), index=dates, columns=symbols),
+            "volatility_20": pd.DataFrame(
+                np.ones((5, 50)), index=dates, columns=symbols
+            ),
         }
         clones = _find_clone_dates_in_panels(panels, match_frac=0.95)
         assert len(clones) >= 1, (
@@ -1580,7 +1892,9 @@ class TestBoundaryConditions:
     def test_forward_fill_all_nan_panels(self):
         """Forward fill with all-NaN panels -> no crash, NaN preserved."""
         dates = pd.DatetimeIndex(["2026-06-15", "2026-06-16", "2026-06-17"])
-        ret_dates = pd.DatetimeIndex(["2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18"])
+        ret_dates = pd.DatetimeIndex(
+            ["2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18"]
+        )
         symbols = [f"S{i:04d}" for i in range(5)]
         panels = {
             "Defense": {
@@ -1614,10 +1928,14 @@ class TestBoundaryConditions:
         records = []
         for dt in ["2026-06-15", "2026-06-16"]:
             for sym in [f"S{i:04d}" for i in range(3)]:
-                records.append({
-                    "date": dt, "symbol": sym,
-                    "price_1m": float("nan"), "ar": float("nan"),
-                })
+                records.append(
+                    {
+                        "date": dt,
+                        "symbol": sym,
+                        "price_1m": float("nan"),
+                        "ar": float("nan"),
+                    }
+                )
         raw = pd.DataFrame(records)
         raw["date"] = pd.to_datetime(raw["date"])
         panels = _build_factor_panels(raw)
@@ -1625,9 +1943,11 @@ class TestBoundaryConditions:
         for name, panel in panels.items():
             assert panel.isna().all().all(), f"Panel '{name}' should be all NaN"
 
+
 # ═══════════════════════════════════════════════════════════
 # 22. forward_fill_factor_panels — actual data (not all NaN)
 # ═══════════════════════════════════════════════════════════
+
 
 class TestForwardFillActualData:
     """Tests forward_fill_factor_panels with actual data patterns."""
@@ -1641,27 +1961,39 @@ class TestForwardFillActualData:
         dim_factors = {"Defense": {"price_1m": data.copy()}}
         result = forward_fill_factor_panels(dim_factors, ret_dates, max_gap_days=5)
         filled_panel = result["Defense"]["price_1m"]
-        assert filled_panel.shape[0] == 3, f"Expected 3 dates, got {filled_panel.shape[0]}"
+        assert filled_panel.shape[0] == 3, (
+            f"Expected 3 dates, got {filled_panel.shape[0]}"
+        )
         # 2026-06-16 should be filled from 2026-06-15
-        assert filled_panel.loc["2026-06-16"].notna().all(), "2026-06-16 should be filled"
-        assert (filled_panel.loc["2026-06-16"] == 1.0).all(), "Filled values should be 1.0"
+        assert filled_panel.loc["2026-06-16"].notna().all(), (
+            "2026-06-16 should be filled"
+        )
+        assert (filled_panel.loc["2026-06-16"] == 1.0).all(), (
+            "Filled values should be 1.0"
+        )
 
     def test_gap_guard_masks_long_gap(self):
         """Gap longer than max_gap_days should NOT be filled."""
         dates = pd.DatetimeIndex(["2026-06-10", "2026-06-20"])
         ret_dates = pd.DatetimeIndex(["2026-06-10", "2026-06-20"])
         symbols = [f"S{i:04d}" for i in range(5)]
-        data = pd.DataFrame([[1.0]*5, [2.0]*5], index=dates, columns=symbols)
+        data = pd.DataFrame([[1.0] * 5, [2.0] * 5], index=dates, columns=symbols)
         dim_factors = {"Defense": {"price_1m": data.copy()}}
         result = forward_fill_factor_panels(dim_factors, ret_dates, max_gap_days=3)
         filled_panel = result["Defense"]["price_1m"]
-        assert filled_panel.loc["2026-06-10"].notna().all(), "Original date should have data"
-        assert filled_panel.loc["2026-06-20"].notna().all(), "Second original date should have data"
+        assert filled_panel.loc["2026-06-10"].notna().all(), (
+            "Original date should have data"
+        )
+        assert filled_panel.loc["2026-06-20"].notna().all(), (
+            "Second original date should have data"
+        )
 
     def test_multiple_dimensions(self):
         """Multiple dimensions should all be forward-filled independently."""
         dates = pd.DatetimeIndex(["2026-06-15", "2026-06-17"])
-        ret_dates = pd.DatetimeIndex(["2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18"])
+        ret_dates = pd.DatetimeIndex(
+            ["2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18"]
+        )
         symbols = [f"S{i:04d}" for i in range(3)]
         dim_factors = {
             "Defense": {
@@ -1695,7 +2027,9 @@ class TestForwardFillActualData:
         dates = pd.DatetimeIndex(["2026-06-15", "2026-06-16", "2026-06-17"])
         ret_dates = pd.DatetimeIndex(["2026-06-15", "2026-06-17"])
         symbols = [f"S{i:04d}" for i in range(5)]
-        data = pd.DataFrame([[1.0]*5, [2.0]*5, [3.0]*5], index=dates, columns=symbols)
+        data = pd.DataFrame(
+            [[1.0] * 5, [2.0] * 5, [3.0] * 5], index=dates, columns=symbols
+        )
         dim_factors = {"Defense": {"price_1m": data.copy()}}
         result = forward_fill_factor_panels(dim_factors, ret_dates, max_gap_days=5)
         filled = result["Defense"]["price_1m"]
@@ -1703,15 +2037,17 @@ class TestForwardFillActualData:
         assert "2026-06-15" in str(filled.index), "Should keep 15th"
         assert "2026-06-17" in str(filled.index), "Should keep 17th"
 
+
 class TestGetDataQualityReport:
     """Tests get_data_quality_report — returns the internal data quality cache."""
 
     def test_returns_dict(self):
         """Should always return a dict (possibly empty)."""
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
-    get_data_quality_report,
+            get_data_quality_report,
             load_daily_returns,
         )
+
         report = get_data_quality_report()
         assert isinstance(report, dict), f"Expected dict, got {type(report)}"
 
@@ -1719,6 +2055,7 @@ class TestGetDataQualityReport:
 # ═══════════════════════════════════════════════════════════
 # 24. match_available_factors tests
 # ═══════════════════════════════════════════════════════════
+
 
 class TestMatchAvailableFactors:
     """Tests match_available_factors directly."""
@@ -1790,6 +2127,7 @@ class TestMatchAvailableFactors:
 # 25. load_daily_returns tests (without market data)
 # ═══════════════════════════════════════════════════════════
 
+
 class TestLoadDailyReturns:
     """Tests load_daily_returns — no market data should return empty."""
 
@@ -1811,7 +2149,9 @@ class TestLoadDailyReturns:
 
     def test_with_partition_dir_no_parquet(self, tmp_path):
         """Partition dir exists but empty -> empty dict."""
-        market_dir = tmp_path / "market_data" / "daily" / "stock_daily" / "date=2026-06-15"
+        market_dir = (
+            tmp_path / "market_data" / "daily" / "stock_daily" / "date=2026-06-15"
+        )
         market_dir.mkdir(parents=True)
         result = load_daily_returns(cache_dir=str(tmp_path))
         # NOTE: < 500 symbols triggers data quality filter, returns empty DataFrame
@@ -1823,10 +2163,12 @@ class TestLoadDailyReturns:
         pdir = tmp_path / "market_data" / "daily" / "stock_daily" / "date=2026-06-15"
         pdir.mkdir(parents=True)
         symbols = [f"S{i:04d}" for i in range(5)]
-        pd.DataFrame({
-            "symbol": symbols,
-            "change_pct": [0.5, -0.3, 1.2, 0.0, -0.8],
-        }).to_parquet(pdir / "data.parquet")
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "change_pct": [0.5, -0.3, 1.2, 0.0, -0.8],
+            }
+        ).to_parquet(pdir / "data.parquet")
         result = load_daily_returns(cache_dir=str(tmp_path))
         # NOTE: < 500 symbols triggers data quality filter, returns empty DataFrame
         assert isinstance(result, pd.DataFrame)
@@ -1838,14 +2180,16 @@ class TestLoadDailyReturns:
 # 26. _load_factor_panels_cached — cache logic tests
 # ═══════════════════════════════════════════════════════════
 
+
 class TestLoadFactorPanelsCached:
     """Tests _load_factor_panels_cached — cache key and roundtrip."""
 
     def test_cache_clear(self):
         """_clear_cache resets the cache."""
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
-    _FACTOR_PANELS_CACHE,
+            _FACTOR_PANELS_CACHE,
         )
+
         # Simulate some cached data
         _FACTOR_PANELS_CACHE["test"] = {"fake": pd.DataFrame()}
         _clear_cache()
@@ -1854,8 +2198,9 @@ class TestLoadFactorPanelsCached:
     def test_cache_key_varies_by_date(self):
         """Cache keys differ for different date ranges."""
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
-    _load_factor_panels_cached,
+            _load_factor_panels_cached,
         )
+
         key1 = "2026-06-15_to_2026-06-20"
         key2 = "2026-06-16_to_2026-06-20"
         # Just verify the keys differ (can't test actual caching without market data)
@@ -1865,6 +2210,7 @@ class TestLoadFactorPanelsCached:
 # ═══════════════════════════════════════════════════════════
 # 27. get_preset / list_available_presets tests
 # ═══════════════════════════════════════════════════════════
+
 
 class TestGetPreset:
     """Tests get_preset and list_available_presets."""
@@ -1879,54 +2225,55 @@ class TestGetPreset:
 
     def test_known_preset(self):
         """Known preset '4d' returns expected dimensions."""
-        dims_4d = get_preset('4d')
-        assert 'Defense' in dims_4d
-        assert 'Alpha' in dims_4d
-        assert 'SMB' in dims_4d
-        assert 'Theme' in dims_4d
+        dims_4d = get_preset("4d")
+        assert "Defense" in dims_4d
+        assert "Alpha" in dims_4d
+        assert "SMB" in dims_4d
+        assert "Theme" in dims_4d
 
     def test_15d_preset(self):
         """15d preset returns all available dimensions."""
-        dims_15d = get_preset('15d')
+        dims_15d = get_preset("15d")
         assert len(dims_15d) >= 14
 
     def test_8d_preset(self):
         """8d preset returns 8 dimensions."""
-        dims_8d = get_preset('8d')
+        dims_8d = get_preset("8d")
         assert len(dims_8d) == 8
 
     def test_casing_insensitive(self):
         """Preset names are case-insensitive."""
-        dims_a = get_preset('4D')
-        dims_b = get_preset('4d')
+        dims_a = get_preset("4D")
+        dims_b = get_preset("4d")
         assert dims_a == dims_b
 
     def test_unknown_preset_raises(self):
         """Unknown preset name raises ValueError."""
-        with pytest.raises(ValueError, match='Unknown preset'):
-            get_preset('nonexistent_preset_xyz')
+        with pytest.raises(ValueError, match="Unknown preset"):
+            get_preset("nonexistent_preset_xyz")
 
     def test_list_available_presets(self):
         """list_available_presets returns dict with known presets."""
         presets = list_available_presets()
         assert isinstance(presets, dict)
-        assert '4d' in presets
-        assert '8d' in presets
-        assert '15d' in presets
-        assert list(presets['4d']) == get_preset('4d')
+        assert "4d" in presets
+        assert "8d" in presets
+        assert "15d" in presets
+        assert list(presets["4d"]) == get_preset("4d")
 
     def test_list_presets_returns_copy(self):
         """list_available_presets returns copies, not mutable references."""
         presets = list_available_presets()
-        original = list(presets['4d'])
-        presets['4d'].append('extra')
+        original = list(presets["4d"])
+        presets["4d"].append("extra")
         fresh = list_available_presets()
-        assert fresh['4d'] == original
+        assert fresh["4d"] == original
 
 
 # ═══════════════════════════════════════════════════════════
 # 28. _detect_zero_dates (old panel-based version) tests
 # ═══════════════════════════════════════════════════════════
+
 
 class TestDetectZeroDates:
     """Tests _detect_zero_dates - panel-based zero-value detection."""
@@ -1939,17 +2286,17 @@ class TestDetectZeroDates:
     def test_no_zero_dates(self):
         """Panels with normal data return empty list."""
         panels = {
-            'price_1m': pd.DataFrame(
-                {'A': [1.0, 2.0], 'B': [3.0, 4.0]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "price_1m": pd.DataFrame(
+                {"A": [1.0, 2.0], "B": [3.0, 4.0]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
-            'ar': pd.DataFrame(
-                {'A': [100.0, 110.0], 'B': [90.0, 95.0]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "ar": pd.DataFrame(
+                {"A": [100.0, 110.0], "B": [90.0, 95.0]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
-            'volatility_20': pd.DataFrame(
-                {'A': [0.5, 0.6], 'B': [0.7, 0.8]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "volatility_20": pd.DataFrame(
+                {"A": [0.5, 0.6], "B": [0.7, 0.8]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
         }
         result = _detect_zero_dates(panels)
@@ -1958,33 +2305,33 @@ class TestDetectZeroDates:
     def test_all_zero_dates_detected(self):
         """Panels with all-zero values on a date are detected."""
         panels = {
-            'price_1m': pd.DataFrame(
-                {'A': [0.0, 2.0], 'B': [0.0, 4.0]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "price_1m": pd.DataFrame(
+                {"A": [0.0, 2.0], "B": [0.0, 4.0]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
-            'ar': pd.DataFrame(
-                {'A': [0.0, 110.0], 'B': [0.0, 95.0]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "ar": pd.DataFrame(
+                {"A": [0.0, 110.0], "B": [0.0, 95.0]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
-            'volatility_20': pd.DataFrame(
-                {'A': [0.0, 0.6], 'B': [0.0, 0.8]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "volatility_20": pd.DataFrame(
+                {"A": [0.0, 0.6], "B": [0.0, 0.8]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
         }
         result = _detect_zero_dates(panels)
-        assert '2026-06-01' in result
-        assert '2026-06-02' not in result
+        assert "2026-06-01" in result
+        assert "2026-06-02" not in result
 
     def test_requires_three_panels(self):
         """At least 3 panels must be non-empty to declare a zero date."""
         panels = {
-            'price_1m': pd.DataFrame(
-                {'A': [0.0, 0.0]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "price_1m": pd.DataFrame(
+                {"A": [0.0, 0.0]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
-            'ar': pd.DataFrame(
-                {'A': [0.0, 0.0]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "ar": pd.DataFrame(
+                {"A": [0.0, 0.0]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
         }
         result = _detect_zero_dates(panels)
@@ -1993,77 +2340,77 @@ class TestDetectZeroDates:
     def test_three_panels_detects_zero(self):
         """3 panels all zero on a date should be detected."""
         panels = {
-            'price_1m': pd.DataFrame(
-                {'A': [0.0, 0.0]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "price_1m": pd.DataFrame(
+                {"A": [0.0, 0.0]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
-            'ar': pd.DataFrame(
-                {'A': [0.0, 0.0]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "ar": pd.DataFrame(
+                {"A": [0.0, 0.0]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
-            'volatility_20': pd.DataFrame(
-                {'A': [0.0, 0.0]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "volatility_20": pd.DataFrame(
+                {"A": [0.0, 0.0]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
         }
         result = _detect_zero_dates(panels)
-        assert '2026-06-01' in result
-        assert '2026-06-02' in result
+        assert "2026-06-01" in result
+        assert "2026-06-02" in result
 
     def test_nan_values_skipped(self):
         """NaN values are skipped in the check."""
         panels = {
-            'price_1m': pd.DataFrame(
-                {'A': [0.0], 'B': [float('nan')]},
-                index=pd.DatetimeIndex(['2026-06-01']),
+            "price_1m": pd.DataFrame(
+                {"A": [0.0], "B": [float("nan")]},
+                index=pd.DatetimeIndex(["2026-06-01"]),
             ),
-            'ar': pd.DataFrame(
-                {'A': [0.0], 'B': [float('nan')]},
-                index=pd.DatetimeIndex(['2026-06-01']),
+            "ar": pd.DataFrame(
+                {"A": [0.0], "B": [float("nan")]},
+                index=pd.DatetimeIndex(["2026-06-01"]),
             ),
-            'volatility_20': pd.DataFrame(
-                {'A': [0.0], 'B': [float('nan')]},
-                index=pd.DatetimeIndex(['2026-06-01']),
+            "volatility_20": pd.DataFrame(
+                {"A": [0.0], "B": [float("nan")]},
+                index=pd.DatetimeIndex(["2026-06-01"]),
             ),
         }
         result = _detect_zero_dates(panels)
-        assert '2026-06-01' in result
+        assert "2026-06-01" in result
 
     def test_custom_zero_eps(self):
         """Zero epsilon controls the threshold."""
         panels = {
-            'price_1m': pd.DataFrame(
-                {'A': [1e-10]},
-                index=pd.DatetimeIndex(['2026-06-01']),
+            "price_1m": pd.DataFrame(
+                {"A": [1e-10]},
+                index=pd.DatetimeIndex(["2026-06-01"]),
             ),
-            'ar': pd.DataFrame(
-                {'A': [1e-10]},
-                index=pd.DatetimeIndex(['2026-06-01']),
+            "ar": pd.DataFrame(
+                {"A": [1e-10]},
+                index=pd.DatetimeIndex(["2026-06-01"]),
             ),
-            'volatility_20': pd.DataFrame(
-                {'A': [1e-10]},
-                index=pd.DatetimeIndex(['2026-06-01']),
+            "volatility_20": pd.DataFrame(
+                {"A": [1e-10]},
+                index=pd.DatetimeIndex(["2026-06-01"]),
             ),
         }
         result_tight = _detect_zero_dates(panels, zero_eps=1e-15)
         assert len(result_tight) == 0
         result_relaxed = _detect_zero_dates(panels, zero_eps=1e-8)
-        assert '2026-06-01' in result_relaxed
+        assert "2026-06-01" in result_relaxed
 
     def test_different_date_sets_across_panels(self):
         """Panels with different date ranges union correctly."""
         panels = {
-            'price_1m': pd.DataFrame(
-                {'A': [0.0, 0.0]},
-                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            "price_1m": pd.DataFrame(
+                {"A": [0.0, 0.0]},
+                index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
             ),
-            'ar': pd.DataFrame(
-                {'A': [0.0, 0.0]},
-                index=pd.DatetimeIndex(['2026-06-02', '2026-06-03']),
+            "ar": pd.DataFrame(
+                {"A": [0.0, 0.0]},
+                index=pd.DatetimeIndex(["2026-06-02", "2026-06-03"]),
             ),
-            'volatility_20': pd.DataFrame(
-                {'A': [0.0, 0.0]},
-                index=pd.DatetimeIndex(['2026-06-03', '2026-06-04']),
+            "volatility_20": pd.DataFrame(
+                {"A": [0.0, 0.0]},
+                index=pd.DatetimeIndex(["2026-06-03", "2026-06-04"]),
             ),
         }
         result = _detect_zero_dates(panels)
@@ -2075,6 +2422,7 @@ class TestDetectZeroDates:
 # 29. _compute_median_symbol_count tests
 # ═══════════════════════════════════════════════════════════
 
+
 class TestComputeMedianSymbolCount:
     """Tests _compute_median_symbol_count."""
 
@@ -2084,15 +2432,15 @@ class TestComputeMedianSymbolCount:
 
     def test_single_panel(self):
         """Single panel returns its column count."""
-        panels = {'price_1m': pd.DataFrame({'A': [1], 'B': [2], 'C': [3]})}
+        panels = {"price_1m": pd.DataFrame({"A": [1], "B": [2], "C": [3]})}
         assert _compute_median_symbol_count(panels) == 3
 
     def test_multiple_panels(self):
         """Median across panels with different sizes."""
         panels = {
-            'a': pd.DataFrame(dict.fromkeys([f'S{i:04d}' for i in range(10)], [0])),
-            'b': pd.DataFrame(dict.fromkeys([f'S{i:04d}' for i in range(5)], [0])),
-            'c': pd.DataFrame(dict.fromkeys([f'S{i:04d}' for i in range(20)], [0])),
+            "a": pd.DataFrame(dict.fromkeys([f"S{i:04d}" for i in range(10)], [0])),
+            "b": pd.DataFrame(dict.fromkeys([f"S{i:04d}" for i in range(5)], [0])),
+            "c": pd.DataFrame(dict.fromkeys([f"S{i:04d}" for i in range(20)], [0])),
         }
         # [5, 10, 20] -> median = 10
         assert _compute_median_symbol_count(panels) == 10
@@ -2100,31 +2448,32 @@ class TestComputeMedianSymbolCount:
     def test_even_number_of_panels(self):
         """Median of even count uses mean of two middle values."""
         panels = {
-            'a': pd.DataFrame(dict.fromkeys(range(5), [0])),
-            'b': pd.DataFrame(dict.fromkeys(range(10), [0])),
-            'c': pd.DataFrame(dict.fromkeys(range(15), [0])),
-            'd': pd.DataFrame(dict.fromkeys(range(20), [0])),
+            "a": pd.DataFrame(dict.fromkeys(range(5), [0])),
+            "b": pd.DataFrame(dict.fromkeys(range(10), [0])),
+            "c": pd.DataFrame(dict.fromkeys(range(15), [0])),
+            "d": pd.DataFrame(dict.fromkeys(range(20), [0])),
         }
         assert _compute_median_symbol_count(panels) == 12
 
     def test_none_and_empty_skipped(self):
         """None and empty DataFrames are skipped."""
         panels = {
-            'a': pd.DataFrame({'x': [1]}),
-            'b': None,
-            'c': pd.DataFrame(),
-            'd': pd.DataFrame({'a': [1], 'b': [2]}),
+            "a": pd.DataFrame({"x": [1]}),
+            "b": None,
+            "c": pd.DataFrame(),
+            "d": pd.DataFrame({"a": [1], "b": [2]}),
         }
         assert _compute_median_symbol_count(panels) == 1
 
     def test_all_none_panels(self):
         """All None/empty panels returns 0."""
-        assert _compute_median_symbol_count({'a': None, 'b': pd.DataFrame()}) == 0
+        assert _compute_median_symbol_count({"a": None, "b": pd.DataFrame()}) == 0
 
 
 # ═══════════════════════════════════════════════════════════
 # 30. _compute_median_dates_count tests
 # ═══════════════════════════════════════════════════════════
+
 
 class TestComputeMedianDatesCount:
     """Tests _compute_median_dates_count."""
@@ -2135,36 +2484,37 @@ class TestComputeMedianDatesCount:
 
     def test_single_panel(self):
         """Single panel returns its row count."""
-        panels = {'price_1m': pd.DataFrame({'A': [1, 2, 3, 4, 5]}, index=range(5))}
+        panels = {"price_1m": pd.DataFrame({"A": [1, 2, 3, 4, 5]}, index=range(5))}
         assert _compute_median_dates_count(panels) == 5
 
     def test_multiple_panels(self):
         """Median across panels with different date counts."""
         panels = {
-            'a': pd.DataFrame({'A': [0] * 10}, index=range(10)),
-            'b': pd.DataFrame({'A': [0] * 5}, index=range(5)),
-            'c': pd.DataFrame({'A': [0] * 20}, index=range(20)),
+            "a": pd.DataFrame({"A": [0] * 10}, index=range(10)),
+            "b": pd.DataFrame({"A": [0] * 5}, index=range(5)),
+            "c": pd.DataFrame({"A": [0] * 20}, index=range(20)),
         }
         assert _compute_median_dates_count(panels) == 10
 
     def test_none_and_empty_skipped(self):
         """None and empty DataFrames are skipped."""
         panels = {
-            'a': pd.DataFrame({'x': [1]}, index=[0]),
-            'b': None,
-            'c': pd.DataFrame(),
-            'd': pd.DataFrame({'a': [1, 2]}, index=[0, 1]),
+            "a": pd.DataFrame({"x": [1]}, index=[0]),
+            "b": None,
+            "c": pd.DataFrame(),
+            "d": pd.DataFrame({"a": [1, 2]}, index=[0, 1]),
         }
         assert _compute_median_dates_count(panels) == 1
 
     def test_all_empty_panels(self):
         """All empty/None returns 0."""
-        assert _compute_median_dates_count({'a': None, 'b': pd.DataFrame()}) == 0
+        assert _compute_median_dates_count({"a": None, "b": pd.DataFrame()}) == 0
 
 
 # ═══════════════════════════════════════════════════════════
 # 31. _find_factor_files tests
 # ═══════════════════════════════════════════════════════════
+
 
 class TestFindFactorFiles:
     """Tests _find_factor_files - scanning parquet factor cache."""
@@ -2177,58 +2527,66 @@ class TestFindFactorFiles:
 
     def test_empty_cache_dir(self, tmp_path):
         """Empty factors directory returns empty list."""
-        (tmp_path / 'factors').mkdir(parents=True)
+        (tmp_path / "factors").mkdir(parents=True)
         files = _find_factor_files(cache_dir=str(tmp_path))
         assert len(files) == 0
 
     def test_no_date_dirs(self, tmp_path):
         """Factors dir with no date directories returns empty list."""
-        (tmp_path / 'factors').mkdir(parents=True)
-        (tmp_path / 'factors' / 'stray_file.parquet').write_text('garbage')
+        (tmp_path / "factors").mkdir(parents=True)
+        (tmp_path / "factors" / "stray_file.parquet").write_text("garbage")
         files = _find_factor_files(cache_dir=str(tmp_path))
         assert len(files) == 0
 
     def test_finds_parquet_in_date_dirs(self, tmp_path):
         """Finds parquet files within date directories."""
-        d = tmp_path / 'factors' / '2026' / '2026-06-15'
+        d = tmp_path / "factors" / "2026" / "2026-06-15"
         d.mkdir(parents=True)
-        (d / 'factors_financial.parquet').write_text('')
-        (d / 'factors_risk.parquet').write_text('')
+        (d / "factors_financial.parquet").write_text("")
+        (d / "factors_risk.parquet").write_text("")
         files = _find_factor_files(cache_dir=str(tmp_path))
         assert len(files) == 2
 
     def test_date_filtering(self, tmp_path):
         """Dates outside the range are excluded."""
-        (tmp_path / 'factors' / '2026' / '2026-06-01').mkdir(parents=True)
-        (tmp_path / 'factors' / '2026' / '2026-06-01' / 'factors_f1.parquet').write_text('')
-        (tmp_path / 'factors' / '2026' / '2026-06-15').mkdir(parents=True)
-        (tmp_path / 'factors' / '2026' / '2026-06-15' / 'factors_f2.parquet').write_text('')
-        (tmp_path / 'factors' / '2026' / '2026-06-30').mkdir(parents=True)
-        (tmp_path / 'factors' / '2026' / '2026-06-30' / 'factors_f3.parquet').write_text('')
+        (tmp_path / "factors" / "2026" / "2026-06-01").mkdir(parents=True)
+        (
+            tmp_path / "factors" / "2026" / "2026-06-01" / "factors_f1.parquet"
+        ).write_text("")
+        (tmp_path / "factors" / "2026" / "2026-06-15").mkdir(parents=True)
+        (
+            tmp_path / "factors" / "2026" / "2026-06-15" / "factors_f2.parquet"
+        ).write_text("")
+        (tmp_path / "factors" / "2026" / "2026-06-30").mkdir(parents=True)
+        (
+            tmp_path / "factors" / "2026" / "2026-06-30" / "factors_f3.parquet"
+        ).write_text("")
         files = _find_factor_files(
             cache_dir=str(tmp_path),
-            start_date='2026-06-10', end_date='2026-06-20',
+            start_date="2026-06-10",
+            end_date="2026-06-20",
         )
         assert len(files) == 1
-        assert '2026-06-15' in str(files[0])
+        assert "2026-06-15" in str(files[0])
 
     def test_multiple_year_dirs(self, tmp_path):
         """Files across multiple year directories are found."""
-        for y in ['2025', '2026']:
-            d = tmp_path / 'factors' / y / '2026-06-15'
+        for y in ["2025", "2026"]:
+            d = tmp_path / "factors" / y / "2026-06-15"
             d.mkdir(parents=True)
-            (d / f'factors_{y}.parquet').write_text('')
-        files = _find_factor_files(cache_dir=str(tmp_path), start_date='2025-01-01')
+            (d / f"factors_{y}.parquet").write_text("")
+        files = _find_factor_files(cache_dir=str(tmp_path), start_date="2025-01-01")
         assert len(files) == 2
 
     def test_date_filter_excludes_all(self, tmp_path):
         """Filter that excludes all dates returns empty list."""
-        d = tmp_path / 'factors' / '2026' / '2026-06-01'
+        d = tmp_path / "factors" / "2026" / "2026-06-01"
         d.mkdir(parents=True)
-        (d / 'factors_f1.parquet').write_text('')
+        (d / "factors_f1.parquet").write_text("")
         files = _find_factor_files(
             cache_dir=str(tmp_path),
-            start_date='2099-01-01', end_date='2099-12-31',
+            start_date="2099-01-01",
+            end_date="2099-12-31",
         )
         assert len(files) == 0
 
@@ -2237,210 +2595,249 @@ class TestFindFactorFiles:
 # 32. load_dimensions tests
 # ═══════════════════════════════════════════════════════════
 
+
 class TestLoadDimensions:
     """Tests load_dimensions - loading factor panels grouped by dimension."""
 
     def _make_factor(self, base, date, columns):
-        d = base / 'factors' / '2026' / date
+        d = base / "factors" / "2026" / date
         d.mkdir(parents=True)
-        data = {'symbol': ['s0001'], 'date': date}
+        data = {"symbol": ["s0001"], "date": date}
         data.update(columns)
-        pd.DataFrame(data).to_parquet(d / 'factors_financial.parquet')
+        pd.DataFrame(data).to_parquet(d / "factors_financial.parquet")
 
     def test_unknown_dimension_does_not_crash(self, tmp_path):
         """Unknown dimension names are skipped with a warning."""
-        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0], 'ar': [100.0]})
+        self._make_factor(tmp_path, "2026-06-15", {"price_1m": [1.0], "ar": [100.0]})
         result = load_dimensions(
-            dims=['UnknownDimension'],
+            dims=["UnknownDimension"],
             cache_dir=str(tmp_path),
-            start_date='2026-06-01', end_date='2026-06-30',
+            start_date="2026-06-01",
+            end_date="2026-06-30",
         )
         assert isinstance(result, dict)
-        assert 'UnknownDimension' not in result
+        assert "UnknownDimension" not in result
 
     def test_partial_factor_match(self, tmp_path):
         """Dimension with some missing factors returns partial result."""
-        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        self._make_factor(tmp_path, "2026-06-15", {"price_1m": [1.0]})
         result = load_dimensions(
-            dims=['Defense'],
+            dims=["Defense"],
             cache_dir=str(tmp_path),
-            start_date='2026-06-01', end_date='2026-06-30',
+            start_date="2026-06-01",
+            end_date="2026-06-30",
             dim_config={
-                'Defense': {'factors': ['price_1m', 'volatility_20'], 'min_factors': 1, 'invert': []},
+                "Defense": {
+                    "factors": ["price_1m", "volatility_20"],
+                    "min_factors": 1,
+                    "invert": [],
+                },
             },
         )
-        assert 'Defense' in result
-        assert 'price_1m' in result['Defense']
-        assert 'volatility_20' not in result['Defense']
+        assert "Defense" in result
+        assert "price_1m" in result["Defense"]
+        assert "volatility_20" not in result["Defense"]
 
     def test_all_factors_missing(self, tmp_path):
         """Dimension with no matching factors returns empty dict."""
-        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        self._make_factor(tmp_path, "2026-06-15", {"price_1m": [1.0]})
         result = load_dimensions(
-            dims=['Defense'],
+            dims=["Defense"],
             cache_dir=str(tmp_path),
-            start_date='2026-06-01', end_date='2026-06-30',
+            start_date="2026-06-01",
+            end_date="2026-06-30",
             dim_config={
-                'Defense': {'factors': ['nonexistent'], 'min_factors': 0, 'invert': []},
+                "Defense": {"factors": ["nonexistent"], "min_factors": 0, "invert": []},
             },
         )
-        assert 'Defense' in result
-        assert len(result['Defense']) == 0
+        assert "Defense" in result
+        assert len(result["Defense"]) == 0
 
     def test_default_config_used(self, tmp_path):
         """When dim_config=None, uses DIMENSION_FACTOR_MAP."""
-        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        self._make_factor(tmp_path, "2026-06-15", {"price_1m": [1.0]})
         result = load_dimensions(
-            dims=['Defense'],
+            dims=["Defense"],
             cache_dir=str(tmp_path),
-            start_date='2026-06-01', end_date='2026-06-30',
+            start_date="2026-06-01",
+            end_date="2026-06-30",
         )
-        assert 'Defense' in result
+        assert "Defense" in result
 
     def test_multiple_dims(self, tmp_path):
         """Multiple dimensions loaded at once."""
-        self._make_factor(tmp_path, '2026-06-15', {
-            'price_1m': [1.0], 'volatility_20': [0.5],
-            'ar': [100.0], 'cmf_20': [0.3],
-            'natural_log_of_market_cap': [22.0],
-        })
+        self._make_factor(
+            tmp_path,
+            "2026-06-15",
+            {
+                "price_1m": [1.0],
+                "volatility_20": [0.5],
+                "ar": [100.0],
+                "cmf_20": [0.3],
+                "natural_log_of_market_cap": [22.0],
+            },
+        )
         cfg = {
-            'Defense': {'factors': ['price_1m', 'volatility_20'], 'min_factors': 1, 'invert': []},
-            'Alpha': {'factors': ['ar', 'cmf_20'], 'min_factors': 1, 'invert': []},
-            'SMB': {'factors': ['natural_log_of_market_cap'], 'min_factors': 1, 'invert': ['natural_log_of_market_cap']},
+            "Defense": {
+                "factors": ["price_1m", "volatility_20"],
+                "min_factors": 1,
+                "invert": [],
+            },
+            "Alpha": {"factors": ["ar", "cmf_20"], "min_factors": 1, "invert": []},
+            "SMB": {
+                "factors": ["natural_log_of_market_cap"],
+                "min_factors": 1,
+                "invert": ["natural_log_of_market_cap"],
+            },
         }
         result = load_dimensions(
-            dims=['Defense', 'Alpha', 'SMB'],
+            dims=["Defense", "Alpha", "SMB"],
             cache_dir=str(tmp_path),
-            start_date='2026-06-01', end_date='2026-06-30',
+            start_date="2026-06-01",
+            end_date="2026-06-30",
             dim_config=cfg,
         )
-        assert len(result['Defense']) == 2
-        assert len(result['Alpha']) == 2
-        assert len(result['SMB']) == 1
+        assert len(result["Defense"]) == 2
+        assert len(result["Alpha"]) == 2
+        assert len(result["SMB"]) == 1
 
 
 # ═══════════════════════════════════════════════════════════
 # 33. summarize_availability tests
 # ═══════════════════════════════════════════════════════════
 
+
 class TestSummarizeAvailability:
     """Tests summarize_availability."""
 
     def _make_factor(self, base, date, columns):
-        d = base / 'factors' / '2026' / date
+        d = base / "factors" / "2026" / date
         d.mkdir(parents=True)
-        data = {'symbol': ['s0001'], 'date': date}
+        data = {"symbol": ["s0001"], "date": date}
         data.update(columns)
-        pd.DataFrame(data).to_parquet(d / 'factors_financial.parquet')
+        pd.DataFrame(data).to_parquet(d / "factors_financial.parquet")
 
     def test_returns_dict_with_expected_keys(self, tmp_path):
         """Returns a dict with dimension keys and proper sub-keys."""
-        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        self._make_factor(tmp_path, "2026-06-15", {"price_1m": [1.0]})
         result = summarize_availability(
-            dims=['Defense', 'Alpha'],
+            dims=["Defense", "Alpha"],
             cache_dir=str(tmp_path),
-            start_date='2026-06-01', end_date='2026-06-30',
+            start_date="2026-06-01",
+            end_date="2026-06-30",
         )
-        assert 'Defense' in result
-        assert 'Alpha' in result
-        assert 'wanted' in result['Defense']
-        assert 'matched' in result['Defense']
-        assert 'missing' in result['Defense']
-        assert 'matched_factors' in result['Defense']
-        assert 'missing_factors' in result['Defense']
-        assert 'invert' in result['Defense']
-        assert 'min_factors' in result['Defense']
+        assert "Defense" in result
+        assert "Alpha" in result
+        assert "wanted" in result["Defense"]
+        assert "matched" in result["Defense"]
+        assert "missing" in result["Defense"]
+        assert "matched_factors" in result["Defense"]
+        assert "missing_factors" in result["Defense"]
+        assert "invert" in result["Defense"]
+        assert "min_factors" in result["Defense"]
 
     def test_matched_and_missing(self, tmp_path):
         """matched and missing factors correctly identified."""
-        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0], 'ar': [100.0]})
+        self._make_factor(tmp_path, "2026-06-15", {"price_1m": [1.0], "ar": [100.0]})
         result = summarize_availability(
-            dims=['Defense'],
+            dims=["Defense"],
             cache_dir=str(tmp_path),
-            start_date='2026-06-01', end_date='2026-06-30',
+            start_date="2026-06-01",
+            end_date="2026-06-30",
         )
         # matched depends on what factors are loaded and mapped to Defense
-        assert 'Defense' in result
+        assert "Defense" in result
 
     def test_nonexistent_dim_skipped(self, tmp_path):
         """Dimension not in DIMENSION_FACTOR_MAP is skipped."""
-        result = summarize_availability(dims=['NonExistentDim'], cache_dir=str(tmp_path))
-        assert 'NonExistentDim' not in result
+        result = summarize_availability(
+            dims=["NonExistentDim"], cache_dir=str(tmp_path)
+        )
+        assert "NonExistentDim" not in result
 
     def test_default_dims_uses_4d_preset(self, tmp_path):
         """Default dims=None uses the 4d preset."""
-        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        self._make_factor(tmp_path, "2026-06-15", {"price_1m": [1.0]})
         result = summarize_availability(cache_dir=str(tmp_path))
-        for dim in ['Defense', 'Alpha', 'SMB', 'Theme']:
-            assert dim in result, f'Expected {dim}'
+        for dim in ["Defense", "Alpha", "SMB", "Theme"]:
+            assert dim in result, f"Expected {dim}"
 
     def test_missing_factors_listed(self, tmp_path):
         """Missing factors clearly listed."""
-        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        self._make_factor(tmp_path, "2026-06-15", {"price_1m": [1.0]})
         result = summarize_availability(
-            dims=['Defense'],
+            dims=["Defense"],
             cache_dir=str(tmp_path),
-            start_date='2026-06-01', end_date='2026-06-30',
+            start_date="2026-06-01",
+            end_date="2026-06-30",
         )
-        assert isinstance(result['Defense']['missing_factors'], list)
-        assert len(result['Defense']['missing_factors']) > 0
+        assert isinstance(result["Defense"]["missing_factors"], list)
+        assert len(result["Defense"]["missing_factors"]) > 0
 
 
 # ═══════════════════════════════════════════════════════════
 # 34. _load_ohlcv_for_dates tests
 # ═══════════════════════════════════════════════════════════
 
+
 class TestLoadOhlcvForDates:
     """Tests _load_ohlcv_for_dates - loading OHLCV for specific dates."""
 
     def test_no_market_data_returns_empty(self, tmp_path):
         """Without market_data dir, returns empty DataFrame."""
-        result = _load_ohlcv_for_dates(['2026-06-15'], cache_dir=str(tmp_path))
+        result = _load_ohlcv_for_dates(["2026-06-15"], cache_dir=str(tmp_path))
         assert isinstance(result, pd.DataFrame)
         assert result.empty
 
     def test_date_not_found(self, tmp_path):
         """Specific date not present returns empty."""
-        (tmp_path / 'market_data' / 'daily' / 'stock_daily' / 'date=2026-06-15').mkdir(parents=True)
-        result = _load_ohlcv_for_dates(['2026-06-16'], cache_dir=str(tmp_path))
+        (tmp_path / "market_data" / "daily" / "stock_daily" / "date=2026-06-15").mkdir(
+            parents=True
+        )
+        result = _load_ohlcv_for_dates(["2026-06-16"], cache_dir=str(tmp_path))
         assert isinstance(result, pd.DataFrame)
         assert result.empty
 
     def _make_market_data(self, base, date, symbols):
-        pdir = base / 'market_data' / 'daily' / 'stock_daily' / f'date={date}'
+        pdir = base / "market_data" / "daily" / "stock_daily" / f"date={date}"
         pdir.mkdir(parents=True)
-        pd.DataFrame({
-            'symbol': symbols,
-            'open': [10.0] * len(symbols),
-            'high': [11.0] * len(symbols),
-            'low': [9.0] * len(symbols),
-            'close': [10.5] * len(symbols),
-            'volume': [1000] * len(symbols),
-            'amount': [10500] * len(symbols),
-            'change_pct': [0.5] * len(symbols),
-        }).to_parquet(pdir / 'data.parquet')
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "open": [10.0] * len(symbols),
+                "high": [11.0] * len(symbols),
+                "low": [9.0] * len(symbols),
+                "close": [10.5] * len(symbols),
+                "volume": [1000] * len(symbols),
+                "amount": [10500] * len(symbols),
+                "change_pct": [0.5] * len(symbols),
+            }
+        ).to_parquet(pdir / "data.parquet")
 
     def test_single_date(self, tmp_path):
         """Single date with valid parquet returns data."""
-        self._make_market_data(tmp_path, '2026-06-15', ['s0001', 's0002'])
-        result = _load_ohlcv_for_dates(['2026-06-15'], cache_dir=str(tmp_path))
+        self._make_market_data(tmp_path, "2026-06-15", ["s0001", "s0002"])
+        result = _load_ohlcv_for_dates(["2026-06-15"], cache_dir=str(tmp_path))
         assert not result.empty
         assert isinstance(result.index, pd.MultiIndex)
-        assert result.index.get_level_values('date')[0] == pd.Timestamp('2026-06-15')
-        assert 's0001' in result.index.get_level_values('symbol')
+        assert result.index.get_level_values("date")[0] == pd.Timestamp("2026-06-15")
+        assert "s0001" in result.index.get_level_values("symbol")
 
     def test_multiple_dates(self, tmp_path):
         """Multiple dates with valid parquet are combined."""
-        for ds in ['2026-06-15', '2026-06-16']:
-            self._make_market_data(tmp_path, ds, ['s0001'])
-        result = _load_ohlcv_for_dates(['2026-06-15', '2026-06-16'], cache_dir=str(tmp_path))
+        for ds in ["2026-06-15", "2026-06-16"]:
+            self._make_market_data(tmp_path, ds, ["s0001"])
+        result = _load_ohlcv_for_dates(
+            ["2026-06-15", "2026-06-16"], cache_dir=str(tmp_path)
+        )
         assert len(result) == 2
 
     def test_mixed_availability(self, tmp_path):
         """Some dates available, some not - returns only available."""
-        self._make_market_data(tmp_path, '2026-06-15', ['s0001'])
-        result = _load_ohlcv_for_dates(['2026-06-15', '2026-06-16'], cache_dir=str(tmp_path))
+        self._make_market_data(tmp_path, "2026-06-15", ["s0001"])
+        result = _load_ohlcv_for_dates(
+            ["2026-06-15", "2026-06-16"], cache_dir=str(tmp_path)
+        )
         assert len(result) == 1
 
     def test_empty_date_list(self, tmp_path):
@@ -2451,10 +2848,10 @@ class TestLoadOhlcvForDates:
 
     def test_corrupted_parquet_skipped(self, tmp_path):
         """Corrupted parquet file does not crash."""
-        pdir = tmp_path / 'market_data' / 'daily' / 'stock_daily' / 'date=2026-06-15'
+        pdir = tmp_path / "market_data" / "daily" / "stock_daily" / "date=2026-06-15"
         pdir.mkdir(parents=True)
-        (pdir / 'data.parquet').write_bytes(b'invalid parquet')
-        result = _load_ohlcv_for_dates(['2026-06-15'], cache_dir=str(tmp_path))
+        (pdir / "data.parquet").write_bytes(b"invalid parquet")
+        result = _load_ohlcv_for_dates(["2026-06-15"], cache_dir=str(tmp_path))
         assert isinstance(result, pd.DataFrame)
         assert result.empty
 
@@ -2463,26 +2860,27 @@ class TestLoadOhlcvForDates:
 # 35. _find_clone_dates edge cases (regression)
 # ═══════════════════════════════════════════════════════════
 
+
 class TestFindCloneDatesEdgeCases:
     """Additional edge cases for _find_clone_dates_in_panels."""
 
     def test_single_panel_no_clone(self):
         """Single panel with unique values finds no clone."""
         pan = pd.DataFrame(
-            {'A': [1, 1, 2], 'B': [2, 3, 4]},
-            index=pd.DatetimeIndex(['2026-06-01', '2026-06-02', '2026-06-03']),
+            {"A": [1, 1, 2], "B": [2, 3, 4]},
+            index=pd.DatetimeIndex(["2026-06-01", "2026-06-02", "2026-06-03"]),
         )
-        result = _find_clone_dates_in_panels({'p': pan})
+        result = _find_clone_dates_in_panels({"p": pan})
         assert isinstance(result, list)
         assert len(result) == 0
 
     def test_single_panel_with_clone(self):
         """Single panel with duplicate rows finds clones."""
         pan = pd.DataFrame(
-            {'A': [1, 1, 1], 'B': [2, 2, 2]},
-            index=pd.DatetimeIndex(['2026-06-01', '2026-06-02', '2026-06-03']),
+            {"A": [1, 1, 1], "B": [2, 2, 2]},
+            index=pd.DatetimeIndex(["2026-06-01", "2026-06-02", "2026-06-03"]),
         )
-        result = _find_clone_dates_in_panels({'p': pan})
+        result = _find_clone_dates_in_panels({"p": pan})
         # Result may be empty if dedup doesn't flag identical rows as clones
         # (depends on implementation — some clone detections require at least
         #  one period before the clone to be different)
@@ -2496,25 +2894,25 @@ class TestFindCloneDatesEdgeCases:
     def test_all_nan_panel(self):
         """Panel with all NaN values does not crash."""
         pan = pd.DataFrame(
-            {'A': [float('nan'), float('nan')], 'B': [float('nan'), float('nan')]},
-            index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            {"A": [float("nan"), float("nan")], "B": [float("nan"), float("nan")]},
+            index=pd.DatetimeIndex(["2026-06-01", "2026-06-02"]),
         )
-        result = _find_clone_dates_in_panels({'p': pan})
+        result = _find_clone_dates_in_panels({"p": pan})
         assert isinstance(result, list)
 
     def test_empty_dataframe_in_panels(self):
         """Empty DataFrame in panels does not crash."""
-        result = _find_clone_dates_in_panels({'p': pd.DataFrame()})
+        result = _find_clone_dates_in_panels({"p": pd.DataFrame()})
         assert isinstance(result, list)
         assert len(result) == 0
 
     def test_single_date(self):
         """Single date panel returns no clones."""
         pan = pd.DataFrame(
-            {'A': [1]},
-            index=pd.DatetimeIndex(['2026-06-01']),
+            {"A": [1]},
+            index=pd.DatetimeIndex(["2026-06-01"]),
         )
-        result = _find_clone_dates_in_panels({'p': pan})
+        result = _find_clone_dates_in_panels({"p": pan})
         assert isinstance(result, list)
         assert len(result) == 0
 
@@ -2523,47 +2921,53 @@ class TestFindCloneDatesEdgeCases:
 # 36. forward_fill_factor_panels edge cases
 # ═══════════════════════════════════════════════════════════
 
+
 class TestForwardFillFactorPanelsEdgeCases:
     """Additional edge cases for forward_fill_factor_panels."""
 
     def test_panel_with_non_datetime_index(self):
         """Non-DatetimeIndex panel — still forward-fills correctly."""
         dim_factors = {
-            'Defense': {
-                'price_1m': pd.DataFrame({'A': [1.0, 2.0]}, index=[0, 1]),
+            "Defense": {
+                "price_1m": pd.DataFrame({"A": [1.0, 2.0]}, index=[0, 1]),
             },
         }
-        target = pd.DatetimeIndex(['2026-06-01'])
+        target = pd.DatetimeIndex(["2026-06-01"])
         result = forward_fill_factor_panels(dim_factors, target, max_gap_days=5)
-        assert 'Defense' in result
-        assert 'price_1m' in result['Defense']
+        assert "Defense" in result
+        assert "price_1m" in result["Defense"]
 
     def test_target_index_provided(self):
         """Explicit target index fills missing dates in each panel."""
         dim_factors = {
-            'Defense': {
-                'price_1m': pd.DataFrame({'A': [1.0]}, index=pd.DatetimeIndex(['2026-06-01'])),
+            "Defense": {
+                "price_1m": pd.DataFrame(
+                    {"A": [1.0]}, index=pd.DatetimeIndex(["2026-06-01"])
+                ),
             },
         }
-        target = pd.DatetimeIndex(['2026-06-01', '2026-06-02', '2026-06-03'])
+        target = pd.DatetimeIndex(["2026-06-01", "2026-06-02", "2026-06-03"])
         result = forward_fill_factor_panels(dim_factors, target, max_gap_days=5)
-        assert len(result['Defense']['price_1m']) == 3
+        assert len(result["Defense"]["price_1m"]) == 3
 
     def test_single_date_not_forward_filled_during_dedup(self):
         """Single-date panel within gap guard is preserved."""
         dim_factors = {
-            'Defense': {
-                'price_1m': pd.DataFrame({'A': [1.0]}, index=pd.DatetimeIndex(['2026-06-01'])),
+            "Defense": {
+                "price_1m": pd.DataFrame(
+                    {"A": [1.0]}, index=pd.DatetimeIndex(["2026-06-01"])
+                ),
             },
         }
-        target = pd.DatetimeIndex(['2026-06-01'])
+        target = pd.DatetimeIndex(["2026-06-01"])
         result = forward_fill_factor_panels(dim_factors, target, max_gap_days=5)
-        assert len(result['Defense']['price_1m']) == 1
+        assert len(result["Defense"]["price_1m"]) == 1
 
 
 # ═══════════════════════════════════════════════════════════
 # 37. get_data_quality_report edge cases
 # ═══════════════════════════════════════════════════════════
+
 
 class TestGetDataQualityReportEdgeCases:
     """Additional edge cases for get_data_quality_report."""

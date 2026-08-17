@@ -40,26 +40,26 @@ if TYPE_CHECKING:
 
 
 def _sina_symbol(symbol: str) -> str:
-    """"000001.SZ" -> "sz000001"；"600000.SH" -> "sh600000"（新浪端点原生
+    """ "000001.SZ" -> "sz000001"；"600000.SH" -> "sh600000"（新浪端点原生
     格式，market_data 域 akshare.py::_split_symbol 同款约定，真实调用验证
     可用，见文件头"真实 API 验证"）。"""
     code, _, exchange = symbol.partition(".")
     return f"{exchange.lower()}{code}"
 
 
-def _fetch_restricted_release(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
+def _fetch_restricted_release(
+    source: Any,
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """签名比 `_tushare_*.py` 少一个 `pro`（AKShare 没有预建的 client 对象，
     与 `akshare.py::AKShareSinaSource` 的写法一致）：
     `(source, start, end, symbols, adjust)`。"""
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame()
@@ -76,14 +76,29 @@ def _fetch_restricted_release(  # noqa: PLR0913
     if not frames:
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True)
-    col_map = {"解禁日期": "release_date", "解禁数量": "release_shares", "解禁股流通市值": "release_market_value"}
+    col_map = {
+        "解禁日期": "release_date",
+        "解禁数量": "release_shares",
+        "解禁股流通市值": "release_market_value",
+    }
     df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
-    df["release_date"] = pd.to_datetime(df["release_date"], errors="coerce").dt.strftime("%Y-%m-%d")
+    df["release_date"] = pd.to_datetime(
+        df["release_date"], errors="coerce"
+    ).dt.strftime("%Y-%m-%d")
     df["release_shares"] = pd.to_numeric(df["release_shares"], errors="coerce") * 10000
-    df["release_market_value"] = pd.to_numeric(df["release_market_value"], errors="coerce") * 10000
+    df["release_market_value"] = (
+        pd.to_numeric(df["release_market_value"], errors="coerce") * 10000
+    )
     df["release_ratio"] = pd.NA  # 该端点不提供占比，已知缺口
     df["_source"] = "akshare_sina"
-    keep = ["symbol", "release_date", "release_shares", "release_ratio", "release_market_value", "_source"]
+    keep = [
+        "symbol",
+        "release_date",
+        "release_shares",
+        "release_ratio",
+        "release_market_value",
+        "_source",
+    ]
     return df[keep]
 
 

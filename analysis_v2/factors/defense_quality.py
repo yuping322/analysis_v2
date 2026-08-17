@@ -38,7 +38,7 @@ def compute_quality_panels(
     使用 concurrent returns (c.pct_change()) 构造因子，无前视偏差。
     """
     if c is None:
-        c, o, h, l, v, a, rets, _, _, _ = load_ohlcv_panels_v2(
+        c, _o, _h, _l, v, _a, _rets, _, _, _ = load_ohlcv_panels_v2(
             start_date=kwargs.get("warmup_start", "2025-07-01"),
             end_date=kwargs.get("end_date", "2026-06-30"),
         )
@@ -49,27 +49,26 @@ def compute_quality_panels(
 
     # ── 1. defense_quality_raw: 60日风险调整收益 ──
     vol_60 = _rets_clean.rolling(60, min_periods=20).std()
-    panels["defense_quality_raw"] = (
-        log_ret.rolling(60, min_periods=20).mean() /
-        vol_60.replace(0, np.nan)
-    )
+    panels["defense_quality_raw"] = log_ret.rolling(
+        60, min_periods=20
+    ).mean() / vol_60.replace(0, np.nan)
 
     # ── 2. defense_accrual_proxy: 应计利润 proxy ──
     mom_20 = c.pct_change(20, fill_method=None)
     vol_ma20 = v.rolling(20).mean()
-    panels["defense_accrual_proxy"] = (
-        mom_20.rank(axis=1, pct=True) -
-        safe_div(v, vol_ma20).rank(axis=1, pct=True)
-    )
+    panels["defense_accrual_proxy"] = mom_20.rank(axis=1, pct=True) - safe_div(
+        v, vol_ma20
+    ).rank(axis=1, pct=True)
 
     # ── 3. defense_profitability: 过去20天正收益占比 ──
     pos_ratio = _rets_clean.rolling(20).apply(
-        lambda x: (x > 0).mean() if len(x) == 20 else np.nan, raw=True)
-    panels["defense_profitability"] = (pos_ratio - 0.5)
+        lambda x: (x > 0).mean() if len(x) == 20 else np.nan, raw=True
+    )
+    panels["defense_profitability"] = pos_ratio - 0.5
 
     # ── 4. defense_price_stability: 价格稳定性 ──
     cv_60 = vol_60 / c.rolling(60).mean().replace(0, np.nan)
-    panels["defense_price_stability"] = (-cv_60)
+    panels["defense_price_stability"] = -cv_60
 
     # ── 5. volatility panels (used by composite) ──
     vol_20 = _rets_clean.rolling(20, min_periods=10).std()

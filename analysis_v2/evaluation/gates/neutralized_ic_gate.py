@@ -11,6 +11,7 @@ ctx.cache 读取（键 "industry_panel"/"market_cap_panel"），缺失时退化�
 原始 IC 的检验并在 evidence 里如实标注 neutralized=False——不伪造中性化
 结果，等数据接入点补上后无需改这个 Gate。
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -71,8 +72,10 @@ class NeutralizedICGate(Gate):
                 market_cap_panel=market_cap_panel,
             )
 
-            passed = result.neutral_ic_mean >= self._min_ic if neutralized else (
-                result.raw_ic_mean >= self._min_ic
+            passed = (
+                result.neutral_ic_mean >= self._min_ic
+                if neutralized
+                else (result.raw_ic_mean >= self._min_ic)
             )
 
             warnings = list(result.failure_reasons)

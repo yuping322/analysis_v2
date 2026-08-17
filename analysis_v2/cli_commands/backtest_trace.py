@@ -8,7 +8,11 @@ from analysis_v2.core.config import TEMP_BACKTEST_DIR
 
 def register(subparsers: argparse._SubParsersAction) -> None:
     pt = subparsers.add_parser("trace", help="回测决策追踪：分析调仓日选股决策")
-    pt.add_argument("--run-id", required=True, help="回测 run_id（对应 data_cache/temp/backtest/<run_id>/）")
+    pt.add_argument(
+        "--run-id",
+        required=True,
+        help="回测 run_id（对应 data_cache/temp/backtest/<run_id>/）",
+    )
     pt.add_argument("--date", help="只看某一日（YYYY-MM-DD）")
     pt.add_argument("--list-dates", action="store_true", help="仅列出所有调仓日")
     pt.add_argument("--json", action="store_true", help="输出 JSON")

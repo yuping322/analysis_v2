@@ -196,7 +196,7 @@ def generate_detail_draft(factor: dict, file_path: Path) -> str:
         interpretation = "股东户数减少常被解读为利好（筹码集中）"
 
     # 生成 detail
-    detail = (
+    return (
         f"数据来源：从 self.data_source 获取 {data_source} 数据\n"
         f"构造/计算方法：{method}\n"
         f"经济含义：{meaning}\n"
@@ -205,7 +205,6 @@ def generate_detail_draft(factor: dict, file_path: Path) -> str:
         f"使用场景/局限：{usage}\n"
     )
 
-    return detail
 
 
 def main():
@@ -285,7 +284,7 @@ def main():
             if not file_path.exists():
                 continue
             try:
-                module_doc, factors = parse_file(file_path)
+                _module_doc, factors = parse_file(file_path)
                 needs_update = [f for f in factors if not f["has_detail"] and f["name"]]
                 if needs_update:
                     print(f"\n{file_path.name}: 需更新 {len(needs_update)} 个因子")

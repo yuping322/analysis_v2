@@ -1,8 +1,9 @@
 """
 RegimeGate — 市场体制分段评估。
 
-按市场状态（牛/熊/震荡）拆分因子表现，评估因子在每种状态下的 IC/Sharpe。 
+按市场状态（牛/熊/震荡）拆分因子表现，评估因子在每种状态下的 IC/Sharpe。
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -41,7 +42,11 @@ class RegimeGate(Gate):
                 gate_name="regime",
                 passed=True,
                 score=0.0,
-                evidence={"regime_breakdown": {}, "regime_labels": {}, "regime_dates": {}},
+                evidence={
+                    "regime_breakdown": {},
+                    "regime_labels": {},
+                    "regime_dates": {},
+                },
                 warnings=["No close data available, skipping regime analysis"],
             )
 
@@ -51,15 +56,18 @@ class RegimeGate(Gate):
                 gate_name="regime",
                 passed=True,
                 score=0.0,
-                evidence={"regime_breakdown": {}, "regime_labels": {}, "regime_dates": {}},
+                evidence={
+                    "regime_breakdown": {},
+                    "regime_labels": {},
+                    "regime_dates": {},
+                },
                 warnings=["Insufficient data for return computation"],
             )
 
         eq_weighted = daily_rets.mean(axis=1)
 
         rolling_ret = (
-            eq_weighted
-            .rolling(252, min_periods=60)
+            eq_weighted.rolling(252, min_periods=60)
             .apply(lambda x: np.prod(1 + x) - 1, raw=True)
             .dropna()
         )
@@ -68,7 +76,9 @@ class RegimeGate(Gate):
         ret_regime[rolling_ret > 0.15] = "bull"
         ret_regime[rolling_ret < -0.10] = "bear"
 
-        rolling_vol = eq_weighted.rolling(252, min_periods=60).std().dropna() * np.sqrt(252)
+        rolling_vol = eq_weighted.rolling(252, min_periods=60).std().dropna() * np.sqrt(
+            252
+        )
         common_vol_idx = rolling_ret.index.intersection(rolling_vol.index)
         rolling_vol = rolling_vol.reindex(common_vol_idx)
 
@@ -102,7 +112,9 @@ class RegimeGate(Gate):
                     },
                     "regime_dates": regime_dates,
                 },
-                warnings=["Factor or returns data unavailable, skipping IC computation"],
+                warnings=[
+                    "Factor or returns data unavailable, skipping IC computation"
+                ],
             )
 
         regime_breakdown: dict[str, dict] = {}
@@ -110,16 +122,22 @@ class RegimeGate(Gate):
             dates = regime_dates[regime]
             if not dates:
                 regime_breakdown[regime] = {
-                    "mean_ic": 0.0, "ic_ir": 0.0, "ic_positive_ratio": 0.0,
-                    "group_spread_return": 0.0, "n_days": 0,
+                    "mean_ic": 0.0,
+                    "ic_ir": 0.0,
+                    "ic_positive_ratio": 0.0,
+                    "group_spread_return": 0.0,
+                    "n_days": 0,
                 }
                 continue
 
             regime_dates_idx = factor_panel.index.intersection(pd.DatetimeIndex(dates))
             if len(regime_dates_idx) == 0:
                 regime_breakdown[regime] = {
-                    "mean_ic": 0.0, "ic_ir": 0.0, "ic_positive_ratio": 0.0,
-                    "group_spread_return": 0.0, "n_days": 0,
+                    "mean_ic": 0.0,
+                    "ic_ir": 0.0,
+                    "ic_positive_ratio": 0.0,
+                    "group_spread_return": 0.0,
+                    "n_days": 0,
                 }
                 continue
 
@@ -131,8 +149,11 @@ class RegimeGate(Gate):
 
             if n_days == 0:
                 regime_breakdown[regime] = {
-                    "mean_ic": 0.0, "ic_ir": 0.0, "ic_positive_ratio": 0.0,
-                    "group_spread_return": 0.0, "n_days": 0,
+                    "mean_ic": 0.0,
+                    "ic_ir": 0.0,
+                    "ic_positive_ratio": 0.0,
+                    "group_spread_return": 0.0,
+                    "n_days": 0,
                 }
                 continue
 
@@ -167,17 +188,23 @@ class RegimeGate(Gate):
             }
 
         positive_regimes = sum(
-            1 for r in ("bull", "bear", "sideways")
+            1
+            for r in ("bull", "bear", "sideways")
             if regime_breakdown.get(r, {}).get("mean_ic", 0) > 0
         )
         passed = positive_regimes >= 2
 
-        total_days = sum(regime_breakdown[r].get("n_days", 0) for r in ("bull", "bear", "sideways"))
+        total_days = sum(
+            regime_breakdown[r].get("n_days", 0) for r in ("bull", "bear", "sideways")
+        )
         if total_days > 0:
-            weighted_ic = sum(
-                regime_breakdown[r]["mean_ic"] * regime_breakdown[r]["n_days"]
-                for r in ("bull", "bear", "sideways")
-            ) / total_days
+            weighted_ic = (
+                sum(
+                    regime_breakdown[r]["mean_ic"] * regime_breakdown[r]["n_days"]
+                    for r in ("bull", "bear", "sideways")
+                )
+                / total_days
+            )
         else:
             weighted_ic = 0.0
 

@@ -41,7 +41,7 @@ class TestFailureModes:
         cols = [0.0, 1.0, float("nan"), 3.0, 4.0]
         factor = pd.DataFrame(np.random.randn(60, 5), index=dates, columns=cols)
         returns = pd.DataFrame(np.random.randn(60, 5), index=dates, columns=cols)
-        fp, rp = align_panels(factor, returns, min_stocks=2)
+        fp, _rp = align_panels(factor, returns, min_stocks=2)
         assert fp.shape[0] >= 0
 
     # ── 2. None 列名 ────────────────────────────────────────────────────
@@ -52,7 +52,7 @@ class TestFailureModes:
         cols = ["A", None, "C", "D", "E"]
         factor = pd.DataFrame(np.random.randn(60, 5), index=dates, columns=cols)
         returns = pd.DataFrame(np.random.randn(60, 5), index=dates, columns=cols)
-        fp, rp = align_panels(factor, returns, min_stocks=2)
+        fp, _rp = align_panels(factor, returns, min_stocks=2)
         assert fp is not None
 
     # ── 3. 空 MultiIndex ────────────────────────────────────────────────
@@ -67,7 +67,7 @@ class TestFailureModes:
         empty_idx = pd.MultiIndex.from_tuples([], names=["date", "asset"])
         empty_df = pd.DataFrame(index=empty_idx)
         try:
-            fp, rp = align_panels(factor, empty_df, min_stocks=2)
+            fp, _rp = align_panels(factor, empty_df, min_stocks=2)
             assert fp.shape[0] == 0
         except ValueError:
             pass  # DatetimeIndex vs MultiIndex 索引类型不匹配时可接受

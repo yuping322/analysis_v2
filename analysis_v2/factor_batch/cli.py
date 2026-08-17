@@ -178,9 +178,11 @@ def _expand_categories(categories: list[str] | None) -> list[str] | None:
     return [c.strip() for c in expanded if c.strip()]
 
 
-def _compute_date_windows(start_date: str, end_date: str, window_months: int | None) -> list[tuple[str, str]]:
+def _compute_date_windows(
+    start_date: str, end_date: str, window_months: int | None
+) -> list[tuple[str, str]]:
     """将日期范围按 window_months 分为多个窗口。
-    
+
     每窗口独立预加载数据，降低峰值内存。
     window_months=None 或区间小于窗口时返回 [(start_date, end_date)]。
     """
@@ -188,6 +190,7 @@ def _compute_date_windows(start_date: str, end_date: str, window_months: int | N
         return [(start_date, end_date)]
 
     import pandas as _pd
+
     start = _pd.Timestamp(start_date)
     end = _pd.Timestamp(end_date)
 
@@ -199,14 +202,19 @@ def _compute_date_windows(start_date: str, end_date: str, window_months: int | N
     windows: list[tuple[str, str]] = []
     current = start
     while current < end:
-        window_end = current + _pd.DateOffset(months=window_months) - _pd.Timedelta(days=1)
+        window_end = (
+            current + _pd.DateOffset(months=window_months) - _pd.Timedelta(days=1)
+        )
         window_end = min(window_end, end)
         windows.append((current.strftime("%Y-%m-%d"), window_end.strftime("%Y-%m-%d")))
         current = window_end + _pd.Timedelta(days=1)
 
     logger.info(
         "Date range %s ~ %s split into %d windows (~%d months each)",
-        start_date, end_date, len(windows), window_months,
+        start_date,
+        end_date,
+        len(windows),
+        window_months,
     )
     return windows
 
@@ -240,11 +248,13 @@ def _run_cli(args: argparse.Namespace) -> int:
     # 之前构建，不过滤会把全部退市/无效 symbol 塞进 session 缓存（~2x 内存）
     from ._pipeline_helpers import filter_valid_symbols
     from .data import DEFAULT_DATA_DIR as _DEFAULT_DATA_DIR
+
     valid_symbols = filter_valid_symbols(symbols, str(_DEFAULT_DATA_DIR))
     if 0 < len(valid_symbols) < len(symbols):
         logger.info(
             "Pre-filtered %d invalid symbols before SessionDataSource: %d remain",
-            len(symbols) - len(valid_symbols), len(valid_symbols),
+            len(symbols) - len(valid_symbols),
+            len(valid_symbols),
         )
         symbols = valid_symbols
     cli_timings["cli/resolve_symbols"] = time.time() - t
@@ -262,13 +272,17 @@ def _run_cli(args: argparse.Namespace) -> int:
 
     # ── 分类 & 窗口 ──
     categories = _expand_categories(args.categories)
-    windows = _compute_date_windows(start_date, end_date, getattr(args, 'window_months', None))
+    windows = _compute_date_windows(
+        start_date, end_date, getattr(args, "window_months", None)
+    )
 
     all_results: list = []
     for win_idx, (ws, we) in enumerate(windows):
         is_multi = len(windows) > 1
         if is_multi:
-            logger.info("═══ Window %d/%d: %s ~ %s ═══", win_idx+1, len(windows), ws, we)
+            logger.info(
+                "═══ Window %d/%d: %s ~ %s ═══", win_idx + 1, len(windows), ws, we
+            )
 
         # ── 构建 BatchConfig（每窗口独立） ──
         config_kwargs: dict = {
@@ -294,12 +308,15 @@ def _run_cli(args: argparse.Namespace) -> int:
         from ..factor_batch._phase_compute import (
             _check_memory_available as _check_pre_mem,
         )
+
         can_dispatch, avail_mb, mem_msg = _check_pre_mem()
         logger.info("Pre-load memory check: %s", mem_msg)
         if not can_dispatch:
             logger.warning(
                 "Insufficient memory (%dMB available) for window %s~%s, skipping",
-                int(avail_mb), ws, we,
+                int(avail_mb),
+                ws,
+                we,
             )
             all_results.append(None)
             continue
@@ -313,11 +330,21 @@ def _run_cli(args: argparse.Namespace) -> int:
         base_ds = build_production_view()
         from datetime import datetime as _datetime
         from datetime import timedelta as _timedelta
-        lookback_days_val = args.lookback_days if args.lookback_days is not None else 120
-        lb_start = (_datetime.strptime(ws, "%Y-%m-%d") - _timedelta(days=lookback_days_val * 2)).strftime("%Y-%m-%d")
-        total_days = (_datetime.strptime(we, "%Y-%m-%d") - _datetime.strptime(lb_start, "%Y-%m-%d")).days
+
+        lookback_days_val = (
+            args.lookback_days if args.lookback_days is not None else 120
+        )
+        lb_start = (
+            _datetime.strptime(ws, "%Y-%m-%d") - _timedelta(days=lookback_days_val * 2)
+        ).strftime("%Y-%m-%d")
+        total_days = (
+            _datetime.strptime(we, "%Y-%m-%d")
+            - _datetime.strptime(lb_start, "%Y-%m-%d")
+        ).days
         session_ds = SessionDataSource(
-            base_ds, config.symbols, config.end_date,
+            base_ds,
+            config.symbols,
+            config.end_date,
             max_daily_count=total_days + 100,
             lookback_start=lb_start,
         )
@@ -367,11 +394,17 @@ def _run_cli(args: argparse.Namespace) -> int:
     logger.info("═══ Wall Clock ═══")
     for i, r in enumerate(all_results):
         if r is not None:
-            logger.info("  Window %d: %s, %d dates, %.1fs",
-                        i+1, r.status, r.dates_processed, r.elapsed_seconds)
+            logger.info(
+                "  Window %d: %s, %d dates, %.1fs",
+                i + 1,
+                r.status,
+                r.dates_processed,
+                r.elapsed_seconds,
+            )
     logger.info("  %-30s %6.1fs", "TOTAL", total_wall)
 
     return 0
+
 
 def _resolve_symbols(args: argparse.Namespace, date: str) -> list[str]:
     """解析股票池。
@@ -545,4 +578,11 @@ def _print_result(result) -> None:
             fail = cr.get("fail", 0)
             elapsed = cr.get("elapsed", 0)
             category = cr.get("category", "?")
-            logger.info("  %-20s %6.1fs (ok=%s/%s, fail=%s)", category, elapsed, ok, dates_n, fail)
+            logger.info(
+                "  %-20s %6.1fs (ok=%s/%s, fail=%s)",
+                category,
+                elapsed,
+                ok,
+                dates_n,
+                fail,
+            )

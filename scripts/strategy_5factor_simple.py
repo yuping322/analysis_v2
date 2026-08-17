@@ -25,16 +25,16 @@ from scipy.stats import spearmanr
 PROJECT = Path(__file__).resolve().parent.parent
 
 # ── 时期 ──────────────────────────────────────────────
-IS_START, IS_END   = "2020-01-02", "2025-12-31"
+IS_START, IS_END = "2020-01-02", "2025-12-31"
 OOS_START, OOS_END = "2026-01-05", "2026-07-01"
 
 # ── 信号定义（名称, label, 方向）────────────────────
 SIGNALS = [
-    ("volume_1m",     "缩量(vol_ma20/ma120)",    -1),
-    ("cap_signal",    "小市值(log_market_cap)",   -1),
-    ("lq_amihud",     "低流动性(Amihud)",          1),
-    ("price_1m",      "短期动量(ret_20d)",         1),
-    ("sue_proxy",     "盈利意外(yoy_eps_q)",       1),
+    ("volume_1m", "缩量(vol_ma20/ma120)", -1),
+    ("cap_signal", "小市值(log_market_cap)", -1),
+    ("lq_amihud", "低流动性(Amihud)", 1),
+    ("price_1m", "短期动量(ret_20d)", 1),
+    ("sue_proxy", "盈利意外(yoy_eps_q)", 1),
 ]
 
 
@@ -84,7 +84,9 @@ def load_raw(start: str, end: str) -> pd.DataFrame:
         WHERE ret_fwd_1d IS NOT NULL AND vol_ma20 IS NOT NULL AND vol_ma120 IS NOT NULL
     """).fetchdf()
     con.close()
-    print(f"    -> {len(df):,} rows, {df.d.nunique()} dates, {df.symbol.nunique():,} stocks")
+    print(
+        f"    -> {len(df):,} rows, {df.d.nunique()} dates, {df.symbol.nunique():,} stocks"
+    )
     return df
 
 
@@ -105,15 +107,17 @@ def cross_sectional_z(arr: np.ndarray) -> np.ndarray:
 def compute_composite(df: pd.DataFrame) -> pd.DataFrame:
     """Per date: compute 5 z-scores, eq-weight composite."""
     rows = []
-    for date, grp in df.groupby("d", sort=True):
+    for _date, grp in df.groupby("d", sort=True):
         if len(grp) < 50:
             continue
         g = grp.copy()
         scores = []
 
         # 1. volume_1m: 缩量 = -z(log(vol_ma20/vol_ma120))
-        ratio = np.log(np.maximum(g["vol_ma20"].values, 1e-10) /
-                       np.maximum(g["vol_ma120"].values, 1e-10))
+        ratio = np.log(
+            np.maximum(g["vol_ma20"].values, 1e-10)
+            / np.maximum(g["vol_ma120"].values, 1e-10)
+        )
         scores.append(-cross_sectional_z(ratio))
 
         # 2. cap_signal: 小市值 = -z(log(market_cap))
@@ -134,14 +138,26 @@ def compute_composite(df: pd.DataFrame) -> pd.DataFrame:
         scores.append(cross_sectional_z(sue))
 
         # Weights: 前4个等权, SUE降权到1/3
-        w = [1.0, 1.0, 1.0, 1.0, 1.0/3.0]
-        composite = sum(w[i]*scores[i] for i in range(5)) / sum(w)
+        w = [1.0, 1.0, 1.0, 1.0, 1.0 / 3.0]
+        composite = sum(w[i] * scores[i] for i in range(5)) / sum(w)
 
         g["composite"] = composite
         g["ret_fwd"] = g["ret_fwd_1d"]
-        rows.append(g[["d", "symbol", "composite", "ret_fwd",
-                       "volume", "market_cap", "liquidity_amihud",
-                       "ret_20d", "yoy_eps_q"]])
+        rows.append(
+            g[
+                [
+                    "d",
+                    "symbol",
+                    "composite",
+                    "ret_fwd",
+                    "volume",
+                    "market_cap",
+                    "liquidity_amihud",
+                    "ret_20d",
+                    "yoy_eps_q",
+                ]
+            ]
+        )
 
     result = pd.concat(rows, ignore_index=True)
     print(f"    -> {result.d.nunique()} dates, {len(result):,} rows")
@@ -150,12 +166,12 @@ def compute_composite(df: pd.DataFrame) -> pd.DataFrame:
 
 def evaluate(signals: pd.DataFrame, label: str = "") -> dict:
     """IC/IR + quintile long-short."""
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  {label}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     ics, ls_rets, q1_rets, q5_rets = [], [], [], []
-    for date, grp in signals.groupby("d", sort=True):
+    for _date, grp in signals.groupby("d", sort=True):
         if len(grp) < 50:
             continue
         c = grp["composite"].values
@@ -179,28 +195,32 @@ def evaluate(signals: pd.DataFrame, label: str = "") -> dict:
     cum = np.cumsum(ls_rets)
     dd = float(np.max(np.maximum.accumulate(cum) - cum))
 
-    res = dict(
-        strategy=label,
-        period=f"{signals.d.min()} -> {signals.d.max()}",
-        n_dates=len(ics),
-        mean_ic=round(float(ic_a), 4),
-        ic_ir=round(float(ir_v), 3),
-        ic_pos_pct=round(float(np.mean(np.array(ics) > 0)), 4),
-        ls_ann_return=round(float(ls_m), 6),
-        ls_sharpe=round(float(sr), 4),
-        ls_win_rate=round(float(np.mean(np.array(ls_rets) > 0)), 4),
-        ls_max_dd=round(float(dd), 6),
-        q1_ann_return=round(float(np.mean(q1_rets) * 252), 6),
-        q5_ann_return=round(float(np.mean(q5_rets) * 252), 6),
-        n_stocks_avg=int(round(np.mean([len(g) for _, g in signals.groupby("d")]))),
-    )
+    res = {
+        "strategy": label,
+        "period": f"{signals.d.min()} -> {signals.d.max()}",
+        "n_dates": len(ics),
+        "mean_ic": round(float(ic_a), 4),
+        "ic_ir": round(float(ir_v), 3),
+        "ic_pos_pct": round(float(np.mean(np.array(ics) > 0)), 4),
+        "ls_ann_return": round(float(ls_m), 6),
+        "ls_sharpe": round(float(sr), 4),
+        "ls_win_rate": round(float(np.mean(np.array(ls_rets) > 0)), 4),
+        "ls_max_dd": round(float(dd), 6),
+        "q1_ann_return": round(float(np.mean(q1_rets) * 252), 6),
+        "q5_ann_return": round(float(np.mean(q5_rets) * 252), 6),
+        "n_stocks_avg": int(round(np.mean([len(g) for _, g in signals.groupby("d")]))),
+    }
 
     print(f"  Period:    {res['period']}")
     print(f"  Dates:     {res['n_dates']}  (avg {res['n_stocks_avg']:,} stocks/date)")
-    print(f"  Mean IC:   {res['mean_ic']:.4f}  IR={res['ic_ir']:.3f}  {res['ic_pos_pct']:.1%} >0")
+    print(
+        f"  Mean IC:   {res['mean_ic']:.4f}  IR={res['ic_ir']:.3f}  {res['ic_pos_pct']:.1%} >0"
+    )
     print(f"  LS Return: {res['ls_ann_return']:.2%}  Sharpe={res['ls_sharpe']:.3f}")
     print(f"  LS WinRte: {res['ls_win_rate']:.1%}  MaxDD={res['ls_max_dd']:.2%}")
-    print(f"  Q1(short): {res['q1_ann_return']:.2%}  Q5(long): {res['q5_ann_return']:.2%}")
+    print(
+        f"  Q1(short): {res['q1_ann_return']:.2%}  Q5(long): {res['q5_ann_return']:.2%}"
+    )
     return res
 
 
@@ -218,7 +238,7 @@ def main():
     d1 = load_raw(IS_START, IS_END)
     print("  Compute signals...", end=" ", flush=True)
     s1 = compute_composite(d1)
-    print(f"  ({time.time()-t0:.0f}s)")
+    print(f"  ({time.time() - t0:.0f}s)")
     r1 = evaluate(s1, "5-Factor IS")
 
     # ── Out-of-Sample ──
@@ -227,7 +247,7 @@ def main():
     d2 = load_raw(OOS_START, OOS_END)
     print("  Compute signals...", end=" ", flush=True)
     s2 = compute_composite(d2)
-    print(f"  ({time.time()-t0:.0f}s)")
+    print(f"  ({time.time() - t0:.0f}s)")
     r2 = evaluate(s2, "5-Factor OOS")
 
     # ── Full ──
@@ -236,7 +256,7 @@ def main():
     d3 = load_raw(IS_START, OOS_END)
     print("  Compute signals...", end=" ", flush=True)
     s3 = compute_composite(d3)
-    print(f"  ({time.time()-t0:.0f}s)")
+    print(f"  ({time.time() - t0:.0f}s)")
     r3 = evaluate(s3, "5-Factor Full")
 
     result = {"in_sample": r1, "out_of_sample": r2, "full": r3}

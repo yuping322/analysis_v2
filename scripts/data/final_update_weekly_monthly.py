@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Resample daily data to weekly/monthly to update summary tables"""
+
 from __future__ import annotations
 
 import logging
@@ -16,18 +17,30 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 LOG_DIR = PROJECT_ROOT / "logs"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[logging.StreamHandler(), logging.FileHandler(LOG_DIR / f"weekly_monthly_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log", encoding="utf-8")])
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[
+        logging.StreamHandler(),
+        logging.FileHandler(
+            LOG_DIR / f"weekly_monthly_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log",
+            encoding="utf-8",
+        ),
+    ],
+)
 logger = logging.getLogger("weekly_monthly")
 
 DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
+
 
 def read_all_sorted(table: str, cols: list[str] | None = None) -> pd.DataFrame:
     """Read all partitions of a table, sorted by date and symbol."""
     table_dir = DATA_DIR / table
     if not table_dir.exists():
         return pd.DataFrame()
-    parts = sorted([d for d in table_dir.iterdir() if d.is_dir() and d.name.startswith("date=")])
+    parts = sorted(
+        [d for d in table_dir.iterdir() if d.is_dir() and d.name.startswith("date=")]
+    )
     if not parts:
         return pd.DataFrame()
 
@@ -48,6 +61,7 @@ def read_all_sorted(table: str, cols: list[str] | None = None) -> pd.DataFrame:
     if "date" in result.columns and "symbol" in result.columns:
         result = result.sort_values(["date", "symbol"]).reset_index(drop=True)
     return result
+
 
 def resample_and_save(source_table: str, target_table: str, freq: str, freq_label: str):
     """Resample daily data to weekly/monthly and save."""
@@ -72,7 +86,11 @@ def resample_and_save(source_table: str, target_table: str, freq: str, freq_labe
     target_dir = DATA_DIR / target_table
     existing_dates = set()
     if target_dir.exists():
-        existing_dates = {d.name.replace("date=", "") for d in target_dir.iterdir() if d.is_dir() and d.name.startswith("date=")}
+        existing_dates = {
+            d.name.replace("date=", "")
+            for d in target_dir.iterdir()
+            if d.is_dir() and d.name.startswith("date=")
+        }
     logger.info("  Existing target dates: %d", len(existing_dates))
 
     # For weekly: find the last Friday that we already have data for
@@ -98,14 +116,21 @@ def resample_and_save(source_table: str, target_table: str, freq: str, freq_labe
 
     for sym, grp in df.groupby("symbol"):
         try:
-            resampled = grp.resample(freq).agg({
-                "open": "first",
-                "high": "max",
-                "low": "min",
-                "close": "last",
-                "volume": "sum",
-                "amount": "sum",
-            }).dropna(subset=["close"]).reset_index()
+            resampled = (
+                grp.resample(freq)
+                .agg(
+                    {
+                        "open": "first",
+                        "high": "max",
+                        "low": "min",
+                        "close": "last",
+                        "volume": "sum",
+                        "amount": "sum",
+                    }
+                )
+                .dropna(subset=["close"])
+                .reset_index()
+            )
 
             resampled["symbol"] = sym
 
@@ -115,7 +140,9 @@ def resample_and_save(source_table: str, target_table: str, freq: str, freq_labe
             if not new_dates:
                 continue
 
-            new_df = resampled[resampled["date"].dt.strftime("%Y-%m-%d").isin(new_dates)]
+            new_df = resampled[
+                resampled["date"].dt.strftime("%Y-%m-%d").isin(new_dates)
+            ]
 
             # Save
             for ds, row_grp in new_df.groupby(new_df["date"].dt.strftime("%Y-%m-%d")):
@@ -142,6 +169,7 @@ def resample_and_save(source_table: str, target_table: str, freq: str, freq_labe
 
     logger.info("  Saved %d total rows to %s", total_saved, target_table)
 
+
 def main():
     logger.info("=== Weekly/Monthly Update started ===")
 
@@ -158,6 +186,7 @@ def main():
     resample_and_save("index_daily", "index_monthly", "M", "monthly")
 
     logger.info("\n=== Done ===")
+
 
 if __name__ == "__main__":
     main()

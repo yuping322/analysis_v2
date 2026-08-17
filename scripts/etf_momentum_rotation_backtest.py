@@ -41,18 +41,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from analysis_v2.core.config import PROJECT_ROOT, TEMP_BACKTEST_DIR
 
 # ── 默认策略参数 ────────────────────────────────────────────────────
-DEFAULT_TOP_N = 5                     # 持仓 ETF 数量
-DEFAULT_HOLD_PERIOD = 21              # 调仓周期（交易日 ≈ 月频）
-DEFAULT_MOMENTUM_WINDOW = 20          # 动量计算窗口（日）
-DEFAULT_TIMING_MODE = "combined"      # 择时模式
-DEFAULT_ETF_MIN_VOLUME = 1e7          # 最低日均成交额
+DEFAULT_TOP_N = 5  # 持仓 ETF 数量
+DEFAULT_HOLD_PERIOD = 21  # 调仓周期（交易日 ≈ 月频）
+DEFAULT_MOMENTUM_WINDOW = 20  # 动量计算窗口（日）
+DEFAULT_TIMING_MODE = "combined"  # 择时模式
+DEFAULT_ETF_MIN_VOLUME = 1e7  # 最低日均成交额
 
 ETF_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "etf_hist"
 STOCK_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
-INDEX_WEIGHT_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "index_weight"
+INDEX_WEIGHT_DIR = (
+    PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "index_weight"
+)
 
 
 # ── 数据加载 ────────────────────────────────────────────────────────
+
 
 def _scan_partitions(
     data_dir: Path,
@@ -76,7 +79,7 @@ def _scan_partitions(
             if not df.empty:
                 df["date"] = date
                 records.append(df)
-        except Exception:  # noqa: S112
+        except Exception:
             continue
     if not records:
         return pd.DataFrame()
@@ -92,7 +95,9 @@ def _pivot_panel(
     """长表 → (date × etf_code) 面板。"""
     if df.empty:
         return pd.DataFrame()
-    wide = df.pivot_table(index=index_col, columns=cols_col, values=value_col, aggfunc="first")
+    wide = df.pivot_table(
+        index=index_col, columns=cols_col, values=value_col, aggfunc="first"
+    )
     wide.index = pd.DatetimeIndex(wide.index)
     return wide.sort_index()
 
@@ -102,7 +107,8 @@ def load_etf_prices(start: str, end: str) -> dict[str, pd.DataFrame]:
     raw = _scan_partitions(
         ETF_DIR,
         columns=["etf_code", "close", "high", "low", "amount"],
-        start=start, end=end,
+        start=start,
+        end=end,
     )
     if raw.empty:
         return {}
@@ -145,6 +151,7 @@ def load_index_constituents(index_code: str, at_date: str) -> list[str]:
 
 # ── 因子计算 ────────────────────────────────────────────────────────
 
+
 def calc_slope_momentum(prices: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     """斜率动量：对过去 N 天做线性回归，返回斜率 × 100。
 
@@ -175,7 +182,10 @@ def calc_market_breadth(stock_close: pd.DataFrame, window: int = 20) -> pd.Serie
 
 
 def calc_rsrs(
-    high: pd.DataFrame, low: pd.DataFrame, window: int = 60, damped: bool = True,
+    high: pd.DataFrame,
+    low: pd.DataFrame,
+    window: int = 60,
+    damped: bool = True,
 ) -> pd.DataFrame:
     """RSRS 择时指标（ETF 级别）。
 
@@ -190,19 +200,21 @@ def calc_rsrs(
         if len(hvals) < window or np.isnan(hvals).any() or np.isnan(lv).any():
             return np.nan
         slope, _intercept, r_value, _p_value, _std_err = stats.linregress(lv, hvals)
-        r_squared = r_value ** 2
+        r_squared = r_value**2
         if not damped:
             return float(slope * r_squared)
         returns = np.diff(hvals) / hvals[:-1]
-        vol_quantile = np.nanpercentile(np.abs(returns), 50) / (np.nanmax(np.abs(returns)) or 1)
+        vol_quantile = np.nanpercentile(np.abs(returns), 50) / (
+            np.nanmax(np.abs(returns)) or 1
+        )
         return float(slope * (r_value ** (4 * max(vol_quantile, 0.01))))
 
     result = pd.DataFrame(index=high.index, columns=etf_codes, dtype=float)
     for code in etf_codes:
         result[code] = (
-            high[code].rolling(window).apply(
-                lambda x, code=code: _rsrs(x, low[code].loc[x.index]), raw=False
-            )
+            high[code]
+            .rolling(window)
+            .apply(lambda x, code=code: _rsrs(x, low[code].loc[x.index]), raw=False)
         )
     return result
 
@@ -240,14 +252,24 @@ def generate_timing_signal(
 
 # ── 指标计算 ────────────────────────────────────────────────────────
 
+
 def calc_metrics(equity: pd.Series) -> dict:
     """从净值曲线计算回测指标。"""
     if equity.empty or len(equity) < 2:
         return {
-            "total_return": 0.0, "annual_return": 0.0, "annual_volatility": 0.0,
-            "max_drawdown": 0.0, "sharpe_ratio": 0.0, "sortino_ratio": 0.0,
-            "calmar_ratio": 0.0, "win_rate": 0.0, "avg_gain": 0.0, "avg_loss": 0.0,
-            "profit_factor": 0.0, "monthly_return_mean": 0.0, "monthly_win_rate": 0.0,
+            "total_return": 0.0,
+            "annual_return": 0.0,
+            "annual_volatility": 0.0,
+            "max_drawdown": 0.0,
+            "sharpe_ratio": 0.0,
+            "sortino_ratio": 0.0,
+            "calmar_ratio": 0.0,
+            "win_rate": 0.0,
+            "avg_gain": 0.0,
+            "avg_loss": 0.0,
+            "profit_factor": 0.0,
+            "monthly_return_mean": 0.0,
+            "monthly_win_rate": 0.0,
         }
 
     capital_init = equity.iloc[0]
@@ -256,7 +278,9 @@ def calc_metrics(equity: pd.Series) -> dict:
 
     total_return = (capital_final / capital_init - 1) * 100
     years = (equity.index[-1] - equity.index[0]).days / 365.25
-    annual_return = ((capital_final / capital_init) ** (1 / years) - 1) * 100 if years > 0 else 0.0
+    annual_return = (
+        ((capital_final / capital_init) ** (1 / years) - 1) * 100 if years > 0 else 0.0
+    )
 
     annual_vol = float(daily_returns.std() * np.sqrt(252) * 100)
 
@@ -267,7 +291,9 @@ def calc_metrics(equity: pd.Series) -> dict:
     rf_annual = 0.02
     rf_daily = rf_annual / 252
     excess = daily_returns - rf_daily
-    sharpe = float((excess.mean() / excess.std() * np.sqrt(252)) if excess.std() > 0 else 0.0)
+    sharpe = float(
+        (excess.mean() / excess.std() * np.sqrt(252)) if excess.std() > 0 else 0.0
+    )
 
     downside = daily_returns[daily_returns < 0]
     downside_std = downside.std() if len(downside) > 0 else 1e-10
@@ -278,11 +304,19 @@ def calc_metrics(equity: pd.Series) -> dict:
     monthly_returns = equity.resample("ME").last().pct_change().dropna() * 100
     winning_months = monthly_returns[monthly_returns > 0]
     losing_months = monthly_returns[monthly_returns < 0]
-    monthly_win_rate = len(winning_months) / len(monthly_returns) * 100 if len(monthly_returns) > 0 else 0.0
+    monthly_win_rate = (
+        len(winning_months) / len(monthly_returns) * 100
+        if len(monthly_returns) > 0
+        else 0.0
+    )
 
     avg_gain = float(winning_months.mean()) if len(winning_months) > 0 else 0.0
     avg_loss = float(losing_months.mean()) if len(losing_months) > 0 else 0.0
-    profit_factor = abs(float(winning_months.sum() / losing_months.sum())) if losing_months.sum() != 0 else -1.0
+    profit_factor = (
+        abs(float(winning_months.sum() / losing_months.sum()))
+        if losing_months.sum() != 0
+        else -1.0
+    )
 
     return {
         "total_return": round(total_return, 4),
@@ -302,6 +336,7 @@ def calc_metrics(equity: pd.Series) -> dict:
 
 
 # ── 回测主函数 ──────────────────────────────────────────────────────
+
 
 def run_backtest(
     start: str = "2023-01-01",
@@ -372,11 +407,15 @@ def run_backtest(
                     available = [s for s in csi500_symbols if s in stock_close.columns]
                     if available:
                         breadth = calc_market_breadth(stock_close[available])
-                        print(f"      Market breadth: {len(available)} stocks, "
-                              f"mean={breadth.mean():.2%}")
+                        print(
+                            f"      Market breadth: {len(available)} stocks, "
+                            f"mean={breadth.mean():.2%}"
+                        )
                 else:
                     breadth = calc_market_breadth(stock_close)
-                    print(f"      Market breadth (full market): mean={breadth.mean():.2%}")
+                    print(
+                        f"      Market breadth (full market): mean={breadth.mean():.2%}"
+                    )
             else:
                 print("      ⚠ No stock daily data available — breadth disabled")
 
@@ -396,7 +435,7 @@ def run_backtest(
     n_trades = 0
     turnover_values: list[float] = []
 
-    for i, rb_date in enumerate(rebalance_dates):
+    for _i, rb_date in enumerate(rebalance_dates):
         if rb_date not in trading_days:
             continue
 
@@ -414,7 +453,8 @@ def run_backtest(
 
         current_prices = close_panel.loc[rb_date].dropna()
         available = [
-            c for c in current_prices.index
+            c
+            for c in current_prices.index
             if pd.notna(current_prices[c]) and c in momentum.columns
         ]
 
@@ -427,7 +467,9 @@ def run_backtest(
         selected = cur_momentum.nlargest(top_n).index.tolist()
 
         total_value = equity_series[-1][1] if equity_series else initial_capital
-        price_dict = {c: float(current_prices[c]) for c in selected if c in current_prices.index}
+        price_dict = {
+            c: float(current_prices[c]) for c in selected if c in current_prices.index
+        }
 
         old_holdings = set(holdings.keys())
         new_holdings = set(selected)
@@ -457,7 +499,8 @@ def run_backtest(
         elif holdings and d in close_panel.index:
             value = sum(
                 holdings.get(e, 0) * float(close_panel.loc[d, e])
-                for e in holdings if e in close_panel.columns
+                for e in holdings
+                if e in close_panel.columns
             )
             if value > 0:
                 last_known_value = value
@@ -476,7 +519,9 @@ def run_backtest(
 
     # 计算指标
     metrics = calc_metrics(equity)
-    years = (equity.index[-1] - equity.index[0]).days / 365.25 if len(equity) >= 2 else 0
+    years = (
+        (equity.index[-1] - equity.index[0]).days / 365.25 if len(equity) >= 2 else 0
+    )
     avg_turnover = float(np.mean(turnover_values)) if turnover_values else 0.0
 
     results: dict = {
@@ -535,6 +580,7 @@ def run_backtest(
 
 # ── 输出 ────────────────────────────────────────────────────────────
 
+
 def write_output(results: dict) -> Path:
     """写 result.json + report.md + manifest.json。"""
     run_id = results["run_id"]
@@ -549,7 +595,9 @@ def write_output(results: dict) -> Path:
     (out_dir / "result.json").write_text(
         json.dumps(
             {k: v for k, v in results.items() if k != "equity_curve"},
-            indent=2, ensure_ascii=False, default=str,
+            indent=2,
+            ensure_ascii=False,
+            default=str,
         )
     )
 
@@ -564,35 +612,35 @@ def write_output(results: dict) -> Path:
     report = f"""# ETF 动量轮动回测报告
 
 ## 策略配置
-- 持仓数量: {strat['top_n']}
-- 动量窗口: {strat['momentum_window']} 日
-- 动量方法: {strat['momentum_method']}
-- 择时模式: {strat['timing_mode']}
-- ETF 池: {strat['n_etfs_in_pool']} 只
+- 持仓数量: {strat["top_n"]}
+- 动量窗口: {strat["momentum_window"]} 日
+- 动量方法: {strat["momentum_method"]}
+- 择时模式: {strat["timing_mode"]}
+- ETF 池: {strat["n_etfs_in_pool"]} 只
 {timing_detail}
 ## 期间
-- {period['start']} → {period['end']} ({period['years']:.1f}年)
-- 交易日: {p['n_trading_days']}
+- {period["start"]} → {period["end"]} ({period["years"]:.1f}年)
+- 交易日: {p["n_trading_days"]}
 
 ## 业绩指标
 | 指标 | 值 |
 |---|---|
-| 初始资金 | ¥{p['initial_capital']:,.0f} |
-| 结束资金 | ¥{p['final_value']:,.0f} |
-| 总收益 | {m['total_return']:.2f}% |
-| **年化** | **{m['annual_return']:.2f}%** |
-| 年化波动 | {m['annual_volatility']:.2f}% |
-| **最大回撤** | **{m['max_drawdown']:.2f}%** |
-| **夏普** | **{m['sharpe_ratio']:.2f}** |
-| Sortino | {m['sortino_ratio']:.2f} |
-| Calmar | {m['calmar_ratio']:.2f} |
-| 月胜率 | {m['monthly_win_rate']:.1f}% |
-| 交易次数 | {p['n_trades']} |
-| 平均换手 | {p['avg_turnover']:.1%} |
+| 初始资金 | ¥{p["initial_capital"]:,.0f} |
+| 结束资金 | ¥{p["final_value"]:,.0f} |
+| 总收益 | {m["total_return"]:.2f}% |
+| **年化** | **{m["annual_return"]:.2f}%** |
+| 年化波动 | {m["annual_volatility"]:.2f}% |
+| **最大回撤** | **{m["max_drawdown"]:.2f}%** |
+| **夏普** | **{m["sharpe_ratio"]:.2f}** |
+| Sortino | {m["sortino_ratio"]:.2f} |
+| Calmar | {m["calmar_ratio"]:.2f} |
+| 月胜率 | {m["monthly_win_rate"]:.1f}% |
+| 交易次数 | {p["n_trades"]} |
+| 平均换手 | {p["avg_turnover"]:.1%} |
 
 ## 数据来源
 - ETF 行情: `data_cache/market_data/daily/etf_hist/`
-- 回测时间: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}
+- 回测时间: {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")}
 """
     (out_dir / "report.md").write_text(report)
 
@@ -622,18 +670,28 @@ def main():
     parser.add_argument("--start", default="2023-01-01")
     parser.add_argument("--end", default="2026-07-01")
     parser.add_argument("--top-n", type=int, default=DEFAULT_TOP_N, help="持仓数量")
-    parser.add_argument("--hold-period", type=int, default=DEFAULT_HOLD_PERIOD,
-                        help="调仓周期(日)")
-    parser.add_argument("--momentum-window", type=int, default=DEFAULT_MOMENTUM_WINDOW,
-                        help="动量窗口(日)")
-    parser.add_argument("--timing", default=DEFAULT_TIMING_MODE,
-                        choices=["none", "breadth", "rsrs", "combined"])
+    parser.add_argument(
+        "--hold-period", type=int, default=DEFAULT_HOLD_PERIOD, help="调仓周期(日)"
+    )
+    parser.add_argument(
+        "--momentum-window",
+        type=int,
+        default=DEFAULT_MOMENTUM_WINDOW,
+        help="动量窗口(日)",
+    )
+    parser.add_argument(
+        "--timing",
+        default=DEFAULT_TIMING_MODE,
+        choices=["none", "breadth", "rsrs", "combined"],
+    )
     parser.add_argument("--capital", type=float, default=1_000_000, help="初始资金")
     args = parser.parse_args()
 
     results = run_backtest(
-        start=args.start, end=args.end,
-        top_n=args.top_n, hold_period=args.hold_period,
+        start=args.start,
+        end=args.end,
+        top_n=args.top_n,
+        hold_period=args.hold_period,
         momentum_window=args.momentum_window,
         timing_mode=args.timing,
         initial_capital=args.capital,

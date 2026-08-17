@@ -21,6 +21,7 @@ Usage:
   uv run python scripts/strategy_a/verify/bridge_official.py --top-k 50
   uv run python scripts/strategy_a/verify/bridge_official.py --output /tmp/bridge_results
 """
+
 from __future__ import annotations
 
 import json
@@ -46,9 +47,12 @@ from src.strategy_definitions import ALL_STRATEGIES
 OUTPUT_DIR = _SCRIPT_DIR / "results" / "bridge"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+
 # --- strategy configs for official backtester ---
 # Only baseline strategies that have factor panels loaded by load_factors_baseline
-def _get_bridge_strategies(factors: dict[str, pd.DataFrame]) -> dict[str, dict[str, float]]:
+def _get_bridge_strategies(
+    factors: dict[str, pd.DataFrame],
+) -> dict[str, dict[str, float]]:
     """Return baseline strategies where all factor weights are available in loaded factors."""
     available = set(factors.keys())
     result: dict[str, dict[str, float]] = {}
@@ -60,12 +64,14 @@ def _get_bridge_strategies(factors: dict[str, pd.DataFrame]) -> dict[str, dict[s
             result[name] = dict(meta.weights)
     return result
 
+
 PERIODS = BT_PERIODS
 
 
 # ════════════════════════════════════════════════════════════════
 # 1. OFFICIAL BACKTEST (factor_strategy)
 # ════════════════════════════════════════════════════════════════
+
 
 def run_official_backtest(
     close: pd.DataFrame,
@@ -95,8 +101,12 @@ def run_official_backtest(
                 period_results[plabel] = {}
                 continue
             cfg = FactorStrategyConfig(
-                top_k=top_k, rebalance=rebalance, direction="long",
-                commission=0.0003, slippage=0.0005, stamp_tax=0.001,
+                top_k=top_k,
+                rebalance=rebalance,
+                direction="long",
+                commission=0.0003,
+                slippage=0.0005,
+                stamp_tax=0.001,
                 max_single_weight=0.1,
             )
             out = run_factor_strategy_backtest(c_slice, f_slice, config=cfg)
@@ -110,8 +120,11 @@ def run_official_backtest(
                 "avg_turnover": out.diagnostics.get("avg_turnover", 0.0),
                 "avg_names": out.diagnostics.get("avg_names", 0.0),
             }
-            print(f"    {plabel}: ret={period_results[plabel].get('total_return', 0):+.1%} "
-                  f"sharpe={period_results[plabel].get('sharpe_ratio', 0):.2f}", flush=True)
+            print(
+                f"    {plabel}: ret={period_results[plabel].get('total_return', 0):+.1%} "
+                f"sharpe={period_results[plabel].get('sharpe_ratio', 0):.2f}",
+                flush=True,
+            )
         all_results[sname] = period_results
     return all_results
 
@@ -119,6 +132,7 @@ def run_official_backtest(
 # ════════════════════════════════════════════════════════════════
 # 2. IC EVALUATION (fast_batch_evaluator)
 # ════════════════════════════════════════════════════════════════
+
 
 def run_ic_evaluation(
     factors: dict[str, pd.DataFrame],
@@ -172,6 +186,7 @@ def run_ic_evaluation(
 # 3. PIT AUDIT (from evaluation.statistics)
 # ════════════════════════════════════════════════════════════════
 
+
 def run_pit_audit(
     factors: dict[str, pd.DataFrame],
     close: pd.DataFrame,
@@ -208,6 +223,7 @@ def run_pit_audit(
 # 4. ORTHOGONALITY
 # ════════════════════════════════════════════════════════════════
 
+
 def run_orthogonality(
     factors: dict[str, pd.DataFrame],
 ) -> dict[str, dict]:
@@ -222,7 +238,7 @@ def run_orthogonality(
         results: dict[str, dict] = {}
         fnames = sorted(factors)
         for i, n1 in enumerate(fnames):
-            for n2 in fnames[i + 1:]:
+            for n2 in fnames[i + 1 :]:
                 f1 = factors[n1].stack()
                 f2 = factors[n2].stack()
                 valid = f1.notna() & f2.notna()
@@ -235,10 +251,12 @@ def run_orthogonality(
     results = {}
     fnames = sorted(factors)
     for i, n1 in enumerate(fnames):
-        for n2 in fnames[i + 1:]:
+        for n2 in fnames[i + 1 :]:
             try:
                 report = orthogonality_report(factors[n1], factors[n2])
-                results[f"{n1} vs {n2}"] = dict(report) if isinstance(report, dict) else {"value": str(report)}
+                results[f"{n1} vs {n2}"] = (
+                    dict(report) if isinstance(report, dict) else {"value": str(report)}
+                )
             except Exception as e:
                 results[f"{n1} vs {n2}"] = {"error": str(e)}
     print(f"  {len(results)} pairs checked", flush=True)
@@ -248,6 +266,7 @@ def run_orthogonality(
 # ════════════════════════════════════════════════════════════════
 # 5. BOOTSTRAP CI
 # ════════════════════════════════════════════════════════════════
+
 
 def run_bootstrap_ci(
     close: pd.DataFrame,
@@ -275,6 +294,7 @@ def run_bootstrap_ci(
             FactorStrategyConfig,
             run_factor_strategy_backtest,
         )
+
         cfg = FactorStrategyConfig(top_k=top_k, rebalance="weekly", direction="long")
         actual_bt = run_factor_strategy_backtest(c_slice, f_slice, config=cfg)
         actual_ret = actual_bt.result.total_return
@@ -308,8 +328,11 @@ def run_bootstrap_ci(
             "percentile_gt_random": pctile,
             "n_bootstrap": n_bootstrap,
         }
-        print(f"  [{sname}] actual={actual_ret:+.1%} vs random μ={mean_rand:+.1%} "
-              f"σ={std_rand:.1%}  z={z_score:.2f}", flush=True)
+        print(
+            f"  [{sname}] actual={actual_ret:+.1%} vs random μ={mean_rand:+.1%} "
+            f"σ={std_rand:.1%}  z={z_score:.2f}",
+            flush=True,
+        )
     return results
 
 
@@ -317,8 +340,10 @@ def run_bootstrap_ci(
 # MAIN
 # ════════════════════════════════════════════════════════════════
 
+
 def main() -> int:
     import argparse
+
     parser = argparse.ArgumentParser(
         description="Bridge: strategy_a → official backtesting + evaluation"
     )

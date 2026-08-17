@@ -106,7 +106,8 @@ class TestComputeFactorsBatchTimeout:
     """验证 compute_factors_batch 超时后 break + cancel + shutdown(wait=False)。"""
 
     def test_timeout_breaks_loop_and_returns_partial_results(
-        self, _timeout_test_factors,
+        self,
+        _timeout_test_factors,
     ):
         from analysis_v2.factors.base import FactorRegistry
 
@@ -116,11 +117,15 @@ class TestComputeFactorsBatchTimeout:
             call_count[0] += 1
             if call_count[0] >= 2:
                 return (set(), fs)
-            return _real_wait(fs, timeout=min(timeout or 300, 3), return_when=return_when)
+            return _real_wait(
+                fs, timeout=min(timeout or 300, 3), return_when=return_when
+            )
 
         with (
             patch("concurrent.futures.wait", _mock_wait),
-            patch.object(DataSourceContext, "get_data_source", return_value=MagicMock()),
+            patch.object(
+                DataSourceContext, "get_data_source", return_value=MagicMock()
+            ),
             patch.object(DataSourceContext, "set_data_source"),
         ):
             result = FactorRegistry.compute_factors_batch(
@@ -131,8 +136,10 @@ class TestComputeFactorsBatchTimeout:
             )
 
         assert isinstance(result, dict)
-        assert any(k in result and result[k] is not None and not result[k].empty
-                   for k in _timeout_test_factors[:5])
+        assert any(
+            k in result and result[k] is not None and not result[k].empty
+            for k in _timeout_test_factors[:5]
+        )
 
     def test_shutdown_called_with_wait_false(self, _timeout_test_factors):
         from analysis_v2.factors.base import FactorRegistry
@@ -150,12 +157,16 @@ class TestComputeFactorsBatchTimeout:
             call_count[0] += 1
             if call_count[0] >= 2:
                 return (set(), fs)
-            return _real_wait(fs, timeout=min(timeout or 300, 3), return_when=return_when)
+            return _real_wait(
+                fs, timeout=min(timeout or 300, 3), return_when=return_when
+            )
 
         with (
             patch("concurrent.futures.wait", _mock_wait),
             patch.object(ThreadPoolExecutor, "shutdown", _tracking_shutdown),
-            patch.object(DataSourceContext, "get_data_source", return_value=MagicMock()),
+            patch.object(
+                DataSourceContext, "get_data_source", return_value=MagicMock()
+            ),
             patch.object(DataSourceContext, "set_data_source"),
         ):
             FactorRegistry.compute_factors_batch(
@@ -180,11 +191,15 @@ class TestComputeFactorsBatchTimeout:
             call_count[0] += 1
             if call_count[0] >= 2:
                 return (set(), fs)
-            return _real_wait(fs, timeout=min(timeout or 300, 3), return_when=return_when)
+            return _real_wait(
+                fs, timeout=min(timeout or 300, 3), return_when=return_when
+            )
 
         with (
             patch("concurrent.futures.wait", _mock_wait),
-            patch.object(DataSourceContext, "get_data_source", return_value=MagicMock()),
+            patch.object(
+                DataSourceContext, "get_data_source", return_value=MagicMock()
+            ),
             patch.object(DataSourceContext, "set_data_source"),
         ):
             FactorRegistry.compute_factors_batch(
@@ -242,18 +257,26 @@ class TestPhase2IndividualTimeout:
             call_count[0] += 1
             if call_count[0] >= 2:
                 return (set(), fs)
-            return _real_wait(fs, timeout=min(timeout or 3600, 3), return_when=return_when)
+            return _real_wait(
+                fs, timeout=min(timeout or 3600, 3), return_when=return_when
+            )
 
         with (
             patch("analysis_v2.factor_batch.pipeline._phase2_multi_date", _mock_md),
             patch("analysis_v2.factor_batch._phase_compute.fut_wait", _mock_fut_wait),
         ):
             _phase2_individual(
-                config, file_groups, dates, result,
-                output_dir, processed_dates,
+                config,
+                file_groups,
+                dates,
+                result,
+                output_dir,
+                processed_dates,
             )
 
-        assert any("fast_group" in r.get("category", "") for r in result.category_results)
+        assert any(
+            "fast_group" in r.get("category", "") for r in result.category_results
+        )
 
     def test_keyboard_interrupt_handler_logic(self):
         """验证 KeyboardInterrupt 分支的取消+关闭逻辑。"""
@@ -287,13 +310,20 @@ class TestPhase2IndividualTimeout:
             return original_shutdown(self, *args, **kwargs)
 
         with (
-            patch("analysis_v2.factor_batch._phase_compute._phase2_multi_date", _raise_keyboard),
+            patch(
+                "analysis_v2.factor_batch._phase_compute._phase2_multi_date",
+                _raise_keyboard,
+            ),
             patch.object(ThreadPoolExecutor, "shutdown", _track_shutdown),
         ):
             try:
                 _phase2_individual(
-                    config, file_groups, dates, result,
-                    output_dir, processed_dates,
+                    config,
+                    file_groups,
+                    dates,
+                    result,
+                    output_dir,
+                    processed_dates,
                 )
             except KeyboardInterrupt:
                 pass  # KeyboardInterrupt 是预期行为，捕获掉
@@ -344,7 +374,9 @@ class TestPerSymbolTimeout:
         with (
             patch("concurrent.futures.wait", _mock_wait),
             patch.object(ThreadPoolExecutor, "shutdown", _track_shutdown),
-            patch.object(DataSourceContext, "get_data_source", return_value=MagicMock()),
+            patch.object(
+                DataSourceContext, "get_data_source", return_value=MagicMock()
+            ),
             patch.object(DataSourceContext, "set_data_source"),
         ):
             result = factor.compute_batch(symbols, end_date="2025-01-05")
@@ -359,11 +391,12 @@ class TestPerSymbolTimeout:
 
 
 class TestNormalPathRegression:
-
     @pytest.fixture(autouse=True)
     def _mock_ds(self):
         with (
-            patch.object(DataSourceContext, "get_data_source", return_value=MagicMock()),
+            patch.object(
+                DataSourceContext, "get_data_source", return_value=MagicMock()
+            ),
             patch.object(DataSourceContext, "set_data_source"),
         ):
             yield
@@ -385,7 +418,9 @@ class TestNormalPathRegression:
 
         try:
             result = FactorRegistry.compute_factors_batch(
-                names, symbols=["000001.SZ"], end_date="2025-01-05",
+                names,
+                symbols=["000001.SZ"],
+                end_date="2025-01-05",
             )
             assert isinstance(result, dict)
             assert len(result) == 3
@@ -414,10 +449,16 @@ class TestNormalPathRegression:
         def _mock_md(*_a, **_kw):
             return (1, 0)
 
-        with patch("analysis_v2.factor_batch._phase_compute._phase2_multi_date", _mock_md):
+        with patch(
+            "analysis_v2.factor_batch._phase_compute._phase2_multi_date", _mock_md
+        ):
             _phase2_individual(
-                config, file_groups, dates, result,
-                output_dir, processed_dates,
+                config,
+                file_groups,
+                dates,
+                result,
+                output_dir,
+                processed_dates,
             )
 
         assert len(result.category_results) == 2

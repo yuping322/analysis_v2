@@ -51,10 +51,12 @@ class TestAlignReadSchema:
 
         manager = StoreManager.__new__(StoreManager)
         schema_def = self._make_cache_table()
-        df = pd.DataFrame({
-            "symbol": ["000001.SZ"],
-            "date": pd.to_datetime(["2025-01-01"]),
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["000001.SZ"],
+                "date": pd.to_datetime(["2025-01-01"]),
+            }
+        )
 
         result = manager._align_read_schema(df, schema_def)
 
@@ -85,13 +87,15 @@ class TestAlignReadSchema:
 
         manager = StoreManager.__new__(StoreManager)
         schema_def = self._make_cache_table()
-        df = pd.DataFrame({
-            "symbol": ["000001.SZ"],
-            "date": ["2025-01-01"],
-            "value": ["3.14"],
-            "count": ["42"],
-            "flag": ["True"],
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["000001.SZ"],
+                "date": ["2025-01-01"],
+                "value": ["3.14"],
+                "count": ["42"],
+                "flag": ["True"],
+            }
+        )
 
         result = manager._align_read_schema(df, schema_def)
 
@@ -120,14 +124,16 @@ class TestAlignReadSchema:
 
         manager = StoreManager.__new__(StoreManager)
         schema_def = self._make_cache_table()
-        df = pd.DataFrame({
-            "symbol": ["000001.SZ"],
-            "date": pd.to_datetime(["2025-01-01"]),
-            "value": [1.0],
-            "count": [10],
-            "flag": [True],
-            "new_field": ["extra"],
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["000001.SZ"],
+                "date": pd.to_datetime(["2025-01-01"]),
+                "value": [1.0],
+                "count": [10],
+                "flag": [True],
+                "new_field": ["extra"],
+            }
+        )
 
         result = manager._align_read_schema(df, schema_def)
         assert "new_field" in result.columns
@@ -146,14 +152,17 @@ class TestAnalystReportSchema:
 
     def test_no_author_field(self):
         from analysis_v2.schemas import get_table_schema
+
         assert "author" not in get_table_schema("analyst_report").schema
 
     def test_no_target_price_field(self):
         from analysis_v2.schemas import get_table_schema
+
         assert "target_price" not in get_table_schema("analyst_report").schema
 
     def test_expected_fields_present(self):
         from analysis_v2.schemas import get_table_schema
+
         expected = {"symbol", "pub_date", "title", "broker", "rating", "url", "_source"}
         actual = set(get_table_schema("analyst_report").schema.keys())
         assert expected.issubset(actual), f"Missing: {expected - actual}"
@@ -176,24 +185,31 @@ class TestConsolidatePartitions:
         """写 schema 完全一致的 parquet 文件，使用显式 Arrow 类型避免
         dictionary/large_string 编码差异导致的合并失败。"""
         part_dir.mkdir(parents=True)
-        schema = pa.schema([
-            pa.field("symbol", pa.string()),
-            pa.field("date", pa.string()),
-            pa.field("value", pa.float64()),
-        ])
+        schema = pa.schema(
+            [
+                pa.field("symbol", pa.string()),
+                pa.field("date", pa.string()),
+                pa.field("value", pa.float64()),
+            ]
+        )
         for i in range(n_files):
-            table = pa.table({
-                "symbol": pa.array(
-                    [f"{100000 + i * rows_per_file + j:06d}.SZ"
-                     for j in range(rows_per_file)],
-                    type=pa.string(),
-                ),
-                "date": pa.array(["2025-01-01"] * rows_per_file, type=pa.string()),
-                "value": pa.array(
-                    np.random.randn(rows_per_file).astype(np.float64),
-                    type=pa.float64(),
-                ),
-            }, schema=schema)
+            table = pa.table(
+                {
+                    "symbol": pa.array(
+                        [
+                            f"{100000 + i * rows_per_file + j:06d}.SZ"
+                            for j in range(rows_per_file)
+                        ],
+                        type=pa.string(),
+                    ),
+                    "date": pa.array(["2025-01-01"] * rows_per_file, type=pa.string()),
+                    "value": pa.array(
+                        np.random.randn(rows_per_file).astype(np.float64),
+                        type=pa.float64(),
+                    ),
+                },
+                schema=schema,
+            )
             fpath = part_dir / f"part_{i}.parquet"
             pq.write_table(table, str(fpath))
 
@@ -235,21 +251,33 @@ class TestConsolidatePartitions:
         part_dir = temp_market_data / "daily" / "stock_valuation" / "date=2025-01-01"
         part_dir.mkdir(parents=True)
 
-        schema = pa.schema([
-            pa.field("symbol", pa.string()),
-            pa.field("date", pa.string()),
-            pa.field("value", pa.float64()),
-        ])
-        table1 = pa.table({
-            "symbol": pa.array(["000001.SZ", "000002.SZ", "000003.SZ"], type=pa.string()),
-            "date": pa.array(["2025-01-01"] * 3, type=pa.string()),
-            "value": pa.array([1.0, 2.0, 3.0], type=pa.float64()),
-        }, schema=schema)
-        table2 = pa.table({
-            "symbol": pa.array(["000002.SZ", "000003.SZ", "000004.SZ"], type=pa.string()),
-            "date": pa.array(["2025-01-01"] * 3, type=pa.string()),
-            "value": pa.array([2.5, 3.5, 4.0], type=pa.float64()),
-        }, schema=schema)
+        schema = pa.schema(
+            [
+                pa.field("symbol", pa.string()),
+                pa.field("date", pa.string()),
+                pa.field("value", pa.float64()),
+            ]
+        )
+        table1 = pa.table(
+            {
+                "symbol": pa.array(
+                    ["000001.SZ", "000002.SZ", "000003.SZ"], type=pa.string()
+                ),
+                "date": pa.array(["2025-01-01"] * 3, type=pa.string()),
+                "value": pa.array([1.0, 2.0, 3.0], type=pa.float64()),
+            },
+            schema=schema,
+        )
+        table2 = pa.table(
+            {
+                "symbol": pa.array(
+                    ["000002.SZ", "000003.SZ", "000004.SZ"], type=pa.string()
+                ),
+                "date": pa.array(["2025-01-01"] * 3, type=pa.string()),
+                "value": pa.array([2.5, 3.5, 4.0], type=pa.float64()),
+            },
+            schema=schema,
+        )
 
         pq.write_table(table1, str(part_dir / "part_0.parquet"))
         pq.write_table(table2, str(part_dir / "part_1.parquet"))
@@ -273,9 +301,7 @@ class TestConsolidatePartitions:
         files_before = set(f.name for f in part_dir.glob("*.parquet"))
 
         meta = {"layer": "daily", "pk": ["symbol", "date"]}
-        stats = consolidate_table(
-            temp_market_data, "stock_daily", meta, dry_run=True
-        )
+        stats = consolidate_table(temp_market_data, "stock_daily", meta, dry_run=True)
 
         assert stats["merged"] == 1
         assert stats["skipped"] == 0
@@ -308,19 +334,27 @@ class TestAtomicWriterCleanup:
         df2 = pd.DataFrame({"symbol": ["000002.SZ"], "value": [2.0]})
 
         writer.write(
-            "test_cleanup", "daily", df1,
-            partition_by="date", partition_value="2025-01-04",
+            "test_cleanup",
+            "daily",
+            df1,
+            partition_by="date",
+            partition_value="2025-01-04",
             schema=schema,
         )
         writer.write(
-            "test_cleanup", "daily", df2,
-            partition_by="date", partition_value="2025-01-04",
+            "test_cleanup",
+            "daily",
+            df2,
+            partition_by="date",
+            partition_value="2025-01-04",
             schema=schema,
         )
 
         part_dir = tmp_path / "daily" / "test_cleanup" / "date=2025-01-04"
         files = list(part_dir.glob("*.parquet"))
-        assert len(files) == 1, f"Expected 1, got {len(files)}: {[f.name for f in files]}"
+        assert len(files) == 1, (
+            f"Expected 1, got {len(files)}: {[f.name for f in files]}"
+        )
 
     def test_preserves_dot_tmp_not_matching_glob(self, tmp_path):
         """glob *.parquet 不匹配 .tmp 文件，不会被 stale 清理删除。"""
@@ -337,8 +371,11 @@ class TestAtomicWriterCleanup:
         tmp_file.write_text("fake tmp")
 
         writer.write(
-            "test_tmp", "daily", df,
-            partition_by="date", partition_value="2025-01-04",
+            "test_tmp",
+            "daily",
+            df,
+            partition_by="date",
+            partition_value="2025-01-04",
             schema=schema,
         )
 
@@ -353,8 +390,11 @@ class TestAtomicWriterCleanup:
         for i in range(3):
             df = pd.DataFrame({"symbol": [f"{100000 + i:06d}.SZ"], "value": [float(i)]})
             writer.write(
-                "test_multi", "daily", df,
-                partition_by="date", partition_value="2025-01-04",
+                "test_multi",
+                "daily",
+                df,
+                partition_by="date",
+                partition_value="2025-01-04",
                 schema=schema,
             )
 
@@ -371,13 +411,19 @@ class TestAtomicWriterCleanup:
         df = pd.DataFrame({"symbol": ["000001.SZ"], "value": [1.0]})
 
         writer.write(
-            "test_indep", "daily", df,
-            partition_by="date", partition_value="2025-01-04",
+            "test_indep",
+            "daily",
+            df,
+            partition_by="date",
+            partition_value="2025-01-04",
             schema=schema,
         )
         writer.write(
-            "test_indep", "daily", df,
-            partition_by="date", partition_value="2025-01-05",
+            "test_indep",
+            "daily",
+            df,
+            partition_by="date",
+            partition_value="2025-01-05",
             schema=schema,
         )
 
@@ -400,6 +446,7 @@ class TestCastColumn:
 
     def test_cast_string(self):
         from analysis_v2.core.store.manager import _cast_column
+
         s = pd.Series([1, 2, 3])
         result = _cast_column(s, "string")
         assert pd.api.types.is_string_dtype(result.dtype) or result.dtype == object
@@ -407,30 +454,35 @@ class TestCastColumn:
 
     def test_cast_float64(self):
         from analysis_v2.core.store.manager import _cast_column
+
         s = pd.Series(["3.14", "2.72"])
         result = _cast_column(s, "float64")
         assert result.dtype == np.float64
 
     def test_cast_int64(self):
         from analysis_v2.core.store.manager import _cast_column
+
         s = pd.Series(["42", "99"])
         result = _cast_column(s, "int64")
         assert result.dtype == np.int64
 
     def test_cast_date(self):
         from analysis_v2.core.store.manager import _cast_column
+
         s = pd.Series(["2025-01-01", "2025-06-15"])
         result = _cast_column(s, "date")
         assert pd.api.types.is_datetime64_any_dtype(result)
 
     def test_cast_bool(self):
         from analysis_v2.core.store.manager import _cast_column
+
         s = pd.Series(["True", "False", "True"])
         result = _cast_column(s, "bool")
         assert result.dtype == bool
 
     def test_unknown_dtype_passthrough(self):
         from analysis_v2.core.store.manager import _cast_column
+
         s = pd.Series([1, 2, 3])
         result = _cast_column(s, "unknown_type")
         assert result.equals(s)
@@ -488,7 +540,9 @@ class _MockMarketBreadthPatch:
                 if not volume.empty and dt in volume.index:
                     vol = volume.loc[dt]
                     adv_vol = float(vol[up.reindex(vol.index, fill_value=False)].sum())
-                    decl_vol = float(vol[down.reindex(vol.index, fill_value=False)].sum())
+                    decl_vol = float(
+                        vol[down.reindex(vol.index, fill_value=False)].sum()
+                    )
                 else:
                     adv_vol = float("nan")
                     decl_vol = float("nan")
@@ -519,8 +573,12 @@ class TestMarketBreadthNAPollution:
         dates = pd.date_range("2025-01-01", periods=20, freq="B")
         symbols = [f"{i:06d}.SZ" for i in range(1, 51)]
         rng = np.random.default_rng(42)
-        close = pd.DataFrame(rng.uniform(10, 100, (20, 50)), index=dates, columns=symbols)
-        volume = pd.DataFrame(rng.uniform(1e6, 1e8, (20, 50)), index=dates, columns=symbols)
+        close = pd.DataFrame(
+            rng.uniform(10, 100, (20, 50)), index=dates, columns=symbols
+        )
+        volume = pd.DataFrame(
+            rng.uniform(1e6, 1e8, (20, 50)), index=dates, columns=symbols
+        )
         # 制造一些极端场景：跌停(close=0)、零成交量
         close.iloc[0, :] = 100.0
         close.iloc[5, 0:5] = 0.0
@@ -536,10 +594,14 @@ class TestMarketBreadthNAPollution:
                 symbols=[], end_date="2025-02-01", start_date="2025-01-01"
             )
         assert not df.empty, "trin 输出不应为空"
-        assert df["trin"].dtype == np.float64, f"trin dtype 应为 float64，实际 {df['trin'].dtype}"
+        assert df["trin"].dtype == np.float64, (
+            f"trin dtype 应为 float64，实际 {df['trin'].dtype}"
+        )
         # 至少 80% 行有值（极个别极端 NaN 允许）
         non_null = df["trin"].notna().sum()
-        assert non_null >= len(df) * 0.8, f"trin NaN 过多: {len(df) - non_null}/{len(df)}"
+        assert non_null >= len(df) * 0.8, (
+            f"trin NaN 过多: {len(df) - non_null}/{len(df)}"
+        )
 
     def test_adv_decl_ratio_no_nat(self):
         from analysis_v2.factors.market_breadth import AdvDeclRatioFactor
@@ -561,7 +623,7 @@ class TestMarketBreadthNAPollution:
         close = pd.DataFrame(
             [
                 [100.0] * 10,
-                [90.0] * 10,   # 全部下跌 → 全部 decl_vol=full vol
+                [90.0] * 10,  # 全部下跌 → 全部 decl_vol=full vol
                 [100.0] * 10,
                 [80.0] * 10,
                 [100.0] * 10,
@@ -569,9 +631,7 @@ class TestMarketBreadthNAPollution:
             index=dates,
             columns=symbols,
         )
-        volume = pd.DataFrame(
-            [[1e7] * 10] * 5, index=dates, columns=symbols
-        )
+        volume = pd.DataFrame([[1e7] * 10] * 5, index=dates, columns=symbols)
         with _MockMarketBreadthPatch(close, volume):
             df = TrinFactor().compute_batch(
                 symbols=[], end_date="2025-01-10", start_date="2025-01-01"
@@ -662,15 +722,19 @@ class TestCbFactorsNAPollution:
         syms = ["113001.SH", "113002.SH", "113003.SH"]
         wide_underlying = pd.DataFrame(
             [[10.0, 8.0, 9.0], [11.0, 7.5, 9.5], [10.5, 8.5, 9.2]],
-            index=idx, columns=syms,
+            index=idx,
+            columns=syms,
         )
         wide_conv_price = pd.DataFrame(
             [[0.0, 5.0, 5.0], [5.0, 0.0, 5.0], [5.0, 5.0, 0.0]],
-            index=idx, columns=syms,
+            index=idx,
+            columns=syms,
         )
         # 修复后的表达式（与 cb_factors.py:344 一致）
         dist_raw = wide_underlying / wide_conv_price.replace(0, np.nan) - 1.0
-        assert all(dist_raw.dtypes == np.float64), f"应保持 float64，实际 {dist_raw.dtypes}"
+        assert all(dist_raw.dtypes == np.float64), (
+            f"应保持 float64，实际 {dist_raw.dtypes}"
+        )
         assert dist_raw.notna().sum().sum() == 6
         assert dist_raw.isna().sum().sum() == 3
 
@@ -682,7 +746,8 @@ class TestCbFactorsNAPollution:
         syms = ["113001.SH", "113002.SH"]
         wide = pd.DataFrame(
             [[0.5, float("nan")], [0.3, 0.4]],
-            index=idx, columns=syms,
+            index=idx,
+            columns=syms,
         )
         rank = _cs_rank(wide)
         assert rank is not None

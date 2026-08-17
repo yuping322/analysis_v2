@@ -16,6 +16,7 @@
     23 个因子通过 ``@FactorRegistry.register`` 注册,可直接 ``FactorRegistry.get(...)`` 调用。
     详见 ``docs/tasks/migration_specs/B11-etf_timing-register-migration.md``。
 """
+
 from __future__ import annotations
 
 import logging
@@ -225,7 +226,7 @@ class _ETFTimingGatedBase(BaseStrategy):
             eligible = close.index[close.index <= ts]
             if eligible.empty:
                 return pd.Series(0, index=pd.Index(symbols), dtype=int)
-            close_slice = close.loc[:eligible[-1]]
+            close_slice = close.loc[: eligible[-1]]
         else:
             close_slice = close
 
@@ -283,7 +284,11 @@ class _ETFTimingGatedBase(BaseStrategy):
         for sym in list(self._positions.keys()):
             pos = self._positions[sym]
             if sym in data.columns:
-                px = data[sym].iloc[-1] if isinstance(data, pd.DataFrame) else float(data[sym])
+                px = (
+                    data[sym].iloc[-1]
+                    if isinstance(data, pd.DataFrame)
+                    else float(data[sym])
+                )
                 if pd.notna(px) and px > pos["high_since"]:
                     pos["high_since"] = px
 
@@ -383,8 +388,14 @@ class ETFTimingCompositeStrategy(BaseStrategy):
         "D8_usd",
     )
     gate_weights: tuple[float, ...] = tuple(
-        DEFAULT_GATE_CONFIG[g]["weight"] for g in (
-            "D1_donchian", "D1_adx", "D4_north", "D5_large_small", "D7_pe", "D8_usd"
+        DEFAULT_GATE_CONFIG[g]["weight"]
+        for g in (
+            "D1_donchian",
+            "D1_adx",
+            "D4_north",
+            "D5_large_small",
+            "D7_pe",
+            "D8_usd",
         )
     )
 
@@ -430,12 +441,14 @@ class ETFTimingCompositeStrategy(BaseStrategy):
             eligible = close.index[close.index <= ts]
             if eligible.empty:
                 return pd.Series(0, index=pd.Index(symbols), dtype=int)
-            close_slice = close.loc[:eligible[-1]]
+            close_slice = close.loc[: eligible[-1]]
         else:
             close_slice = close
 
         close_sub = close_slice.reindex(columns=pd.Index(symbols))
-        mom = trailing_momentum(close_sub, self.mom_window, require_full_window=True).fillna(-np.inf)
+        mom = trailing_momentum(
+            close_sub, self.mom_window, require_full_window=True
+        ).fillna(-np.inf)
         picks = self._top_n(mom.dropna(), self.top_n)
 
         if date_str is not None:
@@ -538,7 +551,15 @@ class ETFD4NorthCompositeStrategy(ETFTimingCompositeStrategy):
         "D4 北向 0.55 + D1 ADX 0.30 + D7 PE 0.15 复合择时门控; "
         "GATE 1 通过 (Full Sharpe ~1.0, OOS 0.95)."
     )
-    tags: ClassVar[list[str]] = ["etf", "production", "timing", "north_money", "D4", "D1", "D7"]
+    tags: ClassVar[list[str]] = [
+        "etf",
+        "production",
+        "timing",
+        "north_money",
+        "D4",
+        "D1",
+        "D7",
+    ]
 
     gates: tuple[str, ...] = ("D4_north", "D1_adx", "D7_pe")
     gate_weights: tuple[float, ...] = (0.55, 0.30, 0.15)

@@ -181,7 +181,7 @@ class MinuteMACDSignal(SignalBase):
                 columns=["date", "type", "direction", "strength", "metadata"]
             )
         df = df.sort_index()
-        dif, dea, hist = macd(df["close"], self.fast, self.slow, self.signal)
+        dif, dea, _hist = macd(df["close"], self.fast, self.slow, self.signal)
         prev_dif = dif.shift(1)
         prev_dea = dea.shift(1)
         signals = []

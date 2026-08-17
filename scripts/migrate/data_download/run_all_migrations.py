@@ -63,7 +63,9 @@ def _discover_migrations() -> dict[str, Any]:
             continue
 
         try:
-            module = importlib.import_module(f"scripts.migrate.data_download.{mod_name}")
+            module = importlib.import_module(
+                f"scripts.migrate.data_download.{mod_name}"
+            )
         except ImportError:
             try:
                 module = importlib.import_module(mod_name)
@@ -88,11 +90,28 @@ def _discover_migrations() -> dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run migrations in dependency order")
     parser.add_argument("--apply", action="store_true", help="Actually write changes")
-    parser.add_argument("--from", dest="from_step", type=str, help="Start from this step (MIGRATION_ID or partial match)")
-    parser.add_argument("--only", type=str, help="Run only this step (MIGRATION_ID or partial match)")
-    parser.add_argument("--rollback", nargs="?", const="__list__", help="Rollback (optionally specify MIGRATION_ID)")
+    parser.add_argument(
+        "--from",
+        dest="from_step",
+        type=str,
+        help="Start from this step (MIGRATION_ID or partial match)",
+    )
+    parser.add_argument(
+        "--only", type=str, help="Run only this step (MIGRATION_ID or partial match)"
+    )
+    parser.add_argument(
+        "--rollback",
+        nargs="?",
+        const="__list__",
+        help="Rollback (optionally specify MIGRATION_ID)",
+    )
     parser.add_argument("--to", type=str, help="Rollback to this step (inclusive)")
-    parser.add_argument("--list", action="store_true", dest="list_steps", help="List all migrations and exit")
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        dest="list_steps",
+        help="List all migrations and exit",
+    )
     args = parser.parse_args()
 
     migrations = _discover_migrations()
@@ -116,7 +135,9 @@ def main() -> None:
     if args.only:
         candidates = _match_step(args.only, migrations)
         if len(candidates) != 1:
-            logger.error("--only matched %d steps (need 1): %s", len(candidates), candidates)
+            logger.error(
+                "--only matched %d steps (need 1): %s", len(candidates), candidates
+            )
             sys.exit(2)
         run_list = [candidates[0]]
     elif args.from_step:
@@ -237,6 +258,7 @@ def _get_record(mid: str) -> dict | None:
     if not state_file.exists():
         return None
     import json
+
     try:
         with open(state_file) as f:
             state = json.load(f)

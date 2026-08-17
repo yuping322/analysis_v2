@@ -5,6 +5,7 @@
 - 分层叠加 IR 增量
 - 正交残差（双低中性化后纯 IC）
 """
+
 from __future__ import annotations
 
 import logging
@@ -18,7 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _lib_census import write_census, write_census_md
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -28,14 +31,22 @@ def _load_cached(table: str) -> pd.DataFrame | None:
     return None
 
 
-def _load_data(start: str, end: str, logger) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
+def _load_data(
+    start: str, end: str, logger
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
     daily_df = _load_cached("convert_bond_daily")
     terms_df = _load_cached("convert_bond_terms")
 
     if daily_df is not None and not daily_df.empty:
         daily_df["trade_date"] = pd.to_datetime(daily_df.get("trade_date"))
-        daily_df = daily_df[(daily_df["trade_date"] >= start) & (daily_df["trade_date"] <= end)].copy()
-        logger.info("loaded cb_daily cache: %d rows, %d bonds", len(daily_df), daily_df["ts_code"].nunique())
+        daily_df = daily_df[
+            (daily_df["trade_date"] >= start) & (daily_df["trade_date"] <= end)
+        ].copy()
+        logger.info(
+            "loaded cb_daily cache: %d rows, %d bonds",
+            len(daily_df),
+            daily_df["ts_code"].nunique(),
+        )
     else:
         logger.warning("无 cb_daily 缓存")
 
@@ -48,7 +59,9 @@ def _load_data(start: str, end: str, logger) -> tuple[pd.DataFrame | None, pd.Da
     return daily_df, terms_df
 
 
-def compute_double_low(prices: pd.DataFrame, premiums: pd.DataFrame | None = None) -> pd.DataFrame:
+def compute_double_low(
+    prices: pd.DataFrame, premiums: pd.DataFrame | None = None
+) -> pd.DataFrame:
     price_rank = prices.rank(pct=True, axis=1)
     if premiums is not None:
         prem_rank = premiums.rank(pct=True, axis=1)
@@ -68,7 +81,9 @@ def _premium_factor(daily: pd.DataFrame) -> pd.DataFrame | None:
             cp = pd.DataFrame(index=daily.index, columns=common_cols)
             for c in common_cols:
                 v = latest[c]
-                cp[c] = (daily[c] / v - 1.0) * 100.0 if pd.notna(v) and v > 0 else np.nan
+                cp[c] = (
+                    (daily[c] / v - 1.0) * 100.0 if pd.notna(v) and v > 0 else np.nan
+                )
     return cp
 
 
@@ -97,7 +112,9 @@ def _signal_factor(daily: pd.DataFrame) -> pd.DataFrame | None:
 def compute_all_factors(daily: pd.DataFrame) -> dict[str, pd.DataFrame]:
     logger = logging.getLogger(__name__)
     factors: dict[str, pd.DataFrame] = {}
-    daily_close = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
+    daily_close = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
     if daily_close.empty:
         return factors
 
@@ -162,7 +179,9 @@ def run_orthogonal_test(
     add_ir = ic_combined.mean() / ic_combined.std() if ic_combined.std() > 0 else 0.0
 
     # 3. 残差 IC（中性化 baseline 后的因子）
-    residuals = factor_panel.sub(baseline.reindex(columns=factor_panel.columns), fill_value=0)
+    residuals = factor_panel.sub(
+        baseline.reindex(columns=factor_panel.columns), fill_value=0
+    )
     ic_residual = pd.Series(dtype=float)
     try:
         ic_residual = eval_obj.ic(residuals, rets)
@@ -170,13 +189,17 @@ def run_orthogonal_test(
         pass
     res_ir = ic_residual.mean() / ic_residual.std() if ic_residual.std() > 0 else 0.0
 
-    return [{
-        "base_ir": round(base_ir, 4),
-        "add_ir": round(add_ir, 4),
-        "residual_ir": round(res_ir, 4),
-        "ir_increment": round(add_ir - base_ir, 4),
-        "ic_residual_mean": round(ic_residual.mean(), 4) if not ic_residual.empty else 0.0,
-    }]
+    return [
+        {
+            "base_ir": round(base_ir, 4),
+            "add_ir": round(add_ir, 4),
+            "residual_ir": round(res_ir, 4),
+            "ir_increment": round(add_ir - base_ir, 4),
+            "ic_residual_mean": round(ic_residual.mean(), 4)
+            if not ic_residual.empty
+            else 0.0,
+        }
+    ]
 
 
 def main() -> int:
@@ -186,11 +209,13 @@ def main() -> int:
 
     start = "2020-01-01"
     end = "2026-06-30"
-    daily_df, terms_df = _load_data(start, end, logger)
+    daily_df, _terms_df = _load_data(start, end, logger)
 
     if daily_df is None or daily_df.empty:
         logger.error("无 daily 数据 — Phase 1 必须先完成")
-        run.write_result_json({"phase": 2, "kill_2_pass": False, "error": "no daily data"})
+        run.write_result_json(
+            {"phase": 2, "kill_2_pass": False, "error": "no daily data"}
+        )
         run.finish(1)
         return 1
 
@@ -198,14 +223,20 @@ def main() -> int:
     baselines = {k: v for k, v in factors.items() if k.startswith("double_low")}
     if not baselines:
         logger.error("无双低因子 — 无法评估增强因子")
-        run.write_result_json({"phase": 2, "kill_2_pass": False, "error": "no double_low factor"})
+        run.write_result_json(
+            {"phase": 2, "kill_2_pass": False, "error": "no double_low factor"}
+        )
         run.finish(1)
         return 1
 
     factor_panel = sorted(baselines.items(), key=lambda x: x[0])[-1][1]
 
-    close_panel = daily_df.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
-    close_panel = close_panel.reindex(index=factor_panel.index, columns=factor_panel.columns).fillna(0)
+    close_panel = daily_df.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
+    close_panel = close_panel.reindex(
+        index=factor_panel.index, columns=factor_panel.columns
+    ).fillna(0)
     universe_mask = close_panel.notna() & (close_panel > 0)
     close_panel_filled = close_panel.fillna(0)
 
@@ -218,16 +249,31 @@ def main() -> int:
             continue
         fl = fpanel[common_cols].loc[start:end]
         bl = factor_panel[common_cols].loc[start:end]
-        result = run_orthogonal_test(fl, close_panel_filled[common_cols], universe_mask[common_cols], bl, start, end)
+        result = run_orthogonal_test(
+            fl,
+            close_panel_filled[common_cols],
+            universe_mask[common_cols],
+            bl,
+            start,
+            end,
+        )
         r = result[0]
-        if r["ir_increment"] > 0.05 or (abs(r["ic_residual_mean"]) > 0.02 and abs(r["residual_ir"]) > 2):
+        if r["ir_increment"] > 0.05 or (
+            abs(r["ic_residual_mean"]) > 0.02 and abs(r["residual_ir"]) > 2
+        ):
             r["has_marginal"] = True
         else:
             r["has_marginal"] = False
         r["factor"] = fname
         all_records.append(r)
-        logger.info("%s: base_ir=%.4f add_ir=%.4f residual_ir=%.4f marginal=%s",
-                     fname, r["base_ir"], r["add_ir"], r["residual_ir"], r["has_marginal"])
+        logger.info(
+            "%s: base_ir=%.4f add_ir=%.4f residual_ir=%.4f marginal=%s",
+            fname,
+            r["base_ir"],
+            r["add_ir"],
+            r["residual_ir"],
+            r["has_marginal"],
+        )
 
     killed = all(r["has_marginal"] for r in all_records) if all_records else False
     kill_2_pass = not killed and len(all_records) > 0
@@ -235,8 +281,12 @@ def main() -> int:
         kill_2_pass = False
         killed = False
 
-    logger.info("Kill 2: %s (边际因子数=%d / 总因子数=%d)", "PASS (无边际) if killed else FAIL",
-                sum(1 for r in all_records if r["has_marginal"]), len(all_records))
+    logger.info(
+        "Kill 2: %s (边际因子数=%d / 总因子数=%d)",
+        "PASS (无边际) if killed else FAIL",
+        sum(1 for r in all_records if r["has_marginal"]),
+        len(all_records),
+    )
 
     payload = {
         "phase": "2",
@@ -251,7 +301,9 @@ def main() -> int:
 
     write_census(run.out_dir, "phase_2", all_records)
     write_census_md(
-        run.out_dir, "phase_2", all_records,
+        run.out_dir,
+        "phase_2",
+        all_records,
         selection_logic="Kill 2: 有边际因子的集合 → Phase 3 用; 若无边际 → Phase 4 skip",
         final_params={"killed_all": killed, "factors_count": len(all_records)},
     )

@@ -5,6 +5,7 @@
 - 概念表现: data_cache/temp/evaluation/by_concept/all_concepts_2026-01-01_2026-06-04.csv
 - 行业行情: data_cache/market_data/daily/industry_daily/date=2026-04-30/data.parquet (latest)
 """
+
 from __future__ import annotations
 
 import sys
@@ -15,9 +16,18 @@ import pandas as pd
 PROJECT_ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(PROJECT_ROOT))
 
-PICKS_FILE = PROJECT_ROOT / "data_cache/temp/evaluation/phase1_2026/integration_v2/final_stock_picks.csv"
-INDUSTRY_FILE = PROJECT_ROOT / "data_cache/market_data/meta/industry/fetch_date=2026-05-31/data.parquet"
-CONCEPT_CSV = PROJECT_ROOT / "data_cache/temp/evaluation/by_concept/all_concepts_2026-01-01_2026-06-04.csv"
+PICKS_FILE = (
+    PROJECT_ROOT
+    / "data_cache/temp/evaluation/phase1_2026/integration_v2/final_stock_picks.csv"
+)
+INDUSTRY_FILE = (
+    PROJECT_ROOT
+    / "data_cache/market_data/meta/industry/fetch_date=2026-05-31/data.parquet"
+)
+CONCEPT_CSV = (
+    PROJECT_ROOT
+    / "data_cache/temp/evaluation/by_concept/all_concepts_2026-01-01_2026-06-04.csv"
+)
 OUT_DIR = PROJECT_ROOT / "data_cache/temp/evaluation/phase1_2026/track_analysis"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -27,53 +37,140 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 # ──────────────────────────────────────────────────────────────────
 GOOD_TRACKS: dict[str, list[str]] = {
     "AI算力/数字经济": [
-        "通信", "计算机", "传媒", "电子", "半导体", "国产软件",
-        "数字经济", "数据中心", "算力", "云计算", "光模块", "CPO",
+        "通信",
+        "计算机",
+        "传媒",
+        "电子",
+        "半导体",
+        "国产软件",
+        "数字经济",
+        "数据中心",
+        "算力",
+        "云计算",
+        "光模块",
+        "CPO",
     ],
     "半导体/存储/先进封装": [
-        "电子", "半导体", "存储芯片", "先进封装", "HBM", "国产替代",
-        "光刻机", "设备", "材料", "IC设计", "集成电路",
+        "电子",
+        "半导体",
+        "存储芯片",
+        "先进封装",
+        "HBM",
+        "国产替代",
+        "光刻机",
+        "设备",
+        "材料",
+        "IC设计",
+        "集成电路",
     ],
     "机器人/具身智能": [
-        "机械设备", "自动化设备", "机器人", "减速器", "丝杠", "传感器",
-        "电机", "伺服", "具身智能",
+        "机械设备",
+        "自动化设备",
+        "机器人",
+        "减速器",
+        "丝杠",
+        "传感器",
+        "电机",
+        "伺服",
+        "具身智能",
     ],
     "创新药/CXO/医疗器械": [
-        "医药生物", "创新药", "CXO", "医疗器械", "生物制品", "化学制药",
-        "中药", "原料药", "体外诊断",
+        "医药生物",
+        "创新药",
+        "CXO",
+        "医疗器械",
+        "生物制品",
+        "化学制药",
+        "中药",
+        "原料药",
+        "体外诊断",
     ],
     "新能源/固态电池/储能": [
-        "电力设备", "新能源", "锂电池", "固态电池", "储能", "光伏",
-        "风电", "氢能", "电池", "锂电材料",
+        "电力设备",
+        "新能源",
+        "锂电池",
+        "固态电池",
+        "储能",
+        "光伏",
+        "风电",
+        "氢能",
+        "电池",
+        "锂电材料",
     ],
     "军工/商业航天/低空经济": [
-        "国防军工", "军工", "商业航天", "低空经济", "无人机", "航空",
-        "船舶", "北斗", "卫星",
+        "国防军工",
+        "军工",
+        "商业航天",
+        "低空经济",
+        "无人机",
+        "航空",
+        "船舶",
+        "北斗",
+        "卫星",
     ],
     "新能源车/智驾/零部件": [
-        "汽车", "新能源车", "智能驾驶", "智驾", "零部件", "特斯拉",
-        "一体化压铸", "线控底盘",
+        "汽车",
+        "新能源车",
+        "智能驾驶",
+        "智驾",
+        "零部件",
+        "特斯拉",
+        "一体化压铸",
+        "线控底盘",
     ],
     "可控核聚变/核电": [
-        "电力设备", "核电", "可控核聚变", "核能", "高温超导",
+        "电力设备",
+        "核电",
+        "可控核聚变",
+        "核能",
+        "高温超导",
     ],
     "高端制造/工业母机": [
-        "机械设备", "工业母机", "数控机床", "工业母机", "五轴机床",
-        "高端装备", "减速机",
+        "机械设备",
+        "工业母机",
+        "数控机床",
+        "工业母机",
+        "五轴机床",
+        "高端装备",
+        "减速机",
     ],
     "新材料/有色": [
-        "有色金属", "新材料", "稀土", "永磁", "钨", "钼", "锑", "镓",
+        "有色金属",
+        "新材料",
+        "稀土",
+        "永磁",
+        "钨",
+        "钼",
+        "锑",
+        "镓",
         "特种材料",
     ],
     "金融/券商 (顺周期)": [
-        "非银金融", "券商", "金融", "保险", "银行", "多元金融",
+        "非银金融",
+        "券商",
+        "金融",
+        "保险",
+        "银行",
+        "多元金融",
     ],
     "大消费/新消费": [
-        "食品饮料", "白酒", "新消费", "化妆品", "医美", "宠物经济",
-        "商贸零售", "社会服务",
+        "食品饮料",
+        "白酒",
+        "新消费",
+        "化妆品",
+        "医美",
+        "宠物经济",
+        "商贸零售",
+        "社会服务",
     ],
     "红利/高股息 (防御)": [
-        "公用事业", "煤炭", "银行", "高速", "港口", "电力", "水电",
+        "公用事业",
+        "煤炭",
+        "银行",
+        "高速",
+        "港口",
+        "电力",
+        "水电",
     ],
 }
 
@@ -285,7 +382,9 @@ TRACK_SCORE: dict[str, int] = {
 }
 
 
-def map_track(industry_l1: str, industry_l2: str, concept_names: list[str]) -> tuple[str, str, int]:
+def map_track(
+    industry_l1: str, industry_l2: str, concept_names: list[str]
+) -> tuple[str, str, int]:
     """主赛道判定优先级: 概念 > 二级行业 > 一级行业。"""
     matched_concepts: list[str] = []
     for c in concept_names:
@@ -294,7 +393,11 @@ def map_track(industry_l1: str, industry_l2: str, concept_names: list[str]) -> t
     if matched_concepts:
         # 优先级: 取分最高的赛道
         best = max(set(matched_concepts), key=lambda x: TRACK_SCORE.get(x, 50))
-        return best, f"概念匹配: {','.join(matched_concepts)}", TRACK_SCORE.get(best, 60)
+        return (
+            best,
+            f"概念匹配: {','.join(matched_concepts)}",
+            TRACK_SCORE.get(best, 60),
+        )
 
     if industry_l2 in L2_KEYWORDS:
         track = L2_KEYWORDS[industry_l2]
@@ -328,7 +431,9 @@ def main() -> None:
             # 检查 columns
             if "instrument" in df.columns:
                 df_full = pd.read_csv(fp, usecols=["instrument"])
-                concept_to_instruments[concept_name] = set(df_full["instrument"].str.upper().unique())
+                concept_to_instruments[concept_name] = set(
+                    df_full["instrument"].str.upper().unique()
+                )
         except Exception:
             pass
 
@@ -345,7 +450,9 @@ def main() -> None:
 
     # 概念匹配
     def find_concepts(instr: str) -> list[str]:
-        return sorted([c for c, syms in concept_to_instruments.items() if instr in syms])
+        return sorted(
+            [c for c, syms in concept_to_instruments.items() if instr in syms]
+        )
 
     picks["concepts"] = picks["instrument"].apply(find_concepts)
     picks["concept_count"] = picks["concepts"].str.len()
@@ -361,8 +468,7 @@ def main() -> None:
 
     # 综合好赛道评分: 因子总分 60% + 赛道分 40%
     picks["composite_score"] = (
-        picks["total_score"] * 100 * 0.6
-        + picks["track_score"] * 0.4
+        picks["total_score"] * 100 * 0.6 + picks["track_score"] * 0.4
     ).round(2)
 
     picks = picks.sort_values("composite_score", ascending=False).reset_index(drop=True)
@@ -374,10 +480,21 @@ def main() -> None:
     picks.insert(0, "rank", range(1, len(picks) + 1))
 
     out_cols = [
-        "rank", "instrument", "industry_l1", "industry_l2", "industry_l3",
-        "main_track", "track_reason", "track_score", "concept_count",
-        "concepts", "total_score", "composite_score",
-        "market_cap", "n_core_factors_above_median", "top3_factors",
+        "rank",
+        "instrument",
+        "industry_l1",
+        "industry_l2",
+        "industry_l3",
+        "main_track",
+        "track_reason",
+        "track_score",
+        "concept_count",
+        "concepts",
+        "total_score",
+        "composite_score",
+        "market_cap",
+        "n_core_factors_above_median",
+        "top3_factors",
     ]
     picks[out_cols].to_csv(OUT_DIR / "track_analysis.csv", index=False)
     print(f"saved: {OUT_DIR / 'track_analysis.csv'}")
@@ -390,7 +507,7 @@ def main() -> None:
     L.append("| 主赛道 | 数量 | 占比 | 赛道评分 |")
     L.append("|---|---:|---:|---:|")
     for t, n in track_dist.items():
-        L.append(f"| {t} | {n} | {n/30*100:.1f}% | {TRACK_SCORE.get(t, 50)} |")
+        L.append(f"| {t} | {n} | {n / 30 * 100:.1f}% | {TRACK_SCORE.get(t, 50)} |")
     L.append("")
 
     L.append("## 2. Top 15 综合好赛道评分 (因子 60% + 赛道 40%)\n")
@@ -450,7 +567,11 @@ def main() -> None:
     (OUT_DIR / "track_report.md").write_text("\n".join(L))
     print(f"saved: {OUT_DIR / 'track_report.md'}")
     print("\n=== 简要预览 ===")
-    print(picks[["rank", "instrument", "main_track", "track_score", "composite_score"]].head(10).to_string(index=False))
+    print(
+        picks[["rank", "instrument", "main_track", "track_score", "composite_score"]]
+        .head(10)
+        .to_string(index=False)
+    )
 
 
 if __name__ == "__main__":

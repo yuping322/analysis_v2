@@ -33,6 +33,7 @@ def _source_accepts_manager(source: Any) -> bool:
     """这个 Source 的 `fetch()` 认不认 `manager` 参数（可选协议扩展）。"""
     return _fetch_accepts_manager(type(source).fetch)
 
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -54,7 +55,9 @@ def fetch_table(
     上游表（本地计算/转换的输入）。"""
     if td.source == "remote":
         if source is None:
-            raise ValueError(f"table {td.name!r} 的 source='remote' 但未提供 DownloadSource")
+            raise ValueError(
+                f"table {td.name!r} 的 source='remote' 但未提供 DownloadSource"
+            )
         # manager 透传给 Source：少数表需要先读已落盘的上游表才知道该请求
         # 什么（哪些表属于这类由 Source 侧的 fetcher 自己决定，本文件不认识
         # 任何表名），见 DownloadSource.fetch 的 manager 说明。

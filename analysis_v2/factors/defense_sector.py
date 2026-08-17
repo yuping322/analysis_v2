@@ -45,7 +45,7 @@ def _load_industry_map() -> dict[str, str] | None:
         meta = cache.load_meta_panel("industry")
         if meta is None or meta.empty or "industry_l1" not in meta.columns:
             return None
-        return dict(zip(meta["symbol"].str.lower(), meta["industry_l1"]))
+        return dict(zip(meta["symbol"].str.lower(), meta["industry_l1"], strict=False))
     except Exception:
         return None
 

@@ -4,7 +4,6 @@ Each function takes a ``daily_ref`` DataFrame (OHLCV long-format with [date, sym
 and returns ``dict[str, np.ndarray]`` where each array has ``len(daily_ref)`` rows.
 """
 
-# ruff: noqa: C901, PLR0912, PLR0913, PLR0915, FBT001, FBT002
 
 from __future__ import annotations
 
@@ -122,13 +121,16 @@ def _merge_financial_tables(
 def _coalesce_duplicate_pub_dates(framed):
     """把同一 pub_date 多行合并为单行：每列取首个非 NaN。"""
     import numpy as np
+
     def _first_non_null(s):
         dropped = s.dropna()
         if not dropped.empty:
             return dropped.iloc[0]
         return s.iloc[0] if not s.empty else np.nan
 
-    grouped = framed.groupby("pub_date", sort=False, as_index=False).agg(_first_non_null)
+    grouped = framed.groupby("pub_date", sort=False, as_index=False).agg(
+        _first_non_null
+    )
     return grouped.reindex(columns=framed.columns)
 
 
@@ -177,7 +179,9 @@ def _broadcast_to_ref(
     ]
     if not numeric_cols:
         return {}
-    ref_dates = pd.DatetimeIndex(sorted(pd.to_datetime(daily_ref["date"].unique(), format="mixed")))
+    ref_dates = pd.DatetimeIndex(
+        sorted(pd.to_datetime(daily_ref["date"].unique(), format="mixed"))
+    )
     feat = (
         std.drop_duplicates(subset=["date"])
         .set_index("date")[numeric_cols]
@@ -220,7 +224,7 @@ def load_financial_columns(
 
     traders: dict[FinancialTable, Any] | None = None
     if normalize_tables:
-        from analysis_v2.factors import financials as fin  # noqa: PLC0415
+        from analysis_v2.factors import financials as fin
 
         traders = {
             "income": fin._normalize_income,
@@ -335,9 +339,12 @@ def load_valuation_columns(
 
     # Try batch path for SessionDataSource
     from analysis_v2.data.session_cache import SessionDataSource
+
     if isinstance(data_source, SessionDataSource) and end_str:
         batch = data_source.get_valuation_batch(
-            symbols, end_str, lookback_months=24,
+            symbols,
+            end_str,
+            lookback_months=24,
         )
         if batch:
             for sym in symbols:
@@ -646,7 +653,7 @@ def load_industry_columns(
     )
 
     if level == "sw_l1":
-        from analysis_v2.factors.industry import (  # noqa: PLC0415
+        from analysis_v2.factors.industry import (
             SHENWAN_L1_INDUSTRIES,
             normalize_industry_name,
         )

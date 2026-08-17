@@ -323,6 +323,7 @@ def test_stop_overlay_moves_freed_weight_to_cash_after_trailing_stop() -> None:
     assert decision.target_weights["CASH"] == pytest.approx(0.75)
     assert decision.target_weights.sum() == pytest.approx(1.0)
 
+
 def test_features_are_point_in_time_and_directionally_correct() -> None:
     dates = pd.bdate_range("2024-06-03", periods=8)
     close = pd.DataFrame(

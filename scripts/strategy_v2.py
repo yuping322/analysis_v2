@@ -13,6 +13,7 @@ Bugs fixed (vs previous evaluations):
 
 Usage:  uv run python scripts/strategy_v2.py
 """
+
 from __future__ import annotations
 
 import json
@@ -31,8 +32,11 @@ sys.path.insert(0, str(PROJECT))
 OUTPUT = PROJECT / "data_cache" / "temp" / "research" / "strategy_v2"
 
 START, END = "2026-01-05", "2026-07-01"
-RETURNS  = str(PROJECT / "data_cache/market_data/daily/stock_daily/**/date=2026*/*.parquet")
+RETURNS = str(
+    PROJECT / "data_cache/market_data/daily/stock_daily/**/date=2026*/*.parquet"
+)
 MOMENTUM = str(PROJECT / "data_cache/factors/**/factors_momentum.parquet")
+
 
 def compute() -> dict:
     con = duckdb.connect()
@@ -56,32 +60,34 @@ def compute() -> dict:
     print(f"  {len(df):,} rows, {df.d.nunique()} dates, {df.sym.nunique()} symbols")
 
     # Cross-sectional rank
-    for c in ['volume_1m','price_1m']:
-        df[f'{c}_r'] = df.groupby('d')[c].rank(pct=True)
-    df['composite'] = (df['volume_1m_r'] + df['price_1m_r']) / 2
+    for c in ["volume_1m", "price_1m"]:
+        df[f"{c}_r"] = df.groupby("d")[c].rank(pct=True)
+    df["composite"] = (df["volume_1m_r"] + df["price_1m_r"]) / 2
 
     # IC per date
     def ic_series(g):
-        if len(g) < 30: return None
-        return g['composite'].corr(g['ret_fwd'], 'spearman')
+        if len(g) < 30:
+            return None
+        return g["composite"].corr(g["ret_fwd"], "spearman")
 
-    ic = df.groupby('d').apply(ic_series).dropna()
+    ic = df.groupby("d").apply(ic_series).dropna()
     m_ic, s_ic = ic.mean(), ic.std()
     ir_ic = m_ic / s_ic if s_ic > 0 else 0.0
 
     # LS quintile returns
     def ls_grp(g):
-        if len(g) < 50: return None
-        g = g.sort_values('composite')
+        if len(g) < 50:
+            return None
+        g = g.sort_values("composite")
         qs = len(g) // 5
-        q1, q5 = g['ret_fwd'].iloc[:qs].mean(), g['ret_fwd'].iloc[-qs:].mean()
-        return pd.Series({'q1': q1, 'q5': q5, 'ls': q5 - q1})
+        q1, q5 = g["ret_fwd"].iloc[:qs].mean(), g["ret_fwd"].iloc[-qs:].mean()
+        return pd.Series({"q1": q1, "q5": q5, "ls": q5 - q1})
 
-    ls = df.groupby('d').apply(ls_grp).dropna()
-    ls_ann = ls['ls'].mean() * 252
-    ls_vol = ls['ls'].std() * np.sqrt(252)
+    ls = df.groupby("d").apply(ls_grp).dropna()
+    ls_ann = ls["ls"].mean() * 252
+    ls_vol = ls["ls"].std() * np.sqrt(252)
     sr = ls_ann / ls_vol if ls_vol > 0 else 0.0
-    cum = ls['ls'].cumsum()
+    cum = ls["ls"].cumsum()
     dd = float((cum.cummax() - cum).max())
 
     results = {
@@ -93,22 +99,22 @@ def compute() -> dict:
         "forward_ic_pos_pct": round(float((ic > 0).mean()), 4),
         "ls_ann_return": round(float(ls_ann), 6),
         "ls_sharpe": round(float(sr), 4),
-        "ls_win_rate": round(float((ls['ls'] > 0).mean()), 4),
+        "ls_win_rate": round(float((ls["ls"] > 0).mean()), 4),
         "ls_max_dd": round(float(dd), 6),
-        "q1_ann_return": round(float(ls['q1'].mean() * 252), 6),
-        "q5_ann_return": round(float(ls['q5'].mean() * 252), 6),
+        "q1_ann_return": round(float(ls["q1"].mean() * 252), 6),
+        "q5_ann_return": round(float(ls["q5"].mean() * 252), 6),
     }
 
-    print(f"\n{'='*52}")
+    print(f"\n{'=' * 52}")
     print("  Strategy V2 — 2-Factor Composite")
-    print(f"{'='*52}")
+    print(f"{'=' * 52}")
     print(f"  Period:        {START} → {END}")
     print("  Factors:       volume_1m (低量) + price_1m (短期动量)")
     print("  Method:        Equal-weight cross-sectional rank")
     print("  Returns:       Forward (T → T+1)")
     print(f"  Dates:         {results['n_dates']}")
     print(f"\n  {'Metric':<20s} {'Value':>10s}")
-    print(f"  {'─'*20} {'─'*10}")
+    print(f"  {'─' * 20} {'─' * 10}")
     print(f"  {'Forward IC':<20s} {results['forward_ic']:>10.4f}")
     print(f"  {'IC IR':<20s} {results['forward_ic_ir']:>10.3f}")
     print(f"  {'IC > 0':<20s} {results['forward_ic_pos_pct']:>10.1%}")
@@ -118,7 +124,7 @@ def compute() -> dict:
     print(f"  {'LS Max DD':<20s} {results['ls_max_dd']:>10.2%}")
     print(f"  {'Q1 Ann Return':<20s} {results['q1_ann_return']:>10.2%}")
     print(f"  {'Q5 Ann Return':<20s} {results['q5_ann_return']:>10.2%}")
-    print(f"{'='*52}\n")
+    print(f"{'=' * 52}\n")
 
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with open(OUTPUT / "result.json", "w") as f:
@@ -126,6 +132,7 @@ def compute() -> dict:
     print(f"Saved: {OUTPUT}/result.json")
     con.close()
     return results
+
 
 if __name__ == "__main__":
     compute()

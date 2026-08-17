@@ -21,30 +21,73 @@ import pandas as pd
 import pytest
 
 from analysis_v2.core.transform import (
-    safe_boll, safe_delta, safe_ema, safe_inverse, safe_kurt,
-    safe_log, safe_macd, safe_max, safe_min, safe_momentum,
-    safe_negate, safe_rank, safe_roc, safe_rsi, safe_sign,
-    safe_skew, safe_sma, safe_sqrt, safe_std, safe_zscore,
+    safe_boll,
+    safe_delta,
+    safe_ema,
+    safe_inverse,
+    safe_kurt,
+    safe_log,
+    safe_macd,
+    safe_max,
+    safe_min,
+    safe_momentum,
+    safe_negate,
+    safe_rank,
+    safe_roc,
+    safe_rsi,
+    safe_sign,
+    safe_skew,
+    safe_sma,
+    safe_sqrt,
+    safe_std,
+    safe_zscore,
 )
 from analysis_v2.factors.expression.phase2_ops import (
-    days_from_last_change, humpdecay, last_diff_value,
-    normalize, pasteurize, ts_backfill, ts_ir,
-    ts_kurtosis, ts_regression, ts_skewness,
+    days_from_last_change,
+    humpdecay,
+    last_diff_value,
+    normalize,
+    pasteurize,
+    ts_backfill,
+    ts_ir,
+    ts_kurtosis,
+    ts_regression,
+    ts_skewness,
 )
 
 # Mirrors the _SAFE dict inlined in cap_stratification.py
 _SAFE: dict[str, Any] = {
-    "log": safe_log, "sqrt": safe_sqrt, "abs": np.abs, "rank": safe_rank,
-    "zscore": safe_zscore, "sign": safe_sign, "neg": safe_negate, "inv": safe_inverse,
-    "sma": safe_sma, "ema": safe_ema, "std": safe_std, "rsi": safe_rsi,
-    "macd": safe_macd, "momentum": safe_momentum, "roc": safe_roc,
-    "skew": safe_skew, "kurt": safe_kurt, "min": safe_min, "max": safe_max,
-    "delta": safe_delta, "boll": safe_boll,
-    "ts_skewness": ts_skewness, "ts_kurtosis": ts_kurtosis, "ts_ir": ts_ir,
-    "ts_backfill": ts_backfill, "ts_regression": ts_regression,
-    "normalize": normalize, "pasteurize": pasteurize,
+    "log": safe_log,
+    "sqrt": safe_sqrt,
+    "abs": np.abs,
+    "rank": safe_rank,
+    "zscore": safe_zscore,
+    "sign": safe_sign,
+    "neg": safe_negate,
+    "inv": safe_inverse,
+    "sma": safe_sma,
+    "ema": safe_ema,
+    "std": safe_std,
+    "rsi": safe_rsi,
+    "macd": safe_macd,
+    "momentum": safe_momentum,
+    "roc": safe_roc,
+    "skew": safe_skew,
+    "kurt": safe_kurt,
+    "min": safe_min,
+    "max": safe_max,
+    "delta": safe_delta,
+    "boll": safe_boll,
+    "ts_skewness": ts_skewness,
+    "ts_kurtosis": ts_kurtosis,
+    "ts_ir": ts_ir,
+    "ts_backfill": ts_backfill,
+    "ts_regression": ts_regression,
+    "normalize": normalize,
+    "pasteurize": pasteurize,
     "days_from_last_change": days_from_last_change,
-    "last_diff_value": last_diff_value, "humpdecay": humpdecay,
+    "last_diff_value": last_diff_value,
+    "humpdecay": humpdecay,
 }
 
 
@@ -453,7 +496,9 @@ class TestAnalyzeCapStratificationIntegration:
         captured_exprs = []
 
         def mock_bt_cap_split(factor_s, cap_df, close_wide, direction, **kwargs):
-            captured_exprs.append((direction, factor_s.name if hasattr(factor_s, 'name') else '?'))
+            captured_exprs.append(
+                (direction, factor_s.name if hasattr(factor_s, "name") else "?")
+            )
             return [
                 {
                     "group": "< 100亿 (small)",

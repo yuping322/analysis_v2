@@ -33,7 +33,10 @@ def _aggregate_signals(
         except Exception as exc:
             logger.warning(
                 "%s sub-signal %s failed for %s: %s",
-                logger_prefix, name, symbol, exc,
+                logger_prefix,
+                name,
+                symbol,
+                exc,
             )
             continue
     if not all_results:
@@ -280,18 +283,22 @@ class RegimeConditionalSignal(SignalBase):
             result = self.up_signal.detect(symbol, end_date)
             if not result.empty:
                 result["metadata"] = result["metadata"].apply(
-                    lambda m: {**m, "regime": "bull"}
-                    if isinstance(m, dict)
-                    else {"regime": "bull"}
+                    lambda m: (
+                        {**m, "regime": "bull"}
+                        if isinstance(m, dict)
+                        else {"regime": "bull"}
+                    )
                 )
             return result
         if not is_bull and self.down_signal is not None:
             result = self.down_signal.detect(symbol, end_date)
             if not result.empty:
                 result["metadata"] = result["metadata"].apply(
-                    lambda m: {**m, "regime": "bear"}
-                    if isinstance(m, dict)
-                    else {"regime": "bear"}
+                    lambda m: (
+                        {**m, "regime": "bear"}
+                        if isinstance(m, dict)
+                        else {"regime": "bear"}
+                    )
                 )
             return result
         return pd.DataFrame(
@@ -396,9 +403,7 @@ class EnsembleSignal(SignalBase):
             return pd.DataFrame(
                 columns=["date", "type", "direction", "strength", "metadata"]
             )
-        combined = _aggregate_signals(
-            self.signals, symbol, end_date, "EnsembleSignal"
-        )
+        combined = _aggregate_signals(self.signals, symbol, end_date, "EnsembleSignal")
         if combined is None:
             return pd.DataFrame(
                 columns=["date", "type", "direction", "strength", "metadata"]

@@ -1,4 +1,5 @@
 """P13_GrowthQualityLowVol 回测 + 与 P4/P6/H2/S1/S16 对比"""
+
 import sys
 
 sys.path.insert(0, ".")
@@ -92,17 +93,21 @@ for name, cfg in STRATEGIES.items():
         total_ret = cum.iloc[-1] - 1
         ann_ret = (1 + total_ret) ** (252 / len(daily_ret)) - 1
         mdd = (cum / cum.cummax() - 1).min()
-        sharpe = daily_ret.mean() / daily_ret.std() * (252 ** 0.5)
+        sharpe = daily_ret.mean() / daily_ret.std() * (252**0.5)
         calmar = ann_ret / abs(mdd) if mdd != 0 else 0
+
         class FakeResult:
             sharpe = sharpe
             annual_return = ann_ret
             max_drawdown = mdd
             calmar = calmar
             n_rebalances = 0
+
         r = FakeResult()
         results.append((display, name, r))
-        print(f"  {display}: Sharpe={r.sharpe:.3f}  AnnRet={r.annual_return:+.2%}  MDD={r.max_drawdown:+.2%}")
+        print(
+            f"  {display}: Sharpe={r.sharpe:.3f}  AnnRet={r.annual_return:+.2%}  MDD={r.max_drawdown:+.2%}"
+        )
         continue
 
     avail = {k: v for k, v in panels.items() if k in weights}
@@ -114,12 +119,19 @@ for name, cfg in STRATEGIES.items():
     composite = build_composite(avail, {k: weights[k] for k in avail}, close=close)
 
     r = run_backtest(
-        mode="topk", close=close, factor=composite,
-        top_k=TOP_K, hold_days=HOLD_DAYS, cost_bp=COST_BP,
-        execution_lag_days=1, min_stocks=5,
+        mode="topk",
+        close=close,
+        factor=composite,
+        top_k=TOP_K,
+        hold_days=HOLD_DAYS,
+        cost_bp=COST_BP,
+        execution_lag_days=1,
+        min_stocks=5,
     )
     results.append((display, name, r))
-    print(f"  {display}: Sharpe={r.sharpe:.3f}  AnnRet={r.annual_return:+.2%}  MDD={r.max_drawdown:+.2%}")
+    print(
+        f"  {display}: Sharpe={r.sharpe:.3f}  AnnRet={r.annual_return:+.2%}  MDD={r.max_drawdown:+.2%}"
+    )
 
 
 print("\n" + "=" * 90)
@@ -127,4 +139,6 @@ print("排名 | 策略 | Sharpe | 年化收益 | 最大回撤 | Calmar | 换手�
 print("=" * 90)
 sorted_res = sorted(results, key=lambda x: x[2].sharpe, reverse=True)
 for rank, (display, name, r) in enumerate(sorted_res, 1):
-    print(f"{rank:>3d}  | {display:20s} | {r.sharpe:>7.3f} | {r.annual_return:>+8.2%} | {r.max_drawdown:>+8.2%} | {r.calmar:>7.3f}")
+    print(
+        f"{rank:>3d}  | {display:20s} | {r.sharpe:>7.3f} | {r.annual_return:>+8.2%} | {r.max_drawdown:>+8.2%} | {r.calmar:>7.3f}"
+    )

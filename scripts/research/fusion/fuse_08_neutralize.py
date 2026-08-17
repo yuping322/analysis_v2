@@ -295,7 +295,11 @@ def run() -> dict:
             common_symbols = returns.columns.intersection(close_panel.columns)
             close_panel = close_panel[common_symbols]
             str_sal = compute_str_salience_from_close(close_panel)
-            if str_sal is not None and not str_sal.empty and str_sal.notna().sum().sum() > 1000:
+            if (
+                str_sal is not None
+                and not str_sal.empty
+                and str_sal.notna().sum().sum() > 1000
+            ):
                 factors["str_salience"] = str_sal
                 avail.append("str_salience")
                 print("  str_salience 已加入")
@@ -309,7 +313,9 @@ def run() -> dict:
     print("\n[3/5] 加载行业 & 市值数据...")
     industry_map = load_industry_map(cache)
     if not industry_map.empty:
-        print(f"  行业分类: {industry_map['industry_l1'].nunique()} 个行业, {len(industry_map)} 只股票")
+        print(
+            f"  行业分类: {industry_map['industry_l1'].nunique()} 个行业, {len(industry_map)} 只股票"
+        )
     else:
         print("  行业数据不可用,降级为仅市值中性化")
 
@@ -392,8 +398,12 @@ def run() -> dict:
         beta = compute_beta(ret, hs300_ret)
         return {
             **m,
-            "hs300_corr": round(corr, 4) if not (isinstance(corr, float) and np.isnan(corr)) else float("nan"),
-            "hs300_beta": round(beta, 4) if not (isinstance(beta, float) and np.isnan(beta)) else float("nan"),
+            "hs300_corr": round(corr, 4)
+            if not (isinstance(corr, float) and np.isnan(corr))
+            else float("nan"),
+            "hs300_beta": round(beta, 4)
+            if not (isinstance(beta, float) and np.isnan(beta))
+            else float("nan"),
         }
 
     raw_m = summarize(raw_ew)
@@ -431,7 +441,15 @@ def run() -> dict:
                 f"{neut_icw_m.get('hs300_beta', float('nan')):.4f}",
             ],
         },
-        index=["年化收益", "Sharpe", "最大回撤", "Calmar", "月胜率", "HS300相关", "HS300 Beta"],
+        index=[
+            "年化收益",
+            "Sharpe",
+            "最大回撤",
+            "Calmar",
+            "月胜率",
+            "HS300相关",
+            "HS300 Beta",
+        ],
     )
     print_table(cmp, title="融合方案对比 (2024-01 → 2026-06)")
 
@@ -472,7 +490,9 @@ def run() -> dict:
             "has_industry": not industry_map.empty,
         },
     }
-    (out_dir / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+    (out_dir / "result.json").write_text(
+        json.dumps(result, indent=2, ensure_ascii=False)
+    )
 
     # report.md
     md = [
@@ -488,7 +508,9 @@ def run() -> dict:
         "|---|---|---|---|",
     ]
     for idx in cmp.index:
-        md.append(f"| {idx} | {cmp.loc[idx, '原始等权(Baseline)']} | {cmp.loc[idx, '中性化等权']} | {cmp.loc[idx, '中性化IC加权']} |")
+        md.append(
+            f"| {idx} | {cmp.loc[idx, '原始等权(Baseline)']} | {cmp.loc[idx, '中性化等权']} | {cmp.loc[idx, '中性化IC加权']} |"
+        )
     md.append("")
     md.append("## Beta 暴露变化")
     md.append(f"- 原始等权 Beta: {raw_beta:.4f}")

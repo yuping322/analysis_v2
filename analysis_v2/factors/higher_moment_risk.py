@@ -139,9 +139,7 @@ class DownsideBeta252Factor(FactorBase):
             var_m = np.nanvar(xm_d)
             if var_m == 0 or not np.isfinite(var_m):
                 return np.nan
-            cov = np.nanmean(
-                (xi_d - np.nanmean(xi_d)) * (xm_d - np.nanmean(xm_d))
-            )
+            cov = np.nanmean((xi_d - np.nanmean(xi_d)) * (xm_d - np.nanmean(xm_d)))
             return float(cov / var_m)
 
         pos = pd.Series(np.arange(len(ri_arr)), index=r_i.index)

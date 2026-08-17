@@ -108,17 +108,30 @@ class MacroSensitivityBase(MacroFactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         if ctx.daily.empty:
-            return vec_to_wide(np.array([]), ctx, symbols, start_date, self.name, **kwargs)
+            return vec_to_wide(
+                np.array([]), ctx, symbols, start_date, self.name, **kwargs
+            )
 
         window = kwargs.get("window", 60)
 
         macro = self._get_macro_series(end_date=end_date, **kwargs)
         if macro.empty:
             return vec_to_wide(
-                np.full(len(ctx.daily), np.nan), ctx, symbols, start_date, self.name, **kwargs
+                np.full(len(ctx.daily), np.nan),
+                ctx,
+                symbols,
+                start_date,
+                self.name,
+                **kwargs,
             )
 
         macro_arr = macro.reindex(ctx.daily["date"]).fillna(0).to_numpy()
@@ -211,9 +224,7 @@ class RateBetaFactor(MacroSensitivityBase):
         return self._get_daily_price(symbol, end_date=end_date, **kwargs)
 
 
-FactorRegistry.register(
-    "rate_beta", RateBetaFactor, aliases=["rate_beta"]
-)
+FactorRegistry.register("rate_beta", RateBetaFactor, aliases=["rate_beta"])
 
 
 class GoldBetaFactor(MacroSensitivityBase):
@@ -261,8 +272,7 @@ class OilBetaFactor(MacroSensitivityBase):
 
     def _get_macro_series(self, end_date=None, **kwargs) -> pd.Series:
         df = self.data_source.get_crude_oil()
-        series = _read_col(df, "crude_oil_change_pct")
-        return series
+        return _read_col(df, "crude_oil_change_pct")
 
     def _get_price_series(
         self, symbol: str, end_date: str | None = None, **kwargs

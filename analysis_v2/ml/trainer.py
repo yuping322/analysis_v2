@@ -96,7 +96,8 @@ class MLTrainer:
         try:
             final_model.fit(final_x.to_numpy(), frame["label"].to_numpy(dtype=float))
         except Exception as exc:
-            raise MLTrainingError("final model fit failed") from exc
+            msg = "final model fit failed"
+            raise MLTrainingError(msg) from exc
 
         return TrainingOutput(
             model=final_model,

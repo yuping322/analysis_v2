@@ -314,7 +314,7 @@ def _is_valid_day(day: float) -> bool:
     return not np.isnan(day)
 
 
-def run_strategy(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:  # noqa: C901
+def run_strategy(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """H3：三种入场策略对比——新高即买 / 回调 -5% 买入（自回调点计）/ 回调后再创新高买入。"""
     results = []
     for h in HORIZONS:

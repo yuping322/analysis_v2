@@ -21,7 +21,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 
 from analysis_v2.evaluation.unified import FactorEval
 from analysis_v2.ml.platform.components.strategy.production_strategies import (
@@ -152,12 +154,16 @@ def _market_benchmark(returns: pd.DataFrame) -> dict:
 
 
 def evaluate_strategy(
-    name: str, meta, cache: FactorCache, eval_obj: FactorEval,
-    returns: pd.DataFrame, dates: list,
+    name: str,
+    meta,
+    cache: FactorCache,
+    eval_obj: FactorEval,
+    returns: pd.DataFrame,
+    dates: list,
 ) -> dict:
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print(f"  {meta.display} ({name})")
-    print(f"{'='*70}")
+    print(f"{'=' * 70}")
 
     factor_names = list(meta.weights.keys())
     negate = {n for n in factor_names if meta.weights[n] < 0}
@@ -173,7 +179,9 @@ def evaluate_strategy(
                 factor_panels[f] = p
                 daily_count = (p.notna()).sum(axis=1)
                 valid_days = (daily_count >= MIN_STOCKS).sum()
-                print(f"  {f}: {p.shape}, >={MIN_STOCKS} stocks in {valid_days}/{len(p)} days")
+                print(
+                    f"  {f}: {p.shape}, >={MIN_STOCKS} stocks in {valid_days}/{len(p)} days"
+                )
             else:
                 print(f"  {f}: EMPTY (skipped)")
                 missing.append(f)
@@ -183,12 +191,22 @@ def evaluate_strategy(
 
     if len(factor_panels) < 1:
         print("  ❌ No factors available — skipping")
-        return {"name": name, "display": meta.display, "skipped": True, "missing": missing}
+        return {
+            "name": name,
+            "display": meta.display,
+            "skipped": True,
+            "missing": missing,
+        }
 
     factor_df = _build_composite_panel(factor_panels, negate, dates)
     if factor_df.empty:
         print("  ❌ Composite empty after alignment")
-        return {"name": name, "display": meta.display, "skipped": True, "missing": missing}
+        return {
+            "name": name,
+            "display": meta.display,
+            "skipped": True,
+            "missing": missing,
+        }
 
     common_dates = sorted(factor_df.index.intersection(returns.index))
     common_syms = factor_df.columns.intersection(returns.columns)
@@ -199,17 +217,25 @@ def evaluate_strategy(
     # IC
     ic_series = eval_obj.ic(f_aligned, r_aligned, min_stocks=MIN_STOCKS)
     ic_summary = eval_obj.ic_summary(ic_series)
-    print(f"  IC: mean={ic_summary['mean_ic']:.4f}  IR={ic_summary['ir']:.3f}  "
-          f"pos={ic_summary['pos_pct']:.1%}  t={ic_summary['t_stat']:.2f}  n={ic_summary['n_days']}")
+    print(
+        f"  IC: mean={ic_summary['mean_ic']:.4f}  IR={ic_summary['ir']:.3f}  "
+        f"pos={ic_summary['pos_pct']:.1%}  t={ic_summary['t_stat']:.2f}  n={ic_summary['n_days']}"
+    )
 
     # 分组收益
     grp = eval_obj.group_returns(f_aligned, r_aligned, n_groups=5)
     if grp is not None and not grp.empty:
         print("  Groups:")
         for _, row in grp.iterrows():
-            print(f"    G{int(row['group'])+1}: mean={row['mean']:.4%}  sharpe={row['sharpe']:.3f}")
-        g1 = grp[grp["group"] == 0]["mean"].iloc[0] if len(grp[grp["group"] == 0]) else 0
-        g5 = grp[grp["group"] == 4]["mean"].iloc[0] if len(grp[grp["group"] == 4]) else 0
+            print(
+                f"    G{int(row['group']) + 1}: mean={row['mean']:.4%}  sharpe={row['sharpe']:.3f}"
+            )
+        g1 = (
+            grp[grp["group"] == 0]["mean"].iloc[0] if len(grp[grp["group"] == 0]) else 0
+        )
+        g5 = (
+            grp[grp["group"] == 4]["mean"].iloc[0] if len(grp[grp["group"] == 4]) else 0
+        )
         ls_mean = g1 - g5
     else:
         ls_mean = 0.0
@@ -217,19 +243,21 @@ def evaluate_strategy(
     # TopK 回测
     bt = _top_k_backtest(f_aligned, r_aligned, cost_bp=0.0)
     if bt["ann_ret"] is not None:
-        print(f"  Top-{TOP_K} ({REBALANCE_DAYS}d rebalance): ann={bt['ann_ret']:.2%}  "
-              f"sharpe={bt['sharpe']:.3f}  mdd={bt['mdd']:.2%}  n={bt['n_days']}d  reb={bt['rebalances']}")
+        print(
+            f"  Top-{TOP_K} ({REBALANCE_DAYS}d rebalance): ann={bt['ann_ret']:.2%}  "
+            f"sharpe={bt['sharpe']:.3f}  mdd={bt['mdd']:.2%}  n={bt['n_days']}d  reb={bt['rebalances']}"
+        )
 
     return {
         "name": name,
         "display": meta.display,
         "n_factors": len(factor_panels),
         "missing_factors": missing,
-        "ic_mean": float(ic_summary['mean_ic']),
-        "ic_ir": float(ic_summary['ir']),
-        "ic_pos": float(ic_summary['pos_pct']),
-        "ic_t": float(ic_summary['t_stat']),
-        "ic_n": int(ic_summary['n_days']),
+        "ic_mean": float(ic_summary["mean_ic"]),
+        "ic_ir": float(ic_summary["ir"]),
+        "ic_pos": float(ic_summary["pos_pct"]),
+        "ic_t": float(ic_summary["t_stat"]),
+        "ic_n": int(ic_summary["n_days"]),
         "ls_mean": float(ls_mean),
         "ann_ret": bt.get("ann_ret"),
         "sharpe": bt.get("sharpe"),
@@ -267,30 +295,38 @@ def main():
         except Exception as e:
             print(f"  ❌ {name}: {e}")
             import traceback
+
             traceback.print_exc()
             results.append({"name": name, "display": meta.display, "error": str(e)})
 
     # 市场基准
     bench = _market_benchmark(returns)
     if bench:
-        print(f"\n  Market benchmark: ann={bench['ann_ret']:.2%}  sharpe={bench['sharpe']:.3f}  mdd={bench['mdd']:.2%}")
+        print(
+            f"\n  Market benchmark: ann={bench['ann_ret']:.2%}  sharpe={bench['sharpe']:.3f}  mdd={bench['mdd']:.2%}"
+        )
 
     # === 生成 Markdown 报告 ===
     report = []
     report.append("# 生产策略综合评估报告 (P1-P11 + P6v2)\n")
     report.append(f"**生成时间**: {datetime.now().isoformat(timespec='seconds')}  ")
     report.append(f"**时间段**: {START} → {END}  ")
-    report.append(f"**回测参数**: Top-{TOP_K} 等权, {REBALANCE_DAYS}交易日调仓, 无交易成本  ")
+    report.append(
+        f"**回测参数**: Top-{TOP_K} 等权, {REBALANCE_DAYS}交易日调仓, 无交易成本  "
+    )
     report.append("**股票池**: 全 A 股 (剔除 ST/688)\n")
     report.append("---\n\n")
 
     # Summary table
     report.append("## 一、策略综合排名 (按夏普比降序)\n\n")
-    report.append("| 排名 | 策略 | 因子数 | IC均值 | IR | IC胜率 | TopK年化 | 夏普 | 最大回撤 | 调仓次数 | IC天数 |\n")
+    report.append(
+        "| 排名 | 策略 | 因子数 | IC均值 | IR | IC胜率 | TopK年化 | 夏普 | 最大回撤 | 调仓次数 | IC天数 |\n"
+    )
     report.append("|:---:|:---|:---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
     sorted_res = sorted(
         [r for r in results if r.get("sharpe") is not None],
-        key=lambda x: x.get("sharpe", -999), reverse=True
+        key=lambda x: x.get("sharpe", -999),
+        reverse=True,
     )
     for i, r in enumerate(sorted_res, 1):
         ann = f"{r['ann_ret']:+.2%}" if r.get("ann_ret") is not None else "N/A"
@@ -315,7 +351,9 @@ def main():
                 miss = ", ".join(r.get("missing", []))
                 report.append(f"| {r['display']} | 因子未缓存 | {miss} |\n")
             elif r.get("error"):
-                report.append(f"| {r.get('display', r['name'])} | 异常 | {r['error'][:60]} |\n")
+                report.append(
+                    f"| {r.get('display', r['name'])} | 异常 | {r['error'][:60]} |\n"
+                )
     else:
         report.append("（无）\n")
 
@@ -324,23 +362,39 @@ def main():
     for r in results:
         report.append(f"### {r['display']}\n\n")
         if r.get("skipped"):
-            report.append(f"- ⚠️ 跳过: 因子未缓存 ({', '.join(r.get('missing', []))})\n\n")
+            report.append(
+                f"- ⚠️ 跳过: 因子未缓存 ({', '.join(r.get('missing', []))})\n\n"
+            )
             continue
         if r.get("error"):
             report.append(f"- ❌ 异常: {r['error']}\n\n")
             continue
-        report.append(f"- **因子数**: {r['n_factors']} (缺失: {', '.join(r.get('missing_factors', [])) or '无'})\n")
-        report.append(f"- **IC**: mean={r['ic_mean']:+.4f}  IR={r['ic_ir']:.2f}  pos={r['ic_pos']:.1%}  t={r['ic_t']:.2f}  n={r['ic_n']}\n")
+        report.append(
+            f"- **因子数**: {r['n_factors']} (缺失: {', '.join(r.get('missing_factors', [])) or '无'})\n"
+        )
+        report.append(
+            f"- **IC**: mean={r['ic_mean']:+.4f}  IR={r['ic_ir']:.2f}  pos={r['ic_pos']:.1%}  t={r['ic_t']:.2f}  n={r['ic_n']}\n"
+        )
         report.append(f"- **Long-Short 日均**: {r['ls_mean']:.4%}\n")
-        report.append(f"- **Top-{TOP_K} 回测**: 年化={r.get('ann_ret'):.2%}  夏普={r['sharpe']:.3f}  mdd={r.get('mdd'):.2%}\n")
-        report.append(f"- **调仓**: {REBALANCE_DAYS}d 频率, 共 {r.get('rebalances', 0)} 次, 平均换手 {r.get('avg_turnover', 0):.1%}\n\n")
+        report.append(
+            f"- **Top-{TOP_K} 回测**: 年化={r.get('ann_ret'):.2%}  夏普={r['sharpe']:.3f}  mdd={r.get('mdd'):.2%}\n"
+        )
+        report.append(
+            f"- **调仓**: {REBALANCE_DAYS}d 频率, 共 {r.get('rebalances', 0)} 次, 平均换手 {r.get('avg_turnover', 0):.1%}\n\n"
+        )
 
     # 数据范围说明
     report.append("\n## 三、数据范围说明\n\n")
-    report.append("- 本次评估时间段为 2023-01-01 → 2026-07-01 (841 交易日 × 5668 股票)\n")
+    report.append(
+        "- 本次评估时间段为 2023-01-01 → 2026-07-01 (841 交易日 × 5668 股票)\n"
+    )
     report.append("- `prod_*` 因子未缓存于 FactorCache, P1-P6/P6v2 策略被跳过\n")
-    report.append("- 季度因子 (f_score, cfp, bps, tata, gs_ret_std_20, beta_raw) 使用 forward-fill (limit=90) 填补\n")
-    report.append(f"- 每天 composite 至少需要 {MIN_STOCKS} 股票有效才会计算 IC/分组收益\n")
+    report.append(
+        "- 季度因子 (f_score, cfp, bps, tata, gs_ret_std_20, beta_raw) 使用 forward-fill (limit=90) 填补\n"
+    )
+    report.append(
+        f"- 每天 composite 至少需要 {MIN_STOCKS} 股票有效才会计算 IC/分组收益\n"
+    )
     report.append(f"- Top-{TOP_K} 等权持仓, {REBALANCE_DAYS} 交易日调仓, 无交易成本\n")
     report.append("- 市场基准为全 A 等权日收益均值\n\n")
 
@@ -350,34 +404,53 @@ def main():
 
     # 写 JSON
     import json
+
     result_path = OUTPUT_DIR / "result.json"
-    out = {"strategies": results, "benchmark": bench,
-           "params": {"start": START, "end": END, "top_k": TOP_K,
-                      "rebalance_days": REBALANCE_DAYS, "min_stocks": MIN_STOCKS,
-                      "returns_definition": "next-day close-to-close"}}
-    result_path.write_text(json.dumps(out, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    out = {
+        "strategies": results,
+        "benchmark": bench,
+        "params": {
+            "start": START,
+            "end": END,
+            "top_k": TOP_K,
+            "rebalance_days": REBALANCE_DAYS,
+            "min_stocks": MIN_STOCKS,
+            "returns_definition": "next-day close-to-close",
+        },
+    }
+    result_path.write_text(
+        json.dumps(out, indent=2, ensure_ascii=False, default=str), encoding="utf-8"
+    )
 
     # 同时打印到 stdout
     print("\n" + "=" * 70)
     print("  策略对比汇总 (按夏普比降序)")
     print("=" * 70)
-    print(f"{'策略':35s} {'因子':>4s} {'IC':>7s} {'IR':>5s} {'IC胜率':>6s} {'年化':>8s} {'夏普':>6s} {'回撤':>7s}")
+    print(
+        f"{'策略':35s} {'因子':>4s} {'IC':>7s} {'IR':>5s} {'IC胜率':>6s} {'年化':>8s} {'夏普':>6s} {'回撤':>7s}"
+    )
     print("-" * 80)
     for r in sorted_res:
         ann = f"{r['ann_ret']:+.2%}" if r.get("ann_ret") is not None else "N/A"
-        print(f"{r['display']:35s} {r['n_factors']:>4d} {r['ic_mean']:>+7.4f} "
-              f"{r['ic_ir']:>5.2f} {r['ic_pos']:>6.1%} {ann:>8s} {r['sharpe']:>6.3f} {r['mdd']:>+7.2%}")
+        print(
+            f"{r['display']:35s} {r['n_factors']:>4d} {r['ic_mean']:>+7.4f} "
+            f"{r['ic_ir']:>5.2f} {r['ic_pos']:>6.1%} {ann:>8s} {r['sharpe']:>6.3f} {r['mdd']:>+7.2%}"
+        )
     if bench:
-        print(f"{'市场基准(等权)':35s} {'—':>4s} {'—':>7s} {'—':>5s} {'—':>6s} {bench['ann_ret']:>+8.2%} "
-              f"{bench['sharpe']:>6.3f} {bench['mdd']:>+7.2%}")
+        print(
+            f"{'市场基准(等权)':35s} {'—':>4s} {'—':>7s} {'—':>5s} {'—':>6s} {bench['ann_ret']:>+8.2%} "
+            f"{bench['sharpe']:>6.3f} {bench['mdd']:>+7.2%}"
+        )
     if skipped:
         print("\n  跳过的策略:")
         for r in skipped:
-            print(f"    {r.get('display', r['name'])}: {', '.join(r.get('missing', [])) or r.get('error', '原因不明')}")
+            print(
+                f"    {r.get('display', r['name'])}: {', '.join(r.get('missing', [])) or r.get('error', '原因不明')}"
+            )
 
     print(f"\n  报告: {report_path}")
     print(f"  JSON:  {result_path}")
-    print(f"  用时: {time.time()-t0:.1f}s")
+    print(f"  用时: {time.time() - t0:.1f}s")
 
 
 if __name__ == "__main__":

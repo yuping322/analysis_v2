@@ -224,7 +224,7 @@ def classify_factor(name: str, fine: dict[str, str]) -> str:
     return FINE_TO_FAMILY.get(fc, "other")
 
 
-def main() -> None:  # noqa: PLR0915
+def main() -> None:
     # 1) load & merge
     parts = []
     for p in CSVS:

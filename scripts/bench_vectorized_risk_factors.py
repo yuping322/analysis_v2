@@ -49,12 +49,18 @@ def generate_panel(n_stocks: int, n_days: int, seed: int = 42) -> pd.DataFrame:
         low = close * (1 - np.abs(np.random.randn(n_days) * 0.015))
         volume = np.random.randint(1_000_000, 10_000_000, n_days)
         turnover = np.abs(np.random.randn(n_days) * 0.5 + 1.0)
-        df = pd.DataFrame({
-            "symbol": f"S{i:04d}", "date": dates,
-            "open": close * (1 + np.random.randn(n_days) * 0.005),
-            "high": high, "low": low, "close": close,
-            "volume": volume, "turnover_rate": turnover,
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": f"S{i:04d}",
+                "date": dates,
+                "open": close * (1 + np.random.randn(n_days) * 0.005),
+                "high": high,
+                "low": low,
+                "close": close,
+                "volume": volume,
+                "turnover_rate": turnover,
+            }
+        )
         dfs.append(df)
     panel = pd.concat(dfs, ignore_index=True)
     return panel.sort_values(["symbol", "date"]).reset_index(drop=True)
@@ -78,7 +84,8 @@ def _loop_sharpe(p: pd.DataFrame, w: int, rf: float = 0.02) -> pd.Series:
 
 
 def _loop_volatility(p: pd.DataFrame, w: int) -> pd.Series:
-    vals = np.empty(len(p)); vals[:] = np.nan
+    vals = np.empty(len(p))
+    vals[:] = np.nan
     for sym in p["symbol"].unique():
         m = p["symbol"] == sym
         r = p.loc[m, "close"].pct_change(fill_method=None)
@@ -87,7 +94,8 @@ def _loop_volatility(p: pd.DataFrame, w: int) -> pd.Series:
 
 
 def _loop_rolling_var(p: pd.DataFrame, w: int) -> pd.Series:
-    vals = np.empty(len(p)); vals[:] = np.nan
+    vals = np.empty(len(p))
+    vals[:] = np.nan
     for sym in p["symbol"].unique():
         m = p["symbol"] == sym
         r = p.loc[m, "close"].pct_change(fill_method=None)
@@ -96,7 +104,8 @@ def _loop_rolling_var(p: pd.DataFrame, w: int) -> pd.Series:
 
 
 def _loop_rolling_skew(p: pd.DataFrame, w: int) -> pd.Series:
-    vals = np.empty(len(p)); vals[:] = np.nan
+    vals = np.empty(len(p))
+    vals[:] = np.nan
     for sym in p["symbol"].unique():
         m = p["symbol"] == sym
         r = p.loc[m, "close"].pct_change(fill_method=None)
@@ -105,7 +114,8 @@ def _loop_rolling_skew(p: pd.DataFrame, w: int) -> pd.Series:
 
 
 def _loop_rolling_kurt(p: pd.DataFrame, w: int) -> pd.Series:
-    vals = np.empty(len(p)); vals[:] = np.nan
+    vals = np.empty(len(p))
+    vals[:] = np.nan
     for sym in p["symbol"].unique():
         m = p["symbol"] == sym
         r = p.loc[m, "close"].pct_change(fill_method=None)
@@ -114,7 +124,8 @@ def _loop_rolling_kurt(p: pd.DataFrame, w: int) -> pd.Series:
 
 
 def _loop_historical_sigma(p: pd.DataFrame, w: int = 252) -> pd.Series:
-    vals = np.empty(len(p)); vals[:] = np.nan
+    vals = np.empty(len(p))
+    vals[:] = np.nan
     for sym in p["symbol"].unique():
         m = p["symbol"] == sym
         r = p.loc[m, "close"].pct_change(fill_method=None)
@@ -123,7 +134,8 @@ def _loop_historical_sigma(p: pd.DataFrame, w: int = 252) -> pd.Series:
 
 
 def _loop_cumulative_range(p: pd.DataFrame, w: int = 252) -> pd.Series:
-    vals = np.empty(len(p)); vals[:] = np.nan
+    vals = np.empty(len(p))
+    vals[:] = np.nan
     for sym in p["symbol"].unique():
         m = p["symbol"] == sym
         s = p.loc[m]
@@ -136,14 +148,17 @@ def _loop_cumulative_range(p: pd.DataFrame, w: int = 252) -> pd.Series:
 
 
 def _loop_liquidity_barra(p: pd.DataFrame) -> pd.Series:
-    vals = np.empty(len(p)); vals[:] = np.nan
+    vals = np.empty(len(p))
+    vals[:] = np.nan
     for sym in p["symbol"].unique():
         m = p["symbol"] == sym
         tr = p.loc[m, "turnover_rate"]
         with np.errstate(divide="ignore", invalid="ignore"):
-            liq = (0.35 * np.log(tr.rolling(21).mean()) +
-                   0.35 * np.log(tr.rolling(63).mean()) +
-                   0.30 * np.log(tr.rolling(252).mean()))
+            liq = (
+                0.35 * np.log(tr.rolling(21).mean())
+                + 0.35 * np.log(tr.rolling(63).mean())
+                + 0.30 * np.log(tr.rolling(252).mean())
+            )
         vals[m] = liq.values
     return pd.Series(vals, index=p.index)
 
@@ -163,47 +178,97 @@ def _vec_liquidity(ctx: PanelContext) -> np.ndarray:
 
 # ── 基准注册 ──
 
-BenchDef = tuple[str, Callable[[PanelContext], np.ndarray], Callable[[pd.DataFrame], pd.Series]]
+BenchDef = tuple[
+    str, Callable[[PanelContext], np.ndarray], Callable[[pd.DataFrame], pd.Series]
+]
 
 BENCHMARKS: list[BenchDef] = [
     # (name, vec_fn, loop_fn)
-    ("sharpe_20",        lambda ctx: ctx.sharpe(20),        lambda p: _loop_sharpe(p, 20)),
-    ("sharpe_60",        lambda ctx: ctx.sharpe(60),        lambda p: _loop_sharpe(p, 60)),
-    ("sharpe_120",       lambda ctx: ctx.sharpe(120),       lambda p: _loop_sharpe(p, 120)),
-    ("volatility_20",    lambda ctx: ctx.volatility(20),    lambda p: _loop_volatility(p, 20)),
-    ("rolling_var_20",   lambda ctx: ctx.rolling_var(20),   lambda p: _loop_rolling_var(p, 20)),
-    ("rolling_var_60",   lambda ctx: ctx.rolling_var(60),   lambda p: _loop_rolling_var(p, 60)),
-    ("rolling_var_120",  lambda ctx: ctx.rolling_var(120),  lambda p: _loop_rolling_var(p, 120)),
-    ("rolling_skew_20",  lambda ctx: ctx.rolling_skew(20),  lambda p: _loop_rolling_skew(p, 20)),
-    ("rolling_skew_60",  lambda ctx: ctx.rolling_skew(60),  lambda p: _loop_rolling_skew(p, 60)),
-    ("rolling_skew_120", lambda ctx: ctx.rolling_skew(120), lambda p: _loop_rolling_skew(p, 120)),
-    ("rolling_kurt_20",  lambda ctx: ctx.rolling_kurt(20),  lambda p: _loop_rolling_kurt(p, 20)),
-    ("rolling_kurt_60",  lambda ctx: ctx.rolling_kurt(60),  lambda p: _loop_rolling_kurt(p, 60)),
-    ("rolling_kurt_120", lambda ctx: ctx.rolling_kurt(120), lambda p: _loop_rolling_kurt(p, 120)),
-    ("hist_sigma_252",   lambda ctx: ctx.historical_sigma(252), lambda p: _loop_historical_sigma(p, 252)),
-    ("cum_range_252",    lambda ctx: ctx.cumulative_range(252),  lambda p: _loop_cumulative_range(p, 252)),
-    ("liquidity_barra",  _vec_liquidity, _loop_liquidity_barra),
+    ("sharpe_20", lambda ctx: ctx.sharpe(20), lambda p: _loop_sharpe(p, 20)),
+    ("sharpe_60", lambda ctx: ctx.sharpe(60), lambda p: _loop_sharpe(p, 60)),
+    ("sharpe_120", lambda ctx: ctx.sharpe(120), lambda p: _loop_sharpe(p, 120)),
+    (
+        "volatility_20",
+        lambda ctx: ctx.volatility(20),
+        lambda p: _loop_volatility(p, 20),
+    ),
+    (
+        "rolling_var_20",
+        lambda ctx: ctx.rolling_var(20),
+        lambda p: _loop_rolling_var(p, 20),
+    ),
+    (
+        "rolling_var_60",
+        lambda ctx: ctx.rolling_var(60),
+        lambda p: _loop_rolling_var(p, 60),
+    ),
+    (
+        "rolling_var_120",
+        lambda ctx: ctx.rolling_var(120),
+        lambda p: _loop_rolling_var(p, 120),
+    ),
+    (
+        "rolling_skew_20",
+        lambda ctx: ctx.rolling_skew(20),
+        lambda p: _loop_rolling_skew(p, 20),
+    ),
+    (
+        "rolling_skew_60",
+        lambda ctx: ctx.rolling_skew(60),
+        lambda p: _loop_rolling_skew(p, 60),
+    ),
+    (
+        "rolling_skew_120",
+        lambda ctx: ctx.rolling_skew(120),
+        lambda p: _loop_rolling_skew(p, 120),
+    ),
+    (
+        "rolling_kurt_20",
+        lambda ctx: ctx.rolling_kurt(20),
+        lambda p: _loop_rolling_kurt(p, 20),
+    ),
+    (
+        "rolling_kurt_60",
+        lambda ctx: ctx.rolling_kurt(60),
+        lambda p: _loop_rolling_kurt(p, 60),
+    ),
+    (
+        "rolling_kurt_120",
+        lambda ctx: ctx.rolling_kurt(120),
+        lambda p: _loop_rolling_kurt(p, 120),
+    ),
+    (
+        "hist_sigma_252",
+        lambda ctx: ctx.historical_sigma(252),
+        lambda p: _loop_historical_sigma(p, 252),
+    ),
+    (
+        "cum_range_252",
+        lambda ctx: ctx.cumulative_range(252),
+        lambda p: _loop_cumulative_range(p, 252),
+    ),
+    ("liquidity_barra", _vec_liquidity, _loop_liquidity_barra),
 ]
 
 # risk.py 的 12 个因子对应的 PanelContext 方法
 RISK_MAP: dict[str, tuple[str, int]] = {
-    "Variance20":   ("rolling_var", 20),
-    "Variance60":   ("rolling_var", 60),
-    "Variance120":  ("rolling_var", 120),
-    "Skewness20":   ("rolling_skew", 20),
-    "Skewness60":   ("rolling_skew", 60),
-    "Skewness120":  ("rolling_skew", 120),
-    "Kurtosis20":   ("rolling_kurt", 20),
-    "Kurtosis60":   ("rolling_kurt", 60),
-    "Kurtosis120":  ("rolling_kurt", 120),
+    "Variance20": ("rolling_var", 20),
+    "Variance60": ("rolling_var", 60),
+    "Variance120": ("rolling_var", 120),
+    "Skewness20": ("rolling_skew", 20),
+    "Skewness60": ("rolling_skew", 60),
+    "Skewness120": ("rolling_skew", 120),
+    "Kurtosis20": ("rolling_kurt", 20),
+    "Kurtosis60": ("rolling_kurt", 60),
+    "Kurtosis120": ("rolling_kurt", 120),
     "SharpeRatio20": ("sharpe", 20),
     "SharpeRatio60": ("sharpe", 60),
     "SharpeRatio120": ("sharpe", 120),
 }
 # barra.py 的 3 个因子
 BARRA_MAP: dict[str, tuple[str, int]] = {
-    "CumulativeRange":  ("cumulative_range", 252),
-    "HistoricalSigma":  ("historical_sigma", 252),
+    "CumulativeRange": ("cumulative_range", 252),
+    "HistoricalSigma": ("historical_sigma", 252),
 }
 
 
@@ -244,8 +309,10 @@ def main():
     counts = STOCK_COUNTS[:2] if quick else STOCK_COUNTS
 
     print("=" * 120)
-    print(f"{'Benchmark':<22} {'Stocks':<7} {'VEC (s)':<12} {'LOOP (s)':<12} "
-          f"{'Speedup':<9} {'MaxRelDiff':<12} {'Status'}")
+    print(
+        f"{'Benchmark':<22} {'Stocks':<7} {'VEC (s)':<12} {'LOOP (s)':<12} "
+        f"{'Speedup':<9} {'MaxRelDiff':<12} {'Status'}"
+    )
     print("=" * 120)
 
     for n_stocks in counts:
@@ -277,8 +344,10 @@ def main():
             ok = diff < 1e-8
 
             status = "✓" if ok else f"⚠ diff={diff:.2e}"
-            print(f"{name:<22} {n_stocks:<7} {med_vec:<12.4f} {med_loop:<12.4f} "
-                  f"{speedup:<9.1f}x {diff:<12.2e} {status}")
+            print(
+                f"{name:<22} {n_stocks:<7} {med_vec:<12.4f} {med_loop:<12.4f} "
+                f"{speedup:<9.1f}x {diff:<12.2e} {status}"
+            )
 
             # 清除 ctx 缓存以免影响后续 benchmark
             ctx._cache.clear()

@@ -2,6 +2,7 @@
 
 从 cb_cache 读取 daily data，走双低 Top-N walk-forward 网格搜索。
 """
+
 from __future__ import annotations
 
 import sys
@@ -14,7 +15,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -24,7 +27,9 @@ def _load_cached(table: str) -> pd.DataFrame | None:
     return None
 
 
-def compute_double_low(prices: pd.DataFrame, premiums: pd.DataFrame | None = None) -> pd.DataFrame:
+def compute_double_low(
+    prices: pd.DataFrame, premiums: pd.DataFrame | None = None
+) -> pd.DataFrame:
     price_rank = prices.rank(pct=True, axis=1)
     if premiums is not None:
         prem_rank = premiums.rank(pct=True, axis=1)
@@ -101,11 +106,18 @@ def walk_forward_backtest(
         "ic_mean": stats.get("mean_ic", 0.0),
         "ic_ir": stats.get("ir", 0.0),
         "ic_t_stat": stats.get("t_stat", 0.0),
-        "coverage": float(factor_panel.notna().sum().sum() / (len(factor_panel) * len(factor_panel.columns))) if not factor_panel.empty else 0.0,
+        "coverage": float(
+            factor_panel.notna().sum().sum()
+            / (len(factor_panel) * len(factor_panel.columns))
+        )
+        if not factor_panel.empty
+        else 0.0,
     }
 
 
-def compute_cb_factors_from_daily(daily: pd.DataFrame, start: str, end: str) -> dict[str, pd.DataFrame]:
+def compute_cb_factors_from_daily(
+    daily: pd.DataFrame, start: str, end: str
+) -> dict[str, pd.DataFrame]:
     start_dt = pd.Timestamp(start)
     end_dt = pd.Timestamp(end)
     df = daily.copy()
@@ -117,14 +129,20 @@ def compute_cb_factors_from_daily(daily: pd.DataFrame, start: str, end: str) -> 
 
     factors: dict[str, pd.DataFrame] = {}
 
-    price_panel = df.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
+    price_panel = df.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
     if price_panel.empty:
         return factors
 
     factors["double_low_price"] = compute_double_low(price_panel, None)
 
     share_df = _load_cached("convert_bond_share")
-    if share_df is not None and not share_df.empty and "convert_price" in share_df.columns:
+    if (
+        share_df is not None
+        and not share_df.empty
+        and "convert_price" in share_df.columns
+    ):
         latest_conv = share_df.groupby("ts_code")["convert_price"].last()
         common = price_panel.columns.intersection(latest_conv.index)
         if len(common) > 0:
@@ -134,20 +152,32 @@ def compute_cb_factors_from_daily(daily: pd.DataFrame, start: str, end: str) -> 
                 if pd.notna(cp) and cp > 0:
                     premium_panel[col] = (premium_panel[col] / cp - 1.0) * 100.0
             if not premium_panel.empty:
-                factors["double_low_full"] = compute_double_low(price_panel[common], premium_panel)
+                factors["double_low_full"] = compute_double_low(
+                    price_panel[common], premium_panel
+                )
 
     return factors
 
 
-def run_grid_search(daily: pd.DataFrame, start: str, end: str, logger) -> dict[str, Any]:
+def run_grid_search(
+    daily: pd.DataFrame, start: str, end: str, logger
+) -> dict[str, Any]:
     factors = compute_cb_factors_from_daily(daily, start, end)
-    baselines = {k: v for k, v in factors.items() if k.startswith("double_low") and v is not None and not v.empty}
+    baselines = {
+        k: v
+        for k, v in factors.items()
+        if k.startswith("double_low") and v is not None and not v.empty
+    }
     if not baselines:
         return {"error": "no double_low factor"}
 
     factor_panel = sorted(baselines.items(), key=lambda x: x[0])[-1][1]
-    close_panel = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
-    close_panel = close_panel.reindex(index=factor_panel.index, columns=factor_panel.columns).fillna(0)
+    close_panel = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
+    close_panel = close_panel.reindex(
+        index=factor_panel.index, columns=factor_panel.columns
+    ).fillna(0)
     universe_mask = close_panel > 0
 
     n_grid = [15, 20, 30, 50]
@@ -163,8 +193,14 @@ def run_grid_search(daily: pd.DataFrame, start: str, end: str, logger) -> dict[s
             for rebal in rebal_grid:
                 for scoring in score_grid:
                     result = walk_forward_backtest(
-                        factor_panel, close_panel, universe_mask,
-                        n_top=n, hold_days=hold, rebal_days=rebal, start=start, end=end,
+                        factor_panel,
+                        close_panel,
+                        universe_mask,
+                        n_top=n,
+                        hold_days=hold,
+                        rebal_days=rebal,
+                        start=start,
+                        end=end,
                     )
                     record = {
                         "param_N": n,
@@ -183,7 +219,9 @@ def run_grid_search(daily: pd.DataFrame, start: str, end: str, logger) -> dict[s
                         best = dict(record)
 
     if best:
-        best["params"] = {k: best[k] for k in ["param_N", "param_hold", "param_rebal", "param_score"]}
+        best["params"] = {
+            k: best[k] for k in ["param_N", "param_hold", "param_rebal", "param_score"]
+        }
     return {"best": best or {}, "records": records}
 
 
@@ -199,12 +237,20 @@ def main() -> int:
     daily_df = _load_cached("convert_bond_daily")
     if daily_df is not None and not daily_df.empty:
         daily_df["trade_date"] = pd.to_datetime(daily_df["trade_date"])
-        logger.info("loaded cb_daily: %d rows, %d bonds, %s ~ %s",
-                    len(daily_df), daily_df["ts_code"].nunique(),
-                    daily_df["trade_date"].min().date(), daily_df["trade_date"].max().date())
+        logger.info(
+            "loaded cb_daily: %d rows, %d bonds, %s ~ %s",
+            len(daily_df),
+            daily_df["ts_code"].nunique(),
+            daily_df["trade_date"].min().date(),
+            daily_df["trade_date"].max().date(),
+        )
 
     if daily_df is None or daily_df.empty:
-        payload = {"phase": "1", "kill_1_pass": False, "error": "no cb_daily - Phase 0 must run first"}
+        payload = {
+            "phase": "1",
+            "kill_1_pass": False,
+            "error": "no cb_daily - Phase 0 must run first",
+        }
         run.write_result_json(payload)
         run.write_report_md("# Phase 1 — FAIL\n\nno cb_daily data\n")
         run.write_manifest(notes="Kill_1: fail — no data")
@@ -220,7 +266,11 @@ def main() -> int:
         run.finish(1)
         return 1
 
-    logger.info("grid search done: %d combinations, best sharpe=%.4f", len(grid_result["records"]), grid_result.get("best", {}).get("lr_sharpe_net", 0))
+    logger.info(
+        "grid search done: %d combinations, best sharpe=%.4f",
+        len(grid_result["records"]),
+        grid_result.get("best", {}).get("lr_sharpe_net", 0),
+    )
 
     best = grid_result.get("best", {})
     best_sharpe = best.get("lr_sharpe_net", 0.0)
@@ -252,9 +302,12 @@ def main() -> int:
     run.write_result_json(payload)
 
     from _lib_census import write_census, write_census_md
+
     write_census(run.out_dir, "phase_1", grid_result.get("records", []))
     write_census_md(
-        run.out_dir, "phase_1", grid_result.get("records", []),
+        run.out_dir,
+        "phase_1",
+        grid_result.get("records", []),
         selection_logic="Kill 1: lr_sharpe_net >= 0.5 AND annual_excess >= 8%",
         final_params=best,
     )

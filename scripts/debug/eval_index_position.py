@@ -9,6 +9,7 @@
 - data_cache/temp/research/index_position_<ts>/result.json
 - data_cache/temp/research/index_position_<ts>/manifest.json
 """
+
 from __future__ import annotations
 
 import glob
@@ -25,7 +26,11 @@ import pandas as pd
 TARGET_INDICES = {
     "000852.SH": {"name": "中证1000", "alias": "1000", "as_a500": False},
     "399303.SZ": {"name": "国证2000", "alias": "2000", "as_a500": False},
-    "000300.SH": {"name": "沪深300 (近似 A500)", "alias": "a500(≈300)", "as_a500": True},
+    "000300.SH": {
+        "name": "沪深300 (近似 A500)",
+        "alias": "a500(≈300)",
+        "as_a500": True,
+    },
 }
 
 PRICE_HISTORY_START = "2018-01-01"
@@ -81,11 +86,19 @@ class IndexMetrics:
 
 def _read_all_index_daily(target_codes: set[str]) -> pd.DataFrame:
     """从 index_daily 全量分区读历史 close。"""
-    files = sorted(glob.glob("data_cache/market_data/daily/index_daily/date=*/data.parquet"))
+    files = sorted(
+        glob.glob("data_cache/market_data/daily/index_daily/date=*/data.parquet")
+    )
     rows: list[pd.DataFrame] = []
     for f in files:
         df = pd.read_parquet(f)
-        code_col = "index_code" if "index_code" in df.columns else "ts_code" if "ts_code" in df.columns else None
+        code_col = (
+            "index_code"
+            if "index_code" in df.columns
+            else "ts_code"
+            if "ts_code" in df.columns
+            else None
+        )
         if code_col is None:
             continue
         df = df.rename(columns={code_col: "index_code"})
@@ -97,8 +110,11 @@ def _read_all_index_daily(target_codes: set[str]) -> pd.DataFrame:
             rows.append(df)
     big = pd.concat(rows, ignore_index=True).dropna(subset=["close"])
     big = big[big["close"] > 0]
-    big = big.sort_values(["index_code", "date"]).drop_duplicates(["index_code", "date"]).reset_index(drop=True)
-    return big
+    return (
+        big.sort_values(["index_code", "date"])
+        .drop_duplicates(["index_code", "date"])
+        .reset_index(drop=True)
+    )
 
 
 def _read_all_index_valuation(target_codes: set[str]) -> pd.DataFrame:
@@ -107,11 +123,19 @@ def _read_all_index_valuation(target_codes: set[str]) -> pd.DataFrame:
     schema 不一致（早期 pe/pb/pe_ttm，后期 pe/pb/pe_ttm_*/pb_*），
     统一只取稳定的 pe / pb 整体字段（覆盖最全）。
     """
-    files = sorted(glob.glob("data_cache/market_data/daily/index_valuation/date=*/data.parquet"))
+    files = sorted(
+        glob.glob("data_cache/market_data/daily/index_valuation/date=*/data.parquet")
+    )
     rows: list[pd.DataFrame] = []
     for f in files:
         df = pd.read_parquet(f)
-        code_col = "index_code" if "index_code" in df.columns else "ts_code" if "ts_code" in df.columns else None
+        code_col = (
+            "index_code"
+            if "index_code" in df.columns
+            else "ts_code"
+            if "ts_code" in df.columns
+            else None
+        )
         if code_col is None:
             continue
         df = df.rename(columns={code_col: "index_code"})
@@ -123,8 +147,11 @@ def _read_all_index_valuation(target_codes: set[str]) -> pd.DataFrame:
             df["date"] = pd.Timestamp(d)
             rows.append(df)
     big = pd.concat(rows, ignore_index=True)
-    big = big.sort_values(["index_code", "date"]).drop_duplicates(["index_code", "date"]).reset_index(drop=True)
-    return big
+    return (
+        big.sort_values(["index_code", "date"])
+        .drop_duplicates(["index_code", "date"])
+        .reset_index(drop=True)
+    )
 
 
 def _window_stat(series: pd.Series, current: float | None) -> WindowStat:
@@ -256,9 +283,13 @@ def _score_recommendation(
     return "🔴 高位 规避", "；".join(parts)
 
 
-def _normalize_relative_strength(df_price: pd.DataFrame, anchor_date: pd.Timestamp | None = None) -> pd.DataFrame:
+def _normalize_relative_strength(
+    df_price: pd.DataFrame, anchor_date: pd.Timestamp | None = None
+) -> pd.DataFrame:
     """三指数归一化（指定锚日=100）；若不指定则取所有指数均有数据的最后一天"""
-    pivot = df_price.pivot_table(index="date", columns="index_code", values="close").sort_index()
+    pivot = df_price.pivot_table(
+        index="date", columns="index_code", values="close"
+    ).sort_index()
     pivot = pivot.dropna(how="all")
     if anchor_date is None:
         # 找到三指数都有数据的最新日
@@ -274,7 +305,11 @@ def analyze_index(
     df_price: pd.DataFrame,
     df_val: pd.DataFrame,
 ) -> IndexMetrics:
-    sub = df_price[df_price["index_code"] == code].sort_values("date").reset_index(drop=True)
+    sub = (
+        df_price[df_price["index_code"] == code]
+        .sort_values("date")
+        .reset_index(drop=True)
+    )
     if sub.empty:
         raise ValueError(f"no price data for {code}")
 
@@ -297,9 +332,15 @@ def analyze_index(
     # 技术指标
     ma20 = float(sub["close"].rolling(20).mean().iloc[-1]) if len(sub) >= 20 else None
     ma60 = float(sub["close"].rolling(60).mean().iloc[-1]) if len(sub) >= 60 else None
-    ma250 = float(sub["close"].rolling(250).mean().iloc[-1]) if len(sub) >= 250 else None
+    ma250 = (
+        float(sub["close"].rolling(250).mean().iloc[-1]) if len(sub) >= 250 else None
+    )
     rsi14 = _rsi(sub["close"], 14)
-    roc20 = float((sub["close"].iloc[-1] / sub["close"].iloc[-20] - 1) * 100) if len(sub) >= 20 else None
+    roc20 = (
+        float((sub["close"].iloc[-1] / sub["close"].iloc[-20] - 1) * 100)
+        if len(sub) >= 20
+        else None
+    )
     dist_ma250 = float((latest_close / ma250 - 1) * 100) if ma250 else None
 
     above_ma20 = (latest_close > ma20) if ma20 else None
@@ -311,23 +352,33 @@ def analyze_index(
         bullish_alignment = None
 
     # 估值
-    sub_val = df_val[df_val["index_code"] == code].sort_values("date").reset_index(drop=True)
+    sub_val = (
+        df_val[df_val["index_code"] == code].sort_values("date").reset_index(drop=True)
+    )
     if sub_val.empty:
-        pe_current = None; pe_date = None
-        pb_current = None; pb_date = None
+        pe_current = None
+        pe_date = None
+        pb_current = None
+        pb_date = None
         pe_5y = _window_stat(pd.Series([], dtype=float), None)
         pb_5y = _window_stat(pd.Series([], dtype=float), None)
         valuation_note = "本地无该指数 PE/PB 数据"
     else:
         sub_val = sub_val.set_index("date")
         # 当前 PE/PB：从最近分区开始倒查，找第一个非 NaN
-        pe_current = None; pe_date = None
-        pb_current = None; pb_date = None
-        for d, pe_val, pb_val in zip(sub_val.index[::-1], sub_val["pe"][::-1], sub_val["pb"][::-1]):
+        pe_current = None
+        pe_date = None
+        pb_current = None
+        pb_date = None
+        for d, pe_val, pb_val in zip(
+            sub_val.index[::-1], sub_val["pe"][::-1], sub_val["pb"][::-1], strict=False
+        ):
             if pe_current is None and pd.notna(pe_val):
-                pe_current = float(pe_val); pe_date = pd.Timestamp(d).strftime("%Y-%m-%d")
+                pe_current = float(pe_val)
+                pe_date = pd.Timestamp(d).strftime("%Y-%m-%d")
             if pb_current is None and pd.notna(pb_val):
-                pb_current = float(pb_val); pb_date = pd.Timestamp(d).strftime("%Y-%m-%d")
+                pb_current = float(pb_val)
+                pb_date = pd.Timestamp(d).strftime("%Y-%m-%d")
             if pe_current is not None and pb_current is not None:
                 break
 
@@ -400,7 +451,12 @@ def _fmt_pct(p: float | None, suffix: str = "%") -> str:
     return f"{p:.1f}{suffix}"
 
 
-def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anchor_date: pd.Timestamp | None, latest_date: str) -> str:
+def build_report_md(
+    metrics: list[IndexMetrics],
+    relative_df: pd.DataFrame,
+    anchor_date: pd.Timestamp | None,
+    latest_date: str,
+) -> str:
     lines: list[str] = []
     lines.append(f"# 指数位置感报告 — {latest_date}")
     lines.append("")
@@ -412,7 +468,9 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
     lines.append("")
 
     # 总览表
-    lines.append("| 指数 | 代码 | 现价 | 5年价格分位 | 5年PE分位 | 5年PB分位 | 20日ROC | RSI14 | 距年线 | 多头排列 | 结论 |")
+    lines.append(
+        "| 指数 | 代码 | 现价 | 5年价格分位 | 5年PE分位 | 5年PB分位 | 20日ROC | RSI14 | 距年线 | 多头排列 | 结论 |"
+    )
     lines.append("|---|---|---:|---:|---:|---:|---:|---:|---:|:---:|:---|")
     for m in metrics:
         lines.append(
@@ -440,9 +498,15 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
         # 价格分位详情
         lines.append("### 价格分位（5 年 / 1 年 / 60 日）")
         lines.append("")
-        lines.append("| 窗口 | 样本 | 当前 | 最低 | 最高 | 中位 | 当前分位 | 距低% | 距高% |")
+        lines.append(
+            "| 窗口 | 样本 | 当前 | 最低 | 最高 | 中位 | 当前分位 | 距低% | 距高% |"
+        )
         lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
-        for label, ws in [("近5年", m.price_window_5y), ("近1年", m.price_window_1y), ("近60日", m.price_window_60d)]:
+        for label, ws in [
+            ("近5年", m.price_window_5y),
+            ("近1年", m.price_window_1y),
+            ("近60日", m.price_window_60d),
+        ]:
             lines.append(
                 f"| {label} | {ws.n} | {_fmt(ws.current)} | {_fmt(ws.minimum)} | "
                 f"{_fmt(ws.maximum)} | {_fmt(ws.median)} | "
@@ -454,15 +518,31 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
         # 技术指标
         lines.append("### 技术指标")
         lines.append("")
-        lines.append(f"- MA20 = {_fmt(m.ma20)}  | 现价 vs MA20: {_fmt_pct((m.latest_close / m.ma20 - 1) * 100) if m.ma20 else '—'}")
-        lines.append(f"- MA60 = {_fmt(m.ma60)}  | 现价 vs MA60: {_fmt_pct((m.latest_close / m.ma60 - 1) * 100) if m.ma60 else '—'}")
-        lines.append(f"- MA250 = {_fmt(m.ma250)}  | 距年线: {_fmt(m.dist_ma250_pct, '%')}")
-        lines.append(f"- 14 日 RSI = {_fmt(m.rsi14)}  | 20 日 ROC = {_fmt(m.roc20, '%')}")
+        lines.append(
+            f"- MA20 = {_fmt(m.ma20)}  | 现价 vs MA20: {_fmt_pct((m.latest_close / m.ma20 - 1) * 100) if m.ma20 else '—'}"
+        )
+        lines.append(
+            f"- MA60 = {_fmt(m.ma60)}  | 现价 vs MA60: {_fmt_pct((m.latest_close / m.ma60 - 1) * 100) if m.ma60 else '—'}"
+        )
+        lines.append(
+            f"- MA250 = {_fmt(m.ma250)}  | 距年线: {_fmt(m.dist_ma250_pct, '%')}"
+        )
+        lines.append(
+            f"- 14 日 RSI = {_fmt(m.rsi14)}  | 20 日 ROC = {_fmt(m.roc20, '%')}"
+        )
         lines.append("")
-        lines.append(f"- 现价 > MA20: {'✓' if m.above_ma20 else '✗' if m.above_ma20 is False else '—'}")
-        lines.append(f"- 现价 > MA60: {'✓' if m.above_ma60 else '✗' if m.above_ma60 is False else '—'}")
-        lines.append(f"- 现价 > MA250: {'✓' if m.above_ma250 else '✗' if m.above_ma250 is False else '—'}")
-        lines.append(f"- 多头排列（price > MA20 > MA60 > MA250）: {'✓' if m.bullish_alignment else '✗' if m.bullish_alignment is False else '—'}")
+        lines.append(
+            f"- 现价 > MA20: {'✓' if m.above_ma20 else '✗' if m.above_ma20 is False else '—'}"
+        )
+        lines.append(
+            f"- 现价 > MA60: {'✓' if m.above_ma60 else '✗' if m.above_ma60 is False else '—'}"
+        )
+        lines.append(
+            f"- 现价 > MA250: {'✓' if m.above_ma250 else '✗' if m.above_ma250 is False else '—'}"
+        )
+        lines.append(
+            f"- 多头排列（price > MA20 > MA60 > MA250）: {'✓' if m.bullish_alignment else '✗' if m.bullish_alignment is False else '—'}"
+        )
         lines.append("")
 
         # 估值
@@ -474,7 +554,9 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
             lines.append(f"**估值说明**：{m.valuation_note}")
             lines.append("")
         else:
-            lines.append("| 指标 | 当前 | 数据日 | 5年最低 | 5年中位 | 5年最高 | 5年分位 | 备注 |")
+            lines.append(
+                "| 指标 | 当前 | 数据日 | 5年最低 | 5年中位 | 5年最高 | 5年分位 | 备注 |"
+            )
             lines.append("|---|---:|:---:|---:|---:|---:|---:|---|")
             lines.append(
                 f"| PE | {_fmt(m.pe_current)} | {m.pe_date or '—'} | "
@@ -508,28 +590,40 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
         lines.append("| 维度 | 当前 | 5年分位 | 区间判断 |")
         lines.append("|---|---:|---:|:---|")
         if pp is not None:
-            lines.append(f"| 价格 | {_fmt(m.latest_close)} | {_fmt_pct(pp)} | {'偏低' if pp<30 else '中位' if pp<70 else '偏高'} |")
+            lines.append(
+                f"| 价格 | {_fmt(m.latest_close)} | {_fmt_pct(pp)} | {'偏低' if pp < 30 else '中位' if pp < 70 else '偏高'} |"
+            )
         else:
             lines.append(f"| 价格 | {_fmt(m.latest_close)} | — | — |")
         if ep is not None:
-            lines.append(f"| PE | {_fmt(m.pe_current)} | {_fmt_pct(ep)} | {'偏低' if ep<30 else '中位' if ep<70 else '偏高'} |")
+            lines.append(
+                f"| PE | {_fmt(m.pe_current)} | {_fmt_pct(ep)} | {'偏低' if ep < 30 else '中位' if ep < 70 else '偏高'} |"
+            )
         if bp is not None:
-            lines.append(f"| PB | {_fmt(m.pb_current)} | {_fmt_pct(bp)} | {'偏低' if bp<30 else '中位' if bp<70 else '偏高'} |")
+            lines.append(
+                f"| PB | {_fmt(m.pb_current)} | {_fmt_pct(bp)} | {'偏低' if bp < 30 else '中位' if bp < 70 else '偏高'} |"
+            )
         lines.append("")
 
     # 横向对比
     lines.append("## 横向对比 — 三指数归一化走势")
     lines.append("")
     if not relative_df.empty:
-        anchor_str = pd.Timestamp(anchor_date).strftime("%Y-%m-%d") if anchor_date is not None else "—"
+        anchor_str = (
+            pd.Timestamp(anchor_date).strftime("%Y-%m-%d")
+            if anchor_date is not None
+            else "—"
+        )
         last_row = relative_df.iloc[-1]
         first_row = relative_df.iloc[0]
-        lines.append(f"> 以三指数都有数据的最近交易日 {anchor_str} 收盘价 = 100 为基准归一化")
+        lines.append(
+            f"> 以三指数都有数据的最近交易日 {anchor_str} 收盘价 = 100 为基准归一化"
+        )
         lines.append("")
         lines.append("| 日期 | 000852.SH (1000) | 399303.SZ (2000) | 000300.SH (300) |")
         lines.append("|---|---:|---:|---:|")
         n = len(relative_df)
-        for i in [0, n//5, 2*n//5, 3*n//5, 4*n//5, n-1]:
+        for i in [0, n // 5, 2 * n // 5, 3 * n // 5, 4 * n // 5, n - 1]:
             if i < n:
                 row = relative_df.iloc[i]
                 cells = []
@@ -539,20 +633,36 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
                         cells.append(f"{v:.2f}")
                     else:
                         cells.append("—")
-                lines.append(f"| {pd.Timestamp(relative_df.index[i]).strftime('%Y-%m-%d')} | " + " | ".join(cells) + " |")
+                lines.append(
+                    f"| {pd.Timestamp(relative_df.index[i]).strftime('%Y-%m-%d')} | "
+                    + " | ".join(cells)
+                    + " |"
+                )
         lines.append("")
         # 区间走势对比
         lines.append("### 区间涨跌幅对比")
         lines.append("")
         lines.append("| 区间 | 1000 (000852.SH) | 2000 (399303.SZ) | 300 (000300.SH) |")
         lines.append("|---|---:|---:|---:|")
-        for label, n_back in [("近 5 年", 1250), ("近 1 年", 250), ("近 6 月", 125), ("近 3 月", 65), ("近 1 月", 22), ("近 5 日", 5)]:
+        for label, n_back in [
+            ("近 5 年", 1250),
+            ("近 1 年", 250),
+            ("近 6 月", 125),
+            ("近 3 月", 65),
+            ("近 1 月", 22),
+            ("近 5 日", 5),
+        ]:
             if n > n_back:
                 start_row = relative_df.iloc[-n_back]
                 cur_row = relative_df.iloc[-1]
                 cells = []
                 for c in ["000852.SH", "399303.SZ", "000300.SH"]:
-                    if c in start_row and c in cur_row and pd.notna(start_row[c]) and pd.notna(cur_row[c]):
+                    if (
+                        c in start_row
+                        and c in cur_row
+                        and pd.notna(start_row[c])
+                        and pd.notna(cur_row[c])
+                    ):
                         ret = (cur_row[c] / start_row[c] - 1) * 100
                         cells.append(f"{ret:+.2f}%")
                     else:
@@ -566,7 +676,11 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
             ret_df = relative_df.pct_change().dropna()
             if len(ret_df) > 30:
                 corr = ret_df.corr()
-                alias_map = {"000852.SH": "1000", "399303.SZ": "2000", "000300.SH": "300"}
+                alias_map = {
+                    "000852.SH": "1000",
+                    "399303.SZ": "2000",
+                    "000300.SH": "300",
+                }
                 lines.append("| | 1000 | 2000 | 300 |")
                 lines.append("|---|---:|---:|---:|")
                 for c in ["000852.SH", "399303.SZ", "000300.SH"]:
@@ -580,12 +694,24 @@ def build_report_md(metrics: list[IndexMetrics], relative_df: pd.DataFrame, anch
     # 数据缺口与说明
     lines.append("## 数据缺口与说明")
     lines.append("")
-    lines.append("- **A500 (中证A500, 932000.CSI)** 本仓库无任何历史数据，由 `data sync daily` 未纳入 sync plan，本地没法分析。")
-    lines.append("- **沪深300 (000300.SH) 作为 A500 近似**：A500 是 2024-09 推出的新指数，覆盖各行业 500 只龙头，与沪深300 重叠度高，故用 300 近似；二者非等同，结论仅供参考。")
-    lines.append("- **国证2000 (399303.SZ)** 在 `index_valuation` 表里覆盖到 2026-07-07，之后 NaN，报告用回填最近非 NaN 值。")
-    lines.append("- **1000 (000852.SH)** 的 PB 字段最近分区 (7/23 和 7/24) NaN，回填到最近 PB 非 NaN 数据点。")
-    lines.append("- 所有估值口径仅含整体 PE / PB（`pe` / `pb` 字段），等权 / 中位数版本仅最近 2 个分区非空，无法形成有效序列。")
-    lines.append("- 5 年价格窗口：从最新交易日往前推 5 年，三个指数均有完整数据（1000: 2018-01 起, 2000: 2019-05 起, 300: 2018-01 起）。")
+    lines.append(
+        "- **A500 (中证A500, 932000.CSI)** 本仓库无任何历史数据，由 `data sync daily` 未纳入 sync plan，本地没法分析。"
+    )
+    lines.append(
+        "- **沪深300 (000300.SH) 作为 A500 近似**：A500 是 2024-09 推出的新指数，覆盖各行业 500 只龙头，与沪深300 重叠度高，故用 300 近似；二者非等同，结论仅供参考。"
+    )
+    lines.append(
+        "- **国证2000 (399303.SZ)** 在 `index_valuation` 表里覆盖到 2026-07-07，之后 NaN，报告用回填最近非 NaN 值。"
+    )
+    lines.append(
+        "- **1000 (000852.SH)** 的 PB 字段最近分区 (7/23 和 7/24) NaN，回填到最近 PB 非 NaN 数据点。"
+    )
+    lines.append(
+        "- 所有估值口径仅含整体 PE / PB（`pe` / `pb` 字段），等权 / 中位数版本仅最近 2 个分区非空，无法形成有效序列。"
+    )
+    lines.append(
+        "- 5 年价格窗口：从最新交易日往前推 5 年，三个指数均有完整数据（1000: 2018-01 起, 2000: 2019-05 起, 300: 2018-01 起）。"
+    )
     lines.append("")
     lines.append("## 复现命令")
     lines.append("")
@@ -601,11 +727,17 @@ def main() -> None:
     t0 = time.time()
     print("[1/4] 读取 index_daily...", flush=True)
     df_price = _read_all_index_daily(set(TARGET_INDICES.keys()))
-    print(f"  rows: {len(df_price)}, indices: {sorted(df_price['index_code'].unique())}", flush=True)
+    print(
+        f"  rows: {len(df_price)}, indices: {sorted(df_price['index_code'].unique())}",
+        flush=True,
+    )
 
     print("[2/4] 读取 index_valuation...", flush=True)
     df_val = _read_all_index_valuation(set(TARGET_INDICES.keys()))
-    print(f"  rows: {len(df_val)}, indices: {sorted(df_val['index_code'].unique())}", flush=True)
+    print(
+        f"  rows: {len(df_val)}, indices: {sorted(df_val['index_code'].unique())}",
+        flush=True,
+    )
 
     print("[3/4] 计算各指数指标...", flush=True)
     metrics: list[IndexMetrics] = []
@@ -639,6 +771,7 @@ def main() -> None:
             for m in metrics
         ],
     }
+
     # dataclass 转 json 需要 WindowStat 嵌套
     def _to_jsonable(o: Any) -> Any:
         if isinstance(o, dict):
@@ -656,6 +789,7 @@ def main() -> None:
         if hasattr(o, "__dataclass_fields__"):
             return _to_jsonable(asdict(o))
         return str(o)
+
     with open(f"{out_dir}/result.json", "w", encoding="utf-8") as f:
         json.dump(_to_jsonable(result_dict), f, ensure_ascii=False, indent=2)
 
@@ -674,7 +808,12 @@ def main() -> None:
     }
     try:
         import subprocess
-        manifest["git_sha"] = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"]).decode().strip()
+
+        manifest["git_sha"] = (
+            subprocess.check_output(["git", "rev-parse", "--short", "HEAD"])
+            .decode()
+            .strip()
+        )
     except Exception:
         pass
     with open(f"{out_dir}/manifest.json", "w", encoding="utf-8") as f:
@@ -683,7 +822,7 @@ def main() -> None:
     print(f"\n✓ 报告已生成: {out_dir}/report.md")
     print(f"✓ 结果 JSON: {out_dir}/result.json")
     print(f"✓ manifest: {out_dir}/manifest.json")
-    print(f"总耗时: {time.time()-t0:.1f}s")
+    print(f"总耗时: {time.time() - t0:.1f}s")
 
 
 if __name__ == "__main__":

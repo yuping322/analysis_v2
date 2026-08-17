@@ -217,7 +217,7 @@ def empty_events() -> pd.DataFrame:
     )
 
 
-def normalise_event_frame(  # noqa: PLR0913
+def normalise_event_frame(
     frame: pd.DataFrame | None,
     *,
     event_type: str,

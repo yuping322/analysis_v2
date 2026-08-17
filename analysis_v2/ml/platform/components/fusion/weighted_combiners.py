@@ -169,7 +169,9 @@ class ICWeightedCombiner(ComponentBase):
         )
         if ic_df.empty:
             logger.warning("ICWeightedCombiner: IC computation returned empty")
-            return pd.DataFrame(0.0, index=factor_panel.index, columns=[self.output_name])
+            return pd.DataFrame(
+                0.0, index=factor_panel.index, columns=[self.output_name]
+            )
         return _compose_by_date(
             factor_panel, factor_cols, ic_df, output_name=self.output_name
         )
@@ -186,7 +188,9 @@ class IRWeightedCombiner(ComponentBase):
         description="因果 expanding IC/IC 标准差加权因子组合",
     )
 
-    def __init__(self, factor_cols: list[str] | None = None, output_name: str = "alpha"):
+    def __init__(
+        self, factor_cols: list[str] | None = None, output_name: str = "alpha"
+    ):
         self.factor_cols = factor_cols
         self.output_name = output_name
 
@@ -197,7 +201,9 @@ class IRWeightedCombiner(ComponentBase):
             factor_panel[factor_cols], _returns_from_context(ctx)
         )
         if ic_df.empty:
-            return pd.DataFrame(0.0, index=factor_panel.index, columns=[self.output_name])
+            return pd.DataFrame(
+                0.0, index=factor_panel.index, columns=[self.output_name]
+            )
         return _compose_by_date(
             factor_panel,
             factor_cols,
@@ -237,7 +243,9 @@ class RollingICWeightedCombiner(ComponentBase):
             factor_panel[factor_cols], _returns_from_context(ctx)
         )
         if ic_df.empty:
-            return pd.DataFrame(0.0, index=factor_panel.index, columns=[self.output_name])
+            return pd.DataFrame(
+                0.0, index=factor_panel.index, columns=[self.output_name]
+            )
         return _compose_by_date(
             factor_panel,
             factor_cols,

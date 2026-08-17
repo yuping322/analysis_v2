@@ -153,9 +153,8 @@ def _ledoit_wolf_shrinkage(
         phi += np.sum((np.outer(X_std[k], X_std[k]) - sample_corr) ** 2)
     phi = phi / (n * n * p)
 
-    shrinkage = max(0, min(1, phi / delta)) if delta > 0 else 0
+    return max(0, min(1, phi / delta)) if delta > 0 else 0
 
-    return shrinkage
 
 
 def _ewma_cov(
@@ -479,9 +478,8 @@ def _calculate_factor_exposures(
         exposures["liquidity"] = _calculate_liquidity(stocks, date_str, data_source)
 
     exposures = exposures.fillna(0)
-    exposures = exposures.replace([np.inf, -np.inf], 0)
+    return exposures.replace([np.inf, -np.inf], 0)
 
-    return exposures
 
 
 def _calculate_beta(

@@ -33,12 +33,12 @@ WARMUP_MARGIN = 60
 logger = logging.getLogger(__name__)
 
 
-
 def _load_val_series(symbol, col, end_date=None, count=500):
     """从 valuation parquet 加载序列。"""
     cache = FactorCache()
     if end_date and count:
         from datetime import timedelta
+
         end_dt = pd.to_datetime(end_date)
         start_dt = end_dt - timedelta(days=int(count * 1.5))
         start = start_dt.strftime("%Y-%m-%d")
@@ -79,11 +79,11 @@ class LiquidityTurnoverFactor(FactorBase):
     description = "流动性 — 换手率"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        s = _load_val_series(symbol, "turnover_ratio", end_date=end_date, count=count or 250)
+        s = _load_val_series(
+            symbol, "turnover_ratio", end_date=end_date, count=count or 250
+        )
         if s is None or s.empty:
             # Try turnover_rate from stock_daily
             s = _load_daily_turnover(symbol, end_date=end_date, count=count or 250)
@@ -97,6 +97,7 @@ def _load_daily_turnover(symbol, end_date=None, count=500):
     cache = FactorCache()
     if end_date and count:
         from datetime import timedelta
+
         end_dt = pd.to_datetime(end_date)
         start_dt = end_dt - timedelta(days=int(count * 1.5))
         start = start_dt.strftime("%Y-%m-%d")
@@ -118,7 +119,6 @@ def _load_daily_turnover(symbol, end_date=None, count=500):
     return None
 
 
-
 # ── 2. liquidity_turnover_ma5 ──────────────────────────────────
 
 
@@ -131,13 +131,11 @@ class LiquidityTurnoverMa5Factor(FactorBase):
     description = "流动性 — 5日换手率 MA"
     min_history = 25
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        tr = LiquidityTurnoverFactor(name="liquidity_turnover", data_source=self.data_source).compute(
-            symbol, end_date=end_date, count=count
-        )
+        tr = LiquidityTurnoverFactor(
+            name="liquidity_turnover", data_source=self.data_source
+        ).compute(symbol, end_date=end_date, count=count)
         if tr.empty:
             return pd.Series(dtype=float)
         result = tr.rolling(5, min_periods=2).mean()
@@ -156,13 +154,11 @@ class LiquidityTurnoverMa20Factor(FactorBase):
     description = "流动性 — 20日换手率 MA"
     min_history = 40
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        tr = LiquidityTurnoverFactor(name="liquidity_turnover", data_source=self.data_source).compute(
-            symbol, end_date=end_date, count=count
-        )
+        tr = LiquidityTurnoverFactor(
+            name="liquidity_turnover", data_source=self.data_source
+        ).compute(symbol, end_date=end_date, count=count)
         if tr.empty:
             return pd.Series(dtype=float)
         result = tr.rolling(20, min_periods=5).mean()
@@ -181,13 +177,11 @@ class LiquidityTurnoverRankFactor(FactorBase):
     description = "流动性 — 换手率百分位排名"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        tr = LiquidityTurnoverFactor(name="liquidity_turnover", data_source=self.data_source).compute(
-            symbol, end_date=end_date, count=count
-        )
+        tr = LiquidityTurnoverFactor(
+            name="liquidity_turnover", data_source=self.data_source
+        ).compute(symbol, end_date=end_date, count=count)
         if tr.empty:
             return pd.Series(dtype=float)
         result = tr.rank(pct=True)
@@ -197,8 +191,9 @@ class LiquidityTurnoverRankFactor(FactorBase):
 # ── 5. liquidity_turnover_price_corr ───────────────────────
 
 
-@FactorRegistry.register("liquidity_turnover_price_corr",
-                         aliases=["LIQUIDITY_TURNOVER_PRICE_CORR"])
+@FactorRegistry.register(
+    "liquidity_turnover_price_corr", aliases=["LIQUIDITY_TURNOVER_PRICE_CORR"]
+)
 class LiquidityTurnoverPriceCorrFactor(FactorBase):
     """量价背离: 5日收益 vs 滞后5日换手率的滚动相关性。"""
 
@@ -207,9 +202,7 @@ class LiquidityTurnoverPriceCorrFactor(FactorBase):
     description = "流动性 — 换手率与价格变化的相关性"
     min_history = 60
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max((count or 250) + WARMUP_MARGIN, 350) if count else 350
         df = self.data_source.get_stock_daily(
@@ -218,9 +211,9 @@ class LiquidityTurnoverPriceCorrFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         ret_5 = df["close"].pct_change(5, fill_method=None)
-        tr = LiquidityTurnoverFactor(name="liquidity_turnover", data_source=self.data_source).compute(
-            symbol, end_date=end_date, count=count
-        )
+        tr = LiquidityTurnoverFactor(
+            name="liquidity_turnover", data_source=self.data_source
+        ).compute(symbol, end_date=end_date, count=count)
         if tr.empty:
             tr = df["volume"].pct_change(5)
         tr_lag5 = tr.shift(5)
@@ -240,9 +233,7 @@ class LiquidityAmihudExtFactor(FactorBase):
     description = "流动性 — Amihud 非流动性"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -268,13 +259,11 @@ class LiquidityAmihudMa20Factor(FactorBase):
     description = "流动性 — Amihud 20日 MA"
     min_history = 40
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        amihud = LiquidityAmihudExtFactor(name="liquidity_amihud_ext", data_source=self.data_source).compute(
-            symbol, end_date=end_date, count=count
-        )
+        amihud = LiquidityAmihudExtFactor(
+            name="liquidity_amihud_ext", data_source=self.data_source
+        ).compute(symbol, end_date=end_date, count=count)
         if amihud.empty:
             return pd.Series(dtype=float)
         result = amihud.rolling(20, min_periods=5).mean()
@@ -293,13 +282,11 @@ class LiquidityAmihudRankFactor(FactorBase):
     description = "流动性 — Amihud 百分位排名"
     min_history = 40
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        amihud = LiquidityAmihudMa20Factor(name="liquidity_amihud_ma20", data_source=self.data_source).compute(
-            symbol, end_date=end_date, count=count
-        )
+        amihud = LiquidityAmihudMa20Factor(
+            name="liquidity_amihud_ma20", data_source=self.data_source
+        ).compute(symbol, end_date=end_date, count=count)
         if amihud.empty:
             return pd.Series(dtype=float)
         result = amihud.rank(pct=True)
@@ -318,9 +305,7 @@ class LiquidityAmtPerShareFactor(FactorBase):
     description = "流动性 — 每股成交额"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
@@ -328,7 +313,9 @@ class LiquidityAmtPerShareFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        ts = _load_val_series(symbol, "total_shares", end_date=end_date, count=count or 250)
+        ts = _load_val_series(
+            symbol, "total_shares", end_date=end_date, count=count or 250
+        )
         if ts is None or ts.empty:
             return pd.Series(dtype=float)
         # Align lengths
@@ -342,8 +329,9 @@ class LiquidityAmtPerShareFactor(FactorBase):
 # ── 10. liquidity_amt_per_share_ma20 ─────────────────
 
 
-@FactorRegistry.register("liquidity_amt_per_share_ma20",
-                         aliases=["LIQUIDITY_AMT_PER_SHARE_MA20"])
+@FactorRegistry.register(
+    "liquidity_amt_per_share_ma20", aliases=["LIQUIDITY_AMT_PER_SHARE_MA20"]
+)
 class LiquidityAmtPerShareMa20Factor(FactorBase):
     """每股成交额 20日 MA。"""
 
@@ -352,13 +340,11 @@ class LiquidityAmtPerShareMa20Factor(FactorBase):
     description = "流动性 — 每股成交额 20日 MA"
     min_history = 40
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        aps = LiquidityAmtPerShareFactor(name="liquidity_amt_per_share", data_source=self.data_source).compute(
-            symbol, end_date=end_date, count=count
-        )
+        aps = LiquidityAmtPerShareFactor(
+            name="liquidity_amt_per_share", data_source=self.data_source
+        ).compute(symbol, end_date=end_date, count=count)
         if aps.empty:
             return pd.Series(dtype=float)
         result = aps.rolling(20, min_periods=5).mean()
@@ -380,9 +366,7 @@ class LiquidityLiqBeta60Factor(FactorBase):
     description = "流动性 — 流动性 beta 60日"
     min_history = 120
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max((count or 250) + WARMUP_MARGIN, 350) if count else 350
         df = self.data_source.get_stock_daily(
@@ -390,7 +374,9 @@ class LiquidityLiqBeta60Factor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        logger.debug(f"liquidity_liq_beta requires cross-sectional data; {symbol} returns NaN")
+        logger.debug(
+            f"liquidity_liq_beta requires cross-sectional data; {symbol} returns NaN"
+        )
         return pd.Series(dtype=float, index=_trim_result(df["close"], None).index)
 
 
@@ -406,9 +392,7 @@ class LiquidityLiqBeta120Factor(FactorBase):
     description = "流动性 — 流动性 beta 120日"
     min_history = 240
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max((count or 250) + WARMUP_MARGIN, 500) if count else 500
         df = self.data_source.get_stock_daily(
@@ -416,10 +400,10 @@ class LiquidityLiqBeta120Factor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        logger.debug(f"liquidity_liq_beta requires cross-sectional data; {symbol} returns NaN")
+        logger.debug(
+            f"liquidity_liq_beta requires cross-sectional data; {symbol} returns NaN"
+        )
         return pd.Series(dtype=float, index=_trim_result(df["close"], None).index)
-
-
 
 
 # ── Batch panel computation (added 2026-07-03) ─────────────
@@ -440,7 +424,8 @@ def compute_liquidity_panels(
     """
     if c is None:
         from .defense_panel_base import load_ohlcv_panels_v2
-        c, o, h, l, v, a, rets, _, _, _ = load_ohlcv_panels_v2(
+
+        c, _o, _h, _l, v, a, _rets, _, _, _ = load_ohlcv_panels_v2(
             start_date=kwargs.get("warmup_start", "2025-07-01"),
             end_date=kwargs.get("end_date", "2026-06-30"),
         )
@@ -451,30 +436,45 @@ def compute_liquidity_panels(
     # A. 换手率
     if turnover_ratio is not None and not turnover_ratio.empty:
         panels["liquidity_turnover"] = turnover_ratio
-        panels["liquidity_turnover_ma5"] = turnover_ratio.rolling(5, min_periods=2).mean()
-        panels["liquidity_turnover_ma20"] = turnover_ratio.rolling(20, min_periods=5).mean()
+        panels["liquidity_turnover_ma5"] = turnover_ratio.rolling(
+            5, min_periods=2
+        ).mean()
+        panels["liquidity_turnover_ma20"] = turnover_ratio.rolling(
+            20, min_periods=5
+        ).mean()
         panels["liquidity_turnover_rank"] = turnover_ratio.rank(axis=1, pct=True)
         ret_5 = c.pct_change(5, fill_method=None)
         turnover_lag5 = turnover_ratio.shift(5)
-        panels["liquidity_turnover_price_corr"] = ret_5.rolling(20, min_periods=8).corr(turnover_lag5)
+        panels["liquidity_turnover_price_corr"] = ret_5.rolling(20, min_periods=8).corr(
+            turnover_lag5
+        )
 
     # B. Amihud 非流动性
     if a is not None and not a.empty:
-        amihud = (_rets_clean.abs() / a.replace(0, np.nan))
+        amihud = _rets_clean.abs() / a.replace(0, np.nan)
         panels["liquidity_amihud"] = amihud
         amihud_ma = amihud.rolling(20, min_periods=5).mean()
         panels["liquidity_amihud_ma20"] = amihud_ma
         panels["liquidity_amihud_rank"] = amihud_ma.rank(axis=1, pct=True)
 
     # C. 流通股本调整
-    if (turnover_ratio is not None and not turnover_ratio.empty
-            and total_shares is not None and not total_shares.empty):
-        ts = total_shares.reindex(index=turnover_ratio.index,
-                                   columns=turnover_ratio.columns)
+    if (
+        turnover_ratio is not None
+        and not turnover_ratio.empty
+        and total_shares is not None
+        and not total_shares.empty
+    ):
+        ts = total_shares.reindex(
+            index=turnover_ratio.index, columns=turnover_ratio.columns
+        )
         if a is not None and not a.empty:
-            amt_per_share = a.reindex(index=ts.index, columns=ts.columns) / ts.replace(0, np.nan)
+            amt_per_share = a.reindex(index=ts.index, columns=ts.columns) / ts.replace(
+                0, np.nan
+            )
             panels["liquidity_amt_per_share"] = amt_per_share
-            panels["liquidity_amt_per_share_ma20"] = amt_per_share.rolling(20, min_periods=5).mean()
+            panels["liquidity_amt_per_share_ma20"] = amt_per_share.rolling(
+                20, min_periods=5
+            ).mean()
 
     # D. 流动性 beta
     if v is not None and not v.empty:

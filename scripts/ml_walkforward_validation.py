@@ -50,18 +50,21 @@ warnings.filterwarnings("ignore")
 
 try:
     from sklearn.svm import SVC
+
     HAS_SVM = True
 except ImportError:
     HAS_SVM = False
 
 try:
     from sklearn.ensemble import RandomForestClassifier
+
     HAS_RF = True
 except ImportError:
     HAS_RF = False
 
 try:
     from xgboost import XGBClassifier
+
     HAS_XGB = True
 except ImportError:
     HAS_XGB = False
@@ -70,19 +73,30 @@ logger = logging.getLogger(__name__)
 
 # ── 估值因子（从 stock_valuation 每日表中读取，单独加载） ──
 VALUATION_FACTORS = [
-    "pb_ratio", "pe_ratio", "ps_ratio", "pcf_ratio",
-    "market_cap", "dv_ratio", "dv_ttm", "turnover_ratio",
+    "pb_ratio",
+    "pe_ratio",
+    "ps_ratio",
+    "pcf_ratio",
+    "market_cap",
+    "dv_ratio",
+    "dv_ttm",
+    "turnover_ratio",
 ]
 
 # ── 默认因子组合（兼顾估值 + 财务 + 动量的常用因子） ──
 DEFAULT_FACTORS = [
-    "pb_ratio", "pe_ratio", "market_cap",
-    "roa1", "yoy_roe", "yoy_eps",
-    "price_1m", "yoy_bps", "sue",
+    "pb_ratio",
+    "pe_ratio",
+    "market_cap",
+    "roa1",
+    "yoy_roe",
+    "yoy_eps",
+    "price_1m",
+    "yoy_bps",
+    "sue",
 ]
 
 # ── 数据加载 ───────────────────────────────────────────────────
-
 
 
 # ── 数据加载 ───────────────────────────────────────────────────
@@ -111,7 +125,7 @@ def _scan_factor_dates(cache_dir: str, start: str, end: str) -> list[Path]:
 
 def _discover_factor_columns(date_dir: Path) -> dict[str, tuple[str, str]]:
     """扫描一个日期目录下所有 parquet 文件，返回 {lowercase_col: (filename, actual_col)} 映射。
-    
+
     自动发现列名，大小写不敏感。同时处理不同日期有不同文件类型的情况。
     """
     mapping: dict[str, tuple[str, str]] = {}
@@ -129,10 +143,11 @@ def _discover_factor_columns(date_dir: Path) -> dict[str, tuple[str, str]]:
 
 
 def _build_factor_column_cache(
-    date_dirs: list[Path], needed: set[str],
+    date_dirs: list[Path],
+    needed: set[str],
 ) -> dict[str, set[str]]:
     """缓存每个 parquet 文件类型在数据范围内的实际列名集合。
-    
+
     只扫描第一和最后一个日期，若 schema 不变则无需更多扫描。
     Returns: {filename: {actual_col_name, ...}}
     """
@@ -152,7 +167,7 @@ def _build_factor_column_cache(
     # 检查 schema 稳定性
     def _lower_cols(dmap):
         res: dict[str, set[str]] = {}
-        for lc, (fn, actual) in dmap.items():
+        for _lc, (fn, actual) in dmap.items():
             res.setdefault(fn, set()).add(actual)
         return res
 
@@ -182,10 +197,13 @@ def _build_factor_column_cache(
 
 
 def _load_factors(
-    names: list[str], cache_dir: str, start: str, end: str,
+    names: list[str],
+    cache_dir: str,
+    start: str,
+    end: str,
 ) -> dict[str, pd.DataFrame]:
     """加载指定因子的日度截面面板。自动发现可用 parquet 文件。
-    
+
     返回值: {name: DataFrame(index=date, columns=symbol)}
     """
     val_names = [n for n in names if n in VALUATION_FACTORS]
@@ -200,12 +218,15 @@ def _load_factors(
 
 
 def _load_valuation_panels(
-    names: list[str], cache_dir: str, start: str, end: str,
+    names: list[str],
+    cache_dir: str,
+    start: str,
+    end: str,
 ) -> dict[str, pd.DataFrame]:
     """从 stock_valuation 加载估值因子。"""
     base = Path(cache_dir) / "market_data" / "daily" / "stock_valuation"
     s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
-    colset = set(names + ["symbol"])
+    colset = set([*names, "symbol"])
     records: list[pd.DataFrame] = []
 
     for pdir in sorted(base.glob("date=*")):
@@ -241,7 +262,11 @@ def _load_valuation_panels(
             panels[name] = pd.DataFrame()
             continue
         panel = raw.pivot_table(
-            index="date", columns="symbol", values=name, aggfunc="first", sort=False,
+            index="date",
+            columns="symbol",
+            values=name,
+            aggfunc="first",
+            sort=False,
         )
         panel = panel.apply(pd.to_numeric, errors="coerce").sort_index()
         panels[name] = panel
@@ -250,10 +275,13 @@ def _load_valuation_panels(
 
 
 def _load_factor_panels(
-    names: list[str], cache_dir: str, start: str, end: str,
+    names: list[str],
+    cache_dir: str,
+    start: str,
+    end: str,
 ) -> dict[str, pd.DataFrame]:
     """Auto-discover 可用 parquet 文件并加载因子面板。
-    
+
     - 自动扫描每个日期目录下的所有 parquet 文件及其 schema
     - 大小写不敏感匹配列名
     - 只读取包含请求因子的文件 + 所需列
@@ -267,7 +295,10 @@ def _load_factor_panels(
     column_cache = _build_factor_column_cache(date_dirs, needed_lower)
 
     if not column_cache:
-        logger.warning("None of the requested factors found in any parquet file. Requested: %s", names)
+        logger.warning(
+            "None of the requested factors found in any parquet file. Requested: %s",
+            names,
+        )
         return {}
 
     logger.info("Found %d files containing relevant factors", len(column_cache))
@@ -304,7 +335,11 @@ def _load_factor_panels(
                         if orig in merged.columns:
                             merged = merged.drop(columns=[dc])
                 # Add date from first df
-                merged["date"] = str(row_parts[0]["date"].iloc[0]) if "date" in row_parts[0].columns else ""
+                merged["date"] = (
+                    str(row_parts[0]["date"].iloc[0])
+                    if "date" in row_parts[0].columns
+                    else ""
+                )
                 merged = merged.reset_index()
                 date_records.append(merged)
             else:
@@ -327,7 +362,10 @@ def _load_factor_panels(
             continue
         try:
             panel = raw.pivot_table(
-                index="date", columns="symbol", values=actual_col, aggfunc="first",
+                index="date",
+                columns="symbol",
+                values=actual_col,
+                aggfunc="first",
             )
             panel = panel.apply(pd.to_numeric, errors="coerce").sort_index()
             panels[name] = panel
@@ -340,7 +378,9 @@ def _load_factor_panels(
 
 
 def _load_daily_returns(
-    cache_dir: str, start: str, end: str,
+    cache_dir: str,
+    start: str,
+    end: str,
 ) -> pd.DataFrame:
     """加载日收益率面板，返回 date×symbol 的 DataFrame。"""
     base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
@@ -372,7 +412,10 @@ def _load_daily_returns(
     raw["change_pct"] = pd.to_numeric(raw["change_pct"], errors="coerce")
 
     panel = raw.pivot_table(
-        index="date", columns="symbol", values="change_pct", aggfunc="first",
+        index="date",
+        columns="symbol",
+        values="change_pct",
+        aggfunc="first",
     ).sort_index()
     panel = panel.apply(pd.to_numeric, errors="coerce")
 
@@ -384,7 +427,8 @@ def _load_daily_returns(
 
     logger.info(
         "Loaded daily returns: %d dates, %d symbols",
-        len(panel), len(panel.columns),
+        len(panel),
+        len(panel.columns),
     )
     return panel
 
@@ -409,21 +453,34 @@ class MLWalkForwardValidator:
 
         self.models: dict[str, Any] = {
             "逻辑回归": LogisticRegression(
-                C=100, max_iter=500, random_state=42, n_jobs=-1,
+                C=100,
+                max_iter=500,
+                random_state=42,
+                n_jobs=-1,
             ),
         }
         if HAS_SVM:
             self.models["SVM"] = SVC(
-                kernel="rbf", probability=True, C=1.0, random_state=42,
+                kernel="rbf",
+                probability=True,
+                C=1.0,
+                random_state=42,
             )
         if HAS_RF:
             self.models["随机森林"] = RandomForestClassifier(
-                n_estimators=100, max_depth=5, random_state=42, n_jobs=-1,
+                n_estimators=100,
+                max_depth=5,
+                random_state=42,
+                n_jobs=-1,
             )
         if HAS_XGB:
             self.models["XGBoost"] = XGBClassifier(
-                n_estimators=100, max_depth=5, random_state=42,
-                use_label_encoder=False, eval_metric="logloss", verbosity=0,
+                n_estimators=100,
+                max_depth=5,
+                random_state=42,
+                use_label_encoder=False,
+                eval_metric="logloss",
+                verbosity=0,
             )
 
     def load_data(
@@ -437,8 +494,9 @@ class MLWalkForwardValidator:
         logger.info("Loading factor data (%d factors) ...", len(factor_names))
 
         factor_panels = _load_factors(factor_names, cache_dir, start, end)
-        valid_names = [n for n in factor_names
-                       if n in factor_panels and not factor_panels[n].empty]
+        valid_names = [
+            n for n in factor_names if n in factor_panels and not factor_panels[n].empty
+        ]
         logger.info("Valid factors: %d / %d", len(valid_names), len(factor_names))
         if not valid_names:
             return {}, []
@@ -466,8 +524,12 @@ class MLWalkForwardValidator:
             logger.warning("No common dates after resampling")
             return {}, []
 
-        logger.info("Monthly date range: %s → %s (%d months)",
-                     common_dates[0], common_dates[-1], len(common_dates))
+        logger.info(
+            "Monthly date range: %s → %s (%d months)",
+            common_dates[0],
+            common_dates[-1],
+            len(common_dates),
+        )
 
         monthly_data: dict[int, dict[str, Any]] = {}
         for idx, dt in enumerate(common_dates):
@@ -486,7 +548,7 @@ class MLWalkForwardValidator:
             if len(feat) < 50:
                 continue
 
-            fwd_dates = common_dates[idx + 1: idx + 2]
+            fwd_dates = common_dates[idx + 1 : idx + 2]
             if not fwd_dates:
                 continue
             fwd_ret = monthly_returns.loc[fwd_dates[0]].dropna()
@@ -511,8 +573,10 @@ class MLWalkForwardValidator:
                 label = (fwd_ret > 0).astype(int)
 
             monthly_data[idx] = {
-                "feat": feat, "ret": fwd_ret,
-                "label": label, "date": dt,
+                "feat": feat,
+                "ret": fwd_ret,
+                "label": label,
+                "date": dt,
             }
 
         valid_indices = sorted(monthly_data.keys())
@@ -528,8 +592,10 @@ class MLWalkForwardValidator:
         results: list[dict[str, Any]] = []
         scaler = StandardScaler()
 
-        for test_idx in valid_indices[self.train_months:]:
-            train_indices = [i for i in valid_indices if i < test_idx][-self.train_months:]
+        for test_idx in valid_indices[self.train_months :]:
+            train_indices = [i for i in valid_indices if i < test_idx][
+                -self.train_months :
+            ]
             if len(train_indices) < self.train_months:
                 continue
 
@@ -579,9 +645,13 @@ class MLWalkForwardValidator:
                     common_test = X_test.index.intersection(y_test.index)
                     acc = 0.0
                     if len(common_test) > 0:
-                        pred_binary = (proba[:len(common_test)] > np.median(proba)).astype(int)
+                        pred_binary = (
+                            proba[: len(common_test)] > np.median(proba)
+                        ).astype(int)
                         acc = accuracy_score(y_test.loc[common_test], pred_binary)
-                    results.append({"return": net, "accuracy": acc, "selected": len(available)})
+                    results.append(
+                        {"return": net, "accuracy": acc, "selected": len(available)}
+                    )
                 else:
                     results.append({"return": 0.0, "accuracy": 0.0, "selected": 0})
             except Exception:
@@ -602,8 +672,10 @@ class MLWalkForwardValidator:
         monthly_data, valid_indices = self.load_data(factor_names, start, end)
 
         if not valid_indices or len(valid_indices) < self.train_months + 6:
-            msg = (f"数据不足。需要至少 {self.train_months + 6} 个月，"
-                   f"当前 {len(valid_indices)} 个月")
+            msg = (
+                f"数据不足。需要至少 {self.train_months + 6} 个月，"
+                f"当前 {len(valid_indices)} 个月"
+            )
             logger.error(msg)
             return {"error": msg}
 
@@ -626,7 +698,9 @@ class MLWalkForwardValidator:
 
         for name, model in self.models.items():
             logger.info("验证模型: %s ...", name)
-            records = self.validate_single_model(name, model, monthly_data, valid_indices)
+            records = self.validate_single_model(
+                name, model, monthly_data, valid_indices
+            )
             rets = [r["return"] for r in records]
             raw_returns[name] = rets
 
@@ -636,9 +710,11 @@ class MLWalkForwardValidator:
             s = pd.Series(rets)
             cum = (1 + s).cumprod()
             total_months = len(s)
-            ann_return = cum.iloc[-1] ** (12 / total_months) - 1 if total_months > 0 else 0.0
+            ann_return = (
+                cum.iloc[-1] ** (12 / total_months) - 1 if total_months > 0 else 0.0
+            )
             max_dd = float((cum / cum.cummax() - 1).min()) if len(cum) > 0 else 0.0
-            sharpe = float(s.mean() / s.std() * (12 ** 0.5)) if s.std() > 0 else 0.0
+            sharpe = float(s.mean() / s.std() * (12**0.5)) if s.std() > 0 else 0.0
             calmar = ann_return / abs(max_dd) if max_dd != 0 else 0.0
             win_rate = float((s > 0).mean())
             avg_ret = float(s.mean())
@@ -659,8 +735,16 @@ class MLWalkForwardValidator:
                 "样本月数": total_months,
             }
 
-        best_model = max(models_detail, key=lambda n: models_detail[n]["夏普比率"]) if models_detail else ""
-        worst_model = min(models_detail, key=lambda n: models_detail[n]["夏普比率"]) if models_detail else ""
+        best_model = (
+            max(models_detail, key=lambda n: models_detail[n]["夏普比率"])
+            if models_detail
+            else ""
+        )
+        worst_model = (
+            min(models_detail, key=lambda n: models_detail[n]["夏普比率"])
+            if models_detail
+            else ""
+        )
 
         summary_lines = [
             "| 模型 | 年化收益 | 最大回撤 | 夏普比率 | 月胜率 | 月均收益 | 平均准确率 | 样本月数 |",
@@ -712,17 +796,28 @@ def _format_result_text(result: dict[str, Any]) -> str:
         lines.append(f"\n### {best_name} 详细指标\n")
         for k, v in md.items():
             if isinstance(v, float):
-                pct_keys = {"年化收益", "最大回撤", "月胜率", "月均收益", "月波动率",
-                            "平均准确率", "卡玛比率"}
+                pct_keys = {
+                    "年化收益",
+                    "最大回撤",
+                    "月胜率",
+                    "月均收益",
+                    "月波动率",
+                    "平均准确率",
+                    "卡玛比率",
+                }
                 if k in pct_keys:
-                    lines.append(f"- {k}: {v:.2%}" if abs(v) < 10 else f"- {k}: {v:.4f}")
+                    lines.append(
+                        f"- {k}: {v:.2%}" if abs(v) < 10 else f"- {k}: {v:.4f}"
+                    )
                 else:
                     lines.append(f"- {k}: {v:.4f}")
             else:
                 lines.append(f"- {k}: {v}")
 
     lines.append("\n## 数据泄露检查\n")
-    lines.append(f"- 训练窗口: {result.get('leak_check', {}).get('训练窗口_月', 'N/A')} 个月")
+    lines.append(
+        f"- 训练窗口: {result.get('leak_check', {}).get('训练窗口_月', 'N/A')} 个月"
+    )
     lines.append("- 特征处理: 去极值(1%/99%) + 训练窗口内标准化")
     lines.append(f"- 结论: {result.get('leak_check', {}).get('结论', 'N/A')}")
 
@@ -753,7 +848,11 @@ def _write_output(result: dict[str, Any], report: str, run_id: str) -> Path:
         for k, v in result.items():
             if k == "raw_returns":
                 serializable[k] = {
-                    name: {"mean": float(np.mean(r)), "std": float(np.std(r)), "n": len(r)}
+                    name: {
+                        "mean": float(np.mean(r)),
+                        "std": float(np.std(r)),
+                        "n": len(r),
+                    }
                     for name, r in v.items()
                 }
             elif k in ("models", "leak_check"):
@@ -796,13 +895,24 @@ def _build_strategy_objects(spec):
     has_v2 = False
     for p in parts[1:]:
         p = p.strip()
-        if not p: continue
+        if not p:
+            continue
         if p in ("v2", "from_v2", "from_v2_suggested"):
             has_v2 = True
         elif "=" in p:
             k, v = p.split("=", 1)
             try:
-                v_eval = eval(v, {"__builtins__": {}}, {"int": int, "float": float, "str": str, "True": True, "False": False})
+                v_eval = eval(
+                    v,
+                    {"__builtins__": {}},
+                    {
+                        "int": int,
+                        "float": float,
+                        "str": str,
+                        "True": True,
+                        "False": False,
+                    },
+                )
             except Exception:
                 v_eval = v
             kw[k.strip()] = v_eval
@@ -810,23 +920,32 @@ def _build_strategy_objects(spec):
         from analysis_v2.strategies.legacy.strat_11_pb_value_dual_stop import (
             Strat11_PBValue_DualStop,
         )
-        strat = Strat11_PBValue_DualStop(**kw); name = "Strat11_PBValue_DualStop"
+
+        strat = Strat11_PBValue_DualStop(**kw)
+        name = "Strat11_PBValue_DualStop"
     elif "strat_13" in base or "dividend_stability" in base or "dividend" in base:
         from analysis_v2.strategies.legacy.strat_13_dividend_stability_screen import (
             Strat13_DividendStability,
         )
-        strat = Strat13_DividendStability(**kw); name = "Strat13_DividendStability"
+
+        strat = Strat13_DividendStability(**kw)
+        name = "Strat13_DividendStability"
     else:
         from analysis_v2.strategies.legacy.strat_12_breadth_gated_position import (
             Strat12_BreadthGatedPosition,
         )
+
         if has_v2:
             strat = Strat12_BreadthGatedPosition.from_v2_suggested()
             # Apply overrides after V2 defaults
             if kw:
                 for k, v in kw.items():
                     setattr(strat, k, v)
-            name = "Strat12_BreadthGatedPosition(V2" + ("," + ",".join(f"{k}={v}" for k, v in kw.items()) if kw else "") + ")"
+            name = (
+                "Strat12_BreadthGatedPosition(V2"
+                + ("," + ",".join(f"{k}={v}" for k, v in kw.items()) if kw else "")
+                + ")"
+            )
         else:
             rolling_window = kw.pop("rolling_window", kw.pop("rolling", 0))
             if rolling_window > 0:
@@ -842,43 +961,88 @@ def _run_strategy_walkforward(args, start, end):
     out = {"strategy": name, "params": strat.to_config()}
     val_names = ("pb_ratio", "pe_ratio", "market_cap", "dv_ttm")
     from pathlib import Path as _P
+
     _base = _P(args.cache_dir) / "market_data" / "daily" / "stock_valuation"
-    _s = pd.to_datetime(start); _e = pd.to_datetime(end)
+    _s = pd.to_datetime(start)
+    _e = pd.to_datetime(end)
     _records = []
     for _pdir in sorted(_base.glob("date=*")):
         try:
             _dt = pd.to_datetime(_pdir.name.replace("date=", ""))
-        except: continue
-        if _dt < _s or _dt > _e: continue
-        if _dt != _dt + pd.offsets.MonthEnd(0): continue
+        except:
+            continue
+        if _dt < _s or _dt > _e:
+            continue
+        if _dt != _dt + pd.offsets.MonthEnd(0):
+            continue
         for _fp in _pdir.glob("*.parquet"):
             try:
-                _df = pd.read_parquet(_fp, columns=list(val_names + ("symbol",)))
-                _df["date"] = _dt; _records.append(_df); break
-            except: continue
+                _df = pd.read_parquet(_fp, columns=list((*val_names, "symbol")))
+                _df["date"] = _dt
+                _records.append(_df)
+                break
+            except:
+                continue
     if not _records:
-        out["error"] = "val panels empty"; return out
+        out["error"] = "val panels empty"
+        return out
     _raw = pd.concat(_records, ignore_index=True)
     _raw["symbol"] = _raw["symbol"].str.lower()
-    pb_p = _raw.pivot_table(index="date", columns="symbol", values="pb_ratio", aggfunc="first").apply(pd.to_numeric, errors="coerce").sort_index()
-    pe_p = _raw.pivot_table(index="date", columns="symbol", values="pe_ratio", aggfunc="first").apply(pd.to_numeric, errors="coerce").sort_index()
-    dv_ttm_raw = _raw.pivot_table(index="date", columns="symbol", values="dv_ttm", aggfunc="first").apply(pd.to_numeric, errors="coerce").sort_index()
-    mc_raw = _raw.pivot_table(index="date", columns="symbol", values="market_cap", aggfunc="first").apply(pd.to_numeric, errors="coerce").sort_index()
+    pb_p = (
+        _raw.pivot_table(
+            index="date", columns="symbol", values="pb_ratio", aggfunc="first"
+        )
+        .apply(pd.to_numeric, errors="coerce")
+        .sort_index()
+    )
+    pe_p = (
+        _raw.pivot_table(
+            index="date", columns="symbol", values="pe_ratio", aggfunc="first"
+        )
+        .apply(pd.to_numeric, errors="coerce")
+        .sort_index()
+    )
+    dv_ttm_raw = (
+        _raw.pivot_table(
+            index="date", columns="symbol", values="dv_ttm", aggfunc="first"
+        )
+        .apply(pd.to_numeric, errors="coerce")
+        .sort_index()
+    )
+    mc_raw = (
+        _raw.pivot_table(
+            index="date", columns="symbol", values="market_cap", aggfunc="first"
+        )
+        .apply(pd.to_numeric, errors="coerce")
+        .sort_index()
+    )
     if not mc_raw.empty and not mc_raw.max(numeric_only=True).empty:
         float(mc_raw.max(numeric_only=True).max())
         if float(mc_raw.max(numeric_only=True).max()) > 1e6:
             mc = mc_raw / 1e8
         else:
             mc = mc_raw
-    else: mc = mc_raw
+    else:
+        mc = mc_raw
     if mc.empty or pb_p.empty or pe_p.empty:
-        out["error"] = "val empty mcap=%s pb=%s pe=%s" % (str(mc.shape), str(pb_p.shape), str(pe_p.shape)); return out
+        out["error"] = "val empty mcap=%s pb=%s pe=%s" % (
+            str(mc.shape),
+            str(pb_p.shape),
+            str(pe_p.shape),
+        )
+        return out
     try:
         from analysis_v2.core import FactorCache
+
         cache = FactorCache(cache_dir=args.cache_dir)
-        close = cache.load_market_panel(start, end, columns=["close"]).get("close", pd.DataFrame())
-    except: close = pd.DataFrame()
-    if close.empty: out["error"] = "close empty"; return out
+        close = cache.load_market_panel(start, end, columns=["close"]).get(
+            "close", pd.DataFrame()
+        )
+    except:
+        close = pd.DataFrame()
+    if close.empty:
+        out["error"] = "close empty"
+        return out
     dates = sorted(set(mc.index).intersection(close.resample("ME").last().index))
     nav, peak = 1.0, 1.0
     nav_s, breadth_s = [], []
@@ -890,16 +1054,31 @@ def _run_strategy_walkforward(args, start, end):
         mcap_s = mc.loc[dt].dropna()
         pb_s = pb_p.loc[dt].dropna() if dt in pb_p.index else pd.Series(dtype=float)
         pe_s = pe_p.loc[dt].dropna() if dt in pe_p.index else pd.Series(dtype=float)
-        dv_s = dv_ttm_raw.loc[dt].dropna() if not dv_ttm_raw.empty and dt in dv_ttm_raw.index else pd.Series(dtype=float)
-        if mcap_s.empty: continue
+        dv_s = (
+            dv_ttm_raw.loc[dt].dropna()
+            if not dv_ttm_raw.empty and dt in dv_ttm_raw.index
+            else pd.Series(dtype=float)
+        )
+        if mcap_s.empty:
+            continue
         hist = close.loc[:dt].tail(60)
-        breadth = float(calc_hs300_breadth(hist, hs300_symbols=None, ma_window=20) if not hist.empty else 0.5)
+        breadth = float(
+            calc_hs300_breadth(hist, hs300_symbols=None, ma_window=20)
+            if not hist.empty
+            else 0.5
+        )
         breadth_s.append({"date": str(dt.date()), "breadth": round(breadth, 4)})
         if hasattr(strat, "feed_breadth"):
-            for h in breadth_s[-min(len(breadth_s), 252):]:
+            for h in breadth_s[-min(len(breadth_s), 252) :]:
                 strat.feed_breadth(h["breadth"])
         fac = pd.Series(0.0, index=mcap_s.index)
-        _kw = {"mcap_panel": mcap_s, "pb_panel": pb_s, "pe_panel": pe_s, "breadth": breadth, "date": str(dt.date())}
+        _kw = {
+            "mcap_panel": mcap_s,
+            "pb_panel": pb_s,
+            "pe_panel": pe_s,
+            "breadth": breadth,
+            "date": str(dt.date()),
+        }
         if "dividend" in name.lower() or "Strat13" in name:
             _kw["dividend_yield_panel"] = dv_s.clip(lower=0) / 100.0
             _kw["dividend_panel"] = None  # yield-only, skip 3yr history
@@ -912,7 +1091,8 @@ def _run_strategy_walkforward(args, start, end):
         try:
             i = close.index.get_loc(dt)
             nxt = close.index[min(i + delay_, len(close) - 1)]
-        except: nxt = dt
+        except:
+            nxt = dt
         if nxt != dt and nxt in close.index:
             r = (close.loc[nxt] / close.loc[dt] - 1).fillna(0.0)
             picks = sigs[sigs > 0].index
@@ -920,37 +1100,58 @@ def _run_strategy_walkforward(args, start, end):
             pr = max(pr_raw - total_tc, pr_raw - 0.05)
         else:
             pr = 0.0
-        nav *= (1.0 + pr)
+        nav *= 1.0 + pr
         peak = max(peak, nav)
-        nav_s.append({"date": str(dt.date()), "port_return": round(pr, 6), "nav": round(nav, 6), "drawdown": round((nav-peak)/peak, 6)})
-    out["monthly"] = nav_s; out["breadth"] = breadth_s
+        nav_s.append(
+            {
+                "date": str(dt.date()),
+                "port_return": round(pr, 6),
+                "nav": round(nav, 6),
+                "drawdown": round((nav - peak) / peak, 6),
+            }
+        )
+    out["monthly"] = nav_s
+    out["breadth"] = breadth_s
     if nav_s:
         rets = pd.Series([m["port_return"] for m in nav_s]).dropna()
         n = len(rets)
         ann = (1.0 + rets.mean()) ** 12 - 1
-        vol = rets.std() * (12 ** 0.5)
+        vol = rets.std() * (12**0.5)
         sharpe = ann / vol if vol > 1e-9 else 0.0
         mdd = min(m["drawdown"] for m in nav_s)
-        out["metrics"] = {"n_months": n, "annualized": round(ann, 4), "annualized_vol": round(vol, 4), "sharpe": round(sharpe, 4), "max_drawdown": round(mdd, 4), "final_nav": round(nav, 4)}
+        out["metrics"] = {
+            "n_months": n,
+            "annualized": round(ann, 4),
+            "annualized_vol": round(vol, 4),
+            "sharpe": round(sharpe, 4),
+            "max_drawdown": round(mdd, 4),
+            "final_nav": round(nav, 4),
+        }
     return out
-
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="ML多因子Walk-Forward严格验证")
-    p.add_argument("--factors", nargs="+", default=DEFAULT_FACTORS,
-                    help=f"因子名列表，默认: {DEFAULT_FACTORS[:5]}...")
+    p.add_argument(
+        "--factors",
+        nargs="+",
+        default=DEFAULT_FACTORS,
+        help=f"因子名列表，默认: {DEFAULT_FACTORS[:5]}...",
+    )
     p.add_argument("--train-months", type=int, default=12, help="训练窗口（月）")
     p.add_argument("--hold-n", type=int, default=20, help="每期持仓数量")
     p.add_argument("--cost", type=float, default=0.001, help="单边交易成本")
     p.add_argument("--slippage", type=float, default=0.001, help="滑点（默认0.1%%）")
     p.add_argument("--delay", type=int, default=1, help="信号延迟（默认1=T+1）")
-    p.add_argument("--strategy", default="", help="策略薄壳: strat_11/12/13/12:rolling=252")
+    p.add_argument(
+        "--strategy", default="", help="策略薄壳: strat_11/12/13/12:rolling=252"
+    )
     p.add_argument("--cache-dir", default="data_cache", help="数据缓存目录")
     p.add_argument("--start", default="2018-01-01", help="数据起始日期")
     p.add_argument("--end", default="2026-07-01", help="数据结束日期")
-    p.add_argument("--label", choices=["median", "positive"], default="median",
-                    help="标签构建方法")
+    p.add_argument(
+        "--label", choices=["median", "positive"], default="median", help="标签构建方法"
+    )
     p.add_argument("--verbose", "-v", action="store_true", help="详细日志")
     return p
 
@@ -959,36 +1160,62 @@ def main() -> None:
     args = build_parser().parse_args()
     if args.strategy:
         result = _run_strategy_walkforward(args, args.start, args.end)
-        run_id = "strategy_walkforward_" + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        run_id = "strategy_walkforward_" + datetime.now(timezone.utc).strftime(
+            "%Y%m%d_%H%M%S"
+        )
         out_dir = Path("data_cache") / "temp" / "research" / run_id
         out_dir.mkdir(parents=True, exist_ok=True)
         with open(out_dir / "result.json", "w") as f:
             json.dump(result, f, indent=2, ensure_ascii=False, default=str)
         with open(out_dir / "manifest.json", "w") as f:
-            json.dump({"run_id": run_id, "cmd": "strategy_walkforward", "strategy": result.get("strategy"), "start": args.start, "end": args.end, "timestamp": datetime.now(timezone.utc).isoformat(), "exit_code": 0 if "error" not in result else 1}, f, indent=2, ensure_ascii=False)
+            json.dump(
+                {
+                    "run_id": run_id,
+                    "cmd": "strategy_walkforward",
+                    "strategy": result.get("strategy"),
+                    "start": args.start,
+                    "end": args.end,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "exit_code": 0 if "error" not in result else 1,
+                },
+                f,
+                indent=2,
+                ensure_ascii=False,
+            )
         with open(out_dir / "report.md", "w") as f:
             m = result.get("metrics", {})
             f.write("# Strategy walk-forward OOS report\n")
             f.write("- Strategy: %s\n" % result.get("strategy", ""))
             f.write("- Period: %s -> %s\n" % (args.start, args.end))
-            f.write("- Cost: %.1fbp | Slippage: %.1fbp | Delay: %dd\n" % (getattr(args,"cost",0.001)*10000, getattr(args,"slippage",0.001)*10000, getattr(args,"delay",1)))
+            f.write(
+                "- Cost: %.1fbp | Slippage: %.1fbp | Delay: %dd\n"
+                % (
+                    getattr(args, "cost", 0.001) * 10000,
+                    getattr(args, "slippage", 0.001) * 10000,
+                    getattr(args, "delay", 1),
+                )
+            )
             f.write("- N months: %d\n" % m.get("n_months", 0))
             f.write("- Annualized return: %.2f%%\n" % (m.get("annualized", 0) * 100))
             f.write("- Sharpe: %.3f\n" % m.get("sharpe", 0))
             f.write("- Max drawdown: %.2f%%\n" % (m.get("max_drawdown", 0) * 100))
             f.write("- Final NAV: %.4f\n" % m.get("final_nav", 1.0))
         logging.info("Output written to %s", out_dir)
-        return    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(message)s",
-        datefmt="%H:%M:%S",
-    )
+        return logging.basicConfig(
+            level=logging.DEBUG if args.verbose else logging.INFO,
+            format="%(asctime)s [%(levelname)s] %(message)s",
+            datefmt="%H:%M:%S",
+        )
 
     t0 = time.time()
     logger.info("ML Walk-Forward 验证开始")
     logger.info("因子: %s", args.factors)
-    logger.info("训练窗口: %d 月, 持仓: %d, 成本: %.3f",
-                args.train_months, args.hold_n, args.cost)
+    logger.info(
+        "训练窗口: %d 月, 持仓: %d, 成本: %.3f",
+        args.train_months,
+        args.hold_n,
+        args.cost,
+    )
 
     validator = MLWalkForwardValidator(
         train_months=args.train_months,

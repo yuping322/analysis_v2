@@ -1,4 +1,5 @@
 """Diagnose the root causes of the 5 issues in full_eval trend/splitting."""
+
 import pandas as pd
 
 # Paths
@@ -39,7 +40,9 @@ STYLE_PROPERTIES = {
 
 print("=== ISSUE 1: Coverage threshold at 0.3 too permissive ===")
 low_cov = CSV[(CSV["coverage_stock"] >= 0) & (CSV["coverage_stock"] < 0.5)]
-print(f"Factors with coverage 0.3-0.5 (currently passing gate): {len(low_cov[low_cov['gate_pass']])}")
+print(
+    f"Factors with coverage 0.3-0.5 (currently passing gate): {len(low_cov[low_cov['gate_pass']])}"
+)
 print(f"Factors with coverage < 0.3: {len(CSV[CSV['coverage_stock'] < 0.3])}")
 print()
 
@@ -54,10 +57,12 @@ for _, row in top_trend.iterrows():
         flag = " [DEGRADED >0.5]"
     elif pd.notna(row.get("delta_ir")) and row["delta_ir"] > 0.5:
         flag = " [IMPROVED >0.5]"
-    print(f"  {row['factor']:15s} H1={row.get('ir_h1', 'NA'):.3f} "
-          f"H2={row.get('ir_h2', 'NA'):.3f} "
-          f"Δ={row.get('delta_ir', 'NA')} "
-          f"n_h2_rates={row.get('n_h2', 'NA')}{flag}")
+    print(
+        f"  {row['factor']:15s} H1={row.get('ir_h1', 'NA'):.3f} "
+        f"H2={row.get('ir_h2', 'NA'):.3f} "
+        f"Δ={row.get('delta_ir', 'NA')} "
+        f"n_h2_rates={row.get('n_h2', 'NA')}{flag}"
+    )
 print()
 
 print("=== ISSUE 3: Half-split empty halves ===")
@@ -88,32 +93,48 @@ print("   - Used in server-side trend split logic (trend_half_split.py) line 156
 print()
 print("   Fix A: Raise COVERAGE_THRESHOLD to 0.5 for gate_pass criteria.")
 print("   Rationale: IR-based strategies need broad market coverage.")
-print(f"   Impact: {len(CSV[(CSV['coverage_stock'] < 0.5) & (CSV['gate_pass'])])}"
-      f" gate-passed factors will be excluded.\n")
+print(
+    f"   Impact: {len(CSV[(CSV['coverage_stock'] < 0.5) & (CSV['gate_pass'])])}"
+    f" gate-passed factors will be excluded.\n"
+)
 print("   Fix B (optional): Add COVERAGE_TREND_THRESHOLD = 0.4 for trend-split.")
 print("   Rationale: trend split requires even more data to be meaningful.")
 print()
 
 print("2. HALF_SPLIT_DEGRADATION")
 print("   Root cause: date midpoint split at 2026-04-15 cuts through data voids.")
-print("   Many factors (especially EMA-based) have NO DATA from mid-April to early May.")
-print("   When H2 starts in a data-void period, median stocks per day drops from ~4300 to ~88.")
+print(
+    "   Many factors (especially EMA-based) have NO DATA from mid-April to early May."
+)
+print(
+    "   When H2 starts in a data-void period, median stocks per day drops from ~4300 to ~88."
+)
 print()
 print("   Fix A: Replace fixed date-midpoint split with 'valid-half' split.")
-print("   Algorithm: sort dates by per-day stock coverage DESC, find midpoint by valid date count.")
+print(
+    "   Algorithm: sort dates by per-day stock coverage DESC, find midpoint by valid date count."
+)
 print("   This ensures both halves have similar data availability.")
 print()
-print("   Fix B: For factors with asymmetric data availability, drop trend split entirely.")
-print("   Add gate: if H2 median stocks / H1 median stocks < 0.3, mark trend as unreliable.")
+print(
+    "   Fix B: For factors with asymmetric data availability, drop trend split entirely."
+)
+print(
+    "   Add gate: if H2 median stocks / H1 median stocks < 0.3, mark trend as unreliable."
+)
 print()
 
 print("3. HALF_SPLIT EMPTY_HALVES")
 print("   Root cause: MIN_MEDIAN_STOCKS_PER_DATE = 30 threshold too low.")
-print("   When 0 stocks available on some dates but >30 on others, trend split still runs")
+print(
+    "   When 0 stocks available on some dates but >30 on others, trend split still runs"
+)
 print("   on the sparse subset, producing highly biased IC estimates.")
 print()
 print("   Fix: Raise MIN_MEDIAN_STOCKS_PER_DATE to 500 (or 10% of universe).")
-print("   This ensures trend split only runs when there's truly sufficient cross-section.")
+print(
+    "   This ensures trend split only runs when there's truly sufficient cross-section."
+)
 print()
 
 print("4. GATE ALPHA CONFLATION")
@@ -129,13 +150,17 @@ print("   Root cause: Champions are selected by p_value threshold, which is high
 print("   sensitive to the number of passing factors (n_gate_pass changes).")
 print()
 print("   Fix: Replace p_value-based champion selection with IR + stability ranking.")
-print("   Champions should require: |IR| > 0.5 AND trend_delta_ir > -0.3 AND coverage > 0.5")
+print(
+    "   Champions should require: |IR| > 0.5 AND trend_delta_ir > -0.3 AND coverage > 0.5"
+)
 print()
 
 print("=== Style class fix plan ===")
 print("Current style classes in the HTML renderer have conflicts:")
 print("  'empty-h1'/'empty-h2' → FN matches 'empty' class, but FN is a function object")
-print("  This causes empty cells to render as 'Function &lt;function empty at 0x...&gt;'")
+print(
+    "  This causes empty cells to render as 'Function &lt;function empty at 0x...&gt;'"
+)
 print()
 print("Fix: In _full_eval_render_html.py and full_eval HTML output:")
 print("  1. Rename 'empty-h1'/'empty-h2' to avoid CSS class/FN name collision")

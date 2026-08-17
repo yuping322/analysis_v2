@@ -145,7 +145,9 @@ class TestStocksAboveMASignal:
 
     def test_detect_schema(self):
         mock_ds = MagicMock()
-        mock_ds.get_index_components.return_value = [f"600{i:03d}.SH" for i in range(50)]
+        mock_ds.get_index_components.return_value = [
+            f"600{i:03d}.SH" for i in range(50)
+        ]
         stock_df = _make_ohlcv(250, seed=42)
         mock_ds.get_stock_daily.return_value = stock_df
         s = StocksAboveMASignal(ma_list=[20], sample_pct=1.0, data_source=mock_ds)
@@ -165,7 +167,9 @@ class TestStocksAboveMASignal:
 
     def test_metadata_jsonable(self):
         mock_ds = MagicMock()
-        mock_ds.get_index_components.return_value = [f"600{i:03d}.SH" for i in range(50)]
+        mock_ds.get_index_components.return_value = [
+            f"600{i:03d}.SH" for i in range(50)
+        ]
         stock_df = _make_ohlcv(250, seed=42)
         mock_ds.get_stock_daily.return_value = stock_df
         s = StocksAboveMASignal(ma_list=[20], sample_pct=1.0, data_source=mock_ds)
@@ -184,7 +188,9 @@ class TestNewHighLowRatioSignal:
 
     def test_detect_schema(self):
         mock_ds = MagicMock()
-        mock_ds.get_index_components.return_value = [f"600{i:03d}.SH" for i in range(50)]
+        mock_ds.get_index_components.return_value = [
+            f"600{i:03d}.SH" for i in range(50)
+        ]
         stock_df = _make_ohlcv(100, seed=42)
         mock_ds.get_stock_daily.return_value = stock_df
         s = NewHighLowRatioSignal(window=20, data_source=mock_ds)
@@ -204,7 +210,9 @@ class TestNewHighLowRatioSignal:
 
     def test_metadata_jsonable(self):
         mock_ds = MagicMock()
-        mock_ds.get_index_components.return_value = [f"600{i:03d}.SH" for i in range(50)]
+        mock_ds.get_index_components.return_value = [
+            f"600{i:03d}.SH" for i in range(50)
+        ]
         stock_df = _make_ohlcv(100, seed=42)
         mock_ds.get_stock_daily.return_value = stock_df
         s = NewHighLowRatioSignal(window=20, data_source=mock_ds)
@@ -225,7 +233,9 @@ class TestMarketBreadthThrust:
         mock_ds = MagicMock()
         cal = pd.DataFrame({"date": pd.bdate_range("2026-06-15", "2026-07-15")})
         mock_ds.get_trading_calendar.return_value = cal
-        mock_ds.get_index_components.return_value = [f"600{i:03d}.SH" for i in range(30)]
+        mock_ds.get_index_components.return_value = [
+            f"600{i:03d}.SH" for i in range(30)
+        ]
         stock_df = _make_ohlcv(100, seed=42)
         mock_ds.get_stock_daily.return_value = stock_df
         s = MarketBreadthThrust(window=5, from_pct=40, to_pct=60, data_source=mock_ds)
@@ -247,7 +257,9 @@ class TestMarketBreadthThrust:
         mock_ds = MagicMock()
         cal = pd.DataFrame({"date": pd.bdate_range("2026-06-15", "2026-07-15")})
         mock_ds.get_trading_calendar.return_value = cal
-        mock_ds.get_index_components.return_value = [f"600{i:03d}.SH" for i in range(30)]
+        mock_ds.get_index_components.return_value = [
+            f"600{i:03d}.SH" for i in range(30)
+        ]
         stock_df = _make_ohlcv(100, seed=42)
         mock_ds.get_stock_daily.return_value = stock_df
         s = MarketBreadthThrust(window=5, from_pct=40, to_pct=60, data_source=mock_ds)

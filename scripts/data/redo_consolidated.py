@@ -27,6 +27,7 @@ Notes:
       low-traffic windows.
     * On existing panels: merge.main overwrites the same path atomically.
 """
+
 import argparse
 import logging
 import os
@@ -68,9 +69,7 @@ def main() -> None:
 
     from analysis_v2.factor_batch.consolidation.merge import main as run_merge
 
-    log.write(
-        f"=== START years={years} at {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n"
-    )
+    log.write(f"=== START years={years} at {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n")
     log.flush()
 
     rc_total = 0
@@ -80,10 +79,14 @@ def main() -> None:
         try:
             sys.argv = [
                 "merge.py",
-                "--factor-root", "data_cache/factors",
-                "--output-dir", "data_cache/factors/consolidated_v3",
-                "--start-date", f"{y}-01-01",
-                "--end-date", f"{y}-12-31",
+                "--factor-root",
+                "data_cache/factors",
+                "--output-dir",
+                "data_cache/factors/consolidated_v3",
+                "--start-date",
+                f"{y}-01-01",
+                "--end-date",
+                f"{y}-12-31",
             ]
             run_merge()
         except SystemExit as e:

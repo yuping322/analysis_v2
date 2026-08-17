@@ -39,11 +39,13 @@ class TestCLIRestructuring:
     def test_10_domains(self):
         """There must be exactly 29 domains now (see test_cli_registration.py::test_14_domains)."""
         from analysis_v2.cli_commands import DOMAINS
+
         assert len(DOMAINS) == 29, f"Expected 29, got {len(DOMAINS)}"
 
     def test_domain_paths_correct(self):
         """Each domain must have a valid module path."""
         from analysis_v2.cli_commands import DOMAINS
+
         for d in DOMAINS:
             assert d._mod_path.startswith("analysis_v2.cli_commands."), (
                 f"Unexpected path: {d._mod_path}"
@@ -52,6 +54,7 @@ class TestCLIRestructuring:
     def test_each_domain_module_has_register(self):
         """Each domain module must expose a register() function."""
         from analysis_v2.cli_commands import DOMAINS
+
         for d in DOMAINS:
             mod = __import__(d._mod_path, fromlist=["register"])
             assert hasattr(mod, "register"), f"{d._mod_path} has no register()"
@@ -59,6 +62,7 @@ class TestCLIRestructuring:
     def test_all_simplified(self):
         """__all__ must only contain DOMAINS."""
         from analysis_v2.cli_commands import __all__
+
         assert __all__ == ["DOMAINS"], f"Unexpected __all__: {__all__}"
 
     def test_old_domain_not_loaded(self):
@@ -72,19 +76,44 @@ class TestCLIRestructuring:
     def test_domain_names_unchanged(self):
         """Domain names/order must match the registered set (see _DOMAIN_SPECS)."""
         from analysis_v2.cli_commands import DOMAINS
+
         names = []
         for d in DOMAINS:
             mod_path = d._mod_path
             name = mod_path.rsplit(".", 1)[1]
             names.append(name)
-        expected = ["data", "factor", "eval_cmds", "mine", "backtest",
-                     "timing", "signal", "market", "viz", "theme",
-                     "attribution", "research_cmds", "assess_run", "beta",
-                     "cheatsheet", "api", "doctor", "task", "dim_cmds",
-                     "etf", "strategy_commands", "fusion", "score", "ml",
-                     "news",
-                     # 2026-07-28 P0.5 死代码清理新增：
-                     "pipeline_cli", "backtest_trace", "schema_cmds", "signal_dt"]
+        expected = [
+            "data",
+            "factor",
+            "eval_cmds",
+            "mine",
+            "backtest",
+            "timing",
+            "signal",
+            "market",
+            "viz",
+            "theme",
+            "attribution",
+            "research_cmds",
+            "assess_run",
+            "beta",
+            "cheatsheet",
+            "api",
+            "doctor",
+            "task",
+            "dim_cmds",
+            "etf",
+            "strategy_commands",
+            "fusion",
+            "score",
+            "ml",
+            "news",
+            # 2026-07-28 P0.5 死代码清理新增：
+            "pipeline_cli",
+            "backtest_trace",
+            "schema_cmds",
+            "signal_dt",
+        ]
         assert names == expected, f"Domain order/names mismatch: {names}"
 
 
@@ -99,6 +128,7 @@ class TestFactorCacheKeySimplification:
     def setup_method(self):
         """Import FactorRegistry and clear cache before each test."""
         from analysis_v2.factors.base import FactorRegistry
+
         self.FR = FactorRegistry
         self.FR._panel_ctx_cache.clear()
         # Verify cache size increase (was 2, now 4)
@@ -113,15 +143,14 @@ class TestFactorCacheKeySimplification:
 
         # Inspect the source to verify key construction
         import inspect
+
         source = inspect.getsource(FactorRegistry._build_shared_panel_ctx_cached)
         # The cache_key_parts block must include symbols AND count, but not start/end
         parts_block = source.split("cache_key_parts = [")[1].split("]")[0]
         assert "tuple(sorted(symbols))" in parts_block, (
             "Cache key must include sorted symbols"
         )
-        assert "count" in parts_block, (
-            "Cache key must include count (for fetch range)"
-        )
+        assert "count" in parts_block, "Cache key must include count (for fetch range)"
         assert "start_date" in parts_block, (
             "Cache key must include start_date (different start = different window)"
         )
@@ -131,7 +160,7 @@ class TestFactorCacheKeySimplification:
 
     def test_same_symbols_diff_dates_cache_miss(self):
         """Same symbols + same count, different dates → cache MISS (different window)."""
-        with patch.object(self.FR, '_build_shared_panel_ctx') as mock_build:
+        with patch.object(self.FR, "_build_shared_panel_ctx") as mock_build:
             mock_ctx = MagicMock()
             mock_build.return_value = mock_ctx
 
@@ -139,15 +168,23 @@ class TestFactorCacheKeySimplification:
 
             # First call — should build
             ctx1 = self.FR._build_shared_panel_ctx_cached(
-                symbols, "2024-01-01", "2024-12-31", 240,
-                include_financial=True, include_valuation=False,
+                symbols,
+                "2024-01-01",
+                "2024-12-31",
+                240,
+                include_financial=True,
+                include_valuation=False,
             )
             assert mock_build.call_count == 1, "First call must invoke build"
 
             # Second call — same symbols/count/include_*, different dates → cache MISS
             ctx2 = self.FR._build_shared_panel_ctx_cached(
-                symbols, "2025-06-01", "2025-12-31", 240,
-                include_financial=True, include_valuation=False,
+                symbols,
+                "2025-06-01",
+                "2025-12-31",
+                240,
+                include_financial=True,
+                include_valuation=False,
             )
             assert mock_build.call_count == 2, (
                 "Cache hit! Different dates must miss cache (window changes)"
@@ -155,21 +192,27 @@ class TestFactorCacheKeySimplification:
 
     def test_diff_count_miss_cache(self):
         """Different count (different fetch range) → cache miss (should build new)."""
-        with patch.object(self.FR, '_build_shared_panel_ctx') as mock_build:
+        with patch.object(self.FR, "_build_shared_panel_ctx") as mock_build:
             mock_ctx = MagicMock()
             mock_build.return_value = mock_ctx
 
             symbols = ["000001.SZ", "600519.SH"]
 
             ctx1 = self.FR._build_shared_panel_ctx_cached(
-                symbols, "2024-01-01", "2024-12-31", 240,
+                symbols,
+                "2024-01-01",
+                "2024-12-31",
+                240,
                 include_financial=True,
             )
             assert mock_build.call_count == 1
 
             # Different count → count changes fetch range → must rebuild
             ctx2 = self.FR._build_shared_panel_ctx_cached(
-                symbols, "2024-01-01", "2024-12-31", 500,
+                symbols,
+                "2024-01-01",
+                "2024-12-31",
+                500,
                 include_financial=True,
             )
             assert mock_build.call_count == 2, (
@@ -178,23 +221,27 @@ class TestFactorCacheKeySimplification:
 
     def test_different_symbols_miss_cache(self):
         """Different symbols must miss cache and call build again."""
-        with patch.object(self.FR, '_build_shared_panel_ctx') as mock_build:
+        with patch.object(self.FR, "_build_shared_panel_ctx") as mock_build:
             mock_ctx = MagicMock()
             mock_build.return_value = mock_ctx
 
             # First call
             ctx1 = self.FR._build_shared_panel_ctx_cached(
-                ["000001.SZ"], "2024-01-01", "2024-12-31", 240,
+                ["000001.SZ"],
+                "2024-01-01",
+                "2024-12-31",
+                240,
             )
             assert mock_build.call_count == 1
 
             # Different symbols → cache miss
             ctx2 = self.FR._build_shared_panel_ctx_cached(
-                ["000002.SZ"], "2024-01-01", "2024-12-31", 240,
+                ["000002.SZ"],
+                "2024-01-01",
+                "2024-12-31",
+                240,
             )
-            assert mock_build.call_count == 2, (
-                "Different symbols should miss cache"
-            )
+            assert mock_build.call_count == 2, "Different symbols should miss cache"
             # Compare objects directly instead of identity
             assert hash(str(ctx1)) == hash(str(ctx2)) or ctx2 is not ctx1, (
                 "Different symbols should produce different cached objects"
@@ -202,7 +249,7 @@ class TestFactorCacheKeySimplification:
 
     def test_cache_eviction_at_max_size(self):
         """Cache must evict oldest entry when exceeding _MAX_PANEL_CTX_CACHE_SIZE (1)."""
-        with patch.object(self.FR, '_build_shared_panel_ctx') as mock_build:
+        with patch.object(self.FR, "_build_shared_panel_ctx") as mock_build:
             # Cache _MAX=1, so each different-symbol call evicts the previous
             syms_a = ["000001.SZ"]
             syms_b = ["600519.SH"]
@@ -220,6 +267,7 @@ class TestFactorCacheKeySimplification:
     def test_concurrent_cache_thread_safety(self):
         """Cache lock must be reentrant RLock."""
         import threading
+
         lock_type_name = type(self.FR._panel_ctx_cache_lock).__name__
         assert lock_type_name == "RLock" or lock_type_name == "_RLock", (
             f"Cache lock type must be RLock, got {lock_type_name}"
@@ -237,6 +285,7 @@ class TestDataQualityUnitDetection:
     def _validate(self, df, name="test"):
         """Helper wrapping analysis_v2.core.store.normalize._validate_data_quality."""
         from analysis_v2.core.store.normalize import _validate_data_quality
+
         return _validate_data_quality(df, name)
 
     def test_amount_below_1_detected(self):
@@ -266,15 +315,15 @@ class TestDataQualityUnitDetection:
     def test_no_warning_for_normal_values(self):
         """Rows with normal-sized values must NOT produce warnings."""
         with self._capture_logs() as logs:
-            df = pd.DataFrame({
-                "amount": [1e6, 2e6],
-                "market_cap": [1e8, 5e8],
-                "volume": [10000, 50000],
-            })
+            df = pd.DataFrame(
+                {
+                    "amount": [1e6, 2e6],
+                    "market_cap": [1e8, 5e8],
+                    "volume": [10000, 50000],
+                }
+            )
             self._validate(df)
-        assert "Unit mismatch" not in logs.getvalue(), (
-            "Must not warn on normal values"
-        )
+        assert "Unit mismatch" not in logs.getvalue(), "Must not warn on normal values"
 
     def test_inplace_modification_preserves_data(self):
         """Function must not modify data in unexpected ways."""
@@ -300,11 +349,13 @@ class TestDataQualityUnitDetection:
     def test_all_three_warnings_simultaneously(self):
         """All three warning types must fire simultaneously."""
         with self._capture_logs() as logs:
-            df = pd.DataFrame({
-                "amount": [0.5, 100],
-                "market_cap": [5000, 1e8],
-                "volume": [50, 10000],
-            })
+            df = pd.DataFrame(
+                {
+                    "amount": [0.5, 100],
+                    "market_cap": [5000, 1e8],
+                    "volume": [50, 10000],
+                }
+            )
             self._validate(df)
         output = logs.getvalue()
         assert output.count("Unit mismatch") == 3, (
@@ -314,10 +365,12 @@ class TestDataQualityUnitDetection:
     def test_nan_handling(self):
         """NaN values must not trigger false warnings."""
         with self._capture_logs() as logs:
-            df = pd.DataFrame({
-                "amount": [np.nan, 100, 0.5],
-                "volume": [np.nan, 10000, 10],
-            })
+            df = pd.DataFrame(
+                {
+                    "amount": [np.nan, 100, 0.5],
+                    "volume": [np.nan, 10000, 10],
+                }
+            )
             self._validate(df)
         output = logs.getvalue()
         assert "Unit mismatch" in output, "Must still warn for actual bad values"
@@ -361,6 +414,7 @@ class TestThemeConfigChanges:
         """ThemeRegistry.__init__ should delegate to ThemeLocalProvider.get_themes()."""
         import inspect
         from analysis_v2.core.theme_config import ThemeRegistry
+
         source = inspect.getsource(ThemeRegistry._load)
         assert "provider.get_themes()" in source, (
             "_load should pull themes from ThemeLocalProvider.get_themes()"
@@ -378,7 +432,7 @@ class TestThemeConfigChanges:
         ThemeLocalProvider._symbol_to_themes = None
         ThemeLocalProvider._baskets = None
 
-        with patch.object(ThemeLocalProvider, '_load') as mock_load:
+        with patch.object(ThemeLocalProvider, "_load") as mock_load:
             mock_load.return_value = None
             # Inject test data with empty symbol list
             ThemeLocalProvider._themes = [
@@ -416,6 +470,7 @@ class TestThemeConfigChanges:
 
         # Backup original path value
         import analysis_v2.core.config as cfg
+
         original_dir = cfg.THEME_DATA_DIR
 
         try:
@@ -424,14 +479,18 @@ class TestThemeConfigChanges:
                 fake_dir = Path(tmp) / "nonexistent"
                 # Temporarily mock the directory ref by patching
                 from unittest.mock import patch as _patch
+
                 with _patch.object(cfg, "THEME_DATA_DIR", fake_dir):
                     # Re-import ThemeRegistry with mocked path
                     # It's already imported, but we can instantiate it
                     from analysis_v2.core.theme_config import ThemeRegistry
+
                     registry = ThemeRegistry()
                     assert registry is not None
                     # Must have themes loaded (ThemeRegistry._cache, not _themes)
-                    assert len(registry._cache) > 0, "Cache must not be empty after init"
+                    assert len(registry._cache) > 0, (
+                        "Cache must not be empty after init"
+                    )
         except Exception as e:
             if "already registered" in str(e):
                 pass  # Handle potential singleton conflict
@@ -441,6 +500,7 @@ class TestThemeConfigChanges:
     def test_bad_json_theme_file_no_crash(self):
         """Invalid JSON in theme_definitions.json must not crash __init__."""
         from analysis_v2.core.config import THEME_DATA_DIR
+
         theme_file = THEME_DATA_DIR / "theme_definitions.json"
 
         original = None
@@ -451,6 +511,7 @@ class TestThemeConfigChanges:
             theme_file.parent.mkdir(parents=True, exist_ok=True)
             theme_file.write_text("{{{ NOT JSON }}}", encoding="utf-8")
             from analysis_v2.core.theme_config import ThemeRegistry
+
             registry = ThemeRegistry()
             assert registry is not None
         finally:
@@ -471,6 +532,7 @@ class TestSessionCacheChanges:
         # This is verifying the code change, not pandas behavior
         import inspect
         from analysis_v2.data.session_cache import SessionDataSource
+
         source = inspect.getsource(SessionDataSource._preload_daily)
         assert 'format="mixed"' not in source, (
             "pd.to_datetime calls must not use format='mixed'"
@@ -481,11 +543,13 @@ class TestSessionCacheChanges:
 
     def test_all_to_datetime_calls_no_mixed(self):
         """ALL pd.to_datetime calls in session_cache.py must not use format=mixed."""
-        session_cache_path = Path(__file__).parent.parent / \
-            "analysis_v2" / "data" / "session_cache.py"
+        session_cache_path = (
+            Path(__file__).parent.parent / "analysis_v2" / "data" / "session_cache.py"
+        )
         source = session_cache_path.read_text(encoding="utf-8")
         # Count all pd.to_datetime occurrences
         import re
+
         dt_calls = re.findall(r"pd\.to_datetime\([^)]+\)", source)
         for call in dt_calls:
             assert "format=" not in call or "mixed" not in call, (
@@ -499,6 +563,7 @@ class TestSessionCacheChanges:
         """Unknown adjust values must be kept (not forced to 'qfq')."""
         import inspect
         from analysis_v2.data.session_cache import SessionDataSource
+
         source = inspect.getsource(SessionDataSource._preload_daily)
         # The old code would map unknown adjust to 'qfq'
         # The new code should NOT map unknown values
@@ -515,6 +580,7 @@ class TestSessionCacheChanges:
         # Use string analysis since we can verify the code path
         from analysis_v2.data.session_cache import SessionDataSource
         import inspect
+
         source = inspect.getsource(SessionDataSource._preload_daily)
         assert "keeping raw values" in source, (
             "Code must keep raw unknown adjust values"
@@ -536,10 +602,9 @@ class TestFactorDataLoadersBatch:
         """load_valuation_columns must have the SessionDataSource batch path."""
         import inspect
         from analysis_v2.factors import _data_loaders
+
         source = inspect.getsource(_data_loaders.load_valuation_columns)
-        assert "SessionDataSource" in source, (
-            "Must reference SessionDataSource"
-        )
+        assert "SessionDataSource" in source, "Must reference SessionDataSource"
         assert "get_valuation_batch" in source, (
             "Must call get_valuation_batch on SessionDataSource"
         )
@@ -548,6 +613,7 @@ class TestFactorDataLoadersBatch:
         """Batch path must be checked BEFORE the individual symbol loop."""
         import inspect
         from analysis_v2.factors import _data_loaders
+
         source = inspect.getsource(_data_loaders.load_valuation_columns)
         batch_pos = source.find("get_valuation_batch")
         individual_pos = source.find("for sym in symbols:")
@@ -562,6 +628,7 @@ class TestFactorDataLoadersBatch:
         """Batch path must use isinstance check for SessionDataSource."""
         import inspect
         from analysis_v2.factors import _data_loaders
+
         source = inspect.getsource(_data_loaders.load_valuation_columns)
         assert "isinstance(data_source, SessionDataSource)" in source, (
             "Must use isinstance check"
@@ -572,6 +639,7 @@ class TestFactorDataLoadersBatch:
         # This is a structural test — verify the batch path returns only if batch is non-empty
         import inspect
         from analysis_v2.factors import _data_loaders
+
         source = inspect.getsource(_data_loaders.load_valuation_columns)
         # The pattern: if batch: ... return result (early return)
         # If not batch: fall through to individual loop
@@ -587,7 +655,7 @@ class TestFactorDataLoadersBatch:
                     f"if batch: indent {found_cur_indent} must be > isinstance indent {isinst_indent}"
                 )
                 # Find batch = ... get_valuation_batch before if batch:
-                for j in range(i-3, i):
+                for j in range(i - 3, i):
                     if j >= 0 and "get_valuation_batch" in lines[j]:
                         found_batch = True
                         break
@@ -597,6 +665,7 @@ class TestFactorDataLoadersBatch:
         """Batch path must filter columns by fields param."""
         import inspect
         from analysis_v2.factors import _data_loaders
+
         source = inspect.getsource(_data_loaders.load_valuation_columns)
         assert "fields is not None" in source, (
             "Must filter by fields when fields param is provided"
@@ -609,6 +678,7 @@ class TestFactorDataLoadersBatch:
         """Individual symbol loop must still exist as fallback."""
         import inspect
         from analysis_v2.factors import _data_loaders
+
         source = inspect.getsource(_data_loaders.load_valuation_columns)
         assert "for sym in symbols:" in source, (
             "Individual symbol loop must still exist"
@@ -630,10 +700,9 @@ class TestVectorizeGuards:
         """get_or_create_ctx must guard against None data_source."""
         import inspect
         from analysis_v2.factors._vectorize import get_or_create_ctx
+
         source = inspect.getsource(get_or_create_ctx)
-        assert "if data_source is None" in source, (
-            "Must guard against None data_source"
-        )
+        assert "if data_source is None" in source, "Must guard against None data_source"
         assert "no data_source, returning empty context" in source, (
             "Must log warning when data_source is None"
         )
@@ -642,6 +711,7 @@ class TestVectorizeGuards:
         """vec_to_wide must guard against empty arrays."""
         import inspect
         from analysis_v2.factors._vectorize import vec_to_wide
+
         source = inspect.getsource(vec_to_wide)
         assert "if arr.size == 0" in source, (
             "Must guard against empty array in vec_to_wide"
@@ -654,6 +724,7 @@ class TestBaseClassChanges:
     def test_cache_size_increased(self):
         """_MAX_PANEL_CTX_CACHE_SIZE must be 1 (for mem safety)."""
         from analysis_v2.factors.base import FactorRegistry
+
         assert FactorRegistry._MAX_PANEL_CTX_CACHE_SIZE == 1, (
             f"Expected cache size 1, got {FactorRegistry._MAX_PANEL_CTX_CACHE_SIZE}"
         )
@@ -662,6 +733,7 @@ class TestBaseClassChanges:
         """Cache lock must be RLock for thread safety."""
         from analysis_v2.factors.base import FactorRegistry
         import threading
+
         lock_type_name = type(FactorRegistry._panel_ctx_cache_lock).__name__
         assert lock_type_name == "RLock" or lock_type_name == "_RLock", (
             f"Must use RLock, got {lock_type_name}"
@@ -688,11 +760,13 @@ class TestEdgeCases:
             sys.path.insert(0, tmp)
             try:
                 import importlib
+
                 mod_name = "bad_module"
                 # Import it
                 importlib.import_module(mod_name)
                 ld = _LazyDomain(mod_name)
                 import argparse
+
                 p = argparse.ArgumentParser()
                 sub = p.add_subparsers()
                 with pytest.raises(AttributeError):
@@ -718,17 +792,23 @@ class TestEdgeCases:
             sys.path.insert(0, tmp)
             try:
                 import importlib
+
                 mod_name = "good_module"
                 importlib.import_module(mod_name)
                 ld = _LazyDomain(mod_name)
                 import argparse
+
                 p = argparse.ArgumentParser()
                 sub = p.add_subparsers()
                 ld.register(sub)  # Must not raise
-                assert "test" in [
-                    a.choices.keys() for a in p._actions
-                    if isinstance(a, argparse._SubParsersAction)
-                ][0]
+                assert (
+                    "test"
+                    in [
+                        a.choices.keys()
+                        for a in p._actions
+                        if isinstance(a, argparse._SubParsersAction)
+                    ][0]
+                )
             finally:
                 sys.path.pop(0)
                 if mod_name in sys.modules:

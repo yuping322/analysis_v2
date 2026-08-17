@@ -723,21 +723,13 @@ class AuditOpinionWarningSignal(SignalBase):
 
             signals = []
             for i in range(len(df)):
-                date = (
-                    df.index[i]
-                    if "date" not in df.columns
-                    else df["date"].iloc[i]
-                )
+                date = df.index[i] if "date" not in df.columns else df["date"].iloc[i]
                 opinion = (
                     str(df["opinion_type"].iloc[i])
                     if "opinion_type" in df.columns
                     else ""
                 )
-                auditor = (
-                    str(df["auditor"].iloc[i])
-                    if "auditor" in df.columns
-                    else ""
-                )
+                auditor = str(df["auditor"].iloc[i]) if "auditor" in df.columns else ""
 
                 if "无法表示意见" in opinion:
                     strength = 1.0
@@ -813,7 +805,9 @@ class RevenueCompositionChangeSignal(SignalBase):
             rev_col = (
                 "segment_revenue"
                 if "segment_revenue" in df.columns
-                else "revenue" if "revenue" in df.columns else None
+                else "revenue"
+                if "revenue" in df.columns
+                else None
             )
             if (
                 rev_col is None
@@ -832,7 +826,7 @@ class RevenueCompositionChangeSignal(SignalBase):
                 return _EMPTY
 
             if self.window and len(dates) > self.window:
-                dates = dates.iloc[-self.window:]
+                dates = dates.iloc[-self.window :]
 
             signals = []
             for i in range(1, len(dates)):

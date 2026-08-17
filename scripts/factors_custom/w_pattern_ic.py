@@ -11,6 +11,7 @@ W 底形态因子的截面 IC 评估
   - IC = pearson/秩相关 (factor, fwd_20d) 每日横截面
   - ICIR = mean(IC) / std(IC)
 """
+
 from __future__ import annotations
 
 import time
@@ -26,12 +27,15 @@ START = "2020-01-01"
 END = "2026-06-30"
 REBAL_FREQ = 5  # 每 5 个交易日取一次截面（避免相邻日自相关）
 
+
 def compute_w_factors(df: pd.DataFrame) -> pd.DataFrame:
     """对单只股票的 K 线计算 4 个 W-pattern 因子。"""
     df = df.sort_index()
     out = pd.DataFrame(index=df.index)
     high, low, close = df["high"], df["low"], df["close"]
-    out["range_compress_60"] = -(high.rolling(60).max() - low.rolling(60).min()) / close.rolling(60).median()
+    out["range_compress_60"] = (
+        -(high.rolling(60).max() - low.rolling(60).min()) / close.rolling(60).median()
+    )
     vol_s = close.pct_change().rolling(5).std()
     vol_l = close.pct_change().rolling(60).std()
     out["vol_expand_5_60"] = (vol_s / vol_l).clip(0, 2) / 2.0
@@ -41,9 +45,11 @@ def compute_w_factors(df: pd.DataFrame) -> pd.DataFrame:
     out["pullback_breakout"] = close / high.rolling(60).max() - 1
     return out
 
+
 def main():
     t0 = time.time()
     from analysis_v2.data.context import DataSourceContext
+
     ds = DataSourceContext.get_data_source()
 
     # Get pool
@@ -59,7 +65,9 @@ def main():
         print(f"CSI500 fail: {e}")
         syms_zz500 = []
     syms = sorted(set(syms_hs300) | set(syms_zz500))
-    print(f"  Pool: {len(syms)} symbols ({len(syms_hs300)} HS300 + {len(syms_zz500)} CSI500)")
+    print(
+        f"  Pool: {len(syms)} symbols ({len(syms_hs300)} HS300 + {len(syms_zz500)} CSI500)"
+    )
 
     # Load index for control factor (from parquet directly)
     print("[*] Loading CSI500 index for control factor...")
@@ -89,7 +97,7 @@ def main():
     print(f"[*] Fetching {len(syms)} stocks ({START} ~ {END})...")
     t1 = time.time()
     df_dict = ds.get_stock_daily(syms, start_date=START, end_date=END)
-    print(f"  Fetch done in {time.time()-t1:.0f}s, got {len(df_dict)} stocks")
+    print(f"  Fetch done in {time.time() - t1:.0f}s, got {len(df_dict)} stocks")
 
     # Process each stock
     print("[*] Computing factors for each stock...")
@@ -110,12 +118,14 @@ def main():
         all_factors.append(f)
         n_done += 1
         if n_done % 100 == 0:
-            print(f"  .. {n_done} stocks, {time.time()-t1:.0f}s")
-    print(f"  {n_done} stocks in {time.time()-t1:.0f}s")
+            print(f"  .. {n_done} stocks, {time.time() - t1:.0f}s")
+    print(f"  {n_done} stocks in {time.time() - t1:.0f}s")
 
     panel = pd.concat(all_factors)
     panel = panel.sort_index()
-    print(f"[*] Panel: {panel.shape}, {panel.index.min().date()} ~ {panel.index.max().date()}")
+    print(
+        f"[*] Panel: {panel.shape}, {panel.index.min().date()} ~ {panel.index.max().date()}"
+    )
 
     # Compute fwd_20d return for each stock
     print("[*] Computing fwd_20d returns...")
@@ -158,7 +168,12 @@ def main():
 
     # Cross-section IC for each factor
     print("\n=== Cross-Section IC for each factor ===")
-    factor_cols = ["range_compress_60", "vol_expand_5_60", "double_bottom", "pullback_breakout"]
+    factor_cols = [
+        "range_compress_60",
+        "vol_expand_5_60",
+        "double_bottom",
+        "pullback_breakout",
+    ]
     results = []
     for fac in factor_cols:
         daily_ic = []
@@ -181,14 +196,16 @@ def main():
         ic_df["year"] = pd.to_datetime(ic_df["date"]).dt.year
         yearly = ic_df.groupby("year")["ic"].agg(["mean", "count"]).round(4)
         pos_pct = (ic_df["ic"] > 0).mean()
-        results.append({
-            "factor": fac,
-            "ic_mean": ic_mean,
-            "ic_std": ic_std,
-            "icir": icir,
-            "n_days": len(ic_df),
-            "pos_pct": pos_pct,
-        })
+        results.append(
+            {
+                "factor": fac,
+                "ic_mean": ic_mean,
+                "ic_std": ic_std,
+                "icir": icir,
+                "n_days": len(ic_df),
+                "pos_pct": pos_pct,
+            }
+        )
         print(f"\n  {fac}:")
         print(f"    IC mean = {ic_mean:+.4f}, std = {ic_std:.4f}, ICIR = {icir:+.3f}")
         print(f"    Positive days: {pos_pct:.1%}, total days: {len(ic_df)}")
@@ -209,10 +226,13 @@ def main():
             if pd.notna(corr):
                 daily_ic.append(float(corr))
         if daily_ic:
-            print(f"  {fac}: IC={np.mean(daily_ic):+.4f}, ICIR={np.mean(daily_ic)/np.std(daily_ic) if np.std(daily_ic) > 0 else 0:+.3f}, n={len(daily_ic)}")
+            print(
+                f"  {fac}: IC={np.mean(daily_ic):+.4f}, ICIR={np.mean(daily_ic) / np.std(daily_ic) if np.std(daily_ic) > 0 else 0:+.3f}, n={len(daily_ic)}"
+            )
 
-    print(f"\n[*] Total time: {time.time()-t0:.0f}s")
+    print(f"\n[*] Total time: {time.time() - t0:.0f}s")
     return results
+
 
 if __name__ == "__main__":
     main()

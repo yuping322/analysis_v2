@@ -74,7 +74,9 @@ from analysis_v2.visualization.charts.utils import (
     style_chart_axis,
 )
 
-_legacy_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "_mpl_backend.py")
+_legacy_path = os.path.join(
+    os.path.dirname(os.path.dirname(__file__)), "_mpl_backend.py"
+)
 if os.path.isfile(_legacy_path):
     _spec = importlib.util.spec_from_file_location("_legacy_charts_mod", _legacy_path)
     _mod = importlib.util.module_from_spec(_spec)
@@ -96,4 +98,12 @@ if os.path.isfile(_legacy_path):
         if hasattr(_mod, _name):
             globals()[_name] = getattr(_mod, _name)
 
-__all__ = [k for k in globals() if k.startswith("plot_") or k.startswith("apply_") or k.startswith("empty_") or k.startswith("setup_") or k.startswith("style_")]
+__all__ = [
+    k
+    for k in globals()
+    if k.startswith("plot_")
+    or k.startswith("apply_")
+    or k.startswith("empty_")
+    or k.startswith("setup_")
+    or k.startswith("style_")
+]

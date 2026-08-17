@@ -31,20 +31,46 @@ class DimensionDef(NamedTuple):
 
 DIMENSION_DEFS: Final[tuple[DimensionDef, ...]] = (
     DimensionDef("defense", "防御", "好公司+便宜+稳定，质量+价值+低波", 1, False, True),
-    DimensionDef("alpha", "进攻", "动量+行业动量+信息不对称+机构+分析师", 2, False, True),
+    DimensionDef(
+        "alpha", "进攻", "动量+行业动量+信息不对称+机构+分析师", 2, False, True
+    ),
     DimensionDef("theme", "题材", "散户情绪+涨跌停+连板", 3, False, True),
     DimensionDef("smb", "小盘", "市值对数（成熟维度）", 4, False, True),
-    DimensionDef("volume_price", "量价", "价格-成交量关系（vwap/cmf/obv/mfi）", 5, False, True),
-    DimensionDef("volatility_risk", "波动风险", "收益波动+Sharpe+Kurtosis+Skew+ATR", 6, False, True),
+    DimensionDef(
+        "volume_price", "量价", "价格-成交量关系（vwap/cmf/obv/mfi）", 5, False, True
+    ),
+    DimensionDef(
+        "volatility_risk",
+        "波动风险",
+        "收益波动+Sharpe+Kurtosis+Skew+ATR",
+        6,
+        False,
+        True,
+    ),
     DimensionDef("pattern", "形态", "K线 body/shadow/位置", 7, False, True),
     DimensionDef("trend", "趋势", "趋势强度（efficiency/dist/bias）", 8, False, True),
-    DimensionDef("volume", "量能", "量/额 数量（vol_ma/dvol/amount_ma）", 9, False, True),
-    DimensionDef("technical", "技术", "基础技术指标（MA/MACD/KDJ/RSI/Bollinger）", 10, False, True),
+    DimensionDef(
+        "volume", "量能", "量/额 数量（vol_ma/dvol/amount_ma）", 9, False, True
+    ),
+    DimensionDef(
+        "technical",
+        "技术",
+        "基础技术指标（MA/MACD/KDJ/RSI/Bollinger）",
+        10,
+        False,
+        True,
+    ),
     DimensionDef("style", "风格", "PE/EP 估值", 11, False, True),
-    DimensionDef("dividend", "分红", "分红派现（dv_ttm 100% NaN，数据源阻塞）", 12, False, False),
-    DimensionDef("liquidity", "流动性", "换手率+Amihud（与 Volume 区分）", 13, True, True),
+    DimensionDef(
+        "dividend", "分红", "分红派现（dv_ttm 100% NaN，数据源阻塞）", 12, False, False
+    ),
+    DimensionDef(
+        "liquidity", "流动性", "换手率+Amihud（与 Volume 区分）", 13, True, True
+    ),
     DimensionDef("macro", "宏观", "利率+流动性+通胀 beta", 14, True, True),
-    DimensionDef("sector", "行业轮动", "行业轮动强度+分散度+breadth+HHI", 15, True, True),
+    DimensionDef(
+        "sector", "行业轮动", "行业轮动强度+分散度+breadth+HHI", 15, True, True
+    ),
     DimensionDef("flow", "资金流", "资金净流入+散户vs机构", 16, True, True),
 )
 
@@ -64,13 +90,10 @@ DIMENSION_BY_NAME: Final[dict[str, DimensionDef]] = {d.name: d for d in DIMENSIO
 PREFIX_RULES: Final[tuple[tuple, ...]] = (
     # 1. Liquidity v3 — 防 vol_ 误抓，放最前
     (("liquidity_", "turnover_", "amihud_", "illiq_"), "liquidity"),
-
     # 2. Defense — 不含 dividend_，dividend_ 由规则 3 处理
     (("defense_", "value_"), "defense"),
-
     # 3. Dividend v3 — drill out of Defense
     (("dividend_payable", "dividend_yield", "dividend_"), "dividend"),
-
     # 4. Alpha
     (
         (
@@ -86,32 +109,25 @@ PREFIX_RULES: Final[tuple[tuple, ...]] = (
         "alpha",
     ),
     ("trix", "alpha"),
-
     # 5. Theme
     (("sent_", "limit_"), "theme"),
-
     # 6. SMB
     ("size", "smb"),
-
     # 7. VolumePrice
     (("vwap", "corr_cv", "cmf_", "obv", "mf_net", "mfi_"), "volume_price"),
-
     # 8. VolatilityRisk — volatility_ 早于 vol_ma_/vol_ratio_ 避让
     (("volatility_", "sharpe_", "kurt_", "skew_", "atr_"), "volatility_risk"),
     ("vol_20", "volatility_risk"),
-
     # 9. Pattern
     (
         ("body", "body_ratio", "upper_shadow", "lower_shadow", "close_location"),
         "pattern",
     ),
-
     # 10. Trend
     (
         ("efficiency_ratio_", "dist_high_", "dist_low_", "ma20_bias", "bias_"),
         "trend",
     ),
-
     # 11. Volume
     (
         (
@@ -125,25 +141,29 @@ PREFIX_RULES: Final[tuple[tuple, ...]] = (
         ),
         "volume",
     ),
-
     # 12. Technical
     (
-        ("ma_", "ema_", "boll_", "macd_", "kdj_", "rsi_", "williams_", "cci_", "aroon_"),
+        (
+            "ma_",
+            "ema_",
+            "boll_",
+            "macd_",
+            "kdj_",
+            "rsi_",
+            "williams_",
+            "cci_",
+            "aroon_",
+        ),
         "technical",
     ),
-
     # 13. Style
     (("pe_", "ep"), "style"),
-
     # 14. Macro v3
     (("macro_", "shibor_", "bond_", "spread_", "agg_corr_"), "macro"),
-
     # 15. Sector v3
     (("sector_", "industry_", "rotation_", "mom_spread_"), "sector"),
-
     # 16. Flow v3
     (("flow_", "fund_", "north_", "money_flow_"), "flow"),
-
     # 17. Other (fallback)
     ((), "other"),
 )
@@ -210,11 +230,11 @@ def parse_dim_alias(alias: str) -> tuple[str, str] | None:
     """
     if not alias.startswith(DIM_ALIAS_PREFIX):
         return None
-    body = alias[len(DIM_ALIAS_PREFIX):]
+    body = alias[len(DIM_ALIAS_PREFIX) :]
     for dim_name in DIMENSION_NAMES:
         prefix = f"{dim_name}_"
         if body.startswith(prefix):
-            return dim_name, body[len(prefix):]
+            return dim_name, body[len(prefix) :]
     return None
 
 

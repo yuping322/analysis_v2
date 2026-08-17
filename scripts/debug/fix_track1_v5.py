@@ -28,7 +28,9 @@ from analysis_v2.evaluation.reporting.factor_report import FactorReport
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 HTML_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "html"
 LOG_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "logs"
-SUMMARY_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+SUMMARY_DIR = (
+    PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+)
 RESULTS_TSV = SUMMARY_DIR / "results.tsv"
 MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
 SCAN_JSON = Path("/tmp/scan_results_fast.json")
@@ -42,7 +44,8 @@ class TimeoutError(Exception):
 
 
 def _timeout_handler(signum, frame):
-    raise TimeoutError("factor evaluation timed out")
+    msg = "factor evaluation timed out"
+    raise TimeoutError(msg)
 
 
 def load_scan_results() -> dict:
@@ -79,12 +82,14 @@ def load_all_fail_factors() -> list[dict]:
             if len(parts) >= 5 and parts[0] == "FAIL":
                 factor_name = parts[1]
                 error_msg = parts[4]
-                results.append({
-                    "name": factor_name,
-                    "error": error_msg,
-                    "orig_size": parts[2],
-                    "orig_elapsed": parts[3],
-                })
+                results.append(
+                    {
+                        "name": factor_name,
+                        "error": error_msg,
+                        "orig_size": parts[2],
+                        "orig_elapsed": parts[3],
+                    }
+                )
     return results
 
 
@@ -159,7 +164,9 @@ def categorize_factor(factor: dict, scan: dict, fixable: dict) -> dict:
         skip_reason = f"unrecognized error: {error[:60]}"
 
     # Override: if scan shows data exists, retry skipped factors
-    if skip and (name in scan.get("has_enough", {}) or name in scan.get("has_some", {})):
+    if skip and (
+        name in scan.get("has_enough", {}) or name in scan.get("has_some", {})
+    ):
         d = scan.get("has_enough", {}).get(name) or scan.get("has_some", {}).get(name)
         if d:
             skip = False
@@ -208,10 +215,14 @@ def load_close_from_market(dates: list[str]) -> pd.DataFrame:
     return close_df.astype(float)
 
 
-def update_one_in_tsv(factor: str, status: str, size_kb: int, elapsed: float, error: str = "") -> None:
+def update_one_in_tsv(
+    factor: str, status: str, size_kb: int, elapsed: float, error: str = ""
+) -> None:
     """Incrementally update one row in results.tsv (atomic write)."""
     if not RESULTS_TSV.exists():
-        RESULTS_TSV.write_text(f"{status}\t{factor}\t{size_kb}\t{int(elapsed)}\t{error}\n")
+        RESULTS_TSV.write_text(
+            f"{status}\t{factor}\t{size_kb}\t{int(elapsed)}\t{error}\n"
+        )
         return
     lines = RESULTS_TSV.read_text().splitlines()
     new_line = f"{status}\t{factor}\t{size_kb}\t{int(elapsed)}\t{error}"
@@ -256,11 +267,16 @@ def run_one_factor(
             try:
                 panel = cache.get(factor, retry_ds, retry_de, ohlcv_fallback=False)
             except Exception as e2:
-                return ("FAIL", 0, 0.0, f"Window mismatch retry failed: {str(e2)[:100]}")
+                return (
+                    "FAIL",
+                    0,
+                    0.0,
+                    f"Window mismatch retry failed: {str(e2)[:100]}",
+                )
         else:
             return ("FAIL", 0, 0.0, f"Cache error: {str(e)[:100]}")
 
-    if panel is None or (hasattr(panel, 'empty') and panel.empty):
+    if panel is None or (hasattr(panel, "empty") and panel.empty):
         return ("FAIL", 0, 0.0, "No data in cache with auto-detected range")
 
     factor_wide = panel.copy()
@@ -279,7 +295,12 @@ def run_one_factor(
 
     # Minimum symbol and date count checks
     if factor_wide.shape[0] < min_dates_shape:
-        return ("FAIL", 0, 0.0, f"Only {factor_wide.shape[0]} dates (<{min_dates_shape})")
+        return (
+            "FAIL",
+            0,
+            0.0,
+            f"Only {factor_wide.shape[0]} dates (<{min_dates_shape})",
+        )
     if factor_wide.shape[1] < 50:
         return ("FAIL", 0, 0.0, f"Only {factor_wide.shape[1]} symbols (<50)")
 
@@ -317,13 +338,19 @@ def run_one_factor(
                 factor_wide = factor_wide.loc[common_dates, common_syms]
                 close_wide = close_wide.loc[common_dates, common_syms]
                 if close_wide.shape[1] < 50:
-                    return ("FAIL", 0, 0.0, f"Only {close_wide.shape[1]} close symbols (<50) after alignment")
+                    return (
+                        "FAIL",
+                        0,
+                        0.0,
+                        f"Only {close_wide.shape[1]} close symbols (<50) after alignment",
+                    )
     else:
         close_wide = None
 
     # Build FactorReport
     price_data_arg = close_wide if close_wide is not None else pd.DataFrame()
     from analysis_v2.evaluation.unified_types import UnifiedConfig
+
     report = FactorReport(
         factor_data=factor_wide,
         price_data=price_data_arg,
@@ -368,19 +395,34 @@ def main():
     parser.add_argument("--worker-id", type=int, default=0)
     parser.add_argument("--total-workers", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=600)
-    parser.add_argument("--min-dates", type=int, default=0,
-                        help="Minimum dates required (default 30, or 0 to include has_some)")
-    parser.add_argument("--min-dates-shape", type=int, default=10,
-                        help="Minimum factor panel dates in run_one_factor() (default 30, lower to capture sparse factors)")
-    parser.add_argument("--include", choices=["all", "has_enough", "has_some", "not_found"],
-                        default="all",
-                        help="Which factors to retry (default: has_enough only)")
-    parser.add_argument("--dry-run", action="store_true", help="Categorize only, do not run reports")
+    parser.add_argument(
+        "--min-dates",
+        type=int,
+        default=0,
+        help="Minimum dates required (default 30, or 0 to include has_some)",
+    )
+    parser.add_argument(
+        "--min-dates-shape",
+        type=int,
+        default=10,
+        help="Minimum factor panel dates in run_one_factor() (default 30, lower to capture sparse factors)",
+    )
+    parser.add_argument(
+        "--include",
+        choices=["all", "has_enough", "has_some", "not_found"],
+        default="all",
+        help="Which factors to retry (default: has_enough only)",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Categorize only, do not run reports"
+    )
     args = parser.parse_args()
 
-    print(f"=== Track 1 v5: worker {args.worker_id}/{args.total_workers}, "
-          f"timeout={args.timeout}s, min_dates={args.min_dates}, include={args.include} ===",
-          flush=True)
+    print(
+        f"=== Track 1 v5: worker {args.worker_id}/{args.total_workers}, "
+        f"timeout={args.timeout}s, min_dates={args.min_dates}, include={args.include} ===",
+        flush=True,
+    )
 
     # Load inputs
     scan = load_scan_results()
@@ -392,20 +434,29 @@ def main():
     categorized = [categorize_factor(f, scan, fixable) for f in fail_factors]
 
     # Filter: only window_mismatch factors (these can be retried)
-    retriable = [c for c in categorized if not c["skip"] and c["data_start"] and c["data_end"]]
+    retriable = [
+        c for c in categorized if not c["skip"] and c["data_start"] and c["data_end"]
+    ]
     print(f"Retriable (window mismatch, have data): {len(retriable)}", flush=True)
 
     # Apply include filter
     if args.include == "has_enough":
         retriable = [c for c in retriable if c["name"] in scan.get("has_enough", {})]
         # Also retry "unrecognized_fixed" factors (known fixed bug: cannot reindex)
-        unrecognized_fixed = [c for c in categorized if c["category"] == "unrecognized_fixed"]
+        unrecognized_fixed = [
+            c for c in categorized if c["category"] == "unrecognized_fixed"
+        ]
         retriable.extend(unrecognized_fixed)
     elif args.include == "has_some":
         retriable = [c for c in retriable if c["name"] in scan.get("has_some", {})]
     # "all" includes both has_enough and has_some
     elif args.include == "not_found":
-        retriable = [c for c in retriable if c["category"] in ("not_found_in_cache", "no_data_in_cache", "now_available")]
+        retriable = [
+            c
+            for c in retriable
+            if c["category"]
+            in ("not_found_in_cache", "no_data_in_cache", "now_available")
+        ]
 
     # Apply min_dates filter
     if args.min_dates > 0:
@@ -424,8 +475,10 @@ def main():
                 filtered.append(c)
         retriable = filtered
 
-    print(f"After filters (include={args.include}, min_dates={args.min_dates}): {len(retriable)}",
-          flush=True)
+    print(
+        f"After filters (include={args.include}, min_dates={args.min_dates}): {len(retriable)}",
+        flush=True,
+    )
 
     # Print summary of skips
     skipped = [c for c in categorized if c["skip"]]
@@ -438,11 +491,21 @@ def main():
         print(f"  {cnt:>5}  {reason}", flush=True)
 
     # Warn about window_mismatch factors with sparse dates
-    sparse = [c for c in categorized if c["category"] == "window_mismatch" and not c["skip"]]
-    sparse_below_30 = [c for c in sparse if c["name"] in scan.get("has_some", {}) and scan["has_some"][c["name"]].get("n_dates", 0) < 30]
+    sparse = [
+        c for c in categorized if c["category"] == "window_mismatch" and not c["skip"]
+    ]
+    sparse_below_30 = [
+        c
+        for c in sparse
+        if c["name"] in scan.get("has_some", {})
+        and scan["has_some"][c["name"]].get("n_dates", 0) < 30
+    ]
     if sparse_below_30:
-        print(f"Warning: {len(sparse_below_30)} window_mismatch factors have <30 dates in scan; "
-              f"they will fail the date threshold check in run_one_factor()", flush=True)
+        print(
+            f"Warning: {len(sparse_below_30)} window_mismatch factors have <30 dates in scan; "
+            f"they will fail the date threshold check in run_one_factor()",
+            flush=True,
+        )
         print("  Use --min-dates N to filter or accept the FAIL results", flush=True)
 
     if args.dry_run:
@@ -450,7 +513,9 @@ def main():
         return
 
     # Partition for this worker
-    my_factors = [c for i, c in enumerate(retriable) if i % args.total_workers == args.worker_id]
+    my_factors = [
+        c for i, c in enumerate(retriable) if i % args.total_workers == args.worker_id
+    ]
     print(f"My share: {len(my_factors)} factors", flush=True)
 
     if not my_factors:
@@ -468,11 +533,22 @@ def main():
         data_end = info["data_end"]
         try:
             status, size_kb, elapsed, error = run_one_factor(
-                cache, factor, data_start, data_end, min_dates_shape=_min_dates_shape,
-                idx=i, total=len(my_factors), timeout=args.timeout,
+                cache,
+                factor,
+                data_start,
+                data_end,
+                min_dates_shape=_min_dates_shape,
+                idx=i,
+                total=len(my_factors),
+                timeout=args.timeout,
             )
         except Exception as e:
-            status, size_kb, elapsed, error = ("FAIL", 0, 0.0, f"Exception: {str(e)[:200]}")
+            status, size_kb, elapsed, error = (
+                "FAIL",
+                0,
+                0.0,
+                f"Exception: {str(e)[:200]}",
+            )
             traceback.print_exc()
 
         if status == "OK":

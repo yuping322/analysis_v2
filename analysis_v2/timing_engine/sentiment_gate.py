@@ -112,7 +112,11 @@ class SentimentGate:
             return result
 
         df = pd.concat(dfs, ignore_index=True) if len(dfs) > 1 else dfs[0]
-        if df.empty or "sentiment_mean" not in df.columns or "stock_count" not in df.columns:
+        if (
+            df.empty
+            or "sentiment_mean" not in df.columns
+            or "stock_count" not in df.columns
+        ):
             return result
 
         mask = pd.Series(True, index=df.index)

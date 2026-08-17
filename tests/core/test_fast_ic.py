@@ -15,6 +15,7 @@ from analysis_v2.core.fast_ic import fast_ic_eval
 
 # ── helpers ──────────────────────────────────────────────
 
+
 def _make_panel(
     n_dates: int = 126,
     n_symbols: int = 100,
@@ -51,10 +52,13 @@ def _make_market_level_panel(
     symbols = [f"s{i:04d}" for i in range(n_symbols)]
     base = rng.normal(0, 1, n_dates)
     data = np.tile(base, (n_symbols, 1)).T  # same value per column each date
-    return pd.DataFrame(data + rng.normal(0, 1e-8, (n_dates, n_symbols)), index=dates, columns=symbols)
+    return pd.DataFrame(
+        data + rng.normal(0, 1e-8, (n_dates, n_symbols)), index=dates, columns=symbols
+    )
 
 
 # ── Tests ────────────────────────────────────────────────
+
 
 class TestFastICEvalBasic:
     """Core functionality — normal inputs, expected outputs."""
@@ -64,9 +68,22 @@ class TestFastICEvalBasic:
         result = fast_ic_eval(panels, rets)
         assert isinstance(result, pd.DataFrame)
         expected = {
-            "factor", "n_dates", "n_stocks", "ic_mean", "ic_std", "ic_ir",
-            "ic_t_stat", "ic_pos_ratio", "ic_pvalue", "ic_decay", "spread_return",
-            "annualized_spread", "spread_t_stat", "max_drawdown", "turnover", "score",
+            "factor",
+            "n_dates",
+            "n_stocks",
+            "ic_mean",
+            "ic_std",
+            "ic_ir",
+            "ic_t_stat",
+            "ic_pos_ratio",
+            "ic_pvalue",
+            "ic_decay",
+            "spread_return",
+            "annualized_spread",
+            "spread_t_stat",
+            "max_drawdown",
+            "turnover",
+            "score",
         }
         assert expected.issubset(set(result.columns))
 
@@ -91,7 +108,7 @@ class TestFastICEvalEdgeCases:
     """Edge cases and pathological inputs."""
 
     def test_empty_panels_returns_empty_dataframe(self):
-        panels, rets = _make_panel()
+        _panels, rets = _make_panel()
         result = fast_ic_eval({}, rets)
         assert isinstance(result, pd.DataFrame)
         assert len(result) == 0
@@ -114,7 +131,9 @@ class TestFastICEvalEdgeCases:
         rng = np.random.default_rng(42)
         series = pd.Series(
             rng.normal(0, 1, 100 * 80),
-            index=pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"]),
+            index=pd.MultiIndex.from_product(
+                [dates, symbols], names=["date", "symbol"]
+            ),
         )
         rets = pd.DataFrame(
             rng.normal(0.001, 0.02, (100, 80)),
@@ -291,7 +310,10 @@ class TestFastICEvalDeterminism:
         panels, rets = _make_panel(n_factors=5, seed=42)
         result = fast_ic_eval(panels, rets)
         # Results are sorted by composite score descending, not alphabetically
-        assert result["factor"].tolist() == result.sort_values("score", ascending=False)["factor"].tolist()
+        assert (
+            result["factor"].tolist()
+            == result.sort_values("score", ascending=False)["factor"].tolist()
+        )
 
 
 class TestFastICEvalSmallPanels:
@@ -311,7 +333,9 @@ class TestFastICEvalSmallPanels:
         dates_a = pd.date_range("2024-01-01", periods=100, freq="B")
         dates_b = pd.date_range("2024-02-01", periods=60, freq="B")
         symbols_a = [f"s{i:04d}" for i in range(80)]
-        symbols_b = [f"s{i:04d}" for i in range(20, 80)]  # 60 symbols to match data shape
+        symbols_b = [
+            f"s{i:04d}" for i in range(20, 80)
+        ]  # 60 symbols to match data shape
         rng = np.random.default_rng(42)
         panels = {
             "borderline": pd.DataFrame(
@@ -394,8 +418,14 @@ class TestFastICEvalDataShapes:
         dates = pd.date_range("2024-01-01", periods=100, freq="B")
         symbols = [f"s{i:04d}" for i in range(80)]
         rng = np.random.default_rng(42)
-        panels = {"bool_factor": pd.DataFrame(rng.random((100, 80)) > 0.5, index=dates, columns=symbols)}
-        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols)
+        panels = {
+            "bool_factor": pd.DataFrame(
+                rng.random((100, 80)) > 0.5, index=dates, columns=symbols
+            )
+        }
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols
+        )
         result = fast_ic_eval(panels, rets)
         assert len(result) == 1
 
@@ -404,8 +434,14 @@ class TestFastICEvalDataShapes:
         dates = pd.date_range("2024-01-01", periods=100, freq="B")
         symbols = [f"s{i:04d}" for i in range(80)]
         rng = np.random.default_rng(42)
-        panels = {"int_factor": pd.DataFrame(rng.integers(-5, 5, (100, 80)), index=dates, columns=symbols)}
-        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols)
+        panels = {
+            "int_factor": pd.DataFrame(
+                rng.integers(-5, 5, (100, 80)), index=dates, columns=symbols
+            )
+        }
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols
+        )
         result = fast_ic_eval(panels, rets)
         assert len(result) == 1
 
@@ -414,8 +450,14 @@ class TestFastICEvalDataShapes:
         dates = pd.date_range("2024-01-01", periods=100, freq="B")
         symbols = ["only_one"]
         rng = np.random.default_rng(42)
-        panels = {"single_stock": pd.DataFrame(rng.normal(0, 1, (100, 1)), index=dates, columns=symbols)}
-        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 1)), index=dates, columns=symbols)
+        panels = {
+            "single_stock": pd.DataFrame(
+                rng.normal(0, 1, (100, 1)), index=dates, columns=symbols
+            )
+        }
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 1)), index=dates, columns=symbols
+        )
         result = fast_ic_eval(panels, rets, min_stocks=50)
         assert len(result) == 0
 
@@ -424,8 +466,14 @@ class TestFastICEvalDataShapes:
         dates = pd.date_range("2024-01-01", periods=5, freq="B")
         symbols = [f"s{i:04d}" for i in range(80)]
         rng = np.random.default_rng(42)
-        panels = {"few_dates": pd.DataFrame(rng.normal(0, 1, (5, 80)), index=dates, columns=symbols)}
-        rets = pd.DataFrame(rng.normal(0.001, 0.02, (5, 80)), index=dates, columns=symbols)
+        panels = {
+            "few_dates": pd.DataFrame(
+                rng.normal(0, 1, (5, 80)), index=dates, columns=symbols
+            )
+        }
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (5, 80)), index=dates, columns=symbols
+        )
         result = fast_ic_eval(panels, rets, min_dates=0, min_stocks=50)
         assert len(result) == 1
 
@@ -434,8 +482,14 @@ class TestFastICEvalDataShapes:
         dates = pd.date_range("2024-01-01", periods=100, freq="B")
         symbols = [f"s{i:04d}" for i in range(15)]
         rng = np.random.default_rng(42)
-        panels = {"few_stocks": pd.DataFrame(rng.normal(0, 1, (100, 15)), index=dates, columns=symbols)}
-        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 15)), index=dates, columns=symbols)
+        panels = {
+            "few_stocks": pd.DataFrame(
+                rng.normal(0, 1, (100, 15)), index=dates, columns=symbols
+            )
+        }
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 15)), index=dates, columns=symbols
+        )
         result = fast_ic_eval(panels, rets, min_stocks=0)
         assert len(result) == 1
 
@@ -469,9 +523,15 @@ class TestFastICEvalNonStandardIndex:
         periods = pd.period_range("2024-01-01", periods=100, freq="B")
         symbols = [f"s{i:04d}" for i in range(80)]
         rng = np.random.default_rng(42)
-        panels = {"period_idx": pd.DataFrame(rng.normal(0, 1, (100, 80)), index=periods, columns=symbols)}
+        panels = {
+            "period_idx": pd.DataFrame(
+                rng.normal(0, 1, (100, 80)), index=periods, columns=symbols
+            )
+        }
         rets_index = pd.date_range("2024-01-01", periods=100, freq="B")
-        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=rets_index, columns=symbols)
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 80)), index=rets_index, columns=symbols
+        )
         # PeriodIndex vs DatetimeIndex intersection is empty -> expect 0 results
         result = fast_ic_eval(panels, rets)
         # No common dates -> panel skipped
@@ -482,8 +542,14 @@ class TestFastICEvalNonStandardIndex:
         dates = pd.date_range("2024-01-01", periods=100, freq="B")
         symbols = list(range(100, 115))  # 15 integer symbols
         rng = np.random.default_rng(42)
-        panels = {"int_symbols": pd.DataFrame(rng.normal(0, 1, (100, 15)), index=dates, columns=symbols)}
-        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 15)), index=dates, columns=symbols)
+        panels = {
+            "int_symbols": pd.DataFrame(
+                rng.normal(0, 1, (100, 15)), index=dates, columns=symbols
+            )
+        }
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 15)), index=dates, columns=symbols
+        )
         # Need 15 stocks for internal cross_sectional_ic check
         result = fast_ic_eval(panels, rets, min_stocks=10)
         assert len(result) == 1
@@ -521,7 +587,9 @@ class TestFastICEvalTransformEdgeCases:
         rng = np.random.default_rng(42)
         series = pd.Series(
             rng.normal(0, 1, 100 * 80),
-            index=pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"]),
+            index=pd.MultiIndex.from_product(
+                [dates, symbols], names=["date", "symbol"]
+            ),
         )
         rets = pd.DataFrame(
             rng.normal(0.001, 0.02, (100, 80)),
@@ -545,7 +613,9 @@ class TestFastICEvalPartialData:
         fp = pd.DataFrame(rng.normal(0, 1, (100, 80)), index=dates, columns=symbols)
         fp.iloc[:, 0] = np.nan  # First symbol is all NaN
         panels = {"partial_nan": fp}
-        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols)
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols
+        )
         result = fast_ic_eval(panels, rets)
         assert len(result) == 1
 
@@ -557,7 +627,9 @@ class TestFastICEvalPartialData:
         fp = pd.DataFrame(rng.normal(0, 1, (100, 80)), index=dates, columns=symbols)
         fp.iloc[-1, :] = np.nan  # Last date is all NaN
         panels = {"last_date_nan": fp}
-        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols)
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols
+        )
         result = fast_ic_eval(panels, rets)
         assert len(result) == 1
 
@@ -569,7 +641,9 @@ class TestFastICEvalPartialData:
         fp = pd.DataFrame(rng.normal(0, 1, (100, 80)), index=dates, columns=symbols)
         fp.iloc[::2, :] = np.nan  # Every other row is all NaN
         panels = {"alternating_nan": fp}
-        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols)
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols
+        )
         result = fast_ic_eval(panels, rets)
         # IC cross_sectional_ic handles NaN per date
         assert len(result) == 1

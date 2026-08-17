@@ -36,77 +36,161 @@ logger = logging.getLogger("market_analysis")
 CATEGORY_MAP = {
     # ── 原4类 ──
     "Defense_Quality": [
-        "profit_margin_ttm", "operating_profit_ratio", "operating_profit_to_total_profit",
-        "operating_profit_to_operating_revenue", "roaebitttm", "roa_ttm", "roe_ttm",
-        "roa_ttm_8y", "roe_ttm_8y", "gross_profit_ttm", "operating_profit_ttm",
+        "profit_margin_ttm",
+        "operating_profit_ratio",
+        "operating_profit_to_total_profit",
+        "operating_profit_to_operating_revenue",
+        "roaebitttm",
+        "roa_ttm",
+        "roe_ttm",
+        "roa_ttm_8y",
+        "roe_ttm_8y",
+        "gross_profit_ttm",
+        "operating_profit_ttm",
         "operating_profit_per_share_ttm",
     ],
     "Defense_Value": [
-        "earnings_yield", "book_to_price_ratio", "sales_to_price_ratio",
+        "earnings_yield",
+        "book_to_price_ratio",
+        "sales_to_price_ratio",
         "cash_flow_to_price_ratio",
     ],
     "Defense_LowVol": [
-        "variance20", "variance60", "variance120", "beta", "raw_beta",
-        "residual_volatility", "turnover_volatility",
+        "variance20",
+        "variance60",
+        "variance120",
+        "beta",
+        "raw_beta",
+        "residual_volatility",
+        "turnover_volatility",
     ],
     "Defense_LowVol_inv": [
-        "sharpe_ratio_20", "sharpe_ratio_60", "sharpe_ratio_120",
+        "sharpe_ratio_20",
+        "sharpe_ratio_60",
+        "sharpe_ratio_120",
     ],
     "Alpha_Momentum": [
-        "momentum", "bbic", "plrc6", "plrc12", "plrc24", "trix5", "trix10",
-        "roc6", "roc12", "roc20", "roc60",
-        "bias5", "bias10", "bias20", "bias60",
+        "momentum",
+        "bbic",
+        "plrc6",
+        "plrc12",
+        "plrc24",
+        "trix5",
+        "trix10",
+        "roc6",
+        "roc12",
+        "roc20",
+        "roc60",
+        "bias5",
+        "bias10",
+        "bias20",
+        "bias60",
     ],
     "SMB_Size_inv": [
-        "market_cap", "circulating_market_cap", "natural_log_of_market_cap",
-        "size", "non_linear_size", "cube_of_size",
+        "market_cap",
+        "circulating_market_cap",
+        "natural_log_of_market_cap",
+        "size",
+        "non_linear_size",
+        "cube_of_size",
     ],
     "Theme_Sentiment": [
-        "ar", "br", "arbr", "psy", "vr", "wvad", "mawvad", "vmacd",
+        "ar",
+        "br",
+        "arbr",
+        "psy",
+        "vr",
+        "wvad",
+        "mawvad",
+        "vmacd",
     ],
     "Theme_MoneyFlow": [
         "money_flow_20",
     ],
     # ── 新增5类 (2026-07-01) ──
     "Growth_Growth": [
-        "earnings_growth", "sales_growth", "net_profit_growth_rate",
-        "operating_revenue_growth_rate", "total_asset_growth_rate",
-        "total_profit_growth_rate", "roe_ttm", "roa_ttm", "peg",
+        "earnings_growth",
+        "sales_growth",
+        "net_profit_growth_rate",
+        "operating_revenue_growth_rate",
+        "total_asset_growth_rate",
+        "total_profit_growth_rate",
+        "roe_ttm",
+        "roa_ttm",
+        "peg",
     ],
     "Leverage_Risk_inv": [
-        "leverage", "book_leverage", "market_leverage", "mlev",
-        "debt_to_asset_ratio", "debt_to_equity_ratio",
-        "long_debt_to_asset_ratio", "debt_to_tangible_equity_ratio",
+        "leverage",
+        "book_leverage",
+        "market_leverage",
+        "mlev",
+        "debt_to_asset_ratio",
+        "debt_to_equity_ratio",
+        "long_debt_to_asset_ratio",
+        "debt_to_tangible_equity_ratio",
     ],
     "Quality_Accounting_inv": [
-        "acca", "dsri", "gmi", "sgai", "lvgi", "sgi", "degm", "operatenetincome",
+        "acca",
+        "dsri",
+        "gmi",
+        "sgai",
+        "lvgi",
+        "sgi",
+        "degm",
+        "operatenetincome",
     ],
     "Activity_Trading": [
-        "volume1m", "share_turnover_monthly",
-        "davol5", "davol10", "davol20",
-        "vroc6", "vroc12", "tvma20", "tvma6",
-        "tvstd20", "tvstd6", "vosc",
+        "volume1m",
+        "share_turnover_monthly",
+        "davol5",
+        "davol10",
+        "davol20",
+        "vroc6",
+        "vroc12",
+        "tvma20",
+        "tvma6",
+        "tvstd20",
+        "tvstd6",
+        "vosc",
     ],
     "Technical_Oscillator": [
-        "cci10", "cci15", "cci20", "cci88",
-        "bias5", "bias10", "bias20", "bias60",
-        "mfi14", "macdc", "atr14", "atr6", "mass",
+        "cci10",
+        "cci15",
+        "cci20",
+        "cci88",
+        "bias5",
+        "bias10",
+        "bias20",
+        "bias60",
+        "mfi14",
+        "macdc",
+        "atr14",
+        "atr6",
+        "mass",
     ],
     # ── 补充因子 (2026-07-01, target fix) ──
     "Liquidity_Solvency": [
-        "current_ratio", "quick_ratio", "super_quick_ratio",
+        "current_ratio",
+        "quick_ratio",
+        "super_quick_ratio",
     ],
     "Operational_Efficiency": [
-        "asset_turnover_ttm", "inventory_turnover_rate", "current_asset_turnover_rate",
+        "asset_turnover_ttm",
+        "inventory_turnover_rate",
+        "current_asset_turnover_rate",
     ],
     "CashFlow_Quality": [
-        "cfo_to_ev", "net_operate_cash_flow_to_asset", "cash_rate_of_sales",
+        "cfo_to_ev",
+        "net_operate_cash_flow_to_asset",
+        "cash_rate_of_sales",
     ],
     "Analyst_Sentiment": [
-        "predicted_earnings_to_price_ratio", "short_term_predicted_earnings_growth",
+        "predicted_earnings_to_price_ratio",
+        "short_term_predicted_earnings_growth",
     ],
     "Defense_Dividend": [
-        "earnings_yield", "earnings_yield_pctrank",
+        "earnings_yield",
+        "earnings_yield_pctrank",
     ],
     "Alpha_IndustryMomentum": [
         "industry_momentum_rank",
@@ -120,10 +204,21 @@ CATEGORY_MAP = {
 }
 
 MACRO_CATEGORIES = {
-    "防御底仓(Defense)": ["Defense_Quality", "Defense_Value", "Defense_LowVol", "Defense_LowVol_inv", "Defense_Dividend"],
+    "防御底仓(Defense)": [
+        "Defense_Quality",
+        "Defense_Value",
+        "Defense_LowVol",
+        "Defense_LowVol_inv",
+        "Defense_Dividend",
+    ],
     "进攻Alpha(Alpha)": ["Alpha_Momentum", "Alpha_IndustryMomentum"],
     "小盘SMB(SMB)": ["SMB_Size_inv"],
-    "短线题材(Theme)": ["Theme_Sentiment", "Theme_MoneyFlow", "Theme_Momentum", "Theme_SentimentComposite"],
+    "短线题材(Theme)": [
+        "Theme_Sentiment",
+        "Theme_MoneyFlow",
+        "Theme_Momentum",
+        "Theme_SentimentComposite",
+    ],
     "成长性(Growth)": ["Growth_Growth"],
     "杠杆风险(Leverage)": ["Leverage_Risk_inv"],
     "会计质量(Accounting)": ["Quality_Accounting_inv"],
@@ -136,10 +231,10 @@ MACRO_CATEGORIES = {
 }
 
 
-
 # ═══════════════════════════════════════════════════════════════
 # Helpers
 # ═══════════════════════════════════════════════════════════════
+
 
 def safe_zscore(s: pd.Series) -> pd.Series:
     p1 = s.quantile(0.01)
@@ -186,8 +281,9 @@ def macro_category_scores(scores: dict[str, pd.Series]) -> dict[str, pd.Series]:
     return result
 
 
-
-def compute_supplementary_factors(df: pd.DataFrame, ind_map: pd.DataFrame | None = None) -> pd.DataFrame:
+def compute_supplementary_factors(
+    df: pd.DataFrame, ind_map: pd.DataFrame | None = None
+) -> pd.DataFrame:
     """Compute supplementary factors from existing CSV columns.
 
     Adds computed columns that address the known gaps:
@@ -196,7 +292,11 @@ def compute_supplementary_factors(df: pd.DataFrame, ind_map: pd.DataFrame | None
     3. earnings_yield_pctrank - percentile rank of earnings_yield (dividend proxy)
     """
     # 1. Baker-Wurgler style sentiment composite
-    bw_components = [c for c in ["ar", "br", "psy", "vr", "wvad", "mawvad", "vmacd"] if c in df.columns]
+    bw_components = [
+        c
+        for c in ["ar", "br", "psy", "vr", "wvad", "mawvad", "vmacd"]
+        if c in df.columns
+    ]
     if len(bw_components) >= 3:
         bw_parts = []
         for col in bw_components:
@@ -211,9 +311,12 @@ def compute_supplementary_factors(df: pd.DataFrame, ind_map: pd.DataFrame | None
     if ind_map is not None and "momentum" in df.columns:
         ind_map = ind_map.copy()
         ind_map["factor_symbol"] = ind_map["factor_symbol"].str.lower().str.strip()
-        df_merged = df.reset_index().merge(ind_map[["factor_symbol", "industry_l1"]],
-                                           left_on="instrument", right_on="factor_symbol",
-                                           how="left")
+        df_merged = df.reset_index().merge(
+            ind_map[["factor_symbol", "industry_l1"]],
+            left_on="instrument",
+            right_on="factor_symbol",
+            how="left",
+        )
         if "industry_l1" in df_merged.columns:
             ind_mom = df_merged.groupby("industry_l1")["momentum"].mean().rank(pct=True)
             ind_map_col = df_merged["industry_l1"].map(ind_mom)
@@ -226,6 +329,7 @@ def compute_supplementary_factors(df: pd.DataFrame, ind_map: pd.DataFrame | None
         df["earnings_yield_pctrank"] = s.rank(pct=True)
 
     return df
+
 
 def to_factor_symbol(s: str) -> str:
     """Convert '600679.sh' -> '600679.XSHG' or '300750.sz' -> '300750.XSHE'"""
@@ -243,6 +347,7 @@ def to_factor_symbol(s: str) -> str:
 # ═══════════════════════════════════════════════════════════════
 # Data Loaders
 # ═══════════════════════════════════════════════════════════════
+
 
 def load_industry_mapping(
     path: str = "data_cache/market_data/meta/industry",
@@ -315,6 +420,7 @@ def load_macro_regime(
 def _load_macro_ts(base_dir: str, col: str) -> dict[str, float] | None:
     """Helper: load macro time series from parquet partition."""
     from pathlib import Path
+
     base = Path(base_dir)
     if not base.exists():
         return None
@@ -342,6 +448,7 @@ def analyze_concept_sentiment(
 ) -> dict:
     """加载并分析概念题材情绪热度."""
     from pathlib import Path
+
     base = Path(cache_dir) / "concept_sentiment"
     if not base.exists():
         return {"available": False}
@@ -356,7 +463,11 @@ def analyze_concept_sentiment(
             return {"available": False}
         result = {"available": True, "date": date_str, "n_concepts": len(df)}
         nonzero = df[df["sentiment_mean"] != 0]
-        hot = nonzero.nlargest(5, "sentiment_mean")[["concept", "sentiment_mean"]] if len(nonzero) >= 5 else df.nlargest(5, "sentiment_mean")[["concept", "sentiment_mean"]]
+        hot = (
+            nonzero.nlargest(5, "sentiment_mean")[["concept", "sentiment_mean"]]
+            if len(nonzero) >= 5
+            else df.nlargest(5, "sentiment_mean")[["concept", "sentiment_mean"]]
+        )
         cold = df.nsmallest(5, "sentiment_mean")[["concept", "sentiment_mean"]]
         for i, (_, row) in enumerate(hot.iterrows(), 1):
             result[f"hot{i}_concept"] = row["concept"]
@@ -364,15 +475,19 @@ def analyze_concept_sentiment(
         for i, (_, row) in enumerate(cold.iterrows(), 1):
             result[f"cold{i}_concept"] = row["concept"]
             result[f"cold{i}_sentiment"] = round(row["sentiment_mean"], 3)
-        result["sentiment_spread"] = round(df["sentiment_mean"].max() - df["sentiment_mean"].min(), 3)
+        result["sentiment_spread"] = round(
+            df["sentiment_mean"].max() - df["sentiment_mean"].min(), 3
+        )
         return result
     except Exception as e:
         logger.warning(f"Failed to load concept sentiment: {e}")
         return {"available": False}
 
+
 # ═══════════════════════════════════════════════════════════════
 # Analysis Dimensions
 # ═══════════════════════════════════════════════════════════════
+
 
 def analyze_breadth(df: pd.DataFrame) -> dict:
     """D1: 市场广度"""
@@ -399,8 +514,12 @@ def analyze_breadth(df: pd.DataFrame) -> dict:
         "top10pct_avg": round(rets.quantile(0.9), 2),
         "bottom10pct_avg": round(rets.quantile(0.1), 2),
         "dispersion_90_10": dispersion,
-        "extreme_up_pct": round((rets > 20).sum() / n_total * 100, 1) if n_total > 0 else 0,
-        "extreme_down_pct": round((rets < -20).sum() / n_total * 100, 1) if n_total > 0 else 0,
+        "extreme_up_pct": round((rets > 20).sum() / n_total * 100, 1)
+        if n_total > 0
+        else 0,
+        "extreme_down_pct": round((rets < -20).sum() / n_total * 100, 1)
+        if n_total > 0
+        else 0,
     }
 
 
@@ -508,22 +627,23 @@ def analyze_size_style(df: pd.DataFrame) -> dict:
         return {}
     small = quintiles == "Q1(tiny)"
     large = quintiles == "Q5(mega)"
-    result = {
+    return {
         "Q1(tiny)_median": round(ret[small].median(), 2),
         "Q5(mega)_median": round(ret[large].median(), 2),
         "Q1(tiny)_adv": round((ret[small] > 0).mean() * 100, 1),
         "Q5(mega)_adv": round((ret[large] > 0).mean() * 100, 1),
         "spread": round(ret[small].median() - ret[large].median(), 2),
     }
-    return result
 
 
 def analyze_factor_style(df: pd.DataFrame) -> dict:
     """D7: 风格因子溢价"""
     result = {}
     for factor, label in [
-        ("earnings_yield", "Value"), ("momentum", "Momentum"),
-        ("beta", "LowBeta"), ("size", "Size"),
+        ("earnings_yield", "Value"),
+        ("momentum", "Momentum"),
+        ("beta", "LowBeta"),
+        ("size", "Size"),
     ]:
         if factor not in df.columns:
             continue
@@ -567,9 +687,8 @@ def analyze_vol_regime(df: pd.DataFrame) -> dict:
 # D9: 行业轮动 (Sector Rotation)
 # ═══════════════════════════════════════════════════════════════
 
-def analyze_sector_rotation(
-    df: pd.DataFrame, ind_map: pd.DataFrame | None
-) -> dict:
+
+def analyze_sector_rotation(df: pd.DataFrame, ind_map: pd.DataFrame | None) -> dict:
     """行业涨跌分布分析."""
     if ind_map is None:
         return {}
@@ -578,11 +697,15 @@ def analyze_sector_rotation(
         return {}
     # Merge industry
     df["_key"] = df.index
-    merged = df[["_key", rc]].merge(ind_map, left_on="_key", right_on="factor_symbol", how="inner")
+    merged = df[["_key", rc]].merge(
+        ind_map, left_on="_key", right_on="factor_symbol", how="inner"
+    )
     if merged.empty:
         return {}
     # Sector level returns
-    sec = merged.groupby("industry_l1")[rc].agg(["median", "mean", "count", lambda x: (x > 0).sum()])
+    sec = merged.groupby("industry_l1")[rc].agg(
+        ["median", "mean", "count", lambda x: (x > 0).sum()]
+    )
     sec.columns = ["med_ret", "mean_ret", "n_stocks", "n_up"]
     sec["adv_pct"] = round(sec["n_up"] / sec["n_stocks"] * 100, 1)
     sec = sec.sort_values("med_ret", ascending=False)
@@ -613,6 +736,7 @@ def analyze_sector_rotation(
 # D10: 资金流向 (Capital Flow)
 # ═══════════════════════════════════════════════════════════════
 
+
 def analyze_capital_flow(
     north_money: pd.DataFrame | None,
 ) -> dict:
@@ -626,7 +750,9 @@ def analyze_capital_flow(
         total_sm = nm["south_money"].sum() if "south_money" in nm.columns else 0
         # Recent 5 days
         recent = nm.tail(5)
-        recent_nm = recent["north_money"].sum() if "north_money" in recent.columns else 0
+        recent_nm = (
+            recent["north_money"].sum() if "north_money" in recent.columns else 0
+        )
         result["nm_20d_total"] = round(total_nm / 10000, 1)  # 亿
         result["nm_5d_total"] = round(recent_nm / 10000, 1)
         result["nm_net"] = round((total_nm - total_sm) / 10000, 1)
@@ -650,6 +776,7 @@ def analyze_capital_flow(
 # ═══════════════════════════════════════════════════════════════
 # Main Pipeline
 # ═══════════════════════════════════════════════════════════════
+
 
 def load_factor_data(
     factor_dir: str, n_dates: int = 22
@@ -680,10 +807,14 @@ def load_factor_data(
                 if suspended_pct < 0.3:
                     mask &= df["is_suspended"] != 1
                 elif suspended_pct < 0.5:
-                    logger.warning(f"{date_str}: {suspended_pct:.0%} suspended (borderline)")
+                    logger.warning(
+                        f"{date_str}: {suspended_pct:.0%} suspended (borderline)"
+                    )
                     mask &= df["is_suspended"] != 1
                 else:
-                    logger.warning(f"{date_str}: {suspended_pct:.0%} suspended  -  skipping filter")
+                    logger.warning(
+                        f"{date_str}: {suspended_pct:.0%} suspended  -  skipping filter"
+                    )
             df = df[mask].copy()
             if df.empty:
                 continue
@@ -766,7 +897,9 @@ def analyze_market(
 
     all_rows = []
     for date_str, df in loaded:
-        row, macro_scores = analyze_date(df, ind_map, nm, macro_regime, concept_sentiment)
+        row, macro_scores = analyze_date(
+            df, ind_map, nm, macro_regime, concept_sentiment
+        )
         row["date"] = date_str
         all_rows.append(row)
         cat_df = pd.DataFrame(macro_scores)
@@ -801,8 +934,11 @@ def analyze_market(
 # ═══════════════════════════════════════════════════════════════
 
 TREND_LABELS = {
-    "STRONG_BULL": "强牛", "BULL": "牛市", "SIDEWAYS": "震荡",
-    "BEAR": "熊市", "STRONG_BEAR": "强熊",
+    "STRONG_BULL": "强牛",
+    "BULL": "牛市",
+    "SIDEWAYS": "震荡",
+    "BEAR": "熊市",
+    "STRONG_BEAR": "强熊",
 }
 
 
@@ -823,16 +959,41 @@ def print_report(summary: pd.DataFrame):
     print("一、市场广度 (Market Breadth)")
     print("─" * 88)
     if "breadth_advance_pct" in summary.columns:
-        cols = ["date", "breadth_n_stocks", "breadth_advance_pct", "breadth_decline_pct",
-                "breadth_median_return", "breadth_max_return",
-                "breadth_bottom10pct_avg", "breadth_top10pct_avg"]
-        hdr = "  ".join(f"{c:>10}" if i > 0 else f"{c:<10}" for i, c in enumerate(
-            ["日期", "股票", "上涨%", "下跌%", "中位收益", "最大收益", "底10%", "顶10%"]))
+        cols = [
+            "date",
+            "breadth_n_stocks",
+            "breadth_advance_pct",
+            "breadth_decline_pct",
+            "breadth_median_return",
+            "breadth_max_return",
+            "breadth_bottom10pct_avg",
+            "breadth_top10pct_avg",
+        ]
+        hdr = "  ".join(
+            f"{c:>10}" if i > 0 else f"{c:<10}"
+            for i, c in enumerate(
+                [
+                    "日期",
+                    "股票",
+                    "上涨%",
+                    "下跌%",
+                    "中位收益",
+                    "最大收益",
+                    "底10%",
+                    "顶10%",
+                ]
+            )
+        )
         print(f"  {hdr}")
         print(f"  {'-' * 88}")
         for _, row in summary.iterrows():
             vals = [str(row.get(c, "")) for c in cols]
-            print("  " + "  ".join(f"{v:>10}" if i > 0 else f"{v:<10}" for i, v in enumerate(vals)))
+            print(
+                "  "
+                + "  ".join(
+                    f"{v:>10}" if i > 0 else f"{v:<10}" for i, v in enumerate(vals)
+                )
+            )
     print()
 
     # ── D2: Market Regime ──
@@ -846,7 +1007,9 @@ def print_report(summary: pd.DataFrame):
             med = row.get("regime_roc20_median_return", 0)
             med60 = row.get("regime_roc60_median_return", 0)
             tr60 = TREND_LABELS.get(row.get("regime_roc60_trend", ""), "?")
-            print(f"  {row['date']}: {tr:<4} 上涨{pct:>5.1f}% 20日中位{med:>6.2f}% 60日中位{med60:>6.2f}% ({tr60})")
+            print(
+                f"  {row['date']}: {tr:<4} 上涨{pct:>5.1f}% 20日中位{med:>6.2f}% 60日中位{med60:>6.2f}% ({tr60})"
+            )
     print()
 
     # ── D3: Category Scores ── (dynamic from MACRO_CATEGORIES)
@@ -859,7 +1022,7 @@ def print_report(summary: pd.DataFrame):
     avail = [c for c in cat_cols if c in summary.columns]
     if avail:
         labels = [c.replace("cat_", "").replace("_median", "") for c in avail]
-        hdr = "  " + "  ".join(f"{l:>18}" for l in ["日期"] + labels)
+        hdr = "  " + "  ".join(f"{l:>18}" for l in ["日期", *labels])
         print(f"  {hdr}")
         print(f"  {'-' * 88}")
         for _, row in summary.iterrows():
@@ -889,11 +1052,13 @@ def print_report(summary: pd.DataFrame):
     print("─" * 88)
     # Use MACRO_CATEGORIES order for rotation columns
     rot_raw = [c for c in summary.columns if "rotation_" in c and "_excess" in c]
-    rot_order = {f"rotation_{k}_excess": i for i, k in enumerate(MACRO_CATEGORIES.keys())}
+    rot_order = {
+        f"rotation_{k}_excess": i for i, k in enumerate(MACRO_CATEGORIES.keys())
+    }
     rot_cols = sorted(rot_raw, key=lambda c: rot_order.get(c, 999))
     if rot_cols:
         labels = [c.replace("rotation_", "").replace("_excess", "") for c in rot_cols]
-        hdr = "  " + "  ".join(f"{l:>20}" for l in ["日期"] + labels)
+        hdr = "  " + "  ".join(f"{l:>20}" for l in ["日期", *labels])
         print(f"  {hdr}")
         print(f"  {'-' * 88}")
         for _, row in summary.iterrows():
@@ -913,7 +1078,9 @@ def print_report(summary: pd.DataFrame):
             if items:
                 best = max(items, key=items.get)
                 worst = min(items, key=items.get)
-                print(f"  {row['date']}: 最强={best}({items[best]:+.1f}%)  最弱={worst}({items[worst]:+.1f}%)")
+                print(
+                    f"  {row['date']}: 最强={best}({items[best]:+.1f}%)  最弱={worst}({items[worst]:+.1f}%)"
+                )
     print()
 
     # ── D5: Concentration ──
@@ -924,14 +1091,18 @@ def print_report(summary: pd.DataFrame):
         fst = summary.iloc[0]
         lst = summary.iloc[-1]
         print(f"  {'指标':<30} {'期初':>10} {'最新':>10} {'变化':>10}")
-        print(f"  {'-'*60}")
-        for lbl, col in [("Top10集中度%", "concentration_top10_pct"),
-                          ("HHI(×10000)", "concentration_hhi_x10000"),
-                          ("市值中位数(亿)", "concentration_median_cap_b")]:
+        print(f"  {'-' * 60}")
+        for lbl, col in [
+            ("Top10集中度%", "concentration_top10_pct"),
+            ("HHI(×10000)", "concentration_hhi_x10000"),
+            ("市值中位数(亿)", "concentration_median_cap_b"),
+        ]:
             if col in summary.columns:
                 ch = lst.get(col, 0) - fst.get(col, 0)
                 sg = "+" if ch > 0 else ""
-                print(f"  {lbl:<30} {fst.get(col, ''):>10} {lst.get(col, ''):>10} {sg}{ch:.1f}{'':>6}")
+                print(
+                    f"  {lbl:<30} {fst.get(col, ''):>10} {lst.get(col, ''):>10} {sg}{ch:.1f}{'':>6}"
+                )
     print()
 
     # ── D6: Extreme Profile ──
@@ -940,11 +1111,18 @@ def print_report(summary: pd.DataFrame):
     print("─" * 88)
     if "extreme_top5pct_n" in summary.columns:
         lst = summary.iloc[-1]
-        for attr, lbl in [("size_med", "市值"), ("variance20_med", "波动率"), ("beta_med", "Beta"), ("momentum_med", "动量")]:
+        for attr, lbl in [
+            ("size_med", "市值"),
+            ("variance20_med", "波动率"),
+            ("beta_med", "Beta"),
+            ("momentum_med", "动量"),
+        ]:
             tk = f"extreme_top5pct_{attr}"
             bk = f"extreme_bot5pct_{attr}"
             if tk in summary.columns and bk in summary.columns:
-                print(f"  {lbl:<10}: 赢家={lst.get(tk, ''):>10}  输家={lst.get(bk, ''):>10}")
+                print(
+                    f"  {lbl:<10}: 赢家={lst.get(tk, ''):>10}  输家={lst.get(bk, ''):>10}"
+                )
     print()
 
     # ── D7: Size Style ──
@@ -960,7 +1138,9 @@ def print_report(summary: pd.DataFrame):
             lg = row.get("stylesize_Q5(mega)_median", 0)
             sp = row.get("stylesize_spread", 0)
             sa = row.get("stylesize_Q1(tiny)_adv", 0)
-            print(f"  {row['date']:<10} {sm:>10.2f}% {lg:>10.2f}% {sa:>10.1f}% {sp:>10.2f}%")
+            print(
+                f"  {row['date']:<10} {sm:>10.2f}% {lg:>10.2f}% {sa:>10.1f}% {sp:>10.2f}%"
+            )
     print()
 
     # ── D8: Style Factor Premium ──
@@ -970,7 +1150,7 @@ def print_report(summary: pd.DataFrame):
     fc = sorted([c for c in summary.columns if "stylefactor_" in c and "_Q5mQ1" in c])
     if fc:
         labels = [c.replace("stylefactor_", "").replace("_Q5mQ1", "") for c in fc]
-        hdr = "  " + "  ".join(f"{l:>14}" for l in ["日期"] + labels)
+        hdr = "  " + "  ".join(f"{l:>14}" for l in ["日期", *labels])
         print(f"  {hdr}")
         print(f"  {'-' * 60}")
         for _, row in summary.iterrows():
@@ -998,7 +1178,9 @@ def print_report(summary: pd.DataFrame):
         ndn = lst.get("sector_n_sector_down", 0)
         disp = lst.get("sector_dispersion", 0)
         smr = lst.get("sector_median_ret", 0)
-        print(f"  行业数: {ns} | 上涨行业: {nup} | 下跌行业: {ndn} | 中位收益: {smr:.2f}% | 极差: {disp:.2f}%")
+        print(
+            f"  行业数: {ns} | 上涨行业: {nup} | 下跌行业: {ndn} | 中位收益: {smr:.2f}% | 极差: {disp:.2f}%"
+        )
         print()
         # Top 5 sectors
         print("  📈 最强行业 (Top5):")
@@ -1023,7 +1205,9 @@ def print_report(summary: pd.DataFrame):
             t1 = row.get("sector_top1_sector", "")
             t2 = row.get("sector_top2_sector", "")
             b1 = row.get("sector_bot1_sector", "")
-            print(f"  {row['date']}: 最强={t1}({row.get('sector_top1_ret',0):+.1f}%)  次强={t2}({row.get('sector_top2_ret',0):+.1f}%)  最弱={b1}({row.get('sector_bot1_ret',0):+.1f}%)")
+            print(
+                f"  {row['date']}: 最强={t1}({row.get('sector_top1_ret', 0):+.1f}%)  次强={t2}({row.get('sector_top2_ret', 0):+.1f}%)  最弱={b1}({row.get('sector_bot1_ret', 0):+.1f}%)"
+            )
     print()
 
     # ── D10: Capital Flow ──
@@ -1088,7 +1272,7 @@ def print_report(summary: pd.DataFrame):
     macro_cols = [c for c in summary.columns if c.startswith("macro_")]
     if macro_cols:
         print(f"  {'指标':<20} {'期初':>10} {'最新':>10} {'方向':>10}")
-        print(f"  {'-'*50}")
+        print(f"  {'-' * 50}")
         fst, lst = summary.iloc[0], summary.iloc[-1]
         for col in sorted(macro_cols):
             fv = fst.get(col, None)
@@ -1197,8 +1381,12 @@ def print_report(summary: pd.DataFrame):
 def main():
     parser = argparse.ArgumentParser(description="Market Analysis v3")
     parser.add_argument("--weeks", type=int, default=4, help="分析周数")
-    parser.add_argument("--factor-dir", type=str, default="data_cache/ml_data/factors_all/2026")
-    parser.add_argument("--output-dir", type=str, default="data_cache/temp/evaluation/market_analysis")
+    parser.add_argument(
+        "--factor-dir", type=str, default="data_cache/ml_data/factors_all/2026"
+    )
+    parser.add_argument(
+        "--output-dir", type=str, default="data_cache/temp/evaluation/market_analysis"
+    )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(
@@ -1208,7 +1396,9 @@ def main():
     n_dates = args.weeks * 5
     print(f"\n加载最近 {args.weeks} 周 ({n_dates} 交易日)...")
     summary = analyze_market(
-        factor_dir=args.factor_dir, n_dates=n_dates, output_dir=args.output_dir,
+        factor_dir=args.factor_dir,
+        n_dates=n_dates,
+        output_dir=args.output_dir,
     )
     if summary.empty:
         print("Error: No data.")

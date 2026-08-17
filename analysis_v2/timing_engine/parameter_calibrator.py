@@ -29,7 +29,7 @@ def _iter_param_grid(cls: type) -> list[dict[str, Any]]:
     values = list(grid.values())
     combos = []
     for combo in itertools.product(*values):
-        combos.append(dict(zip(keys, combo)))
+        combos.append(dict(zip(keys, combo, strict=False)))
     return combos
 
 

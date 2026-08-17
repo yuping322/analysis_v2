@@ -13,6 +13,7 @@ Practical alternative: daily-level cost estimation using VWAP and volume profile
 IS: 2024-01 → 2025-12  |  OOS: 2026-01 → 2026-06
 IC: Cross-sectional Spearman rank, 5d/10d/20d forward returns
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,7 +29,9 @@ _ANALYSIS_V2 = _THIS.parents[1]
 _PROJECT = _ANALYSIS_V2.parent
 sys.path.insert(0, str(_ANALYSIS_V2))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("eval_chip_vwap")
 
 STOCKS_DIR = _PROJECT / "data" / "stocks"
@@ -44,18 +47,32 @@ MIN_SYMBOLS = 10
 FACTOR_DEFS = [
     ("chip_vwap_gap_20d", "VWAP gap 20d: (close - vwap_sma20) / vwap_sma20"),
     ("chip_vwap_gap_60d", "VWAP gap 60d: (close - vwap_sma60) / vwap_sma60"),
-    ("chip_turnover_z",   "Turnover z-score: (turnover - sma20) / std20"),
-    ("chip_cost_depth",   "Cost depth: (vwap - min20d) / (max20d - min20d)"),
+    ("chip_turnover_z", "Turnover z-score: (turnover - sma20) / std20"),
+    ("chip_cost_depth", "Cost depth: (vwap - min20d) / (max20d - min20d)"),
 ]
 
 
-def _load_stocks(start: str, end: str, max_stocks: int = MAX_STOCKS) -> pd.DataFrame | None:
-    paths = (sorted(STOCKS_DIR.glob("sh_*.parquet"))[:max_stocks // 2] +
-             sorted(STOCKS_DIR.glob("sz_*.parquet"))[:max_stocks // 2])
+def _load_stocks(
+    start: str, end: str, max_stocks: int = MAX_STOCKS
+) -> pd.DataFrame | None:
+    paths = (
+        sorted(STOCKS_DIR.glob("sh_*.parquet"))[: max_stocks // 2]
+        + sorted(STOCKS_DIR.glob("sz_*.parquet"))[: max_stocks // 2]
+    )
     dfs = []
     for p in paths:
         try:
-            df = pd.read_parquet(p, columns=["trade_date", "stock_code", "close", "vwap", "turnover", "volume"])
+            df = pd.read_parquet(
+                p,
+                columns=[
+                    "trade_date",
+                    "stock_code",
+                    "close",
+                    "vwap",
+                    "turnover",
+                    "volume",
+                ],
+            )
         except Exception:
             continue
         if df.empty:
@@ -69,12 +86,16 @@ def _load_stocks(start: str, end: str, max_stocks: int = MAX_STOCKS) -> pd.DataF
     if not dfs:
         return None
     all_df = pd.concat(dfs, ignore_index=True)
-    logger.info("Loaded %d stocks, %d rows", all_df["stock_code"].nunique(), len(all_df))
+    logger.info(
+        "Loaded %d stocks, %d rows", all_df["stock_code"].nunique(), len(all_df)
+    )
     return all_df
 
 
 def _to_wide(df: pd.DataFrame, col: str) -> pd.DataFrame:
-    wide = df.pivot_table(index="trade_date", columns="stock_code", values=col, aggfunc="last")
+    wide = df.pivot_table(
+        index="trade_date", columns="stock_code", values=col, aggfunc="last"
+    )
     wide.index = pd.to_datetime(wide.index)
     return wide.sort_index()
 
@@ -84,7 +105,8 @@ def _cs_rank(wide: pd.DataFrame) -> pd.DataFrame:
         lambda row: pd.Series(
             pd.Series(row.values).rank(pct=True, na_option="keep").values,
             index=row.index,
-        ), axis=1,
+        ),
+        axis=1,
     )
 
 
@@ -98,7 +120,9 @@ def compute_factors(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
     # 1. chip_vwap_gap_20d: (close - vwap_sma20) / vwap_sma20
     vwap_sma20 = vwap_w.rolling(20, min_periods=5).mean()
     gap20 = (close_w - vwap_sma20) / vwap_sma20.replace(0, np.nan)
-    factors["chip_vwap_gap_20d"] = _cs_rank(-gap20)  # reversal: price below VWAP = buy signal
+    factors["chip_vwap_gap_20d"] = _cs_rank(
+        -gap20
+    )  # reversal: price below VWAP = buy signal
 
     # 2. chip_vwap_gap_60d
     vwap_sma60 = vwap_w.rolling(60, min_periods=20).mean()
@@ -122,7 +146,9 @@ def compute_factors(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
     return factors
 
 
-def _compute_forward_returns(close_w: pd.DataFrame, horizons: list[int]) -> pd.DataFrame:
+def _compute_forward_returns(
+    close_w: pd.DataFrame, horizons: list[int]
+) -> pd.DataFrame:
     log_ret = np.log(close_w / close_w.shift(1))
     rows = []
     for h in horizons:
@@ -134,8 +160,13 @@ def _compute_forward_returns(close_w: pd.DataFrame, horizons: list[int]) -> pd.D
     return pd.concat(rows, ignore_index=True)
 
 
-def _compute_ic(factor_wide: pd.DataFrame, fwd: pd.DataFrame, horizon: int,
-                factor_name: str = "", min_sym: int = MIN_SYMBOLS) -> dict:
+def _compute_ic(
+    factor_wide: pd.DataFrame,
+    fwd: pd.DataFrame,
+    horizon: int,
+    factor_name: str = "",
+    min_sym: int = MIN_SYMBOLS,
+) -> dict:
     fwd_h = fwd[fwd["horizon"] == horizon].copy()
     fwd_h["date"] = pd.to_datetime(fwd_h["date"])
     fs = factor_wide.stack().reset_index()
@@ -143,8 +174,14 @@ def _compute_ic(factor_wide: pd.DataFrame, fwd: pd.DataFrame, horizon: int,
     fs["date"] = pd.to_datetime(fs["date"])
     merged = fs.merge(fwd_h, on=["date", "symbol"], how="inner")
     if merged.empty:
-        return {"factor": factor_name, "horizon": horizon,
-                "mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n_dates": 0}
+        return {
+            "factor": factor_name,
+            "horizon": horizon,
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "win_rate": np.nan,
+            "n_dates": 0,
+        }
     ics = []
     for _, grp in merged.groupby("date"):
         valid = grp[["fv", "forward_return"]].dropna()
@@ -155,15 +192,23 @@ def _compute_ic(factor_wide: pd.DataFrame, fwd: pd.DataFrame, horizon: int,
     ics_arr = np.array(ics)
     mean_ic = float(np.nanmean(ics_arr)) if len(ics_arr) else np.nan
     ic_std = float(np.nanstd(ics_arr)) if len(ics_arr) else np.nan
-    return {"factor": factor_name, "horizon": horizon,
-            "mean_ic": mean_ic,
-            "ic_ir": mean_ic / ic_std if ic_std and ic_std > 0 else np.nan,
-            "win_rate": float(np.mean(ics_arr > 0)) if len(ics_arr) else np.nan,
-            "n_dates": len(ics_arr)}
+    return {
+        "factor": factor_name,
+        "horizon": horizon,
+        "mean_ic": mean_ic,
+        "ic_ir": mean_ic / ic_std if ic_std and ic_std > 0 else np.nan,
+        "win_rate": float(np.mean(ics_arr > 0)) if len(ics_arr) else np.nan,
+        "n_dates": len(ics_arr),
+    }
 
 
-def run_period(factors: dict[str, pd.DataFrame], fwd: pd.DataFrame,
-               label: str, start: str, end: str) -> list[dict]:
+def run_period(
+    factors: dict[str, pd.DataFrame],
+    fwd: pd.DataFrame,
+    label: str,
+    start: str,
+    end: str,
+) -> list[dict]:
     sd, ed = pd.Timestamp(start), pd.Timestamp(end)
     results = []
     for fname, fwide in factors.items():
@@ -178,18 +223,25 @@ def run_period(factors: dict[str, pd.DataFrame], fwd: pd.DataFrame,
 
 
 def _fmt(v, style="ic"):
-    if isinstance(v, float) and np.isnan(v): return "-"
-    if style == "ic": return f"{v:+.4f}"
-    if style == "ir": return f"{v:+.3f}"
-    if style == "wr": return f"{v:.0%}"
-    if style == "n": return f"{int(v)}"
+    if isinstance(v, float) and np.isnan(v):
+        return "-"
+    if style == "ic":
+        return f"{v:+.4f}"
+    if style == "ir":
+        return f"{v:+.3f}"
+    if style == "wr":
+        return f"{v:.0%}"
+    if style == "n":
+        return f"{int(v)}"
     return str(v)
 
 
 def main():
     print("=" * 95)
     print("  B+1: Chip Distribution — Daily VWAP Cost IC Evaluation")
-    print("  Note: tick-level blocked; using daily VWAP+turnover as practical alternative")
+    print(
+        "  Note: tick-level blocked; using daily VWAP+turnover as practical alternative"
+    )
     print(f"  IS: {IS_START} -> {IS_END}  |  OOS: {OOS_START} -> {OOS_END}")
     print("=" * 95)
 
@@ -210,9 +262,11 @@ def main():
         logger.error("No results")
         sys.exit(1)
 
-    print(f"\n{'Factor':<22s} {'P':<4s} {'5d IC':>8s} {'5d IR':>7s} {'5d W':>6s}  "
-          f"{'10d IC':>8s} {'10d IR':>7s} {'10d W':>6s}  "
-          f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>6s} {'N':>5s}")
+    print(
+        f"\n{'Factor':<22s} {'P':<4s} {'5d IC':>8s} {'5d IR':>7s} {'5d W':>6s}  "
+        f"{'10d IC':>8s} {'10d IR':>7s} {'10d W':>6s}  "
+        f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>6s} {'N':>5s}"
+    )
     print("-" * 98)
 
     report_lines = [
@@ -251,15 +305,28 @@ def main():
                     parts.extend(["-", "-", "-"])
                     continue
                 row = r.iloc[0]
-                parts.extend([_fmt(row["mean_ic"], "ic"), _fmt(row["ic_ir"], "ir"),
-                              _fmt(row["win_rate"], "wr")])
-            n_v = sub[sub["horizon"] == 5].iloc[0]["n_dates"] if len(sub[sub["horizon"] == 5]) else 0
+                parts.extend(
+                    [
+                        _fmt(row["mean_ic"], "ic"),
+                        _fmt(row["ic_ir"], "ir"),
+                        _fmt(row["win_rate"], "wr"),
+                    ]
+                )
+            n_v = (
+                sub[sub["horizon"] == 5].iloc[0]["n_dates"]
+                if len(sub[sub["horizon"] == 5])
+                else 0
+            )
             n_str = _fmt(n_v, "n")
-            print(f"{fname:<22s} {period:<4s} "
-                  f"{parts[0]:>8s} {parts[1]:>7s} {parts[2]:>6s}  "
-                  f"{parts[3]:>8s} {parts[4]:>7s} {parts[5]:>6s}  "
-                  f"{parts[6]:>8s} {parts[7]:>7s} {parts[8]:>6s} {n_str:>5s}")
-            report_lines.append(f"| `{fname}` | {period} | {' | '.join(parts)} | {n_str} |")
+            print(
+                f"{fname:<22s} {period:<4s} "
+                f"{parts[0]:>8s} {parts[1]:>7s} {parts[2]:>6s}  "
+                f"{parts[3]:>8s} {parts[4]:>7s} {parts[5]:>6s}  "
+                f"{parts[6]:>8s} {parts[7]:>7s} {parts[8]:>6s} {n_str:>5s}"
+            )
+            report_lines.append(
+                f"| `{fname}` | {period} | {' | '.join(parts)} | {n_str} |"
+            )
 
     # Decay analysis
     report_lines.append("")
@@ -269,8 +336,16 @@ def main():
     report_lines.append("|--------|---------|-------|--------|-------|---------|")
     for fname in sorted(df_r["factor"].unique()):
         for h in FORWARD_HORIZONS:
-            is_r2 = df_r[(df_r["factor"] == fname) & (df_r["period"] == "IS") & (df_r["horizon"] == h)]
-            oos_r2 = df_r[(df_r["factor"] == fname) & (df_r["period"] == "OOS") & (df_r["horizon"] == h)]
+            is_r2 = df_r[
+                (df_r["factor"] == fname)
+                & (df_r["period"] == "IS")
+                & (df_r["horizon"] == h)
+            ]
+            oos_r2 = df_r[
+                (df_r["factor"] == fname)
+                & (df_r["period"] == "OOS")
+                & (df_r["horizon"] == h)
+            ]
             if is_r2.empty or oos_r2.empty:
                 continue
             is_ic = is_r2.iloc[0]["mean_ic"]
@@ -278,10 +353,16 @@ def main():
             if np.isnan(is_ic) or np.isnan(oos_ic):
                 continue
             decay = (is_ic - oos_ic) / abs(is_ic) if abs(is_ic) > 0.001 else 0
-            v = "PASS" if abs(oos_ic) >= 0.01 and abs(decay) < 1.5 else \
-                "WEAK" if abs(oos_ic) < 0.01 else "OVERFIT"
+            v = (
+                "PASS"
+                if abs(oos_ic) >= 0.01 and abs(decay) < 1.5
+                else "WEAK"
+                if abs(oos_ic) < 0.01
+                else "OVERFIT"
+            )
             report_lines.append(
-                f"| `{fname}` | {h}d | `{is_ic:+.4f}` | `{oos_ic:+.4f}` | {decay:+.0%} | {v} |")
+                f"| `{fname}` | {h}d | `{is_ic:+.4f}` | `{oos_ic:+.4f}` | {decay:+.0%} | {v} |"
+            )
 
     report_lines += [
         "",

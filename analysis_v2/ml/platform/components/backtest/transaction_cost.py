@@ -5,9 +5,7 @@ from __future__ import annotations
 import pandas as pd
 
 
-def apply_transaction_cost(
-    returns: pd.DataFrame, turnover_bps: float
-) -> pd.DataFrame:
+def apply_transaction_cost(returns: pd.DataFrame, turnover_bps: float) -> pd.DataFrame:
     """Apply transaction cost to gross returns based on turnover.
 
     Args:

@@ -81,9 +81,7 @@ class TestIssue2ConceptSentimentDuplicate:
         assert "np.mean" in source, (
             "compute_batch 中未找到 np.mean — 可能保留的是逐步平均版本"
         )
-        assert "(v + sent) / 2" not in source, (
-            "compute_batch 中仍包含逐步平均的旧逻辑"
-        )
+        assert "(v + sent) / 2" not in source, "compute_batch 中仍包含逐步平均的旧逻辑"
 
     def test_single_registry_entry(self):
         """FactorRegistry 中 'concept_sentiment' 只能有一个条目"""
@@ -111,9 +109,7 @@ class TestIssue3DividendShift:
         # 断言 252 * 3 而不是 int(252 * 3)：ruff 去掉了对整数字面量多余的
         # int() 包裹，值不变（756）。真正的数值契约由 test_shift_value_is_756
         # 覆盖，这里只守住"不是 365 * 5 / 7 那个 buggy 版本"。
-        assert "252 * 3" in source, (
-            "未使用 252 * 3 — buggy 版本是 int(365 * 5 / 7)"
-        )
+        assert "252 * 3" in source, "未使用 252 * 3 — buggy 版本是 int(365 * 5 / 7)"
         # 确保 365 不是出现在旧位置
         body = source.split("def compute")[1]
         assert "365" not in body[:80], "compute 方法中仍出现 365"
@@ -212,7 +208,9 @@ class TestIssue6FiniteCheckOrder:
 
     def test_isfinite_before_fillna(self):
         """ResidualGBDTOverlay.fit 应先检查 isfinite，再 fillna(0)"""
-        from analysis_v2.ml.platform.components.synthesis.residual_overlay import ResidualGBDTOverlay
+        from analysis_v2.ml.platform.components.synthesis.residual_overlay import (
+            ResidualGBDTOverlay,
+        )
 
         source = inspect.getsource(ResidualGBDTOverlay.fit)
         lines = source.split("\n")
@@ -232,13 +230,13 @@ class TestIssue6FiniteCheckOrder:
 
     def test_isfinite_on_raw_data_not_aligned(self):
         """np.isfinite 应检查 X_raw 而非 X_aligned"""
-        from analysis_v2.ml.platform.components.synthesis.residual_overlay import ResidualGBDTOverlay
+        from analysis_v2.ml.platform.components.synthesis.residual_overlay import (
+            ResidualGBDTOverlay,
+        )
 
         source = inspect.getsource(ResidualGBDTOverlay.fit)
         assert "X_raw = X_train.reindex" in source, "未使用 X_raw 中间变量"
-        assert "np.isfinite(X_raw.values)" in source, (
-            "isfinite 未检查 X_raw 原始数据"
-        )
+        assert "np.isfinite(X_raw.values)" in source, "isfinite 未检查 X_raw 原始数据"
 
     @pytest.fixture
     def sample_data_with_nan_features(self):
@@ -287,9 +285,9 @@ class TestIssue6FiniteCheckOrder:
 
         # 验证 fillna(0) 后 isfinite 会错误地保留这些样本（原 bug）
         X_aligned = X_raw.fillna(0)
-        buggy_mask = np.isfinite(r_residual.values) & np.isfinite(
-            X_aligned.values
-        ).all(axis=1)
+        buggy_mask = np.isfinite(r_residual.values) & np.isfinite(X_aligned.values).all(
+            axis=1
+        )
         assert buggy_mask[10], (
             "fillna(0) 后的 NaN 会被 isfinite 误判为有效 — 这是原 bug"
         )
@@ -384,15 +382,15 @@ class TestIssue10Reindex:
 
     def test_reindex_is_used(self):
         """factor_preprocessor.py 中应使用 .reindex()"""
-        from analysis_v2.ml.platform.ml.preprocessing.factor_preprocessor import impute_factors
+        from analysis_v2.ml.platform.ml.preprocessing.factor_preprocessor import (
+            impute_factors,
+        )
 
         source = inspect.getsource(impute_factors)
         assert ".reindex(original_index)" in source, (
             "未使用 .reindex(original_index) — 仍在使用 .loc[original_index]"
         )
-        assert ".loc[original_index]" not in source, (
-            "仍存在 .loc[original_index] 调用"
-        )
+        assert ".loc[original_index]" not in source, "仍存在 .loc[original_index] 调用"
 
     def test_reindex_vs_loc_problematic(self):
         """模拟真实场景：result_sorted 有唯一整数索引，.loc 不安全，.reindex 更健壮。
@@ -402,7 +400,7 @@ class TestIssue10Reindex:
         而 .reindex 会正确报 ValueError — 但前提是源必须无重复才安全。
 
         修复方式：使用 .reindex，同时确保上游 reset_index 保证唯一性。
-        本测试验证：在唯一整数索引下两者行为一致（通过语义), 
+        本测试验证：在唯一整数索引下两者行为一致（通过语义),
         在重复索引下 .loc 错误地膨胀，.reindex 会阻止这种误用。
         """
         # 场景 1：唯一源索引 + 目标索引 — 两者一致
@@ -425,9 +423,7 @@ class TestIssue10Reindex:
     def test_loc_misbehaves_with_duplicate_index(self):
         """验证原 bug：重复整数索引下 .loc 会膨胀行数"""
         # 模拟 result_sorted 因 reset_index 带重复整数索引
-        src_dup = pd.DataFrame(
-            {"value": [10, 20, 30, 40, 50]}, index=[0, 0, 1, 2, 3]
-        )
+        src_dup = pd.DataFrame({"value": [10, 20, 30, 40, 50]}, index=[0, 0, 1, 2, 3])
         target = pd.Index([0, 1, 2, 0])
 
         loc_result = src_dup.loc[target]
@@ -442,7 +438,9 @@ class TestIssue10Reindex:
         )
 
         # .reindex 会明确拒绝 — 阻止误用
-        with pytest.raises(ValueError, match="cannot reindex on an axis with duplicate labels"):
+        with pytest.raises(
+            ValueError, match="cannot reindex on an axis with duplicate labels"
+        ):
             src_dup.reindex(target)
 
 

@@ -2,6 +2,7 @@
 Iterative Factor Group Discovery Pipeline (Memory-Optimized)
 Phase 1-6: Intra-category dedup → Category composites → Cross-category dedup → IC eval → Backtest → ml/v2 comparison
 """
+
 from __future__ import annotations
 
 import argparse
@@ -16,7 +17,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", stream=sys.stderr)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    stream=sys.stderr,
+)
 logger = logging.getLogger("group_discovery")
 
 START = "2025-01-01"
@@ -26,12 +31,31 @@ OUTPUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 TOP_CATEGORIES = [
-    "alpha191", "financial", "alpha101", "qlib", "quality",
-    "technical", "guosheng", "macro", "volume", "momentum",
-    "ai_gen", "industry", "gs_quant", "signal", "news",
-    "barra", "sentiment", "risk_factors", "expression",
-    "valuation", "volatility", "fund_flow", "growth",
-    "return_derived", "price_volume",
+    "alpha191",
+    "financial",
+    "alpha101",
+    "qlib",
+    "quality",
+    "technical",
+    "guosheng",
+    "macro",
+    "volume",
+    "momentum",
+    "ai_gen",
+    "industry",
+    "gs_quant",
+    "signal",
+    "news",
+    "barra",
+    "sentiment",
+    "risk_factors",
+    "expression",
+    "valuation",
+    "volatility",
+    "fund_flow",
+    "growth",
+    "return_derived",
+    "price_volume",
 ]
 
 from scipy.stats import spearmanr
@@ -40,16 +64,18 @@ from scipy.stats import spearmanr
 def load_factor_names() -> dict[str, list[str]]:
     """Load factor names grouped by category via direct API."""
     from analysis_v2.cli_commands._shared import list_available_factors
+
     df = list_available_factors()
     names_by_cat = {}
     for _, row in df.iterrows():
-        names_by_cat.setdefault(row['category'], []).append(row['factor'])
+        names_by_cat.setdefault(row["category"], []).append(row["factor"])
     logger.info("Loaded %d factors across %d categories", len(df), len(names_by_cat))
     return names_by_cat
 
 
-def compute_rank_ic_safe(factor_panel: pd.DataFrame, returns_panel: pd.DataFrame,
-                         min_stocks: int = 20) -> pd.Series | None:
+def compute_rank_ic_safe(
+    factor_panel: pd.DataFrame, returns_panel: pd.DataFrame, min_stocks: int = 20
+) -> pd.Series | None:
     """Compute daily rank IC between factor panel and returns."""
     common_dates = sorted(set(factor_panel.index) & set(returns_panel.index))
     if len(common_dates) < 10:
@@ -72,8 +98,9 @@ def compute_rank_ic_safe(factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
     return pd.Series(ic_vals).sort_index()
 
 
-def dedup_by_correlation(factors_meta: list[dict], factor_ics: dict[str, pd.Series],
-                         threshold: float) -> tuple[list[dict], dict]:
+def dedup_by_correlation(
+    factors_meta: list[dict], factor_ics: dict[str, pd.Series], threshold: float
+) -> tuple[list[dict], dict]:
     """Greedy dedup by IC time-series correlation."""
     selected, removed_map, kept_names = [], {}, set()
     for fm in factors_meta:
@@ -92,14 +119,23 @@ def dedup_by_correlation(factors_meta: list[dict], factor_ics: dict[str, pd.Seri
                 continue
             corr = ic_this[common].corr(factor_ics[n2][common])
             if np.isfinite(corr) and abs(corr) > threshold:
-                removed_map[n2] = {"correlated_with": name, "correlation": round(float(corr), 4)}
+                removed_map[n2] = {
+                    "correlated_with": name,
+                    "correlation": round(float(corr), 4),
+                }
     return selected, removed_map
 
 
-def intra_category_dedup(names_by_cat: dict[str, list[str]], start: str, end: str,
-                         threshold: float = 0.5, max_factors: int = 12) -> dict[str, list[str]]:
+def intra_category_dedup(
+    names_by_cat: dict[str, list[str]],
+    start: str,
+    end: str,
+    threshold: float = 0.5,
+    max_factors: int = 12,
+) -> dict[str, list[str]]:
     """For each category: load factors one-by-one, compute IC, dedup by correlation."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     logger.info("Loading close prices...")
@@ -135,7 +171,9 @@ def intra_category_dedup(names_by_cat: dict[str, list[str]], start: str, end: st
                 ic = compute_rank_ic_safe(panel, returns)
                 if ic is not None and len(ic) > 10:
                     factor_ics[name] = ic
-                    factor_meta.append({"name": name, "composite_score": abs(float(ic.mean()))})
+                    factor_meta.append(
+                        {"name": name, "composite_score": abs(float(ic.mean()))}
+                    )
             except Exception as e:
                 logger.debug("  Error for %s: %s", name, e)
                 continue
@@ -152,9 +190,14 @@ def intra_category_dedup(names_by_cat: dict[str, list[str]], start: str, end: st
         selected, removed = dedup_by_correlation(factor_meta, factor_ics, threshold)
         deduped = [s["name"] for s in selected]
         results[cat] = deduped
-        logger.info("  [%s] → %d kept / %d total (removed %d) best IC=%.4f",
-                     cat, len(deduped), len(factor_meta), len(removed),
-                     factor_meta[0]["composite_score"])
+        logger.info(
+            "  [%s] → %d kept / %d total (removed %d) best IC=%.4f",
+            cat,
+            len(deduped),
+            len(factor_meta),
+            len(removed),
+            factor_meta[0]["composite_score"],
+        )
         if removed:
             top_r = sorted(removed.items(), key=lambda x: -abs(x[1]["correlation"]))[:3]
             for n, info in top_r:
@@ -169,9 +212,12 @@ def intra_category_dedup(names_by_cat: dict[str, list[str]], start: str, end: st
     return results
 
 
-def build_category_composites(deduped_cats: dict[str, list[str]], start: str, end: str) -> dict[str, pd.Series]:
+def build_category_composites(
+    deduped_cats: dict[str, list[str]], start: str, end: str
+) -> dict[str, pd.Series]:
     """Build equal-weight z-score composites per category."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     composites = {}
     t0 = time.time()
@@ -194,7 +240,9 @@ def build_category_composites(deduped_cats: dict[str, list[str]], start: str, en
         if len(panels) < 2:
             continue
 
-        common_dates = sorted(set.intersection(*[set(p.index) for p in panels.values()]))
+        common_dates = sorted(
+            set.intersection(*[set(p.index) for p in panels.values()])
+        )
         if len(common_dates) < 5:
             continue
 
@@ -219,8 +267,12 @@ def build_category_composites(deduped_cats: dict[str, list[str]], start: str, en
             result = pd.concat(date_series).sort_index()
             result.index.names = ["date", "symbol"]
             composites[cat] = result
-            logger.info("  → %s: %d dates, median %d stocks",
-                        cat, len(date_series), int(result.groupby(level=0).size().median()))
+            logger.info(
+                "  → %s: %d dates, median %d stocks",
+                cat,
+                len(date_series),
+                int(result.groupby(level=0).size().median()),
+            )
 
         # Cleanup
         del panels, date_series
@@ -231,10 +283,15 @@ def build_category_composites(deduped_cats: dict[str, list[str]], start: str, en
     return composites
 
 
-def evaluate_groups(composites: dict[str, pd.Series], groups: dict[float, list[str]],
-                    start: str, end: str) -> dict:
+def evaluate_groups(
+    composites: dict[str, pd.Series],
+    groups: dict[float, list[str]],
+    start: str,
+    end: str,
+) -> dict:
     """Evaluate IC for each threshold group."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     ohlcv = cache.load_market_panel(start, end, columns=["close"])
@@ -250,9 +307,11 @@ def evaluate_groups(composites: dict[str, pd.Series], groups: dict[float, list[s
             all_results[str(thresh)] = {"error": "No valid composites"}
             continue
 
-        all_dates = sorted(set.intersection(
-            *[set(c.index.get_level_values("date")) for c in valid.values()]
-        ))
+        all_dates = sorted(
+            set.intersection(
+                *[set(c.index.get_level_values("date")) for c in valid.values()]
+            )
+        )
         all_dates = [d for d in all_dates if d in returns.index]
         if len(all_dates) < 10:
             all_results[str(thresh)] = {"error": f"Only {len(all_dates)} common dates"}
@@ -292,19 +351,28 @@ def evaluate_groups(composites: dict[str, pd.Series], groups: dict[float, list[s
         t_stat = mean_ic / (std_ic / np.sqrt(len(ic_series))) if std_ic > 0 else 0
         pos_ratio = float((ic_series > 0).mean())
         all_results[str(thresh)] = {
-            "n_categories": len(valid), "n_dates": len(ic_series),
-            "mean_ic": round(mean_ic, 5), "std_ic": round(std_ic, 5),
-            "ir": round(ir, 4), "t_stat": round(t_stat, 3),
+            "n_categories": len(valid),
+            "n_dates": len(ic_series),
+            "mean_ic": round(mean_ic, 5),
+            "std_ic": round(std_ic, 5),
+            "ir": round(ir, 4),
+            "t_stat": round(t_stat, 3),
             "pos_ratio": round(pos_ratio, 4),
         }
 
     return all_results
 
 
-def backtest_groups(composites: dict[str, pd.Series], groups: dict[float, list[str]],
-                    start: str, end: str, top_n: int = 3) -> dict:
+def backtest_groups(
+    composites: dict[str, pd.Series],
+    groups: dict[float, list[str]],
+    start: str,
+    end: str,
+    top_n: int = 3,
+) -> dict:
     """Long-short backtest for top groups."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     ohlcv = cache.load_market_panel(start, end, columns=["close"])
@@ -320,12 +388,18 @@ def backtest_groups(composites: dict[str, pd.Series], groups: dict[float, list[s
         if not valid:
             continue
 
-        all_dates = sorted(set.intersection(
-            *[set(c.index.get_level_values("date")) for c in valid.values()]
-        ))
+        all_dates = sorted(
+            set.intersection(
+                *[set(c.index.get_level_values("date")) for c in valid.values()]
+            )
+        )
         # Need returns for the next day too
         date_idx = returns_daily.index
-        all_dates = [d for d in all_dates if d in date_idx and date_idx.get_loc(d) + 1 < len(date_idx)]
+        all_dates = [
+            d
+            for d in all_dates
+            if d in date_idx and date_idx.get_loc(d) + 1 < len(date_idx)
+        ]
         if len(all_dates) < 20:
             continue
 
@@ -353,7 +427,14 @@ def backtest_groups(composites: dict[str, pd.Series], groups: dict[float, list[s
             sorted_sig = sig.sort_values(ascending=False)
             long_ret = rets[sorted_sig.head(top_n_stocks).index].mean()
             short_ret = rets[sorted_sig.tail(top_n_stocks).index].mean()
-            daily_ls.append({"date": dt, "long": float(long_ret), "short": float(short_ret), "ls": float(long_ret - short_ret)})
+            daily_ls.append(
+                {
+                    "date": dt,
+                    "long": float(long_ret),
+                    "short": float(short_ret),
+                    "ls": float(long_ret - short_ret),
+                }
+            )
 
         if not daily_ls:
             continue
@@ -372,14 +453,17 @@ def backtest_groups(composites: dict[str, pd.Series], groups: dict[float, list[s
         win_rate = float((ls_series > 0).mean())
 
         results[str(thresh)] = {
-            "n_categories": len(valid), "n_trading_days": len(ls_series),
-            "total_return_ls": round(total_ret, 4), "annual_return": round(ann_ret, 4),
-            "volatility": round(vol, 4), "sharpe": round(sharpe, 3),
-            "max_drawdown": round(float(dd), 4), "win_rate": round(win_rate, 4),
+            "n_categories": len(valid),
+            "n_trading_days": len(ls_series),
+            "total_return_ls": round(total_ret, 4),
+            "annual_return": round(ann_ret, 4),
+            "volatility": round(vol, 4),
+            "sharpe": round(sharpe, 3),
+            "max_drawdown": round(float(dd), 4),
+            "win_rate": round(win_rate, 4),
         }
 
     return results
-
 
 
 def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) -> dict:
@@ -388,6 +472,7 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
     logger.info("PHASE 6: ml/v2 cross-family comparison")
 
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start, end, columns=["close"])
     close = ohlcv.get("close", pd.DataFrame())
@@ -398,7 +483,9 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
     # Compute IC series for each composite
     composite_ics = {}
     for cat, comp in composites.items():
-        dates = sorted(set(comp.index.get_level_values("date")) & set(returns_raw.index))
+        dates = sorted(
+            set(comp.index.get_level_values("date")) & set(returns_raw.index)
+        )
         if len(dates) < 20:
             continue
         ic_vals = {}
@@ -486,12 +573,16 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
     eq_mean = float(eq_pred.mean())
 
     # Model weights
-    weights = dict(zip(ic_panel.columns, beta.round(4)))
+    weights = dict(zip(ic_panel.columns, beta.round(4), strict=False))
     top_w = sorted(weights.items(), key=lambda x: abs(x[1]), reverse=True)[:10]
 
     logger.info("  Best alpha: %.4f", best_alpha)
-    logger.info("  Test: model_IC=%.4f, equal_weight_IC=%.4f, corr=%.3f",
-                float(pred_vals.mean()), eq_mean, corr)
+    logger.info(
+        "  Test: model_IC=%.4f, equal_weight_IC=%.4f, corr=%.3f",
+        float(pred_vals.mean()),
+        eq_mean,
+        corr,
+    )
     logger.info("  Top weights: %s", dict(top_w))
 
     return {
@@ -505,8 +596,8 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
         "weights": dict(weights),
     }
 
-
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start, end, columns=["close"])
     close = ohlcv.get("close", pd.DataFrame())
@@ -520,7 +611,9 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
     # For each composite, compute its daily IC series and store
     composite_ics = {}
     for cat, comp in composites.items():
-        dates = sorted(set(comp.index.get_level_values("date")) & set(returns_raw.index))
+        dates = sorted(
+            set(comp.index.get_level_values("date")) & set(returns_raw.index)
+        )
         if len(dates) < 20:
             continue
         ic_vals = {}
@@ -580,7 +673,10 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
 
         model.fit(train_ic, train_target, best_alpha, best_l1)
         family_weights = model.current_beta
-        logger.info("  Family weights: %s", dict(family_weights.round(4)) if family_weights is not None else "None")
+        logger.info(
+            "  Family weights: %s",
+            dict(family_weights.round(4)) if family_weights is not None else "None",
+        )
 
         # Predict test IC
         pred_ic = model.predict(test_ic)
@@ -594,8 +690,13 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
             mse = float(((actual_ic - pred_vals) ** 2).mean())
             # The pred_ic IS the combined prediction, its mean is the expected IC
             pred_mean = float(pred_vals.mean())
-            logger.info("  Test: model_IC=%.4f, benchmark_IC=%.4f, corr=%.3f, MSE=%.6f",
-                        pred_mean, float(actual_ic.mean()), corr, mse)
+            logger.info(
+                "  Test: model_IC=%.4f, benchmark_IC=%.4f, corr=%.3f, MSE=%.6f",
+                pred_mean,
+                float(actual_ic.mean()),
+                corr,
+                mse,
+            )
 
             # Equal-weight benchmark
             eq_pred = test_ic.mean(axis=1)
@@ -610,7 +711,9 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
                 "mse": round(mse, 6),
                 "n_train": len(train_ic),
                 "n_test": len(test_ic),
-                "weights": dict(family_weights.round(4)) if family_weights is not None else {},
+                "weights": dict(family_weights.round(4))
+                if family_weights is not None
+                else {},
             }
     except Exception as e:
         logger.error("  Cross-family model error: %s", e)
@@ -619,10 +722,12 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
     return results
 
 
-def cross_category_dedup(composites: dict[str, pd.Series], thresholds: list[float],
-                         start: str, end: str) -> dict[float, list[str]]:
+def cross_category_dedup(
+    composites: dict[str, pd.Series], thresholds: list[float], start: str, end: str
+) -> dict[float, list[str]]:
     """Cross-category dedup at multiple thresholds using composite IC."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     ohlcv = cache.load_market_panel(start, end, columns=["close"])
@@ -657,15 +762,22 @@ def cross_category_dedup(composites: dict[str, pd.Series], thresholds: list[floa
 
     groups = {}
     for thresh in thresholds:
-        metas = [{"name": cat, "composite_score": abs(float(ic.mean()))}
-                 for cat, ic in composite_ics.items()]
+        metas = [
+            {"name": cat, "composite_score": abs(float(ic.mean()))}
+            for cat, ic in composite_ics.items()
+        ]
         metas.sort(key=lambda x: x["composite_score"], reverse=True)
 
         selected, removed = dedup_by_correlation(metas, composite_ics, threshold=thresh)
         kept = [s["name"] for s in selected]
         groups[thresh] = kept
-        logger.info("  Threshold %.1f: %d kept / %d (removed %d)",
-                    thresh, len(kept), len(metas), len(removed))
+        logger.info(
+            "  Threshold %.1f: %d kept / %d (removed %d)",
+            thresh,
+            len(kept),
+            len(metas),
+            len(removed),
+        )
         for s in selected:
             logger.info("    kept: %s (IC=%.4f)", s["name"], s["composite_score"])
 
@@ -691,7 +803,9 @@ def main():
     # Phase 1: Intra-category dedup
     logger.info("=" * 60)
     logger.info("PHASE 1: Intra-category dedup (loading one factor at a time)")
-    deduped_cats = intra_category_dedup(names_by_cat, start, end, threshold=0.5, max_factors=12)
+    deduped_cats = intra_category_dedup(
+        names_by_cat, start, end, threshold=0.5, max_factors=12
+    )
 
     with open(output_dir / "deduped_categories.json", "w") as f:
         json.dump(deduped_cats, f, indent=2, ensure_ascii=False)
@@ -706,9 +820,13 @@ def main():
     logger.info("PHASE 2: Category composites")
     composites = build_category_composites(deduped_cats, start, end)
 
-    comp_meta = {k: {"dates": int(v.groupby(level=0).size().count()),
-                     "stocks": int(v.groupby(level=0).size().median())}
-                 for k, v in composites.items()}
+    comp_meta = {
+        k: {
+            "dates": int(v.groupby(level=0).size().count()),
+            "stocks": int(v.groupby(level=0).size().median()),
+        }
+        for k, v in composites.items()
+    }
     with open(output_dir / "composite_meta.json", "w") as f:
         json.dump(comp_meta, f, indent=2, ensure_ascii=False)
 
@@ -738,13 +856,20 @@ def main():
     with open(output_dir / "ic_evaluation.json", "w") as f:
         json.dump(ic_results, f, indent=2)
 
-    for thresh_str, ev in sorted(ic_results.items(), key=lambda x: abs(x[1].get("mean_ic", 0)), reverse=True):
+    for thresh_str, ev in sorted(
+        ic_results.items(), key=lambda x: abs(x[1].get("mean_ic", 0)), reverse=True
+    ):
         if "error" in ev:
             logger.info("[%s] ERROR: %s", thresh_str, ev["error"])
         else:
-            logger.info("[%s] IC=%.5f  IR=%.3f  Pos=%.1f%%  N=%d",
-                        thresh_str, ev["mean_ic"], ev["ir"],
-                        ev["pos_ratio"] * 100, ev["n_dates"])
+            logger.info(
+                "[%s] IC=%.5f  IR=%.3f  Pos=%.1f%%  N=%d",
+                thresh_str,
+                ev["mean_ic"],
+                ev["ir"],
+                ev["pos_ratio"] * 100,
+                ev["n_dates"],
+            )
 
     # Phase 5: Backtest
     logger.info("=" * 60)
@@ -754,14 +879,21 @@ def main():
     with open(output_dir / "backtest_results.json", "w") as f:
         json.dump(bt_results, f, indent=2)
 
-    for thresh_str, bt in sorted(bt_results.items(), key=lambda x: abs(x[1].get("sharpe", 0)), reverse=True):
+    for thresh_str, bt in sorted(
+        bt_results.items(), key=lambda x: abs(x[1].get("sharpe", 0)), reverse=True
+    ):
         if "error" in bt:
             logger.info("[%s] ERROR: %s", thresh_str, bt["error"])
         else:
-            logger.info("[%s] Sharpe=%.2f  AnnRet=%.2f%%  MaxDD=%.2f%%  Win=%.1f%%  N=%d",
-                        thresh_str, bt["sharpe"], bt["annual_return"] * 100,
-                        bt["max_drawdown"] * 100, bt["win_rate"] * 100,
-                        bt["n_trading_days"])
+            logger.info(
+                "[%s] Sharpe=%.2f  AnnRet=%.2f%%  MaxDD=%.2f%%  Win=%.1f%%  N=%d",
+                thresh_str,
+                bt["sharpe"],
+                bt["annual_return"] * 100,
+                bt["max_drawdown"] * 100,
+                bt["win_rate"] * 100,
+                bt["n_trading_days"],
+            )
 
     # Phase 6: ml/v2 comparison
     mlv2_results = run_mlv2_comparison(composites, start, end)
@@ -770,8 +902,11 @@ def main():
         json.dump(mlv2_results, f, indent=2)
 
     if mlv2_results and "error" not in mlv2_results:
-        logger.info("PHASE 6: ml/v2: Model IC=%.4f, Bench Eq IC=%.4f",
-                    mlv2_results["model_ic_mean"], mlv2_results["benchmark_eq_ic"])
+        logger.info(
+            "PHASE 6: ml/v2: Model IC=%.4f, Bench Eq IC=%.4f",
+            mlv2_results["model_ic_mean"],
+            mlv2_results["benchmark_eq_ic"],
+        )
     elif mlv2_results:
         logger.info("PHASE 6: ml/v2 ERROR: %s", mlv2_results["error"])
 
@@ -786,40 +921,72 @@ def main():
     print(file=sys.stderr)
 
     print("  ── IC Evaluation (ranked by |IC|) ──", file=sys.stderr)
-    for thresh_str, ev in sorted(ic_results.items(), key=lambda x: abs(x[1].get("mean_ic", 0)), reverse=True):
+    for thresh_str, ev in sorted(
+        ic_results.items(), key=lambda x: abs(x[1].get("mean_ic", 0)), reverse=True
+    ):
         if "error" in ev:
             print(f"    T={thresh_str}: {ev['error']}", file=sys.stderr)
         else:
-            print(f"    T={thresh_str}: IC={ev['mean_ic']:.5f}  IR={ev['ir']:.3f}  "
-                  f"Pos={ev['pos_ratio']:.1%}  N={ev['n_dates']}", file=sys.stderr)
+            print(
+                f"    T={thresh_str}: IC={ev['mean_ic']:.5f}  IR={ev['ir']:.3f}  "
+                f"Pos={ev['pos_ratio']:.1%}  N={ev['n_dates']}",
+                file=sys.stderr,
+            )
 
     print(file=sys.stderr)
     print("  ── Backtest (ranked by Sharpe) ──", file=sys.stderr)
-    for thresh_str, bt in sorted(bt_results.items(), key=lambda x: abs(x[1].get("sharpe", 0)), reverse=True):
+    for thresh_str, bt in sorted(
+        bt_results.items(), key=lambda x: abs(x[1].get("sharpe", 0)), reverse=True
+    ):
         if "error" in bt:
             print(f"    T={thresh_str}: {bt['error']}", file=sys.stderr)
         else:
-            print(f"    T={thresh_str}: Sharpe={bt['sharpe']:.2f}  AnnRet={bt['annual_return']:.2%}  "
-                  f"MaxDD={bt['max_drawdown']:.2%}  Win={bt['win_rate']:.1%}  N={bt['n_trading_days']}", file=sys.stderr)
+            print(
+                f"    T={thresh_str}: Sharpe={bt['sharpe']:.2f}  AnnRet={bt['annual_return']:.2%}  "
+                f"MaxDD={bt['max_drawdown']:.2%}  Win={bt['win_rate']:.1%}  N={bt['n_trading_days']}",
+                file=sys.stderr,
+            )
 
     print(file=sys.stderr)
     if mlv2_results and "error" not in mlv2_results:
         print("  ── ml/v2 Cross-Family Comparison ──", file=sys.stderr)
-        print(f"    Model IC (test): {mlv2_results['model_ic_mean']:.5f}", file=sys.stderr)
-        print(f"    Equal-weight IC: {mlv2_results['benchmark_eq_ic']:.5f}", file=sys.stderr)
-        print(f"    Prediction vs Actual correlation: {mlv2_results.get('pred_vs_actual_corr', 'N/A')}", file=sys.stderr)
+        print(
+            f"    Model IC (test): {mlv2_results['model_ic_mean']:.5f}", file=sys.stderr
+        )
+        print(
+            f"    Equal-weight IC: {mlv2_results['benchmark_eq_ic']:.5f}",
+            file=sys.stderr,
+        )
+        print(
+            f"    Prediction vs Actual correlation: {mlv2_results.get('pred_vs_actual_corr', 'N/A')}",
+            file=sys.stderr,
+        )
         if mlv2_results.get("weights"):
-            top_w = sorted(mlv2_results["weights"].items(), key=lambda x: -abs(x[1]))[:5]
+            top_w = sorted(mlv2_results["weights"].items(), key=lambda x: -abs(x[1]))[
+                :5
+            ]
             print(f"    Top family weights: {dict(top_w)}", file=sys.stderr)
     elif mlv2_results:
-        print(f"  ── ml/v2 Cross-Family: {mlv2_results.get('error', 'Unknown error')}", file=sys.stderr)
+        print(
+            f"  ── ml/v2 Cross-Family: {mlv2_results.get('error', 'Unknown error')}",
+            file=sys.stderr,
+        )
 
     print("=" * 70, file=sys.stderr)
 
     # Manifest
     with open(output_dir / "manifest.json", "w") as f:
-        json.dump({"run_id": run_id, "command": " ".join(sys.argv),
-                   "start": start, "end": end, "exit_code": 0}, f, indent=2)
+        json.dump(
+            {
+                "run_id": run_id,
+                "command": " ".join(sys.argv),
+                "start": start,
+                "end": end,
+                "exit_code": 0,
+            },
+            f,
+            indent=2,
+        )
 
     logger.info("All done → %s", output_dir)
 

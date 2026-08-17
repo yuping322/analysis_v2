@@ -108,7 +108,9 @@ def _filter_meaningful_dates(panel: pd.DataFrame, min_unique: int = 2) -> pd.Dat
     return out
 
 
-def _load_news_factors(cache: FactorCache, start: str, end: str) -> dict[str, pd.DataFrame]:
+def _load_news_factors(
+    cache: FactorCache, start: str, end: str
+) -> dict[str, pd.DataFrame]:
     """加载所有 news 类别因子。
 
     ① 先用 cache；② cache miss 时直接从 news_sentiment_daily 原始表现场构造核心因子。
@@ -119,10 +121,16 @@ def _load_news_factors(cache: FactorCache, start: str, end: str) -> dict[str, pd
 
     # ① cache 候选
     candidates = [
-        "news_sentiment_score", "news_sentiment_raw",
-        "news_sentiment_trend", "news_volume", "news_burst_intensity",
-        "news_heat_rank", "news_sentiment_dispersion", "news_sentiment_consensus",
-        "news_volume_anomaly", "news_composite_attention",
+        "news_sentiment_score",
+        "news_sentiment_raw",
+        "news_sentiment_trend",
+        "news_volume",
+        "news_burst_intensity",
+        "news_heat_rank",
+        "news_sentiment_dispersion",
+        "news_sentiment_consensus",
+        "news_volume_anomaly",
+        "news_composite_attention",
     ]
     for f in candidates:
         try:
@@ -150,6 +158,7 @@ def _build_news_factors_from_raw(start: str, end: str) -> dict[str, pd.DataFrame
     """
     try:
         from analysis_v2.data.context import DataSourceContext
+
         ds = DataSourceContext.get_data_source()
         df = ds.get_news_sentiment_daily(start_date=start, end_date=end)
     except Exception as e:
@@ -168,13 +177,20 @@ def _build_news_factors_from_raw(start: str, end: str) -> dict[str, pd.DataFrame
     # Pivot helper
     def _pivot(col: str) -> pd.DataFrame:
         sub = df[["date", "symbol", col]].drop_duplicates(
-            subset=["date", "symbol"], keep="last",
+            subset=["date", "symbol"],
+            keep="last",
         )
         return sub.pivot(index="date", columns="symbol", values=col)
 
     panels: dict[str, pd.DataFrame] = {}
-    for col in ["sentiment_mean", "sentiment_zscore", "news_volume",
-                 "positive_ratio", "source_count", "sentiment_std"]:
+    for col in [
+        "sentiment_mean",
+        "sentiment_zscore",
+        "news_volume",
+        "positive_ratio",
+        "source_count",
+        "sentiment_std",
+    ]:
         if col not in df.columns:
             continue
         p = _pivot(col)
@@ -197,8 +213,11 @@ def _build_news_factors_from_raw(start: str, end: str) -> dict[str, pd.DataFrame
 
 
 def _compute_cgo_panel(
-    close: pd.DataFrame, volume: pd.DataFrame, amount: pd.DataFrame,
-    turnover: pd.DataFrame, window: int = 100,
+    close: pd.DataFrame,
+    volume: pd.DataFrame,
+    amount: pd.DataFrame,
+    turnover: pd.DataFrame,
+    window: int = 100,
 ) -> pd.DataFrame:
     """现场计算 capital_gain_overhang (cgo) panel; 与 capital_gain_overhang.py 口径一致。
 
@@ -241,7 +260,8 @@ def _compute_cgo_panel(
 
 
 def _compute_simple_pv_refs(
-    close: pd.DataFrame, volume: pd.DataFrame,
+    close: pd.DataFrame,
+    volume: pd.DataFrame,
 ) -> dict[str, pd.DataFrame]:
     """现场计算 1 个简短价量参考: 5d 动量 + 20d 波动率 + 振幅。
 
@@ -267,7 +287,9 @@ def _compute_returns_panel(close: pd.DataFrame, horizon: int) -> pd.DataFrame:
 
 
 def _xs_rank_corr(
-    a: pd.DataFrame, b: pd.DataFrame, min_stocks: int = 30,
+    a: pd.DataFrame,
+    b: pd.DataFrame,
+    min_stocks: int = 30,
 ) -> pd.Series:
     """截面 Spearman 秩相关时间序列。
 
@@ -319,8 +341,13 @@ def _xs_rank_corr(
 
 def _ic_summary_safe(ic: pd.Series) -> dict[str, float]:
     if ic is None or ic.empty or ic.notna().sum() == 0:
-        return {"mean_ic": float("nan"), "ir": float("nan"), "t_stat": float("nan"),
-                "p_value": float("nan"), "n_dates": 0}
+        return {
+            "mean_ic": float("nan"),
+            "ir": float("nan"),
+            "t_stat": float("nan"),
+            "p_value": float("nan"),
+            "n_dates": 0,
+        }
     try:
         s = FactorEval.ic_summary(ic)
         return {
@@ -331,28 +358,41 @@ def _ic_summary_safe(ic: pd.Series) -> dict[str, float]:
             "n_dates": int(ic.notna().sum()),
         }
     except Exception as e:
-        return {"mean_ic": float("nan"), "ir": float("nan"),
-                "t_stat": float("nan"), "p_value": float("nan"),
-                "n_dates": int(ic.notna().sum()), "error": str(e)}
+        return {
+            "mean_ic": float("nan"),
+            "ir": float("nan"),
+            "t_stat": float("nan"),
+            "p_value": float("nan"),
+            "n_dates": int(ic.notna().sum()),
+            "error": str(e),
+        }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--start", default="2026-05-01",
-                        help="评估起日期 (default: 2026-05-01)")
-    parser.add_argument("--end", default="2026-07-28",
-                        help="评估止日期 (default: 2026-07-28)")
-    parser.add_argument("--horizons", default="5,10",
-                        help="forward return horizons (days, comma-sep)")
-    parser.add_argument("--output-dir", default=None,
-                        help="输出目录 (default: data_cache/temp/research/news_sentiment_kill_gate_<ts>)")
+    parser.add_argument(
+        "--start", default="2026-05-01", help="评估起日期 (default: 2026-05-01)"
+    )
+    parser.add_argument(
+        "--end", default="2026-07-28", help="评估止日期 (default: 2026-07-28)"
+    )
+    parser.add_argument(
+        "--horizons", default="5,10", help="forward return horizons (days, comma-sep)"
+    )
+    parser.add_argument(
+        "--output-dir",
+        default=None,
+        help="输出目录 (default: data_cache/temp/research/news_sentiment_kill_gate_<ts>)",
+    )
     args = parser.parse_args()
 
     t0 = _time.time()
     ts = datetime.now(_tz.utc).strftime("%Y%m%d_%H%M%S")
     run_id = f"news_sentiment_kill_gate_{ts}"
-    out_dir = pathlib.Path(args.output_dir) if args.output_dir else (
-        pathlib.Path("data_cache/temp/research") / run_id
+    out_dir = (
+        pathlib.Path(args.output_dir)
+        if args.output_dir
+        else (pathlib.Path("data_cache/temp/research") / run_id)
     )
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -383,19 +423,29 @@ def main() -> int:
     if turnover is not None:
         turnover = _upper(turnover)
 
-    print(f"[kill-gate] close panel: shape={close.shape}, "
-          f"range=[{close.index[0]}, {close.index[-1]}]")
+    print(
+        f"[kill-gate] close panel: shape={close.shape}, "
+        f"range=[{close.index[0]}, {close.index[-1]}]"
+    )
 
     # 参考因子: cgo 现场算 + 简短价量代理
     cgo_panel = _compute_cgo_panel(close, volume, amount, turnover)
     if not cgo_panel.empty:
         news_panels_for_corr = news_panels
         ref_panels = {"cgo": _upper(cgo_panel)}
-        ref_panels.update(_compute_simple_pv_refs(close, volume) if volume is not None else {})
+        ref_panels.update(
+            _compute_simple_pv_refs(close, volume) if volume is not None else {}
+        )
         # 加 dragon_tiger 系列从 cache
-        for ref_name in ["dt_inst_net", "dt_retail_net", "dt_follow_inst",
-                          "dt_inst_concentration", "dt_inst_net_agg",
-                          "limit_up_20d_count", "limit_down_20d_count"]:
+        for ref_name in [
+            "dt_inst_net",
+            "dt_retail_net",
+            "dt_follow_inst",
+            "dt_inst_concentration",
+            "dt_inst_net_agg",
+            "limit_up_20d_count",
+            "limit_down_20d_count",
+        ]:
             try:
                 p = cache.get(ref_name, args.start, args.end, ohlcv_fallback=False)
                 if p is not None and not p.empty and _valid_date_count(p) > 0:
@@ -420,7 +470,9 @@ def main() -> int:
             summary = _ic_summary_safe(ic)
             key = f"{name}_h{h}"
             ic_results[key] = {
-                "factor": name, "horizon": h, **summary,
+                "factor": name,
+                "horizon": h,
+                **summary,
                 "valid_dates": _valid_date_count(panel),
             }
 
@@ -430,31 +482,46 @@ def main() -> int:
         for ref_name, ref_panel in ref_panels.items():
             rho_series = _xs_rank_corr(nf_panel, ref_panel, min_stocks=30)
             if rho_series.empty or rho_series.notna().sum() == 0:
-                corr_results.append({
-                    "news_factor": nf_name, "ref_factor": ref_name,
-                    "n_dates": 0, "mean_rho": float("nan"),
-                    "std_rho": float("nan"), "max_abs_rho": float("nan"),
-                })
+                corr_results.append(
+                    {
+                        "news_factor": nf_name,
+                        "ref_factor": ref_name,
+                        "n_dates": 0,
+                        "mean_rho": float("nan"),
+                        "std_rho": float("nan"),
+                        "max_abs_rho": float("nan"),
+                    }
+                )
                 continue
-            corr_results.append({
-                "news_factor": nf_name, "ref_factor": ref_name,
-                "n_dates": int(rho_series.notna().sum()),
-                "mean_rho": float(rho_series.mean()),
-                "std_rho": float(rho_series.std()),
-                "max_abs_rho": float(rho_series.abs().max()),
-            })
+            corr_results.append(
+                {
+                    "news_factor": nf_name,
+                    "ref_factor": ref_name,
+                    "n_dates": int(rho_series.notna().sum()),
+                    "mean_rho": float(rho_series.mean()),
+                    "std_rho": float(rho_series.std()),
+                    "max_abs_rho": float(rho_series.abs().max()),
+                }
+            )
 
     # ── 5. 判 kill-gate ──
     ic_pass = []  # |IR| > 0.5 and p < 0.05
     for key, r in ic_results.items():
-        if (not np.isnan(r["ir"])) and abs(r["ir"]) > 0.5 \
-           and (not np.isnan(r["p_value"])) and r["p_value"] < 0.05:
+        if (
+            (not np.isnan(r["ir"]))
+            and abs(r["ir"]) > 0.5
+            and (not np.isnan(r["p_value"]))
+            and r["p_value"] < 0.05
+        ):
             ic_pass.append(key)
 
     corr_pass = []  # max |ρ| < 0.6 against all references
     for nf_name in news_panels:
-        rhos = [r for r in corr_results if r["news_factor"] == nf_name
-                and not np.isnan(r["max_abs_rho"])]
+        rhos = [
+            r
+            for r in corr_results
+            if r["news_factor"] == nf_name and not np.isnan(r["max_abs_rho"])
+        ]
         if rhos and all(r["max_abs_rho"] < 0.6 for r in rhos):
             corr_pass.append(nf_name)
 
@@ -464,7 +531,9 @@ def main() -> int:
         if not news_panels:
             kill_reason.append("no news factor panels")
         elif not corr_pass:
-            kill_reason.append("all news factors have |ρ| ≥ 0.6 with reference → no incremental info")
+            kill_reason.append(
+                "all news factors have |ρ| ≥ 0.6 with reference → no incremental info"
+            )
         if not ic_pass and news_panels:
             kill_reason.append("no factor with |IC IR| > 0.5 and p < 0.05")
 
@@ -472,9 +541,11 @@ def main() -> int:
     git_sha = "unknown"
     try:
         import subprocess as _sp
+
         git_sha = _sp.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            stderr=_sp.DEVNULL, text=True,
+            stderr=_sp.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         pass
@@ -491,7 +562,8 @@ def main() -> int:
         "ic_results": ic_results,
         "corr_results": corr_results,
         "config": {
-            "start": args.start, "end": args.end,
+            "start": args.start,
+            "end": args.end,
             "horizons": horizons,
             "n_news_factors": len(news_panels),
             "n_reference_factors": len(ref_panels),
@@ -499,7 +571,8 @@ def main() -> int:
         "elapsed_seconds": round(elapsed, 2),
     }
     (out_dir / "result.json").write_text(
-        json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8",
+        json.dumps(result, indent=2, ensure_ascii=False),
+        encoding="utf-8",
     )
 
     # ── 7. 写 report.md ──
@@ -516,7 +589,8 @@ def main() -> int:
         "elapsed_seconds": round(elapsed, 2),
     }
     (out_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8",
+        json.dumps(manifest, indent=2, ensure_ascii=False),
+        encoding="utf-8",
     )
 
     print(f"[kill-gate] DONE in {elapsed:.1f}s")
@@ -534,7 +608,9 @@ def _write_report(path, result, args, news_panels, ref_panels) -> None:
     lines.append(f"- **Horizons**: {args.horizons}")
     lines.append(f"- **新闻因子数**: {len(news_panels)}")
     lines.append(f"- **参考因子数**: {len(ref_panels)}")
-    lines.append(f"- **结论**: {'KILL (写负结论文档)' if result['kill'] else 'PASS (继续 W2/W3 验证)'}")
+    lines.append(
+        f"- **结论**: {'KILL (写负结论文档)' if result['kill'] else 'PASS (继续 W2/W3 验证)'}"
+    )
     if result["kill"]:
         lines.append(f"- **Kill 原因**: {'; '.join(result['kill_reason'])}")
     lines.append("")
@@ -547,11 +623,18 @@ def _write_report(path, result, args, news_panels, ref_panels) -> None:
     lines.append("")
     lines.append("## 2. IC 评估结果")
     lines.append("")
-    lines.append("| Factor | Horizon | mean_IC | IR | t_stat | p_value | n_dates | valid_dates |")
+    lines.append(
+        "| Factor | Horizon | mean_IC | IR | t_stat | p_value | n_dates | valid_dates |"
+    )
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|")
-    for key, r in sorted(result["ic_results"].items(),
-                          key=lambda kv: -abs(kv[1].get("ir") or 0)
-                          if not np.isnan(kv[1].get("ir") or float("nan")) else 0):
+    for _key, r in sorted(
+        result["ic_results"].items(),
+        key=lambda kv: (
+            -abs(kv[1].get("ir") or 0)
+            if not np.isnan(kv[1].get("ir") or float("nan"))
+            else 0
+        ),
+    ):
         lines.append(
             f"| {r['factor']} | {r['horizon']} | "
             f"{r['mean_ic']:.4f} | {r['ir']:.3f} | "
@@ -569,11 +652,18 @@ def _write_report(path, result, args, news_panels, ref_panels) -> None:
 
     lines.append("## 3. 截面秩相关 (news × reference)")
     lines.append("")
-    lines.append("| News Factor | Reference Factor | n_dates | mean_ρ | std_ρ | max_|ρ| |")
+    lines.append(
+        "| News Factor | Reference Factor | n_dates | mean_ρ | std_ρ | max_|ρ| |"
+    )
     lines.append("|---|---|---:|---:|---:|---:|")
-    for r in sorted(result["corr_results"],
-                      key=lambda r: -abs(r.get("max_abs_rho") or 0)
-                      if not np.isnan(r.get("max_abs_rho") or float("nan")) else 0):
+    for r in sorted(
+        result["corr_results"],
+        key=lambda r: (
+            -abs(r.get("max_abs_rho") or 0)
+            if not np.isnan(r.get("max_abs_rho") or float("nan"))
+            else 0
+        ),
+    ):
         lines.append(
             f"| {r['news_factor']} | {r['ref_factor']} | "
             f"{r['n_dates']} | {r['mean_rho']:.3f} | "
@@ -593,28 +683,44 @@ def _write_report(path, result, args, news_panels, ref_panels) -> None:
     lines.append("| 参考因子 | 来源 | 对应 short-alpha 因子 |")
     lines.append("|---|---|---|")
     lines.append("| cgo | 本仓 capital_gain_overhang 现场计算 | cgo |")
-    lines.append("| pv_short_cycle_proxy_ret5d | close.pct_change(5) | pv_short_cycle (代理) |")
-    lines.append("| pv_vol20_proxy | daily_ret.rolling(20).std | pv_short_cycle (波动率代理) |")
-    lines.append("| pv_volume_chg5d_proxy | volume.pct_change(5) | pv_short_cycle (量能代理) |")
+    lines.append(
+        "| pv_short_cycle_proxy_ret5d | close.pct_change(5) | pv_short_cycle (代理) |"
+    )
+    lines.append(
+        "| pv_vol20_proxy | daily_ret.rolling(20).std | pv_short_cycle (波动率代理) |"
+    )
+    lines.append(
+        "| pv_volume_chg5d_proxy | volume.pct_change(5) | pv_short_cycle (量能代理) |"
+    )
     lines.append("| dt_inst_net / dt_retail_net 等 | 本仓 dragon_tiger.py 注册 | lhb |")
     lines.append("| limit_up_20d_count | 本仓 defense_event.py 注册 | (pead 代理) |")
     lines.append("")
-    lines.append("**注**：本仓未直接实现 `pv_short_cycle` 和 `pead` 因子，"
-                "已用最贴近的代理 (5d 价格动量、20d 波动率、5d 量能变化、limit_up 频次)")
-    lines.append("作为短线量价代理；如需更严谨的对比需要 short_alpha_admission 仓的原实现。")
+    lines.append(
+        "**注**：本仓未直接实现 `pv_short_cycle` 和 `pead` 因子，"
+        "已用最贴近的代理 (5d 价格动量、20d 波动率、5d 量能变化、limit_up 频次)"
+    )
+    lines.append(
+        "作为短线量价代理；如需更严谨的对比需要 short_alpha_admission 仓的原实现。"
+    )
     lines.append("")
     lines.append("## 5. 最终决策")
     lines.append("")
     if result["kill"]:
         lines.append("**结论：KILL**")
         lines.append("")
-        lines.append("依据 `docs/research/news_sentiment_alpha_design_20260727.md` §4.2：")
+        lines.append(
+            "依据 `docs/research/news_sentiment_alpha_design_20260727.md` §4.2："
+        )
         lines.append("> 若普遍 |ρ| ≥ 0.6 → 新闻相对已有因子无增量，")
         lines.append('> 结论"短线量价已隐含情绪信息"，写负结论文档。')
         lines.append("")
         lines.append("**下一步动作**:")
-        lines.append("1. 写负结论文档到 `docs/research/news_sentiment_kill_negative_<date>.md`")
-        lines.append("2. 通知产品停止每日规则打分 (`scripts/news_sentiment/daily_collect.py` 仍跑，但仅raw层)")
+        lines.append(
+            "1. 写负结论文档到 `docs/research/news_sentiment_kill_negative_<date>.md`"
+        )
+        lines.append(
+            "2. 通知产品停止每日规则打分 (`scripts/news_sentiment/daily_collect.py` 仍跑，但仅raw层)"
+        )
         lines.append("3. 数据采集不停：raw 仍按日累积，留待 short-alpha 联调时复用")
     else:
         lines.append("**结论：PASS** (继续 W2/W3 验证)")
@@ -626,7 +732,9 @@ def _write_report(path, result, args, news_panels, ref_panels) -> None:
         lines.append("**下一步动作**:")
         lines.append("1. 启用 LLM 重打分对 IC 通过的子集做 30-60 天累积")
         lines.append("2. 累积到 60 天后做第二批 conditional-IC")
-        lines.append("3. 配合 `analysis-v2 eval conditional-ic --start --end --factor-list <子集>` 全库对比")
+        lines.append(
+            "3. 配合 `analysis-v2 eval conditional-ic --start --end --factor-list <子集>` 全库对比"
+        )
     lines.append("")
     lines.append("## 6. 复跑命令")
     lines.append("")

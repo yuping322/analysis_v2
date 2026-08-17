@@ -203,8 +203,7 @@ class FactorResult:
         if not stats:
             return pd.DataFrame()
 
-        result = pd.DataFrame(stats)
-        return result
+        return pd.DataFrame(stats)
 
     def __repr__(self) -> str:
         return (

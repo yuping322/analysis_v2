@@ -60,7 +60,9 @@ SELF_REPORTED_AUC = 0.82
 
 
 def _csi1000_proxy_returns(
-    close: pd.DataFrame, pre_close: pd.DataFrame, amount: pd.DataFrame,
+    close: pd.DataFrame,
+    pre_close: pd.DataFrame,
+    amount: pd.DataFrame,
     bottom_frac: float = 0.80,
 ) -> pd.Series:
     """Daily equal-weight return of CSI1000-style proxy (bottom 80% by amount)."""
@@ -84,7 +86,7 @@ def _csi1000_proxy_returns(
 
 
 def _vol(returns: pd.Series, window: int) -> pd.Series:
-    return returns.rolling(window, min_periods=max(5, window // 2)).std() * (252 ** 0.5)
+    return returns.rolling(window, min_periods=max(5, window // 2)).std() * (252**0.5)
 
 
 def _forward_binary(returns: pd.Series, horizon: int) -> pd.Series:
@@ -97,12 +99,14 @@ def build_features(start: str, end: str) -> pd.DataFrame:
     """Compute 12 features per day. Returns DataFrame indexed by date."""
     logger.info("[P3] building feature matrix %s -> %s", start, end)
     panel = load_market_panel(
-        start, end,
+        start,
+        end,
         columns=["close", "pre_close", "amount"],
         min_symbols=500,
     )
     if not panel:
-        raise RuntimeError("Market panel empty")
+        msg = "Market panel empty"
+        raise RuntimeError(msg)
     close = panel["close"]
     pre_close = panel["pre_close"]
     amount = panel["amount"]
@@ -123,15 +127,16 @@ def build_features(start: str, end: str) -> pd.DataFrame:
     df["csi1000_ret_20d"] = csi_ret.rolling(20).sum()
     df["csi1000_vol_short"] = _vol(csi_ret, 5)
     df["csi1000_vol_long"] = _vol(csi_ret, 60)
-    df["atr_ratio"] = df["csi1000_vol_short"] / df["csi1000_vol_long"].replace(0, np.nan)
+    df["atr_ratio"] = df["csi1000_vol_short"] / df["csi1000_vol_long"].replace(
+        0, np.nan
+    )
     df["gold_ts_momentum"] = gold
     df["shibor_ts_momentum"] = shibor
     df["cross_asset_composite"] = composite
     df["market_breadth_ad_ratio"] = breadth
     df["industry_crowding_hhi"] = crowding
     df["amount_change_ratio"] = (
-        amount.sum(axis=1).rolling(5).mean()
-        / amount.sum(axis=1).rolling(60).mean()
+        amount.sum(axis=1).rolling(5).mean() / amount.sum(axis=1).rolling(60).mean()
     )
     df["momentum_5d_minus_20d"] = csi_ret.rolling(5).sum() - csi_ret.rolling(20).sum()
 
@@ -190,17 +195,26 @@ def main(
     X_test, y_test = X_test.align(y_test, axis=0, join="inner")
 
     # 2. Train LogReg
-    logger.info("[P3] training LogReg on %d samples / %d features",
-                len(X_train), len(feature_cols))
+    logger.info(
+        "[P3] training LogReg on %d samples / %d features",
+        len(X_train),
+        len(feature_cols),
+    )
     model = LogisticRegression(
-        C=1.0, max_iter=2000, solver="lbfgs", random_state=42,
+        C=1.0,
+        max_iter=2000,
+        solver="lbfgs",
+        random_state=42,
     )
     model.fit(X_train.values, y_train.values)
 
     # 3. AUC
     train_auc = float(roc_auc_score(y_train, model.predict_proba(X_train.values)[:, 1]))
-    test_auc = float(roc_auc_score(y_test, model.predict_proba(X_test.values)[:, 1])) \
-        if len(X_test) >= 20 else None
+    test_auc = (
+        float(roc_auc_score(y_test, model.predict_proba(X_test.values)[:, 1]))
+        if len(X_test) >= 20
+        else None
+    )
 
     fp = dataset_fingerprint(X_train)
 
@@ -210,13 +224,17 @@ def main(
         "model_type": "LogisticRegression",
         "feature_order": feature_cols,
         "coefficients": {
-            name: float(coef) for name, coef in zip(feature_cols, model.coef_[0])
+            name: float(coef) for name, coef in zip(feature_cols, model.coef_[0], strict=False)
         },
         "intercept": float(model.intercept_[0]),
-        "training_window": {"start": str(X_train.index.min().date()),
-                            "end": str(X_train.index.max().date())},
-        "test_window": {"start": str(X_test.index.min().date()) if len(X_test) else None,
-                        "end": str(X_test.index.max().date()) if len(X_test) else None},
+        "training_window": {
+            "start": str(X_train.index.min().date()),
+            "end": str(X_train.index.max().date()),
+        },
+        "test_window": {
+            "start": str(X_test.index.min().date()) if len(X_test) else None,
+            "end": str(X_test.index.max().date()) if len(X_test) else None,
+        },
         "n_train": len(X_train),
         "n_test": len(X_test),
         "data_fingerprint_sha256_16": fp,
@@ -252,17 +270,23 @@ def main(
     if write_outputs and run_dir:
         # Per-run output
         write_json(run_dir / "p3_cascade_lr.json", artifact)
-        write_text(run_dir / "p3_cascade_lr_report.md", render_md(artifact, model, feature_cols))
+        write_text(
+            run_dir / "p3_cascade_lr_report.md",
+            render_md(artifact, model, feature_cols),
+        )
         manifest.finish(exit_code=0)
         write_json(run_dir / "manifest.json", manifest.to_dict())
         # Calibration artifact (deployment)
         CALIBRATION_DIR.mkdir(parents=True, exist_ok=True)
         cal_path = CALIBRATION_DIR / "cascade_lr_v1.json"
         write_json(cal_path, artifact)
-        logger.info("[P3] AUC train=%.3f test=%s -> %s + %s",
-                    train_auc,
-                    f"{test_auc:.3f}" if test_auc is not None else "n/a",
-                    run_dir, cal_path)
+        logger.info(
+            "[P3] AUC train=%.3f test=%s -> %s + %s",
+            train_auc,
+            f"{test_auc:.3f}" if test_auc is not None else "n/a",
+            run_dir,
+            cal_path,
+        )
 
     return artifact
 
@@ -289,8 +313,9 @@ def render_md(artifact: dict, model, feature_cols: list) -> str:
         f"- **Self-reported target**: {auc['self_reported_target']}",
         f"- Train AUC: {auc['train']} "
         f"(deviation: {auc['deviation_train_minus_target']:+})",
-        f"- Test AUC:  {auc['test']} "
-        f"(deviation: {auc['deviation_test_minus_target']})" if auc['test'] is not None else "- Test AUC: n/a",
+        f"- Test AUC:  {auc['test']} (deviation: {auc['deviation_test_minus_target']})"
+        if auc["test"] is not None
+        else "- Test AUC: n/a",
         f"- Interpretation: {auc['interpretation']}",
         "",
         "## Feature coefficients",
@@ -319,9 +344,7 @@ def render_md(artifact: dict, model, feature_cols: list) -> str:
         "- Frozen artifact lands in `data_cache/calibration/cascade_lr_v1.json` "
         "and is **not** written to short-alpha-admission (per plan section 5)."
     )
-    lines.append(
-        "- AUC deviation requires explanation in any downstream consumption."
-    )
+    lines.append("- AUC deviation requires explanation in any downstream consumption.")
     return "\n".join(lines)
 
 

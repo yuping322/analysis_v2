@@ -225,7 +225,14 @@ def apply_enhanced_risk_guard_rules(
         return out
 
     out = results[0][
-        ["trade_date", "instrument", "pass_flag", "reject_reason", "rule_id", "rule_level"]
+        [
+            "trade_date",
+            "instrument",
+            "pass_flag",
+            "reject_reason",
+            "rule_id",
+            "rule_level",
+        ]
     ].copy()
 
     if len(results) > 1:

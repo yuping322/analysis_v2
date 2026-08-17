@@ -61,8 +61,7 @@ def _load_returns_panel(
         index="date", columns="symbol", values="close"
     ).sort_index()
     close.index = pd.to_datetime(close.index)
-    rets = close.pct_change().shift(-1)
-    return rets
+    return close.pct_change().shift(-1)
 
 
 def _panel_from_factor_panels(

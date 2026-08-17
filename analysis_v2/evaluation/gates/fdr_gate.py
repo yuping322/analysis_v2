@@ -14,6 +14,7 @@ UnifiedEvaluator.evaluate_batch() 在收集完一批证书后，调用 evaluate_
 
 alpha/method 来自 protocol/v1.yaml: statistical_tests.fdr。
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -40,13 +41,16 @@ class FDRGate(Gate):
     def evaluate(self, ctx: GateContext) -> GateResult:
         """批级 Gate 不支持单因子 ctx——单因子管道里恒 SKIPPED，请用 evaluate_batch()。"""
         from analysis_v2.evaluation.unified_types import GateResult as GR
+
         return GR(
             gate_name=self.name,
             passed=True,
             status="SKIPPED",
             score=0.0,
             evidence={},
-            warnings=["fdr is scope=batch; call FDRGate.evaluate_batch(pvalues) instead"],
+            warnings=[
+                "fdr is scope=batch; call FDRGate.evaluate_batch(pvalues) instead"
+            ],
         )
 
     def evaluate_batch(self, pvalues: dict[str, float]) -> dict[str, GateResult]:
@@ -75,7 +79,9 @@ class FDRGate(Gate):
                 for n in names
             }
 
-        raw_pvalues = [float(pvalues[n]) if pvalues[n] == pvalues[n] else 1.0 for n in names]
+        raw_pvalues = [
+            float(pvalues[n]) if pvalues[n] == pvalues[n] else 1.0 for n in names
+        ]
         controller = FDRController(config=self._config)
         fdr_result = controller.correct_multiple_testing(raw_pvalues)
 
@@ -97,7 +103,9 @@ class FDRGate(Gate):
                 warnings=(
                     []
                     if rejected
-                    else [f"FDR corrected p={corrected:.4f} >= alpha={fdr_result.alpha}"]
+                    else [
+                        f"FDR corrected p={corrected:.4f} >= alpha={fdr_result.alpha}"
+                    ]
                 ),
             )
         return results

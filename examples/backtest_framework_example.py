@@ -40,8 +40,7 @@ def load_ohlcv_cached(cache_dir: Path) -> pd.DataFrame:
         raise ValueError(f"未找到缓存数据: {cache_dir}")
 
     ohlcv = pd.concat(all_ohlcv, ignore_index=True)
-    ohlcv = ohlcv.set_index(["date", "symbol"]).sort_index()
-    return ohlcv
+    return ohlcv.set_index(["date", "symbol"]).sort_index()
 
 
 def main():

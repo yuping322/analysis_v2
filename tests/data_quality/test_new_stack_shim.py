@@ -44,8 +44,12 @@ def test_method_table_map_derives_from_schemas():
         "provider_method 声明变了，或者映射方向反了"
     )
     # QA 对拍配置（comparator.py::ComparisonConfig）用到的方法都要能解析出表
-    for method in ("get_valuation", "get_finance_indicators", "get_money_flow",
-                   "get_index_daily"):
+    for method in (
+        "get_valuation",
+        "get_finance_indicators",
+        "get_money_flow",
+        "get_index_daily",
+    ):
         assert method in m, f"{method} 没有任何表声明它为 provider_method"
 
 
@@ -55,7 +59,9 @@ def test_legacy_call_shape_dispatches_to_fetch():
     got = _SourceAdapter("fake", fake).get_stock_daily(
         "000001.SZ", start_date="2026-08-03", end_date="2026-08-08", adjust="qfq"
     )
-    assert fake.calls == [("stock_daily", "2026-08-03", "2026-08-08", ["000001.SZ"], "qfq")]
+    assert fake.calls == [
+        ("stock_daily", "2026-08-03", "2026-08-08", ["000001.SZ"], "qfq")
+    ]
     assert got["table"].tolist() == ["stock_daily"]
 
 
@@ -134,8 +140,16 @@ def test_available_sources_includes_new_stack():
 
 
 def _daily(dates, closes):
-    return pd.DataFrame({"date": dates, "close": closes, "open": closes,
-                         "high": closes, "low": closes, "volume": [1.0] * len(dates)})
+    return pd.DataFrame(
+        {
+            "date": dates,
+            "close": closes,
+            "open": closes,
+            "high": closes,
+            "low": closes,
+            "volume": [1.0] * len(dates),
+        }
+    )
 
 
 def test_single_source_is_not_comparable():

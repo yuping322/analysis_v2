@@ -12,6 +12,7 @@ because mixing the 3 gives insane pct_change from 10.x to 2057.x.
 Usage:
     uv run python scripts/data/redo_risk_factors.py --date 2026-07-22
 """
+
 from __future__ import annotations
 
 import argparse
@@ -121,7 +122,9 @@ def main():
     con = duckdb.connect()
     t0 = time.perf_counter()
     market_close = _read_market_close(con, target_date)
-    log.info("market close: %d days, %.1fs", len(market_close), time.perf_counter() - t0)
+    log.info(
+        "market close: %d days, %.1fs", len(market_close), time.perf_counter() - t0
+    )
 
     market_ret = market_close.pct_change()
     market_ret.name = "market_ret"

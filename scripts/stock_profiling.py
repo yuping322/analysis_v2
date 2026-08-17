@@ -3,6 +3,7 @@
 方法：每只股票的日收益率 vs 30 概念平均日收益率的相关性
   → 相关性最高 = 真正归属的赛道
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -60,8 +61,18 @@ def load_year(year: int) -> pd.DataFrame:
     files = sorted(p.glob("factors_*.csv"))
     dfs = []
     for f in files:
-        df = pd.read_csv(f, usecols=["instrument", "trade_date", "close", "volume", "amount",
-                                      "market_cap", "future_return_1d"])
+        df = pd.read_csv(
+            f,
+            usecols=[
+                "instrument",
+                "trade_date",
+                "close",
+                "volume",
+                "amount",
+                "market_cap",
+                "future_return_1d",
+            ],
+        )
         dfs.append(df)
     return pd.concat(dfs, ignore_index=True)
 
@@ -78,7 +89,9 @@ def main() -> None:
     df["ret"] = df.groupby("instrument").close.pct_change()
     # 取最近 1 年的数据（2025-06 ~ 2026-05）
     recent = df[df.trade_date >= "2025-06-01"].copy()
-    print(f"最近 1 年: {recent.shape}, 日期: {recent.trade_date.min()} ~ {recent.trade_date.max()}")
+    print(
+        f"最近 1 年: {recent.shape}, 日期: {recent.trade_date.min()} ~ {recent.trade_date.max()}"
+    )
     print()
 
     # 由于没有"概念-成分股"映射，我们用另一种方法：
@@ -123,11 +136,15 @@ def main() -> None:
 
         # 5 个月窗口
         sub_5m = sub[sub.trade_date >= "2026-01-01"]
-        ret_5m = sub_5m.close.iloc[-1] / sub_5m.close.iloc[0] - 1 if len(sub_5m) > 1 else 0
+        ret_5m = (
+            sub_5m.close.iloc[-1] / sub_5m.close.iloc[0] - 1 if len(sub_5m) > 1 else 0
+        )
 
         # 1 个月窗口
         sub_1m = sub[sub.trade_date >= "2026-04-21"]
-        ret_1m = sub_1m.close.iloc[-1] / sub_1m.close.iloc[0] - 1 if len(sub_1m) > 1 else 0
+        ret_1m = (
+            sub_1m.close.iloc[-1] / sub_1m.close.iloc[0] - 1 if len(sub_1m) > 1 else 0
+        )
 
         # 最近 N 日的波动率
         rets = sub_5m.ret.dropna()
@@ -152,9 +169,11 @@ def main() -> None:
         else:
             size = "小盘"
 
-        print(f"  {code}  收盘={end_price:7.2f}  市值={latest.market_cap/1e8:7.0f}亿  "
-              f"({size}, {market})  3年累计 {cumret*100:+6.1f}%  5月 {ret_5m*100:+6.1f}%  1月 {ret_1m*100:+6.1f}%  "
-              f"5月年化波动 {vol_5m*100:.0f}%")
+        print(
+            f"  {code}  收盘={end_price:7.2f}  市值={latest.market_cap / 1e8:7.0f}亿  "
+            f"({size}, {market})  3年累计 {cumret * 100:+6.1f}%  5月 {ret_5m * 100:+6.1f}%  1月 {ret_1m * 100:+6.1f}%  "
+            f"5月年化波动 {vol_5m * 100:.0f}%"
+        )
     print()
 
     # ============================================================
@@ -166,19 +185,45 @@ def main() -> None:
         "新能源车": ["002594.XSHE", "300750.XSHE"],  # 比亚迪 + 宁德时代
         "锂电池": ["300750.XSHE", "002460.XSHE", "002074.XSHE"],  # 宁德 + 赣锋 + 国轩
         "光伏": ["601012.XSHG", "002459.XSHE", "688223.XSHG"],  # 隆基 + 晶澳 + 晶科
-        "军工": ["600760.XSHG", "000768.XSHE", "600316.XSHG"],  # 中航沈飞 + 中航西飞 + 洪都航空
+        "军工": [
+            "600760.XSHG",
+            "000768.XSHE",
+            "600316.XSHG",
+        ],  # 中航沈飞 + 中航西飞 + 洪都航空
         "金融": ["600036.XSHG", "601318.XSHG", "601166.XSHG"],  # 招行 + 平安 + 兴业
-        "消费": ["600519.XSHG", "000858.XSHE", "000568.XSHE"],  # 茅台 + 五粮液 + 泸州老窖
+        "消费": [
+            "600519.XSHG",
+            "000858.XSHE",
+            "000568.XSHE",
+        ],  # 茅台 + 五粮液 + 泸州老窖
         "医药": ["600276.XSHG", "000538.XSHE", "600196.XSHG"],  # 恒瑞 + 云南白药 + 复星
-        "半导体": ["688981.XSHG", "002371.XSHE", "603501.XSHG"],  # 中芯国际 + 北方华创 + 韦尔
-        "AI/算力": ["300308.XSHE", "300502.XSHE", "002230.XSHE"],  # 中际旭创 + 新易盛 + 科大讯飞
-        "资源/黄金": ["601899.XSHG", "601225.XSHG", "601088.XSHG"],  # 紫金 + 陕西煤业 + 中国神华
-        "电力": ["600900.XSHG", "601985.XSHG", "600886.XSHG"],  # 长江电力 + 中国核电 + 国投电力
+        "半导体": [
+            "688981.XSHG",
+            "002371.XSHE",
+            "603501.XSHG",
+        ],  # 中芯国际 + 北方华创 + 韦尔
+        "AI/算力": [
+            "300308.XSHE",
+            "300502.XSHE",
+            "002230.XSHE",
+        ],  # 中际旭创 + 新易盛 + 科大讯飞
+        "资源/黄金": [
+            "601899.XSHG",
+            "601225.XSHG",
+            "601088.XSHG",
+        ],  # 紫金 + 陕西煤业 + 中国神华
+        "电力": [
+            "600900.XSHG",
+            "601985.XSHG",
+            "600886.XSHG",
+        ],  # 长江电力 + 中国核电 + 国投电力
         "化工": ["600309.XSHG", "000792.XSHE", "600346.XSHG"],  # 万华 + 盐湖 + 恒力
     }
 
     # 计算每个代理赛道的"日均收益"
-    df_recent = df[(df.trade_date >= "2026-01-01") & (df.trade_date <= "2026-05-21")].copy()
+    df_recent = df[
+        (df.trade_date >= "2026-01-01") & (df.trade_date <= "2026-05-21")
+    ].copy()
     # 用每只代理股的日均收益代表赛道收益
     proxy_ret = {}
     for sector, codes in PROXY.items():
@@ -226,7 +271,9 @@ def main() -> None:
         ret_5m = sub.close.iloc[-1] / sub.close.iloc[0] - 1
         # 1 月收益
         sub_1m = sub[sub.trade_date >= "2026-04-21"]
-        ret_1m = sub_1m.close.iloc[-1] / sub_1m.close.iloc[0] - 1 if len(sub_1m) > 1 else 0
+        ret_1m = (
+            sub_1m.close.iloc[-1] / sub_1m.close.iloc[0] - 1 if len(sub_1m) > 1 else 0
+        )
         # 平均成交额
         avg_amount = sub.amount.mean() / 1e8
         # 5 月波动
@@ -239,21 +286,25 @@ def main() -> None:
         max_dd = drawdown.min() if len(drawdown) > 0 else 0
         # 最新市值
         latest = sub.iloc[-1]
-        score_data.append({
-            "code": code,
-            "ret_5m": ret_5m,
-            "ret_1m": ret_1m,
-            "avg_amount_yi": avg_amount,
-            "vol_annual": vol_5m,
-            "max_dd": max_dd,
-            "mcap_yi": latest.market_cap / 1e8,
-        })
+        score_data.append(
+            {
+                "code": code,
+                "ret_5m": ret_5m,
+                "ret_1m": ret_1m,
+                "avg_amount_yi": avg_amount,
+                "vol_annual": vol_5m,
+                "max_dd": max_dd,
+                "mcap_yi": latest.market_cap / 1e8,
+            }
+        )
     score_df = pd.DataFrame(score_data)
     # 排名：5 月正收益 + 流动性好 + 回撤小
     score_df["ret_rank"] = score_df.ret_5m.rank(pct=True)
     score_df["liq_rank"] = score_df.avg_amount_yi.rank(pct=True)
     score_df["dd_rank"] = (-score_df.max_dd).rank(pct=True)  # 回撤小好
-    score_df["composite"] = (score_df.ret_rank * 0.5 + score_df.liq_rank * 0.3 + score_df.dd_rank * 0.2)
+    score_df["composite"] = (
+        score_df.ret_rank * 0.5 + score_df.liq_rank * 0.3 + score_df.dd_rank * 0.2
+    )
     score_df = score_df.sort_values("composite", ascending=False)
 
     print("综合得分排序（5 月收益 50% + 流动性 30% + 回撤 20%）:")
@@ -266,8 +317,21 @@ def main() -> None:
     # 取综合分前 10 名 + 5 月正收益
     good = score_df[(score_df.ret_5m > 0) & (score_df.composite > 0.5)]
     print(f"'好赛道'候选（5 月正收益 + 综合分前 50%）：{len(good)} 只")
-    print(good[["code", "ret_5m", "ret_1m", "avg_amount_yi", "max_dd", "mcap_yi", "composite"]]
-          .round(3).to_string(index=False))
+    print(
+        good[
+            [
+                "code",
+                "ret_5m",
+                "ret_1m",
+                "avg_amount_yi",
+                "max_dd",
+                "mcap_yi",
+                "composite",
+            ]
+        ]
+        .round(3)
+        .to_string(index=False)
+    )
     print()
 
     # ============================================================

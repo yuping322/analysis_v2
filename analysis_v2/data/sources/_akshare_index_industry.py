@@ -79,17 +79,17 @@ def _guess_exchange_suffix(code: str) -> str:
 
 
 def _fetch_index_daily(
-    source: Any,  # noqa: ARG001
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-04，sh000001）。走新浪 `ak.stock_zh_index_daily`，
     不需要东方财富。amount 该端点不提供，留空。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_INDEX_DAILY_COLUMNS)
@@ -117,19 +117,19 @@ def _fetch_index_daily(
 
 
 def _fetch_index_components(
-    source: Any,  # noqa: ARG001
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-04，000300 沪深300）。`ak.index_stock_cons` 只返回
     当前成分股，不是按日期查历史；date 列用 end（或 start）参数填充，代表
     "取数时刻的成分股名单"，不是该指数在历史某天的真实成分股快照——已知的
     语义近似，与 tushare 侧 index_weight 端点（真正按日期查询）不同。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_INDEX_COMPONENTS_COLUMNS)

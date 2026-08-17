@@ -59,11 +59,11 @@ GROUP_DESC = {
 
 # ── 每组权重: [Sharpe, Calmar, Fee(inv), Vol(inv), Excess_ret, Liq] ──
 GROUP_WEIGHTS: dict[str, list[float]] = {
-    "利率债ETF":    [0.40, 0.10, 0.25, 0.10, 0.05, 0.10],
-    "信用债ETF":    [0.35, 0.25, 0.20, 0.05, 0.10, 0.05],
-    "科创债ETF":    [0.45, 0.25, 0.15, 0.05, 0.05, 0.05],
-    "30年国债ETF":  [0.30, 0.40, 0.15, 0.05, 0.05, 0.05],
-    "主动纯债":     [0.25, 0.15, 0.10, 0.05, 0.35, 0.10],
+    "利率债ETF": [0.40, 0.10, 0.25, 0.10, 0.05, 0.10],
+    "信用债ETF": [0.35, 0.25, 0.20, 0.05, 0.10, 0.05],
+    "科创债ETF": [0.45, 0.25, 0.15, 0.05, 0.05, 0.05],
+    "30年国债ETF": [0.30, 0.40, 0.15, 0.05, 0.05, 0.05],
+    "主动纯债": [0.25, 0.15, 0.10, 0.05, 0.35, 0.10],
 }
 
 DIM_NAMES = ["sharpe", "calmar", "fee", "vol", "excess", "liq"]
@@ -123,51 +123,57 @@ def evaluate_bonds(df: pd.DataFrame) -> pd.DataFrame:
         sub["_fee"] = _invert(sub["total_fee"].fillna(0.50))
         sub["_vol"] = _invert(sub["vol_ann"].fillna(1.0))
         sub["_excess"] = sub["excess_return"].fillna(0)
-        sub["_liq"] = sub["adv_wan"].fillna(sub["adv_wan"].median() if len(sub) > 1 else 0)
+        sub["_liq"] = sub["adv_wan"].fillna(
+            sub["adv_wan"].median() if len(sub) > 1 else 0
+        )
 
         # ── Z-score 标准化 ──
         for dim in DIM_NAMES:
             sub[f"z_{dim}"] = _zscore(sub[f"_{dim}"])
 
         # ── 总分 ──
-        w = GROUP_WEIGHTS.get(group, [0.25]*6)
+        w = GROUP_WEIGHTS.get(group, [0.25] * 6)
         sub["total_score_bond"] = sum(
-            sub[f"z_{dim}"] * wgt for dim, wgt in zip(DIM_NAMES, w)
+            sub[f"z_{dim}"] * wgt for dim, wgt in zip(DIM_NAMES, w, strict=False)
         )
 
         # ── 关键指标输出 ──
         for _, r in sub.iterrows():
-            rows.append({
-                "code": r["code"],
-                "name": r["name"],
-                "category": r["category"],
-                "bond_group": group,
-                "group_rank": 0,  # 后面再排
-                "total_score_bond": r["total_score_bond"],
-                "sharpe_ratio": r["_sharpe"],
-                "calmar_ratio": r["_calmar"],
-                "total_fee": r["total_fee"],
-                "vol_ann": r["vol_ann"] if pd.notna(r.get("vol_ann")) else 0,
-                "max_dd": r["max_dd"] if pd.notna(r.get("max_dd")) else 0,
-                "excess_return": r["_excess"],
-                "adv_wan": r["adv_wan"] if pd.notna(r.get("adv_wan")) else 0,
-                "z_sharpe": r["z_sharpe"],
-                "z_calmar": r["z_calmar"],
-                "z_fee": r["z_fee"],
-                "z_vol": r["z_vol"],
-                "z_excess": r["z_excess"],
-                "z_liq": r["z_liq"],
-                "v6_score": r["total_score"],
-                "v6_rank": int(r["category_rank"]),
-            })
+            rows.append(
+                {
+                    "code": r["code"],
+                    "name": r["name"],
+                    "category": r["category"],
+                    "bond_group": group,
+                    "group_rank": 0,  # 后面再排
+                    "total_score_bond": r["total_score_bond"],
+                    "sharpe_ratio": r["_sharpe"],
+                    "calmar_ratio": r["_calmar"],
+                    "total_fee": r["total_fee"],
+                    "vol_ann": r["vol_ann"] if pd.notna(r.get("vol_ann")) else 0,
+                    "max_dd": r["max_dd"] if pd.notna(r.get("max_dd")) else 0,
+                    "excess_return": r["_excess"],
+                    "adv_wan": r["adv_wan"] if pd.notna(r.get("adv_wan")) else 0,
+                    "z_sharpe": r["z_sharpe"],
+                    "z_calmar": r["z_calmar"],
+                    "z_fee": r["z_fee"],
+                    "z_vol": r["z_vol"],
+                    "z_excess": r["z_excess"],
+                    "z_liq": r["z_liq"],
+                    "v6_score": r["total_score"],
+                    "v6_rank": int(r["category_rank"]),
+                }
+            )
 
     result = pd.DataFrame(rows)
     # 组内排名
-    result["group_rank"] = result.groupby("bond_group")["total_score_bond"] \
-        .rank(ascending=False, method="min").astype(int)
-    result = result.sort_values(["bond_group", "group_rank"]).reset_index(drop=True)
+    result["group_rank"] = (
+        result.groupby("bond_group")["total_score_bond"]
+        .rank(ascending=False, method="min")
+        .astype(int)
+    )
+    return result.sort_values(["bond_group", "group_rank"]).reset_index(drop=True)
 
-    return result
 
 
 # =============================================================================
@@ -224,8 +230,8 @@ def generate_bond_report(df: pd.DataFrame) -> str:
                 f"{r['sharpe_ratio']:.2f} | "
                 f"{r['calmar_ratio']:.2f} | "
                 f"{r['total_fee']} | "
-                f"{r['vol_ann']*100:.2f} | "
-                f"{r['max_dd']*100:.2f} | "
+                f"{r['vol_ann'] * 100:.2f} | "
+                f"{r['max_dd'] * 100:.2f} | "
                 f"{r['excess_return']:.2f} | "
                 f"{r['v6_score']:.0f} |"
             )
@@ -239,13 +245,15 @@ def generate_bond_report(df: pd.DataFrame) -> str:
     lines.append("| 组别 | Sharpe | Calmar | 费率(逆) | 波动(逆) | 超额收益 | 流动性 |")
     lines.append("|------|--------|--------|----------|----------|----------|--------|")
     for g in GROUP_ORDER:
-        w = GROUP_WEIGHTS.get(g, [0]*6)
+        w = GROUP_WEIGHTS.get(g, [0] * 6)
         lines.append(
             f"| {g} | {w[0]:.0%} | {w[1]:.0%} | {w[2]:.0%} | "
             f"{w[3]:.0%} | {w[4]:.0%} | {w[5]:.0%} |"
         )
     lines.append("")
-    lines.append("所有维度使用 Z-score 标准化 (缩放到 0-100), 避免小样本排名的噪声问题。")
+    lines.append(
+        "所有维度使用 Z-score 标准化 (缩放到 0-100), 避免小样本排名的噪声问题。"
+    )
     lines.append("")
 
     return "\n".join(lines)
@@ -260,15 +268,19 @@ def main() -> int:
     import argparse
 
     parser = argparse.ArgumentParser(description="债券/固收 ETF 专项评估")
-    parser.add_argument("--input", type=str, default=DEFAULT_INPUT,
-                        help="V6 输出 CSV 路径")
+    parser.add_argument(
+        "--input", type=str, default=DEFAULT_INPUT, help="V6 输出 CSV 路径"
+    )
     args = parser.parse_args()
 
     input_path = args.input
     if not os.path.exists(input_path):
         # 自动找最新的
         import glob
-        v6_files = sorted(glob.glob(os.path.join(OUTPUT_DIR, "framework_eval_v6_*.csv")))
+
+        v6_files = sorted(
+            glob.glob(os.path.join(OUTPUT_DIR, "framework_eval_v6_*.csv"))
+        )
         if not v6_files:
             print("错误: 找不到 V6 输出 CSV。请先运行 V6。")
             return 1
@@ -277,7 +289,7 @@ def main() -> int:
 
     print(f">> 加载 V6 数据: {input_path}")
     df = pd.read_csv(input_path)
-    print(f"   共 {len(df)} 只基金, 债券 {len(df[df['broad_category']=='债券'])} 只")
+    print(f"   共 {len(df)} 只基金, 债券 {len(df[df['broad_category'] == '债券'])} 只")
 
     print(">> 债券专项评估 (Z-score)...")
     result = evaluate_bonds(df)
@@ -307,11 +319,13 @@ def main() -> int:
         print(f"  {g} ({len(sub)}只) - Top3:")
         for _, r in sub.head(3).iterrows():
             c = str(r["code"]).zfill(6)
-            print(f"    {int(r['group_rank'])}. {c} {r['name']}  "
-                  f"总分={r['total_score_bond']:.1f}  "
-                  f"Sharpe={r['sharpe_ratio']:.2f}  "
-                  f"Calmar={r['calmar_ratio']:.2f}  "
-                  f"费={r['total_fee']}%")
+            print(
+                f"    {int(r['group_rank'])}. {c} {r['name']}  "
+                f"总分={r['total_score_bond']:.1f}  "
+                f"Sharpe={r['sharpe_ratio']:.2f}  "
+                f"Calmar={r['calmar_ratio']:.2f}  "
+                f"费={r['total_fee']}%"
+            )
         print()
 
     return 0

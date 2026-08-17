@@ -77,7 +77,9 @@ class StopLossManager:
         """Check portfolio-level stops. Returns triggered rule names."""
         triggered: list[str] = []
 
-        if peak_nav > 0 and current_nav <= peak_nav * (1 - self.config.portfolio_max_drawdown_pct):
+        if peak_nav > 0 and current_nav <= peak_nav * (
+            1 - self.config.portfolio_max_drawdown_pct
+        ):
             rule = "portfolio_max_drawdown"
             if rule not in self._portfolio_triggered:
                 self._portfolio_triggered.add(rule)

@@ -6,6 +6,7 @@ We do NOT run the full pipeline — these are unit tests against the patched
 script's pure helper functions + a tiny P2-gate simulation that exercises the
 field-name alignment fix.
 """
+
 from __future__ import annotations
 
 import importlib
@@ -44,10 +45,12 @@ def fev3():
 class TestForwardReturns:
     def test_forward_return_matches_ic_decay_formula(self, fev3):
         """close.shift(-1)/close - 1 — 与 ic_decay 一致，end-of-stream 留 NaN."""
-        close = pd.DataFrame({
-            "A": [10.0, 11.0, 12.0, np.nan, 14.0],
-            "B": [1.0, 1.0, 1.1, 1.2, 1.3],
-        })
+        close = pd.DataFrame(
+            {
+                "A": [10.0, 11.0, 12.0, np.nan, 14.0],
+                "B": [1.0, 1.0, 1.1, 1.2, 1.3],
+            }
+        )
         rets = fev3._compute_forward_returns(close)
         # t=0 forward = close[1]/close[0] - 1
         assert rets.iloc[0]["A"] == pytest.approx(11.0 / 10.0 - 1)
@@ -60,9 +63,11 @@ class TestForwardReturns:
 
     def test_no_fillna_zero_for_delisted(self, fev3):
         """Bug 1: 旧实现 fillna(0) 把停牌/无数据全置 0，会拉低 IC; 新实现保留 NaN."""
-        close = pd.DataFrame({
-            "DELISTED": [5.0, 5.5, np.nan, np.nan, np.nan],
-        })
+        close = pd.DataFrame(
+            {
+                "DELISTED": [5.0, 5.5, np.nan, np.nan, np.nan],
+            }
+        )
         rets = fev3._compute_forward_returns(close)
         # t=1: close[2]/close[1] - 1 with close[2]=nan -> nan
         assert pd.isna(rets.iloc[1]["DELISTED"])
@@ -74,6 +79,7 @@ class TestFactorEvalImportPath:
     def test_facade_path_is_importable(self):
         """新路径 evaluation.statistics.facade 必须可 import."""
         from analysis_v2.evaluation.statistics.facade import FactorEval
+
         assert hasattr(FactorEval, "ic")
         assert hasattr(FactorEval, "ic_summary")
         assert hasattr(FactorEval, "quality")
@@ -113,14 +119,21 @@ def _simulate_p2_gate(fev3, P1_row, evaluator_returns_nan: bool = False):
         # 宏观因子场景：ic_summary 全 NaN（< 5 个截面），fallback 应走 P1
         evaluator.ic.return_value = pd.Series([np.nan] * 50)
         evaluator.ic_summary.return_value = {
-            "mean_ic": np.nan, "ir": np.nan, "t_stat": np.nan,
+            "mean_ic": np.nan,
+            "ir": np.nan,
+            "t_stat": np.nan,
             "p_value": np.nan,
         }
         evaluator.quality.return_value = {"coverage": 0.0183}
     else:
-        evaluator.ic.return_value = pd.Series(np.random.default_rng(3).normal(0.05, 0.02, 50))
+        evaluator.ic.return_value = pd.Series(
+            np.random.default_rng(3).normal(0.05, 0.02, 50)
+        )
         evaluator.ic_summary.return_value = {
-            "mean_ic": 0.0918, "ir": 0.664, "t_stat": 5.673, "p_value": 0.0,
+            "mean_ic": 0.0918,
+            "ir": 0.664,
+            "t_stat": 5.673,
+            "p_value": 0.0,
         }
         evaluator.quality.return_value = {"coverage": 0.4928}
 
@@ -136,8 +149,14 @@ def _simulate_p2_gate(fev3, P1_row, evaluator_returns_nan: bool = False):
     r_a = rets_aligned.loc[common_d, common_s]
 
     ic_series = evaluator.ic(f_a, r_a)
-    ic_summary = evaluator.ic_summary(ic_series) if callable(getattr(evaluator, "ic_summary", None)) else {}
-    quality = evaluator.quality(f_a) if callable(getattr(evaluator, "quality", None)) else {}
+    ic_summary = (
+        evaluator.ic_summary(ic_series)
+        if callable(getattr(evaluator, "ic_summary", None))
+        else {}
+    )
+    quality = (
+        evaluator.quality(f_a) if callable(getattr(evaluator, "quality", None)) else {}
+    )
 
     mean_ic = ic_summary.get("mean_ic", None)
     ic_ir = ic_summary.get("ir", None)
@@ -197,10 +216,10 @@ class TestP2GateFieldAlignment:
         P1_row = {
             "factor": "gold_ts_momentum",
             "ic_mean": -0.121,
-            "ic_ir": -3.197,        # P1 真实字段名
-            "ic_t_stat": 0,         # fast_ic_eval 不输出 ic_t_stat
+            "ic_ir": -3.197,  # P1 真实字段名
+            "ic_t_stat": 0,  # fast_ic_eval 不输出 ic_t_stat
             "ic_pvalue": 0.0,
-            "ir": 999,              # 旧版本错位会取这个；新版本应忽略
+            "ir": 999,  # 旧版本错位会取这个；新版本应忽略
         }
         rec = _simulate_p2_gate(fev3, P1_row, evaluator_returns_nan=True)
         # Bug 3 关键：r["ic_ir"] 必须等于 P1 的 -3.197，绝不取 row["ir"]
@@ -218,15 +237,27 @@ class TestP2GateFieldAlignment:
         """
         # 自定义 mock：ir=0.05, t_stat=5
         evaluator = MagicMock()
-        evaluator.ic.return_value = pd.Series(np.random.default_rng(7).normal(0.001, 0.02, 50))
-        evaluator.ic_summary.return_value = {"mean_ic": 0.001, "ir": 0.05, "t_stat": 5.0, "p_value": 0.5}
+        evaluator.ic.return_value = pd.Series(
+            np.random.default_rng(7).normal(0.001, 0.02, 50)
+        )
+        evaluator.ic_summary.return_value = {
+            "mean_ic": 0.001,
+            "ir": 0.05,
+            "t_stat": 5.0,
+            "p_value": 0.5,
+        }
         evaluator.quality.return_value = {"coverage": 0.5}
 
-        f_aligned = pd.DataFrame(np.random.default_rng(8).normal(0, 1, (50, 30)),
-                                 index=pd.bdate_range(end="2025-12-31", periods=50),
-                                 columns=[f"S{i:04d}" for i in range(30)])
-        r_aligned = pd.DataFrame(np.random.default_rng(9).normal(0, 0.02, (50, 30)),
-                                 index=f_aligned.index, columns=f_aligned.columns)
+        f_aligned = pd.DataFrame(
+            np.random.default_rng(8).normal(0, 1, (50, 30)),
+            index=pd.bdate_range(end="2025-12-31", periods=50),
+            columns=[f"S{i:04d}" for i in range(30)],
+        )
+        r_aligned = pd.DataFrame(
+            np.random.default_rng(9).normal(0, 0.02, (50, 30)),
+            index=f_aligned.index,
+            columns=f_aligned.columns,
+        )
         common_d = f_aligned.index.intersection(r_aligned.index)
         common_s = f_aligned.columns.intersection(r_aligned.columns)
         f_a = f_aligned.loc[common_d, common_s]
@@ -284,7 +315,7 @@ class TestRateFormat:
         # 直接拼接脚本里的日志格式，验证 .3f 能显示 0.015
         rate = 0.0152
         elapsed = 6561
-        msg = f"  [100/1027] valid=82, {elapsed:.0f}s, {rate:.3f} f/s ({(1/max(rate,1e-6)):.1f} s/f)"
+        msg = f"  [100/1027] valid=82, {elapsed:.0f}s, {rate:.3f} f/s ({(1 / max(rate, 1e-6)):.1f} s/f)"
         assert "0.015 f/s" in msg
         assert "65.8 s/f" in msg
         # 旧 :.1f 会输出 "0.0 f/s"
@@ -336,7 +367,14 @@ class TestAllNamesSorted:
     def test_factor_names_sorted_for_reproducibility(self, fev3, tmp_path):
         """Bug 9: parquet schema column order 不稳定，sorted() 固定顺序."""
         # 模拟 meta 字段过滤 + sorted
-        meta = {"date", "symbol", "__fragment_index", "__batch_index", "__last_in_fragment", "__filename"}
+        meta = {
+            "date",
+            "symbol",
+            "__fragment_index",
+            "__batch_index",
+            "__last_in_fragment",
+            "__filename",
+        }
         s_columns = ["b_factor", "a_factor", "z_factor", "date", "symbol"]
         all_names = sorted(c for c in s_columns if c not in meta)
         assert all_names == ["a_factor", "b_factor", "z_factor"]

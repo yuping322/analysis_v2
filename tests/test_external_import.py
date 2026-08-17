@@ -37,7 +37,12 @@ class TestSchema:
                     "type": "expression",
                     "expression": "ts_mean(close, 20) / ts_std(close, 20)",
                     "description": "Test momentum",
-                    "meta": {"rank_ic": 0.035, "source": "mcts", "stock_pool": "csi500", "horizon": 20},
+                    "meta": {
+                        "rank_ic": 0.035,
+                        "source": "mcts",
+                        "stock_pool": "csi500",
+                        "horizon": 20,
+                    },
                 }
             ],
         }
@@ -117,27 +122,50 @@ class TestImporter:
     def test_detect_cross_sectional_ops(self):
         assert "rank" in _detect_cross_sectional_ops("rank(ts_mean(close, 20))")
         assert "zscore" in _detect_cross_sectional_ops("zscore(close)")
-        assert "indneutralize" in _detect_cross_sectional_ops("indneutralize(close, industry)")
+        assert "indneutralize" in _detect_cross_sectional_ops(
+            "indneutralize(close, industry)"
+        )
         assert _detect_cross_sectional_ops("ts_mean(close, 20)") == []
 
     def test_infer_category(self):
-        assert _infer_category_from_expression("ts_corr(close, volume, 20)") == "cross_sectional"
-        assert _infer_category_from_expression("ts_mean(close, 20) / ts_std(close, 20)") == "volatility"
+        assert (
+            _infer_category_from_expression("ts_corr(close, volume, 20)")
+            == "cross_sectional"
+        )
+        assert (
+            _infer_category_from_expression("ts_mean(close, 20) / ts_std(close, 20)")
+            == "volatility"
+        )
         assert _infer_category_from_expression("ts_delta(close, 5)") == "momentum"
         assert _infer_category_from_expression("rsi(close, 14)") == "technical"
         assert _infer_category_from_expression("close * 2") == "expression"
 
     def test_generate_name(self):
         from analysis_v2.factors.external.schema import ExternalFactorSpec
+
         existing = {"foo", "bar"}
-        assert _generate_name(ExternalFactorSpec(name="baz", type_="expression"), existing) == "baz"
-        assert _generate_name(ExternalFactorSpec(name="foo", type_="expression"), existing) == "foo_001"
+        assert (
+            _generate_name(ExternalFactorSpec(name="baz", type_="expression"), existing)
+            == "baz"
+        )
+        assert (
+            _generate_name(ExternalFactorSpec(name="foo", type_="expression"), existing)
+            == "foo_001"
+        )
 
     def test_dry_run(self):
         doc = {
             "factors": [
-                {"name": "dry1", "type": "expression", "expression": "ts_mean(close, 5)"},
-                {"name": "dry2", "type": "expression", "expression": "ts_std(close, 10)"},
+                {
+                    "name": "dry1",
+                    "type": "expression",
+                    "expression": "ts_mean(close, 5)",
+                },
+                {
+                    "name": "dry2",
+                    "type": "expression",
+                    "expression": "ts_std(close, 10)",
+                },
             ]
         }
         report = register_external_factors(doc, dry_run=True)
@@ -149,8 +177,18 @@ class TestImporter:
     def test_min_rank_ic_filter(self):
         doc = {
             "factors": [
-                {"name": "a", "type": "expression", "expression": "c1", "meta": {"rank_ic": 0.01}},
-                {"name": "b", "type": "expression", "expression": "c2", "meta": {"rank_ic": 0.03}},
+                {
+                    "name": "a",
+                    "type": "expression",
+                    "expression": "c1",
+                    "meta": {"rank_ic": 0.01},
+                },
+                {
+                    "name": "b",
+                    "type": "expression",
+                    "expression": "c2",
+                    "meta": {"rank_ic": 0.03},
+                },
             ]
         }
         report = register_external_factors(doc, min_rank_ic=0.02, dry_run=True)
@@ -171,11 +209,13 @@ class TestStoredValueFactor:
         assert "600000.SH" in factor._values.columns
 
     def test_from_parquet(self):
-        df = pd.DataFrame({
-            "date": ["2024-01-02", "2024-01-02", "2024-01-03", "2024-01-03"],
-            "symbol": ["A", "B", "A", "B"],
-            "value": [0.1, 0.2, 0.3, 0.4],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-02", "2024-01-02", "2024-01-03", "2024-01-03"],
+                "symbol": ["A", "B", "A", "B"],
+                "value": [0.1, 0.2, 0.3, 0.4],
+            }
+        )
         with tempfile.NamedTemporaryFile(suffix=".parquet", delete=False) as f:
             df.to_parquet(f.name)
             factor = StoredValueFactor("test_pq", parquet_path=f.name)
@@ -196,7 +236,10 @@ class TestStoredValueFactor:
         assert isinstance(s, pd.Series) and s.empty
 
     def test_compute_batch(self):
-        values = {"2024-01-02": {"A": 1.0, "B": 2.0}, "2024-01-03": {"A": 3.0, "B": 4.0}}
+        values = {
+            "2024-01-02": {"A": 1.0, "B": 2.0},
+            "2024-01-03": {"A": 3.0, "B": 4.0},
+        }
         factor = StoredValueFactor("x", values=values)
         df = factor.compute_batch(["A", "B"])
         assert list(df.columns) == ["A", "B"]
@@ -205,7 +248,9 @@ class TestStoredValueFactor:
 
 class TestPanelExpressionFactor:
     def test_is_factor_base_subclass(self):
-        assert issubclass(PanelExpressionFactor.__mro__[0], object)  # it's a valid class
+        assert issubclass(
+            PanelExpressionFactor.__mro__[0], object
+        )  # it's a valid class
 
     def test_init(self):
         f = PanelExpressionFactor(
@@ -267,7 +312,11 @@ class TestIntegration:
     def test_register_via_json_file(self):
         doc = {
             "factors": [
-                {"name": "file_test", "type": "expression", "expression": "ts_mean(close, 10)"},
+                {
+                    "name": "file_test",
+                    "type": "expression",
+                    "expression": "ts_mean(close, 10)",
+                },
             ]
         }
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:

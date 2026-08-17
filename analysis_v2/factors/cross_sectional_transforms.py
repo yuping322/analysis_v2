@@ -78,10 +78,10 @@ def _col(df: pd.DataFrame | None, candidates: list[str]):
 
 
 def transform_rank_1m(
-    date: str,  # noqa: ARG001
+    date: str,
     symbols: list[str],
     df_columns: dict[str, np.ndarray],
-    data_source=None,  # noqa: ARG001
+    data_source=None,
 ) -> dict[str, pd.Series]:
     """对 rank_1m 原始值（20日收益率）做全截面百分位排名。"""
     vals = df_columns.get("rank_1m")
@@ -93,10 +93,10 @@ def transform_rank_1m(
 
 
 def transform_relative_strength(
-    date: str,  # noqa: ARG001
+    date: str,
     symbols: list[str],
     df_columns: dict[str, np.ndarray],
-    data_source=None,  # noqa: ARG001
+    data_source=None,
 ) -> dict[str, pd.Series]:
     """对 relative_strength 原始值（momentum）做全截面 z-score。"""
     vals = df_columns.get("relative_strength")
@@ -108,7 +108,7 @@ def transform_relative_strength(
 
 
 def transform_value_residual(
-    date: str,  # noqa: ARG001
+    date: str,
     symbols: list[str],
     df_columns: dict[str, np.ndarray],
     data_source=None,
@@ -139,7 +139,7 @@ def transform_value_residual(
                     total_liab_arr[i] = float(tl.iloc[-1])
                 if np_ is not None and len(np_) > 0:
                     net_profit_arr[i] = float(np_.iloc[-1])
-            except Exception:  # noqa: S112, PERF203
+            except Exception:
                 continue
 
     # 过滤无效值
@@ -237,7 +237,7 @@ def _run_ff_regression(
     mode: str = "ivol",
 ) -> dict[str, float]:
     """逐股 OLS 回归，返回 ivol 或 ivr。"""
-    import statsmodels.api as sm  # noqa: PLC0415
+    import statsmodels.api as sm
 
     results: dict[str, float] = {}
     for i, sym in enumerate(list(stock_rets.keys())):
@@ -268,7 +268,7 @@ def _run_ff_regression(
 def transform_ff3(
     date: str,
     symbols: list[str],
-    df_columns,  # noqa: ARG001
+    df_columns,
     data_source=None,
 ) -> dict[str, pd.Series]:
     """FF3 因子回归：同时产出 gs_ivol_60 和 gs_ivr_60。"""

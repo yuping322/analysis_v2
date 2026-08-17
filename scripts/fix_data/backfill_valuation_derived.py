@@ -4,6 +4,7 @@
 2. 替换原 partition 目录
 3. 跑 ~3分钟（1200万行×3表的瓶颈）
 """
+
 import shutil
 import time
 from pathlib import Path
@@ -19,7 +20,10 @@ MARKET_ABS = str(Path(MARKET).resolve())
 con.execute(f"SET file_search_path = '{MARKET}'")
 ABSPATH = str(Path().resolve()) + "/"
 
-def elapsed(t0): return f"{time.time()-t0:.1f}s"
+
+def elapsed(t0):
+    return f"{time.time() - t0:.1f}s"
+
 
 def _staging(name):
     """Clean staging dir."""
@@ -86,7 +90,9 @@ def main():
                count(CASE WHEN turnover_ratio IS NULL THEN 1 END)
         FROM read_parquet('{vpath}/**/*.parquet', hive_partitioning=true)
     """).fetchone()
-    print(f"    {n:,} rows, nulls: total_shares={ts_null:,}, circ_shares={cs_null:,}, turnover_ratio={tr_null:,}")
+    print(
+        f"    {n:,} rows, nulls: total_shares={ts_null:,}, circ_shares={cs_null:,}, turnover_ratio={tr_null:,}"
+    )
 
     # ════════════════════════════════════════════════════════
     # STAGE 2: stock_daily.turnover_rate (using new stock_valuation.total_shares)
@@ -128,8 +134,10 @@ def main():
     print("\n[3/3] Swapping staging → production...")
     backup_v = Path(f"{MARKET}/stock_valuation_bak")
     backup_d = Path(f"{MARKET}/stock_daily_bak")
-    if backup_v.exists(): shutil.rmtree(backup_v)
-    if backup_d.exists(): shutil.rmtree(backup_d)
+    if backup_v.exists():
+        shutil.rmtree(backup_v)
+    if backup_d.exists():
+        shutil.rmtree(backup_d)
 
     Path(f"{MARKET}/stock_valuation").rename(backup_v)
     Path(f"{MARKET}/stock_daily").rename(backup_d)

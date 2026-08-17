@@ -21,6 +21,7 @@ Tests guard against:
   - Duplicate symbol columns reappearing
   - Wrong physical date type
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -51,7 +52,7 @@ def test_all_partitions_use_uniform_schema(adj_factor_partitions):
             continue
         try:
             schema = pq.ParquetFile(fp).schema_arrow
-        except Exception:  # noqa: S112
+        except Exception:
             continue
         names = [f.name for f in schema]
         types = {f.name: str(f.type) for f in schema}

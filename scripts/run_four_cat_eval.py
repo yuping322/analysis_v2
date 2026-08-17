@@ -28,7 +28,10 @@ FACTORS_CACHE = Path("data_cache/factors")
 # 数据加载（qfq-only + 120天窗口）
 # ════════════════════════════════════════════════════════════════
 
-def load_clean_panel(start_date: str = "2025-12-01", end_date: str = "2026-06-26") -> tuple:
+
+def load_clean_panel(
+    start_date: str = "2025-12-01", end_date: str = "2026-06-26"
+) -> tuple:
     """加载干净的日线面板（qfq-only 去重）"""
     dates = sorted(
         d.split("=")[1]
@@ -59,21 +62,27 @@ def load_clean_panel(start_date: str = "2025-12-01", end_date: str = "2026-06-26
     full["symbol"] = full["symbol"].str.upper().str.strip()
 
     c = (
-        full.pivot_table(index="date", columns="symbol", values="close", aggfunc="first")
+        full.pivot_table(
+            index="date", columns="symbol", values="close", aggfunc="first"
+        )
         .sort_index()
         .astype(float)
     )
     c = c.dropna(axis=1, thresh=int(len(c) * 0.5))
 
     v = (
-        full.pivot_table(index="date", columns="symbol", values="volume", aggfunc="first")
+        full.pivot_table(
+            index="date", columns="symbol", values="volume", aggfunc="first"
+        )
         .sort_index()
         .astype(float)
     )
     v = v[c.columns.intersection(v.columns)]
 
     a = (
-        full.pivot_table(index="date", columns="symbol", values="amount", aggfunc="first")
+        full.pivot_table(
+            index="date", columns="symbol", values="amount", aggfunc="first"
+        )
         .sort_index()
         .astype(float)
         if "amount" in full.columns
@@ -96,7 +105,9 @@ def load_valuation_latest(end_date: str = "2026-06-26") -> pd.DataFrame:
     latest = None
     for d in reversed(val_dates[-30:]):
         try:
-            files = [f for f in os.listdir(val_dir / f"date={d}") if f.endswith(".parquet")]
+            files = [
+                f for f in os.listdir(val_dir / f"date={d}") if f.endswith(".parquet")
+            ]
             if not files:
                 continue
             df = pd.read_parquet(val_dir / f"date={d}" / files[0])
@@ -114,27 +125,34 @@ def load_valuation_latest(end_date: str = "2026-06-26") -> pd.DataFrame:
     return df
 
 
-def load_dividend_panel(cache_dir: str, close: pd.DataFrame,
-                        start_date: str, end_date: str) -> pd.DataFrame | None:
+def load_dividend_panel(
+    cache_dir: str, close: pd.DataFrame, start_date: str, end_date: str
+) -> pd.DataFrame | None:
     """从 meta/dividend 事件流重建分红 TTM 面板"""
     from analysis_v2.factors.portfolio_dividend import build_dividend_ttm_panel
+
     try:
-        panel = build_dividend_ttm_panel(
-            cache_dir=cache_dir, close=close,
-            start_date=start_date, end_date=end_date,
+        return build_dividend_ttm_panel(
+            cache_dir=cache_dir,
+            close=close,
+            start_date=start_date,
+            end_date=end_date,
         )
-        return panel
     except Exception as e:
         print(f"  ⚠️ 分红 TTM 重建失败: {e}")
         return None
 
 
-def load_event_panel_cached(subdir: str, cols: list, start_date: str, end_date: str) -> pd.DataFrame | None:
+def load_event_panel_cached(
+    subdir: str, cols: list, start_date: str, end_date: str
+) -> pd.DataFrame | None:
     """加载事件类数据 (大宗/龙虎榜/涨停池)"""
     base = CACHE / subdir
     if not base.exists():
         return None
-    dirs = sorted(d for d in base.glob("date=*") if start_date <= d.name.split("=")[1] <= end_date)
+    dirs = sorted(
+        d for d in base.glob("date=*") if start_date <= d.name.split("=")[1] <= end_date
+    )
     if not dirs:
         return None
     dfs = []
@@ -160,6 +178,7 @@ def load_event_panel_cached(subdir: str, cols: list, start_date: str, end_date: 
 # 因子计算（每类一组）
 # ════════════════════════════════════════════════════════════════
 
+
 def calc_defense_factors(c, v, a, rets, val_df) -> dict:
     """1. 防御底仓 — 好公司 + 便宜 + 稳定 + 分红"""
     log_ret = np.log(c / c.shift(1))
@@ -171,13 +190,14 @@ def calc_defense_factors(c, v, a, rets, val_df) -> dict:
         log_ret.rolling(60, min_periods=20).mean() / vol_60.replace(0, np.nan)
     ).iloc[-1]
     factors["quality_profitability"] = (
-        rets.rolling(20, min_periods=15).apply(
-            lambda x: (x > 0).mean() if len(x) >= 15 else np.nan, raw=True
-        ).iloc[-1] - 0.5
+        rets.rolling(20, min_periods=15)
+        .apply(lambda x: (x > 0).mean() if len(x) >= 15 else np.nan, raw=True)
+        .iloc[-1]
+        - 0.5
     )
-    factors["quality_price_stability"] = (
-        -(vol_60 / c.rolling(60).mean().replace(0, np.nan)).iloc[-1]
-    )
+    factors["quality_price_stability"] = -(
+        vol_60 / c.rolling(60).mean().replace(0, np.nan)
+    ).iloc[-1]
 
     # --- Value ---
     for col, name, invert in [
@@ -197,19 +217,32 @@ def calc_defense_factors(c, v, a, rets, val_df) -> dict:
         if len(rets) >= w:
             factors[f"volatility_{w}"] = rets.rolling(w, min_periods=20).std().iloc[-1]
             vol = rets.rolling(w, min_periods=20).std()
-            sharpe = (rets.rolling(w, min_periods=20).mean() /
-                      vol.replace(0, np.nan))
+            sharpe = rets.rolling(w, min_periods=20).mean() / vol.replace(0, np.nan)
             factors[f"sharpe_{w}"] = sharpe.iloc[-1]
 
     if len(rets) >= 60:
-        factors["downside_risk_60"] = rets.rolling(60, min_periods=20).apply(
-            lambda x: float(x[x < 0].std()) if (x < 0).sum() > 5 else np.nan, raw=True
-        ).iloc[-1]
+        factors["downside_risk_60"] = (
+            rets.rolling(60, min_periods=20)
+            .apply(
+                lambda x: float(x[x < 0].std()) if (x < 0).sum() > 5 else np.nan,
+                raw=True,
+            )
+            .iloc[-1]
+        )
 
     if len(rets) >= 20:
-        factors["var_95_20"] = rets.rolling(20, min_periods=10).apply(
-            lambda x: float(np.percentile(x[~np.isnan(x)], 5)) if (~np.isnan(x)).sum() >= 10 else np.nan, raw=True
-        ).iloc[-1]
+        factors["var_95_20"] = (
+            rets.rolling(20, min_periods=10)
+            .apply(
+                lambda x: (
+                    float(np.percentile(x[~np.isnan(x)], 5))
+                    if (~np.isnan(x)).sum() >= 10
+                    else np.nan
+                ),
+                raw=True,
+            )
+            .iloc[-1]
+        )
 
     # --- Beta vs market ---
     mkt_ret = rets.mean(axis=1)
@@ -239,7 +272,9 @@ def calc_alpha_factors(c, v, a, rets) -> dict:
     # --- Price Momentum ---
     factors["price_1w"] = c.pct_change(5).iloc[-1]
     factors["price_1m"] = c.pct_change(20).iloc[-1]
-    factors["price_3m"] = c.pct_change(60).iloc[-1] if len(c) >= 60 else c.pct_change(40).iloc[-1]
+    factors["price_3m"] = (
+        c.pct_change(60).iloc[-1] if len(c) >= 60 else c.pct_change(40).iloc[-1]
+    )
     factors["rank_1m"] = factors["price_1m"].rank(pct=True)
 
     # MACD
@@ -268,7 +303,9 @@ def calc_alpha_factors(c, v, a, rets) -> dict:
     for w in [20, 60]:
         illiq = (rets.abs() / a.replace(0, np.nan)).rolling(w, min_periods=10).mean()
         factors[f"amihud_illiq_{w}"] = (-illiq).iloc[-1]
-        factors[f"dollar_volume_{w}"] = np.log(a.rolling(w, min_periods=10).mean().iloc[-1])
+        factors[f"dollar_volume_{w}"] = np.log(
+            a.rolling(w, min_periods=10).mean().iloc[-1]
+        )
 
     impact = (rets.abs() / v).replace([np.inf, -np.inf], np.nan)
     factors["price_impact_20"] = (-impact.rolling(20, min_periods=10).mean()).iloc[-1]
@@ -283,7 +320,9 @@ def calc_alpha_factors(c, v, a, rets) -> dict:
 
     # --- Analyst Signal Proxy (estimate revision from price momentum × volatility) ---
     # 缺乏分析师数据，用动量反转代理
-    factors["momentum_reversal_5"] = (-factors["price_1w"] * (1 / vol_60.iloc[-1].replace(0, np.nan)))
+    factors["momentum_reversal_5"] = -factors["price_1w"] * (
+        1 / vol_60.iloc[-1].replace(0, np.nan)
+    )
 
     return factors
 
@@ -299,7 +338,7 @@ def calc_smb_factors(c, v, a, val_df) -> dict:
 
     factors["size"] = np.log(mc) if mc is not None else np.log(c.mean())
     size_mean = factors["size"].mean()
-    factors["size_non_linear"] = -(factors["size"] - size_mean) ** 2
+    factors["size_non_linear"] = -((factors["size"] - size_mean) ** 2)
     factors["size_cube"] = factors["size"] ** 3
 
     # SMB vs market
@@ -318,7 +357,9 @@ def calc_theme_factors(c, v, a, rets, end_date: str) -> dict:
     vr_up = (v[rets > 0]).sum(axis=1)
     vr_down = (v[rets < 0]).sum(axis=1)
     vr_ratio = vr_up / vr_down.replace(0, np.nan) * 100
-    factors["vr"] = float(vr_ratio.iloc[-1]) if hasattr(vr_ratio, "iloc") else float(vr_ratio)
+    factors["vr"] = (
+        float(vr_ratio.iloc[-1]) if hasattr(vr_ratio, "iloc") else float(vr_ratio)
+    )
 
     psy = (rets > 0).rolling(12, min_periods=6).sum() / 12 * 100
     factors["psy_12"] = psy.iloc[-1] if hasattr(psy, "iloc") else pd.Series(psy)
@@ -328,16 +369,31 @@ def calc_theme_factors(c, v, a, rets, end_date: str) -> dict:
     dn_amt = (a[rets < 0]).sum(axis=1)
     factors["ar"] = (up_amt / (up_amt + dn_amt).replace(0, np.nan) * 100).iloc[-1]
     factors["br"] = (
-        a.rolling(12).apply(
-            lambda x: (np.nanmax(x) / np.nanmin(x) * 100) if (~np.isnan(x)).sum() >= 5 else np.nan, raw=True
-        ).iloc[-1]
+        a.rolling(12)
+        .apply(
+            lambda x: (
+                (np.nanmax(x) / np.nanmin(x) * 100)
+                if (~np.isnan(x)).sum() >= 5
+                else np.nan
+            ),
+            raw=True,
+        )
+        .iloc[-1]
     )
 
     # --- Volume / Amount Signals ---
-    factors["volume_ratio_5d_20d"] = v.tail(5).mean() / v.tail(20).mean().replace(0, np.nan)
-    factors["amount_ratio_5d_20d"] = a.tail(5).mean() / a.tail(20).mean().replace(0, np.nan)
-    factors["sentiment_vol_abnormality"] = np.log(v.iloc[-1] / v.tail(20).mean().replace(0, np.nan))
-    factors["sentiment_amount_abnormality"] = np.log(a.iloc[-1] / a.tail(20).mean().replace(0, np.nan))
+    factors["volume_ratio_5d_20d"] = v.tail(5).mean() / v.tail(20).mean().replace(
+        0, np.nan
+    )
+    factors["amount_ratio_5d_20d"] = a.tail(5).mean() / a.tail(20).mean().replace(
+        0, np.nan
+    )
+    factors["sentiment_vol_abnormality"] = np.log(
+        v.iloc[-1] / v.tail(20).mean().replace(0, np.nan)
+    )
+    factors["sentiment_amount_abnormality"] = np.log(
+        a.iloc[-1] / a.tail(20).mean().replace(0, np.nan)
+    )
 
     # --- OBV slope ---
     close_chg = c.diff()
@@ -346,14 +402,19 @@ def calc_theme_factors(c, v, a, rets, end_date: str) -> dict:
 
     # --- K-line ---
     body = (c.iloc[-1] - c.shift(1).iloc[-1]).abs()
-    high_low = (c.rolling(2).max().iloc[-1] - c.rolling(2).min().iloc[-1]).replace(0, np.nan)
-    factors["body_ratio"] = body / high_low
-    factors["upper_shadow_ratio"] = (c.rolling(2).max().iloc[-1] - c.iloc[-1]) / high_low
-    factors["lower_shadow_ratio"] = (c.iloc[-1] - c.rolling(2).min().iloc[-1]) / high_low
-    factors["close_location_value"] = (
-        (c.iloc[-1] - c.rolling(2).min().iloc[-1]) /
-        (c.rolling(2).max().iloc[-1] - c.rolling(2).min().iloc[-1]).replace(0, np.nan)
+    high_low = (c.rolling(2).max().iloc[-1] - c.rolling(2).min().iloc[-1]).replace(
+        0, np.nan
     )
+    factors["body_ratio"] = body / high_low
+    factors["upper_shadow_ratio"] = (
+        c.rolling(2).max().iloc[-1] - c.iloc[-1]
+    ) / high_low
+    factors["lower_shadow_ratio"] = (
+        c.iloc[-1] - c.rolling(2).min().iloc[-1]
+    ) / high_low
+    factors["close_location_value"] = (c.iloc[-1] - c.rolling(2).min().iloc[-1]) / (
+        c.rolling(2).max().iloc[-1] - c.rolling(2).min().iloc[-1]
+    ).replace(0, np.nan)
 
     # --- Streak ---
     for w in [3, 5]:
@@ -382,6 +443,7 @@ def calc_theme_factors(c, v, a, rets, end_date: str) -> dict:
 # 评估 + 截面分析
 # ════════════════════════════════════════════════════════════════
 
+
 def factor_describe(s: pd.Series, ret_5d: pd.Series, name: str = "") -> str:
     """截面描述 + 5d IC + Q1-Q5 spread"""
     if isinstance(s, (int, float, np.integer, np.floating)):
@@ -399,12 +461,19 @@ def factor_describe(s: pd.Series, ret_5d: pd.Series, name: str = "") -> str:
     except Exception:
         rho = np.nan
     try:
-        cats = pd.qcut(s.rank(method="first"), 5, labels=["Q1","Q2","Q3","Q4","Q5"], duplicates="drop")
+        cats = pd.qcut(
+            s.rank(method="first"),
+            5,
+            labels=["Q1", "Q2", "Q3", "Q4", "Q5"],
+            duplicates="drop",
+        )
         g = rr.groupby(cats).mean() * 100
         spread = g.iloc[-1] - g.iloc[0]
-        return (f"n={len(s)} | mean={s.mean():.4f} std={s.std():.4f} "
-                f"min={s.min():.4f} p50={s.median():.4f} max={s.max():.4f} | "
-                f"IC={rho:+.4f} | Q1={g.iloc[0]:+.2f}% Q5={g.iloc[-1]:+.2f}% spread={spread:+.2f}%")
+        return (
+            f"n={len(s)} | mean={s.mean():.4f} std={s.std():.4f} "
+            f"min={s.min():.4f} p50={s.median():.4f} max={s.max():.4f} | "
+            f"IC={rho:+.4f} | Q1={g.iloc[0]:+.2f}% Q5={g.iloc[-1]:+.2f}% spread={spread:+.2f}%"
+        )
     except Exception:
         return f"n={len(s)} | IC={rho:+.4f}"
 
@@ -427,8 +496,10 @@ def main():
 
     last_5 = c.index[-5:]
     ret_5d = c.loc[last_5[-1]] / c.loc[last_5[0]] - 1
-    print(f"\n  Market 5d return: mean={ret_5d.mean()*100:+.2f}% median={ret_5d.median()*100:+.2f}%")
-    print(f"  Up/Down: {(ret_5d>0).sum()}/{(ret_5d<0).sum()} stocks\n")
+    print(
+        f"\n  Market 5d return: mean={ret_5d.mean() * 100:+.2f}% median={ret_5d.median() * 100:+.2f}%"
+    )
+    print(f"  Up/Down: {(ret_5d > 0).sum()}/{(ret_5d < 0).sum()} stocks\n")
 
     # ── 打印四类 ──
     cats = [
@@ -451,6 +522,7 @@ def main():
     print("  维度间相关性 (代表因子)")
     print("=" * 70)
     from scipy.stats import spearmanr
+
     reps = {
         "Alpha.price_1m": f_alpha.get("price_1m"),
         "Defense.quality": f_defense.get("quality_profitability"),
@@ -494,8 +566,12 @@ def main():
         ss = ss[common]
         rr = ret_5d[common]
         try:
-            cats_ = pd.qcut(ss.rank(method="first"), 5,
-                           labels=["Q1","Q2","Q3","Q4","Q5"], duplicates="drop")
+            cats_ = pd.qcut(
+                ss.rank(method="first"),
+                5,
+                labels=["Q1", "Q2", "Q3", "Q4", "Q5"],
+                duplicates="drop",
+            )
             g = rr.groupby(cats_).mean() * 100
             spread = g.iloc[-1] - g.iloc[0]
             rho = ss.corr(rr, method="spearman")

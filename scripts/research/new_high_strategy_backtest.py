@@ -25,8 +25,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from analysis_v2.core.config import TEMP_DIR  # noqa: E402
-from scripts.research.new_high_pullback import (  # noqa: E402
+from analysis_v2.core.config import TEMP_DIR
+from scripts.research.new_high_pullback import (
     TREND_MA,
     UP_MA,
     build_panels,
@@ -131,7 +131,7 @@ def _new_high(close: pd.Series, horizon: int) -> pd.Series:
     return close > prior_max * 1.000001
 
 
-def _run_state_machine(  # noqa: C901
+def _run_state_machine(
     close: pd.Series, cfg: StrategyConfig, cost: float = 0.0005
 ) -> tuple[np.ndarray, np.ndarray, list]:
     """状态机。返回 (position, daily_gross_return, trades)。

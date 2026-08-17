@@ -108,6 +108,7 @@ def _skip_if_no_market_data() -> None:
 
 # ─────────────── 反模式断言 ──────────────
 
+
 def test_no_read_parquet_in_loader_modules() -> None:
     """确认 18 个 compute 模块源码不再 *调用* ``pd.read_parquet``/``pq.read_table``.
 
@@ -159,25 +160,36 @@ def test_no_read_parquet_in_loader_modules() -> None:
                     if (
                         isinstance(node.value.value, ast.Name)
                         and isinstance(node.value.attr, str)
-                        and (node.value.value.id, node.value.attr) in forbidden_module_attrs
-                        and node.attr in forbidden_module_attrs[(node.value.value.id, node.value.attr)]
+                        and (node.value.value.id, node.value.attr)
+                        in forbidden_module_attrs
+                        and node.attr
+                        in forbidden_module_attrs[
+                            (node.value.value.id, node.value.attr)
+                        ]
                     ):
-                        bad.append(f"{mod_name}: L{node.lineno} 调用 {node.value.value.id}.{node.value.attr}.{node.attr}(...)")
+                        bad.append(
+                            f"{mod_name}: L{node.lineno} 调用 {node.value.value.id}.{node.value.attr}.{node.attr}(...)"
+                        )
     assert not bad, "以下模块仍含直读 parquet 反模式:\n  " + "\n  ".join(bad)
 
 
 # ─────────────── _data_loader 类型契约 ──────────────
 
+
 def test_load_stock_daily_panel_columns() -> None:
     _skip_if_no_market_data()
-    df = load_stock_daily_panel(START_RECENT, END_RECENT, columns=["date", "symbol", "close"])
+    df = load_stock_daily_panel(
+        START_RECENT, END_RECENT, columns=["date", "symbol", "close"]
+    )
     assert {"date", "symbol", "close"}.issubset(df.columns)
     assert df["symbol"].str.upper().equals(df["symbol"]), "symbol 应规范化大写"
     assert pd.api.types.is_datetime64_any_dtype(df["date"])
 
 
 def test_load_index_daily_panel_uppercase_index_code() -> None:
-    df = load_index_daily_panel(START_RECENT, END_RECENT, index_codes=["000300.SH", "000852.SH"])
+    df = load_index_daily_panel(
+        START_RECENT, END_RECENT, index_codes=["000300.SH", "000852.SH"]
+    )
     if df.empty:
         pytest.skip("index_daily 在该窗口无 000300/000852 数据")
     assert "index_code" in df.columns
@@ -221,7 +233,9 @@ def test_load_macro_series_return_series_dtype() -> None:
         load_dragon_tiger_count,
     ):
         s = fn(START_LONG, END_LONG)
-        assert isinstance(s, pd.Series), f"{fn.__name__} 应返回 pd.Series, 实际 {type(s).__name__}"
+        assert isinstance(s, pd.Series), (
+            f"{fn.__name__} 应返回 pd.Series, 实际 {type(s).__name__}"
+        )
 
 
 def test_load_limit_pool_count_table_check() -> None:
@@ -243,7 +257,9 @@ def test_load_bond_yield_dataframe_or_series() -> None:
 
 
 def test_load_index_valuation_panel_pe() -> None:
-    df = load_index_valuation_panel(START_LONG, END_LONG, columns=["date", "index_code", "pe"])
+    df = load_index_valuation_panel(
+        START_LONG, END_LONG, columns=["date", "index_code", "pe"]
+    )
     if df.empty:
         pytest.skip("index_valuation 无数据")
     assert {"date", "index_code", "pe"}.issubset(df.columns)
@@ -255,6 +271,7 @@ def test_load_ah_premium_series_type() -> None:
 
 
 # ─────────────── compute_xxx happy path ──────────────
+
 
 def test_compute_ad_line() -> None:
     _skip_if_no_market_data()
@@ -396,6 +413,7 @@ def test_compute_etf_dispersion() -> None:
 
 # ─────────────── _registers 整合 ──────────────
 
+
 def test_registers_macro_factor_compute_macro_returns_series() -> None:
     """测试 _registers.py 中 Market 类的 _compute_macro 走 _data_loader 路径正常."""
     from analysis_v2.factors.etf_timing._registers import (
@@ -405,13 +423,18 @@ def test_registers_macro_factor_compute_macro_returns_series() -> None:
     )
 
     _skip_if_no_market_data()
-    for cls in (IndustryBreadthChgPctFactor, MarginBalanceChg5dFactor, NorthMoneySignalZFactor):
+    for cls in (
+        IndustryBreadthChgPctFactor,
+        MarginBalanceChg5dFactor,
+        NorthMoneySignalZFactor,
+    ):
         obj = cls()
         out = obj._compute_macro(end_date=END_RECENT, lookback_years=3)
         assert isinstance(out, pd.Series), f"{cls.__name__} 应返回 pd.Series"
 
 
 # ─────────────── 兼容签名 (cache_root 在但被废弃) ──────────────
+
 
 def test_cache_root_param_backcompat_doesnt_crash() -> None:
     """传 cache_root=None 应不报错 (废弃参数但仍接受)."""

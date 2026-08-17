@@ -9,8 +9,12 @@ from analysis_v2.evaluation.statistics import regime_conditional as rc_mod
 
 def _factor_returns(dates, symbols):
     np.random.seed(42)
-    factor = pd.DataFrame({s: np.random.randn(len(dates)).cumsum() for s in symbols}, index=dates)
-    returns = pd.DataFrame({s: np.random.randn(len(dates)) * 0.02 for s in symbols}, index=dates)
+    factor = pd.DataFrame(
+        {s: np.random.randn(len(dates)).cumsum() for s in symbols}, index=dates
+    )
+    returns = pd.DataFrame(
+        {s: np.random.randn(len(dates)) * 0.02 for s in symbols}, index=dates
+    )
     return factor, returns
 
 
@@ -25,7 +29,11 @@ def test_regime_conditional_ic_basic():
     assert isinstance(result.full_sample_ic, float)
     assert len(result.regime_ic) > 0
     assert len(result.regime_n_days) > 0
-    assert result.significance in ("significant", "not_significant", "insufficient_groups")
+    assert result.significance in (
+        "significant",
+        "not_significant",
+        "insufficient_groups",
+    )
 
 
 def test_regime_conditional_ic_too_few_dates():

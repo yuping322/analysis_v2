@@ -1,4 +1,5 @@
 """Rolling statistics primitives."""
+
 import pandas as pd
 
 from analysis_v2.core.component import component

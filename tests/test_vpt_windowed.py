@@ -17,11 +17,13 @@ def _make_panel(dates: int = 60, stocks: int = 10) -> tuple[pd.DataFrame, pd.Dat
     cols = [f"STOCK_{i:04d}" for i in range(stocks)]
     close = pd.DataFrame(
         np.cumprod(1 + np.random.randn(dates, stocks) * 0.02, axis=0),
-        index=idx, columns=cols,
+        index=idx,
+        columns=cols,
     )
     volume = pd.DataFrame(
         np.random.randint(1_000_000, 10_000_000, (dates, stocks)),
-        index=idx, columns=cols,
+        index=idx,
+        columns=cols,
     )
     return close, volume
 
@@ -75,7 +77,8 @@ class TestVPTCompute:
         close = pd.DataFrame(100.0, index=idx, columns=cols)
         volume = pd.DataFrame(
             np.random.randint(1_000_000, 10_000_000, (60, 3)),
-            index=idx, columns=cols,
+            index=idx,
+            columns=cols,
         )
         result = _compute_vpt_windowed(close, volume, 20)
         assert result.shape == (60, 3)
@@ -83,6 +86,8 @@ class TestVPTCompute:
         assert result.iloc[0, 0] == 0.5
         # Post-warmup: all values identical per row
         assert len(result.iloc[-1].unique()) == 1
+
+
 class TestVPTRegistry:
     def test_registered_in_factorregistry(self):
         """vpt_windowed_20 should be discoverable via FactorRegistry."""

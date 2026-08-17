@@ -64,7 +64,9 @@ def compute_volatility(
     Returns:
         Dict with volatility, atr, atr_ratio.
     """
-    df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date, count=window + 10)
+    df = DataSourceContext.get_data_source().get_stock_daily(
+        symbol, end_date=end_date, count=window + 10
+    )
 
     if df.empty or len(df) < window:
         return {"volatility": np.nan, "atr": np.nan, "atr_ratio": np.nan}
@@ -205,7 +207,9 @@ def compute_atr_stop_loss(
     Returns:
         Dict with stop_loss_price, current_price, atr.
     """
-    df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date, count=window + 10)
+    df = DataSourceContext.get_data_source().get_stock_daily(
+        symbol, end_date=end_date, count=window + 10
+    )
 
     if df.empty:
         return {"stop_loss_price": np.nan, "current_price": np.nan, "atr": np.nan}
@@ -217,4 +221,3 @@ def compute_atr_stop_loss(
         multiplier=multiplier,
         window=window,
     )
-

@@ -51,7 +51,9 @@ def compute_funnel(entries: list[StrategyLifecycleEntry]) -> FunnelReport:
         pct = cnt / total * 100 if total > 0 else 0.0
         cumulative_loss = 1.0 - cnt / total if total > 0 else 0.0
         breakdowns[s] = StageBreakdown(
-            stage=s, count=cnt, percentage=round(pct, 1),
+            stage=s,
+            count=cnt,
+            percentage=round(pct, 1),
             cumulative_loss_rate=round(cumulative_loss * 100, 1),
             entries=stage_map[s],
         )
@@ -61,7 +63,7 @@ def compute_funnel(entries: list[StrategyLifecycleEntry]) -> FunnelReport:
         frm = stages_ordered[i]
         to = stages_ordered[i + 1]
         from_count = len(stage_map[frm])
-        to_count = sum(len(stage_map[s]) for s in stages_ordered[i + 1:])
+        to_count = sum(len(stage_map[s]) for s in stages_ordered[i + 1 :])
         total_from = from_count + to_count
         if total_from == 0:
             conversion_rates[(frm, to)] = 0.0
@@ -114,7 +116,9 @@ def render_funnel_ascii(report: FunnelReport) -> str:
         bar = "█" * bar_len
         pct = f"{bd.percentage:.0f}%"
 
-        lines.append(f"  {stage_label(s):<8s} │{bar:<{_BAR_WIDTH}}│ {bd.count:>3d} 个 ({pct})")
+        lines.append(
+            f"  {stage_label(s):<8s} │{bar:<{_BAR_WIDTH}}│ {bd.count:>3d} 个 ({pct})"
+        )
 
         if i < len(stages_ordered) - 1:
             next_s = stages_ordered[i + 1]
@@ -134,7 +138,9 @@ def render_funnel_ascii(report: FunnelReport) -> str:
 
     bottleneck = find_bottleneck(report)
     if bottleneck.get("bottleneck"):
-        lines.append(f"断流点: {bottleneck['bottleneck']} (转化率 {bottleneck['rate']:.0f}%)")
+        lines.append(
+            f"断流点: {bottleneck['bottleneck']} (转化率 {bottleneck['rate']:.0f}%)"
+        )
 
     if report.bottleneck_analysis:
         lines.append("")
@@ -157,12 +163,16 @@ def _generate_recommendations(
 ) -> list[str]:
     recs = []
     verified = breakdowns.get(Stage.VERIFIED, StageBreakdown(Stage.VERIFIED, 0, 0, 0))
-    production = breakdowns.get(Stage.PRODUCTION, StageBreakdown(Stage.PRODUCTION, 0, 0, 0))
+    production = breakdowns.get(
+        Stage.PRODUCTION, StageBreakdown(Stage.PRODUCTION, 0, 0, 0)
+    )
 
     if verified.count > production.count and verified.count > 0:
         ratio = production.count / verified.count
         if ratio < 0.5:
-            recs.append(f"验证→生产转化率仅{ratio:.0%}, 建议建立AlphaZoo→Pipeline自动晋升机制")
+            recs.append(
+                f"验证→生产转化率仅{ratio:.0%}, 建议建立AlphaZoo→Pipeline自动晋升机制"
+            )
 
     if "no_pipeline" in bottleneck_analysis:
         count = len(bottleneck_analysis["no_pipeline"])

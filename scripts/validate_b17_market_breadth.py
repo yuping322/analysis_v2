@@ -38,7 +38,12 @@ TOP_K = 30
 HOLDING_DAYS = 20
 COMMISSION = 0.0003
 
-P6_FACTORS = ["prod_low_close_var", "prod_low_volume_var", "prod_low_turnover_20d", "prod_close_rank_std"]
+P6_FACTORS = [
+    "prod_low_close_var",
+    "prod_low_volume_var",
+    "prod_low_turnover_20d",
+    "prod_close_rank_std",
+]
 P6_WEIGHTS = [0.30, 0.25, 0.25, 0.20]
 
 BREADTH_Z_THRESHOLD = -1.0
@@ -77,19 +82,20 @@ def compute_market_breadth(ohlcv: dict[str, pd.DataFrame]) -> pd.DataFrame:
     # z-score over 60d runnning window
     roll_mean = adv_ratio.rolling(60, min_periods=20).mean()
     roll_std = adv_ratio.rolling(60, min_periods=20).std()
-    breadth_z = ((adv_ratio - roll_mean) / roll_std.replace(0, np.nan))
+    breadth_z = (adv_ratio - roll_mean) / roll_std.replace(0, np.nan)
 
     # -- Above MA20 --
     ma20 = close.rolling(20, min_periods=20).mean()
     above_ma20 = (close >= ma20).astype(float).mean(axis=1)
 
-    result = pd.DataFrame({
-        "adv_ratio": adv_ratio,
-        "adv_pct": adv_pct,
-        "breadth_z": breadth_z,
-        "above_ma20": above_ma20,
-    })
-    return result
+    return pd.DataFrame(
+        {
+            "adv_ratio": adv_ratio,
+            "adv_pct": adv_pct,
+            "breadth_z": breadth_z,
+            "above_ma20": above_ma20,
+        }
+    )
 
 
 def compute_p6_composite(cache: FactorCache) -> pd.DataFrame:
@@ -114,7 +120,7 @@ def compute_p6_composite(cache: FactorCache) -> pd.DataFrame:
 
     log(f"P6 common: {len(common_idx)} dates x {len(common_cols)} symbols")
     composite = pd.DataFrame(0.0, index=common_idx, columns=common_cols)
-    for w, p in zip(P6_WEIGHTS, panels):
+    for w, p in zip(P6_WEIGHTS, panels, strict=False):
         composite += w * p.reindex(index=common_idx, columns=common_cols).fillna(0.5)
     return composite
 
@@ -174,7 +180,7 @@ def backtest_score(
 
         # Compute holding period returns
         exit_idx = score.index.get_loc(exit_date)
-        hold_dates = score.index[i:exit_idx + 1]
+        hold_dates = score.index[i : exit_idx + 1]
 
         for j in range(len(hold_dates) - 1):
             dt = hold_dates[j + 1]
@@ -244,8 +250,10 @@ def main():
     breadth = compute_market_breadth(ohlcv)
     # show stats
     bz = breadth["breadth_z"].dropna()
-    log(f"  Breadth z-score: mean={bz.mean():.3f}, std={bz.std():.3f}, "
-        f"z<-1.0={float((bz < -1.0).sum() / len(bz)):.1%} of days")
+    log(
+        f"  Breadth z-score: mean={bz.mean():.3f}, std={bz.std():.3f}, "
+        f"z<-1.0={float((bz < -1.0).sum() / len(bz)):.1%} of days"
+    )
 
     # Also compute HS300 breadth (the original reference)
     hs300_symbols = [c for c in close.columns if c.startswith("000300")]
@@ -253,21 +261,30 @@ def main():
         hs300_close = close[hs300_symbols]
         hs300_ma20 = hs300_close.rolling(20, min_periods=20).mean()
         hs300_breadth = (hs300_close >= hs300_ma20).astype(float).mean(axis=1)
-        hs300_z = ((hs300_breadth - hs300_breadth.rolling(60).mean()) /
-                   hs300_breadth.rolling(60).std().replace(0, np.nan))
+        hs300_z = (
+            hs300_breadth - hs300_breadth.rolling(60).mean()
+        ) / hs300_breadth.rolling(60).std().replace(0, np.nan)
         overlap = breadth.index.intersection(hs300_breadth.index)
-        log(f"  HS300 breadth vs full-market AD ratio corr: "
-            f"{float(breadth.loc[overlap, 'adv_pct'].corr(hs300_breadth.loc[overlap])):.3f}")
+        log(
+            f"  HS300 breadth vs full-market AD ratio corr: "
+            f"{float(breadth.loc[overlap, 'adv_pct'].corr(hs300_breadth.loc[overlap])):.3f}"
+        )
 
     bt_base = backtest_score(
-        p6_score, returns, TOP_K, HOLDING_DAYS,
+        p6_score,
+        returns,
+        TOP_K,
+        HOLDING_DAYS,
         breadth_gate=None,
     )
     m_base = bt_base["metrics"]
 
     log("Running backtest WITH breadth z-score gating...")
     bt_z = backtest_score(
-        p6_score, returns, TOP_K, HOLDING_DAYS,
+        p6_score,
+        returns,
+        TOP_K,
+        HOLDING_DAYS,
         breadth_gate=breadth,
         breadth_gate_col="breadth_z",
         breadth_threshold=BREADTH_Z_THRESHOLD,
@@ -277,7 +294,10 @@ def main():
 
     log("Running backtest WITH above_ma20 breadth < 0.35 gating...")
     bt_ma = backtest_score(
-        p6_score, returns, TOP_K, HOLDING_DAYS,
+        p6_score,
+        returns,
+        TOP_K,
+        HOLDING_DAYS,
         breadth_gate=breadth,
         breadth_gate_col="above_ma20",
         breadth_threshold=0.35,
@@ -287,11 +307,16 @@ def main():
 
     # Also try: both z-score AND above_ma20
     log("Running backtest WITH combined gating (z<-1.0 OR ma20<0.35)...")
+
     def combined_gate(bv):
         # bv is unused, we need both signals — approximate with pre-computed
         return 1.0
+
     bt_combined = backtest_score(
-        p6_score, returns, TOP_K, HOLDING_DAYS,
+        p6_score,
+        returns,
+        TOP_K,
+        HOLDING_DAYS,
         breadth_gate=breadth,
         breadth_gate_col="breadth_z",
         breadth_threshold=lambda _: 1.0 - BREADTH_EXPOSURE_REDUCTION,
@@ -302,10 +327,15 @@ def main():
     # Re-do combined properly: pre-compute the gating signal
     # gate_combined: 0.6 when EITHER condition triggers, 1.0 when both clear
     gate_combined = pd.Series(1.0, index=breadth.index)
-    gate_combined[(breadth["breadth_z"] < BREADTH_Z_THRESHOLD) | (breadth["above_ma20"] < 0.35)] = 0.6
+    gate_combined[
+        (breadth["breadth_z"] < BREADTH_Z_THRESHOLD) | (breadth["above_ma20"] < 0.35)
+    ] = 0.6
     breadth["gate_combined"] = gate_combined
     bt_combined2 = backtest_score(
-        p6_score, returns, TOP_K, HOLDING_DAYS,
+        p6_score,
+        returns,
+        TOP_K,
+        HOLDING_DAYS,
         breadth_gate=breadth,
         breadth_gate_col="gate_combined",
         breadth_threshold=0.9,
@@ -316,7 +346,10 @@ def main():
     # Also test the V5 production approach: advance/decline < 50% ratio
     log("Running backtest WITH adv_pct < 45% gating...")
     bt_adv = backtest_score(
-        p6_score, returns, TOP_K, HOLDING_DAYS,
+        p6_score,
+        returns,
+        TOP_K,
+        HOLDING_DAYS,
         breadth_gate=breadth,
         breadth_gate_col="adv_pct",
         breadth_threshold=0.45,
@@ -330,7 +363,10 @@ def main():
     hs300_syms = [c for c in close.columns if "000300" in c]
     hs300_breadth = breadth["above_ma20"]  # full market above_ma20
     bt_v5 = backtest_score(
-        p6_score, returns, TOP_K, HOLDING_DAYS,
+        p6_score,
+        returns,
+        TOP_K,
+        HOLDING_DAYS,
         breadth_gate=breadth,
         breadth_gate_col="above_ma20",
         breadth_threshold=0.35,
@@ -344,7 +380,7 @@ def main():
         dates = sorted(daily_ret.index)
         bet_rets = []
         for i in range(0, len(dates), holding_days):
-            chunk = daily_ret.iloc[i:i + holding_days][1:]  # skip entry date
+            chunk = daily_ret.iloc[i : i + holding_days][1:]  # skip entry date
             if len(chunk) > 0:
                 bet_rets.append(float(chunk.sum()))
         if not bet_rets:
@@ -371,19 +407,25 @@ def main():
         ("V5: ma20<0.35→60%", m_v5, bt_v5),
     ]
 
-    log(f"\n{'Config':<24} {'AnnRet':>8} {'AnnVol':>8} {'Sharpe':>7} {'MaxDD':>8} {'Calmar':>7} {'WinRate':>8} {'Pos/Tot':>12}")
+    log(
+        f"\n{'Config':<24} {'AnnRet':>8} {'AnnVol':>8} {'Sharpe':>7} {'MaxDD':>8} {'Calmar':>7} {'WinRate':>8} {'Pos/Tot':>12}"
+    )
     log("-" * 90)
     for label, m, _ in configs:
-        log(f"{label:<24} {m['annualized_return']:>8.2%} {m['annualized_volatility']:>8.2%} "
+        log(
+            f"{label:<24} {m['annualized_return']:>8.2%} {m['annualized_volatility']:>8.2%} "
             f"{m['sharpe_ratio']:>7.3f} {m['max_drawdown']:>8.2%} {m['calmar_ratio']:>7.2f} "
-            f"{m['win_rate']:>8.1%} {m['positive_days']:>4d}/{m['trading_days']:<4d}")
+            f"{m['win_rate']:>8.1%} {m['positive_days']:>4d}/{m['trading_days']:<4d}"
+        )
 
     # Bet-level win rate per holding period
     log(f"\n{'Config':<24} {'BetWinRate(correct)':>20} {'Explanation':<30}")
     log("-" * 75)
     for label, _, bt in configs:
         bwr = compute_bet_win_rate(bt["daily_returns"], HOLDING_DAYS)
-        log(f"{label:<24} {bwr:>19.1%}  {'Holding period win rate' if label != 'None (baseline)' else 'Baseline period win rate'}")
+        log(
+            f"{label:<24} {bwr:>19.1%}  {'Holding period win rate' if label != 'None (baseline)' else 'Baseline period win rate'}"
+        )
 
     best_label, best_m = max(configs, key=lambda x: x[1]["win_rate"])[:2]
     delta_win = best_m["win_rate"] - m_base["win_rate"]
@@ -394,38 +436,52 @@ def main():
     delta_mdd = best_m["max_drawdown"] - m_base["max_drawdown"]
 
     log(f"\nBest config: {best_label}")
-    log(f"  Win rate: {m_base['win_rate']:.1%} → {best_m['win_rate']:.1%} "
-        f"({'Δ+' if delta_win > 0 else ''}{delta_win:.1%})")
-    log(f"  Sharpe:   {m_base['sharpe_ratio']:.3f} → {best_m['sharpe_ratio']:.3f} "
-        f"({'Δ+' if delta_sharpe > 0 else ''}{delta_sharpe:+.3f})")
-    log(f"  MaxDD:    {m_base['max_drawdown']:.2%} → {best_m['max_drawdown']:.2%} "
-        f"({'Δ+' if delta_mdd > 0 else ''}{delta_mdd:+.2%})")
+    log(
+        f"  Win rate: {m_base['win_rate']:.1%} → {best_m['win_rate']:.1%} "
+        f"({'Δ+' if delta_win > 0 else ''}{delta_win:.1%})"
+    )
+    log(
+        f"  Sharpe:   {m_base['sharpe_ratio']:.3f} → {best_m['sharpe_ratio']:.3f} "
+        f"({'Δ+' if delta_sharpe > 0 else ''}{delta_sharpe:+.3f})"
+    )
+    log(
+        f"  MaxDD:    {m_base['max_drawdown']:.2%} → {best_m['max_drawdown']:.2%} "
+        f"({'Δ+' if delta_mdd > 0 else ''}{delta_mdd:+.2%})"
+    )
 
     if best_m["win_rate"] >= 0.65:
         log(f"  ✅ TARGET ACHIEVED by {best_label}")
     elif best_m["win_rate"] >= 0.60:
         log(f"  ⚠ PARTIAL — {best_label} reaches ~{best_m['win_rate']:.0%}")
     else:
-        log(f"  ❌ NO config reaches target (best: {best_label} @ {best_m['win_rate']:.1%})")
+        log(
+            f"  ❌ NO config reaches target (best: {best_label} @ {best_m['win_rate']:.1%})"
+        )
 
     # Answer
     if best_m["win_rate"] >= 0.65:
-        answer = (f"YES — {best_label} achieves {best_m['win_rate']:.1%} daily win rate, "
-                  f"meeting the 65-70% target")
+        answer = (
+            f"YES — {best_label} achieves {best_m['win_rate']:.1%} daily win rate, "
+            f"meeting the 65-70% target"
+        )
     elif bet_base >= 0.65:
-        answer = (f"NO (daily) but YES (holding-period): baseline holding-period win rate is "
-                  f"{bet_base:.1%}. Breadth gating does NOT improve beyond baseline; the P6 "
-                  f"composite itself already achieves ~58% holding-period win rate. "
-                  f"V5's 91.78% positive rate refers to 73 distinct backtest configurations "
-                  f"(hyperparameter sweeps) being net-positive, not win rate. "
-                  f"Breadth gating mainly reduces MaxDD (-46% → -35~-40%) and marginally improves Sharpe.")
+        answer = (
+            f"NO (daily) but YES (holding-period): baseline holding-period win rate is "
+            f"{bet_base:.1%}. Breadth gating does NOT improve beyond baseline; the P6 "
+            f"composite itself already achieves ~58% holding-period win rate. "
+            f"V5's 91.78% positive rate refers to 73 distinct backtest configurations "
+            f"(hyperparameter sweeps) being net-positive, not win rate. "
+            f"Breadth gating mainly reduces MaxDD (-46% → -35~-40%) and marginally improves Sharpe."
+        )
     else:
-        answer = (f"NO — best config ({best_label}) only achieves {best_m['win_rate']:.1%} daily win rate. "
-                  f"Breadth filtering does not lift win rate to 65-70% on P6 composite alone. "
-                  f"Bet-level holding-period win rate is {bet_base:.1%} (baseline). "
-                  f"V5's 91.78% positive refers to 73 backtest parameter sweeps being net-positive. "
-                  f"Breadth gate primarily reduces MaxDD ({m_base['max_drawdown']:.1%} → "
-                  f"{best_m['max_drawdown']:.1%}) and may improve Sharpe in specific parameter regimes.")
+        answer = (
+            f"NO — best config ({best_label}) only achieves {best_m['win_rate']:.1%} daily win rate. "
+            f"Breadth filtering does not lift win rate to 65-70% on P6 composite alone. "
+            f"Bet-level holding-period win rate is {bet_base:.1%} (baseline). "
+            f"V5's 91.78% positive refers to 73 backtest parameter sweeps being net-positive. "
+            f"Breadth gate primarily reduces MaxDD ({m_base['max_drawdown']:.1%} → "
+            f"{best_m['max_drawdown']:.1%}) and may improve Sharpe in specific parameter regimes."
+        )
 
     log(f"\nAnswer: {answer}")
 
@@ -446,9 +502,17 @@ def main():
             "breadth_threshold": BREADTH_Z_THRESHOLD,
             "breadth_exposure_reduction": BREADTH_EXPOSURE_REDUCTION,
         },
-        "baseline": {**{k: v for k, v in m_base.items() if k != "nav" and k != "daily_returns"}},
-        "gated_configs": {label: {k: v for k, v in m.items() if k != "nav" and k != "daily_returns"} for label, m, _ in configs},
-        "bet_level_win_rates": {label: compute_bet_win_rate(bt["daily_returns"], HOLDING_DAYS) for label, _, bt in configs},
+        "baseline": {
+            **{k: v for k, v in m_base.items() if k != "nav" and k != "daily_returns"}
+        },
+        "gated_configs": {
+            label: {k: v for k, v in m.items() if k != "nav" and k != "daily_returns"}
+            for label, m, _ in configs
+        },
+        "bet_level_win_rates": {
+            label: compute_bet_win_rate(bt["daily_returns"], HOLDING_DAYS)
+            for label, _, bt in configs
+        },
         "best_config": best_label,
         "answer": answer,
     }
@@ -478,7 +542,7 @@ def main():
         "",
         "## Breadth Statistics",
         f"- AD ratio z-score: mean={bz.mean():.3f}, std={bz.std():.3f}",
-        f"- Days z < -1.0: {(bz < -1.0).sum()} / {len(bz)} ({float((bz < -1.0).sum()/len(bz)):.1%})",
+        f"- Days z < -1.0: {(bz < -1.0).sum()} / {len(bz)} ({float((bz < -1.0).sum() / len(bz)):.1%})",
         f"- Days above_ma20 < 0.35: {float((breadth['above_ma20'] < 0.35).sum())} / {len(breadth)}",
         "",
         "## Answer",
@@ -488,14 +552,24 @@ def main():
     (out_dir / "report.md").write_text("\n".join(lines))
 
     # manifest.json
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "command": "python3 scripts/validate_b17_market_breadth.py",
-        "exit_code": 0,
-        "timestamp": timestamp,
-        "git_sha": __import__("subprocess").check_output(
-            ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent.parent
-        ).decode().strip(),
-    }, ensure_ascii=False, indent=2))
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "command": "python3 scripts/validate_b17_market_breadth.py",
+                "exit_code": 0,
+                "timestamp": timestamp,
+                "git_sha": __import__("subprocess")
+                .check_output(
+                    ["git", "rev-parse", "HEAD"],
+                    cwd=Path(__file__).resolve().parent.parent,
+                )
+                .decode()
+                .strip(),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
 
     log(f"\nFull output: {out_dir}")
     sys.exit(0)

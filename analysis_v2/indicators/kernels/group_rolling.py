@@ -828,7 +828,7 @@ def _to_float64(v):
     arr = np.asarray(v, dtype=np.float64)
     # Fortran (column-major) order matches panel data layout
     if arr.ndim > 1:
-        arr = arr.ravel('F')
+        arr = arr.ravel("F")
     return arr
 
 
@@ -1634,7 +1634,9 @@ if _NUMBA_AVAILABLE:
             index=values.index if isinstance(values, pd.Series) else None,
         )
 
-    def group_rolling_sum_n_periods(values, gids, ng, report_months, n_periods, minp) -> pd.Series:
+    def group_rolling_sum_n_periods(
+        values, gids, ng, report_months, n_periods, minp
+    ) -> pd.Series:
         """按报告期滚动求和最近 n_periods 期（不是按行/按天）。用于 TTM。"""
         v = _to_float64(values)
         if v.ndim == 2 and v.shape[1] == 1:
@@ -1738,7 +1740,9 @@ else:
             index=values.index if isinstance(values, pd.Series) else None,
         )
 
-    def group_rolling_sum_n_periods(values, gids, ng, report_months, n_periods, minp) -> pd.Series:
+    def group_rolling_sum_n_periods(
+        values, gids, ng, report_months, n_periods, minp
+    ) -> pd.Series:
         """按报告期滚动求和最近 n_periods 期（不是按行/按天）。用于 TTM。"""
         v = _to_float64(values).ravel()
         g = np.asarray(gids).ravel()
@@ -1771,7 +1775,11 @@ else:
         g = np.asarray(gids).ravel()
 
         # For 2D input in Fortran order, expand gids to match raveled values
-        if orig_2d_shape is not None and len(g) == orig_2d_shape[0] and len(v) == orig_2d_shape[0] * orig_2d_shape[1]:
+        if (
+            orig_2d_shape is not None
+            and len(g) == orig_2d_shape[0]
+            and len(v) == orig_2d_shape[0] * orig_2d_shape[1]
+        ):
             g = np.tile(g, orig_2d_shape[1])
         elif len(v) != len(g):
             min_len = min(len(v), len(g))

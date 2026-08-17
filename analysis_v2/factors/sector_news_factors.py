@@ -31,6 +31,7 @@ _INDUSTRY_CACHE: dict[str, pd.DataFrame] = {}
 
 def _get_industry_df(date: str, level: str = "sw_l1") -> pd.DataFrame:
     from datetime import datetime as _dt
+
     key = f"{date}_{level}"
     if key in _INDUSTRY_CACHE:
         return _INDUSTRY_CACHE[key]
@@ -45,9 +46,12 @@ def _get_industry_df(date: str, level: str = "sw_l1") -> pd.DataFrame:
             return df
     # Final fallback: scan parquet directory for latest date
     from pathlib import Path
+
     base = Path("data_cache/market_data/daily/news_sentiment_daily")
     if base.exists():
-        dates = sorted([p.name.replace("date=", "") for p in base.iterdir() if p.is_dir()])
+        dates = sorted(
+            [p.name.replace("date=", "") for p in base.iterdir() if p.is_dir()]
+        )
         for d in reversed(dates):
             k = f"{d}_{level}"
             if k in _INDUSTRY_CACHE:
@@ -59,8 +63,10 @@ def _get_industry_df(date: str, level: str = "sw_l1") -> pd.DataFrame:
     return pd.DataFrame()
 
 
-def _sym_to_vec(sym_to_val: dict[str, float], ctx, symbols, end_date, start_date, name, **kwargs) -> pd.DataFrame:
-    if ctx is None or not hasattr(ctx, 'daily') or ctx.daily is None or ctx.daily.empty:
+def _sym_to_vec(
+    sym_to_val: dict[str, float], ctx, symbols, end_date, start_date, name, **kwargs
+) -> pd.DataFrame:
+    if ctx is None or not hasattr(ctx, "daily") or ctx.daily is None or ctx.daily.empty:
         return pd.DataFrame()
     daily = ctx.daily
     dates = pd.to_datetime(daily["date"].values)
@@ -69,7 +75,9 @@ def _sym_to_vec(sym_to_val: dict[str, float], ctx, symbols, end_date, start_date
     unique_syms, sym_idx = np.unique(syms, return_inverse=True)
     n_dates, n_syms = len(unique_dates), len(unique_syms)
     result = np.full((n_dates, n_syms), np.nan, dtype=float)
-    result[date_idx, sym_idx] = np.array([sym_to_val.get(s.upper(), np.nan) for s in syms], dtype=float)
+    result[date_idx, sym_idx] = np.array(
+        [sym_to_val.get(s.upper(), np.nan) for s in syms], dtype=float
+    )
     frame = pd.DataFrame(result, index=unique_dates, columns=unique_syms)
     kept = [s for s in symbols if s.upper() in {x.upper() for x in unique_syms}]
     out = {c: frame[c] for c in kept} if kept else {}
@@ -79,7 +87,10 @@ def _sym_to_vec(sym_to_val: dict[str, float], ctx, symbols, end_date, start_date
 def _get_ctx(factor, ctx, symbols, end_date, start_date) -> object:
     """获取 PanelContext，供 compute_batch 使用"""
     from analysis_v2.factors._vectorize import get_or_create_ctx
-    return get_or_create_ctx(ctx, symbols, end_date, start_date, factor.data_source, factor.min_history)
+
+    return get_or_create_ctx(
+        ctx, symbols, end_date, start_date, factor.data_source, factor.min_history
+    )
 
 
 @FactorRegistry.register("industry_sentiment_mean", aliases=["IND_SENT_MEAN"])
@@ -110,7 +121,17 @@ class IndustrySentimentMean(FactorBase):
                 row = df[df["industry"] == ind]
                 if not row.empty:
                     sym_to_val[sym] = row["sentiment_mean"].iloc[0]
-        return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
+        return _sym_to_vec(
+            sym_to_val,
+            ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.name,
+            data_source=self.data_source,
+            min_history=self.min_history,
+            **kwargs,
+        )
 
 
 @FactorRegistry.register("industry_news_coverage", aliases=["IND_COVERAGE"])
@@ -141,7 +162,17 @@ class IndustryNewsCoverage(FactorBase):
                 row = df[df["industry"] == ind]
                 if not row.empty:
                     sym_to_val[sym] = row["coverage_ratio"].iloc[0]
-        return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
+        return _sym_to_vec(
+            sym_to_val,
+            ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.name,
+            data_source=self.data_source,
+            min_history=self.min_history,
+            **kwargs,
+        )
 
 
 @FactorRegistry.register("industry_news_breadth", aliases=["IND_BREADTH"])
@@ -172,7 +203,17 @@ class IndustryNewsBreadth(FactorBase):
                 row = df[df["industry"] == ind]
                 if not row.empty:
                     sym_to_val[sym] = row["positive_ratio"].iloc[0]
-        return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
+        return _sym_to_vec(
+            sym_to_val,
+            ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.name,
+            data_source=self.data_source,
+            min_history=self.min_history,
+            **kwargs,
+        )
 
 
 @FactorRegistry.register("industry_news_momentum", aliases=["IND_MOMENTUM"])
@@ -213,7 +254,17 @@ class IndustryNewsMomentum(FactorBase):
                 ma5 = np.mean(sentiments[-5:])
                 ma20 = np.mean(sentiments)
                 sym_to_val[sym] = ma5 - ma20
-        return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
+        return _sym_to_vec(
+            sym_to_val,
+            ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.name,
+            data_source=self.data_source,
+            min_history=self.min_history,
+            **kwargs,
+        )
 
 
 @FactorRegistry.register("industry_composite_score", aliases=["IND_COMPOSITE"])
@@ -250,7 +301,17 @@ class IndustryCompositeScore(FactorBase):
                         + r.get("positive_ratio", 0) * 0.25
                         + r.get("sentiment_mean", 0) * 0.10
                     )
-        return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
+        return _sym_to_vec(
+            sym_to_val,
+            ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.name,
+            data_source=self.data_source,
+            min_history=self.min_history,
+            **kwargs,
+        )
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -298,10 +359,24 @@ class ConceptHeat(FactorBase):
                 if sym in stocks:
                     row = df[df["concept"] == concept]
                     if not row.empty:
-                        v = row["mention_count"].iloc[0] if pd.isna(v) else v + row["mention_count"].iloc[0]
+                        v = (
+                            row["mention_count"].iloc[0]
+                            if pd.isna(v)
+                            else v + row["mention_count"].iloc[0]
+                        )
             if not pd.isna(v):
                 sym_to_val[sym] = v
-        return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
+        return _sym_to_vec(
+            sym_to_val,
+            ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.name,
+            data_source=self.data_source,
+            min_history=self.min_history,
+            **kwargs,
+        )
 
 
 @FactorRegistry.register("concept_sentiment", aliases=["CONCEPT_SENT"])
@@ -336,28 +411,48 @@ class ConceptSentiment(FactorBase):
                         sents.append(row["sentiment_mean"].iloc[0])
             if sents:
                 sym_to_val[sym] = np.mean(sents)
-        return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
+        return _sym_to_vec(
+            sym_to_val,
+            ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.name,
+            data_source=self.data_source,
+            min_history=self.min_history,
+            **kwargs,
+        )
 
 
 def _get_symbol_industry_map(ctx, symbols=None) -> dict[str, str]:
     """从 ctx 获取 symbol → 申万一级行业 映射"""
     try:
         df = ctx.val("industry_l1")
-        if isinstance(df, pd.DataFrame) and "symbol" in df.columns and "industry_l1" in df.columns:
-            return {s.upper(): ind for s, ind in zip(df["symbol"], df["industry_l1"])}
+        if (
+            isinstance(df, pd.DataFrame)
+            and "symbol" in df.columns
+            and "industry_l1" in df.columns
+        ):
+            return {s.upper(): ind for s, ind in zip(df["symbol"], df["industry_l1"], strict=False)}
     except Exception:
         pass
     try:
         from analysis_v2.data.context import DataSourceContext
+
         if ctx is not None and hasattr(ctx, "daily") and ctx.daily is not None:
             syms = ctx.daily["symbol"].unique().tolist()
         elif symbols:
             syms = symbols
         else:
             return {}
-        result = DataSourceContext.get_data_source().get_industry_classification(symbols=syms, level="sw_l1")
+        result = DataSourceContext.get_data_source().get_industry_classification(
+            symbols=syms, level="sw_l1"
+        )
         if result is not None and not result.empty:
-            return {s.upper(): ind for s, ind in zip(result["symbol"], result["industry_l1"])}
+            return {
+                s.upper(): ind
+                for s, ind in zip(result["symbol"], result["industry_l1"], strict=False)
+            }
     except Exception:
         pass
     return {}
@@ -381,7 +476,9 @@ class IndustryRank(FactorBase):
     name = "industry_rank"
     category = "news"
     description = "板块综合评分排名 (1=最佳)"
-    detail = "按 industry_composite_score 降序排名, 值越小板块越好, 每只股票取所在板块的排名"
+    detail = (
+        "按 industry_composite_score 降序排名, 值越小板块越好, 每只股票取所在板块的排名"
+    )
     error_policy = "tolerant"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -404,7 +501,17 @@ class IndustryRank(FactorBase):
             ind = ind_map.get(sym)
             if ind is not None and ind in ranks.index:
                 sym_to_val[sym] = float(ranks[ind])
-        return _sym_to_vec(sym_to_val, ctx, symbols, end_date, start_date, self.name, data_source=self.data_source, min_history=self.min_history, **kwargs)
+        return _sym_to_vec(
+            sym_to_val,
+            ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.name,
+            data_source=self.data_source,
+            min_history=self.min_history,
+            **kwargs,
+        )
 
 
 __all__ = [

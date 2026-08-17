@@ -84,7 +84,11 @@ def build_returns_panel(
     """
     close = close_data.copy()
     # Ensure index is a proper DatetimeIndex (not DatetimeArray from pyarrow)
-    if hasattr(close.index, 'dtype') and hasattr(close.index.dtype, 'kind') and close.index.dtype.kind == 'M':
+    if (
+        hasattr(close.index, "dtype")
+        and hasattr(close.index.dtype, "kind")
+        and close.index.dtype.kind == "M"
+    ):
         close.index = pd.DatetimeIndex(close.index)
     returns: dict[int, pd.DataFrame] = {}
     for p in sorted(periods):
@@ -140,11 +144,11 @@ def align_panels(
 
         # Normalize column case to uppercase for cross-source alignment
         # (FactorCache stores lowercase .sz/.sh, close data uses uppercase .SZ/.SH)
-        if hasattr(factor_panel.columns, 'str'):
+        if hasattr(factor_panel.columns, "str"):
             factor_panel.columns = factor_panel.columns.str.upper()
         for p in periods:
             rp = returns_panel[p]
-            if hasattr(rp.columns, 'str'):
+            if hasattr(rp.columns, "str"):
                 rp.columns = rp.columns.str.upper()
             returns_panel[p] = rp
         # Recompute common_cols after normalization

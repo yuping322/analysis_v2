@@ -179,7 +179,7 @@ def detect_regime(
     log_ret = np.log(index_close / index_close.shift(1))
     rolling_vol = log_ret.rolling(vol_lookback).std()
 
-    vol_ref = rolling_vol.iloc[-min(len(rolling_vol), vol_percentile_years * 252):]
+    vol_ref = rolling_vol.iloc[-min(len(rolling_vol), vol_percentile_years * 252) :]
     current_vol = rolling_vol.iloc[-1]
     vol_pct = (vol_ref < current_vol).mean() * 100 if len(vol_ref) > 0 else 50.0
 
@@ -191,7 +191,10 @@ def detect_regime(
     current_er = er.iloc[-1] if not er.empty else 0.0
 
     if current_er > er_threshold:
-        recent_ret = (index_close.iloc[-1] / index_close.iloc[-min(er_window, len(index_close))] - 1)
+        recent_ret = (
+            index_close.iloc[-1] / index_close.iloc[-min(er_window, len(index_close))]
+            - 1
+        )
         trend_label = "UP" if recent_ret > 0 else "DOWN"
     else:
         trend_label = "NORMAL"
@@ -275,8 +278,9 @@ def estimate_trailing_ic(
     # Lazy import scipy once
     # 函数对象上挂属性当缓存：有 hasattr 守卫，运行时正确，但 mypy 无法表达
     # "Callable 上有自定义属性"（需要 Protocol），两处都是确定的假阳性。
-    if not hasattr(estimate_trailing_ic, '_spearmanr'):
+    if not hasattr(estimate_trailing_ic, "_spearmanr"):
         from scipy.stats import spearmanr
+
         estimate_trailing_ic._spearmanr = spearmanr  # type: ignore[attr-defined]
     _spearmanr = estimate_trailing_ic._spearmanr  # type: ignore[attr-defined]
 
@@ -300,7 +304,6 @@ def estimate_trailing_ic(
         return 0.0
 
     return float(np.mean(ic_values)) * direction
-
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -330,6 +333,7 @@ def compute_reversal_from_close(
     """
     past_ret = close.pct_change(window).shift(1)
     return past_ret * direction
+
 
 def compute_alphaforge_weights(
     regime: str,
@@ -396,7 +400,7 @@ def compute_alphaforge_weights(
         blended[i] = max(blended[i], min_weight)
     blended = blended / blended.sum()
 
-    return {fam: float(w) for fam, w in zip(ALPHA_FAMILY_NAMES, blended)}
+    return {fam: float(w) for fam, w in zip(ALPHA_FAMILY_NAMES, blended, strict=False)}
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -437,10 +441,15 @@ class C7_RegimeAdaptiveAlpha:
     def current_regime(self) -> str | None:
         return self._current_regime
 
-    def detect_regime(self, index_close: pd.Series | None = None) -> tuple[str, dict[str, Any]]:
+    def detect_regime(
+        self, index_close: pd.Series | None = None
+    ) -> tuple[str, dict[str, Any]]:
         if self.override_regime is not None:
             self._current_regime = self.override_regime
-            return self.override_regime, {"state": self.override_regime, "override": True}
+            return self.override_regime, {
+                "state": self.override_regime,
+                "override": True,
+            }
         if index_close is None or index_close.empty:
             self._current_regime = "QUIET_NORMAL"
             return "QUIET_NORMAL", {"state": "QUIET_NORMAL", "reason": "no_index_data"}
@@ -492,7 +501,9 @@ class C7_RegimeAdaptiveAlpha:
                 ic_blend_ratio=self.ic_blend_ratio,
             )
         else:
-            weights = dict(REGIME_WEIGHT_PRIORS.get(regime, REGIME_WEIGHT_PRIORS["QUIET_NORMAL"]))
+            weights = dict(
+                REGIME_WEIGHT_PRIORS.get(regime, REGIME_WEIGHT_PRIORS["QUIET_NORMAL"])
+            )
         self._current_weights = weights
 
         composite = self.compute_composite(
@@ -518,15 +529,13 @@ C7_CONFIGS = {
 }
 
 
-
-
 def compute_regime_series(
     index_close: pd.Series,
     dates: pd.Index,
     min_history: int = 60,
 ) -> pd.Series:
     """Compute per-date regime labels with no lookahead bias.
-    
+
     For each date, uses only index_close data available up to (but not including)
     that date, ensuring the regime is purely historical for backtesting.
     """
@@ -549,7 +558,7 @@ def build_adaptive_composite(
     weights_templates: dict[str, dict[str, float]] | None = None,
 ) -> pd.DataFrame:
     """Build composite with per-date regime-adaptive weights for backtesting.
-    
+
     Adapts weights per date based on regime_series, grouping dates by regime
     for vectorized composite building.
     """
@@ -572,11 +581,15 @@ def build_adaptive_composite(
     composite = pd.DataFrame(0.5, index=close_panel.index, columns=close_panel.columns)
 
     for regime, regime_dates in dates_by_regime.items():
-        regime_dates_idx = composite.index.intersection(pd.DatetimeIndex(sorted(regime_dates)))
+        regime_dates_idx = composite.index.intersection(
+            pd.DatetimeIndex(sorted(regime_dates))
+        )
         if len(regime_dates_idx) == 0:
             continue
 
-        family_weights = weights_templates.get(regime, weights_templates["QUIET_NORMAL"])
+        family_weights = weights_templates.get(
+            regime, weights_templates["QUIET_NORMAL"]
+        )
         factor_weights: dict[str, float] = {}
         for fam, w in family_weights.items():
             if fam in ALPHA_FAMILIES:
@@ -586,13 +599,14 @@ def build_adaptive_composite(
         for fname, fw in factor_weights.items():
             if fname not in ranked:
                 continue
-            rk = ranked[fname].reindex(index=regime_dates_idx, columns=composite.columns)
+            rk = ranked[fname].reindex(
+                index=regime_dates_idx, columns=composite.columns
+            )
             rc += (rk.fillna(0.5) - 0.5) * fw
 
         composite.loc[regime_dates_idx] = rc.values
 
     return composite.sort_index()
-
 
 
 def build_adaptive_composite_from_panels(
@@ -602,7 +616,7 @@ def build_adaptive_composite_from_panels(
     weights_templates: dict[str, dict[str, float]] | None = None,
 ) -> pd.DataFrame:
     """Build adaptive composite directly from raw factor panels (no pre-computed reversal).
-    
+
     Convenience wrapper: computes reversal from close_panel internally.
     See build_adaptive_composite() for details.
     """
@@ -668,7 +682,9 @@ def build_adaptive_composite_alphaforge(
     composite = pd.DataFrame(0.5, index=close_panel.index, columns=close_panel.columns)
 
     for regime, regime_dates in clusters:
-        regime_dates_idx = composite.index.intersection(pd.DatetimeIndex(sorted(regime_dates)))
+        regime_dates_idx = composite.index.intersection(
+            pd.DatetimeIndex(sorted(regime_dates))
+        )
         if len(regime_dates_idx) == 0:
             continue
 
@@ -700,7 +716,9 @@ def build_adaptive_composite_alphaforge(
                 ic_blend_ratio=ic_blend_ratio,
             )
         else:
-            weights = dict(weights_templates.get(regime, weights_templates["QUIET_NORMAL"]))
+            weights = dict(
+                weights_templates.get(regime, weights_templates["QUIET_NORMAL"])
+            )
 
         # Map family weights -> factor weights for composite building
         factor_weights: dict[str, float] = {}
@@ -712,13 +730,14 @@ def build_adaptive_composite_alphaforge(
         for fname, fw in factor_weights.items():
             if fname not in ranked:
                 continue
-            rk = ranked[fname].reindex(index=regime_dates_idx, columns=composite.columns)
+            rk = ranked[fname].reindex(
+                index=regime_dates_idx, columns=composite.columns
+            )
             rc += (rk.fillna(0.5) - 0.5) * fw
 
         composite.loc[regime_dates_idx] = rc.values
 
     return composite.sort_index()
-
 
 
 def compute_index_regime_series(
@@ -727,7 +746,7 @@ def compute_index_regime_series(
     min_history: int = 60,
 ) -> pd.DataFrame:
     """Compute regime series for every trading day in index_close.
-    
+
     Returns DataFrame with columns: [regime, vol_pct, current_er, recent_ret_20d]
     Useful for visualization and diagnostics.
     """
@@ -740,9 +759,23 @@ def compute_index_regime_series(
         hist = index_close[index_close.index < dt].dropna()
         if len(hist) >= min_history:
             r, detail = detect_regime(hist)
-            records.append({"date": dt, "regime": r, **{k: v for k, v in detail.items() if not isinstance(v, str)}})
+            records.append(
+                {
+                    "date": dt,
+                    "regime": r,
+                    **{k: v for k, v in detail.items() if not isinstance(v, str)},
+                }
+            )
         else:
-            records.append({"date": dt, "regime": "QUIET_NORMAL", "vol_pct": 50.0, "current_er": 0.0, "recent_ret_20d": 0.0})
+            records.append(
+                {
+                    "date": dt,
+                    "regime": "QUIET_NORMAL",
+                    "vol_pct": 50.0,
+                    "current_er": 0.0,
+                    "recent_ret_20d": 0.0,
+                }
+            )
     return pd.DataFrame(records).set_index("date")
 
 
@@ -753,7 +786,7 @@ def detect_regime_transitions(
     sample: int = 5,
 ) -> list[dict]:
     """Detect regime transition periods for diagnostics.
-    
+
     Returns transitions as {date, prev_regime, new_regime}.
     """
     if dates is None:
@@ -763,27 +796,29 @@ def detect_regime_transitions(
     prev = None
     for dt, regime in sorted(regime_series.items()):
         if prev is not None and regime != prev:
-            transitions.append({"date": str(dt.date()), "prev_regime": prev, "new_regime": regime})
+            transitions.append(
+                {"date": str(dt.date()), "prev_regime": prev, "new_regime": regime}
+            )
         prev = regime
     return transitions
 
 
 __all__ = [
-    'ALPHA_FACTORS',
-    'ALPHA_FAMILIES',
-    'ALPHA_FAMILY_NAMES',
-    'C7_CONFIGS',
-    'REGIME_WEIGHT_PRIORS',
-    'C7_RegimeAdaptiveAlpha',
-    'build_adaptive_composite',
-    'build_adaptive_composite_alphaforge',
-    'build_adaptive_composite_from_panels',
-    'compute_alphaforge_weights',
-    'compute_efficiency_ratio',
-    'compute_index_regime_series',
-    'compute_regime_series',
-    'compute_reversal_from_close',
-    'detect_regime',
-    'detect_regime_transitions',
-    'estimate_trailing_ic',
+    "ALPHA_FACTORS",
+    "ALPHA_FAMILIES",
+    "ALPHA_FAMILY_NAMES",
+    "C7_CONFIGS",
+    "REGIME_WEIGHT_PRIORS",
+    "C7_RegimeAdaptiveAlpha",
+    "build_adaptive_composite",
+    "build_adaptive_composite_alphaforge",
+    "build_adaptive_composite_from_panels",
+    "compute_alphaforge_weights",
+    "compute_efficiency_ratio",
+    "compute_index_regime_series",
+    "compute_regime_series",
+    "compute_reversal_from_close",
+    "detect_regime",
+    "detect_regime_transitions",
+    "estimate_trailing_ic",
 ]

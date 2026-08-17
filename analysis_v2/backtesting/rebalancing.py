@@ -122,7 +122,8 @@ def apply_rebalancing_schedule(
         List of RebalancingResult per rebalancing event (excluding the initial date)
     """
     if len(dates) != len(weight_schedule):
-        raise ValueError("dates and weight_schedule must have the same length")
+        msg = "dates and weight_schedule must have the same length"
+        raise ValueError(msg)
 
     results: list[RebalancingResult] = []
     for i in range(1, len(dates)):

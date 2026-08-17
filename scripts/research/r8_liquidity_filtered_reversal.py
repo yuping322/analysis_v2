@@ -46,22 +46,24 @@ from analysis_v2.core import FactorCache
 
 START = "2020-01-01"
 END = "2026-06-30"
-LOOKBACK_DAYS = 20        # reversal factor lookback
-FWD_DAYS = (5, 10)        # forward return horizons for IC
-HOLD_DAYS = 20            # monthly holding period for LS strategy
+LOOKBACK_DAYS = 20  # reversal factor lookback
+FWD_DAYS = (5, 10)  # forward return horizons for IC
+HOLD_DAYS = 20  # monthly holding period for LS strategy
 TOP_PCT = 0.10
 BOT_PCT = 0.10
 
-DAILY_BASIC_DIR = os.path.join(PROJ_ROOT, "data_cache", "market_data", "daily", "daily_basic")
+DAILY_BASIC_DIR = os.path.join(
+    PROJ_ROOT, "data_cache", "market_data", "daily", "daily_basic"
+)
 
 REPORT_DIR = os.path.join(
     PROJ_ROOT, "data_cache", "temp", "reports", "r8_liquidity_filtered"
 )
 
 # P4 sweet-spot turnover thresholds (in CNY, raw amount units of tushare)
-P4_MIN_AMOUNT = 20_000_000.0      # ¥20M
-P4_MAX_AMOUNT = 500_000_000.0     # ¥500M
-ULTRA_AMOUNT = 500_000_000.0      # >¥500M
+P4_MIN_AMOUNT = 20_000_000.0  # ¥20M
+P4_MAX_AMOUNT = 500_000_000.0  # ¥500M
+ULTRA_AMOUNT = 500_000_000.0  # >¥500M
 
 
 def log(msg: str) -> None:
@@ -78,9 +80,11 @@ def load_close_amount() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     close = ohlcv["close"]
     amount = ohlcv["amount"]
     if close is None or close.empty:
-        raise RuntimeError("close panel empty")
+        msg = "close panel empty"
+        raise RuntimeError(msg)
     if amount is None or amount.empty:
-        raise RuntimeError("amount panel empty")
+        msg = "amount panel empty"
+        raise RuntimeError(msg)
     close.columns = [str(c).lower() for c in close.columns]
     amount.columns = [str(c).lower() for c in amount.columns]
     # Align columns
@@ -113,7 +117,9 @@ def load_turnover_rate(close: pd.DataFrame) -> pd.DataFrame:
         if not os.path.exists(path):
             n_missing += 1
             continue
-        df = pd.read_parquet(path, columns=["symbol", "turnover_rate", "turnover_rate_f"])
+        df = pd.read_parquet(
+            path, columns=["symbol", "turnover_rate", "turnover_rate_f"]
+        )
         df["symbol"] = df["symbol"].astype(str).str.lower()
         s = df.set_index("symbol")
         tr_dict[ts] = s["turnover_rate"]
@@ -182,7 +188,7 @@ def _ic_summary(ic: pd.Series) -> dict[str, float]:
 # --------------------------------------------------------------------------
 def monthly_rebalance_dates(close: pd.DataFrame) -> list[pd.Timestamp]:
     """Last trading day of each month.
-    
+
     Works: groupby month, then take the last element by position.iloc index.
     """
     dates = pd.Series(close.index, index=close.index)
@@ -221,7 +227,10 @@ def step12_liquidity_decile_ic(
     log(f"monthly rebalance dates: {len(rebal_dates)}")
 
     # Pre-allocate mask panels: True if stock belongs to decile d on date t
-    decile_masks: dict[int, pd.DataFrame] = {d: pd.DataFrame(False, index=avg_amt.index, columns=avg_amt.columns) for d in range(1, 11)}
+    decile_masks: dict[int, pd.DataFrame] = {
+        d: pd.DataFrame(False, index=avg_amt.index, columns=avg_amt.columns)
+        for d in range(1, 11)
+    }
 
     for t in rebal_dates:
         if t not in avg_amt.index:
@@ -266,7 +275,11 @@ def step12_liquidity_decile_ic(
             ic_list: list[float] = []
             ic_dates: list[pd.Timestamp] = []
             for t in rebal_dates:
-                if t not in mask.index or t not in rev.index or t not in fwd_returns[h].index:
+                if (
+                    t not in mask.index
+                    or t not in rev.index
+                    or t not in fwd_returns[h].index
+                ):
                     continue
                 cols = mask.columns[mask.loc[t].values]
                 if len(cols) < 10:
@@ -287,18 +300,20 @@ def step12_liquidity_decile_ic(
         s5 = _ic_summary(ic5)
         s10 = _ic_summary(ic10)
 
-        results.append(DecileIC(
-            decile=d,
-            label=label_map.get(d, f"D{d}"),
-            n_stocks=n_stocks_unique,
-            ic5d=s5["mean_ic"],
-            ic10d=s10["mean_ic"],
-            ir5d=s5["ir"],
-            ir10d=s10["ir"],
-            tstat5d=s5["t_stat"],
-            tstat10d=s10["t_stat"],
-            n_dates=int(max(s5["n_dates"], s10["n_dates"])),
-        ))
+        results.append(
+            DecileIC(
+                decile=d,
+                label=label_map.get(d, f"D{d}"),
+                n_stocks=n_stocks_unique,
+                ic5d=s5["mean_ic"],
+                ic10d=s10["mean_ic"],
+                ir5d=s5["ir"],
+                ir10d=s10["ir"],
+                tstat5d=s5["t_stat"],
+                tstat10d=s10["t_stat"],
+                n_dates=int(max(s5["n_dates"], s10["n_dates"])),
+            )
+        )
 
     return results
 
@@ -446,7 +461,11 @@ def step4_turnover_filters(
     for t in rebal_dates:
         if t not in tr.index:
             continue
-        valid = avg_amt.loc[t].notna() & rev.loc[t].notna() if t in avg_amt.index else rev.loc[t].notna()
+        valid = (
+            avg_amt.loc[t].notna() & rev.loc[t].notna()
+            if t in avg_amt.index
+            else rev.loc[t].notna()
+        )
         v = tr.loc[t]
         vf = trf.loc[t]
         # active stocks
@@ -458,9 +477,9 @@ def step4_turnover_filters(
         trf_band.loc[t, r3[r3].index] = True
 
     universes: list[tuple[str, pd.DataFrame, pd.DataFrame]] = [
-        ("TR > 1% (active)",       tr_high, tr),
+        ("TR > 1% (active)", tr_high, tr),
         ("TR < 10% (not over-traded)", tr_low, tr),
-        ("TRF free-float 1-5%",    trf_band, trf),
+        ("TRF free-float 1-5%", trf_band, trf),
     ]
     out: list[dict[str, Any]] = []
 
@@ -485,7 +504,10 @@ def step5_combined_universe(
     log("step 5 — combined best universe")
 
     # Find best deciles by |IC5d|
-    abs_ic = [(d.decile, abs(d.ic5d) if not np.isnan(d.ic5d) else 0.0, d.ic5d) for d in decile_results]
+    abs_ic = [
+        (d.decile, abs(d.ic5d) if not np.isnan(d.ic5d) else 0.0, d.ic5d)
+        for d in decile_results
+    ]
     abs_ic.sort(key=lambda x: x[1], reverse=True)
     top3_deciles = sorted([x[0] for x in abs_ic[:3]])
     log(f"best 3 deciles by |IC5d|: {top3_deciles}")
@@ -538,12 +560,18 @@ def step5_combined_universe(
     full_res = _universe_ic(rev, fwd_returns, avg_amt, full_mask, "Full")
     p4_res = _universe_ic(rev, fwd_returns, avg_amt, p4_mask, "P4 sweet spot only")
     best_res = _universe_ic(rev, fwd_returns, avg_amt, best_mask, "Best 3 deciles")
-    combined_res = _universe_ic(rev, fwd_returns, avg_amt, combined_mask, "Best deciles ∩ P4 sweet spot")
+    combined_res = _universe_ic(
+        rev, fwd_returns, avg_amt, combined_mask, "Best deciles ∩ P4 sweet spot"
+    )
 
     # Improvement vs full
     ic5_full = full_res["ic5d"]
     ic5_comb = combined_res["ic5d"]
-    improve = (ic5_comb - ic5_full) / abs(ic5_full) * 100.0 if ic5_full and not np.isnan(ic5_full) and not np.isnan(ic5_comb) else np.nan
+    improve = (
+        (ic5_comb - ic5_full) / abs(ic5_full) * 100.0
+        if ic5_full and not np.isnan(ic5_full) and not np.isnan(ic5_comb)
+        else np.nan
+    )
 
     return {
         "top3_deciles": top3_deciles,
@@ -615,7 +643,11 @@ def step6_ls_strategy(
             if mask_panel is not None and t0 in mask_panel.index:
                 cols = mask_panel.columns[mask_panel.loc[t0].values]
             else:
-                cols = avg_amt.columns[avg_amt.loc[t0].notna() & rev.loc[t0].notna()] if t0 in avg_amt.index else []
+                cols = (
+                    avg_amt.columns[avg_amt.loc[t0].notna() & rev.loc[t0].notna()]
+                    if t0 in avg_amt.index
+                    else []
+                )
             if len(cols) < 50:
                 continue
 
@@ -639,10 +671,18 @@ def step6_ls_strategy(
                 t_k_prev = close_idx[t0_pos + k - 1]
                 if t_k not in close.index or t_k_prev not in close.index:
                     continue
-                long_ret = close.loc[t_k, long_s].div(close.loc[t_k_prev, long_s]).sub(1.0)
-                short_ret = close.loc[t_k, short_s].div(close.loc[t_k_prev, short_s]).sub(1.0)
+                long_ret = (
+                    close.loc[t_k, long_s].div(close.loc[t_k_prev, long_s]).sub(1.0)
+                )
+                short_ret = (
+                    close.loc[t_k, short_s].div(close.loc[t_k_prev, short_s]).sub(1.0)
+                )
                 lr = float(long_ret.mean(skipna=True)) if not long_ret.empty else np.nan
-                sr = float(short_ret.mean(skipna=True)) if not short_ret.empty else np.nan
+                sr = (
+                    float(short_ret.mean(skipna=True))
+                    if not short_ret.empty
+                    else np.nan
+                )
                 if np.isnan(lr) or np.isnan(sr):
                     continue
                 daily_pnl.setdefault(t_k, []).append(lr - sr)
@@ -650,7 +690,9 @@ def step6_ls_strategy(
         if not daily_pnl:
             return {"label": label, "status": "skip", "reason": "empty pnl"}
 
-        series = pd.Series({k: float(np.mean(v)) for k, v in daily_pnl.items()}).sort_index()
+        series = pd.Series(
+            {k: float(np.mean(v)) for k, v in daily_pnl.items()}
+        ).sort_index()
         # Annualized stats (250 trading days for fairness)
         TRADING_DAYS = 250
         ann_ret = float(series.mean() * TRADING_DAYS)
@@ -722,12 +764,20 @@ def write_report(
     # Section A: Decile results
     lines.append("## Step 1+2 — Reversal IC by Liquidity Decile")
     lines.append("")
-    lines.append("Each month we sort all A-shares by 20-day-mean daily turnover (amount) into")
+    lines.append(
+        "Each month we sort all A-shares by 20-day-mean daily turnover (amount) into"
+    )
     lines.append("10 deciles. For each decile we compute Spearman IC of")
-    lines.append("`reversal_20 = -close.pct_change(20)` against forward 5d and 10d returns.")
+    lines.append(
+        "`reversal_20 = -close.pct_change(20)` against forward 5d and 10d returns."
+    )
     lines.append("")
-    lines.append("| Decile | n_stocks | n_dates | IC5d | IC10d | IR5d | IR10d | t(5d) | t(10d) |")
-    lines.append("|--------|---------:|--------:|-----:|------:|-----:|------:|------:|-------:|")
+    lines.append(
+        "| Decile | n_stocks | n_dates | IC5d | IC10d | IR5d | IR10d | t(5d) | t(10d) |"
+    )
+    lines.append(
+        "|--------|---------:|--------:|-----:|------:|-----:|------:|------:|-------:|"
+    )
     for d in decile_results:
         lines.append(
             f"| {d.label} | {d.n_stocks} | {d.n_dates} | "
@@ -735,9 +785,13 @@ def write_report(
             f"{d.tstat5d:+.2f} | {d.tstat10d:+.2f} |"
         )
     lines.append("")
-    lines.append("**Reading**: D1 is the lowest-liquidity decile, D10 is the highest.  ")
+    lines.append(
+        "**Reading**: D1 is the lowest-liquidity decile, D10 is the highest.  "
+    )
     lines.append("Positive IC means reversal holds (recent losers bounce back).  ")
-    lines.append("If IC is highest in mid-liquidity deciles, that confirms the P4 sweet spot hypothesis.")
+    lines.append(
+        "If IC is highest in mid-liquidity deciles, that confirms the P4 sweet spot hypothesis."
+    )
     lines.append("")
 
     # Section B: Universe results
@@ -770,8 +824,12 @@ def write_report(
     # Section D: Combined best universe
     lines.append("## Step 5 — Combined Best Universe")
     lines.append("")
-    lines.append("Strategy: combine the top-3 deciles by |IC5d| from Step 2 with the P4 sweet-spot")
-    lines.append(f"filter (amount in [¥20M, ¥500M]). Selected deciles: **{combined.get('top3_deciles')}**.")
+    lines.append(
+        "Strategy: combine the top-3 deciles by |IC5d| from Step 2 with the P4 sweet-spot"
+    )
+    lines.append(
+        f"filter (amount in [¥20M, ¥500M]). Selected deciles: **{combined.get('top3_deciles')}**."
+    )
     lines.append("")
     lines.append("| Universe | avg n_stocks | n_dates | IC5d | IC10d | IR5d | IR10d |")
     lines.append("|----------|------------:|--------:|-----:|------:|-----:|------:|")
@@ -795,7 +853,9 @@ def write_report(
     # Section E: Strategy results
     lines.append("## Step 6 — Monthly LS Strategy (hold 20d)")
     lines.append("")
-    lines.append("Within the best combined universe, monthly long top-10% / short bottom-10%")
+    lines.append(
+        "Within the best combined universe, monthly long top-10% / short bottom-10%"
+    )
     lines.append("reversal, hold 20 trading days. Compare filtered vs unfiltered.")
     lines.append("")
 
@@ -826,22 +886,39 @@ def write_report(
     lines.append("")
     lines.append("#### Filtered")
     lines.append("")
-    lines.extend(_fmt_strategy("Filtered (Best deciles ∩ P4 sweet spot)", strategy["filtered"]))
+    lines.extend(
+        _fmt_strategy("Filtered (Best deciles ∩ P4 sweet spot)", strategy["filtered"])
+    )
     lines.append("")
 
     # Comparison summary
-    if strategy["unfiltered"].get("status") == "ok" and strategy["filtered"].get("status") == "ok":
+    if (
+        strategy["unfiltered"].get("status") == "ok"
+        and strategy["filtered"].get("status") == "ok"
+    ):
         u = strategy["unfiltered"]
         f = strategy["filtered"]
         lines.append("#### Comparison: Filtered vs Unfiltered")
         lines.append("")
         lines.append("| Metric | Unfiltered | Filtered | Δ (filtered − unfiltered) |")
         lines.append("|--------|---------:|--------:|--------:|")
-        lines.append(f"| Ann. return | {u['ann_return']:+.2%} | {f['ann_return']:+.2%} | {f['ann_return']-u['ann_return']:+.2%} |")
-        lines.append(f"| Ann. vol    | {u['ann_vol']:.2%} | {f['ann_vol']:.2%} | {f['ann_vol']-u['ann_vol']:+.2%} |")
-        d_sharpe = (f["sharpe"] - u["sharpe"]) if (not np.isnan(u["sharpe"]) and not np.isnan(f["sharpe"])) else np.nan
-        lines.append(f"| Sharpe      | {u['sharpe']:+.3f} | {f['sharpe']:+.3f} | {d_sharpe:+.3f} |")
-        lines.append(f"| Max DD      | {u['mdd']:.2%} | {f['mdd']:.2%} | {f['mdd']-u['mdd']:+.2%} |")
+        lines.append(
+            f"| Ann. return | {u['ann_return']:+.2%} | {f['ann_return']:+.2%} | {f['ann_return'] - u['ann_return']:+.2%} |"
+        )
+        lines.append(
+            f"| Ann. vol    | {u['ann_vol']:.2%} | {f['ann_vol']:.2%} | {f['ann_vol'] - u['ann_vol']:+.2%} |"
+        )
+        d_sharpe = (
+            (f["sharpe"] - u["sharpe"])
+            if (not np.isnan(u["sharpe"]) and not np.isnan(f["sharpe"]))
+            else np.nan
+        )
+        lines.append(
+            f"| Sharpe      | {u['sharpe']:+.3f} | {f['sharpe']:+.3f} | {d_sharpe:+.3f} |"
+        )
+        lines.append(
+            f"| Max DD      | {u['mdd']:.2%} | {f['mdd']:.2%} | {f['mdd'] - u['mdd']:+.2%} |"
+        )
         lines.append("")
 
     # Conclusion
@@ -850,17 +927,33 @@ def write_report(
     lines.append("## Conclusion")
     lines.append("")
     # Auto-build conclusion
-    best_decile = max(decile_results, key=lambda d: abs(d.ic5d) if not np.isnan(d.ic5d) else -1.0)
+    best_decile = max(
+        decile_results, key=lambda d: abs(d.ic5d) if not np.isnan(d.ic5d) else -1.0
+    )
     full_ic = combined["full"]["ic5d"]
     comb_ic = combined["combined"]["ic5d"]
-    if comb_ic is not None and not np.isnan(comb_ic) and full_ic is not None and not np.isnan(full_ic):
+    if (
+        comb_ic is not None
+        and not np.isnan(comb_ic)
+        and full_ic is not None
+        and not np.isnan(full_ic)
+    ):
         better = comb_ic > full_ic
         verdict = "IMPROVES" if better else "does NOT improve"
-        lines.append(f"- The best single liquidity decile is **{best_decile.label}** (IC5d = {best_decile.ic5d:+.4f}).")
+        lines.append(
+            f"- The best single liquidity decile is **{best_decile.label}** (IC5d = {best_decile.ic5d:+.4f})."
+        )
         if ip is not None and not (isinstance(ip, float) and np.isnan(ip)):
-            lines.append(f"- The combined universe (best-3 deciles ∩ P4 sweet spot) **{verdict}**")
-            lines.append(f"  reversal IC: full = {full_ic:+.4f} → combined = {comb_ic:+.4f} ({ip:+.1f}%).")
-        if strategy["unfiltered"].get("status") == "ok" and strategy["filtered"].get("status") == "ok":
+            lines.append(
+                f"- The combined universe (best-3 deciles ∩ P4 sweet spot) **{verdict}**"
+            )
+            lines.append(
+                f"  reversal IC: full = {full_ic:+.4f} → combined = {comb_ic:+.4f} ({ip:+.1f}%)."
+            )
+        if (
+            strategy["unfiltered"].get("status") == "ok"
+            and strategy["filtered"].get("status") == "ok"
+        ):
             u = strategy["unfiltered"]
             f = strategy["filtered"]
             sb = f["sharpe"] > u["sharpe"]
@@ -873,8 +966,12 @@ def write_report(
                 f"filtered = {f['mdd']:.2%}."
             )
     lines.append("")
-    lines.append("> Note: no transaction costs. Filtered universe likely has much lower")
-    lines.append("> real-world slippage — combine this Sharpe advantage with the lower cost")
+    lines.append(
+        "> Note: no transaction costs. Filtered universe likely has much lower"
+    )
+    lines.append(
+        "> real-world slippage — combine this Sharpe advantage with the lower cost"
+    )
     lines.append("> for further benefit in live trading.")
     lines.append("")
 
@@ -903,7 +1000,12 @@ def write_report(
         "strategy": strategy,
     }
     with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(summary, f, indent=2, default=lambda o: None if (isinstance(o, float) and np.isnan(o)) else o)
+        json.dump(
+            summary,
+            f,
+            indent=2,
+            default=lambda o: None if (isinstance(o, float) and np.isnan(o)) else o,
+        )
     log(f"wrote {json_path}")
 
 
@@ -915,8 +1017,8 @@ def main() -> None:
     os.makedirs(REPORT_DIR, exist_ok=True)
 
     log("loading market data ...")
-    close, amount, daily_ret = load_close_amount()
-    log(f"data loaded in {time.time()-t0:.1f}s")
+    close, amount, _daily_ret = load_close_amount()
+    log(f"data loaded in {time.time() - t0:.1f}s")
 
     # Forward returns
     fwd_returns = compute_forward_returns(close)
@@ -986,7 +1088,7 @@ def main() -> None:
         strategy,
         REPORT_DIR,
     )
-    log(f"DONE — total time {time.time()-t0:.1f}s")
+    log(f"DONE — total time {time.time() - t0:.1f}s")
 
 
 if __name__ == "__main__":

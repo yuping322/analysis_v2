@@ -26,7 +26,9 @@ from analysis_v2.data.sources._tushare_news_event import (
 )
 
 SKIPPED_TABLES = {
-    "concept_sentiment", "industry_news_sentiment", "news_raw",
+    "concept_sentiment",
+    "industry_news_sentiment",
+    "news_raw",
     "news_sentiment_daily",
 }
 
@@ -68,7 +70,13 @@ def test_tushare_analyst_report_maps_columns():
     out = fetch(None, pro, "2026-08-01", "2026-08-01", ["000001.SZ"], None)
 
     assert list(out.columns) == [
-        "symbol", "pub_date", "title", "broker", "rating", "url", "_source",
+        "symbol",
+        "pub_date",
+        "title",
+        "broker",
+        "rating",
+        "url",
+        "_source",
     ]
     assert out["symbol"].iloc[0] == "000001.SZ"
     assert out["broker"].iloc[0] == "中金公司"
@@ -112,8 +120,14 @@ def test_tushare_eco_calendar_single_day():
     out = fetch(None, pro, "2026-08-01", "2026-08-01", None, None)
 
     assert list(out.columns) == [
-        "date", "country", "event", "value", "pre_value", "fore_value",
-        "importance", "_source",
+        "date",
+        "country",
+        "event",
+        "value",
+        "pre_value",
+        "fore_value",
+        "importance",
+        "_source",
     ]
     assert out["date"].iloc[0] == "2026-08-01"
     assert out["value"].iloc[0] == 150.0
@@ -292,7 +306,8 @@ def test_akshare_major_contract_maps_real_columns_and_appends_exchange(monkeypat
         }
     )
     monkeypatch.setattr(
-        "akshare.stock_zdhtmx_em", lambda start_date, end_date: raw  # noqa: ARG005
+        "akshare.stock_zdhtmx_em",
+        lambda start_date, end_date: raw,  # noqa: ARG005
     )
     fetch = AKSHARE_FETCHERS["major_contract"]
 

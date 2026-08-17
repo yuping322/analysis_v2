@@ -28,6 +28,7 @@
     correlations.csv  相关性统计 + bootstrap p-value
     report.md         Markdown 报告
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,6 +47,7 @@ warnings.filterwarnings("ignore")
 # ============================================================================
 # 1. 数据层 — 复用 DataSourceContext 默认本地 View / validate 的 detect_w_pattern
 # ============================================================================
+
 
 def init_data():
     """初始化本地 parquet 数据源。"""
@@ -94,7 +96,7 @@ def get_best_params():
         entry_mode="pullback",
         entry_buffer=0.0,
         max_waves=2,
-        no_vol_expand=True,       # <-- 关键: 不用 vol 扩张, 只靠横盘+形态
+        no_vol_expand=True,  # <-- 关键: 不用 vol 扩张, 只靠横盘+形态
         min_listing_days=60,
         skip_limit_up=False,
     )
@@ -103,6 +105,7 @@ def get_best_params():
 # ============================================================================
 # 2. 核心计算
 # ============================================================================
+
 
 def compute_event_density(
     ds,
@@ -149,13 +152,30 @@ def compute_event_density(
             n_empty += 1
             continue
         sigs["symbol"] = sym
-        all_signals.append(sigs[["date", "symbol", "vol_ratio", "range_pct", "wave1_low", "wave_n_low", "close"]])
+        all_signals.append(
+            sigs[
+                [
+                    "date",
+                    "symbol",
+                    "vol_ratio",
+                    "range_pct",
+                    "wave1_low",
+                    "wave_n_low",
+                    "close",
+                ]
+            ]
+        )
         n_done += 1
         if progress and n_done % 50 == 0:
-            print(f"  .. {n_done}/{n_sym} done, {time.time()-t1:.0f}s", file=sys.stderr)
+            print(
+                f"  .. {n_done}/{n_sym} done, {time.time() - t1:.0f}s", file=sys.stderr
+            )
     detect_time = time.time() - t1
     if progress:
-        print(f"  Detection done: {n_done} with signals, {n_empty} empty, {detect_time:.0f}s", file=sys.stderr)
+        print(
+            f"  Detection done: {n_done} with signals, {n_empty} empty, {detect_time:.0f}s",
+            file=sys.stderr,
+        )
 
     if not all_signals:
         return {"error": "no signals found"}
@@ -192,7 +212,9 @@ def compute_event_density(
     daily["density_5d"] = daily["n_signals"].rolling(5, min_periods=1).sum()
     daily["density_10d"] = daily["n_signals"].rolling(10, min_periods=1).sum()
     daily["density_20d"] = daily["n_signals"].rolling(20, min_periods=1).sum()
-    daily["density_3d_weighted"] = daily["weighted_density"].rolling(3, min_periods=1).sum()
+    daily["density_3d_weighted"] = (
+        daily["weighted_density"].rolling(3, min_periods=1).sum()
+    )
 
     total_time = time.time() - t0
     return {
@@ -207,12 +229,15 @@ def compute_event_density(
     }
 
 
-def load_index(ds, code: str = "000905.SH", start: str = "2018-01-01", end: str = "2026-06-30") -> pd.DataFrame:
+def load_index(
+    ds, code: str = "000905.SH", start: str = "2018-01-01", end: str = "2026-06-30"
+) -> pd.DataFrame:
     """加载指数日线并计算 forward returns。"""
     idx = ds.get_index_daily(code, start_date=start, end_date=end)
     if idx is None or idx.empty:
         print(f"[!] Index {code} empty, trying raw parquet...", file=sys.stderr)
         from pathlib import Path
+
         parts = sorted(Path("data_cache/market_data/daily/index_daily").iterdir())
         idx_dfs = []
         for p in parts:
@@ -250,6 +275,7 @@ def load_index(ds, code: str = "000905.SH", start: str = "2018-01-01", end: str 
 # ============================================================================
 # 3. 分析
 # ============================================================================
+
 
 def cross_correlation(
     density: pd.Series,  # indexed by date
@@ -363,6 +389,7 @@ def top_events_analysis(
 # 4. 输出
 # ============================================================================
 
+
 def format_report(
     daily: pd.DataFrame,
     idx: pd.DataFrame,
@@ -393,8 +420,10 @@ def format_report(
     for col in ["n_signals", "density_5d", "density_20d"]:
         if col in daily.columns:
             s = daily[col]
-            lines.append(f"- **{col}**: mean={s.mean():.2f}, median={s.median():.2f}, max={s.max():.0f}, "
-                        f"min={s.min():.0f}, std={s.std():.2f}")
+            lines.append(
+                f"- **{col}**: mean={s.mean():.2f}, median={s.median():.2f}, max={s.max():.0f}, "
+                f"min={s.min():.0f}, std={s.std():.2f}"
+            )
     lines.append("")
 
     # By year
@@ -405,7 +434,9 @@ def format_report(
     lines.append("| 年份 | 总信号 | 日均信号 | 单日最高 | 交易日数 |")
     lines.append("|---|---|---|---|---|")
     for yr, row in yearly.iterrows():
-        lines.append(f"| {yr} | {int(row['sum'])} | {row['mean']:.1f} | {int(row['max'])} | {int(row['count'])} |")
+        lines.append(
+            f"| {yr} | {int(row['sum'])} | {row['mean']:.1f} | {int(row['max'])} | {int(row['count'])} |"
+        )
     lines.append("")
 
     # --- Correlation ---
@@ -417,16 +448,22 @@ def format_report(
     lines.append("|---|---|---|---|---|")
     for key, vals in corr.items():
         dens_col, fwd_period = key.split("__")
-        lines.append(f"| {dens_col} vs {fwd_period} | {vals.get('pearson', 'N/A'):+.4f} | "
-                    f"{vals.get('spearman', 'N/A'):+.4f} | {vals.get('n', 0)} |")
+        lines.append(
+            f"| {dens_col} vs {fwd_period} | {vals.get('pearson', 'N/A'):+.4f} | "
+            f"{vals.get('spearman', 'N/A'):+.4f} | {vals.get('n', 0)} |"
+        )
     lines.append("")
 
     # Bootstrap
     bs = analysis.get("bootstrap", {})
     if bs.get("p_value"):
-        lines.append(f"- **Bootstrap 显著性**: observed_corr={bs['observed_corr']:+.4f}, "
-                    f"p_value={bs['p_value']:.4f} ({'显著' if bs['p_value'] < 0.05 else '不显著'})")
-        lines.append(f"- **95% CI**: [{bs.get('ci_95_low', 'N/A'):+.4f}, {bs.get('ci_95_high', 'N/A'):+.4f}]")
+        lines.append(
+            f"- **Bootstrap 显著性**: observed_corr={bs['observed_corr']:+.4f}, "
+            f"p_value={bs['p_value']:.4f} ({'显著' if bs['p_value'] < 0.05 else '不显著'})"
+        )
+        lines.append(
+            f"- **95% CI**: [{bs.get('ci_95_low', 'N/A'):+.4f}, {bs.get('ci_95_high', 'N/A'):+.4f}]"
+        )
         lines.append("")
 
     # --- Regime analysis ---
@@ -438,8 +475,10 @@ def format_report(
         lines.append("| 制度 | 样本日 | 均值 | 中位数 | 胜率 | 标准差 |")
         lines.append("|---|---|---|---|---|---|")
         for _, row in regime.iterrows():
-            lines.append(f"| {row['regime']} | {int(row['n'])} | {row['mean']:+.2%} | "
-                        f"{row['median']:+.2%} | {row['win_rate']:.1%} | {row['std']:.2%} |")
+            lines.append(
+                f"| {row['regime']} | {int(row['n'])} | {row['mean']:+.2%} | "
+                f"{row['median']:+.2%} | {row['win_rate']:.1%} | {row['std']:.2%} |"
+            )
         lines.append("")
 
     # --- Yearly breakdown ---
@@ -449,7 +488,9 @@ def format_report(
         lines.append("---")
         lines.append("## 4. 按年分解")
         lines.append("")
-        lines.append("| 年份 | N 日 | 密度均值 | fwd_20d 均值 | fwd_20d 胜率 | 有无信号差距 |")
+        lines.append(
+            "| 年份 | N 日 | 密度均值 | fwd_20d 均值 | fwd_20d 胜率 | 有无信号差距 |"
+        )
         lines.append("|---|---|---|---|---|---|")
         for yr, sub in df_all.groupby("year"):
             sub_valid = sub[["density_5d", "fwd_20d"]].dropna()
@@ -457,10 +498,16 @@ def format_report(
                 continue
             dens_high = sub_valid[sub_valid["density_5d"] >= 3]
             dens_low = sub_valid[sub_valid["density_5d"] < 3]
-            gap = dens_high["fwd_20d"].mean() - dens_low["fwd_20d"].mean() if len(dens_high) > 0 and len(dens_low) > 0 else float("nan")
-            lines.append(f"| {yr} | {len(sub_valid)} | {sub_valid['density_5d'].mean():.1f} | "
-                        f"{sub_valid['fwd_20d'].mean():+.2%} | {(sub_valid['fwd_20d'] > 0).mean():.1%} | "
-                        f"{gap:+.2%} |")
+            gap = (
+                dens_high["fwd_20d"].mean() - dens_low["fwd_20d"].mean()
+                if len(dens_high) > 0 and len(dens_low) > 0
+                else float("nan")
+            )
+            lines.append(
+                f"| {yr} | {len(sub_valid)} | {sub_valid['density_5d'].mean():.1f} | "
+                f"{sub_valid['fwd_20d'].mean():+.2%} | {(sub_valid['fwd_20d'] > 0).mean():.1%} | "
+                f"{gap:+.2%} |"
+            )
         lines.append("")
 
     # --- Top events ---
@@ -473,10 +520,20 @@ def format_report(
         lines.append("|---|---|---|---|---|---|")
         for dt, row in top.iterrows():
             f10 = idx.loc[dt, "fwd_10d"] if dt in idx.index else float("nan")
-            f20 = idx.loc[dt, "fwd_20d"] if dt in idx.index and "fwd_20d" in idx.columns else float("nan")
-            f60 = idx.loc[dt, "fwd_60d"] if dt in idx.index and "fwd_60d" in idx.columns else float("nan")
-            lines.append(f"| {dt.date()} | {row['density_5d']:.0f} | {row['n_signals']:.0f} | "
-                        f"{f10:+.2%} | {f20:+.2%} | {f60:+.2%} |")
+            f20 = (
+                idx.loc[dt, "fwd_20d"]
+                if dt in idx.index and "fwd_20d" in idx.columns
+                else float("nan")
+            )
+            f60 = (
+                idx.loc[dt, "fwd_60d"]
+                if dt in idx.index and "fwd_60d" in idx.columns
+                else float("nan")
+            )
+            lines.append(
+                f"| {dt.date()} | {row['density_5d']:.0f} | {row['n_signals']:.0f} | "
+                f"{f10:+.2%} | {f20:+.2%} | {f60:+.2%} |"
+            )
         lines.append("")
 
     # --- Summary conclusion ---
@@ -487,11 +544,15 @@ def format_report(
     if not reg_df.empty:
         for _, row in reg_df.iterrows():
             if "density >= 3" in row["regime"]:
-                lines.append(f"- 高密度日 (density_5d ≥ 3, {int(row['n'])} 日): "
-                            f"fwd_20d 均值 = {row['mean']:+.2%}, 胜率 = {row['win_rate']:.1%}")
+                lines.append(
+                    f"- 高密度日 (density_5d ≥ 3, {int(row['n'])} 日): "
+                    f"fwd_20d 均值 = {row['mean']:+.2%}, 胜率 = {row['win_rate']:.1%}"
+                )
             if "density < 3" in row["regime"]:
-                lines.append(f"- 低密度日 ({int(row['n'])} 日): "
-                            f"fwd_20d 均值 = {row['mean']:+.2%}, 胜率 = {row['win_rate']:.1%}")
+                lines.append(
+                    f"- 低密度日 ({int(row['n'])} 日): "
+                    f"fwd_20d 均值 = {row['mean']:+.2%}, 胜率 = {row['win_rate']:.1%}"
+                )
     lines.append("")
     return "\n".join(lines)
 
@@ -501,9 +562,12 @@ def format_report(
 # ============================================================================
 
 
-def load_index_parquet(code: str = "000905.SH", start: str = "2018-01-01", end: str = "2026-06-30") -> pd.DataFrame:
+def load_index_parquet(
+    code: str = "000905.SH", start: str = "2018-01-01", end: str = "2026-06-30"
+) -> pd.DataFrame:
     """直接从 parquet 分区加载指数日线, 避免 schema 冲突。"""
     from pathlib import Path
+
     base = Path("data_cache/market_data/daily/index_daily")
     if not base.exists():
         return pd.DataFrame()
@@ -538,12 +602,10 @@ def load_index_parquet(code: str = "000905.SH", start: str = "2018-01-01", end: 
     return idx
 
 
-
-
-
 # ============================================================================
 # 6. Factor computation — compute density for a given date or date range
 # ============================================================================
+
 
 def compute_factor_for_date(
     pool_name: str = "csi500",
@@ -551,7 +613,7 @@ def compute_factor_for_date(
     lookback_days: int = 120,
 ) -> dict:
     """Compute event density factor for a single date.
-    
+
     Returns dict with:
       - density_5d: rolling 5-day sum of W-pattern signals
       - density_surge: pct change of density_5d over 5 days
@@ -569,6 +631,7 @@ def compute_factor_for_date(
 
     # Get data
     from datetime import timedelta
+
     dt = pd.Timestamp(date)
     start = (dt - timedelta(days=lookback_days + 60)).strftime("%Y-%m-%d")
     end = date
@@ -579,6 +642,7 @@ def compute_factor_for_date(
 
     # Detect W-pattern per stock
     from analysis_v2.indicators.pattern_detection import detect_w_pattern
+
     all_sigs = []
     for sym, df in df_dict.items():
         if df is None or df.empty or len(df) < 100:
@@ -591,10 +655,13 @@ def compute_factor_for_date(
 
     if not all_sigs:
         return {
-            "date": date, "pool": pool_name,
-            "n_signals": 0, "density_5d": 0,
+            "date": date,
+            "pool": pool_name,
+            "n_signals": 0,
+            "density_5d": 0,
             "density_surge": 0.0,
-            "hi_density_16": False, "hi_surge_50": False,
+            "hi_density_16": False,
+            "hi_surge_50": False,
             "n_stocks_with_signal": 0,
         }
 
@@ -603,7 +670,9 @@ def compute_factor_for_date(
 
     # Daily counts for last 60 days
     daily = sigs_all.groupby(sigs_all["date"].dt.date).size()
-    daily = daily.reindex(pd.date_range(end=dt.date(), periods=60, freq="B"), fill_value=0)
+    daily = daily.reindex(
+        pd.date_range(end=dt.date(), periods=60, freq="B"), fill_value=0
+    )
     daily.name = "n_signals"
 
     density_5d_val = daily.rolling(5).sum().iloc[-1]
@@ -611,7 +680,11 @@ def compute_factor_for_date(
     density_5d_prev = daily.rolling(5).sum().iloc[-6] if len(daily) >= 6 else 0
     surge = (density_5d_val / density_5d_prev - 1) if density_5d_prev > 0 else 0.0
 
-    today_count = int(sigs_all["date"].dt.date.value_counts().loc[dt.date()]) if dt.date() in sigs_all["date"].dt.date.values else 0
+    today_count = (
+        int(sigs_all["date"].dt.date.value_counts().loc[dt.date()])
+        if dt.date() in sigs_all["date"].dt.date.values
+        else 0
+    )
 
     return {
         "date": date,
@@ -620,8 +693,12 @@ def compute_factor_for_date(
         "density_5d": int(density_5d_val) if not pd.isna(density_5d_val) else 0,
         "density_10d": int(density_10d_val) if not pd.isna(density_10d_val) else 0,
         "density_surge": float(surge) if not pd.isna(surge) else 0.0,
-        "hi_density_16": bool(density_5d_val >= 16) if not pd.isna(density_5d_val) else False,
-        "hi_density_20": bool(density_5d_val >= 20) if not pd.isna(density_5d_val) else False,
+        "hi_density_16": bool(density_5d_val >= 16)
+        if not pd.isna(density_5d_val)
+        else False,
+        "hi_density_20": bool(density_5d_val >= 20)
+        if not pd.isna(density_5d_val)
+        else False,
         "hi_surge_50": bool(surge >= 0.50) if not pd.isna(surge) else False,
         "hi_surge_100": bool(surge >= 1.00) if not pd.isna(surge) else False,
         "n_stocks_with_signal": today_count,
@@ -631,6 +708,7 @@ def compute_factor_for_date(
 def cmd_factor(args):
     """因子计算子命令。"""
     import json
+
     result = compute_factor_for_date(
         pool_name=args.pool,
         date=args.date or args.end,
@@ -648,8 +726,12 @@ if __name__ == "__main__":
     sub = parser.add_subparsers(dest="command")
 
     # validate command (original main)
-    p_validate = sub.add_parser("validate", help="验证事件密度与 CSI500 forward 收益的关系")
-    p_validate.add_argument("--pool", default="csi500", choices=["hs300", "csi500", "csi1000", "union"])
+    p_validate = sub.add_parser(
+        "validate", help="验证事件密度与 CSI500 forward 收益的关系"
+    )
+    p_validate.add_argument(
+        "--pool", default="csi500", choices=["hs300", "csi500", "csi1000", "union"]
+    )
     p_validate.add_argument("--start", default="2018-01-01")
     p_validate.add_argument("--end", default="2026-06-30")
     p_validate.add_argument("--output", default="data_cache/temp/reports/event_density")
@@ -659,7 +741,9 @@ if __name__ == "__main__":
 
     # factor command
     p_factor = sub.add_parser("factor", help="计算单日事件密度因子值")
-    p_factor.add_argument("--pool", default="csi500", choices=["hs300", "csi500", "csi1000", "union"])
+    p_factor.add_argument(
+        "--pool", default="csi500", choices=["hs300", "csi500", "csi1000", "union"]
+    )
     p_factor.add_argument("--date", default=None, help="计算哪天的因子 (默认用 --end)")
     p_factor.add_argument("--end", default="2026-06-30")
     p_factor.add_argument("--lookback", type=int, default=120, help="回溯天数")
@@ -673,43 +757,74 @@ if __name__ == "__main__":
         print(f"[*] Resolving pool: {args.pool}", file=sys.stderr)
         pool = resolve_pool(ds, args.pool, args.end)
         if not pool:
-            print(f"[!] Pool {args.pool} empty, falling back to csi500", file=sys.stderr)
+            print(
+                f"[!] Pool {args.pool} empty, falling back to csi500", file=sys.stderr
+            )
             pool = resolve_pool(ds, "csi500", args.end)
         print(f"  Pool size: {len(pool)} stocks", file=sys.stderr)
 
-        result = compute_event_density(ds, pool, args.start, args.end, params, max_stocks=args.max_stocks)
+        result = compute_event_density(
+            ds, pool, args.start, args.end, params, max_stocks=args.max_stocks
+        )
         if "error" in result:
             print(f"[!] {result['error']}", file=sys.stderr)
             sys.exit(1)
 
         daily = result["daily"]
         all_signals = result["all_signals"]
-        print(f"\n[*] Density stats: total={int(daily['n_signals'].sum())}, "
-              f"mean={daily['n_signals'].mean():.1f}/d, max={int(daily['n_signals'].max())}", file=sys.stderr)
+        print(
+            f"\n[*] Density stats: total={int(daily['n_signals'].sum())}, "
+            f"mean={daily['n_signals'].mean():.1f}/d, max={int(daily['n_signals'].max())}",
+            file=sys.stderr,
+        )
 
         idx = load_index_parquet("000905.SH", args.start, args.end)
         if idx.empty:
             print("[!] Index empty", file=sys.stderr)
             sys.exit(1)
 
-        df_all = daily.join(idx[["fwd_5d", "fwd_10d", "fwd_20d", "fwd_60d", "ret_10d", "idx_vol_ratio"]], how="inner")
+        df_all = daily.join(
+            idx[
+                ["fwd_5d", "fwd_10d", "fwd_20d", "fwd_60d", "ret_10d", "idx_vol_ratio"]
+            ],
+            how="inner",
+        )
         correlations = {}
-        for dens_col in ["n_signals", "density_5d", "density_10d", "density_20d", "weighted_density"]:
+        for dens_col in [
+            "n_signals",
+            "density_5d",
+            "density_10d",
+            "density_20d",
+            "weighted_density",
+        ]:
             for fwd_period in ["fwd_10d", "fwd_20d", "fwd_60d"]:
                 if dens_col not in daily.columns or fwd_period not in idx.columns:
                     continue
-                correlations[f"{dens_col}__{fwd_period}"] = cross_correlation(daily[dens_col], idx[fwd_period], dens_col)
+                correlations[f"{dens_col}__{fwd_period}"] = cross_correlation(
+                    daily[dens_col], idx[fwd_period], dens_col
+                )
 
         regime_df = regime_analysis(df_all, density_col="density_5d", fwd_col="fwd_20d")
-        bs = bootstrap_significance(df_all, density_col="density_5d", fwd_col="fwd_20d", n_iter=args.bootstrap_iter)
+        bs = bootstrap_significance(
+            df_all,
+            density_col="density_5d",
+            fwd_col="fwd_20d",
+            n_iter=args.bootstrap_iter,
+        )
         top = top_events_analysis(all_signals, daily, top_n=15)
 
         analysis = {
-            "n_signals": result["n_signals"], "n_stocks": result["n_stocks"],
-            "n_days": result["n_days"], "correlations": correlations,
-            "regime": regime_df, "bootstrap": bs, "top_events": top,
+            "n_signals": result["n_signals"],
+            "n_stocks": result["n_stocks"],
+            "n_days": result["n_days"],
+            "correlations": correlations,
+            "regime": regime_df,
+            "bootstrap": bs,
+            "top_events": top,
         }
-        report = format_report(daily, idx, all_signals, analysis, args.pool, args.start, args.end, params)
+        report = format_report(
+            daily, idx, all_signals, analysis, args.pool, args.start, args.end, params
+        )
 
         if not args.no_save:
             out_dir = Path(args.output)

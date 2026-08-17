@@ -66,37 +66,62 @@ def compute_macro_panels(
     if "yield_cn_10y" in bond_a.columns:
         d_rate = bond_a["yield_cn_10y"].diff()
     else:
-        d_rate = bond_a.iloc[:, 0].diff() if len(bond_a.columns) > 0 else pd.Series(dtype=float)
+        d_rate = (
+            bond_a.iloc[:, 0].diff()
+            if len(bond_a.columns) > 0
+            else pd.Series(dtype=float)
+        )
     if "yield_cn_spread_10_2" in bond_a.columns:
         d_spread = bond_a["yield_cn_spread_10_2"].diff()
     else:
-        d_spread = bond_a.iloc[:, 1].diff() if len(bond_a.columns) > 1 else pd.Series(dtype=float)
-    d_shibor = shibor_a.iloc[:, 0].diff() if shibor_a is not None and len(shibor_a.columns) > 0 else pd.Series(dtype=float)
+        d_spread = (
+            bond_a.iloc[:, 1].diff()
+            if len(bond_a.columns) > 1
+            else pd.Series(dtype=float)
+        )
+    d_shibor = (
+        shibor_a.iloc[:, 0].diff()
+        if shibor_a is not None and len(shibor_a.columns) > 0
+        else pd.Series(dtype=float)
+    )
 
     for w in [60, 120]:
         var_rate = d_rate.rolling(w, min_periods=30).var()
         cov = rets_a.rolling(w, min_periods=30).cov(d_rate)
-        beta_rate = cov.div(var_rate.values[:, None], axis=0).replace([np.inf, -np.inf], np.nan)
-        panels[f"macro_rate_beta_{w}"] = beta_rate.reindex(index=rets.index, columns=rets.columns)
+        beta_rate = cov.div(var_rate.values[:, None], axis=0).replace(
+            [np.inf, -np.inf], np.nan
+        )
+        panels[f"macro_rate_beta_{w}"] = beta_rate.reindex(
+            index=rets.index, columns=rets.columns
+        )
 
         var_sp = d_spread.rolling(w, min_periods=30).var()
         cov_sp = rets_a.rolling(w, min_periods=30).cov(d_spread)
-        beta_sp = cov_sp.div(var_sp.values[:, None], axis=0).replace([np.inf, -np.inf], np.nan)
-        panels[f"macro_spread_beta_{w}"] = beta_sp.reindex(index=rets.index, columns=rets.columns)
+        beta_sp = cov_sp.div(var_sp.values[:, None], axis=0).replace(
+            [np.inf, -np.inf], np.nan
+        )
+        panels[f"macro_spread_beta_{w}"] = beta_sp.reindex(
+            index=rets.index, columns=rets.columns
+        )
 
         if shibor_a is not None:
             var_sh = d_shibor.rolling(w, min_periods=30).var()
             cov_sh = rets_a.rolling(w, min_periods=30).cov(d_shibor)
-            beta_sh = cov_sh.div(var_sh.values[:, None], axis=0).replace([np.inf, -np.inf], np.nan)
-            panels[f"macro_shibor_beta_{w}"] = beta_sh.reindex(index=rets.index, columns=rets.columns)
+            beta_sh = cov_sh.div(var_sh.values[:, None], axis=0).replace(
+                [np.inf, -np.inf], np.nan
+            )
+            panels[f"macro_shibor_beta_{w}"] = beta_sh.reindex(
+                index=rets.index, columns=rets.columns
+            )
 
     rate_beta_keys = [k for k in panels if k.startswith("macro_rate_beta_")]
     if len(rate_beta_keys) >= 1:
         for k in rate_beta_keys:
-            panels[f"{k}_defensive"] = (-panels[k].rank(axis=1, pct=True))
+            panels[f"{k}_defensive"] = -panels[k].rank(axis=1, pct=True)
         def_ranked = pd.concat(
             [panels[k].rank(axis=1, pct=True) for k in rate_beta_keys],
-            axis=1, keys=rate_beta_keys
+            axis=1,
+            keys=rate_beta_keys,
         )
         panels["macro_defensive_composite"] = def_ranked.T.groupby(level=0).mean().T
 
@@ -108,7 +133,9 @@ def compute_macro_panels(
 _MACRO_CACHE: dict[str, pd.DataFrame] = {}
 
 
-def _load_macro_panel(subdir: str, cols: list[str] | None = None) -> pd.DataFrame | None:
+def _load_macro_panel(
+    subdir: str, cols: list[str] | None = None
+) -> pd.DataFrame | None:
     """Load macro time series as dates × columns DataFrame, cached.
 
     走 FactorCache.load_meta_panel(subdir, ...) 加载 {date_str: DataFrame}
@@ -131,9 +158,13 @@ def _load_macro_panel(subdir: str, cols: list[str] | None = None) -> pd.DataFram
         keep = [c for c in (cols or list(row.index)) if c in row.index and c != "date"]
         if not keep:
             continue
-        rows.append(pd.DataFrame(
-            [row[keep].values], index=[pd.Timestamp(ds)], columns=keep,
-        ))
+        rows.append(
+            pd.DataFrame(
+                [row[keep].values],
+                index=[pd.Timestamp(ds)],
+                columns=keep,
+            )
+        )
 
     if not rows:
         return None
@@ -153,9 +184,7 @@ class _BaseMacroBetaFactor(FactorBase):
     macro_subdir: str = "bond_yield"
     macro_col: str = "yield_cn_10y"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max((count or 250) + self.window + 30, 500)
 
@@ -197,6 +226,7 @@ class _BaseMacroBetaFactor(FactorBase):
 @FactorRegistry.register("macro_rate_beta_60", aliases=["MACRO_RATE_BETA_60"])
 class MacroRateBeta60Factor(_BaseMacroBetaFactor):
     """利率敏感 β — 60 日滚动窗口."""
+
     name = "macro_rate_beta_60"
     category = "defense_macro"
     description = "宏观 — 利率敏感 β (60日)"
@@ -206,6 +236,7 @@ class MacroRateBeta60Factor(_BaseMacroBetaFactor):
 @FactorRegistry.register("macro_rate_beta_120", aliases=["MACRO_RATE_BETA_120"])
 class MacroRateBeta120Factor(_BaseMacroBetaFactor):
     """利率敏感 β — 120 日滚动窗口."""
+
     name = "macro_rate_beta_120"
     category = "defense_macro"
     description = "宏观 — 利率敏感 β (120日)"
@@ -222,6 +253,7 @@ class _BaseSpreadBetaFactor(_BaseMacroBetaFactor):
 @FactorRegistry.register("macro_spread_beta_60", aliases=["MACRO_SPREAD_BETA_60"])
 class MacroSpreadBeta60Factor(_BaseSpreadBetaFactor):
     """利差敏感 β — 60 日滚动窗口."""
+
     name = "macro_spread_beta_60"
     category = "defense_macro"
     description = "宏观 — 利差敏感 β (60日)"
@@ -231,6 +263,7 @@ class MacroSpreadBeta60Factor(_BaseSpreadBetaFactor):
 @FactorRegistry.register("macro_spread_beta_120", aliases=["MACRO_SPREAD_BETA_120"])
 class MacroSpreadBeta120Factor(_BaseSpreadBetaFactor):
     """利差敏感 β — 120 日滚动窗口."""
+
     name = "macro_spread_beta_120"
     category = "defense_macro"
     description = "宏观 — 利差敏感 β (120日)"
@@ -248,6 +281,7 @@ class _BaseShiborBetaFactor(_BaseMacroBetaFactor):
 @FactorRegistry.register("macro_shibor_beta_60", aliases=["MACRO_SHIBOR_BETA_60"])
 class MacroShiborBeta60Factor(_BaseShiborBetaFactor):
     """Shibor 敏感 β — 60 日滚动窗口."""
+
     name = "macro_shibor_beta_60"
     category = "defense_macro"
     description = "宏观 — Shibor 敏感 β (60日)"
@@ -257,6 +291,7 @@ class MacroShiborBeta60Factor(_BaseShiborBetaFactor):
 @FactorRegistry.register("macro_shibor_beta_120", aliases=["MACRO_SHIBOR_BETA_120"])
 class MacroShiborBeta120Factor(_BaseShiborBetaFactor):
     """Shibor 敏感 β — 120 日滚动窗口."""
+
     name = "macro_shibor_beta_120"
     category = "defense_macro"
     description = "宏观 — Shibor 敏感 β (120日)"
@@ -284,9 +319,7 @@ class MacroDefensiveCompositeFactor(FactorBase):
     description = "宏观 — 防御复合分（负平均利率 β）"
     min_history = 180
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         beta_60 = MacroRateBeta60Factor(data_source=self.data_source).compute(
             symbol, end_date=end_date, count=count

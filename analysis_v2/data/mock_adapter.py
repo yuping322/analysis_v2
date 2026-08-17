@@ -2410,8 +2410,7 @@ class MockDataSource(MockSourceBase):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取AH股溢价数据（Mock）"""
-        df = pd.DataFrame()
-        return df
+        return pd.DataFrame()
 
     def get_margin_trading(
         self,
@@ -2818,8 +2817,7 @@ class MockDataSource(MockSourceBase):
                 }
             )
         df = pd.DataFrame(data)
-        df = df.set_index("调研日期")
-        return df
+        return df.set_index("调研日期")
 
     def get_concept_list(self) -> pd.DataFrame:
         """概念板块列表（Mock）
@@ -2908,8 +2906,7 @@ class MockDataSource(MockSourceBase):
                     "股票代码": code,
                 }
             )
-        df = pd.DataFrame(data).set_index("变更日期")
-        return df
+        return pd.DataFrame(data).set_index("变更日期")
 
     def get_st_stocks(self) -> list[str]:
         """ST股票列表（Mock）

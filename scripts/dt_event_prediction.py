@@ -81,7 +81,9 @@ RAW_KEEP_COLS = [
 def load_dt_data():
     """加载龙虎榜数据，生成标签：每个(stock, date)是否为 DT net buy top 30。"""
     files = sorted(glob.glob(str(DT_DIR / "date=*/**/*.parquet"), recursive=True))
-    print(f"DT 文件数: {len(files)}, 范围: {files[0].split('date=')[1].split('/')[0]} ~ {files[-1].split('date=')[1].split('/')[0]}")
+    print(
+        f"DT 文件数: {len(files)}, 范围: {files[0].split('date=')[1].split('/')[0]} ~ {files[-1].split('date=')[1].split('/')[0]}"
+    )
 
     chunks = []
     for f in files:
@@ -99,7 +101,9 @@ def load_dt_data():
     dt_buy = dt[dt["net_amount"] > 0].copy()
 
     # 每天按净买入额排序，取 top K
-    dt_buy["dow_rank"] = dt_buy.groupby("date")["net_amount"].rank(ascending=False, method="dense")
+    dt_buy["dow_rank"] = dt_buy.groupby("date")["net_amount"].rank(
+        ascending=False, method="dense"
+    )
     dt_buy["is_top30"] = (dt_buy["dow_rank"] <= TOP_K).astype(int)
 
     print(f"DT 总记录: {len(dt):,}")
@@ -112,14 +116,14 @@ def load_dt_data():
 
     # 移一天得到 T+1 标签
     label_today["date_next"] = label_today["date"]
-    label_tomorrow = label_today.rename(columns={
-        "symbol": "symbol",
-        "date_next": "date",
-        "is_top30": "label"
-    }).copy()
+    label_tomorrow = label_today.rename(
+        columns={"symbol": "symbol", "date_next": "date", "is_top30": "label"}
+    ).copy()
     label_tomorrow = label_tomorrow[["date", "symbol", "label"]]
 
-    print(f"T+1 标签表: {len(label_tomorrow):,} 条, 正样本: {label_tomorrow['label'].sum():,} ({label_tomorrow['label'].mean()*100:.1f}%)")
+    print(
+        f"T+1 标签表: {len(label_tomorrow):,} 条, 正样本: {label_tomorrow['label'].sum():,} ({label_tomorrow['label'].mean() * 100:.1f}%)"
+    )
     return label_tomorrow
 
 
@@ -144,9 +148,18 @@ def load_stock_daily_features(date_str):
 
     # 选择特征列
     feature_cols = {
-        "symbol", "date",
-        "open", "high", "low", "close", "pre_close",
-        "change_pct", "amplitude", "volume", "amount", "turnover_rate"
+        "symbol",
+        "date",
+        "open",
+        "high",
+        "low",
+        "close",
+        "pre_close",
+        "change_pct",
+        "amplitude",
+        "volume",
+        "amount",
+        "turnover_rate",
     }
     available = [c for c in feature_cols if c in df.columns]
     df = df[available]
@@ -207,14 +220,18 @@ def load_factors_for_date(date_str):
 
     rank_cols = [c for c in df.columns if c not in not_rank and c not in RAW_KEEP_COLS]
     for c in rank_cols:
-        df[f"z_{c}"] = df.groupby("date")[c].transform(lambda x: (x - x.mean()) / x.std())
+        df[f"z_{c}"] = df.groupby("date")[c].transform(
+            lambda x: (x - x.mean()) / x.std()
+        )
         df.drop(columns=[c], inplace=True)
 
     # 对 RAW_KEEP_COLS 也做 z-score
     keep_available = [c for c in RAW_KEEP_COLS if c in df.columns]
     for c in keep_available:
         if c in df.columns:
-            df[f"z_{c}"] = df.groupby("date")[c].transform(lambda x: (x - x.mean()) / x.std())
+            df[f"z_{c}"] = df.groupby("date")[c].transform(
+                lambda x: (x - x.mean()) / x.std()
+            )
             df.drop(columns=[c], inplace=True)
 
     return df
@@ -290,7 +307,11 @@ def main():
         if not factors.empty:
             merged = factors
             if not sd.empty:
-                sd = sd.rename(columns={c: f"sd_{c}" for c in sd.columns if c not in ("symbol", "date")})
+                sd = sd.rename(
+                    columns={
+                        c: f"sd_{c}" for c in sd.columns if c not in ("symbol", "date")
+                    }
+                )
                 merged = merged.merge(sd, on=["date", "symbol"], how="left")
         else:
             merged = sd
@@ -303,8 +324,12 @@ def main():
         merged["label"] = merged["label"].fillna(0).astype(int)
 
         # 分离特征和标签
-        feature_cols_in_data = [c for c in merged.columns
-                                if c not in ("date", "symbol", "label") and merged[c].dtype in (np.float64, np.float32, np.int64, np.int32)]
+        feature_cols_in_data = [
+            c
+            for c in merged.columns
+            if c not in ("date", "symbol", "label")
+            and merged[c].dtype in (np.float64, np.float32, np.int64, np.int32)
+        ]
 
         if feature_cols is None:
             feature_cols = feature_cols_in_data
@@ -324,7 +349,9 @@ def main():
             test_count += 1
 
         if (i + 1) % 100 == 0:
-            print(f"  已处理 {i+1}/{len(all_dates)} 天, train={train_count}, test={test_count}")
+            print(
+                f"  已处理 {i + 1}/{len(all_dates)} 天, train={train_count}, test={test_count}"
+            )
 
     print(f"\n  总处理: train={train_count}天, test={test_count}天")
     print(f"  特征维度: {len(feature_cols)}")
@@ -337,8 +364,8 @@ def main():
     X_test = np.vstack(X_test_list)
     y_test = np.concatenate(y_test_list)
 
-    print(f"  训练集: {X_train.shape}, 正样本率: {y_train.mean()*100:.2f}%")
-    print(f"  测试集: {X_test.shape}, 正样本率: {y_test.mean()*100:.2f}%")
+    print(f"  训练集: {X_train.shape}, 正样本率: {y_train.mean() * 100:.2f}%")
+    print(f"  测试集: {X_test.shape}, 正样本率: {y_test.mean() * 100:.2f}%")
 
     del X_train_list, y_train_list, X_test_list, y_test_list
     gc.collect()
@@ -383,6 +410,7 @@ def main():
 
     # IC 分析
     from scipy.stats import spearmanr
+
     ic, ic_p = spearmanr(y_prob, y_test)
     print(f"\n  RankIC: {ic:.4f} (p={ic_p:.4f})")
 
@@ -401,9 +429,13 @@ def main():
             continue
 
         # 找到这个日期对应的行范围
-        n_rows = sum(1 for d in all_dates[i:min(i+1, len(all_dates))] if d.strftime("%Y-%m-%d") == date_str)
+        n_rows = sum(
+            1
+            for d in all_dates[i : min(i + 1, len(all_dates))]
+            if d.strftime("%Y-%m-%d") == date_str
+        )
         # 简化：按标签值数找到每天边界
-        is_date = [d.strftime("%Y-%m-%d") == date_str for d in all_dates[:len(y_test)]]
+        is_date = [d.strftime("%Y-%m-%d") == date_str for d in all_dates[: len(y_test)]]
         # 更可靠的: 用测试集的累积方式
 
     # 改用天级 agg 方式——重算比较快
@@ -422,8 +454,8 @@ def main():
         if n_test_stocks == 0:
             continue
         # 获取当天的 prob 和 label (连续切片)
-        day_prob = y_prob[idx:idx + n_test_stocks]
-        day_label = y_test[idx:idx + n_test_stocks]
+        day_prob = y_prob[idx : idx + n_test_stocks]
+        day_label = y_test[idx : idx + n_test_stocks]
         idx += n_test_stocks
 
         for k in PREDICTION_K:
@@ -435,13 +467,15 @@ def main():
             recall = day_label[top_k_indices].sum() / max(day_label.sum(), 1)
             results_by_date.setdefault(k, []).append(precision)
             if k == 30:
-                test_panel.append({
-                    "date": date_str,
-                    "precision@30": precision,
-                    "recall@30": recall,
-                    "n_dt_actual": int(day_label.sum()),
-                    "n_total": len(day_label),
-                })
+                test_panel.append(
+                    {
+                        "date": date_str,
+                        "precision@30": precision,
+                        "recall@30": recall,
+                        "n_dt_actual": int(day_label.sum()),
+                        "n_total": len(day_label),
+                    }
+                )
 
     # 汇总
     print("\n  ╔══════════════════════════════════════════════╗")
@@ -452,7 +486,9 @@ def main():
         if vals:
             mean_p = np.mean(vals)
             std_p = np.std(vals)
-            print(f"  precision@{k:2d}: {mean_p:.4f} ± {std_p:.4f}  (vs random baseline: {y_test.mean():.4f})")
+            print(
+                f"  precision@{k:2d}: {mean_p:.4f} ± {std_p:.4f}  (vs random baseline: {y_test.mean():.4f})"
+            )
 
     # 5. 策略模拟
     print("\n[5/5] 策略模拟 (precision = 当天买 predicted top 30)...")
@@ -474,7 +510,7 @@ def main():
             # 平均收益约 +1.8%，但我们需要 precision 调整
             estimated_daily_return = avg_precision * 0.018 - (1 - avg_precision) * 0.01
             estimated_sharpe = estimated_daily_return / 0.02 * np.sqrt(252)
-            print(f"\n  预期日收益: {estimated_daily_return*100:.2f}%")
+            print(f"\n  预期日收益: {estimated_daily_return * 100:.2f}%")
             print(f"  预期 Sharpe: {estimated_sharpe:.2f}")
         else:
             print("\n  precision@30 低于 10%，不估算策略收益")

@@ -104,9 +104,7 @@ class ETFEvaluator:
         self._hist_cache[code] = result
         return result
 
-    def load_etf_panel(
-        self, lookback_days: int = 260
-    ) -> pd.DataFrame | None:
+    def load_etf_panel(self, lookback_days: int = 260) -> pd.DataFrame | None:
         """批量加载ETF日行情面板（CLI 用，pyarrow dataset 分区下推，~0.2s 取一年）。
 
         返回 DataFrame 的列为：
@@ -209,7 +207,7 @@ class ETFEvaluator:
         risk_detail = {}
         if hist_df is not None and len(hist_df) >= 5:
             risk_metrics = compute_risk_metrics_from_daily(hist_df)
-            risk_raw, risk_detail = score_risk(risk_metrics, category)
+            risk_raw, _risk_detail = score_risk(risk_metrics, category)
             result.update(
                 {
                     "volatility": round(float(risk_metrics["vol"]), 2),
@@ -224,7 +222,7 @@ class ETFEvaluator:
         adv_20d = 0
         if hist_df is not None and len(hist_df) >= 5:
             liq_metrics = compute_liquidity_metrics(hist_df)
-            liq_raw, liq_detail = score_liquidity(liq_metrics)
+            liq_raw, _liq_detail = score_liquidity(liq_metrics)
             adv_20d = liq_metrics["adv_20d"]
             result.update(
                 {
@@ -247,11 +245,11 @@ class ETFEvaluator:
         # 稳定分
         stab_raw = 50
         if ach_df is not None and len(ach_df) >= 5:
-            stab_raw, stab_detail = score_stability_from_achievement(ach_df)
+            stab_raw, _stab_detail = score_stability_from_achievement(ach_df)
         dim_scores["stability"] = round(float(stab_raw), 1)
 
         # 跟踪分
-        track_raw, track_detail = compute_tracking_quality(
+        track_raw, _track_detail = compute_tracking_quality(
             hist_df if hist_df is not None else pd.DataFrame()
         )
         dim_scores["tracking"] = round(float(track_raw), 1)
@@ -451,19 +449,14 @@ class ETFEvaluator:
 
         # 按代码索引 panel，使用原始 6 位代码作为键
         panel = panel.copy()
-        panel["code6"] = panel["etf_code"].str.replace(
-            r"\.(SZ|SH|OF)$", "", regex=True
-        )
+        panel["code6"] = panel["etf_code"].str.replace(r"\.(SZ|SH|OF)$", "", regex=True)
         grouped = {code6: g.sort_values("date") for code6, g in panel.groupby("code6")}
 
         results: list[dict] = []
         for _, row in etfs.iterrows():
             code_raw = row.get("etf_code", row.get("基金代码", ""))
             code = (
-                str(code_raw)
-                .replace(".SZ", "")
-                .replace(".SH", "")
-                .replace(".OF", "")
+                str(code_raw).replace(".SZ", "").replace(".SH", "").replace(".OF", "")
             )
             name = str(row.get("name", row.get("基金简称", code_raw)))
             cat = row.get("category", "其他ETF")
@@ -471,14 +464,16 @@ class ETFEvaluator:
             hist_df = grouped.get(code)
             n_trading = len(hist_df) if hist_df is not None else 0
 
-            result = self.evaluate_single(
-                code, name, cat, hist_df=hist_df, ach_df=None
-            )
+            result = self.evaluate_single(code, name, cat, hist_df=hist_df, ach_df=None)
 
             # 流动性硬过滤（成就/规模数据无源数据时略过规模/存续期过滤）
             from .filters import liquidity_filter
 
-            adv = result.get("adv_20d", 0) if isinstance(result.get("adv_20d"), (int, float)) else 0
+            adv = (
+                result.get("adv_20d", 0)
+                if isinstance(result.get("adv_20d"), (int, float))
+                else 0
+            )
             liq_pass, liq_reason = liquidity_filter(adv, cat)
             result["filter_passed"] = bool(liq_pass)
             result["filter_reasons"] = [] if liq_pass else [liq_reason]

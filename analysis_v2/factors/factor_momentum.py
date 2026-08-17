@@ -18,6 +18,7 @@ factor_momentum.py — 因子动量监控与动态权重调整
     monitor = FactorMomentumMonitor(config)
     adjusted_weights = monitor.adjust(original_weights)
 """
+
 from __future__ import annotations
 
 import json
@@ -86,10 +87,16 @@ class FactorMomentumMonitor:
             if factor_name := col:
                 if factor_name not in self.ic_history:
                     self.ic_history[factor_name] = pd.Series(dtype=float)
-                self.ic_history[factor_name] = pd.concat([
-                    self.ic_history[factor_name],
-                    series,
-                ]).groupby(level=0).last()  # deduplicate by date
+                self.ic_history[factor_name] = (
+                    pd.concat(
+                        [
+                            self.ic_history[factor_name],
+                            series,
+                        ]
+                    )
+                    .groupby(level=0)
+                    .last()
+                )  # deduplicate by date
         self.last_update = datetime.now()
 
     def compute_rolling_ic(self, factor_name: str) -> dict[str, float]:
@@ -103,14 +110,16 @@ class FactorMomentumMonitor:
                 "status": "insufficient_data",
             }
 
-        ic_20d = series.iloc[-self.ic_short_window:].mean()
-        ic_60d = series.iloc[-self.ic_long_window:].mean()
+        ic_20d = series.iloc[-self.ic_short_window :].mean()
+        ic_60d = series.iloc[-self.ic_long_window :].mean()
         ic_decay = (ic_20d / ic_60d - 1.0) if abs(ic_60d) > 1e-8 else np.nan
 
         # Determine status
         if np.isnan(ic_20d):
             status = "no_data"
-        elif ic_20d <= self.negative_threshold and (np.isnan(ic_60d) or ic_60d <= self.negative_threshold):
+        elif ic_20d <= self.negative_threshold and (
+            np.isnan(ic_60d) or ic_60d <= self.negative_threshold
+        ):
             status = "paused"
         elif ic_20d <= self.negative_threshold:
             status = "warning"
@@ -150,19 +159,25 @@ class FactorMomentumMonitor:
                 adjusted[name] = 0.0
                 logger.warning(
                     "Factor %s PAUSED: ic_20d=%.4f, ic_60d=%.4f",
-                    name, stats["ic_20d"], stats["ic_60d"],
+                    name,
+                    stats["ic_20d"],
+                    stats["ic_60d"],
                 )
             elif status == "warning":
                 adjusted[name] = weight * 0.5
                 logger.info(
                     "Factor %s WARNING: ic_20d=%.4f (reduced to %.4f)",
-                    name, stats["ic_20d"], adjusted[name],
+                    name,
+                    stats["ic_20d"],
+                    adjusted[name],
                 )
             elif status == "decay_alert":
                 adjusted[name] = weight * 0.75
                 logger.info(
                     "Factor %s DECAY: ic_decay=%.2f (reduced to %.4f)",
-                    name, stats["ic_decay"], adjusted[name],
+                    name,
+                    stats["ic_decay"],
+                    adjusted[name],
                 )
             else:
                 adjusted[name] = weight
@@ -284,8 +299,7 @@ tr:hover {{ background: #1e293b; }}
             "ic_long_window": self.ic_long_window,
             "last_update": self.last_update.isoformat() if self.last_update else None,
             "factors": {
-                name: self.compute_rolling_ic(name)
-                for name in self.ic_history
+                name: self.compute_rolling_ic(name) for name in self.ic_history
             },
         }
 
@@ -312,7 +326,9 @@ tr:hover {{ background: #1e293b; }}
             if stats.get("ic_20d") is not None and not np.isnan(stats["ic_20d"]):
                 monitor.ic_history[name] = pd.Series(
                     [stats["ic_20d"]] * monitor.ic_short_window,
-                    index=pd.date_range(end=datetime.now(), periods=monitor.ic_short_window, freq="B"),
+                    index=pd.date_range(
+                        end=datetime.now(), periods=monitor.ic_short_window, freq="B"
+                    ),
                 )
         if data.get("last_update"):
             monitor.last_update = datetime.fromisoformat(data["last_update"])
@@ -326,9 +342,13 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Factor Momentum Monitor")
     parser.add_argument("--portfolio", default="CLEAN_V1", help="Portfolio name")
-    parser.add_argument("--ic-file", type=str, help="Path to IC CSV/JSON file for batch update")
+    parser.add_argument(
+        "--ic-file", type=str, help="Path to IC CSV/JSON file for batch update"
+    )
     parser.add_argument("--output", type=str, help="Output HTML path")
-    parser.add_argument("--weights", type=str, help="JSON string of factor weights for adjustment")
+    parser.add_argument(
+        "--weights", type=str, help="JSON string of factor weights for adjustment"
+    )
     args = parser.parse_args()
 
     monitor = FactorMomentumMonitor(portfolio_name=args.portfolio)

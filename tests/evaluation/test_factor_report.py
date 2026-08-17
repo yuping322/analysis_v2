@@ -1,4 +1,5 @@
 """Tests for FactorReport — post-architecture-refactoring API."""
+
 from __future__ import annotations
 
 import sys
@@ -14,6 +15,7 @@ sys.modules.setdefault("analysis_v2.backtesting.types", mock.MagicMock())
 
 try:
     from analysis_v2.evaluation.reporting.factor_report import FactorReport
+
     _HAVE_DEPS = True
 except Exception:
     _HAVE_DEPS = False
@@ -40,13 +42,17 @@ class TestFactorReport:
     def test_init(self, sample_data):
         require_deps()
         factor, price = sample_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         assert report.factor_name == "test_factor"
 
     def test_run_no_backtest(self, sample_data):
         require_deps()
         factor, price = sample_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         result = report.run(run_backtest=False)
         assert result.factor_name == "test_factor"
         assert hasattr(result, "summary")
@@ -54,16 +60,21 @@ class TestFactorReport:
     def test_trace(self, sample_data):
         require_deps()
         factor, price = sample_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         report.run(run_backtest=False)
         trace_result = report.trace(date=factor.index[len(factor) // 2], n_quantiles=3)
         from analysis_v2.evaluation.statistics.audit.trace import TraceResult
+
         assert isinstance(trace_result, TraceResult)
 
     def test_to_html(self, sample_data, tmp_path):
         require_deps()
         factor, price = sample_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         report.run(run_backtest=False)
         html_path = str(tmp_path / "report.html")
         report.to_html(html_path)
@@ -72,7 +83,9 @@ class TestFactorReport:
     def test_export_data(self, sample_data, tmp_path):
         require_deps()
         factor, price = sample_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         report.run(run_backtest=False)
         output_paths = report.export_data(str(tmp_path))
         assert isinstance(output_paths, list)

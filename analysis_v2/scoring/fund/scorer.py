@@ -51,7 +51,8 @@ class FundScorer:
             glob.glob("data_cache/market_data/meta/fund_list/fetch_date=*")
         )
         if not meta_dirs:
-            raise FileNotFoundError("未找到基金列表数据, 请先运行数据同步")
+            msg = "未找到基金列表数据, 请先运行数据同步"
+            raise FileNotFoundError(msg)
 
         meta_dir = meta_dirs[-1]
         files = glob.glob(os.path.join(meta_dir, "*.parquet"))
@@ -277,7 +278,7 @@ class FundScorer:
             ranks = np.argsort(np.argsort(raw_scores))
             rank_pct = (ranks + 1) / (n + 1)
             scores = np.clip(100 * (1 - rank_pct * 1.2), 0, 100)
-            for r, s in zip(results, scores):
+            for r, s in zip(results, scores, strict=False):
                 r["return_score"] = round(float(s), 1)
 
         # 重新算总分
@@ -308,7 +309,7 @@ class FundScorer:
                 ranks = np.argsort(np.argsort(scores))
                 rank_pct = (ranks + 1) / (len(group) + 1)
                 new_scores = np.clip(100 * (1 - rank_pct * 1.2), 0, 100)
-                for r, s in zip(group, new_scores):
+                for r, s in zip(group, new_scores, strict=False):
                     r["stability_score"] = round(float(s), 1)
 
     # ── 全品类运行 ──
@@ -321,7 +322,7 @@ class FundScorer:
         categories = self._active_funds["category"].value_counts()
         all_results: dict[str, list[dict]] = {}
 
-        for cat, cnt in categories.items():
+        for cat, _cnt in categories.items():
             subset = self._active_funds[self._active_funds["category"] == cat]
             if sample:
                 subset = subset.head(min(len(subset), sample))

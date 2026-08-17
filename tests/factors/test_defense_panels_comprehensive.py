@@ -64,19 +64,25 @@ def generate_synthetic_panels(
     o = c.shift(1).fillna(c.iloc[0] * 0.99)
     h = pd.DataFrame(
         c.values * (1 + np.random.uniform(0, 0.02, (n_days, n_stocks))),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     ).copy()
     l = pd.DataFrame(
         c.values * (1 - np.random.uniform(0, 0.02, (n_days, n_stocks))),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     ).copy()
     v = pd.DataFrame(
         np.random.lognormal(mean=15, sigma=0.5, size=(n_days, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     ).copy()
     a = pd.DataFrame(
-        (c.values * v.values * np.random.uniform(0.5, 1.5, (n_days, n_stocks))).clip(min=1e6),
-        index=dates, columns=symbols,
+        (c.values * v.values * np.random.uniform(0.5, 1.5, (n_days, n_stocks))).clip(
+            min=1e6
+        ),
+        index=dates,
+        columns=symbols,
     ).copy()
 
     conc_rets = c.pct_change()
@@ -84,40 +90,67 @@ def generate_synthetic_panels(
 
     turnover_ratio = pd.DataFrame(
         np.random.uniform(0.005, 0.05, (n_days, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     ).copy()
     total_shares = pd.DataFrame(
         np.random.uniform(1e8, 1e10, (n_days, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     ).copy()
 
     mc = c * total_shares * 0.3
-    pe = pd.DataFrame(np.random.uniform(5, 50, (n_days, n_stocks)),
-                       index=dates, columns=symbols)
-    pb = pd.DataFrame(np.random.uniform(0.5, 10, (n_days, n_stocks)),
-                       index=dates, columns=symbols)
-    ps = pd.DataFrame(np.random.uniform(0.5, 20, (n_days, n_stocks)),
-                       index=dates, columns=symbols)
-    pcf = pd.DataFrame(np.random.uniform(1, 30, (n_days, n_stocks)),
-                        index=dates, columns=symbols)
+    pe = pd.DataFrame(
+        np.random.uniform(5, 50, (n_days, n_stocks)), index=dates, columns=symbols
+    )
+    pb = pd.DataFrame(
+        np.random.uniform(0.5, 10, (n_days, n_stocks)), index=dates, columns=symbols
+    )
+    ps = pd.DataFrame(
+        np.random.uniform(0.5, 20, (n_days, n_stocks)), index=dates, columns=symbols
+    )
+    pcf = pd.DataFrame(
+        np.random.uniform(1, 30, (n_days, n_stocks)), index=dates, columns=symbols
+    )
     dv_ttm = pd.DataFrame(
-        np.random.choice([0, 0.01, 0.02, 0.03, np.nan], size=(n_days, n_stocks),
-                          p=[0.3, 0.3, 0.2, 0.1, 0.1]),
-        index=dates, columns=symbols,
+        np.random.choice(
+            [0, 0.01, 0.02, 0.03, np.nan],
+            size=(n_days, n_stocks),
+            p=[0.3, 0.3, 0.2, 0.1, 0.1],
+        ),
+        index=dates,
+        columns=symbols,
     )
     dv_ratio = pd.DataFrame(
-        np.random.choice([0, 0.005, 0.01, 0.02, np.nan], size=(n_days, n_stocks),
-                          p=[0.3, 0.3, 0.2, 0.1, 0.1]),
-        index=dates, columns=symbols,
+        np.random.choice(
+            [0, 0.005, 0.01, 0.02, np.nan],
+            size=(n_days, n_stocks),
+            p=[0.3, 0.3, 0.2, 0.1, 0.1],
+        ),
+        index=dates,
+        columns=symbols,
     )
     log_ret = np.log(c / c.shift(1))
 
     return {
-        "c": c, "o": o, "h": h, "l": l, "v": v, "a": a,
-        "rets": rets, "conc_rets": conc_rets,
-        "turnover_ratio": turnover_ratio, "total_shares": total_shares,
-        "mc": mc, "pe": pe, "pb": pb, "ps": ps, "pcf": pcf,
-        "dv_ttm": dv_ttm, "dv_ratio": dv_ratio, "log_ret": log_ret,
+        "c": c,
+        "o": o,
+        "h": h,
+        "l": l,
+        "v": v,
+        "a": a,
+        "rets": rets,
+        "conc_rets": conc_rets,
+        "turnover_ratio": turnover_ratio,
+        "total_shares": total_shares,
+        "mc": mc,
+        "pe": pe,
+        "pb": pb,
+        "ps": ps,
+        "pcf": pcf,
+        "dv_ttm": dv_ttm,
+        "dv_ratio": dv_ratio,
+        "log_ret": log_ret,
     }
 
 
@@ -177,6 +210,7 @@ def check_panels_match(
 #  Test 1: Multi-seed stability
 # ═══════════════════════════════════════════════════════════════
 
+
 class TestMultiSeedStability:
     """Verify panel functions produce exact same output for same seed."""
 
@@ -192,13 +226,25 @@ class TestMultiSeedStability:
 
         data = generate_synthetic_panels(seed=seed)
         ref = add_sentiment_composite(
-            {}, data["c"], data["o"], data["h"], data["l"],
-            data["v"], data["a"], data["rets"],
-            data["turnover_ratio"], None,
+            {},
+            data["c"],
+            data["o"],
+            data["h"],
+            data["l"],
+            data["v"],
+            data["a"],
+            data["rets"],
+            data["turnover_ratio"],
+            None,
         )
         test = compute_sentiment_panels(
-            c=data["c"], o=data["o"], h=data["h"], l=data["l"],
-            v=data["v"], a=data["a"], rets=data["rets"],
+            c=data["c"],
+            o=data["o"],
+            h=data["h"],
+            l=data["l"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
             turnover_ratio=data["turnover_ratio"],
         )
         fails = check_panels_match(ref, test, f"sentiment/seed={seed}")
@@ -214,12 +260,23 @@ class TestMultiSeedStability:
 
         data = generate_synthetic_panels(seed=seed)
         ref = add_vpin_factors(
-            {}, data["c"], data["o"], data["h"], data["l"],
-            data["v"], data["a"], data["rets"],
+            {},
+            data["c"],
+            data["o"],
+            data["h"],
+            data["l"],
+            data["v"],
+            data["a"],
+            data["rets"],
         )
         test = compute_vpin_panels(
-            c=data["c"], o=data["o"], h=data["h"], l=data["l"],
-            v=data["v"], a=data["a"], rets=data["rets"],
+            c=data["c"],
+            o=data["o"],
+            h=data["h"],
+            l=data["l"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
         )
         fails = check_panels_match(ref, test, f"vpin/seed={seed}")
         assert not fails, "\n".join(fails)
@@ -234,11 +291,19 @@ class TestMultiSeedStability:
 
         data = generate_synthetic_panels(seed=seed)
         ref = add_liquidity_factors(
-            {}, data["c"], data["v"], data["a"], data["rets"],
-            data["turnover_ratio"], data["total_shares"],
+            {},
+            data["c"],
+            data["v"],
+            data["a"],
+            data["rets"],
+            data["turnover_ratio"],
+            data["total_shares"],
         )
         test = compute_liquidity_panels(
-            c=data["c"], v=data["v"], a=data["a"], rets=data["rets"],
+            c=data["c"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
             turnover_ratio=data["turnover_ratio"],
             total_shares=data["total_shares"],
         )
@@ -249,6 +314,7 @@ class TestMultiSeedStability:
 # ═══════════════════════════════════════════════════════════════
 #  Test 2: Edge cases
 # ═══════════════════════════════════════════════════════════════
+
 
 class TestEdgeCases:
     """Verify panel functions handle edge cases gracefully."""
@@ -268,8 +334,12 @@ class TestEdgeCases:
         a = data["a"]
 
         from analysis_v2.factors.defense_liquidity_ext import compute_liquidity_panels
+
         panels = compute_liquidity_panels(
-            c=c, v=v, a=a, rets=data["rets"],
+            c=c,
+            v=v,
+            a=a,
+            rets=data["rets"],
             turnover_ratio=data["turnover_ratio"].copy(),
             total_shares=data["total_shares"].copy(),
         )
@@ -296,9 +366,13 @@ class TestEdgeCases:
         turnover_ratio = pd.DataFrame(tr_arr, index=tr_df.index, columns=tr_df.columns)
 
         from analysis_v2.factors.defense_liquidity_ext import compute_liquidity_panels
+
         panels = compute_liquidity_panels(
-            c=data["c"].copy(), v=v, a=data["a"].copy(),
-            rets=data["rets"], turnover_ratio=turnover_ratio,
+            c=data["c"].copy(),
+            v=v,
+            a=data["a"].copy(),
+            rets=data["rets"],
+            turnover_ratio=turnover_ratio,
             total_shares=data["total_shares"].copy(),
         )
         assert isinstance(panels, dict)
@@ -307,9 +381,14 @@ class TestEdgeCases:
         """None turnover_ratio — should still produce amihud panels."""
         data = generate_synthetic_panels()
         from analysis_v2.factors.defense_liquidity_ext import compute_liquidity_panels
+
         panels = compute_liquidity_panels(
-            c=data["c"], v=data["v"], a=data["a"], rets=data["rets"],
-            turnover_ratio=None, total_shares=None,
+            c=data["c"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
+            turnover_ratio=None,
+            total_shares=None,
         )
         assert isinstance(panels, dict)
         assert "liquidity_amihud" in panels
@@ -321,22 +400,32 @@ class TestEdgeCases:
         symbols = ["000001.sz", "000002.sz"]
         nan_df = pd.DataFrame(np.nan, index=dates, columns=symbols).copy()
         from analysis_v2.factors.defense_liquidity_ext import compute_liquidity_panels
+
         panels = compute_liquidity_panels(
-            c=nan_df, v=nan_df, a=nan_df, rets=nan_df,
-            turnover_ratio=nan_df, total_shares=nan_df,
+            c=nan_df,
+            v=nan_df,
+            a=nan_df,
+            rets=nan_df,
+            turnover_ratio=nan_df,
+            total_shares=nan_df,
         )
         assert isinstance(panels, dict)
         for k, vpanel in panels.items():
-            assert vpanel.isna().all().all() or vpanel.empty, \
-                f"{k} has non-NaN values"
+            assert vpanel.isna().all().all() or vpanel.empty, f"{k} has non-NaN values"
 
     def test_single_stock(self):
         """Single stock panel — should work."""
         data = generate_synthetic_panels(n_stocks=1, seed=42)
         from analysis_v2.factors.defense_sentiment import compute_sentiment_panels
+
         panels = compute_sentiment_panels(
-            c=data["c"], o=data["o"], h=data["h"], l=data["l"],
-            v=data["v"], a=data["a"], rets=data["rets"],
+            c=data["c"],
+            o=data["o"],
+            h=data["h"],
+            l=data["l"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
             turnover_ratio=data["turnover_ratio"],
         )
         assert isinstance(panels, dict)
@@ -347,9 +436,15 @@ class TestEdgeCases:
         """20 stocks × 500 days — verify performance and correctness."""
         data = generate_synthetic_panels(n_stocks=20, n_days=500, seed=42)
         from analysis_v2.factors.defense_vpin import compute_vpin_panels
+
         panels = compute_vpin_panels(
-            c=data["c"], o=data["o"], h=data["h"], l=data["l"],
-            v=data["v"], a=data["a"], rets=data["rets"],
+            c=data["c"],
+            o=data["o"],
+            h=data["h"],
+            l=data["l"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
         )
         assert isinstance(panels, dict)
         for k, vpanel in panels.items():
@@ -360,6 +455,7 @@ class TestEdgeCases:
 #  Test 3: Point-in-time invariance (no look-ahead bias)
 # ═══════════════════════════════════════════════════════════════
 
+
 class TestPointInTime:
     """Verify that factor values at time t depend only on data up to t."""
 
@@ -367,7 +463,7 @@ class TestPointInTime:
     def _future_proof(panel: pd.DataFrame, cutoff_idx: int) -> pd.DataFrame:
         """Set all data after cutoff_idx to NaN. Returns modified copy."""
         p = panel.copy()
-        p.iloc[cutoff_idx + 1:] = np.nan
+        p.iloc[cutoff_idx + 1 :] = np.nan
         return p
 
     @staticmethod
@@ -419,27 +515,33 @@ class TestPointInTime:
 
     def test_sentiment_no_lookahead(self):
         from analysis_v2.factors.defense_sentiment import compute_sentiment_panels
+
         data = generate_synthetic_panels(seed=123)
         failures = self._check_no_lookahead(
-            compute_sentiment_panels, data,
+            compute_sentiment_panels,
+            data,
             ["c", "o", "h", "l", "v", "a", "rets", "turnover_ratio"],
         )
         assert not failures, "\n".join(failures)
 
     def test_vpin_no_lookahead(self):
         from analysis_v2.factors.defense_vpin import compute_vpin_panels
+
         data = generate_synthetic_panels(seed=123)
         failures = self._check_no_lookahead(
-            compute_vpin_panels, data,
+            compute_vpin_panels,
+            data,
             ["c", "o", "h", "l", "v", "a", "rets"],
         )
         assert not failures, "\n".join(failures)
 
     def test_liquidity_no_lookahead(self):
         from analysis_v2.factors.defense_liquidity_ext import compute_liquidity_panels
+
         data = generate_synthetic_panels(seed=123)
         failures = self._check_no_lookahead(
-            compute_liquidity_panels, data,
+            compute_liquidity_panels,
+            data,
             ["c", "v", "a", "rets", "turnover_ratio", "total_shares"],
         )
         assert not failures, "\n".join(failures)
@@ -448,6 +550,7 @@ class TestPointInTime:
         """Verify no shift(-1) in quality panel function source code."""
         import inspect
         from analysis_v2.factors.defense_quality import compute_quality_panels
+
         src = inspect.getsource(compute_quality_panels)
         assert "shift(-1)" not in src, "compute_quality_panels contains shift(-1)!"
 
@@ -468,8 +571,7 @@ class TestPointInTime:
         ]:
             src = inspect.getsource(func)
             # Must use pct_change() (concurrent returns) somewhere in body
-            assert "pct_change(" in src, \
-                f"{name} does not use pct_change()"
+            assert "pct_change(" in src, f"{name} does not use pct_change()"
             # Get function body only (skip signature)
             lines = src.split("\n")
             body_lines = []
@@ -478,49 +580,70 @@ class TestPointInTime:
                 if line.strip().startswith("def ") or line.strip() == '"""':
                     continue
                 if line.strip().startswith('"""'):
-                    in_docstring = not in_docstring if 'in_docstring' in dir() else True
+                    in_docstring = not in_docstring if "in_docstring" in dir() else True
                     continue
                 is_docstring = False
                 body_lines.append(line)
             body = "\n".join(lines[3:])  # skip def + docstring lines
             import re
+
             # Check that inside the body, variable 'rets' (not parameter def)
             # is NOT used for factor calculations
             for line in body.split("\n"):
                 stripped = line.strip()
-                if re.search(r'\brets\b', stripped) and not stripped.startswith("#"):
+                if re.search(r"\brets\b", stripped) and not stripped.startswith("#"):
                     # Allow: _rets_clean = ..., rets in function call,
                     # rets as function parameter
-                    if re.search(r'\brets\b', stripped) and "_rets_clean" not in stripped:
+                    if (
+                        re.search(r"\brets\b", stripped)
+                        and "_rets_clean" not in stripped
+                    ):
                         # Check if it's a parameter definition
                         if "pd.DataFrame" in stripped or "= None" in stripped:
                             continue  # skip parameter declarations
-                        if "rets)" in stripped or "rets," in stripped or "(rets" in stripped:
+                        if (
+                            "rets)" in stripped
+                            or "rets," in stripped
+                            or "(rets" in stripped
+                        ):
                             continue  # passing to other function — OK
                         # This line uses raw rets for computation — FAIL
-                        if re.search(r'\brets\b', stripped):
+                        if re.search(r"\brets\b", stripped):
                             # Allow if it's just passing through
-                            if not any(op in stripped for op in ["rets.", "rets[", "rets "]):
+                            if not any(
+                                op in stripped for op in ["rets.", "rets[", "rets "]
+                            ):
                                 continue
-                            assert "_rets_clean" in stripped or not re.search(r'\brets\b', line), \
-                                f"{name} uses raw rets in computation: {stripped}"
+                            assert "_rets_clean" in stripped or not re.search(
+                                r"\brets\b", line
+                            ), f"{name} uses raw rets in computation: {stripped}"
 
 
 # ═══════════════════════════════════════════════════════════════
 #  Test 4: Deterministic output
 # ═══════════════════════════════════════════════════════════════
 
+
 class TestDeterministic:
     """Panel functions must be pure: same input → same output."""
 
-    @pytest.mark.parametrize("func_path,nkeys", [
-        ("analysis_v2.factors.defense_vpin:compute_vpin_panels",
-         ["c", "o", "h", "l", "v", "a", "rets"]),
-        ("analysis_v2.factors.defense_sentiment:compute_sentiment_panels",
-         ["c", "o", "h", "l", "v", "a", "rets", "turnover_ratio"]),
-        ("analysis_v2.factors.defense_liquidity_ext:compute_liquidity_panels",
-         ["c", "v", "a", "rets", "turnover_ratio", "total_shares"]),
-    ])
+    @pytest.mark.parametrize(
+        "func_path,nkeys",
+        [
+            (
+                "analysis_v2.factors.defense_vpin:compute_vpin_panels",
+                ["c", "o", "h", "l", "v", "a", "rets"],
+            ),
+            (
+                "analysis_v2.factors.defense_sentiment:compute_sentiment_panels",
+                ["c", "o", "h", "l", "v", "a", "rets", "turnover_ratio"],
+            ),
+            (
+                "analysis_v2.factors.defense_liquidity_ext:compute_liquidity_panels",
+                ["c", "v", "a", "rets", "turnover_ratio", "total_shares"],
+            ),
+        ],
+    )
     def test_deterministic(self, func_path, nkeys):
         """Same input → exact same output (including NaN positions)."""
         mod_name, func_name = func_path.split(":")
@@ -545,9 +668,10 @@ class TestDeterministic:
             if len(common_idx) == 0 or len(common_col) == 0:
                 continue
             same = (
-                (fs.loc[common_idx, common_col] == ss.loc[common_idx, common_col])
-                | (fs.loc[common_idx, common_col].isna()
-                   & ss.loc[common_idx, common_col].isna())
+                fs.loc[common_idx, common_col] == ss.loc[common_idx, common_col]
+            ) | (
+                fs.loc[common_idx, common_col].isna()
+                & ss.loc[common_idx, common_col].isna()
             )
             assert same.all().all(), f"{key} differs between runs"
 
@@ -555,6 +679,7 @@ class TestDeterministic:
 # ═══════════════════════════════════════════════════════════════
 #  Test 5: Cross-validation
 # ═══════════════════════════════════════════════════════════════
+
 
 class TestCrossValidation:
     """Cross-validate panel functions (e.g. VPIN vs Liquidity Amihud)."""
@@ -566,11 +691,19 @@ class TestCrossValidation:
 
         data = generate_synthetic_panels(seed=42)
         vpin_panels = compute_vpin_panels(
-            c=data["c"], o=data["o"], h=data["h"], l=data["l"],
-            v=data["v"], a=data["a"], rets=data["rets"],
+            c=data["c"],
+            o=data["o"],
+            h=data["h"],
+            l=data["l"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
         )
         liq_panels = compute_liquidity_panels(
-            c=data["c"], v=data["v"], a=data["a"], rets=data["rets"],
+            c=data["c"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
             turnover_ratio=data["turnover_ratio"],
             total_shares=data["total_shares"],
         )
@@ -597,41 +730,52 @@ class TestCrossValidation:
 #  Test 6: Input shape and type robustness
 # ═══════════════════════════════════════════════════════════════
 
+
 class TestInputRobustness:
     """Verify panel functions handle various input shapes and types."""
 
     def test_with_int_columns(self):
         """Columns as ints instead of strings."""
         from analysis_v2.factors.defense_liquidity_ext import compute_liquidity_panels
-        dates = pd.bdate_range(start="2025-07-01", periods=100)
-        c = pd.DataFrame(np.random.randn(100, 3).cumsum(axis=0) + 10,
-                          index=dates, columns=[1, 2, 3])
-        v = pd.DataFrame(np.random.lognormal(15, 0.5, (100, 3)),
-                          index=dates, columns=[1, 2, 3])
-        a = pd.DataFrame(np.abs(np.random.randn(100, 3)) * 1e7,
-                          index=dates, columns=[1, 2, 3])
-        rets = c.pct_change()
-        tr = pd.DataFrame(np.random.uniform(0.005, 0.05, (100, 3)),
-                           index=dates, columns=[1, 2, 3])
 
-        panels = compute_liquidity_panels(c=c, v=v, a=a, rets=rets,
-                                           turnover_ratio=tr)
+        dates = pd.bdate_range(start="2025-07-01", periods=100)
+        c = pd.DataFrame(
+            np.random.randn(100, 3).cumsum(axis=0) + 10, index=dates, columns=[1, 2, 3]
+        )
+        v = pd.DataFrame(
+            np.random.lognormal(15, 0.5, (100, 3)), index=dates, columns=[1, 2, 3]
+        )
+        a = pd.DataFrame(
+            np.abs(np.random.randn(100, 3)) * 1e7, index=dates, columns=[1, 2, 3]
+        )
+        rets = c.pct_change()
+        tr = pd.DataFrame(
+            np.random.uniform(0.005, 0.05, (100, 3)), index=dates, columns=[1, 2, 3]
+        )
+
+        panels = compute_liquidity_panels(c=c, v=v, a=a, rets=rets, turnover_ratio=tr)
         assert isinstance(panels, dict)
         assert len(panels) > 0
 
     def test_with_string_index(self):
         """String date index instead of DatetimeIndex."""
         from analysis_v2.factors.defense_vpin import compute_vpin_panels
+
         dates = [f"2025-01-{d:02d}" for d in range(1, 31)]
-        c = pd.DataFrame(np.random.randn(30, 3).cumsum(axis=0) + 10,
-                          index=dates, columns=["A", "B", "C"])
+        c = pd.DataFrame(
+            np.random.randn(30, 3).cumsum(axis=0) + 10,
+            index=dates,
+            columns=["A", "B", "C"],
+        )
         o = c * 0.99
         h = c * 1.01
         l = c * 0.99
-        v = pd.DataFrame(np.random.lognormal(15, 0.5, (30, 3)),
-                          index=dates, columns=["A", "B", "C"])
-        a = pd.DataFrame(np.abs(np.random.randn(30, 3)) * 1e7,
-                          index=dates, columns=["A", "B", "C"])
+        v = pd.DataFrame(
+            np.random.lognormal(15, 0.5, (30, 3)), index=dates, columns=["A", "B", "C"]
+        )
+        a = pd.DataFrame(
+            np.abs(np.random.randn(30, 3)) * 1e7, index=dates, columns=["A", "B", "C"]
+        )
         rets = c.pct_change().shift(-1)
         panels = compute_vpin_panels(c=c, o=o, h=h, l=l, v=v, a=a, rets=rets)
         assert isinstance(panels, dict)
@@ -639,10 +783,14 @@ class TestInputRobustness:
     def test_reproducible_after_fix(self):
         """Verify that fix for look-ahead actually changed behavior."""
         from analysis_v2.factors.defense_liquidity_ext import compute_liquidity_panels
+
         data = generate_synthetic_panels(seed=42)
 
         panels_clean = compute_liquidity_panels(
-            c=data["c"], v=data["v"], a=data["a"], rets=data["rets"],
+            c=data["c"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
             turnover_ratio=data["turnover_ratio"],
             total_shares=data["total_shares"],
         )
@@ -650,7 +798,7 @@ class TestInputRobustness:
         # Replicate with forward returns (like original bug)
         _rets_buggy = data["conc_rets"].shift(-1)
         with np.errstate(divide="ignore", invalid="ignore"):
-            buggy_a = (_rets_buggy.abs() / data["a"].replace(0, np.nan))
+            buggy_a = _rets_buggy.abs() / data["a"].replace(0, np.nan)
             buggy_amihud = buggy_a.rolling(20, min_periods=5).mean()
 
         clean_amihud = panels_clean.get("liquidity_amihud_ma20")
@@ -658,14 +806,16 @@ class TestInputRobustness:
 
         diff = clean_amihud.values - buggy_amihud.values
         abs_diff = np.nanmax(np.abs(diff))
-        assert abs_diff > 1e-15 or np.isnan(abs_diff), \
+        assert abs_diff > 1e-15 or np.isnan(abs_diff), (
             "Clean and buggy versions produce identical results!"
+        )
         print(f"  ✅ Bug-fix verification: clean_vs_buggy max_diff={abs_diff:.6f}")
 
 
 # ═══════════════════════════════════════════════════════════════
 #  Test 7: Source-of-truth comparison
 # ═══════════════════════════════════════════════════════════════
+
 
 class TestSourceTruth:
     """Compare library panel functions vs source add_* functions."""
@@ -677,11 +827,25 @@ class TestSourceTruth:
         from analysis_v2.factors.defense_vpin import compute_vpin_panels
 
         data = generate_synthetic_panels(seed=42)
-        ref = add_vpin_factors({}, data["c"], data["o"], data["h"],
-                                data["l"], data["v"], data["a"], data["rets"])
-        test = compute_vpin_panels(c=data["c"], o=data["o"], h=data["h"],
-                                    l=data["l"], v=data["v"], a=data["a"],
-                                    rets=data["rets"])
+        ref = add_vpin_factors(
+            {},
+            data["c"],
+            data["o"],
+            data["h"],
+            data["l"],
+            data["v"],
+            data["a"],
+            data["rets"],
+        )
+        test = compute_vpin_panels(
+            c=data["c"],
+            o=data["o"],
+            h=data["h"],
+            l=data["l"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
+        )
 
         fails = check_panels_match(ref, test, "vpin_vs_source")
         assert not fails, "\n".join(fails)
@@ -693,14 +857,28 @@ class TestSourceTruth:
         from analysis_v2.factors.defense_sentiment import compute_sentiment_panels
 
         data = generate_synthetic_panels(seed=42)
-        ref = add_sentiment_composite({}, data["c"], data["o"], data["h"],
-                                       data["l"], data["v"], data["a"],
-                                       data["rets"], data["turnover_ratio"],
-                                       None)
-        test = compute_sentiment_panels(c=data["c"], o=data["o"], h=data["h"],
-                                         l=data["l"], v=data["v"], a=data["a"],
-                                         rets=data["rets"],
-                                         turnover_ratio=data["turnover_ratio"])
+        ref = add_sentiment_composite(
+            {},
+            data["c"],
+            data["o"],
+            data["h"],
+            data["l"],
+            data["v"],
+            data["a"],
+            data["rets"],
+            data["turnover_ratio"],
+            None,
+        )
+        test = compute_sentiment_panels(
+            c=data["c"],
+            o=data["o"],
+            h=data["h"],
+            l=data["l"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
+            turnover_ratio=data["turnover_ratio"],
+        )
 
         fails = check_panels_match(ref, test, "sentiment_vs_source")
         assert not fails, "\n".join(fails)
@@ -712,13 +890,23 @@ class TestSourceTruth:
         from analysis_v2.factors.defense_liquidity_ext import compute_liquidity_panels
 
         data = generate_synthetic_panels(seed=42)
-        ref = add_liquidity_factors({}, data["c"], data["v"], data["a"],
-                                     data["rets"], data["turnover_ratio"],
-                                     data["total_shares"])
-        test = compute_liquidity_panels(c=data["c"], v=data["v"], a=data["a"],
-                                         rets=data["rets"],
-                                         turnover_ratio=data["turnover_ratio"],
-                                         total_shares=data["total_shares"])
+        ref = add_liquidity_factors(
+            {},
+            data["c"],
+            data["v"],
+            data["a"],
+            data["rets"],
+            data["turnover_ratio"],
+            data["total_shares"],
+        )
+        test = compute_liquidity_panels(
+            c=data["c"],
+            v=data["v"],
+            a=data["a"],
+            rets=data["rets"],
+            turnover_ratio=data["turnover_ratio"],
+            total_shares=data["total_shares"],
+        )
 
         fails = check_panels_match(ref, test, "liquidity_vs_source")
         assert not fails, "\n".join(fails)

@@ -33,7 +33,8 @@ def _load_ohlcv_all(start: str, end: str) -> pd.DataFrame:
     """Load OHLCV for full period as a flat DataFrame."""
     cache = FactorCache()
     ohlcv = cache.load_market_panel(
-        start, end,
+        start,
+        end,
         columns=["open", "high", "low", "close", "pre_close", "volume", "amount"],
     )
     if not ohlcv or "close" not in ohlcv:
@@ -45,10 +46,11 @@ def _load_ohlcv_all(start: str, end: str) -> pd.DataFrame:
     if "close" in ohlcv and "pre_close" in ohlcv:
         change_pct = (ohlcv["close"] - ohlcv["pre_close"]) / ohlcv["pre_close"] * 100
         ohlcv["change_pct"] = change_pct
-        logger.info("Computed change_pct from pre_close: %d x %d", *ohlcv["change_pct"].shape)
+        logger.info(
+            "Computed change_pct from pre_close: %d x %d", *ohlcv["change_pct"].shape
+        )
     else:
         logger.warning("Cannot compute change_pct: missing close or pre_close")
-
 
     ohlcv_cols = list(ohlcv.keys())
     for dt in ohlcv["close"].index:
@@ -62,8 +64,12 @@ def _load_ohlcv_all(start: str, end: str) -> pd.DataFrame:
 
     result = pd.concat(records, ignore_index=True)
     result["date"] = pd.to_datetime(result["date"])
-    logger.info("Loaded OHLCV: %d records, %d dates, %d symbols",
-                len(result), result["date"].nunique(), result["symbol"].nunique())
+    logger.info(
+        "Loaded OHLCV: %d records, %d dates, %d symbols",
+        len(result),
+        result["date"].nunique(),
+        result["symbol"].nunique(),
+    )
     return result
 
 
@@ -94,8 +100,11 @@ def main():
                 continue
             target_dates.append((ds, ddir))
 
-    logger.info("Dates to backfill: %d (out of %d OHLCV dates in range)",
-                len(target_dates), len(ohlcv_dates))
+    logger.info(
+        "Dates to backfill: %d (out of %d OHLCV dates in range)",
+        len(target_dates),
+        len(ohlcv_dates),
+    )
 
     if not target_dates:
         logger.info("No dates need backfill — all already have _ohlcv_backfill.parquet")
@@ -127,24 +136,50 @@ def main():
         out_path = ddir / "_ohlcv_backfill.parquet"
         # Write only the columns that exist in the target dimension factors
         FILL_COLS = [
-            "volatility_20", "volatility_60", "downside_risk", "var_95_20", "max_drawdown_20",
-            "price_1m", "price_3m", "plrc_6", "plrc_12", "plrc_24", "bull_power",
-            "body_ratio", "upper_shadow_ratio", "lower_shadow_ratio",
-            "close_open_ratio", "high_low_ratio", "close_location_value", "cmf_20", "money_flow_20", "force_index",
-            "volume_ratio_20", "ar", "br", "psy",
+            "volatility_20",
+            "volatility_60",
+            "downside_risk",
+            "var_95_20",
+            "max_drawdown_20",
+            "price_1m",
+            "price_3m",
+            "plrc_6",
+            "plrc_12",
+            "plrc_24",
+            "bull_power",
+            "body_ratio",
+            "upper_shadow_ratio",
+            "lower_shadow_ratio",
+            "close_open_ratio",
+            "high_low_ratio",
+            "close_location_value",
+            "cmf_20",
+            "money_flow_20",
+            "force_index",
+            "volume_ratio_20",
+            "ar",
+            "br",
+            "psy",
         ]
         available = [c for c in FILL_COLS if c in factor_df.columns]
-        cols_to_save = ["date", "symbol"] + available
+        cols_to_save = ["date", "symbol", *available]
         factor_df[cols_to_save].to_parquet(out_path, index=False)
         n_processed += 1
 
         if (i + 1) % 10 == 0 or i < 5:
-            logger.info("  [%d/%d] %s: saved %d factors (%d symbols)",
-                       i+1, len(target_dates), ds, len(available), len(factor_df))
+            logger.info(
+                "  [%d/%d] %s: saved %d factors (%d symbols)",
+                i + 1,
+                len(target_dates),
+                ds,
+                len(available),
+                len(factor_df),
+            )
 
     elapsed = time.time() - t0
-    logger.info("Done: backfilled %d/%d dates in %.1fs",
-                n_processed, len(target_dates), elapsed)
+    logger.info(
+        "Done: backfilled %d/%d dates in %.1fs", n_processed, len(target_dates), elapsed
+    )
 
 
 if __name__ == "__main__":

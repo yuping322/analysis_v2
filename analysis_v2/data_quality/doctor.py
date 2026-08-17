@@ -24,6 +24,7 @@ JSON 输出 schema（agent 编排直接消费）：
       }
     }
 """
+
 from __future__ import annotations
 
 import json

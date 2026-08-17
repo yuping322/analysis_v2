@@ -47,7 +47,14 @@ def main() -> None:
             start_date=date,
             end_date=date,
             symbols=symbols,
-            categories=["technical", "momentum", "volatility", "return_derived", "talib", "macro"],
+            categories=[
+                "technical",
+                "momentum",
+                "volatility",
+                "return_derived",
+                "talib",
+                "macro",
+            ],
         )
 
         try:
@@ -56,7 +63,9 @@ def main() -> None:
             logger.info(
                 "[%d/%d] %s done: status=%s, batch=%d, individual=%d, "
                 "dates=%d/%d, rows=%d, errors=%d, %.1fs",
-                i, len(dates), date,
+                i,
+                len(dates),
+                date,
                 result.status,
                 result.factors_batch,
                 result.factors_individual,

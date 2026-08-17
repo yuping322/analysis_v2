@@ -14,6 +14,7 @@
 注意: 龙虎榜数据仅 ~62 天 (OOS 期)，无法做 IS/OOS split。
       仅做 2026-04-16 → 2026-06-30 单段 cross-sectional IC (h=5d, 20d, 60d)。
 """
+
 from __future__ import annotations
 
 import logging
@@ -25,12 +26,14 @@ import numpy as np
 import pandas as pd
 
 _THIS = Path(__file__).resolve()
-_ANALYSIS_V2 = _THIS.parents[1]   # QuantGPT/analysis_v2
-_PROJECT = _ANALYSIS_V2.parent     # QuantGPT
+_ANALYSIS_V2 = _THIS.parents[1]  # QuantGPT/analysis_v2
+_PROJECT = _ANALYSIS_V2.parent  # QuantGPT
 
 sys.path.insert(0, str(_ANALYSIS_V2))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("eval_dt")
 
 # ── Config ──────────────────────────────────────────────────────────────
@@ -47,9 +50,18 @@ REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Broker classification keywords
 _INST_KEYWORDS = (
-    "机构专用", "专用席位", "深股通专用", "沪股通专用",
-    "QFII", "RQFII", "社保基金", "保险公司", "基金公司",
-    "资产管理", "自营", "企业年金",
+    "机构专用",
+    "专用席位",
+    "深股通专用",
+    "沪股通专用",
+    "QFII",
+    "RQFII",
+    "社保基金",
+    "保险公司",
+    "基金公司",
+    "资产管理",
+    "自营",
+    "企业年金",
 )
 
 
@@ -78,7 +90,10 @@ def _normalize_dt_symbol(sym: str) -> str:
 
 # ── Data loading ─────────────────────────────────────────────────────────
 
-def _load_dragon_tiger(start: str = "2026-04-01", end: str = "2026-07-10") -> pd.DataFrame:
+
+def _load_dragon_tiger(
+    start: str = "2026-04-01", end: str = "2026-07-10"
+) -> pd.DataFrame:
     """Load all dragon_tiger_detail data. Returns broker-level DataFrame."""
     if not DT_DETAIL_DIR.exists():
         logger.error("DT detail dir not found: %s", DT_DETAIL_DIR)
@@ -112,7 +127,9 @@ def _load_stock_closes(dt_range: pd.DatetimeIndex) -> pd.DataFrame:
     start_str = str(dt_range.min().date())
     end_str = str(dt_range.max().date())
 
-    paths = sorted(STOCKS_DIR.glob("sh_*.parquet")) + sorted(STOCKS_DIR.glob("sz_*.parquet"))
+    paths = sorted(STOCKS_DIR.glob("sh_*.parquet")) + sorted(
+        STOCKS_DIR.glob("sz_*.parquet")
+    )
     dfs = []
     for p in paths[:1000]:  # cap for speed
         try:
@@ -126,7 +143,9 @@ def _load_stock_closes(dt_range: pd.DatetimeIndex) -> pd.DataFrame:
         if df.empty:
             continue
         # Normalize: QG format 'sh.600000' or 'sh_600000' → 'sh_600000'
-        df["stock_code"] = df["stock_code"].apply(lambda s: str(s).replace(".", "_") if isinstance(s, str) else s)
+        df["stock_code"] = df["stock_code"].apply(
+            lambda s: str(s).replace(".", "_") if isinstance(s, str) else s
+        )
         dfs.append(df)
 
     if not dfs:
@@ -138,7 +157,10 @@ def _load_stock_closes(dt_range: pd.DatetimeIndex) -> pd.DataFrame:
 
 # ── Factor computation ──────────────────────────────────────────────────
 
-def _compute_dt_factors(detail: pd.DataFrame, qg_closes: pd.DataFrame) -> dict[str, pd.DataFrame]:
+
+def _compute_dt_factors(
+    detail: pd.DataFrame, qg_closes: pd.DataFrame
+) -> dict[str, pd.DataFrame]:
     """Compute all 5 dragon tiger factors.
 
     Returns dict: factor_name → wide DataFrame (date × symbol).
@@ -160,18 +182,32 @@ def _compute_dt_factors(detail: pd.DataFrame, qg_closes: pd.DataFrame) -> dict[s
 
     # We need total_turnover from QG for the same dates
     if not qg_closes.empty:
-        qg_closes["date"] = pd.to_datetime(qg_closes["trade_date"] if "trade_date" in qg_closes.columns else qg_closes["date"])
-        qg_closes["symbol"] = qg_closes["stock_code"].apply(lambda s: s.replace(".", "_").split("_")[0] if isinstance(s, str) else s)
+        qg_closes["date"] = pd.to_datetime(
+            qg_closes["trade_date"]
+            if "trade_date" in qg_closes.columns
+            else qg_closes["date"]
+        )
+        qg_closes["symbol"] = qg_closes["stock_code"].apply(
+            lambda s: s.replace(".", "_").split("_")[0] if isinstance(s, str) else s
+        )
         # Actually, just normalize to match DT format
         qg_closes["symbol_raw"] = qg_closes["stock_code"]
-        qg_closes["symbol"] = qg_closes["stock_code"].apply(lambda s: s.replace(".", "_"))
-        turnover_pivot = qg_closes.pivot_table(index="date", columns="symbol", values="close", aggfunc="first")
+        qg_closes["symbol"] = qg_closes["stock_code"].apply(
+            lambda s: s.replace(".", "_")
+        )
+        turnover_pivot = qg_closes.pivot_table(
+            index="date", columns="symbol", values="close", aggfunc="first"
+        )
         # Actually we need "amount" for turnover, but we don't have it easily. Use close as proxy.
         # Better: load full data. For now approximate with close-based ranking.
-        df_dt_inst_net = df_inst_net  # raw net, not divided by turnover (data limitation)
+        df_dt_inst_net = (
+            df_inst_net  # raw net, not divided by turnover (data limitation)
+        )
 
     # 2. dt_inst_net_agg: inst_net / (|inst| + |retail|)
-    retail_net = detail[~detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
+    retail_net = (
+        detail[~detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
+    )
     df_retail_net = retail_net.unstack("symbol")
     denom = df_inst_net.abs().add(df_retail_net.abs(), fill_value=0)
     df_dt_inst_net_agg = df_inst_net.div(denom.replace(0, np.nan))
@@ -184,6 +220,7 @@ def _compute_dt_factors(detail: pd.DataFrame, qg_closes: pd.DataFrame) -> dict[s
 
     # 5. dt_inst_concentration: Top3 / Total
     inst_detail = detail[detail["is_inst"]].copy()
+
     def _top3_concentration(group):
         total = group["buy_amount"].sum()
         if total <= 0:
@@ -205,10 +242,14 @@ def _compute_dt_factors(detail: pd.DataFrame, qg_closes: pd.DataFrame) -> dict[s
 
 # ── Forward returns & IC ─────────────────────────────────────────────────
 
-def _compute_forward_returns(close_df: pd.DataFrame, horizons: list[int]) -> pd.DataFrame:
+
+def _compute_forward_returns(
+    close_df: pd.DataFrame, horizons: list[int]
+) -> pd.DataFrame:
     """Compute forward log returns from long-format close data."""
-    close_wide = close_df.pivot_table(index="trade_date", columns="stock_code",
-                                       values="close", aggfunc="last")
+    close_wide = close_df.pivot_table(
+        index="trade_date", columns="stock_code", values="close", aggfunc="last"
+    )
     close_wide.index = pd.to_datetime(close_wide.index)
     close_wide = close_wide.sort_index()
 
@@ -223,8 +264,12 @@ def _compute_forward_returns(close_df: pd.DataFrame, horizons: list[int]) -> pd.
     return pd.concat(all_fwd, ignore_index=True)
 
 
-def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
-                horizon: int, factor_name: str = "") -> dict:
+def _compute_ic(
+    factor_df: pd.DataFrame,
+    fwd_returns: pd.DataFrame,
+    horizon: int,
+    factor_name: str = "",
+) -> dict:
     """Cross-sectional Spearman rank IC per date."""
     factor_stack = factor_df.stack().reset_index()
     factor_stack.columns = ["date", "symbol", "fv"]
@@ -235,9 +280,14 @@ def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
 
     merged = factor_stack.merge(fwd, on=["date", "symbol"], how="inner")
     if merged.empty:
-        return {"factor": factor_name, "horizon": horizon,
-                "mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan,
-                "n_dates": 0}
+        return {
+            "factor": factor_name,
+            "horizon": horizon,
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "win_rate": np.nan,
+            "n_dates": 0,
+        }
 
     ics = []
     for _, grp in merged.groupby("date"):
@@ -252,12 +302,18 @@ def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
     ic_ir = mean_ic / ic_std if ic_std and ic_std > 0 else np.nan
     win_rate = float(np.mean(ics_arr > 0)) if len(ics_arr) > 0 else np.nan
 
-    return {"factor": factor_name, "horizon": horizon,
-            "mean_ic": mean_ic, "ic_ir": ic_ir, "win_rate": win_rate,
-            "n_dates": len(ics_arr)}
+    return {
+        "factor": factor_name,
+        "horizon": horizon,
+        "mean_ic": mean_ic,
+        "ic_ir": ic_ir,
+        "win_rate": win_rate,
+        "n_dates": len(ics_arr),
+    }
 
 
 # ── Main ─────────────────────────────────────────────────────────────────
+
 
 def main() -> None:
     print("=" * 80)
@@ -273,9 +329,13 @@ def main() -> None:
 
     dt_min = pd.to_datetime(detail["date"].min())
     dt_max = pd.to_datetime(detail["date"].max())
-    logger.info("DT data range: %s → %s, %d stocks, %d broker records",
-                dt_min.date(), dt_max.date(),
-                detail["symbol"].nunique(), len(detail))
+    logger.info(
+        "DT data range: %s → %s, %d stocks, %d broker records",
+        dt_min.date(),
+        dt_max.date(),
+        detail["symbol"].nunique(),
+        len(detail),
+    )
 
     # Load QG closes for forward returns (need buffer for 60d horizon)
     start_str = str((dt_min - pd.Timedelta(days=10)).date())
@@ -310,7 +370,9 @@ def main() -> None:
     df_r = pd.DataFrame(all_results)
     print("\n" + "=" * 90)
     print("  RESULTS: Dragon Tiger Factors — Cross-sectional Spearman Rank IC")
-    print(f"  Period: {dt_min.date()} → {dt_max.date()} ({df_r['n_dates'].max():.0f} dates)")
+    print(
+        f"  Period: {dt_min.date()} → {dt_max.date()} ({df_r['n_dates'].max():.0f} dates)"
+    )
     print("=" * 90)
 
     header = f"{'Factor':<24s} {'5d IC':>8s} {'5d IR':>7s} {'5d W':>7s} {'20d IC':>8s} {'20d IR':>7s} {'20d W':>7s} {'N':>5s}"
@@ -343,20 +405,42 @@ def main() -> None:
             return row[col].values[0]
 
         vals = {
-            "ic5": f"{_v('mean_ic',ic5):+.4f}" if len(ic5) and not np.isnan(ic5['mean_ic'].values[0]) else "-",
-            "ir5": f"{_v('ic_ir',ic5):+.3f}" if len(ic5) and not np.isnan(ic5['ic_ir'].values[0]) else "-",
-            "wr5": f"{_v('win_rate',ic5):.2%}" if len(ic5) and not np.isnan(ic5['win_rate'].values[0]) else "-",
-            "ic20": f"{_v('mean_ic',ic20):+.4f}" if len(ic20) and not np.isnan(ic20['mean_ic'].values[0]) else "-",
-            "ir20": f"{_v('ic_ir',ic20):+.3f}" if len(ic20) and not np.isnan(ic20['ic_ir'].values[0]) else "-",
-            "wr20": f"{_v('win_rate',ic20):.2%}" if len(ic20) and not np.isnan(ic20['win_rate'].values[0]) else "-",
-            "ic60": f"{_v('mean_ic',ic60):+.4f}" if len(ic60) and not np.isnan(ic60['mean_ic'].values[0]) else "-",
-            "ir60": f"{_v('ic_ir',ic60):+.3f}" if len(ic60) and not np.isnan(ic60['ic_ir'].values[0]) else "-",
-            "wr60": f"{_v('win_rate',ic60):.2%}" if len(ic60) and not np.isnan(ic60['win_rate'].values[0]) else "-",
-            "n": f"{int(_v('n_dates',ic5))}" if len(ic5) and not np.isnan(ic5['n_dates'].values[0]) else "-",
+            "ic5": f"{_v('mean_ic', ic5):+.4f}"
+            if len(ic5) and not np.isnan(ic5["mean_ic"].values[0])
+            else "-",
+            "ir5": f"{_v('ic_ir', ic5):+.3f}"
+            if len(ic5) and not np.isnan(ic5["ic_ir"].values[0])
+            else "-",
+            "wr5": f"{_v('win_rate', ic5):.2%}"
+            if len(ic5) and not np.isnan(ic5["win_rate"].values[0])
+            else "-",
+            "ic20": f"{_v('mean_ic', ic20):+.4f}"
+            if len(ic20) and not np.isnan(ic20["mean_ic"].values[0])
+            else "-",
+            "ir20": f"{_v('ic_ir', ic20):+.3f}"
+            if len(ic20) and not np.isnan(ic20["ic_ir"].values[0])
+            else "-",
+            "wr20": f"{_v('win_rate', ic20):.2%}"
+            if len(ic20) and not np.isnan(ic20["win_rate"].values[0])
+            else "-",
+            "ic60": f"{_v('mean_ic', ic60):+.4f}"
+            if len(ic60) and not np.isnan(ic60["mean_ic"].values[0])
+            else "-",
+            "ir60": f"{_v('ic_ir', ic60):+.3f}"
+            if len(ic60) and not np.isnan(ic60["ic_ir"].values[0])
+            else "-",
+            "wr60": f"{_v('win_rate', ic60):.2%}"
+            if len(ic60) and not np.isnan(ic60["win_rate"].values[0])
+            else "-",
+            "n": f"{int(_v('n_dates', ic5))}"
+            if len(ic5) and not np.isnan(ic5["n_dates"].values[0])
+            else "-",
         }
-        print(f"{name:<24s} {vals['ic5']:>8s} {vals['ir5']:>7s} {vals['wr5']:>7s} "
-              f"{vals['ic20']:>8s} {vals['ir20']:>7s} {vals['wr20']:>7s} "
-              f"{vals['ic60']:>8s} {vals['ir60']:>7s} {vals['wr60']:>7s} {vals['n']:>5s}")
+        print(
+            f"{name:<24s} {vals['ic5']:>8s} {vals['ir5']:>7s} {vals['wr5']:>7s} "
+            f"{vals['ic20']:>8s} {vals['ir20']:>7s} {vals['wr20']:>7s} "
+            f"{vals['ic60']:>8s} {vals['ir60']:>7s} {vals['wr60']:>7s} {vals['n']:>5s}"
+        )
 
         report_md_lines.append(
             f"| {name} | {vals['ic5']} | {vals['ir5']} | {vals['wr5']} | "

@@ -44,12 +44,23 @@ _SOURCE_NAME = "akshare_eastmoney"
 # ==================== north_money ====================
 
 _NORTH_MONEY_COLUMNS = [
-    "date", "net_inflow", "sh_north_net_inflow", "sz_north_net_inflow",
-    "north_net_inflow", "south_net_inflow", "_source",
+    "date",
+    "net_inflow",
+    "sh_north_net_inflow",
+    "sz_north_net_inflow",
+    "north_net_inflow",
+    "south_net_inflow",
+    "_source",
 ]
 
 
-def _fetch_north_money(source: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001
+def _fetch_north_money(
+    source: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 ak.stock_hsgt_hist_em(symbol="北向资金")，
     真实返回列：日期, 当日成交净买额, 买入成交额, 卖出成交额,
     历史累计净买额, 当日资金流入, 当日余额, 持股市值, 领涨股, ...
@@ -61,8 +72,8 @@ def _fetch_north_money(source: Any, start: str | None, end: str | None, symbols:
     north_net_inflow 这四列该端点提供不了，不生造，留空；net_inflow 是唯一
     能真实填上的列。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     raw = ak.stock_hsgt_hist_em(symbol="北向资金")
     if raw is None or raw.empty:
@@ -81,7 +92,12 @@ def _fetch_north_money(source: Any, start: str | None, end: str | None, symbols:
         df = df[df["date"] >= start]
     if end:
         df = df[df["date"] <= end]
-    for c in ("sh_north_net_inflow", "sz_north_net_inflow", "north_net_inflow", "south_net_inflow"):
+    for c in (
+        "sh_north_net_inflow",
+        "sz_north_net_inflow",
+        "north_net_inflow",
+        "south_net_inflow",
+    ):
         df[c] = pd.NA
     df["_source"] = _SOURCE_NAME
     return df[_NORTH_MONEY_COLUMNS]
@@ -90,18 +106,29 @@ def _fetch_north_money(source: Any, start: str | None, end: str | None, symbols:
 # ==================== north_holdings ====================
 
 _NORTH_HOLDINGS_COLUMNS = [
-    "symbol", "date", "holding_shares", "holding_ratio", "hold_amount",
-    "change_ratio", "_source",
+    "symbol",
+    "date",
+    "holding_shares",
+    "holding_ratio",
+    "hold_amount",
+    "change_ratio",
+    "_source",
 ]
 
 
 def _split_code(symbol: str) -> str:
-    """"000001.SZ" -> "000001"：ak.stock_hsgt_individual_em 的 symbol 只要
+    """ "000001.SZ" -> "000001"：ak.stock_hsgt_individual_em 的 symbol 只要
     6 位代码，不带交易所后缀。"""
     return symbol.partition(".")[0]
 
 
-def _fetch_north_holdings(source: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001
+def _fetch_north_holdings(
+    source: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04，symbol="000001"）。走
     ak.stock_hsgt_individual_em(symbol=code)，真实返回列：持股日期, 当日收盘价,
     当日涨跌幅, 持股数量, 持股市值, 持股数量占A股百分比, 今日增持股数,
@@ -110,8 +137,8 @@ def _fetch_north_holdings(source: Any, start: str | None, end: str | None, symbo
     真实数据只更新到 2024-08-16（本次真实调用观察到的现象，不是本文件的
     实现问题——该接口似乎已经停止更新，如实记录）。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     col_map = {
         "持股日期": "date",

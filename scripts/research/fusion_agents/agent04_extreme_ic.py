@@ -68,7 +68,9 @@ FACTOR_NAMES: list[str] = [
 # ── 数据准备 ──────────────────────────────────────────────────
 
 
-def compute_str(close: pd.DataFrame, window: int = STR_WINDOW, delta: float = STR_DELTA) -> pd.DataFrame:
+def compute_str(
+    close: pd.DataFrame, window: int = STR_WINDOW, delta: float = STR_DELTA
+) -> pd.DataFrame:
     """短周期反转 STR = -close.pct_change(window) / delta."""
     return -close.pct_change(window) / delta
 
@@ -79,13 +81,17 @@ def to_long_df(panel: pd.DataFrame, value_name: str) -> pd.DataFrame:
     return df.reset_index().rename(columns={"index": "trade_date"})
 
 
-def extreme_filter_returns(returns: pd.DataFrame, extreme_pct: float = EXTREME_PCT) -> pd.DataFrame:
+def extreme_filter_returns(
+    returns: pd.DataFrame, extreme_pct: float = EXTREME_PCT
+) -> pd.DataFrame:
     """逐日只保留截面 returns top/bottom extreme_pct 的股票, 其他置 NaN.
 
     复用 build_labels(label_type='extreme') 的语义, 但输入是 date×symbol 面板.
     """
     long_df = to_long_df(returns, "ret")
-    long_df["close"] = long_df["ret"]  # build_labels 用 close 计算 future_return, 这里直接给已算好的收益
+    long_df["close"] = long_df[
+        "ret"
+    ]  # build_labels 用 close 计算 future_return, 这里直接给已算好的收益
     labeled = build_labels(
         long_df,
         horizon=1,
@@ -96,7 +102,9 @@ def extreme_filter_returns(returns: pd.DataFrame, extreme_pct: float = EXTREME_P
         extreme_pct=extreme_pct,
     )
     # 重建宽面板
-    extreme_panel = labeled.pivot_table(index="trade_date", columns="instrument", values="label_1d", aggfunc="first")
+    extreme_panel = labeled.pivot_table(
+        index="trade_date", columns="instrument", values="label_1d", aggfunc="first"
+    )
     extreme_panel.index = pd.to_datetime(extreme_panel.index)
     return extreme_panel
 
@@ -114,7 +122,7 @@ def daily_cross_sectional_ic(
     return eval_.ic(factor, returns, method="rank", min_stocks=min_stocks)
 
 
-def ic_weighted_composite(  # noqa: PLR0913, C901, PLR0912
+def ic_weighted_composite(
     factor_panels: dict[str, pd.DataFrame],
     returns: pd.DataFrame,
     train_win: int = TRAIN_DAYS,
@@ -173,7 +181,9 @@ def ic_weighted_composite(  # noqa: PLR0913, C901, PLR0912
             r_train = returns.loc[train_s:train_e, common_syms]
             if use_extreme:
                 r_train = extreme_filter_returns(r_train, extreme_pct)
-            ic_series = daily_cross_sectional_ic(f_train, r_train, min_stocks=MIN_STOCKS)
+            ic_series = daily_cross_sectional_ic(
+                f_train, r_train, min_stocks=MIN_STOCKS
+            )
             ic_clean = ic_series.dropna()
             ic_vals[name] = float(ic_clean.mean()) if len(ic_clean) > 0 else 0.0
 
@@ -199,7 +209,9 @@ def ic_weighted_composite(  # noqa: PLR0913, C901, PLR0912
             ].add(w * chunk, fill_value=0.0)
 
     # 训练取样股票为空的列保持 NaN
-    weights_history = {n: float(np.mean(ws)) if ws else 0.0 for n, ws in weights_acc.items()}
+    weights_history = {
+        n: float(np.mean(ws)) if ws else 0.0 for n, ws in weights_acc.items()
+    }
     return composite, weights_history
 
 
@@ -247,7 +259,9 @@ def long_short_returns(
     return pd.Series(index=cd, data=ls, name="long_only")
 
 
-def metrics(ret: pd.Series, composite: pd.DataFrame, returns: pd.DataFrame) -> dict[str, float]:
+def metrics(
+    ret: pd.Series, composite: pd.DataFrame, returns: pd.DataFrame
+) -> dict[str, float]:
     """计算 AnnRet / Sharpe / MDD / IC / IR."""
     ret = ret.dropna()
     if len(ret) < 5:
@@ -262,7 +276,9 @@ def metrics(ret: pd.Series, composite: pd.DataFrame, returns: pd.DataFrame) -> d
     try:
         cd = composite.index.intersection(returns.index)
         cs = composite.columns.intersection(returns.columns)
-        ic_series = eval_.ic(composite.loc[cd, cs], returns.loc[cd, cs], min_stocks=MIN_STOCKS)
+        ic_series = eval_.ic(
+            composite.loc[cd, cs], returns.loc[cd, cs], min_stocks=MIN_STOCKS
+        )
         ic_summary = eval_.ic_summary(ic_series)
         ic_mean = float(ic_summary.get("mean_ic", 0.0) or 0.0)
         ir_val = float(ic_summary.get("ir", 0.0) or 0.0)
@@ -280,7 +296,7 @@ def metrics(ret: pd.Series, composite: pd.DataFrame, returns: pd.DataFrame) -> d
 # ── main ──────────────────────────────────────────────────────
 
 
-def run() -> dict:  # noqa: PLR0915
+def run() -> dict:
     t0 = time.time()
     print("=" * 60)
     print("agent04: 极端样本训练 + IC 加权复合策略")
@@ -340,7 +356,12 @@ def run() -> dict:  # noqa: PLR0915
 
     print("\n[4/5] 极端样本 IC 加权 (extreme_pct=0.10)...")
     extreme_composite, extreme_w = ic_weighted_composite(
-        factors, returns, TRAIN_DAYS, HOLD_DAYS, use_extreme=True, extreme_pct=EXTREME_PCT
+        factors,
+        returns,
+        TRAIN_DAYS,
+        HOLD_DAYS,
+        use_extreme=True,
+        extreme_pct=EXTREME_PCT,
     )
     extreme_ret = long_short_returns(extreme_composite, returns)
     extreme_m = metrics(extreme_ret, extreme_composite, returns)
@@ -404,12 +425,18 @@ def run() -> dict:  # noqa: PLR0915
             "extreme_sample": extreme_w,
         },
         "improvement": {
-            "extreme_vs_baseline_sharpe": round(extreme_m["sharpe"] - baseline_m["sharpe"], 4),
-            "full_vs_baseline_sharpe": round(full_m["sharpe"] - baseline_m["sharpe"], 4),
+            "extreme_vs_baseline_sharpe": round(
+                extreme_m["sharpe"] - baseline_m["sharpe"], 4
+            ),
+            "full_vs_baseline_sharpe": round(
+                full_m["sharpe"] - baseline_m["sharpe"], 4
+            ),
             "extreme_vs_full_sharpe": round(extreme_m["sharpe"] - full_m["sharpe"], 4),
         },
     }
-    (out_dir / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+    (out_dir / "result.json").write_text(
+        json.dumps(result, indent=2, ensure_ascii=False)
+    )
 
     meta = {
         "command": "uv run python3 scripts/research/fusion_agents/agent04_extreme_ic.py",
@@ -417,7 +444,9 @@ def run() -> dict:  # noqa: PLR0915
         "ts": pd.Timestamp.now().isoformat(),
         "exit_code": 0,
     }
-    (out_dir / "manifest.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    (out_dir / "manifest.json").write_text(
+        json.dumps(meta, indent=2, ensure_ascii=False)
+    )
 
     report = [
         "# agent04: 极端样本训练 + IC 加权复合策略 报告",
@@ -425,8 +454,8 @@ def run() -> dict:  # noqa: PLR0915
         f"- 数据: {START} → {END}",
         f"- 因子 ({len(factors)}): {list(factors.keys())}",
         f"- 训练 {TRAIN_DAYS}d → 持有 {HOLD_DAYS}d",
-        f"- 极端样本: top/bottom {EXTREME_PCT*100:.0f}% 截面收益",
-        f"- 多头: top {TOP_PCT*100:.0f}% 因子值",
+        f"- 极端样本: top/bottom {EXTREME_PCT * 100:.0f}% 截面收益",
+        f"- 多头: top {TOP_PCT * 100:.0f}% 因子值",
         "",
         "## 绩效对比",
         "",
@@ -437,32 +466,38 @@ def run() -> dict:  # noqa: PLR0915
         f"| {r['策略']} | {r['年化%']} | {r['Sharpe']} | {r['MDD%']} | {r['IC']} | {r['IR']} |"
         for r in rows
     )
-    report.extend([
-        "",
-        "## 因子权重均值 (full_sample)",
-        "",
-        "| 因子 | 权重 |",
-        "|---|---|",
-    ])
+    report.extend(
+        [
+            "",
+            "## 因子权重均值 (full_sample)",
+            "",
+            "| 因子 | 权重 |",
+            "|---|---|",
+        ]
+    )
     for n, w in sorted(full_w.items(), key=lambda x: -x[1]):
         report.append(f"| {n} | {w:.4f} |")
-    report.extend([
-        "",
-        "## 因子权重均值 (extreme_sample)",
-        "",
-        "| 因子 | 权重 |",
-        "|---|---|",
-    ])
+    report.extend(
+        [
+            "",
+            "## 因子权重均值 (extreme_sample)",
+            "",
+            "| 因子 | 权重 |",
+            "|---|---|",
+        ]
+    )
     for n, w in sorted(extreme_w.items(), key=lambda x: -x[1]):
         report.append(f"| {n} | {w:.4f} |")
-    report.extend([
-        "",
-        "## 结论",
-        "",
-        f"- 极端样本 IC 加权 vs Baseline: ΔSharpe = {result['improvement']['extreme_vs_baseline_sharpe']:+.3f}",
-        f"- 全样本 IC 加权 vs Baseline:    ΔSharpe = {result['improvement']['full_vs_baseline_sharpe']:+.3f}",
-        f"- 极端 vs 全样本:                ΔSharpe = {result['improvement']['extreme_vs_full_sharpe']:+.3f}",
-    ])
+    report.extend(
+        [
+            "",
+            "## 结论",
+            "",
+            f"- 极端样本 IC 加权 vs Baseline: ΔSharpe = {result['improvement']['extreme_vs_baseline_sharpe']:+.3f}",
+            f"- 全样本 IC 加权 vs Baseline:    ΔSharpe = {result['improvement']['full_vs_baseline_sharpe']:+.3f}",
+            f"- 极端 vs 全样本:                ΔSharpe = {result['improvement']['extreme_vs_full_sharpe']:+.3f}",
+        ]
+    )
     (out_dir / "report.md").write_text("\n".join(report))
 
     print(f"\n结果保存: {out_dir}/")

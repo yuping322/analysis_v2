@@ -292,10 +292,9 @@ def _run_stability_impl(start: str | None = None, end: str | None = None) -> int
         run_ic_stability_analysis(start=start, end=end)
     except ValueError as e:
         logger = logging.getLogger(__name__)
-        logger.warning('Stability analysis skipped: %s', e)
+        logger.warning("Stability analysis skipped: %s", e)
         return 2
     return 0
-
 
 
 def _run_factor_diff_impl(
@@ -399,6 +398,7 @@ def _load_panels(
     if not factor_panels and factors_filter:
         try:
             from analysis_v2.core import FactorCache
+
             cache = FactorCache()
             requested = [f.strip() for f in factors_filter.split(",")]
             factor_panels = {}
@@ -547,7 +547,9 @@ def _run_eval_impl(
     # No args at all → show usage
     if not factors and not expr_file and not expr and date is None:
         print("Error: specify --factors, --expr, --expr-file or --date")
-        print("Usage: analysis-v2 eval run --factors <factor1,factor2> [--start YYYY-MM-DD] [--end YYYY-MM-DD]")
+        print(
+            "Usage: analysis-v2 eval run --factors <factor1,factor2> [--start YYYY-MM-DD] [--end YYYY-MM-DD]"
+        )
         return 2
 
     eval_date = date or datetime.date.today().isoformat()
@@ -570,7 +572,9 @@ def _run_eval_impl(
         effective_factor_dir = tmp_factor_dir or factor_dir or None
 
         if tmp_factor_dir is None and (expr_file or expr):
-            logger.warning('Expression evaluation produced no valid factors - skipping full evaluation')
+            logger.warning(
+                "Expression evaluation produced no valid factors - skipping full evaluation"
+            )
             return 1
 
         # Phase 1: Validate
@@ -768,7 +772,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     pe.add_argument(
         "--date", type=str, default=None, help="评估日期 YYYY-MM-DD（默认今天）"
     )
-    pe.add_argument("--start", type=str, default=None, help="日期范围起始（默认最近3个月）")
+    pe.add_argument(
+        "--start", type=str, default=None, help="日期范围起始（默认最近3个月）"
+    )
     pe.add_argument("--end", type=str, default=None, help="日期范围结束（默认今天）")
 
     pe.add_argument(
@@ -786,7 +792,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     pe.add_argument("--expr", type=str, default=None, help="逗号分隔的表达式列表")
 
     pe.add_argument(
-        "--quick", action="store_true", help="快速评估模式（仅 IC + 分组收益，跳过详细评分）"
+        "--quick",
+        action="store_true",
+        help="快速评估模式（仅 IC + 分组收益，跳过详细评分）",
     )
     pe.add_argument(
         "--factor-dir",

@@ -35,10 +35,22 @@ FACADE_TASKS: dict[str, str] = {
 
 # Expected parameter name sets (required + optional), keyed by function name.
 EXPECTED_PARAMS: dict[str, set[str]] = {
-    "screen_factors": {"factors", "returns", "min_dates", "min_stocks", "top_k", "min_abs_ic_ir"},
+    "screen_factors": {
+        "factors",
+        "returns",
+        "min_dates",
+        "min_stocks",
+        "top_k",
+        "min_abs_ic_ir",
+    },
     "run_walk_forward_ic": {
-        "factor", "returns", "n_splits", "train_days", "test_days",
-        "embargo_days", "gates",
+        "factor",
+        "returns",
+        "n_splits",
+        "train_days",
+        "test_days",
+        "embargo_days",
+        "gates",
     },
     "fdr_select": {"results", "alpha", "pvalue_col"},
     "certify_factor": {"factor", "close", "horizon", "gates"},
@@ -57,7 +69,9 @@ def test_api_version_is_semver_like():
 
 @pytest.mark.parametrize(("task_name", "fn_name"), list(FACADE_TASKS.items()))
 def test_facade_function_exists(task_name: str, fn_name: str) -> None:
-    assert hasattr(api, fn_name), f"analysis_v2.api.{fn_name} missing for task {task_name!r}"
+    assert hasattr(api, fn_name), (
+        f"analysis_v2.api.{fn_name} missing for task {task_name!r}"
+    )
     assert callable(getattr(api, fn_name))
 
 
@@ -145,10 +159,14 @@ def test_screen_factors_throughput_benchmark():
     n_dates, n_symbols, n_factors = 504, 500, 500  # ~2 trading years
     dates = pd.bdate_range("2024-01-01", periods=n_dates)
     symbols = [f"s{i:04d}" for i in range(n_symbols)]
-    returns = pd.DataFrame(rng.standard_normal((n_dates, n_symbols)) * 0.02, index=dates, columns=symbols)
+    returns = pd.DataFrame(
+        rng.standard_normal((n_dates, n_symbols)) * 0.02, index=dates, columns=symbols
+    )
     factors = {
         f"f{i:04d}": pd.DataFrame(
-            rng.standard_normal((n_dates, n_symbols)), index=dates, columns=symbols,
+            rng.standard_normal((n_dates, n_symbols)),
+            index=dates,
+            columns=symbols,
         )
         for i in range(n_factors)
     }

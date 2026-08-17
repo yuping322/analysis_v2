@@ -14,6 +14,7 @@ Q1 趋势性分析：用二阶导数（加速度）看哪些指标有明显的�
   3. 计算每个维度的加速度方差比 (variance ratio test)
   4. 综合"趋势强度分数"
 """
+
 from pathlib import Path
 
 import numpy as np
@@ -41,7 +42,9 @@ m["date"] = pd.to_datetime(m["month"])
 m = m.set_index("date").sort_index()
 
 results = []
-print(f"\n{'维度':<12} {'日-lag1':<8} {'日-lag5':<8} {'日-lag20':<8} {'月diff1':<9} {'月diff2':<9} {'VR(5/1)':<8} {'VR(20/1)':<9} {'趋势分':<6} {'判定'}")
+print(
+    f"\n{'维度':<12} {'日-lag1':<8} {'日-lag5':<8} {'日-lag20':<8} {'月diff1':<9} {'月diff2':<9} {'VR(5/1)':<8} {'VR(20/1)':<9} {'趋势分':<6} {'判定'}"
+)
 print("-" * 110)
 
 for d in ALL:
@@ -97,25 +100,29 @@ for d in ALL:
     else:
         verdict = "数据不足"
 
-    results.append({
-        "dim": d,
-        "daily_lag1": ac1,
-        "daily_lag5": ac5,
-        "daily_lag20": ac20,
-        "monthly_diff1_ac": d1_ac,
-        "monthly_diff2_ac": d2_ac,
-        "VR_5_1": vr5,
-        "VR_20_1": vr20,
-        "trend_score": trend_score,
-        "verdict": verdict,
-    })
+    results.append(
+        {
+            "dim": d,
+            "daily_lag1": ac1,
+            "daily_lag5": ac5,
+            "daily_lag20": ac20,
+            "monthly_diff1_ac": d1_ac,
+            "monthly_diff2_ac": d2_ac,
+            "VR_5_1": vr5,
+            "VR_20_1": vr20,
+            "trend_score": trend_score,
+            "verdict": verdict,
+        }
+    )
 
     def fmt(x, w):
         if pd.isna(x) or np.isnan(x):
             return f"{'NaN':>{w}}"
         return f"{x:>{w}.3f}"
 
-    print(f"{d:<12} {fmt(ac1,8)} {fmt(ac5,8)} {fmt(ac20,8)} {fmt(d1_ac,9)} {fmt(d2_ac,9)} {fmt(vr5,8)} {fmt(vr20,9)} {fmt(trend_score,6)} {verdict}")
+    print(
+        f"{d:<12} {fmt(ac1, 8)} {fmt(ac5, 8)} {fmt(ac20, 8)} {fmt(d1_ac, 9)} {fmt(d2_ac, 9)} {fmt(vr5, 8)} {fmt(vr20, 9)} {fmt(trend_score, 6)} {verdict}"
+    )
 
 # Save
 res_df = pd.DataFrame(results)
@@ -131,4 +138,3 @@ print("• VR(k/1) > 1        : 收益方差随 k 线性增长 → 随机游走"
 print("• VR(k/1) > 1.2      : 强趋势 (Lo-MacKinlay 拒绝随机)")
 print()
 print(f"输出: {OUT}")
-

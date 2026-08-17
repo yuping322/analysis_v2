@@ -3,6 +3,7 @@ CrossAssetGate — 跨资产验证。
 
 在股票、转债、期货、ETF、利率等多个资产类别上评估因子。
 """
+
 from __future__ import annotations
 
 import logging
@@ -95,9 +96,7 @@ class CrossAssetGate(Gate):
         recommendations: list[str] = []
         for asset_type, info in asset_availability.items():
             if not info["available"]:
-                recommendations.append(
-                    f"Consider adding data source for {asset_type}"
-                )
+                recommendations.append(f"Consider adding data source for {asset_type}")
 
         if not multi_asset_available:
             recommendations.append(

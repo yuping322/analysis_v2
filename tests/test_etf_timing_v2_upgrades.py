@@ -8,6 +8,7 @@
   - 升级后 ETFD4NorthCompositeStrategy (生产候选) 配置一致性
   - GATE 1 V2 升级产物 (gate1_decision.md, v0_v2_diff.csv)
 """
+
 from __future__ import annotations
 
 import sys
@@ -29,6 +30,7 @@ class TestD1AdxV2DualMA:
 
     def test_d1_adx_returns_binary_series(self):
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
+
         sig = _compute_gate_signal("D1_adx", "2024-01-01", "2024-12-31")
         assert len(sig) > 100
         valid = sig.dropna().unique()
@@ -36,7 +38,9 @@ class TestD1AdxV2DualMA:
 
     def test_d1_adx_sub_std_below_0_4(self):
         """D1_adx V2 升级后 sub_std 应从 1.00 降到 0.30 ± 0.10。"""
-        nav_path = PROJECT_ROOT / "data_cache/temp/research/etf_timing_p2_v2/nav_D1_adx.csv"
+        nav_path = (
+            PROJECT_ROOT / "data_cache/temp/research/etf_timing_p2_v2/nav_D1_adx.csv"
+        )
         if not nav_path.exists():
             pytest.skip("nav_D1_adx.csv not found — run run_backtest_fast_v2.py first")
         nav = pd.read_csv(nav_path, index_col=0, parse_dates=True)["nav"]
@@ -76,6 +80,7 @@ class TestAuxGateV2Upgrades:
 
     def test_d5_large_small_strict_threshold(self):
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
+
         sig = _compute_gate_signal("D5_large_small", "2024-01-01", "2024-12-31")
         assert len(sig) > 100
         valid = sig.dropna().unique()
@@ -84,6 +89,7 @@ class TestAuxGateV2Upgrades:
     def test_d7_pe_falling_logic(self):
         """V2: pct < 0.7 AND pct < pct.shift(60) — PE 下行才加仓。"""
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
+
         sig = _compute_gate_signal("D7_pe", "2024-01-01", "2024-12-31")
         assert len(sig) > 100
         valid = sig.dropna().unique()
@@ -91,6 +97,7 @@ class TestAuxGateV2Upgrades:
 
     def test_d8_usd_strict_threshold(self):
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
+
         sig = _compute_gate_signal("D8_usd", "2024-01-01", "2024-12-31")
         assert len(sig) > 100
         valid = sig.dropna().unique()
@@ -98,8 +105,13 @@ class TestAuxGateV2Upgrades:
 
     def test_d7_pe_v0_v2_sharpe_improvement(self):
         """V2 D7_pe Full Sharpe 应高于 V0 (验证升级有效)。"""
-        v0 = PROJECT_ROOT / "data_cache/temp/research/etf_timing_p2/backtest_metrics.csv"
-        v2 = PROJECT_ROOT / "data_cache/temp/research/etf_timing_p2_v2/backtest_metrics.csv"
+        v0 = (
+            PROJECT_ROOT / "data_cache/temp/research/etf_timing_p2/backtest_metrics.csv"
+        )
+        v2 = (
+            PROJECT_ROOT
+            / "data_cache/temp/research/etf_timing_p2_v2/backtest_metrics.csv"
+        )
         if not (v0.exists() and v2.exists()):
             pytest.skip("GATE 1 result CSVs not found")
         v0_df = pd.read_csv(v0)
@@ -122,6 +134,7 @@ class TestDataPathsD6D10:
     def test_event_live_dragon_tiger_in_supported(self):
         """dragon_tiger 在 event_live 支持列表 (无需重写 ETL)。"""
         from analysis_v2.data.event_live import supported_tables
+
         assert "dragon_tiger" in supported_tables(), (
             "dragon_tiger 不在 event_live.supported_tables(), "
             "必须走 event_live.fetch('dragon_tiger', ...) 规范路径"
@@ -131,6 +144,7 @@ class TestDataPathsD6D10:
         """event_live.fetch('dragon_tiger', date, write_cache=True) 接口可用。"""
         from analysis_v2.data.event_live import fetch
         import inspect
+
         sig = inspect.signature(fetch)
         params = list(sig.parameters.keys())
         assert "table" in params
@@ -149,6 +163,7 @@ class TestProductionCandidate:
     def test_composite_still_uses_d1_adx_and_d7_pe(self):
         """生产候选 ETFD4NorthCompositeStrategy 仍包含 V2 升级后的 D1_adx 和 D7_pe。"""
         from analysis_v2.strategies.etf_timing_gated import ETFD4NorthCompositeStrategy
+
         s = ETFD4NorthCompositeStrategy()
         assert "D1_adx" in s.gates
         assert "D7_pe" in s.gates
@@ -159,7 +174,10 @@ class TestProductionCandidate:
     def test_composite_backtest_metrics_improved(self):
         """V2 升级目标门控: D1_adx 和 D7_pe sub_std < 0.6 (升级成功标志)。
         D4_north 是主门控 (V0 已胜出), 未参与 V2 升级, 不在此测试范围。"""
-        v2 = PROJECT_ROOT / "data_cache/temp/research/etf_timing_p2_v2/backtest_metrics.csv"
+        v2 = (
+            PROJECT_ROOT
+            / "data_cache/temp/research/etf_timing_p2_v2/backtest_metrics.csv"
+        )
         if not v2.exists():
             pytest.skip("GATE 1 V2 results not found")
         df = pd.read_csv(v2)
@@ -179,7 +197,9 @@ class TestUpgradeArtifacts:
     """升级产物 (gate1_decision.md, v0_v2_diff.csv, data_paths_d6_d10.md) 必须存在。"""
 
     def test_gate1_v2_decision_md_exists(self):
-        md = PROJECT_ROOT / "data_cache/temp/research/etf_timing_p2_v2/gate1_decision.md"
+        md = (
+            PROJECT_ROOT / "data_cache/temp/research/etf_timing_p2_v2/gate1_decision.md"
+        )
         if not md.exists():
             pytest.skip("run run_backtest_fast_v2.py first")
         text = md.read_text()

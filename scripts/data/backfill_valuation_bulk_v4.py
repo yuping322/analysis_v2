@@ -54,7 +54,9 @@ def main() -> int:
     parser.add_argument("--end", default="2026-07-22")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
-        "--cols", nargs="+", default=None,
+        "--cols",
+        nargs="+",
+        default=None,
         help="只跑指定列；可选: pe_ttm turnover_ratio dv_ratio dv_ttm",
     )
     args = parser.parse_args()
@@ -65,39 +67,50 @@ def main() -> int:
 
     # 0. 选所有在 [start, end] 内的 stock_valuation partitions
     sv_parts = sorted(
-        p for p in manager.list_partitions(TABLE)
-        if args.start <= p <= args.end
+        p for p in manager.list_partitions(TABLE) if args.start <= p <= args.end
     )
     if not sv_parts:
         print(f"Error: no stock_valuation partitions in [{args.start}, {args.end}]")
         return 1
-    print(f"stock_valuation partitions: {len(sv_parts)} ({sv_parts[0]} ~ {sv_parts[-1]})")
+    print(
+        f"stock_valuation partitions: {len(sv_parts)} ({sv_parts[0]} ~ {sv_parts[-1]})"
+    )
 
     # 1. 选所有在 [start, end] 内的 daily_basic partitions
     db_parts = sorted(
-        p for p in manager.list_partitions(SOURCE_TABLE)
-        if args.start <= p <= args.end
+        p for p in manager.list_partitions(SOURCE_TABLE) if args.start <= p <= args.end
     )
-    print(f"daily_basic partitions in same range: {len(db_parts)} ({db_parts[0] if db_parts else 'none'} ~ {db_parts[-1] if db_parts else ''})")
+    print(
+        f"daily_basic partitions in same range: {len(db_parts)} ({db_parts[0] if db_parts else 'none'} ~ {db_parts[-1] if db_parts else ''})"
+    )
 
     t_total = time.time()
 
     # 2. 一次性 load daily_basic 在 [start, end] 范围内需要的列
-    needed_src_cols = ["symbol", PARTITION_COL] + sorted({s for _, s in cols_pairs})
+    needed_src_cols = ["symbol", PARTITION_COL, *sorted({s for _, s in cols_pairs})]
     if args.dry_run:
-        needed_src_cols = ["symbol", PARTITION_COL, "pe_ttm", "dv_ratio", "dv_ttm", "turnover_rate"]
+        needed_src_cols = [
+            "symbol",
+            PARTITION_COL,
+            "pe_ttm",
+            "dv_ratio",
+            "dv_ttm",
+            "turnover_rate",
+        ]
 
     t = time.time()
     db_chunks = []
     for p in db_parts:
-        df = manager.read(SOURCE_TABLE, where={PARTITION_COL: p}, columns=needed_src_cols)
+        df = manager.read(
+            SOURCE_TABLE, where={PARTITION_COL: p}, columns=needed_src_cols
+        )
         if df is not None and not df.empty:
             db_chunks.append(df)
     if not db_chunks:
         print("Error: daily_basic is empty in [start, end]")
         return 1
     db = pd.concat(db_chunks, ignore_index=True)
-    print(f"daily_basic loaded: {len(db)} rows in {time.time()-t:.1f}s")
+    print(f"daily_basic loaded: {len(db)} rows in {time.time() - t:.1f}s")
     del db_chunks
 
     # 3. 一次性 load stock_valuation 在 [start, end] 范围内的所有 partitions
@@ -113,7 +126,7 @@ def main() -> int:
         print("Error: stock_valuation is empty in [start, end]")
         return 1
     sv = pd.concat(sv_chunks, ignore_index=True)
-    print(f"stock_valuation loaded: {len(sv)} rows in {time.time()-t:.1f}s")
+    print(f"stock_valuation loaded: {len(sv)} rows in {time.time() - t:.1f}s")
     del sv_chunks
 
     # 4. fillna from daily_basic
@@ -170,12 +183,20 @@ def main() -> int:
     n_written = 0
     n_partitions = 0
     for partition, df_part in sv.groupby(PARTITION_COL):
-        partition_str = partition.strftime("%Y-%m-%d") if hasattr(partition, "strftime") else str(partition)
+        partition_str = (
+            partition.strftime("%Y-%m-%d")
+            if hasattr(partition, "strftime")
+            else str(partition)
+        )
         manager.upsert_write(TABLE, df_part, partition_value=partition_str)
         n_partitions += 1
         if n_partitions % 500 == 0:
-            print(f"  written {n_partitions}/{len(sv_parts)} partitions ({time.time()-t:.0f}s)")
-    print(f"\nALL DONE: {n_partitions} partitions updated, {total_filled} fills, {time.time()-t_total:.1f}s total")
+            print(
+                f"  written {n_partitions}/{len(sv_parts)} partitions ({time.time() - t:.0f}s)"
+            )
+    print(
+        f"\nALL DONE: {n_partitions} partitions updated, {total_filled} fills, {time.time() - t_total:.1f}s total"
+    )
     return 0
 
 

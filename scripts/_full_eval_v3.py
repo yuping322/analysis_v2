@@ -17,6 +17,7 @@ v3 patched (2026-07-22): Bug 1~3,5~9,11 修复
   - Bug 11: registry 写入时，先 strip 历史 stale 条目（>= 30 天）
   - 删未用 signal import
 """
+
 from __future__ import annotations
 
 import gc
@@ -129,9 +130,18 @@ def main() -> None:
     logger.info(f"Market: {close.shape}")
 
     # ── Factor list — use consolidated_v3 schema only ──
-    files = sorted(glob.glob("data_cache/factors/consolidated_v3/2026/factors_*.parquet"))
+    files = sorted(
+        glob.glob("data_cache/factors/consolidated_v3/2026/factors_*.parquet")
+    )
     s = pq.read_schema(files[0])
-    meta = {"date", "symbol", "__fragment_index", "__batch_index", "__last_in_fragment", "__filename"}
+    meta = {
+        "date",
+        "symbol",
+        "__fragment_index",
+        "__batch_index",
+        "__last_in_fragment",
+        "__filename",
+    }
     # Bug 9: sorted() 固定顺序，重跑可复现
     all_names = sorted(c for c in s.names if c not in meta)
     logger.info(f"Target factors: {len(all_names)}")
@@ -181,16 +191,18 @@ def main() -> None:
             eta = (len(all_names) - i - 1) / max(rate, 1e-6)
             # Bug 6: rate 用 :.3f 显示；同时打印秒/因子，对应实测 ~79s/因子
             logger.info(
-                f"  [{i+1}/{len(all_names)}] valid={n_valid}, "
-                f"{elapsed:.0f}s, {rate:.3f} f/s ({(1/max(rate,1e-6)):.1f} s/f), ETA {eta:.0f}s"
+                f"  [{i + 1}/{len(all_names)}] valid={n_valid}, "
+                f"{elapsed:.0f}s, {rate:.3f} f/s ({(1 / max(rate, 1e-6)):.1f} s/f), ETA {eta:.0f}s"
             )
 
     if all_dfs:
         results = pd.concat(all_dfs, ignore_index=True)
-        results = results.sort_values("ic_ir", key=abs, ascending=False).reset_index(drop=True)
+        results = results.sort_values("ic_ir", key=abs, ascending=False).reset_index(
+            drop=True
+        )
         results.to_csv(OUT_DIR / "results_p1.csv", index=False)
         n_p1 = len(results)
-        logger.info(f"P1 done: {n_p1} valid factors, {time.time()-t_p1:.0f}s")
+        logger.info(f"P1 done: {n_p1} valid factors, {time.time() - t_p1:.0f}s")
         write_manifest("p1_ic_scan", n_factors=n_p1, elapsed_s=time.time() - t_p1)
     else:
         logger.error("P1 produced no results — aborting")
@@ -203,6 +215,7 @@ def main() -> None:
     # Bug 2: 走正确路径 evaluation.statistics.facade
     try:
         from analysis_v2.evaluation.statistics.facade import FactorEval
+
         evaluator = FactorEval()
     except ImportError as e:
         logger.error(f"FactorEval unavailable: {e}")
@@ -214,7 +227,9 @@ def main() -> None:
         try:
             f = cache.get(name, START, END)
             if f is None or f.empty:
-                gate_rows.append({"factor": name, "gate_pass": False, "reason": "no_data"})
+                gate_rows.append(
+                    {"factor": name, "gate_pass": False, "reason": "no_data"}
+                )
                 continue
             common_d = f.index.intersection(rets.index)
             common_s = f.columns.intersection(rets.columns)
@@ -231,8 +246,16 @@ def main() -> None:
             try:
                 # Bug 2/3: 用 facade 的 ic / ic_summary / quality
                 ic_series = evaluator.ic(f_aligned, r_aligned)
-                ic_summary = evaluator.ic_summary(ic_series) if callable(getattr(evaluator, "ic_summary", None)) else {}
-                quality = evaluator.quality(f_aligned) if callable(getattr(evaluator, "quality", None)) else {}
+                ic_summary = (
+                    evaluator.ic_summary(ic_series)
+                    if callable(getattr(evaluator, "ic_summary", None))
+                    else {}
+                )
+                quality = (
+                    evaluator.quality(f_aligned)
+                    if callable(getattr(evaluator, "quality", None))
+                    else {}
+                )
                 mean_ic = ic_summary.get("mean_ic", None)
                 ic_ir = ic_summary.get("ir", None)
                 t_stat = ic_summary.get("t_stat", None)
@@ -241,16 +264,22 @@ def main() -> None:
 
                 # 如果 FactorEval 返回全部 NaN（如宏观因子截面数 < 5），
                 # 用 P1 的结果兜底（Bug 3: 字段名对齐，使用 ic_ir 而非 ir）
-                if mean_ic is None or (isinstance(mean_ic, float) and np.isnan(mean_ic)):
+                if mean_ic is None or (
+                    isinstance(mean_ic, float) and np.isnan(mean_ic)
+                ):
                     mean_ic = float(row.get("ic_mean", 0) or 0)
                 if ic_ir is None or (isinstance(ic_ir, float) and np.isnan(ic_ir)):
                     ic_ir = float(row.get("ic_ir", 0) or 0)
                 if t_stat is None or (isinstance(t_stat, float) and np.isnan(t_stat)):
                     # Bug 4: t_stat 兜底用 P1 的 ic_t_stat（如果存在），不再混用 ir
                     t_stat = float(row.get("ic_t_stat", 0) or 0)
-                if p_value is None or (isinstance(p_value, float) and np.isnan(p_value)):
+                if p_value is None or (
+                    isinstance(p_value, float) and np.isnan(p_value)
+                ):
                     p_value = float(row.get("ic_pvalue", 0) or 0)
-                if coverage is None or (isinstance(coverage, float) and np.isnan(coverage)):
+                if coverage is None or (
+                    isinstance(coverage, float) and np.isnan(coverage)
+                ):
                     coverage = 1.0 - float(f_aligned.isna().mean().mean())
             except Exception as e:
                 # Bug 3+4: fallback 时严格区分 ir / t_stat 字段
@@ -287,7 +316,9 @@ def main() -> None:
     gate_df = pd.DataFrame(gate_rows)
     gate_df.to_csv(OUT_DIR / "gate_results.csv", index=False)
     n_pass = int(gate_df["gate_pass"].sum()) if "gate_pass" in gate_df.columns else 0
-    logger.info(f"P2 done: {n_pass}/{len(gate_df)} passed gate, {time.time()-t_p2:.0f}s")
+    logger.info(
+        f"P2 done: {n_pass}/{len(gate_df)} passed gate, {time.time() - t_p2:.0f}s"
+    )
     write_manifest("p2_gate_eval", n_evaluated=len(gate_df), n_pass=n_pass)
 
     # ── P3+P4: Champions registry ──
@@ -297,17 +328,19 @@ def main() -> None:
         passing = pd.DataFrame()
     champions = []
     for _, row in passing.iterrows():
-        champions.append({
-            "name": row["factor"],
-            # Bug 3: 字段名对齐 ic_ir
-            "ic_mean": float(row.get("ic_mean", 0) or 0),
-            "ic_ir": float(row.get("ic_ir", 0) or 0),
-            "t_stat": float(row.get("t_stat", 0) or 0),
-            "p_value": float(row.get("p_value", 0) or 0),
-            "coverage": float(row.get("coverage", 0) or 0),
-            "promoted_at": pd.Timestamp.now().isoformat(),
-            "period": f"{START}~{END}",
-        })
+        champions.append(
+            {
+                "name": row["factor"],
+                # Bug 3: 字段名对齐 ic_ir
+                "ic_mean": float(row.get("ic_mean", 0) or 0),
+                "ic_ir": float(row.get("ic_ir", 0) or 0),
+                "t_stat": float(row.get("t_stat", 0) or 0),
+                "p_value": float(row.get("p_value", 0) or 0),
+                "coverage": float(row.get("coverage", 0) or 0),
+                "promoted_at": pd.Timestamp.now().isoformat(),
+                "period": f"{START}~{END}",
+            }
+        )
 
     registry_path = Path("data_cache/temp/champions/champions_registry.json")
     registry_path.parent.mkdir(parents=True, exist_ok=True)
@@ -329,34 +362,46 @@ def main() -> None:
     logger.info(f"P3+P4: {len(champions)} champions → {registry_path}")
 
     # ── Final report ──
-    md = ["# Full Factor IC Scan Report\n",
-          f"**Period**: {START} ~ {END}\n",
-          f"**Total factors scanned**: {len(all_names)}\n",
-          f"**Valid IC results**: {n_p1}\n",
-          f"**Time**: P1 {time.time()-t_p1:.0f}s, P2 {time.time()-t_p2:.0f}s, total {time.time()-t0:.0f}s\n\n",
-          "## Top 30 by |IC_IR|\n\n",
-          "| Rank | Factor | IC Mean | IC IR | Score |\n",
-          "|------|--------|----------|--------|-------|\n"]
+    md = [
+        "# Full Factor IC Scan Report\n",
+        f"**Period**: {START} ~ {END}\n",
+        f"**Total factors scanned**: {len(all_names)}\n",
+        f"**Valid IC results**: {n_p1}\n",
+        f"**Time**: P1 {time.time() - t_p1:.0f}s, P2 {time.time() - t_p2:.0f}s, total {time.time() - t0:.0f}s\n\n",
+        "## Top 30 by |IC_IR|\n\n",
+        "| Rank | Factor | IC Mean | IC IR | Score |\n",
+        "|------|--------|----------|--------|-------|\n",
+    ]
     for i, row in results.head(30).iterrows():
-        md.append(f"| {i+1} | {row['factor']} | {row['ic_mean']:.4f} | {row['ic_ir']:.3f} | {row.get('score', 0):.1f} |\n")
+        md.append(
+            f"| {i + 1} | {row['factor']} | {row['ic_mean']:.4f} | {row['ic_ir']:.3f} | {row.get('score', 0):.1f} |\n"
+        )
 
     md.append(f"\n## Gate Results ({n_pass}/{len(gate_df)} passed)\n\n")
     if not gate_df.empty:
-        md.append("| Factor | IC | IR | t_stat | Coverage | Pass? |\n|--------|-----|-----|-----|----------|-------|\n")
+        md.append(
+            "| Factor | IC | IR | t_stat | Coverage | Pass? |\n|--------|-----|-----|-----|----------|-------|\n"
+        )
         for _, row in gate_df.iterrows():
-            md.append(f"| {row['factor']} | {row.get('ic_mean', 0) or 0:.4f} | "
-                      f"{row.get('ic_ir', 0) or 0:.3f} | "
-                      f"{row.get('t_stat', 0) or 0:.3f} | "
-                      f"{row.get('coverage', 0) or 0:.2f} | "
-                      f"{'✓' if row.get('gate_pass') else '✗'} |\n")
+            md.append(
+                f"| {row['factor']} | {row.get('ic_mean', 0) or 0:.4f} | "
+                f"{row.get('ic_ir', 0) or 0:.3f} | "
+                f"{row.get('t_stat', 0) or 0:.3f} | "
+                f"{row.get('coverage', 0) or 0:.2f} | "
+                f"{'✓' if row.get('gate_pass') else '✗'} |\n"
+            )
     md.append(f"\n## Champions ({len(champions)})\n\n")
     for c in champions:
-        md.append(f"- {c['name']}: IC={c['ic_mean']:.4f}, IR={c['ic_ir']:.3f}, cov={c['coverage']:.2f}\n")
+        md.append(
+            f"- {c['name']}: IC={c['ic_mean']:.4f}, IR={c['ic_ir']:.3f}, cov={c['coverage']:.2f}\n"
+        )
     (OUT_DIR / "report.md").write_text("".join(md))
 
     # Final stdout summary (single line so it goes through easily)
-    print(f"=== DONE: total {time.time()-t0:.0f}s, P1 {n_p1} factors, "
-          f"P2 {n_pass}/{len(gate_df)} passed, {len(champions)} champions ===")
+    print(
+        f"=== DONE: total {time.time() - t0:.0f}s, P1 {n_p1} factors, "
+        f"P2 {n_pass}/{len(gate_df)} passed, {len(champions)} champions ==="
+    )
     print(f"  Report: {OUT_DIR / 'report.md'}")
     print(f"  Results CSV: {OUT_DIR / 'results_p1.csv'}")
     print(f"  Champions: {registry_path}")

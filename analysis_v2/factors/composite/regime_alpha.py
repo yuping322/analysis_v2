@@ -9,6 +9,7 @@ Cash % is embedded per regime for risk control.
 OOS (2024-01 ~ 2025-12, A-share ~5500, 30-hold long-only, 5d rebalance):
     Sharpe=0.539, AnnRet=10.96%, MaxDD=-48.59%
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,21 +29,41 @@ logger = logging.getLogger(__name__)
 
 _NAME = "composite_regime_alpha"
 _ALL_FACTORS = [
-    "momentum", "rank_1m", "grossprofit",
-    "f_score", "residual_volatility", "accrual", "defense_quality_raw",
-    "liquidity_amihud", "mom_1y", "reverse_1m", "book_to_price",
-    "beta_raw", "m_score", "beta",
+    "momentum",
+    "rank_1m",
+    "grossprofit",
+    "f_score",
+    "residual_volatility",
+    "accrual",
+    "defense_quality_raw",
+    "liquidity_amihud",
+    "mom_1y",
+    "reverse_1m",
+    "book_to_price",
+    "beta_raw",
+    "m_score",
+    "beta",
 ]
 _REVERSED = {"beta_raw", "beta", "residual_volatility"}
 _REGIME_MAP = {
     "bull": (0.0, ["momentum", "rank_1m", "grossprofit"]),
-    "bear": (0.40, ["f_score", "residual_volatility", "accrual", "defense_quality_raw"]),
+    "bear": (
+        0.40,
+        ["f_score", "residual_volatility", "accrual", "defense_quality_raw"],
+    ),
     "sideways": (0.10, ["liquidity_amihud", "mom_1y", "reverse_1m", "book_to_price"]),
-    "high_vol": (0.50, ["beta_raw", "residual_volatility", "liquidity_amihud", "m_score"]),
+    "high_vol": (
+        0.50,
+        ["beta_raw", "residual_volatility", "liquidity_amihud", "m_score"],
+    ),
 }
 
-_REGIME_LABEL = {Regime.BULL: "bull", Regime.BEAR: "bear",
-                 Regime.SIDEWAYS: "sideways", Regime.HIGH_VOL: "high_vol"}
+_REGIME_LABEL = {
+    Regime.BULL: "bull",
+    Regime.BEAR: "bear",
+    Regime.SIDEWAYS: "sideways",
+    Regime.HIGH_VOL: "high_vol",
+}
 
 
 def _zscore(panel: pd.DataFrame) -> pd.DataFrame:
@@ -59,7 +80,9 @@ class CompositeRegimeAlpha(FactorBase):
     cross_sectional = True
     depends_on = list(_ALL_FACTORS)
     params = {
-        "regime_map": {k: {"cash_pct": v[0], "factors": v[1]} for k, v in _REGIME_MAP.items()},
+        "regime_map": {
+            k: {"cash_pct": v[0], "factors": v[1]} for k, v in _REGIME_MAP.items()
+        },
         "oos_sharpe_2y": 0.539,
         "oos_annual_return_2y": 0.1096,
         "oos_max_drawdown_2y": -0.4859,
@@ -71,12 +94,18 @@ class CompositeRegimeAlpha(FactorBase):
             return panel[symbol].dropna()
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols: list[str], end_date: str | None = None,
-                      serial: bool = False, start_date: str | None = None, **kwargs) -> pd.DataFrame:
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
         start = start_date or "2024-01-01"
         end = end_date or "2025-12-31"
         cache = FactorCache()
-        panels, returns = cache.with_returns(_ALL_FACTORS, start, end)
+        panels, _returns = cache.with_returns(_ALL_FACTORS, start, end)
         if not panels:
             return pd.DataFrame()
 

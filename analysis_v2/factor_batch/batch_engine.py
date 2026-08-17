@@ -57,7 +57,10 @@ class _BatchCollector:
                 logger.warning(
                     "_BatchCollector reindexing '%s': "
                     "%d/%d incoming rows aligned to %d target rows",
-                    key, n_incoming, n_target, n_common
+                    key,
+                    n_incoming,
+                    n_target,
+                    n_common,
                 )
                 value = value.reindex(self._idx)
             self._data[key] = value.to_numpy(copy=False)

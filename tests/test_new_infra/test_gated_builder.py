@@ -19,12 +19,42 @@ from analysis_v2.factors.composite.gated_builder import (
 
 def test_gate_condition_evaluate():
     series = pd.Series([1.0, 2.0, 3.0, 0.5])
-    assert list(GateCondition("x", "gt", 1.0).evaluate(series)) == [False, True, True, False]
-    assert list(GateCondition("x", "lt", 2.0).evaluate(series)) == [True, False, False, True]
-    assert list(GateCondition("x", "gte", 2.0).evaluate(series)) == [False, True, True, False]
-    assert list(GateCondition("x", "lte", 2.0).evaluate(series)) == [True, True, False, True]
-    assert list(GateCondition("x", "eq", 2.0).evaluate(series)) == [False, True, False, False]
-    assert list(GateCondition("x", "neq", 2.0).evaluate(series)) == [True, False, True, True]
+    assert list(GateCondition("x", "gt", 1.0).evaluate(series)) == [
+        False,
+        True,
+        True,
+        False,
+    ]
+    assert list(GateCondition("x", "lt", 2.0).evaluate(series)) == [
+        True,
+        False,
+        False,
+        True,
+    ]
+    assert list(GateCondition("x", "gte", 2.0).evaluate(series)) == [
+        False,
+        True,
+        True,
+        False,
+    ]
+    assert list(GateCondition("x", "lte", 2.0).evaluate(series)) == [
+        True,
+        True,
+        False,
+        True,
+    ]
+    assert list(GateCondition("x", "eq", 2.0).evaluate(series)) == [
+        False,
+        True,
+        False,
+        False,
+    ]
+    assert list(GateCondition("x", "neq", 2.0).evaluate(series)) == [
+        True,
+        False,
+        True,
+        True,
+    ]
 
     nan_series = pd.Series([1.0, np.nan, 3.0])
     assert list(GateCondition("x", "isna").evaluate(nan_series)) == [False, True, False]
@@ -78,7 +108,11 @@ def test_gated_builder_basic():
 def test_gated_builder_single_factor():
     dates = pd.date_range("2026-01-01", periods=3)
     symbols = ["A", "B"]
-    panels = {"f1": pd.DataFrame([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]], index=dates, columns=symbols)}
+    panels = {
+        "f1": pd.DataFrame(
+            [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]], index=dates, columns=symbols
+        )
+    }
     config = GatedConfig(weights={"f1": 1.0})
     builder = GatedCompositeBuilder(config)
     result = builder.build(panels)
@@ -88,7 +122,9 @@ def test_gated_builder_single_factor():
 
 
 def test_gated_builder_no_overlapping_factors():
-    panels = {"f1": pd.DataFrame({"A": [1.0]}, index=pd.date_range("2026-01-01", periods=1))}
+    panels = {
+        "f1": pd.DataFrame({"A": [1.0]}, index=pd.date_range("2026-01-01", periods=1))
+    }
     config = GatedConfig(weights={"missing": 1.0})
     builder = GatedCompositeBuilder(config)
     with pytest.raises(ValueError, match="No overlapping factors"):
@@ -131,7 +167,9 @@ def test_build_composite_from_config():
         "f1": pd.DataFrame(np.random.rand(4, 2), index=dates, columns=symbols),
         "f2": pd.DataFrame(np.random.rand(4, 2), index=dates, columns=symbols),
     }
-    composite = build_composite_from_config(panels, {"f1": 0.5, "f2": 0.5}, normalize="rank")
+    composite = build_composite_from_config(
+        panels, {"f1": 0.5, "f2": 0.5}, normalize="rank"
+    )
     assert isinstance(composite, pd.DataFrame)
     assert composite.shape == (4, 2)
 
@@ -144,9 +182,15 @@ def test_search_composite_factors_basic():
     symbols = [f"S{i}" for i in range(30)]
     np.random.seed(42)
     panels = {
-        "f1": pd.DataFrame(np.random.randn(60, 30).cumsum(axis=0), index=dates, columns=symbols),
-        "f2": pd.DataFrame(np.random.randn(60, 30).cumsum(axis=0), index=dates, columns=symbols),
-        "f3": pd.DataFrame(np.random.randn(60, 30).cumsum(axis=0), index=dates, columns=symbols),
+        "f1": pd.DataFrame(
+            np.random.randn(60, 30).cumsum(axis=0), index=dates, columns=symbols
+        ),
+        "f2": pd.DataFrame(
+            np.random.randn(60, 30).cumsum(axis=0), index=dates, columns=symbols
+        ),
+        "f3": pd.DataFrame(
+            np.random.randn(60, 30).cumsum(axis=0), index=dates, columns=symbols
+        ),
     }
     ret = pd.DataFrame(
         np.random.randn(60, 30) * 0.02,

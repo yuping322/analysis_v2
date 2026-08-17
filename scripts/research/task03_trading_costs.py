@@ -52,7 +52,7 @@ F8 = [
     "xa_qvix500_mom10_amt_corr",
     "llr_low_corr_amt",
 ]
-ALL_F = sorted(set(F8 + ["liquidity_amihud", "yoy_eps_q", "dim_quality"]))
+ALL_F = sorted(set([*F8, "liquidity_amihud", "yoy_eps_q", "dim_quality"]))
 
 OUT = Path("data_cache/temp/research/task03_trading_costs")
 

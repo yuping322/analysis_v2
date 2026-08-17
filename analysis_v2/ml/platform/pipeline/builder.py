@@ -64,13 +64,17 @@ class Step:
             panel_ids.append(f"{name}:{pm.frequency}")
             try:
                 content_hash = pd.util.hash_pandas_object(df).values.tobytes()
-                panel_ids.append(hashlib.md5(content_hash, usedforsecurity=False).hexdigest()[:8])
+                panel_ids.append(
+                    hashlib.md5(content_hash, usedforsecurity=False).hexdigest()[:8]
+                )
             except TypeError:
                 # Panel contains unhashable types (e.g. dict cells) — fall back
                 # to a text-based hash that skips object columns.
-                num = df.select_dtypes(include=['number'])
+                num = df.select_dtypes(include=["number"])
                 text_repr = num.to_string() + str(df.shape)
-                text_digest = hashlib.md5(text_repr.encode(), usedforsecurity=False).hexdigest()[:8]
+                text_digest = hashlib.md5(
+                    text_repr.encode(), usedforsecurity=False
+                ).hexdigest()[:8]
                 panel_ids.append(text_digest)
         raw = f"{self.name}:{','.join(panel_ids)}"
         return hashlib.md5(raw.encode(), usedforsecurity=False).hexdigest()[:12]
@@ -114,7 +118,9 @@ class PipelineBuilder:
         comp = self._get(name)
         step = Step(comp)
 
-        deps: set[str] = set(depends_on) if depends_on is not None else set(comp.meta.depends_on)
+        deps: set[str] = (
+            set(depends_on) if depends_on is not None else set(comp.meta.depends_on)
+        )
 
         if name in deps:
             msg = f"Component {name!r} depends on itself"
@@ -156,7 +162,11 @@ class PipelineBuilder:
                 adj[dep].append(name)
                 in_degree[name] = in_degree.get(name, 0) + 1
 
-        lc_order = {Lifecycle.CORE: 0, Lifecycle.EXPERIMENTAL: 1, Lifecycle.PERIPHERY: 2}
+        lc_order = {
+            Lifecycle.CORE: 0,
+            Lifecycle.EXPERIMENTAL: 1,
+            Lifecycle.PERIPHERY: 2,
+        }
         queue = sorted(
             [n for n, deg in in_degree.items() if deg == 0],
             key=lambda n: (lc_order.get(self._steps[n].lifecycle, 99), n),
@@ -170,7 +180,9 @@ class PipelineBuilder:
                 in_degree[neighbor] -= 1
                 if in_degree[neighbor] == 0:
                     queue.append(neighbor)
-                    queue.sort(key=lambda n: (lc_order.get(self._steps[n].lifecycle, 99), n))
+                    queue.sort(
+                        key=lambda n: (lc_order.get(self._steps[n].lifecycle, 99), n)
+                    )
 
         if len(ordered) != len(self._steps):
             msg = "Pipeline contains a cycle"
@@ -200,7 +212,9 @@ class PipelineBuilder:
         current_ctx = ctx
 
         for step in ordered:
-            if lifecycle_filter is not None and _lc_rank(step.lifecycle) > _lc_rank(lifecycle_filter):
+            if lifecycle_filter is not None and _lc_rank(step.lifecycle) > _lc_rank(
+                lifecycle_filter
+            ):
                 continue
             current_ctx = self._run_step(step, current_ctx)
 
@@ -252,4 +266,6 @@ class PipelineBuilder:
 
 
 def _lc_rank(lc: Lifecycle) -> int:
-    return {Lifecycle.CORE: 0, Lifecycle.EXPERIMENTAL: 1, Lifecycle.PERIPHERY: 2}.get(lc, 99)
+    return {Lifecycle.CORE: 0, Lifecycle.EXPERIMENTAL: 1, Lifecycle.PERIPHERY: 2}.get(
+        lc, 99
+    )

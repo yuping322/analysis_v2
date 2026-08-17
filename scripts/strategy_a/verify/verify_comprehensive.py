@@ -47,7 +47,9 @@ def load_symbols_from_cache(cache_name: str, date: str = "2026-06-01") -> list[s
     return sorted(df["symbol"].str.lower().unique())
 
 
-def load_cached_factor(cache_name: str, factor_col: str, start_date: str, end_date: str) -> pd.DataFrame:
+def load_cached_factor(
+    cache_name: str, factor_col: str, start_date: str, end_date: str
+) -> pd.DataFrame:
     """Load a factor as datexsymbol panel from cached parquet files."""
     parts = []
     for year_dir in sorted(FACTOR_CACHE.glob("*/")):
@@ -70,7 +72,9 @@ def load_cached_factor(cache_name: str, factor_col: str, start_date: str, end_da
     combined = pd.concat(parts, ignore_index=True)
     combined["date"] = pd.to_datetime(combined["date"])
     combined["symbol"] = combined["symbol"].str.lower()
-    panel = combined.pivot_table(index="date", columns="symbol", values=factor_col, aggfunc="first")
+    panel = combined.pivot_table(
+        index="date", columns="symbol", values=factor_col, aggfunc="first"
+    )
     panel = panel.sort_index().astype(float)
     panel.columns = panel.columns.str.lower()
     return panel
@@ -106,28 +110,43 @@ def print_result(r: dict):
         print(f"  {r['name']:<35s} NO_OVERLAP")
     else:
         icon = "✅" if r["status"] == "PASS" else "❌"
-        print(f"  {r['name']:<35s} {icon} {r['pct']:>6.2f}%  {r['n_common']:>6d}/{r['n_total']:<6d}  "
-              f"max_diff={r['max_abs_diff']:.2e}  mean_diff={r['mean_abs_diff']:.2e}")
+        print(
+            f"  {r['name']:<35s} {icon} {r['pct']:>6.2f}%  {r['n_common']:>6d}/{r['n_total']:<6d}  "
+            f"max_diff={r['max_abs_diff']:.2e}  mean_diff={r['mean_abs_diff']:.2e}"
+        )
 
 
 DEFENSE_FACTOR_NAMES = [
-    "defense_profitability", "defense_quality_raw", "defense_price_stability",
-    "dim_quality", "liquidity_amihud", "defense_accrual_proxy", "flow_net_mom_20",
+    "defense_profitability",
+    "defense_quality_raw",
+    "defense_price_stability",
+    "dim_quality",
+    "liquidity_amihud",
+    "defense_accrual_proxy",
+    "flow_net_mom_20",
 ]
 
 NOVEL_FACTOR_NAMES = [
-    "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
-    "val_pb_corr_only", "corr_c10_only", "corr_c10_vol60",
-    "llr_low_corr_amt", "v34a_simple",
+    "corr_c10_amt20",
+    "val_pb_amt_corr",
+    "xa_qvix500_mom10_amt_corr",
+    "val_pb_corr_only",
+    "corr_c10_only",
+    "corr_c10_vol60",
+    "llr_low_corr_amt",
+    "v34a_simple",
 ]
 
 
-def verify_defense_factors(start_date: str = "2026-03-01", end_date: str = "2026-06-01",
-                           sample_symbols: int = 50) -> list[dict]:
-    print(f"\n{'='*72}")
+def verify_defense_factors(
+    start_date: str = "2026-03-01",
+    end_date: str = "2026-06-01",
+    sample_symbols: int = 50,
+) -> list[dict]:
+    print(f"\n{'=' * 72}")
     print(f"  Defense Factors — Per-Symbol (sample={sample_symbols}) ")
     print(f"  Range: {start_date} -> {end_date}")
-    print(f"{'='*72}")
+    print(f"{'=' * 72}")
 
     symbols = load_symbols_from_cache("factors_strategy_a.parquet", end_date)
     if not symbols:
@@ -166,7 +185,9 @@ def verify_defense_factors(start_date: str = "2026-03-01", end_date: str = "2026
         combined = combined[combined.index >= pd.Timestamp(start_date)]
         computed_panel = combined.astype(float)
 
-        cached_panel = load_cached_factor("factors_strategy_a.parquet", fname, start_date, end_date)
+        cached_panel = load_cached_factor(
+            "factors_strategy_a.parquet", fname, start_date, end_date
+        )
         if cached_panel.empty:
             print(f"  {fname:<35s} NO_CACHED_DATA")
             results.append({"name": fname, "status": "NO_CACHED_DATA"})
@@ -182,11 +203,13 @@ def verify_defense_factors(start_date: str = "2026-03-01", end_date: str = "2026
     return results
 
 
-def verify_novel_factors(start_date: str = "2026-03-01", end_date: str = "2026-06-01") -> list[dict]:
-    print(f"\n{'='*72}")
+def verify_novel_factors(
+    start_date: str = "2026-03-01", end_date: str = "2026-06-01"
+) -> list[dict]:
+    print(f"\n{'=' * 72}")
     print("  Novel Factors — Batch Verification")
     print(f"  Range: {start_date} -> {end_date}")
-    print(f"{'='*72}")
+    print(f"{'=' * 72}")
 
     results = []
     for fname in NOVEL_FACTOR_NAMES:
@@ -199,7 +222,9 @@ def verify_novel_factors(start_date: str = "2026-03-01", end_date: str = "2026-0
             continue
 
         try:
-            computed_panel = f_cls.compute_batch([], start_date=start_date, end_date=end_date)
+            computed_panel = f_cls.compute_batch(
+                [], start_date=start_date, end_date=end_date
+            )
         except Exception as e:
             print(f"  {fname:<35s} COMPUTE_ERROR: {e}")
             results.append({"name": fname, "status": "COMPUTE_ERROR"})
@@ -211,7 +236,9 @@ def verify_novel_factors(start_date: str = "2026-03-01", end_date: str = "2026-0
             continue
         computed_panel = computed_panel.astype(float)
 
-        cached_panel = load_cached_factor("factors_strategy_a_novel.parquet", fname, start_date, end_date)
+        cached_panel = load_cached_factor(
+            "factors_strategy_a_novel.parquet", fname, start_date, end_date
+        )
         if cached_panel.empty:
             print(f"  {fname:<35s} NO_CACHED_DATA")
             results.append({"name": fname, "status": "NO_CACHED_DATA"})
@@ -234,27 +261,51 @@ def main():
     print("=" * 72)
 
     all_results = []
-    all_results.extend(verify_defense_factors(start_date="2026-03-01", end_date="2026-06-01", sample_symbols=50))
-    all_results.extend(verify_novel_factors(start_date="2026-03-01", end_date="2026-06-01"))
+    all_results.extend(
+        verify_defense_factors(
+            start_date="2026-03-01", end_date="2026-06-01", sample_symbols=50
+        )
+    )
+    all_results.extend(
+        verify_novel_factors(start_date="2026-03-01", end_date="2026-06-01")
+    )
 
-    print(f"\n{'='*72}")
+    print(f"\n{'=' * 72}")
     print("  Summary")
-    print(f"{'='*72}")
+    print(f"{'=' * 72}")
 
     passed = [r for r in all_results if r["status"] == "PASS"]
-    failed = [r for r in all_results if r["status"] not in ("PASS", "NO_OVERLAP", "NOT_REGISTERED", "NO_CACHED_DATA", "NO_COMPUTED_DATA", "EMPTY_RESULT")]
+    failed = [
+        r
+        for r in all_results
+        if r["status"]
+        not in (
+            "PASS",
+            "NO_OVERLAP",
+            "NOT_REGISTERED",
+            "NO_CACHED_DATA",
+            "NO_COMPUTED_DATA",
+            "EMPTY_RESULT",
+        )
+    ]
 
     if passed:
         print(f"\n  ✅ Passed ({len(passed)}):")
         for r in passed:
-            print(f"     {r['name']:<35s}  {r['pct']:.1f}%  max_diff={r['max_abs_diff']:.2e}")
+            print(
+                f"     {r['name']:<35s}  {r['pct']:.1f}%  max_diff={r['max_abs_diff']:.2e}"
+            )
 
     if failed:
         print(f"\n  ❌ Failed ({len(failed)}):")
         for r in failed:
             print(f"     {r['name']:<35s}  {r['status']}")
 
-    other = [r for r in all_results if r["status"] in ("NO_CACHED_DATA", "NO_COMPUTED_DATA", "NOT_REGISTERED")]
+    other = [
+        r
+        for r in all_results
+        if r["status"] in ("NO_CACHED_DATA", "NO_COMPUTED_DATA", "NOT_REGISTERED")
+    ]
     if other:
         print(f"\n  ⚠️  Skipped ({len(other)}):")
         for r in other:

@@ -12,7 +12,9 @@ from analysis_v2.ml.platform.components.synthesis.regime_overlay import (
 )
 
 
-def _make_close(vol: float, drift: float = 0.0004, n: int = 1500, seed: int = 42) -> pd.Series:
+def _make_close(
+    vol: float, drift: float = 0.0004, n: int = 1500, seed: int = 42
+) -> pd.Series:
     rng = np.random.default_rng(seed)
     rets = rng.normal(drift, vol, n)
     prices = 5000 * np.exp(np.cumsum(rets))
@@ -53,7 +55,10 @@ class TestDiscreteRegimeOverlay:
         close = _make_close(vol=0.005, drift=0.0006)
         overlay = DiscreteRegimeOverlay()
         result = overlay.resolve_state(close)
-        if result["state"]["volatility"] == "low" and result["state"]["trend"] == "trending":
+        if (
+            result["state"]["volatility"] == "low"
+            and result["state"]["trend"] == "trending"
+        ):
             assert result["factor_weights"].get("ind_mom", 1.0) >= 1.5
 
     def test_low_vol_choppy_baseline(self):
@@ -61,7 +66,10 @@ class TestDiscreteRegimeOverlay:
         close = _make_close(vol=0.005, drift=0.0)  # 低波但无明显趋势
         overlay = DiscreteRegimeOverlay()
         result = overlay.resolve_state(close)
-        if result["state"]["volatility"] == "low" and result["state"]["trend"] == "choppy":
+        if (
+            result["state"]["volatility"] == "low"
+            and result["state"]["trend"] == "choppy"
+        ):
             assert result["position_pct"] >= 1.0
 
     def test_state_str_human_readable(self):

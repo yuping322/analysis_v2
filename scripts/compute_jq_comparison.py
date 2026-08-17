@@ -93,7 +93,13 @@ def load_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
     panels = dict(ohlcv)  # close, open, high, low, volume, amount, turnover_rate
     logger.info("  Loaded %d panels: %s", len(panels), list(panels.keys()))
     for k, v in panels.items():
-        logger.info("    %s: shape=%s, date range=[%s, %s]", k, v.shape, v.index.min(), v.index.max())
+        logger.info(
+            "    %s: shape=%s, date range=[%s, %s]",
+            k,
+            v.shape,
+            v.index.min(),
+            v.index.max(),
+        )
 
     # 2. Valuation data via load_meta_panel (stock_valuation)
     # Returns dict of date_str → DataFrame with symbol, pb_ratio, pe_ratio, market_cap, ...
@@ -130,9 +136,13 @@ def load_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
         val_panel = val_panel.sort_index()
         val_panel.columns = [c for c in all_symbols if c in val_panel.columns]
         panels[panel_name] = val_panel
-        logger.info("    %s: shape=%s, date range=[%s, %s]",
-                     panel_name, val_panel.shape,
-                     val_panel.index.min(), val_panel.index.max())
+        logger.info(
+            "    %s: shape=%s, date range=[%s, %s]",
+            panel_name,
+            val_panel.shape,
+            val_panel.index.min(),
+            val_panel.index.max(),
+        )
 
     return panels
 
@@ -146,8 +156,7 @@ def compute_results(
     # Compute JQ factor panels
     logger.info("Computing JQ factors for %s ...", group_name)
     jq_panels = compute_jq_factor_panels(panels)
-    logger.info("  Computed %d/%d JQ factors",
-                 len(jq_panels), len(JQ_FACTOR_REGISTRY))
+    logger.info("  Computed %d/%d JQ factors", len(jq_panels), len(JQ_FACTOR_REGISTRY))
 
     # Also add raw panels so strategies can reference them
     # (some production strategies might use raw data as factors)
@@ -186,7 +195,9 @@ def generate_markdown_report(
     lines.append(f"- Rebalances: {', '.join(REBALANCES)}")
     lines.append(f"- Top-K: {TOP_K}")
     lines.append(f"- Cost: {COST_BP} bp")
-    lines.append(f"- Close panel: {close_panel.shape[1]} symbols × {close_panel.shape[0]} days")
+    lines.append(
+        f"- Close panel: {close_panel.shape[1]} symbols × {close_panel.shape[0]} days"
+    )
     lines.append(f"- Date range: {close_panel.index.min()} → {close_panel.index.max()}")
     lines.append("")
 
@@ -208,33 +219,69 @@ def generate_markdown_report(
 
             lines.append(f"### Rebalance: {rebalance}")
             lines.append("")
-            lines.append("| Strategy | Period | Total Return | Ann. Return | Sharpe | Max DD | Calmar | Win Rate |")
-            lines.append("|----------|--------|-------------|-------------|-------|--------|--------|----------|")
+            lines.append(
+                "| Strategy | Period | Total Return | Ann. Return | Sharpe | Max DD | Calmar | Win Rate |"
+            )
+            lines.append(
+                "|----------|--------|-------------|-------------|-------|--------|--------|----------|"
+            )
             for _, row in sub.sort_values(["strategy", "period"]).iterrows():
-                tr = f"{row['total_return']:+.1%}" if not pd.isna(row.get('total_return')) else "N/A"
-                ar = f"{row['annual_return']:+.1%}" if not pd.isna(row.get('annual_return')) else "N/A"
-                sr = f"{row['sharpe_ratio']:.2f}" if not pd.isna(row.get('sharpe_ratio')) else "N/A"
-                md = f"{row['max_drawdown']:.1%}" if not pd.isna(row.get('max_drawdown')) else "N/A"
-                cr = f"{row['calmar_ratio']:.2f}" if not pd.isna(row.get('calmar_ratio')) else "N/A"
-                wr = f"{row['win_rate']:.1%}" if not pd.isna(row.get('win_rate')) else "N/A"
-                lines.append(f"| {row['strategy']} | {row['period']} | {tr} | {ar} | {sr} | {md} | {cr} | {wr} |")
+                tr = (
+                    f"{row['total_return']:+.1%}"
+                    if not pd.isna(row.get("total_return"))
+                    else "N/A"
+                )
+                ar = (
+                    f"{row['annual_return']:+.1%}"
+                    if not pd.isna(row.get("annual_return"))
+                    else "N/A"
+                )
+                sr = (
+                    f"{row['sharpe_ratio']:.2f}"
+                    if not pd.isna(row.get("sharpe_ratio"))
+                    else "N/A"
+                )
+                md = (
+                    f"{row['max_drawdown']:.1%}"
+                    if not pd.isna(row.get("max_drawdown"))
+                    else "N/A"
+                )
+                cr = (
+                    f"{row['calmar_ratio']:.2f}"
+                    if not pd.isna(row.get("calmar_ratio"))
+                    else "N/A"
+                )
+                wr = (
+                    f"{row['win_rate']:.1%}"
+                    if not pd.isna(row.get("win_rate"))
+                    else "N/A"
+                )
+                lines.append(
+                    f"| {row['strategy']} | {row['period']} | {tr} | {ar} | {sr} | {md} | {cr} | {wr} |"
+                )
             lines.append("")
 
         # Top 5 by total_return (mean across periods)
         lines.append(f"### Top 5 — {group_label}")
         lines.append("")
-        summary = df.groupby(["strategy", "rebalance"]).agg(
-            mean_return=("total_return", "mean"),
-            mean_sharpe=("sharpe_ratio", "mean"),
-            mean_mdd=("max_drawdown", "mean"),
-        ).reset_index()
+        summary = (
+            df.groupby(["strategy", "rebalance"])
+            .agg(
+                mean_return=("total_return", "mean"),
+                mean_sharpe=("sharpe_ratio", "mean"),
+                mean_mdd=("max_drawdown", "mean"),
+            )
+            .reset_index()
+        )
         top5 = summary.sort_values("mean_return", ascending=False).head(5)
         lines.append("| Strategy | Rebalance | Mean Return | Mean Sharpe | Mean MDD |")
         lines.append("|----------|-----------|-------------|-------------|----------|")
         for _, row in top5.iterrows():
-            lines.append(f"| {row['strategy']} | {row['rebalance']} | "
-                         f"{row['mean_return']:+.1%} | {row['mean_sharpe']:.2f} | "
-                         f"{row['mean_mdd']:.1%} |")
+            lines.append(
+                f"| {row['strategy']} | {row['rebalance']} | "
+                f"{row['mean_return']:+.1%} | {row['mean_sharpe']:.2f} | "
+                f"{row['mean_mdd']:.1%} |"
+            )
         lines.append("")
 
     # IC Summary
@@ -249,10 +296,12 @@ def generate_markdown_report(
         lines.append("|--------|---------|-------|------|--------|------------|")
         for fname, ic in sorted(ic_data.items()):
             conf = JQ_FACTOR_CATEGORIES.get(fname, "?")
-            lines.append(f"| {fname} | {ic.get('ic_mean', 0):+.4f} | "
-                         f"{ic.get('ic_ir', 0):.2f} | "
-                         f"{ic.get('ic_positive_pct', 0):.0%} | "
-                         f"{ic.get('n_days', 0)} | {conf} |")
+            lines.append(
+                f"| {fname} | {ic.get('ic_mean', 0):+.4f} | "
+                f"{ic.get('ic_ir', 0):.2f} | "
+                f"{ic.get('ic_positive_pct', 0):.0%} | "
+                f"{ic.get('n_days', 0)} | {conf} |"
+            )
         lines.append("")
 
     # Strategy count
@@ -273,7 +322,9 @@ def generate_markdown_report(
 
 
 def main():
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
     logger.info("=" * 60)
     logger.info("JQ Strategy Comparison")
     logger.info("=" * 60)
@@ -309,6 +360,7 @@ def main():
         except Exception as e:
             logger.error("Failed for %s: %s", group_label, e)
             import traceback
+
             traceback.print_exc()
 
     # Generate report

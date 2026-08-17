@@ -22,7 +22,9 @@ logger = logging.getLogger(__name__)
 
 # ── Script paths ──────────────────────────────────────────────────────────
 SCRIPTS: dict[str, Path] = {
-    "cross-section": Path("scripts/sentiment/sentiment_cycle_cross_sectional.py").resolve(),
+    "cross-section": Path(
+        "scripts/sentiment/sentiment_cycle_cross_sectional.py"
+    ).resolve(),
     "real-data": Path("scripts/sentiment/sentiment_cycle_real_data_final.py").resolve(),
     "s1": Path("scripts/sentiment/sentiment_cycle_s1.py").resolve(),
     "s2": Path("analysis_v2/cli_commands/sentiment_debug/s2_seal_quality.py").resolve(),
@@ -157,7 +159,9 @@ def _run_verify(args: argparse.Namespace) -> int:
         WHERE date >= '{START_DATE}'
     """).fetchdf()
     r = sd_info.iloc[0]
-    print(f"  stock_daily: {r.n_trading_days}天, {r.total_rows:,}行, {r.n_stocks:,}只股票")
+    print(
+        f"  stock_daily: {r.n_trading_days}天, {r.total_rows:,}行, {r.n_stocks:,}只股票"
+    )
     print(f"    范围: {r.min_date} → {r.max_date}")
 
     # Read real limit_up_pool
@@ -179,10 +183,12 @@ def _run_verify(args: argparse.Namespace) -> int:
 
     if lup_data:
         total_stocks = sum(v.get("涨停", 0) for v in lup_data.values())
-        print(f"  真实涨停池(limit_up_pool): {len(lup_data)}天, {total_stocks}只涨停股票")
+        print(
+            f"  真实涨停池(limit_up_pool): {len(lup_data)}天, {total_stocks}只涨停股票"
+        )
         print("    含封板资金/封板时间/连板数/炸板次数/所属行业")
         for d, v in sorted(lup_data.items()):
-            print(f"    {d}: 涨停{v.get('涨停',0)}只, 跌停{v.get('跌停',0)}只")
+            print(f"    {d}: 涨停{v.get('涨停', 0)}只, 跌停{v.get('跌停', 0)}只")
         print(f"  ⚠️ 仅{len(lup_data)}天数据，不足以独立替代 stock_daily proxy")
     else:
         print("  真实涨停池(limit_up_pool): ❌ 无缓存数据")
@@ -202,11 +208,17 @@ def _run_verify(args: argparse.Namespace) -> int:
     """).fetchdf()
     print(f"  日均涨停数(proxy): {proxy_counts['proxy_limit_count'].mean():.1f}")
     print(f"  中位数: {proxy_counts['proxy_limit_count'].median():.0f}")
-    print(f"  最值: {proxy_counts['proxy_limit_count'].min()} ~ {proxy_counts['proxy_limit_count'].max()}")
+    print(
+        f"  最值: {proxy_counts['proxy_limit_count'].min()} ~ {proxy_counts['proxy_limit_count'].max()}"
+    )
 
-    thresholds = proxy_counts["proxy_limit_count"].quantile([0.10, 0.30, 0.70, 0.90]).values
-    print(f"  Regime阈值: 冰点≤{thresholds[0]:.0f}, 偏低≤{thresholds[1]:.0f}, "
-          f"常态≤{thresholds[2]:.0f}, 偏高≤{thresholds[3]:.0f}, 高潮>{thresholds[3]:.0f}")
+    thresholds = (
+        proxy_counts["proxy_limit_count"].quantile([0.10, 0.30, 0.70, 0.90]).values
+    )
+    print(
+        f"  Regime阈值: 冰点≤{thresholds[0]:.0f}, 偏低≤{thresholds[1]:.0f}, "
+        f"常态≤{thresholds[2]:.0f}, 偏高≤{thresholds[3]:.0f}, 高潮>{thresholds[3]:.0f}"
+    )
 
     # 3. S1 Premium Rate Chain
     print()
@@ -229,10 +241,16 @@ def _run_verify(args: argparse.Namespace) -> int:
     sd["next_change"] = sd.groupby("symbol")["change_pct"].shift(-1)
 
     lup_daily = sd[sd["is_limit_up"]].dropna(subset=["next_change"])
-    daily_stats = lup_daily.groupby("date").agg(
-        premium_mean=("next_change", "mean"),
-        limit_count=("date", "count"),
-    ).reset_index().sort_values("date").dropna()
+    daily_stats = (
+        lup_daily.groupby("date")
+        .agg(
+            premium_mean=("next_change", "mean"),
+            limit_count=("date", "count"),
+        )
+        .reset_index()
+        .sort_values("date")
+        .dropna()
+    )
 
     prem_t = daily_stats["premium_mean"].values[:-1]
     limit_t1 = daily_stats["limit_count"].values[1:]
@@ -260,10 +278,14 @@ def _run_verify(args: argparse.Namespace) -> int:
         sd["ret_next"] = sd.groupby("symbol")["change_pct"].shift(-1)
 
         regime_map = daily_stats[["date", "limit_count"]].copy()
-        regime_map["regime"] = np.searchsorted(thresholds, regime_map["limit_count"], side="right")
+        regime_map["regime"] = np.searchsorted(
+            thresholds, regime_map["limit_count"], side="right"
+        )
         labels = np.array(["冰点", "偏低", "常态", "偏高", "高潮"])
         regime_map["regime_label"] = labels[regime_map["regime"]]
-        sd = sd.merge(regime_map[["date", "regime", "regime_label"]], on="date", how="left")
+        sd = sd.merge(
+            regime_map[["date", "regime", "regime_label"]], on="date", how="left"
+        )
 
         ic_records = []
         for date, grp in sd.dropna(subset=["ret_next"]).groupby("date"):
@@ -273,10 +295,15 @@ def _run_verify(args: argparse.Namespace) -> int:
                 if len(valid) < 30:
                     continue
                 ic, pv = stats.spearmanr(valid[fname], valid["ret_next"])
-                ic_records.append({
-                    "date": date, "regime_label": rl,
-                    "factor": fname, "ic": ic, "p_value": pv
-                })
+                ic_records.append(
+                    {
+                        "date": date,
+                        "regime_label": rl,
+                        "factor": fname,
+                        "ic": ic,
+                        "p_value": pv,
+                    }
+                )
 
         ic_df = pd.DataFrame(ic_records)
         for fname in ["ret_5d", "ret_20d"]:
@@ -287,15 +314,23 @@ def _run_verify(args: argparse.Namespace) -> int:
                 sub = f_ic[f_ic["regime_label"] == rl]["ic"]
                 if len(sub) > 0:
                     diff = sub.mean() - overall
-                    print(f"    {rl}: IC={sub.mean():.4f} (差{diff:+.4f}, n={len(sub)}天)")
+                    print(
+                        f"    {rl}: IC={sub.mean():.4f} (差{diff:+.4f}, n={len(sub)}天)"
+                    )
 
-        groups = [ic_df[(ic_df["factor"] == "ret_5d") & (ic_df["regime_label"] == rl)]["ic"].values
-                  for rl in ["冰点", "偏低", "常态", "偏高", "高潮"]]
+        groups = [
+            ic_df[(ic_df["factor"] == "ret_5d") & (ic_df["regime_label"] == rl)][
+                "ic"
+            ].values
+            for rl in ["冰点", "偏低", "常态", "偏高", "高潮"]
+        ]
         groups = [g for g in groups if len(g) > 0]
         if len(groups) >= 2:
             h, p = stats.kruskal(*groups)
-            print(f"\n  ret_5d Kruskal-Wallis: H={h:.2f}, p={p:.4f} "
-                  f"{'✅' if p < 0.05 else '❌'}")
+            print(
+                f"\n  ret_5d Kruskal-Wallis: H={h:.2f}, p={p:.4f} "
+                f"{'✅' if p < 0.05 else '❌'}"
+            )
 
     # 5. Summary
     print()
@@ -311,10 +346,12 @@ def _run_verify(args: argparse.Namespace) -> int:
         print("     --quick 跳过")
     else:
         print(f"     ❌ 5日动量KW p={p:.4f}（不显著）")
-        for i, (rl, mean_ic) in enumerate(zip(
-            ["冰点", "偏低", "常态", "偏高", "高潮"],
-            [g.mean() if len(g) > 0 else None for g in groups]
-        )):
+        for _i, (rl, mean_ic) in enumerate(
+            zip(
+                ["冰点", "偏低", "常态", "偏高", "高潮"],
+                [g.mean() if len(g) > 0 else None for g in groups], strict=False,
+            )
+        ):
             if mean_ic is not None:
                 print(f"       {rl}: IC={mean_ic:.4f}")
 
@@ -401,11 +438,13 @@ def _register_cross_section(sub: argparse._SubParsersAction) -> None:
         ),
     )
     p.add_argument(
-        "--synthetic", action="store_true",
+        "--synthetic",
+        action="store_true",
         help="使用合成数据（无需数据缓存，测试用）",
     )
     p.add_argument(
-        "--no-event-study", action="store_true",
+        "--no-event-study",
+        action="store_true",
         help="跳过事件研究分析（更快）",
     )
     p.set_defaults(handler=_run_cross_section)

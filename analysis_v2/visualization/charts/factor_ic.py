@@ -2,8 +2,18 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:
+    # matplotlib / plotly 是可选依赖（viz extra），运行时必须保持函数内懒加载；
+    # 但返回标注 `-> go.Figure | plt.Figure` 需要这两个名字可解析，否则
+    # F821 + 类型检查失效（有 `from __future__ import annotations`，标注是
+    # 字符串，运行时不求值，所以这里只给检查器看）。
+    import matplotlib.pyplot as plt
+    import plotly.graph_objects as go
 
 
 def _empty_figure(
@@ -24,6 +34,7 @@ def _empty_figure(
         fig.update_layout(template="plotly_white")
         return fig
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -106,10 +117,7 @@ def plot_ic_timeseries(
             annotation_text="Zero",
         )
 
-        stats_text = (
-            f"Mean: {ic_mean:.4f} | IR: {ic_ir:.4f} | "
-            f"Pos: {ic_pos_ratio:.2%}"
-        )
+        stats_text = f"Mean: {ic_mean:.4f} | IR: {ic_ir:.4f} | Pos: {ic_pos_ratio:.2%}"
         fig.update_layout(
             title={
                 "text": f"{title}<br><sup>{stats_text}</sup>",
@@ -133,6 +141,7 @@ def plot_ic_timeseries(
         )
         return fig
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -215,7 +224,10 @@ def plot_ic_decay(
         )
         fig.add_hline(y=0, line={"color": COLOR_NEUTRAL, "width": 1})
         fig.update_layout(
-            title={"text": title, "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY}},
+            title={
+                "text": title,
+                "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY},
+            },
             font={"family": FONT_FAMILY, "size": FONT_LEGEND_SIZE},
             margin=MARGIN,
             template=TEMPLATE,
@@ -232,16 +244,19 @@ def plot_ic_decay(
         )
         return fig
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=figsize)
     colors = ["#2ecc71" if v >= 0 else "#e74c3c" for v in values]
 
-    bars = ax.bar(periods, values, color=colors, width=0.6, edgecolor="gray", linewidth=0.5)
+    bars = ax.bar(
+        periods, values, color=colors, width=0.6, edgecolor="gray", linewidth=0.5
+    )
     ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
 
-    for bar, val in zip(bars, values):
+    for bar, val in zip(bars, values, strict=False):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + (0.002 if val >= 0 else -0.008),
@@ -349,6 +364,7 @@ def plot_ic_distribution(
         )
         return fig
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from scipy import stats
@@ -375,7 +391,9 @@ def plot_ic_distribution(
         label="Fitted Normal",
     )
 
-    ax.axvline(mu, color="#e74c3c", linestyle="--", linewidth=1.2, label=f"Mean: {mu:.4f}")
+    ax.axvline(
+        mu, color="#e74c3c", linestyle="--", linewidth=1.2, label=f"Mean: {mu:.4f}"
+    )
     ax.axvline(0, color="gray", linestyle="-", linewidth=0.8, label="Zero")
 
     ax.set_title(
@@ -426,7 +444,10 @@ def plot_ic_heatmap(
             )
         )
         fig.update_layout(
-            title={"text": title, "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY}},
+            title={
+                "text": title,
+                "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY},
+            },
             font={"family": FONT_FAMILY, "size": FONT_LEGEND_SIZE},
             margin=MARGIN,
             template=TEMPLATE,
@@ -443,12 +464,19 @@ def plot_ic_heatmap(
         )
         return fig
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=figsize)
     data = monthly_ic.values
-    im = ax.imshow(data, cmap="RdYlGn", vmin=-max(abs(data.min()), abs(data.max())), vmax=max(abs(data.min()), abs(data.max())), aspect="equal")
+    im = ax.imshow(
+        data,
+        cmap="RdYlGn",
+        vmin=-max(abs(data.min()), abs(data.max())),
+        vmax=max(abs(data.min()), abs(data.max())),
+        aspect="equal",
+    )
 
     cbar = fig.colorbar(im, ax=ax, shrink=0.8)
     cbar.set_label("IC", fontsize=10)
@@ -457,7 +485,9 @@ def plot_ic_heatmap(
         for j in range(data.shape[1]):
             val = data[i, j]
             color = "white" if abs(val) > abs(data).max() * 0.6 else "black"
-            ax.text(j, i, f"{val:.4f}", ha="center", va="center", fontsize=8, color=color)
+            ax.text(
+                j, i, f"{val:.4f}", ha="center", va="center", fontsize=8, color=color
+            )
 
     ax.set_xticks(range(len(monthly_ic.columns)))
     ax.set_yticks(range(len(monthly_ic.index)))
@@ -550,6 +580,7 @@ def plot_ic_qq(
         )
         return fig
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from scipy import stats
@@ -563,7 +594,10 @@ def plot_ic_qq(
         ax.get_lines()[1].set_color("#e74c3c")
         ax.get_lines()[1].set_linewidth(1.5)
 
-    ax.set_title(f"{title}\nR\u00b2={r_value**2:.4f} | \u03bc={mu:.4f}, \u03c3={sigma:.4f}", fontsize=11)
+    ax.set_title(
+        f"{title}\nR\u00b2={r_value**2:.4f} | \u03bc={mu:.4f}, \u03c3={sigma:.4f}",
+        fontsize=11,
+    )
     ax.set_xlabel("Theoretical Quantiles")
     ax.set_ylabel("Sample Quantiles")
     ax.grid(True, alpha=0.3)
@@ -644,7 +678,10 @@ def plot_ic_autocorrelation(
         fig.add_hline(y=-ci, line={"color": COLOR_NEUTRAL, "width": 1, "dash": "dash"})
 
         fig.update_layout(
-            title={"text": title, "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY}},
+            title={
+                "text": title,
+                "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY},
+            },
             font={"family": FONT_FAMILY, "size": FONT_LEGEND_SIZE},
             margin=MARGIN,
             template=TEMPLATE,
@@ -661,6 +698,7 @@ def plot_ic_autocorrelation(
         )
         return fig
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -736,7 +774,10 @@ def plot_rolling_ic_stability(
         fig.add_hline(y=0, line={"color": COLOR_NEUTRAL, "width": 1})
 
         fig.update_layout(
-            title={"text": title, "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY}},
+            title={
+                "text": title,
+                "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY},
+            },
             font={"family": FONT_FAMILY, "size": FONT_LEGEND_SIZE},
             margin=MARGIN,
             template=TEMPLATE,
@@ -753,18 +794,27 @@ def plot_rolling_ic_stability(
         )
         return fig
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=figsize)
-    ax.plot(valid.index, valid.values, label="Rolling IC", color="steelblue", linewidth=1.2)
+    ax.plot(
+        valid.index, valid.values, label="Rolling IC", color="steelblue", linewidth=1.2
+    )
 
     pos = valid.where(valid >= 0, 0)
     neg = valid.where(valid < 0, 0)
     ax.fill_between(valid.index, 0, pos, alpha=0.2, color="#2ecc71", label="Positive")
     ax.fill_between(valid.index, 0, neg, alpha=0.2, color="#e74c3c", label="Negative")
 
-    ax.axhline(y=mean_val, color="coral", linestyle="--", linewidth=1.2, label=f"Mean: {mean_val:.4f}")
+    ax.axhline(
+        y=mean_val,
+        color="coral",
+        linestyle="--",
+        linewidth=1.2,
+        label=f"Mean: {mean_val:.4f}",
+    )
     ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
 
     ax.set_title(title, fontsize=12)
@@ -813,7 +863,10 @@ def plot_ic_cumulative(
             )
 
         fig.update_layout(
-            title={"text": title, "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY}},
+            title={
+                "text": title,
+                "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY},
+            },
             font={"family": FONT_FAMILY, "size": FONT_LEGEND_SIZE},
             margin=MARGIN,
             template=TEMPLATE,
@@ -830,13 +883,14 @@ def plot_ic_cumulative(
         )
         return fig
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=figsize)
     colors = plt.cm.tab10(np.linspace(0, 1, len(ic_df.columns)))
 
-    for col, color in zip(ic_df.columns, colors):
+    for col, color in zip(ic_df.columns, colors, strict=False):
         cum = ic_df[col].cumsum()
         horizon = int(col) if isinstance(col, (int, float)) else str(col)
         ax.plot(cum.index, cum.values, label=f"T={horizon}", color=color, linewidth=1.5)
@@ -887,7 +941,10 @@ def plot_ic_stats_heatmap(
             )
         )
         fig.update_layout(
-            title={"text": title, "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY}},
+            title={
+                "text": title,
+                "font": {"size": FONT_TITLE_SIZE, "family": FONT_FAMILY},
+            },
             font={"family": FONT_FAMILY, "size": FONT_LEGEND_SIZE},
             margin=MARGIN,
             template=TEMPLATE,
@@ -904,6 +961,7 @@ def plot_ic_stats_heatmap(
         )
         return fig
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -919,11 +977,15 @@ def plot_ic_stats_heatmap(
         for j in range(data.shape[1]):
             val = data[i, j]
             color = "white" if abs(val) > v_abs_max * 0.6 else "black"
-            ax.text(j, i, f"{val:.4f}", ha="center", va="center", fontsize=8, color=color)
+            ax.text(
+                j, i, f"{val:.4f}", ha="center", va="center", fontsize=8, color=color
+            )
 
     ax.set_xticks(range(len(ic_stats.columns)))
     ax.set_yticks(range(len(ic_stats.index)))
-    ax.set_xticklabels(ic_stats.columns.astype(str), rotation=45, ha="right", fontsize=9)
+    ax.set_xticklabels(
+        ic_stats.columns.astype(str), rotation=45, ha="right", fontsize=9
+    )
     ax.set_yticklabels(ic_stats.index.astype(str), fontsize=9)
     ax.set_title(title, fontsize=12)
     fig.tight_layout()

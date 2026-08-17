@@ -103,6 +103,7 @@ class LLMQASentimentFactor(FactorBase):
                 return pd.Series(dtype=float)
 
             from analysis_v2.data.news.scorers import QALLMScorer
+
             scorer = QALLMScorer()
 
             scores = []
@@ -110,10 +111,12 @@ class LLMQASentimentFactor(FactorBase):
                 text = str(row.get("answer", ""))
                 ctx = {"question": str(row.get("question", ""))}
                 detail = scorer.score_detailed(text, ctx)
-                scores.append({
-                    "date": row.get("q_date", row.get("announce_date")),
-                    "score": detail.emotional_score,
-                })
+                scores.append(
+                    {
+                        "date": row.get("q_date", row.get("announce_date")),
+                        "score": detail.emotional_score,
+                    }
+                )
 
             if not scores:
                 return pd.Series(dtype=float)
@@ -153,6 +156,7 @@ class LLMQAEvasionFactor(FactorBase):
                 return pd.Series(dtype=float)
 
             from analysis_v2.data.news.scorers import QALLMScorer
+
             scorer = QALLMScorer()
 
             scores = []
@@ -161,10 +165,12 @@ class LLMQAEvasionFactor(FactorBase):
                 ctx = {"question": str(row.get("question", ""))}
                 detail = scorer.score_detailed(text, ctx)
                 evasion = detail.get("evasion_score", 0.0)
-                scores.append({
-                    "date": row.get("q_date", row.get("announce_date")),
-                    "evasion": float(evasion),
-                })
+                scores.append(
+                    {
+                        "date": row.get("q_date", row.get("announce_date")),
+                        "evasion": float(evasion),
+                    }
+                )
 
             if not scores:
                 return pd.Series(dtype=float)
@@ -209,6 +215,7 @@ class LLMAnnouncementImpactFactor(FactorBase):
                 return pd.Series(dtype=float)
 
             from analysis_v2.data.news.scorers import AnnouncementLLMScorer
+
             scorer = AnnouncementLLMScorer()
 
             records = []
@@ -216,10 +223,12 @@ class LLMAnnouncementImpactFactor(FactorBase):
                 title = str(row.get("title", ""))
                 ctx = {"category": str(row.get("category", "")), "symbol": symbol}
                 detail = scorer.score_detailed(title, ctx)
-                records.append({
-                    "date": row.get("announce_date"),
-                    "score": detail.emotional_score,
-                })
+                records.append(
+                    {
+                        "date": row.get("announce_date"),
+                        "score": detail.emotional_score,
+                    }
+                )
 
             if not records:
                 return pd.Series(dtype=float)
@@ -265,6 +274,7 @@ class LLMForecastImpactFactor(FactorBase):
                 return pd.Series(dtype=float)
 
             from analysis_v2.data.news.scorers import ForecastLLMScorer
+
             scorer = ForecastLLMScorer()
 
             records = []
@@ -279,10 +289,12 @@ class LLMForecastImpactFactor(FactorBase):
                     "period": str(row.get("period", "")),
                 }
                 detail = scorer.score_detailed(text, ctx)
-                records.append({
-                    "date": row.get("announce_date"),
-                    "score": detail.emotional_score,
-                })
+                records.append(
+                    {
+                        "date": row.get("announce_date"),
+                        "score": detail.emotional_score,
+                    }
+                )
 
             if not records:
                 return pd.Series(dtype=float)
@@ -327,6 +339,7 @@ class LLMNewsSentimentFactor(FactorBase):
                 return pd.Series(dtype=float)
 
             from analysis_v2.data.news.scorers import NewsLLMScorer
+
             scorer = NewsLLMScorer()
 
             from analysis_v2.data.news.entity_linking import stock_name_to_code
@@ -339,10 +352,12 @@ class LLMNewsSentimentFactor(FactorBase):
                     continue
                 detail = scorer.score_detailed(title)
                 pub_date = row.get("pub_date")
-                scores.append({
-                    "date": pub_date,
-                    "score": detail.emotional_score,
-                })
+                scores.append(
+                    {
+                        "date": pub_date,
+                        "score": detail.emotional_score,
+                    }
+                )
 
             if not scores:
                 return pd.Series(dtype=float)

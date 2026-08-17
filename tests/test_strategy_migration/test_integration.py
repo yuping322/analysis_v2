@@ -114,8 +114,14 @@ def test_results_to_dataframe_contains_all_columns(old_factors_b, old_close_b):
 
     df = results_to_dataframe(results)
     expected_cols = {
-        "strategy", "period", "rebalance", "total_return",
-        "annual_return", "sharpe_ratio", "max_drawdown", "win_rate",
+        "strategy",
+        "period",
+        "rebalance",
+        "total_return",
+        "annual_return",
+        "sharpe_ratio",
+        "max_drawdown",
+        "win_rate",
     }
     assert expected_cols.issubset(set(df.columns)), (
         f"Missing columns: {expected_cols - set(df.columns)}"
@@ -155,8 +161,14 @@ def test_load_factors_from_cache_strategy_b():
     assert isinstance(factors, dict)
     assert "close" not in factors  # close is separate
     # Should have at least the 8 strategy B factors
-    expected = {"corr_c10_amt20", "val_pb_amt_corr", "corr_c10_only", "corr_c10_vol60",
-                "llr_low_corr_amt", "v34a_simple"}
+    expected = {
+        "corr_c10_amt20",
+        "val_pb_amt_corr",
+        "corr_c10_only",
+        "corr_c10_vol60",
+        "llr_low_corr_amt",
+        "v34a_simple",
+    }
     assert expected.issubset(set(factors.keys())), (
         f"Missing factors: {expected - set(factors.keys())}"
     )
@@ -173,7 +185,12 @@ def test_load_factors_from_cache_strategy_a():
     assert isinstance(factors, dict)
     assert "close" not in factors
     # Strategy A has baseline factors + all 8 strategy B factors
-    baseline_expected = {"defense_profitability", "dim_quality", "liquidity_amihud", "flow_net_mom_20"}
+    baseline_expected = {
+        "defense_profitability",
+        "dim_quality",
+        "liquidity_amihud",
+        "flow_net_mom_20",
+    }
     assert baseline_expected.issubset(set(factors.keys())), (
         f"Missing baseline factors: {baseline_expected - set(factors.keys())}"
     )
@@ -204,6 +221,7 @@ def test_compute_factors_from_raw_market_data(raw_market_panels):
 # ── Full Strategy Comparison (All 98) ──────────────────────────────
 # Uses synthetic data so no market data loading is required.
 
+
 def _make_synthetic_panels(
     n_dates: int = 100,
     n_stocks: int = 200,
@@ -219,69 +237,91 @@ def _make_synthetic_panels(
     log_ret = rng.randn(n_dates, n_stocks) * 0.015
     close = pd.DataFrame(
         100.0 * _np.exp(_np.cumsum(log_ret, axis=0)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     high = close * (1.0 + rng.uniform(0.005, 0.03, (n_dates, n_stocks)))
     low = close * (1.0 - rng.uniform(0.005, 0.03, (n_dates, n_stocks)))
     volume = pd.DataFrame(
         rng.lognormal(14, 1.0, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     ).astype(float)
     amount = volume * close / 10.0
     pb = pd.DataFrame(
         rng.uniform(0.5, 5.0, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     circ_mv = pd.DataFrame(
         rng.uniform(1e8, 1e11, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     turnover_rate_f = pd.DataFrame(
         rng.uniform(0.0, 0.3, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     large_net_inflow = pd.DataFrame(
         rng.randn(n_dates, n_stocks) * 1e7,
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     close_index = pd.Series(
         5000.0 * _np.exp(_np.cumsum(rng.randn(n_dates) * 0.005)),
-        index=dates, name="index",
+        index=dates,
+        name="index",
     )
     n_industries = 10
     industry_labels = [f"industry_{i}" for i in range(n_industries)]
     industry_arr = rng.choice(industry_labels, size=n_stocks)
-    industry_df = pd.DataFrame({
-        "symbol": [s.lower() for s in symbols],
-        "industry_code": [f"ind_{i}" for i in rng.randint(0, n_industries, size=n_stocks)],
-    })
+    industry_df = pd.DataFrame(
+        {
+            "symbol": [s.lower() for s in symbols],
+            "industry_code": [
+                f"ind_{i}" for i in rng.randint(0, n_industries, size=n_stocks)
+            ],
+        }
+    )
     pe = pd.DataFrame(
         rng.uniform(5.0, 50.0, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     return {
-        "close": close, "high": high, "low": low,
-        "volume": volume, "amount": amount,
-        "pb": pb, "circ_mv": circ_mv, "turnover_rate_f": turnover_rate_f,
+        "close": close,
+        "high": high,
+        "low": low,
+        "volume": volume,
+        "amount": amount,
+        "pb": pb,
+        "circ_mv": circ_mv,
+        "turnover_rate_f": turnover_rate_f,
         "large_net_inflow": large_net_inflow,
-        "close_index": close_index, "industry_df": industry_df,
+        "close_index": close_index,
+        "industry_df": industry_df,
         "pe": pe,
         "pe_ttm": pe * 0.95,
         "free_share_ratio": pd.DataFrame(
             rng.uniform(0.2, 0.8, (n_dates, n_stocks)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         ),
         "dv_ratio": pd.DataFrame(
             rng.uniform(0.0, 0.05, (n_dates, n_stocks)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         ),
         "dv_ttm": pd.DataFrame(
             rng.uniform(0.0, 0.05, (n_dates, n_stocks)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         ),
         "eps_ttm": pd.DataFrame(
             rng.uniform(0.1, 5.0, (n_dates, n_stocks)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         ),
     }
 
@@ -326,6 +366,7 @@ def test_compare_all_jq_strategies():
     from analysis_v2.strategies.jq.original import (
         JQ_STRATEGIES,
     )
+
     strat_names = set(df["strategy"].unique())
     n_jq = sum(1 for s in JQ_STRATEGIES if s in strat_names)
     assert n_jq >= 5, f"Expected >=5 JQ strategies, got {n_jq}"

@@ -32,7 +32,9 @@ START_DATE = "2023-07-01"
 
 def _test_factor_equivalence(factor_name: str):
     if factor_name == "PEG":
-        pytest.skip("PEG factor has large numerical differences between compute() and compute_batch()")
+        pytest.skip(
+            "PEG factor has large numerical differences between compute() and compute_batch()"
+        )
     if factor_name == "cash_flow_to_price_ratio":
         # 2026-08-12：把 START_DATE 从 MockDataSource 的行情地板
         # "2020-01-01" 往后挪之后才第一次被真正跑到的窗口——跟这次修的

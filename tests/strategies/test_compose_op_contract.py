@@ -32,8 +32,12 @@ def _panels(n_dates: int = 40, n_symbols: int = 30, seed: int = 7):
     dates = pd.bdate_range("2024-01-01", periods=n_dates)
     symbols = [f"S{i:04d}" for i in range(n_symbols)]
     factor_panels = {
-        "f1": pd.DataFrame(rng.normal(0, 1, (n_dates, n_symbols)), index=dates, columns=symbols),
-        "f2": pd.DataFrame(rng.normal(0, 1, (n_dates, n_symbols)), index=dates, columns=symbols),
+        "f1": pd.DataFrame(
+            rng.normal(0, 1, (n_dates, n_symbols)), index=dates, columns=symbols
+        ),
+        "f2": pd.DataFrame(
+            rng.normal(0, 1, (n_dates, n_symbols)), index=dates, columns=symbols
+        ),
     }
     close = pd.DataFrame(
         rng.normal(100, 1, (n_dates, n_symbols)).cumsum(axis=0) + 100,
@@ -68,10 +72,7 @@ class TestRegisteredOps:
 
     @pytest.mark.parametrize(
         "op_name",
-        sorted(
-            set(ALL_REGISTERED_OPS)
-            - {"ic_weighted", "ir_weighted", "rolling_ic"}
-        ),
+        sorted(set(ALL_REGISTERED_OPS) - {"ic_weighted", "ir_weighted", "rolling_ic"}),
     )
     def test_no_returns_ops_have_correct_shape(self, op_name: str) -> None:
         factor_panels, returns, close = _panels()

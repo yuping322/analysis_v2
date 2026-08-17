@@ -19,11 +19,11 @@ def _make_panel(dates: int = 60, stocks: int = 10) -> pd.DataFrame:
     np.random.seed(42)
     idx = pd.date_range("2026-01-01", periods=dates, freq="B")
     cols = [f"ETF_{i:04d}" for i in range(stocks)]
-    close = pd.DataFrame(
+    return pd.DataFrame(
         np.cumprod(1 + np.random.randn(dates, stocks) * 0.01, axis=0),
-        index=idx, columns=cols,
+        index=idx,
+        columns=cols,
     )
-    return close
 
 
 class TestETFVolRank:

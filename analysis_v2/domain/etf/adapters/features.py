@@ -23,7 +23,8 @@ class R2MomentumFeature(BaseFeature):
 
     def __init__(self, window: int = 20) -> None:
         if window < 5:
-            raise ValueError("R2 momentum window must be >= 5")
+            msg = "R2 momentum window must be >= 5"
+            raise ValueError(msg)
         self.window = int(window)
         self.spec = FeatureSpec(
             name="etf_r2_momentum",
@@ -56,7 +57,8 @@ class CumulativeReturnFeature(BaseFeature):
 
     def __init__(self, window: int = 20) -> None:
         if window < 1:
-            raise ValueError("return window must be >= 1")
+            msg = "return window must be >= 1"
+            raise ValueError(msg)
         self.window = int(window)
         self.spec = FeatureSpec(
             name=f"return_{self.window}",
@@ -92,7 +94,8 @@ class VolatilityFeature(BaseFeature):
 
     def __init__(self, window: int = 20) -> None:
         if window < 2:
-            raise ValueError("volatility window must be >= 2")
+            msg = "volatility window must be >= 2"
+            raise ValueError(msg)
         self.window = int(window)
         self.spec = FeatureSpec(
             name=f"volatility_{self.window}",
@@ -132,7 +135,8 @@ class BBIDistanceFeature(BaseFeature):
 
     def __init__(self, windows: tuple[int, int, int, int] = (3, 6, 12, 24)) -> None:
         if any(window < 2 for window in windows):
-            raise ValueError("BBI windows must be >= 2")
+            msg = "BBI windows must be >= 2"
+            raise ValueError(msg)
         self.windows = tuple(int(window) for window in windows)
         self.spec = FeatureSpec(
             name="bbi_distance",
@@ -238,8 +242,7 @@ class StandardETFFeatureProvider(BaseFeatureProvider):
             valid[feature.spec.name] = valid_mask
             lineage[feature.spec.name] = {
                 "class": (
-                    f"{feature.__class__.__module__}."
-                    f"{feature.__class__.__qualname__}"
+                    f"{feature.__class__.__module__}.{feature.__class__.__qualname__}"
                 ),
                 "spec": {
                     "name": feature.spec.name,

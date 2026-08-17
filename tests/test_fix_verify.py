@@ -157,6 +157,7 @@ class TestFix7DataSourceIsInitialized:
         try:
             if old_lock is None:
                 import threading
+
                 DataSourceContext._global_lock = threading.Lock()
             DataSourceContext._local = type("ThreadLocal", (), {"_data_source": None})()
             with DataSourceContext._global_lock:

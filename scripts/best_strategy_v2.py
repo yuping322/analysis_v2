@@ -23,6 +23,7 @@ Usage:
     uv run python scripts/best_strategy_v2.py --top-n 30 --rebalance 5
     uv run python scripts/best_strategy_v2.py --walk-forward 4
 """
+
 from __future__ import annotations
 
 import argparse
@@ -69,8 +70,6 @@ def _sanitize(d: Any) -> Any:
     return d
 
 
-
-
 PROJECT = Path(__file__).resolve().parent.parent
 DATA_CACHE = PROJECT / "data_cache"
 OUTPUT_BASE = DATA_CACHE / "temp" / "research"
@@ -78,39 +77,39 @@ OUTPUT_BASE = DATA_CACHE / "temp" / "research"
 # ── Factor definitions ──────────────────────────────────────────────
 FACTOR_DIRECTION: dict[str, str] = {
     # Strategy A (proven: quality & defense)
-    "defense_quality_raw":     "pos",
-    "defense_profitability":   "pos",
+    "defense_quality_raw": "pos",
+    "defense_profitability": "pos",
     "defense_price_stability": "pos",
-    "dim_quality":             "pos",
-    "flow_net_mom_20":         "pos",
-    "liquidity_amihud":        "neg",  # illiquidity premium
+    "dim_quality": "pos",
+    "flow_net_mom_20": "pos",
+    "liquidity_amihud": "neg",  # illiquidity premium
     # Risk / low-vol
-    "volatility_20":    "neg",  # low-vol anomaly
-    "volatility_60":    "neg",
-    "volatility_120":   "neg",
-    "downside_risk":    "neg",
-    "var_95_20":        "neg",
-    "max_drawdown_20":  "neg",
-    "beta_raw_extra":   "neg",  # low-beta anomaly
-    "bab":              "pos",  # betting-against-beta
+    "volatility_20": "neg",  # low-vol anomaly
+    "volatility_60": "neg",
+    "volatility_120": "neg",
+    "downside_risk": "neg",
+    "var_95_20": "neg",
+    "max_drawdown_20": "neg",
+    "beta_raw_extra": "neg",  # low-beta anomaly
+    "bab": "pos",  # betting-against-beta
     # Volume / flow
-    "cmf_20":              "pos",
-    "money_flow_20":       "pos",
-    "wvad":                "pos",
-    "volume_ratio_20":     "pos",
+    "cmf_20": "pos",
+    "money_flow_20": "pos",
+    "wvad": "pos",
+    "volume_ratio_20": "pos",
     # Momentum (contrarian in short window)
-    "price_1m":          "pos",
-    "price_3m":          "pos",
-    "bbic":              "pos",  # Bollinger %B dip-buy
-    "reversal_1y":       "neg",
-    "volume_1m":         "neg",
-    "reversal_10":       "neg",  # short-term reversal
+    "price_1m": "pos",
+    "price_3m": "pos",
+    "bbic": "pos",  # Bollinger %B dip-buy
+    "reversal_1y": "neg",
+    "volume_1m": "neg",
+    "reversal_10": "neg",  # short-term reversal
     "momentum_acceleration": "pos",
     # Technical
-    "bias_10":    "neg",
-    "bias_20":    "neg",
-    "emac_120":   "pos",
-    "atr_14":     "neg",
+    "bias_10": "neg",
+    "bias_20": "neg",
+    "emac_120": "pos",
+    "atr_14": "neg",
     # Compound
     "Variance20": "neg",
     "Variance60": "neg",
@@ -118,24 +117,44 @@ FACTOR_DIRECTION: dict[str, str] = {
 
 PARQUET_FILES: dict[str, list[str]] = {
     "factors_strategy_a.parquet": [
-        "defense_quality_raw", "defense_profitability", "defense_price_stability",
-        "dim_quality", "flow_net_mom_20", "liquidity_amihud",
+        "defense_quality_raw",
+        "defense_profitability",
+        "defense_price_stability",
+        "dim_quality",
+        "flow_net_mom_20",
+        "liquidity_amihud",
     ],
     "factors_risk_factors.parquet": [
-        "volatility_20", "volatility_60", "volatility_120",
-        "downside_risk", "var_95_20", "max_drawdown_20", "beta_raw_extra",
+        "volatility_20",
+        "volatility_60",
+        "volatility_120",
+        "downside_risk",
+        "var_95_20",
+        "max_drawdown_20",
+        "beta_raw_extra",
     ],
     "factors_volume.parquet": [
-        "cmf_20", "money_flow_20", "wvad", "volume_ratio_20",
+        "cmf_20",
+        "money_flow_20",
+        "wvad",
+        "volume_ratio_20",
     ],
     "factors_momentum.parquet": [
-        "bbic", "price_1m", "price_3m", "reversal_1y", "volume_1m",
+        "bbic",
+        "price_1m",
+        "price_3m",
+        "reversal_1y",
+        "volume_1m",
     ],
     "factors_return_derived.parquet": [
-        "reversal_10", "momentum_acceleration",
+        "reversal_10",
+        "momentum_acceleration",
     ],
     "factors_technical.parquet": [
-        "bias_10", "bias_20", "emac_120", "atr_14",
+        "bias_10",
+        "bias_20",
+        "emac_120",
+        "atr_14",
     ],
     "factors_risk.parquet": ["bab"],
     "factors_compound.parquet": ["Variance20", "Variance60"],
@@ -148,44 +167,68 @@ for fname, cols in PARQUET_FILES.items():
         FACTOR_GROUP[c] = fname
 
 OHLCV_FACTORS: dict[str, str] = {
-    "ohlcv_reversal_5d": "neg",    # 5d short-term reversal
-    "ohlcv_price_1m":    "pos",    # 21d momentum
-    "ohlcv_vol_20":      "neg",    # low-vol (20d std)
-    "ohlcv_bbic":        "pos",    # Bollinger %B
-    "ohlcv_cmf_20":      "pos",    # Chaikin Money Flow
-    "ohlcv_amihud_20":   "neg",    # illiquidity
-    "ohlcv_turnover_20": "neg",    # low-turnover premium
+    "ohlcv_reversal_5d": "neg",  # 5d short-term reversal
+    "ohlcv_price_1m": "pos",  # 21d momentum
+    "ohlcv_vol_20": "neg",  # low-vol (20d std)
+    "ohlcv_bbic": "pos",  # Bollinger %B
+    "ohlcv_cmf_20": "pos",  # Chaikin Money Flow
+    "ohlcv_amihud_20": "neg",  # illiquidity
+    "ohlcv_turnover_20": "neg",  # low-turnover premium
 }
 
 REGIME_WEIGHTS: dict[str, dict[str, float]] = {
     "RISK_ON": {
-        "price_1m": 1.5, "price_3m": 1.3, "bbic": 1.2,
-        "flow": 1.2, "defense": 0.7, "volatility": 0.5,
-        "Variance": 0.5, "bias": 0.3,
+        "price_1m": 1.5,
+        "price_3m": 1.3,
+        "bbic": 1.2,
+        "flow": 1.2,
+        "defense": 0.7,
+        "volatility": 0.5,
+        "Variance": 0.5,
+        "bias": 0.3,
     },
     "NORMAL": {
-        "price_1m": 1.0, "price_3m": 1.0, "bbic": 1.0,
-        "flow": 1.0, "defense": 1.0, "volatility": 1.0,
-        "Variance": 1.0, "bias": 1.0,
+        "price_1m": 1.0,
+        "price_3m": 1.0,
+        "bbic": 1.0,
+        "flow": 1.0,
+        "defense": 1.0,
+        "volatility": 1.0,
+        "Variance": 1.0,
+        "bias": 1.0,
     },
     "CAUTIOUS": {
-        "price_1m": 0.7, "price_3m": 0.5, "bbic": 1.0,
-        "flow": 1.0, "defense": 1.3, "volatility": 1.2,
-        "Variance": 1.2, "bias": 1.0,
+        "price_1m": 0.7,
+        "price_3m": 0.5,
+        "bbic": 1.0,
+        "flow": 1.0,
+        "defense": 1.3,
+        "volatility": 1.2,
+        "Variance": 1.2,
+        "bias": 1.0,
     },
     "DEFENSIVE": {
-        "price_1m": 0.3, "price_3m": 0.3, "bbic": 0.5,
-        "flow": 0.7, "defense": 1.8, "volatility": 1.5,
-        "Variance": 1.3, "bias": 1.2,
+        "price_1m": 0.3,
+        "price_3m": 0.3,
+        "bbic": 0.5,
+        "flow": 0.7,
+        "defense": 1.8,
+        "volatility": 1.5,
+        "Variance": 1.3,
+        "bias": 1.2,
     },
 }
 
 CASH_RATIO: dict[str, float] = {
-    "RISK_ON": 0.0, "NORMAL": 0.0, "CAUTIOUS": 0.50, "DEFENSIVE": 0.85,
+    "RISK_ON": 0.0,
+    "NORMAL": 0.0,
+    "CAUTIOUS": 0.50,
+    "DEFENSIVE": 0.85,
 }
 
 
 # ── 1. Data Loading ────────────────────────────────────────────────
+
 
 def load_market(start: str, end: str) -> dict[str, pd.DataFrame]:
     """Load OHLCV close/return panels from stock_daily parquet."""
@@ -202,7 +245,9 @@ def load_market(start: str, end: str) -> dict[str, pd.DataFrame]:
         if not fp.exists():
             continue
         try:
-            df = pd.read_parquet(fp, columns=["symbol", "close", "volume", "amount", "turnover_rate"])
+            df = pd.read_parquet(
+                fp, columns=["symbol", "close", "volume", "amount", "turnover_rate"]
+            )
             if len(df) < 1000:
                 continue
             df["date"] = dt
@@ -216,8 +261,14 @@ def load_market(start: str, end: str) -> dict[str, pd.DataFrame]:
     pdf = pdf.drop_duplicates(subset=["date", "symbol"])
     panels: dict[str, pd.DataFrame] = {}
     for col in ["close", "volume", "amount", "turnover_rate"]:
-        panels[col] = pdf.pivot(index="date", columns="symbol", values=col).sort_index().astype(np.float32)
-    panels["ret"] = panels["close"].pct_change().fillna(0).clip(-0.2, 0.2).astype(np.float32)
+        panels[col] = (
+            pdf.pivot(index="date", columns="symbol", values=col)
+            .sort_index()
+            .astype(np.float32)
+        )
+    panels["ret"] = (
+        panels["close"].pct_change().fillna(0).clip(-0.2, 0.2).astype(np.float32)
+    )
     return panels
 
 
@@ -238,7 +289,9 @@ def load_index() -> pd.DataFrame:
         sub = df[df["index_code"] == "000300.SH"]
         if sub.empty:
             continue
-        records.append({"close": float(sub.iloc[0]["close"]), "date": pd.Timestamp(pdir.name[5:])})
+        records.append(
+            {"close": float(sub.iloc[0]["close"]), "date": pd.Timestamp(pdir.name[5:])}
+        )
     if not records:
         return pd.DataFrame()
     result = pd.DataFrame(records).set_index("date").sort_index()
@@ -246,9 +299,11 @@ def load_index() -> pd.DataFrame:
     return result.astype(np.float32)
 
 
-def load_factor_panels(start: str, end: str, ffill_days: int = 3) -> dict[str, pd.DataFrame]:
+def load_factor_panels(
+    start: str, end: str, ffill_days: int = 3
+) -> dict[str, pd.DataFrame]:
     """Load per-date parquet factor panels.
-    
+
     Returns dict of {factor_name: DataFrame(date × symbol)}.
     """
     s_dt = pd.Timestamp(start) - pd.Timedelta(days=90)
@@ -278,7 +333,7 @@ def load_factor_panels(start: str, end: str, ffill_days: int = 3) -> dict[str, p
                 if not have:
                     continue
                 try:
-                    df = pd.read_parquet(fp, columns=["symbol"] + have)
+                    df = pd.read_parquet(fp, columns=["symbol", *have])
                 except Exception:
                     continue
                 df["symbol"] = df["symbol"].astype(str).str.lower()
@@ -310,6 +365,7 @@ def load_factor_panels(start: str, end: str, ffill_days: int = 3) -> dict[str, p
 
 # ── 2. OHLCV Factor Computation ────────────────────────────────────
 
+
 def compute_ohlcv_factors(market: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     """Compute 7 vectorized factors from OHLCV data (always available)."""
     close = market.get("close")
@@ -328,7 +384,9 @@ def compute_ohlcv_factors(market: dict[str, pd.DataFrame]) -> dict[str, pd.DataF
     out["ohlcv_reversal_5d"] = ret.rolling(5, min_periods=3).mean().fillna(0)
 
     # 2. price_1m — 21d momentum
-    out["ohlcv_price_1m"] = np.expm1(log_rets.rolling(21, min_periods=5).sum()).fillna(0)
+    out["ohlcv_price_1m"] = np.expm1(log_rets.rolling(21, min_periods=5).sum()).fillna(
+        0
+    )
 
     # 3. vol_20 — low-vol anomaly (neg = buy low vol)
     vol20 = ret.rolling(20, min_periods=5).std().bfill(limit=3).fillna(ret.std())
@@ -342,27 +400,41 @@ def compute_ohlcv_factors(market: dict[str, pd.DataFrame]) -> dict[str, pd.DataF
     # 5. cmf_20 — Chaikin Money Flow
     mfv = ret * volume  # approximates (2C-H-L)/(H-L)*V
     out["ohlcv_cmf_20"] = (
-        mfv.rolling(20, min_periods=5).sum() /
-        (volume.rolling(20, min_periods=5).sum() + eps)
-    ).bfill(limit=3).fillna(0)
+        (
+            mfv.rolling(20, min_periods=5).sum()
+            / (volume.rolling(20, min_periods=5).sum() + eps)
+        )
+        .bfill(limit=3)
+        .fillna(0)
+    )
 
     # 6. amihud_20 — illiquidity
     if amount is not None:
         a = (ret.abs() / (amount + eps)).rolling(20, min_periods=5).mean()
-        out["ohlcv_amihud_20"] = a.replace([np.inf, -np.inf], np.nan).bfill(limit=3).fillna(0)
+        out["ohlcv_amihud_20"] = (
+            a.replace([np.inf, -np.inf], np.nan).bfill(limit=3).fillna(0)
+        )
 
     # 7. turnover_20d_avg — low-turnover premium
     if turnover is not None:
-        out["ohlcv_turnover_20"] = turnover.rolling(20, min_periods=5).mean().bfill(limit=3).fillna(turnover.median())
+        out["ohlcv_turnover_20"] = (
+            turnover.rolling(20, min_periods=5)
+            .mean()
+            .bfill(limit=3)
+            .fillna(turnover.median())
+        )
 
     return out
 
 
 # ── 3. Regime Detection ────────────────────────────────────────────
 
-def detect_regime(idx_close: pd.Series, stock_close: pd.DataFrame | None = None) -> pd.Series:
+
+def detect_regime(
+    idx_close: pd.Series, stock_close: pd.DataFrame | None = None
+) -> pd.Series:
     """Detect market regime from CSI300 volatility + A-stock breadth.
-    
+
     Returns Series with index=date, values=RISK_ON|NORMAL|CAUTIOUS|DEFENSIVE.
     """
     if idx_close.empty or len(idx_close) < 20:
@@ -410,6 +482,7 @@ def detect_regime(idx_close: pd.Series, stock_close: pd.DataFrame | None = None)
 
 
 # ── 4. Signal Construction ─────────────────────────────────────────
+
 
 def rank_normalize(panel: pd.DataFrame, direction: str = "pos") -> pd.DataFrame:
     """Cross-sectional rank normalization to [-1, 1]."""
@@ -476,6 +549,7 @@ def build_signal(
 
 
 # ── 5. Backtest Engine ─────────────────────────────────────────────
+
 
 @dataclass
 class BacktestResult:
@@ -576,7 +650,7 @@ def run_backtest(
                     buy_val = shares * px
                     cost = buy_val * (0.0003 + 0.001)  # commission + slippage
                     if buy_val + cost <= cash:
-                        cash -= (buy_val + cost)
+                        cash -= buy_val + cost
                         holdings[s] = shares
                         total_turnover += buy_val
 
@@ -599,18 +673,26 @@ def run_backtest(
         ret_daily = after_val / equity_curve[-1] - 1 if equity_curve[-1] > 0 else 0.0
         ret_curve.append(ret_daily)
         equity_curve.append(after_val)
-        positions_data.append({s: float(holdings.get(s, 0)) * float(today_px.get(s, 0) if pd.notna(today_px.get(s, np.nan)) else 0) for s in list(holdings.keys())})
+        positions_data.append(
+            {
+                s: float(holdings.get(s, 0))
+                * float(today_px.get(s, 0) if pd.notna(today_px.get(s, np.nan)) else 0)
+                for s in list(holdings.keys())
+            }
+        )
 
     return BacktestResult(
-        equity=pd.Series(equity_curve[1:], index=dates[:len(equity_curve) - 1]),
-        daily_returns=pd.Series(ret_curve[1:], index=dates[:len(ret_curve) - 1]),
-        turnover=pd.Series(turnover_records, index=dates[:len(turnover_records)]),
+        equity=pd.Series(equity_curve[1:], index=dates[: len(equity_curve) - 1]),
+        daily_returns=pd.Series(ret_curve[1:], index=dates[: len(ret_curve) - 1]),
+        turnover=pd.Series(turnover_records, index=dates[: len(turnover_records)]),
         positions_data=positions_data,
     )
 
 
 def compute_metrics(
-    bt: BacktestResult, initial_capital: float, benchmark: pd.Series | None = None,
+    bt: BacktestResult,
+    initial_capital: float,
+    benchmark: pd.Series | None = None,
 ) -> dict[str, Any]:
     """Compute comprehensive performance metrics."""
     eq, dr = bt.equity, bt.daily_returns
@@ -660,6 +742,7 @@ def compute_metrics(
 
 # ── 6. Walk-Forward ────────────────────────────────────────────────
 
+
 def run_walk_forward(args: Any) -> dict[str, Any]:
     """Run walk-forward cross-validation."""
     s_dt, e_dt = pd.Timestamp(args.start), pd.Timestamp(args.end)
@@ -678,20 +761,26 @@ def run_walk_forward(args: Any) -> dict[str, Any]:
             fe = total_dates[-1]
         try:
             result = run_pipeline(
-                start=str(fs.date()), end=str(fe.date()),
-                top_n=args.top_n, rebalance_freq=args.rebalance,
+                start=str(fs.date()),
+                end=str(fe.date()),
+                top_n=args.top_n,
+                rebalance_freq=args.rebalance,
                 quiet=True,
             )
         except Exception:
             continue
         m = result.get("metrics", {})
         if "error" not in m:
-            folds.append({
-                "fold": fold + 1, "start": str(fs.date()), "end": str(fe.date()),
-                "sharpe": m.get("sharpe_ratio", 0),
-                "ret": m.get("total_return_pct", 0),
-                "dd": m.get("max_drawdown_pct", 0),
-            })
+            folds.append(
+                {
+                    "fold": fold + 1,
+                    "start": str(fs.date()),
+                    "end": str(fe.date()),
+                    "sharpe": m.get("sharpe_ratio", 0),
+                    "ret": m.get("total_return_pct", 0),
+                    "dd": m.get("max_drawdown_pct", 0),
+                }
+            )
 
     if not folds:
         return {"walk_forward": {"error": "All folds failed"}}
@@ -709,6 +798,7 @@ def run_walk_forward(args: Any) -> dict[str, Any]:
 
 
 # ── 7. Pipeline ────────────────────────────────────────────────────
+
 
 def run_pipeline(
     start: str = "2026-01-05",
@@ -743,7 +833,9 @@ def run_pipeline(
     all_factors: dict[str, pd.DataFrame] = {}
     all_factors.update(ohlcv)
     all_factors.update(parquet)
-    available = sorted(all_factors.keys(), key=lambda x: (0 if x.startswith("ohlcv") else 1, x))
+    available = sorted(
+        all_factors.keys(), key=lambda x: (0 if x.startswith("ohlcv") else 1, x)
+    )
     if not available:
         return {"error": "No factors", "metrics": {"error": "No factors"}}
     n_o = sum(1 for n in available if n.startswith("ohlcv"))
@@ -761,27 +853,44 @@ def run_pipeline(
             print(f"  Regime: {rc}")
 
     # Signal
-    signal = build_signal(all_factors, available, regimes if not regimes.empty else None)
+    signal = build_signal(
+        all_factors, available, regimes if not regimes.empty else None
+    )
     if signal.empty:
         return {"error": "Empty signal", "metrics": {"error": "Empty signal"}}
 
     # Backtest
     bm_series = idx["close"] if not idx.empty and "close" in idx.columns else None
-    bt = run_backtest(signal, close, ret, regimes if not regimes.empty else None, top_n=top_n, rebalance_freq=rebalance_freq)
+    bt = run_backtest(
+        signal,
+        close,
+        ret,
+        regimes if not regimes.empty else None,
+        top_n=top_n,
+        rebalance_freq=rebalance_freq,
+    )
     metrics = compute_metrics(bt, initial_capital=1_000_000.0, benchmark=bm_series)
 
     elapsed = time.time() - t0
     if not quiet:
-        print(f"  Result: Sharpe={metrics.get('sharpe_ratio', 0):.2f}  Ret={metrics.get('total_return_pct', 0):+.2f}%  DD={metrics.get('max_drawdown_pct', 0):.2f}%  ({elapsed:.1f}s)")
+        print(
+            f"  Result: Sharpe={metrics.get('sharpe_ratio', 0):.2f}  Ret={metrics.get('total_return_pct', 0):+.2f}%  DD={metrics.get('max_drawdown_pct', 0):.2f}%  ({elapsed:.1f}s)"
+        )
 
     return {"metrics": metrics, "bt": bt, "available_names": available}
 
 
 # ── 8. Output & Main ───────────────────────────────────────────────
 
+
 def save_output(
-    result: dict[str, Any], start: str, end: str, top_n: int, rebalance_freq: int,
-    elapsed: float, extras: dict[str, Any] | None = None,
+    result: dict[str, Any],
+    start: str,
+    end: str,
+    top_n: int,
+    rebalance_freq: int,
+    elapsed: float,
+    extras: dict[str, Any] | None = None,
 ) -> Path:
     run_id = f"best_strategy_v2_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}_{np.random.randint(100000, 999999)}"
     out_dir = OUTPUT_BASE / run_id
@@ -794,11 +903,18 @@ def save_output(
     serializable: dict[str, Any] = {
         "metrics": _sanitize(metrics),
         "n_factors": len(available),
-        "config": {"start": start, "end": end, "top_n": top_n, "rebalance_freq": rebalance_freq},
+        "config": {
+            "start": start,
+            "end": end,
+            "top_n": top_n,
+            "rebalance_freq": rebalance_freq,
+        },
     }
     if extras:
         serializable.update(extras)
-    (out_dir / "result.json").write_text(json.dumps(serializable, indent=2, ensure_ascii=False, default=_json_default))
+    (out_dir / "result.json").write_text(
+        json.dumps(serializable, indent=2, ensure_ascii=False, default=_json_default)
+    )
 
     report_lines: list[str] = [
         "# Regime-Conditional Factor Strategy v2 — Report",
@@ -832,43 +948,68 @@ def save_output(
 
     if extras and "walk_forward" in extras:
         wf = extras["walk_forward"].get("walk_forward", {})
-        report_lines.extend([
-            "## Walk-Forward",
-            "| Metric | Value |",
-            "|--------|-------|",
-            f"| Folds | {wf.get('n_folds', 0)} |",
-            f"| Mean Sharpe | {wf.get('mean_sharpe', 0):.2f} ± {wf.get('std_sharpe', 0):.2f} |",
-            f"| Min/Max | {wf.get('min_sharpe', 0):.2f} / {wf.get('max_sharpe', 0):.2f} |",
-            "",
-            "| Fold | Period | Sharpe | Return | DD |",
-            "|------|--------|--------|--------|----|",
-        ])
+        report_lines.extend(
+            [
+                "## Walk-Forward",
+                "| Metric | Value |",
+                "|--------|-------|",
+                f"| Folds | {wf.get('n_folds', 0)} |",
+                f"| Mean Sharpe | {wf.get('mean_sharpe', 0):.2f} ± {wf.get('std_sharpe', 0):.2f} |",
+                f"| Min/Max | {wf.get('min_sharpe', 0):.2f} / {wf.get('max_sharpe', 0):.2f} |",
+                "",
+                "| Fold | Period | Sharpe | Return | DD |",
+                "|------|--------|--------|--------|----|",
+            ]
+        )
         for f in wf.get("folds", []):
-            report_lines.append(f"| {f['fold']} | {f['start']}→{f['end']} | {f['sharpe']:.2f} | {f['ret']:+.2f}% | {f['dd']:.2f}% |")
+            report_lines.append(
+                f"| {f['fold']} | {f['start']}→{f['end']} | {f['sharpe']:.2f} | {f['ret']:+.2f}% | {f['dd']:.2f}% |"
+            )
         report_lines.append("")
 
     (out_dir / "report.md").write_text("\n".join(report_lines))
 
     if bt and hasattr(bt, "equity") and not bt.equity.empty:
-        daily = pd.DataFrame({"equity": bt.equity, "return": bt.daily_returns, "turnover": bt.turnover})
+        daily = pd.DataFrame(
+            {"equity": bt.equity, "return": bt.daily_returns, "turnover": bt.turnover}
+        )
         daily.to_parquet(out_dir / "daily_equity.parquet")
 
     git_sha = "unknown"
     try:
         import subprocess as sp
-        git_sha = sp.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5).stdout.strip()
+
+        git_sha = sp.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        ).stdout.strip()
     except Exception:
         pass
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "command": "best_strategy_v2", "start": start, "end": end,
-        "top_n": top_n, "rebalance_freq": rebalance_freq,
-        "exit_code": 0, "elapsed_seconds": round(elapsed, 1), "git_sha": git_sha,
-    }, indent=2, default=_json_default))
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "command": "best_strategy_v2",
+                "start": start,
+                "end": end,
+                "top_n": top_n,
+                "rebalance_freq": rebalance_freq,
+                "exit_code": 0,
+                "elapsed_seconds": round(elapsed, 1),
+                "git_sha": git_sha,
+            },
+            indent=2,
+            default=_json_default,
+        )
+    )
     return out_dir
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Regime-Conditional Factor Strategy v2")
+    parser = argparse.ArgumentParser(
+        description="Regime-Conditional Factor Strategy v2"
+    )
     parser.add_argument("--start", default="2026-01-05")
     parser.add_argument("--end", default="2026-07-03")
     parser.add_argument("--top-n", type=int, default=30)
@@ -885,12 +1026,24 @@ def main() -> int:
             print(f"  Walk-forward failed: {wf_data['error']}")
             return 1
         for f in wf_data.get("folds", []):
-            print(f"  Fold {f['fold']}: Sharpe={f['sharpe']:8.2f}  Ret={f['ret']:+8.2f}%  DD={f['dd']:7.2f}%")
-        out_dir = save_output({"metrics": {}, "available_names": []}, args.start, args.end, args.top_n, args.rebalance, time.time() - t0, extras=wf)
+            print(
+                f"  Fold {f['fold']}: Sharpe={f['sharpe']:8.2f}  Ret={f['ret']:+8.2f}%  DD={f['dd']:7.2f}%"
+            )
+        out_dir = save_output(
+            {"metrics": {}, "available_names": []},
+            args.start,
+            args.end,
+            args.top_n,
+            args.rebalance,
+            time.time() - t0,
+            extras=wf,
+        )
         print(f"  Output: {out_dir}")
         return 0
 
-    result = run_pipeline(start=args.start, end=args.end, top_n=args.top_n, rebalance_freq=args.rebalance)
+    result = run_pipeline(
+        start=args.start, end=args.end, top_n=args.top_n, rebalance_freq=args.rebalance
+    )
     if not result or "error" in result:
         print(f"\n  ERROR: {result.get('error', 'Unknown')}")
         return 1
@@ -902,17 +1055,21 @@ def main() -> int:
 
     elapsed = time.time() - t0
     n_ohlcv = sum(1 for n in result.get("available_names", []) if n.startswith("ohlcv"))
-    n_pq = sum(1 for n in result.get("available_names", []) if not n.startswith("ohlcv"))
+    n_pq = sum(
+        1 for n in result.get("available_names", []) if not n.startswith("ohlcv")
+    )
 
-    print(f"\n{'='*62}")
+    print(f"\n{'=' * 62}")
     print("  REGIME-CONDITIONAL FACTOR STRATEGY v2")
-    print(f"{'='*62}")
+    print(f"{'=' * 62}")
     print(f"  Period:       {args.start} → {args.end}")
     print(f"  Days:         {metrics.get('n_trading_days', '?')}  Time: {elapsed:.1f}s")
     print(f"  Top-N:        {args.top_n}  Rebalance: {args.rebalance}d")
     print(f"\n  {'':20s} {'Strategy':>10s} {'Benchmark':>10s} {'Excess':>10s}")
-    print(f"  {'─'*50}")
-    print(f"  {'Total Return':20s}  {metrics.get('total_return_pct', 0):>+8.2f}%  {metrics.get('benchmark_return_pct', 0):>+8.2f}%  {metrics.get('excess_return_pct', 0):>+8.2f}%")
+    print(f"  {'─' * 50}")
+    print(
+        f"  {'Total Return':20s}  {metrics.get('total_return_pct', 0):>+8.2f}%  {metrics.get('benchmark_return_pct', 0):>+8.2f}%  {metrics.get('excess_return_pct', 0):>+8.2f}%"
+    )
     print(f"  {'Sharpe':20s}  {metrics.get('sharpe_ratio', 0):>8.2f}")
     print(f"  {'Sortino':20s}  {metrics.get('sortino_ratio', 0):>8.2f}")
     print(f"  {'Max DD':20s}  {metrics.get('max_drawdown_pct', 0):>+8.2f}%")
@@ -921,9 +1078,11 @@ def main() -> int:
     print(f"  {'Turnover':20s}  {metrics.get('avg_turnover_pct', 0):>7.2f}%")
     print(f"  {'Final':20s}  ¥{metrics.get('final_capital', 0):>10,.0f}")
     print(f"  {'Factors':20s}  {n_ohlcv}O + {n_pq}P = {n_ohlcv + n_pq}")
-    print(f"{'='*62}\n")
+    print(f"{'=' * 62}\n")
 
-    out_dir = save_output(result, args.start, args.end, args.top_n, args.rebalance, elapsed)
+    out_dir = save_output(
+        result, args.start, args.end, args.top_n, args.rebalance, elapsed
+    )
     print(f"  Output: {out_dir}")
     print(f"  Report: {out_dir / 'report.md'}")
     return 0

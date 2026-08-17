@@ -9,6 +9,7 @@
 迁移目标：原 `@register_plugin` 装饰的函数，可以不改逻辑直接改成
 继承 PanelFactorBase 的子类（class.produce），通过 FactorRegistry 统一调度。
 """
+
 from __future__ import annotations
 
 import inspect
@@ -32,9 +33,9 @@ class PanelFactorBase(FactorBase):
     - group 字段保留旧 direction 用于迁移期回查（之后会废弃）
     """
 
-    cross_sectional: bool = True   # 标记为截面因子
-    phase: int = 1                # 默认是截面衍生 (非 0=基础)
-    group: str = ""               # 旧 direction 别名 (迁移期保留)
+    cross_sectional: bool = True  # 标记为截面因子
+    phase: int = 1  # 默认是截面衍生 (非 0=基础)
+    group: str = ""  # 旧 direction 别名 (迁移期保留)
 
     # ── produce：子类必须覆写 ───────────────────────────────
 
@@ -49,22 +50,17 @@ class PanelFactorBase(FactorBase):
             pd.DataFrame: 宽表 (date × symbol)
             None: 无法计算（数据不足 / 数据要求不满足）
         """
-        raise NotImplementedError(
-            f"{type(self).__name__}.produce() 必须由子类实现"
-        )
+        raise NotImplementedError(f"{type(self).__name__}.produce() 必须由子类实现")
 
     # ── 单只: 走批量 — 满足 FactorRegistry 接口 ──────────────
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         """单只接口：底层走 compute_batch 取整截面，再抽取 symbol 列。"""
         df = self.compute_batch([symbol], end_date=end_date, **kwargs)
         if df is None or df.empty or symbol not in df.columns:
             return pd.Series(dtype=float)
-        s = df[symbol]
+        return df[symbol]
         # 若因 cross-section 处理后 Series 是 datetime index, 直接返回
-        return s
 
     # ── 批量: 构造 panel → 委托 produce ────────────────────
 
@@ -109,7 +105,8 @@ class PanelFactorBase(FactorBase):
         except Exception as exc:
             logger.warning(
                 "PanelFactorBase %s: 构造 panel 失败 (%s) - 返回空 DataFrame",
-                type(self).__name__, exc,
+                type(self).__name__,
+                exc,
             )
             return pd.DataFrame()
 
@@ -131,8 +128,7 @@ class PanelFactorBase(FactorBase):
         return {
             k: v.default
             for k, v in sig.parameters.items()
-            if v.default is not inspect.Parameter.empty
-            and k not in ("self", "panel")
+            if v.default is not inspect.Parameter.empty and k not in ("self", "panel")
         }
 
 

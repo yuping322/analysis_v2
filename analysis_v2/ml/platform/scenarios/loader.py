@@ -1,4 +1,5 @@
 """ScenarioLoader — YAML → PipelineBuilder 自动组装."""
+
 from __future__ import annotations
 
 from importlib import import_module
@@ -23,7 +24,9 @@ class ScenarioLoader:
     """Load YAML scenario files and convert to PipelineBuilder + Context."""
 
     def __init__(self, scenarios_dir: str | Path | None = None) -> None:
-        self._scenarios_dir = Path(scenarios_dir) if scenarios_dir else Path("scenarios")
+        self._scenarios_dir = (
+            Path(scenarios_dir) if scenarios_dir else Path("scenarios")
+        )
 
     # ------------------------------------------------------------------
     # Load
@@ -78,7 +81,9 @@ class ScenarioLoader:
         with p.open() as f:
             data = yaml.safe_load(f)
         if not isinstance(data, dict):
-            msg = f"Scenario file must contain a YAML mapping, got {type(data).__name__}"
+            msg = (
+                f"Scenario file must contain a YAML mapping, got {type(data).__name__}"
+            )
             raise ScenarioError(msg)
         return data
 

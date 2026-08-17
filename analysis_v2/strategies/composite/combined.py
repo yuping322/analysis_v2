@@ -127,9 +127,7 @@ class CombinedStrategy:
         long = composite.stack().to_frame("ml_score")
         long.index.names = ["date", "instrument"]
         long = long.reset_index()
-        long["score_pct"] = (
-            long.groupby("date")["ml_score"].rank(pct=True).values
-        )
+        long["score_pct"] = long.groupby("date")["ml_score"].rank(pct=True).values
         return long[["instrument", "ml_score", "score_pct"]]
 
     # ── Combine (dual-threshold) ────────────────────────────────────────
@@ -172,13 +170,13 @@ class CombinedStrategy:
                 "composite_score": "v2_prediction",
             }
         )
-        m_df = ml_df.rename(
-            columns={"score_pct": "score_pct", "ml_score": "ml_score"}
-        )
+        m_df = ml_df.rename(columns={"score_pct": "score_pct", "ml_score": "ml_score"})
 
         merged = c_df.merge(m_df, on="instrument", how="inner")
         if len(merged) == 0:
-            logger.warning("No overlapping stocks between composite and ML, returning empty")
+            logger.warning(
+                "No overlapping stocks between composite and ML, returning empty"
+            )
             return pd.DataFrame()
 
         mask = (merged["v2_pct_rank"] >= self.config.v2_percentile) & (
@@ -187,14 +185,18 @@ class CombinedStrategy:
         candidates = merged[mask].copy()
         logger.info(
             "Dual-filter: %d → %d stocks (composite≥%.2f + ML≥%.2f)",
-            len(merged), len(candidates),
-            self.config.v2_percentile, self.config.v3_percentile,
+            len(merged),
+            len(candidates),
+            self.config.v2_percentile,
+            self.config.v3_percentile,
         )
         if len(candidates) == 0:
             logger.warning("No candidates after dual filter!")
             return pd.DataFrame()
 
-        candidates["combined_score"] = candidates[["v2_pct_rank", "score_pct"]].min(axis=1)
+        candidates["combined_score"] = candidates[["v2_pct_rank", "score_pct"]].min(
+            axis=1
+        )
         top_n = min(self.config.top_k, len(candidates))
         if top_n <= 0:
             return pd.DataFrame()
@@ -203,13 +205,16 @@ class CombinedStrategy:
 
         if self.config.weighting == "score_weighted":
             total = selected["combined_score"].sum()
-            selected["weight"] = selected["combined_score"] / total if total > 0 else 1.0 / len(selected)
+            selected["weight"] = (
+                selected["combined_score"] / total if total > 0 else 1.0 / len(selected)
+            )
         else:
             selected["weight"] = 1.0 / len(selected)
 
         logger.info(
             "Final selection: %d stocks (weighting=%s)",
-            len(selected), self.config.weighting,
+            len(selected),
+            self.config.weighting,
         )
         return selected
 
@@ -235,9 +240,7 @@ class CombinedStrategy:
         if composite_result.empty:
             logger.warning("Composite scoring returned empty, skipping")
             return pd.DataFrame()
-        logger.info(
-            "Composite scoring passed: %d stocks", len(composite_result)
-        )
+        logger.info("Composite scoring passed: %d stocks", len(composite_result))
 
         # 2. Secondary scoring (equal-weighted derived rank)
         secondary_result = self.score_secondary(factor_panels, close_panel)
@@ -247,8 +250,7 @@ class CombinedStrategy:
         logger.info("Secondary scoring passed: %d stocks", len(secondary_result))
 
         # 3. Combine (dual-threshold consensus)
-        result = self.combine(composite_result, secondary_result)
-        return result
+        return self.combine(composite_result, secondary_result)
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -290,9 +292,7 @@ class CombinedStrategyComponent(ComponentBase):
             except KeyError:
                 pass
 
-        factor_panels: dict[str, pd.DataFrame] = ctx.metadata.get(
-            "factor_panels", {}
-        )
+        factor_panels: dict[str, pd.DataFrame] = ctx.metadata.get("factor_panels", {})
 
         if not factor_panels:
             logger.warning("No factor_panels in ctx.metadata, returning empty")

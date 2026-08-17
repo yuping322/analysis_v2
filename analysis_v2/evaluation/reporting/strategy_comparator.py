@@ -219,7 +219,7 @@ def run_comparison_report(comparison: ComparisonResult) -> str:
     corr = comparison.correlation_matrix
     if not corr.empty:
         names = [s.name for s in comparison.strategies if s.name in corr.index]
-        header = "| " + " | ".join([""] + names) + " |"
+        header = "| " + " | ".join(["", *names]) + " |"
         sep = "|" + "|".join(["---"] * (len(names) + 1)) + "|"
         lines.append(header)
         lines.append(sep)

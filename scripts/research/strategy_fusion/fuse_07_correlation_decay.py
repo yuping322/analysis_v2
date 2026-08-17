@@ -45,13 +45,13 @@ ROLL_WINDOW = 60  # 滚动窗口 (交易日)
 # 8个因子: 从不同因子族中选取, 全部带 ffill_days=5 后覆盖完整时间区间
 FACTORS = [
     "liquidity_amihud",  # Amihud 非流动性 (流动性族)
-    "amt_1m_3m",         # 成交额比 (资金流族)
-    "bias_20",           # 20日乖离率 (均线/动量族)
-    "rsi_14",            # 14日 RSI (动量族)
-    "bias_6",            # 6日乖离率 (短期均线族)
-    "amount_ratio",      # 成交额比 (量价族)
-    "atr_14",            # 14日 ATR (波动族)
-    "a_vroc_6",          # 6日量变化率 (量能族)
+    "amt_1m_3m",  # 成交额比 (资金流族)
+    "bias_20",  # 20日乖离率 (均线/动量族)
+    "rsi_14",  # 14日 RSI (动量族)
+    "bias_6",  # 6日乖离率 (短期均线族)
+    "amount_ratio",  # 成交额比 (量价族)
+    "atr_14",  # 14日 ATR (波动族)
+    "a_vroc_6",  # 6日量变化率 (量能族)
 ]
 
 
@@ -121,7 +121,12 @@ def monthly_avg_corr(rolling_df: pd.DataFrame) -> pd.DataFrame:
     monthly = df.groupby("month")["corr"].agg(["mean", "std", "min", "max"])
     monthly.index = monthly.index.astype(str)
     return monthly.rename(
-        columns={"mean": "avg_corr", "std": "std_corr", "min": "min_corr", "max": "max_corr"}
+        columns={
+            "mean": "avg_corr",
+            "std": "std_corr",
+            "min": "min_corr",
+            "max": "max_corr",
+        }
     )
 
 
@@ -138,7 +143,12 @@ def month_to_month_corr_change(monthly: pd.DataFrame) -> pd.DataFrame:
     ).set_index("month")
 
 
-def text_heatmap(corr_mat: pd.DataFrame, width: int = 8, threshold_high: float = 0.5, threshold_low: float = 0.2) -> None:
+def text_heatmap(
+    corr_mat: pd.DataFrame,
+    width: int = 8,
+    threshold_high: float = 0.5,
+    threshold_low: float = 0.2,
+) -> None:
     """文本版相关矩阵热图 (上三角显示数值, 高相关标 *, 低相关标 .)。"""
     cols = corr_mat.columns.tolist()
     # 表头
@@ -146,7 +156,7 @@ def text_heatmap(corr_mat: pd.DataFrame, width: int = 8, threshold_high: float =
     print(header_str)
     for i, row_name in enumerate(cols):
         cells = []
-        for j, col_name in enumerate(cols):
+        for j, _col_name in enumerate(cols):
             if j < i:
                 cells.append(" " * width)
             else:
@@ -303,7 +313,10 @@ def main():
     # 策略: 先取所有因子都有数据的日期 (公共日期), 用于精确计算相关性;
     #       再做内部 ffill 扩展用于滚动分析 (放宽到 60d 窗口)。
     rank_means = pd.DataFrame(
-        {name: panel.rank(axis=1, pct=True).mean(axis=1) for name, panel in factor_panels.items()}
+        {
+            name: panel.rank(axis=1, pct=True).mean(axis=1)
+            for name, panel in factor_panels.items()
+        }
     )
     # 报告公共日期
     common_dates_set = rank_means.dropna().index
@@ -312,12 +325,15 @@ def main():
 
     # 放宽: 对每个因子分别 ffill, 给滚动分析更长的时序
     rank_means_filled = rank_means.ffill().dropna()
-    logger.info("Filled rank means (per-factor ffill): %d dates", len(rank_means_filled))
+    logger.info(
+        "Filled rank means (per-factor ffill): %d dates", len(rank_means_filled)
+    )
 
     if len(rank_means_filled) < ROLL_WINDOW + 10:
         logger.warning(
             "Only %d dates after ffill — rolling window %d may be insufficient",
-            len(rank_means_filled), ROLL_WINDOW,
+            len(rank_means_filled),
+            ROLL_WINDOW,
         )
         # 退化到不带 ffill 的版本
         rank_means_filled = rank_means.dropna()
@@ -338,7 +354,9 @@ def main():
     avg_abs = ((abs_corr.sum(axis=1) - 1.0) / (n - 1)).sort_values()
     avg_df = avg_abs.round(3).to_frame("avg_abs_corr")
     avg_df["category"] = avg_df["avg_abs_corr"].apply(
-        lambda x: "LOW (<0.2)" if x < 0.2 else ("HIGH (>0.5)" if x > 0.5 else "MID (0.2~0.5)")
+        lambda x: (
+            "LOW (<0.2)" if x < 0.2 else ("HIGH (>0.5)" if x > 0.5 else "MID (0.2~0.5)")
+        )
     )
     print_table(avg_df, title="每个因子与其余因子的平均绝对相关")
 
@@ -396,7 +414,9 @@ def main():
     if len(monthly) >= 2:
         first_3 = monthly.head(3)["avg_corr"].mean()
         last_3 = monthly.tail(3)["avg_corr"].mean()
-        mid_3 = monthly.iloc[len(monthly) // 2 - 1 : len(monthly) // 2 + 2]["avg_corr"].mean()
+        mid_3 = monthly.iloc[len(monthly) // 2 - 1 : len(monthly) // 2 + 2][
+            "avg_corr"
+        ].mean()
         summary(
             {
                 "2024 H1 平均相关": f"{first_3:+.4f}",
@@ -418,7 +438,9 @@ def main():
     subheader(f"低相关4因子: {', '.join(low_corr_4)}")
 
     # 全8因子等权
-    all_returns = equal_weight_portfolio_returns(factor_panels, list(factor_panels.keys()), close)
+    all_returns = equal_weight_portfolio_returns(
+        factor_panels, list(factor_panels.keys()), close
+    )
     low_returns = equal_weight_portfolio_returns(factor_panels, low_corr_4, close)
 
     if all_returns.empty or low_returns.empty:
@@ -453,13 +475,23 @@ def main():
     header("结论")
     if not abs_changes.empty:
         regime_stable = abs_changes.mean() < 0.05
-        print(f"  1. 换月变化平均 {abs_changes.mean():.4f} -> "
-              f"{'相关结构稳定' if regime_stable else '相关结构波动较大'}")
+        print(
+            f"  1. 换月变化平均 {abs_changes.mean():.4f} -> "
+            f"{'相关结构稳定' if regime_stable else '相关结构波动较大'}"
+        )
     if len(monthly) >= 2:
-        trend_dir = "上升" if last_3 > first_3 else ("下降" if last_3 < first_3 else "平稳")
-        print(f"  2. 2024->2026 平均相关性 {trend_dir} ({first_3:+.4f} -> {last_3:+.4f})")
-    print(f"  3. 低相关4因子 Sharpe = {low_metrics['sharpe']:+.3f} vs 全8因子 {all_metrics['sharpe']:+.3f}")
-    print(f"  4. 低相关4因子 MDD    = {low_metrics['mdd']:+.4f} vs 全8因子 {all_metrics['mdd']:+.4f}")
+        trend_dir = (
+            "上升" if last_3 > first_3 else ("下降" if last_3 < first_3 else "平稳")
+        )
+        print(
+            f"  2. 2024->2026 平均相关性 {trend_dir} ({first_3:+.4f} -> {last_3:+.4f})"
+        )
+    print(
+        f"  3. 低相关4因子 Sharpe = {low_metrics['sharpe']:+.3f} vs 全8因子 {all_metrics['sharpe']:+.3f}"
+    )
+    print(
+        f"  4. 低相关4因子 MDD    = {low_metrics['mdd']:+.4f} vs 全8因子 {all_metrics['mdd']:+.4f}"
+    )
     if mdd_diff > 0 and sharpe_diff > 0:
         print("  [结论] 低相关组合在 MDD 和 Sharpe 上均优于全因子等权 (多样化有效)")
     elif mdd_diff > 0:

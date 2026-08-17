@@ -107,6 +107,7 @@ def _fetch_recent_titles(limit: int = 300) -> list[str]:
     titles = []
     try:
         from ...data.news.news_sentiment_pipeline import NewsSentimentPipeline
+
         pipe = NewsSentimentPipeline()
         df = pipe._fetch_sources(limit_per_source=20)
         if df is not None and not df.empty:
@@ -116,6 +117,7 @@ def _fetch_recent_titles(limit: int = 300) -> list[str]:
 
     try:
         from ...data import get_news_flash
+
         flash = get_news_flash()
         if flash is not None and not flash.empty:
             titles.extend(flash["title"].dropna().tolist())
@@ -166,6 +168,7 @@ def compute_concept_heat(
 
         # 关联股票
         from .entity_linking import stock_name_to_code
+
         related = set()
         sentiments = []
         for t in matched:
@@ -176,16 +179,18 @@ def compute_concept_heat(
                 if not row.empty:
                     sentiments.append(row["sentiment_score"].iloc[0])
 
-        rows.append({
-            "concept": concept,
-            "date": pd.Timestamp(date),
-            "mention_count": mention_count,
-            "related_stocks": list(related),
-            "stock_count": len(related),
-            "sentiment_mean": round(
-                sum(sentiments) / len(sentiments), 4
-            ) if sentiments else 0.0,
-        })
+        rows.append(
+            {
+                "concept": concept,
+                "date": pd.Timestamp(date),
+                "mention_count": mention_count,
+                "related_stocks": list(related),
+                "stock_count": len(related),
+                "sentiment_mean": round(sum(sentiments) / len(sentiments), 4)
+                if sentiments
+                else 0.0,
+            }
+        )
 
     result = pd.DataFrame(rows)
     if result.empty:
@@ -206,15 +211,21 @@ def _fetch_daily_news(date: str) -> pd.DataFrame:
     all_news = []
     try:
         from ...data.news.news_sentiment_pipeline import NewsSentimentPipeline
+
         pipe = NewsSentimentPipeline()
         df = pipe._fetch_sources(limit_per_source=20)
         if df is not None and not df.empty:
             target = pd.Timestamp(date).normalize()
-            df["_d"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.tz_localize(None).dt.normalize()
+            df["_d"] = (
+                pd.to_datetime(df["pub_date"], errors="coerce")
+                .dt.tz_localize(None)
+                .dt.normalize()
+            )
             df.loc[df["_d"].isna(), "_d"] = target
             df = df[df["_d"] == target]
             if not df.empty and "sentiment_score" not in df.columns:
                 from .sentiment_scorer import batch_score
+
                 df = batch_score(df)
             all_news.append(df)
     except Exception as e:

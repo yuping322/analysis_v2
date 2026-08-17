@@ -3,6 +3,7 @@
 
 从 R5 已跑出 v19 wide NAV 与 R3 best NAV 做精确 mix.
 """
+
 from __future__ import annotations
 
 import json
@@ -66,13 +67,17 @@ def main():
     m_v19 = metrics(v19_al)
     results["v19_wide_only"] = m_v19
     navs["v19_wide_only"] = v19_al
-    print(f"v19 wide: S={m_v19['sharpe_ratio']:.3f} R={m_v19['annual_return']*100:.2f}% DD={m_v19['max_drawdown']*100:.1f}%")
+    print(
+        f"v19 wide: S={m_v19['sharpe_ratio']:.3f} R={m_v19['annual_return'] * 100:.2f}% DD={m_v19['max_drawdown'] * 100:.1f}%"
+    )
 
     # R3 only
     m_r3 = metrics(r3_al)
     results["r3_best_only"] = m_r3
     navs["r3_best_only"] = r3_al
-    print(f"R3 best: S={m_r3['sharpe_ratio']:.3f} R={m_r3['annual_return']*100:.2f}% DD={m_r3['max_drawdown']*100:.1f}%")
+    print(
+        f"R3 best: S={m_r3['sharpe_ratio']:.3f} R={m_r3['annual_return'] * 100:.2f}% DD={m_r3['max_drawdown'] * 100:.1f}%"
+    )
 
     # Mix 各种比例
     print("\nMix 网格:")
@@ -85,7 +90,9 @@ def main():
         label = f"mix_v19x{w_v19:.1f}_r3x{w_r3:.1f}"
         results[label] = m
         navs[label] = mix
-        print(f"  {label}: S={m['sharpe_ratio']:.3f} R={m['annual_return']*100:.2f}% DD={m['max_drawdown']*100:.1f}%")
+        print(
+            f"  {label}: S={m['sharpe_ratio']:.3f} R={m['annual_return'] * 100:.2f}% DD={m['max_drawdown'] * 100:.1f}%"
+        )
 
     # Best Sharpe mix
     ranking = sorted(
@@ -95,10 +102,12 @@ def main():
     )
     top = ranking[0]
     print()
-    print(f"Best mix: {top[0]}: S={top[1]['sharpe_ratio']:.3f} R={top[1]['annual_return']*100:.2f}% DD={top[1]['max_drawdown']*100:.1f}%")
+    print(
+        f"Best mix: {top[0]}: S={top[1]['sharpe_ratio']:.3f} R={top[1]['annual_return'] * 100:.2f}% DD={top[1]['max_drawdown'] * 100:.1f}%"
+    )
 
-    beat_v19 = top[1]['sharpe_ratio'] > 1.110
-    beat_w31 = top[1]['sharpe_ratio'] > 1.301
+    beat_v19 = top[1]["sharpe_ratio"] > 1.110
+    beat_w31 = top[1]["sharpe_ratio"] > 1.301
     print(f"beat v19 (1.110): {beat_v19}")
     print(f"beat w31 (1.301): {beat_w31}")
 
@@ -109,18 +118,36 @@ def main():
 
     if navs:
         nav_df = pd.concat(navs, axis=1)
-        nav_df.columns = ["_".join(c) if isinstance(c, tuple) else c for c in nav_df.columns]
+        nav_df.columns = [
+            "_".join(c) if isinstance(c, tuple) else c for c in nav_df.columns
+        ]
         nav_df.to_parquet(out_dir / "nav.parquet")
 
-    (out_dir / "result.json").write_text(json.dumps({
-        "config": "v19 wide + R3 best 真等权 mix",
-        "start": "2020-01-01", "end": "2026-06-30",
-        "baseline_v19": {"sharpe": 1.110, "annual_return": 0.285, "max_drawdown": -0.353},
-        "baseline_w31_wide": {"sharpe": 1.301, "annual_return": 0.359, "max_drawdown": -0.272},
-        "configs": results,
-        "ranking": [{"config": k, **v} for k, v in ranking],
-        "beat_v19": beat_v19, "beat_w31": beat_w31,
-    }, indent=2, ensure_ascii=False))
+    (out_dir / "result.json").write_text(
+        json.dumps(
+            {
+                "config": "v19 wide + R3 best 真等权 mix",
+                "start": "2020-01-01",
+                "end": "2026-06-30",
+                "baseline_v19": {
+                    "sharpe": 1.110,
+                    "annual_return": 0.285,
+                    "max_drawdown": -0.353,
+                },
+                "baseline_w31_wide": {
+                    "sharpe": 1.301,
+                    "annual_return": 0.359,
+                    "max_drawdown": -0.272,
+                },
+                "configs": results,
+                "ranking": [{"config": k, **v} for k, v in ranking],
+                "beat_v19": beat_v19,
+                "beat_w31": beat_w31,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
 
     lines = [
         "# W3.2 R6 — v19 wide + R3 best 真等权 mix 结果",
@@ -129,24 +156,34 @@ def main():
         "- v19 wide NAV from R5 (复现 S=0.939)",
         "- R3 best NAV = A_limup20__comp_liq__3x7__M (S=0.711)",
         "",
-        "## Baseline", "| 配置 | Sharpe | AnnRet | MaxDD |", "|---|---|---|---|",
+        "## Baseline",
+        "| 配置 | Sharpe | AnnRet | MaxDD |",
+        "|---|---|---|---|",
         "| v19 baseline (cli) | 1.110 | 28.5% | -35.3% |",
         "| W3.1 wide (cli)    | 1.301 | 35.9% | -27.2% |",
         "",
-        "## Mix 网格", "", "| 配置 | S | AnnRet | MaxDD | Calmar |", "|---|---|---|---|---|",
+        "## Mix 网格",
+        "",
+        "| 配置 | S | AnnRet | MaxDD | Calmar |",
+        "|---|---|---|---|---|",
     ]
     for k, v in ranking:
-        lines.append(f"| `{k}` | {v['sharpe_ratio']:.3f} | {v['annual_return']*100:.2f}% | {v['max_drawdown']*100:.1f}% | {v['calmar_ratio']:.3f} |")
+        lines.append(
+            f"| `{k}` | {v['sharpe_ratio']:.3f} | {v['annual_return'] * 100:.2f}% | {v['max_drawdown'] * 100:.1f}% | {v['calmar_ratio']:.3f} |"
+        )
 
     best = ranking[0]
-    lines += ["", "## 总结", f"- 最佳组合: `{best[0]}` S={best[1]['sharpe_ratio']:.3f} R={best[1]['annual_return']*100:.2f}% DD={best[1]['max_drawdown']*100:.1f}%",
-              f"- 跑过 v19 (1.110): {'YES' if beat_v19 else 'NO'}",
-              f"- 跑过 W3.1 wide (1.301): {'YES' if beat_w31 else 'NO'}",
-              ]
+    lines += [
+        "",
+        "## 总结",
+        f"- 最佳组合: `{best[0]}` S={best[1]['sharpe_ratio']:.3f} R={best[1]['annual_return'] * 100:.2f}% DD={best[1]['max_drawdown'] * 100:.1f}%",
+        f"- 跑过 v19 (1.110): {'YES' if beat_v19 else 'NO'}",
+        f"- 跑过 W3.1 wide (1.301): {'YES' if beat_w31 else 'NO'}",
+    ]
     (out_dir / "report.md").write_text("\n".join(lines))
 
     print(f"\nOutput: {out_dir}")
-    print(f"✓ Done in {time.time()-t0:.1f}s")
+    print(f"✓ Done in {time.time() - t0:.1f}s")
 
 
 if __name__ == "__main__":

@@ -85,7 +85,7 @@ def _make_df(
     n = max(len(v) for v in values)
     dates = pd.date_range("2020-12-31", periods=n, freq=freq)
     data = {}
-    for sym, vals in zip(symbols, values):
+    for sym, vals in zip(symbols, values, strict=False):
         padded = vals + [np.nan] * (n - len(vals))
         data[sym] = padded
     return pd.DataFrame(data, index=dates, dtype=float)
@@ -94,6 +94,7 @@ def _make_df(
 # ===========================================================================
 # ROA1Factor
 # ===========================================================================
+
 
 class TestROA1Factor:
     """公式: ROA1 = 1 if roa_ttm > 0 else 0"""
@@ -158,6 +159,7 @@ class TestROA1Factor:
 # ROA2Factor
 # ===========================================================================
 
+
 class TestROA2Factor:
     """公式: ROA2 = 1 if net_operate_cash_flow_to_asset > 0 else 0"""
 
@@ -216,6 +218,7 @@ class TestROA2Factor:
 # ===========================================================================
 # DELTA_ROEFactor
 # ===========================================================================
+
 
 class TestDeltaROEFactor:
     """公式: DELTA_ROE = 1 if (roe_ttm - roe_ttm.shift(4)) >= 0 else 0"""
@@ -294,6 +297,7 @@ class TestDeltaROEFactor:
 # DELTA_ROA1Factor
 # ===========================================================================
 
+
 class TestDeltaROA1Factor:
     """公式: DELTA_ROA1 = 1 if (roa_ttm - roa_ttm.shift(4)) >= 0 else 0"""
 
@@ -364,6 +368,7 @@ class TestDeltaROA1Factor:
 # DELTA_ROA2Factor
 # ===========================================================================
 
+
 class TestDeltaROA2Factor:
     """公式: DELTA_ROA2 = 1 if (cfo_to_asset - cfo_to_asset.shift(4)) >= 0 else 0"""
 
@@ -433,11 +438,18 @@ class TestDeltaROA2Factor:
 # 注册表完整性检查
 # ===========================================================================
 
+
 class TestFScoreRegistration:
     """验证所有 F-Score 因子在 FactorRegistry 中正确注册并可解析。"""
 
     FACTOR_NAMES = ["ROA1", "ROA2", "DELTA_ROE", "DELTA_ROA1", "DELTA_ROA2"]
-    FACTOR_CLASSES = [ROA1Factor, ROA2Factor, DeltaROEFactor, DeltaROA1Factor, DeltaROA2Factor]
+    FACTOR_CLASSES = [
+        ROA1Factor,
+        ROA2Factor,
+        DeltaROEFactor,
+        DeltaROA1Factor,
+        DeltaROA2Factor,
+    ]
 
     def test_all_factors_registered(self):
         for name in self.FACTOR_NAMES:
@@ -445,7 +457,7 @@ class TestFScoreRegistration:
             assert f is not None, f"{name} not found in FactorRegistry"
 
     def test_all_factors_have_correct_class(self):
-        for name, cls in zip(self.FACTOR_NAMES, self.FACTOR_CLASSES):
+        for name, cls in zip(self.FACTOR_NAMES, self.FACTOR_CLASSES, strict=False):
             f = FactorRegistry.get(name)
             assert isinstance(f, cls), f"{name} is {type(f)}, expected {cls}"
 
@@ -485,6 +497,7 @@ class TestFScoreRegistration:
 # 跨因子一致性检查
 # ===========================================================================
 
+
 class TestFScoreCrossFactorConsistency:
     """跨因子边界一致性验证。"""
 
@@ -507,8 +520,8 @@ class TestFScoreCrossFactorConsistency:
 
         r1 = ROA1Factor().compute("X")
         dr1 = DeltaROA1Factor().compute("X")
-        assert all(v == 0.0 for v in r1)               # 全部亏损
-        assert dr1.iloc[-1] == 1.0                      # 但亏损在收窄
+        assert all(v == 0.0 for v in r1)  # 全部亏损
+        assert dr1.iloc[-1] == 1.0  # 但亏损在收窄
 
     @patch.object(FactorRegistry, "get")
     def test_positive_cfo_but_deteriorating(self, mock_get):
@@ -518,13 +531,14 @@ class TestFScoreCrossFactorConsistency:
 
         r2 = ROA2Factor().compute("X")
         dr2 = DeltaROA2Factor().compute("X")
-        assert all(v == 1.0 for v in r2)                # 全为正
-        assert dr2.iloc[-1] == 0.0                      # 但在下滑
+        assert all(v == 1.0 for v in r2)  # 全为正
+        assert dr2.iloc[-1] == 0.0  # 但在下滑
 
 
 # ===========================================================================
 # 复合因子 F_SCORE 验证
 # ===========================================================================
+
 
 class TestFScoreComposite:
     """F_SCORE = ROA1 + ROA2 + DELTA_ROE + DELTA_ROA1 + DELTA_ROA2 + ..."""

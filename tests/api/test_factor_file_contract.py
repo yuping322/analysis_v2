@@ -84,7 +84,9 @@ def test_manifest_matches_fixture_expected_content(sample_cache_dir):
         assert manifest[name]["n_dates"] == exp["n_dates"]
 
 
-def test_api_factor_manifest_schema_matches_documented_contract(sample_cache_dir, monkeypatch):
+def test_api_factor_manifest_schema_matches_documented_contract(
+    sample_cache_dir, monkeypatch
+):
     """api.factor_manifest() output must match the JSON shape documented in
     factor_file_contract.md (schema_version, generated_at, factors,
     n_factors) — a change to FactorCache.list_available_with_dates() that
@@ -96,6 +98,7 @@ def test_api_factor_manifest_schema_matches_documented_contract(sample_cache_dir
     class _PatchedCache:
         def __init__(self, *a, **kw):
             from analysis_v2.core.factor_cache import FactorCache as _Real
+
             self._real = _Real(cache_dir=str(data_cache))
 
         def list_available_with_dates(self, start, end):
@@ -105,7 +108,12 @@ def test_api_factor_manifest_schema_matches_documented_contract(sample_cache_dir
 
     manifest = api.factor_manifest("2025-01-01", "2025-12-31")
 
-    assert set(manifest.keys()) == {"schema_version", "generated_at", "factors", "n_factors"}
+    assert set(manifest.keys()) == {
+        "schema_version",
+        "generated_at",
+        "factors",
+        "n_factors",
+    }
     assert manifest["schema_version"] == "1.0"
     assert manifest["n_factors"] == len(expected)
     assert set(manifest["factors"].keys()) == set(expected.keys())

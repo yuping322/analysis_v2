@@ -62,14 +62,16 @@ def load_market_close(start: str, end: str) -> pd.DataFrame:
 
     table = dataset.to_table(
         columns=["symbol", "date", "close"],
-        filter=((ds.field("date") >= s_dt.strftime("%Y-%m-%d")) & (ds.field("date") <= e_dt.strftime("%Y-%m-%d"))),
+        filter=(
+            (ds.field("date") >= s_dt.strftime("%Y-%m-%d"))
+            & (ds.field("date") <= e_dt.strftime("%Y-%m-%d"))
+        ),
     )
     df = table.to_pandas()
     df["symbol"] = df["symbol"].astype(str).str.lower()
     pivot = df.pivot_table(index="date", columns="symbol", values="close")
     pivot.index = pd.to_datetime(pivot.index)
-    pivot = pivot.sort_index().sort_index(axis=1)
-    return pivot
+    return pivot.sort_index().sort_index(axis=1)
 
 
 def scan_all_factors(start: str, end: str) -> dict[str, list[str]]:
@@ -116,8 +118,9 @@ def scan_all_factors(start: str, end: str) -> dict[str, list[str]]:
     return {k: sorted(v) for k, v in sorted(category_cols.items()) if v}
 
 
-def load_factor_panel(category: str, factor_names: list[str],
-                       start: str, end: str) -> dict[str, pd.DataFrame]:
+def load_factor_panel(
+    category: str, factor_names: list[str], start: str, end: str
+) -> dict[str, pd.DataFrame]:
     """逐日按列投影加载因子，返回 {name: DataFrame(date x symbol)}"""
     s_dt = pd.to_datetime(start)
     e_dt = pd.to_datetime(end)
@@ -154,7 +157,7 @@ def load_factor_panel(category: str, factor_names: list[str],
             available = needed & set(schema.names)
             if not available or "symbol" not in schema.names:
                 continue
-            cols_to_read = ["symbol", "date"] + sorted(available)
+            cols_to_read = ["symbol", "date", *sorted(available)]
             df = pd.read_parquet(fp, columns=cols_to_read)
         except Exception:
             continue
@@ -166,7 +169,15 @@ def load_factor_panel(category: str, factor_names: list[str],
         for col in available:
             sub = df[["symbol", "date", col]].dropna(subset=[col])
             # Skip non-numeric columns
-            if sub[col].dtype not in ("float64", "float32", "int64", "int32", "int16", "int8", "float16"):
+            if sub[col].dtype not in (
+                "float64",
+                "float32",
+                "int64",
+                "int32",
+                "int16",
+                "int8",
+                "float16",
+            ):
                 continue
             records.setdefault(col, []).append(sub)
 
@@ -191,15 +202,17 @@ def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     run_id = f"eval_all_v2_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"全因子评测 v2 — {START} ~ {END}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     # Step 1: 扫描所有因子
     print("\n[1/4] 扫描所有因子...")
     categories = scan_all_factors(START, END)
     all_names = [n for names in categories.values() for n in names]
-    print(f"  发现 {sum(len(v) for v in categories.values())} 个因子，{len(categories)} 个分类")
+    print(
+        f"  发现 {sum(len(v) for v in categories.values())} 个因子，{len(categories)} 个分类"
+    )
     for cat, names in sorted(categories.items()):
         print(f"    {cat}: {len(names)}")
 
@@ -240,24 +253,28 @@ def main():
             continue
 
         # enhanced_metrics
-        metrics = compute_enhanced_metrics(valid_panels, close, min_dates=10, min_stocks=10)
+        metrics = compute_enhanced_metrics(
+            valid_panels, close, min_dates=10, min_stocks=10
+        )
 
         for _, row in metrics.iterrows():
             fname = row.get("factor", "")
-            all_rows.append({
-                "category": cat,
-                "factor": fname,
-                "ic_mean": row.get("ic_mean", np.nan),
-                "ic_std": row.get("ic_std", np.nan),
-                "ic_ir": row.get("ic_ir", np.nan),
-                "total_score": row.get("total_score", np.nan),
-                "grade": row.get("grade", ""),
-                "n_dates": row.get("n_dates", 0),
-                "n_stocks_mean": row.get("n_stocks_mean", 0),
-                "ic_pos_pct": row.get("ic_pos_pct", np.nan),
-            })
+            all_rows.append(
+                {
+                    "category": cat,
+                    "factor": fname,
+                    "ic_mean": row.get("ic_mean", np.nan),
+                    "ic_std": row.get("ic_std", np.nan),
+                    "ic_ir": row.get("ic_ir", np.nan),
+                    "total_score": row.get("total_score", np.nan),
+                    "grade": row.get("grade", ""),
+                    "n_dates": row.get("n_dates", 0),
+                    "n_stocks_mean": row.get("n_stocks_mean", 0),
+                    "ic_pos_pct": row.get("ic_pos_pct", np.nan),
+                }
+            )
 
-        print(f"{len(valid_panels)} evaluated, {time.time()-t_cat:.1f}s")
+        print(f"{len(valid_panels)} evaluated, {time.time() - t_cat:.1f}s")
 
     # Step 4: 汇总
     print("\n[4/4] 汇总...")
@@ -296,23 +313,28 @@ def main():
 
     # manifest
     (OUTPUT_DIR / "manifest.json").write_text(
-        json.dumps({
-            "command": "uv run python3 scripts/eval_all_factors.py",
-            "args": {"start": START, "end": END},
-            "exit_code": 0,
-            "elapsed_seconds": round(time.time() - t0, 1),
-            "timestamp": datetime.now().isoformat(),
-        }, ensure_ascii=False, indent=2, default=str)
+        json.dumps(
+            {
+                "command": "uv run python3 scripts/eval_all_factors.py",
+                "args": {"start": START, "end": END},
+                "exit_code": 0,
+                "elapsed_seconds": round(time.time() - t0, 1),
+                "timestamp": datetime.now().isoformat(),
+            },
+            ensure_ascii=False,
+            indent=2,
+            default=str,
+        )
     )
 
     total = time.time() - t0
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"完成! {total:.1f}s")
     print(f"输出: {OUTPUT_DIR}")
     print(f"评测: {len(df)}/{len(all_names)} 因子")
     for g in ("A", "B", "C", "D"):
         print(f"  {g}: {grade_counts.get(g, 0)}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
 
 def _write_report(output_dir: Path, result: dict, df: pd.DataFrame, grade_counts: dict):
@@ -332,16 +354,18 @@ def _write_report(output_dir: Path, result: dict, df: pd.DataFrame, grade_counts
         lines.append(f"- **{k}**: {cnt}")
     lines.append("")
 
-    lines.extend([
-        "## Top 20 因子 (按 IC_IR 排序)",
-        "",
-        "| 排名 | 分类 | 因子名 | IC均值 | IC_IR | 评分 | 评级 | 有效天数 |",
-        "|------|------|--------|--------|-------|------|------|----------|",
-    ])
+    lines.extend(
+        [
+            "## Top 20 因子 (按 IC_IR 排序)",
+            "",
+            "| 排名 | 分类 | 因子名 | IC均值 | IC_IR | 评分 | 评级 | 有效天数 |",
+            "|------|------|--------|--------|-------|------|------|----------|",
+        ]
+    )
     for i in range(min(20, len(df))):
         row = df.iloc[i]
         lines.append(
-            f"| {i+1} | {row['category']} | {row['factor']} | "
+            f"| {i + 1} | {row['category']} | {row['factor']} | "
             f"{row['ic_mean']:.4f} | {row['ic_ir']:.2f} | "
             f"{row['total_score']:.0f} | {row['grade']} | {row['n_dates']:.0f} |"
         )

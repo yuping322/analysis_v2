@@ -42,8 +42,9 @@ class MLInference:
         preprocessor = getattr(bundle, "preprocessor", None)
         model = getattr(bundle, "model", None)
         if schema is None or preprocessor is None or model is None:
+            msg = "bundle must contain model, preprocessor, and schema"
             raise MLFeatureSchemaError(
-                "bundle must contain model, preprocessor, and schema"
+                msg
             )
         if as_of is not None:
             end = min(str(end), as_of)

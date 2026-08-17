@@ -14,71 +14,71 @@
 # ——— 在所有年份（2017-2026）都存在的因子 ———
 # 这些是 pre-2024 就有的 35 个非 raw_* 因子
 CORE_FACTORS = [
-    "adm_exp_ratio",       # 管理费用率
-    "altman_z",            # Z-score（破产风险）
-    "aqi",                 # 应计质量
-    "cash_to_current_liability", # 现金流动负债比
-    "delta_caturn",        # 应收账款周转率变化
-    "delta_margin",        # 利润率变化
-    "delta_turn",          # 周转率变化
-    "depi",                # 折旧指数
-    "eq_offser",           # 股本发行
-    "f_score",             # Piotroski F 分数
-    "fix_ratio",           # 固定资产比率
-    "growth",              # 增长率
-    "growth_composite_score", # 综合成长分数
-    "m_score",             # Beneish M 分数
-    "market_leverage",     # 市场杠杆
-    "moneycap_assets",     # 货币资金/总资产
-    "net_asset_growth_rate", # 净资产增长率
-    "ocfp",                # 经营现金流/价格
-    "price_no_fq",         # 不复权价格
-    "roa1",                # ROA1
-    "roa2",                # ROA2
-    "safexp_operrev",      # 安全支出/营业收入
-    "sue",                 # 标准化意外收益
-    "tata",                # 总应计/总资产
-    "yoy_bps",             # 每股净资产同比
-    "yoy_eps",             # 每股收益同比
-    "yoy_np_q",            # 净利润同比（季度）
-    "yoy_ocfps",           # 每股经营现金流同比
-    "yoy_ocfps_q",         # 每股经营现金流同比（季度）
-    "yoy_op_q",            # 营业利润同比（季度）
-    "yoy_or_q",            # 营业收入同比（季度）
-    "yoy_orps",            # 每股营业收入同比
-    "yoy_orps_q",          # 每股营业收入同比（季度）
-    "yoy_roe",             # ROE 同比
-    "yoy_tot_equity",      # 总权益同比
+    "adm_exp_ratio",  # 管理费用率
+    "altman_z",  # Z-score（破产风险）
+    "aqi",  # 应计质量
+    "cash_to_current_liability",  # 现金流动负债比
+    "delta_caturn",  # 应收账款周转率变化
+    "delta_margin",  # 利润率变化
+    "delta_turn",  # 周转率变化
+    "depi",  # 折旧指数
+    "eq_offser",  # 股本发行
+    "f_score",  # Piotroski F 分数
+    "fix_ratio",  # 固定资产比率
+    "growth",  # 增长率
+    "growth_composite_score",  # 综合成长分数
+    "m_score",  # Beneish M 分数
+    "market_leverage",  # 市场杠杆
+    "moneycap_assets",  # 货币资金/总资产
+    "net_asset_growth_rate",  # 净资产增长率
+    "ocfp",  # 经营现金流/价格
+    "price_no_fq",  # 不复权价格
+    "roa1",  # ROA1
+    "roa2",  # ROA2
+    "safexp_operrev",  # 安全支出/营业收入
+    "sue",  # 标准化意外收益
+    "tata",  # 总应计/总资产
+    "yoy_bps",  # 每股净资产同比
+    "yoy_eps",  # 每股收益同比
+    "yoy_np_q",  # 净利润同比（季度）
+    "yoy_ocfps",  # 每股经营现金流同比
+    "yoy_ocfps_q",  # 每股经营现金流同比（季度）
+    "yoy_op_q",  # 营业利润同比（季度）
+    "yoy_or_q",  # 营业收入同比（季度）
+    "yoy_orps",  # 每股营业收入同比
+    "yoy_orps_q",  # 每股营业收入同比（季度）
+    "yoy_roe",  # ROE 同比
+    "yoy_tot_equity",  # 总权益同比
 ]
 
 # ——— 2024+ 才有的增强因子 ———
 ENHANCED_FACTORS_2024 = [
-    "bbic",                # 布林带 IC
-    "boll_down",           # 布林带下轨
-    "boll_up",             # 布林带上轨
-    "boll_width",          # 布林带宽度
-    "atr_14",              # ATR 14
-    "atr_6",               # ATR 6
-    "amount_ratio",        # 成交额比率
-    "corr_c10_amt20",      # 成交额相关系数
-    "corr_c10_turn20",     # 换手率相关系数
-    "val_pb_amt_corr",     # PB-成交额相关系数
-    "xa_qvix500_mom10_amt_corr", # 动量-成交额相关
-    "llr_low_corr_amt",    # 最低价-成交额相关
-    "liquidity_amihud",    # Amihud 非流动性
+    "bbic",  # 布林带 IC
+    "boll_down",  # 布林带下轨
+    "boll_up",  # 布林带上轨
+    "boll_width",  # 布林带宽度
+    "atr_14",  # ATR 14
+    "atr_6",  # ATR 6
+    "amount_ratio",  # 成交额比率
+    "corr_c10_amt20",  # 成交额相关系数
+    "corr_c10_turn20",  # 换手率相关系数
+    "val_pb_amt_corr",  # PB-成交额相关系数
+    "xa_qvix500_mom10_amt_corr",  # 动量-成交额相关
+    "llr_low_corr_amt",  # 最低价-成交额相关
+    "liquidity_amihud",  # Amihud 非流动性
     "defense_accrual_proxy",
     "defense_price_stability",
     "defense_profitability",
     "defense_quality_raw",
     "dim_quality",
-    "flow_net_mom_20",     # 资金流向动量
-    "log_return_1",        # 对数收益
-    "price_1m",            # 1个月价格
-    "rank_1m",             # 1个月排名
-    "reversal_2y",         # 2年反转
-    "v34a_simple",         # 波动率因子
-    "close_max_div_min_1m", # 月度振幅
-    "val_pb_corr_only",    # PB 相关系数
+    "flow_net_mom_20",  # 资金流向动量
+    "log_return_1",  # 对数收益
+    "price_1m",  # 1个月价格
+    "rank_1m",  # 1个月排名
+    "reversal_2y",  # 2年反转
+    "v34a_simple",  # 波动率因子
+    "close_max_div_min_1m",  # 月度振幅
+    "val_pb_corr_only",  # PB 相关系数
 ]
 
 # ——— 维度 → 因子映射 ——

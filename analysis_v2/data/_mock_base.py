@@ -747,12 +747,14 @@ class MockSourceBase:
     def get_theme_basket(self, theme_name: str) -> pd.DataFrame:
         """获取主题成分股。子类可选覆盖。"""
         import warnings
+
         warnings.warn(f"{type(self).__name__} does not implement get_theme_basket")
         return pd.DataFrame()
 
     def get_theme_list(self) -> pd.DataFrame:
         """获取主题列表。子类可选覆盖。"""
         import warnings
+
         warnings.warn(f"{type(self).__name__} does not implement get_theme_list")
         return pd.DataFrame()
 
@@ -760,5 +762,6 @@ class MockSourceBase:
     def resolve_symbol_themes(self, symbol: str) -> list[str]:
         """解析股票所属主题。子类可选覆盖。"""
         import warnings
+
         warnings.warn(f"{type(self).__name__} does not implement resolve_symbol_themes")
         return []

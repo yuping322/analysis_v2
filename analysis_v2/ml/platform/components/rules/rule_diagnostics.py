@@ -1,4 +1,5 @@
 """Rule diagnostics — vendored from v3/rules/rule_diagnostics.py."""
+
 from __future__ import annotations
 
 import logging
@@ -78,7 +79,8 @@ def _suggest_adjustment(
     if block_rate <= budget:
         return f"Rules within budget ({block_rate:.1%} <= {budget:.1%}), no adjustment needed."
     harmful_rules = [
-        r for r, info in reason_breakdown.items()
+        r
+        for r, info in reason_breakdown.items()
         if info.get("is_harmful", False) and r not in ("suspended", "st", "risk_flag")
     ]
     if harmful_rules:
@@ -115,7 +117,7 @@ def compute_rule_ic_impact(
     ic_ml_only_list: list[float] = []
     ic_ml_rule_list: list[float] = []
 
-    for date, group in merged.groupby("trade_date"):
+    for _date, group in merged.groupby("trade_date"):
         valid_all = group[["ml_score", "future_return_1d"]].dropna()
         valid_rule = group.loc[
             group["pass_flag"] == 1, ["ml_score", "future_return_1d"]
@@ -124,14 +126,18 @@ def compute_rule_ic_impact(
         if len(valid_all) >= 5:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                corr, _ = spearmanr(valid_all["ml_score"], valid_all["future_return_1d"])
+                corr, _ = spearmanr(
+                    valid_all["ml_score"], valid_all["future_return_1d"]
+                )
             if not np.isnan(corr):
                 ic_ml_only_list.append(float(corr))
 
         if len(valid_rule) >= 5:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                corr, _ = spearmanr(valid_rule["ml_score"], valid_rule["future_return_1d"])
+                corr, _ = spearmanr(
+                    valid_rule["ml_score"], valid_rule["future_return_1d"]
+                )
             if not np.isnan(corr):
                 ic_ml_rule_list.append(float(corr))
 

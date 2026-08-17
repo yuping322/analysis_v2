@@ -349,20 +349,20 @@ def demo_regime():
         "上升趋势": {
             # 稳定上涨，日均涨幅 0.5%，日内波动 1%
             "close": np.linspace(100, 115, 30) + np.random.normal(0, 0.3, 30),
-            "high_offset": 0.005,   # +0.5% above close
-            "low_offset": 0.005,    # -0.5% below close
+            "high_offset": 0.005,  # +0.5% above close
+            "low_offset": 0.005,  # -0.5% below close
         },
         "窄幅震荡": {
             # 几乎没有趋势，波动极小 0.5%
             "close": 100 + np.random.normal(0, 0.5, 30),
-            "high_offset": 0.002,   # +0.2% above close
-            "low_offset": 0.002,    # -0.2% below close
+            "high_offset": 0.002,  # +0.2% above close
+            "low_offset": 0.002,  # -0.2% below close
         },
         "剧烈波动": {
             # 大涨大跌，日内波动 3%
             "close": 100 + np.random.normal(0, 3.0, 30),
-            "high_offset": 0.015,   # +1.5% above close
-            "low_offset": 0.015,    # -1.5% below close
+            "high_offset": 0.015,  # +1.5% above close
+            "low_offset": 0.015,  # -1.5% below close
         },
     }
 
@@ -374,7 +374,7 @@ def demo_regime():
         lows = closes * (1 - low_offset)
         bars = [
             {"close": float(c), "high": float(h), "low": float(l)}
-            for c, h, l in zip(closes, highs, lows)
+            for c, h, l in zip(closes, highs, lows, strict=False)
         ]
         rr = detector.detect(bars)
         active = RegimeDetector.get_active_signals(rr.regime)

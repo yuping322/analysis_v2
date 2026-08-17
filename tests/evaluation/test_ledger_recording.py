@@ -49,7 +49,11 @@ class TestEvaluateRecordFlag:
         factor, close = synthetic_panels
         ledger_path = str(tmp_path / "ledger.jsonl")
         evaluator = UnifiedEvaluator(
-            config=UnifiedConfig(enabled_gates=["quality_gate"], do_backtest=False, ledger_path=ledger_path)
+            config=UnifiedConfig(
+                enabled_gates=["quality_gate"],
+                do_backtest=False,
+                ledger_path=ledger_path,
+            )
         )
         spec = FactorSpec(name="t1", panel=factor)
         cert = evaluator.evaluate(spec, close_data=close, record=False)
@@ -57,7 +61,9 @@ class TestEvaluateRecordFlag:
         assert cert.ledger_hash is None
         assert Ledger(path=ledger_path).count() == 0
 
-    def test_record_true_writes_ledger_regardless_of_verdict(self, tmp_path, synthetic_panels):
+    def test_record_true_writes_ledger_regardless_of_verdict(
+        self, tmp_path, synthetic_panels
+    ):
         from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
         from analysis_v2.evaluation.statistics.audit.ledger import Ledger
@@ -65,7 +71,11 @@ class TestEvaluateRecordFlag:
         factor, close = synthetic_panels
         ledger_path = str(tmp_path / "ledger.jsonl")
         evaluator = UnifiedEvaluator(
-            config=UnifiedConfig(enabled_gates=["quality_gate"], do_backtest=False, ledger_path=ledger_path)
+            config=UnifiedConfig(
+                enabled_gates=["quality_gate"],
+                do_backtest=False,
+                ledger_path=ledger_path,
+            )
         )
         spec = FactorSpec(name="t2", panel=factor)
         cert = evaluator.evaluate(spec, close_data=close, record=True)
@@ -78,7 +88,9 @@ class TestEvaluateRecordFlag:
         assert entries[0]["factor"] == "t2"
         assert entries[0]["cert"] == cert.status
 
-    def test_evaluate_batch_record_true_writes_one_entry_per_factor(self, tmp_path, synthetic_panels):
+    def test_evaluate_batch_record_true_writes_one_entry_per_factor(
+        self, tmp_path, synthetic_panels
+    ):
         from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
         from analysis_v2.evaluation.statistics.audit.ledger import Ledger
@@ -86,7 +98,11 @@ class TestEvaluateRecordFlag:
         factor, close = synthetic_panels
         ledger_path = str(tmp_path / "ledger.jsonl")
         evaluator = UnifiedEvaluator(
-            config=UnifiedConfig(enabled_gates=["quality_gate"], do_backtest=False, ledger_path=ledger_path)
+            config=UnifiedConfig(
+                enabled_gates=["quality_gate"],
+                do_backtest=False,
+                ledger_path=ledger_path,
+            )
         )
         specs = [
             FactorSpec(name="batch_a", panel=factor.iloc[:, :10]),
@@ -98,7 +114,9 @@ class TestEvaluateRecordFlag:
 
         ledger = Ledger(path=ledger_path)
         assert ledger.count() == 2
-        assert ledger.verify_chain(), "sequential evaluate writes must not corrupt the hash chain"
+        assert ledger.verify_chain(), (
+            "sequential evaluate writes must not corrupt the hash chain"
+        )
 
     def test_dsr_gate_n_reflects_ledger_count(self, tmp_path, synthetic_panels):
         from analysis_v2.evaluation.statistics.audit.ledger import Ledger
@@ -127,13 +145,17 @@ class TestCliRecordContract:
 
     @staticmethod
     def _calls(func_name: str) -> list[ast.Call]:
-        tree = ast.parse(CLI_EVAL_FILE.read_text(encoding="utf-8"), filename=str(CLI_EVAL_FILE))
+        tree = ast.parse(
+            CLI_EVAL_FILE.read_text(encoding="utf-8"), filename=str(CLI_EVAL_FILE)
+        )
         func = next(
-            n for n in ast.walk(tree)
+            n
+            for n in ast.walk(tree)
             if isinstance(n, ast.FunctionDef) and n.name == func_name
         )
         return [
-            n for n in ast.walk(func)
+            n
+            for n in ast.walk(func)
             if isinstance(n, ast.Call)
             and isinstance(n.func, ast.Attribute)
             and n.func.attr in ("evaluate", "evaluate_batch")

@@ -98,9 +98,7 @@ class VolumeRatio20Factor(FactorBase):
         "对单日放量的敏感度相对较低，适合中期量价分析"
     )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(

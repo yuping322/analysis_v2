@@ -168,7 +168,9 @@ class SparseSignalGenerator:  # implements SignalGenerator protocol
             timed_exit_date = date_index[timed_exit_idx]
 
             # Find next Friday from entry_date (calendar-aligned, not row count)
-            friday_candidates = [d for d in date_index if d > entry_date and d.weekday() == 4]
+            friday_candidates = [
+                d for d in date_index if d > entry_date and d.weekday() == 4
+            ]
             next_friday = friday_candidates[0] if friday_candidates else None
 
             if self.exit_on_new_signal:
@@ -248,7 +250,7 @@ def run_sparse_backtest(
         exit_on_new_signal=exit_on_new_signal,
     )
 
-    result = single_factor_backtest(
+    return single_factor_backtest(
         ohlcv=ohlcv,
         factor=factor,
         factor_name=factor_name,
@@ -264,7 +266,6 @@ def run_sparse_backtest(
         **kwargs,
     )
 
-    return result
 
 
 def csv_signal_backtest(
@@ -278,11 +279,13 @@ def csv_signal_backtest(
     **kwargs,
 ) -> BacktestResult:
     if not VECTORBT_AVAILABLE:
-        raise ImportError("vectorbt not installed")
+        msg = "vectorbt not installed"
+        raise ImportError(msg)
 
     signals, _ = read_strategy_csvs(csv_dir, pattern, code_converter)
     if not signals:
-        raise ValueError("No signal CSV files found")
+        msg = "No signal CSV files found"
+        raise ValueError(msg)
 
     close = ohlcv["close"].unstack()
     dates = close.index
@@ -684,7 +687,7 @@ def daily_hold_backtest(
                 prices = pd.Series(dtype=float)
 
             valid = prices.notna() & (prices > 0)
-            valid_stocks = [s for s, v in zip(all_avail, valid) if v]
+            valid_stocks = [s for s, v in zip(all_avail, valid, strict=False) if v]
 
             # Price limit check: filter out limit-up stocks from entries
             if execution_config and execution_config.price_limit_check and valid_stocks:

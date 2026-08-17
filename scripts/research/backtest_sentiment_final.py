@@ -11,6 +11,7 @@ S2+S1 隔日打板策略 — 最终可信回测.
 
 输出: data_cache/temp/research/s2_final_<ts>/
 """
+
 from __future__ import annotations
 
 import json
@@ -35,11 +36,14 @@ sys.path.insert(0, str(PROJ))
 DAILY_DIR = PROJ / "data_cache/market_data/daily/stock_daily"
 LUP_PATH = PROJ / "data_cache/market_data/limit_up_pool_tushare/limit_up_all.parquet"
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S"
+)
 log = logging.getLogger("bt_final")
 
 
 # ── 数据加载 ────────────────────────────────────────────────────────────────
+
 
 def parse_ft(ft: float | None) -> int | None:
     if pd.isna(ft):
@@ -103,7 +107,8 @@ def load_data() -> pd.DataFrame:
 
     merged = lup.merge(
         sd[["code", "d", "open_next", "close", "ret_open_sell"]],
-        on=["code", "d"], how="inner",
+        on=["code", "d"],
+        how="inner",
     )
     merged = merged[merged["ret_open_sell"].between(-0.21, 0.21)]
     merged = merged.dropna(subset=["ft"])
@@ -112,6 +117,7 @@ def load_data() -> pd.DataFrame:
 
 
 # ── S1 择时 ─────────────────────────────────────────────────────────────────
+
 
 def compute_s1(merged: pd.DataFrame) -> pd.Series:
     """S1 溢价率择时 (三分位)."""
@@ -128,6 +134,7 @@ def compute_s1(merged: pd.DataFrame) -> pd.Series:
 
 
 # ── 回测 ────────────────────────────────────────────────────────────────────
+
 
 @dataclass
 class Result:
@@ -213,7 +220,7 @@ def run_backtest(
         # 组合收益
         avg_ret = top["ret_open_sell"].mean() - COST_TOTAL
         portfolio_ret = invest_ratio * avg_ret
-        capital *= (1 + portfolio_ret)
+        capital *= 1 + portfolio_ret
 
         daily_rets.append(portfolio_ret)
         daily_holdings.append(k)
@@ -268,18 +275,18 @@ def analyze(result: Result, label: str) -> str:
     """生成诊断."""
     rets = np.array(result.daily_rets)
     lines = [f"## {label}\n"]
-    lines.append(f"总收益: {result.total_return*100:.1f}%")
-    lines.append(f"年化: {result.annual_return*100:.1f}%")
+    lines.append(f"总收益: {result.total_return * 100:.1f}%")
+    lines.append(f"年化: {result.annual_return * 100:.1f}%")
     lines.append(f"Sharpe: {result.sharpe:.2f}")
-    lines.append(f"MDD: {result.max_drawdown*100:.1f}%")
-    lines.append(f"日胜率: {result.win_rate*100:.0f}%")
+    lines.append(f"MDD: {result.max_drawdown * 100:.1f}%")
+    lines.append(f"日胜率: {result.win_rate * 100:.0f}%")
     lines.append(f"日均持仓: {result.avg_holdings:.1f}")
-    lines.append(f"日均单只净收益: {result.avg_stock_ret*100:.2f}%")
+    lines.append(f"日均单只净收益: {result.avg_stock_ret * 100:.2f}%")
 
     # 收益分布
     sorted_rets = np.sort(rets)
-    top5 = sorted_rets[int(len(sorted_rets)*0.95):].sum()
-    lines.append(f"前5%日贡献: {top5/rets.sum()*100:.1f}%")
+    top5 = sorted_rets[int(len(sorted_rets) * 0.95) :].sum()
+    lines.append(f"前5%日贡献: {top5 / rets.sum() * 100:.1f}%")
 
     neg_streak = 0
     max_neg = 0
@@ -290,19 +297,26 @@ def analyze(result: Result, label: str) -> str:
         else:
             neg_streak = 0
     lines.append(f"最长连跌: {max_neg}天")
-    lines.append(f"最大单日涨: {rets.max()*100:.2f}%")
-    lines.append(f"最大单日跌: {rets.min()*100:.2f}%")
+    lines.append(f"最大单日涨: {rets.max() * 100:.2f}%")
+    lines.append(f"最大单日跌: {rets.min() * 100:.2f}%")
 
     # 月胜率
-    idx = pd.date_range("2024-01-01", periods=len(rets), freq="B")[:len(rets)]
+    idx = pd.date_range("2024-01-01", periods=len(rets), freq="B")[: len(rets)]
     monthly = pd.Series(rets, index=idx).groupby(pd.Grouper(freq="ME")).sum()
-    lines.append(f"月份: {len(monthly)}, 正: {(monthly>0).sum()}, 负: {(monthly<0).sum()}")
-    lines.append(f"月Sharpe: {monthly.mean()/monthly.std()*np.sqrt(12):.2f}" if monthly.std() > 0 else "")
-    lines.append(f"100万 → {result.final_capital/1e4:.0f}万")
+    lines.append(
+        f"月份: {len(monthly)}, 正: {(monthly > 0).sum()}, 负: {(monthly < 0).sum()}"
+    )
+    lines.append(
+        f"月Sharpe: {monthly.mean() / monthly.std() * np.sqrt(12):.2f}"
+        if monthly.std() > 0
+        else ""
+    )
+    lines.append(f"100万 → {result.final_capital / 1e4:.0f}万")
     return "\n".join(lines)
 
 
 # ── 主程序 ──────────────────────────────────────────────────────────────────
+
 
 def main() -> None:
     t0 = time.time()
@@ -311,44 +325,70 @@ def main() -> None:
     log.warning(f"数据: {len(merged):,} 行, {merged['d'].nunique()} 天")
 
     s1 = compute_s1(merged)
-    log.warning(f"S1: bullish={(s1=='bullish').sum()}天, bearish={(s1=='bearish').sum()}天, neutral={(s1=='neutral').sum()}天")
+    log.warning(
+        f"S1: bullish={(s1 == 'bullish').sum()}天, bearish={(s1 == 'bearish').sum()}天, neutral={(s1 == 'neutral').sum()}天"
+    )
 
     # ── 两组对比 ──
     configs = []
 
     # A线: 原始S2 (无约束)
     for s1f in ["none", "bullish", "bullish_neutral"]:
-        configs.append(dict(
-            label=f"A_原始S2_{s1f}",
-            use_buyable=False, ft_min=0, sort_by="sq", top_k=5,
-            invest_ratio=0.10, s1_filter=s1f,
-        ))
+        configs.append(
+            {
+                "label": f"A_原始S2_{s1f}",
+                "use_buyable": False,
+                "ft_min": 0,
+                "sort_by": "sq",
+                "top_k": 5,
+                "invest_ratio": 0.10,
+                "s1_filter": s1f,
+            }
+        )
 
     # B线: 真实可买 (ft>=1330, fd_amount top3)
     for s1f in ["none", "bullish", "bullish_neutral"]:
-        configs.append(dict(
-            label=f"B_真实_{s1f}",
-            use_buyable=True, ft_min=1330, sort_by="fd_amount", top_k=3,
-            invest_ratio=0.30, s1_filter=s1f,
-        ))
+        configs.append(
+            {
+                "label": f"B_真实_{s1f}",
+                "use_buyable": True,
+                "ft_min": 1330,
+                "sort_by": "fd_amount",
+                "top_k": 3,
+                "invest_ratio": 0.30,
+                "s1_filter": s1f,
+            }
+        )
 
     # B线变体: 不同的k/ir
     for s1f in ["none"]:
         for k, ir in [(1, 0.15), (5, 0.40), (8, 0.50), (3, 1.0)]:
-            configs.append(dict(
-                label=f"B_ft1330_t{k}_ir{ir:.0f}",
-                use_buyable=True, ft_min=1330, sort_by="fd_amount",
-                top_k=k, invest_ratio=ir, s1_filter=s1f,
-            ))
+            configs.append(
+                {
+                    "label": f"B_ft1330_t{k}_ir{ir:.0f}",
+                    "use_buyable": True,
+                    "ft_min": 1330,
+                    "sort_by": "fd_amount",
+                    "top_k": k,
+                    "invest_ratio": ir,
+                    "s1_filter": s1f,
+                }
+            )
 
     # C线变体: ft>=1400
     for s1f in ["none"]:
         for k, ir in [(1, 0.15), (3, 0.30), (5, 0.40)]:
-            configs.append(dict(
-                label=f"C_ft1400_t{k}_ir{ir:.0f}",
-                use_buyable=True, ft_min=1400, sort_by="fd_amount",
-                top_k=k, invest_ratio=ir, s1_filter=s1f,
-            ))
+            configs.append(
+                {
+                    "label": f"C_ft1400_t{k}_ir{ir:.0f}",
+                    "use_buyable": True,
+                    "ft_min": 1400,
+                    "sort_by": "fd_amount",
+                    "top_k": k,
+                    "invest_ratio": ir,
+                    "s1_filter": s1f,
+                }
+            )
 
     results = []
     for cfg in configs:
@@ -364,16 +404,20 @@ def main() -> None:
     print("\n" + "=" * 140)
     print("  S2+S1 最终可信回测 (按 Sharpe 排序)")
     print("=" * 140)
-    print(f"  {'Label':<35} {'年化%':>7} {'Sharpe':>7} {'MDD%':>6} {'Win%':>5} "
-          f"{'日均仓%':>8} {'单只%':>7} {'总收益%':>10}")
+    print(
+        f"  {'Label':<35} {'年化%':>7} {'Sharpe':>7} {'MDD%':>6} {'Win%':>5} "
+        f"{'日均仓%':>8} {'单只%':>7} {'总收益%':>10}"
+    )
     print("  " + "-" * 110)
     for r in results:
         ir = r.config["invest_ratio"]
         used = ir
-        print(f"  {r.label:<35} {r.annual_return*100:>6.1f}% {r.sharpe:>7.2f} "
-              f"{r.max_drawdown*100:>5.1f}% {r.win_rate*100:>4.0f}% "
-              f"{ir*100:>7.0f}% {r.avg_stock_ret*100:>6.2f}% "
-              f"{r.total_return*100:>9.1f}%")
+        print(
+            f"  {r.label:<35} {r.annual_return * 100:>6.1f}% {r.sharpe:>7.2f} "
+            f"{r.max_drawdown * 100:>5.1f}% {r.win_rate * 100:>4.0f}% "
+            f"{ir * 100:>7.0f}% {r.avg_stock_ret * 100:>6.2f}% "
+            f"{r.total_return * 100:>9.1f}%"
+        )
     print()
 
     # 详细分析 Top 3
@@ -386,7 +430,7 @@ def main() -> None:
 
     # 保存
     ts = time.strftime("%Y%m%d_%H%M%S")
-    short_id = f"{int(time.time())%1000000:06x}"[-6:]
+    short_id = f"{int(time.time()) % 1000000:06x}"[-6:]
     out_dir = PROJ / "data_cache/temp/research" / f"s2_final_{ts}_{short_id}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -439,9 +483,9 @@ def main() -> None:
         f"- 往返成本: {COST_TOTAL:.2%}",
         "",
         "## S1 择时信号",
-        f"- bullish: {(s1=='bullish').sum()} 天",
-        f"- neutral: {(s1=='neutral').sum()} 天",
-        f"- bearish: {(s1=='bearish').sum()} 天",
+        f"- bullish: {(s1 == 'bullish').sum()} 天",
+        f"- neutral: {(s1 == 'neutral').sum()} 天",
+        f"- bearish: {(s1 == 'bearish').sum()} 天",
         "",
         "## 全部策略对比 (按 Sharpe 排序)",
         "",
@@ -451,22 +495,24 @@ def main() -> None:
     for r in results:
         ir = r.config["invest_ratio"]
         lines.append(
-            f"| {r.label} | {r.annual_return*100:.1f}% | {r.sharpe:.2f} | "
-            f"{r.max_drawdown*100:.1f}% | {r.win_rate*100:.0f}% | "
-            f"{ir*100:.0f}% | {r.avg_stock_ret*100:.2f}% | "
-            f"{r.total_return*100:.1f}% |"
+            f"| {r.label} | {r.annual_return * 100:.1f}% | {r.sharpe:.2f} | "
+            f"{r.max_drawdown * 100:.1f}% | {r.win_rate * 100:.0f}% | "
+            f"{ir * 100:.0f}% | {r.avg_stock_ret * 100:.2f}% | "
+            f"{r.total_return * 100:.1f}% |"
         )
 
-    lines.extend([
-        "",
-        "## Top 3 详细分析",
-        "",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Top 3 详细分析",
+            "",
+        ]
+    )
     for r in results[:3]:
         lines.append(analyze(r, r.label))
         lines.append("")
 
-    lines.append(f"共 {len(results)} 个配置, 耗时 {time.time()-t0:.1f}s")
+    lines.append(f"共 {len(results)} 个配置, 耗时 {time.time() - t0:.1f}s")
     (out_dir / "report.md").write_text("\n".join(lines))
 
     manifest = {

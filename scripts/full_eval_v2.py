@@ -1,4 +1,5 @@
 """Full IC scan v2: Load all 1764 factors via FactorCache, run fast_ic_eval in batches, save Top-N for Gate evaluation."""
+
 import gc
 import glob
 import logging
@@ -56,7 +57,9 @@ for i, name in enumerate(avail):
         missing.append(f"{name}: {type(e).__name__}")
 
     if (i + 1) % 50 == 0:
-        logger.info(f"  [{i+1}/{len(avail)}] loaded={loaded}, panels={len(all_panels)}, {time.time()-t0:.0f}s")
+        logger.info(
+            f"  [{i + 1}/{len(avail)}] loaded={loaded}, panels={len(all_panels)}, {time.time() - t0:.0f}s"
+        )
 
     # Run IC every CHUNK panels
     if len(all_panels) >= CHUNK:
@@ -92,7 +95,11 @@ top50 = all_results.head(50)
 top50.to_csv(f"{OUT_DIR}/top50.csv", index=False)
 
 print("\n=== Top 20 factors by score ===")
-print(top50.head(20)[["factor","n_dates","n_stocks","ic_mean","ic_ir","score"]].to_string())
+print(
+    top50.head(20)[
+        ["factor", "n_dates", "n_stocks", "ic_mean", "ic_ir", "score"]
+    ].to_string()
+)
 
 print("\n=== Summary ===")
 print(f"Total factors available: {len(avail)}")
@@ -100,4 +107,4 @@ print(f"Factors successfully loaded: {loaded}")
 print(f"Factors with valid IC: {len(all_results)}")
 print(f"Factors with score > 50: {(all_results.score > 50).sum()}")
 print(f"Factors with |IC_IR| > 0.5: {(all_results.ic_ir.abs() > 0.5).sum()}")
-print(f"\n=== Total: {time.time()-t0:.0f}s ===")
+print(f"\n=== Total: {time.time() - t0:.0f}s ===")

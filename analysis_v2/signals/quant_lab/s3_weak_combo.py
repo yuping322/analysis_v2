@@ -23,6 +23,7 @@ def _get_factors():
         volume_amplitude,
     )
     from analysis_v2.indicators.quant_lab_factors import turnover as turn_func
+
     return {
         "amihud_illiquidity": amihud_illiquidity,
         "baker_wurgler_proxy": baker_wurgler_proxy,
@@ -63,12 +64,14 @@ def _pool(close, high, low, amount, turnover, open_):
         "mom_60": pf(f["momentum"](close, 60)),
     }
 
+
 def _ew(pool):
     names = list(pool.keys())
     ix = sorted(set.intersection(*[set(pool[n].index) for n in names]))
     cs = sorted(set.intersection(*[set(pool[n].columns) for n in names]))
     arr = np.stack([pool[n].loc[ix, cs].values for n in names])
     return pd.DataFrame(np.nanmean(arr, axis=0), index=ix, columns=cs)
+
 
 class S3WeakComboSignal(SignalBase):
     name = "ql_s3_weak_combo"
@@ -79,9 +82,24 @@ class S3WeakComboSignal(SignalBase):
         super().__init__(data_source)
 
     def detect(self, symbol, end_date=None):
-        return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        return pd.DataFrame(
+            columns=["date", "type", "direction", "strength", "metadata"]
+        )
 
-    def compute_panel(self, close, open=None, high=None, low=None, volume=None, amount=None, turnover=None, start=None, end=None, index_close=None, **kwargs):
+    def compute_panel(
+        self,
+        close,
+        open=None,
+        high=None,
+        low=None,
+        volume=None,
+        amount=None,
+        turnover=None,
+        start=None,
+        end=None,
+        index_close=None,
+        **kwargs,
+    ):
         pool = _pool(close, high, low, amount, turnover, open)
         score = _ew(pool)
         if start:

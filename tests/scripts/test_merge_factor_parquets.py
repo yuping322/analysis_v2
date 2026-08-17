@@ -1,4 +1,5 @@
 """测试 merge_factor_parquets.py — parquet 文件合并逻辑."""
+
 from __future__ import annotations
 
 import os
@@ -47,6 +48,7 @@ class TestLoadFactorPanel:
         date_subdir = year_dir / "2024-12-01"
         date_subdir.mkdir(exist_ok=True)
         import shutil
+
         dest = date_subdir / "test.parquet"
         shutil.copy(str(temp_parquet_file), str(dest))
 
@@ -61,17 +63,21 @@ class TestLoadFactorPanel:
         date_dir = temp_output_dir / "2024" / "2024-12-01"
         date_dir.mkdir(parents=True)
 
-        df1 = pd.DataFrame({
-            "instrument": ["000001.sz", "000002.sz"],
-            "trade_date": ["2024-12-01", "2024-12-01"],
-            "factor_a": [0.1, 0.2],
-            "factor_b": [0.3, 0.4],
-        })
-        df2 = pd.DataFrame({
-            "instrument": ["000001.sz", "000002.sz"],
-            "trade_date": ["2024-12-01", "2024-12-01"],
-            "factor_c": [0.5, 0.6],
-        })
+        df1 = pd.DataFrame(
+            {
+                "instrument": ["000001.sz", "000002.sz"],
+                "trade_date": ["2024-12-01", "2024-12-01"],
+                "factor_a": [0.1, 0.2],
+                "factor_b": [0.3, 0.4],
+            }
+        )
+        df2 = pd.DataFrame(
+            {
+                "instrument": ["000001.sz", "000002.sz"],
+                "trade_date": ["2024-12-01", "2024-12-01"],
+                "factor_c": [0.5, 0.6],
+            }
+        )
         df1.to_parquet(date_dir / "group_a.parquet", index=False)
         df2.to_parquet(date_dir / "group_b.parquet", index=False)
 
@@ -95,16 +101,20 @@ class TestLoadFactorPanel:
         date_dir = temp_output_dir / "2024" / "2024-12-01"
         date_dir.mkdir(parents=True)
 
-        df1 = pd.DataFrame({
-            "instrument": ["000001.sz", "000002.sz"],
-            "trade_date": ["2024-12-01", "2024-12-01"],
-            "factor_a": [0.1, 0.2],
-        })
-        df2 = pd.DataFrame({
-            "instrument": pd.array(["000001.sz", "000002.sz"], dtype="string"),
-            "trade_date": ["2024-12-01", "2024-12-01"],
-            "factor_b": [0.3, 0.4],
-        })
+        df1 = pd.DataFrame(
+            {
+                "instrument": ["000001.sz", "000002.sz"],
+                "trade_date": ["2024-12-01", "2024-12-01"],
+                "factor_a": [0.1, 0.2],
+            }
+        )
+        df2 = pd.DataFrame(
+            {
+                "instrument": pd.array(["000001.sz", "000002.sz"], dtype="string"),
+                "trade_date": ["2024-12-01", "2024-12-01"],
+                "factor_b": [0.3, 0.4],
+            }
+        )
         df1.to_parquet(date_dir / "a.parquet", index=False)
         df2.to_parquet(date_dir / "b.parquet", index=False)
 
@@ -118,11 +128,13 @@ class TestWriteConsolidated:
     """write_consolidated(df, output_dir, year, date_str) -> str"""
 
     def test_writes_parquet(self, temp_output_dir):
-        df = pd.DataFrame({
-            "symbol": ["000001.sz", "000002.sz"],
-            "date": ["2024-12-01", "2024-12-01"],
-            "factor_a": [0.1, 0.2],
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["000001.sz", "000002.sz"],
+                "date": ["2024-12-01", "2024-12-01"],
+                "factor_a": [0.1, 0.2],
+            }
+        )
         out_path = write_consolidated(df, str(temp_output_dir), "2024", "2024-12-01")
         assert os.path.exists(out_path)
         assert out_path.endswith(".parquet")

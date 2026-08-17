@@ -2,6 +2,7 @@
 
 直接调 pipeline.run()，分 2 段 6 个月并发跑（避免同时加载市场数据冲突）。
 """
+
 from __future__ import annotations
 
 import gc
@@ -58,8 +59,11 @@ def _run_segment(args):
     ).days
 
     from analysis_v2.core.config import ALL_SYMBOLS_FILE
+
     with open(ALL_SYMBOLS_FILE) as f:
-        symbols = [line.strip() for line in f if line.strip() and not line.startswith("#")]
+        symbols = [
+            line.strip() for line in f if line.strip() and not line.startswith("#")
+        ]
 
     session_ds = SessionDataSource(
         base_ds,

@@ -14,6 +14,7 @@ Walk-forward: 每年窗口 (2018 .. 2025), 每年内固定权重, 20d 调仓 Top
 
 输出: data_cache/temp/research/task01_walkforward_top4/report.md + result.json
 """
+
 from __future__ import annotations
 
 import json
@@ -71,7 +72,9 @@ def _common_intersect(*dfs: pd.DataFrame) -> tuple[pd.Index, pd.Index]:
     return idx, cols
 
 
-def _load_factor(cache: FactorCache, name: str, start: str, end: str, fallback: str | None = None) -> pd.DataFrame:
+def _load_factor(
+    cache: FactorCache, name: str, start: str, end: str, fallback: str | None = None
+) -> pd.DataFrame:
     p = cache.get(name, start, end, ffill_days=5, ohlcv_fallback=False)
     if (p is None or p.empty or p.notna().sum().sum() == 0) and fallback:
         p2 = cache.get(fallback, start, end, ffill_days=5, ohlcv_fallback=False)
@@ -104,8 +107,12 @@ def load_factors_for_year(cache: FactorCache, year: int) -> dict[str, pd.DataFra
     return result
 
 
-def build_composite(strategy: str, factors: dict[str, pd.DataFrame], year: int,
-                    prev_ls_std: pd.Series | None = None) -> pd.DataFrame:
+def build_composite(
+    strategy: str,
+    factors: dict[str, pd.DataFrame],
+    year: int,
+    prev_ls_std: pd.Series | None = None,
+) -> pd.DataFrame:
     sy, ey = f"{year}-01-01", f"{year}-12-31"
 
     if strategy == "ML_S3_LiqOnly":
@@ -132,7 +139,9 @@ def build_composite(strategy: str, factors: dict[str, pd.DataFrame], year: int,
         idx, cols = _common_intersect(dq_r, yoy_r)
         if len(idx) < 5 or len(cols) < TOP_N:
             return pd.DataFrame()
-        return ((dq_r.loc[idx, cols] + yoy_r.loc[idx, cols]) / 2.0).dropna(axis=1, how="all")
+        return ((dq_r.loc[idx, cols] + yoy_r.loc[idx, cols]) / 2.0).dropna(
+            axis=1, how="all"
+        )
 
     if strategy == "Fusion_RiskParity":
         avail = [n for n in FUSION_FACTORS if n in factors]
@@ -173,7 +182,9 @@ def build_composite(strategy: str, factors: dict[str, pd.DataFrame], year: int,
     raise ValueError(f"Unknown strategy: {strategy}")
 
 
-def compute_factor_ls_std(factors: dict[str, pd.DataFrame], returns: pd.DataFrame, year: int) -> pd.Series:
+def compute_factor_ls_std(
+    factors: dict[str, pd.DataFrame], returns: pd.DataFrame, year: int
+) -> pd.Series:
     """计算各因子在该年的 LS 日收益标准差."""
     sy, ey = f"{year}-01-01", f"{year}-12-31"
     result: dict[str, float] = {}
@@ -208,14 +219,20 @@ def compute_factor_ls_std(factors: dict[str, pd.DataFrame], returns: pd.DataFram
 def topk_backtest_20d(composite: pd.DataFrame, returns: pd.DataFrame) -> dict:
     common_d = composite.index.intersection(returns.index)
     if len(common_d) < REBAL_DAYS:
-        return {"ann_ret": np.nan, "sharpe": np.nan, "mdd": np.nan, "n_days": 0, "win_rate": np.nan}
+        return {
+            "ann_ret": np.nan,
+            "sharpe": np.nan,
+            "mdd": np.nan,
+            "n_days": 0,
+            "win_rate": np.nan,
+        }
 
     daily_rets: list[float] = []
     trade_dates = [d for d in common_d]
     pos: set[str] | None = None
 
     for i, dt in enumerate(trade_dates):
-        is_rebal = (i % REBAL_DAYS == 0)
+        is_rebal = i % REBAL_DAYS == 0
         if is_rebal:
             fv = composite.loc[dt].dropna()
             rv = returns.loc[dt]
@@ -237,19 +254,37 @@ def topk_backtest_20d(composite: pd.DataFrame, returns: pd.DataFrame) -> dict:
 
     s = pd.Series(daily_rets, index=trade_dates).dropna()
     if len(s) < 10:
-        return {"ann_ret": np.nan, "sharpe": np.nan, "mdd": np.nan, "n_days": len(s), "win_rate": np.nan}
+        return {
+            "ann_ret": np.nan,
+            "sharpe": np.nan,
+            "mdd": np.nan,
+            "n_days": len(s),
+            "win_rate": np.nan,
+        }
 
     mean_d = float(s.mean())
     std_d = float(s.std())
     if std_d <= 0:
-        return {"ann_ret": mean_d * 252, "sharpe": np.nan, "mdd": np.nan, "n_days": len(s), "win_rate": float((s > 0).mean())}
+        return {
+            "ann_ret": mean_d * 252,
+            "sharpe": np.nan,
+            "mdd": np.nan,
+            "n_days": len(s),
+            "win_rate": float((s > 0).mean()),
+        }
 
     ann = mean_d * 252
     sharpe = (mean_d / std_d) * np.sqrt(252) if std_d > 1e-10 else np.nan
     cum = (1 + s).cumprod()
     mdd = float((cum / cum.cummax() - 1).min())
     wr = float((s > 0).mean())
-    return {"ann_ret": ann, "sharpe": sharpe, "mdd": mdd, "n_days": len(s), "win_rate": wr}
+    return {
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "n_days": len(s),
+        "win_rate": wr,
+    }
 
 
 def yearly_ic_summary(composite: pd.DataFrame, returns: pd.DataFrame) -> dict:
@@ -263,7 +298,11 @@ def yearly_ic_summary(composite: pd.DataFrame, returns: pd.DataFrame) -> dict:
     ev = FactorEval()
     ic = ev.ic(f, r, method="rank", min_stocks=TOP_N)
     s = ev.ic_summary(ic)
-    return {"mean_ic": s.get("mean_ic", np.nan), "ir": s.get("ir", np.nan), "n_days": s.get("n_days", 0)}
+    return {
+        "mean_ic": s.get("mean_ic", np.nan),
+        "ir": s.get("ir", np.nan),
+        "n_days": s.get("n_days", 0),
+    }
 
 
 def main() -> None:
@@ -286,7 +325,13 @@ def main() -> None:
         for strat in STRATEGY_NAMES:
             composite = build_composite(strat, factors, year, prev_ls_std)
             if composite.empty:
-                yearly_metrics[strat][year] = {"ann_ret": np.nan, "sharpe": np.nan, "mdd": np.nan, "n_days": 0, "win_rate": np.nan}
+                yearly_metrics[strat][year] = {
+                    "ann_ret": np.nan,
+                    "sharpe": np.nan,
+                    "mdd": np.nan,
+                    "n_days": 0,
+                    "win_rate": np.nan,
+                }
                 yearly_ic[strat][year] = {"mean_ic": np.nan, "ir": np.nan, "n_days": 0}
                 print(f"  {strat:<22s} SKIP")
                 continue
@@ -295,66 +340,111 @@ def main() -> None:
             ic = yearly_ic_summary(composite, returns)
             yearly_metrics[strat][year] = bt
             yearly_ic[strat][year] = ic
-            print(f"  {strat:<22s} AnnRet={bt['ann_ret']*100 if not np.isnan(bt['ann_ret']) else float('nan'):+.2f}%"
-                  f" Sharpe={bt['sharpe'] if not np.isnan(bt['sharpe']) else float('nan'):.2f}"
-                  f" MDD={bt['mdd']*100 if not np.isnan(bt['mdd']) else float('nan'):.2f}%"
-                  f" IC={ic['mean_ic'] if not np.isnan(ic['mean_ic']) else float('nan'):+.4f}")
+            print(
+                f"  {strat:<22s} AnnRet={bt['ann_ret'] * 100 if not np.isnan(bt['ann_ret']) else float('nan'):+.2f}%"
+                f" Sharpe={bt['sharpe'] if not np.isnan(bt['sharpe']) else float('nan'):.2f}"
+                f" MDD={bt['mdd'] * 100 if not np.isnan(bt['mdd']) else float('nan'):.2f}%"
+                f" IC={ic['mean_ic'] if not np.isnan(ic['mean_ic']) else float('nan'):+.4f}"
+            )
 
         # 对 Fusion_RiskParity, 用当年数据算各因子 LS 日收益标准差给下一年
         fusion_names = [n for n in FUSION_FACTORS if n in factors]
         if fusion_names:
             f_avail = {n: factors[n] for n in fusion_names}
             prev_ls_std = compute_factor_ls_std(f_avail, returns, year)
-            weight_log[year] = {k: round(v, 6) for k, v in prev_ls_std.dropna().to_dict().items()}
+            weight_log[year] = {
+                k: round(v, 6) for k, v in prev_ls_std.dropna().to_dict().items()
+            }
         else:
             prev_ls_std = pd.Series(dtype=float)
 
     # ── Summary table ──
     rows = []
     for strat in STRATEGY_NAMES:
-        valid_ys = [y for y in YEARS if not np.isnan(yearly_metrics[strat][y].get("ann_ret", np.nan))]
+        valid_ys = [
+            y
+            for y in YEARS
+            if not np.isnan(yearly_metrics[strat][y].get("ann_ret", np.nan))
+        ]
         if not valid_ys:
-            rows.append({"Strategy": strat, "AvgAnnRet(%)": float("nan"), "AvgSharpe": float("nan"),
-                         "AvgMDD(%)": float("nan"), "AvgWinRate": float("nan"),
-                         "AvgIC": float("nan"), "AvgIR": float("nan"), "N_Years": 0})
+            rows.append(
+                {
+                    "Strategy": strat,
+                    "AvgAnnRet(%)": float("nan"),
+                    "AvgSharpe": float("nan"),
+                    "AvgMDD(%)": float("nan"),
+                    "AvgWinRate": float("nan"),
+                    "AvgIC": float("nan"),
+                    "AvgIR": float("nan"),
+                    "N_Years": 0,
+                }
+            )
             continue
         anns = [yearly_metrics[strat][y]["ann_ret"] for y in valid_ys]
-        shps = [yearly_metrics[strat][y]["sharpe"] for y in valid_ys if not np.isnan(yearly_metrics[strat][y].get("sharpe", np.nan))]
+        shps = [
+            yearly_metrics[strat][y]["sharpe"]
+            for y in valid_ys
+            if not np.isnan(yearly_metrics[strat][y].get("sharpe", np.nan))
+        ]
         mdds = [yearly_metrics[strat][y]["mdd"] for y in valid_ys]
-        wrs = [yearly_metrics[strat][y]["win_rate"] for y in valid_ys if not np.isnan(yearly_metrics[strat][y].get("win_rate", np.nan))]
-        ics = [yearly_ic[strat][y]["mean_ic"] for y in valid_ys if not np.isnan(yearly_ic[strat][y].get("mean_ic", np.nan))]
-        irs = [yearly_ic[strat][y]["ir"] for y in valid_ys if not np.isnan(yearly_ic[strat][y].get("ir", np.nan))]
-        rows.append({
-            "Strategy": strat,
-            "AvgAnnRet(%)": round(float(np.mean(anns)) * 100, 2),
-            "AvgSharpe": round(float(np.mean(shps)), 3) if shps else float("nan"),
-            "AvgMDD(%)": round(float(np.mean(mdds)) * 100, 2),
-            "AvgWinRate": round(float(np.mean(wrs)), 4) if wrs else float("nan"),
-            "AvgIC": round(float(np.mean(ics)), 4) if ics else float("nan"),
-            "AvgIR": round(float(np.mean(irs)), 3) if irs else float("nan"),
-            "N_Years": len(valid_ys),
-        })
+        wrs = [
+            yearly_metrics[strat][y]["win_rate"]
+            for y in valid_ys
+            if not np.isnan(yearly_metrics[strat][y].get("win_rate", np.nan))
+        ]
+        ics = [
+            yearly_ic[strat][y]["mean_ic"]
+            for y in valid_ys
+            if not np.isnan(yearly_ic[strat][y].get("mean_ic", np.nan))
+        ]
+        irs = [
+            yearly_ic[strat][y]["ir"]
+            for y in valid_ys
+            if not np.isnan(yearly_ic[strat][y].get("ir", np.nan))
+        ]
+        rows.append(
+            {
+                "Strategy": strat,
+                "AvgAnnRet(%)": round(float(np.mean(anns)) * 100, 2),
+                "AvgSharpe": round(float(np.mean(shps)), 3) if shps else float("nan"),
+                "AvgMDD(%)": round(float(np.mean(mdds)) * 100, 2),
+                "AvgWinRate": round(float(np.mean(wrs)), 4) if wrs else float("nan"),
+                "AvgIC": round(float(np.mean(ics)), 4) if ics else float("nan"),
+                "AvgIR": round(float(np.mean(irs)), 3) if irs else float("nan"),
+                "N_Years": len(valid_ys),
+            }
+        )
     summary_df = pd.DataFrame(rows)
 
     # ── Write report.md ──
     lines: list[str] = []
     lines.append("# Task 01 — Walk-forward Top-4 策略稳定性验证 (2018 → 2025)\n")
     lines.append(f"\n**生成时间**: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
-    lines.append(f"\n**参数**: Top-N={TOP_N}, 调仓周期={REBAL_DAYS}d, 等权持仓, 日度成交价\n")
+    lines.append(
+        f"\n**参数**: Top-N={TOP_N}, 调仓周期={REBAL_DAYS}d, 等权持仓, 日度成交价\n"
+    )
 
     lines.append("\n## 1. 策略定义\n")
     lines.append("\n| 策略 | 构成 | 权重 |")
     lines.append("\n|---|---|---|")
-    lines.append("\n| ML_S3_LiqOnly | liquidity_amihud | 单因子 (取负: 流动性越好得分越高) |")
-    lines.append("\n| Fusion_RiskParity | corr_c10_amt20, bias_20, rsi_14, money_flow_20, amt_1m_3m, mom_1y, ma_20, corr_c10_only | 逆波动率加权 (上一年 LS 日收益标准差) |")
+    lines.append(
+        "\n| ML_S3_LiqOnly | liquidity_amihud | 单因子 (取负: 流动性越好得分越高) |"
+    )
+    lines.append(
+        "\n| Fusion_RiskParity | corr_c10_amt20, bias_20, rsi_14, money_flow_20, amt_1m_3m, mom_1y, ma_20, corr_c10_only | 逆波动率加权 (上一年 LS 日收益标准差) |"
+    )
     lines.append("\n| ML_S1_YoyOnly | yoy_eps_q | 单因子 |")
-    lines.append("\n| ML_S8_GrowthDefense | dim_quality + yoy_eps_q | 等权 (0.5, 0.5) |")
+    lines.append(
+        "\n| ML_S8_GrowthDefense | dim_quality + yoy_eps_q | 等权 (0.5, 0.5) |"
+    )
     lines.append("\n")
 
     lines.append("\n## 2. 每年绩效明细\n")
     for strat in STRATEGY_NAMES:
         lines.append(f"\n### {strat}\n")
-        lines.append("\n| 年份 | AnnRet(%) | Sharpe | MDD(%) | WinRate | IC均值 | IR | n_days |")
+        lines.append(
+            "\n| 年份 | AnnRet(%) | Sharpe | MDD(%) | WinRate | IC均值 | IR | n_days |"
+        )
         lines.append("\n|---:|---:|---:|---:|---:|---:|---:|---:|")
         for year in YEARS:
             bt = yearly_metrics[strat][year]
@@ -363,13 +453,15 @@ def main() -> None:
                 lines.append(f"\n| {year} | — | — | — | — | — | — | 0 |")
                 continue
             lines.append(
-                f"\n| {year} | {bt['ann_ret']*100:+.2f} | {bt['sharpe']:.2f} | {bt['mdd']*100:.2f} | "
+                f"\n| {year} | {bt['ann_ret'] * 100:+.2f} | {bt['sharpe']:.2f} | {bt['mdd'] * 100:.2f} | "
                 f"{bt['win_rate']:.2%} | {ic['mean_ic']:+.4f} | {ic['ir']:.2f} | {bt['n_days']} |"
             )
         lines.append("\n")
 
     lines.append("\n## 3. 全周期汇总\n")
-    lines.append("\n| 策略 | AvgAnnRet(%) | AvgSharpe | AvgMDD(%) | AvgWinRate | AvgIC | AvgIR | 有效年数 |")
+    lines.append(
+        "\n| 策略 | AvgAnnRet(%) | AvgSharpe | AvgMDD(%) | AvgWinRate | AvgIC | AvgIR | 有效年数 |"
+    )
     lines.append("\n|---:|---:|---:|---:|---:|---:|---:|---:|")
     for _, row in summary_df.iterrows():
         if np.isnan(row["AvgAnnRet(%)"]):
@@ -385,7 +477,7 @@ def main() -> None:
     lines.append("\n## 4. 数据覆盖情况\n")
     lines.append("\n| 因子 | 完整年份 |")
     lines.append("\n|---|---|")
-    for fn in ["liquidity_amihud", "yoy_eps_q", "dim_quality"] + FUSION_FACTORS:
+    for fn in ["liquidity_amihud", "yoy_eps_q", "dim_quality", *FUSION_FACTORS]:
         yrs = []
         for year in YEARS:
             factors = load_factors_for_year(cache, year)
@@ -409,25 +501,36 @@ def main() -> None:
         "strategies": STRATEGY_NAMES,
         "years": YEARS,
         "yearly_metrics": {
-            s: {str(y): {k: _safe(v) for k, v in yearly_metrics[s][y].items()} for y in YEARS}
+            s: {
+                str(y): {k: _safe(v) for k, v in yearly_metrics[s][y].items()}
+                for y in YEARS
+            }
             for s in STRATEGY_NAMES
         },
         "yearly_ic": {
-            s: {str(y): {k: _safe(v) for k, v in yearly_ic[s][y].items()} for y in YEARS}
+            s: {
+                str(y): {k: _safe(v) for k, v in yearly_ic[s][y].items()} for y in YEARS
+            }
             for s in STRATEGY_NAMES
         },
-        "summary": [{"Strategy": r["Strategy"],
-                      "AvgAnnRet(%)": _safe(r.get("AvgAnnRet(%)")),
-                      "AvgSharpe": _safe(r.get("AvgSharpe")),
-                      "AvgMDD(%)": _safe(r.get("AvgMDD(%)")),
-                      "AvgWinRate": _safe(r.get("AvgWinRate")),
-                      "AvgIC": _safe(r.get("AvgIC")),
-                      "AvgIR": _safe(r.get("AvgIR")),
-                      "N_Years": r.get("N_Years", 0)}
-                     for _, r in summary_df.iterrows()],
+        "summary": [
+            {
+                "Strategy": r["Strategy"],
+                "AvgAnnRet(%)": _safe(r.get("AvgAnnRet(%)")),
+                "AvgSharpe": _safe(r.get("AvgSharpe")),
+                "AvgMDD(%)": _safe(r.get("AvgMDD(%)")),
+                "AvgWinRate": _safe(r.get("AvgWinRate")),
+                "AvgIC": _safe(r.get("AvgIC")),
+                "AvgIR": _safe(r.get("AvgIR")),
+                "N_Years": r.get("N_Years", 0),
+            }
+            for _, r in summary_df.iterrows()
+        ],
         "elapsed_sec": round(time.time() - t0, 1),
     }
-    RESULT_PATH.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    RESULT_PATH.write_text(
+        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     print(f"Result: {RESULT_PATH}")
 
     # ── Print summary table ──

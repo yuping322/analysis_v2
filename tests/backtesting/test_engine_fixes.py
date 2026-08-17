@@ -51,6 +51,7 @@ class TestEngineDefaults:
         """Default slippage comes from the shared DEFAULT_COSTS (ADR-0004)."""
         import inspect
         from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
+
         sig = inspect.signature(single_factor_backtest)
         default_slippage = sig.parameters["slippage"].default
         assert default_slippage == DEFAULT_COSTS.slippage, (

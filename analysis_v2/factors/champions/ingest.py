@@ -56,13 +56,16 @@ def _file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _gather_oos_gate(factor_panel: pd.DataFrame, close_panel: pd.DataFrame) -> dict[str, Any]:
+def _gather_oos_gate(
+    factor_panel: pd.DataFrame, close_panel: pd.DataFrame
+) -> dict[str, Any]:
     try:
         from analysis_v2.evaluation.reporting.oos_certificate import (
             OOSGateConfig,
             OOSValidationConfig,
             generate_oos_certificate,
         )
+
         cfg = OOSValidationConfig(gate_config=OOSGateConfig())
         cert = generate_oos_certificate(factor_panel, close_panel, config=cfg)
         return cert.to_dict()
@@ -112,7 +115,8 @@ def _gather_pbo_gate(factor_panel: pd.DataFrame, close_panel: pd.DataFrame) -> f
 
 
 def _gather_neutralized_ic_gate(
-    factor_panel: pd.DataFrame, close_panel: pd.DataFrame,
+    factor_panel: pd.DataFrame,
+    close_panel: pd.DataFrame,
 ) -> dict[str, Any]:
     try:
         from analysis_v2.evaluation.gates.neutralized_ic_gate import NeutralizedICGate
@@ -136,7 +140,8 @@ def _gather_neutralized_ic_gate(
 
 
 def _gather_regime_cross(
-    factor_panel: pd.DataFrame, close_panel: pd.DataFrame,
+    factor_panel: pd.DataFrame,
+    close_panel: pd.DataFrame,
 ) -> dict[str, float]:
     # regime_cross（bull/bear/range 分桶 IC）是 advisory 证据。原实现依赖
     # evaluation.statistics.ic.conditional_ic.regime_bucket_ic，该函数在
@@ -222,16 +227,17 @@ def enrich_champion_certificate(
     cert_path = cert_dir / f"{name}.json"
     cert_path.write_text(json.dumps(cert.to_dict(), indent=2, ensure_ascii=False))
 
-    new_status = "certified" if REQUIRED_GRADUATION_GATES.issubset(
-        set(passed)
-    ) else "raw"
+    new_status = (
+        "certified" if REQUIRED_GRADUATION_GATES.issubset(set(passed)) else "raw"
+    )
     champion.schema_version = 2
     champion.certificate_path = str(cert_path)
     champion.real_value_path = str(real_path) if real_path else None
     champion.real_value_sha256 = sha256
     champion.real_value_asof = (
         factor_panel.index.max().strftime("%Y-%m-%d")
-        if hasattr(factor_panel.index, "max") and len(factor_panel) else None
+        if hasattr(factor_panel.index, "max") and len(factor_panel)
+        else None
     )
     champion.ingested_at = _utc_now_iso()
     champion.graduation_status = new_status

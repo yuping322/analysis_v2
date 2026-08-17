@@ -63,7 +63,9 @@ def calc_weight(sigma: pd.DataFrame, delta: float = 0.7) -> pd.DataFrame:
     return powers.div(bias, axis=0)
 
 
-def compute_str_panel(pct_chg: pd.DataFrame, window: int = 20, delta: float = 0.7) -> pd.DataFrame:
+def compute_str_panel(
+    pct_chg: pd.DataFrame, window: int = 20, delta: float = 0.7
+) -> pd.DataFrame:
     """计算 STR 因子面板。
 
     STR = RollingCov(omega, returns)  over `window` days
@@ -127,7 +129,9 @@ class SalienceSTRFactorBase(FactorBase):
         valid_symbols = []
 
         for sym in symbols:
-            df_sym = ds.get_stock_daily(sym, end_date=end_date, count=fetch_count, adjust="qfq")
+            df_sym = ds.get_stock_daily(
+                sym, end_date=end_date, count=fetch_count, adjust="qfq"
+            )
             if df_sym is None or df_sym.empty:
                 continue
             n_rows = len(df_sym)
@@ -159,16 +163,14 @@ class SalienceSTRFactorBase(FactorBase):
         available = pct_chg.dropna(how="all", thresh=2).index.tolist()
         if not available:
             return pd.DataFrame()
-        pct_chg = pct_chg.loc[available[0]:]
+        pct_chg = pct_chg.loc[available[0] :]
 
         str_df = compute_str_panel(pct_chg, window=self._window)
 
         base_ts = pd.Timestamp(end_date) if end_date else str_df.index[-1]
         return str_df.loc[:base_ts].iloc[-count:]
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         """单只接口：走 compute_batch 取全截面再抽 column。"""
         count = kwargs.get("count", 250)
         result = self.compute_batch([symbol], end_date=end_date, **kwargs)

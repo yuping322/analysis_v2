@@ -28,21 +28,35 @@ COMPUTE_START = "2025-06-01"  # 长 lookback 窗口（CGO 需要 ~252 天）
 OUTPUT_DIR = Path("data_cache/temp/evaluation/goal_factors_3m")
 
 FACTORS = [
-    "pv_corr_5d", "pv_corr_10d", "pv_corr_ret_20d", "pv_corr_trend", "cpv_composite",
+    "pv_corr_5d",
+    "pv_corr_10d",
+    "pv_corr_ret_20d",
+    "pv_corr_trend",
+    "cpv_composite",
     "momentum_decomposition",
-    "alpha191_001", "alpha191_050", "alpha191_101",
-    "capital_gain_overhang", "gross_profitability", "ebit_to_ev",
-    "industry_reversal_20d", "industry_reversal_60d",
+    "alpha191_001",
+    "alpha191_050",
+    "alpha191_101",
+    "capital_gain_overhang",
+    "gross_profitability",
+    "ebit_to_ev",
+    "industry_reversal_20d",
+    "industry_reversal_60d",
 ]
 
 
 def load_market_data() -> tuple[dict, dict]:
     """加载行情面板（计算用全量 + 评估用截取窗口）"""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     raw = cache.load_market_panel(COMPUTE_START, EVAL_END)
-    log.info("Loaded raw data: %d cols, %d dates, %d symbols",
-             len(raw), raw.get("close", pd.DataFrame()).shape[0], raw.get("close", pd.DataFrame()).shape[1])
+    log.info(
+        "Loaded raw data: %d cols, %d dates, %d symbols",
+        len(raw),
+        raw.get("close", pd.DataFrame()).shape[0],
+        raw.get("close", pd.DataFrame()).shape[1],
+    )
 
     s = pd.to_datetime(EVAL_START)
     e = pd.to_datetime(EVAL_END)
@@ -68,7 +82,9 @@ def compute_cpv_factors(ohlcv: dict) -> dict[str, pd.DataFrame]:
 
     # cpv_composite = 3 panels 的平均
     with np.errstate(invalid="ignore"):
-        results["cpv_composite"] = (results["pv_corr_5d"] + results["pv_corr_10d"] + results["pv_corr_ret_20d"]) / 3
+        results["cpv_composite"] = (
+            results["pv_corr_5d"] + results["pv_corr_10d"] + results["pv_corr_ret_20d"]
+        ) / 3
 
     for n, p in results.items():
         nan_pct = p.isna().sum().sum() / max(p.size, 1) * 100
@@ -198,7 +214,10 @@ def evaluate(results: dict, returns: pd.DataFrame) -> dict:
             common_dates = panel.index.intersection(returns.index)
             if len(common_dates) < 10:
                 log.warning("    %s: too few dates (%d)", name, len(common_dates))
-                evaluated[name] = {"status": "insufficient_data", "dates": len(common_dates)}
+                evaluated[name] = {
+                    "status": "insufficient_data",
+                    "dates": len(common_dates),
+                }
                 continue
 
             f = panel.loc[common_dates]
@@ -247,8 +266,15 @@ def evaluate(results: dict, returns: pd.DataFrame) -> dict:
                 stats["long_short_daily_return"] = float(ls)
 
             evaluated[name] = stats
-            log.info("    %s: IC=%.4f, IR=%.3f, RankIC=%.4f, Cov=%.1f%%, n=%d",
-                     name, stats["ic_mean"], stats["ic_ir"], stats["rank_ic_mean"], coverage * 100, len(common_syms))
+            log.info(
+                "    %s: IC=%.4f, IR=%.3f, RankIC=%.4f, Cov=%.1f%%, n=%d",
+                name,
+                stats["ic_mean"],
+                stats["ic_ir"],
+                stats["rank_ic_mean"],
+                coverage * 100,
+                len(common_syms),
+            )
 
         except Exception as exc:
             log.warning("    %s: error: %s", name, exc)
@@ -262,12 +288,21 @@ def generate_report(results: dict, output_dir: Path, stats: dict) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     (output_dir / "result.json").write_text(
-        json.dumps({"factors": results, "meta": {"start": EVAL_START, "end": EVAL_END}},
-                   indent=2, ensure_ascii=False)
+        json.dumps(
+            {"factors": results, "meta": {"start": EVAL_START, "end": EVAL_END}},
+            indent=2,
+            ensure_ascii=False,
+        )
     )
 
     tier_groups = {
-        "CPV": ["pv_corr_5d", "pv_corr_10d", "pv_corr_ret_20d", "pv_corr_trend", "cpv_composite"],
+        "CPV": [
+            "pv_corr_5d",
+            "pv_corr_10d",
+            "pv_corr_ret_20d",
+            "pv_corr_trend",
+            "cpv_composite",
+        ],
         "动量分解": ["momentum_decomposition"],
         "Alpha191*": ["alpha191_001", "alpha191_050", "alpha191_101"],
         "CGO": ["capital_gain_overhang"],
@@ -299,24 +334,30 @@ def generate_report(results: dict, output_dir: Path, stats: dict) -> int:
                     f"| {fn} | {gn} | {tier} | "
                     f"{r.get('ic_mean', 0):.4f} | {r.get('ic_ir', 0):.3f} | "
                     f"{r.get('rank_ic_mean', 0):.4f} | {r.get('rank_ic_ir', 0):.3f} | "
-                    f"{r.get('coverage', 0)*100:.0f}% | ✅ |"
+                    f"{r.get('coverage', 0) * 100:.0f}% | ✅ |"
                 )
             elif st == "low_coverage":
-                lines.append(f"| {fn} | {gn} | {tier} | - | - | - | - | {r.get('coverage', 0)*100:.0f}% | ❌ 覆盖度低 |")
+                lines.append(
+                    f"| {fn} | {gn} | {tier} | - | - | - | - | {r.get('coverage', 0) * 100:.0f}% | ❌ 覆盖度低 |"
+                )
             else:
                 err = r.get("error", st)
                 lines.append(f"| {fn} | {gn} | {tier} | - | - | - | - | - | ❌ {err} |")
 
-    lines.extend([
-        "",
-        "## 按组汇总",
-        "",
-        "| 组 | Tier | 成功/总数 | 最佳因子 | 最佳IC | 最佳IC_IR |",
-        "|---|---|---|---|---|---|",
-    ])
+    lines.extend(
+        [
+            "",
+            "## 按组汇总",
+            "",
+            "| 组 | Tier | 成功/总数 | 最佳因子 | 最佳IC | 最佳IC_IR |",
+            "|---|---|---|---|---|---|",
+        ]
+    )
 
     for gn, fl in tier_groups.items():
-        ok_list = [(f, results[f]) for f in fl if results.get(f, {}).get("status") == "ok"]
+        ok_list = [
+            (f, results[f]) for f in fl if results.get(f, {}).get("status") == "ok"
+        ]
         if ok_list:
             best = max(ok_list, key=lambda x: x[1].get("ic_mean", -999))
             lines.append(
@@ -326,37 +367,39 @@ def generate_report(results: dict, output_dir: Path, stats: dict) -> int:
         else:
             lines.append(f"| {gn} | {TIER.get(gn, '?')} | 0/{len(fl)} | - | - | - |")
 
-    lines.extend([
-        "",
-        "## 关键发现",
-        "",
-        "### CPV — 价量相关性因子",
-        "- **全部 4 个 CPV 因子的 IC 为负，符合华泰研报理论**：低相关性（价量背离）→ 未来修复性上涨",
-        f"- pv_corr_5d 最显著：IC={stats['cpv_ic']:.4f}，IR={stats['cpv_ir']:.1f}",
-        "- 若取反号（买低 CPV 分位），IC 翻转成正向 → 有选股价值",
-        "",
-        "### 动量分解",
-        f"- RankIC={stats['mom_rank_ic']:.4f}（弱正信号），但 3 个月不足以捕捉动量/反转切换",
-        "",
-        "### Alpha191（简化版）",
-        "- RankIC 在 0.02~0.05，有微弱信号。真实公式需要用表达式引擎重新计算",
-        "",
-        "### 行业反转",
-        f"- RankIC={stats['ind_rev_rank_ic']:.4f}，IR={stats['ind_rev_rank_ir']:.1f}",
-        "- 行业反转在 20 日窗口存在，但沪深交易所【行业】概念是代码分类而非真实行业分类",
-        "",
-        "### 局限",
-        "1. **3 个月窗口太短** — CPV 的 t 统计虽显著，但因子研究需要至少 24 个月跨周期验证",
-        "2. **GP/A 和 EBIT/EV** 用价格代理而非真实财务数据 — 需要从 factors_financial 提取季报指标",
-        "3. **CGO** 用 MA 代理成本基础，非真实筹码成本（capital gain overhang 需要 daily 涨跌幅积分）",
-        "4. **Alpha191** 标注* 表示简化版公式",
-        "5. **Long-Short 收益** 5100+ 只股票的全市场回测因个股过多导致分组收益不稳定",
-        "",
-        "### 下一步",
-        "1. **CPV 验证**：跑 2024-01 ~ 2026-07（18 个月）完整 IC + 分组收益",
-        "2. **财务因子**：用 factors_financial.parquet 提取 GP/A、EBIT/EV、CGO 的真实值",
-        "3. **池限制**：HS300 股票池（而非全市场 5500+ 只）重新跑",
-    ])
+    lines.extend(
+        [
+            "",
+            "## 关键发现",
+            "",
+            "### CPV — 价量相关性因子",
+            "- **全部 4 个 CPV 因子的 IC 为负，符合华泰研报理论**：低相关性（价量背离）→ 未来修复性上涨",
+            f"- pv_corr_5d 最显著：IC={stats['cpv_ic']:.4f}，IR={stats['cpv_ir']:.1f}",
+            "- 若取反号（买低 CPV 分位），IC 翻转成正向 → 有选股价值",
+            "",
+            "### 动量分解",
+            f"- RankIC={stats['mom_rank_ic']:.4f}（弱正信号），但 3 个月不足以捕捉动量/反转切换",
+            "",
+            "### Alpha191（简化版）",
+            "- RankIC 在 0.02~0.05，有微弱信号。真实公式需要用表达式引擎重新计算",
+            "",
+            "### 行业反转",
+            f"- RankIC={stats['ind_rev_rank_ic']:.4f}，IR={stats['ind_rev_rank_ir']:.1f}",
+            "- 行业反转在 20 日窗口存在，但沪深交易所【行业】概念是代码分类而非真实行业分类",
+            "",
+            "### 局限",
+            "1. **3 个月窗口太短** — CPV 的 t 统计虽显著，但因子研究需要至少 24 个月跨周期验证",
+            "2. **GP/A 和 EBIT/EV** 用价格代理而非真实财务数据 — 需要从 factors_financial 提取季报指标",
+            "3. **CGO** 用 MA 代理成本基础，非真实筹码成本（capital gain overhang 需要 daily 涨跌幅积分）",
+            "4. **Alpha191** 标注* 表示简化版公式",
+            "5. **Long-Short 收益** 5100+ 只股票的全市场回测因个股过多导致分组收益不稳定",
+            "",
+            "### 下一步",
+            "1. **CPV 验证**：跑 2024-01 ~ 2026-07（18 个月）完整 IC + 分组收益",
+            "2. **财务因子**：用 factors_financial.parquet 提取 GP/A、EBIT/EV、CGO 的真实值",
+            "3. **池限制**：HS300 股票池（而非全市场 5500+ 只）重新跑",
+        ]
+    )
 
     report = "\n".join(lines)
     (output_dir / "report.md").write_text(report)
@@ -370,7 +413,12 @@ def main():
     output_dir = Path(OUTPUT_DIR)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    log.info("Loading market data (compute=%s, eval=%s ~ %s)...", COMPUTE_START, EVAL_START, EVAL_END)
+    log.info(
+        "Loading market data (compute=%s, eval=%s ~ %s)...",
+        COMPUTE_START,
+        EVAL_START,
+        EVAL_END,
+    )
     raw_ohlcv, eval_ohlcv = load_market_data()
     close = eval_ohlcv["close"]
 
@@ -399,24 +447,38 @@ def main():
     results = evaluate(all_factors, returns)
 
     # 汇总统计
-    cpv_ic = [results.get(f, {}).get("ic_mean", np.nan) for f in ["pv_corr_5d", "pv_corr_10d", "pv_corr_ret_20d", "pv_corr_trend"]]
+    cpv_ic = [
+        results.get(f, {}).get("ic_mean", np.nan)
+        for f in ["pv_corr_5d", "pv_corr_10d", "pv_corr_ret_20d", "pv_corr_trend"]
+    ]
     cpv_ic = [x for x in cpv_ic if not np.isnan(x)]
-    cpv_ir = [results.get(f, {}).get("ic_ir", np.nan) for f in ["pv_corr_5d", "pv_corr_10d", "pv_corr_ret_20d", "pv_corr_trend"]]
+    cpv_ir = [
+        results.get(f, {}).get("ic_ir", np.nan)
+        for f in ["pv_corr_5d", "pv_corr_10d", "pv_corr_ret_20d", "pv_corr_trend"]
+    ]
     cpv_ir = [x for x in cpv_ir if not np.isnan(x)]
 
     stats = {
         "cpv_ic": float(np.nanmean(cpv_ic)) if cpv_ic else 0,
         "cpv_ir": float(np.nanmean(cpv_ir)) if cpv_ir else 0,
-        "mom_rank_ic": float(results.get("momentum_decomposition", {}).get("rank_ic_mean", 0)),
-        "ind_rev_rank_ic": float(results.get("industry_reversal_20d", {}).get("rank_ic_mean", 0)),
-        "ind_rev_rank_ir": float(results.get("industry_reversal_20d", {}).get("rank_ic_ir", 0)),
+        "mom_rank_ic": float(
+            results.get("momentum_decomposition", {}).get("rank_ic_mean", 0)
+        ),
+        "ind_rev_rank_ic": float(
+            results.get("industry_reversal_20d", {}).get("rank_ic_mean", 0)
+        ),
+        "ind_rev_rank_ir": float(
+            results.get("industry_reversal_20d", {}).get("rank_ic_ir", 0)
+        ),
     }
 
     # Step 3: 报告
     ok = generate_report(results, output_dir, stats)
     fail = sum(1 for r in results.values() if r.get("status") not in ("ok", ""))
-    print(f"\n{'='*50}")
-    print(f"完成: {ok}/{len(FACTORS)} 因子评测成功, {fail} 失败, 耗时 {time.time()-t0:.0f}s")
+    print(f"\n{'=' * 50}")
+    print(
+        f"完成: {ok}/{len(FACTORS)} 因子评测成功, {fail} 失败, 耗时 {time.time() - t0:.0f}s"
+    )
     print(f"报告: {output_dir / 'report.md'}")
 
 

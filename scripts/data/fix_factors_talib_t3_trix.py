@@ -4,6 +4,7 @@ compute_talib_factors 全量算一次要 5+ 分钟 (5500 syms × 80+ factors).
 此脚本只跑 T3_50/60/120 + TRIX_120 四个 broken 列, 直接读行情 numpy array
 按 symbol 调 TA-Lib, 然后 merge 进已有 factors_talib.parquet.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -74,8 +75,8 @@ def _compute_talib_only(df: pd.DataFrame) -> pd.DataFrame:
         out["talib_t3_120"][mask] = talib.T3(g_close, timeperiod=120, vfactor=0.7)
         out["talib_trix_120"][mask] = talib.TRIX(g_close, timeperiod=120)
         if (g + 1) % 1000 == 0:
-            print(f"    processed {g+1}/{ng} syms, {time.time()-t0:.1f}s")
-    print(f"  TA-Lib compute: {time.time()-t0:.1f}s")
+            print(f"    processed {g + 1}/{ng} syms, {time.time() - t0:.1f}s")
+    print(f"  TA-Lib compute: {time.time() - t0:.1f}s")
 
     result = pd.DataFrame({"symbol": syms, "date": dates})
     for col, arr in out.items():
@@ -112,7 +113,9 @@ def main():
 
     for col in ["talib_t3_50", "talib_t3_60", "talib_t3_120", "talib_trix_120"]:
         n = new_t3_trix[col].notna().sum()
-        print(f"  {col}: valid={n}/{len(new_t3_trix)} ({n*100/len(new_t3_trix):.1f}%)")
+        print(
+            f"  {col}: valid={n}/{len(new_t3_trix)} ({n * 100 / len(new_t3_trix):.1f}%)"
+        )
 
     existing = pd.read_parquet(factors_path)
     log.info("existing factors_talib: shape=%s", existing.shape)

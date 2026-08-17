@@ -18,10 +18,18 @@ import pandas as pd
 import pytest
 
 from analysis_v2.evaluation.reporting.market_assessment import (
-    PRESET_4D, PRESET_8D, PRESET_15D, PRESET_18D, PRESET_ALL,
-    PRESET_NAMES, DIMENSION_PRESETS,
-    get_preset_dimensions, list_presets,
-    DIMENSION_8, DIMENSION_13, DIMENSION_DEPRECATED,
+    PRESET_4D,
+    PRESET_8D,
+    PRESET_15D,
+    PRESET_18D,
+    PRESET_ALL,
+    PRESET_NAMES,
+    DIMENSION_PRESETS,
+    get_preset_dimensions,
+    list_presets,
+    DIMENSION_8,
+    DIMENSION_13,
+    DIMENSION_DEPRECATED,
     DIMENSION_DEPRECATED_REASONS,
 )
 from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
@@ -64,13 +72,18 @@ class TestPresetDefinitions:
         assert len(PRESET_15D) == 15
         extras = set(PRESET_15D[8:])
         assert extras == {
-            "Dividend", "Sector", "CashFlow",
-            "Leverage", "Efficiency", "Trend", "Growth",
+            "Dividend",
+            "Sector",
+            "CashFlow",
+            "Leverage",
+            "Efficiency",
+            "Trend",
+            "Growth",
         }
 
     def test_18d_contains_all_registered(self):
         """18D 全量 = DIMENSION_FACTOR_MAP.keys() + Analyst。
-        
+
         25-champions 后: DIMENSION_FACTOR_MAP 含 21 维度 (原 18 + MacroLink/ReversalShort/BetaRisk),
         名称 "18d" 保留为兼容, 实际维度数等于 MAP 大小 (Analyst 在 MAP 中已有).
         """
@@ -87,8 +100,10 @@ class TestPresetDefinitions:
     def test_no_duplicates_in_any_preset(self):
         """每个预设内部的维度名称无重复。"""
         for name, dims in [
-            ("4d", PRESET_4D), ("8d", PRESET_8D),
-            ("15d", PRESET_15D), ("18d", PRESET_18D),
+            ("4d", PRESET_4D),
+            ("8d", PRESET_8D),
+            ("15d", PRESET_15D),
+            ("18d", PRESET_18D),
             ("all", PRESET_ALL),
         ]:
             assert len(dims) == len(set(dims)), f"Duplicates in {name}: {dims}"
@@ -96,8 +111,10 @@ class TestPresetDefinitions:
     def test_all_dim_names_are_valid_ids(self):
         """维度名是合法的非空标识符。"""
         for name, dims in [
-            ("4d", PRESET_4D), ("8d", PRESET_8D),
-            ("15d", PRESET_15D), ("18d", PRESET_18D),
+            ("4d", PRESET_4D),
+            ("8d", PRESET_8D),
+            ("15d", PRESET_15D),
+            ("18d", PRESET_18D),
             ("all", PRESET_ALL),
         ]:
             for d in dims:
@@ -154,9 +171,7 @@ class TestCrossPackageConsistency:
         dim_keys = set(DIMENSION_PRESETS.keys())
         name_keys = set(PRESET_NAMES.keys())
         sym_diff = dim_keys ^ name_keys
-        assert not sym_diff, (
-            f"Keys differ: {sym_diff}"
-        )
+        assert not sym_diff, f"Keys differ: {sym_diff}"
 
 
 # ══════════════════════════════════════════════════
@@ -197,7 +212,7 @@ class TestPresetInterface:
         presets = list_presets()
         assert isinstance(presets, dict)
         assert set(presets.keys()) == set(DIMENSION_PRESETS.keys())
-        for name, desc in presets.items():
+        for _name, desc in presets.items():
             assert isinstance(desc, str) and len(desc) > 0
 
     def test_list_presets_returns_copy(self):
@@ -251,9 +266,7 @@ class TestFactorMapIntegrity:
         """SMB 维度的所有 factor 都应 inverted（小市值 better）。"""
         cfg = DIMENSION_FACTOR_MAP.get("SMB", {})
         for f in cfg.get("factors", []):
-            assert f in cfg.get("invert", []), (
-                f"SMB factor '{f}' should be inverted"
-            )
+            assert f in cfg.get("invert", []), f"SMB factor '{f}' should be inverted"
 
     def test_18d_covers_all_factor_map_dims(self):
         """18D 全量覆盖了 DIMENSION_FACTOR_MAP 的所有维度 + Analyst。"""
@@ -263,7 +276,7 @@ class TestFactorMapIntegrity:
 
     def test_empty_factor_lists_are_explicit(self):
         """空因子列表的维度在维映射中明确标出。"""
-        for dim, cfg in DIMENSION_FACTOR_MAP.items():
+        for _dim, cfg in DIMENSION_FACTOR_MAP.items():
             factors = cfg.get("factors", [])
             # If empty, should have a note/comment (checked via len)
             if len(factors) == 0:
@@ -328,7 +341,10 @@ class TestStatisticsPresetAPI:
 
     def test_list_presets_from_statistics(self):
         """statistics 包的 list_presets 返回同样内容。"""
-        from analysis_v2.evaluation.pipeline.market_assessment import list_presets as stats_list
+        from analysis_v2.evaluation.pipeline.market_assessment import (
+            list_presets as stats_list,
+        )
+
         presets = stats_list()
         assert isinstance(presets, dict)
         # Should have at least 4d, 8d, 15d, 18d, all, active
@@ -340,6 +356,7 @@ class TestStatisticsPresetAPI:
         from analysis_v2.evaluation.pipeline.market_assessment import (
             get_preset_dimensions as stats_get_dims,
         )
+
         for name in ("4d", "8d", "15d", "18d", "all"):
             stats_dims = stats_get_dims(name)
             report_dims = get_preset_dimensions(name)
@@ -352,6 +369,7 @@ class TestStatisticsPresetAPI:
     def test_analysis_v2_public_api(self):
         """analysis-v2 顶层命令能看到市场评估模块。"""
         from analysis_v2.cli_commands import market_4d
+
         assert hasattr(market_4d, "register")
         assert callable(market_4d.register)
 
@@ -362,7 +380,6 @@ class TestStatisticsPresetAPI:
 
 
 class TestPresetsStructure:
-
     def test_preset_4d_has_core_dims(self):
         """4D = Defense, Alpha, SMB, Theme."""
         assert PRESET_4D == ["Defense", "Alpha", "SMB", "Theme"]
@@ -371,7 +388,9 @@ class TestPresetsStructure:
         """8D starts with the 4 core dims, then adds 4 price/risk/pattern/flow dims."""
         assert PRESET_8D[:4] == PRESET_4D
         assert len(PRESET_8D) == 8
-        assert all(d in PRESET_8D for d in ("VolumePrice", "VolatilityRisk", "Pattern", "Flow"))
+        assert all(
+            d in PRESET_8D for d in ("VolumePrice", "VolatilityRisk", "Pattern", "Flow")
+        )
 
     def test_preset_15d_no_duplicates(self):
         """15D has no duplicate dimension names."""
@@ -384,9 +403,10 @@ class TestPresetsStructure:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             DIMENSION_FACTOR_MAP,
         )
+
         expected = list(DIMENSION_FACTOR_MAP.keys())
         if "Analyst" not in expected:
-            expected = expected + ["Analyst"]
+            expected = [*expected, "Analyst"]
         assert set(PRESET_18D) == set(expected), (
             f"18D missing: {set(expected) - set(PRESET_18D)}, "
             f"extras: {set(PRESET_18D) - set(expected)}"
@@ -437,7 +457,6 @@ class TestPresetsStructure:
 
 
 class TestPresetsAPI:
-
     def test_get_preset_valid(self):
         """get_preset returns correct list for known presets."""
         for name in ("4d", "8d", "15d", "18d", "all", "active"):
@@ -490,7 +509,6 @@ class TestPresetsAPI:
 
 
 class TestPublicAPI:
-
     def test_list_presets_returns_expected_keys(self):
         """list_presets returns a dict with expected preset names."""
         presets = list_presets()
@@ -540,17 +558,23 @@ class TestPublicAPI:
         result = {
             "significance": {
                 "Defense": {
-                    "mean_pct": 0.15, "t": 1.8, "p": 0.07,
-                    "fdr_sig": False, "nom_sig": True,
-                    "n_windows_nom": 3, "n_total_windows": 10,
+                    "mean_pct": 0.15,
+                    "t": 1.8,
+                    "p": 0.07,
+                    "fdr_sig": False,
+                    "nom_sig": True,
+                    "n_windows_nom": 3,
+                    "n_total_windows": 10,
                 },
             },
             "availability": {
                 "Defense": {"matched": 5, "wanted": 8, "missing_factors": ["a", "b"]},
             },
             "data_quality": {
-                "n_total_dates": 60, "n_total_factors": 24,
-                "n_symbols_cross_section": 5500, "n_high_nan": 2,
+                "n_total_dates": 60,
+                "n_total_factors": 24,
+                "n_symbols_cross_section": 5500,
+                "n_high_nan": 2,
                 "high_nan_factors": ["factor_x", "factor_y"],
             },
             "output_dir": "/tmp/test_market_assessment",
@@ -570,12 +594,18 @@ class TestPublicAPI:
         result = {
             "significance": {
                 "Defense": {
-                    "mean_pct": 0.25, "t": 3.1, "p": 0.002,
-                    "fdr_sig": True, "nom_sig": True,
+                    "mean_pct": 0.25,
+                    "t": 3.1,
+                    "p": 0.002,
+                    "fdr_sig": True,
+                    "nom_sig": True,
                 },
                 "Alpha": {
-                    "mean_pct": -0.1, "t": -1.5, "p": 0.13,
-                    "fdr_sig": False, "nom_sig": False,
+                    "mean_pct": -0.1,
+                    "t": -1.5,
+                    "p": 0.13,
+                    "fdr_sig": False,
+                    "nom_sig": False,
                 },
             },
             "availability": {},
@@ -603,7 +633,6 @@ class TestPublicAPI:
 
 
 class TestAnalyzeMarketState:
-
     def test_empty_dim_alpha(self):
         """Empty dim_alpha → 'unknown' state."""
         dim_alpha = pd.DataFrame()
@@ -613,9 +642,7 @@ class TestAnalyzeMarketState:
 
     def test_short_data(self):
         """Fewer than 5 rows → 'unknown' state."""
-        dim_alpha = pd.DataFrame(
-            np.random.randn(3, 2), columns=["Defense", "Alpha"]
-        )
+        dim_alpha = pd.DataFrame(np.random.randn(3, 2), columns=["Defense", "Alpha"])
         result = _analyze_market_state(dim_alpha, {})
         assert result["state"] == "unknown"
 
@@ -623,7 +650,8 @@ class TestAnalyzeMarketState:
         """Normal data returns expected structure."""
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
-            rng.normal(0, 1, (30, 2)), columns=["Defense", "Alpha"],
+            rng.normal(0, 1, (30, 2)),
+            columns=["Defense", "Alpha"],
             index=pd.date_range("2026-06-01", periods=30, freq="D"),
         )
         result = _analyze_market_state(dim_alpha, {})
@@ -676,7 +704,8 @@ class TestAnalyzeMarketState:
         # Make last 5 days consistently higher
         data[-5:] += 1.0
         dim_alpha = pd.DataFrame(
-            data, columns=["Defense"],
+            data,
+            columns=["Defense"],
             index=pd.date_range("2026-06-01", periods=20, freq="D"),
         )
         result = _analyze_market_state(dim_alpha, {})
@@ -690,7 +719,6 @@ class TestAnalyzeMarketState:
 
 
 class TestGetResolvedPreset:
-
     def test_resolve_4d_str(self):
         """String preset '4d' resolves to 4D list."""
         assert get_resolved_preset("4d") == PRESET_4D
@@ -714,7 +742,6 @@ class TestGetResolvedPreset:
 
 
 class TestDimensionMapIntegration:
-
     def test_defense_has_min_factors(self):
         """Defense dimension has at least 3 factors."""
         cfg = DIMENSION_FACTOR_MAP.get("Defense", {})
@@ -731,9 +758,7 @@ class TestDimensionMapIntegration:
         """SMB invert list has all factors (smaller is better)."""
         cfg = DIMENSION_FACTOR_MAP.get("SMB", {})
         for f in cfg.get("factors", []):
-            assert f in cfg.get("invert", []), (
-                f"SMB factor '{f}' should be inverted"
-            )
+            assert f in cfg.get("invert", []), f"SMB factor '{f}' should be inverted"
 
     def test_factors_exist_in_daily_returns_schema(self):
         """All factor names match expected format (no obvious typos)."""
@@ -753,7 +778,6 @@ class TestDimensionMapIntegration:
 
 
 class TestFlatConversion:
-
     def test_preset_names_are_stable(self):
         """PRESET_NAMES list matches expected presets."""
         expected = {"4d", "8d", "15d", "18d", "all", "active"}

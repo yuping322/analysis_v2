@@ -44,6 +44,7 @@ Output:
     manifest.json  — run metadata
     daily_equity.parquet — daily equity curve
 """
+
 from __future__ import annotations
 
 import argparse
@@ -84,27 +85,45 @@ TEMP_DIR = DATA_CACHE / "temp" / "research"
 # direction: +1 = high-is-good, -1 = low-is-good
 FACTOR_DEFS: list[tuple[str, str, str, int, str]] = [
     # ── LowRisk (3): robust low-vol / low-beta alpha ──
-    ("volatility_20",      "factors_risk_factors.parquet", "volatility_20",     -1, "LowRisk"),
-    ("max_drawdown_20",    "factors_risk_factors.parquet", "max_drawdown_20",   -1, "LowRisk"),
-    ("downside_risk",      "factors_risk_factors.parquet", "downside_risk",     -1, "LowRisk"),
+    ("volatility_20", "factors_risk_factors.parquet", "volatility_20", -1, "LowRisk"),
+    (
+        "max_drawdown_20",
+        "factors_risk_factors.parquet",
+        "max_drawdown_20",
+        -1,
+        "LowRisk",
+    ),
+    ("downside_risk", "factors_risk_factors.parquet", "downside_risk", -1, "LowRisk"),
     # ── Quality (6): QMJ family + earnings quality ──
-    ("dim_quality",        "factors_strategy_a.parquet",   "dim_quality",        +1, "Quality"),
-    ("defense_accrual_proxy", "factors_strategy_a.parquet","defense_accrual_proxy", -1, "Quality"),
-    ("yoy_eps",            "factors_financial.parquet",    "yoy_eps",            +1, "Quality"),
-    ("ocfp",               "factors_financial.parquet",    "ocfp",               +1, "Quality"),
-    ("gross_margin",       "factors_financial.parquet",    "gross_margin",       +1, "Quality"),
-    ("yoy_roe",            "factors_financial.parquet",    "yoy_roe",            +1, "Quality"),
+    ("dim_quality", "factors_strategy_a.parquet", "dim_quality", +1, "Quality"),
+    (
+        "defense_accrual_proxy",
+        "factors_strategy_a.parquet",
+        "defense_accrual_proxy",
+        -1,
+        "Quality",
+    ),
+    ("yoy_eps", "factors_financial.parquet", "yoy_eps", +1, "Quality"),
+    ("ocfp", "factors_financial.parquet", "ocfp", +1, "Quality"),
+    ("gross_margin", "factors_financial.parquet", "gross_margin", +1, "Quality"),
+    ("yoy_roe", "factors_financial.parquet", "yoy_roe", +1, "Quality"),
     # ── Value (2): classic value ──
-    ("pb_ratio",           "factors_financial.parquet",    "pb_ratio",           -1, "Value"),
-    ("cfp",                "factors_financial.parquet",    "cfp",                +1, "Value"),
+    ("pb_ratio", "factors_financial.parquet", "pb_ratio", -1, "Value"),
+    ("cfp", "factors_financial.parquet", "cfp", +1, "Value"),
     # ── Flow (5): money flow + volume momentum ──
-    ("cmf_20",             "factors_volume.parquet",       "cmf_20",             +1, "Flow"),
-    ("wvad",               "factors_volume.parquet",       "wvad",               +1, "Flow"),
-    ("money_flow_20",      "factors_volume.parquet",       "money_flow_20",      +1, "Flow"),
-    ("flow_net_mom_20",    "factors_strategy_a.parquet",   "flow_net_mom_20",    +1, "Flow"),
-    ("amount_ratio",       "_amount_ratio_backfill.parquet","amount_ratio",      +1, "Flow"),
+    ("cmf_20", "factors_volume.parquet", "cmf_20", +1, "Flow"),
+    ("wvad", "factors_volume.parquet", "wvad", +1, "Flow"),
+    ("money_flow_20", "factors_volume.parquet", "money_flow_20", +1, "Flow"),
+    ("flow_net_mom_20", "factors_strategy_a.parquet", "flow_net_mom_20", +1, "Flow"),
+    ("amount_ratio", "_amount_ratio_backfill.parquet", "amount_ratio", +1, "Flow"),
     # ── Liquidity (1): Amihud illiquidity ──
-    ("liquidity_amihud",   "factors_strategy_a.parquet",   "liquidity_amihud",   -1, "Liquidity"),
+    (
+        "liquidity_amihud",
+        "factors_strategy_a.parquet",
+        "liquidity_amihud",
+        -1,
+        "Liquidity",
+    ),
 ]
 
 FACTOR_NAMES = [d[0] for d in FACTOR_DEFS]
@@ -120,24 +139,53 @@ N_FACTORS = len(FACTOR_DEFS)
 # Regime-conditional factor weights (empirically calibrated)
 REGIME_WEIGHTS: dict[str, dict[str, float]] = {
     "RISK_ON": {
-        "cmf_20": 0.15, "flow_net_mom_20": 0.15, "wvad": 0.12,
-        "money_flow_20": 0.10, "amount_ratio": 0.10,
-        "dim_quality": 0.08, "yoy_eps": 0.06, "ocfp": 0.04, "yoy_roe": 0.02,
-        "pb_ratio": 0.03, "cfp": 0.02,
-        "volatility_20": 0.04, "downside_risk": 0.03, "max_drawdown_20": 0.02,
-        "liquidity_amihud": 0.01, "defense_accrual_proxy": 0.01, "gross_margin": 0.02,
+        "cmf_20": 0.15,
+        "flow_net_mom_20": 0.15,
+        "wvad": 0.12,
+        "money_flow_20": 0.10,
+        "amount_ratio": 0.10,
+        "dim_quality": 0.08,
+        "yoy_eps": 0.06,
+        "ocfp": 0.04,
+        "yoy_roe": 0.02,
+        "pb_ratio": 0.03,
+        "cfp": 0.02,
+        "volatility_20": 0.04,
+        "downside_risk": 0.03,
+        "max_drawdown_20": 0.02,
+        "liquidity_amihud": 0.01,
+        "defense_accrual_proxy": 0.01,
+        "gross_margin": 0.02,
     },
     "NORMAL": dict.fromkeys(FACTOR_NAMES, 1.0 / N_FACTORS),
     "CAUTIOUS": {
-        "dim_quality": 0.16, "yoy_eps": 0.12, "ocfp": 0.10, "pb_ratio": 0.08,
-        "yoy_roe": 0.06, "gross_margin": 0.05, "cfp": 0.05,
-        "volatility_20": 0.08, "max_drawdown_20": 0.06, "downside_risk": 0.04,
-        "cmf_20": 0.04, "wvad": 0.03, "flow_net_mom_20": 0.03, "money_flow_20": 0.02,
-        "liquidity_amihud": 0.05, "defense_accrual_proxy": 0.05, "amount_ratio": 0.02,
+        "dim_quality": 0.16,
+        "yoy_eps": 0.12,
+        "ocfp": 0.10,
+        "pb_ratio": 0.08,
+        "yoy_roe": 0.06,
+        "gross_margin": 0.05,
+        "cfp": 0.05,
+        "volatility_20": 0.08,
+        "max_drawdown_20": 0.06,
+        "downside_risk": 0.04,
+        "cmf_20": 0.04,
+        "wvad": 0.03,
+        "flow_net_mom_20": 0.03,
+        "money_flow_20": 0.02,
+        "liquidity_amihud": 0.05,
+        "defense_accrual_proxy": 0.05,
+        "amount_ratio": 0.02,
     },
     "DEFENSIVE": {
-        "dim_quality": 0.30, "yoy_eps": 0.15, "ocfp": 0.12, "yoy_roe": 0.08, "gross_margin": 0.05,
-        "volatility_20": 0.12, "max_drawdown_20": 0.10, "downside_risk": 0.08,
+        "dim_quality": 0.30,
+        "yoy_eps": 0.15,
+        "ocfp": 0.12,
+        "yoy_roe": 0.08,
+        "gross_margin": 0.05,
+        "volatility_20": 0.12,
+        "max_drawdown_20": 0.10,
+        "downside_risk": 0.08,
     },
 }
 
@@ -150,7 +198,11 @@ for regime in REGIME_WEIGHTS:
             w[k] /= total
 
 REGIME_CASH: dict[str, float] = {
-    "RISK_ON": 0.00, "NORMAL": 0.00, "CAUTIOUS": 0.30, "DEFENSIVE": 0.70, "EMPTY": 1.00,
+    "RISK_ON": 0.00,
+    "NORMAL": 0.00,
+    "CAUTIOUS": 0.30,
+    "DEFENSIVE": 0.70,
+    "EMPTY": 1.00,
 }
 REGIME_ORDER = ["RISK_ON", "NORMAL", "CAUTIOUS", "DEFENSIVE", "EMPTY"]
 
@@ -181,6 +233,7 @@ class Config:
 # 1. Data Loading
 # ═══════════════════════════════════════════════════════════════════════
 
+
 def _load_index(start: str, end: str) -> pd.Series:
     """Load CSI300 close prices from Hive-partitioned parquet."""
     s, e = pd.Timestamp(start) - pd.Timedelta(days=90), pd.Timestamp(end)
@@ -207,7 +260,13 @@ def _load_index(start: str, end: str) -> pd.Series:
     if not records:
         logger.warning("No CSI300 data found")
         return pd.Series(dtype=float)
-    s = pd.DataFrame(records).sort_values("date").set_index("date")["close"].astype(np.float32).dropna()
+    s = (
+        pd.DataFrame(records)
+        .sort_values("date")
+        .set_index("date")["close"]
+        .astype(np.float32)
+        .dropna()
+    )
     logger.info("Index CSI300: %d days", len(s))
     return s
 
@@ -227,8 +286,18 @@ def _load_market_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
             continue
         for fp in pdir.glob("*.parquet"):
             try:
-                df = pd.read_parquet(fp, columns=["symbol", "close", "volume", "amount",
-                                                   "open", "high", "low"])
+                df = pd.read_parquet(
+                    fp,
+                    columns=[
+                        "symbol",
+                        "close",
+                        "volume",
+                        "amount",
+                        "open",
+                        "high",
+                        "low",
+                    ],
+                )
             except Exception:
                 continue
             df["date"] = dt
@@ -245,13 +314,18 @@ def _load_market_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
     panels: dict[str, pd.DataFrame] = {}
     for col in ["close", "volume", "amount", "open", "high", "low"]:
         if col in combined.columns:
-            panel = combined.pivot_table(index="date", columns="symbol",
-                                         values=col, aggfunc="first")
+            panel = combined.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
             panel.index = pd.to_datetime(panel.index)
             panel = panel.sort_index().sort_index(axis=1).astype(np.float32)
             panels[col] = panel
-    panels["ret"] = panels["close"].pct_change().fillna(0.0).clip(-0.2, 0.2).astype(np.float32)
-    logger.info("Market: %d dates × %d symbols", len(panels["close"]), panels["close"].shape[1])
+    panels["ret"] = (
+        panels["close"].pct_change().fillna(0.0).clip(-0.2, 0.2).astype(np.float32)
+    )
+    logger.info(
+        "Market: %d dates × %d symbols", len(panels["close"]), panels["close"].shape[1]
+    )
     return panels
 
 
@@ -307,13 +381,16 @@ def _load_factor_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
         result[fname] = panel
 
     n_nonempty = sum(1 for v in result.values() if not v.empty)
-    logger.info("Loaded %d/%d factors (%d non-empty)", len(result), N_FACTORS, n_nonempty)
+    logger.info(
+        "Loaded %d/%d factors (%d non-empty)", len(result), N_FACTORS, n_nonempty
+    )
     return result
 
 
 # ═══════════════════════════════════════════════════════════════════════
 # 2. Regime Detection
 # ═══════════════════════════════════════════════════════════════════════
+
 
 def detect_regime(
     idx_close: pd.Series,
@@ -358,6 +435,7 @@ def detect_regime(
             if b <= cfg.breadth_low:
                 return "DEFENSIVE"
             return "CAUTIOUS"
+
         brd_r = breadth.apply(_breg)
     else:
         brd_r = pd.Series("CAUTIOUS", index=vol_r.index)
@@ -377,8 +455,9 @@ def detect_regime(
         return b if b in ("CAUTIOUS",) else "NORMAL"
 
     regimes = both.apply(_combo, axis=1)
-    dist = {r: int((regimes == r).sum())
-            for r in REGIME_ORDER if (regimes == r).sum() > 0}
+    dist = {
+        r: int((regimes == r).sum()) for r in REGIME_ORDER if (regimes == r).sum() > 0
+    }
     logger.info("Regime dist: %s", dist)
     return regimes
 
@@ -386,6 +465,7 @@ def detect_regime(
 # ═══════════════════════════════════════════════════════════════════════
 # 3. Signal Construction
 # ═══════════════════════════════════════════════════════════════════════
+
 
 def rank_norm(panel: pd.DataFrame, direction: str = "pos") -> pd.DataFrame:
     """Cross-sectional rank normalization to [-1, 1]."""
@@ -440,14 +520,18 @@ def build_composite_signal(
     if not composites:
         return pd.DataFrame(dtype=float)
     result = pd.DataFrame(composites).sort_index()
-    logger.info("Signal: %d dates, avg %.0f stocks/date",
-                len(result), result.notna().sum(axis=1).mean())
+    logger.info(
+        "Signal: %d dates, avg %.0f stocks/date",
+        len(result),
+        result.notna().sum(axis=1).mean(),
+    )
     return result
 
 
 # ═══════════════════════════════════════════════════════════════════════
 # 4. Backtest
 # ═══════════════════════════════════════════════════════════════════════
+
 
 @dataclass
 class BacktestResult:
@@ -460,8 +544,10 @@ class BacktestResult:
 
 
 def run_backtest(
-    signal: pd.DataFrame, close: pd.DataFrame,
-    cfg: Config, regimes: pd.Series | None = None,
+    signal: pd.DataFrame,
+    close: pd.DataFrame,
+    cfg: Config,
+    regimes: pd.Series | None = None,
 ) -> BacktestResult:
     """Backtest with T+1, transaction costs, regime cash overlay."""
     common_dates = sorted(signal.index.intersection(close.index))
@@ -482,7 +568,7 @@ def run_backtest(
     pos_curve: list[int] = []
     regime_curve: list[str] = []
     total_trades = 0
-    rebalance_dates = set(common_dates[0::cfg.rebalance_freq]) | {common_dates[0]}
+    rebalance_dates = set(common_dates[0 :: cfg.rebalance_freq]) | {common_dates[0]}
 
     for i, date in enumerate(common_dates):
         dt = pd.Timestamp(date)
@@ -544,7 +630,11 @@ def run_backtest(
                 # Signal-weighted sizing
                 sig_abs = selected.abs()
                 sig_sum = sig_abs.sum()
-                sig_weights = sig_abs / sig_sum if sig_sum > 1e-10 else pd.Series(1.0 / n_pick, index=selected.index)
+                sig_weights = (
+                    sig_abs / sig_sum
+                    if sig_sum > 1e-10
+                    else pd.Series(1.0 / n_pick, index=selected.index)
+                )
 
                 for sym, w in sig_weights.items():
                     px = float(close.loc[dt, sym])
@@ -560,9 +650,14 @@ def run_backtest(
                         holdings[sym] = holdings.get(sym, 0) + shares
                         total_trades += 1
 
-                turn_curve.append(sum(holdings.get(s, 0) * float(close.loc[dt, s])
-                                      for s in holdings if not pd.isna(close.loc[dt, s]))
-                                  / max(current_equity, 1))
+                turn_curve.append(
+                    sum(
+                        holdings.get(s, 0) * float(close.loc[dt, s])
+                        for s in holdings
+                        if not pd.isna(close.loc[dt, s])
+                    )
+                    / max(current_equity, 1)
+                )
             else:
                 turn_curve.append(0.0)
         else:
@@ -594,6 +689,7 @@ def run_backtest(
 # ═══════════════════════════════════════════════════════════════════════
 # 5. Factor IC Validation
 # ═══════════════════════════════════════════════════════════════════════
+
 
 def compute_factor_ic(
     factor_panels: dict[str, pd.DataFrame],
@@ -631,7 +727,9 @@ def compute_factor_ic(
             try:
                 ic, pv = spearmanr(fv[mask], rv[mask])
                 if not np.isnan(ic):
-                    ics.append({"date": str(dt.date()), "ic": float(ic), "p_value": float(pv)})
+                    ics.append(
+                        {"date": str(dt.date()), "ic": float(ic), "p_value": float(pv)}
+                    )
             except Exception:
                 continue
 
@@ -655,12 +753,19 @@ def compute_factor_ic(
             for r, v in sorted(ic_by_regime.items())
         }
 
-        fidx = [d[0] for d in FACTOR_DEFS].index(fname) if fname in [d[0] for d in FACTOR_DEFS] else -1
+        fidx = (
+            [d[0] for d in FACTOR_DEFS].index(fname)
+            if fname in [d[0] for d in FACTOR_DEFS]
+            else -1
+        )
         family = FACTOR_DEFS[fidx][4] if fidx >= 0 else "Unknown"
 
         results[fname] = {
-            "mean_ic": mean_ic, "std_ic": std_ic, "ir": ir,
-            "t_stat": t_stat, "n_dates": len(ics),
+            "mean_ic": mean_ic,
+            "std_ic": std_ic,
+            "ir": ir,
+            "t_stat": t_stat,
+            "n_dates": len(ics),
             "positive_pct": float((ic_arr > 0).mean()),
             "direction": "Long" if FACTOR_DIR_MAP.get(fname, 1) > 0 else "Short",
             "family": family,
@@ -674,8 +779,11 @@ def compute_factor_ic(
 # 6. Metrics & Reporting
 # ═══════════════════════════════════════════════════════════════════════
 
+
 def compute_metrics(
-    bt: BacktestResult, cfg: Config, benchmark: pd.Series | None = None,
+    bt: BacktestResult,
+    cfg: Config,
+    benchmark: pd.Series | None = None,
 ) -> dict[str, Any]:
     """Compute performance metrics."""
     eq, dr = bt.equity, bt.daily_returns
@@ -695,7 +803,9 @@ def compute_metrics(
     calmar = abs(ann_ret / max(abs(max_dd), 0.01)) if max_dd < -0.01 else float("inf")
 
     neg_dr = dr[dr < 0]
-    dd_sd = float(np.sqrt(np.mean(neg_dr ** 2)) * np.sqrt(252)) if len(neg_dr) > 5 else 0.0
+    dd_sd = (
+        float(np.sqrt(np.mean(neg_dr**2)) * np.sqrt(252)) if len(neg_dr) > 5 else 0.0
+    )
     sortino = ann_ret / max(dd_sd, 0.001)
 
     win_rate = float((dr > 0).mean())
@@ -709,17 +819,23 @@ def compute_metrics(
 
     regime_breakdown: dict[str, dict] = {}
     if not bt.regimes.empty:
-        reg_df = pd.DataFrame({"return": dr.clip(-0.2, 0.2), "regime": bt.regimes}).dropna()
+        reg_df = pd.DataFrame(
+            {"return": dr.clip(-0.2, 0.2), "regime": bt.regimes}
+        ).dropna()
         for r in sorted(reg_df["regime"].unique()):
             sub = reg_df[reg_df["regime"] == r]
             r_mean = float(sub["return"].mean())
             r_std = float(sub["return"].std()) if len(sub) > 1 else 0.0
-            r_sharpe = r_mean / max(r_std, 1e-10) * np.sqrt(252) if r_std > 1e-10 else 0.0
+            r_sharpe = (
+                r_mean / max(r_std, 1e-10) * np.sqrt(252) if r_std > 1e-10 else 0.0
+            )
             regime_breakdown[r] = {
                 "n_days": len(sub),
                 "mean_return": round(r_mean * 100, 3),
                 "sharpe": round(r_sharpe, 2),
-                "total_return_pct": round(float((1 + sub["return"]).prod() - 1) * 100, 2),
+                "total_return_pct": round(
+                    float((1 + sub["return"]).prod() - 1) * 100, 2
+                ),
             }
 
     avg_turn = float(bt.turnover.mean()) if not bt.turnover.empty else 0.0
@@ -748,9 +864,9 @@ def compute_metrics(
 def _format_metrics(m: dict[str, Any]) -> None:
     """Print formatted metrics."""
     print(f"  {'─' * 42}")
-    tot = m.get('total_return_pct', 0)
-    bench = m.get('benchmark_return_pct', 0)
-    excess = m.get('excess_return_pct', 0)
+    tot = m.get("total_return_pct", 0)
+    bench = m.get("benchmark_return_pct", 0)
+    excess = m.get("excess_return_pct", 0)
     print(f"  {'Total Return':20s} {tot:>+9.2f}%  {bench:>+9.2f}%  {excess:>+9.2f}%")
     print(f"  {'Annual Return':20s} {m.get('annual_return_pct', 0):>+9.2f}%")
     print(f"  {'Sharpe':20s} {m.get('sharpe_ratio', 0):>9.2f}")
@@ -765,24 +881,33 @@ def _format_metrics(m: dict[str, Any]) -> None:
         print(f"  {'Regime':>20s} {'Days':>6s} {'Return':>10s} {'Sharpe':>8s}")
         for r in sorted(rb.keys()):
             rd = rb[r]
-            print(f"  {r:>20s} {rd['n_days']:>6d} {rd['total_return_pct']:>+9.2f}% {rd['sharpe']:>8.2f}")
+            print(
+                f"  {r:>20s} {rd['n_days']:>6d} {rd['total_return_pct']:>+9.2f}% {rd['sharpe']:>8.2f}"
+            )
     print(f"  {'─' * 42}")
 
 
 def _generate_report(
-    metrics: dict[str, Any], ic_results: dict[str, Any],
-    regimes: pd.Series, factor_panels: dict[str, pd.DataFrame],
-    cfg: Config, output_dir: Path,
+    metrics: dict[str, Any],
+    ic_results: dict[str, Any],
+    regimes: pd.Series,
+    factor_panels: dict[str, pd.DataFrame],
+    cfg: Config,
+    output_dir: Path,
 ) -> None:
     """Generate result.json, manifest.json, report.md."""
     output_dir.mkdir(parents=True, exist_ok=True)
 
     class NpEncoder(json.JSONEncoder):
         def default(self, o):
-            if isinstance(o, (np.integer,)): return int(o)
-            if isinstance(o, (np.floating,)): return float(o)
-            if isinstance(o, np.bool_): return bool(o)
-            if isinstance(o, np.ndarray): return o.tolist()
+            if isinstance(o, (np.integer,)):
+                return int(o)
+            if isinstance(o, (np.floating,)):
+                return float(o)
+            if isinstance(o, np.bool_):
+                return bool(o)
+            if isinstance(o, np.ndarray):
+                return o.tolist()
             return super().default(o)
 
     # result.json
@@ -790,16 +915,22 @@ def _generate_report(
         "strategy": "Regime-Conditional Multi-Factor Alpha",
         "period": {"start": cfg.start, "end": cfg.end},
         "config": {
-            "top_n": cfg.top_n, "rebalance_freq": cfg.rebalance_freq,
-            "n_factors": N_FACTORS, "factor_names": FACTOR_NAMES,
-            "commission": cfg.commission, "stamp_tax": cfg.stamp_tax,
-            "slippage": cfg.slippage, "min_price": cfg.min_price,
+            "top_n": cfg.top_n,
+            "rebalance_freq": cfg.rebalance_freq,
+            "n_factors": N_FACTORS,
+            "factor_names": FACTOR_NAMES,
+            "commission": cfg.commission,
+            "stamp_tax": cfg.stamp_tax,
+            "slippage": cfg.slippage,
+            "min_price": cfg.min_price,
             "regime_cash": REGIME_CASH,
         },
         "performance": {k: v for k, v in metrics.items() if k != "regime_breakdown"},
         "regime_breakdown": metrics.get("regime_breakdown", {}),
         "ic_analysis": ic_results,
-        "regime_distribution": {str(k): int(v) for k, v in regimes.value_counts().items()},
+        "regime_distribution": {
+            str(k): int(v) for k, v in regimes.value_counts().items()
+        },
     }
     with open(output_dir / "result.json", "w") as f:
         json.dump(result, f, cls=NpEncoder, indent=2, ensure_ascii=False)
@@ -807,9 +938,14 @@ def _generate_report(
     # manifest.json
     manifest = {
         "command": "scripts/best_strategy_definitive.py",
-        "args": {"start": cfg.start, "end": cfg.end,
-                 "top_n": cfg.top_n, "rebalance_freq": cfg.rebalance_freq},
-        "exit_code": 0, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "args": {
+            "start": cfg.start,
+            "end": cfg.end,
+            "top_n": cfg.top_n,
+            "rebalance_freq": cfg.rebalance_freq,
+        },
+        "exit_code": 0,
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     with open(output_dir / "manifest.json", "w") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
@@ -851,7 +987,8 @@ def _generate_report(
         rb = metrics.get("regime_breakdown", {}).get(r, {})
         lines.append(
             f"| {r} | {nd} | {cp:.0f}% | {rb.get('mean_return', 0):+.3f}% | "
-            f"{rb.get('sharpe', 0):.2f} | {rb.get('total_return_pct', 0):+.2f}% |")
+            f"{rb.get('sharpe', 0):.2f} | {rb.get('total_return_pct', 0):+.2f}% |"
+        )
     lines += [
         "",
         "## Factor Families",
@@ -873,25 +1010,33 @@ def _generate_report(
         if "error" in ic:
             lines.append(
                 f"| {fname} | {ic.get('family', '?')} | {ic.get('direction', '?')} "
-                f"| ERR: {ic['error']} | — | — | — | — |")
+                f"| ERR: {ic['error']} | — | — | — | — |"
+            )
         else:
             lines.append(
                 f"| {fname} | {ic.get('family', '?')} | {ic.get('direction', '?')} "
-                f"| {ic.get('mean_ic', 0)*100:+.3f}% | {ic.get('ir', 0):.3f} "
-                f"| {ic.get('t_stat', 0):+.2f} | {ic.get('positive_pct', 0)*100:.0f}% "
-                f"| {ic.get('n_dates', 0)} |")
+                f"| {ic.get('mean_ic', 0) * 100:+.3f}% | {ic.get('ir', 0):.3f} "
+                f"| {ic.get('t_stat', 0):+.2f} | {ic.get('positive_pct', 0) * 100:.0f}% "
+                f"| {ic.get('n_dates', 0)} |"
+            )
 
     sorted_ic = sorted(
-        [(f, ic_results[f]) for f in FACTOR_NAMES if "mean_ic" in ic_results.get(f, {})],
-        key=lambda x: abs(x[1]["mean_ic"]), reverse=True,
+        [
+            (f, ic_results[f])
+            for f in FACTOR_NAMES
+            if "mean_ic" in ic_results.get(f, {})
+        ],
+        key=lambda x: abs(x[1]["mean_ic"]),
+        reverse=True,
     )
     if sorted_ic:
         lines += ["", "### Top Factors by |Mean IC|", ""]
         for fname, ic in sorted_ic[:6]:
             lines.append(
                 f"1. **{fname}** ({ic.get('family', '?')}): "
-                f"Mean IC = {ic['mean_ic']*100:+.3f}%, IR = {ic['ir']:.3f}, "
-                f"T = {ic['t_stat']:+.2f}")
+                f"Mean IC = {ic['mean_ic'] * 100:+.3f}%, IR = {ic['ir']:.3f}, "
+                f"T = {ic['t_stat']:+.2f}"
+            )
 
     lines += [
         "",
@@ -907,6 +1052,7 @@ def _generate_report(
 # ═══════════════════════════════════════════════════════════════════════
 # 7. Pipeline
 # ═══════════════════════════════════════════════════════════════════════
+
 
 def run_pipeline(cfg: Config, quiet: bool = False) -> dict[str, Any]:
     """Run the full strategy pipeline."""
@@ -960,13 +1106,21 @@ def run_pipeline(cfg: Config, quiet: bool = False) -> dict[str, Any]:
     elapsed = time.time() - t0
     if not quiet:
         m = metrics
-        logger.info("Done: Ret=%+.2f%% Sharpe=%.2f DD=%.2f%% [%.1fs]",
-                     m.get("total_return_pct", 0), m.get("sharpe_ratio", 0),
-                     m.get("max_drawdown_pct", 0), elapsed)
+        logger.info(
+            "Done: Ret=%+.2f%% Sharpe=%.2f DD=%.2f%% [%.1fs]",
+            m.get("total_return_pct", 0),
+            m.get("sharpe_ratio", 0),
+            m.get("max_drawdown_pct", 0),
+            elapsed,
+        )
 
     return {
-        "metrics": metrics, "bt": bt, "signal": signal,
-        "ic_results": ic_results, "regimes": regimes, "elapsed": elapsed,
+        "metrics": metrics,
+        "bt": bt,
+        "signal": signal,
+        "ic_results": ic_results,
+        "regimes": regimes,
+        "elapsed": elapsed,
         "factor_panels": factor_panels,
     }
 
@@ -975,11 +1129,15 @@ def run_walk_forward(cfg: Config) -> dict[str, Any]:
     """Walk-forward cross-validation."""
     dates = pd.bdate_range(cfg.start, cfg.end)
     if len(dates) < cfg.walk_forward_folds * 15:
-        return {"error": f"Too few dates ({len(dates)}) for {cfg.walk_forward_folds} folds"}
+        return {
+            "error": f"Too few dates ({len(dates)}) for {cfg.walk_forward_folds} folds"
+        }
 
     folds, sharpes = [], []
     fold_size = len(dates) // cfg.walk_forward_folds
-    logger.info("Walk-forward: %d folds, ~%d dates/fold", cfg.walk_forward_folds, fold_size)
+    logger.info(
+        "Walk-forward: %d folds, ~%d dates/fold", cfg.walk_forward_folds, fold_size
+    )
 
     for fold in range(cfg.walk_forward_folds):
         fs = dates[fold * fold_size].strftime("%Y-%m-%d")
@@ -987,22 +1145,34 @@ def run_walk_forward(cfg: Config) -> dict[str, Any]:
             fe = dates[-1].strftime("%Y-%m-%d")
         else:
             fe = dates[(fold + 1) * fold_size - 1].strftime("%Y-%m-%d")
-        fc = Config(start=fs, end=fe, top_n=cfg.top_n, rebalance_freq=cfg.rebalance_freq)
+        fc = Config(
+            start=fs, end=fe, top_n=cfg.top_n, rebalance_freq=cfg.rebalance_freq
+        )
         try:
             result = run_pipeline(fc, quiet=True)
             if result and "metrics" in result and "error" not in result["metrics"]:
                 m = result["metrics"]
-                folds.append({
-                    "fold": fold + 1, "start": fs, "end": fe,
-                    "sharpe": m.get("sharpe_ratio", 0),
-                    "ret": m.get("total_return_pct", 0),
-                    "dd": m.get("max_drawdown_pct", 0),
-                    "n": m.get("n_trading_days", 0),
-                })
+                folds.append(
+                    {
+                        "fold": fold + 1,
+                        "start": fs,
+                        "end": fe,
+                        "sharpe": m.get("sharpe_ratio", 0),
+                        "ret": m.get("total_return_pct", 0),
+                        "dd": m.get("max_drawdown_pct", 0),
+                        "n": m.get("n_trading_days", 0),
+                    }
+                )
                 sharpes.append(m.get("sharpe_ratio", 0))
-                logger.info("  Fold %d/%d: %s→%s Sharpe=%.2f Ret=%+.2f%%",
-                             fold + 1, cfg.walk_forward_folds, fs, fe,
-                             sharpes[-1], m.get("total_return_pct", 0))
+                logger.info(
+                    "  Fold %d/%d: %s→%s Sharpe=%.2f Ret=%+.2f%%",
+                    fold + 1,
+                    cfg.walk_forward_folds,
+                    fs,
+                    fe,
+                    sharpes[-1],
+                    m.get("total_return_pct", 0),
+                )
         except Exception as e:
             logger.warning("  Fold %d failed: %s", fold + 1, e)
 
@@ -1022,6 +1192,7 @@ def run_walk_forward(cfg: Config) -> dict[str, Any]:
 # 8. CLI
 # ═══════════════════════════════════════════════════════════════════════
 
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Best Strategy Definitive — Regime-Conditional Multi-Factor Alpha"
@@ -1038,8 +1209,9 @@ def main() -> int:
     if args.debug:
         logger.setLevel(logging.DEBUG)
 
-    cfg = Config(start=args.start, end=args.end, top_n=args.top_n,
-                 rebalance_freq=args.rebalance)
+    cfg = Config(
+        start=args.start, end=args.end, top_n=args.top_n, rebalance_freq=args.rebalance
+    )
     if args.extended:
         cfg.start, cfg.end = "2026-01-05", "2026-07-01"
 
@@ -1054,8 +1226,10 @@ def main() -> int:
         print(f"  WALK-FORWARD ({args.walk_forward} folds)")
         print(f"{'=' * 62}")
         for f in wi["folds"]:
-            print(f"  Fold {f['fold']:2d}: Sharpe={f['sharpe']:7.2f}  "
-                  f"Ret={f['ret']:+7.2f}%  DD={f['dd']:6.2f}%  N={f['n']:3d}")
+            print(
+                f"  Fold {f['fold']:2d}: Sharpe={f['sharpe']:7.2f}  "
+                f"Ret={f['ret']:+7.2f}%  DD={f['dd']:6.2f}%  N={f['n']:3d}"
+            )
         if wi.get("mean_sharpe"):
             print(f"  {'─' * 58}")
             print(f"  Mean: {wi['mean_sharpe']:7.2f}  Std: {wi['std_sharpe']:7.2f}")
@@ -1071,17 +1245,27 @@ def main() -> int:
     # Output
     run_id = f"best_definitive_{time.strftime('%Y%m%d_%H%M%S')}_{np.random.randint(100000, 999999)}"
     output_dir = TEMP_DIR / run_id
-    _generate_report(result["metrics"], result["ic_results"], result["regimes"],
-                     result.get("factor_panels", {}), cfg, output_dir)
+    _generate_report(
+        result["metrics"],
+        result["ic_results"],
+        result["regimes"],
+        result.get("factor_panels", {}),
+        cfg,
+        output_dir,
+    )
 
     # Daily equity parquet
     bt = result["bt"]
     if bt and not bt.equity.empty:
-        daily = pd.DataFrame({
-            "equity": bt.equity, "return": bt.daily_returns,
-            "turnover": bt.turnover, "holdings": bt.n_holdings,
-            "regime": bt.regimes,
-        })
+        daily = pd.DataFrame(
+            {
+                "equity": bt.equity,
+                "return": bt.daily_returns,
+                "turnover": bt.turnover,
+                "holdings": bt.n_holdings,
+                "regime": bt.regimes,
+            }
+        )
         daily.to_parquet(output_dir / "daily_equity.parquet")
 
     # Print summary
@@ -1096,15 +1280,21 @@ def main() -> int:
     _format_metrics(m)
 
     sorted_ic = sorted(
-        [(f, result["ic_results"][f]) for f in FACTOR_NAMES
-         if "mean_ic" in result["ic_results"].get(f, {})],
-        key=lambda x: abs(x[1]["mean_ic"]), reverse=True,
+        [
+            (f, result["ic_results"][f])
+            for f in FACTOR_NAMES
+            if "mean_ic" in result["ic_results"].get(f, {})
+        ],
+        key=lambda x: abs(x[1]["mean_ic"]),
+        reverse=True,
     )
     if sorted_ic:
         print("\n  Top Factors by |Mean IC|:")
         for fname, ic in sorted_ic[:8]:
-            print(f"    {fname:25s}  IC={ic['mean_ic']*100:+.3f}%  "
-                  f"IR={ic['ir']:.3f}  T={ic['t_stat']:+.2f}  {ic['n_dates']}d")
+            print(
+                f"    {fname:25s}  IC={ic['mean_ic'] * 100:+.3f}%  "
+                f"IR={ic['ir']:.3f}  T={ic['t_stat']:+.2f}  {ic['n_dates']}d"
+            )
 
     print(f"\n  Report: {output_dir}/report.md")
     print(f"  JSON:   {output_dir}/result.json")

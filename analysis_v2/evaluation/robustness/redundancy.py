@@ -56,7 +56,8 @@ def compute_effective_dimension(corr_matrix: np.ndarray) -> float:
         raise ValueError(f"相关矩阵必须是方阵，实际形状: {corr_matrix.shape}")
 
     if not np.isfinite(corr_matrix).all():
-        raise ValueError("相关矩阵包含 NaN 或 Inf")
+        msg = "相关矩阵包含 NaN 或 Inf"
+        raise ValueError(msg)
 
     # 计算特征值（只需特征值，不需特征向量）
     eigenvalues = np.linalg.eigvalsh(corr_matrix)

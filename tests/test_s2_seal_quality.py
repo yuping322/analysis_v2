@@ -25,9 +25,7 @@ import pandas as pd
 import pytest
 
 # ── Module loading ───────────────────────────────────────────────
-SCRIPT = Path(
-    "analysis_v2/cli_commands/sentiment_debug/s2_seal_quality.py"
-).resolve()
+SCRIPT = Path("analysis_v2/cli_commands/sentiment_debug/s2_seal_quality.py").resolve()
 SPEC = importlib.util.spec_from_file_location("sentiment_s2_module", SCRIPT)
 MOD = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = MOD
@@ -110,10 +108,10 @@ class MockRow(dict):
 def _r(**kwargs) -> dict:
     """Build a mock row dict for _seal_quality()."""
     defaults = {
-        "fd_amount": 5_000_000,      # 500w 封单
-        "float_mv": 1_000_000_000,   # 10亿 流通市值
-        "first_time": 93000,          # 9:30 开盘即封板
-        "open_times": 0,              # 未开板
+        "fd_amount": 5_000_000,  # 500w 封单
+        "float_mv": 1_000_000_000,  # 10亿 流通市值
+        "first_time": 93000,  # 9:30 开盘即封板
+        "open_times": 0,  # 未开板
     }
     defaults.update(kwargs)
     return defaults
@@ -124,16 +122,21 @@ class TestSealQualityBasic:
 
     def test_perfect_seal(self):
         """开盘即封，未开板 → 理论最高分"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=93000, open_times=0)
+        r = _r(
+            fd_amount=10_000_000, float_mv=1_000_000_000, first_time=93000, open_times=0
+        )
         # ratio=0.01, time_score=1.0, open_score=1.0
         # score = 0.01 * 1.0 * 1.0 = 0.01
         assert abs(_seal_quality(r) - 0.01) < 1e-10
 
     def test_mid_day_seal(self):
         """下午封板 (14:00 = 140000) → time_score 较低"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=140000, open_times=0)
+        r = _r(
+            fd_amount=10_000_000,
+            float_mv=1_000_000_000,
+            first_time=140000,
+            open_times=0,
+        )
         # first_minutes = (14-9)*60 + 0 - 30 = 270
         # time_score = 1 - 270/240 = -0.125 → max(0, ...) = 0
         # score = 0.01 * 0 * 1.0 = 0.0
@@ -141,8 +144,12 @@ class TestSealQualityBasic:
 
     def test_afternoon_seal_partial(self):
         """11:00 封板 (110000)"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=110000, open_times=0)
+        r = _r(
+            fd_amount=10_000_000,
+            float_mv=1_000_000_000,
+            first_time=110000,
+            open_times=0,
+        )
         # first_minutes = (11-9)*60 + 0 - 30 = 90
         # time_score = 1 - 90/240 = 0.625
         # score = 0.01 * 0.625 * 1.0 = 0.00625
@@ -150,31 +157,36 @@ class TestSealQualityBasic:
 
     def test_has_opened_once(self):
         """开板1次 → open_score=1-1/3=0.6667"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=93000, open_times=1)
+        r = _r(
+            fd_amount=10_000_000, float_mv=1_000_000_000, first_time=93000, open_times=1
+        )
         # score = 0.01 * 1.0 * (1 - 1/3) = 0.01 * 2/3 = 0.006666...
-        expected = 0.01 * (1 - 1/3)
+        expected = 0.01 * (1 - 1 / 3)
         assert abs(_seal_quality(r) - expected) < 1e-10
 
     def test_opened_multiple_times(self):
         """开板多次 → open_times≥1, min(open_times,1)=1, open_score=2/3"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=93000, open_times=5)
-        expected = 0.01 * (1 - 1/3)
+        r = _r(
+            fd_amount=10_000_000, float_mv=1_000_000_000, first_time=93000, open_times=5
+        )
+        expected = 0.01 * (1 - 1 / 3)
         assert abs(_seal_quality(r) - expected) < 1e-10
 
     def test_large_fd_amount(self):
         """大额封单 → ratio大，评分高"""
-        r = _r(fd_amount=5_000_000_000, float_mv=1_000_000_000,
-               first_time=93000, open_times=0)
+        r = _r(
+            fd_amount=5_000_000_000,
+            float_mv=1_000_000_000,
+            first_time=93000,
+            open_times=0,
+        )
         # ratio = 5_000_000_000 / 1_000_000_000 = 5.0
         # score = 5.0 * 1.0 * 1.0 = 5.0
         assert abs(_seal_quality(r) - 5.0) < 1e-10
 
     def test_small_float_mv(self):
         """小流通市值 → ratio大"""
-        r = _r(fd_amount=500_000, float_mv=50_000_000,
-               first_time=93000, open_times=0)
+        r = _r(fd_amount=500_000, float_mv=50_000_000, first_time=93000, open_times=0)
         # ratio = 500000 / 50000000 = 0.01
         # score = 0.01 * 1.0 * 1.0 = 0.01
         assert abs(_seal_quality(r) - 0.01) < 1e-10
@@ -185,32 +197,32 @@ class TestSealQualityEdgeCases:
 
     def test_zero_fd_amount(self):
         """fd_amount=0 → 评分为0"""
-        r = _r(fd_amount=0, float_mv=1_000_000_000,
-               first_time=93000, open_times=0)
+        r = _r(fd_amount=0, float_mv=1_000_000_000, first_time=93000, open_times=0)
         assert _seal_quality(r) == 0.0
 
     def test_negative_fd_amount(self):
         """fd_amount<0 → 评分为0（clamped by fd <= 0 check）"""
-        r = _r(fd_amount=-100, float_mv=1_000_000_000,
-               first_time=93000, open_times=0)
+        r = _r(fd_amount=-100, float_mv=1_000_000_000, first_time=93000, open_times=0)
         assert _seal_quality(r) == 0.0
 
     def test_NaN_fd_amount(self):
         """fd_amount=NaN → 评分为0"""
-        r = _r(fd_amount=float("nan"), float_mv=1_000_000_000,
-               first_time=93000, open_times=0)
+        r = _r(
+            fd_amount=float("nan"),
+            float_mv=1_000_000_000,
+            first_time=93000,
+            open_times=0,
+        )
         assert _seal_quality(r) == 0.0
 
     def test_zero_float_mv(self):
         """float_mv=0 → 评分为0"""
-        r = _r(fd_amount=5_000_000, float_mv=0,
-               first_time=93000, open_times=0)
+        r = _r(fd_amount=5_000_000, float_mv=0, first_time=93000, open_times=0)
         assert _seal_quality(r) == 0.0
 
     def test_None_fd_amount(self):
         """fd_amount=None → 评分为0"""
-        r = _r(fd_amount=None, float_mv=1_000_000_000,
-               first_time=93000, open_times=0)
+        r = _r(fd_amount=None, float_mv=1_000_000_000, first_time=93000, open_times=0)
         assert _seal_quality(r) == 0.0
 
     def test_missing_fd_amount_key(self):
@@ -221,31 +233,38 @@ class TestSealQualityEdgeCases:
 
     def test_missing_first_time(self):
         """first_time=None → time_score=0.5"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=None, open_times=0)
+        r = _r(
+            fd_amount=10_000_000, float_mv=1_000_000_000, first_time=None, open_times=0
+        )
         # ratio=0.01, time_score=0.5, open_score=1.0
         # score = 0.01 * 0.5 * 1.0 = 0.005
         assert abs(_seal_quality(r) - 0.005) < 1e-10
 
     def test_missing_open_times(self):
         """open_times不可用 → open_score=0.8"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=93000, open_times=float("nan"))
+        r = _r(
+            fd_amount=10_000_000,
+            float_mv=1_000_000_000,
+            first_time=93000,
+            open_times=float("nan"),
+        )
         # ratio=0.01, time_score=1.0, open_score=0.8
         # score = 0.01 * 1.0 * 0.8 = 0.008
         assert abs(_seal_quality(r) - 0.008) < 1e-10
 
     def test_missing_first_time_no_crash(self):
         """first_time完全缺失 → 不会崩溃"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=None, open_times=0)
+        r = _r(
+            fd_amount=10_000_000, float_mv=1_000_000_000, first_time=None, open_times=0
+        )
         result = _seal_quality(r)
         assert result >= 0
 
     def test_negative_first_minutes(self):
         """封板时间早于930 → first_minutes < 0 → clamped to 0"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=92500, open_times=0)
+        r = _r(
+            fd_amount=10_000_000, float_mv=1_000_000_000, first_time=92500, open_times=0
+        )
         # first_minutes = (9-9)*60 + 25 - 30 = -5 → clamped to 0
         # time_score = 1 - 0/240 = 1.0
         # score = 0.01 * 1.0 * 1.0 = 0.01
@@ -253,8 +272,12 @@ class TestSealQualityEdgeCases:
 
     def test_first_time_with_milliseconds(self):
         """first_time带毫秒 → hh=93, first_minutes=5010, time_score=0"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=93000123, open_times=0)
+        r = _r(
+            fd_amount=10_000_000,
+            float_mv=1_000_000_000,
+            first_time=93000123,
+            open_times=0,
+        )
         # ft_str="93000123", hh=93, first_minutes=(93-9)*60+0-30=5010
         # time_score = max(0, 1 - 5010/240) = 0
         result = _seal_quality(r)
@@ -262,8 +285,12 @@ class TestSealQualityEdgeCases:
 
     def test_too_late_seal(self):
         """封板时间 > 1500 → first_minutes > 240 → time_score=0"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=150000, open_times=0)
+        r = _r(
+            fd_amount=10_000_000,
+            float_mv=1_000_000_000,
+            first_time=150000,
+            open_times=0,
+        )
         # first_minutes = (15-9)*60 + 0 - 30 = 330
         # time_score = max(0, 1 - 330/240) = 0
         # score = 0.01 * 0 * 1.0 = 0.0
@@ -271,8 +298,12 @@ class TestSealQualityEdgeCases:
 
     def test_evening_seal_time(self):
         """异常封板时间如 250000 → hh=25, first_minutes=930, time_score=0"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=250000, open_times=0)
+        r = _r(
+            fd_amount=10_000_000,
+            float_mv=1_000_000_000,
+            first_time=250000,
+            open_times=0,
+        )
         # hh=25, first_minutes=(25-9)*60+0-30=930
         # time_score = max(0, 1 - 930/240) = 0
         result = _seal_quality(r)
@@ -280,15 +311,20 @@ class TestSealQualityEdgeCases:
 
     def test_first_time_as_float(self):
         """first_time是浮点数格式如 93000.0 → 转 int 后正常"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=93000.0, open_times=0)
+        r = _r(
+            fd_amount=10_000_000,
+            float_mv=1_000_000_000,
+            first_time=93000.0,
+            open_times=0,
+        )
         # Should work the same as 93000
         assert abs(_seal_quality(r) - 0.01) < 1e-10
 
     def test_first_time_short_format(self):
         """first_time=931 → zfill(6)='000931' → hh=00,mm=09,first_minutes=-561→0,time_score=1"""
-        r = _r(fd_amount=10_000_000, float_mv=1_000_000_000,
-               first_time=931, open_times=0)
+        r = _r(
+            fd_amount=10_000_000, float_mv=1_000_000_000, first_time=931, open_times=0
+        )
         # ft_str='000931', hh=00, mm=09, first_minutes=(0-9)*60+9-30=-561→0
         # time_score = 1 - 0/240 = 1.0, score = 0.01 * 1.0 * 1.0 = 0.01
         result = _seal_quality(r)

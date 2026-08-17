@@ -59,7 +59,11 @@ class PanelExpressionFactor(FactorBase):
             end_ts = pd.Timestamp.now()
 
         count = kwargs.get("count", 600)
-        start_ts = pd.Timestamp(start_date) if start_date else end_ts - pd.Timedelta(days=count)
+        start_ts = (
+            pd.Timestamp(start_date)
+            if start_date
+            else end_ts - pd.Timedelta(days=count)
+        )
 
         raw_panels: dict[str, list[pd.Series]] = {}
         all_dates: set[pd.Timestamp] = set()
@@ -108,12 +112,16 @@ class PanelExpressionFactor(FactorBase):
             logger.error("PanelExpressionFactor '%s' eval failed: %s", self.name, e)
             return pd.DataFrame()
 
-        if isinstance(result_series, pd.Series) and isinstance(result_series.index, pd.MultiIndex):
+        if isinstance(result_series, pd.Series) and isinstance(
+            result_series.index, pd.MultiIndex
+        ):
             result_df = result_series.unstack(level="symbol")
         elif isinstance(result_series, pd.DataFrame):
             result_df = result_series
         else:
-            logger.warning("PanelExpressionFactor '%s' unexpected result type", self.name)
+            logger.warning(
+                "PanelExpressionFactor '%s' unexpected result type", self.name
+            )
             return pd.DataFrame()
 
         if start_date:

@@ -1,4 +1,5 @@
 """扫描所有 factors/2026/ 日期，列出每个日期缺哪些文件 + 哪些文件大小异常(空文件)。"""
+
 from pathlib import Path
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/factors/2026")

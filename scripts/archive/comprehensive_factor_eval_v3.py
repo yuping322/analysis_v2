@@ -2,7 +2,7 @@
 DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替。
 
 此文件为历史脚本，保留用于参考。请勿复制此文件的代码模式
-(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC / 
+(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC /
  groupby(industry).transform 自写中性化)。
 
 替代方案：
@@ -11,6 +11,7 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 - 综合评估: analysis-v2 eval comprehensive
 - API 详见 docs/api_reference.md
 """
+
 import os
 import pathlib
 import sys
@@ -37,7 +38,13 @@ print("=" * 75)
 # ═══════ 1. 加载行情数据 ═══════
 print("\n[1/4] 加载数据...")
 t0 = time.time()
-dates = sorted([d.split("=")[1] for d in os.listdir(f"{CACHE}/stock_daily") if d.startswith("date=")])
+dates = sorted(
+    [
+        d.split("=")[1]
+        for d in os.listdir(f"{CACHE}/stock_daily")
+        if d.startswith("date=")
+    ]
+)
 dates = [d for d in dates if "2025-09-01" <= d <= "2026-06-26"]
 
 all_dfs = []
@@ -47,29 +54,52 @@ for dt in dates:
         df = df.drop_duplicates(subset=["symbol"])
         df["date"] = pd.to_datetime(dt)
         all_dfs.append(df)
-    except: continue
+    except:
+        continue
 
 full = pd.concat(all_dfs, ignore_index=True)
 full["symbol"] = full["symbol"].str.upper().str.strip()
 
-c = full.pivot_table(index="date", columns="symbol", values="close").sort_index().astype(np.float64)
+c = (
+    full.pivot_table(index="date", columns="symbol", values="close")
+    .sort_index()
+    .astype(np.float64)
+)
 c = c.dropna(axis=1, thresh=60)
-v = full.pivot_table(index="date", columns="symbol", values="volume").sort_index().astype(np.float64)
+v = (
+    full.pivot_table(index="date", columns="symbol", values="volume")
+    .sort_index()
+    .astype(np.float64)
+)
 v = v[c.columns.intersection(v.columns)]
-a = full.pivot_table(index="date", columns="symbol", values="amount").sort_index().astype(np.float64)
+a = (
+    full.pivot_table(index="date", columns="symbol", values="amount")
+    .sort_index()
+    .astype(np.float64)
+)
 a = a[c.columns.intersection(a.columns)]
-h = full.pivot_table(index="date", columns="symbol", values="high").sort_index().astype(np.float64)
+h = (
+    full.pivot_table(index="date", columns="symbol", values="high")
+    .sort_index()
+    .astype(np.float64)
+)
 h = h[c.columns.intersection(h.columns)]
-l_ = full.pivot_table(index="date", columns="symbol", values="low").sort_index().astype(np.float64)
+l_ = (
+    full.pivot_table(index="date", columns="symbol", values="low")
+    .sort_index()
+    .astype(np.float64)
+)
 l_ = l_[c.columns.intersection(l_.columns)]
 rets = c.pct_change()
 S = c.shape[1]
-print(f"  OHLCV: {S} stocks x {len(c)} days ({time.time()-t0:.1f}s)", flush=True)
+print(f"  OHLCV: {S} stocks x {len(c)} days ({time.time() - t0:.1f}s)", flush=True)
 
 # ── 加载北向数据 ──
 print("  加载北向数据...", flush=True)
 nh_dir = f"{CACHE}/north_holdings"
-nh_dates = sorted([d.split("=")[1] for d in os.listdir(nh_dir) if d.startswith("date=")])
+nh_dates = sorted(
+    [d.split("=")[1] for d in os.listdir(nh_dir) if d.startswith("date=")]
+)
 # Filter to 2025-09-01 and later
 nh_dates = [d for d in nh_dates if d >= "2025-09-01"]
 all_nh = []
@@ -78,7 +108,8 @@ for dt in nh_dates:
         df = pd.read_parquet(f"{nh_dir}/date={dt}")
         df["date"] = pd.to_datetime(dt)
         all_nh.append(df)
-    except: continue
+    except:
+        continue
 
 if all_nh:
     nh_full = pd.concat(all_nh, ignore_index=True)
@@ -94,7 +125,9 @@ if all_nh:
 # ── 加载资金流向数据 ──
 print("  加载资金流向数据...", flush=True)
 mf_dir = f"{CACHE}/money_flow"
-mf_dates_all = sorted([d.split("=")[1] for d in os.listdir(mf_dir) if d.startswith("date=")])
+mf_dates_all = sorted(
+    [d.split("=")[1] for d in os.listdir(mf_dir) if d.startswith("date=")]
+)
 mf_dates = [d for d in mf_dates_all if "2025-09-01" <= d <= "2026-06-26"]
 all_mf = []
 for dt in mf_dates:
@@ -102,17 +135,26 @@ for dt in mf_dates:
         df = pd.read_parquet(f"{mf_dir}/date={dt}")
         df["date"] = pd.to_datetime(dt)
         all_mf.append(df)
-    except: continue
+    except:
+        continue
 
 if all_mf:
     mf_full = pd.concat(all_mf, ignore_index=True)
     mf_full["symbol"] = mf_full["symbol"].str.upper()
     print(f"  资金流向: {len(mf_full)} rows, {mf_full['date'].nunique()} days")
 
-    mf_super_large = mf_full.pivot_table(index="date", columns="symbol", values="super_large_net_inflow")
-    mf_large = mf_full.pivot_table(index="date", columns="symbol", values="large_net_inflow")
-    mf_medium = mf_full.pivot_table(index="date", columns="symbol", values="medium_net_inflow")
-    mf_small = mf_full.pivot_table(index="date", columns="symbol", values="small_net_inflow")
+    mf_super_large = mf_full.pivot_table(
+        index="date", columns="symbol", values="super_large_net_inflow"
+    )
+    mf_large = mf_full.pivot_table(
+        index="date", columns="symbol", values="large_net_inflow"
+    )
+    mf_medium = mf_full.pivot_table(
+        index="date", columns="symbol", values="medium_net_inflow"
+    )
+    mf_small = mf_full.pivot_table(
+        index="date", columns="symbol", values="small_net_inflow"
+    )
     mf_net = mf_full.pivot_table(index="date", columns="symbol", values="net_inflow")
     print(f"  MF panels: {mf_net.shape}")
 
@@ -124,20 +166,29 @@ for period in [1, 5, 10, 20]:
 
 all_factors = defaultdict(list)
 
+
 def eval_panel(fp):
-    if fp is None or fp.empty or fp.shape[1] < 30: return None
+    if fp is None or fp.empty or fp.shape[1] < 30:
+        return None
     result = {"n_stocks": fp.shape[1]}
     for period in [1, 5, 10, 20]:
         fr = fwd_rets[period]
         common_d = fp.index.intersection(fr.index)
-        if len(common_d) < 20: continue
-        fp_a = fp.loc[common_d]; fr_a = fr.loc[common_d]
-        valid = fp_a.notna().any(axis=1); fp_a = fp_a[valid]; fr_a = fr_a[valid]
-        if len(fp_a) < 20: continue
+        if len(common_d) < 20:
+            continue
+        fp_a = fp.loc[common_d]
+        fr_a = fr.loc[common_d]
+        valid = fp_a.notna().any(axis=1)
+        fp_a = fp_a[valid]
+        fr_a = fr_a[valid]
+        if len(fp_a) < 20:
+            continue
         try:
             ic_s = cross_sectional_ic(fp_a, fr_a, method="rank", min_stocks=30).dropna()
-        except: continue
-        if len(ic_s) < 15: continue
+        except:
+            continue
+        if len(ic_s) < 15:
+            continue
         s = ic_summary(ic_s)
         result[f"ic_{period}d"] = round(s["ic_mean"], 4)
         result[f"ir_{period}d"] = round(s["ic_ir"], 4)
@@ -145,11 +196,15 @@ def eval_panel(fp):
         result[f"n_dates_{period}d"] = len(ic_s)
     return result
 
+
 def add_factors(cat, d):
     for name, fp in d.items():
-        if fp is None or (hasattr(fp, 'empty') and fp.empty): continue
+        if fp is None or (hasattr(fp, "empty") and fp.empty):
+            continue
         r = eval_panel(fp)
-        if r: all_factors[cat].append((name, r))
+        if r:
+            all_factors[cat].append((name, r))
+
 
 # ═══════ 2. 计算已有因子（v2版本） ═══════
 print("\n[2/4] 计算已有因子(v2)...", flush=True)
@@ -166,16 +221,25 @@ if all_nh:
     # Change in holding ratio
     north_factors["north_hold_change"] = nh_change
     # North momentum (5d change)
-    north_factors["north_momentum_5d"] = nh_panel.diff(5) / nh_panel.replace(0, np.nan).clip(lower=1e-6)
+    north_factors["north_momentum_5d"] = nh_panel.diff(5) / nh_panel.replace(
+        0, np.nan
+    ).clip(lower=1e-6)
     # North divergence: price vs north flow
-    north_factors["north_divergence"] = -nh_change.rank(axis=1, pct=True) * c.pct_change(5).rank(axis=1, pct=True)
+    north_factors["north_divergence"] = -nh_change.rank(
+        axis=1, pct=True
+    ) * c.pct_change(5).rank(axis=1, pct=True)
     # North + price confirmation
     price_up = (c.pct_change(5) > 0).astype(float)
     north_up = (nh_change > 0).astype(float)
-    north_factors["north_price_confirm"] = (price_up * north_up).fillna(0).replace(0, np.nan)
+    north_factors["north_price_confirm"] = (
+        (price_up * north_up).fillna(0).replace(0, np.nan)
+    )
 
     add_factors("2_进攻Alpha", north_factors)
-    print(f"  北向: {len(north_factors)} panels, {len(all_factors['2_进攻Alpha'])-0} OK", flush=True)
+    print(
+        f"  北向: {len(north_factors)} panels, {len(all_factors['2_进攻Alpha']) - 0} OK",
+        flush=True,
+    )
 
 # ═══════ 4. 新增: 资金流向因子 ═══════
 money_flow_factors = {}
@@ -188,9 +252,13 @@ if all_mf:
     # Main force (super large + large)
     money_flow_factors["mf_main_force"] = mf_super_large + mf_large
     # Main force ratio
-    money_flow_factors["mf_main_force_ratio"] = (mf_super_large + mf_large) / mf_net.abs().replace(0, np.nan)
+    money_flow_factors["mf_main_force_ratio"] = (
+        mf_super_large + mf_large
+    ) / mf_net.abs().replace(0, np.nan)
     # Retail vs main force divergence
-    money_flow_factors["mf_retail_vs_main"] = (mf_small + mf_medium) - (mf_super_large + mf_large)
+    money_flow_factors["mf_retail_vs_main"] = (mf_small + mf_medium) - (
+        mf_super_large + mf_large
+    )
     # Super large flow cumulative
     money_flow_factors["mf_super_large_cum_5d"] = mf_super_large.rolling(5).sum()
 

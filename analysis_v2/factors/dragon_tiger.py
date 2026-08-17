@@ -26,9 +26,18 @@ logger = logging.getLogger(__name__)
 # ── 经纪人分类 (机构 vs 游资) ───────────────────────────────────
 
 _INST_KEYWORDS = (
-    "机构专用", "专用席位", "深股通专用", "沪股通专用",
-    "QFII", "RQFII", "社保基金", "保险公司", "基金公司",
-    "资产管理", "自营", "企业年金",
+    "机构专用",
+    "专用席位",
+    "深股通专用",
+    "沪股通专用",
+    "QFII",
+    "RQFII",
+    "社保基金",
+    "保险公司",
+    "基金公司",
+    "资产管理",
+    "自营",
+    "企业年金",
 )
 
 _RETAIL_KEYWORDS = ("证券营业部",)
@@ -52,17 +61,24 @@ def _is_retail(broker: str) -> bool:
 
 _DRAGON_TIGER_DETAIL_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "data_cache", "market_data", "daily", "dragon_tiger_detail",
+    "data_cache",
+    "market_data",
+    "daily",
+    "dragon_tiger_detail",
 )
 
 _DRAGON_TIGER_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "data_cache", "market_data", "daily", "dragon_tiger",
+    "data_cache",
+    "market_data",
+    "daily",
+    "dragon_tiger",
 )
 
 
 def _load_dt_detail_panel(
-    start_date: str, end_date: str,
+    start_date: str,
+    end_date: str,
 ) -> pd.DataFrame | None:
     """Load dragon tiger detail data as date x symbol x broker panel.
 
@@ -70,7 +86,8 @@ def _load_dt_detail_panel(
     flattened (symbol_broker).
     """
     paths = sorted(
-        p for p in [
+        p
+        for p in [
             os.path.join(_DRAGON_TIGER_DETAIL_DIR, d, "data.parquet")
             for d in os.listdir(_DRAGON_TIGER_DETAIL_DIR)
             if os.path.isdir(os.path.join(_DRAGON_TIGER_DETAIL_DIR, d))
@@ -100,11 +117,13 @@ def _load_dt_detail_panel(
 
 
 def _load_dt_agg_panel(
-    start_date: str, end_date: str,
+    start_date: str,
+    end_date: str,
 ) -> pd.DataFrame | None:
     """Load dragon tiger aggregate data."""
     paths = sorted(
-        p for p in [
+        p
+        for p in [
             os.path.join(_DRAGON_TIGER_DIR, d, "data.parquet")
             for d in os.listdir(_DRAGON_TIGER_DIR)
             if os.path.isdir(os.path.join(_DRAGON_TIGER_DIR, d))
@@ -162,9 +181,7 @@ class DtInstNetFactor(FactorBase):
     min_history = 1
     error_policy = "tolerant"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         """For single stock compute, not efficient. Use compute_batch instead."""
         return pd.Series(dtype=float)
 
@@ -203,9 +220,7 @@ class DtInstNetFactor(FactorBase):
             df_agg = df_agg.copy()
             df_agg["symbol"] = df_agg["symbol"].str.lower()
             df_agg["date"] = pd.to_datetime(df_agg["date"])
-            df_agg = df_agg[
-                df_agg["symbol"].isin([s.lower() for s in symbols])
-            ].copy()
+            df_agg = df_agg[df_agg["symbol"].isin([s.lower() for s in symbols])].copy()
         total_amt = df_agg.set_index(["date", "symbol"])["amount"]
 
         inst_net_wide = inst_net.unstack("symbol")
@@ -220,6 +235,7 @@ class DtInstNetFactor(FactorBase):
 # Real implementation: use agg data + approximate inst/retail split
 # Since broker-level type field is buy/sell direction not inst/retail,
 # we approximate: 机构 = broker containing institutional keywords
+
 
 @FactorRegistry.register(
     "dt_inst_net_agg",
@@ -241,7 +257,9 @@ class DtInstNetAggFactor(FactorBase):
     def compute(self, symbol, end_date=None, **kwargs):
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         start = start_date or "2023-01-01"
         end = end_date or pd.Timestamp.now().strftime("%Y-%m-%d")
         detail = _load_dt_detail_panel(start, end)
@@ -253,8 +271,12 @@ class DtInstNetAggFactor(FactorBase):
         detail["symbol"] = detail["symbol"].str.lower()
         detail["date"] = pd.to_datetime(detail["date"])
 
-        inst_net = detail[detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
-        retail_net = detail[~detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
+        inst_net = (
+            detail[detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
+        )
+        retail_net = (
+            detail[~detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
+        )
 
         # Compute ratio: inst_net / (abs(inst_net) + abs(retail_net) + epsilon)
         df_inst = inst_net.unstack("symbol")
@@ -292,7 +314,9 @@ class DtRetailNetFactor(FactorBase):
     def compute(self, symbol, end_date=None, **kwargs):
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         start = start_date or "2023-01-01"
         end = end_date or pd.Timestamp.now().strftime("%Y-%m-%d")
         detail = _load_dt_detail_panel(start, end)
@@ -304,8 +328,12 @@ class DtRetailNetFactor(FactorBase):
         detail["symbol"] = detail["symbol"].str.lower()
         detail["date"] = pd.to_datetime(detail["date"])
 
-        inst_net = detail[detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
-        retail_net = detail[~detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
+        inst_net = (
+            detail[detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
+        )
+        retail_net = (
+            detail[~detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
+        )
 
         df_inst = inst_net.unstack("symbol")
         df_retail = retail_net.unstack("symbol")
@@ -337,7 +365,9 @@ class DtFollowInstFactor(FactorBase):
     def compute(self, symbol, end_date=None, **kwargs):
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         window = kwargs.get("window", 10)
         start = start_date or "2023-01-01"
         end = end_date or pd.Timestamp.now().strftime("%Y-%m-%d")
@@ -350,7 +380,9 @@ class DtFollowInstFactor(FactorBase):
         detail["symbol"] = detail["symbol"].str.lower()
         detail["date"] = pd.to_datetime(detail["date"])
 
-        inst_net = detail[detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
+        inst_net = (
+            detail[detail["is_inst"]].groupby(["date", "symbol"])["net_amount"].sum()
+        )
         df_inst = inst_net.unstack("symbol")
 
         # Rolling sum (forward-fill zeros for missing dates)
@@ -381,7 +413,9 @@ class DtInstConcentrationFactor(FactorBase):
     def compute(self, symbol, end_date=None, **kwargs):
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         start = start_date or "2023-01-01"
         end = end_date or pd.Timestamp.now().strftime("%Y-%m-%d")
         detail = _load_dt_detail_panel(start, end)

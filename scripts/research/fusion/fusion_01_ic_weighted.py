@@ -128,7 +128,7 @@ def compute_str_salience_from_close(
 # ── 主流程 ────────────────────────────────────────────────────────────────────
 
 
-def run() -> dict:  # noqa: C901, PLR0912, PLR0915
+def run() -> dict:
     t0 = time.time()
     header("IC Weighted Fusion (fusion_01)")
 

@@ -101,7 +101,12 @@ def _cmd_cache(args: argparse.Namespace) -> int:
             return 0
 
         from analysis_v2.core.field_mapping import normalize_symbol
-        symbols = [normalize_symbol(s.strip()) for s in args.symbols.split(",")] if args.symbols else None
+
+        symbols = (
+            [normalize_symbol(s.strip()) for s in args.symbols.split(",")]
+            if args.symbols
+            else None
+        )
         factors = [f.strip() for f in args.factors.split(",")] if args.factors else None
         if args.date:
             result = read_cached_factors(args.date, symbols=symbols, factors=factors)
@@ -142,6 +147,7 @@ def _cmd_series(args: argparse.Namespace) -> int:
 
 def _cmd_api(args: argparse.Namespace) -> int:
     from analysis_v2.core.field_mapping import normalize_symbol
+
     symbols = [normalize_symbol(s.strip()) for s in args.symbols.split(",")]
     factors = [f.strip() for f in args.factors.split(",")]
     if not symbols or not factors:
@@ -244,13 +250,16 @@ def _cmd_info(args: argparse.Namespace) -> int:
 
     try:
         from analysis_v2.factors.base import Factor
+
         if isinstance(fac, Factor):
             input_map = fac.batch_input_map()
             cube_sources = [src for src, col, sub in input_map.values()]
             info["来源 Cube"] = ", ".join(set(cube_sources)) if cube_sources else "—"
             info["输入字段"] = ", ".join(input_map.keys()) if input_map else "—"
             try:
-                info["计算组键"] = ",".join(sorted(input_map.keys())) if input_map else "—"
+                info["计算组键"] = (
+                    ",".join(sorted(input_map.keys())) if input_map else "—"
+                )
             except Exception:
                 info["计算组键"] = "—"
     except ImportError:

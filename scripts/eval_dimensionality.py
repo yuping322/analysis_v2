@@ -8,14 +8,26 @@ import pandas as pd
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
-csv_path = sys.argv[1] if len(sys.argv) > 1 else "data_cache/temp/evaluation/market_analysis/market_analysis_summary.csv"
+csv_path = (
+    sys.argv[1]
+    if len(sys.argv) > 1
+    else "data_cache/temp/evaluation/market_analysis/market_analysis_summary.csv"
+)
 df = pd.read_csv(csv_path)
 last = df.iloc[-1]
 
 core_4 = ["防御底仓(Defense)", "进攻Alpha(Alpha)", "小盘SMB(SMB)", "短线题材(Theme)"]
-new_9 = ["成长性(Growth)", "杠杆风险(Leverage)", "会计质量(Accounting)",
-         "交易活跃(Activity)", "技术摆动(Oscillator)",
-         "流动性偿债(Liquidity)", "运营效率(Efficiency)", "现金流质量(CashFlow)", "分析师预期(Analyst)"]
+new_9 = [
+    "成长性(Growth)",
+    "杠杆风险(Leverage)",
+    "会计质量(Accounting)",
+    "交易活跃(Activity)",
+    "技术摆动(Oscillator)",
+    "流动性偿债(Liquidity)",
+    "运营效率(Efficiency)",
+    "现金流质量(CashFlow)",
+    "分析师预期(Analyst)",
+]
 all_13 = core_4 + new_9
 
 median_cols = [f"cat_{c}_median" for c in all_13]
@@ -26,17 +38,21 @@ X_s = scaler.fit_transform(X)
 
 print("=" * 92)
 print("13 维框架有效性评估：正交性、信息含量、收益预测力")
-print(f"  窗口: {df["date"].iloc[0]} -> {df["date"].iloc[-1]} ({len(df)} 个交易日)")
+print(f"  窗口: {df['date'].iloc[0]} -> {df['date'].iloc[-1]} ({len(df)} 个交易日)")
 print("=" * 92)
 
 print("\n一、信息分辨率：4 维 vs 13 维")
 print("-" * 92)
-df["range_4"] = df[[f"cat_{c}_median" for c in core_4]].max(axis=1) - df[[f"cat_{c}_median" for c in core_4]].min(axis=1)
+df["range_4"] = df[[f"cat_{c}_median" for c in core_4]].max(axis=1) - df[
+    [f"cat_{c}_median" for c in core_4]
+].min(axis=1)
 df["range_13"] = df[median_cols].max(axis=1) - df[median_cols].min(axis=1)
-print(f"  4 维平均极差:  {df["range_4"].mean():.4f}")
-print(f"  13 维平均极差: {df["range_13"].mean():.4f}")
-print(f"  分辨率提升:    {(df["range_13"].mean() / df["range_4"].mean() - 1) * 100:.0f}%")
-print(f"  13 维 > 4 维天数: {(df["range_13"] > df["range_4"]).sum()}/{len(df)}")
+print(f"  4 维平均极差:  {df['range_4'].mean():.4f}")
+print(f"  13 维平均极差: {df['range_13'].mean():.4f}")
+print(
+    f"  分辨率提升:    {(df['range_13'].mean() / df['range_4'].mean() - 1) * 100:.0f}%"
+)
+print(f"  13 维 > 4 维天数: {(df['range_13'] > df['range_4']).sum()}/{len(df)}")
 
 print("\n二、PCA 有效维度（13 维里真正独立的信息有多少？）")
 print("-" * 92)
@@ -44,24 +60,32 @@ pca = PCA()
 pca.fit(X_s)
 evr = pca.explained_variance_ratio_
 cum_evr = np.cumsum(evr)
-for i, (r, c) in enumerate(zip(evr, cum_evr), 1):
+for i, (r, c) in enumerate(zip(evr, cum_evr, strict=False), 1):
     marker = " <-- 90% 信息" if c >= 0.9 and (i == 1 or cum_evr[i - 2] < 0.9) else ""
     print(f"  PC{i:<2d}: 解释方差 {r:.3f} | 累计 {c:.3f}{marker}")
-print(f"\n  -> 结论: 需要约 {(cum_evr >= 0.9).argmax() + 1} 个主成分才能解释 90% 的日度截面变化")
-print(f"  -> 13 维里大约有 {len([r for r in evr if r > 0.05])} 个有效维度（解释方差 > 5%）")
+print(
+    f"\n  -> 结论: 需要约 {(cum_evr >= 0.9).argmax() + 1} 个主成分才能解释 90% 的日度截面变化"
+)
+print(
+    f"  -> 13 维里大约有 {len([r for r in evr if r > 0.05])} 个有效维度（解释方差 > 5%）"
+)
 
 print("\n  各主成分的主要载荷（|loading| > 0.35）:")
-loadings = pd.DataFrame(pca.components_.T, columns=[f"PC{i}" for i in range(1, 14)], index=all_13)
+loadings = pd.DataFrame(
+    pca.components_.T, columns=[f"PC{i}" for i in range(1, 14)], index=all_13
+)
 for i in range(1, min(8, len(all_13) + 1)):
     pc = f"PC{i}"
     top = loadings[pc].abs().sort_values(ascending=False)
     labels = [f"{idx}({loadings.loc[idx, pc]:+.2f})" for idx in top[top > 0.35].index]
     if labels:
-        print(f"    {pc}: {", ".join(labels)}")
+        print(f"    {pc}: {', '.join(labels)}")
 
 print("\n三、新 9 维 vs 原 4 维：正交性评估")
 print("-" * 92)
-print(f"{"维度":<24s} {"与原4维最大|r|":>16s} {"正交评级":>12s} {"最近z":>10s} {"Rot收益":>10s}")
+print(
+    f"{'维度':<24s} {'与原4维最大|r|':>16s} {'正交评级':>12s} {'最近z':>10s} {'Rot收益':>10s}"
+)
 print("-" * 92)
 
 corr_data = {c: df[f"cat_{c}_median"] for c in all_13}
@@ -92,13 +116,25 @@ for c in all_13:
     rot_5d = df[f"rotation_{c}_excess"].tail(5).mean()
     pred_score = abs(rot_5d) / 100
     composite = ortho_score * 0.6 + pred_score * 0.4
-    scores.append({"dim": c, "is_core": c in core_4, "ortho_score": ortho_score, "rot_5d": rot_5d, "composite": composite})
+    scores.append(
+        {
+            "dim": c,
+            "is_core": c in core_4,
+            "ortho_score": ortho_score,
+            "rot_5d": rot_5d,
+            "composite": composite,
+        }
+    )
 
 scores = sorted(scores, key=lambda x: x["composite"], reverse=True)
-print(f"{"排名":<4s} {"维度":<24s} {"类型":<8s} {"正交分":>8s} {"5日Rot":>10s} {"综合分":>8s}")
+print(
+    f"{'排名':<4s} {'维度':<24s} {'类型':<8s} {'正交分':>8s} {'5日Rot':>10s} {'综合分':>8s}"
+)
 for i, s in enumerate(scores, 1):
     kind = "核心" if s["is_core"] else "新增"
-    print(f"{i:<4d} {s["dim"]:<24s} {kind:<8s} {s["ortho_score"]:>8.3f} {s["rot_5d"]:>+10.2f}% {s["composite"]:>8.3f}")
+    print(
+        f"{i:<4d} {s['dim']:<24s} {kind:<8s} {s['ortho_score']:>8.3f} {s['rot_5d']:>+10.2f}% {s['composite']:>8.3f}"
+    )
 
 print("\n五、推荐精简框架：核心 4 + 高价值新增维度")
 print("-" * 92)
@@ -106,13 +142,13 @@ recommended = [s for s in scores if s["is_core"] or s["ortho_score"] > 0.5]
 print(f"  推荐维度 ({len(recommended)} 个):")
 for s in recommended:
     tag = "[核心]" if s["is_core"] else "[新增]"
-    print(f"    {tag} {s["dim"]:<24s} 综合分={s["composite"]:.3f}")
+    print(f"    {tag} {s['dim']:<24s} 综合分={s['composite']:.3f}")
 
 redundant = [s for s in scores if not s["is_core"] and s["ortho_score"] <= 0.5]
 if redundant:
     print(f"\n  冗余/可合并维度 ({len(redundant)} 个):")
     for s in redundant:
-        print(f"    - {s["dim"]:<24s} 综合分={s["composite"]:.3f}")
+        print(f"    - {s['dim']:<24s} 综合分={s['composite']:.3f}")
 
 print("\n六、现有框架仍未覆盖、可进一步提升精度的维度")
 print("-" * 92)

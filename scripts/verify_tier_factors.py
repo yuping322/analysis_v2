@@ -2,6 +2,7 @@
 
 用法: uv run python3 scripts/verify_tier_factors.py
 """
+
 import sys
 from pathlib import Path
 
@@ -24,7 +25,8 @@ ev = FactorEval()
 ohlcv = cache.load_market_panel(START, END)
 close = ohlcv.get("close", pd.DataFrame())
 if close.empty:
-    print("FATAL: no close data"); sys.exit(1)
+    print("FATAL: no close data")
+    sys.exit(1)
 print(f"Close panel: {close.shape}")
 
 ret_20d = close.pct_change(20).shift(-20)
@@ -55,6 +57,7 @@ try:
     # ret_20d_intra = SMA(intraday_ret, 20)
     # flag_vol = +1 if vol_20d > cs_median else -1
     from analysis_v2.core.factor_cache import FactorCache
+
     _cache = FactorCache()
     _ohlcv = _cache.load_market_panel(START, END, symbols=sym_sub)
     _c = _ohlcv.get("close", pd.DataFrame())
@@ -64,7 +67,9 @@ try:
         ret_20d = intr.rolling(20, min_periods=10).mean()
         vol_20d = intr.rolling(20, min_periods=10).std()
         vol_median = vol_20d.median(axis=1)
-        flag = vol_20d.sub(vol_median, axis=0).applymap(lambda x: 1.0 if x > 0 else -1.0)
+        flag = vol_20d.sub(vol_median, axis=0).applymap(
+            lambda x: 1.0 if x > 0 else -1.0
+        )
         raw = ret_20d * flag
         # 横截面 rank
         team_panel = raw.rank(axis=1, pct=True)
@@ -81,6 +86,7 @@ except Exception as e:
 print("  computing CGO...", end=" ", flush=True)
 try:
     from analysis_v2.factors.capital_gain_overhang import CGOComputeBatchFactor
+
     # 用批量的 panel 方法: 逐股票从 cached OHLCV 取数据算 CGO
     f = CGOComputeBatchFactor()
     panel = f.compute_batch(sym_sub[:50], end_date=END, start_date=START)
@@ -90,7 +96,9 @@ try:
     else:
         print("EMPTY")
 except Exception as e:
-    import traceback; traceback.print_exc()
+    import traceback
+
+    traceback.print_exc()
     print(f"ERR: {e}")
 
 # 4. IC 评估
@@ -112,14 +120,20 @@ for name, (label, panel) in panels.items():
     ic_mean = float(ic.mean())
     ic_ir = float(ic_mean / ic.std()) if ic.std() > 0 else 0.0
     pos_pct = float((ic > 0).mean() * 100)
-    results.append({
-        "因子": label, "IC_mean": f"{ic_mean:.4f}",
-        "IC_IR": f"{ic_ir:.3f}", "Pos%": f"{pos_pct:.1f}%",
-        "N": len(ic.dropna()),
-    })
+    results.append(
+        {
+            "因子": label,
+            "IC_mean": f"{ic_mean:.4f}",
+            "IC_IR": f"{ic_ir:.3f}",
+            "Pos%": f"{pos_pct:.1f}%",
+            "N": len(ic.dropna()),
+        }
+    )
 
 if results:
-    df_ic = pd.DataFrame(results).sort_values("IC_IR", key=lambda s: abs(pd.to_numeric(s, errors="coerce")), ascending=False)
+    df_ic = pd.DataFrame(results).sort_values(
+        "IC_IR", key=lambda s: abs(pd.to_numeric(s, errors="coerce")), ascending=False
+    )
     pd.set_option("display.max_columns", 10, "display.width", 120)
     print(df_ic.to_string(index=False))
 else:
@@ -160,7 +174,13 @@ for r in results:
     ic_m = float(r["IC_mean"])
     ic_ir = float(r["IC_IR"])
     name = r["因子"]
-    status = "✅ 独立Alpha" if abs(ic_m) > 0.01 and abs(ic_ir) > 1.0 else \
-             "⚠️ 弱有效" if abs(ic_m) > 0.005 and abs(ic_ir) > 0.5 else \
-             "❓ IR不足" if abs(ic_m) > 0.005 else "❌ 无效"
+    status = (
+        "✅ 独立Alpha"
+        if abs(ic_m) > 0.01 and abs(ic_ir) > 1.0
+        else "⚠️ 弱有效"
+        if abs(ic_m) > 0.005 and abs(ic_ir) > 0.5
+        else "❓ IR不足"
+        if abs(ic_m) > 0.005
+        else "❌ 无效"
+    )
     print(f"  {status}: {name} (IC={ic_m:.4f}, IR={ic_ir:.3f})")

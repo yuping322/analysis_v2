@@ -77,7 +77,9 @@ def load_data(start: str, end: str):
         WHERE date >= '{start}' AND date <= '{end}'
     """).df()
     ret_raw["date"] = pd.to_datetime(ret_raw["date"], format="mixed")
-    returns = ret_raw.pivot_table(index="date", columns="symbol", values="ret", aggfunc="first").fillna(0.0)
+    returns = ret_raw.pivot_table(
+        index="date", columns="symbol", values="ret", aggfunc="first"
+    ).fillna(0.0)
 
     # Financial factors
     factor_names = ", ".join(ALL_FACTORS)
@@ -89,15 +91,17 @@ def load_data(start: str, end: str):
     fact_raw["date"] = pd.to_datetime(fact_raw["date"], format="mixed")
 
     # Normalize symbols: 000001.SZ → 000001.sz
-    if 'symbol' in fact_raw.columns:
-        fact_raw['symbol'] = fact_raw['symbol'].str.lower()
+    if "symbol" in fact_raw.columns:
+        fact_raw["symbol"] = fact_raw["symbol"].str.lower()
 
     # Build factor panels
     panels: dict[str, pd.DataFrame] = {}
     for col in ALL_FACTORS:
         if col not in fact_raw.columns:
             continue
-        piv = fact_raw.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+        piv = fact_raw.pivot_table(
+            index="date", columns="symbol", values=col, aggfunc="first"
+        )
         panels[col] = piv
 
     # CSI300 for regime
@@ -118,11 +122,19 @@ def load_data(start: str, end: str):
 
 def detect_regimes(csi300: pd.Series) -> pd.Series:
     """Detect 4 market regimes from CSI300 returns."""
-    config = RegimeConfig(bull_annual_return=0.20, bear_annual_return=-0.15,
-                          high_vol_percentile=0.80, lookback_days=60)
+    config = RegimeConfig(
+        bull_annual_return=0.20,
+        bear_annual_return=-0.15,
+        high_vol_percentile=0.80,
+        lookback_days=60,
+    )
     raw = classify_regime(csi300, config)
-    mapping = {Regime.BULL: "QUIET", Regime.BEAR: "TRENDING_DOWN",
-               Regime.SIDEWAYS: "QUIET", Regime.HIGH_VOL: "HIGH_VOL"}
+    mapping = {
+        Regime.BULL: "QUIET",
+        Regime.BEAR: "TRENDING_DOWN",
+        Regime.SIDEWAYS: "QUIET",
+        Regime.HIGH_VOL: "HIGH_VOL",
+    }
     return raw.map(lambda r: mapping.get(r, "QUIET"))
 
 
@@ -135,7 +147,9 @@ def build_zscore_panels(panels: dict[str, pd.DataFrame]) -> dict[str, pd.DataFra
     return zs
 
 
-def combine_zscore(panels: dict[str, pd.DataFrame], weights: dict[str, float]) -> pd.DataFrame:
+def combine_zscore(
+    panels: dict[str, pd.DataFrame], weights: dict[str, float]
+) -> pd.DataFrame:
     """Weighted sum of z-score panels (symbol union, NaN for uncovered stocks)."""
     common_dates = sorted(set.intersection(*[set(p.index) for p in panels.values()]))
     all_symbols = sorted(set.union(*[set(p.columns) for p in panels.values()]))
@@ -150,14 +164,15 @@ def combine_zscore(panels: dict[str, pd.DataFrame], weights: dict[str, float]) -
         p = panels[name].reindex(index=common_dates, columns=all_symbols)
         combined += w * p.fillna(0.0) / total_w
         coverage += (~p.isna()).astype(int)
-    combined = combined.where(coverage > 0, np.nan)
-    return combined
+    return combined.where(coverage > 0, np.nan)
 
 
-def regime_backtest(factors_z: dict[str, pd.DataFrame],
-                    returns: pd.DataFrame,
-                    regimes: pd.Series,
-                    cfg: FactorStrategyConfig) -> dict[str, Any]:
+def regime_backtest(
+    factors_z: dict[str, pd.DataFrame],
+    returns: pd.DataFrame,
+    regimes: pd.Series,
+    cfg: FactorStrategyConfig,
+) -> dict[str, Any]:
     """Regime-conditional factor backtest.
 
     Each date: check regime → use that regime's factor set (equal weights within regime)
@@ -165,9 +180,9 @@ def regime_backtest(factors_z: dict[str, pd.DataFrame],
     """
     # Use union of all factor dates, then intersect with returns/regimes
     all_factor_dates = set.union(*[set(p.index) for p in factors_z.values()])
-    common_dates = sorted(all_factor_dates
-                          .intersection(returns.index)
-                          .intersection(regimes.index))
+    common_dates = sorted(
+        all_factor_dates.intersection(returns.index).intersection(regimes.index)
+    )
     if len(common_dates) < 60:
         return {"error": f"too few dates ({len(common_dates)})", "sharpe_ratio": 0.0}
 
@@ -206,9 +221,9 @@ def regime_backtest(factors_z: dict[str, pd.DataFrame],
     }
 
 
-def static_backtest(factors_z: dict[str, pd.DataFrame],
-                    returns: pd.DataFrame,
-                    cfg: FactorStrategyConfig) -> dict[str, Any]:
+def static_backtest(
+    factors_z: dict[str, pd.DataFrame], returns: pd.DataFrame, cfg: FactorStrategyConfig
+) -> dict[str, Any]:
     """Equal-weighted all-factor backtest baseline."""
     combo = combine_zscore(factors_z, dict.fromkeys(factors_z, 1.0))
     common_dates = sorted(combo.index.intersection(returns.index))
@@ -224,10 +239,12 @@ def static_backtest(factors_z: dict[str, pd.DataFrame],
     }
 
 
-def dynamic_backtest(factors_z: dict[str, pd.DataFrame],
-                     returns: pd.DataFrame,
-                     cfg: FactorStrategyConfig,
-                     window: int = 60) -> dict[str, Any]:
+def dynamic_backtest(
+    factors_z: dict[str, pd.DataFrame],
+    returns: pd.DataFrame,
+    cfg: FactorStrategyConfig,
+    window: int = 60,
+) -> dict[str, Any]:
     """Dynamic IC-weighted factor combination using combine_with_timing."""
     rr = returns.index
     # Forward-fill factor z-scores to all trading days for IC estimation.
@@ -237,18 +254,26 @@ def dynamic_backtest(factors_z: dict[str, pd.DataFrame],
         zs_daily[name] = panel.reindex(rr).ffill().fillna(0.0)
 
     # Trade only on actual factor dates that are also trading days
-    factor_dates = sorted(set.intersection(*[set(p.index) for p in factors_z.values()], set(rr)))
+    factor_dates = sorted(
+        set.intersection(*[set(p.index) for p in factors_z.values()], set(rr))
+    )
     if len(factor_dates) < 20:
-        return {"error": f"too few factor dates ({len(factor_dates)})", "sharpe_ratio": 0.0}
+        return {
+            "error": f"too few factor dates ({len(factor_dates)})",
+            "sharpe_ratio": 0.0,
+        }
 
     try:
         # Use forward-filled daily data for IC computation
-        combined = combine_with_timing(zs_daily, returns, method="rolling_ic", window=window)
+        combined = combine_with_timing(
+            zs_daily, returns, method="rolling_ic", window=window
+        )
         # Reindex to only the dates where we actually have new factor data
         scores = combined.reindex(factor_dates)
     except Exception as exc:
         # Fallback: equal-weight via combine_zscore
         import traceback
+
         traceback.print_exc()
         print(f"  combine_with_timing failed: {exc}, using equal-weight fallback")
         scores = combine_zscore(factors_z, dict.fromkeys(factors_z, 1.0))
@@ -265,13 +290,19 @@ def dynamic_backtest(factors_z: dict[str, pd.DataFrame],
         "n_days": len(factor_dates),
     }
 
-def compute_regime_ic(factors_z: dict[str, pd.DataFrame],
-                      returns: pd.DataFrame,
-                      regimes: pd.Series) -> dict[str, dict[str, float]]:
+
+def compute_regime_ic(
+    factors_z: dict[str, pd.DataFrame], returns: pd.DataFrame, regimes: pd.Series
+) -> dict[str, dict[str, float]]:
     """Compute per-regime IC for each factor."""
     results: dict[str, dict[str, float]] = {}
-    common_dates = sorted(set.intersection(*[set(p.index) for p in factors_z.values()],
-                                           set(returns.index), set(regimes.index)))
+    common_dates = sorted(
+        set.intersection(
+            *[set(p.index) for p in factors_z.values()],
+            set(returns.index),
+            set(regimes.index),
+        )
+    )
 
     for name, panel in factors_z.items():
         regime_ics: dict[str, float] = {}
@@ -292,7 +323,9 @@ def main():
     parser.add_argument("--start", default="2025-01-01")
     parser.add_argument("--end", default="2026-07-01")
     parser.add_argument("--top-k", type=int, default=200, help="Top K stocks to hold")
-    parser.add_argument("--rebalance", default="weekly", choices=["daily", "weekly", "monthly"])
+    parser.add_argument(
+        "--rebalance", default="weekly", choices=["daily", "weekly", "monthly"]
+    )
     args = parser.parse_args()
 
     rid = run_id()
@@ -300,9 +333,16 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
 
-    cfg = FactorStrategyConfig(top_k=args.top_k, rebalance=args.rebalance, direction="long",
-                               initial_capital=1_000_000.0, commission=0.0003, slippage=0.0005,
-                               stamp_tax=0.001, min_names=50)
+    cfg = FactorStrategyConfig(
+        top_k=args.top_k,
+        rebalance=args.rebalance,
+        direction="long",
+        initial_capital=1_000_000.0,
+        commission=0.0003,
+        slippage=0.0005,
+        stamp_tax=0.001,
+        min_names=50,
+    )
 
     print(f"Run: {rid}\nOutput: {out_dir}")
 
@@ -320,7 +360,7 @@ def main():
     regimes = detect_regimes(csi300)
     rc = regimes.value_counts()
     for r, c in rc.items():
-        print(f"  {r}: {c} days ({c/len(regimes)*100:.1f}%)")
+        print(f"  {r}: {c} days ({c / len(regimes) * 100:.1f}%)")
 
     # 4. Regime-conditional IC
     print("[4/5] Regime-conditional IC analysis...")
@@ -338,32 +378,42 @@ def main():
     print("  Static (equal weight)...")
     static_bt = static_backtest(zs, returns, cfg)
     results["static"] = static_bt
-    print(f"    Sharpe={static_bt.get('sharpe_ratio', 0):.2f}, "
-          f"Ret={static_bt.get('annual_return', 0)*100:.1f}%, "
-          f"DD={static_bt.get('max_drawdown', 0)*100:.1f}%")
+    print(
+        f"    Sharpe={static_bt.get('sharpe_ratio', 0):.2f}, "
+        f"Ret={static_bt.get('annual_return', 0) * 100:.1f}%, "
+        f"DD={static_bt.get('max_drawdown', 0) * 100:.1f}%"
+    )
 
     # Dynamic
     print("  Dynamic (rolling IC weight)...")
     dyn_bt = dynamic_backtest(zs, returns, cfg)
     results["dynamic"] = dyn_bt
-    print(f"    Sharpe={dyn_bt.get('sharpe_ratio', 0):.2f}, "
-          f"Ret={dyn_bt.get('annual_return', 0)*100:.1f}%, "
-          f"DD={dyn_bt.get('max_drawdown', 0)*100:.1f}%")
+    print(
+        f"    Sharpe={dyn_bt.get('sharpe_ratio', 0):.2f}, "
+        f"Ret={dyn_bt.get('annual_return', 0) * 100:.1f}%, "
+        f"DD={dyn_bt.get('max_drawdown', 0) * 100:.1f}%"
+    )
 
     # Regime
     print("  Regime-conditional...")
     reg_bt = regime_backtest(zs, returns, regimes, cfg)
     results["regime"] = reg_bt
-    print(f"    Sharpe={reg_bt.get('sharpe_ratio', 0):.2f}, "
-          f"Ret={reg_bt.get('annual_return', 0)*100:.1f}%, "
-          f"DD={reg_bt.get('max_drawdown', 0)*100:.1f}%")
+    print(
+        f"    Sharpe={reg_bt.get('sharpe_ratio', 0):.2f}, "
+        f"Ret={reg_bt.get('annual_return', 0) * 100:.1f}%, "
+        f"DD={reg_bt.get('max_drawdown', 0) * 100:.1f}%"
+    )
 
     # IC improvement
     static_ic = static_bt.get("sharpe_ratio", 0)
     dynamic_ic = dyn_bt.get("sharpe_ratio", 0)
     regime_ic = reg_bt.get("sharpe_ratio", 0)
     results["_summary"] = {
-        "best_sharpe": max(v.get("sharpe_ratio", 0) for v in results.values() if isinstance(v, dict) and "sharpe_ratio" in v),
+        "best_sharpe": max(
+            v.get("sharpe_ratio", 0)
+            for v in results.values()
+            if isinstance(v, dict) and "sharpe_ratio" in v
+        ),
         "improvement_dynamic_vs_static": dynamic_ic - static_ic,
         "improvement_regime_vs_static": regime_ic - static_ic,
     }
@@ -375,12 +425,18 @@ def main():
         "timestamp": datetime.now().isoformat(),
         "elapsed_s": round(elapsed, 1),
         "config": vars(args),
-        "data": {"n_factors": len(panels), "n_stocks": returns.shape[1], "n_dates": len(returns)},
+        "data": {
+            "n_factors": len(panels),
+            "n_stocks": returns.shape[1],
+            "n_dates": len(returns),
+        },
         "regime_distribution": {str(k): int(v) for k, v in rc.items()},
         "ic_by_regime": ic_by_regime,
         "backtests": results,
     }
-    (out_dir / "result.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False, default=str))
+    (out_dir / "result.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False, default=str)
+    )
 
     # Report
     report = [
@@ -404,7 +460,7 @@ def main():
         "## 市场状态分布",
     ]
     for r, c in rc.items():
-        report.append(f"- **{r}**: {c} 天 ({c/len(regimes)*100:.1f}%)")
+        report.append(f"- **{r}**: {c} 天 ({c / len(regimes) * 100:.1f}%)")
 
     report.extend(["", "## 因子 × 状态 IC"])
     for factor, ic_dict in sorted(ic_by_regime.items()):
@@ -419,27 +475,42 @@ def main():
         bt = results.get(name, {})
         report.append(
             f"| {name} | {bt.get('sharpe_ratio', 0):.2f} | "
-            f"{bt.get('annual_return', 0)*100:.1f}% | "
-            f"{bt.get('max_drawdown', 0)*100:.1f}% | "
+            f"{bt.get('annual_return', 0) * 100:.1f}% | "
+            f"{bt.get('max_drawdown', 0) * 100:.1f}% | "
             f"{bt.get('win_rate', 0):.1%} |"
         )
 
     improvement = results.get("_summary", {})
-    report.extend(["", "## 改善总结",
-                   f"- 动态 vs 静态: **{improvement.get('improvement_dynamic_vs_static', 0):+.2f}** Sharpe",
-                   f"- Regime vs 静态: **{improvement.get('improvement_regime_vs_static', 0):+.2f}** Sharpe",
-                   f"- 最佳策略: **{improvement.get('best_sharpe', 0):.2f}** Sharpe"])
+    report.extend(
+        [
+            "",
+            "## 改善总结",
+            f"- 动态 vs 静态: **{improvement.get('improvement_dynamic_vs_static', 0):+.2f}** Sharpe",
+            f"- Regime vs 静态: **{improvement.get('improvement_regime_vs_static', 0):+.2f}** Sharpe",
+            f"- 最佳策略: **{improvement.get('best_sharpe', 0):.2f}** Sharpe",
+        ]
+    )
 
     (out_dir / "report.md").write_text("\n".join(report))
-    (out_dir / "manifest.json").write_text(json.dumps(
-        {"run_id": rid, "command": "python3 scripts/research/phase2_regime_backtest.py",
-         "exit_code": 0, "timestamp": datetime.now().isoformat(), "args": vars(args)},
-        indent=2, ensure_ascii=False, default=str))
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "run_id": rid,
+                "command": "python3 scripts/research/phase2_regime_backtest.py",
+                "exit_code": 0,
+                "timestamp": datetime.now().isoformat(),
+                "args": vars(args),
+            },
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        )
+    )
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  ✅ 完成 ({elapsed:.0f}s)")
     print(f"  输出: {out_dir}/")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     return 0
 
 

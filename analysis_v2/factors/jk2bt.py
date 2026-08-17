@@ -110,7 +110,12 @@ class TeamCoinCondMomFactor(FactorBase):
         from analysis_v2.factors._vectorize import get_or_create_ctx
 
         ctx = get_or_create_ctx(
-            None, symbols, end_date, start_date, self.data_source, self.min_history,
+            None,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
             **kwargs,
         )
         if ctx is None or ctx.daily is None or ctx.daily.empty:
@@ -150,7 +155,9 @@ class TeamCoinCondMomFactor(FactorBase):
         # 横截面中位数 (每个日期)
         daily["vol_median"] = daily.groupby("date")["vol_20d_intra"].transform("median")
         # flag_vol: 高波 = +1 (动量延续), 低波 = -1 (反转)
-        daily["flag_vol"] = (daily["vol_20d_intra"] > daily["vol_median"]).astype(float) * 2 - 1
+        daily["flag_vol"] = (daily["vol_20d_intra"] > daily["vol_median"]).astype(
+            float
+        ) * 2 - 1
 
         # 复合因子
         daily["factor_raw"] = daily["ret_20d_intra"] * daily["flag_vol"]
@@ -256,8 +263,7 @@ class CPVPVCorrFactor(FactorBase):
 
 def _alpha191_006(close: pd.Series, open_: pd.Series, volume: pd.Series) -> pd.Series:
     """alpha191#006: (open - close_5d_mean) / close × -1 × rank(volume)"""
-    ret = (open_ - close.rolling(5).mean()) / close.replace(0, np.nan) * -1
-    return ret
+    return (open_ - close.rolling(5).mean()) / close.replace(0, np.nan) * -1
 
 
 def _alpha191_015(close: pd.Series, high: pd.Series, volume: pd.Series) -> pd.Series:
@@ -427,7 +433,9 @@ class CGOCapitalGainOverhangFactor(FactorBase):
             cgo = cgo.iloc[-count:]
         return cgo
 
-    def _compute_real(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+    def _compute_real(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
         """真实 CGO 单股时间序列 (逐日滚 100d)。"""
         count = kwargs.get("count", 250)
         window = 100

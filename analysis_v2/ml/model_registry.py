@@ -379,17 +379,25 @@ class ModelRegistry:
         model, entry = self.load_model(name, version)
         factor_names = list(entry.factor_names)
         try:
-            from sklearn.inspection import permutation_importance  # noqa: PLC0415
+            from sklearn.inspection import permutation_importance
         except ImportError as exc:  # pragma: no cover - sklearn is a hard dep
-            raise ImportError("scikit-learn is required for compare_feature_importance") from exc
+            msg = "scikit-learn is required for compare_feature_importance"
+            raise ImportError(
+                msg
+            ) from exc
         live_result = permutation_importance(
             model, live_data, live_target, n_repeats=n_repeats, random_state=42
         )
         live_imp = np.asarray(live_result.importances_mean, dtype=float)
         saved_imp = np.asarray(
-            [entry.hyperparams.get("feature_importances_", [0.0] * len(factor_names))[i]
-             if isinstance(entry.hyperparams.get("feature_importances_"), list)
-             else 0.0 for i in range(len(factor_names))],
+            [
+                entry.hyperparams.get(
+                    "feature_importances_", [0.0] * len(factor_names)
+                )[i]
+                if isinstance(entry.hyperparams.get("feature_importances_"), list)
+                else 0.0
+                for i in range(len(factor_names))
+            ],
             dtype=float,
         )
         # If saved importance is missing, fall back to a uniform vector so
@@ -406,7 +414,9 @@ class ModelRegistry:
             "stability": stability,
             "alert": stability < stability_threshold,
             "threshold": stability_threshold,
-            "saved_importance": dict(zip(factor_names, saved_imp.tolist(), strict=True)),
+            "saved_importance": dict(
+                zip(factor_names, saved_imp.tolist(), strict=True)
+            ),
             "live_importance": dict(zip(factor_names, live_imp.tolist(), strict=True)),
             "n_samples": len(live_target),
             "n_features": len(factor_names),

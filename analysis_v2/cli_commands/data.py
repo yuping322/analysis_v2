@@ -20,7 +20,9 @@ if TYPE_CHECKING:
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
+DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(
+    PROJECT_ROOT, "data_cache", "temp", "validation"
+)
 DEFAULT_QA_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "qa")
 
 from analysis_v2.core.run_context import get_run_context, has_run_context
@@ -71,6 +73,7 @@ def _cmd_list_sources(args: argparse.Namespace) -> int:
 
             from analysis_v2.core import cli_output
             from analysis_v2.core.cli_utils import _print_table
+
             cli_output.header(f"Data Adapters ({len(providers)})")
             rows = []
             for name in providers:
@@ -103,6 +106,7 @@ def _cmd_list_providers(args: argparse.Namespace) -> int:
             print(json.dumps(out, indent=2, ensure_ascii=False))
         else:
             from analysis_v2.core import cli_output
+
             cli_output.header("Data Providers & Methods")
             for name, cls in sorted(all_adapters.items()):
                 try:
@@ -547,7 +551,10 @@ def _cmd_inventory(args: argparse.Namespace) -> int:
         signal.alarm(0)
     except TimeoutError:
         if _timed_out:
-            print(f"Inventory scan timed out after {timeout}s", file=__import__("sys").stderr)
+            print(
+                f"Inventory scan timed out after {timeout}s",
+                file=__import__("sys").stderr,
+            )
             return 1
         raise
     finally:
@@ -632,11 +639,15 @@ def _git_sha() -> str:
     import subprocess
 
     try:
-        return subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"],
-            stderr=subprocess.DEVNULL,
-            cwd=os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-        ).decode().strip()
+        return (
+            subprocess.check_output(
+                ["git", "rev-parse", "--short", "HEAD"],
+                stderr=subprocess.DEVNULL,
+                cwd=os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+            )
+            .decode()
+            .strip()
+        )
     except Exception:
         return "unknown"
 
@@ -783,7 +794,7 @@ def _resolve_plan_symbols(universe: str | None) -> list[str] | None:
     """
     if universe is None:
         return None
-    from analysis_v2.core.symbols import get_symbols_for_universe  # noqa: PLC0415
+    from analysis_v2.core.symbols import get_symbols_for_universe
 
     key = {
         "all": "stocks",
@@ -802,7 +813,7 @@ def _tables_for_plan(plan_name: str, supported: dict[str, str]) -> dict[str, Syn
     event），跟 legacy `ALL_PLAN` 语义一致；`"ondemand"` 是 `"event"` 的
     别名（legacy 遗留叫法）。
     """
-    from analysis_v2.schemas import _load_all_table_defs  # noqa: PLC0415
+    from analysis_v2.schemas import _load_all_table_defs
 
     plan_name = "event" if plan_name == "ondemand" else plan_name
     target_plans = {"daily", "bulk"} if plan_name == "all" else {plan_name}
@@ -845,7 +856,7 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
     industry 要跑 sw_l1/sw_l2 两个层级、异常只 warn 不中断整个 sync）。
     """
     if table_name == "industry_news_sentiment":
-        from analysis_v2.data.news.sector_aggregator import (  # noqa: PLC0415
+        from analysis_v2.data.news.sector_aggregator import (
             aggregate_industry_sentiment,
         )
 
@@ -860,7 +871,7 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
         return total
 
     if table_name == "concept_sentiment":
-        from analysis_v2.data.news.concept_extractor import (  # noqa: PLC0415
+        from analysis_v2.data.news.concept_extractor import (
             compute_concept_heat,
         )
 
@@ -884,7 +895,8 @@ def _local_aggregate_for_plan(plan_name: str, tables_arg: str | None) -> list[st
         return sorted(wanted & set(_LOCAL_AGGREGATE_TABLES))
     plan_name = "event" if plan_name == "ondemand" else plan_name
     return sorted(
-        t for t, p in _LOCAL_AGGREGATE_TABLES.items()
+        t
+        for t, p in _LOCAL_AGGREGATE_TABLES.items()
         if p == plan_name or plan_name == "all"
     )
 
@@ -897,7 +909,7 @@ def _any_sync_spec_for_tables(tables: list[str]) -> dict[str, SyncSpec]:
     表（没有下载计划，只能靠显式 --tables 单独点名）留空，退化成"必须
     显式传 --start"。
     """
-    from analysis_v2.schemas import _load_all_table_defs  # noqa: PLC0415
+    from analysis_v2.schemas import _load_all_table_defs
 
     wanted = set(tables)
     result: dict[str, SyncSpec] = {}
@@ -907,7 +919,7 @@ def _any_sync_spec_for_tables(tables: list[str]) -> dict[str, SyncSpec]:
     return result
 
 
-def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915
+def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: PLR0911
     """同步数据——`data`/`data_download` 唯一实现（P6-B1 深化，
     2026-08-07：legacy `DataDownloader`/`data_download/fetcher.py` 路径
     已删除，见迁移计划文档"CLI 默认引擎"章节）。产物写到正式的
@@ -978,20 +990,20 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
     cli_force = bool(getattr(args, "force", False))
     dry_run = bool(getattr(args, "dry_run", False))
 
-    from analysis_v2.core.config import MARKET_DATA_DIR  # noqa: PLC0415
-    from analysis_v2.core.sync_lock import SyncSingleInstance  # noqa: PLC0415
-    from analysis_v2.data import build_production_view, build_view  # noqa: PLC0415
-    from analysis_v2.data.domains.market import (  # noqa: PLC0415
+    from analysis_v2.core.config import MARKET_DATA_DIR
+    from analysis_v2.core.sync_lock import SyncSingleInstance
+    from analysis_v2.data import build_production_view, build_view
+    from analysis_v2.data.domains.market import (
         MarketDataMixin,
         stock_daily_partition_complete,
     )
-    from analysis_v2.data.sources.akshare import AKShareSinaSource  # noqa: PLC0415
-    from analysis_v2.data.sources.tushare import TushareSource  # noqa: PLC0415
-    from analysis_v2.data_download import FetchContext  # noqa: PLC0415
-    from analysis_v2.data_download.production import (  # noqa: PLC0415
+    from analysis_v2.data.sources.akshare import AKShareSinaSource
+    from analysis_v2.data.sources.tushare import TushareSource
+    from analysis_v2.data_download import FetchContext
+    from analysis_v2.data_download.production import (
         download_and_write_managed,
     )
-    from analysis_v2.schemas import _load_all_table_defs  # noqa: PLC0415
+    from analysis_v2.schemas import _load_all_table_defs
 
     all_table_defs = {td.name: td for td in _load_all_table_defs()}
 
@@ -1015,7 +1027,9 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
             per_table_symbols[t] = _resolve_plan_symbols(spec.symbols)
         else:
             if full_market is None:
-                print("未传 --symbols/plan 无 SyncSpec，取全市场股票列表（get_stock_list）...")
+                print(
+                    "未传 --symbols/plan 无 SyncSpec，取全市场股票列表（get_stock_list）..."
+                )
                 full_market = build_production_view().get_stock_list()
                 print(f"全市场 symbols 数: {len(full_market)}")
             per_table_symbols[t] = full_market
@@ -1030,7 +1044,9 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
         per_table_force[t] = cli_force or (spec.force if spec is not None else False)
 
     if dry_run:
-        print(f"=== Sync plan preview: {plan_name if not tables_arg else 'tables=' + tables_arg} ===")
+        print(
+            f"=== Sync plan preview: {plan_name if not tables_arg else 'tables=' + tables_arg} ==="
+        )
         for t in tables:
             syms = per_table_symbols[t]
             syms_desc = f"{len(syms)} symbols" if syms is not None else "N/A"
@@ -1139,9 +1155,14 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
                 failed_tables.append(table_name)
                 print(f"table={table_name} 本地聚合失败: {type(e).__name__}: {e}")
 
-        result = {"ok": len(ok_tables), "fail": len(failed_tables), "details": {
-            "ok_tables": ok_tables, "failed_tables": failed_tables,
-        }}
+        result = {
+            "ok": len(ok_tables),
+            "fail": len(failed_tables),
+            "details": {
+                "ok_tables": ok_tables,
+                "failed_tables": failed_tables,
+            },
+        }
         print(f"\nSync complete: {result['ok']} ok, {result['fail']} fail")
 
         duration = time.time() - t0
@@ -1467,7 +1488,10 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
 
 
 def _run_pit_sample_check(
-    manifest: dict, start: str, end: str, sample_size: int,
+    manifest: dict,
+    start: str,
+    end: str,
+    sample_size: int,
 ) -> dict:
     """Sample a handful of factors and run the PIT (point-in-time / no
     lookahead) audit against each, attaching a summary to the manifest.
@@ -1535,7 +1559,9 @@ def _cmd_manifest(args: argparse.Namespace) -> int:
 
     pit_sample = getattr(args, "pit_sample", 0)
     if pit_sample > 0:
-        manifest["pit_check"] = _run_pit_sample_check(manifest, args.start, args.end, pit_sample)
+        manifest["pit_check"] = _run_pit_sample_check(
+            manifest, args.start, args.end, pit_sample
+        )
 
     out_path = args.out
     if out_path is None and not args.no_save:
@@ -1554,10 +1580,12 @@ def _cmd_manifest(args: argparse.Namespace) -> int:
         print(f"Generated at: {manifest['generated_at']}")
         if "pit_check" in manifest:
             pc = manifest["pit_check"]
-            print(f"PIT check: {pc.get('status')} "
-                  f"({pc.get('n_passed', 0)}/{pc.get('n_checked', 0)} passed)"
-                  if pc.get("status") == "completed" else
-                  f"PIT check: {pc.get('status')} ({pc.get('reason', '')})")
+            print(
+                f"PIT check: {pc.get('status')} "
+                f"({pc.get('n_passed', 0)}/{pc.get('n_checked', 0)} passed)"
+                if pc.get("status") == "completed"
+                else f"PIT check: {pc.get('status')} ({pc.get('reason', '')})"
+            )
         if out_path:
             print(f"Written to: {out_path}")
     return 0
@@ -1572,10 +1600,14 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
 
     data_dirs = {
         "daily": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "daily")),
-        "quarterly": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "quarterly")),
+        "quarterly": Path(
+            os.path.join(PROJECT_ROOT, "data_cache", "market_data", "quarterly")
+        ),
         "meta": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "meta")),
         "event": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "event")),
-        "snapshot": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "snapshot")),
+        "snapshot": Path(
+            os.path.join(PROJECT_ROOT, "data_cache", "market_data", "snapshot")
+        ),
         "none": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "meta")),
     }
 
@@ -1588,7 +1620,13 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
 
     for table_name, schema in sorted(TABLES.list_all().items()):
         layer = getattr(schema, "storage_layer", None)
-        if layer is None or layer not in ("daily", "quarterly", "meta", "event", "snapshot"):
+        if layer is None or layer not in (
+            "daily",
+            "quarterly",
+            "meta",
+            "event",
+            "snapshot",
+        ):
             continue
         base_dir = data_dirs.get(layer if layer in data_dirs else "daily")
         if base_dir is None:
@@ -1597,7 +1635,9 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
         if not table_dir.exists():
             no_data_tables.append(table_name)
             continue
-        partitions = sorted([d.name for d in table_dir.iterdir() if d.name.startswith("date=")])
+        partitions = sorted(
+            [d.name for d in table_dir.iterdir() if d.name.startswith("date=")]
+        )
         if not partitions:
             no_data_tables.append(table_name)
             continue
@@ -1612,27 +1652,48 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
         freq = getattr(schema, "frequency", "daily")
 
         if lag_hours > max_lag_hours:
-            stale_tables.append({
-                "table": table_name, "latest": latest_str, "lag_hours": lag_hours,
-                "partitions": n_partitions, "oldest": oldest_str, "frequency": freq,
-            })
+            stale_tables.append(
+                {
+                    "table": table_name,
+                    "latest": latest_str,
+                    "lag_hours": lag_hours,
+                    "partitions": n_partitions,
+                    "oldest": oldest_str,
+                    "frequency": freq,
+                }
+            )
         else:
-            ok_tables.append({
-                "table": table_name, "latest": latest_str,
-                "partitions": n_partitions, "oldest": oldest_str, "frequency": freq,
-            })
+            ok_tables.append(
+                {
+                    "table": table_name,
+                    "latest": latest_str,
+                    "partitions": n_partitions,
+                    "oldest": oldest_str,
+                    "frequency": freq,
+                }
+            )
 
     if getattr(args, "json", False):
         import json
-        print(json.dumps({
-            "stale": stale_tables, "ok": ok_tables, "no_data": no_data_tables,
-            "total_tables": len(TABLES.list_all()),
-        }, indent=2, ensure_ascii=False))
+
+        print(
+            json.dumps(
+                {
+                    "stale": stale_tables,
+                    "ok": ok_tables,
+                    "no_data": no_data_tables,
+                    "total_tables": len(TABLES.list_all()),
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
         return 1 if stale_tables else 0
 
     from analysis_v2.core.cli_output import header
+
     header(f"Data Freshness Report ({today.strftime('%Y-%m-%d %H:%M')})")
-    print(f"  Max allowed lag: {max_lag_hours:.0f}h ({max_lag_hours/24:.0f}d)")
+    print(f"  Max allowed lag: {max_lag_hours:.0f}h ({max_lag_hours / 24:.0f}d)")
     print(f"  Registered tables: {len(TABLES.list_all())}")
     print(f"  Tables with data:  {len(ok_tables) + len(stale_tables)}")
     print(f"  No data dir:       {len(no_data_tables)}")
@@ -1642,8 +1703,10 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
         header(f"STALE TABLES ({len(stale_tables)})")
         for t in stale_tables:
             lag_h = t["lag_hours"]
-            lag_str = f"{lag_h:.0f}h" if lag_h < 168 else f"{lag_h/24:.0f}d"
-            print(f"  ! {t['table']:30s} latest={t['latest']}  lag={lag_str:>6s}  parts={t['partitions']:4d}  freq={t['frequency']}")
+            lag_str = f"{lag_h:.0f}h" if lag_h < 168 else f"{lag_h / 24:.0f}d"
+            print(
+                f"  ! {t['table']:30s} latest={t['latest']}  lag={lag_str:>6s}  parts={t['partitions']:4d}  freq={t['frequency']}"
+            )
         print()
 
     if no_data_tables:
@@ -1718,8 +1781,12 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
         return 1
 
     print(f"当前: {len(old_symbols)} 只, 最新: {len(symbols)} 只")
-    print(f"  新增 {len(added)}: {', '.join(added[:10])}{' ...' if len(added) > 10 else ''}")
-    print(f"  移除 {len(removed)}: {', '.join(removed[:10])}{' ...' if len(removed) > 10 else ''}")
+    print(
+        f"  新增 {len(added)}: {', '.join(added[:10])}{' ...' if len(added) > 10 else ''}"
+    )
+    print(
+        f"  移除 {len(removed)}: {', '.join(removed[:10])}{' ...' if len(removed) > 10 else ''}"
+    )
 
     if getattr(args, "dry_run", False):
         print("(dry-run: 未写入)")
@@ -1736,6 +1803,7 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
 
 # ── pool (moved from cli_commands/pool.py) ──────────────────────────
 
+
 def _cmd_pool(args: argparse.Namespace) -> int:
     from analysis_v2.core.symbols import get_known_pools
     from analysis_v2.data.stock_pools import get_stock_pool
@@ -1749,11 +1817,12 @@ def _cmd_pool(args: argparse.Namespace) -> int:
     date_str = args.date or date.today().isoformat()
     symbols = get_stock_pool(pool, date=date_str)
     from analysis_v2.core import cli_output
+
     cli_output.header(f"Stock Pool: {pool}")
     cli_output.summary({"pool": pool, "date": date_str, "symbols": len(symbols)})
     print()
     for i in range(0, len(symbols), 8):
-        print("  " + "  ".join(symbols[i:i+8]))
+        print("  " + "  ".join(symbols[i : i + 8]))
     print(f"\n  Total: {len(symbols)} symbols")
     return 0
 
@@ -1785,10 +1854,9 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
         return 1
 
     symbols = sorted(df["symbol"].dropna().unique().tolist())
-    lines = [
-        "# Auto-generated by analysis-v2 data refresh-symbols",
-        "# DO NOT EDIT -- run 'analysis-v2 data refresh-symbols' to regenerate",
-    ] + symbols + [""]
+    lines = (
+        ["# Auto-generated by analysis-v2 data refresh-symbols", "# DO NOT EDIT -- run 'analysis-v2 data refresh-symbols' to regenerate", *symbols, ""]
+    )
     ALL_SYMBOLS_FILE.write_text(chr(10).join(lines))
     print(f"Wrote {len(symbols)} symbols to {ALL_SYMBOLS_FILE}")
     print(f"  Sources: {len(parquet_files)} parquet files from {sym_dir}")
@@ -1856,14 +1924,18 @@ def _cmd_fix(args: argparse.Namespace) -> int:
             try:
                 pf = pq.ParquetFile(files[0])
             except Exception as exc:
-                logger.error("Table '%s' partition '%s': cannot read parquet: %s", tbl, pv, exc)
+                logger.error(
+                    "Table '%s' partition '%s': cannot read parquet: %s", tbl, pv, exc
+                )
                 total_errors += 1
                 continue
 
             col_set = set(pf.schema_arrow.names)
             col_types = {}
             for i in range(len(pf.schema_arrow)):
-                col_types[pf.schema_arrow.field(i).name] = str(pf.schema_arrow.field(i).type)
+                col_types[pf.schema_arrow.field(i).name] = str(
+                    pf.schema_arrow.field(i).type
+                )
 
             missing_cols = [c for c in schema_def if c not in col_set]
             type_drift = []
@@ -1889,9 +1961,18 @@ def _cmd_fix(args: argparse.Namespace) -> int:
                 continue
 
             for c, old, new in type_drift:
-                logger.info("Table '%s' partition '%s': type drift %s: %s->%s", tbl, pv, c, old, new)
+                logger.info(
+                    "Table '%s' partition '%s': type drift %s: %s->%s",
+                    tbl,
+                    pv,
+                    c,
+                    old,
+                    new,
+                )
             if missing_cols:
-                logger.info("Table '%s' partition '%s': missing cols: %s", tbl, pv, missing_cols)
+                logger.info(
+                    "Table '%s' partition '%s': missing cols: %s", tbl, pv, missing_cols
+                )
 
             fixed_partitions.append(pv)
 
@@ -1899,7 +1980,11 @@ def _cmd_fix(args: argparse.Namespace) -> int:
                 try:
                     df = store.read(tbl, where={partition_by: pv})
                     if df.empty:
-                        logger.warning("Table '%s' partition '%s': empty after read, skipping", tbl, pv)
+                        logger.warning(
+                            "Table '%s' partition '%s': empty after read, skipping",
+                            tbl,
+                            pv,
+                        )
                         skipped_partitions += 1
                         continue
 
@@ -1915,7 +2000,9 @@ def _cmd_fix(args: argparse.Namespace) -> int:
                         skip_validation=True,
                     )
                 except Exception as exc:
-                    logger.error("Table '%s' partition '%s': fix failed: %s", tbl, pv, exc)
+                    logger.error(
+                        "Table '%s' partition '%s': fix failed: %s", tbl, pv, exc
+                    )
                     total_errors += 1
 
         if fixed_partitions:
@@ -1928,9 +2015,10 @@ def _cmd_fix(args: argparse.Namespace) -> int:
 
     elapsed = _time.time() - start_t
     suffix = " (dry-run)" if args.dry_run else ""
-    print(f"\nDone: {total_fixed} would-fix, {total_skipped} skipped, {total_errors} errors in {elapsed:.1f}s{suffix}")
+    print(
+        f"\nDone: {total_fixed} would-fix, {total_skipped} skipped, {total_errors} errors in {elapsed:.1f}s{suffix}"
+    )
     return 0 if total_errors == 0 else 2
-
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -1974,7 +2062,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # P6-B1（2026-08-07）：单表手动拉取/自动补全/后台提交已删除，见
     # _cmd_fetch docstring——功能并入 data sync --tables。只保留
     # --list-tables/--test 两个查询类选项。
-    pf = sub.add_parser("fetch", help="查表名 / 测试数据源连通性（拉取数据请用 data sync）")
+    pf = sub.add_parser(
+        "fetch", help="查表名 / 测试数据源连通性（拉取数据请用 data sync）"
+    )
     pf.add_argument("--json", action="store_true", help="输出 JSON 格式（配合 --test）")
     pf.add_argument(
         "--test", action="store_true", help="测试所有适配器连通性（无需其他参数）"
@@ -1998,22 +2088,32 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pe.add_argument("--fund-code", type=str, help="基金代码（fund_portfolio 必需）")
     pe.add_argument("--industry-name", type=str, help="行业名（industry_daily 必需）")
     pe.add_argument("--country", type=str, help="国家（eco_calendar 可选）")
-    pe.add_argument(
-        "--list", action="store_true", help="列出支持的表名后退出"
-    )
+    pe.add_argument("--list", action="store_true", help="列出支持的表名后退出")
     pe.add_argument(
         "--json", action="store_true", help="输出 JSON 格式（默认 dataframe.to_string）"
     )
     pe.set_defaults(handler=_cmd_event)
 
     # ── sync ──────────────────────────────────────────────────────
-    ps = sub.add_parser("sync", help="同步数据：daily/bulk/event/funds/news/static/concepts/all")
+    ps = sub.add_parser(
+        "sync", help="同步数据：daily/bulk/event/funds/news/static/concepts/all"
+    )
     ps.add_argument(
         "plan",
         nargs="?",
         default="all",
         # event/ondemand 为事件驱动数据，按需拉取（默认不在 daily）
-        choices=["daily", "bulk", "event", "funds", "news", "static", "ondemand", "all", "concepts"],
+        choices=[
+            "daily",
+            "bulk",
+            "event",
+            "funds",
+            "news",
+            "static",
+            "ondemand",
+            "all",
+            "concepts",
+        ],
         help="下载计划（默认 all）",
     )
     ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")
@@ -2021,14 +2121,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--workers", type=int, default=None, help="并发数（默认使用计划设定值）"
     )
     ps.add_argument(
-        "--symbols", type=str, default=None, help="逗号分隔的股票代码，如 000001.SZ,600519.SH"
+        "--symbols",
+        type=str,
+        default=None,
+        help="逗号分隔的股票代码，如 000001.SZ,600519.SH",
     )
-    ps.add_argument(
-        "--start", type=str, default=None, help="开始日期 YYYY-MM-DD"
-    )
-    ps.add_argument(
-        "--end", type=str, default=None, help="结束日期 YYYY-MM-DD"
-    )
+    ps.add_argument("--start", type=str, default=None, help="开始日期 YYYY-MM-DD")
+    ps.add_argument("--end", type=str, default=None, help="结束日期 YYYY-MM-DD")
     ps.add_argument(
         "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
     )
@@ -2057,7 +2156,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         type=str,
         default=None,
         help=(
-            '逗号分隔的表名，仅下载指定表（如 stock_daily,daily_basic），'
+            "逗号分隔的表名，仅下载指定表（如 stock_daily,daily_basic），"
             '或 "all" 选 data/sources/ 已支持的全部表；不传时按 plan '
             "位置参数（daily/bulk/...）从各表的 TableDef.sync 派生表清单"
         ),
@@ -2215,9 +2314,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
             if elapsed >= qa_overall_timeout:
                 logger.warning(
                     "QA 整体超时 %ss，跳过步骤: %s (已运行 %ds)",
-                    qa_overall_timeout, name, int(elapsed),
+                    qa_overall_timeout,
+                    name,
+                    int(elapsed),
                 )
-                print(f"\n[跳过] 整体超时 {qa_overall_timeout}s，剩余步骤已跳过 ({name})")
+                print(
+                    f"\n[跳过] 整体超时 {qa_overall_timeout}s，剩余步骤已跳过 ({name})"
+                )
                 break
 
             print(f"\n{'=' * 60}")
@@ -2359,10 +2462,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
     )
     p_compare.set_defaults(handler=_cmd_compare)
+
     def _add_spot_check_args(p: argparse.ArgumentParser) -> None:
         """共享参数定义：spot 与 spot-check(别名) 必须完全一致，避免重复维护漂移。"""
         p.add_argument(
-            "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
+            "--mode",
+            type=str,
+            default="quick",
+            choices=["quick", "full"],
+            help="抽查模式",
         )
         p.add_argument("--date", type=str, help="抽查日期")
         p.add_argument("--samples", type=int, default=5, help="抽样数量")
@@ -2419,7 +2527,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
     )
     p_scan.set_defaults(handler=_cmd_scan)
-    p_inventory = pq_sub.add_parser("inventory", help="缓存清单与健康检查：表目录/存储审计/异常检测")
+    p_inventory = pq_sub.add_parser(
+        "inventory", help="缓存清单与健康检查：表目录/存储审计/异常检测"
+    )
     p_inventory.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_inventory.add_argument(
         "--format",
@@ -2495,15 +2605,20 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="因子缓存目录",
     )
     pb.add_argument(
-        "--data", action="store_true",
+        "--data",
+        action="store_true",
         help="回填数据表模式（默认只处理因子列）",
     )
     pb.add_argument(
-        "--table", type=str, default=None,
+        "--table",
+        type=str,
+        default=None,
         help="回填数据表时指定表名（默认 auto-update 自动检测缺失）",
     )
     pb.add_argument(
-        "--years", type=int, default=8,
+        "--years",
+        type=int,
+        default=8,
         help="回填数据表时的历史年数（默认 8）",
     )
     pb.add_argument(
@@ -2521,8 +2636,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     # ── pool (reparented from standalone pool domain) ──────────────
     pp = sub.add_parser("pool", help="查看股票池：按名称列出成分股代码")
-    pp.add_argument("pool_name", type=str, help="股票池名称（如 HS300, ZZ500, SMALL 等）")
-    pp.add_argument("--date", type=str, default=None, help="日期 YYYY-MM-DD（默认今天）")
+    pp.add_argument(
+        "pool_name", type=str, help="股票池名称（如 HS300, ZZ500, SMALL 等）"
+    )
+    pp.add_argument(
+        "--date", type=str, default=None, help="日期 YYYY-MM-DD（默认今天）"
+    )
     pp.set_defaults(handler=_cmd_pool)
     # ── fix (data schema drift repair) ────────────────────────────
     pf = sub.add_parser(
@@ -2569,10 +2688,17 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pmf.add_argument("--start", required=True, help="起始日期 YYYY-MM-DD")
     pmf.add_argument("--end", required=True, help="结束日期 YYYY-MM-DD")
-    pmf.add_argument("--out", type=str, default=None, help="输出路径（默认 data_cache/factors/manifest.json）")
+    pmf.add_argument(
+        "--out",
+        type=str,
+        default=None,
+        help="输出路径（默认 data_cache/factors/manifest.json）",
+    )
     pmf.add_argument("--no-save", action="store_true", help="不写入磁盘，仅打印")
     pmf.add_argument(
-        "--pit-sample", type=int, default=0,
+        "--pit-sample",
+        type=int,
+        default=0,
         help="抽样 N 个因子做 PIT（前视偏差）审计，写入 manifest 的 pit_check 字段（默认 0=跳过）",
     )
     pmf.add_argument("--json", action="store_true", help="输出 JSON 格式")
@@ -2593,12 +2719,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     # ── audit ──────────────────────────────────────────────────
     from analysis_v2.cli_commands.data_audit import register as _register_audit
+
     _register_audit(sub)
 
     # ── field (字段契约体检，read-only) ───────
     from analysis_v2.cli_commands.field_cmds import register as _register_field
+
     _register_field(sub)
 
     # ── doctor (聚合 audit+field+freshness 的单一裁决) ───────
     from analysis_v2.cli_commands.data_doctor import register as _register_doctor
+
     _register_doctor(sub)

@@ -14,7 +14,7 @@ from __future__ import annotations
 import pytest
 
 try:  # pragma: no cover - 取决于安装的 extra
-    import vectorbt  # noqa: F401
+    import vectorbt
 
     VECTORBT_AVAILABLE = True
 except ImportError:  # pragma: no cover

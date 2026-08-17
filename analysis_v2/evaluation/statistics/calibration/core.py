@@ -26,9 +26,7 @@ _DEFAULT_CALIBRATION: dict[str, Any] = {
 }
 
 
-def calibrate_ic(
-    local_ic: np.ndarray, cloud_ic: np.ndarray
-) -> dict[str, Any]:
+def calibrate_ic(local_ic: np.ndarray, cloud_ic: np.ndarray) -> dict[str, Any]:
     """OLS regression: cloud_ic = slope * local_ic + intercept.
 
     Returns
@@ -39,23 +37,23 @@ def calibrate_ic(
     local_ic = np.asarray(local_ic, dtype=np.float64)
     cloud_ic = np.asarray(cloud_ic, dtype=np.float64)
     if local_ic.ndim != 1 or cloud_ic.ndim != 1:
-        raise ValueError("local_ic and cloud_ic must be 1-D arrays")
+        msg = "local_ic and cloud_ic must be 1-D arrays"
+        raise ValueError(msg)
     if len(local_ic) != len(cloud_ic):
-        raise ValueError("local_ic and cloud_ic must have the same length")
+        msg = "local_ic and cloud_ic must have the same length"
+        raise ValueError(msg)
     n = len(local_ic)
     slope, intercept, r_value, p_value, _ = stats.linregress(local_ic, cloud_ic)
     return {
         "slope": slope,
         "intercept": intercept,
-        "r2": r_value ** 2,
+        "r2": r_value**2,
         "n_samples": n,
         "p_value": p_value,
     }
 
 
-def calibrate_ir(
-    local_ir: np.ndarray, cloud_ir: np.ndarray
-) -> dict[str, Any]:
+def calibrate_ir(local_ir: np.ndarray, cloud_ir: np.ndarray) -> dict[str, Any]:
     """Same interface as ``calibrate_ic`` but for IR values."""
     return calibrate_ic(local_ir, cloud_ir)
 

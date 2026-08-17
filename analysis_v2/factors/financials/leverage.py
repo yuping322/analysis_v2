@@ -1,6 +1,7 @@
 """
 基础财务因子子模块
 """
+
 from __future__ import annotations
 
 import logging
@@ -19,6 +20,7 @@ from ._utils import (
 )
 
 logger = logging.getLogger(__name__)
+
 
 @FactorRegistry.register("financial_liability", aliases=["金融负债"])
 class FinancialLiabilityFactor(FactorBase):
@@ -127,6 +129,7 @@ class FinancialLiabilityFactor(FactorBase):
         result = interest_debt + long_term_debt
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("interest_carry_current_liability", aliases=["带息流动负债"])
 class InterestCarryCurrentLiabilityFactor(FactorBase):
     name = "interest_carry_current_liability"
@@ -217,6 +220,7 @@ class InterestCarryCurrentLiabilityFactor(FactorBase):
         result = current_liab - ifcl
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("interest_free_current_liability", aliases=["无息流动负债"])
 class InterestFreeCurrentLiabilityFactor(FactorBase):
     name = "interest_free_current_liability"
@@ -303,6 +307,7 @@ class InterestFreeCurrentLiabilityFactor(FactorBase):
             + ctx.fin("other_current_liability")
         )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("operating_liability", aliases=["经营性负债"])
 class OperatingLiabilityFactor(FactorBase):
@@ -392,6 +397,7 @@ class OperatingLiabilityFactor(FactorBase):
         result = total_liability - financial_liability
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("altman_z", aliases=["ALTMAN_Z", "AltmanZ", "Z-Score"])
 class AltmanZFactor(FactorBase):
     name = "altman_z"
@@ -415,11 +421,14 @@ class AltmanZFactor(FactorBase):
         "retained_earnings",
         "ebit",
     ]
+
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         balance_raw = self.data_source.get_financial(
             symbol, table="balance", period="quarterly"
         )
-        balance = _normalize_balance(balance_raw) if not balance_raw.empty else pd.DataFrame()
+        balance = (
+            _normalize_balance(balance_raw) if not balance_raw.empty else pd.DataFrame()
+        )
         if balance.empty or "total_assets" not in balance.columns:
             return pd.Series(dtype=float)
         ta = balance["total_assets"].astype(float)
@@ -447,7 +456,11 @@ class AltmanZFactor(FactorBase):
         if tl is not None and not tl.empty:
             tl = tl.astype(float)
             val_df = self.data_source.get_valuation(symbol, end_date=end_date)
-            if val_df is not None and not val_df.empty and "market_cap" in val_df.columns:
+            if (
+                val_df is not None
+                and not val_df.empty
+                and "market_cap" in val_df.columns
+            ):
                 mc = val_df["market_cap"]
                 common = mc.index.intersection(tl.index)
                 d_ratio = safe_divide(mc.loc[common], tl.loc[common]) * 0.6

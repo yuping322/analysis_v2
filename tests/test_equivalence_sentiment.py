@@ -40,9 +40,12 @@ with open(os.path.join(_root, "analysis_v2/factors/sentiment.py")) as fh:
 SENTIMENT_SKIP = {"wvad", "mawvad"}
 SENTIMENT_ATOL_RELAX = {"a_arbr": 1e-3}
 
+
 def _test_equivalence(factor_name: str):
     if factor_name in SENTIMENT_SKIP:
-        pytest.skip(f"{factor_name} implementation changed; compute() and compute_batch() differ substantially")
+        pytest.skip(
+            f"{factor_name} implementation changed; compute() and compute_batch() differ substantially"
+        )
     ds = MockDataSource(seed=42)
     DataSourceContext.set_data_source(ds)
 

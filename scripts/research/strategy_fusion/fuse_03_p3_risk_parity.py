@@ -63,13 +63,18 @@ EXTRA_PROD = [
 
 # ── 行为因子计算 ────────────────────────────────────────────────
 
-def compute_str(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+
+def compute_str(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     """STR 凸显性因子: sum(|r_i|^δ * sign(r_i)) / sum(|r_i|^δ)"""
     ret = close.pct_change().iloc[1:]
     abs_r = ret.abs() ** delta
     numerator = (abs_r * np.sign(ret)).rolling(window, min_periods=window).sum()
     denominator = abs_r.rolling(window, min_periods=window).sum()
-    return (numerator / denominator.replace(0, np.nan)).replace([np.inf, -np.inf], np.nan)
+    return (numerator / denominator.replace(0, np.nan)).replace(
+        [np.inf, -np.inf], np.nan
+    )
 
 
 def compute_cgo_simplified(close: pd.DataFrame) -> pd.DataFrame:
@@ -78,7 +83,9 @@ def compute_cgo_simplified(close: pd.DataFrame) -> pd.DataFrame:
     return ((close / cost_ma - 1) * 100).clip(-50, 50)
 
 
-def compute_momentum_decomposition_simplified(close: pd.DataFrame, open_: pd.DataFrame | None) -> pd.DataFrame:
+def compute_momentum_decomposition_simplified(
+    close: pd.DataFrame, open_: pd.DataFrame | None
+) -> pd.DataFrame:
     """简化动量分解: 日内收益×波动 + 隔夜收益×(1-波动)"""
     if open_ is not None:
         intraday_ret = (close / open_ - 1).fillna(0)
@@ -91,6 +98,7 @@ def compute_momentum_decomposition_simplified(close: pd.DataFrame, open_: pd.Dat
 
 
 # ── 风险平价 ────────────────────────────────────────────────────
+
 
 def risk_parity_weight(cov: np.ndarray) -> np.ndarray:
     n = cov.shape[0]
@@ -107,9 +115,23 @@ def risk_parity_weight(cov: np.ndarray) -> np.ndarray:
     cons = {"type": "eq", "fun": lambda w: w.sum() - 1.0}
     bounds = [(0.0, 1.0)] * n
     x0 = np.ones(n) / n
-    res = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=cons, options={"maxiter": 1000, "ftol": 1e-12})
+    res = minimize(
+        objective,
+        x0,
+        method="SLSQP",
+        bounds=bounds,
+        constraints=cons,
+        options={"maxiter": 1000, "ftol": 1e-12},
+    )
     if not res.success:
-        res = minimize(objective, x0, method="trust-constr", bounds=bounds, constraints=cons, options={"maxiter": 1000})
+        res = minimize(
+            objective,
+            x0,
+            method="trust-constr",
+            bounds=bounds,
+            constraints=cons,
+            options={"maxiter": 1000},
+        )
     return res.x if res.success else np.ones(n) / n
 
 
@@ -119,10 +141,17 @@ def equal_weight(n: int) -> np.ndarray:
 
 # ── 回测指标 ────────────────────────────────────────────────────
 
+
 def metrics(series: pd.Series) -> dict[str, str]:
     s = series.dropna()
     if len(s) < 5:
-        return {"ann_ret": "N/A", "ann_vol": "N/A", "sharpe": "N/A", "mdd": "N/A", "calmar": "N/A"}
+        return {
+            "ann_ret": "N/A",
+            "ann_vol": "N/A",
+            "sharpe": "N/A",
+            "mdd": "N/A",
+            "calmar": "N/A",
+        }
     ann_ret = float(s.mean() * 252)
     ann_vol = float(s.std() * np.sqrt(252))
     sharpe = ann_ret / ann_vol if ann_vol > 1e-12 else 0.0
@@ -145,7 +174,9 @@ def compute_ls_returns(factor: pd.DataFrame, returns: pd.DataFrame) -> pd.Series
     common_idx = factor.index.intersection(returns.index)
     if len(common_idx) < 10:
         return pd.Series(dtype=float)
-    return FactorEval.long_short(factor.loc[common_idx], returns.loc[common_idx], n_groups=10)
+    return FactorEval.long_short(
+        factor.loc[common_idx], returns.loc[common_idx], n_groups=10
+    )
 
 
 def compute_rolling_portfolio(
@@ -163,6 +194,7 @@ def compute_rolling_portfolio(
     else:
         w = np.full((n_dates, n_factors), np.nan)
         from sklearn.covariance import LedoitWolf
+
         lw = LedoitWolf()
         for i in range(TRAIN_WIN, n_dates):
             train = ls_df.iloc[i - TRAIN_WIN : i].dropna()
@@ -177,15 +209,15 @@ def compute_rolling_portfolio(
     w_df = w_df.loc[out_start:]
     ls_aligned = ls_df.loc[out_start:]
 
-    port_ret = pd.Series(
+    return pd.Series(
         (w_df.values * ls_aligned.values).sum(axis=1),
         index=w_df.index,
         name=f"port_{weight_scheme}",
     )
-    return port_ret
 
 
 # ── 主流程 ──────────────────────────────────────────────────────
+
 
 def main():
     header("P3 — 风险平价叠加 (STR + CGO + 动量分解)")
@@ -220,7 +252,11 @@ def main():
     cgo_factor = compute_cgo_simplified(close)
     mom_factor = compute_momentum_decomposition_simplified(close, open_)
 
-    behavioral = {"STR_w5_d1": str_factor, "CGO": cgo_factor, "momentum_decomposition": mom_factor}
+    behavioral = {
+        "STR_w5_d1": str_factor,
+        "CGO": cgo_factor,
+        "momentum_decomposition": mom_factor,
+    }
     print("    行为因子: STR_w5_d1, CGO, momentum_decomposition")
 
     # 6. 计算每个因子的多空收益
@@ -284,6 +320,7 @@ def main():
     n_f = ls_rp3.shape[1]
     w_rp3 = np.full((n, n_f), np.nan)
     from sklearn.covariance import LedoitWolf
+
     lw = LedoitWolf()
     for i in range(TRAIN_WIN, n):
         train = ls_rp3.iloc[i - TRAIN_WIN : i].dropna()
@@ -292,23 +329,29 @@ def main():
         lw.fit(train.values)
         w_rp3[i] = risk_parity_weight(lw.covariance_)
 
-    w_df = pd.DataFrame(w_rp3, index=dates, columns=ls_rp3.columns).loc[dates[TRAIN_WIN]:]
+    w_df = pd.DataFrame(w_rp3, index=dates, columns=ls_rp3.columns).loc[
+        dates[TRAIN_WIN] :
+    ]
     wt_mean = w_df.mean()
     wt_std = w_df.std()
-    stab = pd.DataFrame({
-        "因子": w_df.columns,
-        "权重均值": [f"{v * 100:.1f}%" for v in wt_mean.values],
-        "权重Std": [f"{v:.3f}" for v in wt_std.values],
-    })
+    stab = pd.DataFrame(
+        {
+            "因子": w_df.columns,
+            "权重均值": [f"{v * 100:.1f}%" for v in wt_mean.values],
+            "权重Std": [f"{v:.3f}" for v in wt_std.values],
+        }
+    )
     print_table(stab)
 
     # 10. 总结
-    summary({
-        "baseline": f"等权 {len(TRADITIONAL_5)} 传统因子",
-        "RP-3": f"3 行为 + {len(TRADITIONAL_5)} 传统 = {len(TRADITIONAL_5) + len(behavioral)} 因子风险平价",
-        "RP-All": f"{len(TRADITIONAL_5) + len(behavioral) + len(EXTRA_PROD)} 因子风险平价",
-        "核心问题": "风险平价是否降低了最大回撤? 看 MDD 列对比。",
-    })
+    summary(
+        {
+            "baseline": f"等权 {len(TRADITIONAL_5)} 传统因子",
+            "RP-3": f"3 行为 + {len(TRADITIONAL_5)} 传统 = {len(TRADITIONAL_5) + len(behavioral)} 因子风险平价",
+            "RP-All": f"{len(TRADITIONAL_5) + len(behavioral) + len(EXTRA_PROD)} 因子风险平价",
+            "核心问题": "风险平价是否降低了最大回撤? 看 MDD 列对比。",
+        }
+    )
 
     done()
 

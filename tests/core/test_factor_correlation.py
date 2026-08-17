@@ -21,6 +21,7 @@ from analysis_v2.core.factor_correlation import (
 
 # ── helpers ──────────────────────────────────────────────
 
+
 def _make_panels(
     n_factors: int = 5,
     n_dates: int = 60,
@@ -59,6 +60,7 @@ def _make_returns(
 
 # ── compute_factor_correlation tests ─────────────────────
 
+
 class TestComputeFactorCorrelation:
     """Core functionality and edge cases."""
 
@@ -92,7 +94,9 @@ class TestComputeFactorCorrelation:
         base = rng.normal(0, 1, (60, 50))
         panels = {
             "a": pd.DataFrame(base, index=dates, columns=symbols),
-            "b": pd.DataFrame(base + rng.normal(0, 0.1, (60, 50)), index=dates, columns=symbols),
+            "b": pd.DataFrame(
+                base + rng.normal(0, 0.1, (60, 50)), index=dates, columns=symbols
+            ),
             "c": pd.DataFrame(rng.normal(0, 1, (60, 50)), index=dates, columns=symbols),
         }
         result = compute_factor_correlation(panels, collinearity_threshold=0.5)
@@ -149,6 +153,7 @@ class TestComputeFactorCorrelation:
 
 # ── partial_ic tests ─────────────────────────────────────
 
+
 class TestPartialIC:
     """Partial IC computation."""
 
@@ -191,13 +196,12 @@ class TestPartialIC:
         panels = _make_panels(n_factors=3, n_dates=20, n_symbols=50)
         rets = _make_returns(n_dates=20, n_symbols=50)
         control = {"c1": panels["factor_0"]}
-        result = partial_ic(
-            panels["factor_1"], rets, control, min_stocks=100
-        )
+        result = partial_ic(panels["factor_1"], rets, control, min_stocks=100)
         assert len(result) == 0
 
 
 # ── compute_factor_orthogonality tests ───────────────────
+
 
 class TestComputeFactorOrthogonality:
     """Gram-Schmidt orthogonalization."""
@@ -215,7 +219,9 @@ class TestComputeFactorOrthogonality:
         base = rng.normal(0, 1, (60, 50))
         panels = {
             "a": pd.DataFrame(base, index=dates, columns=symbols),
-            "b": pd.DataFrame(base + rng.normal(0, 0.3, (60, 50)), index=dates, columns=symbols),
+            "b": pd.DataFrame(
+                base + rng.normal(0, 0.3, (60, 50)), index=dates, columns=symbols
+            ),
         }
         orig, orth = compute_factor_orthogonality(panels)
         orig_off_diag = abs(orig.values[0, 1])
@@ -242,11 +248,12 @@ class TestComputeFactorOrthogonality:
             index=dates2,
             columns=symbols2,
         )
-        orig, orth = compute_factor_orthogonality(panels)
+        orig, _orth = compute_factor_orthogonality(panels)
         assert orig.isna().all().all() or orig.values.sum() == 0
 
 
 # ── effective_number_of_bets tests ───────────────────────
+
 
 class TestEffectiveNumberOfBets:
     """Effective Number of Bets computation."""
@@ -273,10 +280,12 @@ class TestEffectiveNumberOfBets:
 
     def test_four_independent_factors(self):
         corr = pd.DataFrame(
-            [[1.0, 0.0, 0.0, 0.0],
-             [0.0, 1.0, 0.0, 0.0],
-             [0.0, 0.0, 1.0, 0.0],
-             [0.0, 0.0, 0.0, 1.0]]
+            [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ]
         )
         enb = effective_number_of_bets(corr)
         assert enb == pytest.approx(4.0, rel=0.1)

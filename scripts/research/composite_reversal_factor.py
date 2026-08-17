@@ -30,7 +30,9 @@ from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.factor_cache import FactorCache
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 warnings.filterwarnings("ignore")
 
 START = "2018-01-01"
@@ -40,7 +42,11 @@ EVAL_PERIODS = [5, 10]  # 5d and 10d forward returns
 
 def zscore(panel: pd.DataFrame) -> pd.DataFrame:
     """Cross-sectional z-score at each date."""
-    return panel.subtract(panel.mean(axis=1), axis=0).div(panel.std(axis=1), axis=0).fillna(0)
+    return (
+        panel.subtract(panel.mean(axis=1), axis=0)
+        .div(panel.std(axis=1), axis=0)
+        .fillna(0)
+    )
 
 
 def nan_zscore(panel: pd.DataFrame) -> pd.DataFrame:
@@ -64,10 +70,12 @@ def compute_rolling_opt_weights(
         return pd.Series(dtype=float)
 
     fwd_ret = returns.shift(-periods)
-    common_dates = sorted(set.intersection(
-        *(set(p.index) for p in panels.values()),
-        set(fwd_ret.index),
-    ))
+    common_dates = sorted(
+        set.intersection(
+            *(set(p.index) for p in panels.values()),
+            set(fwd_ret.index),
+        )
+    )
     if len(common_dates) < window:
         return pd.Series(dict.fromkeys(names, 1.0 / n))
 
@@ -185,7 +193,9 @@ def main():
     print("\n[2] Loading market data for forward returns...")
     ohlcv = cache.load_market_panel(START, END, columns=["close"])
     close = ohlcv["close"]
-    common_symbols = set.intersection(*(set(p.columns) for p in panels.values())) & set(close.columns)
+    common_symbols = set.intersection(*(set(p.columns) for p in panels.values())) & set(
+        close.columns
+    )
     common_symbols = sorted(common_symbols)
     print(f"  Common symbols: {len(common_symbols)}")
 
@@ -215,13 +225,19 @@ def main():
         single_factors[f"single_{short_label}"] = panels[name] * reversal_sign
 
     composites["A"] = build_composite(
-        panels, "A", [("reverse_1m", -1), ("residual_volatility", -1)],
+        panels,
+        "A",
+        [("reverse_1m", -1), ("residual_volatility", -1)],
     )
     composites["B"] = build_composite(
-        panels, "B", [("reverse_1m", -1), ("turnover_mean_1m", -1)],
+        panels,
+        "B",
+        [("reverse_1m", -1), ("turnover_mean_1m", -1)],
     )
     composites["C"] = build_composite(
-        panels, "C", [("reverse_1m", -1), ("gs_ret_std_20", -1)],
+        panels,
+        "C",
+        [("reverse_1m", -1), ("gs_ret_std_20", -1)],
     )
     # Weighted version of C
     c_rev = nan_zscore(-panels["reverse_1m"])
@@ -230,16 +246,30 @@ def main():
 
     # D: equal-weighted composite of all 5 (reversal-flipped)
     composites["D"] = build_composite(
-        panels, "D",
-        [("reverse_1m", -1), ("factor_momentum", -1), ("residual_volatility", -1),
-         ("turnover_mean_1m", -1), ("gs_ret_std_20", -1)],
+        panels,
+        "D",
+        [
+            ("reverse_1m", -1),
+            ("factor_momentum", -1),
+            ("residual_volatility", -1),
+            ("turnover_mean_1m", -1),
+            ("gs_ret_std_20", -1),
+        ],
     )
 
     # E: rolling optimized weights
-    weights_e = compute_rolling_opt_weights(panels, cache.daily_returns(START, END), window=60, periods=5)
+    weights_e = compute_rolling_opt_weights(
+        panels, cache.daily_returns(START, END), window=60, periods=5
+    )
     print("  Composite E optimized weights:")
     for name, w in weights_e.items():
-        sig = "(-)" if name in ("reverse_1m", "factor_momentum") else "(-)" if name in ("residual_volatility", "turnover_mean_1m", "gs_ret_std_20") else "(+)"
+        sig = (
+            "(-)"
+            if name in ("reverse_1m", "factor_momentum")
+            else "(-)"
+            if name in ("residual_volatility", "turnover_mean_1m", "gs_ret_std_20")
+            else "(+)"
+        )
         print(f"    {labels.get(name, name)} {sig}: {w:.4f}")
     components_e = []
     for name in panel_names:
@@ -247,7 +277,13 @@ def main():
         if w <= 0:
             continue
         p = panels[name].copy()
-        if name in ("reverse_1m", "factor_momentum", "residual_volatility", "turnover_mean_1m", "gs_ret_std_20"):
+        if name in (
+            "reverse_1m",
+            "factor_momentum",
+            "residual_volatility",
+            "turnover_mean_1m",
+            "gs_ret_std_20",
+        ):
             p = -p  # all are flipped for positive=good
         components_e.append(w * nan_zscore(p))
     composites["E"] = components_e[0].copy() if components_e else pd.DataFrame()
@@ -256,7 +292,9 @@ def main():
 
     # Also: composite F = just reversal + momentum (pure reversal)
     composites["F"] = build_composite(
-        panels, "F", [("reverse_1m", -1), ("factor_momentum", -1)],
+        panels,
+        "F",
+        [("reverse_1m", -1), ("factor_momentum", -1)],
     )
 
     # ── 4. Evaluate all factors ────────────────────────────────────
@@ -320,14 +358,18 @@ def main():
         ic5 = eval_.ic(panel_a, fwd_5, method="rank", min_stocks=30)
         roll = eval_.rolling_ic_stats(ic5, window=60)
 
-        stability_rows.append({
-            "factor": name,
-            "roll_ic_mean": roll["roll_ic_mean"].mean(),
-            "roll_ic_std": roll["roll_ic_std"].mean(),
-            "roll_ir_mean": roll["roll_ir"].mean(),
-            "roll_ir_std": roll["roll_ir"].std(),
-            "roll_ir_last": roll["roll_ir"].dropna().iloc[-1] if roll["roll_ir"].notna().any() else np.nan,
-        })
+        stability_rows.append(
+            {
+                "factor": name,
+                "roll_ic_mean": roll["roll_ic_mean"].mean(),
+                "roll_ic_std": roll["roll_ic_std"].mean(),
+                "roll_ir_mean": roll["roll_ir"].mean(),
+                "roll_ir_std": roll["roll_ir"].std(),
+                "roll_ir_last": roll["roll_ir"].dropna().iloc[-1]
+                if roll["roll_ir"].notna().any()
+                else np.nan,
+            }
+        )
 
     stability_df = pd.DataFrame(stability_rows)
 
@@ -339,26 +381,44 @@ def main():
     print("\n--- Single-Factor Baselines ---")
     baselines = result_df[result_df["type"] == "baseline"]
     for _, row in baselines.sort_values("ic_5d", ascending=False).iterrows():
-        print(f"  {row['factor']:30s}  IC5d={row['ic_5d']:+.5f}  IR5d={row['ir_5d']:+.3f}  "
-              f"IC10d={row['ic_10d']:+.5f}  IR10d={row['ir_10d']:+.3f}")
+        print(
+            f"  {row['factor']:30s}  IC5d={row['ic_5d']:+.5f}  IR5d={row['ir_5d']:+.3f}  "
+            f"IC10d={row['ic_10d']:+.5f}  IR10d={row['ir_10d']:+.3f}"
+        )
 
     print("\n--- Composite Factors ---")
     composites_rows = result_df[result_df["type"] == "composite"]
     for _, row in composites_rows.sort_values("ic_5d", ascending=False).iterrows():
-        print(f"  {row['factor']:20s}  IC5d={row['ic_5d']:+.5f}  IR5d={row['ir_5d']:+.3f}  "
-              f"IC10d={row['ic_10d']:+.5f}  IR10d={row['ir_10d']:+.3f}")
+        print(
+            f"  {row['factor']:20s}  IC5d={row['ic_5d']:+.5f}  IR5d={row['ir_5d']:+.3f}  "
+            f"IC10d={row['ic_10d']:+.5f}  IR10d={row['ir_10d']:+.3f}"
+        )
 
     # Best composite vs best single
     best_baseline_ic5 = baselines["ic_5d"].max() if not baselines.empty else 0
-    best_baseline_name = baselines.loc[baselines["ic_5d"].idxmax(), "factor"] if not baselines.empty else "?"
+    best_baseline_name = (
+        baselines.loc[baselines["ic_5d"].idxmax(), "factor"]
+        if not baselines.empty
+        else "?"
+    )
     best_comp_ic5 = composites_rows["ic_5d"].max() if not composites_rows.empty else 0
-    best_comp_name = composites_rows.loc[composites_rows["ic_5d"].idxmax(), "factor"] if not composites_rows.empty else "?"
+    best_comp_name = (
+        composites_rows.loc[composites_rows["ic_5d"].idxmax(), "factor"]
+        if not composites_rows.empty
+        else "?"
+    )
 
     print("\n--- Best Configurations ---")
-    print(f"  Best single factor: {best_baseline_name:20s}  IC5d={best_baseline_ic5:+.5f}")
+    print(
+        f"  Best single factor: {best_baseline_name:20s}  IC5d={best_baseline_ic5:+.5f}"
+    )
     print(f"  Best composite:     {best_comp_name:20s}  IC5d={best_comp_ic5:+.5f}")
     improvement = best_comp_ic5 - best_baseline_ic5
-    pct = abs(improvement / best_baseline_ic5 * 100) if best_baseline_ic5 != 0 else float("inf")
+    pct = (
+        abs(improvement / best_baseline_ic5 * 100)
+        if best_baseline_ic5 != 0
+        else float("inf")
+    )
     print(f"  Improvement: {improvement:+.5f} ({pct:.1f}%)")
 
     # ── Summary ────────────────────────────────────────────────────
@@ -366,9 +426,13 @@ def main():
     print(" SUMMARY")
     print("=" * 78)
 
-    composites_5d_mean = composites_rows["ic_5d"].mean() if not composites_rows.empty else 0
+    composites_5d_mean = (
+        composites_rows["ic_5d"].mean() if not composites_rows.empty else 0
+    )
     baselines_5d_mean = baselines["ic_5d"].mean() if not baselines.empty else 0
-    print(f"  Avg IC5d: baselines={baselines_5d_mean:.5f}, composites={composites_5d_mean:.5f}")
+    print(
+        f"  Avg IC5d: baselines={baselines_5d_mean:.5f}, composites={composites_5d_mean:.5f}"
+    )
 
     # Stability comparison for top factors
     print("\n--- Rolling 60d IC Stability (top factors only) ---")
@@ -376,14 +440,20 @@ def main():
     top_factors = [f for f in top_factors if f in stability_df["factor"].values]
     stab_view = stability_df[stability_df["factor"].isin(top_factors)]
     for _, row in stab_view.sort_values("roll_ir_mean", ascending=False).iterrows():
-        print(f"  {row['factor']:25s}  roll_IC_mean={row['roll_ic_mean']:.5f}  "
-              f"roll_IR_mean={row['roll_ir_mean']:.3f}  "
-              f"roll_IR_std={row['roll_ir_std']:.3f}  "
-              f"roll_IR_last={row['roll_ir_last']:.3f}")
+        print(
+            f"  {row['factor']:25s}  roll_IC_mean={row['roll_ic_mean']:.5f}  "
+            f"roll_IR_mean={row['roll_ir_mean']:.3f}  "
+            f"roll_IR_std={row['roll_ir_std']:.3f}  "
+            f"roll_IR_last={row['roll_ir_last']:.3f}"
+        )
 
     # Full summary table
     print("\n--- Complete IC Summary Table ---")
-    print(result_df[["factor", "type", "ic_5d", "ir_5d", "ic_10d", "ir_10d", "pos_pct_5d"]].to_string(index=False))
+    print(
+        result_df[
+            ["factor", "type", "ic_5d", "ir_5d", "ic_10d", "ir_10d", "pos_pct_5d"]
+        ].to_string(index=False)
+    )
 
     # ── Save ───────────────────────────────────────────────────────
     output = result_df.to_dict(orient="records")
@@ -396,7 +466,9 @@ def main():
         "improvement_pct": pct,
     }
     print(f"\n  Saved results. Best composite: {best_comp_name}")
-    print(f"  Did composite beat single-factor? {'YES' if improvement > 0 else 'NO'} by {abs(improvement):.5f} IC")
+    print(
+        f"  Did composite beat single-factor? {'YES' if improvement > 0 else 'NO'} by {abs(improvement):.5f} IC"
+    )
 
     return result_df, stability_df, summary
 

@@ -45,9 +45,11 @@ class DecisionContext:
         decision = pd.Timestamp(self.decision_time)
         execution = pd.Timestamp(self.execution_time)
         if decision > execution:
-            raise ValueError("decision_time must be <= execution_time")
+            msg = "decision_time must be <= execution_time"
+            raise ValueError(msg)
         if as_of > decision:
-            raise ValueError("as_of must be <= decision_time")
+            msg = "as_of must be <= decision_time"
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True)
@@ -124,11 +126,14 @@ class MarketDataRequest:
 
     def __post_init__(self) -> None:
         if pd.Timestamp(self.start) > pd.Timestamp(self.end):
-            raise ValueError("market-data request start must be <= end")
+            msg = "market-data request start must be <= end"
+            raise ValueError(msg)
         if not self.symbols:
-            raise ValueError("market-data request requires at least one symbol")
+            msg = "market-data request requires at least one symbol"
+            raise ValueError(msg)
         if not self.fields:
-            raise ValueError("market-data request requires at least one field")
+            msg = "market-data request requires at least one field"
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True)
@@ -192,7 +197,8 @@ class GateDecision:
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.exposure_scale <= 1.0:
-            raise ValueError("exposure_scale must be in [0, 1]")
+            msg = "exposure_scale must be in [0, 1]"
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True)
@@ -337,11 +343,14 @@ class RiskDecision:
     def __post_init__(self) -> None:
         values = self.target_weights.astype(float)
         if not np.isfinite(values.to_numpy()).all() or (values < 0).any():
-            raise ValueError("risk target weights must be finite and non-negative")
+            msg = "risk target weights must be finite and non-negative"
+            raise ValueError(msg)
         if float(values.sum()) > 1.0 + 1e-8:
-            raise ValueError("risk target weights cannot exceed gross exposure 1")
+            msg = "risk target weights cannot exceed gross exposure 1"
+            raise ValueError(msg)
         if not 0.0 <= self.exposure_scale <= 1.0:
-            raise ValueError("risk exposure_scale must be in [0, 1]")
+            msg = "risk exposure_scale must be in [0, 1]"
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True)
@@ -377,15 +386,20 @@ class ExecutionSpec:
 
     def __post_init__(self) -> None:
         if self.lag_bars < 0:
-            raise ValueError("lag_bars must be non-negative")
+            msg = "lag_bars must be non-negative"
+            raise ValueError(msg)
         if self.commission_bps < 0 or self.stamp_duty_bps < 0:
-            raise ValueError("execution costs must be non-negative")
+            msg = "execution costs must be non-negative"
+            raise ValueError(msg)
         if self.slippage_bps < 0:
-            raise ValueError("slippage_bps must be non-negative")
+            msg = "slippage_bps must be non-negative"
+            raise ValueError(msg)
         if not 0.0 <= self.max_participation <= 1.0:
-            raise ValueError("max_participation must be in [0, 1]")
+            msg = "max_participation must be in [0, 1]"
+            raise ValueError(msg)
         if self.min_trade_value < 0:
-            raise ValueError("min_trade_value must be non-negative")
+            msg = "min_trade_value must be non-negative"
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True)
@@ -400,12 +414,15 @@ class TargetPortfolio:
     def __post_init__(self) -> None:
         values = self.weights.astype(float)
         if not np.isfinite(values.to_numpy()).all() or (values < 0).any():
-            raise ValueError("target weights must be finite and non-negative")
+            msg = "target weights must be finite and non-negative"
+            raise ValueError(msg)
         if not 0.0 <= self.cash_weight <= 1.0:
-            raise ValueError("cash_weight must be in [0, 1]")
+            msg = "cash_weight must be in [0, 1]"
+            raise ValueError(msg)
         residual = 1.0 - float(values.sum())
         if abs(residual - self.cash_weight) > 1e-8:
-            raise ValueError("cash_weight must equal residual target exposure")
+            msg = "cash_weight must equal residual target exposure"
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True)

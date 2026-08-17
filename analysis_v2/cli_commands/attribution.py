@@ -62,6 +62,8 @@ def _market_data_tag(market_data: str | None) -> str:
     # Fallback: use last meaningful dir
     parts = [x for x in p.split("/") if x and x not in ("*", "?")]
     return parts[-2] if len(parts) >= 2 else parts[-1] if parts else "market"
+
+
 STOCK_DAILY_GLOB = "data_cache/market_data/daily/stock_daily/*/*.parquet"
 INDEX_DAILY_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
 
@@ -81,45 +83,71 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     # record
     pr = sub.add_parser("record", help="从 JSON 文件批量导入判断")
-    pr.add_argument("--input", required=True, help="JSON 文件路径（list of JudgmentRecord dicts）")
-    pr.add_argument("--db", default=None, help="DuckDB 路径（默认 config.JUDGMENT_LOG_PATH）")
+    pr.add_argument(
+        "--input", required=True, help="JSON 文件路径（list of JudgmentRecord dicts）"
+    )
+    pr.add_argument(
+        "--db", default=None, help="DuckDB 路径（默认 config.JUDGMENT_LOG_PATH）"
+    )
     pr.set_defaults(handler=_cmd_record)
 
     # verify
-    pv = sub.add_parser("verify", help="计算事后验证结果（优先读缓存，--refresh 强制重算）")
-    pv.add_argument("--horizon", type=int, nargs="+", default=[20, 60, 120], help="验证窗口天数")
+    pv = sub.add_parser(
+        "verify", help="计算事后验证结果（优先读缓存，--refresh 强制重算）"
+    )
+    pv.add_argument(
+        "--horizon", type=int, nargs="+", default=[20, 60, 120], help="验证窗口天数"
+    )
     pv.add_argument("--db", default=None, help="DuckDB 路径")
-    pv.add_argument("--market-data", default=STOCK_DAILY_GLOB,
-                    help="行情 Parquet glob（默认 stock_daily）")
-    pv.add_argument("--refresh", action="store_true",
-                    help="强制重新计算并写入缓存")
+    pv.add_argument(
+        "--market-data",
+        default=STOCK_DAILY_GLOB,
+        help="行情 Parquet glob（默认 stock_daily）",
+    )
+    pv.add_argument("--refresh", action="store_true", help="强制重新计算并写入缓存")
     pv.set_defaults(handler=_cmd_verify)
 
     # report
-    prp = sub.add_parser("report", help="生成归因 Markdown 报告（优先读缓存，--refresh 强制重算）")
+    prp = sub.add_parser(
+        "report", help="生成归因 Markdown 报告（优先读缓存，--refresh 强制重算）"
+    )
     prp.add_argument("--start", default=None, help="起始日期")
     prp.add_argument("--end", default=None, help="结束日期")
-    prp.add_argument("--output", default=None, help="输出目录（默认 TEMP_EVALUATION_DIR）")
+    prp.add_argument(
+        "--output", default=None, help="输出目录（默认 TEMP_EVALUATION_DIR）"
+    )
     prp.add_argument("--db", default=None, help="DuckDB 路径")
-    prp.add_argument("--market-data", default=STOCK_DAILY_GLOB,
-                    help="行情 Parquet glob（默认 stock_daily）")
-    prp.add_argument("--refresh", action="store_true",
-                    help="强制重新计算并写入缓存")
+    prp.add_argument(
+        "--market-data",
+        default=STOCK_DAILY_GLOB,
+        help="行情 Parquet glob（默认 stock_daily）",
+    )
+    prp.add_argument("--refresh", action="store_true", help="强制重新计算并写入缓存")
     prp.set_defaults(handler=_cmd_report)
 
     # ledger-backfill
     plb = sub.add_parser(
         "ledger-backfill", help="回填信号账本前向收益（无模拟数据，缺行情则跳过）"
     )
-    plb.add_argument("--horizons", type=str, default="1,5,20", help="逗号分隔的 horizon 天数")
-    plb.add_argument("--db", default=None, help="信号账本 DuckDB 路径（默认 config.SIGNAL_LEDGER_PATH）")
+    plb.add_argument(
+        "--horizons", type=str, default="1,5,20", help="逗号分隔的 horizon 天数"
+    )
+    plb.add_argument(
+        "--db",
+        default=None,
+        help="信号账本 DuckDB 路径（默认 config.SIGNAL_LEDGER_PATH）",
+    )
     plb.set_defaults(handler=_cmd_ledger_backfill)
 
     # ledger-report
-    plr = sub.add_parser("ledger-report", help="信号账本归因周报（按 signal_name 聚合）")
+    plr = sub.add_parser(
+        "ledger-report", help="信号账本归因周报（按 signal_name 聚合）"
+    )
     plr.add_argument("--window", type=int, default=30, help="统计窗口天数")
     plr.add_argument("--db", default=None, help="信号账本 DuckDB 路径")
-    plr.add_argument("--out", default=None, help="Markdown 输出路径（默认 TEMP_REPORTS_DIR/ledger/）")
+    plr.add_argument(
+        "--out", default=None, help="Markdown 输出路径（默认 TEMP_REPORTS_DIR/ledger/）"
+    )
     plr.set_defaults(handler=_cmd_ledger_report)
 
 
@@ -161,12 +189,18 @@ def _cmd_record(args: argparse.Namespace) -> int:
 
     print()
     print("  ┌─ Judgment Import ─────────────────────────────────────┐")
-    print(f"  │  Total: {len(records):3d}  |  Imported: {n_imported:3d}  |  Skipped: {n_skipped:3d}  │")
+    print(
+        f"  │  Total: {len(records):3d}  |  Imported: {n_imported:3d}  |  Skipped: {n_skipped:3d}  │"
+    )
     print(f"  │  Date range: {min(dates)} ~ {max(dates)}                      │")
-    print(f"  │  Exposure: {', '.join(f'{k}={v}' for k, v in sorted(exposures.items()))}             │")
-    print(f"  │  Themes ({len(themes)}): {', '.join(sorted(themes, key=themes.get, reverse=True)[:5])}  │")
+    print(
+        f"  │  Exposure: {', '.join(f'{k}={v}' for k, v in sorted(exposures.items()))}             │"
+    )
+    print(
+        f"  │  Themes ({len(themes)}): {', '.join(sorted(themes, key=themes.get, reverse=True)[:5])}  │"
+    )
     if len(themes) > 5:
-        print(f"  │    ... and {len(themes)-5} more                    │")
+        print(f"  │    ... and {len(themes) - 5} more                    │")
     print("  │  (cache invalidated: attribution_verify, attribution_report)  │")
     print("  └────────────────────────────────────────────────────────┘")
     print()
@@ -223,9 +257,11 @@ def _display_verify(outcomes, horizons):
 
     print()
     print("  ┌─ Outcome Verify ─────────────────────────────────────┐")
-    print(f"  │  Total outcomes: {len(outcomes):4d}                                    │")
+    print(
+        f"  │  Total outcomes: {len(outcomes):4d}                                    │"
+    )
     print(f"  │  Horizons: {', '.join(str(h) for h in horizons):50s} │")
-    print(f"  │  {'─'*54}  │")
+    print(f"  │  {'─' * 54}  │")
 
     # per-horizon stats
     for h in outcomes["horizon_days"].unique():
@@ -235,17 +271,23 @@ def _display_verify(outcomes, horizons):
         avg_fwd = sub["forward_return"].mean()
         avg_excess = sub["excess_return"].mean()
         avg_bench = sub["benchmark_return"].mean()
-        print(f"  │  {h:3d}d: n={n:4d}  hit={hit:.1%}  avg_fwd={avg_fwd:+.2%}  "
-              f"avg_excess={avg_excess:+.2%}  avg_bench={avg_bench:+.2%}  │")
+        print(
+            f"  │  {h:3d}d: n={n:4d}  hit={hit:.1%}  avg_fwd={avg_fwd:+.2%}  "
+            f"avg_excess={avg_excess:+.2%}  avg_bench={avg_bench:+.2%}  │"
+        )
 
-    print(f"  │  {'─'*54}  │")
+    print(f"  │  {'─' * 54}  │")
     n_judgments = outcomes["judgment_id"].nunique()
     n_positive = int((outcomes["forward_return"] > 0).sum())
     pct_positive = n_positive / max(len(outcomes), 1) * 100
     n_excess_positive = int((outcomes["excess_return"] > 0).sum())
     print(f"  │  Unique judgments: {n_judgments:4d}                                │")
-    print(f"  │  Positive fwd returns: {n_positive:4d}/{len(outcomes):<4d} ({pct_positive:.1f}%)         │")
-    print(f"  │  Positive excess ret:  {n_excess_positive:4d}/{len(outcomes):<4d}                  │")
+    print(
+        f"  │  Positive fwd returns: {n_positive:4d}/{len(outcomes):<4d} ({pct_positive:.1f}%)         │"
+    )
+    print(
+        f"  │  Positive excess ret:  {n_excess_positive:4d}/{len(outcomes):<4d}                  │"
+    )
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -263,6 +305,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
     output_dir = args.output
     if output_dir is None and has_run_context():
         from analysis_v2.core.config import TEMP_EVALUATION_DIR
+
         output_dir = str(get_run_context().output_dir(TEMP_EVALUATION_DIR))
 
     # ── Default: try cache ─────────────────────────────────────
@@ -332,7 +375,11 @@ def _build_report_summary(matrix_df, outcomes_df, report_path):
         precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
         recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
         accuracy = (tp + tn) / (tp + fp + tn + fn) if (tp + fp + tn + fn) > 0 else 0.0
-        f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0.0
+        f1 = (
+            2 * precision * recall / (precision + recall)
+            if (precision + recall) > 0
+            else 0.0
+        )
 
         # Failure classification
         failures = matrix_df[~actual & predicted].copy()
@@ -353,11 +400,19 @@ def _build_report_summary(matrix_df, outcomes_df, report_path):
                 ftype = AttributionMatrix.classify_failure(j_dict, o_dict, thresholds)
                 failure_types[ftype] = failure_types.get(ftype, 0) + 1
 
-        summary.update({
-            "tp": tp, "fp": fp, "tn": tn, "fn": fn,
-            "precision": precision, "recall": recall, "accuracy": accuracy, "f1": f1,
-            "failure_types": failure_types,
-        })
+        summary.update(
+            {
+                "tp": tp,
+                "fp": fp,
+                "tn": tn,
+                "fn": fn,
+                "precision": precision,
+                "recall": recall,
+                "accuracy": accuracy,
+                "f1": f1,
+                "failure_types": failure_types,
+            }
+        )
 
     return summary
 
@@ -367,7 +422,7 @@ def _display_report(matrix_df, outcomes_df, report_path, cache_stage=""):
     print()
     print("  ┌─ Attribution Report ─────────────────────────────────┐")
 
-    if hasattr(matrix_df, 'empty') and not matrix_df.empty:
+    if hasattr(matrix_df, "empty") and not matrix_df.empty:
         predicted = matrix_df["action"].str.lower() == "buy"
         actual = matrix_df["confirmed"].astype(bool)
         tp = int((predicted & actual).sum())
@@ -378,11 +433,19 @@ def _display_report(matrix_df, outcomes_df, report_path, cache_stage=""):
         precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
         recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
         accuracy = (tp + tn) / n_total if n_total > 0 else 0.0
-        f1 = 2 * precision * recall / (precision + recall) if (precision + recall) > 0 else 0.0
-        print(f"  │  Precision: {precision:.3f}   Recall: {recall:.3f}   "
-              f"Accuracy: {accuracy:.3f}   F1: {f1:.3f}  │")
-        print(f"  │  TP={tp:3d}  FP={fp:3d}  TN={tn:3d}  FN={fn:3d}    "
-              f"(n={n_total})                   │")
+        f1 = (
+            2 * precision * recall / (precision + recall)
+            if (precision + recall) > 0
+            else 0.0
+        )
+        print(
+            f"  │  Precision: {precision:.3f}   Recall: {recall:.3f}   "
+            f"Accuracy: {accuracy:.3f}   F1: {f1:.3f}  │"
+        )
+        print(
+            f"  │  TP={tp:3d}  FP={fp:3d}  TN={tn:3d}  FN={fn:3d}    "
+            f"(n={n_total})                   │"
+        )
 
         # Failure breakdown
         failures = matrix_df[~actual & predicted].copy()
@@ -402,21 +465,25 @@ def _display_report(matrix_df, outcomes_df, report_path, cache_stage=""):
                 }
                 ftype = AttributionMatrix.classify_failure(j_dict, o_dict, thresholds)
                 failure_types[ftype] = failure_types.get(ftype, 0) + 1
-            print(f"  │  {'─'*54}  │")
+            print(f"  │  {'─' * 54}  │")
             total_fp = max(sum(failure_types.values()), 1)
             for ftype, count in sorted(failure_types.items(), key=lambda x: -x[1])[:5]:
-                print(f"  │  FP-{ftype:12s}: {count:>3d} ({count/total_fp*100:>5.1f}%)"
-                      f"{' ' * (32-len(ftype))}│")
+                print(
+                    f"  │  FP-{ftype:12s}: {count:>3d} ({count / total_fp * 100:>5.1f}%)"
+                    f"{' ' * (32 - len(ftype))}│"
+                )
 
     # Top themes (from matrix_df which has the JOIN with theme)
-    if not matrix_df.empty and 'theme' in matrix_df.columns:
+    if not matrix_df.empty and "theme" in matrix_df.columns:
         top_themes = matrix_df["theme"].value_counts().head(5)
-        print(f"  │  {'─'*54}  │")
-        print(f"  │  Top themes: {', '.join(f'{t}({n})' for t,n in top_themes.items()):48s} │")
+        print(f"  │  {'─' * 54}  │")
+        print(
+            f"  │  Top themes: {', '.join(f'{t}({n})' for t, n in top_themes.items()):48s} │"
+        )
 
     print(f"  │  Report saved: {report_path}     │")
     if cache_stage:
-        print(f"  │  (cached as {cache_stage}){' ' * (37-len(cache_stage))}│")
+        print(f"  │  (cached as {cache_stage}){' ' * (37 - len(cache_stage))}│")
     print("  └────────────────────────────────────────────────────────┘")
 
 
@@ -433,10 +500,14 @@ def _cmd_ledger_backfill(args: argparse.Namespace) -> int:
 
     print()
     print("  ┌─ Ledger Backfill ─────────────────────────────────────┐")
-    print(f"  │  Filled: {result['filled']:4d}   Skipped (no price data): {result['skipped']:4d}         │")
-    print(f"  │  {'─'*54}  │")
+    print(
+        f"  │  Filled: {result['filled']:4d}   Skipped (no price data): {result['skipped']:4d}         │"
+    )
+    print(f"  │  {'─' * 54}  │")
     for _, row in pending.iterrows():
-        print(f"  │  h={int(row['horizon_days']):3d}d  still pending: {int(row['n_pending']):4d}                        │")
+        print(
+            f"  │  h={int(row['horizon_days']):3d}d  still pending: {int(row['n_pending']):4d}                        │"
+        )
     print("  └────────────────────────────────────────────────────────┘")
     print()
     return 0
@@ -505,20 +576,26 @@ def _display_report_from_cache(cached):
     """Render report summary from cached data."""
     print()
     print("  ┌─ Attribution Report ─────────────────────────────────┐")
-    print(f"  │  Precision: {cached.get('precision', 0):.3f}   "
-          f"Recall: {cached.get('recall', 0):.3f}   "
-          f"Accuracy: {cached.get('accuracy', 0):.3f}   "
-          f"F1: {cached.get('f1', 0):.3f}  │")
-    print(f"  │  TP={cached.get('tp', 0):3d}  FP={cached.get('fp', 0):3d}  "
-          f"TN={cached.get('tn', 0):3d}  FN={cached.get('fn', 0):3d}    "
-          f"(n={cached.get('n_judgments', 0)})                   │")
+    print(
+        f"  │  Precision: {cached.get('precision', 0):.3f}   "
+        f"Recall: {cached.get('recall', 0):.3f}   "
+        f"Accuracy: {cached.get('accuracy', 0):.3f}   "
+        f"F1: {cached.get('f1', 0):.3f}  │"
+    )
+    print(
+        f"  │  TP={cached.get('tp', 0):3d}  FP={cached.get('fp', 0):3d}  "
+        f"TN={cached.get('tn', 0):3d}  FN={cached.get('fn', 0):3d}    "
+        f"(n={cached.get('n_judgments', 0)})                   │"
+    )
     ft = cached.get("failure_types", {})
     if ft:
-        print(f"  │  {'─'*54}  │")
+        print(f"  │  {'─' * 54}  │")
         total_fp = max(sum(ft.values()), 1)
         for ftype, count in sorted(ft.items(), key=lambda x: -x[1])[:5]:
-            print(f"  │  FP-{ftype:12s}: {count:>3d} ({count/total_fp*100:>5.1f}%)"
-                  f"{' ' * (32-len(ftype))}│")
+            print(
+                f"  │  FP-{ftype:12s}: {count:>3d} ({count / total_fp * 100:>5.1f}%)"
+                f"{' ' * (32 - len(ftype))}│"
+            )
     print(f"  │  Report saved: {cached.get('report_path', 'N/A')}     │")
     print("  │  (from cache)                             │")
     print("  └────────────────────────────────────────────────────────┘")

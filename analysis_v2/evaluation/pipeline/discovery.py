@@ -12,8 +12,10 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import pyarrow.parquet as pq
 
 from analysis_v2.core import FactorCache
+from analysis_v2.evaluation._constants import META_COLUMNS
 
 logger = logging.getLogger(__name__)
 
@@ -65,8 +67,11 @@ class FactorDiscovery:
             logger.warning("No factors discovered via FactorCache")
             self._index = pd.DataFrame(
                 columns=[
-                    "factor_name", "first_date", "last_date",
-                    "n_dates", "category",
+                    "factor_name",
+                    "first_date",
+                    "last_date",
+                    "n_dates",
+                    "category",
                 ]
             )
             return self._index
@@ -106,7 +111,7 @@ class FactorDiscovery:
         # 按日期采样，确保每个采样日期下的所有文件都被扫描
         sampled = date_groups[:: self.sample_step]
         # 至少取最后 1 组确保最新数据被覆盖
-        tail = date_groups[-self.sample_step:] if len(date_groups) > 1 else []
+        tail = date_groups[-self.sample_step :] if len(date_groups) > 1 else []
 
         for date_str, files in sampled + tail:
             for fp in files:
@@ -346,13 +351,9 @@ class FactorDiscovery:
             "ma_multi_align",
         ):
             return "tech"
-        if (
-            factor_name.startswith(("cmf_", "force_index", "obv_", "vwma_"))
-        ):
+        if factor_name.startswith(("cmf_", "force_index", "obv_", "vwma_")):
             return "technical"
-        if (
-            factor_name.endswith(("_lag0", "_lag1", "_lag2"))
-        ):
+        if factor_name.endswith(("_lag0", "_lag1", "_lag2")):
             # raw_* already caught above; these are in the raw category
             return "raw"
         return "other"

@@ -31,7 +31,8 @@ from ..types import (
 class EqualWeightAllocator(BaseAllocator):
     def __init__(self, *, exposure: float = 1.0) -> None:
         if not 0.0 <= exposure <= 1.0:
-            raise ValueError("exposure must be in [0, 1]")
+            msg = "exposure must be in [0, 1]"
+            raise ValueError(msg)
         self.exposure = exposure
 
     def allocate(
@@ -53,9 +54,11 @@ class ScoreWeightAllocator(BaseAllocator):
         self.power = float(power)
         self.exposure = float(exposure)
         if self.power < 0:
-            raise ValueError("power must be non-negative")
+            msg = "power must be non-negative"
+            raise ValueError(msg)
         if not 0.0 <= self.exposure <= 1.0:
-            raise ValueError("exposure must be in [0, 1]")
+            msg = "exposure must be in [0, 1]"
+            raise ValueError(msg)
 
     def allocate(
         self,
@@ -85,11 +88,14 @@ class InverseVolAllocator(BaseAllocator):
         exposure: float = 1.0,
     ) -> None:
         if lookback < 2:
-            raise ValueError("lookback must be >= 2")
+            msg = "lookback must be >= 2"
+            raise ValueError(msg)
         if not 0.0 < max_weight <= 1.0:
-            raise ValueError("max_weight must be in (0, 1]")
+            msg = "max_weight must be in (0, 1]"
+            raise ValueError(msg)
         if not 0.0 <= exposure <= 1.0:
-            raise ValueError("exposure must be in [0, 1]")
+            msg = "exposure must be in [0, 1]"
+            raise ValueError(msg)
         self.lookback = int(lookback)
         self.max_weight = float(max_weight)
         self.exposure = float(exposure)
@@ -135,15 +141,20 @@ class EPOAllocator(BaseAllocator):
         exposure: float = 1.0,
     ) -> None:
         if lookback < 2:
-            raise ValueError("lookback must be >= 2")
+            msg = "lookback must be >= 2"
+            raise ValueError(msg)
         if risk_aversion <= 0:
-            raise ValueError("risk_aversion must be positive")
+            msg = "risk_aversion must be positive"
+            raise ValueError(msg)
         if not 0.0 <= shrinkage <= 1.0:
-            raise ValueError("shrinkage must be in [0, 1]")
+            msg = "shrinkage must be in [0, 1]"
+            raise ValueError(msg)
         if not 0.0 < max_weight <= 1.0:
-            raise ValueError("max_weight must be in (0, 1]")
+            msg = "max_weight must be in (0, 1]"
+            raise ValueError(msg)
         if not 0.0 <= exposure <= 1.0:
-            raise ValueError("exposure must be in [0, 1]")
+            msg = "exposure must be in [0, 1]"
+            raise ValueError(msg)
         self.lookback = int(lookback)
         self.risk_aversion = float(risk_aversion)
         self.shrinkage = float(shrinkage)
@@ -323,9 +334,11 @@ class PeriodicRebalancePolicy(BaseRebalancePolicy):
         force_on_risk_event: bool = True,
     ) -> None:
         if frequency not in {"daily", "weekly", "biweekly", "monthly", "quarterly"}:
-            raise ValueError("unsupported rebalance frequency")
+            msg = "unsupported rebalance frequency"
+            raise ValueError(msg)
         if min_turnover < 0:
-            raise ValueError("min_turnover must be non-negative")
+            msg = "min_turnover must be non-negative"
+            raise ValueError(msg)
         self.frequency = frequency
         self.min_turnover = float(min_turnover)
         self.force_on_risk_event = force_on_risk_event
@@ -377,9 +390,11 @@ class ETFExecutionPlanner(BaseExecutionPlanner):
     ) -> None:
         self.spec = spec or ExecutionSpec()
         if default_lot_size < 1:
-            raise ValueError("default_lot_size must be >= 1")
+            msg = "default_lot_size must be >= 1"
+            raise ValueError(msg)
         if any(size < 1 for size in (lot_sizes or {}).values()):
-            raise ValueError("lot sizes must be >= 1")
+            msg = "lot sizes must be >= 1"
+            raise ValueError(msg)
         self.default_lot_size = int(default_lot_size)
         self.lot_sizes = dict(lot_sizes or {})
 

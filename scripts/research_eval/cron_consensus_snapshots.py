@@ -31,7 +31,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from analysis_v2.core.config import CONSENSUS_SNAPSHOT_DIR  # noqa: E402
+from analysis_v2.core.config import CONSENSUS_SNAPSHOT_DIR
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"

@@ -111,7 +111,10 @@ class PanelFactory:
         data["future_return_1d"] = self.signal_strength * 0.2 * z + e_ret
 
         data["market_cap"] = np.exp(rng.uniform(np.log(1e9), np.log(1e11), n))
-        daily_ret = 0.1 * z.reshape(self.n_days, self.n_symbols) + rng.randn(self.n_days, self.n_symbols) * 0.02
+        daily_ret = (
+            0.1 * z.reshape(self.n_days, self.n_symbols)
+            + rng.randn(self.n_days, self.n_symbols) * 0.02
+        )
         cum_ret = np.cumprod(1 + daily_ret, axis=0) * 100
         data["close"] = cum_ret.ravel()
 
@@ -136,7 +139,9 @@ class PanelFactory:
                     df[col] = arr
 
         if self.nan_pattern != "none" and self.nan_density > 0:
-            cols_to_nan = self.nan_columns or [c for c in df.columns if c.startswith("factor_col_")]
+            cols_to_nan = self.nan_columns or [
+                c for c in df.columns if c.startswith("factor_col_")
+            ]
             for col in cols_to_nan:
                 if col not in df.columns:
                     continue
@@ -148,14 +153,18 @@ class PanelFactory:
                     block_len = max(1, int(self.n_days * self.nan_density))
                     for s in range(self.n_symbols):
                         start = rng.randint(0, max(1, self.n_days - block_len))
-                        sl = slice(s * self.n_days + start, s * self.n_days + start + block_len)
+                        sl = slice(
+                            s * self.n_days + start, s * self.n_days + start + block_len
+                        )
                         arr[sl] = np.nan
                 elif self.nan_pattern == "all":
                     arr[:] = np.nan
                 df[col] = arr
 
         if self.ic_exact is not None:
-            df = self._force_ic(df, "factor_col_0", "future_return_1d", self.ic_exact, rng)
+            df = self._force_ic(
+                df, "factor_col_0", "future_return_1d", self.ic_exact, rng
+            )
 
         return df
 
@@ -186,8 +195,7 @@ class PanelFactory:
         """Convert MultiIndex panel to flat format (date + stock_id columns)."""
         if isinstance(df.index, pd.MultiIndex) and "symbol" in df.index.names:
             f = df.reset_index()
-            f = f.rename(columns={"symbol": "stock_id"})
-            return f
+            return f.rename(columns={"symbol": "stock_id"})
         return df.copy()
 
     def to_wide(self, df: pd.DataFrame) -> dict[str, pd.DataFrame]:
@@ -212,7 +220,9 @@ class PanelFactory:
         ctx = Context(run_id=run_id)
         ctx = ctx.with_panel("factor_panel", panel, frequency="1d")
         if "future_return_1d" in panel.columns:
-            ctx = ctx.with_panel("returns_panel", panel[["future_return_1d"]], frequency="1d")
+            ctx = ctx.with_panel(
+                "returns_panel", panel[["future_return_1d"]], frequency="1d"
+            )
         if "close" in panel.columns:
             ctx = ctx.with_panel("close_panel", panel[["close"]], frequency="1d")
         ctx.metadata["output_dir"] = "/tmp/test_platform"
@@ -268,6 +278,7 @@ def pipeline_context(
 def clear_registry() -> None:
     """Auto-clean the component registry before each test."""
     from analysis_v2.ml.platform import registry
+
     registry.clear()
 
 
@@ -295,9 +306,7 @@ def weak_signal_panel() -> pd.DataFrame:
 @pytest.fixture
 def known_ic_panel() -> pd.DataFrame:
     """Panel where factor_col_0 approx 0.15 Rank IC vs future_return_1d."""
-    return PanelFactory(
-        n_symbols=30, n_days=60, seed=200, ic_exact=0.15
-    ).make_panel()
+    return PanelFactory(n_symbols=30, n_days=60, seed=200, ic_exact=0.15).make_panel()
 
 
 @pytest.fixture
@@ -328,8 +337,11 @@ def nan_all_panel() -> pd.DataFrame:
 def extreme_panel() -> pd.DataFrame:
     """Panel with extreme values (+-1e8) in factor columns."""
     return PanelFactory(
-        n_symbols=10, n_days=60, seed=400,
-        extreme_factor=1e8, extreme_cols=["factor_col_0", "factor_col_1"],
+        n_symbols=10,
+        n_days=60,
+        seed=400,
+        extreme_factor=1e8,
+        extreme_cols=["factor_col_0", "factor_col_1"],
     ).make_panel()
 
 
@@ -337,7 +349,9 @@ def extreme_panel() -> pd.DataFrame:
 def constant_panel() -> pd.DataFrame:
     """Panel with constant-valued factor columns."""
     return PanelFactory(
-        n_symbols=10, n_days=60, seed=500,
+        n_symbols=10,
+        n_days=60,
+        seed=500,
         constant_cols={"factor_col_0": 1.0, "factor_col_1": 42.0},
     ).make_panel()
 

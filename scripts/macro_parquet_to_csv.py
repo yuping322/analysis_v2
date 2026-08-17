@@ -29,8 +29,7 @@ DEFAULT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "macro_factors" / "by_date"
 
 
 def read_single_parquet(path: Path) -> pd.DataFrame:
-    df = pd.read_parquet(path)
-    return df
+    return pd.read_parquet(path)
 
 
 def read_date(date_str: str) -> pd.DataFrame:
@@ -45,7 +44,9 @@ def read_date(date_str: str) -> pd.DataFrame:
 
 def read_date_range(start: str, end: str) -> pd.DataFrame:
     """Read all dates in range and combine"""
-    all_dates = sorted(p.name for p in (DEFAULT_DIR / start[:4]).iterdir() if p.is_dir())
+    all_dates = sorted(
+        p.name for p in (DEFAULT_DIR / start[:4]).iterdir() if p.is_dir()
+    )
     selected = [d for d in all_dates if start <= d <= end]
     if not selected:
         print(f"[ERR] No dates found in range {start} ~ {end}")
@@ -62,13 +63,14 @@ def read_date_range(start: str, end: str) -> pd.DataFrame:
     result = pd.concat(frames, ignore_index=True)
     # Drop rows where all factor columns are NaN
     factor_cols = [c for c in result.columns if c not in ("date", "symbol")]
-    result = result.dropna(subset=factor_cols, how="all")
-    return result
+    return result.dropna(subset=factor_cols, how="all")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Convert macro factor parquet to CSV")
-    parser.add_argument("input", nargs="?", help="Parquet file path or date (YYYY-MM-DD)")
+    parser.add_argument(
+        "input", nargs="?", help="Parquet file path or date (YYYY-MM-DD)"
+    )
     parser.add_argument("end_date", nargs="?", help="End date for range (YYYY-MM-DD)")
     parser.add_argument("--output", "-o", default=None, help="Output CSV path")
     args = parser.parse_args()
@@ -85,7 +87,11 @@ def main():
         if not years:
             print(f"[ERR] No data found in {DEFAULT_DIR}")
             sys.exit(1)
-        latest_year = sorted(years[0].iterdir(), reverse=True)[0].name if years[0].is_dir() else None
+        latest_year = (
+            sorted(years[0].iterdir(), reverse=True)[0].name
+            if years[0].is_dir()
+            else None
+        )
         if latest_year:
             df = read_date(latest_year)
         else:

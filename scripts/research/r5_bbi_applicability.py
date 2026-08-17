@@ -41,6 +41,7 @@ TOP_PCT = 0.10
 
 # ── Helpers ────────────────────────────────────────────────
 
+
 def _ma(s: pd.Series, w: int) -> pd.Series:
     return s.rolling(w, min_periods=w).mean()
 
@@ -110,7 +111,9 @@ if iw_path.exists():
 
 if hs300 is None or len(hs300) == 0:
     # fallback: top 500 by market cap
-    print("  WARNING: HS300 constituents not found, using top 500 symbols by data availability")
+    print(
+        "  WARNING: HS300 constituents not found, using top 500 symbols by data availability"
+    )
     hs300 = list(close_all.columns[:500])
 
 # Normalize to lower case (FactorCache stores lower case)
@@ -135,7 +138,9 @@ print(f"  Fibonacci BBI:  {bbi_fib.shape}")
 print("\n[3] Analysis 1: IC of BBI ratio vs forward returns...")
 
 
-def compute_bbic_ic(bbi: pd.DataFrame, close_p: pd.DataFrame, fwd_periods: list[int]) -> dict:
+def compute_bbic_ic(
+    bbi: pd.DataFrame, close_p: pd.DataFrame, fwd_periods: list[int]
+) -> dict:
     results = {}
     for fwd in fwd_periods:
         fwd_ret = close_p.pct_change(fwd).shift(-fwd)
@@ -161,7 +166,9 @@ def compute_bbic_ic(bbi: pd.DataFrame, close_p: pd.DataFrame, fwd_periods: list[
             "mean_ic": mean_ic,
             "std_ic": std_ic,
             "ir": mean_ic / std_ic if std_ic > 1e-10 and n > 1 else 0.0,
-            "t_stat": mean_ic / (std_ic / np.sqrt(n)) if std_ic > 1e-10 and n > 1 else 0.0,
+            "t_stat": mean_ic / (std_ic / np.sqrt(n))
+            if std_ic > 1e-10 and n > 1
+            else 0.0,
             "pos_pct": float(sum(1 for v in ic_vals if v > 0)) / n if n > 0 else 0.0,
             "sig_pct": float(sum(1 for v in p_vals if v < 0.05)) / n if n > 0 else 0.0,
             "n_dates": n,
@@ -177,13 +184,19 @@ print("\n[4] Analysis 2: BBI as timing filter...")
 
 
 def backtest_bbi_timing(
-    close_p: pd.DataFrame, bbi: pd.DataFrame, hold: int = HOLD_DAYS,
-    top_pct: float = TOP_PCT, filter_type: str = "none",
+    close_p: pd.DataFrame,
+    bbi: pd.DataFrame,
+    hold: int = HOLD_DAYS,
+    top_pct: float = TOP_PCT,
+    filter_type: str = "none",
 ) -> dict:
     """filter_type: 'none' (baseline), 'bull' (bbi>1.0), 'topq' (bbi top quartile)"""
     momentum = close_p.pct_change(MOM_WINDOW)
     monthly = close_p.resample("ME").last().index
-    monthly = monthly[(monthly >= close_p.index[int(len(close_p) * 0.3)]) & (monthly < close_p.index[-1])]
+    monthly = monthly[
+        (monthly >= close_p.index[int(len(close_p) * 0.3)])
+        & (monthly < close_p.index[-1])
+    ]
 
     trade_rets = []
     for rb in monthly:
@@ -217,7 +230,13 @@ def backtest_bbi_timing(
 
     trade_rets = pd.Series(trade_rets)
     if len(trade_rets) < 5:
-        return {"n_trades": len(trade_rets), "ann_ret": 0.0, "sharpe": 0.0, "max_dd": 0.0, "win_rate": 0.0}
+        return {
+            "n_trades": len(trade_rets),
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "win_rate": 0.0,
+        }
 
     ann = trade_rets.mean() * (252 / hold)
     vol = trade_rets.std() * np.sqrt(252 / hold)
@@ -273,12 +292,16 @@ for d in etf_dates:
 
 if etf_records:
     etf_raw = pd.concat(etf_records, ignore_index=True)
-    etf_close = etf_raw.pivot_table(index="date", columns="etf_code", values="close", aggfunc="first")
+    etf_close = etf_raw.pivot_table(
+        index="date", columns="etf_code", values="close", aggfunc="first"
+    )
     etf_close = etf_close.apply(pd.to_numeric, errors="coerce").sort_index()
     # filter: only ETFs with > 80% data coverage
     min_dates = int(len(etf_close) * 0.8)
     etf_close = etf_close.loc[:, etf_close.notna().sum() >= min_dates]
-    print(f"  ETF close panel: {etf_close.shape}, date range: {etf_close.index[0]:%Y-%m-%d} ~ {etf_close.index[-1]:%Y-%m-%d}")
+    print(
+        f"  ETF close panel: {etf_close.shape}, date range: {etf_close.index[0]:%Y-%m-%d} ~ {etf_close.index[-1]:%Y-%m-%d}"
+    )
 
     # Compute BBI for ETFs
     etf_bbi_std = compute_bbi_ratio(etf_close, BBI_STD_WINDOWS).iloc[max_warmup:]
@@ -286,10 +309,17 @@ if etf_records:
     etf_close_aligned = etf_close.reindex(etf_bbi_std.index)
 
     # ETF momentum strategy (buy top 3 by 20d momentum)
-    def etf_strategy(close_p: pd.DataFrame, bbi: pd.DataFrame | None = None, use_bbi: bool = False,
-                     use_momentum: bool = False) -> dict:
+    def etf_strategy(
+        close_p: pd.DataFrame,
+        bbi: pd.DataFrame | None = None,
+        use_bbi: bool = False,
+        use_momentum: bool = False,
+    ) -> dict:
         monthly = close_p.resample("ME").last().index
-        monthly = monthly[(monthly > close_p.index[int(len(close_p) * 0.3)]) & (monthly < close_p.index[-1])]
+        monthly = monthly[
+            (monthly > close_p.index[int(len(close_p) * 0.3)])
+            & (monthly < close_p.index[-1])
+        ]
         trade_rets = []
         for rb in monthly:
             if rb not in close_p.index:
@@ -320,7 +350,13 @@ if etf_records:
 
         trade_rets = pd.Series(trade_rets)
         if len(trade_rets) < 5:
-            return {"n_trades": len(trade_rets), "ann_ret": 0.0, "sharpe": 0.0, "max_dd": 0.0, "win_rate": 0.0}
+            return {
+                "n_trades": len(trade_rets),
+                "ann_ret": 0.0,
+                "sharpe": 0.0,
+                "max_dd": 0.0,
+                "win_rate": 0.0,
+            }
         ann = trade_rets.mean() * (252 / HOLD_DAYS)
         vol = trade_rets.std() * np.sqrt(252 / HOLD_DAYS)
         sr = ann / vol if vol > 1e-10 else 0.0
@@ -376,17 +412,23 @@ for dt in bbi_std.index:
     nb = ((b <= 1.0) & (f5 > 0)).sum()
     nm = ((b <= 1.0) & (f5 <= 0)).sum()
     total = bb + bm + nb + nm
-    sig_records.append({
-        "date": dt,
-        "bullish_pct": bullish_pct,
-        "fwd_pos_pct": fwd_pos_pct,
-        "agree_pct": (bb + nm) / total if total > 0 else 0.0,
-        "bb": bb, "bm": bm, "nb": nb, "nm": nm,
-    })
+    sig_records.append(
+        {
+            "date": dt,
+            "bullish_pct": bullish_pct,
+            "fwd_pos_pct": fwd_pos_pct,
+            "agree_pct": (bb + nm) / total if total > 0 else 0.0,
+            "bb": bb,
+            "bm": bm,
+            "nb": nb,
+            "nm": nm,
+        }
+    )
 sig_df = pd.DataFrame(sig_records)
 
 # ── Generate Report ────────────────────────────────────────
 print("\n[7] Generating report...")
+
 
 # --- IC table ---
 def ic_table(ic_data: dict, label: str) -> str:
@@ -444,7 +486,7 @@ BBI ratio = close / BBI. ratio > 1.0 → 多头, ratio < 1.0 → 空头.
 
 ## 分析 2: BBI 作为动量择时滤网
 
-策略: 每月末选 HS300 中 {MOM_WINDOW}d 动量 top {TOP_PCT*100:.0f}% 的股票,持有 {HOLD_DAYS}d,等权.
+策略: 每月末选 HS300 中 {MOM_WINDOW}d 动量 top {TOP_PCT * 100:.0f}% 的股票,持有 {HOLD_DAYS}d,等权.
 
 | 策略 | 年化收益 | 夏普 | 最大回撤 | 胜率 | 交易次数 |
 |:----|:----:|:----:|:----:|:----:|:----:|
@@ -473,31 +515,31 @@ report += f"""
 
 ### 4a. BBI 多头信号比例 (标准 BBI)
 
-- 平均每天多头信号 (BBI ratio > 1.0): {fmt_pct(sig_df['bullish_pct'].mean())}
-- 中位数: {fmt_pct(sig_df['bullish_pct'].median())}
-- 标准差: {fmt_pct(sig_df['bullish_pct'].std())}
-- 10% 分位: {fmt_pct(sig_df['bullish_pct'].quantile(0.1))}
-- 90% 分位: {fmt_pct(sig_df['bullish_pct'].quantile(0.9))}
+- 平均每天多头信号 (BBI ratio > 1.0): {fmt_pct(sig_df["bullish_pct"].mean())}
+- 中位数: {fmt_pct(sig_df["bullish_pct"].median())}
+- 标准差: {fmt_pct(sig_df["bullish_pct"].std())}
+- 10% 分位: {fmt_pct(sig_df["bullish_pct"].quantile(0.1))}
+- 90% 分位: {fmt_pct(sig_df["bullish_pct"].quantile(0.9))}
 
 ### 4b. BBI 与未来收益的一致性
 
 | 指标 | 值 |
 |:----|:----:|
-| BBI 与未来 5d 收益正向一致 (both pos / both neg) | {fmt_pct(sig_df['agree_pct'].mean())} |
-| BBI 多头时未来 5d 正收益占比 | {fmt_pct(sig_df['fwd_pos_pct'].mean())} |
+| BBI 与未来 5d 收益正向一致 (both pos / both neg) | {fmt_pct(sig_df["agree_pct"].mean())} |
+| BBI 多头时未来 5d 正收益占比 | {fmt_pct(sig_df["fwd_pos_pct"].mean())} |
 
 ### 4c. 混淆矩阵 (平均每天)
 
 | | 未来 5d 正收益 | 未来 5d 负收益 |
 |:----|:----:|:----:|
-| BBI 多头 (ratio > 1) | {sig_df['bb'].mean():.0f} | {sig_df['bm'].mean():.0f} |
-| BBI 空头 (ratio ≤ 1) | {sig_df['nb'].mean():.0f} | {sig_df['nm'].mean():.0f} |
+| BBI 多头 (ratio > 1) | {sig_df["bb"].mean():.0f} | {sig_df["bm"].mean():.0f} |
+| BBI 空头 (ratio ≤ 1) | {sig_df["nb"].mean():.0f} | {sig_df["nm"].mean():.0f} |
 
 ### 4d. BBI 时点分布
 
 - 样本总天数: {len(sig_df)}
-- BBI 多头比例 > 80% 的天数: {len(sig_df[sig_df['bullish_pct'] > 0.8])} ({fmt_pct((sig_df['bullish_pct'] > 0.8).mean())})
-- BBI 多头比例 < 20% 的天数: {len(sig_df[sig_df['bullish_pct'] < 0.2])} ({fmt_pct((sig_df['bullish_pct'] < 0.2).mean())})
+- BBI 多头比例 > 80% 的天数: {len(sig_df[sig_df["bullish_pct"] > 0.8])} ({fmt_pct((sig_df["bullish_pct"] > 0.8).mean())})
+- BBI 多头比例 < 20% 的天数: {len(sig_df[sig_df["bullish_pct"] < 0.2])} ({fmt_pct((sig_df["bullish_pct"] < 0.2).mean())})
 
 ---
 
@@ -552,8 +594,8 @@ if etf_results:
 
 report += f"""
 ### 信号覆盖结论
-- BBI 平均每天 {fmt_pct(sig_df['bullish_pct'].mean())} 的股票处于多头
-- BBI 与未来收益的一致性: {fmt_pct(sig_df['agree_pct'].mean())}
+- BBI 平均每天 {fmt_pct(sig_df["bullish_pct"].mean())} 的股票处于多头
+- BBI 与未来收益的一致性: {fmt_pct(sig_df["agree_pct"].mean())}
 """
 
 report += """
@@ -574,28 +616,42 @@ print("KEY FINDINGS SUMMARY")
 print("=" * 65)
 print("\n[Analysis 1: IC]")
 print(f"  {'BBI Type':<20} {'5d IC':<10} {'10d IC':<10} {'20d IC':<10} {'5d IR':<10}")
-print(f"  {'-'*55}")
+print(f"  {'-' * 55}")
 for name, ic in [("Standard", ic_std), ("Fibonacci", ic_fib)]:
-    print(f"  {name:<20} {fmt_num(ic[5]['mean_ic']):<10} {fmt_num(ic[10]['mean_ic']):<10} {fmt_num(ic[20]['mean_ic']):<10} {fmt_num(ic[5]['ir']):<10}")
+    print(
+        f"  {name:<20} {fmt_num(ic[5]['mean_ic']):<10} {fmt_num(ic[10]['mean_ic']):<10} {fmt_num(ic[20]['mean_ic']):<10} {fmt_num(ic[5]['ir']):<10}"
+    )
 
 print("\n[Analysis 2: Timing Filter]")
 print(f"  {'Strategy':<25} {'Ann Ret':<12} {'Sharpe':<10} {'Max DD':<12}")
-print(f"  {'-'*59}")
-for k in ["HS300_BH", "Standard_none", "Standard_bull", "Fibonacci_none", "Fibonacci_bull"]:
+print(f"  {'-' * 59}")
+for k in [
+    "HS300_BH",
+    "Standard_none",
+    "Standard_bull",
+    "Fibonacci_none",
+    "Fibonacci_bull",
+]:
     d = bt_results[k]
-    print(f"  {k:<25} {fmt_pct(d['ann_ret']):<12} {fmt_num(d['sharpe']):<10} {fmt_pct(d['max_dd']):<12}")
+    print(
+        f"  {k:<25} {fmt_pct(d['ann_ret']):<12} {fmt_num(d['sharpe']):<10} {fmt_pct(d['max_dd']):<12}"
+    )
 
 if etf_results:
     print("\n[Analysis 3: ETF Selection]")
     print(f"  {'Strategy':<25} {'Ann Ret':<12} {'Sharpe':<10} {'Max DD':<12}")
-    print(f"  {'-'*59}")
+    print(f"  {'-' * 59}")
     for k in ["ETF_EW_Benchmark", "ETF_Std_BBI", "ETF_Fib_BBI", "ETF_Momentum"]:
         d = etf_results[k]
-        print(f"  {k:<25} {fmt_pct(d['ann_ret']):<12} {fmt_num(d['sharpe']):<10} {fmt_pct(d['max_dd']):<12}")
+        print(
+            f"  {k:<25} {fmt_pct(d['ann_ret']):<12} {fmt_num(d['sharpe']):<10} {fmt_pct(d['max_dd']):<12}"
+        )
 
 print("\n[Analysis 4: Signal Overlap]")
 print(f"  Avg daily BBI bullish ratio: {fmt_pct(sig_df['bullish_pct'].mean())}")
 print(f"  BBI vs fwd ret agreement:    {fmt_pct(sig_df['agree_pct'].mean())}")
-print(f"  BBI bullish → fwd positive:  {fmt_pct((sig_df['bb'] / (sig_df['bb'] + sig_df['bm'] + 1e-10)).mean())}")
+print(
+    f"  BBI bullish → fwd positive:  {fmt_pct((sig_df['bb'] / (sig_df['bb'] + sig_df['bm'] + 1e-10)).mean())}"
+)
 
 print(f"\nReport: {report_path}")

@@ -136,7 +136,8 @@ def epo(
         epo_weights = (1.0 / lambda_) * inv_shrunk_cov @ s
     elif method == "anchored":
         if a is None:
-            raise ValueError("anchor required for 'anchored' method")
+            msg = "anchor required for 'anchored' method"
+            raise ValueError(msg)
         # endogenous gamma (eq 10 area)
         gamma = np.sqrt(a.T @ cov_tilde @ a) / np.sqrt(
             s.T @ inv_shrunk_cov @ cov_tilde @ inv_shrunk_cov @ s
@@ -217,10 +218,9 @@ class Strat02_ETF_Momentum_EPO(BaseStrategy):
             )
 
         top = scores.head(self.top_k)
-        signals = pd.Series(
+        return pd.Series(
             {sym: 1.0 if sym in top.index else 0.0 for sym in scores.index},
         )
-        return signals
 
     def get_weights(self, signals: pd.Series, **kwargs) -> pd.Series:
         close_panel = kwargs.get("close")
@@ -255,7 +255,7 @@ class Strat02_ETF_Momentum_EPO(BaseStrategy):
         )
 
         weights = pd.Series(0.0, index=signals.index)
-        for sym, wgt in zip(matched, weights_arr):
+        for sym, wgt in zip(matched, weights_arr, strict=False):
             if sym in weights.index:
                 weights[sym] = wgt
         return weights

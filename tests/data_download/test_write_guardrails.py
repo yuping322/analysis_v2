@@ -23,10 +23,12 @@ class TestWriteAtomicParquet:
         import pyarrow as pa
         import pyarrow.parquet as pq
 
-        table = pa.table({
-            "symbol": pa.array(["000001.SZ", "600000.SH"], type=pa.large_string()),
-            "close": [10.0, 12.0],
-        })
+        table = pa.table(
+            {
+                "symbol": pa.array(["000001.SZ", "600000.SH"], type=pa.large_string()),
+                "close": [10.0, 12.0],
+            }
+        )
         df = table.to_pandas()
         target = tmp_path / "test.parquet"
         write_atomic_parquet(df, target)
@@ -40,13 +42,16 @@ class TestWriteAtomicParquet:
         import pyarrow as pa
         import pyarrow.parquet as pq
 
-        df = pd.DataFrame({
-            "symbol": ["000001.SZ"],
-            "name": [None],  # 全部为空
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["000001.SZ"],
+                "name": [None],  # 全部为空
+            }
+        )
         target = tmp_path / "test.parquet"
         write_atomic_parquet(
-            df, target,
+            df,
+            target,
             schema={"symbol": "string", "name": "string"},
         )
 

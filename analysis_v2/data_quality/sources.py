@@ -94,7 +94,7 @@ def _list_available_adapters() -> dict[str, Callable[[], Any]]:
     registry: dict[str, Callable[[], Any]] = {}
 
     try:
-        from ._new_stack_shim import build_new_stack_sources  # noqa: PLC0415
+        from ._new_stack_shim import build_new_stack_sources
 
         registry.update(build_new_stack_sources())
     except Exception as e:  # 新栈不可用不该拖垮旧栈发现
@@ -128,8 +128,7 @@ def get_token_env_var(source_name: str) -> str | None:
 
     约定俗成: ANALYSIS_<SOURCENAME_UPPER>_TOKEN
     """
-    env_var = f"ANALYSIS_{source_name.upper()}_TOKEN"
-    return env_var
+    return f"ANALYSIS_{source_name.upper()}_TOKEN"
 
 
 def sources_requiring_token() -> set[str]:

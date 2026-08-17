@@ -66,9 +66,16 @@ class ChampionCertificate:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ChampionCertificate:
         valid_fields = {
-            "name", "generated_at", "oos", "dsr", "pbo",
-            "neutralized_ic", "cost_adjusted", "regime_cross",
-            "passed_gates", "evidence_version",
+            "name",
+            "generated_at",
+            "oos",
+            "dsr",
+            "pbo",
+            "neutralized_ic",
+            "cost_adjusted",
+            "regime_cross",
+            "passed_gates",
+            "evidence_version",
         }
         filtered = {k: v for k, v in data.items() if k in valid_fields}
         if "passed_gates" in filtered:

@@ -105,8 +105,7 @@ def load_money_flow(start_date, end_date):
     df = con.sql(sql).fetchdf()
     con.close()
     df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(["symbol", "date"]).set_index(["symbol", "date"])
-    return df
+    return df.sort_values(["symbol", "date"]).set_index(["symbol", "date"])
 
 
 def compute_factors_per_symbol(grp: pd.DataFrame) -> pd.DataFrame:
@@ -125,11 +124,13 @@ def compute_factors_per_symbol(grp: pd.DataFrame) -> pd.DataFrame:
     dps = 1.0 / (1.0 + z.abs())
 
     dp_ffill = dp.ffill().fillna(0)
-    dim_q = pd.DataFrame({
-        "dp": robust_zscore_series(dp_ffill),
-        "dqr": robust_zscore_series(dqr.ffill().fillna(0)),
-        "dps": robust_zscore_series(dps.ffill().fillna(0)),
-    }).mean(axis=1, skipna=True)
+    dim_q = pd.DataFrame(
+        {
+            "dp": robust_zscore_series(dp_ffill),
+            "dqr": robust_zscore_series(dqr.ffill().fillna(0)),
+            "dps": robust_zscore_series(dps.ffill().fillna(0)),
+        }
+    ).mean(axis=1, skipna=True)
 
     ret_abs = close.pct_change().abs()
     safe_amt = amount.replace(0, np.nan)
@@ -141,14 +142,16 @@ def compute_factors_per_symbol(grp: pd.DataFrame) -> pd.DataFrame:
     vol_rank = (vol / vol_ma20.replace(0, np.nan)).rank(pct=True)
     accrual = price_rank - vol_rank
 
-    result = pd.DataFrame({
-        "defense_profitability": dp,
-        "defense_quality_raw": dqr,
-        "defense_price_stability": dps,
-        "dim_quality": dim_q,
-        "liquidity_amihud": liq,
-        "defense_accrual_proxy": accrual,
-    })
+    result = pd.DataFrame(
+        {
+            "defense_profitability": dp,
+            "defense_quality_raw": dqr,
+            "defense_price_stability": dps,
+            "dim_quality": dim_q,
+            "liquidity_amihud": liq,
+            "defense_accrual_proxy": accrual,
+        }
+    )
 
     # flow_net_mom_20 (from net_inflow column, added via join)
     if "net_inflow" in grp.columns:
@@ -185,11 +188,13 @@ def compute_all(start_date, end_date):
     else:
         panel = raw
 
-    nunique_sym = panel.index.get_level_values('symbol').nunique()
-    nunique_dt = panel.index.get_level_values('date').nunique()
-    min_dt = panel.index.get_level_values('date').min()
-    max_dt = panel.index.get_level_values('date').max()
-    print(f"  Output panel: {len(panel)} rows, {nunique_sym} symbols, {nunique_dt} dates")
+    nunique_sym = panel.index.get_level_values("symbol").nunique()
+    nunique_dt = panel.index.get_level_values("date").nunique()
+    min_dt = panel.index.get_level_values("date").min()
+    max_dt = panel.index.get_level_values("date").max()
+    print(
+        f"  Output panel: {len(panel)} rows, {nunique_sym} symbols, {nunique_dt} dates"
+    )
     print(f"  Date range: {min_dt} -> {max_dt}")
 
     # ── Load money flow panel ──
@@ -200,8 +205,8 @@ def compute_all(start_date, end_date):
         # then trim to output range
         raw = raw.join(mf[["net_inflow"]], how="left")
         panel = raw[mask] if start_date else raw
-        mf_sym = panel.index.get_level_values('symbol').nunique()
-        mf_dt = panel.index.get_level_values('date').nunique()
+        mf_sym = panel.index.get_level_values("symbol").nunique()
+        mf_dt = panel.index.get_level_values("date").nunique()
         mf_has = panel["net_inflow"].notna().sum()
         print(f"  Money flow joined: {mf_has}/{len(panel)} rows with net_inflow")
     else:
@@ -222,7 +227,7 @@ def compute_all(start_date, end_date):
         f = f.set_index(["symbol", "date"])
         factors_list.append(f)
         if (i + 1) % 500 == 0:
-            print(f"  [{i+1}/{total}] symbols done")
+            print(f"  [{i + 1}/{total}] symbols done")
 
     print(f"  [{total}/{total}] symbols done")
     all_factors = pd.concat(factors_list)
@@ -246,16 +251,18 @@ def compute_all(start_date, end_date):
         write_count += 1
 
     print(f"  Wrote {write_count} date files in {time.time() - write_t0:.1f}s")
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print(f"  Total time: {time.time() - t0:.1f}s")
     print(f"  Factors computed: {len(all_factors)} rows across {write_count} dates")
-    print(f"{'='*50}")
+    print(f"{'=' * 50}")
 
     # ── Summary stats ──
     for col in FACTOR_COLS:
         if col in all_factors.columns:
             valid = all_factors[col].notna().sum()
-            print(f"  {col}: {valid}/{len(all_factors)} non-null ({100*valid/len(all_factors):.0f}%)")
+            print(
+                f"  {col}: {valid}/{len(all_factors)} non-null ({100 * valid / len(all_factors):.0f}%)"
+            )
         else:
             print(f"  {col}: MISSING")
 
@@ -293,7 +300,9 @@ def verify():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compute all defense factors (v2 with warmup)")
+    parser = argparse.ArgumentParser(
+        description="Compute all defense factors (v2 with warmup)"
+    )
     parser.add_argument("--start-date", help="Start date (YYYY-MM-DD)")
     parser.add_argument("--end-date", help="End date (YYYY-MM-DD)")
     parser.add_argument("--verify-only", action="store_true", help="Only verify cache")

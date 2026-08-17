@@ -217,9 +217,11 @@ class RegimeTrendSignal(SignalBase):
 
         return pd.DataFrame(signals)
 
+
 # ═══════════════════════════════════════════════════════════════
 # Sentiment Cycle — Regime Classification Signal
 # ═══════════════════════════════════════════════════════════════
+
 
 @SignalRegistry.register
 class SentimentCycleRegimeSignal(SignalBase):
@@ -227,7 +229,7 @@ class SentimentCycleRegimeSignal(SignalBase):
 
     基于 limit_count(涨停家数) + premium_rate(溢价率)的63日滚动z-score,
     将市场情绪分为5个状态: ice / cold / neutral / hot / overheat.
-    
+
     用法:
         signal = SentimentCycleRegimeSignal()
         result = signal.detect()
@@ -274,14 +276,19 @@ class SentimentCycleRegimeSignal(SignalBase):
         # 注：start 取一个足够早的日期保证覆盖；end_date 可选
         if end_date is None:
             from datetime import datetime
+
             end_date = datetime.now().strftime("%Y-%m-%d")
         panels = FactorCache().load_market_panel(
-            "2015-01-01", end_date, columns=["change_pct", "adjust"],
+            "2015-01-01",
+            end_date,
+            columns=["change_pct", "adjust"],
         )
         change_pct = panels.get("change_pct")
         adjust = panels.get("adjust")
         if change_pct is None or change_pct.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         long = change_pct.stack().rename("change_pct").reset_index()
         long = long[long["change_pct"].notna()]
@@ -291,9 +298,11 @@ class SentimentCycleRegimeSignal(SignalBase):
             # 去重：按 (symbol, date) 保留 qfq 优先 (qfq=1, none=2, hfq=3, 其他=4)
             order = {"qfq": 1, "none": 2, "hfq": 3}
             long["_adj_rank"] = long["adjust"].map(order).fillna(4)
-            long = long.sort_values(["symbol", "date", "_adj_rank"]).drop_duplicates(
-                subset=["symbol", "date"], keep="first"
-            ).drop(columns=["_adj_rank"])
+            long = (
+                long.sort_values(["symbol", "date", "_adj_rank"])
+                .drop_duplicates(subset=["symbol", "date"], keep="first")
+                .drop(columns=["_adj_rank"])
+            )
         long["change_pct"] = long["change_pct"].clip(-11.0, 11.0)
         long = long[long["date"] <= pd.Timestamp(end_date)]
 
@@ -307,45 +316,71 @@ class SentimentCycleRegimeSignal(SignalBase):
         sorted_lup["next_return"] = sorted_lup.groupby("symbol")["change_pct"].shift(-1)
         with_next = sorted_lup.dropna(subset=["next_date", "next_return"])
         premium = with_next.groupby("next_date").agg(
-            premium_rate=("next_return", "mean"), n_stocks=("next_return", "count"),
+            premium_rate=("next_return", "mean"),
+            n_stocks=("next_return", "count"),
         )
 
-        df = limit_counts.to_frame().join(premium, how="left").fillna(
-            {"premium_rate": 0.0, "n_stocks": 0}
-        ).reset_index().rename(columns={"index": "date"})
+        df = (
+            limit_counts.to_frame()
+            .join(premium, how="left")
+            .fillna({"premium_rate": 0.0, "n_stocks": 0})
+            .reset_index()
+            .rename(columns={"index": "date"})
+        )
         df = df.sort_values("date").reset_index(drop=True)
 
         if df.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         # Compute z-scores
         w = self.window
-        df["limit_z"] = (df["limit_count"] - df["limit_count"].rolling(w).mean()
-                         ) / df["limit_count"].rolling(w).std()
-        df["prem_z"] = (df["premium_rate"] - df["premium_rate"].rolling(w).mean()
-                        ) / df["premium_rate"].rolling(w).std()
+        df["limit_z"] = (df["limit_count"] - df["limit_count"].rolling(w).mean()) / df[
+            "limit_count"
+        ].rolling(w).std()
+        df["prem_z"] = (df["premium_rate"] - df["premium_rate"].rolling(w).mean()) / df[
+            "premium_rate"
+        ].rolling(w).std()
 
         signals = []
         for _, row in df.iterrows():
             regime = self._classify(row["limit_z"], row["prem_z"])
-            direction_map = {"ice": "buy", "cold": "buy", "neutral": "hold",
-                             "hot": "sell", "overheat": "sell", "unknown": "hold"}
-            strength_map = {"ice": 1.0, "cold": 0.6, "neutral": 0.0,
-                            "hot": 0.6, "overheat": 1.0, "unknown": 0.0}
+            direction_map = {
+                "ice": "buy",
+                "cold": "buy",
+                "neutral": "hold",
+                "hot": "sell",
+                "overheat": "sell",
+                "unknown": "hold",
+            }
+            strength_map = {
+                "ice": 1.0,
+                "cold": 0.6,
+                "neutral": 0.0,
+                "hot": 0.6,
+                "overheat": 1.0,
+                "unknown": 0.0,
+            }
 
-            signals.append({
-                "date": str(row["date"])[:10],
-                "type": self.name,
-                "direction": direction_map.get(regime, "hold"),
-                "strength": strength_map.get(regime, 0.0),
-                "metadata": {
-                    "regime": regime,
-                    "premium_rate": round(float(row["premium_rate"]), 4),
-                    "limit_count": int(row["limit_count"]),
-                    "limit_z": round(float(row["limit_z"]) if pd.notna(row["limit_z"]) else 0, 4),
-                    "prem_z": round(float(row["prem_z"]) if pd.notna(row["prem_z"]) else 0, 4),
-                },
-            })
+            signals.append(
+                {
+                    "date": str(row["date"])[:10],
+                    "type": self.name,
+                    "direction": direction_map.get(regime, "hold"),
+                    "strength": strength_map.get(regime, 0.0),
+                    "metadata": {
+                        "regime": regime,
+                        "premium_rate": round(float(row["premium_rate"]), 4),
+                        "limit_count": int(row["limit_count"]),
+                        "limit_z": round(
+                            float(row["limit_z"]) if pd.notna(row["limit_z"]) else 0, 4
+                        ),
+                        "prem_z": round(
+                            float(row["prem_z"]) if pd.notna(row["prem_z"]) else 0, 4
+                        ),
+                    },
+                }
+            )
 
         return pd.DataFrame(signals)
-

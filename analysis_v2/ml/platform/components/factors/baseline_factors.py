@@ -255,7 +255,6 @@ for name in PROD_FACTOR_NAMES:
         BASELINE_PANEL_DEPS[name] = ["close"]
 
 
-
 def compute_baseline_factor_panels(
     panels: dict[str, Any],
     factor_names: list[str] | None = None,

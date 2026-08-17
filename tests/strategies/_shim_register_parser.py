@@ -93,17 +93,13 @@ def parse_shim_register(path: Path) -> ShimRegister:
         # Missing BEGIN/END markers: only fatal if one of the markers is
         # present (otherwise treat as empty placeholder).
         if "BEGIN SHIM TABLE" in text or "END SHIM TABLE" in text:
-            raise ValueError(
-                f"shim register: BEGIN/END markers malformed in {path}"
-            )
+            raise ValueError(f"shim register: BEGIN/END markers malformed in {path}")
         return ShimRegister(entries=(), refs={})
 
     body = m.group("body")
     rows = [line for line in body.splitlines() if line.startswith("|")]
     if len(rows) < 2:
-        raise ValueError(
-            f"shim register: table has header but no rows in {path}"
-        )
+        raise ValueError(f"shim register: table has header but no rows in {path}")
 
     entries: list[ShimEntry] = []
     seen: set[tuple[str, str]] = set()
@@ -113,14 +109,10 @@ def parse_shim_register(path: Path) -> ShimRegister:
             raise ValueError(f"shim register row malformed: {row!r}")
         status = rm.group("status").upper()
         if status not in VALID_STATUSES:
-            raise ValueError(
-                f"shim register: invalid status {status!r} in row {row!r}"
-            )
+            raise ValueError(f"shim register: invalid status {status!r} in row {row!r}")
         key = (rm.group("file"), rm.group("cls"))
         if key in seen:
-            raise ValueError(
-                f"shim register: duplicate entry for {key[0]}::{key[1]}"
-            )
+            raise ValueError(f"shim register: duplicate entry for {key[0]}::{key[1]}")
         seen.add(key)
         entries.append(
             ShimEntry(

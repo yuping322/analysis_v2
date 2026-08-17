@@ -14,7 +14,9 @@ from analysis_v2.strategies.risk.min_holdings import (
 )
 
 
-def _toy_weights(top_n: int = 5, n_dates: int = 3, n_universe: int = 30) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _toy_weights(
+    top_n: int = 5, n_dates: int = 3, n_universe: int = 30
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     dates = pd.bdate_range("2024-01-01", periods=n_dates)
     universe = [f"S{i:03d}" for i in range(n_universe)]
     rng = np.random.default_rng(42)
@@ -42,7 +44,9 @@ def test_already_satisfies_min_no_op():
 
 def test_dilute_pads_to_min_and_row_sum_one():
     w, close = _toy_weights(top_n=5)
-    out = enforce_min_holdings(w, close, MinHoldingsConfig(min_holdings=10, fill_strategy="dilute"))
+    out = enforce_min_holdings(
+        w, close, MinHoldingsConfig(min_holdings=10, fill_strategy="dilute")
+    )
     for d in out.index:
         held_count = int((out.loc[d] > 0).sum())
         assert held_count == 10
@@ -53,7 +57,9 @@ def test_dilute_pads_to_min_and_row_sum_one():
 def test_dilute_equal_weights_across_K():
     """Dilute spreads weight equally across K = min_holdings slots."""
     w, close = _toy_weights(top_n=5)
-    out = enforce_min_holdings(w, close, MinHoldingsConfig(min_holdings=10, fill_strategy="dilute"))
+    out = enforce_min_holdings(
+        w, close, MinHoldingsConfig(min_holdings=10, fill_strategy="dilute")
+    )
     for d in out.index:
         held = out.loc[d][out.loc[d] > 0]
         # Every non-zero cell has weight 1 / min_holdings.
@@ -68,7 +74,9 @@ def test_dilute_equal_weights_across_K():
 def test_pad_cash_keeps_existing_unchanged():
     """pad_cash is a no-op: original weights preserved verbatim."""
     w, close = _toy_weights(top_n=5)
-    out = enforce_min_holdings(w, close, MinHoldingsConfig(min_holdings=10, fill_strategy="pad_cash"))
+    out = enforce_min_holdings(
+        w, close, MinHoldingsConfig(min_holdings=10, fill_strategy="pad_cash")
+    )
     for d in out.index:
         held_count = int((out.loc[d] > 0).sum())
         assert held_count == 5  # unchanged
@@ -92,12 +100,15 @@ def test_strict_raises_when_universe_too_small():
 
 def test_candidate_universe_as_index():
     weights = pd.DataFrame(
-        0.0, index=pd.bdate_range("2024-01-01", periods=1), columns=[f"S{i}" for i in range(20)],
+        0.0,
+        index=pd.bdate_range("2024-01-01", periods=1),
+        columns=[f"S{i}" for i in range(20)],
     )
     weights.iloc[0, 0] = 1.0
     universe_idx = pd.Index([f"S{i}" for i in range(20)])
     out = enforce_min_holdings(
-        weights, universe_idx,
+        weights,
+        universe_idx,
         MinHoldingsConfig(min_holdings=5, fill_strategy="dilute"),
     )
     held = (out.iloc[0] > 0).sum()
@@ -114,7 +125,9 @@ class _ToyStrategy:
     top_n = 4
 
     def generate(self, factor_panels, close_panel, **kwargs) -> pd.DataFrame:
-        weights = pd.DataFrame(0.0, index=close_panel.index, columns=close_panel.columns)
+        weights = pd.DataFrame(
+            0.0, index=close_panel.index, columns=close_panel.columns
+        )
         chosen = list(close_panel.columns[: self.top_n])
         for d in weights.index:
             for s in chosen:

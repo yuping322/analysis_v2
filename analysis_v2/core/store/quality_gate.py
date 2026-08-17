@@ -303,14 +303,14 @@ def _check_unit_sanity(df: pd.DataFrame, issues: list[QualityIssue]) -> None:
         n_bad = int(((vals > 0) & (vals < floor)).sum())
         # 少量小值可能是正常数据（如停牌股 volume 很小），超过 5% 才报
         if n_bad and n_bad > n * 0.05:
-                issues.append(
-                    QualityIssue(
-                        check="unit_suspect",
-                        severity=Severity.WARNING,
-                        count=n_bad,
-                        detail=msg,
-                    )
+            issues.append(
+                QualityIssue(
+                    check="unit_suspect",
+                    severity=Severity.WARNING,
+                    count=n_bad,
+                    detail=msg,
                 )
+            )
 
 
 def _check_adapter_output_schema(
@@ -398,7 +398,7 @@ def audit_report(
     try:
         if audit_dir is None:
             # 懒加载避免 core.store ↔ core.config 的导入时序问题
-            from analysis_v2.core.config import TEMP_AUDIT_DIR  # noqa: PLC0415
+            from analysis_v2.core.config import TEMP_AUDIT_DIR
 
             audit_dir = TEMP_AUDIT_DIR / "quality_gate"
         path = Path(audit_dir)
@@ -449,7 +449,7 @@ def enforce_quality_gate(
 
 def _default_row_count_baseline_path() -> Path:
     # 懒加载避免 core.store ↔ core.config 的导入时序问题
-    from analysis_v2.core.config import TEMP_AUDIT_DIR  # noqa: PLC0415
+    from analysis_v2.core.config import TEMP_AUDIT_DIR
 
     return TEMP_AUDIT_DIR / _ROW_COUNT_BASELINE_FILENAME
 
@@ -503,7 +503,11 @@ def check_row_count_guard(
         命中护栏时返回 QualityIssue（WARNING 级别，由调用方决定是否升级
         为 CRITICAL 并走 strict-mode 拦截），否则 None。
     """
-    path = Path(baseline_path) if baseline_path is not None else _default_row_count_baseline_path()
+    path = (
+        Path(baseline_path)
+        if baseline_path is not None
+        else _default_row_count_baseline_path()
+    )
     baselines = _load_row_count_baselines(path)
     history = baselines.get(table, [])
 

@@ -3,6 +3,7 @@
 - Fusion 数据: 2024-01 → 2026-06 (来自 fusion_agents 各report.md)
 - 两者周期不同, 直接数值比较仅供参考, 附周期说明
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,21 +20,106 @@ def main():
 
     rows = [
         # ── ML 产品策略 (2018-2025) ──
-        {"Group": "ML", "Strategy": "P6_第二工资V1 (4稳定因子)", "AnnRet": "+28.21%", "Sharpe": 1.302, "MDD": "-38.57%", "Calmar": 0.73, "Period": "2018→2025", "Source": "production_eval"},
-        {"Group": "ML", "Strategy": "P1_集中V1 (6短波等权)", "AnnRet": "+19.44%", "Sharpe": 0.847, "MDD": "-45.79%", "Calmar": 0.42, "Period": "2018→2025", "Source": "production_eval"},
-        {"Group": "ML", "Strategy": "P4_最佳V5 (24因子混合)", "AnnRet": "+17.08%", "Sharpe": 0.811, "MDD": "-44.01%", "Calmar": 0.39, "Period": "2018→2025", "Source": "production_eval"},
-        {"Group": "ML", "Strategy": "市场基准 (等权)", "AnnRet": "+7.54%", "Sharpe": 0.318, "MDD": "-41.17%", "Calmar": "-", "Period": "2018→2025", "Source": "production_eval"},
+        {
+            "Group": "ML",
+            "Strategy": "P6_第二工资V1 (4稳定因子)",
+            "AnnRet": "+28.21%",
+            "Sharpe": 1.302,
+            "MDD": "-38.57%",
+            "Calmar": 0.73,
+            "Period": "2018→2025",
+            "Source": "production_eval",
+        },
+        {
+            "Group": "ML",
+            "Strategy": "P1_集中V1 (6短波等权)",
+            "AnnRet": "+19.44%",
+            "Sharpe": 0.847,
+            "MDD": "-45.79%",
+            "Calmar": 0.42,
+            "Period": "2018→2025",
+            "Source": "production_eval",
+        },
+        {
+            "Group": "ML",
+            "Strategy": "P4_最佳V5 (24因子混合)",
+            "AnnRet": "+17.08%",
+            "Sharpe": 0.811,
+            "MDD": "-44.01%",
+            "Calmar": 0.39,
+            "Period": "2018→2025",
+            "Source": "production_eval",
+        },
+        {
+            "Group": "ML",
+            "Strategy": "市场基准 (等权)",
+            "AnnRet": "+7.54%",
+            "Sharpe": 0.318,
+            "MDD": "-41.17%",
+            "Calmar": "-",
+            "Period": "2018→2025",
+            "Source": "production_eval",
+        },
         # ── Fusion 融合策略 (2024-2026) ──
-        {"Group": "Fusion", "Strategy": "AGENT05_Kalman双轨", "AnnRet": "+38.54%", "Sharpe": 1.470, "MDD": "-24.65%", "Calmar": 1.56, "Period": "2024→2026", "Source": "agent05_report"},
-        {"Group": "Fusion", "Strategy": "AGENT03_风险平价", "AnnRet": "+49.29%", "Sharpe": 4.633, "MDD": "-1.86%", "Calmar": 26.49, "Period": "2024→2026", "Source": "agent03_report"},
-        {"Group": "Fusion", "Strategy": "AGENT08_最小方差", "AnnRet": "+29.69%", "Sharpe": 1.107, "MDD": "-20.21%", "Calmar": 1.47, "Period": "2024→2026", "Source": "agent08_report"},
-        {"Group": "Fusion", "Strategy": "AGENT02_IC-IR滚动加权", "AnnRet": "+16.99%", "Sharpe": 0.752, "MDD": "-18.95%", "Calmar": 0.90, "Period": "2024→2026", "Source": "agent02_report"},
-        {"Group": "Fusion", "Strategy": "Baseline等权(对照)", "AnnRet": "+19.10%", "Sharpe": 0.708, "MDD": "-31.31%", "Calmar": 0.61, "Period": "2024→2026", "Source": "agent05_report"},
+        {
+            "Group": "Fusion",
+            "Strategy": "AGENT05_Kalman双轨",
+            "AnnRet": "+38.54%",
+            "Sharpe": 1.470,
+            "MDD": "-24.65%",
+            "Calmar": 1.56,
+            "Period": "2024→2026",
+            "Source": "agent05_report",
+        },
+        {
+            "Group": "Fusion",
+            "Strategy": "AGENT03_风险平价",
+            "AnnRet": "+49.29%",
+            "Sharpe": 4.633,
+            "MDD": "-1.86%",
+            "Calmar": 26.49,
+            "Period": "2024→2026",
+            "Source": "agent03_report",
+        },
+        {
+            "Group": "Fusion",
+            "Strategy": "AGENT08_最小方差",
+            "AnnRet": "+29.69%",
+            "Sharpe": 1.107,
+            "MDD": "-20.21%",
+            "Calmar": 1.47,
+            "Period": "2024→2026",
+            "Source": "agent08_report",
+        },
+        {
+            "Group": "Fusion",
+            "Strategy": "AGENT02_IC-IR滚动加权",
+            "AnnRet": "+16.99%",
+            "Sharpe": 0.752,
+            "MDD": "-18.95%",
+            "Calmar": 0.90,
+            "Period": "2024→2026",
+            "Source": "agent02_report",
+        },
+        {
+            "Group": "Fusion",
+            "Strategy": "Baseline等权(对照)",
+            "AnnRet": "+19.10%",
+            "Sharpe": 0.708,
+            "MDD": "-31.31%",
+            "Calmar": 0.61,
+            "Period": "2024→2026",
+            "Source": "agent05_report",
+        },
     ]
 
     df = pd.DataFrame(rows)
-    df["Calmar"] = df["Calmar"].apply(lambda x: f"{x:.2f}" if isinstance(x, (int, float)) else str(x))
-    df["Sharpe"] = df["Sharpe"].apply(lambda x: f"{x:.3f}" if isinstance(x, (int, float)) else str(x))
+    df["Calmar"] = df["Calmar"].apply(
+        lambda x: f"{x:.2f}" if isinstance(x, (int, float)) else str(x)
+    )
+    df["Sharpe"] = df["Sharpe"].apply(
+        lambda x: f"{x:.3f}" if isinstance(x, (int, float)) else str(x)
+    )
 
     print_table(df)
 
@@ -47,7 +133,9 @@ def main():
 
     # Save
     md = df.to_markdown(index=False)
-    (OUTPUT_DIR / "reference_comparison.md").write_text(f"# ML vs Fusion 参考对比\n周期差异说明\n\n{md}")
+    (OUTPUT_DIR / "reference_comparison.md").write_text(
+        f"# ML vs Fusion 参考对比\n周期差异说明\n\n{md}"
+    )
 
 
 if __name__ == "__main__":

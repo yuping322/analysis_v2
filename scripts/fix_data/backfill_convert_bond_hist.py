@@ -20,6 +20,7 @@ SLEEP = 0.20
 
 def main() -> None:
     import tushare as ts
+
     pro = ts.pro_api()
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 

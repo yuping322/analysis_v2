@@ -7,6 +7,7 @@ Usage:
   uv run python3 scripts/data/merge_sv_to_factors.py --dry-run
   uv run python3 scripts/data/merge_sv_to_factors.py
 """
+
 from __future__ import annotations
 
 import argparse
@@ -20,7 +21,9 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("merge_sv")
 
 COL_MAP = {
@@ -54,7 +57,10 @@ def get_sv_dates() -> set[str]:
             has_source = tbl.column("_source").to_pylist().count("tushare")
             has_pe = tbl.column("pe_ratio").to_pylist()
             total = tbl.num_rows
-            if has_source > total * 0.5 and sum(1 for v in has_pe if v is not None) > total * 0.3:
+            if (
+                has_source > total * 0.5
+                and sum(1 for v in has_pe if v is not None) > total * 0.3
+            ):
                 result.add(date_str)
         except Exception:
             continue
@@ -95,9 +101,11 @@ def merge_one_date(date_str: str, dry_run: bool = False):
         ff_df = ff.read().to_pandas()
 
         # Read sv file (only needed columns, no 'date' as it's partition key)
-        sv_needed = ["symbol"] + list(COL_MAP.keys())
+        sv_needed = ["symbol", *list(COL_MAP.keys())]
         sv_pf = pq.ParquetFile(str(sv_fp))
-        sv = sv_pf.read(columns=[c for c in sv_needed if c in sv_pf.schema_arrow.names]).to_pandas()
+        sv = sv_pf.read(
+            columns=[c for c in sv_needed if c in sv_pf.schema_arrow.names]
+        ).to_pandas()
 
         # Normalize sv symbols to lowercase
         sv["symbol"] = sv["symbol"].str.lower()
@@ -169,8 +177,12 @@ def main():
         return
 
     if args.dry_run:
-        logger.info("DRY RUN — would process %d dates: %s .. %s",
-                     len(common), common[0], common[-1])
+        logger.info(
+            "DRY RUN — would process %d dates: %s .. %s",
+            len(common),
+            common[0],
+            common[-1],
+        )
         return
 
     t0 = time.time()

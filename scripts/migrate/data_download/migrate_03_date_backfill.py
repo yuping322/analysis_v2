@@ -56,8 +56,7 @@ class DateBackfill(BaseMigration):
         return df
 
     def _gather_partitions(self) -> list[Path]:
-        files = super()._gather_partitions()
-        return files
+        return super()._gather_partitions()
 
     def run(self, apply: bool = False) -> int:
         state = self._load_state_wrapped()
@@ -127,26 +126,32 @@ class DateBackfill(BaseMigration):
                 logger.error("  ✗ %s: %s", fpath.name, e)
             processed += 1
 
-        logger.info("Done: %d processed, %d changed, %d failed", processed, changed, failed)
+        logger.info(
+            "Done: %d processed, %d changed, %d failed", processed, changed, failed
+        )
 
     @property
     def _cache_dir(self):
         from migrate_base import CACHE_DIR
+
         return CACHE_DIR
 
     @property
     def _backup_root(self):
         from migrate_base import BACKUP_ROOT
+
         return BACKUP_ROOT
 
     def _load_state_wrapped(self):
         from migrate_base import _load_state
+
         return _load_state()
 
     def _save_completed(self, state, processed: int):
         import datetime
 
         from migrate_base import MigrationRecord, _save_state
+
         state.migrations[self.MIGRATION_ID] = MigrationRecord(
             status="completed",
             completed_at=datetime.datetime.now().isoformat(timespec="seconds"),

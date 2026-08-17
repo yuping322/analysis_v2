@@ -54,22 +54,45 @@ if TYPE_CHECKING:
     import pandas as pd
 
 _ANALYST_REPORT_COLUMNS = [
-    "symbol", "pub_date", "title", "broker", "rating", "url", "_source",
+    "symbol",
+    "pub_date",
+    "title",
+    "broker",
+    "rating",
+    "url",
+    "_source",
 ]
 _ECO_CALENDAR_COLUMNS = [
-    "date", "country", "event", "value", "pre_value", "fore_value",
-    "importance", "_source",
+    "date",
+    "country",
+    "event",
+    "value",
+    "pre_value",
+    "fore_value",
+    "importance",
+    "_source",
 ]
 _NEWS_FLASH_COLUMNS = [
-    "pub_date", "pub_time", "title", "content", "source", "source_id", "_source",
+    "pub_date",
+    "pub_time",
+    "title",
+    "content",
+    "source",
+    "source_id",
+    "_source",
 ]
 _STOCK_ANNOUNCEMENT_COLUMNS = [
-    "symbol", "announce_date", "title", "category", "url", "_source",
+    "symbol",
+    "announce_date",
+    "title",
+    "category",
+    "url",
+    "_source",
 ]
 
 
 def _fill_missing(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     for col in columns:
         if col not in df.columns:
@@ -77,13 +100,13 @@ def _fill_missing(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     return df[columns]
 
 
-def _fetch_analyst_report(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固定签名
-    source: Any,  # noqa: ARG001 - 固定签名占位
+def _fetch_analyst_report(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，研报没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """研报。旧 adapter 的 col_map：`trade_date`→`pub_date`，`title`/`abstr`
     都映射到 `title`——如果 `pro.research_report()` 同时返回这两列，rename 后
@@ -93,7 +116,7 @@ def _fetch_analyst_report(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固
     返回两者。`symbols` 为空时不传 `ts_code`（跟旧 adapter 一致，无参数 =
     不按股票过滤）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     col_map = {
         "trade_date": "pub_date",
@@ -133,13 +156,13 @@ def _fetch_analyst_report(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固
     return _fill_missing(df, _ANALYST_REPORT_COLUMNS)
 
 
-def _fetch_eco_calendar(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固定签名
-    source: Any,  # noqa: ARG001 - 固定签名占位
+def _fetch_eco_calendar(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
-    symbols: Sequence[str] | None,  # noqa: ARG001 - 经济日历不按 symbol 过滤
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，经济日历没有复权概念
+    symbols: Sequence[str] | None,
+    adjust: str | None,
 ) -> pd.DataFrame:
     """经济日历。`pro.eco_cal()` 按单日查询（`date` 参数，不支持区间），
     旧 adapter 的签名就是 `get_eco_calendar(date=None, country=None)`——这里
@@ -152,12 +175,17 @@ def _fetch_eco_calendar(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固�
     的 col_map 里没有映射（`pro.eco_cal()` 是否返回这一列未知），照抄旧
     代码不映射，写 NA。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     col_map = {
-        "date": "date", "time": "time", "currency": "currency",
-        "country": "country", "event": "event", "value": "value",
-        "pre_value": "pre_value", "fore_value": "fore_value",
+        "date": "date",
+        "time": "time",
+        "currency": "currency",
+        "country": "country",
+        "event": "event",
+        "value": "value",
+        "pre_value": "pre_value",
+        "fore_value": "fore_value",
     }
     if start and end:
         days = [d.strftime("%Y-%m-%d") for d in pd.date_range(start, end)]
@@ -181,18 +209,25 @@ def _fetch_eco_calendar(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固�
 
 
 _NEWS_FLASH_SRC = {
-    "sina", "wallstreetcn", "cls", "eastmoney", "10jqka",
-    "yuncaijing", "fenghuang", "jinrongjie", "yicai",
+    "sina",
+    "wallstreetcn",
+    "cls",
+    "eastmoney",
+    "10jqka",
+    "yuncaijing",
+    "fenghuang",
+    "jinrongjie",
+    "yicai",
 }
 
 
-def _fetch_news_flash(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固定签名
-    source: Any,  # noqa: ARG001 - 固定签名占位
+def _fetch_news_flash(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
-    symbols: Sequence[str] | None,  # noqa: ARG001 - 快讯不按 symbol 过滤
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，快讯没有复权概念
+    symbols: Sequence[str] | None,
+    adjust: str | None,
 ) -> pd.DataFrame:
     """快讯。`pro.news(src=..., start_date=, end_date=)`——`src` 是 tushare 自
     定义的枚举字符串（sina/cls/wallstreetcn/eastmoney/... 见上面集合），走
@@ -207,7 +242,7 @@ def _fetch_news_flash(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固定�
     `api_src` 同时填两列，让 schema 完整，但这是本次移植时的合理选择，不是
     从旧代码里"读"出来的事实，如实标注。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     api_src = "sina"
     kwargs: dict[str, str] = {"src": api_src}
@@ -233,13 +268,13 @@ def _fetch_news_flash(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固定�
     return _fill_missing(df, _NEWS_FLASH_COLUMNS)
 
 
-def _fetch_stock_announcement(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固定签名
-    source: Any,  # noqa: ARG001 - 固定签名占位
+def _fetch_stock_announcement(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，公告没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """公告。`pro.anns_d(ts_code=, start_date=, end_date=)`。旧 adapter 有一段
     死代码 `if category and "category" not in df.columns: pass`——看起来想在
@@ -247,11 +282,14 @@ def _fetch_stock_announcement(  # noqa: PLR0913 - 六参数是 FETCHERS 分发�
     这里同样不编造 category 的值，写 NA，跟旧代码的实际行为（而不是看起来
     想做的行为）保持一致。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     col_map = {
-        "ts_code": "symbol", "name": "name", "title": "title",
-        "ann_date": "announce_date", "url": "url",
+        "ts_code": "symbol",
+        "name": "name",
+        "title": "title",
+        "ann_date": "announce_date",
+        "url": "url",
     }
     call_list: list[str | None] = list(symbols) if symbols else [None]
     frames = []

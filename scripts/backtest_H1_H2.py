@@ -1,4 +1,5 @@
 """Real backtest for H1/H2 hybrid strategies — Top-30 equal-weight, 20d rebalance."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -30,6 +31,7 @@ print(f"  {len(h1_panels)} factors loaded")
 for name, panel in h1_panels.items():
     print(f"    {name}: shape={panel.shape}, na%={panel.isna().mean().mean():.2%}")
 
+
 # H1 composite: equal-weight zscore per day
 # First standardize each factor cross-sectionally per date
 def cross_sectional_zscore(df: pd.DataFrame) -> pd.DataFrame:
@@ -49,7 +51,9 @@ for name in H1_FACTORS[1:]:
 h1_aligned = [z.loc[common_idx, common_cols] for z in zscored.values()]
 h1_composite = sum(h1_aligned) / len(h1_aligned)
 
-print(f"  H1 composite: shape={h1_composite.shape}, na%={h1_composite.isna().mean().mean():.2%}")
+print(
+    f"  H1 composite: shape={h1_composite.shape}, na%={h1_composite.isna().mean().mean():.2%}"
+)
 
 
 # ── Compute mom60 / reversal_1y from close ───────────────────────────────
@@ -64,7 +68,9 @@ print(f"  mom60: shape={mom60.shape}, na%={mom60.isna().mean().mean():.2%}")
 
 # reversal_1y: -1 × 250d return (short-term reversal ~1y)
 reversal_1y = -close.pct_change(250).shift(1)
-print(f"  reversal_1y: shape={reversal_1y.shape}, na%={reversal_1y.isna().mean().mean():.2%}")
+print(
+    f"  reversal_1y: shape={reversal_1y.shape}, na%={reversal_1y.isna().mean().mean():.2%}"
+)
 
 # H2 composite: equal-weight of 7 z-scored factors
 # Already have 5 H1 z-scored, add mom60/reversal_1y z-scored
@@ -85,6 +91,7 @@ print(f"  H2 composite: shape={h2_composite.shape}")
 
 
 # ── Backtest engine ──────────────────────────────────────────────────────
+
 
 def backtest(
     score: pd.DataFrame,
@@ -151,6 +158,7 @@ def backtest(
 
 # Actually, let me do a cleaner backtest with daily tracking
 
+
 def backtest_v2(
     score: pd.DataFrame,
     close: pd.DataFrame,
@@ -207,6 +215,7 @@ print(f"  H2: {len(h2_ret)} days")
 
 # ── Metrics ──────────────────────────────────────────────────────────────
 
+
 def metrics(ret: pd.Series, label: str) -> dict:
     ann_factor = 242
     ann_ret = ret.mean() * ann_factor
@@ -233,13 +242,15 @@ res = []
 for ret, label in [(h1_ret, "H1"), (h2_ret, "H2")]:
     m = metrics(ret, label)
     res.append(m)
-    print(f"\n{'='*50}")
+    print(f"\n{'=' * 50}")
     print(f"{label}:")
     for k, v in m.items():
         if k == "label":
             continue
         if isinstance(v, float):
-            print(f"  {k:>12}: {v:>10.4f}" if abs(v) < 100 else f"  {k:>12}: {v:>10.2f}")
+            print(
+                f"  {k:>12}: {v:>10.4f}" if abs(v) < 100 else f"  {k:>12}: {v:>10.2f}"
+            )
         else:
             print(f"  {k:>12}: {v}")
 
@@ -265,7 +276,13 @@ results = {"h1": res[0], "h2": res[1], "benchmark": m_ew}
 out = {
     "results": results,
     "timestamp": datetime.datetime.now().isoformat(),
-    "params": {"top_k": TOP_K, "holding": HOLDING, "cost": COST, "start": START, "end": END},
+    "params": {
+        "top_k": TOP_K,
+        "holding": HOLDING,
+        "cost": COST,
+        "start": START,
+        "end": END,
+    },
 }
 
 print("\nResults saved.")

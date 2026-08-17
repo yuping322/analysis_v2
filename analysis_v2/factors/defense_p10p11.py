@@ -1,6 +1,7 @@
 """f_score, cfp, tata, gs_ret_std_20, fifty_two_week_close_rank 因子。
 从 stock_valuation 面板或 OHLCV 读取，不依赖 _vectorize。
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -17,14 +18,18 @@ class FScoreFactor(FactorBase):
     category = "quality"
     description = "Piotroski F-Score (0-13)"
 
-    def compute(self, symbol: str, end_date: str | None = None, **kwargs: Any) -> pd.Series:
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs: Any
+    ) -> pd.Series:
         ds = self.data_source
         val = ds.get_valuation(symbol, end_date=end_date)
         if val is None or val.empty or "f_score" not in val.columns:
             return pd.Series(dtype=float)
         return val["f_score"].astype(float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         ds = self.data_source
         panels = {}
         for sym in symbols:
@@ -47,7 +52,12 @@ class CFPFactor(FactorBase):
     def compute(self, symbol, end_date=None, **kwargs):
         ds = self.data_source
         val = ds.get_valuation(symbol, end_date=end_date)
-        if val is None or val.empty or "operating_cf" not in val.columns or "market_cap" not in val.columns:
+        if (
+            val is None
+            or val.empty
+            or "operating_cf" not in val.columns
+            or "market_cap" not in val.columns
+        ):
             return pd.Series(dtype=float)
         oc = val["operating_cf"].astype(float)
         mc = val["market_cap"].astype(float).replace(0, np.nan)
@@ -80,7 +90,9 @@ class TATAFactor(FactorBase):
             return pd.Series(dtype=float)
         if dp is None:
             dp = pd.Series(0.0, index=ta.index)
-        acc = (ca.diff() - cash.diff() - cl.diff() + std.diff() - dp.fillna(0)) / ta.replace(0, np.nan)
+        acc = (
+            ca.diff() - cash.diff() - cl.diff() + std.diff() - dp.fillna(0)
+        ) / ta.replace(0, np.nan)
         return acc.replace([np.inf, -np.inf], np.nan).fillna(0)
 
 
@@ -99,7 +111,9 @@ class GSRetStd20Factor(FactorBase):
         return ret.rolling(20, min_periods=5).std(ddof=0)
 
 
-@FactorRegistry.register("fifty_two_week_close_rank", aliases=["FIFTY_TWO_WEEK_CLOSE_RANK", "52w_close_rank"])
+@FactorRegistry.register(
+    "fifty_two_week_close_rank", aliases=["FIFTY_TWO_WEEK_CLOSE_RANK", "52w_close_rank"]
+)
 class FiftyTwoWeekCloseRankFactor(FactorBase):
     name = "fifty_two_week_close_rank"
     category = "technical"

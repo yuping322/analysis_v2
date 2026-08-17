@@ -27,8 +27,7 @@ def _daily(end_date="2024-01-15", n=90):
     open_p = close * (1 + rng.randn(n) * 0.005)
     volume = rng.randint(1000000, 10000000, n)
     return pd.DataFrame(
-        {"open": open_p, "high": high, "low": low,
-         "close": close, "volume": volume},
+        {"open": open_p, "high": high, "low": low, "close": close, "volume": volume},
         index=dates,
     )
 

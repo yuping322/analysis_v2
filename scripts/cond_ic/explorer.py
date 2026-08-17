@@ -15,6 +15,7 @@
             p_value (permutation or t-test)
             q_value (BH-FDR across all (F, L) pairs)
 """
+
 from __future__ import annotations
 
 import argparse
@@ -37,13 +38,14 @@ from analysis_v2.core import FactorCache
 
 # ---------------- Conditional IC ----------------
 
+
 def cs_ic_pair(
     factor_row: pd.Series,
     returns_row: pd.Series,
     mask_row: pd.Series,
 ) -> tuple[float, float, int]:
     """条件截面 IC：在 mask=True 的子集上计算 Spearman IC。
-    
+
     returns (ic, n_valid, n_valid)
     """
     if mask_row.dtype != bool:
@@ -69,10 +71,12 @@ def compute_ic_series_on_mask(
     ics = []
     n_valid_dates = 0
     for dt in factor_df.index:
-        ic, n, _ = cs_ic_pair(
+        ic, _n, _ = cs_ic_pair(
             factor_df.loc[dt],
             returns_df.loc[dt],
-            mask_df.loc[dt] if dt in mask_df.index else pd.Series(True, index=factor_df.columns),
+            mask_df.loc[dt]
+            if dt in mask_df.index
+            else pd.Series(True, index=factor_df.columns),
         )
         if not np.isnan(ic):
             ics.append(ic)
@@ -84,8 +88,13 @@ def summarize_ic(ic_array: np.ndarray) -> dict:
     """IC 序列汇总。"""
     if len(ic_array) == 0:
         return {
-            "n": 0, "mean": np.nan, "std": np.nan, "ir": np.nan,
-            "t_stat": np.nan, "p_value": np.nan, "pos_frac": np.nan,
+            "n": 0,
+            "mean": np.nan,
+            "std": np.nan,
+            "ir": np.nan,
+            "t_stat": np.nan,
+            "p_value": np.nan,
+            "pos_frac": np.nan,
         }
     n = len(ic_array)
     mean = float(np.mean(ic_array))
@@ -93,15 +102,27 @@ def summarize_ic(ic_array: np.ndarray) -> dict:
     ir = mean / std if std and not np.isnan(std) and std > 0 else np.nan
     se = std / np.sqrt(n) if std and not np.isnan(std) and std > 0 else np.nan
     t_stat = mean / se if se and not np.isnan(se) and se > 0 else np.nan
-    p_value = 2 * (1 - stats.t.cdf(abs(t_stat), df=n - 1)) if not np.isnan(t_stat) else np.nan
-    pos_frac = float((np.sign(ic_array) == 1).mean()) if mean > 0 else float((np.sign(ic_array) == -1).mean())
+    p_value = (
+        2 * (1 - stats.t.cdf(abs(t_stat), df=n - 1)) if not np.isnan(t_stat) else np.nan
+    )
+    pos_frac = (
+        float((np.sign(ic_array) == 1).mean())
+        if mean > 0
+        else float((np.sign(ic_array) == -1).mean())
+    )
     return {
-        "n": n, "mean": mean, "std": std, "ir": ir,
-        "t_stat": t_stat, "p_value": p_value, "pos_frac": pos_frac,
+        "n": n,
+        "mean": mean,
+        "std": std,
+        "ir": ir,
+        "t_stat": t_stat,
+        "p_value": p_value,
+        "pos_frac": pos_frac,
     }
 
 
 # ---------------- FDR (Benjamini-Hochberg) ----------------
+
 
 def bh_fdr(p_values: np.ndarray, alpha: float = 0.05) -> np.ndarray:
     """BH-FDR：返回每个 p_value 是否在 alpha 水平下显著（q<=alpha）。"""
@@ -119,13 +140,16 @@ def bh_fdr(p_values: np.ndarray, alpha: float = 0.05) -> np.ndarray:
             k_max = i
             break
     if k_max >= 0:
-        significant[order[:k_max + 1]] = True
+        significant[order[: k_max + 1]] = True
     return significant
 
 
 # ---------------- 主扫描 ----------------
 
-def sample_factor_list(n: int, full_eval_csv: str | None = None, include: list[str] | None = None) -> list[str]:
+
+def sample_factor_list(
+    n: int, full_eval_csv: str | None = None, include: list[str] | None = None
+) -> list[str]:
     if full_eval_csv:
         df = pd.read_csv(full_eval_csv)
         if "ic_p_value" in df.columns:
@@ -138,7 +162,9 @@ def sample_factor_list(n: int, full_eval_csv: str | None = None, include: list[s
     all_f = list(cache.list_available("2026-01-01", "2026-07-31"))
     if include:
         return [f for f in include if f in all_f][:n]
-    return list(np.random.default_rng(42).choice(all_f, size=min(n, len(all_f)), replace=False))
+    return list(
+        np.random.default_rng(42).choice(all_f, size=min(n, len(all_f)), replace=False)
+    )
 
 
 def run_conditional_scan(
@@ -170,6 +196,7 @@ def run_conditional_scan(
         try:
             # 工厂调用：根据 slicer 类型决定是否传 reference_panel
             from slicers import CategoricalSlicer
+
             if isinstance(slicer, CategoricalSlicer):
                 masks = slicer.slice_panel(reference_panel=close)
             else:
@@ -180,9 +207,16 @@ def run_conditional_scan(
             # 对齐日期
             for lname, m in masks.items():
                 if isinstance(m, pd.DataFrame):
-                    masks[lname] = m.reindex(index=returns_panel.index, columns=returns_panel.columns, fill_value=False)
+                    masks[lname] = m.reindex(
+                        index=returns_panel.index,
+                        columns=returns_panel.columns,
+                        fill_value=False,
+                    )
             slicer_masks[sname] = masks
-            print(f"  {sname}: {len(masks)} slices  ({list(masks.keys())[:3]}...)", flush=True)
+            print(
+                f"  {sname}: {len(masks)} slices  ({list(masks.keys())[:3]}...)",
+                flush=True,
+            )
         except Exception as e:
             print(f"  {sname} ERR: {type(e).__name__}: {e}", flush=True)
 
@@ -209,8 +243,9 @@ def run_conditional_scan(
             global_ic, n_global, _ = [], 0, 0
             ics_global = []
             for dt in fdf.index:
-                ic, n, _ = cs_ic_pair(fdf.loc[dt], rdt.loc[dt],
-                                       pd.Series(True, index=fdf.columns))
+                ic, _n, _ = cs_ic_pair(
+                    fdf.loc[dt], rdt.loc[dt], pd.Series(True, index=fdf.columns)
+                )
                 if not np.isnan(ic):
                     ics_global.append(ic)
             ics_global = np.array(ics_global)
@@ -227,7 +262,9 @@ def run_conditional_scan(
                 "ic_t_stat": gstat["t_stat"],
                 "ic_p_value": gstat["p_value"],
                 "pos_frac": gstat["pos_frac"],
-                "n_stocks_avg": n_global if False else int(fdf.notna().sum(axis=1).mean()),
+                "n_stocks_avg": n_global
+                if False
+                else int(fdf.notna().sum(axis=1).mean()),
                 "lift_mean": np.nan,
                 "lift_ir": np.nan,
                 "alpha_in_slice": 1.0,  # 全市场
@@ -242,16 +279,24 @@ def run_conditional_scan(
                         continue
                     # 在 mask=True 的股票上算 IC
                     ics_in, _ = compute_ic_series_on_mask(
-                        fdf, rdt, mask_df, min_n_per_dt=30,
+                        fdf,
+                        rdt,
+                        mask_df,
+                        min_n_per_dt=30,
                     )
                     stat_in = summarize_ic(ics_in)
                     # 在 mask=False 的股票上算 IC（对照）
                     ics_out, _ = compute_ic_series_on_mask(
-                        fdf, rdt, ~mask_df, min_n_per_dt=30,
+                        fdf,
+                        rdt,
+                        ~mask_df,
+                        min_n_per_dt=30,
                     )
                     stat_out = summarize_ic(ics_out)
 
-                    n_stock_avg = int(mask_df.sum(axis=1).mean()) if not mask_df.empty else 0
+                    n_stock_avg = (
+                        int(mask_df.sum(axis=1).mean()) if not mask_df.empty else 0
+                    )
 
                     row = {
                         "factor": fname,
@@ -267,24 +312,36 @@ def run_conditional_scan(
                         "ic_ir_out": stat_out["ir"],
                         "n_stocks_avg": n_stock_avg,
                         "lift_mean": stat_in["mean"] - gstat["mean"]
-                                       if not np.isnan(stat_in["mean"]) else np.nan,
+                        if not np.isnan(stat_in["mean"])
+                        else np.nan,
                         "lift_ir": stat_in["ir"] - gstat["ir"]
-                                     if not (np.isnan(stat_in["ir"]) or np.isnan(gstat["ir"])) else np.nan,
-                        "alpha_in_slice": float(mask_df.sum().sum() / (mask_df.shape[0] * mask_df.shape[1]))
-                                          if mask_df.size > 0 else np.nan,
+                        if not (np.isnan(stat_in["ir"]) or np.isnan(gstat["ir"]))
+                        else np.nan,
+                        "alpha_in_slice": float(
+                            mask_df.sum().sum() / (mask_df.shape[0] * mask_df.shape[1])
+                        )
+                        if mask_df.size > 0
+                        else np.nan,
                     }
                     rows.append(row)
 
             el = time.time() - t_factor
-            print(f"  [{i}/{len(factors)}] {fname[:25]:<25} "
-                  f"global_ic={gstat['mean']:+.4f} ({el:.2f}s)", flush=True)
+            print(
+                f"  [{i}/{len(factors)}] {fname[:25]:<25} "
+                f"global_ic={gstat['mean']:+.4f} ({el:.2f}s)",
+                flush=True,
+            )
         except Exception as e:
             print(f"  [ERR] {fname}: {type(e).__name__}: {e}", flush=True)
             continue
 
     df = pd.DataFrame(rows)
     # 全局基准用于刚补的 lift
-    gmap = df[df["slicer"] == "_GLOBAL_"].set_index("factor")[["ic_mean", "ic_ir"]].to_dict()
+    gmap = (
+        df[df["slicer"] == "_GLOBAL_"]
+        .set_index("factor")[["ic_mean", "ic_ir"]]
+        .to_dict()
+    )
 
     # BH FDR across all (factor, slicer, slice) p_values
     if not df.empty and "ic_p_value_in" in df.columns:
@@ -306,21 +363,35 @@ def run_conditional_scan(
 
 # ---------------- Main ----------------
 
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--factors", type=int, default=10,
-                    help="因子数（10 默认），或 0 = 用预筛全部")
-    ap.add_argument("--dims", type=str, default="all",
-                    help="维度数（3 默认），或 all 表示全部 15 维度")
-    ap.add_argument("--prefilter", default="",
-                    help="使用既有 full_eval.csv 预筛（按 |ic_ir| 排序取 top N）")
+    ap.add_argument(
+        "--factors", type=int, default=10, help="因子数（10 默认），或 0 = 用预筛全部"
+    )
+    ap.add_argument(
+        "--dims",
+        type=str,
+        default="all",
+        help="维度数（3 默认），或 all 表示全部 15 维度",
+    )
+    ap.add_argument(
+        "--prefilter",
+        default="",
+        help="使用既有 full_eval.csv 预筛（按 |ic_ir| 排序取 top N）",
+    )
     ap.add_argument("--start", default="2024-01-01")
     ap.add_argument("--end", default="2026-07-31")
     ap.add_argument("--out", default="scripts/cond_ic/output/cond_ic_v2.csv")
-    ap.add_argument("--factor-group", type=str, default="",
-                    help="按前缀过滤因子（如 prod, talib, raw_daily）")
-    ap.add_argument("--holding-period", type=int, default=1,
-                    help="预测持有期（天数，默认 1=T+1）")
+    ap.add_argument(
+        "--factor-group",
+        type=str,
+        default="",
+        help="按前缀过滤因子（如 prod, talib, raw_daily）",
+    )
+    ap.add_argument(
+        "--holding-period", type=int, default=1, help="预测持有期（天数，默认 1=T+1）"
+    )
 
     args = ap.parse_args()
 
@@ -336,15 +407,39 @@ def main():
         factors = [f for f in all_f if f.startswith(args.factor_group)]
         print(f"factor group '{args.factor_group}': {len(factors)} factors")
     else:
-        champions = ["cr_20", "bear_power", "emac_60", "volume_1m", "mass",
-                     "mom20", "cci_88", "price_3m", "talib_rsi_14", "talib_ad"]
+        champions = [
+            "cr_20",
+            "bear_power",
+            "emac_60",
+            "volume_1m",
+            "mass",
+            "mom20",
+            "cci_88",
+            "price_3m",
+            "talib_rsi_14",
+            "talib_ad",
+        ]
         factors = sample_factor_list(args.factors, include=champions)
         print(f"random incl. champions: {len(factors)} factors")
     # 维度
-    priority = ["market_cap_q5", "vol_60d_q5", "turn_30d_q5", "pb_q5", "market_state",
-                "industry_l1", "price_band", "listing_age", "cap_q4",
-                "pe_q5", "ps_q5", "pcf_q5", "peg_q5", "dv_ttm_q5",
-                "amount_30d_q5", "amp_20d_q5"]
+    priority = [
+        "market_cap_q5",
+        "vol_60d_q5",
+        "turn_30d_q5",
+        "pb_q5",
+        "market_state",
+        "industry_l1",
+        "price_band",
+        "listing_age",
+        "cap_q4",
+        "pe_q5",
+        "ps_q5",
+        "pcf_q5",
+        "peg_q5",
+        "dv_ttm_q5",
+        "amount_30d_q5",
+        "amp_20d_q5",
+    ]
     if args.dims == "all":
         all_slicers = build_all_slicers(args.start, args.end)
         slicers_to_use = all_slicers
@@ -373,8 +468,17 @@ def main():
             top = cond_df.dropna(subset=["ic_ir_in"]).copy()
             top["abs_ir"] = top["ic_ir_in"].abs()
             top = top.sort_values("abs_ir", ascending=False).head(15)
-            cols = ["factor", "slicer", "slice", "n_dates", "ic_mean_in", "ic_ir_in",
-                    "lift_mean", "lift_ir", "fdr_significant"]
+            cols = [
+                "factor",
+                "slicer",
+                "slice",
+                "n_dates",
+                "ic_mean_in",
+                "ic_ir_in",
+                "lift_mean",
+                "lift_ir",
+                "fdr_significant",
+            ]
             cols = [c for c in cols if c in top.columns]
             print(top[cols].to_string(index=False))
 
@@ -383,8 +487,17 @@ def main():
             top2 = cond_df.dropna(subset=["lift_ir"]).copy()
             top2["abs_lift_ir"] = top2["lift_ir"].abs()
             top2 = top2.sort_values("abs_lift_ir", ascending=False).head(15)
-            cols2 = ["factor", "slicer", "slice", "ic_ir_in", "ic_ir_out",
-                     "ic_mean_in", "ic_mean_out", "lift_ir", "fdr_significant"]
+            cols2 = [
+                "factor",
+                "slicer",
+                "slice",
+                "ic_ir_in",
+                "ic_ir_out",
+                "ic_mean_in",
+                "ic_mean_out",
+                "lift_ir",
+                "fdr_significant",
+            ]
             cols2 = [c for c in cols2 if c in top2.columns]
             print(top2[cols2].to_string(index=False))
 

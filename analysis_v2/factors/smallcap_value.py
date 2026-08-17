@@ -56,12 +56,15 @@ def _listing_date_filter(
     见 docs/plans/data_v2_migration_plan_20260803.md P6 执行记录。
     """
     from analysis_v2.data import build_production_view
+
     ds = build_production_view()
     result: set[str] = set()
     for sym in symbols:
         try:
             ld = ds.get_listing_date(sym)
-            if ld is not None and ld <= pd.Timestamp(end_date) - pd.Timedelta(days=ipo_days):
+            if ld is not None and ld <= pd.Timestamp(end_date) - pd.Timedelta(
+                days=ipo_days
+            ):
                 result.add(sym)
         except Exception:
             pass
@@ -81,6 +84,7 @@ def _st_688_paused_mask(
     切 View 前后行为一致，不在这次迁移里修复。
     """
     from analysis_v2.data import build_production_view
+
     ds = build_production_view()
     result = {}
     for sym in symbols:
@@ -147,8 +151,7 @@ def build_smallcap_value_universe(
     pb_ok = pb_panel.gt(0) & pb_panel.lt(max_pb)
     pe_ok = pe_panel.gt(0) & pe_panel.lt(max_pe)
     universe = (traded_mask & cap_ok & pb_ok & pe_ok).astype(float)
-    universe = universe.where(universe > 0, 0.0)
-    return universe
+    return universe.where(universe > 0, 0.0)
 
 
 def compute_value_score(
@@ -221,12 +224,16 @@ class SmallcapValueUniverseFactor(FactorBase):
         from ..core import FactorCache
 
         cache = FactorCache()
-        ohlcv = cache.load_market_panel(start_date or "2018-01-01", end_date or "2025-12-31")
+        ohlcv = cache.load_market_panel(
+            start_date or "2018-01-01", end_date or "2025-12-31"
+        )
         close = ohlcv.get("close", pd.DataFrame())
         if close.empty:
             return pd.DataFrame()
 
-        val = cache.load_meta_panel("stock_valuation", start_date or "2018-01-01", end_date or "2025-12-31")
+        val = cache.load_meta_panel(
+            "stock_valuation", start_date or "2018-01-01", end_date or "2025-12-31"
+        )
         if not val:
             return pd.DataFrame()
 
@@ -234,10 +241,26 @@ class SmallcapValueUniverseFactor(FactorBase):
         pb_list, pe_list, mcap_list = [], [], []
         for d in dates:
             df = val[d]
-            if "pb_ratio" in df.columns and "pe_ratio" in df.columns and "market_cap" in df.columns:
-                pb_list.append(df[["symbol", "pb_ratio"]].set_index("symbol").rename(columns={"pb_ratio": str(d)[:10]}))
-                pe_list.append(df[["symbol", "pe_ratio"]].set_index("symbol").rename(columns={"pe_ratio": str(d)[:10]}))
-                mcap_list.append(df[["symbol", "market_cap"]].set_index("symbol").rename(columns={"market_cap": str(d)[:10]}))
+            if (
+                "pb_ratio" in df.columns
+                and "pe_ratio" in df.columns
+                and "market_cap" in df.columns
+            ):
+                pb_list.append(
+                    df[["symbol", "pb_ratio"]]
+                    .set_index("symbol")
+                    .rename(columns={"pb_ratio": str(d)[:10]})
+                )
+                pe_list.append(
+                    df[["symbol", "pe_ratio"]]
+                    .set_index("symbol")
+                    .rename(columns={"pe_ratio": str(d)[:10]})
+                )
+                mcap_list.append(
+                    df[["symbol", "market_cap"]]
+                    .set_index("symbol")
+                    .rename(columns={"market_cap": str(d)[:10]})
+                )
 
         pb_panel = pd.concat(pb_list, axis=1).T if pb_list else pd.DataFrame()
         pe_panel = pd.concat(pe_list, axis=1).T if pe_list else pd.DataFrame()
@@ -290,14 +313,22 @@ class SmallcapValueScoreFactor(FactorBase):
         if universe_factor is None:
             return pd.DataFrame()
         universe = universe_factor.compute_batch(
-            symbols, end_date=end_date, serial=serial, start_date=start_date, _ctx=_ctx, **kwargs
+            symbols,
+            end_date=end_date,
+            serial=serial,
+            start_date=start_date,
+            _ctx=_ctx,
+            **kwargs,
         )
         if universe.empty:
             return pd.DataFrame()
 
         from ..core import FactorCache
+
         cache = FactorCache()
-        val = cache.load_meta_panel("stock_valuation", start_date or "2018-01-01", end_date or "2025-12-31")
+        val = cache.load_meta_panel(
+            "stock_valuation", start_date or "2018-01-01", end_date or "2025-12-31"
+        )
         if not val:
             return pd.DataFrame()
 
@@ -306,8 +337,16 @@ class SmallcapValueScoreFactor(FactorBase):
         for d in dates:
             df = val[d]
             if "pb_ratio" in df.columns and "pe_ratio" in df.columns:
-                pb_list.append(df[["symbol", "pb_ratio"]].set_index("symbol").rename(columns={"pb_ratio": str(d)[:10]}))
-                pe_list.append(df[["symbol", "pe_ratio"]].set_index("symbol").rename(columns={"pe_ratio": str(d)[:10]}))
+                pb_list.append(
+                    df[["symbol", "pb_ratio"]]
+                    .set_index("symbol")
+                    .rename(columns={"pb_ratio": str(d)[:10]})
+                )
+                pe_list.append(
+                    df[["symbol", "pe_ratio"]]
+                    .set_index("symbol")
+                    .rename(columns={"pe_ratio": str(d)[:10]})
+                )
 
         pb_panel = pd.concat(pb_list, axis=1).T if pb_list else pd.DataFrame()
         pe_panel = pd.concat(pe_list, axis=1).T if pe_list else pd.DataFrame()
@@ -329,7 +368,9 @@ class SmallcapValueSelectedFactor(FactorBase):
 
     name = "smallcap_value_selected"
     category = "smallcap_value"
-    description = "小盘价值选中 — 按 value_score 升序取前 N 名（N 由 hold_num 参数控制）"
+    description = (
+        "小盘价值选中 — 按 value_score 升序取前 N 名（N 由 hold_num 参数控制）"
+    )
     min_history = 20
     cross_sectional = True
     phase = 3
@@ -351,7 +392,12 @@ class SmallcapValueSelectedFactor(FactorBase):
         if score_factor is None:
             return pd.DataFrame()
         score = score_factor.compute_batch(
-            symbols, end_date=end_date, serial=serial, start_date=start_date, _ctx=_ctx, **kwargs
+            symbols,
+            end_date=end_date,
+            serial=serial,
+            start_date=start_date,
+            _ctx=_ctx,
+            **kwargs,
         )
         if score.empty:
             return pd.DataFrame()

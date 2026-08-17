@@ -37,27 +37,52 @@ logger = logging.getLogger(__name__)
 # ── Default mapping ─────────────────────────────────────────────────────────
 
 DEFAULT_ETF_CODES: dict[str, str] = {
-    "510300.SH": "沪深300", "510050.SH": "上证50", "510500.SH": "中证500",
-    "512100.SH": "中证1000", "159915.SZ": "创业板", "512880.SH": "证券",
-    "512800.SH": "银行", "512200.SH": "房地产", "512690.SH": "酒",
-    "159928.SZ": "消费", "512010.SH": "医药", "512170.SH": "医疗",
-    "512760.SH": "芯片", "512480.SH": "半导体", "515700.SH": "新能源车",
-    "515030.SH": "新能源车2", "515050.SH": "通信", "159980.SZ": "有色",
-    "518880.SH": "黄金", "513100.SH": "纳指", "513500.SH": "标普500",
-    "513050.SH": "中概互联网", "511010.SH": "国债", "511220.SH": "城投债",
+    "510300.SH": "沪深300",
+    "510050.SH": "上证50",
+    "510500.SH": "中证500",
+    "512100.SH": "中证1000",
+    "159915.SZ": "创业板",
+    "512880.SH": "证券",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
+    "512690.SH": "酒",
+    "159928.SZ": "消费",
+    "512010.SH": "医药",
+    "512170.SH": "医疗",
+    "512760.SH": "芯片",
+    "512480.SH": "半导体",
+    "515700.SH": "新能源车",
+    "515030.SH": "新能源车2",
+    "515050.SH": "通信",
+    "159980.SZ": "有色",
+    "518880.SH": "黄金",
+    "513100.SH": "纳指",
+    "513500.SH": "标普500",
+    "513050.SH": "中概互联网",
+    "511010.SH": "国债",
+    "511220.SH": "城投债",
     "511880.SH": "货币",
 }
 
 DEFAULT_ETF2IND: dict[str, str] = {
-    "512010.SH": "医药生物", "512170.SH": "医药生物",
-    "512690.SH": "食品饮料", "512760.SH": "电子", "512480.SH": "电子",
-    "512880.SH": "非银金融", "512800.SH": "银行", "512200.SH": "房地产",
-    "159928.SZ": "商贸零售", "515700.SH": "汽车", "515030.SH": "汽车",
-    "515050.SH": "通信", "159980.SZ": "有色金属",
+    "512010.SH": "医药生物",
+    "512170.SH": "医药生物",
+    "512690.SH": "食品饮料",
+    "512760.SH": "电子",
+    "512480.SH": "电子",
+    "512880.SH": "非银金融",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
+    "159928.SZ": "商贸零售",
+    "515700.SH": "汽车",
+    "515030.SH": "汽车",
+    "515050.SH": "通信",
+    "159980.SZ": "有色金属",
 }
 
 
 # ── Factor helpers ───────────────────────────────────────────────────────────
+
 
 def _r2_momentum(arr: np.ndarray) -> float:
     if len(arr) < 5:
@@ -87,6 +112,7 @@ def _score_panel(close: pd.DataFrame, window: int = 20) -> pd.DataFrame:
 
 
 # ── Strategy ─────────────────────────────────────────────────────────────────
+
 
 class ETFAlphaTwoLayer(BaseStrategy):
     name = "etf_alpha_two_layer"
@@ -169,7 +195,11 @@ class ETFAlphaTwoLayer(BaseStrategy):
                             # Book today's P&L first, then drop the position if
                             # the trailing stop is breached — exiting at close.
                             dr += w * (vt / vy - 1)
-                            if self.stop_loss and it in cost and vt / cost[it] - 1 < -self.stop_loss:
+                            if (
+                                self.stop_loss
+                                and it in cost
+                                and vt / cost[it] - 1 < -self.stop_loss
+                            ):
                                 continue
                             np2.append((it, w))
                 pos = np2
@@ -218,7 +248,11 @@ class ETFAlphaTwoLayer(BaseStrategy):
         ir = sp
 
         # Benchmark: HS300
-        bench = ec["510300.SH"] / ec["510300.SH"].iloc[0] if "510300.SH" in ec.columns else nav * 0 + 1
+        bench = (
+            ec["510300.SH"] / ec["510300.SH"].iloc[0]
+            if "510300.SH" in ec.columns
+            else nav * 0 + 1
+        )
         br = bench.pct_change().dropna()
         ba = (bench.iloc[-1] / bench.iloc[0]) ** (252 / len(br)) - 1
 

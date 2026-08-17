@@ -10,6 +10,7 @@
 
 输出: data_cache/temp/research/s2_s1_backtest_v2_<ts>/
 """
+
 from __future__ import annotations
 
 import json
@@ -34,11 +35,14 @@ sys.path.insert(0, str(PROJ))
 DAILY_DIR = PROJ / "data_cache/market_data/daily/stock_daily"
 LUP_PATH = PROJ / "data_cache/market_data/limit_up_pool_tushare/limit_up_all.parquet"
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S"
+)
 log = logging.getLogger("bt_v2")
 
 
 # ── 数据加载与封板质量 ──────────────────────────────────────────────────────
+
 
 def seal_quality(row: pd.Series) -> float:
     """S2 封板质量分数 (fd/fmv × time_score × open_score)."""
@@ -101,24 +105,27 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 # ── 回测引擎 ────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class BacktestConfig:
     """回测配置."""
-    invest_ratio: float = 0.10          # 单日投入资金比例 (10%)
-    quantile: int = 5                  # 选Q5 (前20%)
-    buy_threshold: float = 0.07        # T+1日高开>7%视为秒板型, T日买不到
-    participation_decay: float = 0.5   # 0~1, 高开越高参与率越低
-    slippage_buy: float = 0.001        # 买入滑点 0.1%
-    commission: float = 0.0003          # 佣金 0.03%
-    stamp: float = 0.001               # 印花税 0.1% (卖出)
-    initial_capital: float = 1_000_000 # 起始资金 100万
+
+    invest_ratio: float = 0.10  # 单日投入资金比例 (10%)
+    quantile: int = 5  # 选Q5 (前20%)
+    buy_threshold: float = 0.07  # T+1日高开>7%视为秒板型, T日买不到
+    participation_decay: float = 0.5  # 0~1, 高开越高参与率越低
+    slippage_buy: float = 0.001  # 买入滑点 0.1%
+    commission: float = 0.0003  # 佣金 0.03%
+    stamp: float = 0.001  # 印花税 0.1% (卖出)
+    initial_capital: float = 1_000_000  # 起始资金 100万
     min_position_capital: float = 50_000  # 单只最低仓位 5万
-    s1_filter: str = "none"            # none / bullish / bullish_neutral
+    s1_filter: str = "none"  # none / bullish / bullish_neutral
 
 
 @dataclass
 class BacktestResult:
     """回测结果."""
+
     label: str
     n_days: int
     n_trades: int
@@ -131,10 +138,10 @@ class BacktestResult:
     win_rate: float
     monthly_win_rate: float
     avg_holdings: float
-    avg_position_used: float       # 实际仓位 (扣除未买到的)
-    avg_daily_ret: float           # 组合日收益 (相对总资金)
-    avg_stock_ret: float           # 单只涨停股平均次日收益 (参与率加权)
-    buy_failure_rate: float        # 买入失败率 (Q5中买不到比例)
+    avg_position_used: float  # 实际仓位 (扣除未买到的)
+    avg_daily_ret: float  # 组合日收益 (相对总资金)
+    avg_stock_ret: float  # 单只涨停股平均次日收益 (参与率加权)
+    buy_failure_rate: float  # 买入失败率 (Q5中买不到比例)
     final_capital: float
     config: dict = field(default_factory=dict)
 
@@ -160,7 +167,9 @@ def run_backtest(
     # 过滤异常收益 ([-21%, 21%] 区间, 涨停限制 10%/20%)
     merged = merged[merged["ret_open_sell"].between(-0.21, 0.21)]
     merged = merged[merged["gap_open_pct"].between(-0.21, 0.21)]
-    merged = merged.sort_values(["d", "sq"], ascending=[True, False]).reset_index(drop=True)
+    merged = merged.sort_values(["d", "sq"], ascending=[True, False]).reset_index(
+        drop=True
+    )
 
     # S1 择时过滤
     if cfg.s1_filter != "none" and s1_signal is not None:
@@ -173,8 +182,8 @@ def run_backtest(
         merged = merged[merged["d"].isin(valid_dates)]
 
     # 单边成本
-    buy_cost = cfg.slippage_buy + cfg.commission       # 买入成本
-    sell_cost = cfg.commission + cfg.stamp             # 卖出成本
+    buy_cost = cfg.slippage_buy + cfg.commission  # 买入成本
+    sell_cost = cfg.commission + cfg.stamp  # 卖出成本
 
     capital = cfg.initial_capital
     daily_rets = []  # 每日组合收益 (相对总资金)
@@ -183,7 +192,7 @@ def run_backtest(
     daily_position_used = []
     daily_stock_rets = []  # 单只涨停股次日净收益 (参与率加权后)
 
-    for d, grp in merged.groupby("d"):
+    for _d, grp in merged.groupby("d"):
         n_total = len(grp)
         if n_total < 10:
             continue
@@ -218,7 +227,9 @@ def run_backtest(
             continue
 
         # 单只目标仓位
-        per_stock_target = capital * cfg.invest_ratio * top["participation"] / total_part
+        per_stock_target = (
+            capital * cfg.invest_ratio * top["participation"] / total_part
+        )
         # 资金体量限制: 单只最低 min_position_capital
         eligible = per_stock_target >= cfg.min_position_capital
         if not eligible.any():
@@ -232,7 +243,9 @@ def run_backtest(
         top = top[eligible].copy()
         # 重新分配
         total_part = top["participation"].sum()
-        per_stock_capital = capital * cfg.invest_ratio * top["participation"] / total_part
+        per_stock_capital = (
+            capital * cfg.invest_ratio * top["participation"] / total_part
+        )
 
         # 实际总仓位占比 (考虑参与率)
         actual_position = (per_stock_capital.sum()) / capital
@@ -242,9 +255,11 @@ def run_backtest(
         per_stock_ret = top["ret_open_sell"].values - (buy_cost + sell_cost)
 
         # 组合日收益 (相对总资金) = sum( per_stock_capital/capital * per_stock_ret )
-        portfolio_ret = float((per_stock_capital.values / capital * per_stock_ret).sum())
+        portfolio_ret = float(
+            (per_stock_capital.values / capital * per_stock_ret).sum()
+        )
 
-        capital *= (1.0 + portfolio_ret)
+        capital *= 1.0 + portfolio_ret
         daily_rets.append(portfolio_ret)
         daily_holdings.append(len(top))
         # 买入失败率 = (n_total//quantile - len(top)) / (n_total//quantile)
@@ -318,6 +333,7 @@ def run_backtest(
 
 # ── S1 溢价率择时信号 ───────────────────────────────────────────────────────
 
+
 def compute_s1_signal(lup: pd.DataFrame) -> pd.Series:
     """S1 溢价率: T+1日开盘相对T日涨停的平均溢价率 (市场级).
 
@@ -342,6 +358,7 @@ def compute_s1_signal(lup: pd.DataFrame) -> pd.Series:
 
 # ── 主程序 ──────────────────────────────────────────────────────────────────
 
+
 def main() -> None:
     t0 = time.time()
     log.warning("加载数据...")
@@ -352,16 +369,21 @@ def main() -> None:
 
     # S1信号
     s1 = compute_s1_signal(lup)
-    log.warning(f"S1信号: bullish={int((s1=='bullish').sum())}天, "
-                f"neutral={int((s1=='neutral').sum())}天, bearish={int((s1=='bearish').sum())}天")
+    log.warning(
+        f"S1信号: bullish={int((s1 == 'bullish').sum())}天, "
+        f"neutral={int((s1 == 'neutral').sum())}天, bearish={int((s1 == 'bearish').sum())}天"
+    )
 
     # ── 参数扫描 ──
     base_cfg = BacktestConfig()
     results: list[BacktestResult] = []
 
     # 基线: 无S1, 无可买度约束 (与之前回测接近)
-    cfg = BacktestConfig(buy_threshold=1.0, participation_decay=0.0,  # 1.0 = 不限制
-                          min_position_capital=0)
+    cfg = BacktestConfig(
+        buy_threshold=1.0,
+        participation_decay=0.0,  # 1.0 = 不限制
+        min_position_capital=0,
+    )
     r = run_backtest(lup, daily, s1, cfg, "Ə基线: 无可买度约束 无资金限制")
     if r:
         results.append(r)
@@ -396,18 +418,22 @@ def main() -> None:
     print("=" * 110)
     print(f"  Top 20 by Sharpe (共 {len(results)} 个配置)")
     print("=" * 110)
-    print(f"  {'Label':<32} {'年化%':>8} {'Sharpe':>7} {'MDD%':>6} {'Win%':>5} {'日均仓':>7} {'日均只':>6} {'买入失败率':>9}")
+    print(
+        f"  {'Label':<32} {'年化%':>8} {'Sharpe':>7} {'MDD%':>6} {'Win%':>5} {'日均仓':>7} {'日均只':>6} {'买入失败率':>9}"
+    )
     print("  " + "-" * 100)
     for r in results[:20]:
-        print(f"  {r.label:<32} {r.annual_return*100:>7.1f}% {r.sharpe:>7.2f} "
-              f"{r.max_drawdown*100:>5.1f}% {r.win_rate*100:>4.0f}% "
-              f"{r.avg_position_used*100:>6.1f}% {r.avg_holdings:>5.1f} "
-              f"{r.buy_failure_rate*100:>7.1f}%")
+        print(
+            f"  {r.label:<32} {r.annual_return * 100:>7.1f}% {r.sharpe:>7.2f} "
+            f"{r.max_drawdown * 100:>5.1f}% {r.win_rate * 100:>4.0f}% "
+            f"{r.avg_position_used * 100:>6.1f}% {r.avg_holdings:>5.1f} "
+            f"{r.buy_failure_rate * 100:>7.1f}%"
+        )
     print()
 
     # 保存结果
     ts = time.strftime("%Y%m%d_%H%M%S")
-    short_id = f"{int(time.time())%1000000:06x}"[-6:]
+    short_id = f"{int(time.time()) % 1000000:06x}"[-6:]
     out_dir = PROJ / "data_cache/temp/research" / f"s2_s1_backtest_v2_{ts}_{short_id}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -455,9 +481,9 @@ def main() -> None:
         "- 总往返成本: 0.26%",
         "",
         "## S1 择时信号 (按日平均封板质量三分位)",
-        f"- bullish: {int((s1=='bullish').sum())}天",
-        f"- neutral: {int((s1=='neutral').sum())}天",
-        f"- bearish: {int((s1=='bearish').sum())}天",
+        f"- bullish: {int((s1 == 'bullish').sum())}天",
+        f"- neutral: {int((s1 == 'neutral').sum())}天",
+        f"- bearish: {int((s1 == 'bearish').sum())}天",
         "",
         "## Top 20 配置 (按 Sharpe 排序)",
         "",
@@ -466,21 +492,23 @@ def main() -> None:
     ]
     for i, r in enumerate(results[:20], 1):
         report.append(
-            f"| {i} | {r.label} | {r.annual_return*100:.1f}% | "
-            f"{r.sharpe:.2f} | {r.max_drawdown*100:.1f}% | "
-            f"{r.win_rate*100:.0f}% | {r.avg_position_used*100:.1f}% | "
-            f"{r.avg_holdings:.1f} | {r.buy_failure_rate*100:.1f}% |"
+            f"| {i} | {r.label} | {r.annual_return * 100:.1f}% | "
+            f"{r.sharpe:.2f} | {r.max_drawdown * 100:.1f}% | "
+            f"{r.win_rate * 100:.0f}% | {r.avg_position_used * 100:.1f}% | "
+            f"{r.avg_holdings:.1f} | {r.buy_failure_rate * 100:.1f}% |"
         )
-    report.extend([
-        "",
-        "## 关键观察",
-        "",
-        "1. **可买度约束是核心**: 没有约束时 Sharpe 看似高, 但 buy_failure_rate=0 是不真实的",
-        "2. **资金体量**: 100万起始, 单只5万最低, 限制了能同时持有的涨停股数",
-        "3. **S1择时**: 看是否还能在可买度约束下提升表现",
-        "",
-        f"共扫描 {len(results)} 个配置, 耗时 {time.time()-t0:.1f}s",
-    ])
+    report.extend(
+        [
+            "",
+            "## 关键观察",
+            "",
+            "1. **可买度约束是核心**: 没有约束时 Sharpe 看似高, 但 buy_failure_rate=0 是不真实的",
+            "2. **资金体量**: 100万起始, 单只5万最低, 限制了能同时持有的涨停股数",
+            "3. **S1择时**: 看是否还能在可买度约束下提升表现",
+            "",
+            f"共扫描 {len(results)} 个配置, 耗时 {time.time() - t0:.1f}s",
+        ]
+    )
     (out_dir / "report.md").write_text("\n".join(report))
 
     # manifest.json

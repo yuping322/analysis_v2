@@ -169,12 +169,14 @@ class TestCalculateICSeries:
         rows = []
         for d in dates:
             for s in symbols:
-                rows.append({
-                    "date": d,
-                    "stock_id": s,
-                    "oof_prediction": np.random.randn(),
-                    "pchg": np.random.randn() * 0.02,
-                })
+                rows.append(
+                    {
+                        "date": d,
+                        "stock_id": s,
+                        "oof_prediction": np.random.randn(),
+                        "pchg": np.random.randn() * 0.02,
+                    }
+                )
         df = pd.DataFrame(rows)
         result = calculate_ic_series(df)
         assert isinstance(result, pd.Series)
@@ -189,12 +191,14 @@ class TestCalculatePortfolioMetrics:
         rows = []
         for d in dates:
             for s in symbols:
-                rows.append({
-                    "date": d,
-                    "stock_id": s,
-                    "oof_prediction": np.random.randn(),
-                    "pchg": np.random.randn() * 0.02,
-                })
+                rows.append(
+                    {
+                        "date": d,
+                        "stock_id": s,
+                        "oof_prediction": np.random.randn(),
+                        "pchg": np.random.randn() * 0.02,
+                    }
+                )
         df = pd.DataFrame(rows)
         result = calculate_portfolio_metrics(df)
         assert isinstance(result, dict)

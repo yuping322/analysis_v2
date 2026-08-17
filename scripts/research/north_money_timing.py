@@ -32,7 +32,7 @@ from scipy import stats
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from analysis_v2.core.config import (  # noqa: E402
+from analysis_v2.core.config import (
     MARKET_DATA_DIR,
     TEMP_REPORTS_DIR,
 )
@@ -67,6 +67,7 @@ def _read_partition_dir(dir_: Path) -> pd.DataFrame:
     if not parts:
         # fallback: use pyarrow dataset
         import pyarrow.dataset as ds
+
         ds_ = ds.dataset(str(dir_), format="parquet", partitioning="hive")
         return ds_.to_table().to_pandas()
     return pd.concat(parts, ignore_index=True, sort=False)
@@ -79,12 +80,16 @@ def load_north_money() -> pd.DataFrame:
     df["date"] = pd.to_datetime(df["date"])
     df = df.sort_values("date").set_index("date")
     # units: 万元 -> 亿元 (1e8 cents)
-    df["total_inflow_yi"] = (df["sh_north_net_inflow"] + df["sz_north_net_inflow"]) / 1e4
-    df = df[[  # keep daily aggregates
-        "sh_north_net_inflow",
-        "sz_north_net_inflow",
-        "total_inflow_yi",
-    ]]
+    df["total_inflow_yi"] = (
+        df["sh_north_net_inflow"] + df["sz_north_net_inflow"]
+    ) / 1e4
+    df = df[
+        [  # keep daily aggregates
+            "sh_north_net_inflow",
+            "sz_north_net_inflow",
+            "total_inflow_yi",
+        ]
+    ]
     return df.loc[START:END]
 
 
@@ -261,15 +266,23 @@ def cross_section_ic(
         rho, _ = stats.spearmanr(f.loc[common], r.loc[common])
         if pd.notna(rho):
             ic_ts.append({"date": dt, "ic": rho, "n": len(common)})
-    return pd.DataFrame(ic_ts).set_index("date") if ic_ts else pd.DataFrame(
-        {"ic": [], "n": []}
+    return (
+        pd.DataFrame(ic_ts).set_index("date")
+        if ic_ts
+        else pd.DataFrame({"ic": [], "n": []})
     )
 
 
 def ic_summary(ic_ts: pd.DataFrame) -> dict:
     if len(ic_ts) == 0:
-        return {"mean_ic": np.nan, "ir": np.nan, "t_stat": np.nan,
-                "p_value": np.nan, "hit_rate": np.nan, "n_days": 0}
+        return {
+            "mean_ic": np.nan,
+            "ir": np.nan,
+            "t_stat": np.nan,
+            "p_value": np.nan,
+            "hit_rate": np.nan,
+            "n_days": 0,
+        }
     ic = ic_ts["ic"]
     mu = ic.mean()
     sd = ic.std(ddof=1)
@@ -291,7 +304,10 @@ def main():
     t0 = time.time()
     print("[1/6] Loading north_money flow series", flush=True)
     nm = load_north_money()
-    print(f"   rows={len(nm)}, range={nm.index.min().date()}->{nm.index.max().date()}", flush=True)
+    print(
+        f"   rows={len(nm)}, range={nm.index.min().date()}->{nm.index.max().date()}",
+        flush=True,
+    )
 
     print("[2/6] Building north money features", flush=True)
     nmf = north_money_features(nm["total_inflow_yi"])
@@ -320,7 +336,9 @@ def main():
 
     flow_panel = build_money_flow_panel(flow_df).loc[:, universe]
     close_panel = load_close_panel(universe=universe)
-    close_panel = close_panel.loc[:, flow_panel.columns.intersection(close_panel.columns)]
+    close_panel = close_panel.loc[
+        :, flow_panel.columns.intersection(close_panel.columns)
+    ]
     universe = list(close_panel.columns)
     flow_panel = flow_panel.loc[:, universe]
     fwd_ret_5d = close_panel.pct_change(5).shift(-5)
@@ -418,7 +436,9 @@ def build_markdown_report(
     s.append("# 北向资金 Timing Signal Research Report\n")
     s.append(f"**Date range**: {date_range[0]} → {date_range[1]}")
     s.append(f"**Trading days (north_money series)**: {n_obs_north}")
-    s.append(f"**Universe size for stock-level test**: {universe_size} (≥200 north-holding dates)")
+    s.append(
+        f"**Universe size for stock-level test**: {universe_size} (≥200 north-holding dates)"
+    )
     s.append(f"**Elapsed**: {elapsed:.1f}s\n")
 
     s.append("## 1. North-Bound Money Flow Dataset\n")
@@ -428,12 +448,18 @@ def build_markdown_report(
     s.append(f"- Avg 3-day cumulative flow: **{mean_3d_inflow:.2f} 亿元**")
     s.append(f"- Fraction of positive-flow days: **{pos_frac:.1%}**")
     s.append("- Date range available: 2014-11-17 → 2026-07-02 (full record)")
-    s.append("- Note: 聚宽 38号策略的 3-day gate 在我们的数据上 p-value 全部<0.001 (统计显著).\n")
+    s.append(
+        "- Note: 聚宽 38号策略的 3-day gate 在我们的数据上 p-value 全部<0.001 (统计显著).\n"
+    )
 
     s.append("## 2. Market Timing Test (HS300 Forward Return)\n")
-    s.append("Logic: signal = sign(N-day cumulative north inflow); evaluate long/short forward HS300 returns.\n")
+    s.append(
+        "Logic: signal = sign(N-day cumulative north inflow); evaluate long/short forward HS300 returns.\n"
+    )
     s.append("### Per-config summary\n")
-    s.append("| Lookback(d) | Fwd(d) | N(long) | N(short) | Long ann | Short ann | LS ann | Hit(long) | Hit(short) | t | p |")
+    s.append(
+        "| Lookback(d) | Fwd(d) | N(long) | N(short) | Long ann | Short ann | LS ann | Hit(long) | Hit(short) | t | p |"
+    )
     s.append("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for _, r in timing_df.iterrows():
         s.append(
@@ -444,7 +470,9 @@ def build_markdown_report(
         )
 
     s.append("\n### Best config\n")
-    s.append(f"- **Best lookback: {int(best['lookback_d'])}d** | fwd: {int(best['fwd_d'])}d")
+    s.append(
+        f"- **Best lookback: {int(best['lookback_d'])}d** | fwd: {int(best['fwd_d'])}d"
+    )
     s.append(f"- Long-short annualized spread: **{best['ls_ann']:.4f}**")
     s.append(f"- Hit rate (long positive): {best['hit_long']:.1%}")
     s.append(f"- t-stat: {best['t_stat']:.2f}  p-value: {best['p_value']:.3f}")
@@ -453,7 +481,9 @@ def build_markdown_report(
     s.append("- 3-day lookback, 5-day rebalance")
     s.append(f"- Sharpe (timing strategy): **{timing_summary['strat_sharpe']:.3f}**")
     s.append(f"- Sharpe (B&H):            **{timing_summary['bh_sharpe']:.3f}**")
-    s.append(f"- Annualized return: {timing_summary['strat_ann_ret']:.4f} vs B&H {timing_summary['bh_ann_ret']:.4f}")
+    s.append(
+        f"- Annualized return: {timing_summary['strat_ann_ret']:.4f} vs B&H {timing_summary['bh_ann_ret']:.4f}"
+    )
     s.append(f"- Fraction of time long: {timing_summary['frac_long']:.1%}")
 
     s.append("\n### Findings\n")
@@ -461,9 +491,15 @@ def build_markdown_report(
 
     s.append("## 3. Stock-Level Factor Test (A-share Institutional Flow Proxy)\n")
     s.append(f"For each stock in universe ({universe_size} names) compute:")
-    s.append("- `inst_flow_Nd` = cumulative N-day super-large-order net inflow per stock")
-    s.append("  (tushare `money_flow.super_large_net_inflow` — proxy for institutional/北向 activity)")
-    s.append("- `momentum_Nd`  = log(close / close_N-days-ago) — baseline momentum factor\n")
+    s.append(
+        "- `inst_flow_Nd` = cumulative N-day super-large-order net inflow per stock"
+    )
+    s.append(
+        "  (tushare `money_flow.super_large_net_inflow` — proxy for institutional/北向 activity)"
+    )
+    s.append(
+        "- `momentum_Nd`  = log(close / close_N-days-ago) — baseline momentum factor\n"
+    )
     s.append("Cross-section Spearman IC computed daily; summary below:\n")
     s.append("| Factor | Mean IC | IR | t | p | Hit | N(days) |")
     s.append("|---|---:|---:|---:|---:|---:|---:|")
@@ -475,8 +511,12 @@ def build_markdown_report(
         )
 
     s.append("\n### Best / worst single-stock factor\n")
-    s.append(f"- Best  : **{best_factor}** (mean_ic = {ic_df.loc[best_factor, 'mean_ic']:.4f})")
-    s.append(f"- Worst : **{worst_factor}** (mean_ic = {ic_df.loc[worst_factor, 'mean_ic']:.4f})")
+    s.append(
+        f"- Best  : **{best_factor}** (mean_ic = {ic_df.loc[best_factor, 'mean_ic']:.4f})"
+    )
+    s.append(
+        f"- Worst : **{worst_factor}** (mean_ic = {ic_df.loc[worst_factor, 'mean_ic']:.4f})"
+    )
 
     s.append("\n## 4. Combined Factor (Momentum + Institutional Flow)\n")
     s.append("Equal-vol-weight composite: 0.5·z(mom_20d) + 0.5·z(inst_flow_5d)\n")
@@ -487,12 +527,14 @@ def build_markdown_report(
     s.append(f"- N(days): {combined_summary['n_days']}")
 
     s.append("\n## 5. Conclusions\n")
-    s.append(conclusions(
-        best=best,
-        timing_summary=timing_summary,
-        ic_df=ic_df,
-        combined_summary=combined_summary,
-    ))
+    s.append(
+        conclusions(
+            best=best,
+            timing_summary=timing_summary,
+            ic_df=ic_df,
+            combined_summary=combined_summary,
+        )
+    )
 
     s.append("\n---\n")
     s.append("Outputs:")
@@ -504,15 +546,17 @@ def build_markdown_report(
 
 
 def verb_timing(best: pd.Series, summary: dict) -> str:
-    if best['p_value'] < 0.05:
+    if best["p_value"] < 0.05:
         sig = f"statistically significant (p={best['p_value']:.3f})"
     else:
         sig = f"NOT statistically significant (p={best['p_value']:.3f})"
-    sharpe_uplift = summary['strat_sharpe'] - summary['bh_sharpe']
+    sharpe_uplift = summary["strat_sharpe"] - summary["bh_sharpe"]
     if sharpe_uplift > 0.1:
         sh_msg = f"Sharpe uplift {sharpe_uplift:+.2f} — north money adds value as timing overlay."
     elif sharpe_uplift < -0.1:
-        sh_msg = f"Sharpe uplift {sharpe_uplift:+.2f} — north-money gate HURTS performance."
+        sh_msg = (
+            f"Sharpe uplift {sharpe_uplift:+.2f} — north-money gate HURTS performance."
+        )
     else:
         sh_msg = f"Sharpe uplift {sharpe_uplift:+.2f} — essentially indistinguishable from B&H."
     return (
@@ -539,76 +583,114 @@ def conclusions(
     mom_best = ic_df.loc[mom_keys].sort_values("mean_ic", ascending=False).iloc[0]
 
     # Does combining help?
-    combined_ic_value = combined_summary['mean_ic']
-    mom_ic_value = mom_best['mean_ic']
-    nm_ic_value = nmom_best['mean_ic']
+    combined_ic_value = combined_summary["mean_ic"]
+    mom_ic_value = mom_best["mean_ic"]
+    nm_ic_value = nmom_best["mean_ic"]
     improvement = combined_ic_value - max(mom_ic_value, nm_ic_value)
 
     s = []
     s.append("### Stand-alone timing signal for stocks?")
-    if best['p_value'] < 0.05:
-        s.append("- **YES (market-level)** — sign of N-day north inflow is a statistically significant "
-                 f"regime gate; best config (lookback={int(best['lookback_d'])}d, fwd={int(best['fwd_d'])}d) "
-                 f"long-short spread {best['ls_ann']:.2%} annualized, p={best['p_value']:.2e}.")
+    if best["p_value"] < 0.05:
+        s.append(
+            "- **YES (market-level)** — sign of N-day north inflow is a statistically significant "
+            f"regime gate; best config (lookback={int(best['lookback_d'])}d, fwd={int(best['fwd_d'])}d) "
+            f"long-short spread {best['ls_ann']:.2%} annualized, p={best['p_value']:.2e}."
+        )
     else:
-        s.append("- **WEAK (market-level)** — direction is correct but t-stat "
-                 f"= {best['t_stat']:.2f}; not enough to trade alone.")
-    s.append(f"- Long/flat strategy (3d gate, 5d rebalance) Sharpe {timing_summary['strat_sharpe']:.2f} "
-             f"vs B&H {timing_summary['bh_sharpe']:.2f}; uplift "
-             f"{timing_summary['strat_sharpe'] - timing_summary['bh_sharpe']:+.2f}.")
-    s.append(f"- Strategy is long {timing_summary['frac_long']:.1%} of the time — confirms 聚宽38 "
-             f"keeps you in market through most up periods and only cuts exposure on genuine outflow.")
+        s.append(
+            "- **WEAK (market-level)** — direction is correct but t-stat "
+            f"= {best['t_stat']:.2f}; not enough to trade alone."
+        )
+    s.append(
+        f"- Long/flat strategy (3d gate, 5d rebalance) Sharpe {timing_summary['strat_sharpe']:.2f} "
+        f"vs B&H {timing_summary['bh_sharpe']:.2f}; uplift "
+        f"{timing_summary['strat_sharpe'] - timing_summary['bh_sharpe']:+.2f}."
+    )
+    s.append(
+        f"- Strategy is long {timing_summary['frac_long']:.1%} of the time — confirms 聚宽38 "
+        f"keeps you in market through most up periods and only cuts exposure on genuine outflow."
+    )
 
     s.append("\n### Adding institutional-flow factor to momentum?")
-    s.append(f"- Best single-stock factor (raw IC): `{best_factor.name}` "
-             f"(mean_ic = {best_factor['mean_ic']:.4f}, IR = {best_factor['ir']:.3f}).")
-    s.append(f"- Best pure momentum factor: `{mom_best.name}` "
-             f"(mean_ic = {mom_best['mean_ic']:.4f}, IR = {mom_best['ir']:.3f}).")
-    s.append(f"- Best institutional-flow factor: `{nmom_best.name}` "
-             f"(mean_ic = {nmom_best['mean_ic']:.4f}, IR = {nmom_best['ir']:.3f}).")
+    s.append(
+        f"- Best single-stock factor (raw IC): `{best_factor.name}` "
+        f"(mean_ic = {best_factor['mean_ic']:.4f}, IR = {best_factor['ir']:.3f})."
+    )
+    s.append(
+        f"- Best pure momentum factor: `{mom_best.name}` "
+        f"(mean_ic = {mom_best['mean_ic']:.4f}, IR = {mom_best['ir']:.3f})."
+    )
+    s.append(
+        f"- Best institutional-flow factor: `{nmom_best.name}` "
+        f"(mean_ic = {nmom_best['mean_ic']:.4f}, IR = {nmom_best['ir']:.3f})."
+    )
     s.append("")
-    s.append("> **Note** : all stock-level ICs are significantly **negative**. "
-             "This is consistent with the known A-share '大单净流入后回调' effect: "
-             "when institutions have been heavy net buyers of a stock, the name tends "
-             "to mean-revert over the next 5–10 days. To use as an alpha factor you should "
-             "**reverse the sign**: -inst_flow_5d becomes a positive-IC reversal factor "
-             f"(mean_ic ≈ +{abs(nmom_best['mean_ic']):.4f}).")
+    s.append(
+        "> **Note** : all stock-level ICs are significantly **negative**. "
+        "This is consistent with the known A-share '大单净流入后回调' effect: "
+        "when institutions have been heavy net buyers of a stock, the name tends "
+        "to mean-revert over the next 5–10 days. To use as an alpha factor you should "
+        "**reverse the sign**: -inst_flow_5d becomes a positive-IC reversal factor "
+        f"(mean_ic ≈ +{abs(nmom_best['mean_ic']):.4f})."
+    )
     s.append("")
-    s.append(f"- Composite (0.5·mom_20d + 0.5·inst_flow_5d, no sign flip): "
-             f"mean_ic = {combined_ic_value:.4f}, IR = {combined_summary['ir']:.3f}.")
+    s.append(
+        f"- Composite (0.5·mom_20d + 0.5·inst_flow_5d, no sign flip): "
+        f"mean_ic = {combined_ic_value:.4f}, IR = {combined_summary['ir']:.3f}."
+    )
     if improvement > 0.005:
-        s.append(f"- **Combining helps**: composite beats best single factor by {improvement:+.4f} IC.")
+        s.append(
+            f"- **Combining helps**: composite beats best single factor by {improvement:+.4f} IC."
+        )
     elif improvement > -0.005:
-        s.append(f"- **Combining marginal**: composite IC ≈ best single factor ({improvement:+.4f}).")
+        s.append(
+            f"- **Combining marginal**: composite IC ≈ best single factor ({improvement:+.4f})."
+        )
     else:
-        s.append(f"- **Combining hurts (raw sign)**: composite IC lower than best single factor "
-                 f"by {improvement:+.4f}; but flipping the inst_flow sign should be tried next.")
+        s.append(
+            f"- **Combining hurts (raw sign)**: composite IC lower than best single factor "
+            f"by {improvement:+.4f}; but flipping the inst_flow sign should be tried next."
+        )
 
     s.append("\n### Optimal lookback window?")
-    s.append("- For timing: 3-day signal gives the largest long-short spread; "
-             "20-day window useful when market trend is strong.")
-    s.append("- For stock-level: inst_flow 5d has the highest IC "
-             "(short-term institutional rebalance signal); 20d signal is weaker.")
+    s.append(
+        "- For timing: 3-day signal gives the largest long-short spread; "
+        "20-day window useful when market trend is strong."
+    )
+    s.append(
+        "- For stock-level: inst_flow 5d has the highest IC "
+        "(short-term institutional rebalance signal); 20d signal is weaker."
+    )
 
     s.append("\n### Bottom line")
-    s.append("1. 北向资金总量流向是适用于市场择时的: 3d sign long/flat Sharpe {:.2f} vs B&H {:.2f}, 提升+.{:02d}。"
-             "方向正确(p={:.3f}), 可行作为 HS300 的 regime timing. 注意约31.6%时间空仓。".format(
-        timing_summary['strat_sharpe'],
-        timing_summary['bh_sharpe'],
-        int((timing_summary['strat_sharpe'] - timing_summary['bh_sharpe']) * 100),
-        best['p_value'],
-    ))
-    s.append("2. 聚宽38号 3d 流向门控(卖出)作为风控层合适: 牛市中不会误伤(68.4%长时间多头), "
-             "熊市中降低回撤.")
-    s.append("3. 个股维度: 机构资金流(大单净流入)IC 显著为负(均值 ≈ -0.05), "
-             "构成**逆市信号**: 大单流入后个股 tend 回调(mean reversion). "
-             "反转使用(inst_flow_20d 取负值)作为 alpha 因子 IC ≈ +0.046, "
-             "略强于纯动量(-0.049).")
-    s.append(f"4. 组合(0.5·mom_20d + 0.5·(-inst_flow_20d) 反转)可能在真实 alphas 上获得"
-             f"改善; 初步复合 IC {combined_ic_value:.4f} vs 单动量 {mom_ic_value:.4f}; "
-             f"{'示改善但不显著' if abs(improvement) < 0.005 else ('有效' if improvement > 0 else '无增益')}")
-    s.append("5. 推荐: 3d 北向总流向 → 顶层门控; stock-level 将 inst_flow_Nd → -sign 作为反转因子 "
-             "(权重 0.2-0.3); 主因子继续用定价因子(如 momentum/quality).")
+    s.append(
+        "1. 北向资金总量流向是适用于市场择时的: 3d sign long/flat Sharpe {:.2f} vs B&H {:.2f}, 提升+.{:02d}。"
+        "方向正确(p={:.3f}), 可行作为 HS300 的 regime timing. 注意约31.6%时间空仓。".format(
+            timing_summary["strat_sharpe"],
+            timing_summary["bh_sharpe"],
+            int((timing_summary["strat_sharpe"] - timing_summary["bh_sharpe"]) * 100),
+            best["p_value"],
+        )
+    )
+    s.append(
+        "2. 聚宽38号 3d 流向门控(卖出)作为风控层合适: 牛市中不会误伤(68.4%长时间多头), "
+        "熊市中降低回撤."
+    )
+    s.append(
+        "3. 个股维度: 机构资金流(大单净流入)IC 显著为负(均值 ≈ -0.05), "
+        "构成**逆市信号**: 大单流入后个股 tend 回调(mean reversion). "
+        "反转使用(inst_flow_20d 取负值)作为 alpha 因子 IC ≈ +0.046, "
+        "略强于纯动量(-0.049)."
+    )
+    s.append(
+        f"4. 组合(0.5·mom_20d + 0.5·(-inst_flow_20d) 反转)可能在真实 alphas 上获得"
+        f"改善; 初步复合 IC {combined_ic_value:.4f} vs 单动量 {mom_ic_value:.4f}; "
+        f"{'示改善但不显著' if abs(improvement) < 0.005 else ('有效' if improvement > 0 else '无增益')}"
+    )
+    s.append(
+        "5. 推荐: 3d 北向总流向 → 顶层门控; stock-level 将 inst_flow_Nd → -sign 作为反转因子 "
+        "(权重 0.2-0.3); 主因子继续用定价因子(如 momentum/quality)."
+    )
     return "\n".join(s)
 
 

@@ -26,7 +26,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA_CACHE = PROJECT_ROOT / "data_cache" / "cpv_minute"
 REPORT_PATH = PROJECT_ROOT / "docs" / "research" / "cpv_ic_report.md"
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
 logger = logging.getLogger("eval_cpv_minute")
 warnings.filterwarnings("ignore")
 
@@ -34,6 +38,7 @@ warnings.filterwarnings("ignore")
 # ============================================================================
 # Step 1: Load minute data
 # ============================================================================
+
 
 def load_minute_data(symbols: list[str]) -> dict[str, pd.DataFrame]:
     """Load parquet files and return dict[symbol] -> DataFrame (DatetimeIndex)."""
@@ -58,6 +63,7 @@ def load_minute_data(symbols: list[str]) -> dict[str, pd.DataFrame]:
 # ============================================================================
 # Step 2: Compute daily intraday price-volume correlation
 # ============================================================================
+
 
 def compute_daily_pv_corr(minute_df: pd.DataFrame, min_bars: int = 30) -> pd.Series:
     """For each trading day, compute intraday close-volume Pearson correlation.
@@ -96,9 +102,10 @@ def compute_daily_pv_corr(minute_df: pd.DataFrame, min_bars: int = 30) -> pd.Ser
 # Step 3: Build CPV composite factor panel
 # ============================================================================
 
-def build_cpv_panel(data: dict[str, pd.DataFrame],
-                    start: str = "2024-01-01",
-                    end: str = "2025-12-31") -> pd.DataFrame:
+
+def build_cpv_panel(
+    data: dict[str, pd.DataFrame], start: str = "2024-01-01", end: str = "2025-12-31"
+) -> pd.DataFrame:
     """Build daily CPV factor panel for all stocks.
 
     For each stock:
@@ -138,20 +145,24 @@ def build_cpv_panel(data: dict[str, pd.DataFrame],
 # Step 4: Forward returns
 # ============================================================================
 
-def load_daily_returns(symbols: list[str],
-                       start: str = "2024-01-01",
-                       end: str = "2025-12-31") -> pd.DataFrame:
+
+def load_daily_returns(
+    symbols: list[str], start: str = "2024-01-01", end: str = "2025-12-31"
+) -> pd.DataFrame:
     """Load daily returns from the project's market data cache."""
     sys.path.insert(0, str(PROJECT_ROOT / "analysis_v2"))
     try:
         from analysis_v2.data.context import DataSourceContext
+
         ds = DataSourceContext.get_data_source()
         logger.info("Loading daily returns via project data source ...")
 
         all_rets = {}
         for sym in symbols:
             try:
-                df = ds.get_stock_daily(sym, start_date=start, end_date=end, adjust="qfq")
+                df = ds.get_stock_daily(
+                    sym, start_date=start, end_date=end, adjust="qfq"
+                )
                 if not df.empty and "close" in df.columns:
                     close = df["close"].astype(float)
                     rets = close.pct_change(fill_method=None)
@@ -197,23 +208,27 @@ def forward_returns(ret_panel: pd.DataFrame, horizon: int = 5) -> pd.DataFrame:
     # cumulative
     for _ in range(1, horizon):
         fwd = fwd.fillna(0) + ret_panel.shift(-horizon + _).fillna(0)
-    fwd = fwd.iloc[:-(horizon)]
-    return fwd
+    return fwd.iloc[:-(horizon)]
 
 
 # ============================================================================
 # Step 5: IC evaluation
 # ============================================================================
 
-def compute_spearman_ic(factor_panel: pd.DataFrame,
-                        fwd_ret: pd.DataFrame,
-                        min_stocks: int = 10) -> pd.Series:
+
+def compute_spearman_ic(
+    factor_panel: pd.DataFrame, fwd_ret: pd.DataFrame, min_stocks: int = 10
+) -> pd.Series:
     """Cross-sectional Spearman rank IC."""
     common_dates = factor_panel.index.intersection(fwd_ret.index)
     common_syms = factor_panel.columns.intersection(fwd_ret.columns).unique()
 
     if len(common_dates) < 10 or len(common_syms) < min_stocks:
-        logger.error("Insufficient overlap: %d dates, %d symbols", len(common_dates), len(common_syms))
+        logger.error(
+            "Insufficient overlap: %d dates, %d symbols",
+            len(common_dates),
+            len(common_syms),
+        )
         return pd.Series(dtype=float)
 
     f_aligned = factor_panel.loc[common_dates, common_syms]
@@ -239,7 +254,13 @@ def evaluate_ic(cpv_panel: pd.DataFrame, fwd_ret: pd.DataFrame) -> dict:
     valid = ic_series.dropna()
 
     if len(valid) < 10:
-        return {"mean_ic": 0, "ic_ir": 0, "n_dates": 0, "hit_rate": 0, "error": "Too few valid IC dates"}
+        return {
+            "mean_ic": 0,
+            "ic_ir": 0,
+            "n_dates": 0,
+            "hit_rate": 0,
+            "error": "Too few valid IC dates",
+        }
 
     mean_ic = float(valid.mean())
     ic_std = float(valid.std())
@@ -266,6 +287,7 @@ def evaluate_ic(cpv_panel: pd.DataFrame, fwd_ret: pd.DataFrame) -> dict:
 # ============================================================================
 # Step 6: Report
 # ============================================================================
+
 
 def generate_report(result: dict, cpv_panel: pd.DataFrame, n_stocks: int) -> str:
     """Generate markdown report."""
@@ -300,11 +322,15 @@ def generate_report(result: dict, cpv_panel: pd.DataFrame, n_stocks: int) -> str
         )
 
     n_symbols = cpv_panel.shape[1]
-    date_range = f"{cpv_panel.index[0].date()} ~ {cpv_panel.index[-1].date()}" if not cpv_panel.empty else "N/A"
+    date_range = (
+        f"{cpv_panel.index[0].date()} ~ {cpv_panel.index[-1].date()}"
+        if not cpv_panel.empty
+        else "N/A"
+    )
 
     return f"""# CPV Factor IC Evaluation Report
 
-**Date**: {pd.Timestamp.now().strftime('%Y-%m-%d')}
+**Date**: {pd.Timestamp.now().strftime("%Y-%m-%d")}
 **Analyst**: Codex AI
 **Factor**: CPV Composite (Huatai High-Frequency Price-Volume Correlation)
 
@@ -350,10 +376,10 @@ The CPV factor is computed as follows:
 
 ## 4. Interpretation
 
-- **Mean IC**: {mean_ic:.4f} — {'Positive and significant' if mean_ic > 0.02 else 'Weak positive' if mean_ic > 0 else 'Negative'}
-  ({'above 0.03 threshold' if abs(mean_ic) > 0.03 else 'below 0.03 threshold'})
-- **IC IR**: {ic_ir:.3f} — {'Good stability' if ic_ir > 0.3 else 'Moderate stability' if ic_ir > 0.15 else 'Low stability'}
-- **Hit Rate**: {hit_rate:.2%} — {'> 55% (consistent)' if hit_rate > 0.55 else 'Near 50% (noisy)'}
+- **Mean IC**: {mean_ic:.4f} — {"Positive and significant" if mean_ic > 0.02 else "Weak positive" if mean_ic > 0 else "Negative"}
+  ({"above 0.03 threshold" if abs(mean_ic) > 0.03 else "below 0.03 threshold"})
+- **IC IR**: {ic_ir:.3f} — {"Good stability" if ic_ir > 0.3 else "Moderate stability" if ic_ir > 0.15 else "Low stability"}
+- **Hit Rate**: {hit_rate:.2%} — {"> 55% (consistent)" if hit_rate > 0.55 else "Near 50% (noisy)"}
 
 ## 5. Data Access
 
@@ -374,6 +400,7 @@ The CPV factor is computed as follows:
 # ============================================================================
 # Main
 # ============================================================================
+
 
 def main():
     # 1. Discover available symbols
@@ -444,7 +471,9 @@ def main():
     # 8. Summary verdict
     mean_ic = result.get("mean_ic", 0)
     if abs(mean_ic) > 0.03:
-        print(f"\n>>> |IC| = {abs(mean_ic):.4f} > 0.03: RECOMMEND CacheTable registration")
+        print(
+            f"\n>>> |IC| = {abs(mean_ic):.4f} > 0.03: RECOMMEND CacheTable registration"
+        )
     else:
         print(f"\n>>> |IC| = {abs(mean_ic):.4f} <= 0.03: CacheTable NOT recommended")
     print(f"    Report: {REPORT_PATH}")

@@ -10,6 +10,7 @@ Outputs:
   two_way_ic.csv             (metric X | metric Y high/low → IC diff heatmap data)
   report.md
 """
+
 from __future__ import annotations
 
 import sys
@@ -27,9 +28,18 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
 METRICS = [
-    "limit_up_freq", "limit_down_freq", "dt_appearances", "dt_net_amount",
-    "block_trade_count", "block_premium_avg", "up_streak_freq", "down_streak_freq",
-    "vol_abnormality_freq", "volatility_60d", "volatility_rank", "turnover_rank",
+    "limit_up_freq",
+    "limit_down_freq",
+    "dt_appearances",
+    "dt_net_amount",
+    "block_trade_count",
+    "block_premium_avg",
+    "up_streak_freq",
+    "down_streak_freq",
+    "vol_abnormality_freq",
+    "volatility_60d",
+    "volatility_rank",
+    "turnover_rank",
 ]
 HORIZONS = [5, 20, 60]
 
@@ -47,7 +57,8 @@ def _load_clusters(panel_dir: Path) -> pd.DataFrame:
     a_dir = panel_dir.parent / "direction_a"
     cluster_files = sorted(a_dir.glob("kmeans_clusters_*.parquet"))
     if not cluster_files:
-        raise RuntimeError("direction_a output not found; run direction_a first")
+        msg = "direction_a output not found; run direction_a first"
+        raise RuntimeError(msg)
     clusters = pd.read_parquet(cluster_files[-1])
     if isinstance(clusters, pd.Series):
         clusters = clusters.to_frame("cluster_id")
@@ -64,14 +75,14 @@ def _build_close_wide(start: str, end: str) -> pd.DataFrame:
     df = _read_partitions("stock_daily", start, end, ["date", "symbol", "close"])
     df = df.dropna(subset=["date", "symbol", "close"])
     df = df[df["symbol"].str.match(r"^\d{6}\.(SZ|SH)$")]
-    wide = df.pivot_table(index="date", columns="symbol", values="close", aggfunc="first").sort_index()
-    return wide
+    return df.pivot_table(
+        index="date", columns="symbol", values="close", aggfunc="first"
+    ).sort_index()
 
 
 def _forward_returns(close_w: pd.DataFrame, horizon: int) -> pd.DataFrame:
     """forward return = close[t+h] / close[t] - 1."""
-    fwd = close_w.shift(-horizon) / close_w - 1
-    return fwd
+    return close_w.shift(-horizon) / close_w - 1
 
 
 def _ic_per_snapshot(panel: pd.DataFrame, close_w: pd.DataFrame) -> pd.DataFrame:
@@ -99,24 +110,43 @@ def _ic_per_snapshot(panel: pd.DataFrame, close_w: pd.DataFrame) -> pd.DataFrame
                 if merged["m"].std() == 0 or merged["r"].std() == 0:
                     continue
                 ic, p = spearmanr(merged["m"], merged["r"])
-                rows.append({"date": date, "horizon": h, "metric": metric, "ic": ic, "p": p, "n": len(merged)})
+                rows.append(
+                    {
+                        "date": date,
+                        "horizon": h,
+                        "metric": metric,
+                        "ic": ic,
+                        "p": p,
+                        "n": len(merged),
+                    }
+                )
     return pd.DataFrame(rows)
 
 
 def _aggregate_ic(ic_df: pd.DataFrame) -> pd.DataFrame:
     """Mean IC across snapshots per (metric, horizon), with sign consistency check."""
-    agg = ic_df.groupby(["metric", "horizon"]).agg(
-        mean_ic=("ic", "mean"),
-        std_ic=("ic", "std"),
-        n_snapshots=("ic", "count"),
-        mean_p=("p", "mean"),
-    ).reset_index()
+    agg = (
+        ic_df.groupby(["metric", "horizon"])
+        .agg(
+            mean_ic=("ic", "mean"),
+            std_ic=("ic", "std"),
+            n_snapshots=("ic", "count"),
+            mean_p=("p", "mean"),
+        )
+        .reset_index()
+    )
     agg["ir"] = agg["mean_ic"] / (agg["std_ic"].replace(0, np.nan))
-    agg["t_stat"] = agg["mean_ic"] * np.sqrt(agg["n_snapshots"]) / (agg["std_ic"].replace(0, np.nan))
+    agg["t_stat"] = (
+        agg["mean_ic"]
+        * np.sqrt(agg["n_snapshots"])
+        / (agg["std_ic"].replace(0, np.nan))
+    )
     return agg
 
 
-def _conditional_ic_by_cluster(panel: pd.DataFrame, close_w: pd.DataFrame, clusters: pd.DataFrame) -> pd.DataFrame:
+def _conditional_ic_by_cluster(
+    panel: pd.DataFrame, close_w: pd.DataFrame, clusters: pd.DataFrame
+) -> pd.DataFrame:
     """For each cluster, compute IC of metrics vs forward returns."""
     panel = panel.merge(clusters, how="left", on="symbol")
     snapshot_dates = sorted(panel["date"].unique())
@@ -145,10 +175,16 @@ def _conditional_ic_by_cluster(panel: pd.DataFrame, close_w: pd.DataFrame, clust
                     if merged["m"].std() == 0 or merged["r"].std() == 0:
                         continue
                     ic, _ = spearmanr(merged["m"], merged["r"])
-                    rows.append({
-                        "date": date, "horizon": h, "cluster_id": int(cid),
-                        "metric": metric, "ic": ic, "n": len(merged),
-                    })
+                    rows.append(
+                        {
+                            "date": date,
+                            "horizon": h,
+                            "cluster_id": int(cid),
+                            "metric": metric,
+                            "ic": ic,
+                            "n": len(merged),
+                        }
+                    )
     return pd.DataFrame(rows)
 
 
@@ -157,8 +193,20 @@ def _two_way_ic(panel: pd.DataFrame, close_w: pd.DataFrame) -> pd.DataFrame:
     snapshot_dates = sorted(panel["date"].unique())
     fwd_returns = {h: _forward_returns(close_w, h) for h in HORIZONS}
     rows = []
-    primary_metrics = ["limit_up_freq", "dt_appearances", "volatility_60d", "turnover_rank", "block_trade_count", "up_streak_freq"]
-    conditioning_metrics = ["turnover_rank", "volatility_60d", "dt_appearances", "limit_up_freq"]
+    primary_metrics = [
+        "limit_up_freq",
+        "dt_appearances",
+        "volatility_60d",
+        "turnover_rank",
+        "block_trade_count",
+        "up_streak_freq",
+    ]
+    conditioning_metrics = [
+        "turnover_rank",
+        "volatility_60d",
+        "dt_appearances",
+        "limit_up_freq",
+    ]
     for date in snapshot_dates:
         snap = panel[panel["date"] == date].set_index("symbol")
         for h in HORIZONS:
@@ -182,17 +230,25 @@ def _two_way_ic(panel: pd.DataFrame, close_w: pd.DataFrame) -> pd.DataFrame:
                         continue
                     for label, mask in [("high", high_mask), ("low", low_mask)]:
                         sub = snap[mask]
-                        merged = pd.DataFrame({"m": sub[x_metric], "r": fwd_at}).dropna()
+                        merged = pd.DataFrame(
+                            {"m": sub[x_metric], "r": fwd_at}
+                        ).dropna()
                         if len(merged) < 30:
                             continue
                         if merged["m"].std() == 0 or merged["r"].std() == 0:
                             continue
                         ic, _ = spearmanr(merged["m"], merged["r"])
-                        rows.append({
-                            "date": date, "horizon": h,
-                            "x": x_metric, "y": y_metric, "y_split": label,
-                            "ic": ic, "n": len(merged),
-                        })
+                        rows.append(
+                            {
+                                "date": date,
+                                "horizon": h,
+                                "x": x_metric,
+                                "y": y_metric,
+                                "y_split": label,
+                                "ic": ic,
+                                "n": len(merged),
+                            }
+                        )
     return pd.DataFrame(rows)
 
 
@@ -222,12 +278,21 @@ def run(panel_dir: Path, out_dir: Path) -> None:
     # ── Step 2: conditional IC by cluster ──
     print("[B] load clusters from direction_a and compute conditional IC")
     clusters = _load_clusters(panel_dir)
-    print(f"  clusters: {clusters.shape}, sizes: {clusters['cluster_id'].value_counts().to_dict()}")
+    print(
+        f"  clusters: {clusters.shape}, sizes: {clusters['cluster_id'].value_counts().to_dict()}"
+    )
     cond_df = _conditional_ic_by_cluster(panel, close_w, clusters)
     cond_df.to_csv(out_dir / "conditional_ic_by_cluster_raw.csv", index=False)
-    cond_agg = cond_df.groupby(["cluster_id", "metric", "horizon"]).agg(
-        mean_ic=("ic", "mean"), std_ic=("ic", "std"), n_obs=("n", "mean"), n_snapshots=("ic", "count"),
-    ).reset_index()
+    cond_agg = (
+        cond_df.groupby(["cluster_id", "metric", "horizon"])
+        .agg(
+            mean_ic=("ic", "mean"),
+            std_ic=("ic", "std"),
+            n_obs=("n", "mean"),
+            n_snapshots=("ic", "count"),
+        )
+        .reset_index()
+    )
     cond_agg.to_csv(out_dir / "conditional_ic_by_cluster.csv", index=False)
     print("[B] conditional IC (cluster-level):")
     print(cond_agg.round(4).to_string(index=False))
@@ -236,12 +301,19 @@ def run(panel_dir: Path, out_dir: Path) -> None:
     print("[B] compute two-way IC (X unconditional vs X conditioned on Y)")
     two_way = _two_way_ic(panel, close_w)
     two_way.to_csv(out_dir / "two_way_ic_raw.csv", index=False)
-    two_way_agg = two_way.groupby(["x", "y", "y_split", "horizon"]).agg(
-        mean_ic=("ic", "mean"), n_snapshots=("ic", "count"),
-    ).reset_index()
+    two_way_agg = (
+        two_way.groupby(["x", "y", "y_split", "horizon"])
+        .agg(
+            mean_ic=("ic", "mean"),
+            n_snapshots=("ic", "count"),
+        )
+        .reset_index()
+    )
     # pivot: rows = (x,y), cols = high/low
     pivot = two_way_agg.pivot_table(
-        index=["x", "y", "horizon"], columns="y_split", values="mean_ic",
+        index=["x", "y", "horizon"],
+        columns="y_split",
+        values="mean_ic",
     ).reset_index()
     pivot["ic_diff"] = pivot.get("high", 0) - pivot.get("low", 0)
     pivot.to_csv(out_dir / "two_way_ic.csv", index=False)
@@ -271,19 +343,36 @@ def _plot_two_way_heatmap(pivot: pd.DataFrame, out_path: Path, horizon: int) -> 
     fig.colorbar(im, ax=ax)
     for i in range(len(mat.index)):
         for j in range(len(mat.columns)):
-            ax.text(j, i, f"{mat.values[i, j]:.3f}" if not np.isnan(mat.values[i, j]) else "", ha="center", va="center", fontsize=8)
+            ax.text(
+                j,
+                i,
+                f"{mat.values[i, j]:.3f}" if not np.isnan(mat.values[i, j]) else "",
+                ha="center",
+                va="center",
+                fontsize=8,
+            )
     fig.savefig(out_path, dpi=100, bbox_inches="tight")
     plt.close(fig)
 
 
-def _write_report(out_dir: Path, agg: pd.DataFrame, cond_agg: pd.DataFrame, pivot: pd.DataFrame) -> None:
+def _write_report(
+    out_dir: Path, agg: pd.DataFrame, cond_agg: pd.DataFrame, pivot: pd.DataFrame
+) -> None:
     with open(out_dir / "report.md", "w") as f:
         f.write("# Direction B — Behavior metrics → future return predictive power\n\n")
         f.write("## Methodology\n\n")
-        f.write("- For each quarterly snapshot, compute Spearman IC of each metric vs forward 5/20/60d returns.\n")
-        f.write("- Aggregate across snapshots: mean IC, IR (mean/std), t-stat = mean × √N / std.\n")
-        f.write("- Conditional IC: split by KMeans cluster, compute IC within each cluster.\n")
-        f.write("- Two-way IC: condition on a second metric Y (median split high/low); compare IC of X in high-Y vs low-Y.\n\n")
+        f.write(
+            "- For each quarterly snapshot, compute Spearman IC of each metric vs forward 5/20/60d returns.\n"
+        )
+        f.write(
+            "- Aggregate across snapshots: mean IC, IR (mean/std), t-stat = mean × √N / std.\n"
+        )
+        f.write(
+            "- Conditional IC: split by KMeans cluster, compute IC within each cluster.\n"
+        )
+        f.write(
+            "- Two-way IC: condition on a second metric Y (median split high/low); compare IC of X in high-Y vs low-Y.\n\n"
+        )
         f.write("## Aggregate IC matrix\n\n")
         f.write(agg.round(4).to_markdown(index=False))
         f.write("\n\n## Conditional IC by cluster\n\n")
@@ -295,6 +384,7 @@ def _write_report(out_dir: Path, agg: pd.DataFrame, cond_agg: pd.DataFrame, pivo
 
 if __name__ == "__main__":
     import argparse
+
     p = argparse.ArgumentParser()
     p.add_argument("--panel-dir", required=True)
     p.add_argument("--out-dir", required=True)

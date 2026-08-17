@@ -58,7 +58,8 @@ class TestSynergyFactor:
     def test_resonance_computation(self, monkeypatch):
         """有主题篮子时，共振比例计算正确"""
         from analysis_v2.factors.synergy_factor import (
-            _get_basket, _count_breakouts_in_basket,
+            _get_basket,
+            _count_breakouts_in_basket,
         )
         from analysis_v2.core.theme_config import Theme, ThemeRegistry
 
@@ -88,9 +89,7 @@ class TestSynergyFactor:
         result = factor.compute("A", "2024-01-15")
         assert not result.empty
         # 3 breakouts out of 5 stocks = 0.6
-        assert abs(result.iloc[0] - 0.6) < 1e-10, (
-            f"Expected 0.6, got {result.iloc[0]}"
-        )
+        assert abs(result.iloc[0] - 0.6) < 1e-10, f"Expected 0.6, got {result.iloc[0]}"
 
     def test_coherence(self, monkeypatch):
         """主题篮子内股票收益率相关性计算正确"""
@@ -173,9 +172,11 @@ class TestSynergyFactor:
 
         # Mock ThemeResonanceFactor.compute to return resonance=0.6
         import pandas as pd
+
         class MockFactor:
             def __init__(self, **kwargs):
                 pass
+
             def compute(self, symbol, end_date=None):
                 return pd.Series([0.6], index=[pd.Timestamp(end_date or "2024-01-15")])
 
@@ -193,6 +194,7 @@ class TestSynergyFactor:
         class MockFactorLow:
             def __init__(self, **kwargs):
                 pass
+
             def compute(self, symbol, end_date=None):
                 return pd.Series([0.1], index=[pd.Timestamp(end_date or "2024-01-15")])
 

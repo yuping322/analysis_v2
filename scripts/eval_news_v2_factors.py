@@ -17,37 +17,79 @@ sys.path.insert(0, "/Users/fengzhi/Downloads/git2/analysis_v2")
 import importlib as _il
 
 # Direct import to bypass broken lazy loader (financials module has syntax error)
-_factor_mod = _il.import_module('.news_v2_factors', 'analysis_v2.factors')
+_factor_mod = _il.import_module(".news_v2_factors", "analysis_v2.factors")
 from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.data import get_stock_daily
 from analysis_v2.factors.base import FactorRegistry
 
 FACTOR_NAMES = [
-    "evt_earnings_signal", "evt_restructuring_signal", "evt_dividend_signal",
-    "evt_contract_signal", "evt_rating_signal", "evt_insider_signal",
-    "evt_regulatory_signal", "evt_policy_signal", "evt_capital_raising_signal",
+    "evt_earnings_signal",
+    "evt_restructuring_signal",
+    "evt_dividend_signal",
+    "evt_contract_signal",
+    "evt_rating_signal",
+    "evt_insider_signal",
+    "evt_regulatory_signal",
+    "evt_policy_signal",
+    "evt_capital_raising_signal",
     "evt_negative_composite",
-    "announce_pos_trend", "announce_neg_burst", "announce_good_bad_ratio",
-    "analyst_target_upside", "analyst_target_disp", "analyst_target_rev",
-    "policy_ind_benefit", "policy_ind_momentum", "policy_first_mention",
-    "ind_leading", "ind_heat_rank_change", "ind_concept_cross", "ind_pos_heat",
-    "news_dispersion", "news_consensus", "news_acceleration",
-    "news_reversal_5d", "news_extreme", "news_vol_decay",
-    "news_vol_accel", "news_src_cnt_trend", "news_skew_proxy",
-    "np_sent_divergence", "np_vol_mismatch", "np_heat_mismatch",
-    "np_good_priced", "np_bad_priced",
-    "evt_drift_5d", "evt_drift_20d", "evt_decay",
-    "trail_evt_30d", "trail_evt_60d",
+    "announce_pos_trend",
+    "announce_neg_burst",
+    "announce_good_bad_ratio",
+    "analyst_target_upside",
+    "analyst_target_disp",
+    "analyst_target_rev",
+    "policy_ind_benefit",
+    "policy_ind_momentum",
+    "policy_first_mention",
+    "ind_leading",
+    "ind_heat_rank_change",
+    "ind_concept_cross",
+    "ind_pos_heat",
+    "news_dispersion",
+    "news_consensus",
+    "news_acceleration",
+    "news_reversal_5d",
+    "news_extreme",
+    "news_vol_decay",
+    "news_vol_accel",
+    "news_src_cnt_trend",
+    "news_skew_proxy",
+    "np_sent_divergence",
+    "np_vol_mismatch",
+    "np_heat_mismatch",
+    "np_good_priced",
+    "np_bad_priced",
+    "evt_drift_5d",
+    "evt_drift_20d",
+    "evt_decay",
+    "trail_evt_30d",
+    "trail_evt_60d",
     "mcomposite_score",
 ]
 
 SYMBOLS = [
-    "000001.SZ", "000002.SZ", "000858.SZ", "600519.SH",
-    "601318.SH", "000333.SZ", "002594.SZ", "300750.SZ",
-    "000300.SH", "000905.SH", "600036.SH", "601166.SH",
-    "000725.SZ", "002714.SZ", "300059.SZ", "600900.SH",
-    "600276.SH", "002352.SZ", "000651.SZ", "601012.SH",
+    "000001.SZ",
+    "000002.SZ",
+    "000858.SZ",
+    "600519.SH",
+    "601318.SH",
+    "000333.SZ",
+    "002594.SZ",
+    "300750.SZ",
+    "000300.SH",
+    "000905.SH",
+    "600036.SH",
+    "601166.SH",
+    "000725.SZ",
+    "002714.SZ",
+    "300059.SZ",
+    "600900.SH",
+    "600276.SH",
+    "002352.SZ",
+    "000651.SZ",
+    "601012.SH",
 ]
 
 END = "2026-07-05"
@@ -75,7 +117,9 @@ for fn in FACTOR_NAMES:
 
     print(f"  {fn} ...", end=" ", flush=True)
     try:
-        r = f.compute_batch(SYMBOLS, end_date=END, start_date=START, include_broadcast=True)
+        r = f.compute_batch(
+            SYMBOLS, end_date=END, start_date=START, include_broadcast=True
+        )
     except Exception as e:
         print(f"ERR: {e}")
         continue
@@ -109,15 +153,15 @@ for fn in FACTOR_NAMES:
     else:
         print("<3IC")
 
-print(f"\n{'='*60}")
+print(f"\n{'=' * 60}")
 print("News V2 因子 IC 评估结果")
-print(f"{'='*60}")
+print(f"{'=' * 60}")
 print(f"期: {START} ~ {END}, 股票: {len(SYMBOLS)}")
 print(f"\n{'因子':30s} {'MeanIC':>8s} {'Std':>8s} {'IR':>8s} {'Pos%':>6s} {'N':>4s}")
-print("-"*66)
+print("-" * 66)
 results.sort(key=lambda x: x[1], reverse=True)
 for fn, mic, sic, ir, pp, n in results:
-    print(f"{fn:30s} {mic:>8.4f} {sic:>8.4f} {ir:>8.2f} {pp*100:>5.1f}% {n:>4d}")
+    print(f"{fn:30s} {mic:>8.4f} {sic:>8.4f} {ir:>8.2f} {pp * 100:>5.1f}% {n:>4d}")
 print(f"\n正 IC: {sum(1 for x in results if x[1] > 0)}/{len(results)}")
 if results:
     print(f"Top 5: {', '.join(x[0] for x in results[:5])}")

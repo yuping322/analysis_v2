@@ -5,6 +5,7 @@
 
 本脚本：遍历 cb_basic 所有 1154 券，逐个调用 cb_daily(ts_code=...) 拉全量日线。
 """
+
 from __future__ import annotations
 
 import os
@@ -19,7 +20,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 CB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -77,8 +80,11 @@ def ingest_daily_full(logger) -> dict[str, Any]:
     pro = ts.pro_api(token)
 
     # 读取 universe
-    universe = pd.read_parquet(CB_CACHE_DIR / "convert_bond_universe.parquet") if (
-        CB_CACHE_DIR / "convert_bond_universe.parquet").exists() else None
+    universe = (
+        pd.read_parquet(CB_CACHE_DIR / "convert_bond_universe.parquet")
+        if (CB_CACHE_DIR / "convert_bond_universe.parquet").exists()
+        else None
+    )
     if universe is None or universe.empty:
         return {"n_written": 0, "note": "universe 不可读"}
 
@@ -107,7 +113,9 @@ def ingest_daily_full(logger) -> dict[str, Any]:
 
         # 进度日志
         if (i + 1) % 50 == 0 or (i + 1) == len(all_bonds):
-            logger.info(f"  progress: {i+1}/{len(all_bonds)} bonds ({n_with_data} with data, {n_no_data} no data, {n_errors} errors)")
+            logger.info(
+                f"  progress: {i + 1}/{len(all_bonds)} bonds ({n_with_data} with data, {n_no_data} no data, {n_errors} errors)"
+            )
 
         time.sleep(0.15)  # 避免触发频控
 
@@ -117,10 +125,19 @@ def ingest_daily_full(logger) -> dict[str, Any]:
     daily_df = pd.concat(all_daily_parts, ignore_index=True)
     daily_df["_source"] = "tushare"
     n = _write_parquet("convert_bond_daily", daily_df)
-    logger.info("convert_bond_daily: %d rows, %d bonds with data, %d without, %d errors",
-                n, n_with_data, n_no_data, n_errors)
-    return {"n_written": n, "n_bonds_with_data": n_with_data,
-            "n_bonds_no_data": n_no_data, "n_errors": n_errors}
+    logger.info(
+        "convert_bond_daily: %d rows, %d bonds with data, %d without, %d errors",
+        n,
+        n_with_data,
+        n_no_data,
+        n_errors,
+    )
+    return {
+        "n_written": n,
+        "n_bonds_with_data": n_with_data,
+        "n_bonds_no_data": n_no_data,
+        "n_errors": n_errors,
+    }
 
 
 def ingest_terms(logger) -> dict[str, Any]:
@@ -139,7 +156,9 @@ def ingest_terms(logger) -> dict[str, Any]:
 
     # cb_call
     try:
-        df = pro.cb_call(start_date="20180101", end_date=datetime.now().strftime("%Y%m%d"))
+        df = pro.cb_call(
+            start_date="20180101", end_date=datetime.now().strftime("%Y%m%d")
+        )
         if df is not None and not df.empty:
             df = df.rename(columns={"call_type": "event_type"}, errors="ignore")
             df["_source"] = "tushare_cb_call"
@@ -154,7 +173,9 @@ def ingest_terms(logger) -> dict[str, Any]:
 
     # cb_issue (发行/条款变更)
     try:
-        df = pro.cb_issue(start_date="20180101", end_date=datetime.now().strftime("%Y%m%d"))
+        df = pro.cb_issue(
+            start_date="20180101", end_date=datetime.now().strftime("%Y%m%d")
+        )
         if df is not None and not df.empty:
             n = _write_parquet("convert_bond_issue", df)
             results["issue"] = {"n_written": n, "cols": list(df.columns)}
@@ -182,7 +203,9 @@ def ingest_share(logger) -> dict[str, Any]:
     pro = ts.pro_api(token)
 
     try:
-        df = pro.cb_share(start_date="20180101", end_date=datetime.now().strftime("%Y%m%d"))
+        df = pro.cb_share(
+            start_date="20180101", end_date=datetime.now().strftime("%Y%m%d")
+        )
         if df is not None and not df.empty:
             df["_source"] = "tushare_cb_share"
             n = _write_parquet("convert_bond_share", df)

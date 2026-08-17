@@ -30,20 +30,21 @@ pytestmark = [pytest.mark.slow]
 def _run_cli(*args: str, timeout: int = 120) -> subprocess.CompletedProcess:
     """Run an analysis-v2 CLI command and return the completed process."""
     cmd = CLI + list(args)
-    result = subprocess.run(
+    return subprocess.run(
         cmd,
         capture_output=True,
         text=True,
         timeout=timeout,
         cwd=PROJ,
     )
-    return result
 
 
 def _find_latest_output(pattern: str, max_age_s: float = 120) -> Path | None:
     """Find the most recent output directory matching the glob pattern."""
     for attempt in range(3):
-        candidates = sorted(PROJ.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True)
+        candidates = sorted(
+            PROJ.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True
+        )
         now = time.time()
         for c in candidates:
             if c.is_dir() and (now - c.stat().st_mtime) < max_age_s:
@@ -56,6 +57,7 @@ def _find_latest_output(pattern: str, max_age_s: float = 120) -> Path | None:
 # ═══════════════════════════════════════════════════════════════════
 # 1. CLI Smoke Tests — 每条命令都能正常退出
 # ═══════════════════════════════════════════════════════════════════
+
 
 class TestCLISmoke:
     """验证每条命令的基本可运行性。"""
@@ -70,7 +72,9 @@ class TestCLISmoke:
         r = _run_cli("market", "sentiment", "cross-section", "--synthetic", timeout=180)
         assert r.returncode == 0, f"stderr: {r.stderr[:500]}"
         # Check output was created
-        out_dir = _find_latest_output("data_cache/temp/research/sentiment_cross_sectional_*")
+        out_dir = _find_latest_output(
+            "data_cache/temp/research/sentiment_cross_sectional_*"
+        )
         if out_dir:
             assert (out_dir / "report.md").exists()
             assert (out_dir / "result.json").exists()
@@ -78,7 +82,14 @@ class TestCLISmoke:
 
     def test_sentiment_synthetic_no_event_study(self):
         """sentiment cross-section --synthetic --no-event-study 跳过事件研究."""
-        r = _run_cli("market", "sentiment", "cross-section", "--synthetic", "--no-event-study", timeout=120)
+        r = _run_cli(
+            "market",
+            "sentiment",
+            "cross-section",
+            "--synthetic",
+            "--no-event-study",
+            timeout=120,
+        )
         assert r.returncode == 0, f"stderr: {r.stderr[:300]}"
 
     def test_sentiment_s1_help(self):
@@ -101,7 +112,12 @@ class TestCLISmoke:
         r = _run_cli("market", "sentiment", "verify", "--quick", timeout=180)
         assert r.returncode == 0, f"stderr: {r.stderr[:500]}"
         # Should find S1 transmission chain result
-        assert "S1" in r.stdout or "溢价率" in r.stdout or "相关系数" in r.stdout or "确认" in r.stdout
+        assert (
+            "S1" in r.stdout
+            or "溢价率" in r.stdout
+            or "相关系数" in r.stdout
+            or "确认" in r.stdout
+        )
 
     def test_sentiment_tushare_help(self):
         """sentiment tushare --help 正常显示."""
@@ -123,17 +139,29 @@ class TestCLISmoke:
 # 2. Synthetic Data Validation — 合成数据模式输出检查
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestSyntheticOutput:
     """验证合成数据模式下输出的结构正确性。"""
 
     @pytest.fixture(scope="class")
     def synth_result(self) -> dict:
         """Run sentiment cross-section --synthetic once and cache the result JSON."""
-        r = _run_cli("market", "sentiment", "cross-section", "--synthetic", "--no-event-study", timeout=180)
+        r = _run_cli(
+            "market",
+            "sentiment",
+            "cross-section",
+            "--synthetic",
+            "--no-event-study",
+            timeout=180,
+        )
         assert r.returncode == 0
-        out_dir = _find_latest_output("data_cache/temp/research/sentiment_cross_sectional_*")
+        out_dir = _find_latest_output(
+            "data_cache/temp/research/sentiment_cross_sectional_*"
+        )
         if out_dir is None:
-            pytest.skip("No output directory found (synthetic mode may not write files)")
+            pytest.skip(
+                "No output directory found (synthetic mode may not write files)"
+            )
             return {}
         result_json = out_dir / "result.json"
         if not result_json.exists():
@@ -143,9 +171,18 @@ class TestSyntheticOutput:
 
     def test_result_has_required_fields(self, synth_result):
         """result.json 包含所有必要字段."""
-        required = {"run_id", "mode", "date_range", "n_trading_days", "n_stocks",
-                     "market_stats", "regime_portfolio"}
-        assert required.issubset(synth_result.keys()), f"Missing: {required - synth_result.keys()}"
+        required = {
+            "run_id",
+            "mode",
+            "date_range",
+            "n_trading_days",
+            "n_stocks",
+            "market_stats",
+            "regime_portfolio",
+        }
+        assert required.issubset(synth_result.keys()), (
+            f"Missing: {required - synth_result.keys()}"
+        )
         assert synth_result["mode"] == "synthetic"
 
     def test_result_has_regime_portfolio(self, synth_result):
@@ -156,7 +193,9 @@ class TestSyntheticOutput:
 
     def test_manifest_created(self):
         """manifest.json 正确生成."""
-        out_dir = _find_latest_output("data_cache/temp/research/sentiment_cross_sectional_*")
+        out_dir = _find_latest_output(
+            "data_cache/temp/research/sentiment_cross_sectional_*"
+        )
         if out_dir:
             manifest = json.loads((out_dir / "manifest.json").read_text())
             assert manifest["exit_code"] == 0
@@ -165,7 +204,9 @@ class TestSyntheticOutput:
 
     def test_report_has_regime_ic_table(self, synth_result):
         """report.md 包含 regime 分层 IC 分析."""
-        out_dir = _find_latest_output("data_cache/temp/research/sentiment_cross_sectional_*")
+        out_dir = _find_latest_output(
+            "data_cache/temp/research/sentiment_cross_sectional_*"
+        )
         if out_dir:
             report = (out_dir / "report.md").read_text()
             assert "Regime条件化效应" in report or "regime" in report.lower()
@@ -174,6 +215,7 @@ class TestSyntheticOutput:
 # ═══════════════════════════════════════════════════════════════════
 # 3. Verify Output — 验证 Verify 模式的结论结构
 # ═══════════════════════════════════════════════════════════════════
+
 
 class TestVerifyOutput:
     """验证 sentiment-verify 的输出结构。"""
@@ -193,6 +235,7 @@ class TestVerifyOutput:
 # 4. Error Handling — 错误输入处理
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestErrorHandling:
     """验证错误输入时的行为。"""
 
@@ -211,4 +254,6 @@ class TestErrorHandling:
         r = _run_cli("market", timeout=30)
         # argparse 对缺失必需参数返回 exit code 2
         assert r.returncode != 0, "Should fail with missing subcommand"
-        assert "error" in r.stderr.lower() or "usage:" in r.stderr.lower(), f"Unexpected stderr: {r.stderr}"
+        assert "error" in r.stderr.lower() or "usage:" in r.stderr.lower(), (
+            f"Unexpected stderr: {r.stderr}"
+        )

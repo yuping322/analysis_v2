@@ -102,7 +102,7 @@ class FactorReport:
         Phase 3: trace snapshot → cross-sectional 诊断 (可选)
     """
 
-    def __init__(  # noqa: PLR0913
+    def __init__(
         self,
         factor_data: pd.DataFrame,
         price_data: pd.DataFrame,
@@ -289,7 +289,9 @@ class FactorReport:
             )
         except Exception as e:
             logger.error("Evaluation phase failed for '%s': %s", self.factor_name, e)
-            import traceback; traceback.print_exc()
+            import traceback
+
+            traceback.print_exc()
             return None
 
     def _backtest_phase(self, **kwargs: Any) -> UnifiedBacktestResult:

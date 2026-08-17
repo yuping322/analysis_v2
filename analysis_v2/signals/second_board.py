@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import pandas as pd
@@ -37,7 +36,9 @@ class SecondBoardSignal(SignalBase):
         self.top_n = top_n
 
     def _is_limit_up(self, row: pd.Series) -> bool:
-        return row.get("close", 0) == row.get("high", 0) and row.get("pct_chg", 0) >= 9.8
+        return (
+            row.get("close", 0) == row.get("high", 0) and row.get("pct_chg", 0) >= 9.8
+        )
 
     def _is_not_one_character(self, df: pd.DataFrame, i: int) -> bool:
         if i < 1:
@@ -62,9 +63,7 @@ class SecondBoardSignal(SignalBase):
         return row.get("turnover_rate", 0) < 30
 
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=260
-        )
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=260)
 
         if df.empty:
             return pd.DataFrame(
@@ -102,7 +101,14 @@ class SecondBoardSignal(SignalBase):
 
             date = df.iloc[i]["date"]
             strength = min(
-                (30 - y1.get("turnover_rate", 0)) / 30 * (1 - y1.get("volume", 0) / max(df.iloc[i - 2].get("volume", 1), 1) / 1.875),
+                (30 - y1.get("turnover_rate", 0))
+                / 30
+                * (
+                    1
+                    - y1.get("volume", 0)
+                    / max(df.iloc[i - 2].get("volume", 1), 1)
+                    / 1.875
+                ),
                 1.0,
             )
 
@@ -114,7 +120,8 @@ class SecondBoardSignal(SignalBase):
                     "strength": max(strength, 0.1),
                     "metadata": {
                         "turnover_rate": y1.get("turnover_rate", 0),
-                        "volume_ratio": y1.get("volume", 0) / max(df.iloc[i - 2].get("volume", 1), 1),
+                        "volume_ratio": y1.get("volume", 0)
+                        / max(df.iloc[i - 2].get("volume", 1), 1),
                         "close_pct": df.iloc[i].get("pct_chg", 0),
                     },
                 }

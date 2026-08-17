@@ -44,10 +44,15 @@ _KNOWN_DIRS = {MARKET_DATA_DIR, FACTORS_DIR, REPURCHASE_DIR, AI_GEN_DIR}
 # Low-level helpers
 # ---------------------------------------------------------------------------
 
+
 def _size_mb(path: Path) -> float:
     try:
         r = subprocess.run(
-            ["du", "-sk", str(path)], capture_output=True, text=True, timeout=30, check=False
+            ["du", "-sk", str(path)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
         )
         return round(int(r.stdout.split()[0]) / 1024, 1)
     except Exception:
@@ -116,6 +121,7 @@ def _days_since(d: str | None) -> int | None:
 # ---------------------------------------------------------------------------
 # Scanners
 # ---------------------------------------------------------------------------
+
 
 def scan_partitioned(base: Path, max_samples: int = 5) -> dict[str, dict]:
     """Scan a layer of key=date partitioned tables (daily / event / quarterly)."""
@@ -240,6 +246,7 @@ def scan_other() -> dict[str, Any]:
 # Analysis / health checks
 # ---------------------------------------------------------------------------
 
+
 def _classify_health(info: dict) -> str:
     """Return health status: ok / sparse / empty / stale."""
     d = info.get("dates", 0)
@@ -274,16 +281,42 @@ def build_inventory() -> dict[str, Any]:
         all_market[tname] = info
 
     totals = {
-        "daily": {"tables": len(daily), "files": sum(t["dates"] for t in daily.values()), "size_mb": round(sum(t["size_mb"] for t in daily.values()), 1)},
-        "event": {"tables": len(event), "files": sum(t["dates"] for t in event.values()), "size_mb": round(sum(t["size_mb"] for t in event.values()), 1)},
-        "quarterly": {"tables": len(quarterly), "files": sum(t["dates"] for t in quarterly.values()), "size_mb": round(sum(t["size_mb"] for t in quarterly.values()), 1)},
-        "factors": {"years": len(factors), "files": sum(t["file_count"] for t in factors.values()), "size_mb": round(sum(t["size_mb"] for t in factors.values()), 1)},
-        "repurchase": {"categories": len(repurchase), "files": sum(t["files"] for t in repurchase.values()), "size_mb": round(sum(t["size_mb"] for t in repurchase.values()), 1)},
+        "daily": {
+            "tables": len(daily),
+            "files": sum(t["dates"] for t in daily.values()),
+            "size_mb": round(sum(t["size_mb"] for t in daily.values()), 1),
+        },
+        "event": {
+            "tables": len(event),
+            "files": sum(t["dates"] for t in event.values()),
+            "size_mb": round(sum(t["size_mb"] for t in event.values()), 1),
+        },
+        "quarterly": {
+            "tables": len(quarterly),
+            "files": sum(t["dates"] for t in quarterly.values()),
+            "size_mb": round(sum(t["size_mb"] for t in quarterly.values()), 1),
+        },
+        "factors": {
+            "years": len(factors),
+            "files": sum(t["file_count"] for t in factors.values()),
+            "size_mb": round(sum(t["size_mb"] for t in factors.values()), 1),
+        },
+        "repurchase": {
+            "categories": len(repurchase),
+            "files": sum(t["files"] for t in repurchase.values()),
+            "size_mb": round(sum(t["size_mb"] for t in repurchase.values()), 1),
+        },
         "ai_gen": {"dirs": ai_gen["total_dirs"], "files": ai_gen["file_count"]},
-        "other": {"dirs": len(other["details"]), "size_mb": other["total_mb"], "details": other["details"]},
+        "other": {
+            "dirs": len(other["details"]),
+            "size_mb": other["total_mb"],
+            "details": other["details"],
+        },
     }
 
-    grand = sum(v["size_mb"] for v in totals.values() if isinstance(v, dict) and "size_mb" in v)
+    grand = sum(
+        v["size_mb"] for v in totals.values() if isinstance(v, dict) and "size_mb" in v
+    )
     totals["grand_total_mb"] = round(grand, 1)
 
     # --- Anomalies ---
@@ -292,20 +325,41 @@ def build_inventory() -> dict[str, Any]:
     for tname, info in all_market.items():
         h = _classify_health(info)
         if h != "ok":
-            anomalies.append({"table": tname, "layer": info["layer"], "issue": f"{h} ({info['dates']} days)", "severity": "high" if h == "empty" else "medium"})
+            anomalies.append(
+                {
+                    "table": tname,
+                    "layer": info["layer"],
+                    "issue": f"{h} ({info['dates']} days)",
+                    "severity": "high" if h == "empty" else "medium",
+                }
+            )
 
     # Staleness
     for tname, info in all_market.items():
         ds = _days_since(info.get("last_date"))
         if is_stale(ds, info.get("layer", "daily"), n_partitions=info.get("dates", 0)):
-            anomalies.append({"table": tname, "layer": info["layer"], "issue": f"stale ({ds}d since {info['last_date']})", "severity": "low"})
+            anomalies.append(
+                {
+                    "table": tname,
+                    "layer": info["layer"],
+                    "issue": f"stale ({ds}d since {info['last_date']})",
+                    "severity": "low",
+                }
+            )
 
     # Factor gaps
     factor_years_int = sorted(int(y) for y in factors if y.isdigit())
     if factor_years_int:
         for y in range(factor_years_int[0], factor_years_int[-1] + 1):
             if y not in factor_years_int:
-                anomalies.append({"table": f"factors/{y}", "layer": "factors", "issue": "missing year", "severity": "medium"})
+                anomalies.append(
+                    {
+                        "table": f"factors/{y}",
+                        "layer": "factors",
+                        "issue": "missing year",
+                        "severity": "medium",
+                    }
+                )
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -316,13 +370,17 @@ def build_inventory() -> dict[str, Any]:
         "repurchase": repurchase,
         "ai_gen": ai_gen,
         "totals": totals,
-        "anomalies": sorted(anomalies, key=lambda x: {"high": 0, "medium": 1, "low": 2}.get(x["severity"], 3)),
+        "anomalies": sorted(
+            anomalies,
+            key=lambda x: {"high": 0, "medium": 1, "low": 2}.get(x["severity"], 3),
+        ),
     }
 
 
 # ---------------------------------------------------------------------------
 # Presenters
 # ---------------------------------------------------------------------------
+
 
 def _fmt_size_mb(mb: float) -> str:
     return f"{mb:.0f}" if mb >= 1 else "<1"
@@ -346,15 +404,27 @@ def to_markdown(inv: dict) -> str:
     t = inv["totals"]
     p("| 类别 | 数量 | 大小 |")
     p("|------|------|------|")
-    p(f"| Market Data Daily | {t['daily']['tables']} 表 ~{t['daily']['files']}+ 文件 | ~{t['daily']['size_mb']:.0f}MB |")
-    p(f"| Market Data Event | {t['event']['tables']} 表 ~{t['event']['files']}+ 文件 | ~{t['event']['size_mb']:.0f}MB |")
-    p(f"| Market Data Quarterly | {t['quarterly']['tables']} 表 ~{t['quarterly']['files']}+ 文件 | ~{t['quarterly']['size_mb']:.0f}MB |")
-    p(f"| Factors | {t['factors']['years']} 年 {t['factors']['files']}+ 文件 | ~{t['factors']['size_mb']:.0f}MB |")
-    p(f"| Repurchase | {t['repurchase']['categories']} 类 {t['repurchase']['files']}+ 文件 | ~{t['repurchase']['size_mb']:.0f}MB |")
+    p(
+        f"| Market Data Daily | {t['daily']['tables']} 表 ~{t['daily']['files']}+ 文件 | ~{t['daily']['size_mb']:.0f}MB |"
+    )
+    p(
+        f"| Market Data Event | {t['event']['tables']} 表 ~{t['event']['files']}+ 文件 | ~{t['event']['size_mb']:.0f}MB |"
+    )
+    p(
+        f"| Market Data Quarterly | {t['quarterly']['tables']} 表 ~{t['quarterly']['files']}+ 文件 | ~{t['quarterly']['size_mb']:.0f}MB |"
+    )
+    p(
+        f"| Factors | {t['factors']['years']} 年 {t['factors']['files']}+ 文件 | ~{t['factors']['size_mb']:.0f}MB |"
+    )
+    p(
+        f"| Repurchase | {t['repurchase']['categories']} 类 {t['repurchase']['files']}+ 文件 | ~{t['repurchase']['size_mb']:.0f}MB |"
+    )
     p(f"| AI Gen | {t['ai_gen']['dirs']} 目录 {t['ai_gen']['files']} 文件 | — |")
     p(f"| Other | {t['other']['dirs']} 目录 | ~{t['other']['size_mb']:.0f}MB |")
     p("")
-    p(f"**缓存总量**: ~{t['grand_total_mb']:.0f}MB (~{t['grand_total_mb']/1024:.1f}GB)\n")
+    p(
+        f"**缓存总量**: ~{t['grand_total_mb']:.0f}MB (~{t['grand_total_mb'] / 1024:.1f}GB)\n"
+    )
     p("---\n")
 
     # ---- Anomalies ----
@@ -364,7 +434,9 @@ def to_markdown(inv: dict) -> str:
         p("| 表名 | 层 | 问题 | 严重度 |")
         p("|------|-----|------|--------|")
         for a in anomalies:
-            badge = {"high": "🔴 高", "medium": "🟡 中", "low": "🟢 低"}.get(a["severity"], a["severity"])
+            badge = {"high": "🔴 高", "medium": "🟡 中", "low": "🟢 低"}.get(
+                a["severity"], a["severity"]
+            )
             p(f"| {a['table']} | {a['layer']} | {a['issue']} | {badge} |")
     else:
         p("无异常\n")
@@ -380,11 +452,17 @@ def to_markdown(inv: dict) -> str:
     p("| 排名 | 表名 | 层 | 大小(MB) | 日期数 |")
     p("|------|------|-----|----------|--------|")
     for i, (tname, info) in enumerate(top10, 1):
-        p(f"| {i} | {tname} | {info['layer']} | {info['size_mb']:.0f} | {info['dates']} |")
+        p(
+            f"| {i} | {tname} | {info['layer']} | {info['size_mb']:.0f} | {info['dates']} |"
+        )
     p("")
 
     # ---- Layer details ----
-    for layer_label, layer_key in [("Daily", "daily"), ("Event", "event"), ("Quarterly", "quarterly")]:
+    for layer_label, layer_key in [
+        ("Daily", "daily"),
+        ("Event", "event"),
+        ("Quarterly", "quarterly"),
+    ]:
         tables = inv[layer_key]
         if not tables:
             continue
@@ -396,7 +474,9 @@ def to_markdown(inv: dict) -> str:
             info = tables[tname]
             ds = _days_since(info.get("last_date"))
             ds_str = f"{ds}d" if ds is not None else "-"
-            p(f"| {tname} | {info['dates']} | {_fmt_size_mb(info['size_mb'])} | {info['last_date'] or '-'} | {ds_str} |")
+            p(
+                f"| {tname} | {info['dates']} | {_fmt_size_mb(info['size_mb'])} | {info['last_date'] or '-'} | {ds_str} |"
+            )
         p("")
 
     # ---- Factors ----
@@ -405,7 +485,9 @@ def to_markdown(inv: dict) -> str:
     p("|------|--------|--------|----------|")
     for yr in sorted(inv["factors"]):
         info = inv["factors"][yr]
-        p(f"| {yr} | {info['date_count']} | {info['file_count']} | {info['size_mb']:.0f} |")
+        p(
+            f"| {yr} | {info['date_count']} | {info['file_count']} | {info['size_mb']:.0f} |"
+        )
     p("")
 
     # ---- Suggestions ----
@@ -414,9 +496,13 @@ def to_markdown(inv: dict) -> str:
     suggestions = []
     for a in anomalies:
         if a["severity"] == "high":
-            suggestions.append(f"- **{a['table']}** ({a['layer']}): {a['issue']} — 需立即处理")
+            suggestions.append(
+                f"- **{a['table']}** ({a['layer']}): {a['issue']} — 需立即处理"
+            )
         elif a["severity"] == "medium":
-            suggestions.append(f"- **{a['table']}** ({a['layer']}): {a['issue']} — 建议关注")
+            suggestions.append(
+                f"- **{a['table']}** ({a['layer']}): {a['issue']} — 建议关注"
+            )
     if suggestions:
         for s in suggestions:
             p(s)
@@ -432,23 +518,26 @@ def to_dataframe(inv: dict) -> pd.DataFrame:
     for layer in ("daily", "event", "quarterly"):
         for tname, info in inv[layer].items():
             ds = _days_since(info.get("last_date"))
-            rows.append({
-                "table": tname,
-                "layer": layer,
-                "dates": info["dates"],
-                "size_mb": info["size_mb"],
-                "first_date": info.get("first_date", ""),
-                "last_date": info.get("last_date", ""),
-                "stale_days": ds or 0,
-                "est_rows": info.get("est_rows", 0),
-                "est_symbols": info.get("est_symbols", 0),
-            })
+            rows.append(
+                {
+                    "table": tname,
+                    "layer": layer,
+                    "dates": info["dates"],
+                    "size_mb": info["size_mb"],
+                    "first_date": info.get("first_date", ""),
+                    "last_date": info.get("last_date", ""),
+                    "stale_days": ds or 0,
+                    "est_rows": info.get("est_rows", 0),
+                    "est_symbols": info.get("est_symbols", 0),
+                }
+            )
     return pd.DataFrame(rows)
 
 
 # ---------------------------------------------------------------------------
 # CLI entry point
 # ---------------------------------------------------------------------------
+
 
 def run_inventory(output_format: str = "md") -> str:
     """Run inventory scan and return rendered output."""
@@ -462,6 +551,7 @@ def run_inventory(output_format: str = "md") -> str:
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser(description="Data Cache Inventory & Health")
     parser.add_argument("--json", action="store_true", help="JSON output")
     args = parser.parse_args()

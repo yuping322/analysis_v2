@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import pandas as pd
@@ -19,7 +18,11 @@ class SectorTopBottomSignal(SignalBase):
     signal_type = "extreme"
     description = "行业指数顶部和底部信号"
     timeframe = "weekly"
-    param_grid = {"nhilo_window": [20, 52, 60], "top_threshold": [0.3, 0.5, 0.7], "bottom_threshold": [-0.7, -0.5, -0.3]}
+    param_grid = {
+        "nhilo_window": [20, 52, 60],
+        "top_threshold": [0.3, 0.5, 0.7],
+        "bottom_threshold": [-0.7, -0.5, -0.3],
+    }
 
     def __init__(
         self,
@@ -72,7 +75,10 @@ class SectorTopBottomSignal(SignalBase):
             date = df.iloc[i]["date"]
 
             if ratio >= self.top_threshold:
-                strength = min((ratio - self.top_threshold) / (1.0 - self.top_threshold + 1e-9), 1.0)
+                strength = min(
+                    (ratio - self.top_threshold) / (1.0 - self.top_threshold + 1e-9),
+                    1.0,
+                )
                 signals.append(
                     {
                         "date": date,
@@ -89,7 +95,11 @@ class SectorTopBottomSignal(SignalBase):
                     }
                 )
             elif ratio <= self.bottom_threshold:
-                strength = min((self.bottom_threshold - ratio) / (self.bottom_threshold + 1.0 + 1e-9), 1.0)
+                strength = min(
+                    (self.bottom_threshold - ratio)
+                    / (self.bottom_threshold + 1.0 + 1e-9),
+                    1.0,
+                )
                 signals.append(
                     {
                         "date": date,

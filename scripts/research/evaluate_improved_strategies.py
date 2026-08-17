@@ -40,7 +40,9 @@ def _load_factor(cache: FactorCache, name: str) -> pd.DataFrame | None:
     return None
 
 
-def compute_str_factor(cache: FactorCache, window: int = 5, delta: float = 1.0) -> pd.DataFrame | None:
+def compute_str_factor(
+    cache: FactorCache, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame | None:
     return None
 
 
@@ -73,7 +75,13 @@ def evaluate_single_factor(
     running_max = cum.expanding().max()
     drawdown = (cum - running_max) / running_max
     mdd = float(drawdown.min())
-    return {"AnnRet": ann_ret, "Sharpe": sharpe, "MDD": mdd, "IC": ic_mean, "IR": ir_val}
+    return {
+        "AnnRet": ann_ret,
+        "Sharpe": sharpe,
+        "MDD": mdd,
+        "IC": ic_mean,
+        "IR": ir_val,
+    }
 
 
 def main():
@@ -136,7 +144,9 @@ def main():
 
     # Verify STR standalone IC
     str_result = evaluate_single_factor(str_panel, forward_ret)
-    done(f"  STR standalone: IC={str_result['IC']:.4f}, Sharpe={str_result['Sharpe']:.2f}")
+    done(
+        f"  STR standalone: IC={str_result['IC']:.4f}, Sharpe={str_result['Sharpe']:.2f}"
+    )
 
     # ── Apply Kalman filtering (EMA proxy) to reference factors ─────
     done("Applying Kalman-filter (EMA proxy) denoising...")
@@ -199,7 +209,9 @@ def main():
         if cfg["type"] == "single":
             result = evaluate_single_factor(cfg["panel"], forward_ret)
         else:
-            panels = [p for p in cfg["panels"].values() if p is not None and not p.empty]
+            panels = [
+                p for p in cfg["panels"].values() if p is not None and not p.empty
+            ]
             if not panels:
                 done("    SKIP: no panels")
                 continue
@@ -214,7 +226,9 @@ def main():
             common_symbols = sorted(common_symbols)
             composite = pd.DataFrame(0.0, index=common_dates, columns=common_symbols)
             for p in panels:
-                aligned = p.reindex(index=common_dates, columns=common_symbols).fillna(0)
+                aligned = p.reindex(index=common_dates, columns=common_symbols).fillna(
+                    0
+                )
                 aligned = aligned.sub(aligned.mean(axis=1), axis=0)
                 aligned = aligned.div(aligned.std(axis=1).replace(0, 1), axis=0)
                 composite += aligned / len(panels)
@@ -222,23 +236,27 @@ def main():
 
         elapsed = time.time() - t0
         results[name] = result
-        done(f"    Sharpe={result['Sharpe']:.3f} AnnRet={result['AnnRet']:.1%} IC={result['IC']:.4f} ({elapsed:.1f}s)")
+        done(
+            f"    Sharpe={result['Sharpe']:.3f} AnnRet={result['AnnRet']:.1%} IC={result['IC']:.4f} ({elapsed:.1f}s)"
+        )
 
     # ── Output table ────────────────────────────────────────────────
     rows = []
     for name, r in results.items():
-        rows.append({
-            "Strategy": name,
-            "AnnRet": f"{r['AnnRet']:.1%}",
-            "Sharpe": f"{r['Sharpe']:.2f}",
-            "MDD": f"{r['MDD']:.1%}",
-            "IC": f"{r['IC']:.4f}",
-            "IR": f"{r['IR']:.2f}",
-        })
+        rows.append(
+            {
+                "Strategy": name,
+                "AnnRet": f"{r['AnnRet']:.1%}",
+                "Sharpe": f"{r['Sharpe']:.2f}",
+                "MDD": f"{r['MDD']:.1%}",
+                "IC": f"{r['IC']:.4f}",
+                "IR": f"{r['IR']:.2f}",
+            }
+        )
 
     rows.sort(key=lambda x: float(x["Sharpe"]), reverse=True)
     for i, row in enumerate(rows):
-        row["Rank"] = f"{i+1}"
+        row["Rank"] = f"{i + 1}"
 
     header("Strategy Comparison (sorted by Sharpe)")
     print_table(pd.DataFrame(rows))

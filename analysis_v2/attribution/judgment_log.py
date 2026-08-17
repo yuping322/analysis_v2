@@ -215,9 +215,9 @@ class JudgmentLog:
 
         if market_data_glob:
             # ── Batch load: single parquet scan for all symbols ──
-            unique_symbols = sorted(set(
-                _convert_sym_impl(j["symbol"]) for _, j in judgments_df.iterrows()
-            ))
+            unique_symbols = sorted(
+                set(_convert_sym_impl(j["symbol"]) for _, j in judgments_df.iterrows())
+            )
             sym_list = ", ".join(f"'{s}'" for s in unique_symbols)
             prices_df = self._conn.execute(f"""
                 SELECT LOWER(symbol) as symbol, date::DATE as date, close
@@ -233,7 +233,7 @@ class JudgmentLog:
                 for sym, grp in prices_df.groupby("symbol")
             }
 
-                        # ── Compute benchmark from CSI 300 index ──
+            # ── Compute benchmark from CSI 300 index ──
             # Uses index_daily parquet; falls back to market median if unavailable
             benchmark_prices: dict = {}
             # Source the path from core.config — attribution must not depend on cli_commands.
@@ -242,32 +242,44 @@ class JudgmentLog:
             _INDEX_GLOB = str(INDEX_DATA_DIR / "*" / "*.parquet")
             index_glob = _INDEX_GLOB
             try:
-                bench_df = self._conn.execute((
-                    "SELECT date::DATE as date, close "
-                    "FROM read_parquet(?) "
-                    "WHERE index_code = '000300.SH' "
-                    "  AND close IS NOT NULL AND close > 0 "
-                    "ORDER BY date::DATE"
-                ), [index_glob]).fetchdf()
+                bench_df = self._conn.execute(
+                    (
+                        "SELECT date::DATE as date, close "
+                        "FROM read_parquet(?) "
+                        "WHERE index_code = '000300.SH' "
+                        "  AND close IS NOT NULL AND close > 0 "
+                        "ORDER BY date::DATE"
+                    ),
+                    [index_glob],
+                ).fetchdf()
                 if not bench_df.empty:
                     bench_df["date"] = pd.to_datetime(bench_df["date"])
-                    benchmark_prices = {d.strftime("%Y-%m-%d"): p for d, p in zip(bench_df["date"], bench_df["close"])}
+                    benchmark_prices = {
+                        d.strftime("%Y-%m-%d"): p
+                        for d, p in zip(bench_df["date"], bench_df["close"], strict=False)
+                    }
             except Exception:
                 benchmark_prices = {}
 
             # Fallback: compute market median if CSI 300 unavailable
             if not benchmark_prices:
                 try:
-                    market_avg = self._conn.execute((
-                        "SELECT date::DATE as date, MEDIAN(close) as avg_close "
-                        "FROM read_parquet(?) "
-                        "WHERE close IS NOT NULL AND close > 0 "
-                        "GROUP BY date::DATE "
-                        "ORDER BY date::DATE"
-                    ), [market_data_glob]).fetchdf()
+                    market_avg = self._conn.execute(
+                        (
+                            "SELECT date::DATE as date, MEDIAN(close) as avg_close "
+                            "FROM read_parquet(?) "
+                            "WHERE close IS NOT NULL AND close > 0 "
+                            "GROUP BY date::DATE "
+                            "ORDER BY date::DATE"
+                        ),
+                        [market_data_glob],
+                    ).fetchdf()
                     if not market_avg.empty:
                         market_avg["date"] = pd.to_datetime(market_avg["date"])
-                        benchmark_prices = {d.strftime("%Y-%m-%d"): p for d, p in zip(market_avg["date"], market_avg["avg_close"])}
+                        benchmark_prices = {
+                            d.strftime("%Y-%m-%d"): p
+                            for d, p in zip(market_avg["date"], market_avg["avg_close"], strict=False)
+                        }
                 except Exception:
                     benchmark_prices = {}
 
@@ -297,7 +309,9 @@ class JudgmentLog:
                     fwd_ret = float(fwd_close / base_close - 1)
 
                     # Compute benchmark return from market average
-                    def _get_bench_ret(prices: dict, base: pd.Timestamp, target: pd.Timestamp) -> float:
+                    def _get_bench_ret(
+                        prices: dict, base: pd.Timestamp, target: pd.Timestamp
+                    ) -> float:
                         base_str = base.strftime("%Y-%m-%d")
                         target_str = target.strftime("%Y-%m-%d")
                         base_price = None
@@ -318,7 +332,9 @@ class JudgmentLog:
                                 fwd_price = p
                                 break
                             if delta > 0:
-                                d_back = (target - pd.Timedelta(days=delta)).strftime("%Y-%m-%d")
+                                d_back = (target - pd.Timedelta(days=delta)).strftime(
+                                    "%Y-%m-%d"
+                                )
                                 if d_back > base_str:
                                     p_back = prices.get(d_back)
                                     if p_back is not None and p_back > 0:
@@ -328,12 +344,15 @@ class JudgmentLog:
                             return 0.0
                         return float(fwd_price / base_price - 1)
 
-                    bench_ret = _get_bench_ret(benchmark_prices, base_start, target_date)
+                    bench_ret = _get_bench_ret(
+                        benchmark_prices, base_start, target_date
+                    )
                     excess = fwd_ret - bench_ret
 
                     # Estimate max drawdown: min return during the holding period
                     holding_prices = sym_prices[
-                        (sym_prices["date"] >= base_start) & (sym_prices["date"] <= target_date)
+                        (sym_prices["date"] >= base_start)
+                        & (sym_prices["date"] <= target_date)
                     ]
                     if len(holding_prices) > 1:
                         min_close = holding_prices["close"].min()
@@ -341,15 +360,17 @@ class JudgmentLog:
                     else:
                         max_dd = 0.0
 
-                    rows.append({
-                        "judgment_id": row["id"],
-                        "horizon_days": horizon,
-                        "forward_return": fwd_ret,
-                        "benchmark_return": bench_ret,
-                        "excess_return": excess,
-                        "max_drawdown": max_dd,
-                        "confirmed": 1 if excess > 0 else 0,
-                    })
+                    rows.append(
+                        {
+                            "judgment_id": row["id"],
+                            "horizon_days": horizon,
+                            "forward_return": fwd_ret,
+                            "benchmark_return": bench_ret,
+                            "excess_return": excess,
+                            "max_drawdown": max_dd,
+                            "confirmed": 1 if excess > 0 else 0,
+                        }
+                    )
         else:
             # ── 无行情数据: 不写模拟/随机结果，判断保持未回填状态 ──
             logger.warning(

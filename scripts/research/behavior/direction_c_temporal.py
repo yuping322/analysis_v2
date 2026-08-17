@@ -14,6 +14,7 @@ Outputs:
   lead_lag_correlation.csv  (switch rate vs style index returns, lags -4..+4 quarters)
   report.md
 """
+
 from __future__ import annotations
 
 import sys
@@ -32,9 +33,18 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
 
 METRICS = [
-    "limit_up_freq", "limit_down_freq", "dt_appearances", "dt_net_amount",
-    "block_trade_count", "block_premium_avg", "up_streak_freq", "down_streak_freq",
-    "vol_abnormality_freq", "volatility_60d", "volatility_rank", "turnover_rank",
+    "limit_up_freq",
+    "limit_down_freq",
+    "dt_appearances",
+    "dt_net_amount",
+    "block_trade_count",
+    "block_premium_avg",
+    "up_streak_freq",
+    "down_streak_freq",
+    "vol_abnormality_freq",
+    "volatility_60d",
+    "volatility_rank",
+    "turnover_rank",
 ]
 
 
@@ -61,30 +71,49 @@ def _load_clusters(panel_dir: Path) -> tuple[KMeans, int]:
             for line in f:
                 if "Chosen k" in line:
                     import re
+
                     m = re.search(r"\*\*(\d+)\*\*", line)
                     if m:
                         chosen_k = int(m.group(1))
                     break
     df = latest.dropna(subset=METRICS).set_index("symbol")[METRICS]
-    for c in ["dt_appearances", "dt_net_amount", "block_trade_count", "limit_up_freq", "limit_down_freq",
-              "up_streak_freq", "down_streak_freq", "vol_abnormality_freq"]:
+    for c in [
+        "dt_appearances",
+        "dt_net_amount",
+        "block_trade_count",
+        "limit_up_freq",
+        "limit_down_freq",
+        "up_streak_freq",
+        "down_streak_freq",
+        "vol_abnormality_freq",
+    ]:
         df[c] = np.log1p(df[c].clip(lower=0))
     X = StandardScaler().fit_transform(df.values)
     km = KMeans(n_clusters=chosen_k, n_init=10, random_state=42).fit(X)
     return km, chosen_k
 
 
-def _assign_clusters(snapshots: dict[pd.Timestamp, pd.DataFrame], km: KMeans) -> pd.DataFrame:
+def _assign_clusters(
+    snapshots: dict[pd.Timestamp, pd.DataFrame], km: KMeans
+) -> pd.DataFrame:
     """Assign cluster_id per (snapshot, symbol)."""
     rows = []
     for date, snap in snapshots.items():
         df = snap.dropna(subset=METRICS).set_index("symbol")[METRICS].copy()
-        for c in ["dt_appearances", "dt_net_amount", "block_trade_count", "limit_up_freq", "limit_down_freq",
-                  "up_streak_freq", "down_streak_freq", "vol_abnormality_freq"]:
+        for c in [
+            "dt_appearances",
+            "dt_net_amount",
+            "block_trade_count",
+            "limit_up_freq",
+            "limit_down_freq",
+            "up_streak_freq",
+            "down_streak_freq",
+            "vol_abnormality_freq",
+        ]:
             df[c] = np.log1p(df[c].clip(lower=0))
         X = StandardScaler().fit_transform(df.values)
         labels = km.predict(X)
-        for sym, label in zip(df.index, labels):
+        for sym, label in zip(df.index, labels, strict=False):
             rows.append({"date": date, "symbol": sym, "cluster_id": int(label)})
     return pd.DataFrame(rows)
 
@@ -127,10 +156,16 @@ def _migration_stability(assignments: pd.DataFrame) -> pd.DataFrame:
         mode_share = counts.max() / len(vals)
         n_distinct = len(counts)
         n_switches = (vals != vals.shift()).sum() - 1  # number of changes
-        rows.append({
-            "symbol": sym, "n_snapshots": len(vals), "mode": mode,
-            "mode_share": mode_share, "n_distinct_clusters": n_distinct, "n_switches": int(n_switches),
-        })
+        rows.append(
+            {
+                "symbol": sym,
+                "n_snapshots": len(vals),
+                "mode": mode,
+                "mode_share": mode_share,
+                "n_distinct_clusters": n_distinct,
+                "n_switches": int(n_switches),
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -142,8 +177,9 @@ def _load_style_indices() -> pd.DataFrame:
     """Load style indices to test lead/lag: large/medium/growth."""
     from scripts.research.behavior.build_panel import _read_partitions
 
-    df = _read_partitions("index_daily", "2024-10-01", "2026-07-30",
-                          ["date", "symbol", "close"])
+    df = _read_partitions(
+        "index_daily", "2024-10-01", "2026-07-30", ["date", "symbol", "close"]
+    )
     if df.empty:
         return pd.DataFrame()
     df["date"] = pd.to_datetime(df["date"])
@@ -151,17 +187,18 @@ def _load_style_indices() -> pd.DataFrame:
     df["symbol"] = df["symbol"].astype(str)
 
     proxies = {
-        "hs300": "000300.SH",   # 大盘（数据最全）
+        "hs300": "000300.SH",  # 大盘（数据最全）
         "sse50": "000016.SH",
-        "gem":   "399006.SZ",
+        "gem": "399006.SZ",
     }
     df = df[df["symbol"].isin(proxies.values())]
     if df.empty:
         return pd.DataFrame()
-    pivot = df.pivot_table(index="date", columns="symbol", values="close", aggfunc="first").sort_index()
+    pivot = df.pivot_table(
+        index="date", columns="symbol", values="close", aggfunc="first"
+    ).sort_index()
     # drop any columns that have very few data points
-    pivot = pivot.loc[:, pivot.notna().sum() >= 30]
-    return pivot
+    return pivot.loc[:, pivot.notna().sum() >= 30]
 
 
 def _style_index_returns(style_close: pd.DataFrame) -> pd.DataFrame:
@@ -172,8 +209,7 @@ def _style_index_returns(style_close: pd.DataFrame) -> pd.DataFrame:
     quarterly = style_close.resample("QE").last().dropna(how="all").ffill()
     if len(quarterly) < 3:
         return pd.DataFrame()
-    rets = np.log(quarterly / quarterly.shift(1)).dropna(how="all")
-    return rets
+    return np.log(quarterly / quarterly.shift(1)).dropna(how="all")
 
 
 def _switch_rate_by_quarter(assignments: pd.DataFrame) -> pd.Series:
@@ -281,7 +317,9 @@ def run(panel_dir: Path, out_dir: Path) -> None:
 
     _plot_cluster_size_evolution(size_by_date, out_dir / "cluster_size_evolution.png")
     _plot_transition_heatmap(probs_df, out_dir / "transition_heatmap.png")
-    _write_report(out_dir, k, counts_df, probs_df, stability, size_by_date, switch_rate, lead_lag)
+    _write_report(
+        out_dir, k, counts_df, probs_df, stability, size_by_date, switch_rate, lead_lag
+    )
     print(f"[C] done — see {out_dir / 'report.md'}")
 
 
@@ -311,20 +349,41 @@ def _plot_transition_heatmap(probs: pd.DataFrame, out_path: Path) -> None:
     for i in range(len(probs.index)):
         for j in range(len(probs.columns)):
             v = probs.values[i, j]
-            ax.text(j, i, f"{v:.2f}", ha="center", va="center", color="white" if v > 0.5 else "black", fontsize=9)
+            ax.text(
+                j,
+                i,
+                f"{v:.2f}",
+                ha="center",
+                va="center",
+                color="white" if v > 0.5 else "black",
+                fontsize=9,
+            )
     fig.savefig(out_path, dpi=100, bbox_inches="tight")
     plt.close(fig)
 
 
-def _write_report(out_dir: Path, k: int, counts: pd.DataFrame, probs: pd.DataFrame,
-                  stability: pd.DataFrame, size_by_date: pd.DataFrame,
-                  switch_rate: pd.Series, lead_lag: pd.DataFrame) -> None:
+def _write_report(
+    out_dir: Path,
+    k: int,
+    counts: pd.DataFrame,
+    probs: pd.DataFrame,
+    stability: pd.DataFrame,
+    size_by_date: pd.DataFrame,
+    switch_rate: pd.Series,
+    lead_lag: pd.DataFrame,
+) -> None:
     with open(out_dir / "report.md", "w") as f:
         f.write("# Direction C — Temporal cluster migration\n\n")
         f.write("## Methodology\n\n")
-        f.write("- Use direction_a's KMeans model, predict cluster_id for each stock × snapshot.\n")
-        f.write("- Per-stock cluster ID time series → Markov transition matrix (consecutive snapshots).\n")
-        f.write("- Test lead/lag correlation between switch rate (quarterly) and style index returns (CSI 300/500/GEM/50/1000).\n\n")
+        f.write(
+            "- Use direction_a's KMeans model, predict cluster_id for each stock × snapshot.\n"
+        )
+        f.write(
+            "- Per-stock cluster ID time series → Markov transition matrix (consecutive snapshots).\n"
+        )
+        f.write(
+            "- Test lead/lag correlation between switch rate (quarterly) and style index returns (CSI 300/500/GEM/50/1000).\n\n"
+        )
         f.write(f"## Result summary\n\n- k = {k}\n- 10 quarterly snapshots\n\n")
         f.write("## Cluster size evolution\n\n")
         f.write(size_by_date.to_markdown())
@@ -341,7 +400,9 @@ def _write_report(out_dir: Path, k: int, counts: pd.DataFrame, probs: pd.DataFra
             f.write("_style index data unavailable_\n\n")
         else:
             f.write(lead_lag.round(3).to_markdown(index=False))
-            f.write("\n\n<small>positive lag = style returns lead switch rate; negative lag = switch rate leads style</small>\n\n")
+            f.write(
+                "\n\n<small>positive lag = style returns lead switch rate; negative lag = switch rate leads style</small>\n\n"
+            )
         f.write("## Plots\n\n")
         f.write("![cluster size evolution](cluster_size_evolution.png)\n\n")
         f.write("![transition heatmap](transition_heatmap.png)\n")
@@ -349,6 +410,7 @@ def _write_report(out_dir: Path, k: int, counts: pd.DataFrame, probs: pd.DataFra
 
 if __name__ == "__main__":
     import argparse
+
     p = argparse.ArgumentParser()
     p.add_argument("--panel-dir", required=True)
     p.add_argument("--out-dir", required=True)

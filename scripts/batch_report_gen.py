@@ -105,7 +105,8 @@ def main() -> None:
         if len(common) < MIN_SYMBOLS:
             logger.info(
                 "  Insufficient symbols (%d < %d), skipping",
-                len(common), MIN_SYMBOLS,
+                len(common),
+                MIN_SYMBOLS,
             )
             skipped_few_symbols += 1
             continue
@@ -134,14 +135,18 @@ def main() -> None:
             grade = result.score.grade if result.score and result.score.grade else "N/A"
             logger.info(
                 "  Done (%.1fs, grade=%s, symbols=%d, dates=%s → %s)",
-                elapsed, grade, len(common),
-                str(fp_subset.index[0])[:10], str(fp_subset.index[-1])[:10],
+                elapsed,
+                grade,
+                len(common),
+                str(fp_subset.index[0])[:10],
+                str(fp_subset.index[-1])[:10],
             )
             processed_count += 1
 
         except Exception as exc:
             logger.warning("  Report generation failed: %s", exc)
             import traceback
+
             traceback.print_exc()
             error_count += 1
             continue
@@ -153,7 +158,11 @@ def main() -> None:
             done_total = len(done) + processed_count
             logger.info(
                 "--- Progress: %d/%d done, %d gen (%.1f/min, elapsed=%.0fs) ---",
-                i + 1, len(pending), processed_count, rate, elapsed,
+                i + 1,
+                len(pending),
+                processed_count,
+                rate,
+                elapsed,
             )
 
     total_elapsed = time.time() - total_start

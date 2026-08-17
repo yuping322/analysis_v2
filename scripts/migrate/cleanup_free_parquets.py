@@ -82,11 +82,19 @@ def _safe_name(relative: str) -> str:
 
 
 def _parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="清理 meta 层游离 parquet 文件（plan §6.3）")
+    p = argparse.ArgumentParser(
+        description="清理 meta 层游离 parquet 文件（plan §6.3）"
+    )
     g = p.add_mutually_exclusive_group()
-    g.add_argument("--dry-run", action="store_true", help="只打印计划，不实际移动 / 删除")
+    g.add_argument(
+        "--dry-run", action="store_true", help="只打印计划，不实际移动 / 删除"
+    )
     g.add_argument("--yes", action="store_true", help="跳过交互确认直接执行备份 + 删除")
-    g.add_argument("--delete-backup", action="store_true", help="删除 BACKUP_DIR 下所有内容（7 天观察期后人工执行）")
+    g.add_argument(
+        "--delete-backup",
+        action="store_true",
+        help="删除 BACKUP_DIR 下所有内容（7 天观察期后人工执行）",
+    )
     g.add_argument("--list-backup", action="store_true", help="列出已备份的文件")
     return p.parse_args()
 
@@ -98,14 +106,18 @@ def cmd_dry_run() -> int:
         full = MARKET_DATA / rel
         if full.exists():
             size = full.stat().st_size
-            mtime = dt.datetime.fromtimestamp(full.stat().st_mtime).isoformat(timespec="seconds")
+            mtime = dt.datetime.fromtimestamp(full.stat().st_mtime).isoformat(
+                timespec="seconds"
+            )
             print(f"  [exists]  {rel:60s}  size={size:>10,d}  mtime={mtime}")
         else:
             print(f"  [MISSING] {rel:60s}  (不会备份)")
             missing.append(rel)
     print()
     print(f"backup_dir: {BACKUP_DIR}")
-    print(f"total targets: {len(FREE_PARQUETS)}  (existing: {len(FREE_PARQUETS) - len(missing)})")
+    print(
+        f"total targets: {len(FREE_PARQUETS)}  (existing: {len(FREE_PARQUETS) - len(missing)})"
+    )
     if missing:
         print(f"missing:      {len(missing)}")
     return 0
@@ -129,7 +141,9 @@ def cmd_run(skip_confirm: bool) -> int:
     errors: list[tuple[str, str]] = []
 
     with MANIFEST.open("a", encoding="utf-8") as mf:
-        mf.write(f"# cleanup_free_parquets run @ {dt.datetime.now().isoformat(timespec='seconds')}\n")
+        mf.write(
+            f"# cleanup_free_parquets run @ {dt.datetime.now().isoformat(timespec='seconds')}\n"
+        )
         for rel in FREE_PARQUETS:
             full = MARKET_DATA / rel
             if not full.exists():
@@ -142,11 +156,15 @@ def cmd_run(skip_confirm: bool) -> int:
                 size = backup_path.stat().st_size
                 full.unlink()
                 moved.append((rel, backup_name, size))
-                mf.write(f"{dt.datetime.now().isoformat(timespec='seconds')}  moved  {rel}  ->  {backup_name}  ({size} bytes)\n")
+                mf.write(
+                    f"{dt.datetime.now().isoformat(timespec='seconds')}  moved  {rel}  ->  {backup_name}  ({size} bytes)\n"
+                )
                 print(f"  [moved]  {rel}  ->  {backup_name}")
             except Exception as e:
                 errors.append((rel, str(e)))
-                mf.write(f"{dt.datetime.now().isoformat(timespec='seconds')}  ERROR  {rel}  ->  {e}\n")
+                mf.write(
+                    f"{dt.datetime.now().isoformat(timespec='seconds')}  ERROR  {rel}  ->  {e}\n"
+                )
                 print(f"  [ERROR]  {rel}  ->  {e}")
         mf.write("# end of run\n\n")
 
@@ -156,8 +174,12 @@ def cmd_run(skip_confirm: bool) -> int:
     print(f"errors:  {len(errors)}")
     print()
     print("7 天观察期：")
-    print("  1. 确认所有 CLI 正常运行：analysis-v2 data meta / factor list / assess-run")
-    print("  2. 7 天后运行：uv run python scripts/migrate/cleanup_free_parquets.py --delete-backup")
+    print(
+        "  1. 确认所有 CLI 正常运行：analysis-v2 data meta / factor list / assess-run"
+    )
+    print(
+        "  2. 7 天后运行：uv run python scripts/migrate/cleanup_free_parquets.py --delete-backup"
+    )
     return 0 if not errors else 1
 
 
@@ -174,11 +196,15 @@ def cmd_list_backup() -> int:
     for f in files:
         if f.is_file():
             size = f.stat().st_size
-            mtime = dt.datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds")
+            mtime = dt.datetime.fromtimestamp(f.stat().st_mtime).isoformat(
+                timespec="seconds"
+            )
             total_size += size
             print(f"  {f.name:60s}  {size:>10,d}  {mtime}")
     print()
-    print(f"total: {len([f for f in files if f.is_file()])} files, {total_size:,d} bytes")
+    print(
+        f"total: {len([f for f in files if f.is_file()])} files, {total_size:,d} bytes"
+    )
     if MANIFEST.exists():
         print()
         print("=== MANIFEST ===")
@@ -190,7 +216,9 @@ def cmd_delete_backup() -> int:
     if not BACKUP_DIR.exists():
         print(f"BACKUP_DIR 不存在：{BACKUP_DIR}")
         return 0
-    files = [f for f in BACKUP_DIR.iterdir() if f.is_file() and f.name != "MANIFEST.txt"]
+    files = [
+        f for f in BACKUP_DIR.iterdir() if f.is_file() and f.name != "MANIFEST.txt"
+    ]
     if not files:
         print("无文件可删")
         return 0

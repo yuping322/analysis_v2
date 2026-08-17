@@ -218,7 +218,7 @@ def _safe_backtest(
         return {"sharpe": float("nan"), "annual_return": float("nan")}
 
 
-def run_factor_gauntlet(  # noqa: C901, PLR0911, PLR0912, PLR0913, PLR0915
+def run_factor_gauntlet(  # noqa: PLR0911
     factor_panel: pd.DataFrame,
     returns_panel: pd.DataFrame,
     factor_name: str = "candidate",

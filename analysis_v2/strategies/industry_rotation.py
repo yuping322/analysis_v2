@@ -22,14 +22,18 @@ R1 regime gate integration (2026-07-13):
   - Optional, off by default. Pass use_market_gate=True to generate().
   - Replaces drawdown stop; better fit for reversal strategies (avoids low-sell/miss-rebound).
 """
+
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import pandas as pd
 
 from analysis_v2.strategies._market_gate import check_market_gate
 from analysis_v2.timing_engine.sentiment_gate import SentimentGate
+
+logger = logging.getLogger(__name__)
 
 
 class IndustryRotationV1:
@@ -52,11 +56,11 @@ class IndustryRotationV1:
     MAX_SECTOR_EXPOSURE: float = 0.40
 
     # Regime gate defaults (R1 — 2026-07-13)
-    GATE_BREADTH_THRESHOLD: float = 0.25   # 5d avg advance ratio < 25% → pause
-    GATE_VOL_SPIKE_MULTIPLE: float = 2.5   # CS std > 2.5x 60d rolling mean → pause
-    GATE_BREADTH_WINDOW: int = 5            # trading days for breadth calc
-    GATE_VOL_SPIKE_WINDOW: int = 60         # trading days for vol baseline
-    GATE_MIN_HISTORY: int = 60              # min close_panel rows to enable gate
+    GATE_BREADTH_THRESHOLD: float = 0.25  # 5d avg advance ratio < 25% → pause
+    GATE_VOL_SPIKE_MULTIPLE: float = 2.5  # CS std > 2.5x 60d rolling mean → pause
+    GATE_BREADTH_WINDOW: int = 5  # trading days for breadth calc
+    GATE_VOL_SPIKE_WINDOW: int = 60  # trading days for vol baseline
+    GATE_MIN_HISTORY: int = 60  # min close_panel rows to enable gate
 
     # Factor names expected in factor_panels
     FACTOR_DMI = "dmi"
@@ -151,19 +155,21 @@ class IndustryRotationV1:
         # this strategy. Recommended config: L2+L3 only.
         if use_risk and risk_layers and risk_layers[0]:
             import logging as _logging
+
             _logging.getLogger(__name__).warning(
                 "L1 drawdown stop (risk_layers[0]=True) is DEPRECATED for reversal "
                 "strategies; consider (False, True, True) for L2+L3 only."
             )
         stock_to_l1: dict[str, str] = kwargs.get("stock_to_l1", {})
         use_gate = bool(kwargs.get("use_market_gate", False))
-        gate_breadth = float(kwargs.get(
-            "gate_breadth_threshold", self.GATE_BREADTH_THRESHOLD))
-        gate_vol = float(kwargs.get(
-            "gate_vol_spike_multiple", self.GATE_VOL_SPIKE_MULTIPLE))
+        gate_breadth = float(
+            kwargs.get("gate_breadth_threshold", self.GATE_BREADTH_THRESHOLD)
+        )
+        gate_vol = float(
+            kwargs.get("gate_vol_spike_multiple", self.GATE_VOL_SPIKE_MULTIPLE)
+        )
         use_news_gate = bool(kwargs.get("use_news_gate", False))
-        news_score_threshold = float(kwargs.get(
-            "news_score_threshold", -0.3))
+        news_score_threshold = float(kwargs.get("news_score_threshold", -0.3))
 
         dmi = factor_panels.get(self.FACTOR_DMI)
         eps = factor_panels.get(self.FACTOR_YOY_EPS)
@@ -174,8 +180,7 @@ class IndustryRotationV1:
         if dmi is None or eps is None or mom60 is None:
             return pd.DataFrame()
 
-        common_dates = close_panel.index.intersection(
-            dmi.index).intersection(eps.index)
+        common_dates = close_panel.index.intersection(dmi.index).intersection(eps.index)
         if len(common_dates) < 60:
             return pd.DataFrame()
 
@@ -191,7 +196,8 @@ class IndustryRotationV1:
             if use_gate:
                 date_pos = close_panel.index.get_loc(dt)
                 is_safe, gate_info = self._check_market_gate(
-                    close_panel, int(date_pos),
+                    close_panel,
+                    int(date_pos),
                     breadth_threshold=gate_breadth,
                     vol_spike_multiple=gate_vol,
                     breadth_window=self.GATE_BREADTH_WINDOW,
@@ -210,12 +216,10 @@ class IndustryRotationV1:
                     composite = _zscore(row_mom)
                     if crowd is not None and dt in crowd.index:
                         row_crowd = crowd.loc[dt].dropna()
-                        composite = composite.sub(
-                            _zscore(row_crowd), fill_value=0)
+                        composite = composite.sub(_zscore(row_crowd), fill_value=0)
                     if pros is not None and dt in pros.index:
                         row_pros = pros.loc[dt].dropna()
-                        composite = composite.add(
-                            0.5 * _zscore(row_pros), fill_value=0)
+                        composite = composite.add(0.5 * _zscore(row_pros), fill_value=0)
 
                     bottom_n = composite.nsmallest(n_ind).index.tolist()
                 else:
@@ -225,11 +229,18 @@ class IndustryRotationV1:
 
             if use_news_gate and bottom_n:
                 gate = SentimentGate()
-                news = gate.integrate_news_signal(industries=bottom_n, date_str=str(dt.date()))
-                if news["signal_direction"] == "bearish" and news["news_sentiment_score"] < news_score_threshold:
+                news = gate.integrate_news_signal(
+                    industries=bottom_n, date_str=str(dt.date())
+                )
+                if (
+                    news["signal_direction"] == "bearish"
+                    and news["news_sentiment_score"] < news_score_threshold
+                ):
                     logger.debug(
                         "news gate skip %s: sentiment=%.4f direction=%s",
-                        str(dt.date()), news["news_sentiment_score"], news["signal_direction"],
+                        str(dt.date()),
+                        news["news_sentiment_score"],
+                        news["signal_direction"],
                     )
                     row = pd.Series(0.0, index=close_panel.columns, name=dt)
                     weights_list.append(row)
@@ -255,6 +266,7 @@ class IndustryRotationV1:
                     RiskParams,
                     risk_overlay,
                 )
+
                 rp = RiskParams(
                     max_drawdown_exit=self.MAX_DRAWDOWN_EXIT,
                     drawdown_reduce_50=self.DRAWDOWN_REDUCE_50,
@@ -290,6 +302,7 @@ class IndustryRotationV1:
 
 
 # ── Helper ─────────────────────────────────────────────────────────────
+
 
 def _zscore(series: pd.Series) -> pd.Series:
     """Cross-sectional z-score."""

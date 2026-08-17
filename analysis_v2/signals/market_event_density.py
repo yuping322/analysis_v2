@@ -176,7 +176,9 @@ class MarketEventDensitySignal(SignalBase):
         try:
             idx_df = self._load_index(end_date or "2026-06-30")
             if not idx_df.empty:
-                daily = daily.join(idx_df[["ret_10d", "fwd_10d", "fwd_20d"]], how="left")
+                daily = daily.join(
+                    idx_df[["ret_10d", "fwd_10d", "fwd_20d"]], how="left"
+                )
         except Exception:
             pass
 
@@ -185,12 +187,8 @@ class MarketEventDensitySignal(SignalBase):
         daily["hi_surge"] = daily["density_surge"] >= self.surge_threshold
         if "ret_10d" in daily.columns:
             daily["trend_up"] = daily["ret_10d"] > 0
-            daily["signal_long"] = (
-                daily["hi_density"] & daily["trend_up"]
-            )
-            daily["signal_surge"] = (
-                daily["hi_surge"] & daily["trend_up"]
-            )
+            daily["signal_long"] = daily["hi_density"] & daily["trend_up"]
+            daily["signal_surge"] = daily["hi_surge"] & daily["trend_up"]
         else:
             daily["signal_long"] = daily["hi_density"]
             daily["signal_surge"] = daily["hi_surge"]
@@ -204,13 +202,26 @@ class MarketEventDensitySignal(SignalBase):
             daily["strength"] = daily["hi_density"].astype(float)
 
         # --- Format for SignalBase protocol ---
-        result = daily[["n_signals", "density_5d", "density_surge",
-                        "hi_density", "hi_surge", "signal_long", "signal_surge",
-                        "strength"]].copy()
+        result = daily[
+            [
+                "n_signals",
+                "density_5d",
+                "density_surge",
+                "hi_density",
+                "hi_surge",
+                "signal_long",
+                "signal_surge",
+                "strength",
+            ]
+        ].copy()
         result["type"] = "market_event_density"
         result["direction"] = "long"
         result = result.reset_index()  # make date a column, not index
-        result = result.rename(columns={"index": "date"}) if "index" in result.columns else result
+        result = (
+            result.rename(columns={"index": "date"})
+            if "index" in result.columns
+            else result
+        )
         # Keep extra columns for rich output; signal protocol uses date/type/direction/strength/metadata
         result["metadata"] = [
             {
@@ -220,9 +231,17 @@ class MarketEventDensitySignal(SignalBase):
                 "surge_threshold": self.surge_threshold,
                 "n_signals": int(r["n_signals"]),
                 "density_5d": int(r["density_5d"]),
-                "density_surge": float(r["density_surge"]) if not pd.isna(r["density_surge"]) else 0.0,
-                "p90_density": float(daily["density_5d"].rolling(60, min_periods=30).quantile(0.90).iloc[-1])
-                    if len(daily) > 30 else 0,
+                "density_surge": float(r["density_surge"])
+                if not pd.isna(r["density_surge"])
+                else 0.0,
+                "p90_density": float(
+                    daily["density_5d"]
+                    .rolling(60, min_periods=30)
+                    .quantile(0.90)
+                    .iloc[-1]
+                )
+                if len(daily) > 30
+                else 0,
             }
             for _, r in result.iterrows()
         ]
@@ -232,10 +251,14 @@ class MarketEventDensitySignal(SignalBase):
     def _load_index(self, end_date: str) -> pd.DataFrame:
         """从 parquet 直接加载指数日线。"""
         from datetime import timedelta
+
         # 通过 FactorCache 加载 index_daily 指数面板
         start = (pd.Timestamp(end_date) - timedelta(days=400)).strftime("%Y-%m-%d")
         panels = FactorCache().load_meta_panel(
-            "index_daily", start, end_date, ignore_partition=True,
+            "index_daily",
+            start,
+            end_date,
+            ignore_partition=True,
         )
         if not isinstance(panels, dict):
             return pd.DataFrame()
@@ -258,19 +281,30 @@ class MarketEventDensitySignal(SignalBase):
             idx[f"fwd_{p}d"] = close.pct_change(p).shift(-p)
         return idx
 
-    def compute_factor(self, symbol: str | None = None, end_date: str | None = None) -> dict[str, Any]:
+    def compute_factor(
+        self, symbol: str | None = None, end_date: str | None = None
+    ) -> dict[str, Any]:
         """计算当日因子值（轻量化, 返回 dict）。"""
         df = self.detect(symbol, end_date)
         if df.empty:
-            return {"date": end_date, "pool": self.pool_name,
-                    "density_5d": 0, "hi_density": False, "signal_long": False}
+            return {
+                "date": end_date,
+                "pool": self.pool_name,
+                "density_5d": 0,
+                "hi_density": False,
+                "signal_long": False,
+            }
         last = df.iloc[-1]
         return {
-            "date": str(last.name.date()) if hasattr(last.name, "date") else str(last.name),
+            "date": str(last.name.date())
+            if hasattr(last.name, "date")
+            else str(last.name),
             "pool": self.pool_name,
             "n_signals": int(last["n_signals"]),
             "density_5d": int(last["density_5d"]),
-            "density_surge": float(last["density_surge"]) if not pd.isna(last["density_surge"]) else 0.0,
+            "density_surge": float(last["density_surge"])
+            if not pd.isna(last["density_surge"])
+            else 0.0,
             "hi_density": bool(last["hi_density"]),
             "hi_surge": bool(last["hi_surge"]),
             "signal_long": bool(last["signal_long"]),
@@ -280,9 +314,19 @@ class MarketEventDensitySignal(SignalBase):
 
     def _empty_result(self) -> pd.DataFrame:
         return pd.DataFrame(
-            columns=["n_signals", "density_5d", "density_surge",
-                     "hi_density", "hi_surge", "signal_long", "signal_surge",
-                     "strength", "type", "direction", "metadata"]
+            columns=[
+                "n_signals",
+                "density_5d",
+                "density_surge",
+                "hi_density",
+                "hi_surge",
+                "signal_long",
+                "signal_surge",
+                "strength",
+                "type",
+                "direction",
+                "metadata",
+            ]
         )
 
 

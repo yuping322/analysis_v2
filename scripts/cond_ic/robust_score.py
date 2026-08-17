@@ -16,6 +16,7 @@
   uv run python3 scripts/cond_ic/robust_score.py --sample 30
   uv run python3 scripts/cond_ic/robust_score.py --full
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,6 +33,7 @@ sys.path.insert(0, str(ROOT))
 from analysis_v2.core import FactorCache
 
 # ---------------- Rolling IC engine ----------------
+
 
 def _cs_ic(factor_df: pd.DataFrame, returns_df: pd.DataFrame) -> float:
     """单截面 Spearman IC，要求 ≥30 只有效对。"""
@@ -91,7 +93,11 @@ def rolling_window_ic(
         std_ic = float(np.std(ics_arr, ddof=1)) if len(ics_arr) > 1 else 0.0
         n_dates = len(ics_arr)
         t_stat = mean_ic / (std_ic / np.sqrt(n_dates)) if std_ic > 0 else 0.0
-        sign_frac = float((np.sign(ics_arr) == np.sign(mean_ic)).mean()) if mean_ic != 0 else 0.0
+        sign_frac = (
+            float((np.sign(ics_arr) == np.sign(mean_ic)).mean())
+            if mean_ic != 0
+            else 0.0
+        )
         out[wid] = {
             "start": str(sub_f.index[0]),
             "end": str(sub_f.index[-1]),
@@ -133,7 +139,11 @@ def rolling_window_ic_from_series(
         std_ic = float(np.std(ics_arr, ddof=1)) if len(ics_arr) > 1 else 0.0
         n_dates = len(ics_arr)
         t_stat = mean_ic / (std_ic / np.sqrt(n_dates)) if std_ic > 0 else 0.0
-        sign_frac = float((np.sign(ics_arr) == np.sign(mean_ic)).mean()) if mean_ic != 0 else 0.0
+        sign_frac = (
+            float((np.sign(ics_arr) == np.sign(mean_ic)).mean())
+            if mean_ic != 0
+            else 0.0
+        )
         out[wid] = {
             "start": str(dates[start_idx]),
             "end": str(dates[end_idx - 1]),
@@ -149,6 +159,7 @@ def rolling_window_ic_from_series(
 
 
 # ---------------- RobustScore ----------------
+
 
 def robust_score(window_results: dict) -> dict:
     """对窗口结果计算 RobustScore + C/D 分类标签。"""
@@ -200,6 +211,7 @@ def robust_score(window_results: dict) -> dict:
 
 # ---------------- Factor pool ----------------
 
+
 def list_all_factors(start: str = "2024-01-01", end: str = "2026-07-31") -> list[str]:
     """从 FactorCache 拉真正可用的因子名清单。"""
     cache = FactorCache()
@@ -219,12 +231,17 @@ def sample_factors(
         selected = [f for f in include if f in all_f]
         rest = [f for f in all_f if f not in selected]
         n_rest = max(0, n - len(selected))
-        rest_sample = list(rng.choice(rest, size=min(n_rest, len(rest)), replace=False)) if rest else []
+        rest_sample = (
+            list(rng.choice(rest, size=min(n_rest, len(rest)), replace=False))
+            if rest
+            else []
+        )
         return selected + rest_sample
     return list(rng.choice(all_f, size=min(n, len(all_f)), replace=False))
 
 
 # ---------------- Main ----------------
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -236,10 +253,13 @@ def main():
     ap.add_argument("--step", type=int, default=5)
     ap.add_argument("--out", default="scripts/cond_ic/output/robust_score_v2.csv")
     ap.add_argument(
-        "--prefilter", default="",
+        "--prefilter",
+        default="",
         help="使用既有 full_eval.csv 预筛，输入文件路径，仅对该表中 p_value < 0.05 的因子打分",
     )
-    ap.add_argument("--resume", action="store_true", help="读已有 --out CSV，跳过已完成因子续跑")
+    ap.add_argument(
+        "--resume", action="store_true", help="读已有 --out CSV，跳过已完成因子续跑"
+    )
     args = ap.parse_args()
 
     print(f"=== S1 RobustScore | window={args.windows} step={args.step} ===")
@@ -247,8 +267,19 @@ def main():
     windows = [int(x) for x in args.windows.split(",")]
 
     # 抽样
-    champions = ["cr_20", "bear_power", "emac_60", "volume_1m", "mass",
-                 "mom20", "cci_88", "price_3m", "talib_cci_20", "talib_mfi_14", "talib_ad"]
+    champions = [
+        "cr_20",
+        "bear_power",
+        "emac_60",
+        "volume_1m",
+        "mass",
+        "mom20",
+        "cci_88",
+        "price_3m",
+        "talib_cci_20",
+        "talib_mfi_14",
+        "talib_ad",
+    ]
 
     # 预筛：基于既有 full_eval 取显著因子
     if args.prefilter:
@@ -257,9 +288,13 @@ def main():
             pre_df = pd.read_csv(pre_path)
             # p_value < 0.05 + n_dates >= 30
             if "ic_p_value" in pre_df.columns:
-                pre_df = pre_df[(pre_df["ic_p_value"] < 0.05) & (pre_df["n_dates"] >= 30)]
+                pre_df = pre_df[
+                    (pre_df["ic_p_value"] < 0.05) & (pre_df["n_dates"] >= 30)
+                ]
                 pre_factors = pre_df["factor"].tolist()
-                print(f"prefilter: {len(pre_factors)} factors pass (p<0.05 & n_dates>=30)")
+                print(
+                    f"prefilter: {len(pre_factors)} factors pass (p<0.05 & n_dates>=30)"
+                )
                 if args.full:
                     factors = pre_factors
                 else:
@@ -268,26 +303,45 @@ def main():
                     if args.sample > 0 and len(factors) > args.sample:
                         # 排序后取 top sample
                         if "ic_ir" in pre_df.columns:
-                            pre_df_sorted = pre_df.set_index("factor").loc[
-                                [f for f in factors if f in pre_df["factor"].values]
-                            ].sort_values("ic_ir", key=lambda s: s.abs(), ascending=False)
+                            pre_df_sorted = (
+                                pre_df.set_index("factor")
+                                .loc[
+                                    [f for f in factors if f in pre_df["factor"].values]
+                                ]
+                                .sort_values(
+                                    "ic_ir", key=lambda s: s.abs(), ascending=False
+                                )
+                            )
                             factors = list(pre_df_sorted.head(args.sample).index)
                             factors = list(set(factors + champions))
                     print(f"sample: {len(factors)} factors")
             else:
                 print("prefilter file missing 'ic_p_value' col, fallback to all")
-                factors = list_all_factors(args.start, args.end) if args.full else \
-                          sample_factors(args.sample, include=champions, start=args.start, end=args.end)
+                factors = (
+                    list_all_factors(args.start, args.end)
+                    if args.full
+                    else sample_factors(
+                        args.sample, include=champions, start=args.start, end=args.end
+                    )
+                )
         else:
             print(f"prefilter path not found: {pre_path}")
-            factors = list_all_factors(args.start, args.end) if args.full else \
-                      sample_factors(args.sample, include=champions, start=args.start, end=args.end)
+            factors = (
+                list_all_factors(args.start, args.end)
+                if args.full
+                else sample_factors(
+                    args.sample, include=champions, start=args.start, end=args.end
+                )
+            )
     elif args.full:
         factors = list_all_factors(args.start, args.end)
         print(f"full mode: {len(factors)} factors")
     else:
         factors = sample_factors(
-            args.sample, include=champions, start=args.start, end=args.end,
+            args.sample,
+            include=champions,
+            start=args.start,
+            end=args.end,
         )
         print(f"sample mode: {len(factors)} factors (incl. {len(champions)} champions)")
 
@@ -298,7 +352,9 @@ def main():
     returns_panel = np.log(close / close.shift(1))
     returns_panel = returns_panel.iloc[1:]  # 去掉首行 NaN
     print(f"returns panel: {returns_panel.shape}")
-    print("note: 2024-2025 many champion are sparse, expect RAW coverage in many windows.")
+    print(
+        "note: 2024-2025 many champion are sparse, expect RAW coverage in many windows."
+    )
 
     rows = []
     t0 = time.time()
@@ -316,7 +372,9 @@ def main():
     def save_incremental(rows_so_far):
         df = pd.DataFrame(rows_so_far)
         if not df.empty:
-            df = df.sort_values("robust_score", ascending=False, na_position="last").reset_index(drop=True)
+            df = df.sort_values(
+                "robust_score", ascending=False, na_position="last"
+            ).reset_index(drop=True)
         df.to_csv(out_path, index=False)
 
     for i, f in enumerate(factors, 1):
@@ -330,7 +388,10 @@ def main():
             common_dates = fdf.index.intersection(returns_panel.index)
             common_syms = fdf.columns.intersection(returns_panel.columns)
             if len(common_dates) < 60 or len(common_syms) < 30:
-                print(f"  [{i}/{len(factors)}] {f:<25} insufficient: dates={len(common_dates)} syms={len(common_syms)}", flush=True)
+                print(
+                    f"  [{i}/{len(factors)}] {f:<25} insufficient: dates={len(common_dates)} syms={len(common_syms)}",
+                    flush=True,
+                )
                 continue
             fdf = fdf.loc[common_dates, common_syms]
             rdt = returns_panel.loc[common_dates, common_syms]
@@ -339,7 +400,9 @@ def main():
             daily_ic = factor_cum_ic_series(fdf, rdt)
             per_window = {}
             for w in windows:
-                per_window[w] = rolling_window_ic_from_series(daily_ic, window=w, step=args.step)
+                per_window[w] = rolling_window_ic_from_series(
+                    daily_ic, window=w, step=args.step
+                )
 
             # 综合：3 个窗口结果取平均
             all_results = {}
@@ -353,9 +416,19 @@ def main():
                 "factor": f,
                 "n_dates_panel": len(common_dates),
                 "n_symbols": len(common_syms),
-                **{k: score[k] for k in ("n_windows", "mean_ic", "std_ic",
-                                          "robust_score", "signal_frac",
-                                          "sign_consistency", "max_abs_ic", "class")},
+                **{
+                    k: score[k]
+                    for k in (
+                        "n_windows",
+                        "mean_ic",
+                        "std_ic",
+                        "robust_score",
+                        "signal_frac",
+                        "sign_consistency",
+                        "max_abs_ic",
+                        "class",
+                    )
+                },
             }
             for w in windows:
                 wres = per_window[w]
@@ -373,10 +446,12 @@ def main():
             rows.append(row)
             el_factor = time.time() - t_factor
             el_total = time.time() - t0
-            print(f"  [{i}/{len(factors)}] {f:<25} class={score['class']} "
-                  f"R={score['robust_score']:.3f} frac={score['signal_frac']:.2f} "
-                  f"ic={score['mean_ic']:+.4f}  ({el_factor:.1f}s factor / {el_total:.1f}s total)",
-                  flush=True)
+            print(
+                f"  [{i}/{len(factors)}] {f:<25} class={score['class']} "
+                f"R={score['robust_score']:.3f} frac={score['signal_frac']:.2f} "
+                f"ic={score['mean_ic']:+.4f}  ({el_factor:.1f}s factor / {el_total:.1f}s total)",
+                flush=True,
+            )
 
             # 每 5 个因子保存一次
             if i % 5 == 0:
@@ -391,14 +466,33 @@ def main():
 
     # 摘要
     if rows:
-        df = pd.DataFrame(rows).sort_values("robust_score", ascending=False, na_position="last").reset_index(drop=True)
+        df = (
+            pd.DataFrame(rows)
+            .sort_values("robust_score", ascending=False, na_position="last")
+            .reset_index(drop=True)
+        )
         print("\n=== Class distribution ===")
         print(df["class"].value_counts().to_string())
         print("\n=== Top 10 robust ===")
-        cols = ["factor", "class", "robust_score", "signal_frac", "sign_consistency", "mean_ic", "std_ic"]
+        cols = [
+            "factor",
+            "class",
+            "robust_score",
+            "signal_frac",
+            "sign_consistency",
+            "mean_ic",
+            "std_ic",
+        ]
         print(df.head(10)[cols].to_string(index=False))
         print("\n=== Bottom 10 (likely D class) ===")
-        cols2 = ["factor", "class", "robust_score", "signal_frac", "max_abs_ic", "mean_ic"]
+        cols2 = [
+            "factor",
+            "class",
+            "robust_score",
+            "signal_frac",
+            "max_abs_ic",
+            "mean_ic",
+        ]
         print(df.tail(10)[cols2].to_string(index=False))
 
 

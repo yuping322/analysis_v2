@@ -93,7 +93,9 @@ class TestPhase2SingleStock:
     def test_group_rank_with_labels(self, ohlcv: pd.DataFrame) -> None:
         from analysis_v2.factors.expression.functions import group_rank
 
-        labels = pd.Series(["A", "A", "B", "B", "A"] * (len(ohlcv) // 5 + 1))[: len(ohlcv)]
+        labels = pd.Series(["A", "A", "B", "B", "A"] * (len(ohlcv) // 5 + 1))[
+            : len(ohlcv)
+        ]
         labels.index = ohlcv.index
         r = group_rank(ohlcv["close"], labels)
         assert r.notna().any()
@@ -112,10 +114,7 @@ class TestPhase2Panel:
     def _raw(panel: pd.DataFrame) -> dict[str, pd.DataFrame]:
         codes = np.array(["A", "B", "C"])
         industry = pd.DataFrame(
-            {
-                col: codes[i % len(codes)]
-                for i, col in enumerate(panel.columns)
-            },
+            {col: codes[i % len(codes)] for i, col in enumerate(panel.columns)},
             index=panel.index,
         )
         return {
@@ -171,5 +170,3 @@ class TestPhase2Panel:
             raw_columns=raw,
         )
         assert not r.isna().all()
-
-

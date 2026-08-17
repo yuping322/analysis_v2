@@ -50,7 +50,9 @@ logging.basicConfig(
 )
 
 
-def compute_str_salience(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+def compute_str_salience(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     """STR = sum(|r_i|^d * sign(r_i)) / sum(|r_i|^d) over last `window` days."""
     ret = close.pct_change().dropna(how="all")
     dates = ret.index
@@ -65,7 +67,9 @@ def compute_str_salience(close: pd.DataFrame, window: int = 5, delta: float = 1.
     return result
 
 
-def compute_resonance(str5: pd.DataFrame, str10: pd.DataFrame, str20: pd.DataFrame) -> pd.DataFrame:
+def compute_resonance(
+    str5: pd.DataFrame, str10: pd.DataFrame, str20: pd.DataFrame
+) -> pd.DataFrame:
     """三周期共振融合.
 
     规则:
@@ -79,7 +83,11 @@ def compute_resonance(str5: pd.DataFrame, str10: pd.DataFrame, str20: pd.DataFra
         s5 = str5.loc[dt]
         s10 = str10.loc[dt]
         s20 = str20.loc[dt]
-        common = s5.dropna().index.intersection(s10.dropna().index).intersection(s20.dropna().index)
+        common = (
+            s5.dropna()
+            .index.intersection(s10.dropna().index)
+            .intersection(s20.dropna().index)
+        )
         if len(common) == 0:
             continue
         s5_c, s10_c, s20_c = s5[common], s10[common], s20[common]
@@ -92,7 +100,8 @@ def compute_resonance(str5: pd.DataFrame, str10: pd.DataFrame, str20: pd.DataFra
 
         # 三周期同向: sum_sig = ±3, 打架: sum_sig in {-1, 1}
         result.loc[dt, common] = avg_str.where(
-            sum_sig.abs() == 3, avg_str * 0.3,
+            sum_sig.abs() == 3,
+            avg_str * 0.3,
         ).where(sum_sig.abs() >= 2, avg_str * 1.0)
 
         # 三周期同向 → ×1.5
@@ -137,7 +146,12 @@ def compute_ic_stats(factor: pd.DataFrame, ret: pd.DataFrame) -> dict:
     return {"mean_ic": mean_ic, "ir": ir, "ic_win_rate": win_rate, "n_days": len(ic_s)}
 
 
-def backtest_pnl(combined: pd.DataFrame, ret_panel: pd.DataFrame, top_n: int = TOP_N, hold_days: int = HOLD_DAYS) -> pd.Series:
+def backtest_pnl(
+    combined: pd.DataFrame,
+    ret_panel: pd.DataFrame,
+    top_n: int = TOP_N,
+    hold_days: int = HOLD_DAYS,
+) -> pd.Series:
     dates = list(combined.index)
     pnl: list[tuple[pd.Timestamp, float]] = []
     trade_idx = list(range(0, len(dates), hold_days))
@@ -159,7 +173,14 @@ def backtest_pnl(combined: pd.DataFrame, ret_panel: pd.DataFrame, top_n: int = T
 
 def metrics(daily_ret: pd.Series) -> dict:
     if daily_ret.empty or daily_ret.dropna().empty:
-        return {"ann_ret": 0, "sharpe": 0, "max_dd": 0, "calmar": 0, "monthly_win": 0, "n_days": 0}
+        return {
+            "ann_ret": 0,
+            "sharpe": 0,
+            "max_dd": 0,
+            "calmar": 0,
+            "monthly_win": 0,
+            "n_days": 0,
+        }
     rets = daily_ret.dropna()
     n = len(rets)
     total = float((1 + rets).prod())
@@ -173,8 +194,12 @@ def metrics(daily_ret: pd.Series) -> dict:
     monthly = (1 + rets).resample("ME").apply(lambda x: x.prod() - 1)
     monthly_win = float((monthly > 0).mean()) if len(monthly) > 0 else 0
     return {
-        "ann_ret": ann_ret, "sharpe": sharpe, "max_dd": max_dd,
-        "calmar": calmar, "monthly_win": monthly_win, "n_days": int(n),
+        "ann_ret": ann_ret,
+        "sharpe": sharpe,
+        "max_dd": max_dd,
+        "calmar": calmar,
+        "monthly_win": monthly_win,
+        "n_days": int(n),
     }
 
 
@@ -234,11 +259,18 @@ def run() -> dict:
     # 5. IC 对比
     print("\n[5] IC 对比...")
     ic_results: dict[str, dict] = {}
-    for label, panel in [("STR_5", str5_a), ("STR_10", str10_a), ("STR_20", str20_a), ("共振STR", reso_a)]:
+    for label, panel in [
+        ("STR_5", str5_a),
+        ("STR_10", str10_a),
+        ("STR_20", str20_a),
+        ("共振STR", reso_a),
+    ]:
         ic_results[label] = compute_ic_stats(panel, returns_a)
-        print(f"  {label:>8}: IC={ic_results[label]['mean_ic']:+.4f}  "
-              f"IR={ic_results[label]['ir']:.3f}  "
-              f"WinRate={ic_results[label]['ic_win_rate']:.1%}")
+        print(
+            f"  {label:>8}: IC={ic_results[label]['mean_ic']:+.4f}  "
+            f"IR={ic_results[label]['ir']:.3f}  "
+            f"WinRate={ic_results[label]['ic_win_rate']:.1%}"
+        )
 
     # 6. 回测对比
     print("\n[6] 回测 (top50 等权, 21d 调仓)...")
@@ -262,7 +294,9 @@ def run() -> dict:
     # ── 方案 A: 共振 STR ──
     bt_results["A_共振STR"] = backtest_pnl(reso_a, returns_a)
 
-    def _align_ranked_mean(panels: list[pd.DataFrame], ref: pd.DataFrame) -> pd.DataFrame:
+    def _align_ranked_mean(
+        panels: list[pd.DataFrame], ref: pd.DataFrame
+    ) -> pd.DataFrame:
         """Align all panels to ref's columns/index, rank pct, then mean with skipna."""
         aligned = []
         for p in panels:
@@ -279,7 +313,9 @@ def run() -> dict:
     bt_results["B_共振+5因子"] = backtest_pnl(b_combined, returns_a)
 
     # ── 方案 C: 共振 STR + 所有因子 (含 STR 各周期) ──
-    all_factor_panels = [reso_a, str5_a, str10_a, str20_a] + [factors[k] for k in avail_factors]
+    all_factor_panels = [reso_a, str5_a, str10_a, str20_a] + [
+        factors[k] for k in avail_factors
+    ]
     c_combined = _align_ranked_mean(all_factor_panels, reso_a)
     bt_results["C_共振+全因子"] = backtest_pnl(c_combined, returns_a)
 
@@ -289,24 +325,26 @@ def run() -> dict:
     metric_labels = ["年化收益", "Sharpe", "最大回撤", "Calmar", "月胜率", "天数"]
     all_metrics: dict[str, dict] = {}
     print()
-    bt_df = pd.DataFrame({
-        "年化收益": [],
-        "Sharpe": [],
-        "最大回撤": [],
-        "Calmar": [],
-        "月胜率": [],
-        "天数": [],
-    })
+    bt_df = pd.DataFrame(
+        {
+            "年化收益": [],
+            "Sharpe": [],
+            "最大回撤": [],
+            "Calmar": [],
+            "月胜率": [],
+            "天数": [],
+        }
+    )
     for label, pnl in bt_results.items():
         m = metrics(pnl)
         all_metrics[label] = m
         bt_df.loc[label] = [
-            f"{m['ann_ret']*100:+6.2f}%",
+            f"{m['ann_ret'] * 100:+6.2f}%",
             f"{m['sharpe']:.3f}",
-            f"{m['max_dd']*100:.2f}%",
+            f"{m['max_dd'] * 100:.2f}%",
             f"{m['calmar']:.3f}",
             f"{m['monthly_win']:.1%}",
-            str(m['n_days']),
+            str(m["n_days"]),
         ]
     print_table(bt_df)
 
@@ -320,8 +358,10 @@ def run() -> dict:
         "ic_comparison": ic_results,
         "backtest": {k: v for k, v in all_metrics.items()},
         "params": {
-            "start": START, "end": END,
-            "top_n": TOP_N, "hold_days": HOLD_DAYS,
+            "start": START,
+            "end": END,
+            "top_n": TOP_N,
+            "hold_days": HOLD_DAYS,
             "str_windows": [5, 10, 20],
             "extra_factors": avail_factors,
         },
@@ -349,17 +389,20 @@ def run() -> dict:
     lines.append("|------|--------:|------:|--------:|------:|------:|----:|\n")
     for label, m in all_metrics.items():
         lines.append(
-            f"| {label} | {m['ann_ret']*100:+6.2f}% | {m['sharpe']:.3f} | "
-            f"{m['max_dd']*100:.2f}% | {m['calmar']:.2f} | "
+            f"| {label} | {m['ann_ret'] * 100:+6.2f}% | {m['sharpe']:.3f} | "
+            f"{m['max_dd'] * 100:.2f}% | {m['calmar']:.2f} | "
             f"{m['monthly_win']:.1%} | {m['n_days']} |\n"
         )
     (out_dir / "report.md").write_text("".join(lines))
 
     import subprocess
+
     try:
         sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=CACHE_DIR.parent, stderr=subprocess.DEVNULL, text=True,
+            cwd=CACHE_DIR.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         sha = "unknown"

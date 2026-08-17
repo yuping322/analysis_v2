@@ -38,6 +38,7 @@ OUT = OUTPUT_DIR / _RID
 
 # ── helpers ──────────────────────────────────────────────────────
 
+
 def _dedup_sql(base: Path) -> str:
     return f"""
     SELECT * EXCLUDE _rn FROM (
@@ -49,18 +50,28 @@ def _dedup_sql(base: Path) -> str:
     ) WHERE _rn = 1
     """
 
+
 def _sharpe(ret, rf=0.02, periods=250):
     if len(ret) < 5 or np.std(ret) == 0:
         return 0.0
-    return float(np.sqrt(periods) * (np.mean(ret) - rf/periods) / np.std(ret))
+    return float(np.sqrt(periods) * (np.mean(ret) - rf / periods) / np.std(ret))
+
 
 def _save(data: dict):
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "result.json").write_text(json.dumps(data, indent=2, default=str, ensure_ascii=False))
-    (OUT / "manifest.json").write_text(json.dumps({
-        "run_id": _RID, "command": "sentiment_definitive",
-        "exit_code": 0, "timestamp": datetime.now().isoformat()
-    }))
+    (OUT / "result.json").write_text(
+        json.dumps(data, indent=2, default=str, ensure_ascii=False)
+    )
+    (OUT / "manifest.json").write_text(
+        json.dumps(
+            {
+                "run_id": _RID,
+                "command": "sentiment_definitive",
+                "exit_code": 0,
+                "timestamp": datetime.now().isoformat(),
+            }
+        )
+    )
     md = []
     md.append("# 情绪周期全信号最终分析\n")
     md.append(f"> 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}  ")
@@ -68,9 +79,12 @@ def _save(data: dict):
     for section, content in data.items():
         if isinstance(content, dict):
             md.append(f"\n## {section}\n")
-            md.append(f"```json\n{json.dumps(content, indent=2, default=str, ensure_ascii=False)[:2000]}\n```\n")
+            md.append(
+                f"```json\n{json.dumps(content, indent=2, default=str, ensure_ascii=False)[:2000]}\n```\n"
+            )
     (OUT / "report.md").write_text("\n".join(md))
     print(f"\n  Results → {OUT}/")
+
 
 con = duckdb.connect()
 results = {}
@@ -90,7 +104,11 @@ dup_removed = max(0, r[0] - r[1])
 print(f"  Pre-dedup rows: {r[0]:,}")
 print(f"  Unique sym-date: {r[1]:,}")
 print(f"  Duplicates removed: {dup_removed:,}")
-results["0_data_health"] = {"pre_dedup": r[0], "unique_sym_date": r[1], "dup_removed": dup_removed}
+results["0_data_health"] = {
+    "pre_dedup": r[0],
+    "unique_sym_date": r[1],
+    "dup_removed": dup_removed,
+}
 
 # Build base view: deduped stock_daily with leads/lags
 con.execute(f"""
@@ -112,7 +130,7 @@ print("  Base view created.")
 # ═══════════════════════════════════════════════════════════════════
 # 1. S1 — PREMIUM MOMENTUM (forward-looking)
 # ═══════════════════════════════════════════════════════════════════
-print(f"\n{'='*60}\n1. S1 PREMIUM MOMENTUM\n{'='*60}")
+print(f"\n{'=' * 60}\n1. S1 PREMIUM MOMENTUM\n{'=' * 60}")
 
 s1 = con.execute("""
     SELECT date,
@@ -135,29 +153,44 @@ corr_predictive = valid["sig_lag1"].corr(valid["tgt_tradeable"])
 print(f"  Corr(signal[t-1], tradeable[t]): {corr_predictive:.4f}")
 
 # Quintile test
-valid["qtile"] = pd.qcut(valid["sig_lag1"].rank(method="first"), 5,
-                          labels=["Q1(neg)", "Q2", "Q3", "Q4", "Q5(pos)"])
+valid["qtile"] = pd.qcut(
+    valid["sig_lag1"].rank(method="first"),
+    5,
+    labels=["Q1(neg)", "Q2", "Q3", "Q4", "Q5(pos)"],
+)
 s1_results = {}
 for q in ["Q1(neg)", "Q2", "Q3", "Q4", "Q5(pos)"]:
     sub = valid[valid["qtile"] == q]
     tr = sub["tgt_tradeable"]
     sh = _sharpe(tr)
-    s1_results[q] = {"n": len(sub), "mean_daily_pct": round(tr.mean() * 100, 3),
-                     "sharpe": round(sh, 2), "pos_pct": round((tr > 0).mean(), 3)}
-    print(f"  {q}: n={len(sub):4d} mean={tr.mean()*100:+.3f}%/d Sharpe={sh:.2f}")
+    s1_results[q] = {
+        "n": len(sub),
+        "mean_daily_pct": round(tr.mean() * 100, 3),
+        "sharpe": round(sh, 2),
+        "pos_pct": round((tr > 0).mean(), 3),
+    }
+    print(f"  {q}: n={len(sub):4d} mean={tr.mean() * 100:+.3f}%/d Sharpe={sh:.2f}")
 
 # Per-trade: individual stock level
-s1_per_trade = con.execute("""
+s1_per_trade = (
+    con.execute("""
     SELECT (next_close - next_open) / NULLIF(next_open, 0) AS ret
     FROM sd_prem
     WHERE close >= prev_close * 1.095 AND prev_close IS NOT NULL
         AND next_open IS NOT NULL AND next_close IS NOT NULL
         AND date >= '2018-01-01'
-""").fetchdf()["ret"].dropna()
-print(f"  Per-trade: n={len(s1_per_trade):,} mean={s1_per_trade.mean()*100:+.3f}% Sharpe={_sharpe(s1_per_trade):.2f}")
-s1_results["per_trade_all"] = {"n": len(s1_per_trade),
+""")
+    .fetchdf()["ret"]
+    .dropna()
+)
+print(
+    f"  Per-trade: n={len(s1_per_trade):,} mean={s1_per_trade.mean() * 100:+.3f}% Sharpe={_sharpe(s1_per_trade):.2f}"
+)
+s1_results["per_trade_all"] = {
+    "n": len(s1_per_trade),
     "mean_pct": round(s1_per_trade.mean() * 100, 3),
-    "sharpe": round(_sharpe(s1_per_trade), 2)}
+    "sharpe": round(_sharpe(s1_per_trade), 2),
+}
 
 # Per-trade by daily-level premium quartile
 daily_qtile = valid[["date", "qtile"]].copy()
@@ -187,7 +220,7 @@ for q in ["Q1(neg)", "Q2", "Q3", "Q4", "Q5(pos)"]:
         "sharpe": round(sh, 2),
         "pos_pct": round((r > 0).mean(), 3),
     }
-    print(f"  {q} per-trade: n={len(r):,} mean={r.mean()*100:+.3f}% Sharpe={sh:.2f}")
+    print(f"  {q} per-trade: n={len(r):,} mean={r.mean() * 100:+.3f}% Sharpe={sh:.2f}")
 # Spread Q5(pos) - Q1(neg)
 q5 = s1_pt[s1_pt["qtile"] == "Q5(pos)"]["ret"]
 q1 = s1_pt[s1_pt["qtile"] == "Q1(neg)"]["ret"]
@@ -198,15 +231,21 @@ if len(q5) >= 5 and len(q1) >= 5 and q5.std() > 1e-12 and q1.std() > 1e-12:
     p_spread = round(p_spread, 4) if not np.isnan(p_spread) else None
 else:
     p_spread = None
-print(f"  Spread Q5(pos)-Q1(neg): {spread*100:+.3f}% p={p_spread}")  # BUGFIX: Q1(neg) label
-s1_results["spread_q5_q1"] = {"spread_pct": round(spread * 100, 3), "label": "Q5(pos)-Q1(neg)", "p_value": p_spread}
+print(
+    f"  Spread Q5(pos)-Q1(neg): {spread * 100:+.3f}% p={p_spread}"
+)  # BUGFIX: Q1(neg) label
+s1_results["spread_q5_q1"] = {
+    "spread_pct": round(spread * 100, 3),
+    "label": "Q5(pos)-Q1(neg)",
+    "p_value": p_spread,
+}
 s1_results["predictive_corr"] = round(corr_predictive, 4)
 results["1_S1_PremiumMomentum"] = s1_results
 
 # ═══════════════════════════════════════════════════════════════════
 # 2. S2 — SEAL QUALITY
 # ═══════════════════════════════════════════════════════════════════
-print(f"\n{'='*60}\n2. S2 SEAL QUALITY\n{'='*60}")
+print(f"\n{'=' * 60}\n2. S2 SEAL QUALITY\n{'=' * 60}")
 
 s2 = con.execute("""
     SELECT date, symbol,
@@ -222,8 +261,9 @@ s2 = con.execute("""
 print(f"  N limit-up days: {len(s2):,}")
 
 s2["seal_rank"] = s2["seal_tightness"].rank(method="dense", ascending=True)
-s2["seal_qtile"] = pd.cut(s2["seal_rank"], bins=5,
-                           labels=["Q1_weak", "Q2", "Q3", "Q4", "Q5_strong"])
+s2["seal_qtile"] = pd.cut(
+    s2["seal_rank"], bins=5, labels=["Q1_weak", "Q2", "Q3", "Q4", "Q5_strong"]
+)
 s2_results = {}
 for q in ["Q1_weak", "Q2", "Q3", "Q4", "Q5_strong"]:
     sub = s2[s2["seal_qtile"] == q]
@@ -231,11 +271,17 @@ for q in ["Q1_weak", "Q2", "Q3", "Q4", "Q5_strong"]:
     if len(tr) == 0:
         continue
     sh = _sharpe(tr)
-    s2_results[q] = {"n": len(tr), "mean_pct": round(tr.mean() * 100, 3),
-        "sharpe": round(sh, 2), "pos_pct": round((tr > 0).mean(), 3)}
+    s2_results[q] = {
+        "n": len(tr),
+        "mean_pct": round(tr.mean() * 100, 3),
+        "sharpe": round(sh, 2),
+        "pos_pct": round((tr > 0).mean(), 3),
+    }
     gap_mean = sub["next_gap"].dropna().mean()
     s2_results[q]["mean_gap_pct"] = round(gap_mean * 100, 3)
-    print(f"  {q}: n={len(tr):,} tradeable={tr.mean()*100:+.3f}% gap={gap_mean*100:+.3f}% Sharpe={sh:.2f}")
+    print(
+        f"  {q}: n={len(tr):,} tradeable={tr.mean() * 100:+.3f}% gap={gap_mean * 100:+.3f}% Sharpe={sh:.2f}"
+    )
 
 # Spread
 q5t = s2[s2["seal_qtile"] == "Q5_strong"]["next_tradeable"]
@@ -248,16 +294,19 @@ if len(q5t) >= 5 and len(q1t) >= 5 and q5t.std() > 1e-12 and q1t.std() > 1e-12:
 else:
     p_s2 = None
 reverse_sp = q1t.mean() - q5t.mean()
-print(f"  Spread (strong - weak): {sp_s2*100:+.3f}% p={p_s2}")
-print(f"  Reversed spread (weak - strong): {reverse_sp*100:+.3f}%")
-s2_results["spread_strong_minus_weak"] = {"spread_pct": round(sp_s2 * 100, 3),
-    "reversed_spread_pct": round(reverse_sp * 100, 3), "p_value": p_s2}
+print(f"  Spread (strong - weak): {sp_s2 * 100:+.3f}% p={p_s2}")
+print(f"  Reversed spread (weak - strong): {reverse_sp * 100:+.3f}%")
+s2_results["spread_strong_minus_weak"] = {
+    "spread_pct": round(sp_s2 * 100, 3),
+    "reversed_spread_pct": round(reverse_sp * 100, 3),
+    "p_value": p_s2,
+}
 results["2_S2_SealQuality"] = s2_results
 
 # ═══════════════════════════════════════════════════════════════════
 # 3. REGIME STATE MACHINE
 # ═══════════════════════════════════════════════════════════════════
-print(f"\n{'='*60}\n3. REGIME STATE MACHINE\n{'='*60}")
+print(f"\n{'=' * 60}\n3. REGIME STATE MACHINE\n{'=' * 60}")
 
 reg = con.execute("""
     SELECT date,
@@ -270,6 +319,7 @@ reg = con.execute("""
 reg["lu_ma20"] = reg["n_lu"].rolling(20, min_periods=20).mean()
 reg["tr_ma20"] = reg["avg_tradeable"].rolling(20, min_periods=20).mean()
 
+
 def classify(row):
     if pd.isna(row["lu_ma20"]) or pd.isna(row["tr_ma20"]):
         return None
@@ -281,6 +331,7 @@ def classify(row):
         return "HEAT"
     return "COOLING"
 
+
 reg["regime"] = reg.apply(classify, axis=1)
 reg = reg.dropna(subset=["regime"])
 
@@ -291,9 +342,12 @@ for rl in ["ICE", "WARMING", "HEAT", "COOLING"]:
     if len(tr) == 0:
         continue
     sh = _sharpe(tr)
-    reg_results[rl] = {"n": len(sub), "mean_daily_pct": round(tr.mean() * 100, 3),
-        "sharpe": round(sh, 2)}
-    print(f"  {rl}: n={len(sub):>5} mean={tr.mean()*100:+.3f}%/d Sharpe={sh:.2f}")
+    reg_results[rl] = {
+        "n": len(sub),
+        "mean_daily_pct": round(tr.mean() * 100, 3),
+        "sharpe": round(sh, 2),
+    }
+    print(f"  {rl}: n={len(sub):>5} mean={tr.mean() * 100:+.3f}%/d Sharpe={sh:.2f}")
 
 # Regime mapping
 results["3_Regime"] = reg_results
@@ -307,11 +361,15 @@ results["3_Regime"]["regime_logic"] = {
 # ═══════════════════════════════════════════════════════════════════
 # 4. S4 — DRAGON-TIGER TIMING
 # ═══════════════════════════════════════════════════════════════════
-print(f"\n{'='*60}\n4. S4 DRAGON-TIGER\n{'='*60}")
+print(f"\n{'=' * 60}\n4. S4 DRAGON-TIGER\n{'=' * 60}")
 
-dt_cols = con.execute(f"""
+dt_cols = (
+    con.execute(f"""
     SELECT column_name FROM (DESCRIBE SELECT * FROM read_parquet('{DRAGON}/*/data.parquet', union_by_name=true))
-""").fetchdf()["column_name"].tolist()
+""")
+    .fetchdf()["column_name"]
+    .tolist()
+)
 print(f"  DT columns: {dt_cols}")
 
 has_adjust = "adjust" in dt_cols
@@ -325,7 +383,11 @@ print(f"  DT days: {len(dt):,}")
 
 # Day-level: DT net > 0 → predict next day's limit-up returns
 # Merge with regime
-dt_day = dt if not has_adjust else dt.groupby("date").agg({"net_amount": "sum"}).reset_index()
+dt_day = (
+    dt
+    if not has_adjust
+    else dt.groupby("date").agg({"net_amount": "sum"}).reset_index()
+)
 merged = reg.merge(dt_day[["date", "net_amount"]], on="date", how="inner")
 
 if len(merged) > 0:
@@ -335,11 +397,16 @@ if len(merged) > 0:
         tr = sub["avg_tradeable"].dropna()
         if len(tr) > 0:
             sh = _sharpe(tr)
-            print(f"  {lbl}: n={len(sub):,} mean={tr.mean()*100:+.3f}%/d Sharpe={sh:.2f}")
+            print(
+                f"  {lbl}: n={len(sub):,} mean={tr.mean() * 100:+.3f}%/d Sharpe={sh:.2f}"
+            )
 
-    spread_dt = merged[merged["dt_pos"]]["avg_tradeable"].mean() - merged[~merged["dt_pos"]]["avg_tradeable"].mean()
+    spread_dt = (
+        merged[merged["dt_pos"]]["avg_tradeable"].mean()
+        - merged[~merged["dt_pos"]]["avg_tradeable"].mean()
+    )
     corr_dt = merged["net_amount"].corr(merged["avg_tradeable"])
-    print(f"  Spread (DT>0 - DT<=0): {spread_dt*100:+.3f}%")
+    print(f"  Spread (DT>0 - DT<=0): {spread_dt * 100:+.3f}%")
     print(f"  Corr(DT_net, tradeable): {corr_dt:.4f}")
     results["4_DragonTiger"] = {
         "spread_pct": round(spread_dt * 100, 3),
@@ -354,7 +421,7 @@ else:
 # ═══════════════════════════════════════════════════════════════════
 # 5. SIGNAL COMBINATIONS — find the best
 # ═══════════════════════════════════════════════════════════════════
-print(f"\n{'='*60}\n5. SIGNAL COMBINATIONS\n{'='*60}")
+print(f"\n{'=' * 60}\n5. SIGNAL COMBINATIONS\n{'=' * 60}")
 
 # Build combined dataset
 combo = s1.merge(reg[["date", "regime"]], on="date", how="left")
@@ -371,52 +438,81 @@ tr_warm = combo[combo["regime"] == "WARMING"]["tgt_tradeable"]
 tr_cool = combo[combo["regime"] == "COOLING"]["tgt_tradeable"]
 tr_heat = combo[combo["regime"] == "HEAT"]["tgt_tradeable"]
 tr_ice = combo[combo["regime"] == "ICE"]["tgt_tradeable"]
-for lbl, s in [("WARMING", tr_warm), ("COOLING", tr_cool), ("HEAT", tr_heat), ("ICE", tr_ice)]:
+for lbl, s in [
+    ("WARMING", tr_warm),
+    ("COOLING", tr_cool),
+    ("HEAT", tr_heat),
+    ("ICE", tr_ice),
+]:
     if len(s) > 0:
-        strategies[f"regime_{lbl}"] = {"n": len(s), "mean_daily_pct": round(s.mean() * 100, 3),
-            "sharpe": round(_sharpe(s), 2)}
+        strategies[f"regime_{lbl}"] = {
+            "n": len(s),
+            "mean_daily_pct": round(s.mean() * 100, 3),
+            "sharpe": round(_sharpe(s), 2),
+        }
 
 # B: Avoid ICE
 all_except_ice = combo[combo["regime"] != "ICE"]["tgt_tradeable"]
-strategies["all_except_ICE"] = {"n": len(all_except_ice),
+strategies["all_except_ICE"] = {
+    "n": len(all_except_ice),
     "mean_daily_pct": round(all_except_ice.mean() * 100, 3),
-    "sharpe": round(_sharpe(all_except_ice), 2)}
+    "sharpe": round(_sharpe(all_except_ice), 2),
+}
 
 # C: S1 quartiles (daily)
 combo["sig_lag1"] = combo["sig_prem"].shift(1)
 combo = combo.dropna(subset=["sig_lag1"])
-combo["s1_qtile"] = pd.qcut(combo["sig_lag1"].rank(method="first"), 4, labels=["Q1", "Q2", "Q3", "Q4"])
+combo["s1_qtile"] = pd.qcut(
+    combo["sig_lag1"].rank(method="first"), 4, labels=["Q1", "Q2", "Q3", "Q4"]
+)
 for q in ["Q1", "Q2", "Q3", "Q4"]:
     sub = combo[combo["s1_qtile"] == q]
     tr = sub["tgt_tradeable"]
-    strategies[f"S1_{q}"] = {"n": len(sub), "mean_daily_pct": round(tr.mean() * 100, 3),
-        "sharpe": round(_sharpe(tr), 2)}
+    strategies[f"S1_{q}"] = {
+        "n": len(sub),
+        "mean_daily_pct": round(tr.mean() * 100, 3),
+        "sharpe": round(_sharpe(tr), 2),
+    }
 
 # D: Regime + DT
 cond_best = (combo["regime"].isin(["WARMING", "COOLING"])) & (combo["dt_pos"])
 strat_best = combo[cond_best]["tgt_tradeable"]
 if len(strat_best) > 0:
-    strategies["regime_good_and_dt_pos"] = {"n": len(strat_best),
+    strategies["regime_good_and_dt_pos"] = {
+        "n": len(strat_best),
         "mean_daily_pct": round(strat_best.mean() * 100, 3),
-        "sharpe": round(_sharpe(strat_best), 2)}
+        "sharpe": round(_sharpe(strat_best), 2),
+    }
 
-for name, metrics in sorted(strategies.items(), key=lambda x: x[1]["sharpe"], reverse=True):
-    print(f"  {name}: n={metrics['n']} mean={metrics['mean_daily_pct']:+.3f}%/d Sharpe={metrics['sharpe']:.2f}")
+for name, metrics in sorted(
+    strategies.items(), key=lambda x: x[1]["sharpe"], reverse=True
+):
+    print(
+        f"  {name}: n={metrics['n']} mean={metrics['mean_daily_pct']:+.3f}%/d Sharpe={metrics['sharpe']:.2f}"
+    )
 
 best_name = max(strategies, key=lambda k: strategies[k]["sharpe"])
-print(f"\n  🏆 Best strategy: {best_name} (Sharpe={strategies[best_name]['sharpe']:.2f})")
+print(
+    f"\n  🏆 Best strategy: {best_name} (Sharpe={strategies[best_name]['sharpe']:.2f})"
+)
 results["5_SignalCombinations"] = strategies
 results["5_SignalCombinations"]["best"] = best_name
 
 # ═══════════════════════════════════════════════════════════════════
 # 6. DATA AVAILABILITY (S3/S5/S6)
 # ═══════════════════════════════════════════════════════════════════
-print(f"\n{'='*60}\n6. DATA AVAILABILITY — S3/S5/S6\n{'='*60}")
+print(f"\n{'=' * 60}\n6. DATA AVAILABILITY — S3/S5/S6\n{'=' * 60}")
 
 data_check = {}
-for name, path in [("north_money", NORTH), ("margin_trading", MARGIN), ("block_trade", BLOCK)]:
+for name, path in [
+    ("north_money", NORTH),
+    ("margin_trading", MARGIN),
+    ("block_trade", BLOCK),
+]:
     try:
-        rng = con.execute(f"SELECT min(date), max(date), count(*) FROM read_parquet('{path}/*/data.parquet', union_by_name=true)").fetchone()
+        rng = con.execute(
+            f"SELECT min(date), max(date), count(*) FROM read_parquet('{path}/*/data.parquet', union_by_name=true)"
+        ).fetchone()
         data_check[name] = {"start": str(rng[0]), "end": str(rng[1]), "n": rng[2]}
         print(f"  {name}: {str(rng[0])[:10]} — {str(rng[1])[:10]} ({rng[2]:,} rows)")
     except Exception as e:
@@ -427,13 +523,13 @@ results["6_DataAvailability"] = data_check
 results["6_DataAvailability"]["verdict"] = {
     "S3_concept_diffusion": "NOT FEASIBLE — concept_constituents is static snapshot, not time series",
     "S5_margin_north": "NOT TESTABLE — margin_trading only 2025+, north_holdings available but not adapted",
-    "S6_event_driven": "NOT TESTABLE — block_trade available but limited, needs repurchase/placement data"
+    "S6_event_driven": "NOT TESTABLE — block_trade available but limited, needs repurchase/placement data",
 }
 
 # ═══════════════════════════════════════════════════════════════════
 # SAVE + SUMMARY
 # ═══════════════════════════════════════════════════════════════════
-print(f"\n{'='*60}\nSAVING RESULTS\n{'='*60}")
+print(f"\n{'=' * 60}\nSAVING RESULTS\n{'=' * 60}")
 _save(results)
 print(f"\nDone → {OUT}")
 con.close()

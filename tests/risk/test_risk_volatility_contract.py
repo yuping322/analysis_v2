@@ -30,7 +30,9 @@ def _mock_data_source(df: pd.DataFrame) -> MagicMock:
     return ds
 
 
-def _synthetic_ohlcv(n: int = 40, vol_scale: float = 0.02, seed: int = 0) -> pd.DataFrame:
+def _synthetic_ohlcv(
+    n: int = 40, vol_scale: float = 0.02, seed: int = 0
+) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     dates = pd.bdate_range("2023-01-02", periods=n)
     returns = rng.normal(scale=vol_scale, size=n)
@@ -54,7 +56,9 @@ class TestCalculateDownsideDeviation:
 
     def test_annual_trading_days_changes_scale(self):
         returns = pd.Series([0.02, -0.01, 0.03, -0.02, 0.01, -0.015])
-        low = calculate_downside_deviation(returns, threshold=0.0, annual_trading_days=4)
+        low = calculate_downside_deviation(
+            returns, threshold=0.0, annual_trading_days=4
+        )
         high = calculate_downside_deviation(
             returns, threshold=0.0, annual_trading_days=252
         )

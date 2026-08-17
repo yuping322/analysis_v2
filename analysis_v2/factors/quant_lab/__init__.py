@@ -1,6 +1,7 @@
 """Quant Lab factor module — pure functions on wide panels (date x symbol).
 All functions operate on pandas DataFrames. No dependencies on external data sources.
 """
+
 from .flow import (
     baker_wurgler_proxy,
     order_imbalance_proxy,
@@ -28,11 +29,29 @@ from .volatility import (
 )
 
 __all__ = [
-    "amihud_illiquidity", "amount_std", "baker_wurgler_proxy", "bbic",
-    "ema_trend", "long_term_reversal", "ma_signal", "macd_hist",
-    "momentum", "order_imbalance_proxy", "price_10d_momentum",
-    "price_10d_reversal", "price_volume_corr", "process_factor",
-    "reversal", "rsi", "rsi_deviation", "standardize",
-    "turnover", "turnover_inv", "vol_exchange_ratio", "volatility",
-    "volatility_inv", "volume_amplitude", "winsorize",
+    "amihud_illiquidity",
+    "amount_std",
+    "baker_wurgler_proxy",
+    "bbic",
+    "ema_trend",
+    "long_term_reversal",
+    "ma_signal",
+    "macd_hist",
+    "momentum",
+    "order_imbalance_proxy",
+    "price_10d_momentum",
+    "price_10d_reversal",
+    "price_volume_corr",
+    "process_factor",
+    "reversal",
+    "rsi",
+    "rsi_deviation",
+    "standardize",
+    "turnover",
+    "turnover_inv",
+    "vol_exchange_ratio",
+    "volatility",
+    "volatility_inv",
+    "volume_amplitude",
+    "winsorize",
 ]

@@ -234,8 +234,7 @@ class TickBuffer:
                 }
             )
 
-        df = pd.DataFrame(records, index=[t.timestamp for t in ticks])
-        return df
+        return pd.DataFrame(records, index=[t.timestamp for t in ticks])
 
     def clear(self, symbol: str | None = None) -> None:
         """Clear buffer for a symbol or all symbols.

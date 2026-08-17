@@ -53,17 +53,21 @@ def _patch_gates(monkeypatch):
     monkeypatch.setattr(
         "analysis_v2.factors.champions.ingest._gather_oos_gate",
         lambda f, c: {
-            "pass_gate": True, "n_windows": 4,
-            "oos_sharpe": 0.9, "is_sharpe": 1.5,
+            "pass_gate": True,
+            "n_windows": 4,
+            "oos_sharpe": 0.9,
+            "is_sharpe": 1.5,
             "sharpe_decay_rate": 0.2,
             "direction_consistency": 0.75,
         },
     )
     monkeypatch.setattr(
-        "analysis_v2.factors.champions.ingest._gather_dsr_gate", lambda f, c: 0.8,
+        "analysis_v2.factors.champions.ingest._gather_dsr_gate",
+        lambda f, c: 0.8,
     )
     monkeypatch.setattr(
-        "analysis_v2.factors.champions.ingest._gather_pbo_gate", lambda f, c: 0.3,
+        "analysis_v2.factors.champions.ingest._gather_pbo_gate",
+        lambda f, c: 0.3,
     )
     monkeypatch.setattr(
         "analysis_v2.factors.champions.ingest._gather_neutralized_ic_gate",
@@ -137,7 +141,8 @@ def test_ingest_to_graduate_to_citation_flow(tmp_path, monkeypatch):
 
     # 5. The generated factor module is importable + has the right name.
     spec = importlib.util.spec_from_file_location(
-        "e2e_alpha_grad_mod", grad_result.target_path,
+        "e2e_alpha_grad_mod",
+        grad_result.target_path,
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

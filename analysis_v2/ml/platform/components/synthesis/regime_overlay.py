@@ -67,9 +67,7 @@ class DiscreteRegimeOverlay:
         cfg_t = self.cfg["trend"]
         return "trending" if er > cfg_t["er_threshold"] else "choppy"
 
-    def resolve_state(
-        self, benchmark_close: pd.Series
-    ) -> dict[str, Any]:
+    def resolve_state(self, benchmark_close: pd.Series) -> dict[str, Any]:
         """输入中证800日收盘价序列，返回当前状态 + 动作。"""
         cfg_v = self.cfg["volatility"]
         cfg_t = self.cfg["trend"]

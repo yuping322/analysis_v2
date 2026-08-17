@@ -6,6 +6,7 @@
 5. Pickle panels for Top-N (so Gate can re-load without re-reading)
 6. Generate report.md
 """
+
 from __future__ import annotations
 
 import logging
@@ -63,6 +64,7 @@ def _eval_one(name: str) -> dict | None:
 
         # Cross-sectional rank IC per date
         from scipy.stats import spearmanr
+
         ic_list = []
         for d in fa.index:
             f_row = fa.loc[d].dropna()
@@ -122,11 +124,17 @@ def main():
 
     import pyarrow.parquet as pq
 
-    files = sorted(glob.glob("data_cache/factors/consolidated_v3/2026/factors_*.parquet"))
+    files = sorted(
+        glob.glob("data_cache/factors/consolidated_v3/2026/factors_*.parquet")
+    )
     s = pq.read_schema(files[0])
     meta = {
-        "date", "symbol", "__fragment_index", "__batch_index",
-        "__last_in_fragment", "__filename",
+        "date",
+        "symbol",
+        "__fragment_index",
+        "__batch_index",
+        "__last_in_fragment",
+        "__filename",
     }
     all_names = [c for c in s.names if c not in meta]
     # Also supplement with FactorCache listing
@@ -165,7 +173,7 @@ def main():
             if completed % 100 == 0:
                 logger.info(
                     f"  [{completed}/{len(all_names)}] {len(all_results)} valid, "
-                    f"{time.time()-t0:.0f}s"
+                    f"{time.time() - t0:.0f}s"
                 )
 
     logger.info(f"Eval done: {len(all_results)} valid results")
@@ -173,20 +181,30 @@ def main():
     # 4. Save
     results_df = pd.DataFrame(all_results)
     if not results_df.empty:
-        results_df = results_df.sort_values("score", ascending=False).reset_index(drop=True)
+        results_df = results_df.sort_values("score", ascending=False).reset_index(
+            drop=True
+        )
         results_df.to_csv(OUT_DIR / "results_all.csv", index=False)
         logger.info(f"Saved {len(results_df)} results to {OUT_DIR / 'results_all.csv'}")
 
         # Print top 30
         print("\n=== Top 30 by score ===")
-        print(results_df.head(30)[["factor", "n_dates", "n_stocks", "ic_mean", "ic_ir", "score"]].to_string())
+        print(
+            results_df.head(30)[
+                ["factor", "n_dates", "n_stocks", "ic_mean", "ic_ir", "score"]
+            ].to_string()
+        )
 
         # Print top 30 by |IC_IR|
         print("\n=== Top 30 by |IC_IR| ===")
         top_ir = results_df.reindex(
             results_df["ic_ir"].abs().sort_values(ascending=False).index
         ).head(30)
-        print(top_ir[["factor", "n_dates", "n_stocks", "ic_mean", "ic_ir", "score"]].to_string())
+        print(
+            top_ir[
+                ["factor", "n_dates", "n_stocks", "ic_mean", "ic_ir", "score"]
+            ].to_string()
+        )
 
         # Category stats
         def cat(name: str) -> str:
@@ -202,35 +220,113 @@ def main():
                 return "financial"
             if name.startswith("raw_daily_"):
                 return "raw_daily_lag"
-            if name.startswith(("ma_", "ema", "mac", "bias_", "boll_", "trix", "cci", "rsi", "willr", "aroon", "atr", "force_index", "mfi", "cmf", "obv")):
+            if name.startswith(
+                (
+                    "ma_",
+                    "ema",
+                    "mac",
+                    "bias_",
+                    "boll_",
+                    "trix",
+                    "cci",
+                    "rsi",
+                    "willr",
+                    "aroon",
+                    "atr",
+                    "force_index",
+                    "mfi",
+                    "cmf",
+                    "obv",
+                )
+            ):
                 return "technical"
-            if name.startswith(("mom", "roc", "momentum_", "reversal_", "price_", "log_return_", "price_change_", "reverse_", "close_", "high_low", "distance_", "breakout_")):
+            if name.startswith(
+                (
+                    "mom",
+                    "roc",
+                    "momentum_",
+                    "reversal_",
+                    "price_",
+                    "log_return_",
+                    "price_change_",
+                    "reverse_",
+                    "close_",
+                    "high_low",
+                    "distance_",
+                    "breakout_",
+                )
+            ):
                 return "momentum"
             if name.startswith(("volatility_", "vol_", "variance")):
                 return "volatility"
-            if name.startswith(("volume_", "turnover", "davol_", "tvma", "tvstd", "vroc", "vpin", "vwap", "vwma", "vema", "vmacd", "vdea", "vdiff", "vosc", "wvad")):
+            if name.startswith(
+                (
+                    "volume_",
+                    "turnover",
+                    "davol_",
+                    "tvma",
+                    "tvstd",
+                    "vroc",
+                    "vpin",
+                    "vwap",
+                    "vwma",
+                    "vema",
+                    "vmacd",
+                    "vdea",
+                    "vdiff",
+                    "vosc",
+                    "wvad",
+                )
+            ):
                 return "volume"
-            if name.startswith(("defense_", "dim_", "liquidity_amihud", "bab", "bps", "cfp", "pbratio")):
+            if name.startswith(
+                ("defense_", "dim_", "liquidity_amihud", "bab", "bps", "cfp", "pbratio")
+            ):
                 return "defense"
-            if name.startswith(("yoy_", "roe_", "roa_", "ocfp", "altman", "m_score", "f_score")):
+            if name.startswith(
+                ("yoy_", "roe_", "roa_", "ocfp", "altman", "m_score", "f_score")
+            ):
                 return "financial"
-            if name in ("gdp_yoy", "m1_yoy", "m1_m2_gap", "shibor_1w", "shibor_3m", "shibor_overnight"):
+            if name in (
+                "gdp_yoy",
+                "m1_yoy",
+                "m1_m2_gap",
+                "shibor_1w",
+                "shibor_3m",
+                "shibor_overnight",
+            ):
                 return "macro"
-            if name in ("agriculture_forestry_fishery", "mining", "chemical", "steel", "banking", "automobile"):
+            if name in (
+                "agriculture_forestry_fishery",
+                "mining",
+                "chemical",
+                "steel",
+                "banking",
+                "automobile",
+            ):
                 return "industry"
-            if name in ("size", "non_linear_size", "non_linear_size_cs", "natural_log_of_market_cap"):
+            if name in (
+                "size",
+                "non_linear_size",
+                "non_linear_size_cs",
+                "natural_log_of_market_cap",
+            ):
                 return "size"
             if name.startswith("a_"):
                 return "alpha_short"
             return "other"
 
         results_df["category"] = results_df["factor"].apply(cat)
-        cat_stats = results_df.groupby("category").agg(
-            n=("factor", "count"),
-            best_score=("score", "max"),
-            best_ir=("ic_ir", lambda x: x.abs().max()),
-            mean_abs_ic=("ic_mean", lambda x: x.abs().mean()),
-        ).sort_values("best_score", ascending=False)
+        cat_stats = (
+            results_df.groupby("category")
+            .agg(
+                n=("factor", "count"),
+                best_score=("score", "max"),
+                best_ir=("ic_ir", lambda x: x.abs().max()),
+                mean_abs_ic=("ic_mean", lambda x: x.abs().mean()),
+            )
+            .sort_values("best_score", ascending=False)
+        )
         print("\n=== Category breakdown ===")
         print(cat_stats.to_string())
 
@@ -239,16 +335,24 @@ def main():
             f.write("# 全量因子 IC 扫描报告 (2026-01-05 ~ 2026-06-30)\n\n")
             f.write(f"- 扫描因子数: {len(all_names)}\n")
             f.write(f"- 有效 IC 结果: {len(results_df)}\n")
-            f.write(f"- 耗时: {time.time()-t0:.0f}s\n\n")
+            f.write(f"- 耗时: {time.time() - t0:.0f}s\n\n")
             f.write("## Top 30 by score\n\n")
-            f.write(results_df.head(30)[["factor", "n_dates", "n_stocks", "ic_mean", "ic_ir", "score"]].to_markdown(index=False))
+            f.write(
+                results_df.head(30)[
+                    ["factor", "n_dates", "n_stocks", "ic_mean", "ic_ir", "score"]
+                ].to_markdown(index=False)
+            )
             f.write("\n\n## Top 30 by |IC_IR|\n\n")
-            f.write(top_ir[["factor", "n_dates", "n_stocks", "ic_mean", "ic_ir", "score"]].to_markdown(index=False))
+            f.write(
+                top_ir[
+                    ["factor", "n_dates", "n_stocks", "ic_mean", "ic_ir", "score"]
+                ].to_markdown(index=False)
+            )
             f.write("\n\n## Category breakdown\n\n")
             f.write(cat_stats.to_markdown())
         logger.info(f"Report written to {OUT_DIR / 'report.md'}")
 
-    logger.info(f"=== Total: {time.time()-t0:.0f}s ===")
+    logger.info(f"=== Total: {time.time() - t0:.0f}s ===")
 
 
 if __name__ == "__main__":

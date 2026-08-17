@@ -30,9 +30,7 @@ def _make_ohlcv(n=200, seed=42):
 
 
 SIGNAL_CASES = [
-    pytest.param(
-        BreakoutSignal(window=20), "breakout", "breakthrough", id="breakout"
-    ),
+    pytest.param(BreakoutSignal(window=20), "breakout", "breakthrough", id="breakout"),
     pytest.param(
         BollingerBreakoutSignal(window=20, num_std=2.0),
         "boll_breakout",

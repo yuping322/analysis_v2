@@ -41,16 +41,22 @@ def initialize(context):
         "turn_std": 0.10,
     }
 
-    g.base_universe = sorted(set(
-        get_index_stocks("000300.XSHG")
-        + get_index_stocks("000905.XSHG")
-        + get_index_stocks("000852.XSHG")
-    ))
+    g.base_universe = sorted(
+        set(
+            get_index_stocks("000300.XSHG")
+            + get_index_stocks("000905.XSHG")
+            + get_index_stocks("000852.XSHG")
+        )
+    )
 
     set_benchmark("000300.XSHG")
     set_option("use_real_price", True)
-    log.info("初始化 | top_n=%s 因子数=%s 池=%s",
-             g.top_n, len(g.factor_weights), len(g.base_universe))
+    log.info(
+        "初始化 | top_n=%s 因子数=%s 池=%s",
+        g.top_n,
+        len(g.factor_weights),
+        len(g.base_universe),
+    )
 
 
 # ─── 定时任务 ──────────────────────────────────────────────────
@@ -128,9 +134,8 @@ def get_candidates(context):
     stocks = [s for s in stocks if not cd[s].paused]
 
     stocks = [s for s in stocks if not is_new_stock(s, today)]
-    stocks = [s for s in stocks if not is_locked(s, cd)]
+    return [s for s in stocks if not is_locked(s, cd)]
 
-    return stocks
 
 
 def is_new_stock(sec, today):

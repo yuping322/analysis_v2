@@ -3,6 +3,7 @@
 - Walk-forward across 2025-08 ~ 2026-06 (177 个交易日)
 - 输出: v2 / v3 score IC, 1-day & 5-day forward, top-10 portfolio
 """
+
 from __future__ import annotations
 
 import sys
@@ -19,7 +20,10 @@ PROJECT_ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(PROJECT_ROOT))
 
 FACTORS_DIR = PROJECT_ROOT / "data_cache/ml_data/factors_all"
-CONSENSUS_PATH = PROJECT_ROOT / "data_cache/temp/evaluation/phase1_2026/integration_v3/core_factors_v3.csv"
+CONSENSUS_PATH = (
+    PROJECT_ROOT
+    / "data_cache/temp/evaluation/phase1_2026/integration_v3/core_factors_v3.csv"
+)
 OUT_DIR = PROJECT_ROOT / "data_cache/temp/evaluation/phase1_2026/integration_v3"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -88,7 +92,12 @@ def daily_signal(
     v2_score = ranks.mean(axis=1)
     signs_arr = np.sign(signs.reindex(fl2).fillna(1.0)).values
     v3_score = ranks.mul(signs_arr, axis=1).mean(axis=1)
-    return v2_score.values, v3_score.values, df["fwd_ret"].values, df["instrument"].values
+    return (
+        v2_score.values,
+        v3_score.values,
+        df["fwd_ret"].values,
+        df["instrument"].values,
+    )
 
 
 def daily_signal_5d(
@@ -151,7 +160,7 @@ def main() -> None:
         r = daily_signal(d, factor_list, ic_signs, date_list, price_dict)
         if r is None:
             continue
-        v2s, v3s, fwd, inst = r
+        v2s, v3s, fwd, _inst = r
         if len(fwd) < 50:
             continue
         rho2, _ = spearmanr(v2s, fwd)
@@ -241,12 +250,14 @@ def main() -> None:
     )
 
     print("\n=== 4. 月份稳定性 ===")
-    n_v2_ic_neg = sum(1 for m in df["month"].unique() if df[df["month"] == m]["v2_ic"].mean() < 0)
-    n_v3_ic_pos = sum(1 for m in df["month"].unique() if df[df["month"] == m]["v3_ic"].mean() > 0)
+    n_v2_ic_neg = sum(
+        1 for m in df["month"].unique() if df[df["month"] == m]["v2_ic"].mean() < 0
+    )
+    n_v3_ic_pos = sum(
+        1 for m in df["month"].unique() if df[df["month"] == m]["v3_ic"].mean() > 0
+    )
     n_v3_5d_pos = sum(
-        1
-        for m in df["month"].unique()
-        if df[df["month"] == m]["v2_ic"].mean() < 0
+        1 for m in df["month"].unique() if df[df["month"] == m]["v2_ic"].mean() < 0
     )
     n_months = df["month"].nunique()
     print(f"  月份数: {n_months}")

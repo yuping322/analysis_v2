@@ -25,6 +25,7 @@ def _to_storage_symbol(s: str) -> str:
     """将数据源原样 symbol 转为存储格式（如 Eastmoney 字典 key 转标准格式）。"""
     return normalize_symbol(s)
 
+
 logger = logging.getLogger(__name__)
 
 
@@ -308,7 +309,9 @@ class DataNormalizer:
         if extra_cols:
             logger.warning(
                 "Table %s: data has %d extra column(s) not in schema: %s — preserving for diagnostics",
-                table_name, len(extra_cols), extra_cols[:10],
+                table_name,
+                len(extra_cols),
+                extra_cols[:10],
             )
 
         # 5. 日期列类型转换（只处理 schema 列，extra 列保留原始类型）
@@ -341,6 +344,7 @@ class DataNormalizer:
         # 6. 标准化 symbol 格式（直接转 000001.SZ，委托 normalize_for_storage 的 schema 对齐）
         #    空值/占位符统一置为 pd.NA，使其在主键校验时被丢弃，而不是以 "nan" 字符串落盘
         if "symbol" in result.columns:
+
             def _norm_sym(x: object) -> object:
                 if pd.isna(x):
                     return pd.NA

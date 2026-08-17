@@ -17,6 +17,7 @@
 - load_market_panel(start, end) -> dict[col, DataFrame]
 - list_available(start, end) -> set[str]   (取 start 所在年第一个文件的列集)
 """
+
 from __future__ import annotations
 
 import sys
@@ -70,8 +71,7 @@ def _files() -> dict[str, Path]:
 def _parse_date(s: str) -> str:
     if isinstance(s, pd.Timestamp):
         return s.strftime("%Y%m%d")
-    s = str(s).replace("-", "")[:8]
-    return s
+    return str(s).replace("-", "")[:8]
 
 
 def _filter_files(start: str, end: str) -> list[tuple[str, Path]]:
@@ -106,7 +106,7 @@ def _build_panel(name: str, start: str, end: str) -> pd.DataFrame | None:
     cols_needed = [_COL_DATE, _COL_SYM, name]
     parts = []
     skipped = 0
-    for d, p in pairs:
+    for _d, p in pairs:
         try:
             schema = _file_schema(p)
         except Exception:
@@ -204,6 +204,7 @@ def with_returns(names, start: str, end: str, returns_col: str = "future_return_
 def load_meta_panel(table: str, start: str = "2024-01-01", end: str = "2026-07-31"):
     """meta 数据走本地 FactorCache (商业数据里没有 meta 表)."""
     from analysis_v2.core import FactorCache
+
     return FactorCache().load_meta_panel(table, start=start, end=end)
 
 
@@ -226,19 +227,25 @@ def clear_cache():
 
 if __name__ == "__main__":
     info_ = info()
-    print(f"Files: {info_['n_files']}, Window: {info_['first_date']} ~ {info_['last_date']}")
+    print(
+        f"Files: {info_['n_files']}, Window: {info_['first_date']} ~ {info_['last_date']}"
+    )
     print(f"Available (2024 rep): {len(list_available())} cols")
     print()
     print("Smoke: get(close, 2024-01-02 ~ 2026-07-21)")
     panel = get("close", "2024-01-02", "2026-07-21")
     if panel is not None:
         print(f"  shape={panel.shape}, date range={panel.index[0]} ~ {panel.index[-1]}")
-        print(f"  first row non-na: {panel.iloc[0].notna().sum()}, mean: {panel.iloc[0].mean():.2f}")
+        print(
+            f"  first row non-na: {panel.iloc[0].notna().sum()}, mean: {panel.iloc[0].mean():.2f}"
+        )
     else:
         print("  close 列未找到, 尝试 price_no_fq")
         fb = get("price_no_fq", "2024-01-02", "2026-07-21")
         if fb is not None:
-            print(f"  price_no_fq shape={fb.shape}, range={fb.index[0]} ~ {fb.index[-1]}")
+            print(
+                f"  price_no_fq shape={fb.shape}, range={fb.index[0]} ~ {fb.index[-1]}"
+            )
     print()
     print("Smoke: get(future_return_1d, 2024-01-02 ~ 2024-12-31)")
     fr = get("future_return_1d", "2024-01-02", "2024-12-31")

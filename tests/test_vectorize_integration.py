@@ -262,14 +262,14 @@ class TestComputeBatchEdgeCases:
         symbols = ["000001.SZ", "600000.SH"]
         ctx = PanelContext(panel, count=20, start_date=None)
         close = ctx.close
-        batch5 = vec_to_wide(
-            close, ctx, symbols, start_date=None, name="test", count=5
-        )
+        batch5 = vec_to_wide(close, ctx, symbols, start_date=None, name="test", count=5)
         batch20 = vec_to_wide(
             close, ctx, symbols, start_date=None, name="test", count=20
         )
         assert len(batch5) == 5
-        assert len(batch20) == 11  # panel has 11 trading days (2026-05-01 to 2026-05-15)
+        assert (
+            len(batch20) == 11
+        )  # panel has 11 trading days (2026-05-01 to 2026-05-15)
         assert batch5.index.equals(batch20.index[-5:])
 
     def test_single_symbol(self, panel):

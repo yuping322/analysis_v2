@@ -10,12 +10,21 @@ from typing import Any
 
 _SH_TZ = timezone(timedelta(hours=8))
 
-def _url(url: str, *, headers: dict | None = None,
-         method: str = "GET", body: bytes | None = None,
-         timeout: int = 30) -> tuple[int, Any]:
+
+def _url(
+    url: str,
+    *,
+    headers: dict | None = None,
+    method: str = "GET",
+    body: bytes | None = None,
+    timeout: int = 30,
+) -> tuple[int, Any]:
     """Make HTTP request and return (status, parsed body)."""
     req = urllib.request.Request(
-        url, headers=headers or {}, data=body, method=method,
+        url,
+        headers=headers or {},
+        data=body,
+        method=method,
     )
     with urllib.request.urlopen(req, timeout=timeout) as r:
         text = r.read().decode("utf-8", errors="replace")
@@ -34,17 +43,22 @@ def main():
     report.append("")
     report.append("## 1. AKShare 版本现状")
     import akshare as ak
+
     v = ak.__version__
     report.append(f"- 已安装: `{v}`")
     report.append("- 最新版: `1.18.75` (2026-07-23)")
     report.append("- 落后: 11 个小版本")
     report.append("- 查看 changelog 未发现与公告时间戳相关的接口变更")
-    report.append("- 核心公告接口 `stock_zh_a_disclosure_report_cninfo` 上次修复在 1.18.67 (2026-07-21)")
+    report.append(
+        "- 核心公告接口 `stock_zh_a_disclosure_report_cninfo` 上次修复在 1.18.67 (2026-07-21)"
+    )
     report.append("")
     report.append("## 2. 数据源能力评估")
     report.append("")
     report.append("### 2.1 CNINFO (巨潮资讯) — 法定披露平台")
-    report.append("- 列表 API 返回 `announcementTime` 为毫秒级时间戳，但**等于日期 00:00:00 UTC**")
+    report.append(
+        "- 列表 API 返回 `announcementTime` 为毫秒级时间戳，但**等于日期 00:00:00 UTC**"
+    )
     report.append("- `adjunctUrl` 仅含 `finalpage/YYYY-MM-DD/{announcementId}.PDF`")
     report.append("- `storageTime` 字段为 `null`")
     report.append("- **结论: 仅日期级精度，无分钟级**")
@@ -71,13 +85,17 @@ def main():
 
     for stock, art_code in test_anns.items():
         url = f"https://np-cnotice-stock.eastmoney.com/api/content/ann?cb=jq&art_code={art_code}&client_source=web"
-        status, data = _url(url, headers={
-            "User-Agent": "Mozilla/5.0",
-            "Referer": "https://data.eastmoney.com/"
-        })
+        _status, data = _url(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0",
+                "Referer": "https://data.eastmoney.com/",
+            },
+        )
         if isinstance(data, str):
             import re
-            m = re.search(r'\((.*)\)', data)
+
+            m = re.search(r"\((.*)\)", data)
             if m:
                 data = json.loads(m.group(1))
         d = data.get("data", {}) if isinstance(data, dict) else {}
@@ -86,7 +104,11 @@ def main():
         title = d.get("notice_title", "")[:60]
         if eitime:
             h = int(eitime.split(" ")[1].split(":")[0]) if " " in eitime else -1
-            bucket = "盘后(15:00后)" if h >= 15 else ("盘中(9:30~15:00)" if h >= 9 else "盘前(9:30前)")
+            bucket = (
+                "盘后(15:00后)"
+                if h >= 15
+                else ("盘中(9:30~15:00)" if h >= 9 else "盘前(9:30前)")
+            )
             report.append(f"| {stock} | {title} | {eitime} | {ann_date} | {bucket} |")
         else:
             report.append(f"| {stock} | {title} | 缺失 | {ann_date} | N/A |")
@@ -94,15 +116,21 @@ def main():
     report.append("")
     report.append("#### 关键发现:")
     report.append("- eitime 覆盖: **100% (7/7)** — 所有公告都返回时刻")
-    report.append("- 批次端点 `np-anotice-stock.eastmoney.com/api/security/ann` 不包含 eitime")
+    report.append(
+        "- 批次端点 `np-anotice-stock.eastmoney.com/api/security/ann` 不包含 eitime"
+    )
     report.append("- 需通过 `art_code` 逐条查详情 API → O(N) 调用, N=日公告数")
     report.append("- 单次详情调用延迟约 0.1-0.2s，日行 2000 条即 3-7 分钟")
     report.append("")
     report.append("### 2.3 AKShare 现有接口兼容性")
-    report.append("- `stock_individual_notice_report(symbol, begin_date, end_date)` → 从东方财富批量获取列表")
+    report.append(
+        "- `stock_individual_notice_report(symbol, begin_date, end_date)` → 从东方财富批量获取列表"
+    )
     report.append("  - 返回 `公告日期` (日期), `网址` (含 art_code)")
     report.append("  - **不含 eitime**，但可从中提取 art_code 再查详情")
-    report.append("- `stock_zh_a_disclosure_report_cninfo(symbol, category, start_date, end_date)` → 从 CNINFO 获取")
+    report.append(
+        "- `stock_zh_a_disclosure_report_cninfo(symbol, category, start_date, end_date)` → 从 CNINFO 获取"
+    )
     report.append("  - 返回 `公告时间` (日期), `公告链接`")
     report.append("  - **不含分钟级字段**")
     report.append("- `stock_notice_report(symbol, date)` — 参数不兼容当前版本")
@@ -151,6 +179,7 @@ D1 采集 (已有) → 产出 art_code → 并行调用东财详情 API → 提�
     print("东方财富详情 API (np-cnotice-stock) 返回的 eitime 字段 100% 含分钟级时间戳")
     print("成本: 0 元")
     print("方案: 用 stock_individual_notice_report 获取 art_code → 并行查详情 → 回填")
+
 
 if __name__ == "__main__":
     main()

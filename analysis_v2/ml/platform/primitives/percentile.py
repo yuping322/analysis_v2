@@ -1,4 +1,5 @@
 """Percentile / rank-based primitives."""
+
 import numpy as np
 import pandas as pd
 
@@ -18,7 +19,7 @@ def rolling_rank(
 
     def _rank(grp: pd.Series) -> pd.Series:
         rolled = grp.rolling(window, min_periods=min_periods)
-        return rolled.apply(lambda x: (x.rank(pct=True).iloc[-1]), raw=False)
+        return rolled.apply(lambda x: x.rank(pct=True).iloc[-1], raw=False)
 
     return s.groupby(instrument).transform(_rank)
 
@@ -35,9 +36,12 @@ def rolling_zscore(
         min_periods = window
     mean_ = s.groupby(instrument).rolling(window, min_periods=min_periods).mean()
     std_ = s.groupby(instrument).rolling(window, min_periods=min_periods).std()
-    return ((s - mean_.reset_index(level=0, drop=True))
-            .div(std_.reset_index(level=0, drop=True))
-            .fillna(0).replace([np.inf, -np.inf], 0.0))
+    return (
+        (s - mean_.reset_index(level=0, drop=True))
+        .div(std_.reset_index(level=0, drop=True))
+        .fillna(0)
+        .replace([np.inf, -np.inf], 0.0)
+    )
 
 
 @component(name="cross_sectional_rank", category="primitive", lifecycle="CORE")

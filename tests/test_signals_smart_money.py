@@ -72,7 +72,13 @@ class TestDragonTigerSignal:
         sig = DragonTigerSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
 
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result["direction"].iloc[0] in {"buy", "sell", "hold"}
 
     def test_dragon_tiger_empty_on_short_data(self):
@@ -80,7 +86,13 @@ class TestDragonTigerSignal:
         ds.get_dragon_tiger_list.return_value = pd.DataFrame()
         sig = DragonTigerSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result.empty
 
     def test_dragon_tiger_metadata_jsonable(self):
@@ -121,7 +133,13 @@ class TestBlockDealSignal:
         sig = BlockDealSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
 
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert set(result["direction"].unique()).issubset({"buy", "sell", "hold"})
         assert result["direction"].iloc[0] == "buy"
         assert result["direction"].iloc[1] == "sell"
@@ -131,7 +149,13 @@ class TestBlockDealSignal:
         ds.get_block_deal.return_value = pd.DataFrame()
         sig = BlockDealSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result.empty
 
     def test_block_deal_metadata_jsonable(self):
@@ -171,7 +195,13 @@ class TestMarginBalanceSignal:
         sig = MarginBalanceSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
 
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result["direction"].iloc[0] in {"buy", "sell", "hold"}
 
     def test_margin_balance_empty_on_short_data(self):
@@ -180,7 +210,13 @@ class TestMarginBalanceSignal:
         ds.get_stock_daily.return_value = pd.DataFrame({"close": [10.0, 11.0]})
         sig = MarginBalanceSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result.empty
 
     def test_margin_balance_metadata_jsonable(self):
@@ -208,7 +244,9 @@ def _north_trading_calendar() -> list[str]:
     return [d.strftime("%Y-%m-%d") for d in cal]
 
 
-def _north_holdings_side_effect(symbol: str, start_date: str, end_date: str) -> pd.DataFrame:
+def _north_holdings_side_effect(
+    symbol: str, start_date: str, end_date: str
+) -> pd.DataFrame:
     day = int(start_date.rsplit("-", maxsplit=1)[-1])
     if day <= 5:
         ratio = 0.02
@@ -233,7 +271,13 @@ class TestNorthFlowStockSignal:
         sig = NorthFlowStockSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
 
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result["direction"].iloc[0] in {"buy", "sell", "hold"}
 
     def test_north_stock_empty_on_short_data(self):
@@ -241,7 +285,13 @@ class TestNorthFlowStockSignal:
         ds.get_trading_calendar.return_value = []
         sig = NorthFlowStockSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result.empty
 
     def test_north_stock_metadata_jsonable(self):
@@ -274,7 +324,13 @@ class TestInstitutionalHoldingSignal:
         sig = InstitutionalHoldingSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
 
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result["direction"].iloc[0] in {"buy", "sell", "hold"}
 
     def test_inst_holding_empty_on_short_data(self):
@@ -282,7 +338,13 @@ class TestInstitutionalHoldingSignal:
         ds.get_institution_holdings.return_value = pd.DataFrame()
         sig = InstitutionalHoldingSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result.empty
 
     def test_inst_holding_metadata_jsonable(self):
@@ -319,7 +381,13 @@ class TestInsiderTradeSignal:
         sig = InsiderTradeSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
 
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result["direction"].iloc[0] == "buy"
         assert result["direction"].iloc[1] == "sell"
 
@@ -328,7 +396,13 @@ class TestInsiderTradeSignal:
         ds.get_shareholder_changes.return_value = pd.DataFrame()
         sig = InsiderTradeSignal(data_source=ds)
         result = sig.detect("000001.SZ", end_date="2024-01-15")
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
         assert result.empty
 
     def test_insider_trade_metadata_jsonable(self):

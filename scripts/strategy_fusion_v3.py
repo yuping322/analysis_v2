@@ -29,33 +29,64 @@ PERIODS = {
     "2023-2026": ("2023-01-01", "2026-06-30"),
 }
 
-P6_WEIGHTS = {"prod_low_close_var": 0.30, "prod_low_volume_var": 0.25,
-              "prod_low_turnover_20d": 0.25, "prod_close_rank_std": 0.20}
-C7_WEIGHTS = {"corr_c10_amt20": 0.25, "dim_quality": 0.25,
-              "val_pb_amt_corr": 0.25, "xa_qvix500_mom10_amt_corr": 0.25}
-P11_WEIGHTS = {"f_score": 1/6, "bps": 1/6, "tata": 1/6,
-               "gs_ret_std_20": 1/6, "beta_raw": 1/6, "liquidity_amihud": 1/6}
+P6_WEIGHTS = {
+    "prod_low_close_var": 0.30,
+    "prod_low_volume_var": 0.25,
+    "prod_low_turnover_20d": 0.25,
+    "prod_close_rank_std": 0.20,
+}
+C7_WEIGHTS = {
+    "corr_c10_amt20": 0.25,
+    "dim_quality": 0.25,
+    "val_pb_amt_corr": 0.25,
+    "xa_qvix500_mom10_amt_corr": 0.25,
+}
+P11_WEIGHTS = {
+    "f_score": 1 / 6,
+    "bps": 1 / 6,
+    "tata": 1 / 6,
+    "gs_ret_std_20": 1 / 6,
+    "beta_raw": 1 / 6,
+    "liquidity_amihud": 1 / 6,
+}
 
 
 # ── 设施 ────────────────────────────────────────────────────────────────
 
-def load_panels(cache, names: list[str], start: str, end: str) -> dict[str, pd.DataFrame]:
-    raw = cache.get_many(names, start, end)
-    return {k: v for k, v in (raw.items() if isinstance(raw, dict) else [])
-            if isinstance(v, pd.DataFrame) and not v.empty}
 
-def build_rank_score(panels: dict[str, pd.DataFrame], weights: dict[str, float]) -> pd.DataFrame:
+def load_panels(
+    cache, names: list[str], start: str, end: str
+) -> dict[str, pd.DataFrame]:
+    raw = cache.get_many(names, start, end)
+    return {
+        k: v
+        for k, v in (raw.items() if isinstance(raw, dict) else [])
+        if isinstance(v, pd.DataFrame) and not v.empty
+    }
+
+
+def build_rank_score(
+    panels: dict[str, pd.DataFrame], weights: dict[str, float]
+) -> pd.DataFrame:
     first = next((v for v in panels.values()), None)
-    if first is None: return pd.DataFrame()
+    if first is None:
+        return pd.DataFrame()
     score = pd.DataFrame(0.0, index=first.index, columns=first.columns, dtype=float)
     for fname, w in weights.items():
-        if fname not in panels: continue
-        score += (panels[fname].astype(float).rank(axis=1, pct=True).fillna(0.5) - 0.5) * w
+        if fname not in panels:
+            continue
+        score += (
+            panels[fname].astype(float).rank(axis=1, pct=True).fillna(0.5) - 0.5
+        ) * w
     return score
 
-def topk_rtn(score: pd.DataFrame, ret: pd.DataFrame, k: int = 30, rd: int = 20) -> pd.Series:
+
+def topk_rtn(
+    score: pd.DataFrame, ret: pd.DataFrame, k: int = 30, rd: int = 20
+) -> pd.Series:
     dates = sorted(score.index.intersection(ret.index))
-    if not dates: return pd.Series(dtype=float)
+    if not dates:
+        return pd.Series(dtype=float)
     daily, holdings = {}, []
     reb = set(dates[::rd])
     for dt in dates:
@@ -69,9 +100,11 @@ def topk_rtn(score: pd.DataFrame, ret: pd.DataFrame, k: int = 30, rd: int = 20) 
             daily[dt] = 0.0
     return pd.Series(daily, name="ret")
 
+
 def metrics(ret: pd.Series, name: str) -> dict:
     r = ret.dropna()
-    if len(r) < 20: return {"name": name, "sharpe": 0.0, "error": f"short:{len(r)}"}
+    if len(r) < 20:
+        return {"name": name, "sharpe": 0.0, "error": f"short:{len(r)}"}
     ny = len(r) / 252
     tr = float((1 + r).prod() - 1)
     ar = float((1 + tr) ** (1 / ny) - 1) if ny > 0 else 0.0
@@ -83,13 +116,21 @@ def metrics(ret: pd.Series, name: str) -> dict:
     wr = float((r > 0).mean())
     ds = r[r < 0].std() * np.sqrt(252)
     sort = ar / ds if ds > 0 else 0.0
-    return {"name": name, "total_return": round(tr, 4), "annual_return": round(ar, 4),
-            "annual_vol": round(av, 4), "sharpe": round(sh, 3),
-            "max_drawdown": round(mdd, 4), "win_rate": round(wr, 4),
-            "sortino": round(sort, 3), "n_dates": len(r)}
+    return {
+        "name": name,
+        "total_return": round(tr, 4),
+        "annual_return": round(ar, 4),
+        "annual_vol": round(av, 4),
+        "sharpe": round(sh, 3),
+        "max_drawdown": round(mdd, 4),
+        "win_rate": round(wr, 4),
+        "sortino": round(sort, 3),
+        "n_dates": len(r),
+    }
 
 
 # ── R1 ───────────────────────────────────────────────────────────────────
+
 
 def run_r1(pool: str, period: str) -> dict:
     """R1: P6+C7+P7 + BreadthFilter + 止损."""
@@ -121,7 +162,9 @@ def run_r1(pool: str, period: str) -> dict:
 
     # 逐日融合 + breadth filter + 止损跟踪
     f2_score = pd.DataFrame(0.0, index=close.index, columns=close.columns, dtype=float)
-    f2_score_unf = pd.DataFrame(0.0, index=close.index, columns=close.columns, dtype=float)
+    f2_score_unf = pd.DataFrame(
+        0.0, index=close.index, columns=close.columns, dtype=float
+    )
 
     for dt in f2_score.index:
         regime = regime_series.get(dt, "QUIET_NORMAL")
@@ -160,7 +203,8 @@ def run_r1(pool: str, period: str) -> dict:
         # breadth < 0.30 (60%以下股票下跌) → 减仓至 60%
         breadth_factor = 0.6 if breadth < 0.30 else 1.0
         # breadth < 0.20 (极端下跌) → 减仓至 30%
-        if breadth < 0.20: breadth_factor = 0.3
+        if breadth < 0.20:
+            breadth_factor = 0.3
 
         if dt in reb:
             s = f2_score.loc[dt].dropna().astype(float)
@@ -220,31 +264,51 @@ def run_r1(pool: str, period: str) -> dict:
     logger.info("R1 结果:")
     for m in [p6_m, c7_m, c7_5d_m, p7_m, r1_raw, r1_risk]:
         e = m.get("error", "")
-        logger.info("  %s: Sharpe=%.3f  Ann=%.2f%%  MDD=%.1f%%  Sort=%.2f%s",
-                    m["name"], m["sharpe"], m["annual_return"]*100,
-                    m["max_drawdown"]*100, m.get("sortino", 0), f"  [{e}]" if e else "")
+        logger.info(
+            "  %s: Sharpe=%.3f  Ann=%.2f%%  MDD=%.1f%%  Sort=%.2f%s",
+            m["name"],
+            m["sharpe"],
+            m["annual_return"] * 100,
+            m["max_drawdown"] * 100,
+            m.get("sortino", 0),
+            f"  [{e}]" if e else "",
+        )
 
-    return {"p6": p6_m, "c7_ew": c7_m, "c7_5d": c7_5d_m,
-            "p7_flipped": p7_m, "r1_raw_fusion": r1_raw,
-            "r1_with_breadth_filter": r1_risk}
+    return {
+        "p6": p6_m,
+        "c7_ew": c7_m,
+        "c7_5d": c7_5d_m,
+        "p7_flipped": p7_m,
+        "r1_raw_fusion": r1_raw,
+        "r1_with_breadth_filter": r1_risk,
+    }
 
 
 # ── R2 ───────────────────────────────────────────────────────────────────
+
 
 def compute_trailing_ic(
     score_panel: pd.DataFrame, returns_panel: pd.DataFrame, window: int = 60
 ) -> float:
     dates = sorted(score_panel.index.intersection(returns_panel.index))
-    if len(dates) < window: return 0.0
+    if len(dates) < window:
+        return 0.0
     ic_values = []
     for dt in dates[-window:]:
         s = score_panel.loc[dt].dropna()
-        r5 = returns_panel.loc[dt] if dt in returns_panel.index else pd.Series(dtype=float)
+        r5 = (
+            returns_panel.loc[dt]
+            if dt in returns_panel.index
+            else pd.Series(dtype=float)
+        )
         common = s.index.intersection(r5.dropna().index)
-        if len(common) < 20: continue
+        if len(common) < 20:
+            continue
         from scipy.stats import spearmanr
+
         ic, _ = spearmanr(s[common], r5[common])
-        if not np.isnan(ic): ic_values.append(ic)
+        if not np.isnan(ic):
+            ic_values.append(ic)
     return float(np.mean(ic_values)) if ic_values else 0.0
 
 
@@ -293,13 +357,18 @@ def run_r2(pool: str, period: str) -> dict:
             w_p6 = 0.5 if ic_p6 > -0.02 else 0.1
             w_c7 = 0.5 if ic_c7 > -0.02 else 0.1
             total = w_p6 + w_c7
-            if total < 0.01: w_p6 = 0.5; total = 1.0
+            if total < 0.01:
+                w_p6 = 0.5
+                total = 1.0
 
         s_all = pd.Series(0.0, index=ic_gated.columns, dtype=float)
         for pname, pw in [("p6", w_p6), ("c7", w_c7)]:
             pp = factor_panels.get(pname)
             if pp is not None and dt in pp.index:
-                s_all += (pp.loc[dt].reindex(ic_gated.columns).rank(pct=True).fillna(0.5) - 0.5) * pw
+                s_all += (
+                    pp.loc[dt].reindex(ic_gated.columns).rank(pct=True).fillna(0.5)
+                    - 0.5
+                ) * pw
         ic_gated.loc[dt] = s_all
 
     # C7 baseline metrics
@@ -314,14 +383,20 @@ def run_r2(pool: str, period: str) -> dict:
     logger.info("R2 结果:")
     for m in [c7_base_m, c7_ada_m, r2_m]:
         e = m.get("error", "")
-        logger.info("  %s: Sharpe=%.3f  Ann=%.2f%%  MDD=%.1f%%%s",
-                    m["name"], m["sharpe"], m["annual_return"]*100,
-                    m["max_drawdown"]*100, f"  [{e}]" if e else "")
+        logger.info(
+            "  %s: Sharpe=%.3f  Ann=%.2f%%  MDD=%.1f%%%s",
+            m["name"],
+            m["sharpe"],
+            m["annual_return"] * 100,
+            m["max_drawdown"] * 100,
+            f"  [{e}]" if e else "",
+        )
 
     return {"c7_ew": c7_base_m, "c7_adaptive": c7_ada_m, "r2_ic_gated": r2_m}
 
 
 # ── R3 ───────────────────────────────────────────────────────────────────
+
 
 def compute_ic_series(
     score: pd.DataFrame, ret: pd.DataFrame, window: int = 60
@@ -329,14 +404,18 @@ def compute_ic_series(
     dates = sorted(score.index.intersection(ret.index))
     ic_vals = {}
     for i, dt in enumerate(dates):
-        if i < window: continue
+        if i < window:
+            continue
         s = score.loc[dt].dropna()
         r5 = ret.loc[dt].dropna()
         common = s.index.intersection(r5.index)
-        if len(common) < 20: continue
+        if len(common) < 20:
+            continue
         from scipy.stats import spearmanr
+
         ic, _ = spearmanr(s[common], r5[common])
-        if not np.isnan(ic): ic_vals[dt] = ic
+        if not np.isnan(ic):
+            ic_vals[dt] = ic
     return pd.Series(ic_vals, name="ic")
 
 
@@ -362,19 +441,26 @@ def run_r3(pool: str, period: str) -> dict:
     s1_raw = cache.get("yoy_eps_q", start, end)
 
     scores = {"p6": p6_score, "p11": p11_score, "c7": c7_score}
-    common_dates = sorted(set.intersection(
-        *(set(v.index) for v in scores.values()),
-        set(p7_flipped.index), set(s1_raw.index),
-        set(fwd_20d.dropna().index), set(ret.index)
-    ))
+    common_dates = sorted(
+        set.intersection(
+            *(set(v.index) for v in scores.values()),
+            set(p7_flipped.index),
+            set(s1_raw.index),
+            set(fwd_20d.dropna().index),
+            set(ret.index),
+        )
+    )
     logger.info("R3: %d 共享日期", len(common_dates))
     if len(common_dates) < 120:
         return {"error": f"insufficient dates: {len(common_dates)}"}
 
-    all_symbols = sorted(set.intersection(
-        *(set(v.columns) for v in scores.values()),
-        set(p7_flipped.columns), set(s1_raw.columns)
-    ))
+    all_symbols = sorted(
+        set.intersection(
+            *(set(v.columns) for v in scores.values()),
+            set(p7_flipped.columns),
+            set(s1_raw.columns),
+        )
+    )
     logger.info("R3: %d 共享股票", len(all_symbols))
 
     # 预计算 IC 序列用于 meta 特征
@@ -382,8 +468,16 @@ def run_r3(pool: str, period: str) -> dict:
     p6_ic = compute_ic_series(p6_score, ret, 60)
     p11_ic = compute_ic_series(p11_score, ret, 60)
     c7_ic = compute_ic_series(c7_score, ret, 60)
-    p7_ic = compute_ic_series(p7_flipped, ret, 60) if isinstance(p7_flipped, pd.DataFrame) else pd.Series(dtype=float)
-    s1_ic = compute_ic_series(s1_raw, ret, 60) if isinstance(s1_raw, pd.DataFrame) else pd.Series(dtype=float)
+    p7_ic = (
+        compute_ic_series(p7_flipped, ret, 60)
+        if isinstance(p7_flipped, pd.DataFrame)
+        else pd.Series(dtype=float)
+    )
+    s1_ic = (
+        compute_ic_series(s1_raw, ret, 60)
+        if isinstance(s1_raw, pd.DataFrame)
+        else pd.Series(dtype=float)
+    )
 
     ic_map = {"p6": p6_ic, "p11": p11_ic, "c7": c7_ic, "p7": p7_ic, "s1": s1_ic}
 
@@ -420,8 +514,18 @@ def run_r3(pool: str, period: str) -> dict:
     if len(data) < 50000:
         return {"error": f"insufficient samples: {len(data)}"}
 
-    feat_cols = ["p6", "p11", "c7", "s1", "p7",
-                 "p6_ic60", "p11_ic60", "c7_ic60", "s1_ic60", "p7_ic60"]
+    feat_cols = [
+        "p6",
+        "p11",
+        "c7",
+        "s1",
+        "p7",
+        "p6_ic60",
+        "p11_ic60",
+        "c7_ic60",
+        "s1_ic60",
+        "p7_ic60",
+    ]
 
     # WalkForward 5 折
     dates_sorted = sorted(common_dates)
@@ -432,8 +536,8 @@ def run_r3(pool: str, period: str) -> dict:
     oof_labels = pd.DataFrame()
 
     for fold in range(5):
-        test_dates = set(dates_sorted[fold * fold_size: (fold + 1) * fold_size])
-        train_dates = set(dates_sorted[:fold * fold_size])
+        test_dates = set(dates_sorted[fold * fold_size : (fold + 1) * fold_size])
+        train_dates = set(dates_sorted[: fold * fold_size])
 
         train = data[data["date"].isin(train_dates)]
         test = data[data["date"].isin(test_dates)]
@@ -443,24 +547,36 @@ def run_r3(pool: str, period: str) -> dict:
             continue
 
         model = lgb.LGBMRegressor(
-            n_estimators=300, max_depth=5, learning_rate=0.03,
-            num_leaves=24, min_child_samples=30,
-            reg_alpha=0.05, reg_lambda=0.05,
-            subsample=0.8, colsample_bytree=0.8,
-            random_state=42 + fold, verbose=-1,
+            n_estimators=300,
+            max_depth=5,
+            learning_rate=0.03,
+            num_leaves=24,
+            min_child_samples=30,
+            reg_alpha=0.05,
+            reg_lambda=0.05,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            random_state=42 + fold,
+            verbose=-1,
         )
         model.fit(train[feat_cols], train["label"])
         test["pred"] = model.predict(test[feat_cols])
         fold_preds = test[["date", "symbol", "pred", "label"]].copy()
         oof_preds = pd.concat([oof_preds, fold_preds], ignore_index=True)
 
-        imp = dict(zip(feat_cols, model.feature_importances_))
-        logger.info("R3 fold %d 特征重要性: %s", fold + 1, dict(sorted(imp.items(), key=lambda x: -x[1])[:5]))
+        imp = dict(zip(feat_cols, model.feature_importances_, strict=False))
+        logger.info(
+            "R3 fold %d 特征重要性: %s",
+            fold + 1,
+            dict(sorted(imp.items(), key=lambda x: -x[1])[:5]),
+        )
 
     if oof_preds.empty:
         return {"error": "all folds failed"}
 
-    oof_preds["pred_rank"] = oof_preds.groupby("date")["pred"].rank(pct=True, ascending=True)
+    oof_preds["pred_rank"] = oof_preds.groupby("date")["pred"].rank(
+        pct=True, ascending=True
+    )
 
     # Portfolio: top 40 by pred_rank, 20d rebalance
     oof_preds = oof_preds.reset_index(drop=True)
@@ -477,7 +593,9 @@ def run_r3(pool: str, period: str) -> dict:
         syms = top["symbol"].tolist()
         if syms and dt in ret.index:
             valid = [s for s in syms if s in ret.columns]
-            daily_rets[dt] = float(np.nanmean(ret.loc[dt, valid].values)) if valid else 0.0
+            daily_rets[dt] = (
+                float(np.nanmean(ret.loc[dt, valid].values)) if valid else 0.0
+            )
         else:
             daily_rets[dt] = 0.0
 
@@ -486,20 +604,28 @@ def run_r3(pool: str, period: str) -> dict:
 
     # 最后一折的特征重要性 (如果有)
     last_imp = {}
-    logger.info("R3: 折数=%d, test_dates=%d, ret长度=%d",
-                len(oof_preds["date"].unique()),
-                len(test_dates_sorted), len(r3_ret))
+    logger.info(
+        "R3: 折数=%d, test_dates=%d, ret长度=%d",
+        len(oof_preds["date"].unique()),
+        len(test_dates_sorted),
+        len(r3_ret),
+    )
 
     logger.info("R3 结果:")
     e = r3_m.get("error", "")
-    logger.info("  R3_ML: Sharpe=%.3f  Ann=%.2f%%  MDD=%.1f%%%s",
-                r3_m["sharpe"], r3_m["annual_return"]*100,
-                r3_m["max_drawdown"]*100, f"  [{e}]" if e else "")
+    logger.info(
+        "  R3_ML: Sharpe=%.3f  Ann=%.2f%%  MDD=%.1f%%%s",
+        r3_m["sharpe"],
+        r3_m["annual_return"] * 100,
+        r3_m["max_drawdown"] * 100,
+        f"  [{e}]" if e else "",
+    )
 
     return {"r3_ml_stacking_v2": r3_m}
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────
+
 
 def main():
     parser = argparse.ArgumentParser(description="Strategy Fusion v3")
@@ -511,7 +637,11 @@ def main():
     parser.add_argument("--pool", default="full", choices=list(POOLS.keys()))
     args = parser.parse_args()
 
-    results: dict = {"pool": args.pool, "period": args.period, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S")}
+    results: dict = {
+        "pool": args.pool,
+        "period": args.period,
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
 
     if args.r1 or args.all:
         logger.info("=" * 60)

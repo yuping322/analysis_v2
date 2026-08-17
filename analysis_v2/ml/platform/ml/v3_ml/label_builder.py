@@ -115,8 +115,7 @@ def _extreme_sample_filter(
         upper_bound = valid.nlargest(threshold).min()
         return s.where((s <= lower_bound) | (s >= upper_bound))
 
-    result = df.groupby(date_col)[label_col].transform(_filter_group)
-    return result
+    return df.groupby(date_col)[label_col].transform(_filter_group)
 
 
 def build_multi_horizon_labels(

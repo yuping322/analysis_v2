@@ -27,12 +27,17 @@ def run_group(start: str, end: str, group_idx: int):
     with open(log, "w") as f:
         r = subprocess.run(
             [
-                "python3", "-u",
+                "python3",
+                "-u",
                 "scripts/merge_factor_parquets.py",
-                "--factor-root", FACTOR_ROOT,
-                "--output-dir", OUTPUT,
-                "--start-date", start,
-                "--end-date", end,
+                "--factor-root",
+                FACTOR_ROOT,
+                "--output-dir",
+                OUTPUT,
+                "--start-date",
+                start,
+                "--end-date",
+                end,
             ],
             stdout=f,
             stderr=subprocess.STDOUT,

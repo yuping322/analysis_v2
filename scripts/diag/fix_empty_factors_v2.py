@@ -10,6 +10,7 @@ For all other categories, falls back to the v1 path (compute_factors_batch).
 Usage:
     python3 scripts/diag/fix_empty_factors_v2.py --categories valuation --start 2026-07-06 --end 2026-07-21 --pool SMALL
 """
+
 from __future__ import annotations
 
 import argparse
@@ -76,6 +77,7 @@ def _direct_backfill_valuation(cat: str, dates: list[str], pool: str) -> int:
             continue
         try:
             import duckdb
+
             pattern = ",".join(f"'{p}'" for p in files)
             df = duckdb.sql(f"SELECT * FROM read_parquet([{pattern}])").df()
         except Exception as exc:
@@ -100,7 +102,7 @@ def _direct_backfill_valuation(cat: str, dates: list[str], pool: str) -> int:
                 mc = df["market_cap"].astype(float)
                 log_mc = np.log(mc.replace(0, np.nan))
                 z = (log_mc - log_mc.mean()) / log_mc.std(ddof=0)
-                z3 = z ** 3
+                z3 = z**3
                 # simple residual: subtract z projection
                 coef = np.polyfit(z[z.notna()], z3[z.notna()], deg=1)
                 resid = z3 - np.polyval(coef, z)
@@ -126,7 +128,13 @@ def _direct_backfill_valuation(cat: str, dates: list[str], pool: str) -> int:
         try:
             _write_factors(out_df, d, cat, result)
             written += 1
-            log.info("  [%s %s] direct-wrote %d rows x %d cols", cat, d, len(out_df), len(out_df.columns) - 2)
+            log.info(
+                "  [%s %s] direct-wrote %d rows x %d cols",
+                cat,
+                d,
+                len(out_df),
+                len(out_df.columns) - 2,
+            )
         except Exception as exc:
             log.error("  %s %s: write failed: %s", cat, d, exc)
     return written
@@ -138,8 +146,11 @@ def _file_group_to_factors(file_group: str) -> list[str]:
     """
     all_cats = FactorRegistry.list_categories()
     direct = [c for c in all_cats if c == file_group]
-    rolled = [c for c in all_cats if get_file_group_for_category(c) == file_group
-              and c not in direct]
+    rolled = [
+        c
+        for c in all_cats
+        if get_file_group_for_category(c) == file_group and c not in direct
+    ]
     cats = list(dict.fromkeys(direct + rolled))
     factors: list[str] = []
     for c in cats:
@@ -180,7 +191,13 @@ def _compute_backfill(cat: str, dates: list[str], pool: str) -> dict:
         summary["errors"] += 1
         return summary
     non_empty = sum(1 for v in res.values() if v is not None and not v.empty)
-    log.info("[%s] compute done: %d/%d non-empty, %.1fs", cat, non_empty, len(res), time.time() - t0)
+    log.info(
+        "[%s] compute done: %d/%d non-empty, %.1fs",
+        cat,
+        non_empty,
+        len(res),
+        time.time() - t0,
+    )
     summary["computed"] = non_empty
 
     for d in dates:
@@ -190,7 +207,11 @@ def _compute_backfill(cat: str, dates: list[str], pool: str) -> dict:
             if panel is None or panel.empty:
                 continue
             try:
-                if isinstance(panel.index, pd.MultiIndex) and "date" in panel.index.names and "symbol" in panel.index.names:
+                if (
+                    isinstance(panel.index, pd.MultiIndex)
+                    and "date" in panel.index.names
+                    and "symbol" in panel.index.names
+                ):
                     sub = panel.xs(ts, level="date", drop_level=False)
                     if sub.empty:
                         continue
@@ -218,7 +239,13 @@ def _compute_backfill(cat: str, dates: list[str], pool: str) -> dict:
         try:
             _write_factors(df, d, cat, result)
             summary["written"] += 1
-            log.info("  [%s %s] wrote %d rows x %d cols", cat, d, len(df), len(df.columns) - 2)
+            log.info(
+                "  [%s %s] wrote %d rows x %d cols",
+                cat,
+                d,
+                len(df),
+                len(df.columns) - 2,
+            )
         except Exception as exc:
             log.error("  [%s %s] write failed: %s", cat, d, exc)
             summary["errors"] += 1
@@ -248,14 +275,16 @@ def main():
         r = fix_one_category(cat, dates, args.pool)
         log.info("  result: %s", r)
         summary["direct_written"] += r.get("written", 0) if r["path"] == "direct" else 0
-        summary["compute_written"] += r.get("written", 0) if r["path"] == "compute" else 0
+        summary["compute_written"] += (
+            r.get("written", 0) if r["path"] == "compute" else 0
+        )
         summary["errors"] += r.get("errors", 0)
     print("\n=== Summary ===")
     for k, v in summary.items():
         print(f"  {k}: {v}")
 
 
-import numpy as np  # noqa: E402
+import numpy as np
 
 if __name__ == "__main__":
     main()

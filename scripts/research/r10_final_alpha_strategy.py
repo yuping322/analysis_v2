@@ -14,6 +14,7 @@ Costs: COMM=0.0005, SLIP_E=0.0003, SLIP_S=0.001, STAMP=0.0005
 
 Output: data_cache/temp/reports/r10_final_alpha/report.md
 """
+
 from __future__ import annotations
 
 import json
@@ -57,15 +58,33 @@ RSRS_THRESH = 0.7
 OUT = Path("data_cache/temp/reports/r10_final_alpha")
 
 EC = {
-    "510300.SH": "HS300", "510050.SH": "SZ50", "510500.SH": "ZZ500",
-    "512100.SH": "ZZ1000", "159915.SZ": "CYB", "588000.SH": "KC50",
-    "512880.SH": "ZQ", "512800.SH": "YH", "512200.SH": "FDC",
-    "512690.SH": "J", "159928.SZ": "XF", "512010.SH": "YY",
-    "512170.SH": "YL", "512760.SH": "XP", "512480.SH": "BDT",
-    "515700.SH": "XNYC", "515030.SH": "XNYC2", "515050.SH": "TX",
-    "159980.SZ": "YS", "518880.SH": "HJ", "513100.SH": "NZ",
-    "513500.SH": "BP500", "513050.SH": "ZGHLW", "513180.SH": "HSKJ",
-    "511010.SH": "GZ", "511220.SH": "CTZ", "511880.SH": "HB",
+    "510300.SH": "HS300",
+    "510050.SH": "SZ50",
+    "510500.SH": "ZZ500",
+    "512100.SH": "ZZ1000",
+    "159915.SZ": "CYB",
+    "588000.SH": "KC50",
+    "512880.SH": "ZQ",
+    "512800.SH": "YH",
+    "512200.SH": "FDC",
+    "512690.SH": "J",
+    "159928.SZ": "XF",
+    "512010.SH": "YY",
+    "512170.SH": "YL",
+    "512760.SH": "XP",
+    "512480.SH": "BDT",
+    "515700.SH": "XNYC",
+    "515030.SH": "XNYC2",
+    "515050.SH": "TX",
+    "159980.SZ": "YS",
+    "518880.SH": "HJ",
+    "513100.SH": "NZ",
+    "513500.SH": "BP500",
+    "513050.SH": "ZGHLW",
+    "513180.SH": "HSKJ",
+    "511010.SH": "GZ",
+    "511220.SH": "CTZ",
+    "511880.SH": "HB",
 }
 
 
@@ -107,9 +126,15 @@ def met(nav, bench=None):
     mw = float(((1 + r).resample("ME").prod() - 1 > 0).mean())
     nonzero = (r.abs() > 1e-8).sum()
     ptime = nonzero / len(r) if len(r) > 0 else 0
-    m = {"ar": round(ar, 4), "sp": round(sp, 4), "mdd": round(mdd, 4),
-         "cl": round(cl, 4), "av": round(av, 4), "mw": round(mw, 4),
-         "ptime": round(ptime, 4)}
+    m = {
+        "ar": round(ar, 4),
+        "sp": round(sp, 4),
+        "mdd": round(mdd, 4),
+        "cl": round(cl, 4),
+        "av": round(av, 4),
+        "mw": round(mw, 4),
+        "ptime": round(ptime, 4),
+    }
     if bench is not None:
         br = bench.pct_change().dropna()
         ix = r.index.intersection(br.index)
@@ -133,8 +158,8 @@ def compute_rsrs(high, low):
     slopes = np.full(n, np.nan)
     r2s = np.full(n, np.nan)
     for i in range(RSRS_N - 1, n):
-        y = high.iloc[i - RSRS_N + 1: i + 1].values.astype(float)
-        x = low.iloc[i - RSRS_N + 1: i + 1].values.astype(float)
+        y = high.iloc[i - RSRS_N + 1 : i + 1].values.astype(float)
+        x = low.iloc[i - RSRS_N + 1 : i + 1].values.astype(float)
         mk = np.isfinite(x) & np.isfinite(y)
         if mk.sum() < RSRS_N // 2:
             continue
@@ -151,7 +176,7 @@ def compute_rsrs(high, low):
             continue
     scores = np.full(n, np.nan)
     for i in range(RSRS_M - 1, n):
-        w = slopes[i - RSRS_M + 1: i + 1]
+        w = slopes[i - RSRS_M + 1 : i + 1]
         v = w[np.isfinite(w)]
         if len(v) < RSRS_M // 2:
             continue
@@ -224,16 +249,16 @@ def bt_pb(etf_c, es, north=None, rsrs_reg=None):
 def slope_r2_vec(sub, n):
     t = np.arange(n, dtype=float)
     tc = t - t.mean()
-    tv = (tc ** 2).sum()
+    tv = (tc**2).sum()
     if tv == 0:
         return np.full(sub.shape[1], np.nan)
     lp = np.log(sub)
     ym = lp.mean(0)
     s = (tc[:, None] * (lp - ym[None, :])).sum(0) / tv
     yc = lp - ym[None, :]
-    sst = (yc ** 2).sum(0)
+    sst = (yc**2).sum(0)
     with np.errstate(divide="ignore", invalid="ignore"):
-        r2 = np.where(sst > 0, s ** 2 * tv / sst, 0.0)
+        r2 = np.where(sst > 0, s**2 * tv / sst, 0.0)
     return s * r2
 
 
@@ -253,7 +278,9 @@ def bt_t50(close, mv, lu, ld):
     sd = lu.index.intersection(ld.index).intersection(close.index)
     if len(sc) and len(sd):
         mid = (lu.loc[sd, sc] + ld.loc[sd, sc]) / 2
-        st.loc[sd, sc] = (lu.loc[sd, sc] - ld.loc[sd, sc]) / mid.replace(0, np.nan) < 0.10
+        st.loc[sd, sc] = (lu.loc[sd, sc] - ld.loc[sd, sc]) / mid.replace(
+            0, np.nan
+        ) < 0.10
     # IPO filter
     ipo = pd.DataFrame(False, index=close.index, columns=close.columns)
     for sym in close.columns:
@@ -277,11 +304,16 @@ def bt_t50(close, mv, lu, ld):
         ti = dates.index(rd)
         if ti < T50_WIN:
             continue
-        cand = top50.loc[rd] & ~st.loc[rd].fillna(False) & ~ipo.loc[rd].fillna(False) & ~lup.loc[rd].fillna(False)
+        cand = (
+            top50.loc[rd]
+            & ~st.loc[rd].fillna(False)
+            & ~ipo.loc[rd].fillna(False)
+            & ~lup.loc[rd].fillna(False)
+        )
         ci = cand[cand].index
         if len(ci) < T50_K:
             continue
-        sub = close.loc[dates[ti - T50_WIN + 1]: rd, ci].dropna(axis=1, how="any")
+        sub = close.loc[dates[ti - T50_WIN + 1] : rd, ci].dropna(axis=1, how="any")
         if sub.shape[1] < T50_K:
             continue
         srv = slope_r2_vec(sub.values, T50_WIN)
@@ -356,7 +388,11 @@ def load_etf(con):
         f"read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True) "
         f"WHERE etf_code IN ({cs_}) AND date>='{START}' AND date<='{END}'"
     ).fetchdf()
-    etf = df.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="close").sort_index()
+    etf = (
+        df.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+    )
     etf.index = pd.to_datetime(etf.index)
     return etf[[c for c in EC if c in etf.columns]]
 
@@ -400,7 +436,11 @@ def load_stocks(con):
         f"WHERE circulating_market_cap>0 AND date>='{START}' AND date<='{END}'"
     ).fetchdf()
     mv["d"] = pd.to_datetime(mv["d"])
-    mv = mv.drop_duplicates(["d", "sym"]).pivot(index="d", columns="sym", values="circulating_market_cap").sort_index()
+    mv = (
+        mv.drop_duplicates(["d", "sym"])
+        .pivot(index="d", columns="sym", values="circulating_market_cap")
+        .sort_index()
+    )
     print("    Loading stk_limit_price...")
     lu = con.execute(
         f"SELECT UPPER(symbol) sym, date d, limit_up_price FROM "
@@ -414,8 +454,16 @@ def load_stocks(con):
     ).fetchdf()
     for x in [lu, ld]:
         x["d"] = pd.to_datetime(x["d"])
-    lu = lu.drop_duplicates(["d", "sym"]).pivot(index="d", columns="sym", values="limit_up_price").sort_index()
-    ld = ld.drop_duplicates(["d", "sym"]).pivot(index="d", columns="sym", values="limit_down_price").sort_index()
+    lu = (
+        lu.drop_duplicates(["d", "sym"])
+        .pivot(index="d", columns="sym", values="limit_up_price")
+        .sort_index()
+    )
+    ld = (
+        ld.drop_duplicates(["d", "sym"])
+        .pivot(index="d", columns="sym", values="limit_down_price")
+        .sort_index()
+    )
     return close, amount, mv, lu, ld
 
 
@@ -424,8 +472,10 @@ def fmt_row(label, m):
     ir = f"{m.get('ir', 0):.2f}" if "ir" in m else "-"
     pt = f"{m.get('ptime', 1) * 100:.0f}%" if "ptime" in m else "-"
     return (
-        "| " + label + " | " +
-        f"{m['ar']:.2%} | {m['sp']:.2f} | {m['mdd']:.2%} | {m['cl']:.2f} | {ir} | "
+        "| "
+        + label
+        + " | "
+        + f"{m['ar']:.2%} | {m['sp']:.2f} | {m['mdd']:.2%} | {m['cl']:.2f} | {ir} | "
         f"{m['av']:.2%} | {m['mw']:.0%} | {pt} |"
     )
 
@@ -440,7 +490,9 @@ def yearly_table(rm, keys):
         cells = []
         for k in keys:
             v = rm[k]["f"]["yr"].get(y, 0)
-            cells.append(f"{v:>+9.2%}" if isinstance(v, (int, float)) else "      -      ")
+            cells.append(
+                f"{v:>+9.2%}" if isinstance(v, (int, float)) else "      -      "
+            )
         lines.append(f"| {y:<6s} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
@@ -481,7 +533,9 @@ def main():
     rr[rsrs < -RSRS_THRESH] = "SELL"
     rr[rsrs > RSRS_THRESH] = "BUY"
     rr[rsrs.isna()] = np.nan
-    print(f"  RSRS: BUY={(rr == 'BUY').sum()} SELL={(rr == 'SELL').sum()} KEEP={(rr == 'KEEP').sum()}")
+    print(
+        f"  RSRS: BUY={(rr == 'BUY').sum()} SELL={(rr == 'SELL').sum()} KEEP={(rr == 'KEEP').sum()}"
+    )
 
     nc = north.rolling(NORTH_GATE_WIN, min_periods=NORTH_GATE_WIN).sum()
     ng = nc >= 0
@@ -560,10 +614,14 @@ def main():
         mi = met(navs[k][im], bnav[im] if bnav[im].sum() > 0 else None)
         mo = met(navs[k][om], bnav[om] if bnav[om].sum() > 0 else None)
         results[k] = {"label": lbl, "f": mf, "is": mi, "oos": mo, "nav": navs[k]}
-        print(f"    {lbl:<36s}  AR={mf['ar']:.2%}  SP={mf['sp']:.2f}  MDD={mf['mdd']:.2%}  IR={mf.get('ir', 0):.2f}")
+        print(
+            f"    {lbl:<36s}  AR={mf['ar']:.2%}  SP={mf['sp']:.2f}  MDD={mf['mdd']:.2%}  IR={mf.get('ir', 0):.2f}"
+        )
 
     bmm = met(bnav, bnav)
-    print(f"    {'HS300 (benchmark)':<36s}  AR={bmm['ar']:.2%}  SP={bmm['sp']:.2f}  MDD={bmm['mdd']:.2%}")
+    print(
+        f"    {'HS300 (benchmark)':<36s}  AR={bmm['ar']:.2%}  SP={bmm['sp']:.2f}  MDD={bmm['mdd']:.2%}"
+    )
 
     keys = ["A", "B", "C", "D", "E", "F"]
 
@@ -575,19 +633,31 @@ def main():
     L = []
     L.append("# R10 Final Alpha Strategy — CAPSTONE (6 Variants)")
     L.append("")
-    L.append(f"**Period**: {START} -> {END}  |  **IS**: 2020-2024  |  **OOS**: 2025-2026")
+    L.append(
+        f"**Period**: {START} -> {END}  |  **IS**: 2020-2024  |  **OOS**: 2025-2026"
+    )
     L.append(f"**Generated**: {pd.Timestamp.now():%Y-%m-%d %H:%M}")
     L.append("")
     L.append("## Background")
     L.append("")
     L.append("| # | Finding | Source | Effect |")
     L.append("|---|---------|--------|--------|")
-    L.append("| 1 | ETF momentum works (IC=+0.04, Sharpe 0.67 on rotation) | R2 | Core baseline |")
-    L.append("| 2 | A-GU 25d momentum = reversal (IC=-0.05) | R2 | Avoid stock momentum |")
-    L.append("| 3 | Top-50 large-cap positive momentum IC (+0.0187) | R5 | Top-50 only |")
-    L.append("| 4 | Reversal `-close.pct_change(30)` IC=+0.080 (fwd=30) | R1 | Stock reversal |")
+    L.append(
+        "| 1 | ETF momentum works (IC=+0.04, Sharpe 0.67 on rotation) | R2 | Core baseline |"
+    )
+    L.append(
+        "| 2 | A-GU 25d momentum = reversal (IC=-0.05) | R2 | Avoid stock momentum |"
+    )
+    L.append(
+        "| 3 | Top-50 large-cap positive momentum IC (+0.0187) | R5 | Top-50 only |"
+    )
+    L.append(
+        "| 4 | Reversal `-close.pct_change(30)` IC=+0.080 (fwd=30) | R1 | Stock reversal |"
+    )
     L.append("| 5 | North gate may help | R3 | Top-level filter |")
-    L.append("| 6 | RSRS gate helps DD on ETF rotation | rsrs_top_gate | DD insurance |")
+    L.append(
+        "| 6 | RSRS gate helps DD on ETF rotation | rsrs_top_gate | DD insurance |"
+    )
     L.append("| 7 | V3_final Pure Beta = 19.36%/0.67 | R10_v4 | Baseline to beat |")
     L.append("")
     L.append("## Methodology")
@@ -595,12 +665,18 @@ def main():
     L.append("- **ETF pool (all)**: 27 ETFs (broad+mkt+sector+overseas+bonds)")
     L.append("- **Scoring**: 20d log-slope*R2 (momentum) + 30% vol rank composite")
     L.append("- **Top-3 monthly rebalance**, cash if momentum < 30th pct")
-    L.append(f"- **RSRS gate (B)**: HS300 18d slope*R2 / 600d z-score, thr={RSRS_THRESH}")
+    L.append(
+        f"- **RSRS gate (B)**: HS300 18d slope*R2 / 600d z-score, thr={RSRS_THRESH}"
+    )
     L.append(f"- **North gate (C)**: {NORTH_GATE_WIN}d cumulative inflow < 0 -> cash")
     L.append("- **Top-50 (D)**: Top-5 by mcap, 20d slope*R2, 20d hold, 20% weight")
-    L.append(f"- **Reversal (E)**: long top-{int(REV_TOP_PCT*100)}% by -close.pct_change({REV_WIN}), liq>20M/d, 20%")
+    L.append(
+        f"- **Reversal (E)**: long top-{int(REV_TOP_PCT * 100)}% by -close.pct_change({REV_WIN}), liq>20M/d, 20%"
+    )
     L.append("- **Combined (F)**: 70% A + 10% top50 + 10% reversal + 10% cash")
-    L.append(f"- **Costs**: COMM={COMM:.2%}, SLIP_E={SLIP_E:.2%}, SLIP_S={SLIP_S:.2%}, STAMP={STAMP:.2%} (stocks)")
+    L.append(
+        f"- **Costs**: COMM={COMM:.2%}, SLIP_E={SLIP_E:.2%}, SLIP_S={SLIP_S:.2%}, STAMP={STAMP:.2%} (stocks)"
+    )
     L.append("")
 
     L.append("## Full Period (2020-01 ~ 2026-06)")
@@ -629,7 +705,9 @@ def main():
 
     L.append("## HS300 Benchmark")
     L.append("")
-    L.append(f"- AR: {bmm['ar']:.2%} | Sharpe: {bmm['sp']:.2f} | MDD: {bmm['mdd']:.2%} | Vol: {bmm['av']:.2%}")
+    L.append(
+        f"- AR: {bmm['ar']:.2%} | Sharpe: {bmm['sp']:.2f} | MDD: {bmm['mdd']:.2%} | Vol: {bmm['av']:.2%}"
+    )
     L.append("")
 
     L.append("## Year-by-Year Returns")
@@ -668,8 +746,12 @@ def main():
     rnk_ar = sorted(keys, key=lambda k: results[k]["f"]["ar"], reverse=True)
     rnk_sp = sorted(keys, key=lambda k: results[k]["f"]["sp"], reverse=True)
 
-    L.append(f"- **Best AR**: {results[rnk_ar[0]]['label']} ({results[rnk_ar[0]]['f']['ar']:.2%})")
-    L.append(f"- **Best Sharpe**: {results[rnk_sp[0]]['label']} ({results[rnk_sp[0]]['f']['sp']:.2f})")
+    L.append(
+        f"- **Best AR**: {results[rnk_ar[0]]['label']} ({results[rnk_ar[0]]['f']['ar']:.2%})"
+    )
+    L.append(
+        f"- **Best Sharpe**: {results[rnk_sp[0]]['label']} ({results[rnk_sp[0]]['f']['sp']:.2f})"
+    )
     L.append("")
     csl = " > ".join(k + "(" + f"{cs_sc[k]:.3f}" + ")" for k in rnk)
     L.append(f"- **Combined (IS+0.5*OOS)**: {csl}")
@@ -696,12 +778,19 @@ def main():
     # Gate effects
     L.append("## Gate Effect Analysis")
     L.append("")
-    for gn, ga, gb in [("RSRS Gate (B vs A)", "A", "B"), ("North Gate (C vs A)", "A", "C")]:
+    for gn, ga, gb in [
+        ("RSRS Gate (B vs A)", "A", "B"),
+        ("North Gate (C vs A)", "A", "C"),
+    ]:
         a = results[ga]["f"]
         b = results[gb]["f"]
         L.append(f"### {gn}")
-        L.append(f"- AR: {b['ar'] - a['ar']:+.2%} | Sharpe: {b['sp'] - a['sp']:+.2f} | MDD: {b['mdd'] - a['mdd']:+.2%}")
-        L.append(f"- %InMkt: {b.get('ptime', 1) * 100:.0f}% vs {a.get('ptime', 1) * 100:.0f}%")
+        L.append(
+            f"- AR: {b['ar'] - a['ar']:+.2%} | Sharpe: {b['sp'] - a['sp']:+.2f} | MDD: {b['mdd'] - a['mdd']:+.2%}"
+        )
+        L.append(
+            f"- %InMkt: {b.get('ptime', 1) * 100:.0f}% vs {a.get('ptime', 1) * 100:.0f}%"
+        )
         L.append("")
 
     # Overlay standalone
@@ -709,8 +798,12 @@ def main():
     L.append("")
     t50m = met(t50_nav, bnav)
     rvm = met(rnav, bnav)
-    L.append(f"- **Top-50 standalone**: AR={t50m['ar']:.2%}  SP={t50m['sp']:.2f}  MDD={t50m['mdd']:.2%}  IR={t50m.get('ir', 0):.2f}")
-    L.append(f"- **Reversal standalone**: AR={rvm['ar']:.2%}  SP={rvm['sp']:.2f}  MDD={rvm['mdd']:.2%}  IR={rvm.get('ir', 0):.2f}")
+    L.append(
+        f"- **Top-50 standalone**: AR={t50m['ar']:.2%}  SP={t50m['sp']:.2f}  MDD={t50m['mdd']:.2%}  IR={t50m.get('ir', 0):.2f}"
+    )
+    L.append(
+        f"- **Reversal standalone**: AR={rvm['ar']:.2%}  SP={rvm['sp']:.2f}  MDD={rvm['mdd']:.2%}  IR={rvm.get('ir', 0):.2f}"
+    )
     L.append("")
 
     # Recommendation
@@ -719,17 +812,29 @@ def main():
     L.append("")
     if wnk == "A":
         L.append("### The baseline Pure Beta (A) remains the best strategy.")
-        L.append("- No add-on improves on the pure 27-ETF rotation in combined IS+OOS score.")
-        L.append("- ETF rotation captures the momentum premium cleanly with low turnover.")
-        L.append("- Alpha overlays dilute the strong ETF signal; gates cut returns by going to cash at wrong times.")
+        L.append(
+            "- No add-on improves on the pure 27-ETF rotation in combined IS+OOS score."
+        )
+        L.append(
+            "- ETF rotation captures the momentum premium cleanly with low turnover."
+        )
+        L.append(
+            "- Alpha overlays dilute the strong ETF signal; gates cut returns by going to cash at wrong times."
+        )
     else:
         wl = results[wnk]["label"]
         L.append(f"### {wl} adds value over Pure Beta baseline.")
         if wnk in ("B", "C"):
-            L.append(f"- MDD: {results[wnk]['f']['mdd']:.2%} vs {results['A']['f']['mdd']:.2%} (gate variant)")
-            L.append("- Use when risk tolerance is constrained; otherwise Pure Beta captures more return.")
+            L.append(
+                f"- MDD: {results[wnk]['f']['mdd']:.2%} vs {results['A']['f']['mdd']:.2%} (gate variant)"
+            )
+            L.append(
+                "- Use when risk tolerance is constrained; otherwise Pure Beta captures more return."
+            )
         elif wnk in ("D", "E"):
-            L.append(f"- Adds diversifying alpha sources. AR: {results[wnk]['f']['ar']:.2%} vs {results['A']['f']['ar']:.2%}.")
+            L.append(
+                f"- Adds diversifying alpha sources. AR: {results[wnk]['f']['ar']:.2%} vs {results['A']['f']['ar']:.2%}."
+            )
         else:
             L.append("- Balanced allocation suitable as single-vehicle strategy.")
     L.append("")
@@ -746,8 +851,12 @@ def main():
     L.append(f"| Min | {rsrs.min():.4f} |")
     L.append(f"| Max | {rsrs.max():.4f} |")
     L.append(f"| NaN | {rsrs.isna().sum()} |")
-    L.append(f"| BUY (>+{RSRS_THRESH})  | {(rsrs > RSRS_THRESH).sum()} ({(rsrs > RSRS_THRESH).mean():.1%}) |")
-    L.append(f"| SELL (<-{RSRS_THRESH}) | {(rsrs < -RSRS_THRESH).sum()} ({(rsrs < -RSRS_THRESH).mean():.1%}) |")
+    L.append(
+        f"| BUY (>+{RSRS_THRESH})  | {(rsrs > RSRS_THRESH).sum()} ({(rsrs > RSRS_THRESH).mean():.1%}) |"
+    )
+    L.append(
+        f"| SELL (<-{RSRS_THRESH}) | {(rsrs < -RSRS_THRESH).sum()} ({(rsrs < -RSRS_THRESH).mean():.1%}) |"
+    )
     L.append("")
     L.append("### North Money Gate")
     L.append("")
@@ -783,15 +892,21 @@ def main():
             vo = fs.format(r["oos"].get(metric, 0))
             L.append(f"| {lbl} | {vf} | {vi} | {vo} |")
         if "ir" in r["f"]:
-            L.append(f"| IR vs HS300 | {r['f']['ir']:.2f} | {r['is'].get('ir', 0):.2f} | {r['oos'].get('ir', 0):.2f} |")
-            L.append(f"| HS300 AR | {r['f'].get('ba', 0):.2%} | "
-                     f"{r['is'].get('ba', 0):.2%} | "
-                     f"{r['oos'].get('ba', 0):.2%} |")
+            L.append(
+                f"| IR vs HS300 | {r['f']['ir']:.2f} | {r['is'].get('ir', 0):.2f} | {r['oos'].get('ir', 0):.2f} |"
+            )
+            L.append(
+                f"| HS300 AR | {r['f'].get('ba', 0):.2%} | "
+                f"{r['is'].get('ba', 0):.2%} | "
+                f"{r['oos'].get('ba', 0):.2%} |"
+            )
         L.append("")
 
     L.append("---")
-    L.append(f"*Generated by `scripts/research/r10_final_alpha_strategy.py` in "
-             f"{time.time() - t0:.0f}s*")
+    L.append(
+        f"*Generated by `scripts/research/r10_final_alpha_strategy.py` in "
+        f"{time.time() - t0:.0f}s*"
+    )
 
     (OUT / "report.md").write_text("\n".join(L), encoding="utf-8")
 
@@ -806,7 +921,9 @@ def main():
             "yearly": results[k]["f"]["yr"],
             "combined_score": cs_sc[k],
         }
-    (OUT / "results.json").write_text(json.dumps(jr, indent=2, default=str, ensure_ascii=False))
+    (OUT / "results.json").write_text(
+        json.dumps(jr, indent=2, default=str, ensure_ascii=False)
+    )
 
     # Save NAVs
     ndf = pd.DataFrame({k: results[k]["nav"] for k in keys})
@@ -816,6 +933,7 @@ def main():
     # Plot
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
@@ -823,8 +941,13 @@ def main():
         colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b"]
         ax = axes[0]
         for i, k in enumerate(keys):
-            ax.plot(results[k]["nav"].index, results[k]["nav"].values,
-                    label=results[k]["label"], lw=1.5, color=colors[i])
+            ax.plot(
+                results[k]["nav"].index,
+                results[k]["nav"].values,
+                label=results[k]["label"],
+                lw=1.5,
+                color=colors[i],
+            )
         ax.plot(bnav.index, bnav.values, "k--", alpha=0.6, label="HS300")
         ax.axvline(pd.Timestamp("2025-01-01"), color="red", ls=":", alpha=0.5)
         ax.set_title("R10 Final Alpha — NAV (6 Variants)")
@@ -834,8 +957,14 @@ def main():
         ax = axes[1]
         for i, k in enumerate(keys):
             dd = results[k]["nav"] / results[k]["nav"].cummax() - 1
-            ax.fill_between(dd.index, dd.values, 0, alpha=0.3, color=colors[i],
-                            label=results[k]["label"])
+            ax.fill_between(
+                dd.index,
+                dd.values,
+                0,
+                alpha=0.3,
+                color=colors[i],
+                label=results[k]["label"],
+            )
         ax.axvline(pd.Timestamp("2025-01-01"), color="red", ls=":", alpha=0.5)
         ax.set_title("Drawdown")
         ax.legend(fontsize=8)
@@ -853,8 +982,10 @@ def main():
     print(f"  Time: {time.time() - t0:.0f}s")
     for k in keys:
         r = results[k]
-        print(f"  {r['label']:<36s}  AR={r['f']['ar']:.2%}  SP={r['f']['sp']:.2f}  "
-              f"MDD={r['f']['mdd']:.2%}  IR={r['f'].get('ir', 0):.2f}")
+        print(
+            f"  {r['label']:<36s}  AR={r['f']['ar']:.2%}  SP={r['f']['sp']:.2f}  "
+            f"MDD={r['f']['mdd']:.2%}  IR={r['f'].get('ir', 0):.2f}"
+        )
     print(f"  Report: {OUT / 'report.md'}")
 
 

@@ -37,6 +37,7 @@ class ThresholdSignalComponent(ComponentBase):
     Note: This is not an adapter for TimingEngine. See TimingEngineScanAdapter
     (back in timing_adapter.py) for a wrapper of ``TimingEngine.scan()``.
     """
+
     meta = ComponentMeta(
         name="threshold_signal",
         category="timing",
@@ -92,7 +93,7 @@ class ThresholdSignalComponent(ComponentBase):
         long_scores["pct_rank"] = long_scores.groupby("date")["score"].rank(pct=True)
 
         signals = []
-        for date, group in long_scores.groupby("date"):
+        for _date, group in long_scores.groupby("date"):
             valid = group.dropna(subset=["pct_rank"])
             if len(valid) < self.min_stocks:
                 continue

@@ -190,10 +190,13 @@ class CompositeRegimeSignal(SignalBase):
         not a buy/sell signal), and ``strength`` is the composite score.
         """
         if not self.dimension_sources:
-            raise RuntimeError(
+            msg = (
                 "CompositeRegimeSignal.detect requires dimension_sources; "
                 "call compute(premium_rate=..., limit_up_count=..., ...) directly "
                 "or wire dimension_sources at construction."
+            )
+            raise RuntimeError(
+                msg
             )
         for required in ("premium_rate", "limit_up_count"):
             if required not in self.dimension_sources:
@@ -209,8 +212,10 @@ class CompositeRegimeSignal(SignalBase):
             for name, fn in self.dimension_sources.items()
             if name not in ("premium_rate", "limit_up_count", "spread")
         }
-        score = self.compute(premium_rate=premium, limit_up_count=n_up, spread=spread, **extra)
-        out = pd.DataFrame(
+        score = self.compute(
+            premium_rate=premium, limit_up_count=n_up, spread=spread, **extra
+        )
+        return pd.DataFrame(
             {
                 "date": score.index,
                 "type": "regime_score",
@@ -219,7 +224,6 @@ class CompositeRegimeSignal(SignalBase):
                 "metadata": [{"score": float(v)} for v in score.values],
             }
         )
-        return out
 
 
 # ── GMMRegimeClassifier ────────────────────────────────────────
@@ -267,7 +271,8 @@ class GMMRegimeClassifier:
     def predict(self, *features: pd.Series) -> np.ndarray:
         """Return regime label for each date."""
         if self._model is None:
-            raise RuntimeError("call fit() before predict()")
+            msg = "call fit() before predict()"
+            raise RuntimeError(msg)
         X = self._build_matrix(features)
         raw = self._model.predict(X)
         return np.array([self._label_map.get(i, f"REGIME_{i}") for i in raw])
@@ -275,13 +280,15 @@ class GMMRegimeClassifier:
     def predict_proba(self, *features: pd.Series) -> np.ndarray:
         """Return probability matrix (dates × n_states)."""
         if self._model is None:
-            raise RuntimeError("call fit() before predict_proba()")
+            msg = "call fit() before predict_proba()"
+            raise RuntimeError(msg)
         X = self._build_matrix(features)
         return self._model.predict_proba(X)
 
     def _build_matrix(self, features: tuple[pd.Series, ...]) -> np.ndarray:
         if not features:
-            raise ValueError("at least one feature required")
+            msg = "at least one feature required"
+            raise ValueError(msg)
         aligned = pd.concat(features, axis=1).dropna()
         return aligned.values.astype(np.float64)
 

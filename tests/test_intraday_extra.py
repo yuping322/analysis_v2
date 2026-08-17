@@ -21,6 +21,7 @@ from analysis_v2.factors import FactorRegistry
 
 # ── helpers ─────────────────────────────────────────────────────────
 
+
 def _make_minute_df(
     close_prices: list[float],
     volumes: list[int],
@@ -28,14 +29,14 @@ def _make_minute_df(
     """Create a synthetic 5-minute bar DataFrame."""
     n = len(close_prices)
     # Generate open/high/low based on close with noise
-    opens = [close_prices[0]] + close_prices[:-1]
-    highs = [max(o, c) * 1.005 for o, c in zip(opens, close_prices)]
-    lows = [min(o, c) * 0.995 for o, c in zip(opens, close_prices)]
+    opens = [close_prices[0], *close_prices[:-1]]
+    highs = [max(o, c) * 1.005 for o, c in zip(opens, close_prices, strict=False)]
+    lows = [min(o, c) * 0.995 for o, c in zip(opens, close_prices, strict=False)]
     # Create intraday timestamps (9:35, 9:40, ... 11:30/14:00...)
     base = pd.Timestamp("2024-01-15")
     times: list[pd.Timestamp] = []
     t = base.replace(hour=9, minute=35)
-    for i in range(n):
+    for _i in range(n):
         times.append(t)
         t += pd.Timedelta(minutes=5)
         # Skip lunch break
@@ -64,6 +65,7 @@ def _mock_ds_with_minute(df: pd.DataFrame) -> MagicMock:
 # ====================================================================
 # price_impact tests
 # ====================================================================
+
 
 class TestPriceImpactFactor:
     """price_impact = mean(|return| / volume) across 5-minute bars."""

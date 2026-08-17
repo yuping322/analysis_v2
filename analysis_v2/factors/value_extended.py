@@ -58,14 +58,29 @@ class SalesToEvFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_valuation=True, include_financial=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            include_financial=True,
+            **kwargs,
         )
         rev_df = FactorRegistry.get("operating_revenue_ttm").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=ctx,
         )
         nd_df = FactorRegistry.get("net_debt").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=ctx,
         )
         revenue = panel_to_row_array(rev_df, ctx)
         net_debt = panel_to_row_array(nd_df, ctx)

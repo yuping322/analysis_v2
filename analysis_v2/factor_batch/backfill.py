@@ -121,9 +121,7 @@ def _ffill_bfill_file_group(
     combined = combined.sort_values(["symbol", "date"])
 
     for col in factor_cols:
-        combined[col] = combined.groupby("symbol")[col].transform(
-            lambda x: x.ffill()
-        )
+        combined[col] = combined.groupby("symbol")[col].transform(lambda x: x.ffill())
 
     n_after = combined[factor_cols].isna().sum().sum()
     n_filled = n_before - n_after

@@ -60,7 +60,9 @@ def _calendar_frame() -> pd.DataFrame:
 def test_weekends_and_holidays_are_excluded():
     cal = _View(_calendar_frame()).get_trading_calendar("2026-01-01", "2026-01-31")
 
-    assert len(cal) == 21, f"2026-01 工作日应为 21 天（22 个工作日减元旦），实际 {len(cal)}"
+    assert len(cal) == 21, (
+        f"2026-01 工作日应为 21 天（22 个工作日减元旦），实际 {len(cal)}"
+    )
     assert not [d for d in cal if d.weekday() >= 5], "周末被当成交易日返回了"
     assert pd.Timestamp("2026-01-01") not in cal, "元旦被当成交易日返回了"
 

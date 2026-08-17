@@ -215,13 +215,11 @@ class RollingBacktestComponent(ComponentBase):
         self.execution_lag_days = execution_lag_days
         self.score_fn = score_fn
 
-    def _default_score(
-        self, factor_panel: pd.DataFrame, fold: Fold
-    ) -> pd.Series:
+    def _default_score(self, factor_panel: pd.DataFrame, fold: Fold) -> pd.Series:
         """Default scoring: simple mean across available factors."""
-        train_mask = (
-            factor_panel.index.get_level_values(0) >= fold.train_start
-        ) & (factor_panel.index.get_level_values(0) <= fold.train_end)
+        train_mask = (factor_panel.index.get_level_values(0) >= fold.train_start) & (
+            factor_panel.index.get_level_values(0) <= fold.train_end
+        )
         train_fp = factor_panel.loc[train_mask]
 
         numeric_cols = train_fp.select_dtypes(include=[np.number]).columns
@@ -229,7 +227,8 @@ class RollingBacktestComponent(ComponentBase):
         factor_cols = [c for c in numeric_cols if c not in exclude]
 
         if not factor_cols:
-            raise ValueError("No numeric factor columns found")
+            msg = "No numeric factor columns found"
+            raise ValueError(msg)
 
         returns_col = "future_return_1d"
         if returns_col not in train_fp.columns:
@@ -251,9 +250,9 @@ class RollingBacktestComponent(ComponentBase):
                 best_ic = ic_mean
                 best_col = col
 
-        test_mask = (
-            factor_panel.index.get_level_values(0) >= fold.test_start
-        ) & (factor_panel.index.get_level_values(0) <= fold.test_end)
+        test_mask = (factor_panel.index.get_level_values(0) >= fold.test_start) & (
+            factor_panel.index.get_level_values(0) <= fold.test_end
+        )
         test_fp = factor_panel.loc[test_mask]
 
         return test_fp.groupby(level=0)[best_col].rank(pct=True)
@@ -314,9 +313,7 @@ class RollingBacktestComponent(ComponentBase):
                         "test_start": str(fold.test_start.date()),
                         "test_end": str(fold.test_end.date()),
                         "n_test_days": len(ic_series),
-                        "ic_mean": float(
-                            ic_series.mean() if len(ic_series) > 0 else 0
-                        ),
+                        "ic_mean": float(ic_series.mean() if len(ic_series) > 0 else 0),
                         "ic_ir": float(
                             ic_series.mean() / ic_series.std()
                             if ic_series.std() > 0 and len(ic_series) > 0
@@ -377,13 +374,13 @@ class RollingBacktestComponent(ComponentBase):
 
         return result
 
-    def run_with_context(
-        self, ctx: Context
-    ) -> tuple[Context, pd.DataFrame]:
+    def run_with_context(self, ctx: Context) -> tuple[Context, pd.DataFrame]:
         """Convenience: run and store panels back into Context."""
         result = self(ctx)
         new_ctx = ctx
-        new_ctx = new_ctx.with_panel("rolling_weights", result.attrs.pop("weights", pd.DataFrame()))
+        new_ctx = new_ctx.with_panel(
+            "rolling_weights", result.attrs.pop("weights", pd.DataFrame())
+        )
         new_ctx = new_ctx.with_panel(
             "rolling_performance", result.attrs.pop("performance", pd.DataFrame())
         )

@@ -22,6 +22,7 @@ Usage:
   --only SMALL    只补 200~943 的小分区
   --only MISSING  只补完全缺失的
 """
+
 from __future__ import annotations
 
 import argparse
@@ -91,12 +92,14 @@ def _compute_industry_panel(symbols: list[str], date: str) -> pd.DataFrame:
             continue
         # wide 是 1 行 N 列; 转 long
         s = wide.iloc[0]
-        long_df = pd.DataFrame({
-            "symbol": s.index,
-            "date": pd.Timestamp(date),
-            "industry_key": key,
-            "value": s.values,
-        })
+        long_df = pd.DataFrame(
+            {
+                "symbol": s.index,
+                "date": pd.Timestamp(date),
+                "industry_key": key,
+                "value": s.values,
+            }
+        )
         pieces.append(long_df)
 
     if not pieces:
@@ -125,14 +128,21 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--start", required=True, help="起始日期 YYYY-MM-DD")
     p.add_argument("--end", required=True, help="结束日期 YYYY-MM-DD")
-    p.add_argument("--min-rows", type=int, default=5000,
-                   help="行数 >= min-rows 视为正常，跳过；< min-rows 或缺失则补")
-    p.add_argument("--force", action="store_true",
-                   help="覆盖现有文件（默认只补缺失或 < min-rows）")
-    p.add_argument("--dry-run", action="store_true",
-                   help="只列待补日期，不写文件")
-    p.add_argument("--only", choices=["SMALL", "MISSING"],
-                   help="只补一类: SMALL (<min-rows) 或 MISSING (完全无文件)")
+    p.add_argument(
+        "--min-rows",
+        type=int,
+        default=5000,
+        help="行数 >= min-rows 视为正常，跳过；< min-rows 或缺失则补",
+    )
+    p.add_argument(
+        "--force", action="store_true", help="覆盖现有文件（默认只补缺失或 < min-rows）"
+    )
+    p.add_argument("--dry-run", action="store_true", help="只列待补日期，不写文件")
+    p.add_argument(
+        "--only",
+        choices=["SMALL", "MISSING"],
+        help="只补一类: SMALL (<min-rows) 或 MISSING (完全无文件)",
+    )
     args = p.parse_args()
 
     root = Path(CACHE_DIR) / "factors" / "2026"
@@ -179,7 +189,9 @@ def main() -> int:
         targets.append((date_str, reason, rows))
 
     if not targets:
-        print(f"No targets in [{s_dt.date()} ~ {e_dt.date()}] (min_rows={args.min_rows})")
+        print(
+            f"No targets in [{s_dt.date()} ~ {e_dt.date()}] (min_rows={args.min_rows})"
+        )
         return 0
 
     print(f"=== {len(targets)} 个目标日期 ===")
@@ -219,13 +231,16 @@ def main() -> int:
         if out_fp.exists():
             backup = out_dir / "factors_industry.parquet.bak"
             if not backup.exists():
-                import shutil  # noqa: PLC0415
+                import shutil
+
                 shutil.copy2(out_fp, backup)
         wide.to_parquet(out_fp, index=False)
         n_ok += 1
         elapsed = time.time() - t0
-        print(f"  [{i+1}/{len(targets)}] {date}  rows={len(wide)}→{wide.shape[1]-2} industries  "
-              f"elapsed={elapsed:.0f}s")
+        print(
+            f"  [{i + 1}/{len(targets)}] {date}  rows={len(wide)}→{wide.shape[1] - 2} industries  "
+            f"elapsed={elapsed:.0f}s"
+        )
 
     print(f"\n=== DONE: {n_ok} ok, {n_fail} fail, {time.time() - t0:.0f}s ===")
     return 0 if n_fail == 0 else 1

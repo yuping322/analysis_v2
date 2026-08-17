@@ -70,12 +70,16 @@ class MLDataLoader:
         horizon=1 → daily return; horizon=5 → weekly return.
         """
         if horizon < 1:
-            raise ValueError("horizon must be >= 1")
+            msg = "horizon must be >= 1"
+            raise ValueError(msg)
         start_dt = pd.to_datetime(start)
         end_dt = pd.to_datetime(end)
         load_end = end_dt + pd.Timedelta(days=max(10, horizon * 3))
         close_panels = self._cache.load_market_panel(
-            start, load_end.strftime("%Y-%m-%d"), columns=["close"], min_symbols=0,
+            start,
+            load_end.strftime("%Y-%m-%d"),
+            columns=["close"],
+            min_symbols=0,
         )
         close = close_panels.get("close", pd.DataFrame())
         if close.empty:
@@ -137,9 +141,14 @@ class MLDataLoader:
         end_dt = pd.to_datetime(end)
         load_end = end_dt + pd.Timedelta(days=max(10, label_horizon * 3))
         features = self.load_factor_panel(
-            factor_names, start, load_end.strftime("%Y-%m-%d"), symbols=symbols,
+            factor_names,
+            start,
+            load_end.strftime("%Y-%m-%d"),
+            symbols=symbols,
         )
-        labels_raw = self.load_returns(start, end, horizon=label_horizon, symbols=symbols)
+        labels_raw = self.load_returns(
+            start, end, horizon=label_horizon, symbols=symbols
+        )
         for name in features:
             features[name] = features[name].loc[features[name].index <= end_dt]
 
@@ -173,12 +182,23 @@ class MLDataLoader:
         y is a Series with the same MultiIndex.
         """
         features, labels = self.load_features_and_labels(
-            factor_names, start, end, label_horizon, symbols=symbols,
+            factor_names,
+            start,
+            end,
+            label_horizon,
+            symbols=symbols,
         )
         if not features:
-            return {"train_X": None, "train_y": None, "val_X": None, "val_y": None,
-                    "test_X": None, "test_y": None, "factor_names": factor_names,
-                    "dates": {}}
+            return {
+                "train_X": None,
+                "train_y": None,
+                "val_X": None,
+                "val_y": None,
+                "test_X": None,
+                "test_y": None,
+                "factor_names": factor_names,
+                "dates": {},
+            }
 
         first_name = next(iter(features))
         common_symbols = features[first_name].columns
@@ -191,9 +211,16 @@ class MLDataLoader:
                 stacked = features[name].stack().to_frame(name)
                 stacked_X_list.append(stacked)
         if not stacked_X_list:
-            return {"train_X": None, "train_y": None, "val_X": None, "val_y": None,
-                    "test_X": None, "test_y": None, "factor_names": factor_names,
-                    "dates": {}}
+            return {
+                "train_X": None,
+                "train_y": None,
+                "val_X": None,
+                "val_y": None,
+                "test_X": None,
+                "test_y": None,
+                "factor_names": factor_names,
+                "dates": {},
+            }
 
         X = pd.concat(stacked_X_list, axis=1)
         X.index.names = ["date", "symbol"]
@@ -217,7 +244,7 @@ class MLDataLoader:
 
         y_series = y["label"] if "label" in y.columns else y.iloc[:, 0]
 
-        result = {
+        return {
             "train_X": X[train_mask],
             "train_y": y_series[train_mask] if not y.empty else pd.Series(dtype=float),
             "val_X": X[val_mask] if val_mask.any() else None,
@@ -232,4 +259,3 @@ class MLDataLoader:
                 "test_end": end,
             },
         }
-        return result

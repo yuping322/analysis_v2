@@ -43,15 +43,19 @@ def __getattr__(name):
             StrategyComparisonComponent,
             compare_all,
         )
+
         return compare_all if name == "compare_all" else StrategyComparisonComponent
     if name == "BT_PERIODS":
         from analysis_v2.strategies.registry import BT_PERIODS
+
         return BT_PERIODS
     if name == "compile_weighted_composite":
         from analysis_v2.strategies.compiler import compile_weighted_composite
+
         return compile_weighted_composite
     if name in ("DecayConfig", "DecayMonitor"):
         from analysis_v2.strategies.risk.decay_monitor import DecayConfig, DecayMonitor
+
         return DecayConfig if name == "DecayConfig" else DecayMonitor
     if name in (
         "generate_strategy_oos_certificate",
@@ -63,6 +67,7 @@ def __getattr__(name):
             dump_strategy_oos_certificate,
             generate_strategy_oos_certificate,
         )
+
         return {
             "generate_strategy_oos_certificate": generate_strategy_oos_certificate,
             "dump_strategy_oos_certificate": dump_strategy_oos_certificate,

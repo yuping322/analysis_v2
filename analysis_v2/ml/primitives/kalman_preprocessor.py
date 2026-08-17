@@ -46,6 +46,7 @@ def _check_kalman() -> bool:
     if _KALMAN_AVAILABLE is None:
         try:
             import pykalman  # noqa: F401
+
             _KALMAN_AVAILABLE = True
         except ImportError:
             _KALMAN_AVAILABLE = False
@@ -122,7 +123,8 @@ class KalmanPreprocessor:
         if factor_cols is None:
             exclude = {"date", "stock_id", "symbol", "trade_date", "instrument"}
             factor_cols = [
-                c for c in df_in.columns
+                c
+                for c in df_in.columns
                 if c not in exclude and pd.api.types.is_numeric_dtype(df_in[c])
             ]
 
@@ -152,9 +154,12 @@ class KalmanPreprocessor:
                 self.ema_span,
             )
         elif not use_kalman:
-            raise ImportError(
+            msg = (
                 "pykalman is required for KalmanPreprocessor. "
                 "Install with `pip install pykalman` or set use_ema_fallback=True."
+            )
+            raise ImportError(
+                msg
             )
 
         for col in factor_cols:

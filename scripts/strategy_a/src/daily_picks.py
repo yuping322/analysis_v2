@@ -12,6 +12,7 @@ Usage:
   uv run python scripts/strategy_a/src/daily_picks.py --strategy S16_QualityGrowth
   uv run python scripts/strategy_a/src/daily_picks.py --output picks.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -47,7 +48,10 @@ def main() -> int:
     close, factors = load_factors_baseline()
     meta = ALL_STRATEGIES.get(args.strategy)
     if meta is None:
-        print(f"Unknown strategy: {args.strategy}. Available: {sorted(ALL_STRATEGIES)}", file=sys.stderr)
+        print(
+            f"Unknown strategy: {args.strategy}. Available: {sorted(ALL_STRATEGIES)}",
+            file=sys.stderr,
+        )
         return 1
 
     comp = build_composite(factors, dict(meta.weights), close)
@@ -66,10 +70,18 @@ def main() -> int:
 
     if args.json:
         records = picks.to_dict(orient="records")
-        print(json.dumps({
-            "date": target, "strategy": args.strategy,
-            "top_k": args.top_k, "picks": records,
-        }, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {
+                    "date": target,
+                    "strategy": args.strategy,
+                    "top_k": args.top_k,
+                    "picks": records,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
     else:
         print(f"\n=== {args.strategy} Top-{args.top_k} picks for {target} ===\n")
         print(picks.to_string(index=False))

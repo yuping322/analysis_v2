@@ -126,8 +126,10 @@ def load_factor_panels(
                     df["symbol"] = df["symbol"].astype(str).str.upper()
                     # Num cols only
                     numeric_cols = [
-                        c for c in df.columns
-                        if c != "symbol" and df[c].dtype in ("float64", "float32", "int64", "int32")
+                        c
+                        for c in df.columns
+                        if c != "symbol"
+                        and df[c].dtype in ("float64", "float32", "int64", "int32")
                     ]
                     for col in numeric_cols:
                         series = df[["symbol", col]].dropna().set_index("symbol")[col]
@@ -173,7 +175,11 @@ def load_close_panel(start: str, end: str) -> pd.DataFrame:
             try:
                 df = pd.read_parquet(fp, columns=["symbol", "close"])
                 df["symbol"] = df["symbol"].astype(str).str.upper()
-                series = df.dropna().drop_duplicates(subset="symbol").set_index("symbol")["close"]
+                series = (
+                    df.dropna()
+                    .drop_duplicates(subset="symbol")
+                    .set_index("symbol")["close"]
+                )
                 if len(series) > 0:
                     all_close[dt_str] = series
             except Exception:
@@ -185,8 +191,7 @@ def load_close_panel(start: str, end: str) -> pd.DataFrame:
     panel = pd.DataFrame(all_close).T
     panel.index = pd.to_datetime(panel.index)
     panel.index.name = "date"
-    panel = panel.sort_index().sort_index(axis=1)
-    return panel
+    return panel.sort_index().sort_index(axis=1)
 
 
 def compute_forward_returns(
@@ -258,7 +263,7 @@ def build_composite(
         total = sum(weights)
         if total < 1e-10:
             continue
-        combined = sum(v * (w / total) for v, w in zip(vals, weights))
+        combined = sum(v * (w / total) for v, w in zip(vals, weights, strict=False))
         date_series[dt] = combined
 
     if not date_series:
@@ -286,7 +291,9 @@ def build_pc1_anchor(
         return pd.Series(dtype=float)
 
     dates = sorted(common)
-    factor_data = {fn: factor_panels[fn].loc[dates] for fn in factor_names if fn in factor_panels}
+    factor_data = {
+        fn: factor_panels[fn].loc[dates] for fn in factor_names if fn in factor_panels
+    }
 
     prev_pc1_stocks: list[str] | None = None
     prev_pc1_vals: np.ndarray | None = None
@@ -311,18 +318,24 @@ def build_pc1_anchor(
         if len(common_stocks) < 10:
             continue
 
-        X = np.column_stack([s.reindex(common_stocks).fillna(0).values for s in sections])
+        X = np.column_stack(
+            [s.reindex(common_stocks).fillna(0).values for s in sections]
+        )
         X_c = X - X.mean(axis=0)
         X_s = X_c / np.clip(X_c.std(axis=0), 1e-8, None)
 
         try:
-            U, S_vals, Vt = np.linalg.svd(X_s, full_matrices=False)
+            U, S_vals, _Vt = np.linalg.svd(X_s, full_matrices=False)
         except np.linalg.LinAlgError:
             continue
 
         pc1_raw = U[:, 0] * S_vals[0]
-        evals = S_vals[:min(3, len(S_vals))] ** 2 / max(len(common_stocks) - 1, 1)
-        stable = (len(evals) >= 2 and evals[0] / evals[1] >= 1.5) if len(evals) >= 2 else True
+        evals = S_vals[: min(3, len(S_vals))] ** 2 / max(len(common_stocks) - 1, 1)
+        stable = (
+            (len(evals) >= 2 and evals[0] / evals[1] >= 1.5)
+            if len(evals) >= 2
+            else True
+        )
 
         if prev_pc1_vals is not None and prev_pc1_stocks is not None:
             overlap = list(set(prev_pc1_stocks) & set(common_stocks))
@@ -362,6 +375,7 @@ def build_pc1_anchor(
 def safe_eval(eval_obj, panel_a, rets_a):
     """Safe IC + LS computation."""
     from analysis_v2.evaluation.unified import FactorEval
+
     eval_obj = eval_obj or FactorEval()
 
     try:
@@ -370,11 +384,20 @@ def safe_eval(eval_obj, panel_a, rets_a):
         grp = eval_obj.group_returns(panel_a, rets_a, n_groups=5)
 
         qh = grp.get("qh", grp.get("group_5", grp.get("top", pd.Series(dtype=float))))
-        ql = grp.get("ql", grp.get("group_1", grp.get("bottom", pd.Series(dtype=float))))
+        ql = grp.get(
+            "ql", grp.get("group_1", grp.get("bottom", pd.Series(dtype=float)))
+        )
 
-        if isinstance(qh, pd.Series) and isinstance(ql, pd.Series) and len(qh) > 0 and len(ql) > 0:
+        if (
+            isinstance(qh, pd.Series)
+            and isinstance(ql, pd.Series)
+            and len(qh) > 0
+            and len(ql) > 0
+        ):
             ls = qh - ql
-            ls_sharpe = float(np.sqrt(252) * ls.mean() / ls.std()) if ls.std() > 1e-8 else 0.0
+            ls_sharpe = (
+                float(np.sqrt(252) * ls.mean() / ls.std()) if ls.std() > 1e-8 else 0.0
+            )
         else:
             ls = pd.Series(dtype=float)
             ls_sharpe = 0.0
@@ -405,7 +428,12 @@ def evaluate_signal(
 ) -> dict[str, Any]:
     """Evaluate a composite signal."""
     if len(composite) < 10:
-        return {"name": name, "label": label, "method": method_name, "error": "Too few data"}
+        return {
+            "name": name,
+            "label": label,
+            "method": method_name,
+            "error": "Too few data",
+        }
 
     from analysis_v2.evaluation.unified import FactorEval
 
@@ -414,9 +442,16 @@ def evaluate_signal(
         panel = composite.to_frame("score").reset_index()
         if "date" not in panel.columns:
             panel = panel.rename(columns={panel.columns[0]: "date"})
-        panel = panel.pivot_table(index="date", columns="symbol", values="score", aggfunc="first")
+        panel = panel.pivot_table(
+            index="date", columns="symbol", values="score", aggfunc="first"
+        )
     else:
-        return {"name": name, "label": label, "method": method_name, "error": "Unsupported index"}
+        return {
+            "name": name,
+            "label": label,
+            "method": method_name,
+            "error": "Unsupported index",
+        }
 
     common_dates = panel.index.intersection(returns_panel.index)
     common_cols = panel.columns.intersection(returns_panel.columns)
@@ -424,8 +459,12 @@ def evaluate_signal(
     rets_a = returns_panel.loc[common_dates, common_cols]
 
     if len(panel_a) < 5 or panel_a.shape[1] < 10:
-        return {"name": name, "label": label, "method": method_name,
-                "error": f"Too small: {panel_a.shape}"}
+        return {
+            "name": name,
+            "label": label,
+            "method": method_name,
+            "error": f"Too small: {panel_a.shape}",
+        }
 
     eval_obj = FactorEval()
     result = safe_eval(eval_obj, panel_a, rets_a)
@@ -440,7 +479,9 @@ def evaluate_signal(
 # ---------------------------------------------------------------------------
 
 
-def load_strategy_defs(category_dir: Path) -> tuple[dict[str, list[str]], dict, dict[str, list[str]]]:
+def load_strategy_defs(
+    category_dir: Path,
+) -> tuple[dict[str, list[str]], dict, dict[str, list[str]]]:
     """Load all strategy definitions."""
     with open(category_dir / "category_info.json") as f:
         cat_info = json.load(f)
@@ -470,7 +511,9 @@ def load_strategy_defs(category_dir: Path) -> tuple[dict[str, list[str]], dict, 
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Phase 5: Best group evaluation + ml/v2 comparison")
+    parser = argparse.ArgumentParser(
+        description="Phase 5: Best group evaluation + ml/v2 comparison"
+    )
     parser.add_argument("--start", default="2024-06-01")
     parser.add_argument("--end", default="2026-07-03")
     parser.add_argument("--output", default=str(OUTPUT_DIR))
@@ -489,9 +532,7 @@ def main():
     print(f"Date range: {start} → {end}")
 
     # Get all factor names needed
-    all_factor_names = sorted(set(
-        fn for fns in strategies.values() for fn in fns
-    ))
+    all_factor_names = sorted(set(fn for fns in strategies.values() for fn in fns))
     print(f"\nTotal unique factors needed: {len(all_factor_names)}")
 
     # ── Build factor → source mapping ──
@@ -505,7 +546,7 @@ def main():
     t1 = time.time()
     factor_panels = load_factor_panels(all_factor_names, name_to_source, start, end)
     t2 = time.time()
-    print(f"  Loaded {len(factor_panels)} panels in {t2-t1:.1f}s")
+    print(f"  Loaded {len(factor_panels)} panels in {t2 - t1:.1f}s")
     for name, p in sorted(factor_panels.items()):
         print(f"    {name}: {p.shape[0]} dates × {p.shape[1]} stocks")
 
@@ -517,7 +558,9 @@ def main():
     returns_dict = compute_forward_returns(close, periods=[1])
     returns_panel = returns_dict.get(1)
     if returns_panel is not None:
-        print(f"  Returns (1-day): {returns_panel.shape[0]} dates × {returns_panel.shape[1]} stocks")
+        print(
+            f"  Returns (1-day): {returns_panel.shape[0]} dates × {returns_panel.shape[1]} stocks"
+        )
 
     # ── IC evaluation for individual factors ──
     from analysis_v2.evaluation.unified import FactorEval
@@ -534,19 +577,26 @@ def main():
         common_c = panel.columns.intersection(returns_panel.columns)
         if len(common_d) < 10 or len(common_c) < 10:
             continue
-        result = safe_eval(eval_obj, panel.loc[common_d, common_c],
-                          returns_panel.loc[common_d, common_c])
-        ic_results.append({
-            "factor": name,
-            "mean_ic": result.get("mean_ic", 0),
-            "ic_ir": result.get("ic_ir", 0),
-            "n_dates": result.get("n_dates", 0),
-        })
+        result = safe_eval(
+            eval_obj,
+            panel.loc[common_d, common_c],
+            returns_panel.loc[common_d, common_c],
+        )
+        ic_results.append(
+            {
+                "factor": name,
+                "mean_ic": result.get("mean_ic", 0),
+                "ic_ir": result.get("ic_ir", 0),
+                "n_dates": result.get("n_dates", 0),
+            }
+        )
 
     ic_df = pd.DataFrame(ic_results).sort_values("mean_ic", key=abs, ascending=False)
     print("\nTop 20 by |mean_IC|:")
     for _, row in ic_df.head(20).iterrows():
-        print(f"  {row['factor']:30s}  IC={row['mean_ic']:+.6f}  IR={row['ic_ir']:+.4f}  n={row['n_dates']}")
+        print(
+            f"  {row['factor']:30s}  IC={row['mean_ic']:+.6f}  IR={row['ic_ir']:+.4f}  n={row['n_dates']}"
+        )
 
     # Save IC weights mapping
     ic_weight_map = {}
@@ -566,7 +616,9 @@ def main():
         # Skip if too few factors have data
         avail = [fn for fn in factor_names if fn in factor_panels]
         if len(avail) < 2:
-            print(f"  {sid:40s}  → SKIP (only {len(avail)}/{len(factor_names)} available)")
+            print(
+                f"  {sid:40s}  → SKIP (only {len(avail)}/{len(factor_names)} available)"
+            )
             continue
 
         label = sid
@@ -574,8 +626,9 @@ def main():
             if method == "equal_weight":
                 composite = build_composite(factor_panels, avail, "equal_weight")
             elif method == "ic_ir_weight":
-                composite = build_composite(factor_panels, avail, "ic_ir_weight",
-                                           ic_weights=ic_weight_map)
+                composite = build_composite(
+                    factor_panels, avail, "ic_ir_weight", ic_weights=ic_weight_map
+                )
             elif method == "pc1_anchor":
                 composite = build_pc1_anchor(factor_panels, avail)
             else:
@@ -587,10 +640,12 @@ def main():
             if result.get("error"):
                 print(f"  {sid:40s}  {method:15s}  ERROR: {result['error']}")
             else:
-                print(f"  {sid:40s}  {method:15s}  IC={result.get('mean_ic', 0):+.6f}  "
-                      f"IR={result.get('ic_ir', 0):+.4f}  "
-                      f"LS_Sharpe={result.get('ls_sharpe', 0):+.2f}  "
-                      f"N={result.get('n_dates', 0)}")
+                print(
+                    f"  {sid:40s}  {method:15s}  IC={result.get('mean_ic', 0):+.6f}  "
+                    f"IR={result.get('ic_ir', 0):+.4f}  "
+                    f"LS_Sharpe={result.get('ls_sharpe', 0):+.2f}  "
+                    f"N={result.get('n_dates', 0)}"
+                )
 
     # ── Summary table ──
     print("\n" + "=" * 70)
@@ -601,17 +656,19 @@ def main():
     for r in all_eval_results:
         if r.get("error"):
             continue
-        summary_rows.append({
-            "strategy": r["name"],
-            "method": r["method"],
-            "mean_ic": r.get("mean_ic", 0),
-            "ic_ir": r.get("ic_ir", 0),
-            "ls_sharpe": r.get("ls_sharpe", 0),
-            "ls_mean": r.get("ls_mean", 0),
-            "ls_std": r.get("ls_std", 0),
-            "ls_win_rate": r.get("ls_win_rate", 0),
-            "n_dates": r.get("n_dates", 0),
-        })
+        summary_rows.append(
+            {
+                "strategy": r["name"],
+                "method": r["method"],
+                "mean_ic": r.get("mean_ic", 0),
+                "ic_ir": r.get("ic_ir", 0),
+                "ls_sharpe": r.get("ls_sharpe", 0),
+                "ls_mean": r.get("ls_mean", 0),
+                "ls_std": r.get("ls_std", 0),
+                "ls_win_rate": r.get("ls_win_rate", 0),
+                "n_dates": r.get("n_dates", 0),
+            }
+        )
 
     summary = pd.DataFrame(summary_rows)
     if not summary.empty:
@@ -626,9 +683,11 @@ def main():
         top = summary.nlargest(10, "ls_sharpe")
         print("\nTop 10 strategies (for backtesting):")
         for _, row in top.iterrows():
-            print(f"  {row['strategy']:40s}  {row['method']:15s}  "
-                  f"IC={row['mean_ic']:+.4f}  IR={row['ic_ir']:+.4f}  "
-                  f"LS_Sharpe={row['ls_sharpe']:+.2f}  N={row['n_dates']}")
+            print(
+                f"  {row['strategy']:40s}  {row['method']:15s}  "
+                f"IC={row['mean_ic']:+.4f}  IR={row['ic_ir']:+.4f}  "
+                f"LS_Sharpe={row['ls_sharpe']:+.2f}  N={row['n_dates']}"
+            )
 
     t_total = time.time() - t0
     print(f"\nTotal time: {t_total:.1f}s")

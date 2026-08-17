@@ -72,10 +72,7 @@ def graduation_eligible(
     ):
         reasons.append("missing_certificate")
 
-    if (
-        champion.real_value_path is None
-        or not Path(champion.real_value_path).exists()
-    ):
+    if champion.real_value_path is None or not Path(champion.real_value_path).exists():
         reasons.append("missing_real_value")
 
     if not REQUIRED_GRADUATION_GATES.issubset(set(cert.passed_gates)):
@@ -107,8 +104,8 @@ def _render_factor_module(
     """Return the source code for the graduated FactorBase subclass."""
     safe_expr = expression.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
     fallback_desc = "Generated from a mining pipeline champion."
-    safe_desc = (description or fallback_desc).replace("\\", "\\\\").replace(
-        '"""', '\\"\\"\\"'
+    safe_desc = (
+        (description or fallback_desc).replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
     )
     return f'''"""Auto-generated FactorBase subclass for champion {champion_name}.
 
@@ -242,18 +239,20 @@ def graduate_champion(
 
     target_module = target_module or name
     factors_dir = Path(factors_dir or Path(__file__).resolve().parent)
-    tests_dir = Path(tests_dir or Path(__file__).resolve().parents[2] / "tests" / "factors")
+    tests_dir = Path(
+        tests_dir or Path(__file__).resolve().parents[2] / "tests" / "factors"
+    )
 
     # 1. Load the certificate.
     if not champion.certificate_path:
-        raise IneligibleForGraduation("missing_certificate")
+        msg = "missing_certificate"
+        raise IneligibleForGraduation(msg)
     cert_path = Path(champion.certificate_path)
     if not cert_path.exists():
-        raise IneligibleForGraduation(
-            f"missing_certificate_file:{cert_path}"
-        )
+        raise IneligibleForGraduation(f"missing_certificate_file:{cert_path}")
 
     import json as _json
+
     cert = ChampionCertificate.from_dict(
         _json.loads(cert_path.read_text(encoding="utf-8"))
     )
@@ -261,9 +260,7 @@ def graduate_champion(
     # 2. Eligibility.
     ok, reasons = graduation_eligible(champion, cert)
     if not ok:
-        raise IneligibleForGraduation(
-            f"{name} not eligible: " + "; ".join(reasons)
-        )
+        raise IneligibleForGraduation(f"{name} not eligible: " + "; ".join(reasons))
 
     # 3. Generate the factor file.
     factor_path = factors_dir / f"{target_module}.py"
@@ -274,7 +271,8 @@ def graduate_champion(
         class_name=_to_class_name(name, target_module=target_module),
         expression=champion.expression,
         description=champion.metrics.get("description", "")
-        if isinstance(champion.metrics, dict) else "",
+        if isinstance(champion.metrics, dict)
+        else "",
     )
     test_src = _render_test_module(name, target_module)
 

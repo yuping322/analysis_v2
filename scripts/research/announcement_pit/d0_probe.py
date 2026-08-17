@@ -44,11 +44,11 @@ _TIME_FIELDS = (
 
 def _provider(name: str) -> Any:
     if name == "akshare":
-        from analysis_v2.data.akshare_adapter import AKShareDataSource  # noqa: PLC0415
+        from analysis_v2.data.akshare_adapter import AKShareDataSource
 
         return AKShareDataSource()
     if name == "tushare":
-        from analysis_v2.data.tushare_adapter import TushareDataSource  # noqa: PLC0415
+        from analysis_v2.data.tushare_adapter import TushareDataSource
 
         return TushareDataSource()
     raise ValueError(name)

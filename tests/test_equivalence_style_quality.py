@@ -41,7 +41,9 @@ with open(os.path.join(_root, "analysis_v2/factors/style_quality.py")) as fh:
 
 def _test_equivalence(factor_name: str):
     if factor_name in ("ACCA", "F_SCORE"):
-        pytest.skip(f"{factor_name} factor was refactored; compute() and compute_batch() differ substantially")
+        pytest.skip(
+            f"{factor_name} factor was refactored; compute() and compute_batch() differ substantially"
+        )
     ds = MockDataSource(seed=42)
     DataSourceContext.set_data_source(ds)
 

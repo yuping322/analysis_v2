@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 def _ts_date(d: str | None) -> str | None:
     if not d:
         return None
-    from ...core.date_utils import tushare_date  # noqa: PLC0415, TID252
+    from ...core.date_utils import tushare_date
 
     return tushare_date(d)
 
@@ -61,19 +61,19 @@ _INDEX_DAILY_COLUMNS = [
 ]
 
 
-def _fetch_index_daily(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_index_daily(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-04，000001.SH）。pro.index_daily 不支持逗号拼接的
     批量 ts_code（与 pro.daily() 不同），逐 index_code 请求再拼接——与旧
     adapter get_index_daily() 每次一个 symbol 的调用方式一致。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_INDEX_DAILY_COLUMNS)
@@ -108,7 +108,7 @@ def _fetch_index_weight_raw(
     con_code 列）；这里统一取原始数据一次，两张表各自精简列。逐 index_code
     请求（与 pro.index_daily 一样不支持批量 ts_code）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame()
@@ -129,15 +129,15 @@ def _fetch_index_weight_raw(
     return df
 
 
-def _fetch_index_components(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_index_components(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     df = _fetch_index_weight_raw(pro, start, end, symbols)
     if df.empty:
@@ -145,19 +145,19 @@ def _fetch_index_components(  # noqa: PLR0913
     return df[_INDEX_COMPONENTS_COLUMNS]
 
 
-def _fetch_index_weight(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_index_weight(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-04，399300.SZ 单日）。weight 是百分数点（如 4.012
     表示 4.012%），不除以 100——与旧 adapter get_index_weight() 一致，未做
     换算。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     df = _fetch_index_weight_raw(pro, start, end, symbols)
     if df.empty:
@@ -182,13 +182,13 @@ _INDEX_MINUTE_COLUMNS = [
 ]
 
 
-def _fetch_index_minute(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_index_minute(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """**未验证**。旧 adapter get_index_minute()（tushare_adapter.py:3527）
     把指数代码当 ts_code 传给 pro.stk_mins()（股票分钟线端点）——这是旧
@@ -196,7 +196,7 @@ def _fetch_index_minute(  # noqa: PLR0913
     data/sources/tushare.py::_fetch_stock_minute 保持一致，主 fetch()
     签名不传 freq 参数）。stk_mins 不提供 avg_price，留空（已知缺口）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_INDEX_MINUTE_COLUMNS)
@@ -252,7 +252,7 @@ def _fetch_index_period(
     pro.index_weekly()/pro.index_monthly()，行为一致，本文件照搬。**未做
     真实调用验证**（本轮验证预算用在 index_daily/index_weight/industry 上）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_INDEX_PERIOD_COLUMNS)
@@ -274,24 +274,24 @@ def _fetch_index_period(
     return df[_INDEX_PERIOD_COLUMNS]
 
 
-def _fetch_index_monthly(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_index_monthly(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     return _fetch_index_period(pro, "monthly", start, end, symbols)
 
 
-def _fetch_index_weekly(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_index_weekly(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     return _fetch_index_period(pro, "weekly", start, end, symbols)
 
@@ -315,13 +315,13 @@ _INDEX_SPOT_COLUMNS = [
 ]
 
 
-def _fetch_index_spot(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_index_spot(
+    source: Any,
     pro: Any,
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """**未验证**。旧 adapter get_index_spot()（tushare_adapter.py:3458）语义
     比较特殊：不是真正的"实时快照"接口（tushare 没有免费的指数实时行情），
@@ -331,7 +331,7 @@ def _fetch_index_spot(  # noqa: PLR0913
     同样行为但由上层决定是否传 symbols（为空则整表返回空，不做无过滤的全量
     请求，避免意外拉全表）。index_daily() 不返回 name 字段，留空（已知缺口）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_INDEX_SPOT_COLUMNS)
@@ -389,13 +389,13 @@ _LEVEL_NAME = {
 }
 
 
-def _fetch_industry(  # noqa: PLR0913, C901
-    source: Any,  # noqa: ARG001
+def _fetch_industry(
+    source: Any,
     pro: Any,
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
     level: str = "sw_l1",
 ) -> pd.DataFrame:
     """真实验证（2026-08-04，000001.SZ）。逐 symbol 调用
@@ -410,13 +410,13 @@ def _fetch_industry(  # noqa: PLR0913, C901
     见 schemas/contracts/index_industry.py）；fetch_date 由该表的
     TableDef.transform（_fill_industry_fetch_date）统一补，不在这里算。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_INDUSTRY_COLUMNS)
     member_fn = getattr(pro, "index_member_all", None)
 
-    def _fetch_one(symbol: str) -> dict | None:  # noqa: C901 - 原地提取，分支数同外层
+    def _fetch_one(symbol: str) -> dict | None:
         row = {
             "symbol": symbol,
             "industry": None,
@@ -492,20 +492,20 @@ _INDUSTRY_DAILY_COLUMNS = [
 ]
 
 
-def _fetch_industry_daily(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_industry_daily(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
-    symbols: Sequence[str] | None,  # noqa: ARG001
-    adjust: str | None,  # noqa: ARG001
+    symbols: Sequence[str] | None,
+    adjust: str | None,
 ) -> pd.DataFrame:
     """**未验证**。走 pro.sw_daily()（申万行业日线），不接受 symbol 过滤，
     单次请求返回全部行业——与旧 adapter get_industry_daily()
     （tushare_adapter.py:887）一致。丢弃 schema 外的字段（pe/pb/float_mv/
     total_mv/change/symbol 等），照搬旧 adapter 的丢弃列表。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.sw_daily(start_date=_ts_date(start), end_date=_ts_date(end))
     if raw is None or raw.empty:

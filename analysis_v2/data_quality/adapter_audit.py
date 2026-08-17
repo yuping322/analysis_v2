@@ -95,7 +95,9 @@ def single_source_methods(
     matrix: dict[str, dict[str, Kind]],
 ) -> dict[str, list[str]]:
     """返回 {source: [只有该源真实实现的方法, ...]}。"""
-    all_methods = sorted(set().union(*[set(m) for m in matrix.values()])) if matrix else []
+    all_methods = (
+        sorted(set().union(*[set(m) for m in matrix.values()])) if matrix else []
+    )
     out: dict[str, list[str]] = {s: [] for s in matrix}
     for method in all_methods:
         real_sources = [s for s, m in matrix.items() if m.get(method) == "real"]
@@ -114,7 +116,9 @@ def md_drift(source: str, methods: dict[str, Kind]) -> dict[str, list[str]]:
     }
 
 
-def _format_drift_section(sources: list[str], matrix: dict[str, dict[str, Kind]]) -> list[str]:
+def _format_drift_section(
+    sources: list[str], matrix: dict[str, dict[str, Kind]]
+) -> list[str]:
     lines: list[str] = ["\n契约漂移（代码 vs *-field-mapping.md）："]
     any_drift = False
     for s in sources:
@@ -126,17 +130,23 @@ def _format_drift_section(sources: list[str], matrix: dict[str, dict[str, Kind]]
         if drift["undocumented"]:
             shown = ", ".join(drift["undocumented"][:10])
             more = " ..." if len(drift["undocumented"]) > 10 else ""
-            lines.append(f"    代码有实现但 md 未记录 ({len(drift['undocumented'])}): {shown}{more}")
+            lines.append(
+                f"    代码有实现但 md 未记录 ({len(drift['undocumented'])}): {shown}{more}"
+            )
         if drift["doc_but_not_real"]:
             shown = ", ".join(drift["doc_but_not_real"][:10])
             more = " ..." if len(drift["doc_but_not_real"]) > 10 else ""
-            lines.append(f"    md 记录了但代码未真实实现 ({len(drift['doc_but_not_real'])}): {shown}{more}")
+            lines.append(
+                f"    md 记录了但代码未真实实现 ({len(drift['doc_but_not_real'])}): {shown}{more}"
+            )
     if not any_drift:
         lines.append("  (无漂移)")
     return lines
 
 
-def _format_single_source_section(sources: list[str], single: dict[str, list[str]]) -> list[str]:
+def _format_single_source_section(
+    sources: list[str], single: dict[str, list[str]]
+) -> list[str]:
     lines: list[str] = ["单源支撑方法（该源一挂，此功能立即断）："]
     if not single:
         lines.append("  (无 — 所有方法至少两源覆盖)")
@@ -159,7 +169,9 @@ def to_table(sources: list[str]) -> str:
         counts = {"real": 0, "notimpl": 0, "empty": 0}
         for k in m.values():
             counts[k] += 1
-        lines.append(f"{s:<14} {counts['real']:>6} {counts['notimpl']:>9} {counts['empty']:>7}")
+        lines.append(
+            f"{s:<14} {counts['real']:>6} {counts['notimpl']:>9} {counts['empty']:>7}"
+        )
     lines.append("")
 
     lines.extend(_format_single_source_section(sources, single_source_methods(matrix)))
@@ -192,8 +204,7 @@ def main() -> int:
         sources = [s.strip() for s in args.sources.split(",") if s.strip()]
     else:
         sources = sorted(
-            p.stem.removesuffix("_adapter")
-            for p in DATA_DIR.glob("*_adapter.py")
+            p.stem.removesuffix("_adapter") for p in DATA_DIR.glob("*_adapter.py")
         )
 
     if args.json:

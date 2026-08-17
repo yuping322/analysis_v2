@@ -73,11 +73,14 @@ class AssetConfig:
                 f"got {self.asset_type!r}"
             )
         if self.transaction_cost < 0:
-            raise ValueError("transaction_cost must be non-negative")
+            msg = "transaction_cost must be non-negative"
+            raise ValueError(msg)
         if self.slippage < 0:
-            raise ValueError("slippage must be non-negative")
+            msg = "slippage must be non-negative"
+            raise ValueError(msg)
         if self.min_holding_period < 1:
-            raise ValueError("min_holding_period must be >= 1")
+            msg = "min_holding_period must be >= 1"
+            raise ValueError(msg)
 
 
 @dataclass
@@ -115,11 +118,14 @@ class RebalanceCalendar:
             )
         if self.mode == "threshold":
             if self.threshold is None or not 0 < self.threshold <= 1:
-                raise ValueError("threshold mode requires threshold in (0, 1]")
+                msg = "threshold mode requires threshold in (0, 1]"
+                raise ValueError(msg)
         if self.mode == "conditional" and self.condition_fn is None:
-            raise ValueError("conditional mode requires condition_fn")
+            msg = "conditional mode requires condition_fn"
+            raise ValueError(msg)
         if self.on_day < 1:
-            raise ValueError("on_day must be >= 1 (1-indexed)")
+            msg = "on_day must be >= 1 (1-indexed)"
+            raise ValueError(msg)
 
     # ----------------------------------------------------------------- core
     def get_rebalance_dates(
@@ -325,13 +331,16 @@ def multi_asset_backtest(
     MultiAssetBacktestResult
     """
     if not price_dict:
-        raise ValueError("price_dict must contain at least one asset class")
+        msg = "price_dict must contain at least one asset class"
+        raise ValueError(msg)
     if set(price_dict) != set(signal_dict):
+        msg = "price_dict and signal_dict must share the same asset_class keys"
         raise ValueError(
-            "price_dict and signal_dict must share the same asset_class keys"
+            msg
         )
     if set(asset_configs) != set(price_dict):
-        raise ValueError("asset_configs must cover every asset_class in price_dict")
+        msg = "asset_configs must cover every asset_class in price_dict"
+        raise ValueError(msg)
 
     weights = {k: float(v) for k, v in weights.items()}
     bad = [k for k, v in weights.items() if v < 0]
@@ -381,7 +390,8 @@ def multi_asset_backtest(
         sorted(set().union(*[p.index for p in close_panels.values()]))
     )
     if len(union_dates) == 0:
-        raise ValueError("no trading dates across asset classes")
+        msg = "no trading dates across asset classes"
+        raise ValueError(msg)
 
     # Reindex close panels onto the union dates (forward-fill within each
     # class for dates when that market was closed).
@@ -627,7 +637,8 @@ def multi_asset_backtest(
     nav_series = pd.Series(nav_history, index=union_dates, name="nav")
     nav_series = nav_series[nav_series > 0]
     if len(nav_series) < 2:
-        raise ValueError("backtest produced degenerate NAV series (<=1 valid point)")
+        msg = "backtest produced degenerate NAV series (<=1 valid point)"
+        raise ValueError(msg)
 
     daily_returns = nav_series.pct_change().fillna(0.0)
     daily_returns.name = "portfolio_return"

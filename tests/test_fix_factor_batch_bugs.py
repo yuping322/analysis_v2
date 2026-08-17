@@ -206,6 +206,7 @@ class TestDatetimeIndexGuardBug3:
     def test_integration_with_factor_registry(self):
         """集成测试：通过 FactorRegistry 调用 compute_batch。"""
         from analysis_v2.factors.base import FactorRegistry
+
         for name in ["roa_ttm_8y", "roe_ttm_8y"]:
             factor_cls = FactorRegistry.get(name)
             if factor_cls is None:
@@ -262,11 +263,13 @@ class TestWriteFactorsMergeBug5And6:
         os.makedirs(date_dir, exist_ok=True)
         file_path = os.path.join(date_dir, "factors_test.parquet")
 
-        df = pd.DataFrame({
-            "date": ["2025-05-06", "2025-05-06"],
-            "symbol": ["000001.SZ", "600000.SH"],
-            "old_factor": [1.0, 2.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2025-05-06", "2025-05-06"],
+                "symbol": ["000001.SZ", "600000.SH"],
+                "old_factor": [1.0, 2.0],
+            }
+        )
         df.to_parquet(file_path, index=False)
         return file_path
 
@@ -274,11 +277,13 @@ class TestWriteFactorsMergeBug5And6:
         """新增列时 merge 不崩溃。"""
         file_path = self._create_existing_parquet(temp_output_dir)
 
-        new_df = pd.DataFrame({
-            "date": ["2025-05-06", "2025-05-06"],
-            "symbol": ["000001.SZ", "600000.SH"],
-            "new_factor": [10.0, 20.0],
-        })
+        new_df = pd.DataFrame(
+            {
+                "date": ["2025-05-06", "2025-05-06"],
+                "symbol": ["000001.SZ", "600000.SH"],
+                "new_factor": [10.0, 20.0],
+            }
+        )
         new_df.to_parquet(file_path + ".new", index=False)
 
         existing = pd.read_parquet(file_path)
@@ -301,11 +306,13 @@ class TestWriteFactorsMergeBug5And6:
         """loc[mask] fillna 不崩溃。"""
         file_path = self._create_existing_parquet(temp_output_dir)
 
-        new_df = pd.DataFrame({
-            "date": ["2025-05-06", "2025-05-06"],
-            "symbol": ["000001.SZ", "600000.SH"],
-            "old_factor": [np.nan, 3.0],
-        })
+        new_df = pd.DataFrame(
+            {
+                "date": ["2025-05-06", "2025-05-06"],
+                "symbol": ["000001.SZ", "600000.SH"],
+                "old_factor": [np.nan, 3.0],
+            }
+        )
         new_df.to_parquet(file_path + ".new", index=False)
 
         existing = pd.read_parquet(file_path)
@@ -335,18 +342,22 @@ class TestWriteFactorsMergeBug5And6:
         os.makedirs(date_dir, exist_ok=True)
         file_path = os.path.join(date_dir, "factors_single.parquet")
 
-        old = pd.DataFrame({
-            "date": ["2025-05-06"],
-            "symbol": ["000001.SZ"],
-            "old_factor": [1.0],
-        })
+        old = pd.DataFrame(
+            {
+                "date": ["2025-05-06"],
+                "symbol": ["000001.SZ"],
+                "old_factor": [1.0],
+            }
+        )
         old.to_parquet(file_path, index=False)
 
-        new = pd.DataFrame({
-            "date": ["2025-05-06"],
-            "symbol": ["000001.SZ"],
-            "new_factor": [42.0],
-        })
+        new = pd.DataFrame(
+            {
+                "date": ["2025-05-06"],
+                "symbol": ["000001.SZ"],
+                "new_factor": [42.0],
+            }
+        )
 
         existing = pd.read_parquet(file_path)
         merged = existing.merge(

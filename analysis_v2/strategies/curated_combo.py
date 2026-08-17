@@ -114,7 +114,11 @@ class CuratedComboStrategy(BaseStrategy):
             tier_weights = {0: 0.6, 1: 0.25, 2: 0.15}
 
         # 按 tier 分配权重
-        tier_map: dict[int, list[str]] = {0: TIER0_FACTORS, 1: TIER1_FACTORS, 2: OBSERVE_FACTORS}
+        tier_map: dict[int, list[str]] = {
+            0: TIER0_FACTORS,
+            1: TIER1_FACTORS,
+            2: OBSERVE_FACTORS,
+        }
         factor_weights: dict[str, float] = {}
         for tier, total_w in tier_weights.items():
             names = tier_map.get(tier, [])
@@ -130,12 +134,16 @@ class CuratedComboStrategy(BaseStrategy):
         factor_weights = {k: v / total for k, v in factor_weights.items()}
 
         # 每期合成多因子信号
-        all_dates = sorted(
-            set.intersection(
-                *[set(panels[n].index) for n in factor_weights],
-                set(returns.index),
+        all_dates = (
+            sorted(
+                set.intersection(
+                    *[set(panels[n].index) for n in factor_weights],
+                    set(returns.index),
+                )
             )
-        ) if factor_weights else []
+            if factor_weights
+            else []
+        )
         if len(all_dates) < 20:
             return {"error": "公共日期不足 20 天"}
 
@@ -174,8 +182,16 @@ class CuratedComboStrategy(BaseStrategy):
                 n = max(1, int(len(combined) * top_pct))
                 top = set(combined.nlargest(n).index)
                 bottom = set(combined.nsmallest(n).index)
-                long_r = ret_t1.loc[[s for s in top if s in ret_t1.index]].mean() if top else 0
-                short_r = ret_t1.loc[[s for s in bottom if s in ret_t1.index]].mean() if bottom else 0
+                long_r = (
+                    ret_t1.loc[[s for s in top if s in ret_t1.index]].mean()
+                    if top
+                    else 0
+                )
+                short_r = (
+                    ret_t1.loc[[s for s in bottom if s in ret_t1.index]].mean()
+                    if bottom
+                    else 0
+                )
                 net = float(long_r - short_r)
                 if cost > 0 and prev_long:
                     net -= cost * (1 - len(top & prev_long) / max(len(top), 1))
@@ -196,7 +212,9 @@ class CuratedComboStrategy(BaseStrategy):
             ic_arr = np.array(ics)
             result["mean_ic"] = float(ic_arr.mean())
             result["ic_std"] = float(ic_arr.std())
-            result["ic_ir"] = float(ic_arr.mean() / ic_arr.std()) if ic_arr.std() > 0 else 0
+            result["ic_ir"] = (
+                float(ic_arr.mean() / ic_arr.std()) if ic_arr.std() > 0 else 0
+            )
             result["ic_pos_rate"] = float((ic_arr > 0).mean())
             result["n_ic_days"] = len(ics)
 

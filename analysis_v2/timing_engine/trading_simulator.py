@@ -170,7 +170,7 @@ class TradingSimulator:
                 ps["wins"] += 1
             ps["pnls"].append(t.pnl_pct)
 
-        for name, ps in per_signal.items():
+        for _name, ps in per_signal.items():
             pnl_arr = np.array(ps["pnls"])
             ps["win_rate"] = ps["wins"] / ps["trades"]
             ps["total_pnl"] = float(np.sum(pnl_arr))

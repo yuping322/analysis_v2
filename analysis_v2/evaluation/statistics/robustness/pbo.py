@@ -79,7 +79,9 @@ def compute_pbo(
     # ── IS / OOS 分割 ──
     split_idx = int(len(ic_series) * (1 - oos_ratio))
     if split_idx < 10 or len(ic_series) - split_idx < 5:
-        return 0.5, {"error": f"split too small: IS={split_idx}, OOS={len(ic_series) - split_idx}"}
+        return 0.5, {
+            "error": f"split too small: IS={split_idx}, OOS={len(ic_series) - split_idx}"
+        }
 
     is_ic_vals = ic_series.iloc[:split_idx].values
     oos_ic_vals = ic_series.iloc[split_idx:].values
@@ -193,8 +195,12 @@ def compute_pbo_monte_carlo(
                 shuffled_oos[t] = shuffled_oos[t, rng.permutation(n_cols)]
 
             # 合成因子的 IS IC = 平均每日期 IC
-            synth_is_ics[k] = _ic_mean_from_shuffled(shuffled_is, is_rp.values, is_ic_by_date, method)
-            synth_oos_ics[k] = _ic_mean_from_shuffled(shuffled_oos, oos_rp.values, oos_ic_by_date, method)
+            synth_is_ics[k] = _ic_mean_from_shuffled(
+                shuffled_is, is_rp.values, is_ic_by_date, method
+            )
+            synth_oos_ics[k] = _ic_mean_from_shuffled(
+                shuffled_oos, oos_rp.values, oos_ic_by_date, method
+            )
 
         # 合并排名
         all_is = np.concatenate([[real_is_ic], synth_is_ics])

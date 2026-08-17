@@ -43,12 +43,17 @@ def test_view_backtest_pipeline_deterministic_across_read_paths():
     symbols = sorted(all_daily["symbol"].unique())[:5]
     if len(symbols) < 2:
         pytest.skip("stock_daily 本地数据不足 2 个 symbol")
-    start, end = all_daily["date"].astype(str).min(), all_daily["date"].astype(str).max()
+    start, end = (
+        all_daily["date"].astype(str).min(),
+        all_daily["date"].astype(str).max(),
+    )
 
     def _close_panel_via_view_method() -> pd.DataFrame:
         cols = {}
         for sym in symbols:
-            df = view.get_stock_daily(symbol=sym, start_date=start, end_date=end, adjust="qfq")
+            df = view.get_stock_daily(
+                symbol=sym, start_date=start, end_date=end, adjust="qfq"
+            )
             if not df.empty:
                 cols[sym] = df["close"]
         return pd.DataFrame(cols)
@@ -58,7 +63,9 @@ def test_view_backtest_pipeline_deterministic_across_read_paths():
             "stock_daily",
             where={"symbol": symbols, "date": (start, end), "adjust": "qfq"},
         )
-        raw = raw.sort_values("date").drop_duplicates(subset=["symbol", "date"], keep="last")
+        raw = raw.sort_values("date").drop_duplicates(
+            subset=["symbol", "date"], keep="last"
+        )
         return raw.pivot(index="date", columns="symbol", values="close")
 
     close_a = _close_panel_via_view_method().sort_index()

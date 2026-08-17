@@ -35,7 +35,8 @@ def score_cross_section(
         含 trade_date / instrument / ml_score / score_rank 的数据框。
     """
     if not feature_cols:
-        raise ValueError("feature_cols cannot be empty")
+        msg = "feature_cols cannot be empty"
+        raise ValueError(msg)
 
     scored = df[["trade_date", "instrument", *feature_cols]].copy()
 
@@ -43,12 +44,14 @@ def score_cross_section(
         # 真实 ML 模型推理
         X = scored[feature_cols].values.astype(float)
         if not np.isfinite(X).all():
-            raise ValueError("inference features contain NaN or infinite values")
+            msg = "inference features contain NaN or infinite values"
+            raise ValueError(msg)
         try:
             scored["ml_score"] = model.predict(X)
             logger.debug("ML 模型推理完成，样本数=%d", len(scored))
         except Exception as exc:
-            raise RuntimeError("ML model inference failed") from exc
+            msg = "ML model inference failed"
+            raise RuntimeError(msg) from exc
     else:
         # 基线：截面 rank 均值打分（参考 v2 family score 逻辑）
         scored["ml_score"] = _equal_weight_score(scored, feature_cols)
@@ -160,10 +163,12 @@ def ensemble_score(
         含 date_col / instrument / ml_score / score_rank / score_{name} 的数据框。
     """
     if not feature_cols:
-        raise ValueError("feature_cols cannot be empty")
+        msg = "feature_cols cannot be empty"
+        raise ValueError(msg)
 
     if not models:
-        raise ValueError("models cannot be empty")
+        msg = "models cannot be empty"
+        raise ValueError(msg)
 
     # 默认等权
     if weights is None:

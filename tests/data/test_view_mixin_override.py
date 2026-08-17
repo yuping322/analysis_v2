@@ -21,7 +21,9 @@ TABLE = TableDef(
 
 class _MarketOverride(DomainMixin):
     def get_dummy_override_target(self, symbol=None, start_date=None, end_date=None):
-        return pd.DataFrame({"symbol": ["OVERRIDDEN"], "date": ["2026-08-01"], "close": [0.0]})
+        return pd.DataFrame(
+            {"symbol": ["OVERRIDDEN"], "date": ["2026-08-01"], "close": [0.0]}
+        )
 
 
 def test_mixin_override_wins_over_default_reader(tmp_path):

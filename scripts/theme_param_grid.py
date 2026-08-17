@@ -32,11 +32,11 @@ from analysis_v2.cli_commands.theme import (
 
 # ── Parameter Grid ──────────────────────────────────────────────
 DATES = [
-    "2024-12-29",   # 上年度末
-    "2025-01-01",   # 年初
-    "2025-03-30",   # Q1 末
-    "2025-06-29",   # H1 末
-    "2025-09-28",   # Q3 末
+    "2024-12-29",  # 上年度末
+    "2025-01-01",  # 年初
+    "2025-03-30",  # Q1 末
+    "2025-06-29",  # H1 末
+    "2025-09-28",  # Q3 末
 ]
 
 LIMITS = [100, 200, 500, 1000]
@@ -87,9 +87,19 @@ def run_grid() -> list[dict]:
                     "SUM(CASE WHEN confirmed=1 THEN 1 ELSE 0 END) as n_confirmed "
                     "FROM outcomes WHERE horizon_days=60"
                 )
-                n_outcomes = int(outcomes_df.iloc[0]["cnt"]) if not outcomes_df.empty else 0
-                avg_excess = float(outcomes_df.iloc[0]["avg_exc"]) if not outcomes_df.empty else 0.0
-                n_confirmed = int(outcomes_df.iloc[0]["n_confirmed"]) if not outcomes_df.empty else 0
+                n_outcomes = (
+                    int(outcomes_df.iloc[0]["cnt"]) if not outcomes_df.empty else 0
+                )
+                avg_excess = (
+                    float(outcomes_df.iloc[0]["avg_exc"])
+                    if not outcomes_df.empty
+                    else 0.0
+                )
+                n_confirmed = (
+                    int(outcomes_df.iloc[0]["n_confirmed"])
+                    if not outcomes_df.empty
+                    else 0
+                )
             except Exception:
                 n_outcomes = 0
                 avg_excess = 0.0
@@ -114,8 +124,10 @@ def run_grid() -> list[dict]:
 
             # 7. Print progress
             hit_rate = n_confirmed / n_outcomes * 100 if n_outcomes else 0.0
-            print(f"  [{label:36s}] J={n_j:4d}  Prec={prec:.3f}  Rec={rec:.3f}  "
-                  f"F1={f1:.3f}  Hit={hit_rate:.0f}%  {elapsed:.0f}s")
+            print(
+                f"  [{label:36s}] J={n_j:4d}  Prec={prec:.3f}  Rec={rec:.3f}  "
+                f"F1={f1:.3f}  Hit={hit_rate:.0f}%  {elapsed:.0f}s"
+            )
 
     return results
 
@@ -133,8 +145,12 @@ def save_results(results: list[dict]) -> Path:
     report.append("\n## 对比表\n\n")
 
     # Headers
-    report.append("| Date | Limit | J | Prec | Rec | F1 | Acc | Hit% | AvgEx | Fail | Time |\n")
-    report.append("|------|-------|---|------|-----|-----|------|------|-------|------|------|\n")
+    report.append(
+        "| Date | Limit | J | Prec | Rec | F1 | Acc | Hit% | AvgEx | Fail | Time |\n"
+    )
+    report.append(
+        "|------|-------|---|------|-----|-----|------|------|-------|------|------|\n"
+    )
 
     for r in results:
         n_j = r["n_judgments"]
@@ -152,15 +168,21 @@ def save_results(results: list[dict]) -> Path:
     report.append("\n## Failure Breakdown\n\n")
     for r in results:
         if r["fail_breakdown"]:
-            report.append(f"- **{r['date']} limit={r['limit']}** ({r['fail_total']} FP): ")
+            report.append(
+                f"- **{r['date']} limit={r['limit']}** ({r['fail_total']} FP): "
+            )
             parts = [f"{k}={v}" for k, v in sorted(r["fail_breakdown"].items())]
             report.append(", ".join(parts) + "\n")
 
     report.append("\n## 最优参数\n\n")
     best_f1 = max(results, key=lambda r: r["f1"])
     best_prec = max(results, key=lambda r: r["precision"])
-    report.append(f"- 最佳 F1: **{best_f1['date']} limit={best_f1['limit']}** → F1={best_f1['f1']:.3f}\n")
-    report.append(f"- 最佳 Precision: **{best_prec['date']} limit={best_prec['limit']}** → Prec={best_prec['precision']:.3f}\n")
+    report.append(
+        f"- 最佳 F1: **{best_f1['date']} limit={best_f1['limit']}** → F1={best_f1['f1']:.3f}\n"
+    )
+    report.append(
+        f"- 最佳 Precision: **{best_prec['date']} limit={best_prec['limit']}** → Prec={best_prec['precision']:.3f}\n"
+    )
 
     # Find best by date
     by_date = {}
@@ -171,12 +193,16 @@ def save_results(results: list[dict]) -> Path:
     report.append("|------|-----------|----|------|-----|\n")
     for date, rows in sorted(by_date.items()):
         best = max(rows, key=lambda r: r["f1"])
-        report.append(f"| {date} | {best['limit']} | {best['f1']:.3f} | {best['precision']:.3f} | {best['recall']:.3f} |\n")
+        report.append(
+            f"| {date} | {best['limit']} | {best['f1']:.3f} | {best['precision']:.3f} | {best['recall']:.3f} |\n"
+        )
 
     report_text = "".join(report)
 
     # Save report
-    report_path = OUTPUT_DIR / f"param_grid_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+    report_path = (
+        OUTPUT_DIR / f"param_grid_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+    )
     report_path.write_text(report_text)
 
     # Save raw JSON
@@ -194,7 +220,9 @@ def save_results(results: list[dict]) -> Path:
 if __name__ == "__main__":
     print("╔══════════════════════════════════════════════════════════╗")
     print("║  主题验证参数网格 — 回测                                ║")
-    print(f"║  {len(DATES)} dates × {len(LIMITS)} limits = {len(DATES)*len(LIMITS)} combos          ║")
+    print(
+        f"║  {len(DATES)} dates × {len(LIMITS)} limits = {len(DATES) * len(LIMITS)} combos          ║"
+    )
     print("╚══════════════════════════════════════════════════════════╝")
     print()
 

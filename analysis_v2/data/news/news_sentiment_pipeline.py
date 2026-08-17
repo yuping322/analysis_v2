@@ -52,7 +52,8 @@ class NewsSentimentPipeline:
         mode: str = "rule",
     ):
         if NewsNowDataSource is None:
-            raise ImportError("NewsNowDataSource not available")
+            msg = "NewsNowDataSource not available"
+            raise ImportError(msg)
         self.news_ds = NewsNowDataSource(base_url)
         self.mode = mode
         self.finance_sources = [
@@ -91,7 +92,8 @@ class NewsSentimentPipeline:
             DataFrame 每条新闻一行，含 symbols (List[str]) 和 symbol_str 列。
         """
         if link_news_to_stocks is None:
-            raise ImportError("entity_linking module not available")
+            msg = "entity_linking module not available"
+            raise ImportError(msg)
         df = self._fetch_sources(limit_per_source=limit_per_source)
         if df.empty:
             return df
@@ -117,7 +119,8 @@ class NewsSentimentPipeline:
         """
         if self.mode == "rule":
             if _batch_score is None:
-                raise ImportError("sentiment_scorer module not available")
+                msg = "sentiment_scorer module not available"
+                raise ImportError(msg)
             return _batch_score(df, text_column="title")
 
         from .scorers import NewsLLMScorer
@@ -164,7 +167,8 @@ class NewsSentimentPipeline:
             news_volume, positive_ratio
         """
         if _agg_daily is None:
-            raise ImportError("sentiment_scorer module not available")
+            msg = "sentiment_scorer module not available"
+            raise ImportError(msg)
         if df.empty or "symbols" not in df.columns:
             return pd.DataFrame()
 
@@ -194,8 +198,7 @@ class NewsSentimentPipeline:
             ),
         )
         agg["sentiment_std"] = agg["sentiment_std"].fillna(0.0)
-        agg = agg.rename(columns={"symbol_str": "symbol", "_date": "date"})
-        return agg
+        return agg.rename(columns={"symbol_str": "symbol", "_date": "date"})
 
     def normalize(self, df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
         """滚动 z-score 标准化，添加 sentiment_zscore 列。"""
@@ -231,8 +234,7 @@ class NewsSentimentPipeline:
         daily = self.aggregate(scored)
         if daily.empty:
             return daily
-        result = self.normalize(daily, window=20)
-        return result
+        return self.normalize(daily, window=20)
 
     def run_for_date(self, date: str, limit_per_source: int = 20) -> pd.DataFrame:
         """为指定日期运行（只取该日期的新闻）。
@@ -257,8 +259,7 @@ class NewsSentimentPipeline:
         daily = self.aggregate(scored)
         if daily.empty:
             return daily
-        result = self.normalize(daily, window=20)
-        return result
+        return self.normalize(daily, window=20)
 
 
 def get_daily_news_sentiment(

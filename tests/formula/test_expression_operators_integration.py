@@ -248,7 +248,11 @@ class TestTimeSeriesOperators:
 
     @pytest.mark.parametrize(
         "formula,_label",
-        [x for x in NEW_OPERATOR_FORMULAS if x[1].startswith("ts_") or x[1] in ("decay_linear", "product")],
+        [
+            x
+            for x in NEW_OPERATOR_FORMULAS
+            if x[1].startswith("ts_") or x[1] in ("decay_linear", "product")
+        ],
     )
     def test_ts_formulas_compute(
         self, single_stock_ohlcv: pd.DataFrame, formula: str, _label: str
@@ -349,7 +353,9 @@ class TestSpecialOperators:
         pd.testing.assert_series_equal(out, expected)
 
     def test_trade_when_formula(self, single_stock_ohlcv: pd.DataFrame) -> None:
-        result = compute_formula("TRADE_WHEN(CLOSE > OPEN, CLOSE, 0)", single_stock_ohlcv)
+        result = compute_formula(
+            "TRADE_WHEN(CLOSE > OPEN, CLOSE, 0)", single_stock_ohlcv
+        )
         assert result is not None
         assert len(result) == len(single_stock_ohlcv)
 
@@ -396,7 +402,9 @@ class TestSpecialContextVariables:
         expected = single_stock_ohlcv["close"].pct_change()
         pd.testing.assert_series_equal(ctx["returns"], expected, check_names=False)
 
-    def test_cap_from_market_cap(self, single_stock_ohlcv_extended: pd.DataFrame) -> None:
+    def test_cap_from_market_cap(
+        self, single_stock_ohlcv_extended: pd.DataFrame
+    ) -> None:
         ctx = build_context(single_stock_ohlcv_extended)
         pd.testing.assert_series_equal(
             ctx["cap"], single_stock_ohlcv_extended["market_cap"], check_names=False
@@ -408,7 +416,9 @@ class TestSpecialContextVariables:
         assert ctx["weekday"].iloc[0] == single_stock_ohlcv.index[0].weekday()
         assert ctx["month"].iloc[0] == single_stock_ohlcv.index[0].month
 
-    def test_returns_via_python_expression(self, single_stock_ohlcv: pd.DataFrame) -> None:
+    def test_returns_via_python_expression(
+        self, single_stock_ohlcv: pd.DataFrame
+    ) -> None:
         result = evaluate_expression("returns", single_stock_ohlcv)
         expected = single_stock_ohlcv["close"].pct_change()
         pd.testing.assert_series_equal(result, expected, check_names=False)
@@ -613,7 +623,9 @@ class TestSprint1Alignments:
         ctx = build_context(df)
         pd.testing.assert_series_equal(ctx["cap"], df["close"], check_names=False)
 
-    def test_cap_prefers_market_cap(self, single_stock_ohlcv_extended: pd.DataFrame) -> None:
+    def test_cap_prefers_market_cap(
+        self, single_stock_ohlcv_extended: pd.DataFrame
+    ) -> None:
         ctx = build_context(single_stock_ohlcv_extended)
         pd.testing.assert_series_equal(
             ctx["cap"],
@@ -642,7 +654,9 @@ class TestSprint1Alignments:
     def test_calendar_uppercase_aliases(self, single_stock_ohlcv: pd.DataFrame) -> None:
         ctx = build_context(single_stock_ohlcv)
         pd.testing.assert_series_equal(ctx["day"], ctx["DAY"], check_names=False)
-        pd.testing.assert_series_equal(ctx["weekday"], ctx["WEEKDAY"], check_names=False)
+        pd.testing.assert_series_equal(
+            ctx["weekday"], ctx["WEEKDAY"], check_names=False
+        )
         pd.testing.assert_series_equal(ctx["month"], ctx["MONTH"], check_names=False)
 
     def test_group_rank_formula(self, single_stock_ohlcv: pd.DataFrame) -> None:
@@ -721,9 +735,7 @@ class TestPanelExtendedOperators:
         }
 
     @pytest.mark.parametrize("expr", PANEL_EXTRA_EXPRESSIONS)
-    def test_panel_extra_exprs(
-        self, close_panel: pd.DataFrame, expr: str
-    ) -> None:
+    def test_panel_extra_exprs(self, close_panel: pd.DataFrame, expr: str) -> None:
         raw = self._raw(close_panel)
         result = evaluate_panel_expression(expr, close_panel, raw_columns=raw)
         assert isinstance(result, pd.Series)

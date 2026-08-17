@@ -87,9 +87,19 @@ class PBOGate(Gate):
         if not passed:
             is_ic = evidence.get("real_is_ic", "?")
             oos_ic = evidence.get("real_oos_ic", "?")
-            is_part = f"IS IC={is_ic:.4f}" if isinstance(is_ic, (int, float)) else f"IS IC={is_ic}"
-            oos_part = f"OOS IC={oos_ic:.4f}" if isinstance(oos_ic, (int, float)) else f"OOS IC={oos_ic}"
-            warnings.append(f"PBO={pbo:.3f} ≥ {self._threshold} ({is_part}, {oos_part})")
+            is_part = (
+                f"IS IC={is_ic:.4f}"
+                if isinstance(is_ic, (int, float))
+                else f"IS IC={is_ic}"
+            )
+            oos_part = (
+                f"OOS IC={oos_ic:.4f}"
+                if isinstance(oos_ic, (int, float))
+                else f"OOS IC={oos_ic}"
+            )
+            warnings.append(
+                f"PBO={pbo:.3f} ≥ {self._threshold} ({is_part}, {oos_part})"
+            )
 
         ctx.cache["pbo_result"] = evidence
 

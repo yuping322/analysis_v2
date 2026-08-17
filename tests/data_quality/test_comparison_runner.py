@@ -38,9 +38,7 @@ def fake_fetch(monkeypatch):
     def _fake(sources, method, symbol, *, per_source_timeout=25, **kwargs):
         calls.append((tuple(sources), method, symbol, per_source_timeout, kwargs))
         dates = ["2026-08-03", "2026-08-04"]
-        return {
-            src: FetchResult(src, _daily(dates, [11.62, 11.44])) for src in sources
-        }
+        return {src: FetchResult(src, _daily(dates, [11.62, 11.44])) for src in sources}
 
     monkeypatch.setattr(
         "analysis_v2.data_quality.comparison_runner.fetch_from_sources", _fake
@@ -51,8 +49,11 @@ def fake_fetch(monkeypatch):
 def test_stock_daily_only_includes_kwargs_actually_passed(fake_fetch):
     """省略 start_date/adjust 时不出现在 kwargs 里——匹配旧 spot_check_daily 的行为。"""
     run_comparison(
-        "stock_daily", ["000001.SZ"], ["akshare", "tushare"],
-        end_date="2026-08-08", count=5,
+        "stock_daily",
+        ["000001.SZ"],
+        ["akshare", "tushare"],
+        end_date="2026-08-08",
+        count=5,
     )
     assert len(fake_fetch) == 1
     _, method, symbol, timeout, kwargs = fake_fetch[0]
@@ -67,8 +68,13 @@ def test_stock_daily_only_includes_kwargs_actually_passed(fake_fetch):
 def test_stock_daily_includes_all_four_when_all_passed(fake_fetch):
     """compare.run_compare 的调用形态：四个参数都显式传入。"""
     run_comparison(
-        "stock_daily", ["000001.SZ"], ["akshare", "tushare"],
-        start_date="2026-08-01", end_date="2026-08-08", count=5, adjust="qfq",
+        "stock_daily",
+        ["000001.SZ"],
+        ["akshare", "tushare"],
+        start_date="2026-08-01",
+        end_date="2026-08-08",
+        count=5,
+        adjust="qfq",
     )
     _, _, _, _, kwargs = fake_fetch[0]
     assert kwargs == {
@@ -82,8 +88,13 @@ def test_stock_daily_includes_all_four_when_all_passed(fake_fetch):
 def test_date_range_method_only_passes_start_end(fake_fetch):
     """valuation/finance_indicators/money_flow/index_daily 只认 start/end，不认 count/adjust。"""
     run_comparison(
-        "valuation", ["000001.SZ"], ["akshare", "tushare"],
-        start_date="2026-08-01", end_date="2026-08-08", count=5, adjust="qfq",
+        "valuation",
+        ["000001.SZ"],
+        ["akshare", "tushare"],
+        start_date="2026-08-01",
+        end_date="2026-08-08",
+        count=5,
+        adjust="qfq",
     )
     _, method, _, _, kwargs = fake_fetch[0]
     assert method == "get_valuation"
@@ -101,8 +112,12 @@ def test_finance_indicators_no_date_kwargs_when_omitted(fake_fetch):
 def test_per_source_timeout_is_threaded_through(fake_fetch):
     """score_accuracy 的调用形态：per_source_timeout=20 而非默认值 25。"""
     run_comparison(
-        "stock_daily", ["000001.SZ"], ["akshare"],
-        end_date="2026-08-08", count=5, per_source_timeout=20,
+        "stock_daily",
+        ["000001.SZ"],
+        ["akshare"],
+        end_date="2026-08-08",
+        count=5,
+        per_source_timeout=20,
     )
     _, _, _, timeout, _ = fake_fetch[0]
     assert timeout == 20

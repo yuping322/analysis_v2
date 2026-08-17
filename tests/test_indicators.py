@@ -133,7 +133,7 @@ class TestMACD:
 class TestBOLL:
     def test_boll_mid_is_ma(self):
         closes = _prices(30)
-        upper, mid, lower = boll(closes, window=20)
+        _upper, mid, _lower = boll(closes, window=20)
         expected_mid = ma(closes, 20)
         assert list(mid.dropna()) == pytest.approx(list(expected_mid.dropna()))
 
@@ -173,7 +173,7 @@ class TestRSI:
 class TestKDJ:
     def test_kd_bounds(self):
         highs, lows, closes, _ = _ohlc(100)
-        k, d, j = kdj(highs, lows, closes, n=9)
+        k, d, _j = kdj(highs, lows, closes, n=9)
         valid_k = k.dropna()
         valid_d = d.dropna()
         assert (valid_k >= 0).all()
@@ -394,7 +394,7 @@ class TestMomentum:
 class TestADX:
     def test_adx_di_non_negative(self):
         highs, lows, closes, _ = _ohlc(50)
-        adx_val, plus_di, minus_di = adx(highs, lows, closes, window=14)
+        _adx_val, plus_di, minus_di = adx(highs, lows, closes, window=14)
         valid_plus = plus_di.dropna()
         valid_minus = minus_di.dropna()
         assert (valid_plus >= 0).all()
@@ -421,7 +421,7 @@ class TestDMI:
 
 class TestSAR:
     def test_sar_returns_series(self):
-        highs, lows, closes, _ = _ohlc(30)
+        highs, lows, _closes, _ = _ohlc(30)
         result = sar(highs, lows)
         assert len(result) == 30
 
@@ -434,7 +434,7 @@ class TestSAR:
 class TestIntegration:
     def test_macd_crossover_with_cross_up(self):
         closes = _series([100 - i for i in range(30)] + [100 + i for i in range(30)])
-        dif, dea, hist = macd(closes)
+        dif, dea, _hist = macd(closes)
         crossover = cross_up(dif, dea)
         assert crossover.any()
 

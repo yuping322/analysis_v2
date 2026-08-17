@@ -41,8 +41,9 @@ import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s",
-                    datefmt="%H:%M:%S")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s", datefmt="%H:%M:%S"
+)
 logger = logging.getLogger("compare_ml")
 
 AV2 = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
@@ -50,16 +51,39 @@ sys.path.insert(0, str(AV2))
 os.chdir(str(AV2))
 
 OUTPUT_BASE = AV2 / "output" / "strategy" / "ml_compare"
-STATE_HISTORY_PATH = AV2 / "data_cache" / "temp" / "evaluation" / "market_analysis" / "state_history.parquet"
+STATE_HISTORY_PATH = (
+    AV2
+    / "data_cache"
+    / "temp"
+    / "evaluation"
+    / "market_analysis"
+    / "state_history.parquet"
+)
 
 
 # ── Strategy IDs ─────────────────────────────────────────────────────────
 
 FACTOR_STRATEGY_NAMES = [
-    "S4_Composite", "S6_Full", "S2_ValStable", "S1_CorrCore", "S3_XaRisk", "S5_Quick",
-    "S8_GrowthDefense", "S16_QualityGrowth", "S12_StrategyA",
-    "S1_YoyOnly", "S2_GrowthFlow", "S3_LiqOnly", "S4_DefOnly", "S5_DimOnly", "S6_FlowOnly",
-    "F1_CorrOnly", "F2_CorrVol60", "F3_ValPbCorr", "F4_LlrLow", "F5_V34a",
+    "S4_Composite",
+    "S6_Full",
+    "S2_ValStable",
+    "S1_CorrCore",
+    "S3_XaRisk",
+    "S5_Quick",
+    "S8_GrowthDefense",
+    "S16_QualityGrowth",
+    "S12_StrategyA",
+    "S1_YoyOnly",
+    "S2_GrowthFlow",
+    "S3_LiqOnly",
+    "S4_DefOnly",
+    "S5_DimOnly",
+    "S6_FlowOnly",
+    "F1_CorrOnly",
+    "F2_CorrVol60",
+    "F3_ValPbCorr",
+    "F4_LlrLow",
+    "F5_V34a",
     "S7_Combo_S8_S3",
 ]
 
@@ -76,9 +100,9 @@ EW_STRATEGY_NAME = "EW_Benchmark"
 
 BT_PERIODS = [
     ("2024全年", "2024-01-01", "2024-12-31"),
-    ("2025H1",   "2025-01-01", "2025-06-30"),
-    ("2025H2",   "2025-07-01", "2025-12-31"),
-    ("2026H1",   "2026-01-01", "2026-06-30"),
+    ("2025H1", "2025-01-01", "2025-06-30"),
+    ("2025H2", "2025-07-01", "2025-12-31"),
+    ("2026H1", "2026-01-01", "2026-06-30"),
 ]
 
 # Two master periods
@@ -90,7 +114,8 @@ PERIOD_2526 = ("2025-2026", "2025-01-01", "2026-07-01")
 
 
 def _rebalance_mask(index: pd.DatetimeIndex, freq: str) -> pd.Series:
-    if freq == "daily": return pd.Series(data=True, index=index)
+    if freq == "daily":
+        return pd.Series(data=True, index=index)
     if freq == "weekly":
         mask = pd.Series(data=index.weekday == 4, index=index)
         if not mask.any():
@@ -120,9 +145,17 @@ def safe_portfolio_value(holdings: dict[str, int], px: pd.Series) -> float:
 def compute_metrics(ret: pd.Series, rf: float = 0.025) -> dict[str, float]:
     ret = ret.dropna()
     if len(ret) < 5:
-        return {"total_return": 0.0, "annual_return": 0.0, "sharpe": 0.0,
-                "max_dd": 0.0, "calmar": 0.0, "win_rate": 0.0, "volatility": 0.0,
-                "sortino": 0.0, "n_days": 0}
+        return {
+            "total_return": 0.0,
+            "annual_return": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "win_rate": 0.0,
+            "volatility": 0.0,
+            "sortino": 0.0,
+            "n_days": 0,
+        }
     eq = (1 + ret).cumprod()
     td, yr = 252, len(ret) / 252
     total_ret = float(eq.iloc[-1] - 1)
@@ -137,12 +170,21 @@ def compute_metrics(ret: pd.Series, rf: float = 0.025) -> dict[str, float]:
     neg = ret[ret < 0]
     dvol = float(neg.std(ddof=1) * np.sqrt(td)) if len(neg) > 5 else vol
     sortino = (ann_ret - rf) / dvol if dvol > 0 else 0.0
-    return {"total_return": total_ret, "annual_return": ann_ret, "sharpe": sharpe,
-            "max_dd": mdd, "calmar": calmar, "win_rate": wr, "volatility": vol,
-            "sortino": sortino, "n_days": len(ret)}
+    return {
+        "total_return": total_ret,
+        "annual_return": ann_ret,
+        "sharpe": sharpe,
+        "max_dd": mdd,
+        "calmar": calmar,
+        "win_rate": wr,
+        "volatility": vol,
+        "sortino": sortino,
+        "n_days": len(ret),
+    }
 
 
 # ── Regime Detection (shared across C1-C3) ──────────────────────────────
+
 
 def detect_regime_standard(close: pd.DataFrame, cfg: dict) -> pd.Series:
     """Standard regime detection (20d lookback) — same as best_strategy.py."""
@@ -191,8 +233,12 @@ def detect_regime_enhanced(close: pd.DataFrame, cfg: dict) -> pd.Series:
     mom_5 = close.pct_change(5).mean(axis=1).dropna()
 
     regime = {}
-    all_dates = sorted(set(ew_ret_20.index) & set(cs_vol.index)
-                       & set(breadth_20.index) & set(ew_ret_10.index))
+    all_dates = sorted(
+        set(ew_ret_20.index)
+        & set(cs_vol.index)
+        & set(breadth_20.index)
+        & set(ew_ret_10.index)
+    )
 
     for dt in all_dates:
         r20 = ew_ret_20.get(dt, 0)
@@ -235,6 +281,7 @@ def detect_regime_enhanced(close: pd.DataFrame, cfg: dict) -> pd.Series:
 
 
 # ── Backtest: Equal-Weight Benchmark ─────────────────────────────────────
+
 
 def backtest_ew(close: pd.DataFrame, cfg: dict) -> pd.Series:
     """Equal-weight benchmark with price filter and costs (consistent methodology)."""
@@ -300,8 +347,13 @@ def backtest_ew(close: pd.DataFrame, cfg: dict) -> pd.Series:
 
 # ── Backtest: C1 Volume Filter (champion) ────────────────────────────────
 
-def backtest_vf(close: pd.DataFrame, volume: pd.DataFrame | None,
-                cfg: dict, regime_sr: pd.Series | None = None) -> pd.Series:
+
+def backtest_vf(
+    close: pd.DataFrame,
+    volume: pd.DataFrame | None,
+    cfg: dict,
+    regime_sr: pd.Series | None = None,
+) -> pd.Series:
     """Run volume-filter backtest (C1_VolumeFilter).
 
     Uses the passed regime_sr if provided, otherwise detects regimes internally.
@@ -330,8 +382,11 @@ def backtest_vf(close: pd.DataFrame, volume: pd.DataFrame | None,
 
         if date in rebal_dates:
             reg = regime_sr.get(dt, "normal")
-            vf = {"bull": cfg["vf_bull"], "bear": cfg["vf_bear"],
-                  "normal": cfg["vf_normal"]}[reg]
+            vf = {
+                "bull": cfg["vf_bull"],
+                "bear": cfg["vf_bear"],
+                "normal": cfg["vf_normal"],
+            }[reg]
 
             px_ok = set(px[px >= cfg["min_price"]].dropna().index)
             universe = px_ok.copy()
@@ -391,10 +446,14 @@ def backtest_vf(close: pd.DataFrame, volume: pd.DataFrame | None,
 
 # ── Backtest: C3 VF + Factor Ranking ────────────────────────────────────
 
-def backtest_vf_factor(close: pd.DataFrame, volume: pd.DataFrame | None,
-                       factor_panels: dict[str, pd.DataFrame],
-                       weights: dict[str, float],
-                       cfg: dict) -> pd.Series:
+
+def backtest_vf_factor(
+    close: pd.DataFrame,
+    volume: pd.DataFrame | None,
+    factor_panels: dict[str, pd.DataFrame],
+    weights: dict[str, float],
+    cfg: dict,
+) -> pd.Series:
     """Volume filter universe + factor ranking composite (C3_VFFactor).
 
     1. Apply volume filter (same as C1) to get universe
@@ -423,8 +482,11 @@ def backtest_vf_factor(close: pd.DataFrame, volume: pd.DataFrame | None,
 
         if date in rebal_dates:
             reg = regime_sr.get(dt, "normal")
-            vf = {"bull": cfg["vf_bull"], "bear": cfg["vf_bear"],
-                  "normal": cfg["vf_normal"]}[reg]
+            vf = {
+                "bull": cfg["vf_bull"],
+                "bear": cfg["vf_bear"],
+                "normal": cfg["vf_normal"],
+            }[reg]
 
             # Layer 1: Price filter
             px_ok = set(px[px >= cfg["min_price"]].dropna().index)
@@ -501,9 +563,13 @@ def backtest_vf_factor(close: pd.DataFrame, volume: pd.DataFrame | None,
 
 # ── Backtest: C4 Regime Factor Model ────────────────────────────────────
 
-def backtest_regime_factor(close: pd.DataFrame, volume: pd.DataFrame | None,
-                           factor_panels: dict[str, pd.DataFrame],
-                           cfg: dict) -> pd.Series:
+
+def backtest_regime_factor(
+    close: pd.DataFrame,
+    volume: pd.DataFrame | None,
+    factor_panels: dict[str, pd.DataFrame],
+    cfg: dict,
+) -> pd.Series:
     """Regime condition factor model (C4_RegimeFactor).
 
     Uses 4 MarketState-like classification to select different factor
@@ -617,6 +683,7 @@ def backtest_regime_factor(close: pd.DataFrame, volume: pd.DataFrame | None,
 
 # ── Regime AlphaForge Backtest (C5) ────────────────────────────────────
 
+
 def load_state_history() -> pd.Series | None:
     """Load pre-computed market state history and map to regime labels.
 
@@ -629,22 +696,35 @@ def load_state_history() -> pd.Series | None:
         return None
     try:
         df = pd.read_parquet(p)
-        smap = {"cluster_upside": "bull", "rotation_speculative": "rotation",
-                "risk_off_defensive": "bear", "calm": "normal"}
-        sr = pd.Series(data=[smap.get(s, "normal") for s in df["state"]],
-                       index=pd.DatetimeIndex(pd.to_datetime(df["date"])), name="regime")
+        smap = {
+            "cluster_upside": "bull",
+            "rotation_speculative": "rotation",
+            "risk_off_defensive": "bear",
+            "calm": "normal",
+        }
+        sr = pd.Series(
+            data=[smap.get(s, "normal") for s in df["state"]],
+            index=pd.DatetimeIndex(pd.to_datetime(df["date"])),
+            name="regime",
+        )
         sr = sr[~sr.index.duplicated(keep="last")].sort_index()
-        logger.info("Loaded state_history: %d dates (bull=%d, bear=%d, rotation=%d, normal=%d)",
-                     len(sr), (sr == "bull").sum(), (sr == "bear").sum(),
-                     (sr == "rotation").sum(), (sr == "normal").sum())
+        logger.info(
+            "Loaded state_history: %d dates (bull=%d, bear=%d, rotation=%d, normal=%d)",
+            len(sr),
+            (sr == "bull").sum(),
+            (sr == "bear").sum(),
+            (sr == "rotation").sum(),
+            (sr == "normal").sum(),
+        )
         return sr
     except Exception as e:
         logger.warning("Failed to load state_history: %s", e)
         return None
 
 
-def _estimate_ic_history(fp: pd.DataFrame, close: pd.DataFrame,
-                         dates: list, i: int, lookback: int) -> float:
+def _estimate_ic_history(
+    fp: pd.DataFrame, close: pd.DataFrame, dates: list, i: int, lookback: int
+) -> float:
     """Estimate trailing IC for one factor using forward 5d returns.
 
     At rebalance index i, looks back `lookback` trading days and computes
@@ -666,6 +746,7 @@ def _estimate_ic_history(fp: pd.DataFrame, close: pd.DataFrame,
         if len(common) < 50:
             continue
         from scipy.stats import spearmanr
+
         ic_val, _ = spearmanr(fvals[common], ret_5d[common])
         if not np.isnan(ic_val):
             ic_vals.append(ic_val)
@@ -674,11 +755,13 @@ def _estimate_ic_history(fp: pd.DataFrame, close: pd.DataFrame,
     return 0.0
 
 
-def backtest_regime_alpha_forge(close: pd.DataFrame,
-                                 factor_panels: dict[str, pd.DataFrame],
-                                 weights_by_regime: dict[str, dict[str, float]],
-                                 cfg: dict,
-                                 state_history: pd.Series | None = None) -> pd.Series:
+def backtest_regime_alpha_forge(
+    close: pd.DataFrame,
+    factor_panels: dict[str, pd.DataFrame],
+    weights_by_regime: dict[str, dict[str, float]],
+    cfg: dict,
+    state_history: pd.Series | None = None,
+) -> pd.Series:
     """C5: Regime condition factor model with AlphaForge dynamic weights.
 
     Features:
@@ -724,7 +807,9 @@ def backtest_regime_alpha_forge(close: pd.DataFrame,
                 regime = str(state_history.get(dt, "normal"))
 
             # Step 2: Get base weights for this regime
-            base_weights = dict(weights_by_regime.get(regime, weights_by_regime["normal"]))
+            base_weights = dict(
+                weights_by_regime.get(regime, weights_by_regime["normal"])
+            )
             factors = list(base_weights.keys())
 
             # Step 3: AlphaForge dynamic IC adjustment
@@ -748,8 +833,9 @@ def backtest_regime_alpha_forge(close: pd.DataFrame,
                         ic_weights = {k: v / ic_total for k, v in ic_weights.items()}
                     blended = {}
                     for fname in factors:
-                        blended[fname] = (0.70 * base_weights[fname]
-                                          + 0.30 * ic_weights.get(fname, base_weights[fname]))
+                        blended[fname] = 0.70 * base_weights[
+                            fname
+                        ] + 0.30 * ic_weights.get(fname, base_weights[fname])
                     base_weights = blended
 
             # Step 4: Build composite score
@@ -812,11 +898,13 @@ def backtest_regime_alpha_forge(close: pd.DataFrame,
     return pd.Series(daily_ret_list, index=pd.DatetimeIndex(date_list))
 
 
-
-
-def backtest_factor(close: pd.DataFrame, composite: pd.DataFrame,
-                    top_k: int = 30, rebalance: str = "20d",
-                    cost_bp: float = 8.0) -> pd.Series:
+def backtest_factor(
+    close: pd.DataFrame,
+    composite: pd.DataFrame,
+    top_k: int = 30,
+    rebalance: str = "20d",
+    cost_bp: float = 8.0,
+) -> pd.Series:
     idx = composite.index.intersection(close.index).sort_values()
     cols = composite.columns.intersection(close.columns)
     f = composite.loc[idx, cols].sort_index()
@@ -843,6 +931,7 @@ def backtest_factor(close: pd.DataFrame, composite: pd.DataFrame,
 
 # ── Result Builder ──────────────────────────────────────────────────────
 
+
 def build_result(ret: pd.Series, name: str) -> dict:
     metrics = compute_metrics(ret)
     eq = (1 + ret.dropna()).cumprod()
@@ -867,6 +956,7 @@ def build_result(ret: pd.Series, name: str) -> dict:
 
 # ── Main Run ────────────────────────────────────────────────────────────
 
+
 def run() -> dict[str, Any]:
     t0 = time.time()
 
@@ -881,11 +971,19 @@ def run() -> dict[str, Any]:
 
     # ── C-Series config ─────────────────────────────────────────────────
     VF_CFG = {
-        "vf_bull": 0.05, "vf_normal": 0.15, "vf_bear": 0.40,
-        "rebalance_freq": 20, "min_price": 2.0,
-        "commission": 0.0002, "stamp_tax": 0.001, "slippage": 0.0008,
-        "regime_lookback": 20, "breadth_window": 20,
-        "bull_threshold": 0.04, "bear_threshold": -0.02, "high_vol_threshold": 0.30,
+        "vf_bull": 0.05,
+        "vf_normal": 0.15,
+        "vf_bear": 0.40,
+        "rebalance_freq": 20,
+        "min_price": 2.0,
+        "commission": 0.0002,
+        "stamp_tax": 0.001,
+        "slippage": 0.0008,
+        "regime_lookback": 20,
+        "breadth_window": 20,
+        "bull_threshold": 0.04,
+        "bear_threshold": -0.02,
+        "high_vol_threshold": 0.30,
         "top_k": 30,
     }
 
@@ -942,8 +1040,11 @@ def run() -> dict[str, Any]:
     if state_history is not None:
         # Filter to match backtest period
         state_history = state_history.loc["2024-01-01":"2026-07-01"]
-        logger.info("State history: %d dates, regimes=%s", len(state_history),
-                     dict(state_history.value_counts()))
+        logger.info(
+            "State history: %d dates, regimes=%s",
+            len(state_history),
+            dict(state_history.value_counts()),
+        )
 
     # ── C5 regime weights (from production_strategies.py) ────────────────
     C5_WEIGHTS_BY_REGIME = {
@@ -1001,14 +1102,17 @@ def run() -> dict[str, Any]:
             errors.append(f"{sname}: build_composite error - {e}")
             continue
 
-        ret = backtest_factor(close_2426, composite, top_k=top_k,
-                              rebalance=rebalance, cost_bp=cost_bp)
+        ret = backtest_factor(
+            close_2426, composite, top_k=top_k, rebalance=rebalance, cost_bp=cost_bp
+        )
         if len(ret) < 20:
             errors.append(f"{sname}: only {len(ret)} days")
             continue
         all_results[sname] = build_result(ret, sname)
         m = compute_metrics(ret)
-        logger.info("  %s: Sharpe=%.3f Ret=%+.2f%%", sname, m["sharpe"], m["total_return"]*100)
+        logger.info(
+            "  %s: Sharpe=%.3f Ret=%+.2f%%", sname, m["sharpe"], m["total_return"] * 100
+        )
 
     # 2. C1: Volume filter (champion)
     logger.info("Running C1_VolumeFilter...")
@@ -1016,7 +1120,9 @@ def run() -> dict[str, Any]:
         ret = backtest_vf(close_2426, volume, VF_CFG, regime_sr=None)
         all_results["C1_VolumeFilter"] = build_result(ret, "C1_VolumeFilter")
         m = compute_metrics(ret)
-        logger.info("  C1: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"]*100)
+        logger.info(
+            "  C1: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"] * 100
+        )
     except Exception as e:
         errors.append(f"C1: {e}")
 
@@ -1027,7 +1133,9 @@ def run() -> dict[str, Any]:
         ret = backtest_vf(close_2426, volume, ENH_CFG, regime_sr=enh_regime)
         all_results["C2_EnhancedRegime"] = build_result(ret, "C2_EnhancedRegime")
         m = compute_metrics(ret)
-        logger.info("  C2: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"]*100)
+        logger.info(
+            "  C2: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"] * 100
+        )
     except Exception as e:
         errors.append(f"C2: {e}")
 
@@ -1038,7 +1146,9 @@ def run() -> dict[str, Any]:
         ret = backtest_vf_factor(close_2426, volume, factor_panels, c3_weights, VF_CFG)
         all_results["C3_VFFactor"] = build_result(ret, "C3_VFFactor")
         m = compute_metrics(ret)
-        logger.info("  C3: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"]*100)
+        logger.info(
+            "  C3: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"] * 100
+        )
     except Exception as e:
         errors.append(f"C3: {e}")
         logger.error("C3 error: %s", e)
@@ -1049,7 +1159,9 @@ def run() -> dict[str, Any]:
         ret = backtest_regime_factor(close_2426, volume, factor_panels, VF_CFG)
         all_results["C4_RegimeFactor"] = build_result(ret, "C4_RegimeFactor")
         m = compute_metrics(ret)
-        logger.info("  C4: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"]*100)
+        logger.info(
+            "  C4: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"] * 100
+        )
     except Exception as e:
         errors.append(f"C4: {e}")
         logger.error("C4 error: %s", e)
@@ -1057,16 +1169,23 @@ def run() -> dict[str, Any]:
     # 6. C5: RegimeAlphaForge (Regime condition + AlphaForge dynamic weights)
     logger.info("Running C5_RegimeAlphaForge...")
     try:
-        ret = backtest_regime_alpha_forge(close_2426, factor_panels,
-                                           C5_WEIGHTS_BY_REGIME, VF_CFG,
-                                           state_history=state_history)
+        ret = backtest_regime_alpha_forge(
+            close_2426,
+            factor_panels,
+            C5_WEIGHTS_BY_REGIME,
+            VF_CFG,
+            state_history=state_history,
+        )
         all_results["C5_RegimeAlphaForge"] = build_result(ret, "C5_RegimeAlphaForge")
         m = compute_metrics(ret)
-        logger.info("  C5: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"]*100)
+        logger.info(
+            "  C5: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"] * 100
+        )
     except Exception as e:
         errors.append(f"C5: {e}")
         logger.error("C5 error: %s", e)
         import traceback
+
         traceback.print_exc()
 
     # 7. C6: CompositeAlpha (5-factor equal-weight baseline)
@@ -1080,15 +1199,27 @@ def run() -> dict[str, Any]:
             else:
                 weights = dict(meta.weights)
                 composite = build_composite(factor_panels, weights, close_2426)
-                ret = backtest_factor(close_2426, composite, top_k=top_k,
-                                      rebalance=rebalance, cost_bp=cost_bp)
-                all_results["C6_CompositeAlpha"] = build_result(ret, "C6_CompositeAlpha")
+                ret = backtest_factor(
+                    close_2426,
+                    composite,
+                    top_k=top_k,
+                    rebalance=rebalance,
+                    cost_bp=cost_bp,
+                )
+                all_results["C6_CompositeAlpha"] = build_result(
+                    ret, "C6_CompositeAlpha"
+                )
                 m = compute_metrics(ret)
-                logger.info("  C6: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"]*100)
+                logger.info(
+                    "  C6: Sharpe=%.3f Ret=%+.2f%%",
+                    m["sharpe"],
+                    m["total_return"] * 100,
+                )
     except Exception as e:
         errors.append(f"C6: {e}")
         logger.error("C6 error: %s", e)
         import traceback
+
         traceback.print_exc()
 
     # 8. EW benchmark (consistent methodology)
@@ -1097,7 +1228,9 @@ def run() -> dict[str, Any]:
         ret = backtest_ew(close_2426, VF_CFG)
         all_results["EW_Benchmark"] = build_result(ret, "EW_Benchmark")
         m = compute_metrics(ret)
-        logger.info("  EW: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"]*100)
+        logger.info(
+            "  EW: Sharpe=%.3f Ret=%+.2f%%", m["sharpe"], m["total_return"] * 100
+        )
     except Exception as e:
         errors.append(f"EW: {e}")
         logger.error("EW error: %s", e)
@@ -1174,30 +1307,50 @@ def run() -> dict[str, Any]:
     # ── C-Series Feature Table ──────────────────────────────────────────
     lines.append("## C-Series Strategy Comparison")
     lines.append("")
-    lines.append("| Strategy | Regime Detection | Volume Filter | Factor Overlay | Top-K | Notes |")
-    lines.append("|:--------|:----------------|:-------------:|:--------------:|:----:|:-----:|")
-    lines.append("| C1_VolumeFilter | Standard (20d) | 5/15/40 regime-adaptive | None | All | Champion baseline |")
-    lines.append("| C2_EnhancedRegime | Enhanced (10d+20d) | 5/15/25 softer bear | None | All | Dual lookback + recovery detection |")
-    lines.append("| C3_VFFactor | Standard (20d) | 5/15/40 | S4_Composite (top-30) | 30 | VF universe + factor ranking |")
-    lines.append("| C4_RegimeFactor | Standard (20d) | None (price-only) | Per-regime factor selection | 30 | Dynamic factor weights by regime |")
-    lines.append("| C5_RegimeAlphaForge | market_state.py 4-state | None (price-only) | Per-regime 5-family + AlphaForge IC | 30 | Regime conditional + dynamic IC weights |")
-    lines.append("| C6_CompositeAlpha | None | None (price-only) | 5-family equal-weight 0.20 | 30 | Diversified baseline from 5 verified families |")
+    lines.append(
+        "| Strategy | Regime Detection | Volume Filter | Factor Overlay | Top-K | Notes |"
+    )
+    lines.append(
+        "|:--------|:----------------|:-------------:|:--------------:|:----:|:-----:|"
+    )
+    lines.append(
+        "| C1_VolumeFilter | Standard (20d) | 5/15/40 regime-adaptive | None | All | Champion baseline |"
+    )
+    lines.append(
+        "| C2_EnhancedRegime | Enhanced (10d+20d) | 5/15/25 softer bear | None | All | Dual lookback + recovery detection |"
+    )
+    lines.append(
+        "| C3_VFFactor | Standard (20d) | 5/15/40 | S4_Composite (top-30) | 30 | VF universe + factor ranking |"
+    )
+    lines.append(
+        "| C4_RegimeFactor | Standard (20d) | None (price-only) | Per-regime factor selection | 30 | Dynamic factor weights by regime |"
+    )
+    lines.append(
+        "| C5_RegimeAlphaForge | market_state.py 4-state | None (price-only) | Per-regime 5-family + AlphaForge IC | 30 | Regime conditional + dynamic IC weights |"
+    )
+    lines.append(
+        "| C6_CompositeAlpha | None | None (price-only) | 5-family equal-weight 0.20 | 30 | Diversified baseline from 5 verified families |"
+    )
     lines.append("")
 
     # ── Overall Ranking (2024-2026) ────────────────────────────────────
     lines.append("## Overall Ranking (2024-2026)")
     lines.append("")
-    lines.append("| Rank | Strategy | Display | Total Return | Sharpe | Max DD | Sortino | Win Rate |")
-    lines.append("|:---:|:--------|:-------|:-----------:|:-----:|:-----:|:------:|:-------:|")
-    for rank, (name, score) in enumerate(global_rank, 1):
+    lines.append(
+        "| Rank | Strategy | Display | Total Return | Sharpe | Max DD | Sortino | Win Rate |"
+    )
+    lines.append(
+        "|:---:|:--------|:-------|:-----------:|:-----:|:-----:|:------:|:-------:|"
+    )
+    for rank, (name, _score) in enumerate(global_rank, 1):
         br = all_results.get(name)
         if br is None:
             continue
         m = br["metrics"]
         lines.append(
             f"| {rank} | {name} | {_display(name)} | "
-            f"{br['total_return']*100:+.2f}% | {br['sharpe_ratio']:.3f} | "
-            f"{br['max_drawdown']*100:.2f}% | {m.get('sortino', 0):.3f} | "
+            f"{br['total_return'] * 100:+.2f}% | {br['sharpe_ratio']:.3f} | "
+            f"{br['max_drawdown'] * 100:.2f}% | {m.get('sortino', 0):.3f} | "
             f"{br['win_rate']:.1%} |"
         )
     lines.append("")
@@ -1205,13 +1358,17 @@ def run() -> dict[str, Any]:
     # ── C-Series Rank Highlight ─────────────────────────────────────────
     lines.append("### C-Series Rankings")
     lines.append("")
-    c_ranks = [(r, n, s) for r, (n, s) in enumerate(global_rank, 1) if n in C_SERIES_NAMES]
-    for rank, name, score in c_ranks:
+    c_ranks = [
+        (r, n, s) for r, (n, s) in enumerate(global_rank, 1) if n in C_SERIES_NAMES
+    ]
+    for rank, name, _score in c_ranks:
         br = all_results.get(name)
         if br:
-            lines.append(f"- **{_display(name)} ({name})**: #{rank}/{len(global_rank)} | "
-                         f"Sharpe={br['sharpe_ratio']:.3f} | Ret={br['total_return']*100:+.2f}% | "
-                         f"DD={br['max_drawdown']*100:.2f}%")
+            lines.append(
+                f"- **{_display(name)} ({name})**: #{rank}/{len(global_rank)} | "
+                f"Sharpe={br['sharpe_ratio']:.3f} | Ret={br['total_return'] * 100:+.2f}% | "
+                f"DD={br['max_drawdown'] * 100:.2f}%"
+            )
     lines.append("")
 
     # ── Best by Metric ──────────────────────────────────────────────────
@@ -1233,8 +1390,16 @@ def run() -> dict[str, Any]:
 
     # Show C-series + top 3 factor + EW
     c_names_list = [n for n in C_SERIES_NAMES if n in all_results]
-    top3_names = [name for name, _ in global_rank[:3] if name not in c_names_list and name != EW_STRATEGY_NAME]
-    show_names = c_names_list + top3_names[:2] + ([EW_STRATEGY_NAME] if EW_STRATEGY_NAME in all_results else [])
+    top3_names = [
+        name
+        for name, _ in global_rank[:3]
+        if name not in c_names_list and name != EW_STRATEGY_NAME
+    ]
+    show_names = (
+        c_names_list
+        + top3_names[:2]
+        + ([EW_STRATEGY_NAME] if EW_STRATEGY_NAME in all_results else [])
+    )
 
     for sname in show_names:
         if sname not in all_results:
@@ -1253,7 +1418,7 @@ def run() -> dict[str, Any]:
         if sname not in all_results:
             continue
         rt_values = [_pm(sname, p, "total_return") for p in period_names_show]
-        rt_str = " | ".join(f"{v*100:+.2f}%" for v in rt_values)
+        rt_str = " | ".join(f"{v * 100:+.2f}%" for v in rt_values)
         lines.append(f"| {_display(sname)} | {rt_str} |")
     lines.append("")
 
@@ -1268,16 +1433,27 @@ def run() -> dict[str, Any]:
             continue
         other = s2 if "C3_" in s1 else s1
         sig = "Yes" if res["p_value"] < 0.05 else "No"
-        lines.append(f"| {s1} vs {s2} | {res['t_stat']:.4f} | {res['p_value']:.4f} | "
-                     f"{res['mean_diff']:.6f} | {sig} |")
+        lines.append(
+            f"| {s1} vs {s2} | {res['t_stat']:.4f} | {res['p_value']:.4f} | "
+            f"{res['mean_diff']:.6f} | {sig} |"
+        )
     # Best C-series vs EW
-    c_best = max([(all_results.get(n, {}).get("sharpe_ratio", 0), n) for n in C_SERIES_NAMES if n in all_results], default=(0, ""))
+    c_best = max(
+        [
+            (all_results.get(n, {}).get("sharpe_ratio", 0), n)
+            for n in C_SERIES_NAMES
+            if n in all_results
+        ],
+        default=(0, ""),
+    )
     c_best_name = c_best[1]
     for (s1, s2), res in sorted(pairwise.items()):
         if c_best_name in (s1, s2) and EW_STRATEGY_NAME in (s1, s2):
             sig = "Yes" if res["p_value"] < 0.05 else "No"
-            lines.append(f"| {_display(s1)} vs {_display(s2)} | {res['t_stat']:.4f} | {res['p_value']:.4f} | "
-                         f"{res['mean_diff']:.6f} | {sig} |")
+            lines.append(
+                f"| {_display(s1)} vs {_display(s2)} | {res['t_stat']:.4f} | {res['p_value']:.4f} | "
+                f"{res['mean_diff']:.6f} | {sig} |"
+            )
     lines.append("")
 
     # ── Correlation ─────────────────────────────────────────────────────
@@ -1285,7 +1461,7 @@ def run() -> dict[str, Any]:
     if len(show_corr_names) > 1:
         lines.append("## Return Correlation (C-Series + Top Factor + EW)")
         lines.append("")
-        header = " | ".join([""] + show_corr_names)
+        header = " | ".join(["", *show_corr_names])
         sep = "|" + "|".join(["---"] * (len(show_corr_names) + 1)) + "|"
         lines.append(header)
         lines.append(sep)
@@ -1302,11 +1478,15 @@ def run() -> dict[str, Any]:
     lines.append("")
 
     # C-series maximum Sharpe
-    c_sharpes = [(all_results[n]["sharpe_ratio"], n) for n in C_SERIES_NAMES if n in all_results]
+    c_sharpes = [
+        (all_results[n]["sharpe_ratio"], n) for n in C_SERIES_NAMES if n in all_results
+    ]
     if c_sharpes:
         best_c_sharpe, best_c_name = max(c_sharpes)
         best_c_display = _display(best_c_name)
-        lines.append(f"1. **Best C-Series**: {best_c_display} (Sharpe={best_c_sharpe:.3f})")
+        lines.append(
+            f"1. **Best C-Series**: {best_c_display} (Sharpe={best_c_sharpe:.3f})"
+        )
         lines.append("")
         # Additional insight for C5 vs C4 comparison
         if "C5_RegimeAlphaForge" in all_results and "C4_RegimeFactor" in all_results:
@@ -1314,7 +1494,9 @@ def run() -> dict[str, Any]:
             c4_sh = all_results["C4_RegimeFactor"]["sharpe_ratio"]
             if c5_sh > 0:
                 impr = (c5_sh / c4_sh - 1) * 100 if c4_sh > 0 else 0
-                lines.append(f"   C5_RegimeAlphaForge improvement over C4: {impr:+.0f}% Sharpe gain")
+                lines.append(
+                    f"   C5_RegimeAlphaForge improvement over C4: {impr:+.0f}% Sharpe gain"
+                )
                 lines.append("")
 
     # Compare C3 vs C1
@@ -1322,33 +1504,68 @@ def run() -> dict[str, Any]:
     c3_res = all_results.get("C3_VFFactor")
     if c1_res and c3_res:
         excess = (c3_res["total_return"] - c1_res["total_return"]) * 100
-        lines.append(f"2. **C3_VFFactor vs C1_VolumeFilter**: "
-                     f"C3 Sharpe={c3_res['sharpe_ratio']:.3f} vs C1 Sharpe={c1_res['sharpe_ratio']:.3f} | "
-                     f"Return excess: {excess:+.2f}%")
+        lines.append(
+            f"2. **C3_VFFactor vs C1_VolumeFilter**: "
+            f"C3 Sharpe={c3_res['sharpe_ratio']:.3f} vs C1 Sharpe={c1_res['sharpe_ratio']:.3f} | "
+            f"Return excess: {excess:+.2f}%"
+        )
         lines.append("   - C3 adds factor ranking on top of VF universe")
-        lines.append("   - The difference quantifies the value of factor overlay on VF universe")
+        lines.append(
+            "   - The difference quantifies the value of factor overlay on VF universe"
+        )
         lines.append("")
 
     # Multi-period C-series
     lines.append("3. **C-Series Multi-Period Consistency**:")
-    cs_ret_2426 = _pm("C3_VFFactor", "2024-2026", "total_return") if all_results.get("C3_VFFactor") else 0
-    cs_ret_2526 = _pm("C3_VFFactor", "2025-2026", "total_return") if all_results.get("C3_VFFactor") else 0
-    c1_ret_2426 = _pm("C1_VolumeFilter", "2024-2026", "total_return") if all_results.get("C1_VolumeFilter") else 0
-    c1_ret_2526 = _pm("C1_VolumeFilter", "2025-2026", "total_return") if all_results.get("C1_VolumeFilter") else 0
-    lines.append(f"   - C3: 2024-2026={cs_ret_2426*100:+.2f}%, 2025-2026={cs_ret_2526*100:+.2f}%")
-    lines.append(f"   - C1: 2024-2026={c1_ret_2426*100:+.2f}%, 2025-2026={c1_ret_2526*100:+.2f}%")
+    cs_ret_2426 = (
+        _pm("C3_VFFactor", "2024-2026", "total_return")
+        if all_results.get("C3_VFFactor")
+        else 0
+    )
+    cs_ret_2526 = (
+        _pm("C3_VFFactor", "2025-2026", "total_return")
+        if all_results.get("C3_VFFactor")
+        else 0
+    )
+    c1_ret_2426 = (
+        _pm("C1_VolumeFilter", "2024-2026", "total_return")
+        if all_results.get("C1_VolumeFilter")
+        else 0
+    )
+    c1_ret_2526 = (
+        _pm("C1_VolumeFilter", "2025-2026", "total_return")
+        if all_results.get("C1_VolumeFilter")
+        else 0
+    )
+    lines.append(
+        f"   - C3: 2024-2026={cs_ret_2426 * 100:+.2f}%, 2025-2026={cs_ret_2526 * 100:+.2f}%"
+    )
+    lines.append(
+        f"   - C1: 2024-2026={c1_ret_2426 * 100:+.2f}%, 2025-2026={c1_ret_2526 * 100:+.2f}%"
+    )
     lines.append("")
 
     # Factor strategies context
     if global_rank:
-        top_factor = next((n for n, s in global_rank if n not in C_SERIES_NAMES and n != EW_STRATEGY_NAME), None)
+        top_factor = next(
+            (
+                n
+                for n, s in global_rank
+                if n not in C_SERIES_NAMES and n != EW_STRATEGY_NAME
+            ),
+            None,
+        )
         if top_factor and top_factor in all_results:
             tf_sharpe = all_results[top_factor]["sharpe_ratio"]
-            lines.append(f"4. **Context**: Top factor strategy {_display(top_factor)} has Sharpe={tf_sharpe:.3f}. ")
+            lines.append(
+                f"4. **Context**: Top factor strategy {_display(top_factor)} has Sharpe={tf_sharpe:.3f}. "
+            )
             c_best_sharpe = best_c_sharpe if c_sharpes else 0
             if c_best_sharpe > 0:
                 ratio = c_best_sharpe / tf_sharpe if tf_sharpe > 0 else 0
-                lines.append(f"   Best C-Series achieves {ratio:.0%} of the top factor strategy's risk-adjusted return.")
+                lines.append(
+                    f"   Best C-Series achieves {ratio:.0%} of the top factor strategy's risk-adjusted return."
+                )
         lines.append("")
 
     # Recommendation
@@ -1359,11 +1576,19 @@ def run() -> dict[str, Any]:
         lines.append(f"**C-Series priority**: {_display(best_c_name)}")
     if c3_res and c1_res:
         if c3_res["sharpe_ratio"] > c1_res["sharpe_ratio"]:
-            lines.append("- **C3_VFFactor** (volume filter + factor ranking) shows the most promise - combine structural alpha with smart beta")
+            lines.append(
+                "- **C3_VFFactor** (volume filter + factor ranking) shows the most promise - combine structural alpha with smart beta"
+            )
         else:
-            lines.append("- **C1_VolumeFilter** (pure structural alpha) remains the baseline champion")
-    lines.append("- **Regime adaptation** is the highest-leverage enhancement direction per the analysis")
-    lines.append("- **Factor overlay on VF universe** provides diversification and consistency")
+            lines.append(
+                "- **C1_VolumeFilter** (pure structural alpha) remains the baseline champion"
+            )
+    lines.append(
+        "- **Regime adaptation** is the highest-leverage enhancement direction per the analysis"
+    )
+    lines.append(
+        "- **Factor overlay on VF universe** provides diversification and consistency"
+    )
     lines.append("- Next step: validate C3 on 2-year OOS sample before production")
     lines.append("")
 
@@ -1391,31 +1616,42 @@ def run() -> dict[str, Any]:
         }
 
     (od / "results.json").write_text(
-        json.dumps({
-            "metrics": metrics_json,
-            "ranking": [(n, round(s, 4)) for n, s in global_rank],
-            "best_by_metric": best_by_metric,
-            "c_series": {n: metrics_json.get(n, {}) for n in C_SERIES_NAMES if n in metrics_json},
-            "n_strategies": len(all_results),
-            "n_errors": len(errors),
-            "elapsed_seconds": round(time.time() - t0, 1),
-        }, indent=2, ensure_ascii=False),
+        json.dumps(
+            {
+                "metrics": metrics_json,
+                "ranking": [(n, round(s, 4)) for n, s in global_rank],
+                "best_by_metric": best_by_metric,
+                "c_series": {
+                    n: metrics_json.get(n, {})
+                    for n in C_SERIES_NAMES
+                    if n in metrics_json
+                },
+                "n_strategies": len(all_results),
+                "n_errors": len(errors),
+                "elapsed_seconds": round(time.time() - t0, 1),
+            },
+            indent=2,
+            ensure_ascii=False,
+        ),
         encoding="utf-8",
     )
 
     (od / "manifest.json").write_text(
-        json.dumps({
-            "command": "compare_ml.py (enhanced)",
-            "version": "2.0",
-            "period": {"start": "2024-01-01", "end": "2026-07-01"},
-            "rebalance": rebalance,
-            "top_k": top_k,
-            "cost_bp": cost_bp,
-            "n_strategies": len(all_results),
-            "exit_code": 0,
-            "elapsed_seconds": round(time.time() - t0, 1),
-            "timestamp": datetime.now().isoformat(),
-        }, indent=2),
+        json.dumps(
+            {
+                "command": "compare_ml.py (enhanced)",
+                "version": "2.0",
+                "period": {"start": "2024-01-01", "end": "2026-07-01"},
+                "rebalance": rebalance,
+                "top_k": top_k,
+                "cost_bp": cost_bp,
+                "n_strategies": len(all_results),
+                "exit_code": 0,
+                "elapsed_seconds": round(time.time() - t0, 1),
+                "timestamp": datetime.now().isoformat(),
+            },
+            indent=2,
+        ),
         encoding="utf-8",
     )
 
@@ -1425,10 +1661,12 @@ def run() -> dict[str, Any]:
     print("\n" + "=" * 60)
     print("COMPARISON RESULTS")
     print("=" * 60)
-    for rank, (name, score) in enumerate(global_rank, 1):
+    for rank, (name, _score) in enumerate(global_rank, 1):
         m = metrics_json.get(name, {})
         c_marker = " ⭐" if name in C_SERIES_NAMES else ""
-        print(f"  #{rank} {name}: Sharpe={m.get('sharpe', 0):.3f} Ret={m.get('total_return_pct', 0):+.2f}%{c_marker}")
+        print(
+            f"  #{rank} {name}: Sharpe={m.get('sharpe', 0):.3f} Ret={m.get('total_return_pct', 0):+.2f}%{c_marker}"
+        )
 
     print(f"\nSaved: {od}/")
     print(f"Report: {od}/report.md")

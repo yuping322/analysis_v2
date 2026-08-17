@@ -74,7 +74,9 @@ class ComponentRegistry:
     def has(self, name: str) -> bool:
         return name in self._components
 
-    def list(self, category: str | None = None, lifecycle: Lifecycle | None = None) -> list[Component]:
+    def list(
+        self, category: str | None = None, lifecycle: Lifecycle | None = None
+    ) -> list[Component]:
         """List registered components, optionally filtered."""
         result: list[Component] = []
         for comp in self._components.values():
@@ -83,12 +85,20 @@ class ComponentRegistry:
                 continue
             if lifecycle is not None:
                 lc_meta: str | Lifecycle = meta.lifecycle
-                lc_target = Lifecycle(lifecycle) if isinstance(lifecycle, str) else lifecycle
-                if (Lifecycle(lc_meta) if isinstance(lc_meta, str) else lc_meta) != lc_target:
+                lc_target = (
+                    Lifecycle(lifecycle) if isinstance(lifecycle, str) else lifecycle
+                )
+                if (
+                    Lifecycle(lc_meta) if isinstance(lc_meta, str) else lc_meta
+                ) != lc_target:
                     continue
             result.append(comp)
         # Sort: CORE first, EXPERIMENTAL second, PERIPHERY last
-        lc_order = {Lifecycle.CORE: 0, Lifecycle.EXPERIMENTAL: 1, Lifecycle.PERIPHERY: 2}
+        lc_order = {
+            Lifecycle.CORE: 0,
+            Lifecycle.EXPERIMENTAL: 1,
+            Lifecycle.PERIPHERY: 2,
+        }
         result.sort(key=lambda c: (lc_order.get(_lifecycle_of(c), 99), c.meta.name))  # type: ignore[union-attr]
         return result
 

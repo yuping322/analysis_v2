@@ -61,7 +61,9 @@ def _infer_unit(col: str) -> str:
 
 class MacroIndicatorUnit(BaseMigration):
     MIGRATION_ID = "09_macro_indicator_unit"
-    DESCRIPTION = "Add `unit` column to macro_indicator with per-indicator canonical unit"
+    DESCRIPTION = (
+        "Add `unit` column to macro_indicator with per-indicator canonical unit"
+    )
     DEPENDS_ON = ["00_verify_state"]
 
     UNIT_COL = "unit"
@@ -76,7 +78,9 @@ class MacroIndicatorUnit(BaseMigration):
         return ["unit column missing or all null"]
 
     def migrate_partition(self, df: pd.DataFrame) -> pd.DataFrame:
-        indicator_cols = [c for c in df.columns if c not in ("date", "symbol", self.UNIT_COL)]
+        indicator_cols = [
+            c for c in df.columns if c not in ("date", "symbol", self.UNIT_COL)
+        ]
         unit_data: dict[str, str] = {}
 
         for col in indicator_cols:

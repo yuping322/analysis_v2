@@ -260,8 +260,7 @@ class IsLimitFactor(FactorBase):
 
             if end_date:
                 result = result[result.index <= pd.Timestamp(end_date)]
-            result = result.tail(count)
-            return result
+            return result.tail(count)
         except Exception:
             return pd.Series(dtype=float)
 

@@ -53,7 +53,7 @@ def _call_with_retry(fn: Callable[[], _T], max_retries: int, label: str) -> _T:
     for attempt in range(max_retries + 1):
         try:
             return fn()
-        except Exception as e:  # noqa: PERF203
+        except Exception as e:
             last_exc = e
             if is_environment_error(e):
                 logger.exception(
@@ -79,7 +79,7 @@ def _call_with_retry(fn: Callable[[], _T], max_retries: int, label: str) -> _T:
     raise last_exc
 
 
-def download_and_write_managed(  # noqa: PLR0913
+def download_and_write_managed(
     td: TableDef,
     source: DownloadSource | None,
     manager: StoreManager,

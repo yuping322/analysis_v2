@@ -47,13 +47,31 @@ SCAN_CSV = OUT_DIR / "factor_synthesis_scan.csv"
 # ═══════════════════════════════════════════════════════════════════
 
 RAW_FACTORS = [
-    "momentum_20", "momentum_10", "rsi_14", "ma_5", "ma_20", "ma_60",
-    "market_cap", "volatility_20", "volatility_60", "beta", "size",
-    "pe_ratio", "pb_ratio", "earnings_yield", "book_to_price",
-    "roe_ttm", "roa_ttm", "gross_profit_margin",
-    "amount_ma_5", "amount_ma_20", "turnover_ratio",
-    "inc_revenue_yoy", "inc_net_profit_yoy",
-    "close", "returns",
+    "momentum_20",
+    "momentum_10",
+    "rsi_14",
+    "ma_5",
+    "ma_20",
+    "ma_60",
+    "market_cap",
+    "volatility_20",
+    "volatility_60",
+    "beta",
+    "size",
+    "pe_ratio",
+    "pb_ratio",
+    "earnings_yield",
+    "book_to_price",
+    "roe_ttm",
+    "roa_ttm",
+    "gross_profit_margin",
+    "amount_ma_5",
+    "amount_ma_20",
+    "turnover_ratio",
+    "inc_revenue_yoy",
+    "inc_net_profit_yoy",
+    "close",
+    "returns",
 ]
 
 
@@ -64,9 +82,9 @@ def load_panel(
     min_coverage: float = 0.5,
 ) -> tuple[pd.DataFrame, dict[str, pd.DataFrame], pd.DataFrame, pd.Series]:
     """Build the (date × symbol) skeleton + raw_columns + returns panel."""
-    all_files = sorted(glob.glob("data_cache/factors/2025/2025-*-*/factors.parquet")) + sorted(
-        glob.glob("data_cache/factors/2026/2026-*-*/factors.parquet")
-    )
+    all_files = sorted(
+        glob.glob("data_cache/factors/2025/2025-*-*/factors.parquet")
+    ) + sorted(glob.glob("data_cache/factors/2026/2026-*-*/factors.parquet"))
     files = [f for f in all_files if start <= f.split("/")[-2] <= end]
     if not files:
         raise SystemExit(f"No factor files in [{start}, {end}]")
@@ -82,17 +100,23 @@ def load_panel(
             df = pd.read_parquet(f, columns=usecols)
             if df.columns.duplicated().any():
                 df = df.loc[:, ~df.columns.duplicated()]
-            df = df[df["symbol"].astype(str).str.contains(r"\.S[ZH]$", regex=True, na=False)]
+            df = df[
+                df["symbol"].astype(str).str.contains(r"\.S[ZH]$", regex=True, na=False)
+            ]
             parts.append(df)
         except Exception as e:
             logger.debug("skip %s: %s", f, e)
     if not parts:
-        raise SystemExit("No files loaded successfully")
+        msg = "No files loaded successfully"
+        raise SystemExit(msg)
     raw = pd.concat(parts, ignore_index=True).drop_duplicates(["date", "symbol"])
     raw = raw.sort_values(["symbol", "date"])
     raw["returns"] = raw.groupby("symbol")["close"].pct_change()
 
-    ind_path = PROJECT_ROOT / "data_cache/market_data/meta/industry/fetch_date=2026-06-29/data.parquet"
+    ind_path = (
+        PROJECT_ROOT
+        / "data_cache/market_data/meta/industry/fetch_date=2026-06-29/data.parquet"
+    )
     if ind_path.exists():
         ind = pd.read_parquet(ind_path, columns=["symbol", "industry_l1"])
         ind["symbol"] = ind["symbol"].str.upper()
@@ -102,14 +126,20 @@ def load_panel(
         raw["industry"] = np.nan
 
     MIN_DAYS_FOR_KEEP = 30
-    non_nan_counts = raw.groupby("symbol")[RAW_FACTORS[0]].apply(lambda s: s.notna().sum())
+    non_nan_counts = raw.groupby("symbol")[RAW_FACTORS[0]].apply(
+        lambda s: s.notna().sum()
+    )
     coverage = raw.groupby("symbol")[RAW_FACTORS[0]].apply(lambda s: s.notna().mean())
-    eligible = non_nan_counts[(non_nan_counts >= MIN_DAYS_FOR_KEEP) & (coverage >= min_coverage)]
+    eligible = non_nan_counts[
+        (non_nan_counts >= MIN_DAYS_FOR_KEEP) & (coverage >= min_coverage)
+    ]
     good_syms = eligible.sort_values(ascending=False).index.tolist()
     if n_stocks and len(good_syms) > n_stocks:
         good_syms = good_syms[:n_stocks]
     raw = raw[raw["symbol"].isin(good_syms)]
-    logger.info("Stocks kept: %d (min coverage %.0f%%)", len(good_syms), min_coverage * 100)
+    logger.info(
+        "Stocks kept: %d (min coverage %.0f%%)", len(good_syms), min_coverage * 100
+    )
 
     raw = raw[(raw["date"] >= start) & (raw["date"] <= end)]
     dates = sorted(raw["date"].unique())
@@ -118,9 +148,11 @@ def load_panel(
     panel.index.name = "date"
 
     raw_columns: dict[str, pd.DataFrame] = {}
-    for col in list(RAW_FACTORS) + ["returns", "industry"]:
+    for col in [*list(RAW_FACTORS), "returns", "industry"]:
         if col not in raw.columns:
-            raw_columns[col] = pd.DataFrame(np.nan, index=panel.index, columns=panel.columns)
+            raw_columns[col] = pd.DataFrame(
+                np.nan, index=panel.index, columns=panel.columns
+            )
             continue
         pv = raw.pivot(index="date", columns="symbol", values=col)
         raw_columns[col] = pv.reindex(index=panel.index, columns=panel.columns)
@@ -182,8 +214,10 @@ def compute_rank_corr(
 # Main analysis
 # ═══════════════════════════════════════════════════════════════════
 
+
 def main():
     import argparse
+
     parser = argparse.ArgumentParser(description="Factor synthesis analysis")
     parser.add_argument("--start", default="2025-08-01")
     parser.add_argument("--end", default="2025-12-31")
@@ -191,8 +225,12 @@ def main():
     parser.add_argument("--icir-threshold", type=float, default=0.3)
     parser.add_argument("--ic-threshold", type=float, default=0.02)
     parser.add_argument("--corr-threshold", type=float, default=0.7)
-    parser.add_argument("--top-n", type=int, default=50,
-                        help="Number of top candidates to analyze for correlation")
+    parser.add_argument(
+        "--top-n",
+        type=int,
+        default=50,
+        help="Number of top candidates to analyze for correlation",
+    )
     parser.add_argument("--out", default=str(OUT_DIR / "factor_synthesis_analysis.csv"))
     args = parser.parse_args()
 
@@ -203,8 +241,10 @@ def main():
     logger.info("Loaded %d candidates from scan", len(scan_df))
 
     # 2. Load factor data for panel construction
-    panel, raw_columns, returns_panel = load_panel(
-        args.start, args.end, n_stocks=args.n_stocks,
+    panel, raw_columns, _returns_panel = load_panel(
+        args.start,
+        args.end,
+        n_stocks=args.n_stocks,
     )
 
     # 3. Build existing factor panels (the raw factors that seed the scan)
@@ -217,15 +257,18 @@ def main():
 
     # 4. Focus on candidates that pass IC/ICIR gates
     pass_ic = scan_df[
-        (scan_df["ic_mean"].abs() > args.ic_threshold) &
-        (scan_df["ic_ir"].abs() > args.icir_threshold)
+        (scan_df["ic_mean"].abs() > args.ic_threshold)
+        & (scan_df["ic_ir"].abs() > args.icir_threshold)
     ].copy()
     logger.info("Candidates passing IC/ICIR gates: %d / %d", len(pass_ic), len(scan_df))
 
     # 5. Pick top candidates for correlation analysis
     pass_ic = pass_ic.sort_values("abs_icir", ascending=False)
     to_check = pass_ic.head(args.top_n)
-    logger.info("Analyzing top %d candidates for correlation with existing factors...", len(to_check))
+    logger.info(
+        "Analyzing top %d candidates for correlation with existing factors...",
+        len(to_check),
+    )
 
     # 6. For each candidate, compute correlation with existing factors
     results = []
@@ -242,18 +285,20 @@ def main():
         max_corr = max(abs(v) for v in correlations.values())
         most_similar = max(correlations, key=lambda k: abs(correlations[k]))
 
-        results.append({
-            "category": row["category"],
-            "template": row["template"],
-            "seed_factor": row["seed_factor"],
-            "expression": row["expression"],
-            "ic_mean": row["ic_mean"],
-            "ic_ir": row["ic_ir"],
-            "max_corr_existing": round(max_corr, 4),
-            "most_similar_factor": most_similar,
-            "most_similar_corr": round(correlations[most_similar], 4),
-            "novel": max_corr < args.corr_threshold,
-        })
+        results.append(
+            {
+                "category": row["category"],
+                "template": row["template"],
+                "seed_factor": row["seed_factor"],
+                "expression": row["expression"],
+                "ic_mean": row["ic_mean"],
+                "ic_ir": row["ic_ir"],
+                "max_corr_existing": round(max_corr, 4),
+                "most_similar_factor": most_similar,
+                "most_similar_corr": round(correlations[most_similar], 4),
+                "novel": max_corr < args.corr_threshold,
+            }
+        )
 
         if (i + 1) % 10 == 0:
             elapsed = time.time() - t0
@@ -266,9 +311,9 @@ def main():
     rdf = pd.DataFrame(results)
 
     # 8. Print summary
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print("FACTOR SYNTHESIS ANALYSIS RESULTS")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
     print(f"Period: {args.start} ~ {args.end}, {args.n_stocks} stocks")
     print(f"IC/ICIR gate: |IC|>{args.ic_threshold}, |ICIR|>{args.icir_threshold}")
     print(f"Correlation gate: max_corr < {args.corr_threshold}")
@@ -277,18 +322,33 @@ def main():
     novel = rdf[rdf["novel"]]
     redundant = rdf[~rdf["novel"]]
     print(f"Truly novel (pass all 4 gates):  {len(novel)} / {len(rdf)}")
-    print(f"Redundant (max_corr >= {args.corr_threshold}): {len(redundant)} / {len(rdf)}")
+    print(
+        f"Redundant (max_corr >= {args.corr_threshold}): {len(redundant)} / {len(rdf)}"
+    )
     print()
 
     if len(novel) > 0:
         print("=== TRULY NOVEL SYNTHETIC FACTORS (ranked by ICIR) ===")
         novel_sorted = novel.sort_values("ic_ir", ascending=False)
-        cols = ["category", "template", "seed_factor", "expression",
-                "ic_mean", "ic_ir", "max_corr_existing"]
+        cols = [
+            "category",
+            "template",
+            "seed_factor",
+            "expression",
+            "ic_mean",
+            "ic_ir",
+            "max_corr_existing",
+        ]
         for _, r in novel_sorted.iterrows():
-            print(f"  [{r['category']:16s}] {r['template']:18s} × {r['seed_factor']:20s}")
-            print(f"    IC={r['ic_mean']:+.4f}  ICIR={r['ic_ir']:+.2f}  max_corr_with_existing={r['max_corr_existing']:.3f}")
-            print(f"    Most similar: {r['most_similar_factor']} (|corr|={r['most_similar_corr']:.3f})")
+            print(
+                f"  [{r['category']:16s}] {r['template']:18s} × {r['seed_factor']:20s}"
+            )
+            print(
+                f"    IC={r['ic_mean']:+.4f}  ICIR={r['ic_ir']:+.2f}  max_corr_with_existing={r['max_corr_existing']:.3f}"
+            )
+            print(
+                f"    Most similar: {r['most_similar_factor']} (|corr|={r['most_similar_corr']:.3f})"
+            )
             print(f"    Expression: {r['expression']}")
             print()
 
@@ -296,8 +356,12 @@ def main():
         print("=== REDUNDANT CANDIDATES (high corr with existing) ===")
         redundant_sorted = redundant.sort_values("max_corr_existing", ascending=False)
         for _, r in redundant_sorted.head(10).iterrows():
-            print(f"  [{r['category']:16s}] {r['template']:18s} × {r['seed_factor']:20s}")
-            print(f"    ICIR={r['ic_ir']:+.2f}  max_corr={r['max_corr_existing']:.3f}  →  {r['most_similar_factor']}")
+            print(
+                f"  [{r['category']:16s}] {r['template']:18s} × {r['seed_factor']:20s}"
+            )
+            print(
+                f"    ICIR={r['ic_ir']:+.2f}  max_corr={r['max_corr_existing']:.3f}  →  {r['most_similar_factor']}"
+            )
             print()
 
     # 9. Per-category summary
@@ -307,9 +371,11 @@ def main():
         n_novel = sub["novel"].sum()
         n_total = len(sub)
         if n_total > 0:
-            print(f"  [{cat:16s}] {n_novel}/{n_total} novel  "
-                  f"(best ICIR: {sub['ic_ir'].max():+.2f}, "
-                  f"mean max_corr: {sub['max_corr_existing'].mean():.3f})")
+            print(
+                f"  [{cat:16s}] {n_novel}/{n_total} novel  "
+                f"(best ICIR: {sub['ic_ir'].max():+.2f}, "
+                f"mean max_corr: {sub['max_corr_existing'].mean():.3f})"
+            )
 
     # 10. Key findings: which templates consistently produce novel factors?
     print("\n=== TEMPLATE EFFECTIVENESS ===")
@@ -320,8 +386,10 @@ def main():
         mean_corr = sub["max_corr_existing"].mean()
         mean_icir = sub["ic_ir"].mean()
         if n_total > 0:
-            print(f"  {tpl:20s}: {n_novel}/{n_total} novel  "
-                  f"(avg max_corr={mean_corr:.3f}, avg ICIR={mean_icir:+.2f})")
+            print(
+                f"  {tpl:20s}: {n_novel}/{n_total} novel  "
+                f"(avg max_corr={mean_corr:.3f}, avg ICIR={mean_icir:+.2f})"
+            )
 
     # 11. Save
     out_path = Path(args.out)
@@ -330,13 +398,17 @@ def main():
     logger.info("Saved %d rows to %s", len(rdf), out_path)
 
     # 12. Recommendations
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print("RECOMMENDATIONS")
-    print(f"{'='*80}")
-    novel_by_cat = novel.groupby("category").agg(
-        n=("expression", "count"),
-        avg_icir=("ic_ir", "mean"),
-    ).sort_values("avg_icir", ascending=False)
+    print(f"{'=' * 80}")
+    novel_by_cat = (
+        novel.groupby("category")
+        .agg(
+            n=("expression", "count"),
+            avg_icir=("ic_ir", "mean"),
+        )
+        .sort_values("avg_icir", ascending=False)
+    )
     print("Categories with most novel candidates:")
     for cat, row_n in novel_by_cat.iterrows():
         print(f"  {cat:16s}: {row_n['n']} novel, avg ICIR={row_n['avg_icir']:+.2f}")
@@ -345,7 +417,9 @@ def main():
         print(f"\nTop {min(5, len(novel))} candidates to register as formal factors:")
         for _, r in novel_sorted.head(5).iterrows():
             print(f"  '{r['expression']}'")
-            print(f"    → IC={r['ic_mean']:.4f}, ICIR={r['ic_ir']:.2f}, max_corr={r['max_corr_existing']:.3f}")
+            print(
+                f"    → IC={r['ic_mean']:.4f}, ICIR={r['ic_ir']:.2f}, max_corr={r['max_corr_existing']:.3f}"
+            )
 
 
 if __name__ == "__main__":

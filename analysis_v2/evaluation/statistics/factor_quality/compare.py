@@ -51,8 +51,7 @@ def _color_grade(grade):
 
 def _normalize_ticker(s):
     s = str(s).strip().upper()
-    s = s.replace(".XSHE", ".SZ").replace(".XSHG", ".SH")
-    return s
+    return s.replace(".XSHE", ".SZ").replace(".XSHG", ".SH")
 
 
 def _factor_signature(name):
@@ -200,8 +199,7 @@ def _load_own_cmp(date_str: str) -> pd.DataFrame:
     df = df.set_index("_ticker")[factor_cols]
     df = df[~df.index.duplicated(keep="first")]
     df.columns = [c.strip().lower() for c in df.columns]
-    df = df.loc[:, ~df.columns.duplicated(keep="first")]
-    return df
+    return df.loc[:, ~df.columns.duplicated(keep="first")]
 
 
 def _load_commercial_cmp(date_str: str, clean: bool = True) -> pd.DataFrame:
@@ -437,15 +435,17 @@ def run_multi_date_comparison(
     if all_results:
         df = pd.DataFrame(all_results)
         df["status"] = df["correlation"].apply(
-            lambda c: "PASS"
-            if (
-                c is not None
-                and not (isinstance(c, float) and np.isnan(c))
-                and abs(c) >= 0.95
+            lambda c: (
+                "PASS"
+                if (
+                    c is not None
+                    and not (isinstance(c, float) and np.isnan(c))
+                    and abs(c) >= 0.95
+                )
+                else "FAIL"
+                if (c is not None and not np.isnan(c))
+                else "NaN"
             )
-            else "FAIL"
-            if (c is not None and not np.isnan(c))
-            else "NaN"
         )
         df = df.sort_values(
             ["date", "correlation"],
@@ -485,5 +485,3 @@ def run_multi_date_comparison(
             )
 
     return pd.DataFrame(all_results) if all_results else pd.DataFrame()
-
-

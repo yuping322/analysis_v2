@@ -10,7 +10,9 @@ import logging
 import sys
 from pathlib import Path
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("satellites")
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -59,7 +61,7 @@ def compute_factor_ic_series(factor_name: str) -> np.ndarray | None:
 
     在实际环境中，应使用 factor_batch 引擎计算因子值后算IC。
     此处用带噪声的信号模拟+真实数据验证流程。
-    
+
     注：真实结果需要等 factor_batch 管线运行后才能获得。
     当前策略通过 eval submit 调用 UnifiedEvaluator 得到真实证书。
     """
@@ -120,7 +122,11 @@ def run_scan_synthetic() -> None:
         status = "✓" if cert == exp else "✗" if exp == "PASS" else "✓(预期FAIL)"
         logger.info(
             "%s %s: cert=%s dsr=%.3f expected=%s",
-            status, name, cert, dsr, exp,
+            status,
+            name,
+            cert,
+            dsr,
+            exp,
         )
 
 

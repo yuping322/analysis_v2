@@ -20,6 +20,7 @@ ETF v2 多维度评价器
   宽基A股:   均衡
   行业/主题: 收益(25%) + 风险(25%)
 """
+
 import argparse
 import os
 import time
@@ -55,48 +56,242 @@ CATEGORY_RULES = [
     ("港股ETF", ["恒生", "H股", "港股", "中概", "恒指"], []),
     ("美股ETF", ["纳斯达克", "标普", "美股", "纳指"], []),
     ("跨境ETF", ["跨境", "QDII", "全球", "欧洲", "日本", "亚太"], []),
-    ("科技ETF", ["科技", "半导体", "芯片", "AI", "人工智能", "数字经济", "云计算",
-                  "大数据", "机器人", "智能", "通信", "软件", "5G", "物联网"], []),
-    ("宏观ETF", ["央企", "国企", "民企", "碳中和", "新能源", "环保", "消费", "医药",
-                  "医疗", "金融", "银行", "证券", "保险", "地产", "军工", "国防"], []),
+    (
+        "科技ETF",
+        [
+            "科技",
+            "半导体",
+            "芯片",
+            "AI",
+            "人工智能",
+            "数字经济",
+            "云计算",
+            "大数据",
+            "机器人",
+            "智能",
+            "通信",
+            "软件",
+            "5G",
+            "物联网",
+        ],
+        [],
+    ),
+    (
+        "宏观ETF",
+        [
+            "央企",
+            "国企",
+            "民企",
+            "碳中和",
+            "新能源",
+            "环保",
+            "消费",
+            "医药",
+            "医疗",
+            "金融",
+            "银行",
+            "证券",
+            "保险",
+            "地产",
+            "军工",
+            "国防",
+        ],
+        [],
+    ),
     ("增强型ETF", ["增强"], []),
 ]
 
 CATEGORY_WEIGHTS = {
-    "利率债ETF":  {"return": 0.15, "risk": 0.20, "stability": 0.15, "liquidity": 0.30, "cost": 0.20},
-    "信用债ETF":  {"return": 0.20, "risk": 0.25, "stability": 0.15, "liquidity": 0.20, "cost": 0.20},
-    "公司债ETF":  {"return": 0.20, "risk": 0.25, "stability": 0.15, "liquidity": 0.20, "cost": 0.20},
-    "可转债ETF":  {"return": 0.25, "risk": 0.25, "stability": 0.15, "liquidity": 0.20, "cost": 0.15},
-    "科创债ETF":  {"return": 0.20, "risk": 0.20, "stability": 0.15, "liquidity": 0.30, "cost": 0.15},
-    "债券LOF":    {"return": 0.20, "risk": 0.25, "stability": 0.20, "liquidity": 0.10, "cost": 0.25},
-    "货币ETF":    {"return": 0.10, "risk": 0.15, "stability": 0.15, "liquidity": 0.40, "cost": 0.20},
-    "商品ETF":    {"return": 0.15, "risk": 0.30, "stability": 0.15, "liquidity": 0.25, "cost": 0.15},
-    "REITs":      {"return": 0.20, "risk": 0.25, "stability": 0.20, "liquidity": 0.20, "cost": 0.15},
-    "沪深300ETF": {"return": 0.20, "risk": 0.25, "stability": 0.15, "liquidity": 0.25, "cost": 0.15},
-    "中证500ETF": {"return": 0.20, "risk": 0.25, "stability": 0.15, "liquidity": 0.25, "cost": 0.15},
-    "中证1000ETF":{"return": 0.20, "risk": 0.25, "stability": 0.15, "liquidity": 0.25, "cost": 0.15},
-    "红利ETF":    {"return": 0.25, "risk": 0.25, "stability": 0.15, "liquidity": 0.20, "cost": 0.15},
-    "SmartBetaETF":{"return":0.25, "risk": 0.25, "stability": 0.15, "liquidity": 0.20, "cost": 0.15},
-    "科创板ETF":  {"return": 0.25, "risk": 0.25, "stability": 0.15, "liquidity": 0.20, "cost": 0.15},
-    "创业板ETF":  {"return": 0.25, "risk": 0.25, "stability": 0.15, "liquidity": 0.20, "cost": 0.15},
-    "港股ETF":    {"return": 0.20, "risk": 0.25, "stability": 0.15, "liquidity": 0.25, "cost": 0.15},
-    "美股ETF":    {"return": 0.20, "risk": 0.20, "stability": 0.15, "liquidity": 0.25, "cost": 0.20},
-    "跨境ETF":    {"return": 0.20, "risk": 0.20, "stability": 0.15, "liquidity": 0.25, "cost": 0.20},
-    "科技ETF":    {"return": 0.25, "risk": 0.25, "stability": 0.15, "liquidity": 0.20, "cost": 0.15},
-    "宏观ETF":    {"return": 0.25, "risk": 0.25, "stability": 0.15, "liquidity": 0.20, "cost": 0.15},
-    "增强型ETF":  {"return": 0.25, "risk": 0.20, "stability": 0.20, "liquidity": 0.20, "cost": 0.15},
-    "其他ETF":    {"return": 0.20, "risk": 0.25, "stability": 0.15, "liquidity": 0.25, "cost": 0.15},
+    "利率债ETF": {
+        "return": 0.15,
+        "risk": 0.20,
+        "stability": 0.15,
+        "liquidity": 0.30,
+        "cost": 0.20,
+    },
+    "信用债ETF": {
+        "return": 0.20,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.20,
+        "cost": 0.20,
+    },
+    "公司债ETF": {
+        "return": 0.20,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.20,
+        "cost": 0.20,
+    },
+    "可转债ETF": {
+        "return": 0.25,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.20,
+        "cost": 0.15,
+    },
+    "科创债ETF": {
+        "return": 0.20,
+        "risk": 0.20,
+        "stability": 0.15,
+        "liquidity": 0.30,
+        "cost": 0.15,
+    },
+    "债券LOF": {
+        "return": 0.20,
+        "risk": 0.25,
+        "stability": 0.20,
+        "liquidity": 0.10,
+        "cost": 0.25,
+    },
+    "货币ETF": {
+        "return": 0.10,
+        "risk": 0.15,
+        "stability": 0.15,
+        "liquidity": 0.40,
+        "cost": 0.20,
+    },
+    "商品ETF": {
+        "return": 0.15,
+        "risk": 0.30,
+        "stability": 0.15,
+        "liquidity": 0.25,
+        "cost": 0.15,
+    },
+    "REITs": {
+        "return": 0.20,
+        "risk": 0.25,
+        "stability": 0.20,
+        "liquidity": 0.20,
+        "cost": 0.15,
+    },
+    "沪深300ETF": {
+        "return": 0.20,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.25,
+        "cost": 0.15,
+    },
+    "中证500ETF": {
+        "return": 0.20,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.25,
+        "cost": 0.15,
+    },
+    "中证1000ETF": {
+        "return": 0.20,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.25,
+        "cost": 0.15,
+    },
+    "红利ETF": {
+        "return": 0.25,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.20,
+        "cost": 0.15,
+    },
+    "SmartBetaETF": {
+        "return": 0.25,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.20,
+        "cost": 0.15,
+    },
+    "科创板ETF": {
+        "return": 0.25,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.20,
+        "cost": 0.15,
+    },
+    "创业板ETF": {
+        "return": 0.25,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.20,
+        "cost": 0.15,
+    },
+    "港股ETF": {
+        "return": 0.20,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.25,
+        "cost": 0.15,
+    },
+    "美股ETF": {
+        "return": 0.20,
+        "risk": 0.20,
+        "stability": 0.15,
+        "liquidity": 0.25,
+        "cost": 0.20,
+    },
+    "跨境ETF": {
+        "return": 0.20,
+        "risk": 0.20,
+        "stability": 0.15,
+        "liquidity": 0.25,
+        "cost": 0.20,
+    },
+    "科技ETF": {
+        "return": 0.25,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.20,
+        "cost": 0.15,
+    },
+    "宏观ETF": {
+        "return": 0.25,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.20,
+        "cost": 0.15,
+    },
+    "增强型ETF": {
+        "return": 0.25,
+        "risk": 0.20,
+        "stability": 0.20,
+        "liquidity": 0.20,
+        "cost": 0.15,
+    },
+    "其他ETF": {
+        "return": 0.20,
+        "risk": 0.25,
+        "stability": 0.15,
+        "liquidity": 0.25,
+        "cost": 0.15,
+    },
 }
 
-DEFAULT_WEIGHTS = {"return": 0.20, "risk": 0.25, "stability": 0.15, "liquidity": 0.25, "cost": 0.15}
+DEFAULT_WEIGHTS = {
+    "return": 0.20,
+    "risk": 0.25,
+    "stability": 0.15,
+    "liquidity": 0.25,
+    "cost": 0.15,
+}
 
 INDEXED_FUNDS_MGMT_FEE = {
-    "沪深300": 0.15, "中证500": 0.15, "中证1000": 0.15,
-    "科创50": 0.15, "科创100": 0.15, "创业板": 0.15,
-    "国债": 0.15, "政金债": 0.15, "国开债": 0.15,
-    "信用债": 0.15, "公司债": 0.15,
-    "红利": 0.15, "低波": 0.15, "质量": 0.15,
-    "黄金": 0.15, "纳指": 0.15, "标普": 0.15, "恒生": 0.15,
+    "沪深300": 0.15,
+    "中证500": 0.15,
+    "中证1000": 0.15,
+    "科创50": 0.15,
+    "科创100": 0.15,
+    "创业板": 0.15,
+    "国债": 0.15,
+    "政金债": 0.15,
+    "国开债": 0.15,
+    "信用债": 0.15,
+    "公司债": 0.15,
+    "红利": 0.15,
+    "低波": 0.15,
+    "质量": 0.15,
+    "黄金": 0.15,
+    "纳指": 0.15,
+    "标普": 0.15,
+    "恒生": 0.15,
 }
 
 CUSTODIAN_FEE_DEFAULT = 0.05  # 托管费默认 0.05%
@@ -157,6 +352,7 @@ class ETFEvaluatorV2:
         if self._fund_list is not None:
             return self._fund_list
         import akshare as ak
+
         df = ak.fund_name_em()
         df["基金代码"] = df["基金代码"].astype(str).str.zfill(6)
         self._fund_list = df
@@ -170,6 +366,7 @@ class ETFEvaluatorV2:
         for kw in exclude:
             mask = mask & ~df["基金简称"].str.contains(kw, na=False)
         etf = df[mask].copy()
+
         # Add market suffix
         def add_suffix(code):
             code = str(code).zfill(6)
@@ -178,6 +375,7 @@ class ETFEvaluatorV2:
             if code.startswith(("15", "16")):
                 return code + ".SZ"
             return code
+
         etf["基金代码"] = etf["基金代码"].apply(add_suffix)
         etf["分类"] = etf["基金简称"].apply(classify_etf)
         return etf
@@ -185,12 +383,13 @@ class ETFEvaluatorV2:
     def fetch_achievement(self, code):
         """获取雪球多周期业绩 (自动去除交易后缀)"""
         # Strip .SH/.SZ/.BJ suffix for API call
-        clean = code.replace(".SH","").replace(".SZ","").replace(".BJ","")
+        clean = code.replace(".SH", "").replace(".SZ", "").replace(".BJ", "")
         if clean in self._achievement_cache:
             return self._achievement_cache[clean]
 
         try:
             import akshare as ak
+
             df = ak.fund_individual_achievement_xq(clean)
             if df is not None and not df.empty:
                 time.sleep(self.delay)
@@ -344,7 +543,9 @@ class ETFEvaluatorV2:
             "稳定度评分": round(total, 1),
             "平均排名": round(avg_rank, 3),
             "排名波动": round(std_rank, 3),
-            "等级": "稳定" if std_rank < 0.15 else ("一般" if std_rank < 0.3 else "波动"),
+            "等级": "稳定"
+            if std_rank < 0.15
+            else ("一般" if std_rank < 0.3 else "波动"),
         }
         return total, detail
 
@@ -368,7 +569,11 @@ class ETFEvaluatorV2:
                 except:
                     pass
                 try:
-                    aum = float(row.get("最新价", 0)) * float(row.get("成交量", 0)) / 100000000
+                    aum = (
+                        float(row.get("最新价", 0))
+                        * float(row.get("成交量", 0))
+                        / 100000000
+                    )
                 except:
                     pass
 
@@ -394,7 +599,9 @@ class ETFEvaluatorV2:
         基于ETF名称推断管理费
         """
         mgmt_fee = INDEXED_FUNDS_MGMT_FEE.get("其他", 0.50)
-        for keyword, fee in sorted(INDEXED_FUNDS_MGMT_FEE.items(), key=lambda x: -len(x[0])):
+        for keyword, fee in sorted(
+            INDEXED_FUNDS_MGMT_FEE.items(), key=lambda x: -len(x[0])
+        ):
             if keyword in name:
                 mgmt_fee = fee
                 break
@@ -423,9 +630,13 @@ class ETFEvaluatorV2:
         cost_s, cost_d = self.score_cost(name)
 
         w = get_weights(category)
-        total = (ret_s * w["return"] + risk_s * w["risk"] +
-                 stab_s * w["stability"] + liq_s * w["liquidity"] +
-                 cost_s * w["cost"])
+        total = (
+            ret_s * w["return"]
+            + risk_s * w["risk"]
+            + stab_s * w["stability"]
+            + liq_s * w["liquidity"]
+            + cost_s * w["cost"]
+        )
 
         return {
             "code": code,
@@ -437,7 +648,11 @@ class ETFEvaluatorV2:
             "稳定分": round(stab_s, 1),
             "流动分": round(liq_s, 1),
             "成本分": round(cost_s, 1),
-            **{k: v for d in [ret_d, risk_d, stab_d, liq_d, cost_d] for k, v in d.items()},
+            **{
+                k: v
+                for d in [ret_d, risk_d, stab_d, liq_d, cost_d]
+                for k, v in d.items()
+            },
         }
 
     def batch_evaluate(self, codes_with_names, category, resume_path=None):
@@ -457,11 +672,13 @@ class ETFEvaluatorV2:
             r = self.evaluate(code, name, category)
             results.append(r)
             if r["总分"] is not None:
-                print(f"  {i+1}/{len(codes_with_names)} {code} -> {r['总分']}")
+                print(f"  {i + 1}/{len(codes_with_names)} {code} -> {r['总分']}")
             else:
-                print(f"  {i+1}/{len(codes_with_names)} {code} -> FAIL")
+                print(f"  {i + 1}/{len(codes_with_names)} {code} -> FAIL")
             if resume_path and (i + 1) % 10 == 0:
-                pd.DataFrame(results).to_csv(resume_path, index=False, encoding="utf-8-sig")
+                pd.DataFrame(results).to_csv(
+                    resume_path, index=False, encoding="utf-8-sig"
+                )
 
         # 同类内收益分归一化
         results = self._normalize_returns(results, category)
@@ -478,14 +695,14 @@ class ETFEvaluatorV2:
         ranks = np.argsort(np.argsort(scores))
         pct_scores = ranks / max(1, len(ranks) - 1) * 100
 
-        for r, ps in zip(valid, pct_scores):
+        for r, ps in zip(valid, pct_scores, strict=False):
             w = get_weights(category)
             r["总分"] = round(
-                float(ps) * w["return"] +
-                float(r["风险分"]) * w["risk"] +
-                float(r["稳定分"]) * w["stability"] +
-                float(r["流动分"]) * w["liquidity"] +
-                float(r["成本分"]) * w["cost"],
+                float(ps) * w["return"]
+                + float(r["风险分"]) * w["risk"]
+                + float(r["稳定分"]) * w["stability"]
+                + float(r["流动分"]) * w["liquidity"]
+                + float(r["成本分"]) * w["cost"],
                 1,
             )
 
@@ -496,8 +713,10 @@ def print_report(results, category):
     w = get_weights(category)
     lines = []
     lines.append(f"\n### {category}\n")
-    lines.append(f"> 权重: 收益{w['return']:.0%} + 风险{w['risk']:.0%} + "
-                 f"稳定{w['stability']:.0%} + 流动{w['liquidity']:.0%} + 成本{w['cost']:.0%}\n")
+    lines.append(
+        f"> 权重: 收益{w['return']:.0%} + 风险{w['risk']:.0%} + "
+        f"稳定{w['stability']:.0%} + 流动{w['liquidity']:.0%} + 成本{w['cost']:.0%}\n"
+    )
     lines.append("| 排名 | 代码 | 名称 | 总分 | 收益 | 风险 | 稳定 | 流动 | 成本 |")
     lines.append("|------|------|------|------|------|------|------|------|------|")
     for rank, r in enumerate(results[:50], 1):
@@ -524,6 +743,7 @@ def main():
 
     # Spot数据: fund_etf_spot_em() 较慢, 有缓存时使用
     import os
+
     spot_cache = "data_cache/etf_eval/spot.csv"
     if os.path.exists(spot_cache):
         try:
@@ -532,14 +752,16 @@ def main():
         except:
             print("Spot cache unreadable, using defaults")
     else:
-        print("No spot cache (run 'fetch-spot' first for liquidity data), using defaults")
+        print(
+            "No spot cache (run 'fetch-spot' first for liquidity data), using defaults"
+        )
 
     if args.category:
         cat = args.category
         subset = etf_df[etf_df["分类"] == cat]
-        codes = list(zip(subset["基金代码"], subset["基金简称"]))
+        codes = list(zip(subset["基金代码"], subset["基金简称"], strict=False))
         if args.sample:
-            codes = codes[:args.sample]
+            codes = codes[: args.sample]
         print(f"Evaluating {cat}: {len(codes)} ETFs")
         results = ev.batch_evaluate(codes, cat, f"output/etf_v2_{cat}.csv")
         report = print_report(results, cat)
@@ -552,10 +774,10 @@ def main():
             if cnt < 3:
                 continue
             subset = etf_df[etf_df["分类"] == cat]
-            codes = list(zip(subset["基金代码"], subset["基金简称"]))
+            codes = list(zip(subset["基金代码"], subset["基金简称"], strict=False))
             if args.sample:
-                codes = codes[:min(len(codes), args.sample)]
-            print(f"\n{'='*40}\n{cat}: {len(codes)}/{cnt}\n{'='*40}")
+                codes = codes[: min(len(codes), args.sample)]
+            print(f"\n{'=' * 40}\n{cat}: {len(codes)}/{cnt}\n{'=' * 40}")
             results = ev.batch_evaluate(codes, cat)
             all_results[cat] = results
 
@@ -573,7 +795,7 @@ def main():
         lines = ["# ETF v2 Comparison\n"]
         for cat in cats:
             subset = etf_df[etf_df["分类"] == cat]
-            codes = list(zip(subset["基金代码"], subset["基金简称"]))[:10]
+            codes = list(zip(subset["基金代码"], subset["基金简称"], strict=False))[:10]
             if not codes:
                 continue
             results = ev.batch_evaluate(codes, cat)

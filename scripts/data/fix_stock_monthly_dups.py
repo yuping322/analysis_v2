@@ -24,7 +24,9 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("fix_stock_monthly")
 
 TABLE = "stock_monthly"
@@ -52,13 +54,27 @@ def fix_one(fp: str) -> dict:
         )
         # And check if column order matches schema order
         schema_order = [
-            "symbol", "open", "high", "low", "close", "volume",
-            "amount", "turnover_rate", "adjust", "_source", "date",
+            "symbol",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "amount",
+            "turnover_rate",
+            "adjust",
+            "_source",
+            "date",
         ]
         actual_order = [f.name for f in pf.schema_arrow]
         needs_order_fix = actual_order != [c for c in schema_order if c in actual_order]
         if n_dups == 0 and not needs_type_fix and not needs_order_fix:
-            return {"path": str(fp), "action": "skipped", "reason": "no dups, schema ok", "rows": n_before}
+            return {
+                "path": str(fp),
+                "action": "skipped",
+                "reason": "no dups, schema ok",
+                "rows": n_before,
+            }
 
         if n_dups > 0:
             df = df.drop_duplicates(subset=PK, keep="last").reset_index(drop=True)
@@ -69,8 +85,17 @@ def fix_one(fp: str) -> dict:
         #   symbol, open, high, low, close, volume, amount,
         #   turnover_rate, adjust, _source, date
         schema_order = [
-            "symbol", "open", "high", "low", "close", "volume",
-            "amount", "turnover_rate", "adjust", "_source", "date",
+            "symbol",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "amount",
+            "turnover_rate",
+            "adjust",
+            "_source",
+            "date",
         ]
         present_cols = [c for c in schema_order if c in df.columns]
 
@@ -90,13 +115,21 @@ def fix_one(fp: str) -> dict:
         }
         fields = [pa.field(c, type_map[c]) for c in present_cols]
         schema = pa.schema(fields)
-        table = pa.Table.from_pandas(df[present_cols], preserve_index=False, schema=schema)
+        table = pa.Table.from_pandas(
+            df[present_cols], preserve_index=False, schema=schema
+        )
 
         tmp_fp = fp.with_suffix(".tmp")
         pq.write_table(table, tmp_fp, compression="snappy")
         tmp_fp.replace(fp)
 
-        return {"path": str(fp), "action": "fixed", "rows_before": n_before, "rows_after": n_after, "dups_removed": n_dups}
+        return {
+            "path": str(fp),
+            "action": "fixed",
+            "rows_before": n_before,
+            "rows_after": n_after,
+            "dups_removed": n_dups,
+        }
     except Exception as e:
         return {"path": str(fp), "action": "error", "reason": str(e)}
 
@@ -106,7 +139,9 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    files = sorted(glob.glob("data_cache/market_data/daily/stock_monthly/date=*/data.parquet"))
+    files = sorted(
+        glob.glob("data_cache/market_data/daily/stock_monthly/date=*/data.parquet")
+    )
     print(f"partitions: {len(files)}")
 
     if args.dry_run:
@@ -148,7 +183,7 @@ def main() -> int:
             errors += 1
             logger.error(f"error: {r}")
     print()
-    print(f"DONE in {time.time()-t0:.0f}s")
+    print(f"DONE in {time.time() - t0:.0f}s")
     print(f"  fixed: {fixed}, skipped: {skipped}, errors: {errors}")
     print(f"  total dup rows removed: {total_dups_removed}")
     return 0 if errors == 0 else 1

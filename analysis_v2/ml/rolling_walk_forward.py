@@ -102,7 +102,10 @@ class RollingWalkForward:
         for fold_id in range(self.n_splits):
             # 训练区间
             if self.expanding:
-                train_end_idx = int((fold_id + 1) / self.n_splits * (total - needed)) + self.train_days
+                train_end_idx = (
+                    int((fold_id + 1) / self.n_splits * (total - needed))
+                    + self.train_days
+                )
             else:
                 step = (total - needed) // max(self.n_splits - 1, 1)
                 train_end_idx = self.train_days + fold_id * step
@@ -142,11 +145,15 @@ class RollingWalkForward:
             selected_factors = [f[0] for f in factor_scores]
 
             # ── IS 回测（训练期内，不扣成本）
-            train_ls = self._calc_long_short(panels, returns, selected_factors, train_dates, cost=0.0)
+            train_ls = self._calc_long_short(
+                panels, returns, selected_factors, train_dates, cost=0.0
+            )
             is_sharpe = self._series_sharpe(train_ls) if len(train_ls) > 5 else 0.0
 
             # ── OOS 回测（测试期，扣成本）
-            oos_ls = self._calc_long_short(panels, returns, selected_factors, test_dates, cost=0.001)
+            oos_ls = self._calc_long_short(
+                panels, returns, selected_factors, test_dates, cost=0.001
+            )
             if len(oos_ls) < 3:
                 continue
 
@@ -157,21 +164,25 @@ class RollingWalkForward:
             oos_max_dd = float((running_max - cum).max())
             ic_mean = float(np.mean([s[1] for s in factor_scores]))
 
-            date_fmt = lambda d: d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)
-            fold_results.append(WalkForwardFold(
-                fold_id=fold_id + 1,
-                train_start=date_fmt(train_dates[0]),
-                train_end=date_fmt(train_dates[-1]),
-                test_start=date_fmt(test_dates[0]),
-                test_end=date_fmt(test_dates[-1]),
-                is_sharpe=round(is_sharpe, 4),
-                oos_sharpe=round(oos_sharpe, 4),
-                oos_return=round(oos_ann_ret, 6),
-                oos_max_dd=round(oos_max_dd, 6),
-                ic_mean=round(ic_mean, 4),
-                n_ls_days=len(oos_ls),
-                selected_factors=selected_factors[:6],
-            ))
+            date_fmt = lambda d: (
+                d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)
+            )
+            fold_results.append(
+                WalkForwardFold(
+                    fold_id=fold_id + 1,
+                    train_start=date_fmt(train_dates[0]),
+                    train_end=date_fmt(train_dates[-1]),
+                    test_start=date_fmt(test_dates[0]),
+                    test_end=date_fmt(test_dates[-1]),
+                    is_sharpe=round(is_sharpe, 4),
+                    oos_sharpe=round(oos_sharpe, 4),
+                    oos_return=round(oos_ann_ret, 6),
+                    oos_max_dd=round(oos_max_dd, 6),
+                    ic_mean=round(ic_mean, 4),
+                    n_ls_days=len(oos_ls),
+                    selected_factors=selected_factors[:6],
+                )
+            )
 
         if not fold_results:
             return WalkForwardResult()
@@ -186,7 +197,9 @@ class RollingWalkForward:
             avg_oos_return=float(np.mean(oos_rets)),
             oos_sharpe_std=float(np.std(oos_sharpes)),
             sharpe_drop=float(np.mean(is_sharpes) - np.mean(oos_sharpes)),
-            stability_score=float(np.mean(oos_sharpes) / np.std(oos_sharpes)) if np.std(oos_sharpes) > 0 else 0.0,
+            stability_score=float(np.mean(oos_sharpes) / np.std(oos_sharpes))
+            if np.std(oos_sharpes) > 0
+            else 0.0,
             n_folds=len(fold_results),
         )
 

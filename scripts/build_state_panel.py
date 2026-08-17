@@ -23,7 +23,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 log = logging.getLogger("state_panel")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,7 +35,14 @@ STATE_DIR.mkdir(parents=True, exist_ok=True)
 # Sources
 INDUSTRY_FILE = STATE_DIR / "industry_dispersion.parquet"
 ROLLING_FILE = STATE_DIR / "rolling_dim_alpha.parquet"
-ALPHA_FILE = ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "merged_daily_alpha.csv"
+ALPHA_FILE = (
+    ROOT
+    / "data_cache"
+    / "temp"
+    / "evaluation"
+    / "market_analysis"
+    / "merged_daily_alpha.csv"
+)
 MARKET_DATA = ROOT / "data_cache" / "market_data" / "daily" / "index_daily"
 
 
@@ -52,7 +61,9 @@ def load_volatility_percentile() -> pd.DataFrame:
         alpha = pd.read_csv(ALPHA_FILE, parse_dates=["date"]).set_index("date")
         vol = alpha["SMB"].rolling(60).std() * np.sqrt(252)
         pctile = vol.rank(pct=True)
-        return pd.DataFrame({"date": pctile.index, "volatility_percentile": pctile.values})
+        return pd.DataFrame(
+            {"date": pctile.index, "volatility_percentile": pctile.values}
+        )
 
     panel = pd.concat(rows, ignore_index=True)
     panel["date"] = pd.to_datetime(panel["date"])
@@ -79,7 +90,9 @@ def load_volatility_percentile() -> pd.DataFrame:
     index_ret = panel["change_pct"].dropna()
     vol = index_ret.rolling(60).std() * np.sqrt(252)
     pctile = vol.rank(pct=True)
-    return pd.DataFrame({"date": pctile.index.values, "volatility_percentile": pctile.values})
+    return pd.DataFrame(
+        {"date": pctile.index.values, "volatility_percentile": pctile.values}
+    )
 
 
 def main():
@@ -90,8 +103,10 @@ def main():
     # 1. Industry dispersion
     try:
         ind = pd.read_parquet(INDUSTRY_FILE)
-        log.info(f"  industry dispersion: {len(ind)} days, "
-                 f"range {ind['date'].min()} → {ind['date'].max()}")
+        log.info(
+            f"  industry dispersion: {len(ind)} days, "
+            f"range {ind['date'].min()} → {ind['date'].max()}"
+        )
         panel = ind[["date", "industry_dispersion_z"]].copy()
     except (FileNotFoundError, ValueError) as e:
         log.warning(f"  industry dispersion not available: {e}")

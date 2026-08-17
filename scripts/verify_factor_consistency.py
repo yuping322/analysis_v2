@@ -39,14 +39,36 @@ FACTOR_NAMES = [
 ]
 
 TEST_SYMBOLS = [
-    "000001.sz", "000002.sz", "000333.sz", "000651.sz",
-    "000858.sz", "002415.sz", "002475.sz", "300059.sz",
-    "300274.sz", "300750.sz", "600519.sh", "600036.sh",
-    "600585.sh", "600690.sh", "600887.sh", "601318.sh",
-    "601398.sh", "601899.sh", "603288.sh", "688981.sh",
-    "000568.sz", "002594.sz", "002714.sz", "300124.sz",
-    "300760.sz", "600276.sh", "600309.sh", "600809.sh",
-    "601012.sh", "688111.sh",
+    "000001.sz",
+    "000002.sz",
+    "000333.sz",
+    "000651.sz",
+    "000858.sz",
+    "002415.sz",
+    "002475.sz",
+    "300059.sz",
+    "300274.sz",
+    "300750.sz",
+    "600519.sh",
+    "600036.sh",
+    "600585.sh",
+    "600690.sh",
+    "600887.sh",
+    "601318.sh",
+    "601398.sh",
+    "601899.sh",
+    "603288.sh",
+    "688981.sh",
+    "000568.sz",
+    "002594.sz",
+    "002714.sz",
+    "300124.sz",
+    "300760.sz",
+    "600276.sh",
+    "600309.sh",
+    "600809.sh",
+    "601012.sh",
+    "688111.sh",
 ]
 
 ATOL = 1e-6
@@ -133,7 +155,9 @@ def compute_all_factors(symbol: str, start_date: str, end_date: str) -> pd.DataF
     """Compute ALL strategy_a factors for one symbol
     using the same formulas and approach as compute_all_defense_factors.py.
     """
-    warmup_start = (pd.Timestamp(start_date) - pd.Timedelta(days=WARMUP_DAYS)).strftime("%Y-%m-%d")
+    warmup_start = (pd.Timestamp(start_date) - pd.Timedelta(days=WARMUP_DAYS)).strftime(
+        "%Y-%m-%d"
+    )
 
     raw = load_symbol_panel(symbol, warmup_start, end_date)
     if raw.empty:
@@ -153,11 +177,13 @@ def compute_all_factors(symbol: str, start_date: str, end_date: str) -> pd.DataF
     cv_60 = vol_60 / close.rolling(window=60).mean().replace(0, np.nan)
     dps = -cv_60
 
-    dim_q = pd.DataFrame({
-        "dp": _robust_zscore(dp.ffill().fillna(0)),
-        "dqr": _robust_zscore(dqr.ffill().fillna(0)),
-        "dps": _robust_zscore(dps.ffill().fillna(0)),
-    }).mean(axis=1, skipna=True)
+    dim_q = pd.DataFrame(
+        {
+            "dp": _robust_zscore(dp.ffill().fillna(0)),
+            "dqr": _robust_zscore(dqr.ffill().fillna(0)),
+            "dps": _robust_zscore(dps.ffill().fillna(0)),
+        }
+    ).mean(axis=1, skipna=True)
 
     ret_abs = close.pct_change().abs()
     safe_amt = amount.replace(0, np.nan)
@@ -175,20 +201,21 @@ def compute_all_factors(symbol: str, start_date: str, end_date: str) -> pd.DataF
     inflow = mf_reindexed.fillna(0)
     flow = inflow.rolling(window=20, min_periods=5).sum()
 
-    result = pd.DataFrame({
-        "defense_profitability": dp,
-        "defense_quality_raw": dqr,
-        "defense_price_stability": dps,
-        "dim_quality": dim_q,
-        "liquidity_amihud": liq,
-        "defense_accrual_proxy": accrual,
-        "flow_net_mom_20": flow,
-    })
+    result = pd.DataFrame(
+        {
+            "defense_profitability": dp,
+            "defense_quality_raw": dqr,
+            "defense_price_stability": dps,
+            "dim_quality": dim_q,
+            "liquidity_amihud": liq,
+            "defense_accrual_proxy": accrual,
+            "flow_net_mom_20": flow,
+        }
+    )
 
     # ── Trim to output range ──
     output_mask = result.index >= pd.Timestamp(start_date)
-    result = result[output_mask]
-    return result
+    return result[output_mask]
 
 
 def fetch_cached(symbol: str, date_str: str) -> dict[str, float | None]:
@@ -198,7 +225,7 @@ def fetch_cached(symbol: str, date_str: str) -> dict[str, float | None]:
     if not cache_file.exists():
         return {}
     try:
-        df = pd.read_parquet(cache_file, columns=FACTOR_NAMES + ["symbol"])
+        df = pd.read_parquet(cache_file, columns=[*FACTOR_NAMES, "symbol"])
         row = df[df["symbol"] == symbol.lower()]
         if row.empty:
             return {}
@@ -214,10 +241,14 @@ def fetch_cached(symbol: str, date_str: str) -> dict[str, float | None]:
 
 def main():
     # Use the exact same output range as compute_all_defense_factors.py
-    test_dates = list(pd.date_range(OUTPUT_START, OUTPUT_END, freq="25D").strftime("%Y-%m-%d"))
+    test_dates = list(
+        pd.date_range(OUTPUT_START, OUTPUT_END, freq="25D").strftime("%Y-%m-%d")
+    )
 
     print("=" * 70)
-    print(f"Verifying {len(FACTOR_NAMES)} factors × {len(TEST_SYMBOLS)} symbols × {len(test_dates)} dates")
+    print(
+        f"Verifying {len(FACTOR_NAMES)} factors × {len(TEST_SYMBOLS)} symbols × {len(test_dates)} dates"
+    )
     print(f"Warmup: {WARMUP_DAYS}d, Range: {OUTPUT_START} ~ {OUTPUT_END}")
     print(f"Tolerance: ATOL={ATOL}")
     print("=" * 70)
@@ -267,18 +298,24 @@ def main():
         elapsed = time.time() - t0
         status = "✅ PASS" if factor_failed == 0 else "❌ FAIL"
         print(f"\n{status}  {factor_name}")
-        print(f"     Checks: {factor_passed} passed / {factor_failed} failed / {factor_passed + factor_failed} total")
+        print(
+            f"     Checks: {factor_passed} passed / {factor_failed} failed / {factor_passed + factor_failed} total"
+        )
         print(f"     Max abs diff: {max_diff:.2e}")
         print(f"     Time: {elapsed:.1f}s")
 
         for sym, dt_str, comp, cach, diff in examples:
-            print(f"     ❌ {sym} @ {dt_str}: computed={comp:.6f} vs cached={cach:.6f} (Δ={diff:.2e})")
+            print(
+                f"     ❌ {sym} @ {dt_str}: computed={comp:.6f} vs cached={cach:.6f} (Δ={diff:.2e})"
+            )
 
         total_passed += factor_passed
         total_failed += factor_failed
 
     print("\n" + "=" * 70)
-    print(f"Total: {total_checks} comparisons: {total_passed} passed, {total_failed} failed")
+    print(
+        f"Total: {total_checks} comparisons: {total_passed} passed, {total_failed} failed"
+    )
     if total_failed == 0:
         print("✅ ALL FACTORS VERIFIED — cached values match independent computation")
     else:

@@ -156,8 +156,7 @@ def _record_test(
         common_symbols = common_symbols.intersection(all_factors[name].columns)
 
     test_factor_panels = {
-        name: all_factors[name].loc[ts_s:ts_e, common_symbols]
-        for name in factor_names
+        name: all_factors[name].loc[ts_s:ts_e, common_symbols] for name in factor_names
     }
 
     # Baseline: equal weight
@@ -208,7 +207,8 @@ def _lasso_weights(
         y = y_train.values
     else:
         # Single date — expand
-        raise ValueError("Expected MultiIndex (date, symbol)")
+        msg = "Expected MultiIndex (date, symbol)"
+        raise ValueError(msg)
 
     mask = np.isfinite(y) & np.all(np.isfinite(X), axis=1)
     X, y = X[mask], y[mask]
@@ -268,9 +268,7 @@ def main() -> None:
     cursor = _to_month_start(start_dt) + timedelta(days=32)
     cursor = _to_month_start(cursor)
     # First test month = START + TRAIN_MONTHS months
-    first_test = _to_month_start(
-        start_dt + timedelta(days=32 + TRAIN_MONTHS * 31)
-    )
+    first_test = _to_month_start(start_dt + timedelta(days=32 + TRAIN_MONTHS * 31))
     cursor = _to_month_start(first_test)
 
     while _add_months(cursor, TEST_MONTHS) <= end_dt:
@@ -295,20 +293,38 @@ def main() -> None:
     for wi, (tr_s, tr_e, ts_s, ts_e) in enumerate(windows):
         logger.info(
             "Window %d/%d: train %s→%s, test %s→%s",
-            wi + 1, len(windows),
-            tr_s.date(), tr_e.date(), ts_s.date(), ts_e.date(),
+            wi + 1,
+            len(windows),
+            tr_s.date(),
+            tr_e.date(),
+            ts_s.date(),
+            ts_e.date(),
         )
 
         # ── Train ──
         train_dates = returns.loc[tr_s:tr_e].index
         if len(train_dates) < 20:
-            logger.warning("  Too few train dates (%d), reserving to fallback", len(train_dates))
+            logger.warning(
+                "  Too few train dates (%d), reserving to fallback", len(train_dates)
+            )
             weights = pd.Series(1.0 / len(factor_names), index=factor_names)
             lasso_coefs.append(weights.copy())
             dropped_history.append([])
             all_lasso_models.append(None)
-            _record_test(wi, ts_s, ts_e, weights, factor_names, all_factors, returns,
-                         baseline_nav, lasso_nav, baseline_scores, lasso_scores, eval)
+            _record_test(
+                wi,
+                ts_s,
+                ts_e,
+                weights,
+                factor_names,
+                all_factors,
+                returns,
+                baseline_nav,
+                lasso_nav,
+                baseline_scores,
+                lasso_scores,
+                eval,
+            )
             continue
 
         # Find common symbols + dates across all factors for training
@@ -318,16 +334,33 @@ def main() -> None:
 
         common_dates_train = returns.loc[tr_s:tr_e].index
         for name in factor_names:
-            common_dates_train = common_dates_train.intersection(all_factors[name].index)
+            common_dates_train = common_dates_train.intersection(
+                all_factors[name].index
+            )
         common_dates_train = common_dates_train.sort_values()
         if len(common_dates_train) < 10:
-            logger.warning("  Too few common train dates (%d), fallback to equal weight", len(common_dates_train))
+            logger.warning(
+                "  Too few common train dates (%d), fallback to equal weight",
+                len(common_dates_train),
+            )
             weights = pd.Series(1.0 / len(factor_names), index=factor_names)
             lasso_coefs.append(weights.copy())
             dropped_history.append([])
             all_lasso_models.append(None)
-            _record_test(wi, ts_s, ts_e, weights, factor_names, all_factors, returns,
-                         baseline_nav, lasso_nav, baseline_scores, lasso_scores, eval)
+            _record_test(
+                wi,
+                ts_s,
+                ts_e,
+                weights,
+                factor_names,
+                all_factors,
+                returns,
+                baseline_nav,
+                lasso_nav,
+                baseline_scores,
+                lasso_scores,
+                eval,
+            )
             continue
 
         X_frames = {}
@@ -350,13 +383,27 @@ def main() -> None:
         y_stacked = y_stacked.loc[common_idx]
 
         if len(X_stacked) < 200:
-            logger.warning("  Too few train samples (%d), fallback to equal weight", len(X_stacked))
+            logger.warning(
+                "  Too few train samples (%d), fallback to equal weight", len(X_stacked)
+            )
             weights = pd.Series(1.0 / len(factor_names), index=factor_names)
             lasso_coefs.append(weights.copy())
             dropped_history.append([])
             all_lasso_models.append(None)
-            _record_test(wi, ts_s, ts_e, weights, factor_names, all_factors, returns,
-                         baseline_nav, lasso_nav, baseline_scores, lasso_scores, eval)
+            _record_test(
+                wi,
+                ts_s,
+                ts_e,
+                weights,
+                factor_names,
+                all_factors,
+                returns,
+                baseline_nav,
+                lasso_nav,
+                baseline_scores,
+                lasso_scores,
+                eval,
+            )
             continue
 
         weights, model = _lasso_weights(X_stacked, y_stacked, seed=wi)
@@ -369,8 +416,20 @@ def main() -> None:
         logger.info("  Lasso weights: %s", weights.round(4).to_dict())
         logger.info("  Dropped factors: %s", dropped or "None")
 
-        _record_test(wi, ts_s, ts_e, weights, factor_names, all_factors, returns,
-                     baseline_nav, lasso_nav, baseline_scores, lasso_scores, eval)
+        _record_test(
+            wi,
+            ts_s,
+            ts_e,
+            weights,
+            factor_names,
+            all_factors,
+            returns,
+            baseline_nav,
+            lasso_nav,
+            baseline_scores,
+            lasso_scores,
+            eval,
+        )
 
     # ── Aggregate results ──
     coef_df = pd.DataFrame(lasso_coefs, columns=factor_names)
@@ -379,10 +438,12 @@ def main() -> None:
     # Monthly NAV
     baseline_all = pd.concat(baseline_nav).sort_index()
     lasso_all = pd.concat(lasso_nav).sort_index()
-    comp = pd.DataFrame({
-        "baseline": baseline_all,
-        "lasso": lasso_all,
-    }).dropna()
+    comp = pd.DataFrame(
+        {
+            "baseline": baseline_all,
+            "lasso": lasso_all,
+        }
+    ).dropna()
     comp["excess"] = comp["lasso"] - comp["baseline"]
 
     # Performance summary
@@ -395,7 +456,11 @@ def main() -> None:
         cum = (1 + clean).cumprod()
         dd = cum / cum.cummax() - 1
         mdd = float(dd.min())
-        return {"ann_ret": round(ann, 4), "sharpe": round(sharpe, 4), "max_dd": round(mdd, 4)}
+        return {
+            "ann_ret": round(ann, 4),
+            "sharpe": round(sharpe, 4),
+            "max_dd": round(mdd, 4),
+        }
 
     baseline_stat = perf_stats(baseline_all)
     lasso_stat = perf_stats(lasso_all)
@@ -405,7 +470,9 @@ def main() -> None:
     report_lines.append("# fusion_09 Lasso 稀疏融合报告\n")
     report_lines.append(f"**数据范围**: {START} → {END}\n")
     report_lines.append(f"**因子**: {', '.join(factor_names)}\n")
-    report_lines.append(f"**训练窗口**: {TRAIN_MONTHS}个月, **测试窗口**: {TEST_MONTHS}个月\n")
+    report_lines.append(
+        f"**训练窗口**: {TRAIN_MONTHS}个月, **测试窗口**: {TEST_MONTHS}个月\n"
+    )
     report_lines.append(f"**滑窗数**: {len(windows)}\n")
 
     report_lines.append("## 绩效对比\n\n")
@@ -418,14 +485,18 @@ def main() -> None:
         report_lines.append(f"| {k} | {b:.4f} | {l:.4f} | {d:+.4f} |\n")
 
     report_lines.append("\n## 系数统计\n\n")
-    report_lines.append(f"**平均非零系数**: {coef_df[coef_df > 1e-4].count(axis=1).mean():.1f} / {len(factor_names)}\n")
+    report_lines.append(
+        f"**平均非零系数**: {coef_df[coef_df > 1e-4].count(axis=1).mean():.1f} / {len(factor_names)}\n"
+    )
     report_lines.append("**被剔除(系数=0)次数**:\n\n")
     report_lines.append("| 因子 | 剔除次数/总窗口 | 平均系数 |\n")
     report_lines.append("|---|---:|---:|\n")
     for name in factor_names:
         drop_cnt = sum(name in d for d in dropped_history)
         avg_coef = float(coef_df[name].mean())
-        report_lines.append(f"| {name} | {drop_cnt}/{len(windows)} | {avg_coef:.4f} |\n")
+        report_lines.append(
+            f"| {name} | {drop_cnt}/{len(windows)} | {avg_coef:.4f} |\n"
+        )
 
     report_lines.append("\n## 最后 5 个滑窗的 Lasso 系数\n\n")
     report_lines.append("| window | " + " | ".join(factor_names) + " |\n")
@@ -439,22 +510,24 @@ def main() -> None:
     for name in factor_names:
         drop_cnt = sum(name in d for d in dropped_history)
         if drop_cnt / len(windows) > 0.5:
-            report_lines.append(f"- **{name}**: {drop_cnt}/{len(windows)} 次被剔除 ({(drop_cnt/len(windows)*100):.0f}%)\n")
+            report_lines.append(
+                f"- **{name}**: {drop_cnt}/{len(windows)} 次被剔除 ({(drop_cnt / len(windows) * 100):.0f}%)\n"
+            )
 
     report_lines.append("\n### Lasso alpha 选择\n\n")
     lasso_models_valid = [m for m in all_lasso_models if m is not None]
     if lasso_models_valid:
         alphas = [m.alpha_ for m in lasso_models_valid]
-        report_lines.append(f"LassoCV 选择的 alpha 范围: {min(alphas):.4f} ~ {max(alphas):.4f}\n")
+        report_lines.append(
+            f"LassoCV 选择的 alpha 范围: {min(alphas):.4f} ~ {max(alphas):.4f}\n"
+        )
         report_lines.append(f"平均 alpha: {np.mean(alphas):.4f}\n")
 
     report_text = "".join(report_lines)
     print(report_text)
 
     # ── Save ──
-    out_dir = (
-        Path("data_cache") / "temp" / "research" / "fusion" / "fusion_09_lasso"
-    )
+    out_dir = Path("data_cache") / "temp" / "research" / "fusion" / "fusion_09_lasso"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     result = {
@@ -470,13 +543,17 @@ def main() -> None:
                 "mean": float(coef_df[name].mean()),
                 "std": float(coef_df[name].std()),
                 "drop_count": int(sum(name in d for d in dropped_history)),
-                "drop_pct": round(sum(name in d for d in dropped_history) / len(windows), 3),
+                "drop_pct": round(
+                    sum(name in d for d in dropped_history) / len(windows), 3
+                ),
             }
             for name in factor_names
         },
     }
 
-    (out_dir / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+    (out_dir / "result.json").write_text(
+        json.dumps(result, indent=2, ensure_ascii=False)
+    )
     (out_dir / "report.md").write_text(report_text)
     coef_df.to_parquet(out_dir / "lasso_coefs.parquet")
     comp.to_parquet(out_dir / "nav_comparison.parquet")

@@ -1,4 +1,5 @@
 """Return calculation primitives."""
+
 import numpy as np
 import pandas as pd
 

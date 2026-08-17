@@ -38,6 +38,8 @@ from ..core.fin_cache import (
 from ..core.store import DuckDBEngine
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from ..core import FinancialTable, ReportPeriod
 
 from ..core.fin_normalize import (
@@ -207,9 +209,9 @@ class SessionDataSource:
 
         # 行情 lookback: 默认 end_date - 24 个月，可由调用方覆盖
         if lookback_start is None:
-            lb = (pd.Timestamp(end_date) - pd.DateOffset(days=int(max_daily_count * 1.5))).strftime(
-                "%Y-%m-%d"
-            )
+            lb = (
+                pd.Timestamp(end_date) - pd.DateOffset(days=int(max_daily_count * 1.5))
+            ).strftime("%Y-%m-%d")
         else:
             lb = lookback_start
         # 财务数据 lookback: 默认 end_date - 3 年，可由调用方覆盖
@@ -266,7 +268,9 @@ class SessionDataSource:
                 _pool.submit(self._preload_valuation, symbols, lookback_start, end_date)
             )
             _futs.append(
-                _pool.submit(self._preload_index_daily, self._lookback_start, end_date) # use computed lookback
+                _pool.submit(
+                    self._preload_index_daily, self._lookback_start, end_date
+                )  # use computed lookback
             )
             _futs.append(
                 _pool.submit(
@@ -351,7 +355,7 @@ class SessionDataSource:
                     symbol_col=code_col,
                     skip_recent_seconds=30.0,
                 )
-            except Exception as e:  # noqa: PERF203 - 两个候选列名，探测代价可忽略
+            except Exception as e:
                 errors.append(f"{code_col}: {e}")
         logger.warning(
             "Failed to preload index daily（两种代码列名都不行）: %s", "; ".join(errors)
@@ -411,18 +415,19 @@ class SessionDataSource:
         if "symbol" not in df.columns:
             logger.warning(
                 "_preload_index_daily: no symbol/index_code column "
-                "(cols=%s), skipping preload", list(df.columns)[:8]
+                "(cols=%s), skipping preload",
+                list(df.columns)[:8],
             )
             return
         if "date" not in df.columns:
             logger.warning(
-                "_preload_index_daily: no date column "
-                "(cols=%s), skipping preload", list(df.columns)[:8]
+                "_preload_index_daily: no date column (cols=%s), skipping preload",
+                list(df.columns)[:8],
             )
             return
         for sym, grp in df.groupby("symbol", sort=False):
             processed = grp.reset_index(drop=True).set_index(
-                pd.to_datetime(grp["date"] )
+                pd.to_datetime(grp["date"])
             )
             processed.index.name = None
             self._index_daily[str(sym).lower()] = processed
@@ -473,7 +478,7 @@ class SessionDataSource:
                 sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
                 if max_count is not None and len(sub_df) > max_count:
                     sub_df = sub_df.tail(max_count)
-                sub_df.index = pd.to_datetime(sub_df["date"] )
+                sub_df.index = pd.to_datetime(sub_df["date"])
                 sub_df.index.name = None
                 self._daily[sym_str][str(adj_type).lower()] = sub_df
 
@@ -529,10 +534,14 @@ class SessionDataSource:
         _symbols = symbols or []
         if len(_symbols) >= 50:
             import pathlib
+
             try:
-                table_dir = pathlib.Path(self._engine.base_dir) / "daily" / "stock_daily"
+                table_dir = (
+                    pathlib.Path(self._engine.base_dir) / "daily" / "stock_daily"
+                )
                 all_files = sorted(
-                    p for p in table_dir.rglob("*.parquet")
+                    p
+                    for p in table_dir.rglob("*.parquet")
                     if p.suffix == ".parquet" and not p.name.endswith(".tmp")
                 )
                 if all_files:
@@ -548,7 +557,10 @@ class SessionDataSource:
                     if not df.empty:
                         return df
             except Exception as e:
-                logger.warning("DuckDB fast path for _load_daily_fallback failed, falling back: %s", e)
+                logger.warning(
+                    "DuckDB fast path for _load_daily_fallback failed, falling back: %s",
+                    e,
+                )
 
         df = self._pandas_read_daily_fast(
             self._engine.base_dir / "daily" / "stock_daily",
@@ -587,12 +599,14 @@ class SessionDataSource:
                             "DuckDB full scan failed, trying pandas fallback: %s", qe
                         )
                     if df.empty:
-                        df = self._pandas_read_daily(all_files, symbols, DAILY_COLS, lookback_start, end_date)
+                        df = self._pandas_read_daily(
+                            all_files, symbols, DAILY_COLS, lookback_start, end_date
+                        )
                     df = _coalesce_vol(df)
                     if not df.empty and "date" not in df.columns:
                         df = df.reset_index()
                     if not df.empty and "date" in df.columns:
-                        df["date"] = pd.to_datetime(df["date"] )
+                        df["date"] = pd.to_datetime(df["date"])
                 # Only mark partition scan as failed when full scan also fails.
                 # If full scan succeeds, let future calls retry partition scan.
                 if df.empty:
@@ -621,7 +635,9 @@ class SessionDataSource:
         # Filter out Hive partition columns (e.g., "date" = dir name) from the read cols;
         # they are not actual columns in the parquet file. We add them back from the dir name.
         _PARTITION_COLS = frozenset({"date"})
-        read_columns = [c for c in columns if c not in _PARTITION_COLS] if columns else None
+        read_columns = (
+            [c for c in columns if c not in _PARTITION_COLS] if columns else None
+        )
         col_set = set(read_columns) if read_columns else None
 
         partials: list[pd.DataFrame] = []
@@ -650,8 +666,7 @@ class SessionDataSource:
                     continue
         if not partials:
             return pd.DataFrame()
-        result = pd.concat(partials, ignore_index=True)
-        return result
+        return pd.concat(partials, ignore_index=True)
 
     @staticmethod
     def _pandas_read_daily(
@@ -705,8 +720,7 @@ class SessionDataSource:
         if not partials:
             return pd.DataFrame()
 
-        result = pd.concat(partials, ignore_index=True)
-        return result
+        return pd.concat(partials, ignore_index=True)
 
     def _preload_valuation(self, symbols, lookback_start, end_date):
         """Preload stock_valuation from DuckDB, loading only requested symbols."""
@@ -792,7 +806,7 @@ class SessionDataSource:
                     )
                 )
 
-        for name, table, date_col, freq, flat_file, extra_where, expand_sym in tables:
+        for name, table, date_col, freq, flat_file, extra_where, _expand_sym in tables:
             try:
                 df = self._engine.batch_load(
                     table=table,
@@ -807,7 +821,9 @@ class SessionDataSource:
                     expand_symbol=True,
                 )
             except Exception as e:
-                logger.warning("Session preload failed for %s (will lazy-load later): %s", table, e)
+                logger.warning(
+                    "Session preload failed for %s (will lazy-load later): %s", table, e
+                )
                 continue
 
             self._raw_cache.setdefault(name, {})
@@ -819,12 +835,10 @@ class SessionDataSource:
                 for sym, g in df.groupby("symbol"):
                     if sort_val:
                         processed = g.sort_values(date_col).set_index(
-                            pd.to_datetime(g[date_col] )
+                            pd.to_datetime(g[date_col])
                         )
                     else:
-                        processed = g.set_index(
-                            pd.to_datetime(g[date_col] )
-                        )
+                        processed = g.set_index(pd.to_datetime(g[date_col]))
                     if name.startswith("financial_"):
                         processed = processed.sort_index()
                         numeric_cols = processed.select_dtypes(include="number").columns
@@ -918,7 +932,7 @@ class SessionDataSource:
             symbol_data = self._raw_cache.get(table, {})
             if not symbol_data:
                 continue
-            for sym, raw_df in list(symbol_data.items()):
+            for _sym, raw_df in list(symbol_data.items()):
                 if raw_df is None or raw_df.empty:
                     continue
                 try:
@@ -995,9 +1009,7 @@ class SessionDataSource:
                     subset=["symbol", table_info["date_col"]], keep="last"
                 )
                 for sym, g in df.groupby("symbol"):
-                    processed = g.set_index(
-                        pd.to_datetime(g[table_info["date_col"]] )
-                    )
+                    processed = g.set_index(pd.to_datetime(g[table_info["date_col"]]))
                     if _should_lazy_cache(processed):
                         all_processed[str(sym).lower()] = processed
 
@@ -1020,23 +1032,22 @@ class SessionDataSource:
     # ── 缓存读取 ──────────────────────────────────────────────────────
 
     def _try_raw_cache(self, table_name, symbol):
-        cached = self._raw_cache.get(table_name, {}).get(str(symbol))
-        return cached
+        return self._raw_cache.get(table_name, {}).get(str(symbol))
 
     @staticmethod
     def _resolve_daily_adj(cached_dict: dict, preferred: str) -> pd.DataFrame | None:
-       """Return cached daily DataFrame for *preferred* adjust type,
-       falling back to qfq > hfq > none > any available key."""
-       cached = cached_dict.get(preferred)
-       if cached is not None and not cached.empty:
-           return cached
-       for fallback in ("qfq", "hfq", "none"):
-           cached = cached_dict.get(fallback)
-           if cached is not None and not cached.empty:
-               return cached
-       if cached_dict:
-           return next(iter(cached_dict.values()))
-       return None
+        """Return cached daily DataFrame for *preferred* adjust type,
+        falling back to qfq > hfq > none > any available key."""
+        cached = cached_dict.get(preferred)
+        if cached is not None and not cached.empty:
+            return cached
+        for fallback in ("qfq", "hfq", "none"):
+            cached = cached_dict.get(fallback)
+            if cached is not None and not cached.empty:
+                return cached
+        if cached_dict:
+            return next(iter(cached_dict.values()))
+        return None
 
     def _resolve_effective_adjust(
         self, sym_str: str, adj_key: str
@@ -1056,7 +1067,11 @@ class SessionDataSource:
         if adj_key not in _ADJUST_FALLBACK_CHAIN:
             return adj_key, None
         cached = self._find_daily_in_cache(sym_str, adj_key)
-        if cached is not None and not cached.empty and len(cached) >= _FALLBACK_MIN_DAYS:
+        if (
+            cached is not None
+            and not cached.empty
+            and len(cached) >= _FALLBACK_MIN_DAYS
+        ):
             return adj_key, None
         fallback = _ADJUST_FALLBACK_CHAIN[adj_key]
         fb_cached = self._find_daily_in_cache(sym_str, fallback)
@@ -1065,9 +1080,15 @@ class SessionDataSource:
             and not fb_cached.empty
             and len(fb_cached) >= _FALLBACK_MIN_DAYS
         ):
-            return fallback, f"{adj_key}->{fallback} ({len(cached) if cached is not None else 0}->{len(fb_cached)} days)"
+            return (
+                fallback,
+                f"{adj_key}->{fallback} ({len(cached) if cached is not None else 0}->{len(fb_cached)} days)",
+            )
         # 都不足：原 key 走 reload；保留 fallback_reason 让上层告警
-        return adj_key, f"{adj_key} sparse (qfq={len(cached) if cached is not None else 0}, fallback {fallback}={len(fb_cached) if fb_cached is not None else 0})"
+        return (
+            adj_key,
+            f"{adj_key} sparse (qfq={len(cached) if cached is not None else 0}, fallback {fallback}={len(fb_cached) if fb_cached is not None else 0})",
+        )
 
     def _find_daily_in_cache(self, sym_str: str, adj_key: str) -> pd.DataFrame | None:
         """Look up cached daily data, trying variant symbol formats.
@@ -1269,7 +1290,7 @@ class SessionDataSource:
                     for adj_type, adj_group in group.groupby("adjust"):
                         sub_df = adj_group.reset_index(drop=True)
                         sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
-                        sub_df.index = pd.to_datetime(sub_df["date"] )
+                        sub_df.index = pd.to_datetime(sub_df["date"])
                         sub_df.index.name = None
                         self._daily[sym_key][str(adj_type).lower()] = sub_df
                     if not self._daily[sym_key]:
@@ -1367,7 +1388,9 @@ class SessionDataSource:
             if sym_str in self._valuation:
                 return
 
-            uncached = [s for s in self._symbols if str(s).lower() not in self._valuation]
+            uncached = [
+                s for s in self._symbols if str(s).lower() not in self._valuation
+            ]
             if not uncached:
                 return
 
@@ -1443,7 +1466,7 @@ class SessionDataSource:
             df = df.rename(columns={"ts_code": "symbol"})
             for sym, grp in df.groupby("symbol", sort=False):
                 processed = grp.reset_index(drop=True).set_index(
-                    pd.to_datetime(grp["date"] )
+                    pd.to_datetime(grp["date"])
                 )
                 processed.index.name = None
                 self._index_daily[str(sym).lower()] = processed
@@ -1814,7 +1837,9 @@ class SessionDataSource:
             return cached
 
         table_info = self._table_info.get(raw_table)
-        if not table_info:  # support partitioned financial tables (financial_income/balance/cashflow)
+        if (
+            not table_info
+        ):  # support partitioned financial tables (financial_income/balance/cashflow)
             cache_dict[symbol_key] = pd.DataFrame()
             return pd.DataFrame()
 
@@ -1855,7 +1880,7 @@ class SessionDataSource:
             )
             for sym, g in df.groupby("symbol"):
                 processed = g.set_index(
-                    pd.to_datetime(g[table_info["date_col"]] )
+                    pd.to_datetime(g[table_info["date_col"]])
                 ).sort_index()
                 numeric_cols = processed.select_dtypes(include="number").columns
                 if len(numeric_cols) > 0:

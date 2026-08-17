@@ -348,9 +348,7 @@ def _validate_min_variance(cov: np.ndarray, w: np.ndarray) -> dict[str, float]:
     sigma_p = float(np.sqrt(w @ cov @ w))
     # 计算同等全(elem)条件下波动率做对比
     n = len(w)
-    sigma_ew = (
-        float(np.sqrt(np.ones(n) / n @ cov @ np.ones(n) / n)) if n > 0 else 0.0
-    )
+    sigma_ew = float(np.sqrt(np.ones(n) / n @ cov @ np.ones(n) / n)) if n > 0 else 0.0
     return {
         "sigma_p_daily": sigma_p,
         "sigma_ew_daily": sigma_ew,

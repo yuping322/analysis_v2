@@ -2,6 +2,7 @@
 
 验证所有数据可加载，不修改核心代码。
 """
+
 from __future__ import annotations
 
 import sys
@@ -99,13 +100,19 @@ def main():
     print("\n=== with_returns ===")
     cache = FactorCache()
     try:
-        factors, returns = cache.with_returns(["cr_20", "bear_power"], start=start, end=end)
+        factors, returns = cache.with_returns(
+            ["cr_20", "bear_power"], start=start, end=end
+        )
         if isinstance(factors, dict):
             print(f"[OK] factors dict keys: {list(factors.keys())}")
             for k, v in factors.items():
-                print(f"     {k:<20} shape={v.shape if hasattr(v, 'shape') else type(v)}")
+                print(
+                    f"     {k:<20} shape={v.shape if hasattr(v, 'shape') else type(v)}"
+                )
         if returns is not None:
-            print(f"[OK] returns shape={returns.shape if hasattr(returns, 'shape') else type(returns)}")
+            print(
+                f"[OK] returns shape={returns.shape if hasattr(returns, 'shape') else type(returns)}"
+            )
     except Exception as e:
         print(f"[ERR] with_returns: {type(e).__name__}: {e}")
 

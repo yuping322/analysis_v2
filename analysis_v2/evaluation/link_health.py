@@ -53,7 +53,7 @@ class LayerHealth:
 # ── Data 层 ────────────────────────────────────────────────────────────
 
 
-def data_health(  # noqa: PLR0913 — 多个阈值参数需要分别调
+def data_health(
     panel: pd.DataFrame,
     expected_start: str | pd.Timestamp,
     expected_end: str | pd.Timestamp,
@@ -218,7 +218,7 @@ def _compute_ic_series(
 # ── Strategy 层 ────────────────────────────────────────────────────────
 
 
-def strategy_health(  # noqa: PLR0913 — 多个阈值参数需要分别调
+def strategy_health(
     returns: pd.Series,
     benchmark: pd.Series | None = None,
     sharpe_warning: float = 0.5,

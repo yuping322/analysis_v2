@@ -33,14 +33,15 @@ def _factor_kwargs(fn, all_panels):
     return {k: all_panels[k] for k in sig.parameters if k in all_panels}
 
 
-
 # ═══════════════════════════════════════════════════════════════════════
 #  Reference helpers — exact copies from old scripts/strategy_b/compute_factors.py
 # ═══════════════════════════════════════════════════════════════════════
 
 
 def old_cross_zscore(p: pd.DataFrame) -> pd.DataFrame:
-    return p.subtract(p.mean(axis=1), axis=0).div(p.std(axis=1).replace(0, np.nan), axis=0)
+    return p.subtract(p.mean(axis=1), axis=0).div(
+        p.std(axis=1).replace(0, np.nan), axis=0
+    )
 
 
 def old_cross_rank(p: pd.DataFrame) -> pd.DataFrame:
@@ -54,20 +55,26 @@ def old_negate(p: pd.DataFrame) -> pd.DataFrame:
 def old_factor_corr_c10_amt20(close, volume, amount) -> pd.DataFrame:
     ts_corr = close.T.rolling(10).corr(volume.T).T
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-    val = old_cross_zscore(old_negate(ts_corr)) + old_cross_zscore(old_negate(ts_amt_std))
+    val = old_cross_zscore(old_negate(ts_corr)) + old_cross_zscore(
+        old_negate(ts_amt_std)
+    )
     return old_cross_rank(val).fillna(0.5)
 
 
 def old_factor_val_pb_amt_corr(close, volume, amount, pb) -> pd.DataFrame:
     ts_corr = close.T.rolling(10).corr(volume.T).T
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-    val = (old_cross_zscore(old_negate(pb))
-           + old_cross_zscore(old_negate(ts_amt_std))
-           + old_cross_zscore(old_negate(ts_corr)))
+    val = (
+        old_cross_zscore(old_negate(pb))
+        + old_cross_zscore(old_negate(ts_amt_std))
+        + old_cross_zscore(old_negate(ts_corr))
+    )
     return old_cross_rank(val).fillna(0.5)
 
 
-def old_factor_xa_qvix500_mom10_amt_corr(close, volume, amount, close_index) -> pd.DataFrame:
+def old_factor_xa_qvix500_mom10_amt_corr(
+    close, volume, amount, close_index
+) -> pd.DataFrame:
     ret = close_index.pct_change().fillna(0)
     rv20 = ret.rolling(20).std(ddof=0) * np.sqrt(252)
     rv20 = rv20.reindex(close.index).ffill()
@@ -75,9 +82,11 @@ def old_factor_xa_qvix500_mom10_amt_corr(close, volume, amount, close_index) -> 
     qvix_term = ts_mom.mul(-rv20, axis=0)
     ts_corr = close.T.rolling(10).corr(volume.T).T
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-    val = (old_cross_zscore(qvix_term)
-           + old_cross_zscore(old_negate(ts_amt_std))
-           + old_cross_zscore(old_negate(ts_corr)))
+    val = (
+        old_cross_zscore(qvix_term)
+        + old_cross_zscore(old_negate(ts_amt_std))
+        + old_cross_zscore(old_negate(ts_corr))
+    )
     return old_cross_rank(val).fillna(0.5)
 
 
@@ -96,7 +105,9 @@ def old_factor_corr_c10_only(close, volume) -> pd.DataFrame:
 def old_factor_corr_c10_vol60(close, volume) -> pd.DataFrame:
     ts_corr = close.T.rolling(10).corr(volume.T).T
     ts_vol_std = np.log(volume + 1).T.rolling(60).std().T
-    val = old_cross_zscore(old_negate(ts_corr)) + old_cross_zscore(old_negate(ts_vol_std))
+    val = old_cross_zscore(old_negate(ts_corr)) + old_cross_zscore(
+        old_negate(ts_vol_std)
+    )
     return old_cross_rank(val).fillna(0.5)
 
 
@@ -106,14 +117,16 @@ def old_factor_llr_low_corr_amt(close, volume, amount) -> pd.DataFrame:
     ts_z = (close - ts_mean) / ts_std.replace(0, np.nan)
     ts_corr = close.T.rolling(10).corr(volume.T).T
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-    val = (old_cross_zscore(old_negate(ts_z))
-           + old_cross_zscore(old_negate(ts_corr))
-           + old_cross_zscore(old_negate(ts_amt_std)))
+    val = (
+        old_cross_zscore(old_negate(ts_z))
+        + old_cross_zscore(old_negate(ts_corr))
+        + old_cross_zscore(old_negate(ts_amt_std))
+    )
     return old_cross_rank(val).fillna(0.5)
 
 
 def old_ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataFrame:
-    ind_map = dict(zip(industry_df["symbol"].str.lower(), industry_df["industry_code"]))
+    ind_map = dict(zip(industry_df["symbol"].str.lower(), industry_df["industry_code"], strict=False))
     result = factor.copy() * np.nan
     for date, row in factor.iterrows():
         valid = row.dropna()
@@ -127,7 +140,9 @@ def old_ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.Da
             result.loc[date, symbols] = valid.values
             continue
         Y = valid.values
-        dummies = pd.get_dummies(ind_codes).drop(columns=[unique_inds[0]], errors="ignore")
+        dummies = pd.get_dummies(ind_codes).drop(
+            columns=[unique_inds[0]], errors="ignore"
+        )
         X = dummies.values.astype(float)
         try:
             beta = np.linalg.lstsq(X, Y, rcond=None)[0]
@@ -138,21 +153,33 @@ def old_ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.Da
     return result
 
 
-def old_factor_v34a_simple(close, volume, amount, high, low,
-                           circ_mv, turnover_rate_f, large_net_inflow,
-                           industry_df=None) -> pd.DataFrame:
+def old_factor_v34a_simple(
+    close,
+    volume,
+    amount,
+    high,
+    low,
+    circ_mv,
+    turnover_rate_f,
+    large_net_inflow,
+    industry_df=None,
+) -> pd.DataFrame:
     ts_corr = close.T.rolling(10).corr(volume.T).T
     narrow = ((high - low) / close).T.rolling(20).mean().T
     ts_mean = close.T.rolling(60).mean().T
     ts_std = close.T.rolling(60).std(ddof=0).T
     llr = (close - ts_mean) / ts_std.replace(0, np.nan)
-    comp_a = (old_cross_zscore(old_negate(ts_corr)) * 0.40
-              + old_cross_zscore(old_negate(narrow)) * 0.30
-              + old_cross_zscore(old_negate(llr)) * 0.30)
-    val = (old_cross_zscore(comp_a) * 0.55
-           + old_cross_zscore(old_negate(circ_mv)) * 0.15
-           + old_cross_zscore(old_negate(turnover_rate_f)) * 0.15
-           + old_cross_zscore(old_negate(large_net_inflow)) * 0.15)
+    comp_a = (
+        old_cross_zscore(old_negate(ts_corr)) * 0.40
+        + old_cross_zscore(old_negate(narrow)) * 0.30
+        + old_cross_zscore(old_negate(llr)) * 0.30
+    )
+    val = (
+        old_cross_zscore(comp_a) * 0.55
+        + old_cross_zscore(old_negate(circ_mv)) * 0.15
+        + old_cross_zscore(old_negate(turnover_rate_f)) * 0.15
+        + old_cross_zscore(old_negate(large_net_inflow)) * 0.15
+    )
     raw = old_cross_rank(val).fillna(0.5)
     if industry_df is not None and not industry_df.empty:
         raw = old_ind_neutralize(raw, industry_df)
@@ -169,10 +196,17 @@ RTOL = 1e-10  # Floating-point tolerance — should be near-exact
 
 @pytest.fixture(scope="module")
 def panels(
-    close_panel, volume_panel, amount_panel,
-    high_panel, low_panel, pb_panel,
-    circ_mv_panel, turnover_panel, large_net_inflow_panel,
-    industry_df, close_index_panel,
+    close_panel,
+    volume_panel,
+    amount_panel,
+    high_panel,
+    low_panel,
+    pb_panel,
+    circ_mv_panel,
+    turnover_panel,
+    large_net_inflow_panel,
+    industry_df,
+    close_index_panel,
 ) -> dict:
     return {
         "close": close_panel,
@@ -201,46 +235,66 @@ def test_factor_against_reference(factor_name: str, panels: dict):
     # ── Old reference computation ────────────────────────────────────
     OLD_FN = {
         "corr_c10_amt20": lambda: old_factor_corr_c10_amt20(
-            p["close"], p["volume"], p["amount"]),
+            p["close"], p["volume"], p["amount"]
+        ),
         "val_pb_amt_corr": lambda: old_factor_val_pb_amt_corr(
-            p["close"], p["volume"], p["amount"], p["pb"]),
+            p["close"], p["volume"], p["amount"], p["pb"]
+        ),
         "xa_qvix500_mom10_amt_corr": lambda: old_factor_xa_qvix500_mom10_amt_corr(
-            p["close"], p["volume"], p["amount"], p["close_index"]),
+            p["close"], p["volume"], p["amount"], p["close_index"]
+        ),
         "val_pb_corr_only": lambda: old_factor_val_pb_corr_only(
-            p["close"], p["volume"], p["pb"]),
-        "corr_c10_only": lambda: old_factor_corr_c10_only(
-            p["close"], p["volume"]),
-        "corr_c10_vol60": lambda: old_factor_corr_c10_vol60(
-            p["close"], p["volume"]),
+            p["close"], p["volume"], p["pb"]
+        ),
+        "corr_c10_only": lambda: old_factor_corr_c10_only(p["close"], p["volume"]),
+        "corr_c10_vol60": lambda: old_factor_corr_c10_vol60(p["close"], p["volume"]),
         "llr_low_corr_amt": lambda: old_factor_llr_low_corr_amt(
-            p["close"], p["volume"], p["amount"]),
+            p["close"], p["volume"], p["amount"]
+        ),
         "v34a_simple": lambda: old_factor_v34a_simple(
-            p["close"], p["volume"], p["amount"], p["high"], p["low"],
-            p["circ_mv"], p["turnover_rate_f"], p["large_net_inflow"],
-            industry_df=p["industry_df"]),
+            p["close"],
+            p["volume"],
+            p["amount"],
+            p["high"],
+            p["low"],
+            p["circ_mv"],
+            p["turnover_rate_f"],
+            p["large_net_inflow"],
+            industry_df=p["industry_df"],
+        ),
     }
     old_result = OLD_FN[factor_name]()
 
     # ── New platform computation ─────────────────────────────────────
     NEW_FN = {
         "corr_c10_amt20": lambda: factor_corr_c10_amt20(
-            p["close"], p["volume"], p["amount"]),
+            p["close"], p["volume"], p["amount"]
+        ),
         "val_pb_amt_corr": lambda: factor_val_pb_amt_corr(
-            p["close"], p["volume"], p["amount"], p["pb"]),
+            p["close"], p["volume"], p["amount"], p["pb"]
+        ),
         "xa_qvix500_mom10_amt_corr": lambda: factor_xa_qvix500_mom10_amt_corr(
-            p["close"], p["volume"], p["amount"], p["close_index"]),
+            p["close"], p["volume"], p["amount"], p["close_index"]
+        ),
         "val_pb_corr_only": lambda: factor_val_pb_corr_only(
-            p["close"], p["volume"], p["pb"]),
-        "corr_c10_only": lambda: factor_corr_c10_only(
-            p["close"], p["volume"]),
-        "corr_c10_vol60": lambda: factor_corr_c10_vol60(
-            p["close"], p["volume"]),
+            p["close"], p["volume"], p["pb"]
+        ),
+        "corr_c10_only": lambda: factor_corr_c10_only(p["close"], p["volume"]),
+        "corr_c10_vol60": lambda: factor_corr_c10_vol60(p["close"], p["volume"]),
         "llr_low_corr_amt": lambda: factor_llr_low_corr_amt(
-            p["close"], p["volume"], p["amount"]),
+            p["close"], p["volume"], p["amount"]
+        ),
         "v34a_simple": lambda: factor_v34a_simple(
-            p["close"], p["volume"], p["amount"], p["high"], p["low"],
-            p["circ_mv"], p["turnover_rate_f"], p["large_net_inflow"],
-            industry_df=p["industry_df"]),
+            p["close"],
+            p["volume"],
+            p["amount"],
+            p["high"],
+            p["low"],
+            p["circ_mv"],
+            p["turnover_rate_f"],
+            p["large_net_inflow"],
+            industry_df=p["industry_df"],
+        ),
     }
     new_result = NEW_FN[factor_name]()
 
@@ -270,9 +324,14 @@ def test_factor_against_reference(factor_name: str, panels: dict):
 def test_factor_registry_keys_match_defined_functions():
     """STRATEGY_B_FACTORS contains all 8 expected keys."""
     expected = {
-        "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
-        "val_pb_corr_only", "corr_c10_only", "corr_c10_vol60",
-        "llr_low_corr_amt", "v34a_simple",
+        "corr_c10_amt20",
+        "val_pb_amt_corr",
+        "xa_qvix500_mom10_amt_corr",
+        "val_pb_corr_only",
+        "corr_c10_only",
+        "corr_c10_vol60",
+        "llr_low_corr_amt",
+        "v34a_simple",
     }
     assert set(STRATEGY_B_FACTORS.keys()) == expected, (
         f"Registry keys mismatch: expected {expected}, got {set(STRATEGY_B_FACTORS.keys())}"
@@ -285,16 +344,18 @@ def test_factor_panel_deps_complete(panels: dict):
     from analysis_v2.factors.strategy_b import (
         FACTOR_PANEL_DEPS,
     )
-    assert (
-        set(k for k in FACTOR_PANEL_DEPS if not k.endswith("_cached"))
-        == set(STRATEGY_B_FACTORS.keys())
+
+    assert set(k for k in FACTOR_PANEL_DEPS if not k.endswith("_cached")) == set(
+        STRATEGY_B_FACTORS.keys()
     ), (
         "FACTOR_PANEL_DEPS keys (excluding _cached variants) don't match STRATEGY_B_FACTORS keys"
     )
     # Verify all panels exist for a representative factor
     for fname in STRATEGY_B_FACTORS:
         for dep in FACTOR_PANEL_DEPS[fname]:
-            assert dep in panels, f"Factor '{fname}' requires panel '{dep}' but it's not in test fixtures"
+            assert dep in panels, (
+                f"Factor '{fname}' requires panel '{dep}' but it's not in test fixtures"
+            )
 
 
 def test_factor_output_range(panels: dict):

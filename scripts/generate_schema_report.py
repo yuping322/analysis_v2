@@ -77,10 +77,18 @@ def main():
         "last_time vs last_limit_time": {"last_time", "last_limit_time"},
         "market_cap vs total_mv": {"market_cap", "total_mv"},
         "circulating_market_cap vs circ_mv vs float_mkt_cap": {
-            "circulating_market_cap", "circ_mv", "float_mkt_cap",
+            "circulating_market_cap",
+            "circ_mv",
+            "float_mkt_cap",
         },
-        "net_inflow_super vs super_large_net_inflow": {"net_inflow_super", "super_large_net_inflow"},
-        "net_inflow_large vs large_net_inflow": {"net_inflow_large", "large_net_inflow"},
+        "net_inflow_super vs super_large_net_inflow": {
+            "net_inflow_super",
+            "super_large_net_inflow",
+        },
+        "net_inflow_large vs large_net_inflow": {
+            "net_inflow_large",
+            "large_net_inflow",
+        },
         "hold_shares vs holding_shares": {"hold_shares", "holding_shares"},
         "hold_ratio vs holding_ratio": {"hold_ratio", "holding_ratio"},
     }
@@ -94,7 +102,15 @@ def main():
     # ── 5. Detect empty tables (DEPRECATED) ────────────────────────
     deprecated_tables = []
     for tname, ct in tables.items():
-        for f in ["daily.py", "event.py", "meta.py", "quarterly.py", "monthly.py", "snapshot.py", "news_event.py"]:
+        for f in [
+            "daily.py",
+            "event.py",
+            "meta.py",
+            "quarterly.py",
+            "monthly.py",
+            "snapshot.py",
+            "news_event.py",
+        ]:
             fp = ROOT / "analysis_v2" / "core" / "schemas" / f
             if not fp.exists():
                 continue
@@ -118,9 +134,17 @@ def main():
 
     # ── 7. Valuation / financial cross-table fields ────────────────
     valuation_fields = {
-        "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "peg_ratio",
-        "market_cap", "circulating_market_cap", "total_shares",
-        "turnover_rate", "dv_ratio", "dv_ttm",
+        "pe_ratio",
+        "pb_ratio",
+        "ps_ratio",
+        "pcf_ratio",
+        "peg_ratio",
+        "market_cap",
+        "circulating_market_cap",
+        "total_shares",
+        "turnover_rate",
+        "dv_ratio",
+        "dv_ttm",
     }
     valuation_tables: dict[str, list[tuple[str, str]]] = {}
     for f in sorted(valuation_fields):
@@ -136,8 +160,18 @@ def main():
 
     # ── 9. A5: same name, different entity ────────────────────────
     same_name_diff_meaning = {
-        "name": ["stock_info", "etf_list", "limit_up_pool", "stock_comment", "esg_rating",
-                 "industry", "block_trade", "news_sources", "lof_list", "convert_bond_list"],
+        "name": [
+            "stock_info",
+            "etf_list",
+            "limit_up_pool",
+            "stock_comment",
+            "esg_rating",
+            "industry",
+            "block_trade",
+            "news_sources",
+            "lof_list",
+            "convert_bond_list",
+        ],
         "change": ["index_spot", "top_shareholders", "stock_daily"],
         "holding_shares": ["top_shareholders", "fund_portfolio"],
         "premium_rate": ["block_trade", "ah_premium", "convert_bond_hist"],
@@ -145,6 +179,7 @@ def main():
 
     # ── 10. Volume type mismatch ──────────────────────────────────
     from analysis_v2.core.field_mapping import FIELD_TYPES
+
     field_mapping_volume_type = FIELD_TYPES.get("volume")
     schema_volume_types = set()
     for tname, info in table_info.items():
@@ -163,7 +198,14 @@ def main():
             if fname in info["schema"]:
                 schema_types_for_field.add(info["schema"][fname])
         if schema_types_for_field and schema_type not in schema_types_for_field:
-            field_type_mismatches.append((fname, schema_type, schema_types_for_field, len(schema_types_for_field)))
+            field_type_mismatches.append(
+                (
+                    fname,
+                    schema_type,
+                    schema_types_for_field,
+                    len(schema_types_for_field),
+                )
+            )
 
     # ── 11. Adapter coverage ─────────────────────────────────────
     adapter_dir = ROOT / "analysis_v2" / "data"
@@ -180,11 +222,15 @@ def main():
     for tname, info in table_info.items():
         pm = info["provider_method"]
         if pm:
-            covering = [aname for aname, methods in adapter_methods.items() if pm in methods]
+            covering = [
+                aname for aname, methods in adapter_methods.items() if pm in methods
+            ]
             method_adapter_coverage[pm] = covering
 
     # Tables whose provider_method is implemented by 0 adapters (beyond storage)
-    non_storage_adapters = [a for a in adapter_files if a.name not in ("mock_adapter.py",)]
+    non_storage_adapters = [
+        a for a in adapter_files if a.name not in ("mock_adapter.py",)
+    ]
     orphan_tables = []
     for tname, info in table_info.items():
         pm = info["provider_method"]
@@ -200,12 +246,15 @@ def main():
 
     # ── Generate Report ────────────────────────────────────────────
     lines = []
+
     def w(s: str = ""):
         lines.append(s)
 
     w("# Schema 字段分析报告（动态生成）")
     w()
-    w(f"生成时间: {__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    w(
+        f"生成时间: {__import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    )
     w()
     w(f"总表数: {len(tables)}")
     all_fields = set()
@@ -317,12 +366,18 @@ def main():
     if field_type_mismatches:
         w("| 字段 | FIELD_TYPES 类型 | Schema 类型集合 | 涉及表数 |")
         w("|------|-----------------|----------------|---------|")
-        for fname, ft_type, schema_types, count in sorted(field_type_mismatches, key=lambda x: x[0]):
+        for fname, ft_type, schema_types, count in sorted(
+            field_type_mismatches, key=lambda x: x[0]
+        ):
             st_str = ", ".join(sorted(schema_types))
             w(f"| **{fname}** | {ft_type} | {st_str} | {count} |")
         w()
-        w("**影响**: volume 写入 Parquet 时 schema 强制转为 float64，读取时也是 float64。")
-        w("Python 中 int64 ↔ float64 隐式转换不丢精度（int64 最大精确表示 2^53），但 DuckDB 查询可能产生类型不匹配警告。")
+        w(
+            "**影响**: volume 写入 Parquet 时 schema 强制转为 float64，读取时也是 float64。"
+        )
+        w(
+            "Python 中 int64 ↔ float64 隐式转换不丢精度（int64 最大精确表示 2^53），但 DuckDB 查询可能产生类型不匹配警告。"
+        )
         w("建议将 FIELD_TYPES['volume'] 改为 float64 以对齐 schema。")
     else:
         w("✅ 完全一致。")
@@ -367,15 +422,21 @@ def main():
     type_mismatch_count = len(type_mismatches)
 
     # Deprecated field count
-    deprecated_field_count = sum(len(table_info[t]["schema"]) for t in deprecated_tables)
+    deprecated_field_count = sum(
+        len(table_info[t]["schema"]) for t in deprecated_tables
+    )
 
     w(f"| 总表数 | {len(tables)} |")
     w(f"| 总字段名（去重） | {len(all_fields)} |")
-    ohlcv_duplicate_count = sum(1 for f in ohlcv_fields if len(ohlcv_tables.get(f, [])) > 1)
+    ohlcv_duplicate_count = sum(
+        1 for f in ohlcv_fields if len(ohlcv_tables.get(f, [])) > 1
+    )
     w(f"| 正常跨表重复字段（OHLCV为主） | ~{ohlcv_duplicate_count} |")
     w(f"| 命名不一致 | {naming_count} 处 |")
     w(f"| 类型不一致 | {type_mismatch_count} 处 |")
-    w(f"| 整表无数据源 | {len(deprecated_tables)} 张（{deprecated_field_count} 个字段） |")
+    w(
+        f"| 整表无数据源 | {len(deprecated_tables)} 张（{deprecated_field_count} 个字段） |"
+    )
 
     w()
     w("---")
@@ -417,7 +478,9 @@ def main():
                 w(f"- `{fname}`: {', '.join(sorted(types))}")
         if field_type_mismatches:
             w("FIELD_TYPES vs Schema：")
-            for fname, ft_type, schema_types, _ in sorted(field_type_mismatches, key=lambda x: x[0]):
+            for fname, ft_type, schema_types, _ in sorted(
+                field_type_mismatches, key=lambda x: x[0]
+            ):
                 st_str = ", ".join(sorted(schema_types))
                 w(f"- `{fname}`: FIELD_TYPES={ft_type}, Schema={st_str}")
         w()
@@ -426,7 +489,9 @@ def main():
     if orphan_tables:
         w("### F2b. 可能有数据但缺少适配器实现的表")
         w()
-        w("这些表的 provider_method 不在任何非 mock 适配器中实现（可能仅依赖 storage 回读）：")
+        w(
+            "这些表的 provider_method 不在任何非 mock 适配器中实现（可能仅依赖 storage 回读）："
+        )
         w()
         for tname in sorted(orphan_tables):
             info = table_info[tname]

@@ -12,7 +12,9 @@ from datetime import date, timedelta
 from analysis_v2.api import fetch_event
 
 
-def collect_event_pools(*, backfill: bool = False, days: int = 14) -> dict[str, dict[str, int]]:
+def collect_event_pools(
+    *, backfill: bool = False, days: int = 14
+) -> dict[str, dict[str, int]]:
     """Fetch limit-up/down pools and write them through the event API."""
     dates = [date.today()]
     if backfill:

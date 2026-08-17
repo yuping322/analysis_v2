@@ -162,9 +162,7 @@ def _run_isolated(code: str, *, cwd: Path, extra_env: dict[str, str]) -> str:
     里已缓存的 config 模块（config 在模块加载时执行路径/环境解析副作用，
     reload 不安全，这里改用子进程隔离验证 import-time 行为）。
     """
-    env = {
-        k: v for k, v in os.environ.items() if not k.startswith(ENV_PREFIX)
-    }
+    env = {k: v for k, v in os.environ.items() if not k.startswith(ENV_PREFIX)}
     env.update(extra_env)
     result = subprocess.run(
         [sys.executable, "-c", code],

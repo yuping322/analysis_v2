@@ -34,6 +34,7 @@ TOP_K = 300
 # 1. Data Loading
 # ═══════════════════════════════════════════
 
+
 def load_strategy_defs():
     """Load all strategy definitions from category_info.json + candidate_groups.json."""
     with open(CATEGORY_DIR / "category_info.json") as f:
@@ -77,7 +78,11 @@ def load_panel(start, end, columns):
                 if start_dt <= dt <= end_dt:
                     paths.append(p)
     else:
-        paths = [p for p in CONSOLIDATED.glob("*.parquet") if start_dt <= pd.Timestamp(p.stem) <= end_dt]
+        paths = [
+            p
+            for p in CONSOLIDATED.glob("*.parquet")
+            if start_dt <= pd.Timestamp(p.stem) <= end_dt
+        ]
     paths.sort(key=lambda p: p.stem)
     if not paths:
         return {}
@@ -100,7 +105,10 @@ def load_panel(start, end, columns):
         df = df[~df.index.duplicated(keep="first")]
         panel[dt] = df
     if panel:
-        print(f"  Loaded {len(panel)} dates ({paths[0].stem} \u2192 {paths[-1].stem})", file=sys.stderr)
+        print(
+            f"  Loaded {len(panel)} dates ({paths[0].stem} \u2192 {paths[-1].stem})",
+            file=sys.stderr,
+        )
     return panel
 
 
@@ -136,6 +144,7 @@ def build_rets(close_dict, dates):
 # 2. Strategy Evaluation
 # ═══════════════════════════════════════════
 
+
 def zscore_composite(factor_vals, names):
     """Equal-weight z-score composite from factors."""
     avail = [c for c in names if c in factor_vals.columns]
@@ -168,11 +177,17 @@ def compute_metrics(returns):
     dd = float(((1 + s).cumprod() / (1 + s).cumprod().cummax() - 1).min())
     wr = float((s > 0).mean())
     t, p = stats.ttest_1samp(s, 0)
-    return dict(
-        n_dates=len(s), mean_ret=round(mu, 6), std_ret=round(sigma, 6),
-        sharpe=round(sharpe, 4), cum_ret=round(cum, 4), mdd=round(dd, 4),
-        win_rate=round(wr, 4), t_stat=round(float(t), 4), p_value=round(float(p), 6),
-    )
+    return {
+        "n_dates": len(s),
+        "mean_ret": round(mu, 6),
+        "std_ret": round(sigma, 6),
+        "sharpe": round(sharpe, 4),
+        "cum_ret": round(cum, 4),
+        "mdd": round(dd, 4),
+        "win_rate": round(wr, 4),
+        "t_stat": round(float(t), 4),
+        "p_value": round(float(p), 6),
+    }
 
 
 def evaluate_strategy(name, factor_names, fp, dates, rets):
@@ -200,12 +215,15 @@ def evaluate_strategy(name, factor_names, fp, dates, rets):
             ls_list.append(lsv)
 
     n_avail = max(
-        (len([c for c in factor_names if c in fp[d].columns])
-         for d in dates if d in fp),
+        (
+            len([c for c in factor_names if c in fp[d].columns])
+            for d in dates
+            if d in fp
+        ),
         default=0,
     )
 
-    res = dict(name=name, n_requested=len(factor_names), n_avail=n_avail)
+    res = {"name": name, "n_requested": len(factor_names), "n_avail": n_avail}
     if ic_list:
         a = np.array(ic_list)
         res.update(
@@ -241,12 +259,13 @@ def get_daily_ls_returns(factor_names, fp, dates, rets):
             continue
         lsv = ls_return(sig, rets.loc[ndt])
         ls_series.append(lsv)
-    return pd.Series(ls_series, index=dates[:len(ls_series)])
+    return pd.Series(ls_series, index=dates[: len(ls_series)])
 
 
 # ═══════════════════════════════════════════
 # 3. Per-factor IC (for adaptive selection)
 # ═══════════════════════════════════════════
+
 
 def compute_per_factor_ic(fp, dates, rets):
     """Compute per-factor IC as DataFrame (dates \u00d7 factors)."""
@@ -281,7 +300,15 @@ def build_adaptive_strategies(cat_info, per_factor_ic):
         n_keep = info["n_keep"]
 
         best = sorted(
-            [(f, per_factor_ic[f].dropna().mean() if f in per_factor_ic.columns else -999) for f in factors],
+            [
+                (
+                    f,
+                    per_factor_ic[f].dropna().mean()
+                    if f in per_factor_ic.columns
+                    else -999,
+                )
+                for f in factors
+            ],
             key=lambda x: -x[1],
         )
 
@@ -310,6 +337,7 @@ def build_adaptive_strategies(cat_info, per_factor_ic):
 # 4. Walk-forward
 # ═══════════════════════════════════════════
 
+
 def walk_forward(fp, rets, dates, cat_info, train_ratio=0.6):
     """Walk-forward: train per-factor IC on first 60% dates, test on last 40%."""
     split = int(len(dates) * train_ratio)
@@ -320,7 +348,10 @@ def walk_forward(fp, rets, dates, cat_info, train_ratio=0.6):
     )
 
     per_factor_ic = compute_per_factor_ic(fp, train_dates, rets)
-    print(f"  Computed IC for {len(per_factor_ic.columns)} factors on train", file=sys.stderr)
+    print(
+        f"  Computed IC for {len(per_factor_ic.columns)} factors on train",
+        file=sys.stderr,
+    )
 
     adaptive = build_adaptive_strategies(cat_info, per_factor_ic)
     print(f"  Built {len(adaptive)} adaptive strategies from train IC", file=sys.stderr)
@@ -331,8 +362,9 @@ def walk_forward(fp, rets, dates, cat_info, train_ratio=0.6):
         r["period"] = "test_adaptive"
         results.append(r)
 
-    for nm, facs in [("all_original_selected",
-                       sum((v["selected"] for v in cat_info.values()), []))]:
+    for nm, facs in [
+        ("all_original_selected", sum((v["selected"] for v in cat_info.values()), []))
+    ]:
         r = evaluate_strategy(f"WF_orig_{nm}", facs, fp, test_dates, rets)
         r["period"] = "test_original"
         results.append(r)
@@ -348,6 +380,7 @@ def walk_forward(fp, rets, dates, cat_info, train_ratio=0.6):
 # ═══════════════════════════════════════════
 # 5. Blended Strategies
 # ═══════════════════════════════════════════
+
 
 def build_blended_strategies(cat_info):
     """Build blended strategies from best single-category groups."""
@@ -372,6 +405,7 @@ def build_blended_strategies(cat_info):
 # 6. Correlation Analysis
 # ═══════════════════════════════════════════
 
+
 def correlation_analysis(strategy_groups, fp, dates, rets):
     """Compute pairwise return correlation between specified strategies."""
     valid_groups = {}
@@ -393,6 +427,7 @@ def correlation_analysis(strategy_groups, fp, dates, rets):
 # 7. Report + Plots
 # ═══════════════════════════════════════════
 
+
 def print_table(results, title):
     print(f"\n{'=' * 90}")
     print(f"  {title}")
@@ -402,7 +437,9 @@ def print_table(results, title):
         f" {'Sharpe':>9s} {'CumRet':>9s} {'MDD':>9s} {'WinRate':>8s} {'N':>5s}"
     )
     print(hdr)
-    print(f"  {'-' * 32} {'-' * 3} {'-' * 9} {'-' * 8} {'-' * 9} {'-' * 9} {'-' * 9} {'-' * 8} {'-' * 5}")
+    print(
+        f"  {'-' * 32} {'-' * 3} {'-' * 9} {'-' * 8} {'-' * 9} {'-' * 9} {'-' * 9} {'-' * 8} {'-' * 5}"
+    )
     for r in sorted(results, key=lambda x: x.get("sharpe", -999), reverse=True):
         nm = r.get("name", "?")[:32]
         n = r.get("n_avail", r.get("n", 0))
@@ -416,13 +453,16 @@ def print_table(results, title):
             dd = f"{r.get('mdd', 0):.1%}"
             wr = f"{r.get('win_rate', 0):.0%}"
             nd = r.get("n_dates", 0)
-            print(f"  {nm:32s} {n:>3d} {ic:>9s} {ir:>8s} {sh:>9s} {cr:>9s} {dd:>9s} {wr:>8s} {nd:>5d}")
+            print(
+                f"  {nm:32s} {n:>3d} {ic:>9s} {ir:>8s} {sh:>9s} {cr:>9s} {dd:>9s} {wr:>8s} {nd:>5d}"
+            )
 
 
 def plot_cumulative_returns(strategy_results, strategy_groups, fp, dates, rets):
     """Generate cumulative returns plot for top strategies."""
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
     except ImportError:
@@ -458,13 +498,14 @@ def plot_cumulative_returns(strategy_results, strategy_groups, fp, dates, rets):
     fig.tight_layout()
     fig.savefig(OUTPUT / "cumulative_returns.png", dpi=150)
     plt.close(fig)
-    print(f"  Saved: {OUTPUT/'cumulative_returns.png'}", file=sys.stderr)
+    print(f"  Saved: {OUTPUT / 'cumulative_returns.png'}", file=sys.stderr)
 
 
 def plot_correlation_heatmap(corr_df):
     """Generate correlation heatmap."""
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         import seaborn as sns
@@ -476,16 +517,19 @@ def plot_correlation_heatmap(corr_df):
         return
 
     fig, ax = plt.subplots(figsize=(12, 10))
-    sns.heatmap(corr_df, annot=True, fmt=".2f", cmap="RdBu_r",
-                center=0, vmin=-1, vmax=1, ax=ax)
+    sns.heatmap(
+        corr_df, annot=True, fmt=".2f", cmap="RdBu_r", center=0, vmin=-1, vmax=1, ax=ax
+    )
     ax.set_title("Daily Return Correlation Between Strategy Groups")
     fig.tight_layout()
     fig.savefig(OUTPUT / "correlation_heatmap.png", dpi=150)
     plt.close(fig)
-    print(f"  Saved: {OUTPUT/'correlation_heatmap.png'}", file=sys.stderr)
+    print(f"  Saved: {OUTPUT / 'correlation_heatmap.png'}", file=sys.stderr)
 
-def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
-                    dates, args, t_elapsed):
+
+def generate_report(
+    all_results, wf_adaptive, blended_strats, corr_df, dates, args, t_elapsed
+):
     """Write report.md."""
     lines = [
         "# Strategy Evolution Report (Phase 3)",
@@ -517,13 +561,15 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
     ]
     for i, r in enumerate(p1[:15]):
         lines.append(
-            f"| {i+1} | {r['name'][:28]} | {r['n_avail']} "
+            f"| {i + 1} | {r['name'][:28]} | {r['n_avail']} "
             f"| {r.get('mean_ic', 0):+.4f} | {r.get('ic_ir', 0):.2f} "
             f"| {r.get('sharpe', 0):.2f} | {r.get('cum_ret', 0):.1%} "
             f"| {r.get('mdd', 0):.1%} | {r.get('win_rate', 0):.0%} |"
         )
 
-    wf = [r for r in all_results if r.get("phase") == "2_walkforward" and "error" not in r]
+    wf = [
+        r for r in all_results if r.get("phase") == "2_walkforward" and "error" not in r
+    ]
     if wf:
         wf.sort(key=lambda x: x.get("sharpe", -999), reverse=True)
         lines += [
@@ -539,7 +585,7 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
         ]
         for i, r in enumerate(wf[:20]):
             lines.append(
-                f"| {i+1} | {r['name'][:32]} | {r.get('period', '-')} "
+                f"| {i + 1} | {r['name'][:32]} | {r.get('period', '-')} "
                 f"| {r['n_avail']} | {r.get('sharpe', 0):.2f} "
                 f"| {r.get('cum_ret', 0):.1%} | {r.get('win_rate', 0):.0%} "
                 f"| {r.get('p_value', 1):.4f} |"
@@ -614,7 +660,9 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
         ("8_icir_weighted", "Phase 8: IC_IR-Weighted Strategies"),
         ("9_multi_fold_agg", "Phase 9: Multi-Fold Walk-Forward (Avg)"),
     ]:
-        seg = [r for r in all_results if r.get("phase") == phase_tag and "error" not in r]
+        seg = [
+            r for r in all_results if r.get("phase") == phase_tag and "error" not in r
+        ]
         if not seg:
             continue
         seg.sort(key=lambda x: x.get("sharpe", 0), reverse=True)
@@ -644,7 +692,7 @@ def generate_report(all_results, wf_adaptive, blended_strats, corr_df,
 
     report = "\n".join(lines) + "\n"
     (OUTPUT / "report.md").write_text(report)
-    print(f"  Saved: {OUTPUT/'report.md'}", file=sys.stderr)
+    print(f"  Saved: {OUTPUT / 'report.md'}", file=sys.stderr)
 
 
 # ═══════════════════════════════════════════
@@ -675,9 +723,12 @@ def filter_columns_by_coverage(panel_dates, all_factor_names, min_pct=0.8):
     dropped = [f for f in all_factor_names if counts.get(f, 0) < min_have]
 
     if dropped:
-        print(f"  Coverage filter (>={min_pct*100:.0f}%): dropped {len(dropped)}/{len(all_factor_names)} factors", file=sys.stderr)
+        print(
+            f"  Coverage filter (>={min_pct * 100:.0f}%): dropped {len(dropped)}/{len(all_factor_names)} factors",
+            file=sys.stderr,
+        )
         for f in sorted(dropped):
-            print(f"    {f:30s} ({counts.get(f,0)}/{n_dates} dates)", file=sys.stderr)
+            print(f"    {f:30s} ({counts.get(f, 0)}/{n_dates} dates)", file=sys.stderr)
 
     return filtered, dropped, counts
 
@@ -701,7 +752,11 @@ def prune_columns_by_correlation(cat_info, fp, dates, rets, threshold=0.9):
             total_after += len(selected)
             continue
 
-        valid_names = [n for n in selected if n in per_factor_ic.columns and per_factor_ic[n].notna().sum() > 5]
+        valid_names = [
+            n
+            for n in selected
+            if n in per_factor_ic.columns and per_factor_ic[n].notna().sum() > 5
+        ]
         if len(valid_names) <= 1:
             updated[cat] = dict(info)
             updated[cat]["selected"] = valid_names or selected
@@ -713,13 +768,21 @@ def prune_columns_by_correlation(cat_info, fp, dates, rets, threshold=0.9):
 
         to_drop = set()
         for i in range(len(valid_names)):
-            for j in range(i+1, len(valid_names)):
+            for j in range(i + 1, len(valid_names)):
                 if valid_names[i] not in to_drop and valid_names[j] not in to_drop:
                     if corr.iloc[i, j] > threshold:
                         ic_a = per_factor_ic[valid_names[i]].dropna()
                         ic_b = per_factor_ic[valid_names[j]].dropna()
-                        ir_a = ic_a.mean() / (ic_a.std() + 1e-10) if len(ic_a) > 5 else -999
-                        ir_b = ic_b.mean() / (ic_b.std() + 1e-10) if len(ic_b) > 5 else -999
+                        ir_a = (
+                            ic_a.mean() / (ic_a.std() + 1e-10)
+                            if len(ic_a) > 5
+                            else -999
+                        )
+                        ir_b = (
+                            ic_b.mean() / (ic_b.std() + 1e-10)
+                            if len(ic_b) > 5
+                            else -999
+                        )
                         if ir_a < ir_b:
                             to_drop.add(valid_names[i])
                         else:
@@ -739,9 +802,15 @@ def prune_columns_by_correlation(cat_info, fp, dates, rets, threshold=0.9):
         total_after += len(pruned)
 
         if len(pruned) < len(valid_names):
-            print(f"  Prune {cat}: {len(valid_names)} -> {len(pruned)} (dropped {len(to_drop)})", file=sys.stderr)
+            print(
+                f"  Prune {cat}: {len(valid_names)} -> {len(pruned)} (dropped {len(to_drop)})",
+                file=sys.stderr,
+            )
 
-    print(f"  Correlation pruning: {total_before} -> {total_after} factors total", file=sys.stderr)
+    print(
+        f"  Correlation pruning: {total_before} -> {total_after} factors total",
+        file=sys.stderr,
+    )
     return updated
 
 
@@ -790,7 +859,13 @@ def evaluate_strategy_weighted(name, factor_names, fp, dates, rets, ic_weights=N
         all_ls.append(ls)
 
     if not all_ls:
-        return {"name": name, "period": "weighted", "n_requested": len(factor_names), "n_avail": 0, "error": "No LS returns"}
+        return {
+            "name": name,
+            "period": "weighted",
+            "n_requested": len(factor_names),
+            "n_avail": 0,
+            "error": "No LS returns",
+        }
 
     ls_series = pd.Series(all_ls)
     metrics = compute_metrics(ls_series)
@@ -813,15 +888,18 @@ def walk_forward_folds(fp, rets, dates, cat_info, n_folds=3):
             month_breaks.append((m, md))
 
     if len(month_breaks) < n_folds + 1:
-        print(f"  Not enough months for {n_folds} folds (have {len(month_breaks)})", file=sys.stderr)
+        print(
+            f"  Not enough months for {n_folds} folds (have {len(month_breaks)})",
+            file=sys.stderr,
+        )
         return [], [], []
 
     all_results = []
 
     for i in range(min(n_folds, len(month_breaks) - 2)):
         train1 = month_breaks[i]
-        train2 = month_breaks[i+1]
-        test = month_breaks[i+2]
+        train2 = month_breaks[i + 1]
+        test = month_breaks[i + 2]
 
         train_dates = train1[1] + train2[1]
         test_dates = test[1]
@@ -829,31 +907,36 @@ def walk_forward_folds(fp, rets, dates, cat_info, n_folds=3):
         if len(train_dates) < 20 or len(test_dates) < 5:
             continue
 
-        print(f"  Fold {i+1}: train {train1[0]}+{train2[0]} ({len(train_dates)}d) -> test {test[0]} ({len(test_dates)}d)", file=sys.stderr)
+        print(
+            f"  Fold {i + 1}: train {train1[0]}+{train2[0]} ({len(train_dates)}d) -> test {test[0]} ({len(test_dates)}d)",
+            file=sys.stderr,
+        )
 
         per_factor_ic = compute_per_factor_ic(fp, train_dates, rets)
         adaptive = build_adaptive_strategies(cat_info, per_factor_ic)
 
         for nm, facs in adaptive.items():
-            r = evaluate_strategy(f"f{i+1}_{nm}", facs, fp, test_dates, rets)
-            r["fold"] = i+1
+            r = evaluate_strategy(f"f{i + 1}_{nm}", facs, fp, test_dates, rets)
+            r["fold"] = i + 1
             r["test_month"] = test[0]
             r["train_months"] = f"{train1[0]}+{train2[0]}"
-            r["period"] = f"fold{i+1}_test"
+            r["period"] = f"fold{i + 1}_test"
             all_results.append(r)
 
         all_sel = sum((v["selected"] for v in cat_info.values()), [])
-        r = evaluate_strategy(f"f{i+1}_orig_all", all_sel, fp, test_dates, rets)
-        r["fold"] = i+1
-        r["period"] = f"fold{i+1}_orig_test"
+        r = evaluate_strategy(f"f{i + 1}_orig_all", all_sel, fp, test_dates, rets)
+        r["fold"] = i + 1
+        r["period"] = f"fold{i + 1}_orig_test"
         all_results.append(r)
 
         for n in [1, 2, 3]:
             orig = sum((v["selected"][:n] for v in cat_info.values()), [])
             if orig:
-                r = evaluate_strategy(f"f{i+1}_orig_top{n}", orig, fp, test_dates, rets)
-                r["fold"] = i+1
-                r["period"] = f"fold{i+1}_orig_test"
+                r = evaluate_strategy(
+                    f"f{i + 1}_orig_top{n}", orig, fp, test_dates, rets
+                )
+                r["fold"] = i + 1
+                r["period"] = f"fold{i + 1}_orig_test"
                 all_results.append(r)
 
     if not all_results:
@@ -873,14 +956,18 @@ def walk_forward_folds(fp, rets, dates, cat_info, n_folds=3):
             continue
         avg_sharpe = float(np.mean([r["sharpe"] for r in valid]))
         avg_win = float(np.mean([r.get("win_rate", 0) for r in valid]))
-        agg_results.append({
-            "name": f"WF_multi_{base}",
-            "n_folds": len(valid),
-            "avg_sharpe": round(avg_sharpe, 4),
-            "avg_cumret": round(float(np.mean([r.get("cum_ret", 0) for r in valid])), 4),
-            "avg_win_rate": round(avg_win, 4),
-            "phase": "3_walkforward_agg"
-        })
+        agg_results.append(
+            {
+                "name": f"WF_multi_{base}",
+                "n_folds": len(valid),
+                "avg_sharpe": round(avg_sharpe, 4),
+                "avg_cumret": round(
+                    float(np.mean([r.get("cum_ret", 0) for r in valid])), 4
+                ),
+                "avg_win_rate": round(avg_win, 4),
+                "phase": "3_walkforward_agg",
+            }
+        )
 
     return agg_results, [], all_results
 
@@ -888,6 +975,7 @@ def walk_forward_folds(fp, rets, dates, cat_info, n_folds=3):
 # ═══════════════════════════════════════════
 # 9. Main
 # ═══════════════════════════════════════════
+
 
 def main():
     p = argparse.ArgumentParser()
@@ -903,7 +991,10 @@ def main():
     t0 = time.time()
 
     strategies, cat_info = load_strategy_defs()
-    print(f"Loaded {len(strategies)} strategies from {len(cat_info)} categories", file=sys.stderr)
+    print(
+        f"Loaded {len(strategies)} strategies from {len(cat_info)} categories",
+        file=sys.stderr,
+    )
 
     all_needed = sorted(set(sum(strategies.values(), [])))
     print(f"Need {len(all_needed)} unique factors", file=sys.stderr)
@@ -928,7 +1019,10 @@ def main():
 
     # ── Phase 1: Full-period evaluation ──
     print(f"\n{'=' * 80}", file=sys.stderr)
-    print(f"Phase 1: Evaluating {len(strategies)} strategies (full period)", file=sys.stderr)
+    print(
+        f"Phase 1: Evaluating {len(strategies)} strategies (full period)",
+        file=sys.stderr,
+    )
     print(f"{'=' * 80}", file=sys.stderr)
     for nm, facs in strategies.items():
         t1 = time.time()
@@ -936,7 +1030,10 @@ def main():
         r["phase"] = "1_full"
         all_results.append(r)
         status = "OK" if "error" not in r else f"ERR: {r['error']}"
-        print(f"  {nm:35s} {status} Sharpe={r.get('sharpe', 'N/A')} ({time.time()-t1:.1f}s)", file=sys.stderr)
+        print(
+            f"  {nm:35s} {status} Sharpe={r.get('sharpe', 'N/A')} ({time.time() - t1:.1f}s)",
+            file=sys.stderr,
+        )
 
     # ── Phase 2: Walk-forward ──
     print(f"\n{'=' * 80}", file=sys.stderr)
@@ -947,7 +1044,10 @@ def main():
         r["phase"] = "2_walkforward"
         all_results.append(r)
         status = "OK" if "error" not in r else "ERR"
-        print(f"  {r['name']:50s} {status} Sharpe={r.get('sharpe', 'N/A')}", file=sys.stderr)
+        print(
+            f"  {r['name']:50s} {status} Sharpe={r.get('sharpe', 'N/A')}",
+            file=sys.stderr,
+        )
 
     # ── Phase 3: Blended ──
     print(f"\n{'=' * 80}", file=sys.stderr)
@@ -979,10 +1079,19 @@ def main():
     print("Phase 5: Correlation analysis", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
     core_groups = {
-        k: strategies[k] for k in strategies
-        if k in ("price_selected", "momentum_selected", "tech_selected",
-                 "stat_selected", "all_categories_selected",
-                 "cat_ic_rank", "cat_variance", "cat_top3")
+        k: strategies[k]
+        for k in strategies
+        if k
+        in (
+            "price_selected",
+            "momentum_selected",
+            "tech_selected",
+            "stat_selected",
+            "all_categories_selected",
+            "cat_ic_rank",
+            "cat_variance",
+            "cat_top3",
+        )
     }
     core_groups.update(blended)
     corr_df = correlation_analysis(core_groups, fp, dates, rets)
@@ -991,7 +1100,10 @@ def main():
         for c1 in corr_df.columns:
             for c2 in corr_df.columns:
                 if c1 < c2:
-                    print(f"    {c1:32s} vs {c2:32s}: {corr_df.loc[c1,c2]:+.3f}", file=sys.stderr)
+                    print(
+                        f"    {c1:32s} vs {c2:32s}: {corr_df.loc[c1, c2]:+.3f}",
+                        file=sys.stderr,
+                    )
 
     # ═══════════════════════════════════════════════════════════
     # Phase 6: Coverage Filter
@@ -1001,8 +1113,13 @@ def main():
     print(f"{'=' * 80}", file=sys.stderr)
 
     all_strategy_factors = sorted(set(sum(strategies.values(), [])))
-    filtered, dropped, coverage_counts = filter_columns_by_coverage(dates, all_strategy_factors, min_pct=0.8)
-    print(f"  Surviving coverage filter: {len(filtered)}/{len(all_strategy_factors)} factors", file=sys.stderr)
+    filtered, _dropped, _coverage_counts = filter_columns_by_coverage(
+        dates, all_strategy_factors, min_pct=0.8
+    )
+    print(
+        f"  Surviving coverage filter: {len(filtered)}/{len(all_strategy_factors)} factors",
+        file=sys.stderr,
+    )
 
     filtered_strategies = {}
     for nm, facs in strategies.items():
@@ -1026,7 +1143,9 @@ def main():
     print("Phase 7: Correlation-pruned strategies (full period)", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
 
-    pruned_cat_info = prune_columns_by_correlation(cat_info, fp, dates, rets, threshold=0.9)
+    pruned_cat_info = prune_columns_by_correlation(
+        cat_info, fp, dates, rets, threshold=0.9
+    )
 
     pruned_strategies = {}
     for nm, facs in strategies.items():
@@ -1043,14 +1162,18 @@ def main():
         r = evaluate_strategy(nm, facs, fp, dates, rets)
         r["phase"] = "7_pruned"
         all_results.append(r)
-        print(f"  {nm:45s} N={len(facs)} Sharpe={r.get('sharpe', 'N/A')}", file=sys.stderr)
+        print(
+            f"  {nm:45s} N={len(facs)} Sharpe={r.get('sharpe', 'N/A')}", file=sys.stderr
+        )
 
     pruned_adaptive = build_adaptive_strategies(pruned_cat_info, per_factor_ic)
     for nm, facs in pruned_adaptive.items():
         r = evaluate_strategy(f"{nm}_pruned", facs, fp, dates, rets)
         r["phase"] = "7_pruned"
         all_results.append(r)
-        print(f"  {nm:45s} N={len(facs)} Sharpe={r.get('sharpe', 'N/A')}", file=sys.stderr)
+        print(
+            f"  {nm:45s} N={len(facs)} Sharpe={r.get('sharpe', 'N/A')}", file=sys.stderr
+        )
 
     # ═══════════════════════════════════════════════════════════
     # Phase 8: IC_IR-Weighted Strategies
@@ -1068,10 +1191,12 @@ def main():
 
     for nm, facs in pruned_strategies.items():
         w = {f: ic_weights.get(f, 1.0) for f in facs}
-        r = evaluate_strategy_weighted(f"{nm}_icir", facs, fp, dates, rets, ic_weights=w)
+        r = evaluate_strategy_weighted(
+            f"{nm}_icir", facs, fp, dates, rets, ic_weights=w
+        )
         r["phase"] = "8_icir_weighted"
         all_results.append(r)
-        print(f"  {nm+'_icir':45s} Sharpe={r.get('sharpe', 'N/A')}", file=sys.stderr)
+        print(f"  {nm + '_icir':45s} Sharpe={r.get('sharpe', 'N/A')}", file=sys.stderr)
 
     # ═══════════════════════════════════════════════════════════
     # Phase 9: Multi-Fold Walk-Forward
@@ -1080,23 +1205,33 @@ def main():
     print("Phase 9: Multi-fold walk-forward validation", file=sys.stderr)
     print(f"{'=' * 80}", file=sys.stderr)
 
-    wf_agg, _, wf_fold_results = walk_forward_folds(fp, rets, dates, cat_info, n_folds=3)
+    wf_agg, _, wf_fold_results = walk_forward_folds(
+        fp, rets, dates, cat_info, n_folds=3
+    )
     for r in wf_fold_results:
         r["phase"] = "9_multi_fold"
         all_results.append(r)
     for r in wf_agg:
         r["phase"] = "9_multi_fold_agg"
         all_results.append(r)
-        print(f"  {r['name']:50s} folds={r['n_folds']} avg_sharpe={r['avg_sharpe']:.2f}", file=sys.stderr)
+        print(
+            f"  {r['name']:50s} folds={r['n_folds']} avg_sharpe={r['avg_sharpe']:.2f}",
+            file=sys.stderr,
+        )
 
-    wf_agg2, _, wf_fold2 = walk_forward_folds(fp, rets, dates, pruned_cat_info, n_folds=3)
+    wf_agg2, _, wf_fold2 = walk_forward_folds(
+        fp, rets, dates, pruned_cat_info, n_folds=3
+    )
     for r in wf_fold2:
         r["phase"] = "9_multi_fold_pruned"
         all_results.append(r)
     for r in wf_agg2:
         r["phase"] = "9_multi_fold_pruned_agg"
         all_results.append(r)
-        print(f"  {r['name']:50s} folds={r['n_folds']} avg_sharpe={r['avg_sharpe']:.2f}", file=sys.stderr)
+        print(
+            f"  {r['name']:50s} folds={r['n_folds']} avg_sharpe={r['avg_sharpe']:.2f}",
+            file=sys.stderr,
+        )
 
     # ── Plots ──
     print(f"\n{'=' * 80}", file=sys.stderr)
@@ -1111,7 +1246,9 @@ def main():
     print(f"\nSaved: {OUTPUT / 'results.csv'} ({len(pdf)} rows)", file=sys.stderr)
 
     # ── Report ──
-    generate_report(all_results, wf_adaptive, blended, corr_df, dates, args, time.time() - t0)
+    generate_report(
+        all_results, wf_adaptive, blended, corr_df, dates, args, time.time() - t0
+    )
 
     # ── Print summary ──
     print("\n" + "=" * 90)
@@ -1119,24 +1256,31 @@ def main():
     print("=" * 90)
     p1_sorted = sorted(
         [r for r in all_results if r.get("phase") == "1_full" and "error" not in r],
-        key=lambda x: x.get("sharpe", -999), reverse=True,
+        key=lambda x: x.get("sharpe", -999),
+        reverse=True,
     )
     for r in p1_sorted[:10]:
-        print(f"  {r['name'][:32]:32s} N={r['n_avail']:>3d} IC={r.get('mean_ic',0):+.4f} "
-              f"IR={r.get('ic_ir',0):.2f} Sharpe={r['sharpe']:.2f} "
-              f"Cum={r.get('cum_ret',0):.1%} MDD={r.get('mdd',0):.1%}")
+        print(
+            f"  {r['name'][:32]:32s} N={r['n_avail']:>3d} IC={r.get('mean_ic', 0):+.4f} "
+            f"IR={r.get('ic_ir', 0):.2f} Sharpe={r['sharpe']:.2f} "
+            f"Cum={r.get('cum_ret', 0):.1%} MDD={r.get('mdd', 0):.1%}"
+        )
 
-    wf_ok = [r for r in all_results if r.get("phase") == "2_walkforward" and "error" not in r]
+    wf_ok = [
+        r for r in all_results if r.get("phase") == "2_walkforward" and "error" not in r
+    ]
     if wf_ok:
         print("\n" + "=" * 90)
         print("  PHASE 2: WALK-FORWARD \u2014 TEST PERIOD TOP 10")
         print("=" * 90)
         wf_sorted = sorted(wf_ok, key=lambda x: x.get("sharpe", -999), reverse=True)
         for r in wf_sorted[:10]:
-            sh = r.get('sharpe', 0)
-            print(f"  {r['name'][:40]:40s} period={r.get('period','?')} "
-                  f"Sharpe={sh:.2f} Cum={r.get('cum_ret',0):.1%} "
-                  f"WinRate={r.get('win_rate',0):.0%}")
+            sh = r.get("sharpe", 0)
+            print(
+                f"  {r['name'][:40]:40s} period={r.get('period', '?')} "
+                f"Sharpe={sh:.2f} Cum={r.get('cum_ret', 0):.1%} "
+                f"WinRate={r.get('win_rate', 0):.0%}"
+            )
 
     print(f"\nTotal time: {time.time() - t0:.1f}s")
 
@@ -1148,12 +1292,18 @@ def main():
         "n_dates": len(dates),
         "n_strategies": len(all_results),
         "top5_sharpe": [
-            {"name": r["name"][:40], "sharpe": r.get("sharpe", 0),
-             "cum_ret": r.get("cum_ret", 0), "win_rate": r.get("win_rate", 0)}
+            {
+                "name": r["name"][:40],
+                "sharpe": r.get("sharpe", 0),
+                "cum_ret": r.get("cum_ret", 0),
+                "win_rate": r.get("win_rate", 0),
+            }
             for r in p1_sorted[:5]
         ],
     }
-    (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
+    (OUTPUT / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False)
+    )
     print(f"Saved: {OUTPUT / 'manifest.json'}", file=sys.stderr)
 
 

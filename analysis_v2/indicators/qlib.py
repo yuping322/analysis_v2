@@ -192,7 +192,8 @@ def _extract_factors(
     # 使用 getattr 安全调用，并优先尝试新版 API
     _init = getattr(qlib, "init", None) or getattr(qlib, "auto_init", None)
     if _init is None:
-        raise RuntimeError("qlib.init / auto_init 均不可用，请确认 pyqlib 已正确安装")
+        msg = "qlib.init / auto_init 均不可用，请确认 pyqlib 已正确安装"
+        raise RuntimeError(msg)
     try:
         _init(provider_uri=str(qlib_data_dir), region="cn")
     except TypeError:
@@ -297,7 +298,10 @@ class QlibFactorExtractor:
             global _QLIB_IMPORT_WARNED
             if not _QLIB_IMPORT_WARNED:
                 import logging
-                logging.getLogger(__name__).warning("pyqlib 未安装，因子计算跳过 (仅首次警告)")
+
+                logging.getLogger(__name__).warning(
+                    "pyqlib 未安装，因子计算跳过 (仅首次警告)"
+                )
                 _QLIB_IMPORT_WARNED = True
             return pd.Series(dtype=float)
 
@@ -306,7 +310,9 @@ class QlibFactorExtractor:
                 f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}"
             )
 
-        tmpdir = tempfile.mkdtemp(prefix="qlib_extract_", dir=str(tempfile.gettempdir()))
+        tmpdir = tempfile.mkdtemp(
+            prefix="qlib_extract_", dir=str(tempfile.gettempdir())
+        )
         try:
             qlib_dir = Path(tmpdir) / "qlib_data"
             _build_qlib_dataset(ohlcv, qlib_dir)
@@ -363,7 +369,10 @@ class QlibFactorExtractor:
             global _QLIB_IMPORT_WARNED
             if not _QLIB_IMPORT_WARNED:
                 import logging
-                logging.getLogger(__name__).warning("pyqlib 未安装，因子计算跳过 (仅首次警告)")
+
+                logging.getLogger(__name__).warning(
+                    "pyqlib 未安装，因子计算跳过 (仅首次警告)"
+                )
                 _QLIB_IMPORT_WARNED = True
             return pd.DataFrame()
 
@@ -372,7 +381,9 @@ class QlibFactorExtractor:
                 f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}"
             )
 
-        tmpdir = tempfile.mkdtemp(prefix="qlib_extract_", dir=str(tempfile.gettempdir()))
+        tmpdir = tempfile.mkdtemp(
+            prefix="qlib_extract_", dir=str(tempfile.gettempdir())
+        )
         try:
             qlib_dir = Path(tmpdir) / "qlib_data"
             _build_qlib_dataset(ohlcv, qlib_dir)

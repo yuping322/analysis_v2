@@ -26,7 +26,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("market_pulse")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -36,7 +38,13 @@ MIN_UP10 = 9.5
 MIN_STOCKS = 3
 REGIME_NAMES = ["冰点", "偏低", "常态", "偏高", "高潮"]
 REGIME_Q = [0.15, 0.35, 0.65, 0.85]
-REGIME_COLORS = {"冰点": "blue", "偏低": "cyan", "常态": "gray", "偏高": "orange", "高潮": "red"}
+REGIME_COLORS = {
+    "冰点": "blue",
+    "偏低": "cyan",
+    "常态": "gray",
+    "偏高": "orange",
+    "高潮": "red",
+}
 
 REGIME_ADVICE = {
     "冰点": {
@@ -82,6 +90,7 @@ def _run_id() -> str:
 # 数据层
 # ====================================================================
 
+
 def load_daily() -> pd.DataFrame:
     """加载 stock_daily 返回溢价率+涨停数序列 (2013~至今)。"""
     con = duckdb.connect()
@@ -96,17 +105,23 @@ def load_daily() -> pd.DataFrame:
     df = df.sort_values(["symbol", "date"])
     df["next_pct"] = df.groupby("symbol")["change_pct"].shift(-1)
     up = df[(df["change_pct"] >= MIN_UP10) & (df["next_pct"].between(-20, 30))]
-    daily = up.groupby("date").agg(
-        prem=("next_pct", "mean"),
-        n_up=("next_pct", "count"),
-    ).reset_index()
-    daily = daily[daily["n_up"] >= MIN_STOCKS].sort_values("date").reset_index(drop=True)
-    return daily
+    daily = (
+        up.groupby("date")
+        .agg(
+            prem=("next_pct", "mean"),
+            n_up=("next_pct", "count"),
+        )
+        .reset_index()
+    )
+    return (
+        daily[daily["n_up"] >= MIN_STOCKS].sort_values("date").reset_index(drop=True)
+    )
 
 
 # ====================================================================
 # 核心计算
 # ====================================================================
+
 
 def compute_composite(daily: pd.DataFrame, window: int) -> pd.DataFrame:
     """计算复合情绪分 + regime 分类。"""
@@ -115,7 +130,9 @@ def compute_composite(daily: pd.DataFrame, window: int) -> pd.DataFrame:
     prem_std = df["prem"].rolling(w).std().clip(0.01)
 
     df["prem_z"] = (df["prem"] - df["prem"].rolling(w).mean()) / prem_std
-    df["n_up_z"] = (df["n_up"] - df["n_up"].rolling(w).mean()) / df["n_up"].rolling(w).std().clip(0.01)
+    df["n_up_z"] = (df["n_up"] - df["n_up"].rolling(w).mean()) / df["n_up"].rolling(
+        w
+    ).std().clip(0.01)
     df["prem_accel"] = df["prem"].diff()
     df["composite"] = (
         0.35 * df["prem_z"].fillna(0)
@@ -137,8 +154,11 @@ def detect_market_rhythm(daily: pd.DataFrame) -> dict[str, Any]:
     # 用 15d 滚窗检测节奏
     df = compute_composite(daily, 15)
     last_30 = df.tail(30)
-    transitions = sum(1 for i in range(1, len(last_30))
-                      if last_30["regime"].iloc[i] != last_30["regime"].iloc[i-1])
+    transitions = sum(
+        1
+        for i in range(1, len(last_30))
+        if last_30["regime"].iloc[i] != last_30["regime"].iloc[i - 1]
+    )
 
     if transitions >= 12:
         rhythm = "超快振荡"
@@ -178,12 +198,18 @@ def multi_scale_analysis(
         heat = df[df["regime"] == "高潮"]["next_prem"].dropna()
         ice = df[df["regime"] == "冰点"]["next_prem"].dropna()
         spread = heat.mean() - ice.mean() if len(heat) > 5 and len(ice) > 5 else 0
-        _, mw_p = stats.mannwhitneyu(heat, ice, alternative="two-sided") if len(heat) > 5 and len(ice) > 5 else (0, 1)
+        _, mw_p = (
+            stats.mannwhitneyu(heat, ice, alternative="two-sided")
+            if len(heat) > 5 and len(ice) > 5
+            else (0, 1)
+        )
 
         # 最新 N 天溢价率
         recent = df.tail(min(10, len(df)))
         prem_recent = recent["prem"].values
-        prem_trend = float(np.polyfit(range(len(prem_recent)), prem_recent, 1)[0]) * len(prem_recent)
+        prem_trend = float(
+            np.polyfit(range(len(prem_recent)), prem_recent, 1)[0]
+        ) * len(prem_recent)
 
         results[label] = {
             "window": w,
@@ -207,6 +233,7 @@ def multi_scale_analysis(
 # 报表
 # ====================================================================
 
+
 def gen_report(
     rhythm: dict[str, Any],
     scales: dict[str, dict[str, Any]],
@@ -223,7 +250,9 @@ def gen_report(
     lines.append("## ⏱ 市场节奏 (自适应)")
     lines.append(f"- 最近 30 天 regime 切换: **{rhythm['recent_30_transitions']} 次**")
     lines.append(f"- 判定: **{rhythm['rhythm']}**")
-    lines.append(f"- 推荐参数: 快={rhythm['fast_window']}d / 主={rhythm['main_window']}d / 慢={rhythm['slow_window']}d\n")
+    lines.append(
+        f"- 推荐参数: 快={rhythm['fast_window']}d / 主={rhythm['main_window']}d / 慢={rhythm['slow_window']}d\n"
+    )
 
     # ── 当前状态（主窗口） ──
     main = scales.get("main", {})
@@ -231,17 +260,23 @@ def gen_report(
     adv = REGIME_ADVICE.get(curr_regime, {})
 
     lines.append("## 📊 当前状态")
-    emoji = {"冰点": "🥶", "偏低": "🌧️", "常态": "☁️", "偏高": "🌤️", "高潮": "🔥"}.get(curr_regime, "•")
-    lines.append(f"\n**{emoji} {curr_regime}** (主窗口 {main.get('window','?')}d)")
+    emoji = {"冰点": "🥶", "偏低": "🌧️", "常态": "☁️", "偏高": "🌤️", "高潮": "🔥"}.get(
+        curr_regime, "•"
+    )
+    lines.append(f"\n**{emoji} {curr_regime}** (主窗口 {main.get('window', '?')}d)")
     lines.append(f"- 复合情绪分: {main.get('composite_score')}")
     lines.append(f"- 溢价率: {main.get('prem')}%")
     lines.append(f"- 涨停数: {main.get('n_up')}")
     lines.append(f"- 溢价率 Z: {main.get('prem_z')}")
     lines.append(f"- 涨停数 Z: {main.get('n_up_z')}")
     lines.append(f"- 溢价率加速度: {main.get('prem_accel')}")
-    lines.append(f"- 溢价率趋势(10d): {main.get('prem_trend')} {'↗️' if (main.get('prem_trend') or 0) > 0 else '↘️'}")
+    lines.append(
+        f"- 溢价率趋势(10d): {main.get('prem_trend')} {'↗️' if (main.get('prem_trend') or 0) > 0 else '↘️'}"
+    )
     timing = main.get("timing_pass", "?")
-    lines.append(f"- Regime 择时能力: {timing} (spread={main.get('heat_ice_spread')})\n")
+    lines.append(
+        f"- Regime 择时能力: {timing} (spread={main.get('heat_ice_spread')})\n"
+    )
     lines.append(f"**{adv.get('action', '')}**\n")
     lines.append(f"- 做: {adv.get('do', '')}")
     lines.append(f"- 不做: {adv.get('dont', '')}")
@@ -251,11 +286,19 @@ def gen_report(
     lines.append("## 📐 多尺度对比")
     lines.append("| 维度 | 快指标 | 主指标 | 慢指标 |")
     lines.append("|------|--------|--------|--------|")
-    for metric, label in [("window", "滚窗"), ("current_regime", "regime"),
-                           ("composite_score", "情绪分"), ("prem", "溢价率(%)"),
-                           ("prem_z", "溢价率Z"), ("n_up_z", "涨停数Z"),
-                           ("prem_trend", "溢价率趋势"), ("timing_pass", "择时能力")]:
-        vals = [str(scales.get(k, {}).get(metric, "?")) for k in ["fast", "main", "slow"]]
+    for metric, label in [
+        ("window", "滚窗"),
+        ("current_regime", "regime"),
+        ("composite_score", "情绪分"),
+        ("prem", "溢价率(%)"),
+        ("prem_z", "溢价率Z"),
+        ("n_up_z", "涨停数Z"),
+        ("prem_trend", "溢价率趋势"),
+        ("timing_pass", "择时能力"),
+    ]:
+        vals = [
+            str(scales.get(k, {}).get(metric, "?")) for k in ["fast", "main", "slow"]
+        ]
         lines.append(f"| {label} | {' | '.join(vals)} |")
     lines.append("")
 
@@ -294,10 +337,10 @@ def gen_report(
     lines.append(f"""
 ### 近期操作框架
 - **当前 regime**: {emoji} {curr_regime}
-- **方向**: {'做多' if regime in ('偏高','高潮') else '观望' if regime in ('冰点','偏低') else '中性'}
-- **仓位**: {'6-8成' if regime == '高潮' else '4-6成' if regime == '偏高' else '3-5成' if regime == '常态' else '1-3成' if regime == '偏低' else '0-1成'}
-- **核心关注**: {adv.get('focus', '')}
-- **明天溢价率**: {'正→继续持有，负→减仓' if regime in ('偏高','高潮') else '正→开始试多，负→继续等' if regime in ('冰点','偏低') else '等待方向确认'}
+- **方向**: {"做多" if regime in ("偏高", "高潮") else "观望" if regime in ("冰点", "偏低") else "中性"}
+- **仓位**: {"6-8成" if regime == "高潮" else "4-6成" if regime == "偏高" else "3-5成" if regime == "常态" else "1-3成" if regime == "偏低" else "0-1成"}
+- **核心关注**: {adv.get("focus", "")}
+- **明天溢价率**: {"正→继续持有，负→减仓" if regime in ("偏高", "高潮") else "正→开始试多，负→继续等" if regime in ("冰点", "偏低") else "等待方向确认"}
 """)
 
     return "\n".join(lines)
@@ -306,6 +349,7 @@ def gen_report(
 # ====================================================================
 # 主入口
 # ====================================================================
+
 
 def main() -> int:
     run_id = _run_id()
@@ -321,7 +365,9 @@ def main() -> int:
 
     # 2. 检测市场节奏
     rhythm = detect_market_rhythm(daily)
-    logger.info(f"Rhythm: {rhythm['rhythm']} ({rhythm['recent_30_transitions']} transitions/30d)")
+    logger.info(
+        f"Rhythm: {rhythm['rhythm']} ({rhythm['recent_30_transitions']} transitions/30d)"
+    )
 
     # 3. 多尺度分析
     scales = multi_scale_analysis(
@@ -349,10 +395,14 @@ def main() -> int:
     (output_dir / "report.md").write_text(report, encoding="utf-8")
 
     def ser(obj):
-        if isinstance(obj, (np.integer,)): return int(obj)
-        if isinstance(obj, (np.floating,)): return float(obj)
-        if isinstance(obj, (np.bool_,)): return bool(obj)
-        if isinstance(obj, pd.Timestamp): return str(obj)
+        if isinstance(obj, (np.integer,)):
+            return int(obj)
+        if isinstance(obj, (np.floating,)):
+            return float(obj)
+        if isinstance(obj, (np.bool_,)):
+            return bool(obj)
+        if isinstance(obj, pd.Timestamp):
+            return str(obj)
         return obj
 
     with open(output_dir / "result.json", "w") as f:
@@ -364,7 +414,8 @@ def main() -> int:
         "exit_code": 0,
         "timestamp": datetime.now().isoformat(),
         "elapsed_seconds": round(elapsed, 1),
-        "git_sha": os.popen("git rev-parse HEAD 2>/dev/null").read().strip() or "unknown",
+        "git_sha": os.popen("git rev-parse HEAD 2>/dev/null").read().strip()
+        or "unknown",
     }
     with open(output_dir / "manifest.json", "w") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)

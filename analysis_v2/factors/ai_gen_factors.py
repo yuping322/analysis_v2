@@ -253,9 +253,7 @@ class AiGenFactor(FactorBase):
         return None
 
     @classmethod
-    def preload_dates(
-        cls, dates: list[str], base_dir: str | None = None
-    ) -> int:
+    def preload_dates(cls, dates: list[str], base_dir: str | None = None) -> int:
         base_dir = base_dir or AI_GEN_OUTPUT_DIR
         if not base_dir or not Path(base_dir).exists():
             return 0
@@ -280,9 +278,7 @@ class AiGenFactor(FactorBase):
                         cls._csv_cache.popitem(last=False)
                     loaded += 1
                 except Exception:
-                    logger.warning(
-                        "Failed to read %s", csv_path, exc_info=True
-                    )
+                    logger.warning("Failed to read %s", csv_path, exc_info=True)
                     continue
         if loaded:
             logger.info("Preloaded %d AI-Gen CSV files into cache", loaded)

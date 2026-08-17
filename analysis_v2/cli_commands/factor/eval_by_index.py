@@ -25,7 +25,6 @@ FACTORS_ALL_DIR = _DATA_CACHE / "ml_data" / "factors_all"
 OUTPUT_DIR = _DATA_CACHE / "evaluation" / "by_index"
 
 
-
 def load_factors_csv(
     date: str,
     pool_symbols: set[str] | None = None,
@@ -70,7 +69,8 @@ def load_factors_csv(
     if close_null_ratio > 0.3:
         logger.info(
             "  [%s] close %.0f%% NaN, backfilling from stock_daily",
-            date, close_null_ratio * 100,
+            date,
+            close_null_ratio * 100,
         )
         _backfill_close(df, date)
 
@@ -107,9 +107,7 @@ def _backfill_close(df: pd.DataFrame, date: str) -> None:
     merge_cols = ["instrument"]
     for col in ["close", "volume", "open", "high", "low", "amount"]:
         if col in df.columns and col in sd.columns:
-            sd_rename = sd[["instrument", col]].rename(
-                columns={col: f"sd_{col}"}
-            )
+            sd_rename = sd[["instrument", col]].rename(columns={col: f"sd_{col}"})
             df = df.merge(sd_rename, on="instrument", how="left")
             df[col] = df[col].fillna(df[f"sd_{col}"])
             df = df.drop(columns=[f"sd_{col}"])
@@ -158,9 +156,19 @@ def load_factor_panel(
     factor_df = pd.concat(dfs, ignore_index=True)
 
     meta_cols = {
-        "instrument", "trade_date", "close", "open", "high", "low",
-        "amount", "volume", "is_suspended", "is_st", "risk_flag",
-        "is_limit", "future_return_1d",
+        "instrument",
+        "trade_date",
+        "close",
+        "open",
+        "high",
+        "low",
+        "amount",
+        "volume",
+        "is_suspended",
+        "is_st",
+        "risk_flag",
+        "is_limit",
+        "future_return_1d",
     }
     factor_names = [c for c in factor_df.columns if c not in meta_cols]
 
@@ -195,12 +203,11 @@ def build_returns_panel(
     )
     close_panel.index.name = "date"
 
-    returns_dict = eval_build_returns_panel(close_panel, periods=periods)
-
-    return returns_dict
+    return eval_build_returns_panel(close_panel, periods=periods)
 
 
-def evaluate_index(  # noqa: PLR0913
+
+def evaluate_index(
     pool_name: str,
     start_date: str,
     end_date: str,
@@ -232,7 +239,11 @@ def evaluate_index(  # noqa: PLR0913
     logger.info("Loading data for pool %s (%s to %s)", pool_name, start_date, end_date)
 
     factor_df, all_factors, returns_dict = load_factor_panel(
-        start_date, end_date, pool_name, periods=periods, symbol_list=symbol_list,
+        start_date,
+        end_date,
+        pool_name,
+        periods=periods,
+        symbol_list=symbol_list,
     )
 
     if factor_df.empty:
@@ -300,7 +311,7 @@ def evaluate_index(  # noqa: PLR0913
             }
 
             # Per-period IC (ic_by_period: {period: ic_mean})
-            for p in (periods or [1, 5, 10, 20]):
+            for p in periods or [1, 5, 10, 20]:
                 if p in (ic.ic_by_period or {}):
                     row[f"ic_p{p}"] = ic.ic_by_period[p]
 
@@ -329,13 +340,21 @@ def evaluate_index(  # noqa: PLR0913
                     daily_ret = grp.cumulative_returns.pct_change().dropna()
                     if len(daily_ret) > 5:
                         ann_ret = (1 + daily_ret.mean()) ** 252 - 1
-                        ann_vol = daily_ret.std() * (252 ** 0.5)
+                        ann_vol = daily_ret.std() * (252**0.5)
                         row["bt_ann_return"] = ann_ret
                         row["bt_ann_vol"] = ann_vol
-                        row["bt_sharpe"] = (ann_ret - 0.03) / ann_vol if ann_vol > 0 else 0
+                        row["bt_sharpe"] = (
+                            (ann_ret - 0.03) / ann_vol if ann_vol > 0 else 0
+                        )
                         downside = daily_ret[daily_ret < 0]
-                        downside_vol = downside.std() * (252 ** 0.5) if len(downside) > 0 else ann_vol
-                        row["bt_sortino"] = (ann_ret - 0.03) / downside_vol if downside_vol > 0 else 0
+                        downside_vol = (
+                            downside.std() * (252**0.5)
+                            if len(downside) > 0
+                            else ann_vol
+                        )
+                        row["bt_sortino"] = (
+                            (ann_ret - 0.03) / downside_vol if downside_vol > 0 else 0
+                        )
                         cum_max = grp.cumulative_returns.cummax()
                         dd = (grp.cumulative_returns - cum_max) / cum_max
                         max_dd = float(dd.min())
@@ -381,7 +400,7 @@ def evaluate_index(  # noqa: PLR0913
     return result_df
 
 
-def evaluate_all_indices(  # noqa: PLR0913
+def evaluate_all_indices(
     start_date: str,
     end_date: str,
     indices: list[str] | None = None,
@@ -459,16 +478,19 @@ def evaluate_all_indices(  # noqa: PLR0913
 
 def main():
     parser = argparse.ArgumentParser(description="按指数分组评估因子")
-    parser.add_argument("--index", type=str, required=True,
-                        help="指数名称（如 HS300, ZZ500, ZZ1000）")
-    parser.add_argument("--start", type=str, default="2026-02-01",
-                        help="起始日期 YYYY-MM-DD")
-    parser.add_argument("--end", type=str, default="2026-05-15",
-                        help="截止日期 YYYY-MM-DD")
-    parser.add_argument("--factors", type=str, default=None,
-                        help="逗号分隔的因子名（默认全部）")
-    parser.add_argument("--output", type=str, default=None,
-                        help="输出目录")
+    parser.add_argument(
+        "--index", type=str, required=True, help="指数名称（如 HS300, ZZ500, ZZ1000）"
+    )
+    parser.add_argument(
+        "--start", type=str, default="2026-02-01", help="起始日期 YYYY-MM-DD"
+    )
+    parser.add_argument(
+        "--end", type=str, default="2026-05-15", help="截止日期 YYYY-MM-DD"
+    )
+    parser.add_argument(
+        "--factors", type=str, default=None, help="逗号分隔的因子名（默认全部）"
+    )
+    parser.add_argument("--output", type=str, default=None, help="输出目录")
 
     args = parser.parse_args()
 

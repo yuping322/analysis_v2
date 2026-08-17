@@ -134,22 +134,22 @@ class NewStackLiveOperations:
         return fn(*args, **kwargs)
 
     def _get_market_anomalies(self) -> Any:
-        import akshare as ak  # noqa: PLC0415
-        import pandas as pd  # noqa: PLC0415
+        import akshare as ak
+        import pandas as pd
 
         df = ak.stock_changes_em()
         return df if df is not None and not df.empty else pd.DataFrame()
 
     def _get_new_high_low_stat(self) -> Any:
-        import akshare as ak  # noqa: PLC0415
-        import pandas as pd  # noqa: PLC0415
+        import akshare as ak
+        import pandas as pd
 
         df = ak.stock_a_high_low_statistics()
         return df if df is not None and not df.empty else pd.DataFrame()
 
     def _get_realtime_hot(self) -> Any:
-        import akshare as ak  # noqa: PLC0415
-        import pandas as pd  # noqa: PLC0415
+        import akshare as ak
+        import pandas as pd
 
         # 旧栈用固定 symbol="SZ000665" 取整体热度榜（接口本身要求传一个
         # 锚点股票代码，返回的是全市场排名，不是该股票专属数据），照抄。
@@ -160,15 +160,15 @@ class NewStackLiveOperations:
         return df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
 
     def _get_block_trade(self, date: str) -> Any:
-        from .tushare import TushareSource  # noqa: PLC0415
+        from .tushare import TushareSource
 
         return TushareSource().fetch_block_trade(date)
 
     def _get_interactive_qa(self, symbol: str, limit: int = 100) -> Any:
-        import akshare as ak  # noqa: PLC0415
-        import pandas as pd  # noqa: PLC0415
+        import akshare as ak
+        import pandas as pd
 
-        from analysis_v2.core.field_mapping import normalize_symbol  # noqa: PLC0415
+        from analysis_v2.core.field_mapping import normalize_symbol
 
         # akshare 互动易接口要求 6 位纯数字代码，去掉 normalize_symbol 返回的
         # 交易所后缀（跟旧栈 AKShareDataSource._normalize_symbol 行为等价）。
@@ -207,15 +207,17 @@ class NewStackLiveOperations:
         if not frames:
             return pd.DataFrame()
         result = pd.concat(frames, ignore_index=True)
-        result["q_date"] = pd.to_datetime(result["q_date"], errors="coerce").dt.normalize()
+        result["q_date"] = pd.to_datetime(
+            result["q_date"], errors="coerce"
+        ).dt.normalize()
         result = result.dropna(subset=["question"])
         return result.head(limit)
 
     def _get_esg_rating(self, source: str = "sina", date: str | None = None) -> Any:
-        import akshare as ak  # noqa: PLC0415
-        import pandas as pd  # noqa: PLC0415
+        import akshare as ak
+        import pandas as pd
 
-        from analysis_v2.core.field_mapping import normalize_symbol  # noqa: PLC0415
+        from analysis_v2.core.field_mapping import normalize_symbol
 
         func_name = _ESG_SOURCE_FUNC.get(source)
         if func_name is None:
@@ -226,7 +228,9 @@ class NewStackLiveOperations:
         df = func()
         if df is None or df.empty:
             return pd.DataFrame()
-        df = df.rename(columns={k: v for k, v in _ESG_COL_MAP.items() if k in df.columns})
+        df = df.rename(
+            columns={k: v for k, v in _ESG_COL_MAP.items() if k in df.columns}
+        )
         if "symbol" in df.columns:
             df["symbol"] = df["symbol"].apply(
                 lambda s: normalize_symbol(str(s)).split(".")[0] if s else s
@@ -236,23 +240,25 @@ class NewStackLiveOperations:
         return df
 
     def _get_stock_list(self) -> Any:
-        from .tushare import TushareSource  # noqa: PLC0415
+        from .tushare import TushareSource
 
         return TushareSource().fetch_stock_list()
 
     def _get_policy_news(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> Any:
-        from .tushare import TushareSource  # noqa: PLC0415
+        from .tushare import TushareSource
 
-        return TushareSource().fetch_policy_news(start_date=start_date, end_date=end_date)
+        return TushareSource().fetch_policy_news(
+            start_date=start_date, end_date=end_date
+        )
 
     def _get_realtime_news(
         self, sources: list[str] | None = None, limit_per_source: int = 20
     ) -> Any:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
-        from analysis_v2.data.news.news_sentiment_pipeline import (  # noqa: PLC0415
+        from analysis_v2.data.news.news_sentiment_pipeline import (
             NewsSentimentPipeline,
         )
 
@@ -268,6 +274,6 @@ class NewStackLiveOperations:
         return df if df is not None else pd.DataFrame()
 
     def _resolve_symbol_themes(self, symbol: str) -> Any:
-        from analysis_v2.data.theme_provider import ThemeLocalProvider  # noqa: PLC0415
+        from analysis_v2.data.theme_provider import ThemeLocalProvider
 
         return ThemeLocalProvider().resolve_symbol_themes(symbol)

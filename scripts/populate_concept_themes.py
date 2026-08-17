@@ -14,6 +14,7 @@ are left alone — the populate script only fills genuinely empty concept_list p
 Future: when akshare is available, replace _CONCEPT_STOCKS with dynamic fetching via
     ak.stock_board_concept_name_em() + ak.stock_board_concept_cons_em().
 """
+
 import json
 import logging
 from pathlib import Path
@@ -53,10 +54,28 @@ _CONCEPT_STOCKS: dict[str, list[str]] = {
         "603986.XSHG",  # 兆易创新
         "300223.XSHE",  # 北京君正
     ],
-    "芯片": ["688981.XSHG","603501.XSHG","002371.XSHE","688012.XSHG","300661.XSHE",
-              "688008.XSHG","600703.XSHG","002049.XSHE","300782.XSHE","688072.XSHG",
-              "300604.XSHE","688126.XSHG","600584.XSHG","002156.XSHE","688396.XSHG",
-              "300316.XSHE","688256.XSHG","688041.XSHG","603986.XSHG","300223.XSHE"],
+    "芯片": [
+        "688981.XSHG",
+        "603501.XSHG",
+        "002371.XSHE",
+        "688012.XSHG",
+        "300661.XSHE",
+        "688008.XSHG",
+        "600703.XSHG",
+        "002049.XSHE",
+        "300782.XSHE",
+        "688072.XSHG",
+        "300604.XSHE",
+        "688126.XSHG",
+        "600584.XSHG",
+        "002156.XSHE",
+        "688396.XSHG",
+        "300316.XSHE",
+        "688256.XSHG",
+        "688041.XSHG",
+        "603986.XSHG",
+        "300223.XSHE",
+    ],
     "物理AI": [
         "300124.XSHE",  # 汇川技术
         "688160.XSHG",  # 步科股份
@@ -245,15 +264,17 @@ _CONCEPT_STOCKS: dict[str, list[str]] = {
     ],
 }
 
+
 def _to_theme_format(sym: str) -> str:
     """Convert market data format (600900.sh) to theme format (600900.XSHG)"""
-    if sym.endswith('.sh'):
-        return sym[:-3] + '.XSHG'
-    if sym.endswith('.sz'):
-        return sym[:-3] + '.XSHE'
-    if sym.endswith('.bj'):
-        return sym[:-3] + '.BJ'
+    if sym.endswith(".sh"):
+        return sym[:-3] + ".XSHG"
+    if sym.endswith(".sz"):
+        return sym[:-3] + ".XSHE"
+    if sym.endswith(".bj"):
+        return sym[:-3] + ".BJ"
     return sym
+
 
 def validate_stocks(stocks_map: dict[str, list[str]]) -> dict[str, list[str]]:
     """Validate stocks against market data, remove non-existent ones"""
@@ -267,12 +288,12 @@ def validate_stocks(stocks_map: dict[str, list[str]]) -> dict[str, list[str]]:
     to_market = {}
     for sym in all_symbols_raw:
         m = _to_theme_format(sym).lower()
-        if sym.endswith('.XSHG'):
-            m = sym[:-5] + '.sh'
-        elif sym.endswith('.XSHE'):
-            m = sym[:-5] + '.sz'
-        elif sym.endswith('.BJ'):
-            m = sym[:-3] + '.bj'
+        if sym.endswith(".XSHG"):
+            m = sym[:-5] + ".sh"
+        elif sym.endswith(".XSHE"):
+            m = sym[:-5] + ".sz"
+        elif sym.endswith(".BJ"):
+            m = sym[:-3] + ".bj"
         to_market[sym] = m
 
     # Batch query
@@ -286,7 +307,7 @@ def validate_stocks(stocks_map: dict[str, list[str]]) -> dict[str, list[str]]:
             SELECT DISTINCT symbol FROM read_parquet('{MARKET_GLOB}')
             WHERE symbol IN ({placeholders})
         """).fetchdf()
-        existing = set(df['symbol'].tolist())
+        existing = set(df["symbol"].tolist())
     except Exception as e:
         logger.warning(f"验证查询失败: {e}")
         existing = set(market_syms_list)  # be lenient
@@ -304,11 +325,14 @@ def validate_stocks(stocks_map: dict[str, list[str]]) -> dict[str, list[str]]:
                     valid.append(s)
         validated[concept] = valid
         if len(valid) < len(syms):
-            logger.info(f"  {concept}: {len(valid)}/{len(syms)} 通过验证 ({len(syms)-len(valid)} 只不在市场数据中)")
+            logger.info(
+                f"  {concept}: {len(valid)}/{len(syms)} 通过验证 ({len(syms) - len(valid)} 只不在市场数据中)"
+            )
         else:
             logger.info(f"  {concept}: {len(valid)}/{len(syms)} 全部通过")
 
     return validated
+
 
 def populate_json(validated: dict[str, list[str]], json_path: Path):
     """将验证后的概念股写入 JSON 文件"""
@@ -328,13 +352,15 @@ def populate_json(validated: dict[str, list[str]], json_path: Path):
     json_names = {d["name"] for d in data}
     for name in validated:
         if name not in json_names:
-            data.append({
-                "name": name,
-                "symbols": validated[name],
-                "source": "hardcoded_concept",
-                "description": f"市场概念主题：{name}",
-                "keywords": [name],
-            })
+            data.append(
+                {
+                    "name": name,
+                    "symbols": validated[name],
+                    "source": "hardcoded_concept",
+                    "description": f"市场概念主题：{name}",
+                    "keywords": [name],
+                }
+            )
             updated += 1
             logger.info(f"  ➕ {name}: 新增 {len(validated[name])} 只")
 
@@ -343,6 +369,7 @@ def populate_json(validated: dict[str, list[str]], json_path: Path):
 
     logger.info(f"写入 {json_path} (更新 {updated} 个主题)")
     return updated
+
 
 def main():
     logger.info("=== 概念主题填充器 ===")
@@ -368,6 +395,7 @@ def main():
 
     print(f"\n更新统计: {n} 个主题, {total} 只股票")
     print(f"JSON 文件: {THEME_JSON}")
+
 
 if __name__ == "__main__":
     main()

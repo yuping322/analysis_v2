@@ -24,7 +24,6 @@ logger = logging.getLogger(__name__)
 CACHE_KEY_VERSION = "sv2"
 
 
-
 _DTYPE_MAP: dict[str, type | str] = {
     "string": str,
     "float64": np.float64,
@@ -150,7 +149,9 @@ class StoreManager:
         lock_path = self._partition.lock_path(lock_key)
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             file_path = self._staging_commit(
-                table, data, schema_def,
+                table,
+                data,
+                schema_def,
                 partition_value=partition_value,
             )
 
@@ -170,7 +171,10 @@ class StoreManager:
                     if null_count > 0:
                         logger.error(
                             "Post-write: PK column '%s' has %d nulls in table=%s partition=%s",
-                            col, null_count, table, partition_value,
+                            col,
+                            null_count,
+                            table,
+                            partition_value,
                         )
 
         self._invalidate_cache(table)
@@ -194,7 +198,10 @@ class StoreManager:
                 )
             else:
                 file_path = self._staging_commit(
-                    table, data, schema_def, is_meta=True,
+                    table,
+                    data,
+                    schema_def,
+                    is_meta=True,
                 )
         self._invalidate_cache(table)
         return file_path
@@ -247,7 +254,9 @@ class StoreManager:
         total = 0
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             existing = self.read(
-                table, where={partition_col: partition_value}, partition_value=partition_value
+                table,
+                where={partition_col: partition_value},
+                partition_value=partition_value,
             )
             for col in schema_def.schema:
                 if col not in existing.columns:
@@ -275,13 +284,19 @@ class StoreManager:
             if extra_cols_new:
                 logger.warning(
                     "Table %s partition %s: data has %d extra column(s) not in schema: %s",
-                    table, partition_value, len(extra_cols_new), extra_cols_new[:10],
+                    table,
+                    partition_value,
+                    len(extra_cols_new),
+                    extra_cols_new[:10],
                 )
             extra_cols_existing = [c for c in existing.columns if c not in schema_cols]
             if extra_cols_existing:
                 logger.info(
                     "Table %s partition %s: existing data has %d extra column(s) not in schema: %s",
-                    table, partition_value, len(extra_cols_existing), extra_cols_existing[:10],
+                    table,
+                    partition_value,
+                    len(extra_cols_existing),
+                    extra_cols_existing[:10],
                 )
             # 不裁剪到 schema 列，保留所有列进行 merge，由 normalize_for_storage(preserve_extra=True) 处理
 
@@ -301,7 +316,9 @@ class StoreManager:
             _align_pk_dtypes(existing, data, pk, schema_def.schema)
 
             use_coalesce = (
-                merge_policy == "column_coalesce" and pk is not None and not existing.empty
+                merge_policy == "column_coalesce"
+                and pk is not None
+                and not existing.empty
             )
             if use_coalesce:
                 pk_cols = [pk] if isinstance(pk, str) else list(pk)
@@ -345,11 +362,16 @@ class StoreManager:
                 len(merged),
                 table,
                 partition=partition_value,
-                baseline_path=self.base_dir.parent / "temp" / "audit" / "row_count_baselines.json",
+                baseline_path=self.base_dir.parent
+                / "temp"
+                / "audit"
+                / "row_count_baselines.json",
             )
 
             self._staging_commit(
-                table, merged, schema_def,
+                table,
+                merged,
+                schema_def,
                 partition_value=partition_value,
             )
             total = len(merged)
@@ -366,30 +388,51 @@ class StoreManager:
                     if col in merged.columns and merged[col].isna().sum() > 0:
                         logger.error(
                             "Post-upsert: PK column '%s' has %d nulls in table=%s partition=%s",
-                            col, merged[col].isna().sum(), table, partition_value,
+                            col,
+                            merged[col].isna().sum(),
+                            table,
+                            partition_value,
                         )
 
             # 2. Symbol count vs expected (warn if <50% of all symbols)
             if "symbol" in merged.columns and schema_def2 is not None:
                 schema_freq = getattr(schema_def2, "frequency", "daily")
                 if schema_freq == "daily":
-                    actual_count = merged["symbol"].nunique() if "symbol" in merged.columns else total
+                    actual_count = (
+                        merged["symbol"].nunique()
+                        if "symbol" in merged.columns
+                        else total
+                    )
                     try:
                         from analysis_v2.core.config import ALL_SYMBOLS_FILE
+
                         if ALL_SYMBOLS_FILE.exists():
-                            expected = len(ALL_SYMBOLS_FILE.read_text().strip().splitlines())
+                            expected = len(
+                                ALL_SYMBOLS_FILE.read_text().strip().splitlines()
+                            )
                             if actual_count < expected * 0.5:
                                 logger.warning(
                                     "Post-upsert: table=%s partition=%s has %d unique symbols "
                                     "(expected ~%d, only %.0f%% coverage)",
-                                    table, partition_value, actual_count, expected,
+                                    table,
+                                    partition_value,
+                                    actual_count,
+                                    expected,
                                     actual_count / expected * 100,
                                 )
                     except Exception:
                         pass
 
             # 3. Critical column null ratio check
-            _CRITICAL_COLS = {"close", "volume", "amount", "pe_ratio", "pb_ratio", "turnover_rate", "market_cap"}
+            _CRITICAL_COLS = {
+                "close",
+                "volume",
+                "amount",
+                "pe_ratio",
+                "pb_ratio",
+                "turnover_rate",
+                "market_cap",
+            }
             for col in _CRITICAL_COLS:
                 if col in merged.columns:
                     null_ratio = merged[col].isna().sum() / max(len(merged), 1)
@@ -397,7 +440,10 @@ class StoreManager:
                         logger.warning(
                             "Post-upsert: column '%s' is %.0f%% null in table=%s partition=%s "
                             "(threshold: 80%%)",
-                            col, null_ratio * 100, table, partition_value,
+                            col,
+                            null_ratio * 100,
+                            table,
+                            partition_value,
                         )
 
             # 4. Date consistency check for daily tables
@@ -416,7 +462,9 @@ class StoreManager:
                                 logger.warning(
                                     "Post-upsert: table=%s partition=%s contains rows "
                                     "with mismatched dates: %s",
-                                    table, partition_value, sorted(stray)[:5],
+                                    table,
+                                    partition_value,
+                                    sorted(stray)[:5],
                                 )
                         except (ValueError, TypeError):
                             pass  # non-coercible date values; skip check
@@ -463,13 +511,17 @@ class StoreManager:
             if extra_cols_new:
                 logger.warning(
                     "Table %s: data has %d extra column(s) not in schema: %s",
-                    table, len(extra_cols_new), extra_cols_new[:10],
+                    table,
+                    len(extra_cols_new),
+                    extra_cols_new[:10],
                 )
             extra_cols_existing = [c for c in existing.columns if c not in schema_cols]
             if extra_cols_existing:
                 logger.info(
                     "Table %s: existing data has %d extra column(s) not in schema: %s",
-                    table, len(extra_cols_existing), extra_cols_existing[:10],
+                    table,
+                    len(extra_cols_existing),
+                    extra_cols_existing[:10],
                 )
             # 不裁剪到 schema 列，保留所有列进行 merge
 
@@ -501,7 +553,9 @@ class StoreManager:
                 merged = merged.drop_duplicates(subset=pk_cols_present, keep="last")
 
             self._staging_commit(
-                table, merged, schema_def,
+                table,
+                merged,
+                schema_def,
                 is_meta=True,
             )
             total = len(merged)
@@ -583,9 +637,7 @@ class StoreManager:
         # 是分区列完好的原始数据，真正的主键空值仍然会在那里被抓到。
         staged_pk = schema_def.primary_key
         if staged_pk is not None and schema_def.partition_by:
-            _pk_cols = (
-                [staged_pk] if isinstance(staged_pk, str) else list(staged_pk)
-            )
+            _pk_cols = [staged_pk] if isinstance(staged_pk, str) else list(staged_pk)
             _kept = [c for c in _pk_cols if c != schema_def.partition_by]
             staged_pk = _kept or None
 
@@ -619,7 +671,9 @@ class StoreManager:
         os.replace(str(staging_path), str(final_path))
         logger.debug(
             "Committed staging → final: table=%s partition=%s meta=%s",
-            table, partition_value, is_meta,
+            table,
+            partition_value,
+            is_meta,
         )
 
         return final_path
@@ -903,7 +957,6 @@ class StoreManager:
         self._cache.invalidate()
         logger.info("Cleared all memory cache")
 
-
     def _align_read_schema(
         self,
         df: pd.DataFrame,
@@ -934,7 +987,11 @@ class StoreManager:
         for col in schema:
             if col not in df.columns and col != partition_by:
                 alias_hit = next(
-                    (a for a in VALUATION_FIELD_ALIASES.get(col, ()) if a in df.columns),
+                    (
+                        a
+                        for a in VALUATION_FIELD_ALIASES.get(col, ())
+                        if a in df.columns
+                    ),
                     None,
                 )
                 df[col] = df[alias_hit] if alias_hit is not None else np.nan
@@ -947,7 +1004,9 @@ class StoreManager:
                 except Exception:
                     logger.debug(
                         "Schema cast failed: table=%s col=%s dtype=%s",
-                        schema_def.name, col, dtype_str,
+                        schema_def.name,
+                        col,
+                        dtype_str,
                     )
 
         return df

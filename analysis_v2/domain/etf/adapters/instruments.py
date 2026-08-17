@@ -17,7 +17,8 @@ class InMemoryInstrumentRepository(BaseInstrumentRepository):
         records = tuple(instruments)
         symbols = [record.symbol for record in records]
         if len(symbols) != len(set(symbols)):
-            raise ValueError("duplicate ETF symbols in instrument repository")
+            msg = "duplicate ETF symbols in instrument repository"
+            raise ValueError(msg)
         self._records = {record.symbol: record for record in records}
 
     def get(self, symbol: str, as_of: pd.Timestamp) -> ETFInstrument | None:

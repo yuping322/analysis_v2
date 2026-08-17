@@ -8,6 +8,7 @@ Usage:
     uv run python scripts/data/redo_defense_value_factors.py --date 2026-07-22
     uv run python scripts/data/redo_defense_value_factors.py --date 2026-07-22 --out /custom/path.parquet
 """
+
 from __future__ import annotations
 
 import argparse
@@ -71,29 +72,34 @@ def _compute_defense_value(df: pd.DataFrame, target_date: str) -> pd.DataFrame:
     df["value_pcf_inv"] = 1.0 / pcf
     df.loc[~np.isfinite(df["value_pcf_inv"]), "value_pcf_inv"] = np.nan
 
-    val_cols = ["value_earnings_yield", "value_book_to_price",
-                "value_ps_inv", "value_pcf_inv"]
+    val_cols = [
+        "value_earnings_yield",
+        "value_book_to_price",
+        "value_ps_inv",
+        "value_pcf_inv",
+    ]
     df[val_cols] = df[val_cols].astype(float)
     pct = df.groupby("date")[val_cols].rank(pct=True)
     pct.columns = [f"_pct_{c}" for c in val_cols]
     df = pd.concat([df, pct], axis=1)
-    df["value_composite"] = df[[f"_pct_{c}" for c in val_cols]].mean(axis=1, skipna=True)
+    df["value_composite"] = df[[f"_pct_{c}" for c in val_cols]].mean(
+        axis=1, skipna=True
+    )
     df = df.drop(columns=[f"_pct_{c}" for c in val_cols])
 
-    out_cols = ["symbol", "date"] + val_cols + ["value_pb_raw", "value_composite"]
+    out_cols = ["symbol", "date", *val_cols, "value_pb_raw", "value_composite"]
     df = df[out_cols]
     df = df.dropna(subset=["symbol"]).drop_duplicates(["symbol", "date"], keep="last")
     df = df.sort_values(["symbol", "date"])
-    df[val_cols + ["value_pb_raw", "value_composite"]] = (
-        df.groupby("symbol")[val_cols + ["value_pb_raw", "value_composite"]].ffill()
-    )
-    last_per_symbol = (
+    df[[*val_cols, "value_pb_raw", "value_composite"]] = df.groupby("symbol")[
+        [*val_cols, "value_pb_raw", "value_composite"]
+    ].ffill()
+    return (
         df[df["date"] <= pd.Timestamp(target_date)]
         .sort_values("date")
         .groupby("symbol", as_index=False)
         .tail(1)
     )
-    return last_per_symbol
 
 
 def main() -> None:
@@ -116,9 +122,9 @@ def main() -> None:
     log.info("compute: %d symbols, %.1fs", len(per_symbol), time.perf_counter() - t1)
 
     factor_cols = [c for c in per_symbol.columns if c not in ("symbol", "date")]
-    wide = per_symbol[["symbol"] + factor_cols].copy()
+    wide = per_symbol[["symbol", *factor_cols]].copy()
     wide["date"] = pd.Timestamp(args.date)
-    wide = wide[["date", "symbol"] + factor_cols]
+    wide = wide[["date", "symbol", *factor_cols]]
     log.info("wide: shape=%s", wide.shape)
     log.info(
         "NaN per col: %s",

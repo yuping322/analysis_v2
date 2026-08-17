@@ -5,6 +5,7 @@ Verifies:
 2. RSIDivergenceSignal produces valid signals
 3. No regression on basic function contracts
 """
+
 import inspect
 
 import numpy as np
@@ -31,6 +32,7 @@ class TestNoLookAhead:
         # The function body should NOT contain shift(-1) inside _find_local_extrema
         # shift(-1) may appear elsewhere (e.g. in indicator calls) which is fine
         import ast
+
         tree = ast.parse(source)
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.name == "_find_local_extrema":
@@ -55,9 +57,17 @@ class TestNoLookAhead:
         # With window=2, 2 at position 3 has neighbors 1(shift1) and 1(shift2)
         # so it IS a local max. The important check: no look-ahead bias.
         for idx in high[high].index:
-            assert idx >= 2 and s.iloc[idx] > s.iloc[idx-1] and s.iloc[idx] > s.iloc[idx-2]
+            assert (
+                idx >= 2
+                and s.iloc[idx] > s.iloc[idx - 1]
+                and s.iloc[idx] > s.iloc[idx - 2]
+            )
         for idx in low[low].index:
-            assert idx >= 2 and s.iloc[idx] < s.iloc[idx-1] and s.iloc[idx] < s.iloc[idx-2]
+            assert (
+                idx >= 2
+                and s.iloc[idx] < s.iloc[idx - 1]
+                and s.iloc[idx] < s.iloc[idx - 2]
+            )
 
 
 class TestFindLocalExtrema:
@@ -82,14 +92,20 @@ class TestFindLocalExtrema:
     def test_no_future_lookahead(self):
         """Critical: signal at day T must not depend on day T+1 or later."""
         series = pd.Series([1.0, 2.0, 5.0, 3.0, 4.0, 6.0, 2.0], index=range(7))
-        high, low = _find_local_extrema(series, window=2)
+        high, _low = _find_local_extrema(series, window=2)
         peak_idx = high[high].index
         for idx in peak_idx:
             # With window=2, shift(1)=T-1, shift(2)=T-2 — both are past data.
             # The only constraint is that we need enough past data (idx >= window).
-            assert idx >= 2, f"Peak at index {idx} is too early (need window=2 past points)"
-            assert series.iloc[idx] > series.iloc[idx - 1], f"Peak at {idx} must be > shift(1)"
-            assert series.iloc[idx] > series.iloc[idx - 2], f"Peak at {idx} must be > shift(2)"
+            assert idx >= 2, (
+                f"Peak at index {idx} is too early (need window=2 past points)"
+            )
+            assert series.iloc[idx] > series.iloc[idx - 1], (
+                f"Peak at {idx} must be > shift(1)"
+            )
+            assert series.iloc[idx] > series.iloc[idx - 2], (
+                f"Peak at {idx} must be > shift(2)"
+            )
             # CRITICAL: Verify no future data used — peak detection at idx only uses idx-1 and idx-2
         print(f"Detected peaks: {peak_idx.tolist()}")
 
@@ -116,7 +132,9 @@ class TestDetectDivergence:
         n = 60
         idx = pd.bdate_range("2024-01-01", periods=n)
         price = pd.Series(np.sin(np.linspace(np.pi, 4 * np.pi, n)) * 5 + 50, index=idx)
-        indicator = pd.Series(np.cos(np.linspace(np.pi, 4 * np.pi, n)) * 2 + 10, index=idx)
+        indicator = pd.Series(
+            np.cos(np.linspace(np.pi, 4 * np.pi, n)) * 2 + 10, index=idx
+        )
         result = detect_divergence(price, indicator, direction="bull", window=5)
         assert isinstance(result, pd.Series)
         assert (result >= 0).all()
@@ -125,6 +143,8 @@ class TestDetectDivergence:
         n = 60
         idx = pd.bdate_range("2024-01-01", periods=n)
         price = pd.Series(np.random.default_rng(42).normal(0, 1, n), index=idx).cumsum()
-        indicator = pd.Series(np.random.default_rng(99).normal(0, 1, n), index=idx).cumsum()
+        indicator = pd.Series(
+            np.random.default_rng(99).normal(0, 1, n), index=idx
+        ).cumsum()
         result = detect_divergence(price, indicator, direction="invalid", window=5)
         assert (result == 0.0).all()

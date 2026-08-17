@@ -16,7 +16,17 @@ from scipy.stats import spearmanr
 from analysis_v2.core.config import FACTOR_CACHE_DIR
 from analysis_v2.evaluation.statistics.scoring.family_map import FAMILY_MAP
 
-FAMILY_ORDER = ["basics", "emotion", "growth", "momentum", "pershare", "quality", "risk", "style", "technical"]
+FAMILY_ORDER = [
+    "basics",
+    "emotion",
+    "growth",
+    "momentum",
+    "pershare",
+    "quality",
+    "risk",
+    "style",
+    "technical",
+]
 ALL_FACTORS = [f for fam in FAMILY_ORDER for f in FAMILY_MAP.get(fam, [])]
 factor_dir = FACTOR_CACHE_DIR
 
@@ -24,9 +34,13 @@ factor_dir = FACTOR_CACHE_DIR
 print("Scanning all years...")
 year_date_cols: dict[int, dict[str, str]] = {}  # year -> {normalized_col -> actual_col}
 
-for yr_dir in sorted([d for d in factor_dir.iterdir() if d.is_dir() and d.name.isdigit()]):
+for yr_dir in sorted(
+    [d for d in factor_dir.iterdir() if d.is_dir() and d.name.isdigit()]
+):
     yr = int(yr_dir.name)
-    date_dirs = sorted([d for d in yr_dir.iterdir() if d.is_dir() and d.name[0:2].isdigit()])
+    date_dirs = sorted(
+        [d for d in yr_dir.iterdir() if d.is_dir() and d.name[0:2].isdigit()]
+    )
     if not date_dirs:
         continue
 
@@ -64,12 +78,14 @@ for f in ALL_FACTORS:
             actual_col = year_date_cols[yr][fkey]
             break
 
-    factor_analysis.append({
-        "factor": f,
-        "actual_col": actual_col,
-        "avail_years": avail_years,
-        "n_years": len(avail_years),
-    })
+    factor_analysis.append(
+        {
+            "factor": f,
+            "actual_col": actual_col,
+            "avail_years": avail_years,
+            "n_years": len(avail_years),
+        }
+    )
 
 df_fa = pd.DataFrame(factor_analysis)
 print("\n因子可用性统计:")
@@ -80,6 +96,7 @@ for n in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]:
 
 # ── 3. 读取有数据的因子并做 IC ──────────────────────────────
 print("\nLoading data & computing IC...")
+
 
 def read_factor_data(actual_col: str, year_range: tuple[int, int]) -> pd.DataFrame:
     """读取某个因子全部年份数据，返回(date × symbol)面板."""
@@ -105,9 +122,10 @@ def read_factor_data(actual_col: str, year_range: tuple[int, int]) -> pd.DataFra
         return pd.DataFrame()
     raw = pd.concat(chunks, ignore_index=True)
     raw["date"] = pd.to_datetime(raw["date"])
-    panel = raw.pivot_table(index="date", columns="symbol", values=actual_col, aggfunc="first")
-    panel = panel.apply(pd.to_numeric, errors="coerce").sort_index()
-    return panel
+    panel = raw.pivot_table(
+        index="date", columns="symbol", values=actual_col, aggfunc="first"
+    )
+    return panel.apply(pd.to_numeric, errors="coerce").sort_index()
 
 
 def read_returns(year_range: tuple[int, int]) -> pd.DataFrame:
@@ -130,10 +148,13 @@ def read_returns(year_range: tuple[int, int]) -> pd.DataFrame:
         return pd.DataFrame()
     raw = pd.concat(chunks, ignore_index=True)
     raw["symbol"] = raw["symbol"].str.lower()
-    panel = raw.pivot_table(index="date", columns="symbol", values="change_pct", aggfunc="first")
+    panel = raw.pivot_table(
+        index="date", columns="symbol", values="change_pct", aggfunc="first"
+    )
     panel = panel.apply(pd.to_numeric, errors="coerce")
     panel = panel.sort_index()
     return panel / 100.0  # pct → decimal
+
 
 # Compute returns panel once
 returns = read_returns((2016, 2026))
@@ -181,16 +202,18 @@ for r in factor_analysis:
     ir = mean_ic / std_ic if std_ic > 0 else 0.0
     pos_ratio = float((ics > 0).mean())
 
-    results.append({
-        "factor": f,
-        "actual_col": ac,
-        "n_dates": len(ics),
-        "n_years": n_yrs,
-        "mean_ic": round(mean_ic, 4),
-        "std_ic": round(std_ic, 4),
-        "ic_ir": round(ir, 4),
-        "ic_pos_ratio": round(pos_ratio, 4),
-    })
+    results.append(
+        {
+            "factor": f,
+            "actual_col": ac,
+            "n_dates": len(ics),
+            "n_years": n_yrs,
+            "mean_ic": round(mean_ic, 4),
+            "std_ic": round(std_ic, 4),
+            "ic_ir": round(ir, 4),
+            "ic_pos_ratio": round(pos_ratio, 4),
+        }
+    )
 
 df_res = pd.DataFrame(results)
 if len(df_res) > 0:
@@ -204,7 +227,9 @@ if len(df_res) > 0:
         fam_factors = FAMILY_MAP.get(fam, [])
         found = df_res[df_res["factor"].isin(fam_factors)]
         if len(found) > 0:
-            print(f"  {fam:12s}: {len(found):3d}/{len(fam_factors):3d}  mean_ic={found['mean_ic'].mean():+.4f}  ir={found['ic_ir'].mean():+.4f}")
+            print(
+                f"  {fam:12s}: {len(found):3d}/{len(fam_factors):3d}  mean_ic={found['mean_ic'].mean():+.4f}  ir={found['ic_ir'].mean():+.4f}"
+            )
 
     out_dir = FACTOR_CACHE_DIR / "temp" / "evaluation"
     out_dir.mkdir(parents=True, exist_ok=True)

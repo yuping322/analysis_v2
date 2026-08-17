@@ -212,7 +212,9 @@ class DuckDBEngine:
             sql += f" ORDER BY {order_by}"
         if limit:
             sql += f" LIMIT {limit}"
-        return compat_after_read(self._execute(sql), schema=_resolve_table_schema(table))
+        return compat_after_read(
+            self._execute(sql), schema=_resolve_table_schema(table)
+        )
 
     def query_by_paths(
         self,
@@ -232,7 +234,9 @@ class DuckDBEngine:
         for p in paths:
             try:
                 resolved = self._resolve_cached(p)
-                conn.execute(f"SELECT 1 FROM read_parquet('{resolved.replace(chr(39), chr(39) + chr(39))}') LIMIT 1")
+                conn.execute(
+                    f"SELECT 1 FROM read_parquet('{resolved.replace(chr(39), chr(39) + chr(39))}') LIMIT 1"
+                )
                 valid_paths.append(p)
             except (duckdb.IOException, duckdb.InvalidInputException):
                 logger.warning("Corrupted parquet file, skipping: %s", p)
@@ -475,7 +479,8 @@ class DuckDBEngine:
                     logger.warning(
                         "_discover_files found 0 Hive partitions, "
                         "falling back to rglob: %d files in %s",
-                        len(fallback), table_path,
+                        len(fallback),
+                        table_path,
                     )
                     parts = fallback
         return parts
@@ -509,8 +514,9 @@ class DuckDBEngine:
                     _time.sleep(delay * (attempt + 1))
         if last_err is not None:
             raise last_err
+        msg = "DuckDB query failed with no captured error (max_retries may be 0)"
         raise RuntimeError(
-            "DuckDB query failed with no captured error (max_retries may be 0)"
+            msg
         )
 
     @staticmethod

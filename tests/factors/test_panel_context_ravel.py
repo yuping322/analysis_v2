@@ -15,9 +15,12 @@ class TestFinRavel:
     def test_fin_2d_ravel(self):
         """2D cached array should be raveled to 1D."""
         from analysis_v2.factors._panel_ctx import PanelContext
+
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         daily = pd.DataFrame(
-            np.random.randn(10, 2), index=dates, columns=["close", "volume"],
+            np.random.randn(10, 2),
+            index=dates,
+            columns=["close", "volume"],
         )
         ctx = PanelContext(daily=daily)
         # Manually inject a 2D array into cache (simulating empty multi-col fin data)
@@ -29,9 +32,12 @@ class TestFinRavel:
     def test_fin_unknown_name_returns_nan(self):
         """Unknown financial item should return NaN-filled array."""
         from analysis_v2.factors._panel_ctx import PanelContext
+
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         daily = pd.DataFrame(
-            np.random.randn(10, 2), index=dates, columns=["close", "volume"],
+            np.random.randn(10, 2),
+            index=dates,
+            columns=["close", "volume"],
         )
         ctx = PanelContext(daily=daily)
         result = ctx.fin("nonexistent")
@@ -42,9 +48,12 @@ class TestFinRavel:
     def test_fin_1d_unchanged(self):
         """1D array should pass through unchanged."""
         from analysis_v2.factors._panel_ctx import PanelContext
+
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         daily = pd.DataFrame(
-            np.random.randn(10, 2), index=dates, columns=["close", "volume"],
+            np.random.randn(10, 2),
+            index=dates,
+            columns=["close", "volume"],
         )
         ctx = PanelContext(daily=daily)
         arr = np.random.randn(10)
@@ -56,9 +65,12 @@ class TestFinRavel:
     def test_fin_2d_1xN_ravel(self):
         """2D array with shape (1, N) should be raveled to 1D."""
         from analysis_v2.factors._panel_ctx import PanelContext
+
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         daily = pd.DataFrame(
-            np.random.randn(10, 2), index=dates, columns=["close", "volume"],
+            np.random.randn(10, 2),
+            index=dates,
+            columns=["close", "volume"],
         )
         ctx = PanelContext(daily=daily)
         arr = np.full((1, 3), np.nan)
@@ -70,9 +82,12 @@ class TestFinRavel:
     def test_fin_ttm_no_crash(self):
         """fin_ttm should not crash when called."""
         from analysis_v2.factors._panel_ctx import PanelContext
+
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         daily = pd.DataFrame(
-            np.random.randn(10, 2), index=dates, columns=["close", "volume"],
+            np.random.randn(10, 2),
+            index=dates,
+            columns=["close", "volume"],
         )
         ctx = PanelContext(daily=daily)
         result = ctx.fin_ttm("nonexistent")

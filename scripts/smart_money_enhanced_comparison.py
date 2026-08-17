@@ -23,10 +23,21 @@ from analysis_v2.data.context import DataSourceContext
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s:%(name)s:%(message)s")
 logger = logging.getLogger(__name__)
 
-def info(m):  print(f"  [INFO] {m}")
-def warn(m):  logger.warning(m)
-def fail(m):  print(f"  [FAIL] {m}")
-def header_row(m): print(f"\n  {'─'*70}\n  {m}\n  {'─'*70}")
+
+def info(m):
+    print(f"  [INFO] {m}")
+
+
+def warn(m):
+    logger.warning(m)
+
+
+def fail(m):
+    print(f"  [FAIL] {m}")
+
+
+def header_row(m):
+    print(f"\n  {'─' * 70}\n  {m}\n  {'─' * 70}")
 
 
 # --- CONFIG ---
@@ -42,8 +53,8 @@ ALPHA = 0.05
 MINUTE_CALL_DATE = "2025-06-01"  # ignored by akshare, returns latest N months
 
 INDEX_POOLS = {
-    "csi300":  ("000300.SH", "沪深300"),
-    "csi500":  ("000905.SH", "中证500"),
+    "csi300": ("000300.SH", "沪深300"),
+    "csi500": ("000905.SH", "中证500"),
     "csi1000": ("000852.SH", "中证1000"),
     "chinext": ("399006.SZ", "创业板指"),
 }
@@ -73,19 +84,29 @@ def compute_s1_for_stock(symbol: str, verbose: bool = False) -> dict | None:
     Returns dict { (window, thresh): pd.Series(daily) } or None."""
     try:
         import time as _time
+
         _time.sleep(0.3)  # rate limit for akshare
 
         # Direct akshare call — skip DataSourceContext to avoid baostock timeout
         import akshare as ak
+
         code = symbol.replace(".SH", "").replace(".SZ", "").replace(".BJ", "")
         prefix = "sh" if code.startswith("6") else "sz"
         tx_symbol = f"{prefix}{code}"
         raw = ak.stock_zh_a_minute(symbol=tx_symbol, period="15", adjust="")
         if raw is None or raw.empty or len(raw) < 50:
             return None
-        d = raw.rename(columns={"day": "date", "open": "open", "close": "close",
-                                 "high": "high", "low": "low", "volume": "volume",
-                                 "amount": "amount"})
+        d = raw.rename(
+            columns={
+                "day": "date",
+                "open": "open",
+                "close": "close",
+                "high": "high",
+                "low": "low",
+                "volume": "volume",
+                "amount": "amount",
+            }
+        )
         # akshare returns object columns; convert to numeric
         for c in ["open", "high", "low", "close", "volume", "amount"]:
             d[c] = pd.to_numeric(d[c], errors="coerce")
@@ -132,7 +153,9 @@ def compute_s1_for_stock(symbol: str, verbose: bool = False) -> dict | None:
         return None
 
 
-def load_daily_factors(pool: dict[str, list[str]], start_d: str, end_d: str) -> dict[str, pd.DataFrame]:
+def load_daily_factors(
+    pool: dict[str, list[str]], start_d: str, end_d: str
+) -> dict[str, pd.DataFrame]:
     """Load vol_10, vol_20 from cache, subset to pool."""
     cache = FactorCache()
     daily: dict[str, pd.DataFrame] = {}
@@ -152,7 +175,9 @@ def load_daily_factors(pool: dict[str, list[str]], start_d: str, end_d: str) -> 
     return daily
 
 
-def compute_ic(eval_obj, panel: pd.DataFrame, close_panel: pd.DataFrame, h: int) -> dict | None:
+def compute_ic(
+    eval_obj, panel: pd.DataFrame, close_panel: pd.DataFrame, h: int
+) -> dict | None:
     """Cross-sectional IC for horizon h. Returns stats dict or None."""
     ret = close_panel.pct_change(h).shift(-h)
     common_dates = panel.index.intersection(ret.index)
@@ -183,17 +208,25 @@ def bootstrap_diff(ic_a: pd.Series, ic_b: pd.Series, n_iter: int = N_BOOTSTRAP) 
     """Bootstrap CI for paired mean difference (ic_a - ic_b) from overlapping dates."""
     common = ic_a.index.intersection(ic_b.index)
     if len(common) < 10:
-        return {"diff_mean": np.nan, "ci_lower": np.nan, "ci_upper": np.nan, "p_value": np.nan}
+        return {
+            "diff_mean": np.nan,
+            "ci_lower": np.nan,
+            "ci_upper": np.nan,
+            "p_value": np.nan,
+        }
     a = ic_a.loc[common].values
     b = ic_b.loc[common].values
     diff = a - b
-    diffs_boot = np.random.default_rng(42).choice(diff, size=(n_iter, len(diff)), replace=True)
+    diffs_boot = np.random.default_rng(42).choice(
+        diff, size=(n_iter, len(diff)), replace=True
+    )
     means = diffs_boot.mean(axis=1)
     return {
         "diff_mean": diff.mean(),
         "ci_lower": np.percentile(means, ALPHA / 2 * 100),
         "ci_upper": np.percentile(means, (1 - ALPHA / 2) * 100),
-        "p_value": ((means <= 0).mean() if diff.mean() > 0 else (means >= 0).mean()) * 2,
+        "p_value": ((means <= 0).mean() if diff.mean() > 0 else (means >= 0).mean())
+        * 2,
     }
 
 
@@ -201,7 +234,11 @@ def estimate_turnover(panel: pd.DataFrame, n_groups: int = 5) -> dict:
     """Estimate average churn of top/bottom quantile. Ranks each day, tracks membership change."""
     dates = panel.index.sort_values()
     if len(dates) < 20:
-        return {"top_turnover": np.nan, "bottom_turnover": np.nan, "n_dates": len(dates)}
+        return {
+            "top_turnover": np.nan,
+            "bottom_turnover": np.nan,
+            "n_dates": len(dates),
+        }
 
     top_turnovers = []
     bottom_turnovers = []
@@ -232,7 +269,17 @@ def estimate_turnover(panel: pd.DataFrame, n_groups: int = 5) -> dict:
     }
 
 
-def load_market_and_compute(source, daily_dict, min_stocks, start_d, end_d, s1_panels, eval_obj, h_values, symbol_list):
+def load_market_and_compute(
+    source,
+    daily_dict,
+    min_stocks,
+    start_d,
+    end_d,
+    s1_panels,
+    eval_obj,
+    h_values,
+    symbol_list,
+):
     # load close panel
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start_d, end_d)
@@ -252,12 +299,14 @@ def load_market_and_compute(source, daily_dict, min_stocks, start_d, end_d, s1_p
             st = compute_ic(eval_obj, panel, close_sub, h)
             if st:
                 ics[fname][h] = st
-                info(f"  {fname} h={h:2d}: IC={st['ic_mean']:+.4f} IR={st['ic_ir']:+.2f} pos={st['ic_pos']:.0%} n={st['n_dates']}")
+                info(
+                    f"  {fname} h={h:2d}: IC={st['ic_mean']:+.4f} IR={st['ic_ir']:+.2f} pos={st['ic_pos']:.0%} n={st['n_dates']}"
+                )
 
     # S1: best window per S1 at h=20
     s1_best_ic = {}
     for (w, t), panel in s1_panels.items():
-        key = f"S1_w{w}_t{int(t*100)}"
+        key = f"S1_w{w}_t{int(t * 100)}"
         s1_best_ic[key] = {}
         for h in h_values:
             st = compute_ic(eval_obj, panel, close_sub, h)
@@ -268,8 +317,10 @@ def load_market_and_compute(source, daily_dict, min_stocks, start_d, end_d, s1_p
 
 
 def main():
-    header("Smart Money S1 Enhanced Comparison",
-           "Stratified pools × WINDOW/THRESH sensitivity × bootstrap × turnover")
+    header(
+        "Smart Money S1 Enhanced Comparison",
+        "Stratified pools × WINDOW/THRESH sensitivity × bootstrap × turnover",
+    )
 
     t_start = time.time()
 
@@ -304,19 +355,21 @@ def main():
             errors += 1
         if done % 10 == 0 or done == len(all_symbols):
             elapsed = time.time() - t0
-            info(f"  [{done}/{len(all_symbols)}] {elapsed:.0f}s elapsed, {errors} errors")
+            info(
+                f"  [{done}/{len(all_symbols)}] {elapsed:.0f}s elapsed, {errors} errors"
+            )
 
     # Convert to DataFrames
     s1_dfs: dict[tuple, pd.DataFrame] = {}
     for key, sym_series in s1_panels.items():
         if not sym_series:
             continue
-        df = pd.DataFrame(dict(
-            (sym, ser) for sym, ser in sym_series.items()
-        ))
+        df = pd.DataFrame(dict((sym, ser) for sym, ser in sym_series.items()))
         df.columns = [str(c).lower() for c in df.columns]
         s1_dfs[key] = df
-        info(f"  S1 w={key[0]} t={key[1]:.1f}: panel {df.shape} [{df.index[0].date()} ~ {df.index[-1].date()}]")
+        info(
+            f"  S1 w={key[0]} t={key[1]:.1f}: panel {df.shape} [{df.index[0].date()} ~ {df.index[-1].date()}]"
+        )
 
     if not s1_dfs:
         fail("S1 computation failed for all stocks")
@@ -344,7 +397,9 @@ def main():
     all_close_syms = set(close_panel.columns)
     pool_syms = [s for s in all_symbols if s in all_close_syms]
     close_sub = close_panel[[c for c in close_panel.columns if c in pool_syms]]
-    info(f"  Close panel: {close_sub.shape} [{close_sub.index[0].date()} ~ {close_sub.index[-1].date()}]")
+    info(
+        f"  Close panel: {close_sub.shape} [{close_sub.index[0].date()} ~ {close_sub.index[-1].date()}]"
+    )
 
     # Daily ICs
     daily_ics = {}
@@ -358,7 +413,7 @@ def main():
     # S1 ICs
     s1_all_ics = {}
     for key, panel in s1_dfs.items():
-        label = f"S1_w{key[0]}_t{int(key[1]*100)}"
+        label = f"S1_w{key[0]}_t{int(key[1] * 100)}"
         s1_all_ics[label] = {}
         for h in HORIZONS:
             st = compute_ic(eval_obj, panel, close_sub, h)
@@ -386,25 +441,33 @@ def main():
         if vol20_h20 and s1_h20:
             boot = bootstrap_diff(s1_h20["ic_series"], vol20_h20["ic_series"])
             info(f"  Best S1: {best_s1_label} | vol_20: IC={vol20_h20['ic_mean']:+.4f}")
-            info(f"  S1 − vol20 IC diff: {boot['diff_mean']:+.4f} "
-                 f"95%CI=[{boot['ci_lower']:+.4f}, {boot['ci_upper']:+.4f}] "
-                 f"p={boot['p_value']:.4f}")
+            info(
+                f"  S1 − vol20 IC diff: {boot['diff_mean']:+.4f} "
+                f"95%CI=[{boot['ci_lower']:+.4f}, {boot['ci_upper']:+.4f}] "
+                f"p={boot['p_value']:.4f}"
+            )
             print(f"\n  Bootstrap result (h=20, paired {N_BOOTSTRAP} resamples):")
             print(f"    vol_20 IC mean:         {vol20_h20['ic_mean']:+.4f}")
             print(f"    {best_s1_label} IC mean:      {s1_h20['ic_mean']:+.4f}")
             print(f"    Difference (S1−vol20):   {boot['diff_mean']:+.4f}")
-            print(f"    95% CI:                 [{boot['ci_lower']:+.4f}, {boot['ci_upper']:+.4f}]")
-            sig = boot['ci_lower'] > 0 or boot['ci_upper'] < 0
-            print(f"    {'★ Significant' if sig and boot['p_value'] < ALPHA else 'Not significant'} "
-                  f"(p={boot['p_value']:.4f})")
+            print(
+                f"    95% CI:                 [{boot['ci_lower']:+.4f}, {boot['ci_upper']:+.4f}]"
+            )
+            sig = boot["ci_lower"] > 0 or boot["ci_upper"] < 0
+            print(
+                f"    {'★ Significant' if sig and boot['p_value'] < ALPHA else 'Not significant'} "
+                f"(p={boot['p_value']:.4f})"
+            )
 
     # --- Step 6: Turnover ---
     header_row("Step 6: Turnover analysis")
     for fname, panel in daily_dict.items():
         to = estimate_turnover(panel, n_groups=5)
         if to and not np.isnan(to["top_turnover"]):
-            info(f"  {fname}: top-bucket turnover {to['top_turnover']:.1%}/day, "
-                 f"bottom {to['bottom_turnover']:.1%}/day ({to['n_dates']} dates)")
+            info(
+                f"  {fname}: top-bucket turnover {to['top_turnover']:.1%}/day, "
+                f"bottom {to['bottom_turnover']:.1%}/day ({to['n_dates']} dates)"
+            )
 
     # Best S1 turnover
     if best_s1_label and best_s1_label in s1_all_ics:
@@ -414,8 +477,10 @@ def main():
         if s1_panel_best is not None:
             to = estimate_turnover(s1_panel_best, n_groups=5)
             if to and not np.isnan(to["top_turnover"]):
-                info(f"  {best_s1_label}: top-bucket turnover {to['top_turnover']:.1%}/day, "
-                     f"bottom {to['bottom_turnover']:.1%}/day ({to['n_dates']} dates)")
+                info(
+                    f"  {best_s1_label}: top-bucket turnover {to['top_turnover']:.1%}/day, "
+                    f"bottom {to['bottom_turnover']:.1%}/day ({to['n_dates']} dates)"
+                )
 
     # --- Step 7: Cross-sectional rank correlation ---
     header_row("Step 7: Cross-sectional rank correlation (S1 vs vol_20)")
@@ -427,22 +492,30 @@ def main():
             common_dates = s1_panel_best.index.intersection(daily_dict["vol_20"].index)
             rho_vals = []
             for d in common_dates:
-                merged = pd.DataFrame({
-                    "s1": s1_panel_best.loc[d],
-                    "vol20": daily_dict["vol_20"].loc[d],
-                }).dropna()
+                merged = pd.DataFrame(
+                    {
+                        "s1": s1_panel_best.loc[d],
+                        "vol20": daily_dict["vol_20"].loc[d],
+                    }
+                ).dropna()
                 if len(merged) >= 10:
-                    rho_vals.append(merged["s1"].corr(merged["vol20"], method="spearman"))
+                    rho_vals.append(
+                        merged["s1"].corr(merged["vol20"], method="spearman")
+                    )
             if rho_vals:
                 m = np.mean(rho_vals)
                 s = np.std(rho_vals)
-                info(f"  Rank corr({best_s1_label}, vol_20): mean={m:.3f} std={s:.3f} ({len(rho_vals)} dates)")
+                info(
+                    f"  Rank corr({best_s1_label}, vol_20): mean={m:.3f} std={s:.3f} ({len(rho_vals)} dates)"
+                )
 
     # --- Print Summary Table ---
     header_row("SUMMARY: Best IC at each horizon")
 
-    print(f"\n{'Factor':>22} {'h':>3} {'IC_mean':>9} {'IC_IR':>9} {'Pos%':>7} {'Dates':>7} {'Stocks':>7}")
-    print(f"  {'─'*64}")
+    print(
+        f"\n{'Factor':>22} {'h':>3} {'IC_mean':>9} {'IC_IR':>9} {'Pos%':>7} {'Dates':>7} {'Stocks':>7}"
+    )
+    print(f"  {'─' * 64}")
 
     # Collect best for each horizon
     for h in HORIZONS:
@@ -454,7 +527,9 @@ def main():
             if h in ih:
                 rows.append((label, ih[h]))
         for name, r in sorted(rows, key=lambda x: -abs(x[1]["ic_mean"])):
-            print(f"  {name:>22} {h:>3} {r['ic_mean']:>+9.4f} {r['ic_ir']:>+9.2f} {r['ic_pos']:>7.0%} {r['n_dates']:>7} {r['n_stocks']:>7}")
+            print(
+                f"  {name:>22} {h:>3} {r['ic_mean']:>+9.4f} {r['ic_ir']:>+9.2f} {r['ic_pos']:>7.0%} {r['n_dates']:>7} {r['n_stocks']:>7}"
+            )
 
     # --- Step 8: Sensitivity table ---
     header_row("S1 Sensitivity: IC(h=20) by WINDOW × THRESH")
@@ -465,7 +540,7 @@ def main():
     for t in THRESH_VALUES:
         print(f"  {t:>5.1f}  ", end="")
         for w in WINDOW_VALUES:
-            label = f"S1_w{w}_t{int(t*100)}"
+            label = f"S1_w{w}_t{int(t * 100)}"
             val = ""
             if label in s1_all_ics and 20 in s1_all_ics[label]:
                 ic = s1_all_ics[label][20]["ic_mean"]
@@ -480,9 +555,11 @@ def main():
     vol20_h20 = daily_ics.get("vol_20", {}).get(20, {})
     vol10_h20 = daily_ics.get("vol_10", {}).get(20, {})
 
-    print(f"\n  Sample: {len(set(all_symbols))} stocks ({len(pools)} pools, {N_PER_POOL}/pool)")
+    print(
+        f"\n  Sample: {len(set(all_symbols))} stocks ({len(pools)} pools, {N_PER_POOL}/pool)"
+    )
     print(f"  Period: {common_start.date()} ~ {common_end.date()}")
-    print(f"  Total time: {(time.time()-t_start)/60:.1f} min")
+    print(f"  Total time: {(time.time() - t_start) / 60:.1f} min")
 
     # Find best S1 at h=20
     best_s1 = None
@@ -494,13 +571,21 @@ def main():
                 best_s1_ic = ic_abs
                 best_s1 = (label, ih[20])
 
-    print(f"\n  Best daily vol_20@20: IC={vol20_h20.get('ic_mean', 'N/A'):+} IR={vol20_h20.get('ic_ir', 'N/A'):+}")
-    print(f"  Best daily vol_10@20: IC={vol10_h20.get('ic_mean', 'N/A'):+} IR={vol10_h20.get('ic_ir', 'N/A'):+}")
+    print(
+        f"\n  Best daily vol_20@20: IC={vol20_h20.get('ic_mean', 'N/A'):+} IR={vol20_h20.get('ic_ir', 'N/A'):+}"
+    )
+    print(
+        f"  Best daily vol_10@20: IC={vol10_h20.get('ic_mean', 'N/A'):+} IR={vol10_h20.get('ic_ir', 'N/A'):+}"
+    )
     if best_s1:
-        print(f"  Best S1 @20: {best_s1[0]} IC={best_s1[1]['ic_mean']:+.4f} IR={best_s1[1]['ic_ir']:+.2f}")
+        print(
+            f"  Best S1 @20: {best_s1[0]} IC={best_s1[1]['ic_mean']:+.4f} IR={best_s1[1]['ic_ir']:+.2f}"
+        )
 
-    print(f"\n  Time cost: {(time.time()-t_start)/60:.1f} min ({len(all_symbols)} stocks)")
-    print(f"  {'─'*60}")
+    print(
+        f"\n  Time cost: {(time.time() - t_start) / 60:.1f} min ({len(all_symbols)} stocks)"
+    )
+    print(f"  {'─' * 60}")
     print()
 
 

@@ -131,7 +131,9 @@ class ThemeResonanceFactor(FactorBase):
     ) -> pd.Series:
         basket = _get_basket(symbol)
         if basket is None or len(basket) < 3:
-            return pd.Series([np.nan], index=[pd.Timestamp(end_date or pd.Timestamp.today())])
+            return pd.Series(
+                [np.nan], index=[pd.Timestamp(end_date or pd.Timestamp.today())]
+            )
 
         if self._metric == "resonance":
             total = len(basket)
@@ -188,7 +190,9 @@ class ThemeResonanceFactor(FactorBase):
             returns_list = []
             for sym in basket:
                 try:
-                    df = ds.get_stock_daily(sym, end_date=end_date, count=self._window + 5)
+                    df = ds.get_stock_daily(
+                        sym, end_date=end_date, count=self._window + 5
+                    )
                     if df is not None and not df.empty:
                         ret = df["close"].pct_change().sum()
                         returns_list.append((sym, ret))
@@ -213,6 +217,7 @@ class ThemeResonanceFactor(FactorBase):
 
 
 # ── 注册 4 个因子 ───────────────────────────────────────────────────
+
 
 @FactorRegistry.register("theme_resonance_5d")
 class ThemeResonance5d(ThemeResonanceFactor):

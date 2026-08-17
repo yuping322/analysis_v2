@@ -9,6 +9,7 @@
 用法：
   uv run python3 scripts/alpha_pipeline_v3.py [--start 2024-06-01] [--end 2026-06-30]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -37,9 +38,13 @@ END = "2026-06-30"
 COST = 0.001  # 0.1% 单边
 
 CORE_FACTORS = [
-    "liquidity_amihud", "defense_price_stability",
-    "dim_quality", "defense_quality_raw",
-    "pb_ratio", "pe_ratio", "dv_ratio",
+    "liquidity_amihud",
+    "defense_price_stability",
+    "dim_quality",
+    "defense_quality_raw",
+    "pb_ratio",
+    "pe_ratio",
+    "dv_ratio",
     "flow_net_mom_20",
 ]
 FINANCIAL_FACTORS = ["f_score", "roa1", "yoy_roe", "ps_ratio", "pcf_ratio"]
@@ -66,7 +71,7 @@ def read_factor_cache(dt: str, cols: list[str]) -> pd.DataFrame:
         schema_cols = set(pd.read_parquet(fp).iloc[:0].columns)
         need = [c for c in cols if c in schema_cols]
         if need:
-            df = pd.read_parquet(fp, columns=["symbol", "date"] + need)
+            df = pd.read_parquet(fp, columns=["symbol", "date", *need])
             df["symbol"] = df["symbol"].astype(str).str.lower()
             parts.append(df)
     if not parts:
@@ -75,7 +80,9 @@ def read_factor_cache(dt: str, cols: list[str]) -> pd.DataFrame:
         p["date"] = pd.to_datetime(p["date"])
     merged = parts[0]
     for p in parts[1:]:
-        overlap = (set(merged.columns) - {"date", "symbol"}) & (set(p.columns) - {"date", "symbol"})
+        overlap = (set(merged.columns) - {"date", "symbol"}) & (
+            set(p.columns) - {"date", "symbol"}
+        )
         if overlap:
             p = p.drop(columns=list(overlap))
         merged = merged.merge(p, on=["date", "symbol"], how="outer")
@@ -89,8 +96,10 @@ def read_valuation(dt: str) -> pd.DataFrame:
     fps = list(d.glob("*.parquet"))
     if not fps:
         return pd.DataFrame()
-    df = pd.read_parquet(fps[0], columns=["symbol", "pe_ratio", "pb_ratio",
-                                           "ps_ratio", "pcf_ratio", "dv_ratio"])
+    df = pd.read_parquet(
+        fps[0],
+        columns=["symbol", "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio"],
+    )
     df["symbol"] = df["symbol"].astype(str).str.lower()
     df["date"] = pd.Timestamp(dt)
     for c in ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio"]:
@@ -138,8 +147,11 @@ def load_all(start: str, end: str):
         if i % 60 == 0:
             logger.info("  加载进度: %d/%d", i, len(dates))
 
-        cache_cols = [c for c in ALL_FACTORS if c not in
-                       ("pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio")]
+        cache_cols = [
+            c
+            for c in ALL_FACTORS
+            if c not in ("pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio")
+        ]
         if cache_cols:
             fdf = read_factor_cache(dt, cache_cols)
             if not fdf.empty:
@@ -155,9 +167,21 @@ def load_all(start: str, end: str):
             return_records.append(rdf)
 
     logger.info("合并数据...")
-    factor_all = pd.concat(factor_records, ignore_index=True) if factor_records else pd.DataFrame()
-    val_all = pd.concat(valuation_records, ignore_index=True) if valuation_records else pd.DataFrame()
-    ret_all = pd.concat(return_records, ignore_index=True) if return_records else pd.DataFrame()
+    factor_all = (
+        pd.concat(factor_records, ignore_index=True)
+        if factor_records
+        else pd.DataFrame()
+    )
+    val_all = (
+        pd.concat(valuation_records, ignore_index=True)
+        if valuation_records
+        else pd.DataFrame()
+    )
+    ret_all = (
+        pd.concat(return_records, ignore_index=True)
+        if return_records
+        else pd.DataFrame()
+    )
 
     if not factor_all.empty and not val_all.empty:
         factor_all["date"] = pd.to_datetime(factor_all["date"])
@@ -167,15 +191,17 @@ def load_all(start: str, end: str):
     elif not factor_all.empty:
         merged = factor_all
     else:
-        raise RuntimeError("No data loaded")
+        msg = "No data loaded"
+        raise RuntimeError(msg)
 
     logger.info("构建面板...")
     panels = {}
     cols = [c for c in merged.columns if c not in ("date", "symbol")]
     for col in cols:
         try:
-            panel = merged.pivot_table(index="date", columns="symbol",
-                                       values=col, aggfunc="first")
+            panel = merged.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
             panel = panel.apply(pd.to_numeric, errors="coerce").sort_index()
             panel = panel.ffill(axis=0, limit=5)
             panels[col] = panel
@@ -183,10 +209,13 @@ def load_all(start: str, end: str):
             continue
     logger.info("面板数: %d", len(panels))
 
-    ret_panel = ret_all.pivot_table(index="date", columns="symbol",
-                                    values="change_pct", aggfunc="first")
+    ret_panel = ret_all.pivot_table(
+        index="date", columns="symbol", values="change_pct", aggfunc="first"
+    )
     ret_panel = ret_panel.apply(pd.to_numeric, errors="coerce").sort_index()
-    logger.info("收益率面板: %d dates × %d symbols", len(ret_panel), len(ret_panel.columns))
+    logger.info(
+        "收益率面板: %d dates × %d symbols", len(ret_panel), len(ret_panel.columns)
+    )
 
     return panels, ret_panel
 
@@ -217,8 +246,9 @@ def combine_equal(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     for v in valid:
         col_counts.update(v.columns)
     # 至少 60% 因子有数据的股票
-    wide_cols = [c for c, cnt in col_counts.most_common()
-                 if cnt >= max(2, int(n_factor * 0.6))]
+    wide_cols = [
+        c for c, cnt in col_counts.most_common() if cnt >= max(2, int(n_factor * 0.6))
+    ]
 
     result = pd.DataFrame(0.0, index=all_dates, columns=wide_cols, dtype=float)
     count = pd.DataFrame(0, index=all_dates, columns=wide_cols, dtype=float)
@@ -227,7 +257,8 @@ def combine_equal(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
             if c in v.columns:
                 result.loc[v.index, c] = result.loc[v.index, c].add(v[c], fill_value=0)
                 count.loc[v.index, c] = count.loc[v.index, c].add(
-                    v[c].notna().astype(int), fill_value=0)
+                    v[c].notna().astype(int), fill_value=0
+                )
 
     result = result / count.replace(0, float("nan"))
     result = result.sort_index()
@@ -304,7 +335,9 @@ def compute_metrics(ic: pd.Series, ls_ret: pd.Series, label: str) -> dict:
     return m
 
 
-def cross_ic(factor: pd.DataFrame, returns: pd.DataFrame, min_stocks: int = 30) -> pd.Series:
+def cross_ic(
+    factor: pd.DataFrame, returns: pd.DataFrame, min_stocks: int = 30
+) -> pd.Series:
     """截面 IC（用 T 日因子 vs T+1 收益，避免前视）"""
     common_dates = factor.index.intersection(returns.index).sort_values()
     ics = {}
@@ -359,15 +392,19 @@ def main():
     logger.info("")
     logger.info("=== 1) evaluation: 滚动 IC 测试 ===")
     from analysis_v2.evaluation.rolling_ic import RollingICTest
+
     eval_test = RollingICTest(
         train_window=args.train_window,
         test_window=args.test_window,
         step=args.test_window,
     )
     eval_result = eval_test.run(valid_panels, returns)
-    logger.info("  窗口数: %d, 平均 OOS Sharpe: %.2f, Sharpe 标准差: %.2f",
-                eval_result.n_windows,
-                eval_result.avg_oos_sharpe, eval_result.sharpe_std)
+    logger.info(
+        "  窗口数: %d, 平均 OOS Sharpe: %.2f, Sharpe 标准差: %.2f",
+        eval_result.n_windows,
+        eval_result.avg_oos_sharpe,
+        eval_result.sharpe_std,
+    )
 
     logger.info("")
     logger.info("=== 2) backtesting: 滚动 Alpha 回测 ===")
@@ -375,6 +412,7 @@ def main():
         RollingAlphaConfig,
         RollingAlphaTest,
     )
+
     bt_config = RollingAlphaConfig(
         train_window=args.train_window,
         test_window=args.test_window,
@@ -383,13 +421,17 @@ def main():
     )
     bt_test = RollingAlphaTest(bt_config)
     bt_result = bt_test.run(valid_panels, returns)
-    logger.info("  窗口数: %d, 平均 OOS Sharpe: %.2f, 稳定性: %.2f",
-                bt_result.n_windows,
-                bt_result.avg_oos_sharpe, bt_result.stability_score)
+    logger.info(
+        "  窗口数: %d, 平均 OOS Sharpe: %.2f, 稳定性: %.2f",
+        bt_result.n_windows,
+        bt_result.avg_oos_sharpe,
+        bt_result.stability_score,
+    )
 
     logger.info("")
     logger.info("=== 3) ml: Walk-Forward 多因子验证 ===")
     from analysis_v2.ml.rolling_walk_forward import RollingWalkForward
+
     wf = RollingWalkForward(
         n_splits=args.n_splits,
         train_days=args.train_window,
@@ -398,9 +440,12 @@ def main():
         expanding=True,
     )
     wf_result = wf.run(valid_panels, returns)
-    logger.info("  Fold 数: %d, 平均 OOS Sharpe: %.2f, Sharpe Drop: %.2f",
-                wf_result.n_folds,
-                wf_result.avg_oos_sharpe, wf_result.sharpe_drop)
+    logger.info(
+        "  Fold 数: %d, 平均 OOS Sharpe: %.2f, Sharpe Drop: %.2f",
+        wf_result.n_folds,
+        wf_result.avg_oos_sharpe,
+        wf_result.sharpe_drop,
+    )
 
     # Step 4: 输出
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -461,7 +506,8 @@ def main():
             ],
         },
         "meta": {
-            "start": start, "end": end,
+            "start": start,
+            "end": end,
             "factors": len(valid_names),
             "cost": COST,
             "train_window": args.train_window,
@@ -480,9 +526,9 @@ def main():
         "",
         f"**日期**: {start} → {end}",
         f"**因子**: {len(valid_names)}/{len(ALL_FACTORS)} 可用 (5 家族)",
-        f"**交易成本**: {COST*100:.1f}%/边",
+        f"**交易成本**: {COST * 100:.1f}%/边",
         f"**滚动窗口**: train={args.train_window}d / test={args.test_window}d / splits={args.n_splits}",
-        f"**耗时**: {time.time()-t0:.1f}s",
+        f"**耗时**: {time.time() - t0:.1f}s",
         "",
         "## 修复说明",
         "",
@@ -499,10 +545,15 @@ def main():
         "|---|---|",
     ]
     for k, fmt in [
-        ("mean_ic", "{:.4f}"), ("ir", "{:.2f}"), ("ic_positive", "{:.1%}"),
-        ("ls_annual", "{:.2%}"), ("ls_vol", "{:.2%}"),
-        ("ls_sharpe", "{:.2f}"), ("ls_max_dd", "{:.2%}"),
-        ("ls_calmar", "{:.2f}"), ("n_dates_ls", "{:.0f}"),
+        ("mean_ic", "{:.4f}"),
+        ("ir", "{:.2f}"),
+        ("ic_positive", "{:.1%}"),
+        ("ls_annual", "{:.2%}"),
+        ("ls_vol", "{:.2%}"),
+        ("ls_sharpe", "{:.2f}"),
+        ("ls_max_dd", "{:.2%}"),
+        ("ls_calmar", "{:.2f}"),
+        ("n_dates_ls", "{:.0f}"),
     ]:
         v = metrics_static.get(k)
         lines.append(f"| {k} | {fmt.format(v) if v is not None else '—'} |")
@@ -590,7 +641,9 @@ def main():
         lines.append("- OOS 夏普通用，需要进一步优化")
 
     if abs(bt_result.sharpe_decay) > 1.0:
-        lines.append(f"- 夏普衰减 {bt_result.sharpe_decay:+.2f}，**因子有时效性**（末期失效或转弱）")
+        lines.append(
+            f"- 夏普衰减 {bt_result.sharpe_decay:+.2f}，**因子有时效性**（末期失效或转弱）"
+        )
 
     lines += [
         "",
@@ -599,15 +652,23 @@ def main():
     ]
 
     (out_dir / "report.md").write_text("\n".join(lines))
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "cmd": "alpha_pipeline_v3.py",
-        "args": {"start": start, "end": end,
-                 "train_window": args.train_window,
-                 "test_window": args.test_window,
-                 "n_splits": args.n_splits},
-        "ts": datetime.now().isoformat(),
-        "exit": 0,
-    }, indent=2))
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "cmd": "alpha_pipeline_v3.py",
+                "args": {
+                    "start": start,
+                    "end": end,
+                    "train_window": args.train_window,
+                    "test_window": args.test_window,
+                    "n_splits": args.n_splits,
+                },
+                "ts": datetime.now().isoformat(),
+                "exit": 0,
+            },
+            indent=2,
+        )
+    )
 
     logger.info("结果目录: %s", out_dir)
     print("\n" + "\n".join(lines))

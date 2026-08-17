@@ -298,8 +298,7 @@ class RFScore7PB10Strategy(BaseStrategy):
                         .fillna(0)
                     )
                 )
-        composite = sum(components)
-        return composite
+        return sum(components)
 
     def _select(
         self,

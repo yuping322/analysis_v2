@@ -26,7 +26,9 @@ def compute_single_symbol(factor, symbol: str, end_date: str, **kwargs) -> pd.Se
     return result
 
 
-def compute_batch_all(factor, symbols: list[str], end_date: str, **kwargs) -> pd.DataFrame:
+def compute_batch_all(
+    factor, symbols: list[str], end_date: str, **kwargs
+) -> pd.DataFrame:
     """调用compute_batch获取所有symbol结果。"""
     return factor.compute_batch(symbols, end_date=end_date, **kwargs)
 
@@ -50,7 +52,10 @@ def compare_results(
     # 确保索引对齐
     batch_col = batch_result[symbol] if symbol in batch_result.columns else None
     if batch_col is None:
-        return False, f"Symbol {symbol} not in batch_result columns: {batch_result.columns.tolist()}"
+        return (
+            False,
+            f"Symbol {symbol} not in batch_result columns: {batch_result.columns.tolist()}",
+        )
 
     # 使用numpy数组直接对比，不依赖pandas索引
     serial_values = serial_result.values.astype(float)
@@ -84,7 +89,10 @@ def compare_results(
         values_match = True  # 都是NaN也算一致
 
     if not nan_match:
-        return False, f"NaN positions differ: serial has {serial_nan.sum()} NaN, batch has {batch_nan.sum()} NaN"
+        return (
+            False,
+            f"NaN positions differ: serial has {serial_nan.sum()} NaN, batch has {batch_nan.sum()} NaN",
+        )
 
     if not values_match:
         max_diff = np.abs(serial_vals[valid_mask] - batch_vals[valid_mask]).max()

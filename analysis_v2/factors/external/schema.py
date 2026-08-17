@@ -60,7 +60,15 @@ def _build_detail(d: dict) -> str:
         parts.append(f"pool={meta['stock_pool']}")
     if meta.get("horizon") is not None:
         parts.append(f"h={meta['horizon']}")
-    for k in ("rank_ic", "ic_mean", "ic_ir", "oos_rank_ic", "oos_ic_ir", "sharpe", "turnover"):
+    for k in (
+        "rank_ic",
+        "ic_mean",
+        "ic_ir",
+        "oos_rank_ic",
+        "oos_ic_ir",
+        "sharpe",
+        "turnover",
+    ):
         v = meta.get(k)
         if v is not None:
             parts.append(f"{k}={v:.4f}")
@@ -69,11 +77,14 @@ def _build_detail(d: dict) -> str:
 
 def validate_document(doc: dict) -> list[ExternalFactorSpec]:
     if not isinstance(doc, dict):
-        raise FactorSchemaError("Root must be a JSON object with 'factors' array")
+        msg = "Root must be a JSON object with 'factors' array"
+        raise FactorSchemaError(msg)
     if "factors" not in doc:
-        raise FactorSchemaError("Missing required 'factors' array")
+        msg = "Missing required 'factors' array"
+        raise FactorSchemaError(msg)
     if not isinstance(doc["factors"], list):
-        raise FactorSchemaError("'factors' must be an array")
+        msg = "'factors' must be an array"
+        raise FactorSchemaError(msg)
     if not doc["factors"]:
         logger.warning("Empty factors array, nothing to import")
         return []
@@ -99,7 +110,8 @@ def _validate_single(entry: dict, idx: int) -> ExternalFactorSpec:
 
     name: str = entry["name"]
     if not isinstance(name, str) or not name.strip():
-        raise FactorSchemaError("'name' must be a non-empty string")
+        msg = "'name' must be a non-empty string"
+        raise FactorSchemaError(msg)
     name = name.strip()
 
     expression = entry.get("expression")
@@ -110,6 +122,9 @@ def _validate_single(entry: dict, idx: int) -> ExternalFactorSpec:
         values_file = entry.get("values_file")
         values = entry.get("values")
         if not values_file and not values:
-            raise FactorSchemaError("type='stored' requires 'values_file' or inline 'values'")
+            msg = "type='stored' requires 'values_file' or inline 'values'"
+            raise FactorSchemaError(
+                msg
+            )
 
     return ExternalFactorSpec.from_dict(entry)

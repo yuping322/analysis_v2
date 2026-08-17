@@ -93,6 +93,7 @@ def test_expression_equivalence_both_paths(tmp_path, monkeypatch):
 
     # Import the graduated module.
     import importlib.util as _iu
+
     spec = _iu.spec_from_file_location("equiv_champ_mod", result.target_path)
     assert spec is not None and spec.loader is not None
     module = _iu.module_from_spec(spec)

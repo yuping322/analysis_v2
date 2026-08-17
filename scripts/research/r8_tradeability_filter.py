@@ -38,8 +38,7 @@ def is_limit_down(close, limit_down_price):
 
 def classify_st_series(limit_up_price, pre_close):
     ratio = (limit_up_price - pre_close) / pre_close
-    st_mask = (ratio >= 0.045) & (ratio <= 0.055)
-    return st_mask
+    return (ratio >= 0.045) & (ratio <= 0.055)
 
 
 def main():
@@ -84,8 +83,12 @@ def main():
             limit_up_price_dict[ts] = s.limit_up_price
             limit_down_price_dict[ts] = s.limit_down_price
 
-    limit_up = pd.DataFrame(limit_up_price_dict).T.reindex(index=all_dates, columns=close.columns)
-    limit_down = pd.DataFrame(limit_down_price_dict).T.reindex(index=all_dates, columns=close.columns)
+    limit_up = pd.DataFrame(limit_up_price_dict).T.reindex(
+        index=all_dates, columns=close.columns
+    )
+    limit_down = pd.DataFrame(limit_down_price_dict).T.reindex(
+        index=all_dates, columns=close.columns
+    )
     print(f"  limit_up panel: {limit_up.shape}")
 
     # Compute ST mask: stocks where limit_up/pre_close ≈ 5%
@@ -133,7 +136,9 @@ def main():
     T, S = close_t.shape
     ret_5d_mat = np.full_like(close_t, np.nan)
     if T >= 6:
-        ret_5d_mat[5:] = close_t[4:-1] / np.where(close_t[:-5] > 0, close_t[:-5], np.nan) - 1
+        ret_5d_mat[5:] = (
+            close_t[4:-1] / np.where(close_t[:-5] > 0, close_t[:-5], np.nan) - 1
+        )
     # ret_5d_mat[t] = return over [t-5, t-1], i.e. yesterday's 5d return
 
     symbols = close.columns.tolist()
@@ -165,16 +170,18 @@ def main():
         tradeable = candidates & (~st_row) & (~up_row)
         n_tradeable = tradeable.sum()
 
-        q2_records.append({
-            "date": d,
-            "candidates_raw": n_raw,
-            "candidates_tradeable": n_tradeable,
-            "blocked_st": blocked_st,
-            "blocked_limit_up": blocked_up,
-            "blocked_limit_down": blocked_down,
-            "pct_remaining": round(n_tradeable / max(n_raw, 1) * 100, 1),
-            "has_enough": n_tradeable >= 5,
-        })
+        q2_records.append(
+            {
+                "date": d,
+                "candidates_raw": n_raw,
+                "candidates_tradeable": n_tradeable,
+                "blocked_st": blocked_st,
+                "blocked_limit_up": blocked_up,
+                "blocked_limit_down": blocked_down,
+                "pct_remaining": round(n_tradeable / max(n_raw, 1) * 100, 1),
+                "has_enough": n_tradeable >= 5,
+            }
+        )
 
     q2 = pd.DataFrame(q2_records)
     q2.to_parquet(f"{OUTPUT_DIR}/q2_reversal_sim.parquet")
@@ -284,7 +291,12 @@ def main():
         return round(amihud * order_size_b * 10000, 2)
 
     slippage_table = {}
-    for order_label, order_size in [("10万", 0.001), ("100万", 0.01), ("500万", 0.05), ("1000万", 0.1)]:
+    for order_label, order_size in [
+        ("10万", 0.001),
+        ("100万", 0.01),
+        ("500万", 0.05),
+        ("1000万", 0.1),
+    ]:
         slip = {}
         for tier_name in ["top50", "top300", "top1000", "small"]:
             s = amihud_to_slippage(q3_tiers[tier_name]["median_amihud"], order_size)
@@ -315,7 +327,7 @@ def main():
     report += "\n### 涨停 / 跌停 / ST 密集度分位\n\n"
     report += "| 分位 | 涨停 | 跌停 | ST |\n|:----:|:----:|:----:|:--:|\n"
     for pct in [5, 25, 50, 75, 90, 95]:
-        report += f"| {pct}% | {q1.limit_up.quantile(pct/100):.0f} | {q1.limit_down.quantile(pct/100):.0f} | {q1.st.quantile(pct/100):.0f} |\n"
+        report += f"| {pct}% | {q1.limit_up.quantile(pct / 100):.0f} | {q1.limit_down.quantile(pct / 100):.0f} | {q1.st.quantile(pct / 100):.0f} |\n"
 
     worst_up = q1.nlargest(10, "limit_up")
     worst_down = q1.nlargest(10, "limit_down")
@@ -343,7 +355,7 @@ def main():
 | 日均被涨停阻挡 | {q2.blocked_limit_up.mean():.1f} |
 | 日均被跌停阻挡 | {q2.blocked_limit_down.mean():.1f} |
 | **候选保留率** | **{q2.pct_remaining.mean():.1f}%** |
-| **有足够标的 (≥5 只) 的交易日占比** | **{q2.has_enough.mean()*100:.1f}%** |
+| **有足够标的 (≥5 只) 的交易日占比** | **{q2.has_enough.mean() * 100:.1f}%** |
 
 ### 候选保留率分布
 
@@ -369,11 +381,11 @@ def main():
 
 | 层级 | 样本数 | 中位市值(亿) | 中位 Amihud | 均值 Amihud | 中位成交额(亿) |
 |:----:|:------:|:---------:|:-----------:|:-----------:|:------------:|
-| **Top 50** | {q3_tiers['top50']['count']:,} | {q3_tiers['top50']['median_mcap_b']:.0f} | **{q3_tiers['top50']['median_amihud']:.6f}** | {q3_tiers['top50']['mean_amihud']:.6f} | {q3_tiers['top50']['median_amount_b']:.1f} |
-| **Top 300** | {q3_tiers['top300']['count']:,} | {q3_tiers['top300']['median_mcap_b']:.0f} | **{q3_tiers['top300']['median_amihud']:.6f}** | {q3_tiers['top300']['mean_amihud']:.6f} | {q3_tiers['top300']['median_amount_b']:.1f} |
-| **Top 1000** | {q3_tiers['top1000']['count']:,} | {q3_tiers['top1000']['median_mcap_b']:.0f} | **{q3_tiers['top1000']['median_amihud']:.6f}** | {q3_tiers['top1000']['mean_amihud']:.6f} | {q3_tiers['top1000']['median_amount_b']:.1f} |
-| **小盘** | {q3_tiers['small']['count']:,} | {q3_tiers['small']['median_mcap_b']:.0f} | **{q3_tiers['small']['median_amihud']:.6f}** | {q3_tiers['small']['mean_amihud']:.6f} | {q3_tiers['small']['median_amount_b']:.1f} |
-| **全市场** | {q3_overall['count']:,} | | **{q3_overall['median_amihud']:.6f}** | {q3_overall['mean_amihud']:.6f} | {q3_overall['median_amount_b']:.1f} |
+| **Top 50** | {q3_tiers["top50"]["count"]:,} | {q3_tiers["top50"]["median_mcap_b"]:.0f} | **{q3_tiers["top50"]["median_amihud"]:.6f}** | {q3_tiers["top50"]["mean_amihud"]:.6f} | {q3_tiers["top50"]["median_amount_b"]:.1f} |
+| **Top 300** | {q3_tiers["top300"]["count"]:,} | {q3_tiers["top300"]["median_mcap_b"]:.0f} | **{q3_tiers["top300"]["median_amihud"]:.6f}** | {q3_tiers["top300"]["mean_amihud"]:.6f} | {q3_tiers["top300"]["median_amount_b"]:.1f} |
+| **Top 1000** | {q3_tiers["top1000"]["count"]:,} | {q3_tiers["top1000"]["median_mcap_b"]:.0f} | **{q3_tiers["top1000"]["median_amihud"]:.6f}** | {q3_tiers["top1000"]["mean_amihud"]:.6f} | {q3_tiers["top1000"]["median_amount_b"]:.1f} |
+| **小盘** | {q3_tiers["small"]["count"]:,} | {q3_tiers["small"]["median_mcap_b"]:.0f} | **{q3_tiers["small"]["median_amihud"]:.6f}** | {q3_tiers["small"]["mean_amihud"]:.6f} | {q3_tiers["small"]["median_amount_b"]:.1f} |
+| **全市场** | {q3_overall["count"]:,} | | **{q3_overall["median_amihud"]:.6f}** | {q3_overall["mean_amihud"]:.6f} | {q3_overall["median_amount_b"]:.1f} |
 
 ### 不同订单规模的预期滑点 (bps)
 
@@ -391,11 +403,11 @@ def main():
 
 | 层级 | P95 | P99 | P99 × 100万滑点 |
 |:----:|:---:|:---:|:--------------:|
-| Top 50 | {q3_tiers['top50']['p95_amihud']:.6f} | {q3_tiers['top50']['p99_amihud']:.6f} | {amihud_to_slippage(q3_tiers['top50']['p99_amihud'], 0.01)} bps |
-| Top 300 | {q3_tiers['top300']['p95_amihud']:.6f} | {q3_tiers['top300']['p99_amihud']:.6f} | {amihud_to_slippage(q3_tiers['top300']['p99_amihud'], 0.01)} bps |
-| Top 1000 | {q3_tiers['top1000']['p95_amihud']:.6f} | {q3_tiers['top1000']['p99_amihud']:.6f} | {amihud_to_slippage(q3_tiers['top1000']['p99_amihud'], 0.01)} bps |
-| 小盘 | {q3_tiers['small']['p95_amihud']:.6f} | {q3_tiers['small']['p99_amihud']:.6f} | {amihud_to_slippage(q3_tiers['small']['p99_amihud'], 0.01)} bps |
-| 全市场 | {q3_overall['p95_amihud']:.6f} | {q3_overall['p99_amihud']:.6f} | {amihud_to_slippage(q3_overall['p99_amihud'], 0.01)} bps |
+| Top 50 | {q3_tiers["top50"]["p95_amihud"]:.6f} | {q3_tiers["top50"]["p99_amihud"]:.6f} | {amihud_to_slippage(q3_tiers["top50"]["p99_amihud"], 0.01)} bps |
+| Top 300 | {q3_tiers["top300"]["p95_amihud"]:.6f} | {q3_tiers["top300"]["p99_amihud"]:.6f} | {amihud_to_slippage(q3_tiers["top300"]["p99_amihud"], 0.01)} bps |
+| Top 1000 | {q3_tiers["top1000"]["p95_amihud"]:.6f} | {q3_tiers["top1000"]["p99_amihud"]:.6f} | {amihud_to_slippage(q3_tiers["top1000"]["p99_amihud"], 0.01)} bps |
+| 小盘 | {q3_tiers["small"]["p95_amihud"]:.6f} | {q3_tiers["small"]["p99_amihud"]:.6f} | {amihud_to_slippage(q3_tiers["small"]["p99_amihud"], 0.01)} bps |
+| 全市场 | {q3_overall["p95_amihud"]:.6f} | {q3_overall["p99_amihud"]:.6f} | {amihud_to_slippage(q3_overall["p99_amihud"], 0.01)} bps |
 
 ---
 
@@ -405,18 +417,18 @@ def main():
 
 1. **涨停/跌停频繁出现**: 日均 **{q1_mean.limit_up:.0f}** 只涨停 ({q1_mean.pct_limit_up:.1f}%)、**{q1_mean.limit_down:.0f}** 只跌停 ({q1_mean.pct_limit_down:.1f}%)。极端日涨停可达 {int(worst_up.limit_up.iloc[0])} 只 (如 {worst_up.index[0].date()})，跌停可达 {int(worst_down.limit_down.iloc[0])} 只 (如 {worst_down.index[0].date()})。
 2. **ST 股票需过滤**: 日均 **{q1_mean.st:.0f}** 只 ({q1_mean.pct_st:.1f}%)，应从选股池中剔除。
-3. **反转策略约束可控**: 候选保留率 **{q2.pct_remaining.mean():.1f}%**，日均可交易 {q2.candidates_tradeable.mean():.0f} 只 (原始 {q2.candidates_raw.mean():.0f})。**{q2.has_enough.mean()*100:.0f}%** 的交易日有 ≥5 只可交易候选。
+3. **反转策略约束可控**: 候选保留率 **{q2.pct_remaining.mean():.1f}%**，日均可交易 {q2.candidates_tradeable.mean():.0f} 只 (原始 {q2.candidates_raw.mean():.0f})。**{q2.has_enough.mean() * 100:.0f}%** 的交易日有 ≥5 只可交易候选。
    - 被 ST 阻挡: {q2.blocked_st.mean():.1f}/日, 涨停阻挡: {q2.blocked_limit_up.mean():.1f}/日, 跌停阻挡: {q2.blocked_limit_down.mean():.1f}/日
    - 极端日 (如 2024-09-30 涨停 1223 只) 不可买比例 ~22.9%
-4. **小盘股滑点显著**: 小盘 100 万订单滑点 **{slippage_table['100万']['small']} bps**, Top 50 **{slippage_table['100万']['top50']} bps** (差 {round(float(slippage_table['100万']['small'])/max(float(slippage_table['100万']['top50']),0.001),0)}x)  
-5. **极端滑点**: P99 小盘 Amihud 100 万订单滑点达 **{amihud_to_slippage(q3_tiers['small']['p99_amihud'], 0.01)} bps** (x{q3_tiers['small']['p99_amihud']/q3_tiers['small']['median_amihud']:.0f} 中位数)
+4. **小盘股滑点显著**: 小盘 100 万订单滑点 **{slippage_table["100万"]["small"]} bps**, Top 50 **{slippage_table["100万"]["top50"]} bps** (差 {round(float(slippage_table["100万"]["small"]) / max(float(slippage_table["100万"]["top50"]), 0.001), 0)}x)  
+5. **极端滑点**: P99 小盘 Amihud 100 万订单滑点达 **{amihud_to_slippage(q3_tiers["small"]["p99_amihud"], 0.01)} bps** (x{q3_tiers["small"]["p99_amihud"] / q3_tiers["small"]["median_amihud"]:.0f} 中位数)
 
 ### Alpha 流失估算
 
 假设年化 20%、5 日调仓、应计成本:
 - ST 过滤丢 ~2.8% 池 → IC 衰减 < 1%
-- 涨停阻挡丢候选 {q2.blocked_limit_up.mean()/q2.candidates_raw.mean()*100:.1f}% → IC 衰减 < 0.5%
-- **滑点**: 持仓 50% Top300 + 50% 小盘, 100 万单边, 年 24 次 → 年化 {((slippage_table['100万']['small']+slippage_table['100万']['top300'])/2)*24/100:.1f}%
+- 涨停阻挡丢候选 {q2.blocked_limit_up.mean() / q2.candidates_raw.mean() * 100:.1f}% → IC 衰减 < 0.5%
+- **滑点**: 持仓 50% Top300 + 50% 小盘, 100 万单边, 年 24 次 → 年化 {((slippage_table["100万"]["small"] + slippage_table["100万"]["top300"]) / 2) * 24 / 100:.1f}%
 - 合计: **~2-3%/年** 实现损耗
 
 ### 实战建议
@@ -428,8 +440,8 @@ def main():
 | 3 | 跌停保护 | 持仓跌停无法卖出，风控条件需提前触达 |
 | 4 | 候选缓冲 | 反转策略保留 Top 30+ 候选，应对极端涨停过滤 |
 | 5 | 极端熔断 | 涨停 > 10% 或跌停 > 15% 时暂停新开仓 |
-| 6 | 滑点预算 | Top 300 内 1000 万 < {slippage_table['1000万']['top300']} bps；小盘需计 {slippage_table['1000万']['small']} bps |
-| 7 | 持仓偏向 | 小盘 P99 滑点 {amihud_to_slippage(q3_tiers['small']['p99_amihud'], 0.01)} bps (100万), 中频不友好 |
+| 6 | 滑点预算 | Top 300 内 1000 万 < {slippage_table["1000万"]["top300"]} bps；小盘需计 {slippage_table["1000万"]["small"]} bps |
+| 7 | 持仓偏向 | 小盘 P99 滑点 {amihud_to_slippage(q3_tiers["small"]["p99_amihud"], 0.01)} bps (100万), 中频不友好 |
 """
 
     with open(f"{OUTPUT_DIR}/report.md", "w") as f:

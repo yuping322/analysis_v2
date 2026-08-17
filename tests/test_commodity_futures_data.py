@@ -48,19 +48,23 @@ class TestFuturesConfig:
     def test_exchanges_are_valid(self):
         valid = {"SHFE", "DCE", "CZCE", "INE"}
         for key, entry in COMMODITY_FUTURES_SYMBOLS.items():
-            assert entry["exchange"] in valid, f"{key} invalid exchange: {entry['exchange']}"
+            assert entry["exchange"] in valid, (
+                f"{key} invalid exchange: {entry['exchange']}"
+            )
 
     def test_aks_codes_end_with_zhulian(self):
         for key, entry in COMMODITY_FUTURES_SYMBOLS.items():
-            assert entry["aks_code"].endswith("主连"), f"{key} aks_code: {entry['aks_code']}"
+            assert entry["aks_code"].endswith("主连"), (
+                f"{key} aks_code: {entry['aks_code']}"
+            )
 
     def test_ts_code_exchange_suffix(self):
         suffix_map = {"SHFE": "XSGE", "DCE": "XDCE", "CZCE": "XZCE", "INE": "XINE"}
         for key, entry in COMMODITY_FUTURES_SYMBOLS.items():
             expected_suffix = suffix_map[entry["exchange"]]
-            assert entry["ts_code"].endswith(
-                f".{expected_suffix}"
-            ), f"{key} ts_code: {entry['ts_code']} expected .{expected_suffix}"
+            assert entry["ts_code"].endswith(f".{expected_suffix}"), (
+                f"{key} ts_code: {entry['ts_code']} expected .{expected_suffix}"
+            )
 
     def test_codes_list_length(self):
         assert len(COMMODITY_FUTURES_AKS_CODES) == len(COMMODITY_FUTURES_SYMBOLS)
@@ -68,8 +72,12 @@ class TestFuturesConfig:
 
     def test_codes_match_symbols(self):
         for key, entry in COMMODITY_FUTURES_SYMBOLS.items():
-            assert entry["aks_code"] in COMMODITY_FUTURES_AKS_CODES, f"{key} aks_code missing"
-            assert entry["ts_code"] in COMMODITY_FUTURES_TS_CODES, f"{key} ts_code missing"
+            assert entry["aks_code"] in COMMODITY_FUTURES_AKS_CODES, (
+                f"{key} aks_code missing"
+            )
+            assert entry["ts_code"] in COMMODITY_FUTURES_TS_CODES, (
+                f"{key} ts_code missing"
+            )
 
     def test_key_contracts_present(self):
         keys = set(COMMODITY_FUTURES_SYMBOLS.keys())
@@ -94,7 +102,10 @@ class TestFuturesSchema:
         assert schema is not None
 
     def test_table_name(self):
-        assert get_table_schema("commodity_futures_daily").name == "commodity_futures_daily"
+        assert (
+            get_table_schema("commodity_futures_daily").name
+            == "commodity_futures_daily"
+        )
 
     def test_schema_columns(self):
         schema = get_table_schema("commodity_futures_daily").schema
@@ -113,19 +124,37 @@ class TestFuturesSchema:
             assert schema[col] == dtype, f"{col}: expected {dtype}, got {schema[col]}"
 
     def test_primary_key(self):
-        assert get_table_schema("commodity_futures_daily").primary_key == ["symbol", "date"]
+        assert get_table_schema("commodity_futures_daily").primary_key == [
+            "symbol",
+            "date",
+        ]
 
     def test_provider_method(self):
-        assert get_table_schema("commodity_futures_daily").provider_method == "get_commodity_futures_daily"
+        assert (
+            get_table_schema("commodity_futures_daily").provider_method
+            == "get_commodity_futures_daily"
+        )
 
     def test_no_extra_unexpected_columns(self):
-        allowed = {"symbol", "date", "open", "high", "low", "close", "volume", "open_interest", "_source"}
+        allowed = {
+            "symbol",
+            "date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "open_interest",
+            "_source",
+        }
         actual = set(get_table_schema("commodity_futures_daily").schema.keys())
         extra = actual - allowed
         assert not extra, f"Unexpected columns in schema: {extra}"
 
     def test_table_has_storage_entity_col(self):
-        assert get_table_schema("commodity_futures_daily").storage_entity_col == "symbol"
+        assert (
+            get_table_schema("commodity_futures_daily").storage_entity_col == "symbol"
+        )
 
 
 # =========================================================================
@@ -163,7 +192,6 @@ class TestFuturesInterface:
 class TestFuturesProxy:
     def test_method_in_api_list(self):
         assert "get_commodity_futures_daily" in _API_METHODS
-
 
 
 # =========================================================================

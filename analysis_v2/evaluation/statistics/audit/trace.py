@@ -234,7 +234,7 @@ def _build_dumbbell(
     return fig
 
 
-def _collect_trace_data(  # noqa: PLR0913
+def _collect_trace_data(
     factor_panel: pd.DataFrame,
     price_panel: pd.DataFrame,
     window_dates: pd.Index,
@@ -305,7 +305,7 @@ def _build_quantile_returns_df(
     return pd.DataFrame(qr_dict, index=qr_index or None)
 
 
-def _build_subplot_figure(  # noqa: PLR0913
+def _build_subplot_figure(
     all_bins: list[int],
     factor_panel: pd.DataFrame,
     price_panel: pd.DataFrame,
@@ -354,7 +354,7 @@ def _build_subplot_figure(  # noqa: PLR0913
     return fig
 
 
-def trace_snapshot(  # noqa: PLR0913
+def trace_snapshot(
     factor_panel: pd.DataFrame,
     price_panel: pd.DataFrame,
     date: str,

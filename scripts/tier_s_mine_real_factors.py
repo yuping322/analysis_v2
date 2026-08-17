@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tier S/A 真因子挖掘管线."""
+
 from __future__ import annotations
 
 import json
@@ -61,12 +62,25 @@ def load_market_data(start: str, end: str):
     val = pd.concat(val_dfs, ignore_index=True) if val_dfs else pd.DataFrame()
 
     panels = {}
-    for col in ["open", "high", "low", "close", "pre_close", "volume", "amount", "turnover_rate"]:
+    for col in [
+        "open",
+        "high",
+        "low",
+        "close",
+        "pre_close",
+        "volume",
+        "amount",
+        "turnover_rate",
+    ]:
         if col in ohlcv.columns:
-            panels[col] = ohlcv.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+            panels[col] = ohlcv.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
     for col in ["market_cap", "pe_ratio", "pb_ratio", "turnover_ratio"]:
         if col in val.columns:
-            panels[col] = val.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+            panels[col] = val.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
 
     logger.info("  Panels: %s", {k: tuple(v.shape) for k, v in panels.items()})
     return panels
@@ -186,11 +200,14 @@ def compute_momentum_decomposition(panels, returns):
 
     def pos_ratio(s):
         return s.rolling(20, min_periods=10).apply(lambda x: (x > 0).mean(), raw=True)
+
     stable_mom = pos_ratio(ir)
 
     for name, panel in [
-        ("mom_20d_intraday", mom_i), ("mom_20d_overnight", mom_o),
-        ("mom_20d_total", mom_t), ("cond_mom_intra_highvol", cond_mom),
+        ("mom_20d_intraday", mom_i),
+        ("mom_20d_overnight", mom_o),
+        ("mom_20d_total", mom_t),
+        ("cond_mom_intra_highvol", cond_mom),
         ("stable_mom_ratio", stable_mom),
     ]:
         pc = panel.dropna(how="all", axis=0)
@@ -214,7 +231,9 @@ def compute_cgo_factor(panels, returns):
     amount = panels.get("amount")
     volume = panels.get("volume")
     if amount is not None and volume is not None:
-        vwap = amount.rolling(250, min_periods=60).sum() / volume.rolling(250, min_periods=60).sum().replace(0, np.nan)
+        vwap = amount.rolling(250, min_periods=60).sum() / volume.rolling(
+            250, min_periods=60
+        ).sum().replace(0, np.nan)
     else:
         vwap = close.rolling(250, min_periods=60).mean()
 
@@ -253,7 +272,9 @@ def compute_industry_reversal(panels, returns):
 def run():
     t0 = time.time()
     out_dir = ensure_dir(OUT_DIR)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
 
     logger.info("=" * 60)
     logger.info("Tier S/A Real Factor Mining Pipeline")
@@ -275,13 +296,17 @@ def run():
     logger.info("[2a] Alpha191 IC Scan ...")
     alpha191_results = compute_alpha191_ic_summary(cache)
     if alpha191_results:
-        sa = sorted(alpha191_results.items(), key=lambda x: x[1].get("mean_ic", 0), reverse=True)
+        sa = sorted(
+            alpha191_results.items(), key=lambda x: x[1].get("mean_ic", 0), reverse=True
+        )
         all_results["alpha191_top20"] = [{"factor": n, **s} for n, s in sa[:20]]
         all_results["alpha191_negative20"] = [{"factor": n, **s} for n, s in sa[-20:]]
         all_results["alpha191_n_evaluated"] = len(alpha191_results)
 
     all_results["cpv"] = compute_cpv_proxy(panels, returns)
-    all_results["momentum_decomposition"] = compute_momentum_decomposition(panels, returns)
+    all_results["momentum_decomposition"] = compute_momentum_decomposition(
+        panels, returns
+    )
     all_results["cgo"] = compute_cgo_factor(panels, returns)
     all_results["industry_reversal"] = compute_industry_reversal(panels, returns)
 
@@ -294,14 +319,21 @@ def run():
         inc_l = inc.groupby("symbol").last().reset_index()
         bal_l = bal.groupby("symbol").last().reset_index()
         m = inc_l.merge(bal_l[["symbol", "total_assets"]], on="symbol", how="inner")
-        m["gp_a"] = (m["operating_revenue"] - m["operating_cost"]) / m["total_assets"].replace(0, np.nan)
+        m["gp_a"] = (m["operating_revenue"] - m["operating_cost"]) / m[
+            "total_assets"
+        ].replace(0, np.nan)
         gp_df = m[["symbol", "gp_a"]].dropna()
         ret_last = returns.iloc[-20:].mean()
         common = gp_df["symbol"].values
         ret_s = ret_last[ret_last.index.isin(common)]
         gp_s = gp_df.set_index("symbol").loc[ret_s.index, "gp_a"]
         ic_val = gp_s.corr(ret_s, method="spearman") if len(gp_s) > 30 else None
-        all_results["gpa"] = {"gp_a_cs": {"mean_ic": round(float(ic_val), 6) if ic_val is not None else None, "n_symbols": len(gp_s)}}
+        all_results["gpa"] = {
+            "gp_a_cs": {
+                "mean_ic": round(float(ic_val), 6) if ic_val is not None else None,
+                "n_symbols": len(gp_s),
+            }
+        }
 
     # EBIT/EV (cross-sectional)
     logger.info("")
@@ -313,15 +345,28 @@ def run():
         mcap = panels.get("market_cap")
         if mcap is not None:
             mcap_l = mcap.iloc[-5:].mean()
-            m2 = ind_l.merge(bal_l2[["symbol", "total_liabilities", "cash_equivalents"]], on="symbol", how="inner")
-            m2["ev"] = m2["symbol"].map(mcap_l).fillna(0) + m2["total_liabilities"].fillna(0) - m2["cash_equivalents"].fillna(0)
+            m2 = ind_l.merge(
+                bal_l2[["symbol", "total_liabilities", "cash_equivalents"]],
+                on="symbol",
+                how="inner",
+            )
+            m2["ev"] = (
+                m2["symbol"].map(mcap_l).fillna(0)
+                + m2["total_liabilities"].fillna(0)
+                - m2["cash_equivalents"].fillna(0)
+            )
             m2["ebit_ev"] = m2["ebit"] / m2["ev"].replace(0, np.nan)
             ebv_df = m2[["symbol", "ebit_ev"]].dropna()
             common = ebv_df["symbol"].values
             ret_s = ret_last[ret_last.index.isin(common)]
             ev_s = ebv_df.set_index("symbol").loc[ret_s.index, "ebit_ev"]
             ic2 = ev_s.corr(ret_s, method="spearman") if len(ev_s) > 30 else None
-            all_results["ebit_ev"] = {"ebit_ev_cs": {"mean_ic": round(float(ic2), 6) if ic2 is not None else None, "n_symbols": len(ev_s)}}
+            all_results["ebit_ev"] = {
+                "ebit_ev_cs": {
+                    "mean_ic": round(float(ic2), 6) if ic2 is not None else None,
+                    "n_symbols": len(ev_s),
+                }
+            }
 
     # Ranking
     ranked = []
@@ -337,18 +382,39 @@ def run():
 
     # Save results
     import subprocess as sp
-    git_sha = sp.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+    git_sha = sp.run(
+        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
     result_data = {
         "run_id": RUN_ID,
-        "eval_start": EVAL_START, "eval_end": EVAL_END,
+        "eval_start": EVAL_START,
+        "eval_end": EVAL_END,
         "timestamp": datetime.now().isoformat(),
         "all_results": all_results,
-        "ranked_factors": [{"domain": d, "factor": f, "mean_ic": round(ic, 6) if ic is not None else None} for d, f, ic in ranked],
+        "ranked_factors": [
+            {
+                "domain": d,
+                "factor": f,
+                "mean_ic": round(ic, 6) if ic is not None else None,
+            }
+            for d, f, ic in ranked
+        ],
     }
     with open(out_dir / "result.json", "w") as f:
         json.dump(result_data, f, indent=2, default=str)
     with open(out_dir / "manifest.json", "w") as f:
-        json.dump({"run_id": RUN_ID, "command": "python scripts/tier_s_mine_real_factors.py", "start_time": datetime.now().isoformat(), "exit_code": 0, "git_sha": git_sha}, f, indent=2)
+        json.dump(
+            {
+                "run_id": RUN_ID,
+                "command": "python scripts/tier_s_mine_real_factors.py",
+                "start_time": datetime.now().isoformat(),
+                "exit_code": 0,
+                "git_sha": git_sha,
+            },
+            f,
+            indent=2,
+        )
 
     # Report
     lines = [
@@ -378,7 +444,9 @@ def run():
         "|---|---|---|---|---|---|---|",
     ]
     for item in all_results.get("alpha191_top20", []):
-        lines.append(f"| {item['factor']} | {item.get('mean_ic', 'N/A')} | {item.get('ir', 'N/A')} | {item.get('t_stat', 'N/A')} | {item.get('p_value', 'N/A')} | {item.get('pos_pct', 'N/A')} | {item.get('n_days', 'N/A')} |")
+        lines.append(
+            f"| {item['factor']} | {item.get('mean_ic', 'N/A')} | {item.get('ir', 'N/A')} | {item.get('t_stat', 'N/A')} | {item.get('p_value', 'N/A')} | {item.get('pos_pct', 'N/A')} | {item.get('n_days', 'N/A')} |"
+        )
 
     lines += [
         "",
@@ -387,7 +455,9 @@ def run():
         "|---|---|---|---|",
     ]
     for item in all_results.get("alpha191_negative20", []):
-        lines.append(f"| {item['factor']} | {item.get('mean_ic', 'N/A')} | {item.get('ir', 'N/A')} | {item.get('n_days', 'N/A')} |")
+        lines.append(
+            f"| {item['factor']} | {item.get('mean_ic', 'N/A')} | {item.get('ir', 'N/A')} | {item.get('n_days', 'N/A')} |"
+        )
 
     lines += [
         "",
@@ -407,10 +477,17 @@ def run():
     ]:
         res = all_results.get(domain_key, {})
         if res:
-            lines += [f"### {domain_label}", "", "| Factor | mean_IC | IR | n_days/symbols |", "|---|---|---|---|"]
+            lines += [
+                f"### {domain_label}",
+                "",
+                "| Factor | mean_IC | IR | n_days/symbols |",
+                "|---|---|---|---|",
+            ]
             for name, stats in res.items():
                 nd = stats.get("n_days", stats.get("n_symbols", "N/A"))
-                lines.append(f"| {name} | {stats.get('mean_ic', 'N/A')} | {stats.get('ir', 'N/A')} | {nd} |")
+                lines.append(
+                    f"| {name} | {stats.get('mean_ic', 'N/A')} | {stats.get('ir', 'N/A')} | {nd} |"
+                )
             lines.append("")
 
     with open(out_dir / "report.md", "w") as f:

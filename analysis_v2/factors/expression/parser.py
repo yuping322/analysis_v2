@@ -100,7 +100,8 @@ def parse(tokens: list[tuple[str, str]]) -> FormulaNode:
     def consume(expected: str | None = None) -> tuple[str, str]:
         t = peek()
         if t is None:
-            raise ValueError("Unexpected end of expression")
+            msg = "Unexpected end of expression"
+            raise ValueError(msg)
         if expected and t[0] != expected:
             raise ValueError(f"Expected {expected}, got {t[0]}({t[1]})")
         pos[0] += 1
@@ -136,7 +137,8 @@ def parse(tokens: list[tuple[str, str]]) -> FormulaNode:
     def parse_factor() -> FormulaNode:
         t = peek()
         if t is None:
-            raise ValueError("Unexpected end of expression")
+            msg = "Unexpected end of expression"
+            raise ValueError(msg)
 
         if t[0] == "OP" and t[1] == "-":
             consume()

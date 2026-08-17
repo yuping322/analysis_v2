@@ -34,7 +34,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("market_pulse")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -106,20 +108,29 @@ def load_premium_series(
     df["next_pct"] = df.groupby("symbol")["change_pct"].shift(-1)
 
     up = df[(df["change_pct"] >= MIN_UP10) & (df["next_pct"].between(-20, 30))].copy()
-    daily = up.groupby("date").agg(
-        prem=("next_pct", "mean"),
-        n_up=("next_pct", "count"),
-    ).reset_index()
-    daily = daily[daily["n_up"] >= MIN_STOCKS].sort_values("date").reset_index(drop=True)
-    return daily
+    daily = (
+        up.groupby("date")
+        .agg(
+            prem=("next_pct", "mean"),
+            n_up=("next_pct", "count"),
+        )
+        .reset_index()
+    )
+    return (
+        daily[daily["n_up"] >= MIN_STOCKS].sort_values("date").reset_index(drop=True)
+    )
 
 
 def compute_regime_zscore(daily: pd.DataFrame) -> pd.DataFrame:
     """Z-score 复合方法 + regime 分类。"""
     df = daily.copy()
     w = 20
-    df["prem_z"] = (df["prem"] - df["prem"].rolling(w).mean()) / df["prem"].rolling(w).std().clip(0.01)
-    df["n_up_z"] = (df["n_up"] - df["n_up"].rolling(w).mean()) / df["n_up"].rolling(w).std().clip(0.01)
+    df["prem_z"] = (df["prem"] - df["prem"].rolling(w).mean()) / df["prem"].rolling(
+        w
+    ).std().clip(0.01)
+    df["n_up_z"] = (df["n_up"] - df["n_up"].rolling(w).mean()) / df["n_up"].rolling(
+        w
+    ).std().clip(0.01)
     df["prem_accel"] = df["prem"].diff()
     prem_std = df["prem"].rolling(w).std().clip(0.01)
 
@@ -164,14 +175,20 @@ def analyze_recent(daily: pd.DataFrame, recent_days: int = 60) -> dict[str, Any]
     last_20 = daily["regime"].tail(min(20, len(daily))).tolist()
     regime_numeric = {"冰点": 0, "偏低": 1, "常态": 2, "偏高": 3, "高潮": 4}
     numeric_trend = [regime_numeric.get(r, 2) for r in last_20]
-    trend_slope = np.polyfit(range(len(numeric_trend)), numeric_trend, 1)[0] if len(numeric_trend) > 3 else 0
+    trend_slope = (
+        np.polyfit(range(len(numeric_trend)), numeric_trend, 1)[0]
+        if len(numeric_trend) > 3
+        else 0
+    )
 
     # 最近 N 天溢价率表现
     prem_recent = recent["prem"].values
     prem_mean = float(np.mean(prem_recent))
     prem_median = float(np.median(prem_recent))
     prem_positive_ratio = float(np.mean(prem_recent > 0))
-    prem_trend = float(np.polyfit(range(len(prem_recent)), prem_recent, 1)[0]) * recent_days
+    prem_trend = (
+        float(np.polyfit(range(len(prem_recent)), prem_recent, 1)[0]) * recent_days
+    )
 
     # 连续溢价率符号
     last_n = min(10, len(daily))
@@ -187,15 +204,19 @@ def analyze_recent(daily: pd.DataFrame, recent_days: int = 60) -> dict[str, Any]
     transitions = []
     for i in range(1, len(daily)):
         if daily["regime"].iloc[i] != daily["regime"].iloc[i - 1]:
-            transitions.append({
-                "date": str(daily["date"].iloc[i].date()),
-                "from": daily["regime"].iloc[i - 1],
-                "to": daily["regime"].iloc[i],
-            })
+            transitions.append(
+                {
+                    "date": str(daily["date"].iloc[i].date()),
+                    "from": daily["regime"].iloc[i - 1],
+                    "to": daily["regime"].iloc[i],
+                }
+            )
 
-    recent_transitions = [t for t in transitions if t["date"] >= str(
-        (daily["date"].max() - timedelta(days=30)).date()
-    )]
+    recent_transitions = [
+        t
+        for t in transitions
+        if t["date"] >= str((daily["date"].max() - timedelta(days=30)).date())
+    ]
 
     return {
         "current_regime": current_regime,
@@ -242,7 +263,9 @@ def run_pulse() -> dict[str, Any]:
         if len(x[mask]) > 10:
             r, p = stats.pearsonr(x[mask], y[mask])
             chain[f"prem_to_nup_lag{lag}"] = {
-                "r": round(r, 4), "p": round(p, 6), "n": len(x[mask]),
+                "r": round(r, 4),
+                "p": round(p, 6),
+                "n": len(x[mask]),
                 "sig": p < 0.05,
             }
 
@@ -281,11 +304,15 @@ def gen_report(result: dict[str, Any]) -> str:
     lines.append("## 📈 最近 60 天趋势")
     lines.append(f"- 溢价率均值: {rec['prem_mean']:.2f}%")
     lines.append(f"- 溢价率中位数: {rec['prem_median']:.2f}%")
-    lines.append(f"- 溢价率为正占比: {rec['prem_positive_ratio']*100:.1f}%")
-    lines.append(f"- 溢价率趋势斜率: {rec['prem_trend_slope']:.4f} "
-                 f"{'↗️' if rec['prem_trend_slope'] > 0 else '↘️'}")
-    lines.append(f"- Regime 趋势斜率: {rec['regime_trend_slope']:.4f} "
-                 f"{'↗️ (回暖)' if rec['regime_trend_slope'] > 0.3 else '↘️ (降温)' if rec['regime_trend_slope'] < -0.3 else '→ (震荡)'}")
+    lines.append(f"- 溢价率为正占比: {rec['prem_positive_ratio'] * 100:.1f}%")
+    lines.append(
+        f"- 溢价率趋势斜率: {rec['prem_trend_slope']:.4f} "
+        f"{'↗️' if rec['prem_trend_slope'] > 0 else '↘️'}"
+    )
+    lines.append(
+        f"- Regime 趋势斜率: {rec['regime_trend_slope']:.4f} "
+        f"{'↗️ (回暖)' if rec['regime_trend_slope'] > 0.3 else '↘️ (降温)' if rec['regime_trend_slope'] < -0.3 else '→ (震荡)'}"
+    )
     lines.append(f"- 连续正溢价天数: {rec['positive_prem_streak']} 天\n")
 
     # 最近 10 天溢价率
@@ -303,7 +330,11 @@ def gen_report(result: dict[str, Any]) -> str:
         lines.append("| 日期 | 从 → 到 | 方向 |")
         lines.append("|------|---------|------|")
         for t in rec["recent_transitions"]:
-            dir_emoji = "🟢" if REGIME_ADVICE.get(t["to"], {}).get("emoji", "") == "🔥" else "🔴"
+            dir_emoji = (
+                "🟢"
+                if REGIME_ADVICE.get(t["to"], {}).get("emoji", "") == "🔥"
+                else "🔴"
+            )
             lines.append(f"| {t['date']} | {t['from']} → {t['to']} | {dir_emoji} |")
         lines.append("")
 
@@ -319,7 +350,9 @@ def gen_report(result: dict[str, Any]) -> str:
 
     # ═══ 条件化动量 ═══
     lines.append("## 📊 Regime 条件化动量")
-    lines.append("(每个 regime 内部溢价率的 Lag-1 自相关 — 高且显著 = 该 regime 下溢价率有延续性)")
+    lines.append(
+        "(每个 regime 内部溢价率的 Lag-1 自相关 — 高且显著 = 该 regime 下溢价率有延续性)"
+    )
     lines.append("| Regime | Lag-1 r | p-value | 显著? |")
     lines.append("|--------|---------|---------|------|")
     for reg in ["冰点", "偏低", "常态", "偏高", "高潮"]:
@@ -332,8 +365,10 @@ def gen_report(result: dict[str, Any]) -> str:
     # ═══ 兑现链 ═══
     lines.append("## 🔗 兑现链")
     for key, val in r["chain"].items():
-        label = {"prem_to_nup_lag1": "溢价率(t)→涨停数(t+1)",
-                 "prem_to_nup_lag2": "溢价率(t)→涨停数(t+2)"}.get(key, key)
+        label = {
+            "prem_to_nup_lag1": "溢价率(t)→涨停数(t+1)",
+            "prem_to_nup_lag2": "溢价率(t)→涨停数(t+2)",
+        }.get(key, key)
         sig = "✅" if val["sig"] else "❌"
         lines.append(f"- {label}: r={val['r']}, p={val['p']} {sig}")
     lines.append("")
@@ -342,30 +377,34 @@ def gen_report(result: dict[str, Any]) -> str:
     lines.append("## 💡 当前操作思路")
     lines.append(f"""
 当前处于 **{emoji} {regime}** 阶段：
-{adv.get('action', '')}
+{adv.get("action", "")}
 
 建议关注:
-1. {adv.get('focus', '')}
-2. 做: {adv.get('do', '')}
-3. 不做: {adv.get('dont', '')}
+1. {adv.get("focus", "")}
+2. 做: {adv.get("do", "")}
+3. 不做: {adv.get("dont", "")}
 """)
 
-    regime_change = "回暖" if rec.get("regime_trend_slope", 0) > 0.3 else (
-        "降温" if rec.get("regime_trend_slope", 0) < -0.3 else "震荡"
+    regime_change = (
+        "回暖"
+        if rec.get("regime_trend_slope", 0) > 0.3
+        else ("降温" if rec.get("regime_trend_slope", 0) < -0.3 else "震荡")
     )
     lines.append(f"""
 ### 近期关键信号
 - Regime 趋势: **{regime_change}**
-- 溢价率方向: **{'偏多' if rec.get('prem_trend_slope', 0) > 0 else '偏空'}**
-- 连续正溢价: {rec.get('positive_prem_streak', 0)} 天
+- 溢价率方向: **{"偏多" if rec.get("prem_trend_slope", 0) > 0 else "偏空"}**
+- 连续正溢价: {rec.get("positive_prem_streak", 0)} 天
 
-{(
-'⚠️ 若连续正溢价超过 5 天，说明情绪过热，警惕高潮退潮'
-if rec.get('positive_prem_streak', 0) >= 5 else
-'✅ 溢价率刚转正不久，情绪处于回暖初期，做多窗口仍在'
-if rec.get('positive_prem_streak', 0) >= 2 else
-'⏳ 溢价率持续为负，等转正信号再入场'
-)}
+{
+        (
+            "⚠️ 若连续正溢价超过 5 天，说明情绪过热，警惕高潮退潮"
+            if rec.get("positive_prem_streak", 0) >= 5
+            else "✅ 溢价率刚转正不久，情绪处于回暖初期，做多窗口仍在"
+            if rec.get("positive_prem_streak", 0) >= 2
+            else "⏳ 溢价率持续为负，等转正信号再入场"
+        )
+    }
 """)
 
     return "\n".join(lines)
@@ -389,10 +428,14 @@ def main() -> int:
     (output_dir / "report.md").write_text(report, encoding="utf-8")
 
     def ser(obj: Any) -> Any:
-        if isinstance(obj, (np.integer,)): return int(obj)
-        if isinstance(obj, (np.floating,)): return float(obj)
-        if isinstance(obj, (np.bool_,)): return bool(obj)
-        if isinstance(obj, pd.Timestamp): return str(obj)
+        if isinstance(obj, (np.integer,)):
+            return int(obj)
+        if isinstance(obj, (np.floating,)):
+            return float(obj)
+        if isinstance(obj, (np.bool_,)):
+            return bool(obj)
+        if isinstance(obj, pd.Timestamp):
+            return str(obj)
         return obj
 
     with open(output_dir / "result.json", "w") as f:
@@ -404,7 +447,8 @@ def main() -> int:
         "exit_code": 0,
         "timestamp": datetime.now().isoformat(),
         "elapsed_seconds": round(elapsed, 1),
-        "git_sha": os.popen("git rev-parse HEAD 2>/dev/null").read().strip() or "unknown",
+        "git_sha": os.popen("git rev-parse HEAD 2>/dev/null").read().strip()
+        or "unknown",
     }
     with open(output_dir / "manifest.json", "w") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)

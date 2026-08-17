@@ -36,9 +36,9 @@ logger = logging.getLogger(__name__)
 # ── Config ────────────────────────────────────────────────────────────────────
 
 PERIODS = [
-    ("train",  "2018-01-01", "2020-12-31"),
-    ("oos1",   "2021-01-01", "2023-12-31"),
-    ("oos2",   "2024-01-01", "2026-07-01"),
+    ("train", "2018-01-01", "2020-12-31"),
+    ("oos1", "2021-01-01", "2023-12-31"),
+    ("oos2", "2024-01-01", "2026-07-01"),
 ]
 
 PROD_FACTORS = [
@@ -60,7 +60,10 @@ REBALANCE_DAYS = 20
 
 # ── Core compute ──────────────────────────────────────────────────────────────
 
-def compute_growth_score(cache: FactorCache, start: str, end: str) -> pd.DataFrame | None:
+
+def compute_growth_score(
+    cache: FactorCache, start: str, end: str
+) -> pd.DataFrame | None:
     npg = cache.get("np_parent_growth", start, end)
     revenue = cache.get("revenue_growth", start, end)
     peg = cache.get("PEG", start, end)
@@ -72,20 +75,41 @@ def compute_growth_score(cache: FactorCache, start: str, end: str) -> pd.DataFra
     npg = npg.loc[common_dates]
     revenue = revenue.loc[common_dates]
     peg = peg.loc[common_dates]
-    gs = npg.rank(axis=1, pct=True) + revenue.rank(axis=1, pct=True) + peg.rank(axis=1, pct=True)
+    gs = (
+        npg.rank(axis=1, pct=True)
+        + revenue.rank(axis=1, pct=True)
+        + peg.rank(axis=1, pct=True)
+    )
     gs.columns = pd.MultiIndex.from_product([["growth_score"], gs.columns])
     return gs
 
 
 def compute_ic_ir(
-    eval_obj: FactorEval, panel: pd.DataFrame, returns: pd.DataFrame, label: str,
+    eval_obj: FactorEval,
+    panel: pd.DataFrame,
+    returns: pd.DataFrame,
+    label: str,
 ) -> dict:
     """Compute IC / IR / t-stat for a single factor panel."""
     if panel.empty or returns.empty:
-        return {"factor": label, "mean_ic": None, "ir": None, "t_stat": None, "p_value": None, "positive_pct": None}
+        return {
+            "factor": label,
+            "mean_ic": None,
+            "ir": None,
+            "t_stat": None,
+            "p_value": None,
+            "positive_pct": None,
+        }
     ic = eval_obj.ic(panel, returns)
     if ic is None or ic.empty:
-        return {"factor": label, "mean_ic": None, "ir": None, "t_stat": None, "p_value": None, "positive_pct": None}
+        return {
+            "factor": label,
+            "mean_ic": None,
+            "ir": None,
+            "t_stat": None,
+            "p_value": None,
+            "positive_pct": None,
+        }
     summary = eval_obj.ic_summary(ic)
     return {
         "factor": label,
@@ -98,7 +122,8 @@ def compute_ic_ir(
 
 
 def cross_sectional_correlation(
-    gs_panel: pd.DataFrame, target_panel: pd.DataFrame,
+    gs_panel: pd.DataFrame,
+    target_panel: pd.DataFrame,
 ) -> float:
     """Average daily cross-sectional Spearman correlation between two panels."""
     common = gs_panel.index.intersection(target_panel.index)
@@ -116,8 +141,10 @@ def cross_sectional_correlation(
 
 
 def top_k_strategy_returns(
-    gs_panel: pd.DataFrame, close: pd.DataFrame,
-    top_k: int = 50, rebalance_days: int = 20,
+    gs_panel: pd.DataFrame,
+    close: pd.DataFrame,
+    top_k: int = 50,
+    rebalance_days: int = 20,
 ) -> pd.Series:
     """Simple top-K equal-weight strategy — daily returns.
 
@@ -150,7 +177,14 @@ def top_k_strategy_returns(
 def strategy_metrics(returns: pd.Series) -> dict:
     """Compute strategy performance metrics."""
     if returns.empty or returns.isna().all():
-        return {"ann_ret": None, "ann_vol": None, "sharpe": None, "max_dd": None, "calmar": None, "pos_month_pct": None}
+        return {
+            "ann_ret": None,
+            "ann_vol": None,
+            "sharpe": None,
+            "max_dd": None,
+            "calmar": None,
+            "pos_month_pct": None,
+        }
     ret = returns.dropna()
     ann_factor = 252
     ann_ret = ret.mean() * ann_factor
@@ -197,6 +231,7 @@ def print_table(rows: list[dict], keys: list[str] | None = None) -> None:
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
+
 def main():
     cache = FactorCache()
     eval_obj = FactorEval()
@@ -206,9 +241,9 @@ def main():
     all_strategy_results: list[dict] = []
 
     for label, start, end in PERIODS:
-        print(f"\n{'='*64}")
+        print(f"\n{'=' * 64}")
         print(f"  PERIOD: {label}  ({start} ~ {end})")
-        print(f"{'='*64}")
+        print(f"{'=' * 64}")
 
         gs = compute_growth_score(cache, start, end)
         if gs is None or gs.empty:
@@ -256,7 +291,9 @@ def main():
 
         # ── 5. Top-K strategy ──
         print(f"\n  --- Top-{TOP_K} equal-weight strategy ---")
-        strat_rets = top_k_strategy_returns(gs, close, top_k=TOP_K, rebalance_days=REBALANCE_DAYS)
+        strat_rets = top_k_strategy_returns(
+            gs, close, top_k=TOP_K, rebalance_days=REBALANCE_DAYS
+        )
         if label == "train":
             bench_rets = close.pct_change().mean(axis=1)
             # Align bench to strat periods
@@ -273,40 +310,48 @@ def main():
         all_strategy_results.append(sr)
         all_strategy_results.append(br)
 
-        print(f"  Strategy:  AnnRet={sm.get('ann_ret', 'NA'):>+8.4f}  "
-              f"Sharpe={sm.get('sharpe', 'NA'):>8.4f}  "
-              f"MaxDD={sm.get('max_dd', 'NA'):>8.4f}  "
-              f"Calmar={sm.get('calmar', 'NA'):>8.4f}  "
-              f"PosM%={sm.get('pos_month_pct', 'NA'):>8.2%}")
-        print(f"  Benchmark: AnnRet={bm.get('ann_ret', 'NA'):>+8.4f}  "
-              f"Sharpe={bm.get('sharpe', 'NA'):>8.4f}  "
-              f"MaxDD={bm.get('max_dd', 'NA'):>8.4f}")
+        print(
+            f"  Strategy:  AnnRet={sm.get('ann_ret', 'NA'):>+8.4f}  "
+            f"Sharpe={sm.get('sharpe', 'NA'):>8.4f}  "
+            f"MaxDD={sm.get('max_dd', 'NA'):>8.4f}  "
+            f"Calmar={sm.get('calmar', 'NA'):>8.4f}  "
+            f"PosM%={sm.get('pos_month_pct', 'NA'):>8.2%}"
+        )
+        print(
+            f"  Benchmark: AnnRet={bm.get('ann_ret', 'NA'):>+8.4f}  "
+            f"Sharpe={bm.get('sharpe', 'NA'):>8.4f}  "
+            f"MaxDD={bm.get('max_dd', 'NA'):>8.4f}"
+        )
 
     # ── Summary ────────────────────────────────────────────────────────────────
-    print(f"\n{'='*64}")
+    print(f"\n{'=' * 64}")
     print("  SUMMARY: IC COMPARISON (growth_score vs prod_*)")
-    print(f"{'='*64}")
+    print(f"{'=' * 64}")
     ic_df = pd.DataFrame(all_ic_results)
     if not ic_df.empty:
         for period in ic_df["period"].unique():
             sub = ic_df[ic_df["period"] == period]
             print(f"\n  [{period}]")
-            print_table(sub.to_dict("records"), ["factor", "mean_ic", "ir", "t_stat", "p_value"])
+            print_table(
+                sub.to_dict("records"), ["factor", "mean_ic", "ir", "t_stat", "p_value"]
+            )
 
-    print(f"\n{'='*64}")
+    print(f"\n{'=' * 64}")
     print(f"  SUMMARY: STRATEGY PERFORMANCE (Top-{TOP_K}, rebal={REBALANCE_DAYS}d)")
-    print(f"{'='*64}")
+    print(f"{'=' * 64}")
     for sr in all_strategy_results:
-        print(f"  [{sr['period']}] {sr['type']:>9s}:  "
-              f"AnnRet={sr.get('ann_ret', 'NA'):>+8.4f}  "
-              f"Sharpe={sr.get('sharpe', 'NA'):>8.4f}  "
-              f"MaxDD={sr.get('max_dd', 'NA'):>8.4f}  "
-              f"Calmar={sr.get('calmar', 'NA'):>8.4f}")
+        print(
+            f"  [{sr['period']}] {sr['type']:>9s}:  "
+            f"AnnRet={sr.get('ann_ret', 'NA'):>+8.4f}  "
+            f"Sharpe={sr.get('sharpe', 'NA'):>8.4f}  "
+            f"MaxDD={sr.get('max_dd', 'NA'):>8.4f}  "
+            f"Calmar={sr.get('calmar', 'NA'):>8.4f}"
+        )
 
     # ── Verdict ──
-    print(f"\n{'='*64}")
+    print(f"\n{'=' * 64}")
     print("  VERDICT")
-    print(f"{'='*64}")
+    print(f"{'=' * 64}")
 
     targets = [
         ("Sharpe > 1.0", "sharpe", 1.0, "strat"),
@@ -323,7 +368,9 @@ def main():
             avg = np.mean(vals)
             passed = (avg > threshold) if ">" in label else (avg < threshold)
             status = "✅ PASS" if passed else "❌ FAIL"
-            print(f"  {status}  {label}  (avg={avg:.4f}, vals={[round(v, 4) for v in vals]})")
+            print(
+                f"  {status}  {label}  (avg={avg:.4f}, vals={[round(v, 4) for v in vals]})"
+            )
 
     corr_vals = []
     for label, rows in all_corr_results:

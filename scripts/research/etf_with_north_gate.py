@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """ETF rotation with 北向资金 gate — compare 3d/5d/10d gate variants vs baseline."""
+
 from __future__ import annotations
 
 import time
@@ -20,15 +21,33 @@ FREQ = "ME"
 OUT = Path("data_cache/temp/reports/etf_north_gate")
 
 EC = {
-    "510300.SH": "沪深300", "510050.SH": "上证50", "510500.SH": "中证500",
-    "512100.SH": "中证1000", "159915.SZ": "创业板", "588000.SH": "科创50",
-    "512880.SH": "证券", "512800.SH": "银行", "512200.SH": "房地产",
-    "512690.SH": "酒", "159928.SZ": "消费", "512010.SH": "医药",
-    "512170.SH": "医疗", "512760.SH": "芯片", "512480.SH": "半导体",
-    "515700.SH": "新能源车", "515030.SH": "新能源车2", "515050.SH": "通信",
-    "159980.SZ": "有色", "518880.SH": "黄金", "513100.SH": "纳指",
-    "513500.SH": "标普500", "513050.SH": "中概互联网", "513180.SH": "恒生科技",
-    "511010.SH": "国债", "511220.SH": "城投债", "511880.SH": "货币",
+    "510300.SH": "沪深300",
+    "510050.SH": "上证50",
+    "510500.SH": "中证500",
+    "512100.SH": "中证1000",
+    "159915.SZ": "创业板",
+    "588000.SH": "科创50",
+    "512880.SH": "证券",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
+    "512690.SH": "酒",
+    "159928.SZ": "消费",
+    "512010.SH": "医药",
+    "512170.SH": "医疗",
+    "512760.SH": "芯片",
+    "512480.SH": "半导体",
+    "515700.SH": "新能源车",
+    "515030.SH": "新能源车2",
+    "515050.SH": "通信",
+    "159980.SZ": "有色",
+    "518880.SH": "黄金",
+    "513100.SH": "纳指",
+    "513500.SH": "标普500",
+    "513050.SH": "中概互联网",
+    "513180.SH": "恒生科技",
+    "511010.SH": "国债",
+    "511220.SH": "城投债",
+    "511880.SH": "货币",
 }
 
 
@@ -66,8 +85,12 @@ def met(nav, bench=None):
     cl = ar / abs(mdd) if mdd < 0 else float("inf")
     mw = float(((1 + r).resample("ME").prod() - 1 > 0).mean())
     m = {
-        "ar": round(ar, 4), "sp": round(sp, 4), "mdd": round(mdd, 4),
-        "cl": round(cl, 4), "av": round(av, 4), "mw": round(mw, 4),
+        "ar": round(ar, 4),
+        "sp": round(sp, 4),
+        "mdd": round(mdd, 4),
+        "cl": round(cl, 4),
+        "av": round(av, 4),
+        "mw": round(mw, 4),
         "time_in_market": round(float((nav.diff() != 0).mean()), 4),
     }
     if bench is not None:
@@ -105,7 +128,9 @@ def bt(etf_c, north_gate, label, gate_name):
     dates = etf_c.index.tolist()
     nav = pd.Series(1.0, index=dates)
 
-    rebalance_dates = set(pd.date_range(dates[0], dates[-1], freq=FREQ).intersection(dates))
+    rebalance_dates = set(
+        pd.date_range(dates[0], dates[-1], freq=FREQ).intersection(dates)
+    )
     positions = []
 
     for i in range(1, len(dates)):
@@ -151,8 +176,12 @@ def bt(etf_c, north_gate, label, gate_name):
     print(f"    Done [{time.time() - t0:.1f}s]")
     return {
         "f": met(nav, bench),
-        "is": met(nav[:pd.Timestamp("2024-12-31")], bench[:pd.Timestamp("2024-12-31")]),
-        "oos": met(nav[pd.Timestamp("2025-01-01"):], bench[pd.Timestamp("2025-01-01"):]),
+        "is": met(
+            nav[: pd.Timestamp("2024-12-31")], bench[: pd.Timestamp("2024-12-31")]
+        ),
+        "oos": met(
+            nav[pd.Timestamp("2025-01-01") :], bench[pd.Timestamp("2025-01-01") :]
+        ),
         "nav": nav,
         "b": bench,
     }
@@ -162,9 +191,11 @@ def print_metrics(r, name):
     print(f"\n{'=' * 60}\n  {name}\n{'=' * 60}")
     for p, l in [("f", "Full"), ("is", "IS 2020-2024"), ("oos", "OOS 2025-2026")]:
         m = r[p]
-        ex = f" IR={m.get('ir',0):.2f}" if "ir" in m else ""
-        print(f"  [{l}] AR={m['ar']:.2%} SP={m['sp']:.2f} MDD={m['mdd']:.2%} "
-              f"Cal={m['cl']:.2f} TnM={m.get('time_in_market',0):.1%}{ex}")
+        ex = f" IR={m.get('ir', 0):.2f}" if "ir" in m else ""
+        print(
+            f"  [{l}] AR={m['ar']:.2%} SP={m['sp']:.2f} MDD={m['mdd']:.2%} "
+            f"Cal={m['cl']:.2f} TnM={m.get('time_in_market', 0):.1%}{ex}"
+        )
 
 
 def format_table_row(label, m, bench_ar=None):
@@ -178,6 +209,7 @@ def format_table_row(label, m, bench_ar=None):
 
 def save_nav_comparison(results, configs):
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -201,7 +233,7 @@ def save_nav_comparison(results, configs):
     for label, _, key in configs:
         r = results[key]
         nav = r["nav"]
-        dd = (nav / nav.cummax() - 1)
+        dd = nav / nav.cummax() - 1
         ax.fill_between(dd.index, dd.values, 0, alpha=0.3, label=label)
     ax.set_title("Drawdown")
     ax.legend(fontsize=9)
@@ -233,9 +265,11 @@ if __name__ == "__main__":
         f"FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet',union_by_name=True) "
         f"WHERE etf_code IN ({cs_}) AND date>='{START}' AND date<='{END}'"
     ).fetchdf()
-    etf_c = df.drop_duplicates(["date", "symbol"]).pivot(
-        index="date", columns="symbol", values="close"
-    ).sort_index()
+    etf_c = (
+        df.drop_duplicates(["date", "symbol"])
+        .pivot(index="date", columns="symbol", values="close")
+        .sort_index()
+    )
     print(f"  ETF panel: {etf_c.shape} [{time.time() - t0:.0f}s]")
 
     # --- Load HS300 benchmark ---
@@ -287,7 +321,23 @@ if __name__ == "__main__":
         f"| {'Variant':<20s} | {'AnnRet':>8s} | {'Sharpe':>6s} | "
         f"{'MaxDD':>8s} | {'Calmar':>6s} | {'TnM':>5s} | {'IR':>5s} |"
     )
-    sep = "|" + "-" * 21 + "|" + "-" * 9 + "|" + "-" * 7 + "|" + "-" * 9 + "|" + "-" * 7 + "|" + "-" * 6 + "|" + "-" * 6 + "|"
+    sep = (
+        "|"
+        + "-" * 21
+        + "|"
+        + "-" * 9
+        + "|"
+        + "-" * 7
+        + "|"
+        + "-" * 9
+        + "|"
+        + "-" * 7
+        + "|"
+        + "-" * 6
+        + "|"
+        + "-" * 6
+        + "|"
+    )
 
     lines = [header, sep]
     for label, window, key in configs:
@@ -307,12 +357,20 @@ if __name__ == "__main__":
     print("  YEARLY RETURNS")
     print(f"{'=' * 60}")
     years = sorted(set().union(*[set(results[k]["f"]["yr"].keys()) for k in results]))
-    yr_header = f"| {'Year':<6s} | " + " | ".join(f"{k:<20s}" for _, _, k in configs) + " |"
+    yr_header = (
+        f"| {'Year':<6s} | " + " | ".join(f"{k:<20s}" for _, _, k in configs) + " |"
+    )
     yr_sep = "|" + "-" * 7 + "|" + "|".join("-" * 21 for _ in configs) + "|"
     print(yr_header)
     print(yr_sep)
     for y in years:
-        row = f"| {y:<6s} | " + " | ".join(f"{results[k]['f']['yr'].get(y, 0):>+8.2%}     " for _, _, k in configs) + " |"
+        row = (
+            f"| {y:<6s} | "
+            + " | ".join(
+                f"{results[k]['f']['yr'].get(y, 0):>+8.2%}     " for _, _, k in configs
+            )
+            + " |"
+        )
         print(row)
 
     # --- Write report ---
@@ -327,14 +385,14 @@ if __name__ == "__main__":
 
 | Metric | Full | IS (2020-2024) | OOS (2025-2026) |
 |--------|-----:|----------------:|-----------------:|
-| Annualized Return | {m['ar']:.2%} | {is_m['ar']:.2%} | {oos_m['ar']:.2%} |
-| Sharpe Ratio | {m['sp']:.2f} | {is_m['sp']:.2f} | {oos_m['sp']:.2f} |
-| Max Drawdown | {m['mdd']:.2%} | {is_m['mdd']:.2%} | {oos_m['mdd']:.2%} |
-| Calmar Ratio | {m['cl']:.2f} | {is_m['cl']:.2f} | {oos_m['cl']:.2f} |
-| Volatility (ann.) | {m['av']:.2%} | {is_m['av']:.2%} | {oos_m['av']:.2%} |
-| % Months Win | {m['mw']:.0%} | {is_m['mw']:.0%} | {oos_m['mw']:.0%} |
-| Time in Market | {m.get('time_in_market', 0):.0%} | — | — |
-| Information Ratio vs HS300 | {m.get('ir', 0):.2f} | {is_m.get('ir', 0):.2f} | {oos_m.get('ir', 0):.2f} |
+| Annualized Return | {m["ar"]:.2%} | {is_m["ar"]:.2%} | {oos_m["ar"]:.2%} |
+| Sharpe Ratio | {m["sp"]:.2f} | {is_m["sp"]:.2f} | {oos_m["sp"]:.2f} |
+| Max Drawdown | {m["mdd"]:.2%} | {is_m["mdd"]:.2%} | {oos_m["mdd"]:.2%} |
+| Calmar Ratio | {m["cl"]:.2f} | {is_m["cl"]:.2f} | {oos_m["cl"]:.2f} |
+| Volatility (ann.) | {m["av"]:.2%} | {is_m["av"]:.2%} | {oos_m["av"]:.2%} |
+| % Months Win | {m["mw"]:.0%} | {is_m["mw"]:.0%} | {oos_m["mw"]:.0%} |
+| Time in Market | {m.get("time_in_market", 0):.0%} | — | — |
+| Information Ratio vs HS300 | {m.get("ir", 0):.2f} | {is_m.get("ir", 0):.2f} | {oos_m.get("ir", 0):.2f} |
 """
         # yearly
         lines += "\n**Yearly Returns:**\n\n| Year | Return |\n|------|------:|\n"
@@ -353,7 +411,7 @@ if __name__ == "__main__":
 
 ## Overview
 
-Backtesting ETF momentum rotation strategy (top-{BN} of {len(EC)} ETFs, {FREQ.replace('ME', 'monthly')} rebalance, equal weight) with 北向资金 cash gate.
+Backtesting ETF momentum rotation strategy (top-{BN} of {len(EC)} ETFs, {FREQ.replace("ME", "monthly")} rebalance, equal weight) with 北向资金 cash gate.
 
 **Period:** {START} → {END}
 
@@ -372,7 +430,7 @@ Backtesting ETF momentum rotation strategy (top-{BN} of {len(EC)} ETFs, {FREQ.re
 
     for label, window, key in configs:
         m = results[key]["f"]
-        report += f"\n| {label} | {m['ar']:.2%} | {m['sp']:.2f} | {m['mdd']:.2%} | {m['cl']:.2f} | {m.get('time_in_market',0):.0%} | {m.get('ir',0):.2f} |"
+        report += f"\n| {label} | {m['ar']:.2%} | {m['sp']:.2f} | {m['mdd']:.2%} | {m['cl']:.2f} | {m.get('time_in_market', 0):.0%} | {m.get('ir', 0):.2f} |"
 
     report += "\n\n## Detailed Results\n"
 
@@ -386,7 +444,9 @@ Backtesting ETF momentum rotation strategy (top-{BN} of {len(EC)} ETFs, {FREQ.re
     base_ar = results["baseline"]["f"]["ar"]
     base_sp = results["baseline"]["f"]["sp"]
 
-    report += f"- **Best variant**: {best[0]} (Sharpe {best_sp:.2f}, AR {best_ar:.2%})\n"
+    report += (
+        f"- **Best variant**: {best[0]} (Sharpe {best_sp:.2f}, AR {best_ar:.2%})\n"
+    )
     report += f"- Baseline (no gate): Sharpe {base_sp:.2f}, AR {base_ar:.2%}\n"
     report += f"- HS300 benchmark: {results['baseline']['f']['ba']:.2%} annualized\n\n"
 
@@ -415,14 +475,16 @@ Backtesting ETF momentum rotation strategy (top-{BN} of {len(EC)} ETFs, {FREQ.re
     gate_df["north_10d_sum"] = north.rolling(10).sum()
     gate_df["10d_gate"] = gate_df["north_10d_sum"] >= 0
     gate_df = gate_df.loc["2020-01-01":]
-    gate_stats = pd.DataFrame({
-        "gate": ["3d", "5d", "10d"],
-        "closed_pct": [
-            round((~gate_df["3d_gate"]).mean(), 4),
-            round((~gate_df["5d_gate"]).mean(), 4),
-            round((~gate_df["10d_gate"]).mean(), 4),
-        ],
-    })
+    gate_stats = pd.DataFrame(
+        {
+            "gate": ["3d", "5d", "10d"],
+            "closed_pct": [
+                round((~gate_df["3d_gate"]).mean(), 4),
+                round((~gate_df["5d_gate"]).mean(), 4),
+                round((~gate_df["10d_gate"]).mean(), 4),
+            ],
+        }
+    )
     (OUT / "gate_stats.json").write_text(gate_stats.to_json(orient="records", indent=2))
 
     # --- Print final summary ---
@@ -431,8 +493,10 @@ Backtesting ETF momentum rotation strategy (top-{BN} of {len(EC)} ETFs, {FREQ.re
     print(f"{'=' * 60}")
     for label, window, key in configs:
         m = results[key]["f"]
-        print(f"  {label:<20s}: AR={m['ar']:.2%} SP={m['sp']:.2f} MDD={m['mdd']:.2%} "
-              f"Cal={m['cl']:.2f} TnM={m.get('time_in_market',0):.0%} IR={m.get('ir',0):.2f}")
+        print(
+            f"  {label:<20s}: AR={m['ar']:.2%} SP={m['sp']:.2f} MDD={m['mdd']:.2%} "
+            f"Cal={m['cl']:.2f} TnM={m.get('time_in_market', 0):.0%} IR={m.get('ir', 0):.2f}"
+        )
     print(f"\n  ★ Best Sharpe: {best[0]} ({best_sp:.2f})")
     print(f"  HS300 bench: AR={bench_ar:.2%}")
     print(f"\n  Total time: {time.time() - t0:.0f}s")

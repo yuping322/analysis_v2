@@ -95,7 +95,9 @@ class BaseStrategyAdapter:
             return pd.DataFrame()
         weights_df = pd.DataFrame(rows).T
         # Reindex to close_panel shape (rows outside panel are dropped)
-        weights_df = weights_df.reindex(index=target_index, columns=target_cols).fillna(0.0)
+        weights_df = weights_df.reindex(index=target_index, columns=target_cols).fillna(
+            0.0
+        )
         return weights_df.astype(float)
 
 
@@ -148,7 +150,9 @@ class CombinedStrategyAdapter:
             # single cross-section -- broadcast across close_panel.index
             row = result.set_index("instrument")["weight"]
             target_dates = (
-                close_panel.index if not close_panel.empty else pd.Index([pd.Timestamp.utcnow()])
+                close_panel.index
+                if not close_panel.empty
+                else pd.Index([pd.Timestamp.utcnow()])
             )
             pivot = pd.DataFrame(
                 dict.fromkeys(target_dates, row),

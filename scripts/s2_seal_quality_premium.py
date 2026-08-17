@@ -39,7 +39,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("s2_seal_quality")
 
 # ── 路径常量 ──────────────────────────────────────────────────────────────
@@ -136,8 +138,13 @@ def get_quality_stocks(
     if not records:
         return pd.DataFrame(
             columns=[
-                "date", "symbol", "first_time", "last_time",
-                "limit_times", "turnover_rate", "float_mkt_cap",
+                "date",
+                "symbol",
+                "first_time",
+                "last_time",
+                "limit_times",
+                "turnover_rate",
+                "float_mkt_cap",
             ]
         )
 
@@ -202,7 +209,9 @@ def compute_quality_scores(df: pd.DataFrame) -> pd.DataFrame:
     df["open_times_score"] = 1.0
 
     # 3. 连板数分: 1板→0.2, 2板→0.4, ..., 5+板→1.0
-    df["limit_times_score"] = df["limit_times"].fillna(1).clip(1, 10).astype(float) / 6.0
+    df["limit_times_score"] = (
+        df["limit_times"].fillna(1).clip(1, 10).astype(float) / 6.0
+    )
     df["limit_times_score"] = df["limit_times_score"].clip(0, 1.0)
 
     # 4. 换手率分: turnover_rate is already a percentage (e.g., 5.2 = 5.2%)
@@ -321,7 +330,7 @@ def quintile_analysis(
             return pd.Series(["Q1"] * n, index=ranks.index)
         bin_size = n / n_quantiles
         bins = np.floor((ranks - 1) / bin_size).astype(int).clip(0, n_quantiles - 1)
-        return bins.map({i: f"Q{i+1}" for i in range(n_quantiles)})
+        return bins.map({i: f"Q{i + 1}" for i in range(n_quantiles)})
 
     df_valid["quantile"] = df_valid.groupby("date", group_keys=False).apply(
         _assign_quantile, include_groups=False
@@ -331,15 +340,17 @@ def quintile_analysis(
     quantile_stats = df_valid.groupby("quantile", observed=True)["next_day_pct"].agg(
         ["mean", "median", "std", "count"]
     )
-    quantile_stats = quantile_stats.reindex([f"Q{i+1}" for i in range(n_quantiles)])
+    quantile_stats = quantile_stats.reindex([f"Q{i + 1}" for i in range(n_quantiles)])
 
     # 单调性检验
     quantile_means = quantile_stats["mean"].values
     quantile_ranks = np.arange(1, n_quantiles + 1)
     valid_mask = ~np.isnan(quantile_means)
-    mono_corr, mono_p = stats.spearmanr(
-        quantile_ranks[valid_mask], quantile_means[valid_mask]
-    ) if valid_mask.sum() >= 3 else (np.nan, np.nan)
+    mono_corr, mono_p = (
+        stats.spearmanr(quantile_ranks[valid_mask], quantile_means[valid_mask])
+        if valid_mask.sum() >= 3
+        else (np.nan, np.nan)
+    )
 
     # Q5 - Q1 差异检验
     q5_data = df_valid[df_valid["quantile"] == f"Q{n_quantiles}"]["next_day_pct"].values
@@ -351,27 +362,35 @@ def quintile_analysis(
         pooled_std = np.sqrt(
             (np.std(q5_data, ddof=1) ** 2 + np.std(q1_data, ddof=1) ** 2) / 2
         )
-        cohens_d = (np.mean(q5_data) - np.mean(q1_data)) / pooled_std if pooled_std > 0 else 0
+        cohens_d = (
+            (np.mean(q5_data) - np.mean(q1_data)) / pooled_std if pooled_std > 0 else 0
+        )
     else:
         t_stat, p_val, cohens_d = np.nan, np.nan, np.nan
 
     # ANOVA
-    groups = [g["next_day_pct"].values for _, g in df_valid.groupby("quantile", observed=True)]
+    groups = [
+        g["next_day_pct"].values for _, g in df_valid.groupby("quantile", observed=True)
+    ]
     if all(len(g) > 1 for g in groups):
         f_stat, f_p = stats.f_oneway(*groups)
     else:
         f_stat, f_p = np.nan, np.nan
 
     # 高/低质量溢价差的时间序列
-    daily_spread = df_valid.groupby(["date", "quantile"], observed=True)["next_day_pct"].mean().unstack()
-    daily_spread["spread"] = (
-        daily_spread.get(f"Q{n_quantiles}", 0) - daily_spread.get("Q1", 0)
+    daily_spread = (
+        df_valid.groupby(["date", "quantile"], observed=True)["next_day_pct"]
+        .mean()
+        .unstack()
+    )
+    daily_spread["spread"] = daily_spread.get(f"Q{n_quantiles}", 0) - daily_spread.get(
+        "Q1", 0
     )
     positive_spread_days = (daily_spread["spread"] > 0).sum()
     total_days = len(daily_spread)
     win_rate = positive_spread_days / total_days if total_days > 0 else 0
 
-    result = {
+    return {
         "score_col": score_col,
         "n_quantiles": n_quantiles,
         "n_samples": {
@@ -389,7 +408,9 @@ def quintile_analysis(
             if not pd.isna(v["mean"])
         },
         "q5_minus_q1": {
-            "mean_diff": float(np.mean(q5_data) - np.mean(q1_data)) if len(q5_data) > 0 and len(q1_data) > 0 else None,
+            "mean_diff": float(np.mean(q5_data) - np.mean(q1_data))
+            if len(q5_data) > 0 and len(q1_data) > 0
+            else None,
             "t_stat": float(t_stat) if not np.isnan(t_stat) else None,
             "p_value": float(p_val) if not np.isnan(p_val) else None,
             "cohens_d": float(cohens_d) if not np.isnan(cohens_d) else None,
@@ -409,7 +430,6 @@ def quintile_analysis(
         },
     }
 
-    return result
 
 
 def single_dimension_analysis(
@@ -469,15 +489,19 @@ def market_level_analysis(
     tr_threshold = daily["turnover_rate"].quantile(0.7)
     daily["high_turnover"] = daily["turnover_rate"] > tr_threshold
 
-    daily_stats = daily.groupby("date").agg(
-        total_up=("symbol", "count"),
-        opened_count=("high_turnover", "sum"),
-    ).reset_index()
+    daily_stats = (
+        daily.groupby("date")
+        .agg(
+            total_up=("symbol", "count"),
+            opened_count=("high_turnover", "sum"),
+        )
+        .reset_index()
+    )
     daily_stats["break_rate"] = daily_stats["opened_count"] / daily_stats["total_up"]
 
     # 计算每日平均溢价
     daily_premium = {}
-    for (d, sym), pct in next_day_prices.items():
+    for (d, _sym), pct in next_day_prices.items():
         daily_premium.setdefault(d, []).append(pct)
     daily_premium = {d: np.mean(v) for d, v in daily_premium.items()}
 
@@ -512,7 +536,9 @@ def market_level_analysis(
         "high_vs_low_break": {
             "high_break_mean_premium": float(high_break["premium_mean"].mean()),
             "low_break_mean_premium": float(low_break["premium_mean"].mean()),
-            "diff": float(high_break["premium_mean"].mean() - low_break["premium_mean"].mean()),
+            "diff": float(
+                high_break["premium_mean"].mean() - low_break["premium_mean"].mean()
+            ),
             "t_stat": float(t_stat) if not np.isnan(t_stat) else None,
             "p_value": float(t_p) if not np.isnan(t_p) else None,
         },
@@ -537,7 +563,9 @@ def write_report(
     # ── 数据概要 ──
     lines.append("## 数据概要\n")
     if len(full_df) > 0:
-        lines.append(f"- 分析日期范围: {full_df['date'].min()} → {full_df['date'].max()}")
+        lines.append(
+            f"- 分析日期范围: {full_df['date'].min()} → {full_df['date'].max()}"
+        )
         lines.append(f"- 有效交易日: {full_df['date'].nunique()}")
         lines.append(f"- 样本总数: {len(full_df)}")
         lines.append(f"- 日均样本: {len(full_df) / full_df['date'].nunique():.0f}")
@@ -571,7 +599,7 @@ def write_report(
         qp = h1.get("quantile_premiums", {})
         lines.append("| 分档 | 溢价率均值(%) | 溢价率中位(%) | 标准差 | 样本数 |")
         lines.append("|------|--------------|--------------|--------|--------|")
-        for q in [f"Q{i+1}" for i in range(5)]:
+        for q in [f"Q{i + 1}" for i in range(5)]:
             if q in qp:
                 v = qp[q]
                 ns = h1.get("n_samples", {}).get(q, 0)
@@ -598,20 +626,26 @@ def write_report(
 
         # 单调性
         mono = h1.get("monotonicity", {})
-        lines.append(f"**单调性检验**: Spearman ρ = {mono.get('spearman_rho', 'N/A')}, "
-                      f"p = {mono.get('p_value', 'N/A')}")
+        lines.append(
+            f"**单调性检验**: Spearman ρ = {mono.get('spearman_rho', 'N/A')}, "
+            f"p = {mono.get('p_value', 'N/A')}"
+        )
         lines.append("")
 
         # ANOVA
         anova = h1.get("anova", {})
-        lines.append(f"**ANOVA**: F = {anova.get('f_stat', 'N/A')}, "
-                      f"p = {anova.get('p_value', 'N/A')}")
+        lines.append(
+            f"**ANOVA**: F = {anova.get('f_stat', 'N/A')}, "
+            f"p = {anova.get('p_value', 'N/A')}"
+        )
         lines.append("")
 
         # 时间序列胜率
         ts = h1.get("time_series", {})
-        lines.append(f"**逐日胜率**: 高质量 > 低质量天数占比 = {ts.get('win_rate', 0):.1%} "
-                      f"({ts.get('positive_spread_days', 0)}/{ts.get('total_days', 0)})")
+        lines.append(
+            f"**逐日胜率**: 高质量 > 低质量天数占比 = {ts.get('win_rate', 0):.1%} "
+            f"({ts.get('positive_spread_days', 0)}/{ts.get('total_days', 0)})"
+        )
         lines.append("")
 
         # 结论
@@ -624,9 +658,7 @@ def write_report(
                 "⚠️ **封板质量与溢价率显著负相关（低质量组反而溢价更高），与原假设相反。**"
             )
         else:
-            lines.append(
-                "ℹ️ **封板质量与溢价率关系不显著，需要更细粒度的因子构造。**"
-            )
+            lines.append("ℹ️ **封板质量与溢价率关系不显著，需要更细粒度的因子构造。**")
         lines.append("")
 
     # ── H2: 单个维度分析 ──
@@ -674,9 +706,15 @@ def write_report(
         )
         lines.append("")
         lines.append(f"- 平均炸板率: {h3.get('avg_break_rate', 0):.2%}")
-        lines.append(f"- 高炸板日平均溢价: {h3.get('high_vs_low_break', {}).get('high_break_mean_premium', 0):.3f}%")
-        lines.append(f"- 低炸板日平均溢价: {h3.get('high_vs_low_break', {}).get('low_break_mean_premium', 0):.3f}%")
-        lines.append(f"- 差异 p-value: {h3.get('high_vs_low_break', {}).get('p_value', 'N/A')}")
+        lines.append(
+            f"- 高炸板日平均溢价: {h3.get('high_vs_low_break', {}).get('high_break_mean_premium', 0):.3f}%"
+        )
+        lines.append(
+            f"- 低炸板日平均溢价: {h3.get('high_vs_low_break', {}).get('low_break_mean_premium', 0):.3f}%"
+        )
+        lines.append(
+            f"- 差异 p-value: {h3.get('high_vs_low_break', {}).get('p_value', 'N/A')}"
+        )
         lines.append("")
     else:
         lines.append(f"ℹ️ {h3.get('error', '无法计算')}")
@@ -716,7 +754,7 @@ def write_report(
                     dim_ranks.append((abs(diff), p, label, diff))
             dim_ranks.sort(reverse=True)
             lines.append("\n### 维度重要性排序（按 |diff| 降序）\n")
-            for abs_diff, p, label, diff in dim_ranks:
+            for _abs_diff, p, label, diff in dim_ranks:
                 star = "⭐" if p < 0.05 else ""
                 lines.append(f"- {label}: {diff:+.4f}% (p={p:.4f}) {star}")
 
@@ -740,9 +778,7 @@ def write_manifest(cmd: str, args: dict[str, Any], output_dir: Path) -> None:
         "parameters": args,
         "timestamp": datetime.now().isoformat(),
         "exit_code": 0,
-        "git_sha": (
-            os.popen("git rev-parse HEAD 2>/dev/null").read().strip()
-        ),
+        "git_sha": (os.popen("git rev-parse HEAD 2>/dev/null").read().strip()),
     }
     (output_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -815,9 +851,7 @@ def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
         "run_id": args.run_id,
         "elapsed_seconds": round(elapsed, 2),
         "data_summary": {
-            "date_range": (
-                f"{scored_df['date'].min()} → {scored_df['date'].max()}"
-            ),
+            "date_range": (f"{scored_df['date'].min()} → {scored_df['date'].max()}"),
             "trading_days": int(scored_df["date"].nunique()),
             "total_samples": len(scored_df),
             "avg_daily_stocks": round(len(scored_df) / scored_df["date"].nunique(), 1),
@@ -848,9 +882,7 @@ def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="S2 — 封板质量领先溢价验证实验"
-    )
+    parser = argparse.ArgumentParser(description="S2 — 封板质量领先溢价验证实验")
     parser.add_argument(
         "--output-dir",
         default=None,
@@ -889,9 +921,7 @@ def main() -> int:
             manifest = json.loads(manifest_path.read_text())
             manifest["exit_code"] = 1
             manifest["error"] = results["error"]
-            manifest_path.write_text(
-                json.dumps(manifest, ensure_ascii=False, indent=2)
-            )
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
         results_summary = {"error": results["error"], "run_id": run_id}
         (output_dir / "result.json").write_text(
             json.dumps(results_summary, ensure_ascii=False, indent=2)

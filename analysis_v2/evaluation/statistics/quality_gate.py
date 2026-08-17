@@ -91,8 +91,7 @@ def quantize_factor(
     # 向量化实现，避免逐行 Python 循环 O(n²)
     ranks = factor_data.rank(axis=1, pct=True)
     result = (ranks * quantiles).clip(0, quantiles - 1e-10)
-    result = result.where(result.notna(), pd.NA).astype("Int64") + 1
-    return result
+    return result.where(result.notna(), pd.NA).astype("Int64") + 1
 
 
 def quantile_turnover(
@@ -116,7 +115,7 @@ def quantile_turnover(
     new_names = pd.Series(
         [
             a - b if isinstance(a, set) and isinstance(b, set) else set()
-            for a, b in zip(quant_names, name_shifted)
+            for a, b in zip(quant_names, name_shifted, strict=False)
         ],
         index=quant_names.index,
     ).dropna()
@@ -257,12 +256,17 @@ class QualityAnalyzer:
         # symbols (str dtype), normalize both sides to uppercase and retry.
         if len(common_symbols) == 0 and len(factor_panel.columns) > 0:
             try:
-                fp_norm = [c.upper() if isinstance(c, str) else c for c in factor_panel.columns]
-                rp_norm = [c.upper() if isinstance(c, str) else c for c in primary_returns.columns]
+                fp_norm = [
+                    c.upper() if isinstance(c, str) else c for c in factor_panel.columns
+                ]
+                rp_norm = [
+                    c.upper() if isinstance(c, str) else c
+                    for c in primary_returns.columns
+                ]
                 common_symbols = pd.Index(fp_norm).intersection(pd.Index(rp_norm))
                 if len(common_symbols) > 0:
-                    fp_map = dict(zip(factor_panel.columns, fp_norm))
-                    rp_map = dict(zip(primary_returns.columns, rp_norm))
+                    fp_map = dict(zip(factor_panel.columns, fp_norm, strict=False))
+                    rp_map = dict(zip(primary_returns.columns, rp_norm, strict=False))
                     factor_panel = factor_panel.rename(columns=fp_map)
                     primary_returns = primary_returns.rename(columns=rp_map)
             except Exception:
@@ -278,7 +282,7 @@ class QualityAnalyzer:
         rank_ic_series = _ev.ic(
             factor_panel.loc[common_dates, common_symbols],
             primary_returns.loc[common_dates, common_symbols],
-            min_stocks=self.config.get('min_stocks', 30),
+            min_stocks=self.config.get("min_stocks", 30),
         )
         valid_ic = rank_ic_series.dropna()
 

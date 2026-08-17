@@ -18,7 +18,9 @@ from pathlib import Path
 
 import pandas as pd
 
-BASE = Path("/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/daily/stock_daily")
+BASE = Path(
+    "/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/daily/stock_daily"
+)
 
 
 def _all_null(series):
@@ -32,7 +34,9 @@ def _backfill(df, dt):
         c = pd.to_numeric(df["close"], errors="coerce")
         delta = c - pc
         df["change"] = delta
-        pct = (delta / pc.replace({0: pd.NA})).replace([float("inf"), float("-inf")], pd.NA) * 100.0
+        pct = (delta / pc.replace({0: pd.NA})).replace(
+            [float("inf"), float("-inf")], pd.NA
+        ) * 100.0
         df["change_pct"] = pct
     return df
 
@@ -65,7 +69,11 @@ def main():
         if not {"date", "change", "change_pct"}.issubset(df.columns):
             skipped += 1
             continue
-        if not (_all_null(df["date"]) and _all_null(df["change"]) and _all_null(df["change_pct"])):
+        if not (
+            _all_null(df["date"])
+            and _all_null(df["change"])
+            and _all_null(df["change_pct"])
+        ):
             skipped += 1
             continue
 

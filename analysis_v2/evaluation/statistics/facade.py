@@ -180,9 +180,7 @@ class FactorEval:
         common_dates = factor.index.intersection(close.index)
         common_symbols = factor.columns.intersection(close.columns).unique()
         if len(common_dates) == 0 or len(common_symbols) == 0:
-            return pd.DataFrame(
-                columns=["ic_mean", "ic_std", "ic_pos_pct", "n_days"]
-            )
+            return pd.DataFrame(columns=["ic_mean", "ic_std", "ic_pos_pct", "n_days"])
 
         factor = factor.loc[common_dates, common_symbols]
         close = close.loc[common_dates, common_symbols]
@@ -428,7 +426,9 @@ class FactorEval:
 
         p_vals = df.loc[valid, "p"].values
         controller = FDRController({"alpha": 0.05})
-        result = controller.correct_multiple_testing(p_vals.tolist(), method="benjamini_hochberg")
+        result = controller.correct_multiple_testing(
+            p_vals.tolist(), method="benjamini_hochberg"
+        )
 
         fdr_result = np.full(len(df), False)
         fdr_result[valid] = result.rejected
@@ -612,7 +612,7 @@ class FactorEval:
         cusum = ic_velocity.clip(upper=0).abs().cumsum()
         decay_flag = cusum > cusum_threshold
 
-        result = pd.DataFrame(
+        return pd.DataFrame(
             {
                 "ic": ic,
                 "ic_ma": ic_ma,
@@ -621,7 +621,6 @@ class FactorEval:
                 "decay_flag": decay_flag,
             }
         )
-        return result
 
     # ── Neutralized IC ────────────────────────────────────────────
 
@@ -680,9 +679,7 @@ class FactorEval:
             f = f[mask]
             r = r[mask]
             s = s[mask]
-            res = f.astype(float).groupby(s).transform(
-                lambda x: x - x.mean()
-            )
+            res = f.astype(float).groupby(s).transform(lambda x: x - x.mean())
             ic_val = FactorEval.ic(
                 res.to_frame(), r.to_frame(), method=method, min_stocks=30
             )
@@ -720,9 +717,7 @@ class FactorEval:
         Examples:
             >>> ic = FactorEval.conditional_ic(factor, returns, cond, ">0")
         """
-        if not condition or not any(
-            op in condition for op in (">", "<", "=", "!")
-        ):
+        if not condition or not any(op in condition for op in (">", "<", "=", "!")):
             raise ValueError(f"invalid condition: {condition!r}")
         if signal_delay < 0:
             raise ValueError(f"signal_delay must be >= 0, got {signal_delay}")
@@ -748,8 +743,10 @@ class FactorEval:
             r = r.loc[common]
             c = c.loc[common]
             try:
-                mask = c.eval(f"@c {condition}".split("@c ")[1]) if False else (
-                    pd.eval(f"c {condition}")
+                mask = (
+                    c.eval(f"@c {condition}".split("@c ")[1])
+                    if False
+                    else (pd.eval(f"c {condition}"))
                 )
             except Exception:
                 results[dt] = float("nan")
@@ -760,9 +757,7 @@ class FactorEval:
                 continue
             f_sel = f[mask].to_frame()
             r_sel = r[mask].to_frame()
-            ic_val = FactorEval.ic(
-                f_sel, r_sel, method=method, min_stocks=30
-            )
+            ic_val = FactorEval.ic(f_sel, r_sel, method=method, min_stocks=30)
             results[dt] = float(ic_val.iloc[0]) if len(ic_val) > 0 else float("nan")
 
         return pd.Series(results, name="conditional_ic")

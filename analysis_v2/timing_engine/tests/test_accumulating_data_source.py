@@ -47,14 +47,14 @@ def ds():
 
 
 def _make_bar(symbol="000001", freq="5min", ts=None, **kwargs):
-    defaults = dict(
-        open=11.41,
-        high=11.45,
-        low=11.40,
-        close=11.43,
-        volume=1000,
-        amount=11430.0,
-    )
+    defaults = {
+        "open": 11.41,
+        "high": 11.45,
+        "low": 11.40,
+        "close": 11.43,
+        "volume": 1000,
+        "amount": 11430.0,
+    }
     defaults.update(kwargs)
     return BarEvent(
         symbol=symbol,

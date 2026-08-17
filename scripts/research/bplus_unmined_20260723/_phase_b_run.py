@@ -1,4 +1,5 @@
 """Phase B runner shared by salience and independent chip candidates."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -37,11 +38,15 @@ def run_phase_b(
     try:
         factory = _UNIVERSE_CHOICES.get(universe)
         if factory is None:
-            raise ValueError(f"unknown universe: {universe}, choose from {list(_UNIVERSE_CHOICES)}")
+            raise ValueError(
+                f"unknown universe: {universe}, choose from {list(_UNIVERSE_CHOICES)}"
+            )
         symbols = factory()
         if max_symbols is not None:
             symbols = symbols[:max_symbols]
-        logger.info("load csi1000 n=%d, %s..%s", len(symbols), DEFAULT_START, DEFAULT_END)
+        logger.info(
+            "load csi1000 n=%d, %s..%s", len(symbols), DEFAULT_START, DEFAULT_END
+        )
         market = load_market_subset(symbols, DEFAULT_START, DEFAULT_END)
         close = market["close"].dropna(how="all", axis=1)
         factors = compute(market)
@@ -68,9 +73,13 @@ def run_phase_b(
         rows = [dataclasses.asdict(result) for result in results]
         verdicts = [result.verdict for result in results]
         direction_verdict = (
-            "PASS" if "PASS" in verdicts else
-            "BORDERLINE" if "BORDERLINE" in verdicts else
-            "KILL" if results else "INCONCLUSIVE"
+            "PASS"
+            if "PASS" in verdicts
+            else "BORDERLINE"
+            if "BORDERLINE" in verdicts
+            else "KILL"
+            if results
+            else "INCONCLUSIVE"
         )
         payload = {
             "phase": "B",
@@ -87,12 +96,15 @@ def run_phase_b(
         run.write_result_json(payload)
 
         lines = [
-            f"# Phase B - {direction}", "",
+            f"# Phase B - {direction}",
+            "",
             f"- **Verdict**: **{direction_verdict}**",
             f"- **Universe**: CSI1000 latest snapshot (market coverage {close.shape[1]}/{len(symbols)})",
             f"- **Range**: {DEFAULT_START} to {DEFAULT_END}; IS ends {IS_END}",
             f"- **Tests**: {len(results)}; OOS p-values corrected together with BH-FDR",
-            "", "## Results", "",
+            "",
+            "## Results",
+            "",
             "| factor | horizon | full IC | full IR | IS IC | OOS IC | OOS p | BH q | verdict |",
             "|---|---:|---:|---:|---:|---:|---:|---:|---|",
         ]

@@ -20,17 +20,30 @@ MAX_SYMBOLS = 2000
 
 def load_all(start: str, end: str, max_syms: int) -> dict:
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     md = cache.load_market_panel(start, end)
-    close, volume, open_ = md["close"], md.get("volume", md["close"]), md.get("open", md["close"])
+    close, volume, open_ = (
+        md["close"],
+        md.get("volume", md["close"]),
+        md.get("open", md["close"]),
+    )
 
     coverage = close.notna().sum()
     valid = coverage[coverage >= 200].index.tolist()
     avg_amt = md.get("amount", close)[valid].mean(axis=0).sort_values(ascending=False)
     symbols = sorted(avg_amt.head(max_syms).index.tolist())
     close = close[symbols].ffill().bfill().sort_index()
-    volume = volume[symbols].ffill().bfill().sort_index() if md.get("volume") is not None else close.copy()
-    open_ = open_[symbols].ffill().bfill().sort_index() if md.get("open") is not None else close.copy()
+    volume = (
+        volume[symbols].ffill().bfill().sort_index()
+        if md.get("volume") is not None
+        else close.copy()
+    )
+    open_ = (
+        open_[symbols].ffill().bfill().sort_index()
+        if md.get("open") is not None
+        else close.copy()
+    )
 
     intra_ret = close / open_ - 1.0
     vol20 = intra_ret.rolling(20, min_periods=10).std()
@@ -39,13 +52,20 @@ def load_all(start: str, end: str, max_syms: int) -> dict:
     novel = {
         "team_coin_cond_mom": (ret20 * flag).rank(axis=1, pct=True),
         "cpv": (-close.rolling(20, min_periods=10).corr(volume)).rank(axis=1, pct=True),
-        "cgo": ((close / close.rolling(20, min_periods=10).mean() - 1.0) * -1.0).rank(axis=1, pct=True),
+        "cgo": ((close / close.rolling(20, min_periods=10).mean() - 1.0) * -1.0).rank(
+            axis=1, pct=True
+        ),
     }
     return {"close": close, "novel": novel, "symbols": symbols}
 
 
-def bt(factor_panels: dict[str, pd.DataFrame], close: pd.DataFrame,
-       top_k: int, rebal: int, name: str = "") -> dict:
+def bt(
+    factor_panels: dict[str, pd.DataFrame],
+    close: pd.DataFrame,
+    top_k: int,
+    rebal: int,
+    name: str = "",
+) -> dict:
     fwd = close.shift(-rebal) / close - 1.0
     n = len(factor_panels)
     if n == 0:
@@ -53,7 +73,12 @@ def bt(factor_panels: dict[str, pd.DataFrame], close: pd.DataFrame,
 
     processed = {}
     for fname, panel in factor_panels.items():
-        p = panel.reindex(index=close.index, columns=close.columns).ffill().bfill().fillna(0.5)
+        p = (
+            panel.reindex(index=close.index, columns=close.columns)
+            .ffill()
+            .bfill()
+            .fillna(0.5)
+        )
         if "cgo" in fname.lower():
             p = 1.0 - p
         processed[fname] = p
@@ -91,6 +116,7 @@ def bt(factor_panels: dict[str, pd.DataFrame], close: pd.DataFrame,
         common = score.dropna().align(fr, join="inner")
         if len(common[0]) >= 20:
             from scipy.stats import spearmanr
+
             ic, _ = spearmanr(common[0], common[1])
         else:
             ic = np.nan
@@ -122,14 +148,29 @@ def bt(factor_panels: dict[str, pd.DataFrame], close: pd.DataFrame,
     dd_peak = cum.expanding().max()
     dd_series = (cum - dd_peak) / dd_peak
     dd_min_idx = dd_series.idxmin()
-    dd_from = dd_series[:dd_min_idx].idxmax() if not dd_series[:dd_min_idx].empty else close.index[0]
+    dd_from = (
+        dd_series[:dd_min_idx].idxmax()
+        if not dd_series[:dd_min_idx].empty
+        else close.index[0]
+    )
 
-    return {"name": name, "ann_return": round(ar, 6), "sharpe": round(sp, 4),
-            "max_dd": round(md, 6), "max_dd_from": str(dd_from.date()), "max_dd_to": str(dd_min_idx.date()),
-            "calmar": round(ca, 4), "win_rate": round(wr, 4),
-            "avg_ic": round(icm, 4), "ic_std": round(ic_std, 4), "ic_ir": round(ic_ir, 4),
-            "n_trades": len(rd), "year_by_year": yby,
-            "total_return": round(tr, 6), "ann_vol": round(av, 6)}
+    return {
+        "name": name,
+        "ann_return": round(ar, 6),
+        "sharpe": round(sp, 4),
+        "max_dd": round(md, 6),
+        "max_dd_from": str(dd_from.date()),
+        "max_dd_to": str(dd_min_idx.date()),
+        "calmar": round(ca, 4),
+        "win_rate": round(wr, 4),
+        "avg_ic": round(icm, 4),
+        "ic_std": round(ic_std, 4),
+        "ic_ir": round(ic_ir, 4),
+        "n_trades": len(rd),
+        "year_by_year": yby,
+        "total_return": round(tr, 6),
+        "ann_vol": round(av, 6),
+    }
 
 
 def main():
@@ -159,10 +200,14 @@ def main():
             continue
         results.append(r)
         print(f"\n  {name:<30}")
-        print(f"    年化: {r['ann_return']:>+7.2%}  夏普: {r['sharpe']:.3f}  "
-              f"回撤: {r['max_dd']:>6.2%}  Calmar: {r['calmar']:.3f}")
+        print(
+            f"    年化: {r['ann_return']:>+7.2%}  夏普: {r['sharpe']:.3f}  "
+            f"回撤: {r['max_dd']:>6.2%}  Calmar: {r['calmar']:.3f}"
+        )
         print(f"    最大回撤 {r['max_dd_from']} ~ {r['max_dd_to']}")
-        print(f"    年胜率: {r['win_rate']:.1%}  IC Mean: {r['avg_ic']:+.3f}  IC IR: {r['ic_ir']:.2f}")
+        print(
+            f"    年胜率: {r['win_rate']:.1%}  IC Mean: {r['avg_ic']:+.3f}  IC IR: {r['ic_ir']:.2f}"
+        )
         print("    分年收益: ", end="")
         yby_items = sorted(r["year_by_year"].items())
         for yr, ret in yby_items:
@@ -178,14 +223,16 @@ def main():
     print(fmt)
     print("-" * 75)
     for r in sorted(results, key=lambda x: -x["sharpe"]):
-        print(f"{r['name']:<25} {r['ann_return']:>+7.2%} {r['sharpe']:>7.3f} "
-              f"{r['max_dd']:>6.2%} {r['calmar']:>7.3f} {r['win_rate']:>4.1%} "
-              f"{r['avg_ic']:>+5.3f} {r['ic_ir']:>5.1f}")
+        print(
+            f"{r['name']:<25} {r['ann_return']:>+7.2%} {r['sharpe']:>7.3f} "
+            f"{r['max_dd']:>6.2%} {r['calmar']:>7.3f} {r['win_rate']:>4.1%} "
+            f"{r['avg_ic']:>+5.3f} {r['ic_ir']:>5.1f}"
+        )
 
     print(f"\n  Total: {time.time() - t0:.0f}s")
 
     # Save
-    out = dict(results=results)
+    out = {"results": results}
     p = Path("data_cache/temp/research/team_coin_best.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     with open(p, "w") as f:

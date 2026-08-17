@@ -1,4 +1,5 @@
 """Tests for platform protocols — Component / Context / Order."""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -13,8 +14,18 @@ from analysis_v2.core.component import (
     _validate_meta,
     component,
 )
-from analysis_v2.ml.platform.protocols.context import CalendarProtocol, Context, PanelMeta, RegimeState
-from analysis_v2.ml.platform.protocols.order import Order, OrderType, Side, TargetPosition
+from analysis_v2.ml.platform.protocols.context import (
+    CalendarProtocol,
+    Context,
+    PanelMeta,
+    RegimeState,
+)
+from analysis_v2.ml.platform.protocols.order import (
+    Order,
+    OrderType,
+    Side,
+    TargetPosition,
+)
 
 TZ = timezone.utc
 
@@ -80,7 +91,9 @@ class TestValidateMeta:
         with pytest.raises(TypeError, match="lifecycle must be one of"):
 
             class BadLC(ComponentBase):
-                meta = ComponentMeta(name="x", category="primitive", lifecycle="INVALID")
+                meta = ComponentMeta(
+                    name="x", category="primitive", lifecycle="INVALID"
+                )
 
     def test_abstract_base_no_error(self) -> None:
         class Abstract(ComponentBase):

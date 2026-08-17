@@ -75,9 +75,17 @@ def _normalize_symbol(s):
 
 def is_date_partition_column(col_name: str) -> bool:
     return col_name in {
-        "date", "report_date", "announce_date", "release_date",
-        "survey_date", "fetch_date", "effective_date", "ex_date",
-        "include_date", "trade_date", "pub_date",
+        "date",
+        "report_date",
+        "announce_date",
+        "release_date",
+        "survey_date",
+        "fetch_date",
+        "effective_date",
+        "ex_date",
+        "include_date",
+        "trade_date",
+        "pub_date",
     }
 
 
@@ -91,7 +99,12 @@ def fix_partition(
     dry_run: bool = False,
 ) -> dict:
     """修复单个 parquet 文件。返回修复统计。"""
-    result = {"fixed_symbol": 0, "fixed_date": 0, "dropped_date_col": False, "error": None}
+    result = {
+        "fixed_symbol": 0,
+        "fixed_date": 0,
+        "dropped_date_col": False,
+        "error": None,
+    }
     try:
         pf = pq.ParquetFile(filepath)
         schema = pf.schema_arrow
@@ -116,8 +129,10 @@ def fix_partition(
             if sym_col:
                 sym_array = pf.read(columns=[sym_col]).column(sym_col)
                 sym_values = sym_array.to_pylist()
-                new_values = [normalize_symbol(s) if isinstance(s, str) else s for s in sym_values]
-                changed = sum(1 for a, b in zip(sym_values, new_values) if a != b)
+                new_values = [
+                    normalize_symbol(s) if isinstance(s, str) else s for s in sym_values
+                ]
+                changed = sum(1 for a, b in zip(sym_values, new_values, strict=False) if a != b)
                 if changed > 0:
                     result["fixed_symbol"] = changed
                     tbl = pf.read()
@@ -126,7 +141,11 @@ def fix_partition(
             # 检查 date 列类型
             if date_col:
                 col_type = schema.field(date_col).type
-                if pa.types.is_timestamp(col_type) or pa.types.is_string(col_type) or pa.types.is_dictionary(col_type):
+                if (
+                    pa.types.is_timestamp(col_type)
+                    or pa.types.is_string(col_type)
+                    or pa.types.is_dictionary(col_type)
+                ):
                     if not needs_reload:
                         tbl = pf.read()
                     needs_reload = True
@@ -138,8 +157,10 @@ def fix_partition(
         if sym_col and sym_col in tbl.column_names:
             sym_array = tbl.column(sym_col)
             sym_values = sym_array.to_pylist()
-            new_values = [normalize_symbol(s) if isinstance(s, str) else s for s in sym_values]
-            changed = sum(1 for a, b in zip(sym_values, new_values) if a != b)
+            new_values = [
+                normalize_symbol(s) if isinstance(s, str) else s for s in sym_values
+            ]
+            changed = sum(1 for a, b in zip(sym_values, new_values, strict=False) if a != b)
             if changed > 0:
                 result["fixed_symbol"] = changed
                 col_idx = tbl.schema.get_field_index(sym_col)
@@ -152,7 +173,11 @@ def fix_partition(
         # 修复 date 列类型 (timestamp/string/dictionary -> date32)
         if date_col and date_col in tbl.column_names:
             col_type = tbl.schema.field(date_col).type
-            if pa.types.is_timestamp(col_type) or pa.types.is_string(col_type) or pa.types.is_dictionary(col_type):
+            if (
+                pa.types.is_timestamp(col_type)
+                or pa.types.is_string(col_type)
+                or pa.types.is_dictionary(col_type)
+            ):
                 result["fixed_date"] = len(tbl)
                 date_array = tbl.column(date_col)
                 casted = date_array.cast(pa.date32())
@@ -165,16 +190,27 @@ def fix_partition(
             pass_check = True
             if result["fixed_date"] == 0 and date_col in tbl.column_names:
                 # 检查第一条数据
-                first_date = str(tbl.column(date_col).to_pylist()[0])[:10] if len(tbl) > 0 else ""
+                first_date = (
+                    str(tbl.column(date_col).to_pylist()[0])[:10]
+                    if len(tbl) > 0
+                    else ""
+                )
                 pass_check = partition_date in first_date if partition_date else True
             if pass_check:
                 tbl = tbl.drop([date_col])
                 result["dropped_date_col"] = True
 
         # 写回
-        if not dry_run and (result["fixed_symbol"] > 0 or result["fixed_date"] > 0 or result["dropped_date_col"]):
+        if not dry_run and (
+            result["fixed_symbol"] > 0
+            or result["fixed_date"] > 0
+            or result["dropped_date_col"]
+        ):
             tmp = tempfile.NamedTemporaryFile(
-                dir=filepath.parent, prefix=".tmp_consolidation_", suffix=".parquet", delete=False
+                dir=filepath.parent,
+                prefix=".tmp_consolidation_",
+                suffix=".parquet",
+                delete=False,
             )
             try:
                 pq.write_table(tbl, tmp.name, flavor="spark")
@@ -193,7 +229,13 @@ def fix_partition(
 
 def consolidate_table(table_dir: Path, dry_run: bool = False) -> dict:
     """整合单张表的所有分区。"""
-    stats = {"files": 0, "fixed_symbol": 0, "fixed_date": 0, "dropped_date_col": 0, "errors": 0}
+    stats = {
+        "files": 0,
+        "fixed_symbol": 0,
+        "fixed_date": 0,
+        "dropped_date_col": 0,
+        "errors": 0,
+    }
 
     # 非分区表
     parquet_files = list(table_dir.glob("*.parquet"))
@@ -211,7 +253,9 @@ def consolidate_table(table_dir: Path, dry_run: bool = False) -> dict:
         return stats
 
     # 分区表
-    partitions = sorted([d for d in table_dir.iterdir() if d.is_dir() and "=" in d.name])
+    partitions = sorted(
+        [d for d in table_dir.iterdir() if d.is_dir() and "=" in d.name]
+    )
     if not partitions:
         return stats
 
@@ -257,9 +301,16 @@ def main():
     parser.add_argument("--clean-only", action="store_true", help="只清理 tmp/空目录")
     args = parser.parse_args()
 
-    total = {"tables": 0, "files": 0, "fixed_symbol": 0,
-             "fixed_date": 0, "dropped_date_col": 0,
-             "cleaned_tmp": 0, "cleaned_dirs": 0, "errors": 0}
+    total = {
+        "tables": 0,
+        "files": 0,
+        "fixed_symbol": 0,
+        "fixed_date": 0,
+        "dropped_date_col": 0,
+        "cleaned_tmp": 0,
+        "cleaned_dirs": 0,
+        "errors": 0,
+    }
 
     for layer in sorted(DATA_DIR.iterdir()):
         if not layer.is_dir() or layer.name.startswith(".") or layer.name == "_locks":
@@ -289,20 +340,29 @@ def main():
             total["dropped_date_col"] += stats["dropped_date_col"]
             total["errors"] += stats["errors"]
 
-            if stats["fixed_symbol"] or stats["fixed_date"] or stats["dropped_date_col"]:
-                logger.info("  %s: %d files, %d sym, %d date, %d drop",
-                            tbl_name, stats["files"], stats["fixed_symbol"],
-                            stats["fixed_date"], stats["dropped_date_col"])
+            if (
+                stats["fixed_symbol"]
+                or stats["fixed_date"]
+                or stats["dropped_date_col"]
+            ):
+                logger.info(
+                    "  %s: %d files, %d sym, %d date, %d drop",
+                    tbl_name,
+                    stats["files"],
+                    stats["fixed_symbol"],
+                    stats["fixed_date"],
+                    stats["dropped_date_col"],
+                )
 
     mode = "DRY RUN" if args.dry_run else "FIXED"
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  {mode}: {total['tables']} tables, {total['files']} files")
     print(f"  Symbol fixes: {total['fixed_symbol']}")
     print(f"  Date fixes: {total['fixed_date']}")
     print(f"  Redundant date cols dropped: {total['dropped_date_col']}")
     print(f"  Cleaned tmp: {total['cleaned_tmp']}, dirs: {total['cleaned_dirs']}")
     print(f"  Errors: {total['errors']}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
 
 if __name__ == "__main__":

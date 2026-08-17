@@ -48,4 +48,3 @@ class ReportGenerator(ABC):
     @abstractmethod
     def generate(self, result: Any, path: str | None = None) -> str:
         """生成报告并写入文件（若 path 不为 None），返回报告文本"""
-

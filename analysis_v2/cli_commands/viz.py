@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import logging
 
+from analysis_v2.core.config import TEMP_REPORTS_DIR
+
 logger = logging.getLogger(__name__)
 
 
@@ -57,7 +59,11 @@ def _cmd_chart(args: argparse.Namespace) -> int:
                 benchmark = None
                 data = (equity, benchmark)
             # 如果是 ic 数据，检查是否有多列
-            elif len(data.columns) == 1 and args.type in ("ic", "ic-distribution", "rolling"):
+            elif len(data.columns) == 1 and args.type in (
+                "ic",
+                "ic-distribution",
+                "rolling",
+            ):
                 pass  # 单列数据直接使用
         elif args.input.endswith(".json"):
             if args.type == "equity-curve":
@@ -103,7 +109,9 @@ def _cmd_chart(args: argparse.Namespace) -> int:
             fig = plot_func(
                 equity, benchmark=benchmark, title=args.title or "Equity Curve"
             )
-        elif args.type in ("ic", "ic-distribution", "rolling") and isinstance(data, tuple):
+        elif args.type in ("ic", "ic-distribution", "rolling") and isinstance(
+            data, tuple
+        ):
             # 防止 tuple 传给非 equity-curve 的图表
             equity, _ = data
             fig = plot_func(equity, title=args.title or f"{args.type} Chart")

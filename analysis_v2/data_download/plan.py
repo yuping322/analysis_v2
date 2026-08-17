@@ -26,7 +26,9 @@ class PlanConflictError(ValueError):
     """同一 (plan, stage) 被不一致的 SyncSpec 复用。"""
 
 
-def build_sync_plan_stages(table_defs: Iterable[TableDef]) -> dict[str, list[dict[str, Any]]]:
+def build_sync_plan_stages(
+    table_defs: Iterable[TableDef],
+) -> dict[str, list[dict[str, Any]]]:
     raw: dict[str, dict[int, dict[str, Any]]] = {}
     for td in table_defs:
         for spec in td.sync:

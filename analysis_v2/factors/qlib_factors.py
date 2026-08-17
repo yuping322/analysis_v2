@@ -167,8 +167,9 @@ class QlibAlphaFactor(FactorBase):
                         )
                         ohlcv = ohlcv[~ohlcv["code"].isin(insufficient)]
                     if ohlcv.empty:
+                        msg = "No symbols have sufficient data for qlib batch"
                         raise ValueError(
-                            "No symbols have sufficient data for qlib batch"
+                            msg
                         )
                     batch = qlib_ind.QlibFactorExtractor.extract_all(
                         ohlcv=ohlcv, factor_set=self.factor_set

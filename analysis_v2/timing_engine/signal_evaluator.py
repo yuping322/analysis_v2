@@ -50,7 +50,7 @@ def evaluate_approach_a_invert(
     )
     # Overall average hit rate
     all_hits = []
-    for name, s in report.per_signal.items():
+    for _name, s in report.per_signal.items():
         all_hits.append(s.hit_rate_1)
     avg_hr = float(np.mean(all_hits)) if all_hits else 0
     avg_sh = (
@@ -129,7 +129,7 @@ def evaluate_approach_b_vote(
     # Evaluate decision hit rates
     hits_1 = 0
     total_1 = 0
-    for bar_idx, direction, confidence in decisions:
+    for bar_idx, direction, _confidence in decisions:
         exit_idx = bar_idx + 1
         if exit_idx < len(bars):
             ret = (bars[exit_idx]["close"] / bars[bar_idx]["close"] - 1) * 100
@@ -217,7 +217,7 @@ class EvaluationReport:
         print(
             f"  {'-' * 18:<20s} {'-' * 6:>8s} {'-' * 6:>8s} {'-' * 6:>8s} {'-' * 3:>5s} {'-' * 18:>20s} {'-' * 6:>8s}"
         )
-        for name, r in sorted(self.results.items()):
+        for _name, r in sorted(self.results.items()):
             print(
                 f"  {r.name:<20s} {r.hit_rate:>7.1%} {r.sharpe:>7.3f} {r.total_events:>7d} {r.n_signals:>4d} {r.best_signal:>20s} {r.best_hit_rate:>7.1%}"
             )

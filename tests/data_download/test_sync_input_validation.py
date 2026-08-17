@@ -16,9 +16,16 @@ from analysis_v2.cli_commands.data import _cmd_sync_internal
 
 def _args(**kw) -> argparse.Namespace:
     base = {
-        "plan": "daily", "tables": "bond_yield", "symbols": None,
-        "start": None, "end": None, "workers": None, "dry_run": False,
-        "background": False, "timeout": 7200, "force": False,
+        "plan": "daily",
+        "tables": "bond_yield",
+        "symbols": None,
+        "start": None,
+        "end": None,
+        "workers": None,
+        "dry_run": False,
+        "background": False,
+        "timeout": 7200,
+        "force": False,
         "source": "akshare",
     }
     base.update(kw)
@@ -43,7 +50,9 @@ def test_same_start_and_end_is_allowed(capsys):
     assert "晚于" not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(("start", "end"), [(None, "2026-08-10"), ("2026-08-10", None), (None, None)])
+@pytest.mark.parametrize(
+    ("start", "end"), [(None, "2026-08-10"), ("2026-08-10", None), (None, None)]
+)
 def test_missing_bound_skips_the_check(start, end, capsys):
     """只给一端或都不给时，交给下游按 SyncSpec 推导，这里不该拦。"""
     rc = _cmd_sync_internal(_args(start=start, end=end, dry_run=True))

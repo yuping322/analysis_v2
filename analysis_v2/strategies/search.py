@@ -59,7 +59,7 @@ def enumerate_templates(
     combinations = list(itertools.product(*values))
     configs: list[dict] = []
     for combo in combinations:
-        config: dict = dict(zip(keys, combo))
+        config: dict = dict(zip(keys, combo, strict=False))
         config["template_names"] = template_names
         configs.append(config)
     return configs

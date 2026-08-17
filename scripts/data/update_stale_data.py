@@ -55,14 +55,20 @@ def existing_dates(table: str) -> set[str]:
     p = DATA_DIR / table
     if not p.exists():
         return set()
-    return {d.name.replace("date=", "") for d in p.iterdir() if d.is_dir() and d.name.startswith("date=")}
+    return {
+        d.name.replace("date=", "")
+        for d in p.iterdir()
+        if d.is_dir() and d.name.startswith("date=")
+    }
 
 
 def get_tushare():
     token = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
     if not token:
-        raise RuntimeError("ANALYSIS_TUSHARE_TOKEN not set")
+        msg = "ANALYSIS_TUSHARE_TOKEN not set"
+        raise RuntimeError(msg)
     import tushare as ts
+
     ts.set_token(token)
     return ts.pro_api(timeout=30)
 
@@ -75,7 +81,9 @@ def save_table(table: str, df: pd.DataFrame, date_col: str = "date") -> int:
 
     dc = next((c for c in [date_col, "trade_date", "date"] if c in df.columns), None)
     if dc is None:
-        dc = next((c for c in df.columns if "date" in c.lower() or "month" in c.lower()), None)
+        dc = next(
+            (c for c in df.columns if "date" in c.lower() or "month" in c.lower()), None
+        )
     if dc is None:
         logger.warning("  [%s] no date column (cols: %s)", table, list(df.columns))
         return 0
@@ -88,11 +96,16 @@ def save_table(table: str, df: pd.DataFrame, date_col: str = "date") -> int:
 
     if not pd.api.types.is_datetime64_any_dtype(df["date"]):
         if first_date_str.isdigit() and len(first_date_str) == 6:
-            df["date"] = pd.to_datetime(df["date"].astype(str) + "01", format="%Y%m%d", errors="coerce")
+            df["date"] = pd.to_datetime(
+                df["date"].astype(str) + "01", format="%Y%m%d", errors="coerce"
+            )
         elif "Q" in str(first_date_str) and len(str(first_date_str)) <= 7:
             ym = df["date"].astype(str).str.extract(r"(\d{4})Q(\d)")
             df["date"] = pd.to_datetime(
-                ym[0] + "-" + (ym[1].astype(int) * 3 - 2).astype(str).str.zfill(2) + "-01",
+                ym[0]
+                + "-"
+                + (ym[1].astype(int) * 3 - 2).astype(str).str.zfill(2)
+                + "-01",
                 errors="coerce",
             )
         elif first_date_str.replace("-", "").isdigit() and len(first_date_str) <= 10:
@@ -108,8 +121,10 @@ def save_table(table: str, df: pd.DataFrame, date_col: str = "date") -> int:
 
     # Normalize symbol columns
     for src_col, dst_col in [
-        ("ts_code", "symbol"), ("index_code", "symbol"),
-        ("fund_code", "symbol"), ("etf_code", "symbol"),
+        ("ts_code", "symbol"),
+        ("index_code", "symbol"),
+        ("fund_code", "symbol"),
+        ("etf_code", "symbol"),
     ]:
         if dst_col not in df.columns and src_col in df.columns:
             df[dst_col] = df[src_col].astype(str)
@@ -149,6 +164,7 @@ def save_table(table: str, df: pd.DataFrame, date_col: str = "date") -> int:
 
 # =========== 1. index_weight via Tushare ===========
 
+
 def update_index_weight():
     """Update index_weight via Tushare per-date"""
     logger.info("\n" + "=" * 60)
@@ -166,8 +182,12 @@ def update_index_weight():
         if d not in existing:
             missing.append(d)
 
-    logger.info("  Missing dates: %d (from %s to %s)", len(missing),
-                missing[0] if missing else "none", missing[-1] if missing else "none")
+    logger.info(
+        "  Missing dates: %d (from %s to %s)",
+        len(missing),
+        missing[0] if missing else "none",
+        missing[-1] if missing else "none",
+    )
 
     if not missing:
         logger.info("  Already up-to-date!")
@@ -190,6 +210,7 @@ def update_index_weight():
 
 # =========== 2. stock_minute via Tushare ===========
 
+
 def update_stock_minute():
     """Try to update stock_minute"""
     logger.info("\n" + "=" * 60)
@@ -201,9 +222,20 @@ def update_stock_minute():
     # Try with freq parameter
     for freq in ["1min", "5min", "15min", "30min", "60min"]:
         try:
-            df = pro.query('stk_mins', ts_code='000001.SZ', start_date='20260701', end_date=TODAY_STR.replace("-",""), freq=freq)
+            df = pro.query(
+                "stk_mins",
+                ts_code="000001.SZ",
+                start_date="20260701",
+                end_date=TODAY_STR.replace("-", ""),
+                freq=freq,
+            )
             if df is not None and not df.empty:
-                logger.info("  stk_mins freq=%s: %d rows, cols: %s", freq, len(df), list(df.columns))
+                logger.info(
+                    "  stk_mins freq=%s: %d rows, cols: %s",
+                    freq,
+                    len(df),
+                    list(df.columns),
+                )
                 # Save if we got data
                 n = save_table("stock_minute", df)
                 logger.info("  stock_minute: +%d rows (freq=%s)", n, freq)
@@ -215,6 +247,7 @@ def update_stock_minute():
 
 
 # =========== 3. AKShare: bond_yield, currency_exchange_rate, crude_oil ===========
+
 
 def try_akshare_bond_yield():
     """Try AKShare bond_china_yield to update bond_yield"""
@@ -229,10 +262,12 @@ def try_akshare_bond_yield():
         # Check what it returns
         df = ak.bond_china_yield()
         if df is not None and not df.empty:
-            logger.info("  bond_china_yield: %d rows, cols: %s", len(df), list(df.columns))
+            logger.info(
+                "  bond_china_yield: %d rows, cols: %s", len(df), list(df.columns)
+            )
             logger.info("  date range: %s ~ %s", df.index[0], df.index[-1])
             # See if dates go past 2021-01-22
-            if hasattr(df, 'index'):
+            if hasattr(df, "index"):
                 last_date = str(df.index[-1]) if len(df) > 0 else "unknown"
                 logger.info("  Last date: %s", last_date)
         else:
@@ -252,7 +287,9 @@ def try_akshare_currency():
 
         df = ak.currency_boc_safe()
         if df is not None and not df.empty:
-            logger.info("  currency_boc_safe: %d rows, cols: %s", len(df), list(df.columns))
+            logger.info(
+                "  currency_boc_safe: %d rows, cols: %s", len(df), list(df.columns)
+            )
         else:
             logger.warning("  currency_boc_safe returned empty")
     except Exception as e:
@@ -270,7 +307,9 @@ def try_akshare_crude_oil():
 
         df = ak.energy_oil_hist()
         if df is not None and not df.empty:
-            logger.info("  energy_oil_hist: %d rows, cols: %s", len(df), list(df.columns))
+            logger.info(
+                "  energy_oil_hist: %d rows, cols: %s", len(df), list(df.columns)
+            )
             logger.info("  date range: %s ~ %s", df.index[0], df.index[-1])
         else:
             logger.warning("  energy_oil_hist returned empty")
@@ -314,8 +353,12 @@ def try_akshare_macro():
 
 # =========== Main ===========
 
+
 def main():
-    logger.info("=== Update Stale Data started at %s ===", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    logger.info(
+        "=== Update Stale Data started at %s ===",
+        datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    )
 
     # Tier 1: Quick wins
     update_index_weight()

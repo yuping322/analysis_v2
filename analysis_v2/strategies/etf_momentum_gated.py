@@ -27,22 +27,48 @@ logger = logging.getLogger(__name__)
 # ── 默认配置 ────────────────────────────────────────────────────────
 
 DEFAULT_ETF_POOL: list[str] = [
-    "510300.SH", "510050.SH", "510500.SH", "512100.SH", "159915.SZ", "588000.SH",
-    "512880.SH", "512800.SH", "512200.SH", "512690.SH", "159928.SZ",
-    "512010.SH", "512170.SH", "512760.SH", "512480.SH",
-    "515700.SH", "515030.SH", "515050.SH", "159980.SZ",
-    "518880.SH", "513100.SH", "513500.SH", "513050.SH", "513180.SH",
-    "511010.SH", "511220.SH", "511880.SH",
+    "510300.SH",
+    "510050.SH",
+    "510500.SH",
+    "512100.SH",
+    "159915.SZ",
+    "588000.SH",
+    "512880.SH",
+    "512800.SH",
+    "512200.SH",
+    "512690.SH",
+    "159928.SZ",
+    "512010.SH",
+    "512170.SH",
+    "512760.SH",
+    "512480.SH",
+    "515700.SH",
+    "515030.SH",
+    "515050.SH",
+    "159980.SZ",
+    "518880.SH",
+    "513100.SH",
+    "513500.SH",
+    "513050.SH",
+    "513180.SH",
+    "511010.SH",
+    "511220.SH",
+    "511880.SH",
 ]
 
 # 2018 年前已上市（可全样本）
 DEFAULT_ETF_POOL_17: list[str] = [
-    "510300.SH", "510050.SH", "510500.SH",
+    "510300.SH",
+    "510050.SH",
+    "510500.SH",
     "159915.SZ",
-    "512880.SH", "512800.SH",
+    "512880.SH",
+    "512800.SH",
     "518880.SH",
-    "513100.SH", "513500.SH",
-    "511010.SH", "511880.SH",
+    "513100.SH",
+    "513500.SH",
+    "511010.SH",
+    "511880.SH",
     "512010.SH",
     "159928.SZ",
     "510150.SH",
@@ -78,7 +104,14 @@ class ETFMomentumGatedStrategy(BaseStrategy):
     version = "1.0.0"
     author = "analysis_v2"
     description = "27 ETF 动量轮动 + 择时门控（北向/RSRS）+ 移动止盈止损"
-    tags: ClassVar[list[str]] = ["etf", "rotation", "momentum", "timing", "north_money", "rsrs"]
+    tags: ClassVar[list[str]] = [
+        "etf",
+        "rotation",
+        "momentum",
+        "timing",
+        "north_money",
+        "rsrs",
+    ]
     required_config_keys: ClassVar[list[str]] = []
 
     # ── 策略参数 ────────────────────────────────────────────────────
@@ -130,6 +163,7 @@ class ETFMomentumGatedStrategy(BaseStrategy):
     ) -> pd.Series:
         """加载北向资金门控信号。"""
         from analysis_v2.api import north_money_gate
+
         return north_money_gate(n_days, start or "2018-01-01", end or "2026-06-30")
 
     @staticmethod
@@ -139,6 +173,7 @@ class ETFMomentumGatedStrategy(BaseStrategy):
     ) -> pd.Series:
         """加载 RSRS 门控信号。"""
         from analysis_v2.api import _rsrs_gate_signal
+
         return _rsrs_gate_signal(start or "2018-01-01", end or "2026-06-30")
 
     # ── 信号生成 ────────────────────────────────────────────────────
@@ -161,7 +196,9 @@ class ETFMomentumGatedStrategy(BaseStrategy):
         if universe is not None and len(universe) > 0:
             symbols = list(universe)
         else:
-            symbols = list(DEFAULT_ETF_POOL_17 if self.use_17_pool else DEFAULT_ETF_POOL)
+            symbols = list(
+                DEFAULT_ETF_POOL_17 if self.use_17_pool else DEFAULT_ETF_POOL
+            )
 
         if close is None or close.empty:
             return pd.Series(0, index=pd.Index(symbols), dtype=int)
@@ -172,7 +209,7 @@ class ETFMomentumGatedStrategy(BaseStrategy):
             eligible = close.index[close.index <= ts]
             if eligible.empty:
                 return pd.Series(0, index=pd.Index(symbols), dtype=int)
-            close_slice = close.loc[:eligible[-1]]
+            close_slice = close.loc[: eligible[-1]]
         else:
             close_slice = close
 
@@ -239,7 +276,11 @@ class ETFMomentumGatedStrategy(BaseStrategy):
             pos = self._positions[sym]
             # 更新当前价和最高价
             if sym in data.columns:
-                px = data[sym].iloc[-1] if isinstance(data, pd.DataFrame) else float(data[sym])
+                px = (
+                    data[sym].iloc[-1]
+                    if isinstance(data, pd.DataFrame)
+                    else float(data[sym])
+                )
                 if pd.notna(px) and px > pos["high_since"]:
                     pos["high_since"] = px
 

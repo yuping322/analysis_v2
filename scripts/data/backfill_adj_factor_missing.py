@@ -28,7 +28,9 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("backfill_adj_factor")
 
 TARGET_DATES = ["2026-07-20", "2026-07-21"]
@@ -44,9 +46,11 @@ def get_tushare_pro():
                 k, v = line.split("=", 1)
                 os.environ[k] = v.strip('"').strip("'")
     import tushare as ts
+
     token = os.environ.get("TUSHARE_TOKEN") or os.environ.get("ANALYSIS_TUSHARE_TOKEN")
     if not token:
-        raise RuntimeError("TUSHARE_TOKEN / ANALYSIS_TUSHARE_TOKEN not set")
+        msg = "TUSHARE_TOKEN / ANALYSIS_TUSHARE_TOKEN not set"
+        raise RuntimeError(msg)
     return ts.pro_api(token)
 
 
@@ -101,12 +105,14 @@ def write_partition(df: pd.DataFrame, date: str) -> None:
     # Ensure date is date32 (not timestamp)
     df["date"] = pd.to_datetime(df["date"]).dt.date
 
-    schema = pa.schema([
-        pa.field("symbol", pa.string()),
-        pa.field("date", pa.date32()),
-        pa.field("adj_factor", pa.float64()),
-        pa.field("_source", pa.string()),
-    ])
+    schema = pa.schema(
+        [
+            pa.field("symbol", pa.string()),
+            pa.field("date", pa.date32()),
+            pa.field("adj_factor", pa.float64()),
+            pa.field("_source", pa.string()),
+        ]
+    )
     table = pa.Table.from_pandas(df, preserve_index=False, schema=schema)
     tmp_fp = out_fp.with_suffix(".tmp")
     pq.write_table(table, tmp_fp, compression="snappy")
@@ -136,7 +142,7 @@ def main() -> int:
             write_partition(df, date)
         except Exception as e:
             logger.error(f"  {date}: {e}", exc_info=True)
-    print(f"\nDONE in {time.time()-t0:.0f}s")
+    print(f"\nDONE in {time.time() - t0:.0f}s")
     return 0
 
 

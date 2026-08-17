@@ -29,7 +29,8 @@ def _latest_date(cache):
     panel = cache.load_market_panel("2020-01-01", "2030-01-01", columns=["close"])
     close = panel.get("close", pd.DataFrame())
     if close.empty:
-        raise RuntimeError("no market data")
+        msg = "no market data"
+        raise RuntimeError(msg)
     return close.index[-1].strftime("%Y-%m-%d")
 
 
@@ -38,8 +39,14 @@ def snapshot(date=None):
     watch_date = date or _latest_date(cache)
     started = time.time()
     raw = cache.load_meta_panel("stock_valuation", watch_date, watch_date)
-    val = raw if isinstance(raw, pd.DataFrame) else (
-        next(iter(raw.values())) if isinstance(raw, dict) and raw else pd.DataFrame()
+    val = (
+        raw
+        if isinstance(raw, pd.DataFrame)
+        else (
+            next(iter(raw.values()))
+            if isinstance(raw, dict) and raw
+            else pd.DataFrame()
+        )
     )
     if "symbol" in val.columns:
         val = val.copy()
@@ -47,7 +54,9 @@ def snapshot(date=None):
         val = val.reset_index().rename(columns={val.index.name or "index": "symbol"})
     if "symbol" in val.columns:
         val["symbol"] = val["symbol"].astype(str).str.lower()
-    mcap_raw = val.get("market_cap_float", val.get("market_cap", pd.Series(dtype=float)))
+    mcap_raw = val.get(
+        "market_cap_float", val.get("market_cap", pd.Series(dtype=float))
+    )
     if mcap_raw.dtype.kind in "fi" and mcap_raw.max() > 1e6:
         mcap = mcap_raw / 1e8
     else:
@@ -57,15 +66,24 @@ def snapshot(date=None):
     end = pd.to_datetime(watch_date)
     history = cache.load_market_panel(
         (end - pd.DateOffset(days=60)).strftime("%Y-%m-%d"),
-        watch_date, columns=["close"]
+        watch_date,
+        columns=["close"],
     ).get("close", pd.DataFrame())
-    breadth = calc_hs300_breadth(history, hs300_symbols=None, ma_window=20) if not history.empty else 0.5
+    breadth = (
+        calc_hs300_breadth(history, hs300_symbols=None, ma_window=20)
+        if not history.empty
+        else 0.5
+    )
     strat = Strat12_BreadthGatedPosition()
     factor = pd.Series(0.0, index=mcap.index, dtype=float)
     try:
         signals = strat.generate_signals(
-            factor, mcap_panel=mcap, pb_panel=pb, pe_panel=pe,
-            breadth=breadth, date=watch_date,
+            factor,
+            mcap_panel=mcap,
+            pb_panel=pb,
+            pe_panel=pe,
+            breadth=breadth,
+            date=watch_date,
         )
     except Exception:
         signals = pd.Series(0.0, index=mcap.index)
@@ -98,13 +116,21 @@ def main(argv=None):
     except Exception as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    (out_dir / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "run_id": run_id, "cmd": "smallcap_defense",
-        "date": result["date"],
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "exit_code": 0,
-    }, indent=2))
+    (out_dir / "result.json").write_text(
+        json.dumps(result, indent=2, ensure_ascii=False)
+    )
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "cmd": "smallcap_defense",
+                "date": result["date"],
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "exit_code": 0,
+            },
+            indent=2,
+        )
+    )
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 

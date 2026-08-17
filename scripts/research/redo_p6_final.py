@@ -19,7 +19,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -61,10 +63,12 @@ def load_data():
 
 
 def build_panel_df(close: pd.DataFrame, volume: pd.DataFrame) -> pd.DataFrame:
-    panel = pd.DataFrame({
-        "close": close.stack().reorder_levels(["date", "symbol"]).sort_index(),
-        "volume": volume.stack().reorder_levels(["date", "symbol"]).sort_index(),
-    })
+    panel = pd.DataFrame(
+        {
+            "close": close.stack().reorder_levels(["date", "symbol"]).sort_index(),
+            "volume": volume.stack().reorder_levels(["date", "symbol"]).sort_index(),
+        }
+    )
     return panel.dropna(how="all")
 
 
@@ -81,7 +85,8 @@ def compute_p6_factors(close: pd.DataFrame, volume: pd.DataFrame) -> list[pd.Dat
         try:
             s = evaluate_panel_expression(expr, panel, raw_columns=raw_columns)
             if s.isna().all():
-                raise ValueError("all NaN")
+                msg = "all NaN"
+                raise ValueError(msg)
         except Exception as e:
             print(f"    expression failed ({e}), falling back to manual ...")
             s = _manual_compute(i, close, volume, adv20)
@@ -93,8 +98,9 @@ def compute_p6_factors(close: pd.DataFrame, volume: pd.DataFrame) -> list[pd.Dat
     return results
 
 
-def _manual_compute(idx: int, close: pd.DataFrame, volume: pd.DataFrame,
-                    adv20: pd.DataFrame) -> pd.Series:
+def _manual_compute(
+    idx: int, close: pd.DataFrame, volume: pd.DataFrame, adv20: pd.DataFrame
+) -> pd.Series:
     if idx == 0:
         raw = -close.rolling(20, min_periods=5).var()
     elif idx == 1:
@@ -173,17 +179,35 @@ def ls_portfolio_with_cost(
 def compute_metrics(returns: pd.Series) -> dict:
     ret_clean = returns.dropna()
     if len(ret_clean) < 10:
-        return {"ann_ret": 0.0, "ann_vol": 0.0, "sharpe": 0.0, "mdd": 0.0, "calmar": 0.0, "win_rate": 0.0}
+        return {
+            "ann_ret": 0.0,
+            "ann_vol": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "calmar": 0.0,
+            "win_rate": 0.0,
+        }
     cum = (1 + ret_clean).cumprod()
     n_years = len(ret_clean) / 252
-    ann_ret = float(cum.iloc[-1] ** (1 / n_years) - 1) if n_years > 0 and cum.iloc[-1] > 0 else 0.0
+    ann_ret = (
+        float(cum.iloc[-1] ** (1 / n_years) - 1)
+        if n_years > 0 and cum.iloc[-1] > 0
+        else 0.0
+    )
     ann_vol = float(ret_clean.std() * np.sqrt(252))
     sharpe = ann_ret / ann_vol if ann_vol > 0 else 0.0
     dd = cum / cum.cummax() - 1
     mdd = float(dd.min())
     calmar = ann_ret / abs(mdd) if mdd < 0 else 0.0
     win_rate = float((ret_clean > 0).mean())
-    return {"ann_ret": ann_ret, "ann_vol": ann_vol, "sharpe": sharpe, "mdd": mdd, "calmar": calmar, "win_rate": win_rate}
+    return {
+        "ann_ret": ann_ret,
+        "ann_vol": ann_vol,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "calmar": calmar,
+        "win_rate": win_rate,
+    }
 
 
 def yearly_metrics(returns: pd.Series) -> dict[str, dict]:
@@ -210,11 +234,15 @@ def main():
     p6_raw = compute_p6_factors(close, volume)
 
     # Align all factors
-    common_dates = pd.to_datetime(sorted(set.intersection(
-        *(set(f.index) for f in [yoy, *p6_raw]))))
-    common_symbols = sorted(set.intersection(
-        *(set(f.columns) for f in [yoy, *p6_raw, returns])))
-    print(f"\nCommon alignment: {len(common_dates)} dates x {len(common_symbols)} stocks")
+    common_dates = pd.to_datetime(
+        sorted(set.intersection(*(set(f.index) for f in [yoy, *p6_raw])))
+    )
+    common_symbols = sorted(
+        set.intersection(*(set(f.columns) for f in [yoy, *p6_raw, returns]))
+    )
+    print(
+        f"\nCommon alignment: {len(common_dates)} dates x {len(common_symbols)} stocks"
+    )
 
     p6_a = [f.loc[common_dates, common_symbols] for f in p6_raw]
     yoy_a = yoy.loc[common_dates, common_symbols]
@@ -234,7 +262,9 @@ def main():
         r = ls_portfolio_with_cost(p6_20d, ret_a, rebal_period=20, cost_rate=cost)
         p6_20d_results[cost] = r
         m = compute_metrics(r)
-        print(f"  cost={cost:.1%}: sharpe={m['sharpe']:.4f}, ann_ret={m['ann_ret']:.2%}")
+        print(
+            f"  cost={cost:.1%}: sharpe={m['sharpe']:.4f}, ann_ret={m['ann_ret']:.2%}"
+        )
 
     print("\n[Part 1] Running P6_40d backtest with correct long-only cost ...")
     p6_40d_results = {}
@@ -242,7 +272,9 @@ def main():
         r = ls_portfolio_with_cost(p6_40d, ret_a, rebal_period=40, cost_rate=cost)
         p6_40d_results[cost] = r
         m = compute_metrics(r)
-        print(f"  cost={cost:.1%}: sharpe={m['sharpe']:.4f}, ann_ret={m['ann_ret']:.2%}")
+        print(
+            f"  cost={cost:.1%}: sharpe={m['sharpe']:.4f}, ann_ret={m['ann_ret']:.2%}"
+        )
 
     # ============================================================
     # Part 2: P6 + yoy_eps_q hybrid
@@ -258,7 +290,9 @@ def main():
         r = ls_portfolio_with_cost(yoy_a, ret_a, rebal_period=20, cost_rate=cost)
         yoy_results[cost] = r
         m = compute_metrics(r)
-        print(f"  cost={cost:.1%}: sharpe={m['sharpe']:.4f}, ann_ret={m['ann_ret']:.2%}")
+        print(
+            f"  cost={cost:.1%}: sharpe={m['sharpe']:.4f}, ann_ret={m['ann_ret']:.2%}"
+        )
 
     # Hybrid: 0.7*P6_40d + 0.3*yoy_eps_q, 40d rebalance
     print("\nRunning Hybrid (0.7*P6_40d + 0.3*yoy, 40d) ...")
@@ -268,11 +302,15 @@ def main():
         r = ls_portfolio_with_cost(hybrid_raw, ret_a, rebal_period=40, cost_rate=cost)
         hybrid_results[cost] = r
         m = compute_metrics(r)
-        print(f"  cost={cost:.1%}: sharpe={m['sharpe']:.4f}, ann_ret={m['ann_ret']:.2%}")
+        print(
+            f"  cost={cost:.1%}: sharpe={m['sharpe']:.4f}, ann_ret={m['ann_ret']:.2%}"
+        )
 
     # Market benchmark (equal weight)
     print("\nRunning EW benchmark ...")
-    ew_signal = pd.DataFrame(1.0 / len(common_symbols), index=common_dates, columns=common_symbols)
+    ew_signal = pd.DataFrame(
+        1.0 / len(common_symbols), index=common_dates, columns=common_symbols
+    )
     ew_ret = ls_portfolio_with_cost(ew_signal, ret_a, rebal_period=20, cost_rate=0.0)
 
     # ============================================================
@@ -291,7 +329,9 @@ def main():
 
     # Build report
     lines = []
-    lines.append("# P6 最终回测 — 表达式引擎 + 正确千三成本(只扣做多端) + yoy_eps_q 混合策略")
+    lines.append(
+        "# P6 最终回测 — 表达式引擎 + 正确千三成本(只扣做多端) + yoy_eps_q 混合策略"
+    )
     lines.append("")
     lines.append(f"- 数据范围: {START} → {END}")
     lines.append(f"- 股票池: {len(common_symbols)} 只 (P6 + yoy_eps_q + returns 交集)")
@@ -301,15 +341,21 @@ def main():
     lines.append("")
     lines.append("| 策略 | 因子 | 权重 | 调仓周期 | 说明 |")
     lines.append("|------|------|------|---------|------|")
-    lines.append("| P6_20d | p1~p4 表达式引擎 | [0.30, 0.25, 0.25, 0.20] | 20d | 原始 P6 |")
-    lines.append("| P6_40d | p1~p4 表达式引擎 | [0.30, 0.25, 0.25, 0.20] | 40d | 低频 P6 |")
+    lines.append(
+        "| P6_20d | p1~p4 表达式引擎 | [0.30, 0.25, 0.25, 0.20] | 20d | 原始 P6 |"
+    )
+    lines.append(
+        "| P6_40d | p1~p4 表达式引擎 | [0.30, 0.25, 0.25, 0.20] | 40d | 低频 P6 |"
+    )
     lines.append("| YoyOnly | yoy_eps_q | 1.0 | 20d | 单因子 |")
     lines.append("| Hybrid | 0.7×P6_40d + 0.3×yoy | — | 40d | 混合 |")
     lines.append("| 市场等权 | — | 等权 | — | 基准 |")
     lines.append("")
     lines.append("### 交易成本约定")
     lines.append("")
-    lines.append("- **做多端**: 调仓日买入金额 × cost_rate（千三成本 = 买入金额 × 0.3%）")
+    lines.append(
+        "- **做多端**: 调仓日买入金额 × cost_rate（千三成本 = 买入金额 × 0.3%）"
+    )
     lines.append("- **做空端**: 不收成本（A股融券卖出限制下不计）")
     lines.append("- 持仓权重: top-30 做多 / bottom-30 做空, 等权")
     lines.append("")
@@ -334,7 +380,9 @@ def main():
         lines.append(f"| {sname} | {ann_ret_str} | {sh_nc} | {sh_c3} | {mdd_str} |")
 
     # EW
-    lines.append(f"| 市场等权 | {m_ew['ann_ret']:.2%} | {m_ew['sharpe']:.3f} | — | {m_ew['mdd']:.2%} |")
+    lines.append(
+        f"| 市场等权 | {m_ew['ann_ret']:.2%} | {m_ew['sharpe']:.3f} | — | {m_ew['mdd']:.2%} |"
+    )
 
     lines.append("")
     lines.append("## 逐年 Sharpe 对比（千三成本）")
@@ -383,7 +431,7 @@ def main():
             r = strategies[sname][cost]
             m = compute_metrics(r)
             vals.append(f"{m['sharpe']:.4f}")
-        cost_label = "无成本" if cost == 0 else f"千{cost*1000:.0f}"
+        cost_label = "无成本" if cost == 0 else f"千{cost * 1000:.0f}"
         lines.append(f"| {cost_label} | {' | '.join(vals)} |")
 
     lines.append("")

@@ -9,6 +9,7 @@
 
 返回: {notifier_name: bool} - 每通道独立成功标志。
 """
+
 from __future__ import annotations
 
 import logging

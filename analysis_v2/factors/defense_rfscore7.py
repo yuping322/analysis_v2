@@ -206,10 +206,18 @@ class RFScore7Factor(FactorBase):
             gm = safe_divide(rev_ttm - cost_ttm, rev_ttm)
             turn = safe_divide(rev_ttm, ta)
 
-            roa_lag4 = group_shift_n_periods(roa, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
-            lever_lag4 = group_shift_n_periods(lever, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
-            gm_lag4 = group_shift_n_periods(gm, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
-            turn_lag4 = group_shift_n_periods(turn, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+            roa_lag4 = group_shift_n_periods(
+                roa, gl, ng, ctx.report_months, 4
+            ).to_numpy(dtype=float)
+            lever_lag4 = group_shift_n_periods(
+                lever, gl, ng, ctx.report_months, 4
+            ).to_numpy(dtype=float)
+            gm_lag4 = group_shift_n_periods(gm, gl, ng, ctx.report_months, 4).to_numpy(
+                dtype=float
+            )
+            turn_lag4 = group_shift_n_periods(
+                turn, gl, ng, ctx.report_months, 4
+            ).to_numpy(dtype=float)
 
             score = np.zeros_like(roa)
             score = np.where(roa > 0, score + 1, score)

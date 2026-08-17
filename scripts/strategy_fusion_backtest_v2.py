@@ -55,12 +55,12 @@ P6_WEIGHTS = {
 
 # P11 分红低波正交: 6 因子等权 (cfp 缓存缺失)
 P11_WEIGHTS = {
-    "f_score": 1/6,
-    "bps": 1/6,
-    "tata": 1/6,
-    "gs_ret_std_20": 1/6,
-    "beta_raw": 1/6,
-    "liquidity_amihud": 1/6,
+    "f_score": 1 / 6,
+    "bps": 1 / 6,
+    "tata": 1 / 6,
+    "gs_ret_std_20": 1 / 6,
+    "beta_raw": 1 / 6,
+    "liquidity_amihud": 1 / 6,
 }
 
 # C7 五因子 等权
@@ -75,15 +75,18 @@ C7_WEIGHTS = {
 # ── 辅助函数 ────────────────────────────────────────────────────────────
 
 
-def load_panels(cache: FactorCache, factor_names: list[str],
-                start: str, end: str) -> dict[str, pd.DataFrame]:
+def load_panels(
+    cache: FactorCache, factor_names: list[str], start: str, end: str
+) -> dict[str, pd.DataFrame]:
     """加载因子面板，过滤空面板."""
     raw = cache.get_many(factor_names, start, end)
     if isinstance(raw, dict):
-        return {k: v for k, v in raw.items()
-                if isinstance(v, (pd.DataFrame, pd.Series)) and not (
-                    isinstance(v, pd.DataFrame) and v.empty
-                )}
+        return {
+            k: v
+            for k, v in raw.items()
+            if isinstance(v, (pd.DataFrame, pd.Series))
+            and not (isinstance(v, pd.DataFrame) and v.empty)
+        }
     return raw
 
 
@@ -104,8 +107,12 @@ def build_composite_score(
     return score
 
 
-def topk_returns(score: pd.DataFrame, returns: pd.DataFrame,
-                 top_k: int = 30, rebalance_days: int = 20) -> pd.Series:
+def topk_returns(
+    score: pd.DataFrame,
+    returns: pd.DataFrame,
+    top_k: int = 30,
+    rebalance_days: int = 20,
+) -> pd.Series:
     """模拟 Top-K 等权调仓."""
     dates = sorted(score.index.intersection(returns.index))
     if not dates:
@@ -137,8 +144,12 @@ def compute_metrics(returns: pd.Series, name: str) -> dict[str, float]:
     """计算标准绩效指标."""
     ret = returns.dropna()
     if len(ret) < 20:
-        return {"name": name, "total_return": 0.0, "sharpe": 0.0,
-                "error": f"insufficient data: {len(ret)}"}
+        return {
+            "name": name,
+            "total_return": 0.0,
+            "sharpe": 0.0,
+            "error": f"insufficient data: {len(ret)}",
+        }
 
     total_ret = float((1 + ret).prod() - 1)
     n_years = len(ret) / 252
@@ -211,7 +222,9 @@ def run_f1(pool: str, period: str) -> dict[str, Any]:
     f1_m = compute_metrics(f1_ret, "F1_Orthogonal_P6_P11")
 
     # F1 enhanced: 60% P6 + 40% P11, fewer stocks
-    f1e_score = pd.DataFrame(index=p6_score.index, columns=p6_score.columns, dtype=float)
+    f1e_score = pd.DataFrame(
+        index=p6_score.index, columns=p6_score.columns, dtype=float
+    )
     for dt in f1e_score.index:
         if dt in p6_score.index and dt in p11_score.index:
             r6 = p6_score.loc[dt].rank(pct=True).fillna(0.5)
@@ -223,9 +236,14 @@ def run_f1(pool: str, period: str) -> dict[str, Any]:
     logger.info("F1 结果:")
     for m in [p6_m, p11_m, f1_m, f1e_m]:
         e = m.get("error", "")
-        logger.info("  %s: Sharpe=%.3f  Ann=%.2f%%  MDD=%.1f%%%s",
-                    m["name"], m["sharpe"], m["annual_return"]*100,
-                    m["max_drawdown"]*100, f"  [{e}]" if e else "")
+        logger.info(
+            "  %s: Sharpe=%.3f  Ann=%.2f%%  MDD=%.1f%%%s",
+            m["name"],
+            m["sharpe"],
+            m["annual_return"] * 100,
+            m["max_drawdown"] * 100,
+            f"  [{e}]" if e else "",
+        )
 
     return {
         "p6_baseline": p6_m,
@@ -314,9 +332,14 @@ def run_f2(pool: str, period: str) -> dict[str, Any]:
     for m in [p6_score, c7_ew_m, c7_ada_m, p7_m, f2_m]:
         if isinstance(m, dict):
             e = m.get("error", "")
-            logger.info("  %s: Sharpe=%.3f  Ann=%.2f%%  MDD=%.1f%%%s",
-                        m["name"], m["sharpe"], m["annual_return"]*100,
-                        m["max_drawdown"]*100, f"  [{e}]" if e else "")
+            logger.info(
+                "  %s: Sharpe=%.3f  Ann=%.2f%%  MDD=%.1f%%%s",
+                m["name"],
+                m["sharpe"],
+                m["annual_return"] * 100,
+                m["max_drawdown"] * 100,
+                f"  [{e}]" if e else "",
+            )
 
     return {
         "p6_baseline_v2": p6_score,
@@ -357,13 +380,21 @@ def run_f3(pool: str, period: str) -> dict[str, Any]:
 
     # 对齐
     scores_map = {
-        "p6": p6_score, "p11": p11_score, "c7": c7_score,
+        "p6": p6_score,
+        "p11": p11_score,
+        "c7": c7_score,
     }
-    common_dates = sorted(set.intersection(
-        *[set(v.index) for v in scores_map.values()],
-        set(s1_raw.index) if isinstance(s1_raw, pd.DataFrame) else set(s1_raw.index if isinstance(s1_raw, pd.Series) else []),
-        set(p7_raw.index) if isinstance(p7_raw, pd.DataFrame) else set(p7_raw.index if isinstance(p7_raw, pd.Series) else []),
-    ))
+    common_dates = sorted(
+        set.intersection(
+            *[set(v.index) for v in scores_map.values()],
+            set(s1_raw.index)
+            if isinstance(s1_raw, pd.DataFrame)
+            else set(s1_raw.index if isinstance(s1_raw, pd.Series) else []),
+            set(p7_raw.index)
+            if isinstance(p7_raw, pd.DataFrame)
+            else set(p7_raw.index if isinstance(p7_raw, pd.Series) else []),
+        )
+    )
     common_dates = [d for d in common_dates if d in fwd_5d.index]
 
     if len(common_dates) < 100:
@@ -371,11 +402,13 @@ def run_f3(pool: str, period: str) -> dict[str, Any]:
         return {"error": f"insufficient dates: {len(common_dates)}"}
 
     # 构建特征: 每天的横截面 rank
-    all_symbols = sorted(set.intersection(
-        *[set(v.columns) for v in scores_map.values()],
-        set(s1_raw.columns) if isinstance(s1_raw, pd.DataFrame) else set(),
-        set(p7_raw.columns) if isinstance(p7_raw, pd.DataFrame) else set(),
-    ))
+    all_symbols = sorted(
+        set.intersection(
+            *[set(v.columns) for v in scores_map.values()],
+            set(s1_raw.columns) if isinstance(s1_raw, pd.DataFrame) else set(),
+            set(p7_raw.columns) if isinstance(p7_raw, pd.DataFrame) else set(),
+        )
+    )
     logger.info("F3: %d 共享日期 × %d 股票", len(common_dates), len(all_symbols))
 
     # 采样构建: 每日期每 stock 一行
@@ -417,11 +450,17 @@ def run_f3(pool: str, period: str) -> dict[str, Any]:
     feat_cols = ["p6", "p11", "c7", "s1", "p7"]
 
     import lightgbm as lgb
+
     model = lgb.LGBMRegressor(
-        n_estimators=200, max_depth=4, learning_rate=0.05,
-        num_leaves=16, min_child_samples=20,
-        reg_alpha=0.1, reg_lambda=0.1,
-        random_state=42, verbose=-1,
+        n_estimators=200,
+        max_depth=4,
+        learning_rate=0.05,
+        num_leaves=16,
+        min_child_samples=20,
+        reg_alpha=0.1,
+        reg_lambda=0.1,
+        random_state=42,
+        verbose=-1,
     )
     model.fit(train[feat_cols], train["label"])
     test["pred"] = model.predict(test[feat_cols])
@@ -452,13 +491,16 @@ def run_f3(pool: str, period: str) -> dict[str, Any]:
     f3_ret = pd.Series(daily_rets).dropna()
     f3_m = compute_metrics(f3_ret, "F3_ML_Stacking")
 
-    importances = dict(zip(feat_cols, model.feature_importances_))
+    importances = dict(zip(feat_cols, model.feature_importances_, strict=False))
     logger.info("F3 特征重要性: %s", importances)
 
     # 基学习器单独绩效
     base_rets = {
         "P6": compute_metrics(topk_returns(p6_score, ret, 30, 20), "P6"),
-        "P11": compute_metrics(topk_returns(p11_score.reindex_like(p6_score).fillna(0.5), ret, 20, 20), "P11"),
+        "P11": compute_metrics(
+            topk_returns(p11_score.reindex_like(p6_score).fillna(0.5), ret, 20, 20),
+            "P11",
+        ),
         "C7": compute_metrics(topk_returns(c7_score, ret, 30, 20), "C7"),
         "S1_Yoy": compute_metrics(topk_returns(s1_raw, ret, 30, 20), "S1_Yoy"),
         "P7_Size": compute_metrics(topk_returns(p7_raw, ret, 10, 5), "P7_Size"),
@@ -467,15 +509,27 @@ def run_f3(pool: str, period: str) -> dict[str, Any]:
     logger.info("F3 结果:")
     for k, v in base_rets.items():
         e = v.get("error", "")
-        logger.info("  %s: Sharpe=%.3f  Ann=%.2f%%%s", k, v["sharpe"],
-                    v["annual_return"]*100, f" [{e}]" if e else "")
+        logger.info(
+            "  %s: Sharpe=%.3f  Ann=%.2f%%%s",
+            k,
+            v["sharpe"],
+            v["annual_return"] * 100,
+            f" [{e}]" if e else "",
+        )
     e = f3_m.get("error", "")
-    logger.info("  F3_ML: Sharpe=%.3f  Ann=%.2f%%  fi=%s%s",
-                f3_m["sharpe"], f3_m["annual_return"]*100,
-                importances, f" [{e}]" if e else "")
+    logger.info(
+        "  F3_ML: Sharpe=%.3f  Ann=%.2f%%  fi=%s%s",
+        f3_m["sharpe"],
+        f3_m["annual_return"] * 100,
+        importances,
+        f" [{e}]" if e else "",
+    )
 
-    return {"baselines": base_rets, "f3_ml_stacking": f3_m,
-            "feature_importance": importances}
+    return {
+        "baselines": base_rets,
+        "f3_ml_stacking": f3_m,
+        "feature_importance": importances,
+    }
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────

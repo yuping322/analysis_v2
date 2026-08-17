@@ -15,6 +15,7 @@ Usage:
   stock_valuation, daily_basic, stock_daily, index_daily, index_daily_basic,
   industry_daily, money_flow, north_money, north_holdings, macro_indicator, dividend
 """
+
 from __future__ import annotations
 
 import argparse
@@ -106,7 +107,9 @@ def fix_table(table_name: str, dry_run: bool = False) -> dict:
             if part_col not in pf.schema_arrow.names:
                 # 表的 schema 不含分区列（如 stock_valuation/stock_daily），
                 # 仅依赖 hive partition 注入，跳过
-                type_counter["(no_internal_col)"] = type_counter.get("(no_internal_col)", 0) + 1
+                type_counter["(no_internal_col)"] = (
+                    type_counter.get("(no_internal_col)", 0) + 1
+                )
                 continue
             f = pf.schema_arrow.field(part_col)
             ty = str(f.type)
@@ -115,7 +118,11 @@ def fix_table(table_name: str, dry_run: bool = False) -> dict:
                 continue
             t = pf.read()
             col = t.column(part_col)
-            if pa.types.is_dictionary(col.type) or pa.types.is_string(col.type) or pa.types.is_large_string(col.type):
+            if (
+                pa.types.is_dictionary(col.type)
+                or pa.types.is_string(col.type)
+                or pa.types.is_large_string(col.type)
+            ):
                 casted = col.cast(pa.date32())
             elif pa.types.is_timestamp(col.type):
                 casted = pac.cast(col, pa.date32())
@@ -137,12 +144,21 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--tables",
-        default=",".join([
-            "stock_valuation", "daily_basic", "stock_daily",
-            "index_daily", "index_daily_basic", "industry_daily",
-            "money_flow", "north_money", "north_holdings",
-            "macro_indicator", "dividend",
-        ]),
+        default=",".join(
+            [
+                "stock_valuation",
+                "daily_basic",
+                "stock_daily",
+                "index_daily",
+                "index_daily_basic",
+                "industry_daily",
+                "money_flow",
+                "north_money",
+                "north_holdings",
+                "macro_indicator",
+                "dividend",
+            ]
+        ),
         help="comma-separated table names",
     )
     parser.add_argument("--dry-run", action="store_true")
@@ -160,13 +176,21 @@ def main() -> int:
             continue
         logging.info("=== %s ===", t)
         res = fix_table(t, dry_run=args.dry_run)
-        logging.info("  scanned=%d fixed=%d errors=%d types=%s",
-                     res["scanned"], res["fixed"], res["errors"],
-                     res.get("types", {}))
+        logging.info(
+            "  scanned=%d fixed=%d errors=%d types=%s",
+            res["scanned"],
+            res["fixed"],
+            res["errors"],
+            res.get("types", {}),
+        )
         for k in ("scanned", "fixed", "errors"):
             total[k] += res.get(k, 0)
-    logging.info("TOTAL scanned=%d fixed=%d errors=%d",
-                 total["scanned"], total["fixed"], total["errors"])
+    logging.info(
+        "TOTAL scanned=%d fixed=%d errors=%d",
+        total["scanned"],
+        total["fixed"],
+        total["errors"],
+    )
     return 0
 
 

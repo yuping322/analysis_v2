@@ -9,7 +9,9 @@ import pandas as pd
 
 from analysis_v2.factors import FactorRegistry
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 FACTOR_NAMES = [
@@ -32,6 +34,7 @@ START_DATE = "2026-04-01"
 
 def get_symbols(max_stocks: int = 500) -> list[str]:
     import random
+
     random.seed(42)
     con = duckdb.connect(":memory:")
     r = con.execute(f"""
@@ -48,19 +51,34 @@ def get_symbols(max_stocks: int = 500) -> list[str]:
 FINANCIAL_FACTORS = {"AQI", "DEPI", "TATA", "M_SCORE", "altman_z", "sue"}
 FIN_START_DATE = "2025-01-01"
 
+
 def compute_one_factor(name: str, symbols: list[str]) -> dict:
     t0 = time.perf_counter()
     try:
         factor = FactorRegistry.get(name)
         if factor is None:
-            return {"name": name, "status": "factor_not_found", "elapsed": 0, "rows": 0, "cols": 0}
+            return {
+                "name": name,
+                "status": "factor_not_found",
+                "elapsed": 0,
+                "rows": 0,
+                "cols": 0,
+            }
         if name in FINANCIAL_FACTORS:
-            df = factor.compute_batch(symbols, end_date=END_DATE, start_date=FIN_START_DATE)
+            df = factor.compute_batch(
+                symbols, end_date=END_DATE, start_date=FIN_START_DATE
+            )
         else:
             df = factor.compute_batch(symbols, end_date=END_DATE, start_date=START_DATE)
         elapsed = time.perf_counter() - t0
         if df is None or df.empty:
-            return {"name": name, "status": "empty", "elapsed": round(elapsed, 2), "rows": 0, "cols": 0}
+            return {
+                "name": name,
+                "status": "empty",
+                "elapsed": round(elapsed, 2),
+                "rows": 0,
+                "cols": 0,
+            }
         # handle single-level index (some factors return DatetimeIndex)
         if isinstance(df.index, pd.DatetimeIndex):
             dates = df.index.nunique()
@@ -74,9 +92,17 @@ def compute_one_factor(name: str, symbols: list[str]) -> dict:
                 stocks = df.shape[1] if df.ndim > 1 else 1
         vals = df.select_dtypes(include=[np.number])
         if vals.empty:
-            return {"name": name, "status": "no_numeric_data", "elapsed": round(elapsed, 2), "rows": len(df), "cols": df.shape[1], "dates": dates, "stocks": stocks}
+            return {
+                "name": name,
+                "status": "no_numeric_data",
+                "elapsed": round(elapsed, 2),
+                "rows": len(df),
+                "cols": df.shape[1],
+                "dates": dates,
+                "stocks": stocks,
+            }
         stacked = vals.stack()
-        stats = {
+        return {
             "name": name,
             "status": "ok",
             "elapsed": round(elapsed, 2),
@@ -91,13 +117,19 @@ def compute_one_factor(name: str, symbols: list[str]) -> dict:
             "p99": float(stacked.quantile(0.99)),
             "nan_pct": float(vals.isna().sum().sum() / vals.size * 100),
         }
-        return stats
     except Exception as e:
         import traceback
+
         tb = traceback.format_exc()
         elapsed = time.perf_counter() - t0
         logger.error("Factor %s failed after %.1fs:\n%s", name, elapsed, tb)
-        return {"name": name, "status": f"error: {e}", "elapsed": round(elapsed, 2), "rows": 0, "cols": 0}
+        return {
+            "name": name,
+            "status": f"error: {e}",
+            "elapsed": round(elapsed, 2),
+            "rows": 0,
+            "cols": 0,
+        }
 
 
 def main():
@@ -105,7 +137,9 @@ def main():
     symbols = get_symbols(max_stocks=100)  # smaller set for debugging
     logger.info("股票数量: %d, 样本: %s", len(symbols), symbols[:3])
 
-    logger.info("并行计算 %d 个因子 (serial mode avoids thread issues)...", len(FACTOR_NAMES))
+    logger.info(
+        "并行计算 %d 个因子 (serial mode avoids thread issues)...", len(FACTOR_NAMES)
+    )
     t_start = time.perf_counter()
 
     results = []
@@ -119,13 +153,19 @@ def main():
 
     # Summary table
     print("\n" + "=" * 100)
-    print(f"{'因子':<18} {'状态':<12} {'耗时(s)':<8} {'日期':<6} {'股票':<6} {'均值':<8} {'标准差':<8} {'P1':<8} {'P50':<8} {'P99':<8} {'NaN%':<8}")
+    print(
+        f"{'因子':<18} {'状态':<12} {'耗时(s)':<8} {'日期':<6} {'股票':<6} {'均值':<8} {'标准差':<8} {'P1':<8} {'P50':<8} {'P99':<8} {'NaN%':<8}"
+    )
     print("-" * 100)
     for r in sorted(results, key=lambda x: x["name"]):
         if r["status"] == "ok":
-            print(f"{r['name']:<18} {r['status']:<12} {r['elapsed']:<8} {r['dates']:<6} {r['stocks']:<6} {r['mean']:<8.4f} {r['std']:<8.4f} {r['p1']:<8.4f} {r['p50']:<8.4f} {r['p99']:<8.4f} {r['nan_pct']:<7.1f}%")
+            print(
+                f"{r['name']:<18} {r['status']:<12} {r['elapsed']:<8} {r['dates']:<6} {r['stocks']:<6} {r['mean']:<8.4f} {r['std']:<8.4f} {r['p1']:<8.4f} {r['p50']:<8.4f} {r['p99']:<8.4f} {r['nan_pct']:<7.1f}%"
+            )
         else:
-            print(f"{r['name']:<18} {r['status']:<12} {r['elapsed']:<8} {'-':<6} {'-':<6} {'-':<8} {'-':<8} {'-':<8} {'-':<8} {'-':<8} {'-':<8}")
+            print(
+                f"{r['name']:<18} {r['status']:<12} {r['elapsed']:<8} {'-':<6} {'-':<6} {'-':<8} {'-':<8} {'-':<8} {'-':<8} {'-':<8} {'-':<8}"
+            )
 
     # Save to CSV
     df_out = pd.DataFrame(results)

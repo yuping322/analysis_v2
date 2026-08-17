@@ -15,8 +15,14 @@ START, END = "2024-01-01", "2026-06-01"
 
 # ── baseline 8因子 ────────────────────────────────────────────────
 BASELINE_FACTORS = [
-    "ma_5", "ma_10", "ma_20", "rsi_6", "rsi_14",
-    "atr_14", "force_index", "amt_1m_3m",
+    "ma_5",
+    "ma_10",
+    "ma_20",
+    "rsi_6",
+    "rsi_14",
+    "atr_14",
+    "force_index",
+    "amt_1m_3m",
 ]
 
 
@@ -27,8 +33,7 @@ def compute_str(close: pd.DataFrame, window: int, delta: float) -> pd.DataFrame:
     numerator = (abs_r * np.sign(ret)).rolling(window, min_periods=window).sum()
     denominator = abs_r.rolling(window, min_periods=window).sum()
     str_val = numerator / denominator.replace(0, np.nan)
-    str_val = str_val.replace([np.inf, -np.inf], np.nan)
-    return str_val
+    return str_val.replace([np.inf, -np.inf], np.nan)
 
 
 def cross_section_rank(panel: pd.DataFrame) -> pd.DataFrame:
@@ -40,7 +45,14 @@ def eval_version(
 ) -> dict:
     common = factor.index.intersection(returns.index)
     if len(common) < 10:
-        return {"version": label, "mean_ic": np.nan, "ir": np.nan, "ls_ann": np.nan, "pos_pct": np.nan, "n_dates": 0}
+        return {
+            "version": label,
+            "mean_ic": np.nan,
+            "ir": np.nan,
+            "ls_ann": np.nan,
+            "pos_pct": np.nan,
+            "n_dates": 0,
+        }
     f = factor.loc[common]
     r = returns.loc[common]
     ic = eval.ic(f, r)
@@ -64,16 +76,26 @@ def compute_baseline(
     panels = cache.get_many(BASELINE_FACTORS, START, END, return_format="dict")
     panels = {k: v for k, v in panels.items() if not v.empty}
     if len(panels) < 3:
-        return {"version": "baseline_8factors", "mean_ic": np.nan, "ir": np.nan, "ls_ann": np.nan, "pos_pct": np.nan, "n_dates": 0}
-    common_symbols = list(set.intersection(
-        *(set(v.columns) for v in panels.values())
-    ))
-    common_dates = sorted(set.intersection(
-        *(set(v.index) for v in panels.values())
-    ))
+        return {
+            "version": "baseline_8factors",
+            "mean_ic": np.nan,
+            "ir": np.nan,
+            "ls_ann": np.nan,
+            "pos_pct": np.nan,
+            "n_dates": 0,
+        }
+    common_symbols = list(set.intersection(*(set(v.columns) for v in panels.values())))
+    common_dates = sorted(set.intersection(*(set(v.index) for v in panels.values())))
     common_dates = sorted(set(common_dates) & set(returns.index))
     if len(common_dates) < 10 or len(common_symbols) < 50:
-        return {"version": "baseline_8factors", "mean_ic": np.nan, "ir": np.nan, "ls_ann": np.nan, "pos_pct": np.nan, "n_dates": 0}
+        return {
+            "version": "baseline_8factors",
+            "mean_ic": np.nan,
+            "ir": np.nan,
+            "ls_ann": np.nan,
+            "pos_pct": np.nan,
+            "n_dates": 0,
+        }
     names = list(panels.keys())
     ranks = []
     for n in names:
@@ -119,9 +141,9 @@ def main():
 
     header("计算 STR 各版本")
     configs = [
-        ("STR_w5_d1.0",  5, 1.0),
+        ("STR_w5_d1.0", 5, 1.0),
         ("STR_w10_d1.0", 10, 1.0),
-        ("STR_w5_d0.5",  5, 0.5),
+        ("STR_w5_d0.5", 5, 0.5),
         ("STR_w10_d0.5", 10, 0.5),
     ]
     str_panels: dict[str, pd.DataFrame] = {}
@@ -159,11 +181,14 @@ def main():
     best_ir = df.dropna(subset=["ir"]).iloc[0]
     best_ls = df.dropna(subset=["ls_ann"]).iloc[0]
 
-    summary({
-        "最稳 IC": f"{best_ic['version']}  (mean_ic={best_ic['mean_ic']:.4f})",
-        "最高 IR": f"{best_ir['version']}  (ir={best_ir['ir']:.2f})",
-        "最高 L/S 年化": f"{best_ls['version']}  (ls_ann={best_ls['ls_ann']:.4f})",
-    }, "最佳版本")
+    summary(
+        {
+            "最稳 IC": f"{best_ic['version']}  (mean_ic={best_ic['mean_ic']:.4f})",
+            "最高 IR": f"{best_ir['version']}  (ir={best_ir['ir']:.2f})",
+            "最高 L/S 年化": f"{best_ls['version']}  (ls_ann={best_ls['ls_ann']:.4f})",
+        },
+        "最佳版本",
+    )
 
     top3 = df.head(3)["version"].tolist()
     print()

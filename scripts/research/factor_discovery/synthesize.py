@@ -32,22 +32,28 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 GROUP_META = {
     "group1_behavioral": {
         "title": "G1 — Behavioral & tail",
-        "rationale": ("极端上涨反转 / 处置效应 / 下行补偿 — 验证这些是否只是 "
-                      "波动率 / 小市值 / 低流动性的代理。"),
+        "rationale": (
+            "极端上涨反转 / 处置效应 / 下行补偿 — 验证这些是否只是 "
+            "波动率 / 小市值 / 低流动性的代理。"
+        ),
         "thematic": "behavioral",
     },
     "group2_pv_micro": {
         "title": "G2 — PV / microstructure",
-        "rationale": ("价量结构 / 微观资金 — 验证是否提供超出 prod_amt_std / "
-                      "prod_ret_amt_std / low-vol 的增量信息。"),
+        "rationale": (
+            "价量结构 / 微观资金 — 验证是否提供超出 prod_amt_std / "
+            "prod_ret_amt_std / low-vol 的增量信息。"
+        ),
         "thematic": "microstructure",
     },
     "group3_events": {
         "title": "G3 — Events & info-diffusion",
-        "rationale": ("PIT 对齐的事件型因子 — earnings, buyback, unlock, "
-                      "shareholder count, performance surprise, plus analyst "
-                      "attention — 验证事件后 1/5/20 日信号衰减，"
-                      "行业龙头向跟随公司的扩散。"),
+        "rationale": (
+            "PIT 对齐的事件型因子 — earnings, buyback, unlock, "
+            "shareholder count, performance surprise, plus analyst "
+            "attention — 验证事件后 1/5/20 日信号衰减，"
+            "行业龙头向跟随公司的扩散。"
+        ),
         "thematic": "events",
     },
 }
@@ -82,17 +88,25 @@ def _verdict(rec: dict) -> str:
     cvb = rec.get("corr_vs_baseline", {}) or {}
     max_corr = max((abs(v) for v in cvb.values()), default=0.0) if cvb else None
     sign = wf.get("oos_sign_split", {}) or {}
-    pos = sign.get("pos", 0); neg = sign.get("neg", 0); zero = sign.get("zero", 0)
+    pos = sign.get("pos", 0)
+    neg = sign.get("neg", 0)
+    zero = sign.get("zero", 0)
     n = pos + neg + zero
 
     reasons = []
     if abs(oos) < 0.015:
         reasons.append(f"|OOS|={abs(oos):.3f}<0.015")
     if max_corr is None or max_corr >= 0.6:
-        reasons.append(f"ρ_with_reps={max_corr if max_corr is None else f'{max_corr:.2f}'}≥0.6")
+        reasons.append(
+            f"ρ_with_reps={max_corr if max_corr is None else f'{max_corr:.2f}'}≥0.6"
+        )
     if cost is not None and (oos < 0) != (cost < 0):
         reasons.append("cost flips sign")
-    if not reasons and n > 0 and (neg > n / 2 if oos < 0 else pos < n / 2 if oos > 0 else True):
+    if (
+        not reasons
+        and n > 0
+        and (neg > n / 2 if oos < 0 else pos < n / 2 if oos > 0 else True)
+    ):
         pass  # sign consistent
     return "PASS" if not reasons else "FAIL: " + "; ".join(reasons)
 
@@ -107,9 +121,11 @@ def _fmt_rec_row(rank: int, rec: dict) -> str:
     cost = wf.get("oos_ic_cost_adj", oos)
     ir5 = h5.get("ic_ir", 0.0)
     sign = wf.get("oos_sign_split", {}) or {}
-    sign_str = f"+{sign.get('pos',0)}/-{sign.get('neg',0)}/{sign.get('zero',0)}z"
+    sign_str = f"+{sign.get('pos', 0)}/-{sign.get('neg', 0)}/{sign.get('zero', 0)}z"
     delta_oos = h5.get("ic_neut_industry_mean", "n/a")
-    delta_oos_str = f"{delta_oos:+.4f}" if isinstance(delta_oos, (int, float)) else str(delta_oos)
+    delta_oos_str = (
+        f"{delta_oos:+.4f}" if isinstance(delta_oos, (int, float)) else str(delta_oos)
+    )
     max_corr_str = f"{max_corr:.2f}" if max_corr is not None else "n/a"
     return (
         f"| {rank} | `{rec['name']}` "
@@ -118,7 +134,7 @@ def _fmt_rec_row(rank: int, rec: dict) -> str:
         f"| {cost:+.4f} "
         f"| {ir5:+.3f} "
         f"| {sign_str} "
-        f"| {h5.get('ic_mean','n/a')} "
+        f"| {h5.get('ic_mean', 'n/a')} "
         f"| {delta_oos_str} "
         f"| {max_corr_str} "
         f"| {rec.get('quality', {}).get('coverage', 0):.2%} "
@@ -131,14 +147,20 @@ def _ranked_group_table(name: str, summary: dict) -> str:
     lines.append(f"### {name}\n")
     lines.append("> " + summary.get("rationale", "") + "\n")
     evald = _flat(summary.get("evaluated", []))
-    lines.append(f"Evaluated: **{len(evald)}** &nbsp; "
-                 f"Rejected / not in cache: **{summary.get('n_rejected', 0)}**\n")
+    lines.append(
+        f"Evaluated: **{len(evald)}** &nbsp; "
+        f"Rejected / not in cache: **{summary.get('n_rejected', 0)}**\n"
+    )
 
     if evald:
-        lines.append("| Rank | Factor | #Folds | OOS IC | Cost-adj IC | "
-                     "IC@5d IR | Sign split | IC@5d raw | IC@5d (industry-neut) | "
-                     "Max |ρ| vs reps | Coverage | Verdict |")
-        lines.append("| ---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | ---: | ---: | ---: | :--- |")
+        lines.append(
+            "| Rank | Factor | #Folds | OOS IC | Cost-adj IC | "
+            "IC@5d IR | Sign split | IC@5d raw | IC@5d (industry-neut) | "
+            "Max |ρ| vs reps | Coverage | Verdict |"
+        )
+        lines.append(
+            "| ---: | :--- | ---: | ---: | ---: | ---: | :--- | ---: | ---: | ---: | ---: | :--- |"
+        )
         for i, r in enumerate(evald[:8], start=1):  # top-8 in each group
             lines.append(_fmt_rec_row(i, r))
         lines.append("")
@@ -147,16 +169,19 @@ def _ranked_group_table(name: str, summary: dict) -> str:
     if rej:
         lines.append("**Rejected / not evaluable:**")
         for r in rej:
-            lines.append(f"- `{r['name']}`: {r['reason']} — "
-                         f"{str(r.get('detail',''))[:80]}")
+            lines.append(
+                f"- `{r['name']}`: {r['reason']} — {str(r.get('detail', ''))[:80]}"
+            )
         lines.append("")
 
     missed = summary.get("registered_unevaluated", [])
     if missed:
-        lines.append("**Registered in code, not in 2024-2026 cache** "
-                     "(would need `analysis-v2 compute_factors`): " +
-                     ", ".join(f"`{m}`" for m in missed[:25]) +
-                     ("…" if len(missed) > 25 else ""))
+        lines.append(
+            "**Registered in code, not in 2024-2026 cache** "
+            "(would need `analysis-v2 compute_factors`): "
+            + ", ".join(f"`{m}`" for m in missed[:25])
+            + ("…" if len(missed) > 25 else "")
+        )
         lines.append("")
     return "\n".join(lines)
 
@@ -169,8 +194,14 @@ def cross_group_corr(picks: dict[str, dict]) -> dict:
         if not p.empty:
             panels[f"G::{g}::{r['name']}"] = p
     # A few rep baselines.
-    for nm in ["talib_SMA_20", "talib_SMA_60", "downside_risk",
-               "atr_norm", "parkinson_vol_20", "volatility_20"]:
+    for nm in [
+        "talib_SMA_20",
+        "talib_SMA_60",
+        "downside_risk",
+        "atr_norm",
+        "parkinson_vol_20",
+        "volatility_20",
+    ]:
         try:
             p = load_factor_panel(nm)
             if not p.empty:
@@ -228,45 +259,57 @@ def main() -> None:
 
     # Executive summary.
     lines.append("## Executive summary (1 page)\n")
-    lines.append("**Goal.** Find up to 3 directions with information beyond the existing "
-                 "MA / EMA / low-vol / prod_* baseline.\n")
-    lines.append("**Method.** Cache-resident factors are evaluated over 2024-01 → "
-                 "2026-07 (~600 trading days, ~5500 investable names) via "
-                 "`FactorCache` + `FactorEval`. Each candidate gets a 1/5/20-day "
-                 "rank IC, ICIR, 5-group spread, IC industry-neutralized, "
-                 "and a 3-fold purged walk-forward (180d train / 80d test, "
-                 "10-day embargo) with bilateral cost deduction. "
-                 "Spearman correlation against the existing reps "
-                 "(MA5/20/60, EMA10/20, downside_risk, atr_norm, "
-                 "parkinson_vol_20, volatility_20) is used to "
-                 "quantify incremental information.\n")
-    lines.append("**Coverage caveat.** Of the user-named candidates, all are already "
-                 "implemented as FactorBase classes (2821 factors registered), but "
-                 "the 2024-2026 parquet factor cache only contains a subset. "
-                 "Candidates not in cache would need `analysis-v2 compute_factors` "
-                 "and are reported as 'registered, not in cache'. This study "
-                 "evaluates everything measurable.\n")
+    lines.append(
+        "**Goal.** Find up to 3 directions with information beyond the existing "
+        "MA / EMA / low-vol / prod_* baseline.\n"
+    )
+    lines.append(
+        "**Method.** Cache-resident factors are evaluated over 2024-01 → "
+        "2026-07 (~600 trading days, ~5500 investable names) via "
+        "`FactorCache` + `FactorEval`. Each candidate gets a 1/5/20-day "
+        "rank IC, ICIR, 5-group spread, IC industry-neutralized, "
+        "and a 3-fold purged walk-forward (180d train / 80d test, "
+        "10-day embargo) with bilateral cost deduction. "
+        "Spearman correlation against the existing reps "
+        "(MA5/20/60, EMA10/20, downside_risk, atr_norm, "
+        "parkinson_vol_20, volatility_20) is used to "
+        "quantify incremental information.\n"
+    )
+    lines.append(
+        "**Coverage caveat.** Of the user-named candidates, all are already "
+        "implemented as FactorBase classes (2821 factors registered), but "
+        "the 2024-2026 parquet factor cache only contains a subset. "
+        "Candidates not in cache would need `analysis-v2 compute_factors` "
+        "and are reported as 'registered, not in cache'. This study "
+        "evaluates everything measurable.\n"
+    )
 
-    lines.append("**Advance criteria (per task spec).** "
-                 "OOS |IC| ≥ 0.015 AND majority-of-folds sign-consistent AND "
-                 "|Spearman ρ| ≤ 0.6 with reps (or residual IC remains "
-                 "significant after orthogonalization) AND "
-                 "post-cost marginal return > 0.\n")
+    lines.append(
+        "**Advance criteria (per task spec).** "
+        "OOS |IC| ≥ 0.015 AND majority-of-folds sign-consistent AND "
+        "|Spearman ρ| ≤ 0.6 with reps (or residual IC remains "
+        "significant after orthogonalization) AND "
+        "post-cost marginal return > 0.\n"
+    )
 
     # Top-picks table.
     lines.append("### Top-of-group picks (by |OOS IC|)\n")
-    lines.append("| Group | Factor | OOS IC | Cost-adj | Sign | Max |ρ| vs reps | Verdict |")
+    lines.append(
+        "| Group | Factor | OOS IC | Cost-adj | Sign | Max |ρ| vs reps | Verdict |"
+    )
     lines.append("| :--- | :--- | ---: | ---: | :--- | ---: | :--- |")
     for g in ["group1_behavioral", "group2_pv_micro", "group3_events"]:
         if g not in best:
-            lines.append(f"| {GROUP_META[g]['title']} | _(insufficient data)_ | — | — | — | — | — |")
+            lines.append(
+                f"| {GROUP_META[g]['title']} | _(insufficient data)_ | — | — | — | — | — |"
+            )
             continue
         r = best[g]
         wf = r.get("walk_forward", {})
         cvb = r.get("corr_vs_baseline", {}) or {}
         max_corr = max((abs(v) for v in cvb.values()), default=0.0) if cvb else None
         sign = wf.get("oos_sign_split", {}) or {}
-        sign_str = f"+{sign.get('pos',0)}/-{sign.get('neg',0)}/{sign.get('zero',0)}z"
+        sign_str = f"+{sign.get('pos', 0)}/-{sign.get('neg', 0)}/{sign.get('zero', 0)}z"
         lines.append(
             f"| {GROUP_META[g]['title']} | `{r['name']}` | "
             f"{wf.get('oos_ic_mean', 0):+.4f} | "
@@ -289,7 +332,9 @@ def main() -> None:
     if "matrix" in cc:
         m = cc["matrix"]
         names = list(m.keys())
-        lines.append("Pairwise rank correlation among top picks + a handful of baseline reps:")
+        lines.append(
+            "Pairwise rank correlation among top picks + a handful of baseline reps:"
+        )
         lines.append("")
         header = "| | " + " | ".join(names) + " |"
         lines.append(header)
@@ -298,7 +343,11 @@ def main() -> None:
             row = [f"`{n}`"]
             for k in names:
                 v = m[n].get(k, "")
-                row.append(f"{v:+.2f}" if isinstance(v, (int, float)) and n != k else (f"{v:+.2f}" if n == k else ""))
+                row.append(
+                    f"{v:+.2f}"
+                    if isinstance(v, (int, float)) and n != k
+                    else (f"{v:+.2f}" if n == k else "")
+                )
             lines.append("| " + " | ".join(row) + " |")
         lines.append("")
     else:
@@ -306,11 +355,13 @@ def main() -> None:
 
     # Final 3-direction recommendation.
     lines.append("## Recommendation: 3 directions to advance\n")
-    lines.append("Based on the advance criteria, the following up-to-3 directions "
-                 "should advance to the full portfolio backtest. "
-                 "Other candidates with strong directional signals but "
-                 "higher |ρ| to baseline reps, or lacking a clean "
-                 "incremental IC, are *not* recommended.\n")
+    lines.append(
+        "Based on the advance criteria, the following up-to-3 directions "
+        "should advance to the full portfolio backtest. "
+        "Other candidates with strong directional signals but "
+        "higher |ρ| to baseline reps, or lacking a clean "
+        "incremental IC, are *not* recommended.\n"
+    )
 
     # Build the rec list from PASSING picks only.
     passing: list[tuple[str, dict]] = []
@@ -322,12 +373,16 @@ def main() -> None:
     if passing:
         lines.append("### Pass-criteria picks")
         for g, r in passing:
-            lines.append(f"- **{GROUP_META[g]['title']}**: `{r['name']}` "
-                         f"(OOS IC = {r['walk_forward']['oos_ic_mean']:+.4f}, "
-                         f"sign-consistent {r['walk_forward'].get('oos_sign_split', {})})\n")
+            lines.append(
+                f"- **{GROUP_META[g]['title']}**: `{r['name']}` "
+                f"(OOS IC = {r['walk_forward']['oos_ic_mean']:+.4f}, "
+                f"sign-consistent {r['walk_forward'].get('oos_sign_split', {})})\n"
+            )
     else:
-        lines.append("**No candidate cleanly passes all advance criteria.** "
-                     "The candidates below are ranked by their partial pass status:\n")
+        lines.append(
+            "**No candidate cleanly passes all advance criteria.** "
+            "The candidates below are ranked by their partial pass status:\n"
+        )
         for g, r in best.items():
             lines.append(f"- {GROUP_META[g]['title']} → `{r['name']}`: {_verdict(r)}")
 
@@ -340,13 +395,22 @@ def main() -> None:
         max_corr = max((abs(v) for v in cvb.values()), default=0.0) if cvb else None
         lines.append(f"**{r['name']}** — {meta['title']}\n")
         lines.append(f"- Economic logic: see rationale above ({meta['thematic']}).")
-        lines.append("- Data dependency & PIT risk: cached in factors_* parquet; PIT-aligned for event factors.")
+        lines.append(
+            "- Data dependency & PIT risk: cached in factors_* parquet; PIT-aligned for event factors."
+        )
         lines.append("- Best horizon: see IC@1/5/20 in per-group table.")
-        lines.append(f"- OOS mean IC = {wf.get('oos_ic_mean', 0):+.4f} "
-                     f"(cost-adj = {wf.get('oos_ic_cost_adj', wf.get('oos_ic_mean', 0)):+.4f}).")
-        lines.append(f"- Correlation: max |ρ| vs reps = {max_corr:.2f} "
-                     if max_corr is not None else "- Correlation: n/a")
-        lines.append("- Capacity / cost: assumed 15 bps per leg (mid cap daily liquidity).")
+        lines.append(
+            f"- OOS mean IC = {wf.get('oos_ic_mean', 0):+.4f} "
+            f"(cost-adj = {wf.get('oos_ic_cost_adj', wf.get('oos_ic_mean', 0)):+.4f})."
+        )
+        lines.append(
+            f"- Correlation: max |ρ| vs reps = {max_corr:.2f} "
+            if max_corr is not None
+            else "- Correlation: n/a"
+        )
+        lines.append(
+            "- Capacity / cost: assumed 15 bps per leg (mid cap daily liquidity)."
+        )
         lines.append(f"- Advance verdict: {_verdict(r)}.\n")
 
     (run_dir / "report.md").write_text("\n".join(lines))

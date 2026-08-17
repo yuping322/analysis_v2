@@ -59,14 +59,16 @@ class CorrectedRSRSGate(BaseGate):
         neutral_policy: str = "hold",
     ) -> None:
         if n < 5 or m < n:
-            raise ValueError("RSRS requires n >= 5 and m >= n")
+            msg = "RSRS requires n >= 5 and m >= n"
+            raise ValueError(msg)
         self.reference = reference
         self.n = int(n)
         self.m = int(m)
         self.buy_threshold = float(buy_threshold)
         self.sell_threshold = float(sell_threshold)
         if self.buy_threshold <= self.sell_threshold:
-            raise ValueError("buy_threshold must be greater than sell_threshold")
+            msg = "buy_threshold must be greater than sell_threshold"
+            raise ValueError(msg)
         self.spec = GateSpec(
             name="rsrs_corrected",
             params={"n": n, "m": m, "r2_adjust": True},
@@ -138,9 +140,11 @@ class WeightedFeatureRanker(BaseRanker):
         group_by: str = "all",
     ) -> None:
         if not weights:
-            raise ValueError("ranker weights cannot be empty")
+            msg = "ranker weights cannot be empty"
+            raise ValueError(msg)
         if not all(np.isfinite(float(weight)) for weight in weights.values()):
-            raise ValueError("ranker weights must be finite")
+            msg = "ranker weights must be finite"
+            raise ValueError(msg)
         self.weights = dict(weights)
         self.group_by = group_by
 
@@ -199,13 +203,17 @@ class TopKSelector(BaseSelector):
         max_per_exposure: int = 1,
     ) -> None:
         if top_k < 1:
-            raise ValueError("top_k must be >= 1")
+            msg = "top_k must be >= 1"
+            raise ValueError(msg)
         if max_per_sleeve is not None and max_per_sleeve < 1:
-            raise ValueError("max_per_sleeve must be >= 1")
+            msg = "max_per_sleeve must be >= 1"
+            raise ValueError(msg)
         if max_per_category is not None and max_per_category < 1:
-            raise ValueError("max_per_category must be >= 1")
+            msg = "max_per_category must be >= 1"
+            raise ValueError(msg)
         if max_per_exposure < 1:
-            raise ValueError("max_per_exposure must be >= 1")
+            msg = "max_per_exposure must be >= 1"
+            raise ValueError(msg)
         self.top_k = top_k
         self.max_per_sleeve = max_per_sleeve
         self.max_per_category = max_per_category
@@ -265,9 +273,11 @@ class LowCorrelationSelector(BaseSelector):
         self.lookback = int(lookback)
         self.correlation_cap = float(correlation_cap)
         if self.top_k < 1 or self.lookback < 2:
-            raise ValueError("top_k must be >= 1 and lookback must be >= 2")
+            msg = "top_k must be >= 1 and lookback must be >= 2"
+            raise ValueError(msg)
         if not 0.0 <= self.correlation_cap <= 1.0:
-            raise ValueError("correlation_cap must be in [0, 1]")
+            msg = "correlation_cap must be in [0, 1]"
+            raise ValueError(msg)
 
     def select(
         self,
@@ -316,9 +326,7 @@ def _rsrs_score(
         return None, {"history": 0}
     h = high[reference].dropna()
     low_series = low[reference].dropna()
-    joined = pd.concat(
-        [h.rename("high"), low_series.rename("low")], axis=1
-    ).dropna()
+    joined = pd.concat([h.rename("high"), low_series.rename("low")], axis=1).dropna()
     if len(joined) < n + m:
         return None, {"history": len(joined)}
     slopes: list[float] = []

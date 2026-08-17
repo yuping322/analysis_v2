@@ -65,7 +65,7 @@ class ReturnSeasonalityFactor(FactorBase):
         vals = monthly_ret.to_numpy(dtype=float)
         for i in range(len(monthly_ret)):
             lo = max(0, i - 60)
-            hist_mask = (month_of[lo:i] == month_of[i])
+            hist_mask = month_of[lo:i] == month_of[i]
             hist_vals = vals[lo:i][hist_mask]
             hist_vals = hist_vals[np.isfinite(hist_vals)]
             seasonal.iloc[i] = np.mean(hist_vals) if len(hist_vals) > 0 else np.nan

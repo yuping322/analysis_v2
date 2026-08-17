@@ -44,9 +44,12 @@ def compute_neutralized_ic(
     aligned = _align_all(factor_panel, returns_panel, industry_panel, market_cap_panel)
     if aligned is None:
         return NeutralizedICResult(
-            raw_ic_mean=0.0, neutral_ic_mean=0.0,
-            raw_ic_ir=0.0, neutral_ic_ir=0.0,
-            reduction_pct=0.0, pass_gate=False,
+            raw_ic_mean=0.0,
+            neutral_ic_mean=0.0,
+            raw_ic_ir=0.0,
+            neutral_ic_ir=0.0,
+            reduction_pct=0.0,
+            pass_gate=False,
             failure_reasons=["data alignment failed"],
         )
 
@@ -57,13 +60,18 @@ def compute_neutralized_ic(
     if mcap is not None:
         factor = _neutralize_market_cap(factor, mcap)
 
-    neutral_ic = ic_core.cross_sectional_ic(factor, returns, method="rank", min_stocks=10)
+    neutral_ic = ic_core.cross_sectional_ic(
+        factor, returns, method="rank", min_stocks=10
+    )
 
     if raw_ic.empty or neutral_ic.empty:
         return NeutralizedICResult(
-            raw_ic_mean=0.0, neutral_ic_mean=0.0,
-            raw_ic_ir=0.0, neutral_ic_ir=0.0,
-            reduction_pct=0.0, pass_gate=False,
+            raw_ic_mean=0.0,
+            neutral_ic_mean=0.0,
+            raw_ic_ir=0.0,
+            neutral_ic_ir=0.0,
+            reduction_pct=0.0,
+            pass_gate=False,
             failure_reasons=["IC computation failed"],
         )
 
@@ -108,7 +116,7 @@ def _align_columns(left: pd.Index, right: pd.Index) -> pd.Index:
     # Try stripping exchange suffix
     left_stripped = _normalize_symbol_columns(left)
     right_stripped = _normalize_symbol_columns(right)
-    left_map = dict(zip(left_stripped, left))
+    left_map = dict(zip(left_stripped, left, strict=False))
     right_set = set(right_stripped)
     matched = [left_map[s] for s in left_stripped if s in right_set]
     return pd.Index(matched) if matched else pd.Index([])

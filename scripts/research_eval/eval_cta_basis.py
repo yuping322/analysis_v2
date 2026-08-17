@@ -16,6 +16,7 @@ Note: True roll_yield = log(F1/F2)/days_to_expiry requires multi-contract data.
       This evaluation uses single-contract proxies as a feasibility check.
       Multi-contract download from AKShare is the next step.
 """
+
 from __future__ import annotations
 
 import logging
@@ -31,7 +32,9 @@ _ANALYSIS_V2 = _THIS.parents[1]
 _PROJECT = _ANALYSIS_V2.parent
 sys.path.insert(0, str(_ANALYSIS_V2))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("eval_cta_basis")
 
 FUTURES_DIR = _ANALYSIS_V2 / "data_cache" / "futures_cta"
@@ -45,16 +48,27 @@ MIN_COMMODITIES = 5  # min number of commodities per date for cross-sectional IC
 
 # Commodities to include (symbol: name)
 COMMODITIES = {
-    "I": "铁矿石", "CU": "沪铜", "HC": "热轧卷板", "FG": "玻璃",
-    "EB": "苯乙烯", "SP": "纸浆", "BU": "沥青", "AL": "沪铝",
-    "AG": "沪银", "SM": "硅锰", "SF": "硅铁", "PK": "花生",
-    "RM": "菜粕", "A": "豆一", "PB": "铅",
+    "I": "铁矿石",
+    "CU": "沪铜",
+    "HC": "热轧卷板",
+    "FG": "玻璃",
+    "EB": "苯乙烯",
+    "SP": "纸浆",
+    "BU": "沥青",
+    "AL": "沪铝",
+    "AG": "沪银",
+    "SM": "硅锰",
+    "SF": "硅铁",
+    "PK": "花生",
+    "RM": "菜粕",
+    "A": "豆一",
+    "PB": "铅",
 }
 
 FACTOR_DEFS = [
     ("cta_roll_proxy", "Roll proxy: (settle - close) / settle (daily)", "roll"),
-    ("cta_oi_signal",  "OI momentum: open_interest 20d pct change", "oi"),
-    ("cta_basis_z",    "Basis z-score: (close/settle-1) 60d zscore", "basis"),
+    ("cta_oi_signal", "OI momentum: open_interest 20d pct change", "oi"),
+    ("cta_basis_z", "Basis z-score: (close/settle-1) 60d zscore", "basis"),
 ]
 
 
@@ -87,14 +101,19 @@ def _load_all_futures() -> tuple[pd.DataFrame, pd.DataFrame]:
     settle_w = pd.DataFrame(settle_dict).sort_index()
     oi_w = pd.DataFrame(oi_dict).sort_index()
 
-    logger.info("Loaded %d commodities: %d dates (%s to %s)",
-                len(close_dict), len(close_w),
-                str(close_w.index[0])[:10], str(close_w.index[-1])[:10])
+    logger.info(
+        "Loaded %d commodities: %d dates (%s to %s)",
+        len(close_dict),
+        len(close_w),
+        str(close_w.index[0])[:10],
+        str(close_w.index[-1])[:10],
+    )
     return close_w, settle_w, oi_w
 
 
-def compute_factors(close_w: pd.DataFrame, settle_w: pd.DataFrame,
-                    oi_w: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def compute_factors(
+    close_w: pd.DataFrame, settle_w: pd.DataFrame, oi_w: pd.DataFrame
+) -> dict[str, pd.DataFrame]:
     factors: dict[str, pd.DataFrame] = {}
 
     # 1. cta_roll_proxy: (settle - close) / settle — daily basis
@@ -135,8 +154,13 @@ def _cross_sectional_rank(wide: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def _compute_ic(factor_wide: pd.DataFrame, fwd_ret: pd.DataFrame, horizon: int,
-                factor_name: str = "", min_sym: int = MIN_COMMODITIES) -> dict:
+def _compute_ic(
+    factor_wide: pd.DataFrame,
+    fwd_ret: pd.DataFrame,
+    horizon: int,
+    factor_name: str = "",
+    min_sym: int = MIN_COMMODITIES,
+) -> dict:
     common = factor_wide.index.intersection(fwd_ret.index)
     ics = []
     for dt in common:
@@ -155,20 +179,34 @@ def _compute_ic(factor_wide: pd.DataFrame, fwd_ret: pd.DataFrame, horizon: int,
 
     ics_arr = np.array(ics)
     if len(ics_arr) == 0:
-        return {"factor": factor_name, "horizon": horizon,
-                "mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n_dates": 0}
+        return {
+            "factor": factor_name,
+            "horizon": horizon,
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "win_rate": np.nan,
+            "n_dates": 0,
+        }
 
     mean_ic = float(np.nanmean(ics_arr))
     ic_std = float(np.nanstd(ics_arr))
-    return {"factor": factor_name, "horizon": horizon,
-            "mean_ic": mean_ic,
-            "ic_ir": mean_ic / ic_std if ic_std > 1e-12 else 0.0,
-            "win_rate": float(np.mean(ics_arr > 0)),
-            "n_dates": len(ics_arr)}
+    return {
+        "factor": factor_name,
+        "horizon": horizon,
+        "mean_ic": mean_ic,
+        "ic_ir": mean_ic / ic_std if ic_std > 1e-12 else 0.0,
+        "win_rate": float(np.mean(ics_arr > 0)),
+        "n_dates": len(ics_arr),
+    }
 
 
-def run_period(factors: dict[str, pd.DataFrame], fwd: dict[int, pd.DataFrame],
-               label: str, start: str, end: str) -> list[dict]:
+def run_period(
+    factors: dict[str, pd.DataFrame],
+    fwd: dict[int, pd.DataFrame],
+    label: str,
+    start: str,
+    end: str,
+) -> list[dict]:
     sd, ed = pd.Timestamp(start), pd.Timestamp(end)
     results = []
     for fname, fwide in factors.items():
@@ -183,17 +221,24 @@ def run_period(factors: dict[str, pd.DataFrame], fwd: dict[int, pd.DataFrame],
 
 
 def _fmt(v, style="ic"):
-    if isinstance(v, float) and np.isnan(v): return "-"
-    if style == "ic": return f"{v:+.4f}"
-    if style == "ir": return f"{v:+.3f}"
-    if style == "wr": return f"{v:.0%}"
-    if style == "n": return f"{int(v)}"
+    if isinstance(v, float) and np.isnan(v):
+        return "-"
+    if style == "ic":
+        return f"{v:+.4f}"
+    if style == "ir":
+        return f"{v:+.3f}"
+    if style == "wr":
+        return f"{v:.0%}"
+    if style == "n":
+        return f"{int(v)}"
     return str(v)
 
 
 def _commodity_summary(close_w: pd.DataFrame, settle_w: pd.DataFrame) -> str:
-    lines = ["| Symbol | Name | Rows | Avg Basis (settle-close)/settle | Direction |",
-             "|--------|------|------|-------------------------------|-----------|"]
+    lines = [
+        "| Symbol | Name | Rows | Avg Basis (settle-close)/settle | Direction |",
+        "|--------|------|------|-------------------------------|-----------|",
+    ]
     for sym, name in COMMODITIES.items():
         if sym not in close_w.columns:
             continue
@@ -234,9 +279,11 @@ def main():
 
     # Print cross-sectional rank IC
     print("\n[Cross-sectional rank IC — commodity level]")
-    print(f"\n{'Factor':<18s} {'P':<4s} {'5d IC':>8s} {'5d IR':>7s} {'5d W':>6s}  "
-          f"{'10d IC':>8s} {'10d IR':>7s} {'10d W':>6s}  "
-          f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>6s} {'N':>5s}")
+    print(
+        f"\n{'Factor':<18s} {'P':<4s} {'5d IC':>8s} {'5d IR':>7s} {'5d W':>6s}  "
+        f"{'10d IC':>8s} {'10d IR':>7s} {'10d W':>6s}  "
+        f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>6s} {'N':>5s}"
+    )
     print("-" * 98)
 
     report_lines = [
@@ -278,40 +325,64 @@ def main():
                     parts.extend(["-", "-", "-"])
                     continue
                 row = r.iloc[0]
-                parts.extend([_fmt(row["mean_ic"], "ic"), _fmt(row["ic_ir"], "ir"),
-                              _fmt(row["win_rate"], "wr")])
-            n_val = sub[sub["horizon"] == 5].iloc[0]["n_dates"] if len(sub[sub["horizon"] == 5]) else 0
+                parts.extend(
+                    [
+                        _fmt(row["mean_ic"], "ic"),
+                        _fmt(row["ic_ir"], "ir"),
+                        _fmt(row["win_rate"], "wr"),
+                    ]
+                )
+            n_val = (
+                sub[sub["horizon"] == 5].iloc[0]["n_dates"]
+                if len(sub[sub["horizon"] == 5])
+                else 0
+            )
             n_str = _fmt(n_val, "n")
-            print(f"{fname:<18s} {period:<4s} "
-                  f"{parts[0]:>8s} {parts[1]:>7s} {parts[2]:>6s}  "
-                  f"{parts[3]:>8s} {parts[4]:>7s} {parts[5]:>6s}  "
-                  f"{parts[6]:>8s} {parts[7]:>7s} {parts[8]:>6s} {n_str:>5s}")
+            print(
+                f"{fname:<18s} {period:<4s} "
+                f"{parts[0]:>8s} {parts[1]:>7s} {parts[2]:>6s}  "
+                f"{parts[3]:>8s} {parts[4]:>7s} {parts[5]:>6s}  "
+                f"{parts[6]:>8s} {parts[7]:>7s} {parts[8]:>6s} {n_str:>5s}"
+            )
             report_lines.append(
-                f"| `{fname}` | {period} | {' | '.join(parts)} | {n_str} |")
+                f"| `{fname}` | {period} | {' | '.join(parts)} | {n_str} |"
+            )
 
     # Also test raw (non-ranked) factor IC
     print("\n[Raw factor IC — non-ranked]")
-    print(f"{'Factor':<18s} {'P':<4s} {'5d IC':>8s} {'5d IR':>7s} {'5d W':>6s}  "
-          f"{'10d IC':>8s} {'10d IR':>7s} {'10d W':>6s}  "
-          f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>6s} {'N':>5s}")
+    print(
+        f"{'Factor':<18s} {'P':<4s} {'5d IC':>8s} {'5d IR':>7s} {'5d W':>6s}  "
+        f"{'10d IC':>8s} {'10d IR':>7s} {'10d W':>6s}  "
+        f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>6s} {'N':>5s}"
+    )
     print("-" * 98)
 
     for fname in sorted(factors):
-        for period, start, end in [("IS", IS_START, IS_END), ("OOS", OOS_START, OOS_END)]:
-            fperiod = factors[fname].loc[pd.Timestamp(start):pd.Timestamp(end)]
+        for period, start, end in [
+            ("IS", IS_START, IS_END),
+            ("OOS", OOS_START, OOS_END),
+        ]:
+            fperiod = factors[fname].loc[pd.Timestamp(start) : pd.Timestamp(end)]
             if fperiod.empty:
                 continue
             parts = []
             n_vals = []
             for h in FORWARD_HORIZONS:
                 r = _compute_ic(fperiod, fwd[h], h, fname)
-                parts.extend([_fmt(r["mean_ic"], "ic"), _fmt(r["ic_ir"], "ir"),
-                              _fmt(r["win_rate"], "wr")])
+                parts.extend(
+                    [
+                        _fmt(r["mean_ic"], "ic"),
+                        _fmt(r["ic_ir"], "ir"),
+                        _fmt(r["win_rate"], "wr"),
+                    ]
+                )
                 n_vals.append(r["n_dates"])
-            print(f"{fname:<18s} {period:<4s} "
-                  f"{parts[0]:>8s} {parts[1]:>7s} {parts[2]:>6s}  "
-                  f"{parts[3]:>8s} {parts[4]:>7s} {parts[5]:>6s}  "
-                  f"{parts[6]:>8s} {parts[7]:>7s} {parts[8]:>6s} {_fmt(max(n_vals), 'n'):>5s}")
+            print(
+                f"{fname:<18s} {period:<4s} "
+                f"{parts[0]:>8s} {parts[1]:>7s} {parts[2]:>6s}  "
+                f"{parts[3]:>8s} {parts[4]:>7s} {parts[5]:>6s}  "
+                f"{parts[6]:>8s} {parts[7]:>7s} {parts[8]:>6s} {_fmt(max(n_vals), 'n'):>5s}"
+            )
 
     # Decay analysis
     report_lines.append("")
@@ -321,8 +392,16 @@ def main():
     report_lines.append("|--------|---------|-------|--------|-------|---------|")
     for fname in sorted(df_r["factor"].unique()):
         for h in FORWARD_HORIZONS:
-            is_row = df_r[(df_r["factor"] == fname) & (df_r["period"] == "IS") & (df_r["horizon"] == h)]
-            oos_row = df_r[(df_r["factor"] == fname) & (df_r["period"] == "OOS") & (df_r["horizon"] == h)]
+            is_row = df_r[
+                (df_r["factor"] == fname)
+                & (df_r["period"] == "IS")
+                & (df_r["horizon"] == h)
+            ]
+            oos_row = df_r[
+                (df_r["factor"] == fname)
+                & (df_r["period"] == "OOS")
+                & (df_r["horizon"] == h)
+            ]
             if is_row.empty or oos_row.empty:
                 continue
             is_ic = is_row.iloc[0]["mean_ic"]
@@ -330,11 +409,17 @@ def main():
             if np.isnan(is_ic) or np.isnan(oos_ic):
                 continue
             decay = (is_ic - oos_ic) / abs(is_ic) if abs(is_ic) > 0.001 else 0
-            v = "PASS" if abs(oos_ic) >= 0.01 and abs(decay) < 1.5 else \
-                "WEAK" if abs(oos_ic) < 0.01 else "UNSTABLE"
+            v = (
+                "PASS"
+                if abs(oos_ic) >= 0.01 and abs(decay) < 1.5
+                else "WEAK"
+                if abs(oos_ic) < 0.01
+                else "UNSTABLE"
+            )
             report_lines.append(
                 f"| `{fname}` | {h}d | `{is_ic:+.4f}` | `{oos_ic:+.4f}` | "
-                f"{decay:+.0%} | {v} |")
+                f"{decay:+.0%} | {v} |"
+            )
 
     report_lines += [
         "",

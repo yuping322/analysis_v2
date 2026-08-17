@@ -216,7 +216,8 @@ def _read_stock_snapshot(date_str: str) -> pd.DataFrame | None:
     """Read one day of stock_daily with pe_ttm and ma20 if available."""
     try:
         panels = FactorCache().load_market_panel(
-            date_str, date_str,
+            date_str,
+            date_str,
             columns=["close", "pre_close", "change_pct", "pe_ttm", "ma20"],
         )
     except Exception:
@@ -245,7 +246,9 @@ def _read_index_breadth(date_str: str) -> pd.DataFrame | None:
         end = pd.Timestamp(date_str)
         start = (end - timedelta(days=30)).strftime("%Y-%m-%d")
         panels = FactorCache().load_market_panel(
-            start, date_str, columns=["rsrs_slope"],
+            start,
+            date_str,
+            columns=["rsrs_slope"],
         )
     except Exception:
         return None

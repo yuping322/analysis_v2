@@ -114,6 +114,7 @@ def __getattr__(name: str) -> Any:
     """
     if name == "backtest":
         from analysis_v2.ml.platform.bridge import PipelineBacktest as _PPBT
+
         bt = _PPBT()
         sys.modules[__name__].backtest = bt
         return bt

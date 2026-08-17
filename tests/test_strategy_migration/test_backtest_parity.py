@@ -54,14 +54,15 @@ def test_backtest_engine_parity(rebalance, old_factors_b, old_close_b):
         pytest.skip("Factor not found")
 
     period = ("2024-01-01", "2025-12-31")
-    close_slice = old_close_b.loc[period[0]:period[1]]
-    factor_slice = factor.loc[period[0]:period[1]]
+    close_slice = old_close_b.loc[period[0] : period[1]]
+    factor_slice = factor.loc[period[0] : period[1]]
 
     new_bt = run_bt_new(close_slice, factor_slice, top_k=30, rebalance=rebalance)
     old_bt = run_old_backtest(close_slice, factor_slice, top_k=30, rebalance=rebalance)
 
     assert_backtest_equality(
-        new_bt, old_bt,
+        new_bt,
+        old_bt,
         strategy_name="corr_c10_amt20",
         context=f"rebalance={rebalance}",
     )
@@ -102,7 +103,8 @@ def test_backtest_all_same():
     symbols = [f"stock_{i:04d}" for i in range(50)]
     close = pd.DataFrame(
         np.random.randn(len(dates), len(symbols)).cumsum(axis=0) + 100,
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     factor = pd.DataFrame(0.5, index=dates, columns=symbols)
 
@@ -120,16 +122,20 @@ def test_backtest_gapped_dates():
     symbols = [f"stock_{i:04d}" for i in range(50)]
     close = pd.DataFrame(
         np.random.randn(len(dates), len(symbols)).cumsum(axis=0) + 100,
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     factor = pd.DataFrame(
         np.random.rand(len(dates), len(symbols)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
 
     bt = run_bt(close, factor, top_k=30, rebalance="monthly")
     assert bt.n_days > 0
-    assert bt.sharpe_ratio != 0.0 or bt.total_return == 0.0  # Either valid or empty gracefully
+    assert (
+        bt.sharpe_ratio != 0.0 or bt.total_return == 0.0
+    )  # Either valid or empty gracefully
 
 
 @pytest.mark.parametrize("cost_bp", [0.0, 0.8, 3.0])
@@ -142,7 +148,9 @@ def test_backtest_cost_sensitivity(cost_bp, old_factors_b, old_close_b):
     close_slice = old_close_b.loc["2024-01-01":"2024-12-31"]
     factor_slice = factor.loc["2024-01-01":"2024-12-31"]
 
-    bt = run_bt_new(close_slice, factor_slice, top_k=30, rebalance="10d", cost_bp=cost_bp)
+    bt = run_bt_new(
+        close_slice, factor_slice, top_k=30, rebalance="10d", cost_bp=cost_bp
+    )
     # Higher cost → lower return (or equal, never higher)
     if cost_bp > 0:
         assert bt.total_cost >= 0

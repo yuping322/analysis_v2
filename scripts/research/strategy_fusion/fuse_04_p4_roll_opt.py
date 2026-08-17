@@ -42,7 +42,7 @@ START, END = "2024-01-01", "2026-06-01"
 TRAIN_WIN = 60
 
 CACHED_FACTORS = ["corr_c10_amt20", "bias_20", "rsi_14", "money_flow_20", "amt_1m_3m"]
-ALL_FACTORS = CACHED_FACTORS + ["STR_w5_d1.0"]
+ALL_FACTORS = [*CACHED_FACTORS, "STR_w5_d1.0"]
 
 MIN_TRAIN_DAYS = 20  # 至少 20d IC 数据才算有效
 
@@ -144,7 +144,7 @@ def main() -> None:
             ir = ic_d.mean() / ic_d.std() * np.sqrt(252) if ic_d.std() > 0 else 0
             print(
                 f"    {name:20s}: IC dates={len(ic_d):3d}  mean_ic={ic_d.mean():+.6f}  "
-                f"IR={ir:.3f}  LS_ann={ls_d.mean()*252*100:.2f}%  "
+                f"IR={ir:.3f}  LS_ann={ls_d.mean() * 252 * 100:.2f}%  "
                 f"[{ic_d.index[0].date()} ~ {ic_d.index[-1].date()}]"
             )
 
@@ -214,17 +214,20 @@ def main() -> None:
     subheader("权重变化分析")
     n_factors = len(ALL_FACTORS)
     n_months = len(wt_df)
-    stab = pd.DataFrame({
-        "因子": ALL_FACTORS,
-        "被选月数": [f"{(wt_df[c] > 0.01).sum()}/{n_months}" for c in ALL_FACTORS],
-        "平均权重": [f"{wt_df[c].mean()*100:.1f}%" for c in ALL_FACTORS],
-        "权重Std": [f"{wt_df[c].std():.3f}" for c in ALL_FACTORS],
-        "首月权重": [f"{wt_df.iloc[0][c]*100:.1f}%" for c in ALL_FACTORS],
-        "末月权重": [f"{wt_df.iloc[-1][c]*100:.1f}%" for c in ALL_FACTORS],
-        "权重变化": [
-            f"{(wt_df.iloc[-1][c] - wt_df.iloc[0][c])*100:+.1f}%" for c in ALL_FACTORS
-        ],
-    })
+    stab = pd.DataFrame(
+        {
+            "因子": ALL_FACTORS,
+            "被选月数": [f"{(wt_df[c] > 0.01).sum()}/{n_months}" for c in ALL_FACTORS],
+            "平均权重": [f"{wt_df[c].mean() * 100:.1f}%" for c in ALL_FACTORS],
+            "权重Std": [f"{wt_df[c].std():.3f}" for c in ALL_FACTORS],
+            "首月权重": [f"{wt_df.iloc[0][c] * 100:.1f}%" for c in ALL_FACTORS],
+            "末月权重": [f"{wt_df.iloc[-1][c] * 100:.1f}%" for c in ALL_FACTORS],
+            "权重变化": [
+                f"{(wt_df.iloc[-1][c] - wt_df.iloc[0][c]) * 100:+.1f}%"
+                for c in ALL_FACTORS
+            ],
+        }
+    )
     print_table(stab, title="因子被选/弃用情况")
 
     # ── 5. 样本外组合 ────────────────────────────────────────
@@ -234,7 +237,9 @@ def main() -> None:
     # 样本外从第 1 月起 (第 0 月无训练数据, 跳过)
     out_start = rebal_dates[1] if len(rebal_dates) > 1 else rebal_dates[0]
 
-    all_ls_dates = sorted(set().union(*[set(s.dropna().index) for s in ls_sers.values()]))
+    all_ls_dates = sorted(
+        set().union(*[set(s.dropna().index) for s in ls_sers.values()])
+    )
     all_ls_dates_dt = pd.DatetimeIndex(all_ls_dates)
 
     ew_daily: list[tuple[pd.Timestamp, float]] = []
@@ -271,11 +276,17 @@ def main() -> None:
     opt_ret = pd.Series(dict(opt_daily)).sort_index()
     kv("样本外天数", str(len(ew_ret)))
 
-    comp = pd.DataFrame({
-        "指标": ["年化收益", "年化波动", "Sharpe", "最大回撤"],
-        "等权": [metrics(ew_ret)[k] for k in ["ann_ret", "ann_vol", "sharpe", "mdd"]],
-        "滚窗优化": [metrics(opt_ret)[k] for k in ["ann_ret", "ann_vol", "sharpe", "mdd"]],
-    })
+    comp = pd.DataFrame(
+        {
+            "指标": ["年化收益", "年化波动", "Sharpe", "最大回撤"],
+            "等权": [
+                metrics(ew_ret)[k] for k in ["ann_ret", "ann_vol", "sharpe", "mdd"]
+            ],
+            "滚窗优化": [
+                metrics(opt_ret)[k] for k in ["ann_ret", "ann_vol", "sharpe", "mdd"]
+            ],
+        }
+    )
     print_table(comp, title="绩效对比")
 
     # ── 6. 结论 ────────────────────────────────────────────
@@ -298,14 +309,17 @@ def main() -> None:
     kv("全程被选", ", ".join(always_picked) if always_picked else "(无)")
     kv("曾被丢弃", ", ".join(ever_dropped) if ever_dropped else "(无)")
 
-    summary({
-        "因子数": str(n_factors),
-        "调仓月数": str(len(rebal_dates)),
-        "样本外天数": str(len(ew_ret)),
-        "平均活跃因子": f"{np.mean(active_counts):.1f}/{n_factors}",
-        "等权 Sharpe": ew_s,
-        "滚窗 Sharpe": opt_s,
-    }, "P4 总结")
+    summary(
+        {
+            "因子数": str(n_factors),
+            "调仓月数": str(len(rebal_dates)),
+            "样本外天数": str(len(ew_ret)),
+            "平均活跃因子": f"{np.mean(active_counts):.1f}/{n_factors}",
+            "等权 Sharpe": ew_s,
+            "滚窗 Sharpe": opt_s,
+        },
+        "P4 总结",
+    )
 
     done()
 

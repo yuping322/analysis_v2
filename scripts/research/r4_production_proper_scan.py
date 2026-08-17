@@ -10,6 +10,7 @@ composite.
 Output:
   data_cache/temp/reports/r4_production_proper/report.md
 """
+
 from __future__ import annotations
 
 import json
@@ -28,21 +29,38 @@ sys.path.insert(0, str(proj_root))
 
 logging.basicConfig(level=logging.WARNING)
 
-from analysis_v2.core import FactorCache  # noqa: E402
+from analysis_v2.core import FactorCache
 
 # ── 28 production factor names ──
 PROD_FACTOR_NAMES = [
-    "prod_amt_std", "prod_pv_anomaly_std", "prod_vol_mean_decline",
-    "prod_close_rank_std", "prod_amp_vol_std", "prod_indneut_ret_amt_std",
-    "prod_intraday_ret_std", "prod_close_std", "prod_ret_amt_std",
-    "prod_vwap_price_std", "prod_vwap_vol_combo", "prod_pv_neg_corr_10d",
-    "prod_delta_pv_neg_corr", "prod_indneut_pv_neg_corr",
-    "prod_indneut_price_momentum", "prod_indneut_ret_vol",
-    "prod_ret_vol_combo", "prod_rel_volume_momentum",
-    "prod_vwap_deviation_decay", "prod_low_close_var", "prod_low_volume_var",
-    "prod_volume_amplitude", "prod_vol_exchange_ratio", "prod_fund_flow_corr",
-    "prod_reversal_5d", "prod_low_turnover_20d",
-    "prod_market_cap_inv", "prod_pb_inv",
+    "prod_amt_std",
+    "prod_pv_anomaly_std",
+    "prod_vol_mean_decline",
+    "prod_close_rank_std",
+    "prod_amp_vol_std",
+    "prod_indneut_ret_amt_std",
+    "prod_intraday_ret_std",
+    "prod_close_std",
+    "prod_ret_amt_std",
+    "prod_vwap_price_std",
+    "prod_vwap_vol_combo",
+    "prod_pv_neg_corr_10d",
+    "prod_delta_pv_neg_corr",
+    "prod_indneut_pv_neg_corr",
+    "prod_indneut_price_momentum",
+    "prod_indneut_ret_vol",
+    "prod_ret_vol_combo",
+    "prod_rel_volume_momentum",
+    "prod_vwap_deviation_decay",
+    "prod_low_close_var",
+    "prod_low_volume_var",
+    "prod_volume_amplitude",
+    "prod_vol_exchange_ratio",
+    "prod_fund_flow_corr",
+    "prod_reversal_5d",
+    "prod_low_turnover_20d",
+    "prod_market_cap_inv",
+    "prod_pb_inv",
 ]
 
 START = "2020-01-01"
@@ -110,26 +128,38 @@ def compute_all_factors(
     )
     res["prod_vol_mean_decline"] = _rank_pct(_negate(_prod_ts_av_diff(adv60, 20)))
     res["prod_close_rank_std"] = _rank_pct(_negate(_rolling_std(_rank_pct(close), 15)))
-    res["prod_amp_vol_std"] = _rank_pct(_negate(_rolling_std(amp, 12) * _prod_zscore(volume)))
+    res["prod_amp_vol_std"] = _rank_pct(
+        _negate(_rolling_std(amp, 12) * _prod_zscore(volume))
+    )
     res["prod_indneut_ret_amt_std"] = _rank_pct(_negate(_rolling_std(ret * amount, 20)))
     res["prod_intraday_ret_std"] = _rank_pct(_negate(_rolling_std(high / low - 1, 20)))
     res["prod_close_std"] = _rank_pct(_negate(_rolling_std(close, 20)))
-    res["prod_ret_amt_std"] = _rank_pct(_negate(_rolling_std(ret, 5) * _prod_zscore(amount)))
+    res["prod_ret_amt_std"] = _rank_pct(
+        _negate(_rolling_std(ret, 5) * _prod_zscore(amount))
+    )
     res["prod_vwap_price_std"] = _rank_pct(_negate(_rolling_std(vwap * close, 20)))
-    res["prod_vwap_vol_combo"] = _rank_pct(_negate(_prod_zscore(vwap) + _prod_zscore(volume)))
+    res["prod_vwap_vol_combo"] = _rank_pct(
+        _negate(_prod_zscore(vwap) + _prod_zscore(volume))
+    )
     ratio_w = close / vwap.replace(0, np.nan)
-    res["prod_vwap_deviation_decay"] = _rank_pct(_negate(_prod_decay_linear(ratio_w, 10)))
+    res["prod_vwap_deviation_decay"] = _rank_pct(
+        _negate(_prod_decay_linear(ratio_w, 10))
+    )
     res["prod_pv_neg_corr_10d"] = _rank_pct(_negate(_prod_ts_corr(close, volume, 10)))
     d_c = close.diff(5)
     d_v = volume.diff(5)
     res["prod_delta_pv_neg_corr"] = _rank_pct(_negate(_prod_ts_corr(d_c, d_v, 10)))
-    res["prod_indneut_pv_neg_corr"] = _rank_pct(_negate(_prod_ts_corr(close, volume, 10)))
+    res["prod_indneut_pv_neg_corr"] = _rank_pct(
+        _negate(_prod_ts_corr(close, volume, 10))
+    )
     res["prod_indneut_price_momentum"] = _rank_pct(_negate(close.diff(20)))
     ret_vol = _rolling_std(ret, 20)
     res["prod_indneut_ret_vol"] = _rank_pct(
         _negate(ret_vol / _prod_zscore(volume).abs().replace(0, np.nan))
     )
-    res["prod_ret_vol_combo"] = _rank_pct(_negate(_prod_zscore(ret) + _prod_zscore(volume)))
+    res["prod_ret_vol_combo"] = _rank_pct(
+        _negate(_prod_zscore(ret) + _prod_zscore(volume))
+    )
     res["prod_rel_volume_momentum"] = _rank_pct(_negate(amount / adv20))
     res["prod_low_close_var"] = _rank_pct(_negate(_rolling_std(close, 20) ** 2))
     res["prod_low_volume_var"] = _rank_pct(_negate(_rolling_std(volume, 20) ** 2))
@@ -147,9 +177,7 @@ def compute_all_factors(
 
 
 # ── IC computation ──
-def cross_section_ic(
-    factor_panel: pd.DataFrame, fwd_ret: pd.DataFrame
-) -> pd.Series:
+def cross_section_ic(factor_panel: pd.DataFrame, fwd_ret: pd.DataFrame) -> pd.Series:
     """Spearman rank IC per date."""
     aligned_factor = factor_panel.reindex(index=fwd_ret.index, columns=fwd_ret.columns)
     # per-date Spearman
@@ -171,9 +199,14 @@ def cross_section_ic(
 def ic_summary(ic: pd.Series) -> dict:
     if len(ic) == 0:
         return {
-            "mean_ic": np.nan, "ic_std": np.nan, "ir": np.nan,
-            "t_stat": np.nan, "p_value": np.nan, "hit_rate": np.nan,
-            "n_dates": 0, "positive_pct": np.nan,
+            "mean_ic": np.nan,
+            "ic_std": np.nan,
+            "ir": np.nan,
+            "t_stat": np.nan,
+            "p_value": np.nan,
+            "hit_rate": np.nan,
+            "n_dates": 0,
+            "positive_pct": np.nan,
         }
     mean_ic = float(ic.mean())
     std_ic = float(ic.std(ddof=1))
@@ -225,9 +258,7 @@ def main() -> None:
     low = ohlcv["low"]
     volume = ohlcv["volume"]
     amount = ohlcv["amount"]
-    print(
-        f"  close: {close.shape}, volume: {volume.shape}, amount: {amount.shape}"
-    )
+    print(f"  close: {close.shape}, volume: {volume.shape}, amount: {amount.shape}")
 
     print("Computing all 28 prod_* factors ...")
     t0 = time.time()
@@ -241,9 +272,7 @@ def main() -> None:
     # ── Evaluate each factor ──
     print("Evaluating factors ...")
     results: dict[str, dict] = {}
-    ic_series_by_horizon: dict[int, dict[str, pd.Series]] = {
-        h: {} for h in IC_HORIZONS
-    }
+    ic_series_by_horizon: dict[int, dict[str, pd.Series]] = {h: {} for h in IC_HORIZONS}
 
     for fname in PROD_FACTOR_NAMES:
         if fname not in factors:
@@ -255,9 +284,7 @@ def main() -> None:
             continue
 
         per_factor: dict = {"status": "ok"}
-        per_factor["coverage_pct"] = float(
-            panel.notna().mean().mean() * 100
-        )
+        per_factor["coverage_pct"] = float(panel.notna().mean().mean() * 100)
         per_factor["nan_avg_pct"] = nan_ratio_per_date(panel)
         per_factor["shape"] = panel.shape
 
@@ -286,14 +313,16 @@ def main() -> None:
     # Better: compute daily cross-sectional spearman correlation then average.
     # For efficiency, reshape to long and use groupby.
     factor_panels = {
-        f: factors[f] for f in PROD_FACTOR_NAMES
+        f: factors[f]
+        for f in PROD_FACTOR_NAMES
         if f in factors and not factors[f].empty
     }
     n_pairs = len(factor_panels) * (len(factor_panels) - 1) // 2
     print(f"  Computing {n_pairs} pairs ...")
 
     corr_matrix = pd.DataFrame(
-        index=factor_panels.keys(), columns=factor_panels.keys(),
+        index=factor_panels.keys(),
+        columns=factor_panels.keys(),
         dtype=float,
     )
     factor_names_present = list(factor_panels.keys())
@@ -333,7 +362,9 @@ def main() -> None:
     corr_matrix = corr_matrix.fillna(0.0)
     arr = corr_matrix.to_numpy(copy=True)
     np.fill_diagonal(arr, 1.0)
-    corr_matrix = pd.DataFrame(arr, index=corr_matrix.index, columns=corr_matrix.columns)
+    corr_matrix = pd.DataFrame(
+        arr, index=corr_matrix.index, columns=corr_matrix.columns
+    )
 
     # Top-10 most correlated pairs
     pair_corrs = []
@@ -342,9 +373,7 @@ def main() -> None:
             if j <= i:
                 continue
             pair_corrs.append((n1, n2, corr_matrix.loc[n1, n2]))
-    pair_corrs_sorted = sorted(
-        pair_corrs, key=lambda x: abs(x[2]), reverse=True
-    )
+    pair_corrs_sorted = sorted(pair_corrs, key=lambda x: abs(x[2]), reverse=True)
     top10_corr = pair_corrs_sorted[:10]
     bottom10_corr = pair_corrs_sorted[-10:]
 
@@ -367,14 +396,15 @@ def main() -> None:
     ic5d_means = {f: v for f, v in ic5d_means.items() if not np.isnan(v)}
     optimal_factor = max(ic5d_means.items(), key=lambda x: abs(x[1]))
     opt_name, opt_ic = optimal_factor
-    opt_sign = "positive (buy signal — high value predicts high return)" if opt_ic > 0 else \
-                "negative (sell signal — high value predicts low return / mean reversion)"
+    opt_sign = (
+        "positive (buy signal — high value predicts high return)"
+        if opt_ic > 0
+        else "negative (sell signal — high value predicts low return / mean reversion)"
+    )
 
     # ── Top-3 uncorrelated composite ──
     # Rank factors by |IC5d|
-    ic5d_abs_sorted = sorted(
-        ic5d_means.items(), key=lambda x: abs(x[1]), reverse=True
-    )
+    ic5d_abs_sorted = sorted(ic5d_means.items(), key=lambda x: abs(x[1]), reverse=True)
     chosen_factors = []
     for name, ic_value in ic5d_abs_sorted:
         if not chosen_factors:
@@ -401,15 +431,22 @@ def main() -> None:
             # reindex both to common date×symbol
             common_dates = composite.index.intersection(other.index)
             common_syms = composite.columns.intersection(other.columns)
-            composite = composite.loc[common_dates, common_syms] + \
-                other.loc[common_dates, common_syms]
+            composite = (
+                composite.loc[common_dates, common_syms]
+                + other.loc[common_dates, common_syms]
+            )
         composite = composite / len(chosen_factors)
         ic5_comp = cross_section_ic(composite, fwd_returns[5])
         comp_summary = ic_summary(ic5_comp)
         comp_rm, comp_rs = rolling_ic_stats(ic5_comp, window=60)
     else:
-        comp_summary = {"mean_ic": np.nan, "ir": np.nan, "t_stat": np.nan,
-                        "n_dates": 0, "hit_rate": np.nan}
+        comp_summary = {
+            "mean_ic": np.nan,
+            "ir": np.nan,
+            "t_stat": np.nan,
+            "n_dates": 0,
+            "hit_rate": np.nan,
+        }
         comp_rm = comp_rs = np.nan
 
     # ── Build the report ──
@@ -418,7 +455,8 @@ def main() -> None:
 
     # Save raw results JSON
     json_out = {
-        "start": START, "end": END,
+        "start": START,
+        "end": END,
         "n_factors": len(PROD_FACTOR_NAMES),
         "factors_evaluated": sum(
             1 for r in results.values() if r.get("status") == "ok"
@@ -427,12 +465,15 @@ def main() -> None:
         "results": {
             fname: {
                 kk: (float(vv) if isinstance(vv, (np.floating, np.integer)) else vv)
-                for kk, vv in fdata.items() if kk != "shape"
+                for kk, vv in fdata.items()
+                if kk != "shape"
             }
             for fname, fdata in results.items()
         },
         "optimal_factor": {
-            "name": opt_name, "ic5d": float(opt_ic), "sign": opt_sign,
+            "name": opt_name,
+            "ic5d": float(opt_ic),
+            "sign": opt_sign,
         },
         "composite": {
             "factors": [c[0] for c in chosen_factors],
@@ -441,11 +482,11 @@ def main() -> None:
             "composite_ir": comp_summary["ir"],
             "composite_t_stat": comp_summary["t_stat"],
             "composite_hit_rate": comp_summary["hit_rate"],
-            "rolling60_mean": comp_rm, "rolling60_std": comp_rs,
+            "rolling60_mean": comp_rm,
+            "rolling60_std": comp_rs,
         },
         "top10_corr_pairs": [
-            {"f1": p[0], "f2": p[1], "corr": float(p[2])}
-            for p in top10_corr
+            {"f1": p[0], "f2": p[1], "corr": float(p[2])} for p in top10_corr
         ],
         "best_diversifiers": [
             {"factor": f, "avg_abs_corr": float(v)}
@@ -468,7 +509,9 @@ def main() -> None:
         f"**Market data shape:** close={close.shape[0]} days × "
         f"{close.shape[1]} symbols  "
     )
-    lines.append(f"**Evaluation date:** {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}  ")
+    lines.append(
+        f"**Evaluation date:** {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}  "
+    )
     lines.append(f"**Total runtime:** {t_total:.1f}s")
     lines.append("")
     lines.append("## Methodology")
@@ -523,7 +566,7 @@ def main() -> None:
         t5 = r.get("t_stat5d", np.nan)
         lines.append(
             f"| {idx} | `{f}` | {ic5:+.4f} | {ic10:+.4f} | "
-            f"{ic20:+.4f} | {ir5:+.3f} | {hit5*100:.1f}% | "
+            f"{ic20:+.4f} | {ir5:+.3f} | {hit5 * 100:.1f}% | "
             f"{rm:+.4f} | {rs:.4f} | {cov:.1f}% | {t5:+.2f} |"
         )
     lines.append("")
@@ -533,20 +576,12 @@ def main() -> None:
     lines.append("")
     lines.append(f"- **Winner:** `{opt_name}`")
     lines.append(f"- **IC5d:** {opt_ic:+.4f}")
+    lines.append(f"- **IC10d:** {results[opt_name].get('ic10d_mean', np.nan):+.4f}")
+    lines.append(f"- **IC20d:** {results[opt_name].get('ic20d_mean', np.nan):+.4f}")
+    lines.append(f"- **IR5d:** {results[opt_name].get('ir5d', np.nan):+.3f}")
+    lines.append(f"- **t-stat5d:** {results[opt_name].get('t_stat5d', np.nan):+.2f}")
     lines.append(
-        f"- **IC10d:** {results[opt_name].get('ic10d_mean', np.nan):+.4f}"
-    )
-    lines.append(
-        f"- **IC20d:** {results[opt_name].get('ic20d_mean', np.nan):+.4f}"
-    )
-    lines.append(
-        f"- **IR5d:** {results[opt_name].get('ir5d', np.nan):+.3f}"
-    )
-    lines.append(
-        f"- **t-stat5d:** {results[opt_name].get('t_stat5d', np.nan):+.2f}"
-    )
-    lines.append(
-        f"- **Hit rate5d:** {results[opt_name].get('hit_rate5d', np.nan)*100:.1f}%"
+        f"- **Hit rate5d:** {results[opt_name].get('hit_rate5d', np.nan) * 100:.1f}%"
     )
     lines.append(f"- **Sign interpretation:** {opt_sign}")
     lines.append("")
@@ -562,7 +597,9 @@ def main() -> None:
         lines.append(f"| {i} | `{a}` | `{b}` | {c:+.4f} |")
     lines.append("")
 
-    lines.append("### Top-10 factors with lowest avg cross-correlation (best for diversification)")
+    lines.append(
+        "### Top-10 factors with lowest avg cross-correlation (best for diversification)"
+    )
     lines.append("")
     lines.append("| Rank | Factor | Avg |ρ| |")
     lines.append("|------|--------|--------|")
@@ -577,9 +614,11 @@ def main() -> None:
     # ── Step 7: Top-3 uncorrelated composite ──
     lines.append("## 4. Top-3 Uncorrelated Composite")
     lines.append("")
-    lines.append("Greedy selection: rank factors by |IC5d|, take highest, then "
-                 "iteratively add next-highest factor whose correlation with all "
-                 "selected factors is < 0.5.")
+    lines.append(
+        "Greedy selection: rank factors by |IC5d|, take highest, then "
+        "iteratively add next-highest factor whose correlation with all "
+        "selected factors is < 0.5."
+    )
     lines.append("")
     lines.append("| Step | Factor | IC5d | IC10d | IC20d |")
     lines.append("|------|--------|------|-------|-------|")
@@ -596,13 +635,12 @@ def main() -> None:
     lines.append(f"- **Composite IC5d:** {comp_summary['mean_ic']:+.4f}")
     lines.append(f"- **Composite IR5d:** {comp_summary['ir']:+.3f}")
     lines.append(f"- **Composite t-stat5d:** {comp_summary['t_stat']:+.2f}")
-    lines.append(f"- **Composite hit rate:** {comp_summary['hit_rate']*100:.1f}%")
+    lines.append(f"- **Composite hit rate:** {comp_summary['hit_rate'] * 100:.1f}%")
     lines.append(f"- **Rolling 60d mean IC:** {comp_rm:+.4f}")
     lines.append(f"- **Rolling 60d std  IC:** {comp_rs:.4f}")
     lines.append("")
-    if (
-        abs(comp_summary.get("mean_ic", 0) or 0)
-        > max(abs(c[1]) for c in chosen_factors)
+    if abs(comp_summary.get("mean_ic", 0) or 0) > max(
+        abs(c[1]) for c in chosen_factors
     ):
         lines.append(
             "> ✅ Composite IC5d **exceeds** the best individual — "
@@ -618,8 +656,11 @@ def main() -> None:
     # ── Bottom IC factors (warning) ──
     lines.append("## 5. Low-IC Factors (|IC5d| < 0.02)")
     lines.append("")
-    low_ic = [f for f, r in sorted_factors
-              if abs(r.get("ic5d_mean", 0) or 0) < 0.02 and r.get("status") == "ok"]
+    low_ic = [
+        f
+        for f, r in sorted_factors
+        if abs(r.get("ic5d_mean", 0) or 0) < 0.02 and r.get("status") == "ok"
+    ]
     if low_ic:
         lines.append("| Factor | IC5d | IC10d | IC20d |")
         lines.append("|--------|------|-------|-------|")
@@ -641,9 +682,9 @@ def main() -> None:
     lines.append("- This scan uses **actual cached OHLCV** + validated formulas.")
     lines.append(
         f"- This scan's `prod_amt_std` IC5d: "
-        f"{results.get('prod_amt_std', {}).get('ic5d_mean', 'N/A'):+.4f}" if
-        results.get("prod_amt_std", {}).get("status") == "ok" else
-        "- `prod_amt_std` could not be evaluated."
+        f"{results.get('prod_amt_std', {}).get('ic5d_mean', 'N/A'):+.4f}"
+        if results.get("prod_amt_std", {}).get("status") == "ok"
+        else "- `prod_amt_std` could not be evaluated."
     )
     lines.append("- Differences vs P17 are expected because:")
     lines.append("  - This scan covers 2020-01 ~ 2026-06 (longer horizon)")
@@ -677,12 +718,14 @@ def main() -> None:
             f"{r.get('ic10d_mean', np.nan):>+8.4f} "
             f"{r.get('ic20d_mean', np.nan):>+8.4f} "
             f"{r.get('ir5d', np.nan):>+7.3f} "
-            f"{r.get('hit_rate5d', np.nan)*100:>6.1f}% "
+            f"{r.get('hit_rate5d', np.nan) * 100:>6.1f}% "
             f"{r.get('coverage_pct', np.nan):>5.1f}%"
         )
     print("-" * 90)
     print(f"\nOptimal factor: {opt_name} (IC5d={opt_ic:+.4f}) — {opt_sign}")
-    print(f"Composite: {[c[0] for c in chosen_factors]} → IC5d={comp_summary['mean_ic']:+.4f}")
+    print(
+        f"Composite: {[c[0] for c in chosen_factors]} → IC5d={comp_summary['mean_ic']:+.4f}"
+    )
     print("=" * 90)
 
 

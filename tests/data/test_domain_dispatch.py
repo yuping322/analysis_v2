@@ -24,7 +24,10 @@ from analysis_v2.schemas.base import SyncSpec, TableDef
 MULTI_VARIANT_TABLE = TableDef(
     name="dummy_multi_variant",
     schema={
-        "symbol": "string", "date": "date", "variant": "string", "value": "float64",
+        "symbol": "string",
+        "date": "date",
+        "variant": "string",
+        "value": "float64",
     },
     primary_key=["symbol", "date", "variant"],
     partition_by="date",

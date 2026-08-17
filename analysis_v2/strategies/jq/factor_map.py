@@ -12,6 +12,7 @@ Usage::
     from analysis_v2.strategies.jq.factor_map import JQ_FACTOR_MAP, resolve_jq_factors
     mapped = JQ_FACTOR_MAP.get("low_vol")  # → "neg_close_vol_20"
 """
+
 from __future__ import annotations
 
 # ── Computed factor helper ──────────────────────────────────────────────────
@@ -33,7 +34,6 @@ JQ_FACTOR_MAP: dict[str, str | None] = {
     "momentum": "momentum",  # direct FactorCache hit
     "mom_log": "_computed_mom_log",
     "mom_1y": "mom_1y",
-
     # ── Reversal ───────────────────────────────────────────────────────
     "reversal": "_computed_rev10",
     "rev_1d": "_computed_rev1",
@@ -41,7 +41,6 @@ JQ_FACTOR_MAP: dict[str, str | None] = {
     "rev_20d": "_computed_rev20",
     "short_rev": "_computed_rev5",
     "rev_groupz": "_computed_rev10",
-
     # ── Volume / Liquidity ─────────────────────────────────────────────
     "davol": "_computed_davol",
     "tvstd": "_computed_tvstd",
@@ -49,7 +48,6 @@ JQ_FACTOR_MAP: dict[str, str | None] = {
     "vol_break": "_computed_vol_break",
     "vol_decay": "_computed_vol_decay",
     "volmom": "_computed_volmom",
-
     # ── Valuation / Meta ───────────────────────────────────────────────
     "value": "_meta_pb_rank",
     "pb": "_meta_pb_rank",
@@ -59,14 +57,12 @@ JQ_FACTOR_MAP: dict[str, str | None] = {
     "small_cap": "_meta_small_cap_rank",
     "low_amount": "_meta_small_cap_rank",  # approximation: 小市值≈低成交额
     "cash": "cash_flow_to_price_ratio",
-
     # ── Quality / Growth / Profit ──────────────────────────────────────
     "quality": "dim_quality",
     "profit": "defense_profitability",
     "growth": "yoy_eps_q",
     "analyst": "yoy_eps_q",  # best-effort
     "debt": "debt_asset_ratio",
-
     # ── Money Flow ─────────────────────────────────────────────────────
     "money_flow": "raw_money_flow_large_net_inflow_lag0",
     "flow": "raw_money_flow_large_net_inflow_lag0",
@@ -77,7 +73,6 @@ JQ_FACTOR_MAP: dict[str, str | None] = {
     "north_flow": "raw_money_flow_large_net_inflow_lag0",
     "smart_money": "raw_money_flow_large_net_inflow_lag0",
     "value_flow": "raw_money_flow_large_net_inflow_lag0",
-
     # ── Technical / Pattern ────────────────────────────────────────────
     "tech_break": "_computed_52w_close_rank",  # not in cache, compute
     "pv_corr": "corr_c10_amt20",
@@ -96,7 +91,6 @@ JQ_FACTOR_MAP: dict[str, str | None] = {
     "ar": None,
     "residual": "residual_volatility",
     "resvol": "residual_volatility",
-
     # ── Market Micro / Event ───────────────────────────────────────────
     "lhb_sentiment": None,
     "lhb_buy_margin": None,
@@ -109,12 +103,10 @@ JQ_FACTOR_MAP: dict[str, str | None] = {
     "hold_mom": None,
     "hold_change": None,
     "value_mom": None,
-
     # ── Calendar / Special ─────────────────────────────────────────────
     "calendar_total": None,
     "month_end": None,
     "pre_holiday": None,
-
     # ── MPC / ML ───────────────────────────────────────────────────────
     "mpc": None,
     "mpc_pe": None,
@@ -123,7 +115,6 @@ JQ_FACTOR_MAP: dict[str, str | None] = {
     "roe_reversal": None,
     "bps_indneut": None,
     "np_skew": None,
-
     # ── Turnover / Limit ───────────────────────────────────────────────
     "turnover_limit": "_computed_ln_turn",
 }
@@ -157,6 +148,7 @@ def resolve_factor_name(abstract_name: str) -> str | None:
 
 
 # ── Computed Factor Computation ─────────────────────────────────────────────
+
 
 def compute_computed_factors(
     close,
@@ -208,12 +200,16 @@ def compute_computed_factors(
 
     if amount is not None:
         pool["_computed_tvstd"] = -amount.rolling(10, min_periods=5).std()
-        pool["_computed_vol_break"] = amount / amount.rolling(20, min_periods=5).mean().replace(0, np.nan)
+        pool["_computed_vol_break"] = amount / amount.rolling(
+            20, min_periods=5
+        ).mean().replace(0, np.nan)
 
     # ATR
     high = pool.get("high", close)
     low = pool.get("low", close)
-    tr = pd.concat([high - low, (high - close.shift()).abs(), (low - close.shift()).abs()], axis=1).max(axis=1)
+    tr = pd.concat(
+        [high - low, (high - close.shift()).abs(), (low - close.shift()).abs()], axis=1
+    ).max(axis=1)
     pool["_computed_atr14"] = tr.rolling(14, min_periods=5).mean()
     pool["_computed_neg_atr14"] = -pool["_computed_atr14"]
     pool["_computed_neg_atr6"] = -tr.rolling(6, min_periods=3).mean()
@@ -224,7 +220,11 @@ def compute_computed_factors(
     # 52-week close rank (fifty_two_week_close_rank)
     # rank of current close within past 252 days
     pool["_computed_52w_close_rank"] = close.rolling(252, min_periods=60).apply(
-        lambda x: (x.iloc[-1] - x.min()) / (x.max() - x.min() + 1e-10) if x.max() > x.min() else 0.5,
+        lambda x: (
+            (x.iloc[-1] - x.min()) / (x.max() - x.min() + 1e-10)
+            if x.max() > x.min()
+            else 0.5
+        ),
         raw=False,
     )
 
@@ -234,22 +234,37 @@ def compute_computed_factors(
         pd.DataFrame(0.0, index=close.index, columns=close.columns),
     )
     pool["_computed_corr_log"] = np.log(
-        close.rolling(20, min_periods=10).corr(
-            pool.get("_computed_davol", pd.DataFrame(1.0, index=close.index, columns=close.columns))
-        ).clip(lower=0.001)
+        close.rolling(20, min_periods=10)
+        .corr(
+            pool.get(
+                "_computed_davol",
+                pd.DataFrame(1.0, index=close.index, columns=close.columns),
+            )
+        )
+        .clip(lower=0.001)
     )
 
     # Turnover
     pool["_computed_ln_turn"] = np.log(
-        pool.get("turnover_ratio", pd.DataFrame(1.0, index=close.index, columns=close.columns)).clip(lower=0.001)
+        pool.get(
+            "turnover_ratio",
+            pd.DataFrame(1.0, index=close.index, columns=close.columns),
+        ).clip(lower=0.001)
     )
 
     # Vol decay
     pool["_computed_vol_decay"] = -close.pct_change(20).rolling(20, min_periods=5).std()
 
     # Vol mom
-    vol_series = pool.get("_computed_davol", volume if volume is not None else pd.DataFrame(1.0, index=close.index, columns=close.columns))
-    pool["_computed_volmom"] = vol_series / vol_series.rolling(20, min_periods=5).mean().replace(0, np.nan)
+    vol_series = pool.get(
+        "_computed_davol",
+        volume
+        if volume is not None
+        else pd.DataFrame(1.0, index=close.index, columns=close.columns),
+    )
+    pool["_computed_volmom"] = vol_series / vol_series.rolling(
+        20, min_periods=5
+    ).mean().replace(0, np.nan)
 
     return pool
 
@@ -306,8 +321,9 @@ def compute_meta_factors(
         for _, row in df.iterrows():
             sym = str(row.get("symbol", ""))
             if sym in all_symbols:
-                for col, val in zip(["pb_ratio", "pe_ratio", "market_cap"],
-                                    [pb_wide, pe_wide, mc_wide]):
+                for col, val in zip(
+                    ["pb_ratio", "pe_ratio", "market_cap"], [pb_wide, pe_wide, mc_wide], strict=False
+                ):
                     v = row.get(col, np.nan)
                     if pd.notna(v) and v > 0:
                         val.loc[d, sym] = v

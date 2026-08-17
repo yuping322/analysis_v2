@@ -25,18 +25,14 @@ class _FakeContext:
 class TestIndustryCapOverlay:
     def test_noop_when_cap_zero(self) -> None:
         overlay = IndustryCapOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         result = overlay.apply(weights, meta, _FakeContext())
         pd.testing.assert_frame_equal(result, weights)
 
     def test_noop_when_cap_none(self) -> None:
         overlay = IndustryCapOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.industry_cap_pct = None
         result = overlay.apply(weights, meta, _FakeContext())
@@ -59,9 +55,7 @@ class TestIndustryCapOverlay:
     def test_noop_when_provider_present_returns_unchanged(self) -> None:
         """With provider present but M5 implementation deferred, returns unchanged."""
         overlay = IndustryCapOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.5]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.5]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.industry_cap_pct = 0.30
         ctx = _FakeContext()
@@ -73,9 +67,7 @@ class TestIndustryCapOverlay:
     def test_noop_preserves_input(self) -> None:
         """Overlay should not mutate the input DataFrame."""
         overlay = IndustryCapOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.industry_cap_pct = 0.30
         ctx = _FakeContext()

@@ -4,6 +4,7 @@ Uses existing compare-all output (aggregate) + per-month BT_PERIODS compare-all.
 Modified BTResult already saves equity_curves — this script runs compare-all
 with monthly periods to get per-month returns directly.
 """
+
 from __future__ import annotations
 
 import json
@@ -14,7 +15,11 @@ from pathlib import Path
 
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
 logger = logging.getLogger("monthly_trend")
 
 from analysis_v2.ml.platform.components.strategy.strategy_registry import ALL_STRATEGIES
@@ -23,7 +28,7 @@ from analysis_v2.ml.platform.components.strategy.comparison import compare_all
 
 # Top 16 strategies to track
 TRACK_STRATEGIES = [
-    "rolling_ic_fusion_v4",        # T1 stable
+    "rolling_ic_fusion_v4",  # T1 stable
     "m6_positive_alpha",
     "quantgpt_v13_prime_csi1000",
     "quantgpt_v3_real_csi1000",
@@ -95,6 +100,7 @@ from analysis_v2.ml.platform.data.data_adapter import compute_all_factors_b
 def load_market_data(start: str, end: str) -> dict:
     """Load data using the same pipeline as compare_all_strategies.py."""
     from analysis_v2.ml.platform.data.data_adapter import load_raw_market_data
+
     logger.info("Loading market data %s → %s...", start, end)
     panels = load_raw_market_data(start, end, csi1000_only=False)
     logger.info("Loaded %d panels", len(panels))
@@ -186,12 +192,25 @@ def main():
         agg_dict = data.get("aggregate", {})
         for plabel, reb_dict in agg_dict.items():
             for reb, metrics in reb_dict.items():
-                agg_rows.append({
-                    "strategy": sname,
-                    "period": plabel,
-                    "rebalance": reb,
-                    **{k: metrics.get(k) for k in ["total_return", "annual_return", "sharpe_ratio", "max_drawdown", "calmar_ratio", "win_rate", "n_days"]}
-                })
+                agg_rows.append(
+                    {
+                        "strategy": sname,
+                        "period": plabel,
+                        "rebalance": reb,
+                        **{
+                            k: metrics.get(k)
+                            for k in [
+                                "total_return",
+                                "annual_return",
+                                "sharpe_ratio",
+                                "max_drawdown",
+                                "calmar_ratio",
+                                "win_rate",
+                                "n_days",
+                            ]
+                        },
+                    }
+                )
     agg_df = pd.DataFrame(agg_rows)
     agg_df.to_parquet(out_dir / "aggregate.parquet")
     agg_df.to_csv(out_dir / "aggregate.csv")
@@ -213,38 +232,50 @@ def main():
         }
         period_df = pd.DataFrame(periods)
         period_df["trend"] = period_df.apply(
-            lambda r: "↑ 越来越好" if (
-                r["2024H2"] > r["2024H1"] and
-                r["2025H1"] > r["2024H2"]
-            ) else "↗ 缓慢改善" if (
-                r["2025H1"] > r["2024H2"]
-            ) else "↘ 缓慢衰退" if (
-                r["2025H1"] < r["2024H2"]
-            ) else "↓ 越来越差" if (
-                r["2025H1"] < r["2024H2"] and
-                r["2025H2"] < r["2025H1"]
-            ) else "∼ 震荡", axis=1
+            lambda r: (
+                "↑ 越来越好"
+                if (r["2024H2"] > r["2024H1"] and r["2025H1"] > r["2024H2"])
+                else "↗ 缓慢改善"
+                if (r["2025H1"] > r["2024H2"])
+                else "↘ 缓慢衰退"
+                if (r["2025H1"] < r["2024H2"])
+                else "↓ 越来越差"
+                if (r["2025H1"] < r["2024H2"] and r["2025H2"] < r["2025H1"])
+                else "∼ 震荡"
+            ),
+            axis=1,
         )
         period_df["月均收益_2024"] = df.iloc[:, 0:12].mean(axis=1)
         period_df["月均收益_2025"] = df.iloc[:, 12:24].mean(axis=1)
         period_df["月均收益_2026H1"] = df.iloc[:, 24:30].mean(axis=1)
         period_df["月胜率_2026H1"] = (df.iloc[:, 24:30] > 0).sum(axis=1) / 6
-        period_df["近3月趋势"] = df.iloc[:, 27:30].mean(axis=1) - df.iloc[:, 24:27].mean(axis=1)
+        period_df["近3月趋势"] = df.iloc[:, 27:30].mean(axis=1) - df.iloc[
+            :, 24:27
+        ].mean(axis=1)
         period_df["趋势判断"] = period_df["近3月趋势"].apply(
-            lambda x: "🚀 加速" if x > 0.03 else
-                      "📈 微升" if x > 0.005 else
-                      "📉 微降" if x > -0.03 else
-                      "💀 恶化"
+            lambda x: (
+                "🚀 加速"
+                if x > 0.03
+                else "📈 微升"
+                if x > 0.005
+                else "📉 微降"
+                if x > -0.03
+                else "💀 恶化"
+            )
         )
 
         # Sort by 2026H1 monthly average return
         period_df = period_df.sort_values("近3月趋势", ascending=False)
 
         print("\n策略排名（按最近趋势强度）:\n")
-        print(f"{'#':<4s} {'策略':<32s} {'2024H1':>8s} {'2024H2':>8s} {'2025H1':>8s} {'2025H2':>8s} {'2026H1':>8s} {'趋势':>6s} {'近3月':>8s}")
+        print(
+            f"{'#':<4s} {'策略':<32s} {'2024H1':>8s} {'2024H2':>8s} {'2025H1':>8s} {'2025H2':>8s} {'2026H1':>8s} {'趋势':>6s} {'近3月':>8s}"
+        )
         print("-" * 88)
         for i, (sname, row) in enumerate(period_df.iterrows()):
-            print(f"{i+1:<4d} {sname:<32s} {row['2024H1']*100:>+7.2f}% {row['2024H2']*100:>+7.2f}% {row['2025H1']*100:>+7.2f}% {row['2025H2']*100:>+7.2f}% {row['2026H1']*100:>+7.2f}% {row['trend']:>6s} {row['近3月趋势']*100:>+7.2f}%")
+            print(
+                f"{i + 1:<4d} {sname:<32s} {row['2024H1'] * 100:>+7.2f}% {row['2024H2'] * 100:>+7.2f}% {row['2025H1'] * 100:>+7.2f}% {row['2025H2'] * 100:>+7.2f}% {row['2026H1'] * 100:>+7.2f}% {row['trend']:>6s} {row['近3月趋势'] * 100:>+7.2f}%"
+            )
 
         period_df.to_csv(out_dir / "trend_analysis.csv")
 
@@ -256,18 +287,29 @@ def main():
     yearly["2026H1"] = df.iloc[:, 24:30].mean(axis=1)
     yearly_df = pd.DataFrame(yearly).sort_values("2026H1", ascending=False)
     yearly_df["年度趋势"] = yearly_df.apply(
-        lambda r: "↑↑" if (r["2025"] > r["2024"] and r["2026H1"] > r["2025"]) else
-                  "↑" if r["2026H1"] > r["2025"] else
-                  "↓" if r["2026H1"] < r["2025"] else "~",
-        axis=1
+        lambda r: (
+            "↑↑"
+            if (r["2025"] > r["2024"] and r["2026H1"] > r["2025"])
+            else "↑"
+            if r["2026H1"] > r["2025"]
+            else "↓"
+            if r["2026H1"] < r["2025"]
+            else "~"
+        ),
+        axis=1,
     )
-    print(f"{'策略':<32s} {'2024月均':>8s} {'2025月均':>8s} {'2026H1月均':>8s} {'趋势':>4s}")
+    print(
+        f"{'策略':<32s} {'2024月均':>8s} {'2025月均':>8s} {'2026H1月均':>8s} {'趋势':>4s}"
+    )
     print("-" * 62)
     for sname, row in yearly_df.iterrows():
-        print(f"{sname:<32s} {row['2024']*100:>+7.2f}% {row['2025']*100:>+7.2f}% {row['2026H1']*100:>+7.2f}% {row['年度趋势']:>4s}")
+        print(
+            f"{sname:<32s} {row['2024'] * 100:>+7.2f}% {row['2025'] * 100:>+7.2f}% {row['2026H1'] * 100:>+7.2f}% {row['年度趋势']:>4s}"
+        )
 
     print(f"\n\nFull output: {out_dir}/")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

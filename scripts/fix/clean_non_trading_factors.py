@@ -33,7 +33,13 @@ logger = logging.getLogger(__name__)
 
 
 def load_trading_calendar() -> set[str]:
-    cal_path = DATA_CACHE / "market_data" / "meta" / "trading_calendar" / "trading_calendar.parquet"
+    cal_path = (
+        DATA_CACHE
+        / "market_data"
+        / "meta"
+        / "trading_calendar"
+        / "trading_calendar.parquet"
+    )
     df = pd.read_parquet(cal_path)
     df["cal_date"] = pd.to_datetime(df["cal_date"])
     return set(df["cal_date"].dt.strftime("%Y-%m-%d"))
@@ -61,7 +67,9 @@ def clean_one_dir(date_dir: Path, dry_run: bool = True) -> tuple[int, int]:
     Returns:
         (n_files, n_rows)
     """
-    parquet_files = [f for f in date_dir.glob("*.parquet") if not f.name.startswith(".")]
+    parquet_files = [
+        f for f in date_dir.glob("*.parquet") if not f.name.startswith(".")
+    ]
     if not parquet_files:
         return 0, 0
 
@@ -75,7 +83,9 @@ def clean_one_dir(date_dir: Path, dry_run: bool = True) -> tuple[int, int]:
             continue
 
         numeric_cols = df.select_dtypes(include="number").columns
-        n_cells_with_value = int(df[numeric_cols].notna().sum().sum()) if len(numeric_cols) else 0
+        n_cells_with_value = (
+            int(df[numeric_cols].notna().sum().sum()) if len(numeric_cols) else 0
+        )
 
         if not dry_run:
             for c in numeric_cols:
@@ -139,7 +149,9 @@ def main():
         if not dry_run and n_files > 0:
             logger.info(f"  OK cleaned {d.parent.name}/{d.name}: {n_files} files")
 
-    logger.info(f"总计: {len(non_trading)} 目录, {total_files} parquet, {total_rows} 行")
+    logger.info(
+        f"总计: {len(non_trading)} 目录, {total_files} parquet, {total_rows} 行"
+    )
     if dry_run:
         logger.info("(DRY RUN，未修改)")
 

@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 def _ak_date(d: str | None) -> str | None:
     if not d:
         return None
-    from ...core.date_utils import tushare_date  # noqa: PLC0415, TID252
+    from ...core.date_utils import tushare_date
 
     return tushare_date(d)
 
@@ -78,11 +78,11 @@ _DRAGON_TIGER_COLUMNS = [
 
 
 def _fetch_dragon_tiger(
-    source: Any,  # noqa: ARG001
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-04）。见文件头——`ak.stock_lhb_detail_em` 真实返回
     列：序号/代码/名称/上榜日/解读/收盘价/涨跌幅/龙虎榜净买额/龙虎榜买入额/
@@ -91,8 +91,8 @@ def _fetch_dragon_tiger(
     "卖出额"/"最新价"等）与真实列名不匹配，未沿用；这里按真实列名重写。
     rank 由该表的 TableDef.transform（_assign_rank_within_date）统一补。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     ak_date = _ak_date(start) or _ak_date(end)
     if not ak_date:
@@ -133,11 +133,11 @@ _DRAGON_TIGER_DETAIL_COLUMNS = [
 
 
 def _fetch_dragon_tiger_detail(
-    source: Any,  # noqa: ARG001
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-04）。两段式取数（见
     docs/design/data_v2_and_data_download_v2_20260803.md §6.1、旧
@@ -158,8 +158,8 @@ def _fetch_dragon_tiger_detail(
     编排层的超时/限流是 data_download/engine.py 的职责，不是 Source
     该管的，见 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     ak_date = _ak_date(start) or _ak_date(end)
     if not ak_date:
@@ -214,11 +214,11 @@ _BLOCK_DEAL_SUMMARY_COLUMNS = [
 
 
 def _fetch_block_deal_summary(
-    source: Any,  # noqa: ARG001
+    source: Any,
     start: str | None,
     end: str | None,
-    symbols: Sequence[str] | None,  # noqa: ARG001
-    adjust: str | None,  # noqa: ARG001
+    symbols: Sequence[str] | None,
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-04）。`ak.stock_dzjy_sctj()` 不接受日期参数，一次
     返回全部历史（真实调用 4611 行，耗时约 20-40 秒），本地按 [start, end]
@@ -229,8 +229,8 @@ def _fetch_block_deal_summary(
     候选键里，旧代码这两个字段的 rename 从未生效过），本文件按真实列名
     重写。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     raw = ak.stock_dzjy_sctj()
     if raw is None or raw.empty:
@@ -277,11 +277,11 @@ _BLOCK_TRADE_COLUMNS = [
 
 
 def _fetch_block_trade(
-    source: Any,  # noqa: ARG001
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-04）。见文件头 bug 说明 1——`symbol` 参数固定传
     "A股"（证券类别，不是个股代码），`symbols` 入参改成本地过滤。真实列：
@@ -290,8 +290,8 @@ def _fetch_block_trade(
     不提供，留空（已知缺口）。rank 由该表的 TableDef.transform
     （_assign_rank_within_date）统一补。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     ak_start, ak_end = _ak_date(start), _ak_date(end)
     if not ak_start or not ak_end:

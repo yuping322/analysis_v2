@@ -31,7 +31,9 @@ from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.core.store.manager import StoreManager
 from analysis_v2.schemas import TABLES
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("backfill_dv")
 
 TARGET_TABLE = "stock_valuation"
@@ -47,7 +49,7 @@ def read_dv(f: str) -> pd.DataFrame | None:
     不能直接 merge；从 partition 路径提取 partition date 反填。
     """
     try:
-        df = pd.read_parquet(f, columns=SOURCE_COLS + ["symbol"])
+        df = pd.read_parquet(f, columns=[*SOURCE_COLS, "symbol"])
     except Exception:
         return None
     if df is None or df.empty:
@@ -55,7 +57,7 @@ def read_dv(f: str) -> pd.DataFrame | None:
     # partition name → date
     date_str = Path(f).parent.name.split("=", 1)[1]
     df["date"] = pd.to_datetime(date_str)
-    return df[["symbol", "date"] + SOURCE_COLS]
+    return df[["symbol", "date", *SOURCE_COLS]]
 
 
 def read_sv(f: str) -> pd.DataFrame | None:
@@ -90,20 +92,24 @@ def main() -> int:
     args = parser.parse_args()
 
     db_files = sorted(
-        f for f in glob.glob("data_cache/market_data/daily/daily_basic/date=*/data.parquet")
+        f
+        for f in glob.glob(
+            "data_cache/market_data/daily/daily_basic/date=*/data.parquet"
+        )
         if args.start <= Path(f).parent.name.split("=", 1)[1] <= args.end
     )
     sv_files = sorted(
-        f for f in glob.glob(f"data_cache/market_data/daily/{TARGET_TABLE}/date=*/data.parquet")
+        f
+        for f in glob.glob(
+            f"data_cache/market_data/daily/{TARGET_TABLE}/date=*/data.parquet"
+        )
         if args.start <= Path(f).parent.name.split("=", 1)[1] <= args.end
     )
     if args.limit > 0:
         # 试跑：从有 daily_basic 数据的最早 date 开始，处理 limit 个 sv partitions
         # (sv 早期 2013-2017 没 daily_basic 数据，没法 backfill)
         db_dates = {Path(f).parent.name for f in db_files}
-        sv_in_db_range = [
-            f for f in sv_files if Path(f).parent.name in db_dates
-        ]
+        sv_in_db_range = [f for f in sv_files if Path(f).parent.name in db_dates]
         sv_in_db_range = sv_in_db_range[: args.limit]
         keep_dates = {Path(f).parent.name for f in sv_in_db_range}
         sv_files = sv_in_db_range
@@ -112,9 +118,11 @@ def main() -> int:
     print(f"stock_valuation files: {len(sv_files)}")
 
     if not db_files:
-        print("Error: no daily_basic files"); return 1
+        print("Error: no daily_basic files")
+        return 1
     if not sv_files:
-        print("Error: no stock_valuation files"); return 1
+        print("Error: no stock_valuation files")
+        return 1
 
     # ---- step 1: 并行读 daily_basic 仅必需列 ----
     print(f"\n[1/3] loading daily_basic ({args.workers} workers)...")
@@ -129,11 +137,13 @@ def main() -> int:
             if d is not None and not d.empty:
                 db_chunks.append(d)
             if done % 500 == 0:
-                print(f"  {done}/{len(db_files)} ({time.time()-t:.0f}s)")
+                print(f"  {done}/{len(db_files)} ({time.time() - t:.0f}s)")
     db = pd.concat(db_chunks, ignore_index=True)
     del db_chunks
     db["date"] = pd.to_datetime(db["date"])
-    print(f"  daily_basic: {len(db):,} rows, dv_ratio non-nan={db['dv_ratio'].notna().sum():,}, dv_ttm non-nan={db['dv_ttm'].notna().sum():,}  ({time.time()-t:.0f}s)")
+    print(
+        f"  daily_basic: {len(db):,} rows, dv_ratio non-nan={db['dv_ratio'].notna().sum():,}, dv_ttm non-nan={db['dv_ttm'].notna().sum():,}  ({time.time() - t:.0f}s)"
+    )
 
     # ---- step 2: 并行读 stock_valuation 全 ----
     print(f"\n[2/3] loading stock_valuation ({args.workers} workers)...")
@@ -148,11 +158,11 @@ def main() -> int:
             if d is not None and not d.empty:
                 sv_chunks.append(d)
             if done % 500 == 0:
-                print(f"  {done}/{len(sv_files)} ({time.time()-t:.0f}s)")
+                print(f"  {done}/{len(sv_files)} ({time.time() - t:.0f}s)")
     sv = pd.concat(sv_chunks, ignore_index=True)
     del sv_chunks
     sv["date"] = pd.to_datetime(sv["date"])
-    print(f"  stock_valuation: {len(sv):,} rows ({time.time()-t:.0f}s)")
+    print(f"  stock_valuation: {len(sv):,} rows ({time.time() - t:.0f}s)")
 
     # ---- step 3: union merge（不只是 fillna，要新增缺失的 symbol 行）----
     # stock_valuation 在很多 partition 只有几行甚至 1 行（早期 backfill 写入失败），
@@ -191,11 +201,15 @@ def main() -> int:
         n_filled_total += n_fill
         print(f"  {c}: filled {n_fill:,} cells")
     # 删除 _src 列
-    merged = merged.drop(columns=[f"{c}_src" for c in SOURCE_COLS if f"{c}_src" in merged.columns])
+    merged = merged.drop(
+        columns=[f"{c}_src" for c in SOURCE_COLS if f"{c}_src" in merged.columns]
+    )
     sv = merged
     n_new_rows = len(sv) - n_sv_rows_before
     n_nan_after = {c: int(sv[c].isna().sum()) for c in TARGET_COLS if c in sv.columns}
-    print(f"  after merge: sv_rows={len(sv):,} (+{n_new_rows:,} new rows from daily_basic)")
+    print(
+        f"  after merge: sv_rows={len(sv):,} (+{n_new_rows:,} new rows from daily_basic)"
+    )
     print(f"  after merge: sv nan={n_nan_after}")
     print(f"  total dv cells filled: {n_filled_total:,}")
 
@@ -224,8 +238,10 @@ def main() -> int:
         n_partitions += 1
         affected_partitions_set.add(partition_str)
         if n_partitions % 500 == 0:
-            print(f"  written {n_partitions}/{len(sv_files)} ({time.time()-t:.0f}s)")
-    print(f"\nALL DONE: {n_partitions} partitions updated, {n_filled_total:,} cells filled, {time.time()-t:.0f}s for write")
+            print(f"  written {n_partitions}/{len(sv_files)} ({time.time() - t:.0f}s)")
+    print(
+        f"\nALL DONE: {n_partitions} partitions updated, {n_filled_total:,} cells filled, {time.time() - t:.0f}s for write"
+    )
     return 0
 
 

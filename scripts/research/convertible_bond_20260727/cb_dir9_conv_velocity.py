@@ -6,6 +6,7 @@ acc_convert_ratio 是累计转股比例：
 
 策略：acc_convert_ratio 增速 → 转股动能 → 价格动量。
 """
+
 from __future__ import annotations
 
 import sys
@@ -17,7 +18,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -28,16 +31,25 @@ def _load_cached(table: str) -> pd.DataFrame | None:
 
 
 def conversion_ratio_velocity_backtest(
-    daily: pd.DataFrame, share: pd.DataFrame, start: str, end: str,
-    n_top: int = 15, rebal_days: int = 5, hold_days: int = 5,
+    daily: pd.DataFrame,
+    share: pd.DataFrame,
+    start: str,
+    end: str,
+    n_top: int = 15,
+    rebal_days: int = 5,
+    hold_days: int = 5,
 ) -> dict:
-    close = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
+    close = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
     close = close.loc[start:end].copy()
 
     # 按 ts_code 计算 acc_convert_ratio 增量速度
     share = share.copy()
     share["publish_date"] = pd.to_datetime(share.get("publish_date"), errors="coerce")
-    share["acc_convert_ratio"] = pd.to_numeric(share["acc_convert_ratio"], errors="coerce")
+    share["acc_convert_ratio"] = pd.to_numeric(
+        share["acc_convert_ratio"], errors="coerce"
+    )
     share = share.sort_values(["ts_code", "publish_date"])
 
     # 最近 30 日转股比例增量（按 ts_code 截面 → 时序展开）
@@ -54,7 +66,9 @@ def conversion_ratio_velocity_backtest(
 
     weights = pd.DataFrame(0.0, index=close.index, columns=close.columns)
     start_dt = pd.Timestamp(start)
-    rebal_dates = pd.date_range(start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D")
+    rebal_dates = pd.date_range(
+        start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D"
+    )
 
     # 固定 top-N (基于历史 velocity 排序)
     top_codes = velocity_series.head(n_top).index.tolist()
@@ -121,7 +135,13 @@ def main() -> int:
         for rebal in [5, 10, 20]:
             for hold in [5, 10]:
                 r = conversion_ratio_velocity_backtest(
-                    daily, share, start, end, n_top=n, rebal_days=rebal, hold_days=hold,
+                    daily,
+                    share,
+                    start,
+                    end,
+                    n_top=n,
+                    rebal_days=rebal,
+                    hold_days=hold,
                 )
                 if "error" not in r:
                     results.append(r)

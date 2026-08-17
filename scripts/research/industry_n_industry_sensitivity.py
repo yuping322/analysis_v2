@@ -274,7 +274,7 @@ def run_sensitivity():
     lines.append("")
     lines.append("| N | Sharpe | AnnRet | MDD | Turnover | WinRate | Days | Pareto |")
     lines.append("|---:|---:|---:|---:|---:|---:|---:|:---:|")
-    for r, p in zip(rows, pareto_flags):
+    for r, p in zip(rows, pareto_flags, strict=False):
         mark = "✅" if p else ""
         if r["n"] == 4:
             mark = "✅ (current)" if p else "❌ (current)"

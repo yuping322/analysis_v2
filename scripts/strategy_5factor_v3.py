@@ -24,7 +24,7 @@ warnings.filterwarnings("ignore")
 PROJECT = Path(__file__).resolve().parent.parent
 DATA = str(PROJECT / "data_cache")
 
-IS_START, IS_END   = "2020-01-02", "2025-12-31"
+IS_START, IS_END = "2020-01-02", "2025-12-31"
 OOS_START, OOS_END = "2026-01-05", "2026-07-01"
 
 ROLL_WINDOW = 126  # 6 months of trading days
@@ -73,7 +73,10 @@ def load_period(start, end):
         SELECT * FROM merged WHERE ret_fwd IS NOT NULL AND vol_ma20 IS NOT NULL AND vol_ma120 IS NOT NULL
     """).fetchdf()
     con.close()
-    print(f"    {len(df):,} rows, {df.d.nunique()} dates, {df.symbol.nunique():,} stocks", flush=True)
+    print(
+        f"    {len(df):,} rows, {df.d.nunique()} dates, {df.symbol.nunique():,} stocks",
+        flush=True,
+    )
     return df
 
 
@@ -81,13 +84,15 @@ def compute_signals(df):
     """Compute raw z-scores for each signal (no direction flips)."""
     print("  Computing signals...", flush=True)
     sig_dfs = []
-    for date, grp in df.groupby("d", sort=True):
+    for _date, grp in df.groupby("d", sort=True):
         if len(grp) < 80:
             continue
         g = grp.copy()
-        g["z_volume"] = -cross_z(np.log(np.maximum(g["vol_ma20"], 1e-10) / np.maximum(g["vol_ma120"], 1e-10)))
-        g["z_cap"]    = -cross_z(np.log(np.maximum(g["market_cap"].values, 1e-6)))
-        g["z_mom"]    = cross_z(g["ret_20d"].values)
+        g["z_volume"] = -cross_z(
+            np.log(np.maximum(g["vol_ma20"], 1e-10) / np.maximum(g["vol_ma120"], 1e-10))
+        )
+        g["z_cap"] = -cross_z(np.log(np.maximum(g["market_cap"].values, 1e-6)))
+        g["z_mom"] = cross_z(g["ret_20d"].values)
         sig_dfs.append(g[["d", "symbol", "z_volume", "z_cap", "z_mom", "ret_fwd"]])
     result = pd.concat(sig_dfs, ignore_index=True)
     print(f"    {result.d.nunique()} dates, {len(result):,} rows", flush=True)
@@ -96,7 +101,7 @@ def compute_signals(df):
 
 def rolling_ic_weighted_composite(sig, window=ROLL_WINDOW):
     """Compute adaptive composite using rolling IC weights.
-    
+
     For each date, estimate each signal's IC over the trailing `window` days,
     then weight signals by their IC magnitude (winsorized, no sign flip).
     """
@@ -145,7 +150,9 @@ def rolling_ic_weighted_composite(sig, window=ROLL_WINDOW):
         # Build composite
         weighted_sum = sum(w[s] * grp[s].values for s in signal_cols)
         total_w = sum(w.values())
-        composite = weighted_sum / total_w if total_w > 0 else grp["z_volume"].values * 0
+        composite = (
+            weighted_sum / total_w if total_w > 0 else grp["z_volume"].values * 0
+        )
 
         assert len(composite) == len(grp)
         grp_out = grp[["d", "symbol", "ret_fwd"]].copy()
@@ -157,7 +164,9 @@ def rolling_ic_weighted_composite(sig, window=ROLL_WINDOW):
     # Print final IC weights
     for s in signal_cols:
         final_ic = np.mean(ic_history[s][-60:]) if len(ic_history[s]) >= 60 else 0
-        print(f"    {s:15s}  last-60d IC={final_ic:+.4f}  last weight={w.get(s, 0):.2f}")
+        print(
+            f"    {s:15s}  last-60d IC={final_ic:+.4f}  last weight={w.get(s, 0):.2f}"
+        )
 
     return result
 
@@ -166,7 +175,7 @@ def evaluate(signals, label=""):
     """IC/IR + quintile long-short with vol scaling."""
     ics, ls_rets, q1_rets, q5_rets = [], [], [], []
 
-    for date, grp in signals.groupby("d", sort=True):
+    for _date, grp in signals.groupby("d", sort=True):
         if len(grp) < 80:
             continue
         c = grp["composite"].values
@@ -198,33 +207,44 @@ def evaluate(signals, label=""):
     cum = np.nancumsum(ls_scaled)
     dd = float(np.max(np.maximum.accumulate(cum) - cum))
 
-    print(f"\n{'='*55}")
+    print(f"\n{'=' * 55}")
     print(f"  {label}")
-    print(f"{'='*55}")
-    print(f"  Period:  {signals.d.min().strftime('%Y-%m-%d')} → {signals.d.max().strftime('%Y-%m-%d')}")
-    print(f"  Dates:   {len(ics)}")
-    print(f"  Mean IC: {ic_a:.4f}  IR={ir_v:.3f}  {(np.array(ics)>0).mean():.1%} >0")
-    print(f"  LS Scaled Ann: {ls_m:.2%}  Sharpe={sr:.3f}")
-    print(f"  LS WinRate: {(np.array(ls_rets)>0).mean():.1%}  Raw Sharpe={np.mean(ls_rets)/np.std(ls_rets)*np.sqrt(252) if np.std(ls_rets)>0 else 0:.3f}")
-    print(f"  MaxDD={dd:.2%}")
-    print(f"  Q1(short): {np.nanmean(q1_rets)*252:.2%}  Q5(long): {np.nanmean(q5_rets)*252:.2%}")
-
-    return dict(
-        strategy=label,
-        period=f"{signals.d.min().strftime('%Y-%m-%d')} → {signals.d.max().strftime('%Y-%m-%d')}",
-        n_dates=len(ics),
-        mean_ic=round(float(ic_a), 4),
-        ic_ir=round(float(ir_v), 3),
-        ic_pos_pct=round(float((np.array(ics) > 0).mean()), 4),
-        ls_ann_return=round(float(np.mean(ls_rets) * 252), 6),
-        ls_sharpe_raw=round(float(np.mean(ls_rets) / np.std(ls_rets) * np.sqrt(252)) if np.std(ls_rets) > 0 else 0, 4),
-        ls_ann_scaled=round(float(ls_m), 6),
-        ls_sharpe_scaled=round(float(sr), 4),
-        ls_win_rate=round(float((np.array(ls_rets) > 0).mean()), 4),
-        ls_max_dd=round(float(dd), 6),
-        q1_ann_return=round(float(np.nanmean(q1_rets) * 252), 6),
-        q5_ann_return=round(float(np.nanmean(q5_rets) * 252), 6),
+    print(f"{'=' * 55}")
+    print(
+        f"  Period:  {signals.d.min().strftime('%Y-%m-%d')} → {signals.d.max().strftime('%Y-%m-%d')}"
     )
+    print(f"  Dates:   {len(ics)}")
+    print(f"  Mean IC: {ic_a:.4f}  IR={ir_v:.3f}  {(np.array(ics) > 0).mean():.1%} >0")
+    print(f"  LS Scaled Ann: {ls_m:.2%}  Sharpe={sr:.3f}")
+    print(
+        f"  LS WinRate: {(np.array(ls_rets) > 0).mean():.1%}  Raw Sharpe={np.mean(ls_rets) / np.std(ls_rets) * np.sqrt(252) if np.std(ls_rets) > 0 else 0:.3f}"
+    )
+    print(f"  MaxDD={dd:.2%}")
+    print(
+        f"  Q1(short): {np.nanmean(q1_rets) * 252:.2%}  Q5(long): {np.nanmean(q5_rets) * 252:.2%}"
+    )
+
+    return {
+        "strategy": label,
+        "period": f"{signals.d.min().strftime('%Y-%m-%d')} → {signals.d.max().strftime('%Y-%m-%d')}",
+        "n_dates": len(ics),
+        "mean_ic": round(float(ic_a), 4),
+        "ic_ir": round(float(ir_v), 3),
+        "ic_pos_pct": round(float((np.array(ics) > 0).mean()), 4),
+        "ls_ann_return": round(float(np.mean(ls_rets) * 252), 6),
+        "ls_sharpe_raw": round(
+            float(np.mean(ls_rets) / np.std(ls_rets) * np.sqrt(252))
+            if np.std(ls_rets) > 0
+            else 0,
+            4,
+        ),
+        "ls_ann_scaled": round(float(ls_m), 6),
+        "ls_sharpe_scaled": round(float(sr), 4),
+        "ls_win_rate": round(float((np.array(ls_rets) > 0).mean()), 4),
+        "ls_max_dd": round(float(dd), 6),
+        "q1_ann_return": round(float(np.nanmean(q1_rets) * 252), 6),
+        "q5_ann_return": round(float(np.nanmean(q5_rets) * 252), 6),
+    }
 
 
 def main():
@@ -255,11 +275,11 @@ def main():
     comp_full = rolling_ic_weighted_composite(sig_all)
     r_full = evaluate(comp_full, "Full (2020-2026H1)")
 
-    result = dict(in_sample=r_is, out_of_sample=r_oos, full=r_full)
+    result = {"in_sample": r_is, "out_of_sample": r_oos, "full": r_full}
     out_file = out_dir / "strategy_5factor_v3_result.json"
     with open(out_file, "w") as f:
         json.dump(result, f, indent=2, ensure_ascii=False)
-    print(f"\nSaved: {out_file}  ({time.time()-t0:.0f}s)")
+    print(f"\nSaved: {out_file}  ({time.time() - t0:.0f}s)")
 
 
 if __name__ == "__main__":

@@ -57,30 +57,30 @@ PARAMS = {
     "start": "2020-01-01",
     "end": "2026-06-30",
     "ma_period": 20,
-    "ma_slope_lookback": 5,    # MA20 近 N 日必须上行
-    "high_lookback": 20,       # 回踩参考的近 K 日最高
-    "pullback_pct": 0.06,      # 6% 回踩触发
-    "stop_loss_pct": 0.02,    # 2% 固定止损 (原 baseline)
-    "stop_atr_mult": 0.0,      # ATR-based 止损覆盖：stop = entry - mult*ATR。0=禁用
+    "ma_slope_lookback": 5,  # MA20 近 N 日必须上行
+    "high_lookback": 20,  # 回踩参考的近 K 日最高
+    "pullback_pct": 0.06,  # 6% 回踩触发
+    "stop_loss_pct": 0.02,  # 2% 固定止损 (原 baseline)
+    "stop_atr_mult": 0.0,  # ATR-based 止损覆盖：stop = entry - mult*ATR。0=禁用
     "atr_period": 14,
-    "atr_mult": 2.0,           # trailing stop = price - 2×ATR
-    "max_hold": 20,            # 强制平仓上限
-    "max_names": 15,           # 同时最多持 15 只
-    "per_cap": 0.10,           # 单股 10%（满 15 只 = 150% 上限会被截到 100%）
-    "regime_gate": False,      # 市场 regime gate：True 时仅 close>MA60 才开仓
-    "regime_ma_period": 60,    # regime gate 用的均线周期
-    "vol_confirm": False,      # 当日成交量放大确认
+    "atr_mult": 2.0,  # trailing stop = price - 2×ATR
+    "max_hold": 20,  # 强制平仓上限
+    "max_names": 15,  # 同时最多持 15 只
+    "per_cap": 0.10,  # 单股 10%（满 15 只 = 150% 上限会被截到 100%）
+    "regime_gate": False,  # 市场 regime gate：True 时仅 close>MA60 才开仓
+    "regime_ma_period": 60,  # regime gate 用的均线周期
+    "vol_confirm": False,  # 当日成交量放大确认
     "vol_confirm_mult": 1.2,
-    "reversal_confirm": False, # 当日 reversal bar (close>open 且 close>prev_close)
-    "breakout_mode": False,    # 突破模式（取代回踩入场）：close > rolling_high
-    "breakout_confirm": False, # 突破后等 1 天确认（昨日突破，今日仍 above rolling_high）
-    "industry_top_n": 0,       # 行业动量过滤：0=禁用，>0=每日取近 N 日涨幅前 N 行业
-    "industry_lookback": 20,   # 行业动量回看天数
-    "min_adv": 0.0,            # 最低日均成交额（百万元），0=禁用
-    "min_adv_window": 20,      # min_adv 滚动窗口
+    "reversal_confirm": False,  # 当日 reversal bar (close>open 且 close>prev_close)
+    "breakout_mode": False,  # 突破模式（取代回踩入场）：close > rolling_high
+    "breakout_confirm": False,  # 突破后等 1 天确认（昨日突破，今日仍 above rolling_high）
+    "industry_top_n": 0,  # 行业动量过滤：0=禁用，>0=每日取近 N 日涨幅前 N 行业
+    "industry_lookback": 20,  # 行业动量回看天数
+    "min_adv": 0.0,  # 最低日均成交额（百万元），0=禁用
+    "min_adv_window": 20,  # min_adv 滚动窗口
     "commission": 0.0003,
     "slippage": 0.001,
-    "stamp_tax": 0.001,        # 卖出印花税 0.1%
+    "stamp_tax": 0.001,  # 卖出印花税 0.1%
     "initial_capital": 1_000_000.0,
     "pool": "HS300",
     "index_code": "000300.SH",
@@ -98,10 +98,9 @@ def load_ohlcv(start: str, end: str) -> dict[str, pd.DataFrame]:
     from analysis_v2.core import FactorCache
 
     cache = FactorCache()
-    panels = cache.load_market_panel(
+    return cache.load_market_panel(
         start, end, columns=["close", "open", "high", "low", "volume"]
     )
-    return panels
 
 
 def load_universe_pit(start: str, end: str, pool: str = "HS300") -> pd.DataFrame:
@@ -122,8 +121,9 @@ def load_universe_pit(start: str, end: str, pool: str = "HS300") -> pd.DataFrame
     # date_rng[0] 行就有值，ffill 才能把月度 snapshot 之间的 ~22 个日频空白
     # 传播到位；否则会被误判为"非成员"（缺口期 ~isna() 全 False → 0.0）。
     _all_dirs = sorted(base.glob("date=*"))
-    _prev_dirs = [d for d in _all_dirs
-                  if pd.to_datetime(d.name.replace("date=", "")) < s_dt]
+    _prev_dirs = [
+        d for d in _all_dirs if pd.to_datetime(d.name.replace("date=", "")) < s_dt
+    ]
     if _prev_dirs:
         _pd_prev = _prev_dirs[-1]
         _dt_prev_label = pd.to_datetime(_pd_prev.name.replace("date=", ""))
@@ -149,7 +149,9 @@ def load_universe_pit(start: str, end: str, pool: str = "HS300") -> pd.DataFrame
     pit["symbol"] = pit["symbol"].str.lower()
     pit = pit.drop_duplicates(["date", "symbol"])
     date_rng = pd.bdate_range(s_dt, e_dt)
-    pivot = pit.pivot_table(index="date", columns="symbol", values="symbol", aggfunc="count")
+    pivot = pit.pivot_table(
+        index="date", columns="symbol", values="symbol", aggfunc="count"
+    )
     pivot = pivot.reindex(date_rng).ffill()
     return (~pivot.isna()).astype(float)
 
@@ -206,8 +208,10 @@ def compute_industry_momentum(
         rows[ind] = sub.mean(axis=1)
     df = pd.DataFrame(rows)
     # 近 lookback 日累计收益 = product(1+r) - 1
-    return (1 + df).rolling(lookback, min_periods=max(5, lookback // 2)).apply(
-        lambda x: x.prod() - 1, raw=True
+    return (
+        (1 + df)
+        .rolling(lookback, min_periods=max(5, lookback // 2))
+        .apply(lambda x: x.prod() - 1, raw=True)
     )
 
 
@@ -262,8 +266,6 @@ def compute_industry_top_mask(
         index="date", columns="symbol", values="symbol", aggfunc="count"
     )
     return (~pivot.isna()).astype(bool)
-
-
 
 
 # ── 2. 策略逻辑 ────────────────────────────────────────────────────────
@@ -324,7 +326,9 @@ def compute_signals(
 
     # 可选：行业动量过滤（仅入场排名前 N 的行业）
     if industry_mom_mask is not None and p.get("industry_top_n", 0) > 0:
-        signal = signal & industry_mom_mask.reindex_like(signal).fillna(False).astype(bool)
+        signal = signal & industry_mom_mask.reindex_like(signal).fillna(False).astype(
+            bool
+        )
 
     # 可选：最低流动性过滤（min_adv_mask）
     if min_adv_mask is not None and p.get("min_adv", 0.0) > 0:
@@ -351,7 +355,9 @@ def compute_weights_with_exits(
     low = ohlcv["low"]
 
     # 仅在 HS300 成分内
-    signal = signal * hs300_pit.reindex(index=signal.index, columns=signal.columns).fillna(0.0)
+    signal = signal * hs300_pit.reindex(
+        index=signal.index, columns=signal.columns
+    ).fillna(0.0)
 
     # ── 仿真持仓（路径依赖）──
     dates = close.index
@@ -366,8 +372,12 @@ def compute_weights_with_exits(
     # 暂用 HS300 成分股的均值代理 → 改用 rsrs 类成分代理以下降实现复杂度。
     # 这里更简化：直接传 close_proxy = hs300_pit * close 的横截面加权平均
     if p.get("regime_gate"):
-        close_proxy = (close * hs300_pit).sum(axis=1) / hs300_pit.sum(axis=1).replace(0, 1)
-        regime_ma = close_proxy.rolling(p["regime_ma_period"], min_periods=p["regime_ma_period"] // 2).mean()
+        close_proxy = (close * hs300_pit).sum(axis=1) / hs300_pit.sum(axis=1).replace(
+            0, 1
+        )
+        regime_ma = close_proxy.rolling(
+            p["regime_ma_period"], min_periods=p["regime_ma_period"] // 2
+        ).mean()
         regime_ok = (close_proxy > regime_ma).astype(float)
         # 把当日 regime_ok=False 的潜在入场信号清掉
         signal = signal.mul(regime_ok, axis=0)
@@ -387,16 +397,34 @@ def compute_weights_with_exits(
         # carry over 前一日持仓
         holding_mask.loc[dt] = holding_mask.loc[prev].values
         peak_high.loc[dt] = peak_high.loc[prev].values
-        entry_price.loc[dt] = entry_price.loc[prev].values  # 必须 carry-over entry_price 否则 exit check 全部跳过
+        entry_price.loc[dt] = entry_price.loc[
+            prev
+        ].values  # 必须 carry-over entry_price 否则 exit check 全部跳过
         days_in.loc[dt] = days_in.loc[prev].values  # carry over; 新入场会重置为 1
 
-        if os.environ.get("PULLBACK_DEBUG") == "1" and i in (40, 45, 50, 55, 60, 65, 80, 100):
+        if os.environ.get("PULLBACK_DEBUG") == "1" and i in (
+            40,
+            45,
+            50,
+            55,
+            60,
+            65,
+            80,
+            100,
+        ):
             from sys import stderr
+
             _n_held = int(holding_mask.loc[dt].sum())
             _dbg_sym = os.environ.get("PULLBACK_DEBUG_SYM", "")
-            _sym_held = holding_mask.at[dt, _dbg_sym] if _dbg_sym in holding_mask.columns else False
-            print(f"LOOP i={i} {dt.date()} sym={_dbg_sym} n_held={_n_held} sym_held={_sym_held}", file=stderr)
-
+            _sym_held = (
+                holding_mask.at[dt, _dbg_sym]
+                if _dbg_sym in holding_mask.columns
+                else False
+            )
+            print(
+                f"LOOP i={i} {dt.date()} sym={_dbg_sym} n_held={_n_held} sym_held={_sym_held}",
+                file=stderr,
+            )
 
         # 1) 止损 / trailing stop / max_hold 触发：清仓
         for sym in syms:
@@ -424,7 +452,11 @@ def compute_weights_with_exits(
                 stop_trigger = px_today <= px_entry * (1.0 - p["stop_loss_pct"])
             if _dbg:
                 peak_now_dbg = peak_high.at[dt, sym]
-                trail_stop_dbg = (peak_now_dbg - p["atr_mult"] * atr_y) if not np.isnan(peak_now_dbg) else float("nan")
+                trail_stop_dbg = (
+                    (peak_now_dbg - p["atr_mult"] * atr_y)
+                    if not np.isnan(peak_now_dbg)
+                    else float("nan")
+                )
                 print(
                     f"  chk i={i} {dt.date()} {sym} px={px_today:.2f} entry={px_entry:.2f} "
                     f"ndays={n_days} max_hold={p['max_hold']} stop={stop_trigger} "
@@ -443,7 +475,10 @@ def compute_weights_with_exits(
                 trail_stop = peak_now - p["atr_mult"] * atr_y
                 if px_today < trail_stop:
                     if _dbg:
-                        print(f"  TRAIL trigger i={i} {dt.date()} {sym} trail={trail_stop:.2f}", file=sys.stderr)
+                        print(
+                            f"  TRAIL trigger i={i} {dt.date()} {sym} trail={trail_stop:.2f}",
+                            file=sys.stderr,
+                        )
                     holding_mask.at[dt, sym] = False
                     entry_price.at[dt, sym] = np.nan
                     peak_high.at[dt, sym] = np.nan
@@ -452,7 +487,10 @@ def compute_weights_with_exits(
             # max_hold
             if n_days >= p["max_hold"]:
                 if _dbg:
-                    print(f"  MAXHOLD trigger i={i} {dt.date()} {sym} ndays={n_days}", file=sys.stderr)
+                    print(
+                        f"  MAXHOLD trigger i={i} {dt.date()} {sym} ndays={n_days}",
+                        file=sys.stderr,
+                    )
                 holding_mask.at[dt, sym] = False
                 entry_price.at[dt, sym] = np.nan
                 peak_high.at[dt, sym] = np.nan
@@ -463,7 +501,9 @@ def compute_weights_with_exits(
         # 把 weights shift 1，但这里我们先决定 target weight，再让 runner shift）
         # 不过 holding_mask 是路径依赖，所以折中方案：
         # 昨日 signal=True 且今日不在持仓 → 今日 add 持仓（entry_price 用今日 open）
-        sig_yest = signal.loc[prev] if prev in signal.index else pd.Series(0.0, index=syms)
+        sig_yest = (
+            signal.loc[prev] if prev in signal.index else pd.Series(0.0, index=syms)
+        )
         for sym in syms:
             if sig_yest.at[sym] > 0 and not holding_mask.at[dt, sym]:
                 px_open = ohlcv["open"].at[dt, sym]
@@ -519,7 +559,9 @@ def trend_no_pullback_weights(ohlcv, hs300_pit) -> pd.DataFrame:
     ma = close.rolling(p["ma_period"], min_periods=10).mean()
     ma_slope_up = (ma - ma.shift(p["ma_slope_lookback"])) > 0
     trend_ok = (close > ma) & ma_slope_up
-    mask = (trend_ok.astype(float) * hs300_pit.reindex(index=trend_ok.index, columns=trend_ok.columns).fillna(0.0))
+    mask = trend_ok.astype(float) * hs300_pit.reindex(
+        index=trend_ok.index, columns=trend_ok.columns
+    ).fillna(0.0)
 
     # 限制每日最多 20 只，按得分等权（修复除零 bug：用 shift().cumsum 排名取前 20）
     def _row_topk_ew(row: pd.Series) -> pd.Series:
@@ -579,30 +621,38 @@ def run_backtest(weights: pd.DataFrame, close: pd.DataFrame, label: str) -> dict
     }
 
 
-def write_report(out_dir: Path, results: list[dict], params: dict,
-                 segment_results: list[dict] | None = None,
-                 signal_diag: dict | None = None) -> None:
+def write_report(
+    out_dir: Path,
+    results: list[dict],
+    params: dict,
+    segment_results: list[dict] | None = None,
+    signal_diag: dict | None = None,
+) -> None:
     md = ["# 趋势回踩 + 小止损止盈 策略 baseline 报告\n"]
     md.append(f"- 期间: {params['start']} ~ {params['end']}")
-    md.append(f"- 股票池: {params['pool']} (PIT 月度成分股，约 {params.get('avg_universe_size','?')} 只)")
     md.append(
-        f"- 参数: MA{params['ma_period']} / 回踩 {params['pullback_pct']*100:.0f}% / "
-        f"止损 {params['stop_loss_pct']*100:.1f}% / ATR×{params['atr_mult']} / "
+        f"- 股票池: {params['pool']} (PIT 月度成分股，约 {params.get('avg_universe_size', '?')} 只)"
+    )
+    md.append(
+        f"- 参数: MA{params['ma_period']} / 回踩 {params['pullback_pct'] * 100:.0f}% / "
+        f"止损 {params['stop_loss_pct'] * 100:.1f}% / ATR×{params['atr_mult']} / "
         f"max_hold {params['max_hold']}d / max_names {params['max_names']}"
     )
     md.append(
-        f"- 成本: commission {params['commission']*1e4:.0f}bp + slippage {params['slippage']*1e4:.0f}bp "
-        f"+ stamp_tax {params['stamp_tax']*1e4:.0f}bp (sell only)"
+        f"- 成本: commission {params['commission'] * 1e4:.0f}bp + slippage {params['slippage'] * 1e4:.0f}bp "
+        f"+ stamp_tax {params['stamp_tax'] * 1e4:.0f}bp (sell only)"
     )
     md.append("")
 
     md.append("## 关键指标对比（全期）\n")
-    md.append("| 策略 | Sharpe | AnnRet | MaxDD | WinRate | Calmar | AvgTurnover | AvgNames |")
+    md.append(
+        "| 策略 | Sharpe | AnnRet | MaxDD | WinRate | Calmar | AvgTurnover | AvgNames |"
+    )
     md.append("|---|---:|---:|---:|---:|---:|---:|---:|")
     for r in results:
         md.append(
-            f"| {r['label']} | {r['sharpe']:.3f} | {r['annual_return']*100:+.2f}% | "
-            f"{r['max_drawdown']*100:.2f}% | {r['win_rate']*100:.1f}% | {r['calmar']:.2f} | "
+            f"| {r['label']} | {r['sharpe']:.3f} | {r['annual_return'] * 100:+.2f}% | "
+            f"{r['max_drawdown'] * 100:.2f}% | {r['win_rate'] * 100:.1f}% | {r['calmar']:.2f} | "
             f"{r['avg_turnover']:.4f} | {r['avg_names']:.1f} |"
         )
 
@@ -610,31 +660,31 @@ def write_report(out_dir: Path, results: list[dict], params: dict,
     target_label = getattr(write_report, "target_label", "pullback_uptrend_v1")
     strat = next(r for r in results if r["label"] == target_label)
     bm = next(r for r in results if r["label"] == "buy_and_hold")
-    md.append(f"- Sharpe 比 buy_and_hold 高 ≥ 1.2 倍 ? 策略 {strat['sharpe']:.3f} vs 基准 {bm['sharpe']:.3f} → "
-              f"{'✅' if strat['sharpe'] >= bm['sharpe'] * 1.2 else '❌'}")
-    md.append(f"- MaxDD 比 buy_and_hold 浅 ≥ 20% ? 策略 {strat['max_drawdown']*100:.2f}% vs 基准 {bm['max_drawdown']*100:.2f}% → "
-              f"{'✅' if abs(strat['max_drawdown']) <= abs(bm['max_drawdown']) * 0.8 else '❌'}")
+    md.append(
+        f"- Sharpe 比 buy_and_hold 高 ≥ 1.2 倍 ? 策略 {strat['sharpe']:.3f} vs 基准 {bm['sharpe']:.3f} → "
+        f"{'✅' if strat['sharpe'] >= bm['sharpe'] * 1.2 else '❌'}"
+    )
+    md.append(
+        f"- MaxDD 比 buy_and_hold 浅 ≥ 20% ? 策略 {strat['max_drawdown'] * 100:.2f}% vs 基准 {bm['max_drawdown'] * 100:.2f}% → "
+        f"{'✅' if abs(strat['max_drawdown']) <= abs(bm['max_drawdown']) * 0.8 else '❌'}"
+    )
     md.append("")
 
     if signal_diag:
         md.append("## 信号稀疏度诊断\n")
         md.append(
             f"- 趋势过滤命中日占比 (个股×日总数中 trend_ok=True 的比例): "
-            f"{signal_diag['trend_hit_ratio']*100:.1f}%"
+            f"{signal_diag['trend_hit_ratio'] * 100:.1f}%"
         )
         md.append(
             f"- 回踩信号触发占比 (trend_ok ∧ pullback): "
-            f"{signal_diag['pullback_signal_ratio']*100:.2f}%"
+            f"{signal_diag['pullback_signal_ratio'] * 100:.2f}%"
         )
-        md.append(
-            f"- 日均新入场股票数: {signal_diag['avg_daily_entries']:.2f} 只"
-        )
+        md.append(f"- 日均新入场股票数: {signal_diag['avg_daily_entries']:.2f} 只")
         md.append(
             f"- 平均持仓股数（实际）: {strat['avg_names']:.1f} 只（上限 {params['max_names']}）"
         )
-        md.append(
-            f"- 单只持仓权重：~{1/params['max_names']*100:.1f}% / 只"
-        )
+        md.append(f"- 单只持仓权重：~{1 / params['max_names'] * 100:.1f}% / 只")
         md.append("")
 
     if segment_results:
@@ -644,7 +694,7 @@ def write_report(out_dir: Path, results: list[dict], params: dict,
         for seg in segment_results:
             md.append(
                 f"| {seg['segment']} | {seg['label']} | {seg['sharpe']:.3f} | "
-                f"{seg['annual_return']*100:+.2f}% | {seg['max_drawdown']*100:.2f}% |"
+                f"{seg['annual_return'] * 100:+.2f}% | {seg['max_drawdown'] * 100:.2f}% |"
             )
         md.append("")
 
@@ -699,6 +749,7 @@ def plot_equity(out_dir: Path, results: list[dict]) -> None:
 
 def _parse_args(argv: list[str] | None = None):
     import argparse
+
     p = argparse.ArgumentParser(description="趋势回踩策略迭代 runner")
     p.add_argument("--label", default="pullback_uptrend_v1")
     p.add_argument("--max-hold", type=int, default=None)
@@ -713,14 +764,21 @@ def _parse_args(argv: list[str] | None = None):
     p.add_argument("--reversal-confirm", action="store_true")
     p.add_argument("--breakout-mode", action="store_true")
     p.add_argument("--breakout-confirm", action="store_true")
-    p.add_argument("--pool", choices=["HS300", "HS300_ZZ500"], default=None,
-                   help="universe: HS300 (default) 或 HS300_ZZ500 (wide)")
-    p.add_argument("--industry-top-n", type=int, default=None,
-                   help="行业动量过滤前 N 行业，0=禁用")
-    p.add_argument("--industry-lookback", type=int, default=None,
-                   help="行业动量回看天数")
-    p.add_argument("--min-adv", type=float, default=None,
-                   help="最低日均成交额（百万元），0=禁用")
+    p.add_argument(
+        "--pool",
+        choices=["HS300", "HS300_ZZ500"],
+        default=None,
+        help="universe: HS300 (default) 或 HS300_ZZ500 (wide)",
+    )
+    p.add_argument(
+        "--industry-top-n", type=int, default=None, help="行业动量过滤前 N 行业，0=禁用"
+    )
+    p.add_argument(
+        "--industry-lookback", type=int, default=None, help="行业动量回看天数"
+    )
+    p.add_argument(
+        "--min-adv", type=float, default=None, help="最低日均成交额（百万元），0=禁用"
+    )
     p.add_argument("--min-adv-window", type=int, default=None)
     p.add_argument("--start", default=None)
     p.add_argument("--end", default=None)
@@ -775,11 +833,16 @@ def main(argv: list[str] | None = None) -> int:
     _apply_args(args)
     label = args.label
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    run_id = f"{label}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    run_id = (
+        f"{label}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    )
     out_dir = TEMP_DIR / "research" / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     logger.info("output dir: %s", out_dir)
-    logger.info("PARAMS override: %s", {k: PARAMS[k] for k in PARAMS if PARAMS[k] != DEFAULT_PARAMS.get(k)})
+    logger.info(
+        "PARAMS override: %s",
+        {k: PARAMS[k] for k in PARAMS if PARAMS[k] != DEFAULT_PARAMS.get(k)},
+    )
 
     logger.info("== step 1: load universe PIT ==")
     pool = PARAMS.get("pool", "HS300").upper()
@@ -820,8 +883,9 @@ def main(argv: list[str] | None = None) -> int:
             )
             logger.info(
                 "industry_top_n=%d, lookback=%d, mask: %d dates × %d symbols",
-                PARAMS["industry_top_n"], PARAMS.get("industry_lookback", 20),
-                *industry_mom_mask.shape
+                PARAMS["industry_top_n"],
+                PARAMS.get("industry_lookback", 20),
+                *industry_mom_mask.shape,
             )
         else:
             logger.warning("ind_map empty, skip industry filter")
@@ -831,20 +895,24 @@ def main(argv: list[str] | None = None) -> int:
     if PARAMS.get("min_adv", 0.0) > 0:
         logger.info("== step 2c: compute min_adv filter ==")
         min_adv_mask = compute_min_adv_filter(
-            ohlcv["volume"], close,
+            ohlcv["volume"],
+            close,
             window=PARAMS.get("min_adv_window", 20),
             min_adv=PARAMS["min_adv"],
         )
         logger.info(
             "min_adv=%.1fM, window=%d, pass rate avg=%.2f%%",
-            PARAMS["min_adv"], PARAMS.get("min_adv_window", 20),
-            100 * min_adv_mask.mean().mean()
+            PARAMS["min_adv"],
+            PARAMS.get("min_adv_window", 20),
+            100 * min_adv_mask.mean().mean(),
         )
 
     logger.info("== step 3: compute weights ==")
     write_report.target_label = label  # 设到 segment / report 之前
-    w_strat, w_diag = compute_weights_with_exits(
-        ohlcv, hs300_pit, return_diag=True,
+    w_strat, _w_diag = compute_weights_with_exits(
+        ohlcv,
+        hs300_pit,
+        return_diag=True,
         industry_mom_mask=industry_mom_mask,
         min_adv_mask=min_adv_mask,
     )
@@ -886,17 +954,21 @@ def main(argv: list[str] | None = None) -> int:
                 risk_free_rate=0.0,
             )
             bt = run_strategy_backtest(
-                w.loc[idx], close.loc[idx], costs=costs,
+                w.loc[idx],
+                close.loc[idx],
+                costs=costs,
                 initial_capital=PARAMS["initial_capital"],
                 enforce_t_plus_1=True,
             )
-            segment_results.append({
-                "segment": seg_name,
-                "label": seg_label,
-                "sharpe": bt.result.sharpe_ratio,
-                "annual_return": bt.result.annual_return,
-                "max_drawdown": bt.result.max_drawdown,
-            })
+            segment_results.append(
+                {
+                    "segment": seg_name,
+                    "label": seg_label,
+                    "sharpe": bt.result.sharpe_ratio,
+                    "annual_return": bt.result.annual_return,
+                    "max_drawdown": bt.result.max_drawdown,
+                }
+            )
 
     logger.info("== step 4: run backtests ==")
     results = []
@@ -906,32 +978,54 @@ def main(argv: list[str] | None = None) -> int:
 
     logger.info("== step 5: write report ==")
     PARAMS["avg_universe_size"] = len(common_col)
-    write_report(out_dir, results, PARAMS, segment_results=segment_results, signal_diag=signal_diag)
+    write_report(
+        out_dir,
+        results,
+        PARAMS,
+        segment_results=segment_results,
+        signal_diag=signal_diag,
+    )
     plot_equity(out_dir, results)
 
     result_payload = {
         "params": PARAMS,
         "label": label,
-        "results": [{k: v for k, v in r.items() if k not in ("equity_curve", "equity_dates")} for r in results],
+        "results": [
+            {k: v for k, v in r.items() if k not in ("equity_curve", "equity_dates")}
+            for r in results
+        ],
     }
-    (out_dir / "result.json").write_text(json.dumps(result_payload, indent=2, default=str), encoding="utf-8")
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "run_id": run_id,
-        "label": label,
-        "created": datetime.now().isoformat(),
-        "params": PARAMS,
-    }, indent=2), encoding="utf-8")
+    (out_dir / "result.json").write_text(
+        json.dumps(result_payload, indent=2, default=str), encoding="utf-8"
+    )
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "label": label,
+                "created": datetime.now().isoformat(),
+                "params": PARAMS,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
     logger.info("done → %s", out_dir)
     logger.info("\n=== summary ===")
     for r in results:
         logger.info(
             "%-30s Sharpe=%+.3f AnnRet=%+6.2f%% MaxDD=%6.2f%% WinRate=%.1f%% AvgNames=%.1f",
-            r["label"], r["sharpe"], r["annual_return"] * 100,
-            r["max_drawdown"] * 100, r["win_rate"] * 100, r["avg_names"],
+            r["label"],
+            r["sharpe"],
+            r["annual_return"] * 100,
+            r["max_drawdown"] * 100,
+            r["win_rate"] * 100,
+            r["avg_names"],
         )
     return 0
 
 
 if __name__ == "__main__":
     import sys
+
     sys.exit(main())

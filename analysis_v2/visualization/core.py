@@ -141,7 +141,9 @@ class FactorVisualizer:
     def plot_equity_curve(self, equity, benchmark=None, **kwargs):
         from analysis_v2.visualization.charts.backtest import plot_equity_curve
 
-        return plot_equity_curve(equity, benchmark=benchmark, engine=self._engine, **kwargs)
+        return plot_equity_curve(
+            equity, benchmark=benchmark, engine=self._engine, **kwargs
+        )
 
     def plot_drawdown(self, equity, **kwargs):
         from analysis_v2.visualization.charts.backtest import plot_drawdown
@@ -204,7 +206,9 @@ class FactorVisualizer:
     def plot_strategy_comparison(self, jq_data, jk2bt_data, **kwargs):
         from analysis_v2.visualization.charts.strategy import plot_strategy_comparison
 
-        return plot_strategy_comparison(jq_data, jk2bt_data, engine=self._engine, **kwargs)
+        return plot_strategy_comparison(
+            jq_data, jk2bt_data, engine=self._engine, **kwargs
+        )
 
     def plot_strategy_metrics(self, metrics, **kwargs):
         from analysis_v2.visualization.charts.strategy import plot_strategy_metrics
@@ -256,18 +260,24 @@ class FactorVisualizer:
 
     def plot_trade_pnl_distribution(self, pnls, **kwargs):
         from analysis_v2.visualization.charts.trade import plot_trade_pnl_distribution
+
         return plot_trade_pnl_distribution(pnls, engine=self._engine, **kwargs)
 
     def plot_duration_vs_pnl(self, durations, pnls, labels=None, **kwargs):
         from analysis_v2.visualization.charts.trade import plot_duration_vs_pnl
-        return plot_duration_vs_pnl(durations, pnls, labels=labels, engine=self._engine, **kwargs)
+
+        return plot_duration_vs_pnl(
+            durations, pnls, labels=labels, engine=self._engine, **kwargs
+        )
 
     def plot_exit_reason_pie(self, exit_reasons, **kwargs):
         from analysis_v2.visualization.charts.trade import plot_exit_reason_pie
+
         return plot_exit_reason_pie(exit_reasons, engine=self._engine, **kwargs)
 
     def plot_returns_distribution(self, returns, **kwargs):
         from analysis_v2.visualization.charts.trade import plot_returns_distribution
+
         return plot_returns_distribution(returns, engine=self._engine, **kwargs)
 
     # ------------------------------------------------------------------
@@ -276,6 +286,7 @@ class FactorVisualizer:
 
     def plot_rolling_returns(self, equity, **kwargs):
         from analysis_v2.visualization.charts.backtest import plot_rolling_returns
+
         return plot_rolling_returns(equity, engine=self._engine, **kwargs)
 
     # ------------------------------------------------------------------
@@ -284,16 +295,19 @@ class FactorVisualizer:
 
     def plot_turnover_comparison(self, df1, df2, **kwargs):
         from analysis_v2.visualization.charts.comparison import plot_turnover_comparison
+
         return plot_turnover_comparison(df1, df2, engine=self._engine, **kwargs)
 
     def plot_drawdown_comparison(self, df1, df2, **kwargs):
         from analysis_v2.visualization.charts.comparison import plot_drawdown_comparison
+
         return plot_drawdown_comparison(df1, df2, engine=self._engine, **kwargs)
 
     def plot_method_metrics_comparison(self, df1, df2, **kwargs):
         from analysis_v2.visualization.charts.comparison import (
             plot_method_metrics_comparison,
         )
+
         return plot_method_metrics_comparison(df1, df2, engine=self._engine, **kwargs)
 
     # ------------------------------------------------------------------
@@ -370,9 +384,7 @@ class FactorVisualizer:
         ],
     }
 
-    def _build_preset_charts(
-        self, data: AnalysisData, preset: str
-    ) -> dict[str, Any]:
+    def _build_preset_charts(self, data: AnalysisData, preset: str) -> dict[str, Any]:
         """Build a dict mapping chart name -> Figure for the given preset.
 
         Parameters
@@ -406,7 +418,15 @@ class FactorVisualizer:
             for n in chart_names
         )
         _BACKTEST_NEEDED = any(
-            n in ("backtest_report", "equity_curve", "drawdown", "quantile_returns", "monthly_returns", "rolling_metrics")
+            n
+            in (
+                "backtest_report",
+                "equity_curve",
+                "drawdown",
+                "quantile_returns",
+                "monthly_returns",
+                "rolling_metrics",
+            )
             for n in chart_names
         )
         _COMPARISON_NEEDED = any(
@@ -421,7 +441,15 @@ class FactorVisualizer:
             for n in chart_names
         )
         _STRATEGY_NEEDED = any(
-            n in ("strategy_nav", "strategy_comparison", "strategy_metrics", "correlation_bar", "strategy_matrix", "market_sentiment")
+            n
+            in (
+                "strategy_nav",
+                "strategy_comparison",
+                "strategy_metrics",
+                "correlation_bar",
+                "strategy_matrix",
+                "market_sentiment",
+            )
             for n in chart_names
         )
         _RESEARCH_NEEDED = any(
@@ -453,13 +481,27 @@ class FactorVisualizer:
             )
 
             _ic_fn_map = {
-                "ic_timeseries": lambda eng=self._engine, d=data: _ic_ts(d.factor_ic_series, engine=eng),
-                "ic_decay": lambda eng=self._engine, d=data: _ic_decay(d.factor_ic_series, engine=eng),
-                "ic_distribution": lambda eng=self._engine, d=data: _ic_dist(d.factor_ic_series, engine=eng),
-                "ic_heatmap": lambda eng=self._engine, d=data: _ic_heatmap(d.factor_ic_series, engine=eng),
-                "ic_qq": lambda eng=self._engine, d=data: _ic_qq(d.factor_ic_series, engine=eng),
-                "ic_autocorrelation": lambda eng=self._engine, d=data: _ic_autocorr(d.factor_ic_series, engine=eng),
-                "rolling_ic_stability": lambda eng=self._engine, d=data: _ic_stab(d.factor_ic_series, engine=eng),
+                "ic_timeseries": lambda eng=self._engine, d=data: _ic_ts(
+                    d.factor_ic_series, engine=eng
+                ),
+                "ic_decay": lambda eng=self._engine, d=data: _ic_decay(
+                    d.factor_ic_series, engine=eng
+                ),
+                "ic_distribution": lambda eng=self._engine, d=data: _ic_dist(
+                    d.factor_ic_series, engine=eng
+                ),
+                "ic_heatmap": lambda eng=self._engine, d=data: _ic_heatmap(
+                    d.factor_ic_series, engine=eng
+                ),
+                "ic_qq": lambda eng=self._engine, d=data: _ic_qq(
+                    d.factor_ic_series, engine=eng
+                ),
+                "ic_autocorrelation": lambda eng=self._engine, d=data: _ic_autocorr(
+                    d.factor_ic_series, engine=eng
+                ),
+                "rolling_ic_stability": lambda eng=self._engine, d=data: _ic_stab(
+                    d.factor_ic_series, engine=eng
+                ),
             }
             for name in chart_names:
                 if name in _ic_fn_map and name not in figs:
@@ -491,7 +533,9 @@ class FactorVisualizer:
             )
 
             _bt_fn_map = {
-                "backtest_report": lambda eng=self._engine, d=data: _bt_report(d.backtest, engine=eng),
+                "backtest_report": lambda eng=self._engine, d=data: _bt_report(
+                    d.backtest, engine=eng
+                ),
                 "equity_curve": lambda eng=self._engine, d=data: _bt_equity(
                     getattr(d.backtest, "ls_returns", None), engine=eng
                 ),
@@ -535,17 +579,32 @@ class FactorVisualizer:
             )
 
             _cmp_fn_map = {
-                "correlation_heatmap": lambda eng=self._engine, d=data: _cmp_corr(d.correlation, engine=eng),
-                "factor_radar": lambda eng=self._engine, d=data: _cmp_radar(
-                    d.factor_metrics[0].__dict__ if d.factor_metrics else {}, engine=eng
-                ) if d.factor_metrics else None,
-                "factor_radar_multi": lambda eng=self._engine, d=data: _cmp_radar_m(
-                    {fm.name: fm.__dict__ for fm in d.factor_metrics}, engine=eng
-                ) if d.factor_metrics else None,
-                "metrics_comparison": lambda eng=self._engine, d=data: _cmp_metrics(
-                    d.factor_metrics, engine=eng
-                ) if d.factor_metrics else None,
-                "industry_returns": lambda eng=self._engine, d=data: _cmp_ind(d.correlation, engine=eng),
+                "correlation_heatmap": lambda eng=self._engine, d=data: _cmp_corr(
+                    d.correlation, engine=eng
+                ),
+                "factor_radar": lambda eng=self._engine, d=data: (
+                    _cmp_radar(
+                        d.factor_metrics[0].__dict__ if d.factor_metrics else {},
+                        engine=eng,
+                    )
+                    if d.factor_metrics
+                    else None
+                ),
+                "factor_radar_multi": lambda eng=self._engine, d=data: (
+                    _cmp_radar_m(
+                        {fm.name: fm.__dict__ for fm in d.factor_metrics}, engine=eng
+                    )
+                    if d.factor_metrics
+                    else None
+                ),
+                "metrics_comparison": lambda eng=self._engine, d=data: (
+                    _cmp_metrics(d.factor_metrics, engine=eng)
+                    if d.factor_metrics
+                    else None
+                ),
+                "industry_returns": lambda eng=self._engine, d=data: _cmp_ind(
+                    d.correlation, engine=eng
+                ),
             }
             for name in chart_names:
                 if name in _cmp_fn_map and name not in figs:
@@ -574,11 +633,21 @@ class FactorVisualizer:
             )
 
             _st_fn_map = {
-                "strategy_nav": lambda eng=self._engine, d=data: _st_nav(d.strategies, engine=eng),
-                "strategy_metrics": lambda eng=self._engine, d=data: _st_metrics(d.strategies, engine=eng),
-                "correlation_bar": lambda eng=self._engine, d=data: _st_corr(d.strategies, engine=eng),
-                "market_sentiment": lambda eng=self._engine, d=data: _st_sent(d.sentiment, engine=eng),
-                "strategy_matrix": lambda eng=self._engine, d=data: _st_matrix(d.strategy_matrix, engine=eng),
+                "strategy_nav": lambda eng=self._engine, d=data: _st_nav(
+                    d.strategies, engine=eng
+                ),
+                "strategy_metrics": lambda eng=self._engine, d=data: _st_metrics(
+                    d.strategies, engine=eng
+                ),
+                "correlation_bar": lambda eng=self._engine, d=data: _st_corr(
+                    d.strategies, engine=eng
+                ),
+                "market_sentiment": lambda eng=self._engine, d=data: _st_sent(
+                    d.sentiment, engine=eng
+                ),
+                "strategy_matrix": lambda eng=self._engine, d=data: _st_matrix(
+                    d.strategy_matrix, engine=eng
+                ),
             }
             for name in chart_names:
                 if name in _st_fn_map and name not in figs:
@@ -604,10 +673,18 @@ class FactorVisualizer:
             )
 
             _res_fn_map = {
-                "score_bar": lambda eng=self._engine, d=data: _res_score(d.factor_metrics, engine=eng),
-                "grade_pie": lambda eng=self._engine, d=data: _res_pie(d.factor_metrics, engine=eng),
-                "sharpe_comparison": lambda eng=self._engine, d=data: _res_sharpe(d.factor_metrics, engine=eng),
-                "ref_vs_actual": lambda eng=self._engine, d=data: _res_ref(d.factor_metrics, engine=eng),
+                "score_bar": lambda eng=self._engine, d=data: _res_score(
+                    d.factor_metrics, engine=eng
+                ),
+                "grade_pie": lambda eng=self._engine, d=data: _res_pie(
+                    d.factor_metrics, engine=eng
+                ),
+                "sharpe_comparison": lambda eng=self._engine, d=data: _res_sharpe(
+                    d.factor_metrics, engine=eng
+                ),
+                "ref_vs_actual": lambda eng=self._engine, d=data: _res_ref(
+                    d.factor_metrics, engine=eng
+                ),
             }
             for name in chart_names:
                 if name in _res_fn_map and name not in figs:
@@ -740,7 +817,8 @@ class FactorVisualizer:
         """
         sections: list[str] = []
 
-        sections.append("""<!DOCTYPE html>
+        sections.append(
+            """<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -748,7 +826,9 @@ class FactorVisualizer:
 <title>Factor Visualization Report</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family:""" + f" {FONT_FAMILY}, -apple-system, BlinkMacSystemFont, sans-serif;" + """ background:#f5f5f5; color:#333; line-height:1.6; padding:20px; }
+  body { font-family:"""
+             f" {FONT_FAMILY}, -apple-system, BlinkMacSystemFont, sans-serif;"
+             """ background:#f5f5f5; color:#333; line-height:1.6; padding:20px; }
   .container { max-width:1400px; margin:0 auto; background:white; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,0.1); padding:30px; }
   h1 { text-align:center; color:#2c3e50; margin-bottom:10px; font-size:28px; }
   .subtitle { text-align:center; color:#7f8c8d; margin-bottom:30px; font-size:14px; }
@@ -767,10 +847,13 @@ class FactorVisualizer:
 <body>
 <div class="container">
 <h1>Factor Visualization Report</h1>
-""")
+"""
+        )
 
         if data is not None and data.factor_metrics:
-            sections.append('<div class="summary-section"><h2>Factor Summary</h2><table>')
+            sections.append(
+                '<div class="summary-section"><h2>Factor Summary</h2><table>'
+            )
             sections.append(
                 "<tr><th>Name</th><th>Grade</th><th>IC Mean</th><th>IC IR</th>"
                 "<th>Sharpe</th><th>Max DD</th><th>Score</th></tr>"

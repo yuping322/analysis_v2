@@ -1,4 +1,5 @@
 """Agent 6: K=12 cluster factor evaluation - top factors per cluster."""
+
 from __future__ import annotations
 
 import re
@@ -47,7 +48,8 @@ def main() -> None:
         rows.append(df)
 
     if not rows:
-        raise SystemExit("No cluster files passed the size filter.")
+        msg = "No cluster files passed the size filter."
+        raise SystemExit(msg)
 
     full = pd.concat(rows, ignore_index=True)
     full_sorted = full.sort_values(
@@ -66,9 +68,7 @@ def main() -> None:
         "total_score",
         "grade",
     ]
-    top10[out_cols].to_csv(
-        OUT_DIR / "agent6_K12_all_top10.csv", index=False
-    )
+    top10[out_cols].to_csv(OUT_DIR / "agent6_K12_all_top10.csv", index=False)
 
     best = (
         top10.sort_values("total_score", ascending=False)
@@ -106,8 +106,6 @@ if __name__ == "__main__":
     print("Top10 rows:", len(top10))
     print("Skipped (size<30):", skipped)
     print("\nBest per cluster:")
-    print(
-        best_per_cluster[["factor", "total_score", "ic_ir", "ic_mean"]].to_string()
-    )
+    print(best_per_cluster[["factor", "total_score", "ic_ir", "ic_mean"]].to_string())
     print("\nConsensus factors (>=2 clusters in top10):")
     print(consensus.to_string(index=False))

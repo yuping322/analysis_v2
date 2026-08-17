@@ -22,6 +22,7 @@ def _get_industry_map(symbols: list[str], level: str = "sw_l1") -> pd.DataFrame:
         return _INDUSTRY_CACHE[cache_key]
     try:
         from ...data import get_industry_classification
+
         df = get_industry_classification(symbols=symbols, level=level)
         if df is not None and not df.empty:
             _INDUSTRY_CACHE[cache_key] = df
@@ -72,9 +73,7 @@ def aggregate_industry_sentiment(
         return pd.DataFrame()
 
     # 3. JOIN
-    merged = sentiment.merge(
-        industry[["symbol", col]], on="symbol", how="inner"
-    )
+    merged = sentiment.merge(industry[["symbol", col]], on="symbol", how="inner")
     if merged.empty:
         return pd.DataFrame()
 
@@ -88,7 +87,11 @@ def aggregate_industry_sentiment(
         col = "sentiment_mean"
         if col not in g.columns:
             return []
-        return g.nsmallest(n, col)[["symbol", col]].to_dict("records") if ascending else g.nlargest(n, col)[["symbol", col]].to_dict("records")
+        return (
+            g.nsmallest(n, col)[["symbol", col]].to_dict("records")
+            if ascending
+            else g.nlargest(n, col)[["symbol", col]].to_dict("records")
+        )
 
     agg = merged.groupby("industry", as_index=False).agg(
         stock_count=("symbol", "nunique"),
@@ -101,7 +104,9 @@ def aggregate_industry_sentiment(
     agg["sentiment_std"] = agg["sentiment_std"].fillna(0).round(4)
     agg["news_volume_total"] = agg["news_volume_total"].astype(int)
     agg["coverage_ratio"] = agg.apply(
-        lambda r: round(r["stock_count"] / max(total_in_industry.get(r["industry"], 1), 1), 4),
+        lambda r: round(
+            r["stock_count"] / max(total_in_industry.get(r["industry"], 1), 1), 4
+        ),
         axis=1,
     )
     agg["date"] = pd.Timestamp(date)
@@ -114,7 +119,11 @@ def aggregate_industry_sentiment(
     agg["bottom_stocks"] = agg["industry"].map(bottom_stocks)
     zscore_map: dict = {}
     for ind, g in merged.groupby("industry"):
-        zscore_map[ind] = round(g["sentiment_zscore"].mean(), 4) if "sentiment_zscore" in g.columns else 0.0
+        zscore_map[ind] = (
+            round(g["sentiment_zscore"].mean(), 4)
+            if "sentiment_zscore" in g.columns
+            else 0.0
+        )
     agg["sentiment_zscore_mean"] = agg["industry"].map(zscore_map)
 
     result = agg

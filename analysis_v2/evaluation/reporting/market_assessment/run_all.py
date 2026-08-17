@@ -3,12 +3,12 @@
 
 用法:
     uv run python3 -c "from analysis_v2.evaluation.reporting.market_assessment.run_all import run; run()"
-    
+
     # 预设模式
     run()                    # 默认 4d
     run(preset="8d")        # 8 维度
     run(preset="15d")       # 15 维度
-    
+
     # 查看可用因子
     run(mode="avail")       # 只看因子可用性
 
@@ -41,7 +41,7 @@ def run(
 ) -> dict:
     """
     统一入口。
-    
+
     Args:
         preset: "4d" | "8d" | "15d" | 自定义维度列表
         start_date, end_date: 日期范围
@@ -57,8 +57,12 @@ def run(
     if out_dir is None:
         out_dir = create_output_dir("market_analysis")
 
-    logger.info("Running full market assessment (preset=%s, %s → %s)",
-                preset, start_date, end_date)
+    logger.info(
+        "Running full market assessment (preset=%s, %s → %s)",
+        preset,
+        start_date,
+        end_date,
+    )
     return assess_market(
         preset=preset,
         start_date=start_date,
@@ -80,8 +84,9 @@ def _run_factor_availability(
     else:
         dims = list(preset)
 
-    logger.info("Factor availability check (preset=%s, %s → %s)",
-                preset, start_date, end_date)
+    logger.info(
+        "Factor availability check (preset=%s, %s → %s)", preset, start_date, end_date
+    )
 
     summary = summarize_availability(dims, start_date=start_date, end_date=end_date)
     for dim, info in summary.items():
@@ -99,6 +104,7 @@ def _run_factor_availability(
 if __name__ == "__main__":
     # Default: run 4d assessment
     import sys
+
     args = sys.argv[1:]
     preset = args[0] if args else "4d"
     run(preset=preset)

@@ -3,6 +3,7 @@
 策略：call 公告 T-0（收盘） → T+1 开盘建仓 → 持有 10/20 日
 区分 "到赎" (第一次达到触发价) vs "强赎" (正式公告强赎)
 """
+
 from __future__ import annotations
 
 import sys
@@ -13,7 +14,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -23,7 +26,9 @@ def _load_cached(table: str) -> pd.DataFrame | None:
     return None
 
 
-def event_strategy_t1(daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int = 10) -> dict:
+def event_strategy_t1(
+    daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int = 10
+) -> dict:
     """t+1 建仓：在公告次日买入，持有 hold_days。"""
     terms = terms.copy()
     terms["ann_date"] = pd.to_datetime(terms.get("ann_date"), errors="coerce")
@@ -32,8 +37,9 @@ def event_strategy_t1(daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int =
 
     daily = daily.copy()
     daily["trade_date"] = pd.to_datetime(daily["trade_date"])
-    daily_by_code = {c: df.set_index("trade_date").sort_index() for c, df in
-                     daily.groupby("ts_code")}
+    daily_by_code = {
+        c: df.set_index("trade_date").sort_index() for c, df in daily.groupby("ts_code")
+    }
 
     records = []
     for _, row in terms.iterrows():
@@ -59,17 +65,19 @@ def event_strategy_t1(daily: pd.DataFrame, terms: pd.DataFrame, hold_days: int =
         exit_date = future.index[exit_idx]
         ret = exit_price / entry_price - 1
 
-        records.append({
-            "ts_code": ts_code,
-            "event_type": str(etype),
-            "ann_date": ann_dt.strftime("%Y-%m-%d"),
-            "entry_date": entry_date.strftime("%Y-%m-%d"),
-            "exit_date": exit_date.strftime("%Y-%m-%d"),
-            "entry_price": entry_price,
-            "exit_price": exit_price,
-            "ret": ret,
-            "hold_days": (exit_date - entry_date).days,
-        })
+        records.append(
+            {
+                "ts_code": ts_code,
+                "event_type": str(etype),
+                "ann_date": ann_dt.strftime("%Y-%m-%d"),
+                "entry_date": entry_date.strftime("%Y-%m-%d"),
+                "exit_date": exit_date.strftime("%Y-%m-%d"),
+                "entry_price": entry_price,
+                "exit_price": exit_price,
+                "ret": ret,
+                "hold_days": (exit_date - entry_date).days,
+            }
+        )
 
     if not records:
         return {"error": "no valid events"}
@@ -152,8 +160,12 @@ def main() -> int:
         md.append(f"\n**{key}**:")
         md.append(f"- 事件数: {stats['n_events']}")
         for et, s2 in stats["n_by_type"].items():
-            md.append(f"- {et}: n={s2['n']}, avg_ret={s2['avg_ret']:.4f}, hit={s2['hit_rate']:.1%}")
-        md.append(f"- 整体: hit_rate={stats['overall']['hit_rate']:.1%}, avg_ret={stats['overall']['avg_ret']:.4f}")
+            md.append(
+                f"- {et}: n={s2['n']}, avg_ret={s2['avg_ret']:.4f}, hit={s2['hit_rate']:.1%}"
+            )
+        md.append(
+            f"- 整体: hit_rate={stats['overall']['hit_rate']:.1%}, avg_ret={stats['overall']['avg_ret']:.4f}"
+        )
 
     run.write_report_md("\n".join(md))
     run.finish(0 if kill_pass else 1)

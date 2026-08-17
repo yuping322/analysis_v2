@@ -100,7 +100,8 @@ class ExtremeLabelBuilder:
 
         label_col = f"label_{self.horizon}d"
         if date_col not in df or instrument_col not in df or close_col not in df:
-            raise ValueError("df must contain date, instrument, and close columns")
+            msg = "df must contain date, instrument, and close columns"
+            raise ValueError(msg)
         close = df.pivot(index=date_col, columns=instrument_col, values=close_col)
         raw, _, _ = build_forward_labels(
             close,
@@ -114,18 +115,18 @@ class ExtremeLabelBuilder:
         df_out = df.copy()
         df_out[label_col] = [
             raw.at[d, s] if d in raw.index and s in raw.columns else np.nan
-            for d, s in zip(df_out[date_col], df_out[instrument_col])
+            for d, s in zip(df_out[date_col], df_out[instrument_col], strict=False)
         ]
         if self.label_type == "rank":
             df_out[label_col] = df_out.groupby(date_col)[label_col].rank(pct=True)
         elif self.label_type == "zscore":
             grouped = df_out.groupby(date_col)[label_col]
-            df_out[label_col] = (df_out[label_col] - grouped.transform("mean")) / grouped.transform("std")
+            df_out[label_col] = (
+                df_out[label_col] - grouped.transform("mean")
+            ) / grouped.transform("std")
 
         # 构建样本权重：极端样本 weight=1，中间样本 weight=middle_weight
-        df_out["sample_weight"] = self._compute_weights(
-            df_out, label_col, date_col
-        )
+        df_out["sample_weight"] = self._compute_weights(df_out, label_col, date_col)
 
         # 如果 label_type="extreme"，对标签再做 rank 变换
         if self.label_type == "extreme":
@@ -156,7 +157,7 @@ class ExtremeLabelBuilder:
         """按日期截面计算样本权重（极端=1, 中间=weight_middle）。"""
         weights = pd.Series(0.0, index=df.index)
 
-        for date, group in df.groupby(date_col):
+        for _date, group in df.groupby(date_col):
             lbl = group[label_col].dropna()
             if len(lbl) < 10:
                 weights.loc[lbl.index] = 1.0

@@ -12,6 +12,7 @@
 
 按 docs/plans/audit_lookahead_fullscan_20260723.md 8 step 执行。仅分析，不改代码。
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,7 +31,9 @@ import pandas as pd
 
 warnings.filterwarnings("ignore")
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("audit_lookahead")
 
 # ─────────────────── 全局常量 ───────────────────
@@ -41,17 +44,37 @@ END = _DEFAULT_END
 
 # label 列白名单（class=label）：不参与 IC 评分
 LABEL_NAMES = {
-    "future_return_1d", "future_return_5d", "future_return_10d",
-    "returns", "returns_5d", "returns_10d", "ret_1d", "ret_5d",
-    "fwd_return_1d", "fwd_return_5d", "fwd_return_10d",
-    "log_return_1d", "log_returns",
+    "future_return_1d",
+    "future_return_5d",
+    "future_return_10d",
+    "returns",
+    "returns_5d",
+    "returns_10d",
+    "ret_1d",
+    "ret_5d",
+    "fwd_return_1d",
+    "fwd_return_5d",
+    "fwd_return_10d",
+    "log_return_1d",
+    "log_returns",
 }
 
 # 元数据列：直接 class=meta_data
 META_NAMES = {
-    "symbol", "name", "ann_date", "end_date", "report_type",
-    "industry", "sw_industry", "concept", "date", "trade_date",
-    "list_date", "delist_date", "stock_code", "ts_code",
+    "symbol",
+    "name",
+    "ann_date",
+    "end_date",
+    "report_type",
+    "industry",
+    "sw_industry",
+    "concept",
+    "date",
+    "trade_date",
+    "list_date",
+    "delist_date",
+    "stock_code",
+    "ts_code",
 }
 
 # 关键 IC 评估窗口（与原 full_eval 一致，避免乱跑）
@@ -67,22 +90,41 @@ W_D5 = 10
 
 # ─────────────────── Step 1+2: 因子分类 ───────────────────
 
+
 def classify_factor(name: str, meta: dict | None) -> tuple[str, str]:
     """根据因子名字和 registry meta 归 class / subclass。"""
     if name in LABEL_NAMES or name.startswith("label_") or name.startswith("target_"):
         return "label", name.split("_", maxsplit=1)[0] if "_" in name else "label"
     if name in META_NAMES:
         return "meta_data", name
-    if name.startswith("dt_") or name.startswith("block_deal_") or name.startswith("dragon_tiger_"):
+    if (
+        name.startswith("dt_")
+        or name.startswith("block_deal_")
+        or name.startswith("dragon_tiger_")
+    ):
         return "event_flow", "dragon_tiger" if name.startswith("dt_") else "block_deal"
     if name.startswith("raw_money_flow_"):
         return "event_flow", "money_flow"
     if re.match(r"^raw_[a-z_]+_lag\d+$", name):
         base = re.match(r"^raw_(.*?)_lag\d+$", name)
         return "raw_price_volume", f"raw_{base.group(1)}_lag" if base else "raw_pv_lag"
-    if name in {"close", "open", "high", "low", "amount", "volume", "vwap",
-                 "pe", "pb", "ps", "pcf", "market_cap",
-                 "circulating_cap", "capitalization", "total_share"}:
+    if name in {
+        "close",
+        "open",
+        "high",
+        "low",
+        "amount",
+        "volume",
+        "vwap",
+        "pe",
+        "pb",
+        "ps",
+        "pcf",
+        "market_cap",
+        "circulating_cap",
+        "capitalization",
+        "total_share",
+    }:
         return "raw_price_volume", "raw_today"
     if name.startswith("alpha101_"):
         return "derived_alpha", "alpha101"
@@ -98,9 +140,17 @@ def classify_factor(name: str, meta: dict | None) -> tuple[str, str]:
         return "derived_alpha", "cr"
     if name in {"rsi", "mfi14", "mfi", "obv_slope"} or name.startswith("rsi"):
         return "derived_alpha", "classic_ta"
-    if name in {"gold_vol", "gold_ts_momentum", "fx_vol", "oil_vol",
-                 "agriculture_forestry_fishery", "cpi_yoy", "pmi"} or \
-       name.startswith(("gold_", "oil_", "fx_", "agriculture_", "cpi_", "pmi_", "gdp_")):
+    if name in {
+        "gold_vol",
+        "gold_ts_momentum",
+        "fx_vol",
+        "oil_vol",
+        "agriculture_forestry_fishery",
+        "cpi_yoy",
+        "pmi",
+    } or name.startswith(
+        ("gold_", "oil_", "fx_", "agriculture_", "cpi_", "pmi_", "gdp_")
+    ):
         return "macro_factor", "macro"
     cat = (meta or {}).get("category", "")
     if cat == "defense_event":
@@ -114,7 +164,9 @@ def classify_factor(name: str, meta: dict | None) -> tuple[str, str]:
 
 # ─────────────────── Step 3: Detector 1 - 显式 lookahead ───────────────────
 
-_RE_LOOKAHEAD = re.compile(r"shift\(\s*-\d|\.lead\(|forward|lead\s*\(|next_day|t\+1|tomorrow")
+_RE_LOOKAHEAD = re.compile(
+    r"shift\(\s*-\d|\.lead\(|forward|lead\s*\(|next_day|t\+1|tomorrow"
+)
 
 
 def detector_1(name: str, expr_str: str | None) -> tuple[int, str]:
@@ -127,6 +179,7 @@ def detector_1(name: str, expr_str: str | None) -> tuple[int, str]:
 
 
 # ─────────────────── Step 4: Detector 2 - IC 错位对照 ───────────────────
+
 
 def detector_2(
     factor_panel: pd.DataFrame,
@@ -177,6 +230,7 @@ def detector_2(
 
 # ─────────────────── Step 5: Detector 3 - lag 家族方向性 ───────────────────
 
+
 def detector_3_for_family(family_df: pd.DataFrame) -> dict[str, int]:
     """family_df: 含 factor/lag/ic_correct_mean 列，按 lag 排序.
     返回 {factor: d3_score}.
@@ -199,11 +253,14 @@ def detector_3_for_family(family_df: pd.DataFrame) -> dict[str, int]:
                     score = 2
             if len(lag0_ic) and len(lag1_ic) and (lag0_ic[0] * lag1_ic[0] < 0):
                 score = 2
-        out[r["factor"]] = max(score, 1 if score == 0 and r.get("sign_flip", False) else score)
+        out[r["factor"]] = max(
+            score, 1 if score == 0 and r.get("sign_flip", False) else score
+        )
     return out
 
 
 # ─────────────────── Step 6: Detector 4 - IR/样本量匹配 ───────────────────
+
 
 def detector_4(ic_ir: float, n_dates_ic: float) -> int:
     if pd.isna(ic_ir) or pd.isna(n_dates_ic):
@@ -221,11 +278,25 @@ def detector_4(ic_ir: float, n_dates_ic: float) -> int:
 # ─────────────────── Step 7: Detector 5 - 经济含义合理性 ───────────────────
 
 _DEF5_PRIOR = {
-    "production_pool": 2, "dragon_tiger": 2, "money_flow": 2,
-    "raw_today": 2, "raw_pv_lag": 2, "raw_amount_lag": 2, "raw_volume_lag": 2,
-    "raw_close_lag": 2, "raw_open_lag": 2,
-    "alpha101": 0, "qlib_alpha158": 0, "talib": 0, "emac": 0, "cr": 0,
-    "classic_ta": 0, "valuation": 1, "fundamental": 1, "other": 1, "macro": 1,
+    "production_pool": 2,
+    "dragon_tiger": 2,
+    "money_flow": 2,
+    "raw_today": 2,
+    "raw_pv_lag": 2,
+    "raw_amount_lag": 2,
+    "raw_volume_lag": 2,
+    "raw_close_lag": 2,
+    "raw_open_lag": 2,
+    "alpha101": 0,
+    "qlib_alpha158": 0,
+    "talib": 0,
+    "emac": 0,
+    "cr": 0,
+    "classic_ta": 0,
+    "valuation": 1,
+    "fundamental": 1,
+    "other": 1,
+    "macro": 1,
 }
 
 
@@ -254,6 +325,7 @@ def _init_worker(start: str, end: str, fe_lookup_slim: dict | None = None) -> No
     from analysis_v2.evaluation.statistics.audit import (
         run_lookahead_audit,
     )
+
     _GLOBAL["lookahead_audit"] = run_lookahead_audit
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start, end)
@@ -275,6 +347,7 @@ def _process_one(factor_name: str) -> dict:
     close = _GLOBAL["close"]
     from analysis_v2.evaluation.statistics.audit import classify_factor
     from analysis_v2.factors.base import FactorRegistry
+
     rec: dict = {"factor": factor_name}
 
     # 拉注册信息
@@ -362,6 +435,7 @@ def _process_one(factor_name: str) -> dict:
 
 # ─────────────────── step 5 (Detector 3) 后处理 ───────────────────
 
+
 def _postprocess_detector3(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return df
@@ -373,17 +447,20 @@ def _postprocess_detector3(df: pd.DataFrame) -> pd.DataFrame:
         return df
     # 抽 family prefix
     lag_df["family"] = lag_df["factor"].str.replace(r"_lag\d+$", "", regex=True)
-    for family, group in lag_df.groupby("family"):
+    for _family, group in lag_df.groupby("family"):
         sub = group.sort_values("lag")
-        scores = detector_3_for_family(sub[["factor", "lag", "ic_correct_mean"]].rename(
-            columns={"ic_correct_mean": "ic_correct_mean"}
-        ))
+        scores = detector_3_for_family(
+            sub[["factor", "lag", "ic_correct_mean"]].rename(
+                columns={"ic_correct_mean": "ic_correct_mean"}
+            )
+        )
         for factor, s in scores.items():
             df.loc[df["factor"] == factor, "d3_score"] = s
     return df
 
 
 # ─────────────────── step 6-7 汇总打分 ───────────────────
+
 
 def _final_score(row) -> int:
     return (
@@ -412,8 +489,11 @@ def _postprocess_detector4_5(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     # d4
     df["d4_score"] = df.apply(
-        lambda r: detector_4(r.get("ic_ir", float("nan")), r.get("n_dates_ic", 0))
-        if r.get("class") not in ("label", "meta_data") else 0,
+        lambda r: (
+            detector_4(r.get("ic_ir", float("nan")), r.get("n_dates_ic", 0))
+            if r.get("class") not in ("label", "meta_data")
+            else 0
+        ),
         axis=1,
     )
     # d5: family median |IR| over valid factors (n_dates≥30)
@@ -424,9 +504,15 @@ def _postprocess_detector4_5(df: pd.DataFrame) -> pd.DataFrame:
     else:
         family_med = {}
     df["d5_score"] = df.apply(
-        lambda r: detector_5(r.get("subclass", ""), r.get("ic_ir", float("nan")),
-                             family_med.get(r.get("subclass", ""), 1.0))
-        if r.get("class") not in ("label", "meta_data") else 0,
+        lambda r: (
+            detector_5(
+                r.get("subclass", ""),
+                r.get("ic_ir", float("nan")),
+                family_med.get(r.get("subclass", ""), 1.0),
+            )
+            if r.get("class") not in ("label", "meta_data")
+            else 0
+        ),
         axis=1,
     )
     return df
@@ -445,11 +531,24 @@ _LEVEL_COLOR = {
 def render_html(df: pd.DataFrame, out_path: Path) -> None:
     """渲染分类标记 + 关键列的 HTML 总览表。"""
     cols = [
-        "factor", "class", "subclass", "lookahead_score", "level",
-        "d1_score", "d2_score", "d3_score", "d4_score", "d5_score",
-        "ic_correct_mean", "ic_wrong_mean", "sign_flip",
-        "n_dates_ic", "ic_ir", "coverage",
-        "registry_registered", "expr_str",
+        "factor",
+        "class",
+        "subclass",
+        "lookahead_score",
+        "level",
+        "d1_score",
+        "d2_score",
+        "d3_score",
+        "d4_score",
+        "d5_score",
+        "ic_correct_mean",
+        "ic_wrong_mean",
+        "sign_flip",
+        "n_dates_ic",
+        "ic_ir",
+        "coverage",
+        "registry_registered",
+        "expr_str",
     ]
     cols = [c for c in cols if c in df.columns]
     sub = df[cols].copy()
@@ -530,6 +629,7 @@ function filter() {{
 
 # ─────────────────── report.md 生成 ───────────────────
 
+
 def render_report(
     df: pd.DataFrame,
     out_path: Path,
@@ -541,7 +641,9 @@ def render_report(
     lines.append(f"- 因子总数: {len(df)}")
     lines.append(f"- 时间窗口: {START} ~ {END}")
     lines.append(f"- 数据来源: {manifest.get('src', '')}")
-    lines.append(f"- git SHA: {manifest.get('git_sha', '')[:8] if manifest.get('git_sha') else 'unknown'}")
+    lines.append(
+        f"- git SHA: {manifest.get('git_sha', '')[:8] if manifest.get('git_sha') else 'unknown'}"
+    )
     lines.append("")
 
     # 总体按 class 分布
@@ -554,7 +656,13 @@ def render_report(
     lines.append("")
 
     # 按 level 分布
-    by_level = df.groupby("level").size().reindex(["critical", "high", "medium", "low"]).fillna(0).astype(int)
+    by_level = (
+        df.groupby("level")
+        .size()
+        .reindex(["critical", "high", "medium", "low"])
+        .fillna(0)
+        .astype(int)
+    )
     lines.append("## 2. 按 level 分布\n")
     lines.append("| level | count |")
     lines.append("|---|---|")
@@ -566,9 +674,22 @@ def render_report(
     crit = df[df["level"] == "critical"].sort_values("lookahead_score", ascending=False)
     lines.append(f"## 3. Critical 清单 ({len(crit)} 个，按 score 降序)\n")
     if len(crit):
-        cols = ["factor", "class", "subclass", "lookahead_score",
-                "d1_score", "d2_score", "d3_score", "d4_score", "d5_score",
-                "ic_correct_mean", "ic_wrong_mean", "sign_flip", "n_dates_ic", "ic_ir"]
+        cols = [
+            "factor",
+            "class",
+            "subclass",
+            "lookahead_score",
+            "d1_score",
+            "d2_score",
+            "d3_score",
+            "d4_score",
+            "d5_score",
+            "ic_correct_mean",
+            "ic_wrong_mean",
+            "sign_flip",
+            "n_dates_ic",
+            "ic_ir",
+        ]
         cols = [c for c in cols if c in crit.columns]
         lines.append("| " + " | ".join(cols) + " |")
         lines.append("|" + "|".join(["---"] * len(cols)) + "|")
@@ -586,12 +707,27 @@ def render_report(
     lines.append("")
 
     # 高可疑 TOP-50
-    high = df[df["level"] == "high"].sort_values("lookahead_score", ascending=False).head(50)
+    high = (
+        df[df["level"] == "high"]
+        .sort_values("lookahead_score", ascending=False)
+        .head(50)
+    )
     lines.append(f"## 4. High 可疑 TOP-50 ({len(high)} 个)\n")
     if len(high):
-        cols = ["factor", "class", "subclass", "lookahead_score",
-                "d2_score", "d4_score", "d5_score",
-                "ic_correct_mean", "ic_wrong_mean", "sign_flip", "n_dates_ic", "ic_ir"]
+        cols = [
+            "factor",
+            "class",
+            "subclass",
+            "lookahead_score",
+            "d2_score",
+            "d4_score",
+            "d5_score",
+            "ic_correct_mean",
+            "ic_wrong_mean",
+            "sign_flip",
+            "n_dates_ic",
+            "ic_ir",
+        ]
         cols = [c for c in cols if c in high.columns]
         lines.append("| " + " | ".join(cols) + " |")
         lines.append("|" + "|".join(["---"] * len(cols)) + "|")
@@ -614,11 +750,13 @@ def render_report(
     if not lag_df.empty:
         lag_df["family"] = lag_df["factor"].str.replace(r"_lag\d+$", "", regex=True)
         lag_df["lag"] = lag_df["factor"].str.extract(r"_lag(\d+)$").astype(int)
-        lines.append("| family | lag0 IC | lag1 IC | lag3 IC | lag5 IC | lag10 IC | lag20 IC |")
+        lines.append(
+            "| family | lag0 IC | lag1 IC | lag3 IC | lag5 IC | lag10 IC | lag20 IC |"
+        )
         lines.append("|---|---|---|---|---|---|---|")
         for fam, g in lag_df.groupby("family"):
             g = g.sort_values("lag")
-            by_lag = dict(zip(g["lag"], g["ic_correct_mean"]))
+            by_lag = dict(zip(g["lag"], g["ic_correct_mean"], strict=False))
             row = [fam]
             for L in [0, 1, 3, 5, 10, 20]:
                 v = by_lag.get(L, float("nan"))
@@ -629,13 +767,23 @@ def render_report(
     # 抽样验证案例
     lines.append("## 6. 抽样验证案例（每 class 2 个）\n")
     samples: list[pd.DataFrame] = []
-    for cls, g in df.groupby("class"):
+    for _cls, g in df.groupby("class"):
         s = g.sample(min(2, len(g)), random_state=42)
         samples.append(s)
     if samples:
         samp = pd.concat(samples)
-        cols = ["factor", "class", "subclass", "lookahead_score", "level",
-                "ic_correct_mean", "ic_wrong_mean", "sign_flip", "ic_ir", "n_dates_ic"]
+        cols = [
+            "factor",
+            "class",
+            "subclass",
+            "lookahead_score",
+            "level",
+            "ic_correct_mean",
+            "ic_wrong_mean",
+            "sign_flip",
+            "ic_ir",
+            "n_dates_ic",
+        ]
         cols = [c for c in cols if c in samp.columns]
         lines.append("| " + " | ".join(cols) + " |")
         lines.append("|" + "|".join(["---"] * len(cols)) + "|")
@@ -658,10 +806,18 @@ def render_report(
     crit_event = df[(df["level"] == "critical") & (df["class"] == "event_flow")]
     crit_alpha = df[(df["level"] == "critical") & (df["class"] == "derived_alpha")]
     high_alpha = df[(df["level"] == "high") & (df["class"] == "derived_alpha")]
-    lines.append(f"- **label 类 critical**: {len(crit_label)} 个 — 应从因子列表排除，不参与 IC 排名（不影响 label 列本身的可用性）")
-    lines.append(f"- **event_flow 类 critical**: {len(crit_event)} 个 — 需逐因子 PIT audit，检查事件聚合窗口是否含未来信息")
-    lines.append(f"- **derived_alpha 类 critical**: {len(crit_alpha)} 个 — 需复核表达式与面板对齐方向")
-    lines.append(f"- **derived_alpha 类 high**: {len(high_alpha)} 个 — 抽样 IC shift 验证")
+    lines.append(
+        f"- **label 类 critical**: {len(crit_label)} 个 — 应从因子列表排除，不参与 IC 排名（不影响 label 列本身的可用性）"
+    )
+    lines.append(
+        f"- **event_flow 类 critical**: {len(crit_event)} 个 — 需逐因子 PIT audit，检查事件聚合窗口是否含未来信息"
+    )
+    lines.append(
+        f"- **derived_alpha 类 critical**: {len(crit_alpha)} 个 — 需复核表达式与面板对齐方向"
+    )
+    lines.append(
+        f"- **derived_alpha 类 high**: {len(high_alpha)} 个 — 抽样 IC shift 验证"
+    )
     lines.append("- **macro_factor + n_dates<30**: 直接设 min_dates_ic>=30 门槛即可")
     lines.append("- **lag 家族反号**: 已在 §5 表中标识，需独立 audit 面板构建路径")
     lines.append("")
@@ -670,6 +826,7 @@ def render_report(
 
 
 # ─────────────────── 主流程 ───────────────────
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -689,7 +846,11 @@ def main() -> int:
         return 1
 
     ts = time.strftime("%Y%m%d_%H%M%S")
-    out_dir = Path(args.out) if args.out else Path(f"data_cache/temp/audit/audit_lookahead_{ts}")
+    out_dir = (
+        Path(args.out)
+        if args.out
+        else Path(f"data_cache/temp/audit/audit_lookahead_{ts}")
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
     ckpt_dir = out_dir / "checkpoints"
     ckpt_dir.mkdir(exist_ok=True)
@@ -700,6 +861,7 @@ def main() -> int:
     logger.info(f"Loaded {len(fe)} factors from {src}")
 
     import subprocess
+
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
 
     # 注: 巨因子列表
@@ -731,18 +893,25 @@ def main() -> int:
                 rec = {"factor": n, "error": f"top_level: {type(e).__name__}: {e}"}
             rows.append(rec)
             if (i + 1) % 25 == 0:
-                pd.DataFrame(rows).to_csv(ckpt_dir / f"checkpoint_{i//25:04d}.csv", index=False)
+                pd.DataFrame(rows).to_csv(
+                    ckpt_dir / f"checkpoint_{i // 25:04d}.csv", index=False
+                )
                 elapsed = time.time() - t0
                 eta = (len(factor_names) - (i + 1)) / max((i + 1) / elapsed, 1e-9)
-                logger.info(f"  [{i+1}/{len(factor_names)}] {n} done, elapsed {elapsed:.0f}s, ETA {eta:.0f}s")
+                logger.info(
+                    f"  [{i + 1}/{len(factor_names)}] {n} done, elapsed {elapsed:.0f}s, ETA {eta:.0f}s"
+                )
                 gc.collect()
     else:
         # fork 模式：主进程先初始化 _GLOBAL（含 fe_lookup），fork 后子进程直接继承内存。
         import multiprocessing as mp
+
         ctx = mp.get_context("fork")
         _init_worker(START, END, fe_lookup_slim)
         with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as ex:
-            futures = {ex.submit(_process_one, n): i for i, n in enumerate(factor_names)}
+            futures = {
+                ex.submit(_process_one, n): i for i, n in enumerate(factor_names)
+            }
             done = 0
             for f in as_completed(futures):
                 i, n = futures[f], factor_names[futures[f]]
@@ -753,10 +922,14 @@ def main() -> int:
                 rows.append(rec)
                 done += 1
                 if done % 25 == 0:
-                    pd.DataFrame(rows).to_csv(ckpt_dir / f"checkpoint_{done//25:04d}.csv", index=False)
+                    pd.DataFrame(rows).to_csv(
+                        ckpt_dir / f"checkpoint_{done // 25:04d}.csv", index=False
+                    )
                     elapsed = time.time() - t0
                     eta = (len(factor_names) - done) / max(done / elapsed, 1e-9)
-                    logger.info(f"  [{done}/{len(factor_names)}] last={rec.get('factor','?')} elapsed {elapsed:.0f}s, ETA {eta:.0f}s")
+                    logger.info(
+                        f"  [{done}/{len(factor_names)}] last={rec.get('factor', '?')} elapsed {elapsed:.0f}s, ETA {eta:.0f}s"
+                    )
                     gc.collect()
 
     # 合并 + 后处理
@@ -766,7 +939,9 @@ def main() -> int:
     # 合并 full_eval 的 ic_ir / n_dates_ic / coverage（如果 worker 没塞全）
     for col in ["n_dates_ic", "ic_ir", "coverage"]:
         if col not in df.columns:
-            df[col] = df["factor"].map(lambda n: fe_lookup.get(n, {}).get(col, float("nan")))
+            df[col] = df["factor"].map(
+                lambda n: fe_lookup.get(n, {}).get(col, float("nan"))
+            )
 
     # Step 5: Detector 3 后处理 (lag 家族)
     df = _postprocess_detector3(df)
@@ -800,10 +975,14 @@ def main() -> int:
         "git_sha": sha,
         "elapsed_seconds": int(time.time() - t0),
     }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8"
+    )
     render_report(df, out_dir / "report.md", manifest)
-    logger.info(f"DONE: {manifest['n_critical']} critical / {manifest['n_high']} high / "
-                f"{manifest['n_medium']} medium / {manifest['n_low']} low, total {manifest['n_factors']}")
+    logger.info(
+        f"DONE: {manifest['n_critical']} critical / {manifest['n_high']} high / "
+        f"{manifest['n_medium']} medium / {manifest['n_low']} low, total {manifest['n_factors']}"
+    )
     logger.info(f"CSV:  {out_dir / 'factor_inventory.csv'}")
     logger.info(f"HTML: {out_dir / 'factor_inventory.html'}")
     logger.info(f"MD:   {out_dir / 'report.md'}")

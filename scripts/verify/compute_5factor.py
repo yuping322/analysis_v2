@@ -11,6 +11,7 @@
 
 数据时点: 2025-12-29 (基础数据) + 60 日收益窗口
 """
+
 import warnings
 from pathlib import Path
 
@@ -26,6 +27,7 @@ FACTOR_OUT.mkdir(parents=True, exist_ok=True)
 
 
 # ---------- 数据加载工具 ----------
+
 
 def read_parquet_dir(date_dir: Path, columns=None) -> pd.DataFrame:
     """读一个 date=YYYY-MM-DD 目录的 data.parquet,row-group by row-group 避开 schema merge"""
@@ -79,12 +81,18 @@ def load_financial_income(report_date: str) -> pd.DataFrame:
 def load_all_closes(end_date: str, n_days: int = 60) -> pd.DataFrame:
     """批量加载最近 n_days 的全市场 close,返回 wide 格式 [date x symbol]"""
     base = BASE / "daily" / "stock_daily"
-    all_dates = sorted([d.name.replace("date=", "") for d in base.iterdir() if d.is_dir() and d.name.startswith("date=")])
+    all_dates = sorted(
+        [
+            d.name.replace("date=", "")
+            for d in base.iterdir()
+            if d.is_dir() and d.name.startswith("date=")
+        ]
+    )
     if end_date not in all_dates:
         idx = max(i for i, d in enumerate(all_dates) if d <= end_date)
     else:
         idx = all_dates.index(end_date)
-    target_dates = all_dates[max(0, idx - n_days + 1): idx + 1]
+    target_dates = all_dates[max(0, idx - n_days + 1) : idx + 1]
 
     all_dfs2 = []
     for d in target_dates:
@@ -104,8 +112,7 @@ def load_all_closes(end_date: str, n_days: int = 60) -> pd.DataFrame:
     df = pd.concat(all_dfs2, ignore_index=True)
     # 去重 (date, symbol) 组合
     df = df.drop_duplicates(subset=["date", "symbol"], keep="last")
-    wide = df.pivot(index="date", columns="symbol", values="close").sort_index()
-    return wide
+    return df.pivot(index="date", columns="symbol", values="close").sort_index()
 
 
 def compute_residual_volatility_batch(closes_wide: pd.DataFrame) -> pd.Series:
@@ -116,11 +123,11 @@ def compute_residual_volatility_batch(closes_wide: pd.DataFrame) -> pd.Series:
     # 取最近 60 天
     rets = rets.tail(60)
     # 年化波动率
-    vol = rets.std() * np.sqrt(252)
-    return vol
+    return rets.std() * np.sqrt(252)
 
 
 # ---------- 5 因子计算 ----------
+
 
 def compute_rnoa_ttm(sym6: str, balance: dict, income: dict) -> float:
     """
@@ -132,7 +139,10 @@ def compute_rnoa_ttm(sym6: str, balance: dict, income: dict) -> float:
     if len(income) < 4 or len(balance) < 2:
         return np.nan
     sorted_dates = sorted(income.keys())[-4:]
-    op_profits = [income[d].get("operating_profit") or income[d].get("total_profit") for d in sorted_dates]
+    op_profits = [
+        income[d].get("operating_profit") or income[d].get("total_profit")
+        for d in sorted_dates
+    ]
     if any(p is None or pd.isna(p) for p in op_profits):
         return np.nan
     ttm_op = sum(op_profits)
@@ -179,7 +189,10 @@ def compute_sales_to_price_ratio(sym6: str, income: dict, market_cap: float) -> 
     if len(income) < 4:
         return np.nan
     sorted_dates = sorted(income.keys())[-4:]
-    revenues = [income[d].get("operating_revenue") or income[d].get("total_revenue") for d in sorted_dates]
+    revenues = [
+        income[d].get("operating_revenue") or income[d].get("total_revenue")
+        for d in sorted_dates
+    ]
     if any(r is None or pd.isna(r) for r in revenues):
         return np.nan
     ttm_rev = sum(revenues)
@@ -202,7 +215,9 @@ def compute_ap_turnover_rate(sym6: str, income: dict, balance: dict) -> float:
     if len(sorted_bal) < 1:
         return np.nan
     ap_now = balance[sorted_bal[-1]].get("accounts_payable", np.nan)
-    np_now = balance[sorted_bal[-1]].get("bonds_payable", np.nan)  # 注: 应付票据字段名需核对
+    np_now = balance[sorted_bal[-1]].get(
+        "bonds_payable", np.nan
+    )  # 注: 应付票据字段名需核对
     prep_now = balance[sorted_bal[-1]].get("prepayments", np.nan)
     ap_avg = np.nan
     if pd.notna(ap_now):
@@ -218,6 +233,7 @@ def compute_residual_volatility(symbol: str, end_date: str) -> float:
 
 
 # ---------- 主流程 ----------
+
 
 def main():
     target_date = "2025-12-29"
@@ -267,40 +283,70 @@ def main():
         sym_upper = sym.upper()  # balance/income 用大写后缀
 
         # balance/income 数据查找
-        bal = {d: data.get(sym_upper, {}) for d, data in balance_data.items() if sym_upper in data}
-        inc = {d: data.get(sym_upper, {}) for d, data in income_data.items() if sym_upper in data}
+        bal = {
+            d: data.get(sym_upper, {})
+            for d, data in balance_data.items()
+            if sym_upper in data
+        }
+        inc = {
+            d: data.get(sym_upper, {})
+            for d, data in income_data.items()
+            if sym_upper in data
+        }
 
         # 估值
         val_row = valuation[valuation.sym6 == sym6]
-        mc = float(val_row.market_cap.iloc[0]) if len(val_row) > 0 and pd.notna(val_row.market_cap.iloc[0]) else np.nan
+        mc = (
+            float(val_row.market_cap.iloc[0])
+            if len(val_row) > 0 and pd.notna(val_row.market_cap.iloc[0])
+            else np.nan
+        )
 
         rnoa = compute_rnoa_ttm(sym6, bal, inc)
         quick = compute_quick_ratio(sym6, bal)
         sp = compute_sales_to_price_ratio(sym6, inc, mc)
         ap = compute_ap_turnover_rate(sym6, inc, bal)
-        rv = float(rv_series[sym]) if sym in rv_series.index and pd.notna(rv_series[sym]) else np.nan
+        rv = (
+            float(rv_series[sym])
+            if sym in rv_series.index and pd.notna(rv_series[sym])
+            else np.nan
+        )
 
-        results.append({
-            "symbol": sym,
-            "sym6": sym6,
-            "close": row.close,
-            "market_cap": mc,
-            "rnoa_ttm": rnoa,
-            "quick_ratio": quick,
-            "sales_to_price_ratio": sp,
-            "accounts_payable_turnover_rate": ap,
-            "residual_volatility": rv,
-        })
+        results.append(
+            {
+                "symbol": sym,
+                "sym6": sym6,
+                "close": row.close,
+                "market_cap": mc,
+                "rnoa_ttm": rnoa,
+                "quick_ratio": quick,
+                "sales_to_price_ratio": sp,
+                "accounts_payable_turnover_rate": ap,
+                "residual_volatility": rv,
+            }
+        )
 
     df = pd.DataFrame(results)
     print(f"   5 因子计算完成: {len(df)} 只")
-    for col in ["rnoa_ttm","quick_ratio","sales_to_price_ratio","accounts_payable_turnover_rate","residual_volatility"]:
+    for col in [
+        "rnoa_ttm",
+        "quick_ratio",
+        "sales_to_price_ratio",
+        "accounts_payable_turnover_rate",
+        "residual_volatility",
+    ]:
         valid = df[col].notna().sum()
-        print(f"   {col}: {valid}/{len(df)} 有效 ({valid/len(df)*100:.1f}%)")
+        print(f"   {col}: {valid}/{len(df)} 有效 ({valid / len(df) * 100:.1f}%)")
 
     # 4. 截面粉型 (排除 NaN)
     print("\n4. 截面粉型 (per 因子)...")
-    for col in ["rnoa_ttm","quick_ratio","sales_to_price_ratio","accounts_payable_turnover_rate","residual_volatility"]:
+    for col in [
+        "rnoa_ttm",
+        "quick_ratio",
+        "sales_to_price_ratio",
+        "accounts_payable_turnover_rate",
+        "residual_volatility",
+    ]:
         # residual_volatility 是反向因子,值越低越好 → 反转
         if col == "residual_volatility":
             df[f"{col}_pct"] = (1 - df[col].rank(pct=True)) * 100
@@ -323,7 +369,7 @@ def main():
 
     # 5. TOP 30
     top30 = df_valid.nlargest(30, "composite_score")[
-        ["symbol","close","market_cap","composite_score"] + pct_cols
+        ["symbol", "close", "market_cap", "composite_score", *pct_cols]
     ].reset_index(drop=True)
     print("\n5. TOP 30 (前 10):")
     print(top30.head(10).to_string())
@@ -337,12 +383,12 @@ def main():
         if len(byd_all) > 0:
             print("   不在 valid (>=3 因子),原始数据:")
             r = byd_all.iloc[0]
-            for col in ["rnoa_ttm","quick_ratio","sales_to_price_ratio","accounts_payable_turnover_rate","residual_volatility"] + pct_cols:
+            for col in ["rnoa_ttm", "quick_ratio", "sales_to_price_ratio", "accounts_payable_turnover_rate", "residual_volatility", *pct_cols]:
                 print(f"     {col}: {r[col]}")
     else:
         r = byd.iloc[0]
         print(f"   综合分: {r.composite_score:.1f}")
-        for col in ["rnoa_ttm","quick_ratio","sales_to_price_ratio","accounts_payable_turnover_rate","residual_volatility"] + pct_cols:
+        for col in ["rnoa_ttm", "quick_ratio", "sales_to_price_ratio", "accounts_payable_turnover_rate", "residual_volatility", *pct_cols]:
             print(f"     {col}: raw={r[col]}")
 
     # 7. 5 因子 IC (用最近 20 日收益)
@@ -350,7 +396,13 @@ def main():
     fwd_returns = compute_forward_returns(target_date, 20)
     ic_results = {}
     ic_raw_results = {}
-    for col in ["rnoa_ttm","quick_ratio","sales_to_price_ratio","accounts_payable_turnover_rate","residual_volatility"]:
+    for col in [
+        "rnoa_ttm",
+        "quick_ratio",
+        "sales_to_price_ratio",
+        "accounts_payable_turnover_rate",
+        "residual_volatility",
+    ]:
         merged = df_valid[["sym6", col]].merge(fwd_returns, on="sym6", how="inner")
         merged = merged.dropna()
         if len(merged) > 30:
@@ -363,7 +415,9 @@ def main():
                 ic_inv = ic_raw
             ic_raw_results[col] = float(ic_raw)
             ic_results[col] = float(ic_inv)
-            print(f"   {col}: raw_IC={ic_raw:+.4f}, used_IC={ic_inv:+.4f} (n={len(merged)})")
+            print(
+                f"   {col}: raw_IC={ic_raw:+.4f}, used_IC={ic_inv:+.4f} (n={len(merged)})"
+            )
         else:
             ic_results[col] = np.nan
             ic_raw_results[col] = np.nan
@@ -373,17 +427,25 @@ def main():
     print(f"\n8. 保存结果到 {FACTOR_OUT}/...")
     df_valid.to_parquet(FACTOR_OUT / "all_factors.parquet", index=False)
     top30.to_parquet(FACTOR_OUT / "top30.parquet", index=False)
-    pd.DataFrame({
-        "ic_raw_20d": pd.Series(ic_raw_results),
-        "ic_used_20d": pd.Series(ic_results),
-    }).to_csv(FACTOR_OUT / "ic_20d.csv")
+    pd.DataFrame(
+        {
+            "ic_raw_20d": pd.Series(ic_raw_results),
+            "ic_used_20d": pd.Series(ic_results),
+        }
+    ).to_csv(FACTOR_OUT / "ic_20d.csv")
 
     # BYD 报告
     byd_full = df[df.sym6 == "002594"].iloc[0]
     with open(FACTOR_OUT / "byd_002594.txt", "w") as f:
         f.write("=== 002594 比亚迪 5 因子实测 ===\n")
         f.write(f"数据时点: {target_date}\n\n")
-        for col in ["rnoa_ttm","quick_ratio","sales_to_price_ratio","accounts_payable_turnover_rate","residual_volatility"]:
+        for col in [
+            "rnoa_ttm",
+            "quick_ratio",
+            "sales_to_price_ratio",
+            "accounts_payable_turnover_rate",
+            "residual_volatility",
+        ]:
             pct_col = f"{col}_pct"
             pct_val = byd_full.get(pct_col, np.nan)
             raw_val = byd_full.get(col, np.nan)
@@ -399,22 +461,28 @@ def main():
 def compute_forward_returns(date: str, n_days: int = 20) -> pd.DataFrame:
     """计算 date 之后 n_days 的累计收益"""
     base = BASE / "daily" / "stock_daily"
-    all_dates = sorted([d.name.replace("date=", "") for d in base.iterdir() if d.is_dir() and d.name.startswith("date=")])
+    all_dates = sorted(
+        [
+            d.name.replace("date=", "")
+            for d in base.iterdir()
+            if d.is_dir() and d.name.startswith("date=")
+        ]
+    )
     if date not in all_dates:
         idx = max(i for i, d in enumerate(all_dates) if d <= date)
     else:
         idx = all_dates.index(date)
-    end_dates = all_dates[idx+1: idx+1+n_days+1]
+    end_dates = all_dates[idx + 1 : idx + 1 + n_days + 1]
 
     # 起点 close
-    start = read_parquet_dir(base / f"date={date}", columns=["symbol","close"])
+    start = read_parquet_dir(base / f"date={date}", columns=["symbol", "close"])
     start["sym6"] = start.symbol.str.replace(r"\.(sz|sh|bj)$", "", regex=True)
     start = start.set_index("sym6")["close"].to_dict()
 
     # 终点 close (用最后可用日期)
     end_close = None
     for d in reversed(end_dates):
-        ed = read_parquet_dir(base / f"date={d}", columns=["symbol","close"])
+        ed = read_parquet_dir(base / f"date={d}", columns=["symbol", "close"])
         if not ed.empty and len(ed) > 100:
             end_close = ed
             break

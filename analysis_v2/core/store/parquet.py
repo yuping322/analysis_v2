@@ -19,7 +19,6 @@ from .validator import SchemaValidationError, SchemaValidator
 logger = logging.getLogger(__name__)
 
 
-
 # ═══════════════════════════════════════════════════════════════
 # Standalone atomic parquet writer — canonical write function
 # ═══════════════════════════════════════════════════════════════
@@ -75,7 +74,11 @@ def write_atomic_parquet(
             target_type = None
 
             # null → string: schema says string but pyarrow inferred null for all-null column
-            if pa.types.is_null(col_type) and schema and schema.get(col_name) == "string":
+            if (
+                pa.types.is_null(col_type)
+                and schema
+                and schema.get(col_name) == "string"
+            ):
                 target_type = pa.string()
 
             # large_string → string (cross-partition schema consistency)
@@ -86,7 +89,9 @@ def write_atomic_parquet(
             # DuckDB / pyarrow may produce dictionary<string> for string/date columns
             if pa.types.is_dictionary(col_type):
                 value_type = col_type.value_type
-                if pa.types.is_string(value_type) or pa.types.is_large_string(value_type):
+                if pa.types.is_string(value_type) or pa.types.is_large_string(
+                    value_type
+                ):
                     if schema and schema.get(col_name) in ("date",):
                         target_type = pa.date32()
                     else:
@@ -95,10 +100,13 @@ def write_atomic_parquet(
             if target_type is not None:
                 logger.debug(
                     "Normalizing column '%s' from %s to %s",
-                    col_name, col_type, target_type,
+                    col_name,
+                    col_type,
+                    target_type,
                 )
                 table = table.set_column(
-                    col_idx, pa.field(col_name, target_type),
+                    col_idx,
+                    pa.field(col_name, target_type),
                     table.column(col_idx).cast(target_type),
                 )
 
@@ -112,7 +120,8 @@ def write_atomic_parquet(
                     if pa.types.is_timestamp(col_type):
                         logger.debug(
                             "Converting date column '%s' from %s to date32",
-                            col_name, col_type,
+                            col_name,
+                            col_type,
                         )
                         table = table.set_column(
                             col_idx,
@@ -132,8 +141,6 @@ def write_atomic_parquet(
             tmp_path.unlink(missing_ok=True)
         raise OSError(f"Failed to write parquet file '{target_path}': {e}") from e
     return target_path
-
-
 
 
 class PartitionManager:
@@ -170,7 +177,6 @@ class PartitionManager:
         partition_value: str | None = None,
     ) -> Path:
 
-
         norm_value = self._normalize_partition_value(partition_by, partition_value)
         if partition_by and norm_value:
             return (
@@ -185,7 +191,6 @@ class PartitionManager:
         partition_by: str | None,
         partition_value: str | None = None,
     ) -> Path:
-
 
         if partition_by and partition_value:
             return (
@@ -308,6 +313,7 @@ class PartitionManager:
         except FileNotFoundError:
             return False
 
+
 class AtomicWriter:
     def __init__(
         self,
@@ -350,7 +356,8 @@ class AtomicWriter:
         if partition_by and partition_by in data.columns:
             logger.debug(
                 "Dropping embedded partition column '%s' from table=%s",
-                partition_by, table,
+                partition_by,
+                table,
             )
             data = data.drop(columns=[partition_by])
 
@@ -392,7 +399,6 @@ class AtomicWriter:
         storage_layer: str = "meta",
     ) -> Path:
 
-
         out_dir = self.base_dir / storage_layer / table
         self.partition_manager.ensure_dir(out_dir)
         prepared_data = self._validate_and_prepare(
@@ -419,8 +425,7 @@ class AtomicWriter:
         preserve_extra: bool = False,
     ) -> pd.DataFrame:
         prepared = normalize_for_storage(
-            data, schema=schema, primary_key=primary_key,
-            preserve_extra=preserve_extra
+            data, schema=schema, primary_key=primary_key, preserve_extra=preserve_extra
         )
         if prepared.empty:
             return prepared
@@ -428,8 +433,8 @@ class AtomicWriter:
         # Normalize all datetime64 variants to datetime64[us] for consistent Parquet storage
         for col in prepared.columns:
             dtype = prepared[col].dtype
-            if str(dtype).startswith('datetime64') and dtype != 'datetime64[us]':
-                prepared[col] = prepared[col].astype('datetime64[us]')
+            if str(dtype).startswith("datetime64") and dtype != "datetime64[us]":
+                prepared[col] = prepared[col].astype("datetime64[us]")
 
         if skip_validation or schema is None:
             return prepared
@@ -456,7 +461,6 @@ class AtomicWriter:
         target_path: Path,
         schema: dict[str, str] | None = None,
     ) -> Path:
-
 
         return write_atomic_parquet(
             data,

@@ -132,12 +132,14 @@ def _scan_file(path: Path) -> list[dict]:
             ):
                 continue
 
-            issues.append({
-                "line": line_num,
-                "name": name,
-                "suggestion": suggestion,
-                "severity": severity,
-            })
+            issues.append(
+                {
+                    "line": line_num,
+                    "name": name,
+                    "suggestion": suggestion,
+                    "severity": severity,
+                }
+            )
 
     return issues
 
@@ -195,7 +197,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    parser = subparsers.add_parser("doctor", help="Scan .py files for anti-patterns and suggest replacements")
+    parser = subparsers.add_parser(
+        "doctor", help="Scan .py files for anti-patterns and suggest replacements"
+    )
     parser.add_argument("path", type=str, help="Path to .py file or directory to scan")
     parser.set_defaults(handler=_cmd_doctor)
 

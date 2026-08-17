@@ -3,6 +3,7 @@
 Covers: registration, instantiation, detect() with mocked and real data,
 SignalDetector integration, empty/invalid edge cases.
 """
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock, PropertyMock, patch
@@ -34,19 +35,22 @@ SIGNAL_NAMES = [
 def mock_daily_data():
     """Synthetic OHLCV + open_interest for 252 trading days."""
     import numpy as np
+
     rng = np.random.default_rng(42)
     dates = pd.bdate_range("2024-01-01", periods=252)
     n = len(dates)
     base = 4000.0 + np.cumsum(rng.normal(0, 50, n))
-    df = pd.DataFrame({
-        "open": base + rng.normal(0, 10, n),
-        "high": base + abs(rng.normal(20, 15, n)),
-        "low": base - abs(rng.normal(20, 15, n)),
-        "close": base + rng.normal(0, 10, n),
-        "volume": abs(rng.integers(100_000, 2_000_000, n)),
-        "open_interest": abs(rng.integers(50_000, 500_000, n)),
-    }, index=dates)
-    return df
+    return pd.DataFrame(
+        {
+            "open": base + rng.normal(0, 10, n),
+            "high": base + abs(rng.normal(20, 15, n)),
+            "low": base - abs(rng.normal(20, 15, n)),
+            "close": base + rng.normal(0, 10, n),
+            "volume": abs(rng.integers(100_000, 2_000_000, n)),
+            "open_interest": abs(rng.integers(50_000, 500_000, n)),
+        },
+        index=dates,
+    )
 
 
 # =========================================================================
@@ -98,7 +102,9 @@ class TestInstantiation:
             assert inst._data_source is mock_ds
 
     def test_different_params(self):
-        inst = CommodityTrendSignal(fast_ma=10, slow_ma=30, breakout_window=40, trend_strength_threshold=2.0)
+        inst = CommodityTrendSignal(
+            fast_ma=10, slow_ma=30, breakout_window=40, trend_strength_threshold=2.0
+        )
         assert inst.fast_ma == 10
         assert inst.slow_ma == 30
 
@@ -180,7 +186,9 @@ class TestEdgeCases:
     def test_empty_dataframe(self):
         """DataFrame with correct schema but 0 rows"""
         mock_ds = MagicMock()
-        empty_df = pd.DataFrame(columns=["open", "high", "low", "close", "volume", "open_interest"])
+        empty_df = pd.DataFrame(
+            columns=["open", "high", "low", "close", "volume", "open_interest"]
+        )
         mock_ds.get_commodity_futures_daily.return_value = empty_df
         for name in SIGNAL_NAMES:
             cls = SignalRegistry.get(name)
@@ -203,7 +211,17 @@ class TestEdgeCases:
 
     def test_too_few_rows(self):
         mock_ds = MagicMock()
-        df = pd.DataFrame({"open": [100], "high": [110], "low": [90], "close": [105], "volume": [1000], "open_interest": [500]}, index=pd.DatetimeIndex(["2024-06-01"]))
+        df = pd.DataFrame(
+            {
+                "open": [100],
+                "high": [110],
+                "low": [90],
+                "close": [105],
+                "volume": [1000],
+                "open_interest": [500],
+            },
+            index=pd.DatetimeIndex(["2024-06-01"]),
+        )
         mock_ds.get_commodity_futures_daily.return_value = df
         for name in SIGNAL_NAMES:
             cls = SignalRegistry.get(name)
@@ -249,7 +267,9 @@ class TestSignalDetectorIntegration:
         mock_ds = MagicMock()
         mock_ds.get_commodity_futures_daily.return_value = mock_daily_data
 
-        detector = SignalDetector.from_registry(["commodity_trend"], data_source=mock_ds)
+        detector = SignalDetector.from_registry(
+            ["commodity_trend"], data_source=mock_ds
+        )
         result = detector.detect("commodity_trend", "螺纹钢主连")
         assert isinstance(result, pd.DataFrame)
 

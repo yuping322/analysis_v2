@@ -45,9 +45,7 @@ def test_live_disabled_by_default():
 def test_compute_returns_empty_without_touching_data_source(factor_cls):
     """默认关闭时，compute() 直接返回空 Series，且不得调用 _get_data_source。"""
     factor = factor_cls()
-    with patch(
-        "analysis_v2.factors.llm_factors._get_data_source"
-    ) as mock_get_ds:
+    with patch("analysis_v2.factors.llm_factors._get_data_source") as mock_get_ds:
         result = factor.compute("000001.SZ", end_date="2024-12-31")
         assert isinstance(result, pd.Series)
         assert result.empty
@@ -69,9 +67,7 @@ def test_live_enabled_reaches_data_source(monkeypatch):
     """开启后应正常走到数据源（不再被早退拦截）。"""
     monkeypatch.setenv("ANALYSIS_LLM_LIVE", "1")
     factor = LLMQASentimentFactor()
-    with patch(
-        "analysis_v2.factors.llm_factors._get_data_source"
-    ) as mock_get_ds:
+    with patch("analysis_v2.factors.llm_factors._get_data_source") as mock_get_ds:
         mock_ds = MagicMock()
         mock_ds.get_interactive_qa.return_value = pd.DataFrame()
         mock_get_ds.return_value = mock_ds

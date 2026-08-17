@@ -81,9 +81,7 @@ class DecayMonitor:
     certificate_dir: Path = field(
         default_factory=lambda: Path("data_cache/strategy_certificates")
     )
-    state_dir: Path = field(
-        default_factory=lambda: Path("data_cache/temp/decay_state")
-    )
+    state_dir: Path = field(default_factory=lambda: Path("data_cache/temp/decay_state"))
     config: DecayConfig = field(default_factory=DecayConfig)
 
     def _state_path(self, strategy_name: str) -> Path:
@@ -191,8 +189,7 @@ class DecayMonitor:
             streak=new_streak,
             should_retire=should_retire,
             reason=(
-                f"ratio<{ratio_threshold:.2f} for {new_streak} consecutive "
-                f"checks"
+                f"ratio<{ratio_threshold:.2f} for {new_streak} consecutive checks"
                 if should_retire
                 else ""
             ),
@@ -239,9 +236,7 @@ class DecayMonitor:
         net = result.net_returns.replace([np.inf, -np.inf], np.nan).dropna()
         std = float(net.std(ddof=1)) if len(net) > 1 else 0.0
         current = (
-            float(net.mean()) / std * float(np.sqrt(252.0))
-            if std > 1e-12
-            else 0.0
+            float(net.mean()) / std * float(np.sqrt(252.0)) if std > 1e-12 else 0.0
         )
         verdict = self.evaluate_against_value(strategy_meta, current)
         if verdict.should_retire and registry is not None:

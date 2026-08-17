@@ -43,7 +43,6 @@ _OUT_DIR = os.path.join(
 ALL_IC_CSV = os.path.join(_OUT_DIR, "all_factors_ic.csv")
 
 
-
 from .builder import load_panels
 from .clustering import cluster_factors, compute_correlation
 from .evaluation import run_enumeration
@@ -84,7 +83,7 @@ def run_composite_research(
     panel_subset = {n: panels[n] for n in names_list}
     names, corr_mat = compute_correlation(panel_subset, invert_set)
 
-    clusters, linkage = cluster_factors(names, corr_mat, corr_threshold)
+    clusters, _linkage = cluster_factors(names, corr_mat, corr_threshold)
     n_clusters = len(set(clusters))
     logger.info(f"Clusters at threshold={corr_threshold}: {n_clusters}")
 
@@ -122,9 +121,8 @@ def run_composite_research(
     logger.info("Pre-computing z-score panels...")
 
     def xz(dfx):
-        return (
-            dfx.subtract(dfx.mean(axis=1), axis=0)
-            .div(dfx.std(axis=1).replace(0, np.nan), axis=0)
+        return dfx.subtract(dfx.mean(axis=1), axis=0).div(
+            dfx.std(axis=1).replace(0, np.nan), axis=0
         )
 
     base2 = Path(cache_dir) / "market_data" / "daily"

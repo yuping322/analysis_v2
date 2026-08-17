@@ -11,6 +11,7 @@ Usage:
   uv run python scripts/strategy_a/src/tracker.py --strategy S16_QualityGrowth
   uv run python scripts/strategy_a/src/tracker.py --save /tmp/tracker
 """
+
 from __future__ import annotations
 
 import argparse
@@ -48,7 +49,9 @@ def load_previous_picks(tracker_dir: Path, strategy: str) -> set[str] | None:
     return None
 
 
-def save_current_picks(tracker_dir: Path, strategy: str, picks_df: pd.DataFrame, date: str):
+def save_current_picks(
+    tracker_dir: Path, strategy: str, picks_df: pd.DataFrame, date: str
+):
     """Save current picks to CSV with date prefix and as latest."""
     tracker_dir.mkdir(parents=True, exist_ok=True)
     # Save dated copy
@@ -72,7 +75,10 @@ def main() -> int:
     meta = ALL_STRATEGIES.get(args.strategy)
     if meta is None:
         available = sorted(ALL_STRATEGIES)
-        print(f"Unknown strategy: {args.strategy}. Available: {available}", file=sys.stderr)
+        print(
+            f"Unknown strategy: {args.strategy}. Available: {available}",
+            file=sys.stderr,
+        )
         return 1
 
     tracker_dir = Path(args.save) if args.save else TRACKER_DIR
@@ -94,7 +100,11 @@ def main() -> int:
     current_symbols = set(picks["symbol"].tolist())
     new_entries = current_symbols - prev_symbols if prev_symbols else current_symbols
     removed = prev_symbols - current_symbols if prev_symbols else set()
-    turnover = (len(new_entries) + len(removed)) / (2 * len(current_symbols)) if current_symbols else 0.0
+    turnover = (
+        (len(new_entries) + len(removed)) / (2 * len(current_symbols))
+        if current_symbols
+        else 0.0
+    )
 
     print(f"\n=== {args.strategy} Tracker — {target_date} ===")
     print(f"  Top-{k} picks: {len(current_symbols)} stocks")

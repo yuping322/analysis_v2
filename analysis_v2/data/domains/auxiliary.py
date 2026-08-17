@@ -28,9 +28,9 @@ class AuxiliaryDataMixin(DomainMixin):
         end_date: str | None = None,
         count: int | None = None,
     ) -> pd.DatetimeIndex:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
-        from ...schemas.contracts.auxiliary import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.auxiliary import TABLES
 
         td = next(t for t in TABLES if t.name == "trading_calendar")
         df = self.manager.read(td.name)
@@ -70,7 +70,7 @@ class AuxiliaryDataMixin(DomainMixin):
         return result
 
     def get_st_stocks(self: Any) -> list[str]:
-        from ...schemas.contracts.concept import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.concept import TABLES
 
         td = next(t for t in TABLES if t.name == "st_history")
         df = self.manager.read(td.name)
@@ -84,7 +84,7 @@ class AuxiliaryDataMixin(DomainMixin):
         """返回 dict 而不是 DataFrame——照抄旧 `storage.py::get_stock_info`
         （含其字段缺口：`industry`/`delist_date`/`special_name` 本就是硬编码
         空值，不是这次迁移引入的缺失）。"""
-        from ...schemas.contracts.auxiliary import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.auxiliary import TABLES
 
         td = next(t for t in TABLES if t.name == "stock_info")
         df = self.manager.read(td.name, where={"symbol": _symbol_variants(symbol)})

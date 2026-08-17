@@ -17,6 +17,7 @@
 
 注: 由于 dim_daily_scores 仅覆盖 2024-2026, 是 mid-sample 测试
 """
+
 from __future__ import annotations
 
 import json
@@ -67,8 +68,7 @@ def load_dimension_scores() -> pd.DataFrame:
     f = MA_DIR / "dim_daily_scores.csv"
     df = pd.read_csv(f)
     df["date"] = pd.to_datetime(df["date"])
-    df = df.set_index("date").sort_index()
-    return df
+    return df.set_index("date").sort_index()
 
 
 def load_dimension_daily_alpha() -> pd.DataFrame:
@@ -133,14 +133,16 @@ def backtest_strategy(
             out[dim] = panel * w
         # 对齐索引, 求和
         if not out:
-            raise ValueError("No valid dimension columns")
+            msg = "No valid dimension columns"
+            raise ValueError(msg)
         panels = list(out.values())
         composite = panels[0]
         for p in panels[1:]:
             composite = composite.add(p, fill_value=0.0)
     else:
         # 宽格式: date 是 index, columns 都是维度 (但无 instrument 列)
-        raise ValueError("需要 instrument 列, 当前 scores 格式未识别")
+        msg = "需要 instrument 列, 当前 scores 格式未识别"
+        raise ValueError(msg)
 
     # 对每个调仓日选 top-k
     rebal_dates = composite.resample(rebalance).last().index  # 月末
@@ -179,9 +181,7 @@ def simple_long_only_backtest(
     for p in panels[1:]:
         composite = composite.add(p, fill_value=0.0)
 
-    rebal_dates_idx = pd.DatetimeIndex(
-        composite.resample(rebalance_freq).last().index
-    )
+    rebal_dates_idx = pd.DatetimeIndex(composite.resample(rebalance_freq).last().index)
     rebal_dates = []
     for d in rebal_dates_idx:
         # resample ME 给月末, 但 composite.index 是交易日, 找最接近的 <= d
@@ -318,7 +318,9 @@ def main():
 
     # 1. 加载日 alpha
     dim_alpha = load_dimension_daily_alpha()
-    print(f"加载 13dim_alpha_daily: {dim_alpha.shape}, 日期 {dim_alpha.index[0]} ~ {dim_alpha.index[-1]}")
+    print(
+        f"加载 13dim_alpha_daily: {dim_alpha.shape}, 日期 {dim_alpha.index[0]} ~ {dim_alpha.index[-1]}"
+    )
     print(f"维度: {list(dim_alpha.columns)}\n")
 
     # 2. 跑不同 lookback/top-n 配置
@@ -413,12 +415,14 @@ def main():
     print(f"\n保存: {out_json}")
 
     # 6. 保存 equity 曲线 CSV
-    curve_df = pd.DataFrame({
-        "long_only": res["equity_long_only"],
-        "short_only": res["equity_short_only"],
-        "long_short": res["equity_ls"],
-        "long_short_net": res["equity_ls_net"],
-    })
+    curve_df = pd.DataFrame(
+        {
+            "long_only": res["equity_long_only"],
+            "short_only": res["equity_short_only"],
+            "long_short": res["equity_ls"],
+            "long_short_net": res["equity_ls_net"],
+        }
+    )
     curve_csv = OUT_DIR / "equity_curve.csv"
     curve_df.to_csv(curve_csv)
     print(f"保存: {curve_csv}")

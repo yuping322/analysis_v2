@@ -63,7 +63,9 @@ def test_manifest_extras_does_not_override_outputs(tmp_path: Path) -> None:
     assert mj["outputs"] == ["a.csv"], "extras was allowed to clobber outputs"
 
 
-def test_set_result_can_be_called_multiple_times_stage_progression(tmp_path: Path) -> None:
+def test_set_result_can_be_called_multiple_times_stage_progression(
+    tmp_path: Path,
+) -> None:
     """Bug 1: set_result 应该可被多次调用，最后一次生效。"""
     cat = tmp_path / "out"
     with run_scope("test", "test", cat) as ctx:

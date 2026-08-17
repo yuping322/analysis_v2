@@ -7,6 +7,7 @@
 
 HTTP 失败 (非 2xx / 超时) 抛异常, 由 Router 捕获。
 """
+
 from __future__ import annotations
 
 from typing import Any, Literal
@@ -57,9 +58,7 @@ class WebhookNotifier(Notifier):
             return {
                 "msg_type": "interactive",
                 "card": {
-                    "header": {
-                        "title": {"tag": "plain_text", "content": prefix}
-                    },
+                    "header": {"title": {"tag": "plain_text", "content": prefix}},
                     "elements": [{"tag": "markdown", "content": message}],
                 },
             }

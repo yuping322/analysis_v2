@@ -80,7 +80,9 @@ class TestComputeDimZscore:
 
     def test_mixed_int_and_float(self):
         """int 和 float 列混合。"""
-        df = pd.DataFrame({"f_int": [1, 2, 3, 4, 5], "f_float": [0.1, 0.2, 0.3, 0.4, 0.5]})
+        df = pd.DataFrame(
+            {"f_int": [1, 2, 3, 4, 5], "f_float": [0.1, 0.2, 0.3, 0.4, 0.5]}
+        )
         result = hist_mod.compute_dim_zscore(df, ["f_int", "f_float"])
         assert not result.isna().all()
         assert result.dtype == np.float64
@@ -107,7 +109,9 @@ class TestComputeDimZscore:
         """多因子等权合成: 结果应为各单因子 z-score 的平均。"""
         single_a = hist_mod.compute_dim_zscore(zscore_test_data, ["factor_a"]).fillna(0)
         single_b = hist_mod.compute_dim_zscore(zscore_test_data, ["factor_b"]).fillna(0)
-        both = hist_mod.compute_dim_zscore(zscore_test_data, ["factor_a", "factor_b"]).fillna(0)
+        both = hist_mod.compute_dim_zscore(
+            zscore_test_data, ["factor_a", "factor_b"]
+        ).fillna(0)
         expected = (single_a + single_b) / 2
         pd.testing.assert_series_equal(both, expected)
 
@@ -115,7 +119,9 @@ class TestComputeDimZscore:
 class TestGetDimensionFactors:
     """get_dimension_factors(df, dim_name, factor_catalog) -> list[str]"""
 
-    def test_with_catalog_uses_catalog(self, synthetic_factor_df, synthetic_factor_catalog):
+    def test_with_catalog_uses_catalog(
+        self, synthetic_factor_df, synthetic_factor_catalog
+    ):
         """有 catalog 时优先使用 catalog。"""
         cols = hist_mod.get_dimension_factors(
             synthetic_factor_df, "防御底仓(Defense)", synthetic_factor_catalog
@@ -141,9 +147,9 @@ class TestGetDimensionFactors:
 
     def test_all_factors_unavailable(self):
         """DataFrame 无匹配列时返回 numeric cols fallback。"""
-        df = pd.DataFrame({
-            "instrument": ["000001.sz"], "close": [10.0], "date": ["2024-01-01"]
-        })
+        df = pd.DataFrame(
+            {"instrument": ["000001.sz"], "close": [10.0], "date": ["2024-01-01"]}
+        )
         cols = hist_mod.get_dimension_factors(df, "进攻Alpha(Alpha)")
         # metadata 列都被排除, 空列表
         assert isinstance(cols, list)
@@ -156,7 +162,9 @@ class TestGetDimensionFactors:
         result = hist_mod.get_dimension_factors(df, "防御底仓(Defense)")
         assert len(result) <= 20
 
-    def test_different_dims_return_different_cols(self, synthetic_factor_df, synthetic_factor_catalog):
+    def test_different_dims_return_different_cols(
+        self, synthetic_factor_df, synthetic_factor_catalog
+    ):
         """不同维度返回不同因子集。"""
         defense = hist_mod.get_dimension_factors(
             synthetic_factor_df, "防御底仓(Defense)", synthetic_factor_catalog
@@ -177,13 +185,19 @@ class TestLoadFactorCatalog:
         if isinstance(result, pd.DataFrame):
             # No assertion needed - just verify type
             pass
-        assert hasattr(result, 'empty')
+        assert hasattr(result, "empty")
 
-    def test_catalog_has_expected_columns(self, temp_output_dir, synthetic_factor_catalog):
+    def test_catalog_has_expected_columns(
+        self, temp_output_dir, synthetic_factor_catalog
+    ):
         """catalog 有 dimension, factor, category 三列。"""
         cat_path = temp_output_dir / "dimension_factor_catalog.csv"
         synthetic_factor_catalog.to_csv(str(cat_path), index=False)
-        assert list(synthetic_factor_catalog.columns) == ["dimension", "factor", "category"]
+        assert list(synthetic_factor_catalog.columns) == [
+            "dimension",
+            "factor",
+            "category",
+        ]
 
 
 class TestLoadFactorsConsolidated:
@@ -230,17 +244,23 @@ class TestLoadFactorsFileGroup:
 class TestMain:
     """main() 端到端验证."""
 
-    def test_main_creates_output_files(self, temp_factor_data_dir, temp_output_dir, monkeypatch):
+    def test_main_creates_output_files(
+        self, temp_factor_data_dir, temp_output_dir, monkeypatch
+    ):
         output = str(temp_output_dir / "output")
         os.makedirs(output, exist_ok=True)
 
         test_args = [
             "historical_dim_alpha_v2.py",
-            "--years", "2024",
-            "--parquet-dir", str(temp_factor_data_dir),
-            "--output-dir", output,
+            "--years",
+            "2024",
+            "--parquet-dir",
+            str(temp_factor_data_dir),
+            "--output-dir",
+            output,
             "--consolidated",
-            "--max-dim-factors", "3",
+            "--max-dim-factors",
+            "3",
         ]
         monkeypatch.setattr(sys, "argv", test_args)
         try:
@@ -258,16 +278,22 @@ class TestMain:
             fpath = os.path.join(output, fname)
             assert os.path.exists(fpath), f"缺少输出文件: {fpath}"
 
-    def test_main_with_file_group(self, temp_file_group_dir, temp_output_dir, monkeypatch):
+    def test_main_with_file_group(
+        self, temp_file_group_dir, temp_output_dir, monkeypatch
+    ):
         output = str(temp_output_dir / "output")
         os.makedirs(output, exist_ok=True)
 
         test_args = [
             "historical_dim_alpha_v2.py",
-            "--years", "2024",
-            "--parquet-dir", str(temp_file_group_dir),
-            "--output-dir", output,
-            "--max-dim-factors", "3",
+            "--years",
+            "2024",
+            "--parquet-dir",
+            str(temp_file_group_dir),
+            "--output-dir",
+            output,
+            "--max-dim-factors",
+            "3",
             "--skip-nan-filter",
         ]
         monkeypatch.setattr(sys, "argv", test_args)
@@ -282,9 +308,12 @@ class TestMain:
     def test_main_no_data_graceful_exit(self, temp_output_dir, monkeypatch):
         test_args = [
             "historical_dim_alpha_v2.py",
-            "--years", "2099",
-            "--parquet-dir", str(temp_output_dir),
-            "--output-dir", str(temp_output_dir),
+            "--years",
+            "2099",
+            "--parquet-dir",
+            str(temp_output_dir),
+            "--output-dir",
+            str(temp_output_dir),
             "--consolidated",
         ]
         monkeypatch.setattr(sys, "argv", test_args)
@@ -310,12 +339,14 @@ class TestLoadFactorFunctions:
         year_dir.mkdir(parents=True, exist_ok=True)
         date_dir = year_dir / "2024-12-01"
         date_dir.mkdir()
-        df = pd.DataFrame({
-            "instrument": [f"{i:06d}.sz" for i in range(1, 101)],
-            "trade_date": ["2024-12-01"] * 100,
-            "future_return_1d": [0.01] * 100,
-            "factor_0": np.random.randn(100),
-        })
+        df = pd.DataFrame(
+            {
+                "instrument": [f"{i:06d}.sz" for i in range(1, 101)],
+                "trade_date": ["2024-12-01"] * 100,
+                "future_return_1d": [0.01] * 100,
+                "factor_0": np.random.randn(100),
+            }
+        )
         df.to_parquet(date_dir / "all.parquet", index=False)
 
         result = hist_mod.load_factors_file_group(str(data_dir), [2024])
@@ -343,12 +374,14 @@ class TestLoadFactorFunctions:
             year_dir.mkdir(parents=True, exist_ok=True)
             date_dir = year_dir / date_str
             date_dir.mkdir()
-            df = pd.DataFrame({
-                "instrument": [f"{i:06d}.sz" for i in range(1, 101)],
-                "trade_date": [date_str] * 100,
-                "future_return_1d": [0.01] * 100,
-                "factor_0": np.random.randn(100),
-            })
+            df = pd.DataFrame(
+                {
+                    "instrument": [f"{i:06d}.sz" for i in range(1, 101)],
+                    "trade_date": [date_str] * 100,
+                    "future_return_1d": [0.01] * 100,
+                    "factor_0": np.random.randn(100),
+                }
+            )
             df.to_parquet(date_dir / "all.parquet", index=False)
 
         result = hist_mod.load_factors_file_group(str(data_dir), [2024, 2025])
@@ -365,27 +398,33 @@ class TestAlphaCalculationEdgeCases:
         records = []
         for d in dates:
             for i in range(100):
-                records.append({
-                    "instrument": f"{i:06d}.sz",
-                    "date": d,
-                    "future_return_1d": np.random.normal(0.0005, 0.02),
-                    "factor_0": np.random.normal(0, 1),
-                })
+                records.append(
+                    {
+                        "instrument": f"{i:06d}.sz",
+                        "date": d,
+                        "future_return_1d": np.random.normal(0.0005, 0.02),
+                        "factor_0": np.random.normal(0, 1),
+                    }
+                )
         df = pd.DataFrame(records)
 
-        score = hist_mod.compute_dim_zscore(df[df["date"] == dates[0]].copy(), ["factor_0"])
+        score = hist_mod.compute_dim_zscore(
+            df[df["date"] == dates[0]].copy(), ["factor_0"]
+        )
         # Should not be all NaN
         assert not score.isna().all(), "100 stocks should produce non-NaN z-score"
 
     def test_fewer_than_50_stocks_skipped(self):
         """低于 50 个股 (去掉 score NaN 后) 应跳过 alpha 计算."""
         # Date with only 30 stocks
-        df = pd.DataFrame({
-            "instrument": [f"{i:06d}.sz" for i in range(30)],
-            "date": [pd.Timestamp("2024-12-01")] * 30,
-            "future_return_1d": [0.01] * 30,
-            "factor_0": np.random.randn(30),
-        })
+        df = pd.DataFrame(
+            {
+                "instrument": [f"{i:06d}.sz" for i in range(30)],
+                "date": [pd.Timestamp("2024-12-01")] * 30,
+                "future_return_1d": [0.01] * 30,
+                "factor_0": np.random.randn(30),
+            }
+        )
         score = hist_mod.compute_dim_zscore(df, ["factor_0"])
         # Score should be valid but the alpha logic in main() would skip len(v) < 50
         assert not score.isna().all()
@@ -399,10 +438,18 @@ class TestDataIntegrity:
     def test_dimensions_consistency(self):
         """DIMENSIONS 列表正确。"""
         expected = [
-            "防御底仓(Defense)", "进攻Alpha(Alpha)", "小盘SMB(SMB)",
-            "短线题材(Theme)", "成长性(Growth)", "杠杆风险(Leverage)",
-            "会计质量(Accounting)", "交易活跃(Activity)", "技术摆动(Oscillator)",
-            "流动性偿债(Liquidity)", "运营效率(Efficiency)", "现金流质量(CashFlow)",
+            "防御底仓(Defense)",
+            "进攻Alpha(Alpha)",
+            "小盘SMB(SMB)",
+            "短线题材(Theme)",
+            "成长性(Growth)",
+            "杠杆风险(Leverage)",
+            "会计质量(Accounting)",
+            "交易活跃(Activity)",
+            "技术摆动(Oscillator)",
+            "流动性偿债(Liquidity)",
+            "运营效率(Efficiency)",
+            "现金流质量(CashFlow)",
             "分析师预期(Analyst)",
         ]
         assert hist_mod.DIMENSIONS == expected
@@ -412,10 +459,12 @@ class TestDataIntegrity:
 
     def test_nan_filter_boundary(self):
         """99% NaN 阈值边界测试。"""
-        df = pd.DataFrame({
-            "f_99pct_nan": [np.nan] * 99 + [1.0],
-            "f_70pct_nan": [np.nan] * 7 + [1.0, 2.0, 3.0],
-        })
+        df = pd.DataFrame(
+            {
+                "f_99pct_nan": [np.nan] * 99 + [1.0],
+                "f_70pct_nan": [np.nan] * 7 + [1.0, 2.0, 3.0],
+            }
+        )
         assert df["f_99pct_nan"].isna().mean() == 0.99
         assert df["f_70pct_nan"].isna().mean() == 0.70
 
@@ -444,10 +493,13 @@ class TestCrossSectionAlpha:
     def test_alpha_distribution_balanced(self):
         """随机因子截面 alpha 均值为 0, 标准差接近 1。"""
         from tests.scripts.conftest import make_synthetic_factor_data
+
         df = make_synthetic_factor_data(n_dates=5, n_symbols=100, n_factors=3)
         for date in df["date"].unique():
             day_df = df[df["date"] == date]
-            result = hist_mod.compute_dim_zscore(day_df, ["factor_0", "factor_1", "factor_2"])
+            result = hist_mod.compute_dim_zscore(
+                day_df, ["factor_0", "factor_1", "factor_2"]
+            )
             valid = result.dropna()
             if len(valid) > 10:
                 assert abs(valid.mean()) < 0.5
@@ -459,36 +511,42 @@ class TestSignificance:
 
     def test_p_value_range_0_1(self):
         """p-value 在 [0, 1] 范围内。"""
-        daily_data = pd.DataFrame({
-            "date": pd.date_range("2024-01-01", periods=60, freq="B"),
-        })
+        daily_data = pd.DataFrame(
+            {
+                "date": pd.date_range("2024-01-01", periods=60, freq="B"),
+            }
+        )
         for dim in DIMS:
             daily_data[dim] = np.random.RandomState(42).normal(0.001, 0.01, 60)
         daily_data["month"] = daily_data["date"].dt.to_period("M")
 
         from scipy import stats
+
         for dim in DIMS:
             for month in daily_data["month"].unique():
                 vals = daily_data.loc[daily_data["month"] == month, dim].dropna()
                 if len(vals) < 3:
                     continue
-                t_stat, p_val = stats.ttest_1samp(vals, 0, alternative="greater")
+                _t_stat, p_val = stats.ttest_1samp(vals, 0, alternative="greater")
                 assert 0 <= p_val <= 1
 
     def test_p_value_reproducible(self):
         """p-value 计算可重现。"""
-        daily_data = pd.DataFrame({
-            "date": pd.date_range("2024-01-01", periods=21, freq="B"),
-        })
+        daily_data = pd.DataFrame(
+            {
+                "date": pd.date_range("2024-01-01", periods=21, freq="B"),
+            }
+        )
         for dim in DIMS[:3]:
             daily_data[dim] = np.random.RandomState(42).normal(0.001, 0.01, 21)
         daily_data["month"] = daily_data["date"].dt.to_period("M")
 
         from scipy import stats
+
         for dim in DIMS[:3]:
             vals = daily_data[dim].dropna()
-            t1, p1 = stats.ttest_1samp(vals, 0, alternative="greater")
-            t2, p2 = stats.ttest_1samp(vals, 0, alternative="greater")
+            _t1, p1 = stats.ttest_1samp(vals, 0, alternative="greater")
+            _t2, p2 = stats.ttest_1samp(vals, 0, alternative="greater")
             assert abs(p1 - p2) < 1e-10
 
 
@@ -498,12 +556,31 @@ class TestDIMENSION_FILTERS:
     def test_all_categories_valid(self):
         """DIMENSION_FILTERS 中的 category 都是已知类别。"""
         known_cats = {
-            "valuation", "quality", "volatility", "risk_factors", "risk",
-            "barra", "momentum", "return_derived", "gs_quant",
-            "talib", "technical", "volume", "sentiment", "signal",
-            "events", "news", "northbound",
-            "financial", "growth", "guosheng", "macro", "industry",
-            "compound", "custom", "expression",
+            "valuation",
+            "quality",
+            "volatility",
+            "risk_factors",
+            "risk",
+            "barra",
+            "momentum",
+            "return_derived",
+            "gs_quant",
+            "talib",
+            "technical",
+            "volume",
+            "sentiment",
+            "signal",
+            "events",
+            "news",
+            "northbound",
+            "financial",
+            "growth",
+            "guosheng",
+            "macro",
+            "industry",
+            "compound",
+            "custom",
+            "expression",
         }
         for dim, cats in hist_mod.DIMENSION_FILTERS.items():
             for cat in cats:

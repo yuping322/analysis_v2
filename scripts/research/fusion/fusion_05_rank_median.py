@@ -79,7 +79,7 @@ def _align_all(
     syms: pd.Index,
 ) -> list[pd.DataFrame]:
     aligned = []
-    for name, p in panels.items():
+    for _name, p in panels.items():
         if p.empty:
             continue
         aligned.append(p.reindex(index=dates, columns=syms))
@@ -178,9 +178,15 @@ def main():
     common_dates = fused_base.index.intersection(returns.index)
     returns_aligned = returns.loc[common_dates]
 
-    base_ls = eval_.long_short(fused_base.loc[common_dates], returns_aligned, n_groups=10)
-    rank_mean_ls = eval_.long_short(fused_rank_mean.loc[common_dates], returns_aligned, n_groups=10)
-    rank_median_ls = eval_.long_short(fused_rank_median.loc[common_dates], returns_aligned, n_groups=10)
+    base_ls = eval_.long_short(
+        fused_base.loc[common_dates], returns_aligned, n_groups=10
+    )
+    rank_mean_ls = eval_.long_short(
+        fused_rank_mean.loc[common_dates], returns_aligned, n_groups=10
+    )
+    rank_median_ls = eval_.long_short(
+        fused_rank_median.loc[common_dates], returns_aligned, n_groups=10
+    )
 
     results = [
         compute_ls_stats(base_ls, "Baseline (Value-Mean)"),
@@ -193,7 +199,9 @@ def main():
     print(df.to_string(index=False))
 
     if rank_median_ls.notna().sum() > 0 and base_ls.notna().sum() > 0:
-        aligned = pd.concat([base_ls, rank_mean_ls, rank_median_ls], axis=1, join="inner")
+        aligned = pd.concat(
+            [base_ls, rank_mean_ls, rank_median_ls], axis=1, join="inner"
+        )
         aligned.columns = ["Baseline", "RankMean", "RankMedian"]
         corr = aligned.corr()
         print("\n[4] L-S 收益相关性:")

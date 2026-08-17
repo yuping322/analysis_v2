@@ -42,12 +42,23 @@ from analysis_v2.core.ic_core import cross_sectional_ic
 logger = logging.getLogger(__name__)
 
 DEFAULT_CANDIDATES = [
-    "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio",
-    "dim_quality", "defense_quality_raw", "yoy_roe", "roe_ttm",
-    "liquidity_amihud", "defense_price_stability", "beta",
-    "factor_momentum", "momentum_6m",
-    "volatility_20d", "volume_amplitude_20d",
-    "market_cap", "turnover_20d",
+    "pe_ratio",
+    "pb_ratio",
+    "ps_ratio",
+    "pcf_ratio",
+    "dim_quality",
+    "defense_quality_raw",
+    "yoy_roe",
+    "roe_ttm",
+    "liquidity_amihud",
+    "defense_price_stability",
+    "beta",
+    "factor_momentum",
+    "momentum_6m",
+    "volatility_20d",
+    "volume_amplitude_20d",
+    "market_cap",
+    "turnover_20d",
 ]
 
 DEFAULT_QUARTER_WINDOW = 63
@@ -105,8 +116,12 @@ class WindowedScore:
         if self.window_scores[0].ls_sharpe is None:
             return False
         mid = max(len(self.window_scores) // 2, 1)
-        early = np.mean([s.ls_sharpe for s in self.window_scores[:mid] if s.ls_sharpe is not None])
-        late = np.mean([s.ls_sharpe for s in self.window_scores[mid:] if s.ls_sharpe is not None])
+        early = np.mean(
+            [s.ls_sharpe for s in self.window_scores[:mid] if s.ls_sharpe is not None]
+        )
+        late = np.mean(
+            [s.ls_sharpe for s in self.window_scores[mid:] if s.ls_sharpe is not None]
+        )
         if np.isnan(early) or np.isnan(late):
             return False
         return early > 0.3 and late < -0.3
@@ -162,7 +177,7 @@ class QuarterlyFactorRefresh:
         train_dates: list,
         min_stocks: int,
     ) -> float | None:
-        dt_slice = train_dates[:min(len(train_dates) - 1, 120)]
+        dt_slice = train_dates[: min(len(train_dates) - 1, 120)]
         daily_ls = []
         for j in range(len(dt_slice) - 1):
             t = dt_slice[j]
@@ -208,7 +223,9 @@ class QuarterlyFactorRefresh:
             train_returns = ret.reindex(index=train_dates)
             train_factor = fp.reindex(index=train_dates)
             ic_series = cross_sectional_ic(
-                train_factor, train_returns, min_stocks=self.min_stocks,
+                train_factor,
+                train_returns,
+                min_stocks=self.min_stocks,
             ).dropna()
             if len(ic_series) < self.min_train_days:
                 continue
@@ -221,17 +238,19 @@ class QuarterlyFactorRefresh:
 
             ls_sh = self._compute_window_ls(fp, ret, train_dates, self.min_stocks)
 
-            wins.append(WindowScore(
-                window_id=win_count + 1,
-                train_start=self._fmt_date(train_dates[0]),
-                train_end=self._fmt_date(train_dates[-1]),
-                mean_ic=round(mean_ic, 6),
-                ic_std=round(std_ic, 6),
-                ic_ir=round(ic_ir_val, 4),
-                ic_pos_rate=round(pos_rate, 4),
-                ls_sharpe=ls_sh,
-                n_days=len(ic_series),
-            ))
+            wins.append(
+                WindowScore(
+                    window_id=win_count + 1,
+                    train_start=self._fmt_date(train_dates[0]),
+                    train_end=self._fmt_date(train_dates[-1]),
+                    mean_ic=round(mean_ic, 6),
+                    ic_std=round(std_ic, 6),
+                    ic_ir=round(ic_ir_val, 4),
+                    ic_pos_rate=round(pos_rate, 4),
+                    ls_sharpe=ls_sh,
+                    n_days=len(ic_series),
+                )
+            )
             win_count += 1
         return wins
 
@@ -266,15 +285,17 @@ class QuarterlyFactorRefresh:
 
             avg_ic = float(np.mean([w.mean_ic for w in wins]))
             avg_ic_ir = float(np.mean([w.ic_ir for w in wins if not np.isnan(w.ic_ir)]))
-            avg_ls_sharpe = float(np.mean([
-                w.ls_sharpe for w in wins if w.ls_sharpe is not None
-            ]))
+            avg_ls_sharpe = float(
+                np.mean([w.ls_sharpe for w in wins if w.ls_sharpe is not None])
+            )
             ic_consistency = float(np.mean([w.ic_pos_rate for w in wins]))
             valid_sharpes = [w.ls_sharpe for w in wins if w.ls_sharpe is not None]
             ic_decay_val = wins[-1].mean_ic - wins[0].mean_ic if len(wins) >= 2 else 0.0
             sharpe_decay_val = (
-                valid_sharpes[-1] - valid_sharpes[0]
-            ) if len(valid_sharpes) >= 2 else 0.0
+                (valid_sharpes[-1] - valid_sharpes[0])
+                if len(valid_sharpes) >= 2
+                else 0.0
+            )
 
             composite = round(
                 0.4 * min(abs(avg_ic_ir), 3.0) / 3.0
@@ -297,8 +318,7 @@ class QuarterlyFactorRefresh:
                 n_windows=len(wins),
             )
             wd.status = (
-                "decayed" if wd.decayed
-                else ("reversed" if wd.reversed else "active")
+                "decayed" if wd.decayed else ("reversed" if wd.reversed else "active")
             )
             scores[factor_name] = wd
 
@@ -307,10 +327,15 @@ class QuarterlyFactorRefresh:
             key=lambda x: -x[1],
         )
 
-        selected = [n for n, _ in rankings[:self.top_k]]
-        excluded = [n for n in scores if (
-            scores[n].status in ("decayed", "reversed") or scores[n].composite_score <= 0
-        )]
+        selected = [n for n, _ in rankings[: self.top_k]]
+        excluded = [
+            n
+            for n in scores
+            if (
+                scores[n].status in ("decayed", "reversed")
+                or scores[n].composite_score <= 0
+            )
+        ]
         weights = self._calc_weights(scores, selected)
 
         return QuarterlyResult(
@@ -388,7 +413,9 @@ def report(result: QuarterlyResult) -> str:
         s = result.scores.get(name)
         if s is None:
             continue
-        status_mark = {"active": "Y", "decayed": "D", "reversed": "R"}.get(s.status, "?")
+        status_mark = {"active": "Y", "decayed": "D", "reversed": "R"}.get(
+            s.status, "?"
+        )
         lines.append(
             f"| {rank} | `{name}` | {s.composite_score:.4f} | "
             f"{s.avg_ic:+.4f} | {s.avg_ic_ir:+.2f} | "

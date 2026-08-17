@@ -49,7 +49,8 @@ class _MockSessionDS(SessionDataSource):
         return info.get(adj_key)
 
     def get_stock_daily(self, symbol, **kwargs):
-        raise RuntimeError("should not be called on cache fast-path")
+        msg = "should not be called on cache fast-path"
+        raise RuntimeError(msg)
 
 
 # ── P0: _skip_precheck honored ────────────────────────────────────────
@@ -60,8 +61,9 @@ def test_compute_batch_skip_precheck_flag():
     factor = _FakeFactor()
     ds = MagicMock(name="ds")
 
-    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
-               return_value=ds):
+    with patch(
+        "analysis_v2.data.context.DataSourceContext.get_data_source", return_value=ds
+    ):
         result = factor.compute_batch(
             ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
             end_date="2025-01-01",
@@ -77,8 +79,9 @@ def test_compute_batch_no_skip_does_precheck():
     factor = _FakeFactor()
     ds = MagicMock(name="ds")
 
-    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
-               return_value=ds):
+    with patch(
+        "analysis_v2.data.context.DataSourceContext.get_data_source", return_value=ds
+    ):
         result = factor.compute_batch(
             ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
             end_date="2025-01-01",
@@ -101,19 +104,30 @@ def test_min_data_count_cache_read_fast_path():
     factor = _FakeFactorWithMin()
     ds = _MockSessionDS()
 
-    ds._daily["a"] = {"qfq": pd.DataFrame(
-        {"close": [1, 2, 3, 4, 5]},
-        index=pd.DatetimeIndex([
-            "2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04", "2025-01-05",
-        ]),
-    )}
-    ds._daily["b"] = {"qfq": pd.DataFrame(
-        {"close": [1, 2]},
-        index=pd.DatetimeIndex(["2025-01-01", "2025-01-02"]),
-    )}
+    ds._daily["a"] = {
+        "qfq": pd.DataFrame(
+            {"close": [1, 2, 3, 4, 5]},
+            index=pd.DatetimeIndex(
+                [
+                    "2025-01-01",
+                    "2025-01-02",
+                    "2025-01-03",
+                    "2025-01-04",
+                    "2025-01-05",
+                ]
+            ),
+        )
+    }
+    ds._daily["b"] = {
+        "qfq": pd.DataFrame(
+            {"close": [1, 2]},
+            index=pd.DatetimeIndex(["2025-01-01", "2025-01-02"]),
+        )
+    }
 
-    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
-               return_value=ds):
+    with patch(
+        "analysis_v2.data.context.DataSourceContext.get_data_source", return_value=ds
+    ):
         result = factor.compute_batch(
             ["a", "b", "c"],
             end_date="2025-01-05",
@@ -134,8 +148,9 @@ def test_min_data_count_empty_df():
     ds = _MockSessionDS()
     ds._daily["a"] = {"qfq": pd.DataFrame()}
 
-    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
-               return_value=ds):
+    with patch(
+        "analysis_v2.data.context.DataSourceContext.get_data_source", return_value=ds
+    ):
         result = factor.compute_batch(
             ["a", "b"],
             end_date="2025-01-05",
@@ -154,13 +169,20 @@ def test_min_data_count_fallback_no_session():
     ds = MagicMock(name="non_session_ds")
     ds.get_stock_daily.return_value = pd.DataFrame(
         {"close": [1, 2, 3, 4, 5]},
-        index=pd.DatetimeIndex([
-            "2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04", "2025-01-05",
-        ]),
+        index=pd.DatetimeIndex(
+            [
+                "2025-01-01",
+                "2025-01-02",
+                "2025-01-03",
+                "2025-01-04",
+                "2025-01-05",
+            ]
+        ),
     )
 
-    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
-               return_value=ds):
+    with patch(
+        "analysis_v2.data.context.DataSourceContext.get_data_source", return_value=ds
+    ):
         result = factor.compute_batch(
             ["a"],
             end_date="2025-01-05",
@@ -218,8 +240,9 @@ def test_compute_batch_basic_flow_unchanged():
     factor = _FakeFactor()
     ds = MagicMock(name="ds")
 
-    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
-               return_value=ds):
+    with patch(
+        "analysis_v2.data.context.DataSourceContext.get_data_source", return_value=ds
+    ):
         result = factor.compute_batch(
             ["a", "b", "c"],
             end_date="2025-01-01",

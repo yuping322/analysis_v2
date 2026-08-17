@@ -37,7 +37,9 @@ def generate_funnel_markdown() -> str:
 
     lines = []
     lines.append("# 卫星策略 Funnel 报告")
-    lines.append(f"\n> 生成时间: {__import__('datetime').datetime.now().isoformat()[:19]}")
+    lines.append(
+        f"\n> 生成时间: {__import__('datetime').datetime.now().isoformat()[:19]}"
+    )
     lines.append(f"> 账本总记录: {count}")
     lines.append("")
 
@@ -58,7 +60,9 @@ def generate_funnel_markdown() -> str:
                 stage = "观察"
             else:
                 stage = "研究"
-            lines.append(f"| {name} | {cert_entry.get('factor', '?')} | {cert} | {score} | {ch}... | {stage} |")
+            lines.append(
+                f"| {name} | {cert_entry.get('factor', '?')} | {cert} | {score} | {ch}... | {stage} |"
+            )
         else:
             lines.append(f"| {name} | - | 未提交 | - | - | 研究 |")
 

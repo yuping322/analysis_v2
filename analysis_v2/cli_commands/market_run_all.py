@@ -27,6 +27,7 @@ def run(args: argparse.Namespace) -> int:
     mode = "avail" if args.avail else (args.mode or "assess")
 
     from analysis_v2.core import cli_output
+
     cli_output.header("Market Assessment — run_all")
 
     print(f"  预设: {preset}", flush=True)
@@ -55,7 +56,10 @@ def run(args: argparse.Namespace) -> int:
             matched = info.get("matched_factors", [])
             missing = info.get("missing_factors", [])
             pct = info.get("matched", 0) / max(info.get("wanted", 1), 1) * 100
-            print(f"  {dim}: {info.get('matched', 0)}/{info.get('wanted', 0)} ({pct:.0f}%)", flush=True)
+            print(
+                f"  {dim}: {info.get('matched', 0)}/{info.get('wanted', 0)} ({pct:.0f}%)",
+                flush=True,
+            )
             if missing:
                 print(f"    缺失: {', '.join(missing)}", flush=True)
     else:

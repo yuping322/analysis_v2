@@ -1,4 +1,5 @@
 """Short-run test: 抽样 16 因子做全局IC扫描 + 前3条件切片验证通道完整性"""
+
 from __future__ import annotations
 
 import sys
@@ -11,8 +12,8 @@ sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
 import pandas as pd
 
-pd.set_option('display.max_columns', None)
-pd.set_option('display.width', 200)
+pd.set_option("display.max_columns", None)
+pd.set_option("display.width", 200)
 
 from explorer import compute_ic_series_on_mask, summarize_ic
 from slicers import CategoricalSlicer, build_all_slicers
@@ -39,7 +40,8 @@ print("\n[2/3] 构建切片器...")
 slicers = build_all_slicers(start, end)
 slicer_masks = {}
 for sname, slicer in slicers.items():
-    if slicer is None: continue
+    if slicer is None:
+        continue
     if isinstance(slicer, CategoricalSlicer):
         masks = slicer.slice_panel(reference_panel=close)
     else:
@@ -50,14 +52,25 @@ for sname, slicer in slicers.items():
 # 测试因子
 test_factors = [
     # v1已跑 (基线验证)
-    "cr_20", "bear_power", "dt_strength", "boll_pct_b", "talib_rsi_14",
+    "cr_20",
+    "bear_power",
+    "dt_strength",
+    "boll_pct_b",
+    "talib_rsi_14",
     # 估值类 (高覆盖)
-    "pb_ratio", "market_cap", "pe_ratio",
+    "pb_ratio",
+    "market_cap",
+    "pe_ratio",
     # prod/defense 类
-    "prod_close_std", "prod_amt_std",
+    "prod_close_std",
+    "prod_amt_std",
     # 新因子 (未测试)
-    "price_1w", "cci_88", "kdj", "cross_asset_momentum",
-    "cycle_phase", "price_3m",
+    "price_1w",
+    "cci_88",
+    "kdj",
+    "cross_asset_momentum",
+    "cycle_phase",
+    "price_3m",
 ]
 
 available_all = set(cache.list_available(start, end))
@@ -71,7 +84,7 @@ for i, fname in enumerate(test_factors):
     try:
         panel = cache.get(fname, start, end)
         if panel is None:
-            print(f"  [{i+1:2d}] {fname:<25s}: [NONE]")
+            print(f"  [{i + 1:2d}] {fname:<25s}: [NONE]")
             row["status"] = "NONE"
             records.append(row)
             continue
@@ -80,7 +93,7 @@ for i, fname in enumerate(test_factors):
         if isinstance(panel, pd.DataFrame) and panel.index.nlevels == 2:
             panel = panel.unstack()
         if not isinstance(panel, pd.DataFrame) or panel.empty:
-            print(f"  [{i+1:2d}] {fname:<25s}: [EMPTY]")
+            print(f"  [{i + 1:2d}] {fname:<25s}: [EMPTY]")
             row["status"] = "EMPTY"
             records.append(row)
             continue
@@ -100,20 +113,26 @@ for i, fname in enumerate(test_factors):
                 ic_arr_s, _ = compute_ic_series_on_mask(panel, returns, mask)
                 if len(ic_arr_s) >= 10:
                     s = summarize_ic(ic_arr_s)
-                    slice_info.append(f"{sname}/{slice_name}: ic={s['mean']:.4f} ir={s['ir']:.2f}")
+                    slice_info.append(
+                        f"{sname}/{slice_name}: ic={s['mean']:.4f} ir={s['ir']:.2f}"
+                    )
         row["slices"] = "; ".join(slice_info[:5])
 
         elapsed = time.time() - t0
         row["time_s"] = elapsed
         row["status"] = "OK"
-        print(f"  [{i+1:2d}] {fname:<25s}: IC={tot['mean']:7.4f}  IR={tot['ir']:6.2f}  n={tot['n']:3d}  [{elapsed:.1f}s]")
+        print(
+            f"  [{i + 1:2d}] {fname:<25s}: IC={tot['mean']:7.4f}  IR={tot['ir']:6.2f}  n={tot['n']:3d}  [{elapsed:.1f}s]"
+        )
         if slice_info:
             print(f"       slices: {'; '.join(slice_info[:4])}")
     except Exception as e:
         elapsed = time.time() - t0
         row["status"] = f"ERR:{type(e).__name__}"
         row["time_s"] = elapsed
-        print(f"  [{i+1:2d}] {fname:<25s}: [ERR] {type(e).__name__}: {str(e)[:70]} [{elapsed:.1f}s]")
+        print(
+            f"  [{i + 1:2d}] {fname:<25s}: [ERR] {type(e).__name__}: {str(e)[:70]} [{elapsed:.1f}s]"
+        )
     records.append(row)
 
 # 输出报告

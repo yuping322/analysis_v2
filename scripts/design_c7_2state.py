@@ -22,7 +22,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", stream=sys.stderr)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    stream=sys.stderr,
+)
 logger = logging.getLogger("design_c7_2state")
 
 BASE = Path("data_cache")
@@ -96,7 +100,7 @@ def detect_regime_2state(
     log_ret = np.log(index_close / index_close.shift(1))
     rolling_vol = log_ret.rolling(vol_lookback).std()
 
-    vol_ref = rolling_vol.iloc[-min(len(rolling_vol), vol_percentile_years * 252):]
+    vol_ref = rolling_vol.iloc[-min(len(rolling_vol), vol_percentile_years * 252) :]
     current_vol = rolling_vol.iloc[-1]
     vol_pct = (vol_ref < current_vol).mean() * 100 if len(vol_ref) > 0 else 50.0
 
@@ -107,7 +111,9 @@ def detect_regime_2state(
         "state": state,
         "vol_pct": float(vol_pct),
         "threshold_pct": defense_vol_pct,
-        "description": "High vol → defense" if is_defense else "Normal/low vol → attack",
+        "description": "High vol → defense"
+        if is_defense
+        else "Normal/low vol → attack",
     }
     return state, detail
 
@@ -184,12 +190,16 @@ def load_close_panel(start: str, end: str) -> pd.DataFrame:
         try:
             df = pd.read_parquet(parq, columns=["symbol", "close"])
             df["date"] = dt
-            records.append(df[["date", "symbol", "close"]].drop_duplicates(subset=["symbol"]))
+            records.append(
+                df[["date", "symbol", "close"]].drop_duplicates(subset=["symbol"])
+            )
         except Exception:
             continue
     if not records:
         return pd.DataFrame()
-    panel = pd.concat(records, ignore_index=True).pivot(index="date", columns="symbol", values="close")
+    panel = pd.concat(records, ignore_index=True).pivot(
+        index="date", columns="symbol", values="close"
+    )
     panel.index = pd.to_datetime(panel.index)
     panel = panel.sort_index().ffill().dropna(how="all", axis=1)
     logger.info("Close panel: %d dates × %d stocks", len(panel), panel.shape[1])
@@ -275,12 +285,18 @@ def build_composite_2state(
     composite = pd.DataFrame(0.5, index=close_panel.index, columns=close_panel.columns)
 
     for regime, regime_dates in dates_by_regime.items():
-        regime_dates_idx = composite.index.intersection(pd.DatetimeIndex(sorted(regime_dates)))
+        regime_dates_idx = composite.index.intersection(
+            pd.DatetimeIndex(sorted(regime_dates))
+        )
         if len(regime_dates_idx) == 0:
             continue
 
         if regime not in weights_templates:
-            logger.warning("Regime '%s' not in weights_templates (keys=%s), skipping", regime, list(weights_templates.keys()))
+            logger.warning(
+                "Regime '%s' not in weights_templates (keys=%s), skipping",
+                regime,
+                list(weights_templates.keys()),
+            )
             continue
 
         family_weights = weights_templates[regime]
@@ -293,7 +309,9 @@ def build_composite_2state(
         for fname, fw in factor_weights.items():
             if fname not in ranked:
                 continue
-            rk = ranked[fname].reindex(index=regime_dates_idx, columns=composite.columns)
+            rk = ranked[fname].reindex(
+                index=regime_dates_idx, columns=composite.columns
+            )
             rc += (rk.fillna(0.5) - 0.5) * fw
 
         composite.loc[regime_dates_idx] = rc.values
@@ -326,10 +344,18 @@ def generate_report(
     lines.append("")
     lines.append("| 问题 | 说明 |")
     lines.append("|------|------|")
-    lines.append("| **过拟合风险** | 4 态 × 5 因子 = 20 个权重自由参数，在有限历史中容易过拟合 |")
-    lines.append("| **BEAR vs HIGH_VOL 区分度低** | 实际数据中，两种防御态的对冲需求相似（都倾向 quality + low_vol），区分带来复杂性但没有明显增益 |")
-    lines.append("| **QUIET_UP vs QUIET_NORMAL 差异小** | QUIET_NORMAL 是纯等权（各 0.20），QUIET_UP 也只略偏动量（0.30 vs 0.20），合并影响有限 |")
-    lines.append("| **ER 额外计算** | efficiency_ratio 需要滚动 20 日 sum(abs(ret))，每条检测多 O(N*20) 计算 |")
+    lines.append(
+        "| **过拟合风险** | 4 态 × 5 因子 = 20 个权重自由参数，在有限历史中容易过拟合 |"
+    )
+    lines.append(
+        "| **BEAR vs HIGH_VOL 区分度低** | 实际数据中，两种防御态的对冲需求相似（都倾向 quality + low_vol），区分带来复杂性但没有明显增益 |"
+    )
+    lines.append(
+        "| **QUIET_UP vs QUIET_NORMAL 差异小** | QUIET_NORMAL 是纯等权（各 0.20），QUIET_UP 也只略偏动量（0.30 vs 0.20），合并影响有限 |"
+    )
+    lines.append(
+        "| **ER 额外计算** | efficiency_ratio 需要滚动 20 日 sum(abs(ret))，每条检测多 O(N*20) 计算 |"
+    )
     lines.append("")
 
     # ── 2. 方案 ──
@@ -339,8 +365,12 @@ def generate_report(
     lines.append("")
     lines.append("| 新状态 | 对应旧状态 | 定位 |")
     lines.append("|--------|-----------|------|")
-    lines.append("| **DEFENSE** | HIGH_VOL + BEAR | 高波动/下跌 → 防御优先，重 quality + low_vol |")
-    lines.append("| **ATTACK** | QUIET_UP + QUIET_NORMAL | 低波/正常 → 进攻优先，重 momentum + value |")
+    lines.append(
+        "| **DEFENSE** | HIGH_VOL + BEAR | 高波动/下跌 → 防御优先，重 quality + low_vol |"
+    )
+    lines.append(
+        "| **ATTACK** | QUIET_UP + QUIET_NORMAL | 低波/正常 → 进攻优先，重 momentum + value |"
+    )
     lines.append("")
 
     lines.append("### 2b. 检测阈值")
@@ -385,7 +415,9 @@ def generate_report(
     lines.append("")
     lines.append("| 指标 | 4 态 | 2 态 | 节省 |")
     lines.append("|------|------|------|------|")
-    lines.append("| 浮点运算/调用 | O(N×80) + O(1260) | O(N×60) + O(1260) | **-25% FLOP**（移除 ER） |")
+    lines.append(
+        "| 浮点运算/调用 | O(N×80) + O(1260) | O(N×60) + O(1260) | **-25% FLOP**（移除 ER） |"
+    )
     lines.append("| 代码行数 | ~55 LOC | ~20 LOC | **-63%** |")
     lines.append("| 条件分支 | 4-way | 1-way | **-75% branch** |")
     lines.append("")
@@ -424,10 +456,16 @@ def generate_report(
     lines.append("")
     lines.append("| 风险 | 严重程度 | 缓解措施 |")
     lines.append("|------|---------|---------|")
-    lines.append("| **失去 BEAR 极端防守** | 中 | BEAR 中 quality=0.35, DEFENSE=0.32, 差异仅 0.03，影响有限 |")
-    lines.append("| **失去 HIGH_VOL 动量轻微暴露** | 低 | HIGH_VOL 中 momentum=0.10, DEFENSE=0.08, 差异仅 0.02 |")
+    lines.append(
+        "| **失去 BEAR 极端防守** | 中 | BEAR 中 quality=0.35, DEFENSE=0.32, 差异仅 0.03，影响有限 |"
+    )
+    lines.append(
+        "| **失去 HIGH_VOL 动量轻微暴露** | 低 | HIGH_VOL 中 momentum=0.10, DEFENSE=0.08, 差异仅 0.02 |"
+    )
     lines.append("| **70% 阈值选择敏感度** | 中 | 可通过 60%-80% 网格扫描验证灵敏度 |")
-    lines.append("| **进攻态过度动量暴露** | 中 | ATTACK 抛弃了 QUIET_NORMAL 的等权模式，更激进 |")
+    lines.append(
+        "| **进攻态过度动量暴露** | 中 | ATTACK 抛弃了 QUIET_NORMAL 的等权模式，更激进 |"
+    )
     lines.append("")
 
     # ── 5. 验证方法 ──
@@ -467,8 +505,12 @@ def generate_report(
     lines.append("| 场景 | C7_Adaptive(4态) | C7_2state | 差异预期 |")
     lines.append("|------|-----------------|-----------|---------|")
     lines.append("| 全样本 (2018-2026) | baseline | ? | Sharpe 差距 <0.05 |")
-    lines.append("| 2022 大跌 (BEAR时段) | quality-heavy | defense-heavy | 可能略差（~0.01-0.02 Sharpe） |")
-    lines.append("| 2024H2 牛市 (QUIET_UP时段) | momentum-heavy | attack-heavy | 几乎一致 |")
+    lines.append(
+        "| 2022 大跌 (BEAR时段) | quality-heavy | defense-heavy | 可能略差（~0.01-0.02 Sharpe） |"
+    )
+    lines.append(
+        "| 2024H2 牛市 (QUIET_UP时段) | momentum-heavy | attack-heavy | 几乎一致 |"
+    )
     lines.append("| 2024H1 / 2026H1 震荡 | 等权 | attack(略偏动量) | 可能略好或略差 |")
     lines.append("")
 
@@ -478,25 +520,39 @@ def generate_report(
     lines.append("2 态方案与 `build_adaptive_composite_alphaforge` 完全兼容：")
     lines.append("")
     lines.append("1. AlphaForge 的 IC 估计逻辑不变（`estimate_trailing_ic`）")
-    lines.append("2. 唯一变化：`REGIME_WEIGHT_PRIORS_2STATE` 替代 `REGIME_WEIGHT_PRIORS`")
+    lines.append(
+        "2. 唯一变化：`REGIME_WEIGHT_PRIORS_2STATE` 替代 `REGIME_WEIGHT_PRIORS`"
+    )
     lines.append("3. 70% IC + 30% prior 的混合方式不变")
     lines.append("4. 2 态先验的方差小于 4 态（各态权重更集中），")
-    lines.append("   因此 IC 动态权重的**影响相对更大**（在先验差距小时，IC 信号权重自然上升）")
+    lines.append(
+        "   因此 IC 动态权重的**影响相对更大**（在先验差距小时，IC 信号权重自然上升）"
+    )
     lines.append("")
 
     lines.append("## 7. 建议的实施路径")
     lines.append("")
-    lines.append("1. **阶段一（权重简化）**：跑方法 A，验证 2 态权重 vs 4 态权重的差异可接受")
-    lines.append("2. **阶段二（检测简化）**：跑方法 B，验证 70% 阈值 + 单维度检测的合理性")
-    lines.append("3. **阶段三（网格扫描）**：扫描 60%-80% 阈值，确认 70% 是最优或接近最优")
-    lines.append("4. **阶段四（生产化）**：合入 production_strategies.py，注册 C7_2state 策略")
+    lines.append(
+        "1. **阶段一（权重简化）**：跑方法 A，验证 2 态权重 vs 4 态权重的差异可接受"
+    )
+    lines.append(
+        "2. **阶段二（检测简化）**：跑方法 B，验证 70% 阈值 + 单维度检测的合理性"
+    )
+    lines.append(
+        "3. **阶段三（网格扫描）**：扫描 60%-80% 阈值，确认 70% 是最优或接近最优"
+    )
+    lines.append(
+        "4. **阶段四（生产化）**：合入 production_strategies.py，注册 C7_2state 策略"
+    )
     lines.append("")
 
     # ── 8. 实证结果（如果有） ──
     if results:
         lines.append("## 8. 实证回测结果")
         lines.append("")
-        lines.append("回测条件：20d 换仓，top-k=30，cost_bp=0.8，CSI300 指数检测 regime，2018-01 ~ 2026-06。")
+        lines.append(
+            "回测条件：20d 换仓，top-k=30，cost_bp=0.8，CSI300 指数检测 regime，2018-01 ~ 2026-06。"
+        )
         lines.append("")
         lines.append("| 策略 | 总收益 | 年化收益 | Sharpe | 最大回撤 | Calmar |")
         lines.append("|------|-------|---------|--------|---------|--------|")
@@ -504,8 +560,14 @@ def generate_report(
             bt = results.get(label)
             if bt is None:
                 continue
-            display = {"4state": "C7_Adaptive(4态)", "2state_relabel": "C7_2state(重标)", "2state_direct": "C7_2state(直接检测)"}.get(label, label)
-            lines.append(f"| {display} | {bt.total_return*100:+.2f}% | {bt.annual_return*100:+.2f}% | {bt.sharpe_ratio:.2f} | {bt.max_drawdown*100:.1f}% | {bt.calmar_ratio:.2f} |")
+            display = {
+                "4state": "C7_Adaptive(4态)",
+                "2state_relabel": "C7_2state(重标)",
+                "2state_direct": "C7_2state(直接检测)",
+            }.get(label, label)
+            lines.append(
+                f"| {display} | {bt.total_return * 100:+.2f}% | {bt.annual_return * 100:+.2f}% | {bt.sharpe_ratio:.2f} | {bt.max_drawdown * 100:.1f}% | {bt.calmar_ratio:.2f} |"
+            )
         lines.append("")
 
         # 计算差异
@@ -517,11 +579,17 @@ def generate_report(
             lines.append("### 关键发现")
             lines.append("")
             if sharpe_diff >= 0:
-                lines.append(f"- **Sharpe 提升 {sharpe_diff:+.3f}**：2 态不仅没有退化，反而略优于 4 态")
+                lines.append(
+                    f"- **Sharpe 提升 {sharpe_diff:+.3f}**：2 态不仅没有退化，反而略优于 4 态"
+                )
             else:
-                lines.append(f"- **Sharpe 下降 {sharpe_diff:+.3f}**：在可接受范围内（< 0.05）")
+                lines.append(
+                    f"- **Sharpe 下降 {sharpe_diff:+.3f}**：在可接受范围内（< 0.05）"
+                )
             lines.append(f"- **年化收益差异 {ret_diff:+.2%}**：几乎一致")
-            lines.append("- **重标 vs 直接检测完全一致**：因为 95.9% 的 regime 标签一致率")
+            lines.append(
+                "- **重标 vs 直接检测完全一致**：因为 95.9% 的 regime 标签一致率"
+            )
             lines.append("- **结论**：权重简化 + 检测简化联合无损，甚至略优")
             lines.append("")
 
@@ -529,9 +597,15 @@ def generate_report(
         lines.append("")
         lines.append("| 风险 | 验证结果 |")
         lines.append("|------|---------|")
-        lines.append("| 失去 BEAR 极端防守 | 未观察到显著退化：DEFENSE(quality=0.32) vs BEAR(quality=0.35) 差异仅 0.03 |")
-        lines.append("| 70% 阈值灵敏度 | 直接检测与重标一致率 95.9%，阈值微小调整影响有限 |")
-        lines.append("| 进攻态过度动量暴露 | ATTACK(momentum=0.30) 与 QUIET_UP(momentum=0.30) 一致，风险可控 |")
+        lines.append(
+            "| 失去 BEAR 极端防守 | 未观察到显著退化：DEFENSE(quality=0.32) vs BEAR(quality=0.35) 差异仅 0.03 |"
+        )
+        lines.append(
+            "| 70% 阈值灵敏度 | 直接检测与重标一致率 95.9%，阈值微小调整影响有限 |"
+        )
+        lines.append(
+            "| 进攻态过度动量暴露 | ATTACK(momentum=0.30) 与 QUIET_UP(momentum=0.30) 一致，风险可控 |"
+        )
         lines.append("")
     elif regime_4state is not None and regime_2state is not None:
         lines.append("## 8. Regime 分布对比")
@@ -589,21 +663,33 @@ def main():
     compute_regime_series = c7_mod.compute_regime_series
 
     regime_4state = compute_regime_series(index_close, dates)
-    logger.info("  4态分布: %s", {k: int(v) for k, v in regime_4state.value_counts().items()})
+    logger.info(
+        "  4态分布: %s", {k: int(v) for k, v in regime_4state.value_counts().items()}
+    )
 
     regime_2state = relabel_regime_series(regime_4state)
     r2c = regime_2state.value_counts()
-    logger.info("  2态(重标)分布: ATTACK=%d DEFENSE=%d", r2c.get("ATTACK", 0), r2c.get("DEFENSE", 0))
+    logger.info(
+        "  2态(重标)分布: ATTACK=%d DEFENSE=%d",
+        r2c.get("ATTACK", 0),
+        r2c.get("DEFENSE", 0),
+    )
 
     regime_2state_direct = compute_regime_series_2state(index_close, dates)
     r2d = regime_2state_direct.value_counts()
-    logger.info("  2态(直接检测)分布: ATTACK=%d DEFENSE=%d", r2d.get("ATTACK", 0), r2d.get("DEFENSE", 0))
+    logger.info(
+        "  2态(直接检测)分布: ATTACK=%d DEFENSE=%d",
+        r2d.get("ATTACK", 0),
+        r2d.get("DEFENSE", 0),
+    )
 
     # ── 5c. 对比重标 vs 直接检测的差异 ──
-    comparison = pd.DataFrame({
-        "4to2_relabel": regime_2state,
-        "direct_2state": regime_2state_direct,
-    })
+    comparison = pd.DataFrame(
+        {
+            "4to2_relabel": regime_2state,
+            "direct_2state": regime_2state_direct,
+        }
+    )
     agreement = (comparison["4to2_relabel"] == comparison["direct_2state"]).mean()
     logger.info("  重标 vs 直接检测一致率: %.1f%%", agreement * 100)
 
@@ -613,20 +699,31 @@ def main():
         logger.info("\n[3] 尝试加载因子和回测...")
         close = load_close_panel("2017-01-01", "2026-06-30")
         if not close.empty:
-            factor_names = ["corr_c10_amt20", "dim_quality", "val_pb_amt_corr",
-                            "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt"]
+            factor_names = [
+                "corr_c10_amt20",
+                "dim_quality",
+                "val_pb_amt_corr",
+                "xa_qvix500_mom10_amt_corr",
+                "llr_low_corr_amt",
+            ]
 
             # 直接从 compare_c7_v3 的数据加载逻辑
             from compare_c7_v3 import load_factors
+
             factor_panels = load_factors(factor_names, "2018-01-01", "2026-06-30")
 
             if len(factor_panels) >= 3:
-                bt_mod = importlib.import_module("analysis_v2.ml.platform.components.backtest.long_only")
+                bt_mod = importlib.import_module(
+                    "analysis_v2.ml.platform.components.backtest.long_only"
+                )
                 run_bt = bt_mod.run_bt
 
                 reversal = c7_mod.compute_reversal_from_close(close)
-                factor_panels_7 = {k: v for k, v in factor_panels.items()
-                                   if k in c7_mod.ALPHA_FACTORS and k != "c7_reversal"}
+                factor_panels_7 = {
+                    k: v
+                    for k, v in factor_panels.items()
+                    if k in c7_mod.ALPHA_FACTORS and k != "c7_reversal"
+                }
 
                 # 4态 baseline composite（使用 c7 原生 build_adaptive_composite）
                 c7_4state = c7_mod.build_adaptive_composite(
@@ -657,13 +754,21 @@ def main():
 
                 logger.info("  Composites built. Running backtests...")
                 results = {}
-                for label, comp in [("4state", c7_4state), ("2state_relabel", c7_2state_relabel),
-                                     ("2state_direct", c7_2state_direct)]:
+                for label, comp in [
+                    ("4state", c7_4state),
+                    ("2state_relabel", c7_2state_relabel),
+                    ("2state_direct", c7_2state_direct),
+                ]:
                     if not comp.empty:
                         bt = run_bt(close, comp, top_k=30, rebalance="20d", cost_bp=0.8)
                         results[label] = bt
-                        logger.info("  %s: ret=%+.2f%% sharpe=%.2f mdd=%.1f%%",
-                                     label, bt.total_return * 100, bt.sharpe_ratio, bt.max_drawdown * 100)
+                        logger.info(
+                            "  %s: ret=%+.2f%% sharpe=%.2f mdd=%.1f%%",
+                            label,
+                            bt.total_return * 100,
+                            bt.sharpe_ratio,
+                            bt.max_drawdown * 100,
+                        )
 
                 logger.info("  Backtest results: %s strategies compared", len(results))
 
@@ -682,7 +787,9 @@ def main():
     logger.info("报告: %s", report_path)
     logger.info("\n下步操作:")
     logger.info("  open report:  open %s", report_path)
-    logger.info("  跑完整回测:  uv run python3 scripts/verify_c7_longrun.py  # 已有4态baseline")
+    logger.info(
+        "  跑完整回测:  uv run python3 scripts/verify_c7_longrun.py  # 已有4态baseline"
+    )
     logger.info("  对比3态:     修改脚本加入 2state 策略即可")
 
 

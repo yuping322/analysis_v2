@@ -18,7 +18,7 @@
     emac12 = ctx.emac(12)         # 内部 ctx.ema(12) → 复用缓存
 """
 
-# ruff: noqa: PLW0603, PLR0913, FBT001, FBT002, FBT003
+# ruff: noqa: PLW0603
 
 from __future__ import annotations
 
@@ -180,7 +180,7 @@ class PanelContext:
         if self.daily is None or self.daily.empty:
             self._fin_cache = {}
             return
-        from ._data_loaders import load_financial_columns  # noqa: PLC0415
+        from ._data_loaders import load_financial_columns
 
         financial_start_dt = (
             start_dt - pd.Timedelta(days=self._FINANCIAL_WARMUP_DAYS)
@@ -208,7 +208,7 @@ class PanelContext:
                 continue
             for prefix in ("balance_", "income_", "cf_"):
                 if key.startswith(prefix):
-                    bare = key[len(prefix):]
+                    bare = key[len(prefix) :]
                     if bare not in self._fin_cache:
                         self._fin_cache[bare] = self._fin_cache[key]
                     break
@@ -217,7 +217,7 @@ class PanelContext:
         if self.daily is None or self.daily.empty:
             self._val_cache = {}
             return
-        from ._data_loaders import load_valuation_columns  # noqa: PLC0415
+        from ._data_loaders import load_valuation_columns
 
         self._val_cache = load_valuation_columns(
             symbols, start_dt, end_dt, data_source, daily_ref=self.daily
@@ -227,7 +227,7 @@ class PanelContext:
         if self.daily is None or self.daily.empty:
             self._bcast_cache = {}
             return
-        from ._data_loaders import load_broadcast_columns  # noqa: PLC0415
+        from ._data_loaders import load_broadcast_columns
 
         self._bcast_cache = load_broadcast_columns(
             symbols,
@@ -245,7 +245,7 @@ class PanelContext:
         if self.daily is None or self.daily.empty:
             self._evt_cache = {}
             return
-        from ._data_loaders import load_events_columns  # noqa: PLC0415
+        from ._data_loaders import load_events_columns
 
         self._evt_cache = load_events_columns(
             symbols, start_dt, end_dt, data_source, daily_ref=self.daily
@@ -255,7 +255,7 @@ class PanelContext:
         if self.daily is None or self.daily.empty:
             self._ind_cache = {}
             return
-        from ._data_loaders import load_industry_columns  # noqa: PLC0415
+        from ._data_loaders import load_industry_columns
 
         self._ind_cache = load_industry_columns(
             symbols, data_source, daily_ref=self.daily
@@ -265,7 +265,7 @@ class PanelContext:
         if self.daily is None or self.daily.empty:
             self._analyst_cache = {}
             return
-        from ._data_loaders import load_analyst_columns  # noqa: PLC0415
+        from ._data_loaders import load_analyst_columns
 
         self._analyst_cache = load_analyst_columns(
             symbols, start_dt, end_dt, data_source, daily_ref=self.daily
@@ -277,8 +277,9 @@ class PanelContext:
     def gl(self) -> np.ndarray:
         if self._gl is None:
             if "symbol" not in self.daily.columns:
+                msg = "PanelContext.daily must contain 'symbol' column for group operations"
                 raise ValueError(
-                    "PanelContext.daily must contain 'symbol' column for group operations"
+                    msg
                 )
             self._gl = _pd_factorize(self.daily["symbol"].to_numpy())
         return self._gl
@@ -469,7 +470,9 @@ class PanelContext:
         """Rate of Change: pct_change(close, periods)"""
         return self._lazy(
             f"roc_{periods}",
-            lambda: _rpct(self.close, self.gl, periods).to_numpy(dtype=np.float32) * 100.0,
+            lambda: (
+                _rpct(self.close, self.gl, periods).to_numpy(dtype=np.float32) * 100.0
+            ),
         )
 
     def bias(self, window: int) -> np.ndarray:
@@ -641,7 +644,9 @@ class PanelContext:
         def _compute():
             # 提高精度至 float64 以匹配 pandas serial compute 的行为
             denom = np.where(self.high != self.low, self.high - self.low, np.nan)
-            wad = np.where(np.isnan(denom), 0.0, (self.close - self.open_) / denom * self.volume)
+            wad = np.where(
+                np.isnan(denom), 0.0, (self.close - self.open_) / denom * self.volume
+            )
             return _rsum(wad, self.gl, window, window).to_numpy(dtype=np.float64)
 
         return self._lazy(f"wvad_{window}", _compute)
@@ -714,7 +719,9 @@ class PanelContext:
         """Rolling standard deviation of returns (non-annualized)"""
         return self._lazy(
             f"historical_sigma_{window}",
-            lambda: _rstd(self._returns(), self.gl, window, 2).to_numpy(dtype=np.float32),
+            lambda: _rstd(self._returns(), self.gl, window, 2).to_numpy(
+                dtype=np.float32
+            ),
         )
 
     def parkinson_vol(self, window: int = 20) -> np.ndarray:
@@ -734,7 +741,8 @@ class PanelContext:
         return self._lazy(
             f"rolling_var_{window}",
             lambda: (
-                _rvar(self._returns(), self.gl, window, 2).to_numpy(dtype=np.float32) * 252.0
+                _rvar(self._returns(), self.gl, window, 2).to_numpy(dtype=np.float32)
+                * 252.0
             ),
         )
 
@@ -742,14 +750,18 @@ class PanelContext:
         """Rolling skewness of returns"""
         return self._lazy(
             f"rolling_skew_{window}",
-            lambda: _rskew(self._returns(), self.gl, window, 5).to_numpy(dtype=np.float32),
+            lambda: _rskew(self._returns(), self.gl, window, 5).to_numpy(
+                dtype=np.float32
+            ),
         )
 
     def rolling_kurt(self, window: int = 60) -> np.ndarray:
         """Rolling kurtosis of returns"""
         return self._lazy(
             f"rolling_kurt_{window}",
-            lambda: _rkurt(self._returns(), self.gl, window, 5).to_numpy(dtype=np.float32),
+            lambda: _rkurt(self._returns(), self.gl, window, 5).to_numpy(
+                dtype=np.float32
+            ),
         )
 
     def cumulative_range(self, window: int = 252) -> np.ndarray:
@@ -820,7 +832,7 @@ class PanelContext:
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=np.float32)
-        from analysis_v2.indicators.kernels.financial_ops import (  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.financial_ops import (
             ttm_ndarray,
         )
 
@@ -838,7 +850,7 @@ class PanelContext:
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=np.float32)
-        from analysis_v2.indicators.kernels.financial_ops import (  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.financial_ops import (
             yoy_ndarray,
         )
 
@@ -856,7 +868,7 @@ class PanelContext:
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=np.float32)
-        from analysis_v2.indicators.kernels.financial_ops import (  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.financial_ops import (
             qoq_ndarray,
         )
 
@@ -867,13 +879,15 @@ class PanelContext:
         val = self.fin(name)
         if val is None or len(val) == 0 or np.all(np.isnan(val)):
             return val
-        from analysis_v2.indicators.kernels.group_rolling import (  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.group_rolling import (
             group_rolling_sum_n,
         )
 
         ng = int(self.gl.max()) + 1 if len(self.gl) > 0 else 0
         return (
-            group_rolling_sum_n(val, self.gl, ng, window, window).to_numpy(dtype=np.float32)
+            group_rolling_sum_n(val, self.gl, ng, window, window).to_numpy(
+                dtype=np.float32
+            )
             / window
         )
 
@@ -889,7 +903,7 @@ class PanelContext:
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=np.float32)
-        from analysis_v2.indicators.kernels.financial_ops import (  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.financial_ops import (
             lag_ndarray,
         )
 

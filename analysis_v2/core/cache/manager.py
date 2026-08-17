@@ -40,7 +40,11 @@ class FactorCacheManager:
     # ── 写入 ──────────────────────────────────────────────────────
 
     def put_temp(
-        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None,
+        self,
+        date: str,
+        category: str,
+        data: pd.DataFrame,
+        pid: int | None = None,
         schema: dict[str, str] | None = None,
     ) -> Path:
         """写入临时文件（子进程调用）"""
@@ -51,7 +55,11 @@ class FactorCacheManager:
         return self.store.merge(date, category, pids)
 
     def put(
-        self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None,
+        self,
+        date: str,
+        category: str,
+        data: pd.DataFrame,
+        meta: dict | None = None,
         schema: dict[str, str] | None = None,
     ) -> Path:
         """直接写入（委托给 FactorStore.put，带文件锁 + 原子写入）"""
@@ -68,9 +76,7 @@ class FactorCacheManager:
         raise_on_error: bool = False,
     ) -> pd.DataFrame:
         """读取因子数据（已废弃，请使用 read() 方法）。"""
-        logger.warning(
-            "FactorCacheManager.get() is deprecated, use read() instead"
-        )
+        logger.warning("FactorCacheManager.get() is deprecated, use read() instead")
         return self.store.read(date, category, symbols, factors, raise_on_error)
 
     def get_range(
@@ -121,7 +127,9 @@ class FactorCacheManager:
     def list_categories(self, date: str) -> list[str]:
         return self.store.list_categories(date)
 
-    def cleanup_temps(self, date: str | None = None, max_age_seconds: float = 300.0) -> int:
+    def cleanup_temps(
+        self, date: str | None = None, max_age_seconds: float = 300.0
+    ) -> int:
         return self.store.cleanup_temps(date, max_age_seconds)
 
     def invalidate(self, date: str, category: str | None = None) -> int:
@@ -150,13 +158,22 @@ class FactorCacheManager:
         return self.store.read_range(start, end, category, symbols)
 
     def write_temp(
-        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None,
+        self,
+        date: str,
+        category: str,
+        data: pd.DataFrame,
+        pid: int | None = None,
         schema: dict[str, str] | None = None,
     ) -> Path:
         return self.store.write_temp(date, category, data, pid, schema=schema)
 
-    def write(self, date: str, data: pd.DataFrame, meta: dict | None = None,
-              schema: dict[str, str] | None = None) -> Path:
+    def write(
+        self,
+        date: str,
+        data: pd.DataFrame,
+        meta: dict | None = None,
+        schema: dict[str, str] | None = None,
+    ) -> Path:
         _, path = self.store.merge_and_write(date, data, meta=meta, schema=schema)
         return path
 

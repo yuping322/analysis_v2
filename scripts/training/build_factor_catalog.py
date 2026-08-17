@@ -20,18 +20,43 @@ from analysis_v2.factors.base import FactorBase
 
 # 不包含因子业务语义的模块（工具/第三方/子包）
 SKIP_MODULES = {
-    "expression", "qlib", "api", "commercial", "external",
-    "_vectorize", "_panel_ctx",
-    "task_plan", "run_validation", "pipeline", "factory",
-    "panel_base", "preprocess", "processors", "context",
-    "factor_doc_tool", "champion_factors", "ai_gen_factors",
-    "guosheng", "gs_quant_factors", "compound", "cross_sectional",
-    "commercial_bridge", "northbound", "pca_factors",
-    "portfolio_composite", "portfolio_dividend",
-    "portfolio_industry_momentum", "portfolio_info_asymmetry",
-    "portfolio_theme", "macro_base", "intraday_utils",
-    "news_sentiment_factor", "sector_news_factors",
-    "base", "custom", "analyst",
+    "expression",
+    "qlib",
+    "api",
+    "commercial",
+    "external",
+    "_vectorize",
+    "_panel_ctx",
+    "task_plan",
+    "run_validation",
+    "pipeline",
+    "factory",
+    "panel_base",
+    "preprocess",
+    "processors",
+    "context",
+    "factor_doc_tool",
+    "champion_factors",
+    "ai_gen_factors",
+    "guosheng",
+    "gs_quant_factors",
+    "compound",
+    "cross_sectional",
+    "commercial_bridge",
+    "northbound",
+    "pca_factors",
+    "portfolio_composite",
+    "portfolio_dividend",
+    "portfolio_industry_momentum",
+    "portfolio_info_asymmetry",
+    "portfolio_theme",
+    "macro_base",
+    "intraday_utils",
+    "news_sentiment_factor",
+    "sector_news_factors",
+    "base",
+    "custom",
+    "analyst",
 }
 
 
@@ -68,14 +93,20 @@ def extract_all(output_path: str = "train_v0/factors.jsonl") -> int:
             except TypeError:
                 continue
 
-            fname = getattr(obj, "name", None) or getattr(obj, "factor_name", None) or obj_name
+            fname = (
+                getattr(obj, "name", None)
+                or getattr(obj, "factor_name", None)
+                or obj_name
+            )
             doc = inspect.getdoc(obj)
-            records.append({
-                "id": f"factor_{obj_name}",
-                "name": fname if isinstance(fname, str) else obj_name,
-                "module": mod_info.name,
-                "doc": doc[:300] if doc else None,
-            })
+            records.append(
+                {
+                    "id": f"factor_{obj_name}",
+                    "name": fname if isinstance(fname, str) else obj_name,
+                    "module": mod_info.name,
+                    "doc": doc[:300] if doc else None,
+                }
+            )
             seen.add(obj_name)
 
     with open(output, "w") as f:

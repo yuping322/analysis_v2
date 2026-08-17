@@ -28,6 +28,7 @@ MIN_YEAR_DEFAULT = 2013
 def _parquet_rowcount(p: Path) -> int:
     try:
         import pyarrow.parquet as pq
+
         return pq.ParquetFile(p).metadata.num_rows
     except Exception:
         return -1
@@ -85,9 +86,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    holiday, empty = find_targets(
-        FACTORS_ROOT, STOCK_ROOT, args.min_year, args.year
-    )
+    holiday, empty = find_targets(FACTORS_ROOT, STOCK_ROOT, args.min_year, args.year)
 
     def total_size(items: list[Path]) -> int:
         return sum(sum(f.stat().st_size for f in d.glob("*.parquet")) for d in items)
@@ -96,7 +95,7 @@ def main() -> None:
     e_sz = total_size(empty)
 
     print(
-        f"节假日目录: {len(holiday)} 个, {h_sz/1024/1024:.1f}MB "
+        f"节假日目录: {len(holiday)} 个, {h_sz / 1024 / 1024:.1f}MB "
         f"(min_year={args.min_year})"
     )
     for d in holiday:
@@ -104,7 +103,7 @@ def main() -> None:
         sz = sum(f.stat().st_size for f in d.glob("*.parquet")) / 1024
         print(f"  {d.name}  ({n} files, {sz:.0f}KB)")
     print()
-    print(f"空文件目录: {len(empty)} 个, {e_sz/1024/1024:.1f}MB")
+    print(f"空文件目录: {len(empty)} 个, {e_sz / 1024 / 1024:.1f}MB")
     for d in empty:
         n = len(list(d.glob("*.parquet")))
         print(f"  {d.name}  ({n} files)")
@@ -118,7 +117,7 @@ def main() -> None:
         shutil.rmtree(d)
     print(
         f"✅ 已删除 {len(holiday)} 个节假日目录 + "
-        f"{len(empty)} 个空目录，释放 {(h_sz+e_sz)/1024/1024:.1f}MB"
+        f"{len(empty)} 个空目录，释放 {(h_sz + e_sz) / 1024 / 1024:.1f}MB"
     )
 
 

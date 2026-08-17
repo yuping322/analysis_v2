@@ -1,4 +1,5 @@
 """Event-driven trading rules — vendored from v3/rules/event_trading_rules.py."""
+
 from __future__ import annotations
 
 import logging
@@ -15,7 +16,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _empty_out(df: pd.DataFrame, rule_id: str, reason: str = "missing_cols") -> pd.DataFrame:
+def _empty_out(
+    df: pd.DataFrame, rule_id: str, reason: str = "missing_cols"
+) -> pd.DataFrame:
     out = df[["trade_date", "instrument"]].copy()
     out["pass_flag"] = 0
     out["reject_reason"] = reason
@@ -44,7 +47,9 @@ def apply_tail_no_limitup_rule(
     out = _ensure_out(df, "tail_no_limitup", "sell")
     cols = {last_price_col, high_limit_col}
     if not cols.issubset(df.columns):
-        return _empty_out(df, "tail_no_limitup", f"missing_cols {cols - set(df.columns)}")
+        return _empty_out(
+            df, "tail_no_limitup", f"missing_cols {cols - set(df.columns)}"
+        )
     fired = df[last_price_col] < df[high_limit_col] - 1e-6
     out["pass_flag"] = fired.astype(int)
     out.loc[~fired, "reject_reason"] = "is_limitup"
@@ -61,7 +66,9 @@ def apply_max_drawdown_stop_rule(
     out = _ensure_out(df, "max_drawdown_stop", "sell")
     cols = {last_price_col, high_allday_col}
     if not cols.issubset(df.columns):
-        return _empty_out(df, "max_drawdown_stop", f"missing_cols {cols - set(df.columns)}")
+        return _empty_out(
+            df, "max_drawdown_stop", f"missing_cols {cols - set(df.columns)}"
+        )
     threshold = 1.0 - threshold_pct / 100.0
     fired = df[last_price_col] < df[high_allday_col] * threshold
     out["pass_flag"] = fired.astype(int)
@@ -79,7 +86,9 @@ def apply_five_min_crash_rule(
     out = _ensure_out(df, "five_min_crash", "sell")
     needed = {col_cur, col_prev}
     if not needed.issubset(df.columns):
-        return _empty_out(df, "five_min_crash", f"missing_cols {needed - set(df.columns)}")
+        return _empty_out(
+            df, "five_min_crash", f"missing_cols {needed - set(df.columns)}"
+        )
     threshold = 1.0 - threshold_pct / 100.0
     fired = df[col_cur] < df[col_prev] * threshold
     out["pass_flag"] = fired.astype(int)
@@ -96,7 +105,9 @@ def apply_auction_weak_rule(
     out = _ensure_out(df, "auction_weak", "sell")
     needed = set(a1_p_cols) | {prev_close_col}
     if not needed.issubset(df.columns):
-        return _empty_out(df, "auction_weak", f"missing_cols {needed - set(df.columns)}")
+        return _empty_out(
+            df, "auction_weak", f"missing_cols {needed - set(df.columns)}"
+        )
     a0, a1, a2 = a1_p_cols
     cond_trend = (df[a0] < df[a1]) | (df[a1] < df[a2])
     cond_weak = df[a0] / df[prev_close_col].replace(0, np.nan) < 0.98
@@ -115,7 +126,9 @@ def apply_limit_up_board_entry_rule(
     out = _ensure_out(df, "limit_up_board_entry", "buy")
     cols = {last_price_col, high_limit_col}
     if not cols.issubset(df.columns):
-        return _empty_out(df, "limit_up_board_entry", f"missing_cols {cols - set(df.columns)}")
+        return _empty_out(
+            df, "limit_up_board_entry", f"missing_cols {cols - set(df.columns)}"
+        )
     fired = df[last_price_col] >= df[high_limit_col] - 1e-6
     out["pass_flag"] = fired.astype(int)
     out.loc[~fired, "reject_reason"] = "not_sealed"
@@ -131,9 +144,16 @@ def apply_break_limit_replay_rule(
 ) -> pd.DataFrame:
     """Buy if stock breaks yesterday's high after limit-pump (§11.8.1)."""
     out = _ensure_out(df, "break_limit_replay", "buy")
-    needed = {yesterday_high_col, yesterday_high_limit_col, today_high_col, today_high_limit_col}
+    needed = {
+        yesterday_high_col,
+        yesterday_high_limit_col,
+        today_high_col,
+        today_high_limit_col,
+    }
     if not needed.issubset(df.columns):
-        return _empty_out(df, "break_limit_replay", f"missing_cols {needed - set(df.columns)}")
+        return _empty_out(
+            df, "break_limit_replay", f"missing_cols {needed - set(df.columns)}"
+        )
     if "close" in df.columns:
         bombed_yesterday = (
             df[yesterday_high_col] >= df[yesterday_high_limit_col] - 1e-6
@@ -185,10 +205,18 @@ class EventTradingComponent(ComponentBase):
         except Exception as e:
             logger.warning("limit_up_entry failed: %s", e)
         if results:
-            combined = pd.concat(results.values(), ignore_index=True)
-            return combined
-        return pd.DataFrame(columns=["trade_date", "instrument", "pass_flag",
-                                      "reject_reason", "rule_id", "rule_level", "action"])
+            return pd.concat(results.values(), ignore_index=True)
+        return pd.DataFrame(
+            columns=[
+                "trade_date",
+                "instrument",
+                "pass_flag",
+                "reject_reason",
+                "rule_id",
+                "rule_level",
+                "action",
+            ]
+        )
 
 
 __all__ = [

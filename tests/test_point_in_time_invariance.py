@@ -169,8 +169,7 @@ def panel() -> pd.DataFrame:
         df = df.join(mf[["net_inflow"]], how="left")
 
     # Keep only rows >= 2026-01-05 (output range)
-    df = df[df.index.get_level_values("date") >= pd.Timestamp("2026-01-05")]
-    return df
+    return df[df.index.get_level_values("date") >= pd.Timestamp("2026-01-05")]
 
 
 @pytest.fixture(scope="module")
@@ -195,7 +194,9 @@ class TestNoForwardShift:
     rolling window warmup).
     """
 
-    def test_no_future_shift(self, col: str, panel: pd.DataFrame, test_symbols: list[str]):
+    def test_no_future_shift(
+        self, col: str, panel: pd.DataFrame, test_symbols: list[str]
+    ):
         distinct_count = 0
         total_symbols = 0
 
@@ -230,7 +231,7 @@ class TestNoForwardShift:
         min_rate = 0.0 if col == "flow_net_mom_20" else 0.5
         rate = distinct_count / total_symbols
         assert rate >= min_rate, (
-            f"{col}: only {distinct_count}/{total_symbols} symbols ({rate*100:.1f}%) "
+            f"{col}: only {distinct_count}/{total_symbols} symbols ({rate * 100:.1f}%) "
             f"have >= 3 distinct values — possible constant/shifted factor"
         )
 
@@ -238,11 +239,14 @@ class TestNoForwardShift:
 # ── Test 2: PIT Invariance (rolling-based factors only) ─────
 
 
-@pytest.mark.parametrize("col", [
-    "defense_profitability",
-    "liquidity_amihud",
-    "flow_net_mom_20",
-])
+@pytest.mark.parametrize(
+    "col",
+    [
+        "defense_profitability",
+        "liquidity_amihud",
+        "flow_net_mom_20",
+    ],
+)
 class TestPITInvariance:
     """Factor[t] must not change when data after t is NaN'd out.
 
@@ -291,14 +295,18 @@ class TestPITInvariance:
 
                 # NaN on one side only -> possible warmup issue
                 if pd.isna(v_full) or pd.isna(v_masked):
-                    results.append({
-                        "symbol": sym,
-                        "date": str(test_date.date()),
-                        "full": float(v_full) if not pd.isna(v_full) else None,
-                        "masked": float(v_masked) if not pd.isna(v_masked) else None,
-                        "pass": False,
-                        "reason": "one-side NaN",
-                    })
+                    results.append(
+                        {
+                            "symbol": sym,
+                            "date": str(test_date.date()),
+                            "full": float(v_full) if not pd.isna(v_full) else None,
+                            "masked": float(v_masked)
+                            if not pd.isna(v_masked)
+                            else None,
+                            "pass": False,
+                            "reason": "one-side NaN",
+                        }
+                    )
                     continue
 
                 # Tolerance: 0.1% for simple factors, 2% for flow_net_mom_20
@@ -307,14 +315,16 @@ class TestPITInvariance:
                 abs_diff = abs(v_full - v_masked)
                 rel_diff = abs_diff / max(abs(v_full), abs(v_masked), 1e-6)
 
-                results.append({
-                    "symbol": sym,
-                    "date": str(test_date.date()),
-                    "full": float(v_full),
-                    "masked": float(v_masked),
-                    "pass": bool(rel_diff <= tol),
-                    "rel_diff": float(rel_diff),
-                })
+                results.append(
+                    {
+                        "symbol": sym,
+                        "date": str(test_date.date()),
+                        "full": float(v_full),
+                        "masked": float(v_masked),
+                        "pass": bool(rel_diff <= tol),
+                        "rel_diff": float(rel_diff),
+                    }
+                )
 
         if len(results) == 0:
             pytest.skip(f"{col}: no checks run; skipping")
@@ -325,10 +335,12 @@ class TestPITInvariance:
         if failures:
             print("  Sample failures:")
             for f in failures[:5]:
-                print(f"    {f['symbol']}@{f['date']}: full={f['full']:.6f} masked={f['masked']:.6f}")
+                print(
+                    f"    {f['symbol']}@{f['date']}: full={f['full']:.6f} masked={f['masked']:.6f}"
+                )
 
         fail_rate = len(failures) / max(len(results), 1)
         assert fail_rate < 0.05, (
             f"{col}: {len(failures)}/{len(results)} PIT checks failed "
-            f"({fail_rate*100:.1f}% > 5% threshold)"
+            f"({fail_rate * 100:.1f}% > 5% threshold)"
         )

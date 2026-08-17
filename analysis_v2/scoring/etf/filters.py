@@ -1,4 +1,5 @@
 """硬性过滤 — 流动性 / 存续期 / 数据完整度 / 异常检测"""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -47,12 +48,17 @@ def data_integrity_filter(n_trading_days: int, n_periods: int) -> tuple[bool, st
     return True, ""
 
 
-def hard_filters(code: str, name: str, category: str,
-                 n_trading_days: int = 0, adv_20d: float = 0,
-                 fund_size: float = 0,
-                 listing_date: str | None = None,
-                 n_achievement_periods: int = 0,
-                 is_active_fund: bool = False) -> tuple[bool, list[str]]:
+def hard_filters(
+    code: str,
+    name: str,
+    category: str,
+    n_trading_days: int = 0,
+    adv_20d: float = 0,
+    fund_size: float = 0,
+    listing_date: str | None = None,
+    n_achievement_periods: int = 0,
+    is_active_fund: bool = False,
+) -> tuple[bool, list[str]]:
     """
     执行所有硬性过滤。
     Returns: (pass, failure_reasons)

@@ -402,7 +402,7 @@ class MootdxLiveSource(RealTimeMixin):
     def is_available(self) -> bool:
         """Check if mootdx package is available (import-level)."""
         try:
-            import mootdx  # noqa: F401, PLC0415
+            import mootdx  # noqa: F401
 
             return True
         except ImportError:

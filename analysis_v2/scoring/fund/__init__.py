@@ -4,6 +4,7 @@ This module provides asset scoring for active funds.
 Domain boundary: fund selection, rating, categorization.
 This is separate from factor evaluation (IC, FDR, overfitting, gates) in the evaluation core.
 """
+
 from .scorer import FundScorer
 
 __all__ = ["FundScorer"]

@@ -35,7 +35,9 @@ _CONFIG_DICT: dict[str, Any] | None = None
 
 
 def _init_worker(
-    close_panel: pd.DataFrame, factor_panels: dict[str, pd.DataFrame], config_dict: dict[str, Any]
+    close_panel: pd.DataFrame,
+    factor_panels: dict[str, pd.DataFrame],
+    config_dict: dict[str, Any],
 ) -> None:
     """初始化多进程 Worker — fork 模式下 close_panel 在内存共享，无需 pickle"""
     global _CLOSE_PANEL, _FACTOR_PANELS, _CONFIG_DICT
@@ -77,8 +79,9 @@ def _evaluate_single(
     # 列名大小写归一化（factor panel 常为小写 000001.sz，close panel 常为大写 000001.SZ）
     # 不归一化会导致 intersection 返回 0 stocks，参见 Bug 23 / deep_dive 报告
     # 注：pandas 9 / Python 3.12 中字符串列 dtype 可能是 str 或 object，二者都需处理
-    if (str(factor_panel.columns.dtype) in {"object", "str"}
-            and str(close_panel.columns.dtype) in {"object", "str"}):
+    if str(factor_panel.columns.dtype) in {"object", "str"} and str(
+        close_panel.columns.dtype
+    ) in {"object", "str"}:
         factor_panel = factor_panel.copy()
         factor_panel.columns = factor_panel.columns.str.upper()
         close_panel = close_panel.copy()
@@ -100,13 +103,22 @@ def _evaluate_single(
             "(need min_dates=%d, min_stocks=%d)",
             factor_name,
             len(factor_panel),
-            getattr(factor_panel.index, "min", lambda: "?")() if not factor_panel.empty else "empty",
-            getattr(factor_panel.index, "max", lambda: "?")() if not factor_panel.empty else "empty",
+            getattr(factor_panel.index, "min", lambda: "?")()
+            if not factor_panel.empty
+            else "empty",
+            getattr(factor_panel.index, "max", lambda: "?")()
+            if not factor_panel.empty
+            else "empty",
             len(factor_panel.columns) if not factor_panel.empty else 0,
             len(close_panel),
-            getattr(close_panel.index, "min", lambda: "?")() if not close_panel.empty else "empty",
-            getattr(close_panel.index, "max", lambda: "?")() if not close_panel.empty else "empty",
-            len(common_dates), len(common_stocks),
+            getattr(close_panel.index, "min", lambda: "?")()
+            if not close_panel.empty
+            else "empty",
+            getattr(close_panel.index, "max", lambda: "?")()
+            if not close_panel.empty
+            else "empty",
+            len(common_dates),
+            len(common_stocks),
             config.quality_gate.ic.min_periods,
             config.quality_gate.ic.min_stocks,
         )
@@ -122,26 +134,38 @@ def _evaluate_single(
         cert = evaluator.evaluate(spec, close_data=cp_aligned)
         quality = cert.quality_gate_result
         if quality is None:
-            logger.warning("%s: quality_gate result missing, using fallback", factor_name)
+            logger.warning(
+                "%s: quality_gate result missing, using fallback", factor_name
+            )
             from types import SimpleNamespace
+
             quality = SimpleNamespace(
                 status="MISSING",
                 ic_analysis=SimpleNamespace(
-                    ic_mean=float("nan"), ic_ir=float("nan"),
-                    ic_std=float("nan"), ic_skew=float("nan"),
-                    ic_kurtosis=float("nan"), ic_win_rate=float("nan"),
+                    ic_mean=float("nan"),
+                    ic_ir=float("nan"),
+                    ic_std=float("nan"),
+                    ic_skew=float("nan"),
+                    ic_kurtosis=float("nan"),
+                    ic_win_rate=float("nan"),
                     ic_cum=float("nan"),
                 ),
                 group_analysis=SimpleNamespace(
-                    spread_return=float("nan"), spread_tstat=float("nan"),
-                    top_return=float("nan"), bottom_return=float("nan"),
-                    top_std=float("nan"), bottom_std=float("nan"),
+                    spread_return=float("nan"),
+                    spread_tstat=float("nan"),
+                    top_return=float("nan"),
+                    bottom_return=float("nan"),
+                    top_std=float("nan"),
+                    bottom_std=float("nan"),
                 ),
                 stability_analysis=SimpleNamespace(
-                    stability=float("nan"), decay=float("nan"), half_life=float("nan"),
+                    stability=float("nan"),
+                    decay=float("nan"),
+                    half_life=float("nan"),
                 ),
                 capacity_analysis=SimpleNamespace(
-                    capacity=float("nan"), turnover=float("nan"),
+                    capacity=float("nan"),
+                    turnover=float("nan"),
                 ),
                 warnings=["quality_gate_result was None"],
                 recommendations=[],
@@ -184,7 +208,11 @@ def _evaluate_single(
 
     try:
         scorer = FactorScorer(weights=config.scoring.weights)
-        score = scorer.score(quality, period=config.quality_gate.ic.return_horizons[0], factor_name=factor_name)
+        score = scorer.score(
+            quality,
+            period=config.quality_gate.ic.return_horizons[0],
+            factor_name=factor_name,
+        )
         row["total_score"] = score.total_score
         row["grade"] = score.grade
         dims = score.dimension_scores

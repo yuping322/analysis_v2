@@ -61,7 +61,9 @@ def safe_rsi(x: pd.Series, w: int) -> pd.Series:
 
 
 def safe_macd(x: pd.Series, w: int) -> pd.Series:
-    return x.ewm(span=w // 2, min_periods=1).mean() - x.ewm(span=w, min_periods=1).mean()
+    return (
+        x.ewm(span=w // 2, min_periods=1).mean() - x.ewm(span=w, min_periods=1).mean()
+    )
 
 
 def safe_momentum(x: pd.Series, w: int) -> pd.Series:
@@ -130,26 +132,29 @@ SAFE_EXPR_FUNCS = {
     "kurt": safe_kurt,
     "delta": safe_delta,
     "boll": safe_boll,
-
     # Qlib-style aliases for expression compatibility
-    "ts_sum": lambda x, w: safe_sma(x, w) * w,          # rolling sum
-    "ts_mean": safe_sma,                                 # rolling mean
-    "ts_std": safe_std,                                  # rolling std
-    "ts_rank": lambda x, w: safe_rank(x.groupby(level="symbol", group_keys=False).rolling(w).mean()),  # rolling rank (simplified)
-    "ts_min": safe_min,                                  # rolling min
-    "ts_max": safe_max,                                  # rolling max
-    "ts_argmin": lambda x, w: x.groupby(level="symbol", group_keys=False).apply(lambda g: g.rolling(w).apply(np.argmin)),  # rolling argmin
-    "ts_argmax": lambda x, w: x.groupby(level="symbol", group_keys=False).apply(lambda g: g.rolling(w).apply(np.argmax)),  # rolling argmax
-    "Scale": lambda x, a=1: x / (x.abs().groupby(level="symbol").transform("mean") + 1e-12) * a,
-    "Delta": safe_delta,                                 # difference over window
-    "Corr": lambda x, y, w: (
-        x.groupby(level="symbol", group_keys=False).apply(
-            lambda g: g.rolling(w).corr(y.loc[g.index])
-        )
+    "ts_sum": lambda x, w: safe_sma(x, w) * w,  # rolling sum
+    "ts_mean": safe_sma,  # rolling mean
+    "ts_std": safe_std,  # rolling std
+    "ts_rank": lambda x, w: safe_rank(
+        x.groupby(level="symbol", group_keys=False).rolling(w).mean()
+    ),  # rolling rank (simplified)
+    "ts_min": safe_min,  # rolling min
+    "ts_max": safe_max,  # rolling max
+    "ts_argmin": lambda x, w: x.groupby(level="symbol", group_keys=False).apply(
+        lambda g: g.rolling(w).apply(np.argmin)
+    ),  # rolling argmin
+    "ts_argmax": lambda x, w: x.groupby(level="symbol", group_keys=False).apply(
+        lambda g: g.rolling(w).apply(np.argmax)
+    ),  # rolling argmax
+    "Scale": lambda x, a=1: (
+        x / (x.abs().groupby(level="symbol").transform("mean") + 1e-12) * a
     ),
-    "Cov": lambda x, y, w: (
-        x.groupby(level="symbol", group_keys=False).apply(
-            lambda g: g.rolling(w).cov(y.loc[g.index])
-        )
+    "Delta": safe_delta,  # difference over window
+    "Corr": lambda x, y, w: x.groupby(level="symbol", group_keys=False).apply(
+        lambda g: g.rolling(w).corr(y.loc[g.index])
+    ),
+    "Cov": lambda x, y, w: x.groupby(level="symbol", group_keys=False).apply(
+        lambda g: g.rolling(w).cov(y.loc[g.index])
     ),
 }

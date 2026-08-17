@@ -147,7 +147,9 @@ def formula_drift_check(op_name: str) -> dict[str, Any]:
         "shape": list(out.shape),
         "tolerance": DRIFT_TOLERANCE,
         "formula_doc": FUSION_FORMULAS.get(op_name, FusionFormula("", "", "")).math,
-        "reference": FUSION_FORMULAS.get(op_name, FusionFormula("", "", "")).reference_file,
+        "reference": FUSION_FORMULAS.get(
+            op_name, FusionFormula("", "", "")
+        ).reference_file,
     }
 
 

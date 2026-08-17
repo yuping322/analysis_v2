@@ -5,6 +5,7 @@ akshare 的 `bond_cb_jsl` 接口提供当前 snapshot（≈30只券），
 
 目的：确认 akshare 是否可以作为 tushare 的补充或 fallback。
 """
+
 from __future__ import annotations
 
 import sys
@@ -15,7 +16,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -56,12 +59,16 @@ def compare_coverage(ts_daily: pd.DataFrame, akshare_data: dict) -> dict:
 
     ak_col = None
     for c in ["bond_code", "code", "ts_code"]:
-        if c in akshare_data.get("sample", [{}])[0] or c in akshare_data.get("cols", []):
+        if c in akshare_data.get("sample", [{}])[0] or c in akshare_data.get(
+            "cols", []
+        ):
             ak_col = c
             break
 
     if ak_col and akshare_data.get("sample"):
-        ak_codes = set(str(r.get(ak_col, "")) for r in akshare_data["sample"] if r.get(ak_col))
+        ak_codes = set(
+            str(r.get(ak_col, "")) for r in akshare_data["sample"] if r.get(ak_col)
+        )
         overlap = ak_codes & ts_codes
     else:
         overlap = set()

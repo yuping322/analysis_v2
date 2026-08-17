@@ -59,7 +59,7 @@ if TYPE_CHECKING:
 def _ts_date(d: str | None) -> str | None:
     if not d:
         return None
-    from ...core.date_utils import tushare_date  # noqa: PLC0415, TID252
+    from ...core.date_utils import tushare_date
 
     return tushare_date(d)
 
@@ -71,7 +71,7 @@ def _concat_per_symbol(
     （与 daily()/adj_factor() 那类行情端点不同）。逐 symbol 请求再拼接，与
     旧 adapter 的调用方式（每次一个 symbol）保持一致。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame()
@@ -89,11 +89,22 @@ def _concat_per_symbol(
 # ==================== analyst_forecast ====================
 
 _ANALYST_FORECAST_COLUMNS = [
-    "symbol", "report_date", "eps_mean", "num_analysts", "_source",
+    "symbol",
+    "report_date",
+    "eps_mean",
+    "num_analysts",
+    "_source",
 ]
 
 
-def _fetch_analyst_forecast(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_analyst_forecast(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """**未验证**。走 pro.consensus()（一致预期）。
 
     旧 adapter（get_analyst_forecast, tushare_adapter.py:1331）自己的注释就
@@ -104,11 +115,14 @@ def _fetch_analyst_forecast(source: Any, pro: Any, start: str | None, end: str |
     end_date → report_date），没有对 eps_mean/num_analysts 做任何 rename，
     暗示 consensus() 原始返回列就叫这两个名字——本文件照此假设，未经验证。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = _concat_per_symbol(
-        pro, "consensus", symbols,
-        start_date=_ts_date(start), end_date=_ts_date(end),
+        pro,
+        "consensus",
+        symbols,
+        start_date=_ts_date(start),
+        end_date=_ts_date(end),
     )
     if raw.empty:
         return pd.DataFrame(columns=_ANALYST_FORECAST_COLUMNS)
@@ -123,17 +137,27 @@ def _fetch_analyst_forecast(source: Any, pro: Any, start: str | None, end: str |
 _AUDIT_OPINION_COLUMNS = ["symbol", "report_date", "auditor", "opinion_type", "_source"]
 
 
-def _fetch_audit_opinion(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_audit_opinion(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 pro.fina_audit()，真实返回列：
     ts_code, ann_date, end_date, audit_result, audit_fees, audit_agency,
     audit_sign。旧 adapter 从未把 audit_agency/audit_result 重命名为
     schema 要求的 auditor/opinion_type，这里补上（真实验证过，不是猜测）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = _concat_per_symbol(
-        pro, "fina_audit", symbols,
-        start_date=_ts_date(start), end_date=_ts_date(end),
+        pro,
+        "fina_audit",
+        symbols,
+        start_date=_ts_date(start),
+        end_date=_ts_date(end),
     )
     if raw.empty:
         return pd.DataFrame(columns=_AUDIT_OPINION_COLUMNS)
@@ -153,11 +177,22 @@ def _fetch_audit_opinion(source: Any, pro: Any, start: str | None, end: str | No
 # ==================== disclosure_date ====================
 
 _DISCLOSURE_DATE_COLUMNS = [
-    "symbol", "report_date", "disclosure_date", "actual_date", "report_type",
+    "symbol",
+    "report_date",
+    "disclosure_date",
+    "actual_date",
+    "report_type",
 ]
 
 
-def _fetch_disclosure_date(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_disclosure_date(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """**未验证**。走 pro.disclosure_date()。
 
     旧 adapter（get_disclosure_date）只用 OutputNormalizer.resolve_date_column
@@ -172,11 +207,14 @@ def _fetch_disclosure_date(source: Any, pro: Any, start: str | None, end: str | 
     如果字段名有出入需要用真实数据核对。report_type 该端点未见有对应字段，
     不生造，留空。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = _concat_per_symbol(
-        pro, "disclosure_date", symbols,
-        start_date=_ts_date(start), end_date=_ts_date(end),
+        pro,
+        "disclosure_date",
+        symbols,
+        start_date=_ts_date(start),
+        end_date=_ts_date(end),
     )
     if raw.empty:
         return pd.DataFrame(columns=_DISCLOSURE_DATE_COLUMNS)
@@ -194,11 +232,23 @@ def _fetch_disclosure_date(source: Any, pro: Any, start: str | None, end: str | 
 # ==================== dividend ====================
 
 _DIVIDEND_COLUMNS = [
-    "symbol", "ex_date", "cash_dividend", "stock_dividend", "stock_split", "_source",
+    "symbol",
+    "ex_date",
+    "cash_dividend",
+    "stock_dividend",
+    "stock_split",
+    "_source",
 ]
 
 
-def _fetch_dividend(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_dividend(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 pro.dividend()，真实返回列：
     ts_code, end_date, ann_date, div_proc, stk_div, stk_bo_rate, stk_co_rate,
     cash_div, cash_div_tax, record_date, ex_date, pay_date, div_listdate,
@@ -213,7 +263,7 @@ def _fetch_dividend(source: Any, pro: Any, start: str | None, end: str | None, s
     stk_co_rate（每股转增比例）→ stock_split。ex_date/record_date 是
     tushare 原始字段名，与 schema 直接同名，不需要 rename。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = _concat_per_symbol(pro, "dividend", symbols)
     if raw.empty:
@@ -237,12 +287,26 @@ def _fetch_dividend(source: Any, pro: Any, start: str | None, end: str | None, s
 # ==================== dividend_detail ====================
 
 _DIVIDEND_DETAIL_COLUMNS = [
-    "symbol", "ex_date", "record_date", "cash_div", "stock_div", "transfer_div",
-    "bonus_distribution", "div_describe", "_source",
+    "symbol",
+    "ex_date",
+    "record_date",
+    "cash_div",
+    "stock_div",
+    "transfer_div",
+    "bonus_distribution",
+    "div_describe",
+    "_source",
 ]
 
 
-def _fetch_dividend_detail(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_dividend_detail(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（同一个 dividend() 端点，见上面 dividend 表的验证记录）。
 
     与 dividend 表用同一个 pro.dividend() 端点，只是目标列名不同——
@@ -251,7 +315,7 @@ def _fetch_dividend_detail(source: Any, pro: Any, start: str | None, end: str | 
     对 stk_div/stk_bo_rate/stk_co_rate/div_proc 的 rename 目标名与本表
     schema 完全一致，照抄。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = _concat_per_symbol(pro, "dividend", symbols)
     if raw.empty:
@@ -273,16 +337,43 @@ def _fetch_dividend_detail(source: Any, pro: Any, start: str | None, end: str | 
 # ==================== fina_indicator ====================
 
 _FINA_INDICATOR_COLUMNS = [
-    "symbol", "report_date", "pub_date", "eps", "bps", "roe", "roa",
-    "grossprofit_margin", "netprofit_margin", "debt_to_assets", "current_ratio",
-    "quick_ratio", "ocf_to_or", "or_yoy", "op_yoy", "netprofit_yoy",
-    "netprofit_cut_yoy", "equity_yoy", "assets_yoy", "assets_turnover",
-    "ar_turnover", "inventory_turnover", "ap_turnover", "cash_ratio",
-    "equity_to_asset", "free_cash_flow",
+    "symbol",
+    "report_date",
+    "pub_date",
+    "eps",
+    "bps",
+    "roe",
+    "roa",
+    "grossprofit_margin",
+    "netprofit_margin",
+    "debt_to_assets",
+    "current_ratio",
+    "quick_ratio",
+    "ocf_to_or",
+    "or_yoy",
+    "op_yoy",
+    "netprofit_yoy",
+    "netprofit_cut_yoy",
+    "equity_yoy",
+    "assets_yoy",
+    "assets_turnover",
+    "ar_turnover",
+    "inventory_turnover",
+    "ap_turnover",
+    "cash_ratio",
+    "equity_to_asset",
+    "free_cash_flow",
 ]
 
 
-def _fetch_fina_indicator(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_fina_indicator(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """**部分未验证**。走 pro.fina_indicator()。
 
     旧 adapter 的 get_fina_indicator()（tushare_adapter.py:3895）是裸透传，
@@ -304,11 +395,14 @@ def _fetch_fina_indicator(source: Any, pro: Any, start: str | None, end: str | N
     与真实字段 assets_to_eqt 互为倒数关系，不是同一个值，不能直接改名），
     本文件不生造，这四列会缺失——如实标注，不冒充已实现。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = _concat_per_symbol(
-        pro, "fina_indicator", symbols,
-        start_date=_ts_date(start), end_date=_ts_date(end),
+        pro,
+        "fina_indicator",
+        symbols,
+        start_date=_ts_date(start),
+        end_date=_ts_date(end),
     )
     if raw.empty:
         return pd.DataFrame(columns=_FINA_INDICATOR_COLUMNS)
@@ -356,11 +450,22 @@ _INDICATOR_COL_MAP = {
 }
 _PCT_COLS = ["roe", "roa", "gross_profit_margin", "net_profit_margin", "debt_to_asset"]
 _FINANCE_INDICATORS_COLUMNS = [
-    "symbol", "report_date", "pub_date", *set(_INDICATOR_COL_MAP.values()), "_source",
+    "symbol",
+    "report_date",
+    "pub_date",
+    *set(_INDICATOR_COL_MAP.values()),
+    "_source",
 ]
 
 
-def _fetch_finance_indicators(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_finance_indicators(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """未做真实调用验证本轮（同一个 fina_indicator() 端点，financial_income
     验证过同一批次的其它端点是可用的，这里假设端点本身可用，只是没有专门
     再打一次）。字段映射 100% 照抄旧 adapter
@@ -372,7 +477,7 @@ def _fetch_finance_indicators(source: Any, pro: Any, start: str | None, end: str
     fina_indicator 表是裸透传，字段多但映射薄弱。两个 TableDef 都保留，
     分别按各自的可信度实现。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = _concat_per_symbol(pro, "fina_indicator", symbols)
     if raw.empty:
@@ -475,7 +580,7 @@ def _fetch_financial(
     因为新 schema 的主键是 [symbol, report_date, report_type]，需要这一列
     才能落盘。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     api_name, col_map = _FINANCIAL_TABLE_MAP[table]
 
@@ -493,35 +598,80 @@ def _fetch_financial(
     df = pd.concat(frames, ignore_index=True)
     rename_dict = {k: v for k, v in col_map.items() if k in df.columns}
     df = df.rename(columns=rename_dict)
-    df = df.rename(columns={"ts_code": "symbol", "end_date": "report_date", "ann_date": "pub_date"})
+    df = df.rename(
+        columns={"ts_code": "symbol", "end_date": "report_date", "ann_date": "pub_date"}
+    )
     df["_source"] = "tushare"
-    canonical = {"symbol", "report_date", "pub_date", "report_type", "_source", *col_map.values()}
+    canonical = {
+        "symbol",
+        "report_date",
+        "pub_date",
+        "report_type",
+        "_source",
+        *col_map.values(),
+    }
     keep = [c for c in df.columns if c in canonical]
     return df[keep]
 
 
-def _fetch_financial_income(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_financial_income(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     return _fetch_financial("financial_income", pro, symbols)
 
 
-def _fetch_financial_balance(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_financial_balance(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     return _fetch_financial("financial_balance", pro, symbols)
 
 
-def _fetch_financial_cashflow(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_financial_cashflow(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     return _fetch_financial("financial_cashflow", pro, symbols)
 
 
 # ==================== revenue_composition ====================
 
 _REVENUE_COMPOSITION_COLUMNS = [
-    "symbol", "report_date", "segment_type", "segment_name", "revenue",
-    "revenue_ratio", "cost", "profit", "profit_ratio", "_source",
+    "symbol",
+    "report_date",
+    "segment_type",
+    "segment_name",
+    "revenue",
+    "revenue_ratio",
+    "cost",
+    "profit",
+    "profit_ratio",
+    "_source",
 ]
 _MAINBZ_TYPE_MAP = {"P": "product", "D": "district", "I": "industry"}
 
 
-def _fetch_revenue_composition(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_revenue_composition(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """默认（不传 type）分支真实验证（2026-08-04）：pro.fina_mainbz()
     真实返回列是 ts_code/end_date/bz_item/bz_code/bz_sales/bz_profit/
     bz_cost/curr_type，**没有 bz_type 列**。旧 adapter
@@ -540,7 +690,7 @@ def _fetch_revenue_composition(source: Any, pro: Any, start: str | None, end: st
     revenue_ratio/profit_ratio 两列 fina_mainbz 端点不提供（没有同期总营收
     分母），不生造，留空。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_REVENUE_COMPOSITION_COLUMNS)
@@ -549,8 +699,10 @@ def _fetch_revenue_composition(source: Any, pro: Any, start: str | None, end: st
         parts = []
         for type_code, segment_type in _MAINBZ_TYPE_MAP.items():
             raw = pro.fina_mainbz(
-                ts_code=symbol, type=type_code,
-                start_date=_ts_date(start), end_date=_ts_date(end),
+                ts_code=symbol,
+                type=type_code,
+                start_date=_ts_date(start),
+                end_date=_ts_date(end),
             )
             if raw is None or raw.empty:
                 continue

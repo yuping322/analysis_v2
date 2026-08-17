@@ -42,9 +42,6 @@ _OUT_DIR = os.path.join(
 ALL_IC_CSV = os.path.join(_OUT_DIR, "all_factors_ic.csv")
 
 
-
-
-
 def build_composite(
     combo: Sequence[str],
     scheme: str,
@@ -55,13 +52,10 @@ def build_composite(
     ws = [weights[n][scheme] for n in combo]
     total_w = sum(ws)
     result = None
-    for name, w in zip(combo, ws):
+    for name, w in zip(combo, ws, strict=False):
         z = zscore_panels[name] * w
         result = z.copy() if result is None else result + z
     return result / total_w
-
-
-
 
 
 def load_panels(cache_dir, start, end):
@@ -145,7 +139,15 @@ def load_panels(cache_dir, start, end):
     adv = a.rolling(60, min_periods=20).mean()
     top_mask = adv.rank(axis=1, ascending=False) <= 800
     trading_symbols = top_mask.any(axis=0)
-    trading_symbols = sorted(set(trading_symbols[trading_symbols].index) & set(c.columns) & set(o.columns) & set(h.columns) & set(l.columns) & set(v.columns) & set(a.columns))
+    trading_symbols = sorted(
+        set(trading_symbols[trading_symbols].index)
+        & set(c.columns)
+        & set(o.columns)
+        & set(h.columns)
+        & set(l.columns)
+        & set(v.columns)
+        & set(a.columns)
+    )
     c, o, h, l, v, a, rets = [x[trading_symbols] for x in [c, o, h, l, v, a, rets]]
 
     pe = (
@@ -279,15 +281,15 @@ def load_panels(cache_dir, start, end):
 
     def aroon(c, w):
         up = c.rolling(w).apply(
-            lambda x: (w - 1 - x.values.argmax()) / (w - 1) * 100
-            if len(x) == w
-            else np.nan,
+            lambda x: (
+                (w - 1 - x.values.argmax()) / (w - 1) * 100 if len(x) == w else np.nan
+            ),
             raw=False,
         )
         dn = c.rolling(w).apply(
-            lambda x: (w - 1 - x.values.argmin()) / (w - 1) * 100
-            if len(x) == w
-            else np.nan,
+            lambda x: (
+                (w - 1 - x.values.argmin()) / (w - 1) * 100 if len(x) == w else np.nan
+            ),
             raw=False,
         )
         return up, dn
@@ -385,5 +387,3 @@ def load_panels(cache_dir, start, end):
 
     logger.info(f"Total panels: {len(panels)} ({time.time() - t0:.1f}s)")
     return panels
-
-

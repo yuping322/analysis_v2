@@ -45,11 +45,11 @@ class EventStudyConfig:
     event_dates: pd.DataFrame
 
     # 窗口参数
-    pre_window: int = 10               # 事件前窗口（天）
-    post_window: int = 60              # 事件后窗口（天）
-    estimation_window: int = 120       # 估计窗口（天，用于市场模型）
-    benchmark_method: str = "market"   # "market" | "industry" | "constant_mean"
-    min_estimation_days: int = 60      # 最少估计期交易日数
+    pre_window: int = 10  # 事件前窗口（天）
+    post_window: int = 60  # 事件后窗口（天）
+    estimation_window: int = 120  # 估计窗口（天，用于市场模型）
+    benchmark_method: str = "market"  # "market" | "industry" | "constant_mean"
+    min_estimation_days: int = 60  # 最少估计期交易日数
 
 
 @dataclass
@@ -85,9 +85,9 @@ class EventStudyAnalyzer:
 
     def run(
         self,
-        returns_panel: pd.DataFrame,      # date × symbol 日收益矩阵
-        factor_panel: pd.DataFrame,       # date × symbol 因子值（暴露分类）
-        group_mapping: dict[int, str],    # {factor_value: group_name}
+        returns_panel: pd.DataFrame,  # date × symbol 日收益矩阵
+        factor_panel: pd.DataFrame,  # date × symbol 因子值（暴露分类）
+        group_mapping: dict[int, str],  # {factor_value: group_name}
         benchmark_returns: pd.Series | None = None,  # 市场指数日收益
     ) -> EventStudyResult:
         """主入口：按因子分组，计算各组 CAR/BHAR，做显著性检验
@@ -103,12 +103,15 @@ class EventStudyAnalyzer:
         """
         # 行业/常数均值基准方法预留 stub
         if self.config.benchmark_method not in ("market",):
-            raise NotImplementedError(f"benchmark_method '{self.config.benchmark_method}' not implemented; only 'market' is supported")
+            raise NotImplementedError(
+                f"benchmark_method '{self.config.benchmark_method}' not implemented; only 'market' is supported"
+            )
 
         result = EventStudyResult()
 
         if self.config.benchmark_method == "market" and benchmark_returns is None:
-            raise ValueError("market model requires benchmark_returns")
+            msg = "market model requires benchmark_returns"
+            raise ValueError(msg)
 
         # 按 factor 分组
         event_time_index = pd.RangeIndex(
@@ -121,14 +124,17 @@ class EventStudyAnalyzer:
         for group_value, group_name in group_mapping.items():
             # 获取该组的事件
             group_events = self._filter_group_events(
-                factor_panel, group_value,
+                factor_panel,
+                group_value,
             )
             if group_events.empty:
                 logger.warning("No events found for group '%s'", group_name)
                 continue
 
             logger.info(
-                "Processing group '%s': %d events", group_name, len(group_events),
+                "Processing group '%s': %d events",
+                group_name,
+                len(group_events),
             )
 
             # 构建 CAR 矩阵
@@ -154,14 +160,17 @@ class EventStudyAnalyzer:
                     len(symbol_returns) - 1,
                     event_idx + self.config.post_window,
                 )
-                est_start = max(0, event_idx - self.config.estimation_window - self.config.pre_window)
+                est_start = max(
+                    0,
+                    event_idx - self.config.estimation_window - self.config.pre_window,
+                )
                 est_end = max(0, event_idx - self.config.pre_window - 1)
 
                 if est_end - est_start + 1 < self.config.min_estimation_days:
                     continue
 
                 # 估计窗口
-                est_returns = symbol_returns.iloc[est_start:est_end + 1]
+                est_returns = symbol_returns.iloc[est_start : est_end + 1]
                 bench = benchmark_returns if benchmark_returns is not None else None
                 if bench is not None:
                     bench_est = bench.reindex(est_returns.index).dropna()
@@ -174,7 +183,7 @@ class EventStudyAnalyzer:
                     bench_est = None
 
                 # 事件窗口
-                event_returns = symbol_returns.iloc[pre_start:post_end + 1]
+                event_returns = symbol_returns.iloc[pre_start : post_end + 1]
                 if bench is not None:
                     bench_event = bench.reindex(event_returns.index)
                 else:
@@ -205,7 +214,7 @@ class EventStudyAnalyzer:
                 if bench_event is not None and len(bench_event) >= len(event_returns):
                     bh = self.compute_bhar(
                         event_returns.values,
-                        bench_event.values[:len(event_returns)],
+                        bench_event.values[: len(event_returns)],
                     )
                     bhar_values.append(bh)
                 else:
@@ -232,9 +241,17 @@ class EventStudyAnalyzer:
                 car_p = pd.Series(car_p, index=car_t.index)
 
             mean_bhar = np.nanmean(bhar_values) if bhar_values else np.nan
-            bhar_se = np.nanstd(bhar_values, ddof=1) / np.sqrt(len(bhar_values)) if len(bhar_values) > 1 else 0
+            bhar_se = (
+                np.nanstd(bhar_values, ddof=1) / np.sqrt(len(bhar_values))
+                if len(bhar_values) > 1
+                else 0
+            )
             bhar_t_val = mean_bhar / bhar_se if bhar_se > 0 else 0
-            bhar_p_val = 2 * (1 - t_dist.cdf(abs(bhar_t_val), df=len(bhar_values) - 1)) if len(bhar_values) > 1 else 1.0
+            bhar_p_val = (
+                2 * (1 - t_dist.cdf(abs(bhar_t_val), df=len(bhar_values) - 1))
+                if len(bhar_values) > 1
+                else 1.0
+            )
 
             positive_ratio = np.mean(mean_car > 0)
 
@@ -243,27 +260,31 @@ class EventStudyAnalyzer:
 
             # BHAR 在最终事件时间点
             bhar_at_end = pd.Series(
-                np.nanmean([b for b in bhar_values if not np.isnan(b)]) if any(not np.isnan(b) for b in bhar_values) else np.nan,
+                np.nanmean([b for b in bhar_values if not np.isnan(b)])
+                if any(not np.isnan(b) for b in bhar_values)
+                else np.nan,
                 index=event_time_index,
             )
             bhar_at_end.iloc[1:] = np.nan
             result.bhar_series[group_name] = bhar_at_end
 
             # 构建当前组的统计行（在循环内执行）
-            stats_rows.append({
-                "group": group_name,
-                "n_events": car_df.shape[1],
-                "mean_car": float(mean_car.iloc[-1]) if len(mean_car) > 0 else np.nan,
-                "car_t": float(car_t.iloc[-1]) if len(car_t) > 0 else np.nan,
-                "car_p": float(car_p.iloc[-1]) if len(car_p) > 0 else np.nan,
-                "mean_bhar": mean_bhar if not np.isnan(mean_bhar) else np.nan,
-                "positive_ratio": float(positive_ratio),
-            })
+            stats_rows.append(
+                {
+                    "group": group_name,
+                    "n_events": car_df.shape[1],
+                    "mean_car": float(mean_car.iloc[-1])
+                    if len(mean_car) > 0
+                    else np.nan,
+                    "car_t": float(car_t.iloc[-1]) if len(car_t) > 0 else np.nan,
+                    "car_p": float(car_p.iloc[-1]) if len(car_p) > 0 else np.nan,
+                    "mean_bhar": mean_bhar if not np.isnan(mean_bhar) else np.nan,
+                    "positive_ratio": float(positive_ratio),
+                }
+            )
 
         # 组装 stats DataFrame
-        result.stats = (
-            pd.DataFrame(stats_rows) if stats_rows else pd.DataFrame()
-        )
+        result.stats = pd.DataFrame(stats_rows) if stats_rows else pd.DataFrame()
 
         # 组间差异检验
         if len(result.car_series) >= 2:
@@ -297,12 +318,18 @@ class EventStudyAnalyzer:
             series = factor_panel[sym]
             prev_val = None
             for date, val in series.items():
-                if val == group_value and prev_val is not None and prev_val != group_value:
-                    events.append({
-                        "symbol": sym,
-                        "event_date": date,
-                        "event_type": f"factor_{group_value}",
-                    })
+                if (
+                    val == group_value
+                    and prev_val is not None
+                    and prev_val != group_value
+                ):
+                    events.append(
+                        {
+                            "symbol": sym,
+                            "event_date": date,
+                            "event_type": f"factor_{group_value}",
+                        }
+                    )
                 prev_val = val
         return pd.DataFrame(events)
 
@@ -333,7 +360,7 @@ class EventStudyAnalyzer:
 
                 X = sm.add_constant(est_benchmark)
                 model = sm.OLS(est_returns, X).fit()
-                alpha, beta = model.params
+                _alpha, _beta = model.params
 
                 X_event = sm.add_constant(event_benchmark)
                 expected = model.predict(X_event)
@@ -378,7 +405,9 @@ class EventStudyAnalyzer:
             z_stat, p_value arrays for each event_time
         """
         if ar_std is None:
-            std_car = car_matrix.div(car_matrix.std(axis=1, ddof=1).replace(0, np.nan), axis=0)
+            std_car = car_matrix.div(
+                car_matrix.std(axis=1, ddof=1).replace(0, np.nan), axis=0
+            )
         else:
             std_car = car_matrix.div(ar_std.values[:, np.newaxis], axis=0)
 
@@ -397,7 +426,9 @@ class EventStudyAnalyzer:
         """
         n = ar_data.shape[1]
         sar = ar_data.div(ar_data.std(axis=1, ddof=1).replace(0, np.nan), axis=0)
-        t_stats = sar.mean(axis=1) / (sar.std(axis=1, ddof=1) / np.sqrt(n)).replace(0, np.nan)
+        t_stats = sar.mean(axis=1) / (sar.std(axis=1, ddof=1) / np.sqrt(n)).replace(
+            0, np.nan
+        )
         p_values = 2 * (1 - t_dist.cdf(np.abs(t_stats), df=n - 1))
         return np.asarray(t_stats), np.asarray(p_values)
 
@@ -445,13 +476,14 @@ class EventStudyAnalyzer:
         3×2 矩阵图：
             (0,0) CAR 曲线
             (0,1) CAR Spread 差值
-            (0,2) BHAR 分布直方图  
+            (0,2) BHAR 分布直方图
             (1,0) CAR 热力图
             (1,1) 统计表
             (1,2) 组间差异检验
         """
         try:
             import matplotlib
+
             matplotlib.use("Agg")
             import matplotlib.pyplot as plt
         except ImportError:
@@ -478,7 +510,11 @@ class EventStudyAnalyzer:
             spread = result.car_series[g1] - result.car_series[g2]
             axes[0, 1].plot(spread.index, spread.values, color="darkgreen", linewidth=2)
             axes[0, 1].fill_between(
-                spread.index, 0, spread.values, alpha=0.3, color="green",
+                spread.index,
+                0,
+                spread.values,
+                alpha=0.3,
+                color="green",
             )
             axes[0, 1].axhline(0, color="gray", linestyle="--", alpha=0.5)
             axes[0, 1].set_title(f"CAR Spread ({g1} - {g2})", fontsize=12)
@@ -504,7 +540,9 @@ class EventStudyAnalyzer:
                 index=next(iter(result.car_series.values())).index,
             )
             im = axes[1, 0].imshow(
-                car_df.values.T, aspect="auto", cmap="RdBu_r",
+                car_df.values.T,
+                aspect="auto",
+                cmap="RdBu_r",
             )
             axes[1, 0].set_yticks(range(len(car_df.columns)))
             axes[1, 0].set_yticklabels(car_df.columns)
@@ -541,8 +579,9 @@ class EventStudyAnalyzer:
                 f"p={val.get('p_value', '?'):.4f}\n"
             )
         if diff_text:
-            axes[1, 2].text(0.1, 0.5, diff_text, fontsize=10, va="center",
-                            family="monospace")
+            axes[1, 2].text(
+                0.1, 0.5, diff_text, fontsize=10, va="center", family="monospace"
+            )
         else:
             axes[1, 2].text(0.5, 0.5, "No group comparison", ha="center", va="center")
         axes[1, 2].set_title("Cross-Group Tests", fontsize=12)

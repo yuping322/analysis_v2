@@ -42,12 +42,25 @@ from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_
 logger = logging.getLogger(__name__)
 
 META_COLS = [
-    "instrument", "trade_date", "close", "open", "high", "low",
-    "volume", "amount", "price_no_fq", "is_suspended", "is_st",
-    "risk_flag", "is_limit", "future_return_1d",
+    "instrument",
+    "trade_date",
+    "close",
+    "open",
+    "high",
+    "low",
+    "volume",
+    "amount",
+    "price_no_fq",
+    "is_suspended",
+    "is_st",
+    "risk_flag",
+    "is_limit",
+    "future_return_1d",
 ]
 
-DATA_ROOT = Path(__file__).resolve().parent.parent / "data_cache" / "ml_data" / "factors_all"
+DATA_ROOT = (
+    Path(__file__).resolve().parent.parent / "data_cache" / "ml_data" / "factors_all"
+)
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "output" / "factor_eval"
 
 
@@ -103,7 +116,9 @@ def _merge_panels(
     return existing
 
 
-def _concat_panels(accumulated: dict[str, list[pd.DataFrame]]) -> dict[str, pd.DataFrame]:
+def _concat_panels(
+    accumulated: dict[str, list[pd.DataFrame]],
+) -> dict[str, pd.DataFrame]:
     """Concatenate accumulated panel lists into single DataFrames."""
     result: dict[str, pd.DataFrame] = {}
     for name, panels in accumulated.items():
@@ -117,7 +132,9 @@ def _concat_panels(accumulated: dict[str, list[pd.DataFrame]]) -> dict[str, pd.D
     return result
 
 
-def load_all_data(years: list[str] | None = None) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+def load_all_data(
+    years: list[str] | None = None,
+) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     """Load all CSV files year-by-year, building factor panels incrementally.
 
     Returns:
@@ -156,7 +173,9 @@ def load_all_data(years: list[str] | None = None) -> tuple[dict[str, pd.DataFram
     close_panel = pd.concat(close_panels, axis=0)
     close_panel = close_panel[~close_panel.index.duplicated(keep="last")].sort_index()
 
-    logger.info("Total: %d factor panels, close %s", len(factor_panels), close_panel.shape)
+    logger.info(
+        "Total: %d factor panels, close %s", len(factor_panels), close_panel.shape
+    )
     return factor_panels, close_panel
 
 
@@ -239,7 +258,9 @@ def phase4_deep_eval(
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
-    evaluator = UnifiedEvaluator(config=UnifiedConfig(do_backtest=False, export_json=False, export_html=False))
+    evaluator = UnifiedEvaluator(
+        config=UnifiedConfig(do_backtest=False, export_json=False, export_html=False)
+    )
     results = []
 
     for i, fname in enumerate(top_factors):
@@ -248,7 +269,9 @@ def phase4_deep_eval(
         logger.info("[%d/%d] Deep evaluating: %s", i + 1, len(top_factors), fname)
         try:
             fp = factor_panels[fname]
-            cert = evaluator.evaluate(FactorSpec(name=fname, panel=fp), close_data=close_panel)
+            cert = evaluator.evaluate(
+                FactorSpec(name=fname, panel=fp), close_data=close_panel
+            )
             qg = cert.quality_gate_result
             info = {
                 "factor": fname,
@@ -258,15 +281,19 @@ def phase4_deep_eval(
                 "ic_positive_ratio": qg.ic_analysis.ic_positive_ratio if qg else None,
                 "ic_half_life": qg.ic_analysis.ic_half_life if qg else None,
                 "spread_return": qg.group_analysis.spread_return if qg else None,
-                "annualized_spread": qg.group_analysis.annualized_spread if qg else None,
+                "annualized_spread": qg.group_analysis.annualized_spread
+                if qg
+                else None,
                 "monotonicity": qg.group_analysis.monotonicity if qg else None,
                 "turnover_ratio": (
                     qg.stability_analysis.turnover_ratio
-                    if qg and qg.stability_analysis else None
+                    if qg and qg.stability_analysis
+                    else None
                 ),
                 "capacity_coverage": (
                     qg.capacity_analysis.coverage_ratio
-                    if qg and qg.capacity_analysis else None
+                    if qg and qg.capacity_analysis
+                    else None
                 ),
                 "score": cert.score if cert.score_result else None,
                 "grade": cert.grade if cert.score_result else None,
@@ -318,10 +345,19 @@ def generate_report(
     if not scan_df.empty:
         top30 = scan_df.head(30)
         lines.append(
-            top30[[
-                "factor", "total_score", "grade", "ic_mean", "ic_ir",
-                "ann_spread", "monotonicity", "ic_half_life", "turnover",
-            ]].to_markdown(index=False)
+            top30[
+                [
+                    "factor",
+                    "total_score",
+                    "grade",
+                    "ic_mean",
+                    "ic_ir",
+                    "ann_spread",
+                    "monotonicity",
+                    "ic_half_life",
+                    "turnover",
+                ]
+            ].to_markdown(index=False)
         )
 
     lines.append("\n---")
@@ -329,10 +365,16 @@ def generate_report(
     if not returns_df.empty:
         top20 = returns_df.head(20)
         lines.append(
-            top20[[
-                "factor", "annualized_spread", "sharpe_ratio",
-                "max_drawdown", "win_rate", "spread_t_stat",
-            ]].to_markdown(index=False)
+            top20[
+                [
+                    "factor",
+                    "annualized_spread",
+                    "sharpe_ratio",
+                    "max_drawdown",
+                    "win_rate",
+                    "spread_t_stat",
+                ]
+            ].to_markdown(index=False)
         )
 
     lines.append("\n---")
@@ -350,9 +392,17 @@ def generate_report(
     if deep_results:
         deep_df = pd.DataFrame(deep_results)
         cols = [
-            "factor", "status", "score", "grade", "ic_mean", "ic_ir",
-            "annualized_spread", "monotonicity", "overfitting_confidence",
-            "adversarial_score", "anti_overfit_score",
+            "factor",
+            "status",
+            "score",
+            "grade",
+            "ic_mean",
+            "ic_ir",
+            "annualized_spread",
+            "monotonicity",
+            "overfitting_confidence",
+            "adversarial_score",
+            "anti_overfit_score",
         ]
         available = [c for c in cols if c in deep_df.columns]
         lines.append(deep_df[available].to_markdown(index=False))
@@ -369,6 +419,7 @@ def generate_report(
         from analysis_v2.evaluation.statistics.scoring.family_map import (
             build_auto_family_map,
         )
+
         all_factors = scan_df["factor"].tolist() if not scan_df.empty else []
         family_map = build_auto_family_map(all_factors)
         for fam, count in sorted(
@@ -386,17 +437,25 @@ def generate_report(
 def main():
     parser = argparse.ArgumentParser(description="全量因子评估")
     parser.add_argument(
-        "--years", type=str, default="2024,2025,2026",
+        "--years",
+        type=str,
+        default="2024,2025,2026",
         help="评估年份，逗号分隔",
     )
     parser.add_argument(
-        "--top-n", type=int, default=20,
+        "--top-n",
+        type=int,
+        default=20,
         help="深度评估的 Top N 因子数",
     )
     parser.add_argument("--skip-deep", action="store_true", help="跳过深度评估")
-    parser.add_argument("--skip-correlation", action="store_true", help="跳过相关性分析")
     parser.add_argument(
-        "--output", type=str, default=str(OUTPUT_DIR),
+        "--skip-correlation", action="store_true", help="跳过相关性分析"
+    )
+    parser.add_argument(
+        "--output",
+        type=str,
+        default=str(OUTPUT_DIR),
         help="输出目录",
     )
     args = parser.parse_args()
@@ -415,14 +474,18 @@ def main():
     factor_panels, close_panel = load_all_data(years)
     logger.info(
         "Data loaded in %.1fs: %d factors, close %s",
-        time.time() - t0, len(factor_panels), close_panel.shape,
+        time.time() - t0,
+        len(factor_panels),
+        close_panel.shape,
     )
 
     scan_df = phase1_quick_scan(factor_panels, close_panel)
     if not scan_df.empty:
         logger.info(
             "Top 10 by score:\n%s",
-            scan_df.head(10)[["factor", "total_score", "grade", "ic_mean", "ic_ir"]].to_string(),
+            scan_df.head(10)[
+                ["factor", "total_score", "grade", "ic_mean", "ic_ir"]
+            ].to_string(),
         )
 
     returns_df = phase2_factor_returns(factor_panels, close_panel)
@@ -437,8 +500,10 @@ def main():
     deep_results: list[dict] = []
     if not args.skip_deep:
         deep_results = phase4_deep_eval(
-            factor_panels, close_panel,
-            top_n=args.top_n, scan_result=scan_df,
+            factor_panels,
+            close_panel,
+            top_n=args.top_n,
+            scan_result=scan_df,
         )
 
     generate_report(scan_df, returns_df, corr_result, deep_results, output_dir)

@@ -87,7 +87,13 @@ def compute_ic_table(
     for fname, fpanel in factors.items():
         best_horizon = ""
         best_abs_ic = 0.0
-        for horizon_name, h in [("1d", 1), ("3d", 3), ("5d", 5), ("10d", 10), ("20d", 20)]:
+        for _horizon_name, h in [
+            ("1d", 1),
+            ("3d", 3),
+            ("5d", 5),
+            ("10d", 10),
+            ("20d", 20),
+        ]:
             ret_panel = forward_returns[h]
             # Align
             common_dates = fpanel.index.intersection(ret_panel.index)
@@ -185,8 +191,9 @@ def compute_ic_table(
     summary_df = pd.DataFrame(summary_rows)
     # Sort by |IC_5d| descending
     sort_col = "Best_|IC|"
-    summary_df = summary_df.sort_values(sort_col, ascending=False).reset_index(drop=True)
-    return summary_df
+    return summary_df.sort_values(sort_col, ascending=False).reset_index(
+        drop=True
+    )
 
 
 def _factor_category(name: str) -> str:
@@ -284,9 +291,7 @@ def generate_report(summary: pd.DataFrame) -> str:
     lines.append("|--------|----------|----------------|")
     for _, r in summary.iterrows():
         cov = r.get("Cov_5d", 0)
-        lines.append(
-            f"| {r['Factor']} | {cov:.0%} | — |"
-        )
+        lines.append(f"| {r['Factor']} | {cov:.0%} | — |")
     lines.append("")
 
     # Top 3 analysis
@@ -357,19 +362,28 @@ def generate_report(summary: pd.DataFrame) -> str:
 
 
 def main():
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Loading market data...", file=sys.stderr)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] Loading market data...",
+        file=sys.stderr,
+    )
     cache = FactorCache()
     ohlcv = cache.load_market_panel(START, END)
     close = ohlcv["close"]
     print(f"  Close panel: {close.shape}, stocks={close.shape[1]}", file=sys.stderr)
 
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Computing forward returns...", file=sys.stderr)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] Computing forward returns...",
+        file=sys.stderr,
+    )
     horizons = [1, 3, 5, 10, 20]
     forward = compute_forward_returns(close, horizons)
     for h, fwd in forward.items():
         print(f"  Forward {h}d: {fwd.shape}", file=sys.stderr)
 
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Computing reversal factors...", file=sys.stderr)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] Computing reversal factors...",
+        file=sys.stderr,
+    )
     factors = compute_reversal_factors(close)
     for name, fpanel in factors.items():
         cov = fpanel.notna().mean().mean()
@@ -380,7 +394,9 @@ def main():
     summary = compute_ic_table(factors, forward, eval)
     print(f"  Summary: {len(summary)} factors evaluated", file=sys.stderr)
 
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Generating report...", file=sys.stderr)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] Generating report...", file=sys.stderr
+    )
     report = generate_report(summary)
 
     report_path = TEMP_DIR / "report.md"
@@ -390,12 +406,14 @@ def main():
     # Also write JSON summary
     json_path = TEMP_DIR / "result.json"
     json_data = summary.replace({np.nan: None}).to_dict(orient="records")
-    json_path.write_text(json.dumps(json_data, ensure_ascii=False, indent=2), encoding="utf-8")
+    json_path.write_text(
+        json.dumps(json_data, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     print(f"  JSON saved: {json_path}", file=sys.stderr)
 
-    print(f"\n{'='*70}", file=sys.stderr)
+    print(f"\n{'=' * 70}", file=sys.stderr)
     print(report)
-    print(f"{'='*70}", file=sys.stderr)
+    print(f"{'=' * 70}", file=sys.stderr)
 
 
 if __name__ == "__main__":

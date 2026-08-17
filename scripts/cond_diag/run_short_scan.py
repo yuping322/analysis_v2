@@ -38,30 +38,66 @@ for f in test_factors:
     try:
         panel = cache.get(f, start, end)
         if panel is None or (isinstance(panel, pd.DataFrame) and panel.empty):
-            results.append({"factor": f, "status": "FAIL", "ic": None, "ir": None, "n": 0, "n_stocks_avg": 0, "time": 0})
+            results.append(
+                {
+                    "factor": f,
+                    "status": "FAIL",
+                    "ic": None,
+                    "ir": None,
+                    "n": 0,
+                    "n_stocks_avg": 0,
+                    "time": 0,
+                }
+            )
             print(f"  [FAIL] {f:<30s}: empty")
             continue
         common_symbols = panel.columns.intersection(returns.columns)
         if len(common_symbols) < 30:
-            results.append({"factor": f, "status": "LOW_COV", "symbols": len(common_symbols), "time": time.time() - t0})
+            results.append(
+                {
+                    "factor": f,
+                    "status": "LOW_COV",
+                    "symbols": len(common_symbols),
+                    "time": time.time() - t0,
+                }
+            )
             print(f"  [LOW]  {f:<30s}: only {len(common_symbols)} stocks")
             continue
         p_aligned = panel[common_symbols]
         r_aligned = returns[common_symbols]
         ics = compute_ic_series(p_aligned, r_aligned)
         sm = ic_summary(ics)
-        results.append({
-            "factor": f, "status": "OK",
-            "ic": sm["mean"], "ir": sm["ir"],
-            "n": sm["n"], "n_stocks_avg": len(common_symbols),
-            "p_value": sm.get("p", np.nan),
-            "pos_frac": sm.get("pos_frac", np.nan),
-            "time": time.time() - t0,
-        })
-        print(f"  [OK] {f:<30s}: IC={sm['mean']:.4f}  IR={sm['ir']:.2f}  n={sm['n']}  [{time.time()-t0:.1f}s]")
+        results.append(
+            {
+                "factor": f,
+                "status": "OK",
+                "ic": sm["mean"],
+                "ir": sm["ir"],
+                "n": sm["n"],
+                "n_stocks_avg": len(common_symbols),
+                "p_value": sm.get("p", np.nan),
+                "pos_frac": sm.get("pos_frac", np.nan),
+                "time": time.time() - t0,
+            }
+        )
+        print(
+            f"  [OK] {f:<30s}: IC={sm['mean']:.4f}  IR={sm['ir']:.2f}  n={sm['n']}  [{time.time() - t0:.1f}s]"
+        )
     except Exception as e:
-        results.append({"factor": f, "status": f"ERR:{type(e).__name__}", "ic": None, "ir": None, "n": 0, "n_stocks_avg": 0, "time": time.time() - t0})
-        print(f"  [ERR] {f:<30s}: {type(e).__name__}: {str(e)[:80]}  [{time.time()-t0:.1f}s]")
+        results.append(
+            {
+                "factor": f,
+                "status": f"ERR:{type(e).__name__}",
+                "ic": None,
+                "ir": None,
+                "n": 0,
+                "n_stocks_avg": 0,
+                "time": time.time() - t0,
+            }
+        )
+        print(
+            f"  [ERR] {f:<30s}: {type(e).__name__}: {str(e)[:80]}  [{time.time() - t0:.1f}s]"
+        )
 
 elapsed = time.time() - t_start
 print(f"\nTotal: {elapsed:.0f}s for {len(test_factors)} factors")
@@ -115,13 +151,27 @@ lines = [
 
 for r in results:
     if r["status"] == "OK":
-        cat = "V1" if r["factor"] in v1_factors else ("财务" if r["factor"] in fin_factors else ("防御/生产" if r["factor"] in prod_defense else "未测试"))
+        cat = (
+            "V1"
+            if r["factor"] in v1_factors
+            else (
+                "财务"
+                if r["factor"] in fin_factors
+                else ("防御/生产" if r["factor"] in prod_defense else "未测试")
+            )
+        )
         ir_str = f"{r['ir']:.2f}" if r["ir"] else "N/A"
-        lines.append(f"| {r['factor']} | {cat} | {r['ic']:.4f} | {ir_str} | {r['n']} | {r['n_stocks_avg']} | {r['time']:.1f} |")
+        lines.append(
+            f"| {r['factor']} | {cat} | {r['ic']:.4f} | {ir_str} | {r['n']} | {r['n_stocks_avg']} | {r['time']:.1f} |"
+        )
     elif r["status"] == "LOW_COV":
-        lines.append(f"| {r['factor']} | - | LOW_COV ({r.get('symbols',0)} stocks) | - | - | {r.get('symbols',0)} | {r['time']:.1f} |")
+        lines.append(
+            f"| {r['factor']} | - | LOW_COV ({r.get('symbols', 0)} stocks) | - | - | {r.get('symbols', 0)} | {r['time']:.1f} |"
+        )
     else:
-        lines.append(f"| {r['factor']} | ERR | {r['status']} | - | - | {r.get('n_stocks_avg', 0)} | {r['time']:.1f} |")
+        lines.append(
+            f"| {r['factor']} | ERR | {r['status']} | - | - | {r.get('n_stocks_avg', 0)} | {r['time']:.1f} |"
+        )
 
 Path(out_dir / "report.md").write_text("\n".join(lines))
 pd.DataFrame(results).to_csv(out_dir / "short_scan.csv", index=False)

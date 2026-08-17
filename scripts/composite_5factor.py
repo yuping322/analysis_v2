@@ -26,7 +26,14 @@ CONSOL_DIR = ROOT / "data_cache/factors/consolidated_full"
 VALU_DIR = ROOT / "data_cache/market_data/daily/stock_valuation"
 OUTPUT_DIR = ROOT / "data_cache/temp/evaluation/composite_5factor"
 
-DEFAULT_WEIGHTS = {"volume_1m": -1.0, "cap_signal": -1.0, "lq_amihud": 1.0, "price_1m": 1.0, "sue": 1.0}
+DEFAULT_WEIGHTS = {
+    "volume_1m": -1.0,
+    "cap_signal": -1.0,
+    "lq_amihud": 1.0,
+    "price_1m": 1.0,
+    "sue": 1.0,
+}
+
 
 def load_market_data(start, end):
     t0 = time.time()
@@ -53,14 +60,19 @@ def load_market_data(start, end):
         raise ValueError(f"No market data found for {start}..{end}")
     full = pd.concat(all_dfs, ignore_index=True)
     full["symbol"] = full["symbol"].str.strip().str.lower()
-    print(f"  Market data: {len(full):,} rows, {full['date'].nunique()} dates, {full['symbol'].nunique()} symbols ({time.time()-t0:.1f}s)", file=sys.stderr)
+    print(
+        f"  Market data: {len(full):,} rows, {full['date'].nunique()} dates, {full['symbol'].nunique()} symbols ({time.time() - t0:.1f}s)",
+        file=sys.stderr,
+    )
     return full
+
 
 def load_consolidated(factor_names, start, end):
     """Load factors from consolidated_full/{year}/ parquet files.
     Handles per-file schema differences (not all columns exist in all years/dates).
     """
     import pyarrow.parquet as pq
+
     t0 = time.time()
     t1, t2 = pd.Timestamp(start), pd.Timestamp(end)
     rows = []
@@ -87,18 +99,25 @@ def load_consolidated(factor_names, start, end):
             if not available:
                 continue
             try:
-                df = pd.read_parquet(fp, columns=["symbol"] + available)
+                df = pd.read_parquet(fp, columns=["symbol", *available])
             except Exception:
                 continue
             df["date"] = fp.stem
             rows.append(df)
     if not rows:
-        print(f"  WARNING: No consolidated data for {factor_names} in {start}..{end}", file=sys.stderr)
+        print(
+            f"  WARNING: No consolidated data for {factor_names} in {start}..{end}",
+            file=sys.stderr,
+        )
         return pd.DataFrame()
     result = pd.concat(rows, ignore_index=True)
     result["symbol"] = result["symbol"].str.strip().str.lower()
-    print(f"  Consolidated: {len(result):,} rows, {result['date'].nunique()} dates ({time.time()-t0:.1f}s)", file=sys.stderr)
+    print(
+        f"  Consolidated: {len(result):,} rows, {result['date'].nunique()} dates ({time.time() - t0:.1f}s)",
+        file=sys.stderr,
+    )
     return result
+
 
 def load_valuation(start, end):
     """Load market cap data."""
@@ -114,7 +133,15 @@ def load_valuation(start, end):
         if not f.exists():
             continue
         try:
-            df = pd.read_parquet(f, columns=["symbol", "circulating_market_cap", "market_cap", "turnover_ratio"])
+            df = pd.read_parquet(
+                f,
+                columns=[
+                    "symbol",
+                    "circulating_market_cap",
+                    "market_cap",
+                    "turnover_ratio",
+                ],
+            )
         except Exception:
             continue
         df["date"] = dt_str
@@ -124,8 +151,12 @@ def load_valuation(start, end):
         return pd.DataFrame()
     result = pd.concat(rows, ignore_index=True)
     result["symbol"] = result["symbol"].str.strip().str.lower()
-    print(f"  Valuation: {len(result):,} rows, {result['date'].nunique()} dates ({time.time()-t0:.1f}s)", file=sys.stderr)
+    print(
+        f"  Valuation: {len(result):,} rows, {result['date'].nunique()} dates ({time.time() - t0:.1f}s)",
+        file=sys.stderr,
+    )
     return result
+
 
 def cross_sectional_rank(series):
     """Cross-sectional rank normalization → [0, 1]."""
@@ -137,6 +168,7 @@ def cross_sectional_rank(series):
     result.loc[ranks.index] = ranks
     return result
 
+
 def cross_sectional_zscore(series):
     """Cross-sectional z-score (neutral scale)."""
     s = series.dropna()
@@ -147,7 +179,9 @@ def cross_sectional_zscore(series):
     r.loc[z.index] = z
     return r.clip(-5, 5)  # clip extremes
 
+
 # ── Alternative cleaner approach ──────────────────────────────────────────
+
 
 def build_date_panel(market_df, valu_df, consol_df, fac_names, lookback=21):
     """Build date-by-date panel using vectorized operations."""
@@ -189,7 +223,9 @@ def build_date_panel(market_df, valu_df, consol_df, fac_names, lookback=21):
         for f in ["sue", "yoy_eps", "liquidity_amihud"]:
             if f in cdf.columns:
                 merge_cols.append(f)
-        cdf = cdf[merge_cols].dropna(how="all", subset=[c for c in merge_cols if c not in ("date", "symbol")])
+        cdf = cdf[merge_cols].dropna(
+            how="all", subset=[c for c in merge_cols if c not in ("date", "symbol")]
+        )
         cdf = cdf.drop_duplicates(subset=["date", "symbol"])
         df = df.merge(cdf, on=["date", "symbol"], how="left")
 
@@ -229,7 +265,10 @@ def build_date_panel(market_df, valu_df, consol_df, fac_names, lookback=21):
         if not cap_r.empty:
             signals["cap_signal"] = cap_r
 
-        if "liquidity_amihud" in day.columns and day["liquidity_amihud"].notna().sum() > 20:
+        if (
+            "liquidity_amihud" in day.columns
+            and day["liquidity_amihud"].notna().sum() > 20
+        ):
             amih_r = cs_rank(day["liquidity_amihud"], sign=1.0)
         else:
             amih_r = cs_rank(day["lq_amihud_raw"], sign=1.0)
@@ -239,7 +278,10 @@ def build_date_panel(market_df, valu_df, consol_df, fac_names, lookback=21):
         mom_r = cs_rank(day["price_1m"], sign=1.0)
         if not mom_r.empty:
             signals["price_1m"] = mom_r
-        sue_r = cs_rank(day["sue_final"].replace([float("inf"), -float("inf")], float("nan")), sign=1.0)
+        sue_r = cs_rank(
+            day["sue_final"].replace([float("inf"), -float("inf")], float("nan")),
+            sign=1.0,
+        )
         if not sue_r.empty:
             signals["sue"] = sue_r
 
@@ -250,7 +292,11 @@ def build_date_panel(market_df, valu_df, consol_df, fac_names, lookback=21):
         composite = {}
         for sym in all_syms:
             vals = [s.get(sym) for s in signals.values()]
-            vals = [v for v in vals if v is not None and not (isinstance(v, float) and np.isnan(v))]
+            vals = [
+                v
+                for v in vals
+                if v is not None and not (isinstance(v, float) and np.isnan(v))
+            ]
             if len(vals) >= 2:
                 composite[sym] = float(np.mean(vals))
 
@@ -261,16 +307,19 @@ def build_date_panel(market_df, valu_df, consol_df, fac_names, lookback=21):
             panels[dt] = pd.DataFrame(panel_data)
             valid_count += 1
 
-    print(f"  Built panels: {valid_count} dates ({time.time()-t0:.1f}s)", file=sys.stderr)
+    print(
+        f"  Built panels: {valid_count} dates ({time.time() - t0:.1f}s)",
+        file=sys.stderr,
+    )
     return panels
+
 
 def compute_returns(market_df):
     """Build forward returns panel from close prices."""
     # Reshape to symbol × date matrix
     pivot = market_df.pivot_table(index="symbol", columns="date", values="close")
     pivot = pivot.sort_index(axis=1)
-    fwd_ret = pivot.pct_change(axis=1).shift(-1, axis=1) * 100  # forward returns in %
-    return fwd_ret
+    return pivot.pct_change(axis=1).shift(-1, axis=1) * 100  # forward returns in %
 
 
 def evaluate_composite(panels, fwd_ret):
@@ -280,7 +329,7 @@ def evaluate_composite(panels, fwd_ret):
     ls_list = []
     ls_detail = []
 
-    for i, dt in enumerate(dates):
+    for _i, dt in enumerate(dates):
         if dt not in panels:
             continue
         panel = panels[dt]
@@ -315,7 +364,14 @@ def evaluate_composite(panels, fwd_ret):
         bottom = sig_use.nsmallest(n_ls).index
         ls_ret = float(ret_use[top].mean() - ret_use[bottom].mean())
         ls_list.append(ls_ret)
-        ls_detail.append({"date": dt, "ic": ic_val if pd.notna(ic_val) else 0, "ls_ret": ls_ret, "n_stocks": len(sig_use)})
+        ls_detail.append(
+            {
+                "date": dt,
+                "ic": ic_val if pd.notna(ic_val) else 0,
+                "ls_ret": ls_ret,
+                "n_stocks": len(sig_use),
+            }
+        )
 
     if not ic_list:
         return {"error": "No valid IC dates"}
@@ -323,7 +379,7 @@ def evaluate_composite(panels, fwd_ret):
     ic_arr = np.array(ic_list)
     ls_arr = np.array(ls_list)
 
-    results = {
+    return {
         "n_dates": len(ic_list),
         "mean_ic": float(np.mean(ic_arr)),
         "ic_std": float(np.std(ic_arr)),
@@ -337,14 +393,12 @@ def evaluate_composite(panels, fwd_ret):
         "daily_detail": ls_detail,
     }
 
-    return results
-
 
 
 def compute_daily_signal_ics(panels, fwd_ret):
     """
     Compute per-date per-signal IC values.
-    
+
     Returns: dict of {signal_name: {date_str: ic_value}}
     IC at date dt = spearman_corr(signal(dt), forward_return(dt → dt+1))
     """
@@ -378,13 +432,13 @@ def compute_daily_signal_ics(panels, fwd_ret):
 def build_ic_dynamic_composite(panels, daily_ics, ic_window=40):
     """
     Build IC-weighted dynamic composite from individual signals.
-    
+
     For each date t:
     1. Compute trailing IC for each signal using IC values from dates before t
     2. Direction = sign(trailing_IC)   — adapts to regime changes
     3. Weight = abs(trailing_IC)       — stronger signals get more weight
     4. Composite = weighted sum of direction × signal rank
-    
+
     No look-ahead: trailing IC at date t uses only IC data from dates < t.
     """
     signal_names = ["volume_1m", "cap_signal", "lq_amihud", "price_1m", "sue"]
@@ -403,7 +457,11 @@ def build_ic_dynamic_composite(panels, daily_ics, ic_window=40):
             ic_map = daily_ics.get(signal, {})
             prior_dates = [d for d in ic_map if d < dt]
             if len(prior_dates) >= 10:
-                recent = prior_dates[-ic_window:] if len(prior_dates) > ic_window else prior_dates
+                recent = (
+                    prior_dates[-ic_window:]
+                    if len(prior_dates) > ic_window
+                    else prior_dates
+                )
                 vals = [ic_map[d] for d in recent]
                 vals = [v for v in vals if pd.notna(v)]
                 if len(vals) >= 10:
@@ -546,8 +604,15 @@ def main():
     parser = argparse.ArgumentParser(description="Composite 5-Factor Strategy")
     parser.add_argument("--start", default="2025-01-01")
     parser.add_argument("--end", default="2026-06-30")
-    parser.add_argument("--lookback", type=int, default=21, help="lookback window for 1m signals")
-    parser.add_argument("--ic-window", type=int, default=40, help="trailing window for IC-dynamic weighting")
+    parser.add_argument(
+        "--lookback", type=int, default=21, help="lookback window for 1m signals"
+    )
+    parser.add_argument(
+        "--ic-window",
+        type=int,
+        default=40,
+        help="trailing window for IC-dynamic weighting",
+    )
     parser.add_argument("--output-dir", default=None)
     args = parser.parse_args()
 
@@ -556,7 +621,10 @@ def main():
 
     print("=" * 70, file=sys.stderr)
     print("  Composite 5-Factor Strategy", file=sys.stderr)
-    print("  Signals: volume_1m + cap_signal + lq_amihud + price_1m + SUE", file=sys.stderr)
+    print(
+        "  Signals: volume_1m + cap_signal + lq_amihud + price_1m + SUE",
+        file=sys.stderr,
+    )
     print(f"  Period: {args.start} -> {args.end}", file=sys.stderr)
     print(f"  Lookback: {args.lookback}d", file=sys.stderr)
     print("=" * 70, file=sys.stderr)
@@ -565,7 +633,9 @@ def main():
     print("\n[1/4] Loading data...", file=sys.stderr)
     market_df = load_market_data(args.start, args.end)
     valu_df = load_valuation(args.start, args.end)
-    consol_df = load_consolidated(["sue", "yoy_eps", "liquidity_amihud"], args.start, args.end)
+    consol_df = load_consolidated(
+        ["sue", "yoy_eps", "liquidity_amihud"], args.start, args.end
+    )
 
     # Build signals
     print("\n[2/4] Computing signals...", file=sys.stderr)
@@ -590,17 +660,25 @@ def main():
         print(f"ERROR (equal-weight): {eq_results['error']}", file=sys.stderr)
         sys.exit(1)
 
-    print(f"  Equal-weight: IC={eq_results['mean_ic']:.4f}  IR={eq_results['ir']:.2f}  LS Sharpe={eq_results['ls_sharpe']:.2f}  Cum={eq_results['ls_cum']:.1f}%", file=sys.stderr)
+    print(
+        f"  Equal-weight: IC={eq_results['mean_ic']:.4f}  IR={eq_results['ir']:.2f}  LS Sharpe={eq_results['ls_sharpe']:.2f}  Cum={eq_results['ls_cum']:.1f}%",
+        file=sys.stderr,
+    )
 
     # Individual ICs
     print("\n  -- Individual Component ICs --", file=sys.stderr)
     for comp, res in sorted(ind_ics.items()):
-        print(f"  {comp:15s}  IC={res['mean_ic']:.4f}  IR={res['ir']:.2f}  Pos={res['ic_pos_pct']:.0%}  N={res['n_dates']}", file=sys.stderr)
+        print(
+            f"  {comp:15s}  IC={res['mean_ic']:.4f}  IR={res['ir']:.2f}  Pos={res['ic_pos_pct']:.0%}  N={res['n_dates']}",
+            file=sys.stderr,
+        )
 
     # ============================================================
     # Phase 2: Compute daily signal ICs for dynamic weighting
     # ============================================================
-    print("\n  --- Computing daily signal ICs for dynamic weighting...", file=sys.stderr)
+    print(
+        "\n  --- Computing daily signal ICs for dynamic weighting...", file=sys.stderr
+    )
     daily_ics = compute_daily_signal_ics(panels, fwd_ret)
 
     # Show trailing IC stats
@@ -608,7 +686,10 @@ def main():
     for sig, ic_map in sorted(daily_ics.items()):
         vals = [v for v in ic_map.values() if pd.notna(v)]
         if vals:
-            print(f"    {sig:15s}  mean_IC={np.mean(vals):+.4f}  std={np.std(vals):.4f}  n={len(vals)}", file=sys.stderr)
+            print(
+                f"    {sig:15s}  mean_IC={np.mean(vals):+.4f}  std={np.std(vals):.4f}  n={len(vals)}",
+                file=sys.stderr,
+            )
 
     # ============================================================
     # Phase 3: Try multiple strategies
@@ -624,7 +705,10 @@ def main():
         dyn_result = evaluate_composite(dyn_panels, fwd_ret)
         if "error" not in dyn_result:
             strategies[f"IC-dynamic ({ic_window}d)"] = dyn_result
-            print(f"  IC-dynamic ({ic_window}d): IC={dyn_result['mean_ic']:.4f}  IR={dyn_result['ir']:.2f}  LS Sharpe={dyn_result['ls_sharpe']:.2f}  Cum={dyn_result['ls_cum']:.1f}%", file=sys.stderr)
+            print(
+                f"  IC-dynamic ({ic_window}d): IC={dyn_result['mean_ic']:.4f}  IR={dyn_result['ir']:.2f}  LS Sharpe={dyn_result['ls_sharpe']:.2f}  Cum={dyn_result['ls_cum']:.1f}%",
+                file=sys.stderr,
+            )
 
     # Strategy B: IC-dynamic with other windows
     for w in [20, 60]:
@@ -635,7 +719,10 @@ def main():
             dr = evaluate_composite(dp, fwd_ret)
             if "error" not in dr:
                 strategies[f"IC-dynamic ({w}d)"] = dr
-                print(f"  IC-dynamic ({w}d):   IC={dr['mean_ic']:.4f}  IR={dr['ir']:.2f}  LS Sharpe={dr['ls_sharpe']:.2f}  Cum={dr['ls_cum']:.1f}%", file=sys.stderr)
+                print(
+                    f"  IC-dynamic ({w}d):   IC={dr['mean_ic']:.4f}  IR={dr['ir']:.2f}  LS Sharpe={dr['ls_sharpe']:.2f}  Cum={dr['ls_cum']:.1f}%",
+                    file=sys.stderr,
+                )
 
     # Strategy C: Signal selection (drop anti-signals)
     selected = ["volume_1m", "lq_amihud", "sue"]
@@ -644,7 +731,10 @@ def main():
         sel_result = evaluate_composite(sel_panels, fwd_ret)
         if "error" not in sel_result:
             strategies["Signal selection"] = sel_result
-            print(f"  Signal selection:   IC={sel_result['mean_ic']:.4f}  IR={sel_result['ir']:.2f}  LS Sharpe={sel_result['ls_sharpe']:.2f}  Cum={sel_result['ls_cum']:.1f}%", file=sys.stderr)
+            print(
+                f"  Signal selection:   IC={sel_result['mean_ic']:.4f}  IR={sel_result['ir']:.2f}  LS Sharpe={sel_result['ls_sharpe']:.2f}  Cum={sel_result['ls_cum']:.1f}%",
+                file=sys.stderr,
+            )
 
     # Strategy D: IC-dynamic wide window
     dp120 = build_ic_dynamic_composite(panels, daily_ics, 120)
@@ -652,7 +742,10 @@ def main():
         dr120 = evaluate_composite(dp120, fwd_ret)
         if "error" not in dr120:
             strategies["IC-dynamic (120d)"] = dr120
-            print(f"  IC-dynamic (120d):  IC={dr120['mean_ic']:.4f}  IR={dr120['ir']:.2f}  LS Sharpe={dr120['ls_sharpe']:.2f}  Cum={dr120['ls_cum']:.1f}%", file=sys.stderr)
+            print(
+                f"  IC-dynamic (120d):  IC={dr120['mean_ic']:.4f}  IR={dr120['ir']:.2f}  LS Sharpe={dr120['ls_sharpe']:.2f}  Cum={dr120['ls_cum']:.1f}%",
+                file=sys.stderr,
+            )
 
     # Pick the best strategy
     best_name = "Equal-weight"
@@ -660,15 +753,18 @@ def main():
     all_strategies = {"Equal-weight": eq_results}
     all_strategies.update(strategies)
 
-    best_sharpe = eq_results['ls_sharpe']
+    best_sharpe = eq_results["ls_sharpe"]
     for name, result in strategies.items():
-        if result['ls_sharpe'] > best_sharpe:
-            best_sharpe = result['ls_sharpe']
+        if result["ls_sharpe"] > best_sharpe:
+            best_sharpe = result["ls_sharpe"]
             best_name = name
             best_result = result
 
     print(f"\n  >> Best strategy: {best_name}", file=sys.stderr)
-    print(f"     IC={best_result['mean_ic']:.4f}  IR={best_result['ir']:.2f}  LS Sharpe={best_result['ls_sharpe']:.2f}  Cum={best_result['ls_cum']:.1f}%", file=sys.stderr)
+    print(
+        f"     IC={best_result['mean_ic']:.4f}  IR={best_result['ir']:.2f}  LS Sharpe={best_result['ls_sharpe']:.2f}  Cum={best_result['ls_cum']:.1f}%",
+        file=sys.stderr,
+    )
 
     # ============================================================
     # Phase 4: Walk-forward validation
@@ -692,52 +788,72 @@ def main():
             # For the best strategy, build dynamic on training data only
             if best_name != "Equal-weight":
                 # Use only ICs from training dates
-                train_panels = {d: panels[d] for d in all_dates[:val_start] if d in panels}
+                train_panels = {
+                    d: panels[d] for d in all_dates[:val_start] if d in panels
+                }
                 train_fwd = fwd_ret  # Need to restrict fwd_ret to training period too
                 train_ics = compute_daily_signal_ics(train_panels, fwd_ret)
                 val_panel_subset = {d: panels[d] for d in val_dates_set if d in panels}
-                best_val = build_ic_dynamic_composite(val_panel_subset, train_ics, ic_window)
+                best_val = build_ic_dynamic_composite(
+                    val_panel_subset, train_ics, ic_window
+                )
                 if best_val:
                     bv = evaluate_composite(best_val, fwd_ret)
                     if "error" not in bv:
-                        wf_results_best.append({
-                            "fold": fold + 1,
-                            "val_dates": f"{all_dates[val_start]}..{all_dates[val_end-1]}",
-                            "mean_ic": bv["mean_ic"],
-                            "ir": bv["ir"],
-                            "ls_sharpe": bv["ls_sharpe"],
-                            "ls_cum": bv["ls_cum"],
-                            "n_dates": bv["n_dates"],
-                        })
+                        wf_results_best.append(
+                            {
+                                "fold": fold + 1,
+                                "val_dates": f"{all_dates[val_start]}..{all_dates[val_end - 1]}",
+                                "mean_ic": bv["mean_ic"],
+                                "ir": bv["ir"],
+                                "ls_sharpe": bv["ls_sharpe"],
+                                "ls_cum": bv["ls_cum"],
+                                "n_dates": bv["n_dates"],
+                            }
+                        )
 
             # Equal-weight validation
             val_eq = {d: panels[d] for d in val_dates_set if d in panels}
             if val_eq:
                 ev = evaluate_composite(val_eq, fwd_ret)
                 if "error" not in ev:
-                    wf_results_eq.append({
-                        "fold": fold + 1,
-                        "val_dates": f"{all_dates[val_start]}..{all_dates[val_end-1]}",
-                        "mean_ic": ev["mean_ic"],
-                        "ir": ev["ir"],
-                        "ls_sharpe": ev["ls_sharpe"],
-                        "ls_cum": ev["ls_cum"],
-                        "n_dates": ev["n_dates"],
-                    })
+                    wf_results_eq.append(
+                        {
+                            "fold": fold + 1,
+                            "val_dates": f"{all_dates[val_start]}..{all_dates[val_end - 1]}",
+                            "mean_ic": ev["mean_ic"],
+                            "ir": ev["ir"],
+                            "ls_sharpe": ev["ls_sharpe"],
+                            "ls_cum": ev["ls_cum"],
+                            "n_dates": ev["n_dates"],
+                        }
+                    )
 
         # Print WF results
-        for label, wf_res in [("Equal-weight", wf_results_eq), (best_name, wf_results_best)]:
+        for label, wf_res in [
+            ("Equal-weight", wf_results_eq),
+            (best_name, wf_results_best),
+        ]:
             if wf_res:
                 print(f"  {label} walk-forward:", file=sys.stderr)
                 for wr in wf_res:
-                    print(f"    Fold {wr['fold']}: IC={wr['mean_ic']:.4f} IR={wr['ir']:.2f} LS_Sharpe={wr['ls_sharpe']:.2f} Cum={wr['ls_cum']:.1f}% N={wr['n_dates']}", file=sys.stderr)
+                    print(
+                        f"    Fold {wr['fold']}: IC={wr['mean_ic']:.4f} IR={wr['ir']:.2f} LS_Sharpe={wr['ls_sharpe']:.2f} Cum={wr['ls_cum']:.1f}% N={wr['n_dates']}",
+                        file=sys.stderr,
+                    )
                 if len(wf_res) > 1:
                     av_ic = float(np.mean([w["mean_ic"] for w in wf_res]))
                     av_ir = float(np.mean([w["ir"] for w in wf_res]))
                     av_sh = float(np.mean([w["ls_sharpe"] for w in wf_res]))
-                    print(f"    AVG: IC={av_ic:.4f} IR={av_ir:.2f} LS_Sharpe={av_sh:.2f}", file=sys.stderr)
+                    print(
+                        f"    AVG: IC={av_ic:.4f} IR={av_ir:.2f} LS_Sharpe={av_sh:.2f}",
+                        file=sys.stderr,
+                    )
     else:
-        print(f"  Not enough dates for walk-forward (need 126, have {total_dates})", file=sys.stderr)
+        print(
+            f"  Not enough dates for walk-forward (need 126, have {total_dates})",
+            file=sys.stderr,
+        )
 
     # ============================================================
     # Phase 5: Save report + results
@@ -763,13 +879,17 @@ def main():
         f.write("|----------|-----|-----|-----------|-------|\n")
         for name, result in sorted(all_strategies.items()):
             marker = " **<< BEST**" if name == best_name else ""
-            f.write(f"| {name}{marker} | {result['mean_ic']:.4f} | {result['ir']:.2f} | {result['ls_sharpe']:.2f} | {result['ls_cum']:.1f} |\n")
+            f.write(
+                f"| {name}{marker} | {result['mean_ic']:.4f} | {result['ir']:.2f} | {result['ls_sharpe']:.2f} | {result['ls_cum']:.1f} |\n"
+            )
 
         f.write("\n## Individual Component IC\n\n")
         f.write("| Component | Mean IC | IR | Pos% | N |\n")
         f.write("|-----------|---------|-----|------|---|\n")
         for comp, res in sorted(ind_ics.items()):
-            f.write(f"| {comp} | {res['mean_ic']:.4f} | {res['ir']:.2f} | {res['ic_pos_pct']:.0%} | {res['n_dates']} |\n")
+            f.write(
+                f"| {comp} | {res['mean_ic']:.4f} | {res['ir']:.2f} | {res['ic_pos_pct']:.0%} | {res['n_dates']} |\n"
+            )
 
         f.write("\n## Trailing IC Statistics\n\n")
         f.write("| Signal | Mean IC | Std IC | N Dates |\n")
@@ -777,19 +897,28 @@ def main():
         for sig, ic_map in sorted(daily_ics.items()):
             vals = [v for v in ic_map.values() if pd.notna(v)]
             if vals:
-                f.write(f"| {sig} | {np.mean(vals):+.4f} | {np.std(vals):.4f} | {len(vals)} |\n")
+                f.write(
+                    f"| {sig} | {np.mean(vals):+.4f} | {np.std(vals):.4f} | {len(vals)} |\n"
+                )
 
         if wf_results_eq or wf_results_best:
             f.write("\n## Walk-Forward Validation\n\n")
-            for label, wf_res in [("Equal-weight", wf_results_eq), (best_name, wf_results_best)]:
+            for label, wf_res in [
+                ("Equal-weight", wf_results_eq),
+                (best_name, wf_results_best),
+            ]:
                 if wf_res:
                     f.write(f"### {label}\n\n")
                     f.write("| Fold | IC | IR | LS Sharpe | Cum | N |\n")
                     f.write("|------|-----|-----|-----------|-----|---|\n")
                     for wr in wf_res:
-                        f.write(f"| {wr['fold']} | {wr['mean_ic']:.4f} | {wr['ir']:.2f} | {wr['ls_sharpe']:.2f} | {wr['ls_cum']:.1f}% | {wr['n_dates']} |\n")
+                        f.write(
+                            f"| {wr['fold']} | {wr['mean_ic']:.4f} | {wr['ir']:.2f} | {wr['ls_sharpe']:.2f} | {wr['ls_cum']:.1f}% | {wr['n_dates']} |\n"
+                        )
                     if len(wf_res) > 1:
-                        f.write(f"| **AVG** | **{np.mean([w['mean_ic'] for w in wf_res]):.4f}** | **{np.mean([w['ir'] for w in wf_res]):.2f}** | **{np.mean([w['ls_sharpe'] for w in wf_res]):.2f}** | |\n")
+                        f.write(
+                            f"| **AVG** | **{np.mean([w['mean_ic'] for w in wf_res]):.4f}** | **{np.mean([w['ir'] for w in wf_res]):.2f}** | **{np.mean([w['ls_sharpe'] for w in wf_res]):.2f}** | |\n"
+                        )
 
     print(f"\n  Report saved: {report_path}", file=sys.stderr)
 
@@ -815,5 +944,7 @@ def main():
 
     # Print JSON to stdout for machine reading
     print(json.dumps({"status": "ok", "results": output}))
+
+
 if __name__ == "__main__":
     main()

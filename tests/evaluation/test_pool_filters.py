@@ -1,6 +1,7 @@
 """protocol/v1.yaml 的 pool.filters 首次获得可执行实现——见
 docs/design/eval-pipeline-coherence-design.md A5 与 pool_filters.py。
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -19,7 +20,9 @@ def _close_panel(n_dates=200, n_symbols=5, seed=1):
     rng = np.random.default_rng(seed)
     dates = pd.bdate_range("2024-01-01", periods=n_dates)
     symbols = [f"s{i}" for i in range(n_symbols)]
-    prices = 10 * (1 + rng.normal(scale=0.01, size=(n_dates, n_symbols))).cumprod(axis=0)
+    prices = 10 * (1 + rng.normal(scale=0.01, size=(n_dates, n_symbols))).cumprod(
+        axis=0
+    )
     return pd.DataFrame(prices, index=dates, columns=symbols)
 
 

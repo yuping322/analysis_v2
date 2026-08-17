@@ -19,11 +19,12 @@
 输出：
   - cond_ic_v2_4dim.csv (2160 行 + 时间维度)
 """
+
 from __future__ import annotations
 
 import warnings
 
-warnings.filterwarnings('ignore', category=RuntimeWarning)
+warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 import gc
 import sys
@@ -36,27 +37,32 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from _common import compute_ic_series, ic_summary  # noqa: E402
-from slicers import CategoricalSlicer, build_all_slicers  # noqa: E402
+from _common import compute_ic_series, ic_summary
+from slicers import CategoricalSlicer, build_all_slicers
 
 from analysis_v2.core import FactorCache
 
 
 def main():
     import argparse
+
     parser = argparse.ArgumentParser()
-    parser.add_argument("--dims", type=str, default="4",
-        help="'all'=19 dims (含 P2 新增切片), '4'=4 core, 或逗号分隔列表")
-    parser.add_argument("--max-factors", type=int, default=0,
-        help="限制因子数 0=全部")
+    parser.add_argument(
+        "--dims",
+        type=str,
+        default="4",
+        help="'all'=19 dims (含 P2 新增切片), '4'=4 core, 或逗号分隔列表",
+    )
+    parser.add_argument("--max-factors", type=int, default=0, help="限制因子数 0=全部")
     parser.add_argument("--start", default="2020-01-01")
     parser.add_argument("--end", default="2026-07-31")
-    parser.add_argument("--prefilter", type=str, default="",
-        help="robust_score CSV 路径, 取 C+A+D 类")
-    parser.add_argument("--out", type=str, default=None,
-        help="输出路径 (默认自动)")
-    parser.add_argument("--holding", type=int, default=1,
-        help="持有期天数，默认1（T+1 收益率）")
+    parser.add_argument(
+        "--prefilter", type=str, default="", help="robust_score CSV 路径, 取 C+A+D 类"
+    )
+    parser.add_argument("--out", type=str, default=None, help="输出路径 (默认自动)")
+    parser.add_argument(
+        "--holding", type=int, default=1, help="持有期天数，默认1（T+1 收益率）"
+    )
     args = parser.parse_args()
 
     if args.prefilter:
@@ -71,7 +77,7 @@ def main():
         all_factors = sorted(cond_v1["factor"].unique())
         print(f"v1 mode: {len(all_factors)} factors")
     if args.max_factors > 0:
-        all_factors = all_factors[:args.max_factors]
+        all_factors = all_factors[: args.max_factors]
         print(f"limited to {len(all_factors)} factors")
     if args.out:
         out_path = Path(args.out)
@@ -84,10 +90,13 @@ def main():
     log_path = out_path.with_suffix(".log")
     _log_f = open(str(log_path), "w", buffering=1, encoding="utf-8")
     import sys
+
     sys.stdout = _log_f
     sys.stderr = _log_f
     print(f"output: {out_path}")
-    print(f"scanning {len(all_factors)} factors, dims={args.dims}, start={args.start}, end={args.end}")
+    print(
+        f"scanning {len(all_factors)} factors, dims={args.dims}, start={args.start}, end={args.end}"
+    )
     save_interval = 20
     partial_files = []
     start, end = args.start, args.end
@@ -95,22 +104,35 @@ def main():
     print("loading market panel...", flush=True)
     ohlcv = cache.load_market_panel(start=start, end=end)
     close = ohlcv["close"]
-    returns = np.log(close.shift(-args.holding) / close).iloc[:-args.holding]
+    returns = np.log(close.shift(-args.holding) / close).iloc[: -args.holding]
     print(f"returns shape: {returns.shape}  (holding={args.holding})")
     if returns.empty or len(returns) < 20:
-        print(f"[WARN] Insufficient returns data for holding={args.holding}. Reducing date range may help.", flush=True)
-        print(f"[WARN] returns shape={returns.shape}, need at least 20 dates", flush=True)
+        print(
+            f"[WARN] Insufficient returns data for holding={args.holding}. Reducing date range may help.",
+            flush=True,
+        )
+        print(
+            f"[WARN] returns shape={returns.shape}, need at least 20 dates", flush=True
+        )
         # Only build needed slicers (skip new macro_proxy/calendar/market_state if not needed)
-    _keep_dims = None if args.dims == "all" else (
-        ["market_cap_q5", "vol_60d_q5", "pb_q5", "turn_30d_q5"] if args.dims == "4"
-        else [d.strip() for d in args.dims.split(",")]
+    _keep_dims = (
+        None
+        if args.dims == "all"
+        else (
+            ["market_cap_q5", "vol_60d_q5", "pb_q5", "turn_30d_q5"]
+            if args.dims == "4"
+            else [d.strip() for d in args.dims.split(",")]
+        )
     )
     all_slicers = build_all_slicers(start, end, cache=cache, keep=_keep_dims)
     if args.dims == "all":
         slicers = all_slicers
     elif args.dims == "4":
-        slicers = {k: v for k, v in all_slicers.items()
-                   if k in {"market_cap_q5", "vol_60d_q5", "pb_q5", "turn_30d_q5"}}
+        slicers = {
+            k: v
+            for k, v in all_slicers.items()
+            if k in {"market_cap_q5", "vol_60d_q5", "pb_q5", "turn_30d_q5"}
+        }
     else:
         dim_list = [d.strip() for d in args.dims.split(",")]
         slicers = {k: v for k, v in all_slicers.items() if k in dim_list}
@@ -119,17 +141,21 @@ def main():
     slicer_masks: dict[str, dict[str, pd.DataFrame]] = {}
     for sname, slicer in slicers.items():
         if slicer is None:
-            print(f"  {sname}: NOT built"); continue
+            print(f"  {sname}: NOT built")
+            continue
         try:
             if isinstance(slicer, CategoricalSlicer):
                 masks = slicer.slice_panel(reference_panel=close)
             else:
                 masks = slicer.slice_panel()
             if not masks:
-                print(f"  {sname}: empty masks"); continue
+                print(f"  {sname}: empty masks")
+                continue
             for lname, m in masks.items():
                 if isinstance(m, pd.DataFrame):
-                    masks[lname] = m.reindex(index=returns.index, columns=returns.columns, fill_value=False)
+                    masks[lname] = m.reindex(
+                        index=returns.index, columns=returns.columns, fill_value=False
+                    )
             slicer_masks[sname] = masks
             print(f"  {sname}: {len(masks)} slices")
         except Exception as e:
@@ -155,14 +181,16 @@ def main():
             # 每个切片
             for sname, masks in slicer_masks.items():
                 for lname, mask_df in masks.items():
-                    if mask_df.empty: continue
+                    if mask_df.empty:
+                        continue
                     mask_df = mask_df.loc[common_dates, common_syms]
 
                     # 全期 IC 在该切片
                     ics_full = compute_ic_series(fdf, rdt, mask_df)
                     stat_full = ic_summary(ics_full)
 
-                    if stat_full["n"] < 30: continue
+                    if stat_full["n"] < 30:
+                        continue
 
                     # 前 60% / 后 40%（按有效 IC 序列切分，避免 slicer 早期覆盖不足
                     # 导致的前置 NaN 把 first_60pct 整段冲成 NaN）
@@ -176,12 +204,17 @@ def main():
                         stat_last = ic_summary(ics_last)
                         decay_ratio = (
                             stat_last["mean"] / stat_first["mean"]
-                            if (stat_first["mean"] and not np.isnan(stat_first["mean"])
-                               and not np.isnan(stat_last["mean"]) and abs(stat_first["mean"]) > 1e-6)
+                            if (
+                                stat_first["mean"]
+                                and not np.isnan(stat_first["mean"])
+                                and not np.isnan(stat_last["mean"])
+                                and abs(stat_first["mean"]) > 1e-6
+                            )
                             else np.nan
                         )
                     else:
-                        stat_first = {"mean": np.nan}; stat_last = {"mean": np.nan}
+                        stat_first = {"mean": np.nan}
+                        stat_last = {"mean": np.nan}
                         decay_ratio = np.nan
 
                     # 每年 IC
@@ -252,20 +285,28 @@ def main():
             el = time.time() - t0
             done_icts = sum(1 for r in rows if r["factor"] == factor_name)
             if (i % 5) == 0 or i <= 5:
-                print(f"  [{i}/{len(all_factors)}] {factor_name[:22]:<22} full_ic={stat_global.get('mean', np.nan):+.4f}  out_rows={done_icts:>2}  ({el:.0f}s)", flush=True)
+                print(
+                    f"  [{i}/{len(all_factors)}] {factor_name[:22]:<22} full_ic={stat_global.get('mean', np.nan):+.4f}  out_rows={done_icts:>2}  ({el:.0f}s)",
+                    flush=True,
+                )
 
             # --- periodic save: 每 save_interval 个因子 flush 到 CSV ---
             if i % save_interval == 0 and rows:
                 _pdf = pd.DataFrame(rows)
-                _base_cols = [c for c in _pdf.columns if not c.startswith('fdr_')]
+                _base_cols = [c for c in _pdf.columns if not c.startswith("fdr_")]
                 _pdf = _pdf[_base_cols]
                 _part_start = i - save_interval + 1
                 _part_end = i
-                _part_path = out_path.with_stem(out_path.stem + f'_part{_part_start:03d}-{_part_end:03d}')
+                _part_path = out_path.with_stem(
+                    out_path.stem + f"_part{_part_start:03d}-{_part_end:03d}"
+                )
                 _pdf.to_csv(_part_path, index=False)
                 partial_files.append(str(_part_path))
                 rows.clear()
-                print(f'  >>> saved {_part_path.name}  rows={len(_pdf)}  ({time.time()-t0:.0f}s)', flush=True)
+                print(
+                    f"  >>> saved {_part_path.name}  rows={len(_pdf)}  ({time.time() - t0:.0f}s)",
+                    flush=True,
+                )
                 sys.stdout.flush()
             gc.collect()
         except Exception as e:
@@ -274,23 +315,26 @@ def main():
     # --- flush 剩余 rows ---
     if rows:
         _pdf = pd.DataFrame(rows)
-        _base_cols = [c for c in _pdf.columns if not c.startswith('fdr_')]
+        _base_cols = [c for c in _pdf.columns if not c.startswith("fdr_")]
         _pdf = _pdf[_base_cols]
-        _part_path = out_path.with_stem(out_path.stem + '_part_remainder')
+        _part_path = out_path.with_stem(out_path.stem + "_part_remainder")
         _pdf.to_csv(_part_path, index=False)
         partial_files.append(str(_part_path))
         rows.clear()
-        print(f'  >>> saved remainder {_part_path.name}  rows={len(_pdf)}  ({time.time()-t0:.0f}s)', flush=True)
+        print(
+            f"  >>> saved remainder {_part_path.name}  rows={len(_pdf)}  ({time.time() - t0:.0f}s)",
+            flush=True,
+        )
     sys.stdout.flush()
 
     # --- 合并所有 partial CSV ---
     if partial_files:
-        print(f'merging {len(partial_files)} partial files...', flush=True)
+        print(f"merging {len(partial_files)} partial files...", flush=True)
         all_parts = []
         for pf in sorted(partial_files):
             all_parts.append(pd.read_csv(pf))
         out_df = pd.concat(all_parts, ignore_index=True)
-        print(f'merged: {len(out_df)} rows', flush=True)
+        print(f"merged: {len(out_df)} rows", flush=True)
     else:
         out_df = pd.DataFrame(rows)
 
@@ -309,29 +353,43 @@ def main():
             q[j] = min(p_vals[order[j]] * n / (j + 1), q[j + 1])
         q = np.minimum(1, q)
         out_df.loc[valid_mask, "fdr_q_value"] = q[np.argsort(np.argsort(p_vals))]
-    out_df["fdr_significant"] = (out_df["fdr_q_value"] < 0.05) if "fdr_q_value" in out_df.columns else False
+    out_df["fdr_significant"] = (
+        (out_df["fdr_q_value"] < 0.05) if "fdr_q_value" in out_df.columns else False
+    )
 
     out_df = out_df.sort_values("abs_ic_ir_full", ascending=False)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_df.to_csv(out_path, index=False)
-    print(f"\n[OK] saved {out_path} rows={len(out_df)}  in {time.time()-t0:.0f}s")
+    print(f"\n[OK] saved {out_path} rows={len(out_df)}  in {time.time() - t0:.0f}s")
 
     # --- 清理临时 partial 文件 ---
     for pf in partial_files:
         Path(pf).unlink(missing_ok=True)
-    print(f'  cleaned {len(partial_files)} partial files')
+    print(f"  cleaned {len(partial_files)} partial files")
 
     print("\n=== Preview ===")
     if not out_df.empty:
-        prev = out_df[["factor","slicer","slice","direction","ic_mean_full","ic_ir_full",
-                       "ic_first_60pct","ic_last_40pct","ic_decay_ratio","ic_yearly_consistency",
-                       "fdr_significant"]].head(15)
+        prev = out_df[
+            [
+                "factor",
+                "slicer",
+                "slice",
+                "direction",
+                "ic_mean_full",
+                "ic_ir_full",
+                "ic_first_60pct",
+                "ic_last_40pct",
+                "ic_decay_ratio",
+                "ic_yearly_consistency",
+                "fdr_significant",
+            ]
+        ].head(15)
         print(prev.to_string(index=False))
 
-
-    if '_log_f' in dir():
+    if "_log_f" in dir():
         _log_f.close()
+
 
 if __name__ == "__main__":
     main()

@@ -7,6 +7,7 @@
 
 Kill 规则: 任意一对 |Spearman| >= 0.6 → Kill。
 """
+
 from __future__ import annotations
 
 import sys
@@ -37,13 +38,17 @@ END = DEFAULT_END
 def build_universe() -> list[str]:
     """HS300 前 N 只 (alpha 序), 缩量避免 chip + CGO 计算耗时。"""
     from _universes import _hs300_symbols
+
     return _hs300_symbols()[:UNIVERSE_SIZE]
 
 
-def compute_chip_panels(symbols: list[str], end_date: str, logger) -> dict[str, pd.DataFrame]:
+def compute_chip_panels(
+    symbols: list[str], end_date: str, logger
+) -> dict[str, pd.DataFrame]:
     """用 chip_distribution.compute_chip_panels 跑 batch (输入 2D DataFrame)."""
     from analysis_v2.core import FactorCache
     from analysis_v2.factors.chip_distribution import compute_chip_panels
+
     cache = FactorCache()
     start = (pd.Timestamp(end_date) - pd.DateOffset(years=8)).strftime("%Y-%m-%d")
     panel = cache.load_market_panel(start, end_date)
@@ -54,13 +59,22 @@ def compute_chip_panels(symbols: list[str], end_date: str, logger) -> dict[str, 
     highs = panel["high"].reindex(columns=keep) if "high" in panel else None
     lows = panel["low"].reindex(columns=keep) if "low" in panel else None
     vols = panel["volume"].reindex(columns=keep) if "volume" in panel else None
-    turns = panel["turnover_rate"].reindex(columns=keep) if "turnover_rate" in panel else None
+    turns = (
+        panel["turnover_rate"].reindex(columns=keep)
+        if "turnover_rate" in panel
+        else None
+    )
     if any(x is None for x in (highs, lows, vols, turns)):
-        raise RuntimeError("OHLCV+turnover_rate 不全, 无法跑 chip_distribution")
+        msg = "OHLCV+turnover_rate 不全, 无法跑 chip_distribution"
+        raise RuntimeError(msg)
 
     # compute_chip_panels 直接接 DataFrame, 内部逐 symbol 调 _compute_chip_panel
     out = compute_chip_panels(
-        close=closes, high=highs, low=lows, volume=vols, turnover=turns,
+        close=closes,
+        high=highs,
+        low=lows,
+        volume=vols,
+        turnover=turns,
         symbols=list(closes.columns),
     )
     for k in list(out.keys()):
@@ -82,6 +96,7 @@ def main() -> int:
             logger.warning("universe 大, chip + CGO 现场算可能慢 (>10min)")
 
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
 
         # 1) 算 chip_*
@@ -93,8 +108,11 @@ def main() -> int:
             if name == "cgo_capital_gain_overhang":
                 try:
                     from _compute_helpers import compute_cgo_batch
+
                     sym_lc = [s.lower() for s in symbols]
-                    start_dt = (pd.Timestamp(END) - pd.DateOffset(years=8)).strftime("%Y-%m-%d")
+                    start_dt = (pd.Timestamp(END) - pd.DateOffset(years=8)).strftime(
+                        "%Y-%m-%d"
+                    )
                     p = compute_cgo_batch(sym_lc, END, start_dt, window=100)
                     if p.empty:
                         logger.info("ref %s: empty (on-the-fly)", name)
@@ -132,8 +150,9 @@ def main() -> int:
 
         corr_df = pd.DataFrame(rows)
         if not corr_df.empty:
-            corr_df = corr_df.sort_values("mean", key=lambda s: s.abs(),
-                                          ascending=False)
+            corr_df = corr_df.sort_values(
+                "mean", key=lambda s: s.abs(), ascending=False
+            )
         corr_path = run.out_dir / "rank_correlation.csv"
         corr_df.to_csv(corr_path, index=False)
 
@@ -176,7 +195,9 @@ def main() -> int:
         md.append(f"- **Range**: {START} ~ {END}")
         md.append(f"- **Kill 阈值**: |Spearman| >= {KILL_RHO}")
         md.append("")
-        md.append(f"## 决策: {'**Kill**' if decision['kill'] else '**通过 → 进 Phase B**'}")
+        md.append(
+            f"## 决策: {'**Kill**' if decision['kill'] else '**通过 → 进 Phase B**'}"
+        )
         md.append("")
         md.append(f"- 触发: {decision.get('trigger') or '无'}")
         md.append(f"- 最大 |rho|: {max_abs_rho:.3f} ({max_pair[0]} vs {max_pair[1]})")
@@ -218,8 +239,14 @@ def main() -> int:
         return 0
     except Exception as e:
         logger.exception("phase_a_chip failed")
-        run.write_result_json({"phase": "A", "direction": "chip_distribution",
-                               "kill": False, "error": str(e)})
+        run.write_result_json(
+            {
+                "phase": "A",
+                "direction": "chip_distribution",
+                "kill": False,
+                "error": str(e),
+            }
+        )
         run.write_manifest(args=sys.argv[1:], notes=f"error: {e}")
         run.finish(1)
         return 1

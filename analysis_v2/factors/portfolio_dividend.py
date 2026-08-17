@@ -416,6 +416,7 @@ class DividendCoverageFactor(FactorBase):
             df = df.loc[df.index >= pd.Timestamp(start_date)]
         return df
 
+
 # ── Panel-level TTM construction (for evaluation) ──────────────
 
 
@@ -439,7 +440,11 @@ def build_dividend_ttm_panel(
 
     # ── 1. 加载所有分红事件（走 FactorCache.load_meta_panel，partition_key=ex_date）──
     parts = FactorCache(cache_dir).load_meta_panel(
-        "dividend", None, None, ignore_partition=True, partition_key="ex_date",
+        "dividend",
+        None,
+        None,
+        ignore_partition=True,
+        partition_key="ex_date",
     )
     if not isinstance(parts, dict) or not parts:
         logger.warning("[DividendTTM] No dividend event files found")
@@ -458,10 +463,13 @@ def build_dividend_ttm_panel(
     all_div["ex_date"] = pd.to_datetime(all_div["ex_date"])
     all_div = all_div.dropna(subset=["cash_dividend"])
     all_div = all_div[all_div["cash_dividend"] > 0]
-    logger.info("[DividendTTM] Loaded %d events for %d symbols (%s ~ %s)",
-                len(all_div), all_div["symbol"].nunique(),
-                all_div["ex_date"].min().strftime("%Y-%m-%d"),
-                all_div["ex_date"].max().strftime("%Y-%m-%d"))
+    logger.info(
+        "[DividendTTM] Loaded %d events for %d symbols (%s ~ %s)",
+        len(all_div),
+        all_div["symbol"].nunique(),
+        all_div["ex_date"].min().strftime("%Y-%m-%d"),
+        all_div["ex_date"].max().strftime("%Y-%m-%d"),
+    )
 
     # ── 2. 构建逐 stock 的 TTM 序列并组装面板 ──
     ttm_dict = {}
@@ -475,9 +483,14 @@ def build_dividend_ttm_panel(
 
     # ── 3. 合成为面板并除权 ──
     panel = pd.DataFrame(ttm_dict)
-    panel.index = panel.index.tz_localize(None) if panel.index.tz is not None else panel.index
+    panel.index = (
+        panel.index.tz_localize(None) if panel.index.tz is not None else panel.index
+    )
     logger.info("[DividendTTM] Panel shape before division: %s", panel.shape)
-    logger.info("[DividendTTM] Non-NaN cells: %.1f%%", panel.notna().sum().sum() / panel.size * 100)
+    logger.info(
+        "[DividendTTM] Non-NaN cells: %.1f%%",
+        panel.notna().sum().sum() / panel.size * 100,
+    )
 
     if close is not None:
         close_idx = close.index if hasattr(close, "index") else panel.index
@@ -486,8 +499,11 @@ def build_dividend_ttm_panel(
         aligned_close = close.reindex(index=panel_adj.index, columns=panel_adj.columns)
         dv_ttm = panel_adj / aligned_close.replace(0, np.nan)
         dv_ttm = dv_ttm.where(np.isfinite(dv_ttm), np.nan)
-        logger.info("[DividendTTM] Final panel shape: %s, %.1f%% non-NaN",
-                    dv_ttm.shape, dv_ttm.notna().sum().sum() / dv_ttm.size * 100)
+        logger.info(
+            "[DividendTTM] Final panel shape: %s, %.1f%% non-NaN",
+            dv_ttm.shape,
+            dv_ttm.notna().sum().sum() / dv_ttm.size * 100,
+        )
         return dv_ttm
 
     return panel

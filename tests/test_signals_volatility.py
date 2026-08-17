@@ -26,8 +26,7 @@ def _make_ohlcv(n=200, seed=42):
     open_p = close * (1 + rng.randn(n) * 0.01)
     volume = rng.randint(1000000, 10000000, n)
     return pd.DataFrame(
-        {"open": open_p, "high": high, "low": low,
-         "close": close, "volume": volume},
+        {"open": open_p, "high": high, "low": low, "close": close, "volume": volume},
         index=dates,
     )
 
@@ -50,8 +49,7 @@ def _make_tail_data(n=200):
     open_p = close * (1 + rng.randn(n) * 0.005)
     volume = rng.randint(1000000, 10000000, n)
     return pd.DataFrame(
-        {"open": open_p, "high": high, "low": low,
-         "close": close, "volume": volume},
+        {"open": open_p, "high": high, "low": low, "close": close, "volume": volume},
         index=dates,
     )
 
@@ -186,8 +184,7 @@ def _make_squeeze_data(n=200, seed=42):
     open_p = close * (1 + rng.randn(n) * 0.005)
     volume = rng.randint(1000000, 10000000, n)
     return pd.DataFrame(
-        {"open": open_p, "high": high, "low": low,
-         "close": close, "volume": volume},
+        {"open": open_p, "high": high, "low": low, "close": close, "volume": volume},
         index=dates,
     )
 

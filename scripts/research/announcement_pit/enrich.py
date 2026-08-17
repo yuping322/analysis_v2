@@ -82,9 +82,19 @@ def _build_ei_series(rows: list[dict[str, Any]]) -> pd.DataFrame:
     return pd.DataFrame(
         rows,
         columns=[
-            "event_id", "ts_code", "event_type", "title_hash", "source",
-            "published_at", "first_seen_at", "ann_date", "report_date",
-            "precision", "time_policy", "title", "source_url",
+            "event_id",
+            "ts_code",
+            "event_type",
+            "title_hash",
+            "source",
+            "published_at",
+            "first_seen_at",
+            "ann_date",
+            "report_date",
+            "precision",
+            "time_policy",
+            "title",
+            "source_url",
         ],
     )
 
@@ -125,21 +135,20 @@ def enrich_events(
         return empty_events()
 
     total_art_codes = len(art_code_to_index)
-    LOGGER.info("Enriching %d unique art_codes (%d workers)...", total_art_codes, workers)
+    LOGGER.info(
+        "Enriching %d unique art_codes (%d workers)...", total_art_codes, workers
+    )
 
     fetched: dict[str, dict[str, Any]] = {}
     done = 0
     failed = 0
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {
-            pool.submit(_fetch_eitime, ac): ac
-            for ac in art_code_to_index
-        }
+        futures = {pool.submit(_fetch_eitime, ac): ac for ac in art_code_to_index}
         for fut in as_completed(futures):
             ac = futures[fut]
             try:
-                code, eitime, stock = fut.result()
+                _code, eitime, stock = fut.result()
                 if eitime:
                     fetched[ac] = {"eitime": eitime, "stock": stock}
                 else:
@@ -149,11 +158,15 @@ def enrich_events(
                 LOGGER.debug("eitime fetch failed for %s: %s", ac, exc)
             done += 1
             if done % 100 == 0:
-                LOGGER.info("  progress: %d/%d (fail=%d)", done, total_art_codes, failed)
+                LOGGER.info(
+                    "  progress: %d/%d (fail=%d)", done, total_art_codes, failed
+                )
 
     LOGGER.info(
         "Fetched %d/%d art_codes (fail=%d)",
-        len(fetched), total_art_codes, failed,
+        len(fetched),
+        total_art_codes,
+        failed,
     )
 
     if dry_run:
@@ -170,8 +183,7 @@ def enrich_events(
             enriched.at[idx, "time_policy"] = "source_timestamp"
 
     enriched_count = int(
-        enriched["published_at"].notna().sum()
-        - events["published_at"].notna().sum()
+        enriched["published_at"].notna().sum() - events["published_at"].notna().sum()
     )
     LOGGER.info("Newly enriched: %d events (now have published_at)", enriched_count)
     return enriched
@@ -187,7 +199,8 @@ def _git_sha() -> str | None:
     try:
         return subprocess.check_output(
             ["git", "rev-parse", "HEAD"],
-            stderr=subprocess.DEVNULL, text=True,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         return None
@@ -207,9 +220,14 @@ def run(
     if enriched.empty and not dry_run:
         LOGGER.info("Nothing to write.")
         return _write_run(
-            _run_id(), start=start, end=end,
-            events=events, enriched=enriched,
-            partitions={}, workers=workers, dry_run=dry_run,
+            _run_id(),
+            start=start,
+            end=end,
+            events=events,
+            enriched=enriched,
+            partitions={},
+            workers=workers,
+            dry_run=dry_run,
         )
 
     if not dry_run:
@@ -217,10 +235,14 @@ def run(
     else:
         partitions = {}
     return _write_run(
-        _run_id(), start=start, end=end,
-        events=events, enriched=enriched,
+        _run_id(),
+        start=start,
+        end=end,
+        events=events,
+        enriched=enriched,
         partitions=partitions,
-        workers=workers, dry_run=dry_run,
+        workers=workers,
+        dry_run=dry_run,
     )
 
 
@@ -239,7 +261,9 @@ def _write_run(
     output.mkdir(parents=True, exist_ok=True)
 
     before = int(events["published_at"].notna().sum())
-    after = int(enriched["published_at"].notna().sum()) if not enriched.empty else before
+    after = (
+        int(enriched["published_at"].notna().sum()) if not enriched.empty else before
+    )
     result = {
         "run_id": run_id,
         "window": {"start": start, "end": end},
@@ -299,8 +323,10 @@ def main(argv: list[str] | None = None) -> int:
         format="%(levelname)s %(message)s",
     )
     output = run(
-        args.start, args.end,
-        workers=args.workers, dry_run=args.dry_run,
+        args.start,
+        args.end,
+        workers=args.workers,
+        dry_run=args.dry_run,
     )
     result = json.loads((output / "result.json").read_text(encoding="utf-8"))
     if args.json:

@@ -52,17 +52,20 @@ class TestQuarterlyFactorRefresh:
         np.random.seed(42)
         factor1 = pd.DataFrame(
             np.random.randn(len(dates), len(symbols)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         # factor2: 故意构造弱信号（噪声）
         factor2 = pd.DataFrame(
             np.random.randn(len(dates), len(symbols)) * 0.1,
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
 
         returns = pd.DataFrame(
             np.random.randn(len(dates), len(symbols)) * 0.02,
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
 
         panels = {"test_factor_1": factor1, "test_factor_2": factor2}
@@ -109,19 +112,38 @@ class TestQuarterlyFactorRefresh:
         from analysis_v2.evaluation.statistics.quarterly_reeval import WindowScore
 
         ws_good = [
-            WindowScore(window_id=1, train_start="2025-01-01", train_end="2025-06-30",
-                        mean_ic=0.02, ic_std=0.02, ic_ir=1.0, ic_pos_rate=0.65,
-                        ls_sharpe=1.5, n_days=100),
-            WindowScore(window_id=2, train_start="2025-07-01", train_end="2025-12-31",
-                        mean_ic=0.01, ic_std=0.02, ic_ir=0.5, ic_pos_rate=0.60,
-                        ls_sharpe=1.2, n_days=100),
+            WindowScore(
+                window_id=1,
+                train_start="2025-01-01",
+                train_end="2025-06-30",
+                mean_ic=0.02,
+                ic_std=0.02,
+                ic_ir=1.0,
+                ic_pos_rate=0.65,
+                ls_sharpe=1.5,
+                n_days=100,
+            ),
+            WindowScore(
+                window_id=2,
+                train_start="2025-07-01",
+                train_end="2025-12-31",
+                mean_ic=0.01,
+                ic_std=0.02,
+                ic_ir=0.5,
+                ic_pos_rate=0.60,
+                ls_sharpe=1.2,
+                n_days=100,
+            ),
         ]
         # stable
         s = WindowedScore(
             factor_name="good",
             window_scores=list(ws_good),
-            avg_ic=0.02, avg_ic_ir=1.5, avg_ls_sharpe=1.0,
-            ic_consistency=0.7, composite_score=0.75,
+            avg_ic=0.02,
+            avg_ic_ir=1.5,
+            avg_ls_sharpe=1.0,
+            ic_consistency=0.7,
+            composite_score=0.75,
             n_windows=2,
             sharpe_decay=-0.2,
         )
@@ -133,8 +155,11 @@ class TestQuarterlyFactorRefresh:
         d = WindowedScore(
             factor_name="bad",
             window_scores=list(ws_good),
-            avg_ic=0.01, avg_ic_ir=0.5, avg_ls_sharpe=0.5,
-            ic_consistency=0.5, composite_score=0.3,
+            avg_ic=0.01,
+            avg_ic_ir=0.5,
+            avg_ls_sharpe=0.5,
+            ic_consistency=0.5,
+            composite_score=0.3,
             n_windows=2,
             sharpe_decay=-2.0,
         )
@@ -143,17 +168,36 @@ class TestQuarterlyFactorRefresh:
         # reversed
         r = WindowedScore(
             factor_name="rev",
-            avg_ic=-0.005, avg_ic_ir=-0.3, avg_ls_sharpe=-0.5,
-            ic_consistency=0.4, composite_score=0.1,
+            avg_ic=-0.005,
+            avg_ic_ir=-0.3,
+            avg_ls_sharpe=-0.5,
+            ic_consistency=0.4,
+            composite_score=0.1,
             n_windows=2,
         )
         r.window_scores = [
-            WindowScore(window_id=1, train_start="2025-01-01", train_end="2025-06-30",
-                        mean_ic=0.05, ic_std=0.02, ic_ir=2.5, ic_pos_rate=0.8,
-                        ls_sharpe=2.0, n_days=100),
-            WindowScore(window_id=2, train_start="2025-07-01", train_end="2025-12-31",
-                        mean_ic=-0.01, ic_std=0.03, ic_ir=-0.3, ic_pos_rate=0.45,
-                        ls_sharpe=-2.0, n_days=100),
+            WindowScore(
+                window_id=1,
+                train_start="2025-01-01",
+                train_end="2025-06-30",
+                mean_ic=0.05,
+                ic_std=0.02,
+                ic_ir=2.5,
+                ic_pos_rate=0.8,
+                ls_sharpe=2.0,
+                n_days=100,
+            ),
+            WindowScore(
+                window_id=2,
+                train_start="2025-07-01",
+                train_end="2025-12-31",
+                mean_ic=-0.01,
+                ic_std=0.03,
+                ic_ir=-0.3,
+                ic_pos_rate=0.45,
+                ls_sharpe=-2.0,
+                n_days=100,
+            ),
         ]
         assert r.reversed
 
@@ -172,9 +216,14 @@ class TestReport:
         scores = {
             "pb_ratio": WindowedScore(
                 factor_name="pb_ratio",
-                avg_ic=0.012, avg_ic_ir=1.5, avg_ls_sharpe=1.2,
-                ic_consistency=0.65, composite_score=0.72,
-                n_windows=4, ic_decay=0.001, sharpe_decay=-0.1,
+                avg_ic=0.012,
+                avg_ic_ir=1.5,
+                avg_ls_sharpe=1.2,
+                ic_consistency=0.65,
+                composite_score=0.72,
+                n_windows=4,
+                ic_decay=0.001,
+                sharpe_decay=-0.1,
                 status="active",
             ),
         }

@@ -6,6 +6,7 @@
 Usage:
     uv run python scripts/data/fetch_etf_fees.py
 """
+
 import glob
 import os
 import sys
@@ -13,7 +14,7 @@ import time
 
 import pandas as pd
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 FEE_CACHE_DIR = "data_cache/market_data/meta/etf_fees"
 
@@ -23,7 +24,9 @@ def load_etf_codes() -> list[str]:
     hist_dirs = sorted(glob.glob("data_cache/market_data/daily/etf_hist/date=*"))
     if not hist_dirs:
         # Fall back to fund list
-        meta_dirs = sorted(glob.glob("data_cache/market_data/meta/fund_list/fetch_date=*"))
+        meta_dirs = sorted(
+            glob.glob("data_cache/market_data/meta/fund_list/fetch_date=*")
+        )
         files = glob.glob(os.path.join(meta_dirs[-1], "*.parquet"))
         df = pd.read_parquet(files[0])
         mask = df["name"].str.contains("ETF|LOF|REIT", na=False)
@@ -58,6 +61,7 @@ def parse_fee_string(s: str) -> float:
 def fetch_fees(code: str) -> dict | None:
     """获取单只 ETF 的费率"""
     import akshare as ak
+
     try:
         code_clean = code.split(".", maxsplit=1)[0]
         df = ak.fund_fee_em(symbol=code_clean, indicator="运作费用")
@@ -65,7 +69,11 @@ def fetch_fees(code: str) -> dict | None:
             return None
         mgmt_fee = parse_fee_string(df.iloc[0, 1]) if len(df.columns) > 1 else 0.0
         cust_fee = parse_fee_string(df.iloc[0, 3]) if len(df.columns) > 3 else 0.0
-        return {"fund_code": code, "management_fee": mgmt_fee, "custodian_fee": cust_fee}
+        return {
+            "fund_code": code,
+            "management_fee": mgmt_fee,
+            "custodian_fee": cust_fee,
+        }
     except Exception as e:
         return None
 
@@ -98,14 +106,16 @@ def main():
         if (i + 1) % 10 == 0:
             elapsed = time.time() - start_time
             rate = (i + 1) / elapsed if elapsed > 0 else 0
-            print(f"  [{i+1}/{len(to_fetch)}] 完成, {rate:.1f} 只/秒")
+            print(f"  [{i + 1}/{len(to_fetch)}] 完成, {rate:.1f} 只/秒")
 
         if (i + 1) % batch_size == 0 and results:
             # Periodic save
             df_new = pd.DataFrame(results)
             if os.path.exists(cache_path):
                 df_old = pd.read_parquet(cache_path)
-                df_all = pd.concat([df_old, df_new], ignore_index=True).drop_duplicates(subset=["fund_code"])
+                df_all = pd.concat([df_old, df_new], ignore_index=True).drop_duplicates(
+                    subset=["fund_code"]
+                )
             else:
                 df_all = pd.DataFrame(results)
             df_all.to_parquet(cache_path, index=False)
@@ -117,7 +127,9 @@ def main():
         df_new = pd.DataFrame(results)
         if os.path.exists(cache_path):
             df_old = pd.read_parquet(cache_path)
-            df_all = pd.concat([df_old, df_new], ignore_index=True).drop_duplicates(subset=["fund_code"])
+            df_all = pd.concat([df_old, df_new], ignore_index=True).drop_duplicates(
+                subset=["fund_code"]
+            )
         else:
             df_all = pd.DataFrame(results)
         df_all.to_parquet(cache_path, index=False)

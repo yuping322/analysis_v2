@@ -28,7 +28,8 @@ def _current_eval_scripts() -> list[pathlib.Path]:
     if not _SCRIPTS_DIR.exists():
         return []
     return sorted(
-        p for p in _SCRIPTS_DIR.rglob("*.py")
+        p
+        for p in _SCRIPTS_DIR.rglob("*.py")
         if p.name.startswith("eval_") or p.name.startswith("assess_")
     )
 

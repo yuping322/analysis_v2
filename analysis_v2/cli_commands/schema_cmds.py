@@ -160,7 +160,7 @@ def _classify_table(table) -> str:
         "major_contract",
         "stock_announcement",
         "eco_calendar",
-        "news_sentiment_daily"  # DEPRECATED (2026-07-13),
+        "news_sentiment_daily",  # DEPRECATED (2026-07-13),
     ):
         return "新闻资讯类（News & Events）"
     if name in (
@@ -318,7 +318,11 @@ def _cmd_dictionary(args: argparse.Namespace) -> None:
     if args.output:
         out_path = Path(args.output)
     else:
-        out_path = Path(__file__).resolve().parent.parent.parent / "docs" / "data_dictionary.md"
+        out_path = (
+            Path(__file__).resolve().parent.parent.parent
+            / "docs"
+            / "data_dictionary.md"
+        )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(doc, encoding="utf-8")
     print(f"数据字典已生成: {out_path}")
@@ -480,7 +484,12 @@ def _cmd_report(args: argparse.Namespace) -> None:
                 schema_types_for_field.add(info["schema"][fname])
         if schema_types_for_field and schema_type not in schema_types_for_field:
             field_type_mismatches.append(
-                (fname, schema_type, schema_types_for_field, len(schema_types_for_field))
+                (
+                    fname,
+                    schema_type,
+                    schema_types_for_field,
+                    len(schema_types_for_field),
+                )
             )
 
     # ── 11. Adapter coverage ─────────────────────────────────────
@@ -626,7 +635,9 @@ def _cmd_report(args: argparse.Namespace) -> None:
             st_str = ", ".join(sorted(schema_types))
             w(f"| **{fname}** | {ft_type} | {st_str} | {count} |")
         w()
-        w("**影响**: volume 写入 Parquet 时 schema 强制转为 float64，读取时也是 float64。")
+        w(
+            "**影响**: volume 写入 Parquet 时 schema 强制转为 float64，读取时也是 float64。"
+        )
         w(
             "Python 中 int64 ↔ float64 隐式转换不丢精度（int64 最大精确表示 2^53），"
             "但 DuckDB 查询可能产生类型不匹配警告。"
@@ -666,15 +677,21 @@ def _cmd_report(args: argparse.Namespace) -> None:
 
     naming_count = len(naming_issues)
     type_mismatch_count = len(type_mismatches)
-    deprecated_field_count = sum(len(table_info[t]["schema"]) for t in deprecated_tables)
+    deprecated_field_count = sum(
+        len(table_info[t]["schema"]) for t in deprecated_tables
+    )
 
     w(f"| 总表数 | {len(tables)} |")
     w(f"| 总字段名（去重） | {len(all_fields)} |")
-    ohlcv_duplicate_count = sum(1 for f in ohlcv_fields if len(ohlcv_tables.get(f, [])) > 1)
+    ohlcv_duplicate_count = sum(
+        1 for f in ohlcv_fields if len(ohlcv_tables.get(f, [])) > 1
+    )
     w(f"| 正常跨表重复字段（OHLCV为主） | ~{ohlcv_duplicate_count} |")
     w(f"| 命名不一致 | {naming_count} 处 |")
     w(f"| 类型不一致 | {type_mismatch_count} 处 |")
-    w(f"| 整表无数据源 | {len(deprecated_tables)} 张（{deprecated_field_count} 个字段） |")
+    w(
+        f"| 整表无数据源 | {len(deprecated_tables)} 张（{deprecated_field_count} 个字段） |"
+    )
 
     w()
     w("---")
@@ -722,7 +739,9 @@ def _cmd_report(args: argparse.Namespace) -> None:
     if orphan_tables:
         w("### F2b. 可能有数据但缺少适配器实现的表")
         w()
-        w("这些表的 provider_method 不在任何非 mock 适配器中实现（可能仅依赖 storage 回读）：")
+        w(
+            "这些表的 provider_method 不在任何非 mock 适配器中实现（可能仅依赖 storage 回读）："
+        )
         w()
         for tname in sorted(orphan_tables):
             info = table_info[tname]

@@ -17,11 +17,19 @@ RESULT_DIR = project_root / "scripts/strategy_a" / "results"
 OOS_PERIODS = ("2025H2", "2026H1")
 
 # Strategy aliases for cleaner test output
-STRATEGY_NAMES = sorted([
-    "S1_YoyOnly", "S2_GrowthFlow", "S3_LiqOnly", "S4_DefOnly",
-    "S5_DimOnly", "S6_FlowOnly", "S8_GrowthDefense",
-    "S12_StrategyA", "S16_QualityGrowth",
-])
+STRATEGY_NAMES = sorted(
+    [
+        "S1_YoyOnly",
+        "S2_GrowthFlow",
+        "S3_LiqOnly",
+        "S4_DefOnly",
+        "S5_DimOnly",
+        "S6_FlowOnly",
+        "S8_GrowthDefense",
+        "S12_StrategyA",
+        "S16_QualityGrowth",
+    ]
+)
 
 
 class TestBacktestResults:
@@ -72,16 +80,18 @@ class TestBacktestResults:
                 continue
             for period, data in periods.items():
                 mdd = data.get("max_drawdown", 0)
-                assert mdd > -0.40, (
-                    f"{name} {period} MaxDD {mdd:.2%} worse than -40%"
-                )
+                assert mdd > -0.40, f"{name} {period} MaxDD {mdd:.2%} worse than -40%"
 
     def test_at_least_one_oos_all_positive(self, results):
         """At least one strategy should have all OOS periods positive."""
         oos_positive = [
-            name for name in STRATEGY_NAMES
-            if all(results[name][p]["total_return"] > 0
-                   for p in OOS_PERIODS if p in results[name])
+            name
+            for name in STRATEGY_NAMES
+            if all(
+                results[name][p]["total_return"] > 0
+                for p in OOS_PERIODS
+                if p in results[name]
+            )
         ]
         assert len(oos_positive) >= 1, (
             f"No strategy has all OOS periods ({', '.join(OOS_PERIODS)}) positive. "

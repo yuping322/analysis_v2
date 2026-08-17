@@ -11,18 +11,26 @@ from analysis_v2.data.money_flow import MoneyFlowLoader
 def mock_ds():
     class _Mock:
         def get_money_flow(self, symbol, start_date=None, end_date=None):
-            return pd.DataFrame({
-                "date": ["2024-01-02", "2024-01-03"],
-                "net_inflow": [1e8, -2e8],
-                "net_inflow_pct": [0.5, -1.2],
-                "small_net_inflow": [2e7, -3e7],
-            })
+            return pd.DataFrame(
+                {
+                    "date": ["2024-01-02", "2024-01-03"],
+                    "net_inflow": [1e8, -2e8],
+                    "net_inflow_pct": [0.5, -1.2],
+                    "small_net_inflow": [2e7, -3e7],
+                }
+            )
+
         def get_north_money(self, start_date=None, end_date=None):
-            return pd.DataFrame({
-                "net_inflow": [5e9, -1e9],
-            }, index=pd.to_datetime(["2024-01-02", "2024-01-03"]))
+            return pd.DataFrame(
+                {
+                    "net_inflow": [5e9, -1e9],
+                },
+                index=pd.to_datetime(["2024-01-02", "2024-01-03"]),
+            )
+
         def get_sector_fund_flow(self, sector_type="industry", indicator="今日"):
             return pd.DataFrame({"sector_code": ["BK1001"], "net_inflow": [3e8]})
+
     return _Mock()
 
 

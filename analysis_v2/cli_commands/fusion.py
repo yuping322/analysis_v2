@@ -25,11 +25,26 @@ logger = logging.getLogger(__name__)
 # 适配层构造最小 Context 来调用组件
 
 _COMBINER_IMPORTS: dict[str, tuple[str, str]] = {
-    "ic_weighted": ("analysis_v2.ml.platform.components.fusion.weighted_combiners", "ICWeightedCombiner"),
-    "ir_weighted": ("analysis_v2.ml.platform.components.fusion.weighted_combiners", "IRWeightedCombiner"),
-    "risk_parity": ("analysis_v2.ml.platform.components.fusion.portfolio_combiners", "RiskParityCombiner"),
-    "inverse_vol": ("analysis_v2.ml.platform.components.fusion.portfolio_combiners", "InverseVolCombiner"),
-    "min_variance": ("analysis_v2.ml.platform.components.fusion.portfolio_combiners", "LedoitWolfMinVarianceOptimizer"),
+    "ic_weighted": (
+        "analysis_v2.ml.platform.components.fusion.weighted_combiners",
+        "ICWeightedCombiner",
+    ),
+    "ir_weighted": (
+        "analysis_v2.ml.platform.components.fusion.weighted_combiners",
+        "IRWeightedCombiner",
+    ),
+    "risk_parity": (
+        "analysis_v2.ml.platform.components.fusion.portfolio_combiners",
+        "RiskParityCombiner",
+    ),
+    "inverse_vol": (
+        "analysis_v2.ml.platform.components.fusion.portfolio_combiners",
+        "InverseVolCombiner",
+    ),
+    "min_variance": (
+        "analysis_v2.ml.platform.components.fusion.portfolio_combiners",
+        "LedoitWolfMinVarianceOptimizer",
+    ),
 }
 
 
@@ -39,11 +54,14 @@ def _get_combiner_cls(method: str) -> type | None:
         return None
     mod_path, cls_name = entry
     import importlib
+
     mod = importlib.import_module(mod_path)
     return getattr(mod, cls_name, None)
 
 
-def _make_context(factor_panel: pd.DataFrame, returns_panel: pd.DataFrame | None = None) -> Context:
+def _make_context(
+    factor_panel: pd.DataFrame, returns_panel: pd.DataFrame | None = None
+) -> Context:
     ctx = Context()
     ctx = ctx.with_panel("factor_panel", factor_panel)
     if returns_panel is not None:
@@ -90,7 +108,10 @@ def combine(
 
     logger.info(
         "Fusion %s combined %d factors -> %s (dates=%d)",
-        method, len(available), result.columns.tolist(), len(result),
+        method,
+        len(available),
+        result.columns.tolist(),
+        len(result),
     )
     return result
 
@@ -202,7 +223,9 @@ def _parse_method_arg(arg: str) -> dict[str, Any]:
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    p = subparsers.add_parser("fusion", help="多因子融合：IC加权/IR加权/风险平价等组合方法")
+    p = subparsers.add_parser(
+        "fusion", help="多因子融合：IC加权/IR加权/风险平价等组合方法"
+    )
     p.add_argument("--json", action="store_true", help="输出 JSON")
     sub = p.add_subparsers(dest="action", required=True)
 
@@ -210,7 +233,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pc = sub.add_parser("combine", help="融合多因子为单一 alpha 信号")
     pc.add_argument("--factors", required=True, help="因子名，逗号分隔")
     pc.add_argument(
-        "--method", default="ic_weighted",
+        "--method",
+        default="ic_weighted",
         choices=sorted(_COMBINER_IMPORTS),
         help="融合方法（默认 ic_weighted）",
     )
@@ -224,11 +248,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pv = sub.add_parser("compare", help="对比两种融合方法的结果")
     pv.add_argument("--factors", required=True, help="因子名，逗号分隔")
     pv.add_argument(
-        "--p1", default="method=ic_weighted",
+        "--p1",
+        default="method=ic_weighted",
         help="方法1 配置，例如 method=ic_weighted (默认)",
     )
     pv.add_argument(
-        "--p2", default="method=risk_parity",
+        "--p2",
+        default="method=risk_parity",
         help="方法2 配置，例如 method=risk_parity (默认)",
     )
     pv.add_argument("--start", default="2025-01-01", help="起始日期 YYYY-MM-DD")

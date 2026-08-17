@@ -20,29 +20,46 @@ from analysis_v2.evaluation.statistics.scoring.family_map import (
 )
 
 DECAY = FAMILY_DECAY_SPEED
-FAMILY_ORDER = ["basics", "emotion", "growth", "momentum", "pershare", "quality", "risk", "style", "technical"]
+FAMILY_ORDER = [
+    "basics",
+    "emotion",
+    "growth",
+    "momentum",
+    "pershare",
+    "quality",
+    "risk",
+    "style",
+    "technical",
+]
 
 print("=== 一. 家族映射统计 ===")
 total_fm = sum(len(v) for v in FAMILY_MAP.values())
 print(f"family_map.json 定义因子: {total_fm}")
 for fam in FAMILY_ORDER:
-    print(f"  {fam:12s} {len(FAMILY_MAP.get(fam, [])):3d}  (衰减={DECAY.get(fam, '?'):>6s})")
+    print(
+        f"  {fam:12s} {len(FAMILY_MAP.get(fam, [])):3d}  (衰减={DECAY.get(fam, '?'):>6s})"
+    )
 
 # ── 扫描实际数据列 ──────────────────────────────────────────
 factor_dir = FACTOR_CACHE_DIR
 
-dates = sorted([
-    d for d in (factor_dir / "2026").iterdir()
-    if d.is_dir() and d.name[0].isdigit()
-])
+dates = sorted(
+    [d for d in (factor_dir / "2026").iterdir() if d.is_dir() and d.name[0].isdigit()]
+)
 
 # 找有完整数据的日期
 rich_dates = [d for d in dates if len(list(d.glob("factors_*.parquet"))) >= 10]
-sample_dates = rich_dates[-60:] if len(rich_dates) >= 60 else (rich_dates or dates[-60:])
-print(f"\n=== 二. 数据扫描: {len(sample_dates)} 天 ({sample_dates[0].name} ~ {sample_dates[-1].name}) ===")
+sample_dates = (
+    rich_dates[-60:] if len(rich_dates) >= 60 else (rich_dates or dates[-60:])
+)
+print(
+    f"\n=== 二. 数据扫描: {len(sample_dates)} 天 ({sample_dates[0].name} ~ {sample_dates[-1].name}) ==="
+)
 
 # 构建所有实际列名 -> 来源文件映射
-all_actual_cols: dict[str, set[str]] = {}  # col -> set of parquet filenames containing it
+all_actual_cols: dict[
+    str, set[str]
+] = {}  # col -> set of parquet filenames containing it
 for dt in sample_dates:
     for f in dt.glob("*.parquet"):
         try:
@@ -70,12 +87,15 @@ for fam in FAMILY_ORDER:
     cols = actual_by_family[fam]
     fm_count = len(FAMILY_MAP.get(fam, []))
     actual_count = len(cols)
-    print(f"  {fam:12s} family_map={fm_count:3d}  实际={actual_count:3d}  差={actual_count - fm_count:+3d}")
+    print(
+        f"  {fam:12s} family_map={fm_count:3d}  实际={actual_count:3d}  差={actual_count - fm_count:+3d}"
+    )
 if uncategorized:
     print(f"  未分类: {len(uncategorized)}")
 
 # ── 交叉分析: family_map 中有多少能在实际列中找到？ ────────
 actual_cols_lower = {c.lower(): c for c in all_actual_cols}
+
 
 def fuzzy_find(fm_name: str) -> str | None:
     """尝试多种匹配策略找 family_map 名称对应的实际列名."""
@@ -95,18 +115,28 @@ def fuzzy_find(fm_name: str) -> str | None:
                 return ac_raw
     return None
 
+
 cross: list[dict] = []
 for fam in FAMILY_ORDER:
     for fac in FAMILY_MAP.get(fam, []):
         match = fuzzy_find(fac)
-        cross.append({"family": fam, "fm_name": fac, "actual": match or "", "found": match is not None})
+        cross.append(
+            {
+                "family": fam,
+                "fm_name": fac,
+                "actual": match or "",
+                "found": match is not None,
+            }
+        )
 
 df_cross = pd.DataFrame(cross)
 found = df_cross[df_cross["found"]]
 not_found = df_cross[~df_cross["found"]]
 
 print("\n=== 四. 命名交叉匹配 ===")
-print(f"family_map 因子可在实际数据中找到: {len(found)}/{len(df_cross)} ({len(not_found)} 未找到)")
+print(
+    f"family_map 因子可在实际数据中找到: {len(found)}/{len(df_cross)} ({len(not_found)} 未找到)"
+)
 for fam in FAMILY_ORDER:
     sub = df_cross[df_cross["family"] == fam]
     f = sub["found"].sum()
@@ -183,17 +213,19 @@ for fam in FAMILY_ORDER:
         if max_abs is not None and max_abs > 1e12:
             flags.append(f"EXTREME({max_abs:.2e})")
 
-        results.append({
-            "family": fam,
-            "fm_name": fm,
-            "actual": ac,
-            "exists_dates": exists_dates,
-            "avg_null_pct": round(avg_null, 1),
-            "const_pct": round(const_pct, 1),
-            "avg_coverage": avg_rows,
-            "max_abs": max_abs,
-            "flag": "|".join(flags) if flags else "OK",
-        })
+        results.append(
+            {
+                "family": fam,
+                "fm_name": fm,
+                "actual": ac,
+                "exists_dates": exists_dates,
+                "avg_null_pct": round(avg_null, 1),
+                "const_pct": round(const_pct, 1),
+                "avg_coverage": avg_rows,
+                "max_abs": max_abs,
+                "flag": "|".join(flags) if flags else "OK",
+            }
+        )
 
 df_qual = pd.DataFrame(results)
 
@@ -207,39 +239,50 @@ for fam in FAMILY_ORDER:
     med_null = (sub["flag"].str.contains("MED_NULL")).sum()
     const = (sub["flag"].str.contains("CONSTANT")).sum()
     avg_n = sub["avg_null_pct"].mean()
-    summary_rows.append({
-        "family": fam,
-        "fm_total": len(FAMILY_MAP.get(fam, [])),
-        "found": len(sub),
-        "ok": ok,
-        "high_null": high_null,
-        "med_null": med_null,
-        "constant": const,
-        "avg_null_pct": f"{avg_n:.1f}%",
-    })
+    summary_rows.append(
+        {
+            "family": fam,
+            "fm_total": len(FAMILY_MAP.get(fam, [])),
+            "found": len(sub),
+            "ok": ok,
+            "high_null": high_null,
+            "med_null": med_null,
+            "constant": const,
+            "avg_null_pct": f"{avg_n:.1f}%",
+        }
+    )
 
-print(f"\n{'家族':>12s} {'定义':>4s} {'找到':>4s} {'OK':>4s} {'高空':>4s} {'中空':>4s} {'常数':>4s} {'平均空%':>7s}")
+print(
+    f"\n{'家族':>12s} {'定义':>4s} {'找到':>4s} {'OK':>4s} {'高空':>4s} {'中空':>4s} {'常数':>4s} {'平均空%':>7s}"
+)
 print("-" * 52)
 for s in summary_rows:
-    print(f"{s['family']:>12s} {s['fm_total']:4d} {s['found']:4d} {s['ok']:4d} "
-          f"{s['high_null']:4d} {s['med_null']:4d} {s['constant']:4d} {s['avg_null_pct']:>7s}")
+    print(
+        f"{s['family']:>12s} {s['fm_total']:4d} {s['found']:4d} {s['ok']:4d} "
+        f"{s['high_null']:4d} {s['med_null']:4d} {s['constant']:4d} {s['avg_null_pct']:>7s}"
+    )
 
 ok_factors = df_qual[df_qual["flag"] == "OK"]
 flagged = df_qual[df_qual["flag"] != "OK"].sort_values(["family", "fm_name"])
 
 print(f"\n=== 六. OK 因子 ({len(ok_factors)}) ===")
 for _, r in ok_factors.iterrows():
-    print(f"  [{r['family'][:8]:>8s}] {r['fm_name']:40s} → {r['actual']:35s} null={r['avg_null_pct']:5.1f}%")
+    print(
+        f"  [{r['family'][:8]:>8s}] {r['fm_name']:40s} → {r['actual']:35s} null={r['avg_null_pct']:5.1f}%"
+    )
 
 print(f"\n=== 七. 问题因子 ({len(flagged)}) ===")
 for _, r in flagged.iterrows():
-    print(f"  [{r['family'][:8]:>8s}] {r['fm_name']:40s} null={r['avg_null_pct']:5.1f}% const={r['const_pct']:5.1f}% {r['flag']}")
+    print(
+        f"  [{r['family'][:8]:>8s}] {r['fm_name']:40s} null={r['avg_null_pct']:5.1f}% const={r['const_pct']:5.1f}% {r['flag']}"
+    )
 
 # ── 保存 ────────────────────────────────────────────────────
 out_dir = FACTOR_CACHE_DIR / "temp" / "audit"
 out_dir.mkdir(parents=True, exist_ok=True)
 csv_path = out_dir / "factor_family_quality.csv"
 df_qual.to_csv(csv_path, index=False)
+
 
 def _native(v):
     if isinstance(v, (np.integer,)):
@@ -248,22 +291,35 @@ def _native(v):
         return float(v)
     return v
 
+
 out = {
     "summary": [
-        {"family": s["family"],
-         "fm_total": _native(s["fm_total"]),
-         "found": _native(s["found"]),
-         "ok": _native(s["ok"]),
-         "missing": _native(s["fm_total"] - s["found"]),
-         "high_null": _native(s["high_null"]),
-         "med_null": _native(s["med_null"]),
-         "constant": _native(s["constant"]),
-         "avg_null_pct": str(s["avg_null_pct"])}
+        {
+            "family": s["family"],
+            "fm_total": _native(s["fm_total"]),
+            "found": _native(s["found"]),
+            "ok": _native(s["ok"]),
+            "missing": _native(s["fm_total"] - s["found"]),
+            "high_null": _native(s["high_null"]),
+            "med_null": _native(s["med_null"]),
+            "constant": _native(s["constant"]),
+            "avg_null_pct": str(s["avg_null_pct"]),
+        }
         for s in summary_rows
     ],
-    "ok_factors": ok_factors[["family", "fm_name", "actual", "avg_null_pct", "const_pct"]].astype(str).to_dict("records"),
-    "bad_factors": flagged[["family", "fm_name", "actual", "avg_null_pct", "const_pct", "flag"]].astype(str).to_dict("records"),
-    "unmatched_from_family_map": not_found[["family", "fm_name"]].astype(str).to_dict("records"),
+    "ok_factors": ok_factors[
+        ["family", "fm_name", "actual", "avg_null_pct", "const_pct"]
+    ]
+    .astype(str)
+    .to_dict("records"),
+    "bad_factors": flagged[
+        ["family", "fm_name", "actual", "avg_null_pct", "const_pct", "flag"]
+    ]
+    .astype(str)
+    .to_dict("records"),
+    "unmatched_from_family_map": not_found[["family", "fm_name"]]
+    .astype(str)
+    .to_dict("records"),
 }
 json_path = out_dir / "factor_family_quality.json"
 with open(json_path, "w") as f:

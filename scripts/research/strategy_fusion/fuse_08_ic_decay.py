@@ -27,15 +27,16 @@ FACTORS = [
 PERIODS = [1, 5, 10, 20]
 
 
-def compute_str_scale(close: pd.DataFrame, window: int = 20, delta: float = 1.0) -> pd.DataFrame:
+def compute_str_scale(
+    close: pd.DataFrame, window: int = 20, delta: float = 1.0
+) -> pd.DataFrame:
     ret = close.pct_change()
     ret = ret.iloc[1:]
     abs_r = ret.abs() ** delta
     num = (abs_r * np.sign(ret)).rolling(window, min_periods=window).sum()
     den = abs_r.rolling(window, min_periods=window).sum()
     val = num / den.replace(0, np.nan)
-    val = val.replace([np.inf, -np.inf], np.nan)
-    return val
+    return val.replace([np.inf, -np.inf], np.nan)
 
 
 def half_life(row: pd.Series) -> float:
@@ -73,16 +74,24 @@ def main():
         panel = cache.get(name, START, END, ffill_days=0, ohlcv_fallback=False)
         if panel is not None and not panel.empty:
             factor_panels[name] = panel
-            logger.info("  %s: %d dates, %d symbols", name, len(panel), len(panel.columns))
+            logger.info(
+                "  %s: %d dates, %d symbols", name, len(panel), len(panel.columns)
+            )
         else:
             logger.warning("  %s: NOT FOUND", name)
 
     header("Computing STR salience", "-", 40)
     str_val = compute_str_scale(close, window=20, delta=1.0)
-    str_panel = cross_section_rank(str_val) if "str_salience" not in factor_panels else factor_panels["str_salience"]
+    str_panel = (
+        cross_section_rank(str_val)
+        if "str_salience" not in factor_panels
+        else factor_panels["str_salience"]
+    )
     if "str_salience" not in factor_panels:
         factor_panels["str_salience"] = str_panel
-    logger.info("  str_salience: %d dates, %d symbols", len(str_panel), len(str_panel.columns))
+    logger.info(
+        "  str_salience: %d dates, %d symbols", len(str_panel), len(str_panel.columns)
+    )
 
     # ── IC Decay for each factor ────────────────────────────────────
     header("IC Decay Curves")
@@ -126,7 +135,9 @@ def main():
         print(f"\n  {name}:")
         display = d[["ic_mean", "ic_ir", "ic_pos_pct"]].copy()
         display.columns = ["IC", "IR", "Pos%"]
-        print_table(display.map(lambda x: f"{x:.6f}" if pd.notna(x) else "N/A"), title=None)
+        print_table(
+            display.map(lambda x: f"{x:.6f}" if pd.notna(x) else "N/A"), title=None
+        )
 
     # ── Half-life ranking ───────────────────────────────────────────
     header("Half-life Ranking")
@@ -145,7 +156,9 @@ def main():
         ic20 = abs(d.loc[20, "ic_mean"]) if 20 in d.index else np.nan
         if pd.notna(ic1) and ic1 > 1e-10:
             ratio = ic20 / ic1
-            print(f"  {name:20s}: IC_1d={ic1:+.6f}  IC_20d={ic20:+.6f}  ratio={ratio:.2%}")
+            print(
+                f"  {name:20s}: IC_1d={ic1:+.6f}  IC_20d={ic20:+.6f}  ratio={ratio:.2%}"
+            )
         else:
             print(f"  {name:20s}: IC_1d={ic1}  IC_20d={ic20}  —")
 
@@ -155,13 +168,19 @@ def main():
     trad_names = [n for n in FACTORS if n != str_name]
 
     str_hl = hl_rank.get(str_name, np.nan)
-    trad_hl = hl_rank[trad_names].dropna().mean() if any(n in hl_rank.index for n in trad_names) else np.nan
+    trad_hl = (
+        hl_rank[trad_names].dropna().mean()
+        if any(n in hl_rank.index for n in trad_names)
+        else np.nan
+    )
     print(f"  STR salience half-life:  {str_hl:.1f} days")
     print(f"  Traditional avg half-life: {trad_hl:.1f} days")
     if pd.notna(str_hl) and pd.notna(trad_hl):
         diff = str_hl - trad_hl
-        print(f"  Difference: {'+' if diff > 0 else ''}{diff:.1f} days "
-              f"({'STR more persistent' if diff > 0 else 'Traditional more persistent'})")
+        print(
+            f"  Difference: {'+' if diff > 0 else ''}{diff:.1f} days "
+            f"({'STR more persistent' if diff > 0 else 'Traditional more persistent'})"
+        )
 
     # ── All lags CSV-style summary ──────────────────────────────────
     subheader("Full lag detail (for plotting)")
@@ -169,7 +188,10 @@ def main():
         d = all_decay.get(name)
         if d is None or d.empty:
             continue
-        ic_vals = ", ".join(f"{d.loc[lag, 'ic_mean']:.6f}" if lag in d.index else "N/A" for lag in range(1, 21))
+        ic_vals = ", ".join(
+            f"{d.loc[lag, 'ic_mean']:.6f}" if lag in d.index else "N/A"
+            for lag in range(1, 21)
+        )
         print(f"  {name:20s}: {ic_vals}")
 
     done()

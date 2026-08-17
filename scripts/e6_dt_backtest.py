@@ -3,6 +3,7 @@
 
 核心问题：龙虎榜净额占比信号能否产生可实现的超额收益？
 """
+
 from __future__ import annotations
 
 import json
@@ -20,10 +21,12 @@ ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 OUT = ROOT / "data_cache" / "temp" / "research" / "e6_dt_backtest"
 
 COST_RATE = 0.0015  # 0.15% round-trip
-TOP_N = 20          # portfolio size
+TOP_N = 20  # portfolio size
+
 
 def q(sql):
     return duckdb.sql(sql).fetchdf()
+
 
 def compute_ics(panel, factor_col, ret_col):
     """Compute daily cross-sectional RankIC"""
@@ -32,27 +35,37 @@ def compute_ics(panel, factor_col, ret_col):
         valid = grp[[factor_col, ret_col]].dropna()
         if len(valid) < 20:
             continue
-        rho, p = spearmanr(valid[factor_col], valid[ret_col])
-        ics.append({"date": str(dt.date()) if hasattr(dt, 'date') else str(dt),
-                    "rankic": float(rho), "n": len(valid)})
+        rho, _p = spearmanr(valid[factor_col], valid[ret_col])
+        ics.append(
+            {
+                "date": str(dt.date()) if hasattr(dt, "date") else str(dt),
+                "rankic": float(rho),
+                "n": len(valid),
+            }
+        )
     if not ics:
         return None
     ic_df = pd.DataFrame(ics)
     m, s = ic_df["rankic"].mean(), ic_df["rankic"].std()
-    return {"rankic": round(float(m), 4), "std": round(float(s), 4),
-            "ir": round(float(m/s), 4) if s > 0 else 0,
-            "n_days": len(ic_df), "n_pos": int((ic_df["rankic"] > 0).sum()),
-            "daily": ic_df.to_dict("records")}
+    return {
+        "rankic": round(float(m), 4),
+        "std": round(float(s), 4),
+        "ir": round(float(m / s), 4) if s > 0 else 0,
+        "n_days": len(ic_df),
+        "n_pos": int((ic_df["rankic"] > 0).sum()),
+        "daily": ic_df.to_dict("records"),
+    }
+
 
 def backtest_longshort(panel, signal_col, ret_col, top_n=20, cost=COST_RATE):
     """Simple long-only backtest: each day, buy top_n stocks by signal, hold 1 day
-    
+
     Return: DataFrame of daily portfolio returns
     """
     dates = sorted(panel["td"].unique())
     portfolio_log = []
 
-    for i, date_t in enumerate(dates):
+    for _i, date_t in enumerate(dates):
         # Signal at date T
         today = panel[panel["td"] == date_t].copy()
         if len(today) < top_n:
@@ -69,26 +82,31 @@ def backtest_longshort(panel, signal_col, ret_col, top_n=20, cost=COST_RATE):
 
         # Equal weight, apply cost on entry
         gross_return = np.mean(rets)
-        net_return = gross_return - cost * 0.5  # half cost on entry (other half on exit)
+        net_return = (
+            gross_return - cost * 0.5
+        )  # half cost on entry (other half on exit)
 
-        portfolio_log.append({
-            "date": date_t,
-            "n_picks": len(rets),
-            "gross_return": float(gross_return),
-            "net_return": float(net_return),
-            "mean_signal": float(picks[signal_col].mean()),
-        })
+        portfolio_log.append(
+            {
+                "date": date_t,
+                "n_picks": len(rets),
+                "gross_return": float(gross_return),
+                "net_return": float(net_return),
+                "mean_signal": float(picks[signal_col].mean()),
+            }
+        )
 
     return pd.DataFrame(portfolio_log)
 
 
-def backtest_with_timing(panel, signal_col, ret_col, timing_series,
-                          top_n=20, cost=COST_RATE, lr_threshold=0):
+def backtest_with_timing(
+    panel, signal_col, ret_col, timing_series, top_n=20, cost=COST_RATE, lr_threshold=0
+):
     """Long top_n when limit_ratio > threshold, cash otherwise"""
     dates = sorted(panel["td"].unique())
     portfolio_log = []
 
-    for i, date_t in enumerate(dates):
+    for _i, date_t in enumerate(dates):
         # Skip no-trade days
         if date_t not in timing_series.index:
             continue
@@ -113,15 +131,18 @@ def backtest_with_timing(panel, signal_col, ret_col, timing_series,
         else:
             net_return = 0.0  # cash
 
-        portfolio_log.append({
-            "date": date_t,
-            "position": position,
-            "n_picks": top_n if position > 0 else 0,
-            "net_return": float(net_return),
-            "lr": float(lr_val),
-        })
+        portfolio_log.append(
+            {
+                "date": date_t,
+                "position": position,
+                "n_picks": top_n if position > 0 else 0,
+                "net_return": float(net_return),
+                "lr": float(lr_val),
+            }
+        )
 
     return pd.DataFrame(portfolio_log)
+
 
 def compute_metrics(returns, ann_factor=242):
     """Compute performance metrics from a return series"""
@@ -146,7 +167,9 @@ def compute_metrics(returns, ann_factor=242):
     win_rate = len(wins) / len(ret_arr) if len(ret_arr) > 0 else 0
     avg_win = float(np.mean(wins)) if len(wins) > 0 else 0
     avg_loss = float(abs(np.mean(losses))) if len(losses) > 0 else 0
-    profit_factor = abs(sum(wins) / sum(losses)) if abs(sum(losses)) > 1e-10 else float('inf')
+    profit_factor = (
+        abs(sum(wins) / sum(losses)) if abs(sum(losses)) > 1e-10 else float("inf")
+    )
 
     return {
         "ann_return_pct": round(ann_ret * 100, 2),
@@ -177,13 +200,13 @@ def main():
     """)
     p["td"] = pd.to_datetime(p["date"])
     cl = p.groupby("symbol")["close"]
-    p["fwd_1d"] = cl.shift(-1) / p["close"] - 1     # T→T+1
-    p["fwd_3d"] = cl.shift(-3) / p["close"] - 1     # T→T+3
+    p["fwd_1d"] = cl.shift(-1) / p["close"] - 1  # T→T+1
+    p["fwd_3d"] = cl.shift(-3) / p["close"] - 1  # T→T+3
     p["fwd_1d_lag"] = p.groupby("symbol")["fwd_1d"].shift(-1)  # T+1→T+2 (tradable)
     p["fwd_3d_lag"] = p.groupby("symbol")["fwd_3d"].shift(-1)  # T+1→T+4 (tradable, 3d)
     p["prev_close"] = p.groupby("symbol")["close"].shift(1)
-    p["ret_1d"] = p["close"] / p["prev_close"] - 1   # concurrent return
-    print(f"{len(p):,} rows, {p['td'].nunique()}d [{time.time()-t0:.0f}s]")
+    p["ret_1d"] = p["close"] / p["prev_close"] - 1  # concurrent return
+    print(f"{len(p):,} rows, {p['td'].nunique()}d [{time.time() - t0:.0f}s]")
 
     # ── 2. Load DT ──
     print("2. Loading dragon_tiger...", end=" ", flush=True)
@@ -196,13 +219,13 @@ def main():
     dt["nr"] = dt["net_amount"] / (dt["buy_amount"] + dt["sell_amount"]).clip(1)
     dt["log_buy"] = np.log1p(dt["buy_amount"].clip(0))
     dt["nr_x_buy"] = dt["nr"] * np.log1p(dt["buy_amount"])
-    print(f"{len(dt):,} rows, {dt['td'].nunique()}d [{time.time()-t0:.0f}s]")
+    print(f"{len(dt):,} rows, {dt['td'].nunique()}d [{time.time() - t0:.0f}s]")
 
     # ── 3. Compute limit ratio ──
     print("3. Computing limit ratio...", end=" ", flush=True)
     dl = p.groupby("td").agg(
         up=("change_pct", lambda x: (x >= 9.5).sum()),
-        dn=("change_pct", lambda x: (x <= -9.5).sum())
+        dn=("change_pct", lambda x: (x <= -9.5).sum()),
     )
     dl["lr"] = np.log(dl["up"].clip(1) / dl["dn"].clip(1))
 
@@ -221,12 +244,12 @@ def main():
     # ── 4. Merge DT signal with price data ──
     print("4. Merging signals...", end=" ", flush=True)
     merged = dt.merge(p, on=["symbol", "td"], how="inner")
-    print(f"{len(merged):,} rows [{time.time()-t0:.0f}s]")
+    print(f"{len(merged):,} rows [{time.time() - t0:.0f}s]")
 
     # ── 5. IC Analysis ──
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("PHASE 1: IC Analysis")
-    print("="*60)
+    print("=" * 60)
 
     # 5a. Concurrent IC (signal_T → return_T→T+1)
     ic_conc_1d = compute_ics(merged, "nr", "fwd_1d")
@@ -242,46 +265,65 @@ def main():
 
     results = {"phase1_ic": {}}
 
-    for name, ic in [("conc_1d", ic_conc_1d), ("conc_3d", ic_conc_3d),
-                     ("lag_1d", ic_lag_1d), ("lag_3d", ic_lag_3d),
-                     ("log_buy_1d", ic_logbuy), ("nr_x_buy_1d", ic_nrxbuy)]:
+    for name, ic in [
+        ("conc_1d", ic_conc_1d),
+        ("conc_3d", ic_conc_3d),
+        ("lag_1d", ic_lag_1d),
+        ("lag_3d", ic_lag_3d),
+        ("log_buy_1d", ic_logbuy),
+        ("nr_x_buy_1d", ic_nrxbuy),
+    ]:
         results["phase1_ic"][name] = ic
         if ic:
-            print(f"  {name:15s}: IC={ic['rankic']:.4f}, IR={ic['ir']:.4f}, days={ic['n_days']}, pos={ic['n_pos']}/{ic['n_days']}")
+            print(
+                f"  {name:15s}: IC={ic['rankic']:.4f}, IR={ic['ir']:.4f}, days={ic['n_days']}, pos={ic['n_pos']}/{ic['n_days']}"
+            )
 
     # ── 6. Cross-sectional backtest ──
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("PHASE 2: Cross-Sectional Backtest")
-    print("="*60)
+    print("=" * 60)
 
     # 6a. Long-only, 1-day hold (concurrent — assuming trade at T close)
     print("\n[2a] Long-only 1-day hold (concurrent, T close entry):")
     bt_conc = backtest_longshort(merged, "nr", "fwd_1d", top_n=TOP_N)
     m_conc = compute_metrics(bt_conc["gross_return"].values)
     m_conc_net = compute_metrics(bt_conc["net_return"].values)
-    print(f"  Gross: Sharpe={m_conc['sharpe']}, AnnRet={m_conc['ann_return_pct']}%, MaxDD={m_conc['max_dd_pct']}%")
-    print(f"  Net:   Sharpe={m_conc_net['sharpe']}, AnnRet={m_conc_net['ann_return_pct']}%, MaxDD={m_conc_net['max_dd_pct']}%")
+    print(
+        f"  Gross: Sharpe={m_conc['sharpe']}, AnnRet={m_conc['ann_return_pct']}%, MaxDD={m_conc['max_dd_pct']}%"
+    )
+    print(
+        f"  Net:   Sharpe={m_conc_net['sharpe']}, AnnRet={m_conc_net['ann_return_pct']}%, MaxDD={m_conc_net['max_dd_pct']}%"
+    )
 
     # 6b. Long-only, 1-day hold (lagged — tradable, T+1 close entry)
     print("\n[2b] Long-only 1-day hold (lagged, T+1 close entry):")
     bt_lag = backtest_longshort(merged, "nr", "fwd_1d_lag", top_n=TOP_N)
     m_lag = compute_metrics(bt_lag["gross_return"].values)
     m_lag_net = compute_metrics(bt_lag["net_return"].values)
-    print(f"  Gross: Sharpe={m_lag['sharpe']}, AnnRet={m_lag['ann_return_pct']}%, MaxDD={m_lag['max_dd_pct']}%")
-    print(f"  Net:   Sharpe={m_lag_net['sharpe']}, AnnRet={m_lag_net['ann_return_pct']}%, MaxDD={m_lag_net['max_dd_pct']}%")
+    print(
+        f"  Gross: Sharpe={m_lag['sharpe']}, AnnRet={m_lag['ann_return_pct']}%, MaxDD={m_lag['max_dd_pct']}%"
+    )
+    print(
+        f"  Net:   Sharpe={m_lag_net['sharpe']}, AnnRet={m_lag_net['ann_return_pct']}%, MaxDD={m_lag_net['max_dd_pct']}%"
+    )
 
     # 6c. Long-only, 3-day hold (lagged)
     print("\n[2c] Long-only 3-day hold (lagged, T+1 close entry):")
     bt_3d = backtest_longshort(merged, "nr", "fwd_3d_lag", top_n=TOP_N)
     m_3d = compute_metrics(bt_3d["gross_return"].values)
-    m_3d_net = compute_metrics(bt_3d["net_return"].values, 242/3)
-    print(f"  Gross: Sharpe={m_3d['sharpe']}, AnnRet={m_3d['ann_return_pct']}%, MaxDD={m_3d['max_dd_pct']}%")
-    print(f"  Net:   Sharpe={m_3d_net['sharpe']}, AnnRet={m_3d_net['ann_return_pct']}%, MaxDD={m_3d_net['max_dd_pct']}%")
+    m_3d_net = compute_metrics(bt_3d["net_return"].values, 242 / 3)
+    print(
+        f"  Gross: Sharpe={m_3d['sharpe']}, AnnRet={m_3d['ann_return_pct']}%, MaxDD={m_3d['max_dd_pct']}%"
+    )
+    print(
+        f"  Net:   Sharpe={m_3d_net['sharpe']}, AnnRet={m_3d_net['ann_return_pct']}%, MaxDD={m_3d_net['max_dd_pct']}%"
+    )
 
     # ── 7. Market Timing Overlay ──
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("PHASE 3: Market Timing Overlay (Limit Ratio)")
-    print("="*60)
+    print("=" * 60)
 
     # Merge limit ratio with backtest dates
     lr_series = dl["lr"]
@@ -289,12 +331,12 @@ def main():
 
     # 7a. Limit-ratio-timed long (lagged)
     print("\n[3a] DT long + limit ratio overlay (LR > 0):")
-    bt_timed = backtest_with_timing(
-        merged, "nr", "fwd_1d_lag", lr_series, top_n=TOP_N
-    )
+    bt_timed = backtest_with_timing(merged, "nr", "fwd_1d_lag", lr_series, top_n=TOP_N)
     m_timed = compute_metrics(bt_timed["net_return"].values)
     timing_pct = (bt_timed["position"] > 0).mean() * 100
-    print(f"  Sharpe={m_timed['sharpe']}, AnnRet={m_timed['ann_return_pct']}%, MaxDD={m_timed['max_dd_pct']}%")
+    print(
+        f"  Sharpe={m_timed['sharpe']}, AnnRet={m_timed['ann_return_pct']}%, MaxDD={m_timed['max_dd_pct']}%"
+    )
     print(f"  Timing active: {timing_pct:.0f}% of days")
 
     # 7b. Limit ratio market timing only (no DT stock selection)
@@ -302,44 +344,54 @@ def main():
     csi_merged = csi.merge(dl[["lr"]], left_on="td", right_index=True, how="inner")
     csi_merged["pos"] = (csi_merged["lr"] > 0).astype(float)
     csi_merged["timed_ret"] = csi_merged["pos"] * csi_merged["mkt_fwd_3d"]
-    m_timing = compute_metrics(csi_merged["timed_ret"].dropna().values, 242/3)
-    m_bh = compute_metrics(csi_merged["mkt_fwd_3d"].dropna().values, 242/3)
-    print(f"  LR-timed CSI300 3d: Sharpe={m_timing['sharpe']}, AnnRet={m_timing['ann_return_pct']}%")
-    print(f"  Buy-hold CSI300 3d:  Sharpe={m_bh['sharpe']}, AnnRet={m_bh['ann_return_pct']}%")
+    m_timing = compute_metrics(csi_merged["timed_ret"].dropna().values, 242 / 3)
+    m_bh = compute_metrics(csi_merged["mkt_fwd_3d"].dropna().values, 242 / 3)
+    print(
+        f"  LR-timed CSI300 3d: Sharpe={m_timing['sharpe']}, AnnRet={m_timing['ann_return_pct']}%"
+    )
+    print(
+        f"  Buy-hold CSI300 3d:  Sharpe={m_bh['sharpe']}, AnnRet={m_bh['ann_return_pct']}%"
+    )
 
     # ── 8. Sensitivity analysis ──
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("PHASE 4: Sensitivity Analysis")
-    print("="*60)
+    print("=" * 60)
     print("\n[4a] Top N sensitivity (lagged 1d, gross):")
     for n in [5, 10, 20, 30, 50]:
         bt_n = backtest_longshort(merged, "nr", "fwd_1d_lag", top_n=n)
         if len(bt_n) > 20:
             m_n = compute_metrics(bt_n["gross_return"].values)
-            print(f"  Top {n:3d}: Sharpe={m_n['sharpe']:.3f}, AnnRet={m_n['ann_return_pct']:.1f}%, "
-                  f"MaxDD={m_n['max_dd_pct']:.1f}%, WinRate={m_n['win_rate_pct']:.0f}%")
+            print(
+                f"  Top {n:3d}: Sharpe={m_n['sharpe']:.3f}, AnnRet={m_n['ann_return_pct']:.1f}%, "
+                f"MaxDD={m_n['max_dd_pct']:.1f}%, WinRate={m_n['win_rate_pct']:.0f}%"
+            )
 
     # ── 9. Compare with benchmark ──
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("PHASE 5: Benchmark Comparison")
-    print("="*60)
+    print("=" * 60)
 
     # CSI300 buy-hold
     csi_bh = csi[csi["td"].between(merged["td"].min(), merged["td"].max())]
     m_csi = compute_metrics(csi_bh["mkt_ret"].dropna().values)
-    print(f"\nCSI300 BH: Sharpe={m_csi['sharpe']}, AnnRet={m_csi['ann_return_pct']}%, "
-          f"MaxDD={m_csi['max_dd_pct']}%, WinRate={m_csi['win_rate_pct']}%")
+    print(
+        f"\nCSI300 BH: Sharpe={m_csi['sharpe']}, AnnRet={m_csi['ann_return_pct']}%, "
+        f"MaxDD={m_csi['max_dd_pct']}%, WinRate={m_csi['win_rate_pct']}%"
+    )
 
     # Average stock return
     avg_ret = p.groupby("td")["ret_1d"].mean().dropna()
     m_avg = compute_metrics(avg_ret.values)
-    print(f"Avg Stock: Sharpe={m_avg['sharpe']}, AnnRet={m_avg['ann_return_pct']}%, "
-          f"MaxDD={m_avg['max_dd_pct']}%")
+    print(
+        f"Avg Stock: Sharpe={m_avg['sharpe']}, AnnRet={m_avg['ann_return_pct']}%, "
+        f"MaxDD={m_avg['max_dd_pct']}%"
+    )
 
     # ── 10. Best combo: DT long + LR overlay ──
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("PHASE 6: Optimal Combo")
-    print("="*60)
+    print("=" * 60)
 
     # Try multiple thresholds
     print("\n[6a] LR threshold sensitivity:")
@@ -350,13 +402,15 @@ def main():
         if len(bt_t) > 20:
             m_t = compute_metrics(bt_t["net_return"].values)
             active_pct = (bt_t["position"] > 0).mean() * 100
-            print(f"  LR>{thresh:+.1f}: Sharpe={m_t['sharpe']:.3f}, "
-                  f"AnnRet={m_t['ann_return_pct']:.1f}%, "
-                  f"MaxDD={m_t['max_dd_pct']:.1f}%, "
-                  f"Active={active_pct:.0f}%")
+            print(
+                f"  LR>{thresh:+.1f}: Sharpe={m_t['sharpe']:.3f}, "
+                f"AnnRet={m_t['ann_return_pct']:.1f}%, "
+                f"MaxDD={m_t['max_dd_pct']:.1f}%, "
+                f"Active={active_pct:.0f}%"
+            )
 
     # ── Save results ──
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"Saving results to {OUT}/")
 
     # Collect all results
@@ -389,7 +443,7 @@ def main():
 
     # Write report.md
     report = f"""# E6: DT Signal Backtest — Cross-Sectional Portfolio Verification
-**{datetime.now().strftime('%Y-%m-%d %H:%M')}** | {final['elapsed_seconds']}s
+**{datetime.now().strftime("%Y-%m-%d %H:%M")}** | {final["elapsed_seconds"]}s
 
 ## 摘要
 
@@ -399,12 +453,12 @@ def main():
 
 | 策略 | Sharpe | 年化% | 最大回撤% | 胜率% |
 |---:|---:|---:|---:|---:| ---:|
-| **DT top20 (concurrent 1d)** | {m_conc['sharpe']} | {m_conc['ann_return_pct']}% | {m_conc['max_dd_pct']}% | {m_conc['win_rate_pct']}% |
-| **DT top20 (lagged 1d, tradable)** | {m_lag['sharpe']} | {m_lag['ann_return_pct']}% | {m_lag['max_dd_pct']}% | {m_lag['win_rate_pct']}% |
-| **DT top20 (lagged 3d)** | {m_3d['sharpe']} | {m_3d['ann_return_pct']}% | {m_3d['max_dd_pct']}% | {m_3d['win_rate_pct']}% |
-| **DT + LR overlay** | {m_timed['sharpe']} | {m_timed['ann_return_pct']}% | {m_timed['max_dd_pct']}% | {m_timed['win_rate_pct']}% |
-| **CSI300 buy-hold** | {m_csi['sharpe']} | {m_csi['ann_return_pct']}% | {m_csi['max_dd_pct']}% | {m_csi['win_rate_pct']}% |
-| **LR timing only (3d)** | {m_timing['sharpe']} | {m_timing['ann_return_pct']}% | {m_timing['max_dd_pct']}% | {m_timing['win_rate_pct']}% |
+| **DT top20 (concurrent 1d)** | {m_conc["sharpe"]} | {m_conc["ann_return_pct"]}% | {m_conc["max_dd_pct"]}% | {m_conc["win_rate_pct"]}% |
+| **DT top20 (lagged 1d, tradable)** | {m_lag["sharpe"]} | {m_lag["ann_return_pct"]}% | {m_lag["max_dd_pct"]}% | {m_lag["win_rate_pct"]}% |
+| **DT top20 (lagged 3d)** | {m_3d["sharpe"]} | {m_3d["ann_return_pct"]}% | {m_3d["max_dd_pct"]}% | {m_3d["win_rate_pct"]}% |
+| **DT + LR overlay** | {m_timed["sharpe"]} | {m_timed["ann_return_pct"]}% | {m_timed["max_dd_pct"]}% | {m_timed["win_rate_pct"]}% |
+| **CSI300 buy-hold** | {m_csi["sharpe"]} | {m_csi["ann_return_pct"]}% | {m_csi["max_dd_pct"]}% | {m_csi["win_rate_pct"]}% |
+| **LR timing only (3d)** | {m_timing["sharpe"]} | {m_timing["ann_return_pct"]}% | {m_timing["max_dd_pct"]}% | {m_timing["win_rate_pct"]}% |
 """
 
     report += """
@@ -431,7 +485,7 @@ def main():
 ### [2a] Long-only 1-day concurrent (assumes T close entry)
 """
     report += f"- Gross: Sharpe={m_conc['sharpe']}, AnnRet={m_conc['ann_return_pct']}%, MaxDD={m_conc['max_dd_pct']}%\n"
-    report += f"- Net ({COST_RATE*100:.1f}% cost): Sharpe={m_conc_net['sharpe']}, AnnRet={m_conc_net['ann_return_pct']}%, MaxDD={m_conc_net['max_dd_pct']}%\n"
+    report += f"- Net ({COST_RATE * 100:.1f}% cost): Sharpe={m_conc_net['sharpe']}, AnnRet={m_conc_net['ann_return_pct']}%, MaxDD={m_conc_net['max_dd_pct']}%\n"
 
     report += """
 ### [2b] Long-only 1-day lagged (T+1 close entry, tradable)
@@ -480,7 +534,9 @@ def main():
 |---:|---:|---:|---:|---:|
 """
     for thresh in [-1, -0.5, 0, 0.5, 1]:
-        bt_t = backtest_with_timing(merged, "nr", "fwd_1d_lag", lr_series, top_n=TOP_N, lr_threshold=thresh)
+        bt_t = backtest_with_timing(
+            merged, "nr", "fwd_1d_lag", lr_series, top_n=TOP_N, lr_threshold=thresh
+        )
         if len(bt_t) > 20:
             m_t = compute_metrics(bt_t["net_return"].values)
             active_pct = (bt_t["position"] > 0).mean() * 100
@@ -493,7 +549,8 @@ def main():
 """
 
     (OUT / "report.md").write_text(report)
-    print(f"\nDone {time.time()-t0:.0f}s. Results: {OUT}/")
+    print(f"\nDone {time.time() - t0:.0f}s. Results: {OUT}/")
+
 
 if __name__ == "__main__":
     main()

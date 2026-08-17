@@ -9,7 +9,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.signals.cross import EMACrossSignal, MACDSignal, MACrossSignal, RSISignal, VMACDCrossSignal
+from analysis_v2.signals.cross import (
+    EMACrossSignal,
+    MACDSignal,
+    MACrossSignal,
+    RSISignal,
+    VMACDCrossSignal,
+)
 
 EXPECTED_COLS = ["date", "type", "direction", "strength", "metadata"]
 
@@ -38,7 +44,12 @@ SIGNAL_CASES = [
     (MACrossSignal, {"fast": 5, "slow": 20, "ma_type": "sma"}, "ma_cross", "cross"),
     (EMACrossSignal, {"fast": 12, "slow": 26}, "ema_cross", "cross"),
     (MACDSignal, {"fast": 12, "slow": 26, "signal_period": 9}, "macd_cross", "cross"),
-    (RSISignal, {"window": 14, "overbought": 70, "oversold": 30}, "rsi_signal", "extreme"),
+    (
+        RSISignal,
+        {"window": 14, "overbought": 70, "oversold": 30},
+        "rsi_signal",
+        "extreme",
+    ),
     (VMACDCrossSignal, {"fast": 12, "slow": 26}, "vmacd_cross", "cross"),
 ]
 

@@ -91,7 +91,9 @@ def test_tushare_stock_pledge_detail_full_column_set():
 def test_tushare_pledge_endpoints_empty_response():
     pro = _FakePro(pledge_detail=lambda **_kw: pd.DataFrame())
     assert TUSHARE_FETCHERS["equity_pledge"](None, pro, None, None, None, None).empty
-    assert TUSHARE_FETCHERS["stock_pledge_detail"](None, pro, None, None, None, None).empty
+    assert TUSHARE_FETCHERS["stock_pledge_detail"](
+        None, pro, None, None, None, None
+    ).empty
 
 
 # ---------------------------------------------------------------------------

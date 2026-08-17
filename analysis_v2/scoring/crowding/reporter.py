@@ -33,14 +33,22 @@ def render_report_ascii(report: CrowdingReport) -> str:
         sc = report.smallcap
         parts.append("")
         parts.append("┌─── 小盘低波拥挤专项 ───────────────────────────────────┐")
-        parts.append(f"│  当前相关: {sc.current_correlation:.3f}  |  历史均值: {sc.avg_correlation:.3f}  |  最大: {sc.max_correlation:.3f} │")
-        parts.append(f"│  拥挤天数占比: {sc.crowding_days_pct:.0f}%  |  极度拥挤占比: {sc.extreme_crowding_days_pct:.0f}% │")
-        parts.append(f"│  当前评级: {sc.current_level}                                    │")
+        parts.append(
+            f"│  当前相关: {sc.current_correlation:.3f}  |  历史均值: {sc.avg_correlation:.3f}  |  最大: {sc.max_correlation:.3f} │"
+        )
+        parts.append(
+            f"│  拥挤天数占比: {sc.crowding_days_pct:.0f}%  |  极度拥挤占比: {sc.extreme_crowding_days_pct:.0f}% │"
+        )
+        parts.append(
+            f"│  当前评级: {sc.current_level}                                    │"
+        )
         parts.append("│                                                       │")
         if sc.historical_scenarios:
             parts.append("│  ── 历史崩溃情景 ──")
             for s in sc.historical_scenarios:
-                parts.append(f"│  {s['period']:<18s} {s['description']:<12s} 收益{s['equal_weight_return']:>6.1f}%  Vol{s['annualized_vol']:>5.1f}%  │")
+                parts.append(
+                    f"│  {s['period']:<18s} {s['description']:<12s} 收益{s['equal_weight_return']:>6.1f}%  Vol{s['annualized_vol']:>5.1f}%  │"
+                )
         parts.append("│                                                       │")
         parts.append("│  ── 缓解措施 ──")
         for m in sc.mitigation_plan:

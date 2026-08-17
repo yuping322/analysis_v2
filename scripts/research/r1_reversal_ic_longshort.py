@@ -29,17 +29,17 @@ from analysis_v2.evaluation.unified import FactorEval
 from analysis_v2.core.factor_cache import FactorCache
 
 # ── Config ────────────────────────────────────────────────────────────────
-WARMUP = "2019-11-01"          # need 25 trading days before START for pct_change(25)
+WARMUP = "2019-11-01"  # need 25 trading days before START for pct_change(25)
 START = "2020-01-01"
 END = "2026-06-30"
 
-LOOKBACK = 25                  # 25-day reversal / momentum
-HORIZONS = [5, 10, 20]         # IC horizons (IC5d, IC10d, IC20d)
-IR_WINDOWS = [5, 10, 20]       # rolling IR windows
-MIN_STOCKS = 100              # min cross-section size for IC
+LOOKBACK = 25  # 25-day reversal / momentum
+HORIZONS = [5, 10, 20]  # IC horizons (IC5d, IC10d, IC20d)
+IR_WINDOWS = [5, 10, 20]  # rolling IR windows
+MIN_STOCKS = 100  # min cross-section size for IC
 DECILES = 10
-REBAL_FREQ = "M"              # monthly rebalance for decile portfolios
-COST_PER_SIDE = 0.001         # 0.1% per side (5bp commission + 5bp stamp)
+REBAL_FREQ = "M"  # monthly rebalance for decile portfolios
+COST_PER_SIDE = 0.001  # 0.1% per side (5bp commission + 5bp stamp)
 
 OUT = Path("data_cache/temp/reports/r1_reversal")
 
@@ -85,7 +85,9 @@ def _ic_summary_table(
         # IR for each window
         for w in ir_windows:
             ir_series = eval_obj.ir(ic_series, window=w)
-            ir_mean = float(ir_series.dropna().mean()) if ir_series.notna().any() else np.nan
+            ir_mean = (
+                float(ir_series.dropna().mean()) if ir_series.notna().any() else np.nan
+            )
             row[f"IR{w}d"] = ir_mean
         rows.append(row)
     return pd.DataFrame(rows)
@@ -147,12 +149,10 @@ def _monthly_decile_long_short(
 
     if not groups_by_date:
         # No usable rebalance — return empty
-        empty = pd.DataFrame(
-            columns=[f"D{d}" for d in range(1, n_deciles + 1)]
-                    + ["LS_D10_minus_D1"],
+        return pd.DataFrame(
+            columns=[f"D{d}" for d in range(1, n_deciles + 1)] + ["LS_D10_minus_D1"],
             index=common_dates,
         )
-        return empty
 
     # For each trading day, find the most recent rebalance date <= that day
     sorted_rebal = pd.DatetimeIndex(sorted(groups_by_date.keys()))
@@ -206,8 +206,12 @@ def _perf_stats(daily: pd.Series) -> dict:
     s = daily.dropna()
     if len(s) < 10:
         return {
-            "ann_ret": np.nan, "ann_vol": np.nan, "sharpe": np.nan,
-            "mdd": np.nan, "win_rate": np.nan, "n_days": len(s),
+            "ann_ret": np.nan,
+            "ann_vol": np.nan,
+            "sharpe": np.nan,
+            "mdd": np.nan,
+            "win_rate": np.nan,
+            "n_days": len(s),
         }
     mean_d = float(s.mean())
     std_d = float(s.std(ddof=1))
@@ -220,8 +224,12 @@ def _perf_stats(daily: pd.Series) -> dict:
     mdd = float(dd.min())
     win_rate = float((s > 0).mean())
     return {
-        "ann_ret": ann_ret, "ann_vol": ann_vol, "sharpe": sharpe,
-        "mdd": mdd, "win_rate": win_rate, "n_days": len(s),
+        "ann_ret": ann_ret,
+        "ann_vol": ann_vol,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "win_rate": win_rate,
+        "n_days": len(s),
     }
 
 
@@ -277,16 +285,30 @@ def _build_report(
     lines.append("## Method")
     lines.append("")
     lines.append("- **Reversal factor**: `-close.pct_change(25)` (negated 25d return)")
-    lines.append("  - High value = stock went down recently → expected to rebound (reversal)")
-    lines.append("- **Momentum factor**: `+close.pct_change(25)` (the original, for comparison)")
+    lines.append(
+        "  - High value = stock went down recently → expected to rebound (reversal)"
+    )
+    lines.append(
+        "- **Momentum factor**: `+close.pct_change(25)` (the original, for comparison)"
+    )
     lines.append("- **IC method**: Spearman rank IC (`FactorEval.ic(method='rank')`)")
     lines.append(f"- **Min stocks per cross-section**: {MIN_STOCKS}")
-    lines.append("- **Horizons**: IC over [5, 10, 20] days; IR over rolling [5, 10, 20] days")
-    lines.append("- **Decile portfolios**: rebalanced monthly, equal-weight, 10 deciles")
-    lines.append("  - D1 = worst reversal (strongest momentum, lowest reversal factor value)")
-    lines.append("  - D10 = best reversal (strongest reversal, highest reversal factor value)")
+    lines.append(
+        "- **Horizons**: IC over [5, 10, 20] days; IR over rolling [5, 10, 20] days"
+    )
+    lines.append(
+        "- **Decile portfolios**: rebalanced monthly, equal-weight, 10 deciles"
+    )
+    lines.append(
+        "  - D1 = worst reversal (strongest momentum, lowest reversal factor value)"
+    )
+    lines.append(
+        "  - D10 = best reversal (strongest reversal, highest reversal factor value)"
+    )
     lines.append("  - Long-short = D10 − D1")
-    lines.append("- **Transaction cost**: 0.1% per side = 0.2% round-trip (commission 5bp + stamp 5bp)")
+    lines.append(
+        "- **Transaction cost**: 0.1% per side = 0.2% round-trip (commission 5bp + stamp 5bp)"
+    )
     lines.append(f"- **Computation time**: {elapsed:.0f}s")
     lines.append("")
 
@@ -350,7 +372,9 @@ def _build_report(
     lines.append("")
 
     # Decile long-short: reversal
-    lines.append("## Decile Portfolios — Reversal Factor (Montly Rebalance, Equal-Weight)")
+    lines.append(
+        "## Decile Portfolios — Reversal Factor (Montly Rebalance, Equal-Weight)"
+    )
     lines.append("")
     lines.append("D1 = worst reversal (strongest momentum); D10 = best reversal.")
     lines.append("")
@@ -419,9 +443,7 @@ def _build_report(
     # Significance test on reversal long-short
     lines.append("## Significance — Reversal Long-Short Daily Return")
     lines.append("")
-    reversal_ls_daily = (
-        decile_perf_reversal.set_index("Portfolio")["ann_ret"].to_dict()
-    )
+    reversal_ls_daily = decile_perf_reversal.set_index("Portfolio")["ann_ret"].to_dict()
     lines.append(
         f"Long-Short ann return: "
         f"{_fmt_pct(decile_perf_reversal.set_index('Portfolio').loc['LS_D10_minus_D1', 'ann_ret'])}"
@@ -442,9 +464,7 @@ def _build_report(
         momentum_ic.loc[momentum_ic["Horizon"] == "IC5d", "mean_ic"].iloc[0]
     )
     rev_ls_ret = float(
-        decile_perf_reversal.set_index("Portfolio").loc[
-            "LS_D10_minus_D1", "ann_ret"
-        ]
+        decile_perf_reversal.set_index("Portfolio").loc["LS_D10_minus_D1", "ann_ret"]
     )
     rev_ls_after = float(
         ls_after_cost_reversal.set_index("Portfolio").loc[
@@ -520,79 +540,106 @@ def main():
     t0 = time.time()
     OUT.mkdir(parents=True, exist_ok=True)
 
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Loading close panel "
-          f"{WARMUP} → {END} ...", file=sys.stderr)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] Loading close panel "
+        f"{WARMUP} → {END} ...",
+        file=sys.stderr,
+    )
     cache = FactorCache()
     ohlcv = cache.load_market_panel(WARMUP, END, columns=["close"])
     if "close" not in ohlcv or ohlcv["close"].empty:
         print("ERROR: close panel is empty", file=sys.stderr)
         sys.exit(1)
     close_all = ohlcv["close"]
-    print(f"  Loaded: {close_all.shape[0]} dates × {close_all.shape[1]} symbols",
-          file=sys.stderr)
+    print(
+        f"  Loaded: {close_all.shape[0]} dates × {close_all.shape[1]} symbols",
+        file=sys.stderr,
+    )
 
     # Liquid filter: keep stocks with ≥ 50% daily coverage over the period
     coverage = close_all.notna().mean()
     close = close_all.loc[:, coverage >= 0.5]
-    print(f"  After liquid filter (≥50%): {close.shape[1]} symbols",
-          file=sys.stderr)
+    print(f"  After liquid filter (≥50%): {close.shape[1]} symbols", file=sys.stderr)
 
     # Restrict to analysis window for IC calcs
     close_analysis = close.loc[START:END]
-    print(f"  Analysis window ({START} → {END}): "
-          f"{close_analysis.shape[0]} dates × {close_analysis.shape[1]} symbols",
-          file=sys.stderr)
+    print(
+        f"  Analysis window ({START} → {END}): "
+        f"{close_analysis.shape[0]} dates × {close_analysis.shape[1]} symbols",
+        file=sys.stderr,
+    )
 
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Computing factors ...",
-          file=sys.stderr)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] Computing factors ...",
+        file=sys.stderr,
+    )
     # Need prior 25 days for pct_change(25). Use the close from WARMUP.
     reversal = (-close.pct_change(LOOKBACK)).loc[START:END]
     momentum = (+close.pct_change(LOOKBACK)).loc[START:END]
-    print(f"  Reversal panel: {reversal.shape}, coverage="
-          f"{reversal.notna().mean().mean():.1%}", file=sys.stderr)
-    print(f"  Momentum panel: {momentum.shape}, coverage="
-          f"{momentum.notna().mean().mean():.1%}", file=sys.stderr)
+    print(
+        f"  Reversal panel: {reversal.shape}, coverage="
+        f"{reversal.notna().mean().mean():.1%}",
+        file=sys.stderr,
+    )
+    print(
+        f"  Momentum panel: {momentum.shape}, coverage="
+        f"{momentum.notna().mean().mean():.1%}",
+        file=sys.stderr,
+    )
 
     daily_ret = close.pct_change().loc[START:END]
 
     eval_obj = FactorEval()
 
     # IC + IR for reversal
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] IC for reversal ...",
-          file=sys.stderr)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] IC for reversal ...", file=sys.stderr
+    )
     reversal_ic_df = _ic_summary_table(
         reversal, close_analysis, HORIZONS, IR_WINDOWS, eval_obj, "reversal_25d"
     )
     # IC + IR for momentum
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] IC for momentum ...",
-          file=sys.stderr)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] IC for momentum ...", file=sys.stderr
+    )
     momentum_ic_df = _ic_summary_table(
         momentum, close_analysis, HORIZONS, IR_WINDOWS, eval_obj, "momentum_25d"
     )
 
     # Decile long-short
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Decile portfolios — reversal ...",
-          file=sys.stderr)
-    rev_decile_daily = _monthly_decile_long_short(reversal, daily_ret, n_deciles=DECILES)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] Decile portfolios — reversal ...",
+        file=sys.stderr,
+    )
+    rev_decile_daily = _monthly_decile_long_short(
+        reversal, daily_ret, n_deciles=DECILES
+    )
     rev_decile_perf = _decile_perf_table(rev_decile_daily)
     # Add net of cost
     rev_ls_gross = rev_decile_daily["LS_D10_minus_D1"]
     rev_ls_net = _apply_cost(rev_ls_gross, COST_PER_SIDE)
-    rev_ls_net_perf = pd.DataFrame([
-        {"Portfolio": "LS_D10_minus_D1_net", **_perf_stats(rev_ls_net)},
-    ])
-    ls_after_cost_table = pd.concat(
-        [rev_ls_net_perf], ignore_index=True
+    rev_ls_net_perf = pd.DataFrame(
+        [
+            {"Portfolio": "LS_D10_minus_D1_net", **_perf_stats(rev_ls_net)},
+        ]
     )
+    ls_after_cost_table = pd.concat([rev_ls_net_perf], ignore_index=True)
 
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Decile portfolios — momentum ...",
-          file=sys.stderr)
-    mom_decile_daily = _monthly_decile_long_short(momentum, daily_ret, n_deciles=DECILES)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] Decile portfolios — momentum ...",
+        file=sys.stderr,
+    )
+    mom_decile_daily = _monthly_decile_long_short(
+        momentum, daily_ret, n_deciles=DECILES
+    )
     mom_decile_perf = _decile_perf_table(mom_decile_daily)
 
     elapsed = time.time() - t0
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] Building report ... "
-          f".elapsed={elapsed:.0f}s", file=sys.stderr)
+    print(
+        f"[{datetime.now().strftime('%H:%M:%S')}] Building report ... "
+        f".elapsed={elapsed:.0f}s",
+        file=sys.stderr,
+    )
     report = _build_report(
         reversal_ic=reversal_ic_df,
         momentum_ic=momentum_ic_df,
@@ -610,10 +657,15 @@ def main():
     # JSON summary
     json_data = {
         "config": {
-            "warmup": WARMUP, "start": START, "end": END,
-            "lookback": LOOKBACK, "horizons": HORIZONS,
-            "ir_windows": IR_WINDOWS, "min_stocks": MIN_STOCKS,
-            "deciles": DECILES, "cost_per_side": COST_PER_SIDE,
+            "warmup": WARMUP,
+            "start": START,
+            "end": END,
+            "lookback": LOOKBACK,
+            "horizons": HORIZONS,
+            "ir_windows": IR_WINDOWS,
+            "min_stocks": MIN_STOCKS,
+            "deciles": DECILES,
+            "cost_per_side": COST_PER_SIDE,
         },
         "universe_size": int(close.shape[1]),
         "n_dates": int(close_analysis.shape[0]),

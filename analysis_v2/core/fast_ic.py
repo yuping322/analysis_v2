@@ -64,8 +64,7 @@ def _vectorized_rank_ic(
     with np.errstate(invalid="ignore", divide="ignore"):
         ic = numerator / denom
     ic = ic.where(denom > 1e-15)
-    ic = ic.where(n_valid >= min_stocks)
-    return ic
+    return ic.where(n_valid >= min_stocks)
 
 
 def fast_ic_eval(
@@ -187,7 +186,8 @@ def fast_ic_eval(
                 spr_ann = 0.0
                 spr_t = 0.0
                 max_dd = 0.0
-                raise ValueError("empty spread")
+                msg = "empty spread"
+                raise ValueError(msg)
             spr_mean = float(spread.mean())
             spr_ann = annualized_return(spread, 252)
             spr_t = (

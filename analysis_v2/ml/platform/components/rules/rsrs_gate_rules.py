@@ -2,6 +2,7 @@
 
 RSRS (Resistance Support Relative Strength) timing gate.
 """
+
 from __future__ import annotations
 
 import logging
@@ -67,7 +68,7 @@ def compute_rsrs(
             slope_i = beta[0]
             hi_pred = a_mat @ beta
             resid = hi - hi_pred
-            ss_res = np.sum(resid ** 2)
+            ss_res = np.sum(resid**2)
             ss_tot = np.sum((hi - np.mean(hi)) ** 2)
             r2_i = 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0
             slopes[i] = slope_i
@@ -102,7 +103,12 @@ def apply_rsrs_gate(
 
     pass_flag=1 → buy signal active.
     """
-    rsrs_df = compute_rsrs(df, lookback=lookback, threshold_buy=threshold_buy, threshold_sell=threshold_sell)
+    rsrs_df = compute_rsrs(
+        df,
+        lookback=lookback,
+        threshold_buy=threshold_buy,
+        threshold_sell=threshold_sell,
+    )
     out = df[["trade_date", "instrument"]].copy()
     out["pass_flag"] = 0
     out["reject_reason"] = "rsrs_no_buy_signal"
@@ -139,15 +145,30 @@ class RSRSGateComponent(ComponentBase):
         description="RSRS timing signal gate",
     )
 
-    def __init__(self, lookback: int = 18, threshold_buy: float = 0.7, threshold_sell: float = -0.7):
+    def __init__(
+        self,
+        lookback: int = 18,
+        threshold_buy: float = 0.7,
+        threshold_sell: float = -0.7,
+    ):
         self.lookback = lookback
         self.threshold_buy = threshold_buy
         self.threshold_sell = threshold_sell
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
         md = ctx.panel("market_data")
-        logger.info("RSRSGate: lookback=%d buy=%.2f sell=%.2f", self.lookback, self.threshold_buy, self.threshold_sell)
-        return apply_rsrs_gate(md, lookback=self.lookback, threshold_buy=self.threshold_buy, threshold_sell=self.threshold_sell)
+        logger.info(
+            "RSRSGate: lookback=%d buy=%.2f sell=%.2f",
+            self.lookback,
+            self.threshold_buy,
+            self.threshold_sell,
+        )
+        return apply_rsrs_gate(
+            md,
+            lookback=self.lookback,
+            threshold_buy=self.threshold_buy,
+            threshold_sell=self.threshold_sell,
+        )
 
 
 __all__ = [

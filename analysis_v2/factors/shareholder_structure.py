@@ -102,9 +102,8 @@ class Top3ShareholderConcentrationFactor(_SingleSymbolBatchMixin, FactorBase):
         df = self.data_source.get_top_shareholders(symbol, end_date=end_date)
         if df is None or df.empty or "hold_ratio" not in df.columns:
             return pd.Series(dtype=float)
-        result = (
-            df.groupby(df.index)["hold_ratio"]
-            .apply(lambda s: s.sort_values(ascending=False).head(3).sum())
+        result = df.groupby(df.index)["hold_ratio"].apply(
+            lambda s: s.sort_values(ascending=False).head(3).sum()
         )
         count = kwargs.get("count")
         if count:

@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 def _ts_date(d: str | None) -> str | None:
     if not d:
         return None
-    from ...core.date_utils import tushare_date  # noqa: PLC0415, TID252
+    from ...core.date_utils import tushare_date
 
     return tushare_date(d)
 
@@ -70,7 +70,7 @@ def _daily_basic_frames(
     - symbols 多：按交易日循环 bulk，请求数 = 天数（与 symbol 数无关）。
       日期区间未知（start/end 为空）时退化回逐 symbol，不猜日历。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     syms = list(symbols or [])
     ts_start, ts_end = _ts_date(start), _ts_date(end)
@@ -104,9 +104,18 @@ def _daily_basic_frames(
 # ==================== stock_valuation ====================
 
 _STOCK_VALUATION_COLUMNS = [
-    "symbol", "date", "pe_ratio", "pe_ttm", "pb_ratio", "ps_ratio",
-    "market_cap", "circulating_market_cap", "dv_ratio", "dv_ttm",
-    "turnover_ratio", "_source",
+    "symbol",
+    "date",
+    "pe_ratio",
+    "pe_ttm",
+    "pb_ratio",
+    "ps_ratio",
+    "market_cap",
+    "circulating_market_cap",
+    "dv_ratio",
+    "dv_ttm",
+    "turnover_ratio",
+    "_source",
 ]
 _VALUATION_FIELDS = (
     "ts_code,trade_date,pe,pe_ttm,pb,ps,ps_ttm,total_mv,circ_mv,"
@@ -114,7 +123,14 @@ _VALUATION_FIELDS = (
 )
 
 
-def _fetch_stock_valuation(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_stock_valuation(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。对应旧 adapter 的 get_valuation()
     （tushare_adapter.py:448），走 pro.daily_basic()。
 
@@ -127,7 +143,7 @@ def _fetch_stock_valuation(source: Any, pro: Any, start: str | None, end: str | 
     schema 要求的 turnover_ratio（一直是遗漏，schema 里没有 turnover_rate
     这一列），这里补上这个 rename。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_STOCK_VALUATION_COLUMNS)
@@ -161,9 +177,22 @@ def _fetch_stock_valuation(source: Any, pro: Any, start: str | None, end: str | 
 # ==================== daily_basic ====================
 
 _DAILY_BASIC_COLUMNS = [
-    "symbol", "date", "pe_ttm", "pb", "ps_ttm", "dv_ratio", "dv_ttm",
-    "total_mv", "circ_mv", "turnover_rate", "turnover_rate_f", "volume_ratio",
-    "total_share", "circulating_shares", "free_share", "_source",
+    "symbol",
+    "date",
+    "pe_ttm",
+    "pb",
+    "ps_ttm",
+    "dv_ratio",
+    "dv_ttm",
+    "total_mv",
+    "circ_mv",
+    "turnover_rate",
+    "turnover_rate_f",
+    "volume_ratio",
+    "total_share",
+    "circulating_shares",
+    "free_share",
+    "_source",
 ]
 _DAILY_BASIC_FIELDS = (
     "ts_code,trade_date,pe_ttm,pb,ps_ttm,total_mv,circ_mv,turnover_rate,"
@@ -172,7 +201,14 @@ _DAILY_BASIC_FIELDS = (
 )
 
 
-def _fetch_daily_basic(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_daily_basic(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。对应旧 adapter 的 get_daily_basic()
     （tushare_adapter.py:3098），走同一个 pro.daily_basic() 端点，取的字段
     子集与 stock_valuation 不同（这是全量 19 列版本，用于
@@ -184,7 +220,7 @@ def _fetch_daily_basic(source: Any, pro: Any, start: str | None, end: str | None
     - turnover_rate / turnover_rate_f 原始单位是百分数点，schema 约定小数，
       ÷100（与旧 adapter 一致）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_DAILY_BASIC_COLUMNS)
@@ -210,10 +246,24 @@ def _fetch_daily_basic(source: Any, pro: Any, start: str | None, end: str | None
 
 # ==================== index_valuation ====================
 
-_INDEX_VALUATION_COLUMNS = ["index_code", "date", "pe", "pb", "dividend_yield", "_source"]
+_INDEX_VALUATION_COLUMNS = [
+    "index_code",
+    "date",
+    "pe",
+    "pb",
+    "dividend_yield",
+    "_source",
+]
 
 
-def _fetch_index_valuation(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_index_valuation(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """**未验证**。对应旧 adapter 的 get_index_valuation()
     （tushare_adapter.py:567），走 pro.index_dailybasic()。
 
@@ -224,14 +274,16 @@ def _fetch_index_valuation(source: Any, pro: Any, start: str | None, end: str | 
     这一列 index_dailybasic() 端点没有对应字段（该端点不提供股息率），
     schema 要求但拿不到，不生造，留空——这是已知缺口，不是遗漏。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_INDEX_VALUATION_COLUMNS)
 
     def _fetch_one(symbol: str) -> Any | None:
         raw = pro.index_dailybasic(
-            ts_code=symbol, start_date=_ts_date(start), end_date=_ts_date(end),
+            ts_code=symbol,
+            start_date=_ts_date(start),
+            end_date=_ts_date(end),
         )
         return raw if raw is not None and not raw.empty else None
 

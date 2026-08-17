@@ -25,6 +25,7 @@ Usage
 
 Data: analysis_v2/data_cache/factors/ + market_data/daily/
 """
+
 from __future__ import annotations
 
 import argparse
@@ -64,18 +65,30 @@ IDX_DIR = DATA_CACHE / "market_data" / "daily" / "index_daily"
 # Direction: +1 = high-is-good, -1 = low-is-good (rank sign)
 FACTOR_DEFS: list[tuple[str, str, str, int, str]] = [
     # ── Tier 1: 41/42 dates, 5500+ stocks (factors_strategy_a.parquet) ──
-    ("dim_quality",               "factors_strategy_a.parquet",       "dim_quality",             +1, "Quality"),
-    ("defense_accrual_proxy",     "factors_strategy_a.parquet",       "defense_accrual_proxy",   -1, "Quality"),
-    ("flow_net_mom_20",           "factors_strategy_a.parquet",       "flow_net_mom_20",         +1, "Flow"),
-    ("liquidity_amihud",          "factors_strategy_a.parquet",       "liquidity_amihud",        -1, "Liquidity"),
+    ("dim_quality", "factors_strategy_a.parquet", "dim_quality", +1, "Quality"),
+    (
+        "defense_accrual_proxy",
+        "factors_strategy_a.parquet",
+        "defense_accrual_proxy",
+        -1,
+        "Quality",
+    ),
+    ("flow_net_mom_20", "factors_strategy_a.parquet", "flow_net_mom_20", +1, "Flow"),
+    (
+        "liquidity_amihud",
+        "factors_strategy_a.parquet",
+        "liquidity_amihud",
+        -1,
+        "Liquidity",
+    ),
     # ── Tier 2: 31-32/42 dates, 5500+ stocks (factors_volume.parquet) ──
-    ("cmf_20",                    "factors_volume.parquet",           "cmf_20",                  +1, "Flow"),
-    ("wvad",                      "factors_volume.parquet",           "wvad",                    +1, "Flow"),
-    ("money_flow_20",             "factors_volume.parquet",           "money_flow_20",           +1, "Flow"),
+    ("cmf_20", "factors_volume.parquet", "cmf_20", +1, "Flow"),
+    ("wvad", "factors_volume.parquet", "wvad", +1, "Flow"),
+    ("money_flow_20", "factors_volume.parquet", "money_flow_20", +1, "Flow"),
     # ── Tier 3: 118/120 dates, 5490 stocks (backfill parquets) ──
-    ("bbic",                      "_bbic_backfill.parquet",           "bbic",                    +1, "Momentum"),
-    ("amount_ratio",              "_amount_ratio_backfill.parquet",   "amount_ratio",            +1, "Flow"),
-    ("log_return_1",              "_log_return_1_backfill.parquet",   "log_return_1",            +1, "Momentum"),
+    ("bbic", "_bbic_backfill.parquet", "bbic", +1, "Momentum"),
+    ("amount_ratio", "_amount_ratio_backfill.parquet", "amount_ratio", +1, "Flow"),
+    ("log_return_1", "_log_return_1_backfill.parquet", "log_return_1", +1, "Momentum"),
 ]
 
 FACTOR_NAMES = [d[0] for d in FACTOR_DEFS]
@@ -89,32 +102,58 @@ FACTOR_FAMILY_MAP = {d[0]: d[4] for d in FACTOR_DEFS}
 REGIME_WEIGHTS: dict[str, dict[str, float]] = {
     "RISK_ON": {
         # Flow dominates (5 factors, ~60%): money flow + volume + breadth
-        "flow_net_mom_20": 0.14, "cmf_20": 0.14, "wvad": 0.10, "money_flow_20": 0.10,
+        "flow_net_mom_20": 0.14,
+        "cmf_20": 0.14,
+        "wvad": 0.10,
+        "money_flow_20": 0.10,
         "amount_ratio": 0.10,
         # Momentum (+20%): trend confirmation
-        "bbic": 0.10, "log_return_1": 0.10,
+        "bbic": 0.10,
+        "log_return_1": 0.10,
         # Quality (+10%): but not the primary driver
-        "dim_quality": 0.08, "defense_accrual_proxy": 0.06,
+        "dim_quality": 0.08,
+        "defense_accrual_proxy": 0.06,
         # Liquidity (-10%): defensive position sizing
         "liquidity_amihud": 0.08,
     },
-    "NORMAL": dict.fromkeys(["dim_quality", "defense_accrual_proxy", "flow_net_mom_20", "cmf_20", "wvad", "money_flow_20", "amount_ratio", "liquidity_amihud", "bbic", "log_return_1"], 1.0 / 10),
+    "NORMAL": dict.fromkeys(
+        [
+            "dim_quality",
+            "defense_accrual_proxy",
+            "flow_net_mom_20",
+            "cmf_20",
+            "wvad",
+            "money_flow_20",
+            "amount_ratio",
+            "liquidity_amihud",
+            "bbic",
+            "log_return_1",
+        ],
+        1.0 / 10,
+    ),
     "CAUTIOUS": {
         # Quality + Liquidity dominate (~55%): hide in quality
-        "dim_quality": 0.22, "defense_accrual_proxy": 0.16,
+        "dim_quality": 0.22,
+        "defense_accrual_proxy": 0.16,
         "liquidity_amihud": 0.18,
         # Moderate exposure to flow (+22%)
-        "cmf_20": 0.08, "wvad": 0.06, "money_flow_20": 0.05,
-        "flow_net_mom_20": 0.05, "amount_ratio": 0.05,
+        "cmf_20": 0.08,
+        "wvad": 0.06,
+        "money_flow_20": 0.05,
+        "flow_net_mom_20": 0.05,
+        "amount_ratio": 0.05,
         # Momentum (+10%)
-        "bbic": 0.08, "log_return_1": 0.07,
+        "bbic": 0.08,
+        "log_return_1": 0.07,
     },
     "DEFENSIVE": {
         # Quality + Liquidity dominate (~85%)
-        "dim_quality": 0.35, "defense_accrual_proxy": 0.20,
+        "dim_quality": 0.35,
+        "defense_accrual_proxy": 0.20,
         "liquidity_amihud": 0.30,
         # Minimal flow exposure (+10%)
-        "wvad": 0.05, "cmf_20": 0.05,
+        "wvad": 0.05,
+        "cmf_20": 0.05,
         # Minimal momentum (+5%)
         "bbic": 0.05,
     },
@@ -129,13 +168,18 @@ for regime in REGIME_WEIGHTS:
             w[k] /= total
 
 REGIME_CASH: dict[str, float] = {
-    "RISK_ON": 0.00, "NORMAL": 0.00, "CAUTIOUS": 0.30, "DEFENSIVE": 0.70, "EMPTY": 1.00,
+    "RISK_ON": 0.00,
+    "NORMAL": 0.00,
+    "CAUTIOUS": 0.30,
+    "DEFENSIVE": 0.70,
+    "EMPTY": 1.00,
 }
 
 
 @dataclass
 class Config:
     """Evidence-based strategy configuration."""
+
     start: str = "2026-01-05"
     end: str = "2026-07-01"
     top_n: int = 30
@@ -143,13 +187,13 @@ class Config:
     initial_capital: float = 1_000_000.0
     min_price: float = 2.0
     commission: float = 0.0003  # 0.03% commission
-    stamp_tax: float = 0.001    # 0.1% stamp tax (sell only)
-    slippage: float = 0.001     # 0.1% slippage
+    stamp_tax: float = 0.001  # 0.1% stamp tax (sell only)
+    slippage: float = 0.001  # 0.1% slippage
     index_code: str = "000300.SH"
-    regime_lookback: int = 20   # trading days for vol/breadth calc
+    regime_lookback: int = 20  # trading days for vol/breadth calc
     breadth_percentile: float = 0.25  # top/bottom quartile for extreme regimes
-    vol_percentile: float = 0.30      # top/bottom 30% for vol regimes
-    min_stocks_filter: int = 2000     # minimum stocks for breadth calc
+    vol_percentile: float = 0.30  # top/bottom 30% for vol regimes
+    min_stocks_filter: int = 2000  # minimum stocks for breadth calc
     output_base: str = "data_cache/temp/research"
     walk_forward_folds: int = 0
 
@@ -158,9 +202,10 @@ class Config:
 # 1. Data Loading
 # ═══════════════════════════════════════════════════════════════════════
 
+
 def _load_factors_for_date(date_str: str, factors: list[str]) -> pd.DataFrame:
     """Load factor values for one date from parquet files.
-    
+
     Returns DataFrame with symbol index and factor columns.
     """
     date_dir = _find_factor_date_dir(date_str)
@@ -185,13 +230,23 @@ def _load_factors_for_date(date_str: str, factors: list[str]) -> pd.DataFrame:
             continue
         try:
             pdf = pd.read_parquet(fp)
-            cols_wanted = [c for c in wanted if c in pdf.columns or FACTOR_COL_MAP[c] in pdf.columns]
-            actual_cols = [FACTOR_COL_MAP[c] for c in wanted if FACTOR_COL_MAP[c] in pdf.columns]
+            cols_wanted = [
+                c
+                for c in wanted
+                if c in pdf.columns or FACTOR_COL_MAP[c] in pdf.columns
+            ]
+            actual_cols = [
+                FACTOR_COL_MAP[c] for c in wanted if FACTOR_COL_MAP[c] in pdf.columns
+            ]
             if not actual_cols:
                 continue
-            sub = pdf[["symbol"] + actual_cols].copy()
-            sub["symbol"] = sub["symbol"].str.upper()  # normalize case (vol files use ".SZ", financial uses ".sz")
-            sub.columns = ["symbol"] + [k for k, v in FACTOR_COL_MAP.items() if v in actual_cols]
+            sub = pdf[["symbol", *actual_cols]].copy()
+            sub["symbol"] = sub[
+                "symbol"
+            ].str.upper()  # normalize case (vol files use ".SZ", financial uses ".sz")
+            sub.columns = ["symbol"] + [
+                k for k, v in FACTOR_COL_MAP.items() if v in actual_cols
+            ]
             dfs.append(sub)
         except Exception as e:
             logger.debug("Error loading %s on %s: %s", pfile, date_str, e)
@@ -277,7 +332,10 @@ def load_market_data_bulk(start: str, end: str) -> dict[str, pd.DataFrame]:
     """Load OHLCV for all stocks in date range, returning date×symbol panels."""
     s = pd.Timestamp(start) - pd.Timedelta(days=90)
     e = pd.Timestamp(end) + pd.Timedelta(days=5)
-    records = {k: [] for k in ["open", "high", "low", "close", "volume", "amount", "turnover_rate"]}
+    records = {
+        k: []
+        for k in ["open", "high", "low", "close", "volume", "amount", "turnover_rate"]
+    }
     dates_seen = set()
     for date_dir in sorted(MKT_DIR.iterdir()):
         if not date_dir.is_dir():
@@ -341,14 +399,20 @@ def _load_market_panel_dated(start: str, end: str) -> dict[str, pd.DataFrame]:
         return {}
 
     combined = pd.concat(all_records, ignore_index=True)
-    logger.info("Loaded %d stock-day records (%s to %s)", len(combined),
-                combined["date"].min(), combined["date"].max())
+    logger.info(
+        "Loaded %d stock-day records (%s to %s)",
+        len(combined),
+        combined["date"].min(),
+        combined["date"].max(),
+    )
 
     # Pivot each column to date×symbol panel
     panels = {}
     for col in ["open", "high", "low", "close", "volume", "amount", "turnover_rate"]:
         if col in combined.columns:
-            panel = combined.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+            panel = combined.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
             panel.index = pd.to_datetime(panel.index)
             panel = panel.sort_index().sort_index(axis=1)
             panels[col] = panel
@@ -359,7 +423,7 @@ def _load_market_panel_dated(start: str, end: str) -> dict[str, pd.DataFrame]:
 
 def load_factor_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
     """Load all factor panels for the date range.
-    
+
     Returns dict mapping factor_name → date×symbol DataFrame.
     """
     # Discover available date directories
@@ -380,8 +444,9 @@ def load_factor_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
                 date_dirs.append((dt, date_dir))
 
     date_dirs.sort(key=lambda x: x[0])
-    logger.info("Found %d factor date directories in range %s to %s",
-                len(date_dirs), start, end)
+    logger.info(
+        "Found %d factor date directories in range %s to %s", len(date_dirs), start, end
+    )
 
     # Load each factor panel across all dates
     panels: dict[str, dict[pd.Timestamp, pd.Series]] = {n: {} for n in FACTOR_NAMES}
@@ -410,7 +475,9 @@ def load_factor_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
             panel.index = pd.to_datetime(panel.index)
             panel = panel.sort_index().sort_index(axis=1)
             result[fname] = panel
-            logger.debug("Panel %s: %d dates × %d stocks", fname, panel.shape[0], panel.shape[1])
+            logger.debug(
+                "Panel %s: %d dates × %d stocks", fname, panel.shape[0], panel.shape[1]
+            )
         else:
             result[fname] = pd.DataFrame()
             logger.warning("Panel %s: EMPTY (no data found)", fname)
@@ -422,13 +489,14 @@ def load_factor_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
 # 2. Regime Detection
 # ═══════════════════════════════════════════════════════════════════════
 
+
 def detect_regime(
     index_data: pd.DataFrame,
     market_panels: dict[str, pd.DataFrame],
     cfg: Config,
 ) -> pd.Series:
     """Detect market regime daily using CSI300 vol + A-stock breadth.
-    
+
     Returns Series(date → regime_str).
     """
     # CSI300 20d volatility
@@ -451,7 +519,9 @@ def detect_regime(
         logger.warning("Fewer than 5 regime dates, defaulting to NORMAL")
         if len(breadth) > 0:
             return pd.Series("NORMAL", index=breadth.index)
-        return pd.Series("NORMAL", index=market_panels.get("close", pd.DataFrame()).index[:1])
+        return pd.Series(
+            "NORMAL", index=market_panels.get("close", pd.DataFrame()).index[:1]
+        )
 
     idx_vol = idx_vol.loc[common_dates]
     breadth = breadth.loc[common_dates]
@@ -472,19 +542,19 @@ def detect_regime(
         if v >= vol_hi:
             # High volatility
             if b >= breadth_hi:
-                regimes.append((dt, "RISK_ON"))     # Up-trending high vol (bull)
+                regimes.append((dt, "RISK_ON"))  # Up-trending high vol (bull)
             elif b <= breadth_lo:
-                regimes.append((dt, "EMPTY"))        # Crash
+                regimes.append((dt, "EMPTY"))  # Crash
             else:
-                regimes.append((dt, "DEFENSIVE"))    # High vol, weak breadth
+                regimes.append((dt, "DEFENSIVE"))  # High vol, weak breadth
         elif v <= vol_lo:
             # Low volatility
             if b >= breadth_hi:
-                regimes.append((dt, "RISK_ON"))      # Calm bull
+                regimes.append((dt, "RISK_ON"))  # Calm bull
             elif b <= breadth_lo:
-                regimes.append((dt, "CAUTIOUS"))     # Quiet bear
+                regimes.append((dt, "CAUTIOUS"))  # Quiet bear
             else:
-                regimes.append((dt, "NORMAL"))       # Quiet normal
+                regimes.append((dt, "NORMAL"))  # Quiet normal
         # Medium volatility
         elif b >= breadth_hi:
             regimes.append((dt, "RISK_ON"))
@@ -504,15 +574,15 @@ def _calc_breadth(close_panel: pd.DataFrame, lookback: int = 20) -> pd.Series:
     """Calculate market breadth: % of stocks above their MA(lookback)."""
     if close_panel.empty:
         return pd.Series(dtype=float)
-    ma = close_panel.rolling(lookback, min_periods=max(5, lookback//2)).mean()
+    ma = close_panel.rolling(lookback, min_periods=max(5, lookback // 2)).mean()
     above = close_panel > ma
-    breadth = above.mean(axis=1).dropna()
-    return breadth
+    return above.mean(axis=1).dropna()
 
 
 # ═══════════════════════════════════════════════════════════════════════
 # 3. Signal Construction
 # ═══════════════════════════════════════════════════════════════════════
+
 
 def compute_composite_score(
     factor_panels: dict[str, pd.DataFrame],
@@ -520,28 +590,36 @@ def compute_composite_score(
     cfg: Config,
 ) -> pd.DataFrame:
     """Compute regime-conditional composite factor score.
-    
+
     For each date:
       1. Get the regime
       2. Load regime-specific factor weights
       3. Cross-sectional rank-normalize each factor (map to [-1, 1])
       4. Weighted sum → composite score
-    
+
     Returns DataFrame(date × symbol) of composite scores.
     """
     # Get all trading dates from factor panels
-    all_dates = sorted(set(
-        dt for panel in factor_panels.values() if not panel.empty
-        for dt in panel.index
-    ))
+    all_dates = sorted(
+        set(
+            dt
+            for panel in factor_panels.values()
+            if not panel.empty
+            for dt in panel.index
+        )
+    )
     if not all_dates:
         logger.error("No factor dates available!")
         return pd.DataFrame()
 
-    all_symbols = sorted(set(
-        sym for panel in factor_panels.values() if not panel.empty
-        for sym in panel.columns
-    ))
+    all_symbols = sorted(
+        set(
+            sym
+            for panel in factor_panels.values()
+            if not panel.empty
+            for sym in panel.columns
+        )
+    )
 
     if not all_symbols:
         return pd.DataFrame()
@@ -586,8 +664,12 @@ def compute_composite_score(
 
         date_score_count[dt] = score.notna().sum()
 
-    logger.info("Composite scores: %d dates × %d symbols (avg %d stocks/date)",
-                len(all_dates), len(all_symbols), int(date_score_count.mean()))
+    logger.info(
+        "Composite scores: %d dates × %d symbols (avg %d stocks/date)",
+        len(all_dates),
+        len(all_symbols),
+        int(date_score_count.mean()),
+    )
 
     return composite
 
@@ -595,6 +677,7 @@ def compute_composite_score(
 # ═══════════════════════════════════════════════════════════════════════
 # 4. Backtest
 # ═══════════════════════════════════════════════════════════════════════
+
 
 @dataclass
 class TradeLog:
@@ -615,7 +698,7 @@ def run_backtest(
     cfg: Config,
 ) -> dict[str, Any]:
     """Run the regime-conditional factor backtest.
-    
+
     Returns dict with performance metrics and trade log.
     """
     close = market_panels.get("close", pd.DataFrame())
@@ -691,7 +774,11 @@ def run_backtest(
                     trade_value = shares * px
                     cost = trade_value * (cfg.commission + cfg.stamp_tax + cfg.slippage)
                     cash += trade_value - cost
-                    trade_log.append(TradeLog(dt, sym, "SELL", int(shares), px, trade_value, cost, regime))
+                    trade_log.append(
+                        TradeLog(
+                            dt, sym, "SELL", int(shares), px, trade_value, cost, regime
+                        )
+                    )
             portfolio.clear()
             portfolio_value_history.append((dt, current_value, cash))
             continue
@@ -708,7 +795,11 @@ def run_backtest(
                     trade_value = shares * px
                     cost = trade_value * (cfg.commission + cfg.stamp_tax + cfg.slippage)
                     cash += trade_value - cost
-                    trade_log.append(TradeLog(dt, sym, "SELL", int(shares), px, trade_value, cost, regime))
+                    trade_log.append(
+                        TradeLog(
+                            dt, sym, "SELL", int(shares), px, trade_value, cost, regime
+                        )
+                    )
                 del portfolio[sym]
 
         # Buy/sell to target for each selected stock
@@ -729,7 +820,11 @@ def run_backtest(
                 if cash >= buy_value + cost:
                     cash -= buy_value + cost
                     portfolio[sym] = current_shares + buy_shares
-                    trade_log.append(TradeLog(dt, sym, "BUY", buy_shares, px, buy_value, cost, regime))
+                    trade_log.append(
+                        TradeLog(
+                            dt, sym, "BUY", buy_shares, px, buy_value, cost, regime
+                        )
+                    )
                 else:
                     # Partial buy with remaining cash
                     affordable = int(cash / (px * (1 + cfg.commission + cfg.slippage)))
@@ -738,7 +833,11 @@ def run_backtest(
                         cost = buy_value * (cfg.commission + cfg.slippage)
                         cash -= buy_value + cost
                         portfolio[sym] = current_shares + affordable
-                        trade_log.append(TradeLog(dt, sym, "BUY", affordable, px, buy_value, cost, regime))
+                        trade_log.append(
+                            TradeLog(
+                                dt, sym, "BUY", affordable, px, buy_value, cost, regime
+                            )
+                        )
             elif target_shares < current_shares:
                 # Sell excess
                 sell_shares = int(current_shares) - target_shares
@@ -746,7 +845,9 @@ def run_backtest(
                 cost = sell_value * (cfg.commission + cfg.stamp_tax + cfg.slippage)
                 cash += sell_value - cost
                 portfolio[sym] = current_shares - sell_shares
-                trade_log.append(TradeLog(dt, sym, "SELL", sell_shares, px, sell_value, cost, regime))
+                trade_log.append(
+                    TradeLog(dt, sym, "SELL", sell_shares, px, sell_value, cost, regime)
+                )
 
         # Record portfolio value
         total = cash
@@ -760,7 +861,9 @@ def run_backtest(
     # Compute benchmark (CSI300 buy-and-hold)
     idx = load_index_data(cfg.start, cfg.end)
     benchmark_returns = idx["close"].pct_change().dropna()
-    benchmark_cum = (1 + benchmark_returns.reindex(common_dates, method="ffill")).cumprod()
+    benchmark_cum = (
+        1 + benchmark_returns.reindex(common_dates, method="ffill")
+    ).cumprod()
 
     # Strategy returns
     strat_values = pd.Series({dt: v for dt, v, _ in portfolio_value_history})
@@ -776,7 +879,9 @@ def run_backtest(
 
     annual_return = (1 + total_return) ** (1 / years) - 1 if years > 0 else 0
     annual_vol = np.std(daily_returns) * np.sqrt(252) if len(daily_returns) > 1 else 0
-    sharpe = (annual_return - 0.025) / annual_vol if annual_vol > 0 else 0  # 2.5% risk-free
+    sharpe = (
+        (annual_return - 0.025) / annual_vol if annual_vol > 0 else 0
+    )  # 2.5% risk-free
 
     # Max drawdown
     cum_ret = strat_values.values
@@ -803,7 +908,9 @@ def run_backtest(
             "count": len(rets),
             "mean_return": float(np.mean(rets)),
             "std_return": float(np.std(rets)),
-            "sharpe": float(np.mean(rets) / np.std(rets) * np.sqrt(252)) if np.std(rets) > 0 else 0,
+            "sharpe": float(np.mean(rets) / np.std(rets) * np.sqrt(252))
+            if np.std(rets) > 0
+            else 0,
             "win_rate": float((np.array(rets) > 0).mean()),
         }
 
@@ -822,13 +929,26 @@ def run_backtest(
         "final_value": float(strat_values.iloc[-1]),
         "initial_capital": float(cfg.initial_capital),
         "regime_stats": regime_stats,
-        "trade_log": [(t.date.strftime("%Y-%m-%d"), t.symbol, t.action, t.shares, t.price, t.value, t.cost, t.regime) for t in trade_log[-50:]],  # last 50
+        "trade_log": [
+            (
+                t.date.strftime("%Y-%m-%d"),
+                t.symbol,
+                t.action,
+                t.shares,
+                t.price,
+                t.value,
+                t.cost,
+                t.regime,
+            )
+            for t in trade_log[-50:]
+        ],  # last 50
     }
 
 
 # ═══════════════════════════════════════════════════════════════════════
 # 5. Factor IC Validation
 # ═══════════════════════════════════════════════════════════════════════
+
 
 def compute_factor_ic(
     factor_panels: dict[str, pd.DataFrame],
@@ -837,7 +957,7 @@ def compute_factor_ic(
     cfg: Config | None = None,
 ) -> dict[str, Any]:
     """Compute cross-sectional IC for each factor against forward returns.
-    
+
     Returns dict of factor → IC stats.
     """
     close = market_panels.get("close", pd.DataFrame())
@@ -845,9 +965,18 @@ def compute_factor_ic(
         return {"error": "No close data"}
 
     # Forward 5-day returns (skipping 1 day for T+1)
-    fwd_ret_5d = close.shift(-1).rolling(5).apply(
-        lambda x: (x.iloc[-1] / x.iloc[0]) - 1 if len(x) == 5 and x.iloc[0] > 0 else np.nan
-    ).shift(-4)  # shift back to align
+    fwd_ret_5d = (
+        close.shift(-1)
+        .rolling(5)
+        .apply(
+            lambda x: (
+                (x.iloc[-1] / x.iloc[0]) - 1
+                if len(x) == 5 and x.iloc[0] > 0
+                else np.nan
+            )
+        )
+        .shift(-4)
+    )  # shift back to align
 
     results = {}
     for fname, panel in factor_panels.items():
@@ -884,7 +1013,9 @@ def compute_factor_ic(
             try:
                 ic, pv = spearmanr(f_vals, r_vals)
                 if not np.isnan(ic):
-                    ics.append({"date": str(dt.date()), "ic": float(ic), "p_value": float(pv)})
+                    ics.append(
+                        {"date": str(dt.date()), "ic": float(ic), "p_value": float(pv)}
+                    )
             except Exception:
                 continue
 
@@ -927,6 +1058,7 @@ def compute_factor_ic(
 # 6. Report Generation
 # ═══════════════════════════════════════════════════════════════════════
 
+
 def generate_report(
     backtest_result: dict,
     ic_results: dict,
@@ -955,9 +1087,13 @@ def generate_report(
 
     # Build result.json
     result = {
-        "backtest": {k: v for k, v in backtest_result.items() if k not in ("trade_log",)},
+        "backtest": {
+            k: v for k, v in backtest_result.items() if k not in ("trade_log",)
+        },
         "ic_analysis": ic_results,
-        "regime_distribution": {str(k): int(v) for k, v in regime_series.value_counts().items()},
+        "regime_distribution": {
+            str(k): int(v) for k, v in regime_series.value_counts().items()
+        },
         "config": {
             "start": cfg.start,
             "end": cfg.end,
@@ -981,6 +1117,7 @@ def generate_report(
                 if isinstance(obj, np.ndarray):
                     return obj.tolist()
                 return super().default(obj)
+
         json.dump(result, f, cls=NpEncoder, indent=2, ensure_ascii=False)
 
     # Generate Markdown report
@@ -999,18 +1136,36 @@ def generate_report(
     report_lines.append("")
     report_lines.append("| Metric | Value |")
     report_lines.append("|---|---|")
-    report_lines.append(f"| Total Return | {bt.get('total_return', 'N/A')*100:.2f}% |")
-    report_lines.append(f"| Annual Return | {bt.get('annual_return', 'N/A')*100:.2f}% |")
-    report_lines.append(f"| Annual Volatility | {bt.get('annual_vol', 'N/A')*100:.2f}% |")
-    report_lines.append(f"| Sharpe Ratio (rf=2.5%) | {bt.get('sharpe_ratio', 'N/A'):.3f} |")
-    report_lines.append(f"| Max Drawdown | {bt.get('max_drawdown', 'N/A')*100:.2f}% |")
-    report_lines.append(f"| Win Rate | {bt.get('win_rate', 'N/A')*100:.1f}% |")
+    report_lines.append(
+        f"| Total Return | {bt.get('total_return', 'N/A') * 100:.2f}% |"
+    )
+    report_lines.append(
+        f"| Annual Return | {bt.get('annual_return', 'N/A') * 100:.2f}% |"
+    )
+    report_lines.append(
+        f"| Annual Volatility | {bt.get('annual_vol', 'N/A') * 100:.2f}% |"
+    )
+    report_lines.append(
+        f"| Sharpe Ratio (rf=2.5%) | {bt.get('sharpe_ratio', 'N/A'):.3f} |"
+    )
+    report_lines.append(
+        f"| Max Drawdown | {bt.get('max_drawdown', 'N/A') * 100:.2f}% |"
+    )
+    report_lines.append(f"| Win Rate | {bt.get('win_rate', 'N/A') * 100:.1f}% |")
     report_lines.append(f"| Trading Days | {bt.get('trading_days', 'N/A')} |")
     report_lines.append(f"| Total Trades | {bt.get('total_trades', 'N/A')} |")
-    report_lines.append(f"| Avg Annual Turnover | {bt.get('avg_turnover', 'N/A'):.1f}x |")
-    report_lines.append(f"| Benchmark (CSI300) Return | {bt.get('benchmark_return', 'N/A')*100:.2f}% |")
-    report_lines.append(f"| Excess Return | {bt.get('excess_return', 'N/A')*100:.2f}% |")
-    report_lines.append(f"| Final Portfolio Value | ¥{bt.get('final_value', 'N/A'):,.0f} |")
+    report_lines.append(
+        f"| Avg Annual Turnover | {bt.get('avg_turnover', 'N/A'):.1f}x |"
+    )
+    report_lines.append(
+        f"| Benchmark (CSI300) Return | {bt.get('benchmark_return', 'N/A') * 100:.2f}% |"
+    )
+    report_lines.append(
+        f"| Excess Return | {bt.get('excess_return', 'N/A') * 100:.2f}% |"
+    )
+    report_lines.append(
+        f"| Final Portfolio Value | ¥{bt.get('final_value', 'N/A'):,.0f} |"
+    )
     report_lines.append("")
 
     # Factor family weights
@@ -1019,7 +1174,9 @@ def generate_report(
     families = sorted(set(FACTOR_FAMILY_MAP.values()))
     for family in families:
         fam_factors = [n for n in FACTOR_NAMES if FACTOR_FAMILY_MAP[n] == family]
-        report_lines.append(f"- **{family}** ({len(fam_factors)}): {', '.join(fam_factors)}")
+        report_lines.append(
+            f"- **{family}** ({len(fam_factors)}): {', '.join(fam_factors)}"
+        )
     report_lines.append("")
 
     # Regime stats
@@ -1042,32 +1199,40 @@ def generate_report(
         report_lines.append("|---|---|---|---|---|")
         for r, stats in bt["regime_stats"].items():
             report_lines.append(
-                f"| {r} | {stats['count']} | {stats['mean_return']*100:.3f}% | "
-                f"{stats['sharpe']:.2f} | {stats['win_rate']*100:.0f}% |"
+                f"| {r} | {stats['count']} | {stats['mean_return'] * 100:.3f}% | "
+                f"{stats['sharpe']:.2f} | {stats['win_rate'] * 100:.0f}% |"
             )
         report_lines.append("")
 
     # Factor IC analysis
     report_lines.append("## Factor IC Analysis (5d Forward Returns)")
     report_lines.append("")
-    report_lines.append("| Factor | Family | Direction | Mean IC | IR | T-Stat | Pos% | N Dates |")
+    report_lines.append(
+        "| Factor | Family | Direction | Mean IC | IR | T-Stat | Pos% | N Dates |"
+    )
     report_lines.append("|---|---|---|---|---|---|---|---|")
     for fname in FACTOR_NAMES:
         ic = ic_results.get(fname, {})
         if "error" in ic:
-            report_lines.append(f"| {fname} | {FACTOR_FAMILY_MAP[fname]} | {'Long' if FACTOR_DIR_MAP[fname] > 0 else 'Short'} | ERR: {ic['error']} | — | — | — |")
+            report_lines.append(
+                f"| {fname} | {FACTOR_FAMILY_MAP[fname]} | {'Long' if FACTOR_DIR_MAP[fname] > 0 else 'Short'} | ERR: {ic['error']} | — | — | — |"
+            )
         else:
             report_lines.append(
                 f"| {fname} | {FACTOR_FAMILY_MAP[fname]} | {'Long' if FACTOR_DIR_MAP[fname] > 0 else 'Short'} | "
-                f"{ic.get('mean_ic', 0)*100:.3f}% | {ic.get('ir', 0):.3f} | "
-                f"{ic.get('t_stat', 0):.2f} | {ic.get('positive_pct', 0)*100:.0f}% | "
+                f"{ic.get('mean_ic', 0) * 100:.3f}% | {ic.get('ir', 0):.3f} | "
+                f"{ic.get('t_stat', 0):.2f} | {ic.get('positive_pct', 0) * 100:.0f}% | "
                 f"{ic.get('n_dates', 0)} |"
             )
     report_lines.append("")
 
     # Top factors
     sorted_ic = sorted(
-        [(f, ic_results[f]) for f in FACTOR_NAMES if "mean_ic" in ic_results.get(f, {})],
+        [
+            (f, ic_results[f])
+            for f in FACTOR_NAMES
+            if "mean_ic" in ic_results.get(f, {})
+        ],
         key=lambda x: abs(x[1]["mean_ic"]),
         reverse=True,
     )
@@ -1075,7 +1240,9 @@ def generate_report(
         report_lines.append("### Top Factors by |Mean IC|")
         report_lines.append("")
         for fname, ic in sorted_ic[:5]:
-            report_lines.append(f"1. **{fname}** ({FACTOR_FAMILY_MAP[fname]}): Mean IC = {ic['mean_ic']*100:.3f}%, IR = {ic['ir']:.3f}, T = {ic['t_stat']:.2f}")
+            report_lines.append(
+                f"1. **{fname}** ({FACTOR_FAMILY_MAP[fname]}): Mean IC = {ic['mean_ic'] * 100:.3f}%, IR = {ic['ir']:.3f}, T = {ic['t_stat']:.2f}"
+            )
         report_lines.append("")
 
     # Factor correlation warning
@@ -1084,7 +1251,9 @@ def generate_report(
     report_lines.append(f"- {len(FACTOR_NAMES)} factors from {len(families)} families")
     report_lines.append(f"- Top-N filter ({cfg.top_n}) reduces tail risk")
     report_lines.append("- Regime-conditional cash overlay (0-100%) protects downside")
-    report_lines.append(f"- Transaction costs: {cfg.commission*100:.2f}% commission + {cfg.stamp_tax*100:.1f}% stamp + {cfg.slippage*100:.1f}% slippage")
+    report_lines.append(
+        f"- Transaction costs: {cfg.commission * 100:.2f}% commission + {cfg.stamp_tax * 100:.1f}% stamp + {cfg.slippage * 100:.1f}% slippage"
+    )
     report_lines.append("- T+1 execution (simulated)")
     report_lines.append("")
 
@@ -1092,15 +1261,23 @@ def generate_report(
     report_lines.append("## Strategy Architecture")
     report_lines.append("")
     report_lines.append("```")
-    report_lines.append("Risk Control (daily) → Factor Layer (rebalance) → Data Layer (daily)")
+    report_lines.append(
+        "Risk Control (daily) → Factor Layer (rebalance) → Data Layer (daily)"
+    )
     report_lines.append("")
-    report_lines.append("1. Regime Detection: CSI300 20d volatility + A-stock MA20 breadth")
+    report_lines.append(
+        "1. Regime Detection: CSI300 20d volatility + A-stock MA20 breadth"
+    )
     report_lines.append("   → RISK_ON / NORMAL / CAUTIOUS / DEFENSIVE / EMPTY")
     report_lines.append("")
     report_lines.append("2. Factor Loading: 10 verified factors (tiered by coverage)")
-    report_lines.append("   → Tier 1(4): Quality+Flow+Liquidity (41d) | Tier 2(3): Volume/Flow (31d) | Tier 3(3): Momentum+Breadth (118d)")
+    report_lines.append(
+        "   → Tier 1(4): Quality+Flow+Liquidity (41d) | Tier 2(3): Volume/Flow (31d) | Tier 3(3): Momentum+Breadth (118d)"
+    )
     report_lines.append("")
-    report_lines.append("3. Regime-Conditional Composite: rank-norm × regime weights → score")
+    report_lines.append(
+        "3. Regime-Conditional Composite: rank-norm × regime weights → score"
+    )
     report_lines.append("   → Top-N selection, equal-weight positions")
     report_lines.append("")
     report_lines.append("4. Backtest: T+1 execution, signal-weighted, costs")
@@ -1110,14 +1287,26 @@ def generate_report(
 
     report_lines.append("## Key Empirical Findings (from analysis_v2 research corpus)")
     report_lines.append("")
-    report_lines.append("1. **Regime is predictable**: HIGH_VOL 90.8%, QUIET 64.5% (Z=55.8, p<0.001)")
-    report_lines.append("2. **Factor pricing flips by regime**: VOL5 -0.12 in QUIET, +0.05 in HIGH_VOL")
-    report_lines.append("3. **Dynamic weights ~2× IC**: 2.43% → 4.40% (ICIR 0.144 → 0.368)")
-    report_lines.append("4. **Estimated real Sharpe**: 1.0-1.5 (after costs, honest estimate)")
-    report_lines.append("5. **Avoid**: GA champions (IS Sharpe 10+ overfit), north_* (stale), bare technicals, alpha101/191")
+    report_lines.append(
+        "1. **Regime is predictable**: HIGH_VOL 90.8%, QUIET 64.5% (Z=55.8, p<0.001)"
+    )
+    report_lines.append(
+        "2. **Factor pricing flips by regime**: VOL5 -0.12 in QUIET, +0.05 in HIGH_VOL"
+    )
+    report_lines.append(
+        "3. **Dynamic weights ~2× IC**: 2.43% → 4.40% (ICIR 0.144 → 0.368)"
+    )
+    report_lines.append(
+        "4. **Estimated real Sharpe**: 1.0-1.5 (after costs, honest estimate)"
+    )
+    report_lines.append(
+        "5. **Avoid**: GA champions (IS Sharpe 10+ overfit), north_* (stale), bare technicals, alpha101/191"
+    )
     report_lines.append("")
     report_lines.append("---")
-    report_lines.append(f"*Generated by best_regime_strategy.py at {time.strftime('%Y-%m-%d %H:%M:%S')}*")
+    report_lines.append(
+        f"*Generated by best_regime_strategy.py at {time.strftime('%Y-%m-%d %H:%M:%S')}*"
+    )
     report_lines.append("")
 
     report = "\n".join(report_lines)
@@ -1132,13 +1321,22 @@ def generate_report(
 # 7. Main
 # ═══════════════════════════════════════════════════════════════════════
 
+
 def main():
-    parser = argparse.ArgumentParser(description="Regime-Conditional Multi-Factor Alpha Strategy")
+    parser = argparse.ArgumentParser(
+        description="Regime-Conditional Multi-Factor Alpha Strategy"
+    )
     parser.add_argument("--start", default="2026-01-05", help="Start date (YYYY-MM-DD)")
     parser.add_argument("--end", default="2026-07-01", help="End date (YYYY-MM-DD)")
-    parser.add_argument("--top-n", type=int, default=30, help="Number of stocks to hold")
-    parser.add_argument("--rebalance-freq", type=int, default=5, help="Rebalance frequency (days)")
-    parser.add_argument("--walk-forward", type=int, default=0, help="Walk-forward folds (0=disabled)")
+    parser.add_argument(
+        "--top-n", type=int, default=30, help="Number of stocks to hold"
+    )
+    parser.add_argument(
+        "--rebalance-freq", type=int, default=5, help="Rebalance frequency (days)"
+    )
+    parser.add_argument(
+        "--walk-forward", type=int, default=0, help="Walk-forward folds (0=disabled)"
+    )
     parser.add_argument("--output", default=None, help="Output directory")
     parser.add_argument("--debug", action="store_true", help="Debug logging")
     args = parser.parse_args()
@@ -1168,7 +1366,11 @@ def main():
     logger.info("=" * 60)
     logger.info("Period: %s → %s", cfg.start, cfg.end)
     logger.info("Top-N: %d, Rebalance: every %d days", cfg.top_n, cfg.rebalance_freq)
-    logger.info("Factors: %d (%s)", len(FACTOR_NAMES), ", ".join(f"{f}({FACTOR_FAMILY_MAP[f]})" for f in FACTOR_NAMES))
+    logger.info(
+        "Factors: %d (%s)",
+        len(FACTOR_NAMES),
+        ", ".join(f"{f}({FACTOR_FAMILY_MAP[f]})" for f in FACTOR_NAMES),
+    )
     logger.info("Output: %s", output_dir)
     logger.info("")
 
@@ -1176,13 +1378,20 @@ def main():
     logger.info("Step 1/5 — Loading market data...")
     t0 = time.time()
     market_panels = _load_market_panel_dated(cfg.start, cfg.end)
-    logger.info("  Market data: %.1fs (%d panels)", time.time() - t0, len(market_panels))
+    logger.info(
+        "  Market data: %.1fs (%d panels)", time.time() - t0, len(market_panels)
+    )
 
     logger.info("Step 2/5 — Loading factor panels...")
     t0 = time.time()
     factor_panels = load_factor_panels(cfg.start, cfg.end)
     n_nonempty = sum(1 for v in factor_panels.values() if not v.empty)
-    logger.info("  Factor panels: %.1fs (%d/%d nonempty)", time.time() - t0, n_nonempty, len(factor_panels))
+    logger.info(
+        "  Factor panels: %.1fs (%d/%d nonempty)",
+        time.time() - t0,
+        n_nonempty,
+        len(factor_panels),
+    )
 
     # Step 2: Detect regime
     logger.info("Step 3/5 — Detecting market regime...")
@@ -1199,9 +1408,12 @@ def main():
     logger.info("Step 4/5 — Computing regime-conditional composite...")
     t0 = time.time()
     composite = compute_composite_score(factor_panels, regime_series, cfg)
-    logger.info("  Composite: %.1fs (%d dates, %d stocks)", time.time() - t0,
-                composite.shape[0] if hasattr(composite, 'shape') else 0,
-                composite.shape[1] if hasattr(composite, 'shape') else 0)
+    logger.info(
+        "  Composite: %.1fs (%d dates, %d stocks)",
+        time.time() - t0,
+        composite.shape[0] if hasattr(composite, "shape") else 0,
+        composite.shape[1] if hasattr(composite, "shape") else 0,
+    )
 
     # Step 4: Backtest
     logger.info("Step 5/5 — Running backtest...")
@@ -1217,26 +1429,32 @@ def main():
 
     # Step 6: Report
     logger.info("Generating report...")
-    report = generate_report(backtest_result, ic_results, regime_series, cfg, output_dir)
+    report = generate_report(
+        backtest_result, ic_results, regime_series, cfg, output_dir
+    )
 
     # Print summary
     print("\n" + "=" * 60)
     print("RESULTS")
     print("=" * 60)
     bt = backtest_result
-    print(f"  Strategy Return:    {bt.get('total_return', 0)*100:>6.2f}%  (annual: {bt.get('annual_return', 0)*100:.2f}%)")
-    print(f"  Benchmark (CSI300): {bt.get('benchmark_return', 0)*100:>6.2f}%")
-    print(f"  Excess Return:      {bt.get('excess_return', 0)*100:>6.2f}%")
+    print(
+        f"  Strategy Return:    {bt.get('total_return', 0) * 100:>6.2f}%  (annual: {bt.get('annual_return', 0) * 100:.2f}%)"
+    )
+    print(f"  Benchmark (CSI300): {bt.get('benchmark_return', 0) * 100:>6.2f}%")
+    print(f"  Excess Return:      {bt.get('excess_return', 0) * 100:>6.2f}%")
     print(f"  Sharpe Ratio:       {bt.get('sharpe_ratio', 0):>6.3f}")
-    print(f"  Max Drawdown:       {bt.get('max_drawdown', 0)*100:>6.2f}%")
-    print(f"  Win Rate:           {bt.get('win_rate', 0)*100:>6.1f}%")
+    print(f"  Max Drawdown:       {bt.get('max_drawdown', 0) * 100:>6.2f}%")
+    print(f"  Win Rate:           {bt.get('win_rate', 0) * 100:>6.1f}%")
     print(f"  Trades:             {bt.get('total_trades', 0):>6d}")
     print(f"  Annual Turnover:    {bt.get('avg_turnover', 0):>6.1f}x")
     print("  Regime distribution:")
     for regime in ["RISK_ON", "NORMAL", "CAUTIOUS", "DEFENSIVE", "EMPTY"]:
         days = int((regime_series == regime).sum())
         if days > 0:
-            print(f"    {regime:12s}: {days:4d} days ({REGIME_CASH.get(regime, 0)*100:.0f}% cash)")
+            print(
+                f"    {regime:12s}: {days:4d} days ({REGIME_CASH.get(regime, 0) * 100:.0f}% cash)"
+            )
 
     print(f"\n  Report: {output_dir}/report.md")
     print(f"  JSON:   {output_dir}/result.json")
@@ -1244,12 +1462,18 @@ def main():
     # Print top factors by IC
     print("\n--- Top Factors by |Mean IC| ---")
     sorted_ic = sorted(
-        [(f, ic_results[f]) for f in FACTOR_NAMES if "mean_ic" in ic_results.get(f, {})],
+        [
+            (f, ic_results[f])
+            for f in FACTOR_NAMES
+            if "mean_ic" in ic_results.get(f, {})
+        ],
         key=lambda x: abs(x[1]["mean_ic"]),
         reverse=True,
     )
     for fname, ic in sorted_ic[:8]:
-        print(f"  {fname:25s}  IC={ic['mean_ic']*100:+.3f}%  IR={ic['ir']:.3f}  T={ic['t_stat']:+.2f}  {ic['n_dates']}d")
+        print(
+            f"  {fname:25s}  IC={ic['mean_ic'] * 100:+.3f}%  IR={ic['ir']:.3f}  T={ic['t_stat']:+.2f}  {ic['n_dates']}d"
+        )
 
     if "error" in backtest_result:
         logger.error("Backtest failed: %s", backtest_result["error"])

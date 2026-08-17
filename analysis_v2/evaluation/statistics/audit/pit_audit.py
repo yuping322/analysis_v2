@@ -51,7 +51,9 @@ def run_pit_audit(
             failure_reasons=["empty data after alignment"],
         )
 
-    future_corrs = _compute_future_correlations(aligned_factor, aligned_close, lookback_warmup)
+    future_corrs = _compute_future_correlations(
+        aligned_factor, aligned_close, lookback_warmup
+    )
     if not future_corrs:
         return PITAuditResult(
             pass_gate=False,
@@ -73,7 +75,9 @@ def run_pit_audit(
     if abs(corr_mean) > max_future_corr:
         failures.append(f"future correlation {corr_mean:.3f} > {max_future_corr}")
     if leak_pct > max_leak_dates_pct:
-        failures.append(f"leaked dates {n_leaked}/{len(future_corrs)} ({leak_pct:.1%}) > {max_leak_dates_pct:.0%}")
+        failures.append(
+            f"leaked dates {n_leaked}/{len(future_corrs)} ({leak_pct:.1%}) > {max_leak_dates_pct:.0%}"
+        )
 
     return PITAuditResult(
         pass_gate=not failures,
@@ -86,7 +90,9 @@ def run_pit_audit(
     )
 
 
-def _align(factor: pd.DataFrame, close: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _align(
+    factor: pd.DataFrame, close: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     f = factor.copy()
     c = close.copy()
     f.index = pd.to_datetime(f.index)
@@ -108,8 +114,8 @@ def _compute_future_correlations(
     corrs = []
     for i in range(warmup, len(common_idx)):
         date = common_idx[i]
-        f_slice = factor.loc[common_idx[i - warmup:i], :]
-        r_slice = returns.loc[common_idx[i - warmup:i], :]
+        f_slice = factor.loc[common_idx[i - warmup : i], :]
+        r_slice = returns.loc[common_idx[i - warmup : i], :]
         f_vals = f_slice.values.ravel()
         r_vals = r_slice.values.ravel()
         mask = ~(np.isnan(f_vals) | np.isnan(r_vals))

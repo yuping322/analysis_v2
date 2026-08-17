@@ -18,8 +18,9 @@ def build_xgb_regressor(
     try:
         import xgboost as xgb
     except ImportError as e:
+        msg = "xgboost is required — install via `uv sync --extra ml`"
         raise ImportError(
-            "xgboost is required — install via `uv sync --extra ml`"
+            msg
         ) from e
     return xgb.XGBRegressor(
         n_estimators=n_estimators,
@@ -49,8 +50,9 @@ def build_xgb_classifier(
     try:
         import xgboost as xgb
     except ImportError as e:
+        msg = "xgboost is required — install via `uv sync --extra ml`"
         raise ImportError(
-            "xgboost is required — install via `uv sync --extra ml`"
+            msg
         ) from e
     return xgb.XGBClassifier(
         n_estimators=n_estimators,

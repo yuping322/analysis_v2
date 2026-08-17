@@ -38,66 +38,151 @@ PATTERNS_FILE = Path(__file__).parent / "cluster_patterns.json"
 DEFAULT_WINDOW = 20
 MIN_STOCKS = 10
 
-META_COLS: frozenset[str] = frozenset({
-    "instrument", "trade_date", "close", "open", "high", "low",
-    "volume", "amount", "is_suspended", "is_st", "risk_flag",
-    "is_limit", "future_return_1d", "price_no_fq",
-})
+META_COLS: frozenset[str] = frozenset(
+    {
+        "instrument",
+        "trade_date",
+        "close",
+        "open",
+        "high",
+        "low",
+        "volume",
+        "amount",
+        "is_suspended",
+        "is_st",
+        "risk_flag",
+        "is_limit",
+        "future_return_1d",
+        "price_no_fq",
+    }
+)
 
 FAMILY_REGEX: dict[str, list[str]] = {
     "momentum": [
-        r"^ROC", r"^PLRC", r"^Rank", r"^Price\d", r"^Price[123][MY]",
-        r"^fifty_two", r"^MAC\d", r"^EMAC\d", r"^EMA\d", r"^boll",
-        r"momentum", r"relative_strength", r"^TRIX", r"^MAWVAD",
-        r"^bull_power", r"^bear_power", r"^CCI", r"^BBIC", r"^arron",
-        r"^MASS", r"^BIAS\d",
+        r"^ROC",
+        r"^PLRC",
+        r"^Rank",
+        r"^Price\d",
+        r"^Price[123][MY]",
+        r"^fifty_two",
+        r"^MAC\d",
+        r"^EMAC\d",
+        r"^EMA\d",
+        r"^boll",
+        r"momentum",
+        r"relative_strength",
+        r"^TRIX",
+        r"^MAWVAD",
+        r"^bull_power",
+        r"^bear_power",
+        r"^CCI",
+        r"^BBIC",
+        r"^arron",
+        r"^MASS",
+        r"^BIAS\d",
     ],
     "value": [
-        r"book_to_price", r"earnings_to_price", r"to_price_ratio",
-        r"^earnings_yield", r"predicted_earnings", r"cash_earnings",
-        r"cfo_to_ev", r"sales_to_price", r"cash_flow_to_price",
+        r"book_to_price",
+        r"earnings_to_price",
+        r"to_price_ratio",
+        r"^earnings_yield",
+        r"predicted_earnings",
+        r"cash_earnings",
+        r"cfo_to_ev",
+        r"sales_to_price",
+        r"cash_flow_to_price",
     ],
     "growth": [
-        r"growth", r"DEGM", r"^SGI$",
+        r"growth",
+        r"DEGM",
+        r"^SGI$",
     ],
     "quality": [
-        r"^roe", r"^roa", r"^ROA", r"^roic", r"^rnoa",
-        r"profit_margin", r"profit_ratio", r"profit_to",
-        r"turnover_rate", r"turnover_days", r"^asset_turnover",
-        r"^operating_profit_", r"^gross_income", r"^net_profit_",
-        r"^gross_profit", r"^GMI$", r"^DSRI$", r"^LVGI$", r"^ACCA$",
+        r"^roe",
+        r"^roa",
+        r"^ROA",
+        r"^roic",
+        r"^rnoa",
+        r"profit_margin",
+        r"profit_ratio",
+        r"profit_to",
+        r"turnover_rate",
+        r"turnover_days",
+        r"^asset_turnover",
+        r"^operating_profit_",
+        r"^gross_income",
+        r"^net_profit_",
+        r"^gross_profit",
+        r"^GMI$",
+        r"^DSRI$",
+        r"^LVGI$",
+        r"^ACCA$",
     ],
     "leverage": [
-        r"leverage", r"debt_to", r"long_debt",
-        r"equity_to_asset", r"equity_to_fixed", r"current_ratio",
-        r"quick_ratio", r"^fixed_asset_ratio", r"non_current_asset",
-        r"intangible_asset", r"^MLEV$",
+        r"leverage",
+        r"debt_to",
+        r"long_debt",
+        r"equity_to_asset",
+        r"equity_to_fixed",
+        r"current_ratio",
+        r"quick_ratio",
+        r"^fixed_asset_ratio",
+        r"non_current_asset",
+        r"intangible_asset",
+        r"^MLEV$",
     ],
     "size": [
-        r"market_cap", r"^size$", r"natural_log_of_market",
-        r"non_linear_size", r"cube_of_size",
+        r"market_cap",
+        r"^size$",
+        r"natural_log_of_market",
+        r"non_linear_size",
+        r"cube_of_size",
     ],
     "volatility": [
-        r"^beta$", r"^raw_beta$", r"historical_sigma",
-        r"residual_volatility", r"^Variance\d", r"^Skewness\d",
-        r"^Kurtosis\d", r"^ATR\d", r"^cumulative_range",
-        r"daily_standard_deviation", r"^DAVOL\d",
+        r"^beta$",
+        r"^raw_beta$",
+        r"historical_sigma",
+        r"residual_volatility",
+        r"^Variance\d",
+        r"^Skewness\d",
+        r"^Kurtosis\d",
+        r"^ATR\d",
+        r"^cumulative_range",
+        r"daily_standard_deviation",
+        r"^DAVOL\d",
     ],
     "volume": [
-        r"^VOL\d", r"^VEMA\d", r"^VDEA$", r"^VDIFF$", r"^VMACD$",
-        r"^VSTD\d", r"^TVMA\d", r"^TVSTD\d", r"^VR$", r"^VROC\d",
-        r"^VOSC$", r"^WVAD", r"^MAWVAD", r"^MFI\d",
-        r"^money_flow", r"^single_day_VPT", r"^Volume",
+        r"^VOL\d",
+        r"^VEMA\d",
+        r"^VDEA$",
+        r"^VDIFF$",
+        r"^VMACD$",
+        r"^VSTD\d",
+        r"^TVMA\d",
+        r"^TVSTD\d",
+        r"^VR$",
+        r"^VROC\d",
+        r"^VOSC$",
+        r"^WVAD",
+        r"^MAWVAD",
+        r"^MFI\d",
+        r"^money_flow",
+        r"^single_day_VPT",
+        r"^Volume",
     ],
     "liquidity": [
-        r"^liquidity$", r"share_turnover",
+        r"^liquidity$",
+        r"share_turnover",
     ],
     "per_share": [
-        r"per_share", r"^eps_",
+        r"per_share",
+        r"^eps_",
     ],
     "cash_flow": [
-        r"net_operate_cash_flow", r"net_operating_cash_flow",
-        r"cashflow_per_share", r"cash_rate_of_sales",
+        r"net_operate_cash_flow",
+        r"net_operating_cash_flow",
+        r"cashflow_per_share",
+        r"cash_rate_of_sales",
         r"goods_service_cash_to_operating",
     ],
 }
@@ -105,6 +190,7 @@ FAMILY_REGEX: dict[str, list[str]] = {
 
 class ClusterInfo(TypedDict):
     """聚类板块信息"""
+
     name: str
     description: str
     n_stocks: int
@@ -115,10 +201,10 @@ class ClusterInfo(TypedDict):
 
 # ═══ Date Helpers ═══════════════════════════════════════════
 
+
 def _get_latest_factor_date() -> str:
     files = [
-        f for f in FACTORS_ALL_DIR.glob("**/factors_*.csv")
-        if "temp" not in f.parts
+        f for f in FACTORS_ALL_DIR.glob("**/factors_*.csv") if "temp" not in f.parts
     ]
     if not files:
         msg = f"No factor files found in {FACTORS_ALL_DIR}"
@@ -158,6 +244,7 @@ def _resolve_dates(
 
 
 # ═══ Data Loading ═══════════════════════════════════════════
+
 
 def load_factor_panel(
     start_date: str,
@@ -216,7 +303,8 @@ def load_factor_panel(
     combined = pd.concat(dfs, ignore_index=True)
 
     numeric_cols = [
-        c for c in combined.columns
+        c
+        for c in combined.columns
         if combined[c].dtype in ("float64", "int64", "float32")
     ]
     factor_cols = [c for c in numeric_cols if c not in META_COLS]
@@ -224,12 +312,15 @@ def load_factor_panel(
 
     logger.info(
         "Loaded %d stocks x %d factors (%d trading days)",
-        len(agg), len(factor_cols), loaded,
+        len(agg),
+        len(factor_cols),
+        loaded,
     )
     return agg
 
 
 # ═══ Factor Selection ═══════════════════════════════════════
+
 
 def _build_family_predicates(family: str) -> list[re.Pattern]:
     """Build compiled regex predicates for a factor family name."""
@@ -252,7 +343,8 @@ def select_factor_columns(
     Default: all numeric columns except metadata.
     """
     candidates = [
-        c for c in df.columns
+        c
+        for c in df.columns
         if c not in META_COLS
         and c != "cluster"
         and df[c].dtype in ("float64", "int64", "float32")
@@ -275,6 +367,7 @@ def select_factor_columns(
 
 # ═══ Clustering ═════════════════════════════════════════════
 
+
 def _maybe_pca(
     x: np.ndarray,
     use_pca: bool = False,
@@ -289,13 +382,17 @@ def _maybe_pca(
 
     info = {
         "n_components": x_pca.shape[1],
-        "explained_variance_ratio": [round(v, 6) for v in pca.explained_variance_ratio_],
+        "explained_variance_ratio": [
+            round(v, 6) for v in pca.explained_variance_ratio_
+        ],
         "cumulative_variance": round(float(pca.explained_variance_ratio_.sum()), 4),
         "original_dimension": x.shape[1],
     }
     logger.info(
         "PCA: %d -> %d dims (%.1f%% variance preserved)",
-        x.shape[1], x_pca.shape[1], info["cumulative_variance"] * 100,
+        x.shape[1],
+        x_pca.shape[1],
+        info["cumulative_variance"] * 100,
     )
     return x_pca, info
 
@@ -314,7 +411,8 @@ def _filter_factors(
     if len(bad) > 0:
         logger.info(
             "Dropping %d factors with NaN > %.0f%%: %s",
-            len(bad), max_factor_nan * 100,
+            len(bad),
+            max_factor_nan * 100,
             ", ".join(f"{k}({v:.0%})" for k, v in bad.items()),
         )
     return [c for c in factor_cols if c not in bad]
@@ -344,7 +442,11 @@ def _cluster_stocks(
             "Only %d factors after NaN filtering (< 5), results may be unstable",
             len(clean_cols),
         )
-    logger.info("Using %d factors (of %d) after NaN filtering", len(clean_cols), len(factor_cols))
+    logger.info(
+        "Using %d factors (of %d) after NaN filtering",
+        len(clean_cols),
+        len(factor_cols),
+    )
 
     data = df[["instrument", *clean_cols]].copy()
 
@@ -368,7 +470,9 @@ def _cluster_stocks(
     scaler = StandardScaler()
     x_scaled = scaler.fit_transform(data[clean_cols])
 
-    x_reduced, pca_info = _maybe_pca(x_scaled, use_pca=use_pca, variance_ratio=pca_variance_ratio)
+    x_reduced, pca_info = _maybe_pca(
+        x_scaled, use_pca=use_pca, variance_ratio=pca_variance_ratio
+    )
 
     kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
     clusters = kmeans.fit_predict(x_reduced)
@@ -381,6 +485,7 @@ def _cluster_stocks(
 
 
 # ═══ Naming ═════════════════════════════════════════════════
+
 
 def load_patterns(file_path: str | Path | None = None) -> dict:
     """Load cluster naming patterns from JSON file."""
@@ -432,10 +537,7 @@ def _auto_name(
     cluster_size: int,
 ) -> str:
     """Auto-name a cluster from its distinguishing factors."""
-    candidates = [
-        f for f in means.index
-        if f in global_means and global_means[f] != 0
-    ]
+    candidates = [f for f in means.index if f in global_means and global_means[f] != 0]
     if not candidates:
         return f"板块{cluster_size}只"
 
@@ -513,6 +615,7 @@ def _analyze_cluster(
 
 # ═══ Output ═════════════════════════════════════════════════
 
+
 def _save_results(
     clusters_info: list[ClusterInfo],
     output_dir: Path,
@@ -560,9 +663,13 @@ def _save_results(
     )
 
     if pca_info:
-        (output_dir / f"pca_info_{sd}_{ed}.json").write_text(json.dumps(pca_info, indent=2))
+        (output_dir / f"pca_info_{sd}_{ed}.json").write_text(
+            json.dumps(pca_info, indent=2)
+        )
 
-    (output_dir / f"factor_columns_{sd}_{ed}.json").write_text(json.dumps(factor_cols, indent=2))
+    (output_dir / f"factor_columns_{sd}_{ed}.json").write_text(
+        json.dumps(factor_cols, indent=2)
+    )
 
     logger.info("All results saved to %s", output_dir)
     return output_dir
@@ -585,7 +692,8 @@ def print_clusters(clusters: list[ClusterInfo]) -> None:
 
 # ═══ Main Pipeline ══════════════════════════════════════════
 
-def run_clustering(  # noqa: PLR0913
+
+def run_clustering(
     n_clusters: int = 8,
     start_date: str | None = None,
     end_date: str | None = None,
@@ -650,7 +758,10 @@ def run_clustering(  # noqa: PLR0913
     clusters_info = []
     for c in range(n_clusters):
         info = _analyze_cluster(
-            df_clustered, c, patterns, no_auto_name=no_auto_name,
+            df_clustered,
+            c,
+            patterns,
+            no_auto_name=no_auto_name,
         )
         clusters_info.append(info)
         logger.info("Cluster %d: %s - %d stocks", c, info["name"], info["n_stocks"])
@@ -670,6 +781,7 @@ def run_clustering(  # noqa: PLR0913
 
 # ═══ CLI Entry Points ═══════════════════════════════════════
 
+
 def build_parser() -> argparse.ArgumentParser:
     """Build argument parser (used when run as script)."""
     parser = argparse.ArgumentParser(description="因子聚类选股工具")
@@ -677,34 +789,56 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-clusters", type=int, default=8, help="聚类数量（默认 8）")
 
     g_date = parser.add_argument_group("日期选项")
-    g_date.add_argument("--date", type=str, default=None, help="单日 YYYY-MM-DD（默认最新）")
-    g_date.add_argument("--start-date", type=str, default=None, help="起始日期 YYYY-MM-DD")
-    g_date.add_argument("--end-date", type=str, default=None, help="截止日期 YYYY-MM-DD")
-    g_date.add_argument("--window", type=int, default=DEFAULT_WINDOW, help="最近N个交易日（默认 20）")
+    g_date.add_argument(
+        "--date", type=str, default=None, help="单日 YYYY-MM-DD（默认最新）"
+    )
+    g_date.add_argument(
+        "--start-date", type=str, default=None, help="起始日期 YYYY-MM-DD"
+    )
+    g_date.add_argument(
+        "--end-date", type=str, default=None, help="截止日期 YYYY-MM-DD"
+    )
+    g_date.add_argument(
+        "--window", type=int, default=DEFAULT_WINDOW, help="最近N个交易日（默认 20）"
+    )
 
     g_factor = parser.add_argument_group("因子选项")
-    g_factor.add_argument("--factors", type=str, default=None, help="逗号分隔的因子名（默认全部）")
-    g_factor.add_argument("--exclude-factors", type=str, default=None, help="逗号分隔要排除的因子")
     g_factor.add_argument(
-        "--factor-family", type=str, default=None,
+        "--factors", type=str, default=None, help="逗号分隔的因子名（默认全部）"
+    )
+    g_factor.add_argument(
+        "--exclude-factors", type=str, default=None, help="逗号分隔要排除的因子"
+    )
+    g_factor.add_argument(
+        "--factor-family",
+        type=str,
+        default=None,
         help="因子家族: momentum/value/growth/quality/leverage/size/volatility/volume/cash_flow",
     )
 
     g_pca = parser.add_argument_group("PCA降维")
     g_pca.add_argument("--use-pca", action="store_true", help="启用PCA降维")
     g_pca.add_argument(
-        "--pca-variance-ratio", type=float, default=0.95,
+        "--pca-variance-ratio",
+        type=float,
+        default=0.95,
         help="PCA保留方差比例（默认 0.95）",
     )
 
     g_nan = parser.add_argument_group("NaN处理")
     g_nan.add_argument(
-        "--max-factor-nan", type=float, default=0.5,
+        "--max-factor-nan",
+        type=float,
+        default=0.5,
         help="因子NaN比例阈值，高于此值则剔除该因子（默认 0.5）",
     )
 
-    parser.add_argument("--stock-pool", type=str, default=None, help="股票池（HS300/ZZ500/ZZ1000等）")
-    parser.add_argument("--patterns-file", type=str, default=None, help="自定义板块命名模式JSON")
+    parser.add_argument(
+        "--stock-pool", type=str, default=None, help="股票池（HS300/ZZ500/ZZ1000等）"
+    )
+    parser.add_argument(
+        "--patterns-file", type=str, default=None, help="自定义板块命名模式JSON"
+    )
     parser.add_argument("--no-auto-name", action="store_true", help="禁用自动命名")
     parser.add_argument("--output", type=str, default=None, help="输出目录")
 
@@ -728,7 +862,9 @@ def main() -> None:
         window=args.window,
         pool_name=args.stock_pool,
         include_factors=args.factors.split(",") if args.factors else None,
-        exclude_factors=args.exclude_factors.split(",") if args.exclude_factors else None,
+        exclude_factors=args.exclude_factors.split(",")
+        if args.exclude_factors
+        else None,
         factor_family=args.factor_family,
         use_pca=args.use_pca,
         pca_variance_ratio=args.pca_variance_ratio,
@@ -751,27 +887,45 @@ def register_cli(sub: argparse._SubParsersAction) -> None:
     )
 
     pe.add_argument("--n-clusters", type=int, default=8, help="聚类数量（默认 8）")
-    pe.add_argument("--date", type=str, default=None, help="单日 YYYY-MM-DD（默认最新）")
+    pe.add_argument(
+        "--date", type=str, default=None, help="单日 YYYY-MM-DD（默认最新）"
+    )
     pe.add_argument("--start-date", type=str, default=None, help="起始日期 YYYY-MM-DD")
     pe.add_argument("--end-date", type=str, default=None, help="截止日期 YYYY-MM-DD")
-    pe.add_argument("--window", type=int, default=DEFAULT_WINDOW, help="最近N个交易日（默认 20）")
-    pe.add_argument("--factors", type=str, default=None, help="逗号分隔的因子名（默认全部）")
-    pe.add_argument("--exclude-factors", type=str, default=None, help="逗号分隔要排除的因子")
     pe.add_argument(
-        "--factor-family", type=str, default=None,
+        "--window", type=int, default=DEFAULT_WINDOW, help="最近N个交易日（默认 20）"
+    )
+    pe.add_argument(
+        "--factors", type=str, default=None, help="逗号分隔的因子名（默认全部）"
+    )
+    pe.add_argument(
+        "--exclude-factors", type=str, default=None, help="逗号分隔要排除的因子"
+    )
+    pe.add_argument(
+        "--factor-family",
+        type=str,
+        default=None,
         help="因子家族: momentum/value/growth/quality/leverage/size/volatility/volume/cash_flow",
     )
     pe.add_argument("--use-pca", action="store_true", help="启用PCA降维")
     pe.add_argument(
-        "--pca-variance-ratio", type=float, default=0.95,
+        "--pca-variance-ratio",
+        type=float,
+        default=0.95,
         help="PCA保留方差比例（默认 0.95）",
     )
     pe.add_argument(
-        "--max-factor-nan", type=float, default=0.5,
+        "--max-factor-nan",
+        type=float,
+        default=0.5,
         help="因子NaN比例阈值，高于此值则剔除该因子（默认 0.5）",
     )
-    pe.add_argument("--stock-pool", type=str, default=None, help="股票池（HS300/ZZ500/ZZ1000等）")
-    pe.add_argument("--patterns-file", type=str, default=None, help="自定义板块命名模式JSON")
+    pe.add_argument(
+        "--stock-pool", type=str, default=None, help="股票池（HS300/ZZ500/ZZ1000等）"
+    )
+    pe.add_argument(
+        "--patterns-file", type=str, default=None, help="自定义板块命名模式JSON"
+    )
     pe.add_argument("--no-auto-name", action="store_true", help="禁用自动命名")
     pe.add_argument("--output", type=str, default=None, help="输出目录")
 
@@ -789,7 +943,9 @@ def _cli_handler(args: argparse.Namespace) -> int:
             window=args.window,
             pool_name=args.stock_pool,
             include_factors=args.factors.split(",") if args.factors else None,
-            exclude_factors=args.exclude_factors.split(",") if args.exclude_factors else None,
+            exclude_factors=args.exclude_factors.split(",")
+            if args.exclude_factors
+            else None,
             factor_family=args.factor_family,
             use_pca=args.use_pca,
             pca_variance_ratio=args.pca_variance_ratio,

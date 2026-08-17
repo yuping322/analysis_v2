@@ -1,4 +1,5 @@
 """market-state CLI — `analysis-v2 market-state report`."""
+
 from __future__ import annotations
 
 import argparse
@@ -30,8 +31,6 @@ REGIME_CN = {
 }
 
 
-
-
 def _cmd_report(args: argparse.Namespace) -> int:
     """Print market state report: current state, duration, conditional alphas."""
 
@@ -42,7 +41,9 @@ def _cmd_report(args: argparse.Namespace) -> int:
     )
 
     if not HISTORY_FILE.exists():
-        logger.error("No state history found. Run `python -m analysis_v2.evaluation.regime.market_state` first.")
+        logger.error(
+            "No state history found. Run `python -m analysis_v2.evaluation.regime.market_state` first."
+        )
         return 1
 
     # allowlisted: 单文件产物读取（market_state 模块写入的 state history）
@@ -62,7 +63,9 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
     # State transitions
     switches = states[states["state"] != states["state"].shift(1)]
-    yearly_switches = len(switches) / max((states["date"].iloc[-1] - states["date"].iloc[0]).days / 365.25, 0.1)
+    yearly_switches = len(switches) / max(
+        (states["date"].iloc[-1] - states["date"].iloc[0]).days / 365.25, 0.1
+    )
 
     # State distribution
     dist = states["state"].value_counts()
@@ -81,7 +84,9 @@ def _cmd_report(args: argparse.Namespace) -> int:
     )
 
     print("=" * 72)
-    _show_sentiment_cycle(_detect_sentiment_cycle(refresh=getattr(args, "refresh_sentiment", False)))
+    _show_sentiment_cycle(
+        _detect_sentiment_cycle(refresh=getattr(args, "refresh_sentiment", False))
+    )
     print(f"  市场状态报告  |  {states['date'].iloc[-1].date()}")
     print("=" * 72)
     print(f"\n当前状态: {current_label}")
@@ -95,21 +100,32 @@ def _cmd_report(args: argparse.Namespace) -> int:
     for s, c in dist.items():
         lbl = MarketState(s).label_cn() if s in [m.value for m in MarketState] else s
         d = avg_dur.get(s, 0)
-        print(f"  {lbl:16s}: {c:4d} 天 ({c/total_days*100:5.1f}%), 平均持续 {d:.0f} 天")
+        print(
+            f"  {lbl:16s}: {c:4d} 天 ({c / total_days * 100:5.1f}%), 平均持续 {d:.0f} 天"
+        )
     print("\n条件 alpha (bp/天):")
     for _, r in cond.iterrows():
-        lbl = MarketState(r["state"]).label_cn() if r["state"] in [m.value for m in MarketState] else r["state"]
+        lbl = (
+            MarketState(r["state"]).label_cn()
+            if r["state"] in [m.value for m in MarketState]
+            else r["state"]
+        )
         sig = "✅" if r["p_value"] < 0.05 else " "
-        print(f"  {lbl:16s} | {r['dimension']:>10s}: "
-              f"{r['mean_alpha_bp']:+7.1f}bp (t={r['t_stat']:+5.2f}, p={r['p_value']:.4f}) {sig}")
+        print(
+            f"  {lbl:16s} | {r['dimension']:>10s}: "
+            f"{r['mean_alpha_bp']:+7.1f}bp (t={r['t_stat']:+5.2f}, p={r['p_value']:.4f}) {sig}"
+        )
 
     print("\n最近 5 次切换:")
     for _, r in switches.tail(5).iterrows():
-        lbl = MarketState(r["state"]).label_cn() if r["state"] in [m.value for m in MarketState] else r["state"]
+        lbl = (
+            MarketState(r["state"]).label_cn()
+            if r["state"] in [m.value for m in MarketState]
+            else r["state"]
+        )
         print(f"  {r['date'].date()} → {lbl:16s} ({r['reason']})")
     print("=" * 72)
     return 0
-
 
 
 def _detect_sentiment_cycle(refresh: bool = False) -> pd.DataFrame | None:
@@ -135,6 +151,7 @@ def _detect_sentiment_cycle(refresh: bool = False) -> pd.DataFrame | None:
         if result is not None and not result.empty:
             SENTIMENT_CACHE.parent.mkdir(parents=True, exist_ok=True)
             from analysis_v2.core.store.normalize import normalize_for_storage
+
             normalized = normalize_for_storage(result, preserve_extra=True)
             write_atomic_parquet(normalized, SENTIMENT_CACHE)
         return result
@@ -157,7 +174,7 @@ def _show_sentiment_cycle(df: pd.DataFrame | None) -> None:
     # Duration in current regime
     current_run_days = 1
     if len(df) > 1:
-        regime_changes = (regimes != regimes.shift(1))
+        regime_changes = regimes != regimes.shift(1)
         if regime_changes.any():
             last_change_idx = regime_changes[::-1].idxmax()
             current_run_start = last_change_idx
@@ -165,6 +182,7 @@ def _show_sentiment_cycle(df: pd.DataFrame | None) -> None:
 
     # Trend direction
     import numpy as np
+
     ORDER = {"ice": 0, "cold": 1, "neutral": 2, "hot": 3, "overheat": 4}
     vals = [ORDER.get(r, 2) for r in regimes.tail(10).tolist() if r in ORDER]
     trend_text = ""
@@ -175,7 +193,12 @@ def _show_sentiment_cycle(df: pd.DataFrame | None) -> None:
         elif diff < -0.3:
             trend_text = "退潮降温"
         else:
-            trend_text = {3: "高位震荡", 4: "高位震荡", 0: "低位徘徊", 1: "低位徘徊"}.get(vals[-1], "中性震荡")
+            trend_text = {
+                3: "高位震荡",
+                4: "高位震荡",
+                0: "低位徘徊",
+                1: "低位徘徊",
+            }.get(vals[-1], "中性震荡")
 
     print()
     print("-" * 72)
@@ -203,6 +226,7 @@ def _show_sentiment_cycle(df: pd.DataFrame | None) -> None:
                 print(f"    {rm.get('regime', ''):>10s} {r['date']}  {plus_z}")
     print("=" * 72)
 
+
 def _cmd_run(args: argparse.Namespace) -> int:
     """Run full market state validation."""
     from pathlib import Path
@@ -225,11 +249,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
     config = StateConfig()
     result = run_full_validation(config)
     oos = result.get("oos", {})
-    all_pass = all([
-        oos.get("oos/annual_switches_pass", False),
-        oos.get("oos/avg_duration_pass", False),
-        oos.get("oos/smb_spread_pass", False),
-    ])
+    all_pass = all(
+        [
+            oos.get("oos/annual_switches_pass", False),
+            oos.get("oos/avg_duration_pass", False),
+            oos.get("oos/smb_spread_pass", False),
+        ]
+    )
     print(f"  ALL PASS: {all_pass}")
     return 0
 
@@ -240,8 +266,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     p1 = sub.add_parser("report", help="输出当前市场状态报告")
     p1.add_argument("--json", action="store_true", help="JSON 格式输出")
-    p1.add_argument("--refresh-sentiment", action="store_true", default=False,
-                    help="强制刷新情绪周期缓存（重新从数据库检测）")
+    p1.add_argument(
+        "--refresh-sentiment",
+        action="store_true",
+        default=False,
+        help="强制刷新情绪周期缓存（重新从数据库检测）",
+    )
     p1.set_defaults(handler=_cmd_report)
 
     p2 = sub.add_parser("run", help="运行完整市场状态验证")

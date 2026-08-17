@@ -10,10 +10,23 @@ from sklearn.preprocessing import StandardScaler
 
 
 def analyze(df, label):
-    core_4 = ["防御底仓(Defense)", "进攻Alpha(Alpha)", "小盘SMB(SMB)", "短线题材(Theme)"]
-    new_9 = ["成长性(Growth)", "杠杆风险(Leverage)", "会计质量(Accounting)",
-             "交易活跃(Activity)", "技术摆动(Oscillator)",
-             "流动性偿债(Liquidity)", "运营效率(Efficiency)", "现金流质量(CashFlow)", "分析师预期(Analyst)"]
+    core_4 = [
+        "防御底仓(Defense)",
+        "进攻Alpha(Alpha)",
+        "小盘SMB(SMB)",
+        "短线题材(Theme)",
+    ]
+    new_9 = [
+        "成长性(Growth)",
+        "杠杆风险(Leverage)",
+        "会计质量(Accounting)",
+        "交易活跃(Activity)",
+        "技术摆动(Oscillator)",
+        "流动性偿债(Liquidity)",
+        "运营效率(Efficiency)",
+        "现金流质量(CashFlow)",
+        "分析师预期(Analyst)",
+    ]
     all_13 = core_4 + new_9
     median_cols = [f"cat_{c}_median" for c in all_13]
 
@@ -48,8 +61,17 @@ def analyze(df, label):
         "z_latest": z_latest,
     }
 
-f4 = sys.argv[1] if len(sys.argv) > 1 else "data_cache/temp/evaluation/market_analysis/market_analysis_summary.csv"
-f8 = sys.argv[2] if len(sys.argv) > 2 else "data_cache/temp/evaluation/market_analysis_8w/market_analysis_summary.csv"
+
+f4 = (
+    sys.argv[1]
+    if len(sys.argv) > 1
+    else "data_cache/temp/evaluation/market_analysis/market_analysis_summary.csv"
+)
+f8 = (
+    sys.argv[2]
+    if len(sys.argv) > 2
+    else "data_cache/temp/evaluation/market_analysis_8w/market_analysis_summary.csv"
+)
 
 r4 = analyze(pd.read_csv(f4), "4-week")
 r8 = analyze(pd.read_csv(f8), "8-week")
@@ -63,15 +85,17 @@ print(f"  8-week: {r8['n_dates']} 交易日, 有效维度={r8['n_eff']}")
 
 print("\n  主成分解释方差对比:")
 print(f"  {'PC':<4s} {'4-week':>12s} {'8-week':>12s} {'差异':>10s}")
-print(f"  {'-'*40}")
+print(f"  {'-' * 40}")
 for i in range(5):
-    label = f"PC{i+1}"
+    label = f"PC{i + 1}"
     diff = float(r4["pct_vars"][i].rstrip("%")) - float(r8["pct_vars"][i].rstrip("%"))
-    print(f"  {label:<4s} {r4['pct_vars'][i]:>12s} {r8['pct_vars'][i]:>12s} {diff:>+9.1f}%")
+    print(
+        f"  {label:<4s} {r4['pct_vars'][i]:>12s} {r8['pct_vars'][i]:>12s} {diff:>+9.1f}%"
+    )
 
 print("\n  正交性(与原4维最大|r|)对比:")
 print(f"  {'维度':<24s} {'4-week':>10s} {'8-week':>10s} {'方向':>8s}")
-print(f"  {'-'*54}")
+print(f"  {'-' * 54}")
 for c in sorted(r4["ortho"].keys(), key=lambda x: r4["ortho"][x]):
     o4 = r4["ortho"][c]
     o8 = r8["ortho"].get(c, 0)
@@ -81,7 +105,7 @@ for c in sorted(r4["ortho"].keys(), key=lambda x: r4["ortho"][x]):
 print("\n  近5日Rotation收益一致性:")
 rot_s = suffix = "_excess"
 all_dims = sorted(r4["z_means"].keys())
-for d in all_dims:
+for _d in all_dims:
     pass  # rotation comparison not needed here
 
 print("\n  结论:")

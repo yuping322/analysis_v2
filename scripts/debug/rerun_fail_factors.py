@@ -16,7 +16,9 @@ from analysis_v2.evaluation.reporting.factor_report import FactorReport
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 HTML_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "html"
 LOG_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "logs"
-SUMMARY_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+SUMMARY_DIR = (
+    PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+)
 RESULTS_TSV = SUMMARY_DIR / "results.tsv"
 MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
 
@@ -119,7 +121,7 @@ def main():
     # Load scan results
     scan = json.loads(Path("/tmp/scan_results_fast.json").read_text())
     has_enough = scan["has_enough"]  # >= 30 dates
-    has_some = scan["has_some"]      # < 30 dates
+    has_some = scan["has_some"]  # < 30 dates
 
     # Prioritize: >= 30 dates first, then 20-29 dates
     to_run = []
@@ -138,7 +140,9 @@ def main():
     t_total = time.time()
 
     for i, (factor, start_str, end_str, n_dates) in enumerate(to_run, 1):
-        print(f"\n[{i}/{len(to_run)}] {factor} ({n_dates} dates, {start_str}~{end_str})")
+        print(
+            f"\n[{i}/{len(to_run)}] {factor} ({n_dates} dates, {start_str}~{end_str})"
+        )
         try:
             status, size_kb, elapsed, info = run_one(factor, start_str, end_str)
         except Exception as e:
@@ -156,10 +160,13 @@ def main():
         # Append to results.tsv every 5 factors
         if i % 5 == 0 or i == len(to_run):
             with open(RESULTS_TSV, "a") as f:
-                f.writelines(f"{s}\t{fac}\t{sz}\t{el}\t{inf}\n" for s, fac, sz, el, inf in results[-5:])
+                f.writelines(
+                    f"{s}\t{fac}\t{sz}\t{el}\t{inf}\n"
+                    for s, fac, sz, el, inf in results[-5:]
+                )
 
         eta = (time.time() - t_total) / i * (len(to_run) - i)
-        print(f"  ETA: {eta/60:.0f} min remaining")
+        print(f"  ETA: {eta / 60:.0f} min remaining")
 
     ok_count = sum(1 for r in results if r[0] == "OK")
     fail_count = sum(1 for r in results if r[0] == "FAIL")

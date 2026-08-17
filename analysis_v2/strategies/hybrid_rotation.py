@@ -17,6 +17,7 @@ Usage:
 End-to-end backtest (NAV + positions):
     nav, positions = strat.run(start="2025-01-01", end="2026-06-30", initial_cash=1_000_000)
 """
+
 from __future__ import annotations
 
 import logging
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 class HybridMode(str, Enum):
     """Operating mode of the hybrid strategy."""
+
     QUANT_ONLY = "quant_only"
     HUMAN_ONLY = "human_only"
     HYBRID = "hybrid"
@@ -45,6 +47,7 @@ class HybridMode(str, Enum):
 @dataclass
 class HybridConfig:
     """Configuration for ``HybridStrategy``."""
+
     mode: HybridMode = HybridMode.HYBRID
 
     # ── Quant layer ──
@@ -151,15 +154,23 @@ class HybridStrategy:
 
         if self.cfg.mode == HybridMode.QUANT_ONLY:
             return self._generate_quant_only(
-                factor_panels, close_panel, stock_to_l1,
+                factor_panels,
+                close_panel,
+                stock_to_l1,
             )
         if self.cfg.mode == HybridMode.HUMAN_ONLY:
             return self._generate_human_only(
-                factor_panels, close_panel, stock_to_l1, human_override,
+                factor_panels,
+                close_panel,
+                stock_to_l1,
+                human_override,
             )
         return self._generate_hybrid(
-            factor_panels, close_panel, stock_to_l1,
-            quant_override, human_override,
+            factor_panels,
+            close_panel,
+            stock_to_l1,
+            quant_override,
+            human_override,
         )
 
     # ── Mode: quant_only ─────────────────────────────────────────────────
@@ -172,7 +183,8 @@ class HybridStrategy:
     ) -> pd.DataFrame:
         """Delegate to IndustryRotationV1.generate with overridden kwargs."""
         return self._quant_engine.generate(
-            factor_panels, close_panel,
+            factor_panels,
+            close_panel,
             n_industries=self.cfg.quant_n_industries,
             top_k_per_industry=self.cfg.quant_top_k_per_industry,
             rebal_days=self.cfg.quant_rebal_days,
@@ -196,7 +208,9 @@ class HybridStrategy:
         picks = self._load_picks(close_panel.index[0])
         industries = self._resolve_human_industries(picks, human_industries_override)
         if not industries:
-            logger.warning("No industries resolved for HUMAN_ONLY; emitting flat weights")
+            logger.warning(
+                "No industries resolved for HUMAN_ONLY; emitting flat weights"
+            )
             return self._flat_weights(close_panel)
 
         return self._build_human_portfolio(
@@ -224,7 +238,8 @@ class HybridStrategy:
         """
         # Quant weight matrix
         quant_weights = self._quant_engine.generate(
-            factor_panels, close_panel,
+            factor_panels,
+            close_panel,
             n_industries=self.cfg.quant_n_industries,
             top_k_per_industry=self.cfg.quant_top_k_per_industry,
             rebal_days=self.cfg.quant_rebal_days,
@@ -239,13 +254,16 @@ class HybridStrategy:
             quant_selected = list(quant_industries_override)
         else:
             quant_selected = self._top_industries_from_weights(
-                quant_weights, stock_to_l1, self.cfg.quant_n_industries,
+                quant_weights,
+                stock_to_l1,
+                self.cfg.quant_n_industries,
             )
 
         # Human side
         picks = self._load_picks(close_panel.index[0])
         human_selected = self._resolve_human_industries(
-            picks, human_industries_override,
+            picks,
+            human_industries_override,
         )[: self.cfg.human_n_industries]
 
         if human_selected and picks:
@@ -257,7 +275,8 @@ class HybridStrategy:
                 factor_panels=factor_panels,
             )
             weights = self._merge_weight_rows(
-                quant_weights, human_weights,
+                quant_weights,
+                human_weights,
                 quant_industries=quant_selected,
                 human_industries=set(human_selected),
                 stock_to_l1=stock_to_l1,
@@ -323,7 +342,10 @@ class HybridStrategy:
         if dmi is None or eps is None:
             # Fall back to equal weight on picks
             return self._equal_weight_picks(
-                close_panel, picks, industries, stock_to_l1,
+                close_panel,
+                picks,
+                industries,
+                stock_to_l1,
             )
 
         weights_list: list[pd.Series] = []
@@ -372,13 +394,17 @@ class HybridStrategy:
     ) -> pd.DataFrame:
         per = 1.0 / (len(industries) * self.cfg.human_top_k_per_industry)
         sym_to_w = {
-            p.symbol: per for p in picks
+            p.symbol: per
+            for p in picks
             if p.industry in industries and p.symbol in close_panel.columns
         }
-        df = pd.DataFrame(
-            [pd.Series(sym_to_w, name=dt) for dt in close_panel.index],
-        ).reindex(columns=close_panel.columns, fill_value=0.0).astype(float)
-        return df
+        return (
+            pd.DataFrame(
+                [pd.Series(sym_to_w, name=dt) for dt in close_panel.index],
+            )
+            .reindex(columns=close_panel.columns, fill_value=0.0)
+            .astype(float)
+        )
 
     def _merge_weight_rows(
         self,
@@ -405,7 +431,9 @@ class HybridStrategy:
             return quant_weights
 
         merged = pd.DataFrame(
-            0.0, index=common_idx, columns=quant_weights.columns,
+            0.0,
+            index=common_idx,
+            columns=quant_weights.columns,
         )
         for dt in common_idx:
             q_row = quant_weights.loc[dt]
@@ -426,7 +454,9 @@ class HybridStrategy:
 
     def _flat_weights(self, close_panel: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(
-            0.0, index=close_panel.index, columns=close_panel.columns,
+            0.0,
+            index=close_panel.index,
+            columns=close_panel.columns,
         ).astype(float)
 
     # ── End-to-end backtest (NAV + positions) ────────────────────────────
@@ -495,5 +525,7 @@ class HybridStrategy:
 
 
 __all__ = [
-    "HybridConfig", "HybridMode", "HybridStrategy",
+    "HybridConfig",
+    "HybridMode",
+    "HybridStrategy",
 ]

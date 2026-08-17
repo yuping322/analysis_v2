@@ -3,6 +3,7 @@
 - Corrected run_bt shift bug (only shift once)
 - 2018-2025, 20d rebalance, 0.8bp cost
 """
+
 from pathlib import Path
 
 import numpy as np
@@ -46,7 +47,10 @@ print(f"Close: {close.shape}")
 # Original run_bt() had w.shift(1) line 141 then (w.shift(1) * rets) line 145 = double shift.
 CORRECTED_PERIOD = ("2018-2025", "2018-01-02", "2025-12-31")
 
-def corrected_run_bt(close, factor, top_k=30, rebalance="20d", cost_bp=0.8, min_stocks=10):
+
+def corrected_run_bt(
+    close, factor, top_k=30, rebalance="20d", cost_bp=0.8, min_stocks=10
+):
     idx = factor.index.intersection(close.index).sort_values()
     cols = factor.columns.intersection(close.columns)
     f = factor.loc[idx, cols].sort_index()
@@ -98,6 +102,7 @@ def corrected_run_bt(close, factor, top_k=30, rebalance="20d", cost_bp=0.8, min_
         "avg_turnover": avg_turn,
     }
 
+
 # ── Build composite scores & backtest ──
 from analysis_v2.factors.cross_section_ops import build_composite
 
@@ -134,12 +139,16 @@ print(f"Saved: {csv_path}")
 # ── TOP-40 ──
 top = df.nlargest(40, "sharpe_ratio")
 print()
-print(f"{'='*110}")
+print(f"{'=' * 110}")
 print("  TOP-40 STRATEGIES  |  2018-2025 | 20d reb | 0.8bp cost")
-print(f"{'='*110}")
-print(f"  {'Rank':>4s} {'Display':38s} {'Group':14s} {'TopK':>4s} {'AnnRet':>7s} {'Sharpe':>7s} {'MDD':>8s} {'Win%':>5s} {'Turn':>6s}")
+print(f"{'=' * 110}")
+print(
+    f"  {'Rank':>4s} {'Display':38s} {'Group':14s} {'TopK':>4s} {'AnnRet':>7s} {'Sharpe':>7s} {'MDD':>8s} {'Win%':>5s} {'Turn':>6s}"
+)
 for i, (_, r) in enumerate(top.iterrows()):
-    print(f"  {i+1:>4d} {r['display']:38s} {r['group']:14s} {r['top_k']:>4d} {r['annual_return']:>+6.2%} {r['sharpe_ratio']:>+6.2f} {r['max_drawdown']:>+7.2%} {r['win_rate']:>4.1%} {r['avg_turnover']:>5.3f}")
+    print(
+        f"  {i + 1:>4d} {r['display']:38s} {r['group']:14s} {r['top_k']:>4d} {r['annual_return']:>+6.2%} {r['sharpe_ratio']:>+6.2f} {r['max_drawdown']:>+7.2%} {r['win_rate']:>4.1%} {r['avg_turnover']:>5.3f}"
+    )
 
 # ── Production comparison ──
 report = {
@@ -151,21 +160,29 @@ report = {
     "P6_SecondSalaryV1": (0.2821, 1.302),
 }
 print()
-print(f"{'='*80}")
+print(f"{'=' * 80}")
 print("  PRODUCTION — Report vs Unified v2 (corrected engine, strategy top_k)")
-print(f"{'='*80}")
-print(f"  {'Strategy':28s} {'Report AR':>10s} {'V2 AR':>9s} {'Report SP':>10s} {'V2 SP':>8s} {'TopK':>5s}")
+print(f"{'=' * 80}")
+print(
+    f"  {'Strategy':28s} {'Report AR':>10s} {'V2 AR':>9s} {'Report SP':>10s} {'V2 SP':>8s} {'TopK':>5s}"
+)
 for pname, (rep_ar, rep_sh) in report.items():
     n = df[df["strategy"] == pname]
     if n.empty:
         print(f"  {ALL_STRATEGIES[pname].display:28s}  {'MISSING':>28s}")
         continue
     r = n.iloc[0]
-    print(f"  {ALL_STRATEGIES[pname].display:28s} {rep_ar:>+9.2%} {r['annual_return']:>+8.2%} {rep_sh:>9.2f} {r['sharpe_ratio']:>7.2f} {r['top_k']:>4.0f}")
+    print(
+        f"  {ALL_STRATEGIES[pname].display:28s} {rep_ar:>+9.2%} {r['annual_return']:>+8.2%} {rep_sh:>9.2f} {r['sharpe_ratio']:>7.2f} {r['top_k']:>4.0f}"
+    )
 
 # ── Market base ──
 eq_ret = c_slice.pct_change(fill_method=None).fillna(0.0)
 eq_cum = (1.0 + eq_ret.mean(axis=1)).cumprod()
-eq_ann = float((1.0 + (eq_cum.iloc[-1]-1)) ** (1.0/(len(eq_ret)/252)) - 1.0)
-eq_sh = float(eq_ret.mean(axis=1).mean() / eq_ret.mean(axis=1).std() * np.sqrt(252)) if eq_ret.mean(axis=1).std() > 1e-12 else 0.0
+eq_ann = float((1.0 + (eq_cum.iloc[-1] - 1)) ** (1.0 / (len(eq_ret) / 252)) - 1.0)
+eq_sh = (
+    float(eq_ret.mean(axis=1).mean() / eq_ret.mean(axis=1).std() * np.sqrt(252))
+    if eq_ret.mean(axis=1).std() > 1e-12
+    else 0.0
+)
 print(f"  等权市场基准 (全A 5698只): AnnRet={eq_ann:>+6.2%} Sharpe={eq_sh:>5.2f}")

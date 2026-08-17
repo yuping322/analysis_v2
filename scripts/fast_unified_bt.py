@@ -1,4 +1,5 @@
 """Fast unified backtest — corrected engine, all runnable strategies."""
+
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,11 @@ from analysis_v2.ml.platform.components.strategy.strategy_registry import ALL_ST
 runnable = {}
 for name, meta in ALL_STRATEGIES.items():
     fnames = list(meta.weights.keys())
-    if fnames and not any(f.startswith("__") for f in fnames) and all(f in avail for f in fnames):
+    if (
+        fnames
+        and not any(f.startswith("__") for f in fnames)
+        and all(f in avail for f in fnames)
+    ):
         runnable[name] = meta
 
 print(f"Runnable: {len(runnable)}")
@@ -61,13 +66,18 @@ def corrected_bt(close, factor, top_k=30, rebalance="20d", cost_bp=0.8, min_stoc
         return {}
     days, yr = len(net), len(net) / 252.0
     tr = float(eq.iloc[-1]) - 1.0
-    ar = float((1.0 + tr)**(1.0/yr) - 1.0) if tr > -1 else -1.0
-    return dict(
-        total_return=tr, annual_return=ar,
-        sharpe_ratio=float(net.mean()/net.std()*np.sqrt(252)) if net.std()>1e-12 else 0.0,
-        max_drawdown=float((eq/eq.cummax()-1.0).min()),
-        win_rate=float((net>0).mean()), avg_turnover=float(turnover.mean()),
-    )
+    ar = float((1.0 + tr) ** (1.0 / yr) - 1.0) if tr > -1 else -1.0
+    return {
+        "total_return": tr,
+        "annual_return": ar,
+        "sharpe_ratio": float(net.mean() / net.std() * np.sqrt(252))
+        if net.std() > 1e-12
+        else 0.0,
+        "max_drawdown": float((eq / eq.cummax() - 1.0).min()),
+        "win_rate": float((net > 0).mean()),
+        "avg_turnover": float(turnover.mean()),
+    }
+
 
 ps, pe = "2018-01-02", "2025-12-31"
 c_slice = close.loc[ps:pe]
@@ -79,7 +89,7 @@ for sname, meta in sorted(runnable.items()):
     except Exception:
         continue
     f_slice = composite.loc[ps:pe]
-    tk = int(getattr(meta, 'top_k', 30) or 30)
+    tk = int(getattr(meta, "top_k", 30) or 30)
     d = corrected_bt(c_slice, f_slice, top_k=tk, rebalance="20d", cost_bp=0.8)
     if d:
         d["strategy"] = sname
@@ -93,10 +103,12 @@ df = pd.DataFrame(results)
 df.to_csv(OUT / "unified_v2_20260707.csv", index=False)
 
 # Print top-10
-print(f"\n{'='*100}")
+print(f"\n{'=' * 100}")
 print("TOP-10")
 for i, (_, r) in enumerate(df.nlargest(10, "sharpe_ratio").iterrows()):
-    print(f"  {i+1}. {r['display']:35s} {r['group']:14s} K={r['top_k']:.0f} AR={r['annual_return']:>+6.2%} SP={r['sharpe_ratio']:>+5.2f} MDD={r['max_drawdown']:>+6.2%}")
+    print(
+        f"  {i + 1}. {r['display']:35s} {r['group']:14s} K={r['top_k']:.0f} AR={r['annual_return']:>+6.2%} SP={r['sharpe_ratio']:>+5.2f} MDD={r['max_drawdown']:>+6.2%}"
+    )
 
 # Report comparison
 report = {
@@ -107,10 +119,12 @@ report = {
     "P5_CleanV1": (0.0990, 0.454),
     "P6_SecondSalaryV1": (0.2821, 1.302),
 }
-print(f"\n{'='*70}")
+print(f"\n{'=' * 70}")
 for pn, (ar, sp) in report.items():
     r = df[df["strategy"] == pn]
     if r.empty:
         continue
     r = r.iloc[0]
-    print(f"  {ALL_STRATEGIES[pn].display:28s} | 报告AR={ar:>+6.2%} 新AR={r['annual_return']:>+6.2%} | 报告SP={sp:>5.2f} 新SP={r['sharpe_ratio']:>5.2f} | K={r['top_k']:.0f}")
+    print(
+        f"  {ALL_STRATEGIES[pn].display:28s} | 报告AR={ar:>+6.2%} 新AR={r['annual_return']:>+6.2%} | 报告SP={sp:>5.2f} 新SP={r['sharpe_ratio']:>5.2f} | K={r['top_k']:.0f}"
+    )

@@ -70,9 +70,14 @@ def safe_corr(a: pd.DataFrame, b: pd.DataFrame) -> float:
     return float(x.corr(y, method="spearman"))
 
 
-def evaluate_one(cache: FactorCache, evaluator: FactorEval,
-                 name: str, rets: pd.DataFrame,
-                 close: pd.DataFrame, vol: pd.DataFrame) -> dict:
+def evaluate_one(
+    cache: FactorCache,
+    evaluator: FactorEval,
+    name: str,
+    rets: pd.DataFrame,
+    close: pd.DataFrame,
+    vol: pd.DataFrame,
+) -> dict:
     """对单个因子做深度评估."""
     out_dir = OUT_BASE / name
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -86,8 +91,13 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
     common_d = f.index.intersection(rets.index)
     common_s = f.columns.intersection(rets.columns)
     if len(common_d) < 10 or len(common_s) < 30:
-        logger.warning(f"{name}: insufficient alignment ({len(common_d)} dates, {len(common_s)} stocks)")
-        return {"factor": name, "error": f"insufficient alignment ({len(common_d)}d, {len(common_s)}s)"}
+        logger.warning(
+            f"{name}: insufficient alignment ({len(common_d)} dates, {len(common_s)} stocks)"
+        )
+        return {
+            "factor": name,
+            "error": f"insufficient alignment ({len(common_d)}d, {len(common_s)}s)",
+        }
 
     f_aligned = f.loc[common_d, common_s]
     r_aligned = rets.loc[common_d, common_s]
@@ -135,14 +145,20 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
             running_max = cum.expanding().max()
             drawdown = (cum - running_max) / running_max.replace(0, np.nan)
             max_dd = float(drawdown.min())
-            ann_ret = float(cum.iloc[-1] ** (252 / len(cum)) - 1) if cum.iloc[-1] > 0 and len(cum) > 1 else float("nan")
+            ann_ret = (
+                float(cum.iloc[-1] ** (252 / len(cum)) - 1)
+                if cum.iloc[-1] > 0 and len(cum) > 1
+                else float("nan")
+            )
 
     # ── Rolling IC IR (60d) ──
     rolling_ir_60d = float("nan")
     if len(ic_series) >= 60:
-        rolling_ir = ic_series.rolling(60).apply(
-            lambda x: x.mean() / x.std() if x.std() > 0 else 0, raw=False
-        ).dropna()
+        rolling_ir = (
+            ic_series.rolling(60)
+            .apply(lambda x: x.mean() / x.std() if x.std() > 0 else 0, raw=False)
+            .dropna()
+        )
         if not rolling_ir.empty:
             rolling_ir_60d = float(rolling_ir.mean())
 
@@ -156,7 +172,9 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
         try:
             r_lag = rets.shift(-lag).loc[common_d, common_s]
             ic_lag = evaluator.ic(f_aligned, r_lag)
-            decay[f"lag_{lag}"] = float(ic_lag.mean()) if hasattr(ic_lag, "mean") else float("nan")
+            decay[f"lag_{lag}"] = (
+                float(ic_lag.mean()) if hasattr(ic_lag, "mean") else float("nan")
+            )
         except Exception:
             decay[f"lag_{lag}"] = float("nan")
 
@@ -167,8 +185,7 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
             if isinstance(groups, pd.DataFrame) and "mean" in groups.columns:
                 # facade.group_returns returns DataFrame with index=group, columns=[mean,std,sharpe,...]
                 grp_summary = {
-                    str(g): float(groups.loc[g, "mean"])
-                    for g in groups.index
+                    str(g): float(groups.loc[g, "mean"]) for g in groups.index
                 }
                 if len(groups) >= 2:
                     grp_summary["long_short"] = float(
@@ -183,12 +200,28 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
         "factor": name,
         "n_dates": len(common_d),
         "n_stocks": len(common_s),
-        "ic_mean": float(ic_summary.get("mean_ic", ic_summary.get("ic_mean", np.nan)) if ic_summary else np.nan),
-        "ic_std": float(ic_summary.get("std_ic", ic_summary.get("ic_std", np.nan)) if ic_summary else np.nan),
-        "ic_ir": float(ic_summary.get("ir", ic_summary.get("ic_ir", np.nan)) if ic_summary else np.nan),
+        "ic_mean": float(
+            ic_summary.get("mean_ic", ic_summary.get("ic_mean", np.nan))
+            if ic_summary
+            else np.nan
+        ),
+        "ic_std": float(
+            ic_summary.get("std_ic", ic_summary.get("ic_std", np.nan))
+            if ic_summary
+            else np.nan
+        ),
+        "ic_ir": float(
+            ic_summary.get("ir", ic_summary.get("ic_ir", np.nan))
+            if ic_summary
+            else np.nan
+        ),
         "t_stat": float(ic_summary.get("t_stat", np.nan) if ic_summary else np.nan),
         "p_value": float(ic_summary.get("p_value", np.nan) if ic_summary else np.nan),
-        "ic_pos_ratio": float(ic_summary.get("ic_positive_ratio", ic_summary.get("pos_pct", np.nan)) if ic_summary else np.nan),
+        "ic_pos_ratio": float(
+            ic_summary.get("ic_positive_ratio", ic_summary.get("pos_pct", np.nan))
+            if ic_summary
+            else np.nan
+        ),
         "rolling_ir_60d": rolling_ir_60d,
         "coverage": float(quality.get("coverage", np.nan) if quality else np.nan),
         "nan_ratio": float(quality.get("nan_ratio", np.nan) if quality else np.nan),
@@ -205,30 +238,31 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
         json.dump(metrics, fp, indent=2, default=str)
 
     # ── Markdown report ──
-    md = [f"# {name} — 深度评估报告\n",
-          f"**周期**: {START} ~ {END}\n",
-          f"**覆盖**: {len(common_d)} 交易日 × {len(common_s)} 标的\n\n",
-          "## 1. IC 指标\n\n",
-          "| 指标 | 值 |\n|---|---|\n",
-          f"| IC mean | {metrics['ic_mean']:.4f} |\n",
-          f"| IC std | {metrics['ic_std']:.4f} |\n",
-          f"| IC IR | {metrics['ic_ir']:.3f} |\n",
-          f"| t-stat | {metrics['t_stat']:.2f} |\n",
-          f"| p-value | {metrics['p_value']:.4f} |\n",
-          f"| IC positive ratio | {metrics['ic_pos_ratio']:.2%} |\n",
-          f"| 60d 滚动 IR 均值 | {metrics['rolling_ir_60d']:.3f} |\n\n",
-          "## 2. 数据质量\n\n",
-          "| 指标 | 值 |\n|---|---|\n",
-          f"| coverage | {metrics['coverage']:.2%} |\n",
-          f"| NaN ratio | {metrics['nan_ratio']:.2%} |\n\n",
-          "## 3. 多空收益\n\n",
-          "| 指标 | 值 |\n|---|---|\n",
-          f"| 年化收益 | {metrics['long_short_annual_return']:.2%} |\n",
-          f"| 夏普比 | {metrics['long_short_sharpe']:.3f} |\n",
-          f"| 最大回撤 | {metrics['long_short_max_dd']:.2%} |\n\n",
-          "## 4. IC 衰减\n\n",
-          "| Lag | IC |\n|---|---|\n",
-          ]
+    md = [
+        f"# {name} — 深度评估报告\n",
+        f"**周期**: {START} ~ {END}\n",
+        f"**覆盖**: {len(common_d)} 交易日 × {len(common_s)} 标的\n\n",
+        "## 1. IC 指标\n\n",
+        "| 指标 | 值 |\n|---|---|\n",
+        f"| IC mean | {metrics['ic_mean']:.4f} |\n",
+        f"| IC std | {metrics['ic_std']:.4f} |\n",
+        f"| IC IR | {metrics['ic_ir']:.3f} |\n",
+        f"| t-stat | {metrics['t_stat']:.2f} |\n",
+        f"| p-value | {metrics['p_value']:.4f} |\n",
+        f"| IC positive ratio | {metrics['ic_pos_ratio']:.2%} |\n",
+        f"| 60d 滚动 IR 均值 | {metrics['rolling_ir_60d']:.3f} |\n\n",
+        "## 2. 数据质量\n\n",
+        "| 指标 | 值 |\n|---|---|\n",
+        f"| coverage | {metrics['coverage']:.2%} |\n",
+        f"| NaN ratio | {metrics['nan_ratio']:.2%} |\n\n",
+        "## 3. 多空收益\n\n",
+        "| 指标 | 值 |\n|---|---|\n",
+        f"| 年化收益 | {metrics['long_short_annual_return']:.2%} |\n",
+        f"| 夏普比 | {metrics['long_short_sharpe']:.3f} |\n",
+        f"| 最大回撤 | {metrics['long_short_max_dd']:.2%} |\n\n",
+        "## 4. IC 衰减\n\n",
+        "| Lag | IC |\n|---|---|\n",
+    ]
     for lag, val in metrics["ic_decay"].items():
         md.append(f"| {lag} | {val:.4f} |\n")
     md.append("\n## 5. 与市场因子相关性\n\n")
@@ -267,13 +301,15 @@ def main() -> None:
     all_metrics = []
     for i, c in enumerate(champions):
         name = c["name"]
-        logger.info(f"\n[{i+1}/{len(champions)}] {name}")
+        logger.info(f"\n[{i + 1}/{len(champions)}] {name}")
         try:
             m = evaluate_one(cache, evaluator, name, rets, close, vol)
             all_metrics.append(m)
-            logger.info(f"  IC={m.get('ic_mean', float('nan')):.4f}  IR={m.get('ic_ir', float('nan')):.3f}  "
-                        f"Sharpe={m.get('long_short_sharpe', float('nan')):.3f}  "
-                        f"MaxDD={m.get('long_short_max_dd', float('nan')):.2%}")
+            logger.info(
+                f"  IC={m.get('ic_mean', float('nan')):.4f}  IR={m.get('ic_ir', float('nan')):.3f}  "
+                f"Sharpe={m.get('long_short_sharpe', float('nan')):.3f}  "
+                f"MaxDD={m.get('long_short_max_dd', float('nan')):.2%}"
+            )
         except Exception as e:
             logger.error(f"  {name}: {e}")
             all_metrics.append({"factor": name, "error": str(e)[:200]})
@@ -284,17 +320,21 @@ def main() -> None:
         json.dump(all_metrics, f, indent=2, default=str)
 
     # 排序表格
-    md = ["# 17 Champion 深度评估汇总\n",
-          f"**周期**: {START} ~ {END}\n\n",
-          "| Rank | Factor | IC Mean | IC IR | t-stat | L/S Sharpe | L/S MaxDD | Coverage | 滚动 60d IR |\n",
-          "|------|--------|---------|--------|--------|-----------|-----------|----------|------------|\n"]
+    md = [
+        "# 17 Champion 深度评估汇总\n",
+        f"**周期**: {START} ~ {END}\n\n",
+        "| Rank | Factor | IC Mean | IC IR | t-stat | L/S Sharpe | L/S MaxDD | Coverage | 滚动 60d IR |\n",
+        "|------|--------|---------|--------|--------|-----------|-----------|----------|------------|\n",
+    ]
     valid = [m for m in all_metrics if "ic_mean" in m]
     valid.sort(key=lambda x: abs(x.get("ic_ir", 0) or 0), reverse=True)
     for i, m in enumerate(valid):
-        md.append(f"| {i+1} | {m['factor']} | {m['ic_mean']:.4f} | {m['ic_ir']:.3f} | "
-                  f"{m['t_stat']:.2f} | {m['long_short_sharpe']:.3f} | "
-                  f"{m['long_short_max_dd']:.2%} | {m['coverage']:.2%} | "
-                  f"{m['rolling_ir_60d']:.3f} |\n")
+        md.append(
+            f"| {i + 1} | {m['factor']} | {m['ic_mean']:.4f} | {m['ic_ir']:.3f} | "
+            f"{m['t_stat']:.2f} | {m['long_short_sharpe']:.3f} | "
+            f"{m['long_short_max_dd']:.2%} | {m['coverage']:.2%} | "
+            f"{m['rolling_ir_60d']:.3f} |\n"
+        )
     md.append("\n## 多重共线性矩阵 (因子之间 IC sortOrder 相关)\n\n")
     md.append("> 基于 IC 序列的相关性，|corr| > 0.9 视为高度冗余\n\n")
 

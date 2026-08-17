@@ -68,8 +68,7 @@ def clear() -> None:
         _df_key_map.clear()
     if n_income or n_balance or n_cashflow or n_col or n_ttm:
         logger.info(
-            "fin cache cleared: income=%d balance=%d cashflow=%d col=%d ttm=%d "
-            "keys=%d",
+            "fin cache cleared: income=%d balance=%d cashflow=%d col=%d ttm=%d keys=%d",
             n_income,
             n_balance,
             n_cashflow,

@@ -9,7 +9,11 @@ class TestThemeRegistry:
     def test_theme_registry(self) -> None:
         registry = ThemeRegistry()
         n_before = len(registry.list_themes())
-        t = Theme(name="test_theme", symbols=["000001.XSHE", "000002.XSHE"], description="test")
+        t = Theme(
+            name="test_theme",
+            symbols=["000001.XSHE", "000002.XSHE"],
+            description="test",
+        )
         registry.register_theme(t)
         assert "test_theme" in registry.list_themes()
         assert registry.get_basket("test_theme") == ["000001.XSHE", "000002.XSHE"]

@@ -1,4 +1,5 @@
 """VaR-driven position sizing cap is bounded and safe for empty inputs."""
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -30,8 +31,12 @@ def test_var_cap_too_short():
 def test_var_cap_high_vol_reduces_size():
     rets_low = _returns(vol=0.005)
     rets_high = _returns(vol=0.05)
-    cap_low = compute_var_capped_size(rets_low, var_horizon_days=5, max_position_pct=0.20, budget_pct=0.02)
-    cap_high = compute_var_capped_size(rets_high, var_horizon_days=5, max_position_pct=0.20, budget_pct=0.02)
+    cap_low = compute_var_capped_size(
+        rets_low, var_horizon_days=5, max_position_pct=0.20, budget_pct=0.02
+    )
+    cap_high = compute_var_capped_size(
+        rets_high, var_horizon_days=5, max_position_pct=0.20, budget_pct=0.02
+    )
     assert cap_low is not None
     assert cap_high is not None
     assert cap_high < cap_low  # higher vol → smaller cap

@@ -97,18 +97,28 @@ def momentum_aware_weights(
     Returns:
         DataFrame(dates × factor_cols) of momentum-aware weights
     """
-    mean_ic = rolling_ic_weights(factor_panel, returns_panel, window=window, min_stocks=min_stocks, min_obs=min_obs)
+    mean_ic = rolling_ic_weights(
+        factor_panel,
+        returns_panel,
+        window=window,
+        min_stocks=min_stocks,
+        min_obs=min_obs,
+    )
     if mean_ic.empty:
         return pd.DataFrame()
 
     # Rolling std of IC for IR
     daily_ics = {}
     for col in factor_panel.columns:
-        ic_series = cross_sectional_ic(factor_panel[[col]], returns_panel, min_stocks=min_stocks)
+        ic_series = cross_sectional_ic(
+            factor_panel[[col]], returns_panel, min_stocks=min_stocks
+        )
         daily_ics[col] = ic_series
     ic_df = pd.DataFrame(daily_ics)
 
-    rolling_std = ic_df.rolling(window=ir_window, min_periods=min_obs).std().replace(0, np.nan)
+    rolling_std = (
+        ic_df.rolling(window=ir_window, min_periods=min_obs).std().replace(0, np.nan)
+    )
     rolling_ir = mean_ic / rolling_std
 
     weights = mean_ic * rolling_ir.abs()
@@ -222,17 +232,23 @@ def combine_with_timing(
         DataFrame(date × symbol) of combined factor values
     """
     if isinstance(factor_panels, dict) and len(factor_panels) == 0:
-        raise ValueError("factor_panels is empty")
+        msg = "factor_panels is empty"
+        raise ValueError(msg)
     if isinstance(factor_panels, dict) and len(factor_panels) == 1:
-        name, panel = next(iter(factor_panels.items()))
+        _name, panel = next(iter(factor_panels.items()))
         return panel
 
     if isinstance(factor_panels, dict):
         return _combine_dict_with_timing(
-            factor_panels, returns_panel,
-            method=method, window=window, ir_window=ir_window,
-            normalize=normalize, min_stocks=min_stocks,
-            l2_lambda=l2_lambda, turnover_lambda=turnover_lambda,
+            factor_panels,
+            returns_panel,
+            method=method,
+            window=window,
+            ir_window=ir_window,
+            normalize=normalize,
+            min_stocks=min_stocks,
+            l2_lambda=l2_lambda,
+            turnover_lambda=turnover_lambda,
         )
 
     # DataFrame path
@@ -240,18 +256,31 @@ def combine_with_timing(
     names = list(multi.columns)
     # Compute timing weights
     if method == "rolling_ic":
-        weights = rolling_ic_weights(multi, returns_panel, window=window, min_stocks=min_stocks)
+        weights = rolling_ic_weights(
+            multi, returns_panel, window=window, min_stocks=min_stocks
+        )
     elif method == "momentum_aware":
-        weights = momentum_aware_weights(multi, returns_panel, window=window, ir_window=ir_window, min_stocks=min_stocks)
+        weights = momentum_aware_weights(
+            multi,
+            returns_panel,
+            window=window,
+            ir_window=ir_window,
+            min_stocks=min_stocks,
+        )
     else:
         raise ValueError(f"Unknown method: {method}")
 
     if weights.empty:
-        logger.warning("No valid weights computed, falling back to equal-weight average")
+        logger.warning(
+            "No valid weights computed, falling back to equal-weight average"
+        )
         n = len(names)
-        return multi.mean(axis=1).to_frame("combined").reindex(
-            columns=multi.columns, method="ffill"
-        ).fillna(0.0)
+        return (
+            multi.mean(axis=1)
+            .to_frame("combined")
+            .reindex(columns=multi.columns, method="ffill")
+            .fillna(0.0)
+        )
 
     # Normalize
     if normalize == "softmax":
@@ -259,11 +288,17 @@ def combine_with_timing(
     elif normalize == "minmax":
         weights = _minmax_weights(weights)
     elif normalize == "l2_regularized":
-        weights = _l2_regularized_weights(weights, l2_lambda=l2_lambda, turnover_lambda=turnover_lambda)
+        weights = _l2_regularized_weights(
+            weights, l2_lambda=l2_lambda, turnover_lambda=turnover_lambda
+        )
     # "none" → use raw weights as-is
 
     # Apply weights
-    combined = pd.DataFrame(0.0, index=multi.index, columns=multi.columns if isinstance(multi, pd.DataFrame) else multi.index)
+    combined = pd.DataFrame(
+        0.0,
+        index=multi.index,
+        columns=multi.columns if isinstance(multi, pd.DataFrame) else multi.index,
+    )
     if not isinstance(multi, pd.DataFrame):
         combined = pd.DataFrame(index=combined.index)
 
@@ -273,13 +308,12 @@ def combine_with_timing(
         w = weights[col].reindex(multi.index).fillna(0.0).values
         combined_values += w * multi[col].values
 
-    result = pd.DataFrame(
+    return pd.DataFrame(
         combined_values,
         index=multi.index,
         columns=multi.columns if isinstance(multi, pd.DataFrame) else multi.index,
     )
 
-    return result
 
 
 def _combine_dict_with_timing(
@@ -304,14 +338,14 @@ def _combine_dict_with_timing(
     names = list(factor_panels.keys())
 
     # Common dates across all factors + returns
-    common_dates = sorted(set.intersection(
-        *[set(p.index) for p in factor_panels.values()],
-        set(returns_panel.index),
-    ))
-    if len(common_dates) < window + 20:
-        raise ValueError(
-            f"Not enough dates ({len(common_dates)}) for window={window}"
+    common_dates = sorted(
+        set.intersection(
+            *[set(p.index) for p in factor_panels.values()],
+            set(returns_panel.index),
         )
+    )
+    if len(common_dates) < window + 20:
+        raise ValueError(f"Not enough dates ({len(common_dates)}) for window={window}")
 
     # Per-factor IC: one IC series per factor (across all stocks)
     ic_dict: dict[str, pd.Series] = {}
@@ -327,14 +361,17 @@ def _combine_dict_with_timing(
         weights_raw = ic_df.rolling(window=window, min_periods=20).mean()
     elif method == "momentum_aware":
         mean_ic = ic_df.rolling(window=window, min_periods=20).mean()
-        ic_std = ic_df.rolling(window=ir_window, min_periods=20).std().replace(0, np.nan)
+        ic_std = (
+            ic_df.rolling(window=ir_window, min_periods=20).std().replace(0, np.nan)
+        )
         weights_raw = mean_ic / ic_std * mean_ic
     else:
         raise ValueError(f"Unknown method: {method}")
 
     weights_raw = weights_raw.dropna(how="all")
     if weights_raw.empty:
-        raise ValueError("No valid rolling IC weights computed")
+        msg = "No valid rolling IC weights computed"
+        raise ValueError(msg)
 
     # Normalize
     if normalize == "softmax":
@@ -342,7 +379,9 @@ def _combine_dict_with_timing(
     elif normalize == "minmax":
         weights = _minmax_weights(weights_raw)
     elif normalize == "l2_regularized":
-        weights = _l2_regularized_weights(weights_raw, l2_lambda=l2_lambda, turnover_lambda=turnover_lambda)
+        weights = _l2_regularized_weights(
+            weights_raw, l2_lambda=l2_lambda, turnover_lambda=turnover_lambda
+        )
     else:
         weights = weights_raw.fillna(0.0)
 
@@ -358,8 +397,7 @@ def _combine_dict_with_timing(
         coverage += (~p.isna()).astype(int)
 
     # Stocks with zero coverage from any factor get NaN (excluded from selection)
-    combined = combined.where(coverage > 0, np.nan)
-    return combined
+    return combined.where(coverage > 0, np.nan)
 
 
 def evaluate_timing_improvement(
@@ -401,7 +439,10 @@ def evaluate_timing_improvement(
             combined = static_combined
         else:
             combined = combine_with_timing(
-                factor_panels, returns_panel, method=method, window=window  # type: ignore[arg-type]
+                factor_panels,
+                returns_panel,
+                method=method,
+                window=window,  # type: ignore[arg-type]
             )
 
         ic_series = cross_sectional_ic(

@@ -43,9 +43,7 @@ OUTPUT_DIR = Path("data_cache/temp/research")
 # ── Momentum Score ──────────────────────────────────────────────
 
 
-def compute_momentum_panel(
-    close_panel: pd.DataFrame, window: int
-) -> pd.DataFrame:
+def compute_momentum_panel(close_panel: pd.DataFrame, window: int) -> pd.DataFrame:
     """向量化计算动量得分面板。
 
     对每只股票的过去 window 个交易日做 log(close) ~ time 的 OLS 回归：
@@ -57,7 +55,8 @@ def compute_momentum_panel(
     返回 date × symbol 的 DataFrame。
     """
     if window < 5:
-        raise ValueError("window too short")
+        msg = "window too short"
+        raise ValueError(msg)
 
     log_close = np.log(close_panel.astype(np.float64))
     n_dates = len(log_close)
@@ -85,7 +84,7 @@ def compute_momentum_panel(
         # R² = 1 - SS_res / SS_tot
         y_pred = y_mean + slope[None, :] * t_centered
         ss_res = ((y - y_pred) ** 2).sum(axis=0)
-        ss_tot = (y_centered ** 2).sum(axis=0)
+        ss_tot = (y_centered**2).sum(axis=0)
         with np.errstate(divide="ignore", invalid="ignore"):
             r2 = np.where(ss_tot > 1e-15, 1.0 - ss_res / ss_tot, 0.0)
         r2 = np.clip(r2, 0.0, 1.0)
@@ -121,9 +120,7 @@ def compute_ic_series(
     common_dates = momentum_panel.index.intersection(fwd_ret_panel.index)
     ic_values = []
     for dt in common_dates:
-        ic = cross_sectional_ic(
-            momentum_panel.loc[dt], fwd_ret_panel.loc[dt]
-        )
+        ic = cross_sectional_ic(momentum_panel.loc[dt], fwd_ret_panel.loc[dt])
         ic_values.append(ic)
     return pd.Series(ic_values, index=common_dates)
 
@@ -131,7 +128,12 @@ def compute_ic_series(
 def ic_summary(ic_series: pd.Series) -> dict:
     ic_series = ic_series.dropna()
     if len(ic_series) < 5:
-        return {"mean_ic": np.nan, "ic_ir": np.nan, "t_stat": np.nan, "hit_rate": np.nan}
+        return {
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "t_stat": np.nan,
+            "hit_rate": np.nan,
+        }
     mean_ic = ic_series.mean()
     std_ic = ic_series.std(ddof=1)
     ic_ir = mean_ic / std_ic if std_ic > 1e-10 else 0.0
@@ -173,15 +175,27 @@ def get_market_cap_tiers(
             # 尝试邻近日期
             for offset in range(-5, 6):
                 from datetime import datetime, timedelta
-                d = (datetime.strptime(ref_date[:10], "%Y-%m-%d") + timedelta(days=offset)).strftime("%Y-%m-%d")
-                alt = Path("data_cache") / "market_data" / "daily" / "daily_basic" / f"date={d}"
+
+                d = (
+                    datetime.strptime(ref_date[:10], "%Y-%m-%d")
+                    + timedelta(days=offset)
+                ).strftime("%Y-%m-%d")
+                alt = (
+                    Path("data_cache")
+                    / "market_data"
+                    / "daily"
+                    / "daily_basic"
+                    / f"date={d}"
+                )
                 if alt.exists():
                     files = list(alt.glob("*.parquet"))
                     if files:
                         df = pd.read_parquet(files[0])
                         break
             else:
-                logger.warning("No daily_basic data found near %s, using equal weight", ref_date)
+                logger.warning(
+                    "No daily_basic data found near %s, using equal weight", ref_date
+                )
                 return _fallback_tiers(close_panel)
     except Exception as e:
         logger.warning("Failed to load daily_basic: %s, using equal weight", e)
@@ -209,7 +223,7 @@ def _fallback_tiers(close_panel: pd.DataFrame) -> dict[str, list[str]]:
     return {
         "large": symbols[:third],
         "mid": symbols[third : 2 * third],
-        "small": symbols[2 * third:],
+        "small": symbols[2 * third :],
     }
 
 
@@ -242,10 +256,9 @@ def analyze_period(
 
     # 预计算全部前向收益
     from analysis_v2.core.factor_cache import FactorCache as FC
+
     temp_cache = FC()
-    fwd_ret_panels = temp_cache.forward_returns(
-        close, periods=FORWARD_DAYS
-    )
+    fwd_ret_panels = temp_cache.forward_returns(close, periods=FORWARD_DAYS)
 
     rows = []
     for w in WINDOWS:
@@ -279,9 +292,7 @@ def format_ic_heatmap(df: pd.DataFrame, metric: str = "mean_ic") -> str:
     pivot.index.name = "win\\fwd"
 
     lines = [f"### {metric} by (window, forward_days)\n"]
-    lines.append(
-        "| " + " | ".join([""] + [str(c) for c in pivot.columns]) + " |"
-    )
+    lines.append("| " + " | ".join([""] + [str(c) for c in pivot.columns]) + " |")
     lines.append("|" + "|".join(["---"] * (len(pivot.columns) + 1)) + "|")
 
     for win in pivot.index:
@@ -292,7 +303,7 @@ def format_ic_heatmap(df: pd.DataFrame, metric: str = "mean_ic") -> str:
                 formatted.append("—")
             else:
                 formatted.append(f"{v:.4f}")
-        lines.append("| " + " | ".join([str(win)] + formatted) + " |")
+        lines.append("| " + " | ".join([str(win), *formatted]) + " |")
 
     return "\n".join(lines)
 
@@ -308,7 +319,9 @@ def format_comparison_table(
 
     for fwd in FORWARD_DAYS:
         lines.append(f"\n**Forward={fwd}d**")
-        lines.append(f"| {group_col} | best_window | {metric} | ic_ir | t_stat | hit_rate |")
+        lines.append(
+            f"| {group_col} | best_window | {metric} | ic_ir | t_stat | hit_rate |"
+        )
         lines.append("|---|---:|---:|---:|---:|---:|")
         for grp in groups:
             sub = results[(results["forward"] == fwd) & (results[group_col] == grp)]
@@ -352,7 +365,9 @@ def main():
         print("ERROR: 无法加载收盘数据")
         return
     elapsed = time.time() - t0
-    print(f"    加载 {len(close):,} 日 × {len(close.columns):,} 只股票 ({elapsed:.0f}s)")
+    print(
+        f"    加载 {len(close):,} 日 × {len(close.columns):,} 只股票 ({elapsed:.0f}s)"
+    )
 
     # 2. 全周期分析
     print("\n[2] 全周期分析...")
@@ -368,7 +383,7 @@ def main():
             continue
         res = analyze_period(sub_close, name)
         period_results.append(res)
-    period_df = pd.concat([all_results] + period_results, ignore_index=True)
+    period_df = pd.concat([all_results, *period_results], ignore_index=True)
     period_df.to_parquet(OUTPUT_DIR / "momentum_subperiods.parquet")
 
     # 4. 市值分层
@@ -438,9 +453,7 @@ def main():
     # 表4: 市值分层最优窗口对比
     lines.append("## 6. 市值分层最优窗口对比")
     lines.append("")
-    lines.append(
-        format_comparison_table(tier_df, "mean_ic", "period")
-    )
+    lines.append(format_comparison_table(tier_df, "mean_ic", "period"))
     lines.append("")
 
     # 表5: 完整数据表（全周期）
@@ -472,10 +485,9 @@ def main():
         lines.append("")
 
     # 找到整体最优窗口（按 |mean_ic| × |ic_ir| 排序——更强的信号）
-    all_results["signal_strength"] = (
-        all_results["mean_ic"].abs()
-        * all_results["ic_ir"].abs().clip(0, 2)
-    )
+    all_results["signal_strength"] = all_results["mean_ic"].abs() * all_results[
+        "ic_ir"
+    ].abs().clip(0, 2)
     for fwd in FORWARD_DAYS:
         sub = all_results[all_results["forward"] == fwd]
         best = sub.loc[sub["signal_strength"].idxmax()]
@@ -511,8 +523,7 @@ def main():
         best_wins = []
         for pname in ["2018-2020", "2020-2022", "2022-2024", "2024-2026"]:
             sub = period_df[
-                (period_df["period"] == pname)
-                & (period_df["forward"] == fwd)
+                (period_df["period"] == pname) & (period_df["forward"] == fwd)
             ].copy()
             if not sub.empty:
                 sub["ss"] = sub["mean_ic"].abs() * sub["ic_ir"].abs().clip(0, 2)
@@ -527,8 +538,7 @@ def main():
         parts = []
         for tier_name in ["large", "mid", "small"]:
             sub = tier_df[
-                (tier_df["period"] == tier_name)
-                & (tier_df["forward"] == fwd)
+                (tier_df["period"] == tier_name) & (tier_df["forward"] == fwd)
             ].copy()
             if not sub.empty:
                 sub["ss"] = sub["mean_ic"].abs() * sub["ic_ir"].abs().clip(0, 2)

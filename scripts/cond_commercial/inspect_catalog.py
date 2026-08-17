@@ -9,6 +9,7 @@
 - output/catalog.json : catalog.csv 的 JSON 版
 - output/CATALOG_SUMMARY.md : 人类可读总结
 """
+
 from __future__ import annotations
 
 import json
@@ -34,7 +35,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 def scan_one_file(path: Path, factor_cols: list[str]) -> dict | None:
     """读取一个 parquet, 返回 {date, factor_cols 统计}."""
     try:
-        df = pd.read_parquet(path, columns=["date"] + factor_cols)
+        df = pd.read_parquet(path, columns=["date", *factor_cols])
     except Exception as e:
         print(f"  [ERR] {path.name}: {type(e).__name__}: {e}")
         return None
@@ -98,7 +99,7 @@ def main():
     file_count_by_year: dict[str, int] = {}
 
     last_report = time.time()
-    for idx, (year, path, n_cols_expected) in enumerate(all_files):
+    for idx, (year, path, _n_cols_expected) in enumerate(all_files):
         # 检查 schema 一致性
         try:
             pf = pq.ParquetFile(path, memory_map=True)
@@ -147,11 +148,15 @@ def main():
                 pass
 
         if time.time() - last_report > 30 or idx == len(all_files) - 1:
-            print(f"  [{idx+1}/{n_total_files}] {path.name} 因子={len(stats)} 用时={time.time()-t0:.0f}s")
+            print(
+                f"  [{idx + 1}/{n_total_files}] {path.name} 因子={len(stats)} 用时={time.time() - t0:.0f}s"
+            )
             last_report = time.time()
 
-    print(f"\n扫描完成: {n_total_files} 文件, {len(dates_seen)} 唯一日期, {len(stats)} 因子")
-    print(f"用时: {time.time()-t0:.1f}s")
+    print(
+        f"\n扫描完成: {n_total_files} 文件, {len(dates_seen)} 唯一日期, {len(stats)} 因子"
+    )
+    print(f"用时: {time.time() - t0:.1f}s")
 
     # === 3. 整理 catalog ===
     rows = []
@@ -160,18 +165,20 @@ def main():
         nan_ratio = s["nan_cells"] / max(s["total_cells"], 1)
         vmin = s["value_min"] if s["value_min"] != np.inf else None
         vmax = s["value_max"] if s["value_max"] != -np.inf else None
-        rows.append({
-            "factor": name,
-            "n_files": s["n_files"],
-            "coverage": round(coverage, 4),
-            "total_cells": s["total_cells"],
-            "nan_cells": s["nan_cells"],
-            "nan_ratio": round(nan_ratio, 4),
-            "first_date": s["first_date"],
-            "last_date": s["last_date"],
-            "value_min": vmin,
-            "value_max": vmax,
-        })
+        rows.append(
+            {
+                "factor": name,
+                "n_files": s["n_files"],
+                "coverage": round(coverage, 4),
+                "total_cells": s["total_cells"],
+                "nan_cells": s["nan_cells"],
+                "nan_ratio": round(nan_ratio, 4),
+                "first_date": s["first_date"],
+                "last_date": s["last_date"],
+                "value_min": vmin,
+                "value_max": vmax,
+            }
+        )
     catalog = pd.DataFrame(rows).sort_values("factor")
     catalog.to_csv(OUT / "catalog.csv", index=False)
     print(f"\n[OK] catalog.csv: {len(catalog)} 行")
@@ -203,19 +210,110 @@ def main():
             return "alpha191"
         if any(k in nl for k in ("alpha", "momentum", "mom_", "reversal", "price_")):
             return "momentum"
-        if any(k in nl for k in ("volume", "vol_", "amount", "turnover", "vwap", "obv", "mfi", "cmf", "force")):
+        if any(
+            k in nl
+            for k in (
+                "volume",
+                "vol_",
+                "amount",
+                "turnover",
+                "vwap",
+                "obv",
+                "mfi",
+                "cmf",
+                "force",
+            )
+        ):
             return "volume_flow"
-        if any(k in nl for k in ("rsi", "macd", "ema", "ma_", "bbic", "boll", "atr", "adx", "cci", "kdj", "wr_", "willr", "roc", "trix", "aroon", "bear", "bull", "tema", "kama")):
+        if any(
+            k in nl
+            for k in (
+                "rsi",
+                "macd",
+                "ema",
+                "ma_",
+                "bbic",
+                "boll",
+                "atr",
+                "adx",
+                "cci",
+                "kdj",
+                "wr_",
+                "willr",
+                "roc",
+                "trix",
+                "aroon",
+                "bear",
+                "bull",
+                "tema",
+                "kama",
+            )
+        ):
             return "technical"
-        if any(k in nl for k in ("pb_", "pe_", "ps_", "pcf_", "dividend", "pbratio", "peratio")):
+        if any(
+            k in nl
+            for k in ("pb_", "pe_", "ps_", "pcf_", "dividend", "pbratio", "peratio")
+        ):
             return "valuation"
-        if any(k in nl for k in ("bps", "roe", "roa", "roic", "margin", "profit", "eps", "sue", "bps", "ocf", "cash_", "debt_", "current_", "quick_", "asset_", "leverage", "equity", "accrual", "f_score", "m_score", "altman", "rfscore", "yoy_")):
+        if any(
+            k in nl
+            for k in (
+                "bps",
+                "roe",
+                "roa",
+                "roic",
+                "margin",
+                "profit",
+                "eps",
+                "sue",
+                "bps",
+                "ocf",
+                "cash_",
+                "debt_",
+                "current_",
+                "quick_",
+                "asset_",
+                "leverage",
+                "equity",
+                "accrual",
+                "f_score",
+                "m_score",
+                "altman",
+                "rfscore",
+                "yoy_",
+            )
+        ):
             return "fundamental"
-        if any(k in nl for k in ("score", "combined", "zscore", "future_return", "vwma", "tvar", "tvstd", "tvma_")):
+        if any(
+            k in nl
+            for k in (
+                "score",
+                "combined",
+                "zscore",
+                "future_return",
+                "vwma",
+                "tvar",
+                "tvstd",
+                "tvma_",
+            )
+        ):
             return "composite"
-        if any(k in nl for k in ("vstd", "vosc", "vroc", "vdiff", "vdea", "vmacd", "vema")):
+        if any(
+            k in nl for k in ("vstd", "vosc", "vroc", "vdiff", "vdea", "vmacd", "vema")
+        ):
             return "volume_tech"
-        if name in {"close", "open", "high", "low", "volume", "amount", "vwap", "is_limit", "date", "symbol"}:
+        if name in {
+            "close",
+            "open",
+            "high",
+            "low",
+            "volume",
+            "amount",
+            "vwap",
+            "is_limit",
+            "date",
+            "symbol",
+        }:
             return "market_ohlcv"
         return "other"
 
@@ -224,7 +322,9 @@ def main():
 
     # === 6. JSON 输出 ===
     json_rows = catalog.to_dict(orient="records")
-    (OUT / "catalog.json").write_text(json.dumps(json_rows, default=str, ensure_ascii=False))
+    (OUT / "catalog.json").write_text(
+        json.dumps(json_rows, default=str, ensure_ascii=False)
+    )
     print(f"[OK] catalog.json: {len(json_rows)} 因子")
 
     # === 7. Summary Markdown ===
@@ -305,9 +405,15 @@ def main():
         "| 因子 | 类别 | coverage |",
         "|---|---|---|",
     ]
-    only = catalog[~catalog["in_local_cache"]].sort_values("coverage", ascending=False).head(30)
+    only = (
+        catalog[~catalog["in_local_cache"]]
+        .sort_values("coverage", ascending=False)
+        .head(30)
+    )
     for _, r in only.iterrows():
-        summary_lines.append(f"| `{r['factor']}` | {r['category']} | {r['coverage']:.3f} |")
+        summary_lines.append(
+            f"| `{r['factor']}` | {r['category']} | {r['coverage']:.3f} |"
+        )
     summary_lines.append("")
 
     # 全部商业独有列表 (用于 Phase B)
@@ -331,7 +437,9 @@ def main():
         "Phase B 分析时优先测试这批因子:",
         "",
     ]
-    priority = catalog[(~catalog["in_local_cache"]) & (catalog["coverage"] >= 0.3)].sort_values("coverage", ascending=False)
+    priority = catalog[
+        (~catalog["in_local_cache"]) & (catalog["coverage"] >= 0.3)
+    ].sort_values("coverage", ascending=False)
     if len(priority):
         summary_lines.append(f"共 {len(priority)} 个,清单:")
         summary_lines.append("")
@@ -346,7 +454,7 @@ def main():
     (OUT / "CATALOG_SUMMARY.md").write_text("\n".join(summary_lines))
     print("[OK] CATALOG_SUMMARY.md")
 
-    print(f"\n总耗时: {time.time()-t0:.0f}s")
+    print(f"\n总耗时: {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

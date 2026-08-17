@@ -2,6 +2,7 @@
 
 零依赖, 总是可用, 适合作为兜底通道。
 """
+
 from __future__ import annotations
 
 import logging

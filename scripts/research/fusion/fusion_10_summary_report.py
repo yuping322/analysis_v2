@@ -78,21 +78,25 @@ def run() -> None:
         m = _extract_metrics(data)
         method = METHOD_NAMES.get(i, f"fusion_{i:02d}")
         goal = METHOD_GOALS.get(i, "—")
-        rows.append({
-            "Rank": len(rows) + 1,
-            "Method": method,
-            "AnnRet": f"{m['AnnRet']:.1f}%",
-            "Sharpe": f"{m['Sharpe']:.2f}",
-            "MDD": f"{m['MDD']:.1f}%",
-            "Calmar": f"{m['Calmar']:.2f}",
-            "IC": f"{m['IC']:.2f}",
-            "IR": f"{m['IR']:.2f}",
-            "WinRate": f"{m['WinRate']:.1f}%",
-            "Goal": goal,
-        })
+        rows.append(
+            {
+                "Rank": len(rows) + 1,
+                "Method": method,
+                "AnnRet": f"{m['AnnRet']:.1f}%",
+                "Sharpe": f"{m['Sharpe']:.2f}",
+                "MDD": f"{m['MDD']:.1f}%",
+                "Calmar": f"{m['Calmar']:.2f}",
+                "IC": f"{m['IC']:.2f}",
+                "IR": f"{m['IR']:.2f}",
+                "WinRate": f"{m['WinRate']:.1f}%",
+                "Goal": goal,
+            }
+        )
 
     if not rows:
-        print("  未找到任何 fusion 结果（data_cache/temp/research/fusion/fusion_*_*/result.json）")
+        print(
+            "  未找到任何 fusion 结果（data_cache/temp/research/fusion/fusion_*_*/result.json）"
+        )
         return
 
     rows.sort(key=lambda r: float(r["Sharpe"]), reverse=True)
@@ -108,13 +112,16 @@ def run() -> None:
     best_calmar = max(rows, key=lambda r: float(r["Calmar"]))
     best_winrate = max(rows, key=lambda r: float(r["WinRate"].rstrip("%")))
 
-    summary({
-        "最佳 Sharpe": f"{best_sharpe['Method']}（{best_sharpe['Sharpe']}）",
-        "最佳年化收益": f"{best_annret['Method']}（{best_annret['AnnRet']}）",
-        "最小回撤": f"{best_mdd['Method']}（{best_mdd['MDD']}）",
-        "最佳 Calmar": f"{best_calmar['Method']}（{best_calmar['Calmar']}）",
-        "最佳胜率": f"{best_winrate['Method']}（{best_winrate['WinRate']}）",
-    }, title="各维度最优")
+    summary(
+        {
+            "最佳 Sharpe": f"{best_sharpe['Method']}（{best_sharpe['Sharpe']}）",
+            "最佳年化收益": f"{best_annret['Method']}（{best_annret['AnnRet']}）",
+            "最小回撤": f"{best_mdd['Method']}（{best_mdd['MDD']}）",
+            "最佳 Calmar": f"{best_calmar['Method']}（{best_calmar['Calmar']}）",
+            "最佳胜率": f"{best_winrate['Method']}（{best_winrate['WinRate']}）",
+        },
+        title="各维度最优",
+    )
 
     print()
     print("  ─── 建议 ───")

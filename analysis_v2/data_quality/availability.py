@@ -41,7 +41,7 @@ class SourceStatus:
 
 def _check_one_is_available(name: str, timeout: float) -> tuple[str, SourceStatus]:
     """`is_available()` 探活——轻量，不实际取数。"""
-    from .sources import create_source  # noqa: PLC0415
+    from .sources import create_source
 
     t0 = time.monotonic()
     ds_holder: list[Any] = [None]
@@ -99,8 +99,8 @@ def _check_one_is_available(name: str, timeout: float) -> tuple[str, SourceStatu
 
 def _check_one_fetch_test(name: str, _timeout: float) -> tuple[str, SourceStatus]:
     """真实取数测试——对 stock_daily 拉 1 条记录，拉到才算真可用。"""
-    from .comparator import ALL_CONFIGS  # noqa: PLC0415
-    from .sources import fetch_from_sources  # noqa: PLC0415
+    from .comparator import ALL_CONFIGS
+    from .sources import fetch_from_sources
 
     t0 = time.monotonic()
     config = ALL_CONFIGS["stock_daily"]()
@@ -149,7 +149,7 @@ def check_sources(
         fetch_test: False（默认）= 只探活 `is_available()`；True = 真实
             取数测试（匹配 scoring_rules.score_availability 原行为）。
     """
-    from .sources import available_sources  # noqa: PLC0415
+    from .sources import available_sources
 
     resolved = sources if sources is not None else available_sources()
     check_fn: Callable[[str, float], tuple[str, SourceStatus]] = (

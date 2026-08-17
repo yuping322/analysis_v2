@@ -3,6 +3,7 @@
 Top-N 做多 + Bottom-K 做空，控制行业暴露为 0。
 这也是方向2的底层引擎。
 """
+
 from __future__ import annotations
 
 import sys
@@ -14,7 +15,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -33,7 +36,9 @@ def long_short_backtest(
     n_short: int = 10,
     rebal_days: int = 5,
 ) -> dict:
-    close = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
+    close = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
     close = close.loc[start:end].copy()
 
     # 动量因子：近lookback日涨幅排名
@@ -41,11 +46,15 @@ def long_short_backtest(
     # 先截面 rank（0~1）→ 做多高位，做空低位
     mom_rank = raw_mom.rank(axis=1, ascending=True, method="first", pct=True)
     # 标准化为 zscore
-    mom_z = mom_rank.sub(mom_rank.mean(axis=1), axis=0).div(mom_rank.std(axis=1), axis=0)
+    mom_z = mom_rank.sub(mom_rank.mean(axis=1), axis=0).div(
+        mom_rank.std(axis=1), axis=0
+    )
 
     weights = pd.DataFrame(0.0, index=close.index, columns=close.columns)
     start_dt = pd.Timestamp(start)
-    rebal_dates = pd.date_range(start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D")
+    rebal_dates = pd.date_range(
+        start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D"
+    )
 
     for dt in rebal_dates:
         if dt not in mom_z.index:
@@ -76,6 +85,7 @@ def long_short_backtest(
     short_rets = (weights.clip(upper=0) * rets).sum(axis=1).dropna()
 
     from analysis_v2.evaluation.statistics import FactorEval
+
     ev = FactorEval()
     ic = pd.Series(dtype=float)
     try:
@@ -90,13 +100,25 @@ def long_short_backtest(
         ann_ret = float(cum.iloc[-1] ** (252 / n_days) - 1)
         sharpe = float(port_rets.mean() / port_rets.std() * np.sqrt(252))
         max_dd = float((cum / cum.cummax() - 1).min())
-        ann_long = float((1 + long_rets).cumprod().iloc[-1] ** (252 / len(long_rets)) - 1) if len(long_rets) > 0 else 0
-        ann_short = float((1 + short_rets).cumprod().iloc[-1] ** (252 / len(short_rets)) - 1) if len(short_rets) > 0 else 0
+        ann_long = (
+            float((1 + long_rets).cumprod().iloc[-1] ** (252 / len(long_rets)) - 1)
+            if len(long_rets) > 0
+            else 0
+        )
+        ann_short = (
+            float((1 + short_rets).cumprod().iloc[-1] ** (252 / len(short_rets)) - 1)
+            if len(short_rets) > 0
+            else 0
+        )
     else:
         ann_ret = sharpe = max_dd = ann_long = ann_short = 0.0
 
     ic_mean = float(ic.mean()) if not ic.empty else 0.0
-    ic_ir = float(ic.mean() / ic.std() * np.sqrt(252)) if len(ic) > 1 and ic.std() > 0 else 0.0
+    ic_ir = (
+        float(ic.mean() / ic.std() * np.sqrt(252))
+        if len(ic) > 1 and ic.std() > 0
+        else 0.0
+    )
 
     return {
         "strategy": "long_short_momentum",
@@ -137,7 +159,15 @@ def main() -> int:
         for n_long in [5, 10, 15]:
             for n_short in [5, 10]:
                 for rebal in [5, 10]:
-                    r = long_short_backtest(daily, start, end, lookback=lb, n_long=n_long, n_short=n_short, rebal_days=rebal)
+                    r = long_short_backtest(
+                        daily,
+                        start,
+                        end,
+                        lookback=lb,
+                        n_long=n_long,
+                        n_short=n_short,
+                        rebal_days=rebal,
+                    )
                     results.append(r)
 
     best = max(results, key=lambda x: x["sharpe_gross"]) if results else {}
@@ -147,7 +177,9 @@ def main() -> int:
         "phase": "dir1_ls",
         "kill_1_pass": kill_pass,
         "best_sharpe": best.get("sharpe_gross", 0),
-        "best_params": {k: best.get(k) for k in ["lookback", "n_long", "n_short", "rebal_days"]},
+        "best_params": {
+            k: best.get(k) for k in ["lookback", "n_long", "n_short", "rebal_days"]
+        },
         "best_ann_ret": best.get("annual_return", 0),
         "best_ic_ir": best.get("ic_ir", 0),
         "long_short_spread": best.get("long_short_spread", 0),

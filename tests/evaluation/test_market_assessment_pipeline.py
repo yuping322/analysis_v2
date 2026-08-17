@@ -27,7 +27,6 @@ from analysis_v2.evaluation.pipeline.market_assessment._presets import (
 
 
 class TestGetResolvedPresetAll:
-
     def test_all_presets_resolve(self):
         """Every preset name resolves to a non-empty list."""
         for name in PRESET_NAMES:
@@ -41,9 +40,7 @@ class TestGetResolvedPresetAll:
             lower = get_resolved_preset(name.lower())
             upper = get_resolved_preset(name.upper())
             title = get_resolved_preset(name.capitalize())
-            assert lower == upper == title, (
-                f"Case mismatch for preset '{name}'"
-            )
+            assert lower == upper == title, f"Case mismatch for preset '{name}'"
 
     def test_18d_is_superset_of_4d(self):
         """18D contains all 4D dims."""
@@ -87,7 +84,6 @@ class TestGetResolvedPresetAll:
 
 
 class TestAnalyzeMarketStateEdgeCases:
-
     def test_single_dimension(self):
         """Single dimension should still produce valid state."""
         rng = np.random.default_rng(42)
@@ -151,7 +147,9 @@ class TestAnalyzeMarketStateEdgeCases:
             index=pd.date_range("2026-05-01", periods=60, freq="D"),
         )
         result = _analyze_market_state(dim_alpha, {})
-        assert result["state"] == "broad_strength", f"Got {result['state']}: {result['dimensions']}"
+        assert result["state"] == "broad_strength", (
+            f"Got {result['state']}: {result['dimensions']}"
+        )
 
     def test_broad_weakness(self):
         """All dims at low percentile → 'broad_weakness'."""
@@ -165,7 +163,9 @@ class TestAnalyzeMarketStateEdgeCases:
             index=pd.date_range("2026-05-01", periods=60, freq="D"),
         )
         result = _analyze_market_state(dim_alpha, {})
-        assert result["state"] == "broad_weakness", f"Got {result['state']}: {result['dimensions']}"
+        assert result["state"] == "broad_weakness", (
+            f"Got {result['state']}: {result['dimensions']}"
+        )
 
     def test_mixed_state_when_none_trigger(self):
         """When no specific trigger matches, state is 'mixed'."""
@@ -219,13 +219,15 @@ class TestAnalyzeMarketStateEdgeCases:
 # Public API: assess() — error handling
 # ══════════════════════════════════════════
 
-@pytest.mark.skip(reason="Requires real factor data (calls assess() which loads factors from disk)")
 
+@pytest.mark.skip(
+    reason="Requires real factor data (calls assess() which loads factors from disk)"
+)
 class TestAssessAPIErrorHandling:
-
     def test_assess_raises_on_unknown_preset(self):
         """Unknown preset raises ValueError."""
         from analysis_v2.evaluation.pipeline.market_assessment import assess
+
         with pytest.raises(ValueError, match="Unknown preset"):
             assess(preset="nonexistent_nonsense_preset")
 
@@ -235,6 +237,7 @@ class TestAssessAPIErrorHandling:
             assess,
             get_preset_dimensions,
         )
+
         # We can't run assess() with real data, but we can verify
         # that a custom list is accepted (will fail on data availability,
         # not on the argument validation)
@@ -258,6 +261,7 @@ class TestAssessAPIErrorHandling:
             assess_full,
             assess_active,
         )
+
         # Just verify they accept the right args and don't crash on startup
         for fn in [assess_4d, assess_full, assess_active]:
             try:
@@ -275,6 +279,7 @@ class TestAssessAPIErrorHandling:
         """get_results with nonexistent directory returns None."""
         from analysis_v2.evaluation.pipeline.market_assessment import get_results
         from pathlib import Path
+
         result = get_results(out_dir=Path("/tmp/nonexistent_market_analysis_xyz"))
         assert result is None
 
@@ -284,6 +289,7 @@ class TestAssessAPIErrorHandling:
             get_preset_dimensions,
             list_presets,
         )
+
         presets = list_presets()
         for name in presets:
             dims = get_preset_dimensions(name)
@@ -293,6 +299,7 @@ class TestAssessAPIErrorHandling:
     def test_preset_descriptions_smoke(self):
         """All preset descriptions are non-empty."""
         from analysis_v2.evaluation.pipeline.market_assessment import list_presets
+
         presets = list_presets()
         for name, desc in presets.items():
             assert isinstance(desc, str) and len(desc) > 0, (
@@ -313,6 +320,7 @@ class TestFactorLoaderIntegration:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             DIMENSION_FACTOR_MAP,
         )
+
         for dim in ("Defense", "Alpha", "SMB", "Theme"):
             assert dim in DIMENSION_FACTOR_MAP, (
                 f"Core dim '{dim}' missing from DIMENSION_FACTOR_MAP"
@@ -323,22 +331,20 @@ class TestFactorLoaderIntegration:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             DIMENSION_FACTOR_MAP,
         )
+
         for dim, cfg in DIMENSION_FACTOR_MAP.items():
             assert "factors" in cfg, f"Dim '{dim}' missing 'factors' key"
-            assert isinstance(cfg["factors"], list), (
-                f"Dim '{dim}' factors not a list"
-            )
+            assert isinstance(cfg["factors"], list), f"Dim '{dim}' factors not a list"
 
     def test_invert_list_is_list(self):
         """Invert key is a list if present."""
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             DIMENSION_FACTOR_MAP,
         )
+
         for dim, cfg in DIMENSION_FACTOR_MAP.items():
             if "invert" in cfg:
-                assert isinstance(cfg["invert"], list), (
-                    f"Dim '{dim}' invert not a list"
-                )
+                assert isinstance(cfg["invert"], list), f"Dim '{dim}' invert not a list"
                 # invert factors should be a subset of factors
                 for f in cfg["invert"]:
                     assert f in cfg["factors"], (

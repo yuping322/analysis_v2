@@ -81,7 +81,12 @@ class TestComputeFactorReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
-        panel = pd.DataFrame(np.nan, index=pd.date_range("2026-06-01", periods=5), columns=["000001", "000002"])
+
+        panel = pd.DataFrame(
+            np.nan,
+            index=pd.date_range("2026-06-01", periods=5),
+            columns=["000001", "000002"],
+        )
         result = _compute_factor_return(panel)
         assert isinstance(result, pd.Series)
         assert result.empty
@@ -91,6 +96,7 @@ class TestComputeFactorReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         panel = pd.DataFrame(
             np.random.randn(1, 5000).astype(float),
             index=pd.DatetimeIndex(["2026-07-02"], name="date"),
@@ -106,6 +112,7 @@ class TestComputeFactorReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         panel = pd.DataFrame(
             np.random.randn(1, 29).astype(float),
             index=pd.DatetimeIndex(["2026-07-02"], name="date"),
@@ -120,6 +127,7 @@ class TestComputeFactorReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         panel = _make_panel(n_dates=5, n_symbols=5)
         result = _compute_factor_return(panel)
         assert isinstance(result, pd.Series)
@@ -130,6 +138,7 @@ class TestComputeFactorReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=5, freq="D")
         syms = [f"{i:06d}" for i in range(100)]
@@ -144,6 +153,7 @@ class TestComputeFactorReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         panel = _make_panel(n_dates=10, n_symbols=5000, seed=42)
         result = _compute_factor_return(panel)
         assert len(result) <= 10
@@ -154,6 +164,7 @@ class TestComputeFactorReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         panel = _make_panel(n_dates=20, n_symbols=5000, seed=42)
         result = _compute_factor_return(panel)
         assert len(result) > 0
@@ -169,7 +180,10 @@ class TestComputeFactorReturnInverted:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return_inverted,
         )
-        panel = pd.DataFrame(np.nan, index=pd.date_range("2026-06-01", periods=5), columns=["000001"])
+
+        panel = pd.DataFrame(
+            np.nan, index=pd.date_range("2026-06-01", periods=5), columns=["000001"]
+        )
         result = _compute_factor_return_inverted(panel)
         assert result.empty
 
@@ -178,6 +192,7 @@ class TestComputeFactorReturnInverted:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return_inverted,
         )
+
         panel = _make_panel(n_dates=5, n_symbols=5, seed=42)
         result = _compute_factor_return_inverted(panel)
         assert result.empty
@@ -187,6 +202,7 @@ class TestComputeFactorReturnInverted:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return_inverted,
         )
+
         panel = _make_panel(n_dates=10, n_symbols=5000, seed=42)
         result = _compute_factor_return_inverted(panel)
         assert len(result) > 0
@@ -197,6 +213,7 @@ class TestComputeFactorReturnInverted:
             _compute_factor_return,
             _compute_factor_return_inverted,
         )
+
         rng = np.random.default_rng(99)
         dates = pd.date_range("2026-06-01", periods=5, freq="D")
         syms = [f"{i:06d}" for i in range(500)]
@@ -210,7 +227,9 @@ class TestComputeFactorReturnInverted:
             aligned = pd.concat([normal, inverted], axis=1).dropna()
             if len(aligned) >= 3:
                 corr = aligned.iloc[:, 0].corr(aligned.iloc[:, 1])
-                assert corr > 0.99, f"Expected near-identical results for inverted (double negation), got {corr}"
+                assert corr > 0.99, (
+                    f"Expected near-identical results for inverted (double negation), got {corr}"
+                )
 
 
 # ==========================================================
@@ -226,6 +245,7 @@ class TestComputeFactorLongShortReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_factor_long_short_return,
         )
+
         panel = pd.DataFrame()
         result = compute_factor_long_short_return(panel)
         assert result.empty
@@ -235,6 +255,7 @@ class TestComputeFactorLongShortReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_factor_long_short_return,
         )
+
         panel = _make_panel(n_dates=5, n_symbols=5, seed=42)
         result = compute_factor_long_short_return(panel)
         assert result.empty
@@ -244,12 +265,15 @@ class TestComputeFactorLongShortReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_factor_long_short_return,
         )
+
         panel = pd.DataFrame(
             np.random.randn(1, 5000),
             index=pd.DatetimeIndex(["2026-07-02"]),
             columns=[f"{i:06d}" for i in range(5000)],
         )
-        ret_panel = _make_ret_panel(n_dates=41, n_symbols=5000, start_date="2026-05-01", seed=42)
+        ret_panel = _make_ret_panel(
+            n_dates=41, n_symbols=5000, start_date="2026-05-01", seed=42
+        )
         result = compute_factor_long_short_return(panel, ret_panel=ret_panel)
         assert len(result) == 1
 
@@ -258,6 +282,7 @@ class TestComputeFactorLongShortReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_factor_long_short_return,
         )
+
         panel = _make_panel(n_dates=10, n_symbols=5000, seed=42)
         ret_panel = _make_ret_panel(n_dates=10, n_symbols=5000, seed=42)
         result = compute_factor_long_short_return(panel, ret_panel=ret_panel)
@@ -270,6 +295,7 @@ class TestComputeFactorLongShortReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_factor_long_short_return,
         )
+
         panel = _make_panel(n_dates=10, n_symbols=500, seed=42)
         normal = compute_factor_long_short_return(panel, invert=False)
         inverted = compute_factor_long_short_return(panel, invert=True)
@@ -284,8 +310,11 @@ class TestComputeFactorLongShortReturn:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_factor_long_short_return,
         )
+
         panel = _make_panel(n_dates=5, n_symbols=5000, seed=42, start_date="2026-06-25")
-        ret_panel = _make_ret_panel(n_dates=3, n_symbols=5000, seed=42, start_date="2026-06-25")
+        ret_panel = _make_ret_panel(
+            n_dates=3, n_symbols=5000, seed=42, start_date="2026-06-25"
+        )
         result = compute_factor_long_short_return(panel, ret_panel=ret_panel)
         # Should have some result (via fallback)
         assert len(result) >= 0
@@ -304,6 +333,7 @@ class TestComputeDimDailyAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         result = compute_dim_daily_alpha({})
         assert isinstance(result, pd.DataFrame)
         assert result.empty
@@ -313,6 +343,7 @@ class TestComputeDimDailyAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         dim_factors = {"Defense": {}}
         result = compute_dim_daily_alpha(dim_factors)
         assert "Defense" not in result.columns
@@ -322,6 +353,7 @@ class TestComputeDimDailyAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         panel = _make_panel(n_dates=10, n_symbols=5000, seed=42)
         dim_factors = {"SMB": {"natural_log_of_market_cap": panel}}
         result = compute_dim_daily_alpha(dim_factors)
@@ -333,6 +365,7 @@ class TestComputeDimDailyAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         p1 = _make_panel(n_dates=10, n_symbols=5000, seed=1)
         p2 = _make_panel(n_dates=10, n_symbols=5000, seed=2)
         dim_factors = {
@@ -347,6 +380,7 @@ class TestComputeDimDailyAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         dim_config = {
             "VolatilityRisk": {
                 "factors": ["volatility_20"],
@@ -357,7 +391,9 @@ class TestComputeDimDailyAlpha:
         panel = _make_panel(n_dates=10, n_symbols=5000, seed=42)
         dim_factors = {"VolatilityRisk": {"volatility_20": panel}}
         ret_panel = _make_ret_panel(n_dates=10, n_symbols=5000, seed=42)
-        result = compute_dim_daily_alpha(dim_factors, dim_config=dim_config, ret_panel=ret_panel)
+        result = compute_dim_daily_alpha(
+            dim_factors, dim_config=dim_config, ret_panel=ret_panel
+        )
         assert "VolatilityRisk" in result.columns
 
     def test_dates_are_sorted(self):
@@ -365,6 +401,7 @@ class TestComputeDimDailyAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         dates = pd.DatetimeIndex(["2026-06-03", "2026-06-01", "2026-06-02"])
         syms = [f"{i:06d}" for i in range(5000)]
         data = np.random.randn(3, 5000)
@@ -378,6 +415,7 @@ class TestComputeDimDailyAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         valid_panel = _make_panel(n_dates=10, n_symbols=5000, seed=42)
         nan_panel = pd.DataFrame(
             np.nan,
@@ -407,6 +445,7 @@ class TestComputeSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.5], "Alpha": [-0.3]},
             index=pd.DatetimeIndex(["2026-07-02"]),
@@ -420,6 +459,7 @@ class TestComputeSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         dim_alpha = pd.DataFrame()
         result = compute_significance(dim_alpha)
         assert result.empty
@@ -429,6 +469,7 @@ class TestComputeSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         dim_alpha = pd.DataFrame(
             np.nan,
             index=pd.date_range("2026-06-01", periods=20),
@@ -442,6 +483,7 @@ class TestComputeSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             {"Defense": rng.normal(0.05, 1, 60)},
@@ -460,6 +502,7 @@ class TestComputeSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.5] * 30},
             index=pd.date_range("2026-06-01", periods=30, freq="D"),
@@ -474,6 +517,7 @@ class TestComputeSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             {d: rng.normal(0.05, 1, 60) for d in ["Defense", "Alpha", "SMB", "Theme"]},
@@ -497,6 +541,7 @@ class TestRollingDimScores:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             rolling_dim_scores,
         )
+
         result = rolling_dim_scores(pd.DataFrame())
         assert isinstance(result, dict)
         assert len(result) == 0
@@ -506,8 +551,10 @@ class TestRollingDimScores:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             rolling_dim_scores,
         )
+
         dim_alpha = pd.DataFrame(
-            np.random.randn(5, 2), columns=["Defense", "Alpha"],
+            np.random.randn(5, 2),
+            columns=["Defense", "Alpha"],
             index=pd.date_range("2026-06-25", periods=5, freq="D"),
         )
         result = rolling_dim_scores(dim_alpha)
@@ -519,8 +566,10 @@ class TestRollingDimScores:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             rolling_dim_scores,
         )
+
         dim_alpha = pd.DataFrame(
-            np.random.randn(30, 2), columns=["Defense", "Alpha"],
+            np.random.randn(30, 2),
+            columns=["Defense", "Alpha"],
             index=pd.date_range("2026-06-01", periods=30, freq="D"),
         )
         result = rolling_dim_scores(dim_alpha)
@@ -532,6 +581,7 @@ class TestRollingDimScores:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             rolling_dim_scores,
         )
+
         dim_alpha = pd.DataFrame(
             np.random.randn(120, 4),
             columns=["Defense", "Alpha", "SMB", "Theme"],
@@ -559,6 +609,7 @@ class TestDimDailyView:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             dim_daily_view,
         )
+
         result = dim_daily_view(pd.DataFrame())
         assert result["market_regime"] == "unknown"
         assert result["date"] is None
@@ -568,8 +619,10 @@ class TestDimDailyView:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             dim_daily_view,
         )
+
         dim_alpha = pd.DataFrame(
-            np.random.randn(5, 2), columns=["Defense", "Alpha"],
+            np.random.randn(5, 2),
+            columns=["Defense", "Alpha"],
             index=pd.date_range("2026-06-25", periods=5, freq="D"),
         )
         result = dim_daily_view(dim_alpha)
@@ -582,11 +635,13 @@ class TestDimDailyView:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             dim_daily_view,
         )
+
         rng = np.random.default_rng(42)
         data = rng.normal(0, 0.5, (60, 4))
         data[-1] = [0.8, 0.2, 2.5, 0.1]
         dim_alpha = pd.DataFrame(
-            data, columns=["Defense", "Alpha", "SMB", "Theme"],
+            data,
+            columns=["Defense", "Alpha", "SMB", "Theme"],
             index=pd.date_range("2026-05-01", periods=60, freq="D"),
         )
         result = dim_daily_view(dim_alpha)
@@ -597,11 +652,13 @@ class TestDimDailyView:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             dim_daily_view,
         )
+
         rng = np.random.default_rng(42)
         data = rng.normal(0, 0.5, (60, 4))
         data[-1] = [2.5, -2.0, 0.2, 0.1]
         dim_alpha = pd.DataFrame(
-            data, columns=["Defense", "Alpha", "SMB", "Theme"],
+            data,
+            columns=["Defense", "Alpha", "SMB", "Theme"],
             index=pd.date_range("2026-05-01", periods=60, freq="D"),
         )
         result = dim_daily_view(dim_alpha)
@@ -621,6 +678,7 @@ class TestTTest1Samp:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             t_test_1samp,
         )
+
         s = pd.Series([0.1, 0.2, 0.3])
         result = t_test_1samp(s)
         assert result == {}
@@ -630,6 +688,7 @@ class TestTTest1Samp:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             t_test_1samp,
         )
+
         s = pd.Series([np.nan] * 15)
         result = t_test_1samp(s)
         assert result == {}
@@ -639,6 +698,7 @@ class TestTTest1Samp:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             t_test_1samp,
         )
+
         s = pd.Series([0.5] * 20)
         result = t_test_1samp(s)
         assert result == {} or abs(result.get("t", 0)) < 1e-10
@@ -648,6 +708,7 @@ class TestTTest1Samp:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             t_test_1samp,
         )
+
         s = pd.Series(np.random.default_rng(42).normal(0, 1, 60))
         result = t_test_1samp(s)
         assert "n" in result
@@ -664,6 +725,7 @@ class TestRollingSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             rolling_significance,
         )
+
         s = pd.Series(np.random.randn(10))
         result = rolling_significance(s, window=20)
         assert result["nom_windows"] == 0
@@ -675,6 +737,7 @@ class TestRollingSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             rolling_significance,
         )
+
         rng = np.random.default_rng(42)
         s = pd.Series(rng.normal(0.3, 1, 100))
         result = rolling_significance(s, window=24)
@@ -686,6 +749,7 @@ class TestRollingSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             rolling_significance,
         )
+
         s = pd.Series([0.5] * 50)
         result = rolling_significance(s, window=24)
         assert result["nom_windows"] == 0
@@ -699,6 +763,7 @@ class TestRunSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             run_significance,
         )
+
         dim_alpha = pd.DataFrame()
         result = run_significance(alpha=dim_alpha)
         assert result.empty
@@ -708,6 +773,7 @@ class TestRunSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             run_significance,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             {"Defense": rng.normal(0.05, 1, 60)},
@@ -722,6 +788,7 @@ class TestRunSignificance:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             run_significance,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             {"Defense": rng.normal(0.05, 1, 60)},
@@ -748,6 +815,7 @@ class TestAnalyzeMarketStateEdgeCases:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [2.348], "Alpha": [2.1068], "SMB": [3.3775], "Theme": [2.2727]},
             index=pd.DatetimeIndex(["2026-07-02"]),
@@ -763,6 +831,7 @@ class TestAnalyzeMarketStateEdgeCases:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.5, -0.3], "Alpha": [-0.2, 0.4]},
             index=pd.DatetimeIndex(["2026-07-01", "2026-07-02"]),
@@ -777,6 +846,7 @@ class TestAnalyzeMarketStateEdgeCases:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [np.nan] * 30, "Alpha": [np.nan] * 30},
             index=pd.date_range("2026-06-01", periods=30, freq="D"),
@@ -790,6 +860,7 @@ class TestAnalyzeMarketStateEdgeCases:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             {"Defense": rng.normal(0, 1, 30)},
@@ -804,6 +875,7 @@ class TestAnalyzeMarketStateEdgeCases:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.5] * 30, "Alpha": np.random.randn(30)},
             index=pd.date_range("2026-06-01", periods=30, freq="D"),
@@ -816,6 +888,7 @@ class TestAnalyzeMarketStateEdgeCases:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": np.random.randn(6), "Alpha": np.random.randn(6)},
             index=pd.date_range("2026-06-25", periods=6, freq="D"),
@@ -830,7 +903,9 @@ class TestAnalyzeMarketStateEdgeCases:
 # ==========================================================
 
 
-@pytest.mark.skip(reason="Requires real factor data (run_assessment() loads factors from disk)")
+@pytest.mark.skip(
+    reason="Requires real factor data (run_assessment() loads factors from disk)"
+)
 class TestRunAssessmentEdgeCases:
     """run_assessment 边缘情况。"""
 
@@ -839,9 +914,14 @@ class TestRunAssessmentEdgeCases:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             run_assessment,
         )
-        result = run_assessment(dims=[], preset_name="empty",
-                                start_date="2026-06-01", end_date="2026-06-10",
-                                verbose=False)
+
+        result = run_assessment(
+            dims=[],
+            preset_name="empty",
+            start_date="2026-06-01",
+            end_date="2026-06-10",
+            verbose=False,
+        )
         assert isinstance(result, dict)
 
     def test_only_one_dim(self):
@@ -849,9 +929,14 @@ class TestRunAssessmentEdgeCases:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             run_assessment,
         )
-        result = run_assessment(dims=["Defense"], preset_name="1d",
-                                start_date="2026-06-01", end_date="2026-06-10",
-                                verbose=False)
+
+        result = run_assessment(
+            dims=["Defense"],
+            preset_name="1d",
+            start_date="2026-06-01",
+            end_date="2026-06-10",
+            verbose=False,
+        )
         assert isinstance(result, dict)
 
     def test_future_dates_no_data(self):
@@ -859,9 +944,14 @@ class TestRunAssessmentEdgeCases:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             run_assessment,
         )
-        result = run_assessment(dims=["Defense", "Alpha"], preset_name="test",
-                                start_date="2099-01-01", end_date="2099-01-10",
-                                verbose=False)
+
+        result = run_assessment(
+            dims=["Defense", "Alpha"],
+            preset_name="test",
+            start_date="2099-01-01",
+            end_date="2099-01-10",
+            verbose=False,
+        )
         assert isinstance(result, dict)
 
 
@@ -878,13 +968,15 @@ class TestBuildMarkdownReport:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.1, 0.2, -0.1]},
             index=pd.date_range("2026-06-28", periods=3, freq="D"),
         )
         sig_df = pd.DataFrame()
-        report = _build_markdown_report({}, dim_alpha, sig_df, "4d",
-                                         "2026-06-28", "2026-07-01")
+        report = _build_markdown_report(
+            {}, dim_alpha, sig_df, "4d", "2026-06-28", "2026-07-01"
+        )
         assert isinstance(report, str)
         assert len(report) > 0
 
@@ -893,16 +985,24 @@ class TestBuildMarkdownReport:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.1, 0.2, -0.1]},
             index=pd.date_range("2026-06-28", periods=3, freq="D"),
         )
-        sig_df = pd.DataFrame({
-            "dim": ["Defense"], "mean": [0.15], "t": [1.2], "p": [0.3],
-            "fdr_sig": [False], "nom_sig": [False],
-        })
-        report = _build_markdown_report({}, dim_alpha, sig_df, "4d",
-                                         "2026-06-28", "2026-07-01")
+        sig_df = pd.DataFrame(
+            {
+                "dim": ["Defense"],
+                "mean": [0.15],
+                "t": [1.2],
+                "p": [0.3],
+                "fdr_sig": [False],
+                "nom_sig": [False],
+            }
+        )
+        report = _build_markdown_report(
+            {}, dim_alpha, sig_df, "4d", "2026-06-28", "2026-07-01"
+        )
         assert isinstance(report, str)
         assert "Defense" in report
 
@@ -911,23 +1011,30 @@ class TestBuildMarkdownReport:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.1, 0.2], "Alpha": [-0.1, 0.3]},
             index=pd.date_range("2026-06-29", periods=2, freq="D"),
         )
-        sig_df = pd.DataFrame({
-            "dim": ["Defense", "Alpha"],
-            "mean": [0.1, 0.2], "t": [1.0, 1.5], "p": [0.3, 0.15],
-            "fdr_sig": [False, False], "nom_sig": [False, False],
-        })
+        sig_df = pd.DataFrame(
+            {
+                "dim": ["Defense", "Alpha"],
+                "mean": [0.1, 0.2],
+                "t": [1.0, 1.5],
+                "p": [0.3, 0.15],
+                "fdr_sig": [False, False],
+                "nom_sig": [False, False],
+            }
+        )
         results = {
             "availability": {
                 "Defense": {"matched": 5, "wanted": 8, "missing_factors": ["x", "y"]},
                 "Alpha": {"matched": 7, "wanted": 7, "missing_factors": []},
             },
         }
-        report = _build_markdown_report(results, dim_alpha, sig_df, "4d",
-                                         "2026-06-29", "2026-07-01")
+        report = _build_markdown_report(
+            results, dim_alpha, sig_df, "4d", "2026-06-29", "2026-07-01"
+        )
         assert isinstance(report, str)
         assert "x" in report
 
@@ -936,15 +1043,26 @@ class TestBuildMarkdownReport:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
-        dim_alpha = pd.DataFrame({"Defense": [0.1]}, index=pd.DatetimeIndex(["2026-07-01"]))
-        sig_df = pd.DataFrame({
-            "dim": ["Defense"], "mean": [0.1], "t": [1.0], "p": [0.3],
-            "fdr_sig": [False], "nom_sig": [False],
-        })
-        report_4d = _build_markdown_report({}, dim_alpha, sig_df, "4d",
-                                            "2026-07-01", "2026-07-01")
-        report_8d = _build_markdown_report({}, dim_alpha, sig_df, "8d",
-                                            "2026-07-01", "2026-07-01")
+
+        dim_alpha = pd.DataFrame(
+            {"Defense": [0.1]}, index=pd.DatetimeIndex(["2026-07-01"])
+        )
+        sig_df = pd.DataFrame(
+            {
+                "dim": ["Defense"],
+                "mean": [0.1],
+                "t": [1.0],
+                "p": [0.3],
+                "fdr_sig": [False],
+                "nom_sig": [False],
+            }
+        )
+        report_4d = _build_markdown_report(
+            {}, dim_alpha, sig_df, "4d", "2026-07-01", "2026-07-01"
+        )
+        report_8d = _build_markdown_report(
+            {}, dim_alpha, sig_df, "8d", "2026-07-01", "2026-07-01"
+        )
         assert "四维度" in report_4d
         assert "8D" in report_8d or "8d" in report_8d
 
@@ -961,12 +1079,13 @@ class TestVerifyRunOutput:
         """不存在的目录检查。"""
         result = verify_run_output(Path("/tmp/nonexistent_market_xyz_check_12345"))
         assert isinstance(result, dict)
-        for fname, info in result.items():
+        for _fname, info in result.items():
             assert not info["exists"]
 
     def test_existing_directory_with_missing_files(self):
         """存在目录但缺文件。"""
         import tempfile
+
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
             (p / "report.md").write_text("test")
@@ -980,6 +1099,7 @@ class TestDiscoverInputs:
     def test_empty_directory(self):
         """空目录返回空映射。"""
         import tempfile
+
         with tempfile.TemporaryDirectory() as tmp:
             result = discover_inputs(Path(tmp))
             assert isinstance(result, dict)
@@ -994,6 +1114,7 @@ class TestDiscoverInputs:
     def test_partial_files_found(self):
         """部分文件存在。"""
         import tempfile
+
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
             (p / "merged_daily_alpha.csv").write_text("date,value\n2026-01-01,0.1")
@@ -1016,6 +1137,7 @@ class TestAssessMarketErrorHandling:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             assess_market,
         )
+
         result = assess_market(
             preset=["Defense", "Alpha"],
             start_date="2025-01-01",
@@ -1043,7 +1165,7 @@ class TestDimensionPresets:
 
     def test_presets_contain_no_invalid_dims(self):
         """预设中不含空字符串或非标识符。"""
-        for name, dims in DIMENSION_PRESETS.items():
+        for _name, dims in DIMENSION_PRESETS.items():
             for d in dims:
                 assert isinstance(d, str) and len(d) > 0
                 assert d == d.strip()
@@ -1053,6 +1175,7 @@ class TestDimensionPresets:
         from analysis_v2.evaluation.pipeline.market_assessment._presets import (
             PRESETS as STATS_PRESETS,
         )
+
         for name, dims in DIMENSION_PRESETS.items():
             if name in STATS_PRESETS:
                 assert set(dims) == set(STATS_PRESETS[name]), (
@@ -1073,6 +1196,7 @@ class TestForwardFillFactorPanels:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         result = forward_fill_factor_panels({}, pd.DatetimeIndex(["2026-07-01"]))
         assert isinstance(result, dict)
         assert len(result) == 0
@@ -1082,6 +1206,7 @@ class TestForwardFillFactorPanels:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel = _make_panel(n_dates=5, n_symbols=1000, seed=42)
         dim_factors = {"Defense": {"pe_ratio": panel}}
         target = pd.DatetimeIndex(["2026-07-02"])
@@ -1095,6 +1220,7 @@ class TestForwardFillFactorPanels:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel = _make_panel(n_dates=5, n_symbols=100, seed=42, start_date="2026-05-25")
         dim_factors = {"Defense": {"pe_ratio": panel}}
         target = pd.DatetimeIndex(["2026-07-01"])
@@ -1107,6 +1233,7 @@ class TestForwardFillFactorPanels:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel = _make_panel(n_dates=5, n_symbols=100, seed=42, start_date="2026-06-25")
         dim_factors = {"Defense": {"pe_ratio": panel}}
         target = pd.DatetimeIndex(["2026-07-02"])
@@ -1119,6 +1246,7 @@ class TestForwardFillFactorPanels:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         dim_factors = {"Defense": {"pe_ratio": pd.DataFrame()}}
         target = pd.DatetimeIndex(["2026-07-01"])
         result = forward_fill_factor_panels(dim_factors, target)
@@ -1143,6 +1271,7 @@ class TestWindowStatsNaNRegression:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [2.348], "Alpha": [2.1068], "SMB": [3.3775], "Theme": [2.2727]},
             index=pd.DatetimeIndex(["2026-07-02"]),
@@ -1155,11 +1284,14 @@ class TestWindowStatsNaNRegression:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
+
         rng = np.random.default_rng(42)
-        data = pd.DataFrame({
-            "Defense": rng.normal(0, 1, 60),
-            "SMB": rng.normal(0, 1, 60),
-        })
+        data = pd.DataFrame(
+            {
+                "Defense": rng.normal(0, 1, 60),
+                "SMB": rng.normal(0, 1, 60),
+            }
+        )
         data.loc[data.sample(frac=0.4, random_state=42).index, "SMB"] = np.nan
         dim_alpha = data.set_index(pd.date_range("2026-05-01", periods=60, freq="D"))
 
@@ -1171,10 +1303,13 @@ class TestWindowStatsNaNRegression:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         rng = np.random.default_rng(42)
         data = {d: rng.normal(0, 1, 60) for d in ["Defense", "Alpha", "SMB", "Theme"]}
         data["SMB"][:35] = np.nan
-        dim_alpha = pd.DataFrame(data, index=pd.date_range("2026-05-01", periods=60, freq="D"))
+        dim_alpha = pd.DataFrame(
+            data, index=pd.date_range("2026-05-01", periods=60, freq="D")
+        )
 
         result = compute_significance(dim_alpha)
         assert isinstance(result, pd.DataFrame)
@@ -1185,11 +1320,18 @@ class TestWindowStatsNaNRegression:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
-            {d: rng.normal(m, np.sqrt(0.422), 40)
-             for d, m in [("Defense", 0.078), ("Alpha", 0.576),
-                          ("SMB", -0.501), ("Theme", 0.104)]},
+            {
+                d: rng.normal(m, np.sqrt(0.422), 40)
+                for d, m in [
+                    ("Defense", 0.078),
+                    ("Alpha", 0.576),
+                    ("SMB", -0.501),
+                    ("Theme", 0.104),
+                ]
+            },
             index=pd.date_range("2026-05-25", periods=40, freq="D"),
         )
         result = _analyze_market_state(dim_alpha, {})
@@ -1211,6 +1353,7 @@ class TestMarketAssessmentIntegration:
     def test_assess_returns_expected_keys(self):
         """assess() 返回的字典包含预期键。"""
         from analysis_v2.evaluation.pipeline.market_assessment import assess
+
         result = assess(
             preset="4d",
             start_date="2026-06-01",
@@ -1224,6 +1367,7 @@ class TestMarketAssessmentIntegration:
         """assess() 在磁盘上创建输出目录。"""
         from analysis_v2.evaluation.pipeline.market_assessment import assess
         from pathlib import Path
+
         result = assess(
             preset="4d",
             start_date="2026-06-01",
@@ -1237,8 +1381,10 @@ class TestMarketAssessmentIntegration:
     def test_assess_4d_and_active_both_succeed(self):
         """assess_4d 和 assess_active 都能成功运行。"""
         from analysis_v2.evaluation.pipeline.market_assessment import (
-            assess_4d, assess_active,
+            assess_4d,
+            assess_active,
         )
+
         for fn in [assess_4d, assess_active]:
             try:
                 result = fn(
@@ -1255,6 +1401,7 @@ class TestMarketAssessmentIntegration:
     def test_result_json_serializable(self):
         """result.json 可以反序列化。"""
         from analysis_v2.evaluation.pipeline.market_assessment import assess
+
         result = assess(
             preset="4d",
             start_date="2026-06-01",
@@ -1277,6 +1424,7 @@ class TestDimDailyViewRegimeMapping:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             dim_daily_view,
         )
+
         configs = {
             "cluster_upside": ([0.8, 0.2, 2.5, 0.1],),
             "rotation_speculative": ([0.5, -1.0, -1.5, 3.0],),
@@ -1289,7 +1437,8 @@ class TestDimDailyViewRegimeMapping:
             base = rng.normal(0, 0.5, (60, 4))
             base[-1] = last_row
             dim_alpha = pd.DataFrame(
-                base, columns=["Defense", "Alpha", "SMB", "Theme"],
+                base,
+                columns=["Defense", "Alpha", "SMB", "Theme"],
                 index=pd.date_range("2026-05-01", periods=60, freq="D"),
             )
             result = dim_daily_view(dim_alpha)
@@ -1302,6 +1451,7 @@ class TestDimDailyViewRegimeMapping:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             dim_daily_view,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             rng.normal(0, 0.3, (60, 4)),
@@ -1326,6 +1476,7 @@ class TestAssessMarketDataQuality:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             assess_market,
         )
+
         result = assess_market(
             preset="4d",
             start_date="2026-06-01",
@@ -1350,6 +1501,7 @@ class TestPrintSummaryEdgeCases:
     def test_no_significance(self):
         """无 significance 数据。"""
         from analysis_v2.evaluation.pipeline.market_assessment import print_summary
+
         result = {"availability": {"Defense": {"matched": 0, "wanted": 5}}}
         summary = print_summary(result)
         assert isinstance(summary, str)
@@ -1358,17 +1510,25 @@ class TestPrintSummaryEdgeCases:
     def test_with_all_data(self):
         """完整数据的格式化输出。"""
         from analysis_v2.evaluation.pipeline.market_assessment import print_summary
+
         result = {
             "significance": {
-                "Defense": {"mean_pct": 0.15, "t": 2.1, "p": 0.04,
-                            "fdr_sig": True, "nom_sig": True},
+                "Defense": {
+                    "mean_pct": 0.15,
+                    "t": 2.1,
+                    "p": 0.04,
+                    "fdr_sig": True,
+                    "nom_sig": True,
+                },
             },
             "availability": {
                 "Defense": {"matched": 10, "wanted": 10},
             },
             "data_quality": {
-                "n_total_dates": 41, "n_total_factors": 34,
-                "n_symbols_cross_section": 5538, "n_high_nan": 2,
+                "n_total_dates": 41,
+                "n_total_factors": 34,
+                "n_symbols_cross_section": 5538,
+                "n_high_nan": 2,
             },
             "output_dir": "/tmp/test",
             "elapsed_seconds": 5.2,
@@ -1391,6 +1551,7 @@ class TestComputeDimDailyAlphaConstantBehavior:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}" for i in range(500)]
         data = np.full((10, 500), 3.5)
@@ -1404,6 +1565,7 @@ class TestComputeDimDailyAlphaConstantBehavior:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}" for i in range(500)]
         variable = _make_panel(n_dates=10, n_symbols=500, seed=42)
@@ -1427,15 +1589,21 @@ class TestPipelineBuildMarkdownReport:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _build_markdown_report,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.1, 0.2], "Alpha": [-0.1, 0.3]},
             index=pd.date_range("2026-06-29", periods=2, freq="D"),
         )
-        sig_df = pd.DataFrame({
-            "dim": ["Defense", "Alpha"],
-            "mean": [0.1, 0.2], "t": [1.0, 1.5], "p": [0.3, 0.15],
-            "fdr_sig": [False, False], "nom_sig": [False, False],
-        })
+        sig_df = pd.DataFrame(
+            {
+                "dim": ["Defense", "Alpha"],
+                "mean": [0.1, 0.2],
+                "t": [1.0, 1.5],
+                "p": [0.3, 0.15],
+                "fdr_sig": [False, False],
+                "nom_sig": [False, False],
+            }
+        )
         results = {
             "preset": "4d",
             "n_dimensions": 2,
@@ -1444,8 +1612,10 @@ class TestPipelineBuildMarkdownReport:
                 "Alpha": {"matched": 7, "wanted": 7, "missing_factors": []},
             },
             "data_quality": {
-                "n_total_dates": 2, "n_total_factors": 12,
-                "n_symbols_cross_section": 5000, "n_high_nan": 0,
+                "n_total_dates": 2,
+                "n_total_factors": 12,
+                "n_symbols_cross_section": 5000,
+                "n_high_nan": 0,
                 "high_nan_factors": [],
             },
             "market_state": {
@@ -1453,14 +1623,20 @@ class TestPipelineBuildMarkdownReport:
                 "state": "mixed",
                 "latest_date": "2026-06-30",
                 "dimensions": {
-                    d: {"current": 0.2, "percentile_60d": 0.7, "trend_5d": 0.05, "state": "中性"}
+                    d: {
+                        "current": 0.2,
+                        "percentile_60d": 0.7,
+                        "trend_5d": 0.05,
+                        "state": "中性",
+                    }
                     for d in dim_alpha.columns
                 },
                 "trend_5d": dict.fromkeys(dim_alpha.columns, 0.02),
             },
         }
-        report = _build_markdown_report(results, dim_alpha, sig_df,
-                                         "4d", "2026-06-29", "2026-07-01")
+        report = _build_markdown_report(
+            results, dim_alpha, sig_df, "4d", "2026-06-29", "2026-07-01"
+        )
         assert isinstance(report, str)
         assert "Defense" in report
         assert "Alpha" in report
@@ -1480,6 +1656,7 @@ class TestGetLatestOutputDir:
         from analysis_v2.evaluation.reporting.market_assessment import (
             get_latest_output_dir,
         )
+
         result = get_latest_output_dir("nonexistent_domain_xyz_test")
         assert isinstance(result, Path)
 
@@ -1502,6 +1679,7 @@ class TestComputeFactorReturnNanDrop:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -1522,6 +1700,7 @@ class TestComputeFactorReturnNanDrop:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=5, freq="D")
         syms = [f"{i:06d}.SH" for i in range(200)]
@@ -1539,6 +1718,7 @@ class TestComputeFactorReturnNanDrop:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=20, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -1561,6 +1741,7 @@ class TestComputeFactorReturnInvertedNanDrop:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return_inverted,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -1588,6 +1769,7 @@ class TestComputeDimDailyAlphaSorted:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -1606,6 +1788,7 @@ class TestComputeDimDailyAlphaSorted:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -1629,6 +1812,7 @@ class TestComputeDimDailyAlphaSorted:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=5, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -1655,6 +1839,7 @@ class TestComputeSignificanceSkipEmptyTtest:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         dim_alpha = pd.DataFrame(
@@ -1677,6 +1862,7 @@ class TestComputeSignificanceSkipEmptyTtest:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         dim_alpha = pd.DataFrame(
             {
@@ -1694,6 +1880,7 @@ class TestComputeSignificanceSkipEmptyTtest:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.1]},
             index=pd.DatetimeIndex(["2026-07-02"]),
@@ -1707,6 +1894,7 @@ class TestComputeSignificanceSkipEmptyTtest:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         dim_alpha = pd.DataFrame(
             {
@@ -1725,6 +1913,7 @@ class TestComputeSignificanceSkipEmptyTtest:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=30, freq="D")
         data = rng.normal(0, 1, 30)
@@ -1761,13 +1950,16 @@ class TestForwardFillNonOverlapping:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel_dates = pd.date_range("2026-06-01", periods=5, freq="D")
         target_dates = pd.date_range("2026-06-10", periods=3, freq="D")
         panel = self._make_simple_panel(panel_dates)
         dim_factors = self._make_dim_factors(panel)
 
         result = forward_fill_factor_panels(
-            dim_factors, target_dates, max_gap_days=30,
+            dim_factors,
+            target_dates,
+            max_gap_days=30,
         )
         filled = result["Defense"]["pe_ratio"]
         # 应该包含所有target日期
@@ -1782,13 +1974,16 @@ class TestForwardFillNonOverlapping:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel_dates = pd.date_range("2026-06-10", periods=5, freq="D")
         target_dates = pd.date_range("2026-06-01", periods=3, freq="D")
         panel = self._make_simple_panel(panel_dates)
         dim_factors = self._make_dim_factors(panel)
 
         result = forward_fill_factor_panels(
-            dim_factors, target_dates, max_gap_days=30,
+            dim_factors,
+            target_dates,
+            max_gap_days=30,
         )
         filled = result["Defense"]["pe_ratio"]
         # target日期在panel之前，不应该被填充（NaN）
@@ -1804,13 +1999,16 @@ class TestForwardFillNonOverlapping:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel_dates = pd.date_range("2026-06-01", periods=5, freq="D")
         target_dates = pd.date_range("2026-06-03", periods=5, freq="D")
         panel = self._make_simple_panel(panel_dates)
         dim_factors = self._make_dim_factors(panel)
 
         result = forward_fill_factor_panels(
-            dim_factors, target_dates, max_gap_days=10,
+            dim_factors,
+            target_dates,
+            max_gap_days=10,
         )
         filled = result["Defense"]["pe_ratio"]
         # 应包含所有panel日期 + target特有的日期
@@ -1823,31 +2021,39 @@ class TestForwardFillNonOverlapping:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel_dates = pd.date_range("2026-06-01", periods=1, freq="D")
         target_dates = pd.date_range("2026-06-15", periods=1, freq="D")
         panel = self._make_simple_panel(panel_dates)
         dim_factors = self._make_dim_factors(panel)
 
         result = forward_fill_factor_panels(
-            dim_factors, target_dates, max_gap_days=7,
+            dim_factors,
+            target_dates,
+            max_gap_days=7,
         )
         filled = result["Defense"]["pe_ratio"]
         target_val = filled.loc[target_dates[0]]
         # 14天gap > 7天max_gap，应为NaN
-        assert target_val.isna().all(), f"gap=14天 > max_gap=7天，应为NaN，实际为 {target_val}"
+        assert target_val.isna().all(), (
+            f"gap=14天 > max_gap=7天，应为NaN，实际为 {target_val}"
+        )
 
     def test_gap_within_limit_is_filled(self):
         """在max_gap_days范围内的填充应正常保留。"""
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel_dates = pd.date_range("2026-06-01", periods=1, freq="D")
         target_dates = pd.date_range("2026-06-05", periods=1, freq="D")
         panel = self._make_simple_panel(panel_dates)
         dim_factors = self._make_dim_factors(panel)
 
         result = forward_fill_factor_panels(
-            dim_factors, target_dates, max_gap_days=7,
+            dim_factors,
+            target_dates,
+            max_gap_days=7,
         )
         filled = result["Defense"]["pe_ratio"]
         target_val = filled.loc[target_dates[0]]
@@ -1859,6 +2065,7 @@ class TestForwardFillNonOverlapping:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel = pd.DataFrame()
         dim_factors = {"Defense": {"pe_ratio": panel}}
         target_dates = pd.date_range("2026-06-01", periods=3, freq="D")
@@ -1881,6 +2088,7 @@ class TestBuildMarkdownReportEmptyDimAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = pd.DataFrame()
         results = {
             "preset": "4d",
@@ -1897,8 +2105,12 @@ class TestBuildMarkdownReportEmptyDimAlpha:
         }
         try:
             report = _build_markdown_report(
-                results, dim_alpha, pd.DataFrame(),
-                "4d", "2026-06-29", "2026-07-01",
+                results,
+                dim_alpha,
+                pd.DataFrame(),
+                "4d",
+                "2026-06-29",
+                "2026-07-01",
             )
             assert isinstance(report, str)
         except Exception as e:
@@ -1909,22 +2121,32 @@ class TestBuildMarkdownReportEmptyDimAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.15]},
             index=pd.DatetimeIndex(["2026-07-02"]),
         )
-        sig_df = pd.DataFrame({
-            "dim": ["Defense"],
-            "mean": [0.15], "t": [1.0], "p": [0.3],
-            "fdr_sig": [False], "nom_sig": [False],
-        })
+        sig_df = pd.DataFrame(
+            {
+                "dim": ["Defense"],
+                "mean": [0.15],
+                "t": [1.0],
+                "p": [0.3],
+                "fdr_sig": [False],
+                "nom_sig": [False],
+            }
+        )
         results = {
             "preset": "4d",
             "n_dimensions": 1,
-            "availability": {"Defense": {"matched": 5, "wanted": 8, "missing_factors": []}},
+            "availability": {
+                "Defense": {"matched": 5, "wanted": 8, "missing_factors": []}
+            },
             "data_quality": {
-                "n_total_dates": 1, "n_total_factors": 5,
-                "n_symbols_cross_section": 5000, "n_high_nan": 0,
+                "n_total_dates": 1,
+                "n_total_factors": 5,
+                "n_symbols_cross_section": 5000,
+                "n_high_nan": 0,
                 "high_nan_factors": [],
             },
             "market_state": {
@@ -1939,8 +2161,12 @@ class TestBuildMarkdownReportEmptyDimAlpha:
         }
         try:
             report = _build_markdown_report(
-                results, dim_alpha, sig_df,
-                "4d", "2026-07-01", "2026-07-02",
+                results,
+                dim_alpha,
+                sig_df,
+                "4d",
+                "2026-07-01",
+                "2026-07-02",
             )
             assert isinstance(report, str)
             assert "Defense" in report
@@ -1961,9 +2187,12 @@ class TestComputeLongShortReturnNonOverlap:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_factor_long_short_return,
         )
+
         panel = _make_panel(n_dates=5, n_symbols=500, seed=42, start_date="2026-06-01")
         # ret_panel 完全不重叠
-        ret_panel = _make_panel(n_dates=5, n_symbols=500, seed=99, start_date="2025-01-01")
+        ret_panel = _make_panel(
+            n_dates=5, n_symbols=500, seed=99, start_date="2025-01-01"
+        )
         result = compute_factor_long_short_return(panel, ret_panel=ret_panel)
         # 应该回退到 z-score 方法，返回一些结果
         if len(result) > 0:
@@ -1989,6 +2218,7 @@ class TestComputeFactorReturnNanDrop:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -2009,6 +2239,7 @@ class TestComputeFactorReturnNanDrop:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=5, freq="D")
         syms = [f"{i:06d}.SH" for i in range(200)]
@@ -2026,6 +2257,7 @@ class TestComputeFactorReturnNanDrop:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=20, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -2048,6 +2280,7 @@ class TestComputeFactorReturnInvertedNanDrop:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return_inverted,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -2075,6 +2308,7 @@ class TestComputeDimDailyAlphaSorted:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -2093,6 +2327,7 @@ class TestComputeDimDailyAlphaSorted:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -2116,6 +2351,7 @@ class TestComputeDimDailyAlphaSorted:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=5, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -2142,6 +2378,7 @@ class TestComputeSignificanceSkipEmptyTtest:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         dim_alpha = pd.DataFrame(
@@ -2164,6 +2401,7 @@ class TestComputeSignificanceSkipEmptyTtest:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         dim_alpha = pd.DataFrame(
             {
@@ -2181,6 +2419,7 @@ class TestComputeSignificanceSkipEmptyTtest:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.1]},
             index=pd.DatetimeIndex(["2026-07-02"]),
@@ -2194,6 +2433,7 @@ class TestComputeSignificanceSkipEmptyTtest:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         dim_alpha = pd.DataFrame(
             {
@@ -2212,6 +2452,7 @@ class TestComputeSignificanceSkipEmptyTtest:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=30, freq="D")
         data = rng.normal(0, 1, 30)
@@ -2248,13 +2489,16 @@ class TestForwardFillNonOverlapping:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel_dates = pd.date_range("2026-06-01", periods=5, freq="D")
         target_dates = pd.date_range("2026-06-10", periods=3, freq="D")
         panel = self._make_simple_panel(panel_dates)
         dim_factors = self._make_dim_factors(panel)
 
         result = forward_fill_factor_panels(
-            dim_factors, target_dates, max_gap_days=30,
+            dim_factors,
+            target_dates,
+            max_gap_days=30,
         )
         filled = result["Defense"]["pe_ratio"]
         # 应该包含所有target日期
@@ -2269,13 +2513,16 @@ class TestForwardFillNonOverlapping:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel_dates = pd.date_range("2026-06-10", periods=5, freq="D")
         target_dates = pd.date_range("2026-06-01", periods=3, freq="D")
         panel = self._make_simple_panel(panel_dates)
         dim_factors = self._make_dim_factors(panel)
 
         result = forward_fill_factor_panels(
-            dim_factors, target_dates, max_gap_days=30,
+            dim_factors,
+            target_dates,
+            max_gap_days=30,
         )
         filled = result["Defense"]["pe_ratio"]
         # target日期在panel之前，不应该被填充（NaN）
@@ -2291,13 +2538,16 @@ class TestForwardFillNonOverlapping:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel_dates = pd.date_range("2026-06-01", periods=5, freq="D")
         target_dates = pd.date_range("2026-06-03", periods=5, freq="D")
         panel = self._make_simple_panel(panel_dates)
         dim_factors = self._make_dim_factors(panel)
 
         result = forward_fill_factor_panels(
-            dim_factors, target_dates, max_gap_days=10,
+            dim_factors,
+            target_dates,
+            max_gap_days=10,
         )
         filled = result["Defense"]["pe_ratio"]
         # 应包含所有panel日期 + target特有的日期
@@ -2310,31 +2560,39 @@ class TestForwardFillNonOverlapping:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel_dates = pd.date_range("2026-06-01", periods=1, freq="D")
         target_dates = pd.date_range("2026-06-15", periods=1, freq="D")
         panel = self._make_simple_panel(panel_dates)
         dim_factors = self._make_dim_factors(panel)
 
         result = forward_fill_factor_panels(
-            dim_factors, target_dates, max_gap_days=7,
+            dim_factors,
+            target_dates,
+            max_gap_days=7,
         )
         filled = result["Defense"]["pe_ratio"]
         target_val = filled.loc[target_dates[0]]
         # 14天gap > 7天max_gap，应为NaN
-        assert target_val.isna().all(), f"gap=14天 > max_gap=7天，应为NaN，实际为 {target_val}"
+        assert target_val.isna().all(), (
+            f"gap=14天 > max_gap=7天，应为NaN，实际为 {target_val}"
+        )
 
     def test_gap_within_limit_is_filled(self):
         """在max_gap_days范围内的填充应正常保留。"""
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel_dates = pd.date_range("2026-06-01", periods=1, freq="D")
         target_dates = pd.date_range("2026-06-05", periods=1, freq="D")
         panel = self._make_simple_panel(panel_dates)
         dim_factors = self._make_dim_factors(panel)
 
         result = forward_fill_factor_panels(
-            dim_factors, target_dates, max_gap_days=7,
+            dim_factors,
+            target_dates,
+            max_gap_days=7,
         )
         filled = result["Defense"]["pe_ratio"]
         target_val = filled.loc[target_dates[0]]
@@ -2346,6 +2604,7 @@ class TestForwardFillNonOverlapping:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             forward_fill_factor_panels,
         )
+
         panel = pd.DataFrame()
         dim_factors = {"Defense": {"pe_ratio": panel}}
         target_dates = pd.date_range("2026-06-01", periods=3, freq="D")
@@ -2368,6 +2627,7 @@ class TestBuildMarkdownReportEmptyDimAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = pd.DataFrame()
         results = {
             "preset": "4d",
@@ -2384,8 +2644,12 @@ class TestBuildMarkdownReportEmptyDimAlpha:
         }
         try:
             report = _build_markdown_report(
-                results, dim_alpha, pd.DataFrame(),
-                "4d", "2026-06-29", "2026-07-01",
+                results,
+                dim_alpha,
+                pd.DataFrame(),
+                "4d",
+                "2026-06-29",
+                "2026-07-01",
             )
             assert isinstance(report, str)
         except Exception as e:
@@ -2396,22 +2660,32 @@ class TestBuildMarkdownReportEmptyDimAlpha:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = pd.DataFrame(
             {"Defense": [0.15]},
             index=pd.DatetimeIndex(["2026-07-02"]),
         )
-        sig_df = pd.DataFrame({
-            "dim": ["Defense"],
-            "mean": [0.15], "t": [1.0], "p": [0.3],
-            "fdr_sig": [False], "nom_sig": [False],
-        })
+        sig_df = pd.DataFrame(
+            {
+                "dim": ["Defense"],
+                "mean": [0.15],
+                "t": [1.0],
+                "p": [0.3],
+                "fdr_sig": [False],
+                "nom_sig": [False],
+            }
+        )
         results = {
             "preset": "4d",
             "n_dimensions": 1,
-            "availability": {"Defense": {"matched": 5, "wanted": 8, "missing_factors": []}},
+            "availability": {
+                "Defense": {"matched": 5, "wanted": 8, "missing_factors": []}
+            },
             "data_quality": {
-                "n_total_dates": 1, "n_total_factors": 5,
-                "n_symbols_cross_section": 5000, "n_high_nan": 0,
+                "n_total_dates": 1,
+                "n_total_factors": 5,
+                "n_symbols_cross_section": 5000,
+                "n_high_nan": 0,
                 "high_nan_factors": [],
             },
             "market_state": {
@@ -2426,8 +2700,12 @@ class TestBuildMarkdownReportEmptyDimAlpha:
         }
         try:
             report = _build_markdown_report(
-                results, dim_alpha, sig_df,
-                "4d", "2026-07-01", "2026-07-02",
+                results,
+                dim_alpha,
+                sig_df,
+                "4d",
+                "2026-07-01",
+                "2026-07-02",
             )
             assert isinstance(report, str)
             assert "Defense" in report
@@ -2448,9 +2726,12 @@ class TestComputeLongShortReturnNonOverlap:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_factor_long_short_return,
         )
+
         panel = _make_panel(n_dates=5, n_symbols=500, seed=42, start_date="2026-06-01")
         # ret_panel 完全不重叠
-        ret_panel = _make_panel(n_dates=5, n_symbols=500, seed=99, start_date="2025-01-01")
+        ret_panel = _make_panel(
+            n_dates=5, n_symbols=500, seed=99, start_date="2025-01-01"
+        )
         result = compute_factor_long_short_return(panel, ret_panel=ret_panel)
         # 应该回退到 z-score 方法，返回一些结果
         if len(result) > 0:

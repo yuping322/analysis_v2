@@ -98,13 +98,13 @@ def expected_partition_set(
         return set()
     if trading_days:
         return {d for d in trading_days if ctx.start <= d <= ctx.end}
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     expected = pd.bdate_range(ctx.start, ctx.end)
     return {d.strftime("%Y-%m-%d") for d in expected}
 
 
-def should_skip(  # noqa: PLR0913
+def should_skip(
     manager: StoreManager,
     td: TableDef,
     ctx: FetchContext,
@@ -135,7 +135,7 @@ def should_skip(  # noqa: PLR0913
     return all(check(manager, td, d) for d in expected)
 
 
-def incremental_range(  # noqa: PLR0913
+def incremental_range(
     manager: StoreManager,
     td: TableDef,
     ctx: FetchContext,
@@ -167,12 +167,16 @@ def incremental_range(  # noqa: PLR0913
     if not complete_existing:
         return ctx.start, ctx.end
     latest_existing = max(complete_existing)
-    expected_hist = {d for d in expected_partition_set(ctx, trading_days) if d <= latest_existing}
+    expected_hist = {
+        d for d in expected_partition_set(ctx, trading_days) if d <= latest_existing
+    }
     if expected_hist and not expected_hist.issubset(complete_existing):
         return ctx.start, ctx.end
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
-    next_day = (pd.Timestamp(latest_existing) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    next_day = (pd.Timestamp(latest_existing) + pd.Timedelta(days=1)).strftime(
+        "%Y-%m-%d"
+    )
     incremental_start = max(ctx.start, next_day)
     if ctx.end is not None and incremental_start > ctx.end:
         return None, None

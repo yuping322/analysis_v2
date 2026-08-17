@@ -3,6 +3,7 @@
 锁定 winner 参数集 (V4)，对每个参数做 ±扰动 sweep 验证稳健性。
 同时做 walkforward 滚动验证（每年滚动训练）。
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -68,18 +69,20 @@ def _load_mod():
 def _set_params(mod, override: dict | None = None):
     """Reset PARAMS to WINNER + override."""
     mod.PARAMS.clear()
-    mod.PARAMS.update({
-        "start": "2020-01-01",
-        "end": "2026-06-30",
-        "commission": 0.0003,
-        "slippage": 0.001,
-        "stamp_tax": 0.001,
-        "initial_capital": 1_000_000.0,
-        "pool": "HS300",
-        "index_code": "000300.SH",
-        "vol_confirm_mult": 1.2,
-        "per_cap": 0.05,
-    })
+    mod.PARAMS.update(
+        {
+            "start": "2020-01-01",
+            "end": "2026-06-30",
+            "commission": 0.0003,
+            "slippage": 0.001,
+            "stamp_tax": 0.001,
+            "initial_capital": 1_000_000.0,
+            "pool": "HS300",
+            "index_code": "000300.SH",
+            "vol_confirm_mult": 1.2,
+            "per_cap": 0.05,
+        }
+    )
     mod.PARAMS.update(WINNER_PARAMS)
     if override:
         # 同步 per_cap = min(1/max_names, 0.10)
@@ -108,23 +111,33 @@ def _run_one(mod, ohlcv, hs_pit, override: dict | None = None, label: str = "") 
         ind_map = mod.load_industry_map()
         if ind_map:
             ind_mom = mod.compute_industry_momentum(
-                ohlcv["close"], ind_map,
+                ohlcv["close"],
+                ind_map,
                 lookback=mod.PARAMS.get("industry_lookback", 20),
             )
             industry_mom_mask = mod.compute_industry_top_mask(
                 ind_mom, ind_map, top_n=mod.PARAMS["industry_top_n"]
             )
     res = mod.compute_weights_with_exits(
-        ohlcv, hs_pit, return_diag=True,
+        ohlcv,
+        hs_pit,
+        return_diag=True,
         industry_mom_mask=industry_mom_mask,
     )
     w_strat = res[0] if isinstance(res, tuple) else res
     diag = res[1] if isinstance(res, tuple) else {}
     close = ohlcv["close"]
     w_bh = mod.buy_and_hold_weights(hs_pit)
-    metrics = [mod.run_backtest(w_strat, close, label=label),
-               mod.run_backtest(w_bh, close, label="buy_and_hold")]
-    return {"label": label, "params": dict(mod.PARAMS), "metrics": metrics, "diag": diag}
+    metrics = [
+        mod.run_backtest(w_strat, close, label=label),
+        mod.run_backtest(w_bh, close, label="buy_and_hold"),
+    ]
+    return {
+        "label": label,
+        "params": dict(mod.PARAMS),
+        "metrics": metrics,
+        "diag": diag,
+    }
 
 
 def _extract_kpis(metrics_list: list[dict]) -> dict:
@@ -146,10 +159,12 @@ def sweep(mod, ohlcv, hs_pit) -> dict:
     """对每个参数做单变量 sweep（其他固定为 winner）。"""
     base = _run_one(mod, ohlcv, hs_pit, override=None, label="V4_winner")
     base_kpis = _extract_kpis(base["metrics"])
-    logger.info("[base V4] sharpe=%.3f ann_ret=%.2f%% max_dd=%.2f%%",
-                base_kpis["V4_winner"]["sharpe"],
-                base_kpis["V4_winner"]["annual_return"]*100,
-                base_kpis["V4_winner"]["max_drawdown"]*100)
+    logger.info(
+        "[base V4] sharpe=%.3f ann_ret=%.2f%% max_dd=%.2f%%",
+        base_kpis["V4_winner"]["sharpe"],
+        base_kpis["V4_winner"]["annual_return"] * 100,
+        base_kpis["V4_winner"]["max_drawdown"] * 100,
+    )
 
     results = {"base": {"params": WINNER_PARAMS, "kpis": base_kpis}, "sweep": {}}
     for param, values in SWEEP_GRID.items():
@@ -161,12 +176,19 @@ def sweep(mod, ohlcv, hs_pit) -> dict:
             sh = kpis.get(label, {}).get("sharpe", float("nan"))
             ar = kpis.get(label, {}).get("annual_return", float("nan"))
             md = kpis.get(label, {}).get("max_drawdown", float("nan"))
-            logger.info("  %s: sharpe=%.3f ann_ret=%.2f%% max_dd=%.2f%%",
-                        label, sh, ar*100, md*100)
-            results["sweep"][param].append({
-                "value": v,
-                "kpis": kpis.get(label, {}),
-            })
+            logger.info(
+                "  %s: sharpe=%.3f ann_ret=%.2f%% max_dd=%.2f%%",
+                label,
+                sh,
+                ar * 100,
+                md * 100,
+            )
+            results["sweep"][param].append(
+                {
+                    "value": v,
+                    "kpis": kpis.get(label, {}),
+                }
+            )
     return results
 
 
@@ -188,14 +210,17 @@ def walkforward(mod) -> dict:
                 ind_map = mod.load_industry_map()
                 if ind_map:
                     ind_mom = mod.compute_industry_momentum(
-                        train_ohlcv["close"], ind_map,
+                        train_ohlcv["close"],
+                        ind_map,
                         lookback=mod.PARAMS.get("industry_lookback", 20),
                     )
                     industry_mom_mask = mod.compute_industry_top_mask(
                         ind_mom, ind_map, top_n=mod.PARAMS["industry_top_n"]
                     )
             res = mod.compute_weights_with_exits(
-                train_ohlcv, train_hs, return_diag=True,
+                train_ohlcv,
+                train_hs,
+                return_diag=True,
                 industry_mom_mask=industry_mom_mask,
             )
             w = res[0] if isinstance(res, tuple) else res
@@ -204,8 +229,13 @@ def walkforward(mod) -> dict:
             if sh > best_sharpe:
                 best_sharpe = sh
                 best_mh = mh
-        logger.info("WF train [%s ~ %s]: best max_hold=%d (Sharpe=%.3f)",
-                    train_start, train_end, best_mh, best_sharpe)
+        logger.info(
+            "WF train [%s ~ %s]: best max_hold=%d (Sharpe=%.3f)",
+            train_start,
+            train_end,
+            best_mh,
+            best_sharpe,
+        )
         # 用 best_mh 跑 test
         test_ohlcv, test_hs = _load_data(mod, test_start, test_end)
         _set_params(mod, override={"max_hold": best_mh})
@@ -215,30 +245,40 @@ def walkforward(mod) -> dict:
             ind_map = mod.load_industry_map()
             if ind_map:
                 ind_mom = mod.compute_industry_momentum(
-                    test_ohlcv["close"], ind_map,
+                    test_ohlcv["close"],
+                    ind_map,
                     lookback=mod.PARAMS.get("industry_lookback", 20),
                 )
                 industry_mom_mask = mod.compute_industry_top_mask(
                     ind_mom, ind_map, top_n=mod.PARAMS["industry_top_n"]
                 )
         res = mod.compute_weights_with_exits(
-            test_ohlcv, test_hs, return_diag=True,
+            test_ohlcv,
+            test_hs,
+            return_diag=True,
             industry_mom_mask=industry_mom_mask,
         )
         w_test = res[0] if isinstance(res, tuple) else res
         w_bh_test = mod.buy_and_hold_weights(test_hs)
-        m_test = [mod.run_backtest(w_test, test_ohlcv["close"], label="wf_test"),
-                  mod.run_backtest(w_bh_test, test_ohlcv["close"], label="buy_and_hold")]
+        m_test = [
+            mod.run_backtest(w_test, test_ohlcv["close"], label="wf_test"),
+            mod.run_backtest(w_bh_test, test_ohlcv["close"], label="buy_and_hold"),
+        ]
         kpis = _extract_kpis(m_test)
-        wf_results.append({
-            "train": (train_start, train_end, "max_hold", best_mh, best_sharpe),
-            "test": (test_start, test_end, kpis),
-        })
-        logger.info("WF test  [%s ~ %s] sharpe=%.3f ann_ret=%.2f%% max_dd=%.2f%%",
-                    test_start, test_end,
-                    kpis["wf_test"]["sharpe"],
-                    kpis["wf_test"]["annual_return"]*100,
-                    kpis["wf_test"]["max_drawdown"]*100)
+        wf_results.append(
+            {
+                "train": (train_start, train_end, "max_hold", best_mh, best_sharpe),
+                "test": (test_start, test_end, kpis),
+            }
+        )
+        logger.info(
+            "WF test  [%s ~ %s] sharpe=%.3f ann_ret=%.2f%% max_dd=%.2f%%",
+            test_start,
+            test_end,
+            kpis["wf_test"]["sharpe"],
+            kpis["wf_test"]["annual_return"] * 100,
+            kpis["wf_test"]["max_drawdown"] * 100,
+        )
     return wf_results
 
 
@@ -255,8 +295,12 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # 写结果
-    (out_dir / "sweep_results.json").write_text(json.dumps(sweep_results, indent=2, default=str))
-    (out_dir / "walkforward_results.json").write_text(json.dumps(wf_results, indent=2, default=str))
+    (out_dir / "sweep_results.json").write_text(
+        json.dumps(sweep_results, indent=2, default=str)
+    )
+    (out_dir / "walkforward_results.json").write_text(
+        json.dumps(wf_results, indent=2, default=str)
+    )
 
     # 写 Markdown 报告
     md = ["# Pullback Uptrend v2 — 参数 sweep + Walkforward 验证报告", ""]
@@ -272,7 +316,9 @@ def main():
     md.append("| 策略 | Sharpe | AnnRet | MaxDD | WinRate | AvgNames |")
     md.append("|---|---:|---:|---:|---:|---:|")
     for lbl, k in sweep_results["base"]["kpis"].items():
-        md.append(f"| {lbl} | {k['sharpe']:.3f} | {k['annual_return']*100:.2f}% | {k['max_drawdown']*100:.2f}% | {k['win_rate']*100:.1f}% | {k.get('avg_names',0):.1f} |")
+        md.append(
+            f"| {lbl} | {k['sharpe']:.3f} | {k['annual_return'] * 100:.2f}% | {k['max_drawdown'] * 100:.2f}% | {k['win_rate'] * 100:.1f}% | {k.get('avg_names', 0):.1f} |"
+        )
     md.append("")
     md.append("## 参数敏感性 sweep")
     md.append("")
@@ -283,23 +329,31 @@ def main():
         md.append("|---:|---:|---:|---:|")
         for r in rows:
             k = r["kpis"]
-            md.append(f"| {r['value']} | {k['sharpe']:.3f} | {k['annual_return']*100:.2f}% | {k['max_drawdown']*100:.2f}% |")
+            md.append(
+                f"| {r['value']} | {k['sharpe']:.3f} | {k['annual_return'] * 100:.2f}% | {k['max_drawdown'] * 100:.2f}% |"
+            )
         md.append("")
     md.append("## Walkforward 验证")
     md.append("")
-    md.append("| Train | Best max_hold | Train Sharpe | Test | Test Sharpe | Test AnnRet | Test MaxDD |")
+    md.append(
+        "| Train | Best max_hold | Train Sharpe | Test | Test Sharpe | Test AnnRet | Test MaxDD |"
+    )
     md.append("|---|---:|---:|---|---:|---:|---:|")
     for r in wf_results:
         tr = r["train"]
         te = r["test"]
-        md.append(f"| {tr[0]} ~ {tr[1]} | {tr[3]} | {tr[4]:.3f} | {te[0]} ~ {te[1]} | {te[2]['wf_test']['sharpe']:.3f} | {te[2]['wf_test']['annual_return']*100:.2f}% | {te[2]['wf_test']['max_drawdown']*100:.2f}% |")
+        md.append(
+            f"| {tr[0]} ~ {tr[1]} | {tr[3]} | {tr[4]:.3f} | {te[0]} ~ {te[1]} | {te[2]['wf_test']['sharpe']:.3f} | {te[2]['wf_test']['annual_return'] * 100:.2f}% | {te[2]['wf_test']['max_drawdown'] * 100:.2f}% |"
+        )
 
     (out_dir / "report.md").write_text("\n".join(md))
     print(f"\nDone → {out_dir}")
     print("\n=== summary ===")
-    print(f"V4 winner: Sharpe={sweep_results['base']['kpis']['V4_winner']['sharpe']:.3f} "
-          f"AnnRet={sweep_results['base']['kpis']['V4_winner']['annual_return']*100:.2f}% "
-          f"MaxDD={sweep_results['base']['kpis']['V4_winner']['max_drawdown']*100:.2f}%")
+    print(
+        f"V4 winner: Sharpe={sweep_results['base']['kpis']['V4_winner']['sharpe']:.3f} "
+        f"AnnRet={sweep_results['base']['kpis']['V4_winner']['annual_return'] * 100:.2f}% "
+        f"MaxDD={sweep_results['base']['kpis']['V4_winner']['max_drawdown'] * 100:.2f}%"
+    )
 
 
 if __name__ == "__main__":

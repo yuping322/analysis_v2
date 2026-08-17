@@ -1,4 +1,5 @@
 """Each production StrategyMeta should carry a translated StopLossConfig."""
+
 import pytest
 
 from analysis_v2.backtesting.risk_stop_loss import StopLossConfig
@@ -27,12 +28,12 @@ def test_p4_p5_have_default_stop_loss():
 
 
 def test_all_production_strategies_have_stop_loss_config():
-    missing = [n for n, s in PRODUCTION_STRATEGIES.items() if s.stop_loss_config is None]
+    missing = [
+        n for n, s in PRODUCTION_STRATEGIES.items() if s.stop_loss_config is None
+    ]
     assert not missing, f"strategies without stop_loss_config: {missing}"
 
 
 def test_stop_loss_config_is_typed():
     s = PRODUCTION_STRATEGIES["P1_ConcentratedV1"]
     assert isinstance(s.stop_loss_config, StopLossConfig)
-
-

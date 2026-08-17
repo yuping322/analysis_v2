@@ -45,13 +45,19 @@ def _cmd_eval_facade(args: argparse.Namespace) -> int:
         if method in {"ic", "quick"}:
             value: Any = evaluator.ic_summary(evaluator.ic(factor, returns))
         elif method == "ir":
-            value = evaluator.ir(evaluator.ic(factor, returns)).dropna().tail(1).to_dict()
+            value = (
+                evaluator.ir(evaluator.ic(factor, returns)).dropna().tail(1).to_dict()
+            )
         elif method == "long-short":
             value = evaluator.long_short(factor, returns).describe().to_dict()
         elif method == "group-returns":
-            value = evaluator.group_returns(
-                factor, returns, n_groups=getattr(args, "n_groups", 5)
-            ).tail(1).to_dict()
+            value = (
+                evaluator.group_returns(
+                    factor, returns, n_groups=getattr(args, "n_groups", 5)
+                )
+                .tail(1)
+                .to_dict()
+            )
         elif method == "decay":
             value = evaluator.ic_decay(
                 factor, close, max_lag=getattr(args, "max_lag", 20)
@@ -84,7 +90,9 @@ def _cmd_eval_facade(args: argparse.Namespace) -> int:
                     compute_temporal_score,
                 )
 
-                value = compute_temporal_score({factor_name: factor.iloc[:, 0]}).__dict__
+                value = compute_temporal_score(
+                    {factor_name: factor.iloc[:, 0]}
+                ).__dict__
             elif method == "oos-certificate":
                 from analysis_v2.evaluation.reporting.oos_certificate import (
                     generate_oos_certificate,
@@ -152,7 +160,7 @@ def _register_eval_aliases(sub: argparse._SubParsersAction) -> None:
         pe.set_defaults(handler=_cmd_event_study_alias, event_action=action)
 
 
-def register(subparsers: argparse._SubParsersAction) -> None:  # noqa: C901 - 本来就卡在阈值上（10），_cmd_diagnose 加一条名字校验就超了
+def register(subparsers: argparse._SubParsersAction) -> None:
     from .evaluation import register as _register_evaluation
     from .factor._eval_cmds import _cmd_eval, register_eval_by_index
     from .factor._report_cmds import register as _register_report
@@ -370,7 +378,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:  # noqa: C901 - �
         # 名字先过一遍注册表：打错名字和"这个因子确实没数据"原本都会走到
         # 下面的空面板分支，被报成 `root_cause: data` + "跑 data sync backfill"
         # ——建议完全跑偏（实测 `--factors momentum_20d`，真名是 `MOM20`）。
-        from analysis_v2.cli_commands.factor._cache_cmds import (  # noqa: PLC0415
+        from analysis_v2.cli_commands.factor._cache_cmds import (
             _unknown_factor_error,
             partial_cache_hint,
         )
@@ -395,7 +403,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:  # noqa: C901 - �
                 if getattr(args, "returns_csv", None):
                     import pandas as pd
 
-                    returns = pd.read_csv(args.returns_csv, index_col=0, parse_dates=True)
+                    returns = pd.read_csv(
+                        args.returns_csv, index_col=0, parse_dates=True
+                    )
                 else:
                     # 用同一因子的滞后一期作收益 (粗略, 仅 demo)
                     base = cache.get(factor_names[0], args.start, end)
@@ -673,7 +683,9 @@ def _cmd_conditional_ic(args: argparse.Namespace) -> int:
         try:
             ref_panel = cache.get(args.reference, args.start, args.end)
             if ref_panel is not None and not ref_panel.empty:
-                print(f"[conditional-ic] reference '{args.reference}' loaded from cache")
+                print(
+                    f"[conditional-ic] reference '{args.reference}' loaded from cache"
+                )
             else:
                 ref_panel = None
         except Exception:
@@ -721,8 +733,11 @@ def _cmd_conditional_ic(args: argparse.Namespace) -> int:
         )
         # 过滤空面板 + columns upper 对齐 PIT 口径
         batch_panels = {
-            k: (v if v is None or v.empty
-                else v.rename(columns=lambda c: c.upper() if isinstance(c, str) else c))
+            k: (
+                v
+                if v is None or v.empty
+                else v.rename(columns=lambda c: c.upper() if isinstance(c, str) else c)
+            )
             for k, v in batch_panels.items()
         }
         batch_panels = {

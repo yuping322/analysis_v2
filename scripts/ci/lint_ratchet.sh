@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Lint/type 债务棘轮：不要求归零，但错误数只能降不能升。
 #
-# 背景：`ruff check .` 和 `mypy analysis_v2` 在本仓库分别有约 2.9 万 / 2900 条
+# 背景：`ruff check .` 和 `mypy analysis_v2` 在本仓库分别有约 9300 / 2900 条
 # 存量错误（构成分析见 docs/plans/lint_typing_debt_20260817.md）。此前它们在
 # CI 里是硬失败，且排在 pytest 之前——结果 pytest 从未执行过，CI 完全失去了
 # 拦回归的能力。改为棘轮：超过基线才失败，低于基线则提示可以收紧基线。
 #
 # 用法：
-#   scripts/ci/lint_ratchet.sh ruff  29118
-#   scripts/ci/lint_ratchet.sh mypy  2908
+#   scripts/ci/lint_ratchet.sh ruff  9315
+#   scripts/ci/lint_ratchet.sh mypy  2861
 #
 # 降低了错误数之后，请把 .github/workflows/ci.yml 里对应的基线一并调低——
 # 这一步是故意手工的，好让基线变化在 diff 里可见。

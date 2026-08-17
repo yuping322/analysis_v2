@@ -1,4 +1,5 @@
 """评估数据不变性因子（Level 1-3）在近期市场的收益空间（2024-01 ~ 2026-07）"""
+
 from pathlib import Path
 
 import pandas as pd
@@ -14,18 +15,34 @@ eval = FactorEval()
 start, end = "2024-01-01", "2026-07-01"
 
 l1_names = [
-    "delta_roe", "delta_roa1", "delta_margin", "leverage",
-    "debt_to_asset_ratio", "market_leverage", "debt_to_equity_ratio",
-    "accrual", "defense_accrual_proxy", "gross_profitability",
+    "delta_roe",
+    "delta_roa1",
+    "delta_margin",
+    "leverage",
+    "debt_to_asset_ratio",
+    "market_leverage",
+    "debt_to_equity_ratio",
+    "accrual",
+    "defense_accrual_proxy",
+    "gross_profitability",
     "leverage_quality",
 ]
 l2_names = [
-    "pe_ratio", "pb_ratio", "volatility_20", "volatility_60",
-    "atr_norm", "cmf_20",
+    "pe_ratio",
+    "pb_ratio",
+    "volatility_20",
+    "volatility_60",
+    "atr_norm",
+    "cmf_20",
 ]
 l3_names = [
-    "bias_5", "bias_10", "bias_20", "bias_60",
-    "reversal_10", "momentum_10", "momentum",
+    "bias_5",
+    "bias_10",
+    "bias_20",
+    "bias_60",
+    "reversal_10",
+    "momentum_10",
+    "momentum",
 ]
 
 candidate_names = l1_names + l2_names + l3_names
@@ -72,19 +89,25 @@ for name in available:
         continue
     ic_sum = eval.ic_summary(ic_series)
     grp = eval.group_returns(f, ra, n_groups=5)
-    spread = float(grp.iloc[-1]["mean"] - grp.iloc[0]["mean"]) if not grp.empty else None
+    spread = (
+        float(grp.iloc[-1]["mean"] - grp.iloc[0]["mean"]) if not grp.empty else None
+    )
     ic_sr = eval.ir(ic_series, window=60).dropna()
     ir_latest = float(ic_sr.iloc[-1]) if len(ic_sr) > 0 else None
-    results.append({
-        "name": name,
-        "level": "L1" if name in l1_set else ("L2" if name in l2_set else "L3"),
-        "ic_mean": ic_sum["mean_ic"], "ic_std": ic_sum.get("std_ic", ic_sum.get("ic_std", 0)),
-        "ir": ic_sum["ir"], "t_stat": ic_sum["t_stat"],
-        "p_value": ic_sum.get("p_value", None),
-        "spread": spread,
-        "n_ic_dates": len(ic_series),
-        "coverage": avail[name].get("coverage", 0),
-    })
+    results.append(
+        {
+            "name": name,
+            "level": "L1" if name in l1_set else ("L2" if name in l2_set else "L3"),
+            "ic_mean": ic_sum["mean_ic"],
+            "ic_std": ic_sum.get("std_ic", ic_sum.get("ic_std", 0)),
+            "ir": ic_sum["ir"],
+            "t_stat": ic_sum["t_stat"],
+            "p_value": ic_sum.get("p_value", None),
+            "spread": spread,
+            "n_ic_dates": len(ic_series),
+            "coverage": avail[name].get("coverage", 0),
+        }
+    )
 
 df = pd.DataFrame(results)
 df = df.sort_values("ic_mean", ascending=False)
@@ -102,31 +125,40 @@ lines.append("")
 lines.append("---")
 lines.append("## 总体结果")
 lines.append("")
-lines.append(f"共评估 {len(df)} 个因子（L1: {len([r for r in results if r['level']=='L1'])}, "
-             f"L2: {len([r for r in results if r['level']=='L2'])}, "
-             f"L3: {len([r for r in results if r['level']=='L3'])}）。")
+lines.append(
+    f"共评估 {len(df)} 个因子（L1: {len([r for r in results if r['level'] == 'L1'])}, "
+    f"L2: {len([r for r in results if r['level'] == 'L2'])}, "
+    f"L3: {len([r for r in results if r['level'] == 'L3'])}）。"
+)
 lines.append("")
 
 sig = df[df["ic_mean"].abs() > 0.02]
 lines.append(f"- **|IC|>0.02 显著**: {len(sig)} 个 → {', '.join(sig['name'].tolist())}")
 ir_sig = df[(df["ir"].abs() > 0.3) & (df["ic_mean"].abs() > 0.02)]
-lines.append(f"- **IR>0.3 且 |IC|>0.02**: {len(ir_sig)} 个 → {', '.join(ir_sig['name'].tolist())}")
+lines.append(
+    f"- **IR>0.3 且 |IC|>0.02**: {len(ir_sig)} 个 → {', '.join(ir_sig['name'].tolist())}"
+)
 lines.append("")
 
 lines.append("---")
 lines.append("## 各因子 IC/IR/分组收益")
 lines.append("")
 
-lines.append("| 层级 | 因子名 | IC_mean | IR | t_stat | spread(5-1) | 日覆盖 | 数据覆盖 |")
+lines.append(
+    "| 层级 | 因子名 | IC_mean | IR | t_stat | spread(5-1) | 日覆盖 | 数据覆盖 |"
+)
 lines.append("|:---:|:---|:---:|:---:|:---:|:---:|:---:|:---:|")
 for _, r in df.iterrows():
-    lines.append(f"| {r['level']} | {r['name']:35s} | {r['ic_mean']:+.5f} | {r['ir']:.3f} | "
-                 f"{r['t_stat']:+.3f} | {r['spread']:+.5f} | {r['n_ic_dates']} | {r['coverage']:.2f} |")
+    lines.append(
+        f"| {r['level']} | {r['name']:35s} | {r['ic_mean']:+.5f} | {r['ir']:.3f} | "
+        f"{r['t_stat']:+.3f} | {r['spread']:+.5f} | {r['n_ic_dates']} | {r['coverage']:.2f} |"
+    )
 
 lines.append("")
 lines.append("---")
 lines.append("## 分层分析")
 lines.append("")
+
 
 def level_analysis(level_name, level_set, df):
     lines = []
@@ -149,14 +181,27 @@ def level_analysis(level_name, level_set, df):
         lines.append("| 分组 | 日均收益 | 年化夏普 | 累计 |")
         lines.append("|:---:|:---:|:---:|:---:|")
         for _, g in grp.iterrows():
-            cum_str = f"+{g['cum_return']*100:.1f}%" if g['cum_return'] >= 0 else f"{g['cum_return']*100:.1f}%"
-            lines.append(f"| G{g['group']+1} | {g['mean']:+.5f} | {g['sharpe']:.3f} | {cum_str} |")
+            cum_str = (
+                f"+{g['cum_return'] * 100:.1f}%"
+                if g["cum_return"] >= 0
+                else f"{g['cum_return'] * 100:.1f}%"
+            )
+            lines.append(
+                f"| G{g['group'] + 1} | {g['mean']:+.5f} | {g['sharpe']:.3f} | {cum_str} |"
+            )
         lines.append("")
     return "\n".join(lines)
 
-l1_available = [r["name"] for r in results if r["level"] == "L1" and r["n_ic_dates"] > 10]
-l2_available = [r["name"] for r in results if r["level"] == "L2" and r["n_ic_dates"] > 10]
-l3_available = [r["name"] for r in results if r["level"] == "L3" and r["n_ic_dates"] > 10]
+
+l1_available = [
+    r["name"] for r in results if r["level"] == "L1" and r["n_ic_dates"] > 10
+]
+l2_available = [
+    r["name"] for r in results if r["level"] == "L2" and r["n_ic_dates"] > 10
+]
+l3_available = [
+    r["name"] for r in results if r["level"] == "L3" and r["n_ic_dates"] > 10
+]
 
 for r in results:
     if r["level"] != "L1" or r["n_ic_dates"] < 10:
@@ -170,13 +215,17 @@ for r in results:
         continue
     lines.append(f"### L1 — {r['name']}")
     lines.append("")
-    lines.append(f"**IC_mean**: {r['ic_mean']:+.5f} | **IR**: {r['ir']:.3f} | **t**: {r['t_stat']:+.3f}")
+    lines.append(
+        f"**IC_mean**: {r['ic_mean']:+.5f} | **IR**: {r['ir']:.3f} | **t**: {r['t_stat']:+.3f}"
+    )
     lines.append("")
     lines.append("| 分组 | 日均收益 | 年化夏普 | 区间累计 |")
     lines.append("|:---:|:---:|:---:|:---:|")
     for _, g in grp.iterrows():
-        cum_str = f"{g['cum_return']*100:+.2f}%"
-        lines.append(f"| G{g['group']+1} | {g['mean']:+.5f} | {g['sharpe']:.3f} | {cum_str} |")
+        cum_str = f"{g['cum_return'] * 100:+.2f}%"
+        lines.append(
+            f"| G{g['group'] + 1} | {g['mean']:+.5f} | {g['sharpe']:.3f} | {cum_str} |"
+        )
     lines.append("")
 
 for r in results:
@@ -191,13 +240,17 @@ for r in results:
         continue
     lines.append(f"### L2 — {r['name']}")
     lines.append("")
-    lines.append(f"**IC_mean**: {r['ic_mean']:+.5f} | **IR**: {r['ir']:.3f} | **t**: {r['t_stat']:+.3f}")
+    lines.append(
+        f"**IC_mean**: {r['ic_mean']:+.5f} | **IR**: {r['ir']:.3f} | **t**: {r['t_stat']:+.3f}"
+    )
     lines.append("")
     lines.append("| 分组 | 日均收益 | 年化夏普 | 区间累计 |")
     lines.append("|:---:|:---:|:---:|:---:|")
     for _, g in grp.iterrows():
-        cum_str = f"{g['cum_return']*100:+.2f}%"
-        lines.append(f"| G{g['group']+1} | {g['mean']:+.5f} | {g['sharpe']:.3f} | {cum_str} |")
+        cum_str = f"{g['cum_return'] * 100:+.2f}%"
+        lines.append(
+            f"| G{g['group'] + 1} | {g['mean']:+.5f} | {g['sharpe']:.3f} | {cum_str} |"
+        )
     lines.append("")
 
 for r in results:
@@ -212,13 +265,17 @@ for r in results:
         continue
     lines.append(f"### L3 — {r['name']}")
     lines.append("")
-    lines.append(f"**IC_mean**: {r['ic_mean']:+.5f} | **IR**: {r['ir']:.3f} | **t**: {r['t_stat']:+.3f}")
+    lines.append(
+        f"**IC_mean**: {r['ic_mean']:+.5f} | **IR**: {r['ir']:.3f} | **t**: {r['t_stat']:+.3f}"
+    )
     lines.append("")
     lines.append("| 分组 | 日均收益 | 年化夏普 | 区间累计 |")
     lines.append("|:---:|:---:|:---:|:---:|")
     for _, g in grp.iterrows():
-        cum_str = f"{g['cum_return']*100:+.2f}%"
-        lines.append(f"| G{g['group']+1} | {g['mean']:+.5f} | {g['sharpe']:.3f} | {cum_str} |")
+        cum_str = f"{g['cum_return'] * 100:+.2f}%"
+        lines.append(
+            f"| G{g['group'] + 1} | {g['mean']:+.5f} | {g['sharpe']:.3f} | {cum_str} |"
+        )
     lines.append("")
 
 lines.append("---")
@@ -232,13 +289,17 @@ weak = df[df["ic_mean"].abs() <= 0.02]
 lines.append("### 仍有收益空间的因子")
 lines.append("")
 for _, r in strong.iterrows():
-    lines.append(f"- **{r['name']}**: IC={r['ic_mean']:+.5f}, IR={r['ir']:.3f}, spread={r['spread']:+.5f}")
+    lines.append(
+        f"- **{r['name']}**: IC={r['ic_mean']:+.5f}, IR={r['ir']:.3f}, spread={r['spread']:+.5f}"
+    )
 lines.append("")
 
 lines.append("### 已磨平/不显著的因子")
 lines.append("")
 for _, r in weak.iterrows():
-    lines.append(f"- **{r['name']}**: IC={r['ic_mean']:+.5f}, IR={r['ir']:.3f}, spread={r['spread']:+.5f}")
+    lines.append(
+        f"- **{r['name']}**: IC={r['ic_mean']:+.5f}, IR={r['ir']:.3f}, spread={r['spread']:+.5f}"
+    )
 lines.append("")
 
 lines.append("### 与历史结论的对比")
@@ -269,7 +330,9 @@ for _, r in df.iterrows():
         consist = "🟡 减弱，方向尚存"
     else:
         consist = "🔴 已磨平"
-    lines.append(f"| {name} | {hist} | IC={r['ic_mean']:+.5f}, IR={r['ir']:.3f} | {consist} |")
+    lines.append(
+        f"| {name} | {hist} | IC={r['ic_mean']:+.5f}, IR={r['ir']:.3f} | {consist} |"
+    )
 
 lines.append("")
 lines.append("### 剩余空间估算")
@@ -277,11 +340,11 @@ lines.append("")
 for _, r in df.iterrows():
     abs_ic = abs(r["ic_mean"])
     if abs_ic > 0.02:
-        remain = f"尚存 {abs_ic*100:.2f}% 日均IC，可继续使用"
+        remain = f"尚存 {abs_ic * 100:.2f}% 日均IC，可继续使用"
     elif abs_ic > 0.01:
-        remain = f"仅存 {abs_ic*100:.2f}% 日均IC，建议正交化后使用"
+        remain = f"仅存 {abs_ic * 100:.2f}% 日均IC，建议正交化后使用"
     else:
-        remain = f"IC仅 {abs_ic*100:.2f}%，已无实用空间"
+        remain = f"IC仅 {abs_ic * 100:.2f}%，已无实用空间"
     lines.append(f"- **{r['name']}**: {remain}")
 
 OUT.write_text("\n".join(lines))

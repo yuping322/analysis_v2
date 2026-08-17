@@ -57,13 +57,17 @@ def make_panel(
         for d in dates:
             ret = float(rng.normal(0, 0.02))
             price *= 1 + ret
-            rows.append({
-                "date": d, "symbol": sym, "close": float(price),
-                "open": float(price * (1 + rng.uniform(-0.005, 0.005))),
-                "high": float(price * (1 + abs(rng.normal(0, 0.01)))),
-                "low": float(price * (1 - abs(rng.normal(0, 0.01)))),
-                "volume": int(rng.integers(100_000, 10_000_000)),
-            })
+            rows.append(
+                {
+                    "date": d,
+                    "symbol": sym,
+                    "close": float(price),
+                    "open": float(price * (1 + rng.uniform(-0.005, 0.005))),
+                    "high": float(price * (1 + abs(rng.normal(0, 0.01)))),
+                    "low": float(price * (1 - abs(rng.normal(0, 0.01)))),
+                    "volume": int(rng.integers(100_000, 10_000_000)),
+                }
+            )
     df = pd.DataFrame(rows)
     return df.sort_values(["symbol", "date"]).reset_index(drop=True)
 
@@ -76,13 +80,18 @@ def make_factor(
     params: dict[str, Any] | None = None,
 ) -> IndicatorFactor:
     """创建无 data_source 的 IndicatorFactor 实例。"""
+
     class _NoDS(IndicatorFactor):
         @property
         def data_source(self):
             return None
+
     return _NoDS(
-        name=name, func=func, inputs=inputs or ["close"],
-        params=params or {}, output_names=output_names,
+        name=name,
+        func=func,
+        inputs=inputs or ["close"],
+        params=params or {},
+        output_names=output_names,
     )
 
 
@@ -90,9 +99,11 @@ def make_factor(
 def panel():
     return make_panel(3, 150)
 
+
 @pytest.fixture(scope="module")
 def symbols(panel):
     return sorted(panel["symbol"].unique())
+
 
 @pytest.fixture(scope="module")
 def ctx(panel, symbols):
@@ -103,10 +114,12 @@ def ctx(panel, symbols):
 # Section 1: 单输出向后兼容
 # ════════════════════════════════════════════════════════════════
 
+
 class TestSingleOutput:
     def test_sma_output_nonempty(self, panel, symbols, ctx):
         def _sma(close):
             return pd.Series(close).rolling(5, min_periods=1).mean().to_numpy()
+
         fn = _make_talib_wrapper("sma", _sma)
         f = make_factor("test_sma", fn, output_names=["value"])
         result = f._compute_batch_from_panel(ctx, symbols, None, None)
@@ -119,22 +132,31 @@ class TestSingleOutput:
     def test_single_output_numerical_correctness(self, panel, symbols, ctx):
         def _sma(close):
             return pd.Series(close).rolling(5, min_periods=1).mean().to_numpy()
+
         fn = _make_talib_wrapper("sma", _sma)
         f = make_factor("test_sma", fn, output_names=["val"])
         fast = f._compute_batch_from_panel(ctx, symbols, None, None)
 
         for sym in symbols:
             sym_panel = panel[panel["symbol"] == sym]
-            ref = pd.Series(sym_panel["close"].values).rolling(5, min_periods=1).mean().values
+            ref = (
+                pd.Series(sym_panel["close"].values)
+                .rolling(5, min_periods=1)
+                .mean()
+                .values
+            )
             col = f"val_{sym}"
             fast_vals = fast[col].values.astype(float)
             min_len = min(len(fast_vals), len(ref))
             if min_len > 0:
-                np.testing.assert_allclose(fast_vals[:min_len], ref[:min_len], atol=1e-8)
+                np.testing.assert_allclose(
+                    fast_vals[:min_len], ref[:min_len], atol=1e-8
+                )
 
     def test_all_nan_for_short_data(self):
         def _sma_20(close):
             return pd.Series(close).rolling(20, min_periods=20).mean().to_numpy()
+
         panel_s = make_panel(2, 3)
         syms = sorted(panel_s["symbol"].unique())
         fn = _make_talib_wrapper("sma20", _sma_20)
@@ -146,6 +168,7 @@ class TestSingleOutput:
     def test_deterministic(self, panel, symbols, ctx):
         def _sma(close):
             return pd.Series(close).rolling(5, min_periods=1).mean().to_numpy()
+
         fn = _make_talib_wrapper("sma_det", _sma)
         f = make_factor("test_det", fn, output_names=["val"])
         pd.testing.assert_frame_equal(
@@ -156,8 +179,10 @@ class TestSingleOutput:
     def test_single_stock(self):
         panel_1 = make_panel(1, 50)
         syms = sorted(panel_1["symbol"].unique())
+
         def _sma(close):
             return pd.Series(close).rolling(10, min_periods=1).mean().to_numpy()
+
         fn = _make_talib_wrapper("sma1", _sma)
         f = make_factor("test_single", fn, output_names=["val"])
         ctx_1 = PanelContext(panel_1, count=50, symbols=syms)
@@ -170,6 +195,7 @@ class TestSingleOutput:
 # Section 2: 多输出 tuple 类型
 # ════════════════════════════════════════════════════════════════
 
+
 class TestMultiOutputTuple:
     def test_two_outputs(self, panel, symbols, ctx):
         def _multi(close):
@@ -177,11 +203,14 @@ class TestMultiOutputTuple:
                 pd.Series(close).rolling(5, min_periods=1).mean().to_numpy(),
                 pd.Series(close).rolling(5, min_periods=1).std().to_numpy(),
             )
+
         fn = _make_talib_wrapper("m2", _multi)
         f = make_factor("test_m2", fn, output_names=["mean", "std"])
         result = f._compute_batch_from_panel(ctx, symbols, None, None)
         assert isinstance(result, pd.DataFrame)
-        expected = sorted([f"mean_{s}" for s in symbols] + [f"std_{s}" for s in symbols])
+        expected = sorted(
+            [f"mean_{s}" for s in symbols] + [f"std_{s}" for s in symbols]
+        )
         assert sorted(result.columns.tolist()) == expected
 
     def test_three_outputs(self, panel, symbols, ctx):
@@ -191,6 +220,7 @@ class TestMultiOutputTuple:
                 pd.Series(close).rolling(5, min_periods=1).std().to_numpy(),
                 pd.Series(close).rolling(5, min_periods=1).max().to_numpy(),
             )
+
         fn = _make_talib_wrapper("m3", _three)
         f = make_factor("test_m3", fn, output_names=["mean", "std", "max"])
         result = f._compute_batch_from_panel(ctx, symbols, None, None)
@@ -202,6 +232,7 @@ class TestMultiOutputTuple:
                 pd.Series(close).rolling(5, min_periods=1).mean().to_numpy(),
                 pd.Series(close).rolling(5, min_periods=1).std().to_numpy(),
             )
+
         fn = _make_talib_wrapper("m_ref", _multi)
         f = make_factor("test_mref", fn, output_names=["mn", "sd"])
         fast = f._compute_batch_from_panel(ctx, symbols, None, None)
@@ -219,11 +250,13 @@ class TestMultiOutputTuple:
     def test_single_symbol_multi_output(self):
         panel_1 = make_panel(1, 50)
         syms = sorted(panel_1["symbol"].unique())
+
         def _multi(close):
             return (
                 pd.Series(close).rolling(5, min_periods=1).mean().to_numpy(),
                 pd.Series(close).rolling(5, min_periods=1).std().to_numpy(),
             )
+
         fn = _make_talib_wrapper("m1", _multi)
         f = make_factor("test_m1", fn, output_names=["mn", "sd"])
         ctx_1 = PanelContext(panel_1, count=50, symbols=syms)
@@ -234,6 +267,7 @@ class TestMultiOutputTuple:
     def test_output_names_longer_than_tuple(self, panel, symbols, ctx):
         def _one(close):
             return (pd.Series(close).rolling(5, min_periods=1).mean().to_numpy(),)
+
         fn = _make_talib_wrapper("partial", _one)
         f = make_factor("test_partial", fn, output_names=["out1", "out2"])
         result = f._compute_batch_from_panel(ctx, symbols, None, None)
@@ -246,6 +280,7 @@ class TestMultiOutputTuple:
 # Section 3: 多输出 dict 类型
 # ════════════════════════════════════════════════════════════════
 
+
 class TestMultiOutputDict:
     def test_dict_output_assigns_correctly(self, panel, symbols, ctx):
         def _d(close):
@@ -253,6 +288,7 @@ class TestMultiOutputDict:
                 "a": pd.Series(close).rolling(5, min_periods=1).mean().to_numpy(),
                 "b": pd.Series(close).rolling(5, min_periods=1).std().to_numpy(),
             }
+
         fn = _make_talib_wrapper("md", _d)
         f = make_factor("test_md", fn, output_names=["a", "b"])
         result = f._compute_batch_from_panel(ctx, symbols, None, None)
@@ -261,7 +297,10 @@ class TestMultiOutputDict:
 
     def test_dict_partial_names(self, panel, symbols, ctx):
         def _d(close):
-            return {"only_a": pd.Series(close).rolling(5, min_periods=1).mean().to_numpy()}
+            return {
+                "only_a": pd.Series(close).rolling(5, min_periods=1).mean().to_numpy()
+            }
+
         fn = _make_talib_wrapper("mdp", _d)
         f = make_factor("test_mdp", fn, output_names=["only_a", "missing"])
         result = f._compute_batch_from_panel(ctx, symbols, None, None)
@@ -273,10 +312,12 @@ class TestMultiOutputDict:
 # Section 4: 边界条件
 # ════════════════════════════════════════════════════════════════
 
+
 class TestEdgeCases:
     def test_empty_panel(self):
         def _sma(close):
             return pd.Series(close).rolling(5).mean().to_numpy()
+
         fn = _make_talib_wrapper("empty", _sma)
         f = make_factor("test_empty", fn, output_names=["val"])
         empty_panel = pd.DataFrame(columns=["symbol", "date", "close"])
@@ -286,6 +327,7 @@ class TestEdgeCases:
     def test_empty_symbols(self, panel, ctx):
         def _sma(close):
             return pd.Series(close).rolling(5).mean().to_numpy()
+
         fn = _make_talib_wrapper("empty_sym", _sma)
         f = make_factor("test_esym", fn, output_names=["val"])
         assert f._compute_batch_from_panel(ctx, [], None, None).empty
@@ -293,6 +335,7 @@ class TestEdgeCases:
     def test_small_panel_short_timeperiod(self):
         def _sma_20(close):
             return pd.Series(close).rolling(20, min_periods=20).mean().to_numpy()
+
         panel_s = make_panel(2, 5)
         syms = sorted(panel_s["symbol"].unique())
         fn = _make_talib_wrapper("sma20_s", _sma_20)
@@ -304,6 +347,7 @@ class TestEdgeCases:
     def test_inf_values(self):
         def _sma(close):
             return pd.Series(close).rolling(5, min_periods=1).mean().to_numpy()
+
         fn = _make_talib_wrapper("inf_test", _sma)
         f = make_factor("test_inf", fn, output_names=["val"])
         rng = np.random.default_rng(7)
@@ -315,10 +359,22 @@ class TestEdgeCases:
             for d in dates:
                 ret = float(rng.normal(0, 0.02))
                 price *= 1 + ret
-                rows.append({"date": d, "symbol": sym, "close": float(price), "open": float(price), "high": float(price), "low": float(price), "volume": 1_000_000})
+                rows.append(
+                    {
+                        "date": d,
+                        "symbol": sym,
+                        "close": float(price),
+                        "open": float(price),
+                        "high": float(price),
+                        "low": float(price),
+                        "volume": 1_000_000,
+                    }
+                )
         rows[10]["close"] = float("inf")
         rows[25]["close"] = float("-inf")
-        df = pd.DataFrame(rows, columns=["date", "symbol", "close", "open", "high", "low", "volume"])
+        df = pd.DataFrame(
+            rows, columns=["date", "symbol", "close", "open", "high", "low", "volume"]
+        )
         df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
         ctx_i = PanelContext(df, count=50, symbols=syms)
         result = f._compute_batch_from_panel(ctx_i, syms, None, None)
@@ -327,6 +383,7 @@ class TestEdgeCases:
     def test_nan_group_doesnt_affect_others(self):
         def _sma(close):
             return pd.Series(close).rolling(5, min_periods=1).mean().to_numpy()
+
         fn = _make_talib_wrapper("nan_g", _sma)
         f = make_factor("test_ng", fn, output_names=["val"])
         panel_n = make_panel(3, 100, seed=2)
@@ -342,6 +399,7 @@ class TestEdgeCases:
     def test_large_panel(self):
         def _sma(close):
             return pd.Series(close).rolling(10, min_periods=1).mean().to_numpy()
+
         fn = _make_talib_wrapper("big", _sma)
         f = make_factor("test_big", fn, output_names=["val"])
         panel_b = make_panel(50, 500, seed=1)

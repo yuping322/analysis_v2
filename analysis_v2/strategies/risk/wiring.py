@@ -40,6 +40,7 @@ Config schema (``meta.config["risk"]``, all sub-blocks optional)::
         },
     }
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -84,18 +85,10 @@ def _build_decay_monitor(decay_cfg: dict[str, Any]) -> DecayMonitor:
     """Construct a DecayMonitor from a ``risk.decay`` sub-block."""
     return DecayMonitor(
         config=DecayConfig(
-            decay_retire_ratio=float(
-                decay_cfg.get("decay_retire_ratio", 0.3)
-            ),
-            decay_retire_streak=int(
-                decay_cfg.get("decay_retire_streak", 2)
-            ),
-            min_oos_window_days=int(
-                decay_cfg.get("min_oos_window_days", 252)
-            ),
-            reeval_cadence_days=int(
-                decay_cfg.get("reeval_cadence_days", 7)
-            ),
+            decay_retire_ratio=float(decay_cfg.get("decay_retire_ratio", 0.3)),
+            decay_retire_streak=int(decay_cfg.get("decay_retire_streak", 2)),
+            min_oos_window_days=int(decay_cfg.get("min_oos_window_days", 252)),
+            reeval_cadence_days=int(decay_cfg.get("reeval_cadence_days", 7)),
         ),
     )
 
@@ -224,9 +217,12 @@ class RiskAwareStrategy:
     def check_deployment(self) -> Any:
         """Run the OOS hard gate against this strategy's metadata."""
         if self.meta is None:
-            raise ValueError(
+            msg = (
                 "RiskAwareStrategy.check_deployment requires meta; "
                 "construct with meta=..."
+            )
+            raise ValueError(
+                msg
             )
         return self.pipeline.check_deployment(self.meta)
 

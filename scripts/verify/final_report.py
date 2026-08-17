@@ -1,4 +1,5 @@
 """生成修复后的最终报告"""
+
 from datetime import datetime
 from pathlib import Path
 
@@ -26,7 +27,11 @@ report_claims = {
     "score_ge70": 271,
     "byd": {
         "composite": 52.1,
-        "rnoa_pct": 60, "quick_pct": 7, "sp_pct": 86, "ap_pct": 52, "rv_pct": 45,
+        "rnoa_pct": 60,
+        "quick_pct": 7,
+        "sp_pct": 86,
+        "ap_pct": 52,
+        "rv_pct": 45,
     },
     "ic_60d": {
         "sales_to_price_ratio": 0.199,
@@ -37,18 +42,44 @@ report_claims = {
     },
     "top30_first": "002722.XSHE 87.4",
     "top30_gold_30": [
-        "002722","301170","000650","600558","601006","603231","601156","300925",
-        "600787","301103","603276","600585","002968","002649","600062","600287",
-        "001338","300230","600817","603613","600511","002749","301381","600125",
-        "600993","000655","603128","002540","600223","002007"
-    ]
+        "002722",
+        "301170",
+        "000650",
+        "600558",
+        "601006",
+        "603231",
+        "601156",
+        "300925",
+        "600787",
+        "301103",
+        "603276",
+        "600585",
+        "002968",
+        "002649",
+        "600062",
+        "600287",
+        "001338",
+        "300230",
+        "600817",
+        "603613",
+        "600511",
+        "002749",
+        "301381",
+        "600125",
+        "600993",
+        "000655",
+        "603128",
+        "002540",
+        "600223",
+        "002007",
+    ],
 }
 
 # 生成报告
 with open(report_path, "w") as f:
     f.write(f"""# 8 大赛道选股 修复后结论
 
-**生成时间**: {datetime.now().strftime('%Y-%m-%d %H:%M')}
+**生成时间**: {datetime.now().strftime("%Y-%m-%d %H:%M")}
 **数据时点**: 2025-12-29
 **数据源**: data_cache/market_data (4412 只全市场 → 实际可用 2123 只 SZ + 17 SH)
 
@@ -92,10 +123,13 @@ with open(report_path, "w") as f:
     # 列出 TOP 30
     f.write("| 排名 | 股票 | 收盘 | 市值(亿) | 综合分 | rnoa | quick | SP | 残波 |\n")
     f.write("|------|------|------|----------|--------|------|-------|-----|------|\n")
-    f.writelines(f"| {i+1} | {r.symbol} | {r.close:.2f} | {r.market_cap/1e8:.0f} | "
-                f"{r.composite_score:.1f} | "
-                f"{r.rnoa_ttm_pct:.0f} | {r.quick_ratio_pct:.0f} | "
-                f"{r.sales_to_price_ratio_pct:.0f} | {r.residual_volatility_pct:.0f} |\n" for i, r in top30.iterrows())
+    f.writelines(
+        f"| {i + 1} | {r.symbol} | {r.close:.2f} | {r.market_cap / 1e8:.0f} | "
+        f"{r.composite_score:.1f} | "
+        f"{r.rnoa_ttm_pct:.0f} | {r.quick_ratio_pct:.0f} | "
+        f"{r.sales_to_price_ratio_pct:.0f} | {r.residual_volatility_pct:.0f} |\n"
+        for i, r in top30.iterrows()
+    )
 
     f.write("""
 

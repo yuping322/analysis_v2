@@ -145,7 +145,14 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
             config=UnifiedConfig(
                 periods=(1, 5, 10, 20),
                 do_backtest=False,
-                enabled_gates=["quality_gate", "fdr", "regime", "calendar", "dsr", "pbo"],
+                enabled_gates=[
+                    "quality_gate",
+                    "fdr",
+                    "regime",
+                    "calendar",
+                    "dsr",
+                    "pbo",
+                ],
             ),
         )
 
@@ -181,7 +188,9 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
                 )
                 # evaluate-batch 是正式候选评估路径，记账（此前只有 `submit` 记账，
                 # 导致 DSR 的账本 N 系统性低估——见 eval-pipeline-coherence-design.md D3）
-                unified_cert = evaluator.evaluate(spec, close_data=close_data, record=True)
+                unified_cert = evaluator.evaluate(
+                    spec, close_data=close_data, record=True
+                )
 
                 # Strategy backtest
                 strategy_config = FactorStrategyConfig(
@@ -511,10 +520,10 @@ def _build_evaluation_certificate(
     )
 
 
-
 # ══════════════════════════════════════════════════════════════════
 # eval submit — 正式提交
 # ══════════════════════════════════════════════════════════════════
+
 
 def _cmd_submit(args: argparse.Namespace) -> int:
     """正式提交因子评估——跑 UnifiedEvaluator + 写账本 + 出证书。
@@ -530,20 +539,26 @@ def _cmd_submit(args: argparse.Namespace) -> int:
         name=args.factor,
         universe=args.pool,
         expression=args.factor,  # 按因子名传递给表达式引擎
-        start=getattr(args, 'start', None) or None,
-        end=getattr(args, 'end', None) or None,
+        start=getattr(args, "start", None) or None,
+        end=getattr(args, "end", None) or None,
     )
     config = UnifiedConfig.from_protocol()
     evaluator = UnifiedEvaluator(config=config)
     cert = evaluator.evaluate(spec, record=True)
 
-    cert_status = getattr(cert, 'status', 'FAIL')
-    cert_score = getattr(cert, 'score', None)
+    cert_status = getattr(cert, "status", "FAIL")
+    cert_score = getattr(cert, "score", None)
     cert_hash = (cert.ledger_hash or "")[:12]
 
-    if getattr(args, 'json', None):
+    if getattr(args, "json", None):
         import json as _json
-        out = {"factor": args.factor, "cert": cert_status, "score": cert_score, "ledger_hash": cert_hash}
+
+        out = {
+            "factor": args.factor,
+            "cert": cert_status,
+            "score": cert_score,
+            "ledger_hash": cert_hash,
+        }
         print(_json.dumps(out, ensure_ascii=False))
     else:
         print(f"Factor: {args.factor}")
@@ -557,36 +572,43 @@ def _cmd_submit(args: argparse.Namespace) -> int:
 # eval ledger — 查账本
 # ══════════════════════════════════════════════════════════════════
 
+
 def _cmd_ledger(args: argparse.Namespace) -> int:
     """查看评估账本。"""
     from analysis_v2.evaluation.statistics.audit.ledger import Ledger
+
     ledger = Ledger()
 
-    if getattr(args, 'verify', None):
+    if getattr(args, "verify", None):
         ok = ledger.verify_chain()
         print(f"Chain verification: {'PASS' if ok else 'FAIL'}")
         print(f"Total entries: {ledger.count()}")
         return 0 if ok else 1
 
-    factor = getattr(args, 'factor', None)
-    n = getattr(args, 'tail', 10)
+    factor = getattr(args, "factor", None)
+    n = getattr(args, "tail", 10)
 
     if factor:
         entries = ledger.entries_by_factor(factor)
         print(f"Ledger entries for factor '{factor}': {len(entries)}")
         for e in entries[-n:]:
-            print(f"  {e['timestamp'][:19]} | {e['cert']:5s} | hash={e['content_hash'][:12]}...")
+            print(
+                f"  {e['timestamp'][:19]} | {e['cert']:5s} | hash={e['content_hash'][:12]}..."
+            )
     else:
         entries = ledger.tail(n)
         print(f"Ledger (last {len(entries)} of {ledger.count()}):")
         for e in reversed(entries):
-            print(f"  {e['timestamp'][:19]} | {e['factor']:20s} | {e['cert']:5s} | {e['content_hash'][:12]}...")
+            print(
+                f"  {e['timestamp'][:19]} | {e['factor']:20s} | {e['cert']:5s} | {e['content_hash'][:12]}..."
+            )
     return 0
 
 
 # ══════════════════════════════════════════════════════════════════
 # eval baseline — 跑 BASELINE-1
 # ══════════════════════════════════════════════════════════════════
+
 
 def _cmd_baseline(args: argparse.Namespace) -> int:
     """运行 BASELINE-1 端到端评估，输出报告。"""
@@ -623,6 +645,7 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
 # eval scan — 快速粗筛（不写账本）
 # ══════════════════════════════════════════════════════════════════
 
+
 def _cmd_scan(args: argparse.Namespace) -> int:
     """快速粗筛因子——从缓存加载面板评估，不写账本，结果不具证据效力。"""
     import logging
@@ -644,7 +667,8 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
     if factor_name not in panels:
         logger.warning(
-            "Factor '%s' not found in cache. Run 'analysis-v2 factor pool' first.", factor_name
+            "Factor '%s' not found in cache. Run 'analysis-v2 factor pool' first.",
+            factor_name,
         )
         print(f"[SCAN] Factor: {factor_name}")
         print("[SCAN] Status: NOT_FOUND (not in cache)")
@@ -657,11 +681,17 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     evaluator = UnifiedEvaluator(config=config)
     cert = evaluator.evaluate(spec, record=False)  # scan 不具证据效力，不写账本
 
-    cert_status = getattr(cert, 'status', 'FAIL')
+    cert_status = getattr(cert, "status", "FAIL")
 
-    if getattr(args, 'json', None):
+    if getattr(args, "json", None):
         import json as _json
-        out = {"factor": factor_name, "cert": cert_status, "scan": True, "disclaimer": "scan only, no evidentiary weight"}
+
+        out = {
+            "factor": factor_name,
+            "cert": cert_status,
+            "scan": True,
+            "disclaimer": "scan only, no evidentiary weight",
+        }
         print(_json.dumps(out, ensure_ascii=False))
     else:
         print(f"[SCAN] Factor: {factor_name}")
@@ -757,8 +787,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="评估模式（默认 all）",
     )
     ec.add_argument("--n-groups", type=int, default=5, help="分组收益组数（默认 5）")
-    ec.add_argument("--max-lag", type=int, default=20, help="IC 衰减最大 lag（默认 20）")
-    ec.add_argument("--output", type=str, default="", help="输出目录（默认 TEMP_EVALUATION_DIR）")
+    ec.add_argument(
+        "--max-lag", type=int, default=20, help="IC 衰减最大 lag（默认 20）"
+    )
+    ec.add_argument(
+        "--output", type=str, default="", help="输出目录（默认 TEMP_EVALUATION_DIR）"
+    )
     ec.set_defaults(handler=_cmd_comprehensive)
 
 
@@ -817,7 +851,11 @@ def _cmd_comprehensive(args: argparse.Namespace) -> int:
             json.dump(manifest, f, indent=2)
 
         sentinel.unlink(missing_ok=True)
-        print(json.dumps({"output_dir": str(output_dir), "status": "ok", "mode": args.mode}))
+        print(
+            json.dumps(
+                {"output_dir": str(output_dir), "status": "ok", "mode": args.mode}
+            )
+        )
         return 0
     except BaseException:
         try:
@@ -948,4 +986,3 @@ def _write_comprehensive_report(
 
     with (output_dir / "report.md").open("w") as f:
         f.write("\n".join(lines) + "\n")
-

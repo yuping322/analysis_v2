@@ -57,7 +57,8 @@ def compute_and_plot(
 
     if isinstance(factor_name_or_panel, str):
         if start is None or end is None:
-            raise ValueError("start and end required when factor is a name")
+            msg = "start and end required when factor is a name"
+            raise ValueError(msg)
         factor = cache.get(factor_name_or_panel, start, end)
         returns = cache.daily_returns(start, end)
     else:

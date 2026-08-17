@@ -39,16 +39,28 @@ class ImportReport:
         return " | ".join(parts)
 
 
-_EXPRESSION_DENY_OPS = frozenset({
-    "import", "eval", "exec", "compile", "open", "__import__",
-    "getattr", "setattr", "delattr", "globals", "locals",
-})
+_EXPRESSION_DENY_OPS = frozenset(
+    {
+        "import",
+        "eval",
+        "exec",
+        "compile",
+        "open",
+        "__import__",
+        "getattr",
+        "setattr",
+        "delattr",
+        "globals",
+        "locals",
+    }
+)
 
 
 def _expression_safe(expr: str) -> bool:
     if not expr:
         return False
     import ast
+
     try:
         tree = ast.parse(expr, mode="eval")
     except SyntaxError:
@@ -62,13 +74,26 @@ def _expression_safe(expr: str) -> bool:
     return True
 
 
-def _infer_category_from_expression(expression: str, operators: list[str] | None = None) -> str:
+def _infer_category_from_expression(
+    expression: str, operators: list[str] | None = None
+) -> str:
     if operators:
         ops_set = set(operators)
         corr_ops = {"ts_corr", "ts_cov", "corr", "cov", "weighted_ts_corr"}
         vol_ops = {"ts_std", "ts_variance", "vari", "std", "atr"}
         mom_ops = {"ts_delta", "ts_rank", "ts_argmax", "ts_argmin", "roc", "momentum"}
-        tech_ops = {"sma", "ema", "rsi", "macd", "boll", "cci", "kdj", "wr", "adx", "mfi"}
+        tech_ops = {
+            "sma",
+            "ema",
+            "rsi",
+            "macd",
+            "boll",
+            "cci",
+            "kdj",
+            "wr",
+            "adx",
+            "mfi",
+        }
 
         if ops_set & corr_ops:
             return "cross_sectional"
@@ -83,7 +108,17 @@ def _infer_category_from_expression(expression: str, operators: list[str] | None
     corr_keywords = {"ts_corr", "ts_cov", "corr("}
     vol_keywords = {"ts_std", "ts_variance", "vari(", "atr("}
     mom_keywords = {"ts_delta", "ts_rank", "ts_argmax", "roc(", "momentum"}
-    tech_keywords = {"sma(", "ema(", "rsi(", "macd(", "boll", "cci(", "kdj(", "wr(", "adx("}
+    tech_keywords = {
+        "sma(",
+        "ema(",
+        "rsi(",
+        "macd(",
+        "boll",
+        "cci(",
+        "kdj(",
+        "wr(",
+        "adx(",
+    }
 
     if any(k in expr_lower for k in corr_keywords):
         return "cross_sectional"
@@ -99,7 +134,15 @@ def _infer_category_from_expression(expression: str, operators: list[str] | None
 
 def _detect_cross_sectional_ops(expression: str) -> list[str]:
     import ast
-    cs_ops = {"rank", "zscore", "group_rank", "group_zscore", "indneutralize", "group_neutralize"}
+
+    cs_ops = {
+        "rank",
+        "zscore",
+        "group_rank",
+        "group_zscore",
+        "indneutralize",
+        "group_neutralize",
+    }
     found: list[str] = []
     try:
         tree = ast.parse(expression, mode="eval")
@@ -125,6 +168,7 @@ def _generate_name(spec, existing: set[str]) -> str:
 
 def _load_json(path: str) -> dict[str, Any]:
     import os
+
     if not os.path.exists(path):
         raise FileNotFoundError(f"File not found: {path}")
     with open(path, encoding="utf-8") as f:
@@ -193,13 +237,15 @@ def register_external_factors(
         cat = spec.category or category
 
         if dry_run:
-            report.details.append({
-                "name": name,
-                "type": spec.type,
-                "category": cat,
-                "expression": spec.expression,
-                "meta": meta,
-            })
+            report.details.append(
+                {
+                    "name": name,
+                    "type": spec.type,
+                    "category": cat,
+                    "expression": spec.expression,
+                    "meta": meta,
+                }
+            )
             report.registered += 1
             continue
 
