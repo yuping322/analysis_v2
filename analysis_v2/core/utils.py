@@ -10,7 +10,7 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, overload
 
 import numpy as np
 import pandas as pd
@@ -79,14 +79,82 @@ def bypass_proxy() -> Generator[None, None, None]:
                     os.environ.pop(v, None)
 
 
+@overload
+def safe_divide(
+    a: pd.DataFrame,
+    b: pd.DataFrame | pd.Series | np.ndarray | float,
+    fill_value: float = ...,
+    near_zero_threshold: float = ...,
+) -> pd.DataFrame: ...
+
+
+@overload
 def safe_divide(
     a: pd.Series | np.ndarray | float,
+    b: pd.DataFrame,
+    fill_value: float = ...,
+    near_zero_threshold: float = ...,
+) -> pd.DataFrame: ...
+
+
+@overload
+def safe_divide(
+    a: pd.Series,
     b: pd.Series | np.ndarray | float,
+    fill_value: float = ...,
+    near_zero_threshold: float = ...,
+) -> pd.Series: ...
+
+
+@overload
+def safe_divide(
+    a: np.ndarray | float,
+    b: pd.Series,
+    fill_value: float = ...,
+    near_zero_threshold: float = ...,
+) -> pd.Series: ...
+
+
+@overload
+def safe_divide(
+    a: np.ndarray,
+    b: np.ndarray | float,
+    fill_value: float = ...,
+    near_zero_threshold: float = ...,
+) -> np.ndarray: ...
+
+
+@overload
+def safe_divide(
+    a: float,
+    b: np.ndarray,
+    fill_value: float = ...,
+    near_zero_threshold: float = ...,
+) -> np.ndarray: ...
+
+
+@overload
+def safe_divide(
+    a: float,
+    b: float,
+    fill_value: float = ...,
+    near_zero_threshold: float = ...,
+) -> float: ...
+
+
+def safe_divide(
+    a: pd.DataFrame | pd.Series | np.ndarray | float,
+    b: pd.DataFrame | pd.Series | np.ndarray | float,
     fill_value: float = np.nan,
     near_zero_threshold: float = 1e-12,
-) -> pd.Series | np.ndarray | float:
+) -> pd.DataFrame | pd.Series | np.ndarray | float:
     """
     安全除法，避免除零错误
+
+    返回类型由入参决定，见上方 @overload：DataFrame > Series > ndarray > 标量。
+    此前统一标注成 ``pd.Series | np.ndarray | float``（且漏了实现里确实支持的
+    DataFrame 分支），导致调用方紧接着 ``.tail()`` / ``.index`` / 下标时报
+    ``Item "float" of "Any | float" has no attribute ...``（全仓 392 条）。
 
     Args:
         a: 被除数
