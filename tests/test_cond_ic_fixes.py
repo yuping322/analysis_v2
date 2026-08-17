@@ -16,7 +16,6 @@ import pandas as pd
 import importlib.util
 
 import pytest
-from conftest import requires_factor_cache
 
 # CCI5 由 factors/technical_talib.py 在 TA-Lib 可用时动态注册（可选 extra: talib）。
 requires_talib = pytest.mark.skipif(
@@ -185,7 +184,7 @@ class TestFactorRegistryAliasSafety:
 # ══════════════════════════════════════════════════════════════════
 
 
-@requires_factor_cache
+@pytest.mark.needs_factor_cache
 class TestFactorCacheAliases:
     """验证 FactorCache._FACTOR_ALIASES 别名解析。
 
@@ -277,7 +276,7 @@ class TestFactorCacheAliases:
 # ══════════════════════════════════════════════════════════════════
 
 
-@requires_factor_cache
+@pytest.mark.needs_factor_cache
 class TestFactorCacheDataIntegrity:
     """验证修复未影响正常因子数据加载"""
 

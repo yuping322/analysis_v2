@@ -188,26 +188,33 @@ def has_factor_cache() -> bool:
     return d.is_dir() and any(d.rglob("*.parquet"))
 
 
-#: 直接贴在测试类/函数上：`@requires_factor_cache`
-requires_factor_cache = pytest.mark.skipif(
-    not has_factor_cache(),
-    reason=(
-        "需要本地因子缓存 data_cache/factors/（断言的是真实缓存的内容："
-        "具体因子名/股票数/日期区间）。干净检出上不存在，"
-        "跑 `analysis-v2 factor factor-batch` 生成后本用例会自动参与。"
-    ),
+_NO_FACTOR_CACHE_REASON = (
+    "需要本地因子缓存 data_cache/factors/（断言的是真实缓存的内容："
+    "具体因子名/股票数/日期区间）。干净检出上不存在，"
+    "跑 `analysis-v2 factor factor-batch` 生成后本用例会自动参与。"
 )
 
 
 def pytest_collection_modifyitems(config, items):
     """把 `needs_factor_cache` marker 变成"无缓存则跳过"。
 
-    与 `requires_factor_cache` 装饰器等价，marker 形式方便在模块顶层写
-    `pytestmark = pytest.mark.needs_factor_cache`。
+    **用 marker，不要从 conftest import 装饰器。** 这里一开始导出过一个
+    `requires_factor_cache = pytest.mark.skipif(...)` 供测试
+    `from conftest import requires_factor_cache`，结果全量收集时报
+
+        ImportError: cannot import name 'requires_factor_cache' from
+        'conftest' (/home/user/analysis_v2/tests/data/conftest.py)
+
+    ——仓库里有多个 conftest.py（`tests/`、`tests/data/` …），裸 `import
+    conftest` 拿到的是 sys.modules 里先到的那个，单跑一个文件时碰巧对、
+    全量收集时就错。marker 形式没有这个问题：
+
+        pytestmark = pytest.mark.needs_factor_cache          # 整模块
+        @pytest.mark.needs_factor_cache                      # 单个类/函数
     """
     if has_factor_cache():
         return
-    skip = pytest.mark.skip(reason=requires_factor_cache.kwargs["reason"])
+    skip = pytest.mark.skip(reason=_NO_FACTOR_CACHE_REASON)
     for item in items:
         if "needs_factor_cache" in item.keywords:
             item.add_marker(skip)
