@@ -46,7 +46,7 @@ class ComponentRegistry:
         existing = self._components.get(meta.name)
 
         if existing is not None:
-            existing_meta: ComponentMeta = existing.meta  # type: ignore[union-attr]
+            existing_meta: ComponentMeta = existing.meta
             if existing_meta.lifecycle != meta.lifecycle:
                 msg = (
                     f"Component {meta.name!r} already registered with lifecycle "
@@ -80,7 +80,7 @@ class ComponentRegistry:
         """List registered components, optionally filtered."""
         result: list[Component] = []
         for comp in self._components.values():
-            meta: ComponentMeta = comp.meta  # type: ignore[union-attr]
+            meta: ComponentMeta = comp.meta
             if category is not None and meta.category != category:
                 continue
             if lifecycle is not None:
@@ -99,7 +99,7 @@ class ComponentRegistry:
             Lifecycle.EXPERIMENTAL: 1,
             Lifecycle.PERIPHERY: 2,
         }
-        result.sort(key=lambda c: (lc_order.get(_lifecycle_of(c), 99), c.meta.name))  # type: ignore[union-attr]
+        result.sort(key=lambda c: (lc_order.get(_lifecycle_of(c), 99), c.meta.name))
         return result
 
     @property
@@ -115,7 +115,7 @@ class ComponentRegistry:
 
 
 def _lifecycle_of(comp: Component) -> Lifecycle:
-    meta: ComponentMeta = comp.meta  # type: ignore[union-attr]
+    meta: ComponentMeta = comp.meta
     if isinstance(meta.lifecycle, Lifecycle):
         return meta.lifecycle
     return Lifecycle(meta.lifecycle)

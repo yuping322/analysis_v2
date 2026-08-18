@@ -55,7 +55,7 @@ class LabelBuilder(ComponentBase):
         self.extreme_pct = extreme_pct
         self.close_col = close_col
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         ohlcv = ctx.panel("market_data")
         df = ohlcv.reset_index()
         rename = {}

@@ -21,7 +21,7 @@ class LabelSpec(BaseModel):
     transform: Literal["raw", "cross_section_rank", "zscore"] = "cross_section_rank"
     clip_quantiles: tuple[float, float] | None = (0.01, 0.99)
 
-    @field_validator("clip_quantiles")  # type: ignore[untyped-decorator]
+    @field_validator("clip_quantiles")
     @classmethod
     def validate_clip_quantiles(
         cls,
@@ -45,7 +45,7 @@ class DatasetSpec(BaseModel):
     min_cross_section_size: int = Field(default=30, ge=2)
     forward_fill_days: int = Field(default=0, ge=0)
 
-    @field_validator("end")  # type: ignore[untyped-decorator]
+    @field_validator("end")
     @classmethod
     def validate_date_range(cls, value: date, info: Any) -> date:
         start = info.data.get("start")

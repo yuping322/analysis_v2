@@ -159,7 +159,7 @@ def _load_symbols_from_source(
 
             raw = DataSourceContext.get_data_source().get_index_components(
                 source, date or ""
-            )  # type: ignore[name-defined]
+            )
             if raw:
                 symbols = [normalize_symbol(sym) for sym in raw]
                 reason = f"index {source} constituents ({len(symbols)} symbols)"

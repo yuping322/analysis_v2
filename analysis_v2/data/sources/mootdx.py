@@ -106,7 +106,7 @@ class MootdxClient:
             return
         try:
             from mootdx.quotes import (
-                Quotes,  # type: ignore[import-untyped]
+                Quotes,
             )
 
             # heartbeat 需要 multithread=True，否则会阻塞连接

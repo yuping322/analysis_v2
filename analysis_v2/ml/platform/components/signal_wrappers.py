@@ -27,7 +27,7 @@ class GoldenCrossSignal(ComponentBase):
         description="Golden cross: MA5 crosses above MA20",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         inst = close.index.get_level_values("instrument")
         ma5 = close.groupby(inst).rolling(5).mean().reset_index(level=0, drop=True)
@@ -48,7 +48,7 @@ class DeathCrossSignal(ComponentBase):
         description="Death cross: MA5 crosses below MA20",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         inst = close.index.get_level_values("instrument")
         ma5 = close.groupby(inst).rolling(5).mean().reset_index(level=0, drop=True)
@@ -69,7 +69,7 @@ class EMACrossSignal(ComponentBase):
         description="EMA12 crosses EMA26",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         inst = close.index.get_level_values("instrument")
 
@@ -94,7 +94,7 @@ class MACrossSignal(ComponentBase):
         description="MA cross (short=5, long=20)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         inst = close.index.get_level_values("instrument")
         ma_s = close.groupby(inst).rolling(5).mean().reset_index(level=0, drop=True)
@@ -113,7 +113,7 @@ class RSICrossSignal(ComponentBase):
         description="RSI overbought (>70) / oversold (<30)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         inst = close.index.get_level_values("instrument")
         delta = close.groupby(inst).diff()
@@ -139,7 +139,7 @@ class RSIDivergence(ComponentBase):
         description="RSI bearish divergence",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         inst = close.index.get_level_values("instrument")
         delta = close.groupby(inst).diff()
@@ -170,7 +170,7 @@ class VolumeRatioSignal(ComponentBase):
         description="Volume ratio (today / 5d avg)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         ohlcv = ctx.panel("market_data")
         vol = (
             ohlcv["volume"]
@@ -197,7 +197,7 @@ class CMFSignal(ComponentBase):
         description="Chaikin Money Flow (21-day)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         ohlcv = ctx.panel("market_data")
         high, low, close, vol = (
             ohlcv["high"],
@@ -226,7 +226,7 @@ class BreakoutSignal(ComponentBase):
         description="Close above 20-day high",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         ohlcv = ctx.panel("market_data")
         high = ohlcv["high"]
         close = ohlcv["close"]
@@ -247,7 +247,7 @@ class VolumeBreakoutSignal(ComponentBase):
         description="Volume > 2× 20-day average",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         ohlcv = ctx.panel("market_data")
         vol = (
             ohlcv["volume"]
@@ -270,7 +270,7 @@ class RSRSSignal(ComponentBase):
         description="RSRS slope × R² (18-day window)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         high = ctx.panel("market_data")["high"]
         low = ctx.panel("market_data")["low"]
         inst = high.index.get_level_values("instrument")
@@ -307,7 +307,7 @@ class SupportBounceSignal(ComponentBase):
         description="Close bounces from 10-day low",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         ohlcv = ctx.panel("market_data")
         close = ohlcv["close"]
         low = ohlcv["low"]

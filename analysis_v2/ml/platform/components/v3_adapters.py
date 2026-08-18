@@ -26,7 +26,7 @@ class V3Volatility20d(ComponentBase):
         description="20-day rolling volatility (V3)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         ohlcv = ctx.panel("market_data")
         raw = compute_vol_20d(ohlcv)
         return pd.DataFrame({"v3_vol_20d": raw}, index=ohlcv.index)
@@ -40,7 +40,7 @@ class V3Momentum1m(ComponentBase):
         description="1-month momentum (V3)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         ohlcv = ctx.panel("market_data")
         raw = compute_mom_1m(ohlcv)
         return pd.DataFrame({"v3_mom_1m": raw}, index=ohlcv.index)
@@ -54,7 +54,7 @@ class V3Momentum3m(ComponentBase):
         description="3-month momentum (V3)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         ohlcv = ctx.panel("market_data")
         raw = compute_mom_3m(ohlcv)
         return pd.DataFrame({"v3_mom_3m": raw}, index=ohlcv.index)
@@ -68,7 +68,7 @@ class V3TurnoverRate(ComponentBase):
         description="Turnover rate (V3)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         ohlcv = ctx.panel("market_data")
         raw = compute_turnover_rate(ohlcv)
         return pd.DataFrame({"v3_turnover": raw}, index=ohlcv.index)

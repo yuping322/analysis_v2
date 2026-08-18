@@ -85,7 +85,7 @@ def _build_mapping_pairs():
     """Build A <-> B factor name mapping pairs from factor_mapping.py + known aliases."""
     try:
         from analysis_factors.factor_mapping import (
-            ALL_MAPPINGS,  # type: ignore[import-untyped]
+            ALL_MAPPINGS,
         )
     except ImportError:
         logger.warning(

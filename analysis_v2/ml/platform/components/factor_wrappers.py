@@ -20,7 +20,7 @@ class Alpha158MA5(ComponentBase):
         description="5-period SMA of close (Alpha158)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         grp = close.groupby(level="instrument")
         result = grp.rolling(5).mean().reset_index(level=0, drop=True)
@@ -35,7 +35,7 @@ class Alpha158MA10(ComponentBase):
         description="10-period SMA of close (Alpha158)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         grp = close.groupby(level="instrument")
         result = grp.rolling(10).mean().reset_index(level=0, drop=True)
@@ -50,7 +50,7 @@ class Alpha158RSI(ComponentBase):
         description="14-period RSI",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         delta = close.groupby(level="instrument").diff()
         gain = delta.where(delta > 0, 0.0)
@@ -74,7 +74,7 @@ class Alpha158MACD(ComponentBase):
         description="MACD (12, 26, 9)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
 
         def _macd_line(s: pd.Series) -> pd.Series:
@@ -94,7 +94,7 @@ class MomentumFactor(ComponentBase):
         description="12-month momentum return",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         grp = close.groupby(level="instrument")
         result = grp.pct_change(periods=252)
@@ -109,7 +109,7 @@ class VolatilityFactor(ComponentBase):
         description="20-day rolling volatility",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         ret = close.groupby(level="instrument").pct_change()
 
@@ -128,7 +128,7 @@ class BarraBeta(ComponentBase):
         description="Barra-style 60-day beta",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("market_data")["close"]
         ret = close.groupby(level="instrument").pct_change()
         market_ret = ret.groupby(level="datetime").mean()
@@ -153,7 +153,7 @@ class RSRSSignal(ComponentBase):
         description="RSRS slope × R² (18-day)",
     )
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         from analysis_v2.ml.platform.components.signal_wrappers import (
             RSRSSignal as _RSRSSignal,
         )

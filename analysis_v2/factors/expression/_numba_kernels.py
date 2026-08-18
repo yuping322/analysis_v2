@@ -10,7 +10,7 @@ try:
     HAS_NUMBA = True
 except ImportError:
     HAS_NUMBA = False
-    numba = None  # type: ignore[assignment]
+    numba = None
 
 
 if HAS_NUMBA:

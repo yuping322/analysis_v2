@@ -37,7 +37,7 @@ class Step:
 
     def __init__(self, component: Component) -> None:
         self.component: Component = component
-        self.meta: ComponentMeta = component.meta  # type: ignore[union-attr]
+        self.meta: ComponentMeta = component.meta
 
     @property
     def name(self) -> str:

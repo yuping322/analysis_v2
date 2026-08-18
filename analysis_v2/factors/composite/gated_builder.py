@@ -147,7 +147,7 @@ class GatedCompositeBuilder:
                 common_dates = set(p.index)
                 common_symbols = set(p.columns)
             else:
-                common_dates &= set(p.index)  # type: ignore[unreachable]
+                common_dates &= set(p.index)
                 common_symbols &= set(p.columns)
         if not common_dates or not common_symbols:
             msg = "No overlapping dates or symbols among factor panels"

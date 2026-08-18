@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 try:
     from sklearn.linear_model import LinearRegression
 except ImportError:
-    LinearRegression = None  # type: ignore[assignment]
+    LinearRegression = None
     logger.warning("sklearn not available, LinearRegression factors disabled")
 
 from analysis_v2.core.utils import calc_ttm, safe_divide

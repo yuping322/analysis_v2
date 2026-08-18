@@ -629,7 +629,7 @@ def load_industry_columns(
         return {}
 
     try:
-        raw = data_source.get_industry_classification(symbols, level=level)  # type: ignore[arg-type]
+        raw = data_source.get_industry_classification(symbols, level=level)
     except API_EXCEPTIONS:
         return {}
     if raw is None or getattr(raw, "empty", True) or "symbol" not in raw.columns:

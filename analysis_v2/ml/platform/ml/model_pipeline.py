@@ -57,7 +57,7 @@ class MLPipeline(ComponentBase):
         self.label_col = label_col
         self.panel_name = panel_name
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         if self.task == "train":
             return self._train(ctx)
         return self._score(ctx)
@@ -142,5 +142,5 @@ class TrainScorePipeline(ComponentBase):
         self.feature_cols = feature_cols
         self.label_col = label_col
 
-    def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         return pd.DataFrame({"status": ["train_score_pipeline_component"]})

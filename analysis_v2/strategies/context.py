@@ -123,7 +123,7 @@ class RuntimeProviders:
     """
 
     context: StrategyContext
-    factor_cache_factory: Callable[[], Any] | None = None  # type: ignore[type-arg]
+    factor_cache_factory: Callable[[], Any] | None = None
 
 
 __all__ = [

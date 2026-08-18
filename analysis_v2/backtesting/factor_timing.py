@@ -442,7 +442,7 @@ def evaluate_timing_improvement(
                 factor_panels,
                 returns_panel,
                 method=method,
-                window=window,  # type: ignore[arg-type]
+                window=window,
             )
 
         ic_series = cross_sectional_ic(

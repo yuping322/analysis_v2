@@ -43,7 +43,7 @@ if not _TALIB_AVAILABLE:
     )
 else:
     try:
-        from ..indicators import (
+        from ..indicators import (  # type: ignore[attr-defined]  # talib_* 由 talib_wrapper 在运行时 globals() 注入（名字来自 TA-Lib 的函数表），静态不可见
             talib_AD,
             talib_ADOSC,
             talib_ADX,

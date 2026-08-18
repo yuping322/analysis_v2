@@ -113,8 +113,8 @@ def ma_dip_signal(
     if close_panel.shape[0] < long_window:
         return pd.Series(False, index=close_panel.columns)
 
-    ma_short = close_panel.iloc[-short_window:].mean(axis=0)  # type: ignore[arg-type]
-    ma_long = close_panel.iloc[-long_window:].mean(axis=0)  # type: ignore[arg-type]
+    ma_short = close_panel.iloc[-short_window:].mean(axis=0)
+    ma_long = close_panel.iloc[-long_window:].mean(axis=0)
     return ma_short < ma_long
 
 

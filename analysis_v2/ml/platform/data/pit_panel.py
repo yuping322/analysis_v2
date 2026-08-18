@@ -1182,7 +1182,7 @@ def check_survivorship_bias(df: pd.DataFrame) -> dict:
     elif n_potentially_delisted > 0:
         # 无 pchg 列，无法验证
         for stock_id in potentially_delisted_stocks:
-            last_returns_included[stock_id] = None  # type: ignore[assignment]
+            last_returns_included[stock_id] = None
         logger.warning(
             "check_survivorship_bias: 数据框中无 'pchg' 列，无法验证退市前最后收益是否被捕获。"
         )

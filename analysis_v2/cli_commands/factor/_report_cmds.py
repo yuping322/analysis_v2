@@ -345,7 +345,7 @@ def _run_factors(
 
     qg_config = QualityGateConfig()
 
-    qg_config.group.n_quantiles = n_quantiles  # type: ignore[attr-defined]
+    qg_config.group.n_quantiles = n_quantiles
     config = UnifiedConfig(quality_gate=qg_config)
 
     bt_config = BacktestConfig()

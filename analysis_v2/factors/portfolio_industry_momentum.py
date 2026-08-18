@@ -59,7 +59,7 @@ def _industry_classification_map(level: str = "sw_l1") -> dict[str, str]:
                 all_syms = []
         if not all_syms:
             return {}
-        df = ds.get_industry_classification(all_syms, level=level)  # type: ignore[arg-type]
+        df = ds.get_industry_classification(all_syms, level=level)
         if df is None or df.empty:
             return {}
         if "industry" not in df.columns:

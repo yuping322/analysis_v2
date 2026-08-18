@@ -467,7 +467,7 @@ class FactorCache:
                                 rec["first_date"] = ds
                             if ds > rec["last_date"]:  # type: ignore[operator]
                                 rec["last_date"] = ds
-                            rec["n_dates"] = int(rec["n_dates"]) + 1  # type: ignore[operator]
+                            rec["n_dates"] = int(rec["n_dates"]) + 1
                 except Exception:
                     continue
             # Also scan consolidated_v3 files for additional factor columns
@@ -496,7 +496,7 @@ class FactorCache:
                                 rec["first_date"] = ds
                             if ds > rec["last_date"]:  # type: ignore[operator]
                                 rec["last_date"] = ds
-                            rec["n_dates"] = int(rec["n_dates"]) + 1  # type: ignore[operator]
+                            rec["n_dates"] = int(rec["n_dates"]) + 1
                 except Exception:
                     continue
         return records
