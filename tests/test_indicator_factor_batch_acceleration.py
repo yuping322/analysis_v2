@@ -20,6 +20,25 @@ from analysis_v2.factors._panel_ctx import PanelContext
 from analysis_v2.factors import FactorRegistry
 from analysis_v2.factors.factory import IndicatorFactor
 
+# 本模块验证的是 `IndicatorFactor` 的 PanelContext 加速路径，而它取的探针
+# （talib_SMA_5 / talib_RSI_14 / talib_ADX_14）全部由 `technical_talib.py` 注册，
+# 那个模块开头就是：
+#
+#     if not _TALIB_AVAILABLE:
+#         logging...info("TA-Lib not available, skipping talib factor registration")
+#
+# 没有 TA-Lib 时这批名字一条都不会注册成 IndicatorFactor。它们仍然能被
+# `FactorRegistry.get()` 取到，但拿到的是 `external_meta` 给每个 meta 表名兜底
+# 注册的 `CachedPanelFactor` 占位实例（有强实现时会跳过占位，见
+# external_meta.py 的幂等语义说明）——占位没有 `_func`，compute_batch 也没有
+# `_ctx` 参数，于是本模块 11 条断言全部落空。
+#
+# 那**不是**加速路径坏了：`IndicatorFactor.compute_batch` 的 `_ctx` 参数一直
+# 都在，装上 TA-Lib 后这批因子照常走快速路径。是探针需要 TA-Lib。
+pytest.importorskip(
+    "talib", reason="探针因子 talib_* 仅在 TA-Lib 可用时注册（extra: talib）"
+)
+
 
 # ── Helpers ─────────────────────────────────────────────────────────
 
