@@ -69,20 +69,6 @@ class MockSourceBase:
         # canonical 形态 000001.SZ -> 000001
         return canonical.split(".", maxsplit=1)[0]
 
-    def _require_available(self):
-        """检查数据源是否可用，不可用则抛出异常
-
-        `is_available` / `get_financial`（见 `get_financial_batch`）由子类
-        `MockDataSource` 提供。原 `AbstractDataSource` 是从 Mixin 继承到这些
-        签名的，Mixin 体系退役后本基类不再声明它们——保持"只放子类没覆写的
-        成员"这一原则，不为了让 mypy 闭嘴而把子类已实现的方法再抄一份 stub。
-        """
-        if not self.is_available():  # type: ignore[attr-defined]
-            msg = f"{type(self).__name__} 数据源未初始化。"
-            from analysis_v2.core.exceptions import DataSourceUnavailableError
-
-            raise DataSourceUnavailableError(msg)
-
     def _safe_call(
         self,
         action: str,
