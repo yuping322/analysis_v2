@@ -35,23 +35,40 @@ PRESET_4D: list[str] = ["Defense", "Alpha", "SMB", "Theme"]
 
 # 8D：中粒度精简
 PRESET_8D: list[str] = [
-    "Defense", "Alpha", "SMB", "Theme",
-    "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
+    "Defense",
+    "Alpha",
+    "SMB",
+    "Theme",
+    "VolumePrice",
+    "VolatilityRisk",
+    "Pattern",
+    "Flow",
 ]
 
 # 15D：细粒度（目前14个，保留拓展空间到15）
 PRESET_15D: list[str] = [
-    "Defense", "Alpha", "SMB", "Theme",
-    "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
-    "Dividend", "Sector",
-    "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
+    "Defense",
+    "Alpha",
+    "SMB",
+    "Theme",
+    "VolumePrice",
+    "VolatilityRisk",
+    "Pattern",
+    "Flow",
+    "Dividend",
+    "Sector",
+    "CashFlow",
+    "Leverage",
+    "Efficiency",
+    "Trend",
+    "Growth",
 ]
 
 # 18D：全量注册维度 (17 原 dim + Analyst + 25-champions 新增 3 dim = 21)
 # 25-champions 后, "18d" preset 实际含 21 维度, 旧名保留以保持命令行兼容
 _PRESET_18D_BASE: list[str] = list(DIMENSION_FACTOR_MAP.keys())
 if "Analyst" not in _PRESET_18D_BASE:
-    _PRESET_18D_BASE = _PRESET_18D_BASE + ["Analyst"]
+    _PRESET_18D_BASE = [*_PRESET_18D_BASE, "Analyst"]
 PRESET_18D: list[str] = list(_PRESET_18D_BASE)
 
 # ALL = 同 18D
@@ -60,7 +77,7 @@ PRESET_ALL: list[str] = list(PRESET_18D)
 
 def build_active_preset() -> list[str]:
     """返回当前数据中有实际可用因子的维度列表。
-    
+
     扫描 DIMENSION_FACTOR_MAP，仅保留 factor 列表非空的维度。
     """
     active = []

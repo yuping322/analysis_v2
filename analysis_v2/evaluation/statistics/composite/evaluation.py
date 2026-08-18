@@ -47,9 +47,6 @@ _OUT_DIR = os.path.join(
 ALL_IC_CSV = os.path.join(_OUT_DIR, "all_factors_ic.csv")
 
 
-
-
-
 def fast_ic_eval_single(
     panel: pd.DataFrame,
     returns: pd.DataFrame,
@@ -141,11 +138,10 @@ def fast_ic_eval_single(
     }
 
 
-
-
 _worker_zs = None
 _worker_w = None
 _worker_rets = None
+
 
 def _init_worker(zs, w, rets):
     global _worker_zs, _worker_w, _worker_rets
@@ -163,7 +159,7 @@ def _eval_worker(args):
         ws = [w[n][scheme] for n in combo]
         tw = sum(ws)
         cp = None
-        for name, wx in zip(combo, ws):
+        for name, wx in zip(combo, ws, strict=False):
             z = zs[name] * wx
             cp = z.copy() if cp is None else cp + z
         cp = cp / tw
@@ -256,5 +252,3 @@ def run_enumeration(
     elapsed = time.time() - t_start
     logger.info(f"Enumeration complete: {len(df)} combos in {elapsed:.0f}s")
     return df
-
-

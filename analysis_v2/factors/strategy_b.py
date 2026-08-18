@@ -22,7 +22,7 @@ _cache = FactorCache()
 
 
 def _ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataFrame:
-    ind_map = dict(zip(industry_df["symbol"].str.lower(), industry_df["industry_code"]))
+    ind_map = dict(zip(industry_df["symbol"].str.lower(), industry_df["industry_code"], strict=False))
     result = factor.copy() * np.nan
     for date, row in factor.iterrows():
         valid = row.dropna()
@@ -36,7 +36,9 @@ def _ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataF
             result.loc[date, symbols] = valid.values
             continue
         Y = valid.values
-        dummies = pd.get_dummies(ind_codes).drop(columns=[unique_inds[0]], errors="ignore")
+        dummies = pd.get_dummies(ind_codes).drop(
+            columns=[unique_inds[0]], errors="ignore"
+        )
         X = dummies.values.astype(float)
         try:
             beta = np.linalg.lstsq(X, Y, rcond=None)[0]
@@ -244,8 +246,15 @@ FACTOR_PANEL_DEPS: dict[str, list[str]] = {
     "llr_low_corr_amt": ["close", "volume", "amount"],
     "llr_low_corr_amt_cached": [],
     "v34a_simple": [
-        "close", "volume", "amount", "high", "low",
-        "circ_mv", "turnover_rate_f", "large_net_inflow", "industry_df",
+        "close",
+        "volume",
+        "amount",
+        "high",
+        "low",
+        "circ_mv",
+        "turnover_rate_f",
+        "large_net_inflow",
+        "industry_df",
     ],
 }
 

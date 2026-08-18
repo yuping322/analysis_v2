@@ -12,6 +12,7 @@
     F6  tests/test_factor_batch.py   替换已失效的 overlap 断言为解析有效 file_group
     +   signals/composite.py  logger 必须在 _aggregate_symbols 之前定义 (code smell fix)
 """
+
 from __future__ import annotations
 
 import logging
@@ -38,9 +39,7 @@ class TestF1GetStockPoolDataFrameFallback:
         empty_df = pd.DataFrame()
 
         # 关闭 _filter_by_market_cap 等下游路径——只关心 Step 1 不抛
-        monkeypatch.setattr(
-            symbols_mod, "_filter_by_prefix", lambda syms, _ex: syms
-        )
+        monkeypatch.setattr(symbols_mod, "_filter_by_prefix", lambda syms, _ex: syms)
 
         # 让任一 config 路径走通：模拟 get_index_components 始终返回空 DataFrame
         with patch("analysis_v2.data.get_index_components", return_value=empty_df):
@@ -51,9 +50,7 @@ class TestF1GetStockPoolDataFrameFallback:
         """None 同样用 `is not None` 过滤，不抛 truth value 异常。"""
         import analysis_v2.core.symbols as symbols_mod
 
-        monkeypatch.setattr(
-            symbols_mod, "_filter_by_prefix", lambda syms, _ex: syms
-        )
+        monkeypatch.setattr(symbols_mod, "_filter_by_prefix", lambda syms, _ex: syms)
 
         with patch("analysis_v2.data.get_index_components", return_value=None):
             result = symbols_mod.get_stock_pool("HS300", date="2024-12-31")
@@ -106,9 +103,7 @@ class TestF2CgoCoreExtracted:
 
         n = 130
         # avg_price = 0 → ref_price 维持 0 → cgo 应为 NaN
-        out = _cgo_core(
-            np.full(n, 10.0), np.zeros(n), np.zeros(n), window=120
-        )
+        out = _cgo_core(np.full(n, 10.0), np.zeros(n), np.zeros(n), window=120)
         assert np.all(np.isnan(out)), "ref_price=0 时 _cgo_core 应返回全 NaN"
 
     def test_cgo_core_consistent_with_reference_implementation(self) -> None:
@@ -183,9 +178,7 @@ class TestF3AggregateSignalsExtracted:
 
         assert callable(_aggregate_signals)
 
-    def test_aggregate_signals_handles_exception_with_logging(
-        self, caplog
-    ) -> None:
+    def test_aggregate_signals_handles_exception_with_logging(self, caplog) -> None:
         """子信号抛异常时不应静默吞掉，应 caplog WARNING。
 
         反向证伪：HEAD~1 上 `except Exception: continue` 静默吞掉异常，
@@ -333,6 +326,7 @@ class TestF4CompositeRegimeZeroWeightReturnsNaN:
             CompositeRegimeSignal,
             RegimeCompositeConfig,
         )
+
         return CompositeRegimeSignal(RegimeCompositeConfig(weights=weights))
 
     def test_zero_weights_returns_all_nan_with_warning(self, caplog) -> None:
@@ -420,6 +414,7 @@ class TestF6BatchCategoriesResolvesToFileGroup:
             _LEGACY_MAP,
             get_file_group_for_category,
         )
+
         assert "news" in BATCH_CATEGORIES
         assert "news" in _LEGACY_MAP
         assert get_file_group_for_category("news") == "sentiment"

@@ -67,7 +67,9 @@ def load_data(cache: FactorCache):
     market_dates = sorted(set(close.index) & set(returns.index))
     market_dates = [d for d in market_dates if d in close.index]
 
-    print(f"  market dates: {market_dates[0].strftime('%Y-%m-%d')} → {market_dates[-1].strftime('%Y-%m-%d')} ({len(market_dates)} days)")
+    print(
+        f"  market dates: {market_dates[0].strftime('%Y-%m-%d')} → {market_dates[-1].strftime('%Y-%m-%d')} ({len(market_dates)} days)"
+    )
     print(f"  stocks: {close.shape[1]}")
     return factor_panels, close, returns, market_dates
 
@@ -77,7 +79,7 @@ def load_data(cache: FactorCache):
 
 def cross_sectional_returns(factor: pd.DataFrame, returns: pd.DataFrame) -> pd.Series:
     """每日截面: 多 top-50 空 bottom-50, 等权.
-    
+
     使用前向收益: 今日信号 → 明日收益.
     """
     common_dates = factor.index.intersection(returns.index)
@@ -121,9 +123,7 @@ def scheme_a_liquidity_only(
 # ── 方案B: RiskParity 逆波动率 ──
 
 
-def _factor_ls_returns(
-    factor: pd.DataFrame, returns: pd.DataFrame
-) -> pd.Series:
+def _factor_ls_returns(factor: pd.DataFrame, returns: pd.DataFrame) -> pd.Series:
     """单因子每日 top-50 多空收益."""
     return cross_sectional_returns(factor, returns)
 
@@ -218,7 +218,9 @@ def scheme_b_risk_parity(
     pnl = pnl.replace(0.0, np.nan).dropna()
 
     # 构建复合因子面板用于IC评估 (加权合成)
-    composite = _build_composite_factor(factor_panels, factors, weights_history, all_dates)
+    composite = _build_composite_factor(
+        factor_panels, factors, weights_history, all_dates
+    )
     metrics = compute_metrics(pnl, eval_engine, composite, returns)
     metrics["weights_history"] = weights_history
     return pnl, metrics
@@ -254,7 +256,7 @@ def scheme_c_hybrid_fusion(
     """
     factors = [f for f in FACTORS_8 if f in factor_panels and f != "liquidity_amihud"]
     liquidity = factor_panels["liquidity_amihud"]
-    print(f"  C: {len(factors)+1} factors (liquidity_amihud + {len(factors)} core)")
+    print(f"  C: {len(factors) + 1} factors (liquidity_amihud + {len(factors)} core)")
 
     # 每年 walk-forward 权重
     years = sorted(set(d.year for d in all_dates))
@@ -350,10 +352,19 @@ def scheme_c_hybrid_fusion(
 
     pnl = pnl.dropna()
     if pnl.empty:
-        return pnl, {"ann_ret": 0, "sharpe": 0, "max_dd": 0, "ic_mean": 0, "ir": 0, "n_days": 0}
+        return pnl, {
+            "ann_ret": 0,
+            "sharpe": 0,
+            "max_dd": 0,
+            "ic_mean": 0,
+            "ir": 0,
+            "n_days": 0,
+        }
 
     # 复合因子面板: 使用 liquidity_amihud 筛选后的加权组合
-    composite = _build_hybrid_composite(factor_panels, factors, weights_history, liquidity, all_dates)
+    composite = _build_hybrid_composite(
+        factor_panels, factors, weights_history, liquidity, all_dates
+    )
     metrics = compute_metrics(pnl, eval_engine, composite, returns)
     metrics["weights_history"] = weights_history
     return pnl, metrics
@@ -556,7 +567,9 @@ def render_report(
             f"| {m.get('n_days', 0)} |"
         )
     lines.append("| 方案 | AnnRet | Sharpe | MDD | Calmar | 胜率 | IC | IR | 天数 |")
-    lines.append("|------|--------|--------|-----|--------|------|-----|------|--------|")
+    lines.append(
+        "|------|--------|--------|-----|--------|------|-----|------|--------|"
+    )
     for r in rows:
         lines.append(r)
     lines.append("")
@@ -594,7 +607,9 @@ def render_report(
                 lines.append(f"| {y} | {w_str} |")
             lines.append("")
 
-    lines.append(f"\n---\n*生成时间: {datetime.now(tz=timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M:%S')}  |  耗时: {elapsed:.1f}s*\n")
+    lines.append(
+        f"\n---\n*生成时间: {datetime.now(tz=timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M:%S')}  |  耗时: {elapsed:.1f}s*\n"
+    )
     return "\n".join(lines)
 
 
@@ -614,17 +629,28 @@ def main():
     print(f"    有效因子: {len(factors)}")
 
     print("\n[2] 方案A: ML_S3_LiqOnly(单因子) ...")
-    pnl_a, metrics_a = scheme_a_liquidity_only(factor_panels, returns, close, eval_engine)
-    print(f"    AnnRet={metrics_a['ann_ret']*100:+.2f}% Sharpe={metrics_a['sharpe']:.3f}")
+    pnl_a, metrics_a = scheme_a_liquidity_only(
+        factor_panels, returns, close, eval_engine
+    )
+    print(
+        f"    AnnRet={metrics_a['ann_ret'] * 100:+.2f}% Sharpe={metrics_a['sharpe']:.3f}"
+    )
 
     print("\n[3] 方案B: RiskParity(8因子逆波动率) ...")
-    pnl_b, metrics_b = scheme_b_risk_parity(factor_panels, returns, close, all_dates, eval_engine)
-    print(f"    AnnRet={metrics_b['ann_ret']*100:+.2f}% Sharpe={metrics_b['sharpe']:.3f}")
+    pnl_b, metrics_b = scheme_b_risk_parity(
+        factor_panels, returns, close, all_dates, eval_engine
+    )
+    print(
+        f"    AnnRet={metrics_b['ann_ret'] * 100:+.2f}% Sharpe={metrics_b['sharpe']:.3f}"
+    )
 
     print("\n[4] 方案C: 混合融合 ...")
-    pnl_c, metrics_c = scheme_c_hybrid_fusion(factor_panels, returns, close, all_dates, eval_engine)
-    print(f"    AnnRet={metrics_c['ann_ret']*100:+.2f}% Sharpe={metrics_c['sharpe']:.3f}")
-
+    pnl_c, metrics_c = scheme_c_hybrid_fusion(
+        factor_panels, returns, close, all_dates, eval_engine
+    )
+    print(
+        f"    AnnRet={metrics_c['ann_ret'] * 100:+.2f}% Sharpe={metrics_c['sharpe']:.3f}"
+    )
 
     print("\n[5] 生成数据覆盖说明 ...")
     # 统计各因子可用年份
@@ -672,7 +698,9 @@ def main():
         "elapsed_sec": round(time.time() - t0, 1),
     }
     json_path = OUTPUT_DIR / "result.json"
-    json_path.write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    json_path.write_text(
+        json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+    )
 
     print("\n[6] 结果已写入:")
     print(f"    report: {report_path}")

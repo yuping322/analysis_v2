@@ -37,8 +37,12 @@ logger = logging.getLogger(__name__)
 
 
 def _make_panel(
-    n_dates: int = 20, n_symbols: int = 500, start_date: str = "2026-06-01",
-    seed: int = 42, has_nan: bool = False, nan_frac: float = 0.0,
+    n_dates: int = 20,
+    n_symbols: int = 500,
+    start_date: str = "2026-06-01",
+    seed: int = 42,
+    has_nan: bool = False,
+    nan_frac: float = 0.0,
     constant_val: float | None = None,
 ) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
@@ -55,8 +59,11 @@ def _make_panel(
 
 
 def _make_ret_panel(
-    n_dates: int = 20, n_symbols: int = 500, start_date: str = "2026-06-01",
-    ret_shift: int = 1, seed: int = 42,
+    n_dates: int = 20,
+    n_symbols: int = 500,
+    start_date: str = "2026-06-01",
+    ret_shift: int = 1,
+    seed: int = 42,
 ) -> pd.DataFrame:
     rng = np.random.default_rng(seed + 1)
     dates = pd.date_range(start_date, periods=n_dates + ret_shift, freq="B")[ret_shift:]
@@ -220,13 +227,17 @@ class TestMarketAggregatorCli:
         subparsers = parser.add_subparsers()
         market.register(subparsers)
         p = subparsers.choices.get("market")
-        sub = p._subparsers._group_actions[0].choices if hasattr(p, "_subparsers") else {}
+        sub = (
+            p._subparsers._group_actions[0].choices if hasattr(p, "_subparsers") else {}
+        )
         # Check that key subcommands exist
         action = getattr(p, "_subparsers", None)
         assert action is not None, "No subparsers on market parser"
         # We need access to the choices; use parse_args to test
         # Just verify that 'dims' and 'state' are among the registered choices
-        registered_actions = [a.dest for a in p._actions if isinstance(a, argparse._SubParsersAction)]
+        registered_actions = [
+            a.dest for a in p._actions if isinstance(a, argparse._SubParsersAction)
+        ]
         assert len(registered_actions) > 0, "No subcommands registered"
 
     def test_market_state_subcommand(self):
@@ -240,7 +251,9 @@ class TestMarketAggregatorCli:
         # Test via parent+sub
         try:
             args = parser.parse_args(["market", "state", "report"])
-            assert args.action == "report"  # market_state uses dest=action -> overwrites
+            assert (
+                args.action == "report"
+            )  # market_state uses dest=action -> overwrites
         except SystemExit:
             pass  # argparse may exit on missing required args; that's OK
 
@@ -310,13 +323,19 @@ class TestAnalystSupplement:
 
     def test_status_returns_dict(self):
         """status() 返回 dict 且不崩溃。"""
-        from analysis_v2.evaluation.reporting.market_assessment import analyst_supplement
+        from analysis_v2.evaluation.reporting.market_assessment import (
+            analyst_supplement,
+        )
+
         result = analyst_supplement.status()
         assert isinstance(result, dict)
 
     def test_status_keys(self):
         """status() 返回预期的键（数据缺失时也有默认值）。"""
-        from analysis_v2.evaluation.reporting.market_assessment import analyst_supplement
+        from analysis_v2.evaluation.reporting.market_assessment import (
+            analyst_supplement,
+        )
+
         result = analyst_supplement.status()
         # At minimum should have forecast_dates and panel_rows
         assert "forecast_dates" in result
@@ -324,7 +343,10 @@ class TestAnalystSupplement:
 
     def test_status_no_data_fallback(self):
         """没有数据时返回默认值而非异常。"""
-        from analysis_v2.evaluation.reporting.market_assessment import analyst_supplement
+        from analysis_v2.evaluation.reporting.market_assessment import (
+            analyst_supplement,
+        )
+
         result = analyst_supplement.status()
         # Should not crash, always return ints for basic keys
         assert isinstance(result.get("forecast_dates", 0), (int, float))
@@ -334,8 +356,12 @@ class TestAnalystSupplement:
         """模块 __main__ 入口不崩溃。"""
         import runpy
         import sys
+
         # Just verify import works, module name must be full path
-        from analysis_v2.evaluation.reporting.market_assessment.analyst_supplement import status
+        from analysis_v2.evaluation.reporting.market_assessment.analyst_supplement import (
+            status,
+        )
+
         assert callable(status)
 
 
@@ -350,12 +376,14 @@ class TestBlindSpot:
     def test_validate_returns_dict(self):
         """validate() 返回 dict。"""
         from analysis_v2.evaluation.reporting.market_assessment import blind_spot
+
         result = blind_spot.validate()
         assert isinstance(result, dict)
 
     def test_validate_keys(self):
         """validate() 返回包含预期键的 dict。"""
         from analysis_v2.evaluation.reporting.market_assessment import blind_spot
+
         result = blind_spot.validate()
         # Will have n_blind_spots if data exists, else empty
         assert "n_blind_spots" in result or len(result) == 0
@@ -364,6 +392,7 @@ class TestBlindSpot:
     def test_validate_no_data_fallback(self):
         """没有数据文件时不崩溃。"""
         from analysis_v2.evaluation.reporting.market_assessment import blind_spot
+
         result = blind_spot.validate()
         assert isinstance(result, dict)
         # Should log a warning but not crash
@@ -382,7 +411,12 @@ class TestDimFramework:
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-01-01", periods=200, freq="D")
         data = {}
-        for dim in ["防御底仓(Defense)", "进攻Alpha(Alpha)", "小盘SMB(SMB)", "短线题材(Theme)"]:
+        for dim in [
+            "防御底仓(Defense)",
+            "进攻Alpha(Alpha)",
+            "小盘SMB(SMB)",
+            "短线题材(Theme)",
+        ]:
             data[f"cat_{dim}_median"] = rng.normal(0, 1, 200)
             data[f"rotation_{dim}_excess"] = rng.normal(0, 0.5, 200)
         data["date"] = dates
@@ -393,7 +427,9 @@ class TestDimFramework:
 
     def test_validate_with_synthetic_data(self):
         """使用合成数据的 validate() 返回预期结构。"""
-        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import validate
+        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import (
+            validate,
+        )
 
         df = self._make_synthetic_merged()
         result = validate(merged=df)
@@ -407,7 +443,9 @@ class TestDimFramework:
 
     def test_pca_summary_produces_consistent_results(self):
         """多次调用 PCA 产生一致结果。"""
-        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import validate
+        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import (
+            validate,
+        )
 
         df = self._make_synthetic_merged()
         r1 = validate(merged=df)
@@ -416,7 +454,9 @@ class TestDimFramework:
 
     def test_validate_with_empty_df(self):
         """空 DataFrame 不崩溃。"""
-        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import validate
+        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import (
+            validate,
+        )
 
         df = pd.DataFrame()
         result = validate(merged=df)
@@ -425,7 +465,9 @@ class TestDimFramework:
 
     def test_validate_without_regime_column(self):
         """没有 regime 列时跳过市况分层。"""
-        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import validate
+        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import (
+            validate,
+        )
 
         df = self._make_synthetic_merged().drop(columns=["regime_roc20_trend"])
         result = validate(merged=df)
@@ -435,15 +477,19 @@ class TestDimFramework:
 
     def test_validate_minimal_data(self):
         """非常少的数据行也能运行。"""
-        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import validate
+        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import (
+            validate,
+        )
 
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
-        df = pd.DataFrame({
-            "date": dates,
-            "cat_防御底仓(Defense)_median": rng.normal(0, 1, 10),
-            "cat_进攻Alpha(Alpha)_median": rng.normal(0, 1, 10),
-        })
+        df = pd.DataFrame(
+            {
+                "date": dates,
+                "cat_防御底仓(Defense)_median": rng.normal(0, 1, 10),
+                "cat_进攻Alpha(Alpha)_median": rng.normal(0, 1, 10),
+            }
+        )
         result = validate(merged=df)
         assert isinstance(result, dict)
         # Minimal data may result in empty result
@@ -451,19 +497,23 @@ class TestDimFramework:
 
     def test_orthogonality_computed_for_new_dims(self):
         """正交性检测非核心4维的冗余度。"""
-        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import validate
+        from analysis_v2.evaluation.reporting.market_assessment.dim_framework import (
+            validate,
+        )
 
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-01-01", periods=100, freq="D")
-        df = pd.DataFrame({
-            "date": dates,
-            "cat_防御底仓(Defense)_median": rng.normal(0, 1, 100),
-            "cat_进攻Alpha(Alpha)_median": rng.normal(0, 1, 100),
-            "cat_小盘SMB(SMB)_median": rng.normal(0, 1, 100),
-            "cat_短线题材(Theme)_median": rng.normal(0, 1, 100),
-            "cat_现金流质量(CashFlow)_median": rng.normal(0, 1, 100),
-            "cat_杠杆风险(Leverage)_median": rng.normal(0, 1, 100),
-        })
+        df = pd.DataFrame(
+            {
+                "date": dates,
+                "cat_防御底仓(Defense)_median": rng.normal(0, 1, 100),
+                "cat_进攻Alpha(Alpha)_median": rng.normal(0, 1, 100),
+                "cat_小盘SMB(SMB)_median": rng.normal(0, 1, 100),
+                "cat_短线题材(Theme)_median": rng.normal(0, 1, 100),
+                "cat_现金流质量(CashFlow)_median": rng.normal(0, 1, 100),
+                "cat_杠杆风险(Leverage)_median": rng.normal(0, 1, 100),
+            }
+        )
         result = validate(merged=df)
         assert "orthogonality" in result
         ortho = result["orthogonality"]
@@ -481,12 +531,14 @@ class TestFactorAudit:
     def test_audit_returns_dict(self):
         """audit() 返回 dict。"""
         from analysis_v2.evaluation.reporting.market_assessment import factor_audit
+
         result = factor_audit.audit()
         assert isinstance(result, dict)
 
     def test_audit_keys(self):
         """audit() 返回包含预期键的 dict。"""
         from analysis_v2.evaluation.reporting.market_assessment import factor_audit
+
         result = factor_audit.audit()
         for k in ("dim_mapping", "redundant_pairs", "status_counts", "top_ic"):
             if k in result:  # Optional based on data availability
@@ -495,6 +547,7 @@ class TestFactorAudit:
     def test_audit_no_data_fallback(self):
         """没有数据文件时返回空 dict 且不崩溃。"""
         from analysis_v2.evaluation.reporting.market_assessment import factor_audit
+
         result = factor_audit.audit()
         assert isinstance(result, dict)
         # If no data, result will be empty
@@ -505,16 +558,20 @@ class TestFactorAudit:
 # SECTION G: 新模块 — run_all
 # ════════════════════════════════════════════════════════════════
 
-@pytest.mark.skip(reason='Requires real factor data (calls run_all.run(mode="assess") which loads factors from disk)')
 
+@pytest.mark.skip(
+    reason='Requires real factor data (calls run_all.run(mode="assess") which loads factors from disk)'
+)
 class TestRunAll:
     """run_all.run() 入口测试（mock 数据模式）。"""
 
     def test_run_with_avail_mode(self):
         """mode='avail' 只检查因子可用性，不计算收益。"""
         from analysis_v2.evaluation.reporting.market_assessment import run_all
-        result = run_all.run(preset="4d", mode="avail",
-                             start_date="2026-06-01", end_date="2026-06-05")
+
+        result = run_all.run(
+            preset="4d", mode="avail", start_date="2026-06-01", end_date="2026-06-05"
+        )
         assert isinstance(result, dict)
         assert "preset" in result
         assert result["preset"] == "4d"
@@ -527,10 +584,12 @@ class TestRunAll:
     def test_run_without_assess_fallback(self):
         """完整评估模式会尝试调用 assess_market，但可能因数据失败。"""
         from analysis_v2.evaluation.reporting.market_assessment import run_all
+
         # With very short date range and mock data not available,
         # this should handle the error gracefully
-        result = run_all.run(preset="4d", mode="assess",
-                             start_date="2025-01-01", end_date="2025-01-10")
+        result = run_all.run(
+            preset="4d", mode="assess", start_date="2025-01-01", end_date="2025-01-10"
+        )
         assert isinstance(result, dict)
         # Should have either output_dir or error key
         assert "error" in result or "output_dir" in result
@@ -538,6 +597,7 @@ class TestRunAll:
     def test_run_invalid_preset(self):
         """无效预设名抛出 ValueError。"""
         from analysis_v2.evaluation.reporting.market_assessment import run_all
+
         with pytest.raises((ValueError, KeyError)):
             run_all.run(preset="invalid_preset_name_xyz", mode="avail")
 
@@ -551,17 +611,19 @@ class TestBuildMarkdownReportDeep:
     """_build_markdown_report 深度边界测试。"""
 
     def _standard_sig_df(self) -> pd.DataFrame:
-        return pd.DataFrame({
-            "dim": ["Defense", "Alpha", "SMB", "Theme"],
-            "mean": [0.05, -0.03, 0.12, 0.08],
-            "t": [2.1, -1.5, 3.2, 1.8],
-            "p": [0.04, 0.13, 0.002, 0.07],
-            "fdr_sig": [True, False, True, False],
-            "nom_sig": [True, False, True, True],
-            "total_windows": [10, 10, 10, 10],
-            "nom_windows": [7, 3, 8, 6],
-            "fdr_windows": [5, 0, 6, 2],
-        })
+        return pd.DataFrame(
+            {
+                "dim": ["Defense", "Alpha", "SMB", "Theme"],
+                "mean": [0.05, -0.03, 0.12, 0.08],
+                "t": [2.1, -1.5, 3.2, 1.8],
+                "p": [0.04, 0.13, 0.002, 0.07],
+                "fdr_sig": [True, False, True, False],
+                "nom_sig": [True, False, True, True],
+                "total_windows": [10, 10, 10, 10],
+                "nom_windows": [7, 3, 8, 6],
+                "fdr_windows": [5, 0, 6, 2],
+            }
+        )
 
     def _standard_market_state(self) -> dict:
         return {
@@ -569,33 +631,62 @@ class TestBuildMarkdownReportDeep:
             "summary": "防御转强，题材退潮",
             "latest_date": "2026-07-03",
             "dimensions": {
-                "Defense": {"current": 0.15, "percentile_60d": 0.85,
-                            "trend_5d": 0.05, "state": "strong"},
-                "Alpha": {"current": -0.10, "percentile_60d": 0.30,
-                          "trend_5d": -0.03, "state": "weak"},
-                "SMB": {"current": 0.20, "percentile_60d": 0.75,
-                        "trend_5d": 0.08, "state": "strong"},
-                "Theme": {"current": -0.05, "percentile_60d": 0.45,
-                          "trend_5d": -0.02, "state": "weak"},
+                "Defense": {
+                    "current": 0.15,
+                    "percentile_60d": 0.85,
+                    "trend_5d": 0.05,
+                    "state": "strong",
+                },
+                "Alpha": {
+                    "current": -0.10,
+                    "percentile_60d": 0.30,
+                    "trend_5d": -0.03,
+                    "state": "weak",
+                },
+                "SMB": {
+                    "current": 0.20,
+                    "percentile_60d": 0.75,
+                    "trend_5d": 0.08,
+                    "state": "strong",
+                },
+                "Theme": {
+                    "current": -0.05,
+                    "percentile_60d": 0.45,
+                    "trend_5d": -0.02,
+                    "state": "weak",
+                },
             },
             "trend_5d": {
-                "Defense": 0.05, "Alpha": -0.03, "SMB": 0.08, "Theme": -0.02,
+                "Defense": 0.05,
+                "Alpha": -0.03,
+                "SMB": 0.08,
+                "Theme": -0.02,
             },
         }
 
     def _standard_data_quality(self) -> dict:
         return {
-            "n_total_dates": 60, "n_total_factors": 24,
-            "n_symbols_cross_section": 5500, "n_high_nan": 1,
+            "n_total_dates": 60,
+            "n_total_factors": 24,
+            "n_symbols_cross_section": 5500,
+            "n_high_nan": 1,
             "high_nan_factors": ["volatility_20"],
         }
 
     def _standard_availability(self) -> dict:
         return {
-            "Defense": {"matched": 5, "wanted": 8, "missing_factors": ["dividend_growth"]},
+            "Defense": {
+                "matched": 5,
+                "wanted": 8,
+                "missing_factors": ["dividend_growth"],
+            },
             "Alpha": {"matched": 6, "wanted": 8, "missing_factors": []},
             "SMB": {"matched": 1, "wanted": 1, "missing_factors": []},
-            "Theme": {"matched": 3, "wanted": 4, "missing_factors": ["limit_up_strength"]},
+            "Theme": {
+                "matched": 3,
+                "wanted": 4,
+                "missing_factors": ["limit_up_strength"],
+            },
         }
 
     def test_normal_4d_report(self):
@@ -603,6 +694,7 @@ class TestBuildMarkdownReportDeep:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = _make_dim_alpha(4, 60)
         results = {
             "preset": "4d",
@@ -612,13 +704,16 @@ class TestBuildMarkdownReportDeep:
             "market_state": self._standard_market_state(),
         }
         report = _build_markdown_report(
-            results, dim_alpha, self._standard_sig_df(),
-            "4d", "2026-05-01", "2026-07-01",
+            results,
+            dim_alpha,
+            self._standard_sig_df(),
+            "4d",
+            "2026-05-01",
+            "2026-07-01",
         )
         assert isinstance(report, str)
         assert len(report) > 100
-        for keyword in ["Defense", "Alpha", "SMB", "Theme",
-                        "大盘防御", "2026-07-03"]:
+        for keyword in ["Defense", "Alpha", "SMB", "Theme", "大盘防御", "2026-07-03"]:
             assert keyword in report, f"Missing keyword: {keyword}"
 
     def test_single_dim_report(self):
@@ -626,23 +721,43 @@ class TestBuildMarkdownReportDeep:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = _make_dim_alpha(1, 30)
         results = {
             "preset": "custom",
             "n_dimensions": 1,
-            "availability": {"Defense": {"matched": 5, "wanted": 8, "missing_factors": []}},
-            "data_quality": {"n_total_dates": 30, "n_total_factors": 5,
-                             "n_symbols_cross_section": 5000, "n_high_nan": 0,
-                             "high_nan_factors": []},
-            "market_state": {"state": "mixed", "summary": "震荡格局",
-                             "latest_date": "2026-07-03",
-                             "dimensions": {"Defense": {"current": 0.1, "percentile_60d": 0.6,
-                                                        "trend_5d": 0.02, "state": "neutral"}},
-                             "trend_5d": {"Defense": 0.02}},
+            "availability": {
+                "Defense": {"matched": 5, "wanted": 8, "missing_factors": []}
+            },
+            "data_quality": {
+                "n_total_dates": 30,
+                "n_total_factors": 5,
+                "n_symbols_cross_section": 5000,
+                "n_high_nan": 0,
+                "high_nan_factors": [],
+            },
+            "market_state": {
+                "state": "mixed",
+                "summary": "震荡格局",
+                "latest_date": "2026-07-03",
+                "dimensions": {
+                    "Defense": {
+                        "current": 0.1,
+                        "percentile_60d": 0.6,
+                        "trend_5d": 0.02,
+                        "state": "neutral",
+                    }
+                },
+                "trend_5d": {"Defense": 0.02},
+            },
         }
         report = _build_markdown_report(
-            results, dim_alpha, self._standard_sig_df().iloc[:1],
-            "custom", "2026-06-01", "2026-07-01",
+            results,
+            dim_alpha,
+            self._standard_sig_df().iloc[:1],
+            "custom",
+            "2026-06-01",
+            "2026-07-01",
         )
         assert isinstance(report, str)
         assert len(report) > 50
@@ -652,6 +767,7 @@ class TestBuildMarkdownReportDeep:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = _make_dim_alpha(4, 60)
         results = {
             "preset": "4d",
@@ -661,8 +777,12 @@ class TestBuildMarkdownReportDeep:
             "market_state": self._standard_market_state(),
         }
         report = _build_markdown_report(
-            results, dim_alpha, self._standard_sig_df(),
-            "4d", "2026-05-01", "2026-07-01",
+            results,
+            dim_alpha,
+            self._standard_sig_df(),
+            "4d",
+            "2026-05-01",
+            "2026-07-01",
         )
         assert isinstance(report, str)
         assert len(report) > 50
@@ -672,6 +792,7 @@ class TestBuildMarkdownReportDeep:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = _make_dim_alpha(4, 60)
         results = {
             "preset": "4d",
@@ -681,8 +802,12 @@ class TestBuildMarkdownReportDeep:
             # market_state intentionally missing
         }
         report = _build_markdown_report(
-            results, dim_alpha, self._standard_sig_df(),
-            "4d", "2026-05-01", "2026-07-01",
+            results,
+            dim_alpha,
+            self._standard_sig_df(),
+            "4d",
+            "2026-05-01",
+            "2026-07-01",
         )
         assert isinstance(report, str)
         assert len(report) > 50
@@ -692,6 +817,7 @@ class TestBuildMarkdownReportDeep:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = _make_dim_alpha(4, 60)
         sig_df = self._standard_sig_df().iloc[:2]  # Only Defense, Alpha
         results = {
@@ -702,8 +828,12 @@ class TestBuildMarkdownReportDeep:
             "market_state": self._standard_market_state(),
         }
         report = _build_markdown_report(
-            results, dim_alpha, sig_df,
-            "4d", "2026-05-01", "2026-07-01",
+            results,
+            dim_alpha,
+            sig_df,
+            "4d",
+            "2026-05-01",
+            "2026-07-01",
         )
         assert isinstance(report, str)
         assert len(report) > 50
@@ -713,21 +843,34 @@ class TestBuildMarkdownReportDeep:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = _make_dim_alpha(2, 30)
         results = {
             "preset": "custom",
             "n_dimensions": 2,
             "availability": {},
-            "data_quality": {"n_total_dates": 30, "n_total_factors": 2,
-                             "n_symbols_cross_section": 5000, "n_high_nan": 0,
-                             "high_nan_factors": []},
-            "market_state": {"state": "unknown", "summary": "数据不足",
-                             "latest_date": "2026-07-03",
-                             "dimensions": {}, "trend_5d": {}},
+            "data_quality": {
+                "n_total_dates": 30,
+                "n_total_factors": 2,
+                "n_symbols_cross_section": 5000,
+                "n_high_nan": 0,
+                "high_nan_factors": [],
+            },
+            "market_state": {
+                "state": "unknown",
+                "summary": "数据不足",
+                "latest_date": "2026-07-03",
+                "dimensions": {},
+                "trend_5d": {},
+            },
         }
         report = _build_markdown_report(
-            results, dim_alpha, pd.DataFrame(),
-            "custom", "2026-06-01", "2026-07-01",
+            results,
+            dim_alpha,
+            pd.DataFrame(),
+            "custom",
+            "2026-06-01",
+            "2026-07-01",
         )
         assert isinstance(report, str)
         assert "custom" in report.lower() or "预设" in report
@@ -737,6 +880,7 @@ class TestBuildMarkdownReportDeep:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = _make_dim_alpha(4, 60)
         results = {
             "preset": "4d",
@@ -746,8 +890,12 @@ class TestBuildMarkdownReportDeep:
             "market_state": self._standard_market_state(),
         }
         report = _build_markdown_report(
-            results, dim_alpha, self._standard_sig_df(),
-            "4d", "2026-05-01", "2026-07-01",
+            results,
+            dim_alpha,
+            self._standard_sig_df(),
+            "4d",
+            "2026-05-01",
+            "2026-07-01",
         )
         # Check data quality info is rendered
         assert "5500" in report
@@ -758,19 +906,28 @@ class TestBuildMarkdownReportDeep:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             _build_markdown_report,
         )
+
         dim_alpha = _make_dim_alpha(4, 30)  # Only 4 dims for simplicity
         results = {
             "preset": "18d",
             "n_dimensions": 18,
             "availability": {},
             "data_quality": self._standard_data_quality(),
-            "market_state": {"state": "mixed", "summary": "震荡",
-                             "latest_date": "2026-07-01",
-                             "dimensions": {}, "trend_5d": {}},
+            "market_state": {
+                "state": "mixed",
+                "summary": "震荡",
+                "latest_date": "2026-07-01",
+                "dimensions": {},
+                "trend_5d": {},
+            },
         }
         report = _build_markdown_report(
-            results, dim_alpha, self._standard_sig_df(),
-            "18d", "2026-06-01", "2026-07-01",
+            results,
+            dim_alpha,
+            self._standard_sig_df(),
+            "18d",
+            "2026-06-01",
+            "2026-07-01",
         )
         assert isinstance(report, str)
         assert "18D" in report or "18" in report
@@ -789,6 +946,7 @@ class TestDimMetricsDeepEdge:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         p = _make_panel(n_dates=5, n_symbols=500, seed=42)
         dim_factors = {"Defense": {"profitability": p}}
         # dim_config=None should fall back to DIMENSION_FACTOR_MAP
@@ -801,6 +959,7 @@ class TestDimMetricsDeepEdge:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         p = _make_panel(n_dates=10, n_symbols=500, seed=42)
         dim_config = {
             "VolatilityRisk": {
@@ -811,7 +970,9 @@ class TestDimMetricsDeepEdge:
         }
         dim_factors = {"VolatilityRisk": {"volatility_20": p}}
         # No ret_panel → should use z-score fallback
-        result = compute_dim_daily_alpha(dim_factors, dim_config=dim_config, ret_panel=None)
+        result = compute_dim_daily_alpha(
+            dim_factors, dim_config=dim_config, ret_panel=None
+        )
         assert "VolatilityRisk" in result.columns
         assert len(result) > 0
 
@@ -820,6 +981,7 @@ class TestDimMetricsDeepEdge:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         p = _make_panel(n_dates=5, n_symbols=500, seed=42)
         dim_config = {
             "Defense": {
@@ -838,6 +1000,7 @@ class TestDimMetricsDeepEdge:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         p1 = _make_panel(n_dates=5, n_symbols=500, seed=41)
         p2 = _make_panel(n_dates=5, n_symbols=500, seed=42)
         dim_config = {
@@ -856,6 +1019,7 @@ class TestDimMetricsDeepEdge:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             dim_daily_view,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             {"SMB": rng.normal(0, 1, 60), "Defense": rng.normal(0, 1, 60)},
@@ -871,6 +1035,7 @@ class TestDimMetricsDeepEdge:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             rolling_dim_scores,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             {"Defense": np.where(rng.random(60) < 0.1, np.nan, rng.normal(0, 1, 60))},
@@ -888,6 +1053,7 @@ class TestDimMetricsDeepEdge:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             rolling_dim_scores,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             {"Defense": rng.normal(0, 1, 60)},
@@ -903,6 +1069,7 @@ class TestDimMetricsDeepEdge:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             rolling_dim_scores,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             {"Defense": rng.normal(0, 1, 20)},
@@ -918,6 +1085,7 @@ class TestDimMetricsDeepEdge:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             rolling_dim_scores,
         )
+
         rng = np.random.default_rng(42)
         dim_alpha = pd.DataFrame(
             {"Defense": rng.normal(0, 1, 10)},
@@ -942,12 +1110,16 @@ class TestDimSignificanceDeep:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             run_significance,
         )
+
         rng = np.random.default_rng(42)
-        alpha = pd.DataFrame({
-            "Defense": rng.normal(0.05, 1, 60),
-            "Alpha": rng.normal(-0.03, 1, 60),
-            "SMB": rng.normal(0.08, 1, 60),
-        }, index=pd.date_range("2026-05-01", periods=60, freq="D"))
+        alpha = pd.DataFrame(
+            {
+                "Defense": rng.normal(0.05, 1, 60),
+                "Alpha": rng.normal(-0.03, 1, 60),
+                "SMB": rng.normal(0.08, 1, 60),
+            },
+            index=pd.date_range("2026-05-01", periods=60, freq="D"),
+        )
         result = run_significance(dims=["Defense", "SMB"], alpha=alpha)
         assert not result.empty
         assert set(result["dim"]) == {"Defense", "SMB"}
@@ -957,11 +1129,15 @@ class TestDimSignificanceDeep:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             run_significance,
         )
+
         rng = np.random.default_rng(42)
-        alpha = pd.DataFrame({
-            "ZDim": rng.normal(0, 1, 60),
-            "ADim": rng.normal(0, 1, 60),
-        }, index=pd.date_range("2026-05-01", periods=60, freq="D"))
+        alpha = pd.DataFrame(
+            {
+                "ZDim": rng.normal(0, 1, 60),
+                "ADim": rng.normal(0, 1, 60),
+            },
+            index=pd.date_range("2026-05-01", periods=60, freq="D"),
+        )
         result = run_significance(dims=["ZDim", "ADim"], alpha=alpha)
         assert not result.empty
         # Input dim order is preserved (not sorted alphabetically)
@@ -972,6 +1148,7 @@ class TestDimSignificanceDeep:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             load_alpha,
         )
+
         result = load_alpha()
         assert isinstance(result, pd.DataFrame)
         # Should not crash even if file doesn't exist
@@ -981,10 +1158,31 @@ class TestDimSignificanceDeep:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             t_test_1samp,
         )
-        s = pd.Series([1e10, -1e10, 1e10, -1e10, 1e10, -1e10,
-                       1e10, -1e10, 1e10, -1e10, 1e10, -1e10,
-                       1e10, -1e10, 1e10, -1e10, 1e10, -1e10,
-                       1e10, -1e10])
+
+        s = pd.Series(
+            [
+                1e10,
+                -1e10,
+                1e10,
+                -1e10,
+                1e10,
+                -1e10,
+                1e10,
+                -1e10,
+                1e10,
+                -1e10,
+                1e10,
+                -1e10,
+                1e10,
+                -1e10,
+                1e10,
+                -1e10,
+                1e10,
+                -1e10,
+                1e10,
+                -1e10,
+            ]
+        )
         result = t_test_1samp(s)
         assert result != {}
         assert np.isfinite(result["t"])
@@ -995,6 +1193,7 @@ class TestDimSignificanceDeep:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             t_test_1samp,
         )
+
         s = pd.Series(np.random.default_rng(42).normal(0.05, 1e-12, 200))
         result = t_test_1samp(s)
         # Very low variance → large |t|, should return finite value
@@ -1007,6 +1206,7 @@ class TestDimSignificanceDeep:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             rolling_significance,
         )
+
         rng = np.random.default_rng(42)
         s = pd.Series(rng.normal(0.05, 1e-10, 100))
         result = rolling_significance(s, window=24)
@@ -1018,6 +1218,7 @@ class TestDimSignificanceDeep:
         from analysis_v2.evaluation.reporting.market_assessment.dim_significance import (
             rolling_significance,
         )
+
         rng = np.random.default_rng(42)
         s = pd.Series(rng.normal(0.05, 1, 200))
         result = rolling_significance(s, window=24)
@@ -1040,6 +1241,7 @@ class TestFactorLoaderDeep:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             get_preset,
         )
+
         # factor_loader only supports 4d, 8d, 15d
         for name in ["4d", "8d", "15d"]:
             dims = get_preset(name)
@@ -1051,6 +1253,7 @@ class TestFactorLoaderDeep:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             get_preset,
         )
+
         with pytest.raises((ValueError, KeyError)):
             get_preset("nonexistent_preset_xyz")
 
@@ -1059,6 +1262,7 @@ class TestFactorLoaderDeep:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             summarize_availability,
         )
+
         # Very short range might not have data
         result = summarize_availability(
             dims=["Defense", "Alpha"],
@@ -1076,7 +1280,10 @@ class TestFactorLoaderDeep:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             summarize_availability,
         )
-        result = summarize_availability(dims=[], start_date="2026-06-01", end_date="2026-07-01")
+
+        result = summarize_availability(
+            dims=[], start_date="2026-06-01", end_date="2026-07-01"
+        )
         assert isinstance(result, dict)
         assert len(result) == 0
 
@@ -1085,14 +1292,20 @@ class TestFactorLoaderDeep:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             get_data_quality_report,
         )
+
         result = get_data_quality_report(
             dims=["Defense", "Alpha"],
             start_date="2026-06-01",
             end_date="2026-07-01",
         )
         assert isinstance(result, dict)
-        for key in ("n_total_dates", "n_total_factors", "n_symbols_cross_section",
-                     "n_high_nan", "high_nan_factors"):
+        for key in (
+            "n_total_dates",
+            "n_total_factors",
+            "n_symbols_cross_section",
+            "n_high_nan",
+            "high_nan_factors",
+        ):
             assert key in result, f"Missing key: {key}"
 
     def test_load_dimensions_empty_dims(self):
@@ -1100,6 +1313,7 @@ class TestFactorLoaderDeep:
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             load_dimensions,
         )
+
         result = load_dimensions(dims=[])
         assert isinstance(result, dict)
         assert len(result) == 0
@@ -1118,6 +1332,7 @@ class TestNumericalStability:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -1137,6 +1352,7 @@ class TestNumericalStability:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         dates = pd.date_range("2026-06-01", periods=5, freq="D")
         syms = [f"{i:06d}.SH" for i in range(100)]
         data = np.full((5, 100), np.inf)
@@ -1149,6 +1365,7 @@ class TestNumericalStability:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=10, freq="D")
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -1164,6 +1381,7 @@ class TestNumericalStability:
     def test_zscore_with_extreme_values(self):
         """z-score 在极端值下稳定。"""
         from scipy.stats import zscore
+
         rng = np.random.default_rng(42)
         data = np.random.randn(1000)
         data[0] = 1e10
@@ -1175,6 +1393,7 @@ class TestNumericalStability:
     def test_rank_with_constant_values(self):
         """常数值的排名不 NaN。"""
         from scipy.stats import rankdata
+
         data = np.ones(100)
         ranks = rankdata(data)
         assert np.all(ranks > 0)
@@ -1192,6 +1411,7 @@ class TestChartsBasic:
     def test_module_imports(self):
         """charts.py 模块可导入。"""
         from analysis_v2.evaluation.reporting.market_assessment import charts
+
         assert hasattr(charts, "generate_all_charts")
         assert hasattr(charts, "chart_alpha_heatmap")
         assert hasattr(charts, "chart_alpha_cumulative")
@@ -1203,6 +1423,7 @@ class TestChartsBasic:
         from analysis_v2.evaluation.reporting.market_assessment.charts import (
             generate_all_charts,
         )
+
         with pytest.raises(FileNotFoundError):
             generate_all_charts(tmp_path / "out", tmp_path)
         (tmp_path / "dim_daily_alpha.csv").write_text("date,x\n2026-01-01,0.1\n")
@@ -1212,10 +1433,17 @@ class TestChartsBasic:
     def test_all_chart_functions_importable(self):
         """所有图表子函数可以导入。"""
         from analysis_v2.evaluation.reporting.market_assessment.charts import (
-            chart_alpha_heatmap, chart_alpha_cumulative, chart_alpha_windows,
-            chart_composite_plot, chart_multi_window, chart_dim_ts,
-            generate_all_charts, ALL_DIMS, COL_MAP,
+            chart_alpha_heatmap,
+            chart_alpha_cumulative,
+            chart_alpha_windows,
+            chart_composite_plot,
+            chart_multi_window,
+            chart_dim_ts,
+            generate_all_charts,
+            ALL_DIMS,
+            COL_MAP,
         )
+
         assert callable(chart_alpha_heatmap)
         assert callable(chart_alpha_cumulative)
         assert callable(chart_alpha_windows)
@@ -1226,12 +1454,14 @@ class TestChartsBasic:
         assert len(COL_MAP) == 13
         assert COL_MAP["Defense"] == "Defense_alpha"
 
+
 class TestInitFunctions:
     """__init__.py 公共函数额外测试。"""
 
     def test_verify_run_output_with_empty_dir(self, tmp_path):
         """空目录验证结果所有文件都是 'exists: False'。"""
         from analysis_v2.evaluation.reporting.market_assessment import verify_run_output
+
         result = verify_run_output(tmp_path)
         assert isinstance(result, dict)
         for fname, info in result.items():
@@ -1241,7 +1471,10 @@ class TestInitFunctions:
     def test_verify_run_output_with_created_file(self, tmp_path):
         """有文件存在的验证。"""
         from analysis_v2.evaluation.reporting.market_assessment import verify_run_output
-        (tmp_path / "significance_summary.csv").write_text("dim,mean,t,p\nDefense,0.1,2.0,0.05\n")
+
+        (tmp_path / "significance_summary.csv").write_text(
+            "dim,mean,t,p\nDefense,0.1,2.0,0.05\n"
+        )
         result = verify_run_output(tmp_path)
         assert result["significance_summary.csv"]["exists"]
         assert result["significance_summary.csv"]["size_kb"] >= 0
@@ -1249,6 +1482,7 @@ class TestInitFunctions:
     def test_discover_inputs_returns_empty_for_missing_dir(self, tmp_path):
         """不存在的目录返回空 dict。"""
         from analysis_v2.evaluation.reporting.market_assessment import discover_inputs
+
         result = discover_inputs(tmp_path / "nonexistent")
         assert isinstance(result, dict)
         assert len(result) == 0
@@ -1256,8 +1490,13 @@ class TestInitFunctions:
     def test_discover_inputs_returns_expected_patterns(self, tmp_path):
         """目录匹配模式返回正确。"""
         from analysis_v2.evaluation.reporting.market_assessment import discover_inputs
-        (tmp_path / "merged_daily_alpha.csv").write_text("date,Defense,Alpha\n2026-06-01,0.1,0.2\n")
-        (tmp_path / "market_analysis_summary.csv").write_text("date,Defense\n2026-06-01,0.1\n")
+
+        (tmp_path / "merged_daily_alpha.csv").write_text(
+            "date,Defense,Alpha\n2026-06-01,0.1,0.2\n"
+        )
+        (tmp_path / "market_analysis_summary.csv").write_text(
+            "date,Defense\n2026-06-01,0.1\n"
+        )
         result = discover_inputs(tmp_path)
         assert "alpha" in result
         assert "summary" in result
@@ -1286,7 +1525,8 @@ class TestInitFunctions:
     def test_get_latest_output_dir(self, monkeypatch):
         """get_latest_output_dir 按 mtime 返回最后创建的目录。"""
         from analysis_v2.evaluation.reporting.market_assessment import (
-            create_output_dir, get_latest_output_dir,
+            create_output_dir,
+            get_latest_output_dir,
         )
         import analysis_v2.evaluation.reporting.market_assessment as ma_init
         import tempfile
@@ -1321,6 +1561,7 @@ class TestConcurrencySafety:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         panels = [_make_panel(5, 500, seed=i) for i in range(10)]
         results = [_compute_factor_return(p) for p in panels]
         # All results should be independent
@@ -1336,11 +1577,14 @@ class TestConcurrencySafety:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         dims = ["Defense", "Alpha"]
         results = []
         for seed in range(5):
-            panels = {d: {"f1": _make_panel(5, 500, seed=seed + i)}
-                      for i, d in enumerate(dims)}
+            panels = {
+                d: {"f1": _make_panel(5, 500, seed=seed + i)}
+                for i, d in enumerate(dims)
+            }
             r = compute_dim_daily_alpha(panels)
             results.append(r)
         # All results should have the same columns
@@ -1352,6 +1596,7 @@ class TestConcurrencySafety:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_significance,
         )
+
         results = []
         for seed in range(5):
             rng = np.random.default_rng(seed)
@@ -1380,6 +1625,7 @@ class TestDegenerateData:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         panel = pd.DataFrame(
             np.random.randn(5, 1),
             index=pd.date_range("2026-06-01", periods=5),
@@ -1393,6 +1639,7 @@ class TestDegenerateData:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         panel = _make_panel(n_dates=5, n_symbols=30, seed=42)
         result = _compute_factor_return(panel)
@@ -1403,6 +1650,7 @@ class TestDegenerateData:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         panel = _make_panel(n_dates=10, n_symbols=100, seed=42, constant_val=0.0)
         result = _compute_factor_return(panel)
         assert result.empty
@@ -1412,6 +1660,7 @@ class TestDegenerateData:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             compute_dim_daily_alpha,
         )
+
         p = _make_panel(n_dates=10, n_symbols=100, seed=42)
         dim_factors = {"Test": {"factor": p}}
         result = compute_dim_daily_alpha(dim_factors)
@@ -1423,6 +1672,7 @@ class TestDegenerateData:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.date_range("2026-06-01", periods=5)
         syms = [f"{i:06d}.SH" for i in range(500)]
@@ -1437,6 +1687,7 @@ class TestDegenerateData:
         from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
             _compute_factor_return,
         )
+
         rng = np.random.default_rng(42)
         dates = pd.DatetimeIndex(["2026-07-01"])
         syms = [f"{i:06d}.SH" for i in range(500)]

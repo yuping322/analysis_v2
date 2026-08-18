@@ -3,6 +3,7 @@ Run all production strategies backtest (P1-P15, C1-C7, E1, F1-F4).
 Usage:
     uv run python3 scripts/run_all_production_strategies.py
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,24 +33,56 @@ import analysis_v2.factors.jk2bt
 import analysis_v2.factors.production  # noqa: F401
 from analysis_v2.core import FactorCache
 
-NAME_FIX = {"f_score": "F_SCORE", "tata": "TATA", "etf_r2_momentum_20d": "etf_r2_momentum"}
+NAME_FIX = {
+    "f_score": "F_SCORE",
+    "tata": "TATA",
+    "etf_r2_momentum_20d": "etf_r2_momentum",
+}
 META_FIELDS = {"__volume_filter__", "__regime_filter__"}
 FUSION_STRATEGIES = {
-    "F1_ICWeighted": {"corr_c10_amt20":1,"val_pb_amt_corr":1,"xa_qvix500_mom10_amt_corr":1,
-        "llr_low_corr_amt":1,"prod_vwap_vol_combo":1,"prod_pv_anomaly_std":1,
-        "prod_close_rank_std":1,"prod_amp_vol_std":1},
-    "F2_IRWeighted": {"corr_c10_amt20":1,"val_pb_amt_corr":1,"xa_qvix500_mom10_amt_corr":1,
-        "llr_low_corr_amt":1,"prod_vwap_vol_combo":1,"prod_pv_anomaly_std":1,
-        "prod_close_rank_std":1,"prod_amp_vol_std":1},
-    "F3_RiskParity": {"corr_c10_amt20":1,"val_pb_amt_corr":1,"xa_qvix500_mom10_amt_corr":1,
-        "llr_low_corr_amt":1,"prod_vwap_vol_combo":1},
-    "F4_RollingIC": {"corr_c10_amt20":1,"val_pb_amt_corr":1,"xa_qvix500_mom10_amt_corr":1,
-        "llr_low_corr_amt":1,"prod_vwap_vol_combo":1,"prod_pv_anomaly_std":1,
-        "prod_close_rank_std":1,"prod_amp_vol_std":1},
+    "F1_ICWeighted": {
+        "corr_c10_amt20": 1,
+        "val_pb_amt_corr": 1,
+        "xa_qvix500_mom10_amt_corr": 1,
+        "llr_low_corr_amt": 1,
+        "prod_vwap_vol_combo": 1,
+        "prod_pv_anomaly_std": 1,
+        "prod_close_rank_std": 1,
+        "prod_amp_vol_std": 1,
+    },
+    "F2_IRWeighted": {
+        "corr_c10_amt20": 1,
+        "val_pb_amt_corr": 1,
+        "xa_qvix500_mom10_amt_corr": 1,
+        "llr_low_corr_amt": 1,
+        "prod_vwap_vol_combo": 1,
+        "prod_pv_anomaly_std": 1,
+        "prod_close_rank_std": 1,
+        "prod_amp_vol_std": 1,
+    },
+    "F3_RiskParity": {
+        "corr_c10_amt20": 1,
+        "val_pb_amt_corr": 1,
+        "xa_qvix500_mom10_amt_corr": 1,
+        "llr_low_corr_amt": 1,
+        "prod_vwap_vol_combo": 1,
+    },
+    "F4_RollingIC": {
+        "corr_c10_amt20": 1,
+        "val_pb_amt_corr": 1,
+        "xa_qvix500_mom10_amt_corr": 1,
+        "llr_low_corr_amt": 1,
+        "prod_vwap_vol_combo": 1,
+        "prod_pv_anomaly_std": 1,
+        "prod_close_rank_std": 1,
+        "prod_amp_vol_std": 1,
+    },
 }
 
+
 def resolve(name: str) -> str | None:
-    if name in META_FIELDS: return None
+    if name in META_FIELDS:
+        return None
     return NAME_FIX.get(name, name)
 
 
@@ -57,7 +90,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default="2024-01-01")
     parser.add_argument("--end", default="2025-12-31")
-    parser.add_argument("--output", default="data_cache/temp/research/prod_strategies_backtest")
+    parser.add_argument(
+        "--output", default="data_cache/temp/research/prod_strategies_backtest"
+    )
     args = parser.parse_args()
     start, end = args.start, args.end
     output_dir = Path(args.output)
@@ -69,17 +104,32 @@ def main():
     for e in ALL_PRODUCTION:
         all_entries.append(e)
     for name, weights in FUSION_STRATEGIES.items():
-        all_entries.append(type("E", (), {"name": name, "display": name, "group": "fusion",
-            "weights": weights, "description": "", "holding_periods": None})())
+        all_entries.append(
+            type(
+                "E",
+                (),
+                {
+                    "name": name,
+                    "display": name,
+                    "group": "fusion",
+                    "weights": weights,
+                    "description": "",
+                    "holding_periods": None,
+                },
+            )()
+        )
 
     # ── Load all factor panels ────────────────────────────────────────
     all_names = set()
     for e in all_entries:
         for raw in e.weights:
             r = resolve(raw)
-            if r: all_names.add(r)
+            if r:
+                all_names.add(r)
 
-    logger.info("Loading %d unique factor panels (%s ~ %s)...", len(all_names), start, end)
+    logger.info(
+        "Loading %d unique factor panels (%s ~ %s)...", len(all_names), start, end
+    )
     cache = FactorCache()
     factor_panels = {}
     for fname in sorted(all_names):
@@ -91,7 +141,12 @@ def main():
                 logger.warning("  ⚠️  %s: empty", fname)
         except Exception as e:
             logger.warning("  ⚠️  %s: %s", fname, e)
-    logger.info("Loaded %d/%d panels (%.0fs)", len(factor_panels), len(all_names), time.time() - t0)
+    logger.info(
+        "Loaded %d/%d panels (%.0fs)",
+        len(factor_panels),
+        len(all_names),
+        time.time() - t0,
+    )
 
     # ── Returns ──────────────────────────────────────────────────────
     ohlcv = cache.load_market_panel(start, end)
@@ -100,7 +155,9 @@ def main():
         logger.error("No close price")
         return 1
     returns = close.pct_change(fill_method=None)
-    logger.info("Returns: %d x %d (%.0fs)", returns.shape[0], returns.shape[1], time.time() - t0)
+    logger.info(
+        "Returns: %d x %d (%.0fs)", returns.shape[0], returns.shape[1], time.time() - t0
+    )
 
     # ── Evaluate each strategy ────────────────────────────────────────
     eval_ = FactorEval()
@@ -153,15 +210,30 @@ def main():
         ic_ir = float(ic_mean / ic.std()) if ic.std() > 0 else 0.0
         ic_pos = float((ic > 0).mean())
 
-        results.append({
-            "strategy": entry.name, "group": entry.group,
-            "n_factors": len(real), "missing": missing,
-            "sharpe": sharpe, "total_return": total_ret, "max_drawdown": mdd,
-            "ic_mean": ic_mean, "ic_ir": ic_ir, "ic_positive_ratio": ic_pos,
-            "n_dates": len(cd_), "n_symbols": len(cc_),
-        })
-        logger.info("  %-30s Sharpe=%.2f Ret=%.1f%% MDD=%.1f%% IC=%.4f",
-                     entry.name, sharpe, total_ret*100, mdd*100, ic_mean)
+        results.append(
+            {
+                "strategy": entry.name,
+                "group": entry.group,
+                "n_factors": len(real),
+                "missing": missing,
+                "sharpe": sharpe,
+                "total_return": total_ret,
+                "max_drawdown": mdd,
+                "ic_mean": ic_mean,
+                "ic_ir": ic_ir,
+                "ic_positive_ratio": ic_pos,
+                "n_dates": len(cd_),
+                "n_symbols": len(cc_),
+            }
+        )
+        logger.info(
+            "  %-30s Sharpe=%.2f Ret=%.1f%% MDD=%.1f%% IC=%.4f",
+            entry.name,
+            sharpe,
+            total_ret * 100,
+            mdd * 100,
+            ic_mean,
+        )
 
     if not results:
         logger.error("No results")
@@ -169,21 +241,37 @@ def main():
 
     df = pd.DataFrame(results).sort_values("sharpe", ascending=False)
     print("\n" + "=" * 130)
-    print(f"Backtest ({start} ~ {end}) — {len(df)} strategies ({time.time()-t0:.0f}s)")
+    print(
+        f"Backtest ({start} ~ {end}) — {len(df)} strategies ({time.time() - t0:.0f}s)"
+    )
     print("=" * 130)
-    print(f"{'Name':<30} {'Group':<10} {'Sharpe':>7} {'Return':>9} {'MDD':>9} {'IC':>8} {'IC_IR':>7} {'Fac':>4} {'Dates':>6}")
+    print(
+        f"{'Name':<30} {'Group':<10} {'Sharpe':>7} {'Return':>9} {'MDD':>9} {'IC':>8} {'IC_IR':>7} {'Fac':>4} {'Dates':>6}"
+    )
     print("-" * 130)
     for _, r in df.iterrows():
-        print(f"{r['strategy']:<30} {r['group']:<10} {r['sharpe']:>7.2f} "
-              f"{r['total_return']*100:>7.1f}% {r['max_drawdown']*100:>7.1f}% "
-              f"{r['ic_mean']:>8.4f} {r['ic_ir']:>7.3f} {r['n_factors']:>4d} {r['n_dates']:>6d}")
+        print(
+            f"{r['strategy']:<30} {r['group']:<10} {r['sharpe']:>7.2f} "
+            f"{r['total_return'] * 100:>7.1f}% {r['max_drawdown'] * 100:>7.1f}% "
+            f"{r['ic_mean']:>8.4f} {r['ic_ir']:>7.3f} {r['n_factors']:>4d} {r['n_dates']:>6d}"
+        )
 
     with open(output_dir / "results.json", "w") as f:
         json.dump(results, f, indent=2, ensure_ascii=False)
     with open(output_dir / "results.md", "w") as f:
         f.write(f"# Backtest ({start} ~ {end})\n\n")
-        cols = ["strategy","group","sharpe","total_return","max_drawdown",
-                "ic_mean","ic_ir","ic_positive_ratio","n_factors","n_dates"]
+        cols = [
+            "strategy",
+            "group",
+            "sharpe",
+            "total_return",
+            "max_drawdown",
+            "ic_mean",
+            "ic_ir",
+            "ic_positive_ratio",
+            "n_factors",
+            "n_dates",
+        ]
         f.write(df[cols].to_string(index=False))
     print(f"\nResults: {output_dir / 'results.json'}")
     return 0

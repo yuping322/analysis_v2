@@ -45,8 +45,11 @@ def _resolve_run_dir(run_dir: str | None) -> Path:
     if latest.is_dir():
         return latest.resolve()
     # Fall back to any subdir (pick most recent by modified time).
-    dirs = sorted([d for d in _RUNS_DIR.iterdir() if d.is_dir() and not d.name.startswith(".")],
-                   key=lambda d: d.stat().st_mtime, reverse=True)
+    dirs = sorted(
+        [d for d in _RUNS_DIR.iterdir() if d.is_dir() and not d.name.startswith(".")],
+        key=lambda d: d.stat().st_mtime,
+        reverse=True,
+    )
     if dirs:
         return dirs[0]
     raise FileNotFoundError(f"No runs found under {_RUNS_DIR}")
@@ -71,7 +74,7 @@ def load_run(run_dir: Path) -> dict[str, Any]:
     cross_path = run_dir / "cross" / "result.json"
     if cross_path.is_file():
         raw["cross"] = json.loads(cross_path.read_text())
-    for gid, glabel in GROUPS.items():
+    for gid, _glabel in GROUPS.items():
         p = run_dir / gid / "result.json"
         if p.is_file():
             raw["groups"][gid] = json.loads(p.read_text())
@@ -82,15 +85,25 @@ def load_run(run_dir: Path) -> dict[str, Any]:
 # Flatten to a candidate summary suitable for short-alpha-admission review
 # ---------------------------------------------------------------------------
 CANDIDATE_FIELDS = [
-    "rank", "group", "factor_name",
-    "oos_ic_5d", "oos_ic_cost_adj", "oos_sign_split",
+    "rank",
+    "group",
+    "factor_name",
+    "oos_ic_5d",
+    "oos_ic_cost_adj",
+    "oos_sign_split",
     "oos_n_folds",
     "max_rho_vs_reps",
-    "ic_5d_raw", "ic_5d_ir", "ic_5d_t",
+    "ic_5d_raw",
+    "ic_5d_ir",
+    "ic_5d_t",
     "ic_5d_industry_neut",
-    "ic_1d_raw", "ic_20d_raw",
-    "coverage", "universe_density",
-    "yearly_ic_2024", "yearly_ic_2025", "yearly_ic_2026",
+    "ic_1d_raw",
+    "ic_20d_raw",
+    "coverage",
+    "universe_density",
+    "yearly_ic_2024",
+    "yearly_ic_2025",
+    "yearly_ic_2026",
     "verdict",
 ]
 
@@ -121,7 +134,9 @@ def flatten_candidates(data: dict[str, Any]) -> list[dict[str, Any]]:
         for rec in gdata.get("evaluated", []):
             wf = rec.get("walk_forward", {}) or {}
             cvb = rec.get("corr_vs_baseline", {}) or {}
-            max_corr = max((abs(v) for v in cvb.values()), default=None) if cvb else None
+            max_corr = (
+                max((abs(v) for v in cvb.values()), default=None) if cvb else None
+            )
             ic5 = _extract_ic5(rec)
             sign = wf.get("oos_sign_split", {}) or {}
             cov = rec.get("quality", {}).get("coverage", 0)
@@ -130,7 +145,7 @@ def flatten_candidates(data: dict[str, Any]) -> list[dict[str, Any]]:
                 "factor_name": rec["name"],
                 "oos_ic_5d": wf.get("oos_ic_mean"),
                 "oos_ic_cost_adj": wf.get("oos_ic_cost_adj"),
-                "oos_sign_split": f'+{sign.get("pos",0)}/-{sign.get("neg",0)}/{sign.get("zero",0)}z',
+                "oos_sign_split": f"+{sign.get('pos', 0)}/-{sign.get('neg', 0)}/{sign.get('zero', 0)}z",
                 "oos_n_folds": wf.get("n_folds", 0),
                 "max_rho_vs_reps": max_corr,
                 "coverage": cov,
@@ -163,6 +178,7 @@ def write_csv(rows: list[dict[str, Any]], path: Path | None = None) -> str | Non
         logger.info("Wrote %s (%d rows)", path, len(rows))
         return None
     import io
+
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
     w.writeheader()
@@ -204,11 +220,17 @@ def write_verdict_summary(
     lines.append("# three_dir_incremental → short-alpha-admission bridge\n")
     lines.append("## Candidate verdict summary\n")
     lines.append("")
-    lines.append("| Rank | Factor | Group | OOS IC (5d) | Cost-adj | Sign | Max |ρ| vs reps | Verdict |")
+    lines.append(
+        "| Rank | Factor | Group | OOS IC (5d) | Cost-adj | Sign | Max |ρ| vs reps | Verdict |"
+    )
     lines.append("| ---: | :--- | :--- | ---: | ---: | :--- | ---: | :--- |")
     for r in rows:
-        rho_raw = r.get('max_rho_vs_reps')
-        rho_str = f'{rho_raw:.2f}' if rho_raw is not None and not (rho_raw != rho_raw) else 'n/a'
+        rho_raw = r.get("max_rho_vs_reps")
+        rho_str = (
+            f"{rho_raw:.2f}"
+            if rho_raw is not None and not (rho_raw != rho_raw)
+            else "n/a"
+        )
         lines.append(
             f"| {r['rank']} | `{r['factor_name']}` | {r['group']} "
             f"| {(r.get('oos_ic_5d') or 0):+.4f} "
@@ -224,17 +246,29 @@ def write_verdict_summary(
     top = rows[0] if rows else None
     sue = next((r for r in rows if r["factor_name"] == "sue"), None)
     lines.append("### Direction #1 — limit_up_20d_count (PASS)")
-    lines.append("- Update `max_lottery_demand_v1` card's alpha section to note the independent verification.")
-    lines.append("- Consider adding `limit_up_20d_count` as a new secondary alpha source in the card.")
+    lines.append(
+        "- Update `max_lottery_demand_v1` card's alpha section to note the independent verification."
+    )
+    lines.append(
+        "- Consider adding `limit_up_20d_count` as a new secondary alpha source in the card."
+    )
     lines.append("- OOS IC = -0.0718, cost-adj = -0.0760, ρ vs reps max = 0.44\n")
     lines.append("### Direction #2 — SUE (CONDITIONAL)")
-    lines.append("- Update `sue_pead_v1` card's evidence section with the 2024-2026 OOS results.")
-    lines.append("- Note: OOS IC = +0.0073 (below 0.015 floor), but ρ = 0.05 vs reps (extremely orthogonal).")
+    lines.append(
+        "- Update `sue_pead_v1` card's evidence section with the 2024-2026 OOS results."
+    )
+    lines.append(
+        "- Note: OOS IC = +0.0073 (below 0.015 floor), but ρ = 0.05 vs reps (extremely orthogonal)."
+    )
     lines.append("- Recommend re-evaluation after one more quarter of OOS data.\n")
     lines.append("### Direction #3 — Microstructure (NEEDS-DATA)")
     lines.append("- No existing card covers this; a new card would be required.")
-    lines.append("- Day-level proxies (high_low_ratio, body_ratio, etc.) fail the ρ gate or IC floor.")
-    lines.append("- Truly incremental factors (pv_corr, price_impact, VPIN) need minute-bar data.\n")
+    lines.append(
+        "- Day-level proxies (high_low_ratio, body_ratio, etc.) fail the ρ gate or IC floor."
+    )
+    lines.append(
+        "- Truly incremental factors (pv_corr, price_impact, VPIN) need minute-bar data.\n"
+    )
 
     if path:
         path.write_text("\n".join(lines))
@@ -248,9 +282,18 @@ def write_verdict_summary(
 # ---------------------------------------------------------------------------
 def main() -> None:
     import argparse
-    parser = argparse.ArgumentParser(description="three_dir_incremental → short-alpha-admission bridge")
-    parser.add_argument("--run-dir", default=None, help="Path to run directory (default: latest under runs/)")
-    parser.add_argument("--output-dir", default=None, help="Output directory (default: print to stdout)")
+
+    parser = argparse.ArgumentParser(
+        description="three_dir_incremental → short-alpha-admission bridge"
+    )
+    parser.add_argument(
+        "--run-dir",
+        default=None,
+        help="Path to run directory (default: latest under runs/)",
+    )
+    parser.add_argument(
+        "--output-dir", default=None, help="Output directory (default: print to stdout)"
+    )
     args = parser.parse_args()
 
     run_dir = _resolve_run_dir(args.run_dir)
@@ -271,17 +314,27 @@ def main() -> None:
             "candidates": rows,
             "frame": "2024-01-01 → 2026-07-24",
             "recommendations": {
-                "direction_1": {"factor": "limit_up_20d_count", "status": "PASS",
-                                "oos_ic": -0.0718, "max_rho_vs_reps": 0.44,
-                                "holding_period": "5–20 days",
-                                "card_ref": "max_lottery_demand_v1"},
-                "direction_2": {"factor": "sue", "status": "CONDITIONAL",
-                                "oos_ic": 0.0073, "max_rho_vs_reps": 0.05,
-                                "holding_period": "5–20 days (peak at h20)",
-                                "card_ref": "sue_pead_v1"},
-                "direction_3": {"factor": "microstructure (pv_corr, price_impact, VPIN)",
-                                "status": "NEEDS_DATA",
-                                "note": "minute-bar data layer required first"},
+                "direction_1": {
+                    "factor": "limit_up_20d_count",
+                    "status": "PASS",
+                    "oos_ic": -0.0718,
+                    "max_rho_vs_reps": 0.44,
+                    "holding_period": "5–20 days",
+                    "card_ref": "max_lottery_demand_v1",
+                },
+                "direction_2": {
+                    "factor": "sue",
+                    "status": "CONDITIONAL",
+                    "oos_ic": 0.0073,
+                    "max_rho_vs_reps": 0.05,
+                    "holding_period": "5–20 days (peak at h20)",
+                    "card_ref": "sue_pead_v1",
+                },
+                "direction_3": {
+                    "factor": "microstructure (pv_corr, price_impact, VPIN)",
+                    "status": "NEEDS_DATA",
+                    "note": "minute-bar data layer required first",
+                },
             },
         }
         (out / "bridge_payload.json").write_text(

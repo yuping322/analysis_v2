@@ -40,16 +40,27 @@ if TYPE_CHECKING:
     import pandas as pd
 
 _DIVIDEND_COLUMNS = [
-    "symbol", "ex_date", "cash_dividend", "stock_dividend", "stock_split", "_source",
+    "symbol",
+    "ex_date",
+    "cash_dividend",
+    "stock_dividend",
+    "stock_split",
+    "_source",
 ]
 
 
 def _split_code(symbol: str) -> str:
-    """"600519.SH" -> "600519"：sina 的 stockid 只要 6 位代码，不带交易所后缀。"""
+    """ "600519.SH" -> "600519"：sina 的 stockid 只要 6 位代码，不带交易所后缀。"""
     return symbol.partition(".")[0]
 
 
-def _fetch_dividend(source: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001
+def _fetch_dividend(
+    source: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 ak.stock_history_dividend_detail(indicator="分红")。
 
     对应旧 adapter get_dividend()（data/akshare_adapter.py:1313）的列名映射：
@@ -63,8 +74,8 @@ def _fetch_dividend(source: Any, start: str | None, end: str | None, symbols: Se
     ex_date 直接复用 date（旧 adapter 也是这么做的，"除权除息日"本身就是
     schema 要求的 ex_date 语义）。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     col_map = {
         "除权除息日": "date",
@@ -85,7 +96,11 @@ def _fetch_dividend(source: Any, start: str | None, end: str | None, symbols: Se
         if raw is None or raw.empty:
             return None
         raw = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
-        keep_cols = [c for c in ("date", "cash_dividend", "stock_dividend", "stock_split") if c in raw.columns]
+        keep_cols = [
+            c
+            for c in ("date", "cash_dividend", "stock_dividend", "stock_split")
+            if c in raw.columns
+        ]
         if "date" not in keep_cols:
             return None
         raw = raw[keep_cols].copy()

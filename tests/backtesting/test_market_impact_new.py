@@ -1,4 +1,5 @@
 """Tests for market_impact.py — backward-compatible + Almgren-Chriss models."""
+
 from __future__ import annotations
 
 import numpy as np

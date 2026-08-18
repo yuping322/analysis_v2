@@ -1,4 +1,5 @@
 """Tests for ComponentRegistry."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -68,7 +69,9 @@ class TestComponentRegistry:
                 return pd.DataFrame()
 
         class C2(ComponentBase):
-            meta = ComponentMeta(name="dup", category="primitive", lifecycle="EXPERIMENTAL")
+            meta = ComponentMeta(
+                name="dup", category="primitive", lifecycle="EXPERIMENTAL"
+            )
 
             def __call__(self, ctx):
                 return pd.DataFrame()

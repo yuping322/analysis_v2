@@ -7,15 +7,19 @@ from analysis_v2.ml.pipelines.evaluator import LongShortEvaluator
 
 
 def _df(n_dates=10, n_symbols=20):
-    dates_list = sorted(pd.date_range("2026-02-01", periods=n_dates, freq="D")) * n_symbols
+    dates_list = (
+        sorted(pd.date_range("2026-02-01", periods=n_dates, freq="D")) * n_symbols
+    )
     symbols = [f"S{si}" for _ in range(n_dates) for si in range(n_symbols)]
     np.random.seed(42)
-    return pd.DataFrame({
-        "date": dates_list,
-        "symbol": symbols,
-        "y_pred": np.random.rand(len(dates_list)),
-        "y_true": np.random.randn(len(dates_list)) * 0.02,
-    })
+    return pd.DataFrame(
+        {
+            "date": dates_list,
+            "symbol": symbols,
+            "y_pred": np.random.rand(len(dates_list)),
+            "y_true": np.random.randn(len(dates_list)) * 0.02,
+        }
+    )
 
 
 def test_eval_quantile():
@@ -43,12 +47,14 @@ def test_eval_rank_weighted():
 
 
 def test_eval_small_sample():
-    df = pd.DataFrame({
-        "date": ["2026-01-01", "2026-01-01"],
-        "symbol": ["A", "B"],
-        "y_pred": [0.5, 0.6],
-        "y_true": [0.01, -0.01],
-    })
+    df = pd.DataFrame(
+        {
+            "date": ["2026-01-01", "2026-01-01"],
+            "symbol": ["A", "B"],
+            "y_pred": [0.5, 0.6],
+            "y_true": [0.01, -0.01],
+        }
+    )
     e = LongShortEvaluator()
     r = e.evaluate(df, method="quantile")
     assert "error" in r

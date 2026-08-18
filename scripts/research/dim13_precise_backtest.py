@@ -2,6 +2,7 @@
 
 基于 dim13_real_backtest.py, 复制并替换 mapping 逻辑.
 """
+
 from __future__ import annotations
 
 import sys
@@ -63,7 +64,7 @@ SCHEMES = {
 
 def load_factor(date_str: str) -> pd.DataFrame:
     year = date_str[:4]
-    path = FACTORS_DIR / year / f"factors_{date_str.replace('-','')}.parquet"
+    path = FACTORS_DIR / year / f"factors_{date_str.replace('-', '')}.parquet"
     if not path.exists():
         return pd.DataFrame()
     df = pd.read_parquet(path)
@@ -88,7 +89,9 @@ def factor_to_dimension_scores_precise(df: pd.DataFrame) -> pd.DataFrame:
         if not cols:
             continue
         sub = df[cols].apply(pd.to_numeric, errors="coerce")
-        z = sub.sub(sub.mean(axis=0), axis=1).div(sub.std(axis=0).replace(0, float("nan")), axis=1)
+        z = sub.sub(sub.mean(axis=0), axis=1).div(
+            sub.std(axis=0).replace(0, float("nan")), axis=1
+        )
         z = z.clip(-3, 3)
         result[dim] = z.mean(axis=1)
     return result.fillna(0)
@@ -102,7 +105,13 @@ def composite_score(dim_scores: pd.DataFrame, weights: dict) -> pd.Series:
     return score
 
 
-def backtest(close_panel: pd.DataFrame, rebal_dates: list[str], scheme: dict, top_k: int = 30, cost: float = 0.003) -> dict:
+def backtest(
+    close_panel: pd.DataFrame,
+    rebal_dates: list[str],
+    scheme: dict,
+    top_k: int = 30,
+    cost: float = 0.003,
+) -> dict:
     daily_rets = []
     holdings_rec = []
     n_rebal = 0
@@ -110,7 +119,11 @@ def backtest(close_panel: pd.DataFrame, rebal_dates: list[str], scheme: dict, to
         factor_df = load_factor(rd_str)
         if factor_df.empty:
             continue
-        factor_df.index = factor_df["symbol"].astype(str).str.lower() if "symbol" in factor_df.columns else factor_df.index
+        factor_df.index = (
+            factor_df["symbol"].astype(str).str.lower()
+            if "symbol" in factor_df.columns
+            else factor_df.index
+        )
 
         dim_scores = factor_to_dimension_scores_precise(factor_df)
         cscore = composite_score(dim_scores, scheme).dropna()
@@ -139,7 +152,11 @@ def backtest(close_panel: pd.DataFrame, rebal_dates: list[str], scheme: dict, to
         n_rebal += 1
 
     if not daily_rets:
-        return {"daily_ret": pd.Series(dtype=float), "equity": pd.Series(dtype=float), "n_rebal": 0}
+        return {
+            "daily_ret": pd.Series(dtype=float),
+            "equity": pd.Series(dtype=float),
+            "n_rebal": 0,
+        }
     ret = pd.concat(daily_rets).sort_index()
     return {"daily_ret": ret, "equity": (1 + ret).cumprod(), "n_rebal": n_rebal}
 
@@ -162,7 +179,7 @@ def get_rebalance_dates() -> list[str]:
 def calc_metrics(equity: pd.Series, rets: pd.Series, label: str) -> dict:
     if len(rets) < 10:
         return {"label": label}
-    n_years = max((equity.index[-1] - equity.index[0]).days / 365.25, 1/365)
+    n_years = max((equity.index[-1] - equity.index[0]).days / 365.25, 1 / 365)
     total = equity.iloc[-1] / equity.iloc[0] - 1
     ann = (1 + total) ** (1 / n_years) - 1 if n_years > 0 else float("nan")
     vol = rets.std() * np.sqrt(252)
@@ -175,15 +192,23 @@ def calc_metrics(equity: pd.Series, rets: pd.Series, label: str) -> dict:
     rn = -rets[rets < 0].sum()
     pf = rp / rn if rn > 0 else float("inf")
     return {
-        "label": label, "total_return": float(total), "annual_return": float(ann),
-        "annual_volatility": float(vol), "sharpe": float(sharpe),
-        "max_drawdown": float(dd), "calmar": float(calmar), "win_rate": float(win),
-        "profit_factor": float(pf), "n_days": len(rets), "n_years": float(n_years),
+        "label": label,
+        "total_return": float(total),
+        "annual_return": float(ann),
+        "annual_volatility": float(vol),
+        "sharpe": float(sharpe),
+        "max_drawdown": float(dd),
+        "calmar": float(calmar),
+        "win_rate": float(win),
+        "profit_factor": float(pf),
+        "n_days": len(rets),
+        "n_years": float(n_years),
     }
 
 
 def load_close() -> pd.DataFrame:
     from analysis_v2.core import FactorCache
+
     c = FactorCache()
     mp = c.load_market_panel("2017-01-01", "2026-07-07")
     close = mp["close"]
@@ -210,14 +235,31 @@ def main():
             print("  SKIP")
             continue
         m = calc_metrics(res["equity"], res["daily_ret"], name)
-        print(f"  调仓={res['n_rebal']}次  年化={m['annual_return']:>7.2%}  夏普={m['sharpe']:>5.2f}  回撤={m['max_drawdown']:>7.2%}  胜率={m['win_rate']:>5.2%}")
+        print(
+            f"  调仓={res['n_rebal']}次  年化={m['annual_return']:>7.2%}  夏普={m['sharpe']:>5.2f}  回撤={m['max_drawdown']:>7.2%}  胜率={m['win_rate']:>5.2%}"
+        )
         results[name] = {"metrics": m, "equity": res["equity"]}
 
     # 旧映射数据 (从之前运行的结果读取或硬编码)
     old_metrics = {
-        "A_三梯队固定(旧)": {"annual_return": 0.0858, "sharpe": 0.34, "max_drawdown": -0.3466, "win_rate": 0.5405},
-        "B_报告固定权重(旧)": {"annual_return": 0.0949, "sharpe": 0.37, "max_drawdown": -0.3496, "win_rate": 0.5284},
-        "C_等权13维(旧)": {"annual_return": 0.1566, "sharpe": 0.54, "max_drawdown": -0.4749, "win_rate": 0.5420},
+        "A_三梯队固定(旧)": {
+            "annual_return": 0.0858,
+            "sharpe": 0.34,
+            "max_drawdown": -0.3466,
+            "win_rate": 0.5405,
+        },
+        "B_报告固定权重(旧)": {
+            "annual_return": 0.0949,
+            "sharpe": 0.37,
+            "max_drawdown": -0.3496,
+            "win_rate": 0.5284,
+        },
+        "C_等权13维(旧)": {
+            "annual_return": 0.1566,
+            "sharpe": 0.54,
+            "max_drawdown": -0.4749,
+            "win_rate": 0.5420,
+        },
     }
 
     print("\n" + "=" * 80)
@@ -227,9 +269,13 @@ def main():
     print("-" * 64)
     for name, r in results.items():
         m = r["metrics"]
-        print(f"{name:<32}{m['annual_return']:>8.2%}{m['sharpe']:>8.2f}{m['max_drawdown']:>10.2%}{m['win_rate']:>8.2%}")
+        print(
+            f"{name:<32}{m['annual_return']:>8.2%}{m['sharpe']:>8.2f}{m['max_drawdown']:>10.2%}{m['win_rate']:>8.2%}"
+        )
     for name, m in old_metrics.items():
-        print(f"{name:<32}{m['annual_return']:>8.2%}{m['sharpe']:>8.2f}{m['max_drawdown']:>10.2%}{m['win_rate']:>8.2%}")
+        print(
+            f"{name:<32}{m['annual_return']:>8.2%}{m['sharpe']:>8.2f}{m['max_drawdown']:>10.2%}{m['win_rate']:>8.2%}"
+        )
     print(f"{'P6 第二工资V1':<32}{'28.21%':>8}{'1.30':>8}{'-38.57%':>10}{'-':>8}")
 
     print(f"\n输出: {OUT_DIR}/")

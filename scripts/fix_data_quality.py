@@ -155,7 +155,9 @@ def fix_stock_daily_partition(df: pd.DataFrame, date_str: str) -> pd.DataFrame:
         bad_mask = result["_source"].astype(str).isin(BAD_SOURCE_VALUES)
         if bad_mask.any():
             result.loc[bad_mask, "_source"] = np.nan
-            logger.debug("  Fixed _source for %d rows (bad string -> NaN)", bad_mask.sum())
+            logger.debug(
+                "  Fixed _source for %d rows (bad string -> NaN)", bad_mask.sum()
+            )
 
     return result
 
@@ -287,7 +289,13 @@ def fix_table(table: str, dry_run: bool = False) -> dict:
             continue
 
         # 修复前统计
-        logger.info("  %s (date=%s): %d rows, %d cols", partition_dir, date_str, len(df), len(df.columns))
+        logger.info(
+            "  %s (date=%s): %d rows, %d cols",
+            partition_dir,
+            date_str,
+            len(df),
+            len(df.columns),
+        )
         _print_null_report(df, "Before")
 
         # 应用修复
@@ -319,10 +327,12 @@ def fix_table(table: str, dry_run: bool = False) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description="Fix data_cache data quality issues")
-    parser.add_argument("--dry-run", action="store_true", help="Preview only, don't write")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Preview only, don't write"
+    )
     parser.add_argument(
         "--table",
-        choices=DAILY_TABLES + ["all"],
+        choices=[*DAILY_TABLES, "all"],
         default="all",
         help="Table to fix",
     )
@@ -338,14 +348,23 @@ def main():
         fixed = sum(1 for s in stats.values() if s.get("status") == "fixed")
         total_fixed += fixed
         total_partitions += len(stats)
-        logger.info("%s: %d/%d partitions %s", table, fixed, len(stats),
-                     "fixed" if not dry_run else "previewed")
+        logger.info(
+            "%s: %d/%d partitions %s",
+            table,
+            fixed,
+            len(stats),
+            "fixed" if not dry_run else "previewed",
+        )
 
     if args.dry_run:
         logger.info("DRY RUN complete. Run without --dry-run to apply.")
     else:
-        logger.info("Done. Fixed %d/%d partitions across %d tables",
-                     total_fixed, total_partitions, len(tables))
+        logger.info(
+            "Done. Fixed %d/%d partitions across %d tables",
+            total_fixed,
+            total_partitions,
+            len(tables),
+        )
 
 
 if __name__ == "__main__":

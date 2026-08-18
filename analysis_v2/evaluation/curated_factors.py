@@ -224,7 +224,9 @@ def get_factor(name: str, start: str, end: str) -> pd.DataFrame:
     return FactorCache().get(name, start, end)
 
 
-def list_curated(tier: int | None = None, family: str | None = None) -> list[CuratedFactor]:
+def list_curated(
+    tier: int | None = None, family: str | None = None
+) -> list[CuratedFactor]:
     result = CURATED_FACTORS
     if tier is not None:
         result = [f for f in result if f.tier == tier]
@@ -233,7 +235,9 @@ def list_curated(tier: int | None = None, family: str | None = None) -> list[Cur
     return result
 
 
-def weights_for_combine(tier_weights: dict[int, float] | None = None) -> dict[str, float]:
+def weights_for_combine(
+    tier_weights: dict[int, float] | None = None,
+) -> dict[str, float]:
     """生成等权组合权重。
 
     默认权重: Tier0=0.6, Tier1=0.3, Tier2=0.1
@@ -261,18 +265,38 @@ def weights_for_combine(tier_weights: dict[int, float] | None = None) -> dict[st
 def print_summary() -> None:
     print("# Curated Factors — 跨期验证精选因子库")
     print()
-    print("| Tier | 因子 | 家族 | 24H2 LS Sharpe | 25 LS Sharpe | 26H1 LS Sharpe | IC 均值 | 判定 |")
+    print(
+        "| Tier | 因子 | 家族 | 24H2 LS Sharpe | 25 LS Sharpe | 26H1 LS Sharpe | IC 均值 | 判定 |"
+    )
     print("|---|---|---|---|---|---|---|---|")
     for f in CURATED_FACTORS:
         e = f.evidence
-        sh24 = f"{e.get('2024H2', {}).get('ls_sharpe', '—'):+.2f}" if isinstance(e.get('2024H2', {}).get('ls_sharpe'), (int, float)) else "—"
-        sh25 = f"{e.get('2025FY', {}).get('ls_sharpe', '—'):+.2f}" if isinstance(e.get('2025FY', {}).get('ls_sharpe'), (int, float)) else "—"
-        sh26 = f"{e.get('2026H1', {}).get('ls_sharpe', '—'):+.2f}" if isinstance(e.get('2026H1', {}).get('ls_sharpe'), (int, float)) else "—"
-        ic_vals = [e[p].get('ic') for p in ('2024H2', '2025FY', '2026H1') if isinstance(e.get(p), dict) and 'ic' in e.get(p, {})]
-        ic_mean = f"{sum(ic_vals)/len(ic_vals):+.4f}" if ic_vals else "—"
+        sh24 = (
+            f"{e.get('2024H2', {}).get('ls_sharpe', '—'):+.2f}"
+            if isinstance(e.get("2024H2", {}).get("ls_sharpe"), (int, float))
+            else "—"
+        )
+        sh25 = (
+            f"{e.get('2025FY', {}).get('ls_sharpe', '—'):+.2f}"
+            if isinstance(e.get("2025FY", {}).get("ls_sharpe"), (int, float))
+            else "—"
+        )
+        sh26 = (
+            f"{e.get('2026H1', {}).get('ls_sharpe', '—'):+.2f}"
+            if isinstance(e.get("2026H1", {}).get("ls_sharpe"), (int, float))
+            else "—"
+        )
+        ic_vals = [
+            e[p].get("ic")
+            for p in ("2024H2", "2025FY", "2026H1")
+            if isinstance(e.get(p), dict) and "ic" in e.get(p, {})
+        ]
+        ic_mean = f"{sum(ic_vals) / len(ic_vals):+.4f}" if ic_vals else "—"
         tier_label = TIER_LABELS.get(f.tier, "—")
 
-        print(f"| {tier_label} | `{f.name}` | {f.family} | {sh24} | {sh25} | {sh26} | {ic_mean} | {f.notes[:50]} |")
+        print(
+            f"| {tier_label} | `{f.name}` | {f.family} | {sh24} | {sh25} | {sh26} | {ic_mean} | {f.notes[:50]} |"
+        )
 
     print()
     print(f"❌ 剔除: {', '.join(f.name for f in EXCLUDED)}")

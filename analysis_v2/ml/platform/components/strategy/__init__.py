@@ -1,5 +1,4 @@
-"""Strategy components — V4 combined strategy, config, and registry.
-"""
+"""Strategy components — V4 combined strategy, config, and registry."""
 
 from __future__ import annotations
 

@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 # Mock 信号数据 — 模拟各规则的触发场景
 # ---------------------------------------------------------------------------
 
+
 def build_mock_signals() -> tuple[dict[str, list[SignalResult]], list[SignalResult]]:
     """构造 mock 信号 + 子信号结果,让 R01-R10 规则触发。
 
@@ -54,100 +55,175 @@ def build_mock_signals() -> tuple[dict[str, list[SignalResult]], list[SignalResu
     # ---------- 子信号 (R01-R10 调用的) ----------
 
     # R01 子信号: news_consensus + news_flash_sentiment
-    add("600519.SH", SignalResult(
-        symbol="600519.SH", signal_name="news_consensus",
-        signal_type="realtime_news", direction="buy",
-        strength=0.72, date=today,
-        metadata={"n_sources": 5},
-    ))
-    add("600519.SH", SignalResult(
-        symbol="600519.SH", signal_name="news_flash_sentiment",
-        signal_type="realtime_news", direction="buy",
-        strength=0.65, date=today,
-        metadata={"sentiment_score": 0.65},
-    ))
+    add(
+        "600519.SH",
+        SignalResult(
+            symbol="600519.SH",
+            signal_name="news_consensus",
+            signal_type="realtime_news",
+            direction="buy",
+            strength=0.72,
+            date=today,
+            metadata={"n_sources": 5},
+        ),
+    )
+    add(
+        "600519.SH",
+        SignalResult(
+            symbol="600519.SH",
+            signal_name="news_flash_sentiment",
+            signal_type="realtime_news",
+            direction="buy",
+            strength=0.65,
+            date=today,
+            metadata={"sentiment_score": 0.65},
+        ),
+    )
 
     # R02 子信号: stock_news_burst + llm_announcement_alert
-    add("000858.SZ", SignalResult(
-        symbol="000858.SZ", signal_name="stock_news_burst",
-        signal_type="realtime_news", direction="buy",
-        strength=0.78, date=today,
-        metadata={"burst_ratio": 3.5},
-    ))
-    add("000858.SZ", SignalResult(
-        symbol="000858.SZ", signal_name="llm_announcement_alert",
-        signal_type="llm", direction="buy",
-        strength=0.81, date=today,
-        metadata={"llm_score": 0.81},
-    ))
+    add(
+        "000858.SZ",
+        SignalResult(
+            symbol="000858.SZ",
+            signal_name="stock_news_burst",
+            signal_type="realtime_news",
+            direction="buy",
+            strength=0.78,
+            date=today,
+            metadata={"burst_ratio": 3.5},
+        ),
+    )
+    add(
+        "000858.SZ",
+        SignalResult(
+            symbol="000858.SZ",
+            signal_name="llm_announcement_alert",
+            signal_type="llm",
+            direction="buy",
+            strength=0.81,
+            date=today,
+            metadata={"llm_score": 0.81},
+        ),
+    )
 
     # R05 子信号: performance_express_surprise + analyst_upgrade
-    add("300750.SZ", SignalResult(
-        symbol="300750.SZ", signal_name="performance_express_surprise",
-        signal_type="event", direction="buy",
-        strength=0.75, date=today,
-        metadata={"eps_surprise": 0.18},
-    ))
-    add("300750.SZ", SignalResult(
-        symbol="300750.SZ", signal_name="analyst_upgrade",
-        signal_type="news", direction="buy",
-        strength=0.70, date=today,
-        metadata={"new_rating": "买入"},
-    ))
+    add(
+        "300750.SZ",
+        SignalResult(
+            symbol="300750.SZ",
+            signal_name="performance_express_surprise",
+            signal_type="event",
+            direction="buy",
+            strength=0.75,
+            date=today,
+            metadata={"eps_surprise": 0.18},
+        ),
+    )
+    add(
+        "300750.SZ",
+        SignalResult(
+            symbol="300750.SZ",
+            signal_name="analyst_upgrade",
+            signal_type="news",
+            direction="buy",
+            strength=0.70,
+            date=today,
+            metadata={"new_rating": "买入"},
+        ),
+    )
 
     # R06 子信号: restricted_unlock
-    add("000001.SZ", SignalResult(
-        symbol="000001.SZ", signal_name="restricted_unlock",
-        signal_type="event", direction="neutral",
-        strength=0.55, date=today,
-        metadata={"unlock_shares_pct": 0.12},
-    ))
+    add(
+        "000001.SZ",
+        SignalResult(
+            symbol="000001.SZ",
+            signal_name="restricted_unlock",
+            signal_type="event",
+            direction="neutral",
+            strength=0.55,
+            date=today,
+            metadata={"unlock_shares_pct": 0.12},
+        ),
+    )
 
     # R07 子信号: equity_pledge
-    add("002415.SZ", SignalResult(
-        symbol="002415.SZ", signal_name="equity_pledge",
-        signal_type="event", direction="sell",
-        strength=0.62, date=today,
-        metadata={"pledge_ratio": 0.78},
-    ))
+    add(
+        "002415.SZ",
+        SignalResult(
+            symbol="002415.SZ",
+            signal_name="equity_pledge",
+            signal_type="event",
+            direction="sell",
+            strength=0.62,
+            date=today,
+            metadata={"pledge_ratio": 0.78},
+        ),
+    )
 
     # R08 子信号: llm_announcement_alert (sell)
-    add("600036.SH", SignalResult(
-        symbol="600036.SH", signal_name="llm_announcement_alert",
-        signal_type="llm", direction="sell",
-        strength=0.83, date=today,
-        metadata={"llm_score": -0.83},
-    ))
+    add(
+        "600036.SH",
+        SignalResult(
+            symbol="600036.SH",
+            signal_name="llm_announcement_alert",
+            signal_type="llm",
+            direction="sell",
+            strength=0.83,
+            date=today,
+            metadata={"llm_score": -0.83},
+        ),
+    )
 
     # R09 子信号: news_drought
-    add("601318.SH", SignalResult(
-        symbol="601318.SH", signal_name="news_drought",
-        signal_type="news", direction="neutral",
-        strength=0.65, date=today,
-        metadata={"drought_days": 8},
-    ))
+    add(
+        "601318.SH",
+        SignalResult(
+            symbol="601318.SH",
+            signal_name="news_drought",
+            signal_type="news",
+            direction="neutral",
+            strength=0.65,
+            date=today,
+            metadata={"drought_days": 8},
+        ),
+    )
 
     # R04 子信号: news_flash_rate + market_news_intensity (市场级)
-    add_market(SignalResult(
-        symbol="__market__", signal_name="news_flash_rate",
-        signal_type="realtime_news", direction="buy",
-        strength=0.78, date=today,
-        metadata={"total_flash": 187, "n_sources": 9},
-    ))
-    add_market(SignalResult(
-        symbol="__market__", signal_name="market_news_intensity",
-        signal_type="realtime_news", direction="buy",
-        strength=0.65, date=today,
-        metadata={"total": 187},
-    ))
+    add_market(
+        SignalResult(
+            symbol="__market__",
+            signal_name="news_flash_rate",
+            signal_type="realtime_news",
+            direction="buy",
+            strength=0.78,
+            date=today,
+            metadata={"total_flash": 187, "n_sources": 9},
+        )
+    )
+    add_market(
+        SignalResult(
+            symbol="__market__",
+            signal_name="market_news_intensity",
+            signal_type="realtime_news",
+            direction="buy",
+            strength=0.65,
+            date=today,
+            metadata={"total": 187},
+        )
+    )
 
     # R10 子信号: market_event_density
-    add_market(SignalResult(
-        symbol="csi500", signal_name="market_event_density",
-        signal_type="timing", direction="buy",
-        strength=0.82, date=today,
-        metadata={"density_5d": 22, "pool": "csi500"},
-    ))
+    add_market(
+        SignalResult(
+            symbol="csi500",
+            signal_name="market_event_density",
+            signal_type="timing",
+            direction="buy",
+            strength=0.82,
+            date=today,
+            metadata={"density_5d": 22, "pool": "csi500"},
+        )
+    )
 
     return sub, sub.get("__market__", [])
 
@@ -155,6 +231,7 @@ def build_mock_signals() -> tuple[dict[str, list[SignalResult]], list[SignalResu
 # ---------------------------------------------------------------------------
 # 规则评估 (mock 模式: 直接调规则.detect(sub_signals))
 # ---------------------------------------------------------------------------
+
 
 def evaluate_rules_with_mocks(
     sub_signals: dict[str, list[SignalResult]],
@@ -175,7 +252,10 @@ def evaluate_rules_with_mocks(
         rule_instance = rule_cls(data_source=None)  # mock data_source, 子信号直接 mock
 
         # 判断规则是市场级还是个股级
-        if rule_name in ("rule_r04_news_intensity_surge", "rule_r10_event_density_attack"):
+        if rule_name in (
+            "rule_r04_news_intensity_surge",
+            "rule_r10_event_density_attack",
+        ):
             symbol_to_test = "__market__"
             # market 信号都在 __market__ key 下
             sub_for_rule = sub_signals.get(symbol_to_test, [])
@@ -204,7 +284,7 @@ def evaluate_rules_with_mocks(
             else:
                 # 个股规则: 对每个有信号的 symbol 跑
                 df_results = []
-                for sym, sigs in sub_signals.items():
+                for sym, _sigs in sub_signals.items():
                     if sym == "__market__":
                         continue
                     df = rule_instance.detect(sym, end_date="2026-07-08")
@@ -218,26 +298,40 @@ def evaluate_rules_with_mocks(
 
             if df is not None and not df.empty:
                 row = df.iloc[0]
-                triggered.append({
-                    "rule_id": row.metadata.get("rule_id", rule_name),
-                    "symbol": symbol_to_test,
-                    "action": row.metadata.get("action", "?"),
-                    "direction": row.direction,
-                    "strength": float(row.strength),
-                    "reason": row.metadata.get("reason", ""),
-                    "source_signals": row.metadata.get("source_signals", []),
-                    "metadata": {k: v for k, v in row.metadata.items()
-                                 if k not in ("rule_id", "action", "source_signals", "reason", "confidence")},
-                    "confidence": row.metadata.get("confidence", 0.0),
-                    "timestamp": str(row.date),
-                })
+                triggered.append(
+                    {
+                        "rule_id": row.metadata.get("rule_id", rule_name),
+                        "symbol": symbol_to_test,
+                        "action": row.metadata.get("action", "?"),
+                        "direction": row.direction,
+                        "strength": float(row.strength),
+                        "reason": row.metadata.get("reason", ""),
+                        "source_signals": row.metadata.get("source_signals", []),
+                        "metadata": {
+                            k: v
+                            for k, v in row.metadata.items()
+                            if k
+                            not in (
+                                "rule_id",
+                                "action",
+                                "source_signals",
+                                "reason",
+                                "confidence",
+                            )
+                        },
+                        "confidence": row.metadata.get("confidence", 0.0),
+                        "timestamp": str(row.date),
+                    }
+                )
         except Exception as e:
             logger.warning("Rule %s failed: %s", rule_name, e)
 
     return triggered
 
 
-def _inject_sub_signal_mocks(rule_instance: Any, sub_signals: dict[str, list[SignalResult]]) -> None:
+def _inject_sub_signal_mocks(
+    rule_instance: Any, sub_signals: dict[str, list[SignalResult]]
+) -> None:
     """monkey-patch 规则实例的内部子信号 detect, 返回 mock 结果。
 
     关键: 用 (symbol, signal_name) 联合索引,避免同名信号被覆盖
@@ -259,7 +353,7 @@ def _inject_sub_signal_mocks(rule_instance: Any, sub_signals: dict[str, list[Sig
 
     # 按 (symbol, signal_name) 联合索引 — 避免同名信号被覆盖
     by_combo: dict[tuple[str, str], SignalResult] = {}
-    for sym, sigs in sub_signals.items():
+    for _sym, sigs in sub_signals.items():
         for s in sigs:
             # 用 s.symbol (SignalResult 自身的 symbol) 作为 key 第一部分
             by_combo[(s.symbol, s.signal_name)] = s
@@ -275,25 +369,36 @@ def _inject_sub_signal_mocks(rule_instance: Any, sub_signals: dict[str, list[Sig
             if symbol:
                 sr = by_combo.get((symbol, sig_name))
                 if sr is not None:
-                    return _pd.DataFrame([{
-                        "date": sr.date,
-                        "type": sig_name,
-                        "direction": sr.direction,
-                        "strength": sr.strength,
-                        "metadata": dict(sr.metadata),
-                    }])
+                    return _pd.DataFrame(
+                        [
+                            {
+                                "date": sr.date,
+                                "type": sig_name,
+                                "direction": sr.direction,
+                                "strength": sr.strength,
+                                "metadata": dict(sr.metadata),
+                            }
+                        ]
+                    )
             # 2. 兼容 market 子信号 (symbol 可能是 "__market__", 实际存储是 "csi500")
             for alias in ("__market__", "csi500", ""):
                 sr = by_combo.get((alias, sig_name))
                 if sr is not None:
-                    return _pd.DataFrame([{
-                        "date": sr.date,
-                        "type": sig_name,
-                        "direction": sr.direction,
-                        "strength": sr.strength,
-                        "metadata": dict(sr.metadata),
-                    }])
-            return _pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+                    return _pd.DataFrame(
+                        [
+                            {
+                                "date": sr.date,
+                                "type": sig_name,
+                                "direction": sr.direction,
+                                "strength": sr.strength,
+                                "metadata": dict(sr.metadata),
+                            }
+                        ]
+                    )
+            return _pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+
         return _mock_detect
 
     # Patch 所有可能的子信号属性
@@ -321,6 +426,7 @@ def _inject_sub_signal_mocks(rule_instance: Any, sub_signals: dict[str, list[Sig
 # 报告生成
 # ---------------------------------------------------------------------------
 
+
 def write_report_md(
     out_dir: Path,
     actions: list[dict[str, Any]],
@@ -332,7 +438,9 @@ def write_report_md(
     lines.append("")
     lines.append(f"> Generated: {datetime.now().isoformat(timespec='seconds')}")
     lines.append(f"> Duration: {duration_s:.2f}s")
-    lines.append(f"> Rules evaluated: {len(ALL_RULE_SIGNAL_NAMES)} (R01-R10, 规则 = SignalBase 子类)")
+    lines.append(
+        f"> Rules evaluated: {len(ALL_RULE_SIGNAL_NAMES)} (R01-R10, 规则 = SignalBase 子类)"
+    )
     lines.append("")
 
     if not actions:
@@ -343,7 +451,9 @@ def write_report_md(
 
         lines.append(f"## Triggered Actions ({len(actions)})")
         lines.append("")
-        lines.append("| Rule | Symbol | Action | Direction | Strength | Confidence | Source Signals | Reason |")
+        lines.append(
+            "| Rule | Symbol | Action | Direction | Strength | Confidence | Source Signals | Reason |"
+        )
         lines.append("|---|---|---|---|---:|---:|---|---|")
         for a in sorted_actions:
             sigs = ", ".join(f"`{s}`" for s in a["source_signals"])
@@ -368,19 +478,27 @@ def write_report_md(
     triggered_ids = {a["rule_id"] for a in actions}
     lines.append("## Rule Coverage")
     lines.append("")
-    lines.append(f"- Triggered: {len(triggered_ids)}/{len(ALL_RULE_SIGNAL_NAMES)} rules")
+    lines.append(
+        f"- Triggered: {len(triggered_ids)}/{len(ALL_RULE_SIGNAL_NAMES)} rules"
+    )
     missing = sorted(set(ALL_RULE_SIGNAL_NAMES) - triggered_ids)
     if missing:
         lines.append(f"- Not triggered: {', '.join(missing)}")
     lines.append("")
-    lines.append("> **R03** 需要 policy_benefit + 行业 sentiment > 0(本 demo 未注入 policy_benefit)")
-    lines.append("> **R06** 需要 restricted_unlock + PB > 5(PB 由真实数据源提供, mock 未注入)")
+    lines.append(
+        "> **R03** 需要 policy_benefit + 行业 sentiment > 0(本 demo 未注入 policy_benefit)"
+    )
+    lines.append(
+        "> **R06** 需要 restricted_unlock + PB > 5(PB 由真实数据源提供, mock 未注入)"
+    )
 
     md_path.write_text("\n".join(lines), encoding="utf-8")
     logger.info("Wrote %s", md_path)
 
 
-def write_result_json(out_dir: Path, actions: list[dict[str, Any]], duration_s: float) -> None:
+def write_result_json(
+    out_dir: Path, actions: list[dict[str, Any]], duration_s: float
+) -> None:
     triggered_rule_ids = {a["rule_id"] for a in actions}
     # ALL_RULE_SIGNAL_NAMES 是 signal name (rule_r0X_...), rule_id 是 R0X
     all_rule_ids = {name.split("_")[1].upper() for name in ALL_RULE_SIGNAL_NAMES}
@@ -398,8 +516,12 @@ def write_result_json(out_dir: Path, actions: list[dict[str, Any]], duration_s: 
         "missing_rule_ids": sorted(all_rule_ids - triggered_rule_ids),
     }
     for a in actions:
-        result["summary"]["by_action"][a["action"]] = result["summary"]["by_action"].get(a["action"], 0) + 1
-        result["summary"]["by_rule"][a["rule_id"]] = result["summary"]["by_rule"].get(a["rule_id"], 0) + 1
+        result["summary"]["by_action"][a["action"]] = (
+            result["summary"]["by_action"].get(a["action"], 0) + 1
+        )
+        result["summary"]["by_rule"][a["rule_id"]] = (
+            result["summary"]["by_rule"].get(a["rule_id"], 0) + 1
+        )
 
     (out_dir / "result.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2),
@@ -410,11 +532,15 @@ def write_result_json(out_dir: Path, actions: list[dict[str, Any]], duration_s: 
 def write_manifest(out_dir: Path, duration_s: float, params: dict[str, Any]) -> None:
     git_sha = "unknown"
     try:
-        git_sha = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"],
-            cwd=Path(__file__).resolve().parent.parent,
-            stderr=subprocess.DEVNULL,
-        ).decode().strip()
+        git_sha = (
+            subprocess.check_output(
+                ["git", "rev-parse", "--short", "HEAD"],
+                cwd=Path(__file__).resolve().parent.parent,
+                stderr=subprocess.DEVNULL,
+            )
+            .decode()
+            .strip()
+        )
     except Exception:
         pass
 
@@ -439,10 +565,17 @@ def write_manifest(out_dir: Path, duration_s: float, params: dict[str, Any]) -> 
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Event-driven decision rules demo (v3)")
-    parser.add_argument("--out-dir", type=str, default=None,
-                        help="输出目录, 默认 data_cache/temp/event_mining/demo_<ts>/")
+    parser = argparse.ArgumentParser(
+        description="Event-driven decision rules demo (v3)"
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=str,
+        default=None,
+        help="输出目录, 默认 data_cache/temp/event_mining/demo_<ts>/",
+    )
     args = parser.parse_args()
 
     if args.out_dir:
@@ -458,8 +591,12 @@ def main() -> int:
 
     # 1. 构造 mock 子信号
     sub_signals, market_sub_signals = build_mock_signals()
-    print(f"[demo v3] mock sub-signals: {sum(len(v) for v in sub_signals.values())} total")
-    print(f"[demo v3] rules: {len(ALL_RULE_SIGNAL_NAMES)} (R01-R10, 规则 = SignalBase 子类)")
+    print(
+        f"[demo v3] mock sub-signals: {sum(len(v) for v in sub_signals.values())} total"
+    )
+    print(
+        f"[demo v3] rules: {len(ALL_RULE_SIGNAL_NAMES)} (R01-R10, 规则 = SignalBase 子类)"
+    )
 
     # 2. 评估所有规则
     actions = evaluate_rules_with_mocks(sub_signals, market_sub_signals)
@@ -467,15 +604,21 @@ def main() -> int:
     duration_s = time.time() - t0
     print(f"\n[demo v3] triggered {len(actions)} actions in {duration_s:.2f}s")
     for a in sorted(actions, key=lambda x: x["rule_id"]):
-        print(f"  {a['rule_id']:6s} {a['symbol']:20s} {a['action']:22s} strength={a['strength']:.2f}")
+        print(
+            f"  {a['rule_id']:6s} {a['symbol']:20s} {a['action']:22s} strength={a['strength']:.2f}"
+        )
 
     # 3. 写出 3 个文件
     write_result_json(out_dir, actions, duration_s)
     write_report_md(out_dir, actions, duration_s)
-    write_manifest(out_dir, duration_s, {
-        "version": "v3",
-        "rule_count": len(ALL_RULE_SIGNAL_NAMES),
-    })
+    write_manifest(
+        out_dir,
+        duration_s,
+        {
+            "version": "v3",
+            "rule_count": len(ALL_RULE_SIGNAL_NAMES),
+        },
+    )
 
     print(f"\n[demo v3] ✓ done -> {out_dir.absolute()}")
     print(f"[demo v3]   {out_dir.absolute()}/report.md")
@@ -486,5 +629,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
     sys.exit(main())

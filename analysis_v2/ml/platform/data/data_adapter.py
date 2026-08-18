@@ -41,8 +41,11 @@ from analysis_v2.factors.cross_section_ops import (
 
 logger = logging.getLogger(__name__)
 
+
 # ── Old-style Cache Loading ─────────────────────────────────────────────
-def load_factors_from_cache(cache_dir: str) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
+def load_factors_from_cache(
+    cache_dir: str,
+) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
     """Load all parquet files from a factors_cache directory.
 
     Matches scripts/strategy_a/lib/common.py::load_factors_extended().
@@ -62,6 +65,8 @@ def load_factors_from_cache(cache_dir: str) -> tuple[pd.DataFrame, dict[str, pd.
             continue
         factors[name] = pd.read_parquet(parquet_file).sort_index()
     return close, factors
+
+
 def load_factors_baseline_from_cache(
     cache_dir: str,
 ) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
@@ -73,26 +78,37 @@ def load_factors_baseline_from_cache(
     close = pd.read_parquet(Path(cache_dir) / "close.parquet").sort_index()
     factors: dict[str, pd.DataFrame] = {}
     baseline = [
-        "yoy_eps_q", "defense_profitability", "dim_quality",
-        "liquidity_amihud", "flow_net_mom_20",
+        "yoy_eps_q",
+        "defense_profitability",
+        "dim_quality",
+        "liquidity_amihud",
+        "flow_net_mom_20",
     ]
     for name in baseline:
         path = Path(cache_dir) / f"{name}.parquet"
         if path.exists():
             factors[name] = pd.read_parquet(path).sort_index()
     return close, factors
+
+
 # ── Raw Market Data Loading ─────────────────────────────────────────────
 # Matches scripts/strategy_b/compute_factors.py::load_all_raw()
 def _to_panel(df: pd.DataFrame, value_col: str) -> pd.DataFrame:
     """Pivot long DataFrame to wide (date × symbol) panel."""
     return df.pivot_table(index="date", columns="symbol", values=value_col).sort_index()
+
+
 def _ensure_lower(df: pd.DataFrame) -> pd.DataFrame:
     """Lowercase 'symbol' column for consistent matching."""
     if "symbol" in df.columns:
         df = df.copy()
         df["symbol"] = df["symbol"].str.lower()
     return df
-def _load_daily(subdir: str, start_ymd: str = "2023-10-01", end_ymd: str = "2026-07-03") -> pd.DataFrame:
+
+
+def _load_daily(
+    subdir: str, start_ymd: str = "2023-10-01", end_ymd: str = "2026-07-03"
+) -> pd.DataFrame:
     """Load daily parquet data partitioned by date=YYYY-MM-DD.
 
     Matches scripts/strategy_b/compute_factors.py::_load_daily.
@@ -120,6 +136,8 @@ def _load_daily(subdir: str, start_ymd: str = "2023-10-01", end_ymd: str = "2026
     if end_ymd:
         df = df[df["date"] <= end_ymd]
     return df
+
+
 def load_raw_market_data(
     start_ymd: str = "2023-10-01",
     end_ymd: str = "2026-07-03",
@@ -154,9 +172,18 @@ def load_raw_market_data(
     # index_daily uses "index_code" not "symbol"
     idf = _ensure_lower(idf)
 
-    ind_files = sorted(_glob.glob(
-        str(CACHE_DIR / "market_data" / "meta" / "industry" / "fetch_date=*" / "*.parquet")
-    ))
+    ind_files = sorted(
+        _glob.glob(
+            str(
+                CACHE_DIR
+                / "market_data"
+                / "meta"
+                / "industry"
+                / "fetch_date=*"
+                / "*.parquet"
+            )
+        )
+    )
     if ind_files:
         ind_df = pd.read_parquet(ind_files[-1])
         ind_df = _ensure_lower(ind_df)
@@ -186,16 +213,30 @@ def load_raw_market_data(
     close_index = close_index.reindex(close.index).ffill()
 
     panels = {
-        "close": close, "high": high, "low": low,
-        "volume": volume, "amount": amount,
-        "pb": pb, "circ_mv": circ_mv, "turnover_rate_f": turnover_rate_f,
+        "close": close,
+        "high": high,
+        "low": low,
+        "volume": volume,
+        "amount": amount,
+        "pb": pb,
+        "circ_mv": circ_mv,
+        "turnover_rate_f": turnover_rate_f,
         "large_net_inflow": large_net_inflow,
-        "dv_ttm": dv_ttm, "pe_ratio": pe_ratio,
-        "industry_df": ind_df, "close_index": close_index,
+        "dv_ttm": dv_ttm,
+        "pe_ratio": pe_ratio,
+        "industry_df": ind_df,
+        "close_index": close_index,
     }
 
     if csi1000_only:
-        snap_path = CACHE_DIR / "market_data" / "snapshot" / "index_components" / "date=2025-12-31" / "data.parquet"
+        snap_path = (
+            CACHE_DIR
+            / "market_data"
+            / "snapshot"
+            / "index_components"
+            / "date=2025-12-31"
+            / "data.parquet"
+        )
         if snap_path.exists():
             snap = pd.read_parquet(snap_path)
             snap = _ensure_lower(snap)
@@ -212,6 +253,8 @@ def load_raw_market_data(
             logger.warning("CSI1000 snapshot not found at %s", snap_path)
 
     return panels
+
+
 # ── Factor Computation ──────────────────────────────────────────────────
 def compute_all_factors_b(
     panels: dict[str, Any],
@@ -234,7 +277,6 @@ def compute_all_factors_b(
         FACTOR_PANEL_DEPS,
         STRATEGY_B_FACTORS,
     )
-
 
     if factor_names is None:
         factor_names = list(STRATEGY_B_FACTORS.keys())

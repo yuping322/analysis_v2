@@ -73,4 +73,3 @@ class Registry(metaclass=_RegistryMeta):
     def clear(cls) -> None:
         with cls._lock:
             cls._items.clear()
-

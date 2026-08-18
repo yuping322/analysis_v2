@@ -24,7 +24,7 @@ JSONL_PATH = OUT_DIR / "drifts_detail.jsonl"
 MD_PATH = OUT_DIR / "report.md"
 
 sys.path.insert(0, str(PROJECT))
-from analysis_v2.schemas import TABLES  # noqa: E402
+from analysis_v2.schemas import TABLES
 
 # ── helpers ───────────────────────────────────────────────────────────
 
@@ -129,10 +129,23 @@ def run():
 
     for idx, (name, table) in enumerate(all_tables):
         row = {"table": name, "storage_layer": table.storage_layer, "error": ""}
-        for k in ["partitions", "total_files", "size_mb", "expected_cols", "actual_cols",
-                   "missing_cols", "extra_cols", "dtype_issues", "pk_duplicate_ratio",
-                   "partition_col_in_file", "first_bad_partition", "last_good_partition",
-                   "partition_consistency_score", "health_score", "health_status"]:
+        for k in [
+            "partitions",
+            "total_files",
+            "size_mb",
+            "expected_cols",
+            "actual_cols",
+            "missing_cols",
+            "extra_cols",
+            "dtype_issues",
+            "pk_duplicate_ratio",
+            "partition_col_in_file",
+            "first_bad_partition",
+            "last_good_partition",
+            "partition_consistency_score",
+            "health_score",
+            "health_status",
+        ]:
             row[k] = ""
 
         try:
@@ -175,7 +188,9 @@ def run():
                 first_cols = schema_records[0][1]
                 expected_cols_set = set(first_cols)
                 row["expected_cols"] = len(first_cols)
-                row["actual_cols"] = len(set.union(*all_col_sets)) if all_col_sets else 0
+                row["actual_cols"] = (
+                    len(set.union(*all_col_sets)) if all_col_sets else 0
+                )
 
                 # Missing / extra vs first partition
                 extra = set()
@@ -205,7 +220,9 @@ def run():
                 if reg_schema:
                     # Pick a representative partition's dtypes (the last one)
                     representative_dtypes = schema_records[-1][2]
-                    dtypes_issues = _detect_dtype_issues(reg_schema, representative_dtypes)
+                    dtypes_issues = _detect_dtype_issues(
+                        reg_schema, representative_dtypes
+                    )
                 row["dtype_issues"] = dtypes_issues
 
                 # Partition consistency score
@@ -213,9 +230,11 @@ def run():
                 for i in range(1, len(schema_records)):
                     if set(schema_records[i][1]) == set(schema_records[i - 1][1]):
                         consistent_count += 1
-                row["partition_consistency_score"] = round(
-                    consistent_count / len(schema_records) * 100, 1
-                ) if schema_records else 100.0
+                row["partition_consistency_score"] = (
+                    round(consistent_count / len(schema_records) * 100, 1)
+                    if schema_records
+                    else 100.0
+                )
 
                 # Drift detection — first time column set changes
                 first_partition_name = schema_records[0][0]
@@ -240,34 +259,44 @@ def run():
                             prev_dtypes = schema_records[j - 1][2]
                             cur_dtypes = schema_records[j][2]
                             for col in prev_cols:
-                                if col in cur_cols and prev_dtypes.get(col) != cur_dtypes.get(col):
-                                    dtype_changed.append(f"{col}({prev_dtypes[col]}->{cur_dtypes[col]})")
+                                if col in cur_cols and prev_dtypes.get(
+                                    col
+                                ) != cur_dtypes.get(col):
+                                    dtype_changed.append(
+                                        f"{col}({prev_dtypes[col]}->{cur_dtypes[col]})"
+                                    )
 
-                            drift_records.append({
-                                "table": name,
-                                "partition": cur_name,
-                                "type": "column_added",
-                                "columns": added,
-                                "prior_cols": prev_cols,
-                                "posterior_cols": cur_cols,
-                            })
-                            drift_records.append({
-                                "table": name,
-                                "partition": cur_name,
-                                "type": "column_removed",
-                                "columns": removed,
-                                "prior_cols": prev_cols,
-                                "posterior_cols": cur_cols,
-                            })
-                            if dtype_changed:
-                                drift_records.append({
+                            drift_records.append(
+                                {
                                     "table": name,
                                     "partition": cur_name,
-                                    "type": "dtype_change",
-                                    "columns": dtype_changed,
+                                    "type": "column_added",
+                                    "columns": added,
                                     "prior_cols": prev_cols,
                                     "posterior_cols": cur_cols,
-                                })
+                                }
+                            )
+                            drift_records.append(
+                                {
+                                    "table": name,
+                                    "partition": cur_name,
+                                    "type": "column_removed",
+                                    "columns": removed,
+                                    "prior_cols": prev_cols,
+                                    "posterior_cols": cur_cols,
+                                }
+                            )
+                            if dtype_changed:
+                                drift_records.append(
+                                    {
+                                        "table": name,
+                                        "partition": cur_name,
+                                        "type": "dtype_change",
+                                        "columns": dtype_changed,
+                                        "prior_cols": prev_cols,
+                                        "posterior_cols": cur_cols,
+                                    }
+                                )
                             break
                         last_good = cur_name
                 else:
@@ -309,7 +338,10 @@ def run():
                 score -= 15
             if not row["partition_col_in_file"]:
                 score -= 10
-            if isinstance(row["partition_consistency_score"], (int, float)) and row["partition_consistency_score"] < 100:
+            if (
+                isinstance(row["partition_consistency_score"], (int, float))
+                and row["partition_consistency_score"] < 100
+            ):
                 score -= 20
 
             score = max(0, min(100, score))
@@ -330,15 +362,31 @@ def run():
 
         if (idx + 1) % 10 == 0:
             elapsed = time.time() - t0
-            print(f"[progress] {idx+1}/{total} tables done ({elapsed:.1f}s)", file=sys.stderr)
+            print(
+                f"[progress] {idx + 1}/{total} tables done ({elapsed:.1f}s)",
+                file=sys.stderr,
+            )
 
     # ── write CSV ──
     fieldnames = [
-        "table", "storage_layer", "partitions", "total_files", "size_mb",
-        "expected_cols", "actual_cols", "missing_cols", "extra_cols",
-        "dtype_issues", "pk_duplicate_ratio", "partition_col_in_file",
-        "first_bad_partition", "last_good_partition",
-        "partition_consistency_score", "health_score", "health_status", "error",
+        "table",
+        "storage_layer",
+        "partitions",
+        "total_files",
+        "size_mb",
+        "expected_cols",
+        "actual_cols",
+        "missing_cols",
+        "extra_cols",
+        "dtype_issues",
+        "pk_duplicate_ratio",
+        "partition_col_in_file",
+        "first_bad_partition",
+        "last_good_partition",
+        "partition_consistency_score",
+        "health_score",
+        "health_status",
+        "error",
     ]
     with open(CSV_PATH, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fieldnames)
@@ -347,24 +395,32 @@ def run():
 
     # ── write JSONL drifts ──
     with open(JSONL_PATH, "w") as f:
-        f.writelines(json.dumps(rec, ensure_ascii=False) + "\n" for rec in drift_records)
+        f.writelines(
+            json.dumps(rec, ensure_ascii=False) + "\n" for rec in drift_records
+        )
 
     # ── write report.md ──
     _write_report(rows, drift_records, total, time.time() - t0)
 
-    print(f"\nDone. {len(rows)} tables, {len(drift_records)} drift events.", file=sys.stderr)
+    print(
+        f"\nDone. {len(rows)} tables, {len(drift_records)} drift events.",
+        file=sys.stderr,
+    )
     print(f"CSV:   {CSV_PATH}", file=sys.stderr)
     print(f"JSONL: {JSONL_PATH}", file=sys.stderr)
     print(f"MD:    {MD_PATH}", file=sys.stderr)
 
 
-def _write_report(rows: list[dict], drift_records: list[dict], total: int, elapsed: float):
+def _write_report(
+    rows: list[dict], drift_records: list[dict], total: int, elapsed: float
+):
     healthy = [r for r in rows if r["health_status"] == "healthy"]
     warns = [r for r in rows if r["health_status"] == "warn"]
     bads = [r for r in rows if r["health_status"] == "bad"]
 
     # Layer stats
     from collections import Counter
+
     layer_count = Counter(r["storage_layer"] for r in rows)
     layer_healthy = Counter(r["storage_layer"] for r in healthy)
     layer_warn = Counter(r["storage_layer"] for r in warns)
@@ -375,16 +431,26 @@ def _write_report(rows: list[dict], drift_records: list[dict], total: int, elaps
     lines.append(f"- **Date**: {time.strftime('%Y-%m-%d %H:%M:%S')}")
     lines.append(f"- **Duration**: {elapsed:.1f}s")
     lines.append(f"- **Registered tables**: {total}")
-    lines.append(f"- **Tables with data**: {len(rows) - sum(1 for r in rows if r.get('error'))}")
-    lines.append(f"- **Tables not found**: {sum(1 for r in rows if r.get('error') == 'directory_not_found')}")
+    lines.append(
+        f"- **Tables with data**: {len(rows) - sum(1 for r in rows if r.get('error'))}"
+    )
+    lines.append(
+        f"- **Tables not found**: {sum(1 for r in rows if r.get('error') == 'directory_not_found')}"
+    )
     lines.append(f"- **Total drift events**: {len(drift_records)}\n")
 
     lines.append("## Health Distribution\n")
     lines.append("| Status | Count | % |")
     lines.append("|--------|------:|---:|")
-    lines.append(f"| 🟢 healthy (≥80) | {len(healthy)} | {len(healthy)/total*100:.1f}% |")
-    lines.append(f"| 🟡 warn (50-79)  | {len(warns)} | {len(warns)/total*100:.1f}% |")
-    lines.append(f"| 🔴 bad (<50)    | {len(bads)} | {len(bads)/total*100:.1f}% |\n")
+    lines.append(
+        f"| 🟢 healthy (≥80) | {len(healthy)} | {len(healthy) / total * 100:.1f}% |"
+    )
+    lines.append(
+        f"| 🟡 warn (50-79)  | {len(warns)} | {len(warns) / total * 100:.1f}% |"
+    )
+    lines.append(
+        f"| 🔴 bad (<50)    | {len(bads)} | {len(bads) / total * 100:.1f}% |\n"
+    )
 
     lines.append("## Tables with health < 80\n")
     problem_tables = sorted(bads + warns, key=lambda r: r["health_score"])
@@ -403,20 +469,27 @@ def _write_report(rows: list[dict], drift_records: list[dict], total: int, elaps
                 cause_parts.append(f"missing_cols={len(r['missing_cols'])}")
             if r.get("extra_cols"):
                 cause_parts.append(f"extra_cols={len(r['extra_cols'])}")
-            if isinstance(r.get("pk_duplicate_ratio"), float) and r["pk_duplicate_ratio"] > 0:
+            if (
+                isinstance(r.get("pk_duplicate_ratio"), float)
+                and r["pk_duplicate_ratio"] > 0
+            ):
                 cause_parts.append(f"pk_dup={r['pk_duplicate_ratio']:.2%}")
             if not r.get("partition_col_in_file"):
                 cause_parts.append("partition_col_missing")
             cause = "; ".join(cause_parts) if cause_parts else "unknown"
             icon = "🔴" if r["health_status"] == "bad" else "🟡"
-            lines.append(f"| {icon} {r['table']} | {r['storage_layer']} | {r['health_score']} | {r['health_status']} | {cause} |")
+            lines.append(
+                f"| {icon} {r['table']} | {r['storage_layer']} | {r['health_score']} | {r['health_status']} | {cause} |"
+            )
 
     lines.append("\n## By Storage Layer\n")
     layers_sorted = sorted(layer_count.keys())
     lines.append("| Layer | Total | Healthy | Warn | Bad |")
     lines.append("|-------|:-----:|:-------:|:----:|:---:|")
     for ly in layers_sorted:
-        lines.append(f"| {ly} | {layer_count[ly]} | {layer_healthy[ly]} | {layer_warn[ly]} | {layer_bad[ly]} |")
+        lines.append(
+            f"| {ly} | {layer_count[ly]} | {layer_healthy[ly]} | {layer_warn[ly]} | {layer_bad[ly]} |"
+        )
 
     lines.append("\n## Drift Summary\n")
     if not drift_records:
@@ -434,7 +507,12 @@ def _write_report(rows: list[dict], drift_records: list[dict], total: int, elaps
     lines.append("| Range | Count |")
     lines.append("|-------|:-----:|")
     for lo, hi in bins:
-        cnt = sum(1 for r in rows if isinstance(r.get("health_score"), (int, float)) and lo <= r["health_score"] < hi)
+        cnt = sum(
+            1
+            for r in rows
+            if isinstance(r.get("health_score"), (int, float))
+            and lo <= r["health_score"] < hi
+        )
         lines.append(f"| [{lo}, {hi}) | {cnt} |")
 
     with open(MD_PATH, "w") as f:

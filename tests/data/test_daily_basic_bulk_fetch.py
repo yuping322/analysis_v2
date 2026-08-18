@@ -53,7 +53,9 @@ def _frame(codes: list[str], day: str, fields: str) -> pd.DataFrame:
 
 
 @pytest.mark.parametrize(
-    "fetcher", [_fetch_stock_valuation, _fetch_daily_basic], ids=["valuation", "daily_basic"]
+    "fetcher",
+    [_fetch_stock_valuation, _fetch_daily_basic],
+    ids=["valuation", "daily_basic"],
 )
 def test_many_symbols_uses_bulk_by_date_not_per_symbol(fetcher):
     pro = _FakePro()
@@ -69,7 +71,9 @@ def test_many_symbols_uses_bulk_by_date_not_per_symbol(fetcher):
 
 
 @pytest.mark.parametrize(
-    "fetcher", [_fetch_stock_valuation, _fetch_daily_basic], ids=["valuation", "daily_basic"]
+    "fetcher",
+    [_fetch_stock_valuation, _fetch_daily_basic],
+    ids=["valuation", "daily_basic"],
 )
 def test_few_symbols_still_uses_per_symbol_range_query(fetcher):
     """symbol 很少时逐 symbol 用 start/end 一次覆盖整区间，比按日循环更省。"""
@@ -80,13 +84,17 @@ def test_few_symbols_still_uses_per_symbol_range_query(fetcher):
 
 
 @pytest.mark.parametrize(
-    "fetcher", [_fetch_stock_valuation, _fetch_daily_basic], ids=["valuation", "daily_basic"]
+    "fetcher",
+    [_fetch_stock_valuation, _fetch_daily_basic],
+    ids=["valuation", "daily_basic"],
 )
 def test_bulk_filters_back_to_requested_symbols(fetcher):
     """bulk 返回全市场，必须过滤回调用方请求的子集，与逐 symbol 路径等价。"""
     pro = _FakePro()
     wanted = ["000001.SZ", "600519.SH"]
-    df = fetcher(None, pro, "2026-08-03", "2026-08-05", [*wanted, "000002.SZ", "600000.SH"], None)
+    df = fetcher(
+        None, pro, "2026-08-03", "2026-08-05", [*wanted, "000002.SZ", "600000.SH"], None
+    )
     assert set(df["symbol"]) == set(_MARKET)
 
     pro2 = _FakePro()
@@ -95,7 +103,9 @@ def test_bulk_filters_back_to_requested_symbols(fetcher):
 
 
 @pytest.mark.parametrize(
-    "fetcher", [_fetch_stock_valuation, _fetch_daily_basic], ids=["valuation", "daily_basic"]
+    "fetcher",
+    [_fetch_stock_valuation, _fetch_daily_basic],
+    ids=["valuation", "daily_basic"],
 )
 def test_no_date_range_falls_back_to_per_symbol(fetcher):
     """日期区间未知时不猜交易日历，退回逐 symbol。"""

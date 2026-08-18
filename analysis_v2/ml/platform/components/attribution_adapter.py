@@ -3,6 +3,7 @@
 Decomposes portfolio returns into alpha sources (beta, theme, structural, timing, residual).
 PERIPHERY: no caching, errors don't block pipeline.
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,6 +29,7 @@ class AttributionComponent(ComponentBase):
 
     PERIPHERY: no caching, errors silently skipped.
     """
+
     meta = ComponentMeta(
         name="return_attribution",
         category="attribution",
@@ -81,7 +83,9 @@ class AttributionComponent(ComponentBase):
 
             if isinstance(result, dict):
                 return pd.DataFrame([result])
-            return pd.DataFrame([vars(result)] if hasattr(result, '__dict__') else [{"status": "ok"}])
+            return pd.DataFrame(
+                [vars(result)] if hasattr(result, "__dict__") else [{"status": "ok"}]
+            )
         except Exception as e:
             logger.warning("Attribution failed: %s", e)
             return pd.DataFrame()

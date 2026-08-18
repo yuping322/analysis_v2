@@ -232,8 +232,7 @@ class Vpin20Factor(FactorBase):
                 buy = mf[buy_col].astype(float)
                 sell = mf[sell_col].astype(float)
                 imb = safe_divide((buy - sell).abs(), (buy + sell))
-                imb = imb.reindex(stock_df.index, method="ffill")
-                return imb
+                return imb.reindex(stock_df.index, method="ffill")
         # 退化：日内 high-low 区间利用率作为 imbalanced proxy
         if {"high", "low", "open", "close"}.issubset(stock_df.columns):
             rng = (stock_df["high"] - stock_df["low"]).replace(0, np.nan)

@@ -26,7 +26,9 @@ from scripts.parity.check_qsearch_parity import (
 
 
 def _toy_panel(
-    n_dates: int = 252, n_symbols: int = 10, seed: int = 11,
+    n_dates: int = 252,
+    n_symbols: int = 10,
+    seed: int = 11,
 ) -> tuple[pd.DataFrame, pd.Index]:
     rng = np.random.default_rng(seed)
     dates = pd.bdate_range("2024-01-01", periods=n_dates)
@@ -61,9 +63,13 @@ def _write_close(path: Path, seed: int = 11) -> pd.DataFrame:
 
 
 def _base_yaml_dict(
-    weights_path: Path, close_path: Path,
-    *, sharpe: float = 0.0, annual_return: float = 0.0,
-    max_drawdown: float = 0.0, turnover_daily: float = 0.0,
+    weights_path: Path,
+    close_path: Path,
+    *,
+    sharpe: float = 0.0,
+    annual_return: float = 0.0,
+    max_drawdown: float = 0.0,
+    turnover_daily: float = 0.0,
 ) -> dict:
     """YAML fixture — expected_* are intentionally small (for tolerance tests)."""
     return {
@@ -72,7 +78,9 @@ def _base_yaml_dict(
         "weights_source": {"type": "parquet", "path": str(weights_path)},
         "close_source": {"type": "parquet", "path": str(close_path)},
         "costs": {
-            "commission": 0.0003, "slippage": 0.0005, "stamp_tax": 0.0005,
+            "commission": 0.0003,
+            "slippage": 0.0005,
+            "stamp_tax": 0.0005,
         },
         "expected_results": {
             "sharpe": sharpe,
@@ -81,7 +89,7 @@ def _base_yaml_dict(
             "turnover_daily": turnover_daily,
         },
         "parity_tolerance": {
-            "sharpe_abs": 100.0,           # deliberately huge so realistic data passes
+            "sharpe_abs": 100.0,  # deliberately huge so realistic data passes
             "annual_return_abs": 100.0,
             "max_drawdown_abs": 100.0,
             "turnover_daily_abs": 100.0,
@@ -140,8 +148,12 @@ def test_evaluate_parity_passes_within_tolerance(tmp_path):
     assert isinstance(result, ParityResult)
     assert result.passed
     assert result.violations == []
-    assert set(result.actual) == {"sharpe", "annual_return",
-                                    "max_drawdown", "turnover_daily"}
+    assert set(result.actual) == {
+        "sharpe",
+        "annual_return",
+        "max_drawdown",
+        "turnover_daily",
+    }
 
 
 def test_evaluate_parity_detects_out_of_tolerance_sharpe(tmp_path):
@@ -173,11 +185,11 @@ def test_compute_actual_metrics_returns_four_metrics(tmp_path):
     weights = _write_weights(weights_path, top_n=8)
     close = _write_close(close_path)
     metrics = compute_actual_metrics(
-        weights, close, TradingCosts(commission=0.0003, slippage=0.0005,
-                                      stamp_tax=0.0005),
+        weights,
+        close,
+        TradingCosts(commission=0.0003, slippage=0.0005, stamp_tax=0.0005),
     )
-    assert set(metrics) == {"sharpe", "annual_return", "max_drawdown",
-                             "turnover_daily"}
+    assert set(metrics) == {"sharpe", "annual_return", "max_drawdown", "turnover_daily"}
     assert isinstance(metrics["sharpe"], float)
     assert isinstance(metrics["annual_return"], float)
     assert isinstance(metrics["max_drawdown"], float)

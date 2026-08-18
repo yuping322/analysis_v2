@@ -136,6 +136,7 @@ def ic_significance(
         return float(t_stat), float(p_val)
     return float(p_val)
 
+
 def ic_decay(ic_series: pd.Series, max_lag: int = 5) -> float:
     """IC自相关衰减 — 前max_lag阶自相关的均值"""
     valid = ic_series.dropna()
@@ -184,7 +185,7 @@ def ic_half_life(ic_series: pd.Series) -> float:
     if acf[0][1] <= 0.5:
         return 0.0
 
-    for (lag1, acf1), (lag2, acf2) in zip(acf[:-1], acf[1:]):
+    for (lag1, acf1), (lag2, acf2) in zip(acf[:-1], acf[1:], strict=False):
         if acf1 >= 0.5 >= acf2:
             if acf1 == acf2:
                 return float(lag1)

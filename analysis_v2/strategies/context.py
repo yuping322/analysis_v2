@@ -57,7 +57,9 @@ class SecurityStatusProvider(Protocol):
 class IndustryProvider(Protocol):
     """As-of industry classification (M5 prerequisite)."""
 
-    def at(self, date: pd.Timestamp, level: int) -> pd.Series:  # symbol -> industry code
+    def at(
+        self, date: pd.Timestamp, level: int
+    ) -> pd.Series:  # symbol -> industry code
         ...
 
 

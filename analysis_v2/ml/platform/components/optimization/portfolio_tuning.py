@@ -39,7 +39,9 @@ class PortfolioTuner:
             metrics = calculate_portfolio_metrics(predictions_df, n_stocks=size)
             result = {"n_stocks": size, **metrics}
             results.append(result)
-            logger.info(f"  IC IR: {metrics.get('sharpe', 0):.2f}  Annual Return: {metrics['annual_return']:.2f}%")
+            logger.info(
+                f"  IC IR: {metrics.get('sharpe', 0):.2f}  Annual Return: {metrics['annual_return']:.2f}%"
+            )
         df_results = pd.DataFrame(results)
         output_path = self.output_dir / "holding_sizes.csv"
         df_results.to_csv(output_path, index=False)

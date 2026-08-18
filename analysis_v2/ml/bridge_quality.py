@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 def _panel(df: pd.DataFrame, value: str, date_col: str) -> pd.DataFrame:
     symbol_col = "instrument" if "instrument" in df.columns else "symbol"
     if symbol_col not in df.columns:
-        raise ValueError("bridge input requires instrument or symbol column")
+        msg = "bridge input requires instrument or symbol column"
+        raise ValueError(msg)
     return df.pivot_table(index=date_col, columns=symbol_col, values=value).sort_index()
 
 
@@ -56,9 +57,7 @@ def screen_factors_with_quality_gate(
             if result.ic_analysis.ic_mean < 0:
                 negative.append(name)
         if verbose:
-            logger.info(
-                "%s score=%.2f status=%s", name, result.score, result.status
-            )
+            logger.info("%s score=%.2f status=%s", name, result.score, result.status)
     return good, negative, results
 
 

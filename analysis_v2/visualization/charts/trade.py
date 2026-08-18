@@ -19,8 +19,10 @@ def _empty_figure(engine="plotly", message="No data available"):
         fig = go.Figure()
         fig.add_annotation(
             text=message,
-            xref="paper", yref="paper",
-            x=0.5, y=0.5,
+            xref="paper",
+            yref="paper",
+            x=0.5,
+            y=0.5,
             showarrow=False,
             font={"size": FONT_SUBTITLE_SIZE, "color": COLOR_NEUTRAL},
         )
@@ -28,12 +30,21 @@ def _empty_figure(engine="plotly", message="No data available"):
         return fig
 
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(figsize=(6, 4))
-    ax.text(0.5, 0.5, message, ha="center", va="center", transform=ax.transAxes,
-            fontsize=14, color="#555555")
+    ax.text(
+        0.5,
+        0.5,
+        message,
+        ha="center",
+        va="center",
+        transform=ax.transAxes,
+        fontsize=14,
+        color="#555555",
+    )
     ax.set_title("No Data")
     fig.tight_layout()
     return fig
@@ -65,14 +76,16 @@ def _plot_trade_pnl_distribution_plotly(pnls, title):
     colors = ["#10b981" if p > 0 else "#ef4444" for p in pnl_pct]
 
     fig = go.Figure()
-    fig.add_trace(go.Bar(
-        x=list(range(len(pnl_pct))),
-        y=pnl_pct,
-        marker_color=colors,
-        text=[f"{p:.2f}%" for p in pnl_pct],
-        textposition="outside",
-        hovertemplate="Trade %{x}<br>PnL: %{y:.2f}%<extra></extra>",
-    ))
+    fig.add_trace(
+        go.Bar(
+            x=list(range(len(pnl_pct))),
+            y=pnl_pct,
+            marker_color=colors,
+            text=[f"{p:.2f}%" for p in pnl_pct],
+            textposition="outside",
+            hovertemplate="Trade %{x}<br>PnL: %{y:.2f}%<extra></extra>",
+        )
+    )
     fig.add_hline(y=0, line_dash="dash", line_color="gray", opacity=0.5)
     fig.update_layout(
         title=title,
@@ -86,6 +99,7 @@ def _plot_trade_pnl_distribution_plotly(pnls, title):
 
 def _plot_trade_pnl_distribution_mpl(pnls, title, figsize):
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -129,28 +143,36 @@ def _plot_duration_vs_pnl_plotly(durations, pnls, labels, title):
 
     pnl_pct = [p * 100 for p in pnls]
     colors = ["#10b981" if p > 0 else "#ef4444" for p in pnl_pct]
-    text = labels or [f"PnL: {p:.2f}%<br>Days: {d:.0f}" for d, p in zip(durations, pnl_pct)]
+    text = labels or [
+        f"PnL: {p:.2f}%<br>Days: {d:.0f}" for d, p in zip(durations, pnl_pct, strict=False)
+    ]
 
     fig = go.Figure()
-    fig.add_trace(go.Scatter(
-        x=durations,
-        y=pnl_pct,
-        mode="markers",
-        marker={"size": 10, "color": colors, "opacity": 0.7},
-        text=text,
-        hovertemplate="%{text}<extra></extra>",
-    ))
+    fig.add_trace(
+        go.Scatter(
+            x=durations,
+            y=pnl_pct,
+            mode="markers",
+            marker={"size": 10, "color": colors, "opacity": 0.7},
+            text=text,
+            hovertemplate="%{text}<extra></extra>",
+        )
+    )
     fig.add_hline(y=0, line_dash="dash", line_color="gray", opacity=0.5)
 
     if len(durations) > 1:
         z = np.polyfit(durations, pnl_pct, 1)
         p = np.poly1d(z)
         x_line = np.linspace(min(durations), max(durations), 100)
-        fig.add_trace(go.Scatter(
-            x=x_line, y=p(x_line),
-            mode="lines", name="Trend",
-            line={"color": "#3b82f6", "dash": "dot"},
-        ))
+        fig.add_trace(
+            go.Scatter(
+                x=x_line,
+                y=p(x_line),
+                mode="lines",
+                name="Trend",
+                line={"color": "#3b82f6", "dash": "dot"},
+            )
+        )
 
     fig.update_layout(
         title=title,
@@ -164,6 +186,7 @@ def _plot_duration_vs_pnl_plotly(durations, pnls, labels, title):
 
 def _plot_duration_vs_pnl_mpl(durations, pnls, labels, title, figsize):
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -220,11 +243,19 @@ def _plot_exit_reason_pie_plotly(exit_reasons, title):
     labels = list(exit_reasons.keys())
     values = list(exit_reasons.values())
 
-    fig = go.Figure(data=[go.Pie(
-        labels=labels, values=values, hole=0.4,
-        textinfo="label+percent",
-        marker={"colors": ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"]},
-    )])
+    fig = go.Figure(
+        data=[
+            go.Pie(
+                labels=labels,
+                values=values,
+                hole=0.4,
+                textinfo="label+percent",
+                marker={
+                    "colors": ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"]
+                },
+            )
+        ]
+    )
     fig.update_layout(
         title=title,
         height=400,
@@ -235,6 +266,7 @@ def _plot_exit_reason_pie_plotly(exit_reasons, title):
 
 def _plot_exit_reason_pie_mpl(exit_reasons, title, figsize):
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -243,9 +275,12 @@ def _plot_exit_reason_pie_mpl(exit_reasons, title, figsize):
     colors = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"]
 
     fig, ax = plt.subplots(figsize=figsize)
-    wedges, texts, autotexts = ax.pie(
-        values, labels=labels, autopct="%1.1f%%",
-        colors=colors[:len(labels)], startangle=90,
+    _wedges, _texts, _autotexts = ax.pie(
+        values,
+        labels=labels,
+        autopct="%1.1f%%",
+        colors=colors[: len(labels)],
+        startangle=90,
         wedgeprops={"width": 0.4, "edgecolor": "white"},
     )
     ax.set_title(title, fontsize=13, fontweight="600")
@@ -265,7 +300,9 @@ def plot_returns_distribution(
     figsize: tuple = (10, 6),
 ):
     """Histogram of returns with mean/std overlay."""
-    if returns is None or (isinstance(returns, (list, pd.Series)) and len(returns) == 0):
+    if returns is None or (
+        isinstance(returns, (list, pd.Series)) and len(returns) == 0
+    ):
         return _empty_figure(engine, "No return data")
 
     if isinstance(returns, pd.Series):
@@ -288,13 +325,21 @@ def _plot_returns_distribution_plotly(returns, title):
     std_ret = np.std(returns_pct)
 
     fig = go.Figure()
-    fig.add_trace(go.Histogram(
-        x=returns_pct, nbinsx=50,
-        marker_color="#3b82f6", opacity=0.75,
-        name="Returns",
-    ))
-    fig.add_vline(x=mean_ret, line_dash="dash", line_color="red",
-                  annotation_text=f"Mean: {mean_ret:.2f}%")
+    fig.add_trace(
+        go.Histogram(
+            x=returns_pct,
+            nbinsx=50,
+            marker_color="#3b82f6",
+            opacity=0.75,
+            name="Returns",
+        )
+    )
+    fig.add_vline(
+        x=mean_ret,
+        line_dash="dash",
+        line_color="red",
+        annotation_text=f"Mean: {mean_ret:.2f}%",
+    )
     fig.add_vline(x=mean_ret - std_ret, line_dash="dot", line_color="orange")
     fig.add_vline(x=mean_ret + std_ret, line_dash="dot", line_color="orange")
 
@@ -311,6 +356,7 @@ def _plot_returns_distribution_plotly(returns, title):
 
 def _plot_returns_distribution_mpl(returns, title, figsize):
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -320,8 +366,13 @@ def _plot_returns_distribution_mpl(returns, title, figsize):
 
     fig, ax = plt.subplots(figsize=figsize)
     ax.hist(returns_pct, bins=50, color="#3b82f6", alpha=0.75, edgecolor="white")
-    ax.axvline(mean_ret, color="red", linestyle="--", linewidth=1.5,
-               label=f"Mean: {mean_ret:.2f}%")
+    ax.axvline(
+        mean_ret,
+        color="red",
+        linestyle="--",
+        linewidth=1.5,
+        label=f"Mean: {mean_ret:.2f}%",
+    )
     ax.axvline(mean_ret - std_ret, color="orange", linestyle=":", linewidth=1)
     ax.axvline(mean_ret + std_ret, color="orange", linestyle=":", linewidth=1)
     ax.legend(fontsize=9)

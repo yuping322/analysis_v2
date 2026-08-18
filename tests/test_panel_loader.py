@@ -45,13 +45,15 @@ def _write_factor_parquet(
 # build_factor_panel
 # ══════════════════════════════════════════════════════════════════════
 
+
 class TestBuildFactorPanel:
     def test_basic_panel_construction(self, tmp_path):
         """Creates a valid MultiIndex panel from parquet cache."""
         for date in ["2024-01-02", "2024-01-03", "2024-01-04"]:
             _write_factor_parquet(tmp_path, "2024", date, n_symbols=5)
         panel = build_factor_panel(
-            "2024-01-02", "2024-01-04",
+            "2024-01-02",
+            "2024-01-04",
             cache_dir=str(tmp_path),
             winsorize=False,
             standardize=False,
@@ -66,7 +68,9 @@ class TestBuildFactorPanel:
     def test_missing_cache_dir(self):
         """Non-existent cache directory → FileNotFoundError."""
         with pytest.raises(FileNotFoundError, match="Factor cache not found"):
-            build_factor_panel("2024-01-01", "2024-01-31", cache_dir="/nonexistent/path")
+            build_factor_panel(
+                "2024-01-01", "2024-01-31", cache_dir="/nonexistent/path"
+            )
 
     def test_empty_cache_raises(self, tmp_path):
         """Empty cache directory (no parquet files) → ValueError."""
@@ -76,7 +80,9 @@ class TestBuildFactorPanel:
 
     def test_coverage_threshold_drops_sparse_columns(self, tmp_path):
         """Factor present in only 1 of 4 dates → dropped as sparse."""
-        for i, date in enumerate(["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05"]):
+        for i, date in enumerate(
+            ["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05"]
+        ):
             _write_factor_parquet(tmp_path, "2024", date, n_symbols=5)
             if i == 0:
                 # Add a sparse column only in first date
@@ -85,7 +91,8 @@ class TestBuildFactorPanel:
                 df["sparse_col"] = np.random.randn(5)
                 df.to_parquet(dir_path / "factors.parquet")
         panel = build_factor_panel(
-            "2024-01-02", "2024-01-05",
+            "2024-01-02",
+            "2024-01-05",
             cache_dir=str(tmp_path),
             winsorize=False,
             standardize=False,
@@ -101,7 +108,8 @@ class TestBuildFactorPanel:
         for date in ["2024-01-02", "2024-01-03"]:
             _write_factor_parquet(tmp_path, "2024", date, n_symbols=5)
         panel = build_factor_panel(
-            "2024-01-02", "2024-01-03",
+            "2024-01-02",
+            "2024-01-03",
             cache_dir=str(tmp_path),
             winsorize=False,
             standardize=False,
@@ -113,7 +121,8 @@ class TestBuildFactorPanel:
         for date in ["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-10"]:
             _write_factor_parquet(tmp_path, "2024", date, n_symbols=3)
         panel = build_factor_panel(
-            "2024-01-02", "2024-01-03",
+            "2024-01-02",
+            "2024-01-03",
             cache_dir=str(tmp_path),
             winsorize=False,
             standardize=False,
@@ -125,11 +134,10 @@ class TestBuildFactorPanel:
     def test_max_symbols_limits_rows(self, tmp_path):
         """max_symbols parameter limits the number of unique symbols."""
         for date in ["2024-01-02", "2024-01-03"]:
-            _write_factor_parquet(
-                tmp_path, "2024", date, n_symbols=20
-            )
+            _write_factor_parquet(tmp_path, "2024", date, n_symbols=20)
         panel = build_factor_panel(
-            "2024-01-02", "2024-01-03",
+            "2024-01-02",
+            "2024-01-03",
             cache_dir=str(tmp_path),
             max_symbols=5,
             winsorize=False,
@@ -143,7 +151,8 @@ class TestBuildFactorPanel:
         for date in ["2024-01-02", "2024-01-03", "2024-01-04"]:
             _write_factor_parquet(tmp_path, "2024", date, n_symbols=10)
         panel = build_factor_panel(
-            "2024-01-02", "2024-01-04",
+            "2024-01-02",
+            "2024-01-04",
             cache_dir=str(tmp_path),
             winsorize=True,
             standardize=True,
@@ -156,11 +165,10 @@ class TestBuildFactorPanel:
         """Date range spanning multiple years works."""
         for year in ["2023", "2024"]:
             for date in [f"{year}-01-02", f"{year}-01-03"]:
-                _write_factor_parquet(
-                    tmp_path, year, date, n_symbols=3
-                )
+                _write_factor_parquet(tmp_path, year, date, n_symbols=3)
         panel = build_factor_panel(
-            "2023-01-02", "2024-01-03",
+            "2023-01-02",
+            "2024-01-03",
             cache_dir=str(tmp_path),
             winsorize=False,
             standardize=False,

@@ -17,11 +17,19 @@ import pandas as pd
 from migrate_base import STATE_FILE, BaseMigration
 
 MIGRATION_ORDER = [
-    "00_verify_state", "01_change_pct_unit", "02_turnover_rate_unit",
-    "03_date_backfill", "04_source_column", "05_bj_symbols",
-    "06_north_money_unit", "07_dv_ratio_unit", "08_index_volume_unit",
-    "09_macro_indicator_unit", "10_index_valuation_dividend",
-    "11_date_format_normalize", "12_index_code_format",
+    "00_verify_state",
+    "01_change_pct_unit",
+    "02_turnover_rate_unit",
+    "03_date_backfill",
+    "04_source_column",
+    "05_bj_symbols",
+    "06_north_money_unit",
+    "07_dv_ratio_unit",
+    "08_index_volume_unit",
+    "09_macro_indicator_unit",
+    "10_index_valuation_dividend",
+    "11_date_format_normalize",
+    "12_index_code_format",
 ]
 
 
@@ -59,12 +67,8 @@ class VerifyAll(BaseMigration):
             print(f"FAIL: {len(missing)} migrations incomplete: {missing}")
             return 1
 
-        total_changed = sum(
-            m.get("files_changed", 0) for m in migrations.values()
-        )
-        total_failed = sum(
-            m.get("files_failed", 0) for m in migrations.values()
-        )
+        total_changed = sum(m.get("files_changed", 0) for m in migrations.values())
+        total_failed = sum(m.get("files_failed", 0) for m in migrations.values())
         print(f"All {len(MIGRATION_ORDER)} migrations completed")
         print(f"Files changed total: {total_changed}")
         print(f"Files failed: {total_failed}")

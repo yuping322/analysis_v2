@@ -375,10 +375,17 @@ def _evaluate_factor_quality(
         f = factor_panels[k]
         try:
             ic = eval_engine.ic(f, returns, min_dates=IC_MIN_STOCKS)
-            summary = eval_engine.ic_summary(ic) if hasattr(eval_engine, "ic_summary") else {}
+            summary = (
+                eval_engine.ic_summary(ic) if hasattr(eval_engine, "ic_summary") else {}
+            )
             quality = eval_engine.quality(f) if hasattr(eval_engine, "quality") else {}
             out[k] = {
-                "mean_ic": float(summary.get("mean_ic", float(np.nanmean(ic)) if isinstance(ic, pd.Series) else 0.0)),
+                "mean_ic": float(
+                    summary.get(
+                        "mean_ic",
+                        float(np.nanmean(ic)) if isinstance(ic, pd.Series) else 0.0,
+                    )
+                ),
                 "ir": float(summary.get("ir", 0.0)),
                 "t_stat": float(summary.get("t_stat", 0.0)),
                 "p_value": float(summary.get("p_value", 0.0)),
@@ -590,9 +597,7 @@ def _render_report(
         f"训练窗口: {TRAIN_DAYS}d  |  调仓周期: {HOLD_DAYS}d  |  "
         f"持仓: top-{TOP_N} 等权\n"
     )
-    lines.append(
-        "协方差估计: sklearn LedoitWolf 收缩  |  优化器: scipy SLSQP\n"
-    )
+    lines.append("协方差估计: sklearn LedoitWolf 收缩  |  优化器: scipy SLSQP\n")
     lines.append(f"使用因子 ({len(factors)}): {', '.join(factors)}\n")
     if skipped:
         lines.append(f"跳过因子: {', '.join(skipped)} (cache 中无数据)\n")
@@ -738,7 +743,7 @@ def main() -> None:
                 f"  STR 计算成功 shape={str_panel.shape}, "
                 f"有效值={str_panel.notna().sum().sum()}"
             )
-            factors = list(factors_cache) + [STR_FACTOR]
+            factors = [*list(factors_cache), STR_FACTOR]
     except Exception as e:
         print(f"  STR 计算失败: {e}")
         factors = list(factors_cache)

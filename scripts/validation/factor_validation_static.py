@@ -17,72 +17,75 @@ sys.path.insert(0, str(PROJECT_ROOT))
 def get_factor_info_from_module(module_path: Path, module_name: str) -> dict:
     """从模块文件中提取因子信息（不执行代码）"""
     info = {
-        'module': module_name,
-        'factors': [],
-        'issues': [],
-        'imports': [],
+        "module": module_name,
+        "factors": [],
+        "issues": [],
+        "imports": [],
     }
 
     try:
         content = module_path.read_text()
 
         # 检查 imports
-        for line in content.split('\n'):
+        for line in content.split("\n"):
             line = line.strip()
-            if line.startswith('import ') or line.startswith('from '):
-                info['imports'].append(line)
+            if line.startswith("import ") or line.startswith("from "):
+                info["imports"].append(line)
 
         # 检查因子注册装饰器
-        if '@FactorRegistry.register' in content:
-            info['factors'].append('uses @FactorRegistry.register')
+        if "@FactorRegistry.register" in content:
+            info["factors"].append("uses @FactorRegistry.register")
 
-        if 'register_factor' in content:
-            info['factors'].append('uses register_factor()')
+        if "register_factor" in content:
+            info["factors"].append("uses register_factor()")
 
         # 检查潜在问题
-        if 'numba' in content.lower():
-            info['issues'].append('uses_numba')
-        if '@njit' in content:
-            info['issues'].append('uses_numba_njit')
-        if 'numpy.linalg' in content:
-            info['issues'].append('uses_numpy_linalg')
+        if "numba" in content.lower():
+            info["issues"].append("uses_numba")
+        if "@njit" in content:
+            info["issues"].append("uses_numba_njit")
+        if "numpy.linalg" in content:
+            info["issues"].append("uses_numpy_linalg")
 
     except Exception as e:
-        info['issues'].append(f'read_error: {e}')
+        info["issues"].append(f"read_error: {e}")
 
     return info
 
 
 def analyze_factor_modules() -> tuple[list[dict], dict, list[str]]:
     """分析所有因子模块"""
-    factors_dir = PROJECT_ROOT / 'analysis_v2' / 'factors'
+    factors_dir = PROJECT_ROOT / "analysis_v2" / "factors"
     modules = []
     all_issues = defaultdict(list)
     factor_counts = defaultdict(int)
 
     # 扫描所有 Python 文件
-    for py_file in factors_dir.rglob('*.py'):
-        if '__pycache__' in str(py_file):
+    for py_file in factors_dir.rglob("*.py"):
+        if "__pycache__" in str(py_file):
             continue
 
         rel_path = py_file.relative_to(factors_dir)
-        module_name = str(rel_path.with_suffix('')).replace('/', '.').replace('\\', '.')
+        module_name = str(rel_path.with_suffix("")).replace("/", ".").replace("\\", ".")
 
         info = get_factor_info_from_module(py_file, module_name)
 
-        if info['factors'] or info['imports']:
+        if info["factors"] or info["imports"]:
             modules.append(info)
-            factor_counts[module_name.split('.')[0]] += len(info['factors'])
+            factor_counts[module_name.split(".")[0]] += len(info["factors"])
 
-            for issue in info['issues']:
+            for issue in info["issues"]:
                 all_issues[issue].append(module_name)
 
     return modules, dict(factor_counts), dict(all_issues)
 
 
-def sample_factors_stratified(factor_counts: dict, n: int = 20, seed: int = 42) -> list[str]:
+def sample_factors_stratified(
+    factor_counts: dict, n: int = 20, seed: int = 42
+) -> list[str]:
     """分层抽样因子类别"""
     import random
+
     random.seed(seed)
 
     categories = list(factor_counts.items())
@@ -107,18 +110,18 @@ def generate_report(
     factor_counts: dict,
     issues: dict,
     sampled_categories: list[str],
-    output_path: Path
+    output_path: Path,
 ) -> str:
     """生成验证报告"""
-    timestamp = datetime.now().strftime('%Y-%m-%d-%H%M')
+    timestamp = datetime.now().strftime("%Y-%m-%d-%H%M")
 
     total_modules = len(modules)
-    modules_with_factors = sum(1 for m in modules if m['factors'])
-    total_factors = sum(len(m['factors']) for m in modules)
+    modules_with_factors = sum(1 for m in modules if m["factors"])
+    total_factors = sum(len(m["factors"]) for m in modules)
 
     report = f"""# 因子随机抽样验证报告
 
-**执行时间:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+**执行时间:** {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
 **随机种子:** 42
 
@@ -213,7 +216,7 @@ print(f'Total: {{len(factors)}}')
 """
 
     # 保存报告
-    output_file = output_path / f'factor-validation-{timestamp}.md'
+    output_file = output_path / f"factor-validation-{timestamp}.md"
     output_file.write_text(report)
 
     print(f"Report saved to: {output_file}")
@@ -227,7 +230,9 @@ def main():
     print("Analyzing factor modules...")
     modules, factor_counts, issues = analyze_factor_modules()
 
-    print(f"Found {len(modules)} modules with {sum(factor_counts.values())} factor indicators")
+    print(
+        f"Found {len(modules)} modules with {sum(factor_counts.values())} factor indicators"
+    )
     print(f"Categories: {list(factor_counts.keys())}")
 
     # 分层抽样
@@ -236,15 +241,15 @@ def main():
 
     # 生成报告
     print("Generating report...")
-    docs_dir = PROJECT_ROOT / 'docs'
+    docs_dir = PROJECT_ROOT / "docs"
     report = generate_report(modules, factor_counts, issues, sampled, docs_dir)
 
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print(f"Validation complete! Found {sum(factor_counts.values())} factors.")
     print(f"Sampled {len(sampled)} categories for verification.")
 
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

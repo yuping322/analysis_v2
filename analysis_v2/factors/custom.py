@@ -253,7 +253,7 @@ class ScoreFactor(FactorBase):
 
         score: pd.Series | None = None
 
-        for factor_name, weight in zip(factors, weights):
+        for factor_name, weight in zip(factors, weights, strict=False):
             try:
                 factor = FactorRegistry.get(factor_name)
             except ValueError:
@@ -321,9 +321,8 @@ class ScoreFactor(FactorBase):
         if count is not None and count > 0:
             score = score.tail(count)
 
-        score = score.dropna()
+        return score.dropna()
 
-        return score
 
     def compute_batch(
         self,

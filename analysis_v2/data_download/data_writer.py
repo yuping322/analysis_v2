@@ -5,10 +5,10 @@
 
 用法:
     from analysis_v2.data_download.data_writer import write_aligned
-    
+
     # 写入已分区表（日频）
     write_aligned("stock_valuation", df, partition_value="2024-01-01")
-    
+
 
     # 写入非分区表（meta 表）
     write_aligned("stock_info", df)
@@ -77,6 +77,7 @@ def write_aligned(
     # Auto-detect caller if not provided
     if caller is None:
         import inspect
+
         try:
             frame = inspect.currentframe()
             if frame is not None and frame.f_back is not None:
@@ -86,7 +87,10 @@ def write_aligned(
 
     logger.info(
         "write_aligned called by %s for table=%s, partition=%s, %d rows",
-        caller, table_name, partition_value, len(data) if data is not None else 0,
+        caller,
+        table_name,
+        partition_value,
+        len(data) if data is not None else 0,
     )
 
     manager = _get_manager()
@@ -113,7 +117,9 @@ def write_aligned(
 
     if partition_value is not None:
         # 分区写入 → 去重合并
-        written_path = manager.upsert_write(table_name, data, partition_value=str(partition_value))
+        written_path = manager.upsert_write(
+            table_name, data, partition_value=str(partition_value)
+        )
     elif has_partition:
         # 多分区写入 → 按分区拆分后逐个 upsert 写
         total = 0
@@ -121,12 +127,16 @@ def write_aligned(
             for pv, grp in data.groupby(partition_col, sort=False):
                 if pd.isna(pv):
                     continue
-                str_pv = pv.strftime("%Y-%m-%d") if isinstance(pv, pd.Timestamp) else str(pv)
+                str_pv = (
+                    pv.strftime("%Y-%m-%d") if isinstance(pv, pd.Timestamp) else str(pv)
+                )
                 manager.upsert_write(table_name, grp, partition_value=str_pv)
                 total += len(grp)
             logger.info(
                 "Wrote %d rows to table=%s (%d partitions)",
-                total, table_name, data[partition_col].nunique(),
+                total,
+                table_name,
+                data[partition_col].nunique(),
             )
             return total
         written_path = manager.upsert_write_meta(table_name, data)
@@ -139,7 +149,12 @@ def write_aligned(
 
     row_count = len(data)
     if partition_value:
-        logger.info("Wrote %d rows to table=%s partition=%s", row_count, table_name, partition_value)
+        logger.info(
+            "Wrote %d rows to table=%s partition=%s",
+            row_count,
+            table_name,
+            partition_value,
+        )
     else:
         logger.info("Wrote %d rows to table=%s (meta)", row_count, table_name)
     return row_count
@@ -266,7 +281,11 @@ def detect_schema_drift(
         if not parquet_files:
             continue
 
-        pv = partition_dir.name.split("=", 1)[1] if "=" in partition_dir.name else partition_dir.name
+        pv = (
+            partition_dir.name.split("=", 1)[1]
+            if "=" in partition_dir.name
+            else partition_dir.name
+        )
         try:
             pf = pq.ParquetFile(parquet_files[0])
         except Exception:
@@ -341,8 +360,7 @@ def fix_partition_schema(
         return len(df)
 
     # Write through the full pipeline: normalize_for_storage() → AtomicWriter → write_atomic_parquet()
-    rows = write_aligned(table_name, df, partition_value=partition_value)
-    return rows
+    return write_aligned(table_name, df, partition_value=partition_value)
 
 
 def fix_all_schema_drift(
@@ -375,7 +393,8 @@ def fix_all_schema_drift(
 
         logger.info(
             "Table %s: %d drift partitions",
-            table_name, len(drift),
+            table_name,
+            len(drift),
         )
         fixed = 0
         for pv, dt_type in sorted(drift.items()):
@@ -385,19 +404,26 @@ def fix_all_schema_drift(
                 if not dry_run:
                     logger.debug(
                         "  Fixed %s/%s (was %s, %d rows)",
-                        table_name, pv, dt_type, rows,
+                        table_name,
+                        pv,
+                        dt_type,
+                        rows,
                     )
 
         results[table_name] = fixed
         if dry_run:
             logger.info(
                 "[DRY RUN] %s: %d/%d partitions would be fixed",
-                table_name, fixed, len(drift),
+                table_name,
+                fixed,
+                len(drift),
             )
         else:
             logger.info(
                 "  ✅ %s: fixed %d/%d partitions",
-                table_name, fixed, len(drift),
+                table_name,
+                fixed,
+                len(drift),
             )
 
     return results
@@ -432,7 +458,10 @@ def repair_partition_date_types(
             if not dry_run:
                 logger.info(
                     "Fixed date type for %s/%s (was %s, %d rows)",
-                    table_name, pv, dt_type, rows,
+                    table_name,
+                    pv,
+                    dt_type,
+                    rows,
                 )
 
     if dry_run:

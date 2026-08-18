@@ -32,6 +32,7 @@ pytestmark = [pytest.mark.slow]
 # 1. _seal_quality() 公式正确性
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestSealQualityFormulaBothVersions:
     """验证两个版本的 _seal_quality 公式一致且数学正确。
 
@@ -40,10 +41,12 @@ class TestSealQualityFormulaBothVersions:
 
     def _import_tushare_func(self):
         from analysis_v2.signals.sentiment_cycle_tushare import _seal_quality as sq
+
         return sq
 
     def _import_akshare_func(self):
         from analysis_v2.signals.sentiment_cycle_akshare import _seal_quality as sq
+
         return sq
 
     def test_both_versions_identical(self):
@@ -52,21 +55,22 @@ class TestSealQualityFormulaBothVersions:
         sq_a = self._import_akshare_func()
 
         test_cases = [
-            (1e8, 5e9, "093000", 0),   # 强封板
-            (5e7, 5e9, "093000", 1),   # 中等封板，炸板1次
-            (1e7, 5e9, "140000", 1),   # 弱封板，尾盘
-            (0, 5e9, "093000", 0),     # 无封板资金
-            (1e8, 0, "093000", 0),     # 零流通市值
+            (1e8, 5e9, "093000", 0),  # 强封板
+            (5e7, 5e9, "093000", 1),  # 中等封板，炸板1次
+            (1e7, 5e9, "140000", 1),  # 弱封板，尾盘
+            (0, 5e9, "093000", 0),  # 无封板资金
+            (1e8, 0, "093000", 0),  # 零流通市值
             (None, 5e9, "093000", 0),  # None 封板资金
-            (1e8, 5e9, None, None),   # None 时间和炸板
+            (1e8, 5e9, None, None),  # None 时间和炸板
         ]
 
         for fd, fm, ft, ot in test_cases:
             try:
                 r1 = sq_t(fd, fm, ft, ot)
                 r2 = sq_a(fd, fm, ft, ot)
-                assert abs(r1 - r2) < 1e-10 or (r1 == 0.0 and r2 == 0.0), \
+                assert abs(r1 - r2) < 1e-10 or (r1 == 0.0 and r2 == 0.0), (
                     f"Mismatch for ({fd}, {fm}, {ft}, {ot}): {r1} vs {r2}"
+                )
             except Exception as e:
                 # akshare 版本可能处理不同
                 pass
@@ -95,11 +99,11 @@ class TestSealQualityFormulaBothVersions:
         sq = self._import_tushare_func()
         cases = [
             (0, 0, None, None),
-            (float('nan'), 5e9, "093000", 0),
-            (1e8, float('nan'), "093000", 0),
-            (1e8, 5e9, "240000", 0),       # 极端晚的时间
-            (1e8, 5e9, "-1", 0),             # 无效时间
-            (1e8, 5e9, "093000", -1),        # 负炸板次数
+            (float("nan"), 5e9, "093000", 0),
+            (1e8, float("nan"), "093000", 0),
+            (1e8, 5e9, "240000", 0),  # 极端晚的时间
+            (1e8, 5e9, "-1", 0),  # 无效时间
+            (1e8, 5e9, "093000", -1),  # 负炸板次数
         ]
         for fd, fm, ft, ot in cases:
             try:
@@ -113,6 +117,7 @@ class TestSealQualityFormulaBothVersions:
 # ═══════════════════════════════════════════════════════════════════
 # 2. SignalRegistry 注册验证
 # ═══════════════════════════════════════════════════════════════════
+
 
 class TestSignalRegistration:
     """验证所有情绪周期信号通过 @SignalRegistry.register 注册。
@@ -136,25 +141,29 @@ class TestSignalRegistration:
 
         sr = SignalRegistry
         all_names = sr.list_all()
-        assert "seal_quality_tushare" in all_names or "tushare_seal_quality" in all_names or \
-               any("tushare" in n and "seal" in n for n in all_names), \
-            f"Tushare seal quality signal not registered. Available: {all_names}"
+        assert (
+            "seal_quality_tushare" in all_names
+            or "tushare_seal_quality" in all_names
+            or any("tushare" in n and "seal" in n for n in all_names)
+        ), f"Tushare seal quality signal not registered. Available: {all_names}"
 
     def test_akshare_signals_registered(self):
         """Akshare 信号注册成功。"""
         self._import_akshare()
         from analysis_v2.signals.base import SignalRegistry
 
-        all_names = sr.list_all() if 'sr' in dir() else SignalRegistry.list_all()
+        all_names = sr.list_all() if "sr" in dir() else SignalRegistry.list_all()
         # Re-import to get fresh state
         import importlib
         import analysis_v2.signals.sentiment_cycle_akshare as akshare_mod
+
         importlib.reload(akshare_mod)
         from analysis_v2.signals.base import SignalRegistry
+
         all_names = SignalRegistry.list_all()
-        assert any("seal_quality" in n and "real" in n for n in all_names) or \
-               any("premium_timing" in n and "real" in n for n in all_names), \
-            f"Akshare signals not found. Available: {all_names}"
+        assert any("seal_quality" in n and "real" in n for n in all_names) or any(
+            "premium_timing" in n and "real" in n for n in all_names
+        ), f"Akshare signals not found. Available: {all_names}"
 
     def test_proxy_signals_registered(self):
         """sentiment.py 代理信号注册成功。"""
@@ -172,8 +181,10 @@ class TestSignalRegistration:
         from analysis_v2.signals.base import SignalRegistry, SignalBase
         from analysis_v2.signals.sentiment import PremiumTimingSignal, SealQualitySignal
 
-        for name, expected_cls in [("premium_timing", PremiumTimingSignal),
-                                   ("seal_quality", SealQualitySignal)]:
+        for name, expected_cls in [
+            ("premium_timing", PremiumTimingSignal),
+            ("seal_quality", SealQualitySignal),
+        ]:
             if SignalRegistry.has(name):
                 cls = SignalRegistry.get(name)
                 assert issubclass(cls, SignalBase)
@@ -184,6 +195,7 @@ class TestSignalRegistration:
     def test_signal_registry_list_all(self):
         """SignalRegistry.list_all() 返回字符串列表。"""
         from analysis_v2.signals.base import SignalRegistry
+
         self._import_sentiment()
         self._import_tushare()
         self._import_akshare()
@@ -198,6 +210,7 @@ class TestSignalRegistration:
 # 3. Signal detect() mock 测试
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestTushareSignalDetect:
     """用 mock 数据验证信号 detect() 方法。"""
 
@@ -210,18 +223,25 @@ class TestTushareSignalDetect:
 
     def test_tushare_signal_constructor(self, mock_data_source):
         """TusharePremiumTimingSignal 构造不崩溃。"""
-        from analysis_v2.signals.sentiment_cycle_tushare import TusharePremiumTimingSignal
+        from analysis_v2.signals.sentiment_cycle_tushare import (
+            TusharePremiumTimingSignal,
+        )
+
         s = TusharePremiumTimingSignal(mock_data_source)
         assert s is not None
         assert hasattr(s, "name") or hasattr(s, "compute")
 
     def test_tushare_signal_compute_empty(self, mock_data_source):
         """空数据下 compute() 不崩溃（可能返回空 dict 或 None）。"""
-        from analysis_v2.signals.sentiment_cycle_tushare import TusharePremiumTimingSignal
+        from analysis_v2.signals.sentiment_cycle_tushare import (
+            TusharePremiumTimingSignal,
+        )
+
         s = TusharePremiumTimingSignal(mock_data_source)
 
         # Mock the parquet check to return empty data
         import duckdb
+
         with patch.object(duckdb, "connect") as mock_conn:
             mock_con = MagicMock()
             mock_conn.return_value = mock_con
@@ -235,6 +255,7 @@ class TestTushareSignalDetect:
     def test_seal_quality_signal_name(self):
         """信号有合理的 name 属性。"""
         from analysis_v2.signals.sentiment_cycle_tushare import TushareSealQualitySignal
+
         name = getattr(TushareSealQualitySignal, "name", None)
         assert name is None or isinstance(name, str)
 
@@ -243,22 +264,37 @@ class TestTushareSignalDetect:
 # 4. 数据格式验证
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestLimitUpDataFormat:
     """涨停池数据格式验证。"""
 
     def test_tushare_limit_up_schema(self):
         """如果 Tushare 涨停池文件存在，验证其 schema。"""
         from pathlib import Path
+
         PROJ = Path(__file__).resolve().parent.parent
-        LUP_PATH = PROJ / "data_cache" / "market_data" / "daily" / "limit_up_pool_tushare"
+        LUP_PATH = (
+            PROJ / "data_cache" / "market_data" / "daily" / "limit_up_pool_tushare"
+        )
         if not LUP_PATH.exists():
             pytest.skip(f"Tushare limit-up data not found: {LUP_PATH}")
 
         import duckdb
         import pandas as pd
+
         con = duckdb.connect()
-        df = con.execute(f"SELECT * FROM read_parquet('{LUP_PATH}/date=*/data.parquet', union_by_name=true, hive_partitioning=true) LIMIT 5").fetchdf()
-        expected_cols = {"ts_code", "trade_date", "pct_chg", "fd_amount", "first_time", "open_times", "limit_times"}
+        df = con.execute(
+            f"SELECT * FROM read_parquet('{LUP_PATH}/date=*/data.parquet', union_by_name=true, hive_partitioning=true) LIMIT 5"
+        ).fetchdf()
+        expected_cols = {
+            "ts_code",
+            "trade_date",
+            "pct_chg",
+            "fd_amount",
+            "first_time",
+            "open_times",
+            "limit_times",
+        }
         missing = expected_cols - set(df.columns)
         assert not missing, f"Missing columns: {missing}"
         assert len(df) > 0
@@ -266,11 +302,18 @@ class TestLimitUpDataFormat:
 
     def test_dragon_tiger_parquet_schema(self):
         """如果龙虎榜数据存在，验证 schema。"""
-        dtd = Path(__file__).resolve().parent.parent / "data_cache" / "market_data" / "daily" / "dragon_tiger"
+        dtd = (
+            Path(__file__).resolve().parent.parent
+            / "data_cache"
+            / "market_data"
+            / "daily"
+            / "dragon_tiger"
+        )
         if not dtd.exists():
             pytest.skip(f"Dragon tiger data not found: {dtd}")
 
         import duckdb
+
         con = duckdb.connect()
         result = con.execute(f"""
             SELECT column_name, column_type
@@ -285,6 +328,7 @@ class TestLimitUpDataFormat:
 # 5. 信号参数与配置
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestSignalParams:
     """验证信号各参数范围和处理逻辑。"""
 
@@ -297,17 +341,18 @@ class TestSignalParams:
         three_open = sq(1e8, 5e9, "093000", 3)
         many_open = sq(1e8, 5e9, "093000", 10)
 
-        assert base > one_open > three_open, \
+        assert base > one_open > three_open, (
             f"Quality should decrease with more opens: {base} > {one_open} > {three_open}"
+        )
         # 10次炸板和3次炸板的差异应很小（衰减到0）
-        assert abs(three_open - many_open) < 0.01, \
+        assert abs(three_open - many_open) < 0.01, (
             f"Diminishing impact: {three_open} vs {many_open}"
+        )
 
     def test_fd_amount_dominance(self):
         """封板资金比例主导质量评分。"""
         from analysis_v2.signals.sentiment_cycle_tushare import _seal_quality as sq
 
         high_fd = sq(5e9, 5e9, "100000", 0)  # 大封单，早封且不炸板
-        low_fd = sq(1e6, 5e9, "145500", 3)   # 小封单，尾盘且炸板3次
-        assert high_fd > low_fd, \
-            f"High FD should dominate: {high_fd} > {low_fd}"
+        low_fd = sq(1e6, 5e9, "145500", 3)  # 小封单，尾盘且炸板3次
+        assert high_fd > low_fd, f"High FD should dominate: {high_fd} > {low_fd}"

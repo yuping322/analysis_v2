@@ -6,6 +6,7 @@
   patterns_stable.csv      在 >=3 个不同切片上都 FDR 显著的"稳定因子"
   patterns_factor_heatmap.csv  因子 × 维度 的 IC IR 热力图
 """
+
 from __future__ import annotations
 
 import sys
@@ -37,7 +38,15 @@ def main():
     df_short_ = df_short[df_short["factor"] != excl]
 
     print("\n== 全部 long 方向 top 30 (排除 prod_ret_vol_combo) ==")
-    cols = ["factor", "slicer", "slice", "ic_mean_in", "ic_ir_in", "fdr_significant", "n_dates"]
+    cols = [
+        "factor",
+        "slicer",
+        "slice",
+        "ic_mean_in",
+        "ic_ir_in",
+        "fdr_significant",
+        "n_dates",
+    ]
     print(df_long_.head(30)[cols].to_string(index=False))
 
     print("\n\n== 全部 short 方向 top 30 (排除 prod_ret_vol_combo) ==")
@@ -46,26 +55,34 @@ def main():
     # 2. 每个因子在多个切片都 FDR 显著的稳定性
     sig = df[df["fdr_significant"] == True].copy()
     sig = sig[sig["factor"] != excl]
-    grp_stats = sig.groupby("factor").agg(
-        n_slices_significant=("slice", "count"),
-        n_slicers_significant=("slicer", "nunique"),
-        max_abs_ir=("abs_ic_ir", "max"),
-        mean_abs_ir=("abs_ic_ir", "mean"),
-        mean_lift_ir=("lift_ir", "mean"),
-        directions=("direction", lambda s: pd.Series(s.unique()).tolist()),
-        best_slices=("slice", lambda s: list(s.head(5))),
-    ).reset_index()
-    grp_stats = grp_stats.sort_values(["n_slicers_significant", "n_slices_significant", "max_abs_ir"],
-                                       ascending=[False, False, False])
+    grp_stats = (
+        sig.groupby("factor")
+        .agg(
+            n_slices_significant=("slice", "count"),
+            n_slicers_significant=("slicer", "nunique"),
+            max_abs_ir=("abs_ic_ir", "max"),
+            mean_abs_ir=("abs_ic_ir", "mean"),
+            mean_lift_ir=("lift_ir", "mean"),
+            directions=("direction", lambda s: pd.Series(s.unique()).tolist()),
+            best_slices=("slice", lambda s: list(s.head(5))),
+        )
+        .reset_index()
+    )
+    grp_stats = grp_stats.sort_values(
+        ["n_slicers_significant", "n_slices_significant", "max_abs_ir"],
+        ascending=[False, False, False],
+    )
 
     print("\n\n== 因子稳定性 top 20 (在多少个不同切片器/切片上 FDR 显著) ==")
     print(grp_stats.head(20).to_string(index=False))
 
     # 3. 因子 × 切片器 的 IC IR 热力图（取每个因子在每个切片器最强切片的 IC IR）
-    heat = (df[df["fdr_significant"] == True]
-            .sort_values("abs_ic_ir", ascending=False)
-            .drop_duplicates(subset=["factor", "slicer"])
-            .pivot(index="factor", columns="slicer", values="ic_ir_in"))
+    heat = (
+        df[df["fdr_significant"] == True]
+        .sort_values("abs_ic_ir", ascending=False)
+        .drop_duplicates(subset=["factor", "slicer"])
+        .pivot(index="factor", columns="slicer", values="ic_ir_in")
+    )
 
     # 仅保留至少在 2 个切片器上有显著 IC 的因子
     sig_counts = heat.notna().sum(axis=1)
@@ -81,11 +98,14 @@ def main():
     if not ind_sig.empty:
         # 每个行业列出 top 5 强组合
         print("\n\n== 每个行业 top 因子（按 abs_ir 排序，前 3 切片器 mean） ==")
-        print(ind_sig.sort_values("abs_ic_ir", ascending=False)
-              .drop_duplicates(subset=["slice"])
-              .head(15)
-              [["slice", "factor", "ic_mean_in", "ic_ir_in", "direction", "n_dates"]]
-              .to_string(index=False))
+        print(
+            ind_sig.sort_values("abs_ic_ir", ascending=False)
+            .drop_duplicates(subset=["slice"])
+            .head(15)[
+                ["slice", "factor", "ic_mean_in", "ic_ir_in", "direction", "n_dates"]
+            ]
+            .to_string(index=False)
+        )
 
     # Save
     df_long_.head(50).to_csv(out_dir / "patterns_long_top50.csv", index=False)

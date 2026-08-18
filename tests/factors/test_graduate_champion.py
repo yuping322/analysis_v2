@@ -31,8 +31,11 @@ from analysis_v2.factors.champions.graduation import (
 
 
 def _write_certificate(
-    cert_dir: Path, name: str, *,
-    dsr: float = 0.8, passed_gates: list[str] | None = None,
+    cert_dir: Path,
+    name: str,
+    *,
+    dsr: float = 0.8,
+    passed_gates: list[str] | None = None,
 ) -> Path:
     cert_dir.mkdir(parents=True, exist_ok=True)
     path = cert_dir / f"{name}.json"
@@ -40,9 +43,14 @@ def _write_certificate(
     payload = {
         "name": name,
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "oos": {"pass_gate": True, "oos_sharpe": 0.9, "n_windows": 4,
-                "is_sharpe": 1.5, "sharpe_decay_rate": 0.2,
-                "direction_consistency": 0.75},
+        "oos": {
+            "pass_gate": True,
+            "oos_sharpe": 0.9,
+            "n_windows": 4,
+            "is_sharpe": 1.5,
+            "sharpe_decay_rate": 0.2,
+            "direction_consistency": 0.75,
+        },
         "dsr": dsr,
         "pbo": 0.3,
         "neutralized_ic": {"score": 0.05, "evidence": {"ir": 0.5}},
@@ -87,7 +95,10 @@ def _ready_champion(
     cf.schema_version = 2
     cf.certificate_path = str(
         _write_certificate(
-            tmp_path / "certificates", name, dsr=dsr, passed_gates=passed_gates,
+            tmp_path / "certificates",
+            name,
+            dsr=dsr,
+            passed_gates=passed_gates,
         )
     )
     cf.real_value_path = str(_write_real_value(tmp_path / "real_values", name))
@@ -99,7 +110,7 @@ def _ready_champion(
 
 
 def test_graduation_eligible_happy_path(tmp_path):
-    registry, cf = _ready_champion(tmp_path)
+    _registry, cf = _ready_champion(tmp_path)
     cert = ChampionCertificate.from_dict(
         json.loads(Path(cf.certificate_path).read_text(encoding="utf-8"))
     )
@@ -109,7 +120,7 @@ def test_graduation_eligible_happy_path(tmp_path):
 
 
 def test_graduation_eligible_rejects_low_citations(tmp_path):
-    registry, cf = _ready_champion(tmp_path, citations=1)
+    _registry, cf = _ready_champion(tmp_path, citations=1)
     cert = ChampionCertificate.from_dict(
         json.loads(Path(cf.certificate_path).read_text(encoding="utf-8"))
     )
@@ -119,8 +130,9 @@ def test_graduation_eligible_rejects_low_citations(tmp_path):
 
 
 def test_graduation_eligible_rejects_missing_gate(tmp_path):
-    registry, cf = _ready_champion(
-        tmp_path, passed_gates=sorted({"oos", "neutralized_ic", "cost"}),
+    _registry, cf = _ready_champion(
+        tmp_path,
+        passed_gates=sorted({"oos", "neutralized_ic", "cost"}),
     )
     cert = ChampionCertificate.from_dict(
         json.loads(Path(cf.certificate_path).read_text(encoding="utf-8"))
@@ -131,7 +143,7 @@ def test_graduation_eligible_rejects_missing_gate(tmp_path):
 
 
 def test_graduation_eligible_rejects_zero_dsr(tmp_path):
-    registry, cf = _ready_champion(tmp_path, dsr=0.0)
+    _registry, cf = _ready_champion(tmp_path, dsr=0.0)
     cert = ChampionCertificate.from_dict(
         json.loads(Path(cf.certificate_path).read_text(encoding="utf-8"))
     )
@@ -141,7 +153,7 @@ def test_graduation_eligible_rejects_zero_dsr(tmp_path):
 
 
 def test_graduation_eligible_rejects_already_graduated(tmp_path):
-    registry, cf = _ready_champion(tmp_path)
+    _registry, cf = _ready_champion(tmp_path)
     cf.graduation_status = "graduated"
     cert = ChampionCertificate.from_dict(
         json.loads(Path(cf.certificate_path).read_text(encoding="utf-8"))
@@ -159,7 +171,7 @@ def test_graduate_champion_writes_factor_and_test_files(tmp_path):
     tests_dir = tmp_path / "tests_factors"
     factors_dir.mkdir()
     tests_dir.mkdir()
-    registry, cf = _ready_champion(tmp_path)
+    _registry, _cf = _ready_champion(tmp_path)
     regen = ChampionRegistry(storage_path=str(tmp_path))
 
     result = graduate_champion(
@@ -223,7 +235,8 @@ def test_graduate_champion_generated_module_is_importable(tmp_path):
     )
     # Import via importlib to ensure source is syntactically valid.
     spec = importlib.util.spec_from_file_location(
-        "test_grad_alpha", result.target_path,
+        "test_grad_alpha",
+        result.target_path,
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

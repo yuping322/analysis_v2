@@ -16,6 +16,7 @@ Bug E: long_short 稀疏因子不自适应降级 n_groups, 每组 <2 只产生�
 
 参考脚本: scripts/debug/_full_eval_v5_run_full.py 验证 dt_strength 因子时发现
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -73,8 +74,9 @@ def test_bug_a_ic_summary_short_series_returns_nan_true_ir():
 # ══════════════════════════════════════════════════════════════════════════
 
 
-def _make_factor_and_returns_panel(n_dates: int = 100, n_symbols: int = 50,
-                                     seed: int = 0):
+def _make_factor_and_returns_panel(
+    n_dates: int = 100, n_symbols: int = 50, seed: int = 0
+):
     """构造可重复的 factor / returns 面板 (date × symbol)."""
     rng = np.random.default_rng(seed)
     factor = pd.DataFrame(
@@ -186,7 +188,8 @@ def test_bug_b_neutralized_ic_accepts_signal_delay():
     f, _, r, _ = _make_factor_and_returns_panel()
     sector = pd.DataFrame(
         np.random.choice(["A", "B", "C"], f.shape),
-        index=f.index, columns=f.columns,
+        index=f.index,
+        columns=f.columns,
     )
     FactorEval.neutralized_ic(f, r, sector, signal_delay=0)
     FactorEval.neutralized_ic(f, r, sector, signal_delay=1)
@@ -199,7 +202,8 @@ def test_bug_b_conditional_ic_accepts_signal_delay():
     f, _, r, _ = _make_factor_and_returns_panel(n_symbols=200)
     cond = pd.DataFrame(
         np.random.choice([0.0, 1.0], f.shape),
-        index=f.index, columns=f.columns,
+        index=f.index,
+        columns=f.columns,
     )
     FactorEval.conditional_ic(f, r, cond, condition=">0", signal_delay=0)
     FactorEval.conditional_ic(f, r, cond, condition=">0", signal_delay=1)
@@ -241,7 +245,8 @@ def test_bug_d_fast_ic_eval_sparse_factor_not_misclassified_as_market_level():
     # 构造一个超稀疏因子: 100 天中只有 5 天有值, 50 只股票
     rng = np.random.default_rng(42)
     factor = pd.DataFrame(
-        np.nan, index=pd.date_range("2024-01-01", periods=100, freq="B"),
+        np.nan,
+        index=pd.date_range("2024-01-01", periods=100, freq="B"),
         columns=[f"S{i:03d}.SZ" for i in range(50)],
     )
     # 仅在最后 5 天填充数据
@@ -250,7 +255,8 @@ def test_bug_d_fast_ic_eval_sparse_factor_not_misclassified_as_market_level():
     # 构造收益面板
     returns = pd.DataFrame(
         rng.normal(0, 0.02, (100, 50)),
-        index=factor.index, columns=factor.columns,
+        index=factor.index,
+        columns=factor.columns,
     )
 
     # 旧 bug: is_market_level 会误触, 走 60d rolling,
@@ -258,8 +264,9 @@ def test_bug_d_fast_ic_eval_sparse_factor_not_misclassified_as_market_level():
     # 新修复: is_market_level=False (n_valid_per_row median=0, eligible_rows<30)
     # → 走 cross_sectional IC → 但有效日 < min_dates=20 → continue → 返回空
     # 两者都返回空, 但路径不同. 验证不报错 + 返回空
-    result = fast_ic_eval({"sparse_factor": factor}, returns,
-                          min_dates=20, min_stocks=30)
+    result = fast_ic_eval(
+        {"sparse_factor": factor}, returns, min_dates=20, min_stocks=30
+    )
     assert len(result) == 0, f"稀疏因子应被跳过, 实际 rows={len(result)}"
 
 
@@ -275,11 +282,13 @@ def test_bug_d_fast_ic_eval_normal_factor_uses_cross_sectional_path():
     )
     returns = pd.DataFrame(
         rng.normal(0, 0.02, (100, 50)),
-        index=factor.index, columns=factor.columns,
+        index=factor.index,
+        columns=factor.columns,
     )
 
-    result = fast_ic_eval({"normal_factor": factor}, returns,
-                          min_dates=20, min_stocks=30)
+    result = fast_ic_eval(
+        {"normal_factor": factor}, returns, min_dates=20, min_stocks=30
+    )
     assert len(result) > 0, "正常因子应被评估"
     assert "ic_mean" in result.columns
 
@@ -290,7 +299,8 @@ def test_bug_d_fast_ic_eval_perfect_market_level_factor_recognized():
 
     # 构造一个真正横截面 std=0 的因子: 每行同值
     factor = pd.DataFrame(
-        np.nan, index=pd.date_range("2024-01-01", periods=100, freq="B"),
+        np.nan,
+        index=pd.date_range("2024-01-01", periods=100, freq="B"),
         columns=[f"S{i:03d}.SZ" for i in range(50)],
     )
     # 每行同值 (横截面 std=0), 但跨日有变化
@@ -300,11 +310,13 @@ def test_bug_d_fast_ic_eval_perfect_market_level_factor_recognized():
 
     returns = pd.DataFrame(
         np.random.default_rng(42).normal(0, 0.02, (100, 50)),
-        index=factor.index, columns=factor.columns,
+        index=factor.index,
+        columns=factor.columns,
     )
 
-    result = fast_ic_eval({"market_level_factor": factor}, returns,
-                          min_dates=20, min_stocks=30)
+    result = fast_ic_eval(
+        {"market_level_factor": factor}, returns, min_dates=20, min_stocks=30
+    )
     # 真正 market_level 因子应进入 60d rolling 分支, 返回结果
     # 但 60d rolling 与独立 daily ret 的 IC 可能不显著 / 不足 min_dates
     # 仅验证不报错 + 不崩溃 (旧 bug 不会判定此为 market_level, 因为 n_valid_per_row >= 50 也不为空的)
@@ -322,7 +334,8 @@ def test_bug_e_long_short_sparse_factor_autodegrades_n_groups():
 
     rng = np.random.default_rng(42)
     factor = pd.DataFrame(
-        np.nan, index=pd.date_range("2024-01-01", periods=100, freq="B"),
+        np.nan,
+        index=pd.date_range("2024-01-01", periods=100, freq="B"),
         columns=[f"S{i:03d}.SZ" for i in range(50)],
     )
     # 仅每天 ~8 个非空 (n_groups=10 时 < 40, 应降级)
@@ -331,7 +344,8 @@ def test_bug_e_long_short_sparse_factor_autodegrades_n_groups():
 
     returns = pd.DataFrame(
         rng.normal(0, 0.02, factor.shape),
-        index=factor.index, columns=factor.columns,
+        index=factor.index,
+        columns=factor.columns,
     )
 
     # n_groups=10 调用, median非空/day ≈ 8 → 8 < 40, 应降级到 n_groups=2
@@ -354,7 +368,8 @@ def test_bug_e_long_short_dense_factor_keeps_n_groups():
     )
     returns = pd.DataFrame(
         rng.normal(0, 0.02, factor.shape),
-        index=factor.index, columns=factor.columns,
+        index=factor.index,
+        columns=factor.columns,
     )
     # median非空/day = 200 >> 10*4=40, 不应降级
     ls = FactorEval.long_short(factor, returns, n_groups=10)

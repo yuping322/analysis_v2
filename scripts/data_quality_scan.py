@@ -34,8 +34,11 @@ REPORT_FILE = OUTPUT_DIR / "report.md"
 
 # Load schemas for dtype mapping
 SCHEMA_DTYPE_MAP = {
-    "string": "large_string", "date": "timestamp[us]", "float64": "double",
-    "int64": "int64", "bool": "bool",
+    "string": "large_string",
+    "date": "timestamp[us]",
+    "float64": "double",
+    "int64": "int64",
+    "bool": "bool",
 }
 
 
@@ -91,12 +94,17 @@ def estimate_size(storage_layer: str, table_name: str) -> tuple[int, float]:
 
 
 PYARROW_TO_PD = {
-    "large_string": "string", "string": "string",
-    "double": "float64", "float": "float64",
-    "int64": "int64", "int32": "int64",
+    "large_string": "string",
+    "string": "string",
+    "double": "float64",
+    "float": "float64",
+    "int64": "int64",
+    "int32": "int64",
     "bool": "bool",
-    "timestamp[us]": "date", "timestamp[ms]": "date",
-    "date32[day]": "date", "date64[ms]": "date",
+    "timestamp[us]": "date",
+    "timestamp[ms]": "date",
+    "date32[day]": "date",
+    "date64[ms]": "date",
 }
 
 
@@ -180,7 +188,9 @@ def check_single_table(table_name: str) -> dict:
                 actual = actual_dtypes[col]
                 expected_pa = SCHEMA_DTYPE_MAP.get(expected_type, expected_type)
                 if _dtype_mismatch(expected_pa, actual):
-                    dtype_issues_list.append(f"{col}:{expected_type}:{dtype_label(actual)}")
+                    dtype_issues_list.append(
+                        f"{col}:{expected_type}:{dtype_label(actual)}"
+                    )
         if dtype_issues_list:
             result["dtype_issues"] = "|".join(dtype_issues_list)
 
@@ -200,9 +210,12 @@ def check_single_table(table_name: str) -> dict:
         result["partition_consistency_score"] = "100"
         # Score
         score = _calc_health_score(
-            exists=True, missing_cols=missing, extra_cols=extra,
+            exists=True,
+            missing_cols=missing,
+            extra_cols=extra,
             dtype_issues=dtype_issues_list,
-            pk_dup=result.get("pk_duplicate_ratio", ""), partition_col_in_file=True,
+            pk_dup=result.get("pk_duplicate_ratio", ""),
+            partition_col_in_file=True,
             partition_consistent=True,
         )
         result["health_score"] = score
@@ -241,9 +254,20 @@ def check_single_table(table_name: str) -> dict:
         part_dir = base / f"{partition_col}={pval}"
         if not part_dir.exists():
             # try common alternatives
-            for alt_col in ("date", "report_date", "announce_date", "release_date",
-                            "survey_date", "ex_date", "effective_date", "fetch_date",
-                            "pub_date", "trade_date", "disclosure_date", "q_date"):
+            for alt_col in (
+                "date",
+                "report_date",
+                "announce_date",
+                "release_date",
+                "survey_date",
+                "ex_date",
+                "effective_date",
+                "fetch_date",
+                "pub_date",
+                "trade_date",
+                "disclosure_date",
+                "q_date",
+            ):
                 alt = base / f"{alt_col}={pval}"
                 if alt.exists():
                     part_dir = alt
@@ -324,7 +348,9 @@ def check_single_table(table_name: str) -> dict:
 
     total_sampled = len(partition_col_sets)
     bad_count = len(inconsistent_partitions)
-    consistency_score = round((1 - bad_count / total_sampled) * 100, 1) if total_sampled > 0 else 100
+    consistency_score = (
+        round((1 - bad_count / total_sampled) * 100, 1) if total_sampled > 0 else 100
+    )
     result["partition_consistency_score"] = str(consistency_score)
 
     # PK duplicate check (first partition, actual data read)
@@ -333,9 +359,20 @@ def check_single_table(table_name: str) -> dict:
         first_pval = parts[sample_indices[0]]
         first_dir = base / f"{partition_col}={first_pval}"
         if not first_dir.exists():
-            for alt_col in ("date", "report_date", "announce_date", "release_date",
-                            "survey_date", "ex_date", "effective_date", "fetch_date",
-                            "pub_date", "trade_date", "disclosure_date", "q_date"):
+            for alt_col in (
+                "date",
+                "report_date",
+                "announce_date",
+                "release_date",
+                "survey_date",
+                "ex_date",
+                "effective_date",
+                "fetch_date",
+                "pub_date",
+                "trade_date",
+                "disclosure_date",
+                "q_date",
+            ):
                 alt = base / f"{alt_col}={first_pval}"
                 if alt.exists():
                     first_dir = alt
@@ -357,9 +394,12 @@ def check_single_table(table_name: str) -> dict:
     pk_dup_val = float(pk_dup_ratio) if pk_dup_ratio else 0.0
     is_consistent = bad_count == 0
     score = _calc_health_score(
-        exists=True, missing_cols=missing, extra_cols=extra,
+        exists=True,
+        missing_cols=missing,
+        extra_cols=extra,
         dtype_issues=dtype_issues_list,
-        pk_dup=pk_dup_val, partition_col_in_file=part_col_in_file,
+        pk_dup=pk_dup_val,
+        partition_col_in_file=part_col_in_file,
         partition_consistent=is_consistent,
     )
     result["health_score"] = score
@@ -373,8 +413,12 @@ def check_single_table(table_name: str) -> dict:
             "partition_col": partition_col,
             "expected_cols": sorted(reference_cols),
             "actual_cols": sorted(partition_col_sets.get(pval, set())),
-            "missing_in_partition": sorted(reference_cols - partition_col_sets.get(pval, set())),
-            "extra_in_partition": sorted(partition_col_sets.get(pval, set()) - reference_cols),
+            "missing_in_partition": sorted(
+                reference_cols - partition_col_sets.get(pval, set())
+            ),
+            "extra_in_partition": sorted(
+                partition_col_sets.get(pval, set()) - reference_cols
+            ),
         }
         with open(DRIFTS_FILE, "a") as f:
             f.write(json.dumps(drift, ensure_ascii=False) + "\n")
@@ -394,9 +438,15 @@ def _dtype_mismatch(expected: str, actual: str) -> bool:
     return expected_normalized != actual_normalized
 
 
-def _calc_health_score(exists: bool, missing_cols: set, extra_cols: set,
-                       dtype_issues: list, pk_dup: float | str,
-                       partition_col_in_file: bool, partition_consistent: bool) -> int:
+def _calc_health_score(
+    exists: bool,
+    missing_cols: set,
+    extra_cols: set,
+    dtype_issues: list,
+    pk_dup: float | str,
+    partition_col_in_file: bool,
+    partition_consistent: bool,
+) -> int:
     if not exists:
         return 0
     score = 100
@@ -455,52 +505,88 @@ def main():
             results.append(r)
         except Exception as e:
             tb = traceback.format_exc()
-            log(f"[{i+1}/{total}] ERROR {name}: {e}")
+            log(f"[{i + 1}/{total}] ERROR {name}: {e}")
             errors.append({"table": name, "error": str(e)})
-            results.append({
-                "table": name, "storage_layer": "", "partitions": 0,
-                "total_files": 0, "size_mb": 0.0, "schema_cols": 0,
-                "actual_cols_unique": 0, "missing_cols": "", "extra_cols": "",
-                "dtype_issues": "", "pk_duplicate_ratio": "",
-                "partition_col_in_file": "", "first_bad_partition": "",
-                "last_good_partition": "", "partition_consistency_score": "",
-                "health_score": 0, "health_status": "MISSING", "sample_rows": "",
-                "error": str(e),
-            })
+            results.append(
+                {
+                    "table": name,
+                    "storage_layer": "",
+                    "partitions": 0,
+                    "total_files": 0,
+                    "size_mb": 0.0,
+                    "schema_cols": 0,
+                    "actual_cols_unique": 0,
+                    "missing_cols": "",
+                    "extra_cols": "",
+                    "dtype_issues": "",
+                    "pk_duplicate_ratio": "",
+                    "partition_col_in_file": "",
+                    "first_bad_partition": "",
+                    "last_good_partition": "",
+                    "partition_consistency_score": "",
+                    "health_score": 0,
+                    "health_status": "MISSING",
+                    "sample_rows": "",
+                    "error": str(e),
+                }
+            )
 
         score = results[-1].get("health_score", 0)
         if (i + 1) % 10 == 0:
-            log(f"[{i+1}/{total}] done {name} score={score}")
+            log(f"[{i + 1}/{total}] done {name} score={score}")
 
     elapsed = time.time() - start_time
 
     # Write CSV
     df = pd.DataFrame(results)
     csv_cols = [
-        "table", "storage_layer", "partitions", "total_files", "size_mb",
-        "schema_cols", "actual_cols_unique",
-        "missing_cols", "extra_cols", "dtype_issues",
-        "pk_duplicate_ratio", "partition_col_in_file",
-        "first_bad_partition", "last_good_partition",
-        "partition_consistency_score", "health_score", "health_status",
-        "sample_rows", "error",
+        "table",
+        "storage_layer",
+        "partitions",
+        "total_files",
+        "size_mb",
+        "schema_cols",
+        "actual_cols_unique",
+        "missing_cols",
+        "extra_cols",
+        "dtype_issues",
+        "pk_duplicate_ratio",
+        "partition_col_in_file",
+        "first_bad_partition",
+        "last_good_partition",
+        "partition_consistency_score",
+        "health_score",
+        "health_status",
+        "sample_rows",
+        "error",
     ]
     df[csv_cols].to_csv(CSV_FILE, index=False)
     log(f"CSV written: {len(results)} rows")
 
     # Write report
-    summary_line = f"Total tables: {total}, elapsed: {elapsed:.1f}s, errors: {len(errors)}"
+    summary_line = (
+        f"Total tables: {total}, elapsed: {elapsed:.1f}s, errors: {len(errors)}"
+    )
     log(summary_line)
 
     status_counts = {"OK": 0, "WARN": 0, "BAD": 0, "MISSING": 0}
     for r in results:
-        status_counts[r.get("health_status", "MISSING")] = status_counts.get(r.get("health_status", "MISSING"), 0) + 1
+        status_counts[r.get("health_status", "MISSING")] = (
+            status_counts.get(r.get("health_status", "MISSING"), 0) + 1
+        )
 
-    exists_count = sum(1 for r in results if r.get("error") not in ("no_partitions_found", "no_files_found", "not_registered") and r.get("health_status") != "MISSING")
+    exists_count = sum(
+        1
+        for r in results
+        if r.get("error")
+        not in ("no_partitions_found", "no_files_found", "not_registered")
+        and r.get("health_status") != "MISSING"
+    )
     not_exists_count = total - exists_count
 
     # Layer stats
     from collections import Counter
+
     layer_status = {}
     for r in results:
         layer = r.get("storage_layer", "unknown")
@@ -516,7 +602,12 @@ def main():
     worst_15 = [r for r in sorted_by_score if r.get("health_score", 0) > 0][:15]
 
     # Missing tables
-    missing_tables = [r for r in results if r.get("error") in ("no_partitions_found", "no_files_found") or (not r.get("error") and r.get("health_status") == "MISSING")]
+    missing_tables = [
+        r
+        for r in results
+        if r.get("error") in ("no_partitions_found", "no_files_found")
+        or (not r.get("error") and r.get("health_status") == "MISSING")
+    ]
     not_found_tables = [r for r in results if r.get("error") == "not_registered"]
 
     # Dtype inconsistency summary
@@ -560,7 +651,9 @@ def main():
     for layer in sorted(layer_status.keys()):
         c = layer_status[layer]
         total_layer = sum(c.values())
-        lines.append(f"| {layer} | {total_layer} | {c.get('OK', 0)} | {c.get('WARN', 0)} | {c.get('BAD', 0)} | {c.get('MISSING', 0)} |")
+        lines.append(
+            f"| {layer} | {total_layer} | {c.get('OK', 0)} | {c.get('WARN', 0)} | {c.get('BAD', 0)} | {c.get('MISSING', 0)} |"
+        )
     lines.append("")
 
     lines.append("## 评分最差的 15 张表")
@@ -575,18 +668,20 @@ def main():
         pif = r.get("partition_col_in_file", "")
         pcs = r.get("partition_consistency_score", "")
         if mc:
-            issues.append(f"缺{mc.count(',')+1}列")
+            issues.append(f"缺{mc.count(',') + 1}列")
         if ec:
-            issues.append(f"多{ec.count(',')+1}列")
+            issues.append(f"多{ec.count(',') + 1}列")
         if di:
-            issues.append(f"dtype({di.count('|')+1}处)")
+            issues.append(f"dtype({di.count('|') + 1}处)")
         if pk and float(pk) > 0:
             issues.append(f"PK重复{pk}")
         if pif == "False":
             issues.append("分区列在文件内")
         if pcs and float(pcs) < 100:
             issues.append(f"分区不一致({pcs}%)")
-        lines.append(f"| {rank} | {r['table']} | {r.get('storage_layer','')} | {r.get('health_score',0)} | {r.get('health_status','')} | {'; '.join(issues)} |")
+        lines.append(
+            f"| {rank} | {r['table']} | {r.get('storage_layer', '')} | {r.get('health_score', 0)} | {r.get('health_status', '')} | {'; '.join(issues)} |"
+        )
     lines.append("")
 
     if missing_tables:
@@ -595,7 +690,7 @@ def main():
         lines.append("|---|---|---|")
         for r in missing_tables:
             err = r.get("error", "no_data")
-            lines.append(f"| {r['table']} | {r.get('storage_layer','')} | {err} |")
+            lines.append(f"| {r['table']} | {r.get('storage_layer', '')} | {err} |")
         lines.append("")
 
     if not_found_tables:
@@ -617,7 +712,9 @@ def main():
     lines.append(f"- **总数据量**: {sum(r.get('size_mb', 0) for r in results):.0f} MB")
     lines.append(f"- **总分区分量**: {sum(r.get('partitions', 0) for r in results):,}")
     lines.append(f"- **总文件数**: {sum(r.get('total_files', 0) for r in results):,}")
-    lines.append(f"- **待处理问题表**: {status_counts.get('WARN', 0) + status_counts.get('BAD', 0)} 张")
+    lines.append(
+        f"- **待处理问题表**: {status_counts.get('WARN', 0) + status_counts.get('BAD', 0)} 张"
+    )
     lines.append("")
 
     with open(REPORT_FILE, "w") as f:

@@ -9,6 +9,7 @@
     - report.md:  人读子集验证报告
     - manifest.json
 """
+
 from __future__ import annotations
 
 from _shared import RunContext, setup_logging
@@ -43,8 +44,14 @@ def fetch_bond_list(logger) -> list[dict]:
     }
     df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
     # 自动建双低 (如果原表没给)
-    if "double_low_raw" not in df.columns and "price" in df.columns and "premium_rate" in df.columns:
-        df["double_low_raw"] = df["price"].astype(float) + df["premium_rate"].astype(float)
+    if (
+        "double_low_raw" not in df.columns
+        and "price" in df.columns
+        and "premium_rate" in df.columns
+    ):
+        df["double_low_raw"] = df["price"].astype(float) + df["premium_rate"].astype(
+            float
+        )
     return df.to_dict(orient="records")
 
 
@@ -53,9 +60,13 @@ def rank_double_low(bonds: list[dict]) -> list[dict]:
     import pandas as pd
 
     df = pd.DataFrame(bonds)
-    df["double_low"] = pd.to_numeric(df.get("double_low_raw", float("nan")), errors="coerce")
+    df["double_low"] = pd.to_numeric(
+        df.get("double_low_raw", float("nan")), errors="coerce"
+    )
     df["price_num"] = pd.to_numeric(df.get("price", float("nan")), errors="coerce")
-    df["prem_num"] = pd.to_numeric(df.get("premium_rate", float("nan")), errors="coerce")
+    df["prem_num"] = pd.to_numeric(
+        df.get("premium_rate", float("nan")), errors="coerce"
+    )
     # 双低 = 现价 rank + 溢价率 rank (等权)
     price_rank = df["price_num"].rank(pct=True)
     prem_rank = df["prem_num"].rank(pct=True)
@@ -69,7 +80,11 @@ def rank_double_low(bonds: list[dict]) -> list[dict]:
         for k in ("double_low_raw", "double_low", "price_num", "prem_num"):
             if k in rec:
                 v = rec[k]
-                rec[k] = round(float(v), 2) if isinstance(v, (int, float)) and not pd.isna(v) else None
+                rec[k] = (
+                    round(float(v), 2)
+                    if isinstance(v, (int, float)) and not pd.isna(v)
+                    else None
+                )
         out.append(rec)
     return out
 
@@ -83,8 +98,16 @@ def evaluate_top20(ranked: list[dict], logger) -> dict:
     import pandas as pd
 
     df = pd.DataFrame(top20)
-    price_mean = float(df["price_num"].mean()) if "price_num" in df and not df["price_num"].isna().all() else float("nan")
-    prem_mean = float(df["prem_num"].mean()) if "prem_num" in df and not df["prem_num"].isna().all() else float("nan")
+    price_mean = (
+        float(df["price_num"].mean())
+        if "price_num" in df and not df["price_num"].isna().all()
+        else float("nan")
+    )
+    prem_mean = (
+        float(df["prem_num"].mean())
+        if "prem_num" in df and not df["prem_num"].isna().all()
+        else float("nan")
+    )
     # 可转债合格性检查
     issues: list[str] = []
     if pd.notna(prem_mean) and prem_mean > 80:
@@ -92,7 +115,9 @@ def evaluate_top20(ranked: list[dict], logger) -> dict:
     if price_mean > 130:
         issues.append(f"Top-20 均价 {price_mean:.1f} > 130, 可能含强赎风险券")
     # 成交额覆盖 (看看这些是不是有流动性)
-    vol_col = "volume" if "volume" in df.columns and not df["volume"].isna().all() else None
+    vol_col = (
+        "volume" if "volume" in df.columns and not df["volume"].isna().all() else None
+    )
     low_vol_count = 0
     if vol_col:
         vol = pd.to_numeric(df[vol_col], errors="coerce").fillna(0)

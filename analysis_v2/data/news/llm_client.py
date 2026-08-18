@@ -39,17 +39,19 @@ def call_llm(
         "DEEPSEEK_MODEL", "deepseek-chat"
     )
     if not api_key:
-        raise RuntimeError(
-            "LLM_API_KEY not found. Set LLM_API_KEY in .env"
-        )
+        msg = "LLM_API_KEY not found. Set LLM_API_KEY in .env"
+        raise RuntimeError(msg)
 
     try:
         from openai import OpenAI
     except ImportError:
-        raise RuntimeError(
+        msg = (
             "openai package not installed. "
             "Install it with: uv add openai  "
             "or: pip install openai"
+        )
+        raise RuntimeError(
+            msg
         )
 
     client = OpenAI(api_key=api_key, base_url=base_url)

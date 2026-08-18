@@ -31,8 +31,8 @@ def _extract_configs_from_source() -> dict:
             target = node.target if isinstance(node, ast.AnnAssign) else node.targets[0]
             if isinstance(target, ast.Name) and target.id == "STRATEGY_A_CONFIGS":
                 return ast.literal_eval(node.value)
-    raise RuntimeError("STRATEGY_A_CONFIGS not found in source")
-
+    msg = "STRATEGY_A_CONFIGS not found in source"
+    raise RuntimeError(msg)
 
 
 class TestStrategyAConfigs:
@@ -62,9 +62,10 @@ class TestStrategyAConfigs:
     def test_config_names_follow_convention(self, configs):
         """Config names must follow convention: S<number>_<DescriptiveName>."""
         import re as _re
+
         seen = set()
         for name in configs:
-            assert _re.match(r'^S\d+_[A-Z][a-zA-Z0-9]*$', name), (
+            assert _re.match(r"^S\d+_[A-Z][a-zA-Z0-9]*$", name), (
                 f"Config key '{name}' does not follow S<N>_<Name> convention"
             )
             assert name not in seen, f"Duplicate config key: {name}"
@@ -86,6 +87,7 @@ class TestStrategyARegistry:
     @pytest.fixture(scope="module")
     def registry(self):
         from analysis_v2.strategies import strategy_registry
+
         return strategy_registry
 
     @pytest.mark.slow
@@ -106,6 +108,5 @@ class TestStrategyARegistry:
         registered = {m.name for m in registry.list()}
         for name in configs:
             assert name in registered, (
-                f"Config '{name}' not registered. "
-                f"All: {sorted(registered)}"
+                f"Config '{name}' not registered. All: {sorted(registered)}"
             )

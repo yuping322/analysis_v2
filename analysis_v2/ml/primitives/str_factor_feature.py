@@ -90,7 +90,8 @@ class STRFactorFeature:
         elif isinstance(ohlcv.columns, pd.MultiIndex) or len(ohlcv.columns) > 0:
             close = ohlcv.iloc[:, 0]
         else:
-            raise ValueError("STRFactorFeature: cannot find close prices in ohlcv")
+            msg = "STRFactorFeature: cannot find close prices in ohlcv"
+            raise ValueError(msg)
 
         logger.info(
             "STRFactorFeature: computing STR(window=%d, delta=%.1f)",
@@ -149,12 +150,12 @@ class STRFactorFeature:
         abs_ret = ret.abs() ** self.delta
         sign_ret = np.sign(ret)
 
-        num = (abs_ret * sign_ret).rolling(
-            self.window, min_periods=max(2, self.window // 2)
-        ).sum()
-        den = abs_ret.rolling(
-            self.window, min_periods=max(2, self.window // 2)
-        ).sum()
+        num = (
+            (abs_ret * sign_ret)
+            .rolling(self.window, min_periods=max(2, self.window // 2))
+            .sum()
+        )
+        den = abs_ret.rolling(self.window, min_periods=max(2, self.window // 2)).sum()
 
         return num / den.replace(0, np.nan)
 

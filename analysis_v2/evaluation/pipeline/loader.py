@@ -120,9 +120,7 @@ class DataLoader:
         close.index.name = "date"
         close.columns = close.columns.astype(str)
         self._raw_columns = {
-            c: ohlcv[c].sort_index().sort_index(axis=1)
-            for c in cols
-            if c in ohlcv
+            c: ohlcv[c].sort_index().sort_index(axis=1) for c in cols if c in ohlcv
         }
         for key in self._raw_columns:
             self._raw_columns[key].index = pd.to_datetime(self._raw_columns[key].index)
@@ -163,7 +161,8 @@ class DataLoader:
         )
         if panels:
             logger.info(
-                "Loaded %d factor panels via FactorCache", len(panels),
+                "Loaded %d factor panels via FactorCache",
+                len(panels),
             )
         else:
             missing = [f for f in factor_names if f not in panels]
@@ -171,7 +170,9 @@ class DataLoader:
                 logger.warning(
                     "Factors not found in FactorCache for %s..%s: %s. "
                     "Run 'analysis-v2 factor pool' or 'analysis-v2 factor factor-batch' to compute.",
-                    start_date or "all", end_date or "all", missing,
+                    start_date or "all",
+                    end_date or "all",
+                    missing,
                 )
         return panels
 

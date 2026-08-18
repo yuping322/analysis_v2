@@ -17,7 +17,9 @@ warnings.filterwarnings("ignore", category=UserWarning)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 HTML_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "html"
 LOG_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "logs"
-SUMMARY_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+SUMMARY_DIR = (
+    PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+)
 RESULTS_TSV = SUMMARY_DIR / "results.tsv"
 MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
 
@@ -82,7 +84,9 @@ def run_one_worker(args: tuple) -> tuple:
             factor_wide = factor_wide[keep]
 
         # Load close prices
-        date_range = pd.date_range(factor_wide.index[0], factor_wide.index[-1], freq="B")
+        date_range = pd.date_range(
+            factor_wide.index[0], factor_wide.index[-1], freq="B"
+        )
         date_strs = [d.strftime("%Y-%m-%d") for d in date_range]
         close_wide = load_close_from_market(date_strs)
 
@@ -189,10 +193,19 @@ def main():
             try:
                 status, fac, size_kb, elapsed, info = future.result()
             except Exception as e:
-                status, fac, size_kb, elapsed, info = ("FAIL", factor, 0, 0, f"Crash: {e}")
+                status, fac, size_kb, elapsed, info = (
+                    "FAIL",
+                    factor,
+                    0,
+                    0,
+                    f"Crash: {e}",
+                )
 
             results.append((status, fac, size_kb, elapsed, info))
-            print(f"[{completed}/{len(remaining)}] {fac}: {status} {size_kb}KB {elapsed}s {info}", flush=True)
+            print(
+                f"[{completed}/{len(remaining)}] {fac}: {status} {size_kb}KB {elapsed}s {info}",
+                flush=True,
+            )
 
             # Write log
             log_path = LOG_DIR / f"{fac}.log"
@@ -208,7 +221,11 @@ def main():
                     with open(RESULTS_TSV) as f:
                         for line in f:
                             parts = line.strip().split("\t")
-                            if len(parts) >= 2 and parts[1] in newly_done and parts[0] == "FAIL":
+                            if (
+                                len(parts) >= 2
+                                and parts[1] in newly_done
+                                and parts[0] == "FAIL"
+                            ):
                                 continue  # Skip old FAIL entry, will be replaced
                             lines_to_keep.append(line.rstrip("\n"))
 
@@ -223,12 +240,15 @@ def main():
                 elapsed_total = time.time() - t_total
                 eta = elapsed_total / completed * (len(remaining) - completed)
                 ok_so_far = sum(1 for r in results if r[0] == "OK")
-                print(f"  --- Progress: {completed}/{len(remaining)}, OK={ok_so_far}, ETA={eta/60:.0f}min ---", flush=True)
+                print(
+                    f"  --- Progress: {completed}/{len(remaining)}, OK={ok_so_far}, ETA={eta / 60:.0f}min ---",
+                    flush=True,
+                )
 
     ok_count = sum(1 for r in results if r[0] == "OK")
     fail_count = sum(1 for r in results if r[0] == "FAIL")
     total_elapsed = time.time() - t_total
-    print(f"\n=== DONE ({total_elapsed/60:.0f} min) ===", flush=True)
+    print(f"\n=== DONE ({total_elapsed / 60:.0f} min) ===", flush=True)
     print(f"OK: {ok_count}, FAIL: {fail_count}", flush=True)
 
 

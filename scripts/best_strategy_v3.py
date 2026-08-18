@@ -30,25 +30,31 @@ import pyarrow.parquet as pq
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FACTORS_DIR = os.path.join(PROJECT_ROOT, "data_cache", "factors")
-STOCK_DIR = os.path.join(PROJECT_ROOT, "data_cache", "market_data", "daily", "stock_daily")
-INDEX_DIR = os.path.join(PROJECT_ROOT, "data_cache", "market_data", "daily", "index_daily")
-OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "research", "best_strategy_v3")
+STOCK_DIR = os.path.join(
+    PROJECT_ROOT, "data_cache", "market_data", "daily", "stock_daily"
+)
+INDEX_DIR = os.path.join(
+    PROJECT_ROOT, "data_cache", "market_data", "daily", "index_daily"
+)
+OUTPUT_DIR = os.path.join(
+    PROJECT_ROOT, "data_cache", "temp", "research", "best_strategy_v3"
+)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # ─── 因子定义 ───────────────────────────────────────────
 
 FACTOR_DEFS = [
     #  (列名,       方向,    分组,    基础权重)
-    ("F_SCORE",        +1, "quality",  1.5),  # Piotroski F-Score
-    ("M_SCORE",        -1, "quality",  0.8),  # Beneish M-Score
-    ("sue",            +1, "momentum", 1.5),  # SUE
-    ("altman_z",       +1, "safety",   1.0),  # Altman Z-Score
-    ("yoy_roe",        +1, "growth",   1.0),  # ROE YoY
-    ("yoy_eps",        +1, "growth",   0.8),  # EPS YoY
-    ("ocfp",           +1, "quality",  1.0),  # OCF / Price
-    ("yoy_np_q",       +1, "growth",   0.5),  # NP QoQ
-    ("yoy_or_q",       +1, "growth",   0.5),  # Rev QoQ
-    ("current_ratio",  +1, "safety",   0.5),  # Current Ratio
+    ("F_SCORE", +1, "quality", 1.5),  # Piotroski F-Score
+    ("M_SCORE", -1, "quality", 0.8),  # Beneish M-Score
+    ("sue", +1, "momentum", 1.5),  # SUE
+    ("altman_z", +1, "safety", 1.0),  # Altman Z-Score
+    ("yoy_roe", +1, "growth", 1.0),  # ROE YoY
+    ("yoy_eps", +1, "growth", 0.8),  # EPS YoY
+    ("ocfp", +1, "quality", 1.0),  # OCF / Price
+    ("yoy_np_q", +1, "growth", 0.5),  # NP QoQ
+    ("yoy_or_q", +1, "growth", 0.5),  # Rev QoQ
+    ("current_ratio", +1, "safety", 0.5),  # Current Ratio
     ("debt_asset_ratio", -1, "safety", 0.8),  # Debt/Asset
     ("cash_to_current_liability", +1, "safety", 0.5),
 ]
@@ -61,6 +67,7 @@ for _, _, g, w in FACTOR_DEFS:
 
 
 # ─── 数据加载 ───────────────────────────────────────────
+
 
 def load_stock_returns(start_str, end_str):
     """加载股票日行情 (使用 ParquetFile 逐文件读取, 避免 schema merge 问题)"""
@@ -84,7 +91,9 @@ def load_stock_returns(start_str, end_str):
         try:
             pf = pq.ParquetFile(fp)
             avail = {c.name for c in pf.schema}
-            want = [c for c in ["symbol", "change_pct", "close", "volume"] if c in avail]
+            want = [
+                c for c in ["symbol", "change_pct", "close", "volume"] if c in avail
+            ]
             df = pf.read(columns=want).to_pandas()
             df["date"] = date_s
             frames.append(df)
@@ -93,13 +102,17 @@ def load_stock_returns(start_str, end_str):
             continue
 
     if not frames:
-        raise RuntimeError("No stock data loaded!")
+        msg = "No stock data loaded!"
+        raise RuntimeError(msg)
     result = pd.concat(frames, ignore_index=True)
     result["symbol"] = result["symbol"].str.lower().str.strip()
     result = result[result["change_pct"].notna() & (result["close"] > 0)]
-    print(f"  → {len(result):,} rows, {result['date'].nunique()}D, "
-          f"{result['symbol'].nunique()} stocks [{nfiles} files] "
-          f"in {time.time()-t0:.1f}s", flush=True)
+    print(
+        f"  → {len(result):,} rows, {result['date'].nunique()}D, "
+        f"{result['symbol'].nunique()} stocks [{nfiles} files] "
+        f"in {time.time() - t0:.1f}s",
+        flush=True,
+    )
     return result
 
 
@@ -132,7 +145,7 @@ def load_index_returns(start_str, end_str):
     result = pd.DataFrame(rows).sort_values("date").reset_index(drop=True)
     if len(result) > 0:
         result["return"] = result["close"].pct_change().fillna(0.0)
-        print(f"  Index: {len(result)} days in {time.time()-t0:.1f}s", flush=True)
+        print(f"  Index: {len(result)} days in {time.time() - t0:.1f}s", flush=True)
     return result
 
 
@@ -143,13 +156,17 @@ def load_factors_for(date_strs):
     frames = []
     for ds in date_strs:
         y, m, d = ds.split("-")
-        fp = os.path.join(FACTORS_DIR, "consolidated_v3", y, f"factors_{y}{m}{d}.parquet")
+        fp = os.path.join(
+            FACTORS_DIR, "consolidated_v3", y, f"factors_{y}{m}{d}.parquet"
+        )
         if not os.path.exists(fp):
             continue
         try:
             pf = pq.ParquetFile(fp)
             avail = {c.name for c in pf.schema}
-            want = ["symbol"] + [c for c in COL_NAMES if c in avail or c.lower() in avail]
+            want = ["symbol"] + [
+                c for c in COL_NAMES if c in avail or c.lower() in avail
+            ]
             want = list(dict.fromkeys(want))
             if len(want) <= 1:
                 continue
@@ -160,7 +177,8 @@ def load_factors_for(date_strs):
         except Exception:
             continue
     if not frames:
-        raise RuntimeError("No factors loaded!")
+        msg = "No factors loaded!"
+        raise RuntimeError(msg)
     result = pd.concat(frames, ignore_index=True)
     # 统一列名到小写 (因子列)
     remap = {}
@@ -171,12 +189,16 @@ def load_factors_for(date_strs):
                 remap[c] = lc
     if remap:
         result = result.rename(columns=remap)
-    print(f"  → {len(result):,} rows, {result['date'].nunique()} dates "
-          f"in {time.time()-t0:.1f}s", flush=True)
+    print(
+        f"  → {len(result):,} rows, {result['date'].nunique()} dates "
+        f"in {time.time() - t0:.1f}s",
+        flush=True,
+    )
     return result
 
 
 # ─── 因子复合得分 ─────────────────────────────────────────
+
 
 def compute_scores(factor_df):
     """截面 rank-normalized z-score, 分组加权复合"""
@@ -221,6 +243,7 @@ def compute_scores(factor_df):
 
 # ─── 动态权重 (滚动 IC) ──────────────────────────────────
 
+
 def compute_dynamic_weights(factor_df, returns_pivot, window=60):
     """基于滚动平均 IC 计算因子动态权重"""
     if len(factor_df) == 0 or returns_pivot.empty:
@@ -231,7 +254,7 @@ def compute_dynamic_weights(factor_df, returns_pivot, window=60):
     lc_names = [f[0].lower() for f in FACTOR_DEFS]
     base_w = {f[0].lower(): f[3] for f in FACTOR_DEFS}
     base_total = sum(base_w.values())
-    default_w = {k: v/base_total for k, v in base_w.items()}
+    default_w = {k: v / base_total for k, v in base_w.items()}
 
     weights = {}
     for i, ds in enumerate(all_dates):
@@ -239,7 +262,7 @@ def compute_dynamic_weights(factor_df, returns_pivot, window=60):
             weights[ds] = default_w
             continue
         # 滑动窗口计算平均 IC
-        window_dates = all_dates[max(0, i-window):i]
+        window_dates = all_dates[max(0, i - window) : i]
         ics = {}
         for col in lc_names:
             vals = []
@@ -261,13 +284,14 @@ def compute_dynamic_weights(factor_df, returns_pivot, window=60):
             ics[col] = np.mean(vals) if vals else 0.0
         total_abs = sum(abs(v) for v in ics.values())
         if total_abs > 0:
-            weights[ds] = {k: abs(v)/total_abs for k, v in ics.items()}
+            weights[ds] = {k: abs(v) / total_abs for k, v in ics.items()}
         else:
             weights[ds] = default_w
     return weights
 
 
 # ─── 市场状态检测 ───────────────────────────────────────
+
 
 def detect_regime(returns_pivot, window=20):
     """基于截面波动率分位数检测市场状态"""
@@ -293,14 +317,24 @@ def detect_regime(returns_pivot, window=20):
         else:
             regimes[ds] = "NORMAL"
     rs = pd.Series(regimes)
-    print(f"  Regime: HV={(rs=='HIGH_VOL').sum()} N={(rs=='NORMAL').sum()} LV={(rs=='LOW_VOL').sum()}", flush=True)
+    print(
+        f"  Regime: HV={(rs == 'HIGH_VOL').sum()} N={(rs == 'NORMAL').sum()} LV={(rs == 'LOW_VOL').sum()}",
+        flush=True,
+    )
     return rs
 
 
 # ─── 回测引擎 ────────────────────────────────────────────
 
-def run_backtest(returns_df, factor_scores, rebalance_dates,
-                 regime_series=None, top_pct=0.2, cost_rate=0.0015):
+
+def run_backtest(
+    returns_df,
+    factor_scores,
+    rebalance_dates,
+    regime_series=None,
+    top_pct=0.2,
+    cost_rate=0.0015,
+):
     """截面因子排序回测
 
     逻辑:
@@ -309,7 +343,9 @@ def run_backtest(returns_df, factor_scores, rebalance_dates,
       - HIGH_VOL 时持仓减半
       - 扣除双边交易成本
     """
-    ret_pivot = returns_df.pivot_table(index="date", columns="symbol", values="change_pct")
+    ret_pivot = returns_df.pivot_table(
+        index="date", columns="symbol", values="change_pct"
+    )
     if isinstance(ret_pivot.index[0], str):
         ret_pivot.index = pd.to_datetime(ret_pivot.index)
     all_dates = list(ret_pivot.index)
@@ -416,30 +452,37 @@ def _compute_metrics(strat, bench):
 
 # ─── 报告 ────────────────────────────────────────────────
 
+
 def print_report(strat, bench, metrics, regime_series, label, actual_rb):
     tag = label.strip().replace(" ", "_")
     fmt_row = "  {:<25} {:>10} {:>10} {:>10}"
 
-    print(f"\n  {'='*60}")
+    print(f"\n  {'=' * 60}")
     print(f"  RESULTS {label}")
-    print(f"  {'='*60}")
-    print(f"  Period: {strat.index[0].strftime('%Y-%m-%d')} → "
-          f"{strat.index[-1].strftime('%Y-%m-%d')}")
-    print(f"  Days={metrics['num_days']} ({metrics['years']:.1f}y)  "
-          f"Rebal={len(actual_rb)} AvgPos={metrics.get('avg_positions',0):.0f}")
+    print(f"  {'=' * 60}")
+    print(
+        f"  Period: {strat.index[0].strftime('%Y-%m-%d')} → "
+        f"{strat.index[-1].strftime('%Y-%m-%d')}"
+    )
+    print(
+        f"  Days={metrics['num_days']} ({metrics['years']:.1f}y)  "
+        f"Rebal={len(actual_rb)} AvgPos={metrics.get('avg_positions', 0):.0f}"
+    )
 
     print(f"\n  {'Metric':<25} {'Strategy':>10} {'Benchmark':>10} {'Excess':>10}")
-    print(f"  {'-'*55}")
-    kws = [("total_return", "Total Return"),
-           ("ann_return", "Ann. Return"),
-           ("ann_vol", "Ann. Vol"),
-           ("sharpe", "Sharpe"),
-           ("max_drawdown", "Max DD"),
-           ("excess_return", "Excess Return"),
-           ("info_ratio", "Info Ratio"),
-           ("win_rate", "Win Rate"),
-           ("monthly_win_rate", "Month Win Rate"),
-           ("avg_turnover", "Avg Turnover")]
+    print(f"  {'-' * 55}")
+    kws = [
+        ("total_return", "Total Return"),
+        ("ann_return", "Ann. Return"),
+        ("ann_vol", "Ann. Vol"),
+        ("sharpe", "Sharpe"),
+        ("max_drawdown", "Max DD"),
+        ("excess_return", "Excess Return"),
+        ("info_ratio", "Info Ratio"),
+        ("win_rate", "Win Rate"),
+        ("monthly_win_rate", "Month Win Rate"),
+        ("avg_turnover", "Avg Turnover"),
+    ]
     for key, label_k in kws:
         v = metrics.get(key, None)
         if v is None:
@@ -454,11 +497,19 @@ def print_report(strat, bench, metrics, regime_series, label, actual_rb):
         elif "%" in str(v):
             print(fmt_row.format(label_k, str(v), str(bench_v), str(v)))
         else:
-            exc = (metrics["excess_return"] if key == "total_return" else
-                   metrics["excess_return"])
-            print(fmt_row.format(label_k, f"{v:+.{2 if 'win' not in key else 0}f}" + "%",
-                  f"{bench_v:+.{2 if 'win' not in key else 0}f}" + "%",
-                  f"{exc:+.{2 if 'win' not in key else 0}f}" + "%"))
+            exc = (
+                metrics["excess_return"]
+                if key == "total_return"
+                else metrics["excess_return"]
+            )
+            print(
+                fmt_row.format(
+                    label_k,
+                    f"{v:+.{2 if 'win' not in key else 0}f}" + "%",
+                    f"{bench_v:+.{2 if 'win' not in key else 0}f}" + "%",
+                    f"{exc:+.{2 if 'win' not in key else 0}f}" + "%",
+                )
+            )
 
     # Yearly
     print("\n  Yearly:")
@@ -486,45 +537,61 @@ def print_report(strat, bench, metrics, regime_series, label, actual_rb):
             by = bench[mask.values]
             if len(sy) == 0:
                 continue
-            sa = float((1+sy).prod() ** (252/len(sy)) - 1)
-            ba = float((1+by).prod() ** (252/len(by)) - 1)
+            sa = float((1 + sy).prod() ** (252 / len(sy)) - 1)
+            ba = float((1 + by).prod() ** (252 / len(by)) - 1)
             ss = sa / (sy.std() * np.sqrt(252)) if sy.std() > 0 else 0
-            print(f"    {regime:<10}: {len(sy):>4d}d  Ret={sa:>+7.2%} "
-                  f"Sharpe={ss:.2f}  Bench={ba:>+7.2%}  Excess={sa-ba:>+7.2%}")
+            print(
+                f"    {regime:<10}: {len(sy):>4d}d  Ret={sa:>+7.2%} "
+                f"Sharpe={ss:.2f}  Bench={ba:>+7.2%}  Excess={sa - ba:>+7.2%}"
+            )
 
     # Write report
     rp = os.path.join(OUTPUT_DIR, f"report_{tag}.md")
     with open(rp, "w") as f:
         f.write(f"# Best Strategy Performance {label}\n\n")
-        f.write(f"**Period:** {strat.index[0].strftime('%Y-%m-%d')} → "
-                f"{strat.index[-1].strftime('%Y-%m-%d')}\n\n")
+        f.write(
+            f"**Period:** {strat.index[0].strftime('%Y-%m-%d')} → "
+            f"{strat.index[-1].strftime('%Y-%m-%d')}\n\n"
+        )
         f.write("| Metric | Strategy | Benchmark | Excess |\n")
         f.write("|---|---|---|---|\n")
-        f.write(f"| Total Return | {metrics['total_return']:+.2%} | "
-                f"{metrics['bench_total_return']:+.2%} | "
-                f"{metrics['total_return']-metrics['bench_total_return']:+.2%} |\n")
-        f.write(f"| Ann. Return | {metrics['ann_return']:+.2%} | "
-                f"{metrics['bench_ann_return']:+.2%} | {metrics['excess_return']:+.2%} |\n")
-        f.write(f"| Ann. Vol | {metrics['ann_vol']:.2%} | "
-                f"{metrics['bench_ann_vol']:.2%} | - |\n")
-        f.write(f"| Sharpe | {metrics['sharpe']:.3f} | "
-                f"{metrics['bench_sharpe']:.3f} | - |\n")
-        f.write(f"| Max DD | {metrics['max_drawdown']:.2%} | "
-                f"{metrics['bench_max_drawdown']:.2%} | - |\n")
+        f.write(
+            f"| Total Return | {metrics['total_return']:+.2%} | "
+            f"{metrics['bench_total_return']:+.2%} | "
+            f"{metrics['total_return'] - metrics['bench_total_return']:+.2%} |\n"
+        )
+        f.write(
+            f"| Ann. Return | {metrics['ann_return']:+.2%} | "
+            f"{metrics['bench_ann_return']:+.2%} | {metrics['excess_return']:+.2%} |\n"
+        )
+        f.write(
+            f"| Ann. Vol | {metrics['ann_vol']:.2%} | "
+            f"{metrics['bench_ann_vol']:.2%} | - |\n"
+        )
+        f.write(
+            f"| Sharpe | {metrics['sharpe']:.3f} | "
+            f"{metrics['bench_sharpe']:.3f} | - |\n"
+        )
+        f.write(
+            f"| Max DD | {metrics['max_drawdown']:.2%} | "
+            f"{metrics['bench_max_drawdown']:.2%} | - |\n"
+        )
         f.write(f"| Win Rate | {metrics['win_rate']:.1%} | - | - |\n")
         f.write(f"| Info Ratio | {metrics['info_ratio']:.3f} | - | - |\n")
         f.write(f"| Rebalance | {len(actual_rb)} | - | - |\n\n")
 
-        f.write("## Yearly\n\n| Year | Strat | Sharpe | Bench | Excess |\n|---|---|---|---|---|\n")
+        f.write(
+            "## Yearly\n\n| Year | Strat | Sharpe | Bench | Excess |\n|---|---|---|---|---|\n"
+        )
         for yr in range(strat.index[0].year, strat.index[-1].year + 1):
             sy = strat[strat.index.year == yr]
             by = bench[bench.index.year == yr]
             if len(sy) < 50:
                 continue
-            sa = (1+sy).prod() ** (252/len(sy)) - 1
-            ba = (1+by).prod() ** (252/len(by)) - 1
+            sa = (1 + sy).prod() ** (252 / len(sy)) - 1
+            ba = (1 + by).prod() ** (252 / len(by)) - 1
             ss = sa / (sy.std() * np.sqrt(252)) if sy.std() > 0 else 0
-            f.write(f"| {yr} | {sa:+.2%} | {ss:.2f} | {ba:+.2%} | {sa-ba:+.2%} |\n")
+            f.write(f"| {yr} | {sa:+.2%} | {ss:.2f} | {ba:+.2%} | {sa - ba:+.2%} |\n")
     print(f"\n  Report: {rp}", flush=True)
 
     jp = os.path.join(OUTPUT_DIR, f"metrics_{tag}.json")
@@ -534,6 +601,7 @@ def print_report(strat, bench, metrics, regime_series, label, actual_rb):
 
 
 # ─── 主流程 ──────────────────────────────────────────────
+
 
 def main():
     T0 = time.time()
@@ -551,25 +619,28 @@ def main():
     print(f"  Dynamic weight window: {DYNAMIC_WIN}d")
 
     # 1. 加载全量收益率
-    print(f"\n{'='*40}\n  STEP 1: Stock Returns\n{'='*40}")
+    print(f"\n{'=' * 40}\n  STEP 1: Stock Returns\n{'=' * 40}")
     all_rets = load_stock_returns(TRAIN_S, OOS_E)
-    ret_pivot = all_rets.pivot_table(index="date", columns="symbol", values="change_pct")
+    ret_pivot = all_rets.pivot_table(
+        index="date", columns="symbol", values="change_pct"
+    )
     if isinstance(ret_pivot.index[0], str):
         ret_pivot.index = pd.to_datetime(ret_pivot.index)
     all_dates = list(ret_pivot.index)
 
     # 2. 加载指数 (仅用于参考)
-    print(f"\n{'='*40}\n  STEP 2: Index Data\n{'='*40}")
+    print(f"\n{'=' * 40}\n  STEP 2: Index Data\n{'=' * 40}")
     load_index_returns(TRAIN_S, OOS_E)
 
     # 3. 生成调仓日期并加载因子
-    print(f"\n{'='*40}\n  STEP 3: Factors\n{'='*40}")
+    print(f"\n{'=' * 40}\n  STEP 3: Factors\n{'=' * 40}")
     # 处理 str 类型日期 (从 Parquet 读取后)
     if all_dates and isinstance(all_dates[0], str):
         rb_dates_all = [all_dates[i] for i in range(0, len(all_dates), HOLD)]
     else:
-        rb_dates_all = [all_dates[i].strftime("%Y-%m-%d")
-                        for i in range(0, len(all_dates), HOLD)]
+        rb_dates_all = [
+            all_dates[i].strftime("%Y-%m-%d") for i in range(0, len(all_dates), HOLD)
+        ]
     print(f"  Rebalance candidates: {len(rb_dates_all)}", flush=True)
     factor_df = load_factors_for(rb_dates_all)
 
@@ -584,12 +655,12 @@ def main():
             print(f"    {col:<25} NOT FOUND", flush=True)
 
     # 4. 计算因子得分
-    print(f"\n{'='*40}\n  STEP 4: Factor Scores\n{'='*40}")
+    print(f"\n{'=' * 40}\n  STEP 4: Factor Scores\n{'=' * 40}")
     scores = compute_scores(factor_df)
     print(f"  Scored {len(scores)} dates", flush=True)
 
     # 5. 动态权重
-    print(f"\n{'='*40}\n  STEP 5: Dynamic Weights\n{'='*40}")
+    print(f"\n{'=' * 40}\n  STEP 5: Dynamic Weights\n{'=' * 40}")
     dyn_w = compute_dynamic_weights(factor_df, ret_pivot, DYNAMIC_WIN)
     if dyn_w:
         sample_dates = list(dyn_w.keys())[:3]
@@ -600,18 +671,22 @@ def main():
             print(f"    {sd}: {top3}", flush=True)
 
     # 6. 市场状态
-    print(f"\n{'='*40}\n  STEP 6: Market Regime\n{'='*40}")
+    print(f"\n{'=' * 40}\n  STEP 6: Market Regime\n{'=' * 40}")
     regime = detect_regime(ret_pivot)
 
     # 7. 训练回测
     train_rb = [d for d in rb_dates_all if TRAIN_S <= d <= TRAIN_E]
     train_rets = all_rets[all_rets["date"].between(TRAIN_S, TRAIN_E)]
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("  BACKTEST: TRAINING")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     strat_tr, bench_tr, m_tr, rb_tr = run_backtest(
-        train_rets, scores, train_rb, regime_series=regime, top_pct=TOP_PCT,
+        train_rets,
+        scores,
+        train_rb,
+        regime_series=regime,
+        top_pct=TOP_PCT,
     )
     print_report(strat_tr, bench_tr, m_tr, regime, " [TRAIN]", rb_tr)
 
@@ -620,25 +695,33 @@ def main():
     oos_dates = sorted(oos_rets["date"].unique())
     oos_rb = [d.strftime("%Y-%m-%d") for i, d in enumerate(oos_dates) if i % HOLD == 0]
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("  BACKTEST: OUT-OF-SAMPLE")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     strat_oos, bench_oos, m_oos, rb_oos = run_backtest(
-        oos_rets, scores, oos_rb, regime_series=regime, top_pct=TOP_PCT,
+        oos_rets,
+        scores,
+        oos_rb,
+        regime_series=regime,
+        top_pct=TOP_PCT,
     )
     print_report(strat_oos, bench_oos, m_oos, regime, " [OOS]", rb_oos)
 
     # 9. 汇总
     elapsed = time.time() - T0
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("  SUMMARY")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(f"  Train ({TRAIN_S} → {TRAIN_E}):")
-    print(f"    Ret={m_tr['ann_return']:+.2%} Sharpe={m_tr['sharpe']:.3f} "
-          f"DD={m_tr['max_drawdown']:.1%} IR={m_tr['info_ratio']:.3f}")
+    print(
+        f"    Ret={m_tr['ann_return']:+.2%} Sharpe={m_tr['sharpe']:.3f} "
+        f"DD={m_tr['max_drawdown']:.1%} IR={m_tr['info_ratio']:.3f}"
+    )
     print(f"  OOS ({OOS_S} → {OOS_E}):")
-    print(f"    Ret={m_oos['ann_return']:+.2%} Sharpe={m_oos['sharpe']:.3f} "
-          f"DD={m_oos['max_drawdown']:.1%} IR={m_oos['info_ratio']:.3f}")
+    print(
+        f"    Ret={m_oos['ann_return']:+.2%} Sharpe={m_oos['sharpe']:.3f} "
+        f"DD={m_oos['max_drawdown']:.1%} IR={m_oos['info_ratio']:.3f}"
+    )
     print(f"\n  Time: {elapsed:.1f}s  Output: {OUTPUT_DIR}/")
 
 

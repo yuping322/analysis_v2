@@ -185,7 +185,9 @@ def test_ts_limit_data_maps_all_three_limit_types():
 
 def test_ts_limit_up_pool_only_keeps_u_rows_and_renames_time_columns():
     pro = _FakePro(limit_list_d=_real_limit_list_d_sample())
-    out = TS_FETCHERS["limit_up_pool"](None, pro, "2026-08-03", "2026-08-03", None, None)
+    out = TS_FETCHERS["limit_up_pool"](
+        None, pro, "2026-08-03", "2026-08-03", None, None
+    )
     assert set(out["symbol"]) == {"000037.SZ", "000571.SZ"}
     row = out.set_index("symbol").loc["000037.SZ"]
     assert row["first_limit_time"] == "095800"
@@ -196,7 +198,9 @@ def test_ts_limit_up_pool_only_keeps_u_rows_and_renames_time_columns():
 
 def test_ts_limit_down_pool_only_keeps_d_rows_and_uses_last_time():
     pro = _FakePro(limit_list_d=_real_limit_list_d_sample())
-    out = TS_FETCHERS["limit_down_pool"](None, pro, "2026-08-03", "2026-08-03", None, None)
+    out = TS_FETCHERS["limit_down_pool"](
+        None, pro, "2026-08-03", "2026-08-03", None, None
+    )
     assert list(out["symbol"]) == ["002199.SZ"]
     row = out.iloc[0]
     assert row["limit_time"] == "133451"
@@ -302,11 +306,20 @@ def test_ak_dragon_tiger_detail_filters_stage1_symbols_by_requested_symbols():
     calls = []
 
     def _fake_stock_lhb_detail_em(start_date, end_date):
-        return pd.DataFrame({"代码": ["000009", "000506"], "上榜日": ["2026-07-31"] * 2})
+        return pd.DataFrame(
+            {"代码": ["000009", "000506"], "上榜日": ["2026-07-31"] * 2}
+        )
 
     def _fake_stock_lhb_stock_detail_em(symbol, date, flag):
         calls.append(symbol)
-        return pd.DataFrame({"交易营业部名称": ["x"], "买入金额": [1.0], "卖出金额": [1.0], "净额": [0.0]})
+        return pd.DataFrame(
+            {
+                "交易营业部名称": ["x"],
+                "买入金额": [1.0],
+                "卖出金额": [1.0],
+                "净额": [0.0],
+            }
+        )
 
     _install_fake_akshare(
         stock_lhb_detail_em=_fake_stock_lhb_detail_em,
@@ -338,7 +351,9 @@ def test_ak_block_deal_summary_maps_real_columns_and_filters_by_date():
         )
 
     _install_fake_akshare(stock_dzjy_sctj=_fake_stock_dzjy_sctj)
-    out = AK_FETCHERS["block_deal_summary"](None, "2026-08-01", "2026-08-04", None, None)
+    out = AK_FETCHERS["block_deal_summary"](
+        None, "2026-08-01", "2026-08-04", None, None
+    )
     assert len(out) == 1
     row = out.iloc[0]
     assert row["date"] == "2026-08-04"

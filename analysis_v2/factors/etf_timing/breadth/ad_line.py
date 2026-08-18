@@ -14,7 +14,9 @@ def _load_adv_dec(start: str, end: str) -> pd.Series:
     数据走 ``StoreManager.read("stock_daily", ...)`` (走 PR #20 schema 对齐),
     不再直读 parquet 分区。
     """
-    df = load_stock_daily_panel(start, end, columns=["date", "symbol", "close", "pre_close"])
+    df = load_stock_daily_panel(
+        start, end, columns=["date", "symbol", "close", "pre_close"]
+    )
     if df.empty:
         return pd.Series(dtype=float)
     df = df.drop_duplicates(subset=["date", "symbol"])

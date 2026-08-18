@@ -80,7 +80,9 @@ def test_build_composite_empty_factors():
 
 def test_bt_empty_factor():
     """Empty factor panel returns empty BTResult."""
-    close = pd.DataFrame({"A": [100.0]}, index=pd.date_range("2024-01-01", "2024-01-01", freq="D"))
+    close = pd.DataFrame(
+        {"A": [100.0]}, index=pd.date_range("2024-01-01", "2024-01-01", freq="D")
+    )
     factor = pd.DataFrame()
     bt = run_bt(close, factor, top_k=30, rebalance="10d")
     assert isinstance(bt, BTResult)
@@ -93,11 +95,13 @@ def test_bt_single_stock():
     dates = pd.date_range("2024-01-01", "2024-06-30", freq="B")
     close = pd.DataFrame(
         np.cumsum(np.random.randn(len(dates))) + 100,
-        index=dates, columns=["A"],
+        index=dates,
+        columns=["A"],
     )
     factor = pd.DataFrame(
         np.random.rand(len(dates)),
-        index=dates, columns=["A"],
+        index=dates,
+        columns=["A"],
     )
     bt = run_bt(close, factor, top_k=30, rebalance="10d")
     assert isinstance(bt, BTResult)
@@ -111,11 +115,13 @@ def test_bt_min_stocks():
     symbols = [f"stock_{i:04d}" for i in range(5)]
     close = pd.DataFrame(
         np.cumsum(np.random.randn(len(dates), 5), axis=0) + 100,
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     factor = pd.DataFrame(
         np.random.rand(len(dates), 5),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     bp = run_bt(close, factor, top_k=5, rebalance="10d", min_stocks=20)
     assert bp.total_return == 0.0  # min_stocks=20 > 5 → empty
@@ -129,11 +135,13 @@ def test_bt_gapped_dates():
     symbols = [f"stock_{i:04d}" for i in range(30)]
     close = pd.DataFrame(
         np.cumsum(np.random.randn(len(dates), 30), axis=0) + 100,
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     factor = pd.DataFrame(
         np.random.rand(len(dates), 30),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
 
     bt = run_bt(close, factor, top_k=10, rebalance="monthly")
@@ -181,19 +189,35 @@ def test_factor_v34a_simple_no_industry():
     n = 100
     symbols = [f"stock_{i:04d}" for i in range(n)]
 
-    close = pd.DataFrame(np.random.randn(len(dates), n).cumsum(axis=0) + 50, index=dates, columns=symbols)
-    volume = pd.DataFrame(np.random.rand(len(dates), n) * 1e6, index=dates, columns=symbols)
-    amount = pd.DataFrame(np.random.rand(len(dates), n) * 1e8, index=dates, columns=symbols)
+    close = pd.DataFrame(
+        np.random.randn(len(dates), n).cumsum(axis=0) + 50, index=dates, columns=symbols
+    )
+    volume = pd.DataFrame(
+        np.random.rand(len(dates), n) * 1e6, index=dates, columns=symbols
+    )
+    amount = pd.DataFrame(
+        np.random.rand(len(dates), n) * 1e8, index=dates, columns=symbols
+    )
     high = close * (1 + np.random.rand(len(dates), n) * 0.05)
     low = close * (1 - np.random.rand(len(dates), n) * 0.05)
-    circ_mv = pd.DataFrame(np.random.rand(len(dates), n) * 1e10, index=dates, columns=symbols)
-    turnover_rate_f = pd.DataFrame(np.random.rand(len(dates), n) * 0.1, index=dates, columns=symbols)
-    large_net_inflow = pd.DataFrame(np.random.randn(len(dates), n) * 1e7, index=dates, columns=symbols)
+    circ_mv = pd.DataFrame(
+        np.random.rand(len(dates), n) * 1e10, index=dates, columns=symbols
+    )
+    turnover_rate_f = pd.DataFrame(
+        np.random.rand(len(dates), n) * 0.1, index=dates, columns=symbols
+    )
+    large_net_inflow = pd.DataFrame(
+        np.random.randn(len(dates), n) * 1e7, index=dates, columns=symbols
+    )
 
     result = factor_v34a_simple(
-        close=close, volume=volume, amount=amount,
-        high=high, low=low,
-        circ_mv=circ_mv, turnover_rate_f=turnover_rate_f,
+        close=close,
+        volume=volume,
+        amount=amount,
+        high=high,
+        low=low,
+        circ_mv=circ_mv,
+        turnover_rate_f=turnover_rate_f,
         large_net_inflow=large_net_inflow,
         industry_df=None,
     )
@@ -205,19 +229,27 @@ def test_factor_v34a_simple_no_industry():
 def test_factor_v34a_single_stock():
     """v34a with single stock should not crash."""
     dates = pd.date_range("2024-01-01", "2024-06-30", freq="B")
-    close = pd.DataFrame(np.random.randn(len(dates)).cumsum() + 50, index=dates, columns=["A"])
+    close = pd.DataFrame(
+        np.random.randn(len(dates)).cumsum() + 50, index=dates, columns=["A"]
+    )
     volume = pd.DataFrame(np.random.rand(len(dates)) * 1e6, index=dates, columns=["A"])
     amount = pd.DataFrame(np.random.rand(len(dates)) * 1e8, index=dates, columns=["A"])
     high = close * 1.05
     low = close * 0.95
     circ_mv = pd.DataFrame(np.ones(len(dates)) * 1e10, index=dates, columns=["A"])
-    turnover_rate_f = pd.DataFrame(np.ones(len(dates)) * 0.05, index=dates, columns=["A"])
+    turnover_rate_f = pd.DataFrame(
+        np.ones(len(dates)) * 0.05, index=dates, columns=["A"]
+    )
     large_net_inflow = pd.DataFrame(np.zeros(len(dates)), index=dates, columns=["A"])
 
     result = factor_v34a_simple(
-        close=close, volume=volume, amount=amount,
-        high=high, low=low,
-        circ_mv=circ_mv, turnover_rate_f=turnover_rate_f,
+        close=close,
+        volume=volume,
+        amount=amount,
+        high=high,
+        low=low,
+        circ_mv=circ_mv,
+        turnover_rate_f=turnover_rate_f,
         large_net_inflow=large_net_inflow,
         industry_df=None,
     )

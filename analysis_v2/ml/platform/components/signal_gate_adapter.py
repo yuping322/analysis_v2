@@ -8,6 +8,7 @@ Use cases:
   2. Use RSRSSignal as a risk gate: reduce factor weights when signal warns
   3. Composite gates: require N-of-M signals to confirm before activating factors
 """
+
 from __future__ import annotations
 
 import logging
@@ -27,6 +28,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class GateCondition:
     """A gate condition: factor is active only when condition is met."""
+
     signal_name: str
     operator: str  # "gt", "lt", "eq", "between"
     threshold: float | tuple[float, float]
@@ -62,9 +64,11 @@ class SignalGateBridge:
 
         filtered = signal_df
         if "type" in filtered.columns:
-            filtered = filtered[filtered["type"].str.contains(
-                condition.signal_name, case=False, na=False
-            )]
+            filtered = filtered[
+                filtered["type"].str.contains(
+                    condition.signal_name, case=False, na=False
+                )
+            ]
 
         if "direction" in filtered.columns and condition.direction != "both":
             filtered = filtered[
@@ -74,7 +78,11 @@ class SignalGateBridge:
         if filtered.empty:
             return pd.Series(dtype=bool)
 
-        strength = filtered["strength"] if "strength" in filtered.columns else pd.Series(dtype=float)
+        strength = (
+            filtered["strength"]
+            if "strength" in filtered.columns
+            else pd.Series(dtype=float)
+        )
 
         if condition.operator == "gt":
             return strength > condition.threshold
@@ -107,6 +115,7 @@ class SignalGateComponent(ComponentBase):
         ])
         gate_status = component(ctx)
     """
+
     meta = ComponentMeta(
         name="signal_gate",
         category="rules",
@@ -139,18 +148,27 @@ class SignalGateComponent(ComponentBase):
 
                 # detect() signature: detect(self, symbol, end_date=None)
                 # For panel-wide evaluation, iterate over symbols in market_data
-                symbol = market_data.index.get_level_values("symbol").unique()[0] \
-                    if isinstance(market_data.index, pd.MultiIndex) and "symbol" in market_data.index.names \
-                    else market_data.columns[0] if len(market_data.columns) > 0 else "000001.SZ"
+                symbol = (
+                    market_data.index.get_level_values("symbol").unique()[0]
+                    if isinstance(market_data.index, pd.MultiIndex)
+                    and "symbol" in market_data.index.names
+                    else market_data.columns[0]
+                    if len(market_data.columns) > 0
+                    else "000001.SZ"
+                )
 
                 signal_result = signal.detect(symbol)
 
                 gate_open = SignalGateBridge.evaluate(condition, signal_result)
                 results[condition.signal_name] = pd.Series(
-                    gate_open.astype(float) if not gate_open.empty else pd.Series(dtype=float)
+                    gate_open.astype(float)
+                    if not gate_open.empty
+                    else pd.Series(dtype=float)
                 )
             except Exception as e:
-                logger.warning("Gate %s evaluation failed: %s", condition.signal_name, e)
+                logger.warning(
+                    "Gate %s evaluation failed: %s", condition.signal_name, e
+                )
                 results[condition.signal_name] = pd.Series(dtype=float)
 
         if not results:

@@ -90,13 +90,12 @@ def apply_cash_to_weights(
     if not isinstance(weights, pd.DataFrame):
         raise TypeError(f"weights must be a DataFrame, got {type(weights)}")
     if not isinstance(regime_signal, pd.Series):
-        raise TypeError(
-            f"regime_signal must be a Series, got {type(regime_signal)}"
-        )
+        raise TypeError(f"regime_signal must be a Series, got {type(regime_signal)}")
 
     common = weights.index.intersection(regime_signal.index)
     if len(common) == 0:
-        raise ValueError("no overlapping dates between weights and regime_signal")
+        msg = "no overlapping dates between weights and regime_signal"
+        raise ValueError(msg)
 
     # Vectorised exposure lookup: build exposure_series aligned to weights.index.
     aligned_regime = regime_signal.reindex(weights.index)
@@ -111,5 +110,4 @@ def apply_cash_to_weights(
         index=weights.index,
         columns=weights.columns,
     )
-    out = weights.mul(exposure_df, fill_value=0.0)
-    return out
+    return weights.mul(exposure_df, fill_value=0.0)

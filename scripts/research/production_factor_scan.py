@@ -89,6 +89,7 @@ def fmt(v: float, s: str = "+.4f") -> str:
 
 def load_market(start: str, end: str) -> dict[str, pd.DataFrame]:
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start, end)
     close = ohlcv["close"]
@@ -100,13 +101,20 @@ def load_market(start: str, end: str) -> dict[str, pd.DataFrame]:
     adv60 = volume.rolling(60, min_periods=10).mean()
     adv20 = volume.rolling(20, min_periods=5).mean()
     return {
-        "close": close, "open": open_p, "volume": volume, "amount": amount,
-        "vwap": vwap, "returns": returns, "adv60": adv60, "adv20": adv20,
+        "close": close,
+        "open": open_p,
+        "volume": volume,
+        "amount": amount,
+        "vwap": vwap,
+        "returns": returns,
+        "adv60": adv60,
+        "adv20": adv20,
     }
 
 
 def compute_factors(market: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+
     close = market["close"]
     raw_cols = market
     seen: set[str] = set()
@@ -143,7 +151,9 @@ def load_hs300_membership() -> pd.DataFrame:
     return df[["date", "symbol"]]
 
 
-def eval_ic_quick(eval_obj: FactorEval, factor: pd.DataFrame, close: pd.DataFrame, h: int) -> pd.Series:
+def eval_ic_quick(
+    eval_obj: FactorEval, factor: pd.DataFrame, close: pd.DataFrame, h: int
+) -> pd.Series:
     fwd_ret = close.pct_change(h).shift(-h)
     common = factor.index.intersection(fwd_ret.index)
     return eval_obj.ic(factor.loc[common], fwd_ret.loc[common], min_stocks=MIN_STOCKS)
@@ -156,7 +166,9 @@ def ic_stats(s: pd.Series) -> dict[str, Any]:
     mu = float(c.mean())
     sd = float(c.std())
     return {
-        "n_days": len(c), "mean": mu, "std": sd,
+        "n_days": len(c),
+        "mean": mu,
+        "std": sd,
         "ir": mu / sd * np.sqrt(len(c)) if sd > 0 else 0.0,
         "hit_rate": float((c > 0).mean()),
     }
@@ -176,8 +188,14 @@ def main():
     # Restrict to top-N liquid stocks for IC scan speed
     avg_amt = market["amount"].mean(axis=0).fillna(0)
     top_syms = avg_amt.nlargest(SCAN_TOP_N).index.tolist()
-    hs300_in_top = [s for s in close.columns if s.lower() in set(hs300_df["symbol"].str.lower().unique()) and s in top_syms]
-    print(f"  Restricting IC scan to top-{SCAN_TOP_N} by avg amount (HS300 ⊂ top: {len(hs300_in_top)})")
+    hs300_in_top = [
+        s
+        for s in close.columns
+        if s.lower() in set(hs300_df["symbol"].str.lower().unique()) and s in top_syms
+    ]
+    print(
+        f"  Restricting IC scan to top-{SCAN_TOP_N} by avg amount (HS300 ⊂ top: {len(hs300_in_top)})"
+    )
 
     # Subset the loaded market (re-compute factors only for subset to save time)
     for k in market:
@@ -187,7 +205,7 @@ def main():
     print("Computing 28 prod_* factors (parallel)...", end=" ", flush=True)
     tf = time.time()
     factors = compute_factors(market)
-    print(f"{len(factors)} factors in {time.time()-tf:.0f}s")
+    print(f"{len(factors)} factors in {time.time() - tf:.0f}s")
 
     # Full close (kept for sub-period verification) — also subset to top
     close = close_top
@@ -214,7 +232,7 @@ def main():
             fn, res = f.result()
             ic_data[fn] = res
 
-    print(f"  IC scan done in {time.time()-tis:.0f}s")
+    print(f"  IC scan done in {time.time() - tis:.0f}s")
 
     # Build summary
     summary: dict[str, dict[int, dict[str, Any]]] = {}
@@ -312,20 +330,28 @@ def main():
     if best_single:
         s = eval_ic_quick(eval_obj, factors[best_single], close, 5)
         st = ic_stats(s)
-        comp_compare.append({
-            "name": f"最佳单因子: {best_single}",
-            "ic5d": st["mean"], "ir": st["ir"], "hit": st["hit_rate"],
-        })
+        comp_compare.append(
+            {
+                "name": f"最佳单因子: {best_single}",
+                "ic5d": st["mean"],
+                "ir": st["ir"],
+                "hit": st["hit_rate"],
+            }
+        )
 
     for cl, comp in composites.items():
         if comp is None or comp.empty:
             continue
         s = eval_ic_quick(eval_obj, comp, close, 5)
         st = ic_stats(s)
-        comp_compare.append({
-            "name": comp_labels.get(cl, cl),
-            "ic5d": st["mean"], "ir": st["ir"], "hit": st["hit_rate"],
-        })
+        comp_compare.append(
+            {
+                "name": comp_labels.get(cl, cl),
+                "ic5d": st["mean"],
+                "ir": st["ir"],
+                "hit": st["hit_rate"],
+            }
+        )
 
     # ── Sub-period ──
     sub_data: dict[str, list[dict[str, Any]]] = {}
@@ -344,6 +370,7 @@ def main():
         print(s)
 
     buf: list[str] = []
+
     def wb(s: str = ""):
         buf.append(s)
 
@@ -351,17 +378,23 @@ def main():
 
     # Build report in memory
     wb("# 28 生产因子扫描报告：动量/反转 Alpha 分析")
-    wb(f"\n**时间段**: {START} ~ {END}  |  **因子数**: {len(factors)}  |  **耗时**: {time.time()-t0:.0f}s")
+    wb(
+        f"\n**时间段**: {START} ~ {END}  |  **因子数**: {len(factors)}  |  **耗时**: {time.time() - t0:.0f}s"
+    )
     wb("---")
 
     # 1. Full IC table
     wb("\n## 一、IC 全景扫描 (全 A 股)")
-    sfactors = sorted(summary, key=lambda x: abs(summary[x].get(5, {}).get("mean", 0)), reverse=True)
+    sfactors = sorted(
+        summary, key=lambda x: abs(summary[x].get(5, {}).get("mean", 0)), reverse=True
+    )
     wb("| 因子 | IC5d | IR5d | Hit5d | N5d | IC10d | IR10d | IC20d | IR20d |")
     wb("|:---|---:|---:|---:|---:|---:|---:|---:|---:|")
     for fn in sfactors:
         r = summary[fn]
-        wb(f"| {fn} | {fmt(r.get(5,{}).get('mean'))} | {fmt(r.get(5,{}).get('ir'),'+.2f')} | {fmt(r.get(5,{}).get('hit_rate'),'.1%')} | {r.get(5,{}).get('n_days','')} | {fmt(r.get(10,{}).get('mean'))} | {fmt(r.get(10,{}).get('ir'),'+.2f')} | {fmt(r.get(20,{}).get('mean'))} | {fmt(r.get(20,{}).get('ir'),'+.2f')} |")
+        wb(
+            f"| {fn} | {fmt(r.get(5, {}).get('mean'))} | {fmt(r.get(5, {}).get('ir'), '+.2f')} | {fmt(r.get(5, {}).get('hit_rate'), '.1%')} | {r.get(5, {}).get('n_days', '')} | {fmt(r.get(10, {}).get('mean'))} | {fmt(r.get(10, {}).get('ir'), '+.2f')} | {fmt(r.get(20, {}).get('mean'))} | {fmt(r.get(20, {}).get('ir'), '+.2f')} |"
+        )
 
     # 2. HS300 vs All
     wb("\n## 二、HS300 子集 vs 全 A")
@@ -371,8 +404,14 @@ def main():
         r = summary[fn]
         a5 = r.get(5, {})
         hs = r.get("hs300", {}).get(5, {})
-        d = hs.get("mean", nan) - a5.get("mean", nan) if "mean" in hs and "mean" in a5 else nan
-        wb(f"| {fn} | {fmt(a5.get('mean'))} | {fmt(a5.get('ir'),'+.2f')} | {fmt(hs.get('mean'))} | {fmt(hs.get('ir'),'+.2f')} | {fmt(d)} |")
+        d = (
+            hs.get("mean", nan) - a5.get("mean", nan)
+            if "mean" in hs and "mean" in a5
+            else nan
+        )
+        wb(
+            f"| {fn} | {fmt(a5.get('mean'))} | {fmt(a5.get('ir'), '+.2f')} | {fmt(hs.get('mean'))} | {fmt(hs.get('ir'), '+.2f')} | {fmt(d)} |"
+        )
 
     # 3. Correlation
     wb("\n## 三、Top-10 因子相关性")
@@ -386,7 +425,9 @@ def main():
     wb("| 方案 | IC5d | IR | HitRate |")
     wb("|:---|---:|---:|---:|")
     for cc in comp_compare:
-        wb(f"| {cc['name']} | {fmt(cc['ic5d'])} | {fmt(cc['ir'],'+.2f')} | {fmt(cc['hit'],'.1%')} |")
+        wb(
+            f"| {cc['name']} | {fmt(cc['ic5d'])} | {fmt(cc['ir'], '+.2f')} | {fmt(cc['hit'], '.1%')} |"
+        )
 
     # 5. Sub-period
     wb("\n## 五、子周期 IC5d (Top-5)")
@@ -395,16 +436,22 @@ def main():
     for fn in top10[:5]:
         vals = [fn]
         for label, _, _ in SUB_PERIODS:
-            v = next((x["ic5d"] for x in sub_data.get(label, []) if x["factor"] == fn), nan)
+            v = next(
+                (x["ic5d"] for x in sub_data.get(label, []) if x["factor"] == fn), nan
+            )
             vals.append(fmt(v))
         wb("| " + " | ".join(vals) + " |")
 
     # 6. Conclusion
     wb("\n## 六、动量/反转 Alpha 最优方案")
     if comp_compare:
-        best = max(comp_compare, key=lambda x: x["ic5d"] if not np.isnan(x["ic5d"]) else -999)
+        best = max(
+            comp_compare, key=lambda x: x["ic5d"] if not np.isnan(x["ic5d"]) else -999
+        )
         wb(f"**最优方案**: {best['name']}")
-        wb(f"**IC5d**: {best['ic5d']:.4f}  |  **IR**: {best['ir']:.2f}  |  **Hit Rate**: {best['hit']:.1%}")
+        wb(
+            f"**IC5d**: {best['ic5d']:.4f}  |  **IR**: {best['ir']:.2f}  |  **Hit Rate**: {best['hit']:.1%}"
+        )
         for cl in composites:
             wb(f"- **{cl}**: {comp_labels.get(cl, '')}")
 
@@ -424,7 +471,9 @@ def main():
             "name": best["name"],
             "ic5d": round(best["ic5d"], 6) if not np.isnan(best["ic5d"]) else None,
             "ir": round(best["ir"], 4) if not np.isnan(best["ir"]) else None,
-        } if comp_compare else None,
+        }
+        if comp_compare
+        else None,
         "runtime_seconds": round(time.time() - t0, 1),
     }
     (OUT_DIR / "result.json").write_text(json.dumps(json_out, indent=2, default=str))

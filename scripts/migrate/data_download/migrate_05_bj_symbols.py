@@ -28,7 +28,9 @@ BJ_PATTERN = re.compile(r"^(83\d{3}|4\d{4})\.SZ$")
 
 class BjSymbols(BaseMigration):
     MIGRATION_ID = "05_bj_symbols"
-    DESCRIPTION = "Fix Beijing Exchange symbols: 83xxxx.SZ → 83xxxx.BJ, 4xxxxx.SZ → 4xxxxx.BJ"
+    DESCRIPTION = (
+        "Fix Beijing Exchange symbols: 83xxxx.SZ → 83xxxx.BJ, 4xxxxx.SZ → 4xxxxx.BJ"
+    )
     DEPENDS_ON = ["00_verify_state"]
 
     @property
@@ -57,7 +59,9 @@ class BjSymbols(BaseMigration):
                 continue
             mask = df[col].astype(str).str.match(BJ_PATTERN)
             if mask.any():
-                df.loc[mask, col] = df.loc[mask, col].str.replace(r"\.SZ$", ".BJ", regex=True)
+                df.loc[mask, col] = df.loc[mask, col].str.replace(
+                    r"\.SZ$", ".BJ", regex=True
+                )
                 count = mask.sum()
                 logger.debug("  fixed %d BJ symbols in column %s", count, col)
         return df

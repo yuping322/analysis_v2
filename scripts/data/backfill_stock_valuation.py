@@ -37,7 +37,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.schemas.base import TABLES
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("backfill_sv")
 
 TARGET_TABLE = "stock_valuation"
@@ -150,11 +152,14 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="处理日期数上限")
     parser.add_argument("--workers", type=int, default=4, help="并行 worker 数")
     parser.add_argument(
-        "--after", type=str, default=None,
+        "--after",
+        type=str,
+        default=None,
         help="起始日期 (YYYY-MM-DD): 跳过该日期之前的所有分区",
     )
     parser.add_argument(
-        "--skip-done", action="store_true",
+        "--skip-done",
+        action="store_true",
         help="跳过已有 _source='tushare' 数据的日期（避免重跑已完成的）",
     )
     parser.add_argument(
@@ -170,17 +175,26 @@ def main():
         logger.error("No stock_valuation partitions found")
         sys.exit(1)
 
-    logger.info("Found %d stock_valuation partitions: %s ~ %s", len(dates), dates[0], dates[-1])
+    logger.info(
+        "Found %d stock_valuation partitions: %s ~ %s", len(dates), dates[0], dates[-1]
+    )
 
     if args.skip_done:
         import pandas as pd
+
         def _is_done(d):
             fp = MARKET_DATA_DIR / "daily" / TARGET_TABLE / f"date={d}" / "data.parquet"
-            if not fp.exists(): return False
+            if not fp.exists():
+                return False
             try:
-                df = pd.read_parquet(fp, columns=['_source','pe_ratio'])
-                return df['_source'].notna().sum() > len(df)*0.5 and df['pe_ratio'].notna().sum() > len(df)*0.3
-            except: return False
+                df = pd.read_parquet(fp, columns=["_source", "pe_ratio"])
+                return (
+                    df["_source"].notna().sum() > len(df) * 0.5
+                    and df["pe_ratio"].notna().sum() > len(df) * 0.3
+                )
+            except:
+                return False
+
         pending = [d for d in dates if not _is_done(d)]
         logger.info("Skip-done: %d/%d dates remaining", len(pending), len(dates))
         dates = pending
@@ -227,7 +241,11 @@ def main():
     logger.info("=" * 60)
     logger.info(
         "Done: %d OK, %d FAIL, %d total rows, %d api rows, %.1fs",
-        ok, fail, total_rows, total_api_rows, elapsed,
+        ok,
+        fail,
+        total_rows,
+        total_api_rows,
+        elapsed,
     )
     logger.info("[OK] script complete")
 

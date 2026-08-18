@@ -92,9 +92,7 @@ class ETFKalmanRotationStrategy(BaseStrategy):
         try:
             from pykalman import KalmanFilter  # optional dependency
         except ImportError:
-            logger.debug(
-                "pykalman not installed — falling back to raw momentum"
-            )
+            logger.debug("pykalman not installed — falling back to raw momentum")
             return last
 
         clean = np.asarray(y_values, dtype=float)
@@ -158,7 +156,8 @@ class ETFKalmanRotationStrategy(BaseStrategy):
         # Resolve universe from kwargs or fall back to default
         universe = kwargs.get("universe")
         symbols: list[str] = (
-            list(universe) if universe is not None and len(universe) > 0
+            list(universe)
+            if universe is not None and len(universe) > 0
             else list(self.default_universe.keys())
         )
 
@@ -203,9 +202,7 @@ class ETFKalmanRotationStrategy(BaseStrategy):
 
         # Build trailing momentum panel restricted to universe
         try:
-            sub = close.reindex(columns=pd.Index(symbols)).tail(
-                self.mom_window + 1
-            )
+            sub = close.reindex(columns=pd.Index(symbols)).tail(self.mom_window + 1)
         except (KeyError, AttributeError):  # pragma: no cover
             sub = pd.DataFrame()
         if sub.empty or len(sub) < 2:

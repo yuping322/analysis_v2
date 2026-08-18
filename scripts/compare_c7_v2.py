@@ -92,7 +92,9 @@ REBALANCE_FREQS = ["5d", "10d", "20d"]
 # === Data Loading =======================================================
 
 
-def _scan_date_dirs(base_dir: Path, s_dt: pd.Timestamp, e_dt: pd.Timestamp) -> list[Path]:
+def _scan_date_dirs(
+    base_dir: Path, s_dt: pd.Timestamp, e_dt: pd.Timestamp
+) -> list[Path]:
     """Scan date-partitioned directories."""
     dirs = []
     for yr in range(s_dt.year, e_dt.year + 1):
@@ -130,7 +132,9 @@ def load_close_panel(start: str, end: str) -> pd.DataFrame:
         try:
             df = pd.read_parquet(parq, columns=["symbol", "close"])
             df["date"] = dt
-            records.append(df.drop_duplicates(subset=["symbol"])[["date", "symbol", "close"]])
+            records.append(
+                df.drop_duplicates(subset=["symbol"])[["date", "symbol", "close"]]
+            )
         except Exception:
             continue
     if not records:
@@ -138,7 +142,9 @@ def load_close_panel(start: str, end: str) -> pd.DataFrame:
         return pd.DataFrame()
     all_mkt = pd.concat(records, ignore_index=True)
     panel = all_mkt.pivot(index="date", columns="symbol", values="close")
-    logger.info("Loaded close panel: %d dates x %d stocks", len(panel), len(panel.columns))
+    logger.info(
+        "Loaded close panel: %d dates x %d stocks", len(panel), len(panel.columns)
+    )
     return panel
 
 
@@ -157,7 +163,12 @@ def load_index_close(index_symbol: str = "000852.SH") -> pd.Series:
                 mask = df["index_code"] == index_symbol
                 if mask.any():
                     close_val = float(df.loc[mask, "close"].iloc[0])
-                    records.append({"date": pd.to_datetime(d.name.replace("date=", "")), "close": close_val})
+                    records.append(
+                        {
+                            "date": pd.to_datetime(d.name.replace("date=", "")),
+                            "close": close_val,
+                        }
+                    )
                 break
             except Exception:
                 continue
@@ -178,7 +189,9 @@ def load_factors(needed: list[str], start: str, end: str) -> dict[str, pd.DataFr
     s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
     factor_set = set(needed)
     date_dirs = _scan_date_dirs(FACTOR_DIR, s_dt, e_dt)
-    logger.debug("Scanning %d date dirs for %d factors", len(date_dirs), len(factor_set))
+    logger.debug(
+        "Scanning %d date dirs for %d factors", len(date_dirs), len(factor_set)
+    )
 
     raw_dfs = []
     for dd in date_dirs:
@@ -191,14 +204,18 @@ def load_factors(needed: list[str], start: str, end: str) -> dict[str, pd.DataFr
             avail = factor_set & set(schema.names)
             if not avail:
                 continue
-            cols = ["symbol"] + sorted(avail)
+            cols = ["symbol", *sorted(avail)]
             try:
                 df = pd.read_parquet(fp, columns=cols)
             except Exception:
                 continue
             df["symbol"] = df["symbol"].str.upper()
-            melted = df.melt(id_vars=["symbol"], value_vars=list(avail),
-                             var_name="factor", value_name="value")
+            melted = df.melt(
+                id_vars=["symbol"],
+                value_vars=list(avail),
+                var_name="factor",
+                value_name="value",
+            )
             melted = melted.dropna(subset=["value"])
             melted["date"] = dt
             raw_dfs.append(melted)
@@ -216,7 +233,9 @@ def load_factors(needed: list[str], start: str, end: str) -> dict[str, pd.DataFr
             continue
         panel = sub.pivot(index="date", columns="symbol", values="value")
         panels[fname] = panel
-        logger.debug("Loaded '%s': %d dates x %d symbols", fname, len(panel), len(panel.columns))
+        logger.debug(
+            "Loaded '%s': %d dates x %d symbols", fname, len(panel), len(panel.columns)
+        )
 
     logger.info("Loaded %d/%d factors", len(panels), len(needed))
     return panels
@@ -240,14 +259,24 @@ def main():
     logger.info("Loading CSI800 index for regime detection...")
     index_close = load_index_close()
 
-    needed_factors = list({"corr_c10_amt20", "dim_quality", "val_pb_amt_corr",
-                           "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt"})
+    needed_factors = list(
+        {
+            "corr_c10_amt20",
+            "dim_quality",
+            "val_pb_amt_corr",
+            "xa_qvix500_mom10_amt_corr",
+            "llr_low_corr_amt",
+        }
+    )
     logger.info("Loading %d factors...", len(needed_factors))
     factor_panels = load_factors(needed_factors, "2024-01-01", "2026-07-01")
 
     reversal_panel = compute_reversal_from_close(close_all)
-    logger.info("Computed reversal factor: %d dates x %d stocks",
-                len(reversal_panel), len(reversal_panel.columns))
+    logger.info(
+        "Computed reversal factor: %d dates x %d stocks",
+        len(reversal_panel),
+        len(reversal_panel.columns),
+    )
 
     if not factor_panels:
         logger.error("No factors loaded. Aborting.")
@@ -282,35 +311,57 @@ def main():
             ew_factor = pd.DataFrame(0.5, index=c_slice.index, columns=c_slice.columns)
             bt_ew = run_bt(c_slice, ew_factor, rebalance=rfreq)
             all_results[(plabel, rfreq, "EW_Benchmark")] = bt_ew
-            logger.info("  EW:  ret=%+.2f%% shr=%.2f mdd=%.1f%%",
-                        bt_ew.annual_return * 100, bt_ew.sharpe_ratio, bt_ew.max_drawdown * 100)
+            logger.info(
+                "  EW:  ret=%+.2f%% shr=%.2f mdd=%.1f%%",
+                bt_ew.annual_return * 100,
+                bt_ew.sharpe_ratio,
+                bt_ew.max_drawdown * 100,
+            )
 
             # 5F Equal (C6 equivalent - same 5 families)
             five_factors = dict(factor_slice)
             five_factors["c7_reversal"] = rev_slice
-            avail_w = {k: v for k, v in BASELINE_5F_WEIGHTS.items() if k in five_factors}
-            comp_5f = build_composite(five_factors, avail_w, c_slice) if avail_w else pd.DataFrame(0.5, index=c_slice.index, columns=c_slice.columns)
+            avail_w = {
+                k: v for k, v in BASELINE_5F_WEIGHTS.items() if k in five_factors
+            }
+            comp_5f = (
+                build_composite(five_factors, avail_w, c_slice)
+                if avail_w
+                else pd.DataFrame(0.5, index=c_slice.index, columns=c_slice.columns)
+            )
             bt_5f = run_bt(c_slice, comp_5f, rebalance=rfreq)
             all_results[(plabel, rfreq, "Baseline_5F_Equal")] = bt_5f
-            logger.info("  5F:  ret=%+.2f%% shr=%.2f mdd=%.1f%%",
-                        bt_5f.annual_return * 100, bt_5f.sharpe_ratio, bt_5f.max_drawdown * 100)
+            logger.info(
+                "  5F:  ret=%+.2f%% shr=%.2f mdd=%.1f%%",
+                bt_5f.annual_return * 100,
+                bt_5f.sharpe_ratio,
+                bt_5f.max_drawdown * 100,
+            )
 
             # S4 Composite
             s4_w = {k: v for k, v in S4_WEIGHTS.items() if k in factor_slice}
             if s4_w:
                 comp_s4 = build_composite(factor_slice, s4_w, c_slice)
             else:
-                comp_s4 = pd.DataFrame(0.5, index=c_slice.index, columns=c_slice.columns)
+                comp_s4 = pd.DataFrame(
+                    0.5, index=c_slice.index, columns=c_slice.columns
+                )
             bt_s4 = run_bt(c_slice, comp_s4, rebalance=rfreq)
             all_results[(plabel, rfreq, "S4_Composite")] = bt_s4
-            logger.info("  S4:  ret=%+.2f%% shr=%.2f mdd=%.1f%%",
-                        bt_s4.annual_return * 100, bt_s4.sharpe_ratio, bt_s4.max_drawdown * 100)
+            logger.info(
+                "  S4:  ret=%+.2f%% shr=%.2f mdd=%.1f%%",
+                bt_s4.annual_return * 100,
+                bt_s4.sharpe_ratio,
+                bt_s4.max_drawdown * 100,
+            )
 
             # C7 variants
             for c7_name, c7_display, use_dynamic, ic_ratio in C7_CONFIGS:
                 c7 = C7_RegimeAdaptiveAlpha(
-                    rebalance=rfreq, top_k=30,
-                    dynamic_weights=use_dynamic, ic_blend_ratio=ic_ratio,
+                    rebalance=rfreq,
+                    top_k=30,
+                    dynamic_weights=use_dynamic,
+                    ic_blend_ratio=ic_ratio,
                 )
                 result = c7.run(
                     index_close=index_close,
@@ -325,10 +376,14 @@ def main():
                     continue
                 bt_c7 = run_bt(c_slice, composite, rebalance=rfreq)
                 all_results[(plabel, rfreq, c7_name)] = bt_c7
-                logger.info("  %s: regime=%s ret=%+.2f%% shr=%.2f mdd=%.1f%%",
-                            c7_display, result.get("regime", "?"),
-                            bt_c7.annual_return * 100, bt_c7.sharpe_ratio,
-                            bt_c7.max_drawdown * 100)
+                logger.info(
+                    "  %s: regime=%s ret=%+.2f%% shr=%.2f mdd=%.1f%%",
+                    c7_display,
+                    result.get("regime", "?"),
+                    bt_c7.annual_return * 100,
+                    bt_c7.sharpe_ratio,
+                    bt_c7.max_drawdown * 100,
+                )
 
     # Generate report
     generate_report(all_results)
@@ -352,7 +407,9 @@ def generate_report(results: dict[tuple[str, str, str], object]):
     lines.append("")
     lines.append("| ID | Description |")
     lines.append("|---|-------------|")
-    lines.append("| C7-IC70 | Regime状态检测 + AlphaForge动态权重(70% trailing IC + 30% priors) |")
+    lines.append(
+        "| C7-IC70 | Regime状态检测 + AlphaForge动态权重(70% trailing IC + 30% priors) |"
+    )
     lines.append("| C7-Prior | 纯Regime先验权重, 无IC动态加权 |")
     lines.append("| C7-IC50 | Regime + AlphaForge(50% IC + 50% priors) |")
     lines.append("| 5F等权 | 相同5 alpha家族等权组合, 验证Regime权重是否增值 |")
@@ -388,12 +445,18 @@ def generate_report(results: dict[tuple[str, str, str], object]):
                 header += f" {p:^12s} |"
             header += f" {'Mean':>8s} |"
             lines.append(header)
-            sep = f"|{':-':-^26s}|" + "|".join(f"{':-':-^14s}" for _ in periods) + f"|{':-':-^10s}|"
+            sep = (
+                f"|{':-':-^26s}|"
+                + "|".join(f"{':-':-^14s}" for _ in periods)
+                + f"|{':-':-^10s}|"
+            )
             lines.append(sep)
 
             for sname in strategies_seen:
                 display = STRATEGY_DISPLAY.get(sname, sname)
-                vals = [getattr(results.get((p, rfreq, sname)), mkey, None) for p in periods]
+                vals = [
+                    getattr(results.get((p, rfreq, sname)), mkey, None) for p in periods
+                ]
                 row = f"| {display:25s} |"
                 for v in vals:
                     if v is None:
@@ -414,11 +477,21 @@ def generate_report(results: dict[tuple[str, str, str], object]):
     lines.append("")
     lines.append("## Key Insights")
     lines.append("")
-    lines.append("1. **C7 vs 5F等权**: Direct test of regime-aware weighting vs equal-weight for same 5 families.")
-    lines.append("2. **C7-IC70 vs C7-Prior**: Tests dynamic IC blending vs pure prior weights.")
-    lines.append("3. **Academic foundation**: All 5 families have 30+ year history across 30+ global markets.")
-    lines.append("4. **Reversal factor computed**: Short-term reversal from close prices (no look-ahead).")
-    lines.append("5. **Data period**: 2024-01 to 2026-06 (factors available for all 5 families).")
+    lines.append(
+        "1. **C7 vs 5F等权**: Direct test of regime-aware weighting vs equal-weight for same 5 families."
+    )
+    lines.append(
+        "2. **C7-IC70 vs C7-Prior**: Tests dynamic IC blending vs pure prior weights."
+    )
+    lines.append(
+        "3. **Academic foundation**: All 5 families have 30+ year history across 30+ global markets."
+    )
+    lines.append(
+        "4. **Reversal factor computed**: Short-term reversal from close prices (no look-ahead)."
+    )
+    lines.append(
+        "5. **Data period**: 2024-01 to 2026-06 (factors available for all 5 families)."
+    )
     lines.append("")
 
     report_path.write_text("\n".join(lines))

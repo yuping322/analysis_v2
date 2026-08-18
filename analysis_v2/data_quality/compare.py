@@ -185,9 +185,7 @@ def compare_sources_cli(
             return []
         from .source_registry import registry
 
-        src_list = [
-            s for s in registry.get_qa_sources(method) if s in all_sources
-        ]
+        src_list = [s for s in registry.get_qa_sources(method) if s in all_sources]
         if not src_list:
             src_list = all_sources[:3]
 

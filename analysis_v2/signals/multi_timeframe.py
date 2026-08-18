@@ -14,8 +14,7 @@ def _get_weekly(df: pd.DataFrame) -> pd.DataFrame:
     weekly = df.resample("W").agg(
         {"close": "last", "high": "max", "low": "min", "volume": "sum"}
     )
-    weekly = weekly.dropna()
-    return weekly
+    return weekly.dropna()
 
 
 class MTFCrossSignal(SignalBase):
@@ -62,7 +61,7 @@ class MTFCrossSignal(SignalBase):
         signals = []
         min_len = min(len(daily_bull), len(weekly_bull))
         daily_index = close.index[-min_len:] if len(close) >= min_len else close.index
-        weekly_lookup = {d: w for d, w in zip(weekly_close.index, weekly_bull)}
+        weekly_lookup = {d: w for d, w in zip(weekly_close.index, weekly_bull, strict=False)}
 
         for i in range(-min_len, 0):
             d = daily_index[i]
@@ -144,7 +143,7 @@ class MTFRSISignal(SignalBase):
                 continue
 
             wr_val = None
-            for wd, wrv in zip(weekly_rsi.index, weekly_rsi):
+            for wd, wrv in zip(weekly_rsi.index, weekly_rsi, strict=False):
                 if wd <= date:
                     wr_val = wrv
             if wr_val is None or pd.isna(wr_val):
@@ -263,7 +262,7 @@ class MTFMACDSignal(SignalBase):
                 continue
 
             wd_val, wde_val = None, None
-            for wd, wdv, wdev in zip(weekly_dif.index, weekly_dif, weekly_dea):
+            for wd, wdv, wdev in zip(weekly_dif.index, weekly_dif, weekly_dea, strict=False):
                 if wd <= date:
                     wd_val, wde_val = wdv, wdev
             if wd_val is None or wde_val is None or pd.isna(wd_val) or pd.isna(wde_val):
@@ -345,15 +344,15 @@ class MTFBollingerSignal(SignalBase):
         )
         weekly_close = weekly["close"]
 
-        du, dm, dl = boll(close, self.window, self.num_std)
-        wu, wm, wl = boll(weekly_close, self.window, self.num_std)
+        du, _dm, dl = boll(close, self.window, self.num_std)
+        wu, _wm, wl = boll(weekly_close, self.window, self.num_std)
 
         daily_pos = self._close_position(close, du, dl)
         weekly_pos = self._close_position(weekly_close, wu, wl)
 
         signals = []
         weekly_lookup = {}
-        for wd, wp in zip(weekly_close.index, weekly_pos):
+        for wd, wp in zip(weekly_close.index, weekly_pos, strict=False):
             for d in close.index:
                 if d >= wd:
                     weekly_lookup[d] = wp

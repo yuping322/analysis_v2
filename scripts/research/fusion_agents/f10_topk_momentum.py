@@ -137,18 +137,14 @@ def compute_metrics(ret: pd.Series) -> dict[str, float]:
             "ir": float("nan"),
         }
     ann_ret = float(ret.mean() * 252)
-    sharpe = (
-        float(ret.mean() / ret.std() * np.sqrt(252)) if ret.std() > 0 else 0.0
-    )
+    sharpe = float(ret.mean() / ret.std() * np.sqrt(252)) if ret.std() > 0 else 0.0
     cum = (1 + ret / 100).cumprod()
     roll_max = cum.cummax()
     dd = (cum - roll_max) / roll_max
     max_dd = float(dd.min() * 100)  # %
     mean_ret = float(ret.mean())
     std_ret = float(ret.std())
-    ir_val = (
-        float(mean_ret / std_ret * np.sqrt(252)) if std_ret > 0 else 0.0
-    )
+    ir_val = float(mean_ret / std_ret * np.sqrt(252)) if std_ret > 0 else 0.0
     return {
         "ann_ret": round(ann_ret, 4),
         "sharpe": round(sharpe, 4),
@@ -178,7 +174,7 @@ def run_topk_rotation(
     weighted: str = "equal",
     use_momentum: bool = False,
 ) -> tuple[pd.Series, list[list[str]]]:
-    """运行 Top-K 轮动（预计算 IC，训练窗口直接切片）. """
+    """运行 Top-K 轮动（预计算 IC，训练窗口直接切片）."""
     eval_ = FactorEval()
 
     date_sets = [set(f.index) for f in factors.values()] + [set(returns.index)]
@@ -234,19 +230,15 @@ def run_topk_rotation(
             w_arr = np.array(picked_ic, dtype=float)
             w_arr = np.clip(w_arr, 0, None)
             total = w_arr.sum()
-            weights = (
-                w_arr / total if total > 0 else np.ones(len(picked)) / len(picked)
-            )
+            weights = w_arr / total if total > 0 else np.ones(len(picked)) / len(picked)
         else:
             weights = np.ones(len(picked)) / len(picked)
 
-        for name, w in zip(picked, weights):
+        for name, w in zip(picked, weights, strict=False):
             hold_f = factors[name].loc[hold_dates]
             hold_r = returns.loc[hold_dates]
             ls = compute_ls_return(hold_f, hold_r)
-            portfolio.loc[hold_dates] = (
-                portfolio.loc[hold_dates].values + ls.values * w
-            )
+            portfolio.loc[hold_dates] = portfolio.loc[hold_dates].values + ls.values * w
 
         history.append(picked)
         i += HOLD_DAYS
@@ -290,9 +282,7 @@ def run() -> dict:
             close_panel = close_panel[common_syms]
             str_sal = compute_str_salience_from_close(close_panel)
             if not str_sal.empty and str_sal.notna().sum().sum() > 1000:
-                common_dt = sorted(
-                    set(str_sal.index).intersection(set(returns.index))
-                )
+                common_dt = sorted(set(str_sal.index).intersection(set(returns.index)))
                 factors["str_salience"] = str_sal.loc[common_dt]
                 returns = returns.loc[common_dt]
                 print(f"  STR 已加入 (覆盖 {len(common_dt)} 天)")
@@ -469,12 +459,8 @@ def run() -> dict:
     summary(
         {
             "最佳 Sharpe": max(rows, key=lambda r: float(r["Sharpe"]))["Strategy"],
-            "最佳 AnnRet": max(
-                rows, key=lambda r: float(r["AnnRet%"])
-            )["Strategy"],
-            "最小 MDD": min(
-                rows, key=lambda r: float(r["MDD%"])
-            )["Strategy"],
+            "最佳 AnnRet": max(rows, key=lambda r: float(r["AnnRet%"]))["Strategy"],
+            "最小 MDD": min(rows, key=lambda r: float(r["MDD%"]))["Strategy"],
         },
         title="各维度最优",
     )

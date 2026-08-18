@@ -32,7 +32,8 @@ load_dotenv(REPO / ".env")
 # ── Tushare init ──────────────────────────────────────────────────────────
 TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 if not TOKEN:
-    raise SystemExit("ANALYSIS_TUSHARE_TOKEN not set in .env")
+    msg = "ANALYSIS_TUSHARE_TOKEN not set in .env"
+    raise SystemExit(msg)
 _pro = ts.pro_api(TOKEN)
 
 # ── Paths ─────────────────────────────────────────────────────────────────
@@ -56,16 +57,19 @@ def load_hk_etf_codes() -> list[tuple[str, str]]:
     snap_dir = max(ETF_LIST_DIR.glob("fetch_date=*/"), key=lambda p: p.name)
     df = pd.read_parquet(snap_dir / "data.parquet")
     if df.empty:
-        raise SystemExit("etf_list empty — run 'analysis-v2 data sync funds' first")
+        msg = "etf_list empty — run 'analysis-v2 data sync funds' first"
+        raise SystemExit(msg)
     col = "etf_code" if "etf_code" in df.columns else "ts_code"
     if col == "ts_code":
         df = df.rename(columns={"ts_code": "etf_code"})
 
     pattern = "港|恒生|H股|互联|海外互联|QDII"
-    hk = df[df["name"].astype(str).str.contains(pattern, na=False)][["etf_code", "name"]]
+    hk = df[df["name"].astype(str).str.contains(pattern, na=False)][
+        ["etf_code", "name"]
+    ]
     hk = hk[hk["name"].astype(str).str.contains("ETF|基金|通", na=False)]
     hk = hk.reset_index(drop=True)
-    return list(zip(hk["etf_code"].tolist(), hk["name"].tolist()))
+    return list(zip(hk["etf_code"].tolist(), hk["name"].tolist(), strict=False))
 
 
 def fetch_one(code: str, start: str, end: str) -> pd.DataFrame:
@@ -90,7 +94,17 @@ def fetch_one(code: str, start: str, end: str) -> pd.DataFrame:
     df["etf_code"] = code
     df["_source"] = "tushare_backfill"
 
-    keep = ["etf_code", "date", "open", "high", "low", "close", "volume", "amount", "_source"]
+    keep = [
+        "etf_code",
+        "date",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount",
+        "_source",
+    ]
     for c in ["open", "high", "low", "close", "volume", "amount"]:
         if c in df.columns:
             df[c] = pd.to_numeric(df[c], errors="coerce")
@@ -128,7 +142,16 @@ def upsert_partition(buffer_df: pd.DataFrame) -> int:
         return 0
     buffer_df = buffer_df.copy()
     buffer_df["date_str"] = buffer_df["date"].dt.strftime("%Y-%m-%d")
-    write_cols = ["etf_code", "open", "high", "low", "close", "volume", "amount", "_source"]
+    write_cols = [
+        "etf_code",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount",
+        "_source",
+    ]
     n_total = 0
     for d, g in buffer_df.groupby("date_str"):
         path = ET_HIST_DIR / f"date={d}" / "data.parquet"
@@ -160,11 +183,15 @@ def save_progress(done: set[str]) -> None:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="港股 ETF 历史数据回填 (tushare fund_daily)")
+    p = argparse.ArgumentParser(
+        description="港股 ETF 历史数据回填 (tushare fund_daily)"
+    )
     p.add_argument("--start", default="2020-01-01")
     p.add_argument("--end", default="2026-07-17")
     p.add_argument("--limit", type=int, default=0, help="限制处理数量，用于试跑")
-    p.add_argument("--flush-every", type=int, default=10, help="每 N 只 ETF flush 一次到磁盘")
+    p.add_argument(
+        "--flush-every", type=int, default=10, help="每 N 只 ETF flush 一次到磁盘"
+    )
     args = p.parse_args()
 
     pairs = load_hk_etf_codes()

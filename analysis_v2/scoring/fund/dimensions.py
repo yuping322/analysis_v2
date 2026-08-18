@@ -37,6 +37,7 @@ def linear_score(value: float, x1: float, y1: float, x2: float, y2: float) -> fl
 #  1. 收益维度
 # ═══════════════════════════════════════════════
 
+
 def score_return(ach_series: Any) -> dict[str, Any]:
     """
     收益评分 (0-100)
@@ -61,8 +62,10 @@ def score_return(ach_series: Any) -> dict[str, Any]:
     ]
 
     for field, w in periods:
-        val = ach_series.get(field) if isinstance(ach_series, dict) else (
-            ach_series.get(field) if hasattr(ach_series, "get") else None
+        val = (
+            ach_series.get(field)
+            if isinstance(ach_series, dict)
+            else (ach_series.get(field) if hasattr(ach_series, "get") else None)
         )
         if val is not None:
             try:
@@ -92,6 +95,7 @@ def score_return(ach_series: Any) -> dict[str, Any]:
 #  2. 风险维度
 # ═══════════════════════════════════════════════
 
+
 def score_risk(ach_series: Any, category: str = "主动股混基金") -> dict[str, Any]:
     """
     风险评分 (0-100)
@@ -116,10 +120,16 @@ def score_risk(ach_series: Any, category: str = "主动股混基金") -> dict[st
         # 尝试所有年份的最大回撤
         max_dd_val = 0
         found = False
-        for key in (k for k in (ach_series.index if hasattr(ach_series, "index") else [])):
+        for key in (
+            k for k in (ach_series.index if hasattr(ach_series, "index") else [])
+        ):
             if "最大回撤" in str(key) or "_dd" in str(key).lower():
                 try:
-                    v = float(ach_series[key]) if hasattr(ach_series, "__getitem__") else 0
+                    v = (
+                        float(ach_series[key])
+                        if hasattr(ach_series, "__getitem__")
+                        else 0
+                    )
                     if not np.isnan(v):
                         max_dd_val = max(max_dd_val, abs(v))
                         found = True
@@ -167,6 +177,7 @@ def score_risk(ach_series: Any, category: str = "主动股混基金") -> dict[st
 #  3. 成本维度
 # ═══════════════════════════════════════════════
 
+
 def score_cost(
     name: str,
     category: str = "主动股混基金",
@@ -211,6 +222,7 @@ def score_cost(
 #  4. 稳定性维度
 # ═══════════════════════════════════════════════
 
+
 def score_stability(ach_series: Any) -> dict[str, Any]:
     """
     稳定性评分 (0-100)
@@ -233,11 +245,19 @@ def score_stability(ach_series: Any) -> dict[str, Any]:
         rank_std = ach_series.get("rank_std")
         rank_n = ach_series.get("rank_n_years", 0)
     elif hasattr(ach_series, "get"):
-        rank_mean = ach_series.get("rank_mean") if callable(getattr(ach_series, "get", None)) else None
+        rank_mean = (
+            ach_series.get("rank_mean")
+            if callable(getattr(ach_series, "get", None))
+            else None
+        )
         rank_std = ach_series.get("rank_std")
         rank_n = ach_series.get("rank_n_years", 0)
 
-    if rank_mean is None or (isinstance(rank_mean, float) and np.isnan(rank_mean)) or rank_n < 1:
+    if (
+        rank_mean is None
+        or (isinstance(rank_mean, float) and np.isnan(rank_mean))
+        or rank_n < 1
+    ):
         # 尝试从各年份排名计算
         rank_values = []
         for year_field in ["rank_2025", "rank_2024", "rank_2023"]:
@@ -245,7 +265,11 @@ def score_stability(ach_series: Any) -> dict[str, Any]:
             if isinstance(ach_series, dict):
                 val = ach_series.get(year_field)
             elif hasattr(ach_series, "get"):
-                val = ach_series.get(year_field) if callable(getattr(ach_series, "get", None)) else None
+                val = (
+                    ach_series.get(year_field)
+                    if callable(getattr(ach_series, "get", None))
+                    else None
+                )
             if val is not None:
                 try:
                     v = float(val)
@@ -267,7 +291,11 @@ def score_stability(ach_series: Any) -> dict[str, Any]:
 
     # 排名稳定奖
     bonus = 0.0
-    if rank_std is not None and not (isinstance(rank_std, float) and np.isnan(rank_std)) and rank_n >= 2:
+    if (
+        rank_std is not None
+        and not (isinstance(rank_std, float) and np.isnan(rank_std))
+        and rank_n >= 2
+    ):
         bonus = max(0, 30 * (1 - float(rank_std) * 2))
         if rank_n < 3:
             bonus *= 0.5  # 历史短, 折扣

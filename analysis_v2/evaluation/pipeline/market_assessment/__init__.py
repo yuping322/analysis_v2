@@ -46,6 +46,7 @@ def list_presets() -> dict[str, str]:
 def get_preset_dimensions(preset: str) -> list[str]:
     """获取预设名称对应的维度列表。"""
     from ._presets import PRESETS
+
     name = preset.lower().strip()
     if name in PRESETS:
         return list(PRESETS[name])
@@ -87,6 +88,7 @@ def assess(
     """
     if isinstance(preset, str):
         from ._pipeline import get_resolved_preset
+
         dims = get_resolved_preset(preset)
         preset_name = preset
     else:
@@ -94,6 +96,7 @@ def assess(
         preset_name = "custom"
 
     from ._pipeline import run_assessment
+
     return run_assessment(
         dims=dims,
         preset_name=preset_name,
@@ -141,6 +144,7 @@ def get_results(out_dir: Path | None = None) -> dict[str, Any] | None:
         create_output_dir,
         get_latest_output_dir,
     )
+
     target = out_dir or get_latest_output_dir("market_analysis")
     if not target or not target.exists():
         return None
@@ -181,9 +185,11 @@ def print_summary(result: dict[str, Any]) -> str:
 
     dq = result.get("data_quality", {})
     if dq:
-        lines.append(f"  数据: {dq.get('n_total_dates','?')}天 × "
-                     f"{dq.get('n_symbols_cross_section','?')}只股票, "
-                     f"{dq.get('n_high_nan','?')}个高NaN因子")
+        lines.append(
+            f"  数据: {dq.get('n_total_dates', '?')}天 × "
+            f"{dq.get('n_symbols_cross_section', '?')}只股票, "
+            f"{dq.get('n_high_nan', '?')}个高NaN因子"
+        )
 
     elapsed = result.get("elapsed_seconds", 0)
     lines.append(f"\n  耗时: {elapsed:.1f}s")
@@ -204,10 +210,12 @@ __all__ = [
     "print_summary",
 ]
 
+
 # ── 数据发现快捷方式 ──
 def latest_report_path() -> Path | None:
     """获取最新的 report.md 路径。"""
     from analysis_v2.evaluation.reporting.market_assessment import get_latest_output_dir
+
     d = get_latest_output_dir("market_analysis")
     if d and d.exists():
         rp = d / "report.md"

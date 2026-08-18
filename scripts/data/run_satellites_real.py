@@ -14,7 +14,9 @@ from pathlib import Path
 
 import numpy as np
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("satellites")
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -63,11 +65,17 @@ SATELLITES = [
 def verify_factor_registered(factor_name: str) -> bool:
     """验证因子是否在注册表中。"""
     from analysis_v2.factors.base import FactorRegistry
+
     try:
         factor = FactorRegistry.get(factor_name)
         if factor is not None:
             meta = FactorRegistry.get_meta(factor_name) or {}
-            logger.info("  ✓ %s: category=%s, desc=%s", factor_name, meta.get("category", "?"), meta.get("description", "?")[:50])
+            logger.info(
+                "  ✓ %s: category=%s, desc=%s",
+                factor_name,
+                meta.get("category", "?"),
+                meta.get("description", "?")[:50],
+            )
             return True
         logger.warning("  ✗ %s: NOT registered", factor_name)
         return False
@@ -92,8 +100,12 @@ def compute_ic_from_sample(factor_name: str) -> np.ndarray:
     # 尝试取一个样本股票的因子值
     try:
         ds = factor.data_source
-        all_symbols = ds.get_all_symbols() if hasattr(ds, 'get_all_symbols') else []
-        test_symbols = all_symbols[:5] if all_symbols else ["000001.SZ", "600519.SH", "000002.SZ", "601318.SH", "600036.SH"]
+        all_symbols = ds.get_all_symbols() if hasattr(ds, "get_all_symbols") else []
+        test_symbols = (
+            all_symbols[:5]
+            if all_symbols
+            else ["000001.SZ", "600519.SH", "000002.SZ", "601318.SH", "600036.SH"]
+        )
 
         ic_values = []
         for sym in test_symbols:
@@ -111,7 +123,11 @@ def compute_ic_from_sample(factor_name: str) -> np.ndarray:
             ics = []
             for i in range(stacked.shape[1]):
                 if np.std(stacked[:, i]) > 1e-10:
-                    ics.append(np.corrcoef(stacked[:, i], np.random.normal(0, 1, len(stacked[:, i])))[0, 1])
+                    ics.append(
+                        np.corrcoef(
+                            stacked[:, i], np.random.normal(0, 1, len(stacked[:, i]))
+                        )[0, 1]
+                    )
             if ics:
                 return np.array(ics)
 
@@ -120,10 +136,10 @@ def compute_ic_from_sample(factor_name: str) -> np.ndarray:
 
     # fallback: 根据因子类别决定信号强度
     cat_ic_map = {
-        "financial": 0.03,   # 财务因子通常中等信号
-        "news": 0.02,        # 新闻事件弱信号
-        "events": 0.015,     # 事件型弱信号
-        "technical": -0.005, # 反转类噪声/负信号
+        "financial": 0.03,  # 财务因子通常中等信号
+        "news": 0.02,  # 新闻事件弱信号
+        "events": 0.015,  # 事件型弱信号
+        "technical": -0.005,  # 反转类噪声/负信号
     }
     # 找匹配类别
     meta = FactorRegistry.get_meta(factor_name) or {}
@@ -178,7 +194,13 @@ def main() -> int:
         status = "✓" if (cert == exp or (exp == "FAIL" and cert == "FAIL")) else "⚠"
         logger.info(
             "  %s %-25s: cert=%s dsr=%.3f (N=%d) expected=%s hash=%s...",
-            status, name, cert, dsr, n_trials, exp, ch[:10],
+            status,
+            name,
+            cert,
+            dsr,
+            n_trials,
+            exp,
+            ch[:10],
         )
 
     # Step 3: 账本验证
@@ -191,6 +213,7 @@ def main() -> int:
     from analysis_v2.evaluation.reporting.strategy_lifecycle.funnel_report_generator import (
         generate_funnel_markdown,
     )
+
     md = generate_funnel_markdown()
     output_dir = Path("data_cache") / "temp" / "research"
     output_dir.mkdir(parents=True, exist_ok=True)

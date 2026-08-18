@@ -16,6 +16,7 @@ PAGE = 5000
 
 def main() -> None:
     import tushare as ts
+
     pro = ts.pro_api()
     TARGET.mkdir(parents=True, exist_ok=True)
 
@@ -82,7 +83,9 @@ def main() -> None:
             print(f"[{period}] ERROR {exc}", flush=True)
             time.sleep(2)
 
-    print(f"\nDone. total written: {total:,} rows [{time.time() - _t0:.0f}s]", flush=True)
+    print(
+        f"\nDone. total written: {total:,} rows [{time.time() - _t0:.0f}s]", flush=True
+    )
 
 
 if __name__ == "__main__":

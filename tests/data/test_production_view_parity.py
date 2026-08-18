@@ -39,18 +39,19 @@ def test_view_read_matches_independent_parquet_file_read():
     view = build_production_view()
     checked_any = False
     for table in ("stock_valuation", "daily_basic", "index_valuation", "money_flow"):
-        date_dirs = sorted(
-            glob.glob(f"data_cache/market_data/daily/{table}/date=*")
-        )
+        date_dirs = sorted(glob.glob(f"data_cache/market_data/daily/{table}/date=*"))
         for date_dir in date_dirs[-3:]:
             date = date_dir.rsplit("date=", 1)[-1]
             files = glob.glob(f"{date_dir}/*.parquet")
             if not files:
                 continue
             raw = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
-            if raw.empty or raw.get("_source", pd.Series(dtype=str)).eq(
-                "synthetic_fixture"
-            ).all():
+            if (
+                raw.empty
+                or raw.get("_source", pd.Series(dtype=str))
+                .eq("synthetic_fixture")
+                .all()
+            ):
                 continue
             via_manager = view.manager.read(table, where={"date": date})
             common_cols = [c for c in raw.columns if c in via_manager.columns]

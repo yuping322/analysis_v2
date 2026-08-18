@@ -31,7 +31,11 @@ START = "2024-01-01"
 END = "2026-06-01"
 
 TRADITIONAL_FACTORS = [
-    "corr_c10_amt20", "bias_20", "rsi_14", "mom_1y", "ma_20",
+    "corr_c10_amt20",
+    "bias_20",
+    "rsi_14",
+    "mom_1y",
+    "ma_20",
 ]
 STR_WINDOWS = [5, 10, 20]
 STR_DELTA = 1.0
@@ -44,7 +48,9 @@ OUT = Path(CACHE_DIR) / "temp" / "research" / "fusion_agents" / RUN_ID
 t0 = time.time()
 
 
-def compute_str_panel(close: pd.DataFrame, window: int, delta: float = 1.0) -> pd.DataFrame:
+def compute_str_panel(
+    close: pd.DataFrame, window: int, delta: float = 1.0
+) -> pd.DataFrame:
     ret = close.pct_change().dropna(how="all")
     dates = ret.index
     symbols = ret.columns
@@ -81,8 +87,12 @@ def build_resonance_signal(
     all_low = (r5 < 0.5) & (r10 < 0.5) & (r20 < 0.5)
     all_agree = all_high | all_low
 
-    two_high = ((r5 > 0.5).astype(int) + (r10 > 0.5).astype(int) + (r20 > 0.5).astype(int)) >= 2
-    two_low = ((r5 < 0.5).astype(int) + (r10 < 0.5).astype(int) + (r20 < 0.5).astype(int)) >= 2
+    two_high = (
+        (r5 > 0.5).astype(int) + (r10 > 0.5).astype(int) + (r20 > 0.5).astype(int)
+    ) >= 2
+    two_low = (
+        (r5 < 0.5).astype(int) + (r10 < 0.5).astype(int) + (r20 < 0.5).astype(int)
+    ) >= 2
     two_agree = two_high | two_low
 
     signal = mean_r * 0.3
@@ -115,7 +125,15 @@ def compute_ls_return(factor: pd.DataFrame, returns: pd.DataFrame) -> pd.Series:
 def summary_stats(ret: pd.Series) -> dict:
     ret = ret.dropna()
     if len(ret) < 5:
-        return {"ann_ret": 0, "sharpe": 0, "std": 0, "max_dd": 0, "win_rate": 0, "n_days": 0, "total_return": 0}
+        return {
+            "ann_ret": 0,
+            "sharpe": 0,
+            "std": 0,
+            "max_dd": 0,
+            "win_rate": 0,
+            "n_days": 0,
+            "total_return": 0,
+        }
     ann_ret = float(ret.mean() * 252)
     std = float(ret.std() * np.sqrt(252))
     sharpe = ann_ret / std if std > 1e-10 else 0.0
@@ -163,11 +181,15 @@ def main():
     # ── Build signals ──
     print("\n[3/5] 构建信号...")
     signal_a = rank_pct(str_panels["STR_5"])
-    signal_b = build_resonance_signal(str_panels["STR_5"], str_panels["STR_10"], str_panels["STR_20"])
+    signal_b = build_resonance_signal(
+        str_panels["STR_5"], str_panels["STR_10"], str_panels["STR_20"]
+    )
 
     # 5 traditional factors
     t = time.time()
-    factors_trad = cache.get_many(TRADITIONAL_FACTORS, START, END, ffill_days=3, return_format="dict")
+    factors_trad = cache.get_many(
+        TRADITIONAL_FACTORS, START, END, ffill_days=3, return_format="dict"
+    )
     print(f"  传统因子加载 ({time.time() - t:.1f}s): {list(factors_trad.keys())}")
 
     rank_trad = []
@@ -181,10 +203,17 @@ def main():
         trad_mean = pd.DataFrame()
     common_dates = signal_b.index.intersection(trad_mean.index)
     common_symbols = signal_b.columns.intersection(trad_mean.columns)
-    signal_c = (signal_b.loc[common_dates, common_symbols] + trad_mean.loc[common_dates, common_symbols]) / 2
+    signal_c = (
+        signal_b.loc[common_dates, common_symbols]
+        + trad_mean.loc[common_dates, common_symbols]
+    ) / 2
 
     # Align all signals to common dates/symbols
-    all_signals = {"A_单STR_5": signal_a, "B_共振STR": signal_b, "C_共振+传统": signal_c}
+    all_signals = {
+        "A_单STR_5": signal_a,
+        "B_共振STR": signal_b,
+        "C_共振+传统": signal_c,
+    }
     date_sets = [set(s.index) for s in all_signals.values()]
     common_dates = sorted(set.intersection(*date_sets))
     sym_sets = [set(s.columns) for s in all_signals.values()]
@@ -204,7 +233,12 @@ def main():
     print("\n[5/5] 结果统计...")
     stats = {name: summary_stats(ls) for name, ls in ls_results.items()}
     df = pd.DataFrame(stats).T
-    print("\n" + df[["sharpe", "ann_ret", "max_dd", "win_rate", "total_return", "n_days"]].to_string())
+    print(
+        "\n"
+        + df[
+            ["sharpe", "ann_ret", "max_dd", "win_rate", "total_return", "n_days"]
+        ].to_string()
+    )
 
     # Resonance verdict
     s_b = stats["B_共振STR"]
@@ -236,12 +270,14 @@ def main():
         else:
             verdict_c = "C方案未优于A"
 
-    print(f"\n{'='*60}")
-    print(f"共振 vs 单STR_5:  Sharpe Δ={sh_diff:+.4f}, MDD Δ={mdd_diff:+.4f}, WinRate Δ={wr_diff:+.4f}")
+    print(f"\n{'=' * 60}")
+    print(
+        f"共振 vs 单STR_5:  Sharpe Δ={sh_diff:+.4f}, MDD Δ={mdd_diff:+.4f}, WinRate Δ={wr_diff:+.4f}"
+    )
     print(f"  结论: {resonance_verdict}")
     if verdict_c:
         print(f"C方案: {verdict_c}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     # ── Save ──
     OUT.mkdir(parents=True, exist_ok=True)
@@ -263,7 +299,9 @@ def main():
             "winrate_delta": round(wr_diff, 4),
         },
     }
-    (OUT / "result.json").write_text(json.dumps(result_data, indent=2, ensure_ascii=False))
+    (OUT / "result.json").write_text(
+        json.dumps(result_data, indent=2, ensure_ascii=False)
+    )
 
     report = [
         "# STR 多周期共振融合 (f09)",

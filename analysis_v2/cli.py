@@ -39,7 +39,10 @@ def main() -> int:
         description="量化分析与因子研究命令行工具 | 4层架构: data→factor→signal→backtest/timing→research→viz",
     )
     parser.add_argument(
-        "--log-dir", type=str, default=None, help="per-run 日志目录（默认自动 logs/<run_id>/）"
+        "--log-dir",
+        type=str,
+        default=None,
+        help="per-run 日志目录（默认自动 logs/<run_id>/）",
     )
     parser.add_argument("--verbose", action="store_true", help="DEBUG 级别日志")
     sub = parser.add_subparsers(dest="domain", required=True)
@@ -48,6 +51,7 @@ def main() -> int:
     from .cli_commands import (
         DOMAINS as _domains,  # lazy domains loaded on demand via __getattr__
     )
+
     for mod in _domains:
         mod.register(sub)
 
@@ -56,7 +60,9 @@ def main() -> int:
     # Resolve domain + command for run_id
     domain = args.domain
     cmd_str = _extract_command(sys.argv)
-    command = cmd_str[len(domain) + 1:] if cmd_str.startswith(domain + " ") else cmd_str
+    command = (
+        cmd_str[len(domain) + 1 :] if cmd_str.startswith(domain + " ") else cmd_str
+    )
 
     # Initialize RunContext (generates unique run_id)
     # domain 内的 "-" 替换为 "_" 以满足 _DOMAIN_RE `^[a-z][a-z0-9_]*$`
@@ -73,8 +79,13 @@ def main() -> int:
         setup_logging(run_id=ctx.run_id, level=level)
 
     logger.info("CMD: %s", " ".join(sys.argv))
-    logger.info("run_id=%s domain=%s command=%s log_dir=%s",
-                 ctx.run_id, domain, command, ctx.log_dir)
+    logger.info(
+        "run_id=%s domain=%s command=%s log_dir=%s",
+        ctx.run_id,
+        domain,
+        command,
+        ctx.log_dir,
+    )
 
     handler = getattr(args, "handler", None)
     if handler is None:

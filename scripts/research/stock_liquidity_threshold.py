@@ -78,8 +78,7 @@ print("Computing monthly liquidity metrics...")
 
 # Resample to monthly for liquidity measures
 monthly_dates = pd.to_datetime(
-    [d for d in dates if d.month != (d - pd.Timedelta(days=1)).month]
-    or [dates[-1]]
+    [d for d in dates if d.month != (d - pd.Timedelta(days=1)).month] or [dates[-1]]
 ).sort_values()
 monthly_dates = dates[dates.isin(monthly_dates)]
 if len(monthly_dates) == 0:
@@ -96,7 +95,9 @@ all_monthly_data = []
 valid_dates_close = close.dropna(how="all").index
 valid_dates_volume = volume.dropna(how="all").index.intersection(valid_dates_close)
 valid_dates_amount = amount.dropna(how="all").index.intersection(valid_dates_close)
-valid_dates = valid_dates_close.intersection(valid_dates_amount).intersection(valid_dates_volume)
+valid_dates = valid_dates_close.intersection(valid_dates_amount).intersection(
+    valid_dates_volume
+)
 
 volume = volume.loc[valid_dates]
 amount = amount.loc[valid_dates]
@@ -127,7 +128,9 @@ for i, dt in enumerate(monthly_dates):
     if len(tr_dates_avail) > 0:
         tr_sub = turnover.loc[tr_dates_avail]
     else:
-        tr_sub = pd.DataFrame(index=date_slice_dates, columns=close_sub.columns, dtype=float)
+        tr_sub = pd.DataFrame(
+            index=date_slice_dates, columns=close_sub.columns, dtype=float
+        )
 
     # Volume in shares
     avg_volume = vol_sub.mean(axis=0)
@@ -162,7 +165,9 @@ for i, dt in enumerate(monthly_dates):
 
     # Momentum (25d price change)
     if dt in close.index:
-        mom_start = close.loc[dt] / close.loc[dates[max(0, dt_loc - MOMENTUM_WINDOW)]] - 1
+        mom_start = (
+            close.loc[dt] / close.loc[dates[max(0, dt_loc - MOMENTUM_WINDOW)]] - 1
+        )
         liq["mom_25d"] = mom_start
     else:
         liq["mom_25d"] = np.nan
@@ -214,7 +219,11 @@ for dim_name, col in liquidity_dims.items():
             mom = dsub["mom_25d"].values
             fwd = dsub["fwd_5d_ret"].values
             ic, pval = stats.spearmanr(mom, fwd)
-            t_stat = ic * np.sqrt(len(dsub) - 2) / np.sqrt(1 - ic * ic) if abs(ic) < 0.999 else 0
+            t_stat = (
+                ic * np.sqrt(len(dsub) - 2) / np.sqrt(1 - ic * ic)
+                if abs(ic) < 0.999
+                else 0
+            )
             hit = np.mean((mom > 0) == (fwd > 0))
             med_liq = dsub[col].median()
             count = len(dsub)
@@ -260,16 +269,24 @@ agg = (
 # Slippage = 0.0005 * (reference_amount / avg_amount)^0.5
 # reference_amount = 10M (typical momentum trade size for individual stocks)
 REF_TRADE_SIZE = 10_000_000
-agg["slippage_est"] = 0.0005 * np.sqrt(REF_TRADE_SIZE / np.maximum(agg["median_liquidity"], 1))
+agg["slippage_est"] = 0.0005 * np.sqrt(
+    REF_TRADE_SIZE / np.maximum(agg["median_liquidity"], 1)
+)
 
 # Separate slippage for turnover rate dimension (different scale)
-avg_amount_for_tr = agg[agg["dimension"] == "Avg Daily Turnover (CNY)"].set_index("decile")["median_liquidity"]
+avg_amount_for_tr = agg[agg["dimension"] == "Avg Daily Turnover (CNY)"].set_index(
+    "decile"
+)["median_liquidity"]
 if "Avg Daily Turnover Rate (%)" in agg["dimension"].values:
-    avg_amount_map = agg[agg["dimension"] == "Avg Daily Volume (shares)"].set_index("decile")["median_liquidity"]
+    avg_amount_map = agg[agg["dimension"] == "Avg Daily Volume (shares)"].set_index(
+        "decile"
+    )["median_liquidity"]
     for idx in agg[agg["dimension"] == "Avg Daily Turnover Rate (%)"].index:
         d = agg.loc[idx, "decile"]
         if d in avg_amount_for_tr.index:
-            agg.loc[idx, "slippage_est"] = 0.0005 * np.sqrt(REF_TRADE_SIZE / max(avg_amount_for_tr[d], 1))
+            agg.loc[idx, "slippage_est"] = 0.0005 * np.sqrt(
+                REF_TRADE_SIZE / max(avg_amount_for_tr[d], 1)
+            )
 
 print("\n" + "=" * 90)
 print("LIQUIDITY THRESHOLD ANALYSIS RESULTS")
@@ -279,7 +296,9 @@ for dim_name in liquidity_dims:
     print(f"\n{'─' * 90}")
     print(f"DIMENSION: {dim_name}")
     if "Amihud" in dim_name:
-        print("NOTE: Amihud < 1e-7 means good liquidity (tiny price impact per yuan traded)")
+        print(
+            "NOTE: Amihud < 1e-7 means good liquidity (tiny price impact per yuan traded)"
+        )
     print(f"{'─' * 90}")
     sub = agg[agg["dimension"] == dim_name].sort_values("decile")
     print(
@@ -300,7 +319,7 @@ for dim_name in liquidity_dims:
             slippage_str = f"{r['slippage_est']:.4%}"
         else:
             # turnover_rate stored as percentage*100, convert to %
-            liq_str = f"{liq_val/100:.2f}%"
+            liq_str = f"{liq_val / 100:.2f}%"
             slippage_str = f"{r['slippage_est']:.4%}"
         print(
             f"{int(r['decile']):>6} | {r['mean_ic']:>8.4f} | {r['t_stat_abs_mean']:>8.3f} | {r['t_significant_pct']:>6.1f}% | {r['mean_hit_rate']:>7.3f} | {r['mean_n_stocks']:>6.0f} | {liq_str:>16} | {slippage_str:>9}"
@@ -334,13 +353,21 @@ for dim_name in liquidity_dims:
         "worst_hit": worst["mean_hit_rate"],
     }
     print(f"  {dim_name}:")
-    print(f"    IC trend: {best['mean_ic']:.4f} → {worst['mean_ic']:.4f} (Δ={ic_range:.4f})")
+    print(
+        f"    IC trend: {best['mean_ic']:.4f} → {worst['mean_ic']:.4f} (Δ={ic_range:.4f})"
+    )
     if threshold_decile is not None:
         threshold_row = sub[sub["decile"] == threshold_decile].iloc[0]
-        print(f"    IC below |t|=1.96 at decile {threshold_decile} (liq={threshold_row['median_liquidity']:.2e})")
+        print(
+            f"    IC below |t|=1.96 at decile {threshold_decile} (liq={threshold_row['median_liquidity']:.2e})"
+        )
     else:
-        print("    IC stays significant across ALL deciles (well-specified even for illiquid)")
-    print(f"    Hit rate trend: {best['mean_hit_rate']:.3f} → {worst['mean_hit_rate']:.3f}")
+        print(
+            "    IC stays significant across ALL deciles (well-specified even for illiquid)"
+        )
+    print(
+        f"    Hit rate trend: {best['mean_hit_rate']:.3f} → {worst['mean_hit_rate']:.3f}"
+    )
 
 # ── 7. Coverage analysis: how many stocks pass thresholds ────────
 print("\n" + "=" * 90)
@@ -359,20 +386,28 @@ if not latest_data.empty:
 
     for pct in [5, 10, 20, 30, 50, 80]:
         # Amount threshold (top pct% of stocks by amount)
-        amount_threshold = amounts.iloc[min(int(total_stocks * pct / 100), len(amounts) - 1)]
+        amount_threshold = amounts.iloc[
+            min(int(total_stocks * pct / 100), len(amounts) - 1)
+        ]
         n_pass_amount = (amounts >= amount_threshold).sum()
         # Absolute amount levels
         thresholds_yuan = [5e6, 1e7, 5e7, 1e8, 5e8, 1e9]
-        print(f"\n  Top {pct}% amount threshold: {amount_threshold:,.0f} CNY ({n_pass_amount}/{total_stocks} stocks)")
+        print(
+            f"\n  Top {pct}% amount threshold: {amount_threshold:,.0f} CNY ({n_pass_amount}/{total_stocks} stocks)"
+        )
         print("  Amount cutoff | Stocks passing | % of universe")
         for thresh in thresholds_yuan:
             n_pass = (amounts >= thresh).sum()
-            print(f"  {thresh:>12,.0f} | {n_pass:>13} | {n_pass/total_stocks*100:>5.1f}%")
+            print(
+                f"  {thresh:>12,.0f} | {n_pass:>13} | {n_pass / total_stocks * 100:>5.1f}%"
+            )
 
     print("\n  Turnover rate thresholds:")
     for tr_thresh in [0.005, 0.01, 0.02, 0.03, 0.05, 0.10]:
         n_pass_tr = (turnovers >= tr_thresh).sum()
-        print(f"  {tr_thresh:>6.2%} | {n_pass_tr:>13} | {n_pass_tr/total_stocks*100:>5.1f}%")
+        print(
+            f"  {tr_thresh:>6.2%} | {n_pass_tr:>13} | {n_pass_tr / total_stocks * 100:>5.1f}%"
+        )
 
 # ── 8. Save report ───────────────────────────────────────────────
 print(f"\nSaving results to {OUTPUT_DIR}...")
@@ -397,7 +432,9 @@ summary_md = f"""# Stock Liquidity Threshold for Momentum Rotation
 |--------|---------|---------|-------|---------|-------|---------------|
 """
 
-for _, r in agg[agg["dimension"] == "Avg Daily Turnover (CNY)"].sort_values("decile").iterrows():
+for _, r in (
+    agg[agg["dimension"] == "Avg Daily Turnover (CNY)"].sort_values("decile").iterrows()
+):
     summary_md += f"| {int(r['decile'])} | {r['mean_ic']:.4f} | {r['t_stat_abs_mean']:.3f} | {r['t_significant_pct']:.1f}% | {r['mean_hit_rate']:.3f} | {r['mean_n_stocks']:.0f} | {r['median_liquidity']:,.0f}\n"
 
 summary_md += """
@@ -408,7 +445,11 @@ summary_md += """
 |--------|---------|---------|-------|---------|-------|------------|
 """
 
-for _, r in agg[agg["dimension"] == "Avg Daily Volume (shares)"].sort_values("decile").iterrows():
+for _, r in (
+    agg[agg["dimension"] == "Avg Daily Volume (shares)"]
+    .sort_values("decile")
+    .iterrows()
+):
     summary_md += f"| {int(r['decile'])} | {r['mean_ic']:.4f} | {r['t_stat_abs_mean']:.3f} | {r['t_significant_pct']:.1f}% | {r['mean_hit_rate']:.3f} | {r['mean_n_stocks']:.0f} | {r['median_liquidity']:,.0f}\n"
 
 summary_md += """
@@ -419,7 +460,11 @@ summary_md += """
 |--------|---------|---------|-------|---------|-------|-------------|
 """
 
-for _, r in agg[agg["dimension"] == "Avg Daily Turnover Rate (%)"].sort_values("decile").iterrows():
+for _, r in (
+    agg[agg["dimension"] == "Avg Daily Turnover Rate (%)"]
+    .sort_values("decile")
+    .iterrows()
+):
     summary_md += f"| {int(r['decile'])} | {r['mean_ic']:.4f} | {r['t_stat_abs_mean']:.3f} | {r['t_significant_pct']:.1f}% | {r['mean_hit_rate']:.3f} | {r['mean_n_stocks']:.0f} | {r['median_liquidity']:.4f}\n"
 
 summary_md += """
@@ -430,7 +475,11 @@ summary_md += """
 |--------|---------|---------|-------|---------|-------|------------|
 """
 
-for _, r in agg[agg["dimension"] == "Amihud Illiquidity (low=good)"].sort_values("decile").iterrows():
+for _, r in (
+    agg[agg["dimension"] == "Amihud Illiquidity (low=good)"]
+    .sort_values("decile")
+    .iterrows()
+):
     summary_md += f"| {int(r['decile'])} | {r['mean_ic']:.4f} | {r['t_stat_abs_mean']:.3f} | {r['t_significant_pct']:.1f}% | {r['mean_hit_rate']:.3f} | {r['mean_n_stocks']:.0f} | {r['median_liquidity']:.6f}\n"
 
 with open(OUTPUT_DIR / "summary.md", "w") as f:

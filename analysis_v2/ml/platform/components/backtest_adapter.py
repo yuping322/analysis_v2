@@ -3,6 +3,7 @@
 Replaces the redundant LongOnlyBacktest / LongOnlyBacktestComponent / RollingBacktestComponent
 with a thin adapter that delegates to the canonical backtesting module.
 """
+
 from __future__ import annotations
 
 import logging
@@ -29,6 +30,7 @@ class BacktestAdapter(ComponentBase):
         adapter = BacktestAdapter(top_k=30, rebalance="weekly", cost_bp=0.8)
         result_df = adapter(ctx)  # returns metrics DataFrame
     """
+
     meta = ComponentMeta(
         name="backtest_adapter",
         category="backtest",
@@ -37,8 +39,13 @@ class BacktestAdapter(ComponentBase):
         description="Delegates to canonical analysis_v2.backtesting module",
     )
 
-    def __init__(self, top_k: int = 30, rebalance: str = "weekly",
-                 cost_bp: float = 0.8, min_stocks: int = 10):
+    def __init__(
+        self,
+        top_k: int = 30,
+        rebalance: str = "weekly",
+        cost_bp: float = 0.8,
+        min_stocks: int = 10,
+    ):
         self.top_k = top_k
         self.rebalance = rebalance
         self.cost_bp = cost_bp
@@ -74,16 +81,20 @@ class BacktestAdapter(ComponentBase):
             config=config,
         )
         r = bt_result.result
-        return pd.DataFrame([{
-            "total_return": r.total_return,
-            "annual_return": r.annual_return,
-            "sharpe_ratio": r.sharpe_ratio,
-            "max_drawdown": r.max_drawdown,
-            "calmar_ratio": r.calmar_ratio or 0.0,
-            "win_rate": r.win_rate,
-            "avg_turnover": bt_result.diagnostics.get("avg_turnover", 0.0),
-            "avg_names": bt_result.diagnostics.get("avg_names", 0.0),
-        }])
+        return pd.DataFrame(
+            [
+                {
+                    "total_return": r.total_return,
+                    "annual_return": r.annual_return,
+                    "sharpe_ratio": r.sharpe_ratio,
+                    "max_drawdown": r.max_drawdown,
+                    "calmar_ratio": r.calmar_ratio or 0.0,
+                    "win_rate": r.win_rate,
+                    "avg_turnover": bt_result.diagnostics.get("avg_turnover", 0.0),
+                    "avg_names": bt_result.diagnostics.get("avg_names", 0.0),
+                }
+            ]
+        )
 
 
 class WalkForwardBacktestAdapter(ComponentBase):
@@ -92,6 +103,7 @@ class WalkForwardBacktestAdapter(ComponentBase):
     Wraps ``run_factor_strategy_backtest`` into the callback signature
     expected by ``walk_forward_backtest(ohlcv, factor, config, backtest_fn)``.
     """
+
     meta = ComponentMeta(
         name="walk_forward_backtest",
         category="backtest",
@@ -100,8 +112,13 @@ class WalkForwardBacktestAdapter(ComponentBase):
         description="Walk-forward backtest via canonical backtesting module",
     )
 
-    def __init__(self, train_window: int = 504, test_window: int = 63,
-                 top_k: int = 30, cost_bp: float = 0.8):
+    def __init__(
+        self,
+        train_window: int = 504,
+        test_window: int = 63,
+        top_k: int = 30,
+        cost_bp: float = 0.8,
+    ):
         self.train_window = train_window
         self.test_window = test_window
         self.top_k = top_k
@@ -147,9 +164,15 @@ class WalkForwardBacktestAdapter(ComponentBase):
             expanding=False,
         )
 
-        def wrap_backtest(ohlcv: pd.DataFrame, f_panel: pd.Series | pd.DataFrame, **kwargs) -> BacktestResult:
+        def wrap_backtest(
+            ohlcv: pd.DataFrame, f_panel: pd.Series | pd.DataFrame, **kwargs
+        ) -> BacktestResult:
             if isinstance(f_panel, pd.Series):
-                f_wide = f_panel.unstack() if isinstance(f_panel.index, pd.MultiIndex) else f_panel.to_frame()
+                f_wide = (
+                    f_panel.unstack()
+                    if isinstance(f_panel.index, pd.MultiIndex)
+                    else f_panel.to_frame()
+                )
             else:
                 f_wide = f_panel
             if isinstance(ohlcv, pd.DataFrame) and "close" in ohlcv.columns:
@@ -176,33 +199,43 @@ class WalkForwardBacktestAdapter(ComponentBase):
 
         rows: list[dict[str, Any]] = []
         for wr in wf_result.window_results:
-            rows.append({
-                "fold": wr["window_idx"],
-                "train_start": "",
-                "train_end": "",
-                "test_start": "",
-                "test_end": "",
-                "total_return": wr.get("out_of_sample_metrics", {}).get("total_return", 0),
-                "annual_return": 0.0,
-                "sharpe_ratio": wr.get("out_of_sample_metrics", {}).get("sharpe_ratio", 0),
-                "max_drawdown": wr.get("out_of_sample_metrics", {}).get("max_drawdown", 0),
-                "win_rate": 0.0,
-            })
+            rows.append(
+                {
+                    "fold": wr["window_idx"],
+                    "train_start": "",
+                    "train_end": "",
+                    "test_start": "",
+                    "test_end": "",
+                    "total_return": wr.get("out_of_sample_metrics", {}).get(
+                        "total_return", 0
+                    ),
+                    "annual_return": 0.0,
+                    "sharpe_ratio": wr.get("out_of_sample_metrics", {}).get(
+                        "sharpe_ratio", 0
+                    ),
+                    "max_drawdown": wr.get("out_of_sample_metrics", {}).get(
+                        "max_drawdown", 0
+                    ),
+                    "win_rate": 0.0,
+                }
+            )
 
         if wf_result.window_results:
-            rows.append({
-                "fold": "avg",
-                "train_start": "",
-                "train_end": "",
-                "test_start": "",
-                "test_end": "",
-                "total_return": wf_result.avg_oos_return,
-                "annual_return": 0.0,
-                "sharpe_ratio": wf_result.avg_oos_sharpe,
-                "max_drawdown": 0.0,
-                "win_rate": 0.0,
-                "stability_score": wf_result.stability_score,
-                "oos_sharpe_std": wf_result.oos_sharpe_std,
-            })
+            rows.append(
+                {
+                    "fold": "avg",
+                    "train_start": "",
+                    "train_end": "",
+                    "test_start": "",
+                    "test_end": "",
+                    "total_return": wf_result.avg_oos_return,
+                    "annual_return": 0.0,
+                    "sharpe_ratio": wf_result.avg_oos_sharpe,
+                    "max_drawdown": 0.0,
+                    "win_rate": 0.0,
+                    "stability_score": wf_result.stability_score,
+                    "oos_sharpe_std": wf_result.oos_sharpe_std,
+                }
+            )
 
         return pd.DataFrame(rows) if rows else pd.DataFrame()

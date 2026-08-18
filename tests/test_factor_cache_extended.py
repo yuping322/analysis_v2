@@ -20,6 +20,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from tests.optional_deps import requires_factor_cache
+
+# 本文件通篇通过 FactorCache 读 data_cache/factors/ 下的因子面板。
+pytestmark = requires_factor_cache
 
 # 短区间快速测试
 # 注意：区间需 ≥ 7 个交易日，因 with_returns 会扣 1d 欠覆盖 + ic_summary 硬要求 ≥ 5d。
@@ -536,7 +540,7 @@ class TestCombinedPipeline:
         assert not ind.empty
 
         # 4) 评估
-        for name, panel in factor.items():
+        for _name, panel in factor.items():
             ic = eval_api.ic(panel, returns)
             ls = eval_api.long_short(panel, returns)
             # IC/LS may be empty if insufficient data for short range

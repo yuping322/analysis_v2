@@ -46,7 +46,9 @@ def load_category_info() -> dict:
 
 def load_candidate_groups() -> dict[str, list[str]]:
     """Load candidate_groups.json — pre-defined group strategies."""
-    path = ROOT / "data_cache/temp/evaluation/discovery_v2_category/candidate_groups.json"
+    path = (
+        ROOT / "data_cache/temp/evaluation/discovery_v2_category/candidate_groups.json"
+    )
     with open(path) as f:
         return json.load(f)
 
@@ -67,7 +69,16 @@ def get_best_strategies(results_csv: str, top_n: int = 20) -> pd.DataFrame:
     df = df.dropna(subset=["sharpe_f"])
 
     top = df.nlargest(top_n, "sharpe_f")
-    cols = ["name", "phase", "sharpe_f", "cum_ret", "win_rate", "mean_ic", "ic_ir", "n_avail"]
+    cols = [
+        "name",
+        "phase",
+        "sharpe_f",
+        "cum_ret",
+        "win_rate",
+        "mean_ic",
+        "ic_ir",
+        "n_avail",
+    ]
     return top[cols]
 
 
@@ -104,13 +115,22 @@ BEST_GROUP_DEFS: dict[str, dict] = {
     },
     "f_price_tech_blend": {
         "label": "Price+Tech (equal-weight)",
-        "factors": ["price_1y", "price_3m", "price_1m", "talib_ADOSC", "talib_VAR_20", "talib_HT_DCPHASE"],
+        "factors": [
+            "price_1y",
+            "price_3m",
+            "price_1m",
+            "talib_ADOSC",
+            "talib_VAR_20",
+            "talib_HT_DCPHASE",
+        ],
         "category": "blend",
     },
 }
 
 
-def resolve_group_factors(category_info: dict, candidate_groups: dict) -> dict[str, list[str]]:
+def resolve_group_factors(
+    category_info: dict, candidate_groups: dict
+) -> dict[str, list[str]]:
     """Resolve factor lists for each group."""
     resolved = {}
     for gid, gdef in BEST_GROUP_DEFS.items():
@@ -149,7 +169,11 @@ def build_composite_panel(
         return pd.Series(dtype=float)
 
     sorted_dates = sorted(common_dates)
-    factor_vals = {fn: factor_panel[fn].loc[sorted_dates] for fn in factor_names if fn in factor_panel}
+    factor_vals = {
+        fn: factor_panel[fn].loc[sorted_dates]
+        for fn in factor_names
+        if fn in factor_panel
+    }
 
     date_arrays = {}
     for dt in sorted_dates:
@@ -235,19 +259,25 @@ def build_pc1_anchor_panel(
         if len(common_stocks) < 10:
             continue
 
-        X = np.column_stack([s.reindex(common_stocks).fillna(0).values for s in sections])
+        X = np.column_stack(
+            [s.reindex(common_stocks).fillna(0).values for s in sections]
+        )
         X_c = X - X.mean(axis=0)
         X_s = X_c / np.clip(X_c.std(axis=0), 1e-8, None)
 
         try:
-            U, S_vals, Vt = np.linalg.svd(X_s, full_matrices=False)
+            U, S_vals, _Vt = np.linalg.svd(X_s, full_matrices=False)
         except np.linalg.LinAlgError:
             continue
 
         pc1_raw = U[:, 0] * S_vals[0]
 
-        evals = S_vals[:min(3, len(S_vals))] ** 2 / max(len(common_stocks) - 1, 1)
-        stable = (len(evals) >= 2 and evals[0] / evals[1] >= 1.5) if len(evals) >= 2 else True
+        evals = S_vals[: min(3, len(S_vals))] ** 2 / max(len(common_stocks) - 1, 1)
+        stable = (
+            (len(evals) >= 2 and evals[0] / evals[1] >= 1.5)
+            if len(evals) >= 2
+            else True
+        )
 
         if prev_pc1_vals is not None and prev_pc1_stocks is not None:
             prev_set = set(prev_pc1_stocks)
@@ -303,7 +333,9 @@ def evaluate_composite(
     # Pivot to date×symbol panel
     if isinstance(composite.index, pd.MultiIndex):
         panel = composite.to_frame("score").reset_index()
-        panel = panel.pivot_table(index="date", columns="symbol", values="score", aggfunc="first")
+        panel = panel.pivot_table(
+            index="date", columns="symbol", values="score", aggfunc="first"
+        )
     else:
         return {"name": name, "label": label, "error": "Unsupported index type"}
 
@@ -313,7 +345,11 @@ def evaluate_composite(
     rets_a = returns_panel.loc[common_dates, common_cols]
 
     if len(panel_a) < 5 or panel_a.shape[1] < 10:
-        return {"name": name, "label": label, "error": f"Panel too small: {panel_a.shape}"}
+        return {
+            "name": name,
+            "label": label,
+            "error": f"Panel too small: {panel_a.shape}",
+        }
 
     try:
         ic_series = eval_.ic(panel_a, rets_a)
@@ -321,7 +357,11 @@ def evaluate_composite(
 
         grp = eval_.group_returns(panel_a, rets_a, n_groups=5)
         ls_returns = grp["qh"] - grp["ql"]
-        ls_sharpe = float(np.sqrt(252) * ls_returns.mean() / ls_returns.std()) if ls_returns.std() > 1e-8 else 0.0
+        ls_sharpe = (
+            float(np.sqrt(252) * ls_returns.mean() / ls_returns.std())
+            if ls_returns.std() > 1e-8
+            else 0.0
+        )
 
         result = {
             "name": name,
@@ -351,16 +391,38 @@ def print_comparison(results: list[dict]):
     print(f"\n{'=' * 120}")
     print("  BEST GROUPS COMPARISON")
     print(f"{'=' * 120}")
-    print(f"{'Label':<48} {'Method':<12} {'MeanIC':<10} {'IC_IR':<10} {'LS Sharpe':<12} {'LS CumRet':<14} {'WinRate':<10} {'N'}")
+    print(
+        f"{'Label':<48} {'Method':<12} {'MeanIC':<10} {'IC_IR':<10} {'LS Sharpe':<12} {'LS CumRet':<14} {'WinRate':<10} {'N'}"
+    )
     print(f"{'-' * 120}")
 
     for r in results:
         if r.get("error"):
-            print(f"{r['label']:<48} {'ERR':<12} {'':<10} {'':<10} {'':<12} {'':<14} {'':<10} ERROR: {r['error']}")
+            print(
+                f"{r['label']:<48} {'ERR':<12} {'':<10} {'':<10} {'':<12} {'':<14} {'':<10} ERROR: {r['error']}"
+            )
         else:
-            method = "PC1" if "PC1" in r["label"] else "EQW" if "equal" in r["label"] else "ICIR" if "IC_IR" in r["label"] else "BLEND"
-            m = method if "PC1" in r["label"] else ("ICIR" if "IC_IR" in r["label"] else ("EQW" if "blend" not in r["label"] else "BLEND"))
-            print(f"{r['label']:<48} {m:<12} {r['mean_ic']:<10.4f} {r['ic_ir']:<10.2f} {r['ls_sharpe']:<12.2f} {r['ls_cum_ret']:<14.2%} {r['ls_win_rate']:<10.2%} {r['n_dates']}")
+            method = (
+                "PC1"
+                if "PC1" in r["label"]
+                else "EQW"
+                if "equal" in r["label"]
+                else "ICIR"
+                if "IC_IR" in r["label"]
+                else "BLEND"
+            )
+            m = (
+                method
+                if "PC1" in r["label"]
+                else (
+                    "ICIR"
+                    if "IC_IR" in r["label"]
+                    else ("EQW" if "blend" not in r["label"] else "BLEND")
+                )
+            )
+            print(
+                f"{r['label']:<48} {m:<12} {r['mean_ic']:<10.4f} {r['ic_ir']:<10.2f} {r['ls_sharpe']:<12.2f} {r['ls_cum_ret']:<14.2%} {r['ls_win_rate']:<10.2%} {r['n_dates']}"
+            )
 
     print(f"{'=' * 120}")
 
@@ -394,8 +456,10 @@ def main():
     # Load category info
     category_info = load_category_info()
     candidate_groups = load_candidate_groups()
-    print(f"\nLoaded {len(category_info)} categories, {len(candidate_groups)} candidate groups",
-          file=sys.stderr)
+    print(
+        f"\nLoaded {len(category_info)} categories, {len(candidate_groups)} candidate groups",
+        file=sys.stderr,
+    )
 
     # Resolve factor groups
     groups = resolve_group_factors(category_info, candidate_groups)
@@ -406,7 +470,9 @@ def main():
     all_factors = sorted({f for g in groups.values() for f in g})
     print(f"  Need {len(all_factors)} unique factors", file=sys.stderr)
 
-    factor_panel = cache.get_many(all_factors, args.start, args.end, return_format="dict")
+    factor_panel = cache.get_many(
+        all_factors, args.start, args.end, return_format="dict"
+    )
     print(f"  Loaded {len(factor_panel)} factors", file=sys.stderr)
 
     # Load market data
@@ -418,9 +484,9 @@ def main():
     results = []
 
     # --- Part A: Evaluate V3 equal-weight groups ---
-    print(f"\n{'='*60}", file=sys.stderr)
+    print(f"\n{'=' * 60}", file=sys.stderr)
     print("Part A: V3-style equal-weight groups", file=sys.stderr)
-    print(f"{'='*60}", file=sys.stderr)
+    print(f"{'=' * 60}", file=sys.stderr)
 
     for gid in sorted(groups.keys()):
         factors = groups[gid]
@@ -430,14 +496,18 @@ def main():
         print(f"  {label} ({len(factors)} factors)...", file=sys.stderr, end=" ")
         composite = build_composite_panel(factor_panel, factors, method="equal_weight")
         r = evaluate_composite(gid, label, composite, returns_panel, close)
-        status = f"IC={r.get('mean_ic', 'ERR'):.4f}" if "mean_ic" in r else f"ERROR: {r.get('error', 'unknown')}"
+        status = (
+            f"IC={r.get('mean_ic', 'ERR'):.4f}"
+            if "mean_ic" in r
+            else f"ERROR: {r.get('error', 'unknown')}"
+        )
         print(status, file=sys.stderr)
         results.append(r)
 
     # --- Part B: ml/v2-style PC1-anchor groups ---
-    print(f"\n{'='*60}", file=sys.stderr)
+    print(f"\n{'=' * 60}", file=sys.stderr)
     print("Part B: ml/v2-style PC1-anchor groups", file=sys.stderr)
-    print(f"{'='*60}", file=sys.stderr)
+    print(f"{'=' * 60}", file=sys.stderr)
 
     for gid in sorted(groups.keys()):
         factors = groups[gid]
@@ -451,14 +521,18 @@ def main():
         print(f"  {label} ({len(factors)} factors)...", file=sys.stderr, end=" ")
         composite = build_pc1_anchor_panel(factor_panel, factors)
         r = evaluate_composite(f"{gid}_pc1", label, composite, returns_panel, close)
-        status = f"IC={r.get('mean_ic', 'ERR'):.4f}" if "mean_ic" in r else f"ERROR: {r.get('error', 'unknown')}"
+        status = (
+            f"IC={r.get('mean_ic', 'ERR'):.4f}"
+            if "mean_ic" in r
+            else f"ERROR: {r.get('error', 'unknown')}"
+        )
         print(status, file=sys.stderr)
         results.append(r)
 
     # --- Part C: Cross-family IC_IR-weighted alpha ---
-    print(f"\n{'='*60}", file=sys.stderr)
+    print(f"\n{'=' * 60}", file=sys.stderr)
     print("Part C: Cross-family IC_IR-weighted alpha", file=sys.stderr)
-    print(f"{'='*60}", file=sys.stderr)
+    print(f"{'=' * 60}", file=sys.stderr)
 
     all_cats = [c for c in category_info if len(category_info[c]["selected"]) >= 1]
 
@@ -477,7 +551,9 @@ def main():
     if len(cat_scores) >= 2:
         cat_metrics = {}
         for cat, score in cat_scores.items():
-            r = evaluate_composite(f"cat_{cat}", f"cat_{cat}", score, returns_panel, close)
+            r = evaluate_composite(
+                f"cat_{cat}", f"cat_{cat}", score, returns_panel, close
+            )
             if "mean_ic" in r:
                 cat_metrics[cat] = r
 
@@ -489,8 +565,10 @@ def main():
             total_w = sum(ic_ir_weights.values())
             if total_w > 0:
                 ic_ir_weights = {cat: w / total_w for cat, w in ic_ir_weights.items()}
-                print(f"  IC_IR weights: {dict(sorted(ic_ir_weights.items(), key=lambda x: -x[1]))}",
-                      file=sys.stderr)
+                print(
+                    f"  IC_IR weights: {dict(sorted(ic_ir_weights.items(), key=lambda x: -x[1]))}",
+                    file=sys.stderr,
+                )
 
                 alpha_parts = []
                 for cat, score in cat_scores.items():
@@ -500,13 +578,19 @@ def main():
 
                 if alpha_parts:
                     alpha = sum(alpha_parts)
-                    r = evaluate_composite("ml_v2_alpha",
-                                            "Cross-cat IC_IR alpha",
-                                            alpha, returns_panel, close)
+                    r = evaluate_composite(
+                        "ml_v2_alpha",
+                        "Cross-cat IC_IR alpha",
+                        alpha,
+                        returns_panel,
+                        close,
+                    )
                     if "mean_ic" in r:
                         results.append(r)
-                        print(f"  Cross-cat IC_IR alpha: IC={r['mean_ic']:.4f}, LS Sharpe={r['ls_sharpe']:.2f}",
-                              file=sys.stderr)
+                        print(
+                            f"  Cross-cat IC_IR alpha: IC={r['mean_ic']:.4f}, LS Sharpe={r['ls_sharpe']:.2f}",
+                            file=sys.stderr,
+                        )
 
     # Print comparison
     print_comparison(results)
@@ -527,14 +611,24 @@ def main():
         top = get_best_strategies(str(v3_csv))
         f.write(top.to_string() + "\n\n")
         f.write("## Comparison Results\n\n")
-        f.write("| Label | Method | Mean IC | IC_IR | LS Sharpe | LS CumRet | Win Rate |\n")
-        f.write("|-------|--------|---------|-------|-----------|-----------|----------|\n")
+        f.write(
+            "| Label | Method | Mean IC | IC_IR | LS Sharpe | LS CumRet | Win Rate |\n"
+        )
+        f.write(
+            "|-------|--------|---------|-------|-----------|-----------|----------|\n"
+        )
         for r in results:
             if r.get("error"):
                 f.write(f"| {r['label']} | — | — | — | — | — | ERROR: {r['error']} |\n")
             else:
-                meth = "PC1" if "PC1" in r["label"] else ("ICIR" if "IC_IR" in r["label"] else "EQW")
-                f.write(f"| {r['label']} | {meth} | {r['mean_ic']:.4f} | {r['ic_ir']:.2f} | {r['ls_sharpe']:.2f} | {r['ls_cum_ret']:.2%} | {r['ls_win_rate']:.2%} |\n")
+                meth = (
+                    "PC1"
+                    if "PC1" in r["label"]
+                    else ("ICIR" if "IC_IR" in r["label"] else "EQW")
+                )
+                f.write(
+                    f"| {r['label']} | {meth} | {r['mean_ic']:.4f} | {r['ic_ir']:.2f} | {r['ls_sharpe']:.2f} | {r['ls_cum_ret']:.2%} | {r['ls_win_rate']:.2%} |\n"
+                )
         f.write(f"\n_Runtime: {time.time() - t0:.1f}s_\n")
 
     print(f"\nReport: {report_path}", file=sys.stderr)

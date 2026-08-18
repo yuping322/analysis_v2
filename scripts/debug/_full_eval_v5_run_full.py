@@ -14,6 +14,7 @@ Usage:
         --src data_cache/temp/evaluation/evaluation_full-scan_20260722_164516_df3217 \\
         --workers 1
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,15 +31,22 @@ import pandas as pd
 from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.statistics.facade import FactorEval
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 START = "2024-01-01"
 END = "2026-07-21"
 
 
-def evaluate_one(name: str, cache: FactorCache, rets: pd.DataFrame, evaluator: FactorEval,
-                  n_groups: int = 5) -> dict:
+def evaluate_one(
+    name: str,
+    cache: FactorCache,
+    rets: pd.DataFrame,
+    evaluator: FactorEval,
+    n_groups: int = 5,
+) -> dict:
     """对单个因子跑全量评估。返回一行 dict。"""
     rec: dict = {"factor": name}
     try:
@@ -93,7 +101,8 @@ def evaluate_one(name: str, cache: FactorCache, rets: pd.DataFrame, evaluator: F
             rec["ls_std"] = float(ls_clean.std())
             rec["ls_sharpe"] = float(
                 ls_clean.mean() / ls_clean.std() * np.sqrt(252)
-                if ls_clean.std() > 0 else 0.0
+                if ls_clean.std() > 0
+                else 0.0
             )
             rec["ls_n_days"] = len(ls_clean)
             rec["ls_cum_return"] = float((1 + ls_clean).prod() - 1)
@@ -118,10 +127,16 @@ def evaluate_one(name: str, cache: FactorCache, rets: pd.DataFrame, evaluator: F
         gr = evaluator.group_returns(f_a, r_a, n_groups=ng)
         if not gr.empty and "mean" in gr.columns:
             rec["grp_n_groups"] = ng
-            rec["grp_monotonic"] = bool(gr.get("monotonicity", False).iloc[0] if "monotonicity" in gr.columns else False)
+            rec["grp_monotonic"] = bool(
+                gr.get("monotonicity", False).iloc[0]
+                if "monotonicity" in gr.columns
+                else False
+            )
             means = gr["mean"].tolist()
             rec["grp_means"] = json.dumps([round(m, 6) for m in means])
-            rec["grp_top_minus_bottom"] = float(means[-1] - means[0]) if len(means) >= 2 else 0.0
+            rec["grp_top_minus_bottom"] = (
+                float(means[-1] - means[0]) if len(means) >= 2 else 0.0
+            )
             rec["grp_top_mean"] = float(means[-1])
             rec["grp_bottom_mean"] = float(means[0])
             rec["grp_top_sharpe"] = float(gr.iloc[-1].get("sharpe", 0) or 0)
@@ -160,8 +175,14 @@ def _scan_all_factors() -> list[str]:
     factor_file_count: Counter = Counter()
     for f in kept:
         s = pq.read_schema(f)
-        meta = {"date", "symbol", "__fragment_index", "__batch_index",
-                "__last_in_fragment", "__filename"}
+        meta = {
+            "date",
+            "symbol",
+            "__fragment_index",
+            "__batch_index",
+            "__last_in_fragment",
+            "__filename",
+        }
         cols = [c for c in s.names if c not in meta]
         for c in cols:
             factor_file_count[c] += 1
@@ -170,17 +191,30 @@ def _scan_all_factors() -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--src", default=None,
-                    help="v5 输出目录 (含 results_p1_top.csv, gate_results.csv, champions_dedup.csv). "
-                         "若不传则必须 --factor-list 或 --all-schema")
-    ap.add_argument("--top-n", type=int, default=0,
-                    help="只跑 top-N 因子（0 = 跑全部，默认）")
-    ap.add_argument("--out", default=None,
-                    help="输出目录（默认 = <src>/full_eval_<ts>/ 或 <cwd>/full_eval_<ts>/）")
-    ap.add_argument("--factor-list", default=None,
-                    help="外部因子列表 CSV (列名 factor) — 优先于 --src")
-    ap.add_argument("--all-schema", action="store_true",
-                    help="直接扫描 consolidated_v3 schema 全部因子 (~658)，不依赖 v5 P1")
+    ap.add_argument(
+        "--src",
+        default=None,
+        help="v5 输出目录 (含 results_p1_top.csv, gate_results.csv, champions_dedup.csv). "
+        "若不传则必须 --factor-list 或 --all-schema",
+    )
+    ap.add_argument(
+        "--top-n", type=int, default=0, help="只跑 top-N 因子（0 = 跑全部，默认）"
+    )
+    ap.add_argument(
+        "--out",
+        default=None,
+        help="输出目录（默认 = <src>/full_eval_<ts>/ 或 <cwd>/full_eval_<ts>/）",
+    )
+    ap.add_argument(
+        "--factor-list",
+        default=None,
+        help="外部因子列表 CSV (列名 factor) — 优先于 --src",
+    )
+    ap.add_argument(
+        "--all-schema",
+        action="store_true",
+        help="直接扫描 consolidated_v3 schema 全部因子 (~658)，不依赖 v5 P1",
+    )
     args = ap.parse_args()
 
     cache = FactorCache()
@@ -195,7 +229,9 @@ def main() -> int:
     if args.factor_list:
         factor_df = pd.read_csv(args.factor_list)
         results_p1 = factor_df[["factor"]].copy()
-        logger.info(f"Loaded {len(results_p1)} factors from --factor-list {args.factor_list}")
+        logger.info(
+            f"Loaded {len(results_p1)} factors from --factor-list {args.factor_list}"
+        )
     elif args.all_schema:
         results_p1 = pd.DataFrame({"factor": _scan_all_factors()})
         logger.info(f"Loaded {len(results_p1)} factors from schema scan (--all-schema)")
@@ -216,9 +252,14 @@ def main() -> int:
         logger.info(f"Restricting to top {args.top_n} factors (of {n_total})")
     logger.info(f"Total factors to evaluate: {len(results_p1)}")
 
-    out_dir = Path(args.out) if args.out else (
-        src / f"full_eval_{int(time.time())}" if args.src else
-        Path(f"full_eval_{int(time.time())}")
+    out_dir = (
+        Path(args.out)
+        if args.out
+        else (
+            src / f"full_eval_{int(time.time())}"
+            if args.src
+            else Path(f"full_eval_{int(time.time())}")
+        )
     )
     out_dir.mkdir(parents=True, exist_ok=True)
     logger.info(f"Output → {out_dir}")
@@ -237,7 +278,7 @@ def main() -> int:
             rate = (i + 1) / max(elapsed, 1e-6)
             eta = (len(results_p1) - (i + 1)) / max(rate, 1e-6)
             logger.info(
-                f"  [{i+1}/{len(results_p1)}] {name} done, "
+                f"  [{i + 1}/{len(results_p1)}] {name} done, "
                 f"elapsed {elapsed:.0f}s, ETA {eta:.0f}s"
             )
         gc.collect()
@@ -246,7 +287,9 @@ def main() -> int:
     df.to_csv(out_dir / "full_eval.csv", index=False)
     # default=str handles np.float64 / np.int64
     records = json.loads(df.to_json(orient="records"))
-    (out_dir / "full_eval.json").write_text(json.dumps(records, indent=2, default=str), encoding="utf-8")
+    (out_dir / "full_eval.json").write_text(
+        json.dumps(records, indent=2, default=str), encoding="utf-8"
+    )
     logger.info(f"CSV: {out_dir / 'full_eval.csv'}  ({len(df)} rows)")
 
     if args.src:
@@ -261,13 +304,17 @@ def main() -> int:
             if "kept" in champ.columns:
                 kept_factors = set(champ["kept"].dropna().tolist())
                 df["is_champion"] = df["factor"].isin(kept_factors)
-                dropped_factors = set(champ["dropped"].dropna().tolist()) if "dropped" in champ.columns else set()
+                dropped_factors = (
+                    set(champ["dropped"].dropna().tolist())
+                    if "dropped" in champ.columns
+                    else set()
+                )
                 df["dedup_dropped"] = df["factor"].isin(dropped_factors)
 
     logger.info("Generating HTML...")
     html = render_html(df)
     (out_dir / "full_eval.html").write_text(html, encoding="utf-8")
-    logger.info(f"HTML: {out_dir / 'full_eval.html'} ({len(html)/1024:.0f} KB)")
+    logger.info(f"HTML: {out_dir / 'full_eval.html'} ({len(html) / 1024:.0f} KB)")
     return 0
 
 
@@ -337,10 +384,16 @@ def render_html(df: pd.DataFrame, trend_df: pd.DataFrame | None = None) -> str:
             f"<td>{row['factor']}</td>"
             f"<td class='num'>{fmt(row.get('ic_mean'))}</td>"
             f"<td class='num'>{fmt(row.get('ic_ir'))}</td>"
-            + (_trend_cell(row, "ic_h1") + _trend_cell(row, "ir_h1")
-               + _trend_cell(row, "ic_h2") + _trend_cell(row, "ir_h2")
-               + _trend_cell(row, "delta_ir") if has_trend else "")
-            +             f"<td class='num'>{fmt(row.get('ic_t_stat'))}</td>"
+            + (
+                _trend_cell(row, "ic_h1")
+                + _trend_cell(row, "ir_h1")
+                + _trend_cell(row, "ic_h2")
+                + _trend_cell(row, "ir_h2")
+                + _trend_cell(row, "delta_ir")
+                if has_trend
+                else ""
+            )
+            + f"<td class='num'>{fmt(row.get('ic_t_stat'))}</td>"
             f"<td class='num'>{fmt(row.get('ic_p_value'), 4)}</td>"
             f"<td class='num'>{_safe_int(row.get('n_dates_ic'))}</td>"
             f"<td class='num'>{fmt(row.get('coverage'), 3)}</td>"
@@ -360,7 +413,7 @@ def render_html(df: pd.DataFrame, trend_df: pd.DataFrame | None = None) -> str:
             f"</tr>"
         )
 
-    html = f"""<!doctype html>
+    return f"""<!doctype html>
 <html lang='zh-CN'>
 <head>
 <meta charset='utf-8'>
@@ -460,7 +513,6 @@ document.querySelectorAll('th').forEach((th, i) => {{
 </body>
 </html>
 """
-    return html
 
 
 def fmt(v, ndigits=4) -> str:

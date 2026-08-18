@@ -1,4 +1,5 @@
 """Constraint rules — vendored from v3/rules/constraint_rules.py."""
+
 from __future__ import annotations
 
 import pandas as pd

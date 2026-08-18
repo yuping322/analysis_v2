@@ -19,21 +19,21 @@ def toy_panel():
     dates = pd.bdate_range("2024-01-01", periods=3)
     symbols = [f"S{i}" for i in range(4)]
     rng = np.random.default_rng(42)
-    close = pd.DataFrame(
+    return pd.DataFrame(
         100 + rng.normal(0, 1, (3, 4)).cumsum(axis=0),
         index=dates,
         columns=symbols,
     )
-    return close
 
 
 def _equal_weight(dates, cols, weight_per_position: float):
     """Uniform weight matrix for every date."""
-    w = pd.DataFrame(
-        weight_per_position, index=dates, columns=cols,
+    return pd.DataFrame(
+        weight_per_position,
+        index=dates,
+        columns=cols,
     )
     # Row sum = weight_per_position * len(cols).
-    return w
 
 
 # ─── Row sum = 1.0 (full position) ───────────────────────────────────────
@@ -44,7 +44,9 @@ def test_full_position_total_capital_deployed(toy_panel):
     returns = toy_panel.pct_change(fill_method=None)
     result = execute_weights(weights, returns, costs=TradingCosts(0, 0, 0))
     # With zero costs, gross_return == net_return approximately.
-    assert abs(result.gross_returns.dropna() - result.net_returns.dropna()).max() < 1e-12
+    assert (
+        abs(result.gross_returns.dropna() - result.net_returns.dropna()).max() < 1e-12
+    )
     # Executed weights must sum to 1.0 per row (no cash).
     for d in toy_panel.index[1:]:
         assert abs(result.executed_weights.loc[d].sum() - 1.0) < 1e-10, (
@@ -75,7 +77,9 @@ def test_half_cash_allocation(toy_panel):
     full_ret = full_result.gross_returns.dropna().values
     # Half exposure should produce approximately half the gross return magnitude
     # versus full exposure. The row-sum ratio across all trading days should be ~0.5.
-    row_sum_ratio = abs(result.gross_returns.sum()) / (abs(full_result.gross_returns.sum()) + 1e-12)
+    row_sum_ratio = abs(result.gross_returns.sum()) / (
+        abs(full_result.gross_returns.sum()) + 1e-12
+    )
     assert 0.45 < float(row_sum_ratio) < 0.55, (
         f"gross return sum ratio half/full should be ~0.5, got {row_sum_ratio:.3f}"
     )

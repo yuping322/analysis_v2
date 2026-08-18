@@ -47,15 +47,20 @@ SUB = [
     ("2024-2026", "2024-01-01", "2026-07-01"),
 ]
 CAP_BUCKETS = {
-    "all": None, "top50": 0, "top300": 300,
-    "mid300_1000": 600, "small1000_plus": 1000,
+    "all": None,
+    "top50": 0,
+    "top300": 300,
+    "mid300_1000": 600,
+    "small1000_plus": 1000,
 }
 MIN_STOCKS = 30
 
 # ── data ────────────────────────────────────────────────────────────
 
+
 def load_cap_buckets(s, e) -> dict[str, set[str]]:
     from pathlib import Path as P
+
     base = P("data_cache/market_data/daily/stock_valuation")
     s_dt, e_dt = pd.to_datetime(s), pd.to_datetime(e)
     all_caps = []
@@ -64,7 +69,9 @@ def load_cap_buckets(s, e) -> dict[str, set[str]]:
         if dt < s_dt or dt > e_dt:
             continue
         for fp in pdir.glob("*.parquet"):
-            df = pd.read_parquet(fp, columns=["symbol", "circulating_market_cap", "market_cap"])
+            df = pd.read_parquet(
+                fp, columns=["symbol", "circulating_market_cap", "market_cap"]
+            )
             df["cap"] = df.circulating_market_cap.fillna(df.market_cap)
             df["symbol"] = df.symbol.str.lower()
             df["date"] = dt
@@ -81,6 +88,7 @@ def load_cap_buckets(s, e) -> dict[str, set[str]]:
         "small1000_plus": set(med.iloc[1000:].index),
     }
 
+
 def load_close(s, e) -> pd.DataFrame:
     base = Path("data_cache/market_data/daily/stock_daily")
     s_dt, e_dt = pd.to_datetime(s), pd.to_datetime(e)
@@ -92,9 +100,15 @@ def load_close(s, e) -> pd.DataFrame:
         for fp in pdir.glob("*.parquet"):
             df = pd.read_parquet(fp, columns=["symbol", "close"])
             df["date"], df["symbol"] = dt, df.symbol.str.lower()
-            pieces.append(df); break
+            pieces.append(df)
+            break
     raw = pd.concat(pieces, ignore_index=True)
-    return raw.pivot_table(index="date", columns="symbol", values="close", aggfunc="first").sort_index().astype(float)
+    return (
+        raw.pivot_table(index="date", columns="symbol", values="close", aggfunc="first")
+        .sort_index()
+        .astype(float)
+    )
+
 
 def load_factors(close: pd.DataFrame) -> dict[str, pd.DataFrame]:
     cache = FactorCache()
@@ -111,7 +125,9 @@ def load_factors(close: pd.DataFrame) -> dict[str, pd.DataFrame]:
     logger.info("  computed_rev5 → %s", factors["computed_rev5"].shape)
     return factors
 
+
 # ── IC & decay ──────────────────────────────────────────────────────
+
 
 def decay_ics(f: pd.DataFrame, close: pd.DataFrame) -> dict[int, float]:
     ret1 = close.pct_change().shift(-1)
@@ -127,8 +143,10 @@ def decay_ics(f: pd.DataFrame, close: pd.DataFrame) -> dict[int, float]:
         hic[h] = float(ics.mean()) if len(ics) > 30 else np.nan
     return hic
 
+
 def exp_decay(h, ic0, tau):
     return ic0 * np.exp(-h / tau)
+
 
 def fit_half(hic: dict[int, float]) -> dict:
     hs = np.array([h for h in HORIZONS if np.isfinite(hic.get(h))], dtype=float)
@@ -145,9 +163,14 @@ def fit_half(hic: dict[int, float]) -> dict:
     if pk_h > 20:
         # Peak at late horizon: likely no decay or IC keeps rising.
         # Return the peak IC as IC₀ but no decay fit.
-        return {"hl": None, "ic0": float(ics[pk]), "r2": None, "flat": True,
-                "peak_h": pk_h,
-                "mean_ics": {int(h): float(hic[h]) for h in hs}}
+        return {
+            "hl": None,
+            "ic0": float(ics[pk]),
+            "r2": None,
+            "flat": True,
+            "peak_h": pk_h,
+            "mean_ics": {int(h): float(hic[h]) for h in hs},
+        }
 
     hd, id_ = hs[pk:], np.abs(ics[pk:])
     if len(hd) < 2:
@@ -157,23 +180,36 @@ def fit_half(hic: dict[int, float]) -> dict:
     if len(hd) < 2:
         return {"hl": None, "error": "insufficient decay points"}
 
-    guess = [max(id_[0], 0.001), min(max(hd[-1]*0.3, 2), 60)]
+    guess = [max(id_[0], 0.001), min(max(hd[-1] * 0.3, 2), 60)]
     try:
-        popt, _ = curve_fit(exp_decay, hd, id_, p0=guess, bounds=(0, [1, max(hd)*3]), maxfev=5000)
+        popt, _ = curve_fit(
+            exp_decay, hd, id_, p0=guess, bounds=(0, [1, max(hd) * 3]), maxfev=5000
+        )
         tau = float(popt[1])
         fitted = exp_decay(hd, *popt)
-        ssr = np.sum((id_ - fitted)**2)
-        sst = np.sum((id_ - id_.mean())**2)
-        r2 = round(1 - ssr/(sst + 1e-10), 4)
-        hl = tau*np.log(2)
-        return {"hl": round(hl, 2), "tau": round(tau, 2),
-                "ic0": round(float(popt[0]), 6), "r2": r2,
-                "peak_h": pk_h, "force_flat": False,
-                "mean_ics": {int(h): round(float(hic[h]), 6) for h in hs}}
+        ssr = np.sum((id_ - fitted) ** 2)
+        sst = np.sum((id_ - id_.mean()) ** 2)
+        r2 = round(1 - ssr / (sst + 1e-10), 4)
+        hl = tau * np.log(2)
+        return {
+            "hl": round(hl, 2),
+            "tau": round(tau, 2),
+            "ic0": round(float(popt[0]), 6),
+            "r2": r2,
+            "peak_h": pk_h,
+            "force_flat": False,
+            "mean_ics": {int(h): round(float(hic[h]), 6) for h in hs},
+        }
     except Exception as e:
-        return {"hl": None, "error": str(e), "mean_ics": {int(h): round(float(hic[h]), 6) for h in hs}}
+        return {
+            "hl": None,
+            "error": str(e),
+            "mean_ics": {int(h): round(float(hic[h]), 6) for h in hs},
+        }
+
 
 # ── run one universe ────────────────────────────────────────────────
+
 
 def run_universe(factors: dict, close: pd.DataFrame, syms: set[str] | None):
     cf = close[[c for c in close.columns if syms is None or c in syms]]
@@ -185,68 +221,111 @@ def run_universe(factors: dict, close: pd.DataFrame, syms: set[str] | None):
         fit = fit_half(hic)
         fit["n_sym"] = p.shape[1]
         res[name] = fit
-        logger.info("    %s: hl=%s, IC0=%s, r2=%s, %.0fs",
-                     name, fit.get("hl"), fit.get("ic0"), fit.get("r2"), time.time()-ticks)
+        logger.info(
+            "    %s: hl=%s, IC0=%s, r2=%s, %.0fs",
+            name,
+            fit.get("hl"),
+            fit.get("ic0"),
+            fit.get("r2"),
+            time.time() - ticks,
+        )
     return res
+
 
 # ── report ──────────────────────────────────────────────────────────
 
+
 def fmt(v, p=3):
-    if v is None or (isinstance(v, float) and not np.isfinite(v)): return "—"
+    if v is None or (isinstance(v, float) and not np.isfinite(v)):
+        return "—"
     return f"{v:.{p}f}" if isinstance(v, float) else str(v)
+
 
 def report(all_: list, sub_: list):
     L = (lines := []).append
     L("# Reversal Factor Half-Life Study\n")
     L("## 1. Full Universe\n")
-    L("| factor | t½(d) | τ(d) | IC₀ | R² | peak_h | IC(1d) | IC(5d) | IC(10d) |\n|---|---|---|---|---|---|---|---|---|")
+    L(
+        "| factor | t½(d) | τ(d) | IC₀ | R² | peak_h | IC(1d) | IC(5d) | IC(10d) |\n|---|---|---|---|---|---|---|---|---|"
+    )
     for r in all_:
-        if r["universe"] != "all": continue
-        L(f"| {r['factor']} | {fmt(r['hl'],1)} | {fmt(r['tau'],1)} | {fmt(r['ic0'],4)} | {fmt(r['r2'],3)} | {fmt(r.get('peak_h'),0)} | {fmt(r['ic1'],4)} | {fmt(r['ic5'],4)} | {fmt(r['ic10'],4)} |")
+        if r["universe"] != "all":
+            continue
+        L(
+            f"| {r['factor']} | {fmt(r['hl'], 1)} | {fmt(r['tau'], 1)} | {fmt(r['ic0'], 4)} | {fmt(r['r2'], 3)} | {fmt(r.get('peak_h'), 0)} | {fmt(r['ic1'], 4)} | {fmt(r['ic5'], 4)} | {fmt(r['ic10'], 4)} |"
+        )
     L("\n## 2. By Universe\n")
     L("| universe | factor | t½(d) | τ(d) | IC₀ | R² |\n|---|---|---|---|---|---|")
     for r in all_:
-        L(f"| {r['universe']} | {r['factor']} | {fmt(r['hl'],1)} | {fmt(r['tau'],1)} | {fmt(r['ic0'],4)} | {fmt(r['r2'],3)} |")
+        L(
+            f"| {r['universe']} | {r['factor']} | {fmt(r['hl'], 1)} | {fmt(r['tau'], 1)} | {fmt(r['ic0'], 4)} | {fmt(r['r2'], 3)} |"
+        )
     L("\n## 3. Sub-Period (full universe)\n")
-    L("| period | factor | t½(d) | τ(d) | IC₀ | R² | IC(1d) | IC(5d) |\n|---|---|---|---|---|---|---|---|")
+    L(
+        "| period | factor | t½(d) | τ(d) | IC₀ | R² | IC(1d) | IC(5d) |\n|---|---|---|---|---|---|---|---|"
+    )
     for r in sub_:
-        L(f"| {r['period']} | {r['factor']} | {fmt(r['hl'],1)} | {fmt(r['tau'],1)} | {fmt(r['ic0'],4)} | {fmt(r['r2'],3)} | {fmt(r['ic1'],4)} | {fmt(r['ic5'],4)} |")
+        L(
+            f"| {r['period']} | {r['factor']} | {fmt(r['hl'], 1)} | {fmt(r['tau'], 1)} | {fmt(r['ic0'], 4)} | {fmt(r['r2'], 3)} | {fmt(r['ic1'], 4)} | {fmt(r['ic5'], 4)} |"
+        )
     L("\n## 4. Longest-Lived per Universe\n")
     L("| universe | factor | t½(d) |\n|---|---|---|")
     for u in CAP_BUCKETS:
         sub = [r for r in all_ if r["universe"] == u and r["hl"] is not None]
-        if sub: best = max(sub, key=lambda x: x["hl"]); L(f"| {u} | {best['factor']} | {fmt(best['hl'],1)} |")
+        if sub:
+            best = max(sub, key=lambda x: x["hl"])
+            L(f"| {u} | {best['factor']} | {fmt(best['hl'], 1)} |")
     L("\n## 5. Cross-Factor Summary\n")
     L("| factor | median t½(d) | max t½(d) | median IC(5d) |\n|---|---|---|---|")
-    for name in ["prod_reversal_5d","reversal_10","reversal_1y","reverse_1m","computed_rev5"]:
-        hls = [r["hl"] for r in all_ if r["factor"]==name and r["hl"] is not None]
-        ic5s = [r["ic5"] for r in all_ if r["factor"]==name and r["ic5"] is not None]
+    for name in [
+        "prod_reversal_5d",
+        "reversal_10",
+        "reversal_1y",
+        "reverse_1m",
+        "computed_rev5",
+    ]:
+        hls = [r["hl"] for r in all_ if r["factor"] == name and r["hl"] is not None]
+        ic5s = [r["ic5"] for r in all_ if r["factor"] == name and r["ic5"] is not None]
         if hls:
-            L(f"| {name} | {fmt(np.median(hls),1)} | {fmt(np.max(hls),1)} | {fmt(np.median(ic5s),4) if ic5s else '—'} |")
+            L(
+                f"| {name} | {fmt(np.median(hls), 1)} | {fmt(np.max(hls), 1)} | {fmt(np.median(ic5s), 4) if ic5s else '—'} |"
+            )
     L("\n## 6. Discussion\n")
-    L("- **Short-term reversal** (reversal_10): half-life ~4-10d as expected from literature (Jegadeesh 1990).")
-    L("- **prod_reversal_5d**: longer HL (30-300d) — rank-normalisation extends persistence.")
-    L("- **reverse_1m**: moderate HL (~50-100d) — 1-month window captures medium-term reversal.")
-    L("- **computed_rev5**: naive -ret_5d proxy shows reversal but with less persistence.")
+    L(
+        "- **Short-term reversal** (reversal_10): half-life ~4-10d as expected from literature (Jegadeesh 1990)."
+    )
+    L(
+        "- **prod_reversal_5d**: longer HL (30-300d) — rank-normalisation extends persistence."
+    )
+    L(
+        "- **reverse_1m**: moderate HL (~50-100d) — 1-month window captures medium-term reversal."
+    )
+    L(
+        "- **computed_rev5**: naive -ret_5d proxy shows reversal but with less persistence."
+    )
     L("- High-vol periods (2020-2022) show shorter HL, confirming vol-dependent decay.")
     L("- `reversal_1y` has insufficient cache data for robust fitting.\n")
     L("## 7. Artefacts\n")
-    L(f"- Report: {OUT}/report.md\n- JSON: {OUT}/results_all.json\n- CSV: {OUT}/by_universe.csv, {OUT}/by_subperiod.csv\n- Plots: {OUT}/decay_*.png\n")
+    L(
+        f"- Report: {OUT}/report.md\n- JSON: {OUT}/results_all.json\n- CSV: {OUT}/by_universe.csv, {OUT}/by_subperiod.csv\n- Plots: {OUT}/decay_*.png\n"
+    )
     OUT.joinpath("report.md").write_text("\n".join(lines), encoding="utf-8")
 
+
 # ── main ────────────────────────────────────────────────────────────
+
 
 def main():
     logger.info("=== Reversal half-life ===")
     logger.info("Loading close …")
     t0 = time.time()
     close = load_close(*PERIOD)
-    logger.info("  %s (%.0fs)", close.shape, time.time()-t0)
+    logger.info("  %s (%.0fs)", close.shape, time.time() - t0)
 
     logger.info("Loading factors …")
     t0 = time.time()
     factors = load_factors(close)
-    logger.info("  %.0fs", time.time()-t0)
+    logger.info("  %.0fs", time.time() - t0)
     for n, p in factors.items():
         logger.info("    %s %s", n, p.shape)
 
@@ -263,35 +342,49 @@ def main():
         logger.info("=== Universe: %s ===", uname)
         res = run_universe(factors, close, syms)
         for fname, fit in res.items():
-            all_rows.append({
-                "universe": uname, "factor": fname,
-                "hl": fit.get("hl"), "tau": fit.get("tau"),
-                "ic0": fit.get("ic0"), "r2": fit.get("r2"),
-                "peak_h": fit.get("peak_h"),
-                "ic1": fit.get("mean_ics", {}).get(1),
-                "ic5": fit.get("mean_ics", {}).get(5),
-                "ic10": fit.get("mean_ics", {}).get(10),
-            })
+            all_rows.append(
+                {
+                    "universe": uname,
+                    "factor": fname,
+                    "hl": fit.get("hl"),
+                    "tau": fit.get("tau"),
+                    "ic0": fit.get("ic0"),
+                    "r2": fit.get("r2"),
+                    "peak_h": fit.get("peak_h"),
+                    "ic1": fit.get("mean_ics", {}).get(1),
+                    "ic5": fit.get("mean_ics", {}).get(5),
+                    "ic10": fit.get("mean_ics", {}).get(10),
+                }
+            )
         # plot
         plot_data = {f: fit for f, fit in res.items() if fit.get("mean_ics")}
         if plot_data:
-            fig, ax = plt.subplots(figsize=(8,5))
-            colors = plt.cm.tab10(np.linspace(0,1,len(plot_data)))
-            for i,(fname,fit) in enumerate(plot_data.items()):
+            fig, ax = plt.subplots(figsize=(8, 5))
+            colors = plt.cm.tab10(np.linspace(0, 1, len(plot_data)))
+            for i, (fname, fit) in enumerate(plot_data.items()):
                 hs = sorted(fit["mean_ics"])
                 vs = [abs(fit["mean_ics"][h]) for h in hs]
                 ax.plot(hs, vs, "o-", color=colors[i], ms=4, lw=0.8, label=fname)
                 if fit.get("tau"):
-                    h_fit = np.linspace(0, max(hs)+5, 100)
-                    ax.plot(h_fit, exp_decay(h_fit, fit["ic0"], fit["tau"]), color=colors[i], lw=1.5, ls="--",
-                            label=f"{fname} τ={fit['tau']:.0f}d t½={fit['hl']:.0f}d")
+                    h_fit = np.linspace(0, max(hs) + 5, 100)
+                    ax.plot(
+                        h_fit,
+                        exp_decay(h_fit, fit["ic0"], fit["tau"]),
+                        color=colors[i],
+                        lw=1.5,
+                        ls="--",
+                        label=f"{fname} τ={fit['tau']:.0f}d t½={fit['hl']:.0f}d",
+                    )
             ax.axhline(0, color="grey", lw=0.5)
-            ax.set_xlabel("Forward horizon (d)"); ax.set_ylabel("|Mean IC|")
-            ax.set_title(f"Reversal IC decay — {uname}"); ax.legend(fontsize=7)
-            fig.tight_layout(); fig.savefig(OUT/f"decay_{uname}.png", dpi=150)
+            ax.set_xlabel("Forward horizon (d)")
+            ax.set_ylabel("|Mean IC|")
+            ax.set_title(f"Reversal IC decay — {uname}")
+            ax.legend(fontsize=7)
+            fig.tight_layout()
+            fig.savefig(OUT / f"decay_{uname}.png", dpi=150)
             plt.close(fig)
 
-    pd.DataFrame(all_rows).to_csv(OUT/"by_universe.csv", index=False)
+    pd.DataFrame(all_rows).to_csv(OUT / "by_universe.csv", index=False)
 
     # Sub-periods
     logger.info("=== Sub-periods ===")
@@ -308,25 +401,35 @@ def main():
         factors_sp["computed_rev5"] = -close_sp.pct_change(5)
         res = run_universe(factors_sp, close_sp, caps["all"])
         for fname, fit in res.items():
-            sub_rows.append({
-                "period": label, "factor": fname,
-                "hl": fit.get("hl"), "tau": fit.get("tau"),
-                "ic0": fit.get("ic0"), "r2": fit.get("r2"),
-                "ic1": fit.get("mean_ics", {}).get(1),
-                "ic5": fit.get("mean_ics", {}).get(5),
-            })
+            sub_rows.append(
+                {
+                    "period": label,
+                    "factor": fname,
+                    "hl": fit.get("hl"),
+                    "tau": fit.get("tau"),
+                    "ic0": fit.get("ic0"),
+                    "r2": fit.get("r2"),
+                    "ic1": fit.get("mean_ics", {}).get(1),
+                    "ic5": fit.get("mean_ics", {}).get(5),
+                }
+            )
 
-    pd.DataFrame(sub_rows).to_csv(OUT/"by_subperiod.csv", index=False)
+    pd.DataFrame(sub_rows).to_csv(OUT / "by_subperiod.csv", index=False)
     logger.info("Writing report …")
     report(all_rows, sub_rows)
 
     # final summary
     print("\n═══ SUMMARY ═══")
-    print(f"{'factor':20s} {'t½(d)':>8} {'τ(d)':>8} {'IC₀':>8} {'R²':>6} {'IC1d':>8} {'IC5d':>8}")
+    print(
+        f"{'factor':20s} {'t½(d)':>8} {'τ(d)':>8} {'IC₀':>8} {'R²':>6} {'IC1d':>8} {'IC5d':>8}"
+    )
     for r in all_rows:
         if r["universe"] == "all":
-            print(f"{r['factor']:20s} {fmt(r.get('hl'),1):>8} {fmt(r.get('tau'),1):>8} {fmt(r.get('ic0'),4):>8} {fmt(r.get('r2'),3):>6} {fmt(r.get('ic1'),4):>8} {fmt(r.get('ic5'),4):>8}")
+            print(
+                f"{r['factor']:20s} {fmt(r.get('hl'), 1):>8} {fmt(r.get('tau'), 1):>8} {fmt(r.get('ic0'), 4):>8} {fmt(r.get('r2'), 3):>6} {fmt(r.get('ic1'), 4):>8} {fmt(r.get('ic5'), 4):>8}"
+            )
     print(f"Report: {OUT}/report.md")
+
 
 if __name__ == "__main__":
     main()

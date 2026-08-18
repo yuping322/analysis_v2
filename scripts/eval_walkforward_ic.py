@@ -73,7 +73,7 @@ def load_stock_daily_panel(
     for i, part in enumerate(parts):
         if not part.startswith(date_pattern):
             continue
-        date_str = part[len(date_pattern):]
+        date_str = part[len(date_pattern) :]
         if date_str < start or date_str > end:
             continue
 
@@ -104,8 +104,7 @@ def load_stock_daily_panel(
 
     panel = pd.concat(frames, ignore_index=True)
     panel = panel.drop_duplicates(subset=["date", "symbol"], keep="last")
-    panel = panel.set_index(["date", "symbol"]).sort_index()
-    return panel
+    return panel.set_index(["date", "symbol"]).sort_index()
 
 
 def build_close_panel(panel: pd.DataFrame) -> pd.DataFrame:
@@ -217,8 +216,13 @@ def _load_industry_map(symbols: tuple[str, ...]) -> dict[str, str]:
         project_root / "data_cache" / "temp" / "hs300_industry.parquet",
         project_root / "data_cache" / "temp" / "zz500_industry.parquet",
         # Meta file — comprehensive coverage across all universes
-        project_root / "data_cache" / "market_data" / "meta" / "industry"
-        / "fetch_date=2026-07-04" / "data.parquet",
+        project_root
+        / "data_cache"
+        / "market_data"
+        / "meta"
+        / "industry"
+        / "fetch_date=2026-07-04"
+        / "data.parquet",
     ]
     for cf in cache_files:
         if cf.exists():
@@ -241,6 +245,7 @@ def _load_industry_map(symbols: tuple[str, ...]) -> dict[str, str]:
     if missing:
         try:
             from analysis_v2.factors.industry import _industry_symbol_raw_map
+
             raw_map = _industry_symbol_raw_map(tuple(sorted(missing)))
             for sym, ind in raw_map:
                 if ind and ind != "Unknown":
@@ -251,9 +256,7 @@ def _load_industry_map(symbols: tuple[str, ...]) -> dict[str, str]:
     return symbol_ind
 
 
-def compute_industry_reversal(
-    close: pd.DataFrame, horizon: int = 20
-) -> pd.DataFrame:
+def compute_industry_reversal(close: pd.DataFrame, horizon: int = 20) -> pd.DataFrame:
     """Compute industry_reversal factor (date x symbol panel).
 
     Proxied via equal-weighted industry returns within the universe.
@@ -295,7 +298,9 @@ def compute_industry_reversal(
 # ===========================================================================
 
 
-def compute_forward_returns(close: pd.DataFrame, windows: list[int]) -> dict[int, pd.DataFrame]:
+def compute_forward_returns(
+    close: pd.DataFrame, windows: list[int]
+) -> dict[int, pd.DataFrame]:
     """Compute forward returns for each horizon."""
     returns: dict[int, pd.DataFrame] = {}
     close_idx = pd.DatetimeIndex(close.index)
@@ -326,14 +331,25 @@ class PeriodICResult:
     def from_ic_series(cls, ic: pd.Series) -> PeriodICResult:
         ic_clean = ic.dropna()
         if len(ic_clean) == 0:
-            return cls(ic_mean=float("nan"), ic_ir=float("nan"), ic_std=float("nan"),
-                       win_rate=float("nan"), n_dates=0)
+            return cls(
+                ic_mean=float("nan"),
+                ic_ir=float("nan"),
+                ic_std=float("nan"),
+                win_rate=float("nan"),
+                n_dates=0,
+            )
         m = float(ic_clean.mean())
         s = float(ic_clean.std())
         ir = m / s if s > 0 else 0.0
         wr = float((ic_clean > 0).mean())
-        return cls(ic_mean=m, ic_ir=ir, ic_std=s, win_rate=wr,
-                   n_dates=len(ic_clean), ic_series=ic_clean.to_list())
+        return cls(
+            ic_mean=m,
+            ic_ir=ir,
+            ic_std=s,
+            win_rate=wr,
+            n_dates=len(ic_clean),
+            ic_series=ic_clean.to_list(),
+        )
 
 
 def compute_rank_ic(
@@ -387,7 +403,9 @@ class WalkForwardResult:
 
     def __post_init__(self):
         if self.is_ic.ic_mean != 0 and not np.isnan(self.is_ic.ic_mean):
-            self.ic_drop = (self.is_ic.ic_mean - self.oos_ic.ic_mean) / abs(self.is_ic.ic_mean)
+            self.ic_drop = (self.is_ic.ic_mean - self.oos_ic.ic_mean) / abs(
+                self.is_ic.ic_mean
+            )
         self.oos_stable = (
             not np.isnan(self.oos_ic.ic_mean)
             and abs(self.oos_ic.ic_mean) > 0.02
@@ -441,7 +459,9 @@ def evaluate_factor(
             continue
 
         if factor_panel.empty:
-            logger.warning("  Factor panel empty for %s window=%dd", factor_name, window)
+            logger.warning(
+                "  Factor panel empty for %s window=%dd", factor_name, window
+            )
             continue
 
         fwd = fwd_returns.get(window)
@@ -473,8 +493,10 @@ def evaluate_factor(
         dates = ic_is.dropna().index.sort_values()
         if len(dates) >= train_len + test_len:
             for start_idx in range(0, len(dates) - train_len - test_len, test_len):
-                tr_dates = dates[start_idx:start_idx + train_len]
-                te_dates = dates[start_idx + train_len:start_idx + train_len + test_len]
+                tr_dates = dates[start_idx : start_idx + train_len]
+                te_dates = dates[
+                    start_idx + train_len : start_idx + train_len + test_len
+                ]
                 wf_train_ics.append(float(ic_is.loc[tr_dates].mean()))
                 wf_test_ics.append(float(ic_is.loc[te_dates].mean()))
                 n_splits += 1
@@ -535,8 +557,12 @@ def generate_markdown_report(
     # Summary table
     L.append("## 汇总表")
     L.append("")
-    L.append("| 因子 | 样本池 | 窗口 | IS IC | IS IR | OOS IC | OOS IR | IC 衰减 | 稳定性 |")
-    L.append("|------|--------|------|-------|-------|--------|--------|---------|--------|")
+    L.append(
+        "| 因子 | 样本池 | 窗口 | IS IC | IS IR | OOS IC | OOS IR | IC 衰减 | 稳定性 |"
+    )
+    L.append(
+        "|------|--------|------|-------|-------|--------|--------|---------|--------|"
+    )
 
     for r in sorted(results, key=lambda x: (x.universe, x.window)):
         decay_str = f"{r.ic_drop:.2%}"
@@ -554,7 +580,9 @@ def generate_markdown_report(
         )
 
     L.append("")
-    L.append("> IS IC = IS 期间日均 Rank IC 均值; 衰减 = (IS - OOS) / |IS|; OK=OOS IC>0.02且方向一致")
+    L.append(
+        "> IS IC = IS 期间日均 Rank IC 均值; 衰减 = (IS - OOS) / |IS|; OK=OOS IC>0.02且方向一致"
+    )
 
     # Detailed
     L.append("")
@@ -594,7 +622,9 @@ def generate_markdown_report(
     L.append("")
 
     oos_good = [r for r in results if r.oos_stable]
-    oos_moderate = [r for r in results if not r.oos_stable and abs(r.oos_ic.ic_mean) > 0.015]
+    oos_moderate = [
+        r for r in results if not r.oos_stable and abs(r.oos_ic.ic_mean) > 0.015
+    ]
     oos_bad = [r for r in results if abs(r.oos_ic.ic_mean) <= 0.015]
 
     if oos_good:
@@ -623,7 +653,11 @@ def generate_markdown_report(
         L.append("### 不建议发布")
         L.append("")
         for r in oos_bad:
-            reason = "IC 接近零" if abs(r.oos_ic.ic_mean) < 0.015 else f"OOS IC={r.oos_ic.ic_mean:+.4f}"
+            reason = (
+                "IC 接近零"
+                if abs(r.oos_ic.ic_mean) < 0.015
+                else f"OOS IC={r.oos_ic.ic_mean:+.4f}"
+            )
             L.append(f"- **{r.factor_name}** ({r.universe}, {r.window}d): {reason}。")
         L.append("")
 
@@ -633,7 +667,9 @@ def generate_markdown_report(
 
     if results:
         best = max(results, key=lambda r: r.oos_ic.ic_mean)
-        L.append(f"- 最佳组合: **{best.factor_name}** ({best.universe}, {best.window}d), OOS IC={best.oos_ic.ic_mean:+.4f}")
+        L.append(
+            f"- 最佳组合: **{best.factor_name}** ({best.universe}, {best.window}d), OOS IC={best.oos_ic.ic_mean:+.4f}"
+        )
 
     oos_by_factor: dict[str, list[WalkForwardResult]] = {}
     for r in results:
@@ -643,7 +679,9 @@ def generate_markdown_report(
     for fname, fresults in oos_by_factor.items():
         avg_oos = np.mean([fr.oos_ic.ic_mean for fr in fresults])
         avg_oos_s = np.std([fr.oos_ic.ic_mean for fr in fresults])
-        L.append(f"- **{fname}**: 跨池/跨窗口平均 OOS IC = {avg_oos:+.4f} +/- {avg_oos_s:.4f}")
+        L.append(
+            f"- **{fname}**: 跨池/跨窗口平均 OOS IC = {avg_oos:+.4f} +/- {avg_oos_s:.4f}"
+        )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text("\n".join(L), encoding="utf-8")
@@ -703,7 +741,9 @@ def main() -> int:
 
         univ_syms = [s for s in syms if s in close_panel.columns]
         if len(univ_syms) < 20:
-            logger.warning("Too few symbols in %s: %d, skipping", univ_name, len(univ_syms))
+            logger.warning(
+                "Too few symbols in %s: %d, skipping", univ_name, len(univ_syms)
+            )
             continue
 
         c = close_panel[univ_syms]
@@ -713,7 +753,9 @@ def main() -> int:
         # ---- Smart Money 20d ----
         logger.info("Evaluating smart_money_20d for %s", univ_name)
         try:
-            sm_results = evaluate_factor("smart_money_20d", compute_smart_money_20, c, a, v, univ_name)
+            sm_results = evaluate_factor(
+                "smart_money_20d", compute_smart_money_20, c, a, v, univ_name
+            )
             all_results_sm.extend(sm_results)
         except Exception as e:
             logger.error("smart_money_20d %s failed: %s", univ_name, e, exc_info=True)
@@ -721,7 +763,9 @@ def main() -> int:
         # ---- Industry Reversal ----
         logger.info("Evaluating industry_reversal for %s", univ_name)
         try:
-            ir_results = evaluate_factor("industry_reversal", compute_industry_reversal, c, None, None, univ_name)
+            ir_results = evaluate_factor(
+                "industry_reversal", compute_industry_reversal, c, None, None, univ_name
+            )
             all_results_ir.extend(ir_results)
         except Exception as e:
             logger.error("industry_reversal %s failed: %s", univ_name, e, exc_info=True)
@@ -743,7 +787,12 @@ def main() -> int:
 
 符号约定：因子值越大越好，正向选股。"""
 
-    generate_markdown_report(all_results_sm, "聪明钱因子 (smart_money_20d)", sm_desc, DOCS_DIR / "smart_money_ic.md")
+    generate_markdown_report(
+        all_results_sm,
+        "聪明钱因子 (smart_money_20d)",
+        sm_desc,
+        DOCS_DIR / "smart_money_ic.md",
+    )
 
     ir_desc = """### 行业反转因子 (industry_reversal)
 
@@ -757,7 +806,12 @@ def main() -> int:
 注：本评估使用等权行业收益替代行业指数，为行业反转 IC 的保守估计。
 经典文献指出 A 股行业反转在 20-60d 区间最强。"""
 
-    generate_markdown_report(all_results_ir, "行业反转因子 (industry_reversal)", ir_desc, DOCS_DIR / "industry_reversal_ic.md")
+    generate_markdown_report(
+        all_results_ir,
+        "行业反转因子 (industry_reversal)",
+        ir_desc,
+        DOCS_DIR / "industry_reversal_ic.md",
+    )
 
     # ------------------------------------------------------------------
     logger.info("=== Evaluation Complete ===")
@@ -767,14 +821,28 @@ def main() -> int:
     if all_results_sm:
         logger.info("Smart Money stats:")
         for r in sorted(all_results_sm, key=lambda x: (x.universe, x.window)):
-            logger.info("  %s %s %dd: IS=%.4f OOS=%.4f stable=%s",
-                        r.factor_name, r.universe, r.window, r.is_ic.ic_mean, r.oos_ic.ic_mean, r.oos_stable)
+            logger.info(
+                "  %s %s %dd: IS=%.4f OOS=%.4f stable=%s",
+                r.factor_name,
+                r.universe,
+                r.window,
+                r.is_ic.ic_mean,
+                r.oos_ic.ic_mean,
+                r.oos_stable,
+            )
 
     if all_results_ir:
         logger.info("Industry Reversal stats:")
         for r in sorted(all_results_ir, key=lambda x: (x.universe, x.window)):
-            logger.info("  %s %s %dd: IS=%.4f OOS=%.4f stable=%s",
-                        r.factor_name, r.universe, r.window, r.is_ic.ic_mean, r.oos_ic.ic_mean, r.oos_stable)
+            logger.info(
+                "  %s %s %dd: IS=%.4f OOS=%.4f stable=%s",
+                r.factor_name,
+                r.universe,
+                r.window,
+                r.is_ic.ic_mean,
+                r.oos_ic.ic_mean,
+                r.oos_stable,
+            )
 
     return 0
 

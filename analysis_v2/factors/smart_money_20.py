@@ -42,11 +42,13 @@ def _smart_money_q(
     返回:
         Q因子序列（聪明钱VWAP / 全部VWAP）
     """
-    df = pd.DataFrame({
-        "close": close.astype(float),
-        "amount": amount.astype(float),
-        "volume": volume.astype(float).replace(0, np.nan),
-    })
+    df = pd.DataFrame(
+        {
+            "close": close.astype(float),
+            "amount": amount.astype(float),
+            "volume": volume.astype(float).replace(0, np.nan),
+        }
+    )
 
     # 日收益率
     ret = df["close"].pct_change()
@@ -150,9 +152,7 @@ class SmartMoneyQFactor(FactorBase):
     )
     min_history = 11
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count or 60, 60)
 
@@ -192,8 +192,13 @@ class SmartMoneyQFactor(FactorBase):
         top_pct = kwargs.get("top_pct", 0.2)
 
         ctx = get_or_create_ctx(
-            None, symbols, end_date, start_date, self.data_source,
-            self.min_history + window, **kwargs,
+            None,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history + window,
+            **kwargs,
         )
         if ctx is None or ctx.daily is None or ctx.daily.empty:
             cols: dict[str, pd.Series] = {}
@@ -224,8 +229,11 @@ class SmartMoneyQFactor(FactorBase):
         def _rolling_q(g: pd.DataFrame) -> pd.Series:
             g = g.sort_values("date").reset_index(drop=True)
             return _smart_money_q(
-                g["close"], g["amount"], g["volume"],
-                window=window, top_pct=top_pct,
+                g["close"],
+                g["amount"],
+                g["volume"],
+                window=window,
+                top_pct=top_pct,
             )
 
         results = []
@@ -260,9 +268,7 @@ class SmartMoney5dFactor(FactorBase):
     description = "聪明钱Q因子 — 5日滚动窗口"
     min_history = 6
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count or 60, 60)
         df = self.data_source.get_stock_daily(
@@ -288,8 +294,12 @@ class SmartMoney5dFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         return SmartMoneyQFactor().compute_batch(
-            symbols, end_date=end_date, serial=serial, start_date=start_date,
-            window=5, **kwargs,
+            symbols,
+            end_date=end_date,
+            serial=serial,
+            start_date=start_date,
+            window=5,
+            **kwargs,
         )
 
 
@@ -305,9 +315,7 @@ class SmartMoney20dFactor(FactorBase):
     description = "聪明钱Q因子 — 20日滚动窗口"
     min_history = 21
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count or 120, 120)
         df = self.data_source.get_stock_daily(
@@ -333,8 +341,12 @@ class SmartMoney20dFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         return SmartMoneyQFactor().compute_batch(
-            symbols, end_date=end_date, serial=serial, start_date=start_date,
-            window=20, **kwargs,
+            symbols,
+            end_date=end_date,
+            serial=serial,
+            start_date=start_date,
+            window=20,
+            **kwargs,
         )
 
 
@@ -350,9 +362,7 @@ class SmartMoney60dFactor(FactorBase):
     description = "聪明钱Q因子 — 60日滚动窗口"
     min_history = 61
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count or 200, 200)
         df = self.data_source.get_stock_daily(
@@ -379,8 +389,12 @@ class SmartMoney60dFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         return SmartMoneyQFactor().compute_batch(
-            symbols, end_date=end_date, serial=serial, start_date=start_date,
-            window=60, **kwargs,
+            symbols,
+            end_date=end_date,
+            serial=serial,
+            start_date=start_date,
+            window=60,
+            **kwargs,
         )
 
 

@@ -82,10 +82,24 @@ def max_sharpe_weight(cov: np.ndarray, mu: np.ndarray) -> np.ndarray:
     cons = {"type": "eq", "fun": lambda w: w.sum() - 1.0}
     bounds = [(0.0, 1.0)] * n
     x0 = np.ones(n) / n
-    res = minimize(neg_sharpe, x0, method="SLSQP", bounds=bounds, constraints=cons, options={"maxiter": 1000, "ftol": 1e-12})
+    res = minimize(
+        neg_sharpe,
+        x0,
+        method="SLSQP",
+        bounds=bounds,
+        constraints=cons,
+        options={"maxiter": 1000, "ftol": 1e-12},
+    )
     if not res.success:
         x0 = np.ones(n) / n
-        res = minimize(neg_sharpe, x0, method="trust-constr", bounds=bounds, constraints=cons, options={"maxiter": 1000})
+        res = minimize(
+            neg_sharpe,
+            x0,
+            method="trust-constr",
+            bounds=bounds,
+            constraints=cons,
+            options={"maxiter": 1000},
+        )
     return res.x if res.success else np.ones(n) / n
 
 
@@ -104,10 +118,24 @@ def risk_parity_weight(cov: np.ndarray) -> np.ndarray:
     cons = {"type": "eq", "fun": lambda w: w.sum() - 1.0}
     bounds = [(0.0, 1.0)] * n
     x0 = np.ones(n) / n
-    res = minimize(objective, x0, method="SLSQP", bounds=bounds, constraints=cons, options={"maxiter": 1000, "ftol": 1e-12})
+    res = minimize(
+        objective,
+        x0,
+        method="SLSQP",
+        bounds=bounds,
+        constraints=cons,
+        options={"maxiter": 1000, "ftol": 1e-12},
+    )
     if not res.success:
         x0 = np.ones(n) / n
-        res = minimize(objective, x0, method="trust-constr", bounds=bounds, constraints=cons, options={"maxiter": 1000})
+        res = minimize(
+            objective,
+            x0,
+            method="trust-constr",
+            bounds=bounds,
+            constraints=cons,
+            options={"maxiter": 1000},
+        )
     return res.x if res.success else np.ones(n) / n
 
 
@@ -181,13 +209,15 @@ def main() -> None:
     single = []
     for col in ls_rets.columns:
         m = metrics(ls_rets[col])
-        single.append({
-            "因子": col,
-            "ann_ret": m["ann_ret"],
-            "ann_vol": m["ann_vol"],
-            "sharpe": str(m["sharpe"]),
-            "mdd": m["mdd"],
-        })
+        single.append(
+            {
+                "因子": col,
+                "ann_ret": m["ann_ret"],
+                "ann_vol": m["ann_vol"],
+                "sharpe": str(m["sharpe"]),
+                "mdd": m["mdd"],
+            }
+        )
     print_table(pd.DataFrame(single))
 
     # 2. 滚动权重
@@ -207,9 +237,24 @@ def main() -> None:
     comp = pd.DataFrame(
         {
             "指标": ["年化收益", "年化波动", "Sharpe", "最大回撤"],
-            "等权": [ew_m["ann_ret"], ew_m["ann_vol"], str(ew_m["sharpe"]), ew_m["mdd"]],
-            "Max-Sharpe": [ms_m["ann_ret"], ms_m["ann_vol"], str(ms_m["sharpe"]), ms_m["mdd"]],
-            "Risk-Parity": [rp_m["ann_ret"], rp_m["ann_vol"], str(rp_m["sharpe"]), rp_m["mdd"]],
+            "等权": [
+                ew_m["ann_ret"],
+                ew_m["ann_vol"],
+                str(ew_m["sharpe"]),
+                ew_m["mdd"],
+            ],
+            "Max-Sharpe": [
+                ms_m["ann_ret"],
+                ms_m["ann_vol"],
+                str(ms_m["sharpe"]),
+                ms_m["mdd"],
+            ],
+            "Risk-Parity": [
+                rp_m["ann_ret"],
+                rp_m["ann_vol"],
+                str(rp_m["sharpe"]),
+                rp_m["mdd"],
+            ],
         }
     )
     print_table(comp)
@@ -221,12 +266,14 @@ def main() -> None:
     wt_std = ms_weights.std()
     wt_chg = ms_weights.diff().abs().mean()
 
-    stab = pd.DataFrame({
-        "因子": ms_weights.columns,
-        "平均权重": wt_mean.values,
-        "权重Std": wt_std.values,
-        "日均变化": wt_chg.values,
-    })
+    stab = pd.DataFrame(
+        {
+            "因子": ms_weights.columns,
+            "平均权重": wt_mean.values,
+            "权重Std": wt_std.values,
+            "日均变化": wt_chg.values,
+        }
+    )
     stab["平均权重"] = stab["平均权重"].apply(lambda x: f"{x * 100:.1f}%")
     stab["权重Std"] = stab["权重Std"].apply(lambda x: f"{x:.3f}")
     stab["日均变化"] = stab["日均变化"].apply(lambda x: f"{x:.3f}")
@@ -234,11 +281,13 @@ def main() -> None:
 
     max_chg = ms_weights.diff().abs().max().max()
     avg_chg = ms_weights.diff().abs().mean().mean()
-    summary({
-        "平均日均权重变化": f"{avg_chg:.3f}",
-        "单日最大权重变化": f"{max_chg:.3f}",
-        "权重集中度 (HHI)": f"{(ms_weights ** 2).sum(axis=1).mean():.3f}",
-    })
+    summary(
+        {
+            "平均日均权重变化": f"{avg_chg:.3f}",
+            "单日最大权重变化": f"{max_chg:.3f}",
+            "权重集中度 (HHI)": f"{(ms_weights**2).sum(axis=1).mean():.3f}",
+        }
+    )
 
     # 5. 最优权重判定
     subheader("是否 Max-Sharpe 就是最优叠加?")
@@ -256,9 +305,10 @@ def main() -> None:
         verdict = "否 —— 等权或 Risk-Parity 在样本外表现更好"
 
     kv("结果", verdict)
-    kv("注意",
-       "60d 窗口+Ledoit-Wolf 对非平稳收益序列可能过拟合; "
-       "SHARPE 优化自身就是最大化样本内 Sharpe, 样本外不一定持续",
+    kv(
+        "注意",
+        "60d 窗口+Ledoit-Wolf 对非平稳收益序列可能过拟合; "
+        "SHARPE 优化自身就是最大化样本内 Sharpe, 样本外不一定持续",
     )
 
     done()

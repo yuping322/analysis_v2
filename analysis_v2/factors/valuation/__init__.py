@@ -59,7 +59,9 @@ def _panel_loader(end_date, count=500):
     sorted_dates = sorted(panels.keys())
     if end_date:
         sorted_dates = [d for d in sorted_dates if d <= end_date]
-    sorted_dates = sorted_dates[-count:] if count and len(sorted_dates) > count else sorted_dates
+    sorted_dates = (
+        sorted_dates[-count:] if count and len(sorted_dates) > count else sorted_dates
+    )
     all_rows = []
     for date_str in sorted_dates:
         df = panels[date_str]
@@ -130,5 +132,7 @@ def compute_valuation_panels(
     等价于 FactorCache.get_many(['pb_ratio','pe_ratio',...]) 的底层实现，
     直接读 stock_valuation。
     """
-    logger.info("computing valuation panels: start=%s end=%s count=%d", start, end, count)
+    logger.info(
+        "computing valuation panels: start=%s end=%s count=%d", start, end, count
+    )
     return _panel_loader(end_date=end, count=count)

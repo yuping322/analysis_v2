@@ -39,8 +39,13 @@ ATOL = 1e-6
 def load_stock_panel(start_date: str, end_date: str) -> pd.DataFrame:
     """Load stock_daily via DuckDB with warmup (same as caching script)."""
     import duckdb
-    warmup = (pd.Timestamp(start_date) - timedelta(days=WARMUP_DAYS)).strftime("%Y-%m-%d")
-    where = f" AND date >= CAST('{warmup}' AS DATE) AND date <= CAST('{end_date}' AS DATE)"
+
+    warmup = (pd.Timestamp(start_date) - timedelta(days=WARMUP_DAYS)).strftime(
+        "%Y-%m-%d"
+    )
+    where = (
+        f" AND date >= CAST('{warmup}' AS DATE) AND date <= CAST('{end_date}' AS DATE)"
+    )
 
     sql = f"""
         SELECT date, LOWER(symbol) as symbol, open, high, low, close, volume, amount
@@ -63,7 +68,9 @@ def load_stock_panel(start_date: str, end_date: str) -> pd.DataFrame:
     con.close()
     df["date"] = pd.to_datetime(df["date"])
     df["symbol"] = df["symbol"].str.lower()
-    df = df.sort_values(["symbol", "date"]).drop_duplicates(subset=["symbol", "date"], keep="first")
+    df = df.sort_values(["symbol", "date"]).drop_duplicates(
+        subset=["symbol", "date"], keep="first"
+    )
     df = df.set_index(["symbol", "date"])
     return df.astype(float)
 
@@ -85,8 +92,12 @@ def robust_zscore(s: pd.Series) -> pd.Series:
 
 
 DEFENSE_NAMES = [
-    "defense_profitability", "defense_quality_raw", "defense_price_stability",
-    "dim_quality", "liquidity_amihud", "defense_accrual_proxy",
+    "defense_profitability",
+    "defense_quality_raw",
+    "defense_price_stability",
+    "dim_quality",
+    "liquidity_amihud",
+    "defense_accrual_proxy",
 ]
 
 
@@ -108,11 +119,13 @@ def compute_defense_factors(raw_panel: pd.DataFrame) -> pd.DataFrame:
         z = robust_zscore(v60_ffill)
         dps = 1.0 / (1.0 + z.abs())
 
-        dim_q = pd.DataFrame({
-            "dp": robust_zscore(dp.ffill().fillna(0)),
-            "dqr": robust_zscore(dqr.ffill().fillna(0)),
-            "dps": robust_zscore(dps.ffill().fillna(0)),
-        }).mean(axis=1, skipna=True)
+        dim_q = pd.DataFrame(
+            {
+                "dp": robust_zscore(dp.ffill().fillna(0)),
+                "dqr": robust_zscore(dqr.ffill().fillna(0)),
+                "dps": robust_zscore(dps.ffill().fillna(0)),
+            }
+        ).mean(axis=1, skipna=True)
 
         ret_abs = rets.abs()
         safe_amt = amount.replace(0, np.nan)
@@ -124,15 +137,17 @@ def compute_defense_factors(raw_panel: pd.DataFrame) -> pd.DataFrame:
         vol_rank = (vol / vol_ma20.replace(0, np.nan)).rank(pct=True)
         accrual = price_rank - vol_rank
 
-        factor_df = pd.DataFrame({
-            "defense_profitability": dp,
-            "defense_quality_raw": dqr,
-            "defense_price_stability": dps,
-            "dim_quality": dim_q,
-            "liquidity_amihud": liq,
-            "defense_accrual_proxy": accrual,
-            "flow_net_mom_20": np.nan,
-        })
+        factor_df = pd.DataFrame(
+            {
+                "defense_profitability": dp,
+                "defense_quality_raw": dqr,
+                "defense_price_stability": dps,
+                "dim_quality": dim_q,
+                "liquidity_amihud": liq,
+                "defense_accrual_proxy": accrual,
+                "flow_net_mom_20": np.nan,
+            }
+        )
         factor_df["symbol"] = sym
         factor_df = factor_df.reset_index().set_index(["symbol", "date"])
         rows.append(factor_df)
@@ -143,10 +158,11 @@ def compute_defense_factors(raw_panel: pd.DataFrame) -> pd.DataFrame:
 # ── Comparison ───────────────────────────────────────────────────────────────
 
 
-def load_cached_factors(cache_name: str, factor_names: list[str],
-                         start_date: str, end_date: str) -> dict[str, pd.Series]:
+def load_cached_factors(
+    cache_name: str, factor_names: list[str], start_date: str, end_date: str
+) -> dict[str, pd.Series]:
     """Load multiple factor columns from cached parquet."""
-    cols = ["date", "symbol"] + factor_names
+    cols = ["date", "symbol", *factor_names]
     parts = []
     for year_dir in sorted(FACTOR_CACHE.glob("*/")):
         if not year_dir.name.isdigit():
@@ -181,18 +197,27 @@ def compare(computed: pd.Series, cached: pd.Series, name: str) -> dict:
     close = ((diff < ATOL) | (diff / (b.abs() + 1e-12) < 1e-3)).sum()
     n = len(idx)
     return {
-        "name": name, "status": "PASS" if close / n > 0.99 else "FAIL",
-        "n": n, "matched": close, "pct": close / n * 100,
-        "max_diff": float(diff.max()), "mean_diff": float(diff.mean()),
+        "name": name,
+        "status": "PASS" if close / n > 0.99 else "FAIL",
+        "n": n,
+        "matched": close,
+        "pct": close / n * 100,
+        "max_diff": float(diff.max()),
+        "mean_diff": float(diff.mean()),
     }
 
 
-def verify_factors(start_date: str, end_date: str, cache_name: str,
-                   factor_names: list[str], label: str,
-                   compute_fn) -> list[dict]:
-    print(f"\n{'='*72}")
+def verify_factors(
+    start_date: str,
+    end_date: str,
+    cache_name: str,
+    factor_names: list[str],
+    label: str,
+    compute_fn,
+) -> list[dict]:
+    print(f"\n{'=' * 72}")
     print(f"  {label}  ({start_date} -> {end_date})")
-    print(f"{'='*72}")
+    print(f"{'=' * 72}")
 
     # Compute
     t0 = time.time()
@@ -204,11 +229,15 @@ def verify_factors(start_date: str, end_date: str, cache_name: str,
 
     # Trim to output range (remove warmup dates)
     date_level = computed.index.get_level_values("date")
-    output_mask = (date_level >= pd.Timestamp(start_date)) & (date_level <= pd.Timestamp(end_date))
+    output_mask = (date_level >= pd.Timestamp(start_date)) & (
+        date_level <= pd.Timestamp(end_date)
+    )
     computed = computed[output_mask]
 
-    print(f"  Computed {len(factor_names)} factors in {elapsed:.1f}s  "
-          f"({computed.shape[0]} rows)")
+    print(
+        f"  Computed {len(factor_names)} factors in {elapsed:.1f}s  "
+        f"({computed.shape[0]} rows)"
+    )
 
     # Load cached
     cached = load_cached_factors(cache_name, factor_names, start_date, end_date)
@@ -227,8 +256,10 @@ def verify_factors(start_date: str, end_date: str, cache_name: str,
             continue
         r = compare(computed[fname], cached[fname], fname)
         icon = "✅" if r["status"] == "PASS" else "❌"
-        print(f"  {fname:<35s} {icon} {r['pct']:>6.2f}%  {r['matched']:>6d}/{r['n']:<6d}  "
-              f"max_diff={r['max_diff']:.2e}  mean_diff={r['mean_diff']:.2e}")
+        print(
+            f"  {fname:<35s} {icon} {r['pct']:>6.2f}%  {r['matched']:>6d}/{r['n']:<6d}  "
+            f"max_diff={r['max_diff']:.2e}  mean_diff={r['mean_diff']:.2e}"
+        )
         results.append(r)
 
     return results
@@ -253,14 +284,20 @@ def main():
         raw = load_stock_panel(start_date, end_date)
         return compute_defense_factors(raw)
 
-    r = verify_factors(start_date, end_date, "factors_strategy_a.parquet",
-                        DEFENSE_NAMES, "Defense Factors (7)", _compute_defense)
+    r = verify_factors(
+        start_date,
+        end_date,
+        "factors_strategy_a.parquet",
+        DEFENSE_NAMES,
+        "Defense Factors (7)",
+        _compute_defense,
+    )
     all_results.extend(r)
 
     # ── Summary ──
-    print(f"\n{'='*72}")
+    print(f"\n{'=' * 72}")
     print("  Summary")
-    print(f"{'='*72}")
+    print(f"{'=' * 72}")
     passed = [x for x in all_results if x["status"] == "PASS"]
     failed = [x for x in all_results if x["status"] == "FAIL"]
     print(f"  Passed: {len(passed)}/{len(all_results)}")
@@ -269,7 +306,9 @@ def main():
     if failed:
         print(f"  Failed: {len(failed)}")
         for x in failed:
-            print(f"    ❌ {x['name']:<35s} {x['pct']:.1f}%  max_diff={x['max_diff']:.2e}")
+            print(
+                f"    ❌ {x['name']:<35s} {x['pct']:.1f}%  max_diff={x['max_diff']:.2e}"
+            )
         sys.exit(1)
     else:
         print("  ✅ ALL FACTORS MATCH")

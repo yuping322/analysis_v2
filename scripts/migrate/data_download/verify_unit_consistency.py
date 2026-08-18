@@ -90,8 +90,11 @@ FIELD_RANGES: dict[str, tuple[float, float]] = {
 
 # Tables that are NOT partitioned by date (snapshot / meta)
 NON_DATE_PARTITIONED = {
-    "theme_meta", "theme_stock", "news_sources",
-    "stock_info", "trading_calendar",
+    "theme_meta",
+    "theme_stock",
+    "news_sources",
+    "stock_info",
+    "trading_calendar",
 }
 
 CROSS_TABLE_CHECKS: list[dict] = [
@@ -182,8 +185,7 @@ def find_data_tables() -> list[str]:
             if d.is_dir() and not d.name.startswith("_"):
                 # check if there's any parquet or partition dirs
                 any_data = any(
-                    p.suffix == ".parquet" or p.is_dir()
-                    for p in d.iterdir()
+                    p.suffix == ".parquet" or p.is_dir() for p in d.iterdir()
                 )
                 if any_data:
                     tables.add(d.name)
@@ -250,7 +252,9 @@ def check_table_units(
     """Per-table unit consistency check."""
     schema_def = get_table_schema(table)
     if schema_def is None:
-        return TableCheckResult(table=table, n_partitions_checked=0, n_rows_checked=0, fields_checked=[])
+        return TableCheckResult(
+            table=table, n_partitions_checked=0, n_rows_checked=0, fields_checked=[]
+        )
 
     layer = schema_def.storage_layer
     partition_by = schema_def.partition_by
@@ -258,8 +262,11 @@ def check_table_units(
     samples = _sample_partitions(table, layer, partition_by, n=n_partitions)
     if not samples:
         return TableCheckResult(
-            table=table, n_partitions_checked=0, n_rows_checked=0,
-            fields_checked=[], skipped=["no data on disk"],
+            table=table,
+            n_partitions_checked=0,
+            n_rows_checked=0,
+            fields_checked=[],
+            skipped=["no data on disk"],
         )
 
     result = TableCheckResult(
@@ -316,8 +323,14 @@ def cross_table_check(
     schema_a = get_table_schema(table_a)
     schema_b = get_table_schema(table_b)
     if schema_a is None or schema_b is None:
-        return CrossCheckResult(name=name, n_pairs=0, n_pass=0, n_fail=0, max_diff=0.0,
-                                 details=["one or both tables not registered"])
+        return CrossCheckResult(
+            name=name,
+            n_pairs=0,
+            n_pass=0,
+            n_fail=0,
+            max_diff=0.0,
+            details=["one or both tables not registered"],
+        )
 
     mgr = PartitionManager(CACHE_DIR)
     layer_a, layer_b = schema_a.storage_layer, schema_b.storage_layer
@@ -327,8 +340,14 @@ def cross_table_check(
     parts_b = set(mgr.list_all_partitions(table_b, layer_b, schema_b.partition_by))
     common_parts = sorted(parts_a & parts_b, reverse=True)[:5]
     if not common_parts:
-        return CrossCheckResult(name=name, n_pairs=0, n_pass=0, n_fail=0, max_diff=0.0,
-                                 details=["no overlapping partitions"])
+        return CrossCheckResult(
+            name=name,
+            n_pairs=0,
+            n_pass=0,
+            n_fail=0,
+            max_diff=0.0,
+            details=["no overlapping partitions"],
+        )
 
     total_pairs = 0
     total_pass = 0
@@ -337,8 +356,12 @@ def cross_table_check(
     details = []
 
     for part in common_parts:
-        files_a = mgr.list_partition_files(table_a, layer_a, schema_a.partition_by, part)
-        files_b = mgr.list_partition_files(table_b, layer_b, schema_b.partition_by, part)
+        files_a = mgr.list_partition_files(
+            table_a, layer_a, schema_a.partition_by, part
+        )
+        files_b = mgr.list_partition_files(
+            table_b, layer_b, schema_b.partition_by, part
+        )
         if not files_a or not files_b:
             continue
         try:
@@ -392,7 +415,7 @@ def cross_table_check(
 
         if n_violate > 0:
             worst = rdiff[violating].nlargest(5)
-            samples = ms.loc[worst.index, join_cols + [col_a, col_b]]
+            samples = ms.loc[worst.index, [*join_cols, col_a, col_b]]
             details.append(
                 f"  date={part}: {n_violate}/{int(valid.sum())} pairs violate "
                 f"(max_rdiff={worst.max():.4f})"
@@ -425,7 +448,9 @@ def report_text(
             lines.append(f"## SKIP: {r.table} ({', '.join(r.skipped)})")
         elif r.ok():
             n_pass += 1
-            lines.append(f"## PASS: {r.table} ({r.n_partitions_checked}/{r.n_partitions_checked} partitions OK)")
+            lines.append(
+                f"## PASS: {r.table} ({r.n_partitions_checked}/{r.n_partitions_checked} partitions OK)"
+            )
             for field in r.passed:
                 lines.append(f"  - {field}")
         else:
@@ -439,7 +464,9 @@ def report_text(
     lines.append("")
     for cr in cross_results:
         if cr.ok():
-            lines.append(f"## CROSS-PASS: {cr.name} ({cr.n_pairs} pairs, max_rdiff={cr.max_diff:.4f})")
+            lines.append(
+                f"## CROSS-PASS: {cr.name} ({cr.n_pairs} pairs, max_rdiff={cr.max_diff:.4f})"
+            )
         else:
             lines.append(
                 f"## CROSS-FAIL: {cr.name} "
@@ -460,22 +487,29 @@ def main() -> int:
         description="Verify unit consistency across data_download tables"
     )
     parser.add_argument(
-        "--tables", nargs="*",
-        help="Specific tables to check (default: all with on-disk data)"
+        "--tables",
+        nargs="*",
+        help="Specific tables to check (default: all with on-disk data)",
     )
     parser.add_argument("--dry-run", action="store_true", default=True)
     parser.add_argument(
-        "--no-dry-run", action="store_false", dest="dry_run",
-        help="Actually read data and check"
+        "--no-dry-run",
+        action="store_false",
+        dest="dry_run",
+        help="Actually read data and check",
     )
     parser.add_argument("--json", action="store_true", help="Output JSON")
     parser.add_argument(
-        "--partitions", type=int, default=5,
-        help="Number of partitions to sample per table"
+        "--partitions",
+        type=int,
+        default=5,
+        help="Number of partitions to sample per table",
     )
     parser.add_argument(
-        "--max-rows", type=int, default=50000,
-        help="Max rows per partition for cross-check"
+        "--max-rows",
+        type=int,
+        default=50000,
+        help="Max rows per partition for cross-check",
     )
     args = parser.parse_args()
 
@@ -488,11 +522,15 @@ def main() -> int:
 
     for table in tables_to_check:
         if table not in all_schema_tables:
-            tr = TableCheckResult(table=table, n_partitions_checked=0, n_rows_checked=0, fields_checked=[])
+            tr = TableCheckResult(
+                table=table, n_partitions_checked=0, n_rows_checked=0, fields_checked=[]
+            )
             tr.skipped = ["not registered in schema"]
             table_results.append(tr)
             continue
-        tr = check_table_units(table, n_partitions=args.partitions, dry_run=args.dry_run)
+        tr = check_table_units(
+            table, n_partitions=args.partitions, dry_run=args.dry_run
+        )
         table_results.append(tr)
 
     for cd in CROSS_TABLE_CHECKS:
@@ -534,7 +572,9 @@ def main() -> int:
         print(report_text(table_results, cross_results))
         print(f"\nElapsed: {elapsed:.1f}s")
 
-    all_ok = all(tr.ok() for tr in table_results if not tr.skipped) and all(cr.ok() for cr in cross_results)
+    all_ok = all(tr.ok() for tr in table_results if not tr.skipped) and all(
+        cr.ok() for cr in cross_results
+    )
     return 0 if all_ok else 1
 
 

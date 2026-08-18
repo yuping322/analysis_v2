@@ -49,8 +49,7 @@ def calc_peg(pe: pd.Series, profit_growth_pct: pd.Series) -> pd.Series:
     # Avoid divide-by-zero: where growth ≤ 0, PEG is undefined → infinity
     # (these names get filtered out by the > 0 condition upstream).
     safe_growth = growth_pct.where(growth_pct.abs() > 1e-12, np.nan)
-    peg = pe / (safe_growth * 100.0)
-    return peg
+    return pe / (safe_growth * 100.0)
 
 
 def high_growth_screen(

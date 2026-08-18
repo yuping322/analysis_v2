@@ -154,7 +154,8 @@ def _fix_turnover_rate(df: pd.DataFrame) -> None:
 def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
     warnings.warn(
         "normalize_output is deprecated. Use normalize_for_storage() from core.store.normalize instead.",
-        DeprecationWarning, stacklevel=2,
+        DeprecationWarning,
+        stacklevel=2,
     )
     """写入 parquet 前统一格式。精简版：跳过不必要的 copy 和类型转换。
 
@@ -176,16 +177,12 @@ def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
     # 列去重（惰性检查，多数场景无重复列）
     if result.columns.duplicated().any():
         dupes = result.columns[result.columns.duplicated()].tolist()
-        logger.warning(
-            "Duplicate columns dropped (keeping last): %s", dupes
-        )
+        logger.warning("Duplicate columns dropped (keeping last): %s", dupes)
         result = result.loc[:, ~result.columns.duplicated(keep="last")]
 
     # 列顺序 [date, symbol] + sorted(factor_cols)
     id_cols = ["date", "symbol"]
-    factor_cols = sorted(
-        [c for c in result.columns if c not in id_cols], key=str.lower
-    )
+    factor_cols = sorted([c for c in result.columns if c not in id_cols], key=str.lower)
     ordered = [c for c in (id_cols + factor_cols) if c in result.columns]
     if list(result.columns) != ordered:
         result = result[ordered]
@@ -344,8 +341,9 @@ def resolve_trading_dates(
             pass
 
     import duckdb
+
     # Fix: correct path for stock_daily partitions
-    glob_path = data_dir.rstrip('/') + '/daily/stock_daily/date=*'
+    glob_path = data_dir.rstrip("/") + "/daily/stock_daily/date=*"
 
     con = duckdb.connect(":memory:")
     try:

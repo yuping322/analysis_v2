@@ -48,22 +48,29 @@ class GridSearchOptimizer:
 
         results = []
         for i, param_combo in enumerate(param_combinations):
-            params = dict(zip(param_names, param_combo))
+            params = dict(zip(param_names, param_combo, strict=False))
             logger.info(f"\n[{i + 1}/{len(param_combinations)}] Testing: {params}")
             try:
-                val_df = predictions_df[predictions_df["date"].dt.year == self.config.validation_year]
+                val_df = predictions_df[
+                    predictions_df["date"].dt.year == self.config.validation_year
+                ]
                 ic_series = calculate_ic_series(val_df)
                 portfolio_metrics = calculate_portfolio_metrics(
-                    val_df, n_stocks=params.get("n_stocks", self.config.n_stocks),
+                    val_df,
+                    n_stocks=params.get("n_stocks", self.config.n_stocks),
                 )
                 result = {
                     **params,
                     "ic_mean": ic_series.mean(),
-                    "ic_ir": ic_series.mean() / ic_series.std() if ic_series.std() > 0 else 0,
+                    "ic_ir": ic_series.mean() / ic_series.std()
+                    if ic_series.std() > 0
+                    else 0,
                     **portfolio_metrics,
                 }
                 results.append(result)
-                logger.info(f"  IC IR: {result['ic_ir']:.4f}  Sharpe: {result['sharpe']:.2f}")
+                logger.info(
+                    f"  IC IR: {result['ic_ir']:.4f}  Sharpe: {result['sharpe']:.2f}"
+                )
             except Exception as e:
                 logger.error(f"  Error: {e}")
                 continue

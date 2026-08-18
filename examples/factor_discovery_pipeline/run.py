@@ -447,10 +447,12 @@ def analyze_factor_stability(panel: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     df = pd.DataFrame(results)
     # Stability score: rewards large |IC_IR| × low roll_std × consistent sign
     df["stability"] = df.apply(
-        lambda r: abs(r["roll_icir_mean"])
-        / max(r["roll_icir_std"], 0.01)
-        * abs(r["ic_mean"])
-        * 100,
+        lambda r: (
+            abs(r["roll_icir_mean"])
+            / max(r["roll_icir_std"], 0.01)
+            * abs(r["ic_mean"])
+            * 100
+        ),
         axis=1,
     )
     df.sort_values("stability", ascending=False, inplace=True)
@@ -552,8 +554,7 @@ def build_close_panel(symbols: set[str], start: str, end: str) -> pd.DataFrame:
     df["date"] = pd.to_datetime(df["date"])
     cp = df.pivot_table(index="date", columns="symbol", values="close", aggfunc="last")
     cp.index = pd.DatetimeIndex(cp.index.values.astype("datetime64[ns]"))
-    cp = cp[[c for c in cp.columns if c in symbols]]
-    return cp
+    return cp[[c for c in cp.columns if c in symbols]]
 
 
 # ═════════════════════════════════════════════════════════════════════

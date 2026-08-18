@@ -81,7 +81,7 @@ def _get_tradable(
     return scores.notna()
 
 
-def _apply_stop_loss(  # noqa: PLR0913
+def _apply_stop_loss(
     tradable: pd.Series,
     date: pd.Timestamp,
     all_symbols: pd.Index,
@@ -89,7 +89,7 @@ def _apply_stop_loss(  # noqa: PLR0913
     entry_prices: dict[str, float],
     threshold: float,
 ) -> pd.Series:
-    from analysis_v2.ml.platform.components.rules.stop_loss_rules import (  # noqa: PLC0415
+    from analysis_v2.ml.platform.components.rules.stop_loss_rules import (
         individual_stop_loss_mask,
     )
 
@@ -121,7 +121,7 @@ def _update_entry_prices(
     return entries
 
 
-def build_weights(  # noqa: PLR0913
+def build_weights(
     score_panel: pd.DataFrame,
     *,
     tradable_mask: pd.DataFrame | None = None,
@@ -165,7 +165,7 @@ def build_weights(  # noqa: PLR0913
     BuildWeightsResult
         Contains the validated Weights panel and metadata.
     """
-    from analysis_v2.ml.platform.components.portfolio.optimizer import (  # noqa: PLC0415
+    from analysis_v2.ml.platform.components.portfolio.optimizer import (
         TopNEqualWeightOptimizer,
     )
 
@@ -198,7 +198,7 @@ def build_weights(  # noqa: PLR0913
     return _finalize(weights_panel, rebalance_dates, all_symbols, rebalance_freq, name)
 
 
-def _run_rebalance_loop(  # noqa: PLR0913
+def _run_rebalance_loop(
     score_panel: pd.DataFrame,
     optimizer: object,
     rebalance_dates: pd.DatetimeIndex,
@@ -288,7 +288,7 @@ def _finalize(
     return result
 
 
-def build_weights_from_file(  # noqa: PLR0913
+def build_weights_from_file(
     score_name: str,
     *,
     tradable_mask: pd.DataFrame | None = None,
@@ -301,7 +301,7 @@ def build_weights_from_file(  # noqa: PLR0913
     out_name: str | None = None,
 ) -> BuildWeightsResult:
     """Convenience: load a saved ScorePanel by name and build weights."""
-    from analysis_v2.ml.contract import load_score_panel  # noqa: PLC0415
+    from analysis_v2.ml.contract import load_score_panel
 
     score_panel = load_score_panel(score_name)
     return build_weights(

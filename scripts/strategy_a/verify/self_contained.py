@@ -15,6 +15,7 @@ Usage:
   uv run python scripts/strategy_a/verify/self_contained.py
   uv run python scripts/strategy_a/verify/self_contained.py --top-k 50
 """
+
 from __future__ import annotations
 
 import json
@@ -37,6 +38,7 @@ from lib.common import load_factors_baseline as load_factors
 
 # ── Simplified backtest result ────────────────────────────────────────────────
 
+
 @dataclass
 class _BTResult:
     total_return: float = 0.0
@@ -47,8 +49,13 @@ class _BTResult:
     total_trades: int = 0
 
 
-def _run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
-            top_k: int = 30, rebalance: str = "weekly") -> _BTResult:
+def _run_bt(
+    close: pd.DataFrame,
+    factor: pd.DataFrame,
+    *,
+    top_k: int = 30,
+    rebalance: str = "weekly",
+) -> _BTResult:
     idx = factor.index.intersection(close.index).sort_values()
     cols = factor.columns.intersection(close.columns)
     f = factor.loc[idx, cols].sort_index()
@@ -75,8 +82,14 @@ def _run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
     dd = float((eq / eq.cummax() - 1.0).min())
     sr = float(net.mean() / net.std() * np.sqrt(252)) if net.std() > 1e-12 else 0.0
     wr = float((net > 0).mean())
-    return _BTResult(total_return=tr, annual_return=ar, sharpe_ratio=sr,
-                     max_drawdown=dd, win_rate=wr, total_trades=int((turnover > 1e-12).sum()))
+    return _BTResult(
+        total_return=tr,
+        annual_return=ar,
+        sharpe_ratio=sr,
+        max_drawdown=dd,
+        win_rate=wr,
+        total_trades=int((turnover > 1e-12).sum()),
+    )
 
 
 def rank_ic(factor_v: pd.Series, forward_v: pd.Series, min_n: int = 30) -> float | None:
@@ -118,8 +131,12 @@ def periodic_bt(close: pd.DataFrame, factors: dict[str, pd.DataFrame]) -> None:
         "S4_DefOnly": {"defense_profitability": 1.0},
         "S5_DimOnly": {"dim_quality": 1.0},
         "S6_FlowOnly": {"flow_net_mom_20": 1.0},
-        "S12_StrategyA": {"defense_profitability": 0.40, "dim_quality": 0.30,
-                          "liquidity_amihud": 0.15, "flow_net_mom_20": 0.15},
+        "S12_StrategyA": {
+            "defense_profitability": 0.40,
+            "dim_quality": 0.30,
+            "liquidity_amihud": 0.15,
+            "flow_net_mom_20": 0.15,
+        },
     }
     print("\n── 回测结果 (Top-30 周调仓) ──\n")
     header = f"{'策略':28s}" + "".join(f"{p[0]:>14s}" for p in BT_PERIODS)
@@ -135,8 +152,9 @@ def periodic_bt(close: pd.DataFrame, factors: dict[str, pd.DataFrame]) -> None:
         print(f"{sname:26s}: {ret_str}")
 
 
-def random_benchmark(close: pd.DataFrame, comp: pd.DataFrame,
-                     start: str, end: str, n: int = 30) -> dict:
+def random_benchmark(
+    close: pd.DataFrame, comp: pd.DataFrame, start: str, end: str, n: int = 30
+) -> dict:
     rng = np.random.default_rng(42)
     random_rets = []
     strategy_ret = _run_bt(close.loc[start:end], comp.loc[start:end]).total_return
@@ -160,7 +178,10 @@ def random_benchmark(close: pd.DataFrame, comp: pd.DataFrame,
 
 def main() -> None:
     import argparse
-    parser = argparse.ArgumentParser(description="Self-contained Strategy A verification")
+
+    parser = argparse.ArgumentParser(
+        description="Self-contained Strategy A verification"
+    )
     parser.add_argument("--top-k", type=int, default=30)
     args = parser.parse_args()
     t0 = time.time()
@@ -174,15 +195,22 @@ def main() -> None:
 
     periodic_ic(factors, rets)
     periodic_bt(close, factors)
-    results_s12 = random_benchmark(close, build_composite(factors, sd.ALL_STRATEGIES["S12_StrategyA"].weights, close), "2026-01-01", "2026-06-30")
+    results_s12 = random_benchmark(
+        close,
+        build_composite(factors, sd.ALL_STRATEGIES["S12_StrategyA"].weights, close),
+        "2026-01-01",
+        "2026-06-30",
+    )
     print("\n── 随机对照 S12_StrategyA (2026H1) ──")
-    print(f"  策略: {results_s12['strategy_return']:+.1%}  随机均值: {results_s12['random_mean']:+.1%}  z={results_s12['z_score']:.2f}")
+    print(
+        f"  策略: {results_s12['strategy_return']:+.1%}  随机均值: {results_s12['random_mean']:+.1%}  z={results_s12['z_score']:.2f}"
+    )
 
     out = _SCRIPT_DIR.parent / "results" / "verify_v2_results.json"
     with open(out, "w") as f:
         json.dump(results_s12, f, indent=2)
 
-    print(f"\n  Elapsed: {time.time()-t0:.1f}s")
+    print(f"\n  Elapsed: {time.time() - t0:.1f}s")
 
 
 if __name__ == "__main__":

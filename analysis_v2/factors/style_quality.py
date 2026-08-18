@@ -4208,7 +4208,10 @@ class NetOperateCashFlowToTotalLiabilityFactor(FactorBase):
         if depreciation is None or depreciation.dropna().empty:
             return pd.Series(1.0, index=cashflow.index, name="DEPI")
 
-        if "total_assets" not in balance.columns or "current_assets" not in balance.columns:
+        if (
+            "total_assets" not in balance.columns
+            or "current_assets" not in balance.columns
+        ):
             return pd.Series(dtype=float)
 
         ta = balance["total_assets"].astype(float)
@@ -6519,8 +6522,7 @@ class PBRatioFScoreFactor(FactorBase):
         count = kwargs.get("count")
         if count is not None and count > 0:
             series = series.tail(count)
-        binary = series.where(series < 1, 0).where(series >= 1, 1)
-        return binary
+        return series.where(series < 1, 0).where(series >= 1, 1)
 
     def compute_batch(
         self,
@@ -6953,8 +6955,6 @@ class MScoreCompositeFactor(FactorBase):
         return result
 
 
-
-
 @FactorRegistry.register(
     "gross_profitability",
     aliases=["gross_profitability", "GP_A", "毛利总资产比", "GrossProfit", "GPO"],
@@ -6983,9 +6983,7 @@ class GrossProfitabilityFactor(FactorBase):
     min_history = 0
     error_policy = "tolerant"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         income_raw = self.data_source.get_financial(
             symbol, table="income", period="quarterly"
         )

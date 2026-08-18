@@ -302,7 +302,7 @@ class FibonacciRetraceSignal(SignalBase):
             diff = sh - sl
             current_close = close.iloc[i]
 
-            for fib_key, fib_ratio in fib_levels_map.items():
+            for _fib_key, fib_ratio in fib_levels_map.items():
                 fib_price = sh - diff * fib_ratio
                 dist = abs(current_close - fib_price) / fib_price
 

@@ -1,4 +1,5 @@
 """Integration tests for UnifiedEvaluator pipeline."""
+
 from __future__ import annotations
 
 import json
@@ -65,7 +66,6 @@ def fast_evaluator() -> UnifiedEvaluator:
             do_backtest=False,
         )
     )
-
 
     return None
 

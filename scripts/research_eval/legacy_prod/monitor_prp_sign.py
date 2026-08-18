@@ -8,6 +8,7 @@ the IS sign (negative), weight is set to 0.
 Usage:
     python scripts/research_eval/legacy_prod/monitor_prp_sign.py [--days 40]
 """
+
 from __future__ import annotations
 
 import json
@@ -35,7 +36,9 @@ def _load_stock_wide(start: str | None = None, end: str | None = None):
     if not stocks_dir.exists():
         logger.warning("Stock data dir not found: %s", stocks_dir)
         return None
-    paths = sorted(stocks_dir.glob("sh_*.parquet")) + sorted(stocks_dir.glob("sz_*.parquet"))
+    paths = sorted(stocks_dir.glob("sh_*.parquet")) + sorted(
+        stocks_dir.glob("sz_*.parquet")
+    )
     close_dict = {}
     for p in paths:
         try:
@@ -50,21 +53,25 @@ def _load_stock_wide(start: str | None = None, end: str | None = None):
         if end:
             df = df[df["trade_date"] <= pd.Timestamp(end)]
         for _, row in df.iterrows():
-            close_dict.setdefault(row["trade_date"], {})[row["stock_code"]] = row["close"]
+            close_dict.setdefault(row["trade_date"], {})[row["stock_code"]] = row[
+                "close"
+            ]
     if not close_dict:
         return None
     return pd.DataFrame(close_dict).T.sort_index()
 
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("prp_monitor")
 
 # Default config
-DEFAULT_ROLLING_DAYS = 40   # ~2 months of trading days
-FORWARD_H = 5               # 5-day forward return
+DEFAULT_ROLLING_DAYS = 40  # ~2 months of trading days
+FORWARD_H = 5  # 5-day forward return
 OOS_START = "2026-01-01"
 OOS_END = "2026-06-30"
-IS_IC_H5 = -0.079            # known IS IC direction (negative)
+IS_IC_H5 = -0.079  # known IS IC direction (negative)
 CLEAN_CFG_PATH = _PROJECT / "production" / "portfolio_config_clean.json"
 
 
@@ -87,8 +94,7 @@ def compute_rolling_ic(
     if ic_df.empty:
         return pd.Series(dtype=float)
 
-    roll_mean = ic_df.rolling(window, min_periods=min(window // 2, 10)).mean()
-    return roll_mean
+    return ic_df.rolling(window, min_periods=min(window // 2, 10)).mean()
 
 
 def check_sign_flip(roll_mean_ic: pd.Series, is_direction: float) -> dict:
@@ -97,13 +103,17 @@ def check_sign_flip(roll_mean_ic: pd.Series, is_direction: float) -> dict:
     Returns dict with latest status and recommendation.
     """
     if roll_mean_ic.empty or roll_mean_ic.dropna().empty:
-        return {"status": "no_data", "flipped_back": False, "action": "insufficient data"}
+        return {
+            "status": "no_data",
+            "flipped_back": False,
+            "action": "insufficient data",
+        }
 
     latest = roll_mean_ic.dropna().iloc[-1]
     is_negative = is_direction < 0
     flipped_back = (latest < 0) if is_negative else (latest > 0)
 
-    result = {
+    return {
         "status": "OK" if not flipped_back else "WARNING",
         "flipped_back": flipped_back,
         "latest_rolling_ic": round(float(latest), 6),
@@ -114,7 +124,6 @@ def check_sign_flip(roll_mean_ic: pd.Series, is_direction: float) -> dict:
             else "ZERO_WEIGHT: OOS IC sign flipped back to IS direction"
         ),
     }
-    return result
 
 
 def update_config_weight(weight: float) -> None:
@@ -215,10 +224,16 @@ def run(days: int = DEFAULT_ROLLING_DAYS, dry_run: bool = False) -> None:
 
 if __name__ == "__main__":
     import argparse
+
     ap = argparse.ArgumentParser(description="PRP sign-flip OOS IC monitor")
-    ap.add_argument("--days", type=int, default=DEFAULT_ROLLING_DAYS,
-                    help="Rolling window in trading days (default: 40)")
-    ap.add_argument("--dry-run", action="store_true",
-                    help="Print results but do not modify config")
+    ap.add_argument(
+        "--days",
+        type=int,
+        default=DEFAULT_ROLLING_DAYS,
+        help="Rolling window in trading days (default: 40)",
+    )
+    ap.add_argument(
+        "--dry-run", action="store_true", help="Print results but do not modify config"
+    )
     args = ap.parse_args()
     run(days=args.days, dry_run=args.dry_run)

@@ -49,7 +49,7 @@ def _extract_strategies_from_file(filepath: str) -> dict:
         if not isinstance(node.value, ast.Dict):
             continue
 
-        for key_node, value_node in zip(node.value.keys, node.value.values):
+        for key_node, value_node in zip(node.value.keys, node.value.values, strict=False):
             if not isinstance(key_node, ast.Constant):
                 continue
             key = key_node.value
@@ -79,7 +79,7 @@ def _ast_value(node: ast.AST):
     if isinstance(node, ast.Constant):
         return node.value
     if isinstance(node, ast.Dict):
-        return {_ast_value(k): _ast_value(v) for k, v in zip(node.keys, node.values)}
+        return {_ast_value(k): _ast_value(v) for k, v in zip(node.keys, node.values, strict=False)}
     if isinstance(node, ast.List):
         return [_ast_value(el) for el in node.elts]
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
@@ -99,11 +99,15 @@ def old_strategies():
         pytest.skip(f"Snapshot not found at {_OLD_SNAPSHOT}")
     strategies = _extract_strategies_from_file(_OLD_SNAPSHOT)
     if not strategies:
-        pytest.skip(f"Snapshot at {_OLD_SNAPSHOT} contains no strategy definitions. "
-                     "Old-vs-new parity tests not applicable.")
+        pytest.skip(
+            f"Snapshot at {_OLD_SNAPSHOT} contains no strategy definitions. "
+            "Old-vs-new parity tests not applicable."
+        )
     if len(strategies) < 10:
-        pytest.skip(f"Snapshot at {_OLD_SNAPSHOT} only has {len(strategies)} strategies "
-                     "(expected >=10). Already migrated.")
+        pytest.skip(
+            f"Snapshot at {_OLD_SNAPSHOT} only has {len(strategies)} strategies "
+            "(expected >=10). Already migrated."
+        )
     return strategies
 
 
@@ -113,6 +117,7 @@ def platform_strategies():
     from analysis_v2.strategies.registry import (
         ALL_STRATEGIES,
     )
+
     return {
         name: {
             "name": meta.name,
@@ -172,7 +177,7 @@ class TestStrategyRegistryParity:
 
     def test_weights_positive(self, platform_strategies):
         """Each strategy has positive weights summing to a meaningful value.
-        
+
         Conventions vary across strategy groups:
         - Core strategies (baseline/new_factor/single/combined) sum to ~1.0
         - JQ strategies may use integer weights (top-k), fractional weights (composite),
@@ -182,6 +187,7 @@ class TestStrategyRegistryParity:
         from analysis_v2.strategies.registry import (
             JQ_STRATEGIES,
         )
+
         for name, meta in platform_strategies.items():
             weights = meta["weights"].values()
             if not weights:
@@ -212,6 +218,7 @@ class TestStrategyRegistrySmoke:
             get_factor_names,
             get_strategy_names,
         )
+
         assert len(ALL_STRATEGIES) >= 15
         assert len(get_factor_names()) >= 10
         assert "S4_Composite" in ALL_STRATEGIES
@@ -221,11 +228,13 @@ class TestStrategyRegistrySmoke:
 
     def test_get_weights_errors_on_unknown(self):
         from analysis_v2.strategies.registry import get_weights
+
         with pytest.raises(KeyError):
             get_weights("NonExistentStrategy")
 
     def test_bt_periods_importable(self):
         from analysis_v2.strategies.registry import BT_PERIODS
+
         assert len(BT_PERIODS) >= 3
         for label, start, end in BT_PERIODS:
             assert start < end, f"Period {label}: start {start} >= end {end}"

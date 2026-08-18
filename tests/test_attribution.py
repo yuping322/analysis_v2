@@ -110,15 +110,24 @@ class TestJudgmentLog:
             assert not outcomes.empty
 
             # 验证列存在
-            expected_cols = {"judgment_id", "horizon_days", "forward_return",
-                             "benchmark_return", "excess_return", "max_drawdown", "confirmed"}
+            expected_cols = {
+                "judgment_id",
+                "horizon_days",
+                "forward_return",
+                "benchmark_return",
+                "excess_return",
+                "max_drawdown",
+                "confirmed",
+            }
             assert expected_cols.issubset(outcomes.columns)
 
             # 每个 judgment 对应 3 个 horizon
             assert len(outcomes) == len(ids) * 3
 
             # 空 judgment_ids 返回空 DataFrame
-            empty = log.compute_outcomes(judgment_ids=[-1], market_data_glob=mock_market_data)
+            empty = log.compute_outcomes(
+                judgment_ids=[-1], market_data_glob=mock_market_data
+            )
             assert empty.empty
 
     def test_compute_outcomes_no_market_data_leaves_unfilled(
@@ -149,8 +158,14 @@ class TestAttributionMatrix:
             "max_drawdown": 0.05,
         }
         ftype = AttributionMatrix.classify_failure(judgment, outcome)
-        assert ftype in ("LLM_判断错误", "因果链断裂", "未知",
-                         "确认信号假阳性", "时序太早", "宏观冲击")
+        assert ftype in (
+            "LLM_判断错误",
+            "因果链断裂",
+            "未知",
+            "确认信号假阳性",
+            "时序太早",
+            "宏观冲击",
+        )
 
     def test_classify_macro_shock(self):
         judgment = {

@@ -192,7 +192,9 @@ class TestRunWithPoolsDirCreation:
         _cmds = self._cmds()
         from analysis_v2.cli_commands.factor._report_cmds import _run_with_pools
 
-        monkeypatch.setattr(_cmds, "get_stock_pool", lambda _name, _date: ["000001.SZ", "000002.SZ"])
+        monkeypatch.setattr(
+            _cmds, "get_stock_pool", lambda _name, _date: ["000001.SZ", "000002.SZ"]
+        )
         factor = _make_panel(n_dates=20, n_symbols=10, seed=1)
         close = _make_panel(n_dates=20, n_symbols=10, seed=2)
 

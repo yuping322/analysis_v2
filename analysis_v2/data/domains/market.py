@@ -54,7 +54,7 @@ def _read_glob_series(
     """`date=YYYY-MM-DD` 分区目录下按天读取单个 parquet 文件、按 code_col
     过滤拼接的公共逻辑，照抄旧 `storage.py::get_index_daily`/`get_etf_hist`。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     all_dirs = sorted(_glob.glob(os.path.join(base, "date=*")))
     prefix = "date="
@@ -117,7 +117,7 @@ class MarketDataMixin(DomainMixin):
         通用 `_default_reader` 故意不对 `adjust` 做默认值（领域知识见
         mixin.py 里 `_default_reader` 的 docstring），这是这张表的领域覆盖。
         """
-        from ...schemas.contracts.market_data import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.market_data import TABLES
 
         td = next(t for t in TABLES if t.name == "stock_daily")
         kwargs.setdefault("adjust", adjust)
@@ -146,8 +146,8 @@ class MarketDataMixin(DomainMixin):
         静默回归（因子拿到空数据、算出全 NaN，不报错）。见
         docs/plans/data_v2_migration_plan_20260803.md P5 "日内数据" 讨论。
         """
-        from ...schemas.contracts.market_data import TABLES  # noqa: PLC0415
-        from ..mixin import _fetch_live_raw, _symbol_variants  # noqa: PLC0415
+        from ...schemas.contracts.market_data import TABLES
+        from ..mixin import _fetch_live_raw, _symbol_variants
 
         td = next(t for t in TABLES if t.name == "stock_minute")
         where = {"symbol": _symbol_variants(symbol), "date": date, "freq": freq}
@@ -166,18 +166,36 @@ class MarketDataMixin(DomainMixin):
             "market_spot",
             where={"date": date},
             columns=[
-                "symbol", "date", "close", "change_pct", "volume", "amount",
-                "market_cap", "circulating_market_cap", "pe_ratio", "pb_ratio",
+                "symbol",
+                "date",
+                "close",
+                "change_pct",
+                "volume",
+                "amount",
+                "market_cap",
+                "circulating_market_cap",
+                "pe_ratio",
+                "pb_ratio",
                 "turnover_rate",
             ],
         )
         if not spot.empty:
-            return spot.drop_duplicates(subset="symbol", keep="last").set_index("symbol")
+            return spot.drop_duplicates(subset="symbol", keep="last").set_index(
+                "symbol"
+            )
 
         daily = self.manager.read(
             "stock_daily",
             where={"date": date},
-            columns=["symbol", "date", "open", "close", "volume", "amount", "turnover_rate"],
+            columns=[
+                "symbol",
+                "date",
+                "open",
+                "close",
+                "volume",
+                "amount",
+                "turnover_rate",
+            ],
         )
         if daily.empty:
             return daily
@@ -195,7 +213,9 @@ class MarketDataMixin(DomainMixin):
             columns=["symbol", "pe_ratio", "pb_ratio", "market_cap"],
         )
         if not val.empty:
-            val_idx = val.drop_duplicates(subset="symbol", keep="last").set_index("symbol")
+            val_idx = val.drop_duplicates(subset="symbol", keep="last").set_index(
+                "symbol"
+            )
             for c in val_idx.columns:
                 if c not in result.columns:
                     result[c] = val_idx[c]
@@ -212,8 +232,13 @@ class MarketDataMixin(DomainMixin):
         start = start_date or "1900-01-01"
         end = end_date or "2099-12-31"
         return _read_glob_series(
-            base, start, end, "index_code", _index_code_variants(symbol),
-            None, count,
+            base,
+            start,
+            end,
+            "index_code",
+            _index_code_variants(symbol),
+            None,
+            count,
         )
 
     def get_etf_hist(
@@ -227,8 +252,13 @@ class MarketDataMixin(DomainMixin):
         start = start_date or "1900-01-01"
         end = end_date or "2099-12-31"
         return _read_glob_series(
-            base, start, end, "etf_code", _etf_code_variants(symbol),
-            ["etf_code", "open", "high", "low", "close", "volume", "amount"], count,
+            base,
+            start,
+            end,
+            "etf_code",
+            _etf_code_variants(symbol),
+            ["etf_code", "open", "high", "low", "close", "volume", "amount"],
+            count,
         )
 
     def get_index_spot(self: Any, symbol: str | None = None) -> pd.DataFrame:
@@ -251,7 +281,7 @@ class MarketDataMixin(DomainMixin):
         Tushare 账号 IP 配额），见
         docs/plans/data_v2_migration_plan_20260803.md P2 执行记录。
         """
-        from ...schemas.contracts.market_data import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.market_data import TABLES
 
         td = next(t for t in TABLES if t.name == "stock_daily")
         total = 0
@@ -263,7 +293,9 @@ class MarketDataMixin(DomainMixin):
         return total
 
 
-def stock_daily_partition_complete(manager: StoreManager, td: TableDef, date: str) -> bool:
+def stock_daily_partition_complete(
+    manager: StoreManager, td: TableDef, date: str
+) -> bool:
     """`stock_daily` 专用的分区完整性判断，供
     `data_download.production.download_and_write_managed(...,
     is_complete=...)` 用。

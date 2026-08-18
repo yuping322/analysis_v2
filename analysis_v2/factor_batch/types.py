@@ -48,7 +48,9 @@ class BatchConfig:
     ohlcv_source: Literal["auto", "parquet", "session"] = "auto"
     skip_batch: bool = False  # True: 跳过 Phase1 向量化（仅路径 B）
     factor_batch_size: int = DEFAULT_FACTOR_BATCH_SIZE  # 因子分批；≤0 不分批
-    factor_workers: int = DEFAULT_FACTOR_WORKERS  # 因子间并行度（compute_factors_batch 的 max_workers）
+    factor_workers: int = (
+        DEFAULT_FACTOR_WORKERS  # 因子间并行度（compute_factors_batch 的 max_workers）
+    )
     normalize_method: Literal["none", "zscore", "rank"] = "none"  # 横截面归一化方法
     skip_factors: set[str] | None = None  # 跳过指定的因子列表
     exclude_factors: list[str] | None = None  # 要排除的具体因子名列表

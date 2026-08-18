@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Task 07 — 集成底仓: P4+P6+C7 / P6+GrowthDefense+YoyOnly 等权集成
    + 所有已知策略同口径对齐输出.
-   
+
 2018-2025, 千三成本, Top30, 20d调仓
 """
+
 from __future__ import annotations
 
 import json
@@ -63,7 +64,9 @@ def main():
     def _rank(p: pd.DataFrame) -> pd.DataFrame:
         return p.rank(axis=1, pct=True)
 
-    def _composite(panels: dict[str, pd.DataFrame], weights: dict[str, float]) -> pd.DataFrame:
+    def _composite(
+        panels: dict[str, pd.DataFrame], weights: dict[str, float]
+    ) -> pd.DataFrame:
         ps = []
         for n, w in weights.items():
             p = panels.get(n)
@@ -136,23 +139,39 @@ def main():
     prod_vwap_deviation = _get("prod_vwap_deviation_decay")
 
     ALL = {
-        "yoy_eps_q": yoy, "dim_quality": dq, "defense_profitability": defprof,
-        "liquidity_amihud": liq, "flow_net_mom_20": flow,
-        "corr_c10_amt20": corr, "val_pb_amt_corr": val, "xa_qvix500_mom10_amt_corr": xa,
-        "llr_low_corr_amt": llr, "corr_c10_only": corr_only, "val_pb_corr_only": val_pb_corr,
-        "corr_c10_vol60": corr_vol60, "v34a_simple": v34a,
-        "prod_amt_std": prod_amt_std, "prod_pv_anomaly_std": prod_pv,
-        "prod_close_rank_std": prod_close_rank, "prod_amp_vol_std": prod_amp_vol,
-        "prod_low_close_var": prod_low_close, "prod_low_volume_var": prod_low_vol,
+        "yoy_eps_q": yoy,
+        "dim_quality": dq,
+        "defense_profitability": defprof,
+        "liquidity_amihud": liq,
+        "flow_net_mom_20": flow,
+        "corr_c10_amt20": corr,
+        "val_pb_amt_corr": val,
+        "xa_qvix500_mom10_amt_corr": xa,
+        "llr_low_corr_amt": llr,
+        "corr_c10_only": corr_only,
+        "val_pb_corr_only": val_pb_corr,
+        "corr_c10_vol60": corr_vol60,
+        "v34a_simple": v34a,
+        "prod_amt_std": prod_amt_std,
+        "prod_pv_anomaly_std": prod_pv,
+        "prod_close_rank_std": prod_close_rank,
+        "prod_amp_vol_std": prod_amp_vol,
+        "prod_low_close_var": prod_low_close,
+        "prod_low_volume_var": prod_low_vol,
         "prod_low_turnover_20d": prod_low_turn,
         "prod_indneut_ret_amt_std": prod_indneut_ret_amt,
-        "prod_vol_mean_decline": prod_vol_mean, "prod_reversal_5d": prod_rev5,
+        "prod_vol_mean_decline": prod_vol_mean,
+        "prod_reversal_5d": prod_rev5,
         "prod_vol_exchange_ratio": prod_vol_exchange,
         "prod_fund_flow_corr": prod_fund_flow,
-        "prod_close_std": prod_close_std, "prod_market_cap_inv": prod_mcap_inv,
-        "prod_pb_inv": prod_pb_inv, "prod_ret_amt_std": prod_ret_amt_std,
-        "prod_volume_amplitude": prod_vol_amp, "prod_vwap_price_std": prod_vwap_price_std,
-        "prod_vwap_vol_combo": prod_vwap_vol, "prod_rel_volume_momentum": prod_rel_vol_mom,
+        "prod_close_std": prod_close_std,
+        "prod_market_cap_inv": prod_mcap_inv,
+        "prod_pb_inv": prod_pb_inv,
+        "prod_ret_amt_std": prod_ret_amt_std,
+        "prod_volume_amplitude": prod_vol_amp,
+        "prod_vwap_price_std": prod_vwap_price_std,
+        "prod_vwap_vol_combo": prod_vwap_vol,
+        "prod_rel_volume_momentum": prod_rel_vol_mom,
         "prod_delta_pv_neg_corr": prod_delta_pv_neg,
         "prod_indneut_price_momentum": prod_indneut_price_mom,
         "prod_indneut_pv_neg_corr": prod_indneut_pv_neg,
@@ -170,7 +189,11 @@ def main():
         "S1_YoyOnly": {"yoy_eps_q": 1.0},
         "S8_GrowthDefense": {"yoy_eps_q": 0.6, "defense_profitability": 0.4},
         "S16_QualityGrowth": {"dim_quality": 0.6, "yoy_eps_q": 0.4},
-        "S7_Combo": {"yoy_eps_q": 0.36, "defense_profitability": 0.24, "xa_qvix500_mom10_amt_corr": 0.40},
+        "S7_Combo": {
+            "yoy_eps_q": 0.36,
+            "defense_profitability": 0.24,
+            "xa_qvix500_mom10_amt_corr": 0.40,
+        },
         "S5_DimOnly": {"dim_quality": 1.0},
         "S4_DefOnly": {"defense_profitability": 1.0},
         "S6_FlowOnly": {"flow_net_mom_20": 1.0},
@@ -178,66 +201,140 @@ def main():
         "S1_CorrCore": {"corr_c10_amt20": 1.0},
         "S2_ValStable": {"val_pb_amt_corr": 1.0},
         "S3_XaRisk": {"xa_qvix500_mom10_amt_corr": 1.0},
-        "S4_Composite": {"corr_c10_amt20": 0.40, "val_pb_amt_corr": 0.35, "xa_qvix500_mom10_amt_corr": 0.20, "llr_low_corr_amt": 0.05},
+        "S4_Composite": {
+            "corr_c10_amt20": 0.40,
+            "val_pb_amt_corr": 0.35,
+            "xa_qvix500_mom10_amt_corr": 0.20,
+            "llr_low_corr_amt": 0.05,
+        },
         "S5_Quick": {"corr_c10_amt20": 0.50, "val_pb_corr_only": 0.50},
-        "S6_Full": {"corr_c10_amt20": 0.40, "val_pb_amt_corr": 0.30, "xa_qvix500_mom10_amt_corr": 0.20, "v34a_simple": 0.10},
+        "S6_Full": {
+            "corr_c10_amt20": 0.40,
+            "val_pb_amt_corr": 0.30,
+            "xa_qvix500_mom10_amt_corr": 0.20,
+            "v34a_simple": 0.10,
+        },
         "F1_CorrOnly": {"corr_c10_only": 1.0},
         "F2_CorrVol60": {"corr_c10_vol60": 1.0},
         "F3_ValPbCorr": {"val_pb_corr_only": 1.0},
         "F4_LlrLow": {"llr_low_corr_amt": 1.0},
         "F5_V34a": {"v34a_simple": 1.0},
-        "S12_StrategyA": {"defense_profitability": 0.40, "dim_quality": 0.30, "liquidity_amihud": 0.15, "flow_net_mom_20": 0.15},
-
+        "S12_StrategyA": {
+            "defense_profitability": 0.40,
+            "dim_quality": 0.30,
+            "liquidity_amihud": 0.15,
+            "flow_net_mom_20": 0.15,
+        },
         # === Production ===
         "P4_BestV5": {
-            "prod_amt_std": 0.04, "prod_pv_anomaly_std": 0.04,
-            "prod_vol_mean_decline": 0.04, "prod_close_rank_std": 0.04,
-            "prod_amp_vol_std": 0.04, "prod_indneut_ret_amt_std": 0.04,
-            "prod_reversal_5d": 0.04, "prod_low_turnover_20d": 0.04,
-            "prod_vol_exchange_ratio": 0.06, "prod_fund_flow_corr": 0.06,
-            "prod_close_std": 0.04, "prod_market_cap_inv": 0.04,
-            "prod_pb_inv": 0.04, "prod_ret_amt_std": 0.04,
-            "prod_volume_amplitude": 0.04, "prod_vwap_price_std": 0.04,
-            "prod_vwap_vol_combo": 0.04, "prod_rel_volume_momentum": 0.04,
-            "prod_delta_pv_neg_corr": 0.04, "prod_indneut_price_momentum": 0.04,
-            "prod_indneut_pv_neg_corr": 0.04, "prod_indneut_ret_vol": 0.04,
-            "prod_intraday_ret_std": 0.04, "prod_pv_neg_corr_10d": 0.04,
+            "prod_amt_std": 0.04,
+            "prod_pv_anomaly_std": 0.04,
+            "prod_vol_mean_decline": 0.04,
+            "prod_close_rank_std": 0.04,
+            "prod_amp_vol_std": 0.04,
+            "prod_indneut_ret_amt_std": 0.04,
+            "prod_reversal_5d": 0.04,
+            "prod_low_turnover_20d": 0.04,
+            "prod_vol_exchange_ratio": 0.06,
+            "prod_fund_flow_corr": 0.06,
+            "prod_close_std": 0.04,
+            "prod_market_cap_inv": 0.04,
+            "prod_pb_inv": 0.04,
+            "prod_ret_amt_std": 0.04,
+            "prod_volume_amplitude": 0.04,
+            "prod_vwap_price_std": 0.04,
+            "prod_vwap_vol_combo": 0.04,
+            "prod_rel_volume_momentum": 0.04,
+            "prod_delta_pv_neg_corr": 0.04,
+            "prod_indneut_price_momentum": 0.04,
+            "prod_indneut_pv_neg_corr": 0.04,
+            "prod_indneut_ret_vol": 0.04,
+            "prod_intraday_ret_std": 0.04,
+            "prod_pv_neg_corr_10d": 0.04,
         },
-        "P6_SecondSalaryV1": {"prod_low_close_var": 0.30, "prod_low_volume_var": 0.25, "prod_low_turnover_20d": 0.25, "prod_close_rank_std": 0.20},
-        "P1_ConcentratedV1": {"prod_amt_std": 1/6, "prod_pv_anomaly_std": 1/6, "prod_vol_mean_decline": 1/6, "prod_close_rank_std": 1/6, "prod_amp_vol_std": 1/6, "prod_indneut_ret_amt_std": 1/6},
-        "P5_CleanV1": {"prod_vol_exchange_ratio": 0.10, "prod_fund_flow_corr": 0.10, "prod_close_std": 0.10, "prod_reversal_5d": 0.10, "prod_market_cap_inv": 0.10, "prod_pb_inv": 0.10, "prod_ret_amt_std": 0.10, "prod_volume_amplitude": 0.10, "prod_vwap_price_std": 0.10, "prod_vwap_vol_combo": 0.10},
-        "P3_ConcentratedV3": {"prod_amt_std": 0.14167, "prod_pv_anomaly_std": 0.14167, "prod_vol_mean_decline": 0.14167, "prod_close_rank_std": 0.14167, "prod_amp_vol_std": 0.14167, "prod_indneut_ret_amt_std": 0.14167, "prod_reversal_5d": 0.075, "prod_low_turnover_20d": 0.075},
-
+        "P6_SecondSalaryV1": {
+            "prod_low_close_var": 0.30,
+            "prod_low_volume_var": 0.25,
+            "prod_low_turnover_20d": 0.25,
+            "prod_close_rank_std": 0.20,
+        },
+        "P1_ConcentratedV1": {
+            "prod_amt_std": 1 / 6,
+            "prod_pv_anomaly_std": 1 / 6,
+            "prod_vol_mean_decline": 1 / 6,
+            "prod_close_rank_std": 1 / 6,
+            "prod_amp_vol_std": 1 / 6,
+            "prod_indneut_ret_amt_std": 1 / 6,
+        },
+        "P5_CleanV1": {
+            "prod_vol_exchange_ratio": 0.10,
+            "prod_fund_flow_corr": 0.10,
+            "prod_close_std": 0.10,
+            "prod_reversal_5d": 0.10,
+            "prod_market_cap_inv": 0.10,
+            "prod_pb_inv": 0.10,
+            "prod_ret_amt_std": 0.10,
+            "prod_volume_amplitude": 0.10,
+            "prod_vwap_price_std": 0.10,
+            "prod_vwap_vol_combo": 0.10,
+        },
+        "P3_ConcentratedV3": {
+            "prod_amt_std": 0.14167,
+            "prod_pv_anomaly_std": 0.14167,
+            "prod_vol_mean_decline": 0.14167,
+            "prod_close_rank_std": 0.14167,
+            "prod_amp_vol_std": 0.14167,
+            "prod_indneut_ret_amt_std": 0.14167,
+            "prod_reversal_5d": 0.075,
+            "prod_low_turnover_20d": 0.075,
+        },
         # === Integrated ===
-        "Int_P4_P6_C7_EW": {},   # built below
+        "Int_P4_P6_C7_EW": {},  # built below
         "Int_P6_GrowthDef_Yoy_EW": {},
     }
 
     # Integrated: P4+P6+C7
-    for n in list(STRATEGIES["P4_BestV5"].keys()) + list(STRATEGIES["P6_SecondSalaryV1"].keys()):
+    for n in list(STRATEGIES["P4_BestV5"].keys()) + list(
+        STRATEGIES["P6_SecondSalaryV1"].keys()
+    ):
         STRATEGIES["Int_P4_P6_C7_EW"][n] = 1.0
-    for n in ["corr_c10_amt20", "dim_quality", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr"]:
+    for n in [
+        "corr_c10_amt20",
+        "dim_quality",
+        "val_pb_amt_corr",
+        "xa_qvix500_mom10_amt_corr",
+    ]:
         STRATEGIES["Int_P4_P6_C7_EW"][n] = 1.0
 
     # Integrated: P6 + GrowthDefense + YoyOnly
     STRATEGIES["Int_P6_GrowthDef_Yoy_EW"] = {
-        "prod_low_close_var": 0.30/3, "prod_low_volume_var": 0.25/3, "prod_low_turnover_20d": 0.25/3, "prod_close_rank_std": 0.20/3,
-        "yoy_eps_q": 1.0/3, "dim_quality": 0.5/3,
-        "defense_profitability": 0.5/3,
+        "prod_low_close_var": 0.30 / 3,
+        "prod_low_volume_var": 0.25 / 3,
+        "prod_low_turnover_20d": 0.25 / 3,
+        "prod_close_rank_std": 0.20 / 3,
+        "yoy_eps_q": 1.0 / 3,
+        "dim_quality": 0.5 / 3,
+        "defense_profitability": 0.5 / 3,
     }
 
     # ── 回测核心 ──
     def _bt(composite: pd.DataFrame, ret: pd.DataFrame) -> dict:
         dates = sorted(composite.index.intersection(ret.index))
         if len(dates) < 60:
-            return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": 0, "win_rate": 0.0}
+            return {
+                "ann_ret": 0.0,
+                "sharpe": 0.0,
+                "mdd": 0.0,
+                "n_days": 0,
+                "win_rate": 0.0,
+            }
         cpb = COST_BP / 10000.0
         dr = pd.Series(0.0, index=dates, dtype=float)
         pos = None
         reb_cnt = 0
         turn_sum = 0.0
         for i, dt in enumerate(dates):
-            is_reb = (i % REBALANCE_DAYS == 0)
+            is_reb = i % REBALANCE_DAYS == 0
             if is_reb:
                 fv = composite.loc[dt].dropna()
                 if len(fv) < TOP_K:
@@ -246,13 +343,17 @@ def main():
                     continue
                 new_pos = set(fv.nlargest(TOP_K).index)
                 if pos is not None:
-                    turn_sum += len(new_pos.symmetric_difference(pos)) / 2 / max(TOP_K, 1)
+                    turn_sum += (
+                        len(new_pos.symmetric_difference(pos)) / 2 / max(TOP_K, 1)
+                    )
                 pos = new_pos
                 reb_cnt += 1
             if pos is None or len(pos) == 0:
                 dr[dt] = np.nan
                 continue
-            holders = [s for s in pos if s in ret.index and not np.isnan(ret.loc[dt, s])]
+            holders = [
+                s for s in pos if s in ret.index and not np.isnan(ret.loc[dt, s])
+            ]
             if not holders:
                 dr[dt] = 0.0
                 continue
@@ -264,7 +365,13 @@ def main():
         r = dr.dropna()
         n = len(r)
         if n < 60:
-            return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": n, "win_rate": 0.0}
+            return {
+                "ann_ret": 0.0,
+                "sharpe": 0.0,
+                "mdd": 0.0,
+                "n_days": n,
+                "win_rate": 0.0,
+            }
         ann = float(np.exp(np.log1p(r).sum() * 252 / n) - 1)
         std = float(r.std())
         sh = float(r.mean() / std * np.sqrt(252)) if std > 1e-10 else 0.0
@@ -273,7 +380,14 @@ def main():
         mdd = float(np.min((cum - peak) / peak))
         win = float((r > 0).mean())
         avg_t = float(turn_sum / max(reb_cnt - 1, 1)) if reb_cnt > 1 else 0.0
-        return {"ann_ret": ann, "sharpe": sh, "mdd": mdd, "n_days": n, "win_rate": win, "avg_turnover": avg_t}
+        return {
+            "ann_ret": ann,
+            "sharpe": sh,
+            "mdd": mdd,
+            "n_days": n,
+            "win_rate": win,
+            "avg_turnover": avg_t,
+        }
 
     def _eval_ic(composite: pd.DataFrame, fwd_ret: pd.DataFrame) -> dict:
         if composite.empty:
@@ -316,9 +430,15 @@ def main():
         ic = _eval_ic(comp.loc[cd, cs], fwd_ret.loc[cd, cs])
         results[sname] = {**bt, **ic}
         if bt["sharpe"] == 0:
-            print(f"  {sname:32s} Sharpe=0.000  AnnRet={bt['ann_ret']:.2%}  MDD={bt['mdd']:.2%}  n={bt['n_days']}d", flush=True)
+            print(
+                f"  {sname:32s} Sharpe=0.000  AnnRet={bt['ann_ret']:.2%}  MDD={bt['mdd']:.2%}  n={bt['n_days']}d",
+                flush=True,
+            )
         else:
-            print(f"  {sname:32s} Sharpe={bt['sharpe']:+7.3f}  AnnRet={bt['ann_ret']:+7.2%}  MDD={bt['mdd']:+7.2%}  n={bt['n_days']}d", flush=True)
+            print(
+                f"  {sname:32s} Sharpe={bt['sharpe']:+7.3f}  AnnRet={bt['ann_ret']:+7.2%}  MDD={bt['mdd']:+7.2%}  n={bt['n_days']}d",
+                flush=True,
+            )
 
     # 基准
     mk = returns.mean(axis=1).dropna()
@@ -328,13 +448,34 @@ def main():
     cum = np.cumprod(1 + mk.values)
     peak = np.maximum.accumulate(cum)
     mdd = float(np.min((cum - peak) / peak))
-    results["Market_Benchmark"] = {"ann_ret": ann, "sharpe": sh, "mdd": mdd, "n_days": len(mk), "win_rate": float((mk > 0).mean())}
-    print(f"  Market_Benchmark               Sharpe={sh:+7.3f}  AnnRet={ann:+7.2%}  MDD={mdd:+7.2%}", flush=True)
+    results["Market_Benchmark"] = {
+        "ann_ret": ann,
+        "sharpe": sh,
+        "mdd": mdd,
+        "n_days": len(mk),
+        "win_rate": float((mk > 0).mean()),
+    }
+    print(
+        f"  Market_Benchmark               Sharpe={sh:+7.3f}  AnnRet={ann:+7.2%}  MDD={mdd:+7.2%}",
+        flush=True,
+    )
 
     # ── 报告 ──
     rows = []
     for name, r in results.items():
-        rows.append((name, r.get("sharpe", 0), r.get("ann_ret", 0), r.get("mdd", 0), r.get("win_rate", 0), r.get("n_days", 0), r.get("avg_turnover", 0), r.get("ic_mean", 0), r.get("ir", 0)))
+        rows.append(
+            (
+                name,
+                r.get("sharpe", 0),
+                r.get("ann_ret", 0),
+                r.get("mdd", 0),
+                r.get("win_rate", 0),
+                r.get("n_days", 0),
+                r.get("avg_turnover", 0),
+                r.get("ic_mean", 0),
+                r.get("ir", 0),
+            )
+        )
     rows.sort(key=lambda x: -x[1])
 
     md = [
@@ -344,21 +485,34 @@ def main():
     ]
     for i, (n, sh, ar, mdv, wr, nd, to, ic, ir) in enumerate(rows):
         rank = "—" if n == "Market_Benchmark" else str(i + 1)
-        md.append(f"|{rank}|{n}|{sh:+.3f}|{ar:+.2%}|{mdv:+.2%}|{wr:.1%}|{nd}|{to:.1%}|{ic:.4f}|{ir:.2f}|\n")
+        md.append(
+            f"|{rank}|{n}|{sh:+.3f}|{ar:+.2%}|{mdv:+.2%}|{wr:.1%}|{nd}|{to:.1%}|{ic:.4f}|{ir:.2f}|\n"
+        )
 
-    md.insert(0, f"# Task 07 — 集成底仓 & 全策略综合对比\n\n**生成时间**: {time.strftime('%Y-%m-%d %H:%M:%S')}\n**参数**: {START}~{END}, Top{TOP_K}, {REBALANCE_DAYS}d调仓, {COST_BP}bp成本\n\n")
+    md.insert(
+        0,
+        f"# Task 07 — 集成底仓 & 全策略综合对比\n\n**生成时间**: {time.strftime('%Y-%m-%d %H:%M:%S')}\n**参数**: {START}~{END}, Top{TOP_K}, {REBALANCE_DAYS}d调仓, {COST_BP}bp成本\n\n",
+    )
 
     md.append("\n### 集成策略说明\n\n")
     md.append("| 集成策略 | 构成 | 权重 |\n|---|---|---|\n")
-    md.append("| Int_P4_P6_C7_EW | P4 24因子 + P6 4因子 + C7 4因子 | 各因子等权(1.0), 共32因子 |\n")
-    md.append("| Int_P6_GrowthDef_Yoy_EW | P6(1/3) + YoyOnly(1/3) + GrowthDefense(1/3) | 4因子各0.075 + yoy_eps_q 0.333 + dim_quality 0.167 + def_profitability 0.167 |\n")
+    md.append(
+        "| Int_P4_P6_C7_EW | P4 24因子 + P6 4因子 + C7 4因子 | 各因子等权(1.0), 共32因子 |\n"
+    )
+    md.append(
+        "| Int_P6_GrowthDef_Yoy_EW | P6(1/3) + YoyOnly(1/3) + GrowthDefense(1/3) | 4因子各0.075 + yoy_eps_q 0.333 + dim_quality 0.167 + def_profitability 0.167 |\n"
+    )
 
     (OUT_DIR / "report.md").write_text("".join(md), encoding="utf-8")
     print(f"\nReport: {OUT_DIR / 'report.md'}", flush=True)
 
     (OUT_DIR / "result.json").write_text(
-        json.dumps({k: {kk: vv for kk, vv in v.items()} for k, v in results.items()},
-                   ensure_ascii=False, indent=2, default=str),
+        json.dumps(
+            {k: {kk: vv for kk, vv in v.items()} for k, v in results.items()},
+            ensure_ascii=False,
+            indent=2,
+            default=str,
+        ),
         encoding="utf-8",
     )
     done(f"Elapsed: {time.time() - t0:.1f}s")

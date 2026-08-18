@@ -41,6 +41,7 @@ OUT_DIR = ROOT / "data_cache/temp/research/task08_integrated_evolved"
 
 # ── 辅助 ────────────────────────────────────────────────────
 
+
 def _get(cache, name, ffill=0):
     try:
         p = cache.get(name, START, END)
@@ -59,20 +60,40 @@ def _rank(p):
 
 def base_composite(cache, market, fill_years=0):
     """构建基础集成面板 P6(1/3) + GrowthDefense(1/3) + YoyOnly(1/3)."""
-    yoy = _get(cache, "yoy_eps_q", ffill=120 if fill_years == 0 else 120 * (fill_years + 2))
-    dq = _get(cache, "dim_quality", ffill=120 if fill_years == 0 else 120 * (fill_years + 2))
-    defp = _get(cache, "defense_profitability", ffill=120 if fill_years == 0 else 120 * (fill_years + 2))
+    yoy = _get(
+        cache, "yoy_eps_q", ffill=120 if fill_years == 0 else 120 * (fill_years + 2)
+    )
+    dq = _get(
+        cache, "dim_quality", ffill=120 if fill_years == 0 else 120 * (fill_years + 2)
+    )
+    defp = _get(
+        cache,
+        "defense_profitability",
+        ffill=120 if fill_years == 0 else 120 * (fill_years + 2),
+    )
     p1 = _get(cache, "prod_low_close_var")
     p2 = _get(cache, "prod_low_volume_var")
     p3 = _get(cache, "prod_low_turnover_20d")
     p4 = _get(cache, "prod_close_rank_std")
 
-    all_p = {"yoy_eps_q": yoy, "dim_quality": dq, "defense_profitability": defp,
-             "prod_low_close_var": p1, "prod_low_volume_var": p2,
-             "prod_low_turnover_20d": p3, "prod_close_rank_std": p4}
-    weights = {"prod_low_close_var": 0.30/3, "prod_low_volume_var": 0.25/3,
-               "prod_low_turnover_20d": 0.25/3, "prod_close_rank_std": 0.20/3,
-               "yoy_eps_q": 1.0/3, "dim_quality": 0.5/3, "defense_profitability": 0.5/3}
+    all_p = {
+        "yoy_eps_q": yoy,
+        "dim_quality": dq,
+        "defense_profitability": defp,
+        "prod_low_close_var": p1,
+        "prod_low_volume_var": p2,
+        "prod_low_turnover_20d": p3,
+        "prod_close_rank_std": p4,
+    }
+    weights = {
+        "prod_low_close_var": 0.30 / 3,
+        "prod_low_volume_var": 0.25 / 3,
+        "prod_low_turnover_20d": 0.25 / 3,
+        "prod_close_rank_std": 0.20 / 3,
+        "yoy_eps_q": 1.0 / 3,
+        "dim_quality": 0.5 / 3,
+        "defense_profitability": 0.5 / 3,
+    }
 
     ps = []
     for n, w in weights.items():
@@ -98,10 +119,15 @@ def base_composite(cache, market, fill_years=0):
 
 # ── IC / 逆波动率 加权版 ────────────────────────────────────
 
+
 def ic_weighted_composite(cache, market):
     """IC 加权版: trailing 60d IC 动态权重."""
-    base_weights = {"prod_low_close_var": 0.30, "prod_low_volume_var": 0.25,
-                    "prod_low_turnover_20d": 0.25, "prod_close_rank_std": 0.20}
+    base_weights = {
+        "prod_low_close_var": 0.30,
+        "prod_low_volume_var": 0.25,
+        "prod_low_turnover_20d": 0.25,
+        "prod_close_rank_std": 0.20,
+    }
     yoy = _get(cache, "yoy_eps_q", ffill=120)
     dq = _get(cache, "dim_quality", ffill=120)
     defp = _get(cache, "defense_profitability", ffill=120)
@@ -110,7 +136,11 @@ def ic_weighted_composite(cache, market):
         p = _get(cache, n)
         if p is not None and not p.empty:
             base_factors[n] = (p, w)
-    qual_factors = {"yoy_eps_q": (yoy, 1.0), "dim_quality": (dq, 0.5), "defense_profitability": (defp, 0.5)}
+    qual_factors = {
+        "yoy_eps_q": (yoy, 1.0),
+        "dim_quality": (dq, 0.5),
+        "defense_profitability": (defp, 0.5),
+    }
     all_factors = {**base_factors, **qual_factors}
     all_factors = {k: v for k, v in all_factors.items() if not v[0].empty}
 
@@ -127,8 +157,9 @@ def ic_weighted_composite(cache, market):
 
     # 用全期均值做 IC 权重 (单次计算, 避免逐日)
     from scipy.stats import spearmanr
+
     ic_sum = {}
-    for n, (p, w_base) in all_factors.items():
+    for n, (p, _w_base) in all_factors.items():
         common_c = p.columns.intersection(fwd_ret.columns)
         common_d = p.index.intersection(fwd_ret.index)
         if len(common_c) < 50 or len(common_d) < 50:
@@ -151,7 +182,10 @@ def ic_weighted_composite(cache, market):
     total = sum(ic_sum.values())
     ic_w = {n: v / total for n, v in ic_sum.items()}
 
-    print(f"  IC权重: { {k: round(v, 3) for k, v in sorted(ic_w.items(), key=lambda x: -x[1])[:5]} }", flush=True)
+    print(
+        f"  IC权重: { {k: round(v, 3) for k, v in sorted(ic_w.items(), key=lambda x: -x[1])[:5]} }",
+        flush=True,
+    )
 
     # 构建 composite
     ps = []
@@ -173,8 +207,12 @@ def ic_weighted_composite(cache, market):
 
 def inv_vol_composite(cache, market):
     """逆波动率加权版: 各因子 LS 日收益 std"""
-    base_weights = {"prod_low_close_var": 0.30, "prod_low_volume_var": 0.25,
-                    "prod_low_turnover_20d": 0.25, "prod_close_rank_std": 0.20}
+    base_weights = {
+        "prod_low_close_var": 0.30,
+        "prod_low_volume_var": 0.25,
+        "prod_low_turnover_20d": 0.25,
+        "prod_close_rank_std": 0.20,
+    }
     yoy = _get(cache, "yoy_eps_q", ffill=120)
     dq = _get(cache, "dim_quality", ffill=120)
     defp = _get(cache, "defense_profitability", ffill=120)
@@ -183,7 +221,11 @@ def inv_vol_composite(cache, market):
         p = _get(cache, n)
         if p is not None and not p.empty:
             all_p[n] = (p, w)
-    for n, p in [("yoy_eps_q", yoy), ("dim_quality", dq), ("defense_profitability", defp)]:
+    for n, p in [
+        ("yoy_eps_q", yoy),
+        ("dim_quality", dq),
+        ("defense_profitability", defp),
+    ]:
         if not p.empty:
             all_p[n] = (p, 1.0)
 
@@ -196,7 +238,9 @@ def inv_vol_composite(cache, market):
             continue
         f = p.loc[d, c]
         r = fwd_ret.loc[d, c]
-        ls_daily = (f.rank(axis=1, pct=True) - 0.5).mul(r, axis=0).sum(axis=1) / r.notna().sum(axis=1)
+        ls_daily = (f.rank(axis=1, pct=True) - 0.5).mul(r, axis=0).sum(
+            axis=1
+        ) / r.notna().sum(axis=1)
         vol = float(ls_daily.std() * np.sqrt(252))
         if vol > 1e-8:
             vols[n] = vol
@@ -206,7 +250,10 @@ def inv_vol_composite(cache, market):
     inv = {n: 1.0 / v for n, v in vols.items()}
     total = sum(inv.values())
     iv_w = {n: v / total for n, v in inv.items()}
-    print(f"  逆波动率权重: { {k: round(v, 3) for k, v in sorted(iv_w.items(), key=lambda x: -x[1])[:5]} }", flush=True)
+    print(
+        f"  逆波动率权重: { {k: round(v, 3) for k, v in sorted(iv_w.items(), key=lambda x: -x[1])[:5]} }",
+        flush=True,
+    )
 
     ps = []
     for n, w in iv_w.items():
@@ -227,8 +274,15 @@ def inv_vol_composite(cache, market):
 
 # ── 回测核心 ────────────────────────────────────────────────
 
-def backtest(composite, fwd_ret, rebalance_days=20, stop_loss=None,
-             trend_filter=None, trend_series=None):
+
+def backtest(
+    composite,
+    fwd_ret,
+    rebalance_days=20,
+    stop_loss=None,
+    trend_filter=None,
+    trend_series=None,
+):
     """通用回测: 支持止损 / 趋势过滤.
 
     Args:
@@ -261,7 +315,7 @@ def backtest(composite, fwd_ret, rebalance_days=20, stop_loss=None,
                     dr[dt] = np.nan
                     continue
 
-        is_reb = (i % rebalance_days == 0)
+        is_reb = i % rebalance_days == 0
         if is_reb:
             fv = composite.loc[dt].dropna()
             if len(fv) < TOP_K:
@@ -280,7 +334,9 @@ def backtest(composite, fwd_ret, rebalance_days=20, stop_loss=None,
             dr[dt] = np.nan
             continue
 
-        holders = [s for s in pos if s in fwd_ret.columns and not np.isnan(fwd_ret.loc[dt, s])]
+        holders = [
+            s for s in pos if s in fwd_ret.columns and not np.isnan(fwd_ret.loc[dt, s])
+        ]
 
         # 止损检查
         if stop_loss is not None and holders:
@@ -317,10 +373,18 @@ def backtest(composite, fwd_ret, rebalance_days=20, stop_loss=None,
     mdd = float(np.min((cum - peak) / peak))
     win = float((r > 0).mean())
     avg_t = float(turn_sum / max(reb_cnt - 1, 1)) if reb_cnt > 1 else 0.0
-    return {"ann_ret": ann, "sharpe": sh, "mdd": mdd, "n_days": n, "win_rate": win, "avg_turnover": avg_t}
+    return {
+        "ann_ret": ann,
+        "sharpe": sh,
+        "mdd": mdd,
+        "n_days": n,
+        "win_rate": win,
+        "avg_turnover": avg_t,
+    }
 
 
 # ── 主流程 ────────────────────────────────────────────────────
+
 
 def main():
     t0 = time.time()
@@ -364,7 +428,11 @@ def main():
     # ── 运行所有变种 ──
     configs = [
         ("0_基准_等权20d", base, {"rebalance_days": 20}),
-        ("A_趋势过滤_MA60", base, {"rebalance_days": 20, "trend_filter": True, "trend_series": trend_up}),
+        (
+            "A_趋势过滤_MA60",
+            base,
+            {"rebalance_days": 20, "trend_filter": True, "trend_series": trend_up},
+        ),
         ("B_止损_15pct", base, {"rebalance_days": 20, "stop_loss": -0.15}),
         ("C_低频_40d", base, {"rebalance_days": 40}),
         ("D_季频预填_2018", base_filled, {"rebalance_days": 20}),
@@ -393,7 +461,10 @@ def main():
             trend_series=trend_series,
         )
         all_results[name] = bt
-        print(f"  {name:30s} Sharpe={bt['sharpe']:+7.3f}  AnnRet={bt['ann_ret']:+7.2%}  MDD={bt['mdd']:+7.2%}  n={bt['n_days']}d", flush=True)
+        print(
+            f"  {name:30s} Sharpe={bt['sharpe']:+7.3f}  AnnRet={bt['ann_ret']:+7.2%}  MDD={bt['mdd']:+7.2%}  n={bt['n_days']}d",
+            flush=True,
+        )
 
     # 基准
     mk = fwd_ret.mean(axis=1).dropna()
@@ -403,13 +474,31 @@ def main():
     cum = np.cumprod(1 + mk.values)
     peak = np.maximum.accumulate(cum)
     mdd = float(np.min((cum - peak) / peak))
-    all_results["Market_Benchmark"] = {"ann_ret": ann, "sharpe": sh, "mdd": mdd, "n_days": len(mk), "win_rate": float((mk > 0).mean())}
-    print(f"  Market_Benchmark              Sharpe={sh:+7.3f}  AnnRet={ann:+7.2%}  MDD={mdd:+7.2%}", flush=True)
+    all_results["Market_Benchmark"] = {
+        "ann_ret": ann,
+        "sharpe": sh,
+        "mdd": mdd,
+        "n_days": len(mk),
+        "win_rate": float((mk > 0).mean()),
+    }
+    print(
+        f"  Market_Benchmark              Sharpe={sh:+7.3f}  AnnRet={ann:+7.2%}  MDD={mdd:+7.2%}",
+        flush=True,
+    )
 
     # ── 报告 ──
-    rows = [(n, r.get("sharpe", 0), r.get("ann_ret", 0), r.get("mdd", 0),
-             r.get("win_rate", 0), r.get("n_days", 0), r.get("avg_turnover", 0))
-            for n, r in all_results.items()]
+    rows = [
+        (
+            n,
+            r.get("sharpe", 0),
+            r.get("ann_ret", 0),
+            r.get("mdd", 0),
+            r.get("win_rate", 0),
+            r.get("n_days", 0),
+            r.get("avg_turnover", 0),
+        )
+        for n, r in all_results.items()
+    ]
     rows.sort(key=lambda x: -x[1])
 
     md = [
@@ -420,7 +509,9 @@ def main():
     ]
     for i, (n, sh, ar, mdv, wr, nd, to) in enumerate(rows):
         rank = "—" if n == "Market_Benchmark" else str(i + 1)
-        md.append(f"|{rank}|{n}|{sh:+.3f}|{ar:+.2%}|{mdv:+.2%}|{wr:.1%}|{nd}|{to:.1%}|\n")
+        md.append(
+            f"|{rank}|{n}|{sh:+.3f}|{ar:+.2%}|{mdv:+.2%}|{wr:.1%}|{nd}|{to:.1%}|\n"
+        )
 
     md.append("\n\n### 变种说明\n\n")
     descriptions = [
@@ -438,8 +529,12 @@ def main():
     (OUT_DIR / "report.md").write_text("".join(md), encoding="utf-8")
     print(f"\nReport: {OUT_DIR / 'report.md'}", flush=True)
     (OUT_DIR / "result.json").write_text(
-        json.dumps({k: {kk: vv for kk, vv in v.items()} for k, v in all_results.items()},
-                   ensure_ascii=False, indent=2, default=str),
+        json.dumps(
+            {k: {kk: vv for kk, vv in v.items()} for k, v in all_results.items()},
+            ensure_ascii=False,
+            indent=2,
+            default=str,
+        ),
         encoding="utf-8",
     )
     done(f"Elapsed: {time.time() - t0:.1f}s")

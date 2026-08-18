@@ -64,7 +64,10 @@ FACTOR_NAMES = [
 
 # ── 工具 ───────────────────────────────────────────────────────────
 
-def compute_str(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+
+def compute_str(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     """短周期反转 STR: -close.pct_change(window) / delta。"""
     return -close.pct_change(window) / delta
 
@@ -82,8 +85,11 @@ def metrics(ret: pd.Series) -> dict[str, float]:
     """计算策略绩效指标。"""
     if ret is None or len(ret) < 5:
         return {
-            "ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0,
-            "calmar": 0.0, "win_rate": 0.0,
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "calmar": 0.0,
+            "win_rate": 0.0,
         }
     ann_ret = float(ret.mean() * 252)
     ann_std = float(ret.std() * np.sqrt(252))
@@ -102,7 +108,8 @@ def metrics(ret: pd.Series) -> dict[str, float]:
 
 
 def align_panels(
-    panels: dict[str, pd.DataFrame], returns: pd.DataFrame,
+    panels: dict[str, pd.DataFrame],
+    returns: pd.DataFrame,
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     """对齐所有面板到共同的 dates × symbols。"""
     common_syms: pd.Index = returns.columns
@@ -111,14 +118,12 @@ def align_panels(
     common_idx: pd.Index = returns.index
     for p in panels.values():
         common_idx = common_idx.intersection(p.index)
-    aligned = {
-        name: panels[name].loc[common_idx, common_syms]
-        for name in panels
-    }
+    aligned = {name: panels[name].loc[common_idx, common_syms] for name in panels}
     return aligned, returns.loc[common_idx, common_syms]
 
 
 # ── 权重方案 ────────────────────────────────────────────────────────
+
 
 def weights_equal(names: list[str]) -> dict[str, float]:
     """等权。"""
@@ -203,6 +208,7 @@ def _normalize_positive(ic_vals: dict[str, float]) -> dict[str, float]:
 
 # ── 回测引擎 ────────────────────────────────────────────────────────
 
+
 def rolling_backtest(
     factor_panels: dict[str, pd.DataFrame],
     returns: pd.DataFrame,
@@ -233,7 +239,9 @@ def rolling_backtest(
     all_dates = sorted(common_idx)
     pos_series = pd.Series(index=all_dates, dtype=float)
     composite = pd.DataFrame(
-        index=all_dates, columns=common_syms, dtype=float,
+        index=all_dates,
+        columns=common_syms,
+        dtype=float,
     )
 
     ds = pd.Series(index=all_dates, data=all_dates)
@@ -246,16 +254,18 @@ def rolling_backtest(
         first_train_s = all_dates[0]
         # 用直到首个调仓点之前的全部数据算 IC (全样本 IC 权重)
         first_rb = next(
-            (d for d in rebalance_dates
-             if all_dates.index(d) >= train_win),
+            (d for d in rebalance_dates if all_dates.index(d) >= train_win),
             None,
         )
         if first_rb is None:
             return pd.Series(dtype=float), pd.DataFrame()
         first_train_e = all_dates[all_dates.index(first_rb) - 1]
         static_weights = weights_ic_static(
-            factor_panels, returns, common_syms,
-            first_train_s, first_train_e,
+            factor_panels,
+            returns,
+            common_syms,
+            first_train_s,
+            first_train_e,
         )
 
     for rb_date in rebalance_dates:
@@ -275,11 +285,19 @@ def rolling_backtest(
             weights = static_weights or weights_equal(names)
         elif method == "ic_rolling":
             weights = weights_ic_rolling(
-                factor_panels, returns, common_syms, train_s, train_e,
+                factor_panels,
+                returns,
+                common_syms,
+                train_s,
+                train_e,
             )
         elif method == "ic_ir_rolling":
             weights = weights_ic_ir_rolling(
-                factor_panels, returns, common_syms, train_s, train_e,
+                factor_panels,
+                returns,
+                common_syms,
+                train_s,
+                train_e,
             )
         else:
             raise ValueError(f"未知 method: {method}")
@@ -304,7 +322,8 @@ def rolling_backtest(
                 # 组合因子: 加权 rank (z-score) 用作合成信号评估 IC
                 ranked = f_row[both].rank(pct=True)
                 composite_row[both] = composite_row[both].add(
-                    w * ranked, fill_value=0.0,
+                    w * ranked,
+                    fill_value=0.0,
                 )
                 n_contrib += 1
             if n_contrib > 0:
@@ -315,6 +334,7 @@ def rolling_backtest(
 
 
 # ── 主流程 ──────────────────────────────────────────────────────────
+
 
 def main() -> None:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
@@ -413,41 +433,40 @@ def main() -> None:
     # 7. 输出对比表
     subheader("策略绩效对比")
     rows = {
-        "指标": ["年化收益", "夏普比", "最大回撤", "卡玛比", "胜率",
-                "IC均值", "IC-IR"],
+        "指标": ["年化收益", "夏普比", "最大回撤", "卡玛比", "胜率", "IC均值", "IC-IR"],
         "Baseline 等权": [
-            f"{eq_m['ann_ret']*100:+.2f}%",
+            f"{eq_m['ann_ret'] * 100:+.2f}%",
             f"{eq_m['sharpe']:.3f}",
-            f"{eq_m['mdd']*100:.2f}%",
+            f"{eq_m['mdd'] * 100:.2f}%",
             f"{eq_m['calmar']:.3f}",
-            f"{eq_m['win_rate']*100:.1f}%",
+            f"{eq_m['win_rate'] * 100:.1f}%",
             f"{eq_ic['ic_mean']:.4f}",
             f"{eq_ic['ic_ir']:.3f}",
         ],
         "IC 全样本加权": [
-            f"{ic_static_m['ann_ret']*100:+.2f}%",
+            f"{ic_static_m['ann_ret'] * 100:+.2f}%",
             f"{ic_static_m['sharpe']:.3f}",
-            f"{ic_static_m['mdd']*100:.2f}%",
+            f"{ic_static_m['mdd'] * 100:.2f}%",
             f"{ic_static_m['calmar']:.3f}",
-            f"{ic_static_m['win_rate']*100:.1f}%",
+            f"{ic_static_m['win_rate'] * 100:.1f}%",
             f"{ic_static_ic['ic_mean']:.4f}",
             f"{ic_static_ic['ic_ir']:.3f}",
         ],
         "IC 滚动加权": [
-            f"{ic_roll_m['ann_ret']*100:+.2f}%",
+            f"{ic_roll_m['ann_ret'] * 100:+.2f}%",
             f"{ic_roll_m['sharpe']:.3f}",
-            f"{ic_roll_m['mdd']*100:.2f}%",
+            f"{ic_roll_m['mdd'] * 100:.2f}%",
             f"{ic_roll_m['calmar']:.3f}",
-            f"{ic_roll_m['win_rate']*100:.1f}%",
+            f"{ic_roll_m['win_rate'] * 100:.1f}%",
             f"{ic_roll_ic['ic_mean']:.4f}",
             f"{ic_roll_ic['ic_ir']:.3f}",
         ],
         "IC-IR 滚动加权": [
-            f"{icir_roll_m['ann_ret']*100:+.2f}%",
+            f"{icir_roll_m['ann_ret'] * 100:+.2f}%",
             f"{icir_roll_m['sharpe']:.3f}",
-            f"{icir_roll_m['mdd']*100:.2f}%",
+            f"{icir_roll_m['mdd'] * 100:.2f}%",
             f"{icir_roll_m['calmar']:.3f}",
-            f"{icir_roll_m['win_rate']*100:.1f}%",
+            f"{icir_roll_m['win_rate'] * 100:.1f}%",
             f"{icir_roll_ic['ic_mean']:.4f}",
             f"{icir_roll_ic['ic_ir']:.3f}",
         ],
@@ -504,7 +523,7 @@ def main() -> None:
         f.write(f"- 数据区间: {START} → {END}\n")
         f.write(f"- 训练窗口: {TRAIN_WIN}d, 持有期: {HOLD_WIN}d\n")
         f.write(f"- 因子: {', '.join(factor_names)}\n")
-        f.write(f"- 持仓: top-{int(N_LONG_FRAC*100)}% 等权\n\n")
+        f.write(f"- 持仓: top-{int(N_LONG_FRAC * 100)}% 等权\n\n")
         f.write("## 策略绩效对比\n\n")
         f.write(df.to_markdown(index=False))
         f.write("\n\n## 结论\n\n")

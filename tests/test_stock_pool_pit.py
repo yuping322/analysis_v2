@@ -65,7 +65,13 @@ class TestGetStockPoolPIT:
     """验证 get_stock_pool 返回的是当期成分股（PIT）。"""
 
     @pytest.mark.skipif(
-        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2017-12-31/data.parquet").exists()),
+        not (
+            __import__("pathlib")
+            .Path(
+                "data_cache/market_data/snapshot/index_components/date=2017-12-31/data.parquet"
+            )
+            .exists()
+        ),
         reason="2018-12 快照不存在，跳过",
     )
     def test_pit_hs300_2018(self):
@@ -77,7 +83,13 @@ class TestGetStockPoolPIT:
         )
 
     @pytest.mark.skipif(
-        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2023-12-31/data.parquet").exists()),
+        not (
+            __import__("pathlib")
+            .Path(
+                "data_cache/market_data/snapshot/index_components/date=2023-12-31/data.parquet"
+            )
+            .exists()
+        ),
         reason="2021-12 快照不存在，跳过",
     )
     def test_pit_hs300_2021(self):
@@ -88,7 +100,13 @@ class TestGetStockPoolPIT:
         )
 
     @pytest.mark.skipif(
-        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2017-12-31/data.parquet").exists()),
+        not (
+            __import__("pathlib")
+            .Path(
+                "data_cache/market_data/snapshot/index_components/date=2017-12-31/data.parquet"
+            )
+            .exists()
+        ),
         reason="2018-12 快照不存在，跳过",
     )
     def test_pit_zz500_2018(self):
@@ -99,7 +117,13 @@ class TestGetStockPoolPIT:
         )
 
     @pytest.mark.skipif(
-        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2023-12-31/data.parquet").exists()),
+        not (
+            __import__("pathlib")
+            .Path(
+                "data_cache/market_data/snapshot/index_components/date=2023-12-31/data.parquet"
+            )
+            .exists()
+        ),
         reason="2021-12 快照不存在，跳过",
     )
     def test_pit_zz500_2021(self):
@@ -108,7 +132,13 @@ class TestGetStockPoolPIT:
         assert EXPECTED_ZZ500_MIN <= len(syms) <= EXPECTED_ZZ500_MAX
 
     @pytest.mark.skipif(
-        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2023-12-31/data.parquet").exists()),
+        not (
+            __import__("pathlib")
+            .Path(
+                "data_cache/market_data/snapshot/index_components/date=2023-12-31/data.parquet"
+            )
+            .exists()
+        ),
         reason="2021-12 快照不存在，跳过",
     )
     def test_pit_zz800_equals_hs300_plus_zz500(self):
@@ -163,6 +193,7 @@ class TestStockPoolEdgeCases:
     def test_get_known_pools(self):
         """get_known_pools 返回非空列表。"""
         from analysis_v2.core.symbols import get_known_pools
+
         pools = get_known_pools()
         assert len(pools) >= 10
         assert "HS300" in pools

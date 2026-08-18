@@ -40,6 +40,7 @@ warnings.filterwarnings("ignore")
 
 # ── Imports ─────────────────────────────────────────────────────────────
 
+
 def _load_platform():
     t = time.time()
     from analysis_v2.ml.platform.components.strategy.strategy_registry import (
@@ -62,6 +63,7 @@ def _load_platform():
         compute_all_factors_b,
         load_raw_market_data,
     )
+
     logger.info("Platform loaded in %.1fs", time.time() - t)
     return {
         "load_raw_market_data": load_raw_market_data,
@@ -77,6 +79,7 @@ def _load_platform():
 
 
 # ── Factor Helpers ──────────────────────────────────────────────────────
+
 
 def compute_all_factor_panels(panels, plat, cache_dir=None):
     """Compute JQ + baseline + strategy B factors from raw market data."""
@@ -138,10 +141,17 @@ def _load_all_parquets(cache_dir):
 
 # ── Markdown Report ─────────────────────────────────────────────────────
 
+
 def _group_of(meta_dict, name):
     """Look up strategy group."""
     m = meta_dict.get(name)
-    return getattr(m, "group", "?") if hasattr(m, "group") else m.get("group", "?") if isinstance(m, dict) else "?"
+    return (
+        getattr(m, "group", "?")
+        if hasattr(m, "group")
+        else m.get("group", "?")
+        if isinstance(m, dict)
+        else "?"
+    )
 
 
 def make_report_md(df, results, strategy_meta, params):
@@ -155,7 +165,7 @@ def make_report_md(df, results, strategy_meta, params):
         f"- **Rebalances**: {params['rebalances_label']}",
         f"- **Top K**: {params['top_k']}",
         f"- **模式**: {params['mode']}",
-        f"- **耗时**: {params.get('elapsed_s',0):.0f}s",
+        f"- **耗时**: {params.get('elapsed_s', 0):.0f}s",
         "",
         "---\n",
     ]
@@ -166,19 +176,23 @@ def make_report_md(df, results, strategy_meta, params):
 
     # ── Top 10 ──
     best = df.groupby("strategy")["total_return"].mean().nlargest(10)
-    lines.extend([
-        "## 🏆 累计收益 Top 10",
-        "",
-        "| 排名 | 策略 | 分组 | Sharpe | 总回报 | 最大回撤 | Win Rate |",
-        "|------|------|------|--------|--------|----------|----------|",
-    ])
+    lines.extend(
+        [
+            "## 🏆 累计收益 Top 10",
+            "",
+            "| 排名 | 策略 | 分组 | Sharpe | 总回报 | 最大回撤 | Win Rate |",
+            "|------|------|------|--------|--------|----------|----------|",
+        ]
+    )
     for rank, (sname, ret) in enumerate(best.items(), 1):
         sdf = df[df["strategy"] == sname]
         g = _group_of(strategy_meta, sname)
         sh = float(sdf["sharpe_ratio"].mean()) if "sharpe_ratio" in sdf.columns else 0.0
         md = float(sdf["max_drawdown"].mean()) if "max_drawdown" in sdf.columns else 0.0
         wr = float(sdf["win_rate"].mean()) if "win_rate" in sdf.columns else 0.0
-        lines.append(f"| {rank} | {sname} | {g} | {sh:.4f} | {ret:.4f} | {md:.4f} | {wr:.4f} |")
+        lines.append(
+            f"| {rank} | {sname} | {g} | {sh:.4f} | {ret:.4f} | {md:.4f} | {wr:.4f} |"
+        )
     lines.append("")
 
     # ── Per-period tables ──
@@ -188,11 +202,17 @@ def make_report_md(df, results, strategy_meta, params):
         pdf = df[df["period"] == period]
         lines.append(f"### 期间: {period}")
         lines.append("")
-        lines.append("| # | 策略 | 分组 | 总回报 | Sharpe | 最大回撤 | Win Rate | 换手率 |")
-        lines.append("|---|------|------|--------|--------|----------|---------|--------|")
+        lines.append(
+            "| # | 策略 | 分组 | 总回报 | Sharpe | 最大回撤 | Win Rate | 换手率 |"
+        )
+        lines.append(
+            "|---|------|------|--------|--------|----------|---------|--------|"
+        )
 
         seen = set()
-        for rk, (_, row) in enumerate(pdf.sort_values("total_return", ascending=False).iterrows(), 1):
+        for rk, (_, row) in enumerate(
+            pdf.sort_values("total_return", ascending=False).iterrows(), 1
+        ):
             sn = row["strategy"]
             if sn in seen:
                 continue
@@ -208,15 +228,17 @@ def make_report_md(df, results, strategy_meta, params):
 
     # ── IC ──
     if "_ic_meta" in results:
-        lines.extend([
-            "---\n## 因子 IC 评估\n",
-            "| 因子 | IC Mean | IC Std | IC IR | IC Pos% | N Days |",
-            "|------|---------|--------|-------|---------|--------|",
-        ])
+        lines.extend(
+            [
+                "---\n## 因子 IC 评估\n",
+                "| 因子 | IC Mean | IC Std | IC IR | IC Pos% | N Days |",
+                "|------|---------|--------|-------|---------|--------|",
+            ]
+        )
         for fname, m in sorted(results["_ic_meta"].items()):
             lines.append(
-                f"| {fname} | {m.get('ic_mean',0):.4f} | {m.get('ic_std',0):.4f} | "
-                f"{m.get('ic_ir',0):.4f} | {m.get('ic_positive_pct',0):.2%} | {m.get('n_days',0)} |"
+                f"| {fname} | {m.get('ic_mean', 0):.4f} | {m.get('ic_std', 0):.4f} | "
+                f"{m.get('ic_ir', 0):.4f} | {m.get('ic_positive_pct', 0):.2%} | {m.get('n_days', 0)} |"
             )
         lines.append("")
 
@@ -224,6 +246,7 @@ def make_report_md(df, results, strategy_meta, params):
 
 
 # ── Serialization ───────────────────────────────────────────────────────
+
 
 def _ser(obj):
     if isinstance(obj, dict):
@@ -246,6 +269,7 @@ def save_json(results, path):
 
 # ── Main ────────────────────────────────────────────────────────────────
 
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--quick", action="store_true")
@@ -267,14 +291,29 @@ def main():
 
     # Strategy scope
     if args.quick:
-        valid_groups = {"baseline", "jq", "jq_csi1000", "jq_csi500", "jq_hs300", "new_factor", "single"}
-        scope = {n: m for n, m in all_strats.items()
-                 if hasattr(m, "weights") and m.weights and getattr(m, "group", "") in valid_groups}
+        valid_groups = {
+            "baseline",
+            "jq",
+            "jq_csi1000",
+            "jq_csi500",
+            "jq_hs300",
+            "new_factor",
+            "single",
+        }
+        scope = {
+            n: m
+            for n, m in all_strats.items()
+            if hasattr(m, "weights")
+            and m.weights
+            and getattr(m, "group", "") in valid_groups
+        }
         periods = [("full", "2024-06-01", "2026-07-03")]
         rebalances = ["10d"]
         logger.info("Quick: %d strategies, 1 period, 1 rebalance", len(scope))
     else:
-        scope = {n: m for n, m in all_strats.items() if hasattr(m, "weights") and m.weights}
+        scope = {
+            n: m for n, m in all_strats.items() if hasattr(m, "weights") and m.weights
+        }
         periods = [
             ("full", args.start, args.end),
             ("2024H1", "2024-01-01", "2024-06-30"),
@@ -283,15 +322,24 @@ def main():
             ("2025H2", "2025-07-01", "2025-12-31"),
         ]
         rebalances = [r.strip() for r in args.rebalances.split(",")]
-        logger.info("Full: %d strategies, %d periods, %d rebalances",
-                     len(scope), len(periods), len(rebalances))
+        logger.info(
+            "Full: %d strategies, %d periods, %d rebalances",
+            len(scope),
+            len(periods),
+            len(rebalances),
+        )
 
     # Always load close from market data (needed for backtest)
     t = time.time()
     logger.info("Loading market data %s → %s...", args.start, args.end)
     panels = plat["load_raw_market_data"](start_ymd=args.start, end_ymd=args.end)
     close = panels["close"]
-    logger.info("Market data: %d stocks × %d dates (%.1fs)", close.shape[1], close.shape[0], time.time() - t)
+    logger.info(
+        "Market data: %d stocks × %d dates (%.1fs)",
+        close.shape[1],
+        close.shape[0],
+        time.time() - t,
+    )
 
     # Factor panels (compute or reuse)
     if args.reuse:
@@ -364,7 +412,9 @@ def main():
             sdf = df[df["strategy"] == sname]
             sharpe = sdf["sharpe_ratio"].mean()
             mdd = sdf["max_drawdown"].mean()
-            print(f"  #{rank:2d}  {sname:<50s}  ret={ret:.4f}  sharpe={sharpe:.4f}  mdd={mdd:.4f}")
+            print(
+                f"  #{rank:2d}  {sname:<50s}  ret={ret:.4f}  sharpe={sharpe:.4f}  mdd={mdd:.4f}"
+            )
     print()
     print(f"  Report:   {mp}")
     print(f"  JSON:     {jp}")

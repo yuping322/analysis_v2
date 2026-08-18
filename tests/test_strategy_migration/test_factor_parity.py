@@ -35,9 +35,14 @@ ALL_FACTOR_NAMES = list(STRATEGY_B_FACTORS.keys())
 def test_all_factors_exist():
     """All 8 strategy B factors should be registered in the platform."""
     expected = {
-        "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
-        "val_pb_corr_only", "corr_c10_only", "corr_c10_vol60",
-        "llr_low_corr_amt", "v34a_simple",
+        "corr_c10_amt20",
+        "val_pb_amt_corr",
+        "xa_qvix500_mom10_amt_corr",
+        "val_pb_corr_only",
+        "corr_c10_only",
+        "corr_c10_vol60",
+        "llr_low_corr_amt",
+        "v34a_simple",
     }
     assert set(STRATEGY_B_FACTORS.keys()) == expected, (
         f"Missing factors: {expected - set(STRATEGY_B_FACTORS.keys())}"
@@ -98,8 +103,11 @@ def test_factor_parity(factor_name, old_factors_b, old_close_b, raw_market_panel
 
     # Check values — should match exactly (same operations)
     match = np.allclose(
-        new_aligned.values, old_aligned.values,
-        rtol=1e-10, atol=1e-12, equal_nan=True,
+        new_aligned.values,
+        old_aligned.values,
+        rtol=1e-10,
+        atol=1e-12,
+        equal_nan=True,
     )
     if not match:
         diff = np.abs(new_aligned.values - old_aligned.values)
@@ -122,8 +130,13 @@ def test_factor_backtest_parity(factor_name, old_factors_b, old_close_b):
     Uses old ground-truth factor + old close, runs new platform backtest,
     compares against old-style backtest.
     """
-    from analysis_v2.ml.platform.components.backtest.long_only import run_bt as run_bt_new
-    from tests.test_strategy_migration.conftest import run_old_backtest, assert_backtest_equality
+    from analysis_v2.ml.platform.components.backtest.long_only import (
+        run_bt as run_bt_new,
+    )
+    from tests.test_strategy_migration.conftest import (
+        run_old_backtest,
+        assert_backtest_equality,
+    )
 
     old_factor = old_factors_b.get(factor_name)
     if old_factor is None:
@@ -141,7 +154,8 @@ def test_factor_backtest_parity(factor_name, old_factors_b, old_close_b):
     old_bt = run_old_backtest(close_slice, factor_slice, top_k=30, rebalance="10d")
 
     assert_backtest_equality(
-        new_bt, old_bt,
+        new_bt,
+        old_bt,
         strategy_name=factor_name,
         context="10d rebalance, 2024-2026",
     )
@@ -150,8 +164,13 @@ def test_factor_backtest_parity(factor_name, old_factors_b, old_close_b):
 @pytest.mark.parametrize("factor_name", ["corr_c10_amt20", "v34a_simple"])
 def test_factor_multi_rebalance(factor_name, old_factors_b, old_close_b):
     """Test backtest parity across multiple rebalance frequencies."""
-    from tests.test_strategy_migration.conftest import run_old_backtest, assert_backtest_equality
-    from analysis_v2.ml.platform.components.backtest.long_only import run_bt as run_bt_new
+    from tests.test_strategy_migration.conftest import (
+        run_old_backtest,
+        assert_backtest_equality,
+    )
+    from analysis_v2.ml.platform.components.backtest.long_only import (
+        run_bt as run_bt_new,
+    )
     from analysis_v2.strategies.comparison import compare_all
 
     old_factor = old_factors_b.get(factor_name)
@@ -163,10 +182,13 @@ def test_factor_multi_rebalance(factor_name, old_factors_b, old_close_b):
         factor_slice = old_factor.loc["2024-01-01":"2025-12-31"]
 
         new_bt = run_bt_new(close_slice, factor_slice, top_k=30, rebalance=rebalance)
-        old_bt = run_old_backtest(close_slice, factor_slice, top_k=30, rebalance=rebalance)
+        old_bt = run_old_backtest(
+            close_slice, factor_slice, top_k=30, rebalance=rebalance
+        )
 
         assert_backtest_equality(
-            new_bt, old_bt,
+            new_bt,
+            old_bt,
             strategy_name=factor_name,
             context=f"rebalance={rebalance}",
         )
@@ -176,6 +198,7 @@ def test_strategy_b_factors_match_strategy_a_cache(old_factors_a, old_close_b):
     """Verify strategy B factors in strategy_a's cache match strategy_b's."""
     from analysis_v2.ml.platform.data.data_adapter import load_factors_from_cache
     from tests.test_strategy_migration.conftest import STRATEGY_B_CACHE
+
     _, factors_b = load_factors_from_cache(str(STRATEGY_B_CACHE))
 
     for name in ALL_FACTOR_NAMES:
@@ -187,7 +210,9 @@ def test_strategy_b_factors_match_strategy_a_cache(old_factors_a, old_close_b):
         common_cols = fa.columns.intersection(fb.columns)
         fa_aligned = fa.loc[common_idx, common_cols].sort_index().values
         fb_aligned = fb.loc[common_idx, common_cols].sort_index().values
-        match = np.allclose(fa_aligned, fb_aligned, rtol=1e-10, atol=1e-12, equal_nan=True)
+        match = np.allclose(
+            fa_aligned, fb_aligned, rtol=1e-10, atol=1e-12, equal_nan=True
+        )
         if not match:
             diff = np.abs(fa_aligned - fb_aligned)
             max_diff = np.nanmax(diff)

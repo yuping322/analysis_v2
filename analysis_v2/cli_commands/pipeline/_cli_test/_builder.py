@@ -48,21 +48,7 @@ def _preflight_tasks(
     return [
         _step(
             "00_preflight_backtest",
-            _py()
-            + [
-                "backtest",
-                "run",
-                "--factor",
-                "rsi_14",
-                "--symbols",
-                "600000.SH",
-                "--start",
-                "2025-01-01",
-                "--end",
-                "2025-03-01",
-                "--output-dir",
-                str(TEMP_BACKTEST_DIR),
-            ],
+            [*_py(), "backtest", "run", "--factor", "rsi_14", "--symbols", "600000.SH", "--start", "2025-01-01", "--end", "2025-03-01", "--output-dir", str(TEMP_BACKTEST_DIR)],
         ),
     ]
 
@@ -72,437 +58,140 @@ def _parallel_tasks(
 ) -> list[Step]:
     py = _py()
     tasks: list[Step] = [
-        _step("data_meta_list_sources", py + ["data", "meta", "list-sources"]),
-        _step("data_meta_list_providers", py + ["data", "meta", "list-providers"]),
+        _step("data_meta_list_sources", [*py, "data", "meta", "list-sources"]),
+        _step("data_meta_list_providers", [*py, "data", "meta", "list-providers"]),
         _step(
             "data_fetch_daily",
-            py
-            + [
-                "data",
-                "fetch",
-                "--type",
-                "daily",
-                "--symbols",
-                "600000.SH",
-                "--start",
-                "2025-01-02",
-                "--end",
-                "2025-01-20",
-            ],
+            [*py, "data", "fetch", "--type", "daily", "--symbols", "600000.SH", "--start", "2025-01-02", "--end", "2025-01-20"],
         ),
-        _step("data_qa_quality", py + ["data", "qa", "quality", "--samples", "2"]),
-        _step("data_qa_validate", py + ["data", "qa", "validate", "--mode", "daily"]),
+        _step("data_qa_quality", [*py, "data", "qa", "quality", "--samples", "2"]),
+        _step("data_qa_validate", [*py, "data", "qa", "validate", "--mode", "daily"]),
         _step(
             "data_qa_compare",
-            py + ["data", "qa", "compare", "--symbol", "600000.SH", "--count", "5"],
+            [*py, "data", "qa", "compare", "--symbol", "600000.SH", "--count", "5"],
         ),
-        _step("data_qa_scan", py + ["data", "qa", "scan", "--latest-only"]),
-        _step("factor_list_categories", py + ["factor", "list", "--categories"]),
-        _step("factor_list_status", py + ["factor", "list", "--status"]),
+        _step("data_qa_scan", [*py, "data", "qa", "scan", "--latest-only"]),
+        _step("factor_list_categories", [*py, "factor", "list", "--categories"]),
+        _step("factor_list_status", [*py, "factor", "list", "--status"]),
         _step(
             "factor_expr_functions",
-            py + ["factor", "compute", "expr", "functions"],
+            [*py, "factor", "compute", "expr", "functions"],
         ),
         _step(
             "factor_expr_compile",
-            py
-            + [
-                "factor",
-                "compute",
-                "expr",
-                "compile",
-                "MA(CLOSE,5) / MA(CLOSE,10) - 1",
-            ],
+            [*py, "factor", "compute", "expr", "compile", "MA(CLOSE,5) / MA(CLOSE,10) - 1"],
         ),
         _step(
             "factor_api",
-            py
-            + [
-                "factor",
-                "compute",
-                "api",
-                "--symbols",
-                "600000.SH",
-                "--factors",
-                "rsi_14",
-                "--start",
-                "2025-01-01",
-                "--end",
-                "2025-01-28",
-            ],
+            [*py, "factor", "compute", "api", "--symbols", "600000.SH", "--factors", "rsi_14", "--start", "2025-01-01", "--end", "2025-01-28"],
         ),
         _step(
             "factor_series",
-            py
-            + [
-                "factor",
-                "compute",
-                "series",
-                "--name",
-                "rsi_14",
-                "--symbol",
-                "600000.SH",
-                "--end",
-                "2025-05-05",
-                "--count",
-                "5",
-            ],
+            [*py, "factor", "compute", "series", "--name", "rsi_14", "--symbol", "600000.SH", "--end", "2025-05-05", "--count", "5"],
         ),
         _step(
             "factor_eval_ic",
-            py
-            + [
-                "factor",
-                "eval",
-                "ic",
-                "--factors",
-                "rsi_14",
-                "--start",
-                "2025-05-01",
-                "--end",
-                "2025-05-10",
-                "--quick",
-            ],
+            [*py, "factor", "eval", "ic", "--factors", "rsi_14", "--start", "2025-05-01", "--end", "2025-05-10", "--quick"],
         ),
         _step(
             "factor_eval_validate",
-            py
-            + [
-                "factor",
-                "eval",
-                "validate",
-                "--check-type",
-                "mapping",
-                "--mode",
-                "mock",
-                "--date",
-                "2024-01-15",
-            ],
+            [*py, "factor", "eval", "validate", "--check-type", "mapping", "--mode", "mock", "--date", "2024-01-15"],
         ),
-        _step("factor_eval_diff", py + ["factor", "eval", "diff", "--all"]),
+        _step("factor_eval_diff", [*py, "factor", "eval", "diff", "--all"]),
         _step(
             "factor_backfill_dryrun",
-            py
-            + [
-                "factor",
-                "compute",
-                "backfill",
-                "--mode",
-                "raw",
-                "--dry-run",
-                "--start",
-                "2025-01-01",
-                "--end",
-                "2025-01-10",
-            ],
+            [*py, "factor", "compute", "backfill", "--mode", "raw", "--dry-run", "--start", "2025-01-01", "--end", "2025-01-10"],
         ),
-        _step("signal_list", py + ["signal", "list", "--json"]),
+        _step("signal_list", [*py, "signal", "list", "--json"]),
         _step(
             "signal_detect",
-            py
-            + [
-                "signal",
-                "detect",
-                "--name",
-                "rsi_signal",
-                "--symbol",
-                "600000.SH",
-                "--end",
-                "2025-05-05",
-            ],
+            [*py, "signal", "detect", "--name", "rsi_signal", "--symbol", "600000.SH", "--end", "2025-05-05"],
         ),
         _step(
             "signal_scan",
-            py
-            + [
-                "signal",
-                "scan",
-                "--symbol",
-                "600000.SH",
-                "--name",
-                "rsi_signal",
-                "--end",
-                "2025-05-05",
-            ],
+            [*py, "signal", "scan", "--symbol", "600000.SH", "--name", "rsi_signal", "--end", "2025-05-05"],
         ),
         _step(
             "backtest_batch",
-            py
-            + [
-                "backtest",
-                "batch",
-                "--factors",
-                "rsi_14,ma_5",
-                "--symbols",
-                "600000.SH",
-                "--start",
-                "2025-01-01",
-                "--end",
-                "2025-03-01",
-            ],
+            [*py, "backtest", "batch", "--factors", "rsi_14,ma_5", "--symbols", "600000.SH", "--start", "2025-01-01", "--end", "2025-03-01"],
         ),
         _step(
             "backtest_compare",
-            py
-            + [
-                "backtest",
-                "compare",
-                "--factor1",
-                "rsi_14",
-                "--factor2",
-                "ma_5",
-                "--symbols",
-                "600000.SH",
-                "--start",
-                "2025-01-01",
-                "--end",
-                "2025-03-01",
-            ],
+            [*py, "backtest", "compare", "--factor1", "rsi_14", "--factor2", "ma_5", "--symbols", "600000.SH", "--start", "2025-01-01", "--end", "2025-03-01"],
         ),
         _step(
             "backtest_walk_forward",
-            py
-            + [
-                "backtest",
-                "walk-forward",
-                "--factor",
-                "rsi_14",
-                "--symbols",
-                "600000.SH",
-                "--train",
-                "30",
-                "--test",
-                "10",
-                "--start",
-                "2025-01-01",
-                "--end",
-                "2025-03-01",
-            ],
+            [*py, "backtest", "walk-forward", "--factor", "rsi_14", "--symbols", "600000.SH", "--train", "30", "--test", "10", "--start", "2025-01-01", "--end", "2025-03-01"],
         ),
-        _step("backtest_strategy_list", py + ["backtest", "strategy", "--list"]),
+        _step("backtest_strategy_list", [*py, "backtest", "strategy", "--list"]),
         _step(
             "timing_calibrate_quick",
-            py
-            + [
-                "timing",
-                "calibrate",
-                "--symbol",
-                "600000.SH",
-                "--quick",
-                "--output",
-                str(TEMP_CALIBRATION_DIR),
-            ],
+            [*py, "timing", "calibrate", "--symbol", "600000.SH", "--quick", "--output", str(TEMP_CALIBRATION_DIR)],
         ),
         _step(
             "timing_replay",
-            py
-            + [
-                "timing",
-                "replay",
-                "--symbol",
-                "600000.SH",
-                "--date",
-                "2025-01-02",
-                "--max-ticks",
-                "50",
-            ],
+            [*py, "timing", "replay", "--symbol", "600000.SH", "--date", "2025-01-02", "--max-ticks", "50"],
         ),
-        _step("research_champions", py + ["research", "champions", "--top", "5"]),
+        _step("research_champions", [*py, "research", "champions", "--top", "5"]),
         _step(
             "research_dedup",
-            py + ["research", "dedup", "--threshold", "0.8", "--date", "2025-01-15"],
+            [*py, "research", "dedup", "--threshold", "0.8", "--date", "2025-01-15"],
         ),
-        _step("research_explore_dryrun", py + ["research", "explore", "--dry-run"]),
-        _step("research_champions_sync", py + ["research", "champions-sync"]),
+        _step("research_explore_dryrun", [*py, "research", "explore", "--dry-run"]),
+        _step("research_champions_sync", [*py, "research", "champions-sync"]),
         _step(
             "research_tear_sheet",
-            py
-            + [
-                "research",
-                "tear-sheet",
-                "--factor",
-                "rsi_14",
-                "--start",
-                "2025-01-01",
-                "--end",
-                "2025-03-01",
-                "--output",
-                str(TEMP_AUDIT_DIR / "cli_audit_tearsheet.md"),
-            ],
+            [*py, "research", "tear-sheet", "--factor", "rsi_14", "--start", "2025-01-01", "--end", "2025-03-01", "--output", str(TEMP_AUDIT_DIR / "cli_audit_tearsheet.md")],
         ),
     ]
 
     if opts.include_data_fetch_test:
-        tasks.append(_step("data_fetch_test", py + ["data", "fetch", "--test"]))
+        tasks.append(_step("data_fetch_test", [*py, "data", "fetch", "--test"]))
 
     if opts.include_heavy:
         tasks.extend(
             [
                 _step(
                     "heavy_factor_eval_compare",
-                    py
-                    + [
-                        "factor",
-                        "eval",
-                        "compare",
-                        "2025-01-15",
-                        "--batch-size",
-                        "50",
-                        "--workers",
-                        "2",
-                        "--no-save",
-                        "--no-compare",
-                    ],
+                    [*py, "factor", "eval", "compare", "2025-01-15", "--batch-size", "50", "--workers", "2", "--no-save", "--no-compare"],
                 ),
                 _step(
                     "heavy_factor_run",
-                    py
-                    + [
-                        "factor",
-                        "compute",
-                        "run",
-                        "--date",
-                        "2025-01-15",
-                        "--symbols",
-                        "600000.SH",
-                        "--fast",
-                    ],
+                    [*py, "factor", "compute", "run", "--date", "2025-01-15", "--symbols", "600000.SH", "--fast"],
                 ),
                 _step(
                     "heavy_factor_pool",
-                    py
-                    + [
-                        "factor",
-                        "compute",
-                        "pool",
-                        "--start",
-                        "2025-01-02",
-                        "--end",
-                        "2025-01-10",
-                        "--min-dates",
-                        "3",
-                        "--min-stocks",
-                        "20",
-                    ],
+                    [*py, "factor", "compute", "pool", "--start", "2025-01-02", "--end", "2025-01-10", "--min-dates", "3", "--min-stocks", "20"],
                 ),
                 _step(
                     "heavy_factor_recompute",
-                    py
-                    + [
-                        "factor",
-                        "compute",
-                        "recompute",
-                        "--start-date",
-                        "2025-01-10",
-                        "--end-date",
-                        "2025-01-12",
-                        "--max-symbols",
-                        "3",
-                        "--limit-dates",
-                        "2",
-                    ],
+                    [*py, "factor", "compute", "recompute", "--start-date", "2025-01-10", "--end-date", "2025-01-12", "--max-symbols", "3", "--limit-dates", "2"],
                 ),
                 _step(
                     "heavy_factor_composite",
-                    py
-                    + [
-                        "factor",
-                        "compute",
-                        "composite",
-                        "--start",
-                        "2025-01-02",
-                        "--end",
-                        "2025-01-08",
-                        "--max-factors",
-                        "8",
-                    ],
+                    [*py, "factor", "compute", "composite", "--start", "2025-01-02", "--end", "2025-01-08", "--max-factors", "8"],
                 ),
                 _step(
                     "heavy_research_mine",
-                    py
-                    + [
-                        "research",
-                        "mine",
-                        "--population",
-                        "8",
-                        "--generations",
-                        "1",
-                        "--top",
-                        "2",
-                        "--start",
-                        "2025-01-01",
-                        "--end",
-                        "2025-02-01",
-                    ],
+                    [*py, "research", "mine", "--population", "8", "--generations", "1", "--top", "2", "--start", "2025-01-01", "--end", "2025-02-01"],
                 ),
                 _step(
                     "heavy_research_champion_mine",
-                    py
-                    + [
-                        "research",
-                        "champion-mine",
-                        "--symbols",
-                        "30",
-                        "--population",
-                        "8",
-                        "--generations",
-                        "1",
-                        "--top-k",
-                        "2",
-                        "--start",
-                        "2025-01-01",
-                        "--end",
-                        "2025-02-01",
-                        "--output",
-                        "/tmp/champion_mine_audit",
-                    ],
+                    [*py, "research", "champion-mine", "--symbols", "30", "--population", "8", "--generations", "1", "--top-k", "2", "--start", "2025-01-01", "--end", "2025-02-01", "--output", "/tmp/champion_mine_audit"],
                 ),
                 _step(
                     "heavy_research_weekly",
-                    py
-                    + [
-                        "research",
-                        "weekly",
-                        "--start",
-                        "2025-01-02",
-                        "--end",
-                        "2025-01-15",
-                    ],
+                    [*py, "research", "weekly", "--start", "2025-01-02", "--end", "2025-01-15"],
                 ),
                 _step(
                     "heavy_research_ml",
-                    py
-                    + [
-                        "research",
-                        "ml",
-                        "--train-end",
-                        "2024-06-30",
-                        "--test-end",
-                        "2024-08-30",
-                        "--n-estimators",
-                        "20",
-                        "--max-depth",
-                        "3",
-                    ],
+                    [*py, "research", "ml", "--train-end", "2024-06-30", "--test-end", "2024-08-30", "--n-estimators", "20", "--max-depth", "3"],
                 ),
                 _step(
                     "heavy_research_full_run",
-                    py
-                    + [
-                        "research",
-                        "full-run",
-                        "--start",
-                        "2025-01-02",
-                        "--end",
-                        "2025-01-12",
-                        "--train-end",
-                        "2025-01-08",
-                        "--test-end",
-                        "2025-01-12",
-                        "--ignore-errors",
-                    ],
+                    [*py, "research", "full-run", "--start", "2025-01-02", "--end", "2025-01-12", "--train-end", "2025-01-08", "--test-end", "2025-01-12", "--ignore-errors"],
                 ),
-                _step("heavy_research_validate", py + ["research", "validate"]),
+                _step("heavy_research_validate", [*py, "research", "validate"]),
             ]
         )
 
@@ -511,25 +200,14 @@ def _parallel_tasks(
             [
                 _step(
                     "data_qa_spot_check",
-                    py
-                    + ["data", "qa", "spot-check", "--mode", "quick", "--samples", "2"],
+                    [*py, "data", "qa", "spot-check", "--mode", "quick", "--samples", "2"],
                 ),
-                _step("factor_eval_stability", py + ["factor", "eval", "stability"]),
+                _step("factor_eval_stability", [*py, "factor", "eval", "stability"]),
                 _step(
                     "timing_scan",
-                    py
-                    + [
-                        "timing",
-                        "scan",
-                        "--symbol",
-                        "600000.SH",
-                        "--scan-type",
-                        "pre_market",
-                        "--date",
-                        "2025-01-02",
-                    ],
+                    [*py, "timing", "scan", "--symbol", "600000.SH", "--scan-type", "pre_market", "--date", "2025-01-02"],
                 ),
-                _step("research_ensemble", py + ["research", "ensemble"]),
+                _step("research_ensemble", [*py, "research", "ensemble"]),
             ]
         )
 
@@ -537,16 +215,7 @@ def _parallel_tasks(
         tasks.append(
             _step(
                 "factor_eval_full",
-                py
-                + [
-                    "factor",
-                    "eval",
-                    "full",
-                    "--date",
-                    "2025-01-15",
-                    "--tolerance",
-                    "0.02",
-                ],
+                [*py, "factor", "eval", "full", "--date", "2025-01-15", "--tolerance", "0.02"],
             ),
         )
 
@@ -562,63 +231,27 @@ def _dependents_tasks(
     return [
         _step(
             "backtest_risk_drawdown",
-            py + ["backtest", "risk", "drawdown", "--returns", str(bt_ret)],
+            [*py, "backtest", "risk", "drawdown", "--returns", str(bt_ret)],
         ),
         _step(
             "backtest_risk_volatility",
-            py + ["backtest", "risk", "volatility", "--returns", str(bt_ret)],
+            [*py, "backtest", "risk", "volatility", "--returns", str(bt_ret)],
         ),
         _step(
             "backtest_optimize",
-            py
-            + [
-                "backtest",
-                "optimize",
-                "--method",
-                "risk_parity",
-                "--returns",
-                str(bt_ret),
-            ],
+            [*py, "backtest", "optimize", "--method", "risk_parity", "--returns", str(bt_ret)],
         ),
         _step(
             "viz_equity_curve",
-            py
-            + [
-                "viz",
-                "chart",
-                "equity-curve",
-                "--input",
-                str(bt_json),
-                "--output",
-                str(TEMP_AUDIT_DIR / "cli_audit_equity.png"),
-                "--factor",
-                "rsi_14",
-            ],
+            [*py, "viz", "chart", "equity-curve", "--input", str(bt_json), "--output", str(TEMP_AUDIT_DIR / "cli_audit_equity.png"), "--factor", "rsi_14"],
         ),
         _step(
             "research_report",
-            py
-            + [
-                "research",
-                "report",
-                "--input",
-                str(bt_json),
-                "--output",
-                str(TEMP_AUDIT_DIR / "cli_audit_backtest_report.md"),
-                "--overview",
-            ],
+            [*py, "research", "report", "--input", str(bt_json), "--output", str(TEMP_AUDIT_DIR / "cli_audit_backtest_report.md"), "--overview"],
         ),
         _step(
             "timing_golden",
-            py
-            + [
-                "timing",
-                "golden",
-                "--input",
-                str(TEMP_CALIBRATION_DIR / "pipeline_result.json"),
-                "--output",
-                str(TEMP_AUDIT_DIR / "cli_audit_golden_config.json"),
-            ],
+            [*py, "timing", "golden", "--input", str(TEMP_CALIBRATION_DIR / "pipeline_result.json"), "--output", str(TEMP_AUDIT_DIR / "cli_audit_golden_config.json")],
         ),
         Step(
             id="backtest_analyze_holdings",

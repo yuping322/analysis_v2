@@ -17,6 +17,7 @@ P8/P14 发现:
 区间: 2020-01-01 ~ 2026-06-30
 基准: HS300 buy-and-hold
 """
+
 from __future__ import annotations
 
 import json
@@ -82,7 +83,9 @@ def load_data(start: str, end: str):
     )
     info = pd.read_parquet(META / "stock_info" / "stock_info.parquet")
     info["symbol"] = info["ts_code"].astype(str).str.upper()
-    st_set = set(info[info["name"].astype(str).str.contains("ST", na=False)]["symbol"].tolist())
+    st_set = set(
+        info[info["name"].astype(str).str.contains("ST", na=False)]["symbol"].tolist()
+    )
     list_date_map: dict[str, pd.Timestamp] = {}
     for _, row in info.iterrows():
         sym = row["symbol"]
@@ -97,12 +100,27 @@ def load_data(start: str, end: str):
             fv = close[sym].first_valid_index()
             if fv is not None:
                 list_date_map[sym] = fv
-    print(f"  [load] close={close.shape} mv={mv.shape} hs300={len(hs300)} st={len(st_set)} ({time.time()-t:.1f}s)", flush=True)
-    return {"close": close, "mv": mv, "lu": lu, "hs300": hs300, "st": st_set, "list_date": list_date_map}
+    print(
+        f"  [load] close={close.shape} mv={mv.shape} hs300={len(hs300)} st={len(st_set)} ({time.time() - t:.1f}s)",
+        flush=True,
+    )
+    return {
+        "close": close,
+        "mv": mv,
+        "lu": lu,
+        "hs300": hs300,
+        "st": st_set,
+        "list_date": list_date_map,
+    }
 
 
-def build_filters(close: pd.DataFrame, mv: pd.DataFrame, lu: pd.DataFrame,
-                  st_set: set[str], list_date_map: dict[str, pd.Timestamp]):
+def build_filters(
+    close: pd.DataFrame,
+    mv: pd.DataFrame,
+    lu: pd.DataFrame,
+    st_set: set[str],
+    list_date_map: dict[str, pd.Timestamp],
+):
     t = time.time()
     idx, cols = close.index, close.columns
     # top50 by circ mv
@@ -135,7 +153,10 @@ def build_filters(close: pd.DataFrame, mv: pd.DataFrame, lu: pd.DataFrame,
     if len(cs) and len(cd):
         lu_c = lu.loc[cd, cs].reindex(index=idx, columns=cols)
         lup = ((close >= lu_c * 0.999) & lu_c.notna() & close.notna()).fillna(False)
-    print(f"  [filters] top50_avg={top50.sum(1).mean():.1f} st={st.sum().sum()} ipo={ipo.sum().sum()} lup={lup.sum().sum()} ({time.time()-t:.1f}s)", flush=True)
+    print(
+        f"  [filters] top50_avg={top50.sum(1).mean():.1f} st={st.sum().sum()} ipo={ipo.sum().sum()} lup={lup.sum().sum()} ({time.time() - t:.1f}s)",
+        flush=True,
+    )
     return {"top50": top50, "st": st, "ipo": ipo, "lup": lup}
 
 
@@ -148,7 +169,9 @@ class BTResult:
     holdings_m: list[float] = field(default_factory=list)
 
 
-def run_bt(close: pd.DataFrame, filters: dict, k: int, window: int, hold_days: int, name: str) -> BTResult:
+def run_bt(
+    close: pd.DataFrame, filters: dict, k: int, window: int, hold_days: int, name: str
+) -> BTResult:
     t = time.time()
     dts = close.index
     rebals = dts[::hold_days]
@@ -159,12 +182,21 @@ def run_bt(close: pd.DataFrame, filters: dict, k: int, window: int, hold_days: i
         ti = dts.get_loc(rd)
         if ti < window:
             continue
-        cand = (filters["top50"].loc[rd] & ~filters["st"].loc[rd].fillna(False)
-                & ~filters["ipo"].loc[rd].fillna(False) & ~filters["lup"].loc[rd].fillna(False))
+        cand = (
+            filters["top50"].loc[rd]
+            & ~filters["st"].loc[rd].fillna(False)
+            & ~filters["ipo"].loc[rd].fillna(False)
+            & ~filters["lup"].loc[rd].fillna(False)
+        )
         ci = cand[cand].index
         if len(ci) < k:
             continue
-        mom = close.loc[dts[ti - window]: dts[ti], ci].pct_change(window).iloc[-1].dropna()
+        mom = (
+            close.loc[dts[ti - window] : dts[ti], ci]
+            .pct_change(window)
+            .iloc[-1]
+            .dropna()
+        )
         if len(mom) < k:
             continue
         raw.loc[rd, mom.nlargest(k).index] = 1.0 / k
@@ -180,10 +212,17 @@ def run_bt(close: pd.DataFrame, filters: dict, k: int, window: int, hold_days: i
     trade_flow = (pos - pos.shift(1)).abs().sum(axis=1).fillna(0.0)
     net = (gross - trade_flow * COST_ONE_SIDE).fillna(0.0)
     nav = (1 + net).cumprod()
-    print(f"  [bt {name}] k={k} w={window}d h={hold_days}d ({time.time()-t:.1f}s)", flush=True)
-    return BTResult(name=name, ret=net, nav=nav,
-                    turnover_m=trade_flow.resample("ME").sum().tolist(),
-                    holdings_m=(pos > 0).sum(axis=1).resample("ME").mean().tolist())
+    print(
+        f"  [bt {name}] k={k} w={window}d h={hold_days}d ({time.time() - t:.1f}s)",
+        flush=True,
+    )
+    return BTResult(
+        name=name,
+        ret=net,
+        nav=nav,
+        turnover_m=trade_flow.resample("ME").sum().tolist(),
+        holdings_m=(pos > 0).sum(axis=1).resample("ME").mean().tolist(),
+    )
 
 
 def perf(nav: pd.Series, dr: pd.Series, bench: pd.Series | None = None) -> dict:
@@ -205,11 +244,15 @@ def perf(nav: pd.Series, dr: pd.Series, bench: pd.Series | None = None) -> dict:
         xs = dr - bench.reindex(dr.index).fillna(0.0)
         sx = float(xs.std())
         ir = float(xs.mean() / sx * np.sqrt(252)) if sx > 1e-10 else 0.0
-    yearly = {str(d.year): float(v) for d, v in ((1 + dr).resample("YE").prod() - 1).items()}
-    return dict(ann=ar, sharpe=sharpe, mdd=mdd, cal=calmar, win=win, ir=ir, year=yearly)
+    yearly = {
+        str(d.year): float(v) for d, v in ((1 + dr).resample("YE").prod() - 1).items()
+    }
+    return {"ann": ar, "sharpe": sharpe, "mdd": mdd, "cal": calmar, "win": win, "ir": ir, "year": yearly}
 
 
-def write_report(ms: dict, turn: dict, hold: dict, bench_text: str, hs300_ret: pd.Series | None):
+def write_report(
+    ms: dict, turn: dict, hold: dict, bench_text: str, hs300_ret: pd.Series | None
+):
     desc = {
         "A": "Top-5, 20d return, 20d hold",
         "B": "Top-5, 60d return, 20d hold",
@@ -223,7 +266,7 @@ def write_report(ms: dict, turn: dict, hold: dict, bench_text: str, hs300_ret: p
         "**研究背景**: P8/P14 发现 Top-50 大盘股是全市场唯一有正动量 IC 的子集 (IC=+0.0187, p=0.0009, half-life 138d)。\n\n",
         "**回测区间**: 2020-01-01 ~ 2026-06-30\n\n",
         f"**基准**: {bench_text}\n\n",
-        f"**成本模型**: commission 0.05% + stamp 0.05% + slippage 0.10% = {COST_ONE_SIDE*100:.2f}% 单边\n\n",
+        f"**成本模型**: commission 0.05% + stamp 0.05% + slippage 0.10% = {COST_ONE_SIDE * 100:.2f}% 单边\n\n",
         "---\n\n## 一、变体绩效总览\n\n",
         "| 变体 | 描述 | 年化收益 | 夏普比 | 最大回撤 | Calmar | IR vs 基准 | 月胜率 | 月均换手 |\n",
         "|:---:|---:|---:|---:|---:|---:|---:|---:|---:|\n",
@@ -231,28 +274,48 @@ def write_report(ms: dict, turn: dict, hold: dict, bench_text: str, hs300_ret: p
     for k in ("A", "B", "C", "D", "E"):
         m = ms.get(k, {})
         lines.append(
-            f"| {k} | {desc[k]} | {m.get('ann',0)*100:.2f}% | {m.get('sharpe',0):.2f} | "
-            f"{m.get('mdd',0)*100:.2f}% | {m.get('cal',0):.2f} | {m.get('ir',0):.2f} | "
-            f"{m.get('win',0)*100:.1f}% | {turn.get(k,0)*100:.1f}% |\n"
+            f"| {k} | {desc[k]} | {m.get('ann', 0) * 100:.2f}% | {m.get('sharpe', 0):.2f} | "
+            f"{m.get('mdd', 0) * 100:.2f}% | {m.get('cal', 0):.2f} | {m.get('ir', 0):.2f} | "
+            f"{m.get('win', 0) * 100:.1f}% | {turn.get(k, 0) * 100:.1f}% |\n"
         )
 
     yk = sorted({y for m in ms.values() for y in m.get("year", {})})
     if yk:
-        lines += ["\n## 二、年度收益\n\n", "| 变体 | " + " | ".join(yk) + " |\n", "|:---:" + "|:---:" * len(yk) + "|\n"]
+        lines += [
+            "\n## 二、年度收益\n\n",
+            "| 变体 | " + " | ".join(yk) + " |\n",
+            "|:---:" + "|:---:" * len(yk) + "|\n",
+        ]
         for k in ("A", "B", "C", "D", "E"):
             y = ms.get(k, {}).get("year", {})
-            lines.append("| " + k + " | " + " | ".join(f"{y.get(yr,0)*100:+.1f}%" for yr in yk) + " |\n")
+            lines.append(
+                "| "
+                + k
+                + " | "
+                + " | ".join(f"{y.get(yr, 0) * 100:+.1f}%" for yr in yk)
+                + " |\n"
+            )
 
     if "HS300" in ms:
         b = ms["HS300"]
-        lines += ["\n## 三、基准对比\n\n", "| 基准 | 年化 | 夏普 | MDD |\n", "|:---|---:|---:|---:|\n",
-                   f"| HS300 | {b.get('ann',0)*100:.2f}% | {b.get('sharpe',0):.2f} | {b.get('mdd',0)*100:.2f}% |\n"]
+        lines += [
+            "\n## 三、基准对比\n\n",
+            "| 基准 | 年化 | 夏普 | MDD |\n",
+            "|:---|---:|---:|---:|\n",
+            f"| HS300 | {b.get('ann', 0) * 100:.2f}% | {b.get('sharpe', 0):.2f} | {b.get('mdd', 0) * 100:.2f}% |\n",
+        ]
 
-    lines += ["\n## 四、换手与持仓\n\n", "| 变体 | 月均换手 (单边) | 月均持仓数 |\n", "|:---:|---:|---:|\n"]
+    lines += [
+        "\n## 四、换手与持仓\n\n",
+        "| 变体 | 月均换手 (单边) | 月均持仓数 |\n",
+        "|:---:|---:|---:|\n",
+    ]
     for k in ("A", "B", "C", "D", "E"):
-        lines.append(f"| {k} | {turn.get(k,0)*100:.1f}% | {hold.get(k,0):.1f} |\n")
+        lines.append(f"| {k} | {turn.get(k, 0) * 100:.1f}% | {hold.get(k, 0):.1f} |\n")
 
-    best_key = max(("A", "B", "C", "D", "E"), key=lambda k: ms.get(k, {}).get("sharpe", 0))
+    best_key = max(
+        ("A", "B", "C", "D", "E"), key=lambda k: ms.get(k, {}).get("sharpe", 0)
+    )
     best = ms.get(best_key, {})
     best_turn = turn.get(best_key, 0)
     annual_friction = best_turn * 12 * COST_ONE_SIDE
@@ -261,20 +324,28 @@ def write_report(ms: dict, turn: dict, hold: dict, bench_text: str, hs300_ret: p
     lines += [
         "\n## 五、可交易性评估\n\n",
         f"- **最优变体**: {best_key} ({desc[best_key]})",
-        f"  - 年化 {best.get('ann',0)*100:.2f}% / 夏普 {best.get('sharpe',0):.2f} / MDD {best.get('mdd',0)*100:.2f}%",
-        f"  - IR vs 基准 = {best.get('ir',0):.2f}",
-        f"  - 月均换手 {best_turn*100:.1f}% → 年化摩擦 ≈ {annual_friction*100:.2f}%",
-        f"  - **净 alpha（扣费后）≈ {net_alpha*100:+.2f}%**",
+        f"  - 年化 {best.get('ann', 0) * 100:.2f}% / 夏普 {best.get('sharpe', 0):.2f} / MDD {best.get('mdd', 0) * 100:.2f}%",
+        f"  - IR vs 基准 = {best.get('ir', 0):.2f}",
+        f"  - 月均换手 {best_turn * 100:.1f}% → 年化摩擦 ≈ {annual_friction * 100:.2f}%",
+        f"  - **净 alpha（扣费后）≈ {net_alpha * 100:+.2f}%**",
         "",
     ]
     if net_alpha <= 0:
-        lines.append("- **结论: 扣费后无正 alpha, 不可实盘交易** — 月换手 > 200% 导致摩擦吞噬全部收益。")
+        lines.append(
+            "- **结论: 扣费后无正 alpha, 不可实盘交易** — 月换手 > 200% 导致摩擦吞噬全部收益。"
+        )
     elif best.get("sharpe", 0) < 0.5:
-        lines.append("- **结论: alpha 极薄, 实盘价值低** — 夏普 < 0.5, 不适合作独立策略。")
+        lines.append(
+            "- **结论: alpha 极薄, 实盘价值低** — 夏普 < 0.5, 不适合作独立策略。"
+        )
     elif best.get("sharpe", 0) < 1.0:
-        lines.append("- **结论: 有限 alpha, 可做卫星仓位 (< 10%)** — 夏普 0.5~1.0, 单票需止损。")
+        lines.append(
+            "- **结论: 有限 alpha, 可做卫星仓位 (< 10%)** — 夏普 0.5~1.0, 单票需止损。"
+        )
     else:
-        lines.append("- **结论: 较强 alpha, 可作主体策略** — 夏普 ≥ 1.0, 但 Top-50 动量更接近 mini index momentum。")
+        lines.append(
+            "- **结论: 较强 alpha, 可作主体策略** — 夏普 ≥ 1.0, 但 Top-50 动量更接近 mini index momentum。"
+        )
     lines += [
         "- **关键约束**: Top-50 只含大盘蓝筹, 策略容量有限; 动量 IC 的 p=0.0009 虽然显著但样本区间仅 ~6 年。",
         "- **净值回撤**: P8 报告 2024-01 闪崩回吐全部 alpha, 需单票止损 -15% 作为安全阀。",
@@ -283,14 +354,43 @@ def write_report(ms: dict, turn: dict, hold: dict, bench_text: str, hs300_ret: p
     (OUT / "report.md").write_text("\n".join(lines), encoding="utf-8")
     print(f"  Report: {OUT / 'report.md'}", flush=True)
     res = {k: {kk: vv for kk, vv in v.items() if kk != "year"} for k, v in ms.items()}
-    (OUT / "result.json").write_text(json.dumps({"metrics": res, "turnover": turn, "holdings": hold}, ensure_ascii=False, indent=2, default=str))
+    (OUT / "result.json").write_text(
+        json.dumps(
+            {"metrics": res, "turnover": turn, "holdings": hold},
+            ensure_ascii=False,
+            indent=2,
+            default=str,
+        )
+    )
     try:
         import subprocess
-        sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=str(Path(__file__).parent.parent.parent), stderr=subprocess.DEVNULL).decode().strip()
+
+        sha = (
+            subprocess.check_output(
+                ["git", "rev-parse", "--short", "HEAD"],
+                cwd=str(Path(__file__).parent.parent.parent),
+                stderr=subprocess.DEVNULL,
+            )
+            .decode()
+            .strip()
+        )
     except Exception:
         sha = ""
-    manifest = {"command": "scripts/research/r4_top50_momentum_backtest.py", "params": {"start": "2020-01-01", "end": "2026-06-30", "cost_one_side": COST_ONE_SIDE, "benchmark": bench_text}, "exit_code": 0, "time": datetime.now().isoformat(), "git_sha": sha}
-    (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+    manifest = {
+        "command": "scripts/research/r4_top50_momentum_backtest.py",
+        "params": {
+            "start": "2020-01-01",
+            "end": "2026-06-30",
+            "cost_one_side": COST_ONE_SIDE,
+            "benchmark": bench_text,
+        },
+        "exit_code": 0,
+        "time": datetime.now().isoformat(),
+        "git_sha": sha,
+    }
+    (OUT / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2)
+    )
     print(f"  -> {OUT}/report.md | result.json | manifest.json")
 
 
@@ -301,15 +401,16 @@ def main():
     md = load_data(start, end)
     close, mv = md["close"], md["mv"]
     if close.empty:
-        raise SystemExit("[FATAL] No close data")
+        msg = "[FATAL] No close data"
+        raise SystemExit(msg)
     filters = build_filters(close, mv, md["lu"], md["st"], md["list_date"])
 
     configs = [
-        ("A", dict(k=5, window=20, hold_days=20)),
-        ("B", dict(k=5, window=60, hold_days=20)),
-        ("C", dict(k=10, window=20, hold_days=20)),
-        ("D", dict(k=5, window=20, hold_days=40)),
-        ("E", dict(k=5, window=20, hold_days=60)),
+        ("A", {"k": 5, "window": 20, "hold_days": 20}),
+        ("B", {"k": 5, "window": 60, "hold_days": 20}),
+        ("C", {"k": 10, "window": 20, "hold_days": 20}),
+        ("D", {"k": 5, "window": 20, "hold_days": 40}),
+        ("E", {"k": 5, "window": 20, "hold_days": 60}),
     ]
 
     rs: dict[str, BTResult] = {}
@@ -319,7 +420,9 @@ def main():
     bench_text = "全市场等权 (HS300 辅助参考)"
     hs300 = md["hs300"].reindex(close.index).dropna()
     if len(hs300) >= int(close.shape[0] * 0.3):
-        ms["HS300"] = perf((1 + hs300.pct_change().fillna(0)).cumprod(), hs300.pct_change().fillna(0))
+        ms["HS300"] = perf(
+            (1 + hs300.pct_change().fillna(0)).cumprod(), hs300.pct_change().fillna(0)
+        )
         bench_text = f"HS300 ({len(hs300)} / {close.shape[0]} days)"
 
     for lbl, cfg in configs:
@@ -327,12 +430,21 @@ def main():
         rs[lbl] = r
         ms[lbl] = perf(r.nav, r.ret, bench_ret)
         m = ms[lbl]
-        print(f"  {lbl}: ann={m.get('ann',0)*100:.2f}% sharpe={m.get('sharpe',0):.2f} mdd={m.get('mdd',0)*100:.2f}% ir={m.get('ir',0):.2f}", flush=True)
+        print(
+            f"  {lbl}: ann={m.get('ann', 0) * 100:.2f}% sharpe={m.get('sharpe', 0):.2f} mdd={m.get('mdd', 0) * 100:.2f}% ir={m.get('ir', 0):.2f}",
+            flush=True,
+        )
 
-    turn = {k: float(pd.Series(r.turnover_m).mean()) if r.turnover_m else 0.0 for k, r in rs.items()}
-    hold = {k: float(pd.Series(r.holdings_m).mean()) if r.holdings_m else 0.0 for k, r in rs.items()}
+    turn = {
+        k: float(pd.Series(r.turnover_m).mean()) if r.turnover_m else 0.0
+        for k, r in rs.items()
+    }
+    hold = {
+        k: float(pd.Series(r.holdings_m).mean()) if r.holdings_m else 0.0
+        for k, r in rs.items()
+    }
     write_report(ms, turn, hold, bench_text, hs300 if len(hs300) else None)
-    print(f"[DONE] {time.time()-t0:.1f}s")
+    print(f"[DONE] {time.time() - t0:.1f}s")
 
 
 if __name__ == "__main__":

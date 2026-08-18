@@ -1,5 +1,5 @@
 """
-策略：TeamCoin + CGO简化版 + CPV + Proxy-Prod 
+策略：TeamCoin + CGO简化版 + CPV + Proxy-Prod
 2018-01 ~ 2025-12, 全A股流动性Top-2000, 20日调仓
 
 流程:
@@ -53,10 +53,12 @@ def compute_novel(symbols: list[str], start: str, end: str) -> dict[str, pd.Data
         f = FactorRegistry.get(name)
         t0 = time.time()
         try:
-            df = f.compute_batch(symbols, end_date=end, start_date=start, data_source=ds)
+            df = f.compute_batch(
+                symbols, end_date=end, start_date=start, data_source=ds
+            )
             if df is not None and not df.empty:
                 panels[name] = df.sort_index()
-                print(f"  {name}: {df.shape}  {time.time()-t0:.0f}s")
+                print(f"  {name}: {df.shape}  {time.time() - t0:.0f}s")
         except Exception as e:
             print(f"  {name}: FAIL {e}")
     # CGO simplified (jk2bt version) - also vectorized
@@ -66,7 +68,7 @@ def compute_novel(symbols: list[str], start: str, end: str) -> dict[str, pd.Data
         df = f.compute_batch(symbols, end_date=end, start_date=start, data_source=ds)
         if df is not None and not df.empty:
             panels["cgo_capital_gain_overhang"] = df.sort_index()
-            print(f"  cgo_capital_gain_overhang: {df.shape}  {time.time()-t0:.0f}s")
+            print(f"  cgo_capital_gain_overhang: {df.shape}  {time.time() - t0:.0f}s")
     except Exception as e:
         print(f"  cgo_capital_gain_overhang: FAIL {e}")
     return panels
@@ -84,7 +86,7 @@ def load_proxy(start: str, end: str, symbols: list[str]) -> dict[str, pd.DataFra
                 # intersect with target symbols
                 common = [s for s in symbols if s in df.columns]
                 panels[fname] = df[common].sort_index()
-                print(f"  {fname}: {panels[fname].shape}  {time.time()-t0:.0f}s")
+                print(f"  {fname}: {panels[fname].shape}  {time.time() - t0:.0f}s")
             else:
                 print(f"  {fname}: empty")
         except Exception as e:
@@ -155,11 +157,18 @@ def backtest(
         common = score.dropna().align(fr, join="inner")
         if len(common[0]) >= 20:
             from scipy.stats import spearmanr
+
             ic, _ = spearmanr(common[0], common[1])
         else:
             ic = np.nan
         ic_list.append(ic)
-        trades.append({"date": str(d.date()), "n": len(picks), "ic": round(float(ic) if not np.isnan(ic) else 0, 4)})
+        trades.append(
+            {
+                "date": str(d.date()),
+                "n": len(picks),
+                "ic": round(float(ic) if not np.isnan(ic) else 0, 4),
+            }
+        )
 
     daily_ret = daily_ret.dropna()
     if len(daily_ret) < 20:
@@ -244,31 +253,52 @@ def main():
             print(f"  {label:<28}: FAIL {r['error']}")
             continue
         results.append(r)
-        print(f"  {label:<28}: Ann {r['ann_return']:>+7.2%}  Sharpe {r['sharpe']:.3f}  "
-              f"MaxDD {r['max_dd']:>6.2%}  Calmar {r['calmar']:.3f}  "
-              f"Win {r['win_rate']:.1%}  IC {r['avg_ic']:+.3f}")
+        print(
+            f"  {label:<28}: Ann {r['ann_return']:>+7.2%}  Sharpe {r['sharpe']:.3f}  "
+            f"MaxDD {r['max_dd']:>6.2%}  Calmar {r['calmar']:.3f}  "
+            f"Win {r['win_rate']:.1%}  IC {r['avg_ic']:+.3f}"
+        )
 
     # Summary
     print("\n" + "=" * 70)
     print("  Performance Summary (sorted by Sharpe)")
     print("=" * 70)
-    cols = ["name", "ann_return", "sharpe", "max_dd", "calmar", "win_rate", "avg_ic", "n_trades"]
+    cols = [
+        "name",
+        "ann_return",
+        "sharpe",
+        "max_dd",
+        "calmar",
+        "win_rate",
+        "avg_ic",
+        "n_trades",
+    ]
     header = f"{'Strategy':<28} {'AnnRet':>8} {'Sharpe':>7} {'MaxDD':>7} {'Calmar':>7} {'Win':>6} {'AvgIC':>6} {'Trades':>6}"
     print(header)
     print("-" * 75)
     for r in sorted(results, key=lambda x: -x["sharpe"]):
-        print(f"{r['name']:<28} {r['ann_return']:>+7.2%} {r['sharpe']:>7.3f} "
-              f"{r['max_dd']:>6.2%} {r['calmar']:>7.3f} {r['win_rate']:>5.1%} "
-              f"{r['avg_ic']:>+5.3f} {r['n_trades']:>6d}")
+        print(
+            f"{r['name']:<28} {r['ann_return']:>+7.2%} {r['sharpe']:>7.3f} "
+            f"{r['max_dd']:>6.2%} {r['calmar']:>7.3f} {r['win_rate']:>5.1%} "
+            f"{r['avg_ic']:>+5.3f} {r['n_trades']:>6d}"
+        )
 
     elapsed = time.time() - t0
     print(f"\n  Total: {elapsed:.0f}s")
 
     # Save
-    out = {"elapsed_seconds": elapsed, "config": {"start": START, "end": END,
-           "max_symbols": MAX_SYMBOLS, "proxy_factors": PROXY_FACTORS},
-           "results": results}
+    out = {
+        "elapsed_seconds": elapsed,
+        "config": {
+            "start": START,
+            "end": END,
+            "max_symbols": MAX_SYMBOLS,
+            "proxy_factors": PROXY_FACTORS,
+        },
+        "results": results,
+    }
     from pathlib import Path
+
     p = Path("data_cache/temp/research/team_coin_result.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     with open(p, "w") as f:

@@ -7,6 +7,7 @@ runs run_batch_backtest from comparison module.
 
 Output: data_cache/temp/backtest/batch_<timestamp>/ranking.json + result.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,12 +37,8 @@ def main() -> int:
         default="/tmp/factor_subset_50.json",
         help="JSON file with list of factor names",
     )
-    parser.add_argument(
-        "--start", default="2025-01-01", help="Start date"
-    )
-    parser.add_argument(
-        "--end", default="2026-07-28", help="End date"
-    )
+    parser.add_argument("--start", default="2025-01-01", help="Start date")
+    parser.add_argument("--end", default="2026-07-28", help="End date")
     parser.add_argument(
         "--output-dir",
         default=None,
@@ -57,7 +54,10 @@ def main() -> int:
     logger.info("Loading OHLCV panel %s ~ %s", args.start, args.end)
     ohlcv_dict = cache.load_market_panel(args.start, args.end)
     close_panel = ohlcv_dict.get("close")
-    logger.info("OHLCV loaded, close shape: %s", close_panel.shape if close_panel is not None else "N/A")
+    logger.info(
+        "OHLCV loaded, close shape: %s",
+        close_panel.shape if close_panel is not None else "N/A",
+    )
 
     pred_files: dict[str, pd.DataFrame] = {}
     for i, fname in enumerate(factor_names):
@@ -70,9 +70,16 @@ def main() -> int:
         except Exception as exc:
             logger.debug("factor %s skipped: %s", fname, exc)
         if (i + 1) % 20 == 0:
-            logger.info("Loaded %d/%d factors (%d usable)", i + 1, len(factor_names), len(pred_files))
+            logger.info(
+                "Loaded %d/%d factors (%d usable)",
+                i + 1,
+                len(factor_names),
+                len(pred_files),
+            )
 
-    logger.info("Final: %d factors with data out of %d", len(pred_files), len(factor_names))
+    logger.info(
+        "Final: %d factors with data out of %d", len(pred_files), len(factor_names)
+    )
 
     out_dir = Path(
         args.output_dir
@@ -89,7 +96,7 @@ def main() -> int:
     logger.info("Running single_factor_backtest for %d factors", len(pred_files))
     results: dict[str, dict] = {}
     ranking_records: list[dict] = []
-    for i, (fname, pred_df) in enumerate(pred_files.items()):
+    for i, (fname, _pred_df) in enumerate(pred_files.items()):
         try:
             # Use factor panel directly as the factor signal (wide format date × symbol)
             factor_panel = cache.get(fname, args.start, args.end)
@@ -121,15 +128,21 @@ def main() -> int:
             ranking_records.append({"file_name": fname, **results[fname]})
             logger.info(
                 "  %d/%d %s: Sharpe=%.4f AnnRet=%.2f%% MaxDD=%.2f%%",
-                i + 1, len(pred_files), fname,
-                result.sharpe_ratio, result.annual_return * 100, result.max_drawdown * 100,
+                i + 1,
+                len(pred_files),
+                fname,
+                result.sharpe_ratio,
+                result.annual_return * 100,
+                result.max_drawdown * 100,
             )
         except Exception as exc:
             logger.warning("  %s failed: %s", fname, exc)
 
     ranking = pd.DataFrame(ranking_records)
     if not ranking.empty:
-        ranking = ranking.sort_values("sharpe_ratio", ascending=False).reset_index(drop=True)
+        ranking = ranking.sort_values("sharpe_ratio", ascending=False).reset_index(
+            drop=True
+        )
         ranking["rank"] = range(1, len(ranking) + 1)
 
     ranking_records = ranking.to_dict(orient="records") if not ranking.empty else []

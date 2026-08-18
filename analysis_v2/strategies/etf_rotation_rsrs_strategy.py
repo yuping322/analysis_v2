@@ -177,9 +177,7 @@ class ETFRotationRSRSStrategy(BaseStrategy):
         rsrs_series: pd.Series
         if isinstance(rsrs_input, (int, float)) and not isinstance(rsrs_input, bool):
             scalar_w: float = self._scale_factor_for(float(rsrs_input))
-            rsrs_series = pd.Series(
-                scalar_w, index=mom_clean.index, dtype=float
-            )
+            rsrs_series = pd.Series(scalar_w, index=mom_clean.index, dtype=float)
         else:
             rsrs_series = self._resolve_rsrs(
                 rsrs_input,
@@ -237,9 +235,7 @@ class ETFRotationRSRSStrategy(BaseStrategy):
             rsrs_series = pd.Series(dtype=float)
 
         # Per-symbol scale
-        per_sym_scale: pd.Series = pd.Series(
-            np.nan, index=selected.index, dtype=float
-        )
+        per_sym_scale: pd.Series = pd.Series(np.nan, index=selected.index, dtype=float)
         for sym in selected.index:
             if isinstance(rsrs_series, pd.Series) and sym in rsrs_series.index:
                 per_sym_scale.loc[sym] = self._scale_factor_for(

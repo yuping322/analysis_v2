@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 try:
     import talib
+
     HAS_TALIB = True
 except Exception:
     HAS_TALIB = False
@@ -61,7 +62,9 @@ OUTPUT_ROOT = CACHE_DIR / "temp" / "research"
 # ── 帮助函数 ────────────────────────────────────────────────────────────
 
 
-def _norm_clip(series: pd.Series, low_q: float = 0.03, high_q: float = 0.97) -> pd.Series:
+def _norm_clip(
+    series: pd.Series, low_q: float = 0.03, high_q: float = 0.97
+) -> pd.Series:
     """归一化 + 去极值到 [0, 1] 区间。"""
     s = series.replace([np.inf, -np.inf], np.nan).copy()
     lo, hi = s.quantile(low_q), s.quantile(high_q)
@@ -73,35 +76,82 @@ def _norm_clip(series: pd.Series, low_q: float = 0.03, high_q: float = 0.97) -> 
 
 
 TA_FACTOR_NAMES = [
-    "rsi", "macd_hist", "stoch_kd", "cci", "willr",
-    "adx", "plus_di_minus_di", "mfi", "obv_slope", "adosc",
-    "bb_pos", "atr_pct", "mom", "trix", "ultosc",
+    "rsi",
+    "macd_hist",
+    "stoch_kd",
+    "cci",
+    "willr",
+    "adx",
+    "plus_di_minus_di",
+    "mfi",
+    "obv_slope",
+    "adosc",
+    "bb_pos",
+    "atr_pct",
+    "mom",
+    "trix",
+    "ultosc",
 ]
 
 # Profile 权重映射（从 entry_overlay/profiles.py 移植）
 PROFILES: dict[str, dict[str, float]] = {
     "general": {
-        "rsi": 1.0, "macd_hist": 1.0, "stoch_kd": 1.0, "cci": 1.0,
-        "willr": 1.0, "adx": 1.0, "plus_di_minus_di": 1.0, "mfi": 1.0,
-        "obv_slope": 1.0, "adosc": 1.0, "bb_pos": 1.0, "atr_pct": 1.0,
-        "mom": 1.0, "trix": 1.0, "ultosc": 1.0,
+        "rsi": 1.0,
+        "macd_hist": 1.0,
+        "stoch_kd": 1.0,
+        "cci": 1.0,
+        "willr": 1.0,
+        "adx": 1.0,
+        "plus_di_minus_di": 1.0,
+        "mfi": 1.0,
+        "obv_slope": 1.0,
+        "adosc": 1.0,
+        "bb_pos": 1.0,
+        "atr_pct": 1.0,
+        "mom": 1.0,
+        "trix": 1.0,
+        "ultosc": 1.0,
     },
     "trend": {
-        "rsi": 1.5, "macd_hist": 2.0, "stoch_kd": 0.5, "cci": 1.0,
-        "willr": 0.5, "adx": 2.0, "plus_di_minus_di": 2.0, "mfi": 0.5,
-        "obv_slope": 1.5, "adosc": 0.5, "bb_pos": 1.5, "atr_pct": 1.0,
-        "mom": 1.5, "trix": 2.0, "ultosc": 0.5,
+        "rsi": 1.5,
+        "macd_hist": 2.0,
+        "stoch_kd": 0.5,
+        "cci": 1.0,
+        "willr": 0.5,
+        "adx": 2.0,
+        "plus_di_minus_di": 2.0,
+        "mfi": 0.5,
+        "obv_slope": 1.5,
+        "adosc": 0.5,
+        "bb_pos": 1.5,
+        "atr_pct": 1.0,
+        "mom": 1.5,
+        "trix": 2.0,
+        "ultosc": 0.5,
     },
     "reversal": {
-        "rsi": 2.0, "macd_hist": 1.5, "stoch_kd": 2.0, "cci": 2.0,
-        "willr": 2.0, "adx": 0.5, "plus_di_minus_di": 0.5, "mfi": 1.5,
-        "obv_slope": 0.5, "adosc": 1.0, "bb_pos": 2.0, "atr_pct": 0.5,
-        "mom": 0.5, "trix": 0.5, "ultosc": 1.5,
+        "rsi": 2.0,
+        "macd_hist": 1.5,
+        "stoch_kd": 2.0,
+        "cci": 2.0,
+        "willr": 2.0,
+        "adx": 0.5,
+        "plus_di_minus_di": 0.5,
+        "mfi": 1.5,
+        "obv_slope": 0.5,
+        "adosc": 1.0,
+        "bb_pos": 2.0,
+        "atr_pct": 0.5,
+        "mom": 0.5,
+        "trix": 0.5,
+        "ultosc": 1.5,
     },
 }
 
 
-def build_profile_weights(profile: str = "general", normalize: bool = True) -> dict[str, float]:
+def build_profile_weights(
+    profile: str = "general", normalize: bool = True
+) -> dict[str, float]:
     """构建 profile 权重。"""
     weights = dict(PROFILES.get(profile, PROFILES["general"]))
     if normalize:
@@ -117,17 +167,24 @@ def _fallback_factors(df: pd.DataFrame) -> pd.DataFrame:
 
     out["rsi"] = _norm_clip(close.pct_change(6).rolling(14).mean())
     out["macd_hist"] = _norm_clip(close.ewm(span=12).mean() - close.ewm(span=26).mean())
-    kd_num = (close - low.rolling(9).min())
-    kd_den = (high.rolling(9).max() - low.rolling(9).min() + 1e-9)
+    kd_num = close - low.rolling(9).min()
+    kd_den = high.rolling(9).max() - low.rolling(9).min() + 1e-9
     out["stoch_kd"] = _norm_clip(kd_num / kd_den)
-    out["cci"] = _norm_clip((close - close.rolling(14).mean()) / (close.rolling(14).std() + 1e-9))
-    out["willr"] = _norm_clip((high.rolling(14).max() - close) / (high.rolling(14).max() - low.rolling(14).min() + 1e-9))
+    out["cci"] = _norm_clip(
+        (close - close.rolling(14).mean()) / (close.rolling(14).std() + 1e-9)
+    )
+    out["willr"] = _norm_clip(
+        (high.rolling(14).max() - close)
+        / (high.rolling(14).max() - low.rolling(14).min() + 1e-9)
+    )
     out["adx"] = 0.5
     out["plus_di_minus_di"] = _norm_clip(close.pct_change(3))
     out["mfi"] = _norm_clip((close.diff().fillna(0) * vol).rolling(14).mean())
-    out["obv_slope"] = _norm_clip(((close.diff().apply(np.sign)).fillna(0) * vol).cumsum().diff(5))
+    out["obv_slope"] = _norm_clip(
+        ((close.diff().apply(np.sign)).fillna(0) * vol).cumsum().diff(5)
+    )
     adosc_num = (close - low) - (high - close)
-    adosc_den = (high - low + 1e-9)
+    adosc_den = high - low + 1e-9
     out["adosc"] = _norm_clip(adosc_num / adosc_den * vol)
     bb_mid = close.rolling(20).mean()
     bb_std = close.rolling(20).std() + 1e-9
@@ -175,7 +232,9 @@ def _talib_compute(df: pd.DataFrame) -> pd.DataFrame:
     out["cci"] = talib.CCI(high, low, close, 14)
     out["willr"] = -talib.WILLR(high, low, close, 14)
     out["adx"] = talib.ADX(high, low, close, 14)
-    out["plus_di_minus_di"] = talib.PLUS_DI(high, low, close, 14) - talib.MINUS_DI(high, low, close, 14)
+    out["plus_di_minus_di"] = talib.PLUS_DI(high, low, close, 14) - talib.MINUS_DI(
+        high, low, close, 14
+    )
 
     if vol is not None:
         out["mfi"] = talib.MFI(high, low, close, vol, 14)
@@ -206,6 +265,7 @@ def _talib_compute(df: pd.DataFrame) -> pd.DataFrame:
 @dataclass
 class EntryOverlayConfig:
     """入场叠加配置。"""
+
     mode: str = "rank_filter"  # "rank_filter" | "timing_only"
     profile: str = "general"
     min_score_to_buy: float = 0.58
@@ -217,6 +277,7 @@ class EntryOverlayConfig:
 @dataclass
 class EntryDecision:
     """入场决策。"""
+
     score: float
     should_buy: bool
     best_times: list[tuple[pd.Timestamp, float]]
@@ -264,8 +325,13 @@ class EntryOverlayEngine:
             if ts not in factors.index:
                 continue
             row = factors.loc[ts]
-            s = sum(float(row.get(k, 0.5)) * self.weights.get(k, 1.0)
-                    for k in TA_FACTOR_NAMES) / denom
+            s = (
+                sum(
+                    float(row.get(k, 0.5)) * self.weights.get(k, 1.0)
+                    for k in TA_FACTOR_NAMES
+                )
+                / denom
+            )
             scores.append((ts, s))
 
         scores.sort(key=lambda x: x[1], reverse=True)
@@ -281,13 +347,16 @@ class EntryOverlayEngine:
         best_times = self.rank_candidate_times(bars, candidate_idx)
 
         should_buy = (
-            True if self.conf.mode == "timing_only"
+            True
+            if self.conf.mode == "timing_only"
             else score >= self.conf.min_score_to_buy
         )
 
         return EntryDecision(
-            score=score, should_buy=should_buy,
-            best_times=best_times, factor_contrib=contrib,
+            score=score,
+            should_buy=should_buy,
+            best_times=best_times,
+            factor_contrib=contrib,
         )
 
 
@@ -397,14 +466,15 @@ def analyze_symbol(
         "date_range": f"{start} → {end}",
         "n_bars": len(bars),
         "latest_close": float(bars["close"].iloc[-1]),
-        "latest_change_pct": float(bars["change_pct"].iloc[-1]) if "change_pct" in bars.columns else 0.0,
+        "latest_change_pct": float(bars["change_pct"].iloc[-1])
+        if "change_pct" in bars.columns
+        else 0.0,
         "score": decision.score,
         "should_buy": decision.should_buy,
         "profile": profile,
         "factors": latest_factors,
         "top_contributors": [
-            {"factor": k, "contribution": round(v, 4)}
-            for k, v in contrib_ranked[:5]
+            {"factor": k, "contribution": round(v, 4)} for k, v in contrib_ranked[:5]
         ],
     }
 
@@ -430,13 +500,15 @@ def run_grid_search(
                 build_profile_weights(profile, True),
             )
             decision = engine.decide(bars)
-            results.append({
-                "symbol": symbol,
-                "profile": profile,
-                "threshold": th,
-                "score": round(decision.score, 4),
-                "should_buy": decision.should_buy,
-            })
+            results.append(
+                {
+                    "symbol": symbol,
+                    "profile": profile,
+                    "threshold": th,
+                    "score": round(decision.score, 4),
+                    "should_buy": decision.should_buy,
+                }
+            )
 
     return results
 
@@ -446,22 +518,22 @@ def run_grid_search(
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Entry Overlay — 入场叠加引擎")
-    p.add_argument("--symbol", default="000300.SH",
-                    help="标的代码（默认沪深300）")
+    p.add_argument("--symbol", default="000300.SH", help="标的代码（默认沪深300）")
     p.add_argument("--start", default="2026-06-01", help="数据起始日期")
     p.add_argument("--end", default="2026-07-01", help="数据结束日期")
-    p.add_argument("--profile", choices=list(PROFILES.keys()), default="general",
-                    help="因子权重配置")
-    p.add_argument("--bar-count", type=int, default=240,
-                    help="因子计算回溯 bar 数")
-    p.add_argument("--min-score", type=float, default=0.58,
-                    help="买入最低分数")
-    p.add_argument("--grid-search", action="store_true",
-                    help="执行参数搜索")
-    p.add_argument("--top-n", type=int, default=10,
-                    help="最多分析标的数（用于批量）")
-    p.add_argument("--from-stocks", action="store_true",
-                    help="从当前活跃股加载，不指定 symbol")
+    p.add_argument(
+        "--profile",
+        choices=list(PROFILES.keys()),
+        default="general",
+        help="因子权重配置",
+    )
+    p.add_argument("--bar-count", type=int, default=240, help="因子计算回溯 bar 数")
+    p.add_argument("--min-score", type=float, default=0.58, help="买入最低分数")
+    p.add_argument("--grid-search", action="store_true", help="执行参数搜索")
+    p.add_argument("--top-n", type=int, default=10, help="最多分析标的数（用于批量）")
+    p.add_argument(
+        "--from-stocks", action="store_true", help="从当前活跃股加载，不指定 symbol"
+    )
     p.add_argument("--verbose", "-v", action="store_true", help="详细日志")
     return p
 
@@ -515,10 +587,10 @@ def main() -> None:
         symbols = [args.symbol]
         if args.from_stocks:
             symbols = load_top_stocks(args.top_n, args.end)
-        logger.info("参数搜索: %d 标的 × %d profiles × 4 阈值",
-                     len(symbols), len(PROFILES))
-        results = run_grid_search(symbols, args.start, args.end,
-                                   list(PROFILES.keys()))
+        logger.info(
+            "参数搜索: %d 标的 × %d profiles × 4 阈值", len(symbols), len(PROFILES)
+        )
+        results = run_grid_search(symbols, args.start, args.end, list(PROFILES.keys()))
     else:
         symbols = [args.symbol]
         if args.from_stocks:
@@ -527,9 +599,15 @@ def main() -> None:
         results = []
         for sym in symbols:
             logger.info("分析 %s ...", sym)
-            results.append(analyze_symbol(
-                sym, args.start, args.end, args.profile, args.bar_count,
-            ))
+            results.append(
+                analyze_symbol(
+                    sym,
+                    args.start,
+                    args.end,
+                    args.profile,
+                    args.bar_count,
+                )
+            )
 
     report_str = _make_report(results, args)
 
@@ -556,7 +634,8 @@ def main() -> None:
     with open(out_dir / "report.md", "w", encoding="utf-8") as f:
         f.write(report_str)
     manifest = {
-        "run_id": run_id, "cmd": "entry_overlay_ta",
+        "run_id": run_id,
+        "cmd": "entry_overlay_ta",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "exit_code": 0,
     }

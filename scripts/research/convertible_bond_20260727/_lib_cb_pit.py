@@ -7,6 +7,7 @@ tushare cb_share 表：ts_code, publish_date, end_date, convert_price_initial, c
   - convert_price 变化 = 转股价格调整（下修/强赎等）
   - publish_date = 调整公告日，end_date = 调整生效日
 """
+
 from __future__ import annotations
 
 import logging
@@ -35,9 +36,7 @@ def verify_pit(
         }
 
     daily = daily.copy()
-    daily["trade_date"] = pd.to_datetime(
-        daily.get("trade_date", daily.get("date"))
-    )
+    daily["trade_date"] = pd.to_datetime(daily.get("trade_date", daily.get("date")))
 
     # 如果没有 share_df，仅检查 terms 中的事件
     if share is None or share.empty:
@@ -51,7 +50,11 @@ def verify_pit(
     probed: list[str] = []
 
     # 抽选有 convert_price 变化事件的券
-    share_changed = share[share["convert_price"] != share["convert_price_initial"]] if "convert_price" in share.columns else share.head(n_probe)
+    share_changed = (
+        share[share["convert_price"] != share["convert_price_initial"]]
+        if "convert_price" in share.columns
+        else share.head(n_probe)
+    )
 
     for _, row in share_changed.head(n_probe).iterrows():
         ts_code = str(row.get("ts_code", ""))
@@ -59,7 +62,11 @@ def verify_pit(
             continue
         probed.append(ts_code)
 
-        eff_date = row.get("end_date") if pd.notna(row.get("end_date")) else row.get("publish_date")
+        eff_date = (
+            row.get("end_date")
+            if pd.notna(row.get("end_date"))
+            else row.get("publish_date")
+        )
         if pd.isna(eff_date):
             continue
         eff_date = pd.Timestamp(eff_date)
@@ -79,13 +86,15 @@ def verify_pit(
         before_mean = float(before.mean())
         after_mean = float(after.mean())
         if abs(before_mean - after_mean) < 0.5:
-            mismatches.append({
-                "ts_code": ts_code,
-                "effective_date": str(eff_date.date()),
-                "before_mean_close": round(before_mean, 2),
-                "after_mean_close": round(after_mean, 2),
-                "note": "no visible price shift",
-            })
+            mismatches.append(
+                {
+                    "ts_code": ts_code,
+                    "effective_date": str(eff_date.date()),
+                    "before_mean_close": round(before_mean, 2),
+                    "after_mean_close": round(after_mean, 2),
+                    "note": "no visible price shift",
+                }
+            )
 
     pit_pass = len(mismatches) <= 1
     return {
@@ -127,12 +136,20 @@ def _verify_via_terms(
             continue
         probed.append(ts_code)
 
-        ann_dt = pd.Timestamp(row.get("ann_date")) if pd.notna(row.get("ann_date")) else None
-        call_dt = pd.Timestamp(row.get("call_date")) if pd.notna(row.get("call_date")) else ann_dt
+        ann_dt = (
+            pd.Timestamp(row.get("ann_date")) if pd.notna(row.get("ann_date")) else None
+        )
+        call_dt = (
+            pd.Timestamp(row.get("call_date"))
+            if pd.notna(row.get("call_date"))
+            else ann_dt
+        )
         if ann_dt is None and call_dt is None:
             continue
 
-        bond_daily = daily[daily["ts_code"] == ts_code].set_index("trade_date").sort_index()
+        bond_daily = (
+            daily[daily["ts_code"] == ts_code].set_index("trade_date").sort_index()
+        )
         if bond_daily.empty:
             mismatches.append({"ts_code": ts_code, "issue": "no daily data"})
             continue

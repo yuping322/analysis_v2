@@ -18,6 +18,7 @@ from analysis_v2.factors import FactorBase, FactorRegistry
 
 # ── helpers ─────────────────────────────────────────────────────────
 
+
 def _make_mock_factor(series: pd.Series) -> FactorBase:
     """Create a minimal FactorBase subclass that returns a fixed series."""
     mock = MagicMock(spec=FactorBase)
@@ -68,6 +69,7 @@ def _mock_ds_with_valuation(
 # G_PER tests
 # ====================================================================
 
+
 class TestGPERFactor:
     """G_PER = np_parent_growth / pe_ratio."""
 
@@ -99,8 +101,12 @@ class TestGPERFactor:
     def test_basic_compute(self, factor):
         dates = _make_daily_index(20)
         idx = dates[:10]
-        growth = pd.Series([0.10, 0.15, 0.20, 0.05, 0.25, 0.30, 0.12, 0.18, 0.22, 0.08], index=idx)
-        pe = pd.Series([10.0, 12.0, 15.0, 8.0, 20.0, 25.0, 11.0, 14.0, 18.0, 9.0], index=idx)
+        growth = pd.Series(
+            [0.10, 0.15, 0.20, 0.05, 0.25, 0.30, 0.12, 0.18, 0.22, 0.08], index=idx
+        )
+        pe = pd.Series(
+            [10.0, 12.0, 15.0, 8.0, 20.0, 25.0, 11.0, 14.0, 18.0, 9.0], index=idx
+        )
         self._reg(self.DEP_GROWTH, growth)
         self._reg(self.DEP_PE, pe)
 
@@ -214,12 +220,15 @@ class TestGPERFactor:
 
         assert not result.empty
         expected = growth / pe
-        np.testing.assert_allclose(result["TEST.SZ"].values, expected.values, atol=1e-10)
+        np.testing.assert_allclose(
+            result["TEST.SZ"].values, expected.values, atol=1e-10
+        )
 
 
 # ====================================================================
 # PB_ROE tests
 # ====================================================================
+
 
 class TestPBRoeFactor:
     """PB_ROE = pb_ratio / roe_ttm."""
@@ -365,4 +374,6 @@ class TestPBRoeFactor:
 
         assert not result.empty
         expected = pb / roe
-        np.testing.assert_allclose(result["TEST.SZ"].values, expected.values, atol=1e-10)
+        np.testing.assert_allclose(
+            result["TEST.SZ"].values, expected.values, atol=1e-10
+        )

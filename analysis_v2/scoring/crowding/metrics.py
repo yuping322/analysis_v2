@@ -37,7 +37,9 @@ class CrowdingMetrics:
         if self.hhi > cfg.hhi_yellow:
             score = 100.0
         elif self.hhi > cfg.hhi_green:
-            score = (self.hhi - cfg.hhi_green) / (cfg.hhi_yellow - cfg.hhi_green) * 100.0
+            score = (
+                (self.hhi - cfg.hhi_green) / (cfg.hhi_yellow - cfg.hhi_green) * 100.0
+            )
         return min(score, 100.0)
 
     def style_exposure_score(self, cfg: object) -> float:
@@ -45,19 +47,32 @@ class CrowdingMetrics:
             return 100.0
         if self.max_style_exposure <= cfg.style_exposure_green:
             return 0.0
-        return (self.max_style_exposure - cfg.style_exposure_green) / (
-            cfg.style_exposure_yellow - cfg.style_exposure_green
-        ) * 100.0
+        return (
+            (self.max_style_exposure - cfg.style_exposure_green)
+            / (cfg.style_exposure_yellow - cfg.style_exposure_green)
+            * 100.0
+        )
 
     def correlation_score(self, cfg: object) -> float:
         if self.r_inflate >= cfg.r_inflate_yellow or self.r_avg >= cfg.r_avg_yellow:
             return 100.0
         if self.r_inflate <= cfg.r_inflate_green and self.r_avg <= cfg.r_avg_green:
             return 0.0
-        inflate_part = max(0.0, (self.r_inflate - cfg.r_inflate_green) / (
-            cfg.r_inflate_yellow - cfg.r_inflate_green)) * 0.5
-        avg_part = max(0.0, (self.r_avg - cfg.r_avg_green) / (
-            cfg.r_avg_yellow - cfg.r_avg_green)) * 0.5
+        inflate_part = (
+            max(
+                0.0,
+                (self.r_inflate - cfg.r_inflate_green)
+                / (cfg.r_inflate_yellow - cfg.r_inflate_green),
+            )
+            * 0.5
+        )
+        avg_part = (
+            max(
+                0.0,
+                (self.r_avg - cfg.r_avg_green) / (cfg.r_avg_yellow - cfg.r_avg_green),
+            )
+            * 0.5
+        )
         return (inflate_part + avg_part) * 100.0
 
     def volatility_score(self, cfg: object) -> float:
@@ -68,9 +83,21 @@ class CrowdingMetrics:
         return (self.ve - cfg.ve_green) / (cfg.ve_yellow - cfg.ve_green) * 100.0
 
     def liquidity_score(self, cfg: object) -> float:
-        threshold = cfg.smallcap_liquidity_yellow if self.smallcap_adjusted_overlap is not None else cfg.liquidity_yellow
-        green = cfg.smallcap_liquidity_green if self.smallcap_adjusted_overlap is not None else cfg.liquidity_green
-        val = self.smallcap_adjusted_overlap if self.smallcap_adjusted_overlap is not None else self.overlap_ratio
+        threshold = (
+            cfg.smallcap_liquidity_yellow
+            if self.smallcap_adjusted_overlap is not None
+            else cfg.liquidity_yellow
+        )
+        green = (
+            cfg.smallcap_liquidity_green
+            if self.smallcap_adjusted_overlap is not None
+            else cfg.liquidity_green
+        )
+        val = (
+            self.smallcap_adjusted_overlap
+            if self.smallcap_adjusted_overlap is not None
+            else self.overlap_ratio
+        )
         if val >= threshold:
             return 100.0
         if val <= green:
@@ -84,7 +111,7 @@ def compute_weight_concentration(
     names = list(weights.keys())
     w = np.array([weights[n] for n in names])
     w = w / w.sum()
-    hhi = float(np.sum(w ** 2))
+    hhi = float(np.sum(w**2))
     idx = np.argsort(-w)
     cr3 = float(w[idx[:3]].sum())
     cr5 = float(w[idx[:5]].sum())
@@ -101,13 +128,14 @@ def compute_style_exposure_concentration(
         total_exposure: dict[str, float] = {}
         for style_name, factor_ret in style_factors.items():
             exposures = []
-            for s_name, s_ret in strategy_returns.items():
+            for _s_name, s_ret in strategy_returns.items():
                 common = s_ret.dropna().index.intersection(factor_ret.dropna().index)
                 if len(common) < window:
                     continue
-                beta = np.cov(s_ret.loc[common].values[-window:],
-                              factor_ret.loc[common].values[-window:])[0, 1] / (
-                    np.var(factor_ret.loc[common].values[-window:]) + 1e-10)
+                beta = np.cov(
+                    s_ret.loc[common].values[-window:],
+                    factor_ret.loc[common].values[-window:],
+                )[0, 1] / (np.var(factor_ret.loc[common].values[-window:]) + 1e-10)
                 exposures.append(abs(beta))
             total_exposure[style_name] = float(np.mean(exposures)) if exposures else 0.0
 
@@ -116,13 +144,14 @@ def compute_style_exposure_concentration(
 
     if market_returns is not None:
         betas: list[float] = []
-        for s_name, s_ret in strategy_returns.items():
+        for _s_name, s_ret in strategy_returns.items():
             common = s_ret.dropna().index.intersection(market_returns.dropna().index)
             if len(common) < window:
                 continue
-            beta = np.cov(s_ret.loc[common].values[-window:],
-                          market_returns.loc[common].values[-window:])[0, 1] / (
-                np.var(market_returns.loc[common].values[-window:]) + 1e-10)
+            beta = np.cov(
+                s_ret.loc[common].values[-window:],
+                market_returns.loc[common].values[-window:],
+            )[0, 1] / (np.var(market_returns.loc[common].values[-window:]) + 1e-10)
             betas.append(abs(beta))
         avg_beta = float(np.mean(betas)) if betas else 0.0
         return avg_beta, {"market_beta": avg_beta}
@@ -142,7 +171,11 @@ def compute_correlation_inflation(
 
     returns_df = pd.DataFrame(strategy_returns)
     recent = returns_df.iloc[-window:]
-    baseline = returns_df.iloc[-baseline_window:] if len(returns_df) >= baseline_window else returns_df
+    baseline = (
+        returns_df.iloc[-baseline_window:]
+        if len(returns_df) >= baseline_window
+        else returns_df
+    )
 
     recent_corr = recent.corr().values
     baseline_corr = baseline.corr().values
@@ -156,7 +189,9 @@ def compute_correlation_inflation(
 
     r_avg = float(np.mean(np.abs(recent_vals))) if len(recent_vals) > 0 else 0.0
     r_max = float(np.max(np.abs(recent_vals))) if len(recent_vals) > 0 else 0.0
-    baseline_avg = float(np.mean(np.abs(baseline_vals))) if len(baseline_vals) > 0 else 0.0
+    baseline_avg = (
+        float(np.mean(np.abs(baseline_vals))) if len(baseline_vals) > 0 else 0.0
+    )
     r_inflate = r_avg / max(baseline_avg, 1e-10)
 
     return r_avg, r_inflate, r_max
@@ -181,7 +216,7 @@ def compute_volatility_expansion(
 
     ind_vols = np.array([returns_df[c].std() * np.sqrt(252) for c in names])
     ind_vols = ind_vols[np.isfinite(ind_vols)]
-    weighted_vol = float(w[:len(ind_vols)] @ ind_vols) if len(ind_vols) > 0 else 0.0
+    weighted_vol = float(w[: len(ind_vols)] @ ind_vols) if len(ind_vols) > 0 else 0.0
 
     if weighted_vol < 1e-10:
         return 1.0
@@ -211,12 +246,16 @@ def compute_liquidity_crowding(
         n = len(names)
         totals = overlap_matrix.sum(axis=1) / max(n - 1, 1)
         raw = float(totals.mean())
-        top_vals = np.sort(totals.values)[-max(1, int(n * 0.2)):]
+        top_vals = np.sort(totals.values)[-max(1, int(n * 0.2)) :]
         avg_overlap = float(top_vals.mean()) if len(top_vals) > 0 else 0.0
     else:
         return 0.0, None
 
-    adjusted = min(avg_overlap * (1.0 + smallcap_threshold), 1.0) if smallcap_threshold else None
+    adjusted = (
+        min(avg_overlap * (1.0 + smallcap_threshold), 1.0)
+        if smallcap_threshold
+        else None
+    )
     return avg_overlap, adjusted
 
 
@@ -240,15 +279,21 @@ def compute_all_metrics(
     )
     ve = compute_volatility_expansion(strategy_returns, strategy_weights, window)
     overlap, adjusted = compute_liquidity_crowding(
-        holdings_overlap, strategy_holdings,
-        smallcap_threshold=0.1 if is_smallcap_focused else None
+        holdings_overlap,
+        strategy_holdings,
+        smallcap_threshold=0.1 if is_smallcap_focused else None,
     )
 
     return CrowdingMetrics(
-        hhi=hhi, cr3=cr3, cr5=cr5,
+        hhi=hhi,
+        cr3=cr3,
+        cr5=cr5,
         max_style_exposure=max_style,
         style_exposures=style_exposures,
-        r_avg=r_avg, r_inflate=r_inflate, r_max=r_max,
-        ve=ve, overlap_ratio=overlap,
+        r_avg=r_avg,
+        r_inflate=r_inflate,
+        r_max=r_max,
+        ve=ve,
+        overlap_ratio=overlap,
         smallcap_adjusted_overlap=adjusted,
     )

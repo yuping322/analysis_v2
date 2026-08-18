@@ -9,6 +9,7 @@ WQGate — WQ Brain IS 验证桥接。
   - mock: 随机生成符合 WQ 量级的 Sharpe/Fitness — 已废弃，仅为兼容保留
   - live: 通过 HTTP 调用真实 WQ API
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -85,7 +86,11 @@ class WQGate(Gate):
             returns_panel = next(iter(ctx.returns_panel.values()))
 
         n_obs = 0
-        if returns_panel is not None and not factor_panel.empty and not returns_panel.empty:
+        if (
+            returns_panel is not None
+            and not factor_panel.empty
+            and not returns_panel.empty
+        ):
             ic_series = cross_sectional_ic(factor_panel, returns_panel).dropna()
             n_obs = len(ic_series)
         else:
@@ -134,7 +139,9 @@ class WQGate(Gate):
         if wq_pass:
             recommendations.append("WQ IS 验证通过，进入 Cloud OOS 跟踪")
         else:
-            recommendations.append(f"WQ Sharpe {wq_sharpe:.3f} < {self.min_sharpe}，检查因子方向/表达式")
+            recommendations.append(
+                f"WQ Sharpe {wq_sharpe:.3f} < {self.min_sharpe}，检查因子方向/表达式"
+            )
             if abs(ic_mean) < 0.01:
                 recommendations.append("因子 IC 接近零，考虑改用更显著的算子结构")
 
@@ -160,11 +167,13 @@ class WQGate(Gate):
         try:
             import urllib.request
 
-            payload = json.dumps({
-                "expression": expression,
-                "universe": ctx.universe,
-                "horizon": ctx.config.get("horizon", 1),
-            }).encode()
+            payload = json.dumps(
+                {
+                    "expression": expression,
+                    "universe": ctx.universe,
+                    "horizon": ctx.config.get("horizon", 1),
+                }
+            ).encode()
 
             req = urllib.request.Request(
                 self.api_url,

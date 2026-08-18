@@ -2,7 +2,7 @@
 """
 因子 × 市场状态 IC 热力图 — Phase 1a
 
-对每个商业因子，计算其在 QUIET / HIGH_VOL / TRENDING_UP / TRENDING_DOWN 
+对每个商业因子，计算其在 QUIET / HIGH_VOL / TRENDING_UP / TRENDING_DOWN
 四种市场状态下的条件 IC，与全样本 IC 对比。
 
 方法：
@@ -74,8 +74,7 @@ def load_csi300() -> pd.DataFrame:
         """).df()
     con.close()
     df["date"] = pd.to_datetime(df["date"])
-    df = df.set_index("date")
-    return df
+    return df.set_index("date")
 
 
 def compute_market_regimes(csi300: pd.DataFrame) -> pd.Series:
@@ -98,11 +97,13 @@ def compute_market_regimes(csi300: pd.DataFrame) -> pd.Series:
     csi300 = csi300.sort_index()
 
     for idx, row in csi300.iterrows():
-        bars.append({
-            "close": float(row["close"]),
-            "high": float(row["high"]),
-            "low": float(row["low"]),
-        })
+        bars.append(
+            {
+                "close": float(row["close"]),
+                "high": float(row["high"]),
+                "low": float(row["low"]),
+            }
+        )
         date_index.append(idx)
 
         result = detector.detect(bars, window=14)
@@ -115,7 +116,11 @@ def compute_market_regimes(csi300: pd.DataFrame) -> pd.Series:
             regime_labels[idx] = "HIGH_VOL"
         elif base_regime == Regime.TRENDING:
             # Split by direction
-            ret_1d = row["close"] / csi300.shift(1).loc[idx, "close"] - 1 if idx != date_index[0] else 0
+            ret_1d = (
+                row["close"] / csi300.shift(1).loc[idx, "close"] - 1
+                if idx != date_index[0]
+                else 0
+            )
             if ret_1d >= 0:
                 regime_labels[idx] = "TRENDING_UP"
             else:
@@ -128,9 +133,7 @@ def compute_market_regimes(csi300: pd.DataFrame) -> pd.Series:
 
 # ── Step 2: Load factor data & compute IC ────────────────────
 def compute_daily_ic(
-    factor_df: pd.DataFrame,
-    factor_names: list[str],
-    min_stocks: int = 30
+    factor_df: pd.DataFrame, factor_names: list[str], min_stocks: int = 30
 ) -> dict[str, float]:
     """Compute Spearman IC for all factors on a single day.
 
@@ -192,8 +195,7 @@ def load_factor_csv(date_str: str) -> pd.DataFrame:
     if not path.exists():
         return pd.DataFrame()
     try:
-        df = pd.read_csv(path)
-        return df
+        return pd.read_csv(path)
     except Exception:
         return pd.DataFrame()
 
@@ -207,9 +209,19 @@ def get_factor_names(year: int = 2024) -> list[str]:
 
     df = pd.read_csv(csvs[0])
     meta_cols = {
-        "instrument", "trade_date", "close", "open", "high", "low",
-        "amount", "volume", "is_suspended", "is_st", "risk_flag",
-        "is_limit", "future_return_1d",
+        "instrument",
+        "trade_date",
+        "close",
+        "open",
+        "high",
+        "low",
+        "amount",
+        "volume",
+        "is_suspended",
+        "is_st",
+        "risk_flag",
+        "is_limit",
+        "future_return_1d",
     }
     return [c for c in df.columns if c not in meta_cols]
 
@@ -220,7 +232,9 @@ def main():
     parser.add_argument("--start", default="2020-01-01", help="起始日期")
     parser.add_argument("--end", default="2026-06-30", help="截止日期")
     parser.add_argument("--min-stocks", type=int, default=30, help="最小股票数")
-    parser.add_argument("--output-prefix", default="factor_ic_by_regime", help="输出前缀")
+    parser.add_argument(
+        "--output-prefix", default="factor_ic_by_regime", help="输出前缀"
+    )
     args = parser.parse_args()
 
     rid = run_id()
@@ -233,7 +247,9 @@ def main():
     # ── Step 1: Regimes ──
     print("\n[1/4] Loading CSI300 and computing regimes...")
     csi300 = load_csi300()
-    print(f"  CSI300: {len(csi300)} trading days ({csi300.index[0].date()} to {csi300.index[-1].date()})")
+    print(
+        f"  CSI300: {len(csi300)} trading days ({csi300.index[0].date()} to {csi300.index[-1].date()})"
+    )
 
     regimes = compute_market_regimes(csi300)
     print("  Regime distribution:")
@@ -309,7 +325,9 @@ def main():
         processed += 1
 
         if processed % 100 == 0:
-            print(f"  ... processed {processed} days (errors={errors}, skipped={skip_small})")
+            print(
+                f"  ... processed {processed} days (errors={errors}, skipped={skip_small})"
+            )
 
     print(f"  Processed: {processed} days, errors: {errors}, skipped: {skip_small}")
     print(f"  Factors with data: {len(ic_accumulator)}")
@@ -391,7 +409,9 @@ def main():
         results_rows.append(row)
 
     results_df = pd.DataFrame(results_rows)
-    results_df = results_df.sort_values("full_icir", ascending=False).reset_index(drop=True)
+    results_df = results_df.sort_values("full_icir", ascending=False).reset_index(
+        drop=True
+    )
 
     # Save full matrix
     csv_path = out_dir / f"{args.output_prefix}_v1.csv"
@@ -415,15 +435,17 @@ def main():
             continue
 
         for _, r in sub.iterrows():
-            top_rows.append({
-                "factor": r["factor"],
-                "regime": regime_name,
-                "ic": r.get(ic_col, None),
-                "icir": r.get(icir_col, None),
-                "n_days": r.get(n_col, 0),
-                "full_ic": r["full_ic"],
-                "full_ir": r["full_icir"],
-            })
+            top_rows.append(
+                {
+                    "factor": r["factor"],
+                    "regime": regime_name,
+                    "ic": r.get(ic_col, None),
+                    "icir": r.get(icir_col, None),
+                    "n_days": r.get(n_col, 0),
+                    "full_ic": r["full_ic"],
+                    "full_ir": r["full_icir"],
+                }
+            )
 
     top_df = pd.DataFrame(top_rows)
     top_csv = out_dir / f"{args.output_prefix}_top{top_n}.csv"
@@ -444,12 +466,24 @@ def main():
             "n_days": int(regime_series.value_counts().get(regime_name, 0)),
             "n_factors_with_data": len(sub),
             "top5_by_ic": list(
-                sub.sort_values(ic_col, ascending=False).head(5)
-                .apply(lambda r: {"factor": r["factor"], "ic": r[ic_col], "ir": r.get(ir_col, None)}, axis=1)
+                sub.sort_values(ic_col, ascending=False)
+                .head(5)
+                .apply(
+                    lambda r: {
+                        "factor": r["factor"],
+                        "ic": r[ic_col],
+                        "ir": r.get(ir_col, None),
+                    },
+                    axis=1,
+                )
             ),
             "top5_by_ir": list(
-                sub.sort_values(ir_col, ascending=False).head(5)
-                .apply(lambda r: {"factor": r["factor"], "ic": r[ic_col], "ir": r[ir_col]}, axis=1)
+                sub.sort_values(ir_col, ascending=False)
+                .head(5)
+                .apply(
+                    lambda r: {"factor": r["factor"], "ic": r[ic_col], "ir": r[ir_col]},
+                    axis=1,
+                )
             ),
             "best_sector": "",  # TODO: group by factor family
         }
@@ -477,7 +511,7 @@ def main():
     print(f"\n  Done in {total_elapsed:.0f}s → {out_dir}/")
 
     # Print regime distribution
-    print(f"\n  {'='*60}")
+    print(f"\n  {'=' * 60}")
     print("  Regime Distribution:")
     for label, cnt in regimes.value_counts().sort_values(ascending=False).items():
         pct = cnt / len(regimes) * 100

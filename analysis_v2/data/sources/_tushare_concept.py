@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 
 def _normalize_ymd_col(df: pd.DataFrame, col: str) -> pd.DataFrame:
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if col in df.columns:
         df[col] = pd.to_datetime(df[col], format="%Y%m%d", errors="coerce").dt.strftime(
@@ -35,14 +35,14 @@ def _normalize_ymd_col(df: pd.DataFrame, col: str) -> pd.DataFrame:
     return df
 
 
-def _fetch_concept_list(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_concept_list(
+    source: Any,
     pro: Any,
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
-    symbols: Sequence[str] | None,  # noqa: ARG001
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.ths_index()（同花顺概念/行业指数列表）。未经真实验证——字段名
     基于 Tushare 官方文档（ts_code/name/count/exchange/list_date/type）。
@@ -53,30 +53,41 @@ def _fetch_concept_list(  # noqa: PLR0913
     source 字段（区分概念分类来源）固定填 "ths"——ths_index 只返回同花顺
     自己的概念分类体系，没有"来源"的原始字段可映射。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.ths_index()
     if raw is None or raw.empty:
         return pd.DataFrame()
-    col_map = {"ts_code": "concept_code", "name": "concept_name", "count": "stock_count"}
+    col_map = {
+        "ts_code": "concept_code",
+        "name": "concept_name",
+        "count": "stock_count",
+    }
     df = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
     df["source"] = "ths"
     df["fetch_date"] = shanghai_today()
     df["_source"] = "tushare"
-    keep = ["concept_code", "concept_name", "stock_count", "source", "fetch_date", "_source"]
+    keep = [
+        "concept_code",
+        "concept_name",
+        "stock_count",
+        "source",
+        "fetch_date",
+        "_source",
+    ]
     for col in keep:
         if col not in df.columns:
             df[col] = pd.NA
     return df[keep]
 
 
-def _fetch_concept_member(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_concept_member(
+    source: Any,
     pro: Any,
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
+    adjust: str | None = None,
     manager: Any = None,
 ) -> pd.DataFrame:
     """pro.ths_member(ts_code=concept_code)（同花顺概念成分股）。未经真实
@@ -95,12 +106,16 @@ def _fetch_concept_member(  # noqa: PLR0913
     ths_member 一次只认一个概念代码，没有批量参数，所以是逐个循环，不是
     一次性传逗号分隔列表（与 ths_index 不同）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     concept_codes = list(symbols) if symbols else []
     if not concept_codes and manager is not None:
         listing = manager.read("concept_list")
-        if listing is not None and not listing.empty and "concept_code" in listing.columns:
+        if (
+            listing is not None
+            and not listing.empty
+            and "concept_code" in listing.columns
+        ):
             concept_codes = sorted(listing["concept_code"].dropna().unique().tolist())
     if not concept_codes:
         return pd.DataFrame()
@@ -113,7 +128,11 @@ def _fetch_concept_member(  # noqa: PLR0913
     if not frames:
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True)
-    col_map = {"ts_code": "concept_code", "con_code": "symbol", "in_date": "include_date"}
+    col_map = {
+        "ts_code": "concept_code",
+        "con_code": "symbol",
+        "in_date": "include_date",
+    }
     df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
     df = _normalize_ymd_col(df, "include_date")
     df["fetch_date"] = shanghai_today()
@@ -124,14 +143,14 @@ def _fetch_concept_member(  # noqa: PLR0913
     return df[keep]
 
 
-def _fetch_name_history(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_name_history(
+    source: Any,
     pro: Any,
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.namechange(ts_code=symbol)（股票曾用名）。未经真实验证——字段
     名基于 Tushare 官方文档（ts_code/name/start_date/end_date/ann_date/
@@ -143,7 +162,7 @@ def _fetch_name_history(  # noqa: PLR0913
     schemas/contracts/concept.py::_fill_name_history_old_new（transform）
     里做，不在这里算。这里只把原始列改名。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame()
@@ -160,21 +179,28 @@ def _fetch_name_history(  # noqa: PLR0913
     df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
     df = _normalize_ymd_col(df, "effective_date")
     df["_source"] = "tushare"
-    keep = ["symbol", "effective_date", "old_name", "new_name", "change_reason", "_source"]
+    keep = [
+        "symbol",
+        "effective_date",
+        "old_name",
+        "new_name",
+        "change_reason",
+        "_source",
+    ]
     for col in keep:
         if col not in df.columns:
             df[col] = pd.NA
     return df[keep]
 
 
-def _fetch_st_history(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_st_history(
+    source: Any,
     pro: Any,
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
-    symbols: Sequence[str] | None,  # noqa: ARG001
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.stock_basic(list_status="L")。旧 adapter（get_st_stocks,
     tushare_adapter.py:2160）返回的是纯 list[str]（当前在市的 ST 股票代码
@@ -186,7 +212,7 @@ def _fetch_st_history(  # noqa: PLR0913
     当次抓取日期（fetch snapshot 的日期，不是 ST 生效日期——Tushare
     stock_basic 不提供 ST 生效日期，这是已知缺口）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.stock_basic(list_status="L", fields="ts_code,name")
     if raw is None or raw.empty:

@@ -7,6 +7,7 @@
 4. 复权一致性（close vs 上一日 close*pre_close）
 5. 数据源稳定性：早期 vs 近期
 """
+
 from __future__ import annotations
 
 import sys
@@ -17,7 +18,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -57,7 +60,9 @@ def diagnose_data_quality(daily: pd.DataFrame) -> dict:
     # 5. 时间序列缺口：每只券应该连续5个交易日
     daily_sorted = daily.sort_values(["ts_code", "trade_date"])
     daily_sorted["prev_date"] = daily_sorted.groupby("ts_code")["trade_date"].shift(1)
-    daily_sorted["date_gap_days"] = (daily_sorted["trade_date"] - daily_sorted["prev_date"]).dt.days
+    daily_sorted["date_gap_days"] = (
+        daily_sorted["trade_date"] - daily_sorted["prev_date"]
+    ).dt.days
     gaps = daily_sorted[daily_sorted["date_gap_days"] > 10]  # >10日 即长假/停牌
     n_gaps = len(gaps)
 
@@ -69,7 +74,9 @@ def diagnose_data_quality(daily: pd.DataFrame) -> dict:
     # 7. 同券内 prev_close 与 close 一致
     daily["close_lag1"] = daily.groupby("ts_code")["close"].shift(1)
     daily["daily_change"] = (daily["close"] / daily["close_lag1"] - 1).abs()
-    abnormal_change = daily[(daily["daily_change"].notna()) & (daily["daily_change"] > 0.20)].shape[0]
+    abnormal_change = daily[
+        (daily["daily_change"].notna()) & (daily["daily_change"] > 0.20)
+    ].shape[0]
 
     return {
         "total_rows": len(daily),
@@ -163,7 +170,7 @@ def main() -> int:
         "### 每月覆盖率",
         f"- 最小: {coverage_min}",
         f"- 最大: {coverage_max}",
-        f"- 中位: {sorted(diag['coverage_per_month'].values())[len(diag['coverage_per_month'])//2]}",
+        f"- 中位: {sorted(diag['coverage_per_month'].values())[len(diag['coverage_per_month']) // 2]}",
         "",
     ]
     run.write_report_md("\n".join(md))

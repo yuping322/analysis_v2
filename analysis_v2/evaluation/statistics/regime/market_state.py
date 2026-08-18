@@ -38,7 +38,12 @@ log = logging.getLogger("market_state")
 
 ROOT = Path(__file__).resolve().parents[3]
 STATE_PANEL = (
-    ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "state_panel.parquet"
+    ROOT
+    / "data_cache"
+    / "temp"
+    / "evaluation"
+    / "market_analysis"
+    / "state_panel.parquet"
 )
 OUT_DIR = ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -97,8 +102,12 @@ def compute_dynamic_thresholds(df: pd.DataFrame, cfg: StateConfig) -> pd.DataFra
     smb_col = "SMB_20d"
 
     if z_col in df.columns:
-        df[f"{z_col}_low"] = df[z_col].rolling(w, min_periods=w // 2).quantile(cfg.z_low_quantile)
-        df[f"{z_col}_high"] = df[z_col].rolling(w, min_periods=w // 2).quantile(cfg.z_high_quantile)
+        df[f"{z_col}_low"] = (
+            df[z_col].rolling(w, min_periods=w // 2).quantile(cfg.z_low_quantile)
+        )
+        df[f"{z_col}_high"] = (
+            df[z_col].rolling(w, min_periods=w // 2).quantile(cfg.z_high_quantile)
+        )
 
     if smb_col in df.columns:
         df[f"{smb_col}_med"] = df[smb_col].rolling(w, min_periods=w // 2).median()
@@ -121,8 +130,12 @@ def classify_market_state(
         z = pd.to_numeric(row.get("industry_dispersion_z", np.nan), errors="coerce")
         smb = pd.to_numeric(row.get("SMB_20d", np.nan), errors="coerce")
 
-        z_low = pd.to_numeric(row.get("industry_dispersion_z_low", np.nan), errors="coerce")
-        z_high = pd.to_numeric(row.get("industry_dispersion_z_high", np.nan), errors="coerce")
+        z_low = pd.to_numeric(
+            row.get("industry_dispersion_z_low", np.nan), errors="coerce"
+        )
+        z_high = pd.to_numeric(
+            row.get("industry_dispersion_z_high", np.nan), errors="coerce"
+        )
         smb_thresh = pd.to_numeric(row.get("SMB_20d_thresh", np.nan), errors="coerce")
 
         state = MarketState.CALM
@@ -133,17 +146,17 @@ def classify_market_state(
 
         if has_z and has_smb and z <= z_low and smb > smb_thresh:
             state = MarketState.CLUSTER_UPSIDE
-            reason = f"z={z:.2f}<={z_low:.2f}(q{cfg.z_low_quantile:.0%}), SMB_20d={smb*10000:.0f}bp>{smb_thresh*10000:.0f}bp"
+            reason = f"z={z:.2f}<={z_low:.2f}(q{cfg.z_low_quantile:.0%}), SMB_20d={smb * 10000:.0f}bp>{smb_thresh * 10000:.0f}bp"
         elif has_z and has_smb and z >= z_high and smb < smb_thresh * 0.5:
             state = MarketState.ROTATION_SPECULATIVE
-            reason = f"z={z:.2f}>={z_high:.2f}(q{cfg.z_high_quantile:.0%}), SMB_20d={smb*10000:.0f}bp<{smb_thresh*0.5*10000:.0f}bp"
+            reason = f"z={z:.2f}>={z_high:.2f}(q{cfg.z_high_quantile:.0%}), SMB_20d={smb * 10000:.0f}bp<{smb_thresh * 0.5 * 10000:.0f}bp"
         elif has_z and has_smb and z >= z_high * 0.7 and smb < smb_thresh:
             state = MarketState.RISK_OFF_DEFENSIVE
-            reason = f"z={z:.2f}>={z_high*0.7:.2f}(mod-high-disp), SMB_20d={smb*10000:.0f}bp<{smb_thresh*10000:.0f}bp"
+            reason = f"z={z:.2f}>={z_high * 0.7:.2f}(mod-high-disp), SMB_20d={smb * 10000:.0f}bp<{smb_thresh * 10000:.0f}bp"
         else:
             state = MarketState.CALM
             if has_z and has_smb:
-                reason = f"z={z:.2f}, SMB_20d={smb*10000:.0f}bp (no regime triggered)"
+                reason = f"z={z:.2f}, SMB_20d={smb * 10000:.0f}bp (no regime triggered)"
 
         states.append({"date": row["date"], "state": state.value, "reason": reason})
         prev_state = state
@@ -152,7 +165,9 @@ def classify_market_state(
     states_df = pd.DataFrame(states)
     if cfg.min_state_days > 1 and len(states_df) > cfg.min_state_days:
         states_df["_state_orig"] = states_df["state"]
-        states_df["_run_id"] = (states_df["state"] != states_df["state"].shift(1)).cumsum()
+        states_df["_run_id"] = (
+            states_df["state"] != states_df["state"].shift(1)
+        ).cumsum()
         _run_sizes = states_df.groupby("_run_id").size()
         _short = _run_sizes[_run_sizes < cfg.min_state_days].index
         for rid in _short:
@@ -162,6 +177,7 @@ def classify_market_state(
                 states_df.loc[mask, "state"] = prev_run.iloc[-1]
         states_df = states_df.drop(columns=["_state_orig", "_run_id"])
     return states_df
+
 
 def compute_state_conditional_alpha(
     states: pd.DataFrame,
@@ -305,7 +321,7 @@ def _smb_timing_sharpe(
         return (cum - peak).min()
 
     ann_factor = 252
-    result = {
+    return {
         "static_mean_bp": static.mean(),
         "timed_mean_bp": timed.mean(),
         "static_sharpe": sharpe(static),
@@ -316,7 +332,6 @@ def _smb_timing_sharpe(
         "t_plus_delay": t_plus_delay,
         "n_trades": int(merged["signal_changed"].sum() // 2),
     }
-    return result
 
 
 def _lag_robustness(
@@ -467,10 +482,12 @@ def run_full_validation(config: StateConfig | None = None) -> dict:
     log.info(f"    vol-split bench sharpe: {nb.get('vol_bench_sharpe', 0):.2f}")
 
     # Save frozen (immutable) OOS states
-    normalize_for_storage(states_oos, preserve_extra=True).to_parquet(OOS_RESULT_FILE, index=False)
+    normalize_for_storage(states_oos, preserve_extra=True).to_parquet(
+        OOS_RESULT_FILE, index=False
+    )
     log.info(f"  OOS states saved to {OOS_RESULT_FILE}")
 
-    result = {
+    return {
         "config": {
             "z_low_quantile": cfg.z_low_quantile,
             "z_high_quantile": cfg.z_high_quantile,
@@ -486,11 +503,12 @@ def run_full_validation(config: StateConfig | None = None) -> dict:
         "lag": lag.to_dict(orient="records") if not lag.empty else [],
         "benchmarks": nb,
     }
-    return result
 
 
 def save_state_history(states: pd.DataFrame):
-    normalize_for_storage(states, preserve_extra=True).to_parquet(HISTORY_FILE, index=False)
+    normalize_for_storage(states, preserve_extra=True).to_parquet(
+        HISTORY_FILE, index=False
+    )
     log.info(f"  state history saved to {HISTORY_FILE}")
 
 

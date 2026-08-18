@@ -18,6 +18,7 @@ Transformations:
   - Append OHLCV columns (open, high, low, close, volume, amount)
   - Append derived columns: is_suspended, is_st, risk_flag, is_limit, future_return_1d
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,7 +31,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -41,8 +44,12 @@ ML_FACTORS_DIR = PROJECT_ROOT / "data_cache/ml_data/factors"
 
 def build_reverse_map() -> dict[str, str]:
     """Build our_name → comm_name reverse mapping from factor_mapping.py."""
-    content = open(PROJECT_ROOT / "analysis_v2/factors/commercial/factor_mapping.py").read()
-    pattern = r'FactorMapping\(\s*"([^"]+)",\s*"[^"]+",\s*"([^"]+)",\s*"[^"]+",\s*"exact"'
+    content = open(
+        PROJECT_ROOT / "analysis_v2/factors/commercial/factor_mapping.py"
+    ).read()
+    pattern = (
+        r'FactorMapping\(\s*"([^"]+)",\s*"[^"]+",\s*"([^"]+)",\s*"[^"]+",\s*"exact"'
+    )
     matches = re.findall(pattern, content)
     reverse = {}
     for comm, our in matches:
@@ -52,8 +59,7 @@ def build_reverse_map() -> dict[str, str]:
 
 def convert_symbol(sym):
     s = str(sym)
-    s = s.replace(".SZ", ".XSHE").replace(".SH", ".XSHG")
-    return s
+    return s.replace(".SZ", ".XSHE").replace(".SH", ".XSHG")
 
 
 def export_year(args: argparse.Namespace) -> int:
@@ -70,18 +76,21 @@ def export_year(args: argparse.Namespace) -> int:
         return 1
 
     all_dates = sorted(
-        d.name for d in year_factor_dir.iterdir()
+        d.name
+        for d in year_factor_dir.iterdir()
         if d.is_dir() and re.match(r"^\d{4}-\d{2}-\d{2}$", d.name)
     )
     target_dates = [d for d in all_dates if args.start <= d <= args.end]
-    logger.info("Target: %d trading days (%s ~ %s)", len(target_dates), args.start, args.end)
+    logger.info(
+        "Target: %d trading days (%s ~ %s)", len(target_dates), args.start, args.end
+    )
 
     success = 0
     skipped = 0
     failed = 0
     t0 = time.time()
 
-    for i, date_str in enumerate(target_dates):
+    for _i, date_str in enumerate(target_dates):
         compact = date_str.replace("-", "")
         out_path = output_dir / f"factors_{compact}.csv"
 
@@ -105,24 +114,45 @@ def export_year(args: argparse.Namespace) -> int:
             for fp in parquet_files:
                 try:
                     df = pd.read_parquet(fp)
-                    if df.empty or "symbol" not in df.columns or "date" not in df.columns:
+                    if (
+                        df.empty
+                        or "symbol" not in df.columns
+                        or "date" not in df.columns
+                    ):
                         continue
                     df["symbol"] = df["symbol"].astype(str).apply(convert_symbol)
                     # Keep only factor columns (exclude OHLCV/meta)
-                    meta = {"symbol", "date", "open", "high", "low", "close",
-                            "volume", "amount", "turnover_rate", "pre_close",
-                            "change", "change_pct", "amplitude", "adjust", "_source"}
+                    meta = {
+                        "symbol",
+                        "date",
+                        "open",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "amount",
+                        "turnover_rate",
+                        "pre_close",
+                        "change",
+                        "change_pct",
+                        "amplitude",
+                        "adjust",
+                        "_source",
+                    }
                     factor_cols = [c for c in df.columns if c not in meta]
-                    df_factors = df[["symbol", "date"] + factor_cols]
+                    df_factors = df[["symbol", "date", *factor_cols]]
 
                     if merged is None:
                         merged = df_factors
                     else:
-                        new_cols = [c for c in df_factors.columns if c not in merged.columns]
+                        new_cols = [
+                            c for c in df_factors.columns if c not in merged.columns
+                        ]
                         if new_cols:
                             merged = merged.merge(
-                                df_factors[["symbol", "date"] + new_cols],
-                                on=["symbol", "date"], how="outer"
+                                df_factors[["symbol", "date", *new_cols]],
+                                on=["symbol", "date"],
+                                how="outer",
                             )
                 except Exception:
                     continue
@@ -141,25 +171,44 @@ def export_year(args: argparse.Namespace) -> int:
             merged = merged.rename(columns=rename_dict)
 
             # Rename symbol → instrument, date → trade_date
-            merged = merged.rename(columns={"symbol": "instrument", "date": "trade_date"})
-            merged["trade_date"] = pd.to_datetime(merged["trade_date"]).dt.strftime("%Y%m%d")
+            merged = merged.rename(
+                columns={"symbol": "instrument", "date": "trade_date"}
+            )
+            merged["trade_date"] = pd.to_datetime(merged["trade_date"]).dt.strftime(
+                "%Y%m%d"
+            )
 
             # Load market data (OHLCV) — deduplicate across adjust types (none/hfq/qfq)
             market_path = MARKET_DIR / f"date={date_str}" / "data.parquet"
             if market_path.exists():
                 df_mkt = pd.read_parquet(
                     market_path,
-                    columns=["symbol", "open", "high", "low", "close", "volume", "amount", "adjust"],
+                    columns=[
+                        "symbol",
+                        "open",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "amount",
+                        "adjust",
+                    ],
                 )
                 df_mkt["symbol"] = df_mkt["symbol"].astype(str).apply(convert_symbol)
                 # Prefer 'none' adjust; drop duplicates
-                df_mkt = df_mkt.sort_values("adjust", key=lambda s: s.map({"none": 0, "qfq": 1, "hfq": 2}))
+                df_mkt = df_mkt.sort_values(
+                    "adjust", key=lambda s: s.map({"none": 0, "qfq": 1, "hfq": 2})
+                )
                 df_mkt = df_mkt.drop_duplicates(subset=["symbol"], keep="first")
                 df_mkt = df_mkt.drop(columns=["adjust"])
                 df_mkt = df_mkt.rename(columns={"symbol": "instrument"})
-                merged = merged.merge(df_mkt, on="instrument", how="outer", suffixes=("", "_mkt"))
+                merged = merged.merge(
+                    df_mkt, on="instrument", how="outer", suffixes=("", "_mkt")
+                )
                 if "trade_date_mkt" in merged.columns:
-                    merged["trade_date"] = merged["trade_date"].fillna(merged["trade_date_mkt"])
+                    merged["trade_date"] = merged["trade_date"].fillna(
+                        merged["trade_date_mkt"]
+                    )
                     merged = merged.drop(columns=["trade_date_mkt"])
 
             # Fill defaults for any missing columns
@@ -172,7 +221,9 @@ def export_year(args: argparse.Namespace) -> int:
 
             # Compute future_return_1d
             merged = merged.sort_values(["instrument", "trade_date"])
-            merged["future_return_1d"] = merged.groupby("instrument")["close"].pct_change(-1)
+            merged["future_return_1d"] = merged.groupby("instrument")[
+                "close"
+            ].pct_change(-1)
 
             # Clean duplicates
             merged = merged.loc[:, ~merged.columns.duplicated()]
@@ -188,16 +239,23 @@ def export_year(args: argparse.Namespace) -> int:
                 for fp in parquet_files:
                     try:
                         df = pd.read_parquet(fp)
-                        if df.empty or "symbol" not in df.columns or "date" not in df.columns:
+                        if (
+                            df.empty
+                            or "symbol" not in df.columns
+                            or "date" not in df.columns
+                        ):
                             continue
                         if cons_merged is None:
                             cons_merged = df
                         else:
-                            new_cols = [c for c in df.columns if c not in cons_merged.columns]
+                            new_cols = [
+                                c for c in df.columns if c not in cons_merged.columns
+                            ]
                             if new_cols:
                                 cons_merged = cons_merged.merge(
-                                    df[["symbol", "date"] + new_cols],
-                                    on=["symbol", "date"], how="outer"
+                                    df[["symbol", "date", *new_cols]],
+                                    on=["symbol", "date"],
+                                    how="outer",
                                 )
                     except Exception:
                         continue
@@ -210,27 +268,48 @@ def export_year(args: argparse.Namespace) -> int:
             if success % 10 == 0:
                 elapsed = time.time() - t0
                 rate = success / elapsed
-                remaining = (len(target_dates) - skipped - success - failed) / max(rate, 0.01)
-                logger.info("Exported %d/%d (%.1f/s, ~%.0fs left)", success, len(target_dates), rate, remaining)
+                remaining = (len(target_dates) - skipped - success - failed) / max(
+                    rate, 0.01
+                )
+                logger.info(
+                    "Exported %d/%d (%.1f/s, ~%.0fs left)",
+                    success,
+                    len(target_dates),
+                    rate,
+                    remaining,
+                )
 
         except Exception as e:
             logger.error("Failed %s: %s", date_str, e)
             failed += 1
 
     elapsed = time.time() - t0
-    logger.info("Done: %d exported, %d skipped, %d failed (%.1fs)", success, skipped, failed, elapsed)
+    logger.info(
+        "Done: %d exported, %d skipped, %d failed (%.1fs)",
+        success,
+        skipped,
+        failed,
+        elapsed,
+    )
 
     csv_files = sorted(output_dir.glob("*.csv"))
     logger.info("Total CSV files in %s: %d", output_dir, len(csv_files))
     if csv_files:
         sample = pd.read_csv(csv_files[0], nrows=2)
-        logger.info("Sample: %s → %d rows, %d cols", csv_files[0].name, sample.shape[0], sample.shape[1])
+        logger.info(
+            "Sample: %s → %d rows, %d cols",
+            csv_files[0].name,
+            sample.shape[0],
+            sample.shape[1],
+        )
 
     return 0 if failed == 0 else 1
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Export 2026 factor parquet → commercial CSV")
+    parser = argparse.ArgumentParser(
+        description="Export 2026 factor parquet → commercial CSV"
+    )
     parser.add_argument("--start", default="2026-01-01")
     parser.add_argument("--end", default="2026-06-30")
     parser.add_argument("--year", type=int, default=2026)

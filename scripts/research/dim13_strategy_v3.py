@@ -11,6 +11,7 @@
     T3 (惩罚): 交易活跃, 短线题材 — 负权重
     T0 (中性): 流动性, 成长性, 杠杆风险 — 0权重, 不上场
 """
+
 from __future__ import annotations
 
 import json
@@ -105,9 +106,7 @@ def load_daily_alpha() -> pd.DataFrame:
     return df.set_index("date").sort_index()
 
 
-def compute_ic_momentum(
-    dim_rets: pd.DataFrame, window_ic: int = 60
-) -> pd.DataFrame:
+def compute_ic_momentum(dim_rets: pd.DataFrame, window_ic: int = 60) -> pd.DataFrame:
     """
     对每个维度, 计算滚动 IC 动量:
     IC = spearman(各维度α, 同期全市场等权收益)
@@ -166,25 +165,43 @@ def compute_dynamic_weights(
             w[dim] = base_val + adj
 
         # 确保所有权重 >= 0 (T3 惩罚除外)
-        for dim in [d for d in ALL_DIMS if d not in ["交易活跃(Activity)","短线题材(Theme)"]]:
+        for dim in [
+            d for d in ALL_DIMS if d not in ["交易活跃(Activity)", "短线题材(Theme)"]
+        ]:
             w[dim] = max(w[dim], 0.0)
 
         # 归一化正权重
         pos_sum = sum(max(v, 0) for v in w.values() if v > 0)
-        pos_dims = [d for d in w if w[d] > 0 and d not in ["交易活跃(Activity)","短线题材(Theme)"]]
+        pos_dims = [
+            d
+            for d in w
+            if w[d] > 0 and d not in ["交易活跃(Activity)", "短线题材(Theme)"]
+        ]
         if pos_sum > 0:
             for dim in pos_dims:
-                w[dim] = w[dim] / pos_sum * (1 - sum(max(-w[d], 0) for d in ["交易活跃(Activity)","短线题材(Theme)"] if w.get(d, 0) < 0))
+                w[dim] = (
+                    w[dim]
+                    / pos_sum
+                    * (
+                        1
+                        - sum(
+                            max(-w[d], 0)
+                            for d in ["交易活跃(Activity)", "短线题材(Theme)"]
+                            if w.get(d, 0) < 0
+                        )
+                    )
+                )
             # 如果仍有偏离, 强修正
-            scale = (1 - sum(max(-w.get(d, 0), 0) for d in ALL_DIMS)) / sum(max(w.get(d, 0), 0) for d in ALL_DIMS)
+            scale = (1 - sum(max(-w.get(d, 0), 0) for d in ALL_DIMS)) / sum(
+                max(w.get(d, 0), 0) for d in ALL_DIMS
+            )
             for dim in ALL_DIMS:
                 if w[dim] > 0:
                     w[dim] = w[dim] * scale
 
         all_weights.append(w)
 
-    weights_df = pd.DataFrame(all_weights, index=dates)
-    return weights_df
+    return pd.DataFrame(all_weights, index=dates)
 
 
 def backtest(
@@ -269,7 +286,7 @@ def calc_metrics(equity: pd.Series, rets: pd.Series) -> dict:
     vol = rets.std() * np.sqrt(252)
     sharpe = ann / vol if vol > 0 else float("nan")
     peak = equity.cummax()
-    dd = (equity / peak - 1)
+    dd = equity / peak - 1
     mdd = dd.min()
     calmar = ann / abs(mdd) if mdd < 0 else float("nan")
     win = (rets > 0).mean()
@@ -278,7 +295,11 @@ def calc_metrics(equity: pd.Series, rets: pd.Series) -> dict:
     pf = ret_pos / ret_neg if ret_neg > 0 else float("inf")
     # 最大回撤期
     dd_end = dd.idxmin()
-    dd_start = (equity[:dd_end][equity[:dd_end] == equity[:dd_end].cummax()]).index[-1] if dd_end in equity.index else idx[0]
+    dd_start = (
+        (equity[:dd_end][equity[:dd_end] == equity[:dd_end].cummax()]).index[-1]
+        if dd_end in equity.index
+        else idx[0]
+    )
     return {
         "total_return": float(total),
         "annual_return": float(ann),
@@ -288,11 +309,15 @@ def calc_metrics(equity: pd.Series, rets: pd.Series) -> dict:
         "calmar": float(calmar),
         "win_rate": float(win),
         "profit_factor": float(pf),
-        "drawdown_period": [str(dd_start.date()), str(dd_end.date())] if hasattr(dd_start, 'date') else [str(dd_start), str(dd_end)],
+        "drawdown_period": [str(dd_start.date()), str(dd_end.date())]
+        if hasattr(dd_start, "date")
+        else [str(dd_start), str(dd_end)],
     }
 
 
-def monthly_summary(dim_rets: pd.DataFrame, port_ret: pd.Series, weights: pd.DataFrame) -> pd.DataFrame:
+def monthly_summary(
+    dim_rets: pd.DataFrame, port_ret: pd.Series, weights: pd.DataFrame
+) -> pd.DataFrame:
     """按月统计."""
     dim_monthly = dim_rets.resample("ME").sum()
     port_monthly = port_ret.groupby(pd.Grouper(freq="ME")).sum()
@@ -309,11 +334,13 @@ def rolling_metrics(rets: pd.Series, window: int = 63) -> pd.DataFrame:
     roll_equity = (1 + rets).cumprod()
     roll_peak = roll_equity.rolling(window).max()
     roll_dd = roll_equity / roll_peak - 1
-    return pd.DataFrame({
-        "rolling_sharpe": roll_sharpe,
-        "rolling_dd": roll_dd,
-        "rolling_ret": roll_ret,
-    })
+    return pd.DataFrame(
+        {
+            "rolling_sharpe": roll_sharpe,
+            "rolling_dd": roll_dd,
+            "rolling_ret": roll_ret,
+        }
+    )
 
 
 def main():
@@ -323,7 +350,9 @@ def main():
 
     dim_rets = load_daily_alpha()
     dim_rets = dim_rets[list(ALL_DIMS)]
-    print(f"日α序列: {dim_rets.shape}, {dim_rets.index[0].date()} ~ {dim_rets.index[-1].date()}")
+    print(
+        f"日α序列: {dim_rets.shape}, {dim_rets.index[0].date()} ~ {dim_rets.index[-1].date()}"
+    )
 
     window_tests = [20, 60, 120]
     results = {}
@@ -334,10 +363,14 @@ def main():
         bt = backtest(dim_rets, weights, cost_bps=20)
         m = calc_metrics(bt["equity"], bt["daily_return"])
 
-        print(f"  年化={m['annual_return']:.2%}, 夏普={m['sharpe']:.2f}, "
-              f"回撤={m['max_drawdown']:.2%}, 胜率={m['win_rate']:.2%}")
-        print(f"  Calmar={m['calmar']:.2f}, 总收益={m['total_return']:.2%}, "
-              f"利润因子={m['profit_factor']:.2f}")
+        print(
+            f"  年化={m['annual_return']:.2%}, 夏普={m['sharpe']:.2f}, "
+            f"回撤={m['max_drawdown']:.2%}, 胜率={m['win_rate']:.2%}"
+        )
+        print(
+            f"  Calmar={m['calmar']:.2f}, 总收益={m['total_return']:.2%}, "
+            f"利润因子={m['profit_factor']:.2f}"
+        )
 
         results[w] = {"metrics": m, "backtest": bt}
 
@@ -358,15 +391,21 @@ def main():
     smb_equity = (1 + smb_ret[1:]).cumprod()
     m_smb = calc_metrics(smb_equity, smb_ret[1:])
 
-    print(f"\n  组合:  夏普={m['sharpe']:.2f}, 年化={m['annual_return']:.2%}, "
-          f"回撤={m['max_drawdown']:.2%}")
-    print(f"  等权:  夏普={m_ew['sharpe']:.2f}, 年化={m_ew['annual_return']:.2%}, "
-          f"回撤={m_ew['max_drawdown']:.2%}")
-    print(f"  纯SMB: 夏普={m_smb['sharpe']:.2f}, 年化={m_smb['annual_return']:.2%}, "
-          f"回撤={m_smb['max_drawdown']:.2%}")
+    print(
+        f"\n  组合:  夏普={m['sharpe']:.2f}, 年化={m['annual_return']:.2%}, "
+        f"回撤={m['max_drawdown']:.2%}"
+    )
+    print(
+        f"  等权:  夏普={m_ew['sharpe']:.2f}, 年化={m_ew['annual_return']:.2%}, "
+        f"回撤={m_ew['max_drawdown']:.2%}"
+    )
+    print(
+        f"  纯SMB: 夏普={m_smb['sharpe']:.2f}, 年化={m_smb['annual_return']:.2%}, "
+        f"回撤={m_smb['max_drawdown']:.2%}"
+    )
 
     # ── 月度分析 ──
-    dim_m, port_m, w_m = monthly_summary(dim_rets, bt["daily_return"], bt["weights"])
+    dim_m, port_m, _w_m = monthly_summary(dim_rets, bt["daily_return"], bt["weights"])
 
     # ── 权重演化分析 ──
     avg_w = bt["weights"].mean()
@@ -390,27 +429,29 @@ def main():
         "metrics_strategy": m,
         "metrics_equal_weight": m_ew,
         "metrics_pure_smb": m_smb,
-        "results_by_window": {
-            str(w): results[w]["metrics"] for w in window_tests
-        },
+        "results_by_window": {str(w): results[w]["metrics"] for w in window_tests},
     }
     (OUT_DIR / "result.json").write_text(json.dumps(out, indent=2, default=str))
 
     # 净值曲线
-    curve = pd.DataFrame({
-        "strategy_equity": bt["equity"],
-        "strategy_daily_ret": bt["daily_return"],
-        "equal_weight_equity": ew_equity,
-        "smb_only_equity": smb_equity,
-        "dim_rets": dim_rets.loc[bt["daily_return"].index],
-    })
+    curve = pd.DataFrame(
+        {
+            "strategy_equity": bt["equity"],
+            "strategy_daily_ret": bt["daily_return"],
+            "equal_weight_equity": ew_equity,
+            "smb_only_equity": smb_equity,
+            "dim_rets": dim_rets.loc[bt["daily_return"].index],
+        }
+    )
     curve.to_csv(OUT_DIR / "equity_curve.csv")
 
     # 月频数据
-    monthly_df = pd.DataFrame({
-        "strategy": port_m,
-        **{f"dim_{d}": dim_m[d] for d in dim_m.columns},
-    })
+    monthly_df = pd.DataFrame(
+        {
+            "strategy": port_m,
+            **{f"dim_{d}": dim_m[d] for d in dim_m.columns},
+        }
+    )
     monthly_df.to_csv(OUT_DIR / "monthly_returns.csv")
 
     # 权重演化
@@ -436,7 +477,7 @@ def generate_report(out: dict, bt: dict, dim_rets: pd.DataFrame) -> str:
     avg_w = out["avg_weights"]
 
     aw_str = "\n".join(
-        f"| {d} | {v:.2%} | {BASE_WEIGHTS.get(d, 0)*100:.1f}% |"
+        f"| {d} | {v:.2%} | {BASE_WEIGHTS.get(d, 0) * 100:.1f}% |"
         for d, v in sorted(avg_w.items(), key=lambda x: -x[1])
     )
 
@@ -449,24 +490,24 @@ def generate_report(out: dict, bt: dict, dim_rets: pd.DataFrame) -> str:
 
 ## 策略概览
 
-- **数据**: 13维α日序列 (2017-01 ~ 2025-12, {out['n_days']}天)
-- **调仓**: 月频, {out['n_rebal']}次
+- **数据**: 13维α日序列 (2017-01 ~ 2025-12, {out["n_days"]}天)
+- **调仓**: 月频, {out["n_rebal"]}次
 - **成本**: 20bp 单边
-- **最优 IC 窗口**: {out['best_ic_window']}天
+- **最优 IC 窗口**: {out["best_ic_window"]}天
 - **基础权重体系**: 三梯队设计 (T1:T2:T3 = 主力:轮动:惩罚)
 
 ## 绩效对比
 
 | 指标 | 动态加权策略 | 等权13维基准 | 纯SMB |
 |:---|---:|---:|---:|
-| 年化收益 | {m['annual_return']:.2%} | {m_ew['annual_return']:.2%} | {m_smb['annual_return']:.2%} |
-| 波动率 | {m['annual_vol']:.2%} | {m_ew['annual_vol']:.2%} | {m_smb['annual_vol']:.2%} |
-| 夏普比 | {m['sharpe']:.2f} | {m_ew['sharpe']:.2f} | {m_smb['sharpe']:.2f} |
-| 最大回撤 | {m['max_drawdown']:.2%} | {m_ew['max_drawdown']:.2%} | {m_smb['max_drawdown']:.2%} |
-| Calmar | {m['calmar']:.2f} | {m_ew['calmar']:.2f} | {m_smb['calmar']:.2f} |
-| 胜率 | {m['win_rate']:.2%} | {m_ew['win_rate']:.2%} | {m_smb['win_rate']:.2%} |
-| 利润因子 | {m['profit_factor']:.2f} | {m_ew['profit_factor']:.2f} | {m_smb['profit_factor']:.2f} |
-| 总收益 | {m['total_return']:.2%} | {m_ew['total_return']:.2%} | {m_smb['total_return']:.2%} |
+| 年化收益 | {m["annual_return"]:.2%} | {m_ew["annual_return"]:.2%} | {m_smb["annual_return"]:.2%} |
+| 波动率 | {m["annual_vol"]:.2%} | {m_ew["annual_vol"]:.2%} | {m_smb["annual_vol"]:.2%} |
+| 夏普比 | {m["sharpe"]:.2f} | {m_ew["sharpe"]:.2f} | {m_smb["sharpe"]:.2f} |
+| 最大回撤 | {m["max_drawdown"]:.2%} | {m_ew["max_drawdown"]:.2%} | {m_smb["max_drawdown"]:.2%} |
+| Calmar | {m["calmar"]:.2f} | {m_ew["calmar"]:.2f} | {m_smb["calmar"]:.2f} |
+| 胜率 | {m["win_rate"]:.2%} | {m_ew["win_rate"]:.2%} | {m_smb["win_rate"]:.2%} |
+| 利润因子 | {m["profit_factor"]:.2f} | {m_ew["profit_factor"]:.2f} | {m_smb["profit_factor"]:.2f} |
+| 总收益 | {m["total_return"]:.2%} | {m_ew["total_return"]:.2%} | {m_smb["total_return"]:.2%} |
 
 ## 权重方案
 
@@ -500,7 +541,7 @@ def generate_report(out: dict, bt: dict, dim_rets: pd.DataFrame) -> str:
 ## 最大回撤分析
 
 - 回撤区间: {dd_period[0]} ~ {dd_period[1]}
-- 回撤深度: {m['max_drawdown']:.2%}
+- 回撤深度: {m["max_drawdown"]:.2%}
 
 ## 关键发现
 

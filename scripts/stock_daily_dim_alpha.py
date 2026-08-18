@@ -56,7 +56,11 @@ DIMENSION_PROXIES = {
         "weights": [-1.0],
     },
     "短线题材(Theme)": {
-        "cols": ["turnover_volatility", "average_share_turnover_quarterly", "money_flow_20"],
+        "cols": [
+            "turnover_volatility",
+            "average_share_turnover_quarterly",
+            "money_flow_20",
+        ],
         "direction": "long_hot_money",
         "weights": [0.3, 0.4, 0.3],
     },
@@ -71,7 +75,11 @@ DIMENSION_PROXIES = {
         "weights": [-1.0, -1.0, -1.0],
     },
     "会计质量(Accounting)": {
-        "cols": ["operating_profit_to_operating_revenue", "gross_profit_ttm", "profit_margin_ttm"],
+        "cols": [
+            "operating_profit_to_operating_revenue",
+            "gross_profit_ttm",
+            "profit_margin_ttm",
+        ],
         "direction": "long_quality",
         "weights": [1.0, 0.3, 0.3],
     },
@@ -91,17 +99,28 @@ DIMENSION_PROXIES = {
         "weights": [1.0, 1.0, 1.0],
     },
     "运营效率(Efficiency)": {
-        "cols": ["asset_turnover_ttm", "accounts_payable_turnover_rate", "fixed_assets_turnover_rate"],
+        "cols": [
+            "asset_turnover_ttm",
+            "accounts_payable_turnover_rate",
+            "fixed_assets_turnover_rate",
+        ],
         "direction": "long_efficient",
         "weights": [1.0, 1.0, 1.0],
     },
     "现金流质量(CashFlow)": {
-        "cols": ["net_operating_cash_flow_coverage", "net_operate_cash_flow_to_asset", "net_operate_cash_flow_to_total_liability"],
+        "cols": [
+            "net_operating_cash_flow_coverage",
+            "net_operate_cash_flow_to_asset",
+            "net_operate_cash_flow_to_total_liability",
+        ],
         "direction": "long_cashflow",
         "weights": [1.0, 1.0, 1.0],
     },
     "分析师预期(Analyst)": {
-        "cols": ["long_term_predicted_earnings_growth", "short_term_predicted_earnings_growth"],
+        "cols": [
+            "long_term_predicted_earnings_growth",
+            "short_term_predicted_earnings_growth",
+        ],
         "direction": "long_analyst_upgrade",
         "weights": [1.0, 1.0],
     },
@@ -121,7 +140,7 @@ def load_stock_daily_for_year(year: int) -> pd.DataFrame:
         return pd.DataFrame()
 
     all_dfs = []
-    for i, d in enumerate(dirs):
+    for _i, d in enumerate(dirs):
         fp = d / "data.parquet"
         if not fp.exists():
             continue
@@ -142,12 +161,13 @@ def load_stock_daily_for_year(year: int) -> pd.DataFrame:
     # Compute change_pct from close if column is all-NaN or missing
     if "change_pct" not in combined.columns or combined["change_pct"].isna().all():
         combined = combined.sort_values(["symbol", "date"]).reset_index(drop=True)
-        combined["change_pct"] = combined.groupby("symbol")["close"].pct_change().ffill()
+        combined["change_pct"] = (
+            combined.groupby("symbol")["close"].pct_change().ffill()
+        )
 
     combined["date"] = pd.to_datetime(combined["date"])
-    combined = combined.sort_values(["symbol", "date"]).reset_index(drop=True)
+    return combined.sort_values(["symbol", "date"]).reset_index(drop=True)
 
-    return combined
 
 
 def compute_technical_proxies(panel: pd.DataFrame) -> pd.DataFrame:
@@ -208,13 +228,16 @@ def compute_technical_proxies(panel: pd.DataFrame) -> pd.DataFrame:
                 excess = ret - np.nanmean(ret)
                 vol = np.full(n, np.nan)
                 for i in range(period, n):
-                    chunk = excess[max(0, i - period):i]
+                    chunk = excess[max(0, i - period) : i]
                     if np.nanstd(chunk) > 0 and np.sum(~np.isnan(chunk)) > 10:
                         vol[i] = np.nanstd(chunk)
                 panel.loc[idx, name] = vol
 
         # 5. size: ln(close * outstanding_share) if available, else ln(close) proxy
-        has_os = "outstanding_share" in sub.columns and sub["outstanding_share"].notna().any()
+        has_os = (
+            "outstanding_share" in sub.columns
+            and sub["outstanding_share"].notna().any()
+        )
         if has_os:
             os = sub["outstanding_share"].values.astype(float)
             mc = close * os
@@ -228,11 +251,13 @@ def compute_technical_proxies(panel: pd.DataFrame) -> pd.DataFrame:
         if n > bband_period:
             bbic = np.full(n, np.nan)
             for i in range(bband_period, n):
-                chunk = close[max(0, i - bband_period):i]
+                chunk = close[max(0, i - bband_period) : i]
                 mu = np.mean(chunk)
                 sigma = np.std(chunk)
                 if sigma > 0:
-                    bbic[i] = (close[i] - mu + 2 * sigma) / (4 * sigma)  # %B ≈ 0.5 at mid
+                    bbic[i] = (close[i] - mu + 2 * sigma) / (
+                        4 * sigma
+                    )  # %B ≈ 0.5 at mid
             panel.loc[idx, "bbic"] = bbic
 
         # 7. MACDC: MACD crossover
@@ -252,21 +277,24 @@ def compute_technical_proxies(panel: pd.DataFrame) -> pd.DataFrame:
             turnover_pct = volume / np.maximum(os, 1)
         else:
             # Use amount as proxy for turnover
-            turnover_pct = amount / np.maximum(np.nanmean(amount[max(0, n-60):]), 1)
+            turnover_pct = amount / np.maximum(np.nanmean(amount[max(0, n - 60) :]), 1)
 
         for period, name in [(20, "turnover_volatility")]:
             tv = np.full(n, np.nan)
             for i in range(period, n):
-                chunk = turnover_pct[max(0, i - period):i]
+                chunk = turnover_pct[max(0, i - period) : i]
                 if np.nanstd(chunk) > 0 and np.sum(~np.isnan(chunk)) > 10:
                     tv[i] = np.nanstd(chunk)
             panel.loc[idx, name] = tv
 
         # 9. average_share_turnover_quarterly (63d avg) and annual (252d avg)
-        for period, name in [(63, "average_share_turnover_quarterly"), (252, "average_share_turnover_annual")]:
+        for period, name in [
+            (63, "average_share_turnover_quarterly"),
+            (252, "average_share_turnover_annual"),
+        ]:
             avg = np.full(n, np.nan)
             for i in range(period, n):
-                chunk = turnover_pct[max(0, i - period):i]
+                chunk = turnover_pct[max(0, i - period) : i]
                 if np.sum(~np.isnan(chunk)) > 10:
                     avg[i] = np.nanmean(chunk)
             panel.loc[idx, name] = avg
@@ -274,9 +302,11 @@ def compute_technical_proxies(panel: pd.DataFrame) -> pd.DataFrame:
         # 10. money_flow_20: cumulative money flow (close * volume) over 20d
         mf = np.full(n, np.nan)
         price_change = np.diff(close, prepend=close[0])
-        money_flow = price_change * amount / np.maximum(close, 1)  # rough: direction * volume
+        money_flow = (
+            price_change * amount / np.maximum(close, 1)
+        )  # rough: direction * volume
         for i in range(20, n):
-            chunk = money_flow[max(0, i - 20):i]
+            chunk = money_flow[max(0, i - 20) : i]
             if np.sum(~np.isnan(chunk)) > 5:
                 mf[i] = np.nansum(chunk)
         panel.loc[idx, "money_flow_20"] = mf
@@ -331,8 +361,7 @@ def compute_dim_score(stock_df: pd.DataFrame, dim_name: str) -> pd.Series:
     w_sum = sum(abs(w) for w in avail_weights)
     if w_sum == 0:
         w_sum = 1
-    score = sum(w * z for w, z in zip(avail_weights, z_list)) / w_sum
-    return score
+    return sum(w * z for w, z in zip(avail_weights, z_list, strict=False)) / w_sum
 
 
 def compute_daily_alphas(stock_df: pd.DataFrame, dim_names: list[str]) -> pd.DataFrame:
@@ -370,13 +399,16 @@ def compute_dim_alpha_for_years(years: list[int]) -> pd.DataFrame:
         if panel.empty:
             print("skip (no data)")
             continue
-        print(f"{len(panel):,} rows, {panel['symbol'].nunique()} symbols, {panel['date'].nunique()} days, "
-              f"loading={time.time()-t0:.0f}s", flush=True)
+        print(
+            f"{len(panel):,} rows, {panel['symbol'].nunique()} symbols, {panel['date'].nunique()} days, "
+            f"loading={time.time() - t0:.0f}s",
+            flush=True,
+        )
 
         # Compute proxies
         t1 = time.time()
         panel = compute_technical_proxies(panel)
-        print(f"  Proxies: {time.time()-t1:.0f}s", flush=True)
+        print(f"  Proxies: {time.time() - t1:.0f}s", flush=True)
 
         # Run daily alpha computation
         t2 = time.time()
@@ -390,7 +422,10 @@ def compute_dim_alpha_for_years(years: list[int]) -> pd.DataFrame:
             if not alpha_row.empty:
                 alpha_row["date"] = date
                 daily_records.append(alpha_row)
-        print(f"  Daily alphas: {time.time()-t2:.0f}s, total={time.time()-t0:.0f}s", flush=True)
+        print(
+            f"  Daily alphas: {time.time() - t2:.0f}s, total={time.time() - t0:.0f}s",
+            flush=True,
+        )
 
         # Clean up
         del panel
@@ -401,11 +436,12 @@ def compute_dim_alpha_for_years(years: list[int]) -> pd.DataFrame:
         return pd.DataFrame()
 
     daily_df = pd.concat(daily_records, ignore_index=True)
-    daily_df = daily_df.sort_values("date").reset_index(drop=True)
-    return daily_df
+    return daily_df.sort_values("date").reset_index(drop=True)
 
 
-def monthly_aggregate(daily_df: pd.DataFrame, dim_names: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
+def monthly_aggregate(
+    daily_df: pd.DataFrame, dim_names: list[str]
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Aggregate daily alpha to monthly."""
     daily_df["month"] = daily_df["date"].dt.to_period("M")
     monthly_df = daily_df.groupby("month")[dim_names].mean()
@@ -413,14 +449,18 @@ def monthly_aggregate(daily_df: pd.DataFrame, dim_names: list[str]) -> tuple[pd.
     return monthly_df, daily_df
 
 
-def print_summary(daily_df: pd.DataFrame, monthly_df: pd.DataFrame, dim_names: list[str]):
+def print_summary(
+    daily_df: pd.DataFrame, monthly_df: pd.DataFrame, dim_names: list[str]
+):
     """Print formatted summary."""
-    print(f"\n{'='*95}")
+    print(f"\n{'=' * 95}")
     print("  Part 1 — 维度贡献 alpha 的月份数 (alpha > 0 算贡献)")
     print("=" * 95)
 
     summary_rows = []
-    print(f"\n  {'维度':<24s} {'总月数':>6s} {'正alpha月':>10s} {'贡献率':>8s} {'累计alpha':>12s} {'最佳月份':>14s} {'最佳alpha':>10s}")
+    print(
+        f"\n  {'维度':<24s} {'总月数':>6s} {'正alpha月':>10s} {'贡献率':>8s} {'累计alpha':>12s} {'最佳月份':>14s} {'最佳alpha':>10s}"
+    )
     print("  " + "-" * 92)
     for dim in dim_names:
         if dim not in monthly_df.columns:
@@ -433,18 +473,25 @@ def print_summary(daily_df: pd.DataFrame, monthly_df: pd.DataFrame, dim_names: l
         cum_alpha = m.sum()
         best_month = m.idxmax()
         best_alpha = m.max()
-        summary_rows.append({
-            "维度": dim, "总月数": len(m),
-            "正alpha月数": positive_months, "贡献率": cont_rate,
-            "累计alpha": cum_alpha, "最佳月份": str(best_month),
-            "最佳alpha": best_alpha,
-        })
+        summary_rows.append(
+            {
+                "维度": dim,
+                "总月数": len(m),
+                "正alpha月数": positive_months,
+                "贡献率": cont_rate,
+                "累计alpha": cum_alpha,
+                "最佳月份": str(best_month),
+                "最佳alpha": best_alpha,
+            }
+        )
         cc = "✅" if cont_rate >= 0.4 else "⚠️" if cont_rate >= 0.2 else "❌"
-        print(f"  {dim:<24s} {len(m):>6d} {positive_months:>10d} {cont_rate:>7.1%} {cc} "
-              f"{cum_alpha:>+11.4f} {best_month!s:>14s} {best_alpha:>+9.4f}")
+        print(
+            f"  {dim:<24s} {len(m):>6d} {positive_months:>10d} {cont_rate:>7.1%} {cc} "
+            f"{cum_alpha:>+11.4f} {best_month!s:>14s} {best_alpha:>+9.4f}"
+        )
 
     # Heatmap
-    print(f"\n{'='*95}")
+    print(f"\n{'=' * 95}")
     print("  Part 2 — 维度 × 月份 alpha 热力图")
     print("=" * 95)
     header = f"  {'维度':<22s}"
@@ -462,28 +509,37 @@ def print_summary(daily_df: pd.DataFrame, monthly_df: pd.DataFrame, dim_names: l
             if pd.isna(v):
                 row += f"{'NaN':>10s}"
             else:
-                row += f"{v*100:>+9.2f}"
-        row += f"{monthly_df[dim].sum()*100:>+9.2f}{(monthly_df[dim]>0).sum():>8d}"
+                row += f"{v * 100:>+9.2f}"
+        row += f"{monthly_df[dim].sum() * 100:>+9.2f}{(monthly_df[dim] > 0).sum():>8d}"
         print(row)
 
     print(f"\n  总交易日: {len(daily_df)}")
-    print(f"  日期范围: {daily_df['date'].min().date()} → {daily_df['date'].max().date()}")
+    print(
+        f"  日期范围: {daily_df['date'].min().date()} → {daily_df['date'].max().date()}"
+    )
 
     return pd.DataFrame(summary_rows)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Stock-daily based 10-year dim alpha analysis")
-    parser.add_argument("--years", nargs="*", type=int, default=None,
-                        help="Years to analyze (default: 2014-2023)")
+    parser = argparse.ArgumentParser(
+        description="Stock-daily based 10-year dim alpha analysis"
+    )
+    parser.add_argument(
+        "--years",
+        nargs="*",
+        type=int,
+        default=None,
+        help="Years to analyze (default: 2014-2023)",
+    )
     args = parser.parse_args()
 
     years = args.years or list(range(2014, 2024))
-    print(f"{'='*95}")
+    print(f"{'=' * 95}")
     print(f"  10-Year Stock Daily Dim Alpha Analysis ({years[0]}-{years[-1]})")
     print("  Proxies: technical only (6/13 dimensions from OHLCV)")
     print("  Financial/Analyst dims: NaN (no financial statement data)")
-    print(f"{'='*95}")
+    print(f"{'=' * 95}")
 
     dim_names = list(DIMENSION_PROXIES.keys())
 
@@ -504,8 +560,8 @@ def main():
     summary_df.to_csv(OUTPUT_DIR / "stock_daily_alpha_summary.csv", index=False)
 
     elapsed = time.time() - t0
-    print(f"\n{'-'*95}")
-    print(f"  完成! 耗时: {elapsed:.0f}s ({elapsed/60:.1f}min)")
+    print(f"\n{'-' * 95}")
+    print(f"  完成! 耗时: {elapsed:.0f}s ({elapsed / 60:.1f}min)")
     print("  输出:")
     print(f"    {OUTPUT_DIR}/stock_daily_daily_alpha.csv")
     print(f"    {OUTPUT_DIR}/stock_daily_alpha_monthly.csv")

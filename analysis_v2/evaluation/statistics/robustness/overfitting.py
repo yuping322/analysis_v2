@@ -156,7 +156,7 @@ class OverfittingDetector:
                     oos_ics.append(ic_val)
         if len(is_ics) > 3 and len(oos_ics) > 3:
             try:
-                t_stat, p_value = stats.ttest_ind(is_ics, oos_ics)
+                _t_stat, p_value = stats.ttest_ind(is_ics, oos_ics)
                 significance = float(p_value)
             except Exception:
                 significance = 1.0

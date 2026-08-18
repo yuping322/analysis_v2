@@ -19,8 +19,11 @@ def _returns(performance: pd.DataFrame | pd.Series) -> pd.Series:
         performance = performance.set_index(date_col)
     for name in ("net_return", "gross_return", "return", "returns"):
         if name in performance.columns:
-            return pd.to_numeric(performance[name], errors="coerce").dropna().sort_index()
-    raise ValueError("performance requires net_return, gross_return, or return")
+            return (
+                pd.to_numeric(performance[name], errors="coerce").dropna().sort_index()
+            )
+    msg = "performance requires net_return, gross_return, or return"
+    raise ValueError(msg)
 
 
 def compute_advanced_analytics(
@@ -63,7 +66,9 @@ def compute_advanced_analytics(
     if trade_log is not None:
         result["trade_log_rows"] = len(trade_log)
     if verbose:
-        print(f"total_return={metrics.total_return:.4f} sharpe={metrics.sharpe_ratio:.3f}")
+        print(
+            f"total_return={metrics.total_return:.4f} sharpe={metrics.sharpe_ratio:.3f}"
+        )
     return result
 
 
@@ -74,7 +79,11 @@ def export_v3_to_markdown(
 ) -> str:
     """Render a small Markdown report for a V3-compatible result dictionary."""
     performance = v3_result.get("performance", pd.DataFrame())
-    analytics = compute_advanced_analytics(performance, **kwargs) if not performance.empty else {}
+    analytics = (
+        compute_advanced_analytics(performance, **kwargs)
+        if not performance.empty
+        else {}
+    )
     lines = ["# ML 回测报告", ""]
     for name, value in analytics.get("metrics", {}).items():
         if isinstance(value, (int, float)):

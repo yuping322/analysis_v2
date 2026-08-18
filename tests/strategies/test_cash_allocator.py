@@ -44,17 +44,22 @@ def test_continuous_with_cash_floor():
 
 
 def test_threshold_bear_full_cash():
-    a = ThresholdCashAllocator(low_threshold=0.3, high_threshold=0.7,
-                               cash_ratio_low=1.0, cash_ratio_mid=0.5,
-                               cash_ratio_high=0.0)
+    a = ThresholdCashAllocator(
+        low_threshold=0.3,
+        high_threshold=0.7,
+        cash_ratio_low=1.0,
+        cash_ratio_mid=0.5,
+        cash_ratio_high=0.0,
+    )
     assert a.exposure(0.2) == 0.0  # 1.0 - 1.0 cash = 0 exposure
     assert a.exposure(0.5) == 0.5  # mid → 1.0 - 0.5 = 0.5
     assert a.exposure(0.8) == 1.0  # high → 1.0 - 0.0 = 1.0
 
 
 def test_threshold_edges_inclusive():
-    a = ThresholdCashAllocator(low_threshold=0.3, high_threshold=0.7,
-                               cash_ratio_low=0.8)
+    a = ThresholdCashAllocator(
+        low_threshold=0.3, high_threshold=0.7, cash_ratio_low=0.8
+    )
     # Both inclusive: r <= low → bear; r >= high → bull.
     assert a.exposure(0.3) == 1.0 - 0.8
     assert a.exposure(0.7) == 1.0
@@ -111,7 +116,7 @@ def test_apply_cash_no_overlap_raises():
 
 
 def test_apply_cash_rejects_non_dataframe():
-    weights, regime = _panel()
+    _weights, regime = _panel()
     with pytest.raises(TypeError):
         apply_cash_to_weights(np.zeros((5, 10)), ContinuousCashAllocator(), regime)
 
@@ -123,9 +128,13 @@ def test_apply_cash_with_threshold_allocator():
         [0.1, 0.1, 0.5, 0.9, 0.9],
         index=weights.index,
     )
-    alloc = ThresholdCashAllocator(low_threshold=0.3, high_threshold=0.7,
-                                   cash_ratio_low=1.0, cash_ratio_mid=0.5,
-                                   cash_ratio_high=0.0)
+    alloc = ThresholdCashAllocator(
+        low_threshold=0.3,
+        high_threshold=0.7,
+        cash_ratio_low=1.0,
+        cash_ratio_mid=0.5,
+        cash_ratio_high=0.0,
+    )
     out = apply_cash_to_weights(weights, alloc, regime)
     assert float(out.iloc[0].sum()) == pytest.approx(0.0, abs=1e-9)
     assert float(out.iloc[1].sum()) == pytest.approx(0.0, abs=1e-9)

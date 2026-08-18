@@ -72,7 +72,6 @@ _PRECISE_MAP: dict[str, str] = {
     "percentile_20": "防御底仓(Defense)",
     "percentile_60": "防御底仓(Defense)",
     "close_location_value": "防御底仓(Defense)",
-
     # ── 进攻Alpha(Alpha) — 动量+趋势+突破 ──
     "momentum": "进攻Alpha(Alpha)",
     "mom_1y": "进攻Alpha(Alpha)",
@@ -166,7 +165,6 @@ _PRECISE_MAP: dict[str, str] = {
     "alpha101_021": "进攻Alpha(Alpha)",
     "alpha101_053": "进攻Alpha(Alpha)",
     "alpha191_097": "进攻Alpha(Alpha)",
-
     # ── 小盘SMB(SMB) — 市值规模 ──
     "market_cap": "小盘SMB(SMB)",
     "circulating_market_cap": "小盘SMB(SMB)",
@@ -177,7 +175,6 @@ _PRECISE_MAP: dict[str, str] = {
     "capitalization": "小盘SMB(SMB)",
     "circulating_cap": "小盘SMB(SMB)",
     "ln_volume_mean_1m": "小盘SMB(SMB)",
-
     # ── 短线题材(Theme) — 情绪+反转 ──
     "ar": "短线题材(Theme)",
     "br": "短线题材(Theme)",
@@ -195,7 +192,6 @@ _PRECISE_MAP: dict[str, str] = {
     "reversal_1y": "短线题材(Theme)",
     "reversal_2y": "短线题材(Theme)",
     "reverse_1m": "短线题材(Theme)",
-
     # ── 成长性(Growth) — 增长率 ──
     "growth": "成长性(Growth)",
     "growth_composite_score": "成长性(Growth)",
@@ -215,7 +211,6 @@ _PRECISE_MAP: dict[str, str] = {
     "total_asset_growth_rate": "成长性(Growth)",
     "net_asset_growth_rate": "成长性(Growth)",
     "peg": "成长性(Growth)",
-
     # ── 会计质量(Accounting) — 应计+盈余质量 ──
     "m_score": "会计质量(Accounting)",
     "acca": "会计质量(Accounting)",
@@ -233,7 +228,6 @@ _PRECISE_MAP: dict[str, str] = {
     "delta_turn": "会计质量(Accounting)",
     "delta_lever": "会计质量(Accounting)",
     "dlta_liquid": "会计质量(Accounting)",
-
     # ── 交易活跃(Activity) — 成交量+换手 ──
     "amount": "交易活跃(Activity)",
     "amount_ratio": "交易活跃(Activity)",
@@ -252,7 +246,6 @@ _PRECISE_MAP: dict[str, str] = {
     "vroc_12": "交易活跃(Activity)",
     "a_vroc_6": "交易活跃(Activity)",
     "vosc": "交易活跃(Activity)",
-
     # ── 技术摆动(Oscillator) — 超买超卖+摆动指标 ──
     "rsi_14": "技术摆动(Oscillator)",
     "rsi_6": "技术摆动(Oscillator)",
@@ -302,7 +295,6 @@ _PRECISE_MAP: dict[str, str] = {
     "lower_shadow_ratio": "技术摆动(Oscillator)",
     "upper_shadow_ratio": "技术摆动(Oscillator)",
     "body_ratio": "技术摆动(Oscillator)",
-
     # ── 流动性偿债(Liquidity) — 流动比率+偿债能力 ──
     "current_ratio": "流动性偿债(Liquidity)",
     "quick_ratio": "流动性偿债(Liquidity)",
@@ -314,7 +306,6 @@ _PRECISE_MAP: dict[str, str] = {
     "liquidity_barra": "流动性偿债(Liquidity)",
     "net_debt": "流动性偿债(Liquidity)",
     "lt_debt_to_working_capital_ratio": "流动性偿债(Liquidity)",
-
     # ── 杠杆风险(Leverage) — 杠杆率 ──
     "leverage": "杠杆风险(Leverage)",
     "market_leverage": "杠杆风险(Leverage)",
@@ -333,15 +324,12 @@ _PRECISE_MAP: dict[str, str] = {
     "financial_assets": "杠杆风险(Leverage)",
     "moneycap_assets": "杠杆风险(Leverage)",
     "operating_assets": "杠杆风险(Leverage)",
-
     # ── 运营效率(Efficiency) — 周转率+资产效率 ──
     "efficiency_ratio_20": "运营效率(Efficiency)",
     "roe_ttm": "运营效率(Efficiency)",
-
     # ── 现金流质量(CashFlow) — FCF+OCF ──
     "cfp": "现金流质量(CashFlow)",
     "ocfp": "现金流质量(CashFlow)",
-
     # ── 分析师预期(Analyst) — 分析师预测 ──
     "sue": "分析师预期(Analyst)",
     "analyst_sentiment": "分析师预期(Analyst)",
@@ -361,4 +349,3 @@ def batch_map_precise(factor_names: list[str]) -> dict[str, list[str]]:
         d = precise_map_factor(name)
         result[name] = [d] if d else []
     return result
-

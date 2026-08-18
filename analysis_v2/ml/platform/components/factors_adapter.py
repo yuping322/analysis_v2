@@ -3,6 +3,7 @@
 Replaces the redundant factor computation in components/factors/ with
 thin adapters that delegate to the canonical FactorRegistry / FactorPipeline.
 """
+
 from __future__ import annotations
 
 import logging
@@ -52,8 +53,7 @@ class RegisteredFactorComponent(ComponentBase):
 
         # Convert to MultiIndex(date, instrument) if it's wide
         if isinstance(panel.index, pd.DatetimeIndex):
-            long = panel.stack().to_frame(self.output_name)
-            return long
+            return panel.stack().to_frame(self.output_name)
         return panel.to_frame(self.output_name)
 
 
@@ -84,11 +84,10 @@ class FactorPipelineComponent(ComponentBase):
 
         pipeline = FactorPipeline()
         try:
-            result = pipeline.run(
+            return pipeline.run(
                 factors=self.factor_names,
                 ohlcv=market_data,
             )
-            return result
         except Exception as e:
             logger.warning("FactorPipeline.run failed: %s", e)
             return pd.DataFrame()

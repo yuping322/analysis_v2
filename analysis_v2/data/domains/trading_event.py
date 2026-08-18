@@ -43,7 +43,7 @@ class TradingEventDataMixin(DomainMixin):
         try:
             df = self.manager.read("block_trade", where=where, order_by=["date DESC"])
         except Exception:
-            import pandas as pd  # noqa: PLC0415
+            import pandas as pd
 
             return pd.DataFrame()
         if df.empty:
@@ -61,11 +61,13 @@ class TradingEventDataMixin(DomainMixin):
         无对应实现，见 docs/plans/data_v2_migration_plan_20260803.md P4），
         旧 `StorageDataSource` 本身也一直硬编码返回空——这里维持同样的
         "无数据"语义，不是本次引入的缺口。"""
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         return pd.DataFrame()
 
-    def get_limit_up_pool(self: Any, date: str, pool_type: str = "today") -> pd.DataFrame:
+    def get_limit_up_pool(
+        self: Any, date: str, pool_type: str = "today"
+    ) -> pd.DataFrame:
         try:
             df = self.manager.read("limit_up_pool", where={"date": date})
             if not df.empty:

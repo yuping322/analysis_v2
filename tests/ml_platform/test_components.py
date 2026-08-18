@@ -1,4 +1,5 @@
 """Tests for Component Library."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -26,11 +27,19 @@ def _clean() -> None:
 @pytest.fixture
 def panel_ctx() -> Context:
     dates = pd.date_range("2024-01-01", periods=60, freq="D")
-    idx = pd.MultiIndex.from_product([["A", "B"], dates], names=["instrument", "datetime"])
+    idx = pd.MultiIndex.from_product(
+        [["A", "B"], dates], names=["instrument", "datetime"]
+    )
     np.random.seed(42)
     prices = 100 + np.cumsum(np.random.randn(120).reshape(60, 2), axis=0).ravel()
     df = pd.DataFrame(
-        {"open": prices, "high": prices * 1.02, "low": prices * 0.98, "close": prices, "volume": 1_000_000},
+        {
+            "open": prices,
+            "high": prices * 1.02,
+            "low": prices * 0.98,
+            "close": prices,
+            "volume": 1_000_000,
+        },
         index=idx,
     )
     pm = type("PM", (), {"name": "market_data", "frequency": "1d"})()

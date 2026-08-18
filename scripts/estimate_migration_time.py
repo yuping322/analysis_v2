@@ -24,10 +24,17 @@ CACHE_DIR = Path("data_cache/market_data")
 LAYERS = ["daily", "meta", "snapshot", "quarterly", "event"]
 
 CRITICAL_TABLES = [
-    "stock_daily", "stock_valuation", "daily_basic",
-    "index_daily", "index_valuation", "money_flow",
-    "north_money", "market_spot", "financial_income",
-    "financial_balance", "financial_cashflow",
+    "stock_daily",
+    "stock_valuation",
+    "daily_basic",
+    "index_daily",
+    "index_valuation",
+    "money_flow",
+    "north_money",
+    "market_spot",
+    "financial_income",
+    "financial_balance",
+    "financial_cashflow",
 ]
 
 
@@ -148,17 +155,24 @@ def main() -> int:
         description="Estimate data migration time by sampling parquet files"
     )
     parser.add_argument(
-        "--tables", nargs="*",
-        help="Specific tables to benchmark (default: critical tables)"
+        "--tables",
+        nargs="*",
+        help="Specific tables to benchmark (default: critical tables)",
     )
-    parser.add_argument("--n-sample", type=int, default=100, help="Files to sample per table")
+    parser.add_argument(
+        "--n-sample", type=int, default=100, help="Files to sample per table"
+    )
     parser.add_argument("--json", action="store_true", help="Output JSON")
     parser.add_argument(
-        "--dry-run", action="store_true", default=True,
+        "--dry-run",
+        action="store_true",
+        default=True,
         help="Only scan file counts; skip actual read benchmarks",
     )
     parser.add_argument(
-        "--no-dry-run", action="store_false", dest="dry_run",
+        "--no-dry-run",
+        action="store_false",
+        dest="dry_run",
     )
     args = parser.parse_args()
 
@@ -180,12 +194,14 @@ def main() -> int:
     for table in tables:
         meta = all_meta[table]
         if args.dry_run:
-            results.append({
-                "table": table,
-                "total_files": meta["total_files"],
-                "total_size_mb": round(meta["total_size_bytes"] / (1024 * 1024), 1),
-                "dry_run": True,
-            })
+            results.append(
+                {
+                    "table": table,
+                    "total_files": meta["total_files"],
+                    "total_size_mb": round(meta["total_size_bytes"] / (1024 * 1024), 1),
+                    "dry_run": True,
+                }
+            )
             grand_total_size_mb += meta["total_size_bytes"] / (1024 * 1024)
         else:
             res = benchmark_table(table, meta, n_sample=args.n_sample)
@@ -213,7 +229,9 @@ def main() -> int:
             print("DRY RUN — file counts only")
         header = f"{'Table':<30} {'Files':>8} {'Size(MB)':>10}"
         if not args.dry_run:
-            header += f" {'Read(m)':>10} {'Proc(m)':>10} {'Write(m)':>10} {'Total(m)':>10}"
+            header += (
+                f" {'Read(m)':>10} {'Proc(m)':>10} {'Write(m)':>10} {'Total(m)':>10}"
+            )
         print(header)
         print("-" * (88 if not args.dry_run else 50))
         for r in results:

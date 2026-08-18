@@ -47,15 +47,17 @@ class QALLMScorer(LLMScorer):
         return f"董秘回答：{text}\n\n请评价该回答的质量和态度。"
 
     def _parse_response(self, raw: dict, text: str) -> LLMDetailedScore:
-        return LLMDetailedScore({
-            "emotional_score": float(raw.get("emotional_score", 0.0)),
-            "event_type": str(raw.get("event_type", "")),
-            "evasion_score": float(raw.get("evasion_score", 0.0)),
-            "magnitude": str(raw.get("magnitude", "low")),
-            "urgency": str(raw.get("urgency", "low")),
-            "confidence": float(raw.get("confidence", 0.0)),
-            "reasoning": str(raw.get("reasoning", "")),
-        })
+        return LLMDetailedScore(
+            {
+                "emotional_score": float(raw.get("emotional_score", 0.0)),
+                "event_type": str(raw.get("event_type", "")),
+                "evasion_score": float(raw.get("evasion_score", 0.0)),
+                "magnitude": str(raw.get("magnitude", "low")),
+                "urgency": str(raw.get("urgency", "low")),
+                "confidence": float(raw.get("confidence", 0.0)),
+                "reasoning": str(raw.get("reasoning", "")),
+            }
+        )
 
     def _build_batch_prompt(self, items: list[dict]) -> str:
         lines = []

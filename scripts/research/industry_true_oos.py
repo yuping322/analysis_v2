@@ -15,6 +15,7 @@ Usage:
 Output:
     data_cache/temp/research/true_oos_<run_id>/
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -75,11 +76,13 @@ OUT_ROOT = Path("data_cache/temp/research")
 # ── Import research module ──
 RESEARCH_DIR = (
     Path(__file__).resolve().parent.parent.parent
-    / "docs" / "research" / "industry_rotation_research"
+    / "docs"
+    / "research"
+    / "industry_rotation_research"
 )
 sys.path.insert(0, str(RESEARCH_DIR))
 
-from industry_multi_factor_ic import (  # noqa: E402
+from industry_multi_factor_ic import (
     compute_davol,
     compute_momentum_sharpe,
     load_industry_daily_l1,
@@ -108,6 +111,7 @@ compute_dmi_panel = _v2_mod.compute_dmi_panel
 #  Backtest engine (same as R2 cost-stress, simplified)
 # ═════════════════════════════════════════════════════════════════════
 
+
 def backtest_variant(
     close_stock: pd.DataFrame,
     returns: pd.DataFrame,
@@ -132,8 +136,12 @@ def backtest_variant(
     """
     all_dates = sorted(composite_3f.index.intersection(returns.index))
     empty = {
-        "ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0,
-        "n_days": 0, "win_rate": 0.0, "avg_turnover": 0.0,
+        "ann_ret": 0.0,
+        "sharpe": 0.0,
+        "mdd": 0.0,
+        "n_days": 0,
+        "win_rate": 0.0,
+        "avg_turnover": 0.0,
         "daily_ret": pd.Series(dtype=float),
     }
     if len(all_dates) < 60:
@@ -146,14 +154,15 @@ def backtest_variant(
     n_gate_closed = 0
 
     for i, dt in enumerate(all_dates):
-        is_rebal = (i % rebal_days == 0)
+        is_rebal = i % rebal_days == 0
 
         if is_rebal:
             # Regime gate check
             if dt in close_stock.index:
                 date_pos = close_stock.index.get_loc(dt)
                 is_safe, _ = IndustryRotationV1._check_market_gate(
-                    close_stock, int(date_pos),
+                    close_stock,
+                    int(date_pos),
                 )
             else:
                 is_safe = True
@@ -180,7 +189,9 @@ def backtest_variant(
                     continue
                 if dt in adv20.index:
                     adv_rank = adv20.loc[dt].reindex(l1_stocks).rank(pct=True)
-                    l1_stocks = adv_rank[adv_rank >= min_liq_rank].dropna().index.tolist()
+                    l1_stocks = (
+                        adv_rank[adv_rank >= min_liq_rank].dropna().index.tolist()
+                    )
                 if dt in close_stock.index:
                     px = close_stock.loc[dt].reindex(l1_stocks).dropna()
                     l1_stocks = px[px >= min_price].index.tolist()
@@ -247,8 +258,12 @@ def backtest_variant(
     avg_turn = float(turnover_sum / max(rebal_cnt - 1, 1)) if rebal_cnt > 1 else 0.0
 
     return {
-        "ann_ret": ann, "sharpe": sharpe, "mdd": mdd, "n_days": n,
-        "win_rate": win, "avg_turnover": avg_turn,
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "n_days": n,
+        "win_rate": win,
+        "avg_turnover": avg_turn,
         "n_gate_closed": n_gate_closed,
         "daily_ret": ret,
     }
@@ -257,6 +272,7 @@ def backtest_variant(
 # ═════════════════════════════════════════════════════════════════════
 #  Main
 # ═════════════════════════════════════════════════════════════════════
+
 
 def main():
     t0 = time.time()
@@ -268,8 +284,10 @@ def main():
     print("  R6+R7: True Walk-Forward OOS Validation")
     print(f"  Train: {TRAIN_START} ~ {TRAIN_END}")
     print(f"  Test:  {TEST_START} ~ {TEST_END}")
-    print(f"  Params: N={LOCKED_PARAMS['n_industries']} K={LOCKED_PARAMS['top_k_per_industry']} "
-          f"R={LOCKED_PARAMS['rebal_days']}")
+    print(
+        f"  Params: N={LOCKED_PARAMS['n_industries']} K={LOCKED_PARAMS['top_k_per_industry']} "
+        f"R={LOCKED_PARAMS['rebal_days']}"
+    )
     print("=" * 60)
 
     # Load data
@@ -294,15 +312,19 @@ def main():
     # Industry indices
     close_l1_self = compute_industry_index(close_stock, volume_stock, stock_to_l1, 5)
     common = close_l1_2020.columns.intersection(close_l1_self.columns)
-    close_l1 = pd.concat([
-        close_l1_self[close_l1_self.index < "2020-01-01"][common],
-        close_l1_2020.loc["2020-01-01":, common],
-    ])
+    close_l1 = pd.concat(
+        [
+            close_l1_self[close_l1_self.index < "2020-01-01"][common],
+            close_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     volume_l1_self = compute_industry_volume(volume_stock, stock_to_l1, 5)
-    volume_l1 = pd.concat([
-        volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
-        volume_l1_2020.loc["2020-01-01":, common],
-    ])
+    volume_l1 = pd.concat(
+        [
+            volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
+            volume_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     con.close()
 
     # Factors
@@ -319,7 +341,8 @@ def main():
 
     change_pct_l1 = compute_industry_change_pct(close_l1)
     money_flow_strength = compute_money_flow_strength(
-        close_stock, volume_stock, change_pct_l1, stock_to_l1, lookback=20, top_n=5)
+        close_stock, volume_stock, change_pct_l1, stock_to_l1, lookback=20, top_n=5
+    )
     dmi_panel = compute_dmi_panel(high_stock, low_stock, close_stock, period=14)
     print(f"  Factors ready ({time.time() - t_factor:.1f}s)")
 
@@ -332,13 +355,25 @@ def main():
     ret_test = returns.loc[TEST_START:TEST_END]
     adv_train = adv20.loc[TRAIN_START:TRAIN_END]
     adv_test = adv20.loc[TEST_START:TEST_END]
-    mfs_train = money_flow_strength.loc[TRAIN_START:TRAIN_END] if money_flow_strength is not None else None
-    mfs_test = money_flow_strength.loc[TEST_START:TEST_END] if money_flow_strength is not None else None
+    mfs_train = (
+        money_flow_strength.loc[TRAIN_START:TRAIN_END]
+        if money_flow_strength is not None
+        else None
+    )
+    mfs_test = (
+        money_flow_strength.loc[TEST_START:TEST_END]
+        if money_flow_strength is not None
+        else None
+    )
     dmi_train = dmi_panel.loc[TRAIN_START:TRAIN_END]
     dmi_test = dmi_panel.loc[TEST_START:TEST_END]
 
-    print(f"  Train: {composite_train.index[0]} ~ {composite_train.index[-1]} ({len(composite_train)}d)")
-    print(f"  Test:  {composite_test.index[0]} ~ {composite_test.index[-1]} ({len(composite_test)}d)")
+    print(
+        f"  Train: {composite_train.index[0]} ~ {composite_train.index[-1]} ({len(composite_train)}d)"
+    )
+    print(
+        f"  Test:  {composite_test.index[0]} ~ {composite_test.index[-1]} ({len(composite_test)}d)"
+    )
 
     # Run all variants
     print("[3/4] Backtesting variants...")
@@ -349,10 +384,14 @@ def main():
         # Training period
         t1 = time.time()
         train_result = backtest_variant(
-            close_stock=close_train, returns=ret_train, adv20=adv_train,
-            stock_factors=stock_factors, stock_to_l1=stock_to_l1,
+            close_stock=close_train,
+            returns=ret_train,
+            adv20=adv_train,
+            stock_factors=stock_factors,
+            stock_to_l1=stock_to_l1,
             composite_3f=composite_train,
-            money_flow_strength=mfs_train, dmi_panel=dmi_train,
+            money_flow_strength=mfs_train,
+            dmi_panel=dmi_train,
             variant_name=vkey,
             **LOCKED_PARAMS,
             **{k: v for k, v in vcfg.items() if k not in ("name", "description")},
@@ -362,10 +401,14 @@ def main():
         # Test period
         t2 = time.time()
         test_result = backtest_variant(
-            close_stock=close_test, returns=ret_test, adv20=adv_test,
-            stock_factors=stock_factors, stock_to_l1=stock_to_l1,
+            close_stock=close_test,
+            returns=ret_test,
+            adv20=adv_test,
+            stock_factors=stock_factors,
+            stock_to_l1=stock_to_l1,
             composite_3f=composite_test,
-            money_flow_strength=mfs_test, dmi_panel=dmi_test,
+            money_flow_strength=mfs_test,
+            dmi_panel=dmi_test,
             variant_name=vkey,
             **LOCKED_PARAMS,
             **{k: v for k, v in vcfg.items() if k not in ("name", "description")},
@@ -384,12 +427,16 @@ def main():
         elif decay < -0.30:
             verdict = f"WARN (Decay {round(abs(decay) * 100)}%)"
 
-        print(f"    Train: Sh={train_sh:+.3f}  AR={train_result['ann_ret']:+.2%}  "
-              f"MDD={train_result['mdd']:+.2%}  wr={train_result['win_rate']:.1%}  "
-              f"({t_train:.1f}s)")
-        print(f"    Test:  Sh={test_sh:+.3f}  AR={test_result['ann_ret']:+.2%}  "
-              f"MDD={test_result['mdd']:+.2%}  wr={test_result['win_rate']:.1%}  "
-              f"({t_test:.1f}s)")
+        print(
+            f"    Train: Sh={train_sh:+.3f}  AR={train_result['ann_ret']:+.2%}  "
+            f"MDD={train_result['mdd']:+.2%}  wr={train_result['win_rate']:.1%}  "
+            f"({t_train:.1f}s)"
+        )
+        print(
+            f"    Test:  Sh={test_sh:+.3f}  AR={test_result['ann_ret']:+.2%}  "
+            f"MDD={test_result['mdd']:+.2%}  wr={test_result['win_rate']:.1%}  "
+            f"({t_test:.1f}s)"
+        )
         print(f"    Decay: {decay:+.1%}  →  {verdict}")
 
         results[vkey] = {
@@ -405,25 +452,31 @@ def main():
     best_test_sh = results[best]["test"]["sharpe"]
     best_decay = results[best]["decay"]
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  WINNER: {best}")
     print(f"  Train Sharpe: {best_train_sh:+.3f}")
     print(f"  Test Sharpe:  {best_test_sh:+.3f}")
     print(f"  Decay:        {best_decay:+.1%}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     # Report
     print("\n[4/4] Writing report...")
     lines = []
     lines.append("# R6+R7: True Walk-Forward OOS Validation")
     lines.append("")
-    lines.append(f"**Split**: Train {TRAIN_START}~{TRAIN_END} / Test {TEST_START}~{TEST_END}")
-    lines.append(f"**Params**: N={LOCKED_PARAMS['n_industries']} K={LOCKED_PARAMS['top_k_per_industry']} "
-                 f"R={LOCKED_PARAMS['rebal_days']} w_eps={LOCKED_PARAMS['w_eps']}")
+    lines.append(
+        f"**Split**: Train {TRAIN_START}~{TRAIN_END} / Test {TEST_START}~{TEST_END}"
+    )
+    lines.append(
+        f"**Params**: N={LOCKED_PARAMS['n_industries']} K={LOCKED_PARAMS['top_k_per_industry']} "
+        f"R={LOCKED_PARAMS['rebal_days']} w_eps={LOCKED_PARAMS['w_eps']}"
+    )
     lines.append("")
     lines.append("## Results")
     lines.append("")
-    lines.append("| Variant | Train Sharpe | Test Sharpe | Decay | Train MDD | Test MDD | Verdict |")
+    lines.append(
+        "| Variant | Train Sharpe | Test Sharpe | Decay | Train MDD | Test MDD | Verdict |"
+    )
     lines.append("|---|---:|---:|---:|---:|---:|---|")
     for vkey, vres in results.items():
         tr = vres["train"]
@@ -436,7 +489,9 @@ def main():
         )
     lines.append("")
     lines.append(f"**Winner**: `{best}` ({VARIANTS[best]['description']})")
-    lines.append(f'**Lock recommendation**: Set `IndustryRotationV1.STOCK_VARIANT = "{best}"`')
+    lines.append(
+        f'**Lock recommendation**: Set `IndustryRotationV1.STOCK_VARIANT = "{best}"`'
+    )
     lines.append("")
 
     # Add decay judgment
@@ -448,10 +503,14 @@ def main():
         lines.append("- **Strategy is ready for paper trading (R5).**")
     elif best_test_sh >= 0.5 and abs(best_decay) < 0.50:
         lines.append(f"- Test Sharpe {best_test_sh:.3f} ≥ 0.5 ✓")
-        lines.append(f"- Decay {abs(best_decay):.1%} between 30-50% → moderate overfitting risk")
+        lines.append(
+            f"- Decay {abs(best_decay):.1%} between 30-50% → moderate overfitting risk"
+        )
         lines.append("- **Paper trade for 3 months minimum before any real capital.**")
     else:
-        lines.append(f"- Test Sharpe {best_test_sh:.3f} or Decay {abs(best_decay):.1%} → FAIL")
+        lines.append(
+            f"- Test Sharpe {best_test_sh:.3f} or Decay {abs(best_decay):.1%} → FAIL"
+        )
         lines.append("- **Strategy needs redesign. Do NOT proceed to paper trading.**")
     lines.append("")
 
@@ -479,7 +538,8 @@ def main():
             "verdict": vres["verdict"],
         }
     (out_dir / "result.json").write_text(
-        json.dumps(result_json, indent=2, ensure_ascii=False), encoding="utf-8",
+        json.dumps(result_json, indent=2, ensure_ascii=False),
+        encoding="utf-8",
     )
 
     # manifest.json
@@ -487,7 +547,8 @@ def main():
     try:
         git_sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            stderr=subprocess.DEVNULL, text=True,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         pass
@@ -500,7 +561,8 @@ def main():
         "elapsed_seconds": round(time.time() - t0, 1),
     }
     (out_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2), encoding="utf-8",
+        json.dumps(manifest, indent=2),
+        encoding="utf-8",
     )
 
     print(f"\n  Output: {out_dir}")

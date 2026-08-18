@@ -6,6 +6,7 @@ Writes:
   data_cache/temp/research/audit_20260708/drifts_detail.jsonl
   data_cache/temp/research/audit_20260708/report.md
 """
+
 from __future__ import annotations
 
 import csv
@@ -52,7 +53,13 @@ def _normalise_dtype(pa_type_str: str) -> str:
 
 def _schema_dtype_to_pa(s: str) -> str:
     """Map schema type string to pyarrow type string for comparison."""
-    m = {"string": "string", "date": "date", "int64": "int64", "float64": "double", "bool": "bool"}
+    m = {
+        "string": "string",
+        "date": "date",
+        "int64": "int64",
+        "float64": "double",
+        "bool": "bool",
+    }
     return m.get(s, s)
 
 
@@ -60,7 +67,9 @@ def _fmt_mb(size_bytes: int) -> float:
     return round(size_bytes / 1024 / 1024, 2)
 
 
-def check_partitions(table_name: str, storage_layer: str, partition_by: str | None) -> list[str]:
+def check_partitions(
+    table_name: str, storage_layer: str, partition_by: str | None
+) -> list[str]:
     """Return sorted list of partition paths under data_cache/market_data/{layer}/{name}/"""
     base = os.path.join(MARKET_DATA, storage_layer, table_name)
     if not os.path.isdir(base):
@@ -90,7 +99,9 @@ def get_all_columns(partition_files: list[str], max_read: int = 20) -> set[str]:
     return cols
 
 
-def get_partition_column_count(partition_files: list[str], max_read: int = 20) -> list[tuple[str, set[str]]]:
+def get_partition_column_count(
+    partition_files: list[str], max_read: int = 20
+) -> list[tuple[str, set[str]]]:
     """Return (file, set_of_columns) for each partition."""
     result = []
     for f in partition_files[:max_read]:
@@ -122,11 +133,15 @@ def check_dtypes(schema_cols: dict[str, str], partition_files: list[str]) -> lis
             if norm == "date" and exp_pa == "date":
                 continue
             if norm != exp_pa:
-                issues.append(f"{col}:expected={expected}/actual={','.join(found_dtypes)}")
+                issues.append(
+                    f"{col}:expected={expected}/actual={','.join(found_dtypes)}"
+                )
     return issues
 
 
-def check_pk_duplicates(table_name: str, storage_layer: str, pk: list[str]) -> tuple[float, str]:
+def check_pk_duplicates(
+    table_name: str, storage_layer: str, pk: list[str]
+) -> tuple[float, str]:
     """Read one partition (the first) and check PK uniqueness.
 
     Returns (ratio, sample_info).
@@ -155,18 +170,26 @@ def check_pk_duplicates(table_name: str, storage_layer: str, pk: list[str]) -> t
 
             # distinct rows by subset
             col_arrays = [t.column(c) for c in pk_existing]
-            combined = pc.binary_join(col_arrays[0], col_arrays[1] if len(col_arrays) > 1 else col_arrays[0], "|")
+            combined = pc.binary_join(
+                col_arrays[0],
+                col_arrays[1] if len(col_arrays) > 1 else col_arrays[0],
+                "|",
+            )
             for ca in col_arrays[2:]:
                 combined = pc.binary_join(combined, ca, "|")
             distinct_count = len(pc.unique(combined))
-            dup_ratio = 0.0 if distinct_count == 0 else round(1 - distinct_count / n_total, 6)
+            dup_ratio = (
+                0.0 if distinct_count == 0 else round(1 - distinct_count / n_total, 6)
+            )
             return dup_ratio, os.path.basename(f)
         except Exception:
             continue
     return 0.0, ""
 
 
-def partition_col_in_file(schema_cols: dict[str, str], partition_by: str, files: list[str]) -> bool:
+def partition_col_in_file(
+    schema_cols: dict[str, str], partition_by: str, files: list[str]
+) -> bool:
     """Check if the partition column also appears as a regular column in parquet files."""
     for f in files[:10]:
         try:
@@ -188,30 +211,32 @@ drifts: list[dict] = []
 
 for idx, tname in enumerate(tables):
     if (idx + 1) % 10 == 0:
-        print(f"Progress: {idx+1}/{N}", file=sys.stderr)
+        print(f"Progress: {idx + 1}/{N}", file=sys.stderr)
 
     schema = get_table_schema(tname)
     if schema is None:
-        rows.append({
-            "table": tname,
-            "storage_layer": "unknown",
-            "partitions": 0,
-            "total_files": 0,
-            "size_mb": 0.0,
-            "schema_cols": "[]",
-            "actual_cols": "[]",
-            "missing_cols": "[]",
-            "extra_cols": "[]",
-            "dtype_issues": "[]",
-            "pk_duplicate_ratio": 0.0,
-            "partition_col_in_file": False,
-            "first_bad_partition": "",
-            "last_good_partition": "",
-            "partition_consistency_score": 0,
-            "health_score": 0,
-            "health_status": "MISSING_SCHEMA",
-            "error": "Table not found in registry",
-        })
+        rows.append(
+            {
+                "table": tname,
+                "storage_layer": "unknown",
+                "partitions": 0,
+                "total_files": 0,
+                "size_mb": 0.0,
+                "schema_cols": "[]",
+                "actual_cols": "[]",
+                "missing_cols": "[]",
+                "extra_cols": "[]",
+                "dtype_issues": "[]",
+                "pk_duplicate_ratio": 0.0,
+                "partition_col_in_file": False,
+                "first_bad_partition": "",
+                "last_good_partition": "",
+                "partition_consistency_score": 0,
+                "health_score": 0,
+                "health_status": "MISSING_SCHEMA",
+                "error": "Table not found in registry",
+            }
+        )
         continue
 
     sl = schema.storage_layer
@@ -239,26 +264,28 @@ for idx, tname in enumerate(tables):
     total_size = sum(os.path.getsize(f) for f in files)
 
     if total_files == 0:
-        rows.append({
-            "table": tname,
-            "storage_layer": sl,
-            "partitions": 0,
-            "total_files": 0,
-            "size_mb": 0.0,
-            "schema_cols": sorted(s_cols),
-            "actual_cols": "[]",
-            "missing_cols": sorted(s_cols),
-            "extra_cols": "[]",
-            "dtype_issues": "[]",
-            "pk_duplicate_ratio": 0.0,
-            "partition_col_in_file": False,
-            "first_bad_partition": "",
-            "last_good_partition": "",
-            "partition_consistency_score": 0,
-            "health_score": 0,
-            "health_status": "NO_DATA",
-            "error": "",
-        })
+        rows.append(
+            {
+                "table": tname,
+                "storage_layer": sl,
+                "partitions": 0,
+                "total_files": 0,
+                "size_mb": 0.0,
+                "schema_cols": sorted(s_cols),
+                "actual_cols": "[]",
+                "missing_cols": sorted(s_cols),
+                "extra_cols": "[]",
+                "dtype_issues": "[]",
+                "pk_duplicate_ratio": 0.0,
+                "partition_col_in_file": False,
+                "first_bad_partition": "",
+                "last_good_partition": "",
+                "partition_consistency_score": 0,
+                "health_score": 0,
+                "health_status": "NO_DATA",
+                "error": "",
+            }
+        )
         continue
 
     try:
@@ -288,7 +315,11 @@ for idx, tname in enumerate(tables):
             last_good = last_good_ts
 
         consistent_count = sum(1 for _, cset in part_col_sets if cset == reference)
-        consistency_score = round(consistent_count / max(len(part_col_sets), 1) * 100, 1) if part_col_sets else 0
+        consistency_score = (
+            round(consistent_count / max(len(part_col_sets), 1) * 100, 1)
+            if part_col_sets
+            else 0
+        )
 
         # Partition col in file
         pcol_in_file = partition_col_in_file(expected, pb, files) if pb else False
@@ -368,43 +399,60 @@ for idx, tname in enumerate(tables):
 
     except Exception as e:
         tb = traceback.format_exc()
-        rows.append({
-            "table": tname,
-            "storage_layer": sl,
-            "partitions": partition_count if "partition_count" in dir() else 0,
-            "total_files": total_files if "total_files" in dir() else 0,
-            "size_mb": _fmt_mb(total_size) if "total_size" in dir() else 0.0,
-            "schema_cols": len(s_cols),
-            "actual_cols": "[]",
-            "missing_cols": "[]",
-            "extra_cols": "[]",
-            "dtype_issues": "[]",
-            "pk_duplicate_ratio": 0.0,
-            "partition_col_in_file": False,
-            "first_bad_partition": "",
-            "last_good_partition": "",
-            "partition_consistency_score": 0,
-            "health_score": 0,
-            "health_status": "ERROR",
-            "error": str(e)[:500],
-        })
-        drifts.append({
-            "table": tname,
-            "error": str(e),
-            "traceback": tb,
-            "timestamp": datetime.now().isoformat(),
-        })
+        rows.append(
+            {
+                "table": tname,
+                "storage_layer": sl,
+                "partitions": partition_count if "partition_count" in dir() else 0,
+                "total_files": total_files if "total_files" in dir() else 0,
+                "size_mb": _fmt_mb(total_size) if "total_size" in dir() else 0.0,
+                "schema_cols": len(s_cols),
+                "actual_cols": "[]",
+                "missing_cols": "[]",
+                "extra_cols": "[]",
+                "dtype_issues": "[]",
+                "pk_duplicate_ratio": 0.0,
+                "partition_col_in_file": False,
+                "first_bad_partition": "",
+                "last_good_partition": "",
+                "partition_consistency_score": 0,
+                "health_score": 0,
+                "health_status": "ERROR",
+                "error": str(e)[:500],
+            }
+        )
+        drifts.append(
+            {
+                "table": tname,
+                "error": str(e),
+                "traceback": tb,
+                "timestamp": datetime.now().isoformat(),
+            }
+        )
 
 print(f"Progress: {N}/{N}", file=sys.stderr)
 
 # ---------- write CSV ----------
 csv_path = os.path.join(OUT_DIR, "data_quality_report.csv")
 fieldnames = [
-    "table", "storage_layer", "partitions", "total_files", "size_mb",
-    "schema_cols", "actual_cols", "missing_cols", "extra_cols", "dtype_issues",
-    "pk_duplicate_ratio", "partition_col_in_file",
-    "first_bad_partition", "last_good_partition",
-    "partition_consistency_score", "health_score", "health_status", "error",
+    "table",
+    "storage_layer",
+    "partitions",
+    "total_files",
+    "size_mb",
+    "schema_cols",
+    "actual_cols",
+    "missing_cols",
+    "extra_cols",
+    "dtype_issues",
+    "pk_duplicate_ratio",
+    "partition_col_in_file",
+    "first_bad_partition",
+    "last_good_partition",
+    "partition_consistency_score",
+    "health_score",
+    "health_status",
+    "error",
 ]
 with open(csv_path, "w", newline="") as f:
     w = csv.DictWriter(f, fieldnames=fieldnames)
@@ -433,9 +481,13 @@ no_data = sum(1 for r in rows if r["health_status"] == "NO_DATA")
 error = sum(1 for r in rows if r["health_status"] == "ERROR")
 missing_schema = sum(1 for r in rows if r["health_status"] == "MISSING_SCHEMA")
 
-total_size_mb = sum(r["size_mb"] for r in rows if isinstance(r["size_mb"], (int, float)))
+total_size_mb = sum(
+    r["size_mb"] for r in rows if isinstance(r["size_mb"], (int, float))
+)
 total_files = sum(r["total_files"] for r in rows if isinstance(r["total_files"], int))
-total_partitions = sum(r["partitions"] for r in rows if isinstance(r["partitions"], int))
+total_partitions = sum(
+    r["partitions"] for r in rows if isinstance(r["partitions"], int)
+)
 
 report_lines.append("## 1. 总览统计\n")
 report_lines.append("| 指标 | 数值 |\n|---|---|\n")
@@ -461,7 +513,9 @@ report_lines.append("\n---\n")
 # 2. By storage layer
 report_lines.append("## 2. 按存储层分组统计\n")
 layers = sorted(set(r["storage_layer"] for r in rows))
-report_lines.append("| Layer | 总数 | 有数据 | HEALTHY | WARN | DEGRADED | CRITICAL | NO_DATA | ERROR | 总MB |\n|---|---|---|---|---|---|---|---|---|---|\n")
+report_lines.append(
+    "| Layer | 总数 | 有数据 | HEALTHY | WARN | DEGRADED | CRITICAL | NO_DATA | ERROR | 总MB |\n|---|---|---|---|---|---|---|---|---|---|\n"
+)
 for layer in layers:
     lrows = [r for r in rows if r["storage_layer"] == layer]
     ltot = len(lrows)
@@ -473,17 +527,33 @@ for layer in layers:
     ln = sum(1 for r in lrows if r["health_status"] == "NO_DATA")
     le = sum(1 for r in lrows if r["health_status"] == "ERROR")
     ls = sum(r["size_mb"] for r in lrows if isinstance(r["size_mb"], (int, float)))
-    report_lines.append(f"| {layer} | {ltot} | {ldata} | {lh} | {lw} | {ld} | {lc} | {ln} | {le} | {_fmt_mb(ls)} |\n")
+    report_lines.append(
+        f"| {layer} | {ltot} | {ldata} | {lh} | {lw} | {ld} | {lc} | {ln} | {le} | {_fmt_mb(ls)} |\n"
+    )
 report_lines.append("\n---\n")
 
 # 3. Priority fix list (worst 20)
 report_lines.append("## 3. 优先修复清单 (Health Score 升序 Top 20)\n")
-report_lines.append("| # | Table | Layer | Health | Status | 缺列 | 多列 | dtype问题 | PK重复 | 分区一致 | 文件数 |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
+report_lines.append(
+    "| # | Table | Layer | Health | Status | 缺列 | 多列 | dtype问题 | PK重复 | 分区一致 | 文件数 |\n|---|---|---|---|---|---|---|---|---|---|---|\n"
+)
 sorted_rows = sorted(rows, key=lambda r: (r["health_score"], -r["total_files"]))
 for i, r in enumerate(sorted_rows[:20], 1):
-    missing = json.loads(r["missing_cols"]) if isinstance(r["missing_cols"], str) else r.get("missing_cols", [])
-    extra = json.loads(r["extra_cols"]) if isinstance(r["extra_cols"], str) else r.get("extra_cols", [])
-    dtype = json.loads(r["dtype_issues"]) if isinstance(r["dtype_issues"], str) else r.get("dtype_issues", [])
+    missing = (
+        json.loads(r["missing_cols"])
+        if isinstance(r["missing_cols"], str)
+        else r.get("missing_cols", [])
+    )
+    extra = (
+        json.loads(r["extra_cols"])
+        if isinstance(r["extra_cols"], str)
+        else r.get("extra_cols", [])
+    )
+    dtype = (
+        json.loads(r["dtype_issues"])
+        if isinstance(r["dtype_issues"], str)
+        else r.get("dtype_issues", [])
+    )
     report_lines.append(
         f"| {i} | {r['table']} | {r['storage_layer']} | {r['health_score']} | {r['health_status']} "
         f"| {len(missing)} | {len(extra)} | {len(dtype)} "
@@ -492,12 +562,26 @@ for i, r in enumerate(sorted_rows[:20], 1):
 report_lines.append("\n---\n")
 
 # 3b. All tables with issues (non-healthy)
-non_healthy = [r for r in rows if r["health_status"] not in ("HEALTHY", "MISSING_SCHEMA")]
+non_healthy = [
+    r for r in rows if r["health_status"] not in ("HEALTHY", "MISSING_SCHEMA")
+]
 report_lines.append("## 3b. 完整问题清单 (非 HEALTHY 表)\n\n")
 for r in non_healthy:
-    missing = json.loads(r["missing_cols"]) if isinstance(r["missing_cols"], str) else r.get("missing_cols", [])
-    extra = json.loads(r["extra_cols"]) if isinstance(r["extra_cols"], str) else r.get("extra_cols", [])
-    dtype = json.loads(r["dtype_issues"]) if isinstance(r["dtype_issues"], str) else r.get("dtype_issues", [])
+    missing = (
+        json.loads(r["missing_cols"])
+        if isinstance(r["missing_cols"], str)
+        else r.get("missing_cols", [])
+    )
+    extra = (
+        json.loads(r["extra_cols"])
+        if isinstance(r["extra_cols"], str)
+        else r.get("extra_cols", [])
+    )
+    dtype = (
+        json.loads(r["dtype_issues"])
+        if isinstance(r["dtype_issues"], str)
+        else r.get("dtype_issues", [])
+    )
     error_info = f" error={r['error']}" if r["error"] else ""
     report_lines.append(
         f"- **{r['table']}** ({r['storage_layer']}): health={r['health_score']}/{r['health_status']}"
@@ -509,19 +593,27 @@ report_lines.append("\n---\n")
 
 # 4. Drift detail file
 report_lines.append("## 4. 漂移详情\n")
-report_lines.append(f"详细列结构漂移、dtype差异、主键重复等记录在 `drifts_detail.jsonl` ({len(drifts)} 条记录)\n")
+report_lines.append(
+    f"详细列结构漂移、dtype差异、主键重复等记录在 `drifts_detail.jsonl` ({len(drifts)} 条记录)\n"
+)
 report_lines.append("\n---\n")
 
 # 5. Tables with no data / error
 report_lines.append("## 5. 无数据 / 未注册 / 错误表\n\n")
-no_data_tables = [r for r in rows if r["total_files"] == 0 and r["health_status"] != "MISSING_SCHEMA"]
+no_data_tables = [
+    r for r in rows if r["total_files"] == 0 and r["health_status"] != "MISSING_SCHEMA"
+]
 if no_data_tables:
     report_lines.append("### 无数据表 (0 file)\n")
     for r in no_data_tables:
         report_lines.append(f"- {r['table']} ({r['storage_layer']})\n")
     report_lines.append("\n")
 
-error_tables = [r for r in rows if r["error"] and r["health_status"] not in ("NO_DATA", "MISSING_SCHEMA")]
+error_tables = [
+    r
+    for r in rows
+    if r["error"] and r["health_status"] not in ("NO_DATA", "MISSING_SCHEMA")
+]
 if error_tables:
     report_lines.append("### 读取出错表\n")
     for r in error_tables:

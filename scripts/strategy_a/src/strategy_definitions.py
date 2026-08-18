@@ -12,6 +12,7 @@
       ALL_STRATEGIES, get_weights, get_strategies_by_group,
   )
 """
+
 from __future__ import annotations
 
 import warnings
@@ -23,7 +24,7 @@ warnings.warn(
     stacklevel=2,
 )
 
-from analysis_v2.ml.platform.components.strategy.strategy_registry import (  # noqa: E402, F401
+from analysis_v2.ml.platform.components.strategy.strategy_registry import (  # noqa: F401
     ALL_STRATEGIES,
     BASELINE_STRATEGIES,
     BT_PERIODS,

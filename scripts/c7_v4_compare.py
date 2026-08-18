@@ -10,6 +10,7 @@
 
 Output: data_cache/temp/research/C7_v4_5f_vs_7f_comparison.md
 """
+
 import sys
 from pathlib import Path
 
@@ -31,7 +32,12 @@ ret_20d = close.pct_change(20).shift(-20)
 SYMBOLS = close.columns.tolist()
 
 # 1. 加载 5 族缓存
-F5_NAMES = ["corr_c10_amt20", "dim_quality", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr"]
+F5_NAMES = [
+    "corr_c10_amt20",
+    "dim_quality",
+    "val_pb_amt_corr",
+    "xa_qvix500_mom10_amt_corr",
+]
 panels = {}
 for n in F5_NAMES:
     p = cache.get(n, START, END, ffill_days=0, ohlcv_fallback=True)
@@ -44,7 +50,9 @@ intra = close / ohlcv.get("open", close) - 1.0
 ret20 = intra.rolling(20, min_periods=10).mean()
 vol20 = intra.rolling(20, min_periods=10).std()
 vol_med = vol20.median(axis=1)
-flag = vol20.apply(lambda r: np.where(r > vol_med.loc[r.name], 1.0, -1.0), axis=1, result_type="expand")
+flag = vol20.apply(
+    lambda r: np.where(r > vol_med.loc[r.name], 1.0, -1.0), axis=1, result_type="expand"
+)
 flag.columns = close.columns
 team = (ret20 * flag).rank(axis=1, pct=True)
 team = team.dropna(how="all")
@@ -64,6 +72,7 @@ if not cgo_panel.empty:
     print(f"  OK ({cgo_ranked.shape})")
 else:
     print("  EMPTY CGO panel")
+
 
 # 3. 构造合成信号
 def composite(panels, weights):
@@ -86,9 +95,15 @@ def composite(panels, weights):
         result /= total_w
     return result
 
+
 F5_W = dict.fromkeys(F5_NAMES, 1 / 5)  # + reversal 隐含
-F5_W["c7_reversal"] = 1/5
-F7_W = {**F5_W, "team_coin_cond_mom": 1/7, "cgo_capital_gain_overhang": 1/7, "c7_reversal": 1/7}
+F5_W["c7_reversal"] = 1 / 5
+F7_W = {
+    **F5_W,
+    "team_coin_cond_mom": 1 / 7,
+    "cgo_capital_gain_overhang": 1 / 7,
+    "c7_reversal": 1 / 7,
+}
 # 无 reversal: 因为 c7_reversal 不存在面板
 del F5_W["c7_reversal"]
 del F7_W["c7_reversal"]
@@ -97,10 +112,11 @@ del F7_W["c7_reversal"]
 F5_equal = dict.fromkeys(F5_NAMES, 1 / 4)  # 无 reversal
 print("Skipping CGO panel (insufficient data for batch)")
 # 7F 只用 TeamCoin (不含 CGO)
-F7_equal_no_cgo = {**F5_equal, "team_coin_cond_mom": 1/5}
+F7_equal_no_cgo = {**F5_equal, "team_coin_cond_mom": 1 / 5}
 
 score_5f = composite(panels, F5_equal)
 score_7f = composite(panels, F7_equal_no_cgo)
+
 
 # 4. 简易回测 (top-10 等权, 20d rebalance)
 def backtest(scores, close_prices, top_k=10, period=20):
@@ -112,7 +128,9 @@ def backtest(scores, close_prices, top_k=10, period=20):
         if i % period != 0:
             # carry forward
             if positions and d in close_prices.index and d != prev_date:
-                ret_d = (close_prices.loc[d] / close_prices.loc[prev_date] - 1).fillna(0)
+                ret_d = (close_prices.loc[d] / close_prices.loc[prev_date] - 1).fillna(
+                    0
+                )
                 eq_chg = sum(pos * ret_d.get(sym, 0) for sym, pos in positions.items())
                 equity.append(equity[-1] * (1 + eq_chg))
             prev_date = d
@@ -140,11 +158,18 @@ def backtest(scores, close_prices, top_k=10, period=20):
             equity.append(equity[-1] * (1 + eq_chg))
         prev_date = d
 
-    eq_series = pd.Series(equity, index=dates[:len(equity)])
-    ann_ret = eq_series.iloc[-1] ** (252 / len(eq_series)) - 1 if len(eq_series) > 1 else 0
+    eq_series = pd.Series(equity, index=dates[: len(equity)])
+    ann_ret = (
+        eq_series.iloc[-1] ** (252 / len(eq_series)) - 1 if len(eq_series) > 1 else 0
+    )
     dd = (eq_series / eq_series.cummax() - 1).min() if len(eq_series) > 1 else 0
-    sharpe = np.sqrt(252) * eq_series.pct_change().mean() / eq_series.pct_change().std() if len(eq_series) > 10 else 0
+    sharpe = (
+        np.sqrt(252) * eq_series.pct_change().mean() / eq_series.pct_change().std()
+        if len(eq_series) > 10
+        else 0
+    )
     return {"ann_ret": ann_ret, "max_dd": dd, "sharpe": sharpe, "equity": eq_series}
+
 
 # 简化回测（怕太慢，用小样本symbols）
 SMALL = SYMBOLS[:100]
@@ -181,8 +206,8 @@ report = f"""# C7 v4 — 5族 vs 7族回测对比
 
 | 策略 | 年化收益 | 最大回撤 | Sharpe |
 |---|---|---|---|
-| 5F_Equal (4因子) | {bt_5f['ann_ret']*100:.2f}% | {bt_5f['max_dd']*100:.2f}% | {bt_5f['sharpe']:.3f} |
-| 7F_Equal (6因子) | {bt_7f['ann_ret']*100:.2f}% | {bt_7f['max_dd']*100:.2f}% | {bt_7f['sharpe']:.3f} |
+| 5F_Equal (4因子) | {bt_5f["ann_ret"] * 100:.2f}% | {bt_5f["max_dd"] * 100:.2f}% | {bt_5f["sharpe"]:.3f} |
+| 7F_Equal (6因子) | {bt_7f["ann_ret"] * 100:.2f}% | {bt_7f["max_dd"] * 100:.2f}% | {bt_7f["sharpe"]:.3f} |
 
 ## IC 对比 (20d)
 
@@ -190,9 +215,14 @@ report = f"""# C7 v4 — 5族 vs 7族回测对比
 |---|---|---|
 """
 
-for name, label in [("corr_c10_amt20","Low-Vol"),("dim_quality","Quality"),("val_pb_amt_corr","Value"),
-                     ("xa_qvix500_mom10_amt_corr","Momentum"),
-                     ("team_coin_cond_mom","Micro-Mom"),("cgo_capital_gain_overhang","Behavioral")]:
+for name, label in [
+    ("corr_c10_amt20", "Low-Vol"),
+    ("dim_quality", "Quality"),
+    ("val_pb_amt_corr", "Value"),
+    ("xa_qvix500_mom10_amt_corr", "Momentum"),
+    ("team_coin_cond_mom", "Micro-Mom"),
+    ("cgo_capital_gain_overhang", "Behavioral"),
+]:
     if name not in panels:
         continue
     panel = panels[name]
@@ -201,10 +231,11 @@ for name, label in [("corr_c10_amt20","Low-Vol"),("dim_quality","Quality"),("val
         report += f"| {label} | N/A | N/A |\n"
         continue
     from analysis_v2.evaluation.unified import FactorEval
+
     ev = FactorEval()
     ic = ev.ic(panel.loc[cd], ret_20d.loc[cd]).dropna()
     if len(ic) > 5:
-        report += f"| {label} | {ic.mean():.4f} | {ic.mean()/ic.std():.3f} |\n"
+        report += f"| {label} | {ic.mean():.4f} | {ic.mean() / ic.std():.3f} |\n"
     else:
         report += f"| {label} | N/A | N/A |\n"
 
@@ -219,9 +250,9 @@ report += f"""
 5族 (4因子缓存) vs 6族 (4缓存 + TeamCoin) 对比:
 
 TeamCoin 新增后:
-- 年化: {bt_5f['ann_ret']*100:.2f}% → {bt_7f['ann_ret']*100:.2f}%
-- 最大回撤: {bt_5f['max_dd']*100:.2f}% → {bt_7f['max_dd']*100:.2f}%
-- Sharpe: {bt_5f['sharpe']:.3f} → {bt_7f['sharpe']:.3f}
+- 年化: {bt_5f["ann_ret"] * 100:.2f}% → {bt_7f["ann_ret"] * 100:.2f}%
+- 最大回撤: {bt_5f["max_dd"] * 100:.2f}% → {bt_7f["max_dd"] * 100:.2f}%
+- Sharpe: {bt_5f["sharpe"]:.3f} → {bt_7f["sharpe"]:.3f}
 """
 
 OUT.write_text(report)

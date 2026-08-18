@@ -38,7 +38,7 @@ import pyarrow.parquet as pq
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(ROOT))
 
-from analysis_v2.schemas import TABLES  # noqa: E402
+from analysis_v2.schemas import TABLES
 
 MARKET_DIR = ROOT / "data_cache" / "market_data"
 OUT_DIR = ROOT / "data_cache" / "temp" / "research" / "audit_20260708"
@@ -60,7 +60,13 @@ KNOWN_DRIFT_TABLES = {
 DTYPE_ALIASES = {
     "string": {"string", "utf8", "str"},
     "date": {"date32[day]", "date", "datelike"},
-    "datetime": {"timestamp[s]", "timestamp[ms]", "timestamp[us]", "timestamp[ns]", "timestamp"},
+    "datetime": {
+        "timestamp[s]",
+        "timestamp[ms]",
+        "timestamp[us]",
+        "timestamp[ns]",
+        "timestamp",
+    },
     "int8": {"int8", "int8()", "int8 signed"},
     "int16": {"int16", "int16()", "int16 signed"},
     "int32": {"int32", "int32()", "int32 signed"},
@@ -95,11 +101,27 @@ def dtype_compatible(expected: str, actual: str) -> bool:
     if e == a:
         return True
     # int family — accept larger ints or any superset
-    int_canonicals = {"int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"}
+    int_canonicals = {
+        "int8",
+        "int16",
+        "int32",
+        "int64",
+        "uint8",
+        "uint16",
+        "uint32",
+        "uint64",
+    }
     if e in int_canonicals and a in int_canonicals:
         return True
     # float family — float can hold int
-    if e in {"float32", "float64"} and a in {"float32", "float64", "int8", "int16", "int32", "int64"}:
+    if e in {"float32", "float64"} and a in {
+        "float32",
+        "float64",
+        "int8",
+        "int16",
+        "int32",
+        "int64",
+    }:
         return True
     # string accepts anything string-ish
     if e == "string":
@@ -257,7 +279,11 @@ def compute_health(report: TableReport, partition_col: str | None = None) -> Non
     score -= 5 * len(report.dtype_issues)
     if report.pk_duplicate_ratio > 0:
         score -= 15
-    if not report.partition_col_in_file and report.partitions > 0 and report.schema_cols > 0:
+    if (
+        not report.partition_col_in_file
+        and report.partitions > 0
+        and report.schema_cols > 0
+    ):
         # only penalize when the table genuinely has partitions; a pure snapshot
         # file table has no partition column at all
         # Use the schema attribute to check separately; here we honor what caller set
@@ -418,7 +444,11 @@ def scan_table(
                                 if t.num_rows > 0:
                                     pk_t = t.select(pk_check_cols)
                                     n = pk_t.num_rows
-                                    unique_n = pk_t.groupby(pk_check_cols).aggregate([]).num_rows
+                                    unique_n = (
+                                        pk_t.groupby(pk_check_cols)
+                                        .aggregate([])
+                                        .num_rows
+                                    )
                                     dup_rows = n - unique_n
                                     pk_dup_rows += dup_rows
                                     pk_total_rows += n
@@ -474,7 +504,9 @@ def scan_table(
                 # If all actual variants are compatible, OK
                 incompatible = [x for x in seen if not dtype_compatible(expected_dt, x)]
                 if incompatible and col in inter_cols:
-                    report.dtype_issues.append(f"{col}:expected={expected_dt},actual={sorted(set(incompatible))}")
+                    report.dtype_issues.append(
+                        f"{col}:expected={expected_dt},actual={sorted(set(incompatible))}"
+                    )
 
             # partition-col-in-file already determined
             report.partition_col_in_file = partition_col_in_file
@@ -563,15 +595,31 @@ def main() -> None:
         report = scan_table(name, ct, all_drifts)
         rows.append(report)
         if i % 10 == 0 or i == len(all_tables):
-            print(f"  [{i}/{len(all_tables)}] {name}: {report.health_status} score={report.health_score:.1f}", file=sys.stderr)
+            print(
+                f"  [{i}/{len(all_tables)}] {name}: {report.health_status} score={report.health_score:.1f}",
+                file=sys.stderr,
+            )
 
     print("Writing CSV...", file=sys.stderr)
     csv_fields = [
-        "table", "storage_layer", "partitions", "total_files", "size_mb",
-        "schema_cols", "actual_cols", "missing_cols", "extra_cols", "dtype_issues",
-        "pk_duplicate_ratio", "partition_col_in_file",
-        "first_bad_partition", "last_good_partition",
-        "partition_consistency_score", "health_score", "health_status", "error",
+        "table",
+        "storage_layer",
+        "partitions",
+        "total_files",
+        "size_mb",
+        "schema_cols",
+        "actual_cols",
+        "missing_cols",
+        "extra_cols",
+        "dtype_issues",
+        "pk_duplicate_ratio",
+        "partition_col_in_file",
+        "first_bad_partition",
+        "last_good_partition",
+        "partition_consistency_score",
+        "health_score",
+        "health_status",
+        "error",
     ]
     with open(CSV_PATH, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=csv_fields)
@@ -599,14 +647,28 @@ def main() -> None:
     print_summary(rows, MD_PATH)
 
 
-def write_markdown(rows: list[TableReport], drifts: list[Drift], all_tables: list[str]) -> None:
+def write_markdown(
+    rows: list[TableReport], drifts: list[Drift], all_tables: list[str]
+) -> None:
     by_loc = Counter(r.health_status for r in rows)
     cols = [
-        "storage_layer", "partitions", "total_files", "size_mb",
-        "schema_cols", "actual_cols", "missing_cols", "extra_cols",
-        "dtype_issues", "pk_duplicate_ratio", "partition_col_in_file",
-        "first_bad_partition", "last_good_partition",
-        "partition_consistency_score", "health_score", "health_status", "error",
+        "storage_layer",
+        "partitions",
+        "total_files",
+        "size_mb",
+        "schema_cols",
+        "actual_cols",
+        "missing_cols",
+        "extra_cols",
+        "dtype_issues",
+        "pk_duplicate_ratio",
+        "partition_col_in_file",
+        "first_bad_partition",
+        "last_good_partition",
+        "partition_consistency_score",
+        "health_score",
+        "health_status",
+        "error",
     ]
     with open(MD_PATH, "w") as f:
         f.write("# Data Quality Audit Report (Phase 1)\n\n")
@@ -615,10 +677,15 @@ def write_markdown(rows: list[TableReport], drifts: list[Drift], all_tables: lis
         f.write(f"- Total drifts recorded: **{len(drifts)}**\n\n")
         f.write("## Health status summary\n\n")
         f.write("| Status | Count |\n|---|---|\n")
-        f.writelines(f"| {s} | {by_loc.get(s, 0)} |\n" for s in ["OK", "WARN", "BAD", "CRIT", "ERROR"])
+        f.writelines(
+            f"| {s} | {by_loc.get(s, 0)} |\n"
+            for s in ["OK", "WARN", "BAD", "CRIT", "ERROR"]
+        )
         f.write("\n## Worst 20 tables (by health_score)\n\n")
         top = sorted(rows, key=lambda r: r.health_score)[:20]
-        f.write("| table | storage_layer | health | cols (actual/schema) | missing | extra | dtype | pk_dup | drift | error |\n")
+        f.write(
+            "| table | storage_layer | health | cols (actual/schema) | missing | extra | dtype | pk_dup | drift | error |\n"
+        )
         f.write("|---|---|---|---|---|---|---|---|---|---|\n")
         for r in top:
             missing = len(r.missing_cols)

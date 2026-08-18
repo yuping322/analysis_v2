@@ -5,6 +5,7 @@ Usage:
     uv run python3 scripts/debug/_full_eval_v5_p2_redo.py \
         --src data_cache/temp/evaluation/evaluation_full-scan_20260722_164516_df3217
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,20 +30,28 @@ MIN_DATES = 50
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--src", required=True,
-                    help="v5 输出目录 (含 results_p1.csv, results_p1_top.csv)")
+    ap.add_argument(
+        "--src",
+        required=True,
+        help="v5 输出目录 (含 results_p1.csv, results_p1_top.csv)",
+    )
     ap.add_argument("--min-coverage", type=float, default=MIN_COVERAGE)
     ap.add_argument("--dedup-corr", type=float, default=DEDUP_CORR)
     ap.add_argument("--top-n", type=int, default=TOPN)
     # Bug fix (2026-07-25): 窗口必须与被 redo 的 run 的 P1 窗口一致，
     # 否则 gate 统计 (IC/t/coverage) 与 P1 不可比，champions 会漂移。
     # 旧版硬编码 2024-01-01 ~ 2026-07-21。
-    ap.add_argument("--start", default=None,
-                    help="评估窗口起点；默认读 <src>/result.json 的 start，"
-                    " fallback 到硬编码 START")
-    ap.add_argument("--end", default=None,
-                    help="评估窗口终点；默认读 <src>/result.json 的 end，"
-                    " fallback 到硬编码 END")
+    ap.add_argument(
+        "--start",
+        default=None,
+        help="评估窗口起点；默认读 <src>/result.json 的 start，"
+        " fallback 到硬编码 START",
+    )
+    ap.add_argument(
+        "--end",
+        default=None,
+        help="评估窗口终点；默认读 <src>/result.json 的 end， fallback 到硬编码 END",
+    )
     args = ap.parse_args()
 
     src = Path(args.src)
@@ -78,7 +87,9 @@ def main() -> int:
 
     evaluator = FactorEval()
     top = results_top.head(args.top_n).copy()
-    print(f"\nP2 gate eval for top {len(top)} factors (coverage threshold = {args.min_coverage})")
+    print(
+        f"\nP2 gate eval for top {len(top)} factors (coverage threshold = {args.min_coverage})"
+    )
 
     gate_rows = []
     t0 = time.time()
@@ -87,7 +98,9 @@ def main() -> int:
         try:
             f = cache.get(name, start, end)
             if f is None or f.empty:
-                gate_rows.append({"factor": name, "gate_pass": False, "reason": "no_data"})
+                gate_rows.append(
+                    {"factor": name, "gate_pass": False, "reason": "no_data"}
+                )
                 continue
             common_d = f.index.intersection(rets.index)
             common_s = f.columns.intersection(rets.columns)
@@ -98,11 +111,13 @@ def main() -> int:
                 ic_series = evaluator.ic(f_aligned, r_aligned)
                 ic_summary = (
                     evaluator.ic_summary(ic_series)
-                    if callable(getattr(evaluator, "ic_summary", None)) else {}
+                    if callable(getattr(evaluator, "ic_summary", None))
+                    else {}
                 )
                 quality = (
                     evaluator.quality(f_aligned)
-                    if callable(getattr(evaluator, "quality", None)) else {}
+                    if callable(getattr(evaluator, "quality", None))
+                    else {}
                 )
                 mean_ic = ic_summary.get("mean_ic")
                 # Bug fix (2026-07-25): 用 true_ir (mean/std 真 IR)，而非 "ir"
@@ -114,15 +129,21 @@ def main() -> int:
                 p_value = ic_summary.get("p_value")
                 coverage = quality.get("coverage")
 
-                if mean_ic is None or (isinstance(mean_ic, float) and np.isnan(mean_ic)):
+                if mean_ic is None or (
+                    isinstance(mean_ic, float) and np.isnan(mean_ic)
+                ):
                     mean_ic = float(row.get("ic_mean", 0) or 0)
                 if ic_ir is None or (isinstance(ic_ir, float) and np.isnan(ic_ir)):
                     ic_ir = float(row.get("ic_ir", 0) or 0)
                 if t_stat is None or (isinstance(t_stat, float) and np.isnan(t_stat)):
                     t_stat = float(row.get("ic_t_stat", 0) or 0)
-                if p_value is None or (isinstance(p_value, float) and np.isnan(p_value)):
+                if p_value is None or (
+                    isinstance(p_value, float) and np.isnan(p_value)
+                ):
                     p_value = float(row.get("ic_pvalue", 0) or 0)
-                if coverage is None or (isinstance(coverage, float) and np.isnan(coverage)):
+                if coverage is None or (
+                    isinstance(coverage, float) and np.isnan(coverage)
+                ):
                     coverage = 1.0 - float(f_aligned.isna().mean().mean())
             except Exception as e:
                 err_msg = str(e)[:80]
@@ -160,15 +181,17 @@ def main() -> int:
                 "gate_pass": gate_pass,
             }
             gate_rows.append(rec)
-            print(f"  [{i+1}/{len(top)}] {name}: IR={ic_ir:.3f}, t={t_stat:.2f}, "
-                  f"cov={coverage:.3f}, pass={gate_pass}")
+            print(
+                f"  [{i + 1}/{len(top)}] {name}: IR={ic_ir:.3f}, t={t_stat:.2f}, "
+                f"cov={coverage:.3f}, pass={gate_pass}"
+            )
         except Exception as e:
             gate_rows.append({"factor": name, "gate_pass": False, "error": str(e)[:80]})
 
     gate_df = pd.DataFrame(gate_rows)
     gate_df.to_csv(out_dir / "gate_results.csv", index=False)
     n_pass = int(gate_df["gate_pass"].sum()) if "gate_pass" in gate_df.columns else 0
-    print(f"\nP2 done: {n_pass}/{len(gate_df)} passed gate, {time.time()-t0:.0f}s")
+    print(f"\nP2 done: {n_pass}/{len(gate_df)} passed gate, {time.time() - t0:.0f}s")
 
     if "gate_pass" in gate_df.columns:
         passing = gate_df[gate_df["gate_pass"]]
@@ -177,17 +200,19 @@ def main() -> int:
 
     champions_raw = []
     for _, row in passing.iterrows():
-        champions_raw.append({
-            "name": row["factor"],
-            "ic_mean": float(row.get("ic_mean", 0) or 0),
-            "ic_ir": float(row.get("ic_ir", 0) or 0),
-            "t_stat": float(row.get("t_stat", 0) or 0),
-            "p_value": float(row.get("p_value", 0) or 0),
-            "coverage_density": float(row.get("coverage_density", 0) or 0),
-            "promoted_at": pd.Timestamp.now().isoformat(),
-            "period": f"{start}~{end}",
-            "batch": out_dir.name,
-        })
+        champions_raw.append(
+            {
+                "name": row["factor"],
+                "ic_mean": float(row.get("ic_mean", 0) or 0),
+                "ic_ir": float(row.get("ic_ir", 0) or 0),
+                "t_stat": float(row.get("t_stat", 0) or 0),
+                "p_value": float(row.get("p_value", 0) or 0),
+                "coverage_density": float(row.get("coverage_density", 0) or 0),
+                "promoted_at": pd.Timestamp.now().isoformat(),
+                "period": f"{start}~{end}",
+                "batch": out_dir.name,
+            }
+        )
 
     if args.dedup_corr > 0 and len(champions_raw) >= 2:
         champions_raw.sort(key=lambda c: abs(c["ic_ir"]), reverse=True)
@@ -223,11 +248,16 @@ def main() -> int:
                 kept_panels[name] = f
         dropped = [c["name"] for c in champions_raw if c not in kept]
         champions = kept
-        print(f"\nDedup ({args.dedup_corr}): {len(champions_raw)} → {len(champions)} (dropped {len(dropped)})")
-        pd.DataFrame({
-            "kept": [c["name"] for c in champions] + [""] * max(0, len(dropped) - len(champions)),
-            "dropped": dropped + [""] * max(0, len(champions) - len(dropped)),
-        }).to_csv(out_dir / "champions_dedup.csv", index=False)
+        print(
+            f"\nDedup ({args.dedup_corr}): {len(champions_raw)} → {len(champions)} (dropped {len(dropped)})"
+        )
+        pd.DataFrame(
+            {
+                "kept": [c["name"] for c in champions]
+                + [""] * max(0, len(dropped) - len(champions)),
+                "dropped": dropped + [""] * max(0, len(champions) - len(dropped)),
+            }
+        ).to_csv(out_dir / "champions_dedup.csv", index=False)
     else:
         champions = champions_raw
         pd.DataFrame({"kept": [c["name"] for c in champions]}).to_csv(
@@ -263,7 +293,7 @@ def main() -> int:
     ]
     for i, row in results_top.head(30).iterrows():
         md.append(
-            f"| {i+1} | {row['factor']} | {row['ic_mean']:.4f} | "
+            f"| {i + 1} | {row['factor']} | {row['ic_mean']:.4f} | "
             f"{row['ic_ir']:.3f} | {int(row.get('n_dates', 0))} | "
             f"{int(row.get('n_stocks', 0))} | "
             f"{float(row.get('coverage_proxy', 0)):.2f} |\n"
@@ -271,7 +301,9 @@ def main() -> int:
 
     md.append(f"\n## Gate Results ({n_pass}/{len(gate_df)} passed)\n\n")
     if not gate_df.empty:
-        md.append("| Factor | IC | IR | t_stat | Coverage | Pass? |\n|--------|-----|-----|-----|----------|-------|\n")
+        md.append(
+            "| Factor | IC | IR | t_stat | Coverage | Pass? |\n|--------|-----|-----|-----|----------|-------|\n"
+        )
         for _, row in gate_df.iterrows():
             md.append(
                 f"| {row['factor']} | "

@@ -147,7 +147,9 @@ def _fmt_val(v: float) -> str:
     return f"{v * 100:.2f}%"
 
 
-def load_data(cache: FactorCache) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None]:
+def load_data(
+    cache: FactorCache,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None]:
     """加载行情数据与日收益率，对齐日期后返回。"""
     subheader("加载行情数据")
     print(f"  范围: {START} → {END}")
@@ -174,15 +176,22 @@ def load_data(cache: FactorCache) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFr
 
 
 def compute_signals(
-    close: pd.DataFrame, amount: pd.DataFrame | None,
+    close: pd.DataFrame,
+    amount: pd.DataFrame | None,
 ) -> dict[str, pd.Series]:
     """计算三个退潮信号及其综合信号。"""
     subheader("计算情绪退潮信号")
     breadth = compute_breadth(close)
-    vol_ratio = compute_volume_ratio(amount) if amount is not None else pd.Series(dtype=float)
+    vol_ratio = (
+        compute_volume_ratio(amount) if amount is not None else pd.Series(dtype=float)
+    )
     ad_ratio = compute_ad_ratio(close)
     sig_a = breadth < 0.15
-    sig_b = vol_ratio < 0.6 if amount is not None else pd.Series(index=close.index, dtype=bool)
+    sig_b = (
+        vol_ratio < 0.6
+        if amount is not None
+        else pd.Series(index=close.index, dtype=bool)
+    )
     sig_c = ad_ratio < 0.25
     combined = sig_a.astype(int) + sig_b.astype(int) + sig_c.astype(int)
     ebb = combined >= 2
@@ -215,7 +224,9 @@ def build_composite(cache: FactorCache, idx: pd.Index) -> pd.DataFrame | None:
 
 
 def run_comparison(
-    composite: pd.DataFrame, returns: pd.DataFrame, ebb: pd.Series,
+    composite: pd.DataFrame,
+    returns: pd.DataFrame,
+    ebb: pd.Series,
 ) -> tuple[dict, dict]:
     """运行有/无退潮保护的回测并返回指标。"""
     subheader("回测对比")
@@ -229,31 +240,39 @@ def print_comparison(m_raw: dict, m_protected: dict) -> None:
     rows = []
     for label, m in [("无退潮保护", m_raw), ("有退潮保护", m_protected)]:
         if m:
-            rows.append({
-                "策略": label,
-                "年化收益": _fmt_val(m["annual_return"]),
-                "年化波动": _fmt_val(m["annual_vol"]),
-                "夏普比": f"{m['sharpe']:.3f}",
-                "最大回撤": _fmt_val(m["max_drawdown"]),
-                "Calmar": f"{m['calmar']:.3f}",
-                "胜率": _fmt_val(m["win_rate"]),
-            })
-    print_table(pd.DataFrame(rows).set_index("策略"), title="P6 SecondSalaryV1 策略对比")
+            rows.append(
+                {
+                    "策略": label,
+                    "年化收益": _fmt_val(m["annual_return"]),
+                    "年化波动": _fmt_val(m["annual_vol"]),
+                    "夏普比": f"{m['sharpe']:.3f}",
+                    "最大回撤": _fmt_val(m["max_drawdown"]),
+                    "Calmar": f"{m['calmar']:.3f}",
+                    "胜率": _fmt_val(m["win_rate"]),
+                }
+            )
+    print_table(
+        pd.DataFrame(rows).set_index("策略"), title="P6 SecondSalaryV1 策略对比"
+    )
 
     if m_raw and m_protected:
         dd_improve = (m_protected["max_drawdown"] - m_raw["max_drawdown"]) * 100
         ret_diff = (m_protected["annual_return"] - m_raw["annual_return"]) * 100
         sharpe_diff = m_protected["sharpe"] - m_raw["sharpe"]
-        summary({
-            "最大回撤改善": f"{dd_improve:+.2f} 百分点",
-            "年化收益变化": f"{ret_diff:+.2f} 百分点",
-            "夏普比变化": f"{sharpe_diff:+.3f}",
-        }, title="保护效果")
+        summary(
+            {
+                "最大回撤改善": f"{dd_improve:+.2f} 百分点",
+                "年化收益变化": f"{ret_diff:+.2f} 百分点",
+                "夏普比变化": f"{sharpe_diff:+.3f}",
+            },
+            title="保护效果",
+        )
 
 
 def save_result(
     signals: dict[str, pd.Series],
-    m_raw: dict, m_protected: dict,
+    m_raw: dict,
+    m_protected: dict,
 ) -> None:
     """保存结果到 JSON。"""
     out_dir = Path("data_cache/temp/research/sentiment_ebb_verify")
@@ -282,10 +301,14 @@ def print_monthly_ebb(signals: dict[str, pd.Series]) -> None:
     """打印月度退潮概率分布。"""
     subheader("退潮信号时间分布")
     ebb = signals["combined"]
-    ebb_df = pd.DataFrame({
-        "date": ebb.index, "ebb": ebb.values,
-        "breadth": signals["a"].values, "ad_ratio": signals["c"].values,
-    })
+    ebb_df = pd.DataFrame(
+        {
+            "date": ebb.index,
+            "ebb": ebb.values,
+            "breadth": signals["a"].values,
+            "ad_ratio": signals["c"].values,
+        }
+    )
     if signals["b"].dtype == bool or not signals["b"].isna().all():
         ebb_df["volume_ratio"] = signals["b"].values
     ebb_df["month"] = ebb_df["date"].to_numpy().astype("datetime64[M]")
@@ -293,7 +316,9 @@ def print_monthly_ebb(signals: dict[str, pd.Series]) -> None:
     print("  月度退潮概率:")
     for m_val, v in monthly.items():
         bar_count = int(v * 20)
-        print(f"    {pd.Timestamp(m_val).strftime('%Y-%m')}: {v * 100:5.1f}% {'█' * bar_count}")
+        print(
+            f"    {pd.Timestamp(m_val).strftime('%Y-%m')}: {v * 100:5.1f}% {'█' * bar_count}"
+        )
     print(f"  总均值:      {ebb.mean() * 100:5.1f}%")
 
 

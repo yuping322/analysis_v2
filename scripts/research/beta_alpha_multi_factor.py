@@ -12,6 +12,7 @@ Core improvements over original research:
 
 Output: data_cache/temp/research/beta_alpha_multifactor_{ts}/
 """
+
 from __future__ import annotations
 
 import json
@@ -33,21 +34,22 @@ warnings.filterwarnings("ignore")
 
 START = "2020-06-01"
 END = "2026-06-30"
-COMM = 0.0005       # 5bps commission
-SLIP_S = 0.001      # 10bps stock slippage
-SLIP_E = 0.0005     # 5bps ETF slippage
-STAMP = 0.0005      # 5bps stamp duty (sell side)
+COMM = 0.0005  # 5bps commission
+SLIP_S = 0.001  # 10bps stock slippage
+SLIP_E = 0.0005  # 5bps ETF slippage
+STAMP = 0.0005  # 5bps stamp duty (sell side)
 
 BETA_TOP_N = 3
 ALPHA_TOP_N = 5
-BROAD_TOP_N = 20    # stocks to pick when ETF is broad-market
-FREQ = "ME"         # monthly rebalance
+BROAD_TOP_N = 20  # stocks to pick when ETF is broad-market
+FREQ = "ME"  # monthly rebalance
 CASH_ETF = "511880.SH"
-CASH_PCT = 0.3      # cash threshold percentile
+CASH_PCT = 0.3  # cash threshold percentile
 
 TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 if not TUSHARE_TOKEN:
-    raise RuntimeError("ANALYSIS_TUSHARE_TOKEN not set in .env")
+    msg = "ANALYSIS_TUSHARE_TOKEN not set in .env"
+    raise RuntimeError(msg)
 
 TS = time.strftime("%Y%m%d_%H%M%S")
 OUT = Path(f"data_cache/temp/research/beta_alpha_multifactor_{TS}")
@@ -59,34 +61,67 @@ C = duckdb.connect()
 # ═══════════════════════════════════════════════════════════════════════════════
 
 ETF_CODES: dict[str, str] = {
-    "510300.SH": "沪深300", "510050.SH": "上证50", "510500.SH": "中证500",
-    "512100.SH": "中证1000", "159915.SZ": "创业板", "588000.SH": "科创50",
-    "512880.SH": "证券", "512800.SH": "银行", "512200.SH": "房地产",
-    "512690.SH": "酒", "159928.SZ": "消费", "512010.SH": "医药", "512170.SH": "医疗",
-    "512760.SH": "芯片", "512480.SH": "半导体", "515700.SH": "新能源车",
-    "515030.SH": "新能源车2", "515050.SH": "通信", "159980.SZ": "有色",
-    "518880.SH": "黄金", "513100.SH": "纳指", "513500.SH": "标普500",
-    "513050.SH": "中概互联网", "513180.SH": "恒生科技",
-    "511010.SH": "国债", "511220.SH": "城投债", "511880.SH": "货币",
+    "510300.SH": "沪深300",
+    "510050.SH": "上证50",
+    "510500.SH": "中证500",
+    "512100.SH": "中证1000",
+    "159915.SZ": "创业板",
+    "588000.SH": "科创50",
+    "512880.SH": "证券",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
+    "512690.SH": "酒",
+    "159928.SZ": "消费",
+    "512010.SH": "医药",
+    "512170.SH": "医疗",
+    "512760.SH": "芯片",
+    "512480.SH": "半导体",
+    "515700.SH": "新能源车",
+    "515030.SH": "新能源车2",
+    "515050.SH": "通信",
+    "159980.SZ": "有色",
+    "518880.SH": "黄金",
+    "513100.SH": "纳指",
+    "513500.SH": "标普500",
+    "513050.SH": "中概互联网",
+    "513180.SH": "恒生科技",
+    "511010.SH": "国债",
+    "511220.SH": "城投债",
+    "511880.SH": "货币",
 }
 
 # ETF → Industry mapping (same as original, only 13/27 map to sectors)
 ETF2IND: dict[str, str | list[str]] = {
-    "512010.SH": "医药生物", "512170.SH": "医药生物",
-    "512690.SH": "食品饮料", "512760.SH": "电子", "512480.SH": "电子",
-    "512880.SH": "非银金融", "512800.SH": "银行", "512200.SH": "房地产",
+    "512010.SH": "医药生物",
+    "512170.SH": "医药生物",
+    "512690.SH": "食品饮料",
+    "512760.SH": "电子",
+    "512480.SH": "电子",
+    "512880.SH": "非银金融",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
     "159928.SZ": ["食品饮料", "商贸零售", "家用电器"],
-    "515700.SH": "汽车", "515030.SH": "汽车",
-    "515050.SH": "通信", "159980.SZ": "有色金属",
+    "515700.SH": "汽车",
+    "515030.SH": "汽车",
+    "515050.SH": "通信",
+    "159980.SZ": "有色金属",
 }
 # Tag other ETFs
-BROAD_ETFS = {"510300.SH", "510050.SH", "510500.SH", "512100.SH", "159915.SZ", "588000.SH"}
+BROAD_ETFS = {
+    "510300.SH",
+    "510050.SH",
+    "510500.SH",
+    "512100.SH",
+    "159915.SZ",
+    "588000.SH",
+}
 FIXED_INCOME = {"511010.SH", "511220.SH", "511880.SH"}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Step 1: Data Loading
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 def load_etf_data() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load ETF close and volume data from parquet."""
@@ -109,9 +144,11 @@ def load_stock_data(symbols: list[str]) -> pd.DataFrame:
         FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
         WHERE UPPER(symbol) IN ({sym_str}) AND date >= '{START}' AND date <= '{END}'
     """).fetchdf()
-    close = df.drop_duplicates(["date", "symbol"]).pivot(
-        index="date", columns="symbol", values="close"
-    ).sort_index()
+    close = (
+        df.drop_duplicates(["date", "symbol"])
+        .pivot(index="date", columns="symbol", values="close")
+        .sort_index()
+    )
     print(f"Stock data: {close.shape}  [{len(close.columns)} stocks]")
     return close
 
@@ -123,10 +160,11 @@ def load_volume_data(symbols: list[str]) -> pd.DataFrame:
         FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
         WHERE UPPER(symbol) IN ({sym_str}) AND date >= '{START}' AND date <= '{END}'
     """).fetchdf()
-    vol = df.drop_duplicates(["date", "symbol"]).pivot(
-        index="date", columns="symbol", values="volume"
-    ).sort_index()
-    return vol
+    return (
+        df.drop_duplicates(["date", "symbol"])
+        .pivot(index="date", columns="symbol", values="volume")
+        .sort_index()
+    )
 
 
 def load_valuation_data(symbols: list[str]) -> dict[str, pd.DataFrame]:
@@ -138,9 +176,11 @@ def load_valuation_data(symbols: list[str]) -> dict[str, pd.DataFrame]:
     """).fetchdf()
     result = {}
     for col in ["pb_ratio", "pe_ratio", "dv_ratio", "turnover_ratio", "market_cap"]:
-        result[col] = df.drop_duplicates(["date", "symbol"]).pivot(
-            index="date", columns="symbol", values=col
-        ).sort_index()
+        result[col] = (
+            df.drop_duplicates(["date", "symbol"])
+            .pivot(index="date", columns="symbol", values=col)
+            .sort_index()
+        )
     print(f"Valuation data: {len(next(iter(result.values())))} dates")
     return result
 
@@ -149,15 +189,19 @@ def load_valuation_data(symbols: list[str]) -> dict[str, pd.DataFrame]:
 # Step 2: HS300 Point-in-Time Constituents
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 def build_hs300_pit_lookup() -> dict[pd.Timestamp, set[str]]:
     """Download HS300 constituents from Tushare at all available dates.
     Returns dict mapping date → set of symbol strings.
     """
-    import tushare as ts  # noqa: PLC0415
+    import tushare as ts
+
     pro = ts.pro_api()
 
     # Query all HS300 weight data from 2020-01 to 2026-07
-    df = pro.index_weight(index_code="000300.SH", start_date="20200101", end_date="20260704")
+    df = pro.index_weight(
+        index_code="000300.SH", start_date="20200101", end_date="20260704"
+    )
     lookup: dict[pd.Timestamp, set[str]] = {}
     for trade_date in sorted(df["trade_date"].unique()):
         sub = df[df["trade_date"] == trade_date]
@@ -188,7 +232,7 @@ def get_hs300_industry_map(symbols: set[str]) -> dict[str, str | list[str]]:
     if ind_path.exists():
         ind_df = pd.read_parquet(ind_path)
         col = "industry_l1" if "industry_l1" in ind_df.columns else "industry"
-        return {k: v for k, v in zip(ind_df["symbol"], ind_df[col]) if pd.notna(v)}
+        return {k: v for k, v in zip(ind_df["symbol"], ind_df[col], strict=False) if pd.notna(v)}
     print("WARNING: hs300_industry.parquet not found, industry mapping disabled")
     return {}
 
@@ -196,6 +240,7 @@ def get_hs300_industry_map(symbols: set[str]) -> dict[str, str | list[str]]:
 # ═══════════════════════════════════════════════════════════════════════════════
 # Step 3: Beta Factors — Multi-factor ETF Scoring
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 def compute_momentum(arr: np.ndarray) -> float:
     """Risk-adjusted momentum: OLS slope × R² on log prices."""
@@ -256,11 +301,17 @@ def score_etfs(
     # 3. Trend strength — R² from same OLS (use 20d momentum R²)
     r2_scores = close.rolling(20).apply(
         lambda arr: (
-            (lambda y: (
-                lambda s, i, x: (
-                    lambda p: 1 - np.sum((y - p) ** 2) / max(np.sum((y - np.mean(y)) ** 2), 1e-10)
-                )(s * x + i)
-            )(*np.polyfit(x := np.arange(len(y)), y, 1)))(np.log(arr))
+            (
+                lambda y: (
+                    lambda s, i, x: (
+                        lambda p: (
+                            1
+                            - np.sum((y - p) ** 2)
+                            / max(np.sum((y - np.mean(y)) ** 2), 1e-10)
+                        )
+                    )(s * x + i)
+                )(*np.polyfit(x := np.arange(len(y)), y, 1))
+            )(np.log(arr))
             if len(arr) >= 5 and np.all(np.isfinite(np.log(arr[np.isfinite(arr)])))
             else np.nan
         ),
@@ -281,6 +332,7 @@ def score_etfs(
 # ═══════════════════════════════════════════════════════════════════════════════
 # Step 4: Alpha Factors — Multi-factor Stock Scoring
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 def score_stocks_multi(
     close: pd.DataFrame,
@@ -332,6 +384,7 @@ def score_stocks_multi(
 # Step 5: Backtest Engine
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 def run_backtest(
     etf_close: pd.DataFrame,
     etf_volume: pd.DataFrame | None,
@@ -375,10 +428,20 @@ def run_backtest(
             dret = 0.0
             for item, weight in positions:
                 if item in etf_close.columns:
-                    dret += weight * (etf_close.loc[today, item] / etf_close.loc[yesterday, item] - 1)
+                    dret += weight * (
+                        etf_close.loc[today, item] / etf_close.loc[yesterday, item] - 1
+                    )
                 elif item in stock_close.columns:
-                    val_t = stock_close.loc[today, item] if today in stock_close.index else np.nan
-                    val_y = stock_close.loc[yesterday, item] if yesterday in stock_close.index else np.nan
+                    val_t = (
+                        stock_close.loc[today, item]
+                        if today in stock_close.index
+                        else np.nan
+                    )
+                    val_y = (
+                        stock_close.loc[yesterday, item]
+                        if yesterday in stock_close.index
+                        else np.nan
+                    )
                     if pd.notna(val_t) and pd.notna(val_y) and val_y > 0:
                         dret += weight * (val_t / val_y - 1)
             nav.iloc[i] = nav.iloc[i - 1] * (1 + dret)
@@ -394,7 +457,13 @@ def run_backtest(
             )
 
             # Beta: select top ETFs
-            top_etfs = beta_scores.loc[yesterday].dropna().sort_values(ascending=False).head(BETA_TOP_N).index.tolist()
+            top_etfs = (
+                beta_scores.loc[yesterday]
+                .dropna()
+                .sort_values(ascending=False)
+                .head(BETA_TOP_N)
+                .index.tolist()
+            )
             etf_w = 1.0 / len(top_etfs) if top_etfs else 0.0
 
             new_pos = []
@@ -408,7 +477,11 @@ def run_backtest(
                     if use_alpha and len(candidates) > 3:
                         today_scores = alpha_scores.loc[yesterday, candidates].dropna()
                         if len(today_scores) > 0:
-                            top = today_scores.sort_values(ascending=False).head(BROAD_TOP_N).index.tolist()
+                            top = (
+                                today_scores.sort_values(ascending=False)
+                                .head(BROAD_TOP_N)
+                                .index.tolist()
+                            )
                             sw = etf_w / len(top)
                             for s in top:
                                 new_pos.append((s, sw))
@@ -431,12 +504,23 @@ def run_backtest(
                     candidates = []
                     for ind in mapping:
                         for sym, s_ind in hs300_industry.items():
-                            if s_ind == ind and sym in hs300_now and sym in stock_close.columns:
+                            if (
+                                s_ind == ind
+                                and sym in hs300_now
+                                and sym in stock_close.columns
+                            ):
                                 candidates.append(sym)
                     if len(candidates) >= 3:
-                        today_scores = alpha_scores.loc[yesterday, [c for c in candidates if c in alpha_scores.columns]].dropna()
+                        today_scores = alpha_scores.loc[
+                            yesterday,
+                            [c for c in candidates if c in alpha_scores.columns],
+                        ].dropna()
                         if len(today_scores) > 0:
-                            top = today_scores.sort_values(ascending=False).head(ALPHA_TOP_N).index.tolist()
+                            top = (
+                                today_scores.sort_values(ascending=False)
+                                .head(ALPHA_TOP_N)
+                                .index.tolist()
+                            )
                             sw = etf_w / len(top)
                             for s in top:
                                 new_pos.append((s, sw))
@@ -452,13 +536,23 @@ def run_backtest(
                         new_pos.append((e, etf_w))
                         continue
                     candidates = [
-                        s for s, ind in hs300_industry.items()
-                        if ind == mapping and s in hs300_now and s in stock_close.columns
+                        s
+                        for s, ind in hs300_industry.items()
+                        if ind == mapping
+                        and s in hs300_now
+                        and s in stock_close.columns
                     ]
                     if len(candidates) >= 3:
-                        today_scores = alpha_scores.loc[yesterday, [c for c in candidates if c in alpha_scores.columns]].dropna()
+                        today_scores = alpha_scores.loc[
+                            yesterday,
+                            [c for c in candidates if c in alpha_scores.columns],
+                        ].dropna()
                         if len(today_scores) > 0:
-                            top = today_scores.sort_values(ascending=False).head(ALPHA_TOP_N).index.tolist()
+                            top = (
+                                today_scores.sort_values(ascending=False)
+                                .head(ALPHA_TOP_N)
+                                .index.tolist()
+                            )
                             sw = etf_w / len(top)
                             for s in top:
                                 new_pos.append((s, sw))
@@ -478,15 +572,17 @@ def run_backtest(
             # Apply costs
             nav.iloc[i] *= 1 - cost_pct
             positions = new_pos
-            log_entries.append({
-                "date": str(today.date()),
-                "etfs": top_etfs,
-                "n_positions": len(positions),
-                "n_stocks": stock_count,
-            })
+            log_entries.append(
+                {
+                    "date": str(today.date()),
+                    "etfs": top_etfs,
+                    "n_positions": len(positions),
+                    "n_stocks": stock_count,
+                }
+            )
 
         if (i + 1) % 500 == 0:
-            print(f"  {i+1}/{len(dates)} [{time.time()-t0:.0f}s]", end="")
+            print(f"  {i + 1}/{len(dates)} [{time.time() - t0:.0f}s]", end="")
             sys.stdout.flush()
 
     return nav, pd.DataFrame(log_entries)
@@ -495,6 +591,7 @@ def run_backtest(
 # ═══════════════════════════════════════════════════════════════════════════════
 # Step 6: Walk-forward Validation
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 def walk_forward(
     etf_close: pd.DataFrame,
@@ -537,7 +634,11 @@ def walk_forward(
         etf_vol_train = etf_volume[train_mask] if etf_volume is not None else None
 
         # Get stock data for HS300 constituents in the test period
-        test_stocks = get_hs300_at_date(test_start, pit_lookup) if pit_lookup else set(etf_close.columns)
+        test_stocks = (
+            get_hs300_at_date(test_start, pit_lookup)
+            if pit_lookup
+            else set(etf_close.columns)
+        )
 
         # Run Beta+Alpha on test period
         # For efficiency, we run the full backtest once per fold
@@ -584,6 +685,7 @@ def walk_forward(
 # ═══════════════════════════════════════════════════════════════════════════════
 # Step 7: Metrics
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 def compute_metrics(nav: pd.Series, bench: pd.Series | None = None) -> dict:
     """Compute performance metrics from nav series."""
@@ -638,6 +740,7 @@ def compute_metrics(nav: pd.Series, bench: pd.Series | None = None) -> dict:
 # Main
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 def main():
     global t0
     t0 = time.time()
@@ -650,7 +753,7 @@ def main():
     # Step 1: Load ETF data
     print("\n[1/5] Loading ETF data...")
     etf_close, etf_volume = load_etf_data()
-    print(f"  [{time.time()-t0:.0f}s]")
+    print(f"  [{time.time() - t0:.0f}s]")
 
     # Step 2: Build HS300 PIT lookup
     print("\n[2/5] Building HS300 PIT constituent lookup...")
@@ -669,34 +772,50 @@ def main():
         all_hs300_stocks.update(dt_snap)
     # Only keep stocks with available data
     existing_stocks = set(
-        row[0] for row in
-        C.execute("SELECT DISTINCT UPPER(symbol) FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet', union_by_name=True) WHERE UPPER(symbol) IN ({})".format(
-            ", ".join(repr(s.upper()) for s in list(all_hs300_stocks)[:100])
-        )).fetchdf().itertuples()
+        row[0]
+        for row in C.execute(
+            "SELECT DISTINCT UPPER(symbol) FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet', union_by_name=True) WHERE UPPER(symbol) IN ({})".format(
+                ", ".join(repr(s.upper()) for s in list(all_hs300_stocks)[:100])
+            )
+        )
+        .fetchdf()
+        .itertuples()
     )
     # Actually just load all stock data for symbols that exist
     all_stocks = list(all_hs300_stocks)
     stock_close = load_stock_data(all_stocks)
     stock_volume = load_volume_data(all_stocks)
     stock_valuation = load_valuation_data(all_stocks)
-    print(f"  [{time.time()-t0:.0f}s]")
+    print(f"  [{time.time() - t0:.0f}s]")
 
     # Step 5: Run backtests
     print("\n[5/5] Running backtest (full period)...")
 
     # Run full backtest: Beta+Alpha (multi-factor)
     ba_nav, ba_log = run_backtest(
-        etf_close, etf_volume, stock_close, stock_volume, stock_valuation,
-        pit_lookup, hs300_industry, use_alpha=True,
+        etf_close,
+        etf_volume,
+        stock_close,
+        stock_volume,
+        stock_valuation,
+        pit_lookup,
+        hs300_industry,
+        use_alpha=True,
     )
-    print(f"  Beta+Alpha done [{time.time()-t0:.0f}s]")
+    print(f"  Beta+Alpha done [{time.time() - t0:.0f}s]")
 
     # Run full backtest: Pure Beta (no alpha layer)
-    pb_nav, pb_log = run_backtest(
-        etf_close, etf_volume, stock_close, stock_volume, stock_valuation,
-        pit_lookup, hs300_industry, use_alpha=False,
+    pb_nav, _pb_log = run_backtest(
+        etf_close,
+        etf_volume,
+        stock_close,
+        stock_volume,
+        stock_valuation,
+        pit_lookup,
+        hs300_industry,
+        use_alpha=False,
     )
-    print(f"  Pure Beta done [{time.time()-t0:.0f}s]")
+    print(f"  Pure Beta done [{time.time() - t0:.0f}s]")
 
     # HS300 baseline
     bench_nav = etf_close["510300.SH"] / etf_close["510300.SH"].iloc[0]
@@ -712,9 +831,14 @@ def main():
     print("=" * 60)
     print(f"{'Metric':<15} {'Beta+Alpha':<20} {'Pure Beta':<20} {'HS300':<20}")
     print("-" * 75)
-    for key, label in [("ann_ret", "AnnRet"), ("sharpe", "Sharpe"),
-                        ("max_dd", "MaxDD"), ("calmar", "Calmar"),
-                        ("monthly_win", "MonthlyWin"), ("ir", "IR")]:
+    for key, label in [
+        ("ann_ret", "AnnRet"),
+        ("sharpe", "Sharpe"),
+        ("max_dd", "MaxDD"),
+        ("calmar", "Calmar"),
+        ("monthly_win", "MonthlyWin"),
+        ("ir", "IR"),
+    ]:
         if key == "ir":
             ba_v = ba_metrics.get(key, "N/A")
             pb_v = pb_metrics.get(key, "N/A")
@@ -728,13 +852,17 @@ def main():
     # Year by year comparison
     print("\nYear-by-year:")
     print(f"{'Year':<8} {'Beta+Alpha':<12} {'Pure Beta':<12} {'HS300':<12}")
-    years = sorted(set(list(ba_metrics.get("year_ret", {}).keys()) +
-                       list(pb_metrics.get("year_ret", {}).keys()) +
-                       list(hs300_metrics.get("year_ret", {}).keys())))
+    years = sorted(
+        set(
+            list(ba_metrics.get("year_ret", {}).keys())
+            + list(pb_metrics.get("year_ret", {}).keys())
+            + list(hs300_metrics.get("year_ret", {}).keys())
+        )
+    )
     for y in years:
-        ba_y = f"{ba_metrics.get('year_ret', {}).get(y, 0)*100:5.1f}%"
-        pb_y = f"{pb_metrics.get('year_ret', {}).get(y, 0)*100:5.1f}%"
-        hs_y = f"{hs300_metrics.get('year_ret', {}).get(y, 0)*100:5.1f}%"
+        ba_y = f"{ba_metrics.get('year_ret', {}).get(y, 0) * 100:5.1f}%"
+        pb_y = f"{pb_metrics.get('year_ret', {}).get(y, 0) * 100:5.1f}%"
+        hs_y = f"{hs300_metrics.get('year_ret', {}).get(y, 0) * 100:5.1f}%"
         print(f"{y:<8} {ba_y:<12} {pb_y:<12} {hs_y:<12}")
 
     # Save results
@@ -743,12 +871,21 @@ def main():
         "pure_beta": pb_metrics,
         "hs300": hs300_metrics,
         "config": {
-            "start": START, "end": END,
-            "beta_top_n": BETA_TOP_N, "alpha_top_n": ALPHA_TOP_N,
-            "broad_top_n": BROAD_TOP_N, "freq": FREQ,
+            "start": START,
+            "end": END,
+            "beta_top_n": BETA_TOP_N,
+            "alpha_top_n": ALPHA_TOP_N,
+            "broad_top_n": BROAD_TOP_N,
+            "freq": FREQ,
             "mom_windows": [20, 60],
             "alpha_factors": ["momentum", "low_vol", "value_pb", "volume_trend"],
-            "beta_factors": ["momentum_20d", "momentum_60d", "low_vol", "trend_r2", "volume_trend"],
+            "beta_factors": [
+                "momentum_20d",
+                "momentum_60d",
+                "low_vol",
+                "trend_r2",
+                "volume_trend",
+            ],
             "pit_hs300": len(pit_lookup) > 0,
             "include_stamp": True,
         },
@@ -768,7 +905,7 @@ def main():
         ba_log.to_csv(OUT / "trade_log.csv", index=False)
 
     print(f"\nSaved: {OUT}")
-    print(f"Total time: {time.time()-t0:.0f}s")
+    print(f"Total time: {time.time() - t0:.0f}s")
     print("=" * 60)
 
 

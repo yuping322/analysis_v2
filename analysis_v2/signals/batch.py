@@ -193,7 +193,7 @@ class TushareBatchDataSource:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._source, name)
 
-    def _load(  # noqa: C901, PLR0912, PLR0915
+    def _load(
         self, *, end_date: str | None, history_bars: int
     ) -> None:
         if not self._requested_symbols:
@@ -473,7 +473,7 @@ class BatchSignalScanner:
                     elapsed_ms=int((time.perf_counter() - started) * 1000),
                 )
 
-    def _scan_symbol(  # noqa: C901, PLR0912
+    def _scan_symbol(
         self,
         symbol: str,
         end_date: str | None,

@@ -230,8 +230,7 @@ def build_long_short_pnl(oos_pred: pd.DataFrame, clean: pd.DataFrame) -> pd.Data
         short_ret = grp["ret"].iloc[-n:].mean()
         daily_pnl.append({"date": date, "pnl": (long_ret - short_ret) / 2})
 
-    pnl_df = pd.DataFrame(daily_pnl).set_index("date")
-    return pnl_df
+    return pd.DataFrame(daily_pnl).set_index("date")
 
 
 def compute_ic(oos_pred: pd.DataFrame, clean: pd.DataFrame) -> dict:

@@ -103,7 +103,9 @@ class TestNeutralize:
 
     def test_preserves_nan_positions(self):
         s = _series([1.0, np.nan, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0])
-        f = _series([2.0, 4.0, np.nan, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0])
+        f = _series(
+            [2.0, 4.0, np.nan, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0]
+        )
         n = neutralize(s, [f])
         assert n.isna()["S1"]
         assert n.isna()["S2"]
@@ -111,8 +113,12 @@ class TestNeutralize:
 
     def test_multiple_factors(self):
         s = _series([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0])
-        f1 = _series([2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0], name="f1")
-        f2 = _series([3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0, 27.0, 30.0], name="f2")
+        f1 = _series(
+            [2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0], name="f1"
+        )
+        f2 = _series(
+            [3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0, 27.0, 30.0], name="f2"
+        )
         n = neutralize(s, [f1, f2])
         assert n.std() < 1e-10
 

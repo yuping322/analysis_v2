@@ -92,7 +92,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 # ═══════════════════════════════════════════════════════════════════════════
 # 数据加载
 # ═══════════════════════════════════════════════════════════════════════════
-def _resolve_indices(arg: str, all_flag: bool) -> list[str]:  # noqa: FBT001
+def _resolve_indices(arg: str, all_flag: bool) -> list[str]:
     if all_flag:
         return list(INDEX_MAP.values())
     codes: list[str] = []

@@ -51,11 +51,14 @@ logger = logging.getLogger("eval_news")
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent
-PANEL_CACHE = PROJECT_ROOT / "data_cache" / "sentiment" / "hs300_sentiment_panel.parquet"
+PANEL_CACHE = (
+    PROJECT_ROOT / "data_cache" / "sentiment" / "hs300_sentiment_panel.parquet"
+)
 MERGED_PARQUET = DATA_DIR / "tushare_merged" / "hs300_merged.parquet"
 
 
 # ── Step 1: Build sentiment panel ──
+
 
 def build_sentiment_panel_from_scratch(cache: bool = True) -> pd.DataFrame:
     """Build date x symbol sentiment panel from akshare scrd data.
@@ -83,10 +86,13 @@ def build_sentiment_panel_from_scratch(cache: bool = True) -> pd.DataFrame:
 
         sentiment_df = fetch_all_sentiment(bare_codes)
         if sentiment_df.empty:
-            raise RuntimeError("No sentiment data fetched")
+            msg = "No sentiment data fetched"
+            raise RuntimeError(msg)
 
-    logger.info(f"Fetched {len(sentiment_df):,} rows, {sentiment_df['stock_code'].nunique()} stocks, "
-                f"{sentiment_df['trade_date'].nunique()} dates")
+    logger.info(
+        f"Fetched {len(sentiment_df):,} rows, {sentiment_df['stock_code'].nunique()} stocks, "
+        f"{sentiment_df['trade_date'].nunique()} dates"
+    )
 
     # Cache raw sentiment data for faster re-runs
     raw_cache = PANEL_CACHE.parent / "hs300_sentiment_raw.parquet"
@@ -112,15 +118,14 @@ def build_sentiment_panel_from_scratch(cache: bool = True) -> pd.DataFrame:
     # 5d MA per stock
     panel["sentiment_5d_ma"] = (
         panel.groupby("stock_code")["daily_sentiment"]
-        .rolling(5, min_periods=2).mean()
+        .rolling(5, min_periods=2)
+        .mean()
         .reset_index(level=0, drop=True)
     )
 
     # 5d change per stock
     panel["sentiment_5d_change"] = (
-        panel.groupby("stock_code")["daily_sentiment"]
-        .diff(5)
-        .fillna(0.0)
+        panel.groupby("stock_code")["daily_sentiment"].diff(5).fillna(0.0)
     )
 
     # Fill remaining NaN
@@ -135,13 +140,16 @@ def build_sentiment_panel_from_scratch(cache: bool = True) -> pd.DataFrame:
         panel_save.to_parquet(PANEL_CACHE, index=False)
         logger.info(f"Cached panel to {PANEL_CACHE}")
 
-    logger.info(f"Panel built: {panel.shape[0]:,} rows, "
-                f"{panel.index.get_level_values('trade_date').nunique()} dates, "
-                f"{panel.index.get_level_values('stock_code').nunique()} stocks")
+    logger.info(
+        f"Panel built: {panel.shape[0]:,} rows, "
+        f"{panel.index.get_level_values('trade_date').nunique()} dates, "
+        f"{panel.index.get_level_values('stock_code').nunique()} stocks"
+    )
     return panel
 
 
 # ── Step 2: Load forward returns ──
+
 
 def build_return_panel(horizons: list[int] = [5, 20]) -> pd.DataFrame:
     """Build date x symbol forward return panel from merged parquet.
@@ -160,7 +168,9 @@ def build_return_panel(horizons: list[int] = [5, 20]) -> pd.DataFrame:
     # duplicates from repeated pipeline runs).
     dup_count = df.duplicated(subset=["stock_code", "trade_date"]).sum()
     if dup_count > 0:
-        logger.warning(f"Dropping {dup_count:,} duplicate (stock_code, trade_date) rows from merged parquet")
+        logger.warning(
+            f"Dropping {dup_count:,} duplicate (stock_code, trade_date) rows from merged parquet"
+        )
         df = df.drop_duplicates(subset=["stock_code", "trade_date"])
 
     df = df.set_index(["stock_code", "trade_date"]).sort_index()
@@ -175,15 +185,19 @@ def build_return_panel(horizons: list[int] = [5, 20]) -> pd.DataFrame:
         fwd_col = f"fwd_ret_{h}d"
         result[fwd_col] = df.groupby("stock_code")["close"].pct_change(h).shift(-h)
 
-    result = result.drop(columns=["close"]).reset_index().set_index(
-        ["trade_date", "stock_code"]
-    ).sort_index()
+    result = (
+        result.drop(columns=["close"])
+        .reset_index()
+        .set_index(["trade_date", "stock_code"])
+        .sort_index()
+    )
 
     logger.info(f"Return panel: {result.shape[0]:,} rows")
     return result
 
 
 # ── Step 3: Cross-sectional IC ──
+
 
 def cross_sectional_ic(
     factor_values: pd.Series,
@@ -270,6 +284,7 @@ def compute_all_ic(
 
 # ── Step 4: Evaluation ──
 
+
 def evaluate_one_factor(
     panel: pd.DataFrame,
     returns: pd.DataFrame,
@@ -301,7 +316,12 @@ def evaluate_one_factor(
                 "n_dates": len(ic_df),
                 "is": {"mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n": 0},
                 "oos": {"mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n": 0},
-                "full": {"mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n": 0},
+                "full": {
+                    "mean_ic": np.nan,
+                    "ic_ir": np.nan,
+                    "win_rate": np.nan,
+                    "n": 0,
+                },
             }
             continue
 
@@ -364,9 +384,9 @@ def evaluate_all_factors(
 
 def _print_factor_result(res: dict) -> None:
     """Pretty-print factor evaluation result."""
-    print(f"\n  {'='*50}")
+    print(f"\n  {'=' * 50}")
     print(f"  Factor: {res['factor']}")
-    print(f"  {'='*50}")
+    print(f"  {'=' * 50}")
     for h, hr in res["horizons"].items():
         print(f"\n  Horizon: {h}d ({hr['n_dates']} dates)")
         for period in ["is", "oos", "full"]:
@@ -374,11 +394,14 @@ def _print_factor_result(res: dict) -> None:
             if not s:
                 continue
             label = {"is": "IS ", "oos": "OOS", "full": "ALL"}[period]
-            print(f"    {label}: IC={s['mean_ic']:.4f}  IR={s['ic_ir']:.3f}  "
-                  f"Win={s['win_rate']:.2%}  n={s['n']}")
+            print(
+                f"    {label}: IC={s['mean_ic']:.4f}  IR={s['ic_ir']:.3f}  "
+                f"Win={s['win_rate']:.2%}  n={s['n']}"
+            )
 
 
 # ── Step 5: Report generation ──
+
 
 def generate_report(
     results: list[dict],
@@ -399,10 +422,16 @@ def generate_report(
     # Coverage section
     lines.append("## Data Coverage")
     lines.append("")
-    lines.append(f"- **Pool**: hs300 ({panel.index.get_level_values('stock_code').nunique()} stocks)")
-    lines.append(f"- **Date range**: {panel.index.get_level_values('trade_date').min().date()} ~ "
-                 f"{panel.index.get_level_values('trade_date').max().date()}")
-    lines.append(f"- **Total dates with sentiment data**: {panel.index.get_level_values('trade_date').nunique()}")
+    lines.append(
+        f"- **Pool**: hs300 ({panel.index.get_level_values('stock_code').nunique()} stocks)"
+    )
+    lines.append(
+        f"- **Date range**: {panel.index.get_level_values('trade_date').min().date()} ~ "
+        f"{panel.index.get_level_values('trade_date').max().date()}"
+    )
+    lines.append(
+        f"- **Total dates with sentiment data**: {panel.index.get_level_values('trade_date').nunique()}"
+    )
     lines.append(f"- **Total rows**: {panel.shape[0]:,}")
     lines.append("")
     lines.append("### scrd_* Column Coverage (merged parquet)")
@@ -411,20 +440,28 @@ def generate_report(
     lines.append("|---|---:|---:|---:|---:|")
     for col, info in sorted(coverage_info.items()):
         if isinstance(info, dict):
-            lines.append(f"| {col} | {info.get('non_null_rows', 'N/A'):,} | "
-                         f"{info.get('non_null_pct', 0):.1f}% | "
-                         f"{info.get('dates_with_data', 'N/A'):,} | "
-                         f"{info.get('date_coverage_pct', 0):.1f}% |")
+            lines.append(
+                f"| {col} | {info.get('non_null_rows', 'N/A'):,} | "
+                f"{info.get('non_null_pct', 0):.1f}% | "
+                f"{info.get('dates_with_data', 'N/A'):,} | "
+                f"{info.get('date_coverage_pct', 0):.1f}% |"
+            )
     lines.append("")
-    lines.append("**Note**: The akshare East Money community APIs provide only the most recent ~30-60 trading days ")
-    lines.append("of sentiment data. Historical backtesting requires accumulating data over time (daily/weekly pipeline ")
+    lines.append(
+        "**Note**: The akshare East Money community APIs provide only the most recent ~30-60 trading days "
+    )
+    lines.append(
+        "of sentiment data. Historical backtesting requires accumulating data over time (daily/weekly pipeline "
+    )
     lines.append("runs) or using alternative data sources.")
     lines.append("")
 
     # IC Results section
     lines.append("## Cross-Sectional IC Results")
     lines.append("")
-    lines.append("Methodology: For each date, compute Spearman rank correlation between ")
+    lines.append(
+        "Methodology: For each date, compute Spearman rank correlation between "
+    )
     lines.append("factor values and forward returns across all hs300 stocks. ")
     lines.append("IS period: first 70% of available dates. OOS period: last 30%.")
     lines.append("")
@@ -440,8 +477,10 @@ def generate_report(
                 if not s:
                     continue
                 label = {"is": "IS", "oos": "OOS", "full": "Full"}[period]
-                lines.append(f"| {h}d | {label} | {s['mean_ic']:.4f} | {s['ic_ir']:.3f} | "
-                             f"{s['win_rate']:.1%} | {s['n']} |")
+                lines.append(
+                    f"| {h}d | {label} | {s['mean_ic']:.4f} | {s['ic_ir']:.3f} | "
+                    f"{s['win_rate']:.1%} | {s['n']} |"
+                )
         lines.append("")
 
     # Summary table
@@ -453,29 +492,39 @@ def generate_report(
         fc = res["factor"]
         h5 = res["horizons"].get(5, {}).get("full", {})
         h20 = res["horizons"].get(20, {}).get("full", {})
-        lines.append(f"| {fc} | {h5.get('mean_ic', 0):.4f} | {h5.get('ic_ir', 0):.3f} | "
-                     f"{h5.get('win_rate', 0):.1%} | {h20.get('mean_ic', 0):.4f} | "
-                     f"{h20.get('ic_ir', 0):.3f} | {h20.get('win_rate', 0):.1%} |")
+        lines.append(
+            f"| {fc} | {h5.get('mean_ic', 0):.4f} | {h5.get('ic_ir', 0):.3f} | "
+            f"{h5.get('win_rate', 0):.1%} | {h20.get('mean_ic', 0):.4f} | "
+            f"{h20.get('ic_ir', 0):.3f} | {h20.get('win_rate', 0):.1%} |"
+        )
     lines.append("")
 
     # Factor Registry integration
     lines.append("## Factor Registry Integration")
     lines.append("")
-    lines.append("The following three factors are registered in the `FactorRegistry` under the `news_sentiment` group:")
+    lines.append(
+        "The following three factors are registered in the `FactorRegistry` under the `news_sentiment` group:"
+    )
     lines.append("")
     lines.append("- `daily_sentiment` — Composite sentiment score")
     lines.append("- `sentiment_5d_ma` — 5-day moving average")
     lines.append("- `sentiment_5d_change` — 5d trend (daily_sentiment change)")
     lines.append("")
-    lines.append("See `analysis_v2/evaluation/eval_news_sentiment.py` for the evaluation code and ")
-    lines.append("`analysis_v2/analysis_v2/factors/news_sentiment_registry.py` for the FactorRegistry registration.")
+    lines.append(
+        "See `analysis_v2/evaluation/eval_news_sentiment.py` for the evaluation code and "
+    )
+    lines.append(
+        "`analysis_v2/analysis_v2/factors/news_sentiment_registry.py` for the FactorRegistry registration."
+    )
     lines.append("")
 
     # Data pipeline reference
     lines.append("## Data Pipeline")
     lines.append("")
     lines.append("```bash")
-    lines.append("python -m analysis_v2.data_pipeline --pool hs300 --start 2024-01-01 --end 2026-06-30")
+    lines.append(
+        "python -m analysis_v2.data_pipeline --pool hs300 --start 2024-01-01 --end 2026-06-30"
+    )
     lines.append("```")
     lines.append("")
 
@@ -486,14 +535,21 @@ def generate_report(
 
 # ── CLI ──
 
+
 def main():
     import argparse
+
     ap = argparse.ArgumentParser(description="News sentiment factor IC evaluation")
-    ap.add_argument("--no-fetch", action="store_true", help="Use cached panel if available")
-    ap.add_argument("--output", type=str, default="docs/research/news_sentiment_ic_report.md",
-                    help="Output report path")
-    ap.add_argument("--json", type=str, default=None,
-                    help="Output JSON results path")
+    ap.add_argument(
+        "--no-fetch", action="store_true", help="Use cached panel if available"
+    )
+    ap.add_argument(
+        "--output",
+        type=str,
+        default="docs/research/news_sentiment_ic_report.md",
+        help="Output report path",
+    )
+    ap.add_argument("--json", type=str, default=None, help="Output JSON results path")
     args = ap.parse_args()
 
     t0 = time.time()

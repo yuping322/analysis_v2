@@ -21,6 +21,7 @@ Usage:
 Output: data_cache/temp/research/best_strategy_<ts>_<rand>/
   report.md, result.json, manifest.json, daily_equity.parquet
 """
+
 from __future__ import annotations
 
 import argparse
@@ -54,70 +55,85 @@ OUTPUT_BASE = DATA_CACHE / "temp" / "research"
 
 # OHLCV-derived: always available, any date range
 OHLCV_FACTORS: dict[str, str] = {
-    "price_1m":         "pos",  # 21-day momentum
-    "reversal_5d":      "neg",  # 5d contrarian (factor=5d_ret, neg=buys losers)
-    "reversal_1y":      "neg",  # 252d reversal
-    "vol_20":           "neg",  # Low-vol anomaly
-    "bbic":             "pos",  # Bollinger %B dip-buy
-    "cmf_20":           "pos",  # Chaikin Money Flow
-    "wvad":             "pos",  # Williams VAD
-    "amihud_20":        "neg",  # Illiquidity (avoid)
+    "price_1m": "pos",  # 21-day momentum
+    "reversal_5d": "neg",  # 5d contrarian (factor=5d_ret, neg=buys losers)
+    "reversal_1y": "neg",  # 252d reversal
+    "vol_20": "neg",  # Low-vol anomaly
+    "bbic": "pos",  # Bollinger %B dip-buy
+    "cmf_20": "pos",  # Chaikin Money Flow
+    "wvad": "pos",  # Williams VAD
+    "amihud_20": "neg",  # Illiquidity (avoid)
     "turnover_20d_avg": "neg",  # Low turnover
 }
 
 # Parquet column → source file mapping
 PARQUET_SOURCE = {
     # Strategy A (strategy_a, 601 dates: 2024-01-02 → 2026-07-03)
-    "defense_quality_raw":     "factors_strategy_a.parquet",
-    "flow_net_mom_20":          "factors_strategy_a.parquet",
-    "liquidity_amihud":         "factors_strategy_a.parquet",
-    "defense_accrual_proxy":    "factors_strategy_a.parquet",
-    "defense_profitability":    "factors_strategy_a.parquet",
-    "defense_price_stability":  "factors_strategy_a.parquet",
-    "dim_quality":              "factors_strategy_a.parquet",
+    "defense_quality_raw": "factors_strategy_a.parquet",
+    "flow_net_mom_20": "factors_strategy_a.parquet",
+    "liquidity_amihud": "factors_strategy_a.parquet",
+    "defense_accrual_proxy": "factors_strategy_a.parquet",
+    "defense_profitability": "factors_strategy_a.parquet",
+    "defense_price_stability": "factors_strategy_a.parquet",
+    "dim_quality": "factors_strategy_a.parquet",
     # Momentum (momentum, 831 dates: 2016-01-04 → 2026-12-31)
-    "factor_momentum":          "factors_momentum.parquet",
-    "price_1m":                 "factors_momentum.parquet",
-    "price_3m":                 "factors_momentum.parquet",
-    "bbic":                     "factors_momentum.parquet",
-    "reversal_1y":              "factors_momentum.parquet",
-    "volume_1m":                "factors_momentum.parquet",
+    "factor_momentum": "factors_momentum.parquet",
+    "price_1m": "factors_momentum.parquet",
+    "price_3m": "factors_momentum.parquet",
+    "bbic": "factors_momentum.parquet",
+    "reversal_1y": "factors_momentum.parquet",
+    "volume_1m": "factors_momentum.parquet",
 }
 
 # Explicit directions for parquet factors
 PARQUET_FACTORS: dict[str, str] = {
-    "defense_quality_raw":     "pos",
-    "flow_net_mom_20":          "pos",
-    "liquidity_amihud":         "neg",
-    "defense_accrual_proxy":    "neg",
-    "defense_profitability":    "pos",
-    "defense_price_stability":  "pos",
-    "dim_quality":              "pos",
-    "factor_momentum":          "pos",
-    "price_1m":                 "pos",
-    "price_3m":                 "pos",
-    "bbic":                     "pos",
-    "reversal_1y":              "pos",
-    "volume_1m":                "neg",
+    "defense_quality_raw": "pos",
+    "flow_net_mom_20": "pos",
+    "liquidity_amihud": "neg",
+    "defense_accrual_proxy": "neg",
+    "defense_profitability": "pos",
+    "defense_price_stability": "pos",
+    "dim_quality": "pos",
+    "factor_momentum": "pos",
+    "price_1m": "pos",
+    "price_3m": "pos",
+    "bbic": "pos",
+    "reversal_1y": "pos",
+    "volume_1m": "neg",
 }
 
 # Regime-adaptive factor weights: {regime: {factor_prefix: weight_multiplier}}
 # Weight = base * multiplier (base is 1.0 for OHLCV, 1.5 for parquet)
 REGIME_FACTOR_WEIGHTS = {
     "RISK_ON": {
-        "price_1m": 1.5, "reversal_5d": 0.5, "vol_20": 0.5,
-        "defense": 0.7, "flow": 1.2, "defense_accrual": 0.5,
-        "factor_momentum": 1.3, "bbic": 1.2,
+        "price_1m": 1.5,
+        "reversal_5d": 0.5,
+        "vol_20": 0.5,
+        "defense": 0.7,
+        "flow": 1.2,
+        "defense_accrual": 0.5,
+        "factor_momentum": 1.3,
+        "bbic": 1.2,
     },
     "CAUTIOUS": {
-        "price_1m": 1.0, "reversal_5d": 1.0, "vol_20": 1.2,
-        "defense": 1.3, "flow": 1.0, "defense_accrual": 1.2,
-        "factor_momentum": 1.0, "bbic": 1.0,
+        "price_1m": 1.0,
+        "reversal_5d": 1.0,
+        "vol_20": 1.2,
+        "defense": 1.3,
+        "flow": 1.0,
+        "defense_accrual": 1.2,
+        "factor_momentum": 1.0,
+        "bbic": 1.0,
     },
     "DEFENSIVE": {
-        "price_1m": 0.3, "reversal_5d": 1.2, "vol_20": 1.5,
-        "defense": 1.8, "flow": 0.7, "defense_accrual": 1.5,
-        "factor_momentum": 0.5, "bbic": 0.7,
+        "price_1m": 0.3,
+        "reversal_5d": 1.2,
+        "vol_20": 1.5,
+        "defense": 1.8,
+        "flow": 0.7,
+        "defense_accrual": 1.5,
+        "factor_momentum": 0.5,
+        "bbic": 0.7,
     },
 }
 
@@ -136,6 +152,7 @@ def _regime_factor_weight(name: str, regime: str) -> float:
 # ═══════════════════════════════════════════════════════════════════
 # 1. Data Loading
 # ═══════════════════════════════════════════════════════════════════
+
 
 def _check_index_on_row(df: pd.DataFrame) -> pd.DataFrame:
     """Reset index if date/index_code is a column, not the index."""
@@ -164,7 +181,18 @@ def load_market(start: str, end: str) -> dict[str, pd.DataFrame]:
             continue
         for fp in pdir.glob("*.parquet"):
             try:
-                df = pd.read_parquet(fp, columns=["symbol", "close", "high", "low", "volume", "amount", "turnover_rate"])
+                df = pd.read_parquet(
+                    fp,
+                    columns=[
+                        "symbol",
+                        "close",
+                        "high",
+                        "low",
+                        "volume",
+                        "amount",
+                        "turnover_rate",
+                    ],
+                )
             except Exception:
                 continue
             df["date"] = dt
@@ -178,8 +206,14 @@ def load_market(start: str, end: str) -> dict[str, pd.DataFrame]:
 
     panels = {}
     for col in ["close", "high", "low", "volume", "amount", "turnover_rate"]:
-        panels[col] = pdf.pivot(index="date", columns="symbol", values=col).sort_index().astype(np.float32)
-    panels["ret"] = panels["close"].pct_change().fillna(0).clip(-0.2, 0.2).astype(np.float32)
+        panels[col] = (
+            pdf.pivot(index="date", columns="symbol", values=col)
+            .sort_index()
+            .astype(np.float32)
+        )
+    panels["ret"] = (
+        panels["close"].pct_change().fillna(0).clip(-0.2, 0.2).astype(np.float32)
+    )
     return panels
 
 
@@ -201,7 +235,9 @@ def load_index(index_code: str = "000300.SH") -> pd.DataFrame:
             df["index_code"] = df["index_code"].astype(str).str.lower()
             mask = df["index_code"].str.contains(index_code.lower()[:6], na=False)
             if mask.any():
-                idx_records.append({"close": float(df.loc[mask, "close"].iloc[0]), "date": dt})
+                idx_records.append(
+                    {"close": float(df.loc[mask, "close"].iloc[0]), "date": dt}
+                )
             break
     if not idx_records:
         return pd.DataFrame()
@@ -210,7 +246,9 @@ def load_index(index_code: str = "000300.SH") -> pd.DataFrame:
     return result.astype(np.float32)
 
 
-def load_parquet_factors(desired: dict[str, str], start: str, end: str) -> dict[str, pd.DataFrame]:
+def load_parquet_factors(
+    desired: dict[str, str], start: str, end: str
+) -> dict[str, pd.DataFrame]:
     """Load parquet factor panels from per-date directories.
 
     Handles: duplicate symbols (aggregate by mean), sparse dates (3-day ffill),
@@ -256,7 +294,7 @@ def load_parquet_factors(desired: dict[str, str], start: str, end: str) -> dict[
                 if not have:
                     continue
 
-                sub = df[["symbol"] + have].dropna(subset=have, how="all")
+                sub = df[["symbol", *have]].dropna(subset=have, how="all")
                 if sub.empty:
                     continue
                 for col in have:
@@ -287,6 +325,7 @@ def load_parquet_factors(desired: dict[str, str], start: str, end: str) -> dict[
 # ═══════════════════════════════════════════════════════════════════
 # 2. OHLCV Factor Computation (vectorized, robust)
 # ═══════════════════════════════════════════════════════════════════
+
 
 def compute_ohlcv_factors(market: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     """Compute 9 factors from OHLCV data using vectorized operations."""
@@ -337,8 +376,12 @@ def compute_ohlcv_factors(market: dict[str, pd.DataFrame]) -> dict[str, pd.DataF
     h_c = high - close
     mfv = ((c_l - h_c) / (hl + eps)) * volume
     out["cmf_20"] = _clip(
-        (mfv.rolling(20, min_periods=5).sum() /
-         (volume.rolling(20, min_periods=5).sum() + eps)).bfill(limit=3).fillna(0)
+        (
+            mfv.rolling(20, min_periods=5).sum()
+            / (volume.rolling(20, min_periods=5).sum() + eps)
+        )
+        .bfill(limit=3)
+        .fillna(0)
     )
 
     # 7. wvad — Williams VAD: mean of (C-O)/(H-L)*V over 20 days
@@ -346,7 +389,9 @@ def compute_ohlcv_factors(market: dict[str, pd.DataFrame]) -> dict[str, pd.DataF
         wvad_raw = ((close - open_p) / (hl + eps)) * volume
     else:
         wvad_raw = ret * volume
-    out["wvad"] = _clip(wvad_raw.rolling(20, min_periods=5).mean().bfill(limit=3).fillna(0))
+    out["wvad"] = _clip(
+        wvad_raw.rolling(20, min_periods=5).mean().bfill(limit=3).fillna(0)
+    )
 
     # 8. amihud_20 — Amihud illiquidity
     if amount is not None:
@@ -357,7 +402,10 @@ def compute_ohlcv_factors(market: dict[str, pd.DataFrame]) -> dict[str, pd.DataF
     # 9. turnover_20d_avg
     if turnover is not None:
         out["turnover_20d_avg"] = _clip(
-            turnover.rolling(20, min_periods=5).mean().bfill(limit=3).fillna(turnover.median())
+            turnover.rolling(20, min_periods=5)
+            .mean()
+            .bfill(limit=3)
+            .fillna(turnover.median())
         )
 
     return out
@@ -366,6 +414,7 @@ def compute_ohlcv_factors(market: dict[str, pd.DataFrame]) -> dict[str, pd.DataF
 # ═══════════════════════════════════════════════════════════════════
 # 3. Regime Detection
 # ═══════════════════════════════════════════════════════════════════
+
 
 def detect_regime(
     idx_close: pd.Series | pd.DataFrame,
@@ -376,7 +425,11 @@ def detect_regime(
     Returns series with index=date, values = RISK_ON|CAUTIOUS|DEFENSIVE|EMPTY.
     """
     if isinstance(idx_close, pd.DataFrame):
-        idx_close = idx_close["close"] if "close" in idx_close.columns else pd.Series(dtype=float)
+        idx_close = (
+            idx_close["close"]
+            if "close" in idx_close.columns
+            else pd.Series(dtype=float)
+        )
     if not isinstance(idx_close, pd.Series) or len(idx_close) < 10:
         return pd.Series("NORMAL", index=pd.DatetimeIndex([pd.Timestamp.today()]))
 
@@ -389,7 +442,11 @@ def detect_regime(
     lv, hv = vol.quantile(0.33), vol.quantile(0.67)
 
     # Breadth regime: fraction of stocks > 0 on the day
-    if stock_close is not None and isinstance(stock_close, pd.DataFrame) and not stock_close.empty:
+    if (
+        stock_close is not None
+        and isinstance(stock_close, pd.DataFrame)
+        and not stock_close.empty
+    ):
         up = (stock_close.diff() > 0).sum(axis=1)
         tot = stock_close.notna().sum(axis=1).replace(0, np.nan)
         breadth = (up / tot).dropna()
@@ -427,6 +484,7 @@ def detect_regime(
 # ═══════════════════════════════════════════════════════════════════
 # 4. Signal Construction (regime-adaptive)
 # ═══════════════════════════════════════════════════════════════════
+
 
 def rank_normalize(panel: pd.DataFrame, direction: str = "pos") -> pd.DataFrame:
     """Cross-sectional rank normalization to [-1, 1]."""
@@ -485,13 +543,13 @@ def build_signal(
         return pd.DataFrame(dtype=float)
 
     aligned = [s.loc[common_idx] for s in signals]
-    composite = sum(aligned) / max(len(aligned), 1)
-    return composite
+    return sum(aligned) / max(len(aligned), 1)
 
 
 # ═══════════════════════════════════════════════════════════════════
 # 5. Backtest
 # ═══════════════════════════════════════════════════════════════════
+
 
 @dataclass
 class BacktestResult:
@@ -519,18 +577,22 @@ def run_backtest(
     - Rebalance every `rebalance_freq` days, first day always rebalances
     - Regime-adaptive position scaling (RISK_ON=100%, CAUTIOUS=75%, DEFENSIVE=15%, EMPTY=0%)
     """
-    common_dates = sorted(signal.index.intersection(close.index).intersection(ret.index))
+    common_dates = sorted(
+        signal.index.intersection(close.index).intersection(ret.index)
+    )
     common_symbols = sorted(set(signal.columns) & set(close.columns) & set(ret.columns))
     if len(common_dates) < 10:
         return BacktestResult(
-            equity=pd.Series(dtype=float), daily_returns=pd.Series(dtype=float),
-            turnover=pd.Series(dtype=float), positions=pd.DataFrame(),
+            equity=pd.Series(dtype=float),
+            daily_returns=pd.Series(dtype=float),
+            turnover=pd.Series(dtype=float),
+            positions=pd.DataFrame(),
         )
 
     sig = signal.loc[common_dates, common_symbols]
     c_px = close.loc[common_dates, common_symbols]
 
-    rebalance_dates = set(common_dates[0::cfg.rebalance_freq])
+    rebalance_dates = set(common_dates[0 :: cfg.rebalance_freq])
     is_first_rebalance = True
 
     # Pre-compute position scales per date
@@ -567,7 +629,7 @@ def run_backtest(
         # ── MTM at current day close (BEFORE rebalance) ──
         current_val = 0.0
         for s in list(holdings.keys()):
-            px = float(c_px.loc[dt, s]) if s in c_px.columns else float('nan')
+            px = float(c_px.loc[dt, s]) if s in c_px.columns else float("nan")
             if pd.notna(px) and px > 0:
                 current_val += holdings[s] * px
             else:
@@ -610,7 +672,11 @@ def run_backtest(
                 # Weight signal
                 sig_abs = selected.abs()
                 sig_sum = sig_abs.sum()
-                weights = sig_abs / sig_sum if sig_sum > 1e-10 else pd.Series(1.0 / n_pick, index=selected.index)
+                weights = (
+                    sig_abs / sig_sum
+                    if sig_sum > 1e-10
+                    else pd.Series(1.0 / n_pick, index=selected.index)
+                )
 
                 for s in selected.index:
                     px = float(c_px.loc[prev_dt, s]) if s in c_px.columns else 0
@@ -623,25 +689,33 @@ def run_backtest(
                         delta = target_val - curr_val
                         if abs(delta) / max(curr_val, 1) > 0.05:
                             if delta > 0:
-                                cost_d = delta * (1 + cfg.commission_rate + cfg.slippage)
+                                cost_d = delta * (
+                                    1 + cfg.commission_rate + cfg.slippage
+                                )
                                 if cost_d <= cash:
                                     holdings[s] += delta / px
                                     cash -= cost_d
                                     turnover += delta
                             else:
                                 sell_d = -delta
-                                cost_d = sell_d * (cfg.commission_rate + cfg.stamp_tax_rate)
+                                cost_d = sell_d * (
+                                    cfg.commission_rate + cfg.stamp_tax_rate
+                                )
                                 cash += sell_d - cost_d
                                 holdings[s] -= sell_d / px
                                 if holdings[s] < 0.001:
                                     holdings.pop(s, None)
                                 turnover += sell_d
                     else:
-                        spend = min(target_val, cash / (1 + cfg.commission_rate + cfg.slippage))
+                        spend = min(
+                            target_val, cash / (1 + cfg.commission_rate + cfg.slippage)
+                        )
                         if spend < px * 100:
                             continue
                         shares = spend / px
-                        shares_cost = shares * px * (1 + cfg.commission_rate + cfg.slippage)
+                        shares_cost = (
+                            shares * px * (1 + cfg.commission_rate + cfg.slippage)
+                        )
                         if shares_cost <= cash:
                             holdings[s] = shares
                             cash -= shares_cost
@@ -653,7 +727,9 @@ def run_backtest(
             px = float(c_px.loc[dt, s]) if s in c_px.columns else 0
             if pd.notna(px) and px > 0:
                 after_val += holdings[s] * px
-        ret_curve.append(after_val / equity_curve[-1] - 1 if len(equity_curve) >= 1 else 0.0)
+        ret_curve.append(
+            after_val / equity_curve[-1] - 1 if len(equity_curve) >= 1 else 0.0
+        )
         equity_curve.append(after_val)
         turnover_records.append(turnover / max(portfolio_val, 1))
 
@@ -663,6 +739,7 @@ def run_backtest(
         turnover=pd.Series(turnover_records, index=common_dates),
         positions=pd.DataFrame(),
     )
+
 
 def compute_metrics(
     bt: BacktestResult,
@@ -692,7 +769,11 @@ def compute_metrics(
     max_dd = float(dd.min())
     dd_end_idx = dd.idxmin()
 
-    calmar = float((total_ret / 100) / max(abs(max_dd) / 100, 0.01)) if abs(max_dd) > 0.01 else float("inf")
+    calmar = (
+        float((total_ret / 100) / max(abs(max_dd) / 100, 0.01))
+        if abs(max_dd) > 0.01
+        else float("inf")
+    )
 
     neg_dr = dr[dr < 0]
     dd_sd = float(np.sqrt(np.mean(neg_dr**2)) * np.sqrt(252)) if len(neg_dr) > 0 else 0
@@ -716,7 +797,9 @@ def compute_metrics(
         "sortino_ratio": round(sortino, 2),
         "calmar_ratio": round(calmar, 2),
         "max_drawdown_pct": round(max_dd, 2),
-        "max_drawdown_end": str(dd_end_idx.date()) if hasattr(dd_end_idx, "date") else str(dd_end_idx),
+        "max_drawdown_end": str(dd_end_idx.date())
+        if hasattr(dd_end_idx, "date")
+        else str(dd_end_idx),
         "volatility_pct": round(vol_pct, 2),
         "win_rate_pct": round(win_rate, 1),
         "benchmark_return_pct": round(bench_ret, 2),
@@ -730,6 +813,7 @@ def compute_metrics(
 # ═══════════════════════════════════════════════════════════════════
 # 7. Walk-Forward
 # ═══════════════════════════════════════════════════════════════════
+
 
 def run_walk_forward(cfg: Any) -> dict[str, Any]:
     """Run walk-forward cross-validation with N folds."""
@@ -756,12 +840,16 @@ def run_walk_forward(cfg: Any) -> dict[str, Any]:
         )
         m = result.get("metrics", {})
         if "error" not in m:
-            folds.append({
-                "fold": fold + 1, "start": str(fs.date()), "end": str(fe.date()),
-                "sharpe": m.get("sharpe_ratio", 0),
-                "ret": m.get("total_return_pct", 0),
-                "dd": m.get("max_drawdown_pct", 0),
-            })
+            folds.append(
+                {
+                    "fold": fold + 1,
+                    "start": str(fs.date()),
+                    "end": str(fe.date()),
+                    "sharpe": m.get("sharpe_ratio", 0),
+                    "ret": m.get("total_return_pct", 0),
+                    "dd": m.get("max_drawdown_pct", 0),
+                }
+            )
             sharpes.append(m.get("sharpe_ratio", 0))
 
     n = len(sharpes)
@@ -781,6 +869,7 @@ def run_walk_forward(cfg: Any) -> dict[str, Any]:
 # 8. Pipeline
 # ═══════════════════════════════════════════════════════════════════
 
+
 def run_pipeline(
     start: str = "2026-01-05",
     end: str = "2026-07-01",
@@ -792,7 +881,9 @@ def run_pipeline(
     """End-to-end: load data → compute factors → detect regime → signal → backtest."""
     t0 = time.time()
     if not quiet:
-        print(f"\n  Loading data: {start} → {end} (top-N={top_n}, rebalance={rebalance_freq}d)")
+        print(
+            f"\n  Loading data: {start} → {end} (top-N={top_n}, rebalance={rebalance_freq}d)"
+        )
 
     # 1. Load OHLCV market data
     market = load_market(start, end)
@@ -838,7 +929,9 @@ def run_pipeline(
     directions = dict(OHLCV_FACTORS)
     if not ohlcv_only:
         directions.update(PARQUET_FACTORS)
-    signal = build_signal(all_factors, directions, available_names, regimes if not regimes.empty else None)
+    signal = build_signal(
+        all_factors, directions, available_names, regimes if not regimes.empty else None
+    )
     if signal.empty:
         return {"error": "Empty signal", "metrics": {"error": "Empty signal"}}
 
@@ -858,18 +951,28 @@ def run_pipeline(
         min_price: float = 2.0
         ohlcv_only: bool = False
 
-    cfg = _BtConfig(start=start, end=end, top_n=top_n, rebalance_freq=rebalance_freq, ohlcv_only=ohlcv_only)
+    cfg = _BtConfig(
+        start=start,
+        end=end,
+        top_n=top_n,
+        rebalance_freq=rebalance_freq,
+        ohlcv_only=ohlcv_only,
+    )
     bt = run_backtest(signal, close, ret, cfg, regimes if not regimes.empty else None)
 
     # 8. Metrics
-    metrics = compute_metrics(bt, cfg, idx["close"] if idx is not None and "close" in idx.columns else None)
+    metrics = compute_metrics(
+        bt, cfg, idx["close"] if idx is not None and "close" in idx.columns else None
+    )
 
     elapsed = time.time() - t0
     if not quiet:
-        print(f"\n  Result: Sharpe={metrics.get('sharpe_ratio', 0):.2f}  "
-              f"Ret={metrics.get('total_return_pct', 0):+.2f}%  "
-              f"DD={metrics.get('max_drawdown_pct', 0):.2f}%  "
-              f"({elapsed:.1f}s)")
+        print(
+            f"\n  Result: Sharpe={metrics.get('sharpe_ratio', 0):.2f}  "
+            f"Ret={metrics.get('total_return_pct', 0):+.2f}%  "
+            f"DD={metrics.get('max_drawdown_pct', 0):.2f}%  "
+            f"({elapsed:.1f}s)"
+        )
 
     return {"metrics": metrics, "bt": bt, "available_names": available_names}
 
@@ -877,6 +980,7 @@ def run_pipeline(
 # ═══════════════════════════════════════════════════════════════════
 # 9. Output Saving
 # ═══════════════════════════════════════════════════════════════════
+
 
 def save_output(
     result: dict[str, Any],
@@ -913,7 +1017,9 @@ def save_output(
     }
     if extras:
         serializable.update(extras)
-    (out_dir / "result.json").write_text(json.dumps(serializable, indent=2, ensure_ascii=False))
+    (out_dir / "result.json").write_text(
+        json.dumps(serializable, indent=2, ensure_ascii=False)
+    )
 
     # report.md
     report_lines = [
@@ -956,40 +1062,49 @@ def save_output(
 
     if extras and "walk_forward" in extras:
         wf = extras["walk_forward"].get("walk_forward", {})
-        report_lines.extend([
-            "## Walk-Forward Validation",
-            "",
-            "| Metric | Value |",
-            "|--------|-------|",
-            f"| Folds | {wf.get('n_folds', 0)} |",
-            f"| Mean Sharpe | {wf.get('mean_sharpe', 0):.2f} ± {wf.get('std_sharpe', 0):.2f} |",
-            f"| Min/Max | {wf.get('min_sharpe', 0):.2f} / {wf.get('max_sharpe', 0):.2f} |",
-            "",
-            "### Fold Details",
-            "| Fold | Period | Sharpe | Return | DD |",
-            "|------|--------|--------|--------|----|",
-        ])
+        report_lines.extend(
+            [
+                "## Walk-Forward Validation",
+                "",
+                "| Metric | Value |",
+                "|--------|-------|",
+                f"| Folds | {wf.get('n_folds', 0)} |",
+                f"| Mean Sharpe | {wf.get('mean_sharpe', 0):.2f} ± {wf.get('std_sharpe', 0):.2f} |",
+                f"| Min/Max | {wf.get('min_sharpe', 0):.2f} / {wf.get('max_sharpe', 0):.2f} |",
+                "",
+                "### Fold Details",
+                "| Fold | Period | Sharpe | Return | DD |",
+                "|------|--------|--------|--------|----|",
+            ]
+        )
         for f in wf.get("folds", []):
-            report_lines.append(f"| {f['fold']} | {f['start']}→{f['end']} | {f['sharpe']:.2f} | {f['ret']:+.2f}% | {f['dd']:.2f}% |")
+            report_lines.append(
+                f"| {f['fold']} | {f['start']}→{f['end']} | {f['sharpe']:.2f} | {f['ret']:+.2f}% | {f['dd']:.2f}% |"
+            )
         report_lines.append("")
 
     (out_dir / "report.md").write_text("\n".join(report_lines))
 
     # Daily equity
     if bt and hasattr(bt, "equity") and bt.equity is not None and not bt.equity.empty:
-        daily = pd.DataFrame({
-            "equity": bt.equity,
-            "daily_return": bt.daily_returns,
-            "turnover": bt.turnover,
-        })
+        daily = pd.DataFrame(
+            {
+                "equity": bt.equity,
+                "daily_return": bt.daily_returns,
+                "turnover": bt.turnover,
+            }
+        )
         daily.to_parquet(out_dir / "daily_equity.parquet")
 
     git_sha = "unknown"
     try:
         import subprocess as sp
+
         git_sha = sp.run(
             ["git", "rev-parse", "--short", "HEAD"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
         ).stdout.strip()
     except Exception:
         pass
@@ -1010,6 +1125,7 @@ def save_output(
 # ═══════════════════════════════════════════════════════════════════
 # 10. Main
 # ═══════════════════════════════════════════════════════════════════
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(
@@ -1046,13 +1162,19 @@ def main() -> int:
     # Walk-forward
     if args.walk_forward >= 2:
         cfg.walk_forward_folds = args.walk_forward
-        print(f"\n  Walk-forward ({cfg.walk_forward_folds} folds): {cfg.start} → {cfg.end}")
+        print(
+            f"\n  Walk-forward ({cfg.walk_forward_folds} folds): {cfg.start} → {cfg.end}"
+        )
         wf = run_walk_forward(cfg)
         wf_data = wf.get("walk_forward", {})
         if "error" not in wf_data:
             for f in wf_data.get("folds", []):
-                print(f"  Fold {f['fold']}: Sharpe={f['sharpe']:8.2f}  Ret={f['ret']:+8.2f}%  DD={f['dd']:7.2f}%")
-            out_dir = save_output({"metrics": {}, "available_names": []}, cfg, time.time() - t0, extras=wf)
+                print(
+                    f"  Fold {f['fold']}: Sharpe={f['sharpe']:8.2f}  Ret={f['ret']:+8.2f}%  DD={f['dd']:7.2f}%"
+                )
+            out_dir = save_output(
+                {"metrics": {}, "available_names": []}, cfg, time.time() - t0, extras=wf
+            )
             print(f"  Output: {out_dir}")
         else:
             print(f"  Walk-forward failed: {wf_data.get('error')}")
@@ -1060,8 +1182,10 @@ def main() -> int:
 
     # Main run
     result = run_pipeline(
-        start=cfg.start, end=cfg.end,
-        top_n=cfg.top_n, rebalance_freq=cfg.rebalance_freq,
+        start=cfg.start,
+        end=cfg.end,
+        top_n=cfg.top_n,
+        rebalance_freq=cfg.rebalance_freq,
         ohlcv_only=cfg.ohlcv_only,
     )
     if not result or "error" in result:
@@ -1076,18 +1200,19 @@ def main() -> int:
     elapsed = time.time() - t0
 
     # Print report
-    print(f"\n{'='*62}")
+    print(f"\n{'=' * 62}")
     print("  REGIME-CONDITIONAL FACTOR STRATEGY")
-    print(f"{'='*62}")
+    print(f"{'=' * 62}")
     print(f"  Period:       {cfg.start} → {cfg.end}")
-    print(f"  Days:         {metrics.get('n_trading_days', '?')}  "
-          f"Time: {elapsed:.1f}s")
+    print(f"  Days:         {metrics.get('n_trading_days', '?')}  Time: {elapsed:.1f}s")
     print(f"  Top-N:        {cfg.top_n}  |  Rebalance: {cfg.rebalance_freq}d")
     print(f"\n  {'':20s} {'Strategy':>10s} {'Benchmark':>10s} {'Excess':>10s}")
-    print(f"  {'─'*50}")
-    print(f"  {'Total Return':20s}  {metrics.get('total_return_pct', 0):>+8.2f}%  "
-          f"{metrics.get('benchmark_return_pct', 0):>+8.2f}%  "
-          f"{metrics.get('excess_return_pct', 0):>+8.2f}%")
+    print(f"  {'─' * 50}")
+    print(
+        f"  {'Total Return':20s}  {metrics.get('total_return_pct', 0):>+8.2f}%  "
+        f"{metrics.get('benchmark_return_pct', 0):>+8.2f}%  "
+        f"{metrics.get('excess_return_pct', 0):>+8.2f}%"
+    )
     print(f"  {'Annual Return':20s}  {metrics.get('annual_return_pct', 0):>+8.2f}%")
     print(f"  {'Sharpe':20s}  {metrics.get('sharpe_ratio', 0):>8.2f}")
     print(f"  {'Sortino':20s}  {metrics.get('sortino_ratio', 0):>8.2f}")
@@ -1100,7 +1225,7 @@ def main() -> int:
     n_ohlcv = sum(1 for n in result.get("available_names", []) if n in OHLCV_FACTORS)
     n_pq = sum(1 for n in result.get("available_names", []) if n in PARQUET_FACTORS)
     print(f"  {'Factors':20s}  {n_ohlcv}O + {n_pq}P = {n_ohlcv + n_pq}")
-    print(f"{'='*62}\n")
+    print(f"{'=' * 62}\n")
 
     # Save output
     out_dir = save_output(result, cfg, elapsed)

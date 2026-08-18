@@ -63,27 +63,27 @@ CANDIDATE_FACTORS: list[str] = [
 ]
 START = "2024-01-01"
 END = "2026-06-01"
-TRAIN_DAYS = 60        # 滚动 60 天训练
-HOLD_DAYS = 21         # 持有 21 天 (月频)
-TOP_N = 50             # top-50 等权持仓
-IC_MIN_STOCKS = 30     # IC 最少股票数
-LS_GROUPS = 10         # Long-Short 分组数 (用于训练数据)
+TRAIN_DAYS = 60  # 滚动 60 天训练
+HOLD_DAYS = 21  # 持有 21 天 (月频)
+TOP_N = 50  # top-50 等权持仓
+IC_MIN_STOCKS = 30  # IC 最少股票数
+LS_GROUPS = 10  # Long-Short 分组数 (用于训练数据)
 STR_WINDOW = 5
 STR_DELTA = 1.0
-W_MAX = 0.5            # 单因子权重上限
+W_MAX = 0.5  # 单因子权重上限
 
 
 # ── 数据准备 ───────────────────────────────────────────────────────────────────
 
 
-def _compute_str_salience(close: pd.DataFrame,
-                          window: int = STR_WINDOW,
-                          delta: float = STR_DELTA) -> pd.DataFrame:
+def _compute_str_salience(
+    close: pd.DataFrame, window: int = STR_WINDOW, delta: float = STR_DELTA
+) -> pd.DataFrame:
     """STR = sum(|r|^δ * sign(r)) / sum(|r|^δ) (近 window 日)."""
     ret = close.pct_change()
     out = pd.DataFrame(index=ret.index, columns=ret.columns, dtype=float)
     for i in range(window, len(ret)):
-        chunk = ret.iloc[i - window: i]
+        chunk = ret.iloc[i - window : i]
         abs_d = chunk.abs() ** delta
         numer = (abs_d * np.sign(chunk)).sum(skipna=True)
         denom = abs_d.sum(skipna=True)
@@ -106,16 +106,19 @@ def _select_factors(cache: FactorCache) -> tuple[list[str], list[str]]:
             print(f"  [skip] {name}: 区间内无数据")
             continue
         keep.append(name)
-        print(f"  [ok]   {name}: matched={info['matched']}/{info['total']} "
-              f"coverage={info.get('coverage', 0):.2%}")
+        print(
+            f"  [ok]   {name}: matched={info['matched']}/{info['total']} "
+            f"coverage={info.get('coverage', 0):.2%}"
+        )
     return keep, skip
 
 
 # ── Long-Short 训练数据 ────────────────────────────────────────────────────────
 
 
-def _factor_ls_returns(factor: pd.DataFrame, returns: pd.DataFrame,
-                      n_groups: int = LS_GROUPS) -> pd.Series:
+def _factor_ls_returns(
+    factor: pd.DataFrame, returns: pd.DataFrame, n_groups: int = LS_GROUPS
+) -> pd.Series:
     """单因子逐日 Long-Short 日收益 (top 减 bot n_groups 分位).
 
     复用 FactorEval.long_short 计算.
@@ -123,23 +126,23 @@ def _factor_ls_returns(factor: pd.DataFrame, returns: pd.DataFrame,
     return FactorEval.long_short(factor, returns, n_groups=n_groups)
 
 
-def _build_ls_matrix(factor_panels: dict[str, pd.DataFrame],
-                     returns: pd.DataFrame,
-                     factors: list[str]) -> pd.DataFrame:
+def _build_ls_matrix(
+    factor_panels: dict[str, pd.DataFrame], returns: pd.DataFrame, factors: list[str]
+) -> pd.DataFrame:
     """构造 (T × N_factor) Long-Short 收益矩阵, 列对齐因子顺序."""
     cols: dict[str, pd.Series] = {}
     for k in factors:
         ls = _factor_ls_returns(factor_panels[k], returns)
         cols[k] = ls
-    df = pd.DataFrame(cols)
-    return df
+    return pd.DataFrame(cols)
 
 
 # ── 最小方差优化 ───────────────────────────────────────────────────────────────
 
 
-def _min_variance_weights(ls_train: pd.DataFrame,
-                         w_max: float = W_MAX) -> dict[str, float]:
+def _min_variance_weights(
+    ls_train: pd.DataFrame, w_max: float = W_MAX
+) -> dict[str, float]:
     """Ledoit-Wolf 收缩协方差 + 最小化 w'Σw.
 
     约束: Σw=1, w_i ∈ [0, w_max].
@@ -175,15 +178,24 @@ def _min_variance_weights(ls_train: pd.DataFrame,
     def _grad(w: np.ndarray) -> np.ndarray:
         return 2.0 * cov @ w
 
-    cons = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0,
-             "jac": lambda w: np.ones_like(w)}]
+    cons = [
+        {
+            "type": "eq",
+            "fun": lambda w: np.sum(w) - 1.0,
+            "jac": lambda w: np.ones_like(w),
+        }
+    ]
     bounds = [(0.0, w_max)] * n
     x0 = np.full(n, 1.0 / n)
 
     try:
         res = minimize(
-            _portfolio_var, x0, method="SLSQP",
-            jac=_grad, bounds=bounds, constraints=cons,
+            _portfolio_var,
+            x0,
+            method="SLSQP",
+            jac=_grad,
+            bounds=bounds,
+            constraints=cons,
             options={"maxiter": 500, "ftol": 1e-10},
         )
         w = res.x if res.success else x0
@@ -208,18 +220,19 @@ def _weights_equal(factors: list[str]) -> dict[str, float]:
 # ── 合成 & 回测 ────────────────────────────────────────────────────────────────
 
 
-def _dynamic_combine(weights_per_date: dict[pd.Timestamp, dict[str, float]],
-                     factor_panels: dict[str, pd.DataFrame],
-                     ret_panel: pd.DataFrame,
-                     factors: list[str]) -> pd.DataFrame:
+def _dynamic_combine(
+    weights_per_date: dict[pd.Timestamp, dict[str, float]],
+    factor_panels: dict[str, pd.DataFrame],
+    ret_panel: pd.DataFrame,
+    factors: list[str],
+) -> pd.DataFrame:
     """每天用最近调仓日的权重融合因子 → 截面综合得分面板.
 
     每个因子先做截面 rank pct 标准化 (0~1), 再用权重线性组合.
     这样可消除量纲差异, 避免大数值因子主导.
     """
     sorted_reb = sorted(weights_per_date.keys())
-    full = pd.DataFrame(0.0, index=ret_panel.index,
-                        columns=ret_panel.columns)
+    full = pd.DataFrame(0.0, index=ret_panel.index, columns=ret_panel.columns)
     for d in ret_panel.index:
         latest = None
         for sd in sorted_reb:
@@ -244,8 +257,12 @@ def _dynamic_combine(weights_per_date: dict[pd.Timestamp, dict[str, float]],
     return full
 
 
-def _backtest_pnl(combined: pd.DataFrame, ret_panel: pd.DataFrame,
-                   top_n: int = TOP_N, hold_days: int = HOLD_DAYS) -> pd.Series:
+def _backtest_pnl(
+    combined: pd.DataFrame,
+    ret_panel: pd.DataFrame,
+    top_n: int = TOP_N,
+    hold_days: int = HOLD_DAYS,
+) -> pd.Series:
     """月频调仓: 调仓日按截面综合得分选 top_n 等权 → 持有 hold_days 天.
 
     只从 ret_panel index 中首次出现有效综合得分的日期开始交易,
@@ -281,15 +298,29 @@ def _backtest_pnl(combined: pd.DataFrame, ret_panel: pd.DataFrame,
 def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     """日收益 → 标准绩效指标."""
     if daily_ret.empty:
-        return {"ann_ret": 0.0, "ann_vol": 0.0, "sharpe": 0.0,
-                "max_dd": 0.0, "calmar": 0.0, "monthly_win": 0.0,
-                "n_days": 0, "n_months": 0}
+        return {
+            "ann_ret": 0.0,
+            "ann_vol": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "monthly_win": 0.0,
+            "n_days": 0,
+            "n_months": 0,
+        }
     rets = daily_ret.dropna()
     n = len(rets)
     if n == 0:
-        return {"ann_ret": 0.0, "ann_vol": 0.0, "sharpe": 0.0,
-                "max_dd": 0.0, "calmar": 0.0, "monthly_win": 0.0,
-                "n_days": 0, "n_months": 0}
+        return {
+            "ann_ret": 0.0,
+            "ann_vol": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "monthly_win": 0.0,
+            "n_days": 0,
+            "n_months": 0,
+        }
     total = float((1 + rets).prod())
     ann_ret = float(total ** (252 / n) - 1) if n > 0 else 0.0
     ann_vol = float(rets.std() * np.sqrt(252))
@@ -301,9 +332,14 @@ def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     monthly = (1 + rets).resample("ME").apply(lambda x: x.prod() - 1)
     win = float((monthly > 0).mean()) if len(monthly) > 0 else 0.0
     return {
-        "ann_ret": ann_ret, "ann_vol": ann_vol, "sharpe": sharpe,
-        "max_dd": max_dd, "calmar": calmar, "monthly_win": win,
-        "n_days": int(n), "n_months": len(monthly),
+        "ann_ret": ann_ret,
+        "ann_vol": ann_vol,
+        "sharpe": sharpe,
+        "max_dd": max_dd,
+        "calmar": calmar,
+        "monthly_win": win,
+        "n_days": int(n),
+        "n_months": len(monthly),
     }
 
 
@@ -322,8 +358,7 @@ def run() -> dict:
 
     # 自算 str_salience
     print("  ── 自算 str_salience (cache 无, 从 close 推导)...")
-    factor_panels, returns = cache.with_returns(factors, START, END,
-                                                ffill_days=5)
+    factor_panels, returns = cache.with_returns(factors, START, END, ffill_days=5)
     try:
         ohlcv = cache.load_market_panel(START, END)
         close = ohlcv["close"]
@@ -361,25 +396,30 @@ def run() -> dict:
     print("\n[2] FactorEval — 各因子逐日 IC 摘要:")
     ic_summary_table = []
     for k in factors:
-        ic_s = eval_engine.ic(factor_panels[k], returns, method="rank",
-                               min_stocks=IC_MIN_STOCKS)
+        ic_s = eval_engine.ic(
+            factor_panels[k], returns, method="rank", min_stocks=IC_MIN_STOCKS
+        )
         s = eval_engine.ic_summary(ic_s)
-        ic_summary_table.append({
-            "因子": k,
-            "mean_IC": f"{s.get('mean_ic', 0):+.4f}",
-            "std_IC": f"{s.get('std_ic', 0):.4f}",
-            "IR": f"{s.get('ir', 0):+.3f}",
-            "t": f"{s.get('t_stat', 0):+.2f}",
-            "p": f"{s.get('p_value', 0):.3f}",
-            "pos%": f"{s.get('pos_pct', 0) * 100:.1f}%",
-            "天数": s.get("n_days", 0),
-        })
+        ic_summary_table.append(
+            {
+                "因子": k,
+                "mean_IC": f"{s.get('mean_ic', 0):+.4f}",
+                "std_IC": f"{s.get('std_ic', 0):.4f}",
+                "IR": f"{s.get('ir', 0):+.3f}",
+                "t": f"{s.get('t_stat', 0):+.2f}",
+                "p": f"{s.get('p_value', 0):.3f}",
+                "pos%": f"{s.get('pos_pct', 0) * 100:.1f}%",
+                "天数": s.get("n_days", 0),
+            }
+        )
 
     # 构造 LS 收益矩阵 (用于训练协方差)
     print("\n[3] 构造因子 Long-Short 收益矩阵 (训练协方差用)...")
     ls_matrix = _build_ls_matrix(factor_panels, returns, factors)
-    print(f"  LS 矩阵 shape: {ls_matrix.shape} "
-          f"(={ls_matrix.shape[0]} 天 × {ls_matrix.shape[1]} 因子)")
+    print(
+        f"  LS 矩阵 shape: {ls_matrix.shape} "
+        f"(={ls_matrix.shape[0]} 天 × {ls_matrix.shape[1]} 因子)"
+    )
     print(f"  NaN 比例: {ls_matrix.isna().mean().mean():.2%}")
 
     # 每调仓日算权重
@@ -391,7 +431,7 @@ def run() -> dict:
 
     for i in rebalance_idx:
         d = common_dates[i]
-        train_end = common_dates[max(0, i - 1)]   # 训练截止前一交易日, 避免前视
+        train_end = common_dates[max(0, i - 1)]  # 训练截止前一交易日, 避免前视
         train_start = common_dates[max(0, i - TRAIN_DAYS)]
         train_idx = (ls_matrix.index >= train_start) & (ls_matrix.index <= train_end)
         train_data = ls_matrix.loc[train_idx]
@@ -404,12 +444,14 @@ def run() -> dict:
         baseline_w[d] = bw
         mv_w[d] = mw
 
-        per_reb_stats.append({
-            "date": pd.Timestamp(d).strftime("%Y-%m-%d"),
-            "n_train": len(train_data),
-            "w_equal": {k: round(bw[k], 4) for k in factors},
-            "w_min_var": {k: round(mw[k], 4) for k in factors},
-        })
+        per_reb_stats.append(
+            {
+                "date": pd.Timestamp(d).strftime("%Y-%m-%d"),
+                "n_train": len(train_data),
+                "w_equal": {k: round(bw[k], 4) for k in factors},
+                "w_min_var": {k: round(mw[k], 4) for k in factors},
+            }
+        )
 
     print(f"  共 {len(per_reb_stats)} 次调仓")
 
@@ -427,40 +469,49 @@ def run() -> dict:
     # ── 输出对比表 ──
     print("\n[6] 两策略绩效对比:")
     rows = []
-    for name, key in [("等权 Baseline", "baseline"),
-                     ("最小方差", "min_var")]:
+    for name, key in [("等权 Baseline", "baseline"), ("最小方差", "min_var")]:
         if key == "baseline":
             s = m_base
         else:
             s = m_mv
-        rows.append({
-            "策略": name,
-            "年化收益": f"{s['ann_ret'] * 100:+.2f}%",
-            "年化波动": f"{s['ann_vol'] * 100:.2f}%",
-            "Sharpe": f"{s['sharpe']:.3f}",
-            "最大回撤": f"{s['max_dd'] * 100:.2f}%",
-            "Calmar": f"{s['calmar']:.2f}",
-            "月胜率": f"{s['monthly_win'] * 100:.1f}%",
-            "天数": s["n_days"],
-        })
+        rows.append(
+            {
+                "策略": name,
+                "年化收益": f"{s['ann_ret'] * 100:+.2f}%",
+                "年化波动": f"{s['ann_vol'] * 100:.2f}%",
+                "Sharpe": f"{s['sharpe']:.3f}",
+                "最大回撤": f"{s['max_dd'] * 100:.2f}%",
+                "Calmar": f"{s['calmar']:.2f}",
+                "月胜率": f"{s['monthly_win'] * 100:.1f}%",
+                "天数": s["n_days"],
+            }
+        )
     cmp_df = pd.DataFrame(rows)
     print_table(cmp_df, title="两策略绩效对比")
 
     # Vol / MDD 直接对比
     print("\n[7] Vol & MDD 直接对比 (核心问题):")
-    print(f"  等权 baseline: AnnVol = {m_base['ann_vol']*100:.2f}%, "
-          f"MDD = {m_base['max_dd']*100:.2f}%")
-    print(f"  最小方差:      AnnVol = {m_mv['ann_vol']*100:.2f}%, "
-          f"MDD = {m_mv['max_dd']*100:.2f}%")
+    print(
+        f"  等权 baseline: AnnVol = {m_base['ann_vol'] * 100:.2f}%, "
+        f"MDD = {m_base['max_dd'] * 100:.2f}%"
+    )
+    print(
+        f"  最小方差:      AnnVol = {m_mv['ann_vol'] * 100:.2f}%, "
+        f"MDD = {m_mv['max_dd'] * 100:.2f}%"
+    )
 
     vol_diff_bps = (m_mv["ann_vol"] - m_base["ann_vol"]) * 10000
     mdd_diff_bps = (m_mv["max_dd"] - m_base["max_dd"]) * 10000
     vol_better = m_mv["ann_vol"] < m_base["ann_vol"]
-    mdd_better = m_mv["max_dd"] > m_base["max_dd"]   # MDD 是负数, 越大越好(绝对值越小)
-    print(f"  Δ AnnVol = {vol_diff_bps:+.1f} bps  "
-          f"({'更小 ✓' if vol_better else '反而变大 ✗'})")
-    print(f"  Δ MDD    = {mdd_diff_bps:+.1f} bps  "
-          f"({'更小 ✓' if mdd_better else '反而变大 ✗'})")
+    mdd_better = m_mv["max_dd"] > m_base["max_dd"]  # MDD 是负数, 越大越好(绝对值越小)
+    print(
+        f"  Δ AnnVol = {vol_diff_bps:+.1f} bps  "
+        f"({'更小 ✓' if vol_better else '反而变大 ✗'})"
+    )
+    print(
+        f"  Δ MDD    = {mdd_diff_bps:+.1f} bps  "
+        f"({'更小 ✓' if mdd_better else '反而变大 ✗'})"
+    )
 
     if vol_better and mdd_better:
         verdict = "Vol + MDD 双向改善 → 最小方差确实更稳"
@@ -478,11 +529,13 @@ def run() -> dict:
         last = per_reb_stats[-1]
         rows2 = []
         for k in factors:
-            rows2.append({
-                "因子": k,
-                "等权": f"{last['w_equal'].get(k, 0) * 100:.2f}%",
-                "最小方差": f"{last['w_min_var'].get(k, 0) * 100:+.2f}%",
-            })
+            rows2.append(
+                {
+                    "因子": k,
+                    "等权": f"{last['w_equal'].get(k, 0) * 100:.2f}%",
+                    "最小方差": f"{last['w_min_var'].get(k, 0) * 100:+.2f}%",
+                }
+            )
         w_df = pd.DataFrame(rows2)
         print_table(w_df, title=f"调仓日 {last['date']} 权重对比")
 
@@ -504,10 +557,14 @@ def run() -> dict:
         "params": {
             "factors": factors,
             "skipped": skipped,
-            "start": START, "end": END,
-            "train_days": TRAIN_DAYS, "hold_days": HOLD_DAYS,
-            "top_n": TOP_N, "ic_min_stocks": IC_MIN_STOCKS,
-            "w_max": W_MAX, "ls_groups": LS_GROUPS,
+            "start": START,
+            "end": END,
+            "train_days": TRAIN_DAYS,
+            "hold_days": HOLD_DAYS,
+            "top_n": TOP_N,
+            "ic_min_stocks": IC_MIN_STOCKS,
+            "w_max": W_MAX,
+            "ls_groups": LS_GROUPS,
             "cov_method": "LedoitWolf",
             "optim_method": "SLSQP",
         },
@@ -524,14 +581,18 @@ def run() -> dict:
     try:
         sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=CACHE_DIR.parent, stderr=subprocess.DEVNULL, text=True,
+            cwd=CACHE_DIR.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         sha = "unknown"
     manifest = {
         "command": "f05_min_variance",
         "params": {"start": START, "end": END, "factors": factors},
-        "git_sha": sha, "exit_code": 0, "timestamp": ts,
+        "git_sha": sha,
+        "exit_code": 0,
+        "timestamp": ts,
     }
     (out_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2)

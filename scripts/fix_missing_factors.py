@@ -93,11 +93,19 @@ def main():
 
     # Phase 1: 07-16 缺失因子（全pool ~5500 symbols）
     categories_0716 = [
-        "defense_event", "industry", "macro", "momentum", "sentiment",
-        "defense_value", "gs_quant", "return_derived", "risk_factors", "strategy_a",
+        "defense_event",
+        "industry",
+        "macro",
+        "momentum",
+        "sentiment",
+        "defense_value",
+        "gs_quant",
+        "return_derived",
+        "risk_factors",
+        "strategy_a",
     ]
 
-    log.info(f"\n{'='*50}")
+    log.info(f"\n{'=' * 50}")
     log.info("Phase 1: 07-16 missing categories")
     result_0716 = compute_categories(
         symbols=all_symbols,
@@ -109,12 +117,19 @@ def main():
 
     # Phase 2: 07-17 缺失因子
     categories_0717 = [
-        "defense_event", "industry", "macro", "sentiment",
-        "defense_value", "gs_quant", "return_derived", "risk_factors", "strategy_a",
+        "defense_event",
+        "industry",
+        "macro",
+        "sentiment",
+        "defense_value",
+        "gs_quant",
+        "return_derived",
+        "risk_factors",
+        "strategy_a",
         "cross_sectional",
     ]
 
-    log.info(f"\n{'='*50}")
+    log.info(f"\n{'=' * 50}")
     log.info("Phase 2: 07-17 missing categories")
     result_0717 = compute_categories(
         symbols=all_symbols,
@@ -125,7 +140,7 @@ def main():
     log.info(f"Phase 2 complete: {json.dumps(result_0717, indent=2)}")
 
     # Phase 3: factors_talib for recent dates
-    log.info(f"\n{'='*50}")
+    log.info(f"\n{'=' * 50}")
     log.info("Phase 3: talib factors for July dates")
     # Talib factors need different approach - compute for each date
     for date in ["2026-07-16", "2026-07-17"]:
@@ -139,7 +154,9 @@ def main():
 
     total_elapsed = time.time() - start_time
     log.info("\n" + "=" * 60)
-    log.info(f"ALL PHASES COMPLETE - Total time: {total_elapsed:.0f}s ({total_elapsed/60:.1f}min)")
+    log.info(
+        f"ALL PHASES COMPLETE - Total time: {total_elapsed:.0f}s ({total_elapsed / 60:.1f}min)"
+    )
     log.info("=" * 60)
 
 

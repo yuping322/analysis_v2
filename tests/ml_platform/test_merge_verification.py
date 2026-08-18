@@ -57,10 +57,17 @@ def _synthetic_multiindex_panel(
             data[f"factor_col_{i}"] = rng.randn(n_dates * n_symbols)
 
     data["future_return_1d"] = 0.2 * z + e_ret
-    cum_ret = np.cumprod(
-        1 + (0.1 * z.reshape(n_dates, n_symbols) + rng.randn(n_dates, n_symbols) * 0.02),
-        axis=0,
-    ) * 100.0
+    cum_ret = (
+        np.cumprod(
+            1
+            + (
+                0.1 * z.reshape(n_dates, n_symbols)
+                + rng.randn(n_dates, n_symbols) * 0.02
+            ),
+            axis=0,
+        )
+        * 100.0
+    )
     data["close"] = cum_ret.ravel()
 
     return pd.DataFrame(data, index=idx)
@@ -98,7 +105,7 @@ def _synthetic_ohlcv(
     daily_ret = rng.randn(n_dates * n_symbols) * 0.02
     close = base * np.cumprod(1 + daily_ret.reshape(n_dates, n_symbols), axis=0).ravel()
 
-    df = pd.DataFrame(
+    return pd.DataFrame(
         {
             "open": close * (1 + rng.randn(n_dates * n_symbols) * 0.005),
             "high": close * (1 + np.abs(rng.randn(n_dates * n_symbols)) * 0.01),
@@ -108,7 +115,6 @@ def _synthetic_ohlcv(
         },
         index=idx,
     )
-    return df
 
 
 # =========================================================================
@@ -125,8 +131,7 @@ class TestCrossFamilyEndToEnd:
 
         panel = _synthetic_multiindex_panel(n_dates=120, n_symbols=8, seed=100)
         ctx = Context(run_id="test_cross_family_e2e")
-        ctx = ctx.with_panel("factor_panel", panel)
-        return ctx
+        return ctx.with_panel("factor_panel", panel)
 
     def test_intra_family_produces_expected_columns(self, ctx: Any) -> None:
         """IntraFamilyComponent 生成预期家庭因子列。"""
@@ -303,21 +308,65 @@ class TestBridgeFileIntegrity:
         """检查模块是否可 import（避免触发 DuckDB 初始化）。"""
         top_pkg = module_name.split(".", maxsplit=1)[0]
         if top_pkg in (
-            "os", "sys", "typing", "logging", "abc", "datetime",
-            "pathlib", "json", "csv", "warnings", "copy", "math",
-            "itertools", "functools", "collections", "re", "enum",
-            "pickle", "io", "types", "fractions", "decimal",
-            "inspect", "textwrap", "operator",
+            "os",
+            "sys",
+            "typing",
+            "logging",
+            "abc",
+            "datetime",
+            "pathlib",
+            "json",
+            "csv",
+            "warnings",
+            "copy",
+            "math",
+            "itertools",
+            "functools",
+            "collections",
+            "re",
+            "enum",
+            "pickle",
+            "io",
+            "types",
+            "fractions",
+            "decimal",
+            "inspect",
+            "textwrap",
+            "operator",
         ):
             return True
         if top_pkg in (
-            "numpy", "pandas", "scipy", "sklearn", "lightgbm",
-            "xgboost", "matplotlib", "plotly", "seaborn",
-            "duckdb", "pyarrow", "tqdm", "yaml", "tabulate",
-            "statsmodels", "openpyxl", "xlrd", "xlwt",
-            "TA_Lib", "talib", "vectorbt", "requests",
-            "httpx", "lxml", "bs4", "joblib", "psutil",
-            "networkx", "cvxopt", "cvxpy", "pydantic",
+            "numpy",
+            "pandas",
+            "scipy",
+            "sklearn",
+            "lightgbm",
+            "xgboost",
+            "matplotlib",
+            "plotly",
+            "seaborn",
+            "duckdb",
+            "pyarrow",
+            "tqdm",
+            "yaml",
+            "tabulate",
+            "statsmodels",
+            "openpyxl",
+            "xlrd",
+            "xlwt",
+            "TA_Lib",
+            "talib",
+            "vectorbt",
+            "requests",
+            "httpx",
+            "lxml",
+            "bs4",
+            "joblib",
+            "psutil",
+            "networkx",
+            "cvxopt",
+            "cvxpy",
+            "pydantic",
         ):
             return True
         if module_name.startswith("analysis_v2."):
@@ -356,20 +405,24 @@ class TestBridgeFileIntegrity:
             for i, line in enumerate(lines, 1):
                 stripped = line.strip()
                 if "alpha_lab" in stripped and not stripped.startswith("#"):
-                    pytest.fail(
-                        f"{fpath}:{i} 含 alpha_lab 非注释引用: {stripped}"
-                    )
+                    pytest.fail(f"{fpath}:{i} 含 alpha_lab 非注释引用: {stripped}")
 
-    @pytest.mark.xfail(reason="analysis_v2.ml.bridge / bridge_quality / bridge_backtest modules removed from source")
+    @pytest.mark.xfail(
+        reason="analysis_v2.ml.bridge / bridge_quality / bridge_backtest modules removed from source"
+    )
     def test_bridge_functions_importable(self) -> None:
         """bridge 核心函数可直接 import。"""
         from analysis_v2.ml.bridge import export_factors_to_csv
+
         assert callable(export_factors_to_csv)
         from analysis_v2.ml.bridge_quality import screen_factors_with_quality_gate
+
         assert callable(screen_factors_with_quality_gate)
         from analysis_v2.ml.bridge_backtest import compute_advanced_analytics
+
         assert callable(compute_advanced_analytics)
         from analysis_v2.ml.factor_combo import linear_composite
+
         assert callable(linear_composite)
 
 
@@ -410,9 +463,7 @@ class TestSubPackageCompleteness:
                         full_name = f"{pkg_name}.{name}"
                         importlib.import_module(full_name)
                     except ModuleNotFoundError:
-                        pytest.fail(
-                            f"{pkg_name}.__all__ 含 {name!r} 但不可 import"
-                        )
+                        pytest.fail(f"{pkg_name}.__all__ 含 {name!r} 但不可 import")
 
     def test_platform_init_all_contains_key_exports(self) -> None:
         """ml/platform/__init__.py 的 __all__ 导出关键类型。"""
@@ -424,6 +475,7 @@ class TestSubPackageCompleteness:
             PipelineBuilder,
             registry,
         )
+
         assert ComponentBase is not None
         assert ComponentMeta is not None
         assert Context is not None
@@ -477,9 +529,7 @@ class TestHybridPanelFormatCompatibility:
         assert result.index.names == original_names
         assert "stock_id" not in result.columns
 
-    def test_ensure_stock_id_col_renames_flat(
-        self, flat_panel: pd.DataFrame
-    ) -> None:
+    def test_ensure_stock_id_col_renames_flat(self, flat_panel: pd.DataFrame) -> None:
         """_ensure_stock_id_col 在 flat 格式下重命名 symbol->stock_id。"""
         from analysis_v2.ml.platform.components.synthesis import _ensure_stock_id_col
 
@@ -699,13 +749,15 @@ class TestBoundaryBehavior:
 
         # Shift panel_b dates by 1 year so indices are truly non-overlapping
         import pandas as pd
+
         idx_b = pd.MultiIndex.from_product(
-            [pd.bdate_range("2023-01-01", periods=10),
-             panel_b.index.get_level_values("symbol").unique()],
-            names=["date", "symbol"]
+            [
+                pd.bdate_range("2023-01-01", periods=10),
+                panel_b.index.get_level_values("symbol").unique(),
+            ],
+            names=["date", "symbol"],
         )
         panel_b.index = idx_b
-
 
         ctx = Context(run_id="test_no_common_idx")
         ctx = ctx.with_panel("factor_panel", panel_a)
@@ -731,27 +783,35 @@ class TestBridgeToEvaluationChain:
     def test_quality_gate_importable(self) -> None:
         """evaluation.statistics.quality_gate 可 import。"""
         from analysis_v2.evaluation.statistics.quality_gate import QualityGate
+
         gate = QualityGate()
         assert gate is not None
 
-    @pytest.mark.xfail(reason="analysis_v2.ml.bridge_quality module removed from source")
+    @pytest.mark.xfail(
+        reason="analysis_v2.ml.bridge_quality module removed from source"
+    )
     def test_bridge_quality_references_exist(self) -> None:
         """bridge_quality 引用的模块路径都是可 import 的。"""
         from analysis_v2.ml.bridge_quality import (
             cache_factor_quality_gate,
             screen_factors_with_quality_gate,
         )
+
         assert callable(screen_factors_with_quality_gate)
         assert callable(cache_factor_quality_gate)
 
-    @pytest.mark.xfail(reason="analysis_v2.ml.bridge_backtest module removed from source")
+    @pytest.mark.xfail(
+        reason="analysis_v2.ml.bridge_backtest module removed from source"
+    )
     def test_bridge_backtest_references_exist(self) -> None:
         """bridge_backtest 引用的模块路径都是可 import 的。"""
         from analysis_v2.ml.bridge_backtest import compute_advanced_analytics
+
         assert callable(compute_advanced_analytics)
 
     @pytest.mark.xfail(reason="analysis_v2.ml.bridge module removed from source")
     def test_bridge_export_factors_importable(self) -> None:
         """bridge.export_factors_to_csv 可 import。"""
         from analysis_v2.ml.bridge import export_factors_to_csv
+
         assert callable(export_factors_to_csv)

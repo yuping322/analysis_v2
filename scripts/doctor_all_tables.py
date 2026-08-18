@@ -43,7 +43,9 @@ def _load_store() -> StoreManager | None:
         return None
 
 
-def check_partition_dir_exists(storage_layer: str, table_name: str) -> pathlib.Path | None:
+def check_partition_dir_exists(
+    storage_layer: str, table_name: str
+) -> pathlib.Path | None:
     """直接检查 Parquet 目录是否存在（不依赖 StoreManager）"""
     p = MARKET_DATA_DIR / storage_layer / table_name
     if p.exists() and p.is_dir():
@@ -70,9 +72,20 @@ def read_one_partition(
     base = MARKET_DATA_DIR / storage_layer / table_name
     part_dir = base / f"{'date'}={partition_value}"
     # Try various partition column names
-    for col in ("date", "report_date", "announce_date", "release_date", "fetch_date",
-                "ex_date", "effective_date", "pub_date", "survey_date", "trade_date",
-                "disclosure_date", "q_date"):
+    for col in (
+        "date",
+        "report_date",
+        "announce_date",
+        "release_date",
+        "fetch_date",
+        "ex_date",
+        "effective_date",
+        "pub_date",
+        "survey_date",
+        "trade_date",
+        "disclosure_date",
+        "q_date",
+    ):
         d = base / f"{col}={partition_value}"
         if d.exists():
             part_dir = d
@@ -83,8 +96,7 @@ def read_one_partition(
     if not parquets:
         return None
     try:
-        df = pd.read_parquet(parquets[0])
-        return df
+        return pd.read_parquet(parquets[0])
     except Exception:
         return None
 
@@ -106,7 +118,9 @@ def check_schema_cols(sample: pd.DataFrame, expected_cols: dict[str, str]) -> di
     return {"missing_cols": sorted(missing), "extra_cols": sorted(extra)}
 
 
-def check_dtype_consistency(sample: pd.DataFrame, expected_cols: dict[str, str]) -> list[dict]:
+def check_dtype_consistency(
+    sample: pd.DataFrame, expected_cols: dict[str, str]
+) -> list[dict]:
     """检查实际 dtype 与 schema 定义的差异"""
     if sample is None or sample.empty:
         return []
@@ -120,17 +134,23 @@ def check_dtype_consistency(sample: pd.DataFrame, expected_cols: dict[str, str])
                 ok = True
             elif expected_type == "date" and "object" in actual_dtype:
                 ok = True
-            elif expected_type == "bool" and ("bool" in actual_dtype or "object" in actual_dtype):
+            elif expected_type == "bool" and (
+                "bool" in actual_dtype or "object" in actual_dtype
+            ):
                 ok = True
             elif expected_type in actual_dtype:
                 ok = True
 
             if not ok:
-                issues.append({"column": col, "expected": expected_type, "actual": actual_dtype})
+                issues.append(
+                    {"column": col, "expected": expected_type, "actual": actual_dtype}
+                )
     return issues
 
 
-def check_null_ratio(sample: pd.DataFrame, expected_cols: dict[str, str]) -> dict[str, float]:
+def check_null_ratio(
+    sample: pd.DataFrame, expected_cols: dict[str, str]
+) -> dict[str, float]:
     """返回每列空值比例"""
     if sample is None or sample.empty:
         return {}
@@ -147,7 +167,12 @@ def check_pk_uniqueness(sample: pd.DataFrame, pk: list[str]) -> dict:
         return {"unique": True, "total": 0, "duplicates": 0}
     pk_present = [c for c in pk if c in sample.columns]
     if not pk_present:
-        return {"unique": None, "total": len(sample), "duplicates": None, "reason": "pk_cols_missing"}
+        return {
+            "unique": None,
+            "total": len(sample),
+            "duplicates": None,
+            "reason": "pk_cols_missing",
+        }
     dup_count = int(sample.duplicated(subset=pk_present).sum())
     return {
         "unique": dup_count == 0,
@@ -207,7 +232,9 @@ def score_health(checks: dict) -> tuple[int, str]:
 
     null_ratio = checks.get("null_ratios", {})
     if null_ratio:
-        high_null = [c for c, r in null_ratio.items() if r > 0.5 and c not in ("_source",)]
+        high_null = [
+            c for c, r in null_ratio.items() if r > 0.5 and c not in ("_source",)
+        ]
         if high_null:
             score -= min(len(high_null) * 3, 15)
             reasons.append(f"{len(high_null)}_high_null_cols")
@@ -298,6 +325,7 @@ def check_table(table_name: str, store: StoreManager | None) -> dict:
 
 def main():
     import argparse
+
     parser = argparse.ArgumentParser(description="数据全景质量检查（只读）")
     parser.add_argument("--focus", type=str, default=None, help="只检查某张表")
     parser.add_argument("--json", action="store_true", help="JSON 格式输出")
@@ -317,30 +345,38 @@ def main():
     results = []
     errors = []
 
-    for i, name in enumerate(all_tables):
+    for _i, name in enumerate(all_tables):
         try:
             r = check_table(name, store)
             results.append(r)
         except Exception as e:
-            errors.append({"table": name, "error": str(e), "traceback": traceback.format_exc()})
-            results.append({"table": name, "error": str(e), "exists": False, "score": 0})
+            errors.append(
+                {"table": name, "error": str(e), "traceback": traceback.format_exc()}
+            )
+            results.append(
+                {"table": name, "error": str(e), "exists": False, "score": 0}
+            )
 
     elapsed = time.time() - start
 
     # ── 输出 ──
     if args.json:
         output = {
-            "summary": {"total": len(all_tables), "errors": len(errors), "elapsed_sec": round(elapsed, 1)},
+            "summary": {
+                "total": len(all_tables),
+                "errors": len(errors),
+                "elapsed_sec": round(elapsed, 1),
+            },
             "tables": results,
         }
         print(json.dumps(output, ensure_ascii=False, indent=2))
         return
 
     # 终端输出
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print("  数据全景质量检查报告")
     print(f"  检查 {len(all_tables)} 张表，耗时 {elapsed:.1f}s，错误 {len(errors)}")
-    print(f"{'='*80}\n")
+    print(f"{'=' * 80}\n")
 
     # 统计
     exists = [r for r in results if r.get("exists")]
@@ -350,7 +386,9 @@ def main():
     bad = [r for r in results if 0 < r.get("score", 0) < 50]
 
     print(f"  存在: {len(exists)}  |  不存在: {len(not_exists)}")
-    print(f"  健康(≥80): {len(healthy)}  |  警告(50-79): {len(warn)}  |  异常(<50): {len(bad)}")
+    print(
+        f"  健康(≥80): {len(healthy)}  |  警告(50-79): {len(warn)}  |  异常(<50): {len(bad)}"
+    )
     print()
 
     # 按评分排序输出
@@ -398,7 +436,9 @@ def main():
             di = r.get("dtype_issues", [])
             if di:
                 for x in di:
-                    print(f"         dtype不一致: {x['column']} 期望={x['expected']} 实际={x['actual']}")
+                    print(
+                        f"         dtype不一致: {x['column']} 期望={x['expected']} 实际={x['actual']}"
+                    )
             pk = r.get("pk_check", {})
             if pk.get("unique") is False:
                 print(f"         主键重复: {pk['duplicates']}/{pk['total']} 行")
@@ -408,12 +448,12 @@ def main():
                 print(f"         高空值列 (>50%): {high_nulls}")
 
     if errors:
-        print(f"\n{'─'*80}")
+        print(f"\n{'─' * 80}")
         print(f"  错误 ({len(errors)}):")
         for e in errors:
             print(f"    {e['table']}: {e['error']}")
 
-    print(f"\n{'='*80}\n")
+    print(f"\n{'=' * 80}\n")
 
 
 if __name__ == "__main__":

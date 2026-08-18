@@ -27,43 +27,115 @@ from analysis_v2.core.config import ML_FACTORS_ALL_DIR, OUTPUT_DIR
 TEMP_OUTPUT_DIR = OUTPUT_DIR / "temporal_analysis"
 FACTOR_NAMES_RAW = [
     # ── Barra 风格因子 ──
-    "beta", "book_to_price_ratio", "earnings_to_price_ratio", "earnings_yield",
-    "cash_earnings_to_price_ratio", "sales_to_price_ratio", "size",
-    "natural_log_of_market_cap", "non_linear_size", "cube_of_size",
-    "momentum", "relative_strength", "long_term_predicted_earnings_growth",
-    "short_term_predicted_earnings_growth", "historical_sigma",
-    "daily_standard_deviation", "residual_volatility", "cumulative_range",
-    "liquidity", "average_share_turnover_annual", "average_share_turnover_quarterly",
-    "share_turnover_monthly", "growth", "earnings_growth", "sales_growth",
-    "book_leverage", "market_leverage", "debt_to_assets", "leverage",
-    "roe_ttm", "roa_ttm", "roic_ttm", "profit_margin_ttm",
+    "beta",
+    "book_to_price_ratio",
+    "earnings_to_price_ratio",
+    "earnings_yield",
+    "cash_earnings_to_price_ratio",
+    "sales_to_price_ratio",
+    "size",
+    "natural_log_of_market_cap",
+    "non_linear_size",
+    "cube_of_size",
+    "momentum",
+    "relative_strength",
+    "long_term_predicted_earnings_growth",
+    "short_term_predicted_earnings_growth",
+    "historical_sigma",
+    "daily_standard_deviation",
+    "residual_volatility",
+    "cumulative_range",
+    "liquidity",
+    "average_share_turnover_annual",
+    "average_share_turnover_quarterly",
+    "share_turnover_monthly",
+    "growth",
+    "earnings_growth",
+    "sales_growth",
+    "book_leverage",
+    "market_leverage",
+    "debt_to_assets",
+    "leverage",
+    "roe_ttm",
+    "roa_ttm",
+    "roic_ttm",
+    "profit_margin_ttm",
     # ── 动量/趋势 ──
-    "ROC20", "ROC60", "ROC120", "Price1M", "Price3M", "Price1Y",
-    "MAC5", "MAC10", "MAC20", "MAC60", "MAC120",
-    "fifty_two_week_close_rank", "Rank1M",
+    "ROC20",
+    "ROC60",
+    "ROC120",
+    "Price1M",
+    "Price3M",
+    "Price1Y",
+    "MAC5",
+    "MAC10",
+    "MAC20",
+    "MAC60",
+    "MAC120",
+    "fifty_two_week_close_rank",
+    "Rank1M",
     # ── 量价技术 ──
-    "BIAS5", "BIAS10", "BIAS20", "BIAS60",
-    "CCI10", "CCI20", "CCI88", "ARBR", "PSY",
-    "TRIX5", "TRIX10", "MFI14", "VR", "WVAD",
-    "ATR14", "ATR6",
-    "VROC6", "VROC12", "turnover_volatility",
-    "VEMA5", "VEMA10", "VEMA12", "VEMA26",
-    "VMACD", "VDIFF",
+    "BIAS5",
+    "BIAS10",
+    "BIAS20",
+    "BIAS60",
+    "CCI10",
+    "CCI20",
+    "CCI88",
+    "ARBR",
+    "PSY",
+    "TRIX5",
+    "TRIX10",
+    "MFI14",
+    "VR",
+    "WVAD",
+    "ATR14",
+    "ATR6",
+    "VROC6",
+    "VROC12",
+    "turnover_volatility",
+    "VEMA5",
+    "VEMA10",
+    "VEMA12",
+    "VEMA26",
+    "VMACD",
+    "VDIFF",
     # ── 波动率分布 ──
-    "Variance20", "Variance60", "Variance120",
-    "Skewness20", "Skewness60", "Skewness120",
-    "Kurtosis20", "Kurtosis60", "Kurtosis120",
+    "Variance20",
+    "Variance60",
+    "Variance120",
+    "Skewness20",
+    "Skewness60",
+    "Skewness120",
+    "Kurtosis20",
+    "Kurtosis60",
+    "Kurtosis120",
     # ── 价值 ──
-    "PEG", "predicted_earnings_to_price_ratio",
+    "PEG",
+    "predicted_earnings_to_price_ratio",
     # ── 增长 ──
-    "operating_revenue_growth_rate", "net_profit_growth_rate",
-    "operating_profit_growth_rate", "total_asset_growth_rate",
-    "net_asset_growth_rate", "np_parent_company_owners_growth_rate",
+    "operating_revenue_growth_rate",
+    "net_profit_growth_rate",
+    "operating_profit_growth_rate",
+    "total_asset_growth_rate",
+    "net_asset_growth_rate",
+    "np_parent_company_owners_growth_rate",
 ]
 
 SKIP_COLS = {
-    "instrument", "trade_date", "close", "volume", "is_suspended", "is_st",
-    "risk_flag", "future_return_1d", "open", "high", "low", "amount", "is_limit",
+    "instrument",
+    "trade_date",
+    "close",
+    "volume",
+    "is_suspended",
+    "is_st",
+    "risk_flag",
+    "future_return_1d",
+    "open",
+    "high",
+    "low",
+    "amount",
+    "is_limit",
     "price_no_fq",
 }
 
@@ -81,15 +153,22 @@ def load_all_data(data_dir: Path) -> pd.DataFrame:
     """
     # 确定需要读取的列
     needed = {
-        "instrument", DATE_COL, RETURN_COL, MARKET_CAP,
-        "is_suspended", "is_st", "risk_flag",
+        "instrument",
+        DATE_COL,
+        RETURN_COL,
+        MARKET_CAP,
+        "is_suspended",
+        "is_st",
+        "risk_flag",
     }
     # 从配置的因子名中筛选并去重
     all_factor_candidates = set(FACTOR_NAMES_RAW)
     needed |= all_factor_candidates
 
     pieces = []
-    years = sorted(p.name for p in data_dir.iterdir() if p.is_dir() and p.name.isdigit())
+    years = sorted(
+        p.name for p in data_dir.iterdir() if p.is_dir() and p.name.isdigit()
+    )
     if not years:
         years = ["2024", "2025", "2026"]
     for year in years:
@@ -103,7 +182,8 @@ def load_all_data(data_dir: Path) -> pd.DataFrame:
                 all_cols = pd.read_csv(f, nrows=0).columns.tolist()
                 use_cols = [c for c in needed if c in all_cols]
                 df = pd.read_csv(
-                    f, usecols=use_cols,
+                    f,
+                    usecols=use_cols,
                     dtype={"instrument": str, "trade_date": str},
                     low_memory=True,
                 )
@@ -113,20 +193,19 @@ def load_all_data(data_dir: Path) -> pd.DataFrame:
     df = pd.concat(pieces, ignore_index=True)
     df[DATE_COL] = pd.to_datetime(df[DATE_COL])
     # 过滤：非停牌、非ST、非风险
-    mask = (
-        (df["is_suspended"] != 1)
-        & (df["is_st"] != 1)
-        & (df["risk_flag"] != 1)
-    )
+    mask = (df["is_suspended"] != 1) & (df["is_st"] != 1) & (df["risk_flag"] != 1)
     df = df[mask].copy()
     # 市场市值 > 0
     if MARKET_CAP in df.columns:
         df = df[df[MARKET_CAP].fillna(0) > 0].copy()
     df = df.sort_values([DATE_COL, "instrument"]).reset_index(drop=True)
     # 释放不需要的列
-    drop_cols = [c for c in df.columns if c not in all_factor_candidates and c not in {
-        "instrument", DATE_COL, RETURN_COL
-    }]
+    drop_cols = [
+        c
+        for c in df.columns
+        if c not in all_factor_candidates
+        and c not in {"instrument", DATE_COL, RETURN_COL}
+    ]
     if drop_cols:
         df = df.drop(columns=drop_cols)
     return df
@@ -151,7 +230,7 @@ def compute_daily_ic(df: pd.DataFrame, factors: list[str]) -> pd.DataFrame:
     step_log = max(1, total // 20)
     for idx, dt in enumerate(dates):
         if (idx + 1) % step_log == 0 or idx == 0:
-            print(f"    [{idx+1}/{total}] {dt.date()}", flush=True)
+            print(f"    [{idx + 1}/{total}] {dt.date()}", flush=True)
 
         day = df[df[DATE_COL] == dt].dropna(subset=[RETURN_COL])
         if len(day) < 30:
@@ -168,8 +247,7 @@ def compute_daily_ic(df: pd.DataFrame, factors: list[str]) -> pd.DataFrame:
             records.append({"date": dt, "factor": f, "ic": rho, "n": n})
 
     print(f"  ✓ 总计 {len(records)} 条 IC 记录")
-    ic_df = pd.DataFrame(records)
-    return ic_df
+    return pd.DataFrame(records)
 
 
 def compute_rolling_ic_mean(ic_df: pd.DataFrame, windows: list[int]) -> pd.DataFrame:
@@ -216,7 +294,9 @@ def hurst_exponent(x: np.ndarray) -> float:
     min_chunk = 10
     max_chunk = n // 2
     n_chunks = max(5, int(np.log2(n)))
-    chunk_sizes = np.logspace(np.log10(min_chunk), np.log10(max_chunk), n_chunks).astype(int)
+    chunk_sizes = np.logspace(
+        np.log10(min_chunk), np.log10(max_chunk), n_chunks
+    ).astype(int)
     chunk_sizes = np.unique(chunk_sizes)
 
     rs_vals = []
@@ -226,7 +306,7 @@ def hurst_exponent(x: np.ndarray) -> float:
             continue
         rs = []
         for i in range(n_chunks_m):
-            chunk = x[i * m:(i + 1) * m]
+            chunk = x[i * m : (i + 1) * m]
             mean = np.mean(chunk)
             dev = chunk - mean
             cumdev = np.cumsum(dev)
@@ -238,7 +318,7 @@ def hurst_exponent(x: np.ndarray) -> float:
             rs_vals.append((np.log(m), np.log(np.mean(rs))))
     if len(rs_vals) < 3:
         return 0.5
-    xs, ys = zip(*rs_vals)
+    xs, ys = zip(*rs_vals, strict=False)
     slope, _ = np.polyfit(xs, ys, 1)
     return slope
 
@@ -298,7 +378,10 @@ def detect_trend(ic_series: np.ndarray) -> dict:
 
 
 def compute_historical_bounds(
-    ic_df: pd.DataFrame, window: int = 120, quantile_low: float = 0.05, quantile_high: float = 0.95
+    ic_df: pd.DataFrame,
+    window: int = 120,
+    quantile_low: float = 0.05,
+    quantile_high: float = 0.95,
 ) -> pd.DataFrame:
     """计算每个因子每个时间点的历史上下界位置。"""
     result = ic_df.copy()
@@ -312,7 +395,8 @@ def compute_historical_bounds(
     # 位置%
     result["position_pct"] = np.where(
         (result["bound_high"] - result["bound_low"]) > 1e-10,
-        (result["ic"] - result["bound_low"]) / (result["bound_high"] - result["bound_low"]),
+        (result["ic"] - result["bound_low"])
+        / (result["bound_high"] - result["bound_low"]),
         0.5,
     )
     result["position_pct"] = result["position_pct"].clip(0, 1)
@@ -345,13 +429,20 @@ def compute_improvement(ic_df: pd.DataFrame, ic_ma_col: str) -> pd.DataFrame:
 
     # z-score（相对 60 日均值标准差）
     result["z_3d"] = result.groupby("factor")[ic_ma_col].transform(
-        lambda x: (x.rolling(3).mean() - x.rolling(9).mean()) / (x.rolling(60).std() + 1e-10)
+        lambda x: (
+            (x.rolling(3).mean() - x.rolling(9).mean()) / (x.rolling(60).std() + 1e-10)
+        )
     )
     result["z_1w"] = result.groupby("factor")[ic_ma_col].transform(
-        lambda x: (x.rolling(5).mean() - x.rolling(15).mean()) / (x.rolling(60).std() + 1e-10)
+        lambda x: (
+            (x.rolling(5).mean() - x.rolling(15).mean()) / (x.rolling(60).std() + 1e-10)
+        )
     )
     result["z_1m"] = result.groupby("factor")[ic_ma_col].transform(
-        lambda x: (x.rolling(20).mean() - x.rolling(40).mean()) / (x.rolling(60).std() + 1e-10)
+        lambda x: (
+            (x.rolling(20).mean() - x.rolling(40).mean())
+            / (x.rolling(60).std() + 1e-10)
+        )
     )
 
     return result
@@ -443,10 +534,24 @@ def compute_composite_score(
 def get_latest_result(ic_processed: pd.DataFrame) -> pd.DataFrame:
     """获取每个因子最新的分析结果。"""
     latest = ic_processed.sort_values("date").groupby("factor").last().reset_index()
-    cols = ["factor", "date", "ic", "ic_ma40", "ic_ma60", "ic_ma120",
-            "signal", "imp_count", "z_max", "z_mean",
-            "imp_3d", "imp_1w", "imp_1m",
-            "position_pct", "bound_low", "bound_high"]
+    cols = [
+        "factor",
+        "date",
+        "ic",
+        "ic_ma40",
+        "ic_ma60",
+        "ic_ma120",
+        "signal",
+        "imp_count",
+        "z_max",
+        "z_mean",
+        "imp_3d",
+        "imp_1w",
+        "imp_1m",
+        "position_pct",
+        "bound_low",
+        "bound_high",
+    ]
     cols = [c for c in cols if c in latest.columns]
     return latest[cols].copy()
 
@@ -457,7 +562,11 @@ def build_factor_data(ic_all: pd.DataFrame) -> dict:
     for f in ic_all["factor"].unique():
         sub = ic_all[ic_all["factor"] == f].sort_values("date").reset_index(drop=True)
         ic_ma40 = sub["ic_ma40"].dropna().values
-        trend = detect_trend(ic_ma40) if len(ic_ma40) > 20 else {"is_trend": False, "is_up": False}
+        trend = (
+            detect_trend(ic_ma40)
+            if len(ic_ma40) > 20
+            else {"is_trend": False, "is_up": False}
+        )
 
         cur = sub.iloc[-1]
         ic_20d_data = sub["ic"].tail(20).dropna().values
@@ -476,6 +585,7 @@ def build_factor_data(ic_all: pd.DataFrame) -> dict:
 
 def main():
     import argparse
+
     parser = argparse.ArgumentParser(description="因子时序增强分析")
     parser.add_argument("--data-dir", type=str, default=str(ML_FACTORS_ALL_DIR))
     parser.add_argument("--output-dir", type=str, default=str(TEMP_OUTPUT_DIR))
@@ -527,30 +637,47 @@ def main():
         f = row["factor"]
         fd = factor_data.get(f, {})
         composite, breakdown = compute_composite_score(
-            row.to_dict(), fd, fd.get("ic_20d", 0), fd.get("ir_20d", 0), fd.get("ic_20d_std", 0.1)
+            row.to_dict(),
+            fd,
+            fd.get("ic_20d", 0),
+            fd.get("ir_20d", 0),
+            fd.get("ic_20d_std", 0.1),
         )
-        results_rows.append({
-            "factor": f,
-            "date": str(row["date"].date()) if pd.notna(row["date"]) else "",
-            "ic_latest": round(row["ic"], 4) if pd.notna(row.get("ic")) else None,
-            "ic_ma40": round(row["ic_ma40"], 4) if pd.notna(row.get("ic_ma40")) else None,
-            "ic_ma60": round(row["ic_ma60"], 4) if pd.notna(row.get("ic_ma60")) else None,
-            "signal": row["signal"],
-            "imp_count": int(row["imp_count"]),
-            "z_max": round(row["z_max"], 2) if pd.notna(row.get("z_max")) else None,
-            "z_mean": round(row["z_mean"], 2) if pd.notna(row.get("z_mean")) else None,
-            "position_pct": round(row["position_pct"] * 100, 1) if pd.notna(row.get("position_pct")) else None,
-            "composite_score": composite,
-            "breakdown": breakdown,
-            "ic_20d": fd.get("ic_20d"),
-            "ic_20d_std": fd.get("ic_20d_std"),
-            "ir_20d": fd.get("ir_20d"),
-            "trend_type": "上升趋势" if fd.get("trend", {}).get("is_up") else
-                          "下降趋势" if fd.get("trend", {}).get("is_trend") else "随机型",
-            "mk_tau": round(fd.get("trend", {}).get("mk_tau", 0), 3),
-            "mk_p": round(fd.get("trend", {}).get("mk_p", 1), 4),
-            "hurst": round(fd.get("trend", {}).get("hurst", 0.5), 3),
-        })
+        results_rows.append(
+            {
+                "factor": f,
+                "date": str(row["date"].date()) if pd.notna(row["date"]) else "",
+                "ic_latest": round(row["ic"], 4) if pd.notna(row.get("ic")) else None,
+                "ic_ma40": round(row["ic_ma40"], 4)
+                if pd.notna(row.get("ic_ma40"))
+                else None,
+                "ic_ma60": round(row["ic_ma60"], 4)
+                if pd.notna(row.get("ic_ma60"))
+                else None,
+                "signal": row["signal"],
+                "imp_count": int(row["imp_count"]),
+                "z_max": round(row["z_max"], 2) if pd.notna(row.get("z_max")) else None,
+                "z_mean": round(row["z_mean"], 2)
+                if pd.notna(row.get("z_mean"))
+                else None,
+                "position_pct": round(row["position_pct"] * 100, 1)
+                if pd.notna(row.get("position_pct"))
+                else None,
+                "composite_score": composite,
+                "breakdown": breakdown,
+                "ic_20d": fd.get("ic_20d"),
+                "ic_20d_std": fd.get("ic_20d_std"),
+                "ir_20d": fd.get("ir_20d"),
+                "trend_type": "上升趋势"
+                if fd.get("trend", {}).get("is_up")
+                else "下降趋势"
+                if fd.get("trend", {}).get("is_trend")
+                else "随机型",
+                "mk_tau": round(fd.get("trend", {}).get("mk_tau", 0), 3),
+                "mk_p": round(fd.get("trend", {}).get("mk_p", 1), 4),
+                "hurst": round(fd.get("trend", {}).get("hurst", 0.5), 3),
+            }
+        )
 
     rdf = pd.DataFrame(results_rows)
     rdf = rdf.sort_values("composite_score", ascending=False).reset_index(drop=True)
@@ -585,7 +712,8 @@ def main():
                 "position_pct": r["position_pct"],
                 "ic_20d": r["ic_20d"],
             }
-            for r in report if (
+            for r in report
+            if (
                 r.get("position_pct") is not None
                 and r["position_pct"] < 20
                 and r["signal"] != "None"
@@ -612,13 +740,17 @@ def main():
     print(f"\n信号分布: {summary['signal_counts']}")
     print("\nTop 5 因子:")
     for r in summary["top5"]:
-        print(f"  {r['factor']:30s}  score={r['composite_score']:.1f}  "
-              f"signal={r['signal']:10s}  IC_20d={r['ic_20d']:.4f}  pos={r['position_pct']}%")
+        print(
+            f"  {r['factor']:30s}  score={r['composite_score']:.1f}  "
+            f"signal={r['signal']:10s}  IC_20d={r['ic_20d']:.4f}  pos={r['position_pct']}%"
+        )
     if summary["reversal_candidates"]:
         print("\n反转信号因子 (位置<20% + 有改善):")
         for r in summary["reversal_candidates"]:
-            print(f"  {r['factor']:30s}  pos={r['position_pct']:.0f}%  "
-                  f"signal={r['signal']:10s}  score={r['composite_score']:.1f}")
+            print(
+                f"  {r['factor']:30s}  pos={r['position_pct']:.0f}%  "
+                f"signal={r['signal']:10s}  score={r['composite_score']:.1f}"
+            )
 
 
 if __name__ == "__main__":

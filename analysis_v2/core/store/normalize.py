@@ -336,7 +336,6 @@ CHINESE_TO_ENGLISH: dict[str, str] = {
     "龙虎榜买入额": "buy_amount",
     "龙虎榜净买额": "net_amount",
     "龙虎榜卖出额": "sell_amount",
-
     "振幅": "amplitude",
     "昨收": "pre_close",
     "流通股本": "circulating_shares",
@@ -445,7 +444,8 @@ def normalize_for_storage(
             logger.warning(
                 "Normalize: dropped %d unmapped Chinese column(s): %s "
                 "(English equivalents already exist)",
-                len(_cjk_detected), _cjk_detected[:10],
+                len(_cjk_detected),
+                _cjk_detected[:10],
             )
 
     # 2e. 如果 preserve_extra，在 schema 对齐前备份额外列
@@ -464,7 +464,9 @@ def normalize_for_storage(
 
     # 5. schema 对齐
     if schema is not None:
-        result = _align_to_schema(result, schema, preserve_extra=preserve_extra, skip_cast=skip_semantic)
+        result = _align_to_schema(
+            result, schema, preserve_extra=preserve_extra, skip_cast=skip_semantic
+        )
     else:
         result = _basic_numeric_coerce(result)
 
@@ -478,14 +480,14 @@ def normalize_for_storage(
                 continue
             if pd.api.types.is_object_dtype(result[col_name]):
                 with contextlib.suppress(Exception):
-                    numeric = pd.to_numeric(result[col_name], errors='coerce')
+                    numeric = pd.to_numeric(result[col_name], errors="coerce")
                     nnr = numeric.notna().sum() / max(len(result), 1)
                     if nnr > _NUMERIC_COERCE_RATIO:
-                        result[col_name] = numeric.astype('float64')
+                        result[col_name] = numeric.astype("float64")
             elif pd.api.types.is_integer_dtype(result[col_name]):
-                result[col_name] = result[col_name].astype('float64')
+                result[col_name] = result[col_name].astype("float64")
             elif pd.api.types.is_bool_dtype(result[col_name]):
-                result[col_name] = result[col_name].astype('float64')
+                result[col_name] = result[col_name].astype("float64")
 
     # 6. 数据质量校验
     result = _validate_data_quality(result, schema)
@@ -498,7 +500,11 @@ def normalize_for_storage(
     if _extra_cols_map:
         pk_present = [c for c in pk_list if c in result.columns]
         schema_cols_present = [c for c in (schema or {}) if c in result.columns]
-        extra_sorted = sorted(c for c in result.columns if c not in pk_present and c not in schema_cols_present)
+        extra_sorted = sorted(
+            c
+            for c in result.columns
+            if c not in pk_present and c not in schema_cols_present
+        )
         col_order = pk_present + [c for c in schema_cols_present if c not in pk_present]
         result = result[col_order + extra_sorted]
     else:
@@ -612,9 +618,7 @@ def compat_after_read(
 
     # 8. 列排序 + 去重
     pk_list = _resolve_pk(primary_key)
-    result = _order_columns(
-        result, schema, pk_list, preserve_extra=preserve_extra
-    )
+    result = _order_columns(result, schema, pk_list, preserve_extra=preserve_extra)
     if pk_list:
         pk_present = [c for c in pk_list if c in result.columns]
         if pk_present:
@@ -629,10 +633,13 @@ def compat_after_read(
 def _has_cjk_chars(s: str) -> bool:
     """Check if string contains CJK (Chinese/Japanese/Korean) characters."""
     for ch in s:
-        if '\u4e00' <= ch <= '\u9fff' or '\u3400' <= ch <= '\u4dbf' or '\uf900' <= ch <= '\ufaff':
+        if (
+            "\u4e00" <= ch <= "\u9fff"
+            or "\u3400" <= ch <= "\u4dbf"
+            or "\uf900" <= ch <= "\ufaff"
+        ):
             return True
     return False
-
 
 
 def _drop_index_artifacts(df: pd.DataFrame) -> pd.DataFrame:
@@ -665,7 +672,9 @@ def _normalize_date_columns(df: pd.DataFrame) -> pd.DataFrame:
         if pd.api.types.is_datetime64_any_dtype(df[col]):
             continue
         with contextlib.suppress(Exception):
-            converted = pd.to_datetime(df[col], errors="coerce").astype("datetime64[us]")
+            converted = pd.to_datetime(df[col], errors="coerce").astype(
+                "datetime64[us]"
+            )
             valid_ratio = converted.notna().sum() / max(len(df), 1)
             if valid_ratio > _DATE_VALID_RATIO:
                 df[col] = converted
@@ -895,7 +904,6 @@ def _order_columns(
     return df[pk_present + other]
 
 
-
 def compute_missing_derived_fields(
     df: pd.DataFrame,
     previous_close: pd.DataFrame | None = None,
@@ -925,9 +933,16 @@ def compute_missing_derived_fields(
             result[col] = np.nan
 
     # Step 1: Fill from previous_close if provided
-    if result["pre_close"].isna().any() and previous_close is not None and not previous_close.empty:
+    if (
+        result["pre_close"].isna().any()
+        and previous_close is not None
+        and not previous_close.empty
+    ):
         if "symbol" in previous_close.columns and "close" in previous_close.columns:
-            pc_map = {s.upper(): v for s, v in zip(previous_close["symbol"], previous_close["close"])}
+            pc_map = {
+                s.upper(): v
+                for s, v in zip(previous_close["symbol"], previous_close["close"], strict=False)
+            }
             mask = result["pre_close"].isna()
             result.loc[mask, "pre_close"] = result.loc[mask, "symbol"].map(
                 lambda s: pc_map.get(s.upper(), np.nan)
@@ -945,7 +960,9 @@ def compute_missing_derived_fields(
                 group_cols.append("adjust")
             shifted = result.groupby(group_cols)["close"].shift(1)
             mask = result["pre_close"].isna()
-            result.loc[mask, "pre_close"] = result.loc[mask, "pre_close"].fillna(shifted[mask])
+            result.loc[mask, "pre_close"] = result.loc[mask, "pre_close"].fillna(
+                shifted[mask]
+            )
         else:
             # 没有 date 列时，pre_close 默认为 close
             result["pre_close"] = result["pre_close"].fillna(result["close"])
@@ -965,8 +982,14 @@ def compute_missing_derived_fields(
     result.loc[bad_pre_close, "change"] = np.nan
 
     # 计算 change_pct（百分比），只填充缺失的
-    safe_div = safe_pre_close.where(safe_pre_close.notna() & (safe_pre_close != 0), np.nan)
-    computed_pct = (result["close"].astype(float) - result["pre_close"].astype(float)) / safe_div * 100
+    safe_div = safe_pre_close.where(
+        safe_pre_close.notna() & (safe_pre_close != 0), np.nan
+    )
+    computed_pct = (
+        (result["close"].astype(float) - result["pre_close"].astype(float))
+        / safe_div
+        * 100
+    )
     pct_mask = result["change_pct"].isna()
     if pct_mask.any():
         result.loc[pct_mask, "change_pct"] = computed_pct[pct_mask].round(2)
@@ -986,7 +1009,11 @@ def compute_missing_derived_fields(
     if "high" in result.columns and "low" in result.columns:
         amp_mask = result["amplitude"].isna()
         if amp_mask.any():
-            computed_amp = (result["high"].astype(float) - result["low"].astype(float)) / safe_div * 100
+            computed_amp = (
+                (result["high"].astype(float) - result["low"].astype(float))
+                / safe_div
+                * 100
+            )
             result.loc[amp_mask, "amplitude"] = computed_amp[amp_mask].round(2)
         result.loc[bad_pre_close, "amplitude"] = np.nan
 

@@ -187,6 +187,7 @@ def _inline(text: str) -> str:
     )
     # 2. 转义剩余字符
     text = _escape(text)
+
     # 3. 把占位放回（占位符 \x00..N..\x00 不受 escape 影响）
     def restore(m: re.Match[str]) -> str:
         return placeholders[int(m.group(1))]
@@ -213,13 +214,15 @@ def _table(rows: list[str]) -> str:
             aligns.append("text-align:left")
         else:
             aligns.append("text-align:left")
+
     def cells(line: str) -> list[str]:
         s = line.strip()
         s = s.removeprefix("|")
         s = s.removesuffix("|")
         return [c.strip() for c in s.split("|")]
+
     head = cells(rows[0])
-    out = ['<table>']
+    out = ["<table>"]
     out.append("<thead><tr>")
     for idx, h in enumerate(head):
         align = aligns[idx] if idx < len(aligns) else "text-align:left"
@@ -297,13 +300,20 @@ def md_to_html(md: str, *, title: str | None = None) -> str:
             while i < n and src_lines[i].lstrip().startswith(">"):
                 block.append(re.sub(r"^\s*>\s?", "", src_lines[i]))
                 i += 1
-            out_parts.append(f"<blockquote><p>{'<br>'.join(_inline(b) for b in block)}</p></blockquote>")
+            out_parts.append(
+                f"<blockquote><p>{'<br>'.join(_inline(b) for b in block)}</p></blockquote>"
+            )
             continue
 
         # 表格
-        if "|" in line and i + 1 < n and re.match(
-            r"\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$", src_lines[i + 1]
-        ) and line.strip().count("|") >= 1:
+        if (
+            "|" in line
+            and i + 1 < n
+            and re.match(
+                r"\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$", src_lines[i + 1]
+            )
+            and line.strip().count("|") >= 1
+        ):
             block = [line]
             i += 1
             block.append(src_lines[i])  # 分隔行
@@ -355,8 +365,13 @@ def md_to_html(md: str, *, title: str | None = None) -> str:
                 break
             if re.match(r"^\s*[-*]\s+", cur) or re.match(r"^\s*\d+\.\s+", cur):
                 break
-            if "|" in cur and i + 1 < n and re.match(
-                r"\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$", src_lines[i + 1]
+            if (
+                "|" in cur
+                and i + 1 < n
+                and re.match(
+                    r"\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$",
+                    src_lines[i + 1],
+                )
             ):
                 break
             para.append(cur)
@@ -371,22 +386,22 @@ def md_to_html(md: str, *, title: str | None = None) -> str:
 
 def _wrap_document(title: str, body: str, md_filename: str) -> str:
     return (
-        '<!DOCTYPE html>\n'
+        "<!DOCTYPE html>\n"
         '<html lang="zh-CN">\n'
-        '<head>\n'
+        "<head>\n"
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f'<title>{title}</title>\n'
-        f'<style>{_CSS}</style>\n'
-        '</head>\n'
-        '<body>\n'
+        f"<title>{title}</title>\n"
+        f"<style>{_CSS}</style>\n"
+        "</head>\n"
+        "<body>\n"
         '<div class="container">\n'
         f'<p class="md-source"><a href="./{html.escape(md_filename)}">'
-        '查看 Markdown 源</a></p>\n'
-        f'{body}\n'
-        '</div>\n'
-        '</body>\n'
-        '</html>\n'
+        "查看 Markdown 源</a></p>\n"
+        f"{body}\n"
+        "</div>\n"
+        "</body>\n"
+        "</html>\n"
     )
 
 

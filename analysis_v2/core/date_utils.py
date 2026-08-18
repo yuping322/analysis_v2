@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 _NONE_ERR = "Cannot normalize None to pd.Timestamp"
 
 
-def normalize_date(value: Any) -> pd.Timestamp:  # noqa: C901, PLR0911
+def normalize_date(value: Any) -> pd.Timestamp:  # noqa: PLR0911
     if value is None:
         raise ValueError(_NONE_ERR)
 
@@ -84,7 +84,7 @@ def tushare_date(value: str) -> str:
 
 
 def shanghai_today() -> str:
-    import zoneinfo  # noqa: PLC0415
+    import zoneinfo
 
     shanghai = zoneinfo.ZoneInfo("Asia/Shanghai")
     return datetime.now(shanghai).strftime("%Y-%m-%d")
@@ -92,7 +92,7 @@ def shanghai_today() -> str:
 
 def dates_between(start: str, end: str) -> list[str]:
     try:
-        from analysis_v2.core.store import StoreManager  # noqa: PLC0415
+        from analysis_v2.core.store import StoreManager
 
         mgr = StoreManager()
         cal = mgr.read("trading_calendar")

@@ -20,6 +20,7 @@ import stat
 import subprocess
 import tempfile
 from pathlib import Path
+from tests.optional_deps import requires_zsh
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DIR = REPO_ROOT / "scripts" / "consensus_snapshots"
@@ -69,9 +70,7 @@ def test_healthcheck_schedule_17_00_weekday():
     hours = sorted(int(s["Hour"]) for s in schedule)
     minutes = sorted(int(s["Minute"]) for s in schedule)
     assert weekdays == [1, 2, 3, 4, 5], f"工作日应为 [1,2,3,4,5], 实际 {weekdays}"
-    assert hours == [EXPECTED_HOUR] * 5, (
-        f"小时应为 {EXPECTED_HOUR} (17), 实际 {hours}"
-    )
+    assert hours == [EXPECTED_HOUR] * 5, f"小时应为 {EXPECTED_HOUR} (17), 实际 {hours}"
     assert minutes == [EXPECTED_MINUTE] * 5, (
         f"分钟应为 {EXPECTED_MINUTE} (0), 实际 {minutes}"
     )
@@ -82,11 +81,15 @@ def test_healthcheck_schedule_offset_from_collect():
     collect_plist = DIR / f"{COLLECT_LABEL}.plist"
     with collect_plist.open("rb") as f:
         cp = plistlib.load(f)
-    collect_minutes = [(int(s["Hour"]), int(s["Minute"])) for s in cp["StartCalendarInterval"]]
+    collect_minutes = [
+        (int(s["Hour"]), int(s["Minute"])) for s in cp["StartCalendarInterval"]
+    ]
 
     with PLIST.open("rb") as f:
         hp = plistlib.load(f)
-    healthcheck_minutes = [(int(s["Hour"]), int(s["Minute"])) for s in hp["StartCalendarInterval"]]
+    healthcheck_minutes = [
+        (int(s["Hour"]), int(s["Minute"])) for s in hp["StartCalendarInterval"]
+    ]
 
     # 把 (h, m) 折成 minutes-of-day 计算差
     def to_min(hm):
@@ -96,9 +99,7 @@ def test_healthcheck_schedule_offset_from_collect():
     healthcheck_mins = {to_min(hm) for hm in healthcheck_minutes}
     # 至少有一个 healthcheck 时间点比 collect 大 (代表 "after")
     overlap = collect_mins & healthcheck_mins
-    assert not overlap, (
-        f"healthcheck 不应与 collect 同时刻触发, 重合: {overlap}"
-    )
+    assert not overlap, f"healthcheck 不应与 collect 同时刻触发, 重合: {overlap}"
     # 17:00 = 1020 分钟, 16:35 = 995 分钟, 差 25 分钟
     assert EXPECTED_HOUR * 60 + EXPECTED_MINUTE == 1020
     assert 16 * 60 + 35 == 995
@@ -113,17 +114,17 @@ def test_healthcheck_script_exists_and_executable():
     assert mode & stat.S_IXUSR, f"{RUN_SH} 不可执行"
 
 
+@requires_zsh
 def test_healthcheck_script_zsh_syntax_ok():
     """zsh -n 应该无错 (语法正确)."""
-    result = subprocess.run(
-        ["zsh", "-n", str(RUN_SH)], capture_output=True, text=True
-    )
+    result = subprocess.run(["zsh", "-n", str(RUN_SH)], capture_output=True, text=True)
     assert result.returncode == 0, f"zsh -n 报错: {result.stderr}"
 
 
 # ── 行为 (OK / ALERT paths) ─────────────────────────────────────────────
 
 
+@requires_zsh
 def test_healthcheck_alert_when_partition_missing():
     """模拟 collect 没跑: today partition 不存在 -> rc=1 + alert."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -132,8 +133,15 @@ def test_healthcheck_alert_when_partition_missing():
         # 简化做法: 用 monkeypatching 改 PROJECT_ROOT, 但 zsh 脚本不能 Python monkeypatch
         # 替代: 把真实 today partition mv 到 tmp, 跑脚本, 还原
         from datetime import date
+
         today = date.today().strftime("%Y-%m-%d")
-        real_partition = REPO_ROOT / "data_cache" / "consensus_snapshots" / f"date={today}" / "analyst_forecast.parquet"
+        real_partition = (
+            REPO_ROOT
+            / "data_cache"
+            / "consensus_snapshots"
+            / f"date={today}"
+            / "analyst_forecast.parquet"
+        )
         if not real_partition.exists():
             # 没数据: 自然就是 missing 路径, 直接跑
             result = subprocess.run(
@@ -167,15 +175,21 @@ def test_healthcheck_alert_when_partition_missing():
 def test_healthcheck_ok_when_partition_present():
     """今天 partition 存在 + 4 行 -> rc=0."""
     from datetime import date
+
     today = date.today().strftime("%Y-%m-%d")
-    real_partition = REPO_ROOT / "data_cache" / "consensus_snapshots" / f"date={today}" / "analyst_forecast.parquet"
+    real_partition = (
+        REPO_ROOT
+        / "data_cache"
+        / "consensus_snapshots"
+        / f"date={today}"
+        / "analyst_forecast.parquet"
+    )
     if not real_partition.exists():
         import pytest
+
         pytest.skip(f"{today} partition 不存在 — 跳过 OK path 测试")
 
-    result = subprocess.run(
-        ["zsh", str(RUN_SH)], capture_output=True, text=True
-    )
+    result = subprocess.run(["zsh", str(RUN_SH)], capture_output=True, text=True)
     assert result.returncode == 0, (
         f"今天 partition 存在 + 4 行应 rc=0, 实际 rc={result.returncode}, "
         f"stderr={result.stderr}"
@@ -204,11 +218,13 @@ def test_setup_launchd_zsh_syntax_ok():
     assert result.returncode == 0, f"zsh -n 报错: {result.stderr}"
 
 
+@requires_zsh
 def test_setup_launchd_verify_lists_both_labels():
     """verify 子命令输出应含两个 label (证明装包时两个都登记)."""
     result = subprocess.run(
         ["zsh", str(SETUP_SH), "verify"],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
     output = result.stdout + result.stderr
     assert "consensus-snapshot-collect" in output, "verify 应提 collect"

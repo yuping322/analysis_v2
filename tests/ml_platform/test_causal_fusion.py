@@ -16,7 +16,7 @@ def test_causal_weights_exclude_current_and_future_ic() -> None:
         index=dates,
     )
     changed_future = baseline.copy()
-    changed_future.loc[dates[1]:, ["f1", "f2"]] = [100.0, -100.0]
+    changed_future.loc[dates[1] :, ["f1", "f2"]] = [100.0, -100.0]
 
     expected = _causal_weights(baseline, dates[1])
     actual = _causal_weights(changed_future, dates[1])

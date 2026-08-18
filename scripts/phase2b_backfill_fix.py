@@ -34,6 +34,7 @@ logger = logging.getLogger("phase2b")
 
 def _resolve_pool_symbols(pool_name: str, date: str) -> list[str]:
     from analysis_v2.core.symbols import get_stock_pool
+
     return get_stock_pool(pool_name, date=date)
 
 
@@ -56,6 +57,7 @@ def _clean_duckdb_temp():
 def _get_existing_columns(date_dir: str) -> set:
     """读取某个 date dir 中已有的列名集合（不读数据）。"""
     import pyarrow.parquet as pq
+
     cols: set = set()
     if not os.path.isdir(date_dir):
         return cols
@@ -86,22 +88,29 @@ def _merge_cols_into_stable(date_dir: str, stable_date_dir: str):
             df = pd.read_parquet(fpath)
         except Exception:
             continue
-        new_cols = [c for c in df.columns if c not in existing and c not in ("symbol", "date")]
+        new_cols = [
+            c for c in df.columns if c not in existing and c not in ("symbol", "date")
+        ]
         if not new_cols:
             continue
-        out_df = df[["symbol", "date"] + new_cols]
+        out_df = df[["symbol", "date", *new_cols]]
         out_path = os.path.join(stable_date_dir, f"backfill_{f}")
         out_df.to_parquet(out_path, index=False)
         existing.update(new_cols)
-        logger.info("  Merged %d new cols from %s → %s", len(new_cols), f, stable_date_dir)
+        logger.info(
+            "  Merged %d new cols from %s → %s", len(new_cols), f, stable_date_dir
+        )
 
 
-def run_backfill(start_date: str, end_date: str,
-                 window_months: int = 12,
-                 workers: int = 1,
-                 chunk_days: int = 20,
-                 factor_batch_size: int = 10,
-                 independent_output: bool = True):
+def run_backfill(
+    start_date: str,
+    end_date: str,
+    window_months: int = 12,
+    workers: int = 1,
+    chunk_days: int = 20,
+    factor_batch_size: int = 10,
+    independent_output: bool = True,
+):
     """对指定日期范围运行 factor_batch 回填。
 
     independent_output=True：回填结果写到独立目录，后续 merge 到主目录。
@@ -110,7 +119,11 @@ def run_backfill(start_date: str, end_date: str,
     from analysis_v2.factor_batch.pipeline import run as pipeline_run
     from analysis_v2.factor_batch.types import BatchConfig
 
-    output_dir = os.path.join(BACKFILL_OUTPUT_DIR, f"{start_date}_{end_date}") if independent_output else None
+    output_dir = (
+        os.path.join(BACKFILL_OUTPUT_DIR, f"{start_date}_{end_date}")
+        if independent_output
+        else None
+    )
 
     # 解析股票池
     symbols = _resolve_pool_symbols("AA", end_date)
@@ -126,17 +139,30 @@ def run_backfill(start_date: str, end_date: str,
         while cur < end:
             wn = cur + pd.DateOffset(months=window_months)
             wn = min(wn, end)
-            windows.append((cur.strftime("%Y-%m-%d"), (wn - pd.Timedelta(days=1)).strftime("%Y-%m-%d")))
+            windows.append(
+                (
+                    cur.strftime("%Y-%m-%d"),
+                    (wn - pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
+                )
+            )
             cur = wn + pd.Timedelta(days=1)
     else:
         windows = [(start_date, end_date)]
 
     logger.info(
         "Phase 2b: %s ~ %s → %d windows (~%d months each)",
-        start_date, end_date, len(windows), window_months or total_months,
+        start_date,
+        end_date,
+        len(windows),
+        window_months or total_months,
     )
-    logger.info("  chunk_days=%d, factor_batch_size=%d, workers=%d, output=%s",
-                chunk_days, factor_batch_size, workers, output_dir or "DEFAULT")
+    logger.info(
+        "  chunk_days=%d, factor_batch_size=%d, workers=%d, output=%s",
+        chunk_days,
+        factor_batch_size,
+        workers,
+        output_dir or "DEFAULT",
+    )
 
     for i, (ws, we) in enumerate(windows):
         _clean_duckdb_temp()
@@ -160,13 +186,20 @@ def run_backfill(start_date: str, end_date: str,
         elapsed = time.time() - t0
         logger.info(
             "Window %d done: status=%s, dates=%d/%d, factors=%d, elapsed=%.1fs",
-            i + 1, result.status,
-            result.dates_processed, result.dates_total,
-            result.factors_total, elapsed,
+            i + 1,
+            result.status,
+            result.dates_processed,
+            result.dates_total,
+            result.factors_total,
+            elapsed,
         )
 
         if result.failed_factor_names:
-            logger.warning("Window %d failed factors: %s", i + 1, sorted(result.failed_factor_names))
+            logger.warning(
+                "Window %d failed factors: %s",
+                i + 1,
+                sorted(result.failed_factor_names),
+            )
         if result.errors:
             logger.warning("Window %d errors (%d):", i + 1, len(result.errors))
             for err in result.errors[:5]:
@@ -190,15 +223,33 @@ def run_backfill(start_date: str, end_date: str,
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Phase 2b: 2017-2023 因子回填（防 OOM 版）")
-    parser.add_argument("--year", type=str, default=None, help="单年（如 2017），不指定则全量 2017-2023")
-    parser.add_argument("--window-months", type=int, default=12, help="每窗月数（默认 12）")
-    parser.add_argument("--workers", type=int, default=1, help="并行度（默认 1，防 OOM）")
-    parser.add_argument("--chunk-days", type=int, default=20, help="每块天数（默认 20）")
-    parser.add_argument("--factor-batch-size", type=int, default=10, help="每批因子数（默认 10）")
-    parser.add_argument("--independent-output", action="store_true", default=True,
-                        help="输出到独立目录然后 merge")
-    parser.add_argument("--no-independent-output", action="store_false", dest="independent_output")
+    parser = argparse.ArgumentParser(
+        description="Phase 2b: 2017-2023 因子回填（防 OOM 版）"
+    )
+    parser.add_argument(
+        "--year", type=str, default=None, help="单年（如 2017），不指定则全量 2017-2023"
+    )
+    parser.add_argument(
+        "--window-months", type=int, default=12, help="每窗月数（默认 12）"
+    )
+    parser.add_argument(
+        "--workers", type=int, default=1, help="并行度（默认 1，防 OOM）"
+    )
+    parser.add_argument(
+        "--chunk-days", type=int, default=20, help="每块天数（默认 20）"
+    )
+    parser.add_argument(
+        "--factor-batch-size", type=int, default=10, help="每批因子数（默认 10）"
+    )
+    parser.add_argument(
+        "--independent-output",
+        action="store_true",
+        default=True,
+        help="输出到独立目录然后 merge",
+    )
+    parser.add_argument(
+        "--no-independent-output", action="store_false", dest="independent_output"
+    )
     args = parser.parse_args()
 
     if args.year:
@@ -208,12 +259,15 @@ def main():
         start = "2017-01-01"
         end = "2023-12-31"
 
-    run_backfill(start, end,
-                 window_months=args.window_months,
-                 workers=args.workers,
-                 chunk_days=args.chunk_days,
-                 factor_batch_size=args.factor_batch_size,
-                 independent_output=args.independent_output)
+    run_backfill(
+        start,
+        end,
+        window_months=args.window_months,
+        workers=args.workers,
+        chunk_days=args.chunk_days,
+        factor_batch_size=args.factor_batch_size,
+        independent_output=args.independent_output,
+    )
 
 
 if __name__ == "__main__":

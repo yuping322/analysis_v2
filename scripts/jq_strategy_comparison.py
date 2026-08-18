@@ -139,22 +139,37 @@ def load_raw_market_panels(start_date: str, end_date: str) -> dict[str, pd.DataF
         """).fetchdf()
     except Exception:
         logger.warning("No money_flow data, will use amount proxy")
-        money_flow = pd.DataFrame(columns=["symbol", "date", "large_net_inflow", "net_inflow"])
+        money_flow = pd.DataFrame(
+            columns=["symbol", "date", "large_net_inflow", "net_inflow"]
+        )
 
-    logger.info("Data loaded in %.1fs: stock_daily=%d rows, valuation=%d, money_flow=%d",
-                time.time() - t0, len(stock_daily), len(stock_valuation), len(money_flow))
+    logger.info(
+        "Data loaded in %.1fs: stock_daily=%d rows, valuation=%d, money_flow=%d",
+        time.time() - t0,
+        len(stock_daily),
+        len(stock_valuation),
+        len(money_flow),
+    )
     con.close()
 
     # Pivot to wide panels
     panels: dict[str, pd.DataFrame] = {}
 
     def _pivot(df: pd.DataFrame, col: str) -> pd.DataFrame:
-        return df.pivot_table(index="date", columns="symbol", values=col, aggfunc="first").sort_index()
+        return df.pivot_table(
+            index="date", columns="symbol", values=col, aggfunc="first"
+        ).sort_index()
 
     for col in ["open", "high", "low", "close", "volume", "amount"]:
         if col in stock_daily.columns:
             panels[col] = _pivot(stock_daily, col)
-    for col in ["pb_ratio", "pe_ratio", "market_cap", "dv_ttm", "circulating_market_cap"]:
+    for col in [
+        "pb_ratio",
+        "pe_ratio",
+        "market_cap",
+        "dv_ttm",
+        "circulating_market_cap",
+    ]:
         if col in stock_valuation.columns and not stock_valuation[col].isna().all():
             panels[col] = _pivot(stock_valuation, col)
     for col in ["large_net_inflow", "net_inflow"]:
@@ -248,7 +263,9 @@ def compute_all_factors(panels: dict[str, pd.DataFrame]) -> dict[str, pd.DataFra
         except Exception as e:
             logger.warning("Strategy B factor '%s' failed: %s", fname, e)
 
-    logger.info("Computed %d total factors in %.1fs", len(all_factors), time.time() - t0)
+    logger.info(
+        "Computed %d total factors in %.1fs", len(all_factors), time.time() - t0
+    )
     return all_factors
 
 
@@ -257,7 +274,7 @@ def compute_all_factors(panels: dict[str, pd.DataFrame]) -> dict[str, pd.DataFra
 # ═════════════════════════════════════════════════════════════════════════
 
 
-def run_comparison(  # noqa: PLR0913
+def run_comparison(
     close: pd.DataFrame,
     factor_panels: dict[str, pd.DataFrame],
     jq_only: bool = False,
@@ -281,14 +298,23 @@ def run_comparison(  # noqa: PLR0913
         keys = sorted(strategies.keys())[:max_strategies]
         strategies = {k: strategies[k] for k in keys}
 
-    logger.info("Running comparison: %d strategies × %d periods × %d rebalances, top_k=%d",
-                len(strategies), len(periods or DEFAULT_PERIODS),
-                len(rebalances or ["10d"]), top_k)
+    logger.info(
+        "Running comparison: %d strategies × %d periods × %d rebalances, top_k=%d",
+        len(strategies),
+        len(periods or DEFAULT_PERIODS),
+        len(rebalances or ["10d"]),
+        top_k,
+    )
     t0 = time.time()
     results = compare_all(
-        close=close, factor_panels=factor_panels, strategies=strategies,
-        periods=periods, rebalances=rebalances, top_k=top_k,
-        cost_bp=cost_bp, include_ic=True,
+        close=close,
+        factor_panels=factor_panels,
+        strategies=strategies,
+        periods=periods,
+        rebalances=rebalances,
+        top_k=top_k,
+        cost_bp=cost_bp,
+        include_ic=True,
     )
     logger.info("Comparison complete in %.1fs", time.time() - t0)
     return results
@@ -339,8 +365,12 @@ def save_results(results: dict[str, Any], meta: RunMeta, output_dir: Path) -> No
     period_labels = list({p[0] for p in DEFAULT_PERIODS})
     for plabel in period_labels:
         report_lines.append(f"### Period: {plabel}\n")
-        report_lines.append("| Rank | Strategy | Ret (10d) | Sharpe (10d) | Ret (20d) | Sharpe (20d) |")
-        report_lines.append("|------|----------|-----------|--------------|-----------|--------------|")
+        report_lines.append(
+            "| Rank | Strategy | Ret (10d) | Sharpe (10d) | Ret (20d) | Sharpe (20d) |"
+        )
+        report_lines.append(
+            "|------|----------|-----------|--------------|-----------|--------------|"
+        )
         top: list[tuple[str, float, float, float, float]] = []
         for sname, sdata in results.items():
             if sname == "_ic_meta":
@@ -354,7 +384,7 @@ def save_results(results: dict[str, Any], meta: RunMeta, output_dir: Path) -> No
         top.sort(key=lambda x: x[1], reverse=True)
         for i, (sn, r10, s10, r20, s20) in enumerate(top[:20]):
             report_lines.append(
-                f"| {i+1} | {sn} | {r10:+.1%} | {s10:+.2f} | {r20:+.1%} | {s20:+.2f} |"
+                f"| {i + 1} | {sn} | {r10:+.1%} | {s10:+.2f} | {r20:+.1%} | {s20:+.2f} |"
             )
         report_lines.append("")
 
@@ -390,8 +420,8 @@ def compute_cross_metrics(
         returns: list[float] = []
         sharpes: list[float] = []
         calmars: list[float] = []
-        for plabel, pdata in sdata.items():
-            for rlabel, rdata in pdata.items():
+        for _plabel, pdata in sdata.items():
+            for _rlabel, rdata in pdata.items():
                 returns.append(rdata.get("total_return", 0.0))
                 sharpes.append(rdata.get("sharpe_ratio", 0.0))
                 calmars.append(rdata.get("calmar_ratio", 0.0))
@@ -413,22 +443,40 @@ def compute_cross_metrics(
 
 import warnings
 
-warnings.filterwarnings("ignore", category=RuntimeWarning, message=".*constant.*correlation.*")
-warnings.filterwarnings("ignore", category=RuntimeWarning, message="An input array is constant")
+warnings.filterwarnings(
+    "ignore", category=RuntimeWarning, message=".*constant.*correlation.*"
+)
+warnings.filterwarnings(
+    "ignore", category=RuntimeWarning, message="An input array is constant"
+)
+
 
 def main():
     parser = argparse.ArgumentParser(
         description="JQ Strategy Comparison — multi-strategy × multi-period × multi-rebalance"
     )
-    parser.add_argument("--quick", action="store_true", help="Quick run (shorter period)")
+    parser.add_argument(
+        "--quick", action="store_true", help="Quick run (shorter period)"
+    )
     parser.add_argument("--jq-only", action="store_true", help="Only JQ strategies")
-    parser.add_argument("--platform-only", action="store_true", help="Only platform strategies")
-    parser.add_argument("--top-k", type=int, default=30, help="Top-K stocks per rebalance")
-    parser.add_argument("--cost-bp", type=float, default=0.8, help="Transaction cost (bp)")
-    parser.add_argument("--rebalances", type=str, default="10d,20d",
-                        help="Comma-separated rebalance frequencies")
-    parser.add_argument("--max-strategies", type=int, default=None,
-                        help="Max strategies (for testing)")
+    parser.add_argument(
+        "--platform-only", action="store_true", help="Only platform strategies"
+    )
+    parser.add_argument(
+        "--top-k", type=int, default=30, help="Top-K stocks per rebalance"
+    )
+    parser.add_argument(
+        "--cost-bp", type=float, default=0.8, help="Transaction cost (bp)"
+    )
+    parser.add_argument(
+        "--rebalances",
+        type=str,
+        default="10d,20d",
+        help="Comma-separated rebalance frequencies",
+    )
+    parser.add_argument(
+        "--max-strategies", type=int, default=None, help="Max strategies (for testing)"
+    )
     parser.add_argument("--output", type=str, default=None, help="Output directory")
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose logging")
     args = parser.parse_args()
@@ -456,7 +504,9 @@ def main():
 
     all_start = min(p[1] for p in periods)
     all_end = max(p[2] for p in periods)
-    data_start = (pd.Timestamp(all_start) - pd.DateOffset(months=4)).strftime("%Y-%m-%d")
+    data_start = (pd.Timestamp(all_start) - pd.DateOffset(months=4)).strftime(
+        "%Y-%m-%d"
+    )
 
     rebalances = args.rebalances.split(",")
     meta.n_rebalances = len(rebalances)
@@ -496,10 +546,14 @@ def main():
     # Step 3: Run comparison
     logger.info("\n── Step 3: Running comparison ──")
     results = run_comparison(
-        close=close, factor_panels=factor_panels,
-        jq_only=args.jq_only, platform_only=args.platform_only,
-        periods=periods, rebalances=rebalances,
-        top_k=args.top_k, cost_bp=args.cost_bp,
+        close=close,
+        factor_panels=factor_panels,
+        jq_only=args.jq_only,
+        platform_only=args.platform_only,
+        periods=periods,
+        rebalances=rebalances,
+        top_k=args.top_k,
+        cost_bp=args.cost_bp,
         max_strategies=args.max_strategies,
     )
     if not results:
@@ -518,16 +572,24 @@ def main():
     print(f"  {'Strategy':30s} {'Ret':>9s} {'Sharpe':>9s} {'Calmar':>9s} {'Win%':>8s}")
     print(f"  {'─' * 65}")
     for name, m in top[:10]:
-        print(f"  {name:30s} {m['mean_return']:>+8.1%} {m['mean_sharpe']:>+8.2f} {m['mean_calmar']:>+8.2f} {m['win_pct']:>7.1%}")
+        print(
+            f"  {name:30s} {m['mean_return']:>+8.1%} {m['mean_sharpe']:>+8.2f} {m['mean_calmar']:>+8.2f} {m['win_pct']:>7.1%}"
+        )
     print()
 
     # Step 5: Save
     meta.command_args = {
-        "rebalances": rebalances, "top_k": args.top_k, "cost_bp": args.cost_bp,
+        "rebalances": rebalances,
+        "top_k": args.top_k,
+        "cost_bp": args.cost_bp,
         "max_strategies": args.max_strategies,
         "periods": [(p[0], p[1], p[2]) for p in periods],
     }
-    output_dir = Path(args.output) if args.output else (TEMP_REPORTS_DIR / f"jq_comparison_{meta.timestamp}")
+    output_dir = (
+        Path(args.output)
+        if args.output
+        else (TEMP_REPORTS_DIR / f"jq_comparison_{meta.timestamp}")
+    )
     meta.end_time = datetime.now().isoformat()
     meta.duration_s = time.time() - t_start
     save_results(results, meta, output_dir)

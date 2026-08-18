@@ -130,7 +130,7 @@ close = close[valid]
 print(f"  ETFs with >= {MIN_DATA} days: {close.shape[1]}")
 print(f"  Date range: {close.index[0].date()} ~ {close.index[-1].date()}")
 print(f"  Trading days: {close.shape[0]}")
-print(f"  Time: {time.time()-t0:.1f}s")
+print(f"  Time: {time.time() - t0:.1f}s")
 
 # 1c - evaluation period slice
 ret_5d = _forward_returns(close, 5)
@@ -146,69 +146,91 @@ t0 = time.time()
 
 FACTOR_DEFS: dict[str, tuple] = {
     # name: (fn, kwargs, category, description)
-
     # --- Momentum ---
     "mom_5d": (
-        lambda s: price_momentum_strength(s, 5), {},
-        "momentum", "5-day price momentum",
+        lambda s: price_momentum_strength(s, 5),
+        {},
+        "momentum",
+        "5-day price momentum",
     ),
     "mom_20d": (
-        lambda s: price_momentum_strength(s, 20), {},
-        "momentum", "20-day price momentum",
+        lambda s: price_momentum_strength(s, 20),
+        {},
+        "momentum",
+        "20-day price momentum",
     ),
     "mom_60d": (
-        lambda s: price_momentum_strength(s, 60), {},
-        "momentum", "60-day price momentum",
+        lambda s: price_momentum_strength(s, 60),
+        {},
+        "momentum",
+        "60-day price momentum",
     ),
     "mom_accel": (
-        lambda s: momentum_acceleration(s), {},
-        "momentum", "momentum acceleration (mom5 - mom20)",
+        lambda s: momentum_acceleration(s),
+        {},
+        "momentum",
+        "momentum acceleration (mom5 - mom20)",
     ),
     "r2_momentum": (
-        lambda s: _etf_r2_momentum(s, window=20), {},
-        "momentum", "ETF R2 momentum (log-linear growth x R2)",
+        lambda s: _etf_r2_momentum(s, window=20),
+        {},
+        "momentum",
+        "ETF R2 momentum (log-linear growth x R2)",
     ),
-
     # --- Trend ---
     "alpha_score": (
-        lambda s: _etf_alpha_score(s, window=20), {},
-        "trend", "ETF alpha score (R2-mom x 0.7 + rank(-vol) x 0.3)",
+        lambda s: _etf_alpha_score(s, window=20),
+        {},
+        "trend",
+        "ETF alpha score (R2-mom x 0.7 + rank(-vol) x 0.3)",
     ),
     "efficiency_ratio": (
-        lambda s: efficiency_ratio(s, 20), {},
-        "trend", "efficiency ratio (20d, 1=trend 0=choppy)",
+        lambda s: efficiency_ratio(s, 20),
+        {},
+        "trend",
+        "efficiency ratio (20d, 1=trend 0=choppy)",
     ),
     "mom_strength": (
-        lambda s: price_momentum_strength(s, 20), {},
-        "trend", "price momentum strength",
+        lambda s: price_momentum_strength(s, 20),
+        {},
+        "trend",
+        "price momentum strength",
     ),
-
     # --- Mean Reversion ---
     "rsi_14": (
-        lambda s: rsi(s, 14), {},
-        "mean_reversion", "RSI(14)",
+        lambda s: rsi(s, 14),
+        {},
+        "mean_reversion",
+        "RSI(14)",
     ),
     "bollinger_pctb": (
-        lambda s: (s - boll(s, 20)[1]) / (boll(s, 20)[2] - boll(s, 20)[1] + 1e-10), {},
-        "mean_reversion", "Bollinger %B (close: lower=0 mid=0.5 upper=1)",
+        lambda s: (s - boll(s, 20)[1]) / (boll(s, 20)[2] - boll(s, 20)[1] + 1e-10),
+        {},
+        "mean_reversion",
+        "Bollinger %B (close: lower=0 mid=0.5 upper=1)",
     ),
     "close_location": (
         lambda s: close_location_value(
             ohlcv.get("high", close).get(s.name, s),
             ohlcv.get("low", close).get(s.name, s),
             s,
-        ), {},
-        "mean_reversion", "candle position (0=low 1=high)",
+        ),
+        {},
+        "mean_reversion",
+        "candle position (0=low 1=high)",
     ),
-
     # --- Volatility ---
     "vol_20d": (
-        lambda s: volatility(s, 20) / 100, {},
-        "volatility", "20d annualized volatility",
+        lambda s: volatility(s, 20) / 100,
+        {},
+        "volatility",
+        "20d annualized volatility",
     ),
     "vol_60d": (
-        lambda s: volatility(s, 60) / 100, {},
-        "volatility", "60d annualized volatility",
+        lambda s: volatility(s, 60) / 100,
+        {},
+        "volatility",
+        "60d annualized volatility",
     ),
 }
 
@@ -219,7 +241,9 @@ for fname, (fn, kwargs, cat, desc) in FACTOR_DEFS.items():
         panel = _make_panel(close, fn, kwargs)
         if panel is not None and not panel.empty and panel.notna().sum().sum() > 0:
             factor_panels[fname] = panel
-            print(f"  + {fname:20s}  {panel.shape[1]:4d} ETFs, {panel.notna().sum().sum():8d} obs")
+            print(
+                f"  + {fname:20s}  {panel.shape[1]:4d} ETFs, {panel.notna().sum().sum():8d} obs"
+            )
         else:
             print(f"  - {fname:20s}  empty (skipped)")
     except Exception as e:
@@ -235,18 +259,32 @@ if not volume_panel.empty and volume_panel.shape[1] > 0:
     if fp_vol.notna().sum().sum() > 0:
         factor_panels["volume_ratio_20"] = fp_vol
         # Add to FACTOR_DEFS for reporting
-        FACTOR_DEFS["volume_ratio_20"] = (None, {}, "volume", "volume ratio (today/20d avg)")
-        print(f"  + volume_ratio_20    {fp_vol.shape[1]:4d} ETFs, {fp_vol.notna().sum().sum():8d} obs")
+        FACTOR_DEFS["volume_ratio_20"] = (
+            None,
+            {},
+            "volume",
+            "volume ratio (today/20d avg)",
+        )
+        print(
+            f"  + volume_ratio_20    {fp_vol.shape[1]:4d} ETFs, {fp_vol.notna().sum().sum():8d} obs"
+        )
 
 if not amount_panel.empty and amount_panel.shape[1] > 0:
     amt_ratio = amount_panel / amount_panel.rolling(20).mean().replace(0, np.nan)
     fp_amt = _ensure_no_inf(amt_ratio.reindex(close.index))
     if fp_amt.notna().sum().sum() > 0:
         factor_panels["amt_ratio_20"] = fp_amt
-        FACTOR_DEFS["amt_ratio_20"] = (None, {}, "volume", "amount ratio (today/20d avg)")
-        print(f"  + amt_ratio_20       {fp_amt.shape[1]:4d} ETFs, {fp_amt.notna().sum().sum():8d} obs")
+        FACTOR_DEFS["amt_ratio_20"] = (
+            None,
+            {},
+            "volume",
+            "amount ratio (today/20d avg)",
+        )
+        print(
+            f"  + amt_ratio_20       {fp_amt.shape[1]:4d} ETFs, {fp_amt.notna().sum().sum():8d} obs"
+        )
 
-print(f"  Time: {time.time()-t0:.1f}s")
+print(f"  Time: {time.time() - t0:.1f}s")
 print(f"  Total factors: {len(factor_panels)}")
 
 
@@ -278,12 +316,21 @@ for fname, panel in factor_panels.items():
 
     # only evaluate if enough data
     if panel_5.shape[1] < 30 or len(panel_5) < 5:
-        factor_results.append({
-            "name": fname, "category": cat, "description": desc,
-            "ic_5d_mean": None, "ic_5d_ir": None, "ic_5d_p": None,
-            "ic_5d_n": 0, "ic_20d_mean": None, "ic_20d_ir": None,
-            "ic_20d_p": None, "grp_spread": None,
-        })
+        factor_results.append(
+            {
+                "name": fname,
+                "category": cat,
+                "description": desc,
+                "ic_5d_mean": None,
+                "ic_5d_ir": None,
+                "ic_5d_p": None,
+                "ic_5d_n": 0,
+                "ic_20d_mean": None,
+                "ic_20d_ir": None,
+                "ic_20d_p": None,
+                "grp_spread": None,
+            }
+        )
         continue
 
     try:
@@ -306,17 +353,25 @@ for fname, panel in factor_panels.items():
     except Exception:
         pass
 
-    factor_results.append({
-        "name": fname, "category": cat, "description": desc,
-        "ic_5d_mean": sum5.get("mean_ic"), "ic_5d_ir": sum5.get("ir"),
-        "ic_5d_p": sum5.get("p_value"), "ic_5d_pos_pct": sum5.get("pos_pct"),
-        "ic_5d_n": sum5.get("n_days", 0),
-        "ic_20d_mean": sum20.get("mean_ic"), "ic_20d_ir": sum20.get("ir"),
-        "ic_20d_p": sum20.get("p_value"), "grp_spread": spread,
-        "grp_spread_ann": spread * 252 if spread is not None else None,
-    })
+    factor_results.append(
+        {
+            "name": fname,
+            "category": cat,
+            "description": desc,
+            "ic_5d_mean": sum5.get("mean_ic"),
+            "ic_5d_ir": sum5.get("ir"),
+            "ic_5d_p": sum5.get("p_value"),
+            "ic_5d_pos_pct": sum5.get("pos_pct"),
+            "ic_5d_n": sum5.get("n_days", 0),
+            "ic_20d_mean": sum20.get("mean_ic"),
+            "ic_20d_ir": sum20.get("ir"),
+            "ic_20d_p": sum20.get("p_value"),
+            "grp_spread": spread,
+            "grp_spread_ann": spread * 252 if spread is not None else None,
+        }
+    )
 
-print(f"  Time: {time.time()-t0:.1f}s")
+print(f"  Time: {time.time() - t0:.1f}s")
 
 fr_df = pd.DataFrame(factor_results)
 valid_factors = fr_df.dropna(subset=["ic_5d_mean"]).copy()
@@ -329,8 +384,10 @@ for _, r in valid_factors.sort_values("_sort_key", ascending=False).iterrows():
     ic5 = _rd(r["ic_5d_mean"], 4) or "N/A"
     ir5 = _rd(r["ic_5d_ir"], 3) or "N/A"
     sp = _rd(r.get("grp_spread"), 4) or "N/A"
-    print(f"    {r['name']:20s}  IC={ic5:>8s}  IR={ir5:>6s}  "
-          f"p={r.get('ic_5d_p', 1) or 1:.3f}  spread={sp:>8s}{sig}")
+    print(
+        f"    {r['name']:20s}  IC={ic5:>8s}  IR={ir5:>6s}  "
+        f"p={r.get('ic_5d_p', 1) or 1:.3f}  spread={sp:>8s}{sig}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -343,7 +400,10 @@ t0 = time.time()
 # Select factors with |IC| > 0.02 (5d or 20d)
 effective = valid_factors[
     (valid_factors["ic_5d_mean"].notna() & (valid_factors["ic_5d_mean"].abs() > 0.02))
-    | (valid_factors["ic_20d_mean"].notna() & (valid_factors["ic_20d_mean"].abs() > 0.02))
+    | (
+        valid_factors["ic_20d_mean"].notna()
+        & (valid_factors["ic_20d_mean"].abs() > 0.02)
+    )
 ].copy()
 
 # Dedup by category: keep highest |IC| per category
@@ -403,7 +463,7 @@ for fname in selected:
 
 composite = composite.dropna().sort_values(ascending=False)
 print(f"  Scored {len(composite)} ETFs")
-print(f"  Time: {time.time()-t0:.1f}s")
+print(f"  Time: {time.time() - t0:.1f}s")
 
 
 # ---------------------------------------------------------------------------
@@ -421,9 +481,13 @@ def _macd_signal(c: pd.Series) -> str:
         if len(d) < 2 or len(s) < 2:
             return "N/A"
         return (
-            "BULL_CROSS" if (d.iloc[-2] <= s.iloc[-2] and d.iloc[-1] > s.iloc[-1]) else
-            "BEAR_CROSS" if (d.iloc[-2] >= s.iloc[-2] and d.iloc[-1] < s.iloc[-1]) else
-            "BULLISH" if d.iloc[-1] > s.iloc[-1] else "BEARISH"
+            "BULL_CROSS"
+            if (d.iloc[-2] <= s.iloc[-2] and d.iloc[-1] > s.iloc[-1])
+            else "BEAR_CROSS"
+            if (d.iloc[-2] >= s.iloc[-2] and d.iloc[-1] < s.iloc[-1])
+            else "BULLISH"
+            if d.iloc[-1] > s.iloc[-1]
+            else "BEARISH"
         )
     except Exception:
         return "N/A"
@@ -439,48 +503,65 @@ for code in composite.index:
 
     rsi_vals = rsi(c, 14).dropna()
     rsi_val = rsi_vals.iloc[-1] if len(rsi_vals) > 0 else float("nan")
-    rsi_reg = "OVERBOUGHT" if (not np.isnan(rsi_val) and rsi_val > 70) else (
-        "OVERSOLD" if (not np.isnan(rsi_val) and rsi_val < 30) else "NORMAL"
+    rsi_reg = (
+        "OVERBOUGHT"
+        if (not np.isnan(rsi_val) and rsi_val > 70)
+        else ("OVERSOLD" if (not np.isnan(rsi_val) and rsi_val < 30) else "NORMAL")
     )
 
     eff_vals = efficiency_ratio(c, 20).dropna()
     eff_val = eff_vals.iloc[-1] if len(eff_vals) > 0 else float("nan")
     eff_reg = (
-        "STRONG_TREND" if (not np.isnan(eff_val) and eff_val > 0.5) else
-        "WEAK_TREND" if (not np.isnan(eff_val) and eff_val > 0.3) else "CHOPPY"
+        "STRONG_TREND"
+        if (not np.isnan(eff_val) and eff_val > 0.5)
+        else "WEAK_TREND"
+        if (not np.isnan(eff_val) and eff_val > 0.3)
+        else "CHOPPY"
     )
 
     try:
         up, mid, low = boll(c, 20)
         last_c = c.iloc[-1]
         boll_pct = (last_c - low.iloc[-1]) / (up.iloc[-1] - low.iloc[-1] + 1e-10)
-        boll_reg = "ABOVE_UPPER" if last_c > up.iloc[-1] else (
-            "BELOW_LOWER" if last_c < low.iloc[-1] else "INSIDE")
+        boll_reg = (
+            "ABOVE_UPPER"
+            if last_c > up.iloc[-1]
+            else ("BELOW_LOWER" if last_c < low.iloc[-1] else "INSIDE")
+        )
     except Exception:
         boll_pct, boll_reg = float("nan"), "N/A"
 
     ret_1m = (c.iloc[-1] / c.iloc[-min(21, len(c))] - 1) if len(c) >= 21 else 0.0
     ret_3m = (c.iloc[-1] / c.iloc[-min(63, len(c))] - 1) if len(c) >= 63 else 0.0
 
-    bull = sum([
-        macd_sig in ("BULL_CROSS", "BULLISH"),
-        not np.isnan(rsi_val) and rsi_val > 50,
-        eff_reg == "STRONG_TREND",
-        boll_reg == "ABOVE_UPPER",
-        ret_1m > 0.05,
-    ])
-    bear = sum([
-        macd_sig in ("BEAR_CROSS", "BEARISH"),
-        not np.isnan(rsi_val) and rsi_val < 50,
-        eff_reg == "CHOPPY",
-        boll_reg == "BELOW_LOWER",
-        ret_1m < -0.05,
-    ])
+    bull = sum(
+        [
+            macd_sig in ("BULL_CROSS", "BULLISH"),
+            not np.isnan(rsi_val) and rsi_val > 50,
+            eff_reg == "STRONG_TREND",
+            boll_reg == "ABOVE_UPPER",
+            ret_1m > 0.05,
+        ]
+    )
+    bear = sum(
+        [
+            macd_sig in ("BEAR_CROSS", "BEARISH"),
+            not np.isnan(rsi_val) and rsi_val < 50,
+            eff_reg == "CHOPPY",
+            boll_reg == "BELOW_LOWER",
+            ret_1m < -0.05,
+        ]
+    )
     trend_dir = (
-        "UP" if bull >= 3 else
-        "DOWN" if bear >= 3 else
-        "WEAK_UP" if bull >= bear else
-        "WEAK_DOWN" if bear > bull else "NEUTRAL"
+        "UP"
+        if bull >= 3
+        else "DOWN"
+        if bear >= 3
+        else "WEAK_UP"
+        if bull >= bear
+        else "WEAK_DOWN"
+        if bear > bull
+        else "NEUTRAL"
     )
 
     category = classify_etf(code_info.get(code, {}).get("name", code))
@@ -490,7 +571,9 @@ for code in composite.index:
         "name": code_info.get(code, {}).get("name", code),
         "category": category,
         "composite_score": float(composite.get(code, float("nan"))),
-        "composite_rank": int(composite.index.get_loc(code) + 1) if code in composite.index else -1,
+        "composite_rank": int(composite.index.get_loc(code) + 1)
+        if code in composite.index
+        else -1,
         "macd_signal": macd_sig,
         "rsi": _rd(rsi_val, 1),
         "rsi_regime": rsi_reg,
@@ -503,7 +586,7 @@ for code in composite.index:
     }
 
 print(f"  Signaled {len(signal_data)} ETFs")
-print(f"  Time: {time.time()-t0:.1f}s")
+print(f"  Time: {time.time() - t0:.1f}s")
 
 
 # ---------------------------------------------------------------------------
@@ -524,7 +607,13 @@ signal_df["trend_score"] = signal_df["trend_direction"].map(score_map)
 
 # Final score: 50% composite + 30% trend + 20% MACD
 score_range = signal_df["trend_score"].max() - signal_df["trend_score"].min() + 1e-10
-macd_map = {"BULL_CROSS": 1.0, "BULLISH": 0.5, "N/A": 0.0, "BEARISH": -0.3, "BEAR_CROSS": -0.5}
+macd_map = {
+    "BULL_CROSS": 1.0,
+    "BULLISH": 0.5,
+    "N/A": 0.0,
+    "BEARISH": -0.3,
+    "BEAR_CROSS": -0.5,
+}
 signal_df["final_score"] = (
     signal_df["composite_score"].rank(pct=True) * 0.5
     + (signal_df["trend_score"] - signal_df["trend_score"].min()) / score_range * 0.3
@@ -549,10 +638,14 @@ signal_df["rating"] = signal_df.apply(
 
 print(f"  Done. {len(signal_df)} ETFs ranked.")
 rating_counts = signal_df["rating"].value_counts().to_dict()
-for r, c in sorted(rating_counts.items(),
-                    key=lambda x: {"BUY": 0, "OVERWEIGHT": 1, "HOLD": 2, "REDUCE": 3, "AVOID": 4}.get(x[0], 5)):
+for r, c in sorted(
+    rating_counts.items(),
+    key=lambda x: {"BUY": 0, "OVERWEIGHT": 1, "HOLD": 2, "REDUCE": 3, "AVOID": 4}.get(
+        x[0], 5
+    ),
+):
     print(f"    {r}: {c}")
-print(f"  Time: {time.time()-t0:.1f}s")
+print(f"  Time: {time.time() - t0:.1f}s")
 
 
 # ---------------------------------------------------------------------------
@@ -582,7 +675,8 @@ result = {
     "rating_counts": rating_counts,
 }
 (OUT / "result.json").write_text(
-    json.dumps(result, ensure_ascii=False, default=str, indent=2), encoding="utf-8")
+    json.dumps(result, ensure_ascii=False, default=str, indent=2), encoding="utf-8"
+)
 
 # 7b - raw data
 signal_df.to_csv(OUT / "etf_signals.csv", index=False)
@@ -591,13 +685,19 @@ fr_df.to_csv(OUT / "factor_effectiveness.csv", index=False)
 
 # 7c - manifest
 (OUT / "manifest.json").write_text(
-    json.dumps({
-        "run_id": RUN_ID,
-        "cmd": "uv run python3 scripts/data/etf_hk_factor_analysis.py",
-        "exit_code": 0,
-        "elapsed_seconds": round(t_elapsed, 1),
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    json.dumps(
+        {
+            "run_id": RUN_ID,
+            "cmd": "uv run python3 scripts/data/etf_hk_factor_analysis.py",
+            "exit_code": 0,
+            "elapsed_seconds": round(t_elapsed, 1),
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        },
+        ensure_ascii=False,
+        indent=2,
+    ),
+    encoding="utf-8",
+)
 
 # 7d - report
 print("\nGenerating report...")
@@ -627,7 +727,9 @@ for _, r in valid_sorted.iterrows():
     ir5 = str(_rd(r["ic_5d_ir"], 3) if pd.notna(r.get("ic_5d_ir")) else "N/A")
     ic20 = str(_rd(r["ic_20d_mean"], 4) if pd.notna(r.get("ic_20d_mean")) else "N/A")
     sp = str(_rd(r.get("grp_spread"), 4) if pd.notna(r.get("grp_spread")) else "N/A")
-    W(f"| {r['name']:20s} | {r['category']:15s} | {ic5:>8s} | {ir5:>6s} | {ic20:>8s} | {sp:>10s} | {sig:>3s} |")
+    W(
+        f"| {r['name']:20s} | {r['category']:15s} | {ic5:>8s} | {ir5:>6s} | {ic20:>8s} | {sp:>10s} | {sig:>3s} |"
+    )
 
 W("")
 W("_Significance: *** p<0.01, ** p<0.05, * p<0.1_")
@@ -641,20 +743,26 @@ for f in selected:
 
 H("2. Category Summary")
 
-summ = signal_df.groupby("category").agg(
-    n=("code", "count"),
-    avg_score=("final_score", "mean"),
-    avg_trend=("trend_score", "mean"),
-    n_buy=("rating", lambda x: (x == "BUY").sum()),
-    n_avoid=("rating", lambda x: (x == "AVOID").sum()),
-    avg_1m=("ret_1m_pct", lambda x: x.mean()),
-).sort_values("avg_score", ascending=False)
+summ = (
+    signal_df.groupby("category")
+    .agg(
+        n=("code", "count"),
+        avg_score=("final_score", "mean"),
+        avg_trend=("trend_score", "mean"),
+        n_buy=("rating", lambda x: (x == "BUY").sum()),
+        n_avoid=("rating", lambda x: (x == "AVOID").sum()),
+        avg_1m=("ret_1m_pct", lambda x: x.mean()),
+    )
+    .sort_values("avg_score", ascending=False)
+)
 
 W("| Category | Count | Avg Score | Trend | Buy | Avoid | 1m Ret% |")
 W("|----------|-------|-----------|-------|-----|-------|---------|")
 for _, r in summ.iterrows():
-    W(f"| {r.name!s:15s} | {int(r['n']):4d} | {r['avg_score']:.3f} | {r['avg_trend']:+.2f} | "
-      f"{int(r['n_buy']):3d} | {int(r['n_avoid']):3d} | {r['avg_1m']:+.1f} |")
+    W(
+        f"| {r.name!s:15s} | {int(r['n']):4d} | {r['avg_score']:.3f} | {r['avg_trend']:+.2f} | "
+        f"{int(r['n_buy']):3d} | {int(r['n_avoid']):3d} | {r['avg_1m']:+.1f} |"
+    )
 
 H("3. Top 20 Ranking")
 
@@ -668,9 +776,11 @@ for i, (_, r) in enumerate(signal_df.head(20).iterrows()):
     rs = str(r.get("rsi", "N/A"))
     r1 = str(r.get("ret_1m_pct", "N/A"))
     r3 = str(r.get("ret_3m_pct", "N/A"))
-    W(f"| {i+1:3d} | {r['code']:10s} | {n:24s} | {cat:10s} | {r['final_score']:.3f} | "
-      f"{mk}{r['rating']:>9s} | {r['trend_direction']:>8s} | {r['macd_signal']:>10s} | "
-      f"{rs:>5s} | {r1:>6s} | {r3:>6s} |")
+    W(
+        f"| {i + 1:3d} | {r['code']:10s} | {n:24s} | {cat:10s} | {r['final_score']:.3f} | "
+        f"{mk}{r['rating']:>9s} | {r['trend_direction']:>8s} | {r['macd_signal']:>10s} | "
+        f"{rs:>5s} | {r1:>6s} | {r3:>6s} |"
+    )
 
 H("4. Bottom 10")
 
@@ -683,20 +793,25 @@ for i, (_, r) in enumerate(bottom.iterrows()):
     n = str(r.get("name", ""))[:24]
     rs = str(r.get("rsi", "N/A"))
     r1 = str(r.get("ret_1m_pct", "N/A"))
-    W(f"| {offset+i+1:3d} | {r['code']:10s} | {n:24s} | {r['final_score']:.3f} | "
-      f"{mk}{r['rating']:>9s} | {r['trend_direction']:>8s} | {r['macd_signal']:>10s} | "
-      f"{rs:>5s} | {r1:>6s} |")
+    W(
+        f"| {offset + i + 1:3d} | {r['code']:10s} | {n:24s} | {r['final_score']:.3f} | "
+        f"{mk}{r['rating']:>9s} | {r['trend_direction']:>8s} | {r['macd_signal']:>10s} | "
+        f"{rs:>5s} | {r1:>6s} |"
+    )
 
 H("5. Trend & Signal Distribution")
 
-for label, col in [("Trend Direction", "trend_direction"), ("MACD Signal", "macd_signal")]:
+for label, col in [
+    ("Trend Direction", "trend_direction"),
+    ("MACD Signal", "macd_signal"),
+]:
     dist = signal_df[col].value_counts()
     W("")
     W(f"**{label}:**")
     W("| Signal | Count | % |")
     W("|--------|-------|---|")
     for s, c in dist.items():
-        W(f"| {s:>12s} | {c:4d} | {c/len(signal_df)*100:.1f}% |")
+        W(f"| {s:>12s} | {c:4d} | {c / len(signal_df) * 100:.1f}% |")
 
 H("6. Rating Distribution")
 
@@ -713,7 +828,7 @@ W("|--------|-------|---|--------|")
 for rd in rating_order:
     c = rating_counts.get(rd, 0)
     desc = rating_desc.get(rd, "")
-    W(f"| {rd:>10s} | {c:4d} | {c/len(signal_df)*100:.1f}% | {desc} |")
+    W(f"| {rd:>10s} | {c:4d} | {c / len(signal_df) * 100:.1f}% | {desc} |")
 
 H("7. Notable Signals")
 
@@ -722,8 +837,10 @@ bull_cross = signal_df[signal_df["macd_signal"] == "BULL_CROSS"].head(8)
 if len(bull_cross) > 0:
     T("MACD Bullish Crossovers")
     for _, r in bull_cross.iterrows():
-        W(f"- {r['name']} ({r['code']}) - RSI={r['rsi']}, 1m={r['ret_1m_pct']}%, "
-          f"Rating={r['rating']}, Trend={r['trend_direction']}")
+        W(
+            f"- {r['name']} ({r['code']}) - RSI={r['rsi']}, 1m={r['ret_1m_pct']}%, "
+            f"Rating={r['rating']}, Trend={r['trend_direction']}"
+        )
 
 # Oversold bounce opportunities
 oversold = signal_df[
@@ -733,8 +850,10 @@ oversold = signal_df[
 if len(oversold) > 0:
     T("RSI Oversold Bounce Candidates")
     for _, r in oversold.iterrows():
-        W(f"- {r['name']} ({r['code']}) - RSI={r['rsi']}, 1m={r['ret_1m_pct']}%, "
-          f"Trend={r['trend_direction']}, Rating={r['rating']}")
+        W(
+            f"- {r['name']} ({r['code']}) - RSI={r['rsi']}, 1m={r['ret_1m_pct']}%, "
+            f"Trend={r['trend_direction']}, Rating={r['rating']}"
+        )
 
 # Strong trend
 strong_trend = signal_df[
@@ -744,16 +863,20 @@ strong_trend = signal_df[
 if len(strong_trend) > 0:
     T("Strong Trend (ER > 0.5)")
     for _, r in strong_trend.iterrows():
-        W(f"- {r['name']} ({r['code']}) - ER={r['efficiency_ratio']}, 1m={r['ret_1m_pct']}%, "
-          f"Trend={r['trend_direction']}, Rating={r['rating']}")
+        W(
+            f"- {r['name']} ({r['code']}) - ER={r['efficiency_ratio']}, 1m={r['ret_1m_pct']}%, "
+            f"Trend={r['trend_direction']}, Rating={r['rating']}"
+        )
 
 # Overbought warning
 overbought = signal_df[signal_df["rsi_regime"] == "OVERBOUGHT"].head(8)
 if len(overbought) > 0:
     T("RSI Overbought Warning")
     for _, r in overbought.iterrows():
-        W(f"- {r['name']} ({r['code']}) - RSI={r['rsi']}, 1m={r['ret_1m_pct']}%, "
-          f"MACD={r['macd_signal']}, Rating={r['rating']}")
+        W(
+            f"- {r['name']} ({r['code']}) - RSI={r['rsi']}, 1m={r['ret_1m_pct']}%, "
+            f"MACD={r['macd_signal']}, Rating={r['rating']}"
+        )
 
 H("8. Methodology")
 
@@ -780,10 +903,10 @@ W(f"*Generated: {datetime.now(timezone.utc).isoformat()} | Runtime: {t_elapsed:.
 report = "\n".join(lines)
 (OUT / "report.md").write_text(report, encoding="utf-8")
 
-print(f"\n{'='*64}")
+print(f"\n{'=' * 64}")
 print(f"  Output: {OUT}")
 print("  Report: report.md")
 print("  Data:   etf_signals.csv, etf_signals.parquet")
 print("  Factors: factor_effectiveness.csv")
 print(f"  Total: {t_elapsed:.1f}s")
-print(f"{'='*64}")
+print(f"{'=' * 64}")

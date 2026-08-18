@@ -15,6 +15,7 @@ from analysis_v2.factors import FactorRegistry
 
 # ── helpers ─────────────────────────────────────────────────────────
 
+
 def _make_quarterly_index(n_years: int = 3) -> pd.DatetimeIndex:
     """Create a DatetimeIndex of quarterly report dates."""
     months = [3, 6, 9, 12]
@@ -31,7 +32,9 @@ def _mock_financial_getter(
     """Create a mock data source with controlled get_financial returns."""
     ds = MagicMock()
 
-    def mock_get_financial(symbol: str, table: str, period: str = "quarterly", **kwargs):
+    def mock_get_financial(
+        symbol: str, table: str, period: str = "quarterly", **kwargs
+    ):
         if table == "income":
             return income_df.copy()
         if table == "balance":
@@ -45,6 +48,7 @@ def _mock_financial_getter(
 
     def mock_get_stock_daily(*args, **kwargs):
         return pd.DataFrame()
+
     ds.get_stock_daily = mock_get_stock_daily
     return ds
 
@@ -84,6 +88,7 @@ def _make_balance_df(
 # ====================================================================
 # roe_q tests
 # ====================================================================
+
 
 class TestROEQFactor:
     """Quarterly ROE (annualised) = single_q_np * 4 / avg_equity."""
@@ -233,6 +238,7 @@ class TestROEQFactor:
 # roa_q tests
 # ====================================================================
 
+
 class TestROAQFactor:
     """Quarterly ROA (annualised) = single_q_np * 4 / avg_total_assets."""
 
@@ -354,6 +360,7 @@ class TestROAQFactor:
 # test_ignores_finance_indicators_* 直接锁定这个修复：即使财务指标表有
 # 数据，compute() 也必须忽略它，只用手动计算结果。
 # ====================================================================
+
 
 class TestROEPctFactor:
     """roe_pct（年化，百分比）= 单季净利润 * 4 / 平均净资产 * 100。"""
@@ -493,6 +500,7 @@ class TestROAPctFactor:
 # ====================================================================
 # development_expenditure tests
 # ====================================================================
+
 
 class TestDevelopmentExpenditureFactor:
     """R&D expenditure TTM = trailing 4-quarter sum of research_expense."""

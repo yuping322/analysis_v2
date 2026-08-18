@@ -160,7 +160,9 @@ def test_rule3_all_p0_fields_registered() -> None:
     meta_fields = {f.name for f in dc_fields(StrategyMeta)}
     registered = set(all_registered_fields())
     missing = meta_fields - registered - _BASE_FIELDS
-    assert not missing, f"StrategyMeta fields not registered in _runtime/fields.py: {missing}"
+    assert not missing, (
+        f"StrategyMeta fields not registered in _runtime/fields.py: {missing}"
+    )
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -203,12 +205,16 @@ def test_rule6_done_entries_have_shim_marker() -> None:
         source = path.read_text(encoding="utf-8")
         lines = source.splitlines()
         class_line_idx = next(
-            (i for i, ln in enumerate(lines) if re.match(rf"^class\s+{entry.class_name}\b", ln)),
+            (
+                i
+                for i, ln in enumerate(lines)
+                if re.match(rf"^class\s+{entry.class_name}\b", ln)
+            ),
             None,
         )
         if class_line_idx is None:
             continue  # class removed = OK
-        window = lines[:30] + lines[max(0, class_line_idx - 5):class_line_idx + 5]
+        window = lines[:30] + lines[max(0, class_line_idx - 5) : class_line_idx + 5]
         if not any("[SHIM]" in ln or "DEPRECATED" in ln for ln in window):
             leftover.append(
                 f"{entry.file}: class {entry.class_name} has no [SHIM]/DEPRECATED marker"

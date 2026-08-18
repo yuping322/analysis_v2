@@ -67,7 +67,9 @@ def _get_rebalance_dates(dates: pd.Index, rebalance: str) -> set:
 
 
 def _rolling_weights(
-    weight_fn: Callable[[dict[str, pd.DataFrame], pd.DataFrame, pd.Timestamp], dict[str, float]],
+    weight_fn: Callable[
+        [dict[str, pd.DataFrame], pd.DataFrame, pd.Timestamp], dict[str, float]
+    ],
     panels: dict[str, pd.DataFrame],
     returns: pd.DataFrame,
     lookback: int = 252,
@@ -122,8 +124,7 @@ def _rolling_weights(
 
     if not all_weight_rows:
         return pd.DataFrame(dtype=float)
-    result = pd.DataFrame(all_weight_rows, index=pd.DatetimeIndex(all_hold_dates))
-    return result
+    return pd.DataFrame(all_weight_rows, index=pd.DatetimeIndex(all_hold_dates))
 
 
 def inverse_vol_weights(
@@ -138,7 +139,9 @@ def inverse_vol_weights(
     """
     zpanels = {n: zscore_cross_section(p) for n, p in panels.items()}
 
-    def _fn(sub_panels: dict[str, pd.DataFrame], ret: pd.DataFrame, _dt: pd.Timestamp) -> dict[str, float]:
+    def _fn(
+        sub_panels: dict[str, pd.DataFrame], ret: pd.DataFrame, _dt: pd.Timestamp
+    ) -> dict[str, float]:
         vols: dict[str, float] = {}
         for n, p in sub_panels.items():
             syms = p.columns.intersection(ret.columns)
@@ -172,7 +175,9 @@ def rolling_risk_parity_weights(
 
     zpanels = {n: zscore_cross_section(p) for n, p in panels.items()}
 
-    def _rp_weight(sub_panels: dict[str, pd.DataFrame], ret: pd.DataFrame, _dt: pd.Timestamp) -> dict[str, float]:
+    def _rp_weight(
+        sub_panels: dict[str, pd.DataFrame], ret: pd.DataFrame, _dt: pd.Timestamp
+    ) -> dict[str, float]:
         names_in = [n for n in sub_panels if not sub_panels[n].empty]
         if len(names_in) < 2:
             return {}
@@ -203,10 +208,11 @@ def rolling_risk_parity_weights(
             rc_target = rc.mean()
             return float(np.sum((rc - rc_target) ** 2))
 
-        res = minimize(rc_objective, x0, method="SLSQP", bounds=bounds, constraints=cons)
+        res = minimize(
+            rc_objective, x0, method="SLSQP", bounds=bounds, constraints=cons
+        )
         if not res.success:
-            return dict(zip(names_in, x0))
-        return dict(zip(names_in, res.x))
+            return dict(zip(names_in, x0, strict=False))
+        return dict(zip(names_in, res.x, strict=False))
 
     return _rolling_weights(_rp_weight, zpanels, returns, lookback, rebalance)
-

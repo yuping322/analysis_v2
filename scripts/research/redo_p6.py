@@ -25,7 +25,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -39,10 +41,10 @@ END = "2025-12-31"
 OUT_DIR = Path("data_cache") / "temp" / "research" / "redo_p6"
 
 P6_EXPRESSIONS = {
-    "prod_low_close_var":    "rank(-1 * power(ts_std(close, 20), 2))",
-    "prod_low_volume_var":   "rank(-1 * power(ts_std(volume, 20), 2))",
+    "prod_low_close_var": "rank(-1 * power(ts_std(close, 20), 2))",
+    "prod_low_volume_var": "rank(-1 * power(ts_std(volume, 20), 2))",
     "prod_low_turnover_20d": "rank(-1 * ts_mean(volume / adv20, 20))",
-    "prod_close_rank_std":   "-1 * rank(ts_std(rank(close), 15))",
+    "prod_close_rank_std": "-1 * rank(ts_std(rank(close), 15))",
 }
 
 P6_WEIGHTS = [0.30, 0.25, 0.25, 0.20]
@@ -80,7 +82,9 @@ def build_panel_df(close: pd.DataFrame, volume: pd.DataFrame) -> pd.DataFrame:
     return panel.dropna(how="all")
 
 
-def compute_p6_factors(close: pd.DataFrame, volume: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def compute_p6_factors(
+    close: pd.DataFrame, volume: pd.DataFrame
+) -> dict[str, pd.DataFrame]:
     panel = build_panel_df(close, volume)
     out_dir_counts = OUT_DIR / "factor_counts"
     out_dir_counts.mkdir(parents=True, exist_ok=True)
@@ -96,15 +100,24 @@ def compute_p6_factors(close: pd.DataFrame, volume: pd.DataFrame) -> dict[str, p
         try:
             result = evaluate_panel_expression(expr, panel, raw_columns=raw_columns)
             if result.isna().all():
-                raise ValueError("all NaN")
+                msg = "all NaN"
+                raise ValueError(msg)
         except Exception as e:
-            print(f"    evaluate_panel_expression failed ({e}), falling back to manual ...")
+            print(
+                f"    evaluate_panel_expression failed ({e}), falling back to manual ..."
+            )
             result = _manual_compute(name, close, volume, adv20, out_dir_counts)
         result.name = name
         unstacked = result.unstack()
-        unstacked.index = unstacked.index.astype(str) if not isinstance(unstacked.index[0], str) else unstacked.index
+        unstacked.index = (
+            unstacked.index.astype(str)
+            if not isinstance(unstacked.index[0], str)
+            else unstacked.index
+        )
         factors[name] = sort_panel(unstacked)
-        print(f"    -> {factors[name].shape}, NaN%={factors[name].isna().mean().mean():.1%}")
+        print(
+            f"    -> {factors[name].shape}, NaN%={factors[name].isna().mean().mean():.1%}"
+        )
 
     return factors
 
@@ -113,12 +126,16 @@ def sort_panel(panel: pd.DataFrame) -> pd.DataFrame:
     panel.index = pd.to_datetime(panel.index)
     panel = panel.sort_index()
     cols = sorted(panel.columns)
-    panel = panel[cols]
-    return panel
+    return panel[cols]
 
 
-def _manual_compute(name: str, close: pd.DataFrame, volume: pd.DataFrame,
-                    adv20: pd.DataFrame, count_dir: Path) -> pd.Series:
+def _manual_compute(
+    name: str,
+    close: pd.DataFrame,
+    volume: pd.DataFrame,
+    adv20: pd.DataFrame,
+    count_dir: Path,
+) -> pd.Series:
     us_close = close.unstack() if isinstance(close.index, pd.MultiIndex) else close
     us_vol = volume.unstack() if isinstance(volume.index, pd.MultiIndex) else volume
     us_adv20 = adv20.unstack() if isinstance(adv20.index, pd.MultiIndex) else adv20
@@ -167,7 +184,9 @@ def compute_signal(factor: pd.DataFrame, weight: float) -> pd.DataFrame:
     return signal
 
 
-def run_backtest(signal: pd.DataFrame, returns: pd.DataFrame, cost: float = 0.0) -> pd.Series:
+def run_backtest(
+    signal: pd.DataFrame, returns: pd.DataFrame, cost: float = 0.0
+) -> pd.Series:
     common_symbols = signal.columns.intersection(returns.columns)
     signal = signal[common_symbols]
     ret = returns[common_symbols]
@@ -185,14 +204,25 @@ def run_backtest(signal: pd.DataFrame, returns: pd.DataFrame, cost: float = 0.0)
 def compute_metrics(returns: pd.Series) -> dict:
     cum = (1 + returns).cumprod()
     n_years = len(returns) / 252
-    ann_ret = float(cum.iloc[-1] ** (1 / n_years) - 1) if n_years > 0 and cum.iloc[-1] > 0 else 0.0
+    ann_ret = (
+        float(cum.iloc[-1] ** (1 / n_years) - 1)
+        if n_years > 0 and cum.iloc[-1] > 0
+        else 0.0
+    )
     ann_vol = float(returns.std() * np.sqrt(252))
     sharpe = ann_ret / ann_vol if ann_vol > 0 else 0.0
     dd = cum / cum.cummax() - 1
     mdd = float(dd.min())
     calmar = ann_ret / abs(mdd) if mdd < 0 else 0.0
     win_rate = float((returns > 0).mean())
-    return dict(ann_ret=ann_ret, ann_vol=ann_vol, sharpe=sharpe, mdd=mdd, calmar=calmar, win_rate=win_rate)
+    return {
+        "ann_ret": ann_ret,
+        "ann_vol": ann_vol,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "calmar": calmar,
+        "win_rate": win_rate,
+    }
 
 
 def split_year(ret: pd.Series) -> dict[str, pd.Series]:
@@ -232,14 +262,16 @@ def main():
     print("\n[3] Building composite signals ...")
     # P6 signal
     p6_signal = pd.DataFrame(0.0, index=common_dates, columns=common_symbols)
-    for name, w in zip(all_factors, P6_WEIGHTS):
+    for name, w in zip(all_factors, P6_WEIGHTS, strict=False):
         p6_signal += compute_signal(p6_a[name], w)
 
     # ML_S1_YoyOnly signal (single factor zscore)
     yoy_signal = compute_signal(yoy_a, 1.0)
 
     # Market benchmark (equal weight)
-    ew_signal = pd.DataFrame(1.0 / len(common_symbols), index=common_dates, columns=common_symbols)
+    ew_signal = pd.DataFrame(
+        1.0 / len(common_symbols), index=common_dates, columns=common_symbols
+    )
 
     print("\n[4] Running backtests ...")
     # P6 with different costs
@@ -286,7 +318,11 @@ def main():
                 yr_ann.append(f"{ann:.2%}")
         full_metrics = compute_metrics(r)
         cost_label = f"P6_{label}"
-        lines.append(f"| {cost_label:16s} | {cost:>5.1%} | " + " | ".join(yr_ann) + f" | {full_metrics['sharpe']:.3f} |")
+        lines.append(
+            f"| {cost_label:16s} | {cost:>5.1%} | "
+            + " | ".join(yr_ann)
+            + f" | {full_metrics['sharpe']:.3f} |"
+        )
 
     # ML_S1
     ml_yr = split_year(ml_ret)
@@ -299,7 +335,11 @@ def main():
             ann = (1 + yr).prod() ** (252 / len(yr)) - 1
             ml_ann.append(f"{ann:.2%}")
     ml_m = compute_metrics(ml_ret)
-    lines.append(f"| {'ML_S1_YoyOnly':16s} | {'0.0%':>5} | " + " | ".join(ml_ann) + f" | {ml_m['sharpe']:.3f} |")
+    lines.append(
+        f"| {'ML_S1_YoyOnly':16s} | {'0.0%':>5} | "
+        + " | ".join(ml_ann)
+        + f" | {ml_m['sharpe']:.3f} |"
+    )
 
     # EW Benchmark
     ew_yr = split_year(ew_ret)
@@ -312,27 +352,43 @@ def main():
             ann = (1 + yr).prod() ** (252 / len(yr)) - 1
             ew_ann.append(f"{ann:.2%}")
     ew_m = compute_metrics(ew_ret)
-    lines.append(f"| {'EW_Benchmark':16s} | {'0.0%':>5} | " + " | ".join(ew_ann) + f" | {ew_m['sharpe']:.3f} |")
+    lines.append(
+        f"| {'EW_Benchmark':16s} | {'0.0%':>5} | "
+        + " | ".join(ew_ann)
+        + f" | {ew_m['sharpe']:.3f} |"
+    )
 
     lines.append("")
     lines.append("### 汇总指标")
     lines.append("")
-    lines.append("| Strategy | Cost | AnnRet | Sharpe | Vol | MaxDD | Calmar | WinRate |")
+    lines.append(
+        "| Strategy | Cost | AnnRet | Sharpe | Vol | MaxDD | Calmar | WinRate |"
+    )
     lines.append("|:---|:---:|---:|---:|---:|---:|---:|---:|")
     for label, cost in COST_SCENARIOS.items():
         m = compute_metrics(p6_results[label])
-        lines.append(f"| P6_{label} | {cost:.1%} | {m['ann_ret']:.2%} | {m['sharpe']:.3f} | {m['ann_vol']:.2%} | {m['mdd']:.2%} | {m['calmar']:.3f} | {m['win_rate']:.2%} |")
-    lines.append(f"| ML_S1_YoyOnly | 0.0% | {ml_m['ann_ret']:.2%} | {ml_m['sharpe']:.3f} | {ml_m['ann_vol']:.2%} | {ml_m['mdd']:.2%} | {ml_m['calmar']:.3f} | {ml_m['win_rate']:.2%} |")
-    lines.append(f"| EW_Benchmark | 0.0% | {ew_m['ann_ret']:.2%} | {ew_m['sharpe']:.3f} | {ew_m['ann_vol']:.2%} | {ew_m['mdd']:.2%} | {ew_m['calmar']:.3f} | {ew_m['win_rate']:.2%} |")
+        lines.append(
+            f"| P6_{label} | {cost:.1%} | {m['ann_ret']:.2%} | {m['sharpe']:.3f} | {m['ann_vol']:.2%} | {m['mdd']:.2%} | {m['calmar']:.3f} | {m['win_rate']:.2%} |"
+        )
+    lines.append(
+        f"| ML_S1_YoyOnly | 0.0% | {ml_m['ann_ret']:.2%} | {ml_m['sharpe']:.3f} | {ml_m['ann_vol']:.2%} | {ml_m['mdd']:.2%} | {ml_m['calmar']:.3f} | {ml_m['win_rate']:.2%} |"
+    )
+    lines.append(
+        f"| EW_Benchmark | 0.0% | {ew_m['ann_ret']:.2%} | {ew_m['sharpe']:.3f} | {ew_m['ann_vol']:.2%} | {ew_m['mdd']:.2%} | {ew_m['calmar']:.3f} | {ew_m['win_rate']:.2%} |"
+    )
 
     lines.append("")
     lines.append("### 交易成本对 P6 Sharpe 的影响")
     lines.append("")
     for label, cost in COST_SCENARIOS.items():
         m = compute_metrics(p6_results[label])
-        lines.append(f"- **{label}** (cost={cost:.1%}): Sharpe={m['sharpe']:.4f}, AnnRet={m['ann_ret']:.2%}")
+        lines.append(
+            f"- **{label}** (cost={cost:.1%}): Sharpe={m['sharpe']:.4f}, AnnRet={m['ann_ret']:.2%}"
+        )
     lines.append("")
-    lines.append(f"**Sharp drop from nocost to c3**: {compute_metrics(p6_results['nocost'])['sharpe'] - compute_metrics(p6_results['c3'])['sharpe']:.4f}")
+    lines.append(
+        f"**Sharp drop from nocost to c3**: {compute_metrics(p6_results['nocost'])['sharpe'] - compute_metrics(p6_results['c3'])['sharpe']:.4f}"
+    )
 
     # Write report
     report_path = OUT_DIR / "report.md"

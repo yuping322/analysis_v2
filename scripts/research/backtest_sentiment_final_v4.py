@@ -13,6 +13,7 @@ S2+S1 隔日打板策略 — 最终可信回测 v4.
 
 输出: data_cache/temp/research/s2_final_v4_<ts>/
 """
+
 from __future__ import annotations
 
 import json
@@ -38,11 +39,14 @@ DAILY_DIR = PROJ / "data_cache/market_data/daily/stock_daily"
 LUP_PATH = PROJ / "data_cache/market_data/limit_up_pool_tushare/limit_up_all.parquet"
 OUT_BASE = PROJ / "data_cache/temp/research"
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S"
+)
 log = logging.getLogger("bt_v4")
 
 
 # ── 数据加载 ────────────────────────────────────────────────────────────────
+
 
 def load() -> pd.DataFrame:
     """返回 merged DataFrame, 每行 = 一只涨停股 + 次日溢价 + sq + ft."""
@@ -105,8 +109,11 @@ def load() -> pd.DataFrame:
     con.close()
 
     # merge
-    merged = lup.merge(sd[["code", "d", "open_next", "close", "ret_next"]],
-                       on=["code", "d"], how="inner")
+    merged = lup.merge(
+        sd[["code", "d", "open_next", "close", "ret_next"]],
+        on=["code", "d"],
+        how="inner",
+    )
     merged = merged[merged["ret_next"].between(-0.21, 0.21)]
     merged = merged.dropna(subset=["ft"])
     merged["ft"] = merged["ft"].astype(int)
@@ -114,6 +121,7 @@ def load() -> pd.DataFrame:
 
 
 # ── S1 择时 ─────────────────────────────────────────────────────────────────
+
 
 def s1_signal(df: pd.DataFrame) -> pd.Series:
     """S1: 每日溢价均值三分位 → bullish/neutral/bearish."""
@@ -132,6 +140,7 @@ def s1_signal(df: pd.DataFrame) -> pd.Series:
 COST = 0.0013 + 0.0013  # 买入0.13% + 卖出0.13%
 INITIAL = 1_000_000
 MIN_POS = 50_000
+
 
 @dataclass
 class Result:
@@ -218,7 +227,7 @@ def run(
 
         avg_ret = top["ret_next"].mean() - COST
         port_ret = invest_ratio * avg_ret
-        capital *= (1 + port_ret)
+        capital *= 1 + port_ret
 
         daily_rets.append(port_ret)
         holdings.append(k2)
@@ -257,7 +266,11 @@ def run(
             streak = 0
 
     sorted_rets = np.sort(rets)
-    top5_contrib = float(sorted_rets[int(len(rets) * 0.95):].sum() / rets.sum()) if rets.sum() > 0 else 0
+    top5_contrib = (
+        float(sorted_rets[int(len(rets) * 0.95) :].sum() / rets.sum())
+        if rets.sum() > 0
+        else 0
+    )
 
     return Result(
         label=label,
@@ -293,30 +306,31 @@ def run(
 def detail(r: Result) -> str:
     rows = [
         f"## {r.label}",
-        f"**总收益**: {r.total_return*100:.1f}%",
-        f"**年化**: {r.annual_return*100:.1f}%",
+        f"**总收益**: {r.total_return * 100:.1f}%",
+        f"**年化**: {r.annual_return * 100:.1f}%",
         f"**Sharpe**: {r.sharpe:.2f}",
-        f"**MDD**: {r.max_drawdown*100:.1f}%",
+        f"**MDD**: {r.max_drawdown * 100:.1f}%",
         f"**Calmar**: {r.calmar:.2f}",
-        f"**日胜率**: {r.win_rate*100:.0f}%",
-        f"**月胜率 (模拟)**: ~{(r.win_rate*100):.0f}% (日胜率近似)",
+        f"**日胜率**: {r.win_rate * 100:.0f}%",
+        f"**月胜率 (模拟)**: ~{(r.win_rate * 100):.0f}% (日胜率近似)",
         f"**天数**: {r.n_days}, **有效交易**: {r.n_active}",
         f"**日均持仓**: {r.avg_holdings:.1f} 只",
-        f"**日均组合收益**: {r.avg_daily_ret*100:.3f}%",
-        f"**单只个股净收益**: {r.avg_stock_ret*100:.2f}%",
-        f"**买入失败率**: {r.buy_fail_pct*100:.1f}%",
-        f"**100万 → {r.final_capital/1e4:.0f}万**",
+        f"**日均组合收益**: {r.avg_daily_ret * 100:.3f}%",
+        f"**单只个股净收益**: {r.avg_stock_ret * 100:.2f}%",
+        f"**买入失败率**: {r.buy_fail_pct * 100:.1f}%",
+        f"**100万 → {r.final_capital / 1e4:.0f}万**",
         "",
         "**收益分布**:",
-        f"  最大单日涨: {r.max_gain_day*100:.2f}%",
-        f"  最大单日跌: {r.max_loss_day*100:.2f}%",
-        f"  前5%日贡献占比: {r.top5_contrib*100:.1f}%",
+        f"  最大单日涨: {r.max_gain_day * 100:.2f}%",
+        f"  最大单日跌: {r.max_loss_day * 100:.2f}%",
+        f"  前5%日贡献占比: {r.top5_contrib * 100:.1f}%",
         f"  最长连跌: {r.longest_lose} 天",
     ]
     return "\n".join(rows)
 
 
 # ── 主流程 ──────────────────────────────────────────────────────────────────
+
 
 def main() -> None:
     t0 = time.time()
@@ -326,7 +340,9 @@ def main() -> None:
     log.warning(f"范围: {df['d'].min().date()} ~ {df['d'].max().date()}")
 
     s1 = s1_signal(df)
-    log.warning(f"S1: bullish={(s1=='bullish').sum()}  bear={(s1=='bearish').sum()}  neut={(s1=='neutral').sum()}")
+    log.warning(
+        f"S1: bullish={(s1 == 'bullish').sum()}  bear={(s1 == 'bearish').sum()}  neut={(s1 == 'neutral').sum()}"
+    )
 
     # ── 配置矩阵 ──
     configs = []
@@ -334,26 +350,58 @@ def main() -> None:
     # A: 原始S2 (无约束, 对照)
     for sf in ["none", "bullish", "bullish_neutral"]:
         configs.append(
-            dict(label=f"A_S2_{sf}", buyable=False, ft_min=0,
-                 sort_by="sq", top_k=5, invest_ratio=0.10, s1_filter=sf))
+            {
+                "label": f"A_S2_{sf}",
+                "buyable": False,
+                "ft_min": 0,
+                "sort_by": "sq",
+                "top_k": 5,
+                "invest_ratio": 0.10,
+                "s1_filter": sf,
+            }
+        )
 
     # B: 真实可买 (ft>=1330, fd_amount top3, 30%仓位)
     for sf in ["none", "bullish", "bullish_neutral"]:
         configs.append(
-            dict(label=f"B_R_{sf}", buyable=True, ft_min=1330,
-                 sort_by="fd_amount", top_k=3, invest_ratio=0.30, s1_filter=sf))
+            {
+                "label": f"B_R_{sf}",
+                "buyable": True,
+                "ft_min": 1330,
+                "sort_by": "fd_amount",
+                "top_k": 3,
+                "invest_ratio": 0.30,
+                "s1_filter": sf,
+            }
+        )
 
     # B 变体: 不同 k 和 ir
     for k, ir in [(1, 0.15), (5, 0.40), (8, 0.50), (3, 1.0)]:
         configs.append(
-            dict(label=f"B_t{k}_ir{ir:.0f}", buyable=True, ft_min=1330,
-                 sort_by="fd_amount", top_k=k, invest_ratio=ir, s1_filter="none"))
+            {
+                "label": f"B_t{k}_ir{ir:.0f}",
+                "buyable": True,
+                "ft_min": 1330,
+                "sort_by": "fd_amount",
+                "top_k": k,
+                "invest_ratio": ir,
+                "s1_filter": "none",
+            }
+        )
 
     # C: 极致的尾盘可买 (ft>=1400)
     for k, ir in [(1, 0.15), (3, 0.30), (5, 0.40)]:
         configs.append(
-            dict(label=f"C_ft1400_t{k}_ir{ir:.0f}", buyable=True, ft_min=1400,
-                 sort_by="fd_amount", top_k=k, invest_ratio=ir, s1_filter="none"))
+            {
+                "label": f"C_ft1400_t{k}_ir{ir:.0f}",
+                "buyable": True,
+                "ft_min": 1400,
+                "sort_by": "fd_amount",
+                "top_k": k,
+                "invest_ratio": ir,
+                "s1_filter": "none",
+            }
+        )
 
     results = []
     for c in configs:
@@ -373,10 +421,12 @@ def main() -> None:
     print("  " + "-" * 100)
     for r in results:
         ir = r.config["invest_ratio"]
-        print(f"  {r.label:<32} {r.annual_return*100:>5.1f}% {r.sharpe:>6.2f} "
-              f"{r.max_drawdown*100:>4.1f}% {r.win_rate*100:>3.0f}% "
-              f"{ir*100:>3.0f}% {r.avg_daily_ret*100:>7.3f}% "
-              f"{r.final_capital/1e4:>8.0f}万")
+        print(
+            f"  {r.label:<32} {r.annual_return * 100:>5.1f}% {r.sharpe:>6.2f} "
+            f"{r.max_drawdown * 100:>4.1f}% {r.win_rate * 100:>3.0f}% "
+            f"{ir * 100:>3.0f}% {r.avg_daily_ret * 100:>7.3f}% "
+            f"{r.final_capital / 1e4:>8.0f}万"
+        )
     print()
 
     # Top 3 详细
@@ -397,7 +447,7 @@ def main() -> None:
 
     # ── 保存 ──
     ts = time.strftime("%Y%m%d_%H%M%S")
-    uid = f"{int(time.time())%1000000:06x}"[-6:]
+    uid = f"{int(time.time()) % 1000000:06x}"[-6:]
     out = OUT_BASE / f"s2_final_v4_{ts}_{uid}"
     out.mkdir(parents=True, exist_ok=True)
 
@@ -414,9 +464,11 @@ def main() -> None:
         "cost%": COST * 100,
         "initial": INITIAL,
         "min_pos": MIN_POS,
-        "s1_counts": {"bullish": int((s1 == "bullish").sum()),
-                      "neutral": int((s1 == "neutral").sum()),
-                      "bearish": int((s1 == "bearish").sum())},
+        "s1_counts": {
+            "bullish": int((s1 == "bullish").sum()),
+            "neutral": int((s1 == "neutral").sum()),
+            "bearish": int((s1 == "bearish").sum()),
+        },
         "elapsed_s": round(time.time() - t0, 1),
     }
     (out / "result.json").write_text(json.dumps(j, indent=2, default=str))
@@ -441,7 +493,7 @@ def main() -> None:
         f"- 成本: {COST:.2%} 往返",
         "",
         "## S1 信号",
-        f"- bullish: {(s1=='bullish').sum()} 天 | neutral: {(s1=='neutral').sum()} 天 | bearish: {(s1=='bearish').sum()} 天",
+        f"- bullish: {(s1 == 'bullish').sum()} 天 | neutral: {(s1 == 'neutral').sum()} 天 | bearish: {(s1 == 'bearish').sum()} 天",
         "",
         "## 全配置对比 (按 Sharpe)",
         "",
@@ -451,17 +503,17 @@ def main() -> None:
     for r in results:
         ir = r.config["invest_ratio"]
         md.append(
-            f"| {r.label} | {r.annual_return*100:.1f}% | {r.sharpe:.2f} | "
-            f"{r.max_drawdown*100:.1f}% | {r.win_rate*100:.0f}% | {ir*100:.0f}% | "
-            f"{r.avg_daily_ret*100:.3f}% | {r.avg_stock_ret*100:.2f}% | "
-            f"{r.final_capital/1e4:.0f}万 | {r.longest_lose} |"
+            f"| {r.label} | {r.annual_return * 100:.1f}% | {r.sharpe:.2f} | "
+            f"{r.max_drawdown * 100:.1f}% | {r.win_rate * 100:.0f}% | {ir * 100:.0f}% | "
+            f"{r.avg_daily_ret * 100:.3f}% | {r.avg_stock_ret * 100:.2f}% | "
+            f"{r.final_capital / 1e4:.0f}万 | {r.longest_lose} |"
         )
     md.append("")
     for r in results[:3]:
         md.append(detail(r))
         md.append("")
 
-    md.append(f"共 {len(results)} 个配置, 用时 {time.time()-t0:.1f}s")
+    md.append(f"共 {len(results)} 个配置, 用时 {time.time() - t0:.1f}s")
     (out / "report.md").write_text("\n".join(md))
 
     manifest = {

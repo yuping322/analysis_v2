@@ -30,9 +30,13 @@ def register_cache(subparsers) -> None:
     pg.add_argument("name", type=str, help="因子名")
     pg.add_argument("--start", type=str, default=None, help="起始日期")
     pg.add_argument("--end", type=str, default=None, help="结束日期")
-    pg.add_argument("--out", type=str, default="table",
-                    choices=["table", "csv", "parquet", "json"],
-                    help="输出格式（默认 table）")
+    pg.add_argument(
+        "--out",
+        type=str,
+        default="table",
+        choices=["table", "csv", "parquet", "json"],
+        help="输出格式（默认 table）",
+    )
     pg.add_argument("--output", type=str, default="", help="输出文件路径")
     pg.set_defaults(handler=_cmd_get)
 
@@ -41,18 +45,17 @@ def register_cache(subparsers) -> None:
     pgm.add_argument("names", type=str, help="逗号分隔的因子名")
     pgm.add_argument("--start", type=str, default=None, help="起始日期")
     pgm.add_argument("--end", type=str, default=None, help="结束日期")
-    pgm.add_argument("--out", type=str, default="table",
-                     choices=["table", "csv", "parquet", "json"])
+    pgm.add_argument(
+        "--out", type=str, default="table", choices=["table", "csv", "parquet", "json"]
+    )
     pgm.set_defaults(handler=_cmd_get_many)
 
     # ── with-returns ──
-    pwr = subparsers.add_parser("with-returns",
-                                help="获取因子面板 + 对齐的日收益率")
+    pwr = subparsers.add_parser("with-returns", help="获取因子面板 + 对齐的日收益率")
     pwr.add_argument("names", type=str, help="逗号分隔的因子名")
     pwr.add_argument("--start", type=str, default=None, help="起始日期")
     pwr.add_argument("--end", type=str, default=None, help="结束日期")
-    pwr.add_argument("--horizon", type=int, default=5,
-                     help="远期收益周期（默认 5）")
+    pwr.add_argument("--horizon", type=int, default=5, help="远期收益周期（默认 5）")
     pwr.set_defaults(handler=_cmd_with_returns)
 
     # ── panels (market data) ──
@@ -63,24 +66,30 @@ def register_cache(subparsers) -> None:
 
     # ── availability ──
     pa = subparsers.add_parser("availability", help="因子可用性扫描")
-    pa.add_argument("--names", type=str, default=None,
-                    help="逗号分隔的因子名（默认扫描全部）")
+    pa.add_argument(
+        "--names", type=str, default=None, help="逗号分隔的因子名（默认扫描全部）"
+    )
     pa.add_argument("--start", type=str, default=None, help="起始日期")
     pa.add_argument("--end", type=str, default=None, help="结束日期")
     pa.set_defaults(handler=_cmd_availability)
 
     # ── list-cached ──
-    plc = subparsers.add_parser("list-cached",
-                                help="列出有缓存数据的因子（区别于 list 列注册因子）")
+    plc = subparsers.add_parser(
+        "list-cached", help="列出有缓存数据的因子（区别于 list 列注册因子）"
+    )
     plc.add_argument("--start", type=str, default=None, help="起始日期")
     plc.add_argument("--end", type=str, default=None, help="结束日期")
     plc.set_defaults(handler=_cmd_list_cached)
 
     # ── rank ──
     pr = subparsers.add_parser("rank", help="因子 IC/IR 排行榜")
-    pr.add_argument("--sort", type=str, default="ic",
-                    choices=["ic", "ir", "sharpe"],
-                    help="排序依据（默认 ic）")
+    pr.add_argument(
+        "--sort",
+        type=str,
+        default="ic",
+        choices=["ic", "ir", "sharpe"],
+        help="排序依据（默认 ic）",
+    )
     pr.add_argument("--limit", type=int, default=50, help="返回因子数（默认 50）")
     pr.add_argument("--start", type=str, default=None, help="起始日期")
     pr.add_argument("--end", type=str, default=None, help="结束日期")
@@ -110,7 +119,7 @@ def _unknown_factor_error(name: str) -> str | None:
     **打错因子名和"这个因子在该区间没缓存"完全无法区分**。前者是用户错误，
     后者是数据状态，处置方式和退出码都不该一样。
     """
-    from analysis_v2.factors import FactorRegistry  # noqa: PLC0415
+    from analysis_v2.factors import FactorRegistry
 
     try:
         FactorRegistry.get(name)
@@ -253,9 +262,11 @@ def _cmd_rank(args) -> int:
 
     print(f"\n{'Factor':<35} {'IC':>8} {'IR':>8}")
     print(f"{'':-<35} {'':-<8} {'':-<8}")
-    for r in results[:args.limit]:
+    for r in results[: args.limit]:
         print(f"{r['factor']:<35} {r['ic']:>8.4f} {r['ir']:>8.4f}")
-    print(f"\n({len(results)} factors evaluated, showing top {min(args.limit, len(results))})")
+    print(
+        f"\n({len(results)} factors evaluated, showing top {min(args.limit, len(results))})"
+    )
     return 0
 
 
@@ -269,9 +280,9 @@ def partial_cache_hint() -> str | None:
     因子在它们眼里等于不存在，报出来是"空面板 / 没数据"，很容易被误判成
     上游缺数据（`eval diagnose` 就会建议"跑 data sync backfill"，方向全错）。
     """
-    from pathlib import Path  # noqa: PLC0415
+    from pathlib import Path
 
-    from analysis_v2.core.config import FACTOR_CACHE_DIR  # noqa: PLC0415
+    from analysis_v2.core.config import FACTOR_CACHE_DIR
 
     root = Path(FACTOR_CACHE_DIR)
     if not root.exists():

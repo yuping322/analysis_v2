@@ -21,7 +21,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", stream=sys.stderr)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    stream=sys.stderr,
+)
 logger = logging.getLogger("compare_c7_v3_vs_v4")
 
 from analysis_v2.factors.cross_section_ops import safe_rank
@@ -29,6 +33,7 @@ from analysis_v2.factors.cross_section_ops import safe_rank
 # ═════════════════════════════════════════════════════════════════════════
 #  Self-contained backtester (avoids broken import chain)
 # ═════════════════════════════════════════════════════════════════════════
+
 
 @dataclass
 class BTResult:
@@ -45,8 +50,15 @@ class BTResult:
     total_cost: float = 0.0
 
 
-def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *, top_k: int = 30,
-           rebalance: str = "5d", cost_bp: float = 0.8, min_stocks: int = 10) -> BTResult:
+def run_bt(
+    close: pd.DataFrame,
+    factor: pd.DataFrame,
+    *,
+    top_k: int = 30,
+    rebalance: str = "5d",
+    cost_bp: float = 0.8,
+    min_stocks: int = 10,
+) -> BTResult:
     """Minimal top-K equal-weight backtester — T+1 execution, turnover cost."""
     common_symbols = sorted(set(close.columns) & set(factor.columns))
     common_dates = sorted(set(close.index) & set(factor.index))
@@ -72,8 +84,12 @@ def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *, top_k: int = 30,
                 w[valid] = 1.0 / len(valid)
             weights.loc[dt] = w
         else:
-            weights.loc[dt] = weights.loc[close.index[i-1]] if i > 0 else weights.loc[dt]
-        prev_weights.loc[dt] = weights.loc[close.index[i-1]] if i > 0 else weights.loc[dt]
+            weights.loc[dt] = (
+                weights.loc[close.index[i - 1]] if i > 0 else weights.loc[dt]
+            )
+        prev_weights.loc[dt] = (
+            weights.loc[close.index[i - 1]] if i > 0 else weights.loc[dt]
+        )
 
     exec_weights = weights.shift(1).fillna(0.0)
     turnover = exec_weights.diff().abs().sum(axis=1)
@@ -93,10 +109,19 @@ def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *, top_k: int = 30,
     avg_turn = float(turnover[rebalance_mask].mean()) if rebalance_mask.any() else 0.0
     avg_n = float((weights > 0).sum(axis=1).mean())
 
-    return BTResult(total_return=total_ret, annual_return=ann_ret, sharpe_ratio=sharpe,
-                    max_drawdown=mdd, calmar_ratio=calmar, win_rate=win_rate,
-                    avg_turnover=avg_turn, avg_names=avg_n, total_trades=n_days, n_days=n_days,
-                    total_cost=float(cost.sum()))
+    return BTResult(
+        total_return=total_ret,
+        annual_return=ann_ret,
+        sharpe_ratio=sharpe,
+        max_drawdown=mdd,
+        calmar_ratio=calmar,
+        win_rate=win_rate,
+        avg_turnover=avg_turn,
+        avg_names=avg_n,
+        total_trades=n_days,
+        n_days=n_days,
+        total_cost=float(cost.sum()),
+    )
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -120,21 +145,80 @@ ALPHA_FAMILIES_V4 = {
 }
 
 REGIME_PRIORS_V3 = {
-    "QUIET_UP": {"momentum": 0.30, "value": 0.25, "low_vol": 0.20, "quality": 0.15, "reversal": 0.10},
-    "QUIET_NORMAL": {"low_vol": 0.20, "quality": 0.20, "value": 0.20, "momentum": 0.20, "reversal": 0.20},
-    "HIGH_VOL": {"quality": 0.30, "low_vol": 0.30, "value": 0.20, "reversal": 0.10, "momentum": 0.10},
-    "BEAR": {"quality": 0.35, "low_vol": 0.35, "reversal": 0.15, "value": 0.10, "momentum": 0.05},
+    "QUIET_UP": {
+        "momentum": 0.30,
+        "value": 0.25,
+        "low_vol": 0.20,
+        "quality": 0.15,
+        "reversal": 0.10,
+    },
+    "QUIET_NORMAL": {
+        "low_vol": 0.20,
+        "quality": 0.20,
+        "value": 0.20,
+        "momentum": 0.20,
+        "reversal": 0.20,
+    },
+    "HIGH_VOL": {
+        "quality": 0.30,
+        "low_vol": 0.30,
+        "value": 0.20,
+        "reversal": 0.10,
+        "momentum": 0.10,
+    },
+    "BEAR": {
+        "quality": 0.35,
+        "low_vol": 0.35,
+        "reversal": 0.15,
+        "value": 0.10,
+        "momentum": 0.05,
+    },
 }
 
 REGIME_PRIORS_V4 = {
-    "QUIET_UP": {"momentum": 0.35, "quality": 0.20, "low_vol": 0.10, "defensive_value": 0.15, "reversal": 0.20},
-    "QUIET_NORMAL": {"momentum": 0.20, "quality": 0.20, "low_vol": 0.20, "defensive_value": 0.20, "reversal": 0.20},
-    "HIGH_VOL": {"momentum": 0.15, "quality": 0.25, "low_vol": 0.25, "defensive_value": 0.20, "reversal": 0.15},
-    "BEAR": {"momentum": 0.05, "quality": 0.25, "low_vol": 0.35, "defensive_value": 0.25, "reversal": 0.10},
+    "QUIET_UP": {
+        "momentum": 0.35,
+        "quality": 0.20,
+        "low_vol": 0.10,
+        "defensive_value": 0.15,
+        "reversal": 0.20,
+    },
+    "QUIET_NORMAL": {
+        "momentum": 0.20,
+        "quality": 0.20,
+        "low_vol": 0.20,
+        "defensive_value": 0.20,
+        "reversal": 0.20,
+    },
+    "HIGH_VOL": {
+        "momentum": 0.15,
+        "quality": 0.25,
+        "low_vol": 0.25,
+        "defensive_value": 0.20,
+        "reversal": 0.15,
+    },
+    "BEAR": {
+        "momentum": 0.05,
+        "quality": 0.25,
+        "low_vol": 0.35,
+        "defensive_value": 0.25,
+        "reversal": 0.10,
+    },
 }
 
-V3_FACTOR_NAMES = ["corr_c10_amt20", "dim_quality", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt"]
-V4_FACTOR_NAMES = ["xa_qvix500_mom10_amt_corr", "dim_quality", "gs_rolling_volatility", "dividend_yield_ratio"]
+V3_FACTOR_NAMES = [
+    "corr_c10_amt20",
+    "dim_quality",
+    "val_pb_amt_corr",
+    "xa_qvix500_mom10_amt_corr",
+    "llr_low_corr_amt",
+]
+V4_FACTOR_NAMES = [
+    "xa_qvix500_mom10_amt_corr",
+    "dim_quality",
+    "gs_rolling_volatility",
+    "dividend_yield_ratio",
+]
 
 
 def compute_efficiency_ratio(close: pd.Series, window: int = 20) -> pd.Series:
@@ -182,12 +266,20 @@ def detect_regime_v2(index_close: pd.Series) -> str:
     is_high_vol = vol_pct > 80.0
 
     ma60 = index_close.rolling(60).mean()
-    ma60_slope_20d = (ma60.iloc[-1] / ma60.iloc[-21] - 1) * 100 if len(ma60) >= 21 else 0
-    ma60_slope_60d = (ma60.iloc[-1] / ma60.iloc[-61] - 1) * 100 if len(ma60) >= 61 else 0
+    ma60_slope_20d = (
+        (ma60.iloc[-1] / ma60.iloc[-21] - 1) * 100 if len(ma60) >= 21 else 0
+    )
+    ma60_slope_60d = (
+        (ma60.iloc[-1] / ma60.iloc[-61] - 1) * 100 if len(ma60) >= 61 else 0
+    )
 
     er = compute_efficiency_ratio(index_close, 20)
     current_er = er.iloc[-1] if not er.empty else 0.0
-    recent_ret_20d = float(index_close.iloc[-1] / index_close.iloc[-21] - 1) if len(index_close) >= 21 else 0.0
+    recent_ret_20d = (
+        float(index_close.iloc[-1] / index_close.iloc[-21] - 1)
+        if len(index_close) >= 21
+        else 0.0
+    )
 
     is_ma60_decline = ma60_slope_20d < -0.5
     is_ma60_trend_decline = ma60_slope_60d < -3.0
@@ -209,7 +301,9 @@ def detect_regime_v2(index_close: pd.Series) -> str:
     return "QUIET_NORMAL"
 
 
-def compute_regime_series(detect_fn, index_close: pd.Series, dates: pd.Index) -> pd.Series:
+def compute_regime_series(
+    detect_fn, index_close: pd.Series, dates: pd.Index
+) -> pd.Series:
     regimes = {}
     for dt in sorted(dates):
         hist = index_close[index_close.index < dt].dropna()
@@ -224,6 +318,7 @@ def compute_reversal(close: pd.DataFrame, window: int = 5) -> pd.DataFrame:
 # ═════════════════════════════════════════════════════════════════════════
 #  Adaptive composite builders (simplified, no family abstraction)
 # ═════════════════════════════════════════════════════════════════════════
+
 
 def build_adaptive_composite_generic(
     regime_series: pd.Series,
@@ -297,12 +392,16 @@ def load_close_panel(start: str, end: str) -> pd.DataFrame:
         try:
             df = pd.read_parquet(parq, columns=["symbol", "close"])
             df["date"] = dt
-            records.append(df[["date", "symbol", "close"]].drop_duplicates(subset=["symbol"]))
+            records.append(
+                df[["date", "symbol", "close"]].drop_duplicates(subset=["symbol"])
+            )
         except Exception:
             continue
     if not records:
         return pd.DataFrame()
-    panel = pd.concat(records, ignore_index=True).pivot(index="date", columns="symbol", values="close")
+    panel = pd.concat(records, ignore_index=True).pivot(
+        index="date", columns="symbol", values="close"
+    )
     panel.index = pd.to_datetime(panel.index)
     panel = panel.sort_index().ffill()
     panel = panel.dropna(how="all", axis=1)
@@ -320,7 +419,12 @@ def load_index_close(sym: str = "000300.SH") -> pd.Series:
                 df = pd.read_parquet(fp, columns=["index_code", "close"])
                 row = df[df["index_code"] == sym]
                 if not row.empty:
-                    records.append({"date": pd.to_datetime(d.name.replace("date=", "")), "close": float(row["close"].iloc[0])})
+                    records.append(
+                        {
+                            "date": pd.to_datetime(d.name.replace("date=", "")),
+                            "close": float(row["close"].iloc[0]),
+                        }
+                    )
                 break
             except Exception:
                 continue
@@ -333,6 +437,7 @@ def load_index_close(sym: str = "000300.SH") -> pd.Series:
 
 def load_factors(names: list[str], start: str, end: str) -> dict[str, pd.DataFrame]:
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     panels = {}
     for name in names:
@@ -381,6 +486,7 @@ BEAR_SEGMENTS = [
 #  Main
 # ═════════════════════════════════════════════════════════════════════════
 
+
 def main():
     t0 = time.time()
 
@@ -407,23 +513,41 @@ def main():
 
         # EW
         ew = pd.DataFrame(0.5, index=c.index, columns=c.columns)
-        results[(plabel, "20d", "EW_基准")] = run_bt(c, ew, top_k=30, rebalance="20d", cost_bp=0.8)
+        results[(plabel, "20d", "EW_基准")] = run_bt(
+            c, ew, top_k=30, rebalance="20d", cost_bp=0.8
+        )
 
         # V3: detect_regime_v1 + REGIME_PRIORS_V3 + V3 factors
         rs = compute_regime_series(detect_regime_v1, index_close, c.index)
-        v3_c7_f = {k: v for k, v in v3_panels.items() if k in [x["factor"] for x in ALPHA_FAMILIES_V3.values()]}
+        v3_c7_f = {
+            k: v
+            for k, v in v3_panels.items()
+            if k in [x["factor"] for x in ALPHA_FAMILIES_V3.values()]
+        }
         if len(v3_c7_f) >= 3:
-            score = build_adaptive_composite_generic(rs, v3_c7_f, c, REGIME_PRIORS_V3, ALPHA_FAMILIES_V3)
+            score = build_adaptive_composite_generic(
+                rs, v3_c7_f, c, REGIME_PRIORS_V3, ALPHA_FAMILIES_V3
+            )
             if not score.empty:
-                results[(plabel, "20d", "V3_C7_v1")] = run_bt(c, score, top_k=30, rebalance="20d", cost_bp=0.8)
+                results[(plabel, "20d", "V3_C7_v1")] = run_bt(
+                    c, score, top_k=30, rebalance="20d", cost_bp=0.8
+                )
 
         # V4: detect_regime_v2 + REGIME_PRIORS_V4 + V4 factors
         rs2 = compute_regime_series(detect_regime_v2, index_close, c.index)
-        v4_c7_f = {k: v for k, v in v4_panels.items() if k in [x["factor"] for x in ALPHA_FAMILIES_V4.values()]}
+        v4_c7_f = {
+            k: v
+            for k, v in v4_panels.items()
+            if k in [x["factor"] for x in ALPHA_FAMILIES_V4.values()]
+        }
         if len(v4_c7_f) >= 3:
-            score2 = build_adaptive_composite_generic(rs2, v4_c7_f, c, REGIME_PRIORS_V4, ALPHA_FAMILIES_V4)
+            score2 = build_adaptive_composite_generic(
+                rs2, v4_c7_f, c, REGIME_PRIORS_V4, ALPHA_FAMILIES_V4
+            )
             if not score2.empty:
-                results[(plabel, "20d", "V4_C7_v2")] = run_bt(c, score2, top_k=30, rebalance="20d", cost_bp=0.8)
+                results[(plabel, "20d", "V4_C7_v2")] = run_bt(
+                    c, score2, top_k=30, rebalance="20d", cost_bp=0.8
+                )
 
         # DEBUG: compare V3 vs V4 score correlation for full sample
         if plabel == "全样本(2018-2026)":
@@ -434,24 +558,42 @@ def main():
             corr = s3.stack().corr(s4.stack())
             max_abs_diff = (s3 - s4).abs().max().max()
             equals = s3.equals(s4)
-            logger.info("DEBUG V3vsV4: score corr=%.4f, equals=%s, max_abs_diff=%.6f, shapes=%s/%s",
-                        corr, equals, max_abs_diff, s3.shape, s4.shape)
+            logger.info(
+                "DEBUG V3vsV4: score corr=%.4f, equals=%s, max_abs_diff=%.6f, shapes=%s/%s",
+                corr,
+                equals,
+                max_abs_diff,
+                s3.shape,
+                s4.shape,
+            )
             # also check top-30 overlap for the last date
             last_dt = common_dates[-1]
             top3 = set(s3.loc[last_dt].nlargest(30).index)
             top4 = set(s4.loc[last_dt].nlargest(30).index)
             overlap = len(top3 & top4)
             logger.info("DEBUG V3vsV4: last date top-30 overlap=%d/30", overlap)
-            logger.info("DEBUG V3vsV4: v3_factors=%s, v4_factors=%s",
-                        list(v3_c7_f.keys()), list(v4_c7_f.keys()))
+            logger.info(
+                "DEBUG V3vsV4: v3_factors=%s, v4_factors=%s",
+                list(v3_c7_f.keys()),
+                list(v4_c7_f.keys()),
+            )
             # count dates where regimes disagree
             reg_agree = (rs.reindex(common_dates) == rs2.reindex(common_dates)).mean()
-            logger.info("DEBUG V3vsV4: regime agreement=%.2f%% (v1=%s, v2=%s)",
-                        reg_agree * 100,
-                        sorted(rs.value_counts().to_dict().items()),
-                        sorted(rs2.apply(lambda x: "HIGH_VOL" if x.startswith("HIGH_VOL") else x).value_counts().to_dict().items()))
+            logger.info(
+                "DEBUG V3vsV4: regime agreement=%.2f%% (v1=%s, v2=%s)",
+                reg_agree * 100,
+                sorted(rs.value_counts().to_dict().items()),
+                sorted(
+                    rs2.apply(lambda x: "HIGH_VOL" if x.startswith("HIGH_VOL") else x)
+                    .value_counts()
+                    .to_dict()
+                    .items()
+                ),
+            )
             if equals:
-                logger.warning("BUG DETECTED: score and score2 are identical despite different regimes/factors/weights!")
+                logger.warning(
+                    "BUG DETECTED: score and score2 are identical despite different regimes/factors/weights!"
+                )
 
     generate_report(results, index_close)
     logger.info("Done in %.1fs", time.time() - t0)
@@ -461,13 +603,18 @@ def main():
 #  Report
 # ═════════════════════════════════════════════════════════════════════════
 
+
 def _fmt_pct(v):
-    if v is None: return "N/A"
-    return f"{v*100:+.2f}%"
+    if v is None:
+        return "N/A"
+    return f"{v * 100:+.2f}%"
+
 
 def _fmt_val(v, d=2):
-    if v is None: return "N/A"
+    if v is None:
+        return "N/A"
     return f"{v:.{d}f}"
+
 
 def generate_report(results, index_close):
     rp = OUT_DIR / "C7_v3_vs_v4_comparison.md"
@@ -475,8 +622,9 @@ def generate_report(results, index_close):
 
     def full(d):
         return f"| {'Strategy':<20s} | Ann.Ret | Sharpe | MaxDD | Calmar | WinRate |"
+
     def sep():
-        return "|" + "-"*22 + "|:------:|:-----:|:-----:|:-----:|:------:|"
+        return "|" + "-" * 22 + "|:------:|:-----:|:-----:|:-----:|:------:|"
 
     lines = []
     lines.append("# C7 v3 vs v4 — Long-Run Comparison (2018-2026, 20d)")
@@ -485,8 +633,12 @@ def generate_report(results, index_close):
     lines.append("")
     lines.append("| Strategy | Description |")
     lines.append("|----------|-------------|")
-    lines.append("| V3_C7_v1 | Original: 4-state v1 regime + 5 redundant factors (ρ>0.90) |")
-    lines.append("| V4_C7_v2 | Fixed: 5-state v2 regime (MA60+ER+.3) + de-correlated factors + defensive |")
+    lines.append(
+        "| V3_C7_v1 | Original: 4-state v1 regime + 5 redundant factors (ρ>0.90) |"
+    )
+    lines.append(
+        "| V4_C7_v2 | Fixed: 5-state v2 regime (MA60+ER+.3) + de-correlated factors + defensive |"
+    )
     lines.append("| EW_基准 | Equal-weight top-30 |")
     lines.append("")
 
@@ -498,7 +650,9 @@ def generate_report(results, index_close):
     for s in ss:
         bt = results.get(("全样本(2018-2026)", "20d", s))
         if bt:
-            lines.append(f"| {s:<20s} | {_fmt_pct(bt.annual_return):>7s} | {_fmt_val(bt.sharpe_ratio):>5s} | {_fmt_pct(bt.max_drawdown):>5s} | {_fmt_val(bt.calmar_ratio):>5s} | {_fmt_val(bt.win_rate,3):>5s} |")
+            lines.append(
+                f"| {s:<20s} | {_fmt_pct(bt.annual_return):>7s} | {_fmt_val(bt.sharpe_ratio):>5s} | {_fmt_pct(bt.max_drawdown):>5s} | {_fmt_val(bt.calmar_ratio):>5s} | {_fmt_val(bt.win_rate, 3):>5s} |"
+            )
     lines.append("")
 
     # ── 2. Yearly Sharpe ──
@@ -510,7 +664,13 @@ def generate_report(results, index_close):
         hdr += f" {p[0]:>12s} |"
     hdr += " Mean | Std | Min/Max |"
     lines.append(hdr)
-    lines.append("|" + "-"*20 + "|" + "|".join("-"*14 for _ in yearly) + "|:---:|:---:|:---:|")
+    lines.append(
+        "|"
+        + "-" * 20
+        + "|"
+        + "|".join("-" * 14 for _ in yearly)
+        + "|:---:|:---:|:---:|"
+    )
     for s in ss:
         vals = [results.get((p[0], "20d", s)) for p in yearly]
         vs = [v.sharpe_ratio for v in vals if v]
@@ -529,7 +689,13 @@ def generate_report(results, index_close):
         hdr += f" {label:>10s} |"
     hdr += " 熊市均值 |"
     lines.append(hdr)
-    lines.append("|" + "-"*20 + "|" + "|".join("-"*12 for _ in BEAR_SEGMENTS) + "|:--------:|")
+    lines.append(
+        "|"
+        + "-" * 20
+        + "|"
+        + "|".join("-" * 12 for _ in BEAR_SEGMENTS)
+        + "|:--------:|"
+    )
     for s in ss:
         row = f"| {s:<20s} |"
         vals = []
@@ -548,7 +714,7 @@ def generate_report(results, index_close):
     for label, _, _ in BEAR_SEGMENTS:
         hdr += f" {label:>10s} |"
     lines.append(hdr)
-    lines.append("|" + "-"*20 + "|" + "|".join("-"*12 for _ in BEAR_SEGMENTS) + "|")
+    lines.append("|" + "-" * 20 + "|" + "|".join("-" * 12 for _ in BEAR_SEGMENTS) + "|")
     for s in ss:
         row = f"| {s:<20s} |"
         for label, _, _ in BEAR_SEGMENTS:
@@ -571,7 +737,9 @@ def generate_report(results, index_close):
             continue
         rs = compute_regime_series(detect_regime_v1, index_close, rd)
         cnt = {k: int(v) for k, v in rs.value_counts().items()}
-        lines.append(f"| {plabel:<30s} | {cnt.get('QUIET_NORMAL',0):>5d} | {cnt.get('QUIET_UP',0):>5d} | {cnt.get('HIGH_VOL',0):>5d} | {cnt.get('BEAR',0):>5d} |")
+        lines.append(
+            f"| {plabel:<30s} | {cnt.get('QUIET_NORMAL', 0):>5d} | {cnt.get('QUIET_UP', 0):>5d} | {cnt.get('HIGH_VOL', 0):>5d} | {cnt.get('BEAR', 0):>5d} |"
+        )
     lines.append("")
 
     lines.append("### V2 (detect_regime_v2)")
@@ -585,7 +753,9 @@ def generate_report(results, index_close):
             continue
         rs = compute_regime_series(detect_regime_v2, index_close, rd)
         cnt = {k: int(v) for k, v in rs.value_counts().items()}
-        lines.append(f"| {plabel:<30s} | {cnt.get('QUIET_NORMAL',0):>5d} | {cnt.get('QUIET_UP',0):>5d} | {cnt.get('HIGH_VOL_BULL',0):>5d} | {cnt.get('HIGH_VOL_BEAR',0):>5d} | {cnt.get('BEAR',0):>5d} |")
+        lines.append(
+            f"| {plabel:<30s} | {cnt.get('QUIET_NORMAL', 0):>5d} | {cnt.get('QUIET_UP', 0):>5d} | {cnt.get('HIGH_VOL_BULL', 0):>5d} | {cnt.get('HIGH_VOL_BEAR', 0):>5d} | {cnt.get('BEAR', 0):>5d} |"
+        )
     lines.append("")
 
     # ── 5. Detail ──
@@ -602,7 +772,7 @@ def generate_report(results, index_close):
         for p in yearly:
             hdr += f" {p[0]:>12s} |"
         lines.append(hdr)
-        lines.append("|" + "-"*22 + "|" + "|".join("-"*14 for _ in yearly) + "|")
+        lines.append("|" + "-" * 22 + "|" + "|".join("-" * 14 for _ in yearly) + "|")
         for s in ss:
             row = f"| {s:>20s} |"
             for p in yearly:

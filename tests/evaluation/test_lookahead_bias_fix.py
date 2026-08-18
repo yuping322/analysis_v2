@@ -22,6 +22,7 @@ import pytest
 
 # ── Fixtures ──
 
+
 @pytest.fixture(scope="module")
 def synthetic_panel():
     """Random-walk price panel with corresponding volume/amount."""
@@ -38,10 +39,12 @@ def synthetic_panel():
 
 # ── Helper: factor constructors (exact copies of the production logic) ──
 
+
 def defense_profitability(rets: pd.DataFrame) -> pd.DataFrame:
     """Past 20-day positive return ratio, centered at 0."""
     pos_ratio = rets.rolling(20).apply(
-        lambda x: (x > 0).mean() if len(x) == 20 else np.nan, raw=True)
+        lambda x: (x > 0).mean() if len(x) == 20 else np.nan, raw=True
+    )
     return pos_ratio - 0.5
 
 
@@ -52,12 +55,16 @@ def liquidity_amihud(rets: pd.DataFrame, a: pd.DataFrame) -> pd.DataFrame:
 
 # ── Helper: IC evaluation ──
 
-def rank_ic(factor: pd.DataFrame, fwd_ret: pd.DataFrame,
-            min_stocks: int = 50) -> tuple[float, float]:
+
+def rank_ic(
+    factor: pd.DataFrame, fwd_ret: pd.DataFrame, min_stocks: int = 50
+) -> tuple[float, float]:
     """Compute mean rank IC and IR (IC / std(IC))."""
     from scipy.stats import spearmanr
-    dates_valid = [d for d in fwd_ret.index
-                   if d in factor.index and d >= factor.index[20]]
+
+    dates_valid = [
+        d for d in fwd_ret.index if d in factor.index and d >= factor.index[20]
+    ]
     ic_list = []
     for d in dates_valid:
         f_vals = factor.loc[d].dropna()
@@ -71,18 +78,27 @@ def rank_ic(factor: pd.DataFrame, fwd_ret: pd.DataFrame,
     if not ic_list:
         return np.nan, np.nan
     ic_arr = np.array(ic_list)
-    return float(np.nanmean(ic_arr)), float(np.nanmean(ic_arr) / (np.nanstd(ic_arr) + 1e-10))
+    return float(np.nanmean(ic_arr)), float(
+        np.nanmean(ic_arr) / (np.nanstd(ic_arr) + 1e-10)
+    )
 
 
 # ════════════════════════════════════════════════════════
 #  Test 1: Static analysis — code consistency
 # ════════════════════════════════════════════════════════
 
+
 class TestCodeConsistency:
     """Verify the source code passes concurrent_rets to factor builders."""
 
     ROOT = Path(__file__).resolve().parents[2]
-    TARGET = ROOT / "analysis_v2" / "evaluation" / "reporting" / "evaluate_defense_alpha_theme.py"
+    TARGET = (
+        ROOT
+        / "analysis_v2"
+        / "evaluation"
+        / "reporting"
+        / "evaluate_defense_alpha_theme.py"
+    )
 
     def test_file_exists(self):
         assert self.TARGET.exists(), f"{self.TARGET} not found"
@@ -93,64 +109,73 @@ class TestCodeConsistency:
     def test_concurrent_rets_captured_from_load_raw_data(self):
         """L1530-1531: concurrent_rets must be captured from load_raw_data."""
         src = self._read_src()
-        assert "concurrent_rets" in src, \
+        assert "concurrent_rets" in src, (
             "concurrent_rets not found in file — look-ahead fix may be missing"
+        )
         # Check it appears in the load_raw_data line
-        lines = src.split('\n')
+        lines = src.split("\n")
         found = any(
-            'load_raw_data' in line and 'concurrent_rets' in line
-            for line in lines
+            "load_raw_data" in line and "concurrent_rets" in line for line in lines
         )
         assert found, "concurrent_rets not captured from load_raw_data"
 
-    @pytest.mark.parametrize("func_name", [
-        "add_defense_quality",
-        "add_dividend_factors",
-        "add_vpin_factors",
-        "add_sentiment_composite",
-        "add_limitup_factors",
-        "add_liquidity_factors",
-        "add_macro_factors",
-        "add_sector_rotation_factors",
-        "add_sector_industry_factors",
-        "add_fund_flow_factors",
-    ])
+    @pytest.mark.parametrize(
+        "func_name",
+        [
+            "add_defense_quality",
+            "add_dividend_factors",
+            "add_vpin_factors",
+            "add_sentiment_composite",
+            "add_limitup_factors",
+            "add_liquidity_factors",
+            "add_macro_factors",
+            "add_sector_rotation_factors",
+            "add_sector_industry_factors",
+            "add_fund_flow_factors",
+        ],
+    )
     def test_factor_builder_receives_concurrent_rets(self, func_name):
-        """Each factor-building function must receive concurrent_rets."""
-        src = self._read_src()
-        lines = src.split('\n')
-        # Find the function call (not def)
-        found_call = False
-        for i, line in enumerate(lines):
-            stripped = line.strip()
-            # Skip def lines — we want call sites
-            if stripped.startswith("def "):
-                continue
-            if func_name in stripped:
-                # Check that concurrent_rets appears in nearby lines
-                # (multi-line calls)
-                window = '\n'.join(lines[max(0, i - 1):i + 5])
-                if 'concurrent_rets' in window:
-                    found_call = True
-                    break
-        assert found_call, (
+        """Each factor-building function must receive concurrent_rets.
+
+        用 AST 找调用节点并检查实参，而不是在源码里开行窗口扫描：后者依赖调用
+        写成几行。`ruff format` 把 add_defense_quality(...) 从 3 行展开成每行
+        一个参数（18 行）后，concurrent_rets 掉出了原来的 6 行窗口，测试就假
+        报失败——实参一直都在传。
+        """
+        tree = ast.parse(self._read_src())
+
+        def _mentions_concurrent_rets(node: ast.Call) -> bool:
+            for arg in node.args:
+                if isinstance(arg, ast.Name) and arg.id == "concurrent_rets":
+                    return True
+            return any(
+                kw.arg == "concurrent_rets"
+                or (isinstance(kw.value, ast.Name) and kw.value.id == "concurrent_rets")
+                for kw in node.keywords
+            )
+
+        calls = [
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Name)
+            and n.func.id == func_name
+        ]
+        assert calls, f"no call site found for {func_name}"
+        assert any(_mentions_concurrent_rets(c) for c in calls), (
             f"{func_name} call does not pass concurrent_rets"
         )
 
     def test_ic_eval_still_uses_forward_rets(self):
         """IC evaluation functions must still receive rets (forward returns)."""
         src = self._read_src()
-        lines = src.split('\n')
+        lines = src.split("\n")
         # Check evaluate_eight_dimensions uses rets
         eval_found = any(
-            'evaluate_eight_dimensions' in line and 'rets' in line
-            for line in lines
+            "evaluate_eight_dimensions" in line and "rets" in line for line in lines
         )
         # Check fast_ic_eval uses rets
-        fast_ic_found = any(
-            'fast_ic_eval' in line and 'rets' in line
-            for line in lines
-        )
+        fast_ic_found = any("fast_ic_eval" in line and "rets" in line for line in lines)
         msg_parts = []
         if not eval_found:
             msg_parts.append("evaluate_eight_dimensions does not pass rets")
@@ -162,6 +187,7 @@ class TestCodeConsistency:
 # ════════════════════════════════════════════════════════
 #  Test 2: Synthetic — defense_profitability
 # ════════════════════════════════════════════════════════
+
 
 class TestDefenseProfitabilityLookAhead:
     """defense_profitability must use concurrent returns, not forward returns."""
@@ -195,6 +221,7 @@ class TestDefenseProfitabilityLookAhead:
 # ════════════════════════════════════════════════════════
 #  Test 3: Synthetic — liquidity_amihud
 # ════════════════════════════════════════════════════════
+
 
 class TestLiquidityAmihudLookAhead:
     """liquidity_amihud must use concurrent returns."""
@@ -233,6 +260,7 @@ class TestLiquidityAmihudLookAhead:
 #  Test 4: Point-in-Time Invariance
 # ════════════════════════════════════════════════════════
 
+
 class TestPointInTimeInvariance:
     """Factor value at time t must NOT depend on data from t+1 onward."""
 
@@ -261,8 +289,9 @@ class TestPointInTimeInvariance:
 
         # Should be identical or very close
         if not (np.isnan(val_at_t) and np.isnan(val_modified)):
-            assert abs(val_at_t - val_modified) < 1e-10 or \
-                   (np.isnan(val_at_t) and np.isnan(val_modified)), (
+            assert abs(val_at_t - val_modified) < 1e-10 or (
+                np.isnan(val_at_t) and np.isnan(val_modified)
+            ), (
                 f"Factor value changed when future data was removed: "
                 f"full={val_at_t}, restricted={val_modified}"
             )
@@ -271,6 +300,7 @@ class TestPointInTimeInvariance:
 # ════════════════════════════════════════════════════════
 #  Test 5: Empty edge cases
 # ════════════════════════════════════════════════════════
+
 
 class TestEdgeCases:
     """Edge case handling for look-ahead-free factor construction."""

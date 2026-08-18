@@ -268,7 +268,6 @@ def _assert_metadata_jsonable(df):
 
 
 class TestRevenueCompositionChangeSignal:
-
     def test_revenue_composition_change_attributes(self):
         assert RevenueCompositionChangeSignal.name == "revenue_composition_change"
         assert RevenueCompositionChangeSignal.signal_type == "fundamental"
@@ -287,9 +286,7 @@ class TestRevenueCompositionChangeSignal:
                 "segment_revenue": [100.0, 200.0, 300.0, 100.0],
             }
         )
-        signal = RevenueCompositionChangeSignal(
-            threshold=0.05, data_source=mock_ds
-        )
+        signal = RevenueCompositionChangeSignal(threshold=0.05, data_source=mock_ds)
         result = signal.detect("000001.SZ")
         _assert_valid_schema(result)
         assert len(result) >= 1
@@ -310,9 +307,7 @@ class TestRevenueCompositionChangeSignal:
                 "segment_revenue": [100.0, 200.0, 300.0, 100.0],
             }
         )
-        signal = RevenueCompositionChangeSignal(
-            threshold=0.01, data_source=mock_ds
-        )
+        signal = RevenueCompositionChangeSignal(threshold=0.01, data_source=mock_ds)
         result = signal.detect("000001.SZ")
         _assert_strength_range(result)
 
@@ -325,9 +320,7 @@ class TestRevenueCompositionChangeSignal:
                 "segment_revenue": [100.0, 200.0, 300.0, 100.0],
             }
         )
-        signal = RevenueCompositionChangeSignal(
-            threshold=0.01, data_source=mock_ds
-        )
+        signal = RevenueCompositionChangeSignal(threshold=0.01, data_source=mock_ds)
         result = signal.detect("000001.SZ")
         _assert_direction_valid(result)
 
@@ -340,9 +333,7 @@ class TestRevenueCompositionChangeSignal:
                 "segment_revenue": [100.0, 200.0, 300.0, 100.0],
             }
         )
-        signal = RevenueCompositionChangeSignal(
-            threshold=0.01, data_source=mock_ds
-        )
+        signal = RevenueCompositionChangeSignal(threshold=0.01, data_source=mock_ds)
         result = signal.detect("000001.SZ")
         _assert_metadata_jsonable(result)
 
@@ -353,7 +344,6 @@ class TestRevenueCompositionChangeSignal:
 
 
 class TestConceptRotationSignal:
-
     def test_concept_rotation_attributes(self):
         assert ConceptRotationSignal.name == "concept_rotation"
         assert ConceptRotationSignal.signal_type == "cross_sectional"
@@ -457,7 +447,6 @@ class TestConceptRotationSignal:
 
 
 class TestIndustryNewHighLowSignal:
-
     def test_industry_new_high_low_attributes(self):
         assert IndustryNewHighLowSignal.name == "industry_new_high_low"
         assert IndustryNewHighLowSignal.signal_type == "market_breadth"
@@ -538,7 +527,6 @@ class TestIndustryNewHighLowSignal:
 
 
 class TestMarketAnomalySignal:
-
     def test_market_anomaly_attributes(self):
         assert MarketAnomalySignal.name == "market_anomaly"
         assert MarketAnomalySignal.signal_type == "event"

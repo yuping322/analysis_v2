@@ -106,9 +106,7 @@ def main() -> None:
         # Trim price panel to the factor's actual range so that x-axes
         # in the report match the factor's first/last date. Keep at
         # least the [START, END] window so quality filter still applies.
-        f_start = (
-            max(pd.Timestamp(START), fp.index[0])
-        )
+        f_start = max(pd.Timestamp(START), fp.index[0])
         price = close.loc[f_start:]
 
         common = list(set(fp.columns) & close_symbols)

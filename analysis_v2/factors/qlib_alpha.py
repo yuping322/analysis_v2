@@ -406,7 +406,9 @@ class Alpha101_003(FactorBase):
         opn = df["open"].astype(float)
         vol = df["volume"].astype(float)
 
-        result = -1 * correlation(opn.expanding().rank(pct=True), vol.expanding().rank(pct=True), 10)
+        result = -1 * correlation(
+            opn.expanding().rank(pct=True), vol.expanding().rank(pct=True), 10
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -776,9 +778,9 @@ class Alpha101_013(FactorBase):
         close = df["close"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * covariance(close.expanding().rank(pct=True), volume.expanding().rank(pct=True), 6).expanding().rank(
-            pct=True
-        )
+        result = -1 * covariance(
+            close.expanding().rank(pct=True), volume.expanding().rank(pct=True), 6
+        ).expanding().rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -813,7 +815,9 @@ class Alpha101_014(FactorBase):
         high = df["high"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * correlation(high.expanding().rank(pct=True), volume.expanding().rank(pct=True), 18)
+        result = -1 * correlation(
+            high.expanding().rank(pct=True), volume.expanding().rank(pct=True), 18
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -953,7 +957,9 @@ class Alpha101_018(FactorBase):
         close = df["close"].astype(float)
 
         hl_sqrt = (high * low) ** 0.5
-        result = -1 * signed_power(ts_max(hl_sqrt - close, 16), 1).expanding().rank(pct=True)
+        result = -1 * signed_power(ts_max(hl_sqrt - close, 16), 1).expanding().rank(
+            pct=True
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1097,9 +1103,9 @@ class Alpha101_022(FactorBase):
         high = df["high"].astype(float)
         close = df["close"].astype(float)
 
-        result = (-1 * (high - ts_mean(close, 2)).expanding().rank(pct=True)) * (high - close).expanding().rank(
-            pct=True
-        )
+        result = (-1 * (high - ts_mean(close, 2)).expanding().rank(pct=True)) * (
+            high - close
+        ).expanding().rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1209,7 +1215,14 @@ class Alpha101_025(FactorBase):
         close = df["close"].astype(float)
         ret = returns(close)
 
-        result = ts_sum(delay(ret, 10), 10).expanding().rank(pct=True).expanding().rank(pct=True) * -1
+        result = (
+            ts_sum(delay(ret, 10), 10)
+            .expanding()
+            .rank(pct=True)
+            .expanding()
+            .rank(pct=True)
+            * -1
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1247,7 +1260,11 @@ class Alpha101_026(FactorBase):
         open_ = df["open"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * delta(close, 3).expanding().rank(pct=True) * correlation(open_, volume, 10)
+        result = (
+            -1
+            * delta(close, 3).expanding().rank(pct=True)
+            * correlation(open_, volume, 10)
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1286,7 +1303,8 @@ class Alpha101_027(FactorBase):
         volume = df["volume"].astype(float)
 
         result = (
-            (delay(high - low, 9).expanding().rank(pct=True)) ** ts_rank(volume, 3).expanding().rank(pct=True)
+            (delay(high - low, 9).expanding().rank(pct=True))
+            ** ts_rank(volume, 3).expanding().rank(pct=True)
         ) * -1
 
         if end_date:
@@ -1322,7 +1340,9 @@ class Alpha101_028(FactorBase):
         open_ = df["open"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * correlation(open_.expanding().rank(pct=True), volume.expanding().rank(pct=True), 7)
+        result = -1 * correlation(
+            open_.expanding().rank(pct=True), volume.expanding().rank(pct=True), 7
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1358,7 +1378,9 @@ class Alpha101_029(FactorBase):
         close = df["close"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = (ts_sum(-(open_ - close), 4) / delay(volume, 4)).expanding().rank(pct=True)
+        result = (
+            (ts_sum(-(open_ - close), 4) / delay(volume, 4)).expanding().rank(pct=True)
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1585,7 +1607,9 @@ class Alpha101_035(FactorBase):
 
         result = (
             -1
-            * ts_rank(abs_val(safe_divide(delta(close, 12), open_)), 20).expanding().rank(pct=True)
+            * ts_rank(abs_val(safe_divide(delta(close, 12), open_)), 20)
+            .expanding()
+            .rank(pct=True)
             * sign(delta(close, 12))
             * -1
         )
@@ -1846,7 +1870,12 @@ class Alpha101_042(FactorBase):
         close = df["close"].astype(float)
 
         max_oc = ts_max(open_ - close, 3)
-        result = -1 * max_oc.expanding().rank(pct=True) * max_oc.expanding().rank(pct=True) * -1
+        result = (
+            -1
+            * max_oc.expanding().rank(pct=True)
+            * max_oc.expanding().rank(pct=True)
+            * -1
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1884,7 +1913,9 @@ class Alpha101_043(FactorBase):
         range_ratio = safe_divide(
             close - ts_max(close, 6), ts_max(close, 6) - ts_min(close, 6)
         )
-        result = -1 * sign(range_ratio.expanding().rank(pct=True)) * (close - open_) * -1
+        result = (
+            -1 * sign(range_ratio.expanding().rank(pct=True)) * (close - open_) * -1
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1958,7 +1989,12 @@ class Alpha101_045(FactorBase):
         open_ = df["open"].astype(float)
         close = df["close"].astype(float)
 
-        result = -1 * abs_val(delta(close, 4)).expanding().rank(pct=True) * (close - open_) * -1
+        result = (
+            -1
+            * abs_val(delta(close, 4)).expanding().rank(pct=True)
+            * (close - open_)
+            * -1
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -2032,7 +2068,11 @@ class Alpha101_047(FactorBase):
         open_ = df["open"].astype(float)
         close = df["close"].astype(float)
 
-        result = -1 * (safe_divide(1, close).expanding().rank(pct=True) * (close - open_)) * -1
+        result = (
+            -1
+            * (safe_divide(1, close).expanding().rank(pct=True) * (close - open_))
+            * -1
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -2066,7 +2106,9 @@ class Alpha101_048(FactorBase):
 
         close = df["close"].astype(float)
 
-        result = -1 * ts_max(abs_val(delta(close, 3)).expanding().rank(pct=True), 4) * -1
+        result = (
+            -1 * ts_max(abs_val(delta(close, 3)).expanding().rank(pct=True), 4) * -1
+        )
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -3437,9 +3479,9 @@ class Alpha101_083(FactorBase):
         high = df["high"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * covariance(high.expanding().rank(pct=True), volume.expanding().rank(pct=True), 5).expanding().rank(
-            pct=True
-        )
+        result = -1 * covariance(
+            high.expanding().rank(pct=True), volume.expanding().rank(pct=True), 5
+        ).expanding().rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4704,7 +4746,8 @@ class Alpha191_007(FactorBase):
 
         diff = vw - close
         result = (
-            ts_max(diff, 3).expanding().rank(pct=True) + ts_min(diff, 3).expanding().rank(pct=True)
+            ts_max(diff, 3).expanding().rank(pct=True)
+            + ts_min(diff, 3).expanding().rank(pct=True)
         ) * delta(volume, 3).expanding().rank(pct=True)
 
         if end_date:
@@ -5302,7 +5345,11 @@ class Alpha191_023(FactorBase):
             lambda x: np.dot(x, np.arange(1, 10)) / 45 if len(x) == 9 else np.nan,
             raw=True,
         )
-        rank_val = (delta(close, 7) * (1 - decay.expanding().rank(pct=True))).expanding().rank(pct=True)
+        rank_val = (
+            (delta(close, 7) * (1 - decay.expanding().rank(pct=True)))
+            .expanding()
+            .rank(pct=True)
+        )
         result = -1 * rank_val * (1 + ts_sum(ret, 250).expanding().rank(pct=True))
 
         if end_date:

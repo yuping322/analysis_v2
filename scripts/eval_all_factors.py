@@ -56,7 +56,8 @@ def discover_factors() -> dict[str, list[str]]:
                 cname = f.stem.replace("factors_", "")
                 all_cols[cname] = cols
     else:
-        raise RuntimeError("No yearly factor directories found")
+        msg = "No yearly factor directories found"
+        raise RuntimeError(msg)
 
     return all_cols
 
@@ -69,16 +70,18 @@ def main():
     run_id = f"eval_all_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
     # Step 1: Discover all factors
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"全因子评测 — {START} ~ {END}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     categories = discover_factors()
     all_factor_names: list[str] = []
     for cat, names in sorted(categories.items()):
         all_factor_names.extend(names)
 
-    print(f"\n发现 {sum(len(v) for v in categories.values())} 个因子，{len(categories)} 个分类")
+    print(
+        f"\n发现 {sum(len(v) for v in categories.values())} 个因子，{len(categories)} 个分类"
+    )
     for cat, names in sorted(categories.items()):
         print(f"  {cat}: {len(names)}")
 
@@ -135,8 +138,13 @@ def main():
         summary = pd.DataFrame()
         if "factor" in merged.columns:
             cols_to_keep = [
-                "category", "factor", "ic_mean", "ic_std", "ic_ir",
-                "total_score", "grade"
+                "category",
+                "factor",
+                "ic_mean",
+                "ic_std",
+                "ic_ir",
+                "total_score",
+                "grade",
             ]
             keep = [c for c in cols_to_keep if c in merged.columns]
             summary = merged[keep].copy()
@@ -156,7 +164,9 @@ def main():
             "n_factors_evaluated": len(merged),
             "n_factors_null": len(all_factor_names) - len(merged),
             "top_20": summary.head(20).to_dict("records") if not summary.empty else [],
-            "bottom_20": summary.tail(20).to_dict("records") if not summary.empty else [],
+            "bottom_20": summary.tail(20).to_dict("records")
+            if not summary.empty
+            else [],
             "grade_distribution": grade_counts,
             "elapsed_seconds": round(time.time() - start_time, 1),
             "timestamp": datetime.now().isoformat(),
@@ -186,10 +196,10 @@ def main():
     )
 
     total = time.time() - start_time
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"完成! {total:.1f}s")
     print(f"输出: {OUTPUT_DIR}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
 
 def _write_report(
@@ -215,12 +225,14 @@ def _write_report(
         lines.append(f"- **{k}**: {cnt}")
     lines.append("")
 
-    lines.extend([
-        "## Top 20 因子 (按 IC_IR 排序)",
-        "",
-        "| 排名 | 分类 | 因子名 | IC均值 | IC_IR | 评分 | 评级 |",
-        "|------|------|--------|--------|-------|------|------|",
-    ])
+    lines.extend(
+        [
+            "## Top 20 因子 (按 IC_IR 排序)",
+            "",
+            "| 排名 | 分类 | 因子名 | IC均值 | IC_IR | 评分 | 评级 |",
+            "|------|------|--------|--------|-------|------|------|",
+        ]
+    )
     for i, row in enumerate(summary.head(20).itertuples(), 1):
         lines.append(
             f"| {i} | {getattr(row, 'category', '')} | {getattr(row, 'factor', '')} | "
@@ -228,13 +240,15 @@ def _write_report(
             f"{getattr(row, 'total_score', '')} | {getattr(row, 'grade', '')} |"
         )
 
-    lines.extend([
-        "",
-        "## Bottom 20 因子",
-        "",
-        "| 排名 | 分类 | 因子名 | IC均值 | IC_IR | 评分 | 评级 |",
-        "|------|------|--------|--------|-------|------|------|",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Bottom 20 因子",
+            "",
+            "| 排名 | 分类 | 因子名 | IC均值 | IC_IR | 评分 | 评级 |",
+            "|------|------|--------|--------|-------|------|------|",
+        ]
+    )
     for i, row in enumerate(summary.tail(20).itertuples(), len(summary) - 19):
         lines.append(
             f"| {i} | {getattr(row, 'category', '')} | {getattr(row, 'factor', '')} | "

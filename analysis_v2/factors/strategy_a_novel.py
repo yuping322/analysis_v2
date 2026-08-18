@@ -27,15 +27,21 @@ logger = logging.getLogger(__name__)
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 
-def _load_panel(subdir: str, start_ymd: str = "2024-01-01", end_ymd: str = "2026-06-30",
-                value_col: str = "close") -> pd.DataFrame:
+def _load_panel(
+    subdir: str,
+    start_ymd: str = "2024-01-01",
+    end_ymd: str = "2026-06-30",
+    value_col: str = "close",
+) -> pd.DataFrame:
     """Load a date×symbol panel via FactorCache."""
     cache = FactorCache()
     if subdir == "stock_daily":
         panels = cache.load_market_panel(start_ymd, end_ymd, columns=[value_col])
         panel = panels.get(value_col, pd.DataFrame())
         if not panel.empty:
-            panel = panel.apply(pd.to_numeric, errors="coerce").sort_index().astype(float)
+            panel = (
+                panel.apply(pd.to_numeric, errors="coerce").sort_index().astype(float)
+            )
             panel.columns = panel.columns.str.lower()
         return panel
     per_date = cache.load_meta_panel(subdir, start_ymd, end_ymd, ignore_partition=True)
@@ -52,17 +58,24 @@ def _load_panel(subdir: str, start_ymd: str = "2024-01-01", end_ymd: str = "2026
     all_df = pd.concat(rows, ignore_index=True)
     if "date" not in all_df.columns:
         all_df["date"] = pd.NaT
-    panel = all_df.pivot_table(index="date", columns="symbol", values=value_col, aggfunc="first")
+    panel = all_df.pivot_table(
+        index="date", columns="symbol", values=value_col, aggfunc="first"
+    )
     panel = panel.sort_index().astype(float)
     panel.columns = panel.columns.str.lower()
     return panel
 
 
-def _load_index_series(start_ymd: str = "2024-01-01", end_ymd: str = "2026-06-30",
-                       index_code: str = "000905.SH") -> pd.Series:
+def _load_index_series(
+    start_ymd: str = "2024-01-01",
+    end_ymd: str = "2026-06-30",
+    index_code: str = "000905.SH",
+) -> pd.Series:
     """Load index daily close series via FactorCache."""
     cache = FactorCache()
-    per_date = cache.load_meta_panel("index_daily", start_ymd, end_ymd, ignore_partition=True)
+    per_date = cache.load_meta_panel(
+        "index_daily", start_ymd, end_ymd, ignore_partition=True
+    )
     if not isinstance(per_date, dict) or not per_date:
         return pd.Series(dtype=float)
     rows = []
@@ -95,13 +108,19 @@ def _load_industry_map() -> dict:
     if "symbol" not in meta.columns:
         return {}
     meta["symbol"] = meta["symbol"].astype(str).str.lower()
-    meta["industry_l2"] = meta.get("industry_l2", meta.get("industry_code", "OTHER")).fillna("OTHER").astype(str)
-    return dict(zip(meta["symbol"], meta["industry_l2"]))
+    meta["industry_l2"] = (
+        meta.get("industry_l2", meta.get("industry_code", "OTHER"))
+        .fillna("OTHER")
+        .astype(str)
+    )
+    return dict(zip(meta["symbol"], meta["industry_l2"], strict=False))
 
 
 def _cross_zscore(fp: pd.DataFrame) -> pd.DataFrame:
     """Cross-sectional z-score."""
-    return fp.subtract(fp.mean(axis=1), axis=0).div(fp.std(axis=1).replace(0, np.nan), axis=0)
+    return fp.subtract(fp.mean(axis=1), axis=0).div(
+        fp.std(axis=1).replace(0, np.nan), axis=0
+    )
 
 
 def _cross_rank(fp: pd.DataFrame) -> pd.DataFrame:
@@ -128,7 +147,9 @@ def _ind_neutralize(factor: pd.DataFrame, ind_map: dict) -> pd.DataFrame:
             result.loc[date, symbols] = valid.values
             continue
         Y = valid.values
-        dummies = pd.get_dummies(ind_codes).drop(columns=[unique_inds[0]], errors="ignore")
+        dummies = pd.get_dummies(ind_codes).drop(
+            columns=[unique_inds[0]], errors="ignore"
+        )
         X = dummies.values.astype(float)
         try:
             beta = np.linalg.lstsq(X, Y, rcond=None)[0]
@@ -143,12 +164,14 @@ def _ind_neutralize(factor: pd.DataFrame, ind_map: dict) -> pd.DataFrame:
 # 1. corr_c10_amt20
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 @FactorRegistry.register("corr_c10_amt20", aliases=["CORR_C10_AMT20"])
 class CorrC10Amt20Factor(FactorBase):
     """价量稳定 + 成交额稳定 — 第一优先核心因子。
 
     Formula: -rank(z(ts_corr_10d)) + -rank(z(std(log(amt+1), 20d)))
     """
+
     name = "corr_c10_amt20"
     category = "strategy_a_novel"
     description = "价量稳定+成交额稳定"
@@ -166,19 +189,27 @@ class CorrC10Amt20Factor(FactorBase):
                 return df[col].dropna()
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         if start_date is None:
             start_date = "2024-01-01"
         if end_date is None:
             end_date = "2026-06-30"
-        close = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close")
-        volume = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume")
-        amount = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="amount")
+        close = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close"
+        )
+        volume = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume"
+        )
+        amount = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="amount"
+        )
         if close.empty or volume.empty or amount.empty:
             return pd.DataFrame()
         ts_corr = close.T.rolling(10).corr(volume.T).T
         ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-        val = (_cross_zscore(_negate(ts_corr)) + _cross_zscore(_negate(ts_amt_std)))
+        val = _cross_zscore(_negate(ts_corr)) + _cross_zscore(_negate(ts_amt_std))
         result = _cross_rank(val).fillna(0.5)
         return result.sort_index()
 
@@ -187,12 +218,14 @@ class CorrC10Amt20Factor(FactorBase):
 # 2. val_pb_amt_corr
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 @FactorRegistry.register("val_pb_amt_corr", aliases=["VAL_PB_AMT_CORR"])
 class ValPbAmtCorrFactor(FactorBase):
     """价值稳定 — 低PB + 成交额稳定 + 价量稳定。
 
     Formula: z(-pb) + z(-amt_std_20) + z(-ts_corr_10)
     """
+
     name = "val_pb_amt_corr"
     category = "strategy_a_novel"
     description = "低PB+成交额稳定+价量稳定"
@@ -210,22 +243,34 @@ class ValPbAmtCorrFactor(FactorBase):
                 return df[col].dropna()
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         if start_date is None:
             start_date = "2024-01-01"
         if end_date is None:
             end_date = "2026-06-30"
-        close = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close")
-        volume = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume")
-        amount = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="amount")
-        pb = _load_panel("daily_basic", start_ymd=start_date, end_ymd=end_date, value_col="pb")
+        close = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close"
+        )
+        volume = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume"
+        )
+        amount = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="amount"
+        )
+        pb = _load_panel(
+            "daily_basic", start_ymd=start_date, end_ymd=end_date, value_col="pb"
+        )
         if close.empty or volume.empty or amount.empty or pb.empty:
             return pd.DataFrame()
         ts_corr = close.T.rolling(10).corr(volume.T).T
         ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-        val = (_cross_zscore(_negate(pb))
-               + _cross_zscore(_negate(ts_amt_std))
-               + _cross_zscore(_negate(ts_corr)))
+        val = (
+            _cross_zscore(_negate(pb))
+            + _cross_zscore(_negate(ts_amt_std))
+            + _cross_zscore(_negate(ts_corr))
+        )
         result = _cross_rank(val).fillna(0.5)
         return result.sort_index()
 
@@ -234,12 +279,16 @@ class ValPbAmtCorrFactor(FactorBase):
 # 3. xa_qvix500_mom10_amt_corr
 # ═══════════════════════════════════════════════════════════════════════════════
 
-@FactorRegistry.register("xa_qvix500_mom10_amt_corr", aliases=["XA_QVIX500_MOM10_AMT_CORR"])
+
+@FactorRegistry.register(
+    "xa_qvix500_mom10_amt_corr", aliases=["XA_QVIX500_MOM10_AMT_CORR"]
+)
 class XaQvix500Mom10AmtCorrFactor(FactorBase):
     """跨资产风险状态 × 个股稳态动量。
 
     Formula: z(mul(negate(rv20), mom10)) + z(-amt_std_20) + z(-ts_corr_10)
     """
+
     name = "xa_qvix500_mom10_amt_corr"
     category = "strategy_a_novel"
     description = "跨资产风险×稳态动量"
@@ -257,14 +306,22 @@ class XaQvix500Mom10AmtCorrFactor(FactorBase):
                 return df[col].dropna()
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         if start_date is None:
             start_date = "2024-01-01"
         if end_date is None:
             end_date = "2026-06-30"
-        close = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close")
-        volume = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume")
-        amount = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="amount")
+        close = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close"
+        )
+        volume = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume"
+        )
+        amount = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="amount"
+        )
         close_index = _load_index_series(start_ymd=start_date, end_ymd=end_date)
         if close.empty or volume.empty or amount.empty or close_index.empty:
             return pd.DataFrame()
@@ -278,9 +335,11 @@ class XaQvix500Mom10AmtCorrFactor(FactorBase):
 
         ts_corr = close.T.rolling(10).corr(volume.T).T
         ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-        val = (_cross_zscore(qvix_term)
-               + _cross_zscore(_negate(ts_amt_std))
-               + _cross_zscore(_negate(ts_corr)))
+        val = (
+            _cross_zscore(qvix_term)
+            + _cross_zscore(_negate(ts_amt_std))
+            + _cross_zscore(_negate(ts_corr))
+        )
         result = _cross_rank(val).fillna(0.5)
         return result.sort_index()
 
@@ -289,12 +348,14 @@ class XaQvix500Mom10AmtCorrFactor(FactorBase):
 # 4. val_pb_corr_only
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 @FactorRegistry.register("val_pb_corr_only", aliases=["VAL_PB_CORR_ONLY"])
 class ValPbCorrOnlyFactor(FactorBase):
     """价值备选 — 低PB + 价量稳定。
 
     Formula: z(-pb) + z(-ts_corr_10)
     """
+
     name = "val_pb_corr_only"
     category = "strategy_a_novel"
     description = "低PB+价量稳定（简洁版）"
@@ -312,14 +373,22 @@ class ValPbCorrOnlyFactor(FactorBase):
                 return df[col].dropna()
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         if start_date is None:
             start_date = "2024-01-01"
         if end_date is None:
             end_date = "2026-06-30"
-        close = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close")
-        volume = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume")
-        pb = _load_panel("daily_basic", start_ymd=start_date, end_ymd=end_date, value_col="pb")
+        close = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close"
+        )
+        volume = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume"
+        )
+        pb = _load_panel(
+            "daily_basic", start_ymd=start_date, end_ymd=end_date, value_col="pb"
+        )
         if close.empty or volume.empty or pb.empty:
             return pd.DataFrame()
         ts_corr = close.T.rolling(10).corr(volume.T).T
@@ -332,12 +401,14 @@ class ValPbCorrOnlyFactor(FactorBase):
 # 5. corr_c10_only
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 @FactorRegistry.register("corr_c10_only", aliases=["CORR_C10_ONLY"])
 class CorrC10OnlyFactor(FactorBase):
     """价量稳定（纯corr）— 极简 baseline。
 
     Formula: z(-ts_corr_10)
     """
+
     name = "corr_c10_only"
     category = "strategy_a_novel"
     description = "价量稳定（纯corr）"
@@ -355,13 +426,19 @@ class CorrC10OnlyFactor(FactorBase):
                 return df[col].dropna()
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         if start_date is None:
             start_date = "2024-01-01"
         if end_date is None:
             end_date = "2026-06-30"
-        close = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close")
-        volume = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume")
+        close = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close"
+        )
+        volume = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume"
+        )
         if close.empty or volume.empty:
             return pd.DataFrame()
         ts_corr = close.T.rolling(10).corr(volume.T).T
@@ -374,12 +451,14 @@ class CorrC10OnlyFactor(FactorBase):
 # 6. corr_c10_vol60
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 @FactorRegistry.register("corr_c10_vol60", aliases=["CORR_C10_VOL60"])
 class CorrC10Vol60Factor(FactorBase):
     """价量稳定（含成交量稳定）— 中周期成交量稳定。
 
     Formula: z(-ts_corr_10) + z(-std(log(vol+1), 60d))
     """
+
     name = "corr_c10_vol60"
     category = "strategy_a_novel"
     description = "价量稳定+成交量稳定"
@@ -397,13 +476,19 @@ class CorrC10Vol60Factor(FactorBase):
                 return df[col].dropna()
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         if start_date is None:
             start_date = "2024-01-01"
         if end_date is None:
             end_date = "2026-06-30"
-        close = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close")
-        volume = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume")
+        close = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close"
+        )
+        volume = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume"
+        )
         if close.empty or volume.empty:
             return pd.DataFrame()
         ts_corr = close.T.rolling(10).corr(volume.T).T
@@ -417,6 +502,7 @@ class CorrC10Vol60Factor(FactorBase):
 # 7. llr_low_corr_amt
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 @FactorRegistry.register("llr_low_corr_amt", aliases=["LLR_LOW_CORR_AMT"])
 class LlrLowCorrAmtFactor(FactorBase):
     """低位压缩 + 价量稳定 + 成交额稳定。
@@ -424,6 +510,7 @@ class LlrLowCorrAmtFactor(FactorBase):
     Formula: z(-price_z_60) + z(-ts_corr_10) + z(-amt_std_20)
     where price_z_60 = (close - mean_60) / std_60
     """
+
     name = "llr_low_corr_amt"
     category = "strategy_a_novel"
     description = "低位+价量稳定+成交额稳定"
@@ -441,14 +528,22 @@ class LlrLowCorrAmtFactor(FactorBase):
                 return df[col].dropna()
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         if start_date is None:
             start_date = "2024-01-01"
         if end_date is None:
             end_date = "2026-06-30"
-        close = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close")
-        volume = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume")
-        amount = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="amount")
+        close = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close"
+        )
+        volume = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume"
+        )
+        amount = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="amount"
+        )
         if close.empty or volume.empty or amount.empty:
             return pd.DataFrame()
         # Price z-score (60d)
@@ -457,9 +552,11 @@ class LlrLowCorrAmtFactor(FactorBase):
         ts_z = (close - ts_mean) / ts_std.replace(0, np.nan)
         ts_corr = close.T.rolling(10).corr(volume.T).T
         ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-        val = (_cross_zscore(_negate(ts_z))
-               + _cross_zscore(_negate(ts_corr))
-               + _cross_zscore(_negate(ts_amt_std)))
+        val = (
+            _cross_zscore(_negate(ts_z))
+            + _cross_zscore(_negate(ts_corr))
+            + _cross_zscore(_negate(ts_amt_std))
+        )
         result = _cross_rank(val).fillna(0.5)
         return result.sort_index()
 
@@ -467,6 +564,7 @@ class LlrLowCorrAmtFactor(FactorBase):
 # ═══════════════════════════════════════════════════════════════════════════════
 # 8. v34a_simple
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 @FactorRegistry.register("v34a_simple", aliases=["V34A_SIMPLE"])
 class V34aSimpleFactor(FactorBase):
@@ -477,6 +575,7 @@ class V34aSimpleFactor(FactorBase):
       full = z(comp_a)*0.55 + z(-circ_mv)*0.15 + z(-turnover)*0.15 + z(-outflow)*0.15
       result = rank(full) → industry neutralized
     """
+
     name = "v34a_simple"
     category = "strategy_a_novel"
     description = "低位窄幅价量背离小市值低换手"
@@ -494,24 +593,58 @@ class V34aSimpleFactor(FactorBase):
                 return df[col].dropna()
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         if start_date is None:
             start_date = "2024-01-01"
         if end_date is None:
             end_date = "2026-06-30"
-        close = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close")
-        volume = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume")
-        amount = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="amount")
-        high = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="high")
-        low = _load_panel("stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="low")
-        circ_mv = _load_panel("daily_basic", start_ymd=start_date, end_ymd=end_date, value_col="circ_mv")
-        turnover_rate_f = _load_panel("daily_basic", start_ymd=start_date, end_ymd=end_date,
-                                      value_col="turnover_rate_f")
-        money_flow = _load_panel("money_flow", start_ymd=start_date, end_ymd=end_date,
-                                 value_col="large_net_inflow")
+        close = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="close"
+        )
+        volume = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="volume"
+        )
+        amount = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="amount"
+        )
+        high = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="high"
+        )
+        low = _load_panel(
+            "stock_daily", start_ymd=start_date, end_ymd=end_date, value_col="low"
+        )
+        circ_mv = _load_panel(
+            "daily_basic", start_ymd=start_date, end_ymd=end_date, value_col="circ_mv"
+        )
+        turnover_rate_f = _load_panel(
+            "daily_basic",
+            start_ymd=start_date,
+            end_ymd=end_date,
+            value_col="turnover_rate_f",
+        )
+        money_flow = _load_panel(
+            "money_flow",
+            start_ymd=start_date,
+            end_ymd=end_date,
+            value_col="large_net_inflow",
+        )
         ind_map = _load_industry_map()
 
-        if any(df.empty for df in [close, volume, amount, high, low, circ_mv, turnover_rate_f, money_flow]):
+        if any(
+            df.empty
+            for df in [
+                close,
+                volume,
+                amount,
+                high,
+                low,
+                circ_mv,
+                turnover_rate_f,
+                money_flow,
+            ]
+        ):
             return pd.DataFrame()
 
         # Price-volume correlation
@@ -524,14 +657,18 @@ class V34aSimpleFactor(FactorBase):
         llr = (close - ts_mean) / ts_std.replace(0, np.nan)
 
         # Composite A
-        comp_a = (_cross_zscore(_negate(ts_corr)) * 0.40
-                  + _cross_zscore(_negate(narrow)) * 0.30
-                  + _cross_zscore(_negate(llr)) * 0.30)
+        comp_a = (
+            _cross_zscore(_negate(ts_corr)) * 0.40
+            + _cross_zscore(_negate(narrow)) * 0.30
+            + _cross_zscore(_negate(llr)) * 0.30
+        )
         # Full composite
-        val = (_cross_zscore(comp_a) * 0.55
-               + _cross_zscore(_negate(circ_mv)) * 0.15
-               + _cross_zscore(_negate(turnover_rate_f)) * 0.15
-               + _cross_zscore(_negate(money_flow)) * 0.15)
+        val = (
+            _cross_zscore(comp_a) * 0.55
+            + _cross_zscore(_negate(circ_mv)) * 0.15
+            + _cross_zscore(_negate(turnover_rate_f)) * 0.15
+            + _cross_zscore(_negate(money_flow)) * 0.15
+        )
         raw = _cross_rank(val).fillna(0.5)
 
         # Apply industry neutralization

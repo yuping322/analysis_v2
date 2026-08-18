@@ -30,12 +30,15 @@ P6（2026-08-07）：默认数据源从 `AutoDataSource()` 换成
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from analysis_v2.data import View
@@ -79,7 +82,7 @@ def _write_to_cache(table: str, date: str, df: pd.DataFrame) -> None:
     opt-in 路径，不是给因子批量计算并发场景设计的（那条路径已改为
     write_cache=False，见 factors/defense_panel_base.py）。
     """
-    from analysis_v2.core.store.parquet import write_atomic_parquet  # noqa: PLC0415
+    from analysis_v2.core.store.parquet import write_atomic_parquet
 
     target = CACHE_DIR / "market_data" / "daily" / table / f"date={date}"
     target.mkdir(parents=True, exist_ok=True)
@@ -117,7 +120,7 @@ def fetch(
     if source is not None:
         ds = source
     else:
-        from analysis_v2.data import build_production_view  # noqa: PLC0415
+        from analysis_v2.data import build_production_view
 
         ds = build_production_view()
     method = getattr(ds, method_name)
@@ -134,7 +137,7 @@ def fetch(
     return df
 
 
-def load_event_panel(  # noqa: C901
+def load_event_panel(
     subdir: str,
     start_date: str | None = None,
     end_date: str | None = None,
@@ -185,7 +188,9 @@ def load_event_panel(  # noqa: C901
                 except FileNotFoundError:
                     continue
                 except PermissionError as e:
-                    logger.warning("load_event_panel: permission denied for %s: %s", fpath, e)
+                    logger.warning(
+                        "load_event_panel: permission denied for %s: %s", fpath, e
+                    )
                     continue
                 except Exception as e:
                     raise RuntimeError(f"corrupt parquet: {fpath}") from e
@@ -211,7 +216,7 @@ class EventLive:
         if source is not None:
             self._ds = source
         else:
-            from analysis_v2.data import build_production_view  # noqa: PLC0415
+            from analysis_v2.data import build_production_view
 
             self._ds = build_production_view()
 

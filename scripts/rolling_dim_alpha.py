@@ -16,18 +16,37 @@ from pathlib import Path
 
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 log = logging.getLogger("rolling_dim_alpha")
 
 ROOT = Path(__file__).resolve().parent.parent
-ALPHA_FILE = ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "merged_daily_alpha.csv"
+ALPHA_FILE = (
+    ROOT
+    / "data_cache"
+    / "temp"
+    / "evaluation"
+    / "market_analysis"
+    / "merged_daily_alpha.csv"
+)
 OUT_DIR = ROOT / "data_cache" / "temp" / "research" / "market_state"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 DIM_NAMES = [
-    "Defense", "Alpha", "SMB", "Theme", "Activity", "Oscillator",
-    "Growth", "Leverage", "Accounting", "Liquidity", "Efficiency",
-    "CashFlow", "Analyst",
+    "Defense",
+    "Alpha",
+    "SMB",
+    "Theme",
+    "Activity",
+    "Oscillator",
+    "Growth",
+    "Leverage",
+    "Accounting",
+    "Liquidity",
+    "Efficiency",
+    "CashFlow",
+    "Analyst",
 ]
 KEY_DIMS = ["SMB", "Theme", "Defense", "Activity", "Alpha"]
 
@@ -36,7 +55,9 @@ def main():
     log.info(f"Loading {ALPHA_FILE} ...")
     df = pd.read_csv(ALPHA_FILE, parse_dates=["date"])
     df = df.sort_values("date").set_index("date")
-    log.info(f"  shape: {df.shape}, range: {df.index.min().date()} → {df.index.max().date()}")
+    log.info(
+        f"  shape: {df.shape}, range: {df.index.min().date()} → {df.index.max().date()}"
+    )
 
     windows = [20, 60]
     panels = []
@@ -58,8 +79,10 @@ def main():
     for c in relevant:
         series = combined[c].dropna() * 10000
         period = c.split("_")[-1]
-        log.info(f"  {c}: mean={series.mean():+.2f} bp, std={series.std():.2f}, "
-                 f"min={series.min():+.2f}, max={series.max():+.2f}")
+        log.info(
+            f"  {c}: mean={series.mean():+.2f} bp, std={series.std():.2f}, "
+            f"min={series.min():+.2f}, max={series.max():+.2f}"
+        )
 
 
 if __name__ == "__main__":

@@ -9,7 +9,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.signals.extreme import BIASExtremeSignal, CCISignal, KDJSignal, WRSignal
+from analysis_v2.signals.extreme import (
+    BIASExtremeSignal,
+    CCISignal,
+    KDJSignal,
+    WRSignal,
+)
 
 EXPECTED_COLS = ["date", "type", "direction", "strength", "metadata"]
 
@@ -35,10 +40,30 @@ def _make_ohlcv(n=200, seed=42):
 
 
 SIGNAL_CASES = [
-    (BIASExtremeSignal, {"window": 6, "overbought": 5, "oversold": -5}, "bias_extreme", "extreme"),
-    (KDJSignal, {"n": 9, "m1": 3, "m2": 3, "overbought": 80, "oversold": 20}, "kdj_signal", "extreme"),
-    (WRSignal, {"window": 14, "overbought": -20, "oversold": -80}, "wr_signal", "extreme"),
-    (CCISignal, {"window": 14, "overbought": 100, "oversold": -100}, "cci_signal", "extreme"),
+    (
+        BIASExtremeSignal,
+        {"window": 6, "overbought": 5, "oversold": -5},
+        "bias_extreme",
+        "extreme",
+    ),
+    (
+        KDJSignal,
+        {"n": 9, "m1": 3, "m2": 3, "overbought": 80, "oversold": 20},
+        "kdj_signal",
+        "extreme",
+    ),
+    (
+        WRSignal,
+        {"window": 14, "overbought": -20, "oversold": -80},
+        "wr_signal",
+        "extreme",
+    ),
+    (
+        CCISignal,
+        {"window": 14, "overbought": 100, "oversold": -100},
+        "cci_signal",
+        "extreme",
+    ),
 ]
 
 

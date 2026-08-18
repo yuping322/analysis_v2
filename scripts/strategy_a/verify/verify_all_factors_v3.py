@@ -20,22 +20,31 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import importlib
 
 MODULES = [
-    "analysis_v2.factors.strategy_a", "analysis_v2.factors.strategy_a_novel",
-    "analysis_v2.factors.defense_vpin", "analysis_v2.factors.defense_sentiment",
-    "analysis_v2.factors.defense_sentiment_ext", "analysis_v2.factors.defense_value",
-    "analysis_v2.factors.defense_dividend", "analysis_v2.factors.defense_liquidity_ext",
-    "analysis_v2.factors.defense_event", "analysis_v2.factors.defense_sector",
-    "analysis_v2.factors.defense_fund_flow", "analysis_v2.factors.defense_composite",
+    "analysis_v2.factors.strategy_a",
+    "analysis_v2.factors.strategy_a_novel",
+    "analysis_v2.factors.defense_vpin",
+    "analysis_v2.factors.defense_sentiment",
+    "analysis_v2.factors.defense_sentiment_ext",
+    "analysis_v2.factors.defense_value",
+    "analysis_v2.factors.defense_dividend",
+    "analysis_v2.factors.defense_liquidity_ext",
+    "analysis_v2.factors.defense_event",
+    "analysis_v2.factors.defense_sector",
+    "analysis_v2.factors.defense_fund_flow",
+    "analysis_v2.factors.defense_composite",
     "analysis_v2.factors.macro_beta",
 ]
 for m in MODULES:
-    try: importlib.import_module(m)
-    except Exception: pass
+    try:
+        importlib.import_module(m)
+    except Exception:
+        pass
 
 from analysis_v2.factors.base import FactorRegistry
 
 reg = FactorRegistry
 FACTOR_DIR = PROJECT_ROOT / "analysis_v2" / "factors"
+
 
 # ── 1. Module structural analysis ──
 def count_factors_in_file(fpath):
@@ -48,16 +57,25 @@ def count_factors_in_file(fpath):
                 classes.append(name)
     return classes
 
+
 print("=" * 72)
 print("  1. Module Structure — FactorBase subclasses per file")
 print("=" * 72)
 
 files_to_check = [
-    "strategy_a.py", "strategy_a_novel.py",
-    "defense_vpin.py", "defense_sentiment.py", "defense_sentiment_ext.py",
-    "defense_value.py", "defense_dividend.py", "defense_liquidity_ext.py",
-    "defense_event.py", "defense_sector.py", "defense_fund_flow.py",
-    "defense_composite.py", "macro_beta.py",
+    "strategy_a.py",
+    "strategy_a_novel.py",
+    "defense_vpin.py",
+    "defense_sentiment.py",
+    "defense_sentiment_ext.py",
+    "defense_value.py",
+    "defense_dividend.py",
+    "defense_liquidity_ext.py",
+    "defense_event.py",
+    "defense_sector.py",
+    "defense_fund_flow.py",
+    "defense_composite.py",
+    "macro_beta.py",
 ]
 
 all_classes = {}
@@ -75,7 +93,7 @@ print(f"\n  Total FactorBase subclasses: {total_factor_classes}")
 print(f"  Total registered factors:    {len(reg.list_factors())}")
 
 # ── 2. Original → FactorBase Name Mapping ──
-print(f"\n{'='*72}")
+print(f"\n{'=' * 72}")
 print("  2. Name Mapping: original → FactorBase")
 print("=" * 72)
 
@@ -208,7 +226,9 @@ for orig_name, fb_name in sorted(NAME_MAP.items()):
     except Exception:
         mapped_fail.append((orig_name, fb_name))
 
-print(f"  Coverage: {mapped_ok}/{len(NAME_MAP)} ({100*mapped_ok/len(NAME_MAP):.1f}%)")
+print(
+    f"  Coverage: {mapped_ok}/{len(NAME_MAP)} ({100 * mapped_ok / len(NAME_MAP):.1f}%)"
+)
 if mapped_fail:
     print(f"\n  Unmapped ({len(mapped_fail)}):")
     for orig, fb in mapped_fail:
@@ -225,18 +245,19 @@ for orig_name, fb_name in mapped_fail:
         print(f"    {orig_name} (tried as {fb_name})")
 
 # ── 3. Cross-validation using panel data ──
-print(f"\n{'='*72}")
+print(f"\n{'=' * 72}")
 print("  3. Cross-validation (panel formula vs FactorBase)")
 print("=" * 72)
 
 try:
     from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data
+
     print("  Loading panel data...", flush=True)
     c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc = load_raw_data(
         "data_cache", "2025-09-01", "2026-06-01"
     )
 
-    size_mb = (c.memory_usage(deep=True).sum() / 1024 / 1024)
+    size_mb = c.memory_usage(deep=True).sum() / 1024 / 1024
     print(f"  OK: c={c.shape} ({size_mb:.0f}MB), rets={rets.shape}")
 
     # Pick sample stock
@@ -267,8 +288,12 @@ try:
                     a, b = panel_val.loc[common], fb_val.loc[common]
                     diff = (a - b).abs()
                     match = (diff < 1e-10).mean()
-                    checks.append(("defense_profitability", match, len(common), diff.max()))
-                    print(f"  defense_profitability: match={match*100:.1f}% n={len(common)} max_diff={diff.max():.2e}")
+                    checks.append(
+                        ("defense_profitability", match, len(common), diff.max())
+                    )
+                    print(
+                        f"  defense_profitability: match={match * 100:.1f}% n={len(common)} max_diff={diff.max():.2e}"
+                    )
         except Exception as e:
             checks.append(("defense_profitability", 0, 0, 0))
             print(f"  defense_profitability: ERROR {e}")
@@ -288,8 +313,12 @@ try:
                     a, b = panel_val.loc[common], fb_val.loc[common]
                     diff = (a - b).abs()
                     match = (diff < 1e-10).mean()
-                    checks.append(("defense_vol_abnormality", match, len(common), diff.max()))
-                    print(f"  defense_vol_abnormality: match={match*100:.1f}% n={len(common)} max_diff={diff.max():.2e}")
+                    checks.append(
+                        ("defense_vol_abnormality", match, len(common), diff.max())
+                    )
+                    print(
+                        f"  defense_vol_abnormality: match={match * 100:.1f}% n={len(common)} max_diff={diff.max():.2e}"
+                    )
         except Exception as e:
             checks.append(("defense_vol_abnormality", 0, 0, 0))
             print(f"  defense_vol_abnormality: ERROR {e}")
@@ -308,8 +337,12 @@ try:
                     a, b = panel_val.loc[common], fb_val.loc[common]
                     diff = (a - b).abs()
                     match = (diff < 1e-10).mean()
-                    checks.append(("defense_amount_abnormality", match, len(common), diff.max()))
-                    print(f"  defense_amount_abnormality: match={match*100:.1f}% n={len(common)} max_diff={diff.max():.2e}")
+                    checks.append(
+                        ("defense_amount_abnormality", match, len(common), diff.max())
+                    )
+                    print(
+                        f"  defense_amount_abnormality: match={match * 100:.1f}% n={len(common)} max_diff={diff.max():.2e}"
+                    )
         except Exception as e:
             checks.append(("defense_amount_abnormality", 0, 0, 0))
             print(f"  defense_amount_abnormality: ERROR {e}")
@@ -329,8 +362,12 @@ try:
                     a, b = panel_val.loc[common], fb_val.loc[common]
                     diff = (a - b).abs()
                     match = (diff < 1e-10).mean()
-                    checks.append(("defense_amount_trend", match, len(common), diff.max()))
-                    print(f"  defense_amount_trend: match={match*100:.1f}% n={len(common)} max_diff={diff.max():.2e}")
+                    checks.append(
+                        ("defense_amount_trend", match, len(common), diff.max())
+                    )
+                    print(
+                        f"  defense_amount_trend: match={match * 100:.1f}% n={len(common)} max_diff={diff.max():.2e}"
+                    )
         except Exception as e:
             checks.append(("defense_amount_trend", 0, 0, 0))
             print(f"  defense_amount_trend: ERROR {e}")
@@ -349,8 +386,12 @@ try:
                     a, b = panel_val.loc[common], fb_val.loc[common]
                     diff = (a - b).abs()
                     match = (diff < 1e-10).mean()
-                    checks.append(("defense_vol_deviation", match, len(common), diff.max()))
-                    print(f"  defense_vol_deviation: match={match*100:.1f}% n={len(common)} max_diff={diff.max():.2e}")
+                    checks.append(
+                        ("defense_vol_deviation", match, len(common), diff.max())
+                    )
+                    print(
+                        f"  defense_vol_deviation: match={match * 100:.1f}% n={len(common)} max_diff={diff.max():.2e}"
+                    )
         except Exception as e:
             checks.append(("defense_vol_deviation", 0, 0, 0))
             print(f"  defense_vol_deviation: ERROR {e}")
@@ -373,7 +414,9 @@ try:
                     diff = (a - b).abs()
                     match = (diff < 1e-10).mean()
                     checks.append(("defense_vpin_5", match, len(common), diff.max()))
-                    print(f"  defense_vpin_5: match={match*100:.1f}% n={len(common)} max_diff={diff.max():.2e}")
+                    print(
+                        f"  defense_vpin_5: match={match * 100:.1f}% n={len(common)} max_diff={diff.max():.2e}"
+                    )
         except Exception as e:
             checks.append(("defense_vpin_5", 0, 0, 0))
             print(f"  defense_vpin_5: ERROR {e}")
@@ -384,14 +427,17 @@ try:
     for name, match, n, mx in checks:
         status = "OK" if match > 0.99 else "MISMATCH"
         all_ok = all_ok and (match > 0.99)
-        print(f"    {name:<30} {match*100:>5.1f}% ({n:>4}d) max_diff={mx:.2e}  {status}")
+        print(
+            f"    {name:<30} {match * 100:>5.1f}% ({n:>4}d) max_diff={mx:.2e}  {status}"
+        )
     print(f"\n  Overall: {'ALL PASS [OK]' if all_ok else 'SOME FAILURES [NEED FIX]'}")
 
 except Exception as e:
     import traceback
+
     print(f"  Cross-validation FAILED: {e}")
     traceback.print_exc()
 
-print(f"\n{'='*72}")
+print(f"\n{'=' * 72}")
 print("  Verification complete")
 print("=" * 72)

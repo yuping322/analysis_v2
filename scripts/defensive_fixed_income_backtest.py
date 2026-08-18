@@ -74,7 +74,7 @@ def load_etf_prices(
             if not sub.empty:
                 sub["date"] = date
                 records.append(sub)
-        except Exception:  # noqa: S112
+        except Exception:
             continue
 
     if not records:
@@ -119,7 +119,9 @@ def calc_metrics(equity: pd.Series) -> dict:
 
     # 年化收益
     years = (equity.index[-1] - equity.index[0]).days / 365.25
-    annual_return = ((capital_final / capital_init) ** (1 / years) - 1) * 100 if years > 0 else 0.0
+    annual_return = (
+        ((capital_final / capital_init) ** (1 / years) - 1) * 100 if years > 0 else 0.0
+    )
 
     # 年化波动率
     annual_vol = float(daily_returns.std() * np.sqrt(252) * 100)
@@ -140,9 +142,7 @@ def calc_metrics(equity: pd.Series) -> dict:
     # Sortino 比率
     downside = daily_returns[daily_returns < 0]
     downside_std = downside.std() if len(downside) > 0 else 1e-10
-    sortino = float(
-        (daily_returns.mean() - rf_daily) / downside_std * np.sqrt(252)
-    )
+    sortino = float((daily_returns.mean() - rf_daily) / downside_std * np.sqrt(252))
 
     # Calmar 比率
     calmar = float(annual_return / abs(max_dd)) if abs(max_dd) > 1e-10 else 0.0
@@ -151,12 +151,20 @@ def calc_metrics(equity: pd.Series) -> dict:
     monthly_returns = equity.resample("ME").last().pct_change().dropna() * 100
     winning_months = monthly_returns[monthly_returns > 0]
     losing_months = monthly_returns[monthly_returns < 0]
-    monthly_win_rate = len(winning_months) / len(monthly_returns) * 100 if len(monthly_returns) > 0 else 0.0
+    monthly_win_rate = (
+        len(winning_months) / len(monthly_returns) * 100
+        if len(monthly_returns) > 0
+        else 0.0
+    )
 
     # 月胜率／平均盈亏
     avg_gain = float(winning_months.mean()) if len(winning_months) > 0 else 0.0
     avg_loss = float(losing_months.mean()) if len(losing_months) > 0 else 0.0
-    profit_factor = abs(float(winning_months.sum() / losing_months.sum())) if losing_months.sum() != 0 else float("inf")
+    profit_factor = (
+        abs(float(winning_months.sum() / losing_months.sum()))
+        if losing_months.sum() != 0
+        else float("inf")
+    )
 
     return {
         "total_return": round(total_return, 4),
@@ -169,13 +177,15 @@ def calc_metrics(equity: pd.Series) -> dict:
         "win_rate": round(monthly_win_rate, 2),
         "avg_gain": round(avg_gain, 4),
         "avg_loss": round(avg_loss, 4),
-        "profit_factor": round(profit_factor, 4) if profit_factor != float("inf") else -1,
+        "profit_factor": round(profit_factor, 4)
+        if profit_factor != float("inf")
+        else -1,
         "monthly_return_mean": round(float(monthly_returns.mean()), 4),
         "monthly_win_rate": round(monthly_win_rate, 2),
     }
 
 
-def run_backtest(  # noqa: C901, PLR0912, PLR0915
+def run_backtest(
     initial_capital: float = 1_000_000,
     start: str = "2023-01-01",
     end: str = "2025-12-31",
@@ -226,7 +236,9 @@ def run_backtest(  # noqa: C901, PLR0912, PLR0915
     for i, rb_date in enumerate(rebalance_dates):
         # 当前调仓日价格
         prices = price_panel.loc[rb_date]
-        available_etfs = [c for c in etf_codes if c in price_panel.columns and pd.notna(prices[c])]
+        available_etfs = [
+            c for c in etf_codes if c in price_panel.columns and pd.notna(prices[c])
+        ]
 
         # 动态权重：不可用的 ETF → weight redistributed to 国债
         weights = dict(TARGET_WEIGHTS)
@@ -351,7 +363,7 @@ def run_backtest(  # noqa: C901, PLR0912, PLR0915
         "status": "ok",
         "strategy": {
             "name": "防守底仓国债固收+",
-            "weights": {k: f"{v*100:.0f}%" for k, v in TARGET_WEIGHTS.items()},
+            "weights": {k: f"{v * 100:.0f}%" for k, v in TARGET_WEIGHTS.items()},
             "rebalance": "monthly",
             "threshold": REBALANCE_THRESHOLD,
         },
@@ -363,9 +375,7 @@ def run_backtest(  # noqa: C901, PLR0912, PLR0915
             "n_trading_days": len(trading_days),
         },
         "metrics": metrics,
-        "equity_curve": {
-            str(k.date()): round(float(v), 2) for k, v in equity.items()
-        },
+        "equity_curve": {str(k.date()): round(float(v), 2) for k, v in equity.items()},
     }
     results["run_time_s"] = round(time.time() - t0, 2)
 
@@ -423,9 +433,9 @@ def write_output(results: dict) -> Path:
 
 | 项目 | 值 |
 |---|---|
-| 策略名称 | {results['strategy']['name']} |
-| 再平衡频率 | {results['strategy']['rebalance']} |
-| 偏离阈值 | {results['strategy']['threshold'] * 100:.0f}% |
+| 策略名称 | {results["strategy"]["name"]} |
+| 再平衡频率 | {results["strategy"]["rebalance"]} |
+| 偏离阈值 | {results["strategy"]["threshold"] * 100:.0f}% |
 
 ### 目标权重
 
@@ -437,30 +447,30 @@ def write_output(results: dict) -> Path:
 
 | 项目 | 值 |
 |---|---|
-| 开始 | {period['start']} |
-| 结束 | {period['end']} |
-| 年数 | {period['years']:.2f} |
-| 交易日 | {p['n_trading_days']} |
-| 调仓次数 | {p['n_rebalances']} |
+| 开始 | {period["start"]} |
+| 结束 | {period["end"]} |
+| 年数 | {period["years"]:.2f} |
+| 交易日 | {p["n_trading_days"]} |
+| 调仓次数 | {p["n_rebalances"]} |
 
 ## 组合表现
 
 | 指标 | 值 |
 |---|---|
-| 初始资金 | ¥{p['initial_capital']:,.0f} |
-| 结束资金 | ¥{p['final_value']:,.0f} |
-| 总收益 | {m['total_return']:.2f}% |
-| **年化收益** | **{m['annual_return']:.2f}%** |
-| 年化波动率 | {m['annual_volatility']:.2f}% |
-| **最大回撤** | **{m['max_drawdown']:.2f}%** |
-| **夏普比率** | **{m['sharpe_ratio']:.2f}** |
-| Sortino 比率 | {m['sortino_ratio']:.2f} |
-| Calmar 比率 | {m['calmar_ratio']:.2f} |
-| 月胜率 | {m['monthly_win_rate']:.1f}% |
-| 月均收益 | {m['monthly_return_mean']:.2f}% |
-| 平均盈利月 | {m['avg_gain']:.2f}% |
-| 平均亏损月 | {m['avg_loss']:.2f}% |
-| 盈亏比 | {m['profit_factor']:.2f} |
+| 初始资金 | ¥{p["initial_capital"]:,.0f} |
+| 结束资金 | ¥{p["final_value"]:,.0f} |
+| 总收益 | {m["total_return"]:.2f}% |
+| **年化收益** | **{m["annual_return"]:.2f}%** |
+| 年化波动率 | {m["annual_volatility"]:.2f}% |
+| **最大回撤** | **{m["max_drawdown"]:.2f}%** |
+| **夏普比率** | **{m["sharpe_ratio"]:.2f}** |
+| Sortino 比率 | {m["sortino_ratio"]:.2f} |
+| Calmar 比率 | {m["calmar_ratio"]:.2f} |
+| 月胜率 | {m["monthly_win_rate"]:.1f}% |
+| 月均收益 | {m["monthly_return_mean"]:.2f}% |
+| 平均盈利月 | {m["avg_gain"]:.2f}% |
+| 平均亏损月 | {m["avg_loss"]:.2f}% |
+| 盈亏比 | {m["profit_factor"]:.2f} |
 
 ## 数据说明
 
@@ -468,7 +478,7 @@ def write_output(results: dict) -> Path:
 - 红利ETF (510880.SH) 仅在 2026-07+ 有数据，此前期间权重均分至国债ETF
 - 无风险利率: 2%/年
 - 不考虑交易费用和滑点
-- 回测时间: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}
+- 回测时间: {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")}
 """
     (out_dir / "report.md").write_text(report)
 

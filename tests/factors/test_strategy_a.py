@@ -48,14 +48,19 @@ def ohlcv_df(close_series: pd.Series) -> pd.DataFrame:
     high = close * (1 + np.abs(rets) * 1.5 + 0.005 * rng.random(n))
     low = close * (1 - np.abs(rets) * 1.5 - 0.005 * rng.random(n))
     amount = close * rng.uniform(1e7, 5e8, n)
-    return pd.DataFrame({
-        "date": dates, "symbol": "TEST.XSHE",
-        "open": close * (1 - 0.005 * rng.random(n)),
-        "high": high, "low": low, "close": close,
-        "volume": rng.uniform(1e6, 5e7, n),
-        "amount": amount,
-        "adjust": "qfq",
-    })
+    return pd.DataFrame(
+        {
+            "date": dates,
+            "symbol": "TEST.XSHE",
+            "open": close * (1 - 0.005 * rng.random(n)),
+            "high": high,
+            "low": low,
+            "close": close,
+            "volume": rng.uniform(1e6, 5e7, n),
+            "amount": amount,
+            "adjust": "qfq",
+        }
+    )
 
 
 # ── 1. Look-ahead bias tests ─────────────────────
@@ -66,27 +71,32 @@ class TestNoLookaheadBias:
 
     def assert_point_in_time_invariant(self, compute_fn, *args, **kwargs):
         """Generic PIT test: set future data to NaN, factor at t must not change."""
-        raise NotImplementedError("Override in subclass or use specific tests")
+        msg = "Override in subclass or use specific tests"
+        raise NotImplementedError(msg)
 
     def test_defense_profitability_point_in_time(self, close_series: pd.Series):
         rets = close_series.pct_change()
         result = (rets > 0).rolling(window=20, min_periods=5).mean()
         for t in range(30, len(close_series)):
             masked = close_series.copy()
-            masked.iloc[t + 1:] = np.nan
+            masked.iloc[t + 1 :] = np.nan
             rets_masked = masked.pct_change()
             result_masked = (rets_masked > 0).rolling(window=20, min_periods=5).mean()
             if not (np.isnan(result.iloc[t]) or np.isnan(result_masked.iloc[t])):
-                assert abs(result.iloc[t] - result_masked.iloc[t]) < 1e-10,                     f"Look-ahead bias at t={t}"
+                assert abs(result.iloc[t] - result_masked.iloc[t]) < 1e-10, (
+                    f"Look-ahead bias at t={t}"
+                )
 
     def test_vol_60_point_in_time(self, close_series: pd.Series):
         vol_60 = _compute_vol_60(close_series)
         for t in range(65, len(close_series)):
             masked = close_series.copy()
-            masked.iloc[t + 1:] = np.nan
+            masked.iloc[t + 1 :] = np.nan
             vol_masked = _compute_vol_60(masked)
             if not (np.isnan(vol_60.iloc[t]) or np.isnan(vol_masked.iloc[t])):
-                assert abs(vol_60.iloc[t] - vol_masked.iloc[t]) < 1e-10,                     f"Look-ahead bias in vol_60 at t={t}"
+                assert abs(vol_60.iloc[t] - vol_masked.iloc[t]) < 1e-10, (
+                    f"Look-ahead bias in vol_60 at t={t}"
+                )
 
     def test_liquidity_amihud_point_in_time(self, ohlcv_df: pd.DataFrame):
         close = ohlcv_df["close"]
@@ -95,25 +105,38 @@ class TestNoLookaheadBias:
         amihud = ret_abs / amount.replace(0, np.nan) * 1e8
         for t in range(5, len(close)):
             close_masked = close.copy()
-            close_masked.iloc[t + 1:] = np.nan
+            close_masked.iloc[t + 1 :] = np.nan
             amount_masked = amount.copy()
-            amount_masked.iloc[t + 1:] = np.nan
+            amount_masked.iloc[t + 1 :] = np.nan
             ret_abs_m = close_masked.pct_change().abs()
             amihud_m = ret_abs_m / amount_masked.replace(0, np.nan) * 1e8
             if not (np.isnan(amihud.iloc[t]) or np.isnan(amihud_m.iloc[t])):
-                assert abs(amihud.iloc[t] - amihud_m.iloc[t]) < 1e-10,                     f"Look-ahead bias in amihud at t={t}"
+                assert abs(amihud.iloc[t] - amihud_m.iloc[t]) < 1e-10, (
+                    f"Look-ahead bias in amihud at t={t}"
+                )
 
     def test_no_shift_in_compute_code(self):
         """Verify compute methods use pct_change() or helpers, not shift(-1)."""
         import inspect
         import analysis_v2.factors.strategy_a as mod
+
         for name, obj in inspect.getmembers(mod, inspect.isclass):
-            if hasattr(obj, 'compute') and getattr(obj, '__module__', '') == mod.__name__:
+            if (
+                hasattr(obj, "compute")
+                and getattr(obj, "__module__", "") == mod.__name__
+            ):
                 src = inspect.getsource(obj.compute)
                 assert "shift(-1)" not in src, f"{name}.compute has shift(-1)!"
                 # Some factors call helpers (_compute_vol_60, _fetch_money_flow)
                 # which internally use pct_change() -- that's fine
-                if name in ('DefensePriceStabilityFactor', 'FlowNetMom20Factor', 'DefenseAccrualProxyFactor', 'DefenseQualityRawFactor', 'StrategyACompositeFactor', 'YoyEpsQFactor'):
+                if name in (
+                    "DefensePriceStabilityFactor",
+                    "FlowNetMom20Factor",
+                    "DefenseAccrualProxyFactor",
+                    "DefenseQualityRawFactor",
+                    "StrategyACompositeFactor",
+                    "YoyEpsQFactor",
+                ):
                     continue  # Uses _compute_vol_60 or _fetch_money_flow internally
                 assert "pct_change()" in src, f"{name}.compute missing pct_change()!"
 
@@ -192,11 +215,13 @@ class TestDimQualityComposite:
         z_vol = _robust_zscore(vol_60.ffill().fillna(0))
         dqr = -z_vol
         dps = 1.0 / (1.0 + z_vol.abs())
-        expected = pd.DataFrame({
-            "dp": _robust_zscore(dp.ffill().fillna(0)),
-            "dqr": _robust_zscore(dqr.ffill().fillna(0)),
-            "dps": _robust_zscore(dps.ffill().fillna(0)),
-        }).mean(axis=1, skipna=True)
+        expected = pd.DataFrame(
+            {
+                "dp": _robust_zscore(dp.ffill().fillna(0)),
+                "dqr": _robust_zscore(dqr.ffill().fillna(0)),
+                "dps": _robust_zscore(dps.ffill().fillna(0)),
+            }
+        ).mean(axis=1, skipna=True)
         assert not expected.dropna().empty
 
 
@@ -247,6 +272,7 @@ class TestEdgeCases:
 
     def test_registry_names(self):
         from analysis_v2.factors.base import FactorRegistry
+
         f1 = FactorRegistry.get("defense_profitability")
         assert f1.name == "defense_profitability"
         assert f1.category == "strategy_a"

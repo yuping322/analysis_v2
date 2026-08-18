@@ -26,7 +26,7 @@ CASH_CODE = "511880.SH"
 BENCH_CODE = "000300.SH"
 
 COMM = 0.0003  # ETF commission per side
-SLIP = 0.001   # ETF slippage per side
+SLIP = 0.001  # ETF slippage per side
 TC = (COMM + SLIP) * 2  # total cost per round-trip
 
 OUT = Path("data_cache/temp/reports/rsrs_top_gate")
@@ -34,16 +34,35 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 # 27 ETFs from v3_final
 ETFS = {
-    "510300.SH": "沪深300", "510050.SH": "上证50", "510500.SH": "中证500",
-    "512100.SH": "中证1000", "159915.SZ": "创业板", "588000.SH": "科创50",
-    "512880.SH": "证券", "512800.SH": "银行", "512200.SH": "房地产",
-    "512690.SH": "酒", "159928.SZ": "消费", "512010.SH": "医药",
-    "512170.SH": "医疗", "512760.SH": "芯片", "512480.SH": "半导体",
-    "515700.SH": "新能源车", "515030.SH": "新能源车2", "515050.SH": "通信",
-    "159980.SZ": "有色", "518880.SH": "黄金", "513100.SH": "纳指",
-    "513500.SH": "标普500", "513050.SH": "中概互联网", "513180.SH": "恒生科技",
-    "511010.SH": "国债", "511220.SH": "城投债", "511880.SH": "货币",
+    "510300.SH": "沪深300",
+    "510050.SH": "上证50",
+    "510500.SH": "中证500",
+    "512100.SH": "中证1000",
+    "159915.SZ": "创业板",
+    "588000.SH": "科创50",
+    "512880.SH": "证券",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
+    "512690.SH": "酒",
+    "159928.SZ": "消费",
+    "512010.SH": "医药",
+    "512170.SH": "医疗",
+    "512760.SH": "芯片",
+    "512480.SH": "半导体",
+    "515700.SH": "新能源车",
+    "515030.SH": "新能源车2",
+    "515050.SH": "通信",
+    "159980.SZ": "有色",
+    "518880.SH": "黄金",
+    "513100.SH": "纳指",
+    "513500.SH": "标普500",
+    "513050.SH": "中概互联网",
+    "513180.SH": "恒生科技",
+    "511010.SH": "国债",
+    "511220.SH": "城投债",
+    "511880.SH": "货币",
 }
+
 
 # ── Data loading ────────────────────────────────────────────────────────────
 def load_data():
@@ -57,9 +76,12 @@ def load_data():
             WHERE etf_code IN ({codes})
               AND date >= '{START}' AND date <= '{END}'"""
     ).fetchdf()
-    etf = etf.drop_duplicates(["d", "s"]).pivot(
-        index="d", columns="s", values="close"
-    ).sort_index().ffill()
+    etf = (
+        etf.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .ffill()
+    )
     etf.index = pd.to_datetime(etf.index)
     cols = [c for c in ETFS if c in etf.columns]
     etf = etf[cols]
@@ -180,8 +202,10 @@ def metrics(nav: pd.Series, bench: pd.Series = None) -> dict:
 def year_table(year_dicts: dict) -> str:
     """Build year-by-year table. Input: {name: {year: ret, ...}, ...}"""
     years = sorted(set().union(*(d.keys() for d in year_dicts.values())))
-    lines = ["| Year | " + " | ".join(year_dicts) + " |",
-             "|------|" + "|".join("---:" for _ in year_dicts) + "|"]
+    lines = [
+        "| Year | " + " | ".join(year_dicts) + " |",
+        "|------|" + "|".join("---:" for _ in year_dicts) + "|",
+    ]
     for y in years:
         vals = []
         for k in year_dicts:
@@ -195,11 +219,15 @@ def year_table(year_dicts: dict) -> str:
 
 
 # ── Backtest engines ────────────────────────────────────────────────────────
-def backtest_baseline(etf: pd.DataFrame, scores: pd.DataFrame) -> tuple[pd.Series, float]:
+def backtest_baseline(
+    etf: pd.DataFrame, scores: pd.DataFrame
+) -> tuple[pd.Series, float]:
     """Baseline: monthly rebalance, top-3 by score. Returns (nav, pct_in_market)."""
     dates = etf.index.tolist()
     nav = pd.Series(1.0, index=dates)
-    rebal_dates = set(pd.date_range(dates[0], dates[-1], freq=FREQ).intersection(etf.index))
+    rebal_dates = set(
+        pd.date_range(dates[0], dates[-1], freq=FREQ).intersection(etf.index)
+    )
     positions = []
     days_in = 0
     for i, t in enumerate(dates):
@@ -217,11 +245,17 @@ def backtest_baseline(etf: pd.DataFrame, scores: pd.DataFrame) -> tuple[pd.Serie
             nav.iloc[i] = nav.iloc[i - 1]
 
         if t in rebal_dates:
-            pk = scores.loc[y].dropna().sort_values(ascending=False).head(TOP_K).index.tolist()
+            pk = (
+                scores.loc[y]
+                .dropna()
+                .sort_values(ascending=False)
+                .head(TOP_K)
+                .index.tolist()
+            )
             if pk:
                 ew = 1 / len(pk)
                 positions = [(c, ew) for c in pk]
-                nav.iloc[i] *= (1 - TC)
+                nav.iloc[i] *= 1 - TC
             else:
                 positions = []
     pct_in = days_in / (len(dates) - 1) * 100
@@ -235,7 +269,9 @@ def backtest_rsrs_gate(
     if KEEP → maintain positions. Monthly rebalance selection when in BUY."""
     dates = etf.index.tolist()
     nav = pd.Series(1.0, index=dates)
-    rebal_dates = set(pd.date_range(dates[0], dates[-1], freq=FREQ).intersection(etf.index))
+    rebal_dates = set(
+        pd.date_range(dates[0], dates[-1], freq=FREQ).intersection(etf.index)
+    )
     positions = []
     regime = "BUY"  # current RSRS regime
     days_in = 0
@@ -268,11 +304,17 @@ def backtest_rsrs_gate(
 
         # Monthly rebalance only when regime == BUY
         if t in rebal_dates and regime == "BUY":
-            pk = scores.loc[y].dropna().sort_values(ascending=False).head(TOP_K).index.tolist()
+            pk = (
+                scores.loc[y]
+                .dropna()
+                .sort_values(ascending=False)
+                .head(TOP_K)
+                .index.tolist()
+            )
             if pk:
                 ew = 1 / len(pk)
                 positions = [(c, ew) for c in pk]
-                nav.iloc[i] *= (1 - TC)
+                nav.iloc[i] *= 1 - TC
             else:
                 positions = []
     pct_in = days_in / (len(dates) - 1) * 100
@@ -286,7 +328,9 @@ def backtest_rsrs_ma(
     ma20 = idx_close.rolling(20).mean()
     dates = etf.index.tolist()
     nav = pd.Series(1.0, index=dates)
-    rebal_dates = set(pd.date_range(dates[0], dates[-1], freq=FREQ).intersection(etf.index))
+    rebal_dates = set(
+        pd.date_range(dates[0], dates[-1], freq=FREQ).intersection(etf.index)
+    )
     positions = []
     regime = "BUY"
     days_in = 0
@@ -322,11 +366,17 @@ def backtest_rsrs_ma(
             nav.iloc[i] = nav.iloc[i - 1] * (1 + cash_ret)
 
         if t in rebal_dates and regime == "BUY":
-            pk = scores.loc[y].dropna().sort_values(ascending=False).head(TOP_K).index.tolist()
+            pk = (
+                scores.loc[y]
+                .dropna()
+                .sort_values(ascending=False)
+                .head(TOP_K)
+                .index.tolist()
+            )
             if pk:
                 ew = 1 / len(pk)
                 positions = [(c, ew) for c in pk]
-                nav.iloc[i] *= (1 - TC)
+                nav.iloc[i] *= 1 - TC
             else:
                 positions = []
     pct_in = days_in / (len(dates) - 1) * 100
@@ -404,7 +454,9 @@ def main():
     lines.append(f"| Min  | {rsrs.min():.4f} |")
     lines.append(f"| Max  | {rsrs.max():.4f} |")
     lines.append(f"| > +{THRESH} (BUY) | {sig_buy} days ({sig_buy / len(rsrs):.1%}) |")
-    lines.append(f"| < -{THRESH} (SELL) | {sig_sell} days ({sig_sell / len(rsrs):.1%}) |")
+    lines.append(
+        f"| < -{THRESH} (SELL) | {sig_sell} days ({sig_sell / len(rsrs):.1%}) |"
+    )
     lines.append("")
 
     # Summary
@@ -478,8 +530,12 @@ def main():
     lines.append("### Max Drawdown Reduction")
     lines.append("")
     lines.append(f"- **Baseline MaxDD**: {b_mdd:.1%}")
-    lines.append(f"- **RSRS Gate MaxDD**: {r_mdd:.1%} (reduced {dd_reduction_r:.0f}% relative)")
-    lines.append(f"- **RSRS+MA MaxDD**: {rm_mdd:.1%} (reduced {dd_reduction_rm:.0f}% relative)")
+    lines.append(
+        f"- **RSRS Gate MaxDD**: {r_mdd:.1%} (reduced {dd_reduction_r:.0f}% relative)"
+    )
+    lines.append(
+        f"- **RSRS+MA MaxDD**: {rm_mdd:.1%} (reduced {dd_reduction_rm:.0f}% relative)"
+    )
     lines.append("")
     lines.append("### Return Impact")
     lines.append("")
@@ -492,9 +548,13 @@ def main():
     lines.append(f"- Peak: {peak_before.date()} (NAV={cum_r.loc[peak_before]:.3f})")
     lines.append(f"- Trough: {max_dd_date.date()} (NAV={cum_r.loc[max_dd_date]:.3f})")
     lines.append("- The peak was set in early 2021 (post-2020 bull run).")
-    lines.append("- The trough was in Sep 2024 (after 3+ years of A-share bear market).")
+    lines.append(
+        "- The trough was in Sep 2024 (after 3+ years of A-share bear market)."
+    )
     lines.append("- RSRS went to cash multiple times during this period but recoveries")
-    lines.append("  between cash periods were insufficient to regain the original peak.")
+    lines.append(
+        "  between cash periods were insufficient to regain the original peak."
+    )
     lines.append("")
     lines.append("### Expected vs Actual")
     lines.append("")
@@ -510,36 +570,68 @@ def main():
     else:
         verdict = f"⚠️ PARTIAL — RSRS Gate ({r_mdd:.1%}) reduced DD by {dd_reduction_r:.0f}% vs baseline ({b_mdd:.1%}), but did not reach the -25% target"
 
-    lines.append("- Reference target (聚宽策略 17/24): maxDD -25% ~ -30% from baseline -44%")
+    lines.append(
+        "- Reference target (聚宽策略 17/24): maxDD -25% ~ -30% from baseline -44%"
+    )
     lines.append(f"- **Verdict**: {verdict}")
     lines.append("")
     lines.append("**Why we land at -32.2% instead of -25%:**")
     lines.append("")
-    lines.append("1. The expected -25% assumes a SINGLE drawdown episode where RSRS catches")
-    lines.append("   the downturn early. Our 2020-2026 window contains a multi-year bear market")
+    lines.append(
+        "1. The expected -25% assumes a SINGLE drawdown episode where RSRS catches"
+    )
+    lines.append(
+        "   the downturn early. Our 2020-2026 window contains a multi-year bear market"
+    )
     lines.append("   (Feb 2021 → Sep 2024) with multiple false recoveries.")
-    lines.append("2. RSRS修正标准分 with M=600 (long z-score window) is conservative — the z-score")
+    lines.append(
+        "2. RSRS修正标准分 with M=600 (long z-score window) is conservative — the z-score"
+    )
     lines.append("   is anchored to 600 days of history, so early-warning is muted.")
-    lines.append("3. The 27-ETF rotation includes cyclical ETFs (证券/银行/地产) that are highly")
-    lines.append("   correlated with HS300, so RSRS gating HS300 ties directly to ETF drawdowns.")
+    lines.append(
+        "3. The 27-ETF rotation includes cyclical ETFs (证券/银行/地产) that are highly"
+    )
+    lines.append(
+        "   correlated with HS300, so RSRS gating HS300 ties directly to ETF drawdowns."
+    )
     lines.append("")
 
     lines.append("### Key Findings")
     lines.append("")
     lines.append("1. **RSRS修正标准分 on HS300 is a meaningful top-level gate**,")
-    lines.append(f"   cutting maxDD from {b_mdd:.1%} → {r_mdd:.1%} ({dd_reduction_r:.0f}% relative reduction).")
-    lines.append("2. **2022 is the headline success**: Baseline -25.4% → RSRS Gate -5.0%.")
+    lines.append(
+        f"   cutting maxDD from {b_mdd:.1%} → {r_mdd:.1%} ({dd_reduction_r:.0f}% relative reduction)."
+    )
+    lines.append(
+        "2. **2022 is the headline success**: Baseline -25.4% → RSRS Gate -5.0%."
+    )
     lines.append("   RSRS correctly flashed SELL in Aug/Oct 2022 catching the bottom.")
-    lines.append("3. **Multi-year bear markets are harder**: The 2021-02 → 2024-09 peak-to-trough")
-    lines.append("   drawdown (3+ years) spanned multiple RSRS cycles; recoveries were insufficient.")
+    lines.append(
+        "3. **Multi-year bear markets are harder**: The 2021-02 → 2024-09 peak-to-trough"
+    )
+    lines.append(
+        "   drawdown (3+ years) spanned multiple RSRS cycles; recoveries were insufficient."
+    )
     lines.append("4. **Annualized return cost**: -4.5% per year for RSRS gate")
     lines.append("   (16.3% → 11.8%). This is the price of insurance.")
-    lines.append("5. **RSRS+MA20 is too restrictive**: forces cash whenever close < MA20 even when")
-    lines.append("   RSRS is bullish, leading to dramatically lower returns (4.3%) and only marginally")
-    lines.append("   better maxDD (-31.9% vs -32.2%). Not recommended for this ETF pool.")
-    lines.append("6. **Sharpe preserved**: RSRS Gate keeps Sharpe ≈ Baseline (0.55 vs 0.55),")
-    lines.append("   meaning the risk-adjusted return is maintained despite lower absolute return.")
-    lines.append("7. **% Time in Market drops to 52%** for RSRS Gate — half the time in cash/money market,")
+    lines.append(
+        "5. **RSRS+MA20 is too restrictive**: forces cash whenever close < MA20 even when"
+    )
+    lines.append(
+        "   RSRS is bullish, leading to dramatically lower returns (4.3%) and only marginally"
+    )
+    lines.append(
+        "   better maxDD (-31.9% vs -32.2%). Not recommended for this ETF pool."
+    )
+    lines.append(
+        "6. **Sharpe preserved**: RSRS Gate keeps Sharpe ≈ Baseline (0.55 vs 0.55),"
+    )
+    lines.append(
+        "   meaning the risk-adjusted return is maintained despite lower absolute return."
+    )
+    lines.append(
+        "7. **% Time in Market drops to 52%** for RSRS Gate — half the time in cash/money market,"
+    )
     lines.append("   which is the source of both DD reduction and return drag.")
     lines.append("")
 
@@ -548,17 +640,24 @@ def main():
     report_path.write_text(report, encoding="utf-8")
 
     # Save NAVs
-    navs = pd.DataFrame({
-        "Baseline": nav_baseline,
-        "RSRS_Gate": nav_rsrs,
-        "RSRS_MA": nav_rsrs_ma,
-        "HS300": bench / bench.iloc[0],
-    })
+    navs = pd.DataFrame(
+        {
+            "Baseline": nav_baseline,
+            "RSRS_Gate": nav_rsrs,
+            "RSRS_MA": nav_rsrs_ma,
+            "HS300": bench / bench.iloc[0],
+        }
+    )
     navs.to_parquet(OUT / "navs.parquet")
     with open(OUT / "results.json", "w") as f:
         json.dump(
-            {k: {kk: vv for kk, vv in v.items() if kk != "yr"} for k, v in results.items()},
-            f, indent=2, default=str
+            {
+                k: {kk: vv for kk, vv in v.items() if kk != "yr"}
+                for k, v in results.items()
+            },
+            f,
+            indent=2,
+            default=str,
         )
 
     print(f"\nReport: {report_path}")

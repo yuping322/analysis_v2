@@ -102,8 +102,7 @@ def load_etf_close_panel(start: str, end: str) -> pd.DataFrame:
         partitioning="hive",
     )
     scanner = dataset.scanner(
-        filter=(pc.field("date") >= start)
-        & (pc.field("date") <= end),
+        filter=(pc.field("date") >= start) & (pc.field("date") <= end),
         columns=["etf_code", "close", "date"],
     )
     df = scanner.to_table().to_pandas()
@@ -141,9 +140,9 @@ def compute_momentum(
                 continue
             y = np.log(valid.values.astype(np.float64))
             xv = x[-len(y) :]
-            slope, intercept, r_val, p_val, std_err = stats.linregress(xv, y)
-            r2 = r_val ** 2
-            out.iloc[i] = np.sign(slope) * (slope ** 2) * r2
+            slope, _intercept, r_val, _p_val, _std_err = stats.linregress(xv, y)
+            r2 = r_val**2
+            out.iloc[i] = np.sign(slope) * (slope**2) * r2
         return out
 
     scores = {col: _score(close[col]) for col in close.columns}
@@ -191,9 +190,15 @@ def fit_half_life(
         mean_ics.append(m)
         tstats.append(tstat)
 
-    valid = [(h, m, t) for h, m, t in zip(horizons, mean_ics, tstats) if not np.isnan(m)]
+    valid = [
+        (h, m, t) for h, m, t in zip(horizons, mean_ics, tstats, strict=False) if not np.isnan(m)
+    ]
     if len(valid) < 4:
-        return {"error": "too few valid IC points", "mean_ics": mean_ics, "tstats": tstats}
+        return {
+            "error": "too few valid IC points",
+            "mean_ics": mean_ics,
+            "tstats": tstats,
+        }
 
     # Only fit positive IC portion (decay region)
     # Find the peak positive IC horizon
@@ -210,10 +215,13 @@ def fit_half_life(
 
         if len(h_decay) >= 2:
             try:
-                popt, pcov = curve_fit(
-                    exp_decay, h_decay, ic_decay,
+                popt, _pcov = curve_fit(
+                    exp_decay,
+                    h_decay,
+                    ic_decay,
                     p0=[ic_decay[0], 20],
-                    bounds=(0, [np.inf, 200]), maxfev=10000,
+                    bounds=(0, [np.inf, 200]),
+                    maxfev=10000,
                 )
                 ic0_fit, tau = popt
                 half_life = tau * np.log(2)
@@ -237,7 +245,7 @@ def fit_half_life(
     # Also report: horizon where IC turns negative (reversal point)
     zero_cross = None
     for i in range(1, len(valid)):
-        if valid[i-1][1] > 0 and valid[i][1] <= 0:
+        if valid[i - 1][1] > 0 and valid[i][1] <= 0:
             zero_cross = valid[i][0]
             break
 
@@ -251,8 +259,12 @@ def fit_half_life(
         "horizons": horizons,
         "significance_horizon_days": sig_horizon,
         "zero_cross_horizon_days": zero_cross,
-        "peak_horizon_days": int(h_arr[peak_idx]) if len(pos_valid) >= 3 and peak_idx < len(h_arr) else None,
-        "peak_ic": float(round(float(ic_arr[peak_idx]), 6)) if len(pos_valid) >= 3 and peak_idx < len(ic_arr) else None,
+        "peak_horizon_days": int(h_arr[peak_idx])
+        if len(pos_valid) >= 3 and peak_idx < len(h_arr)
+        else None,
+        "peak_ic": float(round(float(ic_arr[peak_idx]), 6))
+        if len(pos_valid) >= 3 and peak_idx < len(ic_arr)
+        else None,
     }
 
 
@@ -295,7 +307,9 @@ def compute_ics_for_universe(
             aligned_ret.dropna(how="all").index
         )
         if len(common_idx) < 30:
-            log.warning("  Not enough common dates for h=%d (got %d)", h, len(common_idx))
+            log.warning(
+                "  Not enough common dates for h=%d (got %d)", h, len(common_idx)
+            )
             continue
         mom = aligned_mom.loc[common_idx]
         ret = aligned_ret.loc[common_idx]
@@ -303,9 +317,7 @@ def compute_ics_for_universe(
         ic_series = fa.ic(mom, ret, min_stocks=min_s)
         horizon_ics[h] = ic_series
 
-    fit = fit_half_life(
-        horizon_ics, horizons
-    )
+    fit = fit_half_life(horizon_ics, horizons)
     fit["name"] = name
     fit["n_assets"] = close_panel.shape[1]
     fit["n_dates"] = close_panel.shape[0]
@@ -348,10 +360,10 @@ def load_market_cap_snapshots() -> pd.DataFrame:
         except Exception:
             continue
     if not caps:
-        raise ValueError("No market cap data available")
+        msg = "No market cap data available"
+        raise ValueError(msg)
     combined = pd.concat(caps, ignore_index=True)
-    avg_cap = combined.groupby("symbol")["cap"].mean().sort_values(ascending=False)
-    return avg_cap
+    return combined.groupby("symbol")["cap"].mean().sort_values(ascending=False)
 
 
 # ---------------------------------------------------------------------------
@@ -363,7 +375,7 @@ def load_industry_map() -> dict[str, str]:
     cache = FactorCache()
     ind = cache.load_meta_panel("industry")
     if isinstance(ind, pd.DataFrame) and "industry_l1" in ind.columns:
-        return dict(zip(ind["symbol"], ind["industry_l1"]))
+        return dict(zip(ind["symbol"], ind["industry_l1"], strict=False))
     return {}
 
 
@@ -389,7 +401,7 @@ def plot_decay_curve(
             continue
         hrs = fit["horizons"]
         mean_ics = fit["mean_ics"]
-        valid = [(h, m) for h, m in zip(hrs, mean_ics) if m is not None]
+        valid = [(h, m) for h, m in zip(hrs, mean_ics, strict=False) if m is not None]
         if not valid:
             continue
         h_arr = np.array([v[0] for v in valid])
@@ -401,13 +413,21 @@ def plot_decay_curve(
         h_fit = np.linspace(0, max(h_arr) * 1.05, 100)
         ic_fit_arr = exp_decay(h_fit, fit["ic0"], fit["tau_days"])
         axes[0].plot(
-            h_fit, ic_fit_arr, color=colors[i], linewidth=1.5,
+            h_fit,
+            ic_fit_arr,
+            color=colors[i],
+            linewidth=1.5,
             label=f"{fit['name']} (τ={fit['tau_days']:.1f}d, t½={fit['half_life_days']:.1f}d)",
         )
 
         # IC by horizon (absolute values)
         axes[1].plot(
-            h_arr, ic_arr, "o-", color=colors[i], markersize=4, linewidth=1,
+            h_arr,
+            ic_arr,
+            "o-",
+            color=colors[i],
+            markersize=4,
+            linewidth=1,
             label=fit["name"],
         )
 
@@ -479,7 +499,9 @@ def generate_report(results: dict):
     for key in ["etf", "stock_top500"]:
         if key in results and "error" not in results[key]:
             r = results[key]
-            ics = [r.get("horizon_ic_means", {}).get(str(h), "-") for h in FORWARD_HORIZONS]
+            ics = [
+                r.get("horizon_ic_means", {}).get(str(h), "-") for h in FORWARD_HORIZONS
+            ]
             lines.append(f"| {r['name']} | {' | '.join(str(x) for x in ics)} |")
     lines.append("")
 
@@ -545,8 +567,12 @@ def generate_report(results: dict):
     etf_tau = etf_result.get("tau_days", "?")
     stock_tau = stock_result.get("tau_days", "?")
 
-    lines.append(f"- **ETF 动量半衰期**: {etf_hl} 天 (τ={etf_tau} 天, 显著至 {etf_sig} 天)")
-    lines.append(f"- **个股动量半衰期 (Top-500)**: {stock_hl} 天 (τ={stock_tau} 天, 显著至 {stock_sig} 天)")
+    lines.append(
+        f"- **ETF 动量半衰期**: {etf_hl} 天 (τ={etf_tau} 天, 显著至 {etf_sig} 天)"
+    )
+    lines.append(
+        f"- **个股动量半衰期 (Top-500)**: {stock_hl} 天 (τ={stock_tau} 天, 显著至 {stock_sig} 天)"
+    )
     lines.append("")
 
     if isinstance(etf_hl, (int, float)) and isinstance(stock_hl, (int, float)):
@@ -563,10 +589,14 @@ def generate_report(results: dict):
     lines.append("")
     if isinstance(etf_sig, (int, float)) and etf_sig > 0:
         etf_freq = max(1, int(etf_sig * 0.5))
-        lines.append(f"- **ETF 动量策略**: 建议每 {etf_freq}~{etf_sig} 天调仓一次 (IC 显著窗口 {etf_sig} 天)")
+        lines.append(
+            f"- **ETF 动量策略**: 建议每 {etf_freq}~{etf_sig} 天调仓一次 (IC 显著窗口 {etf_sig} 天)"
+        )
     if isinstance(stock_sig, (int, float)) and stock_sig > 0:
         stock_freq = max(1, int(stock_sig * 0.5))
-        lines.append(f"- **个股动量策略**: 建议每 {stock_freq}~{stock_sig} 天调仓一次 (IC 显著窗口 {stock_sig} 天)")
+        lines.append(
+            f"- **个股动量策略**: 建议每 {stock_freq}~{stock_sig} 天调仓一次 (IC 显著窗口 {stock_sig} 天)"
+        )
     lines.append("")
 
     # 建议
@@ -628,7 +658,9 @@ def main():
     log.info("Done, shape=%s", stock_momentum.shape)
 
     results["stock_top500"] = compute_ics_for_universe(
-        stock_close, "个股 (Top-500按市值)", momentum=stock_momentum,
+        stock_close,
+        "个股 (Top-500按市值)",
+        momentum=stock_momentum,
     )
 
     # ---- 3. By 市值分档 ----
@@ -646,10 +678,13 @@ def main():
             continue
         sub_close = stock_close_all[list(avail)].copy()
         sub_close = sub_close.loc[:, sub_close.notna().sum() >= min_required]
-        label = f"D{d+1} (Cap Rank {start_idx+1}-{end_idx})"
+        label = f"D{d + 1} (Cap Rank {start_idx + 1}-{end_idx})"
         log.info("  Decile %d: %s, assets=%d", d + 1, label, sub_close.shape[1])
         fit = compute_ics_for_universe(
-            sub_close, label, [5, 10, 15, 20, 30, 40, 60], momentum=stock_momentum,
+            sub_close,
+            label,
+            [5, 10, 15, 20, 30, 40, 60],
+            momentum=stock_momentum,
         )
         decile_results.append(fit)
         decile_colors.append(plt.cm.viridis(d / 10))
@@ -686,7 +721,10 @@ def main():
         sub_close = sub_close.loc[:, sub_close.notna().sum() >= min_required]
         log.info("  Sector %s: assets=%d", sector, sub_close.shape[1])
         fit = compute_ics_for_universe(
-            sub_close, sector, [5, 10, 15, 20, 30, 40, 60], momentum=stock_momentum,
+            sub_close,
+            sector,
+            [5, 10, 15, 20, 30, 40, 60],
+            momentum=stock_momentum,
         )
         sector_fits.append(fit)
         sector_colors.append(plt.cm.tab20(i % 20))
@@ -694,7 +732,9 @@ def main():
     results["by_sector"] = sector_fits
 
     # Plot sector decay curves (top 10)
-    top_sectors = sorted(sector_fits, key=lambda x: x.get("half_life_days", 0), reverse=True)
+    top_sectors = sorted(
+        sector_fits, key=lambda x: x.get("half_life_days", 0), reverse=True
+    )
     plot_decay_curve(
         top_sectors[:10],
         "动量半衰期 by 行业 (Top-10 行业)",
@@ -704,7 +744,8 @@ def main():
 
     # ---- 5. ETF vs 个股叠加图 ----
     combined = [
-        r for key in ("etf", "stock_top500")
+        r
+        for key in ("etf", "stock_top500")
         if key in results and "error" not in results[key]
         for r in [results[key]]
     ]

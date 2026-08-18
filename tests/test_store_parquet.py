@@ -31,19 +31,30 @@ def writer(tmp_path):
 
 def test_repeated_write_same_partition_leaves_one_file(writer, tmp_path):
     """同分区连写两次，文件数 == 1（防止 dual-write 碎片累积，parquet.py:408-411）。"""
-    writer.write("some_table", "daily", _df(3, 1.0), "date", "2026-07-01", schema=_SCHEMA)
-    writer.write("some_table", "daily", _df(3, 2.0), "date", "2026-07-01", schema=_SCHEMA)
+    writer.write(
+        "some_table", "daily", _df(3, 1.0), "date", "2026-07-01", schema=_SCHEMA
+    )
+    writer.write(
+        "some_table", "daily", _df(3, 2.0), "date", "2026-07-01", schema=_SCHEMA
+    )
 
     partition_dir = tmp_path / "daily" / "some_table" / "date=2026-07-01"
     parquet_files = list(partition_dir.glob("*.parquet"))
-    assert len(parquet_files) == 1, f"分区里应只剩 1 个 parquet 文件，实际: {parquet_files}"
+    assert len(parquet_files) == 1, (
+        f"分区里应只剩 1 个 parquet 文件，实际: {parquet_files}"
+    )
 
 
 def test_repeated_write_no_tmp_files_left(writer, tmp_path):
     """连写多次后不应残留任何 .tmp 文件（AtomicWriter 崩溃安全的前提）。"""
     for i in range(3):
         writer.write(
-            "some_table", "daily", _df(2, float(i)), "date", "2026-07-01", schema=_SCHEMA
+            "some_table",
+            "daily",
+            _df(2, float(i)),
+            "date",
+            "2026-07-01",
+            schema=_SCHEMA,
         )
 
     partition_dir = tmp_path / "daily" / "some_table" / "date=2026-07-01"
@@ -53,8 +64,12 @@ def test_repeated_write_no_tmp_files_left(writer, tmp_path):
 
 def test_write_is_content_updating_not_appending(writer, tmp_path):
     """第二次写入的内容应替换（而非追加到）第一次的内容。"""
-    writer.write("some_table", "daily", _df(3, 1.0), "date", "2026-07-01", schema=_SCHEMA)
-    writer.write("some_table", "daily", _df(5, 2.0), "date", "2026-07-01", schema=_SCHEMA)
+    writer.write(
+        "some_table", "daily", _df(3, 1.0), "date", "2026-07-01", schema=_SCHEMA
+    )
+    writer.write(
+        "some_table", "daily", _df(5, 2.0), "date", "2026-07-01", schema=_SCHEMA
+    )
 
     partition_dir = tmp_path / "daily" / "some_table" / "date=2026-07-01"
     (parquet_file,) = partition_dir.glob("*.parquet")
@@ -65,8 +80,12 @@ def test_write_is_content_updating_not_appending(writer, tmp_path):
 
 def test_different_partitions_do_not_collide(writer, tmp_path):
     """不同分区各自独立，互不清理对方的文件。"""
-    writer.write("some_table", "daily", _df(2, 1.0), "date", "2026-07-01", schema=_SCHEMA)
-    writer.write("some_table", "daily", _df(2, 2.0), "date", "2026-07-02", schema=_SCHEMA)
+    writer.write(
+        "some_table", "daily", _df(2, 1.0), "date", "2026-07-01", schema=_SCHEMA
+    )
+    writer.write(
+        "some_table", "daily", _df(2, 2.0), "date", "2026-07-02", schema=_SCHEMA
+    )
 
     base = tmp_path / "daily" / "some_table"
     assert list((base / "date=2026-07-01").glob("*.parquet"))

@@ -10,7 +10,9 @@ from analysis_v2.factors.etf_timing._data_loader import load_stock_daily_panel
 
 def _load_daily_change(start: str, end: str) -> pd.Series:
     """每日上涨股票占比 (全 A)."""
-    df = load_stock_daily_panel(start, end, columns=["date", "symbol", "close", "pre_close"])
+    df = load_stock_daily_panel(
+        start, end, columns=["date", "symbol", "close", "pre_close"]
+    )
     if df.empty:
         return pd.Series(dtype=float)
     df = df.drop_duplicates(subset=["date", "symbol"])

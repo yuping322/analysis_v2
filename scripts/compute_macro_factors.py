@@ -26,22 +26,46 @@ OUTPUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "macro_factors"
 END_DATE = "2026-12-31"
 
 PURE_FACTORS = [
-    "shibor_overnight", "shibor_1w", "shibor_3m",
-    "bond_yield_10y", "bond_yield_1y",
-    "cpi_yoy", "cpi_mom", "ppi_yoy", "cpi_ppi_gap",
-    "pmi_manufacturing", "pmi_non_manufacturing",
-    "m2_yoy", "m1_yoy", "m1_m2_gap", "social_financing_yoy",
-    "usd_cny", "gold_change_pct", "crude_oil_change_pct",
-    "export_yoy", "import_yoy", "trade_balance",
-    "gdp_yoy", "yield_spread_10y_1y",
+    "shibor_overnight",
+    "shibor_1w",
+    "shibor_3m",
+    "bond_yield_10y",
+    "bond_yield_1y",
+    "cpi_yoy",
+    "cpi_mom",
+    "ppi_yoy",
+    "cpi_ppi_gap",
+    "pmi_manufacturing",
+    "pmi_non_manufacturing",
+    "m2_yoy",
+    "m1_yoy",
+    "m1_m2_gap",
+    "social_financing_yoy",
+    "usd_cny",
+    "gold_change_pct",
+    "crude_oil_change_pct",
+    "export_yoy",
+    "import_yoy",
+    "trade_balance",
+    "gdp_yoy",
+    "yield_spread_10y_1y",
 ]
 
 REGIME_FACTORS = [
-    "growth_regime", "inflation_regime", "liquidity_regime",
-    "cycle_phase", "macro_stress_index",
+    "growth_regime",
+    "inflation_regime",
+    "liquidity_regime",
+    "cycle_phase",
+    "macro_stress_index",
 ]
 
-SENSITIVITY_FACTORS = ["rate_beta", "gold_beta", "oil_beta", "fx_beta", "liquidity_beta"]
+SENSITIVITY_FACTORS = [
+    "rate_beta",
+    "gold_beta",
+    "oil_beta",
+    "fx_beta",
+    "liquidity_beta",
+]
 
 TARGET_SYMBOLS = INDICES
 

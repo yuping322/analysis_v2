@@ -35,33 +35,40 @@ def panels() -> dict[str, pd.DataFrame]:
 
     close = pd.DataFrame(
         10.0 * np.exp(np.cumsum(np.random.normal(0, 0.02, (252, 30)), axis=0)),
-        index=dates, columns=stocks,
+        index=dates,
+        columns=stocks,
     )
     volume = pd.DataFrame(
         np.random.uniform(1e6, 1e8, (252, 30)),
-        index=dates, columns=stocks,
+        index=dates,
+        columns=stocks,
     )
     amount = pd.DataFrame(
         volume.values * close.values,
-        index=dates, columns=stocks,
+        index=dates,
+        columns=stocks,
     )
     high = close * (1 + np.random.uniform(0, 0.02, (252, 30)))
     low = close * (1 - np.random.uniform(0, 0.02, (252, 30)))
     pb = pd.DataFrame(
         1 + np.random.exponential(2, (252, 30)),
-        index=dates, columns=stocks,
+        index=dates,
+        columns=stocks,
     )
     circ_mv = pd.DataFrame(
         np.random.uniform(1e9, 5e10, (252, 30)),
-        index=dates, columns=stocks,
+        index=dates,
+        columns=stocks,
     )
     turnover_rate_f = pd.DataFrame(
         np.random.uniform(0.005, 0.1, (252, 30)),
-        index=dates, columns=stocks,
+        index=dates,
+        columns=stocks,
     )
     large_net_inflow = pd.DataFrame(
         np.random.uniform(-1e7, 1e7, (252, 30)),
-        index=dates, columns=stocks,
+        index=dates,
+        columns=stocks,
     )
     # Index close — CSI500 proxy
     idx_close = pd.Series(
@@ -148,14 +155,18 @@ class TestXaQvix500:
 
     def test_basic(self, panels):
         result = factor_xa_qvix500_mom10_amt_corr(
-            panels["close"], panels["volume"], panels["amount"],
+            panels["close"],
+            panels["volume"],
+            panels["amount"],
             panels["close_index"],
         )
         _check_factor_output(result)
 
     def test_output_shape(self, panels):
         result = factor_xa_qvix500_mom10_amt_corr(
-            panels["close"], panels["volume"], panels["amount"],
+            panels["close"],
+            panels["volume"],
+            panels["amount"],
             panels["close_index"],
         )
         assert result.shape == (252, 30)
@@ -222,23 +233,33 @@ class TestV34aSimple:
 
     def test_basic(self, panels):
         result = factor_v34a_simple(
-            panels["close"], panels["volume"], panels["amount"],
-            panels["high"], panels["low"],
-            panels["circ_mv"], panels["turnover_rate_f"],
+            panels["close"],
+            panels["volume"],
+            panels["amount"],
+            panels["high"],
+            panels["low"],
+            panels["circ_mv"],
+            panels["turnover_rate_f"],
             panels["large_net_inflow"],
         )
         _check_factor_output(result)
 
     def test_with_industry(self, panels):
         """Industry neutralization does not crash."""
-        industry_df = pd.DataFrame({
-            "symbol": [f"s{i:04d}" for i in range(30)],
-            "industry_code": [f"IND{i % 10}" for i in range(30)],
-        })
+        industry_df = pd.DataFrame(
+            {
+                "symbol": [f"s{i:04d}" for i in range(30)],
+                "industry_code": [f"IND{i % 10}" for i in range(30)],
+            }
+        )
         result = factor_v34a_simple(
-            panels["close"], panels["volume"], panels["amount"],
-            panels["high"], panels["low"],
-            panels["circ_mv"], panels["turnover_rate_f"],
+            panels["close"],
+            panels["volume"],
+            panels["amount"],
+            panels["high"],
+            panels["low"],
+            panels["circ_mv"],
+            panels["turnover_rate_f"],
             panels["large_net_inflow"],
             industry_df=industry_df,
         )
@@ -248,9 +269,13 @@ class TestV34aSimple:
         """Empty industry df: treated as no neutralization."""
         industry_df = pd.DataFrame(columns=["symbol", "industry_code"])
         result = factor_v34a_simple(
-            panels["close"], panels["volume"], panels["amount"],
-            panels["high"], panels["low"],
-            panels["circ_mv"], panels["turnover_rate_f"],
+            panels["close"],
+            panels["volume"],
+            panels["amount"],
+            panels["high"],
+            panels["low"],
+            panels["circ_mv"],
+            panels["turnover_rate_f"],
             panels["large_net_inflow"],
             industry_df=industry_df,
         )
@@ -258,9 +283,13 @@ class TestV34aSimple:
 
     def test_output_shape(self, panels):
         result = factor_v34a_simple(
-            panels["close"], panels["volume"], panels["amount"],
-            panels["high"], panels["low"],
-            panels["circ_mv"], panels["turnover_rate_f"],
+            panels["close"],
+            panels["volume"],
+            panels["amount"],
+            panels["high"],
+            panels["low"],
+            panels["circ_mv"],
+            panels["turnover_rate_f"],
             panels["large_net_inflow"],
         )
         assert result.shape == (252, 30)
@@ -277,9 +306,14 @@ class TestStrategyBRegistry:
 
     def test_registry_keys(self):
         expected = {
-            "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
-            "val_pb_corr_only", "corr_c10_only", "corr_c10_vol60",
-            "llr_low_corr_amt", "v34a_simple",
+            "corr_c10_amt20",
+            "val_pb_amt_corr",
+            "xa_qvix500_mom10_amt_corr",
+            "val_pb_corr_only",
+            "corr_c10_only",
+            "corr_c10_vol60",
+            "llr_low_corr_amt",
+            "v34a_simple",
         }
         assert set(STRATEGY_B_FACTORS.keys()) == expected
 
@@ -289,16 +323,36 @@ class TestStrategyBRegistry:
             # Build args based on factor name
             args = {
                 "corr_c10_amt20": [panels["close"], panels["volume"], panels["amount"]],
-                "val_pb_amt_corr": [panels["close"], panels["volume"], panels["amount"], panels["pb"]],
-                "xa_qvix500_mom10_amt_corr": [panels["close"], panels["volume"], panels["amount"], panels["close_index"]],
+                "val_pb_amt_corr": [
+                    panels["close"],
+                    panels["volume"],
+                    panels["amount"],
+                    panels["pb"],
+                ],
+                "xa_qvix500_mom10_amt_corr": [
+                    panels["close"],
+                    panels["volume"],
+                    panels["amount"],
+                    panels["close_index"],
+                ],
                 "val_pb_corr_only": [panels["close"], panels["volume"], panels["pb"]],
                 "corr_c10_only": [panels["close"], panels["volume"]],
                 "corr_c10_vol60": [panels["close"], panels["volume"]],
-                "llr_low_corr_amt": [panels["close"], panels["volume"], panels["amount"]],
-                "v34a_simple": [panels["close"], panels["volume"], panels["amount"],
-                                panels["high"], panels["low"],
-                                panels["circ_mv"], panels["turnover_rate_f"],
-                                panels["large_net_inflow"]],
+                "llr_low_corr_amt": [
+                    panels["close"],
+                    panels["volume"],
+                    panels["amount"],
+                ],
+                "v34a_simple": [
+                    panels["close"],
+                    panels["volume"],
+                    panels["amount"],
+                    panels["high"],
+                    panels["low"],
+                    panels["circ_mv"],
+                    panels["turnover_rate_f"],
+                    panels["large_net_inflow"],
+                ],
             }
             if name not in args:
                 pytest.skip(f"No test args for {name}")
@@ -362,7 +416,8 @@ class TestFactorEdgeCases:
         stocks = [f"S{i:04d}" for i in range(10)]
         close = pd.DataFrame(
             10.0 * np.exp(np.cumsum(np.random.normal(0, 0.02, (50, 10)), axis=0)),
-            index=dates, columns=stocks,
+            index=dates,
+            columns=stocks,
         )
         volume = pd.DataFrame(0.0, index=dates, columns=stocks)
         amount = pd.DataFrame(0.0, index=dates, columns=stocks)
@@ -374,7 +429,9 @@ class TestFactorEdgeCases:
         dates = pd.date_range("2024-01-01", periods=5, freq="B")
         stocks = [f"S{i:04d}" for i in range(10)]
         close = pd.DataFrame(np.random.randn(5, 10), index=dates, columns=stocks)
-        volume = pd.DataFrame(np.random.uniform(1e6, 1e8, (5, 10)), index=dates, columns=stocks)
+        volume = pd.DataFrame(
+            np.random.uniform(1e6, 1e8, (5, 10)), index=dates, columns=stocks
+        )
         result = factor_corr_c10_only(close, volume)
         assert isinstance(result, pd.DataFrame)
         # With only 5 rows and rolling(10), this should be all NaN or fillna(0.5)
@@ -385,11 +442,13 @@ class TestFactorEdgeCases:
         dates = pd.date_range("2024-01-01", periods=252, freq="B")
         close = pd.DataFrame(
             10.0 * np.exp(np.cumsum(np.random.normal(0, 0.02, 252), axis=0)),
-            index=dates, columns=["S0001"],
+            index=dates,
+            columns=["S0001"],
         )
         volume = pd.DataFrame(
             np.random.uniform(1e6, 1e8, (252, 1)),
-            index=dates, columns=["S0001"],
+            index=dates,
+            columns=["S0001"],
         )
         result = factor_corr_c10_only(close, volume)
         # Cross-sectional rank on 1 stock should produce 1.0 or NaN for that stock

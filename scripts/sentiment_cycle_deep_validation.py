@@ -36,7 +36,9 @@ import pandas as pd
 from scipy import stats
 from sklearn.mixture import GaussianMixture
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("sentiment_deep_validation")
 
 # ── Paths ──────────────────────────────────────────────────────────────
@@ -59,7 +61,10 @@ def _run_id() -> str:
 # 数据层
 # ====================================================================
 
-def load_premium_series(con: duckdb.DuckDBPyConnection, start_year: int = 2018) -> pd.DataFrame:
+
+def load_premium_series(
+    con: duckdb.DuckDBPyConnection, start_year: int = 2018
+) -> pd.DataFrame:
     """加载 stock_daily 并计算每日溢价率序列。
 
     返回: DataFrame[date, prem, prem_std, n_up, n_down (次日跌停), prem_max5, prem_min5]
@@ -82,33 +87,44 @@ def load_premium_series(con: duckdb.DuckDBPyConnection, start_year: int = 2018) 
     # 涨停 = change_pct >= MIN_UP10
     up = df[(df["change_pct"] >= MIN_UP10) & (df["next_pct"].between(-20, 30))].copy()
 
-    daily = up.groupby("date").agg(
-        prem=("next_pct", "mean"),
-        prem_median=("next_pct", "median"),
-        prem_std=("next_pct", "std"),
-        n_up=("next_pct", "count"),
-        # 头部和尾部溢价率
-        prem_q75=("next_pct", lambda x: x.quantile(0.75)),
-        prem_q25=("next_pct", lambda x: x.quantile(0.25)),
-    ).reset_index()
+    daily = (
+        up.groupby("date")
+        .agg(
+            prem=("next_pct", "mean"),
+            prem_median=("next_pct", "median"),
+            prem_std=("next_pct", "std"),
+            n_up=("next_pct", "count"),
+            # 头部和尾部溢价率
+            prem_q75=("next_pct", lambda x: x.quantile(0.75)),
+            prem_q25=("next_pct", lambda x: x.quantile(0.25)),
+        )
+        .reset_index()
+    )
 
     # 跌停计数
-    down = df[(df["change_pct"] <= -MIN_UP10) & (df["next_pct"].between(-30, 20))].copy()
+    down = df[
+        (df["change_pct"] <= -MIN_UP10) & (df["next_pct"].between(-30, 20))
+    ].copy()
     down_count = down.groupby("date").size().rename("n_down").reset_index()
     daily = daily.merge(down_count, on="date", how="left")
     daily["n_down"] = daily["n_down"].fillna(0).astype(int)
 
     # 过滤低样本日
-    daily = daily[daily["n_up"] >= MIN_STOCKS].sort_values("date").reset_index(drop=True)
+    daily = (
+        daily[daily["n_up"] >= MIN_STOCKS].sort_values("date").reset_index(drop=True)
+    )
 
-    logger.info(f"  => {len(daily)} days, avg {daily['n_up'].mean():.0f} up/day, "
-                f"prem {daily['prem'].mean():.2f}%")
+    logger.info(
+        f"  => {len(daily)} days, avg {daily['n_up'].mean():.0f} up/day, "
+        f"prem {daily['prem'].mean():.2f}%"
+    )
     return daily
 
 
 # ====================================================================
 # 复合情绪评分 (Composite Sentiment Score)
 # ====================================================================
+
 
 def compute_composite_sentiment(daily: pd.DataFrame) -> pd.DataFrame:
     """计算复合情绪分数，用于改进的 regime 分类。
@@ -125,10 +141,16 @@ def compute_composite_sentiment(daily: pd.DataFrame) -> pd.DataFrame:
 
     # 20日滚动统计
     w = 20
-    df["prem_z"] = (df["prem"] - df["prem"].rolling(w).mean()) / df["prem"].rolling(w).std().clip(0.01)
-    df["n_up_z"] = (df["n_up"] - df["n_up"].rolling(w).mean()) / df["n_up"].rolling(w).std().clip(0.01)
+    df["prem_z"] = (df["prem"] - df["prem"].rolling(w).mean()) / df["prem"].rolling(
+        w
+    ).std().clip(0.01)
+    df["n_up_z"] = (df["n_up"] - df["n_up"].rolling(w).mean()) / df["n_up"].rolling(
+        w
+    ).std().clip(0.01)
     df["spread"] = df["prem_q75"] - df["prem_q25"]
-    df["spread_z"] = (df["spread"] - df["spread"].rolling(w).mean()) / df["spread"].rolling(w).std().clip(0.01)
+    df["spread_z"] = (df["spread"] - df["spread"].rolling(w).mean()) / df[
+        "spread"
+    ].rolling(w).std().clip(0.01)
     df["prem_accel"] = df["prem"].diff()  # 加速度
 
     # 复合分: 温暖时溢价率高+涨停多+分歧小+加速 → 正分
@@ -136,7 +158,9 @@ def compute_composite_sentiment(daily: pd.DataFrame) -> pd.DataFrame:
         0.35 * df["prem_z"].fillna(0)
         + 0.25 * df["n_up_z"].fillna(0)
         - 0.15 * df["spread_z"].fillna(0)
-        + 0.25 * df["prem_accel"].fillna(0) / df["prem"].rolling(w).std().clip(0.01).fillna(1)
+        + 0.25
+        * df["prem_accel"].fillna(0)
+        / df["prem"].rolling(w).std().clip(0.01).fillna(1)
     )
 
     return df
@@ -145,6 +169,7 @@ def compute_composite_sentiment(daily: pd.DataFrame) -> pd.DataFrame:
 # ====================================================================
 # 多方法 Regime 分类
 # ====================================================================
+
 
 def classify_regime_zscore(daily: pd.DataFrame) -> pd.Series:
     """Z-score 方法: 用 composite sentiment 分位数分 5 类。"""
@@ -182,7 +207,9 @@ def classify_regime_gmm(daily: pd.DataFrame) -> pd.Series:
     return result.fillna("常态")
 
 
-def compute_regime_with_method(daily: pd.DataFrame, method: str = "zscore") -> pd.DataFrame:
+def compute_regime_with_method(
+    daily: pd.DataFrame, method: str = "zscore"
+) -> pd.DataFrame:
     """用指定方法计算 regime 并添加到 dataframe。"""
     df = daily.copy()
     if method == "zscore":
@@ -199,6 +226,7 @@ def compute_regime_with_method(daily: pd.DataFrame, method: str = "zscore") -> p
 # ====================================================================
 # 兑现链检验 (Realization Chain)
 # ====================================================================
+
 
 def test_chain_link(
     daily: pd.DataFrame,
@@ -223,7 +251,7 @@ def test_chain_link(
     # Pearson
     pr, pp = stats.pearsonr(x_c, y_c)
     # Spearman
-    sr, sp = stats.spearmanr(x_c, y_c)
+    sr, _sp = stats.spearmanr(x_c, y_c)
     # Direction accuracy
     x_dir = np.sign(x_c - np.median(x_c))
     y_dir = np.sign(y_c - np.median(y_c))
@@ -288,6 +316,7 @@ def test_full_chain(daily: pd.DataFrame) -> dict[str, Any]:
 # Regime 择时能力检验 (H4 改进版)
 # ====================================================================
 
+
 def test_regime_timing(
     daily: pd.DataFrame,
     method_name: str = "",
@@ -321,16 +350,18 @@ def test_regime_timing(
         h = df[df[regime_col] == "高潮"]["next_prem"].dropna()
         c = df[df[regime_col] == "冰点"]["next_prem"].dropna()
         if len(h) > 5 and len(c) > 5:
-            mw_stat, mw_p = stats.mannwhitneyu(h, c, alternative="two-sided")
+            _mw_stat, mw_p = stats.mannwhitneyu(h, c, alternative="two-sided")
             spread = heat_stats["next_prem_mean"] - cold_stats["next_prem_mean"]
 
             # ANOVA
-            groups = [df[df[regime_col] == r]["next_prem"].dropna().values
-                      for r in regime_order
-                      if r in df[regime_col].unique() and len(df[df[regime_col] == r]) >= 5]
+            groups = [
+                df[df[regime_col] == r]["next_prem"].dropna().values
+                for r in regime_order
+                if r in df[regime_col].unique() and len(df[df[regime_col] == r]) >= 5
+            ]
             anova_p = 1.0
             if len(groups) >= 2:
-                f_stat, anova_p = stats.f_oneway(*groups)
+                _f_stat, anova_p = stats.f_oneway(*groups)
 
             verdict = "✅" if mw_p < 0.05 else ("⚠️" if spread > 0.15 else "❌")
         else:
@@ -357,6 +388,7 @@ def test_regime_timing(
 # ====================================================================
 # 条件化动量检验 (H5 改进版)
 # ====================================================================
+
 
 def test_regime_conditional_momentum(
     daily: pd.DataFrame,
@@ -404,7 +436,10 @@ def test_regime_conditional_momentum(
 # Regime 切换的事件分析
 # ====================================================================
 
-def analyze_regime_transitions(daily: pd.DataFrame, regime_col: str = "regime") -> dict[str, Any]:
+
+def analyze_regime_transitions(
+    daily: pd.DataFrame, regime_col: str = "regime"
+) -> dict[str, Any]:
     """分析 regime 切换前后的溢价率变化。
 
     事件: regime 从偏低→偏高（回暖） or 偏高→偏低（降温）
@@ -419,9 +454,9 @@ def analyze_regime_transitions(daily: pd.DataFrame, regime_col: str = "regime") 
     events_cooling = []  # 降温：高潮→降温 or 偏高→偏低
 
     for i in range(W, len(regimes) - W):
-        if regimes[i-1] in ("冰点", "偏低") and regimes[i] in ("偏高", "高潮"):
+        if regimes[i - 1] in ("冰点", "偏低") and regimes[i] in ("偏高", "高潮"):
             events_warming.append(i)
-        if regimes[i-1] in ("偏高", "高潮") and regimes[i] in ("偏低", "冰点"):
+        if regimes[i - 1] in ("偏高", "高潮") and regimes[i] in ("偏低", "冰点"):
             events_cooling.append(i)
 
     def gather(arr: list[int], window: int = 5) -> pd.DataFrame:
@@ -444,13 +479,23 @@ def analyze_regime_transitions(daily: pd.DataFrame, regime_col: str = "regime") 
         cross = ev_df.groupby("t")["prem"].agg(["mean", "std", "count"]).reset_index()
         return {
             "n_events": ev_df["event_idx"].nunique(),
-            "pre_event_mean": round(cross[cross["t"] < 0]["mean"].mean(), 4) if len(cross[cross["t"] < 0]) > 0 else None,
-            "post_event_mean": round(cross[cross["t"] >= 0]["mean"].mean(), 4) if len(cross[cross["t"] >= 0]) > 0 else None,
+            "pre_event_mean": round(cross[cross["t"] < 0]["mean"].mean(), 4)
+            if len(cross[cross["t"] < 0]) > 0
+            else None,
+            "post_event_mean": round(cross[cross["t"] >= 0]["mean"].mean(), 4)
+            if len(cross[cross["t"] >= 0]) > 0
+            else None,
             "lift": round(
-                cross[cross["t"] >= 0]["mean"].mean() - cross[cross["t"] < 0]["mean"].mean(), 4
-            ) if len(cross[cross["t"] >= 0]) > 0 and len(cross[cross["t"] < 0]) > 0 else None,
+                cross[cross["t"] >= 0]["mean"].mean()
+                - cross[cross["t"] < 0]["mean"].mean(),
+                4,
+            )
+            if len(cross[cross["t"] >= 0]) > 0 and len(cross[cross["t"] < 0]) > 0
+            else None,
             "n_dates": len(cross),
-            "curve": {str(int(r["t"])): round(r["mean"], 4) for _, r in cross.iterrows()},
+            "curve": {
+                str(int(r["t"])): round(r["mean"], 4) for _, r in cross.iterrows()
+            },
         }
 
     return {
@@ -462,6 +507,7 @@ def analyze_regime_transitions(daily: pd.DataFrame, regime_col: str = "regime") 
 # ====================================================================
 # 成本模拟
 # ====================================================================
+
 
 def simulate_signal_performance(
     daily: pd.DataFrame,
@@ -496,8 +542,16 @@ def simulate_signal_performance(
     n_trades = int(df["signal_change"].sum())
     raw_mean = df["raw_return"].mean()
     net_mean = df["net_return"].mean()
-    raw_sharpe = raw_mean / df["raw_return"].std() * np.sqrt(252) if df["raw_return"].std() > 0 else 0
-    net_sharpe = net_mean / df["net_return"].std() * np.sqrt(252) if df["net_return"].std() > 0 else 0
+    raw_sharpe = (
+        raw_mean / df["raw_return"].std() * np.sqrt(252)
+        if df["raw_return"].std() > 0
+        else 0
+    )
+    net_sharpe = (
+        net_mean / df["net_return"].std() * np.sqrt(252)
+        if df["net_return"].std() > 0
+        else 0
+    )
     win_rate = (df["net_return"] > 0).mean()
 
     t_stat, t_p = stats.ttest_1samp(df["net_return"], 0)
@@ -521,6 +575,7 @@ def simulate_signal_performance(
 # ====================================================================
 # 主流程
 # ====================================================================
+
 
 def main() -> int:
     run_id = _run_id()
@@ -571,14 +626,18 @@ def main() -> int:
     logger.info("Testing regime timing (3 methods)...")
     timing_results = {}
     for key, (desc, col) in methods.items():
-        timing_results[key] = test_regime_timing(daily, method_name=desc, regime_col=col)
+        timing_results[key] = test_regime_timing(
+            daily, method_name=desc, regime_col=col
+        )
         logger.info(f"  {desc}: {timing_results[key]['verdict']}")
 
     # 6. 多方法条件化动量对比
     logger.info("Testing conditional momentum (3 methods)...")
     momentum_results = {}
     for key, (desc, col) in methods.items():
-        momentum_results[key] = test_regime_conditional_momentum(daily, method_name=desc, regime_col=col)
+        momentum_results[key] = test_regime_conditional_momentum(
+            daily, method_name=desc, regime_col=col
+        )
 
     # 7. Regime 切换事件分析（用最佳方法）
     best_method = "zscore"  # 预设 zscore 为新方法
@@ -588,10 +647,11 @@ def main() -> int:
     logger.info("Simulating transaction costs...")
     cost_results = simulate_signal_performance(daily, signal_col="prem", cost_bps=20)
     cost_results_zscore = simulate_signal_performance(
-        daily[["prem", "date", "sentiment_composite"]].rename(
-            columns={"sentiment_composite": "signal"}
-        ).copy(),
-        signal_col="signal", cost_bps=20,
+        daily[["prem", "date", "sentiment_composite"]]
+        .rename(columns={"sentiment_composite": "signal"})
+        .copy(),
+        signal_col="signal",
+        cost_bps=20,
     )
 
     # 9. 报表
@@ -616,16 +676,26 @@ def main() -> int:
     chain_l1 = chain_results.get("L1_prem_to_next_prem", {})
     lines.append(line("Lag-1 Pearson r", str(chain_l1.get("pearson_r", "N/A"))))
     lines.append(line("p-value", str(chain_l1.get("p_value", "N/A"))))
-    lines.append(line("方向一致性", f"{chain_l1.get('direction_accuracy', 0)*100:.1f}%"))
+    lines.append(
+        line("方向一致性", f"{chain_l1.get('direction_accuracy', 0) * 100:.1f}%")
+    )
     lines.append(line("判定", chain_l1.get("verdict", "N/A") + "\n"))
 
     lines.append("## H1: 兑现链检验")
-    for key in ["L1_prem_to_next_prem", "L2_prem_to_next_nup", "L3_nup_to_next_prem",
-                 "L4_prem_to_nup_lag2", "L5_nup_to_prem_lag2",
-                 "L6_accel_to_next_nup", "L7_nup_accel_to_next_prem"]:
+    for key in [
+        "L1_prem_to_next_prem",
+        "L2_prem_to_next_nup",
+        "L3_nup_to_next_prem",
+        "L4_prem_to_nup_lag2",
+        "L5_nup_to_prem_lag2",
+        "L6_accel_to_next_nup",
+        "L7_nup_accel_to_next_prem",
+    ]:
         r = chain_results.get(key, {})
         if r:
-            lines.append(f"| **{r.get('label', key)}** | r={r.get('pearson_r')} p={r.get('p_value')} DA={r.get('direction_accuracy')} | {r.get('verdict')} |")
+            lines.append(
+                f"| **{r.get('label', key)}** | r={r.get('pearson_r')} p={r.get('p_value')} DA={r.get('direction_accuracy')} | {r.get('verdict')} |"
+            )
     lines.append("")
 
     lines.append("## H2: 多方法 Regime 择时对比")
@@ -633,7 +703,9 @@ def main() -> int:
     lines.append("|------|----------------|-----------|---------------|------|")
     for key in ["zscore", "quantile", "gmm"]:
         r = timing_results.get(key, {})
-        lines.append(f"| {r.get('method', key)} | {r.get('spread_heat_vs_ice')} | {r.get('mw_p_value')} | {r.get('anova_p_value')} | {r.get('verdict')} |")
+        lines.append(
+            f"| {r.get('method', key)} | {r.get('spread_heat_vs_ice')} | {r.get('mw_p_value')} | {r.get('anova_p_value')} | {r.get('verdict')} |"
+        )
     lines.append("")
 
     # Z-score regime 详细分布
@@ -644,7 +716,9 @@ def main() -> int:
     for r_name in ["冰点", "偏低", "常态", "偏高", "高潮"]:
         s = zscore_timing.get("stats_by_regime", {}).get(r_name, {})
         if s:
-            lines.append(f"| {r_name} | {s['n_days']} | {s['next_prem_mean']}% | {s['win_rate']*100:.1f}% |")
+            lines.append(
+                f"| {r_name} | {s['n_days']} | {s['next_prem_mean']}% | {s['win_rate'] * 100:.1f}% |"
+            )
     lines.append("")
 
     lines.append("## H3: 多方法条件化动量对比")
@@ -673,9 +747,18 @@ def main() -> int:
     lines.append("## H5: 成本模拟（溢价率信号）")
     lines.append("| 指标 | 溢价率信号 | 复合情绪信号 |")
     lines.append("|------|-----------|-------------|")
-    for metric in ["n_days", "n_trades", "turnover_pct", "raw_mean_return",
-                    "net_mean_return", "raw_sharpe", "net_sharpe",
-                    "net_win_rate", "net_p_value", "net_significant"]:
+    for metric in [
+        "n_days",
+        "n_trades",
+        "turnover_pct",
+        "raw_mean_return",
+        "net_mean_return",
+        "raw_sharpe",
+        "net_sharpe",
+        "net_win_rate",
+        "net_p_value",
+        "net_significant",
+    ]:
         v1 = cost_results.get(metric, "N/A")
         v2 = cost_results_zscore.get(metric, "N/A")
         if isinstance(v1, float):
@@ -694,33 +777,52 @@ def main() -> int:
     all_verdicts_str = "\n".join(all_verdicts)
 
     # 综合通过率
-    passed = sum(1 for r in chain_results.values()
-                 if isinstance(r, dict) and r.get("verdict") == "✅")
-    total = sum(1 for r in chain_results.values()
-                if isinstance(r, dict) and r.get("verdict") in ("✅", "❌"))
+    passed = sum(
+        1
+        for r in chain_results.values()
+        if isinstance(r, dict) and r.get("verdict") == "✅"
+    )
+    total = sum(
+        1
+        for r in chain_results.values()
+        if isinstance(r, dict) and r.get("verdict") in ("✅", "❌")
+    )
     pct = passed / total * 100 if total > 0 else 0
     lines.append(f"\n- **兑现链通过率**: {passed}/{total} ({pct:.0f}%)")
 
     best_method_name = zscore_timing.get("method", "N/A")
     best_verdict = zscore_timing.get("verdict", "N/A")
     heat_spread = zscore_timing.get("spread_heat_vs_ice", 0)
-    lines.append(f"- Regime 择时（{best_method_name}）: {best_verdict} (spread={heat_spread})")
+    lines.append(
+        f"- Regime 择时（{best_method_name}）: {best_verdict} (spread={heat_spread})"
+    )
 
     net_sig = cost_results.get("net_significant", False)
     net_ret = cost_results.get("net_mean_return", 0)
-    lines.append(f"- 成本后信号: {'✅ 显著' if net_sig else '❌ 不显著'} (net_return={net_ret}%)")
+    lines.append(
+        f"- 成本后信号: {'✅ 显著' if net_sig else '❌ 不显著'} (net_return={net_ret}%)"
+    )
 
     net_sig2 = cost_results_zscore.get("net_significant", False)
     net_ret2 = cost_results_zscore.get("net_mean_return", 0)
-    lines.append(f"- 复合情绪信号成本后: {'✅ 显著' if net_sig2 else '❌ 不显著'} (net_return={net_ret2}%)")
+    lines.append(
+        f"- 复合情绪信号成本后: {'✅ 显著' if net_sig2 else '❌ 不显著'} (net_return={net_ret2}%)"
+    )
 
-    overall = "✅ 存在可交易机会" if (net_sig or net_sig2) and pct >= 50 else "⚠️ 信号偏弱，需进一步迭代"
+    overall = (
+        "✅ 存在可交易机会"
+        if (net_sig or net_sig2) and pct >= 50
+        else "⚠️ 信号偏弱，需进一步迭代"
+    )
     lines.append(f"\n### 总体结论: {overall}")
 
     report = "\n".join(lines)
     result = {
-        "data_stats": {k: v for k, v in data_stats.items() if not isinstance(v, (pd.Timestamp,))}
-        if isinstance(data_stats, dict) else data_stats,
+        "data_stats": {
+            k: v for k, v in data_stats.items() if not isinstance(v, (pd.Timestamp,))
+        }
+        if isinstance(data_stats, dict)
+        else data_stats,
         "chain_results": chain_results,
         "timing_results": timing_results,
         "momentum_results": momentum_results,
@@ -754,7 +856,8 @@ def main() -> int:
         "exit_code": 0,
         "timestamp": datetime.now().isoformat(),
         "elapsed_seconds": round(elapsed, 1),
-        "git_sha": os.popen("git rev-parse HEAD 2>/dev/null").read().strip() or "unknown",
+        "git_sha": os.popen("git rev-parse HEAD 2>/dev/null").read().strip()
+        or "unknown",
     }
     with open(output_dir / "manifest.json", "w") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)

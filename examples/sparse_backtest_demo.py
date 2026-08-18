@@ -74,7 +74,8 @@ for i, sym in enumerate(stocks):
         print(f"    {i + 1}/{len(stocks)} ({len(all_ohlcv)} ok, {failed} failed)")
 
 if not all_ohlcv:
-    raise RuntimeError("无法从本地缓存加载 OHLCV 数据")
+    msg = "无法从本地缓存加载 OHLCV 数据"
+    raise RuntimeError(msg)
 
 ohlcv = pd.concat([df.reset_index() for df in all_ohlcv], ignore_index=True)
 ohlcv["date"] = pd.to_datetime(ohlcv["date"])

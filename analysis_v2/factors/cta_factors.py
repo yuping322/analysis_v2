@@ -11,6 +11,7 @@ Factors:
 Data: analysis_v2/data_cache/futures_cta/{symbol}.parquet
 Commodities: I, CU, HC, FG, EB, SP, BU, AL, AG, SM, SF, PK, RM, A, PB
 """
+
 from __future__ import annotations
 
 import logging
@@ -23,13 +24,17 @@ from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 _CATEGORY = "cta_futures"
-_FUTURES_DIR = Path(__file__).resolve().parent.parent.parent / "data_cache" / "futures_cta"
+_FUTURES_DIR = (
+    Path(__file__).resolve().parent.parent.parent / "data_cache" / "futures_cta"
+)
+
 
 def _discover_commodities() -> list[str]:
     """Auto-discover all available commodity symbols from parquet files in data_cache/futures_cta/."""
     if not _FUTURES_DIR.exists():
         return []
     return sorted([p.stem for p in _FUTURES_DIR.glob("*.parquet")])
+
 
 _panel_cache: dict | None = None
 
@@ -62,8 +67,9 @@ def _load_futures_panels():
     settle_w = pd.DataFrame(settle_dict).sort_index()
     oi_w = pd.DataFrame(oi_dict).sort_index()
     _panel_cache = {"close": close_w, "settle": settle_w, "oi": oi_w}
-    logger.info("CTA panels loaded: %d commodities, %d dates",
-                len(close_dict), len(close_w))
+    logger.info(
+        "CTA panels loaded: %d commodities, %d dates", len(close_dict), len(close_w)
+    )
     return _panel_cache
 
 
@@ -91,6 +97,7 @@ def _compute_cta_basis_z():
 
 # --- FactorBase subclasses ---
 
+
 class _CTAPanelFactor(FactorBase):
     category = _CATEGORY
     min_history = 60
@@ -108,11 +115,12 @@ class _CTAPanelFactor(FactorBase):
             return pd.Series(dtype=float)
         result = df[symbol].dropna()
         if end_date is not None:
-            result = result.loc[:pd.Timestamp(end_date)]
+            result = result.loc[: pd.Timestamp(end_date)]
         return result
 
-    def compute_batch(self, symbols, end_date=None, serial=False,
-                      start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         df = self._load_panel()
         if df is None:
             return pd.DataFrame(columns=symbols)
@@ -121,15 +129,16 @@ class _CTAPanelFactor(FactorBase):
             return pd.DataFrame(columns=symbols)
         result = df[common].copy()
         if start_date is not None:
-            result = result.loc[pd.Timestamp(start_date):]
+            result = result.loc[pd.Timestamp(start_date) :]
         if end_date is not None:
-            result = result.loc[:pd.Timestamp(end_date)]
+            result = result.loc[: pd.Timestamp(end_date)]
         return result
 
 
 @FactorRegistry.register("cta_roll_proxy", aliases=["CTA_ROLL_PROXY"])
 class CTARollProxyFactor(_CTAPanelFactor):
     """Roll yield proxy: (settle-close)/settle. OOS 5d IC=+0.023."""
+
     name = "cta_roll_proxy"
     description = "CTA展期收益率代理（结算-收盘）/结算"
     _panel_fn = staticmethod(_compute_cta_roll_proxy)
@@ -138,6 +147,7 @@ class CTARollProxyFactor(_CTAPanelFactor):
 @FactorRegistry.register("cta_oi_signal", aliases=["CTA_OI_SIGNAL"])
 class CTAOISignalFactor(_CTAPanelFactor):
     """OI momentum: open_interest 20d pct change. Sign-flip risk OOS."""
+
     name = "cta_oi_signal"
     description = "CTA持仓量动量（20日变化率）"
     _panel_fn = staticmethod(_compute_cta_oi_signal)
@@ -146,6 +156,7 @@ class CTAOISignalFactor(_CTAPanelFactor):
 @FactorRegistry.register("cta_basis_z", aliases=["CTA_BASIS_Z"])
 class CTABasisZFactor(_CTAPanelFactor):
     """Basis z-score: (close/settle-1) 60d z-score. Weak OOS."""
+
     name = "cta_basis_z"
     description = "CTA基差Z分数（60日滚动标准化）"
     _panel_fn = staticmethod(_compute_cta_basis_z)

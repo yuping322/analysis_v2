@@ -4,6 +4,7 @@
 逐个读取 parquet 文件（避免跨文件 schema 冲突），
 使用 run_factor_strategy_backtest 跑回测。
 """
+
 from __future__ import annotations
 
 import json
@@ -16,6 +17,7 @@ import pyarrow.parquet as pq
 SRC = Path("data_cache/market_data/daily")
 OUT = Path("data_cache/temp/backtest/strat_comparison_all")
 OUT.mkdir(parents=True, exist_ok=True)
+
 
 # ── 逐个文件读取 parquet（避免 schema merge 冲突） ──
 def read_parquet_dir(dirpath: Path, cols: list[str] | None = None):
@@ -36,7 +38,13 @@ def read_parquet_dir(dirpath: Path, cols: list[str] | None = None):
     return pd.concat(dfs, ignore_index=True) if dfs else pd.DataFrame()
 
 
-def load_panel(dirpath: Path, code_col: str, val_col: str = "close", start="2018-01-01", end="2025-12-31"):
+def load_panel(
+    dirpath: Path,
+    code_col: str,
+    val_col: str = "close",
+    start="2018-01-01",
+    end="2025-12-31",
+):
     """Load a date×code panel from parquet directory."""
     df = read_parquet_dir(dirpath)
     if df.empty:
@@ -51,6 +59,7 @@ def load_panel(dirpath: Path, code_col: str, val_col: str = "close", start="2018
 def load_stock_close():
     """Stock daily OHLCV via FactorCache."""
     from analysis_v2.core import FactorCache
+
     c = FactorCache()
     return c.load_market_panel("2018-01-01", "2025-12-31")["close"]
 
@@ -72,12 +81,20 @@ def load_valuation_panels():
 
 
 # ── Backtest helper ──
-def run_bt(close_panel, factor, top_k=30, rebalance="weekly", direction="long", min_names=5):
+def run_bt(
+    close_panel, factor, top_k=30, rebalance="weekly", direction="long", min_names=5
+):
     from analysis_v2.backtesting.factor_strategy import (
         FactorStrategyConfig,
         run_factor_strategy_backtest,
     )
-    cfg = FactorStrategyConfig(top_k=top_k, rebalance=rebalance, direction=direction, min_names=max(1, min_names))
+
+    cfg = FactorStrategyConfig(
+        top_k=top_k,
+        rebalance=rebalance,
+        direction=direction,
+        min_names=max(1, min_names),
+    )
     bt = run_factor_strategy_backtest(close_panel, factor, config=cfg)
     r = bt.result
     return {
@@ -92,6 +109,7 @@ def run_bt(close_panel, factor, top_k=30, rebalance="weekly", direction="long", 
 
 # ── 策略实现 ──
 
+
 def bt_s1(etf_close):
     """ETF折溢价: select ETFs with largest discount"""
     nav = load_panel(SRC / "fund_nav", "code", "unit_nav", start="2020-01-01")
@@ -101,9 +119,18 @@ def bt_s1(etf_close):
     common_dates = etf_close.index.intersection(nav.index)
     if len(common_codes) < 2:
         return {"error": f"only {len(common_codes)} ETFs with NAV"}
-    prem = etf_close.loc[common_dates, common_codes] / nav.loc[common_dates, common_codes] - 1
+    prem = (
+        etf_close.loc[common_dates, common_codes] / nav.loc[common_dates, common_codes]
+        - 1
+    )
     factor = -prem.fillna(0)
-    return run_bt(etf_close.loc[common_dates, common_codes], factor, top_k=3, rebalance="weekly", min_names=1)
+    return run_bt(
+        etf_close.loc[common_dates, common_codes],
+        factor,
+        top_k=3,
+        rebalance="weekly",
+        min_names=1,
+    )
 
 
 def bt_s2(etf_close):
@@ -118,8 +145,8 @@ def bt_s2(etf_close):
         slope = np.polyfit(x, y, 1)[0]
         annual_ret = np.expm1(slope * 250)
         pred = slope * x + np.polyfit(x, y, 1)[1]
-        ss_res = np.sum((y - pred)**2)
-        ss_tot = np.sum((y - np.mean(y))**2)
+        ss_res = np.sum((y - pred) ** 2)
+        ss_tot = np.sum((y - np.mean(y)) ** 2)
         r2 = 1 - ss_res / ss_tot if ss_tot > 0 else 0
         factor.loc[s.index, col] = annual_ret * r2
     factor = factor.rank(axis=1, pct=True).fillna(0)
@@ -134,7 +161,11 @@ def bt_s3(idx_close):
 
 def bt_s4_8_9_10(stock_close, val_panels, suffix: str, top_k: int, rebalance: str, fn):
     """Generic backtest for strategies using valuation data."""
-    common = stock_close.index.intersection(list(val_panels.values())[0].index) if val_panels else stock_close.index
+    common = (
+        stock_close.index.intersection(list(val_panels.values())[0].index)
+        if val_panels
+        else stock_close.index
+    )
     factor = stock_close.loc[common].copy() * np.nan
     for dt in common:
         try:
@@ -144,7 +175,9 @@ def bt_s4_8_9_10(stock_close, val_panels, suffix: str, top_k: int, rebalance: st
         except Exception:
             pass
     factor = factor.fillna(0)
-    return run_bt(stock_close.loc[factor.index], factor, top_k=top_k, rebalance=rebalance)
+    return run_bt(
+        stock_close.loc[factor.index], factor, top_k=top_k, rebalance=rebalance
+    )
 
 
 def _s4_screen(dt, val, cols):
@@ -325,20 +358,45 @@ print(f"  keys: {list(val_panels.keys())[:10]}")
 
 # Baseline
 print("  Running baseline...", flush=True)
-baseline = run_bt(stock_close, pd.DataFrame(1.0, index=stock_close.index, columns=stock_close.columns),
-                  top_k=5000, rebalance="weekly")
+baseline = run_bt(
+    stock_close,
+    pd.DataFrame(1.0, index=stock_close.index, columns=stock_close.columns),
+    top_k=5000,
+    rebalance="weekly",
+)
 
 strategies = [
     ("S1_ETF_Premium", lambda: bt_s1(etf_close)),
     ("S2_ETF_Momentum_EPO", lambda: bt_s2(etf_close)),
     ("S3_Index_Momentum", lambda: bt_s3(idx_close)),
-    ("S4_FScore_RSRS_proxy", lambda: bt_s4_8_9_10(stock_close, val_panels, "s4", 30, "monthly", _s4_screen)),
-    ("S5_Consistency_MicroCap", lambda: bt_s4_8_9_10(stock_close, val_panels, "s5", 10, "weekly", _s5_screen)),
-    ("S6_MultiFactor_Quantile", lambda: bt_s4_8_9_10(stock_close, val_panels, "s6", 10, "weekly", _s6_screen)),
-    ("S7_PEG_Growth_RSRS", lambda: bt_s4_8_9_10(stock_close, val_panels, "s7", 4, "weekly", _s7_screen)),
-    ("S8_PB_POE_MA", lambda: bt_s4_8_9_10(stock_close, val_panels, "s8", 5, "monthly", _s8_screen)),
-    ("S9_HighGrowth_PEG", lambda: bt_s4_8_9_10(stock_close, val_panels, "s9", 10, "weekly", _s9_screen)),
-    ("S10_ThreeRound_Screen", lambda: bt_s4_8_9_10(stock_close, val_panels, "s10", 50, "weekly", _s10_screen)),
+    (
+        "S4_FScore_RSRS_proxy",
+        lambda: bt_s4_8_9_10(stock_close, val_panels, "s4", 30, "monthly", _s4_screen),
+    ),
+    (
+        "S5_Consistency_MicroCap",
+        lambda: bt_s4_8_9_10(stock_close, val_panels, "s5", 10, "weekly", _s5_screen),
+    ),
+    (
+        "S6_MultiFactor_Quantile",
+        lambda: bt_s4_8_9_10(stock_close, val_panels, "s6", 10, "weekly", _s6_screen),
+    ),
+    (
+        "S7_PEG_Growth_RSRS",
+        lambda: bt_s4_8_9_10(stock_close, val_panels, "s7", 4, "weekly", _s7_screen),
+    ),
+    (
+        "S8_PB_POE_MA",
+        lambda: bt_s4_8_9_10(stock_close, val_panels, "s8", 5, "monthly", _s8_screen),
+    ),
+    (
+        "S9_HighGrowth_PEG",
+        lambda: bt_s4_8_9_10(stock_close, val_panels, "s9", 10, "weekly", _s9_screen),
+    ),
+    (
+        "S10_ThreeRound_Screen",
+        lambda: bt_s4_8_9_10(stock_close, val_panels, "s10", 50, "weekly", _s10_screen),
+    ),
 ]
 
 results = {"BL_EW_Baseline": baseline}
@@ -357,6 +415,7 @@ for name, fn in strategies:
                     print(f"  {k}: {v:+.4f}" if isinstance(v, float) else f"  {k}: {v}")
     except Exception as e:
         import traceback
+
         traceback.print_exc()
         results[name] = {"error": str(e)}
 
@@ -367,15 +426,27 @@ print("=" * 80)
 rows = []
 for name, r in results.items():
     if "error" in r:
-        rows.append({"Strategy": name, "AnnRet": "ERR", "Sharpe": "ERR", "MaxDD": "ERR", "TotRet": "ERR"})
+        rows.append(
+            {
+                "Strategy": name,
+                "AnnRet": "ERR",
+                "Sharpe": "ERR",
+                "MaxDD": "ERR",
+                "TotRet": "ERR",
+            }
+        )
     else:
-        rows.append({
-            "Strategy": name,
-            "AnnRet": f"{r.get('annual_return', 0):+.2%}" if r.get('annual_return') is not None else "N/A",
-            "Sharpe": f"{r.get('sharpe_ratio', 0):.2f}",
-            "MaxDD": f"{r.get('max_drawdown', 0):.2%}",
-            "TotRet": f"{r.get('total_return', 0):+.2%}",
-        })
+        rows.append(
+            {
+                "Strategy": name,
+                "AnnRet": f"{r.get('annual_return', 0):+.2%}"
+                if r.get("annual_return") is not None
+                else "N/A",
+                "Sharpe": f"{r.get('sharpe_ratio', 0):.2f}",
+                "MaxDD": f"{r.get('max_drawdown', 0):.2%}",
+                "TotRet": f"{r.get('total_return', 0):+.2%}",
+            }
+        )
 
 df = pd.DataFrame(rows)
 print(df.to_string(index=False))
@@ -390,7 +461,9 @@ with open(OUT / "summary.md", "w") as f:
         if "error" in r:
             f.write(f"| {name} | ❌ {r['error']} | — | — | — |\n")
         else:
-            f.write(f"| {name} | {r.get('annual_return', 0):+.2%} | {r.get('sharpe_ratio', 0):.2f} | {r.get('max_drawdown', 0):.2%} | {r.get('total_return', 0):+.2%} |\n")
+            f.write(
+                f"| {name} | {r.get('annual_return', 0):+.2%} | {r.get('sharpe_ratio', 0):.2f} | {r.get('max_drawdown', 0):.2%} | {r.get('total_return', 0):+.2%} |\n"
+            )
 
 print(f"\nResults saved: {OUT / 'results.json'}")
 print(f"Summary: {OUT / 'summary.md'}")

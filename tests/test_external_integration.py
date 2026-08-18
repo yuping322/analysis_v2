@@ -156,7 +156,15 @@ class TestQuantGPTExportImport:
         assert report.registered == 7
         assert report.errors == []
 
-        names = {"mom_20d", "rank_corr", "vol_zscore_rank", "proprietary_alpha", "volume_trend", "rsi_reversal", "external_ml_score"}
+        names = {
+            "mom_20d",
+            "rank_corr",
+            "vol_zscore_rank",
+            "proprietary_alpha",
+            "volume_trend",
+            "rsi_reversal",
+            "external_ml_score",
+        }
         for name in names:
             factor = FactorRegistry.get(name)
             assert factor is not None, f"Factor '{name}' not registered"
@@ -174,7 +182,15 @@ class TestQuantGPTExportImport:
         assert "rank_ic=" in mom.detail
         assert "oos_rank_ic=" in mom.detail
 
-        for name in ["mom_20d", "rank_corr", "vol_zscore_rank", "proprietary_alpha", "volume_trend", "rsi_reversal", "external_ml_score"]:
+        for name in [
+            "mom_20d",
+            "rank_corr",
+            "vol_zscore_rank",
+            "proprietary_alpha",
+            "volume_trend",
+            "rsi_reversal",
+            "external_ml_score",
+        ]:
             FactorRegistry.unregister(name)
 
     def test_factor_types_correct(self):
@@ -184,11 +200,23 @@ class TestQuantGPTExportImport:
         assert isinstance(FactorRegistry.get("rank_corr"), PanelExpressionFactor)
         assert isinstance(FactorRegistry.get("vol_zscore_rank"), PanelExpressionFactor)
         assert isinstance(FactorRegistry.get("proprietary_alpha"), StoredValueFactor)
-        assert FactorRegistry.get("volume_trend").__class__.__name__ == "ExpressionFactor"
-        assert FactorRegistry.get("rsi_reversal").__class__.__name__ == "ExpressionFactor"
+        assert (
+            FactorRegistry.get("volume_trend").__class__.__name__ == "ExpressionFactor"
+        )
+        assert (
+            FactorRegistry.get("rsi_reversal").__class__.__name__ == "ExpressionFactor"
+        )
         assert isinstance(FactorRegistry.get("external_ml_score"), StoredValueFactor)
 
-        for name in ["mom_20d", "rank_corr", "vol_zscore_rank", "proprietary_alpha", "volume_trend", "rsi_reversal", "external_ml_score"]:
+        for name in [
+            "mom_20d",
+            "rank_corr",
+            "vol_zscore_rank",
+            "proprietary_alpha",
+            "volume_trend",
+            "rsi_reversal",
+            "external_ml_score",
+        ]:
             FactorRegistry.unregister(name)
 
     def test_stored_values_preserved(self):
@@ -212,7 +240,15 @@ class TestQuantGPTExportImport:
             assert report.registered == 7
             Path(f.name).unlink()
 
-        for name in ["mom_20d", "rank_corr", "vol_zscore_rank", "proprietary_alpha", "volume_trend", "rsi_reversal", "external_ml_score"]:
+        for name in [
+            "mom_20d",
+            "rank_corr",
+            "vol_zscore_rank",
+            "proprietary_alpha",
+            "volume_trend",
+            "rsi_reversal",
+            "external_ml_score",
+        ]:
             FactorRegistry.unregister(name)
 
     def test_min_rank_ic_filter_applied(self):
@@ -222,10 +258,24 @@ class TestQuantGPTExportImport:
         # Factors with rank_ic >= 0.03: mom_20d(0.038), rank_corr(0.033),
         #   proprietary_alpha(0.045), rsi_reversal(0.031), external_ml_score(0.052)
         assert report.registered == 5
-        for name in ["mom_20d", "rank_corr", "proprietary_alpha", "rsi_reversal", "external_ml_score"]:
-            assert FactorRegistry.get(name) is not None, f"'{name}' should be registered"
+        for name in [
+            "mom_20d",
+            "rank_corr",
+            "proprietary_alpha",
+            "rsi_reversal",
+            "external_ml_score",
+        ]:
+            assert FactorRegistry.get(name) is not None, (
+                f"'{name}' should be registered"
+            )
 
-        for name in ["mom_20d", "rank_corr", "proprietary_alpha", "rsi_reversal", "external_ml_score"]:
+        for name in [
+            "mom_20d",
+            "rank_corr",
+            "proprietary_alpha",
+            "rsi_reversal",
+            "external_ml_score",
+        ]:
             FactorRegistry.unregister(name)
 
     def test_min_oos_ic_filter_applied(self):
@@ -246,8 +296,14 @@ class TestQuantGPTExportImport:
         assert FactorRegistry.get("mom_20d") is not None
         assert FactorRegistry.get("rank_corr") is not None
 
-        all_names = ["mom_20d", "rank_corr", "vol_zscore_rank", "proprietary_alpha",
-                     "rsi_reversal", "external_ml_score"]
+        all_names = [
+            "mom_20d",
+            "rank_corr",
+            "vol_zscore_rank",
+            "proprietary_alpha",
+            "rsi_reversal",
+            "external_ml_score",
+        ]
         for name in all_names:
             try:
                 FactorRegistry.unregister(name)
@@ -278,9 +334,24 @@ class TestQuantGPTExportImport:
         """Duplicate names should get _001, _002 suffixes."""
         doc = {
             "factors": [
-                {"name": "dup", "type": "expression", "expression": "close", "meta": {"rank_ic": 0.05}},
-                {"name": "dup", "type": "expression", "expression": "close * 2", "meta": {"rank_ic": 0.04}},
-                {"name": "dup", "type": "expression", "expression": "close ^ 2", "meta": {"rank_ic": 0.03}},
+                {
+                    "name": "dup",
+                    "type": "expression",
+                    "expression": "close",
+                    "meta": {"rank_ic": 0.05},
+                },
+                {
+                    "name": "dup",
+                    "type": "expression",
+                    "expression": "close * 2",
+                    "meta": {"rank_ic": 0.04},
+                },
+                {
+                    "name": "dup",
+                    "type": "expression",
+                    "expression": "close ^ 2",
+                    "meta": {"rank_ic": 0.03},
+                },
             ]
         }
         report = register_external_factors(doc)
@@ -316,9 +387,24 @@ class TestQuantGPTExportImport:
         """Unsafe expressions should be rejected during import."""
         doc = {
             "factors": [
-                {"name": "unsafe1", "type": "expression", "expression": "eval('close')", "meta": {"rank_ic": 0.05}},
-                {"name": "unsafe2", "type": "panel", "expression": "__import__('os').system('ls')", "meta": {"rank_ic": 0.04}},
-                {"name": "safe", "type": "expression", "expression": "ts_mean(close, 20)", "meta": {"rank_ic": 0.03}},
+                {
+                    "name": "unsafe1",
+                    "type": "expression",
+                    "expression": "eval('close')",
+                    "meta": {"rank_ic": 0.05},
+                },
+                {
+                    "name": "unsafe2",
+                    "type": "panel",
+                    "expression": "__import__('os').system('ls')",
+                    "meta": {"rank_ic": 0.04},
+                },
+                {
+                    "name": "safe",
+                    "type": "expression",
+                    "expression": "ts_mean(close, 20)",
+                    "meta": {"rank_ic": 0.03},
+                },
             ]
         }
         report = register_external_factors(doc)
@@ -331,21 +417,51 @@ class TestQuantGPTExportImport:
         """Imported factors should be discoverable via FactorRegistry.list_factors()."""
         report = register_external_factors(MOCK_QUANTGPT_EXPORT)
         all_names = FactorRegistry.list_factors()
-        for name in ["mom_20d", "rank_corr", "vol_zscore_rank", "proprietary_alpha", "volume_trend", "rsi_reversal"]:
+        for name in [
+            "mom_20d",
+            "rank_corr",
+            "vol_zscore_rank",
+            "proprietary_alpha",
+            "volume_trend",
+            "rsi_reversal",
+        ]:
             assert name in all_names, f"'{name}' not in FactorRegistry"
 
-        for name in ["mom_20d", "rank_corr", "vol_zscore_rank", "proprietary_alpha", "volume_trend", "rsi_reversal", "external_ml_score"]:
+        for name in [
+            "mom_20d",
+            "rank_corr",
+            "vol_zscore_rank",
+            "proprietary_alpha",
+            "volume_trend",
+            "rsi_reversal",
+            "external_ml_score",
+        ]:
             FactorRegistry.unregister(name)
 
     def test_invalid_entries_skipped(self):
         """Invalid entries should be skipped with other entries still importing."""
         doc = {
             "factors": [
-                {"name": "valid_1", "type": "expression", "expression": "close", "meta": {"rank_ic": 0.05}},
+                {
+                    "name": "valid_1",
+                    "type": "expression",
+                    "expression": "close",
+                    "meta": {"rank_ic": 0.05},
+                },
                 {"name": "", "type": "expression", "expression": "close"},
-                {"name": "valid_2", "type": "panel", "expression": "rank(close)", "meta": {"rank_ic": 0.04}},
+                {
+                    "name": "valid_2",
+                    "type": "panel",
+                    "expression": "rank(close)",
+                    "meta": {"rank_ic": 0.04},
+                },
                 {"name": "no_type", "expression": "close"},
-                {"name": "valid_3", "type": "stored", "values": {"2026-01-01": {"A": 1.0}}, "meta": {"rank_ic": 0.03}},
+                {
+                    "name": "valid_3",
+                    "type": "stored",
+                    "values": {"2026-01-01": {"A": 1.0}},
+                    "meta": {"rank_ic": 0.03},
+                },
             ]
         }
         report = register_external_factors(doc)
@@ -379,12 +495,18 @@ class TestQuantGPTExportImport:
         N = 50
         factors = []
         for i in range(N):
-            factors.append({
-                "name": f"stress_{i:04d}",
-                "type": "expression",
-                "expression": f"ts_mean(close, {5 + i % 50}) / ts_std(close, {5 + i % 50})",
-                "meta": {"rank_ic": 0.02 + (i % 20) * 0.001, "source": "ga", "stock_pool": "csi500"},
-            })
+            factors.append(
+                {
+                    "name": f"stress_{i:04d}",
+                    "type": "expression",
+                    "expression": f"ts_mean(close, {5 + i % 50}) / ts_std(close, {5 + i % 50})",
+                    "meta": {
+                        "rank_ic": 0.02 + (i % 20) * 0.001,
+                        "source": "ga",
+                        "stock_pool": "csi500",
+                    },
+                }
+            )
         doc = {"version": 1, "factors": factors}
         report = register_external_factors(doc)
         assert report.total == N
@@ -400,6 +522,7 @@ class TestAutoImportConfig:
     def test_default_path_not_configured(self):
         """When EXTERNAL_FACTORS_DEFAULT_PATH is empty, no auto-import happens."""
         from analysis_v2.core.config import EXTERNAL_FACTORS_DEFAULT_PATH
+
         assert EXTERNAL_FACTORS_DEFAULT_PATH == ""
 
     def test_auto_import_with_missing_file(self, monkeypatch):
@@ -409,14 +532,25 @@ class TestAutoImportConfig:
             "/nonexistent/path.json",
         )
         from analysis_v2.factors.external import _auto_import
+
         _auto_import()
 
     def test_auto_import_with_valid_file(self, monkeypatch):
         """When default path points to a valid JSON file, auto-import works."""
         doc = {
             "factors": [
-                {"name": "auto_mom", "type": "expression", "expression": "ts_mean(close, 20)", "meta": {"rank_ic": 0.05}},
-                {"name": "auto_vol", "type": "expression", "expression": "ts_std(close, 20)", "meta": {"rank_ic": 0.04}},
+                {
+                    "name": "auto_mom",
+                    "type": "expression",
+                    "expression": "ts_mean(close, 20)",
+                    "meta": {"rank_ic": 0.05},
+                },
+                {
+                    "name": "auto_vol",
+                    "type": "expression",
+                    "expression": "ts_std(close, 20)",
+                    "meta": {"rank_ic": 0.04},
+                },
             ]
         }
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
@@ -429,6 +563,7 @@ class TestAutoImportConfig:
             json_path,
         )
         from analysis_v2.factors.external import _auto_import
+
         _auto_import()
 
         assert FactorRegistry.get("auto_mom") is not None

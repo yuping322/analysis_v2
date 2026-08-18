@@ -13,6 +13,7 @@ For every table:
 
 Usage: uv run python3 scripts/data/deep_data_audit.py [--quick] [--verbose]
 """
+
 from __future__ import annotations
 
 import sys
@@ -29,19 +30,22 @@ VB = "--verbose" in sys.argv
 
 today = datetime.now()  # Will use audit date
 
+
 def log(m=""):
     print(m, flush=True)
+
 
 def get_tables():
     """List all table directories, excluding . and meta files."""
     tables = []
     for e in sorted(DDIR.iterdir()):
-        if e.is_dir() and not e.name.startswith('.'):
+        if e.is_dir() and not e.name.startswith("."):
             tables.append(e.name)
-        elif e.is_file() and e.suffix == '.parquet':
+        elif e.is_file() and e.suffix == ".parquet":
             # Top-level parquet files (rare)
             pass
     return sorted(tables)
+
 
 def scan_table(tname: str) -> dict:
     """Scan a table and return its audit results."""
@@ -78,8 +82,10 @@ def scan_table(tname: str) -> dict:
     date_types_seen = set()
 
     # Sample or scan all
-    parts_to_scan = partitions if not QUICK else (
-        partitions[:50] + (partitions[-10:] if len(partitions) > 50 else [])
+    parts_to_scan = (
+        partitions
+        if not QUICK
+        else (partitions[:50] + (partitions[-10:] if len(partitions) > 50 else []))
     )
     parts_to_scan = sorted(set(parts_to_scan))
 
@@ -93,7 +99,7 @@ def scan_table(tname: str) -> dict:
         dp = p / "data.parquet"
         if not dp.exists():
             # Could have multiple .parquet files (like per-industry format)
-            parquet_files = sorted([f for f in p.iterdir() if f.suffix == '.parquet'])
+            parquet_files = sorted([f for f in p.iterdir() if f.suffix == ".parquet"])
             if not parquet_files:
                 result["missing_data_parquet"].append(ds)
                 result["empty_partitions"].append(ds)
@@ -149,15 +155,19 @@ def scan_table(tname: str) -> dict:
         majority = max(col_sets.values(), key=len)
         minority_sets = {k: v for k, v in col_sets.items() if v != majority}
         for cols, dates in minority_sets.items():
-            result["missing_col_conflicts"].append({
-                "columns": list(cols),
-                "partitions": dates,
-            })
+            result["missing_col_conflicts"].append(
+                {
+                    "columns": list(cols),
+                    "partitions": dates,
+                }
+            )
 
     # Analyze type conflicts (same column, different types)
     for col_name, types in result["schemas"].items():
         if len(types) > 1:
-            result["type_conflicts"].append({"column": col_name, "types": sorted(types)})
+            result["type_conflicts"].append(
+                {"column": col_name, "types": sorted(types)}
+            )
 
     # Check date type consistency
     if len(date_types_seen) > 1:
@@ -174,7 +184,7 @@ def scan_table(tname: str) -> dict:
             except:
                 pass
         else:
-            parquet_files = [f for f in p.iterdir() if f.suffix == '.parquet']
+            parquet_files = [f for f in p.iterdir() if f.suffix == ".parquet"]
             if not parquet_files:
                 result["empty_partitions"].append(p.name.replace("date=", ""))
 
@@ -184,7 +194,13 @@ def scan_table(tname: str) -> dict:
 def empty_table_result(tname, tdir):
     """Return result for a table with no partitions or unusual structure."""
     # Check for top-level parquet files
-    flat_files = sorted([f for f in tdir.iterdir() if f.suffix == '.parquet' and not f.name.startswith('.')])
+    flat_files = sorted(
+        [
+            f
+            for f in tdir.iterdir()
+            if f.suffix == ".parquet" and not f.name.startswith(".")
+        ]
+    )
     return {
         "table": tname,
         "path": str(tdir),
@@ -248,9 +264,9 @@ def score_table(result):
 
 def print_results(results):
     """Print formatted audit results grouped by health."""
-    log(f"{'='*90}")
+    log(f"{'=' * 90}")
     log(f"  DEEP DATA AUDIT — {today.strftime('%Y-%m-%d %H:%M')}")
-    log(f"{'='*90}")
+    log(f"{'=' * 90}")
     log()
 
     # Score each table
@@ -263,47 +279,66 @@ def print_results(results):
     warning = [r for r in results if 5 <= r["score"] < 8]
     broken = [r for r in results if r["score"] < 5]
 
-    log(f"Tables: {len(results)} total | "
-         f"{len(healthy)} healthy | {len(warning)} warning | {len(broken)} broken")
+    log(
+        f"Tables: {len(results)} total | "
+        f"{len(healthy)} healthy | {len(warning)} warning | {len(broken)} broken"
+    )
     log()
 
     # ── Broken ──
     if broken:
-        log(f"{'─'*40}  BROKEN  {'─'*40}")
+        log(f"{'─' * 40}  BROKEN  {'─' * 40}")
         for r in broken:
             issues = []
-            if r.get("type_conflicts"): issues.append(f"type_conflicts({len(r['type_conflicts'])})")
-            if r.get("missing_col_conflicts"): issues.append(f"col_mismatch({len(r['missing_col_conflicts'])})")
-            if r.get("duplicate_cols"): issues.append(f"dup_cols({len(r['duplicate_cols'])})")
-            if r.get("errors"): issues.append(f"errors({len(r['errors'])})")
-            if not r.get("has_data_parquet_consolidated"): issues.append("unconsolidated")
-            if r.get("flat_files"): issues.append("flat(not_partitioned)")
-            if r["partitions"] == 0: issues.append("no_data")
-            log(f"  [ {r['score']}/10 ] {r['table']:35s} {r['partitions']:4d} partitions  "
-                 f"{r['first_date'] or 'N/A'} → {r['last_date'] or 'N/A'}  "
-                 f"({r['recency']})")
+            if r.get("type_conflicts"):
+                issues.append(f"type_conflicts({len(r['type_conflicts'])})")
+            if r.get("missing_col_conflicts"):
+                issues.append(f"col_mismatch({len(r['missing_col_conflicts'])})")
+            if r.get("duplicate_cols"):
+                issues.append(f"dup_cols({len(r['duplicate_cols'])})")
+            if r.get("errors"):
+                issues.append(f"errors({len(r['errors'])})")
+            if not r.get("has_data_parquet_consolidated"):
+                issues.append("unconsolidated")
+            if r.get("flat_files"):
+                issues.append("flat(not_partitioned)")
+            if r["partitions"] == 0:
+                issues.append("no_data")
+            log(
+                f"  [ {r['score']}/10 ] {r['table']:35s} {r['partitions']:4d} partitions  "
+                f"{r['first_date'] or 'N/A'} → {r['last_date'] or 'N/A'}  "
+                f"({r['recency']})"
+            )
             log(f"         Issues: {', '.join(issues)}")
             if VB:
                 for tc in r.get("type_conflicts", []):
                     log(f"           type: {tc['column']} = {tc['types']}")
                 for mc in r.get("missing_col_conflicts", []):
-                    log(f"           cols mismatch {mc['columns']} at {mc['partitions'][:3]}")
+                    log(
+                        f"           cols mismatch {mc['columns']} at {mc['partitions'][:3]}"
+                    )
                 for dc, cols in r.get("duplicate_cols", []):
                     log(f"           dup cols {cols} at {dc}")
             log()
 
     # ── Warning ──
     if warning:
-        log(f"{'─'*40}  WARNING  {'─'*40}")
+        log(f"{'─' * 40}  WARNING  {'─' * 40}")
         for r in warning:
             issues = []
-            if r.get("type_conflicts"): issues.append(f"type_conflicts({len(r['type_conflicts'])})")
-            if r.get("empty_partitions"): issues.append(f"empty({len(r['empty_partitions'])})")
-            if r.get("date_type_conflicts"): issues.append("date_type_mixed")
-            if r.get("missing_data_parquet"): issues.append(f"missing_pq({len(r['missing_data_parquet'])})")
-            log(f"  [ {r['score']}/10 ] {r['table']:35s} {r['partitions']:4d} partitions  "
-                 f"{r['first_date'] or 'N/A'} → {r['last_date'] or 'N/A'}  "
-                 f"({r['recency']})")
+            if r.get("type_conflicts"):
+                issues.append(f"type_conflicts({len(r['type_conflicts'])})")
+            if r.get("empty_partitions"):
+                issues.append(f"empty({len(r['empty_partitions'])})")
+            if r.get("date_type_conflicts"):
+                issues.append("date_type_mixed")
+            if r.get("missing_data_parquet"):
+                issues.append(f"missing_pq({len(r['missing_data_parquet'])})")
+            log(
+                f"  [ {r['score']}/10 ] {r['table']:35s} {r['partitions']:4d} partitions  "
+                f"{r['first_date'] or 'N/A'} → {r['last_date'] or 'N/A'}  "
+                f"({r['recency']})"
+            )
             if issues:
                 log(f"         Issues: {', '.join(issues)}")
             if VB:
@@ -313,7 +348,7 @@ def print_results(results):
 
     # ── Healthy ──
     if healthy:
-        log(f"{'─'*40}  HEALTHY  {'─'*40}")
+        log(f"{'─' * 40}  HEALTHY  {'─' * 40}")
         for r in healthy:
             if r.get("empty_partitions"):
                 status = f"warn: {len(r['empty_partitions'])} empty"
@@ -321,14 +356,16 @@ def print_results(results):
                 status = f"warn: {len(r['missing_data_parquet'])} missing pq"
             else:
                 status = "ok"
-            log(f"  [ {r['score']}/10 ] {r['table']:35s} {r['partitions']:4d} partitions  "
-                 f"{r['first_date'] or 'N/A'} → {r['last_date'] or 'N/A'}  "
-                 f"({r['recency']})  {status}")
+            log(
+                f"  [ {r['score']}/10 ] {r['table']:35s} {r['partitions']:4d} partitions  "
+                f"{r['first_date'] or 'N/A'} → {r['last_date'] or 'N/A'}  "
+                f"({r['recency']})  {status}"
+            )
         log()
 
-    log(f"{'='*90}")
+    log(f"{'=' * 90}")
     log("  SUMMARY")
-    log(f"{'='*90}")
+    log(f"{'=' * 90}")
 
     # Recency overview
     log("\nRecency:")
@@ -357,7 +394,7 @@ def main():
     results = []
     for i, tname in enumerate(tables):
         if VB:
-            log(f"[{i+1}/{len(tables)}] Scanning {tname}...", end=" ")
+            log(f"[{i + 1}/{len(tables)}] Scanning {tname}...", end=" ")
         r = scan_table(tname)
         results.append(r)
         if VB:

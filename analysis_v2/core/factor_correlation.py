@@ -3,6 +3,7 @@
 Single source of truth for factor correlation, effective number of bets,
 partial IC, and Gram-Schmidt orthogonality.
 """
+
 from __future__ import annotations
 
 import logging
@@ -257,8 +258,12 @@ def compute_factor_orthogonality(
 
     if not common_dates or not common_symbols:
         return (
-            pd.DataFrame(index=factor_names, columns=factor_names, dtype=float).fillna(0),
-            pd.DataFrame(index=factor_names, columns=factor_names, dtype=float).fillna(0),
+            pd.DataFrame(index=factor_names, columns=factor_names, dtype=float).fillna(
+                0
+            ),
+            pd.DataFrame(index=factor_names, columns=factor_names, dtype=float).fillna(
+                0
+            ),
         )
 
     common_dates = sorted(common_dates)

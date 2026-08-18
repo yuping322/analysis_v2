@@ -38,7 +38,9 @@ class LimitRegime(Enum):
 
     @property
     def cn_name(self) -> str:
-        return {"ICE": "冰点", "WARMING": "回暖", "HEAT": "高潮", "COOLING": "退潮"}[self.value]
+        return {"ICE": "冰点", "WARMING": "回暖", "HEAT": "高潮", "COOLING": "退潮"}[
+            self.value
+        ]
 
 
 @dataclass
@@ -87,6 +89,7 @@ class LimitRegimeDetector:
             DataFrame with columns [date, symbol, change_pct]
         """
         from datetime import datetime
+
         end = end_date or datetime.now().strftime("%Y-%m-%d")
         panels = FactorCache().load_market_panel(
             start_date, end, columns=["change_pct", "pre_close"]
@@ -99,9 +102,7 @@ class LimitRegimeDetector:
         long_cp = change_pct.stack().rename("change_pct").reset_index()
         long_pc = pre_close.stack().rename("pre_close").reset_index()
         merged = long_cp.merge(long_pc, on=["date", "symbol"], how="inner")
-        merged = merged[
-            merged["change_pct"].notna() & (merged["pre_close"] > 0)
-        ]
+        merged = merged[merged["change_pct"].notna() & (merged["pre_close"] > 0)]
         merged["date"] = pd.to_datetime(merged["date"])
         return merged[["date", "symbol", "change_pct"]].sort_values(["date", "symbol"])
 
@@ -110,55 +111,64 @@ class LimitRegimeDetector:
         if sd is None:
             sd = self.load_stock_daily()
 
-        sd['is_limit_up'] = sd['change_pct'].apply(self._is_limit_up)
+        sd["is_limit_up"] = sd["change_pct"].apply(self._is_limit_up)
 
-        daily = sd.groupby('date').agg(
-            limit_up_count=('is_limit_up', 'sum'),
-            total_traded=('symbol', 'count'),
-        ).reset_index()
-        daily['limit_up_ratio'] = daily['limit_up_count'] / daily['total_traded']
+        daily = (
+            sd.groupby("date")
+            .agg(
+                limit_up_count=("is_limit_up", "sum"),
+                total_traded=("symbol", "count"),
+            )
+            .reset_index()
+        )
+        daily["limit_up_ratio"] = daily["limit_up_count"] / daily["total_traded"]
 
         # 溢价率: 昨日涨停股今天的平均 change_pct
-        sd_sorted = sd.sort_values(['symbol', 'date'])
-        sd_sorted['prev_limit_up'] = sd_sorted.groupby('symbol')['is_limit_up'].shift(1)
-        prem = sd_sorted[sd_sorted['prev_limit_up'] == True].groupby('date').agg(
-            prem_rate=('change_pct', 'mean'),
-        ).reset_index()
+        sd_sorted = sd.sort_values(["symbol", "date"])
+        sd_sorted["prev_limit_up"] = sd_sorted.groupby("symbol")["is_limit_up"].shift(1)
+        prem = (
+            sd_sorted[sd_sorted["prev_limit_up"] == True]
+            .groupby("date")
+            .agg(
+                prem_rate=("change_pct", "mean"),
+            )
+            .reset_index()
+        )
 
-        daily = daily.merge(prem, on='date', how='left')
-        daily['prem_rate'] = daily['prem_rate'].fillna(0.0)
-        daily['prem_accel'] = daily['prem_rate'].diff().fillna(0.0)
+        daily = daily.merge(prem, on="date", how="left")
+        daily["prem_rate"] = daily["prem_rate"].fillna(0.0)
+        daily["prem_accel"] = daily["prem_rate"].diff().fillna(0.0)
 
         # Regime 分类
         conditions = [
-            daily['limit_up_count'] <= self.ice_threshold,
-            (daily['limit_up_count'] > self.heat_threshold) & (daily['prem_rate'] > 0),
-            daily['prem_rate'] <= 0,
+            daily["limit_up_count"] <= self.ice_threshold,
+            (daily["limit_up_count"] > self.heat_threshold) & (daily["prem_rate"] > 0),
+            daily["prem_rate"] <= 0,
         ]
         choices = [LimitRegime.ICE, LimitRegime.HEAT, LimitRegime.COOLING]
-        daily['regime'] = np.select(conditions, choices, default=LimitRegime.WARMING)
-        daily['regime_next'] = daily['regime'].shift(-1)
+        daily["regime"] = np.select(conditions, choices, default=LimitRegime.WARMING)
+        daily["regime_next"] = daily["regime"].shift(-1)
 
         logger.info(
             "Regime: ICE=%d WARMING=%d HEAT=%d COOLING=%d",
-            (daily['regime'] == LimitRegime.ICE).sum(),
-            (daily['regime'] == LimitRegime.WARMING).sum(),
-            (daily['regime'] == LimitRegime.HEAT).sum(),
-            (daily['regime'] == LimitRegime.COOLING).sum(),
+            (daily["regime"] == LimitRegime.ICE).sum(),
+            (daily["regime"] == LimitRegime.WARMING).sum(),
+            (daily["regime"] == LimitRegime.HEAT).sum(),
+            (daily["regime"] == LimitRegime.COOLING).sum(),
         )
         return daily
 
     @staticmethod
     def transition_matrix(daily: pd.DataFrame) -> dict[str, dict[str, float]]:
-        d = daily.sort_values('date').copy()
-        d['regime_prev'] = d['regime'].shift(1)
-        states = ['ICE', 'WARMING', 'HEAT', 'COOLING']
+        d = daily.sort_values("date").copy()
+        d["regime_prev"] = d["regime"].shift(1)
+        states = ["ICE", "WARMING", "HEAT", "COOLING"]
         matrix = {}
         for s_from in states:
-            sub = d[d['regime_prev'] == s_from]
+            sub = d[d["regime_prev"] == s_from]
             total = len(sub)
-            matrix[s_from] = {'n': total}
+            matrix[s_from] = {"n": total}
             for s_to in states:
-                cnt = len(sub[sub['regime'] == s_to])
+                cnt = len(sub[sub["regime"] == s_to])
         matrix[s_from][s_to] = round(cnt / total, 3) if total > 0 else 0
         return matrix

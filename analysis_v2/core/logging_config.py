@@ -99,7 +99,9 @@ def _suppress_noise() -> None:
     logging.getLogger("botocore").setLevel(logging.WARNING)
 
     # 4. raw_formatter "no data" 是预期行为 → DEBUG（非 ERROR 场景不进文件）
-    logging.getLogger("analysis_v2.factors.batch_compute.raw_formatter").setLevel(logging.DEBUG)
+    logging.getLogger("analysis_v2.factors.batch_compute.raw_formatter").setLevel(
+        logging.DEBUG
+    )
 
 
 def _add_console_handler(root: logging.Logger, level: str) -> None:

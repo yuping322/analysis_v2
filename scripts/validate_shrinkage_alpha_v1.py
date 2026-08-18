@@ -64,7 +64,9 @@ GROUPS = {
 }
 
 
-def load_group_panels(cache: FactorCache, factors: list[str]) -> dict[str, pd.DataFrame]:
+def load_group_panels(
+    cache: FactorCache, factors: list[str]
+) -> dict[str, pd.DataFrame]:
     """Load factor panels and drop those that fail."""
     panels = {}
     for f in factors:
@@ -82,7 +84,9 @@ def ew_composite(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     names = list(panels.keys())
     if not names:
         return pd.DataFrame()
-    result = pd.DataFrame(0.0, index=panels[names[0]].index, columns=panels[names[0]].columns)
+    result = pd.DataFrame(
+        0.0, index=panels[names[0]].index, columns=panels[names[0]].columns
+    )
     for n in names:
         result += panels[n].rank(axis=1, pct=True)
     return result / len(names)
@@ -105,16 +109,21 @@ def main():
     ohlcv = cache.load_market_panel(START, END)
     close = ohlcv.get("close", pd.DataFrame())
     if close.empty:
-        print("ERROR: No close data"); return
+        print("ERROR: No close data")
+        return
     ret = close.pct_change(fill_method=None).shift(-1)
     ret = ret.clip(-0.20, 0.20)
 
     # Step 2: Per-group validation
-    group_ics = {}      # {group: ic_series}
+    group_ics = {}  # {group: ic_series}
     group_summaries = {}  # {group: {mean_ic, t_stat, ...}}
 
     for gname, group in GROUPS.items():
-        panels = {f: all_factors_panels.get(f) for f in group["factors"] if f in all_factors_panels}
+        panels = {
+            f: all_factors_panels.get(f)
+            for f in group["factors"]
+            if f in all_factors_panels
+        }
         panels = {f: p for f, p in panels.items() if p is not None and not p.empty}
         if len(panels) < 2:
             print(f"  SKIP {gname}: only {len(panels)} factors available")
@@ -141,9 +150,13 @@ def main():
         summary["c1_independent_alpha"] = p_val < 0.05
 
         group_summaries[gname] = summary
-        print(f"  {gname}: mean_IC={summary['mean_ic']:.4f}  IR={summary['ir']:.2f}  t={t_stat:.2f}  p={p_val:.4f}  sig={'YES' if p_val < 0.05 else 'NO'}")
+        print(
+            f"  {gname}: mean_IC={summary['mean_ic']:.4f}  IR={summary['ir']:.2f}  t={t_stat:.2f}  p={p_val:.4f}  sig={'YES' if p_val < 0.05 else 'NO'}"
+        )
 
-    results["group_ics"] = {k: [float(v) for v in s.values] for k, s in group_ics.items()}
+    results["group_ics"] = {
+        k: [float(v) for v in s.values] for k, s in group_ics.items()
+    }
     results["group_summaries"] = group_summaries
 
     # Step 3: Pairwise IC correlation (C2: complementary)
@@ -158,7 +171,9 @@ def main():
             if len(common_idx) < 20:
                 corr_matrix[g1][g2] = None
                 continue
-            rho, _ = sp_stats.spearmanr(group_ics[g1].loc[common_idx], group_ics[g2].loc[common_idx])
+            rho, _ = sp_stats.spearmanr(
+                group_ics[g1].loc[common_idx], group_ics[g2].loc[common_idx]
+            )
             corr_matrix[g1][g2] = round(rho, 4)
             comp = "COMPLEMENTARY" if abs(rho) < 0.5 else "REDUNDANT"
             print(f"  IC corr {g1} vs {g2}: rho={rho:.4f} → {comp}")
@@ -175,7 +190,9 @@ def main():
     results["c2_all_complementary"] = all_complementary
 
     # Step 5: Final decision
-    c1_pass = all(s.get("c1_independent_alpha", False) for s in group_summaries.values())
+    c1_pass = all(
+        s.get("c1_independent_alpha", False) for s in group_summaries.values()
+    )
     c2_pass = all_complementary
 
     results["verdict"] = {
@@ -184,8 +201,8 @@ def main():
         "recommend_implement": c1_pass and c2_pass,
         "note": (
             "实现: 在 ml/factor_combo.py 中加 pca_composite() 函数, 用组内 PCA 第 1 主成分做复合"
-            if c1_pass and c2_pass else
-            "不实现: 未通过独立 alpha 或互补性验证"
+            if c1_pass and c2_pass
+            else "不实现: 未通过独立 alpha 或互补性验证"
         ),
     }
 
@@ -194,7 +211,9 @@ def main():
     out = OUTPUT_DIR / f"validation_alpha_{ts}.json"
     out.write_text(json.dumps(results, indent=2, default=str))
     print(f"\nSaved: {out}")
-    print(f"Verdict: C1={c1_pass}  C2={c2_pass}  → {'implement' if c1_pass and c2_pass else 'skip'}")
+    print(
+        f"Verdict: C1={c1_pass}  C2={c2_pass}  → {'implement' if c1_pass and c2_pass else 'skip'}"
+    )
 
 
 if __name__ == "__main__":

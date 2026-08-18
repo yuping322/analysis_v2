@@ -10,6 +10,7 @@
 数据源: QuantGPT data/stocks/*.parquet (close, volume)
 IC: cross-sectional Spearman rank, IS/OOS split
 """
+
 from __future__ import annotations
 
 import logging
@@ -24,7 +25,9 @@ _ANALYSIS_V2 = _THIS.parents[1]
 _PROJECT = _ANALYSIS_V2.parent
 sys.path.insert(0, str(_ANALYSIS_V2))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("eval_etf_beta")
 
 STOCKS_DIR = _PROJECT / "data" / "stocks"
@@ -38,12 +41,17 @@ REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Data ──────────────────────────────────────────────────────────────
 
+
 def _load_all_stocks(start: str, end: str) -> pd.DataFrame | None:
-    paths = sorted(STOCKS_DIR.glob("sh_*.parquet")) + sorted(STOCKS_DIR.glob("sz_*.parquet"))
+    paths = sorted(STOCKS_DIR.glob("sh_*.parquet")) + sorted(
+        STOCKS_DIR.glob("sz_*.parquet")
+    )
     dfs = []
     for p in paths:
         try:
-            df = pd.read_parquet(p, columns=["trade_date", "stock_code", "close", "volume"])
+            df = pd.read_parquet(
+                p, columns=["trade_date", "stock_code", "close", "volume"]
+            )
         except Exception:
             continue
         if df.empty:
@@ -56,15 +64,20 @@ def _load_all_stocks(start: str, end: str) -> pd.DataFrame | None:
     if not dfs:
         return None
     all_df = pd.concat(dfs, ignore_index=True)
-    logger.info("Loaded %d stocks, %d rows", all_df["stock_code"].nunique(), len(all_df))
+    logger.info(
+        "Loaded %d stocks, %d rows", all_df["stock_code"].nunique(), len(all_df)
+    )
     return all_df
 
 
 # ── Factor computation ────────────────────────────────────────────────
 
+
 def _to_wide_pivot(df: pd.DataFrame, col: str) -> pd.DataFrame:
     """Pivot long df to wide date × stock_code."""
-    wide = df.pivot_table(index="trade_date", columns="stock_code", values=col, aggfunc="last")
+    wide = df.pivot_table(
+        index="trade_date", columns="stock_code", values=col, aggfunc="last"
+    )
     wide.index = pd.to_datetime(wide.index)
     return wide.sort_index()
 
@@ -93,7 +106,9 @@ def compute_etf_factors(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
     Returns dict: factor_name → wide DataFrame (date × symbol).
     """
     close_wide = _to_wide_pivot(df, "close")
-    logger.info("Close panel: %d dates x %d stocks", close_wide.shape[0], close_wide.shape[1])
+    logger.info(
+        "Close panel: %d dates x %d stocks", close_wide.shape[0], close_wide.shape[1]
+    )
 
     # E1_baseline: volatility rank (lower vol = higher rank)
     log_ret = np.log(close_wide / close_wide.shift(1))
@@ -108,16 +123,18 @@ def compute_etf_factors(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
     for col in close_wide.columns:
         vals = close_wide[col].values
         for i in range(window, n):
-            y = vals[i - window:i]
+            y = vals[i - window : i]
             mask = np.isfinite(y)
             if mask.sum() < 5:
                 continue
             yc = y[mask] - y[mask].mean()
-            xc = x_idx[i - window:i][mask] - x_idx[i - window:i][mask].mean()
+            xc = x_idx[i - window : i][mask] - x_idx[i - window : i][mask].mean()
             denom = np.sum(xc**2) * np.sum(yc**2)
             if denom < 1e-12:
                 continue
-            trend_r2.iloc[i, close_wide.columns.get_loc(col)] = (np.sum(xc * yc) ** 2) / denom
+            trend_r2.iloc[i, close_wide.columns.get_loc(col)] = (
+                np.sum(xc * yc) ** 2
+            ) / denom
     trend_r2_rank = trend_r2.fillna(0).rank(axis=1, pct=True).fillna(0.5)
 
     # etf_beta_score = composite: vol(50%) + trend-R²(50%)
@@ -125,13 +142,15 @@ def compute_etf_factors(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
     composite_rank = composite.rank(axis=1, pct=True).fillna(0.5)
 
     # etf_alpha_layer: R² momentum per stock (close.rolling(20).apply(r2_momentum))
-    alpha_scores = pd.DataFrame(np.nan, index=close_wide.index, columns=close_wide.columns)
+    alpha_scores = pd.DataFrame(
+        np.nan, index=close_wide.index, columns=close_wide.columns
+    )
     for col in close_wide.columns:
         s = close_wide[col]
         alpha_vals = []
         for i in range(len(s)):
             start_i = max(0, i - 20 + 1)
-            alpha_vals.append(_r2_momentum(s.iloc[start_i:i+1].values))
+            alpha_vals.append(_r2_momentum(s.iloc[start_i : i + 1].values))
         alpha_scores[col] = alpha_vals
 
     return {
@@ -144,7 +163,10 @@ def compute_etf_factors(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
 
 # ── Forward returns & IC ──────────────────────────────────────────────
 
-def _compute_forward_returns(close_wide: pd.DataFrame, horizons: list[int]) -> pd.DataFrame:
+
+def _compute_forward_returns(
+    close_wide: pd.DataFrame, horizons: list[int]
+) -> pd.DataFrame:
     log_ret = np.log(close_wide / close_wide.shift(1))
     all_fwd = []
     for h in horizons:
@@ -156,8 +178,12 @@ def _compute_forward_returns(close_wide: pd.DataFrame, horizons: list[int]) -> p
     return pd.concat(all_fwd, ignore_index=True)
 
 
-def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
-                horizon: int, factor_name: str = "") -> dict:
+def _compute_ic(
+    factor_df: pd.DataFrame,
+    fwd_returns: pd.DataFrame,
+    horizon: int,
+    factor_name: str = "",
+) -> dict:
     factor_stack = factor_df.stack().reset_index()
     factor_stack.columns = ["date", "symbol", "fv"]
     factor_stack["date"] = pd.to_datetime(factor_stack["date"])
@@ -167,8 +193,14 @@ def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
 
     merged = factor_stack.merge(fwd, on=["date", "symbol"], how="inner")
     if merged.empty:
-        return {"factor": factor_name, "horizon": horizon,
-                "mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n_dates": 0}
+        return {
+            "factor": factor_name,
+            "horizon": horizon,
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "win_rate": np.nan,
+            "n_dates": 0,
+        }
 
     ics = []
     for _, grp in merged.groupby("date"):
@@ -183,15 +215,23 @@ def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
     ic_ir = mean_ic / ic_std if ic_std and ic_std > 0 else np.nan
     win_rate = float(np.mean(ics_arr > 0)) if len(ics_arr) > 0 else np.nan
 
-    return {"factor": factor_name, "horizon": horizon,
-            "mean_ic": mean_ic, "ic_ir": ic_ir, "win_rate": win_rate,
-            "n_dates": len(ics_arr)}
+    return {
+        "factor": factor_name,
+        "horizon": horizon,
+        "mean_ic": mean_ic,
+        "ic_ir": ic_ir,
+        "win_rate": win_rate,
+        "n_dates": len(ics_arr),
+    }
 
 
 # ── Main ──────────────────────────────────────────────────────────────
 
+
 def run_period(df_all: pd.DataFrame, label: str, start: str, end: str) -> list[dict]:
-    period_df = df_all[(df_all["trade_date"] >= start) & (df_all["trade_date"] <= end)].copy()
+    period_df = df_all[
+        (df_all["trade_date"] >= start) & (df_all["trade_date"] <= end)
+    ].copy()
     if period_df.empty:
         return []
 
@@ -263,30 +303,45 @@ def main():
 
             def _f(col, r):
                 if len(r) == 0 or np.isnan(r[col].values[0]):
-                    return float('nan')
+                    return float("nan")
                 return r[col].values[0]
 
             def _s(col, r, fmt):
                 v = _f(col, r)
-                if np.isnan(v): return "-"
-                if fmt == "ic": return f"{v:+.4f}"
-                if fmt == "ir": return f"{v:+.3f}"
-                if fmt == "wr": return f"{v:.2%}"
-                if fmt == "n": return f"{int(v)}"
+                if np.isnan(v):
+                    return "-"
+                if fmt == "ic":
+                    return f"{v:+.4f}"
+                if fmt == "ir":
+                    return f"{v:+.3f}"
+                if fmt == "wr":
+                    return f"{v:.2%}"
+                if fmt == "n":
+                    return f"{int(v)}"
                 return str(v)
 
-            vals = {"ic5": _s("mean_ic", ic5, "ic"), "ir5": _s("ic_ir", ic5, "ir"),
-                    "wr5": _s("win_rate", ic5, "wr"), "ic20": _s("mean_ic", ic20, "ic"),
-                    "ir20": _s("ic_ir", ic20, "ir"), "wr20": _s("win_rate", ic20, "wr"),
-                    "ic60": _s("mean_ic", ic60, "ic"), "ir60": _s("ic_ir", ic60, "ir"),
-                    "wr60": _s("win_rate", ic60, "wr"), "n": _s("n_dates", ic5, "n")}
-            print(f"{fb:<22s} {period:<4s} {vals['ic5']:>8s} {vals['ir5']:>7s} {vals['wr5']:>7s} "
-                  f"{vals['ic20']:>8s} {vals['ir20']:>7s} {vals['wr20']:>7s} "
-                  f"{vals['ic60']:>8s} {vals['ir60']:>7s} {vals['wr60']:>7s} {vals['n']:>5s}")
+            vals = {
+                "ic5": _s("mean_ic", ic5, "ic"),
+                "ir5": _s("ic_ir", ic5, "ir"),
+                "wr5": _s("win_rate", ic5, "wr"),
+                "ic20": _s("mean_ic", ic20, "ic"),
+                "ir20": _s("ic_ir", ic20, "ir"),
+                "wr20": _s("win_rate", ic20, "wr"),
+                "ic60": _s("mean_ic", ic60, "ic"),
+                "ir60": _s("ic_ir", ic60, "ir"),
+                "wr60": _s("win_rate", ic60, "wr"),
+                "n": _s("n_dates", ic5, "n"),
+            }
+            print(
+                f"{fb:<22s} {period:<4s} {vals['ic5']:>8s} {vals['ir5']:>7s} {vals['wr5']:>7s} "
+                f"{vals['ic20']:>8s} {vals['ir20']:>7s} {vals['wr20']:>7s} "
+                f"{vals['ic60']:>8s} {vals['ir60']:>7s} {vals['wr60']:>7s} {vals['n']:>5s}"
+            )
             report_md_lines.append(
                 f"| {fb} | {period} | {vals['ic5']} | {vals['ir5']} | {vals['wr5']} | "
                 f"{vals['ic20']} | {vals['ir20']} | {vals['wr20']} | "
-                f"{vals['ic60']} | {vals['ir60']} | {vals['wr60']} | {vals['n']} |")
+                f"{vals['ic60']} | {vals['ir60']} | {vals['wr60']} | {vals['n']} |"
+            )
 
     report_path = REPORT_DIR / "etf_beta_ic.md"
     report_path.write_text("\n".join(report_md_lines))

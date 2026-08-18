@@ -176,7 +176,7 @@ def check_table(
 def main():
     parser = argparse.ArgumentParser(description="数据覆盖率检查")
     parser.add_argument(
-        "--table", choices=list(ALL_TABLES.keys()) + ["all"], default="all"
+        "--table", choices=[*list(ALL_TABLES.keys()), "all"], default="all"
     )
     parser.add_argument(
         "--min-coverage", type=float, default=None, help="覆盖阈值覆盖默认值"

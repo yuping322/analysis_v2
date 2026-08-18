@@ -47,7 +47,7 @@ def test_compute_concentration_series():
             ],
         ),
     ]
-    hhi, eff_n = compute_concentration_series(snapshots)
+    hhi, _eff_n = compute_concentration_series(snapshots)
     assert len(hhi) == 2
 
 

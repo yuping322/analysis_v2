@@ -18,6 +18,7 @@ For even deeper behavioral coverage (IC==0 under clean returns, point-in-time
 invariance across the extension factor builder suite), see:
     tests/evaluation/test_lookahead_bias_fix.py
 """
+
 from __future__ import annotations
 
 import sys
@@ -146,18 +147,22 @@ def test_rets_is_forward_not_concurrent(factor_data):
     # Compare with forward returns
     f_vals = forward_rets.loc[dates].values.ravel()
     mask1 = ~(np.isnan(r_vals) | np.isnan(f_vals))
-    fwd_corr = (float(np.corrcoef(r_vals[mask1], f_vals[mask1])[0, 1])
-                if mask1.sum() > 10 else 0.0)
+    fwd_corr = (
+        float(np.corrcoef(r_vals[mask1], f_vals[mask1])[0, 1])
+        if mask1.sum() > 10
+        else 0.0
+    )
 
     # Compare with concurrent returns
     c_vals = concurrent_rets.reindex(index=dates).values.ravel()
     mask2 = ~(np.isnan(r_vals) | np.isnan(c_vals))
-    conc_corr = (float(np.corrcoef(r_vals[mask2], c_vals[mask2])[0, 1])
-                 if mask2.sum() > 10 else 0.0)
-
-    assert fwd_corr > 0.90, (
-        f"rets not 1:1 with forward returns (corr={fwd_corr:.4f})"
+    conc_corr = (
+        float(np.corrcoef(r_vals[mask2], c_vals[mask2])[0, 1])
+        if mask2.sum() > 10
+        else 0.0
     )
+
+    assert fwd_corr > 0.90, f"rets not 1:1 with forward returns (corr={fwd_corr:.4f})"
     assert conc_corr < 0.5, (
         f"rets too correlated with concurrent returns (corr={conc_corr:.4f})"
     )
@@ -288,7 +293,7 @@ def test_ic_not_all_positive(factor_data):
     If ALL 20 combinations (5 factors x 4 periods) are positive, that is
     suspicious for a look-ahead leak.
     """
-    close, factors = factor_data
+    _close, factors = factor_data
     rets = pd.read_parquet(FACTOR_DIR / "rets.parquet")
 
     periods = [
@@ -333,7 +338,7 @@ def test_yoy_eps_q_ic_always_positive(factor_data):
     This is the only factor the independent audit found to have consistently
     positive forward IC.  Verify that property holds here.
     """
-    close, factors = factor_data
+    _close, factors = factor_data
     rets = pd.read_parquet(FACTOR_DIR / "rets.parquet")
 
     periods = [
@@ -389,8 +394,11 @@ def _build_synthetic_panel(seed: int = 42, n_stocks: int = 5, n_days: int = 60):
     base = 10.0 + rng.standard_normal((n_days, n_stocks)).cumsum(axis=0) * 0.1
     base = np.maximum(base, 0.5)
     close = pd.DataFrame(base, index=dates, columns=syms)
-    volume = pd.DataFrame(rng.integers(1_000_000, 5_000_000, size=(n_days, n_stocks)),
-                          index=dates, columns=syms).astype(float)
+    volume = pd.DataFrame(
+        rng.integers(1_000_000, 5_000_000, size=(n_days, n_stocks)),
+        index=dates,
+        columns=syms,
+    ).astype(float)
     amount = close * volume
     turnover = volume / 1e8
     return close, volume, amount, turnover
@@ -423,7 +431,8 @@ def _clean_factor_bodies(close, volume, amount, turnover, truncation_date=None):
         columns=_conc_rets.columns,
     )
     streak_up_5 = _conc_rets.rolling(5).apply(
-        lambda x: (x > 0).all() * x.sum() if len(x) == 5 else np.nan, raw=True)
+        lambda x: (x > 0).all() * x.sum() if len(x) == 5 else np.nan, raw=True
+    )
     return {"vol_20": vol_20, "adv_ratio": adv_ratio, "streak_up_5": streak_up_5}
 
 
@@ -455,7 +464,8 @@ def _leaky_factor_bodies(close, volume, amount, turnover, truncation_date=None):
     )
     adv_ratio = _fwd_rets.apply(lambda x: (x > 0).mean(), axis=1)
     streak_up_5 = _fwd_rets.rolling(5).apply(
-        lambda x: (x > 0).all() * x.sum() if len(x) == 5 else np.nan, raw=True)
+        lambda x: (x > 0).all() * x.sum() if len(x) == 5 else np.nan, raw=True
+    )
     return {"vol_20": vol_20, "adv_ratio": adv_ratio, "streak_up_5": streak_up_5}
 
 
@@ -469,7 +479,10 @@ def _assert_invariant(full_s: pd.Series, trunc_s: pd.Series, name: str, t):
         if pd.isna(fv) or pd.isna(tv):
             continue  # warmup: nothing meaningful to assert
         np.testing.assert_allclose(
-            tv, fv, rtol=1e-10, atol=1e-12,
+            tv,
+            fv,
+            rtol=1e-10,
+            atol=1e-12,
             err_msg=(
                 f"{name}[{col}] at t={t.date()} differs between full and "
                 f"truncated panel (full={fv}, trunc={tv}) -- factor is "
@@ -492,8 +505,7 @@ def test_clean_factors_invariant_under_future_truncation():
     t = close.index[35]
 
     full = _clean_factor_bodies(close, volume, amount, turnover)
-    trunc = _clean_factor_bodies(close, volume, amount, turnover,
-                                   truncation_date=t)
+    trunc = _clean_factor_bodies(close, volume, amount, turnover, truncation_date=t)
 
     for name in ["vol_20", "adv_ratio", "streak_up_5"]:
         _assert_invariant(full[name].loc[t], trunc[name].loc[t], name, t)
@@ -509,8 +521,7 @@ def test_leaky_factors_NOT_invariant_under_future_truncation():
     t = close.index[35]
 
     full = _leaky_factor_bodies(close, volume, amount, turnover)
-    trunc = _leaky_factor_bodies(close, volume, amount, turnover,
-                                  truncation_date=t)
+    trunc = _leaky_factor_bodies(close, volume, amount, turnover, truncation_date=t)
 
     # At least one of the three leaky factors must differ at t (per-stock).
     found_difference = False
@@ -555,7 +566,15 @@ def test_add_sentiment_composite_vol_adv_uses_concurrent_rets():
     rets_conc = close.pct_change()  # what evaluate_new_factors passes
 
     panels_clean = add_sentiment_composite(
-        {}, close, close, close, volume, amount, rets_conc, turnover, None,
+        {},
+        close,
+        close,
+        close,
+        volume,
+        amount,
+        rets_conc,
+        turnover,
+        None,
     )
     # sent_vol_deviation = vol_20 - mkt_vol.  Reconstruct same on our side.
     ref = _clean_factor_bodies(close, volume, amount, turnover)
@@ -574,14 +593,16 @@ def test_add_sentiment_composite_vol_adv_uses_concurrent_rets():
         if pd.isna(av) or pd.isna(ev):
             continue
         np.testing.assert_allclose(
-            av, ev, rtol=1e-10, atol=1e-12,
+            av,
+            ev,
+            rtol=1e-10,
+            atol=1e-12,
             err_msg=(
                 f"add_sentiment_composite sent_vol_deviation[{col}] at "
                 f"t={t.date()} (called with concurrent rets) does not match "
                 f"the clean concurrent-rets reference (actual={av}, expected={ev})"
             ),
         )
-
 
     # Note: add_sentiment_composite now ALWAYS uses concurrent returns internally
     # (c.pct_change()) regardless of the `rets` argument passed.  This is correct:

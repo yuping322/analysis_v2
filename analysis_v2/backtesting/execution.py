@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 # （tach 判违规，代码里当时是靠函数体内延迟 import 遮掩的）。那段代码只依赖
 # numpy/pandas、没有任何回测语义，放 Layer 1 两边都能正大光明地依赖。
 
+
 def check_volume_feasibility(
     trade_value: pd.Series,
     adv: pd.Series,
@@ -24,7 +25,7 @@ def check_volume_feasibility(
         result[:] = True
         return result
     ratio = trade_value / adv.replace(0, np.nan)
-    return ratio.fillna(True) <= max_participation  # noqa: FBT003
+    return ratio.fillna(True) <= max_participation
 
 
 @dataclass

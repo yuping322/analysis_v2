@@ -44,7 +44,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.core.config import MARKET_DATA_DIR  # noqa: E402
+from analysis_v2.core.config import MARKET_DATA_DIR
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
@@ -72,7 +72,7 @@ def _fetch_st_symbols_akshare() -> pd.DataFrame:
     Returns DataFrame with columns [symbol, is_st, name].
     Raises RuntimeError on network failure (caller decides).
     """
-    import akshare as ak  # noqa: PLC0415 (延迟 import, 避免无 token 环境 import 失败)
+    import akshare as ak
 
     raw = ak.stock_zh_a_spot_em()
     if raw is None or raw.empty:
@@ -109,8 +109,8 @@ def _write_partition(date: str, frame: pd.DataFrame) -> Path:
     frame["date"] = pd.to_datetime([date] * len(frame)).dt.date
     frame["_source"] = "akshare"
 
-    import pyarrow as pa  # noqa: PLC0415
-    import pyarrow.parquet as pq  # noqa: PLC0415
+    import pyarrow as pa
+    import pyarrow.parquet as pq
 
     schema = pa.schema(
         [
@@ -193,6 +193,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.json:
         import json
+
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     else:
         print(f"ST PIT backfill: {summary['rows']} rows, output={summary['output']}")

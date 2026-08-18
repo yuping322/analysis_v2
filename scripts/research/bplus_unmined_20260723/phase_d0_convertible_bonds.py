@@ -13,6 +13,7 @@
   - report.md     数据源/字段/历史深度调研报告
   - manifest.json 元数据
 """
+
 from __future__ import annotations
 
 import sys
@@ -49,6 +50,7 @@ def probe_tushare(token_ok: bool, end_date: str, logger) -> dict:
 
     try:
         import tushare as ts
+
         pro = ts.pro_api()
     except Exception as e:
         out["errors"].append(f"tushare import/init failed: {e}")
@@ -80,8 +82,14 @@ def probe_tushare(token_ok: bool, end_date: str, logger) -> dict:
     # 2) cb_daily: 转债日线 (抽 1 个)
     if out["available"]:
         try:
-            start = (pd.Timestamp(end_date) - timedelta(days=PROBE_DAYS)).strftime("%Y%m%d")
-            df_hist = pro.cb_daily(ts_code=PROBE_SYMBOLS[0], start_date=start, end_date=end_date.replace("-", ""))
+            start = (pd.Timestamp(end_date) - timedelta(days=PROBE_DAYS)).strftime(
+                "%Y%m%d"
+            )
+            df_hist = pro.cb_daily(
+                ts_code=PROBE_SYMBOLS[0],
+                start_date=start,
+                end_date=end_date.replace("-", ""),
+            )
             if df_hist is None or df_hist.empty:
                 out["errors"].append(f"cb_daily({PROBE_SYMBOLS[0]}) 空")
             else:
@@ -90,7 +98,10 @@ def probe_tushare(token_ok: bool, end_date: str, logger) -> dict:
                 out["n_cb_daily_rows"] = len(df_hist)
                 if "trade_date" in df_hist.columns:
                     dates = pd.to_datetime(df_hist["trade_date"]).sort_values()
-                    out["cb_daily_date_range"] = [str(dates.iloc[0].date()), str(dates.iloc[-1].date())]
+                    out["cb_daily_date_range"] = [
+                        str(dates.iloc[0].date()),
+                        str(dates.iloc[-1].date()),
+                    ]
         except Exception as e:
             out["errors"].append(f"cb_daily 异常: {e}")
 
@@ -114,7 +125,10 @@ def probe_tushare(token_ok: bool, end_date: str, logger) -> dict:
             if "ann_date" in df_call.columns:
                 ann = pd.to_datetime(df_call["ann_date"], errors="coerce").dropna()
                 if not ann.empty:
-                    out["cb_call_ann_range"] = [str(ann.min().date()), str(ann.max().date())]
+                    out["cb_call_ann_range"] = [
+                        str(ann.min().date()),
+                        str(ann.max().date()),
+                    ]
     except Exception as e:
         out["errors"].append(f"cb_call 异常: {e}")
 
@@ -152,14 +166,18 @@ def probe_akshare(end_date: str, logger) -> dict:
         out["n_listed"] = len(df_list)
         # 看是否含溢价率/转股价/正股价 (供自算)
         for col in df_list.columns:
-            if any(k in col for k in ["溢价", "premium", "转股价", "正股", "现价", "发行"]):
+            if any(
+                k in col for k in ["溢价", "premium", "转股价", "正股", "现价", "发行"]
+            ):
                 out.setdefault("cols_for_self_compute", []).append(col)
     except Exception as e:
         out["errors"].append(f"bond_cb_jsl 异常: {e}")
         return out
 
     # 2) 日线 (抽 1 个)
-    sym_col = next((c for c in df_list.columns if "code" in c.lower() or "代码" in c), None)
+    sym_col = next(
+        (c for c in df_list.columns if "code" in c.lower() or "代码" in c), None
+    )
     if sym_col:
         try:
             sample_sym = str(df_list[sym_col].iloc[0])
@@ -169,13 +187,19 @@ def probe_akshare(end_date: str, logger) -> dict:
                 out["sample"]["bond_cb_adj_logs_jsl"] = _to_records(df_hist, 3)
                 out["ak_hist_sample_sym"] = sample_sym
                 if isinstance(df_hist.index, pd.DatetimeIndex):
-                    out["ak_hist_date_range"] = [str(df_hist.index.min().date()), str(df_hist.index.max().date())]
+                    out["ak_hist_date_range"] = [
+                        str(df_hist.index.min().date()),
+                        str(df_hist.index.max().date()),
+                    ]
                 else:
                     for cand in ["date", "日期", "trade_date"]:
                         if cand in df_hist.columns:
                             ds = pd.to_datetime(df_hist[cand]).dropna()
                             if not ds.empty:
-                                out["ak_hist_date_range"] = [str(ds.min().date()), str(ds.max().date())]
+                                out["ak_hist_date_range"] = [
+                                    str(ds.min().date()),
+                                    str(ds.max().date()),
+                                ]
                                 break
         except Exception as e:
             out["errors"].append(f"bond_cb_adj_logs_jsl 异常: {e}")
@@ -216,13 +240,15 @@ def evaluate(answers: dict, logger) -> dict:
         for c in answers["akshare"]["fields"].get("bond_cb_adj_logs_jsl", [])
     )
 
-    if (tushare_ann or (akshare_adj and akshare_adj_dates)):
+    if tushare_ann or (akshare_adj and akshare_adj_dates):
         score += 1
         contributions.append(1)
         if tushare_ann:
             reasons.append("Q2 OK 条款 + 公告日期可得 (tushare cb_issue + ann_date)")
         else:
-            reasons.append("Q2 OK 条款变更 + 公告日期可得 (akshare bond_cb_adj_logs_jsl)")
+            reasons.append(
+                "Q2 OK 条款变更 + 公告日期可得 (akshare bond_cb_adj_logs_jsl)"
+            )
     elif akshare_adj:
         score += 0.5
         contributions.append(0.5)
@@ -247,9 +273,8 @@ def evaluate(answers: dict, logger) -> dict:
 
     # 4) 历史退市券覆盖 (avoid survivorship bias)
     n_delisted = answers["tushare"].get("n_delisted", 0)
-    n_listed = (
-        answers["tushare"].get("n_listed", 0)
-        or answers["akshare"].get("n_listed", 0)
+    n_listed = answers["tushare"].get("n_listed", 0) or answers["akshare"].get(
+        "n_listed", 0
     )
     if n_delisted and n_delisted >= 100:
         score += 1
@@ -262,9 +287,7 @@ def evaluate(answers: dict, logger) -> dict:
     elif n_listed and n_listed >= 30:
         score += 0.25
         contributions.append(0.25)
-        reasons.append(
-            f"Q4 WARN 列表仅 {n_listed} 只 (含 1 只退市), 幸存者偏差风险高"
-        )
+        reasons.append(f"Q4 WARN 列表仅 {n_listed} 只 (含 1 只退市), 幸存者偏差风险高")
     else:
         contributions.append(0)
         reasons.append("Q4 FAIL 无历史退市券 (幸存者偏差)")
@@ -277,8 +300,13 @@ def evaluate(answers: dict, logger) -> dict:
     else:
         verdict = "NO_GO"
 
-    return {"score": round(score, 2), "max": 4, "contributions": contributions,
-            "verdict": verdict, "reasons": reasons}
+    return {
+        "score": round(score, 2),
+        "max": 4,
+        "contributions": contributions,
+        "verdict": verdict,
+        "reasons": reasons,
+    }
 
 
 def main() -> int:
@@ -293,12 +321,16 @@ def main() -> int:
     token_ok = False
     try:
         import os
-        token_ok = bool(os.environ.get("TUSHARE_TOKEN") or os.environ.get("ANALYSIS_TUSHARE_TOKEN"))
+
+        token_ok = bool(
+            os.environ.get("TUSHARE_TOKEN") or os.environ.get("ANALYSIS_TUSHARE_TOKEN")
+        )
     except Exception:
         pass
     # 也允许 .env / config.py 配置; 此处做软检测, 缺则降级
     try:
         from analysis_v2.core.config import _tushare_token
+
         token_ok = token_ok or bool(_tushare_token())
     except Exception:
         pass
@@ -335,7 +367,9 @@ def main() -> int:
     md.append(f"- **探测日**: {end_date}")
     md.append(f"- **抽样代码**: {', '.join(PROBE_SYMBOLS)}")
     md.append("")
-    md.append(f"## 决策: **{decision['verdict']}** (score {decision['score']}/{decision['max']})")
+    md.append(
+        f"## 决策: **{decision['verdict']}** (score {decision['score']}/{decision['max']})"
+    )
     md.append("")
     md.append("### 四问答卷")
     md.append("")
@@ -359,10 +393,14 @@ def main() -> int:
             md.append(f"- 历史退市券: **{tushare_out['n_delisted']}** 只")
         if "cb_daily" in tushare_out["fields"]:
             md.append(f"- cb_daily 字段: `{tushare_out['fields']['cb_daily']}`")
-            md.append(f"- cb_daily 抽样: {tushare_out.get('cb_daily_date_range', '?')} ({tushare_out.get('n_cb_daily_rows', '?')} 行)")
+            md.append(
+                f"- cb_daily 抽样: {tushare_out.get('cb_daily_date_range', '?')} ({tushare_out.get('n_cb_daily_rows', '?')} 行)"
+            )
         if "cb_issue" in tushare_out["fields"]:
             md.append(f"- cb_issue 字段: `{tushare_out['fields']['cb_issue']}`")
-            md.append(f"- 公告日期列: {'✓ 有 ann_date' if any('ann' in c.lower() for c in tushare_out['fields']['cb_issue']) else '✗ 缺'}")
+            md.append(
+                f"- 公告日期列: {'✓ 有 ann_date' if any('ann' in c.lower() for c in tushare_out['fields']['cb_issue']) else '✗ 缺'}"
+            )
         if "cb_call" in tushare_out["fields"]:
             md.append(f"- cb_call 字段: `{tushare_out['fields']['cb_call']}`")
             md.append(f"- 公告范围: {tushare_out.get('cb_call_ann_range', '?')}")
@@ -377,7 +415,12 @@ def main() -> int:
             md.append("")
             md.append("```json")
             import json
-            md.append(json.dumps(tushare_out["sample"]["cb_basic"], ensure_ascii=False, indent=2))
+
+            md.append(
+                json.dumps(
+                    tushare_out["sample"]["cb_basic"], ensure_ascii=False, indent=2
+                )
+            )
             md.append("```")
     md.append("")
     md.append("## AKShare (无需 token, 仅交易所页)")
@@ -387,26 +430,38 @@ def main() -> int:
         for e in akshare_out["errors"]:
             md.append(f"> - {e}")
     else:
-        md.append(f"- bond_cb_jsl 字段: `{akshare_out['fields'].get('bond_cb_jsl', [])[:15]}{'...' if len(akshare_out['fields'].get('bond_cb_jsl', [])) > 15 else ''}`")
+        md.append(
+            f"- bond_cb_jsl 字段: `{akshare_out['fields'].get('bond_cb_jsl', [])[:15]}{'...' if len(akshare_out['fields'].get('bond_cb_jsl', [])) > 15 else ''}`"
+        )
         md.append(f"- 列表总数: **{akshare_out.get('n_listed', '?')}** 只")
         md.append(f"- 可自算字段: `{akshare_out.get('cols_for_self_compute', [])}`")
         if "bond_cb_adj_logs_jsl" in akshare_out["fields"]:
-            md.append(f"- bond_cb_adj_logs_jsl 字段: `{akshare_out['fields']['bond_cb_adj_logs_jsl']}`")
-            md.append(f"- 历史范围: {akshare_out.get('ak_hist_date_range', '?')} (抽样 {akshare_out.get('ak_hist_sample_sym', '?')})")
+            md.append(
+                f"- bond_cb_adj_logs_jsl 字段: `{akshare_out['fields']['bond_cb_adj_logs_jsl']}`"
+            )
+            md.append(
+                f"- 历史范围: {akshare_out.get('ak_hist_date_range', '?')} (抽样 {akshare_out.get('ak_hist_sample_sym', '?')})"
+            )
         for e in akshare_out["errors"]:
             md.append(f"- ⚠ {e}")
     md.append("")
     md.append("## 决策依据")
     md.append("")
-    md.append("**通过门槛**: 4 项全绿 (score=4) → GO；3 项 → CONDITIONAL；< 3 → NO_GO。")
+    md.append(
+        "**通过门槛**: 4 项全绿 (score=4) → GO；3 项 → CONDITIONAL；< 3 → NO_GO。"
+    )
     md.append("")
     md.append("## 下一步")
     md.append("")
     if decision["verdict"] == "GO":
-        md.append("- 进入 §2.3 最小验证：双低 (Top 20 周频 D5 会计) + 扣成交额参与率上限 + 成本。")
+        md.append(
+            "- 进入 §2.3 最小验证：双低 (Top 20 周频 D5 会计) + 扣成交额参与率上限 + 成本。"
+        )
         md.append("- 目的: 校准 alpha 厚度, 决定是否建正式数据管道。")
     elif decision["verdict"] == "CONDITIONAL":
-        md.append("- 数据基本够, 但条款博弈 (cb_issue 无 ann_date) 或退市券覆盖 (n < 100) 有缺口。")
+        md.append(
+            "- 数据基本够, 但条款博弈 (cb_issue 无 ann_date) 或退市券覆盖 (n < 100) 有缺口。"
+        )
         md.append("- 进入 §2.3 仅做 '仅日线行情 + 自算溢价率' 子集验证, 条款玩法延后。")
     else:
         md.append("- 数据严重缺, 不进入 §2.3 验证, 关闭本方向。")
@@ -414,7 +469,12 @@ def main() -> int:
     run.write_report_md(chr(10).join(md))
     run.write_manifest(args=sys.argv[1:], notes=decision["verdict"])
     run.finish(0)
-    logger.info("decision: %s (score %d/%d)", decision["verdict"], decision["score"], decision["max"])
+    logger.info(
+        "decision: %s (score %d/%d)",
+        decision["verdict"],
+        decision["score"],
+        decision["max"],
+    )
     return 0
 
 

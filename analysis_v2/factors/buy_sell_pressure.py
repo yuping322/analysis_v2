@@ -44,9 +44,7 @@ def _rolling_vwap(close: np.ndarray, volume: np.ndarray, window: int) -> np.ndar
     return out
 
 
-def _apb_series(
-    close: np.ndarray, volume: np.ndarray, vwap_window: int
-) -> np.ndarray:
+def _apb_series(close: np.ndarray, volume: np.ndarray, vwap_window: int) -> np.ndarray:
     """APB = (close - VWAP_vwap_window) / VWAP_vwap_window。
 
     用滚动 VWAP 作为基准。
@@ -110,9 +108,7 @@ class BuyPressure5dFactor(FactorBase):
     min_history = 20
     error_policy = "tolerant"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count or 60, 60)
 
@@ -148,8 +144,13 @@ class BuyPressure5dFactor(FactorBase):
         from ._vectorize import get_or_create_ctx
 
         ctx = get_or_create_ctx(
-            None, symbols, end_date, start_date, self.data_source,
-            self.min_history, **kwargs,
+            None,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         if ctx is None or ctx.daily is None or ctx.daily.empty:
             cols: dict[str, pd.Series] = {}
@@ -186,9 +187,7 @@ class BuyPressure5dFactor(FactorBase):
                 v = g["volume"].astype(float).to_numpy()
                 apb = _apb_series(c, v, vwap_window=5)
                 bp = _buy_pressure(apb, window=5)
-                results.append(
-                    pd.Series(bp, index=g["date"].values, name=sym)
-                )
+                results.append(pd.Series(bp, index=g["date"].values, name=sym))
             except Exception as exc:
                 logger.debug("buy_pressure_5d %s: %s", sym, exc)
                 continue
@@ -224,9 +223,7 @@ class BuyPressure20dFactor(FactorBase):
     min_history = 20
     error_policy = "tolerant"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count or 80, 80)
 
@@ -262,8 +259,13 @@ class BuyPressure20dFactor(FactorBase):
         from ._vectorize import get_or_create_ctx
 
         ctx = get_or_create_ctx(
-            None, symbols, end_date, start_date, self.data_source,
-            self.min_history, **kwargs,
+            None,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         if ctx is None or ctx.daily is None or ctx.daily.empty:
             cols: dict[str, pd.Series] = {}
@@ -300,9 +302,7 @@ class BuyPressure20dFactor(FactorBase):
                 v = g["volume"].astype(float).to_numpy()
                 apb = _apb_series(c, v, vwap_window=20)
                 bp = _buy_pressure(apb, window=20)
-                results.append(
-                    pd.Series(bp, index=g["date"].values, name=sym)
-                )
+                results.append(pd.Series(bp, index=g["date"].values, name=sym))
             except Exception as exc:
                 logger.debug("buy_pressure_20d %s: %s", sym, exc)
                 continue
@@ -339,9 +339,7 @@ class APBIndicatorFactor(FactorBase):
     min_history = 20
     error_policy = "tolerant"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count or 60, 60)
 
@@ -381,8 +379,13 @@ class APBIndicatorFactor(FactorBase):
         from ._vectorize import get_or_create_ctx
 
         ctx = get_or_create_ctx(
-            None, symbols, end_date, start_date, self.data_source,
-            self.min_history, **kwargs,
+            None,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
         )
         if ctx is None or ctx.daily is None or ctx.daily.empty:
             cols: dict[str, pd.Series] = {}
@@ -420,14 +423,10 @@ class APBIndicatorFactor(FactorBase):
                 vwap = _rolling_vwap(c, v, window=20)
                 vol_mean = _rolling_mean(v, window=20)
                 with np.errstate(divide="ignore", invalid="ignore"):
-                    volume_weight = np.where(
-                        vol_mean > 0, v / vol_mean, np.nan
-                    )
+                    volume_weight = np.where(vol_mean > 0, v / vol_mean, np.nan)
                     dev = np.where(vwap > 0, (c - vwap) / vwap, np.nan)
                     apb = dev * volume_weight
-                results.append(
-                    pd.Series(apb, index=g["date"].values, name=sym)
-                )
+                results.append(pd.Series(apb, index=g["date"].values, name=sym))
             except Exception as exc:
                 logger.debug("apb_indicator %s: %s", sym, exc)
                 continue

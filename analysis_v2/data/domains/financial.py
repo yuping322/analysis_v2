@@ -29,9 +29,9 @@ class FinancialDataMixin(DomainMixin):
         table: str = "income",
         period: str = "quarterly",
     ) -> pd.DataFrame:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
-        from ...schemas.contracts.financial import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.financial import TABLES
 
         tbl_name = f"financial_{table}"
         td = next(t for t in TABLES if t.name == tbl_name)
@@ -65,7 +65,7 @@ class FinancialDataMixin(DomainMixin):
         照抄旧 `data/storage.py::get_financial_batch`，跟 `get_valuation`/
         `get_stock_daily` 的扁平面板返回约定不同，是这张表历史上的既有形状，
         不在这次迁移里统一。"""
-        from ...schemas.contracts.financial import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.financial import TABLES
 
         tbl_name = f"financial_{table}"
         td = next(t for t in TABLES if t.name == tbl_name)

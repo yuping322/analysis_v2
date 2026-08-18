@@ -5,6 +5,7 @@
 
 同时对比方向 B：纯溢价率（低溢价 = 接近转股价值 = 安全边际）
 """
+
 from __future__ import annotations
 
 import sys
@@ -16,7 +17,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -26,14 +29,30 @@ def _load_cached(table: str) -> pd.DataFrame | None:
     return None
 
 
-def momentum_backtest(daily: pd.DataFrame, start: str, end: str, lookback: int = 20, n_top: int = 15, hold_days: int = 5, rebal_days: int = 5) -> dict:
-    close = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
+def momentum_backtest(
+    daily: pd.DataFrame,
+    start: str,
+    end: str,
+    lookback: int = 20,
+    n_top: int = 15,
+    hold_days: int = 5,
+    rebal_days: int = 5,
+) -> dict:
+    close = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
     close = close.loc[start:end].copy()
-    amount = daily.pivot_table(index="trade_date", columns="ts_code", values="amount", aggfunc="first")
+    amount = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="amount", aggfunc="first"
+    )
     amount = amount.loc[start:end].copy()
 
     # 流动性过滤：20日均额 > 5000（千元）
-    liq = amount.rolling(20, min_periods=5).mean().iloc[-1] if len(amount) >= 5 else pd.Series(dtype=float)
+    liq = (
+        amount.rolling(20, min_periods=5).mean().iloc[-1]
+        if len(amount) >= 5
+        else pd.Series(dtype=float)
+    )
     liq_ok = liq.dropna() > 5_000 if not liq.empty else pd.Series(dtype=bool)
 
     # 动量因子：近lookback日涨幅排名
@@ -50,7 +69,11 @@ def momentum_backtest(daily: pd.DataFrame, start: str, end: str, lookback: int =
             continue
         row = mom_rank.loc[dt].dropna()
         # 只选有流动性的券
-        valid = [c for c in row.index if c in liq_ok.index and liq_ok.get(c, False) and row[c] <= n_top]
+        valid = [
+            c
+            for c in row.index
+            if c in liq_ok.index and liq_ok.get(c, False) and row[c] <= n_top
+        ]
         if len(valid) < 5:
             continue
         w = 1.0 / len(valid)
@@ -86,8 +109,18 @@ def momentum_backtest(daily: pd.DataFrame, start: str, end: str, lookback: int =
     }
 
 
-def premium_backtest(daily: pd.DataFrame, share: pd.DataFrame | None, start: str, end: str, n_top: int = 15, hold_days: int = 5, rebal_days: int = 5) -> dict:
-    close = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
+def premium_backtest(
+    daily: pd.DataFrame,
+    share: pd.DataFrame | None,
+    start: str,
+    end: str,
+    n_top: int = 15,
+    hold_days: int = 5,
+    rebal_days: int = 5,
+) -> dict:
+    close = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
     close = close.loc[start:end].copy()
 
     # 用最新 conv_price 计算溢价率
@@ -104,7 +137,9 @@ def premium_backtest(daily: pd.DataFrame, share: pd.DataFrame | None, start: str
 
     weights = pd.DataFrame(0.0, index=close.index, columns=close.columns)
     start_dt = pd.Timestamp(start)
-    rebal_dates = pd.date_range(start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D")
+    rebal_dates = pd.date_range(
+        start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D"
+    )
 
     for dt in rebal_dates:
         if dt not in prem_rank.index:
@@ -168,7 +203,15 @@ def main() -> int:
         for n in [10, 15, 20]:
             for h in [5, 10]:
                 for r in [5, 10]:
-                    r2 = momentum_backtest(daily, start, end, lookback=lb, n_top=n, hold_days=h, rebal_days=r)
+                    r2 = momentum_backtest(
+                        daily,
+                        start,
+                        end,
+                        lookback=lb,
+                        n_top=n,
+                        hold_days=h,
+                        rebal_days=r,
+                    )
                     mom_results.append(r2)
 
     # 方向 B: 纯溢价率
@@ -176,23 +219,32 @@ def main() -> int:
     for n in [10, 15, 20]:
         for h in [5, 10]:
             for r in [5, 10]:
-                r2 = premium_backtest(daily, share, start, end, n_top=n, hold_days=h, rebal_days=r)
+                r2 = premium_backtest(
+                    daily, share, start, end, n_top=n, hold_days=h, rebal_days=r
+                )
                 prem_results.append(r2)
 
     best_mom = max(mom_results, key=lambda x: x["sharpe_gross"]) if mom_results else {}
-    best_prem = max(prem_results, key=lambda x: x["sharpe_gross"]) if prem_results else {}
+    best_prem = (
+        max(prem_results, key=lambda x: x["sharpe_gross"]) if prem_results else {}
+    )
 
     payload = {
         "phase": "alt",
         "direction_a_momentum": {
             "best_sharpe": best_mom.get("sharpe_gross", 0),
-            "best_params": {k: best_mom.get(k) for k in ["lookback", "n_top", "hold_days", "rebal_days"]},
+            "best_params": {
+                k: best_mom.get(k)
+                for k in ["lookback", "n_top", "hold_days", "rebal_days"]
+            },
             "all_results": mom_results[:5],
             "total_combinations": len(mom_results),
         },
         "direction_b_premium": {
             "best_sharpe": best_prem.get("sharpe_gross", 0),
-            "best_params": {k: best_prem.get(k) for k in ["n_top", "hold_days", "rebal_days"]},
+            "best_params": {
+                k: best_prem.get(k) for k in ["n_top", "hold_days", "rebal_days"]
+            },
             "all_results": prem_results[:5],
             "total_combinations": len(prem_results),
         },
@@ -202,10 +254,16 @@ def main() -> int:
     }
 
     # 判定
-    if best_mom.get("sharpe_gross", 0) >= 0.5 and best_mom.get("annual_return", 0) >= 0.08:
+    if (
+        best_mom.get("sharpe_gross", 0) >= 0.5
+        and best_mom.get("annual_return", 0) >= 0.08
+    ):
         payload["conclusion"] = "方向A动量 PASS → 进入 Phase 2"
         kill_pass = True
-    elif best_prem.get("sharpe_gross", 0) >= 0.5 and best_prem.get("annual_return", 0) >= 0.08:
+    elif (
+        best_prem.get("sharpe_gross", 0) >= 0.5
+        and best_prem.get("annual_return", 0) >= 0.08
+    ):
         payload["conclusion"] = "方向B溢价率 PASS → 进入 Phase 2"
         kill_pass = True
     else:

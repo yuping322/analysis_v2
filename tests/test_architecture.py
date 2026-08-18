@@ -27,28 +27,30 @@ SCAN_ROOTS: list[pathlib.Path] = [
 #   evaluation/ — factor / signal statistical evaluation
 #   ml/         — model training (pooled spearmanr), factor selection (per-date IC via flat DF)
 #   scoring/    — asset scoring (no spearmanr usage yet)
-ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
-    # ── evaluation/ ──────────────────────────────────────────────
-    "evaluation/statistics/quality_gate.py",                     # monotonicity check of group means (not IC)
-    "evaluation/statistics/robustness/adversarial.py",           # permutation test inner loop (per-shuffle IC)
-    "evaluation/statistics/robustness/anti_overfit.py",          # permutation test inner loop (per-shuffle IC)
-    "evaluation/statistics/audit/pit_audit.py",                  # pooled rolling window correlation (time × stocks)
-    "evaluation/statistics/factor_quality/comprehensive.py",     # two-factor IC comparison (equiv test)
-    "evaluation/statistics/regime_conditional.py",               # per-regime IC on filtered date subsets (pre-dates this guard)
-    # ── ml/ (pooled spearmanr for model training / evaluation; NOT cross-sectional IC) ──
-    "ml/train_commercial_factors.py",
-    "ml/platform/ml/v3_ml/model_training.py",  # pooled spearmanr for model training (not CS IC)
-    "ml/platform/components/rules/rule_diagnostics.py",  # per-date IC for rule diagnostics (flat DF, not panel-based)
-    "ml/monitoring/decay_tracker.py",  # pooled prediction-vs-return correlation for model decay monitoring
-    "ml/pipelines/evaluator.py",       # model y_pred vs y_true rank correlation (training eval, not CS IC)
-    "ml/pipelines/walk_forward.py",    # per-fold model prediction rank correlation (training eval, not CS IC)
-    # ── ml/platform/components/fusion/ — IC-weighted fusion internal helpers
-    #    (own docstring notes production should use FactorEval.ic(); pre-dates this guard) ──
-    "ml/platform/components/fusion/ic_weighted_synthesis.py",
-    "ml/platform/components/fusion/weighted_combiners.py",
-    # ── ml/platform/components/optimization/ (parameter optimization, uses rank correlation, not CS IC) ──
-    "ml/platform/components/optimization/utils.py",
-})
+ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset(
+    {
+        # ── evaluation/ ──────────────────────────────────────────────
+        "evaluation/statistics/quality_gate.py",  # monotonicity check of group means (not IC)
+        "evaluation/statistics/robustness/adversarial.py",  # permutation test inner loop (per-shuffle IC)
+        "evaluation/statistics/robustness/anti_overfit.py",  # permutation test inner loop (per-shuffle IC)
+        "evaluation/statistics/audit/pit_audit.py",  # pooled rolling window correlation (time × stocks)
+        "evaluation/statistics/factor_quality/comprehensive.py",  # two-factor IC comparison (equiv test)
+        "evaluation/statistics/regime_conditional.py",  # per-regime IC on filtered date subsets (pre-dates this guard)
+        # ── ml/ (pooled spearmanr for model training / evaluation; NOT cross-sectional IC) ──
+        "ml/train_commercial_factors.py",
+        "ml/platform/ml/v3_ml/model_training.py",  # pooled spearmanr for model training (not CS IC)
+        "ml/platform/components/rules/rule_diagnostics.py",  # per-date IC for rule diagnostics (flat DF, not panel-based)
+        "ml/monitoring/decay_tracker.py",  # pooled prediction-vs-return correlation for model decay monitoring
+        "ml/pipelines/evaluator.py",  # model y_pred vs y_true rank correlation (training eval, not CS IC)
+        "ml/pipelines/walk_forward.py",  # per-fold model prediction rank correlation (training eval, not CS IC)
+        # ── ml/platform/components/fusion/ — IC-weighted fusion internal helpers
+        #    (own docstring notes production should use FactorEval.ic(); pre-dates this guard) ──
+        "ml/platform/components/fusion/ic_weighted_synthesis.py",
+        "ml/platform/components/fusion/weighted_combiners.py",
+        # ── ml/platform/components/optimization/ (parameter optimization, uses rank correlation, not CS IC) ──
+        "ml/platform/components/optimization/utils.py",
+    }
+)
 
 IC_CORE_SPEARMANR = pathlib.Path("analysis_v2/core/ic_core.py")
 IC_KERNELS_NUMBA = pathlib.Path("analysis_v2/core/_ic_kernels.py")
@@ -64,7 +66,10 @@ def _find_spearmanr_users(root: pathlib.Path) -> list[str]:
         if pyfile.name == "__init__.py":
             continue
         # Exclude the single-source-of-truth and its Numba-accelerated extension
-        if pyfile.resolve() in (IC_CORE_SPEARMANR.resolve(), IC_KERNELS_NUMBA.resolve()):
+        if pyfile.resolve() in (
+            IC_CORE_SPEARMANR.resolve(),
+            IC_KERNELS_NUMBA.resolve(),
+        ):
             continue
         try:
             tree = ast.parse(pyfile.read_text())
@@ -219,7 +224,9 @@ def test_no_mining_module():
     )
     assert not (
         _REPO_ROOT / "analysis_v2" / "ml" / "platform" / "pipeline" / "alpha_lab"
-    ).exists(), "analysis_v2/ml/platform/pipeline/alpha_lab/ reappeared (retired 2026-07-17)."
+    ).exists(), (
+        "analysis_v2/ml/platform/pipeline/alpha_lab/ reappeared (retired 2026-07-17)."
+    )
 
 
 def test_no_qsearch_import():
@@ -232,8 +239,12 @@ def test_no_qsearch_import():
     for path in sorted((_REPO_ROOT / "analysis_v2").rglob("*.py")):
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if qsearch_import_re.match(line):
-                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
-    assert not offenders, "analysis_v2/ must not import qsearch:\n" + "\n".join(offenders)
+                offenders.append(
+                    f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
+                )
+    assert not offenders, "analysis_v2/ must not import qsearch:\n" + "\n".join(
+        offenders
+    )
 
 
 def test_backtesting_does_not_import_strategies_or_ml():
@@ -243,8 +254,12 @@ def test_backtesting_does_not_import_strategies_or_ml():
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             m = _IMPORT_RE.match(line)
             if m and m.group(1) in ("strategies", "ml"):
-                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
-    assert not offenders, "backtesting/ must not import strategies/ml:\n" + "\n".join(offenders)
+                offenders.append(
+                    f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
+                )
+    assert not offenders, "backtesting/ must not import strategies/ml:\n" + "\n".join(
+        offenders
+    )
 
 
 def test_strategies_does_not_import_ml():
@@ -254,7 +269,9 @@ def test_strategies_does_not_import_ml():
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             m = _IMPORT_RE.match(line)
             if m and m.group(1) == "ml":
-                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
+                offenders.append(
+                    f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
+                )
     assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
 
 
@@ -510,8 +527,7 @@ def test_no_new_repo_wide_legacy_data_references():
         if "__pycache__" in rel:
             continue
         if any(
-            rel == d or rel.startswith(d + "/")
-            for d in _REPO_WIDE_SCAN_EXCLUDE_DIRS
+            rel == d or rel.startswith(d + "/") for d in _REPO_WIDE_SCAN_EXCLUDE_DIRS
         ):
             continue
         has_ref = False
@@ -530,7 +546,6 @@ def test_no_new_repo_wide_legacy_data_references():
     )
 
 
-
 def test_strategies_has_no_ml_score_channel():
     """strategies/ has zero ML coupling (ADR-0009): no ml_score_panel field,
     parameter, or reference anywhere in the layer. ML weights reach the main
@@ -539,9 +554,7 @@ def test_strategies_has_no_ml_score_channel():
     strategies_dir = _REPO_ROOT / "analysis_v2" / "strategies"
     offenders = []
     for path in sorted(strategies_dir.rglob("*.py")):
-        for lineno, line in enumerate(
-            path.read_text(encoding="utf-8").splitlines(), 1
-        ):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if "ml_score_panel" in line:
                 offenders.append(
                     f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
@@ -556,9 +569,16 @@ def test_ml_root_exports_contract():
     """ml root exposes the file-contract producers (ADR-0009)."""
     from analysis_v2 import ml
 
-    for name in ("train_and_score", "save_score_panel", "load_score_panel",
-                 "export_weights", "load_weights", "to_score_panel",
-                 "build_weights", "build_weights_from_file"):
+    for name in (
+        "train_and_score",
+        "save_score_panel",
+        "load_score_panel",
+        "export_weights",
+        "load_weights",
+        "to_score_panel",
+        "build_weights",
+        "build_weights_from_file",
+    ):
         assert hasattr(ml, name), f"ml.{name} missing from contract surface"
 
 
@@ -582,11 +602,17 @@ def test_shared_cost_defaults_are_consistent():
     assert FactorStrategyConfig().slippage == DEFAULT_COSTS.slippage
     assert BacktestConfig().commission == DEFAULT_COSTS.commission
     assert BacktestConfig().risk_free_rate == DEFAULT_COSTS.risk_free_rate
-    assert unified_sig.parameters["cost_bp"].default == pytest.approx(DEFAULT_COSTS.cost_bp)
+    assert unified_sig.parameters["cost_bp"].default == pytest.approx(
+        DEFAULT_COSTS.cost_bp
+    )
 
 
 def test_run_strategy_backtest_is_exported():
-    from analysis_v2.backtesting import DEFAULT_COSTS, TradingCosts, run_strategy_backtest
+    from analysis_v2.backtesting import (
+        DEFAULT_COSTS,
+        TradingCosts,
+        run_strategy_backtest,
+    )
 
     assert callable(run_strategy_backtest)
     assert isinstance(DEFAULT_COSTS, TradingCosts)
@@ -594,7 +620,12 @@ def test_run_strategy_backtest_is_exported():
 
 @pytest.mark.parametrize(
     "name",
-    ["S1_RegimeConditional", "S2_DynamicWeights", "S3_FscoreQuality", "S4_LowVolDefensive"],
+    [
+        "S1_RegimeConditional",
+        "S2_DynamicWeights",
+        "S3_FscoreQuality",
+        "S4_LowVolDefensive",
+    ],
 )
 def test_regime_strategy_registered_and_conformant(name):
     from analysis_v2.strategies.protocol import Strategy
@@ -610,7 +641,9 @@ def test_regime_strategy_registered_and_conformant(name):
 # ADR-0005 — backtest execution-core consolidation guardrails
 # ═══════════════════════════════════════════════════════════════════════════
 
-_ML_BACKTEST_DIR = _REPO_ROOT / "analysis_v2" / "ml" / "platform" / "components" / "backtest"
+_ML_BACKTEST_DIR = (
+    _REPO_ROOT / "analysis_v2" / "ml" / "platform" / "components" / "backtest"
+)
 _MODULES_REQUIRING_DELEGATION = ("daily_engine.py", "long_only.py")
 _DELEGATION_IMPORT_RE = _re.compile(
     r"from analysis_v2\.backtesting\.(strategy_runner|cost_model) import"
@@ -645,12 +678,28 @@ def test_ml_backtest_components_delegate_execution_core():
 # ═══════════════════════════════════════════════════════════════════════════
 
 _CLI_COMMANDS_DIR = _REPO_ROOT / "analysis_v2" / "cli_commands"
-_ANALYSIS_V2_PKGS = frozenset({
-    "core", "data", "data_download", "data_quality", "indicators", "factors",
-    "signals", "timing_engine", "backtesting", "strategies", "evaluation",
-    "factor_batch", "mining", "ml", "scoring", "attribution", "visualization",
-    "api",
-})
+_ANALYSIS_V2_PKGS = frozenset(
+    {
+        "core",
+        "data",
+        "data_download",
+        "data_quality",
+        "indicators",
+        "factors",
+        "signals",
+        "timing_engine",
+        "backtesting",
+        "strategies",
+        "evaluation",
+        "factor_batch",
+        "mining",
+        "ml",
+        "scoring",
+        "attribution",
+        "visualization",
+        "api",
+    }
+)
 
 # Snapshot taken 2026-07-16 (docs/design/cli_capability_alignment_20260715.md §1).
 # This is a "frozen baseline, only shrinks" list, same pattern as
@@ -660,191 +709,248 @@ _ANALYSIS_V2_PKGS = frozenset({
 # design doc) and cli_commands/ is switched to the public entry point, remove
 # the corresponding line here — do NOT add new entries without a matching
 # public-API decision recorded in the design doc.
-_CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
-    # attribution.* fully migrated to root imports 2026-07-16 (§3.15) — do
-    # not re-add; cli_commands/attribution.py and cli_commands/theme.py both
-    # use `from analysis_v2.attribution import X` now.
-    "backtesting.chart_utils", "backtesting.data_prep", "backtesting.engine",
-    "backtesting.etf_backtest", "backtesting.factor_strategy",
-    "backtesting.metrics", "backtesting.risk_benchmark",
-    "backtesting.risk_drawdown", "backtesting.risk_volatility",
-    "backtesting.runner", "backtesting.trace", "backtesting.types",
-    "backtesting.walk_forward",
-    "core.cache", "core.cli_output", "core.cli_utils", "core.config",
-    "core.console", "core.dim_score_cache", "core.eval_config",
-    "core.factor_cache", "core.field_mapping", "core.ic_core",
-    "core.logging_config", "core.panel", "core.run_context", "schemas",
-    "schemas.base", "schemas.factor_schemas",
-    "core.store.manager", "core.store.normalize", "core.store.parquet",
-    "core.symbols", "core.theme_cache", "core.theme_config", "core.transform",
-    "core.types",
-    # core.md2html: 通用 Markdown→HTML 报告工具（write_md_and_html），被多个
-    # cli 报告命令共用；core.sync_lock: 跨进程同步锁工具。均为 core 公共小工具。
-    "core.md2html", "core.sync_lock",
-    # data.context: DataSourceContext 定义处（P6-A3 从 data/abstract_
-    # data_source.py 迁入，2026-08-06）。core/__init__.py 故意不在包级 eager
-    # re-export（模块顶部注释："避免 core/__init__.py 导入时触发循环导入"），
-    # deep import 是唯一正确用法，不是待修复的债务。
-    "data.context",
-    # data.stock_pools: get_stock_pool 等 6 个函数，P6（2026-08-07）从
-    # data/ 搬回 core/（内部改走 data.context.DataSourceContext 取指数
-    # 成份股，不再需要绕道 data 包）。core/__init__.py 尚未把它纳入包级
-    # re-export 清单，deep import 是当前状态下的正确用法。
-    "data.stock_pools",
-    # data.abstract_data_source 已随 2026-08-13 旧栈退役物理删除，移出本清单。
-    "data._error", "data.event_live",
-    "data.provider_registry", "data.theme_provider",
-    # data.router 已随 router.py 物理删除移出本清单（P6-B1，2026-08-07）。
-    # data_download.* fully migrated to root imports 2026-07-16 (§3.3) — do
-    # not re-add; cli_commands/data.py uses `from analysis_v2.data_download
-    # import X` now.
-    # P6-B3（2026-08-07）：data_v2→data 改名后，cli_commands/data.py 原本
-    # 对 `analysis_v2.data_v2.{domains.market,sources.{akshare,tushare}}`
-    # 的深层引用字面上变成了 `analysis_v2.data.*`——不是新增依赖，是改名的
-    # 字面结果，同 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES 的处理
-    # 思路一致（见该清单里同一批文件的注释）。data.tushare_adapter 是
-    # `_v2_supported_tables()` 判断 lixinger 未迁移时的存在性检查
-    # （已有，非新增）。data_download.production、data.news.{concept_
-    # extractor,sector_aggregator} 三个是本轮真正新增——`_run_local_
-    # aggregate()` 补回 P6-B1 误删的 concept_sentiment/industry_news_
-    # sentiment 本地聚合表下载路径，见迁移计划文档"事后全面复查"章节。
-    "data.domains.market", "data.sources.akshare", "data.sources.tushare",
-    "data.tushare_adapter", "data_download.production",
-    "data.news.concept_extractor", "data.news.sector_aggregator",
-    "evaluation.pipeline.cmd_evaluate", "evaluation.pipeline.config",
-    "evaluation.pipeline.discovery", "evaluation.pipeline.loader",
-    "evaluation.pipeline.market_assessment",
-    "evaluation.pipeline.market_assessment._presets",
-    "evaluation.reporting.eight_dimensions",
-    "evaluation.reporting.evaluate_defense_alpha_theme",
-    "evaluation.reporting.factor_report",
-    "evaluation.reporting.market_assessment",
-    "evaluation.reporting.market_assessment.analyst_supplement",
-    "evaluation.reporting.market_assessment.blind_spot",
-    "evaluation.reporting.market_assessment.charts",
-    "evaluation.reporting.market_assessment.dim_framework",
-    "evaluation.reporting.market_assessment.dim_significance",
-    "evaluation.reporting.market_assessment.factor_audit",
-    "evaluation.reporting.market_assessment.four_dim_report",
-    "evaluation.reporting.market_assessment.run_all",
-    "evaluation.reporting.oos_certificate",
-    "evaluation.reporting.unified",
-    # evaluation.protocol.package: canonical home of CandidatePackage/
-    # CertificatePackage/PackageIO after the reporting.package_protocol
-    # shim was removed 2026-07-20 (compatibility_cleanup_plan.md PR1).
-    "evaluation.protocol.package",
-    "evaluation.statistics", "evaluation.statistics.audit",
-    "evaluation.statistics.candidate", "evaluation.statistics.composite",
-    # data_quality.* — moved out of evaluation/statistics/ to the top-level
-    # analysis_v2.data_quality package (data QA has zero coupling to the
-    # evaluation protocol/ledger; see data quality location discussion).
-    "data_quality.adapter_audit", "data_quality.audit", "data_quality.compare",
-    # data_quality.coverage: PR-7（data_quality_refactor_plan_20260805.md）
-    # 新增 `analysis-v2 data qa coverage` 子命令，接的是 check_table/
-    # ALL_TABLES，同一批 data_quality.* deep import 里的新成员。
-    "data_quality.coverage",
-    "data_quality.doctor", "data_quality.inventory", "data_quality.scan",
-    "data_quality.scoring_core", "data_quality.source_check",
-    "data_quality.spot_check", "data_quality.validation",
-    # evaluation.statistics.scoring.dimension_mapping: canonical home after
-    # the evaluation.statistics.dimension_mapping SHIM was removed
-    # 2026-08-16（evaluation 分层重构第 3 步）。
-    "evaluation.statistics.scoring.dimension_mapping",
-    "evaluation.statistics.facade",
-    # evaluation.statistics.audit.eval_directory: canonical home after the
-    # evaluation.statistics.eval_directory SHIM was removed 2026-08-16
-    # (evaluation 分层重构第 3 步)。
-    "evaluation.statistics.audit.eval_directory",
-    "evaluation.statistics.factor_comparison.full_compare",
-    "evaluation.statistics.factor_quality",
-    # evaluation.statistics.ic.factor_correlation / .factor_returns: canonical
-    # homes after the evaluation.statistics.factor_correlation /
-    # factor_returns shims were removed 2026-07-20 (compatibility_cleanup_plan.md PR1).
-    "evaluation.statistics.ic.factor_correlation",
-    "evaluation.statistics.ic.factor_returns",
-    # evaluation.statistics.ic.conditional_ic: 条件 IC 子 API（cond_ic 管道），
-    # 与上面 factor_correlation/factor_returns 同属 ic 子包公共入口。
-    "evaluation.statistics.ic.conditional_ic",
-    "evaluation.statistics.fast_batch_evaluator",
-    # evaluation.statistics.ic.ic_stability: canonical home after the
-    # evaluation.statistics.ic_stability SHIM was removed 2026-08-16
-    # (evaluation 分层重构第 3 步)。
-    "evaluation.statistics.ic.ic_stability",
-    # evaluation.statistics.audit.ledger: canonical home after the
-    # evaluation.statistics.ledger SHIM was removed 2026-08-16
-    # (evaluation 分层重构第 3 步)。
-    "evaluation.statistics.audit.ledger",
-    "evaluation.statistics.quality_gate",
-    # evaluation.statistics.scoring.temporal_scoring: compute_temporal_score
-    # 单函数工具，未纳入 evaluation/statistics/__init__.py 的 re-export 清单，
-    # deep import 是当前状态下的正确用法。canonical home 更新于 2026-08-16
-    # （evaluation.statistics.temporal_scoring SHIM 删除，见 evaluation
-    # 分层重构第 3 步）。
-    "evaluation.statistics.scoring.temporal_scoring",
-    "evaluation.statistics.regime.market_state",
-    "evaluation.statistics.scoring", "evaluation.unified_types",
-    "factor_batch.cli", "factor_batch.config",
-    # factor_batch.publisher: publish_ml_score 单函数，写 ADR-0009 文件契约
-    # 产物（ml_data/predictions/），唯一调用方 cli_commands/ml_cmds.py 目前
-    # 是 _KNOWN_DEAD_PENDING_TRIAGE 里待裁决的未接线模块，deep import 随该
-    # 文件的裁决结果一起处理，不是独立债务。
-    "factor_batch.publisher",
-    # factors.api.core/api.result/champion_factors/compound/
-    # expression.evaluator/expression.safe_eval/external.panel_factor/
-    # external.stored_factor fully migrated to root imports 2026-07-16
-    # (§3.5) — do not re-add. factors.base stays only because of one
-    # pre-existing dead-code path (cli_commands/factor/_meta_cmds.py
-    # imports a `Factor` name that doesn't exist in factors.base, caught
-    # by a bare except ImportError — a latent bug predating this cleanup,
-    # left as-is). factors.expression and factors.external are declared
-    # public sub-APIs (design doc §3.5) — importing from them directly is
-    # fine and expected, not a violation.
-    "factors.base", "factors.expression", "factors.expression.compiler",
-    "factors.external", "factors.champions.graduation",
-    "factors.external",
-    # factors.orthogonalize: 因子正交化工具（pca/gram_schmidt/cholesky），
-    # 独立单函数模块，不在 factors/__init__.py 精选的公开面里，deep import
-    # 是当前正确用法（2026-08-08 复查确认，非新增违规）。
-    "factors.orthogonalize",
-    # mining.* / ml.platform alpha-lab entries removed 2026-07-18 —
-    # those modules were retired (see ADR-0006 / pre-mining-retirement tag)
-    # and no CLI import reaches them anymore; baseline shrinks accordingly.
-    # evaluation.reporting.weekly_pipeline: weekly research orchestrator
-    # relocated out of retired mining/ — lazily imported by research.py
-    # (heavy module: pulls fast_batch_evaluator + composite at import time,
-    # so it is deliberately NOT eagerly re-exported from reporting's root).
-    "evaluation.reporting.weekly_pipeline",
-    # evaluation.link_health: 三层链路健康度诊断（data_health/factor_health/
-    # strategy_health/diagnose_pipeline），只在 eval_cmds.py::register() 内部
-    # 惰性 import（P0#5），跟 weekly_pipeline 同样的"重模块不做包级 eager
-    # re-export"考量，deep import 是当前状态下的正确用法。
-    "evaluation.link_health",
-    "ml.build_weights", "ml.contract",
-    "ml.platform.data",
-    "ml.platform.ml.train_lightgbm",
-    "ml.platform.protocols.context",
-    # ml.promotion: PromotionSpec/validate_promotion，唯一调用方
-    # cli_commands/ml_cmds.py 目前是 _KNOWN_DEAD_PENDING_TRIAGE 里待裁决的
-    # 未接线模块（跟已注册的 cli_commands/ml.py 域名字冲突，见该清单注释），
-    # deep import 随该文件的裁决结果一起处理，不是独立债务。
-    "ml.promotion",
-    "signals.base", "signals.entry_overlay", "signals.regime",
-    # signals.batch: BatchSignalScanner 等批量信号扫描服务，跟
-    # signals/__init__.py 精选导出的 SignalBase 子类清单概念不同层
-    # （编排服务 vs. 信号检测器），未纳入包级 re-export，deep import 是当前
-    # 状态下的正确用法。
-    "signals.batch",
-    "strategies.comparison",
-    "strategies.etf_alpha_two_layer", "strategies.legacy.loader",
-    "strategies.registry",
-    "strategies.strategy_a",
-    "timing_engine.calibrate_pipeline", "timing_engine.config",
-    "timing_engine.engine", "timing_engine.formatter",
-    "timing_engine.golden_config", "timing_engine.market_regime",
-    "timing_engine.output", "timing_engine.position_monitor",
-    "timing_engine.replay_verifier", "timing_engine.runner",
-    "visualization.charts", "visualization.markdown_report",
-})
+_CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset(
+    {
+        # attribution.* fully migrated to root imports 2026-07-16 (§3.15) — do
+        # not re-add; cli_commands/attribution.py and cli_commands/theme.py both
+        # use `from analysis_v2.attribution import X` now.
+        "backtesting.chart_utils",
+        "backtesting.data_prep",
+        "backtesting.engine",
+        "backtesting.etf_backtest",
+        "backtesting.factor_strategy",
+        "backtesting.metrics",
+        "backtesting.risk_benchmark",
+        "backtesting.risk_drawdown",
+        "backtesting.risk_volatility",
+        "backtesting.runner",
+        "backtesting.trace",
+        "backtesting.types",
+        "backtesting.walk_forward",
+        "core.cache",
+        "core.cli_output",
+        "core.cli_utils",
+        "core.config",
+        "core.console",
+        "core.dim_score_cache",
+        "core.eval_config",
+        "core.factor_cache",
+        "core.field_mapping",
+        "core.ic_core",
+        "core.logging_config",
+        "core.panel",
+        "core.run_context",
+        "schemas",
+        "schemas.base",
+        "schemas.factor_schemas",
+        "core.store.manager",
+        "core.store.normalize",
+        "core.store.parquet",
+        "core.symbols",
+        "core.theme_cache",
+        "core.theme_config",
+        "core.transform",
+        "core.types",
+        # core.md2html: 通用 Markdown→HTML 报告工具（write_md_and_html），被多个
+        # cli 报告命令共用；core.sync_lock: 跨进程同步锁工具。均为 core 公共小工具。
+        "core.md2html",
+        "core.sync_lock",
+        # data.context: DataSourceContext 定义处（P6-A3 从 data/abstract_
+        # data_source.py 迁入，2026-08-06）。core/__init__.py 故意不在包级 eager
+        # re-export（模块顶部注释："避免 core/__init__.py 导入时触发循环导入"），
+        # deep import 是唯一正确用法，不是待修复的债务。
+        "data.context",
+        # data.stock_pools: get_stock_pool 等 6 个函数，P6（2026-08-07）从
+        # data/ 搬回 core/（内部改走 data.context.DataSourceContext 取指数
+        # 成份股，不再需要绕道 data 包）。core/__init__.py 尚未把它纳入包级
+        # re-export 清单，deep import 是当前状态下的正确用法。
+        "data.stock_pools",
+        # data.abstract_data_source 已随 2026-08-13 旧栈退役物理删除，移出本清单。
+        "data._error",
+        "data.event_live",
+        "data.provider_registry",
+        "data.theme_provider",
+        # data.router 已随 router.py 物理删除移出本清单（P6-B1，2026-08-07）。
+        # data_download.* fully migrated to root imports 2026-07-16 (§3.3) — do
+        # not re-add; cli_commands/data.py uses `from analysis_v2.data_download
+        # import X` now.
+        # P6-B3（2026-08-07）：data_v2→data 改名后，cli_commands/data.py 原本
+        # 对 `analysis_v2.data_v2.{domains.market,sources.{akshare,tushare}}`
+        # 的深层引用字面上变成了 `analysis_v2.data.*`——不是新增依赖，是改名的
+        # 字面结果，同 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES 的处理
+        # 思路一致（见该清单里同一批文件的注释）。data.tushare_adapter 是
+        # `_v2_supported_tables()` 判断 lixinger 未迁移时的存在性检查
+        # （已有，非新增）。data_download.production、data.news.{concept_
+        # extractor,sector_aggregator} 三个是本轮真正新增——`_run_local_
+        # aggregate()` 补回 P6-B1 误删的 concept_sentiment/industry_news_
+        # sentiment 本地聚合表下载路径，见迁移计划文档"事后全面复查"章节。
+        "data.domains.market",
+        "data.sources.akshare",
+        "data.sources.tushare",
+        "data.tushare_adapter",
+        "data_download.production",
+        "data.news.concept_extractor",
+        "data.news.sector_aggregator",
+        "evaluation.pipeline.cmd_evaluate",
+        "evaluation.pipeline.config",
+        "evaluation.pipeline.discovery",
+        "evaluation.pipeline.loader",
+        "evaluation.pipeline.market_assessment",
+        "evaluation.pipeline.market_assessment._presets",
+        "evaluation.reporting.eight_dimensions",
+        "evaluation.reporting.evaluate_defense_alpha_theme",
+        "evaluation.reporting.factor_report",
+        "evaluation.reporting.market_assessment",
+        "evaluation.reporting.market_assessment.analyst_supplement",
+        "evaluation.reporting.market_assessment.blind_spot",
+        "evaluation.reporting.market_assessment.charts",
+        "evaluation.reporting.market_assessment.dim_framework",
+        "evaluation.reporting.market_assessment.dim_significance",
+        "evaluation.reporting.market_assessment.factor_audit",
+        "evaluation.reporting.market_assessment.four_dim_report",
+        "evaluation.reporting.market_assessment.run_all",
+        "evaluation.reporting.oos_certificate",
+        "evaluation.reporting.unified",
+        # evaluation.protocol.package: canonical home of CandidatePackage/
+        # CertificatePackage/PackageIO after the reporting.package_protocol
+        # shim was removed 2026-07-20 (compatibility_cleanup_plan.md PR1).
+        "evaluation.protocol.package",
+        "evaluation.statistics",
+        "evaluation.statistics.audit",
+        "evaluation.statistics.candidate",
+        "evaluation.statistics.composite",
+        # data_quality.* — moved out of evaluation/statistics/ to the top-level
+        # analysis_v2.data_quality package (data QA has zero coupling to the
+        # evaluation protocol/ledger; see data quality location discussion).
+        "data_quality.adapter_audit",
+        "data_quality.audit",
+        "data_quality.compare",
+        # data_quality.coverage: PR-7（data_quality_refactor_plan_20260805.md）
+        # 新增 `analysis-v2 data qa coverage` 子命令，接的是 check_table/
+        # ALL_TABLES，同一批 data_quality.* deep import 里的新成员。
+        "data_quality.coverage",
+        "data_quality.doctor",
+        "data_quality.inventory",
+        "data_quality.scan",
+        "data_quality.scoring_core",
+        "data_quality.source_check",
+        "data_quality.spot_check",
+        "data_quality.validation",
+        # evaluation.statistics.scoring.dimension_mapping: canonical home after
+        # the evaluation.statistics.dimension_mapping SHIM was removed
+        # 2026-08-16（evaluation 分层重构第 3 步）。
+        "evaluation.statistics.scoring.dimension_mapping",
+        "evaluation.statistics.facade",
+        # evaluation.statistics.audit.eval_directory: canonical home after the
+        # evaluation.statistics.eval_directory SHIM was removed 2026-08-16
+        # (evaluation 分层重构第 3 步)。
+        "evaluation.statistics.audit.eval_directory",
+        "evaluation.statistics.factor_comparison.full_compare",
+        "evaluation.statistics.factor_quality",
+        # evaluation.statistics.ic.factor_correlation / .factor_returns: canonical
+        # homes after the evaluation.statistics.factor_correlation /
+        # factor_returns shims were removed 2026-07-20 (compatibility_cleanup_plan.md PR1).
+        "evaluation.statistics.ic.factor_correlation",
+        "evaluation.statistics.ic.factor_returns",
+        # evaluation.statistics.ic.conditional_ic: 条件 IC 子 API（cond_ic 管道），
+        # 与上面 factor_correlation/factor_returns 同属 ic 子包公共入口。
+        "evaluation.statistics.ic.conditional_ic",
+        "evaluation.statistics.fast_batch_evaluator",
+        # evaluation.statistics.ic.ic_stability: canonical home after the
+        # evaluation.statistics.ic_stability SHIM was removed 2026-08-16
+        # (evaluation 分层重构第 3 步)。
+        "evaluation.statistics.ic.ic_stability",
+        # evaluation.statistics.audit.ledger: canonical home after the
+        # evaluation.statistics.ledger SHIM was removed 2026-08-16
+        # (evaluation 分层重构第 3 步)。
+        "evaluation.statistics.audit.ledger",
+        "evaluation.statistics.quality_gate",
+        # evaluation.statistics.scoring.temporal_scoring: compute_temporal_score
+        # 单函数工具，未纳入 evaluation/statistics/__init__.py 的 re-export 清单，
+        # deep import 是当前状态下的正确用法。canonical home 更新于 2026-08-16
+        # （evaluation.statistics.temporal_scoring SHIM 删除，见 evaluation
+        # 分层重构第 3 步）。
+        "evaluation.statistics.scoring.temporal_scoring",
+        "evaluation.statistics.regime.market_state",
+        "evaluation.statistics.scoring",
+        "evaluation.unified_types",
+        "factor_batch.cli",
+        "factor_batch.config",
+        # factor_batch.publisher: publish_ml_score 单函数，写 ADR-0009 文件契约
+        # 产物（ml_data/predictions/），唯一调用方 cli_commands/ml_cmds.py 目前
+        # 是 _KNOWN_DEAD_PENDING_TRIAGE 里待裁决的未接线模块，deep import 随该
+        # 文件的裁决结果一起处理，不是独立债务。
+        "factor_batch.publisher",
+        # factors.api.core/api.result/champion_factors/compound/
+        # expression.evaluator/expression.safe_eval/external.panel_factor/
+        # external.stored_factor fully migrated to root imports 2026-07-16
+        # (§3.5) — do not re-add. factors.base stays only because of one
+        # pre-existing dead-code path (cli_commands/factor/_meta_cmds.py
+        # imports a `Factor` name that doesn't exist in factors.base, caught
+        # by a bare except ImportError — a latent bug predating this cleanup,
+        # left as-is). factors.expression and factors.external are declared
+        # public sub-APIs (design doc §3.5) — importing from them directly is
+        # fine and expected, not a violation.
+        "factors.base",
+        "factors.expression",
+        "factors.expression.compiler",
+        "factors.external",
+        "factors.champions.graduation",
+        "factors.external",
+        # factors.orthogonalize: 因子正交化工具（pca/gram_schmidt/cholesky），
+        # 独立单函数模块，不在 factors/__init__.py 精选的公开面里，deep import
+        # 是当前正确用法（2026-08-08 复查确认，非新增违规）。
+        "factors.orthogonalize",
+        # mining.* / ml.platform alpha-lab entries removed 2026-07-18 —
+        # those modules were retired (see ADR-0006 / pre-mining-retirement tag)
+        # and no CLI import reaches them anymore; baseline shrinks accordingly.
+        # evaluation.reporting.weekly_pipeline: weekly research orchestrator
+        # relocated out of retired mining/ — lazily imported by research.py
+        # (heavy module: pulls fast_batch_evaluator + composite at import time,
+        # so it is deliberately NOT eagerly re-exported from reporting's root).
+        "evaluation.reporting.weekly_pipeline",
+        # evaluation.link_health: 三层链路健康度诊断（data_health/factor_health/
+        # strategy_health/diagnose_pipeline），只在 eval_cmds.py::register() 内部
+        # 惰性 import（P0#5），跟 weekly_pipeline 同样的"重模块不做包级 eager
+        # re-export"考量，deep import 是当前状态下的正确用法。
+        "evaluation.link_health",
+        "ml.build_weights",
+        "ml.contract",
+        "ml.platform.data",
+        "ml.platform.ml.train_lightgbm",
+        "ml.platform.protocols.context",
+        # ml.promotion: PromotionSpec/validate_promotion，唯一调用方
+        # cli_commands/ml_cmds.py 目前是 _KNOWN_DEAD_PENDING_TRIAGE 里待裁决的
+        # 未接线模块（跟已注册的 cli_commands/ml.py 域名字冲突，见该清单注释），
+        # deep import 随该文件的裁决结果一起处理，不是独立债务。
+        "ml.promotion",
+        "signals.base",
+        "signals.entry_overlay",
+        "signals.regime",
+        # signals.batch: BatchSignalScanner 等批量信号扫描服务，跟
+        # signals/__init__.py 精选导出的 SignalBase 子类清单概念不同层
+        # （编排服务 vs. 信号检测器），未纳入包级 re-export，deep import 是当前
+        # 状态下的正确用法。
+        "signals.batch",
+        "strategies.comparison",
+        "strategies.etf_alpha_two_layer",
+        "strategies.legacy.loader",
+        "strategies.registry",
+        "strategies.strategy_a",
+        "timing_engine.calibrate_pipeline",
+        "timing_engine.config",
+        "timing_engine.engine",
+        "timing_engine.formatter",
+        "timing_engine.golden_config",
+        "timing_engine.market_regime",
+        "timing_engine.output",
+        "timing_engine.position_monitor",
+        "timing_engine.replay_verifier",
+        "timing_engine.runner",
+        "visualization.charts",
+        "visualization.markdown_report",
+    }
+)
 
 
 def _scan_cli_deep_imports() -> set[str]:
@@ -861,7 +967,11 @@ def _scan_cli_deep_imports() -> set[str]:
             if not isinstance(node, ast.ImportFrom) or node.level or not node.module:
                 continue
             parts = node.module.split(".")
-            if len(parts) < 3 or parts[0] != "analysis_v2" or parts[1] not in _ANALYSIS_V2_PKGS:
+            if (
+                len(parts) < 3
+                or parts[0] != "analysis_v2"
+                or parts[1] not in _ANALYSIS_V2_PKGS
+            ):
                 continue
             deep.add(".".join(parts[1:]))
     return deep
@@ -887,13 +997,15 @@ def test_cli_deep_imports_frozen():
     )
 
 
-_KNOWN_BAK_FILES: frozenset[str] = frozenset({
-    "analysis_v2/core/theme_cache.py.bak",
-    "analysis_v2/core/__init__.py.bak",
-    "analysis_v2/strategies/industry_rotation.py.bak",
-    "analysis_v2/ml/platform/components/strategy/production_strategies.py.bak",
-    "analysis_v2/ml/platform/components/strategy/strategy.py.bak",
-})
+_KNOWN_BAK_FILES: frozenset[str] = frozenset(
+    {
+        "analysis_v2/core/theme_cache.py.bak",
+        "analysis_v2/core/__init__.py.bak",
+        "analysis_v2/strategies/industry_rotation.py.bak",
+        "analysis_v2/ml/platform/components/strategy/production_strategies.py.bak",
+        "analysis_v2/ml/platform/components/strategy/strategy.py.bak",
+    }
+)
 
 
 def test_no_theme_backup_files():
@@ -902,7 +1014,8 @@ def test_no_theme_backup_files():
     offenders = [
         str(p.relative_to(_REPO_ROOT))
         for p in (_REPO_ROOT / "analysis_v2").rglob("*")
-        if p.is_file() and p.suffix in (".bak", ".bak2", ".orig", ".swp")
+        if p.is_file()
+        and p.suffix in (".bak", ".bak2", ".orig", ".swp")
         and str(p.relative_to(_REPO_ROOT)) not in _KNOWN_BAK_FILES
     ]
     assert not offenders, f"Backup/editor artifacts committed: {offenders}"
@@ -929,7 +1042,8 @@ def test_no_parallel_cli_entrypoints():
         if p.name in ("cli.py", "__main__.py")
         and p != _REPO_ROOT / "analysis_v2" / "cli.py"  # the real entry point
         and "cli_commands" not in p.parts
-        and "evaluation" not in p.parts  # evaluation/cli/ is a subpackage, tracked separately
+        and "evaluation"
+        not in p.parts  # evaluation/cli/ is a subpackage, tracked separately
     }
     new_entrypoints = found - known
     assert not new_entrypoints, (
@@ -946,11 +1060,17 @@ def test_scoring_root_exports_public_facade():
     from analysis_v2 import scoring
 
     for name in (
-        "ETFEvaluator", "FundScorer", "evaluate_portfolio",
-        "render_portfolio_report", "CrowdingConfig", "compute_crowding_score",
+        "ETFEvaluator",
+        "FundScorer",
+        "evaluate_portfolio",
+        "render_portfolio_report",
+        "CrowdingConfig",
+        "compute_crowding_score",
         "render_dashboard_ascii",
     ):
-        assert hasattr(scoring, name), f"analysis_v2.scoring missing root export: {name}"
+        assert hasattr(scoring, name), (
+            f"analysis_v2.scoring missing root export: {name}"
+        )
         assert name in scoring.__all__
 
 
@@ -978,72 +1098,74 @@ READ_PARQUET_SCAN_ROOTS: list[pathlib.Path] = [
 ]
 
 # Paths relative to analysis_v2/.
-ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
-    "api/__init__.py",
-    "backtesting/regime_timing.py",
-    "cli_commands/backtest.py",
-    "cli_commands/beta.py",
-    "cli_commands/data.py",
-    "cli_commands/evaluation.py",
-    "data_quality/audit.py",
-    "data_quality/coverage.py",
-    "data_quality/inventory.py",
-    "data_quality/scoring_rules.py",
-    "data_quality/spot_check.py",
-    "data_quality/symbols.py",
-    # CLI 直读 concept_member 板块成分元数据（meta/concept_member/），
-    # 属 FactorCache.load_market_panel()（仅索引 stock_daily）不覆盖的数据，
-    # 与 cb_factors/cta_factors 同类合理例外。
-    "cli_commands/etf.py",
-    "cli_commands/factor/eval_by_index.py",
-    "cli_commands/market/index_analysis.py",
-    "cli_commands/market/sentiment.py",
-    "cli_commands/market_report.py",
-    "cli_commands/market_state.py",
-    "cli_commands/ml.py",
-    "cli_commands/research.py",
-    "cli_commands/viz.py",
-    # 2026-08-16: consensus_revision_real_eval.py / etf_beta_real_eval.py /
-    # monitor_industry_reversal.py / monitor_prp_sign.py 迁到 scripts/research_eval/
-    # 后不再落在 READ_PARQUET_SCAN_ROOTS 扫描范围内，四条记录随迁移一起移除
-    # （evaluation 分层重构第 1 步，见
-    # docs/design/evaluation_layering_design_20260807.md）。
-    "evaluation/gates/cross_pool_gate.py",
-    "evaluation/protocol/package.py",
-    "evaluation/reporting/market_assessment/factor_loader.py",
-    "evaluation/reporting/unified.py",
-    "evaluation/statistics/composite/builder.py",
-    "evaluation/statistics/composite/core.py",
-    "evaluation/statistics/factor_quality/cleaning.py",
-    "evaluation/statistics/fast_batch_evaluator.py",
-    "evaluation/statistics/regime/market_state.py",
-    "factor_batch/_phase_compute.py",
-    "factor_batch/_phase_write.py",
-    "factor_batch/backfill.py",
-    "factor_batch/consolidation/merge.py",
-    # 排查结论（非待收口债务）：可转债（data/cb/）、CTA 期货（data_cache/futures_cta/）
-    # 是 FactorCache.load_market_panel() 完全不覆盖的资产类别（该方法只索引股票的
-    # market_data/daily/stock_daily/）——没有可迁移的统一入口，直连是合理例外。
-    "factors/cb_factors.py",
-    "factors/consensus_revision.py",
-    "factors/cta_factors.py",
-    "factors/dragon_tiger.py",
-    "factors/exclusion/st_filter.py",
-    "factors/external/stored_factor.py",
-    "factors/factor_momentum.py",
-    "ml/contract.py",
-    "ml/platform/adapters/parquet.py",
-    "ml/platform/data/data_adapter.py",
-    "ml/platform/data/panel_loader.py",
-    "ml/platform/data/pit_panel.py",
-    "ml/platform/ml/v3_ml/feature_store.py",
-    "scoring/etf/_achievement_io.py",
-    "scoring/etf/scorer.py",
-    "scoring/fund/scorer.py",
-    "scoring/portfolio/evaluate.py",
-    "strategies/legacy/loader.py",
-    "strategies/legacy/strat_01_etf_premium.py",
-})
+ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset(
+    {
+        "api/__init__.py",
+        "backtesting/regime_timing.py",
+        "cli_commands/backtest.py",
+        "cli_commands/beta.py",
+        "cli_commands/data.py",
+        "cli_commands/evaluation.py",
+        "data_quality/audit.py",
+        "data_quality/coverage.py",
+        "data_quality/inventory.py",
+        "data_quality/scoring_rules.py",
+        "data_quality/spot_check.py",
+        "data_quality/symbols.py",
+        # CLI 直读 concept_member 板块成分元数据（meta/concept_member/），
+        # 属 FactorCache.load_market_panel()（仅索引 stock_daily）不覆盖的数据，
+        # 与 cb_factors/cta_factors 同类合理例外。
+        "cli_commands/etf.py",
+        "cli_commands/factor/eval_by_index.py",
+        "cli_commands/market/index_analysis.py",
+        "cli_commands/market/sentiment.py",
+        "cli_commands/market_report.py",
+        "cli_commands/market_state.py",
+        "cli_commands/ml.py",
+        "cli_commands/research.py",
+        "cli_commands/viz.py",
+        # 2026-08-16: consensus_revision_real_eval.py / etf_beta_real_eval.py /
+        # monitor_industry_reversal.py / monitor_prp_sign.py 迁到 scripts/research_eval/
+        # 后不再落在 READ_PARQUET_SCAN_ROOTS 扫描范围内，四条记录随迁移一起移除
+        # （evaluation 分层重构第 1 步，见
+        # docs/design/evaluation_layering_design_20260807.md）。
+        "evaluation/gates/cross_pool_gate.py",
+        "evaluation/protocol/package.py",
+        "evaluation/reporting/market_assessment/factor_loader.py",
+        "evaluation/reporting/unified.py",
+        "evaluation/statistics/composite/builder.py",
+        "evaluation/statistics/composite/core.py",
+        "evaluation/statistics/factor_quality/cleaning.py",
+        "evaluation/statistics/fast_batch_evaluator.py",
+        "evaluation/statistics/regime/market_state.py",
+        "factor_batch/_phase_compute.py",
+        "factor_batch/_phase_write.py",
+        "factor_batch/backfill.py",
+        "factor_batch/consolidation/merge.py",
+        # 排查结论（非待收口债务）：可转债（data/cb/）、CTA 期货（data_cache/futures_cta/）
+        # 是 FactorCache.load_market_panel() 完全不覆盖的资产类别（该方法只索引股票的
+        # market_data/daily/stock_daily/）——没有可迁移的统一入口，直连是合理例外。
+        "factors/cb_factors.py",
+        "factors/consensus_revision.py",
+        "factors/cta_factors.py",
+        "factors/dragon_tiger.py",
+        "factors/exclusion/st_filter.py",
+        "factors/external/stored_factor.py",
+        "factors/factor_momentum.py",
+        "ml/contract.py",
+        "ml/platform/adapters/parquet.py",
+        "ml/platform/data/data_adapter.py",
+        "ml/platform/data/panel_loader.py",
+        "ml/platform/data/pit_panel.py",
+        "ml/platform/ml/v3_ml/feature_store.py",
+        "scoring/etf/_achievement_io.py",
+        "scoring/etf/scorer.py",
+        "scoring/fund/scorer.py",
+        "scoring/portfolio/evaluate.py",
+        "strategies/legacy/loader.py",
+        "strategies/legacy/strat_01_etf_premium.py",
+    }
+)
 
 
 def _find_read_parquet_users(root: pathlib.Path) -> list[str]:
@@ -1114,33 +1236,37 @@ def test_no_new_read_parquet_bypass():
 
 # 已知：不在顶层 _DOMAIN_SPECS，但被某个已注册域内部用别名 import 接线
 # （如 `from ...market_state import register as _register_state`），真实可达。
-_KNOWN_SUBWIRED_CLI_MODULES: frozenset[str] = frozenset({
-    "evaluation",  # eval_cmds.py -> _register_evaluation
-    "external",  # factor/__init__.py -> _register_external
-    "market_4d",  # market/__init__.py -> _register_dims
-    "market_assessment",  # market/__init__.py -> _register_assess
-    "market_state",  # market/__init__.py -> _register_state
-    "data_audit",  # data.py -> _register_audit
-})
+_KNOWN_SUBWIRED_CLI_MODULES: frozenset[str] = frozenset(
+    {
+        "evaluation",  # eval_cmds.py -> _register_evaluation
+        "external",  # factor/__init__.py -> _register_external
+        "market_4d",  # market/__init__.py -> _register_dims
+        "market_assessment",  # market/__init__.py -> _register_assess
+        "market_state",  # market/__init__.py -> _register_state
+        "data_audit",  # data.py -> _register_audit
+    }
+)
 
 # 已知：确认未接线，且与已注册命令有实质性概念重叠（至少 3 套"weekly"、
 # 2 套"市场报告"），需要先逐一对比实际输出才能判断该留哪个/怎么合并——
 # 不是"先放着"，是"需要调研才能下判断"，跟踪见 boundary 文档 §6/§7。
 # 新增到本清单必须同时更新该文档，不允许静默豁免。
-_KNOWN_DEAD_PENDING_TRIAGE: frozenset[str] = frozenset({
-    "_weekly_cmds",  # 因子维度深度周报；与 research_cmds.py 的 `eval weekly` 撞名
-    "market_report",  # 每日市场报告；与 `market state`/`market assess` 疑似重叠
-    # report_commands 已于 2026-07-30 接进 _DOMAIN_SPECS（见
-    # cli_commands/__init__.py "report" 域），此处旧条目已移除。
-    # ml_cmds（2026-08-08 复查新发现）：train/predict/promote/list/inspect，
-    # 跟已注册的 cli_commands/ml.py（build-weights/list-scores/list-weights）
-    # 在 register() 里注册的是**同一个顶层子命令名 "ml"**——直接接进
-    # _DOMAIN_SPECS 会造成 argparse 子命令冲突，需要先决定是合并成一个 ml
-    # 域（train/predict/promote + build-weights/list-scores/list-weights）
-    # 还是改名/取舍其中一个，不是排期问题，是需要人工拍板的产品决策，见
-    # docs/research/code_config_doc_boundary_20260728.md §6/§7。
-    "ml_cmds",
-})
+_KNOWN_DEAD_PENDING_TRIAGE: frozenset[str] = frozenset(
+    {
+        "_weekly_cmds",  # 因子维度深度周报；与 research_cmds.py 的 `eval weekly` 撞名
+        "market_report",  # 每日市场报告；与 `market state`/`market assess` 疑似重叠
+        # report_commands 已于 2026-07-30 接进 _DOMAIN_SPECS（见
+        # cli_commands/__init__.py "report" 域），此处旧条目已移除。
+        # ml_cmds（2026-08-08 复查新发现）：train/predict/promote/list/inspect，
+        # 跟已注册的 cli_commands/ml.py（build-weights/list-scores/list-weights）
+        # 在 register() 里注册的是**同一个顶层子命令名 "ml"**——直接接进
+        # _DOMAIN_SPECS 会造成 argparse 子命令冲突，需要先决定是合并成一个 ml
+        # 域（train/predict/promote + build-weights/list-scores/list-weights）
+        # 还是改名/取舍其中一个，不是排期问题，是需要人工拍板的产品决策，见
+        # docs/research/code_config_doc_boundary_20260728.md §6/§7。
+        "ml_cmds",
+    }
+)
 
 
 def _cli_command_register_functions() -> dict[str, set[str]]:
@@ -1157,7 +1283,8 @@ def _cli_command_register_functions() -> dict[str, set[str]]:
         fns = {
             n.name
             for n in ast.walk(tree)
-            if isinstance(n, ast.FunctionDef) and n.name in ("register", "register_into")
+            if isinstance(n, ast.FunctionDef)
+            and n.name in ("register", "register_into")
         }
         if fns:
             result[f.stem] = fns
@@ -1236,9 +1363,12 @@ def test_known_dead_pending_triage_entries_still_exist_and_unwired():
         if not py_path.exists():
             stale.append(f"{mod}: 文件已不存在，应从 _KNOWN_DEAD_PENDING_TRIAGE 移除")
         elif mod in domain_modules:
-            stale.append(f"{mod}: 已接进 _DOMAIN_SPECS，应从 _KNOWN_DEAD_PENDING_TRIAGE 移除")
+            stale.append(
+                f"{mod}: 已接进 _DOMAIN_SPECS，应从 _KNOWN_DEAD_PENDING_TRIAGE 移除"
+            )
 
     assert not stale, "\n".join(stale)
+
 
 # ═══════════════════════════════════════════════════════════════════════════
 # 2026-08-13：test_no_abstractmethod_in_data_source_mixins /
@@ -1281,45 +1411,47 @@ WRITE_PARQUET_SCAN_ROOTS: list[pathlib.Path] = [
 ]
 
 # Paths relative to analysis_v2/.
-ALLOWED_WRITE_PARQUET_FILES: frozenset[str] = frozenset({
-    "cli_commands/data.py",
-    "cli_commands/etf.py",
-    "cli_commands/factor/_cache_cmds.py",
-    "cli_commands/factor/_eval_cmds.py",
-    # cli_commands/factor/_compute_cmds.py: `factor orthogonalize` 子命令把
-    # 正交化结果写到 TEMP_FACTOR_DIR/orthogonalize/ 一次性诊断输出目录，
-    # 不是 schemas/contracts 里登记的 107 张表之一，不适用 StoreManager 的
-    # schema 校验（2026-08-08 复查新纳入）。
-    "cli_commands/factor/_compute_cmds.py",
-    # cli_commands/ml_cmds.py: `ml predict --output` 写用户指定的任意路径
-    # （诊断/一次性导出用途）。该文件本身目前是 _KNOWN_DEAD_PENDING_TRIAGE
-    # 里待裁决的未接线模块（跟 cli_commands/ml.py 的 "ml" 命名冲突），随其
-    # 裁决结果一起处理（2026-08-08 复查新纳入）。
-    "cli_commands/ml_cmds.py",
-    "cli_commands/fusion.py",
-    "cli_commands/market/sentiment.py",
-    "cli_commands/market_state.py",
-    "data_quality/audit.py",
-    "evaluation/protocol/package.py",
-    "evaluation/statistics/regime/market_state.py",
-    "factor_batch/_phase_compute.py",
-    "factor_batch/_phase_write.py",
-    "factor_batch/backfill.py",
-    "factor_batch/consolidation/merge.py",
-    # factor_batch/publisher.py: publish_ml_score() 写 ADR-0009 文件契约
-    # 产物到 ml_data/predictions/<name>/<version>/scores.parquet——ML
-    # ScorePanel 不在 107 张表 schema 注册表里，按设计就应该是文件落盘，
-    # 不走 StoreManager（2026-08-08 复查新纳入）。
-    "factor_batch/publisher.py",
-    "factors/champions/ingest.py",
-    "ml/artifacts.py",  # 训练产物（oof_predictions.parquet），非登记表，同上（2026-08-08 复查新纳入）
-    "ml/contract.py",
-    "ml/platform/data/panel_loader.py",
-    "ml/platform/ml/train_lightgbm.py",
-    "ml/platform/ml/v3_ml/feature_store.py",
-    "scoring/etf/_achievement_io.py",
-    "scoring/etf/scorer.py",
-})
+ALLOWED_WRITE_PARQUET_FILES: frozenset[str] = frozenset(
+    {
+        "cli_commands/data.py",
+        "cli_commands/etf.py",
+        "cli_commands/factor/_cache_cmds.py",
+        "cli_commands/factor/_eval_cmds.py",
+        # cli_commands/factor/_compute_cmds.py: `factor orthogonalize` 子命令把
+        # 正交化结果写到 TEMP_FACTOR_DIR/orthogonalize/ 一次性诊断输出目录，
+        # 不是 schemas/contracts 里登记的 107 张表之一，不适用 StoreManager 的
+        # schema 校验（2026-08-08 复查新纳入）。
+        "cli_commands/factor/_compute_cmds.py",
+        # cli_commands/ml_cmds.py: `ml predict --output` 写用户指定的任意路径
+        # （诊断/一次性导出用途）。该文件本身目前是 _KNOWN_DEAD_PENDING_TRIAGE
+        # 里待裁决的未接线模块（跟 cli_commands/ml.py 的 "ml" 命名冲突），随其
+        # 裁决结果一起处理（2026-08-08 复查新纳入）。
+        "cli_commands/ml_cmds.py",
+        "cli_commands/fusion.py",
+        "cli_commands/market/sentiment.py",
+        "cli_commands/market_state.py",
+        "data_quality/audit.py",
+        "evaluation/protocol/package.py",
+        "evaluation/statistics/regime/market_state.py",
+        "factor_batch/_phase_compute.py",
+        "factor_batch/_phase_write.py",
+        "factor_batch/backfill.py",
+        "factor_batch/consolidation/merge.py",
+        # factor_batch/publisher.py: publish_ml_score() 写 ADR-0009 文件契约
+        # 产物到 ml_data/predictions/<name>/<version>/scores.parquet——ML
+        # ScorePanel 不在 107 张表 schema 注册表里，按设计就应该是文件落盘，
+        # 不走 StoreManager（2026-08-08 复查新纳入）。
+        "factor_batch/publisher.py",
+        "factors/champions/ingest.py",
+        "ml/artifacts.py",  # 训练产物（oof_predictions.parquet），非登记表，同上（2026-08-08 复查新纳入）
+        "ml/contract.py",
+        "ml/platform/data/panel_loader.py",
+        "ml/platform/ml/train_lightgbm.py",
+        "ml/platform/ml/v3_ml/feature_store.py",
+        "scoring/etf/_achievement_io.py",
+        "scoring/etf/scorer.py",
+    }
+)
 
 
 def _find_write_parquet_users(root: pathlib.Path) -> list[str]:

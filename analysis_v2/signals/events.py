@@ -500,7 +500,10 @@ class ManagementHoldingsChangeSignal(SignalBase):
                 return _EMPTY
 
             holdings = holdings.sort_index()
-            if "change_type" not in holdings.columns and "shares" not in holdings.columns:
+            if (
+                "change_type" not in holdings.columns
+                and "shares" not in holdings.columns
+            ):
                 return _EMPTY
 
             if "change_type" in holdings.columns:
@@ -684,11 +687,17 @@ class ShareholderConcentrationChangeSignal(SignalBase):
 
             delta = top10.iloc[-1] - top10.iloc[-2]
             latest_pct = top10.iloc[-1]
-            latest_end = str(changes.index[-1])[:10] if hasattr(changes.index[-1], "strftime") else str(changes.index[-1])[:10]
+            latest_end = (
+                str(changes.index[-1])[:10]
+                if hasattr(changes.index[-1], "strftime")
+                else str(changes.index[-1])[:10]
+            )
 
             if abs(delta) > self.threshold_delta:
                 direction = "buy" if delta > 0 else "sell"
-                signal_type = "concentration_increase" if delta > 0 else "concentration_decrease"
+                signal_type = (
+                    "concentration_increase" if delta > 0 else "concentration_decrease"
+                )
                 signals.append(
                     {
                         "date": latest_end,
@@ -705,7 +714,9 @@ class ShareholderConcentrationChangeSignal(SignalBase):
 
         except Exception as e:
             logger.warning(
-                "ShareholderConcentrationChangeSignal detect failed for %s: %s", symbol, e
+                "ShareholderConcentrationChangeSignal detect failed for %s: %s",
+                symbol,
+                e,
             )
             return _EMPTY
 
@@ -728,7 +739,14 @@ class MarketAnomalySignal(SignalBase):
             if anomalies is None or anomalies.empty:
                 return _EMPTY
 
-            code_col = next((c for c in ["code", "代码", "symbol", "ts_code", "stock_code"] if c in anomalies.columns), None)
+            code_col = next(
+                (
+                    c
+                    for c in ["code", "代码", "symbol", "ts_code", "stock_code"]
+                    if c in anomalies.columns
+                ),
+                None,
+            )
             if code_col is None:
                 return _EMPTY
             anomalies[code_col] = anomalies[code_col].astype(str)
@@ -753,7 +771,9 @@ class MarketAnomalySignal(SignalBase):
                     except (ValueError, TypeError):
                         change_pct = 0.0
                 else:
-                    info_col = "相关信息" if "相关信息" in symbol_anomalies.columns else None
+                    info_col = (
+                        "相关信息" if "相关信息" in symbol_anomalies.columns else None
+                    )
                     if info_col:
                         info_str = str(row.get(info_col, ""))
                         parts = info_str.split(",")
@@ -763,9 +783,15 @@ class MarketAnomalySignal(SignalBase):
                             except (ValueError, TypeError):
                                 change_pct = 0.0
 
-                anomaly_type = str(row.get(board_col, "general_anomaly")) if board_col else "general_anomaly"
+                anomaly_type = (
+                    str(row.get(board_col, "general_anomaly"))
+                    if board_col
+                    else "general_anomaly"
+                )
 
-                direction = "buy" if change_pct > 0 else ("sell" if change_pct < 0 else "hold")
+                direction = (
+                    "buy" if change_pct > 0 else ("sell" if change_pct < 0 else "hold")
+                )
 
                 strength = max(0.0, min(abs(change_pct) / 10.0, 1.0))
 

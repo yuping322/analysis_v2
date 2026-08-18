@@ -76,7 +76,7 @@ def _load_close_wide(
 ) -> pd.DataFrame:
     """从 data_source 拉所有 symbols 的 close，并 pivot 成 wide (date × symbol)。"""
     raw = data_source.get_stock_daily(symbols, end_date=end_date, count=count)
-    from ._vectorize import coerce_symbol_panel_to_dict  # noqa: PLC0415
+    from ._vectorize import coerce_symbol_panel_to_dict
 
     raw_dict = coerce_symbol_panel_to_dict(raw)
     if raw_dict is None:

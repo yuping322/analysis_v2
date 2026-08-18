@@ -51,8 +51,7 @@ def sample_ohlcv_data(
             price = close
 
     df = pd.DataFrame(records)
-    df = df.set_index(["date", "symbol"])
-    return df
+    return df.set_index(["date", "symbol"])
 
 
 def sample_factor_panel(
@@ -88,8 +87,7 @@ def sample_returns_panel(
     dates = pd.bdate_range(start_date, periods=n_days)
 
     data = rng.normal(0.001, 0.02, size=(n_days, n_stocks))
-    df = pd.DataFrame(data, index=dates, columns=symbols)
-    return df
+    return pd.DataFrame(data, index=dates, columns=symbols)
 
 
 def sample_industry_map(n_stocks: int = 5) -> dict[str, str]:

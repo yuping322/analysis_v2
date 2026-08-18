@@ -152,7 +152,8 @@ class CachedFactorAPI:
         elif end_date:
             builder.date_range(end_date, end_date)
         else:
-            raise ValueError("Must provide start_date/end_date or count")
+            msg = "Must provide start_date/end_date or count"
+            raise ValueError(msg)
 
         if winsorize:
             builder.winsorize(scale=winsorize_scale)
@@ -411,9 +412,11 @@ class CachedQueryBuilder:
             {factor_name: DataFrame(index=Date, columns=Symbols)}
         """
         if not self._securities:
-            raise ValueError("No securities specified. Call .securities() first.")
+            msg = "No securities specified. Call .securities() first."
+            raise ValueError(msg)
         if not self._factors:
-            raise ValueError("No factors specified. Call .factors() first.")
+            msg = "No factors specified. Call .factors() first."
+            raise ValueError(msg)
 
         securities = list(dict.fromkeys(self._securities))
         factors = list(dict.fromkeys(self._factors))

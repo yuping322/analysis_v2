@@ -12,6 +12,7 @@ def _get_factors():
         process_factor,
         volatility_inv,
     )
+
     return {
         "long_term_reversal": long_term_reversal,
         "ma_signal": ma_signal,
@@ -29,12 +30,31 @@ class S4FscoreLongrevSignal(SignalBase):
         super().__init__(data_source)
 
     def detect(self, symbol, end_date=None):
-        return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        return pd.DataFrame(
+            columns=["date", "type", "direction", "strength", "metadata"]
+        )
 
-    def compute_panel(self, close, open=None, high=None, low=None, volume=None, amount=None, turnover=None, start=None, end=None, index_close=None, **kwargs):
+    def compute_panel(
+        self,
+        close,
+        open=None,
+        high=None,
+        low=None,
+        volume=None,
+        amount=None,
+        turnover=None,
+        start=None,
+        end=None,
+        index_close=None,
+        **kwargs,
+    ):
         f = _get_factors()
         pf = f["process_factor"]
-        score = pf(f["long_term_reversal"](close, 504)) * 0.5 + pf(f["ma_signal"](close, 60)) * 0.3 + pf(f["volatility_inv"](close, 20)) * 0.2
+        score = (
+            pf(f["long_term_reversal"](close, 504)) * 0.5
+            + pf(f["ma_signal"](close, 60)) * 0.3
+            + pf(f["volatility_inv"](close, 20)) * 0.2
+        )
         if start:
             score = score.loc[score.index >= start]
         if end:

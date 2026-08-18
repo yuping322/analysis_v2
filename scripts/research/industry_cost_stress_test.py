@@ -53,8 +53,8 @@ sys.path.insert(
     ),
 )
 sys.path.insert(0, str(Path(__file__).parent))
-from _shared_backtest import position_turnover  # noqa: E402
-from industry_multi_factor_ic import (  # noqa: E402
+from _shared_backtest import position_turnover
+from industry_multi_factor_ic import (
     compute_davol,
     compute_momentum_sharpe,
     load_industry_daily_l1,
@@ -257,7 +257,7 @@ def backtest_with_ac_costs(
             daily_ret[dt] = gross - cost_fraction
 
     ret = daily_ret.dropna()
-    for label in ["daily_ret"]:
+    for _label in ["daily_ret"]:
         pass
     n = len(ret)
     if n < 60:

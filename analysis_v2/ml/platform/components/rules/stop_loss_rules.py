@@ -102,7 +102,9 @@ class IndividualStopLossComponent(ComponentBase):
 
         current = close.iloc[-1]
         mask = individual_stop_loss_mask(
-            self._entry_prices, current, self.threshold,
+            self._entry_prices,
+            current,
+            self.threshold,
         )
         triggered = mask[mask].index.tolist()
         ctx.set_scalar("individual_stop_triggered", triggered)

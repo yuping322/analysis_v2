@@ -10,6 +10,7 @@ Usage:
   python scripts/add_future_return.py --years 2024 2026     # specific years
   python scripts/add_future_return.py --dry-run              # preview only
 """
+
 from __future__ import annotations
 
 import argparse
@@ -86,9 +87,12 @@ def update_year(
     """).fetchone()
 
     elapsed = time.time() - t0
-    print(f"  {year}: {stats[2]:,} rows ({stats[0]} -> {stats[1]}), "
-          f"{stats[3]:,} future_return_1d ({stats[3]/max(stats[2],1)*100:.1f}%) "
-          f"({elapsed:.1f}s)", flush=True)
+    print(
+        f"  {year}: {stats[2]:,} rows ({stats[0]} -> {stats[1]}), "
+        f"{stats[3]:,} future_return_1d ({stats[3] / max(stats[2], 1) * 100:.1f}%) "
+        f"({elapsed:.1f}s)",
+        flush=True,
+    )
 
     if dry_run:
         con.execute("DROP TABLE factors_fixed")
@@ -127,7 +131,8 @@ def main():
     args = parser.parse_args()
 
     years = args.years or sorted(
-        d for d in os.listdir(str(ML_FACTORS_ALL_DIR))
+        d
+        for d in os.listdir(str(ML_FACTORS_ALL_DIR))
         if os.path.isdir(os.path.join(str(ML_FACTORS_ALL_DIR), d)) and d.isdigit()
     )
 
@@ -144,7 +149,7 @@ def main():
     # Step 2: Process each year
     total = 0
     for y in years:
-        print(f"  {'='*60}")
+        print(f"  {'=' * 60}")
         total += update_year(con, y, dry_run=args.dry_run)
         print()
 

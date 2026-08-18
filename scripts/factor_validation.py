@@ -259,11 +259,11 @@ def generate_report(
 
 | 指标 | 数量 |
 |------|------|
-| 总抽样数 | {stats['total']} |
-| P0 (崩溃/异常) | {stats['p0']} |
-| P1 (数值/类型错误) | {stats['p1']} |
-| P2 (边界条件) | {stats['p2']} |
-| PASS | {stats['pass']} |
+| 总抽样数 | {stats["total"]} |
+| P0 (崩溃/异常) | {stats["p0"]} |
+| P1 (数值/类型错误) | {stats["p1"]} |
+| P2 (边界条件) | {stats["p2"]} |
+| PASS | {stats["pass"]} |
 
 ## 2. 抽样计划
 
@@ -274,43 +274,43 @@ def generate_report(
 
 ## 3. 验证结果
 
-### 3.1 P0 - 崩溃/异常 ({stats['p0']} 个)
+### 3.1 P0 - 崩溃/异常 ({stats["p0"]} 个)
 
 """
     for r in validation_results:
         if r["status"] == "P0":
-            report += f"""**{r['name']}** (类别: {r['category']})
+            report += f"""**{r["name"]}** (类别: {r["category"]})
 
 """
             for err in r["p0_errors"]:
                 report += f"- {err}\n"
             report += "\n"
 
-    report += f"""### 3.2 P1 - 数值/类型错误 ({stats['p1']} 个)
+    report += f"""### 3.2 P1 - 数值/类型错误 ({stats["p1"]} 个)
 
 """
     for r in validation_results:
         if r["status"] == "P1":
-            report += f"""**{r['name']}** (类别: {r['category']})
+            report += f"""**{r["name"]}** (类别: {r["category"]})
 
 """
             for err in r["p1_errors"]:
                 report += f"- {err}\n"
             report += "\n"
 
-    report += f"""### 3.3 P2 - 边界条件 ({stats['p2']} 个)
+    report += f"""### 3.3 P2 - 边界条件 ({stats["p2"]} 个)
 
 """
     for r in validation_results:
         if r["status"] == "P2":
-            report += f"""**{r['name']}** (类别: {r['category']})
+            report += f"""**{r["name"]}** (类别: {r["category"]})
 
 """
             for warn in r["p2_warnings"]:
                 report += f"- {warn}\n"
             report += "\n"
 
-    report += f"""### 3.4 PASS - 正常 ({stats['pass']} 个)
+    report += f"""### 3.4 PASS - 正常 ({stats["pass"]} 个)
 
 | 因子名称 | 类别 | 验证日期 | NaN比例 | 值域 |
 |----------|------|----------|---------|------|
@@ -334,10 +334,10 @@ def generate_report(
 
 """
     for r in validation_results:
-        report += f"""### {r['name']}
+        report += f"""### {r["name"]}
 
-- **类别**: {r['category']}
-- **状态**: {r['status']}
+- **类别**: {r["category"]}
+- **状态**: {r["status"]}
 - **问题**:
 """
         if r["p0_errors"]:

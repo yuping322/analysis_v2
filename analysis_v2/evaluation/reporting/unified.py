@@ -49,6 +49,7 @@ def _prune_old_unified_reports(report_dir, factor_name, max_runs=3):
     Returns number of files deleted.
     """
     import re as _re
+
     deleted = 0
     for ext in ("html", "json"):
         pattern = _re.compile(
@@ -116,6 +117,7 @@ class UnifiedEvaluator:
             all_gates = gates
         else:
             from analysis_v2.evaluation.gates import GateRegistry
+
             # Forward quality_gate + 协议派生的 gate_configs 给 GateRegistry
             gate_config: dict[str, dict[str, Any]] = dict(self.config.gate_configs)
             qg_dict = self.config.quality_gate.to_quality_gate_dict()
@@ -129,15 +131,16 @@ class UnifiedEvaluator:
 
         # 按 enabled_gates 过滤（对 all_gates 整体过滤，保留 batch-scope gate 的可见性）
         if self.config.enabled_gates is not None and len(self.config.enabled_gates) > 0:
-            all_gates = [
-                g for g in all_gates
-                if g.name in self.config.enabled_gates
-            ]
+            all_gates = [g for g in all_gates if g.name in self.config.enabled_gates]
 
         # scope="factor" 的 Gate 在单因子 evaluate() 循环里跑；
         # scope="batch" 的 Gate（如 fdr）只能在 evaluate_batch() 里跑多因子的批级检验。
-        self._gates = [g for g in all_gates if getattr(g, "scope", "factor") == "factor"]
-        self._batch_gates = [g for g in all_gates if getattr(g, "scope", "factor") == "batch"]
+        self._gates = [
+            g for g in all_gates if getattr(g, "scope", "factor") == "factor"
+        ]
+        self._batch_gates = [
+            g for g in all_gates if getattr(g, "scope", "factor") == "batch"
+        ]
 
         # 延迟初始化内部组件
         self._evaluator: Any = None
@@ -149,6 +152,7 @@ class UnifiedEvaluator:
     def _get_scorer(self) -> Any:
         if self._scorer is None:
             from analysis_v2.evaluation.statistics.scoring import FactorScorer
+
             self._scorer = FactorScorer()
         return self._scorer
 
@@ -199,14 +203,18 @@ class UnifiedEvaluator:
             if close_data is None:
                 close_data = self._load_close(spec.universe)
             if close_data is None or close_data.empty:
-                logger.warning("No close data for '%s' (universe=%s), returns will be empty", spec.name, spec.universe)
+                logger.warning(
+                    "No close data for '%s' (universe=%s), returns will be empty",
+                    spec.name,
+                    spec.universe,
+                )
                 close_data = pd.DataFrame()
             returns_panel = build_returns_panel(
                 close_data, periods=list(self.config.periods)
             )
 
             # Normalize factor column case to uppercase for alignment with returns_panel
-            if hasattr(factor_panel.columns, 'str'):
+            if hasattr(factor_panel.columns, "str"):
                 factor_panel.columns = factor_panel.columns.str.upper()
 
             # Load industry and market_cap panels for neutralized_ic gate
@@ -227,7 +235,7 @@ class UnifiedEvaluator:
                 config={
                     "horizon": spec.horizon,
                     "direction": spec.direction,
-                            "periods": self.config.periods,
+                    "periods": self.config.periods,
                 },
                 cache={
                     "expression": spec.expression or "",
@@ -273,7 +281,9 @@ class UnifiedEvaluator:
                     cert.grade = _score.grade
                 elif qg_raw is not None:
                     _scorer = self._get_scorer()
-                    _score = _scorer.score(qg_raw, period=self.config.periods[0], factor_name=spec.name)
+                    _score = _scorer.score(
+                        qg_raw, period=self.config.periods[0], factor_name=spec.name
+                    )
                     cert.score_result = _score
                     cert.score = _score.total_score
                     cert.grade = _score.grade
@@ -366,7 +376,9 @@ class UnifiedEvaluator:
                     results.append(
                         FactorCertificate(
                             factor_name=name,
-                            spec=spec if isinstance(spec, FactorSpec) else FactorSpec(name=name),
+                            spec=spec
+                            if isinstance(spec, FactorSpec)
+                            else FactorSpec(name=name),
                             status="FAIL",
                             failure_reasons=[str(e)],
                         )
@@ -460,6 +472,7 @@ class UnifiedEvaluator:
         """协议 window.total_start（如 '2015-01-01'），加载失败返回 None。"""
         try:
             from analysis_v2.evaluation.protocol import load_protocol
+
             proto = load_protocol(self.config.protocol_version or "v1")
             return proto.get("window", {}).get("total_start")
         except Exception:
@@ -491,7 +504,8 @@ class UnifiedEvaluator:
             # Scan stock_daily/date=YYYY-MM-DD/data.parquet for close prices
             stock_daily = MARKET_DATA_DIR / "daily" / "stock_daily"
             date_dirs = sorted(
-                d for d in stock_daily.iterdir()
+                d
+                for d in stock_daily.iterdir()
                 if d.is_dir() and d.name.startswith("date=")
             )
             # 窗口下界来自协议 window.total_start（2015-01-01，见 protocol/v1.yaml），
@@ -500,8 +514,7 @@ class UnifiedEvaluator:
             total_start = self._protocol_window_start()
             if total_start:
                 filtered = [
-                    d for d in date_dirs
-                    if d.name.replace("date=", "") >= total_start
+                    d for d in date_dirs if d.name.replace("date=", "") >= total_start
                 ]
                 date_dirs = filtered or date_dirs[-500:]
             else:
@@ -510,9 +523,7 @@ class UnifiedEvaluator:
             for ddir in date_dirs:
                 date_str = ddir.name.replace("date=", "")
                 # 兼容 data.parquet / data_0.parquet / data_N.parquet 三种命名
-                parquet_files = sorted(
-                    p for p in ddir.glob("data*.parquet")
-                )
+                parquet_files = sorted(p for p in ddir.glob("data*.parquet"))
                 if not parquet_files:
                     continue
                 parquet_file = parquet_files[0]
@@ -548,13 +559,17 @@ class UnifiedEvaluator:
             close_wide.index = pd.DatetimeIndex(close_wide.index)
             close_wide.index.name = "date"
             close_wide = self._apply_pool_filters(close_wide)
-            logger.info("Loaded close data for universe=%s: %d dates x %d symbols", universe, close_wide.shape[0], close_wide.shape[1])
+            logger.info(
+                "Loaded close data for universe=%s: %d dates x %d symbols",
+                universe,
+                close_wide.shape[0],
+                close_wide.shape[1],
+            )
             return close_wide
         except Exception as e:
             logger.debug("FactorCache._load_close failed: %s", e)
             logger.warning("Cannot load close data for universe=%s: %s", universe, e)
             return pd.DataFrame()
-
 
     def _load_neutralize_panels(
         self, factor_panel: Any, close_data: Any
@@ -586,25 +601,39 @@ class UnifiedEvaluator:
             if frames:
                 industry_df = pd.concat(frames, ignore_index=True)
                 # Keep only symbol + industry_l1, deduplicate by symbol
-                if "symbol" in industry_df.columns and "industry_l1" in industry_df.columns:
-                    industry_df = industry_df[["symbol", "industry_l1"]].drop_duplicates("symbol")
+                if (
+                    "symbol" in industry_df.columns
+                    and "industry_l1" in industry_df.columns
+                ):
+                    industry_df = industry_df[
+                        ["symbol", "industry_l1"]
+                    ].drop_duplicates("symbol")
                     # Convert industry to panel format: 1 row (dummy date) x symbols
                     # Each cell contains the industry_l1 string for that symbol
                     industry_series = industry_df.set_index("symbol")["industry_l1"]
                     # Convert to a DataFrame with a dummy date row
                     industry_panel = pd.DataFrame([industry_series.to_dict()])
-                    industry_panel.index = pd.DatetimeIndex([pd.Timestamp("2020-01-01")])
+                    industry_panel.index = pd.DatetimeIndex(
+                        [pd.Timestamp("2020-01-01")]
+                    )
                     industry_panel.index.name = "date"
-                    logger.info("Loaded industry panel: %d symbols", len(industry_series))
+                    logger.info(
+                        "Loaded industry panel: %d symbols", len(industry_series)
+                    )
         except Exception as e:
             logger.debug("Failed to load industry panel: %s", e)
 
         try:
             # Load market_cap from stock_valuation
             stock_val_dir = MARKET_DATA_DIR / "daily" / "stock_valuation"
-            if stock_val_dir.exists() and close_data is not None and not close_data.empty:
+            if (
+                stock_val_dir.exists()
+                and close_data is not None
+                and not close_data.empty
+            ):
                 date_dirs = sorted(
-                    d for d in stock_val_dir.iterdir()
+                    d
+                    for d in stock_val_dir.iterdir()
                     if d.is_dir() and d.name.startswith("date=")
                 )
                 # Filter to dates in close_data range
@@ -631,8 +660,11 @@ class UnifiedEvaluator:
                     market_cap_panel.index.name = "date"
                     # Log-transform
                     market_cap_panel = np.log(market_cap_panel.replace(0, np.nan))
-                    logger.info("Loaded market_cap panel: %d dates x %d symbols",
-                                market_cap_panel.shape[0], market_cap_panel.shape[1])
+                    logger.info(
+                        "Loaded market_cap panel: %d dates x %d symbols",
+                        market_cap_panel.shape[0],
+                        market_cap_panel.shape[1],
+                    )
         except Exception as e:
             logger.debug("Failed to load market_cap panel: %s", e)
 
@@ -682,10 +714,14 @@ class UnifiedEvaluator:
             impact = _gate_impact(gr)
             if impact == "FAIL":
                 fail_gates.append(gate_name)
-                cert.failure_reasons.append(f"Gate[{gate_name}]: {gr.status} score={gr.score:.3f}")
+                cert.failure_reasons.append(
+                    f"Gate[{gate_name}]: {gr.status} score={gr.score:.3f}"
+                )
             elif impact == "WEAK":
                 weak_gates.append(gate_name)
-                cert.failure_reasons.append(f"Gate[{gate_name}]: {gr.status} score={gr.score:.3f}")
+                cert.failure_reasons.append(
+                    f"Gate[{gate_name}]: {gr.status} score={gr.score:.3f}"
+                )
             if gr.warnings:
                 warnings.extend(gr.warnings)
             if gr.recommendations:
@@ -693,7 +729,11 @@ class UnifiedEvaluator:
 
         # ── 月度 IC 时序一致性检查（quality_gate 内部证据，非独立 gate）──
         qg = cert.quality_gate_result
-        if qg is not None and qg.ic_analysis is not None and qg.ic_analysis.monthly_ic is not None:
+        if (
+            qg is not None
+            and qg.ic_analysis is not None
+            and qg.ic_analysis.monthly_ic is not None
+        ):
             monthly = qg.ic_analysis.monthly_ic
             all_vals = monthly.values.flatten()
             all_vals = all_vals[~np.isnan(all_vals)]
@@ -713,7 +753,11 @@ class UnifiedEvaluator:
                 neg_streaks = np.diff(np.concatenate(([False], ~pos_mask, [False])))
                 starts = np.where(neg_streaks == 1)[0]
                 ends = np.where(neg_streaks == -1)[0]
-                longest_neg = int((ends - starts).max()) if len(starts) > 0 and len(ends) > 0 else 0
+                longest_neg = (
+                    int((ends - starts).max())
+                    if len(starts) > 0 and len(ends) > 0
+                    else 0
+                )
                 if longest_neg >= 3:
                     recs.append(f"存在连续 {longest_neg} 个月 IC 低于 0.02")
 
@@ -744,6 +788,7 @@ class UnifiedEvaluator:
         report_dir = self.config.report_dir
         if report_dir is None:
             from analysis_v2.core.config import TEMP_DIR
+
             report_dir = str(Path(TEMP_DIR) / "unified_reports")
 
         base_dir = Path(report_dir)

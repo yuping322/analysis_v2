@@ -29,6 +29,7 @@
 
 输出: data_cache/temp/research/ml_mdd_attribution/report.md + result.json
 """
+
 from __future__ import annotations
 
 import json
@@ -42,7 +43,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import MARKET_DATA_DIR
@@ -51,6 +54,7 @@ from analysis_v2.core.config import MARKET_DATA_DIR
 # in analysis_v2.ml.platform.components.strategy.__init__ (BT_PERIODS missing).
 # Re-implements just the parts we need (weights + display name). Source:
 # analysis_v2/ml/platform/components/strategy/production_strategies.py
+
 
 @dataclass
 class _StrategyMeta:
@@ -108,10 +112,10 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # 数据加载
 # =====================================================================
 
+
 def load_ohlcv() -> dict[str, pd.DataFrame]:
     cache = FactorCache()
-    ohlcv = cache.load_market_panel(START, END)
-    return ohlcv
+    return cache.load_market_panel(START, END)
 
 
 def load_factor_panels(meta, cache: FactorCache) -> dict[str, pd.DataFrame]:
@@ -145,8 +149,7 @@ def load_stk_limit_prices() -> pd.DataFrame:
             continue
     if not dfs:
         return pd.DataFrame()
-    df = pd.concat(dfs, ignore_index=True)
-    return df
+    return pd.concat(dfs, ignore_index=True)
 
 
 def load_index_members(index_code: str) -> set[str]:
@@ -170,6 +173,7 @@ def detect_st_stocks() -> set[str]:
     """通过 StorageDataSource 拿当前 ST 名单 (静态快照, 全期回测用)."""
     try:
         from analysis_v2.data.context import DataSourceContext
+
         ds = DataSourceContext.get_data_source()
         st = ds.get_st_stocks()
         return set(st) if st else set()
@@ -209,6 +213,7 @@ def detect_limit_up(open_px: pd.DataFrame, limit_up_px: pd.DataFrame) -> pd.Data
 # =====================================================================
 # Composite + Backtest
 # =====================================================================
+
 
 def build_composite(
     factor_panels: dict[str, pd.DataFrame],
@@ -288,7 +293,11 @@ def backtest(
             common = fv.index.intersection(rv.index)
             if eligible_mask is not None and dt in eligible_mask.index:
                 elig = eligible_mask.loc[dt]
-                common = common[common.isin(elig[elig].index)] if elig.notna().any() else common
+                common = (
+                    common[common.isin(elig[elig].index)]
+                    if elig.notna().any()
+                    else common
+                )
             if len(common) < top_k:
                 daily_ret[dt] = np.nan
                 holdings_history.append((dt, set()))
@@ -340,14 +349,16 @@ def backtest(
 
     ret = daily_ret.dropna()
     if len(ret) < 20:
-        return BacktestResult(ret, pd.Series(), np.nan, None, None, None, np.nan, 0, len(ret), 0)
+        return BacktestResult(
+            ret, pd.Series(), np.nan, None, None, None, np.nan, 0, len(ret), 0
+        )
 
     cum = np.cumprod(1 + ret.values)
     peak = np.maximum.accumulate(cum)
     dd_arr = (cum - peak) / peak
     mdd_idx = int(np.argmin(dd_arr))
     mdd_end = ret.index[mdd_idx]
-    peak_idx = int(np.argmax(cum[:mdd_idx + 1])) if mdd_idx > 0 else 0
+    peak_idx = int(np.argmax(cum[: mdd_idx + 1])) if mdd_idx > 0 else 0
     mdd_start = ret.index[peak_idx]
     mdd_trough = ret.index[mdd_idx] if mdd_idx < len(cum) else None
     cum_nav = pd.Series(cum, index=ret.index)
@@ -355,9 +366,16 @@ def backtest(
     ann = float(np.exp(np.log(1 + ret).sum() * 252 / len(ret)) - 1)
     sharpe = float(ret.mean() / ret.std() * np.sqrt(252)) if ret.std() > 0 else 0.0
     return BacktestResult(
-        daily_ret=ret, cum_nav=cum_nav, mdd=float(dd_arr.min()),
-        mdd_start=mdd_start, mdd_end=mdd_end, mdd_trough=mdd_trough,
-        ann_ret=ann, sharpe=sharpe, n_days=len(ret), rebalances=rebalance_count,
+        daily_ret=ret,
+        cum_nav=cum_nav,
+        mdd=float(dd_arr.min()),
+        mdd_start=mdd_start,
+        mdd_end=mdd_end,
+        mdd_trough=mdd_trough,
+        ann_ret=ann,
+        sharpe=sharpe,
+        n_days=len(ret),
+        rebalances=rebalance_count,
         holdings_history=holdings_history,
     )
 
@@ -365,6 +383,7 @@ def backtest(
 # =====================================================================
 # 归因分析: 个股贡献到 MDD
 # =====================================================================
+
 
 def attribute_mdd_to_stocks(
     bt: BacktestResult,
@@ -377,7 +396,7 @@ def attribute_mdd_to_stocks(
     if bt.mdd_start is None or bt.mdd_end is None:
         return pd.DataFrame()
 
-    window = returns.loc[bt.mdd_start:bt.mdd_end].dropna(how="all", axis=0)
+    window = returns.loc[bt.mdd_start : bt.mdd_end].dropna(how="all", axis=0)
     holdings = dict(bt.holdings_history)
     contrib_acc = pd.Series(0.0, index=window.columns)
 
@@ -392,11 +411,12 @@ def attribute_mdd_to_stocks(
         for s in valid_held:
             contrib_acc[s] += w * row[s]
 
-    df = pd.DataFrame({
-        "symbol": contrib_acc.index,
-        "contribution": contrib_acc.values,
-    }).sort_values("contribution")
-    return df
+    return pd.DataFrame(
+        {
+            "symbol": contrib_acc.index,
+            "contribution": contrib_acc.values,
+        }
+    ).sort_values("contribution")
 
 
 def sector_breakdown_at_trough(
@@ -418,20 +438,24 @@ def sector_breakdown_at_trough(
     else:
         ind_row = industry_data.loc[bt.mdd_trough]
     sub = ind_row.reindex(list(held)).dropna()
-    return sub.value_counts().reset_index().rename(columns={"index": "industry", 0: "count"})
+    return (
+        sub.value_counts()
+        .reset_index()
+        .rename(columns={"index": "industry", 0: "count"})
+    )
 
 
 # =====================================================================
 # 主流程
 # =====================================================================
 
+
 def compute_breadth(close: pd.DataFrame, ma_window: int = 20) -> pd.Series:
     """HS300 breadth proxy: 全A中股票价格 > 自身MA20 的比率."""
     ma = close.rolling(ma_window, min_periods=ma_window).mean()
     above = (close > ma).sum(axis=1)
     total = close.notna().sum(axis=1)
-    breadth = (above / total).dropna()
-    return breadth
+    return (above / total).dropna()
 
 
 def main():
@@ -452,8 +476,12 @@ def main():
 
     limit_px = load_stk_limit_prices()
     if not limit_px.empty:
-        limit_up_px = limit_px.pivot(index="date", columns="symbol", values="limit_up_price")
-        limit_dn_px = limit_px.pivot(index="date", columns="symbol", values="limit_down_price")
+        limit_up_px = limit_px.pivot(
+            index="date", columns="symbol", values="limit_up_price"
+        )
+        limit_dn_px = limit_px.pivot(
+            index="date", columns="symbol", values="limit_down_price"
+        )
         print(f"  Limit prices: {limit_up_px.shape}")
     else:
         limit_up_px = pd.DataFrame()
@@ -467,14 +495,18 @@ def main():
     st_set = detect_st_stocks()
     bse_set = detect_bse_stocks(close.columns.tolist())
     star_set = detect_star_stocks(close.columns.tolist())
-    print(f"  ST (含 *ST/退): {len(st_set)}, 北交所: {len(bse_set)}, 科创板(688): {len(star_set)}")
+    print(
+        f"  ST (含 *ST/退): {len(st_set)}, 北交所: {len(bse_set)}, 科创板(688): {len(star_set)}"
+    )
 
     if not limit_up_px.empty:
         limit_up_mask = detect_limit_up(open_px, limit_up_px)
         n_limitup_per_day = limit_up_mask.sum(axis=1)
         print(f"  涨停一字板: 平均 {n_limitup_per_day.mean():.1f} 只/天")
     else:
-        limit_up_mask = pd.DataFrame(False, index=open_px.index, columns=open_px.columns)
+        limit_up_mask = pd.DataFrame(
+            False, index=open_px.index, columns=open_px.columns
+        )
 
     breadth = compute_breadth(close)
     industry_data = None
@@ -495,7 +527,7 @@ def main():
         meta = PRODUCTION_STRATEGIES.get(sname)
         if meta is None:
             continue
-        print(f"\n{'='*70}\n  {meta.display} ({sname})\n{'='*70}")
+        print(f"\n{'=' * 70}\n  {meta.display} ({sname})\n{'=' * 70}")
         panels = load_factor_panels(meta, cache)
         if len(panels) < 1:
             print("    [skip] no factor panels")
@@ -510,42 +542,64 @@ def main():
         r_aligned = returns.loc[common_dates, common_syms]
         print(f"  composite aligned: {f_aligned.shape}")
 
-        def run_scene(label: str, eligible: pd.DataFrame | None = None,
-                      pool: set[str] | None = None, dd_stop: float | None = None,
-                      use_breadth: bool = False) -> dict:
+        def run_scene(
+            label: str,
+            eligible: pd.DataFrame | None = None,
+            pool: set[str] | None = None,
+            dd_stop: float | None = None,
+            use_breadth: bool = False,
+        ) -> dict:
             elig = eligible
             if eligible is None and pool is not None:
                 pool_in = [s for s in pool if s in f_aligned.columns]
                 elig = pd.DataFrame(True, index=f_aligned.index, columns=pool_in)
             bt = backtest(
-                f_aligned, r_aligned, top_k=TOP_K, rebalance_days=REBALANCE_DAYS,
-                cost_bp=COST_BP, eligible_mask=elig, portfolio_dd_stop=dd_stop,
+                f_aligned,
+                r_aligned,
+                top_k=TOP_K,
+                rebalance_days=REBALANCE_DAYS,
+                cost_bp=COST_BP,
+                eligible_mask=elig,
+                portfolio_dd_stop=dd_stop,
                 breadth_panel=breadth if use_breadth else None,
             )
-            print(f"  {label:25s}: ann={bt.ann_ret:+.2%}  sharpe={bt.sharpe:.3f}  "
-                  f"mdd={bt.mdd:+.2%}  n={bt.n_days}d  peak={bt.mdd_start}  trough={bt.mdd_trough}")
+            print(
+                f"  {label:25s}: ann={bt.ann_ret:+.2%}  sharpe={bt.sharpe:.3f}  "
+                f"mdd={bt.mdd:+.2%}  n={bt.n_days}d  peak={bt.mdd_start}  trough={bt.mdd_trough}"
+            )
             return {
-                "label": label, "ann_ret": bt.ann_ret, "sharpe": bt.sharpe, "mdd": bt.mdd,
+                "label": label,
+                "ann_ret": bt.ann_ret,
+                "sharpe": bt.sharpe,
+                "mdd": bt.mdd,
                 "mdd_start": str(bt.mdd_start) if bt.mdd_start is not None else None,
                 "mdd_trough": str(bt.mdd_trough) if bt.mdd_trough is not None else None,
-                "n_days": bt.n_days, "rebalances": bt.rebalances,
+                "n_days": bt.n_days,
+                "rebalances": bt.rebalances,
                 "_bt": bt,
             }
 
         scenes: dict[str, dict] = {}
         scenes["S0_baseline"] = run_scene("S0_baseline")
         # S1: 剔除 ST
-        elig_st = pd.DataFrame(True, index=f_aligned.index,
-                               columns=[s for s in f_aligned.columns if s not in st_set])
+        elig_st = pd.DataFrame(
+            True,
+            index=f_aligned.index,
+            columns=[s for s in f_aligned.columns if s not in st_set],
+        )
         scenes["S1_no_st"] = run_scene("S1_no_st", eligible=elig_st)
         # S2: 剔除北交所
-        elig_bse = pd.DataFrame(True, index=f_aligned.index,
-                                columns=[s for s in f_aligned.columns if s not in bse_set])
+        elig_bse = pd.DataFrame(
+            True,
+            index=f_aligned.index,
+            columns=[s for s in f_aligned.columns if s not in bse_set],
+        )
         scenes["S2_no_bse"] = run_scene("S2_no_bse", eligible=elig_bse)
         # S3: 剔除涨停一字板 (动态 mask)
         if not limit_up_mask.empty:
-            elig_lu = (~limit_up_mask.reindex(index=f_aligned.index,
-                     columns=f_aligned.columns).fillna(False))
+            elig_lu = ~limit_up_mask.reindex(
+                index=f_aligned.index, columns=f_aligned.columns
+            ).fillna(False)
             # eligible = True where not limit up today
             elig_lu = elig_lu.astype(bool)
             scenes["S3_no_limitup"] = run_scene("S3_no_limitup", eligible=elig_lu)
@@ -557,8 +611,9 @@ def main():
             if col in bse_set:
                 elig_comb[col] = False
         if not limit_up_mask.empty:
-            lu_aligned = limit_up_mask.reindex(index=f_aligned.index,
-                                                columns=f_aligned.columns).fillna(False)
+            lu_aligned = limit_up_mask.reindex(
+                index=f_aligned.index, columns=f_aligned.columns
+            ).fillna(False)
             elig_comb = elig_comb & (~lu_aligned)
         scenes["S4_combine"] = run_scene("S4_combine", eligible=elig_comb)
         # S5/S6/S7: 池
@@ -572,7 +627,8 @@ def main():
         scenes["S8_risk_ctrl"] = run_scene(
             "S8_risk_ctrl",
             eligible=elig_comb,
-            dd_stop=PORTFOLIO_DD_STOP, use_breadth=True,
+            dd_stop=PORTFOLIO_DD_STOP,
+            use_breadth=True,
         )
 
         # === 对 baseline 做归因 ===
@@ -593,7 +649,9 @@ def main():
 
         scenes["attribution"] = {
             "top_draggers": top_drag.to_dict(orient="records"),
-            "sector_breakdown": sector_df.to_dict(orient="records") if sector_df is not None else [],
+            "sector_breakdown": sector_df.to_dict(orient="records")
+            if sector_df is not None
+            else [],
         }
         # cleanup _bt for JSON
         for v in scenes.values():
@@ -614,7 +672,9 @@ def main():
     report.append("- S3 no_limitup: 调仓日剔除当日涨停一字板\n")
     report.append("- S4 combine: S1 + S2 + S3 三过滤合并\n")
     report.append("- S5/S6/S7: 限制到 HS300 / ZZ500 / ZZ1000 成分\n")
-    report.append(f"- S8 risk_ctrl: S4 + 组合级 DD_stop({PORTFOLIO_DD_STOP:.0%}) + breadth_min({BREADTH_MIN})\n")
+    report.append(
+        f"- S8 risk_ctrl: S4 + 组合级 DD_stop({PORTFOLIO_DD_STOP:.0%}) + breadth_min({BREADTH_MIN})\n"
+    )
     report.append("\n---\n\n")
 
     for sname, scenes in all_results.items():
@@ -648,14 +708,18 @@ def main():
             report.append("### MDD 谷底行业分布\n\n")
             report.append("| 行业 | 持仓数 |\n|:---|---:|\n")
             for row in sec:
-                report.append(f"| {list(row.values())[0]} | {list(row.values())[1]} |\n")
+                report.append(
+                    f"| {list(row.values())[0]} | {list(row.values())[1]} |\n"
+                )
             report.append("\n")
         report.append("---\n\n")
 
     # 系统性诊断
     report.append("## 系统性诊断与改进方案\n\n")
     report.append("### 1. 三种过滤的边际效益\n\n")
-    report.append("看 S0 → S4 的 MDD 改善幅度, 判断 ST/北交所/涨停一字板哪个最关键:\n\n")
+    report.append(
+        "看 S0 → S4 的 MDD 改善幅度, 判断 ST/北交所/涨停一字板哪个最关键:\n\n"
+    )
     for sname, scenes in all_results.items():
         s0 = scenes.get("S0_baseline", {}).get("mdd")
         s1 = scenes.get("S1_no_st", {}).get("mdd")
@@ -666,13 +730,23 @@ def main():
             continue
         report.append(f"**{sname}**:\n")
         report.append(f"- baseline MDD = {s0:+.2%}\n")
-        if s1 is not None: report.append(f"- 去 ST: {s1:+.2%}  (改善 {(s1 - s0) * 100:+.2f} pp)\n")
-        if s2 is not None: report.append(f"- 去北交所: {s2:+.2%}  (改善 {(s2 - s0) * 100:+.2f} pp)\n")
-        if s3 is not None: report.append(f"- 去涨停一字板: {s3:+.2%}  (改善 {(s3 - s0) * 100:+.2f} pp)\n")
-        if s4 is not None: report.append(f"- 三者合并: {s4:+.2%}  (改善 {(s4 - s0) * 100:+.2f} pp)\n\n")
+        if s1 is not None:
+            report.append(f"- 去 ST: {s1:+.2%}  (改善 {(s1 - s0) * 100:+.2f} pp)\n")
+        if s2 is not None:
+            report.append(f"- 去北交所: {s2:+.2%}  (改善 {(s2 - s0) * 100:+.2f} pp)\n")
+        if s3 is not None:
+            report.append(
+                f"- 去涨停一字板: {s3:+.2%}  (改善 {(s3 - s0) * 100:+.2f} pp)\n"
+            )
+        if s4 is not None:
+            report.append(
+                f"- 三者合并: {s4:+.2%}  (改善 {(s4 - s0) * 100:+.2f} pp)\n\n"
+            )
 
     report.append("### 2. 池子选择对 MDD 的影响\n\n")
-    report.append("| 策略 | 全A(baseline) | HS300 | ZZ500 | ZZ1000 |\n|:---|---:|---:|---:|---:|\n")
+    report.append(
+        "| 策略 | 全A(baseline) | HS300 | ZZ500 | ZZ1000 |\n|:---|---:|---:|---:|---:|\n"
+    )
     for sname, scenes in all_results.items():
         s0 = scenes.get("S0_baseline", {}).get("mdd", float("nan"))
         s5 = scenes.get("S5_pool_hs300", {}).get("mdd", float("nan"))
@@ -682,7 +756,9 @@ def main():
     report.append("\n")
 
     report.append("### 3. 风控对 MDD 的约束效果\n\n")
-    report.append("| 策略 | S4 (合并过滤) | S8 (S4 + DD_stop + breadth) |\n|:---|---:|---:|\n")
+    report.append(
+        "| 策略 | S4 (合并过滤) | S8 (S4 + DD_stop + breadth) |\n|:---|---:|---:|\n"
+    )
     for sname, scenes in all_results.items():
         s4 = scenes.get("S4_combine", {}).get("mdd", float("nan"))
         s8 = scenes.get("S8_risk_ctrl", {}).get("mdd", float("nan"))
@@ -694,7 +770,9 @@ def main():
     report.append("- 若 S1 改善 > 5pp: ST 是主因 (微盘低估/退市候选最易拖累)\n")
     report.append("- 若 S2 改善 > 2pp: 北交所流动性差 + 单日暴涨暴跌\n")
     report.append("- 若 S3 改善 > 3pp: 一字板买入不可达, 价格被高估后回落\n")
-    report.append("- 若 S5 (HS300) MDD < -20%: 池子集中度高是主因, 换大盘股池大幅改善\n")
+    report.append(
+        "- 若 S5 (HS300) MDD < -20%: 池子集中度高是主因, 换大盘股池大幅改善\n"
+    )
     report.append("- 若 S8 vs S4 改善 > 5pp: 主动风控(止损/择时)是必要的兜底\n\n")
 
     report_path = OUTPUT_DIR / "report.md"
@@ -704,18 +782,24 @@ def main():
     # JSON
     json_out = {
         "params": {
-            "start": START, "end": END, "top_k": TOP_K,
-            "rebalance_days": REBALANCE_DAYS, "min_stocks": MIN_STOCKS,
+            "start": START,
+            "end": END,
+            "top_k": TOP_K,
+            "rebalance_days": REBALANCE_DAYS,
+            "min_stocks": MIN_STOCKS,
             "cost_bp": COST_BP,
             "portfolio_dd_stop": PORTFOLIO_DD_STOP,
-            "breadth_min": BREADTH_MIN, "breadth_cash": BREADTH_CASH,
+            "breadth_min": BREADTH_MIN,
+            "breadth_cash": BREADTH_CASH,
         },
         "strategies": all_results,
         "elapsed_sec": time.time() - t0,
     }
     json_path = OUTPUT_DIR / "result.json"
-    json_path.write_text(json.dumps(json_out, indent=2, ensure_ascii=False, default=str),
-                          encoding="utf-8")
+    json_path.write_text(
+        json.dumps(json_out, indent=2, ensure_ascii=False, default=str),
+        encoding="utf-8",
+    )
     print(f"  JSON 已写入: {json_path}")
     print(f"  用时: {time.time() - t0:.1f}s")
 

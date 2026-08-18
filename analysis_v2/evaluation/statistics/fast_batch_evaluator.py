@@ -7,6 +7,7 @@ then route promising factors to UnifiedEvaluator for full Gate-based evaluation.
 IC implementation sourced from analysis_v2.core.ic_core (single source of truth).
 Full evaluation entry: analysis_v2.evaluation.reporting.unified.UnifiedEvaluator
 """
+
 from __future__ import annotations
 
 import glob
@@ -81,16 +82,20 @@ def load_raw_data(cache_dir, start, end):
         # Filter to one adjust type — prefer qfq, fall back to none.
         # Both qfq and none produce identical pct_change() returns.
         if "adjust" in ohlcv.columns:
-           before = len(ohlcv)
-           adj_counts = ohlcv["adjust"].value_counts()
-           if adj_counts.get("qfq", 0) > 0:
-               ohlcv = ohlcv[ohlcv["adjust"] == "qfq"]
-               logger.info(f"Filtered stock_daily to qfq: {len(ohlcv)}/{before} rows")
-           elif adj_counts.get("none", 0) > 0:
-               ohlcv = ohlcv[ohlcv["adjust"] == "none"]
-               logger.info(f"Using adjust=none (qfq unavailable): {len(ohlcv)}/{before} rows")
-           else:
-               logger.warning(f"Unexpected adjust types in stock_daily: {dict(adj_counts)}")
+            before = len(ohlcv)
+            adj_counts = ohlcv["adjust"].value_counts()
+            if adj_counts.get("qfq", 0) > 0:
+                ohlcv = ohlcv[ohlcv["adjust"] == "qfq"]
+                logger.info(f"Filtered stock_daily to qfq: {len(ohlcv)}/{before} rows")
+            elif adj_counts.get("none", 0) > 0:
+                ohlcv = ohlcv[ohlcv["adjust"] == "none"]
+                logger.info(
+                    f"Using adjust=none (qfq unavailable): {len(ohlcv)}/{before} rows"
+                )
+            else:
+                logger.warning(
+                    f"Unexpected adjust types in stock_daily: {dict(adj_counts)}"
+                )
         # Drop any residual duplicates before pivot
         dedup = ohlcv.duplicated(subset=["date", "symbol"]).sum()
         if dedup:
@@ -140,6 +145,7 @@ def load_raw_data(cache_dir, start, end):
         )
         result.index = pd.to_datetime(result.index)
         return result
+
     c = pivot(ohlcv, "close")
     o = pivot(ohlcv, "open")
     h = pivot(ohlcv, "high")
@@ -151,8 +157,18 @@ def load_raw_data(cache_dir, start, end):
     adv = a.rolling(60, min_periods=20).mean()
     top_mask = adv.rank(axis=1, ascending=False) <= 800
     trading_symbols = top_mask.any(axis=0)
-    trading_symbols = set(trading_symbols[trading_symbols].index) & set(c.columns) & set(o.columns) & set(h.columns) & set(l.columns) & set(v.columns) & set(a.columns)
-    c, o, h, l, v, a = [x[sorted(trading_symbols & set(x.columns))] for x in [c, o, h, l, v, a]]
+    trading_symbols = (
+        set(trading_symbols[trading_symbols].index)
+        & set(c.columns)
+        & set(o.columns)
+        & set(h.columns)
+        & set(l.columns)
+        & set(v.columns)
+        & set(a.columns)
+    )
+    c, o, h, l, v, a = [
+        x[sorted(trading_symbols & set(x.columns))] for x in [c, o, h, l, v, a]
+    ]
 
     rets = c.pct_change().shift(-1)
     concurrent_rets = c.pct_change()  # clean (no look-ahead) for factor construction
@@ -329,15 +345,15 @@ def make_factors(c, o, h, l, v, a, pe, mc):
 
     def aroon(high, low, w):
         up = high.rolling(w).apply(
-            lambda x: (w - 1 - x.values.argmax()) / (w - 1) * 100
-            if len(x) == w
-            else np.nan,
+            lambda x: (
+                (w - 1 - x.values.argmax()) / (w - 1) * 100 if len(x) == w else np.nan
+            ),
             raw=False,
         )
         dn = low.rolling(w).apply(
-            lambda x: (w - 1 - x.values.argmin()) / (w - 1) * 100
-            if len(x) == w
-            else np.nan,
+            lambda x: (
+                (w - 1 - x.values.argmin()) / (w - 1) * 100 if len(x) == w else np.nan
+            ),
             raw=False,
         )
         return up, dn
@@ -405,22 +421,34 @@ def candidates_to_unified(
         name = row.get("factor", "")
         panel = panels.get(name)
         if panel is None:
-            logger.warning("candidates_to_unified: panel for %r not found, skipping", name)
+            logger.warning(
+                "candidates_to_unified: panel for %r not found, skipping", name
+            )
             continue
         try:
             spec = FactorSpec(
                 name=name,
                 panel=panel,
-                meta={"ic_mean": row.get("ic_mean", 0.0), "ic_ir": row.get("ic_ir", 0.0)},
+                meta={
+                    "ic_mean": row.get("ic_mean", 0.0),
+                    "ic_ir": row.get("ic_ir", 0.0),
+                },
             )
             cert = ue.evaluate(spec, returns=rets, **ue_kwargs)
             certificates.append((row.to_dict(), cert))
             logger.info(
                 "Route %s: status=%s score=%.2f gates=%d",
-                name, cert.status, cert.score, len(cert.gates),
+                name,
+                cert.status,
+                cert.score,
+                len(cert.gates),
             )
         except Exception:
-            logger.warning("candidates_to_unified: UnifiedEvaluator failed for %r", name, exc_info=True)
+            logger.warning(
+                "candidates_to_unified: UnifiedEvaluator failed for %r",
+                name,
+                exc_info=True,
+            )
 
     return certificates
 
@@ -507,11 +535,16 @@ def _load_cached_factors(cache_dir, c, panels, start_date=None, end_date=None):
         }
         cached_cols = [c for c in fdf.columns if c not in raw_cols]
         for col in cached_cols:
-            if col not in panels or (isinstance(panels.get(col), pd.DataFrame) and panels[col].notna().sum().sum() == 0):
+            if col not in panels or (
+                isinstance(panels.get(col), pd.DataFrame)
+                and panels[col].notna().sum().sum() == 0
+            ):
                 # Overwrite if panel missing or entirely NaN (stale cached panel)
                 # This ensures yoy_* factors from financials get rebuilt when cached
                 # NaN-only panels exist from a previous partial run
-                pivot = fdf.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+                pivot = fdf.pivot_table(
+                    index="date", columns="symbol", values=col, aggfunc="first"
+                )
                 pivot.index = pd.to_datetime(pivot.index)
                 pivot = pivot.reindex(index=c.index, columns=c.columns)
                 panels[col] = pivot
@@ -555,7 +588,9 @@ def run_factor_pool(
     logger.info(f"Saved to {out_dir}/all_factors_ic.csv")
 
     if "ic_ir" not in result.columns:
-        logger.warning("No ic_ir column in results — date range too short or no valid factors")
+        logger.warning(
+            "No ic_ir column in results — date range too short or no valid factors"
+        )
         candidates = pd.DataFrame()
     else:
         candidates = result[result.ic_ir.abs() > 0.05].copy()
@@ -564,10 +599,13 @@ def run_factor_pool(
     if route_candidates and len(result) > 0:
         logger.info("Routing top %d candidates to UnifiedEvaluator...", top_n)
         try:
-            certs = candidates_to_unified(result, panels, rets, top_n=top_n, **ue_kwargs)
+            certs = candidates_to_unified(
+                result, panels, rets, top_n=top_n, **ue_kwargs
+            )
             cert_output = out_dir / "unified_certificates"
             cert_output.mkdir(parents=True, exist_ok=True)
             import json
+
             for i, (row_data, cert) in enumerate(certs):
                 summary = cert.summary()
                 summary["rank"] = i + 1
@@ -576,7 +614,9 @@ def run_factor_pool(
                 cert_path = cert_output / f"{cert.factor_name}_certificate.json"
                 with open(cert_path, "w") as f:
                     json.dump(summary, f, ensure_ascii=False, indent=2)
-            logger.info("Certificates saved to %s (%d factors)", cert_output, len(certs))
+            logger.info(
+                "Certificates saved to %s (%d factors)", cert_output, len(certs)
+            )
         except Exception:
             logger.warning("UnifiedEvaluator routing failed", exc_info=True)
 

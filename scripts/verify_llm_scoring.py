@@ -53,7 +53,9 @@ def pick_stocks(n: int = 10) -> list[str]:
     return [s for s, _ in ranked[:n]]
 
 
-def score_news_both(source_id: str = "wallstreetcn-quick", limit: int = 100) -> pd.DataFrame:
+def score_news_both(
+    source_id: str = "wallstreetcn-quick", limit: int = 100
+) -> pd.DataFrame:
     """拉取新闻，同时用 LLM 和词典法打分。"""
     from analysis_v2.data.news.sentiment_scorer import score_sentiment
 
@@ -77,14 +79,16 @@ def score_news_both(source_id: str = "wallstreetcn-quick", limit: int = 100) -> 
         rule_score = score_sentiment(title)
         llm_detail = llm_scorer.score_detailed(title)
         matched = stock_name_to_code(title)
-        records.append({
-            "date": str(row.get("pub_date", ""))[:10],
-            "title": title[:120],
-            "rule_score": rule_score,
-            "llm_score": llm_detail.emotional_score,
-            "llm_confidence": llm_detail.confidence,
-            "matched_symbols": ",".join(matched) if matched else "",
-        })
+        records.append(
+            {
+                "date": str(row.get("pub_date", ""))[:10],
+                "title": title[:120],
+                "rule_score": rule_score,
+                "llm_score": llm_detail.emotional_score,
+                "llm_confidence": llm_detail.confidence,
+                "matched_symbols": ",".join(matched) if matched else "",
+            }
+        )
     return pd.DataFrame(records)
 
 
@@ -97,6 +101,7 @@ def score_announcements_both(symbol: str, limit: int = 50) -> pd.DataFrame:
         return pd.DataFrame()
 
     from analysis_v2.data.news.scorers import AnnouncementLLMScorer
+
     llm_scorer = AnnouncementLLMScorer(fallback_to_rule=False)
     records = []
     for _, row in ann_df.iterrows():
@@ -106,15 +111,17 @@ def score_announcements_both(symbol: str, limit: int = 50) -> pd.DataFrame:
         rule_score = score_sentiment(title)
         ctx = {"category": str(row.get("category", "")), "symbol": symbol}
         llm_detail = llm_scorer.score_detailed(title, ctx)
-        records.append({
-            "date": str(row.get("announce_date", ""))[:10],
-            "symbol": symbol,
-            "title": title[:120],
-            "rule_score": rule_score,
-            "llm_score": llm_detail.emotional_score,
-            "llm_confidence": llm_detail.confidence,
-            "category": str(row.get("category", "")),
-        })
+        records.append(
+            {
+                "date": str(row.get("announce_date", ""))[:10],
+                "symbol": symbol,
+                "title": title[:120],
+                "rule_score": rule_score,
+                "llm_score": llm_detail.emotional_score,
+                "llm_confidence": llm_detail.confidence,
+                "category": str(row.get("category", "")),
+            }
+        )
     return pd.DataFrame(records)
 
 
@@ -127,6 +134,7 @@ def score_forecasts_both(symbol: str) -> pd.DataFrame:
         return pd.DataFrame()
 
     from analysis_v2.data.news.scorers import ForecastLLMScorer
+
     llm_scorer = ForecastLLMScorer(fallback_to_rule=False)
     records = []
     for _, row in fcast_df.iterrows():
@@ -141,19 +149,23 @@ def score_forecasts_both(symbol: str) -> pd.DataFrame:
             "change_ratio_upper": row.get("change_ratio_upper"),
         }
         llm_detail = llm_scorer.score_detailed(title, ctx)
-        records.append({
-            "date": str(row.get("announce_date", ""))[:10],
-            "symbol": symbol,
-            "forecast_type": forecast_type,
-            "rule_score": rule_score,
-            "llm_score": llm_detail.emotional_score,
-            "llm_confidence": llm_detail.confidence,
-        })
+        records.append(
+            {
+                "date": str(row.get("announce_date", ""))[:10],
+                "symbol": symbol,
+                "forecast_type": forecast_type,
+                "rule_score": rule_score,
+                "llm_score": llm_detail.emotional_score,
+                "llm_confidence": llm_detail.confidence,
+            }
+        )
     return pd.DataFrame(records)
 
 
 def build_daily_factor(
-    scored: pd.DataFrame, score_col: str, date_col: str = "date",
+    scored: pd.DataFrame,
+    score_col: str,
+    date_col: str = "date",
     symbol_col: str | None = "symbol",
 ) -> pd.DataFrame:
     """聚合评分 DataFrame 为日频因子面板 (date x symbol)。"""
@@ -178,6 +190,7 @@ def compute_ic(factor_panel: pd.DataFrame, returns_panel: pd.DataFrame) -> dict:
     if len(common_dates) < 10:
         return {"mean_ic": np.nan, "ir": np.nan}
     from scipy.stats import spearmanr
+
     ic_series = []
     for dt in common_dates:
         f_row = factor_panel.loc[dt].dropna()
@@ -218,6 +231,7 @@ def main():
         llm_panel = build_daily_factor(news_scored, "llm_score", symbol_col=None)
         try:
             from analysis_v2.core import FactorCache
+
             cache = FactorCache()
             ohlcv = cache.load_market_panel(start_date, end_date)
             close = ohlcv["close"]
@@ -226,7 +240,10 @@ def main():
             mkt_ret = pd.Series(dtype=float)
         if not mkt_ret.empty and not rule_panel.empty and not llm_panel.empty:
             import scipy.stats
-            common = rule_panel.index.intersection(llm_panel.index).intersection(mkt_ret.index)
+
+            common = rule_panel.index.intersection(llm_panel.index).intersection(
+                mkt_ret.index
+            )
             if len(common) >= 10:
                 r_sc = rule_panel.loc[common].iloc[:, 0]
                 l_sc = llm_panel.loc[common].iloc[:, 0]
@@ -257,6 +274,7 @@ def main():
         ann_llm = build_daily_factor(ann_combined, "llm_score", symbol_col="symbol")
         try:
             from analysis_v2.core import FactorCache
+
             cache = FactorCache()
             ohlcv = cache.load_market_panel(start_date, end_date)
             close = ohlcv["close"]
@@ -287,6 +305,7 @@ def main():
         fc_llm = build_daily_factor(fc_combined, "llm_score", symbol_col="symbol")
         try:
             from analysis_v2.core import FactorCache
+
             cache = FactorCache()
             ohlcv = cache.load_market_panel(start_date, end_date)
             close = ohlcv["close"]
@@ -304,7 +323,9 @@ def main():
     # Output
     report = {"run_id": RUN_ID, "stocks": stocks, "results": results}
     report_path = OUTPUT_DIR / "result.json"
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, default=str)
+    )
     logger.info("Result: %s", report_path)
 
     print("\n" + "=" * 60)
@@ -314,7 +335,9 @@ def main():
         print(f"\n--- {domain} ---")
         for k, v in r.items():
             if isinstance(v, dict):
-                print(f"  {k}: mean_IC={v.get('mean_ic', np.nan):.4f}, IR={v.get('ir', np.nan):.4f}, n={v.get('n_obs','?')}")
+                print(
+                    f"  {k}: mean_IC={v.get('mean_ic', np.nan):.4f}, IR={v.get('ir', np.nan):.4f}, n={v.get('n_obs', '?')}"
+                )
             else:
                 print(f"  {k}: {v}")
 

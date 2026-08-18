@@ -202,7 +202,9 @@ def _detect_sparse_columns(
         for c in sparse_cols:
             logger.info(
                 "[%s] Column '%s' non-null ratio < %.0f%%, treating as not computed",
-                date, c, min_nonnan_ratio * 100,
+                date,
+                c,
+                min_nonnan_ratio * 100,
             )
         return sparse_cols
     except Exception:

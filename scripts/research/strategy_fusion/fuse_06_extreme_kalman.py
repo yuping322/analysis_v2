@@ -42,7 +42,12 @@ FACTOR_NAMES = [
     "ma_20",
 ]
 
-GROUPS = ["a) 原始+全样本(baseline)", "b) 原始+极端", "c) 卡尔曼+全样本", "d) 卡尔曼+极端"]
+GROUPS = [
+    "a) 原始+全样本(baseline)",
+    "b) 原始+极端",
+    "c) 卡尔曼+全样本",
+    "d) 卡尔曼+极端",
+]
 
 
 def kalman_smooth(panel: pd.DataFrame, alpha: float = KALMAN_ALPHA) -> pd.DataFrame:
@@ -83,8 +88,7 @@ def composite_ic(factors: dict[str, pd.DataFrame], returns: pd.DataFrame) -> pd.
         composite = composite.to_frame("c")
     else:
         composite.columns = ["c"] if composite.shape[1] == 1 else composite.columns
-    ic = FactorEval.ic(composite, returns.loc[common_dates, common_symbols])
-    return ic
+    return FactorEval.ic(composite, returns.loc[common_dates, common_symbols])
 
 
 def run_cum_sharpe(ic_series: pd.Series) -> float:
@@ -140,7 +144,9 @@ def main():
     mask = extreme_mask(returns, EXTREME_PCT)
     n_extreme = int(mask.sum().sum())
     n_total = mask.size
-    print(f"  极端样本: {n_extreme}/{n_total} ({100 * n_extreme / max(n_total, 1):.1f}%)")
+    print(
+        f"  极端样本: {n_extreme}/{n_total} ({100 * n_extreme / max(n_total, 1):.1f}%)"
+    )
 
     subheader("计算四种融合策略 IC")
     results = {}
@@ -180,7 +186,9 @@ def main():
         ir_ = results[g]["ir"]
         if not np.isnan(ic_) and not np.isnan(baseline_ic):
             ic_improve = (ic_ - baseline_ic) / abs(baseline_ic) * 100
-            ir_improve = (ir_ - baseline_ir) / abs(baseline_ir) * 100 if baseline_ir != 0 else 0
+            ir_improve = (
+                (ir_ - baseline_ir) / abs(baseline_ir) * 100 if baseline_ir != 0 else 0
+            )
             print(f"  {g}:")
             print(f"    IC 变化: {ic_improve:+.1f}%  (IR 变化: {ir_improve:+.1f}%)")
 

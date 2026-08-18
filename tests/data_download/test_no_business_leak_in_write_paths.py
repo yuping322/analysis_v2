@@ -6,7 +6,7 @@
 
 策略：
   - 已存在的业务函数显式登记在 ``_KNOWN_EXISTING_BUSINESS_FUNCS``，并锁定它们
-    的当前行数。任何新增的同名业务函数都会因为"未在清单里"被检出。
+    的当前语句数。任何新增的同名业务函数都会因为"未在清单里"被检出。
   - 任何在写入路径里**新出现**的业务符号（含调用、定义、装饰器）都会被检出。
   - 现存业务函数体膨胀会被"快照大小上限"挡住。
 
@@ -17,6 +17,7 @@ P6-B1（2026-08-07）：``downloader.py``/``fetcher.py`` 已随 legacy 数据栈
 删除（不再是写入路径），原本针对它们的 ``TestFetcherUpsertWriteIsPureIO`` 类
 与 ``_WRITE_PATH_FILES`` 里的 downloader.py 检查一并移除。
 """
+
 from __future__ import annotations
 
 import ast
@@ -31,14 +32,22 @@ _WRITE_PATH_FILES = (_DATA_DOWNLOAD / "data_writer.py",)
 
 # 审计报告 §2 已识别的存量业务符号（限 data_writer.py）。
 # 任何**不在这个清单里**的业务函数/方法一旦出现在写入路径文件，会被立刻报错。
+# 快照锁的是**语句数**（AST stmt 计数），不是物理行数：行数会随格式化变化，
+# `ruff format` 全仓重排后这三个函数的行数从 56/56/41 涨到 60/64/44，逻辑一行
+# 没动，门禁却误报"函数体膨胀"。语句数只在真的加了代码时才增长。
 _KNOWN_EXISTING_BUSINESS_FUNCS: dict[str, dict[str, int]] = {
     "analysis_v2/data_download/data_writer.py": {
-        "detect_schema_drift": 56,
-        "fix_partition_schema": 60,
-        "fix_all_schema_drift": 56,
-        "repair_partition_date_types": 41,
+        "detect_schema_drift": 29,
+        "fix_partition_schema": 27,
+        "fix_all_schema_drift": 22,
+        "repair_partition_date_types": 15,
     },
 }
+
+
+def _count_statements(node: ast.AST) -> int:
+    """函数体内的语句总数（递归，不含 def 自身）。"""
+    return sum(1 for d in ast.walk(node) if isinstance(d, ast.stmt)) - 1
 
 # 业务逻辑关键字：审计报告 §2 总结的高频违规类型。**新出现**的调用/定义被锁。
 _BUSINESS_LOGIC_PATTERNS: tuple[str, ...] = (
@@ -81,22 +90,23 @@ class TestWritePathsHaveNoNewBusinessLogic:
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 fname = node.name
-                if any(re.search(pat, f"def {fname}(") for pat in _BUSINESS_LOGIC_PATTERNS):
+                if any(
+                    re.search(pat, f"def {fname}(") for pat in _BUSINESS_LOGIC_PATTERNS
+                ):
                     if fname not in allowed_size:
                         new_funcs.append(fname)
                     else:
-                        cur = node.end_lineno - node.lineno + 1
+                        cur = _count_statements(node)
                         if cur > allowed_size[fname]:
                             size_violations.append(
-                                f"{fname}: {cur} 行 > 快照 {allowed_size[fname]} 行"
+                                f"{fname}: {cur} 条语句 > 快照 {allowed_size[fname]} 条"
                             )
         assert not new_funcs, (
             f"{path} 新增了审计未登记的业务函数（应在 _KNOWN_EXISTING_BUSINESS_FUNCS 登记）:\n"
             + "\n".join(f"  {n}" for n in new_funcs)
         )
-        assert not size_violations, (
-            f"{path} 存量业务函数体膨胀:\n"
-            + "\n".join(f"  {v}" for v in size_violations)
+        assert not size_violations, f"{path} 存量业务函数体膨胀:\n" + "\n".join(
+            f"  {v}" for v in size_violations
         )
 
         # 2. 写入路径文件里出现的"业务调用行"只能指向已知存量函数
@@ -122,7 +132,9 @@ class TestWritePathsHaveNoNewBusinessLogic:
                     violations.append((pat, i, line))
         assert not violations, (
             f"{path} 写入路径新增业务调用（目标函数不在审计快照里）:\n"
-            + "\n".join(f"  L{ln} [{pat}]: {line.strip()}" for pat, ln, line in violations)
+            + "\n".join(
+                f"  L{ln} [{pat}]: {line.strip()}" for pat, ln, line in violations
+            )
         )
 
 

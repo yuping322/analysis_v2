@@ -25,6 +25,7 @@ def alias_warning(alias: str, replacement: str) -> None:
         "命令 '%s' 已兼容保留，请改用 '%s'。", alias, replacement
     )
 
+
 def _ensure_str(v: Any) -> str:
     if isinstance(v, str):
         return v
@@ -135,8 +136,7 @@ def list_available_factors(category: str | None = None) -> pd.DataFrame:
     df = api.get_all_factors()
     if category and not df.empty:
         df = df[df["category"] == category]
-    df = df.sort_values(["category", "factor"]).reset_index(drop=True)
-    return df
+    return df.sort_values(["category", "factor"]).reset_index(drop=True)
 
 
 def list_categories() -> list[str]:

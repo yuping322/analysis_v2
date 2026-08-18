@@ -58,11 +58,11 @@ _SH_TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")
 
 def _provider(name: str) -> Any:
     if name == "akshare":
-        from analysis_v2.data.akshare_adapter import AKShareDataSource  # noqa: PLC0415
+        from analysis_v2.data.akshare_adapter import AKShareDataSource
 
         return AKShareDataSource()
     if name == "tushare":
-        from analysis_v2.data.tushare_adapter import TushareDataSource  # noqa: PLC0415
+        from analysis_v2.data.tushare_adapter import TushareDataSource
 
         return TushareDataSource()
     message = f"unsupported provider: {name}"
@@ -137,7 +137,7 @@ def collect_once(
                     "event_rows": len(events),
                 }
             )
-        except Exception as exc:  # noqa: PERF203
+        except Exception as exc:
             LOGGER.warning("%s announcement fetch failed: %s", source_name, exc)
             diagnostics.append(
                 {

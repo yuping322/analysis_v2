@@ -11,6 +11,7 @@
   - 因子集: 用商业数据有名字的财务质量因子
   - 收益: 直接用商业数据 future_return_1d 列 (如果可用), 否则基于 close 计算
 """
+
 from __future__ import annotations
 
 import sys
@@ -32,43 +33,90 @@ from slicers import CategoricalSlicer, build_all_slicers
 # ----- 商业数据有名字的财务质量因子 (从 catalog.csv 选 cov>=0.3) -----
 COMMERCIAL_FINANCIAL = [
     # 盈利能力 (高质量)
-    "ROA1", "ROA2",
-    "grossprofit", "gross_profitability",
+    "ROA1",
+    "ROA2",
+    "grossprofit",
+    "gross_profitability",
     "DELTA_MARGIN",
     "delta_margin",
     # 成长性
-    "yoy_eps", "yoy_roe",
-    "yoy_bps", "yoy_ocfps", "yoy_op",
-    "yoy_np_q", "yoy_or_q", "yoy_op_q",
-    "yoy_orps", "yoy_tot_equity", "yoy_total_assets",
-    "yoy_eps_q", "yoy_ocfps_q", "yoy_orps_q",
-    "total_asset_growth_rate", "net_asset_growth_rate",
+    "yoy_eps",
+    "yoy_roe",
+    "yoy_bps",
+    "yoy_ocfps",
+    "yoy_op",
+    "yoy_np_q",
+    "yoy_or_q",
+    "yoy_op_q",
+    "yoy_orps",
+    "yoy_tot_equity",
+    "yoy_total_assets",
+    "yoy_eps_q",
+    "yoy_ocfps_q",
+    "yoy_orps_q",
+    "total_asset_growth_rate",
+    "net_asset_growth_rate",
     # 估值
-    "PBRATIO", "pb_ratio", "pe_ratio", "ps_ratio", "pcf_ratio",
+    "PBRATIO",
+    "pb_ratio",
+    "pe_ratio",
+    "ps_ratio",
+    "pcf_ratio",
     # 现金流
-    "cash_to_current_liability", "moneycap_assets", "ocfp",
+    "cash_to_current_liability",
+    "moneycap_assets",
+    "ocfp",
     # 应计/质量
-    "ACCRUAL", "M_SCORE", "F_SCORE",
-    "DELTA_LEVER", "DELTA_ROE", "DELTA_ROA1", "DELTA_ROA2",
-    "DLTA_LIQUID", "DELTA_CATURN", "DELTA_TURN",
-    "sue", "altman_z", "rfscore7", "maximum_margin",
+    "ACCRUAL",
+    "M_SCORE",
+    "F_SCORE",
+    "DELTA_LEVER",
+    "DELTA_ROE",
+    "DELTA_ROA1",
+    "DELTA_ROA2",
+    "DLTA_LIQUID",
+    "DELTA_CATURN",
+    "DELTA_TURN",
+    "sue",
+    "altman_z",
+    "rfscore7",
+    "maximum_margin",
     # 每股
-    "bps", "net_asset_per_share", "net_assets_per_share",
-    "retained_earnings", "retained_earnings_per_share",
-    "net_debt", "capital_reserve_fund_per_share",
-    "surplus_reserve_fund_per_share", "cash_and_equivalents_per_share",
+    "bps",
+    "net_asset_per_share",
+    "net_assets_per_share",
+    "retained_earnings",
+    "retained_earnings_per_share",
+    "net_debt",
+    "capital_reserve_fund_per_share",
+    "surplus_reserve_fund_per_share",
+    "cash_and_equivalents_per_share",
     # 安全/杠杆
-    "current_ratio", "super_quick_ratio", "quick_ratio",
-    "debt_to_equity_ratio", "debt_to_asset_ratio", "debt_asset_ratio",
-    "equity_ratio", "lt_debt_to_working_capital_ratio",
-    "leverage", "fixed_asset_ratio", "intangible_asset_ratio",
-    "operating_assets", "financial_liability_ratio",
-    "long_term_debt_ratio", "long_term_debt_to_asset_ratio",
+    "current_ratio",
+    "super_quick_ratio",
+    "quick_ratio",
+    "debt_to_equity_ratio",
+    "debt_to_asset_ratio",
+    "debt_asset_ratio",
+    "equity_ratio",
+    "lt_debt_to_working_capital_ratio",
+    "leverage",
+    "fixed_asset_ratio",
+    "intangible_asset_ratio",
+    "operating_assets",
+    "financial_liability_ratio",
+    "long_term_debt_ratio",
+    "long_term_debt_to_asset_ratio",
     "cash_flow_to_price_ratio",
     # 其他 Barra 风格
-    "DEPI", "LVGI", "AQI", "TATA", "EQ_OFFSER",
+    "DEPI",
+    "LVGI",
+    "AQI",
+    "TATA",
+    "EQ_OFFSER",
     # industry index 价格类
-    "export_yoy", "import_yoy",
+    "export_yoy",
+    "import_yoy",
 ]
 
 
@@ -89,6 +137,7 @@ def bh_fdr_qvalues(p_values: np.ndarray) -> np.ndarray:
 
 def main():
     import argparse
+
     p = argparse.ArgumentParser()
     p.add_argument("--start", default="2024-01-01")
     p.add_argument("--end", default="2026-07-01")
@@ -97,8 +146,10 @@ def main():
     args = p.parse_args()
 
     t0 = time.time()
-    out_path = Path(args.out) if args.out else (
-        Path(__file__).resolve().parent / "output" / "commercial_cond_ic.csv"
+    out_path = (
+        Path(args.out)
+        if args.out
+        else (Path(__file__).resolve().parent / "output" / "commercial_cond_ic.csv")
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -107,11 +158,15 @@ def main():
 
     factors = [f for f in COMMERCIAL_FINANCIAL if f in avail]
     if args.limit and args.limit < len(factors):
-        factors = factors[:args.limit]
+        factors = factors[: args.limit]
     print(f"待分析: {len(factors)} (缺失 {len(COMMERCIAL_FINANCIAL) - len(factors)})")
     missing = [f for f in COMMERCIAL_FINANCIAL if f not in avail]
     if missing:
-        print(f"  缺失({len(missing)}): {missing[:10]}..." if len(missing) > 10 else f"  缺失({len(missing)}): {missing}")
+        print(
+            f"  缺失({len(missing)}): {missing[:10]}..."
+            if len(missing) > 10
+            else f"  缺失({len(missing)}): {missing}"
+        )
 
     # 选 4 个核心 slicer (体积/估值/波动率/换手率) - 商业数据可能缺 vol/turn 因子
     print(f"\n窗口: {args.start} ~ {args.end}")
@@ -122,6 +177,7 @@ def main():
     # --- 预计算切片掩码 ---
     print("\n[1] 预计算切片掩码...")
     from commercial_loader import load_market_panel
+
     try:
         ohlcv = load_market_panel(args.start, args.end)
         close_ref = ohlcv.get("close", pd.DataFrame())
@@ -154,7 +210,8 @@ def main():
     try:
         ret_panel = c_get("future_return_1d", args.start, args.end)
         if ret_panel is None:
-            raise ValueError("future_return_1d missing")
+            msg = "future_return_1d missing"
+            raise ValueError(msg)
         rets_source = "future_return_1d"
     except Exception:
         close = c_get("close", args.start, args.end)
@@ -192,7 +249,11 @@ def main():
                     try:
                         # 取 mask 中在 (common dates, f_al & r_al common cols) 的子集
                         common_cols = f_al.columns.intersection(r_al.columns)
-                        mask_al = mask.reindex(index=common, columns=common_cols).fillna(False).astype(bool)
+                        mask_al = (
+                            mask.reindex(index=common, columns=common_cols)
+                            .fillna(False)
+                            .astype(bool)
+                        )
                         n_pos = int(mask_al.values.sum())
                         if n_pos < 1000:
                             continue
@@ -217,24 +278,45 @@ def main():
                         ic_mean = float(ds.mean())
                         ic_std = float(ds.std()) if n_d > 1 else 0.0
                         ic_ir = ic_mean / ic_std if ic_std > 0 else 0.0
-                        t_stat = ic_mean / (ic_std / np.sqrt(n_d)) if ic_std > 0 else 0.0
-                        p_value = 2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=n_d - 1)) if n_d > 2 else 1.0
+                        t_stat = (
+                            ic_mean / (ic_std / np.sqrt(n_d)) if ic_std > 0 else 0.0
+                        )
+                        p_value = (
+                            2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=n_d - 1))
+                            if n_d > 2
+                            else 1.0
+                        )
                         pos_frac = (ds > 0).sum() / n_d
-                        train_ic = float(ds.iloc[:n_train].mean()) if n_train > 0 else np.nan
-                        test_ic = float(ds.iloc[n_train:].mean()) if n_train < n_d else np.nan
-                        all_rows.append({
-                            "factor": fname, "slicer": sname, "slice": str(slice_name),
-                            "n_dates": n_d, "ic_mean": ic_mean, "ic_std": ic_std,
-                            "ic_ir": ic_ir, "ic_p_value": p_value, "pos_frac": pos_frac,
-                            "train_ic": train_ic, "test_ic": test_ic,
-                            "n_stocks": n_pos,
-                        })
+                        train_ic = (
+                            float(ds.iloc[:n_train].mean()) if n_train > 0 else np.nan
+                        )
+                        test_ic = (
+                            float(ds.iloc[n_train:].mean()) if n_train < n_d else np.nan
+                        )
+                        all_rows.append(
+                            {
+                                "factor": fname,
+                                "slicer": sname,
+                                "slice": str(slice_name),
+                                "n_dates": n_d,
+                                "ic_mean": ic_mean,
+                                "ic_std": ic_std,
+                                "ic_ir": ic_ir,
+                                "ic_p_value": p_value,
+                                "pos_frac": pos_frac,
+                                "train_ic": train_ic,
+                                "test_ic": test_ic,
+                                "n_stocks": n_pos,
+                            }
+                        )
                     except Exception:
                         continue
             elapsed = time.time() - t0
             f_el = time.time() - f_start
             if (i + 1) % 5 == 0 or i == len(factors) - 1:
-                print(f"  [{i+1}/{len(factors)}] {fname:<25} ({f_el:.1f}s) elapsed={elapsed:.0f}s rows={len(all_rows)}")
+                print(
+                    f"  [{i + 1}/{len(factors)}] {fname:<25} ({f_el:.1f}s) elapsed={elapsed:.0f}s rows={len(all_rows)}"
+                )
                 log_f.write(f"[OK] {fname} rows={len(all_rows)}\n")
                 log_f.flush()
         except Exception as e:
@@ -259,7 +341,7 @@ def main():
         valid["fdr_q_value"] = q_vals
         valid["fdr_significant"] = q_vals < 0.05
         n_fdr = int(valid["fdr_significant"].sum())
-        print(f"FDR 显著: {n_fdr}/{len(valid)} ({n_fdr/len(valid)*100:.1f}%)")
+        print(f"FDR 显著: {n_fdr}/{len(valid)} ({n_fdr / len(valid) * 100:.1f}%)")
 
     valid.to_csv(out_path, index=False)
     print(f"\n[OK] 保存: {out_path} ({len(valid)} rows)")
@@ -272,21 +354,28 @@ def main():
     top = top.sort_values("abs_ic", ascending=False).head(20)
     for _, r in top.iterrows():
         sig = "***" if r.get("fdr_significant") else "  "
-        print(f"  {sig} {r['factor'][:25]:<25} {r['slicer'][:12]:<12} {str(r['slice'])[:10]:<10} "
-              f"ic={r['ic_mean']:+.4f} ir={r['ic_ir']:.2f} fdr={r.get('fdr_q_value', 1):.4f} "
-              f"train={r['train_ic']:+.4f} test={r['test_ic']:+.4f}")
+        print(
+            f"  {sig} {r['factor'][:25]:<25} {r['slicer'][:12]:<12} {str(r['slice'])[:10]:<10} "
+            f"ic={r['ic_mean']:+.4f} ir={r['ic_ir']:.2f} fdr={r.get('fdr_q_value', 1):.4f} "
+            f"train={r['train_ic']:+.4f} test={r['test_ic']:+.4f}"
+        )
 
     print("\n=== 维度 FDR 显著率 ===")
     for sname, sgrp in valid.groupby("slicer"):
         sig = sgrp["fdr_significant"].sum()
-        print(f"  {sname:<20}: {sig}/{len(sgrp)} ({sig/len(sgrp)*100:.0f}%)")
+        print(f"  {sname:<20}: {sig}/{len(sgrp)} ({sig / len(sgrp) * 100:.0f}%)")
 
     print("\n=== 因子平均 |IC| (Top 10 by |IC|) ===")
-    by_f = valid.groupby("factor")["ic_mean"].apply(lambda s: float(s.abs().mean())).sort_values(ascending=False).head(10)
+    by_f = (
+        valid.groupby("factor")["ic_mean"]
+        .apply(lambda s: float(s.abs().mean()))
+        .sort_values(ascending=False)
+        .head(10)
+    )
     for f, v in by_f.items():
         print(f"  {f[:30]:<30}: |IC|={v:.4f}")
 
-    print(f"\n总耗时: {time.time()-t0:.0f}s")
+    print(f"\n总耗时: {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

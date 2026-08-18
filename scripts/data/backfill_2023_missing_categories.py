@@ -6,6 +6,7 @@ industry, macro, momentum, sentiment, strategy_a, strategy_a_novel
 
 补完后 dim_scores 2023 的 10 个全 0 维度应该自动解锁。
 """
+
 from __future__ import annotations
 
 import gc
@@ -61,12 +62,17 @@ def run_one_window(ws: str, we: str) -> dict:
     ).strftime("%Y-%m-%d")
 
     base_ds = DataSourceContext.get_data_source()
-    total_days = (datetime.strptime(we, "%Y-%m-%d") - datetime.strptime(lb_start, "%Y-%m-%d")).days
+    total_days = (
+        datetime.strptime(we, "%Y-%m-%d") - datetime.strptime(lb_start, "%Y-%m-%d")
+    ).days
 
     # 从 all_symbols.txt 加载全市场股票池
     from analysis_v2.core.config import ALL_SYMBOLS_FILE
+
     with open(ALL_SYMBOLS_FILE) as f:
-        symbols = [line.strip() for line in f if line.strip() and not line.startswith("#")]
+        symbols = [
+            line.strip() for line in f if line.strip() and not line.startswith("#")
+        ]
 
     session_ds = SessionDataSource(
         base_ds,

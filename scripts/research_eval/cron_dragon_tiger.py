@@ -8,6 +8,7 @@ Usage:
 
 Designed to run as a daily cron job. Idempotent — skips existing dates.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -18,7 +19,9 @@ from pathlib import Path
 import akshare as ak
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("cron_dragon_tiger")
 
 _AV2 = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
@@ -77,8 +80,12 @@ def backfill(start: date, end: date) -> tuple[int, int]:
 
 def main():
     ap = argparse.ArgumentParser(description="Daily dragon tiger download")
-    ap.add_argument("date", nargs="?", default=None, help="Date YYYYMMDD (default: today)")
-    ap.add_argument("--backfill", nargs=2, metavar=("START", "END"), help="Backfill range")
+    ap.add_argument(
+        "date", nargs="?", default=None, help="Date YYYYMMDD (default: today)"
+    )
+    ap.add_argument(
+        "--backfill", nargs=2, metavar=("START", "END"), help="Backfill range"
+    )
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
     if args.backfill:

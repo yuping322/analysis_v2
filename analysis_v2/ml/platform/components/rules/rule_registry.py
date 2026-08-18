@@ -247,7 +247,9 @@ class RuleChainComponent(ComponentBase):
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
         md = ctx.panel("market_data")
-        logger.info("RuleChain: applying rules (enhanced=%s) on %s", self.use_enhanced, md.shape)
+        logger.info(
+            "RuleChain: applying rules (enhanced=%s) on %s", self.use_enhanced, md.shape
+        )
         return apply_all_rules(md, use_enhanced=self.use_enhanced)
 
 

@@ -35,6 +35,7 @@ Output:
   data_cache/temp/backtest/ind_trend_eps_<run_id>/
     result.json / report.md / manifest.json
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -144,10 +145,14 @@ def build_l2_to_l1_mapping() -> dict[str, str]:
     return {**l2_to_l1, **MANUAL_L2_L1}
 
 
-def compute_momentum_sharpe(close: pd.DataFrame, window: int = MOM_WINDOW) -> pd.DataFrame:
+def compute_momentum_sharpe(
+    close: pd.DataFrame, window: int = MOM_WINDOW
+) -> pd.DataFrame:
     """Rolling Sharpe ratio = mean(ret) / std(ret) * sqrt(250)."""
     rets = close.pct_change()
-    return (rets.rolling(window).mean() / rets.rolling(window).std().replace(0, np.nan)) * np.sqrt(250)
+    return (
+        rets.rolling(window).mean() / rets.rolling(window).std().replace(0, np.nan)
+    ) * np.sqrt(250)
 
 
 def compute_davol(volume: pd.DataFrame, window: int = CROWD_WINDOW) -> pd.DataFrame:
@@ -199,7 +204,13 @@ def load_industry_daily_l1(con: duckdb.DuckDBPyConnection) -> dict[str, pd.DataF
             wdf["wv"] = wdf[col] * wdf["volume"]
             agg = (
                 wdf.groupby(["date", "l1"])
-                .apply(lambda g: g["wv"].sum() / g["volume"].sum() if g["volume"].sum() > 0 else np.nan)
+                .apply(
+                    lambda g: (
+                        g["wv"].sum() / g["volume"].sum()
+                        if g["volume"].sum() > 0
+                        else np.nan
+                    )
+                )
                 .reset_index()
             )
             agg.columns = ["date", "l1", col]
@@ -210,7 +221,9 @@ def load_industry_daily_l1(con: duckdb.DuckDBPyConnection) -> dict[str, pd.DataF
 
 def load_prosperity_l1(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     """Load fina_indicator netprofit_yoy, aggregate L2→L1, ffill to daily."""
-    mapping = pd.read_parquet("data_cache/market_data/meta/industry/fetch_date=2026-07-04/")
+    mapping = pd.read_parquet(
+        "data_cache/market_data/meta/industry/fetch_date=2026-07-04/"
+    )
     mapping["symbol"] = mapping["symbol"].str.upper()
     stock_to_l1 = mapping.set_index("symbol")["industry_l1"].to_dict()
     df = con.execute(
@@ -226,26 +239,27 @@ def load_prosperity_l1(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     df = df.dropna(subset=["l1", "netprofit_yoy"])
     df["announce_date"] = pd.to_datetime(df["report_date"]) + pd.Timedelta(days=90)
     quarterly = (
-        df.groupby(["announce_date", "l1"])["netprofit_yoy"]
-        .median()
-        .reset_index()
+        df.groupby(["announce_date", "l1"])["netprofit_yoy"].median().reset_index()
     )
     quarterly_panel = quarterly.pivot(
         index="announce_date", columns="l1", values="netprofit_yoy"
     ).sort_index()
     daily_idx = pd.date_range(START, END, freq="B")
-    prosperity = quarterly_panel.reindex(daily_idx).ffill()
-    return prosperity
+    return quarterly_panel.reindex(daily_idx).ffill()
 
 
-def load_analyst_forecast_direction(con: duckdb.DuckDBPyConnection) -> tuple[pd.DataFrame, pd.DataFrame]:
+def load_analyst_forecast_direction(
+    con: duckdb.DuckDBPyConnection,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load analyst forecast (p_change_min/max) from quarterly/forecast table.
 
     Returns a panel indexed by announce_date (ffill'd to daily), columns = L1 industries.
     direction = mean of (p_change_min + p_change_max)/2 per industry-day (capped to [-50,+50]).
     coverage cell value = number of forecast rows per industry-day (for coverage gate).
     """
-    mapping = pd.read_parquet("data_cache/market_data/meta/industry/fetch_date=2026-07-04/")
+    mapping = pd.read_parquet(
+        "data_cache/market_data/meta/industry/fetch_date=2026-07-04/"
+    )
     mapping["symbol"] = mapping["symbol"].str.upper()
     stock_to_l1 = mapping.set_index("symbol")["industry_l1"].to_dict()
 
@@ -265,18 +279,26 @@ def load_analyst_forecast_direction(con: duckdb.DuckDBPyConnection) -> tuple[pd.
     df["symbol"] = df["ts_code"].str.upper()
     df["l1"] = df["symbol"].map(stock_to_l1)
     df = df.dropna(subset=["l1"])
-    df["announce_date"] = pd.to_datetime(df["ann_date"], format="%Y%m%d", errors="coerce")
+    df["announce_date"] = pd.to_datetime(
+        df["ann_date"], format="%Y%m%d", errors="coerce"
+    )
     df = df.dropna(subset=["announce_date"])
     # Average of min/max (clip wild values to +/-50% so outliers don't skew)
-    df["change"] = ((df["p_change_min"].fillna(0) + df["p_change_max"].fillna(0)) / 2).clip(-50, 50)
+    df["change"] = (
+        (df["p_change_min"].fillna(0) + df["p_change_max"].fillna(0)) / 2
+    ).clip(-50, 50)
 
     # Aggregate per (announce_date, l1): mean(forward direction) and count(coverage)
     grp = df.groupby(["announce_date", "l1"])
     direction = grp["change"].mean().reset_index()
-    direction_panel = direction.pivot(index="announce_date", columns="l1", values="change").sort_index()
+    direction_panel = direction.pivot(
+        index="announce_date", columns="l1", values="change"
+    ).sort_index()
 
     coverage = grp.size().reset_index(name="n")
-    coverage_panel = coverage.pivot(index="announce_date", columns="l1", values="n").sort_index()
+    coverage_panel = coverage.pivot(
+        index="announce_date", columns="l1", values="n"
+    ).sort_index()
 
     # Industry-level coverage threshold:
     # require at least 3 forecasts in the latest quarter per industry to use it
@@ -290,8 +312,9 @@ def load_analyst_forecast_direction(con: duckdb.DuckDBPyConnection) -> tuple[pd.
     return direction_panel, coverage_panel
 
 
-def compute_dmi_strength(close: pd.DataFrame, high: pd.DataFrame, low: pd.DataFrame,
-                         period: int = DMI_PERIOD) -> pd.DataFrame:
+def compute_dmi_strength(
+    close: pd.DataFrame, high: pd.DataFrame, low: pd.DataFrame, period: int = DMI_PERIOD
+) -> pd.DataFrame:
     """Compute DMI composite = PDI - MDI + ADX (all cross-sectional z-scored).
 
     Uses TA-Lib if available, else pure numpy.
@@ -320,9 +343,11 @@ def compute_dmi_strength(close: pd.DataFrame, high: pd.DataFrame, low: pd.DataFr
             l = lows.iloc[:, col_idx].values
             c = close.iloc[:, col_idx].values
             try:
-                pdi, mdi, adx = talib.PLUS_DI(h, l, c, timeperiod=period), \
-                                talib.MINUS_DI(h, l, c, timeperiod=period), \
-                                talib.ADX(h, l, c, timeperiod=period)
+                pdi, mdi, adx = (
+                    talib.PLUS_DI(h, l, c, timeperiod=period),
+                    talib.MINUS_DI(h, l, c, timeperiod=period),
+                    talib.ADX(h, l, c, timeperiod=period),
+                )
                 pdi_arr[:, col_idx] = pdi
                 mdi_arr[:, col_idx] = mdi
                 adx_arr[:, col_idx] = adx
@@ -333,11 +358,14 @@ def compute_dmi_strength(close: pd.DataFrame, high: pd.DataFrame, low: pd.DataFr
         adx = pd.DataFrame(adx_arr, index=rets.index, columns=rets.columns)
     else:
         # Pure numpy DMI
-        tr = pd.concat([
-            highs - lows,
-            (highs - close.shift(1)).abs(),
-            (lows - close.shift(1)).abs()
-        ], axis=1).max(axis=1)
+        tr = pd.concat(
+            [
+                highs - lows,
+                (highs - close.shift(1)).abs(),
+                (lows - close.shift(1)).abs(),
+            ],
+            axis=1,
+        ).max(axis=1)
         tr = tr.replace(0, np.nan)
         atr = tr.rolling(period, min_periods=period).mean()
 
@@ -346,8 +374,12 @@ def compute_dmi_strength(close: pd.DataFrame, high: pd.DataFrame, low: pd.DataFr
         plus_dm = up_move.where((up_move > down_move) & (up_move > 0), 0.0)
         minus_dm = down_move.where((down_move > up_move) & (down_move > 0), 0.0)
 
-        pdi = (plus_dm.rolling(period, min_periods=period).sum() / atr * 100).replace([np.inf, -np.inf], np.nan)
-        mdi = (minus_dm.rolling(period, min_periods=period).sum() / atr * 100).replace([np.inf, -np.inf], np.nan)
+        pdi = (plus_dm.rolling(period, min_periods=period).sum() / atr * 100).replace(
+            [np.inf, -np.inf], np.nan
+        )
+        mdi = (minus_dm.rolling(period, min_periods=period).sum() / atr * 100).replace(
+            [np.inf, -np.inf], np.nan
+        )
         dx = ((pdi - mdi) / (pdi + mdi).replace(0, np.nan)).abs() * 100
         adx = dx.rolling(period, min_periods=period).mean()
 
@@ -375,10 +407,11 @@ def zscore_cross_section(panel: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def compute_crowding_blacklist(davol: pd.DataFrame, top_pct: float = CROWD_TOP_PCT) -> pd.DataFrame:
+def compute_crowding_blacklist(
+    davol: pd.DataFrame, top_pct: float = CROWD_TOP_PCT
+) -> pd.DataFrame:
     """Returns boolean panel: True = blacklisted (crowded)."""
-    threshold = davol.rank(axis=1, pct=True).gt(1 - top_pct)
-    return threshold
+    return davol.rank(axis=1, pct=True).gt(1 - top_pct)
 
 
 def compute_adx_gate(close_l1: pd.DataFrame, period: int = 14) -> pd.DataFrame:
@@ -400,13 +433,19 @@ def compute_adx_gate(close_l1: pd.DataFrame, period: int = 14) -> pd.DataFrame:
                 adx_arr[:, col_idx] = talib.ADX(h, l, c, timeperiod=period)
             except Exception:
                 continue
-        return pd.DataFrame(adx_arr, index=close_l1.index, columns=close_l1.columns) >= ADX_THRESHOLD
+        return (
+            pd.DataFrame(adx_arr, index=close_l1.index, columns=close_l1.columns)
+            >= ADX_THRESHOLD
+        )
     # Pure numpy ADX approximation
-    tr = pd.concat([
-        close_l1 - close_l1.shift(1),
-        (close_l1 - close_l1.shift(1)).abs(),
-        (close_l1.shift(1) - close_l1).abs()
-    ], axis=1).max(axis=1)
+    tr = pd.concat(
+        [
+            close_l1 - close_l1.shift(1),
+            (close_l1 - close_l1.shift(1)).abs(),
+            (close_l1.shift(1) - close_l1).abs(),
+        ],
+        axis=1,
+    ).max(axis=1)
     atr = tr.rolling(period, min_periods=period).mean()
     plus_dm = (close_l1 - close_l1.shift(1)).clip(lower=0)
     minus_dm = (close_l1.shift(1) - close_l1).clip(lower=0)
@@ -417,10 +456,15 @@ def compute_adx_gate(close_l1: pd.DataFrame, period: int = 14) -> pd.DataFrame:
     return adx >= ADX_THRESHOLD
 
 
-def compute_composite_3f(close_l1: pd.DataFrame, volume_l1: pd.DataFrame,
-                         prosperity: pd.DataFrame, direction_panel: pd.DataFrame,
-                         coverage_panel: pd.DataFrame, stock_to_l1: dict,
-                         con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+def compute_composite_3f(
+    close_l1: pd.DataFrame,
+    volume_l1: pd.DataFrame,
+    prosperity: pd.DataFrame,
+    direction_panel: pd.DataFrame,
+    coverage_panel: pd.DataFrame,
+    stock_to_l1: dict,
+    con: duckdb.DuckDBPyConnection,
+) -> pd.DataFrame:
     """Compute industry-level composite score with reversal + prosperity + trend + forecast."""
     momentum_60d = compute_momentum_sharpe(close_l1, window=MOM_WINDOW)
     crowding_davol = compute_davol(volume_l1, window=CROWD_WINDOW)
@@ -430,11 +474,13 @@ def compute_composite_3f(close_l1: pd.DataFrame, volume_l1: pd.DataFrame,
     prosper_z = zscore_cross_section(prosperity)
 
     # Industry revenue YoY (from industry_daily close panel)
-    rev_yoy, rev_qoq = compute_industry_rev_yoy_qoq(close_l1)
+    rev_yoy, _rev_qoq = compute_industry_rev_yoy_qoq(close_l1)
     rev_yoy_z = zscore_cross_section(rev_yoy)
 
     # Analyst forecast direction (slow factor, only used when coverage >= threshold)
-    forecast_z = pd.DataFrame(np.nan, index=direction_panel.index, columns=direction_panel.columns)
+    forecast_z = pd.DataFrame(
+        np.nan, index=direction_panel.index, columns=direction_panel.columns
+    )
     if not direction_panel.empty and not coverage_panel.empty:
         valid = coverage_panel >= FORECAST_MIN_COVERAGE
         forecast_z = direction_panel.where(valid, np.nan)
@@ -442,19 +488,22 @@ def compute_composite_3f(close_l1: pd.DataFrame, volume_l1: pd.DataFrame,
 
     # Composite: reversal (negative mom) + prosperity + rev_yoy + forecast
     # NaN components are treated as 0 (factor not available that day)
-    composite = (
+    return (
         -mom_z.fillna(0)
         + 0.5 * prosper_z.fillna(0)
         + 0.5 * rev_yoy_z.fillna(0)
         + 0.5 * forecast_z.fillna(0)
     )
-    return composite
 
 
-def compute_stock_composite_all(close_stock: pd.DataFrame, stock_factors: dict,
-                                    valid_stocks: list, stock_to_l1: dict,
-                                    high_stock: pd.DataFrame | None,
-                                    low_stock: pd.DataFrame | None) -> pd.DataFrame:
+def compute_stock_composite_all(
+    close_stock: pd.DataFrame,
+    stock_factors: dict,
+    valid_stocks: list,
+    stock_to_l1: dict,
+    high_stock: pd.DataFrame | None,
+    low_stock: pd.DataFrame | None,
+) -> pd.DataFrame:
     """Pre-compute composite scores for all valid_stocks across all dates.
 
     Returns DataFrame (dates × valid_stocks) with z-scored composite per stock.
@@ -464,12 +513,20 @@ def compute_stock_composite_all(close_stock: pd.DataFrame, stock_factors: dict,
     delta_roe = stock_factors.get("delta_roe")
     # Compute DMI only on the mapped/valid stock columns (not the full ~5000 universe)
     dmi_close = close_stock[valid_stocks] if valid_stocks else close_stock
-    dmi_high = high_stock[valid_stocks] if high_stock is not None and valid_stocks else high_stock
-    dmi_low = low_stock[valid_stocks] if low_stock is not None and valid_stocks else low_stock
+    dmi_high = (
+        high_stock[valid_stocks]
+        if high_stock is not None and valid_stocks
+        else high_stock
+    )
+    dmi_low = (
+        low_stock[valid_stocks] if low_stock is not None and valid_stocks else low_stock
+    )
     dmi_z = compute_dmi_strength(dmi_close, dmi_high, dmi_low)
     # Align to close_stock index (factor may have extra dates)
     yoy_eps = yoy_eps.reindex(index=close_stock.index) if yoy_eps is not None else None
-    delta_roe = delta_roe.reindex(index=close_stock.index) if delta_roe is not None else None
+    delta_roe = (
+        delta_roe.reindex(index=close_stock.index) if delta_roe is not None else None
+    )
 
     scores = pd.DataFrame(index=close_stock.index, columns=valid_stocks, dtype=float)
     for sym in valid_stocks:
@@ -498,11 +555,22 @@ def compute_stock_composite_all(close_stock: pd.DataFrame, stock_factors: dict,
 
 
 def backtest_strategy(
-    close_l1, volume_l1, close_stock, volume_stock, high_stock, low_stock,
-    stock_factors, stock_to_l1, composite_3f, adv20, returns,
+    close_l1,
+    volume_l1,
+    close_stock,
+    volume_stock,
+    high_stock,
+    low_stock,
+    stock_factors,
+    stock_to_l1,
+    composite_3f,
+    adv20,
+    returns,
     variant_name="ind_trend_eps_v1",
-    n_industries=N_INDUSTRIES, top_k_per_industry=K_STOCKS_PER_INDUSTRY,
-    rebal_days=REBAL_DAYS, use_regime_gate=True,
+    n_industries=N_INDUSTRIES,
+    top_k_per_industry=K_STOCKS_PER_INDUSTRY,
+    rebal_days=REBAL_DAYS,
+    use_regime_gate=True,
 ) -> dict:
     """Run backtest for IndustryTrendEarningsV1."""
     all_dates = sorted(
@@ -511,8 +579,15 @@ def backtest_strategy(
         .intersection(composite_3f.index)
     )
     if len(all_dates) < 60:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": 0,
-                "win_rate": 0.0, "avg_turnover": 0.0, "daily_ret": pd.Series(dtype=float)}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "n_days": 0,
+            "win_rate": 0.0,
+            "avg_turnover": 0.0,
+            "daily_ret": pd.Series(dtype=float),
+        }
 
     daily_ret = pd.Series(index=all_dates, dtype=float)
     pos: set = set()
@@ -532,7 +607,7 @@ def backtest_strategy(
     # We compute once per call; cache not needed since valid_stocks may change per industry
 
     for i, dt in enumerate(all_dates):
-        is_rebal = (i % rebal_days == 0)
+        is_rebal = i % rebal_days == 0
 
         if is_rebal:
             # Regime gate
@@ -541,7 +616,7 @@ def backtest_strategy(
                 if len(day_ret.dropna()) > 0:
                     cs_std = day_ret.std()
                     if cs_std > 0:
-                        rolling_vol = returns.iloc[max(0, i - 60):i + 1].std().mean()
+                        rolling_vol = returns.iloc[max(0, i - 60) : i + 1].std().mean()
                         if rolling_vol > 0 and cs_std > 2.5 * rolling_vol:
                             n_gate_paused += 1
                             daily_ret[dt] = np.nan
@@ -576,12 +651,16 @@ def backtest_strategy(
             # Pool stocks in selected industries
             all_liquid_stocks: set = set()
             for ind in valid_industries:
-                ind_stocks = [s for s, ind_name in stock_to_l1.items() if ind_name == ind]
+                ind_stocks = [
+                    s for s, ind_name in stock_to_l1.items() if ind_name == ind
+                ]
                 if not ind_stocks:
                     continue
                 if dt in adv20.index:
                     adv_rank = adv20.loc[dt].reindex(ind_stocks).rank(pct=True)
-                    ind_stocks = adv_rank[adv_rank >= MIN_LIQUIDITY_RANK].dropna().index.tolist()
+                    ind_stocks = (
+                        adv_rank[adv_rank >= MIN_LIQUIDITY_RANK].dropna().index.tolist()
+                    )
                 if dt in close_stock.index:
                     px = close_stock.loc[dt].reindex(ind_stocks).dropna()
                     ind_stocks = px[px >= MIN_PRICE].index.tolist()
@@ -597,10 +676,16 @@ def backtest_strategy(
             if stock_scores_all is None:
                 all_mapped_stocks = list(stock_to_l1.keys())
                 # Restrict to stocks that exist in close_stock.columns
-                all_mapped_stocks = [s for s in all_mapped_stocks if s in close_stock.columns]
+                all_mapped_stocks = [
+                    s for s in all_mapped_stocks if s in close_stock.columns
+                ]
                 stock_scores_all = compute_stock_composite_all(
-                    close_stock, stock_factors, all_mapped_stocks,
-                    stock_to_l1, high_stock, low_stock
+                    close_stock,
+                    stock_factors,
+                    all_mapped_stocks,
+                    stock_to_l1,
+                    high_stock,
+                    low_stock,
                 )
             scores = stock_scores_all
 
@@ -622,7 +707,9 @@ def backtest_strategy(
                 continue
 
             if pos:
-                turnover_sum += len(new_pos.symmetric_difference(pos)) / 2 / max(len(new_pos), 1)
+                turnover_sum += (
+                    len(new_pos.symmetric_difference(pos)) / 2 / max(len(new_pos), 1)
+                )
             pos = new_pos
             rebal_cnt += 1
 
@@ -644,9 +731,17 @@ def backtest_strategy(
     ret = daily_ret.dropna()
     n = len(ret)
     if n < 60:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": n,
-                "win_rate": 0.0, "avg_turnover": 0.0, "daily_ret": ret,
-                "n_blacklist_days": n_blacklist_days, "n_gate_paused": n_gate_paused}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "n_days": n,
+            "win_rate": 0.0,
+            "avg_turnover": 0.0,
+            "daily_ret": ret,
+            "n_blacklist_days": n_blacklist_days,
+            "n_gate_paused": n_gate_paused,
+        }
 
     ann = float(np.exp(np.log1p(ret).sum() * 252 / n) - 1)
     std = float(ret.std())
@@ -656,10 +751,18 @@ def backtest_strategy(
     mdd = float(np.min((cum - peak) / peak))
     win = float((ret > 0).mean())
     avg_turn = float(turnover_sum / max(rebal_cnt - 1, 1)) if rebal_cnt > 1 else 0.0
-    return {"ann_ret": ann, "sharpe": sharpe, "mdd": mdd, "n_days": n,
-            "win_rate": win, "avg_turnover": avg_turn, "daily_ret": ret,
-            "n_blacklist_days": n_blacklist_days, "n_gate_paused": n_gate_paused,
-            "n_rebals": rebal_cnt}
+    return {
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "n_days": n,
+        "win_rate": win,
+        "avg_turnover": avg_turn,
+        "daily_ret": ret,
+        "n_blacklist_days": n_blacklist_days,
+        "n_gate_paused": n_gate_paused,
+        "n_rebals": rebal_cnt,
+    }
 
 
 def split_is_oos(dates, is_end=IS_END):
@@ -669,13 +772,27 @@ def split_is_oos(dates, is_end=IS_END):
 
 def compute_metrics(daily_ret, label=""):
     if daily_ret is None or daily_ret.empty:
-        return {"label": label, "ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0,
-                "win_rate": 0.0, "n_days": 0, "avg_turnover": 0.0}
+        return {
+            "label": label,
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "win_rate": 0.0,
+            "n_days": 0,
+            "avg_turnover": 0.0,
+        }
     r = daily_ret.dropna()
     n = len(r)
     if n < 20:
-        return {"label": label, "ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0,
-                "win_rate": 0.0, "n_days": n, "avg_turnover": 0.0}
+        return {
+            "label": label,
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "win_rate": 0.0,
+            "n_days": n,
+            "avg_turnover": 0.0,
+        }
     ann = float(np.exp(np.log1p(r).sum() * 252 / n) - 1)
     std = float(r.std())
     sharpe = float(r.mean() / std * np.sqrt(252)) if std > 1e-10 else 0.0
@@ -683,8 +800,15 @@ def compute_metrics(daily_ret, label=""):
     peak = np.maximum.accumulate(cum)
     mdd = float(np.min((cum - peak) / peak))
     win = float((r > 0).mean())
-    return {"label": label, "ann_ret": ann, "sharpe": sharpe, "mdd": mdd,
-            "win_rate": win, "n_days": n, "avg_turnover": 0.0}
+    return {
+        "label": label,
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "win_rate": win,
+        "n_days": n,
+        "avg_turnover": 0.0,
+    }
 
 
 def benchmark_ew(returns, adv20, rebal_days=REBAL_DAYS):
@@ -695,7 +819,7 @@ def benchmark_ew(returns, adv20, rebal_days=REBAL_DAYS):
     rebal_cnt = 0
     turnover_sum = 0.0
     for i, dt in enumerate(all_dates):
-        is_rebal = (i % rebal_days == 0)
+        is_rebal = i % rebal_days == 0
         if is_rebal:
             if adv20 is not None and dt in adv20.index:
                 adv_rank = adv20.loc[dt].rank(pct=True).fillna(0.0)
@@ -704,7 +828,9 @@ def benchmark_ew(returns, adv20, rebal_days=REBAL_DAYS):
                 in_pool = returns.columns
             new_pos = set(in_pool)
             if pos:
-                turnover_sum += len(new_pos.symmetric_difference(pos)) / 2 / max(len(new_pos), 1)
+                turnover_sum += (
+                    len(new_pos.symmetric_difference(pos)) / 2 / max(len(new_pos), 1)
+                )
             pos = new_pos
             rebal_cnt += 1
         if not pos:
@@ -723,20 +849,29 @@ def benchmark_ew(returns, adv20, rebal_days=REBAL_DAYS):
 
 
 def attribution_decomposition(
-    close_l1, volume_l1, close_stock, stock_factors, stock_to_l1,
-    composite_3f, adv20, returns, high_stock, low_stock,
+    close_l1,
+    volume_l1,
+    close_stock,
+    stock_factors,
+    stock_to_l1,
+    composite_3f,
+    adv20,
+    returns,
+    high_stock,
+    low_stock,
 ) -> dict:
     """Decompose composite_3f into its components and run each as a standalone variant."""
     momentum_60d = compute_momentum_sharpe(close_l1, window=MOM_WINDOW)
     crowding_davol = compute_davol(volume_l1, window=CROWD_WINDOW)
-    prosperity = load_prosperity_l1(
-        duckdb.connect()
-    ) if "con" not in dir() else None
+    prosperity = load_prosperity_l1(duckdb.connect()) if "con" not in dir() else None
 
     components = {
         "reversal_only": -zscore_cross_section(momentum_60d),
-        "prosperity_only": 0.5 * zscore_cross_section(prosperity) if prosperity is not None else pd.DataFrame(0, index=close_l1.index, columns=close_l1.columns),
-        "rev_yoy_only": 0.5 * zscore_cross_section(compute_industry_rev_yoy_qoq(close_l1)[0]),
+        "prosperity_only": 0.5 * zscore_cross_section(prosperity)
+        if prosperity is not None
+        else pd.DataFrame(0, index=close_l1.index, columns=close_l1.columns),
+        "rev_yoy_only": 0.5
+        * zscore_cross_section(compute_industry_rev_yoy_qoq(close_l1)[0]),
     }
 
     # Try to add forecast component
@@ -744,46 +879,85 @@ def attribution_decomposition(
         con = duckdb.connect()
         direction_panel, coverage_panel = load_analyst_forecast_direction(con)
         con.close()
-        forecast_z = direction_panel.where(coverage_panel >= FORECAST_MIN_COVERAGE, np.nan)
+        forecast_z = direction_panel.where(
+            coverage_panel >= FORECAST_MIN_COVERAGE, np.nan
+        )
         forecast_z = zscore_cross_section(forecast_z).fillna(0)
         components["forecast_only"] = 0.5 * forecast_z
     except Exception:
-        components["forecast_only"] = pd.DataFrame(0, index=close_l1.index, columns=close_l1.columns)
+        components["forecast_only"] = pd.DataFrame(
+            0, index=close_l1.index, columns=close_l1.columns
+        )
 
     results = {}
     for name, comp in components.items():
         r = backtest_strategy(
-            close_l1, volume_l1, close_stock, None, high_stock, low_stock,
-            stock_factors, stock_to_l1, comp, adv20, returns,
-            variant_name=f"attr_{name}", use_regime_gate=False,
+            close_l1,
+            volume_l1,
+            close_stock,
+            None,
+            high_stock,
+            low_stock,
+            stock_factors,
+            stock_to_l1,
+            comp,
+            adv20,
+            returns,
+            variant_name=f"attr_{name}",
+            use_regime_gate=False,
         )
         results[name] = compute_metrics(r["daily_ret"], label=name)
 
     # Combined (all components)
     combined = sum(components.values())
     r = backtest_strategy(
-        close_l1, volume_l1, close_stock, None, high_stock, low_stock,
-        stock_factors, stock_to_l1, combined, adv20, returns,
-        variant_name="attr_combined", use_regime_gate=False,
+        close_l1,
+        volume_l1,
+        close_stock,
+        None,
+        high_stock,
+        low_stock,
+        stock_factors,
+        stock_to_l1,
+        combined,
+        adv20,
+        returns,
+        variant_name="attr_combined",
+        use_regime_gate=False,
     )
     results["combined"] = compute_metrics(r["daily_ret"], label="combined_all")
 
     return results
 
 
-def write_report(out_dir: Path, all_results: dict, bench_is: dict, bench_oos: dict,
-                 attribution: dict, params: dict, run_id: str):
+def write_report(
+    out_dir: Path,
+    all_results: dict,
+    bench_is: dict,
+    bench_oos: dict,
+    attribution: dict,
+    params: dict,
+    run_id: str,
+):
     lines = []
     lines.append("# IndustryTrendEarningsV1 — Backtest Report")
     lines.append("")
     lines.append(f"**Run ID**: `{run_id}`")
-    lines.append(f"**Period**: {START} ~ {END}  (IS: {START} ~ {IS_END}, OOS: {OOS_START} ~ {END})")
-    lines.append(f"**Parameters**: N={params['n_industries']}, K={params['top_k_per_industry']}, "
-                 f"R={params['rebal_days']}d, w_eps={params['w_eps']}")
+    lines.append(
+        f"**Period**: {START} ~ {END}  (IS: {START} ~ {IS_END}, OOS: {OOS_START} ~ {END})"
+    )
+    lines.append(
+        f"**Parameters**: N={params['n_industries']}, K={params['top_k_per_industry']}, "
+        f"R={params['rebal_days']}d, w_eps={params['w_eps']}"
+    )
     lines.append(f"**ADX gate threshold**: {ADX_THRESHOLD}")
-    lines.append(f"**Crowding blacklist**: top {int(CROWD_TOP_PCT*100)}% davol")
-    lines.append(f"**Forecast coverage gate**: >= {int(FORECAST_MIN_COVERAGE)} rows per (date, industry)")
-    lines.append(f"**Cost model**: COMM={COMM:.2%} SLIP={SLIP:.2%} STAMP={STAMP:.2%} (one-way {ONE_WAY_COST:.2%})")
+    lines.append(f"**Crowding blacklist**: top {int(CROWD_TOP_PCT * 100)}% davol")
+    lines.append(
+        f"**Forecast coverage gate**: >= {int(FORECAST_MIN_COVERAGE)} rows per (date, industry)"
+    )
+    lines.append(
+        f"**Cost model**: COMM={COMM:.2%} SLIP={SLIP:.2%} STAMP={STAMP:.2%} (one-way {ONE_WAY_COST:.2%})"
+    )
     lines.append("")
 
     lines.append("## 1. IS Results (2020-01 ~ 2024-12)")
@@ -791,7 +965,9 @@ def write_report(out_dir: Path, all_results: dict, bench_is: dict, bench_oos: di
     lines.append("| Variant | Sharpe | AnnRet | MDD | WinRate | n_days |")
     lines.append("|---|---:|---:|---:|---:|---:|")
     for label, m in all_results.get("is", {}).items():
-        lines.append(f"| {label} | {m['sharpe']:.3f} | {m['ann_ret']:+.2%} | {m['mdd']:.2%} | {m['win_rate']:.1%} | {m['n_days']} |")
+        lines.append(
+            f"| {label} | {m['sharpe']:.3f} | {m['ann_ret']:+.2%} | {m['mdd']:.2%} | {m['win_rate']:.1%} | {m['n_days']} |"
+        )
     lines.append("")
 
     lines.append("## 2. OOS Results (2025-01 ~ 2026-06)")
@@ -799,7 +975,9 @@ def write_report(out_dir: Path, all_results: dict, bench_is: dict, bench_oos: di
     lines.append("| Variant | Sharpe | AnnRet | MDD | WinRate | n_days |")
     lines.append("|---|---:|---:|---:|---:|---:|")
     for label, m in all_results.get("oos", {}).items():
-        lines.append(f"| {label} | {m['sharpe']:.3f} | {m['ann_ret']:+.2%} | {m['mdd']:.2%} | {m['win_rate']:.1%} | {m['n_days']} |")
+        lines.append(
+            f"| {label} | {m['sharpe']:.3f} | {m['ann_ret']:+.2%} | {m['mdd']:.2%} | {m['win_rate']:.1%} | {m['n_days']} |"
+        )
     lines.append("")
 
     lines.append("## 3. Benchmark (EW all liquid)")
@@ -807,7 +985,9 @@ def write_report(out_dir: Path, all_results: dict, bench_is: dict, bench_oos: di
     lines.append("| Period | Sharpe | AnnRet | MDD | WinRate |")
     lines.append("|---|---:|---:|---:|---:|")
     for period, m in [("IS", bench_is), ("OOS", bench_oos)]:
-        lines.append(f"| {period} | {m['sharpe']:.3f} | {m['ann_ret']:+.2%} | {m['mdd']:.2%} | {m['win_rate']:.1%} |")
+        lines.append(
+            f"| {period} | {m['sharpe']:.3f} | {m['ann_ret']:+.2%} | {m['mdd']:.2%} | {m['win_rate']:.1%} |"
+        )
     lines.append("")
 
     lines.append("## 4. Attribution Decomposition")
@@ -823,13 +1003,21 @@ def write_report(out_dir: Path, all_results: dict, bench_is: dict, bench_oos: di
     lines.append("## 5. Assessment")
     lines.append("")
     lines.append("- **Strategy is viable** if IS Sharpe ≥ 1.0 and OOS Sharpe ≥ 0.5")
-    lines.append("- **New factor adds value** if combined IS Sharpe > v1 baseline (1.197) by ≥ 0.05")
-    lines.append("- **Reversal component** (negative mom_60d) is the primary driver; prosperity/rev_yoy are secondary")
+    lines.append(
+        "- **New factor adds value** if combined IS Sharpe > v1 baseline (1.197) by ≥ 0.05"
+    )
+    lines.append(
+        "- **Reversal component** (negative mom_60d) is the primary driver; prosperity/rev_yoy are secondary"
+    )
     lines.append("- **ADX gate** should reduce false signals in ranging markets")
-    lines.append("- **Forecast direction** (eps_up_qoq) is slow — only effective at quarterly frequency")
+    lines.append(
+        "- **Forecast direction** (eps_up_qoq) is slow — only effective at quarterly frequency"
+    )
     lines.append("")
     lines.append("---")
-    lines.append(f"*Generated by ind_trend_eps_v1.py on {datetime.now(timezone.utc).isoformat()}*")
+    lines.append(
+        f"*Generated by ind_trend_eps_v1.py on {datetime.now(timezone.utc).isoformat()}*"
+    )
 
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
 
@@ -866,8 +1054,14 @@ def main():
         low_stock.columns = [s.upper() for s in low_stock.columns]
     returns = close_stock.pct_change(fill_method=None)
     adv20 = volume_stock.rolling(20, min_periods=5).mean()
-    mkt = {"close": close_stock, "volume": volume_stock, "high": high_stock,
-           "low": low_stock, "returns": returns, "adv20": adv20}
+    mkt = {
+        "close": close_stock,
+        "volume": volume_stock,
+        "high": high_stock,
+        "low": low_stock,
+        "returns": returns,
+        "adv20": adv20,
+    }
     close_stock = mkt["close"]
     volume_stock = mkt["volume"]
     high_stock = mkt.get("high")
@@ -886,7 +1080,9 @@ def main():
                 continue
             p.columns = [s.upper() for s in p.columns]
             stock_factors[name] = p
-            print(f"  factor {name}: {p.shape}, NaN={(1 - p.notna().sum().sum() / (p.shape[0] * p.shape[1])):.1%}")
+            print(
+                f"  factor {name}: {p.shape}, NaN={(1 - p.notna().sum().sum() / (p.shape[0] * p.shape[1])):.1%}"
+            )
         except Exception as e:
             print(f"  factor {name}: ERROR {e}")
 
@@ -898,7 +1094,9 @@ def main():
     print("  Loading prosperity (netprofit_yoy)...")
     try:
         prosperity = load_prosperity_l1(con)
-        print(f"  prosperity non-null dates: {prosperity.notna().any(axis=1).sum()}/{len(prosperity)}")
+        print(
+            f"  prosperity non-null dates: {prosperity.notna().any(axis=1).sum()}/{len(prosperity)}"
+        )
     except Exception as e:
         print(f"  prosperity load skipped: {e}")
         prosperity = pd.DataFrame()
@@ -907,14 +1105,22 @@ def main():
     print("  Loading analyst forecast direction...")
     try:
         direction_panel, coverage_panel = load_analyst_forecast_direction(con)
-        print(f"  forecast panel: {direction_panel.shape}, coverage >= 60%: {(coverage_panel >= FORECAST_MIN_COVERAGE).sum().sum()} cells")
+        print(
+            f"  forecast panel: {direction_panel.shape}, coverage >= 60%: {(coverage_panel >= FORECAST_MIN_COVERAGE).sum().sum()} cells"
+        )
     except Exception as e:
         print(f"  forecast load skipped: {e}")
         direction_panel = pd.DataFrame()
         coverage_panel = pd.DataFrame()
 
     composite_3f = compute_composite_3f(
-        close_l1, volume_l1, prosperity, direction_panel, coverage_panel, stock_to_l1, con
+        close_l1,
+        volume_l1,
+        prosperity,
+        direction_panel,
+        coverage_panel,
+        stock_to_l1,
+        con,
     )
     print(f"  composite_3f shape: {composite_3f.shape}")
 
@@ -924,9 +1130,11 @@ def main():
     # IS
     is_dates, _ = split_is_oos(close_stock.index)
     # Composite/prosperity/forecast use business-day indices; restrict to real overlap
-    is_dates = (is_dates.intersection(close_l1.index)
-                .intersection(composite_3f.index)
-                .intersection(returns.index))
+    is_dates = (
+        is_dates.intersection(close_l1.index)
+        .intersection(composite_3f.index)
+        .intersection(returns.index)
+    )
     is_close_l1 = close_l1.loc[is_dates]
     is_volume_l1 = volume_l1.loc[is_dates] if volume_l1 is not None else None
     is_composite = composite_3f.loc[is_dates]
@@ -939,21 +1147,36 @@ def main():
 
     # Main variant
     is_main = backtest_strategy(
-        is_close_l1, is_volume_l1,
-        is_close_stock, is_volume_stock, is_high, is_low,
-        stock_factors, stock_to_l1, is_composite, is_adv20, is_returns,
-        variant_name="ind_trend_eps_v1", use_regime_gate=True,
+        is_close_l1,
+        is_volume_l1,
+        is_close_stock,
+        is_volume_stock,
+        is_high,
+        is_low,
+        stock_factors,
+        stock_to_l1,
+        is_composite,
+        is_adv20,
+        is_returns,
+        variant_name="ind_trend_eps_v1",
+        use_regime_gate=True,
     )
-    all_results["is"] = {"ind_trend_eps_v1": compute_metrics(is_main["daily_ret"], "ind_trend_eps_v1")}
-    print(f"  IS: Sharpe={all_results['is']['ind_trend_eps_v1']['sharpe']:.3f}, "
-          f"AnnRet={all_results['is']['ind_trend_eps_v1']['ann_ret']:+.2%}, "
-          f"MDD={all_results['is']['ind_trend_eps_v1']['mdd']:.2%}")
+    all_results["is"] = {
+        "ind_trend_eps_v1": compute_metrics(is_main["daily_ret"], "ind_trend_eps_v1")
+    }
+    print(
+        f"  IS: Sharpe={all_results['is']['ind_trend_eps_v1']['sharpe']:.3f}, "
+        f"AnnRet={all_results['is']['ind_trend_eps_v1']['ann_ret']:+.2%}, "
+        f"MDD={all_results['is']['ind_trend_eps_v1']['mdd']:.2%}"
+    )
 
     # OOS
     _, oos_dates0 = split_is_oos(close_stock.index)
-    oos_dates = (oos_dates0.intersection(close_l1.index)
-                 .intersection(composite_3f.index)
-                 .intersection(returns.index))
+    oos_dates = (
+        oos_dates0.intersection(close_l1.index)
+        .intersection(composite_3f.index)
+        .intersection(returns.index)
+    )
     if len(oos_dates) > 0:
         oos_close_l1 = close_l1.loc[oos_dates]
         oos_volume_l1 = volume_l1.loc[oos_dates] if volume_l1 is not None else None
@@ -963,34 +1186,63 @@ def main():
         oos_close_stock = close_stock.loc[oos_dates]
         oos_high = high_stock.loc[oos_dates] if high_stock is not None else None
         oos_low = low_stock.loc[oos_dates] if low_stock is not None else None
-        oos_volume_stock = volume_stock.loc[oos_dates] if volume_stock is not None else None
+        oos_volume_stock = (
+            volume_stock.loc[oos_dates] if volume_stock is not None else None
+        )
 
         oos_main = backtest_strategy(
-            oos_close_l1, oos_volume_l1,
-            oos_close_stock, oos_volume_stock, oos_high, oos_low,
-            stock_factors, stock_to_l1, oos_composite, oos_adv20, oos_returns,
-            variant_name="ind_trend_eps_v1", use_regime_gate=True,
+            oos_close_l1,
+            oos_volume_l1,
+            oos_close_stock,
+            oos_volume_stock,
+            oos_high,
+            oos_low,
+            stock_factors,
+            stock_to_l1,
+            oos_composite,
+            oos_adv20,
+            oos_returns,
+            variant_name="ind_trend_eps_v1",
+            use_regime_gate=True,
         )
-        all_results["oos"] = {"ind_trend_eps_v1": compute_metrics(oos_main["daily_ret"], "ind_trend_eps_v1")}
-        print(f"  OOS: Sharpe={all_results['oos']['ind_trend_eps_v1']['sharpe']:.3f}, "
-              f"AnnRet={all_results['oos']['ind_trend_eps_v1']['ann_ret']:+.2%}, "
-              f"MDD={all_results['oos']['ind_trend_eps_v1']['mdd']:.2%}")
+        all_results["oos"] = {
+            "ind_trend_eps_v1": compute_metrics(
+                oos_main["daily_ret"], "ind_trend_eps_v1"
+            )
+        }
+        print(
+            f"  OOS: Sharpe={all_results['oos']['ind_trend_eps_v1']['sharpe']:.3f}, "
+            f"AnnRet={all_results['oos']['ind_trend_eps_v1']['ann_ret']:+.2%}, "
+            f"MDD={all_results['oos']['ind_trend_eps_v1']['mdd']:.2%}"
+        )
 
     # Benchmark
     print("\n[6b/7] Running EW benchmark...")
     bench_is_ret = benchmark_ew(is_returns, is_adv20)
-    bench_oos_ret = benchmark_ew(oos_returns if len(oos_dates) > 0 else is_returns.iloc[:0],
-                                 oos_adv20 if len(oos_dates) > 0 else is_adv20)
+    bench_oos_ret = benchmark_ew(
+        oos_returns if len(oos_dates) > 0 else is_returns.iloc[:0],
+        oos_adv20 if len(oos_dates) > 0 else is_adv20,
+    )
     bench_is = compute_metrics(bench_is_ret, "EW_IS")
     bench_oos = compute_metrics(bench_oos_ret, "EW_OOS")
-    print(f"  EW IS: Sharpe={bench_is['sharpe']:.3f}, OOS: Sharpe={bench_oos['sharpe']:.3f}")
+    print(
+        f"  EW IS: Sharpe={bench_is['sharpe']:.3f}, OOS: Sharpe={bench_oos['sharpe']:.3f}"
+    )
 
     # Attribution
     print("\n[7/7] Attribution decomposition...")
     try:
         attribution = attribution_decomposition(
-            close_l1, volume_l1, close_stock, stock_factors, stock_to_l1,
-            composite_3f, adv20, returns, high_stock, low_stock,
+            close_l1,
+            volume_l1,
+            close_stock,
+            stock_factors,
+            stock_to_l1,
+            composite_3f,
+            adv20,
+            returns,
+            high_stock,
+            low_stock,
         )
         for name, m in attribution.items():
             print(f"  {name}: IS Sharpe={m.get('sharpe', 'N/A'):.3f}")
@@ -1003,7 +1255,12 @@ def main():
     result = {
         "run_id": run_id,
         "strategy": "IndustryTrendEarningsV1",
-        "period": {"start": START, "end": END, "is_end": IS_END, "oos_start": OOS_START},
+        "period": {
+            "start": START,
+            "end": END,
+            "is_end": IS_END,
+            "oos_start": OOS_START,
+        },
         "params": {
             "n_industries": N_INDUSTRIES,
             "top_k_per_industry": K_STOCKS_PER_INDUSTRY,
@@ -1024,7 +1281,9 @@ def main():
         "exit_code": 0,
         "elapsed_seconds": round(time.time() - t0, 1),
     }
-    (out_dir / "result.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+    (out_dir / "result.json").write_text(
+        json.dumps(result, indent=2, default=str), encoding="utf-8"
+    )
 
     # manifest.json
     manifest = {
@@ -1041,15 +1300,22 @@ def main():
     }
     try:
         import subprocess
+
         manifest["git_sha"] = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], text=True, cwd=str(Path(__file__).parent.parent.parent)
+            ["git", "rev-parse", "HEAD"],
+            text=True,
+            cwd=str(Path(__file__).parent.parent.parent),
         ).strip()
     except Exception:
         pass
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, default=str), encoding="utf-8")
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, default=str), encoding="utf-8"
+    )
 
     # report.md
-    write_report(out_dir, all_results, bench_is, bench_oos, attribution, result["params"], run_id)
+    write_report(
+        out_dir, all_results, bench_is, bench_oos, attribution, result["params"], run_id
+    )
 
     print(f"\nDone in {time.time() - t0:.1f}s")
     print(f"Output: {out_dir}")

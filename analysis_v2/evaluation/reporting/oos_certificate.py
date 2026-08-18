@@ -14,7 +14,6 @@ if TYPE_CHECKING:
     import pandas as pd
 
 
-
 @dataclass
 class OOSGateConfig:
     min_windows: int = 3
@@ -78,8 +77,11 @@ def generate_oos_certificate(
     validation = config or OOSValidationConfig()
     horizon = validation.horizon
     cfg = validation.walk_forward_config or PurgedWalkForwardConfig(
-        n_splits=5, n_test=63, n_train=252,
-        embargo=max(horizon, 5), purge=horizon,
+        n_splits=5,
+        n_test=63,
+        n_train=252,
+        embargo=max(horizon, 5),
+        purge=horizon,
     )
     gates = validation.gate_config
     wf = purged_walk_forward_backtest(
@@ -106,8 +108,12 @@ def generate_oos_certificate(
             window_results=[],
         )
 
-    is_sharpes = [_metric(w, "in_sample_metrics", "sharpe_ratio") for w in wf.window_results]
-    oos_sharpes = [_metric(w, "out_of_sample_metrics", "sharpe_ratio") for w in wf.window_results]
+    is_sharpes = [
+        _metric(w, "in_sample_metrics", "sharpe_ratio") for w in wf.window_results
+    ]
+    oos_sharpes = [
+        _metric(w, "out_of_sample_metrics", "sharpe_ratio") for w in wf.window_results
+    ]
     is_sharpe = _safe_mean(is_sharpes)
     oos_sharpe = _safe_mean(oos_sharpes)
     sharpe_decay = _decay_rate(is_sharpe, oos_sharpe)
@@ -155,7 +161,9 @@ def _failure_reasons(stats: _OOSStats, gates: OOSGateConfig) -> list[str]:
     if stats.ic_decay > gates.max_decay:
         failures.append(f"IC 衰减 {stats.ic_decay:.1%} > {gates.max_decay:.0%}")
     if stats.direction < gates.min_direction_consistency:
-        failures.append(f"方向一致率 {stats.direction:.1%} < {gates.min_direction_consistency:.0%}")
+        failures.append(
+            f"方向一致率 {stats.direction:.1%} < {gates.min_direction_consistency:.0%}"
+        )
     return failures
 
 
@@ -175,7 +183,9 @@ def _decay_rate(is_value: float, oos_value: float) -> float:
     return float(max(0.0, 1.0 - abs(oos_value) / abs(is_value)))
 
 
-def _full_ic(factor_panel: pd.DataFrame, close_panel: pd.DataFrame, horizon: int) -> float:
+def _full_ic(
+    factor_panel: pd.DataFrame, close_panel: pd.DataFrame, horizon: int
+) -> float:
     returns = build_returns_panel(close_panel, periods=[horizon])[horizon]
     ic = cross_sectional_ic(factor_panel, returns, method="rank")
     return float(ic.mean()) if len(ic) else 0.0
@@ -188,7 +198,9 @@ def _window_oos_ics(
     horizon: int,
 ) -> list[float]:
     returns = build_returns_panel(close_panel, periods=[horizon])[horizon]
-    common = factor_panel.index.intersection(returns.index).intersection(close_panel.index)
+    common = factor_panel.index.intersection(returns.index).intersection(
+        close_panel.index
+    )
     factor = factor_panel.loc[common]
     rets = returns.loc[common]
     values = []
@@ -208,7 +220,7 @@ def _window_oos_ics(
             end = int(test_end)
             if end <= start or start >= len(common):
                 continue
-            idx = common[start:min(end, len(common))]
+            idx = common[start : min(end, len(common))]
         if len(idx) < 5:
             continue
         ic = cross_sectional_ic(factor.loc[idx], rets.loc[idx], method="rank")

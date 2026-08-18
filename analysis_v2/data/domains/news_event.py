@@ -31,7 +31,9 @@ class NewsEventDataMixin(DomainMixin):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        return _read_sentiment_table(self, "industry_news_sentiment", "industry", industry, start_date, end_date)
+        return _read_sentiment_table(
+            self, "industry_news_sentiment", "industry", industry, start_date, end_date
+        )
 
     def get_concept_sentiment(
         self: Any,
@@ -39,7 +41,9 @@ class NewsEventDataMixin(DomainMixin):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        return _read_sentiment_table(self, "concept_sentiment", "concept", concept, start_date, end_date)
+        return _read_sentiment_table(
+            self, "concept_sentiment", "concept", concept, start_date, end_date
+        )
 
 
 def _read_sentiment_table(
@@ -50,7 +54,7 @@ def _read_sentiment_table(
     start_date: str | None,
     end_date: str | None,
 ) -> pd.DataFrame:
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     where: dict[str, Any] = {}
     if filter_value:

@@ -37,12 +37,25 @@ from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_
 logger = logging.getLogger(__name__)
 
 META_COLS = [
-    "instrument", "trade_date", "close", "open", "high", "low",
-    "volume", "amount", "price_no_fq", "is_suspended", "is_st",
-    "risk_flag", "is_limit", "future_return_1d",
+    "instrument",
+    "trade_date",
+    "close",
+    "open",
+    "high",
+    "low",
+    "volume",
+    "amount",
+    "price_no_fq",
+    "is_suspended",
+    "is_st",
+    "risk_flag",
+    "is_limit",
+    "future_return_1d",
 ]
 
-DATA_ROOT = Path(__file__).resolve().parent.parent / "data_cache" / "ml_data" / "factors_all"
+DATA_ROOT = (
+    Path(__file__).resolve().parent.parent / "data_cache" / "ml_data" / "factors_all"
+)
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "output" / "composite_factor"
 
 
@@ -132,7 +145,11 @@ def compute_correlation_matrix(
                 common_idx = rank_vectors[ni].index.intersection(rank_vectors[nj].index)
                 if len(common_idx) < 30:
                     continue
-                c = rank_vectors[ni].loc[common_idx].corr(rank_vectors[nj].loc[common_idx])
+                c = (
+                    rank_vectors[ni]
+                    .loc[common_idx]
+                    .corr(rank_vectors[nj].loc[common_idx])
+                )
                 mat[i, j] = mat[j, i] = c
 
         for i in range(m):
@@ -201,49 +218,64 @@ def evaluate_composite(
     )
 
     metrics = compute_enhanced_metrics(
-        {name: composite_panel}, close_panel, min_dates=10, min_stocks=30,
+        {name: composite_panel},
+        close_panel,
+        min_dates=10,
+        min_stocks=30,
     )
     returns_panel = close_panel.pct_change(fill_method=None).shift(-1)
     rets = compute_factor_returns(
-        {name: composite_panel}, returns_panel, n_quantiles=5, min_dates=30, min_stocks=30,
+        {name: composite_panel},
+        returns_panel,
+        n_quantiles=5,
+        min_dates=30,
+        min_stocks=30,
     )
 
     result = {}
     if not metrics.empty:
         m = metrics.iloc[0]
-        result.update({
-            "ic_mean": m["ic_mean"],
-            "ic_ir": m["ic_ir"],
-            "ic_pos_ratio": m["ic_pos_ratio"],
-            "ann_spread": m["ann_spread"],
-            "monotonicity": m["monotonicity"],
-            "ls_sharpe": m["ls_sharpe"],
-            "ls_max_dd": m["ls_max_dd"],
-            "turnover": m["turnover"],
-            "total_score": m["total_score"],
-            "grade": m["grade"],
-        })
+        result.update(
+            {
+                "ic_mean": m["ic_mean"],
+                "ic_ir": m["ic_ir"],
+                "ic_pos_ratio": m["ic_pos_ratio"],
+                "ann_spread": m["ann_spread"],
+                "monotonicity": m["monotonicity"],
+                "ls_sharpe": m["ls_sharpe"],
+                "ls_max_dd": m["ls_max_dd"],
+                "turnover": m["turnover"],
+                "total_score": m["total_score"],
+                "grade": m["grade"],
+            }
+        )
     if not rets.empty:
         r = rets.iloc[0]
-        result.update({
-            "annualized_spread": r["annualized_spread"],
-            "sharpe_ratio": r["sharpe_ratio"],
-            "max_drawdown": r["max_drawdown"],
-            "win_rate": r["win_rate"],
-            "spread_t_stat": r["spread_t_stat"],
-        })
+        result.update(
+            {
+                "annualized_spread": r["annualized_spread"],
+                "sharpe_ratio": r["sharpe_ratio"],
+                "max_drawdown": r["max_drawdown"],
+                "win_rate": r["win_rate"],
+                "spread_t_stat": r["spread_t_stat"],
+            }
+        )
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description="弱因子合成强因子")
     parser.add_argument("--years", type=str, default="2026", help="年份")
-    parser.add_argument("--corr-threshold", type=float, default=0.5, help="聚类相关阈值")
+    parser.add_argument(
+        "--corr-threshold", type=float, default=0.5, help="聚类相关阈值"
+    )
     parser.add_argument("--max-k", type=int, default=8, help="最大组合因子数")
     parser.add_argument("--output", type=str, default=str(OUTPUT_DIR), help="输出目录")
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
     years = [y.strip() for y in args.years.split(",")]
     output_dir = Path(args.output)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -259,7 +291,9 @@ def main():
     logger.info("=" * 60)
     logger.info("Step 2: Quick scanning all factors...")
     t0 = time.time()
-    scan_df = compute_enhanced_metrics(factor_panels, close_panel, min_dates=10, min_stocks=30)
+    scan_df = compute_enhanced_metrics(
+        factor_panels, close_panel, min_dates=10, min_stocks=30
+    )
     logger.info("Scanned %d factors in %.1fs", len(scan_df), time.time() - t0)
 
     # ── Step 3: Filter positive IC factors ──
@@ -273,7 +307,9 @@ def main():
     logger.info("Factors to invert (negative IC_IR): %d", len(invert_set))
 
     candidate_names = positive["factor"].tolist()
-    candidate_panels = {n: factor_panels[n] for n in candidate_names if n in factor_panels}
+    candidate_panels = {
+        n: factor_panels[n] for n in candidate_names if n in factor_panels
+    }
     logger.info("Candidate panels: %d", len(candidate_panels))
 
     # ── Step 4: Correlation + Clustering ──
@@ -281,10 +317,12 @@ def main():
     logger.info("Step 4: Computing correlation matrix...")
     t0 = time.time()
     names, corr_mat = compute_correlation_matrix(candidate_panels, invert_set)
-    logger.info("Correlation matrix %dx%d in %.1fs", len(names), len(names), time.time() - t0)
+    logger.info(
+        "Correlation matrix %dx%d in %.1fs", len(names), len(names), time.time() - t0
+    )
 
     logger.info("Clustering (threshold=%.1f)...", args.corr_threshold)
-    clusters, linkage = cluster_factors(names, corr_mat, args.corr_threshold)
+    clusters, _linkage = cluster_factors(names, corr_mat, args.corr_threshold)
     n_clusters = len(set(clusters))
     logger.info("Clusters: %d (from %d factors)", n_clusters, len(names))
 
@@ -295,7 +333,9 @@ def main():
     for cl in sorted(set(clusters)):
         members = [names[i] for i in range(len(names)) if clusters[i] == cl]
         members.sort(
-            key=lambda x: abs(float(positive[positive["factor"] == x]["ic_ir"].values[0])),
+            key=lambda x: abs(
+                float(positive[positive["factor"] == x]["ic_ir"].values[0])
+            ),
             reverse=True,
         )
         cluster_map[cl] = members
@@ -306,7 +346,13 @@ def main():
         members = cluster_map[cl]
         best = members[0]
         ic_ir_val = float(positive[positive["factor"] == best]["ic_ir"].values[0])
-        logger.info("  Cluster %2d (%2d members): %-40s |IC_IR|=%.4f", cl, len(members), best, abs(ic_ir_val))
+        logger.info(
+            "  Cluster %2d (%2d members): %-40s |IC_IR|=%.4f",
+            cl,
+            len(members),
+            best,
+            abs(ic_ir_val),
+        )
 
     # ── Step 6: Z-score normalize ──
     logger.info("=" * 60)
@@ -341,12 +387,16 @@ def main():
     results = []
 
     for scheme in ["ew", "icir", "ir"]:
-        logger.info("Building composite with scheme=%s, %d factors...", scheme, len(all_combo))
+        logger.info(
+            "Building composite with scheme=%s, %d factors...", scheme, len(all_combo)
+        )
         t0 = time.time()
         composite = build_composite(all_combo, scheme, zscore_panels, weights)
         logger.info("Built in %.1fs", time.time() - t0)
 
-        eval_result = evaluate_composite(composite, close_panel, name=f"composite_{scheme}")
+        eval_result = evaluate_composite(
+            composite, close_panel, name=f"composite_{scheme}"
+        )
         eval_result["scheme"] = scheme
         eval_result["n_factors"] = len(all_combo)
         eval_result["factors"] = ",".join(all_combo)
@@ -390,8 +440,12 @@ def main():
         for combo in combinations(pool, k):
             for scheme in ["ew", "icir", "ir"]:
                 try:
-                    composite = build_composite(list(combo), scheme, zscore_panels, weights)
-                    eval_result = evaluate_composite(composite, close_panel, name="combo")
+                    composite = build_composite(
+                        list(combo), scheme, zscore_panels, weights
+                    )
+                    eval_result = evaluate_composite(
+                        composite, close_panel, name="combo"
+                    )
                     eval_result["scheme"] = scheme
                     eval_result["k"] = k
                     eval_result["factors"] = ",".join(combo)
@@ -409,18 +463,28 @@ def main():
         for _, row in top10.iterrows():
             logger.info(
                 "  k=%d scheme=%s score=%.1f grade=%s IC=%.4f IR=%.4f spread=%.4f sharpe=%.2f | %s",
-                row["k"], row["scheme"], row["total_score"], row.get("grade", "?"),
-                row["ic_mean"], row["ic_ir"], row.get("annualized_spread", 0),
-                row.get("sharpe_ratio", 0), row["factors"],
+                row["k"],
+                row["scheme"],
+                row["total_score"],
+                row.get("grade", "?"),
+                row["ic_mean"],
+                row["ic_ir"],
+                row.get("annualized_spread", 0),
+                row.get("sharpe_ratio", 0),
+                row["factors"],
             )
 
     # ── Step 10: Compare with best individual factor ──
     logger.info("=" * 60)
     logger.info("Step 10: Comparison — Composite vs Best Individual")
     best_individual = scan_df.loc[scan_df["total_score"].idxmax()]
-    logger.info("Best individual: %s (score=%.1f, IC=%.4f, IR=%.4f)",
-                 best_individual["factor"], best_individual["total_score"],
-                 best_individual["ic_mean"], best_individual["ic_ir"])
+    logger.info(
+        "Best individual: %s (score=%.1f, IC=%.4f, IR=%.4f)",
+        best_individual["factor"],
+        best_individual["total_score"],
+        best_individual["ic_mean"],
+        best_individual["ic_ir"],
+    )
 
     # Save results
     results_df = pd.DataFrame(results)
@@ -429,21 +493,25 @@ def main():
     # Save cluster info
     cluster_info = []
     for cl in sorted(cluster_map):
-        for i, member in enumerate(cluster_map[cl]):
+        for _i, member in enumerate(cluster_map[cl]):
             row = positive[positive["factor"] == member].iloc[0]
-            cluster_info.append({
-                "cluster": cl,
-                "factor": member,
-                "is_selected": member == cluster_map[cl][0],
-                "ic_mean": row["ic_mean"],
-                "ic_ir": row["ic_ir"],
-                "total_score": row["total_score"],
-                "grade": row["grade"],
-            })
+            cluster_info.append(
+                {
+                    "cluster": cl,
+                    "factor": member,
+                    "is_selected": member == cluster_map[cl][0],
+                    "ic_mean": row["ic_mean"],
+                    "ic_ir": row["ic_ir"],
+                    "total_score": row["total_score"],
+                    "grade": row["grade"],
+                }
+            )
     pd.DataFrame(cluster_info).to_csv(output_dir / "cluster_info.csv", index=False)
 
     # Save selected factors
-    pd.DataFrame({"factor": selected}).to_csv(output_dir / "selected_factors.csv", index=False)
+    pd.DataFrame({"factor": selected}).to_csv(
+        output_dir / "selected_factors.csv", index=False
+    )
 
     logger.info("=" * 60)
     logger.info("Done! Results saved to %s", output_dir)

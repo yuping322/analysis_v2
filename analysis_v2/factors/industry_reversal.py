@@ -101,7 +101,9 @@ class BaseIndustryReversalFactor(FactorBase):
                 end = pd.Timestamp(end_date)
             else:
                 end = pd.Timestamp.today()
-            start = end - pd.Timedelta(days=(count + window + 10) * 2)  # buffer for non-trading days
+            start = end - pd.Timedelta(
+                days=(count + window + 10) * 2
+            )  # buffer for non-trading days
             ind_df = self.data_source.get_industry_daily(
                 industry, start_date=start.strftime("%Y-%m-%d"), end_date=end_date
             )
@@ -132,9 +134,7 @@ class BaseIndustryReversalFactor(FactorBase):
 
         return reversal
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return self._compute_industry_reversal(
             symbol, self.lookback_window, end_date=end_date, **kwargs
         )
@@ -179,6 +179,7 @@ class IndustryReversal20dFactor(BaseIndustryReversalFactor):
     个股所属行业过去 20 日收益的负值。
     行业表现越差（收益越负），反转得分越高。
     """
+
     name = "industry_reversal_20d"
     lookback_window = 20
     description = "20日行业反转效应"
@@ -206,6 +207,7 @@ class IndustryReversal60dFactor(BaseIndustryReversalFactor):
     个股所属行业过去 60 日收益的负值。
     比 20 日版本更关注中期反转，对短期噪音不敏感。
     """
+
     name = "industry_reversal_60d"
     lookback_window = 60
     description = "60日行业反转效应"

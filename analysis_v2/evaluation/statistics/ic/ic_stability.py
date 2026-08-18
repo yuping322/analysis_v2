@@ -236,9 +236,11 @@ def run_ic_stability_analysis(
     )
 
     df["stability_score"] = df.apply(
-        lambda r: abs(r["roll_icir_mean"])
-        * (r["pos_pct"] / 100)
-        / max(r["roll_icir_std"], 0.01),
+        lambda r: (
+            abs(r["roll_icir_mean"])
+            * (r["pos_pct"] / 100)
+            / max(r["roll_icir_std"], 0.01)
+        ),
         axis=1,
     )
     df = df.sort_values("stability_score", ascending=False).reset_index(drop=True)

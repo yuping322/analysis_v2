@@ -49,11 +49,12 @@ REBALANCES = ["5d", "10d", "20d"]
 COST_BP = 0.8
 
 SME_PREFIXES = {"002", "003"}
-CIRC_MV_MIN = 50_000    # 5亿 in 万元
-CIRC_MV_MAX = 3_000_000 # 300亿 in 万元
+CIRC_MV_MIN = 50_000  # 5亿 in 万元
+CIRC_MV_MAX = 3_000_000  # 300亿 in 万元
 
 
 # ── Data Loading ────────────────────────────────────────────────────────
+
 
 def load_sme_market_data(
     start_ymd: str = "2024-01-02",
@@ -78,9 +79,19 @@ def load_sme_market_data(
     sme_cols = sorted(set(sme_codes) & set(ts_col))
     logger.info("SME board stocks: %d out of %d", len(sme_cols), len(ts_col))
 
-    for key in ["close", "circ_mv", "high", "low", "volume", "amount",
-                "pb", "turnover_rate_f", "large_net_inflow",
-                "dv_ttm", "pe_ratio"]:
+    for key in [
+        "close",
+        "circ_mv",
+        "high",
+        "low",
+        "volume",
+        "amount",
+        "pb",
+        "turnover_rate_f",
+        "large_net_inflow",
+        "dv_ttm",
+        "pe_ratio",
+    ]:
         if key in panels and isinstance(panels[key], pd.DataFrame):
             avail = [c for c in sme_cols if c in panels[key].columns]
             panels[key] = panels[key][avail]
@@ -89,8 +100,9 @@ def load_sme_market_data(
     logger.info("Loading HS300 index data...")
     try:
         idf = _load_daily("index_daily", start_ymd, end_ymd)
-        hs300 = idf[idf["index_code"].str.upper().isin(
-            ["000300.SH", "000300.XSHG"])].copy()
+        hs300 = idf[
+            idf["index_code"].str.upper().isin(["000300.SH", "000300.XSHG"])
+        ].copy()
         hs300 = hs300.set_index("date")["close"].sort_index()
         hs300 = hs300.reindex(panels["close"].index).ffill()
         panels["hs300"] = hs300
@@ -104,12 +116,12 @@ def load_sme_market_data(
 
 # ── Strategy Factor Builders ────────────────────────────────────────────
 
+
 def build_wc1_smallcap_factor(panels: dict) -> pd.DataFrame:
     """43小市值再优化: -circ_mv with market-cap filter."""
     circ_mv = panels["circ_mv"].copy()
     mask = (circ_mv >= CIRC_MV_MIN) & (circ_mv <= CIRC_MV_MAX)
-    factor = -circ_mv.where(mask, np.nan)
-    return factor
+    return -circ_mv.where(mask, np.nan)
 
 
 def build_wc2_highwinrate_factor(panels: dict) -> pd.DataFrame:
@@ -122,20 +134,32 @@ def build_wc2_highwinrate_factor(panels: dict) -> pd.DataFrame:
         timing = pd.Series(1.0, index=hs300.index)
         timing[hs300 < ma20] = 0.625  # 50/80 = cash buffer adjustment
         factor = factor.mul(timing, axis=0)
-        logger.info("HS300 timing: above MA20=%.1f%% of days",
-                     (hs300 >= ma20).mean() * 100)
+        logger.info(
+            "HS300 timing: above MA20=%.1f%% of days", (hs300 >= ma20).mean() * 100
+        )
     return factor
 
 
 # ── ETF Strategy ────────────────────────────────────────────────────────
 
+
 def try_load_etf_data() -> pd.DataFrame | None:
     """Try to load ETF price data for the 14 strategy ETFs."""
     etf_codes = [
-        "161725.XSHE", "159992.XSHE", "560080.XSHG", "515700.XSHG",
-        "515250.XSHG", "515790.XSHG", "515880.XSHG", "159819.XSHE",
-        "512720.XSHG", "159740.XSHE", "159985.XSHE", "162411.XSHE",
-        "518880.XSHG", "513100.XSHG",
+        "161725.XSHE",
+        "159992.XSHE",
+        "560080.XSHG",
+        "515700.XSHG",
+        "515250.XSHG",
+        "515790.XSHG",
+        "515880.XSHG",
+        "159819.XSHE",
+        "512720.XSHG",
+        "159740.XSHE",
+        "159985.XSHE",
+        "162411.XSHE",
+        "518880.XSHG",
+        "513100.XSHG",
     ]
     try:
         base = MARKET_DATA_DIR / "daily" / "etf_hist"
@@ -183,6 +207,7 @@ def _etf_momentum(prices: np.ndarray) -> float:
 
 # ── Backtest Runner ─────────────────────────────────────────────────────
 
+
 def run_webcli_backtests(panels: dict, etf_df: pd.DataFrame | None) -> dict:
     """Run backtests for all webcli strategies."""
     results: dict = {}
@@ -203,9 +228,11 @@ def run_webcli_backtests(panels: dict, etf_df: pd.DataFrame | None) -> dict:
             results[sname][plabel] = {}
             for rebalance in REBALANCES:
                 bt = run_bt(
-                    close=c_slice, factor=f_slice,
+                    close=c_slice,
+                    factor=f_slice,
                     top_k=sconfig["top_k"],
-                    rebalance=rebalance, cost_bp=COST_BP,
+                    rebalance=rebalance,
+                    cost_bp=COST_BP,
                 )
                 results[sname][plabel][rebalance] = bt.to_dict()
 
@@ -216,6 +243,7 @@ def run_webcli_backtests(panels: dict, etf_df: pd.DataFrame | None) -> dict:
 
 
 # ── Load Platform Results ───────────────────────────────────────────────
+
 
 def load_platform_results() -> pd.DataFrame | None:
     """Load existing 98-strategy comparison results."""
@@ -231,6 +259,7 @@ def load_platform_results() -> pd.DataFrame | None:
 
 # ── Report ──────────────────────────────────────────────────────────────
 
+
 def print_report(webcli_results: dict, platform_df: pd.DataFrame | None):
     """Print comparison report."""
     # Collect webcli rows
@@ -239,10 +268,14 @@ def print_report(webcli_results: dict, platform_df: pd.DataFrame | None):
         for plabel, rebalances in periods.items():
             for rebalance, metrics in rebalances.items():
                 if metrics:
-                    web_rows.append({
-                        "strategy": sname, "period": plabel,
-                        "rebalance": rebalance, **metrics,
-                    })
+                    web_rows.append(
+                        {
+                            "strategy": sname,
+                            "period": plabel,
+                            "rebalance": rebalance,
+                            **metrics,
+                        }
+                    )
     web_df = pd.DataFrame(web_rows) if web_rows else pd.DataFrame()
 
     # Print webcli details
@@ -252,15 +285,19 @@ def print_report(webcli_results: dict, platform_df: pd.DataFrame | None):
     if not web_df.empty:
         for sname in sorted(web_df["strategy"].unique()):
             sd = web_df[web_df["strategy"] == sname]
-            print(f"\n{'─'*70}")
+            print(f"\n{'─' * 70}")
             print(f"  {sname}")
-            print(f"{'─'*70}")
-            print(f"{'Period':<12} {'Reb':<6} {'AnnRet':>9} {'Sharpe':>8} {'MDD':>9} {'WinRate':>9}")
+            print(f"{'─' * 70}")
+            print(
+                f"{'Period':<12} {'Reb':<6} {'AnnRet':>9} {'Sharpe':>8} {'MDD':>9} {'WinRate':>9}"
+            )
             print("-" * 60)
             for _, row in sd.sort_values(["period", "rebalance"]).iterrows():
-                print(f"{row['period']:<12} {row['rebalance']:<6} "
-                      f"{row['annual_return']:>8.1%} {row['sharpe_ratio']:>7.2f} "
-                      f"{row['max_drawdown']:>8.1%} {row['win_rate']:>8.1%}")
+                print(
+                    f"{row['period']:<12} {row['rebalance']:<6} "
+                    f"{row['annual_return']:>8.1%} {row['sharpe_ratio']:>7.2f} "
+                    f"{row['max_drawdown']:>8.1%} {row['win_rate']:>8.1%}"
+                )
 
     # Compare with platform top 5
     print("\n" + "=" * 80)
@@ -275,23 +312,31 @@ def print_report(webcli_results: dict, platform_df: pd.DataFrame | None):
             web_top = web_df[wm].sort_values("annual_return", ascending=False)
 
             print(f"\n  --- {period} (20d rebalance) ---")
-            print(f"  {'Source':<8} {'Strategy':<28} {'AnnRet':>9} {'Sharpe':>8} {'MDD':>9}")
-            print(f"  {'-'*62}")
+            print(
+                f"  {'Source':<8} {'Strategy':<28} {'AnnRet':>9} {'Sharpe':>8} {'MDD':>9}"
+            )
+            print(f"  {'-' * 62}")
 
             for _, row in web_top.iterrows():
-                print(f"  {'WEB':<8} {row['strategy']:<28} {row['annual_return']:>8.1%} "
-                      f"{row['sharpe_ratio']:>7.2f} {row['max_drawdown']:>8.1%}")
+                print(
+                    f"  {'WEB':<8} {row['strategy']:<28} {row['annual_return']:>8.1%} "
+                    f"{row['sharpe_ratio']:>7.2f} {row['max_drawdown']:>8.1%}"
+                )
 
             for _, row in plat_top.iterrows():
-                print(f"  {'PLAT':<8} {row['strategy']:<28} {row['annual_return']:>8.1%} "
-                      f"{row['sharpe_ratio']:>7.2f} {row['max_drawdown']:>8.1%}")
+                print(
+                    f"  {'PLAT':<8} {row['strategy']:<28} {row['annual_return']:>8.1%} "
+                    f"{row['sharpe_ratio']:>7.2f} {row['max_drawdown']:>8.1%}"
+                )
 
     # JQ reference comparison
     print("\n" + "=" * 80)
     print("  REFERENCE: JQ Results vs Platform Webcli Run (20d)")
     print("=" * 80)
-    print(f"  {'Strategy':<30} {'JQ AnnRet':>10} {'Plat AnnRet':>12} {'JQ Sharpe':>10} {'Plat Sharpe':>12}")
-    print(f"  {'-'*74}")
+    print(
+        f"  {'Strategy':<30} {'JQ AnnRet':>10} {'Plat AnnRet':>12} {'JQ Sharpe':>10} {'Plat Sharpe':>12}"
+    )
+    print(f"  {'-' * 74}")
 
     jq_ref = {
         "WC1_SmallCap": ("43小市值再优化", 0.9229, 3.02),
@@ -300,26 +345,41 @@ def print_report(webcli_results: dict, platform_df: pd.DataFrame | None):
     }
 
     for sname, (dname, jq_ann, jq_shp) in jq_ref.items():
-        wm = (web_df["strategy"] == sname) & (web_df["period"] == "2024全年") & (web_df["rebalance"] == "20d")
+        wm = (
+            (web_df["strategy"] == sname)
+            & (web_df["period"] == "2024全年")
+            & (web_df["rebalance"] == "20d")
+        )
         plat_ann = web_df.loc[wm, "annual_return"].iloc[0] if wm.any() else 0
         plat_shp = web_df.loc[wm, "sharpe_ratio"].iloc[0] if wm.any() else 0
         note = "" if wm.any() else " (no data)"
-        print(f"  {dname:<30} {jq_ann:>9.1%} {plat_ann:>11.1%} {jq_shp:>9.2f} {plat_shp:>11.2f}{note}")
+        print(
+            f"  {dname:<30} {jq_ann:>9.1%} {plat_ann:>11.1%} {jq_shp:>9.2f} {plat_shp:>11.2f}{note}"
+        )
 
-    print("\n  Note: JQ results are from 2014-2024, platform results are from 2024-2026.")
-    print("  Different time periods, universes, and methodologies affect comparability.")
-    print("  The platform run uses the same backtest engine (long-only, top-K, no stop-loss,")
+    print(
+        "\n  Note: JQ results are from 2014-2024, platform results are from 2024-2026."
+    )
+    print(
+        "  Different time periods, universes, and methodologies affect comparability."
+    )
+    print(
+        "  The platform run uses the same backtest engine (long-only, top-K, no stop-loss,"
+    )
     print("  T+1 execution) for all strategies for fair comparison.")
 
 
 # ── Main ────────────────────────────────────────────────────────────────
+
 
 def main():
     t0 = time.time()
 
     # 1. Load data
     panels = load_sme_market_data()
-    logger.info("Data: %d dates, %d SME stocks", len(panels["close"]), panels["close"].shape[1])
+    logger.info(
+        "Data: %d dates, %d SME stocks", len(panels["close"]), panels["close"].shape[1]
+    )
 
     # 2. Try ETF data
     etf_df = try_load_etf_data()

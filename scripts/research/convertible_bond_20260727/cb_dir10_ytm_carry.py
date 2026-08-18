@@ -4,6 +4,7 @@
 价格接近面值（100）但有较高剩余利息 → 持有到期收益可观。
 策略：到期日 < 6 月 + YTM > 5% 阈值 → 做多。
 """
+
 from __future__ import annotations
 
 import sys
@@ -14,7 +15,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -24,8 +27,9 @@ def _load_cached(table: str) -> pd.DataFrame | None:
     return None
 
 
-def compute_ytm_proxy(close: float, conv_price: float, maturity_years: float,
-                       coupon_rate: float = 0.005) -> float:
+def compute_ytm_proxy(
+    close: float, conv_price: float, maturity_years: float, coupon_rate: float = 0.005
+) -> float:
     """简化 YTM 计算（假设面值 100，债券平价）。
 
     YTM ≈ (100/close - 1) / maturity_years + coupon_rate
@@ -36,15 +40,25 @@ def compute_ytm_proxy(close: float, conv_price: float, maturity_years: float,
 
 
 def analyze_ytm_carry(
-    daily: pd.DataFrame, universe: pd.DataFrame, start: str, end: str,
-    ytm_threshold: float = 0.05, maturity_months: int = 6,
+    daily: pd.DataFrame,
+    universe: pd.DataFrame,
+    start: str,
+    end: str,
+    ytm_threshold: float = 0.05,
+    maturity_months: int = 6,
 ) -> dict:
     """临到期 + 高 YTM 券的持有到期收益。"""
     universe = universe.copy()
-    universe["maturity_date"] = pd.to_datetime(universe.get("maturity_date"), errors="coerce")
+    universe["maturity_date"] = pd.to_datetime(
+        universe.get("maturity_date"), errors="coerce"
+    )
     universe["conv_price"] = pd.to_numeric(universe.get("conv_price"), errors="coerce")
-    universe["coupon_rate"] = pd.to_numeric(universe.get("coupon_rate"), errors="coerce").fillna(0.5)
-    universe = universe[universe["maturity_date"].notna() & universe["conv_price"].notna()]
+    universe["coupon_rate"] = pd.to_numeric(
+        universe.get("coupon_rate"), errors="coerce"
+    ).fillna(0.5)
+    universe = universe[
+        universe["maturity_date"].notna() & universe["conv_price"].notna()
+    ]
 
     if universe.empty:
         return {"error": "no universe data"}
@@ -84,7 +98,9 @@ def analyze_ytm_carry(
             if entry_price <= 50 or entry_price > 150:
                 continue
 
-            ytm = compute_ytm_proxy(entry_price, conv_price, years_to_maturity, coupon_rate)
+            ytm = compute_ytm_proxy(
+                entry_price, conv_price, years_to_maturity, coupon_rate
+            )
             if ytm < ytm_threshold:
                 continue
 
@@ -92,15 +108,17 @@ def analyze_ytm_carry(
             exit_price = 100.0
             ret = exit_price / entry_price - 1
 
-            records.append({
-                "ts_code": ts_code,
-                "entry_date": str(entry_date.date()),
-                "maturity": str(maturity.date()),
-                "entry_price": float(entry_price),
-                "ytm_at_entry": float(ytm),
-                "years_to_maturity": float(years_to_maturity),
-                "carry_ret": float(ret),
-            })
+            records.append(
+                {
+                    "ts_code": ts_code,
+                    "entry_date": str(entry_date.date()),
+                    "maturity": str(maturity.date()),
+                    "entry_price": float(entry_price),
+                    "ytm_at_entry": float(ytm),
+                    "years_to_maturity": float(years_to_maturity),
+                    "carry_ret": float(ret),
+                }
+            )
 
     if not records:
         return {"error": "no YTM signals"}
@@ -137,8 +155,9 @@ def main() -> int:
 
     daily["trade_date"] = pd.to_datetime(daily["trade_date"])
 
-    stats = analyze_ytm_carry(daily, universe, start, end,
-                              ytm_threshold=0.03, maturity_months=12)
+    stats = analyze_ytm_carry(
+        daily, universe, start, end, ytm_threshold=0.03, maturity_months=12
+    )
 
     kill_pass = False
     if "hit_rate" in stats and "avg_carry_ret" in stats:

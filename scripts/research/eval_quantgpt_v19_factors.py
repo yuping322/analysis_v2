@@ -15,6 +15,7 @@
 
 输出三件套到 data_cache/temp/research/factor_variants_quantgpt_v19_v2/<run_id>/。
 """
+
 from __future__ import annotations
 
 import json
@@ -43,16 +44,26 @@ OUTPUT_ROOT = TEMP_REPORTS_DIR / "factor_variants_quantgpt_v19_v2"
 
 PAIRS: list[tuple[str, str, str]] = [
     # (QuantGPT 变体名, Platform 现有因子名, 差异描述)
-    ("money_flow_20_trend", "money_flow_20",
-     "累计 sum(amount,20) × 5d 上涨趋势倍数 vs MA(amount.diff(), 20)"),
-    ("vroc12_price_rev", "vroc",
-     "价格 12d ROC 取反 + 5d 动量过滤 vs 量能 ROC(12d) 取反"),
-    ("atr_6_norm", "atr_norm",
-     "SMA-ATR(6)/close vs Wilder-ATR(14)/close；短期 vs 中期"),
+    (
+        "money_flow_20_trend",
+        "money_flow_20",
+        "累计 sum(amount,20) × 5d 上涨趋势倍数 vs MA(amount.diff(), 20)",
+    ),
+    (
+        "vroc12_price_rev",
+        "vroc",
+        "价格 12d ROC 取反 + 5d 动量过滤 vs 量能 ROC(12d) 取反",
+    ),
+    (
+        "atr_6_norm",
+        "atr_norm",
+        "SMA-ATR(6)/close vs Wilder-ATR(14)/close；短期 vs 中期",
+    ),
 ]
 
 
 # ── 因子计算 ────────────────────────────────────────────
+
 
 def _tr_max(high: pd.DataFrame, low: pd.DataFrame, close: pd.DataFrame) -> pd.DataFrame:
     """逐元素 True Range：max(H-L, |H-C_prev|, |L-C_prev|)。
@@ -67,13 +78,16 @@ def _tr_max(high: pd.DataFrame, low: pd.DataFrame, close: pd.DataFrame) -> pd.Da
     return pd.DataFrame(tr_arr, index=tr1.index, columns=tr1.columns)
 
 
-def compute_money_flow_20_trend(close: pd.DataFrame, volume: pd.DataFrame,
-                                money: pd.DataFrame) -> pd.DataFrame:
+def compute_money_flow_20_trend(
+    close: pd.DataFrame, volume: pd.DataFrame, money: pd.DataFrame
+) -> pd.DataFrame:
     """QuantGPT v19 money_flow_20_trend：累计成交额 × 5d 上涨趋势倍数。"""
     total_money = money.rolling(20, min_periods=20).sum()
     up = (close > close.shift(1)).astype(float)
     up_days_5 = up.rolling(5, min_periods=5).sum()
-    trend_factor = pd.DataFrame(0.3, index=total_money.index, columns=total_money.columns)
+    trend_factor = pd.DataFrame(
+        0.3, index=total_money.index, columns=total_money.columns
+    )
     mask = up_days_5 >= 2
     trend_factor[mask] = (up_days_5[mask] / 5.0).values
     return total_money * trend_factor
@@ -88,8 +102,9 @@ def compute_vroc12_price_rev(close: pd.DataFrame) -> pd.DataFrame:
     return rev_score
 
 
-def compute_atr_6_norm(high: pd.DataFrame, low: pd.DataFrame,
-                       close: pd.DataFrame) -> pd.DataFrame:
+def compute_atr_6_norm(
+    high: pd.DataFrame, low: pd.DataFrame, close: pd.DataFrame
+) -> pd.DataFrame:
     """QuantGPT v19 atr_6_norm：SMA-ATR(6)/close。"""
     tr = _tr_max(high, low, close)
     return tr.rolling(6, min_periods=6).mean() / close
@@ -105,14 +120,16 @@ def compute_existing_vroc(volume: pd.DataFrame) -> pd.DataFrame:
     return -volume.pct_change(periods=12)
 
 
-def compute_existing_atr_norm(high: pd.DataFrame, low: pd.DataFrame,
-                              close: pd.DataFrame) -> pd.DataFrame:
+def compute_existing_atr_norm(
+    high: pd.DataFrame, low: pd.DataFrame, close: pd.DataFrame
+) -> pd.DataFrame:
     """Platform atr_norm：Wilder-ATR(14)/close。"""
     tr = _tr_max(high, low, close)
     return tr.ewm(alpha=1.0 / 14, min_periods=14, adjust=False).mean() / close
 
 
 # ── 评估 ────────────────────────────────────────────────
+
 
 def _safe_float(x, default=np.nan):
     try:
@@ -123,8 +140,9 @@ def _safe_float(x, default=np.nan):
         return default
 
 
-def evaluate_one(factor: pd.DataFrame, returns: pd.DataFrame,
-                 evaluator: FactorEval) -> dict:
+def evaluate_one(
+    factor: pd.DataFrame, returns: pd.DataFrame, evaluator: FactorEval
+) -> dict:
     """单个因子的 IC / IR / LS / coverage 评估，全 NaN safe。"""
     try:
         ic = evaluator.ic(factor, returns)
@@ -144,7 +162,11 @@ def evaluate_one(factor: pd.DataFrame, returns: pd.DataFrame,
         ls = evaluator.long_short(factor, returns, n_groups=5)
         if ls is not None and not ls.empty:
             ls_ar = _safe_float((1 + ls.mean()) ** 252 - 1)
-            ls_sr = _safe_float(ls.mean() / ls.std() * np.sqrt(252)) if ls.std() > 0 else np.nan
+            ls_sr = (
+                _safe_float(ls.mean() / ls.std() * np.sqrt(252))
+                if ls.std() > 0
+                else np.nan
+            )
             ls_md = _safe_float((ls.cumsum().cummax() - ls.cumsum()).max())
         else:
             ls_ar = ls_sr = ls_md = np.nan
@@ -160,15 +182,20 @@ def evaluate_one(factor: pd.DataFrame, returns: pd.DataFrame,
         cov = nanr = np.nan
 
     return {
-        "ic_mean": ic_mean, "ic_ir": ic_ir, "ic_t_stat": t_stat,
-        "ls_annual_ret": ls_ar, "ls_sharpe": ls_sr, "ls_maxdd": ls_md,
-        "coverage": cov, "nan_ratio": nanr,
+        "ic_mean": ic_mean,
+        "ic_ir": ic_ir,
+        "ic_t_stat": t_stat,
+        "ls_annual_ret": ls_ar,
+        "ls_sharpe": ls_sr,
+        "ls_maxdd": ls_md,
+        "coverage": cov,
+        "nan_ratio": nanr,
     }
 
 
-def compute_verdict(qgpt: dict, plat: dict,
-                    ic_threshold: float = 0.005,
-                    ir_threshold: float = 0.05) -> tuple[float, float, str]:
+def compute_verdict(
+    qgpt: dict, plat: dict, ic_threshold: float = 0.005, ir_threshold: float = 0.05
+) -> tuple[float, float, str]:
     """胜出判定。同一函数同时喂 §3 和 §6，保证两处同源。"""
     idiff = qgpt["ic_mean"] - plat["ic_mean"]
     irdiff = qgpt["ic_ir"] - plat["ic_ir"]
@@ -185,14 +212,20 @@ def compute_verdict(qgpt: dict, plat: dict,
 
 # ── 报告生成 ────────────────────────────────────────────
 
+
 def _fmt(v, fmt: str = ".4f") -> str:
     if v is None or (isinstance(v, float) and np.isnan(v)):
         return "NaN"
     return format(float(v), fmt)
 
 
-def build_report(meta: dict, eval_rows: list[dict], verdicts: dict,
-                 wf_rows: list[dict], pairs: list[tuple[str, str, str]]) -> str:
+def build_report(
+    meta: dict,
+    eval_rows: list[dict],
+    verdicts: dict,
+    wf_rows: list[dict],
+    pairs: list[tuple[str, str, str]],
+) -> str:
     lines: list[str] = []
     lines += [
         "# QuantGPT v19 因子变体对照评估报告",
@@ -264,7 +297,7 @@ def build_report(meta: dict, eval_rows: list[dict], verdicts: dict,
             f"### {qname} ↔ {pname}",
             f"- **构造差异**：{diff}",
             f"- **IC 差**：{_fmt(v.get('ic_diff'))}（量级 "
-            f"{abs(float(v.get('ic_diff', 0)))*10000:.1f} bps）",
+            f"{abs(float(v.get('ic_diff', 0))) * 10000:.1f} bps）",
             f"- **IR 差**：{_fmt(v.get('ir_diff'))}",
             f"- **结论**：**{v.get('verdict', 'N/A')}**",
         ]
@@ -304,6 +337,7 @@ def build_report(meta: dict, eval_rows: list[dict], verdicts: dict,
 
 # ── 主流程 ────────────────────────────────────────────────
 
+
 def main() -> int:
     start_time = time.time()
     run_id = (
@@ -338,8 +372,7 @@ def main() -> int:
     logger.info(f"Panel: {n_dates} dates x {n_stocks} stocks")
 
     money_panel = (
-        amount if (amount is not None and not amount.empty)
-        else (close * volume)
+        amount if (amount is not None and not amount.empty) else (close * volume)
     )
 
     # ── 2. 计算因子 ───────────────────────────────
@@ -384,7 +417,9 @@ def main() -> int:
         pm = next(r for r in eval_rows if r["factor"] == pname)
         idiff, irdiff, v = compute_verdict(qm, pm)
         verdicts[f"{qname}_vs_{pname}"] = {
-            "ic_diff": idiff, "ir_diff": irdiff, "verdict": v,
+            "ic_diff": idiff,
+            "ir_diff": irdiff,
+            "verdict": v,
         }
 
     # ── 6. Walkforward (3 折叠) ──────────────────
@@ -402,19 +437,28 @@ def main() -> int:
                 try:
                     tic = evaluator.ic(fac.loc[ts:te], fwd_returns.loc[ts:te])
                     vic = evaluator.ic(fac.loc[vs:ve], fwd_returns.loc[vs:ve])
-                    wf_rows.append({
-                        "factor": fname, "label": label,
-                        "train": f"{ts[:4]}-{te[:4]}", "test": f"{vs[:4]}-{ve[:4]}",
-                        "train_ic_mean": _safe_float(tic.mean()),
-                        "test_ic_mean": _safe_float(vic.mean()),
-                    })
+                    wf_rows.append(
+                        {
+                            "factor": fname,
+                            "label": label,
+                            "train": f"{ts[:4]}-{te[:4]}",
+                            "test": f"{vs[:4]}-{ve[:4]}",
+                            "train_ic_mean": _safe_float(tic.mean()),
+                            "test_ic_mean": _safe_float(vic.mean()),
+                        }
+                    )
                 except Exception as e:
                     logger.warning(f"WF failed {fname} {ts}-{ve}: {e}")
-                    wf_rows.append({
-                        "factor": fname, "label": label,
-                        "train": f"{ts[:4]}-{te[:4]}", "test": f"{vs[:4]}-{ve[:4]}",
-                        "train_ic_mean": np.nan, "test_ic_mean": np.nan,
-                    })
+                    wf_rows.append(
+                        {
+                            "factor": fname,
+                            "label": label,
+                            "train": f"{ts[:4]}-{te[:4]}",
+                            "test": f"{vs[:4]}-{ve[:4]}",
+                            "train_ic_mean": np.nan,
+                            "test_ic_mean": np.nan,
+                        }
+                    )
 
     # ── 7. 写三件套 ───────────────────────────────
     logger.info(f"Writing artifacts to {out_dir}")
@@ -427,9 +471,15 @@ def main() -> int:
     )
 
     result = {
-        "meta": {"pool": POOL, "start": START, "end": END,
-                 "n_stocks": n_stocks, "n_dates": n_dates, "run_at": run_at,
-                 "atr_6_norm_nan_ratio": nan_ratio_atr6},
+        "meta": {
+            "pool": POOL,
+            "start": START,
+            "end": END,
+            "n_stocks": n_stocks,
+            "n_dates": n_dates,
+            "run_at": run_at,
+            "atr_6_norm_nan_ratio": nan_ratio_atr6,
+        },
         "eval_results": eval_rows,
         "verdicts": verdicts,
         "walkforward": wf_rows,
@@ -449,7 +499,12 @@ def main() -> int:
     manifest = {
         "run_id": run_id,
         "command": "scripts/research/eval_quantgpt_v19_factors.py",
-        "parameters": {"pool": POOL, "start": START, "end": END, "max_stocks": MAX_STOCKS},
+        "parameters": {
+            "pool": POOL,
+            "start": START,
+            "end": END,
+            "max_stocks": MAX_STOCKS,
+        },
         "exit_code": 0,
         "git_sha": sha,
         "started_at": datetime.fromtimestamp(start_time, timezone.utc).isoformat(),
@@ -469,7 +524,9 @@ def main() -> int:
         )
     print("\n=== Verdicts ===")
     for key, v in verdicts.items():
-        print(f"  {key}: {v['verdict']} (IC diff={_fmt(v['ic_diff'])}, IR diff={_fmt(v['ir_diff'])})")
+        print(
+            f"  {key}: {v['verdict']} (IC diff={_fmt(v['ic_diff'])}, IR diff={_fmt(v['ir_diff'])})"
+        )
     print(f"\nReport -> {out_dir / 'report.md'}")
     print(f"Duration: {time.time() - start_time:.1f}s")
     return 0

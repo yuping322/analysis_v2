@@ -64,14 +64,14 @@ def factor_neg_slope_r2(close: pd.DataFrame, w: int) -> pd.DataFrame:
     """Factor C: -(slope * R^2) of log(close) ~ time regression, per stock per day."""
     log_close = np.log(close)
     vals = log_close.to_numpy(dtype=float, copy=True)
-    n, n_cols = vals.shape
+    n, _n_cols = vals.shape
 
     out = np.full_like(vals, np.nan)
 
     x_arr = np.arange(w, dtype=float)
     x_mean = x_arr.mean()
     xc = x_arr - x_mean
-    ss_xx = (xc ** 2).sum()
+    ss_xx = (xc**2).sum()
     ann_factor = 252.0
 
     for t in range(w - 1, n):
@@ -83,9 +83,9 @@ def factor_neg_slope_r2(close: pd.DataFrame, w: int) -> pd.DataFrame:
         yc = window - y_mean[None, :]
         ss_xy = np.nansum(xc[:, None] * yc, axis=0)
         slope = ss_xy / ss_xx
-        ss_yy = np.nansum(yc ** 2, axis=0)
+        ss_yy = np.nansum(yc**2, axis=0)
         with np.errstate(divide="ignore", invalid="ignore"):
-            r2 = (ss_xy ** 2) / (ss_xx * ss_yy)
+            r2 = (ss_xy**2) / (ss_xx * ss_yy)
             r2 = np.where(ss_yy <= 0, np.nan, r2)
         out[t] = -(slope * ann_factor) * r2
         out[t, bad] = np.nan
@@ -114,16 +114,15 @@ def cross_section_ic(factor: pd.DataFrame, fwd: pd.DataFrame) -> pd.Series:
     fr_c = fr.sub(fr.mean(axis=1), axis=0)
     rr_c = rr.sub(rr.mean(axis=1), axis=0)
     num = (fr_c * rr_c).sum(axis=1)
-    den_x = np.sqrt((fr_c ** 2).sum(axis=1))
-    den_y = np.sqrt((rr_c ** 2).sum(axis=1))
+    den_x = np.sqrt((fr_c**2).sum(axis=1))
+    den_y = np.sqrt((rr_c**2).sum(axis=1))
     with np.errstate(divide="ignore", invalid="ignore"):
         ic = num / (den_x * den_y)
     ic = ic.replace([np.inf, -np.inf], np.nan)
 
     # require min stocks per cross-section
     n_valid = f.notna().sum(axis=1)
-    ic = ic.where(n_valid >= MIN_STOCKS, np.nan)
-    return ic
+    return ic.where(n_valid >= MIN_STOCKS, np.nan)
 
 
 def ic_stats(ic: pd.Series) -> dict:
@@ -131,19 +130,29 @@ def ic_stats(ic: pd.Series) -> dict:
     n = len(ic_clean)
     if n < 5:
         return {
-            "n_dates": n, "mean_ic": np.nan, "ir": np.nan,
-            "t_stat": np.nan, "p_value": np.nan, "hit_rate": np.nan,
+            "n_dates": n,
+            "mean_ic": np.nan,
+            "ir": np.nan,
+            "t_stat": np.nan,
+            "p_value": np.nan,
+            "hit_rate": np.nan,
         }
     mean_ic = float(ic_clean.mean())
     std_ic = float(ic_clean.std(ddof=1))
     ir = mean_ic / std_ic if std_ic > 0 else np.nan
     se = std_ic / np.sqrt(n)
     t_stat = mean_ic / se if se > 0 else np.nan
-    p_value = 2 * (1 - stats.t.cdf(abs(t_stat), df=n - 1)) if not np.isnan(t_stat) else np.nan
+    p_value = (
+        2 * (1 - stats.t.cdf(abs(t_stat), df=n - 1)) if not np.isnan(t_stat) else np.nan
+    )
     hit_rate = float((ic_clean > 0).mean())
     return {
-        "n_dates": n, "mean_ic": mean_ic, "ir": ir,
-        "t_stat": t_stat, "p_value": p_value, "hit_rate": hit_rate,
+        "n_dates": n,
+        "mean_ic": mean_ic,
+        "ir": ir,
+        "t_stat": t_stat,
+        "p_value": p_value,
+        "hit_rate": hit_rate,
     }
 
 
@@ -159,8 +168,8 @@ def main() -> None:
 
     # factor family to evaluate
     families = {
-        "A_neg_pct":   lambda c, w: factor_neg_pct(c, w),
-        "B_pos_pct":   lambda c, w: factor_pos_pct(c, w),
+        "A_neg_pct": lambda c, w: factor_neg_pct(c, w),
+        "B_pos_pct": lambda c, w: factor_pos_pct(c, w),
         "C_neg_slopeR2": lambda c, w: factor_neg_slope_r2(c, w),
     }
 
@@ -178,8 +187,8 @@ def main() -> None:
                 ic = cross_section_ic(f, fwd_returns[h])
                 stats_d = ic_stats(ic)
                 all_results[fam_name][(w, h)] = stats_d
-            print(f"    done w={w} ({time.time()-fam_t0:.1f}s)")
-        print(f"[r1] family {fam_name} done in {time.time()-fam_t0:.1f}s")
+            print(f"    done w={w} ({time.time() - fam_t0:.1f}s)")
+        print(f"[r1] family {fam_name} done in {time.time() - fam_t0:.1f}s")
 
     # ── Build report ──
     print("\n[r1] building report ...")
@@ -191,19 +200,29 @@ def main() -> None:
     lines.append("# R1 — Reversal Factor IC Scan")
     lines.append("")
     lines.append(f"- **Period**: {START} → {END}")
-    lines.append(f"- **Universe**: All A-shares with ≥50% non-NaN coverage; min {MIN_STOCKS} stocks per cross-section")
+    lines.append(
+        f"- **Universe**: All A-shares with ≥50% non-NaN coverage; min {MIN_STOCKS} stocks per cross-section"
+    )
     lines.append(f"- **Lookback windows**: {LOOKBACKS}")
     lines.append(f"- **Forward horizons**: {HORIZONS}")
     lines.append("- **Factor families**:")
     lines.append("  - **A** = `-close.pct_change(w)`  (negated ROC, **reversal**)")
     lines.append("  - **B** = `+close.pct_change(w)`  (momentum, baseline)")
-    lines.append("  - **C** = `-(slope × R²)` of `log(close)~time` (annualized × 252, negated; 聚宽 style)")
-    lines.append("- **IC**: cross-sectional Spearman, per-trading-day; mean IC, IR (mean/std), t-stat, p-value, hit-rate")
+    lines.append(
+        "  - **C** = `-(slope × R²)` of `log(close)~time` (annualized × 252, negated; 聚宽 style)"
+    )
+    lines.append(
+        "- **IC**: cross-sectional Spearman, per-trading-day; mean IC, IR (mean/std), t-stat, p-value, hit-rate"
+    )
     lines.append("")
     lines.append("## Methodology notes")
     lines.append("")
-    lines.append("- **A vs C**: Factor A uses simple arithmetic ROC over the window. Factor C regresses `log(close)` on `[0..w-1]` per stock-day, then takes `slope × R²` (annualized ×252), negated. R² weighting penalizes noisy trends; A-shares commonly have low-R² noisy segments where C dampens signal — so A may not strictly dominate C.")
-    lines.append("- **Negation**: A and C are negated so that **positive factor → lower future return** (reversal reading). B is the same magnitude with opposite sign, serving as a sanity check (B IC should be ≈ −A IC).")
+    lines.append(
+        "- **A vs C**: Factor A uses simple arithmetic ROC over the window. Factor C regresses `log(close)` on `[0..w-1]` per stock-day, then takes `slope × R²` (annualized ×252), negated. R² weighting penalizes noisy trends; A-shares commonly have low-R² noisy segments where C dampens signal — so A may not strictly dominate C."
+    )
+    lines.append(
+        "- **Negation**: A and C are negated so that **positive factor → lower future return** (reversal reading). B is the same magnitude with opposite sign, serving as a sanity check (B IC should be ≈ −A IC)."
+    )
     lines.append("")
 
     for fam_name in families.keys():
@@ -212,7 +231,9 @@ def main() -> None:
         lines.append("### Mean IC")
         lines.append("")
         # table
-        header = "| lookback \\ horizon | " + " | ".join(str(h) for h in HORIZONS) + " |"
+        header = (
+            "| lookback \\ horizon | " + " | ".join(str(h) for h in HORIZONS) + " |"
+        )
         lines.append(header)
         lines.append("|" + "---|" * (len(HORIZONS) + 1))
         for w in LOOKBACKS:
@@ -259,9 +280,13 @@ def main() -> None:
     # ── Best per-family ──
     lines.append("## Best (window, horizon) per family")
     lines.append("")
-    lines.append("Ranked by |t-stat| (sign must match the family's economic direction):")
+    lines.append(
+        "Ranked by |t-stat| (sign must match the family's economic direction):"
+    )
     lines.append("")
-    lines.append("| Family | Best (w, h) | Mean IC | IR | t-stat | p-value | Hit-rate |")
+    lines.append(
+        "| Family | Best (w, h) | Mean IC | IR | t-stat | p-value | Hit-rate |"
+    )
     lines.append("|---|---|---|---|---|---|---|")
     summary_best = {}
     for fam_name in families.keys():
@@ -326,16 +351,24 @@ def main() -> None:
         lines.append("**Interpretation**:")
         lines.append("")
         if a_ic > c_ic:
-            lines.append("- The simple arithmetic `-pct_change(w)` captures reversal more directly because A-share reversal is largely driven by short-term retail herding + ±10% limit-up/down mechanics — pure return magnitude is the most actionable signal, and R² weighting actually *damps* the extreme-momentum stocks that reverse most.")
+            lines.append(
+                "- The simple arithmetic `-pct_change(w)` captures reversal more directly because A-share reversal is largely driven by short-term retail herding + ±10% limit-up/down mechanics — pure return magnitude is the most actionable signal, and R² weighting actually *damps* the extreme-momentum stocks that reverse most."
+            )
         else:
-            lines.append("- The slope×R² weighting provides noise filtering — A-shares have many trending/noisy segments and R² helps select 'genuine' trends. Pure ROC can be confused by ±10% limit moves that look like strong momentum but are mechanically extended.")
-        lines.append(f"- The best lookback for A-share reversal is **w={aw if a_ic>c_ic else cw}**, optimal forward horizon **h={ah if a_ic>c_ic else ch}**.")
+            lines.append(
+                "- The slope×R² weighting provides noise filtering — A-shares have many trending/noisy segments and R² helps select 'genuine' trends. Pure ROC can be confused by ±10% limit moves that look like strong momentum but are mechanically extended."
+            )
+        lines.append(
+            f"- The best lookback for A-share reversal is **w={aw if a_ic > c_ic else cw}**, optimal forward horizon **h={ah if a_ic > c_ic else ch}**."
+        )
         lines.append("")
 
     # ── Best overall ranking ──
     lines.append("## Top-15 (family, w, h) by |t-stat|")
     lines.append("")
-    lines.append("| Rank | Family | w | h | Mean IC | IR | t-stat | p-value | Hit-rate |")
+    lines.append(
+        "| Rank | Family | w | h | Mean IC | IR | t-stat | p-value | Hit-rate |"
+    )
     lines.append("|---|---|---|---|---|---|---|---|---|")
     flat = []
     for fam_name in families.keys():
@@ -364,7 +397,9 @@ def main() -> None:
         fam: {f"{w}_{h}": s for (w, h), s in d.items()}
         for fam, d in all_results.items()
     }
-    json_path.write_text(json.dumps(json_results, indent=2, default=float), encoding="utf-8")
+    json_path.write_text(
+        json.dumps(json_results, indent=2, default=float), encoding="utf-8"
+    )
 
     elapsed = time.time() - t0
     print(f"\n[r1] DONE in {elapsed:.1f}s")

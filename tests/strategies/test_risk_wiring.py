@@ -75,9 +75,7 @@ def test_build_risk_pipeline_empty_config_returns_defaults() -> None:
 
 def test_build_risk_pipeline_continuous_cash() -> None:
     """cash={type: continuous, min_cash_ratio: 0.2} → ContinuousCashAllocator(0.2)."""
-    meta = _meta(
-        {"risk": {"cash": {"type": "continuous", "min_cash_ratio": 0.2}}}
-    )
+    meta = _meta({"risk": {"cash": {"type": "continuous", "min_cash_ratio": 0.2}}})
     pipeline = build_risk_pipeline(meta)
     assert isinstance(pipeline.cash_allocator, ContinuousCashAllocator)
     assert pipeline.cash_allocator.min_cash_ratio == 0.2
@@ -140,9 +138,7 @@ def test_build_risk_pipeline_decay_config() -> None:
 
 def test_build_risk_pipeline_oos_config() -> None:
     """oos 块覆盖默认 OOSGateConfig 字段。"""
-    meta = _meta(
-        {"risk": {"oos": {"min_oos_sharpe": 0.8, "max_decay": 0.4}}}
-    )
+    meta = _meta({"risk": {"oos": {"min_oos_sharpe": 0.8, "max_decay": 0.4}}})
     pipeline = build_risk_pipeline(meta)
     assert isinstance(pipeline.oos_gate, OOSDeployGate)
     assert isinstance(pipeline.oos_gate.default_thresholds, OOSGateConfig)
@@ -195,9 +191,7 @@ def test_has_risk_config_true_per_subkey(subkey: str) -> None:
 def test_risk_aware_strategy_name_with_cash() -> None:
     """pipeline.cash_allocator 非空时 name 末尾加 '_cash'。"""
     inner = _mock_strategy(_make_weights())
-    pipeline = build_risk_pipeline(
-        _meta({"risk": {"cash": {"min_cash_ratio": 0.1}}})
-    )
+    pipeline = build_risk_pipeline(_meta({"risk": {"cash": {"min_cash_ratio": 0.1}}}))
     s = RiskAwareStrategy(inner=inner, pipeline=pipeline, meta=_meta())
     assert s.name == "mock_inner_cash"
 
@@ -214,9 +208,7 @@ def test_risk_aware_strategy_generate_delegates() -> None:
     """generate() 直接转发到 inner（不应用 cash）。"""
     weights = _make_weights()
     inner = _mock_strategy(weights)
-    pipeline = build_risk_pipeline(
-        _meta({"risk": {"cash": {"min_cash_ratio": 0.1}}})
-    )
+    pipeline = build_risk_pipeline(_meta({"risk": {"cash": {"min_cash_ratio": 0.1}}}))
     s = RiskAwareStrategy(inner=inner, pipeline=pipeline, meta=_meta())
     factor_panels: dict[str, pd.DataFrame] = {}
     close = _make_weights()
@@ -240,18 +232,14 @@ def test_risk_aware_strategy_apply_cash_pre_multiplies() -> None:
     """cash_allocator=ContinuousCashAllocator(0.5): row sum * regime。"""
     weights = _make_weights(n_dates=3, n_symbols=2)
     inner = _mock_strategy(weights)
-    pipeline = build_risk_pipeline(
-        _meta({"risk": {"cash": {"min_cash_ratio": 0.5}}})
-    )
+    pipeline = build_risk_pipeline(_meta({"risk": {"cash": {"min_cash_ratio": 0.5}}}))
     s = RiskAwareStrategy(inner=inner, pipeline=pipeline, meta=_meta())
     # regime=0.6 → exposure=max(0.5, 0.6)=0.6 → row sum * 0.6
     regime = pd.Series(0.6, index=weights.index)
     out = s.apply_cash(weights, regime)
     expected_sums = weights.sum(axis=1) * 0.6
     actual_sums = out.sum(axis=1)
-    pd.testing.assert_series_equal(
-        actual_sums, expected_sums, check_names=False
-    )
+    pd.testing.assert_series_equal(actual_sums, expected_sums, check_names=False)
 
 
 def test_risk_aware_strategy_check_deployment_uses_oos_gate() -> None:

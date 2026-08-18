@@ -30,8 +30,13 @@ from analysis_v2.factors.base import FactorRegistry
 # 修复后（_panel_ctx.aroon 分母统一为 window）两者应在容差内一致，见
 # TestComputeVsComputeBatchEquivalence.test_equivalence 的验证。
 SKIP_EQUIVALENCE: set[str] = {
-    "cci_10", "cci_15", "cci_20", "cci_88",
-    "plrc_6", "plrc_12", "plrc_24",
+    "cci_10",
+    "cci_15",
+    "cci_20",
+    "cci_88",
+    "plrc_6",
+    "plrc_12",
+    "plrc_24",
     "fifty_two_week_close_rank",
     "cr_20",
 }
@@ -197,7 +202,9 @@ class TestComputeBatchWithSharedCtx:
                 start_date="2024-06-01",
                 _ctx=ctx,
             )
-            assert isinstance(results[name], pd.DataFrame), f"{name}: expected DataFrame"
+            assert isinstance(results[name], pd.DataFrame), (
+                f"{name}: expected DataFrame"
+            )
         # All results should have the same columns (3 symbols)
         for name, df in results.items():
             assert df.shape[1] == 3, f"{name}: expected 3 columns, got {df.shape}"
@@ -227,7 +234,9 @@ class TestComputeVsComputeBatchEquivalence:
         f = FactorRegistry.get(name)
         return f.compute_batch(self.SYMBOLS, end_date=end_date)
 
-    def _compare(self, name: str, batch_df: pd.DataFrame, serial_dict: dict[str, pd.Series]):
+    def _compare(
+        self, name: str, batch_df: pd.DataFrame, serial_dict: dict[str, pd.Series]
+    ):
         """Compare compute() and compute_batch() results.
 
         Uses relaxed tolerance because:
@@ -263,10 +272,9 @@ class TestComputeVsComputeBatchEquivalence:
                 f"batch={b[:3].tolist()}, serial={s[:3].tolist()}"
             )
 
-    @pytest.mark.parametrize("name", [
-        n for n in BATCH_FACTORS
-        if n not in SKIP_EQUIVALENCE
-    ])
+    @pytest.mark.parametrize(
+        "name", [n for n in BATCH_FACTORS if n not in SKIP_EQUIVALENCE]
+    )
     def test_equivalence(self, name: str) -> None:
         """Batch and serial methods produce consistent results."""
         serial = self._compute_serial(name, "2024-12-31")
@@ -274,9 +282,7 @@ class TestComputeVsComputeBatchEquivalence:
         # Batch with more data (using long warmup if needed)
         if name in LONG_WARMUP_FACTORS:
             f = FactorRegistry.get(name)
-            batch_long = f.compute_batch(
-                self.SYMBOLS, end_date="2024-12-31", count=500
-            )
+            batch_long = f.compute_batch(self.SYMBOLS, end_date="2024-12-31", count=500)
             self._compare(name, batch_long, serial)
         else:
             self._compare(name, batch, serial)
@@ -330,7 +336,9 @@ class _LongFrameDataSource:
     def __init__(self, frame: pd.DataFrame):
         self._frame = frame
 
-    def get_stock_daily(self, symbols, start_date=None, end_date=None, count=None, **kwargs):
+    def get_stock_daily(
+        self, symbols, start_date=None, end_date=None, count=None, **kwargs
+    ):
         df = self._frame[self._frame["symbol"].isin(symbols)]
         if end_date is not None:
             df = df[df["date"] <= pd.Timestamp(end_date)]

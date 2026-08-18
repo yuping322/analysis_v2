@@ -75,15 +75,31 @@ def main() -> None:
         .sort_index()
     )
     idx_close = idx_close.reindex(close.index).ffill()
-    print(f"[info] 基准 {INDEX_CODE_RAW} close/n={len(idx_close)} last={idx_close.iloc[-1]:.0f}")
+    print(
+        f"[info] 基准 {INDEX_CODE_RAW} close/n={len(idx_close)} last={idx_close.iloc[-1]:.0f}"
+    )
 
     # 质量筛数据（daily_basic: pe_ttm/pb/total_mv，全 A 覆盖更全）
     sv = _read_raw("daily_basic")
     sv["symbol"] = sv["symbol"].str.lower()
     sv = sv[sv["symbol"].isin(stock_cols)]
-    pe = sv.pivot_table(index="date", columns="symbol", values="pe_ttm", aggfunc="last").reindex(close.index).ffill()
-    pb = sv.pivot_table(index="date", columns="symbol", values="pb", aggfunc="last").reindex(close.index).ffill()
-    mc = sv.pivot_table(index="date", columns="symbol", values="total_mv", aggfunc="last").reindex(close.index).ffill()
+    pe = (
+        sv.pivot_table(index="date", columns="symbol", values="pe_ttm", aggfunc="last")
+        .reindex(close.index)
+        .ffill()
+    )
+    pb = (
+        sv.pivot_table(index="date", columns="symbol", values="pb", aggfunc="last")
+        .reindex(close.index)
+        .ffill()
+    )
+    mc = (
+        sv.pivot_table(
+            index="date", columns="symbol", values="total_mv", aggfunc="last"
+        )
+        .reindex(close.index)
+        .ffill()
+    )
 
     pe_ok = (pe > 0) & (pe < 200)
     pb_ok = pb > 0
@@ -99,7 +115,9 @@ def main() -> None:
     fwd_idx = idx_close.shift(-HOLD) / idx_close - 1
     fwd_excess = fwd_ex.sub(fwd_idx, axis=0)
 
-    print(f"\n{'窗口':<6}{'n_days':>7}{'IC':>9}{'IC_std':>9}{'t-stat':>8}{'raw_IC':>9}  结论")
+    print(
+        f"\n{'窗口':<6}{'n_days':>7}{'IC':>9}{'IC_std':>9}{'t-stat':>8}{'raw_IC':>9}  结论"
+    )
     for k in WINDOWS:
         rel_past = rel / rel.shift(k) - 1  # 近k日相对跌幅（-0.1 = 跌10%相对）
         ics, ics_raw = [], []
@@ -118,12 +136,24 @@ def main() -> None:
         std = np.nanstd(ics) if len(ics) > 1 else 0.0
         t = ic / (std / np.sqrt(len(ics))) if std > 0 else 0.0
         ic_raw = np.nanmean(ics_raw) if ics_raw else float("nan")
-        verdict = "反转有效" if ic < -0.02 else "无效/平坦" if abs(ic) < 0.02 else "动量(反向)"
-        print(f"[{k:>4}]{len(ics):>7}{ic:>9.4f}{std:>9.4f}{t:>8.2f}{ic_raw:>9.4f}  {verdict}")
+        verdict = (
+            "反转有效"
+            if ic < -0.02
+            else "无效/平坦"
+            if abs(ic) < 0.02
+            else "动量(反向)"
+        )
+        print(
+            f"[{k:>4}]{len(ics):>7}{ic:>9.4f}{std:>9.4f}{t:>8.2f}{ic_raw:>9.4f}  {verdict}"
+        )
 
     # --- 6. 对有效窗口做分组单调性：Q1=跌最多(最负 rel_past) ... Q5=跌最少 ---
     print("\n\n=== 分组前向超额收益（相对基准，HOLD=20日）===")
-    print(f"{'窗口':<6}" + "".join(f'  Q{i}   ' for i in range(1, 6)) + "     Q1-Q5   t(Q1-Q5)")
+    print(
+        f"{'窗口':<6}"
+        + "".join(f"  Q{i}   " for i in range(1, 6))
+        + "     Q1-Q5   t(Q1-Q5)"
+    )
     for k in WINDOWS:
         rel_past = rel / rel.shift(k) - 1
         grp_fwd: list[list[float]] = [[] for _ in range(N_GROUPS)]
@@ -134,7 +164,9 @@ def main() -> None:
             if mask.sum() < N_GROUPS * 10:
                 continue
             s, f = sig[mask], fut[mask]
-            cutoff = [-np.inf] + list(np.quantile(s, np.linspace(0, 1, N_GROUPS + 1)[1:-1])) + [np.inf]
+            cutoff = (
+                [-np.inf, *list(np.quantile(s, np.linspace(0, 1, N_GROUPS + 1)[1:-1])), np.inf]
+            )
             for gi in range(N_GROUPS):
                 sel = (s >= cutoff[gi]) & (s < cutoff[gi + 1])
                 if sel.sum() > 0:
@@ -146,9 +178,15 @@ def main() -> None:
         dt_mean = np.mean(diffs)
         dt_std = np.std(diffs) if len(diffs) > 1 else 0.0
         dt_t = dt_mean / (dt_std / np.sqrt(len(diffs))) * 100 if dt_std > 0 else 0.0
-        print(f"[{k:>4}]  " + " ".join(f"{m:>7.2f}" for m in means) + f"      {dt_mean*100:>7.2f}   t={dt_t:.2f}")
+        print(
+            f"[{k:>4}]  "
+            + " ".join(f"{m:>7.2f}" for m in means)
+            + f"      {dt_mean * 100:>7.2f}   t={dt_t:.2f}"
+        )
 
-    print("\nQ1(相对跌最多) 前向超额若显著>0 且单调递减到 Q5 → 反转策略（买超跌）方向确认")
+    print(
+        "\nQ1(相对跌最多) 前向超额若显著>0 且单调递减到 Q5 → 反转策略（买超跌）方向确认"
+    )
 
 
 if __name__ == "__main__":

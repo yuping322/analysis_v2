@@ -94,8 +94,14 @@ def test_tushare_margin_trading_renames_and_normalizes_exchange():
     out = fetch(None, pro, "2026-08-01", "2026-08-01", ["000001.SZ"], None)
 
     assert list(out.columns) == [
-        "symbol", "date", "margin_balance", "margin_buy", "margin_repay",
-        "short_balance", "short_sell", "_source",
+        "symbol",
+        "date",
+        "margin_balance",
+        "margin_buy",
+        "margin_repay",
+        "short_balance",
+        "short_sell",
+        "_source",
     ]
     assert out["symbol"].iloc[0] == "SSE.SH"
     assert out["date"].iloc[0] == "2026-08-01"
@@ -192,10 +198,12 @@ def test_akshare_margin_trading_maps_sse_and_appends_suffix(monkeypatch):
         }
     )
     monkeypatch.setattr(
-        "akshare.stock_margin_detail_sse", lambda date: sse_raw  # noqa: ARG005
+        "akshare.stock_margin_detail_sse",
+        lambda date: sse_raw,  # noqa: ARG005
     )
     monkeypatch.setattr(
-        "akshare.stock_margin_detail_szse", lambda date: pd.DataFrame()  # noqa: ARG005
+        "akshare.stock_margin_detail_szse",
+        lambda date: pd.DataFrame(),  # noqa: ARG005
     )
     fetch = AKSHARE_FETCHERS["margin_trading"]
 
@@ -218,7 +226,8 @@ def test_akshare_margin_trading_filters_by_symbols(monkeypatch):
     )
     monkeypatch.setattr("akshare.stock_margin_detail_sse", lambda date: sse_raw)  # noqa: ARG005
     monkeypatch.setattr(
-        "akshare.stock_margin_detail_szse", lambda date: pd.DataFrame()  # noqa: ARG005
+        "akshare.stock_margin_detail_szse",
+        lambda date: pd.DataFrame(),  # noqa: ARG005
     )
     fetch = AKSHARE_FETCHERS["margin_trading"]
 

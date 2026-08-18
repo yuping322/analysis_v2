@@ -33,7 +33,10 @@ class FileLock:
         self._is_windows = sys.platform == "win32"
         if allowed_base is not None:
             resolved_base = Path(allowed_base).resolve()
-            if resolved_base not in self.lock_path.parents and self.lock_path != resolved_base:
+            if (
+                resolved_base not in self.lock_path.parents
+                and self.lock_path != resolved_base
+            ):
                 raise ValueError(
                     f"Lock path {self.lock_path} is outside allowed directory {resolved_base}"
                 )

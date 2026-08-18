@@ -36,12 +36,14 @@ class BasePVCorrFactor(FactorBase):
         if self.use_returns:
             p_ret = close.pct_change()
             v_ret = volume.pct_change()
-            return p_ret.rolling(self.corr_window, min_periods=self.corr_window).corr(v_ret)
-        return close.rolling(self.corr_window, min_periods=self.corr_window).corr(volume)
+            return p_ret.rolling(self.corr_window, min_periods=self.corr_window).corr(
+                v_ret
+            )
+        return close.rolling(self.corr_window, min_periods=self.corr_window).corr(
+            volume
+        )
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 250)
         fetch_count = max(count + self.corr_window + 10, 260)
         df = self.data_source.get_stock_daily(
@@ -96,6 +98,7 @@ class PVCorr5dFactor(BasePVCorrFactor):
     计算过去 5 个交易日收盘价与成交量的 Pearson 相关系数。
     值越低表示价量背离越严重，潜在反转机会越大。
     """
+
     name = "pv_corr_5d"
     corr_window = 5
     category = "price_volume"
@@ -120,6 +123,7 @@ class PVCorr10dFactor(BasePVCorrFactor):
     计算过去 10 个交易日收盘价与成交量的 Pearson 相关系数。
     是华泰 CPV 因子的核心组件。
     """
+
     name = "pv_corr_10d"
     corr_window = 10
     category = "price_volume"
@@ -144,6 +148,7 @@ class PVCorrRet20dFactor(BasePVCorrFactor):
     计算过去 20 个交易日价格收益率与成交量变化率的相关系数。
     比 level-level 版本更关注"增量信息"的同步性。
     """
+
     name = "pv_corr_ret_20d"
     corr_window = 20
     use_returns = True
@@ -171,6 +176,7 @@ class PVCorrTrendFactor(BasePVCorrFactor):
     正趋势 = 价量关系正在恢复（同步性增强）
     负趋势 = 价量关系正在恶化（背离加深）
     """
+
     name = "pv_corr_trend"
     corr_window = 10
     category = "price_volume"
@@ -184,9 +190,7 @@ class PVCorrTrendFactor(BasePVCorrFactor):
     )
     min_history = 30
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         corr = super().compute(symbol, end_date=end_date, **kwargs)
         if corr.empty:
             return pd.Series(dtype=float)
@@ -209,6 +213,7 @@ class CPVCompositeFactor(BasePVCorrFactor):
     复合得分越低，价量背离越严重，潜在反转机会越大。
     这是华泰研报"高频价量相关性"因子的核心输出。
     """
+
     name = "cpv_composite"
     corr_window = 10
     category = "price_volume"
@@ -223,9 +228,7 @@ class CPVCompositeFactor(BasePVCorrFactor):
     )
     min_history = 30
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=260, adjust="qfq"
         )
@@ -264,8 +267,12 @@ class CPVCompositeFactor(BasePVCorrFactor):
     ) -> pd.DataFrame:
         # Falls back to BasePVCorrFactor.compute_batch which loops over symbols
         return super().compute_batch(
-            symbols, end_date=end_date, serial=serial,
-            start_date=start_date, _ctx=_ctx, **kwargs,
+            symbols,
+            end_date=end_date,
+            serial=serial,
+            start_date=start_date,
+            _ctx=_ctx,
+            **kwargs,
         )
 
 

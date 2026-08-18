@@ -202,7 +202,7 @@ def BARSLAST(condition):
     condition = _ensure_series(condition)
     # NaN 视为 False（不计为"发生过"的事件），而非用 np.where 的 truthy
     # 语义把 NaN 当真值处理——float NaN 在 numpy 里是非零值，会被误判为条件成立。
-    cond_bool = condition.fillna(False).astype(bool)  # noqa: FBT003
+    cond_bool = condition.fillna(False).astype(bool)
     idx = np.arange(len(condition))
     true_idx = np.where(cond_bool.to_numpy(), idx, -1)
     last_true = np.maximum.accumulate(true_idx)
@@ -264,7 +264,7 @@ def IF(condition, true_value, false_value=0):
     # True 并选中 true_value；这里显式把 NaN 位置的结果强制为 NaN，让缺失
     # 向下游传播而不是被静默当作条件成立。
     is_na = condition.isna()
-    cond_bool = condition.fillna(False).astype(bool)  # noqa: FBT003
+    cond_bool = condition.fillna(False).astype(bool)
     result = pd.Series(
         np.where(cond_bool, true_value, false_value), index=condition.index
     )
@@ -797,13 +797,13 @@ EXPRESSION_FUNCS = {
 }
 
 # Phase 2+ 算子（延迟合并避免循环 import）
-from .phase2_ops import PHASE2_FUNCS  # noqa: E402
+from .phase2_ops import PHASE2_FUNCS
 
 EXPRESSION_FUNCS.update(PHASE2_FUNCS)
 
 # ── QuantGPT 兼容别名 ────────────────────────────────────────
 # Import phase2 functions by name for QuantGPT aliases
-from .phase2_ops import ts_skewness as _ts_skewness  # noqa: E402
+from .phase2_ops import ts_skewness as _ts_skewness
 
 EXPRESSION_FUNCS.update(
     {

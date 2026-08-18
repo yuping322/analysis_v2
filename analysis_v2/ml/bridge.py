@@ -28,7 +28,8 @@ def export_factors_to_csv(
 ) -> list[str]:
     """Export cached factor panels in the legacy ``trade_date/instrument`` CSV format."""
     if not symbols or not factor_names:
-        raise ValueError("symbols and factor_names must not be empty")
+        msg = "symbols and factor_names must not be empty"
+        raise ValueError(msg)
     cache = FactorCache()
     factors = cache.get_many(
         factor_names,
@@ -37,7 +38,9 @@ def export_factors_to_csv(
         ffill_days=0,
         return_format="dict",
     )
-    missing = [name for name in factor_names if name not in factors or factors[name].empty]
+    missing = [
+        name for name in factor_names if name not in factors or factors[name].empty
+    ]
     if missing:
         raise ValueError(f"missing factors: {missing}")
 

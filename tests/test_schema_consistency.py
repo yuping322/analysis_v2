@@ -39,7 +39,9 @@ def test_provider_method_declared_on_data_source():
     offenders = []
     for name, t in sorted(TABLES.list_all().items()):
         if t.provider_method and not hasattr(MockDataSource, t.provider_method):
-            offenders.append(f"{name}: provider_method '{t.provider_method}' 不存在于数据源")
+            offenders.append(
+                f"{name}: provider_method '{t.provider_method}' 不存在于数据源"
+            )
     assert not offenders, "\n  ".join(offenders)
 
 

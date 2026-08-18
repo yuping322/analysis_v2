@@ -25,7 +25,7 @@ class MacroDataMixin(DomainMixin):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         where: dict[str, Any] = {"indicator": indicator_type}
         if end_date:
@@ -43,7 +43,7 @@ class MacroDataMixin(DomainMixin):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         frames = []
         for ind in indicators:

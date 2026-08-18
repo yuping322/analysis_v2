@@ -73,12 +73,21 @@ def get_strategies(experiment: dict) -> dict[str, list[str]]:
 
     # H: ml/v2 category-shrink inspired
     strategies["H_ml_v2_inspired"] = [
-        "garman_klass_vol_20", "kurtosis_20", "variance_120",
-        "log_return_5", "price_change_1",
-        "davol_20", "force_index",
-        "atr_6", "rsi_14",
-        "close_open_ratio", "high_low_ratio",
-        "alpha191_001", "alpha191_002", "alpha101_001", "alpha101_002",
+        "garman_klass_vol_20",
+        "kurtosis_20",
+        "variance_120",
+        "log_return_5",
+        "price_change_1",
+        "davol_20",
+        "force_index",
+        "atr_6",
+        "rsi_14",
+        "close_open_ratio",
+        "high_low_ratio",
+        "alpha191_001",
+        "alpha191_002",
+        "alpha101_001",
+        "alpha101_002",
     ]
     return strategies
 
@@ -101,7 +110,7 @@ def _build_best_ic_strategy(experiment: dict) -> list[str]:
 
 def compute_composite(factor_panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     all_ranks = []
-    for name, panel in factor_panels.items():
+    for _name, panel in factor_panels.items():
         if panel is None or panel.empty:
             continue
         ranks = panel.rank(axis=1, pct=True)
@@ -115,8 +124,7 @@ def compute_composite(factor_panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
     for r in all_ranks[1:]:
         common_cols = common_cols.intersection(r.columns)
     aligned = [r.loc[common_idx, common_cols] for r in all_ranks]
-    composite = pd.concat(aligned, axis=0, keys=range(len(aligned))).mean(level=1)
-    return composite
+    return pd.concat(aligned, axis=0, keys=range(len(aligned))).mean(level=1)
 
 
 def run_backtest(
@@ -224,9 +232,11 @@ def main() -> int:
                 print(f"    ERROR: {result['error']}")
             else:
                 results[name] = result
-                print(f"    AnnRet={result['ann_return_pct']:+.2f}%  "
-                      f"Sharpe={result['sharpe_ratio']:.2f}  "
-                      f"MDD={result['max_dd_pct']:.2f}%")
+                print(
+                    f"    AnnRet={result['ann_return_pct']:+.2f}%  "
+                    f"Sharpe={result['sharpe_ratio']:.2f}  "
+                    f"MDD={result['max_dd_pct']:.2f}%"
+                )
         except Exception as e:
             logger.error("Backtest %s failed: %s", name, e)
             continue
@@ -235,24 +245,35 @@ def main() -> int:
     print("\n" + "=" * 70)
     print("  Results by Sharpe")
     print("=" * 70)
-    ranked = sorted(results.items(), key=lambda x: x[1].get("sharpe_ratio", -999), reverse=True)
+    ranked = sorted(
+        results.items(), key=lambda x: x[1].get("sharpe_ratio", -999), reverse=True
+    )
     if not ranked:
         print("  No valid results.")
         return 0
-    print(f"  {'Rank':<5} {'Strategy':<20} {'AnnRet':>8} {'Sharpe':>7} {'MDD':>7} {'WinRate':>8} {'NDays':>6}")
+    print(
+        f"  {'Rank':<5} {'Strategy':<20} {'AnnRet':>8} {'Sharpe':>7} {'MDD':>7} {'WinRate':>8} {'NDays':>6}"
+    )
     print("  " + "-" * 70)
     for i, (name, r) in enumerate(ranked, 1):
-        print(f"  {i:<5} {name:<20} {r.get('ann_return_pct', 0):>+7.2f}% {r.get('sharpe_ratio', 0):>7.2f} {r.get('max_dd_pct', 0):>6.2f}% {r.get('win_rate', 0):>7.1%} {r.get('n_dates', 0):>6}")
+        print(
+            f"  {i:<5} {name:<20} {r.get('ann_return_pct', 0):>+7.2f}% {r.get('sharpe_ratio', 0):>7.2f} {r.get('max_dd_pct', 0):>6.2f}% {r.get('win_rate', 0):>7.1%} {r.get('n_dates', 0):>6}"
+        )
 
     # Save
     output_path = EXPERIMENT_DIR / "strategy_comparison_v4.json"
     with open(output_path, "w") as f:
-        json.dump({
-            "run_time": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "elapsed_s": round(time.time() - t0, 1),
-            "n_strategies": len(ranked),
-            "strategies": {name: r for name, r in ranked},
-        }, f, indent=2, ensure_ascii=False)
+        json.dump(
+            {
+                "run_time": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "elapsed_s": round(time.time() - t0, 1),
+                "n_strategies": len(ranked),
+                "strategies": {name: r for name, r in ranked},
+            },
+            f,
+            indent=2,
+            ensure_ascii=False,
+        )
     print(f"\nSaved: {output_path}")
 
     # Quick IC for top 5
@@ -273,7 +294,9 @@ def main() -> int:
                 continue
             try:
                 panels = cache.get_many(factors, start, end)
-                valid = {k: v for k, v in panels.items() if v is not None and not v.empty}
+                valid = {
+                    k: v for k, v in panels.items() if v is not None and not v.empty
+                }
                 if len(valid) < 2:
                     continue
                 composite = compute_composite(valid)
@@ -284,7 +307,9 @@ def main() -> int:
                 ic = eval.ic(c, r1)
                 if ic is not None and len(ic) > 5:
                     s = eval.ic_summary(ic)
-                    print(f"  [{name}] IC={s.get('ic_mean', 0):.4f}  IR={s.get('ic_ir', 0):.3f}  PosRatio={s.get('ic_pos_ratio', 0):.1%}")
+                    print(
+                        f"  [{name}] IC={s.get('ic_mean', 0):.4f}  IR={s.get('ic_ir', 0):.3f}  PosRatio={s.get('ic_pos_ratio', 0):.1%}"
+                    )
             except Exception as e:
                 logger.warning("IC eval for %s failed: %s", name, e)
 

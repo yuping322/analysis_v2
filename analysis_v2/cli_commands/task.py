@@ -170,16 +170,27 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     sub = parser.add_subparsers(dest="task_subcommand", required=True)
 
     create_parser = sub.add_parser("create", help="Generate a script from a template")
-    create_parser.add_argument("template", type=str, choices=AVAILABLE_TEMPLATES,
-                               help="Template name")
-    create_parser.add_argument("--factor", type=str, default="qlib_alpha158_MA5",
-                               help="Factor name (default: qlib_alpha158_MA5)")
-    create_parser.add_argument("--pool", type=str, default="HS300",
-                               help="Stock pool (default: HS300)")
-    create_parser.add_argument("--start", type=str, default="2026-01-01",
-                               help="Start date (default: 2026-01-01)")
-    create_parser.add_argument("--end", type=str, default="2026-07-01",
-                               help="End date (default: 2026-07-01)")
+    create_parser.add_argument(
+        "template", type=str, choices=AVAILABLE_TEMPLATES, help="Template name"
+    )
+    create_parser.add_argument(
+        "--factor",
+        type=str,
+        default="qlib_alpha158_MA5",
+        help="Factor name (default: qlib_alpha158_MA5)",
+    )
+    create_parser.add_argument(
+        "--pool", type=str, default="HS300", help="Stock pool (default: HS300)"
+    )
+    create_parser.add_argument(
+        "--start",
+        type=str,
+        default="2026-01-01",
+        help="Start date (default: 2026-01-01)",
+    )
+    create_parser.add_argument(
+        "--end", type=str, default="2026-07-01", help="End date (default: 2026-07-01)"
+    )
     create_parser.set_defaults(handler=_cmd_task_create)
 
     list_parser = sub.add_parser("list", help="List available templates")

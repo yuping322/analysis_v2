@@ -274,7 +274,14 @@ def stage_3_factor_evaluation(factor_result, close_wide: pd.DataFrame):
     logger.info("阶段 3: 因子评估 — Evaluator")
     logger.info("=" * 60)
 
-    evaluator = UnifiedEvaluator(config=UnifiedConfig(report_dir=str(OUTPUT_DIR / "evaluation"), do_backtest=False, export_json=False, export_html=False))
+    evaluator = UnifiedEvaluator(
+        config=UnifiedConfig(
+            report_dir=str(OUTPUT_DIR / "evaluation"),
+            do_backtest=False,
+            export_json=False,
+            export_html=False,
+        )
+    )
     results = []
 
     for factor_name in factor_result.factors:
@@ -287,7 +294,10 @@ def stage_3_factor_evaluation(factor_result, close_wide: pd.DataFrame):
                 close_data=close_wide,
             )
             results.append(eval_result)
-            if eval_result.quality_gate_result and eval_result.quality_gate_result.ic_analysis:
+            if (
+                eval_result.quality_gate_result
+                and eval_result.quality_gate_result.ic_analysis
+            ):
                 ic = eval_result.quality_gate_result.ic_analysis
                 logger.info(
                     "  %s: IC=%.4f, IC_IR=%.4f, 正IC占比=%.1f%%",

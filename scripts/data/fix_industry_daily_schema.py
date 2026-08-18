@@ -28,13 +28,24 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("fix_industry_daily")
 
 TABLE = "industry_daily"
 SCHEMA_COLS = {
-    "industry_code", "industry_name", "date", "open", "high", "low",
-    "close", "volume", "amount", "change_pct", "_source",
+    "industry_code",
+    "industry_name",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "amount",
+    "change_pct",
+    "_source",
 }
 COL_MAP = {
     "ts_code": "industry_code",
@@ -53,7 +64,17 @@ def fix_one(fp: str) -> dict:
             return {"path": str(fp), "action": "skipped", "reason": "empty"}
 
         cols = set(df.columns)
-        forbidden = {"ts_code", "pct_change", "vol", "name", "change", "float_mv", "total_mv", "pe", "pb"}
+        forbidden = {
+            "ts_code",
+            "pct_change",
+            "vol",
+            "name",
+            "change",
+            "float_mv",
+            "total_mv",
+            "pe",
+            "pb",
+        }
         has_tushare_raw = bool(cols & forbidden)
 
         # If no tushare raw cols AND schema cols already present → still check
@@ -70,7 +91,11 @@ def fix_one(fp: str) -> dict:
                             needs_type_fix = True
                             break
                 if not needs_type_fix:
-                    return {"path": str(fp), "action": "skipped", "reason": "already schema-aligned"}
+                    return {
+                        "path": str(fp),
+                        "action": "skipped",
+                        "reason": "already schema-aligned",
+                    }
 
         # Apply col_map (only renames raw tushare cols to schema)
         df = df.rename(columns={k: v for k, v in COL_MAP.items() if k in df.columns})
@@ -89,15 +114,29 @@ def fix_one(fp: str) -> dict:
         for c in SCHEMA_COLS:
             if c not in df.columns:
                 df[c] = pd.NA
-        ordered = [c for c in [
-            "industry_code", "industry_name", "date", "open", "high", "low",
-            "close", "volume", "amount", "change_pct", "_source",
-        ] if c in df.columns]
+        ordered = [
+            c
+            for c in [
+                "industry_code",
+                "industry_name",
+                "date",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "amount",
+                "change_pct",
+                "_source",
+            ]
+            if c in df.columns
+        ]
         df = df[ordered]
 
         # Convert to Arrow Table for write — explicit schema so column types
         # match the registered schema (string vs large_string etc.).
         import pyarrow as pa
+
         schema = pa.schema(
             [
                 ("industry_code", pa.string()),
@@ -120,7 +159,12 @@ def fix_one(fp: str) -> dict:
         pq.write_table(table, tmp_fp, compression="snappy")
         tmp_fp.replace(fp)
 
-        return {"path": str(fp), "action": "fixed", "rows": len(df), "cols": df.columns.tolist()}
+        return {
+            "path": str(fp),
+            "action": "fixed",
+            "rows": len(df),
+            "cols": df.columns.tolist(),
+        }
     except Exception as e:
         return {"path": str(fp), "action": "error", "reason": str(e)}
 
@@ -167,7 +211,7 @@ def main() -> int:
             logger.error(f"error: {r}")
 
     print()
-    print(f"DONE in {time.time()-t0:.0f}s")
+    print(f"DONE in {time.time() - t0:.0f}s")
     print(f"  fixed:   {fixed}")
     print(f"  skipped: {skipped}")
     print(f"  errors:  {errors}")

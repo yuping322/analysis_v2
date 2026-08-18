@@ -268,7 +268,9 @@ def test_revenue_composition_tags_segment_type_per_request():
                 }
             )
 
-    out = TS_FETCHERS["revenue_composition"](None, _MainbzPro(), None, None, ["600519.SH"], None)
+    out = TS_FETCHERS["revenue_composition"](
+        None, _MainbzPro(), None, None, ["600519.SH"], None
+    )
     assert set(call_log) == {"P", "D", "I"}
     assert set(out["segment_type"]) == {"product", "district", "industry"}
     assert out.loc[out["segment_type"] == "product", "revenue"].iloc[0] == 100.0

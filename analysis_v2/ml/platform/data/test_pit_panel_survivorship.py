@@ -82,8 +82,7 @@ def _make_df(
 
     df = pd.DataFrame(rows)
     df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(["date", "stock_id"]).reset_index(drop=True)
-    return df
+    return df.sort_values(["date", "stock_id"]).reset_index(drop=True)
 
 
 # ---------------------------------------------------------------------------

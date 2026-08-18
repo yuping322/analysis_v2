@@ -33,7 +33,7 @@ def _positive_quantiles(value: str) -> int:
     分位数回测把标的按因子值切成 N 组做多空，N<2 无意义；N=0 更是直接
     `ZeroDivisionError`。argparse 层拦掉，报错落在参数上而不是内部栈里。
     """
-    import argparse as _ap  # noqa: PLC0415
+    import argparse as _ap
 
     try:
         n = int(value)
@@ -59,7 +59,7 @@ def _symbols_from_file(path: Path) -> list[str]:
 
     行内注释也一并去掉（`000001.SZ  # 平安银行` 这种写法很自然）。
     """
-    from analysis_v2.core.field_mapping import normalize_symbol  # noqa: PLC0415
+    from analysis_v2.core.field_mapping import normalize_symbol
 
     out: list[str] = []
     for raw in path.read_text(encoding="utf-8").splitlines():
@@ -157,7 +157,9 @@ def _load_symbols_from_source(
         try:
             from analysis_v2.data.context import DataSourceContext
 
-            raw = DataSourceContext.get_data_source().get_index_components(source, date or "")  # type: ignore[name-defined]
+            raw = DataSourceContext.get_data_source().get_index_components(
+                source, date or ""
+            )  # type: ignore[name-defined]
             if raw:
                 symbols = [normalize_symbol(sym) for sym in raw]
                 reason = f"index {source} constituents ({len(symbols)} symbols)"
@@ -291,7 +293,9 @@ def _run_backtest_single_impl(
         t0 = time.time()
         close_dfs = []
         for sym in syms:
-            df = DataSourceContext.get_data_source().get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
+            df = DataSourceContext.get_data_source().get_stock_daily(
+                sym, start_date=start_dt, end_date=end_dt
+            )
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
         ohlcv = (
@@ -311,7 +315,9 @@ def _run_backtest_single_impl(
         bench = None
         if benchmark and benchmark.lower() != "none":
             t0 = time.time()
-            bm = DataSourceContext.get_data_source().get_index_daily(benchmark, start_dt, end_dt)
+            bm = DataSourceContext.get_data_source().get_index_daily(
+                benchmark, start_dt, end_dt
+            )
             if bm is not None and not bm.empty and "close" in bm.columns:
                 bench = bm["close"].pct_change().dropna()
                 logger.info(
@@ -706,7 +712,9 @@ def _run_backtest_batch_impl(
         t0 = time.time()
         close_dfs = []
         for sym in syms:
-            df = DataSourceContext.get_data_source().get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
+            df = DataSourceContext.get_data_source().get_stock_daily(
+                sym, start_date=start_dt, end_date=end_dt
+            )
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
         ohlcv = (
@@ -823,7 +831,13 @@ def _run_backtest_batch_impl(
                         "benchmark": benchmark,
                     },
                     "strategy": factors,
-                    "n_symbols": len([s for s in (symbols.split(",") if symbols else []) if s.strip()]),
+                    "n_symbols": len(
+                        [
+                            s
+                            for s in (symbols.split(",") if symbols else [])
+                            if s.strip()
+                        ]
+                    ),
                 },
             )
         if json_output:
@@ -1151,7 +1165,9 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
         )
         close_dfs = []
         for sym in symbols or []:
-            df = DataSourceContext.get_data_source().get_stock_daily(sym, start_date=start, end_date=end)
+            df = DataSourceContext.get_data_source().get_stock_daily(
+                sym, start_date=start, end_date=end
+            )
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
         ohlcv = (
@@ -1319,7 +1335,9 @@ def _run_backtest_walk_forward_impl(
         t0 = time.time()
         close_dfs = []
         for sym in syms or []:
-            df = DataSourceContext.get_data_source().get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
+            df = DataSourceContext.get_data_source().get_stock_daily(
+                sym, start_date=start_dt, end_date=end_dt
+            )
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
         ohlcv = (
@@ -1548,7 +1566,11 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
                     desc = getattr(s, "description", "")
                     tags = getattr(s, "tags", [])
                     tag_str = f" [{', '.join(tags)}]" if tags else ""
-                    print(f"  - {s.name}{tag_str}: {desc}" if desc else f"  - {s.name}{tag_str}")
+                    print(
+                        f"  - {s.name}{tag_str}: {desc}"
+                        if desc
+                        else f"  - {s.name}{tag_str}"
+                    )
             return 0
 
         strategy_name = getattr(args, "strategy_name", None)
@@ -1569,7 +1591,13 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
                 return 1
             close = pd.read_parquet(FACTOR_DIR / "close.parquet").sort_index()
             factors = {}
-            for fname in ["yoy_eps_q", "defense_profitability", "dim_quality", "liquidity_amihud", "flow_net_mom_20"]:
+            for fname in [
+                "yoy_eps_q",
+                "defense_profitability",
+                "dim_quality",
+                "liquidity_amihud",
+                "flow_net_mom_20",
+            ]:
                 fp = FACTOR_DIR / f"{fname}.parquet"
                 if fp.exists():
                     factors[fname] = pd.read_parquet(fp).sort_index()
@@ -1988,7 +2016,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # 切分里抛 `ZeroDivisionError: division by zero`——用户看到的是一个内部
     # 崩溃栈，而不是"这个参数不能填 0"。分位数至少要 2 组才有多空可言。
     pr.add_argument(
-        "--n-quantiles", type=_positive_quantiles, default=5,
+        "--n-quantiles",
+        type=_positive_quantiles,
+        default=5,
         help="分位数组数（>=2）",
     )
     pr.add_argument(
@@ -2086,13 +2116,20 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     # ── strategy-a (moved from research) ─────────────────────────
     psa = sub.add_parser(
-        "strategy-a", help="Strategy A: 质量多因子组合 — 每日选股/回测",
+        "strategy-a",
+        help="Strategy A: 质量多因子组合 — 每日选股/回测",
     )
-    psa.add_argument("--action", choices=["picks", "backtest", "evaluate"], default="picks")
+    psa.add_argument(
+        "--action", choices=["picks", "backtest", "evaluate"], default="picks"
+    )
     psa.add_argument("--date", type=str, default=None, help="选股日期")
     psa.add_argument("--start", type=str, default="2026-01-01")
     psa.add_argument("--end", type=str, default="2026-06-30")
     psa.add_argument("--top-k", type=int, default=30, help="选股数量")
-    psa.add_argument("--rebalance", choices=["daily", "weekly", "monthly"], default="weekly")
-    psa.add_argument("--direction", choices=["long", "short", "long_short"], default="long")
+    psa.add_argument(
+        "--rebalance", choices=["daily", "weekly", "monthly"], default="weekly"
+    )
+    psa.add_argument(
+        "--direction", choices=["long", "short", "long_short"], default="long"
+    )
     psa.set_defaults(handler=_cmd_strategy_a)

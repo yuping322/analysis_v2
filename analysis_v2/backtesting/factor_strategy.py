@@ -88,11 +88,16 @@ def run_factor_strategy_backtest(
         else 0.0,
     }
     return FactorStrategyBacktest(
-        result=bt.result, weights=bt.weights, turnover=bt.turnover, diagnostics=diagnostics
+        result=bt.result,
+        weights=bt.weights,
+        turnover=bt.turnover,
+        diagnostics=diagnostics,
     )
 
 
-def _align(factor_panel: pd.DataFrame, close_panel: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _align(
+    factor_panel: pd.DataFrame, close_panel: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     factor = factor_panel.copy()
     close = close_panel.copy()
     factor.index = pd.to_datetime(factor.index)
@@ -102,7 +107,9 @@ def _align(factor_panel: pd.DataFrame, close_panel: pd.DataFrame) -> tuple[pd.Da
     return factor.loc[idx, cols].sort_index(), close.loc[idx, cols].sort_index()
 
 
-def _build_target_weights(factor: pd.DataFrame, cfg: FactorStrategyConfig) -> pd.DataFrame:
+def _build_target_weights(
+    factor: pd.DataFrame, cfg: FactorStrategyConfig
+) -> pd.DataFrame:
     weights = pd.DataFrame(0.0, index=factor.index, columns=factor.columns)
     for date, row in factor.iterrows():
         valid = row.dropna()
@@ -134,15 +141,29 @@ def _apply_rebalance(weights: pd.DataFrame, rebalance: str) -> pd.DataFrame:
     if rebalance == "weekly":
         mask = pd.Series(idx.weekday == 4, index=idx)
         if not mask.any():
-            mask = pd.Series(idx.to_series().dt.isocalendar().week.ne(idx.to_series().dt.isocalendar().week.shift(-1)).to_numpy(), index=idx)
+            mask = pd.Series(
+                idx.to_series()
+                .dt.isocalendar()
+                .week.ne(idx.to_series().dt.isocalendar().week.shift(-1))
+                .to_numpy(),
+                index=idx,
+            )
     elif rebalance == "monthly":
-        mask = pd.Series(idx.to_series().dt.to_period("M").ne(idx.to_series().dt.to_period("M").shift(-1)).to_numpy(), index=idx)
+        mask = pd.Series(
+            idx.to_series()
+            .dt.to_period("M")
+            .ne(idx.to_series().dt.to_period("M").shift(-1))
+            .to_numpy(),
+            index=idx,
+        )
     else:
         mask = pd.Series(data=True, index=idx)
     return weights.where(mask, np.nan).ffill().fillna(0.0)
 
 
-def _empty_strategy_result(cfg: FactorStrategyConfig, reason: str) -> FactorStrategyBacktest:
+def _empty_strategy_result(
+    cfg: FactorStrategyConfig, reason: str
+) -> FactorStrategyBacktest:
     result = BacktestResult(
         total_return=0.0,
         annual_return=0.0,
@@ -152,4 +173,9 @@ def _empty_strategy_result(cfg: FactorStrategyConfig, reason: str) -> FactorStra
         equity_curve=[],
         run_config=cfg.to_dict() | {"empty_reason": reason},
     )
-    return FactorStrategyBacktest(result=result, weights=pd.DataFrame(), turnover=pd.Series(dtype=float), diagnostics={"empty_reason": reason})
+    return FactorStrategyBacktest(
+        result=result,
+        weights=pd.DataFrame(),
+        turnover=pd.Series(dtype=float),
+        diagnostics={"empty_reason": reason},
+    )

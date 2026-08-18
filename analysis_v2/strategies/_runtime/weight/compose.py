@@ -58,7 +58,9 @@ def _align_panels(
     return aligned
 
 
-def _cross_section_ic(factor_panel: pd.DataFrame, returns_panel: pd.DataFrame) -> pd.Series:
+def _cross_section_ic(
+    factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
+) -> pd.Series:
     """Per-date Spearman IC between factor and forward returns."""
     from scipy.stats import spearmanr
 
@@ -168,8 +170,7 @@ class _EqualCompose:
                 weight_totals = weight_totals.mask(below_threshold, np.nan)
 
         # Avoid division by zero: where no factor contributed, result is NaN
-        composite = composite.div(weight_totals.replace(0.0, np.nan))
-        return composite
+        return composite.div(weight_totals.replace(0.0, np.nan))
 
 
 equal_compose = _EqualCompose()
@@ -199,9 +200,12 @@ class _ICWeightedCompose:
         **kwargs: Any,
     ) -> pd.DataFrame:
         if returns_panel is None:
-            raise ValueError(
+            msg = (
                 "ic_weighted requires returns_panel; "
                 "caller must inject (close.pct_change().shift(-1))"
+            )
+            raise ValueError(
+                msg
             )
         aligned = _align_panels(factor_panels, close_panel)
         if not aligned:
@@ -254,7 +258,8 @@ class _IRWeightedCompose:
         **kwargs: Any,
     ) -> pd.DataFrame:
         if returns_panel is None:
-            raise ValueError("ir_weighted requires returns_panel")
+            msg = "ir_weighted requires returns_panel"
+            raise ValueError(msg)
         aligned = _align_panels(factor_panels, close_panel)
         if not aligned:
             return pd.DataFrame(
@@ -311,7 +316,8 @@ class _RollingICCompose:
         **kwargs: Any,
     ) -> pd.DataFrame:
         if returns_panel is None:
-            raise ValueError("rolling_ic requires returns_panel")
+            msg = "rolling_ic requires returns_panel"
+            raise ValueError(msg)
         spec = getattr(meta, "weight_compose", None)
         window = int(getattr(spec, "window", 60))
         min_periods = int(getattr(spec, "min_periods", 20))
@@ -328,7 +334,7 @@ class _RollingICCompose:
             0.0, index=close_panel.index, columns=close_panel.columns
         )
         used_any = False
-        for fname, panel in aligned.items():
+        for _fname, panel in aligned.items():
             ic = _cross_section_ic(panel, returns_panel)
             # Lag IC by 1 to avoid same-day leakage (information_lag = 1)
             ic_lag = ic.shift(1)

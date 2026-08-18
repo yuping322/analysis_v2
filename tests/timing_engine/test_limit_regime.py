@@ -49,8 +49,14 @@ class TestLimitRegimeEnum:
 class TestRegimeResult:
     def test_to_dict(self):
         from datetime import date
-        r = RegimeResult(date=date(2025, 1, 15), regime=LimitRegime.HEAT,
-                         limit_up_count=45, prem_rate=1.5, prem_accel=0.3)
+
+        r = RegimeResult(
+            date=date(2025, 1, 15),
+            regime=LimitRegime.HEAT,
+            limit_up_count=45,
+            prem_rate=1.5,
+            prem_accel=0.3,
+        )
         d = r.to_dict()
         assert d["date"] == "2025-01-15"
         assert d["regime"] == "HEAT"
@@ -121,8 +127,7 @@ def _make_stock_daily(
 
     df = pd.DataFrame(rows)
     df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
-    return df
+    return df.sort_values(["symbol", "date"]).reset_index(drop=True)
 
 
 class TestBuildRegimeMachine:
@@ -174,24 +179,27 @@ class TestBuildRegimeMachine:
 
 
 class TestBuildRegimeMachineEdgeCases:
-
     def test_single_stock(self):
-        df = pd.DataFrame({
-            "symbol": ["600001"],
-            "date": [pd.Timestamp("2025-06-30")],
-            "change_pct": [10.0],
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["600001"],
+                "date": [pd.Timestamp("2025-06-30")],
+                "change_pct": [10.0],
+            }
+        )
         detector = LimitRegimeDetector()
         result = detector.build_regime_machine(df)
         assert len(result) == 1
         assert result["limit_up_count"].iloc[0] == 1
 
     def test_single_date(self):
-        df = pd.DataFrame({
-            "symbol": ["600001", "600002"],
-            "date": [pd.Timestamp("2025-06-30"), pd.Timestamp("2025-06-30")],
-            "change_pct": [9.8, -0.5],
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["600001", "600002"],
+                "date": [pd.Timestamp("2025-06-30"), pd.Timestamp("2025-06-30")],
+                "change_pct": [9.8, -0.5],
+            }
+        )
         detector = LimitRegimeDetector()
         result = detector.build_regime_machine(df)
         assert len(result) == 1
@@ -210,11 +218,13 @@ class TestBuildRegimeMachineEdgeCases:
         assert result["limit_up_count"].iloc[0] == 5
 
     def test_nan_change_pct_handled(self):
-        df = pd.DataFrame({
-            "symbol": ["600001"],
-            "date": [pd.Timestamp("2025-06-30")],
-            "change_pct": [float("nan")],
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["600001"],
+                "date": [pd.Timestamp("2025-06-30")],
+                "change_pct": [float("nan")],
+            }
+        )
         detector = LimitRegimeDetector()
         result = detector.build_regime_machine(df)
         assert result["limit_up_count"].iloc[0] == 0
@@ -248,7 +258,6 @@ class TestBuildRegimeMachineEdgeCases:
 
 
 class TestTransitionMatrix:
-
     def test_basic_transitions(self):
         df = _make_stock_daily(n_dates=20, n_stocks=20, up_stocks=3)
         detector = LimitRegimeDetector()
@@ -266,17 +275,22 @@ class TestTransitionMatrix:
 
         matrix = LimitRegimeDetector.transition_matrix(result)
         for state in ["ICE", "WARMING", "HEAT", "COOLING"]:
-            prob_sum = sum(matrix[state].get(s2, 0.0) for s2 in ["ICE", "WARMING", "HEAT", "COOLING"])
+            prob_sum = sum(
+                matrix[state].get(s2, 0.0)
+                for s2 in ["ICE", "WARMING", "HEAT", "COOLING"]
+            )
             n = matrix[state]["n"]
             if n > 0:
                 assert abs(prob_sum - 1.0) < 0.001
 
     def test_single_regime_no_transitions(self):
-        df = pd.DataFrame({
-            "symbol": ["600001"],
-            "date": [pd.Timestamp("2025-06-30")],
-            "change_pct": [10.0],
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["600001"],
+                "date": [pd.Timestamp("2025-06-30")],
+                "change_pct": [10.0],
+            }
+        )
         detector = LimitRegimeDetector()
         result = detector.build_regime_machine(df)
         matrix = LimitRegimeDetector.transition_matrix(result)
@@ -286,7 +300,7 @@ class TestTransitionMatrix:
     def test_known_transition_sequence(self):
         rows = []
         for i in range(20):
-            d = pd.Timestamp(f"2025-06-{10+i:02d}")
+            d = pd.Timestamp(f"2025-06-{10 + i:02d}")
             change_pct = 0.1 if i < 10 else 10.0
             rows.append({"symbol": "600001", "date": d, "change_pct": change_pct})
 

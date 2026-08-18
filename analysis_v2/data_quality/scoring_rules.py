@@ -256,7 +256,7 @@ def score_completeness() -> dict[str, Any]:
 
     # 检测 token 是否配置
     source_available = {}
-    for src, (env_var, desc) in _SOURCE_PARAMS.items():
+    for src, (env_var, _desc) in _SOURCE_PARAMS.items():
         if env_var:
             source_available[src] = _check_token(env_var)
         else:
@@ -478,7 +478,7 @@ def score_completeness() -> dict[str, Any]:
                     if not all_columns:
                         all_columns = list(df.columns)
                     if not null_rates:
-                        required_fields, optional_fields, missing_fields = (
+                        _required_fields, optional_fields, _missing_fields = (
                             _get_field_categories(table_name, list(df.columns))
                         )
                         for col in df.columns:
@@ -627,7 +627,10 @@ def score_freshness() -> dict[str, Any]:
     days_ago: dict[str, int] = {}
     scores: dict[str, float] = {}
 
-    for layer, layer_dir in (("daily", base / "daily"), ("quarterly", base / "quarterly")):
+    for layer, layer_dir in (
+        ("daily", base / "daily"),
+        ("quarterly", base / "quarterly"),
+    ):
         if not layer_dir.exists():
             continue
         for table_dir in sorted(layer_dir.iterdir()):
@@ -754,5 +757,3 @@ def score_availability() -> dict[str, Any]:
         "avg_response_time": round(avg_time, 3),
         "source_timing": timing,
     }
-
-

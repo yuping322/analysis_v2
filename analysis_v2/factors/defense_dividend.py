@@ -26,7 +26,6 @@ from .base import FactorBase, FactorRegistry
 logger = logging.getLogger(__name__)
 
 
-
 def _safe_div(a: pd.Series, b: pd.Series) -> pd.Series:
     return a.div(b.replace(0, np.nan))
 
@@ -39,9 +38,11 @@ def _load_val_series(
 ) -> pd.Series | None:
     """从 stock_valuation parquet 加载序列（通过 FactorCache）。"""
     from ..core import FactorCache
+
     cache = FactorCache()
     if end_date and count:
         from datetime import timedelta
+
         end_dt = pd.to_datetime(end_date)
         start_dt = end_dt - timedelta(days=int(count * 1.5))
         start = start_dt.strftime("%Y-%m-%d")
@@ -70,7 +71,6 @@ def _load_val_series(
     return result
 
 
-
 def compute_dividend_panels(
     dv_ttm: pd.DataFrame | None = None,
     dv_ratio: pd.DataFrame | None = None,
@@ -94,14 +94,13 @@ def compute_dividend_panels(
         # 股息增长率: pct_change 后 ffill 到每日 (from add_dividend_factors)
         if rets is not None and not rets.empty:
             dv_growth = dv_ttm.pct_change(fill_method=None)
-            panels["dividend_growth_ttm"] = (
-                dv_growth.reindex(index=rets.index, columns=rets.columns).ffill()
-            )
+            panels["dividend_growth_ttm"] = dv_growth.reindex(
+                index=rets.index, columns=rets.columns
+            ).ffill()
 
         # 分红质量: stability rank + growth rank (取负) 的平均 (from add_dividend_factors)
         div_cols = [
-            k for k in ["dividend_stability", "dividend_growth_ttm"]
-            if k in panels
+            k for k in ["dividend_stability", "dividend_growth_ttm"] if k in panels
         ]
         if len(div_cols) >= 2:
             div_ranks = []
@@ -114,6 +113,7 @@ def compute_dividend_panels(
                     rk = -rk
                 div_ranks.append(rk)
             import numpy as np
+
             arr = np.stack([df.values for df in div_ranks], axis=-1)
             quality = np.nanmean(arr, axis=-1)
             panels["dividend_quality"] = pd.DataFrame(
@@ -125,8 +125,8 @@ def compute_dividend_panels(
 
 class DividendBatch:
     """Batch computation wrapper for dividend panels."""
-    _compute_panels = staticmethod(compute_dividend_panels)
 
+    _compute_panels = staticmethod(compute_dividend_panels)
 
 
 # ── 1. dividend_yield_ttm ──────────────────────────────────────
@@ -141,9 +141,7 @@ class DividendYieldTtmFactor(FactorBase):
     description = "TTM 股息率"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         dv = _load_val_series(symbol, "dv_ttm", end_date=end_date, count=count or 250)
         if dv is None or dv.empty:
@@ -163,9 +161,7 @@ class DividendYieldTrailingFactor(FactorBase):
     description = "滚动股息率"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         dv = _load_val_series(symbol, "dv_ratio", end_date=end_date, count=count or 250)
         if dv is None or dv.empty:
@@ -185,9 +181,7 @@ class DividendStabilityFactor(FactorBase):
     description = "分红稳定性 — -CV(dv_ttm, 20d)"
     min_history = 40
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         dv = _load_val_series(symbol, "dv_ttm", end_date=end_date, count=count or 250)
         if dv is None or dv.empty:
@@ -211,9 +205,7 @@ class DividendGrowthTtmFactor(FactorBase):
     description = "股息增长率 — dv_ttm.pct_change()"
     min_history = 40
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         dv = _load_val_series(symbol, "dv_ttm", end_date=end_date, count=count or 250)
         if dv is None or dv.empty:
@@ -237,9 +229,7 @@ class DividendScoreFactor(FactorBase):
     description = "分红得分 — 股息率+稳定性 等权合成"
     min_history = 40
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count") or 250
         # 匹配 add_defense_quality: dividend_score = rank(dv_ttm) + rank(stability) 等权平均
         dv_ttm = _load_val_series(symbol, "dv_ttm", end_date=end_date, count=count)
@@ -267,9 +257,7 @@ class DividendQualityFactor(FactorBase):
     description = "分红质量 — 稳定性+增长+收益率 等权合成"
     min_history = 40
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count") or 250
         dv_ttm = _load_val_series(symbol, "dv_ttm", end_date=end_date, count=count)
         if dv_ttm is None or dv_ttm.empty:
@@ -287,5 +275,3 @@ class DividendQualityFactor(FactorBase):
             axis=1,
         ).mean(axis=1)
         return _trim_result(result, count)
-
-

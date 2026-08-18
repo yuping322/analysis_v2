@@ -1,4 +1,5 @@
 """Pre-built A-share stress scenarios cover 5 distinct events."""
+
 import pytest
 
 from analysis_v2.backtesting.risk_stress_test import STRESS_SCENARIOS

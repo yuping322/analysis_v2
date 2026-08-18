@@ -14,6 +14,7 @@ Horizon: 20d
 IC: cross-sectional Spearman rank per pool x date
 IS=2023-01->2025-12, OOS=2026-01->2026-06
 """
+
 from __future__ import annotations
 
 import logging
@@ -33,7 +34,9 @@ _PROJECT = _EVAL_DIR.parents[1]
 
 sys.path.insert(0, str(_EVAL_DIR.parent))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("eval_salience_stability")
 
 # --- Paths ---
@@ -57,6 +60,7 @@ CSV_PATH = REPORT_DIR / "salience_stability_ic.csv"
 #  Data loading
 # ============================================================================
 
+
 def _load_pool_members(pool: str) -> list[str]:
     """Load pool members from the most recent universe file."""
     files = sorted(UNIVERSE_DIR.glob(f"{pool}_*.txt"), reverse=True)
@@ -64,8 +68,7 @@ def _load_pool_members(pool: str) -> list[str]:
         logger.warning("No universe files for %s", pool)
         return []
     with open(files[0]) as f:
-        codes = [line.strip() for line in f if line.strip()]
-    return codes
+        return [line.strip() for line in f if line.strip()]
 
 
 def _normalize_code(code: str) -> str:
@@ -93,7 +96,9 @@ def load_price_data(pool: str) -> pd.DataFrame:
         if not fpath.exists():
             continue
         try:
-            df = pd.read_parquet(fpath, columns=["trade_date", "stock_code", "close", "pct_change"])
+            df = pd.read_parquet(
+                fpath, columns=["trade_date", "stock_code", "close", "pct_change"]
+            )
         except Exception:
             continue
 
@@ -121,12 +126,13 @@ def load_industry_map() -> dict[str, str]:
         return {}
     df = pd.read_parquet(INDUSTRY_PATH)
     df["stock_code"] = df["stock_code"].apply(_normalize_code)
-    return dict(zip(df["stock_code"], df["industry_sw_l1"]))
+    return dict(zip(df["stock_code"], df["industry_sw_l1"], strict=False))
 
 
 # ============================================================================
 #  Wide-format conversion
 # ============================================================================
+
 
 def _to_wide(df: pd.DataFrame, col: str) -> pd.DataFrame:
     """Pivot long DataFrame to wide (date x stock_code)."""
@@ -134,13 +140,13 @@ def _to_wide(df: pd.DataFrame, col: str) -> pd.DataFrame:
         index="trade_date", columns="stock_code", values=col, aggfunc="last"
     )
     wide.index = pd.to_datetime(wide.index)
-    wide = wide.sort_index()
-    return wide
+    return wide.sort_index()
 
 
 # ============================================================================
 #  Factor variants
 # ============================================================================
+
 
 def compute_returns_from_close(close_wide: pd.DataFrame) -> pd.DataFrame:
     """Daily returns from close price changes."""
@@ -163,8 +169,11 @@ def _ts_rank(wide: pd.DataFrame, window: int) -> pd.DataFrame:
             continue
         rolled = series.rolling(window, min_periods=max(window // 2, 5))
         result[col] = rolled.apply(
-            lambda x: x.rank(pct=True, method="average").iloc[-1]
-            if len(x) >= max(window // 2, 5) else np.nan,
+            lambda x: (
+                x.rank(pct=True, method="average").iloc[-1]
+                if len(x) >= max(window // 2, 5)
+                else np.nan
+            ),
             raw=False,
         )
     return result
@@ -180,6 +189,7 @@ def _ts_std(wide: pd.DataFrame, window: int) -> pd.DataFrame:
 
 # --- v0: original ---
 
+
 def compute_v0(returns_wide: pd.DataFrame) -> pd.DataFrame:
     """v0 = rank(-1 * ts_max(returns,20) / (ts_std(returns,60) + 0.001))"""
     numerator = -_ts_max(returns_wide, 20)
@@ -190,7 +200,10 @@ def compute_v0(returns_wide: pd.DataFrame) -> pd.DataFrame:
 
 # --- v1: industry-neutralized ---
 
-def compute_v1(returns_wide: pd.DataFrame, industry_map: dict[str, str]) -> pd.DataFrame:
+
+def compute_v1(
+    returns_wide: pd.DataFrame, industry_map: dict[str, str]
+) -> pd.DataFrame:
     """v1 = industry-neutralized v0 raw signal, then cs_rank.
 
     For each date, regress v0_raw on SW-L1 industry dummies, rank the residuals.
@@ -238,12 +251,14 @@ def compute_v1(returns_wide: pd.DataFrame, industry_map: dict[str, str]) -> pd.D
 
 # --- v2: ts_rank ---
 
+
 def compute_v2(returns_wide: pd.DataFrame) -> pd.DataFrame:
     """v2 = ts_rank(returns, 20) — pure time-series rank, no cs_rank."""
     return _ts_rank(returns_wide, 20)
 
 
 # --- v3: rank denominator ---
+
 
 def compute_v3(returns_wide: pd.DataFrame) -> pd.DataFrame:
     """v3 = rank(-ts_max(returns,20)) / (rank(ts_std(returns,60)) + 0.1)"""
@@ -256,10 +271,10 @@ def compute_v3(returns_wide: pd.DataFrame) -> pd.DataFrame:
 #  Forward returns & IC
 # ============================================================================
 
+
 def compute_forward_returns(close_wide: pd.DataFrame, horizon: int) -> pd.DataFrame:
     """Forward log return: ln(close_{t+horizon} / close_t)."""
-    fwd = np.log(close_wide.shift(-horizon) / close_wide)
-    return fwd
+    return np.log(close_wide.shift(-horizon) / close_wide)
 
 
 def compute_ic(factor_wide: pd.DataFrame, fwd_wide: pd.DataFrame) -> list[dict]:
@@ -322,6 +337,7 @@ def ic_summary(ic_list: list[float]) -> dict:
 #  Main evaluation
 # ============================================================================
 
+
 def evaluate_pool(pool: str, industry_map: dict[str, str]) -> list[dict]:
     """Evaluate all 4 factor variants for one pool."""
     df = load_price_data(pool)
@@ -347,31 +363,37 @@ def evaluate_pool(pool: str, industry_map: dict[str, str]) -> list[dict]:
         oos_sum = ic_summary(oos_ics)
 
         if abs(is_sum["mean_ic"]) > 0.001:
-            decay = (oos_sum["mean_ic"] - is_sum["mean_ic"]) / abs(is_sum["mean_ic"]) * 100
+            decay = (
+                (oos_sum["mean_ic"] - is_sum["mean_ic"]) / abs(is_sum["mean_ic"]) * 100
+            )
         else:
             decay = 0.0
 
-        results.append({
-            "variant": vname,
-            "label": vlabel,
-            "pool": pool,
-            "is_mean_ic": is_sum["mean_ic"],
-            "is_ic_ir": is_sum["ic_ir"],
-            "is_win_rate": is_sum["win_rate"],
-            "is_n_dates": is_sum["n_dates"],
-            "oos_mean_ic": oos_sum["mean_ic"],
-            "oos_ic_ir": oos_sum["ic_ir"],
-            "oos_win_rate": oos_sum["win_rate"],
-            "oos_n_dates": oos_sum["n_dates"],
-            "decay_pct": decay,
-            "horizon": HORIZON,
-        })
+        results.append(
+            {
+                "variant": vname,
+                "label": vlabel,
+                "pool": pool,
+                "is_mean_ic": is_sum["mean_ic"],
+                "is_ic_ir": is_sum["ic_ir"],
+                "is_win_rate": is_sum["win_rate"],
+                "is_n_dates": is_sum["n_dates"],
+                "oos_mean_ic": oos_sum["mean_ic"],
+                "oos_ic_ir": oos_sum["ic_ir"],
+                "oos_win_rate": oos_sum["win_rate"],
+                "oos_n_dates": oos_sum["n_dates"],
+                "decay_pct": decay,
+                "horizon": HORIZON,
+            }
+        )
 
         logger.info(
             "  %s: IS_IC=%+.4f (IR=%.2f)  OOS_IC=%+.4f (IR=%.2f)  decay=%+.1f%%",
             vname,
-            is_sum["mean_ic"], is_sum["ic_ir"],
-            oos_sum["mean_ic"], oos_sum["ic_ir"],
+            is_sum["mean_ic"],
+            is_sum["ic_ir"],
+            oos_sum["mean_ic"],
+            oos_sum["ic_ir"],
             decay,
         )
 
@@ -436,8 +458,10 @@ def main():
         if sub.empty:
             continue
         best = sub.loc[sub["oos_mean_ic"].abs().idxmax()]
-        print(f"    {pool}: {best['variant']}  OOS IC={best['oos_mean_ic']:+.4f}  "
-              f"IR={best['oos_ic_ir']:+.3f}  decay={best['decay_pct']:+.1f}%")
+        print(
+            f"    {pool}: {best['variant']}  OOS IC={best['oos_mean_ic']:+.4f}  "
+            f"IR={best['oos_ic_ir']:+.3f}  decay={best['decay_pct']:+.1f}%"
+        )
 
 
 if __name__ == "__main__":

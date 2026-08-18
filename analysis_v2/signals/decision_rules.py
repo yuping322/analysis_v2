@@ -79,22 +79,28 @@ def _make_result(
     }
     if extra_metadata:
         metadata.update(extra_metadata)
-    return pd.DataFrame([{
-        "date": _now_date(end_date),
-        "type": f"rule_{rule_id.lower()}",
-        "direction": direction,
-        "strength": float(strength),
-        "metadata": metadata,
-    }])
+    return pd.DataFrame(
+        [
+            {
+                "date": _now_date(end_date),
+                "type": f"rule_{rule_id.lower()}",
+                "direction": direction,
+                "strength": float(strength),
+                "metadata": metadata,
+            }
+        ]
+    )
 
 
 # ============================================================================
 # R01: 多源共识 + 快讯情感 > 0.5 → 高优买入候选
 # ============================================================================
 
+
 @SignalRegistry.register
 class RuleR01ConsensusPositiveSentiment(SignalBase):
     """R01: 多源共识 + 快讯情感 > 0.5 → 高优买入候选."""
+
     name = "rule_r01_consensus_positive_sentiment"
     signal_type = "decision_rule"
     timeframe = "intraday"
@@ -125,7 +131,9 @@ class RuleR01ConsensusPositiveSentiment(SignalBase):
         if s.direction != "buy":
             return _df_empty()
         strength = min(c.strength, s.strength)
-        reason = f"news_consensus@{c.strength:.2f} + news_flash_sentiment@{s.strength:.2f}"
+        reason = (
+            f"news_consensus@{c.strength:.2f} + news_flash_sentiment@{s.strength:.2f}"
+        )
         return _make_result(
             rule_id="R01",
             action="OPEN_LONG",
@@ -146,9 +154,11 @@ class RuleR01ConsensusPositiveSentiment(SignalBase):
 # R02: 个股新闻爆发 + LLM 公告利好同向 → 强买入 (双确认)
 # ============================================================================
 
+
 @SignalRegistry.register
 class RuleR02NewsburstLlmDoubleConfirm(SignalBase):
     """R02: 个股新闻爆发 + LLM 公告利好同向 → 强买入 (双确认)."""
+
     name = "rule_r02_newsburst_llm_double_confirm"
     signal_type = "decision_rule"
     timeframe = "intraday"
@@ -196,9 +206,11 @@ class RuleR02NewsburstLlmDoubleConfirm(SignalBase):
 # R03: 政策利好 + 行业 sentiment > 0 → 行业级买入候选
 # ============================================================================
 
+
 @SignalRegistry.register
 class RuleR03PolicyPlusIndustry(SignalBase):
     """R03: 政策利好 + 行业 sentiment > 0 → 行业级买入候选."""
+
     name = "rule_r03_policy_plus_industry"
     signal_type = "decision_rule"
     timeframe = "daily"
@@ -232,7 +244,11 @@ class RuleR03PolicyPlusIndustry(SignalBase):
         strength = p.strength
         reason = f"政策利好 @{p.strength:.2f}"
         if industry:
-            reason += f" + 行业[{industry}] sentiment={industry_sent:+.2f}" if industry_sent is not None else f" + 行业[{industry}] sentiment 缺失"
+            reason += (
+                f" + 行业[{industry}] sentiment={industry_sent:+.2f}"
+                if industry_sent is not None
+                else f" + 行业[{industry}] sentiment 缺失"
+            )
         return _make_result(
             rule_id="R03",
             action="OPEN_LONG",
@@ -252,20 +268,25 @@ class RuleR03PolicyPlusIndustry(SignalBase):
     def _get_industry(self, symbol: str) -> str | None:
         try:
             if hasattr(self.data_source, "get_industry_classification"):
-                df = self.data_source.get_industry_classification([symbol], level="sw_l1")
+                df = self.data_source.get_industry_classification(
+                    [symbol], level="sw_l1"
+                )
                 if df is not None and not df.empty and "industry_name" in df.columns:
                     return str(df["industry_name"].iloc[0])
         except Exception:
             pass
         return None
 
-    def _get_industry_sentiment(self, industry: str | None, end_date: str | None) -> float | None:
+    def _get_industry_sentiment(
+        self, industry: str | None, end_date: str | None
+    ) -> float | None:
         if not industry:
             return None
         try:
             from analysis_v2.data.news.sector_aggregator import (
                 aggregate_industry_sentiment,
             )
+
             df = aggregate_industry_sentiment(date=_now_date(end_date), level="sw_l1")
             if df is not None and not df.empty:
                 row = df[df["industry"] == industry]
@@ -280,9 +301,11 @@ class RuleR03PolicyPlusIndustry(SignalBase):
 # R04: 全市场快讯速率飙升 + 活跃度高 → 加 watchlist 权重 (市场级)
 # ============================================================================
 
+
 @SignalRegistry.register
 class RuleR04NewsIntensitySurge(SignalBase):
     """R04: 全市场快讯速率飙升 + 活跃度高 → 加 watchlist 权重."""
+
     name = "rule_r04_news_intensity_surge"
     signal_type = "decision_rule"
     timeframe = "intraday"
@@ -314,7 +337,9 @@ class RuleR04NewsIntensitySurge(SignalBase):
         if i.direction != "buy":
             return _df_empty()
         strength = min(r.strength, i.strength)
-        reason = f"全市场新闻密度飙升: rate={r.strength:.2f}, intensity={i.strength:.2f}"
+        reason = (
+            f"全市场新闻密度飙升: rate={r.strength:.2f}, intensity={i.strength:.2f}"
+        )
         return _make_result(
             rule_id="R04",
             action="BOOST_WATCHLIST",
@@ -336,9 +361,11 @@ class RuleR04NewsIntensitySurge(SignalBase):
 # R05: 业绩超预期 + 分析师上调 → 双重确认买入
 # ============================================================================
 
+
 @SignalRegistry.register
 class RuleR05EarningsAnalystDoubleConfirm(SignalBase):
     """R05: 业绩预告超预期 + 分析师上调评级 → 双重确认买入."""
+
     name = "rule_r05_earnings_analyst_double_confirm"
     signal_type = "decision_rule"
     timeframe = "daily"
@@ -368,7 +395,9 @@ class RuleR05EarningsAnalystDoubleConfirm(SignalBase):
         if e.direction != "buy" or u.direction != "buy":
             return _df_empty()
         strength = min(e.strength, u.strength)
-        reason = f"业绩+卖方双确认: earnings@{e.strength:.2f} + analyst@{u.strength:.2f}"
+        reason = (
+            f"业绩+卖方双确认: earnings@{e.strength:.2f} + analyst@{u.strength:.2f}"
+        )
         return _make_result(
             rule_id="R05",
             action="OPEN_LONG",
@@ -389,9 +418,11 @@ class RuleR05EarningsAnalystDoubleConfirm(SignalBase):
 # R06: 解禁 + PB > 5 → 规避
 # ============================================================================
 
+
 @SignalRegistry.register
 class RuleR06UnlockHighPB(SignalBase):
     """R06: 限售解禁 + PB > 5 → 解禁高估值, 规避."""
+
     name = "rule_r06_unlock_high_pb"
     signal_type = "decision_rule"
     timeframe = "daily"
@@ -423,7 +454,9 @@ class RuleR06UnlockHighPB(SignalBase):
             return _df_empty()  # 缺 PB 数据不触发
         if pb <= self.PB_THRESHOLD:
             return _df_empty()
-        reason = f"解禁高估值: unlock@{u.strength:.2f} + PB={pb:.2f}>{self.PB_THRESHOLD}"
+        reason = (
+            f"解禁高估值: unlock@{u.strength:.2f} + PB={pb:.2f}>{self.PB_THRESHOLD}"
+        )
         return _make_result(
             rule_id="R06",
             action="AVOID",
@@ -470,9 +503,11 @@ class RuleR06UnlockHighPB(SignalBase):
 # R07: 股权质押风险 → 黑名单
 # ============================================================================
 
+
 @SignalRegistry.register
 class RuleR07PledgeBlacklist(SignalBase):
     """R07: 股权质押风险触发 → 加入黑名单."""
+
     name = "rule_r07_pledge_blacklist"
     signal_type = "decision_rule"
     timeframe = "daily"
@@ -514,9 +549,11 @@ class RuleR07PledgeBlacklist(SignalBase):
 # R08: LLM 公告强利空 → 强卖出候选
 # ============================================================================
 
+
 @SignalRegistry.register
 class RuleR08LlmStrongNegative(SignalBase):
     """R08: LLM 评分 |score| > 0.7 负向 → 强卖出候选."""
+
     name = "rule_r08_llm_strong_negative"
     signal_type = "decision_rule"
     timeframe = "intraday"
@@ -559,9 +596,11 @@ class RuleR08LlmStrongNegative(SignalBase):
 # R09: 新闻真空 + 弱走势 → 减仓
 # ============================================================================
 
+
 @SignalRegistry.register
 class RuleR09NewsDroughtWeak(SignalBase):
     """R09: 新闻真空 + 5d 收益 < -2% → 关注度衰减, 减仓."""
+
     name = "rule_r09_news_drought_weak"
     signal_type = "decision_rule"
     timeframe = "daily"
@@ -616,8 +655,7 @@ class RuleR09NewsDroughtWeak(SignalBase):
             closes = df["close"].dropna()
             if len(closes) < 6:
                 return None
-            ret = float(closes.iloc[-1] / closes.iloc[-6] - 1)
-            return ret
+            return float(closes.iloc[-1] / closes.iloc[-6] - 1)
         except Exception as e:
             logger.debug("R09 get_5d_return failed for %s: %s", symbol, e)
             return None
@@ -627,9 +665,11 @@ class RuleR09NewsDroughtWeak(SignalBase):
 # R10: 市场级事件密度 surge + router.attack → 全市场加仓信号 (市场级)
 # ============================================================================
 
+
 @SignalRegistry.register
 class RuleR10EventDensityAttack(SignalBase):
     """R10: 市场级事件密度 surge + router.attack → 全市场加仓信号."""
+
     name = "rule_r10_event_density_attack"
     signal_type = "decision_rule"
     timeframe = "daily"

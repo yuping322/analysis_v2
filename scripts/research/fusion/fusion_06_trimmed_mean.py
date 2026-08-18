@@ -70,7 +70,9 @@ def _align_all(
     dates: pd.Index,
     syms: pd.Index,
 ) -> list[pd.DataFrame]:
-    return [p.reindex(index=dates, columns=syms) for p in panels.values() if not p.empty]
+    return [
+        p.reindex(index=dates, columns=syms) for p in panels.values() if not p.empty
+    ]
 
 
 def _zscore_scale(panels: dict[str, pd.DataFrame]) -> list[pd.DataFrame]:
@@ -159,7 +161,9 @@ def main():
     common_dates = fused_base.index.intersection(returns.index)
     returns_aligned = returns.loc[common_dates]
 
-    base_ls = eval_.long_short(fused_base.loc[common_dates], returns_aligned, n_groups=10)
+    base_ls = eval_.long_short(
+        fused_base.loc[common_dates], returns_aligned, n_groups=10
+    )
     t1_ls = eval_.long_short(fused_t1.loc[common_dates], returns_aligned, n_groups=10)
     t2_ls = eval_.long_short(fused_t2.loc[common_dates], returns_aligned, n_groups=10)
     med_ls = eval_.long_short(fused_med.loc[common_dates], returns_aligned, n_groups=10)
@@ -170,18 +174,25 @@ def main():
     ic_med = eval_.ic(fused_med.loc[common_dates], returns_aligned)
 
     ic_rows = []
-    for label, ic_s in [("Baseline", ic_base), ("Trimmed-1", ic_t1), ("Trimmed-2", ic_t2), ("Median", ic_med)]:
+    for label, ic_s in [
+        ("Baseline", ic_base),
+        ("Trimmed-1", ic_t1),
+        ("Trimmed-2", ic_t2),
+        ("Median", ic_med),
+    ]:
         s = eval_.ic_summary(ic_s)
-        ic_rows.append({
-            "method": label,
-            "mean_ic": s["mean_ic"],
-            "std_ic": s["std_ic"],
-            "ir": s["ir"],
-            "t_stat": s["t_stat"],
-            "p_value": s["p_value"],
-            "pos_pct": s["pos_pct"],
-            "n_days": s["n_days"],
-        })
+        ic_rows.append(
+            {
+                "method": label,
+                "mean_ic": s["mean_ic"],
+                "std_ic": s["std_ic"],
+                "ir": s["ir"],
+                "t_stat": s["t_stat"],
+                "p_value": s["p_value"],
+                "pos_pct": s["pos_pct"],
+                "n_days": s["n_days"],
+            }
+        )
 
     ls_results = [
         _compute_ls_stats(base_ls, "Baseline"),

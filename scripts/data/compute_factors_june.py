@@ -27,10 +27,20 @@ logger = logging.getLogger("compute_june_factors")
 
 # 可用的日期（qfq 数据覆盖度好）
 GOOD_DATES = [
-    "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12",
-    "2026-06-15", "2026-06-16", "2026-06-17",
-    "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26",
-    "2026-06-29", "2026-06-30",
+    "2026-06-08",
+    "2026-06-09",
+    "2026-06-10",
+    "2026-06-11",
+    "2026-06-12",
+    "2026-06-15",
+    "2026-06-16",
+    "2026-06-17",
+    "2026-06-23",
+    "2026-06-24",
+    "2026-06-25",
+    "2026-06-26",
+    "2026-06-29",
+    "2026-06-30",
 ]
 # 再往后推
 JULY_DATES = ["2026-07-01"]
@@ -99,13 +109,14 @@ def load_valuation(target_date: str) -> pd.DataFrame | None:
 def get_trading_dates(target_date: str, n_days: int = 60) -> set:
     """获取最近的 n 个交易日。"""
     import glob
+
     dates = sorted(glob.glob(str(DAILY_DIR / "date=*-*-*")))
     date_strs = [d.split("=")[1] for d in dates]
     available = sorted(set(date_strs))
     if target_date not in available:
         return set()
     idx = available.index(target_date)
-    return set(available[max(0, idx - n_days + 1):idx + 1])
+    return set(available[max(0, idx - n_days + 1) : idx + 1])
 
 
 def compute_technical(daily: pd.DataFrame, target_date: str) -> pd.DataFrame:
@@ -143,7 +154,11 @@ def compute_risk_factors(daily: pd.DataFrame, target_date: str) -> pd.DataFrame:
     )
 
     # 市场收益率（全市场等权平均）
-    market = window.groupby("date", observed=True)["log_return"].mean().rename("market_return")
+    market = (
+        window.groupby("date", observed=True)["log_return"]
+        .mean()
+        .rename("market_return")
+    )
     window = window.merge(market, on="date")
 
     # 截取最近 60 个交易日计算 beta
@@ -171,9 +186,7 @@ def compute_risk_factors(daily: pd.DataFrame, target_date: str) -> pd.DataFrame:
         dd = (g["close"] - rmax) / rmax
         return dd.min()
 
-    mdd_s = dd_win.groupby("symbol", observed=True).apply(
-        _mdd, include_groups=False
-    )
+    mdd_s = dd_win.groupby("symbol", observed=True).apply(_mdd, include_groups=False)
 
     # Merge on symbol to align different-length results
     result = pd.DataFrame({"symbol": beta_s.index, "beta_raw_extra": beta_s.values})
@@ -203,9 +216,11 @@ def compute_momentum_close_max(daily: pd.DataFrame, target_date: str) -> pd.Data
     result = td_data[["date", "symbol"]].copy()
 
     # momentum = 6个月动量
-    momentum_vals = window.groupby("symbol", observed=True).apply(
-        lambda g: _momentum(g, 180), include_groups=False
-    ).rename("momentum")
+    momentum_vals = (
+        window.groupby("symbol", observed=True)
+        .apply(lambda g: _momentum(g, 180), include_groups=False)
+        .rename("momentum")
+    )
     result = result.merge(momentum_vals.reset_index(), on="symbol", how="left")
     result["date_x"] = pd.to_datetime(target_date)
 
@@ -215,11 +230,15 @@ def compute_momentum_close_max(daily: pd.DataFrame, target_date: str) -> pd.Data
     def _close_pos(g):
         if len(g) < 5:
             return np.nan
-        return (g["close"].iloc[-1] - g["low"].min()) / (g["high"].max() - g["low"].min() + 1e-10)
+        return (g["close"].iloc[-1] - g["low"].min()) / (
+            g["high"].max() - g["low"].min() + 1e-10
+        )
 
-    close_pos = m1_window.groupby("symbol", observed=True).apply(
-        _close_pos, include_groups=False
-    ).rename("close_max_div_min_1m")
+    close_pos = (
+        m1_window.groupby("symbol", observed=True)
+        .apply(_close_pos, include_groups=False)
+        .rename("close_max_div_min_1m")
+    )
     result = result.merge(close_pos.reset_index(), on="symbol", how="left")
 
     return result[["date", "symbol", "momentum", "close_max_div_min_1m"]]
@@ -232,16 +251,14 @@ def compute_volume_extras(daily: pd.DataFrame, target_date: str) -> pd.DataFrame
     h = h.sort_values(["symbol", "date"])
 
     # cmf_20: Chaikin Money Flow
-    h["mf_multiplier"] = ((2 * h["close"] - h["high"] - h["low"]) /
-                           (h["high"] - h["low"]).replace(0, np.nan))
+    h["mf_multiplier"] = (2 * h["close"] - h["high"] - h["low"]) / (
+        h["high"] - h["low"]
+    ).replace(0, np.nan)
     h["mfv"] = h["volume"] * h["mf_multiplier"]
-    h["cmf_20"] = (
-        h.groupby("symbol", observed=True)["mfv"].transform(
-            lambda x: x.rolling(20, min_periods=5).sum()
-        )
-        / h.groupby("symbol", observed=True)["volume"].transform(
-            lambda x: x.rolling(20, min_periods=5).sum()
-        )
+    h["cmf_20"] = h.groupby("symbol", observed=True)["mfv"].transform(
+        lambda x: x.rolling(20, min_periods=5).sum()
+    ) / h.groupby("symbol", observed=True)["volume"].transform(
+        lambda x: x.rolling(20, min_periods=5).sum()
     )
 
     # volume_ratio_20
@@ -261,7 +278,15 @@ def compute_volume_extras(daily: pd.DataFrame, target_date: str) -> pd.DataFrame
     td = h[h["date"] == target].copy()
     td["date"] = target
 
-    cols = ["date", "symbol", "cmf_20", "mawvad", "money_flow_20", "volume_ratio_20", "wvad"]
+    cols = [
+        "date",
+        "symbol",
+        "cmf_20",
+        "mawvad",
+        "money_flow_20",
+        "volume_ratio_20",
+        "wvad",
+    ]
     return td[cols]
 
 
@@ -311,9 +336,7 @@ def compute_valuation_size(target_date: str) -> tuple:
             z_std = ln_mcap.std()
 
             size_df = df[["date", "symbol"]].copy()
-            size_df["natural_log_of_market_cap"] = np.where(
-                valid, np.log(mcap), np.nan
-            )
+            size_df["natural_log_of_market_cap"] = np.where(valid, np.log(mcap), np.nan)
             size_df["non_linear_size"] = size_df["natural_log_of_market_cap"] ** 2
             size_df["cube_of_size"] = size_df["natural_log_of_market_cap"] ** 3
         else:
@@ -394,20 +417,43 @@ def render_date_for_date(target_date: str):
     logger.info("已有因子: %d columns", len(existing_cols))
 
     # 判断需要计算哪些因子
-    needs_technical = not any(c in existing_cols for c in ["body_ratio", "close_location_value"])
-    needs_risk = not any(c in existing_cols for c in ["beta_raw_extra", "max_drawdown_20"])
-    needs_momentum = not any(c in existing_cols for c in ["momentum", "close_max_div_min_1m"])
-    needs_volume_extras = not any(c in existing_cols for c in ["cmf_20", "volume_ratio_20"])
+    needs_technical = not any(
+        c in existing_cols for c in ["body_ratio", "close_location_value"]
+    )
+    needs_risk = not any(
+        c in existing_cols for c in ["beta_raw_extra", "max_drawdown_20"]
+    )
+    needs_momentum = not any(
+        c in existing_cols for c in ["momentum", "close_max_div_min_1m"]
+    )
+    needs_volume_extras = not any(
+        c in existing_cols for c in ["cmf_20", "volume_ratio_20"]
+    )
     needs_vr = "vr" not in existing_cols
     needs_valuation = not any(c in existing_cols for c in ["pb_ratio", "pe_ratio"])
 
-    if not any([needs_technical, needs_risk, needs_momentum, needs_volume_extras, needs_vr, needs_valuation]):
+    if not any(
+        [
+            needs_technical,
+            needs_risk,
+            needs_momentum,
+            needs_volume_extras,
+            needs_vr,
+            needs_valuation,
+        ]
+    ):
         logger.info("  所有因子已存在，跳过")
         return
 
     # 加载行情数据
     daily = None
-    if needs_technical or needs_risk or needs_momentum or needs_volume_extras or needs_vr:
+    if (
+        needs_technical
+        or needs_risk
+        or needs_momentum
+        or needs_volume_extras
+        or needs_vr
+    ):
         try:
             daily = load_qfq_daily(target_date)
         except ValueError as e:
@@ -456,7 +502,9 @@ def render_date_for_date(target_date: str):
 
 def main():
     all_dates = GOOD_DATES + JULY_DATES
-    logger.info("目标日期: %d dates (%s .. %s)", len(all_dates), all_dates[0], all_dates[-1])
+    logger.info(
+        "目标日期: %d dates (%s .. %s)", len(all_dates), all_dates[0], all_dates[-1]
+    )
 
     for target_date in all_dates:
         render_date_for_date(target_date)

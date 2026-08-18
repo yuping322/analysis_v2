@@ -4,6 +4,7 @@
 测试每个层内是否 alpha 显著。
 做多高 YTM 层，做空低 YTM 层。
 """
+
 from __future__ import annotations
 
 import sys
@@ -15,7 +16,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -26,14 +29,21 @@ def _load_cached(table: str) -> pd.DataFrame | None:
 
 
 def segment_analysis(
-    daily: pd.DataFrame, universe: pd.DataFrame, start: str, end: str,
+    daily: pd.DataFrame,
+    universe: pd.DataFrame,
+    start: str,
+    end: str,
 ) -> dict:
     daily = daily.copy()
     daily["trade_date"] = pd.to_datetime(daily["trade_date"])
     universe = universe.copy()
-    universe["maturity_date"] = pd.to_datetime(universe.get("maturity_date"), errors="coerce")
+    universe["maturity_date"] = pd.to_datetime(
+        universe.get("maturity_date"), errors="coerce"
+    )
 
-    close = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
+    close = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
     close = close.loc[start:end].copy()
     latest_prices = close.iloc[-1].dropna()
 
@@ -43,12 +53,15 @@ def segment_analysis(
     merged = merged.dropna(subset=["coupon_rate", "maturity_date"])
 
     end_date = pd.Timestamp(end)
-    merged["remaining_months"] = ((merged["maturity_date"] - end_date).dt.days / 30).clip(lower=0)
+    merged["remaining_months"] = (
+        (merged["maturity_date"] - end_date).dt.days / 30
+    ).clip(lower=0)
     merged["remaining_years"] = merged["remaining_months"] / 12.0
     # 修复：cb_price 必须 > 0，避免除零
     merged["approx_ytm"] = np.where(
         (merged["remaining_years"] > 0) & (merged["close_price"] > 0),
-        (100.0 / merged["close_price"] - 1.0) / merged["remaining_years"] + merged["coupon_rate"] / 100.0,
+        (100.0 / merged["close_price"] - 1.0) / merged["remaining_years"]
+        + merged["coupon_rate"] / 100.0,
         0.0,
     )
 
@@ -85,9 +98,17 @@ def segment_analysis(
 
     long_codes, short_codes = set(), set()
     for (cb, mb), _ in top3:
-        long_codes.update(merged[(merged["coupon_bucket"] == cb) & (merged["mat_bucket"] == mb)].index.tolist())
+        long_codes.update(
+            merged[
+                (merged["coupon_bucket"] == cb) & (merged["mat_bucket"] == mb)
+            ].index.tolist()
+        )
     for (cb, mb), _ in bot3:
-        short_codes.update(merged[(merged["coupon_bucket"] == cb) & (merged["mat_bucket"] == mb)].index.tolist())
+        short_codes.update(
+            merged[
+                (merged["coupon_bucket"] == cb) & (merged["mat_bucket"] == mb)
+            ].index.tolist()
+        )
 
     weights = pd.DataFrame(0.0, index=close.index, columns=close.columns)
     for c in long_codes:

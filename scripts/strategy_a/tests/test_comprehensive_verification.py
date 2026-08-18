@@ -28,9 +28,11 @@ from src.strategy_definitions import ALL_STRATEGIES
 # Part 1: Synthetic data tests -- mathematical correctness
 # =============================================================================
 
+
 @dataclass
 class _SynthSpec:
     """Specification for synthetic data where we know the expected answer."""
+
     n_dates: int = 100
     n_stocks: int = 50
     seed: int = 42
@@ -81,6 +83,7 @@ def test_full_panel_rank_range():
 # Part 2: Real data tests (if cache exists)
 # =============================================================================
 
+
 def test_real_data_loads():
     """Real factor data must load and have reasonable shape."""
     if not FACTOR_DIR.exists():
@@ -108,6 +111,11 @@ def test_real_data_backtest_runs():
 # Part 3: Weights and strategy consistency
 # =============================================================================
 
-STRATEGY_NAMES_FOR_TEST = ["S8_GrowthDefense", "S16_QualityGrowth",
-                           "S1_YoyOnly", "S2_GrowthFlow", "S3_LiqOnly",
-                           "S12_StrategyA"]
+STRATEGY_NAMES_FOR_TEST = [
+    "S8_GrowthDefense",
+    "S16_QualityGrowth",
+    "S1_YoyOnly",
+    "S2_GrowthFlow",
+    "S3_LiqOnly",
+    "S12_StrategyA",
+]

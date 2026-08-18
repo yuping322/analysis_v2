@@ -221,8 +221,9 @@ def init_run_context(
 def get_run_context() -> RunContext:
     """获取当前 RunContext；未初始化时抛 RuntimeError。"""
     if _RUN_CONTEXT is None:
+        msg = "RunContext not initialized — call init_run_context() at CLI startup first"
         raise RuntimeError(
-            "RunContext not initialized — call init_run_context() at CLI startup first"
+            msg
         )
     return _RUN_CONTEXT
 

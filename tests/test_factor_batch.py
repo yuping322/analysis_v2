@@ -329,8 +329,12 @@ class TestNormalizeOutput:
     def test_dtype_forced(self, factor_df):
         """date → str, symbol → str, 因子 → float64"""
         result = normalize_output(factor_df)
-        assert pd.api.types.is_string_dtype(result["date"]), f"Expected string dtype, got {result['date'].dtype}"
-        assert pd.api.types.is_string_dtype(result["symbol"]), f"Expected string dtype, got {result['symbol'].dtype}"
+        assert pd.api.types.is_string_dtype(result["date"]), (
+            f"Expected string dtype, got {result['date'].dtype}"
+        )
+        assert pd.api.types.is_string_dtype(result["symbol"]), (
+            f"Expected string dtype, got {result['symbol'].dtype}"
+        )
         assert result["ma_5"].dtype == np.float64
 
     def test_all_nan_columns_removed(self):
@@ -729,8 +733,7 @@ class TestComputeBatchFactors:
                     }
                 )
         df = pd.DataFrame(rows)
-        df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
-        return df
+        return df.sort_values(["symbol", "date"]).reset_index(drop=True)
 
     def test_ma_ema_factors(self, daily):
         """测试 MA/EMA 组计算"""
@@ -796,7 +799,7 @@ class TestComputeBatchFactors:
             assert col in result.columns
 
     def test_stat_factors(self, daily):
-        result, errors = compute_batch_factors(
+        _result, errors = compute_batch_factors(
             daily,
             ["sharpe_ratio_20", "sortino_ratio_20", "skewness_20", "volatility_20"],
         )
@@ -816,13 +819,13 @@ class TestComputeBatchFactors:
         assert "obv" in result.columns
 
     def test_gs_quant_factors(self, daily):
-        result, errors = compute_batch_factors(
+        _result, errors = compute_batch_factors(
             daily, ["gs_volatility_20", "gs_rolling_sharpe_20", "gs_max_drawdown_20"]
         )
         assert len(errors) == 0
 
     def test_aroon_rsrs_factors(self, daily):
-        result, errors = compute_batch_factors(
+        _result, errors = compute_batch_factors(
             daily, ["aroon_up_25", "aroon_down_25", "zscore"]
         )
         assert len(errors) == 0
@@ -855,7 +858,7 @@ class TestComputeBatchFactors:
 
     def test_output_has_correct_shape(self, daily):
         """输出行数应与输入一致"""
-        result, errors = compute_batch_factors(daily, ["ma_5", "rsi_14", "boll_up"])
+        result, _errors = compute_batch_factors(daily, ["ma_5", "rsi_14", "boll_up"])
         assert len(result) == len(daily)
 
     def test_arbr_psy_vr_factors(self, daily):
@@ -895,7 +898,7 @@ class TestComputeBatchFactors:
         assert "percentile_60" in result.columns
 
     def test_aroon_default(self, daily):
-        result, errors = compute_batch_factors(daily, ["aroon_up_14", "aroon_down_14"])
+        _result, errors = compute_batch_factors(daily, ["aroon_up_14", "aroon_down_14"])
         assert len(errors) == 0
 
 
@@ -952,7 +955,7 @@ class TestComputeBatchFactorsEdgeCases:
                 "amount": [np.nan, np.nan],
             }
         )
-        result, errors = compute_batch_factors(df, ["ma_5", "rsi_14"])
+        _result, errors = compute_batch_factors(df, ["ma_5", "rsi_14"])
         assert len(errors) == 0
 
 
@@ -1019,7 +1022,9 @@ class TestExtractDateFromPanels:
         results = {"factor_a": panel_match, "factor_b": panel_fallback}
         df = _extract_date_from_panels(results, "2024-01-03", symbols)
         assert list(df.columns) == ["date", "symbol", "factor_a", "factor_b"]
-        assert pd.api.types.is_string_dtype(df["date"]), f"Expected string dtype, got {df['date'].dtype}"
+        assert pd.api.types.is_string_dtype(df["date"]), (
+            f"Expected string dtype, got {df['date'].dtype}"
+        )
         assert len(df) == len(symbols)
 
     def test_merge_all_fallback_with_datetimeindex(self):
@@ -1028,7 +1033,9 @@ class TestExtractDateFromPanels:
         panel = self._make_panel(["2024-01-02"], symbols, "datetime64")
         results = {"f1": panel, "f2": panel.copy()}
         df = _extract_date_from_panels(results, "2099-01-01", symbols)
-        assert pd.api.types.is_string_dtype(df["date"]), f"Expected string dtype, got {df['date'].dtype}"
+        assert pd.api.types.is_string_dtype(df["date"]), (
+            f"Expected string dtype, got {df['date'].dtype}"
+        )
         assert len(df) == len(symbols)
 
     def test_merge_all_match_with_object_index(self):
@@ -1282,7 +1289,9 @@ class TestDependencyCycleDetection:
 
 class TestBatchFormatRawData:
     def test_calls_format_raw_data_per_date(self):
-        from analysis_v2.factors.batch_compute.raw_formatter import batch_format_raw_data
+        from analysis_v2.factors.batch_compute.raw_formatter import (
+            batch_format_raw_data,
+        )
 
         with patch(
             "analysis_v2.factors.batch_compute.raw_formatter.format_raw_data",
@@ -1299,11 +1308,14 @@ class TestBatchFormatRawData:
             assert "raw_open" in result["2024-01-02"].columns
 
     def test_error_isolation(self):
-        from analysis_v2.factors.batch_compute.raw_formatter import batch_format_raw_data
+        from analysis_v2.factors.batch_compute.raw_formatter import (
+            batch_format_raw_data,
+        )
 
         def _side_effect(date, symbols):
             if date == "2024-01-03":
-                raise ValueError("fail")
+                msg = "fail"
+                raise ValueError(msg)
             return pd.DataFrame(
                 {"date": [date], "symbol": symbols[:1], "raw_open": [10.0]}
             )
@@ -1326,9 +1338,7 @@ class TestResolveTradingDay:
         from analysis_v2.factor_batch.pipeline import _resolve_trading_day
 
         # DataSourceContext imported inside function from ..data.context
-        with patch(
-            "analysis_v2.data.context.DataSourceContext"
-        ) as mock_ctx:
+        with patch("analysis_v2.data.context.DataSourceContext") as mock_ctx:
             mock_ctx.get_data_source.return_value = None
             result = _resolve_trading_day("2024-01-02")
             assert result == "2024-01-02"
@@ -1567,7 +1577,10 @@ class TestPhase2MultiDate:
             idx = pd.DatetimeIndex(pd.to_datetime(dates))
             mock_cfb.return_value = {
                 "ma_5": pd.DataFrame(
-                    {"000001.sz": [1.0, 2.0, 3.0, 4.0], "000002.sz": [5.0, 6.0, 7.0, 8.0]},
+                    {
+                        "000001.sz": [1.0, 2.0, 3.0, 4.0],
+                        "000002.sz": [5.0, 6.0, 7.0, 8.0],
+                    },
                     index=idx,
                 ),
             }
@@ -1889,56 +1902,66 @@ class TestNormalizeOutputOptimization:
 
     def test_string_factor_col_converted_to_numeric(self):
         """字符串类型的因子列自动转为 numeric。"""
-        df = pd.DataFrame({
-            "symbol": ["000001.sz"],
-            "date": ["2024-01-02"],
-            "ma_5": ["10.5"],
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["000001.sz"],
+                "date": ["2024-01-02"],
+                "ma_5": ["10.5"],
+            }
+        )
         result = normalize_output(df)
         assert pd.api.types.is_numeric_dtype(result["ma_5"])
 
     def test_non_convertible_string_col_skipped(self):
         """不可转换的字符串列被转 NaN → 全空列被删除，不报错。"""
-        df = pd.DataFrame({
-            "symbol": ["000001.sz"],
-            "date": ["2024-01-02"],
-            "text_col": ["hello"],
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["000001.sz"],
+                "date": ["2024-01-02"],
+                "text_col": ["hello"],
+            }
+        )
         result = normalize_output(df)
         # text_col 不可转 numeric → NaN → 全空列自动移除
         assert "text_col" not in result.columns
 
     def test_all_nan_cols_removed(self):
         """全空列用 isnull().all() 检测并移除（优化：不创建中间 DF）。"""
-        df = pd.DataFrame({
-            "symbol": ["000001.sz", "000002.sz"],
-            "date": ["2024-01-02", "2024-01-02"],
-            "good": [1.0, 2.0],
-            "all_nan": [np.nan, np.nan],
-        })
+        df = pd.DataFrame(
+            {
+                "symbol": ["000001.sz", "000002.sz"],
+                "date": ["2024-01-02", "2024-01-02"],
+                "good": [1.0, 2.0],
+                "all_nan": [np.nan, np.nan],
+            }
+        )
         result = normalize_output(df)
         assert "good" in result.columns
         assert "all_nan" not in result.columns
 
     def test_no_unnecessary_copy(self):
         """输入 DF 的列顺序正确时不 reindex（避免 copy）。"""
-        df = pd.DataFrame({
-            "date": ["2024-01-02"],
-            "symbol": ["000001.sz"],
-            "ma_5": [10.0],
-            "rsi": [60.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-02"],
+                "symbol": ["000001.sz"],
+                "ma_5": [10.0],
+                "rsi": [60.0],
+            }
+        )
         result = normalize_output(df)
         # 列顺序应为 [date, symbol, ma_5, rsi]
         assert list(result.columns) == ["date", "symbol", "ma_5", "rsi"]
 
     def test_column_dedup_when_present(self):
         """重复列名时去重（keep='last'），不报错。"""
-        df = pd.DataFrame({
-            "date": ["2024-01-02", "2024-01-02"],
-            "symbol": ["000001.sz", "000002.sz"],
-            "ma_5": [1.0, 2.0],
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-02", "2024-01-02"],
+                "symbol": ["000001.sz", "000002.sz"],
+                "ma_5": [1.0, 2.0],
+            }
+        )
         # 手动构造重复列，保持对齐
         arr = df.values
         dup = np.column_stack([arr, arr[:, 2:3]])
@@ -2019,6 +2042,7 @@ class TestFactorRegistryGetMeta:
     def test_get_meta_returns_dict_for_known_factor(self):
         """已知因子返回包含 category 和 cross_sectional 的 dict。"""
         from analysis_v2.factors import FactorRegistry
+
         meta = FactorRegistry.get_meta("ma_5")
         assert meta is not None
         assert "category" in meta
@@ -2027,12 +2051,14 @@ class TestFactorRegistryGetMeta:
     def test_get_meta_returns_none_for_unknown(self):
         """未知因子返回 None（不抛出异常）。"""
         from analysis_v2.factors import FactorRegistry
+
         meta = FactorRegistry.get_meta("nonexistent_factor_xyz")
         assert meta is None
 
     def test_get_meta_has_correct_category(self):
         """ma_5 的 category 应为 technical。"""
         from analysis_v2.factors import FactorRegistry
+
         meta = FactorRegistry.get_meta("ma_5")
         assert meta is not None
         assert meta["category"] == "technical"
@@ -2049,11 +2075,14 @@ class TestAtomicWrite:
     def test_atomic_write_creates_final_file(self, tmp_path):
         """写入后目标文件存在，.tmp 临时文件被删除。"""
         from analysis_v2.factor_batch.pipeline import _write_factor_result
-        df = pd.DataFrame({
-            "symbol": ["000001.sz"],
-            "date": ["2024-01-02"],
-            "ma_5": [1.0],
-        })
+
+        df = pd.DataFrame(
+            {
+                "symbol": ["000001.sz"],
+                "date": ["2024-01-02"],
+                "ma_5": [1.0],
+            }
+        )
         file_path = str(tmp_path / "test.parquet")
         _write_factor_result(df, file_path)
         assert tmp_path.joinpath("test.parquet").exists()
@@ -2063,11 +2092,14 @@ class TestAtomicWrite:
         """写入的 parquet 可读回。"""
         from analysis_v2.factor_batch.pipeline import _write_factor_result
         import pyarrow.parquet as pq
-        df = pd.DataFrame({
-            "symbol": ["000001.sz"],
-            "date": ["2024-01-02"],
-            "ma_5": [1.0],
-        })
+
+        df = pd.DataFrame(
+            {
+                "symbol": ["000001.sz"],
+                "date": ["2024-01-02"],
+                "ma_5": [1.0],
+            }
+        )
         file_path = str(tmp_path / "test.parquet")
         _write_factor_result(df, file_path)
         table = pq.read_table(file_path)
@@ -2085,7 +2117,7 @@ class TestBatchContextConcurrency:
 
     def test_global_ctx_not_set_by_compute_factors_batch(self):
         """compute_factors_batch 不会设置全局 _batch_ctx（已迁移到局部 ctx）。
-        
+
         P0 修复的关键验证：全局 _batch_ctx 不受 pipeline 影响。
         """
         from analysis_v2.factors._panel_ctx import (
@@ -2102,11 +2134,12 @@ class TestBatchContextConcurrency:
 
     def test_local_ctx_creation_in_compute_factors_batch(self):
         """compute_factors_batch 创建本地 LazyPanelCtx，不依赖全局。
-        
+
         验证 base.py 中的 _local_batch_ctx 构建逻辑。
         """
         import inspect
         from analysis_v2.factors.base import FactorRegistry
+
         source = inspect.getsource(FactorRegistry.compute_factors_batch)
         # 存在局部 LazyPanelCtx 创建
         assert "LazyPanelCtx" in source

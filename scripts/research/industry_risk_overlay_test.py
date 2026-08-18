@@ -10,6 +10,7 @@
 输出:
     data_cache/temp/research/risk_overlay_<run_id>/
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -44,9 +45,22 @@ W2_PARAMS = {"n_industries": 4, "top_k_per_industry": 5, "rebal_days": 10, "w_ep
 OUT_ROOT = Path("data_cache/temp/research")
 
 # ── Import research module ──
-RESEARCH_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "research" / "industry_rotation_research"
-sys.path.insert(0, str(Path(__file__).parent.parent / "docs" / "research" / "industry_rotation_research"))
-from industry_multi_factor_ic import (  # noqa: E402
+RESEARCH_DIR = (
+    Path(__file__).resolve().parent.parent.parent
+    / "docs"
+    / "research"
+    / "industry_rotation_research"
+)
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).parent.parent
+        / "docs"
+        / "research"
+        / "industry_rotation_research"
+    ),
+)
+from industry_multi_factor_ic import (
     compute_davol,
     compute_momentum_sharpe,
     load_industry_daily_l1,
@@ -74,6 +88,7 @@ compute_dmi_panel = _v2_mod.compute_dmi_panel
 # ═════════════════════════════════════════════════════════════════════
 #  Backtest with risk overlay
 # ═════════════════════════════════════════════════════════════════════
+
 
 def backtest_with_risk(
     close_l1: pd.DataFrame,
@@ -109,9 +124,16 @@ def backtest_with_risk(
         close_stock.index.intersection(returns.index).intersection(close_l1.index)
     )
     empty_result = {
-        "ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": 0,
-        "win_rate": 0.0, "avg_turnover": 0.0, "daily_ret": pd.Series(dtype=float),
-        "n_drawdown_stops": 0, "n_full_exits": 0, "avg_position": 1.0,
+        "ann_ret": 0.0,
+        "sharpe": 0.0,
+        "mdd": 0.0,
+        "n_days": 0,
+        "win_rate": 0.0,
+        "avg_turnover": 0.0,
+        "daily_ret": pd.Series(dtype=float),
+        "n_drawdown_stops": 0,
+        "n_full_exits": 0,
+        "avg_position": 1.0,
     }
     if len(all_dates) < 60:
         return empty_result
@@ -124,7 +146,7 @@ def backtest_with_risk(
 
     prev_pos: set[str] = set()
     prev_weights: dict[str, float] = {}  # raw weights before risk overlay
-    adj_weights: dict[str, float] = {}   # weights after risk overlay
+    adj_weights: dict[str, float] = {}  # weights after risk overlay
     rebal_cnt = 0
     turnover_sum = 0.0
     current_position = 1.0
@@ -134,7 +156,7 @@ def backtest_with_risk(
     position_count = 0
 
     for i, dt in enumerate(all_dates):
-        is_rebal = (i % rebal_days == 0)
+        is_rebal = i % rebal_days == 0
 
         if is_rebal:
             # ── Generate raw weights ──
@@ -162,7 +184,9 @@ def backtest_with_risk(
                     continue
                 if dt in adv20.index:
                     adv_rank = adv20.loc[dt].reindex(l1_stocks).rank(pct=True)
-                    l1_stocks = adv_rank[adv_rank >= min_liq_rank].dropna().index.tolist()
+                    l1_stocks = (
+                        adv_rank[adv_rank >= min_liq_rank].dropna().index.tolist()
+                    )
                 if dt in close_stock.index:
                     px = close_stock.loc[dt].reindex(l1_stocks).dropna()
                     l1_stocks = px[px >= min_price].index.tolist()
@@ -177,15 +201,20 @@ def backtest_with_risk(
                 continue
 
             new_pos = select_stocks_by_variant(
-                dt=dt, mkt={"close": close_stock, "volume": None},
-                stock_factors=stock_factors, stock_to_l1=stock_to_l1,
-                valid_l1=valid_l1, valid_stocks=all_liquid_stocks_list,
+                dt=dt,
+                mkt={"close": close_stock, "volume": None},
+                stock_factors=stock_factors,
+                stock_to_l1=stock_to_l1,
+                valid_l1=valid_l1,
+                valid_stocks=all_liquid_stocks_list,
                 all_liquid_stocks=all_liquid_stocks_list,
                 variant_name="N_eps_dmi",
                 top_k=top_k_per_industry,
                 money_flow_strength=money_flow_strength,
                 dmi_panel=dmi_panel,
-                w_eps=w_eps, w_rev=1.0 - w_eps, rev_window=20,
+                w_eps=w_eps,
+                w_rev=1.0 - w_eps,
+                rev_window=20,
             )
             if not new_pos:
                 daily_ret[dt] = np.nan
@@ -207,7 +236,9 @@ def backtest_with_risk(
             if any(layers):
                 # Build nav & returns history up to this date
                 nav_slice = nav.iloc[:i] if i > 0 else nav.iloc[:1]
-                ret_slice = daily_ret.iloc[:i].dropna() if i > 0 else pd.Series(dtype=float)
+                ret_slice = (
+                    daily_ret.iloc[:i].dropna() if i > 0 else pd.Series(dtype=float)
+                )
 
                 old_position = current_position
                 adj_w_series, current_position = risk_overlay(
@@ -252,12 +283,17 @@ def backtest_with_risk(
             w_sum = sum(adj_weights.values())
             if w_sum > 0:
                 w_normalized = {s: w / w_sum for s, w in adj_weights.items()}
-                gross = sum(w_normalized.get(s, 0.0) * rv.get(s, 0.0) for s in set(w_normalized) & set(rv.index))
+                gross = sum(
+                    w_normalized.get(s, 0.0) * rv.get(s, 0.0)
+                    for s in set(w_normalized) & set(rv.index)
+                )
                 daily_ret[dt] = gross * current_position
             else:
                 daily_ret[dt] = 0.0
 
-        nav[dt] = nav.iloc[i - 1] * (1 + daily_ret[dt]) if i > 0 else (1 + daily_ret[dt])
+        nav[dt] = (
+            nav.iloc[i - 1] * (1 + daily_ret[dt]) if i > 0 else (1 + daily_ret[dt])
+        )
 
     ret = daily_ret.dropna()
     n = len(ret)
@@ -275,8 +311,12 @@ def backtest_with_risk(
     avg_pos = position_sum / position_count if position_count > 0 else 1.0
 
     return {
-        "ann_ret": ann, "sharpe": sharpe, "mdd": mdd, "n_days": n,
-        "win_rate": win, "avg_turnover": avg_turn,
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "n_days": n,
+        "win_rate": win,
+        "avg_turnover": avg_turn,
         "n_drawdown_stops": n_drawdown_stops,
         "n_full_exits": n_full_exits,
         "avg_position": avg_pos,
@@ -288,6 +328,7 @@ def backtest_with_risk(
 #  Main
 # ═════════════════════════════════════════════════════════════════════
 
+
 def main():
     t0 = time.time()
     run_id = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -296,8 +337,10 @@ def main():
 
     print("=" * 60)
     print("  W4: 行业轮动回撤控制层 — 5 变种对比（修复版）")
-    print(f"  W2 锁定参数: N={W2_PARAMS['n_industries']} K={W2_PARAMS['top_k_per_industry']} "
-          f"R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}")
+    print(
+        f"  W2 锁定参数: N={W2_PARAMS['n_industries']} K={W2_PARAMS['top_k_per_industry']} "
+        f"R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}"
+    )
     print("=" * 60)
 
     con = duckdb.connect()
@@ -320,16 +363,20 @@ def main():
 
     close_l1_self = compute_industry_index(close_stock, volume_stock, stock_to_l1, 5)
     common = close_l1_2020.columns.intersection(close_l1_self.columns)
-    close_l1 = pd.concat([
-        close_l1_self[close_l1_self.index < "2020-01-01"][common],
-        close_l1_2020.loc["2020-01-01":, common],
-    ])
+    close_l1 = pd.concat(
+        [
+            close_l1_self[close_l1_self.index < "2020-01-01"][common],
+            close_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     # Merge industry volume for pre-2020
     volume_l1_self = compute_industry_volume(volume_stock, stock_to_l1, 5)
-    volume_l1 = pd.concat([
-        volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
-        volume_l1_2020.loc["2020-01-01":, common],
-    ])
+    volume_l1 = pd.concat(
+        [
+            volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
+            volume_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     change_pct_l1 = compute_industry_change_pct(close_l1)
     print(f"  L1: {close_l1.shape[1]} ind, stock: {close_stock.shape[1]}")
 
@@ -345,7 +392,8 @@ def main():
 
     t1 = time.time()
     money_flow_strength = compute_money_flow_strength(
-        close_stock, volume_stock, change_pct_l1, stock_to_l1, lookback=20, top_n=5)
+        close_stock, volume_stock, change_pct_l1, stock_to_l1, lookback=20, top_n=5
+    )
     dmi_panel = compute_dmi_panel(high_stock, low_stock, close_stock, period=14)
     print(f"  MFS+DMI: {time.time() - t1:.1f}s")
 
@@ -358,12 +406,12 @@ def main():
 
     # ── 5 variants ──
     variants = [
-        ("Baseline",       (False, False, False)),
+        ("Baseline", (False, False, False)),
         ("L1_DrawdownStop", (True, False, False)),
-        ("L2_VolTarget",   (False, True, False)),
-        ("L3_SectorCap",   (False, False, True)),
-        ("L2_L3_NoL1",     (False, True, True)),
-        ("All_Layers",     (True, True, True)),
+        ("L2_VolTarget", (False, True, False)),
+        ("L3_SectorCap", (False, False, True)),
+        ("L2_L3_NoL1", (False, True, True)),
+        ("All_Layers", (True, True, True)),
     ]
 
     results = []
@@ -371,8 +419,12 @@ def main():
     for label, layers in variants:
         t_var = time.time()
         r = backtest_with_risk(
-            close_l1=close_l1, close_stock=close_stock, adv20=adv20, returns=returns,
-            stock_factors=stock_factors, stock_to_l1=stock_to_l1,
+            close_l1=close_l1,
+            close_stock=close_stock,
+            adv20=adv20,
+            returns=returns,
+            stock_factors=stock_factors,
+            stock_to_l1=stock_to_l1,
             composite_3f=composite_3f,
             money_flow_strength=money_flow_strength,
             dmi_panel=dmi_panel,
@@ -384,9 +436,11 @@ def main():
         r["layers"] = layers
         results.append(r)
         elapsed = time.time() - t_var
-        print(f"  {label:20s}  Sh={r['sharpe']:.3f}  AR={r['ann_ret']:+.2%}  "
-              f"MDD={r['mdd']:.2%}  stops={r['n_drawdown_stops']} exits={r['n_full_exits']}  "
-              f"pos_avg={r['avg_position']:.1%}  ({elapsed:.1f}s)")
+        print(
+            f"  {label:20s}  Sh={r['sharpe']:.3f}  AR={r['ann_ret']:+.2%}  "
+            f"MDD={r['mdd']:.2%}  stops={r['n_drawdown_stops']} exits={r['n_full_exits']}  "
+            f"pos_avg={r['avg_position']:.1%}  ({elapsed:.1f}s)"
+        )
 
     # ── Report ──
     print("\n[4/4] 生成报告...")
@@ -394,17 +448,23 @@ def main():
     lines = []
     lines.append("# W4: 行业轮动回撤控制层 — 5 变种对比")
     lines.append("")
-    lines.append(f"**W2 锁定参数**: N={W2_PARAMS['n_industries']} K={W2_PARAMS['top_k_per_industry']} "
-                 f"R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}")
-    lines.append(f"**风控参数**: max_dd_exit={risk_params.max_drawdown_exit}, "
-                 f"dd_reduce_50={risk_params.drawdown_reduce_50}, "
-                 f"vol_target={risk_params.volatility_target}, "
-                 f"max_sector={risk_params.max_sector_exposure}")
+    lines.append(
+        f"**W2 锁定参数**: N={W2_PARAMS['n_industries']} K={W2_PARAMS['top_k_per_industry']} "
+        f"R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}"
+    )
+    lines.append(
+        f"**风控参数**: max_dd_exit={risk_params.max_drawdown_exit}, "
+        f"dd_reduce_50={risk_params.drawdown_reduce_50}, "
+        f"vol_target={risk_params.volatility_target}, "
+        f"max_sector={risk_params.max_sector_exposure}"
+    )
     lines.append("")
 
     lines.append("## 5 变种对比")
     lines.append("")
-    lines.append("| 变种 | Sharpe | DeltaSh | AnnRet | MDD | DeltaMDD | Stops | Exits | PosAvg | WinRate |")
+    lines.append(
+        "| 变种 | Sharpe | DeltaSh | AnnRet | MDD | DeltaMDD | Stops | Exits | PosAvg | WinRate |"
+    )
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     for r in results:
         d_sh = r["sharpe"] - baseline["sharpe"]
@@ -421,8 +481,10 @@ def main():
     best_mdd = min(results, key=lambda x: x["mdd"])
     lines.append(f"**最佳 Sharpe**: {best_sh['label']} ({best_sh['sharpe']:.3f})")
     lines.append(f"**最佳 MDD**: {best_mdd['label']} ({best_mdd['mdd']:.2%})")
-    lines.append(f"**MDD 改善**: {baseline['mdd']:.2%} -> {best_mdd['mdd']:.2%} "
-                 f"({(baseline['mdd'] - best_mdd['mdd']) / abs(baseline['mdd']) * 100:+.0f}%)")
+    lines.append(
+        f"**MDD 改善**: {baseline['mdd']:.2%} -> {best_mdd['mdd']:.2%} "
+        f"({(baseline['mdd'] - best_mdd['mdd']) / abs(baseline['mdd']) * 100:+.0f}%)"
+    )
     lines.append("")
 
     # Check specific windows
@@ -430,8 +492,10 @@ def main():
     lines.append("")
     for r in results:
         if r["n_drawdown_stops"] > 0:
-            lines.append(f"- **{r['label']}**: {r['n_drawdown_stops']} 次止损触发, "
-                         f"{r['n_full_exits']} 次完全空仓, 平均仓位 {r['avg_position']:.1%}")
+            lines.append(
+                f"- **{r['label']}**: {r['n_drawdown_stops']} 次止损触发, "
+                f"{r['n_full_exits']} 次完全空仓, 平均仓位 {r['avg_position']:.1%}"
+            )
     lines.append("")
 
     # Sub-period analysis for failing windows
@@ -451,7 +515,11 @@ def main():
             sub = dr.loc[ws:we]
             if len(sub) >= 20:
                 sub_std = sub.std()
-                sub_sh = float(sub.mean() / sub_std * np.sqrt(252)) if sub_std > 1e-10 else 0.0
+                sub_sh = (
+                    float(sub.mean() / sub_std * np.sqrt(252))
+                    if sub_std > 1e-10
+                    else 0.0
+                )
                 row_parts.append(f"{sub_sh:.3f}")
             else:
                 row_parts.append("n/a")
@@ -461,34 +529,43 @@ def main():
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
 
     result_json = {
-        "run_id": run_id, "w2_params": W2_PARAMS,
+        "run_id": run_id,
+        "w2_params": W2_PARAMS,
         "risk_params": {
             "max_drawdown_exit": risk_params.max_drawdown_exit,
             "drawdown_reduce_50": risk_params.drawdown_reduce_50,
             "volatility_target": risk_params.volatility_target,
             "max_sector_exposure": risk_params.max_sector_exposure,
         },
-        "variants": [
-            {k: v for k, v in r.items() if k != "daily_ret"}
-            for r in results
-        ],
+        "variants": [{k: v for k, v in r.items() if k != "daily_ret"} for r in results],
     }
     (out_dir / "result.json").write_text(
-        json.dumps(result_json, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+        json.dumps(result_json, indent=2, ensure_ascii=False, default=str),
+        encoding="utf-8",
+    )
 
     git_sha = "unknown"
     try:
         git_sha = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"], stderr=subprocess.DEVNULL, text=True).strip()
+            ["git", "rev-parse", "--short", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
     except Exception:
         pass
     manifest = {
-        "run_id": run_id, "script": "scripts/research/industry_risk_overlay_test.py",
-        "start": START, "end": END, "w2_params": W2_PARAMS,
-        "git_sha": git_sha, "timestamp": datetime.now(timezone.utc).isoformat(),
+        "run_id": run_id,
+        "script": "scripts/research/industry_risk_overlay_test.py",
+        "start": START,
+        "end": END,
+        "w2_params": W2_PARAMS,
+        "git_sha": git_sha,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "elapsed_seconds": round(time.time() - t0, 1),
     }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8"
+    )
 
     print(f"\n  输出: {out_dir}")
     print(f"  总耗时: {time.time() - t0:.1f}s")

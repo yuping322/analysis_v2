@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class Theme:
     """主题定义"""
+
     name: str
     symbols: list[str]
     description: str

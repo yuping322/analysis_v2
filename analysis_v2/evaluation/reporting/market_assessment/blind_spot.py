@@ -8,6 +8,7 @@
     from analysis_v2.evaluation.reporting.market_assessment.blind_spot import validate
     result = validate()
 """
+
 from __future__ import annotations
 
 import logging
@@ -53,10 +54,13 @@ def validate() -> dict:
         result["n_blind_spots"] = int(df["blind_spot"].nunique())
         result["has_industry_sig"] = bool(
             (df[df["blind_spot"] == "industry_topbot"]["p"] < 0.05 / 13).any()
-            if "industry_topbot" in df["blind_spot"].values else False
+            if "industry_topbot" in df["blind_spot"].values
+            else False
         )
     else:
-        logger.warning("blind_spot_correlation.csv not found. Run scripts/validate_blind_spots.py first.")
+        logger.warning(
+            "blind_spot_correlation.csv not found. Run scripts/validate_blind_spots.py first."
+        )
 
     # Market regime distribution check
     logger.info("\n市场状态分布 (regime):")
@@ -70,5 +74,7 @@ def validate() -> dict:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
     validate()

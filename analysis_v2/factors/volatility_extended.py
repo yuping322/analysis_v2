@@ -133,7 +133,9 @@ class GarmanKlassVol20Factor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("yang_zhang_vol_20", aliases=["YANG_ZHANG_VOL_20", "YZ_VOL_20"])
+@FactorRegistry.register(
+    "yang_zhang_vol_20", aliases=["YANG_ZHANG_VOL_20", "YZ_VOL_20"]
+)
 class YangZhangVol20Factor(FactorBase):
     name = "yang_zhang_vol_20"
     category = "volatility"

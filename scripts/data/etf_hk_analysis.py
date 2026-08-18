@@ -117,7 +117,10 @@ ohlcv_panel = load_etf_ohlcv_panel(symbols=codes, start=START, end=END)
 if close_panel.empty:
     print("No data. Exiting.", flush=True)
     sys.exit(1)
-print(f"  {close_panel.shape[0]}×{close_panel.shape[1]}, {time.time()-t0:.2f}s", flush=True)
+print(
+    f"  {close_panel.shape[0]}×{close_panel.shape[1]}, {time.time() - t0:.2f}s",
+    flush=True,
+)
 
 # ══════════════════════════════════════════════════════════════════════
 # 3 — Per-ETF analysis
@@ -176,7 +179,11 @@ for pos, code in enumerate(close_panel.columns):
         macd_v = [np.nan] * 3
 
     # Assemble
-    dim_scores = {"return": float(ret_raw), "risk": float(risk_score), "liquidity": float(liq_score)}
+    dim_scores = {
+        "return": float(ret_raw),
+        "risk": float(risk_score),
+        "liquidity": float(liq_score),
+    }
     result = {
         "code": code,
         "name": name,
@@ -217,7 +224,7 @@ for pos, code in enumerate(close_panel.columns):
     results.append(result)
 
     if (pos + 1) % 50 == 0:
-        print(f"  {pos+1}/{n_etf}", flush=True)
+        print(f"  {pos + 1}/{n_etf}", flush=True)
 
 n_scored = len(results)
 print(f"Scored {n_scored} ETFs", flush=True)
@@ -226,6 +233,7 @@ print(f"Scored {n_scored} ETFs", flush=True)
 # 4 — Rankings
 # ══════════════════════════════════════════════════════════════════════
 df_all = pd.DataFrame(results)
+
 
 # Top / Bottom helpers
 def _top(df, col, n=10):
@@ -236,21 +244,29 @@ def _top(df, col, n=10):
 def _bottom(df, col, n=10):
     """Bottom n by col (excluding 0)."""
     valid = df[df[col].notna()]
-    return valid.nsmallest(n, col)[["code", "name", "category", col]].reset_index(drop=True)
+    return valid.nsmallest(n, col)[["code", "name", "category", col]].reset_index(
+        drop=True
+    )
 
 
 # ── Category summary ──
-cat_summary = df_all.groupby("category").agg(
-    n=("code", "count"),
-    avg_sharpe=("sharpe_ratio", "mean"),
-    avg_return=("ann_return_pct", "mean"),
-    avg_vol=("ann_volatility_pct", "mean"),
-    avg_winrate=("daily_win_rate_pct", "mean"),
-    avg_mdd=("max_drawdown_pct", "mean"),
-).round(2)
+cat_summary = (
+    df_all.groupby("category")
+    .agg(
+        n=("code", "count"),
+        avg_sharpe=("sharpe_ratio", "mean"),
+        avg_return=("ann_return_pct", "mean"),
+        avg_vol=("ann_volatility_pct", "mean"),
+        avg_winrate=("daily_win_rate_pct", "mean"),
+        avg_mdd=("max_drawdown_pct", "mean"),
+    )
+    .round(2)
+)
 
 # Category rank
-df_all["cat_rank_sharpe"] = df_all.groupby("category")["sharpe_ratio"].rank(ascending=False)
+df_all["cat_rank_sharpe"] = df_all.groupby("category")["sharpe_ratio"].rank(
+    ascending=False
+)
 # df_all["global_segment"] = df_all["sharpe_ratio"].pipe(#     lambda s: pd.qcut(s.rank(method="first"), q=5, labels=["差", "较差", "中", "良", "优"])
 # ══════════════════════════════════════════════════════════════════════
 # 5 — Write outputs
@@ -258,21 +274,42 @@ df_all["cat_rank_sharpe"] = df_all.groupby("category")["sharpe_ratio"].rank(asce
 OUT.mkdir(parents=True, exist_ok=True)
 
 # Parquet (all results)
-(df_all.drop(columns="dimension_scores", errors="ignore")
- .to_parquet(OUT / "etf_performance.parquet", index=False))
+(
+    df_all.drop(columns="dimension_scores", errors="ignore").to_parquet(
+        OUT / "etf_performance.parquet", index=False
+    )
+)
 
 # CSV
-(df_all.drop(columns="dimension_scores", errors="ignore")
- .to_csv(OUT / "etf_performance.csv", index=False, encoding="utf-8-sig"))
+(
+    df_all.drop(columns="dimension_scores", errors="ignore").to_csv(
+        OUT / "etf_performance.csv", index=False, encoding="utf-8-sig"
+    )
+)
+
 
 # JSON (structured rankings)
 def _build_rankings(df):
     """Build rankings with full ETF data."""
+
     def pick(df, col, n=20, asc=False):
         """Get top/bottom n by col with full columns."""
-        cols = ["code","name","category","ann_return_pct","ann_volatility_pct","max_drawdown_pct","daily_win_rate_pct","sharpe_ratio","rsi_14","sortino_ratio","adv_20d_wan"]
+        cols = [
+            "code",
+            "name",
+            "category",
+            "ann_return_pct",
+            "ann_volatility_pct",
+            "max_drawdown_pct",
+            "daily_win_rate_pct",
+            "sharpe_ratio",
+            "rsi_14",
+            "sortino_ratio",
+            "adv_20d_wan",
+        ]
         s = df[df[col].notna()].sort_values(col, ascending=asc)
         return s.head(n)[cols].to_dict("records")
+
     return {
         "sharpe_top20": pick(df, "sharpe_ratio", 20, asc=False),
         "sharpe_bottom20": pick(df, "sharpe_ratio", 20, asc=True),
@@ -289,17 +326,43 @@ def _build_rankings(df):
         "sharpe_bottom20": _bottom(df, "sharpe_ratio", 20).to_dict("records"),
         "return_top20": _top(df, "ann_return_pct", 20).to_dict("records"),
         "return_bottom20": _bottom(df, "ann_return_pct", 20).to_dict("records"),
-        "vol_lowest20": df.nsmallest(20, "ann_volatility_pct")[["code", "name", "category", "ann_volatility_pct"]].reset_index(drop=True).to_dict("records"),
+        "vol_lowest20": df.nsmallest(20, "ann_volatility_pct")[
+            ["code", "name", "category", "ann_volatility_pct"]
+        ]
+        .reset_index(drop=True)
+        .to_dict("records"),
         "winrate_top20": _top(df, "daily_win_rate_pct", 20).to_dict("records"),
-        "mdd_lowest20": df.nsmallest(20, "max_drawdown_pct")[["code", "name", "category", "max_drawdown_pct"]].reset_index(drop=True).to_dict("records"),
-        "rsi_overbought": df[df["rsi_14"] > 70][["code", "name", "category", "rsi_14"]].sort_values("rsi_14", ascending=False).head(15).to_dict("records"),
-        "rsi_oversold": df[df["rsi_14"] < 30][["code", "name", "category", "rsi_14"]].sort_values("rsi_14").head(15).to_dict("records"),
+        "mdd_lowest20": df.nsmallest(20, "max_drawdown_pct")[
+            ["code", "name", "category", "max_drawdown_pct"]
+        ]
+        .reset_index(drop=True)
+        .to_dict("records"),
+        "rsi_overbought": df[df["rsi_14"] > 70][["code", "name", "category", "rsi_14"]]
+        .sort_values("rsi_14", ascending=False)
+        .head(15)
+        .to_dict("records"),
+        "rsi_oversold": df[df["rsi_14"] < 30][["code", "name", "category", "rsi_14"]]
+        .sort_values("rsi_14")
+        .head(15)
+        .to_dict("records"),
     }
+
+
 rankings = _build_rankings(df_all)
 with open(OUT / "result.json", "w") as f:
-    json.dump({"run_id": RUN_ID, "n_scored": n_scored, "n_missing": len(codes) - n_scored,
-               "n_skipped_no_data": len(codes) - n_scored, "date_range": {"start": START, "end": END},
-               "rankings": rankings}, f, indent=2, ensure_ascii=False)
+    json.dump(
+        {
+            "run_id": RUN_ID,
+            "n_scored": n_scored,
+            "n_missing": len(codes) - n_scored,
+            "n_skipped_no_data": len(codes) - n_scored,
+            "date_range": {"start": START, "end": END},
+            "rankings": rankings,
+        },
+        f,
+        indent=2,
+        ensure_ascii=False,
+    )
 
 # ══════════════════════════════════════════════════════════════════════
 # 6 — Markdown report (use existing generate_markdown_report)
@@ -319,10 +382,14 @@ lines.append("")
 lines.append("---")
 lines.append("## 一、主题分类汇总")
 lines.append("")
-lines.append("| 主题 | 数量 | 平均收益% | 平均夏普 | 平均波动% | 平均胜率% | 平均回撤% |")
+lines.append(
+    "| 主题 | 数量 | 平均收益% | 平均夏普 | 平均波动% | 平均胜率% | 平均回撤% |"
+)
 lines.append("|------|------|----------|----------|----------|----------|----------|")
 for cat, row in cat_summary.iterrows():
-    lines.append(f"| {cat} | {int(row['n'])} | {row['avg_return']:.1f} | {row['avg_sharpe']:.3f} | {row['avg_vol']:.1f} | {row['avg_winrate']:.1f} | {row['avg_mdd']:.1f} |")
+    lines.append(
+        f"| {cat} | {int(row['n'])} | {row['avg_return']:.1f} | {row['avg_sharpe']:.3f} | {row['avg_vol']:.1f} | {row['avg_winrate']:.1f} | {row['avg_mdd']:.1f} |"
+    )
 lines.append("")
 
 # ── 主题内 Top 3 ──
@@ -330,14 +397,22 @@ lines.append("---")
 lines.append("## 二、主题内 Top-3（按夏普比）")
 lines.append("")
 for cat in cat_summary.index:
-    sub = df_all[df_all["category"] == cat].nsmallest(3, "cat_rank_sharpe") if len(df_all[df_all["category"] == cat]) >= 3 else df_all[df_all["category"] == cat].nsmallest(len(df_all[df_all["category"] == cat]), "cat_rank_sharpe")
+    sub = (
+        df_all[df_all["category"] == cat].nsmallest(3, "cat_rank_sharpe")
+        if len(df_all[df_all["category"] == cat]) >= 3
+        else df_all[df_all["category"] == cat].nsmallest(
+            len(df_all[df_all["category"] == cat]), "cat_rank_sharpe"
+        )
+    )
     if sub.empty:
         continue
     lines.append(f"### {cat}")
     lines.append("| 排名 | 代码 | 名称 | 年化收益% | 夏普比 | 波动% | 回撤% | RSI |")
     lines.append("|------|------|------|----------|--------|-------|------|-----|")
     for _, r in sub.iterrows():
-        lines.append(f"| {int(r['cat_rank_sharpe'])} | {r['code']} | {r['name'][:18]} | {r['ann_return_pct']} | {r['sharpe_ratio']} | {r['ann_volatility_pct']} | {r['max_drawdown_pct']} | {r['rsi_14']} |")
+        lines.append(
+            f"| {int(r['cat_rank_sharpe'])} | {r['code']} | {r['name'][:18]} | {r['ann_return_pct']} | {r['sharpe_ratio']} | {r['ann_volatility_pct']} | {r['max_drawdown_pct']} | {r['rsi_14']} |"
+        )
     lines.append("")
 
 # ── 全局排名 ──
@@ -350,7 +425,9 @@ lines.append("")
 lines.append("| 排名 | 代码 | 名称 | 主题 | 夏普比 | 年化收益% | 波动% | 回撤% |")
 lines.append("|------|------|------|------|--------|----------|-------|-------|")
 for i, r in enumerate(rankings["sharpe_top20"], 1):
-    lines.append(f"| {i} | {r['code']} | {r['name'][:16]} | {r['category']} | {r['sharpe_ratio']} | {r.get('ann_return_pct','')} | {r.get('ann_volatility_pct','')} | {r.get('max_drawdown_pct','')} |")
+    lines.append(
+        f"| {i} | {r['code']} | {r['name'][:16]} | {r['category']} | {r['sharpe_ratio']} | {r.get('ann_return_pct', '')} | {r.get('ann_volatility_pct', '')} | {r.get('max_drawdown_pct', '')} |"
+    )
 
 lines.append("")
 lines.append("### 夏普比 Bottom 20")
@@ -358,7 +435,9 @@ lines.append("")
 lines.append("| 排名 | 代码 | 名称 | 主题 | 夏普比 | 年化收益% |")
 lines.append("|------|------|------|------|--------|----------|")
 for i, r in enumerate(rankings["sharpe_bottom20"], 1):
-    lines.append(f"| {i} | {r['code']} | {r['name'][:16]} | {r['category']} | {r['sharpe_ratio']} | {r.get('ann_return_pct','')} |")
+    lines.append(
+        f"| {i} | {r['code']} | {r['name'][:16]} | {r['category']} | {r['sharpe_ratio']} | {r.get('ann_return_pct', '')} |"
+    )
 
 lines.append("")
 lines.append("### 年化收益 Top 20")
@@ -366,7 +445,9 @@ lines.append("")
 lines.append("| 排名 | 代码 | 名称 | 主题 | 年化收益% | 最大回撤% |")
 lines.append("|------|------|------|------|----------|----------|")
 for i, r in enumerate(rankings["return_top20"], 1):
-    lines.append(f"| {i} | {r['code']} | {r['name'][:16]} | {r['category']} | {r['ann_return_pct']} | {r.get('max_drawdown_pct','')} |")
+    lines.append(
+        f"| {i} | {r['code']} | {r['name'][:16]} | {r['category']} | {r['ann_return_pct']} | {r.get('max_drawdown_pct', '')} |"
+    )
 
 lines.append("")
 lines.append("### 最大回撤最低 20")
@@ -374,7 +455,9 @@ lines.append("")
 lines.append("| 排名 | 代码 | 名称 | 最大回撤% | 夏普比 |")
 lines.append("|------|------|------|----------|--------|")
 for i, r in enumerate(rankings["mdd_lowest20"], 1):
-    lines.append(f"| {i} | {r['code']} | {r['name'][:16]} | {r['max_drawdown_pct']} | {r.get('sharpe_ratio','')} |")
+    lines.append(
+        f"| {i} | {r['code']} | {r['name'][:16]} | {r['max_drawdown_pct']} | {r.get('sharpe_ratio', '')} |"
+    )
 
 lines.append("")
 lines.append("### 日胜率 Top 20")
@@ -382,7 +465,9 @@ lines.append("")
 lines.append("| 排名 | 代码 | 名称 | 日胜率% | 年化收益% | 夏普比 |")
 lines.append("|------|------|------|--------|----------|--------|")
 for i, r in enumerate(rankings["winrate_top20"], 1):
-    lines.append(f"| {i} | {r['code']} | {r['name'][:16]} | {r['daily_win_rate_pct']} | {r.get('ann_return_pct','')} | {r.get('sharpe_ratio','')} |")
+    lines.append(
+        f"| {i} | {r['code']} | {r['name'][:16]} | {r['daily_win_rate_pct']} | {r.get('ann_return_pct', '')} | {r.get('sharpe_ratio', '')} |"
+    )
 
 # ── 技术面截面 ──
 lines.append("")
@@ -396,7 +481,9 @@ if rankings["rsi_overbought"]:
     lines.append("| 代码 | 名称 | 主题 | RSI |")
     lines.append("|------|------|------|-----|")
     for r in rankings["rsi_overbought"]:
-        lines.append(f"| {r['code']} | {r['name'][:16]} | {r['category']} | {r['rsi_14']} |")
+        lines.append(
+            f"| {r['code']} | {r['name'][:16]} | {r['category']} | {r['rsi_14']} |"
+        )
 else:
     lines.append("*无*")
 lines.append("")
@@ -407,7 +494,9 @@ if rankings["rsi_oversold"]:
     lines.append("| 代码 | 名称 | 主题 | RSI |")
     lines.append("|------|------|------|-----|")
     for r in rankings["rsi_oversold"]:
-        lines.append(f"| {r['code']} | {r['name'][:16]} | {r['category']} | {r['rsi_14']} |")
+        lines.append(
+            f"| {r['code']} | {r['name'][:16]} | {r['category']} | {r['rsi_14']} |"
+        )
 else:
     lines.append("*无*")
 lines.append("")
@@ -417,36 +506,51 @@ lines.append("---")
 lines.append("## 五、附录：无 2026 年数据的 ETF")
 lines.append("")
 missing = [r for r in codes if r not in set(df_all["code"])]
-missing_info = [(r, code_info.get(r, {}).get("name", ""), code_info.get(r, {}).get("listing_date", "")) for r in missing]
-lines.append(f"共 {len(missing)} 只，原因：上市日期晚于 2026-01-01，或无 listing_date（未上市）")
+missing_info = [
+    (
+        r,
+        code_info.get(r, {}).get("name", ""),
+        code_info.get(r, {}).get("listing_date", ""),
+    )
+    for r in missing
+]
+lines.append(
+    f"共 {len(missing)} 只，原因：上市日期晚于 2026-01-01，或无 listing_date（未上市）"
+)
 lines.append("")
 lines.append("| 代码 | 名称 | 上市日期 |")
 lines.append("|------|------|----------|")
 for code, name, ld in missing_info[:25]:
     lines.append(f"| {code} | {name[:24]} | {str(ld)[:10]} |")
 if len(missing) > 25:
-    lines.append(f"| ... | 还有 {len(missing)-25} 只 | ... |")
+    lines.append(f"| ... | 还有 {len(missing) - 25} 只 | ... |")
 
 lines.append("")
 lines.append("---")
-lines.append(f"*生成: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 分析工具: analysis_v2/scoring/etf/dimensions + indicators/indicators*")
+lines.append(
+    f"*生成: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 分析工具: analysis_v2/scoring/etf/dimensions + indicators/indicators*"
+)
 
 report = "\n".join(lines)
 (OUT / "report.md").write_text(report)
 
 # Manifest
 with open(OUT / "manifest.json", "w") as f:
-    json.dump({
-        "run_id": RUN_ID,
-        "command": "scripts/data/etf_hk_analysis.py",
-        "exit_code": 0,
-        "n_scored": n_scored,
-        "n_total": len(codes),
-        "date_range": {"start": START, "end": END},
-        "elapsed_seconds": round(elapsed, 2),
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "git_sha": "N/A",
-    }, f, indent=2)
+    json.dump(
+        {
+            "run_id": RUN_ID,
+            "command": "scripts/data/etf_hk_analysis.py",
+            "exit_code": 0,
+            "n_scored": n_scored,
+            "n_total": len(codes),
+            "date_range": {"start": START, "end": END},
+            "elapsed_seconds": round(elapsed, 2),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "git_sha": "N/A",
+        },
+        f,
+        indent=2,
+    )
 
 print(f"\nDone in {elapsed:.1f}s", flush=True)
 print(f"  Report:  {OUT}/report.md", flush=True)

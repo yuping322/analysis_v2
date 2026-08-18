@@ -13,6 +13,7 @@ All computed from existing data/cb/cb_daily.parquet (no new downloads needed).
 IS: 2023-01 → 2024-12  |  OOS: 2025-01 → 2025-06
 IC method: Cross-sectional Spearman rank, forward CB log returns (5d, 10d, 20d).
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,7 +29,9 @@ _ANALYSIS_V2 = _THIS.parents[1]
 _PROJECT = _ANALYSIS_V2.parent
 sys.path.insert(0, str(_ANALYSIS_V2))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("eval_cb_alpha")
 
 CB_DAILY_PATH = _PROJECT / "data" / "cb" / "cb_daily.parquet"
@@ -41,9 +44,9 @@ FORWARD_HORIZONS = [5, 10, 20]
 MIN_SYMBOLS = 10
 
 FACTOR_DEFS = [
-    ("cb_rv_skew",       "RV skew: CB_vol(60d)/underlying_vol(60d) - 1"),
+    ("cb_rv_skew", "RV skew: CB_vol(60d)/underlying_vol(60d) - 1"),
     ("cb_credit_spread", "Credit spread: bond_value/close - 1"),
-    ("cb_dist_to_conv",  "Distance to conversion: underlying_close/convert_price - 1"),
+    ("cb_dist_to_conv", "Distance to conversion: underlying_close/convert_price - 1"),
 ]
 
 
@@ -53,14 +56,25 @@ def _load_cb_daily() -> pd.DataFrame:
         sys.exit(1)
     df = pd.read_parquet(CB_DAILY_PATH)
     df["date"] = pd.to_datetime(df["date"])
-    required = ["date", "symbol", "close", "underlying_close",
-                "conversion_premium", "bond_value", "convert_price"]
+    required = [
+        "date",
+        "symbol",
+        "close",
+        "underlying_close",
+        "conversion_premium",
+        "bond_value",
+        "convert_price",
+    ]
     missing = set(required) - set(df.columns)
     if missing:
         logger.error("Missing columns: %s", missing)
         sys.exit(1)
-    logger.info("CB daily: %d rows, %d symbols, %d dates",
-                len(df), df["symbol"].nunique(), df["date"].nunique())
+    logger.info(
+        "CB daily: %d rows, %d symbols, %d dates",
+        len(df),
+        df["symbol"].nunique(),
+        df["date"].nunique(),
+    )
     return df
 
 
@@ -110,7 +124,9 @@ def compute_factors(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
     return factors
 
 
-def _compute_forward_returns(close_w: pd.DataFrame, horizons: list[int]) -> pd.DataFrame:
+def _compute_forward_returns(
+    close_w: pd.DataFrame, horizons: list[int]
+) -> pd.DataFrame:
     log_ret = np.log(close_w / close_w.shift(1))
     rows = []
     for h in horizons:
@@ -122,8 +138,13 @@ def _compute_forward_returns(close_w: pd.DataFrame, horizons: list[int]) -> pd.D
     return pd.concat(rows, ignore_index=True)
 
 
-def _compute_ic(factor_wide: pd.DataFrame, fwd: pd.DataFrame, horizon: int,
-                factor_name: str = "", min_sym: int = MIN_SYMBOLS) -> dict:
+def _compute_ic(
+    factor_wide: pd.DataFrame,
+    fwd: pd.DataFrame,
+    horizon: int,
+    factor_name: str = "",
+    min_sym: int = MIN_SYMBOLS,
+) -> dict:
     fwd_h = fwd[fwd["horizon"] == horizon].copy()
     fwd_h["date"] = pd.to_datetime(fwd_h["date"])
 
@@ -133,8 +154,14 @@ def _compute_ic(factor_wide: pd.DataFrame, fwd: pd.DataFrame, horizon: int,
 
     merged = fs.merge(fwd_h, on=["date", "symbol"], how="inner")
     if merged.empty:
-        return {"factor": factor_name, "horizon": horizon,
-                "mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n_dates": 0}
+        return {
+            "factor": factor_name,
+            "horizon": horizon,
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "win_rate": np.nan,
+            "n_dates": 0,
+        }
 
     ics = []
     for _, grp in merged.groupby("date"):
@@ -150,13 +177,23 @@ def _compute_ic(factor_wide: pd.DataFrame, fwd: pd.DataFrame, horizon: int,
     ic_ir = mean_ic / ic_std if ic_std and ic_std > 0 else np.nan
     win_rate = float(np.mean(ics_arr > 0)) if len(ics_arr) else np.nan
 
-    return {"factor": factor_name, "horizon": horizon,
-            "mean_ic": mean_ic, "ic_ir": ic_ir, "win_rate": win_rate,
-            "n_dates": len(ics_arr)}
+    return {
+        "factor": factor_name,
+        "horizon": horizon,
+        "mean_ic": mean_ic,
+        "ic_ir": ic_ir,
+        "win_rate": win_rate,
+        "n_dates": len(ics_arr),
+    }
 
 
-def run_period(factors: dict[str, pd.DataFrame], fwd: pd.DataFrame,
-               label: str, start: str, end: str) -> list[dict]:
+def run_period(
+    factors: dict[str, pd.DataFrame],
+    fwd: pd.DataFrame,
+    label: str,
+    start: str,
+    end: str,
+) -> list[dict]:
     sd = pd.Timestamp(start)
     ed = pd.Timestamp(end)
     results = []
@@ -172,11 +209,16 @@ def run_period(factors: dict[str, pd.DataFrame], fwd: pd.DataFrame,
 
 
 def _fmt(v, style="ic"):
-    if isinstance(v, float) and np.isnan(v): return "-"
-    if style == "ic": return f"{v:+.4f}"
-    if style == "ir": return f"{v:+.3f}"
-    if style == "wr": return f"{v:.0%}"
-    if style == "n": return f"{int(v)}"
+    if isinstance(v, float) and np.isnan(v):
+        return "-"
+    if style == "ic":
+        return f"{v:+.4f}"
+    if style == "ir":
+        return f"{v:+.3f}"
+    if style == "wr":
+        return f"{v:.0%}"
+    if style == "n":
+        return f"{int(v)}"
     return str(v)
 
 
@@ -202,9 +244,11 @@ def main():
         sys.exit(1)
 
     # Print
-    print(f"\n{'Factor':<20s} {'P':<4s} {'5d IC':>8s} {'5d IR':>7s} {'5d W':>7s}  "
-          f"{'10d IC':>8s} {'10d IR':>7s} {'10d W':>7s}  "
-          f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>7s} {'N':>5s}")
+    print(
+        f"\n{'Factor':<20s} {'P':<4s} {'5d IC':>8s} {'5d IR':>7s} {'5d W':>7s}  "
+        f"{'10d IC':>8s} {'10d IR':>7s} {'10d W':>7s}  "
+        f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>7s} {'N':>5s}"
+    )
     print("-" * 98)
 
     report_lines = [
@@ -239,16 +283,28 @@ def main():
                     parts.extend(["-", "-", "-"])
                     continue
                 row = r.iloc[0]
-                parts.extend([_fmt(row["mean_ic"], "ic"), _fmt(row["ic_ir"], "ir"),
-                              _fmt(row["win_rate"], "wr")])
-            n_val = sub[sub["horizon"] == 5].iloc[0]["n_dates"] if len(sub[sub["horizon"] == 5]) else 0
+                parts.extend(
+                    [
+                        _fmt(row["mean_ic"], "ic"),
+                        _fmt(row["ic_ir"], "ir"),
+                        _fmt(row["win_rate"], "wr"),
+                    ]
+                )
+            n_val = (
+                sub[sub["horizon"] == 5].iloc[0]["n_dates"]
+                if len(sub[sub["horizon"] == 5])
+                else 0
+            )
             n_str = _fmt(n_val, "n")
-            print(f"{fname:<20s} {period:<4s} "
-                  f"{parts[0]:>8s} {parts[1]:>7s} {parts[2]:>7s}  "
-                  f"{parts[3]:>8s} {parts[4]:>7s} {parts[5]:>7s}  "
-                  f"{parts[6]:>8s} {parts[7]:>7s} {parts[8]:>7s} {n_str:>5s}")
+            print(
+                f"{fname:<20s} {period:<4s} "
+                f"{parts[0]:>8s} {parts[1]:>7s} {parts[2]:>7s}  "
+                f"{parts[3]:>8s} {parts[4]:>7s} {parts[5]:>7s}  "
+                f"{parts[6]:>8s} {parts[7]:>7s} {parts[8]:>7s} {n_str:>5s}"
+            )
             report_lines.append(
-                f"| `{fname}` | {period} | {' | '.join(parts)} | {n_str} |")
+                f"| `{fname}` | {period} | {' | '.join(parts)} | {n_str} |"
+            )
 
     # Decay analysis
     report_lines.append("")
@@ -258,8 +314,16 @@ def main():
     report_lines.append("|--------|---------|-------|--------|-------|---------|")
     for fname in sorted(df_r["factor"].unique()):
         for h in FORWARD_HORIZONS:
-            is_row = df_r[(df_r["factor"] == fname) & (df_r["period"] == "IS") & (df_r["horizon"] == h)]
-            oos_row = df_r[(df_r["factor"] == fname) & (df_r["period"] == "OOS") & (df_r["horizon"] == h)]
+            is_row = df_r[
+                (df_r["factor"] == fname)
+                & (df_r["period"] == "IS")
+                & (df_r["horizon"] == h)
+            ]
+            oos_row = df_r[
+                (df_r["factor"] == fname)
+                & (df_r["period"] == "OOS")
+                & (df_r["horizon"] == h)
+            ]
             if is_row.empty or oos_row.empty:
                 continue
             is_ic = is_row.iloc[0]["mean_ic"]
@@ -267,11 +331,17 @@ def main():
             if np.isnan(is_ic) or np.isnan(oos_ic):
                 continue
             decay = (is_ic - oos_ic) / abs(is_ic) if abs(is_ic) > 0.001 else 0
-            v = "PASS" if abs(oos_ic) >= 0.01 and abs(decay) < 1.5 else \
-                "WEAK" if abs(oos_ic) < 0.01 else "OVERFIT"
+            v = (
+                "PASS"
+                if abs(oos_ic) >= 0.01 and abs(decay) < 1.5
+                else "WEAK"
+                if abs(oos_ic) < 0.01
+                else "OVERFIT"
+            )
             report_lines.append(
                 f"| `{fname}` | {h}d | `{is_ic:+.4f}` | `{oos_ic:+.4f}` | "
-                f"{decay:+.0%} | {v} |")
+                f"{decay:+.0%} | {v} |"
+            )
 
     # Save
     md_path = REPORT_DIR / "cb_alpha_ic.md"

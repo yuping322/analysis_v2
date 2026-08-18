@@ -10,24 +10,37 @@
 
 来源: data_cache/temp/backtest/dedup_phase3_20260705_134102/report.md
 """
+
 from __future__ import annotations
 
 # ── 策略因子列表 ────────────────────────────────────────────
 
 RSI_OSC_FACTORS: list[str] = [
-    "rsi_14", "willr14", "talib_rsi_21", "aroon_down", "aroon_up_25",
+    "rsi_14",
+    "willr14",
+    "talib_rsi_21",
+    "aroon_down",
+    "aroon_up_25",
 ]
 GROWTH_FACTORS: list[str] = ["yoy_or_q", "yoy_roe", "yoy_bps"]
 MOM_VOL_FACTORS: list[str] = [
-    "mom5", "mom10", "mom20", "log_return_5", "volatility_20",
+    "mom5",
+    "mom10",
+    "mom20",
+    "log_return_5",
+    "volatility_20",
 ]
 VOLUME_FACTORS: list[str] = [
-    "volume_1m", "ln_volume_mean_1m", "turnover_mean_1m",
+    "volume_1m",
+    "ln_volume_mean_1m",
+    "turnover_mean_1m",
 ]
 VOLATILITY_FACTORS: list[str] = ["var_95_20", "tvstd_20"]
 TECHNICAL_FACTORS: list[str] = ["macdc", "mac10", "mac60", "boll_down"]
 MOMENTUM_FACTORS_EXTRA: list[str] = [
-    "mom60", "log_return_1", "momentum_acceleration",
+    "mom60",
+    "log_return_1",
+    "momentum_acceleration",
 ]
 
 # ── 组合策略因子列表 ──────────────────────────────────────────
@@ -36,16 +49,22 @@ A_FACTORS: list[str] = RSI_OSC_FACTORS
 B_FACTORS: list[str] = GROWTH_FACTORS
 C_FACTORS: list[str] = RSI_OSC_FACTORS + GROWTH_FACTORS
 H_FACTORS: list[str] = (
-    RSI_OSC_FACTORS + GROWTH_FACTORS + MOM_VOL_FACTORS
-    + VOLUME_FACTORS + VOLATILITY_FACTORS + TECHNICAL_FACTORS
+    RSI_OSC_FACTORS
+    + GROWTH_FACTORS
+    + MOM_VOL_FACTORS
+    + VOLUME_FACTORS
+    + VOLATILITY_FACTORS
+    + TECHNICAL_FACTORS
     + MOMENTUM_FACTORS_EXTRA
 )
 
 # ── 等权权重 ────────────────────────────────────────────
 
+
 def _equal_weights(factors: list[str]) -> dict[str, float]:
     unique = list(dict.fromkeys(factors))
     return {f: 1.0 / len(unique) for f in unique}
+
 
 A_WEIGHTS = _equal_weights(A_FACTORS)
 B_WEIGHTS = _equal_weights(B_FACTORS)

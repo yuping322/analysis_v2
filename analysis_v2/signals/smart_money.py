@@ -584,7 +584,7 @@ class DragonTigerAlphaSignal(SignalBase):
     基于 dragon_tiger 每日 net_amount 进行截面排序：
     - Top decile net_amount → buy（主力净买入最强）
     - Bottom decile net_amount → sell（主力净卖出最凶）
-    
+
     用法:
         signal = DragonTigerAlphaSignal(top_pct=0.1)
         result = signal.detect(end_date="2026-07-01")
@@ -629,14 +629,17 @@ class DragonTigerAlphaSignal(SignalBase):
             if len(dt_df) < self.min_dt_stocks:
                 logger.debug(
                     "DragonTigerAlphaSignal: only %d stocks (need %d)",
-                    len(dt_df), self.min_dt_stocks,
+                    len(dt_df),
+                    self.min_dt_stocks,
                 )
                 return pd.DataFrame(
                     columns=["date", "type", "direction", "strength", "metadata"]
                 )
 
             # Cross-sectional rank by net_amount
-            dt_df = dt_df.sort_values("net_amount", ascending=False).reset_index(drop=True)
+            dt_df = dt_df.sort_values("net_amount", ascending=False).reset_index(
+                drop=True
+            )
             dt_df["rank"] = dt_df["net_amount"].rank(ascending=False, pct=True)
 
             top_threshold = self.top_pct
@@ -656,36 +659,46 @@ class DragonTigerAlphaSignal(SignalBase):
                 if rank_pct <= top_threshold:
                     # Top decile — strong buy signal
                     strength = min(1.0, (1.0 - rank_pct / top_threshold) * 0.5 + 0.5)
-                    signals.append({
-                        "date": str(row.get("date", end_date))[:10],
-                        "type": self.name,
-                        "direction": "buy",
-                        "strength": round(strength, 4),
-                        "metadata": {
-                            "net_amount": net_amount,
-                            "rank_pct": round(rank_pct, 4),
-                            "decile": "top",
-                        },
-                    })
+                    signals.append(
+                        {
+                            "date": str(row.get("date", end_date))[:10],
+                            "type": self.name,
+                            "direction": "buy",
+                            "strength": round(strength, 4),
+                            "metadata": {
+                                "net_amount": net_amount,
+                                "rank_pct": round(rank_pct, 4),
+                                "decile": "top",
+                            },
+                        }
+                    )
                 elif rank_pct > bottom_threshold:
                     # Bottom decile — sell signal
-                    strength = min(1.0, (rank_pct - bottom_threshold) / self.top_pct * 0.5 + 0.5)
-                    signals.append({
-                        "date": str(row.get("date", end_date))[:10],
-                        "type": self.name,
-                        "direction": "sell",
-                        "strength": round(strength, 4),
-                        "metadata": {
-                            "net_amount": net_amount,
-                            "rank_pct": round(rank_pct, 4),
-                            "decile": "bottom",
-                        },
-                    })
+                    strength = min(
+                        1.0, (rank_pct - bottom_threshold) / self.top_pct * 0.5 + 0.5
+                    )
+                    signals.append(
+                        {
+                            "date": str(row.get("date", end_date))[:10],
+                            "type": self.name,
+                            "direction": "sell",
+                            "strength": round(strength, 4),
+                            "metadata": {
+                                "net_amount": net_amount,
+                                "rank_pct": round(rank_pct, 4),
+                                "decile": "bottom",
+                            },
+                        }
+                    )
 
             # If a specific symbol was requested, filter
             if symbol:
-                signals = [s for s in signals if s.get("metadata", {}).get("symbol") == symbol
-                          or s.get("symbol") == symbol]
+                signals = [
+                    s
+                    for s in signals
+                    if s.get("metadata", {}).get("symbol") == symbol
+                    or s.get("symbol") == symbol
+                ]
 
             return pd.DataFrame(signals)
 
@@ -708,16 +721,16 @@ class DragonTigerAlphaSignal(SignalBase):
         # Fallback: read parquet directly
         try:
             from analysis_v2.data.event_live import fetch as _fetch_event
+
             dt_df = _fetch_event("dragon_tiger", date=end_date)
             if dt_df is None or dt_df.empty:
                 return None
             if "net_amount" in dt_df.columns:
-                agg = (
+                return (
                     dt_df.groupby(["symbol", "date"], as_index=False)["net_amount"]
                     .sum()
                     .sort_values("net_amount", ascending=False)
                 )
-                return agg
             return dt_df
         except Exception as e:
             logger.debug("DragonTigerAlphaSignal: parquet fallback failed: %s", e)

@@ -4,6 +4,7 @@ Run once before backtest_all_strats.py.
 Usage:
     uv run python3 scripts/backfill_factor_cache.py
 """
+
 from __future__ import annotations
 
 import logging
@@ -18,26 +19,26 @@ CONSOLIDATED_DIR = Path("data_cache/factors/consolidated_v3_yearly")
 
 # Factors available in consolidated_v3_yearly that FactorCache.get() can't see
 FINANCIAL_FACTORS = [
-    "f_score",       # Piotroski F-Score
-    "roa1",          # ROA
-    "roa2",          # ROA change
-    "ocfp",          # operating cash flow / price
-    "yoy_np_q",      # net profit YoY (quarterly)
-    "yoy_or_q",      # operating revenue YoY (quarterly)
-    "yoy_eps",       # EPS YoY
-    "growth",        # growth score
+    "f_score",  # Piotroski F-Score
+    "roa1",  # ROA
+    "roa2",  # ROA change
+    "ocfp",  # operating cash flow / price
+    "yoy_np_q",  # net profit YoY (quarterly)
+    "yoy_or_q",  # operating revenue YoY (quarterly)
+    "yoy_eps",  # EPS YoY
+    "growth",  # growth score
     "growth_composite_score",
-    "eq_offser",     # equity offering flag
+    "eq_offser",  # equity offering flag
     "delta_margin",  # gross margin change
-    "delta_turn",    # asset turnover change
-    "depi",          # depreciation index
-    "tata",          # total accruals to total assets
-    "sgi",           # sales growth index
-    "gmi",           # gross margin index
-    "lvgi",          # leverage index
-    "sgai",          # sales & general admin index
-    "dsri",          # days sales receivable index
-    "m_score",       # Beneish M-Score
+    "delta_turn",  # asset turnover change
+    "depi",  # depreciation index
+    "tata",  # total accruals to total assets
+    "sgi",  # sales growth index
+    "gmi",  # gross margin index
+    "lvgi",  # leverage index
+    "sgai",  # sales & general admin index
+    "dsri",  # days sales receivable index
+    "m_score",  # Beneish M-Score
 ]
 
 
@@ -47,11 +48,12 @@ def list_consolidated_factors() -> list[str]:
         return []
     first_file = sorted(CONSOLIDATED_DIR.glob("*.parquet"))[0]
     t = pq.ParquetFile(first_file).read()
-    cols = [c for c in t.column_names if c not in ("symbol", "date")]
-    return cols
+    return [c for c in t.column_names if c not in ("symbol", "date")]
 
 
-def get_consolidated_factor(name: str, start: str = "2018-01-01", end: str = "2025-12-31") -> pd.DataFrame:
+def get_consolidated_factor(
+    name: str, start: str = "2018-01-01", end: str = "2025-12-31"
+) -> pd.DataFrame:
     """从 consolidated_v3_yearly 读取一个因子面板 (date × symbol).
 
     数据是年度/季度频率，用 forward-fill 到日频。

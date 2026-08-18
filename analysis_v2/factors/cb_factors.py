@@ -13,6 +13,7 @@ Factors:
 
 Data: data/cb/cb_daily.parquet (long format).
 """
+
 from __future__ import annotations
 
 import logging
@@ -46,8 +47,11 @@ def _load_cb_raw() -> pd.DataFrame | None:
             df["date"] = pd.to_datetime(df["date"])
         _cb_cache = df
         _cb_cache_key = ck
-        logger.info("Loaded CB data: %d rows, %d bonds", len(df),
-                     df["symbol"].nunique() if "symbol" in df.columns else 0)
+        logger.info(
+            "Loaded CB data: %d rows, %d bonds",
+            len(df),
+            df["symbol"].nunique() if "symbol" in df.columns else 0,
+        )
         return df
     except Exception as e:
         logger.warning("Failed to load CB data: %s", e)
@@ -57,8 +61,9 @@ def _load_cb_raw() -> pd.DataFrame | None:
 def _to_wide(df, value_col, date_col="date", symbol_col="symbol"):
     if df is None or df.empty:
         return pd.DataFrame()
-    wide = df.pivot_table(index=date_col, columns=symbol_col,
-                          values=value_col, aggfunc="first")
+    wide = df.pivot_table(
+        index=date_col, columns=symbol_col, values=value_col, aggfunc="first"
+    )
     wide.index = pd.to_datetime(wide.index)
     return wide
 
@@ -67,10 +72,14 @@ def _cs_rank(wide):
     return wide.apply(
         lambda row: pd.Series(
             stats.rankdata(row.values, method="average", nan_policy="omit"),
-            index=row.index), axis=1)
+            index=row.index,
+        ),
+        axis=1,
+    )
 
 
 # --- Panel compute functions ---
+
 
 def _compute_cb_premium_panel():
     df = _load_cb_raw()
@@ -90,9 +99,11 @@ def _compute_cb_double_low_panel():
         if len(grp) < 5:
             continue
         price_rank = stats.rankdata(
-            grp["close"].fillna(np.inf).values, method="average")
+            grp["close"].fillna(np.inf).values, method="average"
+        )
         prem_rank = stats.rankdata(
-            grp["conversion_premium"].fillna(np.inf).values, method="average")
+            grp["conversion_premium"].fillna(np.inf).values, method="average"
+        )
         combined = 0.6 * price_rank + 0.4 * prem_rank
         result.append(pd.Series(combined, index=grp["symbol"].values, name=date))
     if not result:
@@ -149,8 +160,8 @@ def _compute_cb_underlying_momentum_panel():
             mask = df["convert_price"].notna() & (df["convert_price"] > 0)
             df = df.copy()
             df.loc[mask, "underlying_close"] = (
-                df.loc[mask, "conversion_value"]
-                * df.loc[mask, "convert_price"] / 100.0)
+                df.loc[mask, "conversion_value"] * df.loc[mask, "convert_price"] / 100.0
+            )
     if "underlying_close" not in df.columns:
         return None
     wide = _to_wide(df, "underlying_close")
@@ -216,8 +227,8 @@ def _compute_cb_size_anomaly_panel():
     result = []
     for date, grp in df.groupby("date"):
         balances = pd.Series(
-            {sym: balance_map.get(sym, np.nan)
-             for sym in grp["symbol"].unique()}).dropna()
+            {sym: balance_map.get(sym, np.nan) for sym in grp["symbol"].unique()}
+        ).dropna()
         if balances.empty:
             continue
         ranks = stats.rankdata(-balances.values, method="average")
@@ -231,6 +242,7 @@ def _compute_cb_size_anomaly_panel():
 
 
 # --- FactorBase subclasses ---
+
 
 class _CBPanelFactor(FactorBase):
     category = _CATEGORY
@@ -249,11 +261,12 @@ class _CBPanelFactor(FactorBase):
             return pd.Series(dtype=float)
         result = df[symbol].dropna()
         if end_date is not None:
-            result = result.loc[:pd.Timestamp(end_date)]
+            result = result.loc[: pd.Timestamp(end_date)]
         return result
 
-    def compute_batch(self, symbols, end_date=None, serial=False,
-                      start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         df = self._load_panel()
         if df is None:
             return pd.DataFrame(columns=symbols)
@@ -262,9 +275,9 @@ class _CBPanelFactor(FactorBase):
             return pd.DataFrame(columns=symbols)
         result = df[common].copy()
         if start_date is not None:
-            result = result.loc[pd.Timestamp(start_date):]
+            result = result.loc[pd.Timestamp(start_date) :]
         if end_date is not None:
-            result = result.loc[:pd.Timestamp(end_date)]
+            result = result.loc[: pd.Timestamp(end_date)]
         return result
 
 

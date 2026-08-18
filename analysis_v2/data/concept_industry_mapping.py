@@ -3,6 +3,7 @@
 通过成分股交集计算概念板块与 SW L1 行业的对应关系，
 用于概念级轮动研究（H2）。静态映射，基于当前成分股快照。
 """
+
 from __future__ import annotations
 
 import logging
@@ -99,7 +100,8 @@ def _build_maps(force_reload: bool = False):
 
     logger.info(
         "Concept->Industry: %d concepts -> %d industries",
-        len(_concept_industry_map), len(_industry_concept_map),
+        len(_concept_industry_map),
+        len(_industry_concept_map),
     )
     return _concept_industry_map, _industry_concept_map
 

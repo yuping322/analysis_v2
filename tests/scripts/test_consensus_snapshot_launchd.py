@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from tests.optional_deps import requires_zsh
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DIR = REPO_ROOT / "scripts" / "consensus_snapshots"
@@ -97,6 +98,7 @@ def test_setup_sh_has_all_subcommands():
         assert f"do_{sub}()" in src, f"setup-launchd.sh missing do_{sub}()"
 
 
+@requires_zsh
 def test_setup_sh_parses():
     """zsh -n 语法检查 (只解析不执行, 不会动 plist)。"""
     # setup-launchd.sh is repo-controlled, not user input; using absolute path

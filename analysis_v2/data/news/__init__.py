@@ -49,4 +49,3 @@ __all__ = [
     "scorers",
     "stock_name_to_code",
 ]
-

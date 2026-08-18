@@ -4,6 +4,7 @@
   python3 scripts/diag/fix_empty_factors.py --categories talib portfolio_composite \
       --start 2026-07-06 --end 2026-07-17 --pool SMALL
 """
+
 from __future__ import annotations
 
 import argparse
@@ -41,8 +42,11 @@ def _file_group_to_factors(file_group: str) -> list[str]:
     # a) Exact category match (factors_<file_group>.parquet <-- category=file_group)
     direct = [c for c in all_cats if c == file_group]
     # b) File group roll-up (legacy _LEGACY_MAP, e.g. valuation/guosheng/barra -> financial)
-    rolled = [c for c in all_cats if get_file_group_for_category(c) == file_group
-              and c not in direct]
+    rolled = [
+        c
+        for c in all_cats
+        if get_file_group_for_category(c) == file_group and c not in direct
+    ]
     cats = list(dict.fromkeys(direct + rolled))  # de-dup, preserve order
     factors: list[str] = []
     for c in cats:
@@ -69,7 +73,9 @@ def fix_empty_for_dates(categories, dates, symbol_pool="SMALL"):
         if not registry:
             log.warning("category=%s has 0 registered factors, skip", cat)
             continue
-        log.info("[%s] computing %d factors over %d dates", cat, len(registry), len(dates))
+        log.info(
+            "[%s] computing %d factors over %d dates", cat, len(registry), len(dates)
+        )
         t0 = time.time()
         try:
             res = FactorRegistry.compute_factors_batch(
@@ -85,7 +91,13 @@ def fix_empty_for_dates(categories, dates, symbol_pool="SMALL"):
             summary["errors"] += 1
             continue
         non_empty = sum(1 for v in res.values() if v is not None and not v.empty)
-        log.info("[%s] compute done: %d/%d non-empty, %.1fs", cat, non_empty, len(res), time.time() - t0)
+        log.info(
+            "[%s] compute done: %d/%d non-empty, %.1fs",
+            cat,
+            non_empty,
+            len(res),
+            time.time() - t0,
+        )
         summary["computed"] += non_empty
 
         for d in dates:
@@ -102,7 +114,11 @@ def fix_empty_for_dates(categories, dates, symbol_pool="SMALL"):
                 #       without this branch every wide panel falls through and
                 #       the script writes nothing)
                 try:
-                    if isinstance(panel.index, pd.MultiIndex) and "date" in panel.index.names and "symbol" in panel.index.names:
+                    if (
+                        isinstance(panel.index, pd.MultiIndex)
+                        and "date" in panel.index.names
+                        and "symbol" in panel.index.names
+                    ):
                         sub = panel.xs(ts, level="date", drop_level=False)
                         if sub.empty:
                             continue
@@ -133,7 +149,13 @@ def fix_empty_for_dates(categories, dates, symbol_pool="SMALL"):
             try:
                 _write_factors(df, d, cat, result)
                 summary["written"] += 1
-                log.info("  [%s %s] wrote %d rows x %d cols", cat, d, len(df), len(df.columns) - 2)
+                log.info(
+                    "  [%s %s] wrote %d rows x %d cols",
+                    cat,
+                    d,
+                    len(df),
+                    len(df.columns) - 2,
+                )
             except Exception as exc:
                 log.error("  [%s %s] write failed: %s", cat, d, exc)
                 summary["errors"] += 1

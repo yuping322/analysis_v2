@@ -4,6 +4,7 @@ CrossPoolGate — 跨股票池验证。
 在 CSI500/CSI1000/CSI2000/HS300 等多个股票池上运行统一评估，
 输出一致性矩阵，评估因子在不同池的稳健性。
 """
+
 from __future__ import annotations
 
 import logging
@@ -49,6 +50,7 @@ class CrossPoolGate(Gate):
             pass
         # Try data source router second
         from analysis_v2.data.context import DataSourceContext as DataSourceRouter
+
         router = DataSourceRouter()
         try:
             return router.get_close(universe=universe)
@@ -57,6 +59,7 @@ class CrossPoolGate(Gate):
         from pathlib import Path
 
         from analysis_v2.core.config import MARKET_DATA_DIR
+
         p = Path(MARKET_DATA_DIR) / universe / "close.parquet"
         if p.exists():
             try:
@@ -64,19 +67,28 @@ class CrossPoolGate(Gate):
                 return pd.read_parquet(p)
             except Exception:
                 pass
-        logger.debug("Cannot load close data for universe=%s, using empty DataFrame", universe)
+        logger.debug(
+            "Cannot load close data for universe=%s, using empty DataFrame", universe
+        )
         return pd.DataFrame()
 
-    def _compute_forward_returns(self, close_panel: pd.DataFrame, horizon: int) -> pd.DataFrame:
+    def _compute_forward_returns(
+        self, close_panel: pd.DataFrame, horizon: int
+    ) -> pd.DataFrame:
         return close_panel.shift(-horizon) / close_panel - 1
 
-    def _evaluate_expression_on_pool(self, expression: str, close_panel: pd.DataFrame) -> pd.DataFrame | None:
+    def _evaluate_expression_on_pool(
+        self, expression: str, close_panel: pd.DataFrame
+    ) -> pd.DataFrame | None:
         tall = close_panel.stack().to_frame("close").astype(float)
         tall.index.names = ["date", "symbol"]
         try:
             from analysis_v2.factors.expression.compute import compute_formula
+
             result = compute_formula(expression, tall)
-            if isinstance(result, pd.Series) and isinstance(result.index, pd.MultiIndex):
+            if isinstance(result, pd.Series) and isinstance(
+                result.index, pd.MultiIndex
+            ):
                 return result.unstack()
             if isinstance(result, pd.Series):
                 return result.to_frame("factor")
@@ -132,8 +144,10 @@ class CrossPoolGate(Gate):
             if expression:
                 # 优先从 FactorCache 加载已注册因子
                 from analysis_v2.factors.base import FactorRegistry
+
                 if FactorRegistry.get_meta(expression) is not None:
                     from analysis_v2.core import FactorCache
+
                     cache = FactorCache()
                     factor_panel = cache.get(
                         expression,
@@ -143,7 +157,9 @@ class CrossPoolGate(Gate):
                     # 已注册因子缓存无数据 → 保持 None，不 fallback 到表达式
                 else:
                     # 未注册 → 作为表达式求值
-                    factor_panel = self._evaluate_expression_on_pool(expression, close_panel)
+                    factor_panel = self._evaluate_expression_on_pool(
+                        expression, close_panel
+                    )
 
             if factor_panel is not None and not factor_panel.empty:
                 pool_has_factor[pool] = True
@@ -158,9 +174,13 @@ class CrossPoolGate(Gate):
             else:
                 pool_has_factor[pool] = False
                 pool_ics[pool] = np.nan
-                pool_errors[pool] = "factor_not_available" if not expression else "evaluation_failed"
+                pool_errors[pool] = (
+                    "factor_not_available" if not expression else "evaluation_failed"
+                )
 
-        valid_pools = {p for p in self.pools if p in pool_ics and not np.isnan(pool_ics[p])}
+        valid_pools = {
+            p for p in self.pools if p in pool_ics and not np.isnan(pool_ics[p])
+        }
 
         rank_correlation = 0.0
         cross_pool_corr: dict[str, dict[str, float]] = {}
@@ -179,11 +199,11 @@ class CrossPoolGate(Gate):
                         np.triu(np.ones(corr_mat.shape, dtype=bool), k=1)
                     )
                     valid_corrs = triu.stack().dropna()
-                    rank_correlation = float(valid_corrs.mean()) if len(valid_corrs) > 0 else 0.0
+                    rank_correlation = (
+                        float(valid_corrs.mean()) if len(valid_corrs) > 0 else 0.0
+                    )
                     cross_pool_corr = {
-                        str(k): {
-                            str(c): float(v) for c, v in row.items()
-                        }
+                        str(k): {str(c): float(v) for c, v in row.items()}
                         for k, row in corr_mat.iterrows()
                     }
 
@@ -208,17 +228,23 @@ class CrossPoolGate(Gate):
             reverse=True,
         )
         best_pools = [p for p, _ in sorted_pools[:2]]
-        worst_pools = [p for p, _ in sorted_pools[-2:]] if len(sorted_pools) >= 2 else []
+        worst_pools = (
+            [p for p, _ in sorted_pools[-2:]] if len(sorted_pools) >= 2 else []
+        )
 
         recommendations: list[str] = []
         if best_pools:
             recommendations.append(f"Factor performs best on: {', '.join(best_pools)}")
         if worst_pools:
-            recommendations.append(f"Factor performs worst on: {', '.join(worst_pools)}")
+            recommendations.append(
+                f"Factor performs worst on: {', '.join(worst_pools)}"
+            )
         if len(valid_pools) < len(self.pools):
             failed = [p for p in self.pools if p not in valid_pools]
             reasons = [f"{p}({pool_errors.get(p, 'unknown')})" for p in failed]
-            recommendations.append(f"Data or evaluation failed for: {', '.join(reasons)}")
+            recommendations.append(
+                f"Data or evaluation failed for: {', '.join(reasons)}"
+            )
         if rank_correlation <= 0.5 and n_valid >= 2:
             recommendations.append(
                 f"Low cross-pool rank correlation ({rank_correlation:.3f}), "
@@ -232,7 +258,9 @@ class CrossPoolGate(Gate):
         pool_matrix: dict[str, dict[str, Any]] = {}
         for p in self.pools:
             entry: dict[str, Any] = {
-                "ic_mean": pool_ics.get(p) if not np.isnan(pool_ics.get(p, np.nan)) else None,
+                "ic_mean": pool_ics.get(p)
+                if not np.isnan(pool_ics.get(p, np.nan))
+                else None,
                 "n_stocks": pool_n_stocks.get(p, 0),
                 "factor_available": pool_has_factor.get(p, False),
             }

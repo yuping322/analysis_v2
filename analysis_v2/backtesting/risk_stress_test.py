@@ -7,6 +7,7 @@
 - 2020 新冠 (2020-02 to 2020-03)
 - 2022 下跌 (2022-01 to 2022-04)
 """
+
 from __future__ import annotations
 
 STRESS_SCENARIOS: dict[str, tuple[str, str]] = {

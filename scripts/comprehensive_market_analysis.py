@@ -109,6 +109,7 @@ CATEGORY_MAP = {
 # Helper functions
 # ═══════════════════════════════════════════════════════════════
 
+
 def safe_zscore(s: pd.Series) -> pd.Series:
     """Cross-sectional z-score, clipping outliers."""
     mu = s.mean()
@@ -155,7 +156,12 @@ def build_category_scores(df: pd.DataFrame) -> dict[str, pd.Series]:
 def macro_category_scores(scores: dict[str, pd.Series]) -> dict[str, pd.Series]:
     """Aggregate sub-categories into the 4 main categories."""
     macros = {
-        "Defense": ["Defense_Quality", "Defense_Value", "Defense_LowVol", "Defense_LowVol_inv"],
+        "Defense": [
+            "Defense_Quality",
+            "Defense_Value",
+            "Defense_LowVol",
+            "Defense_LowVol_inv",
+        ],
         "Alpha": ["Alpha_Momentum"],
         "SMB": ["SMB_Size_inv"],
         "Theme": ["Theme_Sentiment", "Theme_MoneyFlow"],
@@ -171,6 +177,7 @@ def macro_category_scores(scores: dict[str, pd.Series]) -> dict[str, pd.Series]:
 # ═══════════════════════════════════════════════════════════════
 # Market-Level Analysis Dimensions
 # ═══════════════════════════════════════════════════════════════
+
 
 def analyze_market_breadth(df: pd.DataFrame, ret_col: str = "roc20") -> dict:
     """Dimension 4: Market Breadth — A/D ratio, dispersion, participation."""
@@ -301,6 +308,7 @@ def analyze_concentration(df: pd.DataFrame) -> dict:
 # Main Analysis Function
 # ═══════════════════════════════════════════════════════════════
 
+
 def analyze_market(
     factor_dir: str = "data_cache/ml_data/factors_all/2026",
     n_dates: int = 22,
@@ -323,7 +331,7 @@ def analyze_market(
 
     all_results = []
 
-    for fpath, date_str in zip(factor_files, dates):
+    for fpath, date_str in zip(factor_files, dates, strict=False):
         try:
             df = pd.read_csv(fpath, low_memory=False)
             df.columns = [c.lower().strip() for c in df.columns]
@@ -399,6 +407,7 @@ def analyze_market(
 # Report Generation
 # ═══════════════════════════════════════════════════════════════
 
+
 def print_report(summary: pd.DataFrame):
     """Print a human-readable market analysis report."""
     if summary.empty:
@@ -417,12 +426,18 @@ def print_report(summary: pd.DataFrame):
     print("一、市场广度 (Market Breadth)")
     print("─" * 80)
     if "breadth_advance_pct" in summary.columns:
-        print(f"  {'日期':<12} {'上涨%':>8} {'下跌%':>8} {'涨跌比':>8} {'中位数收益':>10} {'极端涨%':>8} {'极端跌%':>8}")
-        print(f"  {'-'*12} {'-'*8} {'-'*8} {'-'*8} {'-'*10} {'-'*8} {'-'*8}")
+        print(
+            f"  {'日期':<12} {'上涨%':>8} {'下跌%':>8} {'涨跌比':>8} {'中位数收益':>10} {'极端涨%':>8} {'极端跌%':>8}"
+        )
+        print(
+            f"  {'-' * 12} {'-' * 8} {'-' * 8} {'-' * 8} {'-' * 10} {'-' * 8} {'-' * 8}"
+        )
         for _, row in summary.iterrows():
-            print(f"  {row['date']:<12} {row.get('breadth_advance_pct', 0):>8.1f} {row.get('breadth_decline_pct', 0):>8.1f} "
-                  f"{row.get('breadth_adv_decline_ratio', 0):>8.2f} {row.get('breadth_median_return', 0):>10.2f} "
-                  f"{row.get('breadth_extreme_up_pct', 0):>8.1f} {row.get('breadth_extreme_down_pct', 0):>8.1f}")
+            print(
+                f"  {row['date']:<12} {row.get('breadth_advance_pct', 0):>8.1f} {row.get('breadth_decline_pct', 0):>8.1f} "
+                f"{row.get('breadth_adv_decline_ratio', 0):>8.2f} {row.get('breadth_median_return', 0):>10.2f} "
+                f"{row.get('breadth_extreme_up_pct', 0):>8.1f} {row.get('breadth_extreme_down_pct', 0):>8.1f}"
+            )
     print()
 
     # ── Part 2: Market Regime ──
@@ -433,10 +448,16 @@ def print_report(summary: pd.DataFrame):
         trend = row.get("regime_roc20_trend", "N/A")
         pct_pos = row.get("regime_roc20_pct_positive", 0)
         med_ret = row.get("regime_roc20_median_return", 0)
-        trend_label = {"STRONG_BULL": "强牛市", "BULL": "牛市",
-                      "STRONG_BEAR": "强熊市", "BEAR": "熊市",
-                      "SIDEWAYS": "震荡"}.get(trend, trend)
-        print(f"  {row['date']}: {trend_label} | 上涨占比 {pct_pos:.1f}% | 中位数收益 {med_ret:.2f}%")
+        trend_label = {
+            "STRONG_BULL": "强牛市",
+            "BULL": "牛市",
+            "STRONG_BEAR": "强熊市",
+            "BEAR": "熊市",
+            "SIDEWAYS": "震荡",
+        }.get(trend, trend)
+        print(
+            f"  {row['date']}: {trend_label} | 上涨占比 {pct_pos:.1f}% | 中位数收益 {med_ret:.2f}%"
+        )
 
     print()
 
@@ -444,14 +465,22 @@ def print_report(summary: pd.DataFrame):
     print("─" * 80)
     print("三、四大组合类别得分趋势 (中位数)")
     print("─" * 80)
-    cat_cols = sorted([c for c in summary.columns if c.endswith("_median") and c.startswith("category_")])
+    cat_cols = sorted(
+        [
+            c
+            for c in summary.columns
+            if c.endswith("_median") and c.startswith("category_")
+        ]
+    )
     if cat_cols:
-        cats = sorted(set(c.replace("category_", "").replace("_median", "") for c in cat_cols))
+        cats = sorted(
+            set(c.replace("category_", "").replace("_median", "") for c in cat_cols)
+        )
         header = f"  {'日期':<12} "
         for c in cats:
             header += f"{c:>12}"
         print(header)
-        print(f"  {'-'*12} " + " ".join([f"{'-'*12}" for _ in cats]))
+        print(f"  {'-' * 12} " + " ".join([f"{'-' * 12}" for _ in cats]))
 
         for _, row in summary.iterrows():
             line = f"  {row['date']:<12} "
@@ -491,10 +520,12 @@ def print_report(summary: pd.DataFrame):
         ("市值中位数(亿)", "concentration_median_cap_b"),
     ]
     print(f"  {'指标':<25} {'周期初':>12} {'最新':>12}")
-    print(f"  {'-'*25} {'-'*12} {'-'*12}")
+    print(f"  {'-' * 25} {'-' * 12} {'-' * 12}")
     for label, col in conc_items:
         if col in summary.columns:
-            print(f"  {label:<25} {first.get(col, 'N/A'):>12} {last.get(col, 'N/A'):>12}")
+            print(
+                f"  {label:<25} {first.get(col, 'N/A'):>12} {last.get(col, 'N/A'):>12}"
+            )
     print()
 
     # ── Summary ──
@@ -542,8 +573,12 @@ def print_report(summary: pd.DataFrame):
 def main():
     parser = argparse.ArgumentParser(description="Comprehensive Market Analysis")
     parser.add_argument("--weeks", type=int, default=4, help="Number of weeks")
-    parser.add_argument("--factor-dir", type=str, default="data_cache/ml_data/factors_all/2026")
-    parser.add_argument("--output-dir", type=str, default="data_cache/temp/evaluation/market_analysis")
+    parser.add_argument(
+        "--factor-dir", type=str, default="data_cache/ml_data/factors_all/2026"
+    )
+    parser.add_argument(
+        "--output-dir", type=str, default="data_cache/temp/evaluation/market_analysis"
+    )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
 

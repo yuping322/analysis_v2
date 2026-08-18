@@ -246,6 +246,7 @@ def _load_config_path(args):
     cal_dir = getattr(args, "output", None) or default_cal_dir
     try:
         from pathlib import Path
+
         files = sorted(
             (str(p) for p in Path(cal_dir).glob("*_timing_config_*.json")),
             reverse=True,

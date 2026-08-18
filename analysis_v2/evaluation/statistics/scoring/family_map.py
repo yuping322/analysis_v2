@@ -42,6 +42,7 @@ from analysis_v2.core.config import FAMILY_MAP_PATH as _FAMILY_MAP_PATH
 
 _CONFIG_PATH = str(_FAMILY_MAP_PATH)
 
+
 def _load_family_config() -> dict:
     try:
         with open(_CONFIG_PATH, encoding="utf-8") as f:
@@ -51,6 +52,7 @@ def _load_family_config() -> dict:
         # 有 FAMILY_MAP={} 的空回退，不应在每次 import 时以 ERROR 级别打扰用户。
         logger.debug(f"family_map.json not loaded, falling back to empty map: {e}")
         return {"FAMILY_MAP": {}, "FAMILY_DECAY_SPEED": {}}
+
 
 _config_data = _load_family_config()
 
@@ -73,7 +75,9 @@ def _deduplicate_family_map(raw_map: dict[str, list[str]]) -> dict[str, list[str
     return clean
 
 
-FAMILY_MAP: dict[str, list[str]] = _deduplicate_family_map(_config_data.get("FAMILY_MAP", {}))
+FAMILY_MAP: dict[str, list[str]] = _deduplicate_family_map(
+    _config_data.get("FAMILY_MAP", {})
+)
 
 # ---------------------------------------------------------------------------
 # 反向映射：因子 → 家族

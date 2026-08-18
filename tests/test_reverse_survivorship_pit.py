@@ -33,7 +33,7 @@ _SCRIPTS_DIR = _REPO_ROOT / "scripts" / "debug"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from eval_jincang_strict import build_mktcap_pit  # type: ignore  # noqa: E402
+from eval_jincang_strict import build_mktcap_pit  # type: ignore
 
 
 # ── helpers ──────────────────────────────────────────────────────────────
@@ -78,11 +78,13 @@ def _make_stock_valuation(
     rows = []
     for d in dates:
         for i in range(n_per_date):
-            rows.append({
-                "date": d,
-                "symbol": f"S{i:05d}.SZ",
-                "circulating_market_cap": float(rng.uniform(*circ_mv_range)),
-            })
+            rows.append(
+                {
+                    "date": d,
+                    "symbol": f"S{i:05d}.SZ",
+                    "circulating_market_cap": float(rng.uniform(*circ_mv_range)),
+                }
+            )
     df = pd.DataFrame(rows)
     if cap_ranked:
         df = df.sort_values("symbol").reset_index(drop=True)
@@ -131,11 +133,14 @@ def test_build_mktcap_pit_top_n_size(workdir: Path):
 
 def test_build_mktcap_pit_partial_backfill_skipped(workdir: Path):
     """partial-backfill 月 (n_symbols < min_coverage) 应被跳过, 不能混进 PIT."""
-    df = pd.concat([
-        _make_stock_valuation(["2024-01-31"], 1500, seed=1),
-        _make_stock_valuation(["2024-02-29"], 300, seed=2),   # partial backfill
-        _make_stock_valuation(["2024-03-31"], 1500, seed=3),
-    ], ignore_index=True)
+    df = pd.concat(
+        [
+            _make_stock_valuation(["2024-01-31"], 1500, seed=1),
+            _make_stock_valuation(["2024-02-29"], 300, seed=2),  # partial backfill
+            _make_stock_valuation(["2024-03-31"], 1500, seed=3),
+        ],
+        ignore_index=True,
+    )
     _write_hive_partition(workdir, df)
 
     conn = duckdb.connect()
@@ -148,7 +153,9 @@ def test_build_mktcap_pit_partial_backfill_skipped(workdir: Path):
     )
     conn.close()
 
-    assert len(pit) == 2, f"partial 月应被跳过, 实际 {len(pit)} 月: {sorted(pit.keys())}"
+    assert len(pit) == 2, (
+        f"partial 月应被跳过, 实际 {len(pit)} 月: {sorted(pit.keys())}"
+    )
     assert "2024-01-31" in pit
     assert "2024-03-31" in pit
     assert "2024-02-29" not in pit, "partial-backfill 月 (n=300 < 1000) 必须跳过"
@@ -166,11 +173,13 @@ def test_build_mktcap_pit_universe_changes_over_time(workdir: Path):
         # 每月随机置换 cap 排名 → top-200 集合不同
         perm = rng.permutation(1500)
         for i in range(1500):
-            rows.append({
-                "date": d,
-                "symbol": f"S{i:05d}.SZ",
-                "circulating_market_cap": base_caps[perm[i]],
-            })
+            rows.append(
+                {
+                    "date": d,
+                    "symbol": f"S{i:05d}.SZ",
+                    "circulating_market_cap": base_caps[perm[i]],
+                }
+            )
     df = pd.DataFrame(rows)
     _write_hive_partition(workdir, df)
 
@@ -211,7 +220,7 @@ def test_build_mktcap_pit_bottom_n_interval(workdir: Path):
         start="2024-01-01",
         end="2024-03-31",
         top_n=200,
-        bottom_n=300,           # 区间 [201, 500]
+        bottom_n=300,  # 区间 [201, 500]
         min_coverage=1000,
     )
     conn.close()
@@ -229,10 +238,13 @@ def test_build_mktcap_pit_bottom_n_interval(workdir: Path):
 
 def test_build_mktcap_pit_no_lookahead(workdir: Path):
     """end=2024-01-31 时, 不应读到 2024-02-29 的数据."""
-    df = pd.concat([
-        _make_stock_valuation(["2024-01-31"], 1500, seed=11),
-        _make_stock_valuation(["2024-02-29"], 1500, seed=12),  # 在 end 之外
-    ], ignore_index=True)
+    df = pd.concat(
+        [
+            _make_stock_valuation(["2024-01-31"], 1500, seed=11),
+            _make_stock_valuation(["2024-02-29"], 1500, seed=12),  # 在 end 之外
+        ],
+        ignore_index=True,
+    )
     # 把 2 月的 cap 放大 100x — 如果 build_mktcap_pit 读未来, 1 月 universe 会受影响
     df.loc[df["date"] == "2024-02-29", "circulating_market_cap"] *= 100.0
     _write_hive_partition(workdir, df)
@@ -241,7 +253,7 @@ def test_build_mktcap_pit_no_lookahead(workdir: Path):
     pit = build_mktcap_pit(
         conn,
         start="2024-01-01",
-        end="2024-01-31",       # 只到 1 月
+        end="2024-01-31",  # 只到 1 月
         top_n=200,
         min_coverage=1000,
     )
@@ -259,12 +271,14 @@ def test_build_mktcap_pit_no_lookahead(workdir: Path):
 def test_build_mktcap_pit_implementation_invariants():
     """防实现退化: 必须用 circulating_market_cap 排序 + 必须有 min_coverage 门."""
     src = Path(_SCRIPTS_DIR / "eval_jincang_strict.py").read_text(encoding="utf-8")
-    func_block = src[src.index("def build_mktcap_pit"):]
+    func_block = src[src.index("def build_mktcap_pit") :]
     # 关键模式必须存在
-    assert "circulating_market_cap" in func_block, \
+    assert "circulating_market_cap" in func_block, (
         "build_mktcap_pit 必须用 circulating_market_cap 排序 (不是 total_mv)"
-    assert "min_coverage" in func_block, \
+    )
+    assert "min_coverage" in func_block, (
         "min_coverage 检查必须存在 (避开 partial-backfill 月)"
+    )
     # 防止退化: 不应回退到 total_mv (total_mv 可能与 circulating_market_cap 不同)
     # 允许出现在注释里, 但函数体内的 SQL 排序列必须是 circulating_market_cap
     assert "total_mv" not in func_block, "不应使用 total_mv 作为 PIT 排序键"

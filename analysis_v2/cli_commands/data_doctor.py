@@ -15,6 +15,7 @@
     的数据层健康裁决。这回应了 5 项准则的第 5 项
     "输入是什么 / 输出是什么 / 可以全自动化"。
 """
+
 from __future__ import annotations
 
 import argparse
@@ -35,9 +36,7 @@ def _print_human(report: DoctorReport) -> None:
         ("freshness", report.freshness_check),
     ):
         print(f"## {name}")
-        print(
-            f"  critical={c.critical}  warning={c.warning}  info={c.info}"
-        )
+        print(f"  critical={c.critical}  warning={c.warning}  info={c.info}")
         for k, v in c.extra.items():
             if not v:
                 continue

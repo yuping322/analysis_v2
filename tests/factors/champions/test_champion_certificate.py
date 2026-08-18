@@ -45,7 +45,11 @@ def test_roundtrip_full():
     assert cert2.oos == {"oos_sharpe": 1.2, "n_windows": 5}
     assert cert2.dsr == 0.7
     assert cert2.passed_gates == [
-        "cost", "dsr", "neutralized_ic", "oos", "pbo",
+        "cost",
+        "dsr",
+        "neutralized_ic",
+        "oos",
+        "pbo",
     ]  # sorted
 
 
@@ -108,7 +112,7 @@ def test_missing_hard_gates_correct_set():
         name="almost",
         generated_at=_now(),
         dsr=0.3,
-        passed_gates=["oos"],   # 3 of 4 missing
+        passed_gates=["oos"],  # 3 of 4 missing
     )
     assert cert.missing_hard_gates() == {"dsr", "pbo", "neutralized_ic"}
 

@@ -142,7 +142,7 @@ class TestExpressionCompilerFunctions:
     def test_validate_ts_mean_expression(self):
         """TS_MEAN should pass validation."""
         expr = "TS_MEAN(CLOSE, 20)"
-        valid, errors, warnings = validate_formula(expr)
+        valid, errors, _warnings = validate_formula(expr)
         assert valid, f"TS_MEAN validation failed: {errors}"
 
 

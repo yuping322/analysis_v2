@@ -53,7 +53,9 @@ sys.path.insert(0, str(_SCRIPT_DIR))
 from lib.common import BT_PERIODS, build_composite, get_rets
 from lib.common import load_factors_baseline as load_factors
 
-OUTPUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "backtest" / "strategy_a_comprehensive"
+OUTPUT_DIR = (
+    PROJECT_ROOT / "data_cache" / "temp" / "backtest" / "strategy_a_comprehensive"
+)
 CHART_DIR = OUTPUT_DIR / "charts"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 CHART_DIR.mkdir(parents=True, exist_ok=True)
@@ -72,8 +74,10 @@ STRATEGIES = {
     "S5_DimOnly": {"dim_quality": 1.0},
     "S6_FlowOnly": {"flow_net_mom_20": 1.0},
     "S12_StrategyA": {
-        "defense_profitability": 0.40, "dim_quality": 0.30,
-        "liquidity_amihud": 0.15, "flow_net_mom_20": 0.15,
+        "defense_profitability": 0.40,
+        "dim_quality": 0.30,
+        "liquidity_amihud": 0.15,
+        "flow_net_mom_20": 0.15,
     },
 }
 
@@ -82,12 +86,14 @@ STRATEGIES = {
 # SECTION 1: BACKTESTING MODULES
 # ════════════════════════════════════════════════════════════════
 
+
 def bt_factor_strategy(close, factors):
     """1a. Official factor_strategy backtest (T+1, cost model)."""
     from analysis_v2.backtesting.factor_strategy import (
         FactorStrategyConfig,
         run_factor_strategy_backtest,
     )
+
     results = {}
     for sname, sweights in STRATEGIES.items():
         comp = build_composite(factors, sweights, close)
@@ -98,8 +104,12 @@ def bt_factor_strategy(close, factors):
             if f_s.empty or c_s.empty:
                 continue
             cfg = FactorStrategyConfig(
-                top_k=30, rebalance="weekly", direction="long",
-                commission=0.0003, slippage=0.0005, stamp_tax=0.001,
+                top_k=30,
+                rebalance="weekly",
+                direction="long",
+                commission=0.0003,
+                slippage=0.0005,
+                stamp_tax=0.001,
             )
             out = run_factor_strategy_backtest(c_s, f_s, config=cfg)
             r = out.result
@@ -114,7 +124,10 @@ def bt_factor_strategy(close, factors):
                 "avg_names": out.diagnostics.get("avg_names", 0.0),
             }
         results[sname] = sp_results
-        ret_str = "  ".join(f"{sp_results.get(p[0], {}).get('total_return', 0):+6.1%}" for p in BT_PERIODS)
+        ret_str = "  ".join(
+            f"{sp_results.get(p[0], {}).get('total_return', 0):+6.1%}"
+            for p in BT_PERIODS
+        )
         print(f"    {sname:22s}: {ret_str}")
     return results
 
@@ -123,6 +136,7 @@ def bt_multi_factor(close, factors):
     """1b. multi_factor backtest (supports weight schemes)."""
     from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig
     from analysis_v2.backtesting.multi_factor import multi_factor_backtest
+
     results = {}
     for sname, sweights in STRATEGIES.items():
         fnames = list(sweights.keys())
@@ -135,8 +149,8 @@ def bt_multi_factor(close, factors):
             commission=0.0003,
             slippage=0.0005,
         )
-        ret = float(result.total_return) if hasattr(result, 'total_return') else 0.0
-        sr = float(result.sharpe_ratio) if hasattr(result, 'sharpe_ratio') else 0.0
+        ret = float(result.total_return) if hasattr(result, "total_return") else 0.0
+        sr = float(result.sharpe_ratio) if hasattr(result, "sharpe_ratio") else 0.0
         results[sname] = {"total_return": ret, "sharpe_ratio": sr}
         print(f"    {sname:22s}: ret={ret:+6.1%} sharpe={sr:.2f}")
     return results
@@ -145,19 +159,30 @@ def bt_multi_factor(close, factors):
 def bt_comparison(close, factors):
     """1c. compare_strategies — batch all strategies."""
     from analysis_v2.backtesting.comparison import compare_strategies
-    strategies = {sname: {"factor_names": list(STRATEGIES[sname].keys()), "weight_scheme": "equal"} for sname in ["S8_GrowthDefense", "S16_QualityGrowth", "S12_StrategyA"]}
+
+    strategies = {
+        sname: {
+            "factor_names": list(STRATEGIES[sname].keys()),
+            "weight_scheme": "equal",
+        }
+        for sname in ["S8_GrowthDefense", "S16_QualityGrowth", "S12_StrategyA"]
+    }
     results = compare_strategies(
         ohlcv=close.loc["2026-01-01":"2026-06-30"],
         factors=factors,
         strategies=strategies,
     )
     for sname, r in results.items():
-        ret = float(r.total_return) if hasattr(r, 'total_return') else 0.0
-        sr = float(r.sharpe_ratio) if hasattr(r, 'sharpe_ratio') else 0.0
+        ret = float(r.total_return) if hasattr(r, "total_return") else 0.0
+        sr = float(r.sharpe_ratio) if hasattr(r, "sharpe_ratio") else 0.0
         print(f"    {sname:22s}: ret={ret:+6.1%} sharpe={sr:.2f}")
-    return {s: {"total_return": float(r.total_return) if hasattr(r, 'total_return') else 0,
-                "sharpe_ratio": float(r.sharpe_ratio) if hasattr(r, 'sharpe_ratio') else 0}
-            for s, r in results.items()}
+    return {
+        s: {
+            "total_return": float(r.total_return) if hasattr(r, "total_return") else 0,
+            "sharpe_ratio": float(r.sharpe_ratio) if hasattr(r, "sharpe_ratio") else 0,
+        }
+        for s, r in results.items()
+    }
 
 
 def bt_walk_forward(close, factors):
@@ -166,6 +191,7 @@ def bt_walk_forward(close, factors):
         FactorStrategyConfig,
         run_factor_strategy_backtest,
     )
+
     windows = [
         ("2024H1→2024H2", "2024-01-01", "2024-06-30", "2024-07-01", "2024-12-31"),
         ("2024→2025H1", "2024-01-01", "2024-12-31", "2025-01-01", "2025-06-30"),
@@ -174,8 +200,10 @@ def bt_walk_forward(close, factors):
     ]
     results = {}
     cfg = FactorStrategyConfig(top_k=30, rebalance="weekly", direction="long")
-    for sname, sweights in [("S8_GrowthDefense", STRATEGIES["S8_GrowthDefense"]),
-                              ("S16_QualityGrowth", STRATEGIES["S16_QualityGrowth"])]:
+    for sname, sweights in [
+        ("S8_GrowthDefense", STRATEGIES["S8_GrowthDefense"]),
+        ("S16_QualityGrowth", STRATEGIES["S16_QualityGrowth"]),
+    ]:
         comp = build_composite(factors, sweights, close)
         wf_results = {}
         for wname, _, _, test_start, test_end in windows:
@@ -189,7 +217,9 @@ def bt_walk_forward(close, factors):
                 "sharpe_ratio": float(out.result.sharpe_ratio),
             }
         results[sname] = wf_results
-        ret_str = "  ".join(f"{wf_results.get(w[0], {}).get('total_return', 0):+6.1%}" for w in windows)
+        ret_str = "  ".join(
+            f"{wf_results.get(w[0], {}).get('total_return', 0):+6.1%}" for w in windows
+        )
         print(f"    {sname:22s}: {ret_str}")
     return results
 
@@ -200,6 +230,7 @@ def bt_bootstrap_ci(close, factors):
         FactorStrategyConfig,
         run_factor_strategy_backtest,
     )
+
     rng = np.random.default_rng(42)
     n_bootstrap = 200
     results = {}
@@ -221,7 +252,11 @@ def bt_bootstrap_ci(close, factors):
             random_rets.append(float(rand_bt.result.total_return))
         rand_arr = np.array(random_rets)
         pct_rank = float((rand_arr < actual).mean()) * 100
-        z = float((actual - rand_arr.mean()) / rand_arr.std()) if rand_arr.std() > 1e-12 else 0.0
+        z = (
+            float((actual - rand_arr.mean()) / rand_arr.std())
+            if rand_arr.std() > 1e-12
+            else 0.0
+        )
         results[sname] = {
             "actual_return": actual,
             "bootstrap_mean": float(rand_arr.mean()),
@@ -237,6 +272,7 @@ def bt_bootstrap_ci(close, factors):
 # ════════════════════════════════════════════════════════════════
 # SECTION 2: EVALUATION MODULES
 # ════════════════════════════════════════════════════════════════
+
 
 def eval_ic_stability(factors, rets):
     """2a. IC stability — rolling IC metrics (self-contained)."""
@@ -264,11 +300,15 @@ def eval_ic_stability(factors, rets):
             "ic_mean": ic_mean,
             "ic_std": ic_std,
             "ic_ir": ic_ir,
-            "ic_positive_pct": float((daily_ic > 0).mean()) if len(daily_ic) > 0 else 0.0,
+            "ic_positive_pct": float((daily_ic > 0).mean())
+            if len(daily_ic) > 0
+            else 0.0,
             "ic_half_life": _half_life(daily_ic),
             "n_days": len(daily_ic),
         }
-        print(f"    {fname:30s}: IC={results[fname]['ic_mean']:+.4f}  IR={results[fname]['ic_ir']:+.2f}  HL={results[fname]['ic_half_life']:.0f}d")
+        print(
+            f"    {fname:30s}: IC={results[fname]['ic_mean']:+.4f}  IR={results[fname]['ic_ir']:+.2f}  HL={results[fname]['ic_half_life']:.0f}d"
+        )
     return results
 
 
@@ -282,15 +322,12 @@ def _half_life(series):
     return float(-np.log(2) / np.log(ac))
 
 
-
-
-
 def eval_orthogonality(factors):
     """2b. Factor orthogonality / redundancy."""
     results = {}
     fnames = sorted(factors)
     for i, n1 in enumerate(fnames):
-        for n2 in fnames[i + 1:]:
+        for n2 in fnames[i + 1 :]:
             f1 = factors[n1].stack()
             f2 = factors[n2].stack()
             valid = f1.notna() & f2.notna()
@@ -306,6 +343,7 @@ def eval_pit_audit(factors, close):
     """2c. Point-in-time look-ahead audit."""
     try:
         from analysis_v2.evaluation.statistics.audit.pit_audit import audit_factor_panel
+
         results = {}
         for fname, fp in factors.items():
             try:
@@ -317,7 +355,9 @@ def eval_pit_audit(factors, close):
                 }
             except Exception as e:
                 results[fname] = {"passed": False, "error": str(e)}
-            print(f"    {fname:30s}: {'✅' if results[fname].get('passed') else '⚠️'}  leak={results[fname].get('max_leakage', 0):.4f}")
+            print(
+                f"    {fname:30s}: {'✅' if results[fname].get('passed') else '⚠️'}  leak={results[fname].get('max_leakage', 0):.4f}"
+            )
         return results
     except ImportError:
         print("    [WARN] pit_audit not available, skipping")
@@ -360,7 +400,9 @@ def eval_neutralized_ic(factors, rets):
             "neutral_ic_mean": ic_mean,
             "neutral_ic_ir": ic_ir,
         }
-        print(f"    {fname:30s}: raw IC={raw_mean:+.4f}  neutral IC={ic_mean:+.4f}  IR={ic_ir:+.2f}")
+        print(
+            f"    {fname:30s}: raw IC={raw_mean:+.4f}  neutral IC={ic_mean:+.4f}  IR={ic_ir:+.2f}"
+        )
     return results
 
 
@@ -390,16 +432,30 @@ def eval_conditional_ic(factors, rets):
                 continue
             ic_list.append(f_row[valid].corr(r_row[valid]))
             ic_dates.append(date)
-        daily_ic = pd.Series(ic_list, index=ic_dates) if ic_list else pd.Series(dtype=float)
-        up_ic_mean = float(daily_ic[up_days.reindex(daily_ic.index, fill_value=True)].mean()) if len(daily_ic) > 0 else 0.0
-        down_ic_mean = float(daily_ic[~up_days.reindex(daily_ic.index, fill_value=True)].mean()) if len(daily_ic) > 0 else 0.0
+        daily_ic = (
+            pd.Series(ic_list, index=ic_dates) if ic_list else pd.Series(dtype=float)
+        )
+        up_ic_mean = (
+            float(daily_ic[up_days.reindex(daily_ic.index, fill_value=True)].mean())
+            if len(daily_ic) > 0
+            else 0.0
+        )
+        down_ic_mean = (
+            float(daily_ic[~up_days.reindex(daily_ic.index, fill_value=True)].mean())
+            if len(daily_ic) > 0
+            else 0.0
+        )
         results[fname] = {
             "ic_up_mean": up_ic_mean,
             "ic_down_mean": down_ic_mean,
             "ic_up_count": int(up_days.reindex(daily_ic.index, fill_value=False).sum()),
-            "ic_down_count": int((~up_days.reindex(daily_ic.index, fill_value=False)).sum()),
+            "ic_down_count": int(
+                (~up_days.reindex(daily_ic.index, fill_value=False)).sum()
+            ),
         }
-        print(f"    {fname:30s}: up_IC={results[fname]['ic_up_mean']:+.4f}  down_IC={results[fname]['ic_down_mean']:+.4f}")
+        print(
+            f"    {fname:30s}: up_IC={results[fname]['ic_up_mean']:+.4f}  down_IC={results[fname]['ic_down_mean']:+.4f}"
+        )
     return results
 
 
@@ -407,15 +463,21 @@ def eval_factor_quality(factors):
     """2f. Factor quality metrics — coverage, decay."""
     results = {}
     for fname, fp in factors.items():
-        coverage = float(fp.notna().sum().sum()) / float(fp.size) if fp.size > 0 else 0.0
+        coverage = (
+            float(fp.notna().sum().sum()) / float(fp.size) if fp.size > 0 else 0.0
+        )
         # Decay: rank correlation between t and t-1
         aligned = fp.align(fp.shift(1))
-        rank_stability = float(fp.corrwith(fp.shift(1), axis=1).mean()) if len(fp) > 1 else 0.0
+        rank_stability = (
+            float(fp.corrwith(fp.shift(1), axis=1).mean()) if len(fp) > 1 else 0.0
+        )
         results[fname] = {
             "coverage": coverage,
             "rank_stability": rank_stability,
         }
-        print(f"    {fname:30s}: coverage={coverage:.1%}  stability={rank_stability:.4f}")
+        print(
+            f"    {fname:30s}: coverage={coverage:.1%}  stability={rank_stability:.4f}"
+        )
     return results
 
 
@@ -423,10 +485,12 @@ def eval_factor_quality(factors):
 # SECTION 3: CHARTS
 # ════════════════════════════════════════════════════════════════
 
+
 def generate_charts(bt_results, ic_results, close):
     """Generate all summary charts with CJK support and adaptive figsize."""
     t0 = time.time()
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -442,13 +506,24 @@ def generate_charts(bt_results, ic_results, close):
     w = 0.18
     colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"]
     for pi, plabel in enumerate(periods):
-        vals = [bt_results[s].get(plabel, {}).get("total_return", 0) for s in sname_list]
-        ax.bar(x + (pi - n_p / 2 + 0.5) * w, vals, w, label=plabel, color=colors[pi % len(colors)], alpha=0.85)
+        vals = [
+            bt_results[s].get(plabel, {}).get("total_return", 0) for s in sname_list
+        ]
+        ax.bar(
+            x + (pi - n_p / 2 + 0.5) * w,
+            vals,
+            w,
+            label=plabel,
+            color=colors[pi % len(colors)],
+            alpha=0.85,
+        )
     ax.set_xticks(x)
     short_names = [s[:12] for s in sname_list]
     ax.set_xticklabels(short_names, rotation=25, ha="right", fontsize=10)
     ax.set_ylabel("Total Return", fontsize=14)
-    ax.set_title("各策略跨期收益 (官方 factor_strategy 回测)", fontsize=16, fontweight="bold")
+    ax.set_title(
+        "各策略跨期收益 (官方 factor_strategy 回测)", fontsize=16, fontweight="bold"
+    )
     ax.legend(fontsize=11)
     ax.grid(True, alpha=0.3, axis="y")
     ax.axhline(y=0, color="black", linewidth=0.8)
@@ -457,10 +532,15 @@ def generate_charts(bt_results, ic_results, close):
     # --- Chart 2: Sharpe heatmap ---
     fig_h = max(6, n_s * 0.35)
     fig, ax = plt.subplots(figsize=(12, fig_h))
-    sh_data = pd.DataFrame({
-        s: {plabel: bt_results[s].get(plabel, {}).get("sharpe_ratio", 0) for plabel in periods}
-        for s in sname_list
-    }).T
+    sh_data = pd.DataFrame(
+        {
+            s: {
+                plabel: bt_results[s].get(plabel, {}).get("sharpe_ratio", 0)
+                for plabel in periods
+            }
+            for s in sname_list
+        }
+    ).T
     vmin = min(-0.5, sh_data.values.min())
     vmax = max(3.0, sh_data.values.max())
     im = ax.imshow(sh_data.values, cmap="RdYlGn", aspect="auto", vmin=vmin, vmax=vmax)
@@ -471,7 +551,15 @@ def generate_charts(bt_results, ic_results, close):
     ax.set_title("Sharpe Ratio 热力图", fontsize=16, fontweight="bold")
     for i in range(n_s):
         for j in range(n_p):
-            ax.text(j, i, f"{sh_data.values[i, j]:.2f}", ha="center", va="center", fontsize=8, fontweight="bold")
+            ax.text(
+                j,
+                i,
+                f"{sh_data.values[i, j]:.2f}",
+                ha="center",
+                va="center",
+                fontsize=8,
+                fontweight="bold",
+            )
     plt.colorbar(im, ax=ax, fraction=0.02)
     savefig(fig, CHART_DIR / "sharpe_heatmap.png")
 
@@ -499,8 +587,12 @@ def generate_charts(bt_results, ic_results, close):
     fig, ax = plt.subplots(figsize=(12, 8))
     colors4 = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"]
     for pi, plabel in enumerate(periods):
-        rets_list = [bt_results[s].get(plabel, {}).get("total_return", 0) for s in sname_list]
-        sh_list = [bt_results[s].get(plabel, {}).get("sharpe_ratio", 0) for s in sname_list]
+        rets_list = [
+            bt_results[s].get(plabel, {}).get("total_return", 0) for s in sname_list
+        ]
+        sh_list = [
+            bt_results[s].get(plabel, {}).get("sharpe_ratio", 0) for s in sname_list
+        ]
         ax.scatter(rets_list, sh_list, s=100, c=colors4[pi], label=plabel, alpha=0.6)
     ax.set_xlabel("Total Return", fontsize=14)
     ax.set_ylabel("Sharpe Ratio", fontsize=14)
@@ -511,12 +603,13 @@ def generate_charts(bt_results, ic_results, close):
     ax.axvline(x=0, color="gray", linewidth=0.5)
     savefig(fig, CHART_DIR / "metrics_comparison_full.png")
 
-    print(f"  Charts → {CHART_DIR} ({time.time()-t0:.0f}s)")
+    print(f"  Charts → {CHART_DIR} ({time.time() - t0:.0f}s)")
 
 
 # ════════════════════════════════════════════════════════════════
 # REPORT
 # ════════════════════════════════════════════════════════════════
+
 
 def generate_report(all_metrics: dict):
     """Generate Markdown report."""
@@ -538,8 +631,10 @@ def generate_report(all_metrics: dict):
 # MAIN
 # ════════════════════════════════════════════════════════════════
 
+
 def main() -> int:
     import argparse
+
     parser = argparse.ArgumentParser(description="Comprehensive Strategy A metrics")
     parser.add_argument("--skip-backtest", action="store_true")
     parser.add_argument("--skip-eval", action="store_true")
@@ -561,7 +656,7 @@ def main() -> int:
     t0 = time.time()
     close, factors = load_factors()
     rets = get_rets(close)
-    print(f"  done ({time.time()-t0:.1f}s)")
+    print(f"  done ({time.time() - t0:.1f}s)")
     print(f"  close: {close.shape}, {close.index[0].date()} ~ {close.index[-1].date()}")
     for fn, fp in factors.items():
         print(f"  {fn:30s}: {fp.shape}")
@@ -569,7 +664,7 @@ def main() -> int:
     bt_results = None
 
     if not args.skip_backtest:
-        print(f"\n{'='*40} BACKTESTING MODULES {'='*40}")
+        print(f"\n{'=' * 40} BACKTESTING MODULES {'=' * 40}")
 
         print("\n[1a] factor_strategy (official T+1 backtest):")
         bt_results = bt_factor_strategy(close, factors)
@@ -608,7 +703,7 @@ def main() -> int:
             all_metrics["backtest_bootstrap_ci"] = {"error": str(e)}
 
     if not args.skip_eval:
-        print(f"\n{'='*40} EVALUATION MODULES {'='*40}")
+        print(f"\n{'=' * 40} EVALUATION MODULES {'=' * 40}")
 
         print("\n[2a] IC stability (full period):")
         ic_results = eval_ic_stability(factors, rets)
@@ -636,7 +731,7 @@ def main() -> int:
 
     # Charts
     if not args.skip_charts and bt_results:
-        print(f"\n{'='*40} CHARTS {'='*40}")
+        print(f"\n{'=' * 40} CHARTS {'=' * 40}")
         ic_for_charts = all_metrics.get("eval_ic_stability", {})
         generate_charts(bt_results, ic_for_charts, close)
 
@@ -650,7 +745,7 @@ def main() -> int:
     print(f"\n  Results saved → {out_json}")
     print(f"  Report → {OUTPUT_DIR / 'report.md'}")
     print(f"  Charts → {CHART_DIR}")
-    print(f"\n  Total time: {time.time()-t_global:.0f}s")
+    print(f"\n  Total time: {time.time() - t_global:.0f}s")
     return 0
 
 

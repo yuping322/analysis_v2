@@ -92,33 +92,90 @@ CANONICAL_RANGES: dict[str, dict[str, tuple[float, float]]] = {
 }
 
 ALL_TABLE_COLUMNS: dict[str, list[str]] = {
-    "daily/stock_daily": ["symbol", "open", "high", "low", "close",
-                          "pre_close", "change", "change_pct", "amplitude",
-                          "volume", "amount", "turnover_rate", "adjust", "_source"],
-    "daily/stock_valuation": ["symbol", "pe_ratio", "pb_ratio", "ps_ratio",
-                              "pcf_ratio", "peg_ratio", "market_cap",
-                              "circulating_market_cap", "total_shares",
-                              "circulating_shares", "dv_ratio", "dv_ttm",
-                              "turnover_ratio", "_source"],
-    "daily/index_daily": ["index_code", "date", "open", "high", "low",
-                          "close", "volume", "amount", "_source"],
-    "daily/index_valuation": ["index_code", "date", "pe", "pb",
-                              "dividend_yield", "_source"],
-    "daily/north_money": ["date", "net_inflow", "sh_north_net_inflow",
-                          "sz_north_net_inflow", "north_net_inflow",
-                          "south_net_inflow", "_source"],
+    "daily/stock_daily": [
+        "symbol",
+        "open",
+        "high",
+        "low",
+        "close",
+        "pre_close",
+        "change",
+        "change_pct",
+        "amplitude",
+        "volume",
+        "amount",
+        "turnover_rate",
+        "adjust",
+        "_source",
+    ],
+    "daily/stock_valuation": [
+        "symbol",
+        "pe_ratio",
+        "pb_ratio",
+        "ps_ratio",
+        "pcf_ratio",
+        "peg_ratio",
+        "market_cap",
+        "circulating_market_cap",
+        "total_shares",
+        "circulating_shares",
+        "dv_ratio",
+        "dv_ttm",
+        "turnover_ratio",
+        "_source",
+    ],
+    "daily/index_daily": [
+        "index_code",
+        "date",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount",
+        "_source",
+    ],
+    "daily/index_valuation": [
+        "index_code",
+        "date",
+        "pe",
+        "pb",
+        "dividend_yield",
+        "_source",
+    ],
+    "daily/north_money": [
+        "date",
+        "net_inflow",
+        "sh_north_net_inflow",
+        "sz_north_net_inflow",
+        "north_net_inflow",
+        "south_net_inflow",
+        "_source",
+    ],
 }
 
 VERIFY_CHECKS: dict[str, list[dict]] = {
     "01_change_pct_unit": [
-        {"table": "daily/stock_daily", "cols": ["change_pct", "amplitude"],
-         "check": lambda df, c: True,  # no-op: already in %, just check column exists
-         "post_check": "column_exists"},
+        {
+            "table": "daily/stock_daily",
+            "cols": ["change_pct", "amplitude"],
+            "check": lambda df, c: (
+                True
+            ),  # no-op: already in %, just check column exists
+            "post_check": "column_exists",
+        },
     ],
     "06_north_money_unit": [
-        {"table": "daily/north_money", "cols": ["north_net_inflow"],
-         "check": lambda df, c: df[c].abs().max() < 10_000 if df['_source'].iloc[0] == 'tushare' else True,
-         "post_check": "range_after_migration"},
+        {
+            "table": "daily/north_money",
+            "cols": ["north_net_inflow"],
+            "check": lambda df, c: (
+                df[c].abs().max() < 10_000
+                if df["_source"].iloc[0] == "tushare"
+                else True
+            ),
+            "post_check": "range_after_migration",
+        },
     ],
 }
 
@@ -133,10 +190,21 @@ class CheckResult:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Verify migration state and data consistency")
-    parser.add_argument("--spot", type=int, default=100, help="Number of random partitions to spot-check per table")
-    parser.add_argument("--deep", action="store_true", help="Run deep cross-table checks (slower)")
-    parser.add_argument("--table", type=str, help="Check only this table (e.g. daily/stock_daily)")
+    parser = argparse.ArgumentParser(
+        description="Verify migration state and data consistency"
+    )
+    parser.add_argument(
+        "--spot",
+        type=int,
+        default=100,
+        help="Number of random partitions to spot-check per table",
+    )
+    parser.add_argument(
+        "--deep", action="store_true", help="Run deep cross-table checks (slower)"
+    )
+    parser.add_argument(
+        "--table", type=str, help="Check only this table (e.g. daily/stock_daily)"
+    )
     parser.add_argument("--json", action="store_true", help="Output JSON summary")
     args = parser.parse_args()
 
@@ -169,10 +237,20 @@ def main() -> None:
     skipped = sum(1 for r in results if r.status == "skip")
 
     if args.json:
-        print(json.dumps({
-            "summary": {"passed": passed, "failed": failed, "skipped": skipped, "elapsed_s": round(elapsed, 2)},
-            "results": [asdict(r) for r in results],
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "summary": {
+                        "passed": passed,
+                        "failed": failed,
+                        "skipped": skipped,
+                        "elapsed_s": round(elapsed, 2),
+                    },
+                    "results": [asdict(r) for r in results],
+                },
+                indent=2,
+            )
+        )
     else:
         print()
         print(f"{'Check':45s} {'Status':8s}  {'Detail'}")
@@ -180,7 +258,9 @@ def main() -> None:
         for r in results:
             print(f"{r.check_name:45s} {r.status:8s}  {r.detail}")
         print("-" * 100)
-        print(f"Total: {passed} passed, {failed} failed, {skipped} skipped  ({elapsed:.1f}s)")
+        print(
+            f"Total: {passed} passed, {failed} failed, {skipped} skipped  ({elapsed:.1f}s)"
+        )
 
     sys.exit(0 if failed == 0 else 1)
 
@@ -201,7 +281,11 @@ def _check_state_file() -> CheckResult:
 
     migrations = state.get("migrations", {})
     completed = [m for m, v in migrations.items() if v.get("status") == "completed"]
-    missing = [m for m in MIGRATION_ORDER if m not in migrations or migrations[m].get("status") != "completed"]
+    missing = [
+        m
+        for m in MIGRATION_ORDER
+        if m not in migrations or migrations[m].get("status") != "completed"
+    ]
 
     if missing:
         r.detail = f"incomplete: {missing}"
@@ -266,7 +350,9 @@ def _run_spot_check(mid: str, check: dict, n_spot: int) -> CheckResult:
                     continue
                 if not ok:
                     vals = df[col].describe()
-                    failures.append(f"{part.name}/{col}: range suspicious  (min={vals['min']:.2f}, max={vals['max']:.2f})")
+                    failures.append(
+                        f"{part.name}/{col}: range suspicious  (min={vals['min']:.2f}, max={vals['max']:.2f})"
+                    )
 
     r.files_checked = sample_size
     r.failures = failures[:10]
@@ -304,7 +390,9 @@ def _check_column_completeness(table_filter: str | None) -> CheckResult:
             except Exception:
                 continue
             missing = [c for c in expected_cols if c not in df.columns]
-            unexpected = [c for c in df.columns if c not in expected_cols and c != "date"]
+            unexpected = [
+                c for c in df.columns if c not in expected_cols and c != "date"
+            ]
             if missing:
                 r.failures.append(f"{table_name}/{part.name}: missing {missing}")
             if unexpected:

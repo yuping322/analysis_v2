@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 
 
 def _split_symbol(symbol: str) -> tuple[str, str]:
-    """"000001.SZ" -> ("sz", "000001")；market_data 域 akshare.py 同款约定。"""
+    """ "000001.SZ" -> ("sz", "000001")；market_data 域 akshare.py 同款约定。"""
     code, _, exchange = symbol.partition(".")
     return exchange.lower(), code
 
@@ -65,16 +65,16 @@ def _cb_exchange_prefix(bond_code: str) -> str:
     return "sh" if bond_code.startswith("11") else "sz"
 
 
-def _fetch_etf_list(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
-    symbols: Sequence[str] | None,  # noqa: ARG001
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+def _fetch_etf_list(
+    source: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     raw = ak.fund_etf_category_sina(symbol="ETF基金")
     if raw is None or raw.empty:
@@ -87,20 +87,29 @@ def _fetch_etf_list(  # noqa: PLR0913
     df["listing_date"] = pd.NA
     df["fetch_date"] = pd.Timestamp.today().strftime("%Y-%m-%d")
     df["_source"] = "akshare_sina"
-    keep = ["etf_code", "name", "fund_type", "management", "custodian", "listing_date", "fetch_date", "_source"]
+    keep = [
+        "etf_code",
+        "name",
+        "fund_type",
+        "management",
+        "custodian",
+        "listing_date",
+        "fetch_date",
+        "_source",
+    ]
     return df[keep]
 
 
-def _fetch_etf_hist(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_etf_hist(
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame()
@@ -122,53 +131,76 @@ def _fetch_etf_hist(  # noqa: PLR0913
     if end:
         df = df[df["date"] <= end]
     df["_source"] = "akshare_sina"
-    keep = ["etf_code", "date", "open", "high", "low", "close", "volume", "amount", "_source"]
+    keep = [
+        "etf_code",
+        "date",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount",
+        "_source",
+    ]
     for col in keep:
         if col not in df.columns:
             df[col] = pd.NA
     return df[keep]
 
 
-def _fetch_convert_bond_list(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
-    symbols: Sequence[str] | None,  # noqa: ARG001
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+def _fetch_convert_bond_list(
+    source: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     raw = ak.bond_cb_jsl()
     if raw is None or raw.empty:
         return pd.DataFrame()
-    col_map = {"代码": "bond_code", "转债名称": "bond_name", "正股代码": "stock_code", "正股名称": "stock_name"}
+    col_map = {
+        "代码": "bond_code",
+        "转债名称": "bond_name",
+        "正股代码": "stock_code",
+        "正股名称": "stock_name",
+    }
     df = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
     df["listing_date"] = pd.NA
     df["fetch_date"] = pd.Timestamp.today().strftime("%Y-%m-%d")
     df["_source"] = "akshare_jsl"
-    keep = ["bond_code", "bond_name", "stock_code", "stock_name", "listing_date", "fetch_date", "_source"]
+    keep = [
+        "bond_code",
+        "bond_name",
+        "stock_code",
+        "stock_name",
+        "listing_date",
+        "fetch_date",
+        "_source",
+    ]
     for col in keep:
         if col not in df.columns:
             df[col] = pd.NA
     return df[keep]
 
 
-def _fetch_convert_bond_hist(  # noqa: C901, PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_convert_bond_hist(
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
+    adjust: str | None = None,
     manager: Any = None,
 ) -> pd.DataFrame:
     """依赖模式（合法，不是本地计算）：symbols 为空时从已落盘的
     convert_bond_list 读可转债代码列表——见
     docs/reference/table_inventory.csv 的 reads_other_table_as_dependency。
     manager 由主会话整合时传入。"""
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     bond_codes = list(symbols) if symbols else []
     if not bond_codes and manager is not None:
@@ -197,8 +229,17 @@ def _fetch_convert_bond_hist(  # noqa: C901, PLR0913
     if end:
         df = df[df["date"] <= end]
     keep = [
-        "symbol", "date", "open", "high", "low", "close", "volume", "amount",
-        "change", "change_pct", "pre_close",
+        "symbol",
+        "date",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount",
+        "change",
+        "change_pct",
+        "pre_close",
     ]
     for col in keep:
         if col not in df.columns:

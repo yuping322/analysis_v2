@@ -80,8 +80,7 @@ def load_from_cache(name: str, base: Path) -> pd.DataFrame | None:
     if not parts:
         return None
     combined = pd.concat(parts).sort_index()
-    combined = combined[~combined.index.duplicated(keep="last")]
-    return combined
+    return combined[~combined.index.duplicated(keep="last")]
 
 
 def main():
@@ -130,7 +129,9 @@ def main():
             "[data] close=%s pb=%s lni=%s",
             panels["close"].shape if panels.get("close") is not None else None,
             panels.get("pb").shape if panels.get("pb") is not None else None,
-            panels.get("large_net_inflow").shape if panels.get("large_net_inflow") is not None else None,
+            panels.get("large_net_inflow").shape
+            if panels.get("large_net_inflow") is not None
+            else None,
         )
 
         for name in FACTOR_NAMES:
@@ -199,28 +200,54 @@ def main():
             except Exception:
                 grp, gm, ls, sig = pd.DataFrame(), {}, pd.Series(dtype=float), {}
 
-            all_rows.append({
-                "factor": name, "lookback": lb, "n": n,
-                "mean_ic": ic_s.get("mean_ic"),
-                "ir": ic_s.get("ir"),
-                "t_stat": ic_s.get("t_stat"),
-                "p_value": ic_s.get("p_value"),
-                "pos_ratio": ic_s.get("pos_pct"),
-                "ls_ann": float(ls.mean() * 252) if not ls.empty else None,
-                "ls_sharpe": float(ls.mean() / ls.std() * np.sqrt(252)) if not ls.empty and ls.std() > 1e-12 else None,
-                "g1": float(grp.iloc[0].mean()) if not grp.empty else None,
-                "g5": float(grp.iloc[-1].mean()) if not grp.empty else None,
-                "spread": float(grp.iloc[-1].mean() - grp.iloc[0].mean()) if not grp.empty and len(grp) >= 2 else None,
-                "mono": gm.get("monotonicity"),
-            })
+            all_rows.append(
+                {
+                    "factor": name,
+                    "lookback": lb,
+                    "n": n,
+                    "mean_ic": ic_s.get("mean_ic"),
+                    "ir": ic_s.get("ir"),
+                    "t_stat": ic_s.get("t_stat"),
+                    "p_value": ic_s.get("p_value"),
+                    "pos_ratio": ic_s.get("pos_pct"),
+                    "ls_ann": float(ls.mean() * 252) if not ls.empty else None,
+                    "ls_sharpe": float(ls.mean() / ls.std() * np.sqrt(252))
+                    if not ls.empty and ls.std() > 1e-12
+                    else None,
+                    "g1": float(grp.iloc[0].mean()) if not grp.empty else None,
+                    "g5": float(grp.iloc[-1].mean()) if not grp.empty else None,
+                    "spread": float(grp.iloc[-1].mean() - grp.iloc[0].mean())
+                    if not grp.empty and len(grp) >= 2
+                    else None,
+                    "mono": gm.get("monotonicity"),
+                }
+            )
 
     df = pd.DataFrame(all_rows)
     if df.empty:
         print("\nNo results")
         return
 
-    cols = [c for c in ["factor", "lookback", "n", "mean_ic", "ir", "t_stat", "p_value",
-                         "pos_ratio", "ls_ann", "ls_sharpe", "g1", "g5", "spread", "mono"] if c in df.columns]
+    cols = [
+        c
+        for c in [
+            "factor",
+            "lookback",
+            "n",
+            "mean_ic",
+            "ir",
+            "t_stat",
+            "p_value",
+            "pos_ratio",
+            "ls_ann",
+            "ls_sharpe",
+            "g1",
+            "g5",
+            "spread",
+            "mono",
+        ]
+        if c in df.columns
+    ]
     df_out = df[cols].round(4)
 
     print("\n" + "=" * 110)
@@ -238,13 +265,18 @@ def main():
     print(f"\n{'=' * 110}")
     print("SUMMARY (cross-factor average)")
     print(f"{'=' * 110}")
-    gb = df.groupby("lookback")[["mean_ic", "ir", "pos_ratio", "ls_sharpe", "mono"]].mean().round(4)
+    gb = (
+        df.groupby("lookback")[["mean_ic", "ir", "pos_ratio", "ls_sharpe", "mono"]]
+        .mean()
+        .round(4)
+    )
     print(gb.to_string())
 
     json_out = {}
     for _, r in df.iterrows():
         json_out.setdefault(r["factor"], {})[r["lookback"]] = {
-            k: (None if pd.isna(v) else v) for k, v in r.drop(["factor", "lookback"]).items()
+            k: (None if pd.isna(v) else v)
+            for k, v in r.drop(["factor", "lookback"]).items()
         }
     print(f"\nJSON:\n{json.dumps(json_out, indent=2, ensure_ascii=False)}")
 

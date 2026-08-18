@@ -4,6 +4,7 @@
 用法: uv run python3 scripts/diagnose_empty_factors.py
 输出: 按状态分组的因子列表 + 诊断报告
 """
+
 from __future__ import annotations
 
 import sys
@@ -38,7 +39,7 @@ def diagnose():
         else:
             empty.append(f)
 
-    print(f"Sampled {len(factors[:30])} factors ({time.time()-t0:.0f}s):")
+    print(f"Sampled {len(factors[:30])} factors ({time.time() - t0:.0f}s):")
     print(f"  With data: {len(ok)}")
     for f in ok:
         print(f"    ✅ {f}")
@@ -46,8 +47,11 @@ def diagnose():
     for f in empty:
         print(f"    ❌ {f}")
 
-    print(f"\nEstimated runtime for all {len(factors)} factors: "
-          f"{len(factors) * (time.time()-t0) / len(factors[:30]):.0f}s")
+    print(
+        f"\nEstimated runtime for all {len(factors)} factors: "
+        f"{len(factors) * (time.time() - t0) / len(factors[:30]):.0f}s"
+    )
+
 
 if __name__ == "__main__":
     diagnose()

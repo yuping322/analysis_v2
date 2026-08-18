@@ -644,7 +644,9 @@ class SUEFactor(FactorBase):
             return eps_series
 
         aligned_index = eps_series.index.to_series().map(mapping)
-        aligned = pd.Series(eps_series.to_numpy(), index=pd.DatetimeIndex(aligned_index))
+        aligned = pd.Series(
+            eps_series.to_numpy(), index=pd.DatetimeIndex(aligned_index)
+        )
         aligned = aligned[aligned.index.notna()].sort_index()
         return aligned if len(aligned) >= 8 else eps_series
 

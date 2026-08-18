@@ -30,13 +30,24 @@ logger = logging.getLogger(__name__)
 
 _VAL_COLS = ["pb_ratio", "pe_ratio", "market_cap", "circulating_market_cap"]
 _FIN_COLS = [
-    "f_score", "yoy_np_q", "yoy_or_q", "yoy_eps",
-    "bps", "tata", "gs_ret_std_20", "beta_raw",
+    "f_score",
+    "yoy_np_q",
+    "yoy_or_q",
+    "yoy_eps",
+    "bps",
+    "tata",
+    "gs_ret_std_20",
+    "beta_raw",
 ]
 _CON_COLS = [
-    "dim_quality", "corr_c10_amt20", "val_pb_amt_corr",
-    "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt",
-    "liquidity_amihud", "yoy_eps_q", "growth",
+    "dim_quality",
+    "corr_c10_amt20",
+    "val_pb_amt_corr",
+    "xa_qvix500_mom10_amt_corr",
+    "llr_low_corr_amt",
+    "liquidity_amihud",
+    "yoy_eps_q",
+    "growth",
 ]
 
 
@@ -55,7 +66,10 @@ def _pivot_wide(rows: list, date_col: str, close: pd.DataFrame) -> pd.DataFrame:
     raw = pd.concat(rows, ignore_index=True)
     value_col = [c for c in raw.columns if c not in (date_col, "symbol")][0]
     panel = raw.pivot_table(
-        index=date_col, columns="symbol", values=value_col, aggfunc="first",
+        index=date_col,
+        columns="symbol",
+        values=value_col,
+        aggfunc="first",
     )
     panel.index = pd.to_datetime(panel.index)
     panel = panel.reindex(close.index, method="ffill").ffill()
@@ -64,7 +78,9 @@ def _pivot_wide(rows: list, date_col: str, close: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_stock_valuation(
-    start: str, end: str, close: pd.DataFrame,
+    start: str,
+    end: str,
+    close: pd.DataFrame,
 ) -> dict:
     """Load valuation factors from data_cache/market_data/daily/stock_valuation/."""
     val_dir = Path("data_cache/market_data/daily/stock_valuation")
@@ -101,7 +117,10 @@ def load_stock_valuation(
 
 
 def _load_date_partitioned(
-    start: str, end: str, target_cols: list, base: Path,
+    start: str,
+    end: str,
+    target_cols: list,
+    base: Path,
 ) -> dict:
     """Load date-partitioned parquets under data_cache/factors/YYYY/YYYY-MM-DD/."""
     factor_chunks: dict = {c: [] for c in target_cols}
@@ -143,7 +162,10 @@ def _load_date_partitioned(
 
 
 def _load_yearly_flat(
-    start: str, end: str, target_cols: list, base: Path,
+    start: str,
+    end: str,
+    target_cols: list,
+    base: Path,
 ) -> dict:
     """Load yearly flat parquets under data_cache/factors/<source>/YYYY/*.parquet."""
     factor_chunks: dict = {c: [] for c in target_cols}
@@ -180,11 +202,16 @@ def _load_yearly_flat(
 
 
 def load_financial_factors(
-    start: str, end: str, close: pd.DataFrame,
+    start: str,
+    end: str,
+    close: pd.DataFrame,
 ) -> dict:
     """Load fundamental factors from factors_financial.parquet (date-partitioned)."""
     factor_chunks = _load_date_partitioned(
-        start, end, _FIN_COLS, Path("data_cache/factors"),
+        start,
+        end,
+        _FIN_COLS,
+        Path("data_cache/factors"),
     )
 
     panels: dict = {}
@@ -198,11 +225,16 @@ def load_financial_factors(
 
 
 def load_consolidated_factors(
-    start: str, end: str, close: pd.DataFrame,
+    start: str,
+    end: str,
+    close: pd.DataFrame,
 ) -> dict:
     """Load factors from consolidated_v3 yearly parquets."""
     factor_chunks = _load_yearly_flat(
-        start, end, _CON_COLS, Path("data_cache/factors/consolidated_v3"),
+        start,
+        end,
+        _CON_COLS,
+        Path("data_cache/factors/consolidated_v3"),
     )
 
     panels: dict = {}
@@ -216,7 +248,9 @@ def load_consolidated_factors(
 
 
 def load_production_factors(
-    start: str, end: str, close: pd.DataFrame,
+    start: str,
+    end: str,
+    close: pd.DataFrame,
     prod_cols=None,
 ) -> dict:
     """Load prod_* factors from factors_production.parquet.
@@ -225,18 +259,24 @@ def load_production_factors(
     """
     if prod_cols is None:
         from analysis_v2.strategies.registry import PRODUCTION_STRATEGIES
-        prod_cols = sorted({
-            fname
-            for meta in PRODUCTION_STRATEGIES.values()
-            for fname in meta.weights
-            if fname.startswith("prod_")
-        })
+
+        prod_cols = sorted(
+            {
+                fname
+                for meta in PRODUCTION_STRATEGIES.values()
+                for fname in meta.weights
+                if fname.startswith("prod_")
+            }
+        )
 
     if not prod_cols:
         return {}
 
     factor_chunks = _load_date_partitioned(
-        start, end, prod_cols, Path("data_cache/factors"),
+        start,
+        end,
+        prod_cols,
+        Path("data_cache/factors"),
     )
 
     panels: dict = {}

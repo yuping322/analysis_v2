@@ -78,13 +78,23 @@ def cross_z(s: pd.Series) -> pd.Series:
     return (s - s.mean()) / std
 
 
-def summarize_source(name: str, path: Path, df: pd.DataFrame | None, date_col: str = "trade_date") -> dict:
+def summarize_source(
+    name: str, path: Path, df: pd.DataFrame | None, date_col: str = "trade_date"
+) -> dict:
     rec = {"source": name, "path": str(path.relative_to(ROOT)), "exists": path.exists()}
     if df is None or df.empty:
-        rec.update({"rows": 0, "stocks": 0, "start": None, "end": None, "missing_rate": None})
+        rec.update(
+            {"rows": 0, "stocks": 0, "start": None, "end": None, "missing_rate": None}
+        )
         return rec
     rec["rows"] = len(df)
-    stock_col = "stock_code" if "stock_code" in df.columns else "ts_code" if "ts_code" in df.columns else None
+    stock_col = (
+        "stock_code"
+        if "stock_code" in df.columns
+        else "ts_code"
+        if "ts_code" in df.columns
+        else None
+    )
     rec["stocks"] = int(df[stock_col].nunique()) if stock_col else 0
     if date_col in df.columns:
         dates = pd.to_datetime(df[date_col], errors="coerce")
@@ -113,7 +123,8 @@ def load_stock_panel(codes: Iterable[str], start: str, end: str | None) -> pd.Da
             continue
         frames.append(df)
     if not frames:
-        raise RuntimeError("No OHLCV data loaded")
+        msg = "No OHLCV data loaded"
+        raise RuntimeError(msg)
     panel = pd.concat(frames, ignore_index=True)
     panel["stock_code"] = panel["stock_code"].astype(str)
     panel = panel.sort_values(["stock_code", "trade_date"])
@@ -124,7 +135,9 @@ def load_stock_panel(codes: Iterable[str], start: str, end: str | None) -> pd.Da
     return panel
 
 
-def load_per_stock_dir(dirname: str, codes: Iterable[str], columns: list[str] | None = None) -> pd.DataFrame:
+def load_per_stock_dir(
+    dirname: str, codes: Iterable[str], columns: list[str] | None = None
+) -> pd.DataFrame:
     frames = []
     base = DATA / "tushare" / dirname
     for code in sorted(set(codes)):
@@ -146,8 +159,12 @@ def add_labels(panel: pd.DataFrame) -> pd.DataFrame:
     panel["ret_1d"] = panel["close"].pct_change()
     panel["ret_3d"] = g["close"].pct_change(3)
     panel["ret_5d"] = g["close"].pct_change(5)
-    panel["vol20"] = g["ret_1d"].transform(lambda s: s.rolling(20, min_periods=10).std())
-    panel["high252"] = g["high"].transform(lambda s: s.rolling(252, min_periods=60).max())
+    panel["vol20"] = g["ret_1d"].transform(
+        lambda s: s.rolling(20, min_periods=10).std()
+    )
+    panel["high252"] = g["high"].transform(
+        lambda s: s.rolling(252, min_periods=60).max()
+    )
     panel["fwd_ret_1d"] = g["close"].shift(-1) / panel["close"] - 1
     panel["fwd_ret_3d"] = g["close"].shift(-3) / panel["close"] - 1
     panel["fwd_ret_5d"] = g["close"].shift(-5) / panel["close"] - 1
@@ -166,8 +183,17 @@ def load_industry() -> pd.DataFrame:
     return pd.read_parquet(path)[["stock_code", "industry"]]
 
 
-def add_daily_basic(panel: pd.DataFrame, codes: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
-    cols = ["stock_code", "trade_date", "circ_mv", "turnover_rate_f", "volume_ratio", "limit_status"]
+def add_daily_basic(
+    panel: pd.DataFrame, codes: list[str]
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    cols = [
+        "stock_code",
+        "trade_date",
+        "circ_mv",
+        "turnover_rate_f",
+        "volume_ratio",
+        "limit_status",
+    ]
     daily_basic = load_per_stock_dir("daily_basic", codes, cols)
     if daily_basic.empty:
         alt = DATA / "tushare" / "daily_basic" / "all_daily_basic.parquet"
@@ -175,14 +201,22 @@ def add_daily_basic(panel: pd.DataFrame, codes: list[str]) -> tuple[pd.DataFrame
             daily_basic = pd.read_parquet(alt)
             daily_basic["stock_code"] = daily_basic["ts_code"].map(to_stock_code)
             daily_basic["trade_date"] = pd.to_datetime(daily_basic["trade_date"])
-            daily_basic = daily_basic.rename(columns={"turnover_rate": "turnover_rate_f"})
+            daily_basic = daily_basic.rename(
+                columns={"turnover_rate": "turnover_rate_f"}
+            )
             daily_basic = daily_basic[[c for c in cols if c in daily_basic.columns]]
     if not daily_basic.empty:
-        panel = panel.merge(daily_basic.drop_duplicates(["stock_code", "trade_date"]), on=["stock_code", "trade_date"], how="left")
+        panel = panel.merge(
+            daily_basic.drop_duplicates(["stock_code", "trade_date"]),
+            on=["stock_code", "trade_date"],
+            how="left",
+        )
     return panel, daily_basic
 
 
-def add_moneyflow(panel: pd.DataFrame, codes: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
+def add_moneyflow(
+    panel: pd.DataFrame, codes: list[str]
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     cols = [
         "stock_code",
         "trade_date",
@@ -195,15 +229,27 @@ def add_moneyflow(panel: pd.DataFrame, codes: list[str]) -> tuple[pd.DataFrame, 
     ]
     mf = load_per_stock_dir("moneyflow", codes, cols)
     if not mf.empty:
-        mf["mf_delta3"] = mf.sort_values(["stock_code", "trade_date"]).groupby("stock_code")["net_mf_amount"].diff(3)
+        mf["mf_delta3"] = (
+            mf.sort_values(["stock_code", "trade_date"])
+            .groupby("stock_code")["net_mf_amount"]
+            .diff(3)
+        )
         panel = panel.merge(mf, on=["stock_code", "trade_date"], how="left")
     return panel, mf
 
 
-def add_limits(panel: pd.DataFrame, codes: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
-    limits = load_per_stock_dir("stk_limit", codes, ["stock_code", "trade_date", "up_limit", "down_limit"])
+def add_limits(
+    panel: pd.DataFrame, codes: list[str]
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    limits = load_per_stock_dir(
+        "stk_limit", codes, ["stock_code", "trade_date", "up_limit", "down_limit"]
+    )
     if not limits.empty:
-        panel = panel.merge(limits.drop_duplicates(["stock_code", "trade_date"]), on=["stock_code", "trade_date"], how="left")
+        panel = panel.merge(
+            limits.drop_duplicates(["stock_code", "trade_date"]),
+            on=["stock_code", "trade_date"],
+            how="left",
+        )
         panel["is_limit_up"] = panel["close"] >= panel["up_limit"] * 0.999
         panel["is_limit_down"] = panel["close"] <= panel["down_limit"] * 1.001
     else:
@@ -214,7 +260,9 @@ def add_limits(panel: pd.DataFrame, codes: list[str]) -> tuple[pd.DataFrame, pd.
         limit_down_count=("is_limit_down", "sum"),
         n_stocks=("stock_code", "nunique"),
     )
-    market["limit_breadth"] = (market["limit_up_count"] - market["limit_down_count"]) / market["n_stocks"].replace(0, np.nan)
+    market["limit_breadth"] = (
+        market["limit_up_count"] - market["limit_down_count"]
+    ) / market["n_stocks"].replace(0, np.nan)
     market["limit_expansion"] = market["limit_up_count"].diff()
     panel = panel.merge(market.reset_index(), on="trade_date", how="left")
     return panel, limits
@@ -243,8 +291,16 @@ def load_lhb() -> pd.DataFrame:
     )
     lhb["stock_code"] = lhb["raw_code"].map(to_stock_code)
     lhb["trade_date"] = pd.to_datetime(lhb["trade_date"], errors="coerce")
-    lhb["inst_buy_count"] = lhb["lhb_interpretation"].astype(str).str.extract(r"(\d+)家机构买入")[0].fillna(0).astype(float)
-    lhb["is_inst_buy"] = lhb["lhb_interpretation"].astype(str).str.contains("机构买入", na=False)
+    lhb["inst_buy_count"] = (
+        lhb["lhb_interpretation"]
+        .astype(str)
+        .str.extract(r"(\d+)家机构买入")[0]
+        .fillna(0)
+        .astype(float)
+    )
+    lhb["is_inst_buy"] = (
+        lhb["lhb_interpretation"].astype(str).str.contains("机构买入", na=False)
+    )
     lhb["reason_group"] = np.select(
         [
             lhb["lhb_reason"].astype(str).str.contains("涨幅|收盘价格涨幅", na=False),
@@ -255,9 +311,18 @@ def load_lhb() -> pd.DataFrame:
         ["up", "down", "turnover", "amplitude"],
         default="other",
     )
-    for c in ["lhb_net_buy", "lhb_buy", "lhb_sell", "lhb_amount", "float_mv", "lhb_turnover"]:
+    for c in [
+        "lhb_net_buy",
+        "lhb_buy",
+        "lhb_sell",
+        "lhb_amount",
+        "float_mv",
+        "lhb_turnover",
+    ]:
         lhb[c] = pd.to_numeric(lhb[c], errors="coerce")
-    lhb["lhb_net_buy_to_float"] = lhb["lhb_net_buy"] / lhb["float_mv"].replace(0, np.nan)
+    lhb["lhb_net_buy_to_float"] = lhb["lhb_net_buy"] / lhb["float_mv"].replace(
+        0, np.nan
+    )
     keep = [
         "trade_date",
         "stock_code",
@@ -280,17 +345,24 @@ def add_lhb(panel: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     if lhb.empty:
         panel["lhb_event"] = False
         return panel, lhb
-    agg = lhb.groupby(["trade_date", "stock_code"]).agg(
-        lhb_event=("lhb_net_buy", "size"),
-        lhb_net_buy=("lhb_net_buy", "sum"),
-        lhb_buy=("lhb_buy", "sum"),
-        lhb_sell=("lhb_sell", "sum"),
-        lhb_amount=("lhb_amount", "sum"),
-        lhb_net_buy_to_float=("lhb_net_buy_to_float", "mean"),
-        inst_buy_count=("inst_buy_count", "sum"),
-        is_inst_buy=("is_inst_buy", "max"),
-        reason_group=("reason_group", lambda s: s.mode().iat[0] if not s.mode().empty else "other"),
-    ).reset_index()
+    agg = (
+        lhb.groupby(["trade_date", "stock_code"])
+        .agg(
+            lhb_event=("lhb_net_buy", "size"),
+            lhb_net_buy=("lhb_net_buy", "sum"),
+            lhb_buy=("lhb_buy", "sum"),
+            lhb_sell=("lhb_sell", "sum"),
+            lhb_amount=("lhb_amount", "sum"),
+            lhb_net_buy_to_float=("lhb_net_buy_to_float", "mean"),
+            inst_buy_count=("inst_buy_count", "sum"),
+            is_inst_buy=("is_inst_buy", "max"),
+            reason_group=(
+                "reason_group",
+                lambda s: s.mode().iat[0] if not s.mode().empty else "other",
+            ),
+        )
+        .reset_index()
+    )
     panel = panel.merge(agg, on=["trade_date", "stock_code"], how="left")
     panel["lhb_event"] = panel["lhb_event"].fillna(0).astype(int) > 0
     return panel, lhb
@@ -302,15 +374,23 @@ def build_factors(panel: pd.DataFrame) -> pd.DataFrame:
     panel["rev3"] = -panel["ret_3d"]
     panel["vwap_ratio"] = panel["vwap"] / panel["close"]
     panel["turnover_reverse"] = -panel.get("turnover_rate_f", np.nan)
-    panel["neglect"] = panel.groupby("trade_date", group_keys=False)["turnover_rate_f"].transform(lambda s: -cross_z(s)) + panel.groupby(
-        "trade_date", group_keys=False
-    )["vol20"].transform(lambda s: -cross_z(s))
+    panel["neglect"] = panel.groupby("trade_date", group_keys=False)[
+        "turnover_rate_f"
+    ].transform(lambda s: -cross_z(s)) + panel.groupby("trade_date", group_keys=False)[
+        "vol20"
+    ].transform(lambda s: -cross_z(s))
 
     if "net_mf_amount" in panel.columns:
-        panel["mf_amount_ratio"] = panel["net_mf_amount"] / panel["amount"].replace(0, np.nan)
+        panel["mf_amount_ratio"] = panel["net_mf_amount"] / panel["amount"].replace(
+            0, np.nan
+        )
         for col in ["mf_amount_ratio", "mf_delta3", "ret_3d"]:
-            panel[f"z_{col}"] = panel.groupby("trade_date", group_keys=False)[col].transform(cross_z)
-        raw_mf_rev = panel["z_mf_amount_ratio"] + panel["z_mf_delta3"] - panel["z_ret_3d"]
+            panel[f"z_{col}"] = panel.groupby("trade_date", group_keys=False)[
+                col
+            ].transform(cross_z)
+        raw_mf_rev = (
+            panel["z_mf_amount_ratio"] + panel["z_mf_delta3"] - panel["z_ret_3d"]
+        )
         condition = (panel["ret_1d"] < 0) | (panel["ret_3d"] < 0)
         panel["mf_rev"] = raw_mf_rev.where(condition)
     else:
@@ -336,12 +416,15 @@ def build_factors(panel: pd.DataFrame) -> pd.DataFrame:
         - (panel["limit_expansion"].fillna(0) < 0).astype(float)
     )
     panel["ind_rev"] = -(
-        panel["ret_3d"] - panel.groupby(["trade_date", "industry"])["ret_3d"].transform("mean")
+        panel["ret_3d"]
+        - panel.groupby(["trade_date", "industry"])["ret_3d"].transform("mean")
     )
     return panel
 
 
-def add_factor_momentum_gate(panel: pd.DataFrame, base_factors: list[str]) -> pd.DataFrame:
+def add_factor_momentum_gate(
+    panel: pd.DataFrame, base_factors: list[str]
+) -> pd.DataFrame:
     """Build a no-lookahead factor lifecycle gate.
 
     For each date, choose the base factor with the best trailing D3 IC profile
@@ -359,7 +442,15 @@ def add_factor_momentum_gate(panel: pd.DataFrame, base_factors: list[str]) -> pd
         ma60 = known_ic.rolling(60, min_periods=30).mean()
         improve = ma20 - known_ic.shift(20).rolling(20, min_periods=10).mean()
         score = ma60 + improve
-        schedules.append(pd.DataFrame({"trade_date": score.index, "mom_factor": factor, "mom_score": score.values}))
+        schedules.append(
+            pd.DataFrame(
+                {
+                    "trade_date": score.index,
+                    "mom_factor": factor,
+                    "mom_score": score.values,
+                }
+            )
+        )
     if not schedules:
         panel["factor_mom"] = np.nan
         return panel
@@ -370,7 +461,9 @@ def add_factor_momentum_gate(panel: pd.DataFrame, base_factors: list[str]) -> pd
     idx = sched.groupby("trade_date")["mom_score"].idxmax()
     best = sched.loc[idx].copy()
     best.loc[best["mom_score"] <= 0, "mom_factor"] = ""
-    panel = panel.merge(best[["trade_date", "mom_factor", "mom_score"]], on="trade_date", how="left")
+    panel = panel.merge(
+        best[["trade_date", "mom_factor", "mom_score"]], on="trade_date", how="left"
+    )
     panel["factor_mom"] = np.nan
     for factor in base_factors:
         mask = panel["mom_factor"].eq(factor)
@@ -403,7 +496,11 @@ def period_name(dt: pd.Timestamp) -> str:
 def summarize_ic(panel: pd.DataFrame, factors: list[str]) -> pd.DataFrame:
     records = []
     for factor in factors:
-        for horizon, ret_col in [(1, "fwd_ret_1d"), (3, "fwd_ret_3d"), (5, "fwd_ret_5d")]:
+        for horizon, ret_col in [
+            (1, "fwd_ret_1d"),
+            (3, "fwd_ret_3d"),
+            (5, "fwd_ret_5d"),
+        ]:
             ic = daily_ic(panel, factor, ret_col)
             if ic.empty:
                 records.append(
@@ -424,7 +521,9 @@ def summarize_ic(panel: pd.DataFrame, factors: list[str]) -> pd.DataFrame:
                 "n_days": int(ic.count()),
                 "ic_mean": float(ic.mean()),
                 "ic_std": float(ic.std(ddof=0)),
-                "ic_ir": float(ic.mean() / ic.std(ddof=0) * math.sqrt(252)) if ic.std(ddof=0) else None,
+                "ic_ir": float(ic.mean() / ic.std(ddof=0) * math.sqrt(252))
+                if ic.std(ddof=0)
+                else None,
                 "pos_rate": float((ic > 0).mean()),
             }
             for name, sub in ic.groupby(lambda x: period_name(pd.Timestamp(x))):
@@ -434,7 +533,13 @@ def summarize_ic(panel: pd.DataFrame, factors: list[str]) -> pd.DataFrame:
     return pd.DataFrame(records)
 
 
-def top_group_stats(panel: pd.DataFrame, factor: str, ret_col: str, top_n: int, benchmark_col: str | None = None) -> dict:
+def top_group_stats(
+    panel: pd.DataFrame,
+    factor: str,
+    ret_col: str,
+    top_n: int,
+    benchmark_col: str | None = None,
+) -> dict:
     rows = []
     cols = ["trade_date", "stock_code", factor, ret_col]
     if benchmark_col and benchmark_col not in cols:
@@ -445,7 +550,13 @@ def top_group_stats(panel: pd.DataFrame, factor: str, ret_col: str, top_n: int, 
         top = g.nlargest(top_n, factor)
         bm_col = benchmark_col or ret_col
         bm = g[bm_col].mean()
-        rows.append({"trade_date": dt, "ret": top[ret_col].mean(), "excess": top[ret_col].mean() - bm})
+        rows.append(
+            {
+                "trade_date": dt,
+                "ret": top[ret_col].mean(),
+                "excess": top[ret_col].mean() - bm,
+            }
+        )
     if not rows:
         return {
             "n_days": 0,
@@ -464,20 +575,34 @@ def top_group_stats(panel: pd.DataFrame, factor: str, ret_col: str, top_n: int, 
         "mean_ret": float(df["ret"].mean()),
         "mean_excess": float(df["excess"].mean()),
         "win_rate": float((df["excess"] > 0).mean()),
-        "sharpe_excess": float(r.mean() / r.std(ddof=0) * math.sqrt(252)) if r.std(ddof=0) else None,
+        "sharpe_excess": float(r.mean() / r.std(ddof=0) * math.sqrt(252))
+        if r.std(ddof=0)
+        else None,
         "max_drawdown": float(dd.min()) if len(dd) else None,
     }
 
 
 def event_study(panel: pd.DataFrame) -> pd.DataFrame:
     specs = [
-        ("mf_rev_top10pct", "mf_rev", lambda g: g["mf_rev"] >= g["mf_rev"].quantile(0.9)),
+        (
+            "mf_rev_top10pct",
+            "mf_rev",
+            lambda g: g["mf_rev"] >= g["mf_rev"].quantile(0.9),
+        ),
         ("lhb_any", "lhb_event_score", lambda g: g["lhb_event"].fillna(False)),
         ("lhb_inst_buy", "lhb_event_score", lambda g: g["is_inst_buy"].fillna(False)),
-        ("lhb_net_buy_pos", "lhb_event_score", lambda g: g["lhb_net_buy"].fillna(0) > 0),
+        (
+            "lhb_net_buy_pos",
+            "lhb_event_score",
+            lambda g: g["lhb_net_buy"].fillna(0) > 0,
+        ),
         ("limit_up", "limit_mom", lambda g: g["is_limit_up"].fillna(False)),
         ("limit_down", "limit_reversal", lambda g: g["is_limit_down"].fillna(False)),
-        ("limit_expansion_day", "limit_mom", lambda g: g["limit_expansion"].fillna(0) > 0),
+        (
+            "limit_expansion_day",
+            "limit_mom",
+            lambda g: g["limit_expansion"].fillna(0) > 0,
+        ),
     ]
     records = []
     for name, _, selector in specs:
@@ -500,7 +625,11 @@ def event_study(panel: pd.DataFrame) -> pd.DataFrame:
                     "mean_ret": float(ret.mean()) if ret.count() else None,
                     "mean_excess": float(excess.mean()) if len(excess) else None,
                     "win_rate": float((excess > 0).mean()) if len(excess) else None,
-                    "payoff_ratio": float(ret[ret > 0].mean() / abs(ret[ret < 0].mean())) if (ret.gt(0).any() and ret.lt(0).any()) else None,
+                    "payoff_ratio": float(
+                        ret[ret > 0].mean() / abs(ret[ret < 0].mean())
+                    )
+                    if (ret.gt(0).any() and ret.lt(0).any())
+                    else None,
                 }
             )
     return pd.DataFrame(records)
@@ -540,7 +669,9 @@ def event_study_yearly(panel: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(records)
 
 
-def cost_sensitivity(panel: pd.DataFrame, factors: list[str], top_n: int) -> pd.DataFrame:
+def cost_sensitivity(
+    panel: pd.DataFrame, factors: list[str], top_n: int
+) -> pd.DataFrame:
     records = []
     for factor in factors:
         if factor not in panel.columns:
@@ -550,8 +681,12 @@ def cost_sensitivity(panel: pd.DataFrame, factors: list[str], top_n: int) -> pd.
             for cost in (0.0, 0.001, 0.0015, 0.003):
                 tmp = panel.copy()
                 tmp["_net"] = tmp[gross_col] - 2 * cost
-                stat = top_group_stats(tmp, factor, "_net", top_n, benchmark_col=gross_col)
-                records.append({"factor": factor, "horizon": horizon, "cost": cost, **stat})
+                stat = top_group_stats(
+                    tmp, factor, "_net", top_n, benchmark_col=gross_col
+                )
+                records.append(
+                    {"factor": factor, "horizon": horizon, "cost": cost, **stat}
+                )
     return pd.DataFrame(records)
 
 
@@ -565,27 +700,43 @@ def _daily_filter(panel: pd.DataFrame, col: str, direction: str = "high") -> pd.
 
 
 def event_strategy_specs(panel: pd.DataFrame) -> list[tuple[str, pd.Series]]:
-    lhb_combo = panel["is_inst_buy"].fillna(False) | (panel["lhb_net_buy"].fillna(0) > 0)
+    lhb_combo = panel["is_inst_buy"].fillna(False) | (
+        panel["lhb_net_buy"].fillna(0) > 0
+    )
     neglect_hi = _daily_filter(panel, "neglect", "high")
     turnover_hi = _daily_filter(panel, "turnover_reverse", "high")
     factor_mom_pos = panel["factor_mom"].fillna(0) > 0
-    specs = [
+    return [
         ("limit_up_all", panel["is_limit_up"].fillna(False)),
-        ("limit_up_factor_mom_pos", panel["is_limit_up"].fillna(False) & factor_mom_pos),
+        (
+            "limit_up_factor_mom_pos",
+            panel["is_limit_up"].fillna(False) & factor_mom_pos,
+        ),
         ("limit_up_neglect_hi", panel["is_limit_up"].fillna(False) & neglect_hi),
         ("limit_up_turnover_rev_hi", panel["is_limit_up"].fillna(False) & turnover_hi),
-        ("limit_up_factor_mom_neglect", panel["is_limit_up"].fillna(False) & factor_mom_pos & neglect_hi),
+        (
+            "limit_up_factor_mom_neglect",
+            panel["is_limit_up"].fillna(False) & factor_mom_pos & neglect_hi,
+        ),
         ("lhb_inst_buy_all", panel["is_inst_buy"].fillna(False)),
-        ("lhb_inst_buy_factor_mom_pos", panel["is_inst_buy"].fillna(False) & factor_mom_pos),
+        (
+            "lhb_inst_buy_factor_mom_pos",
+            panel["is_inst_buy"].fillna(False) & factor_mom_pos,
+        ),
         ("lhb_inst_buy_neglect_hi", panel["is_inst_buy"].fillna(False) & neglect_hi),
         ("lhb_net_buy_pos_all", panel["lhb_net_buy"].fillna(0) > 0),
-        ("lhb_net_buy_pos_factor_mom_pos", (panel["lhb_net_buy"].fillna(0) > 0) & factor_mom_pos),
-        ("lhb_net_buy_pos_neglect_hi", (panel["lhb_net_buy"].fillna(0) > 0) & neglect_hi),
+        (
+            "lhb_net_buy_pos_factor_mom_pos",
+            (panel["lhb_net_buy"].fillna(0) > 0) & factor_mom_pos,
+        ),
+        (
+            "lhb_net_buy_pos_neglect_hi",
+            (panel["lhb_net_buy"].fillna(0) > 0) & neglect_hi,
+        ),
         ("lhb_combo_all", lhb_combo),
         ("lhb_combo_factor_mom_pos", lhb_combo & factor_mom_pos),
         ("lhb_combo_neglect_hi", lhb_combo & neglect_hi),
     ]
-    return specs
 
 
 def _strategy_metrics(daily: pd.Series, event_daily: pd.Series) -> dict:
@@ -593,20 +744,32 @@ def _strategy_metrics(daily: pd.Series, event_daily: pd.Series) -> dict:
     event_daily = event_daily.dropna()
     nav = (1 + daily).cumprod()
     dd = nav / nav.cummax() - 1
-    ann_sharpe = float(daily.mean() / daily.std(ddof=0) * math.sqrt(252)) if daily.std(ddof=0) else None
-    event_sharpe = float(event_daily.mean() / event_daily.std(ddof=0) * math.sqrt(252)) if event_daily.std(ddof=0) else None
+    ann_sharpe = (
+        float(daily.mean() / daily.std(ddof=0) * math.sqrt(252))
+        if daily.std(ddof=0)
+        else None
+    )
+    event_sharpe = (
+        float(event_daily.mean() / event_daily.std(ddof=0) * math.sqrt(252))
+        if event_daily.std(ddof=0)
+        else None
+    )
     return {
         "calendar_mean": float(daily.mean()) if len(daily) else None,
         "calendar_sharpe": ann_sharpe,
         "event_day_mean": float(event_daily.mean()) if len(event_daily) else None,
         "event_day_sharpe": event_sharpe,
-        "event_day_win_rate": float((event_daily > 0).mean()) if len(event_daily) else None,
+        "event_day_win_rate": float((event_daily > 0).mean())
+        if len(event_daily)
+        else None,
         "max_drawdown": float(dd.min()) if len(dd) else None,
         "total_return": float(nav.iloc[-1] - 1) if len(nav) else None,
     }
 
 
-def event_strategy_report(panel: pd.DataFrame, cost: float) -> tuple[pd.DataFrame, pd.DataFrame]:
+def event_strategy_report(
+    panel: pd.DataFrame, cost: float
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     records = []
     yearly_records = []
     all_dates = pd.Index(sorted(panel["trade_date"].dropna().unique()))
@@ -631,7 +794,9 @@ def event_strategy_report(panel: pd.DataFrame, cost: float) -> tuple[pd.DataFram
                 "horizon": horizon,
                 "n_trades": len(sub_h),
                 "n_event_days": int(event_daily.count()),
-                "avg_names_per_event_day": float(sub_h.groupby("trade_date")["stock_code"].nunique().mean()),
+                "avg_names_per_event_day": float(
+                    sub_h.groupby("trade_date")["stock_code"].nunique().mean()
+                ),
                 **_strategy_metrics(daily, event_daily),
             }
             records.append(rec)
@@ -647,7 +812,11 @@ def event_strategy_report(panel: pd.DataFrame, cost: float) -> tuple[pd.DataFram
                         "n_event_days": int(yd.count()),
                         "event_day_mean": float(yd.mean()),
                         "event_day_win_rate": float((yd > 0).mean()),
-                        "event_day_sharpe": float(yd.mean() / yd.std(ddof=0) * math.sqrt(252)) if yd.std(ddof=0) else None,
+                        "event_day_sharpe": float(
+                            yd.mean() / yd.std(ddof=0) * math.sqrt(252)
+                        )
+                        if yd.std(ddof=0)
+                        else None,
                     }
                 )
     return pd.DataFrame(records), pd.DataFrame(yearly_records)
@@ -664,19 +833,30 @@ def add_beta_alpha_features(panel: pd.DataFrame) -> pd.DataFrame:
             ind_ret_5d=("ret_5d", "mean"),
             ind_limit_up_share=("is_limit_up", "mean"),
             ind_limit_down_share=("is_limit_down", "mean"),
-            ind_mf_amount_ratio=("mf_amount_ratio", "mean") if "mf_amount_ratio" in panel.columns else ("ret_1d", "mean"),
+            ind_mf_amount_ratio=("mf_amount_ratio", "mean")
+            if "mf_amount_ratio" in panel.columns
+            else ("ret_1d", "mean"),
             ind_n_stocks=("stock_code", "nunique"),
         )
         .reset_index()
     )
     if ind.empty:
-        for col in ["beta_mom3", "beta_mom5", "beta_limit", "beta_mom3_limit", "beta_reversal3", "limit_turnover_event"]:
+        for col in [
+            "beta_mom3",
+            "beta_mom5",
+            "beta_limit",
+            "beta_mom3_limit",
+            "beta_reversal3",
+            "limit_turnover_event",
+        ]:
             panel[col] = np.nan
         return panel
 
     ind["ind_limit_breadth"] = ind["ind_limit_up_share"] - ind["ind_limit_down_share"]
     for col in ["ind_ret_3d", "ind_ret_5d", "ind_limit_breadth", "ind_mf_amount_ratio"]:
-        ind[f"z_{col}"] = ind.groupby("trade_date", group_keys=False)[col].transform(cross_z)
+        ind[f"z_{col}"] = ind.groupby("trade_date", group_keys=False)[col].transform(
+            cross_z
+        )
     ind["beta_mom3"] = ind["z_ind_ret_3d"]
     ind["beta_mom5"] = ind["z_ind_ret_5d"]
     ind["beta_limit"] = ind["z_ind_limit_breadth"]
@@ -699,9 +879,17 @@ def add_beta_alpha_features(panel: pd.DataFrame) -> pd.DataFrame:
     ]
     panel = panel.merge(ind[beta_cols], on=["trade_date", "industry"], how="left")
     turnover_hi = _daily_filter(panel, "turnover_reverse", "high")
-    panel["limit_turnover_event"] = panel["turnover_reverse"].where(panel["is_limit_up"].fillna(False) & turnover_hi)
-    inst_buy = panel["is_inst_buy"].fillna(False) if "is_inst_buy" in panel.columns else pd.Series(False, index=panel.index)
-    panel["lhb_inst_neglect_event"] = panel["neglect"].where(inst_buy & panel["neglect"].notna())
+    panel["limit_turnover_event"] = panel["turnover_reverse"].where(
+        panel["is_limit_up"].fillna(False) & turnover_hi
+    )
+    inst_buy = (
+        panel["is_inst_buy"].fillna(False)
+        if "is_inst_buy" in panel.columns
+        else pd.Series(False, index=panel.index)
+    )
+    panel["lhb_inst_neglect_event"] = panel["neglect"].where(
+        inst_buy & panel["neglect"].notna()
+    )
     return panel
 
 
@@ -716,7 +904,9 @@ def _top_industry_mask(panel: pd.DataFrame, beta_signal: str, top_k: int) -> pd.
         .drop_duplicates(["trade_date", "industry"])
     )
     ind_scores = ind_scores[ind_scores["ind_n_stocks"].fillna(0) >= 5]
-    selected = ind_scores.groupby("trade_date", group_keys=False).apply(lambda g: g.nlargest(top_k, beta_signal))
+    selected = ind_scores.groupby("trade_date", group_keys=False).apply(
+        lambda g: g.nlargest(top_k, beta_signal)
+    )
     keys = pd.MultiIndex.from_frame(selected[["trade_date", "industry"]])
     row_keys = pd.MultiIndex.from_frame(panel[["trade_date", "industry"]])
     return pd.Series(row_keys.isin(keys), index=panel.index)
@@ -748,7 +938,9 @@ def _selection_metrics(rows: list[dict]) -> dict:
         "mean_ret": float(df["ret"].mean()),
         "mean_excess": float(df["excess"].mean()),
         "win_rate": float((df["excess"] > 0).mean()),
-        "sharpe_excess": float(r.mean() / r.std(ddof=0) * math.sqrt(252)) if r.std(ddof=0) else None,
+        "sharpe_excess": float(r.mean() / r.std(ddof=0) * math.sqrt(252))
+        if r.std(ddof=0)
+        else None,
         "max_drawdown": float(dd.min()) if len(dd) else None,
         "total_return": float(nav.iloc[-1] - 1) if len(nav) else None,
     }
@@ -771,7 +963,11 @@ def _daily_alpha_rows(
         if beta_signal != "all":
             if beta_signal not in g.columns:
                 continue
-            ind_scores = g[["industry", beta_signal, "ind_n_stocks"]].dropna(subset=[beta_signal]).drop_duplicates("industry")
+            ind_scores = (
+                g[["industry", beta_signal, "ind_n_stocks"]]
+                .dropna(subset=[beta_signal])
+                .drop_duplicates("industry")
+            )
             ind_scores = ind_scores[ind_scores["ind_n_stocks"].fillna(0) >= 5]
             if ind_scores.empty:
                 continue
@@ -796,21 +992,46 @@ def _daily_alpha_rows(
     return rows
 
 
-def beta_alpha_strategy_report(panel: pd.DataFrame, cost: float, top_n: int, top_k: int = 5) -> tuple[pd.DataFrame, pd.DataFrame]:
-    beta_signals = ["beta_mom3", "beta_mom5", "beta_limit", "beta_mom3_limit", "beta_reversal3", "beta_mf"]
-    alpha_factors = ["turnover_reverse", "neglect", "mf_rev", "rev3", "limit_turnover_event", "lhb_event_score", "lhb_inst_neglect_event"]
+def beta_alpha_strategy_report(
+    panel: pd.DataFrame, cost: float, top_n: int, top_k: int = 5
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    beta_signals = [
+        "beta_mom3",
+        "beta_mom5",
+        "beta_limit",
+        "beta_mom3_limit",
+        "beta_reversal3",
+        "beta_mf",
+    ]
+    alpha_factors = [
+        "turnover_reverse",
+        "neglect",
+        "mf_rev",
+        "rev3",
+        "limit_turnover_event",
+        "lhb_event_score",
+        "lhb_inst_neglect_event",
+    ]
     alpha_factors = [c for c in alpha_factors if c in panel.columns]
     beta_signals = [c for c in beta_signals if c in panel.columns]
     strategy_specs = [("beta_only", sig, "") for sig in beta_signals]
     strategy_specs += [("alpha_only", "all", alpha) for alpha in alpha_factors]
-    strategy_specs += [("beta_alpha", sig, alpha) for sig in beta_signals for alpha in alpha_factors]
+    strategy_specs += [
+        ("beta_alpha", sig, alpha) for sig in beta_signals for alpha in alpha_factors
+    ]
     rows_by_key: dict[tuple[int, str, str, str], list[dict]] = {
         (horizon, mode, beta_signal, alpha): []
         for horizon in (1, 3)
         for mode, beta_signal, alpha in strategy_specs
     }
 
-    def append_row(key: tuple[int, str, str, str], dt: pd.Timestamp, g: pd.DataFrame, ret_col: str, bm: float) -> None:
+    def append_row(
+        key: tuple[int, str, str, str],
+        dt: pd.Timestamp,
+        g: pd.DataFrame,
+        ret_col: str,
+        bm: float,
+    ) -> None:
         if g.empty:
             return
         net = g[ret_col].mean() - 2 * cost
@@ -831,26 +1052,48 @@ def beta_alpha_strategy_report(panel: pd.DataFrame, cost: float, top_n: int, top
             bm = float(g_all[ret_col].mean())
             beta_subsets: dict[str, pd.DataFrame] = {}
             for beta_signal in beta_signals:
-                ind_scores = g_all[["industry", beta_signal, "ind_n_stocks"]].dropna(subset=[beta_signal]).drop_duplicates("industry")
+                ind_scores = (
+                    g_all[["industry", beta_signal, "ind_n_stocks"]]
+                    .dropna(subset=[beta_signal])
+                    .drop_duplicates("industry")
+                )
                 ind_scores = ind_scores[ind_scores["ind_n_stocks"].fillna(0) >= 5]
                 if ind_scores.empty:
                     beta_subsets[beta_signal] = g_all.iloc[0:0]
                     continue
                 top_inds = set(ind_scores.nlargest(top_k, beta_signal)["industry"])
                 beta_subsets[beta_signal] = g_all[g_all["industry"].isin(top_inds)]
-                append_row((horizon, "beta_only", beta_signal, ""), dt, beta_subsets[beta_signal], ret_col, bm)
+                append_row(
+                    (horizon, "beta_only", beta_signal, ""),
+                    dt,
+                    beta_subsets[beta_signal],
+                    ret_col,
+                    bm,
+                )
 
             for alpha in alpha_factors:
                 alpha_all = g_all.dropna(subset=[alpha])
                 if not alpha_all.empty:
                     alpha_all = alpha_all.nlargest(min(top_n, len(alpha_all)), alpha)
-                    append_row((horizon, "alpha_only", "all", alpha), dt, alpha_all, ret_col, bm)
+                    append_row(
+                        (horizon, "alpha_only", "all", alpha),
+                        dt,
+                        alpha_all,
+                        ret_col,
+                        bm,
+                    )
                 for beta_signal, beta_subset in beta_subsets.items():
                     sub = beta_subset.dropna(subset=[alpha])
                     if sub.empty:
                         continue
                     sub = sub.nlargest(min(top_n, len(sub)), alpha)
-                    append_row((horizon, "beta_alpha", beta_signal, alpha), dt, sub, ret_col, bm)
+                    append_row(
+                        (horizon, "beta_alpha", beta_signal, alpha),
+                        dt,
+                        sub,
+                        ret_col,
+                        bm,
+                    )
 
     records = []
     yearly_records = []
@@ -877,7 +1120,9 @@ def beta_alpha_strategy_report(panel: pd.DataFrame, cost: float, top_n: int, top
                         "alpha_factor": alpha,
                         "horizon": horizon,
                         "year": int(year),
-                        **_selection_metrics(gy.drop(columns=["year"]).to_dict(orient="records")),
+                        **_selection_metrics(
+                            gy.drop(columns=["year"]).to_dict(orient="records")
+                        ),
                     }
                 )
     return pd.DataFrame(records), pd.DataFrame(yearly_records)
@@ -922,9 +1167,13 @@ def factor_state_timing_report(
     for strategy, source, beta_signal, alpha in specs:
         if alpha not in source.columns:
             continue
-        rows = _daily_alpha_rows(source, alpha, ret_col, cost, top_n, beta_signal=beta_signal)
+        rows = _daily_alpha_rows(
+            source, alpha, ret_col, cost, top_n, beta_signal=beta_signal
+        )
         if not rows:
-            records.append({"strategy": strategy, "gate": "base", "horizon": horizon, "n_days": 0})
+            records.append(
+                {"strategy": strategy, "gate": "base", "horizon": horizon, "n_days": 0}
+            )
             continue
         daily = pd.DataFrame(rows).sort_values("trade_date")
         daily = daily.merge(market.reset_index(), on="trade_date", how="left")
@@ -938,7 +1187,9 @@ def factor_state_timing_report(
         daily["self_hit5_hi"] = daily["self_hit5"] > 0.5
         daily["self_hot"] = daily["self_roll5_pos"] & daily["self_hit5_hi"]
         daily["self_hot_market"] = daily["self_hot"] & daily["market_up5"].fillna(False)
-        daily["limit_hot"] = daily["limit_breadth_pos"].fillna(False) & daily["limit_expanding"].fillna(False)
+        daily["limit_hot"] = daily["limit_breadth_pos"].fillna(False) & daily[
+            "limit_expanding"
+        ].fillna(False)
 
         gates = {
             "base": pd.Series(True, index=daily.index),
@@ -978,7 +1229,9 @@ def factor_state_timing_report(
                         "gate": gate,
                         "horizon": horizon,
                         "year": int(year),
-                        **_selection_metrics(gy.drop(columns=["year"]).to_dict(orient="records")),
+                        **_selection_metrics(
+                            gy.drop(columns=["year"]).to_dict(orient="records")
+                        ),
                     }
                 )
     return pd.DataFrame(records), pd.DataFrame(yearly_records)
@@ -997,7 +1250,9 @@ def _focused_market_state(event_panel: pd.DataFrame) -> pd.DataFrame:
         .sort_index()
     )
     market["market_up5"] = market["market_ret_5d"] > 0
-    market["limit_hot"] = (market["limit_breadth"] > 0) & (market["limit_expansion"] > 0)
+    market["limit_hot"] = (market["limit_breadth"] > 0) & (
+        market["limit_expansion"] > 0
+    )
     return market
 
 
@@ -1010,22 +1265,40 @@ def _select_alpha_candidates(
     min_amount_cny_m: float,
     alpha_mode: str,
 ) -> pd.DataFrame:
-    candidates = g_all[g_all["industry"].isin(top_inds)].dropna(subset=["turnover_reverse", ret_col])
+    candidates = g_all[g_all["industry"].isin(top_inds)].dropna(
+        subset=["turnover_reverse", ret_col]
+    )
     if candidates.empty:
         return candidates
     candidates = candidates.copy()
-    candidates["limit_proximity"] = candidates["close"] / candidates["up_limit"].replace(0, np.nan)
-    candidates["close_to_high"] = candidates["close"] / candidates["high"].replace(0, np.nan)
+    candidates["limit_proximity"] = candidates["close"] / candidates[
+        "up_limit"
+    ].replace(0, np.nan)
+    candidates["close_to_high"] = candidates["close"] / candidates["high"].replace(
+        0, np.nan
+    )
     is_limit_up = candidates["is_limit_up"].fillna(False)
 
     if alpha_mode == "limit_up":
         mask = is_limit_up
     elif alpha_mode == "near_limit_98":
-        mask = (~is_limit_up) & candidates["limit_proximity"].ge(0.98) & candidates["limit_proximity"].lt(0.999)
+        mask = (
+            (~is_limit_up)
+            & candidates["limit_proximity"].ge(0.98)
+            & candidates["limit_proximity"].lt(0.999)
+        )
     elif alpha_mode == "touch_unsealed":
-        mask = (~is_limit_up) & candidates["high"].ge(candidates["up_limit"] * 0.999) & candidates["close_to_high"].ge(0.94)
+        mask = (
+            (~is_limit_up)
+            & candidates["high"].ge(candidates["up_limit"] * 0.999)
+            & candidates["close_to_high"].ge(0.94)
+        )
     elif alpha_mode == "strong_close_7":
-        mask = (~is_limit_up) & candidates["ret_1d"].ge(0.07) & candidates["close_to_high"].ge(0.97)
+        mask = (
+            (~is_limit_up)
+            & candidates["ret_1d"].ge(0.07)
+            & candidates["close_to_high"].ge(0.97)
+        )
     elif alpha_mode == "limit_or_near_98":
         mask = candidates["limit_proximity"].ge(0.98)
     else:
@@ -1035,7 +1308,9 @@ def _select_alpha_candidates(
     if candidates.empty:
         return candidates
     if min_amount_cny_m > 0:
-        candidates = candidates[candidates["amount"].fillna(0) * 1000.0 / 1e6 >= min_amount_cny_m]
+        candidates = candidates[
+            candidates["amount"].fillna(0) * 1000.0 / 1e6 >= min_amount_cny_m
+        ]
     if candidates.empty:
         return candidates
     threshold = g_all["turnover_reverse"].quantile(turnover_quantile)
@@ -1078,15 +1353,27 @@ def build_focused_daily_signals(
         if dt not in market.index:
             continue
         m = market.loc[dt]
-        if not (m["limit_breadth"] > limit_breadth_min and m["limit_expansion"] > limit_expansion_min):
+        if not (
+            m["limit_breadth"] > limit_breadth_min
+            and m["limit_expansion"] > limit_expansion_min
+        ):
             continue
-        if limit_expansion_max is not None and m["limit_expansion"] > limit_expansion_max:
+        if (
+            limit_expansion_max is not None
+            and m["limit_expansion"] > limit_expansion_max
+        ):
             continue
-        if market_ret_5d_min is not None and not (m["market_ret_5d"] > market_ret_5d_min):
+        if market_ret_5d_min is not None and not (
+            m["market_ret_5d"] > market_ret_5d_min
+        ):
             continue
         if beta_signal not in g_all.columns:
             continue
-        ind_scores = g_all[["industry", beta_signal, "ind_n_stocks"]].dropna(subset=[beta_signal]).drop_duplicates("industry")
+        ind_scores = (
+            g_all[["industry", beta_signal, "ind_n_stocks"]]
+            .dropna(subset=[beta_signal])
+            .drop_duplicates("industry")
+        )
         ind_scores = ind_scores[ind_scores["ind_n_stocks"].fillna(0) >= 5]
         if ind_scores.empty:
             continue
@@ -1102,7 +1389,14 @@ def build_focused_daily_signals(
         )
         if candidates.empty:
             continue
-        selected = candidates.sort_values(["expanded_alpha_score", "turnover_reverse", beta_signal, "amount"], ascending=False).head(top_n_stocks).copy()
+        selected = (
+            candidates.sort_values(
+                ["expanded_alpha_score", "turnover_reverse", beta_signal, "amount"],
+                ascending=False,
+            )
+            .head(top_n_stocks)
+            .copy()
+        )
         if selected.empty:
             continue
         amount_cny = selected["amount"].astype(float) * 1000.0
@@ -1126,7 +1420,9 @@ def build_focused_daily_signals(
             "gross_excess": gross - bm,
             "excess": net - bm,
             "avg_beta_signal": float(selected[beta_signal].mean()),
-            "avg_beta_mom5": float(selected["beta_mom5"].mean()) if "beta_mom5" in selected.columns else np.nan,
+            "avg_beta_mom5": float(selected["beta_mom5"].mean())
+            if "beta_mom5" in selected.columns
+            else np.nan,
             "avg_ind_ret_5d": float(selected["ind_ret_5d"].mean()),
             "avg_limit_turnover_event": float(selected["turnover_reverse"].mean()),
             "turnover_quantile": turnover_quantile,
@@ -1140,13 +1436,23 @@ def build_focused_daily_signals(
             "market_ret_5d_min": market_ret_5d_min,
             "min_amount_filter_cny_m": min_amount_cny_m,
             "avg_amount_cny_m": float(amount_cny.mean() / 1e6),
-            "avg_limit_proximity": float(selected["limit_proximity"].mean()) if "limit_proximity" in selected.columns else np.nan,
-            "avg_close_to_high": float(selected["close_to_high"].mean()) if "close_to_high" in selected.columns else np.nan,
-            "avg_ret_1d": float(selected["ret_1d"].mean()) if "ret_1d" in selected.columns else np.nan,
+            "avg_limit_proximity": float(selected["limit_proximity"].mean())
+            if "limit_proximity" in selected.columns
+            else np.nan,
+            "avg_close_to_high": float(selected["close_to_high"].mean())
+            if "close_to_high" in selected.columns
+            else np.nan,
+            "avg_ret_1d": float(selected["ret_1d"].mean())
+            if "ret_1d" in selected.columns
+            else np.nan,
             "median_amount_cny_m": float(amount_cny.median() / 1e6),
             "min_selected_amount_cny_m": float(amount_cny.min() / 1e6),
-            "basket_capacity_2pct_cny_m": float(n_names * cap_2pct.min() / 1e6) if n_names else None,
-            "basket_capacity_5pct_cny_m": float(n_names * cap_5pct.min() / 1e6) if n_names else None,
+            "basket_capacity_2pct_cny_m": float(n_names * cap_2pct.min() / 1e6)
+            if n_names
+            else None,
+            "basket_capacity_5pct_cny_m": float(n_names * cap_5pct.min() / 1e6)
+            if n_names
+            else None,
             "aggregate_capacity_2pct_cny_m": float(cap_2pct.sum() / 1e6),
             "aggregate_capacity_5pct_cny_m": float(cap_5pct.sum() / 1e6),
             "market_ret_5d": float(market.loc[dt, "market_ret_5d"]),
@@ -1168,21 +1474,43 @@ def build_focused_daily_signals(
                     "stock_code": row["stock_code"],
                     "industry": row["industry"],
                     "beta_signal": beta_signal,
-                    "beta_value": float(row[beta_signal]) if pd.notna(row[beta_signal]) else np.nan,
-                    "beta_mom5": float(row["beta_mom5"]) if "beta_mom5" in row and pd.notna(row["beta_mom5"]) else np.nan,
-                    "ind_ret_5d": float(row["ind_ret_5d"]) if pd.notna(row["ind_ret_5d"]) else np.nan,
+                    "beta_value": float(row[beta_signal])
+                    if pd.notna(row[beta_signal])
+                    else np.nan,
+                    "beta_mom5": float(row["beta_mom5"])
+                    if "beta_mom5" in row and pd.notna(row["beta_mom5"])
+                    else np.nan,
+                    "ind_ret_5d": float(row["ind_ret_5d"])
+                    if pd.notna(row["ind_ret_5d"])
+                    else np.nan,
                     "alpha_mode": alpha_mode,
-                    "limit_turnover_event": float(row["turnover_reverse"]) if pd.notna(row["turnover_reverse"]) else np.nan,
-                    "limit_proximity": float(row["limit_proximity"]) if "limit_proximity" in row and pd.notna(row["limit_proximity"]) else np.nan,
-                    "close_to_high": float(row["close_to_high"]) if "close_to_high" in row and pd.notna(row["close_to_high"]) else np.nan,
-                    "ret_1d": float(row["ret_1d"]) if "ret_1d" in row and pd.notna(row["ret_1d"]) else np.nan,
-                    "turnover_rate_f": float(row["turnover_rate_f"]) if "turnover_rate_f" in row and pd.notna(row["turnover_rate_f"]) else np.nan,
-                    "amount_cny_m": float(row["amount"] * 1000.0 / 1e6) if pd.notna(row["amount"]) else np.nan,
+                    "limit_turnover_event": float(row["turnover_reverse"])
+                    if pd.notna(row["turnover_reverse"])
+                    else np.nan,
+                    "limit_proximity": float(row["limit_proximity"])
+                    if "limit_proximity" in row and pd.notna(row["limit_proximity"])
+                    else np.nan,
+                    "close_to_high": float(row["close_to_high"])
+                    if "close_to_high" in row and pd.notna(row["close_to_high"])
+                    else np.nan,
+                    "ret_1d": float(row["ret_1d"])
+                    if "ret_1d" in row and pd.notna(row["ret_1d"])
+                    else np.nan,
+                    "turnover_rate_f": float(row["turnover_rate_f"])
+                    if "turnover_rate_f" in row and pd.notna(row["turnover_rate_f"])
+                    else np.nan,
+                    "amount_cny_m": float(row["amount"] * 1000.0 / 1e6)
+                    if pd.notna(row["amount"])
+                    else np.nan,
                     "gross_ret_3d": float(row[ret_col]),
                     "net_ret_3d": float(row[ret_col] - 2 * cost),
                 }
             )
-    return pd.DataFrame(daily_records), pd.DataFrame(signal_records), market.reset_index()
+    return (
+        pd.DataFrame(daily_records),
+        pd.DataFrame(signal_records),
+        market.reset_index(),
+    )
 
 
 def _metrics_from_daily_frame(df: pd.DataFrame, cost: float | None = None) -> dict:
@@ -1192,11 +1520,15 @@ def _metrics_from_daily_frame(df: pd.DataFrame, cost: float | None = None) -> di
     if cost is not None:
         tmp["ret"] = tmp["gross_ret"] - 2 * cost
         tmp["excess"] = tmp["ret"] - tmp["benchmark"]
-    rows = tmp[["trade_date", "ret", "excess", "n_names", "n_industries"]].to_dict(orient="records")
+    rows = tmp[["trade_date", "ret", "excess", "n_names", "n_industries"]].to_dict(
+        orient="records"
+    )
     return _selection_metrics(rows)
 
 
-def focused_nonoverlap_report(daily: pd.DataFrame, cost: float) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def focused_nonoverlap_report(
+    daily: pd.DataFrame, cost: float
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     records = []
     yearly_records = []
     cost_records = []
@@ -1209,9 +1541,21 @@ def focused_nonoverlap_report(daily: pd.DataFrame, cost: float) -> tuple[pd.Data
             "offset": offset,
             "cost": cost,
             **_metrics_from_daily_frame(sub),
-            "avg_basket_capacity_2pct_cny_m": float(sub["basket_capacity_2pct_cny_m"].mean()) if not sub.empty else None,
-            "p10_basket_capacity_2pct_cny_m": float(sub["basket_capacity_2pct_cny_m"].quantile(0.1)) if not sub.empty else None,
-            "median_basket_capacity_2pct_cny_m": float(sub["basket_capacity_2pct_cny_m"].median()) if not sub.empty else None,
+            "avg_basket_capacity_2pct_cny_m": float(
+                sub["basket_capacity_2pct_cny_m"].mean()
+            )
+            if not sub.empty
+            else None,
+            "p10_basket_capacity_2pct_cny_m": float(
+                sub["basket_capacity_2pct_cny_m"].quantile(0.1)
+            )
+            if not sub.empty
+            else None,
+            "median_basket_capacity_2pct_cny_m": float(
+                sub["basket_capacity_2pct_cny_m"].median()
+            )
+            if not sub.empty
+            else None,
         }
         records.append(rec)
         for year, gy in sub.groupby("year"):
@@ -1222,8 +1566,12 @@ def focused_nonoverlap_report(daily: pd.DataFrame, cost: float) -> tuple[pd.Data
                     "year": int(year),
                     "cost": cost,
                     **_metrics_from_daily_frame(gy),
-                    "avg_basket_capacity_2pct_cny_m": float(gy["basket_capacity_2pct_cny_m"].mean()),
-                    "median_basket_capacity_2pct_cny_m": float(gy["basket_capacity_2pct_cny_m"].median()),
+                    "avg_basket_capacity_2pct_cny_m": float(
+                        gy["basket_capacity_2pct_cny_m"].mean()
+                    ),
+                    "median_basket_capacity_2pct_cny_m": float(
+                        gy["basket_capacity_2pct_cny_m"].median()
+                    ),
                 }
             )
     for test_cost in (0.0, 0.001, 0.0015, 0.003):
@@ -1237,28 +1585,40 @@ def focused_nonoverlap_report(daily: pd.DataFrame, cost: float) -> tuple[pd.Data
                     **_metrics_from_daily_frame(sub, cost=test_cost),
                 }
             )
-    return pd.DataFrame(records), pd.DataFrame(yearly_records), pd.DataFrame(cost_records)
+    return (
+        pd.DataFrame(records),
+        pd.DataFrame(yearly_records),
+        pd.DataFrame(cost_records),
+    )
 
 
-def focused_overlap_report(daily: pd.DataFrame, signals: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def focused_overlap_report(
+    daily: pd.DataFrame, signals: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     if daily.empty or signals.empty:
         return pd.DataFrame(), pd.DataFrame()
     signal_sets = {dt: set(g["stock_code"]) for dt, g in signals.groupby("trade_date")}
     all_dates = sorted(daily["trade_date"].unique())
-    date_to_idx = dict(zip(daily["trade_date"], daily["date_index"]))
+    date_to_idx = dict(zip(daily["trade_date"], daily["date_index"], strict=False))
     idx_to_date = {idx: dt for dt, idx in date_to_idx.items()}
     rows = []
     prev_set: set[str] | None = None
     for dt in all_dates:
         idx = int(date_to_idx[dt])
         selected = signal_sets.get(dt, set())
-        active_sets = [signal_sets.get(idx_to_date.get(idx - lag), set()) for lag in (0, 1, 2)]
+        active_sets = [
+            signal_sets.get(idx_to_date.get(idx - lag), set()) for lag in (0, 1, 2)
+        ]
         active_tranche_positions = sum(len(s) for s in active_sets)
         active_unique = set().union(*active_sets) if active_sets else set()
         duplicate_positions = active_tranche_positions - len(active_unique)
         jaccard_prev = None
         if prev_set is not None and (selected or prev_set):
-            jaccard_prev = len(selected & prev_set) / len(selected | prev_set) if len(selected | prev_set) else 0.0
+            jaccard_prev = (
+                len(selected & prev_set) / len(selected | prev_set)
+                if len(selected | prev_set)
+                else 0.0
+            )
         rows.append(
             {
                 "trade_date": dt,
@@ -1267,24 +1627,35 @@ def focused_overlap_report(daily: pd.DataFrame, signals: pd.DataFrame) -> tuple[
                 "active_tranche_positions": active_tranche_positions,
                 "active_unique_names": len(active_unique),
                 "duplicate_positions": duplicate_positions,
-                "duplicate_rate": duplicate_positions / active_tranche_positions if active_tranche_positions else 0.0,
+                "duplicate_rate": duplicate_positions / active_tranche_positions
+                if active_tranche_positions
+                else 0.0,
                 "jaccard_prev_signal": jaccard_prev,
             }
         )
         prev_set = selected
     detail = pd.DataFrame(rows)
     summary_rows = []
-    for label, sub in [("all", detail), *[(str(year), g) for year, g in detail.groupby("year")]]:
+    for label, sub in [
+        ("all", detail),
+        *[(str(year), g) for year, g in detail.groupby("year")],
+    ]:
         summary_rows.append(
             {
                 "period": label,
                 "n_signal_days": len(sub),
                 "avg_selected_names": float(sub["selected_names"].mean()),
-                "avg_active_tranche_positions": float(sub["active_tranche_positions"].mean()),
+                "avg_active_tranche_positions": float(
+                    sub["active_tranche_positions"].mean()
+                ),
                 "avg_active_unique_names": float(sub["active_unique_names"].mean()),
                 "max_active_unique_names": int(sub["active_unique_names"].max()),
                 "avg_duplicate_rate": float(sub["duplicate_rate"].mean()),
-                "avg_jaccard_prev_signal": float(sub["jaccard_prev_signal"].dropna().mean()) if sub["jaccard_prev_signal"].notna().any() else None,
+                "avg_jaccard_prev_signal": float(
+                    sub["jaccard_prev_signal"].dropna().mean()
+                )
+                if sub["jaccard_prev_signal"].notna().any()
+                else None,
             }
         )
     return pd.DataFrame(summary_rows), detail
@@ -1294,28 +1665,53 @@ def focused_capacity_report(daily: pd.DataFrame, signals: pd.DataFrame) -> pd.Da
     if daily.empty:
         return pd.DataFrame()
     rows = []
-    for label, sub in [("all", daily), *[(str(year), g) for year, g in daily.groupby("year")]]:
-        sig_sub = signals if label == "all" else signals[signals["year"].astype(str).eq(label)]
+    for label, sub in [
+        ("all", daily),
+        *[(str(year), g) for year, g in daily.groupby("year")],
+    ]:
+        sig_sub = (
+            signals
+            if label == "all"
+            else signals[signals["year"].astype(str).eq(label)]
+        )
         rows.append(
             {
                 "period": label,
                 "n_signal_days": len(sub),
                 "n_trades": int(sub["n_names"].sum()),
                 "avg_names": float(sub["n_names"].mean()),
-                "median_amount_cny_m": float(sig_sub["amount_cny_m"].median()) if not sig_sub.empty else None,
-                "p10_amount_cny_m": float(sig_sub["amount_cny_m"].quantile(0.1)) if not sig_sub.empty else None,
-                "median_basket_capacity_2pct_cny_m": float(sub["basket_capacity_2pct_cny_m"].median()),
-                "p10_basket_capacity_2pct_cny_m": float(sub["basket_capacity_2pct_cny_m"].quantile(0.1)),
-                "median_basket_capacity_5pct_cny_m": float(sub["basket_capacity_5pct_cny_m"].median()),
-                "p10_basket_capacity_5pct_cny_m": float(sub["basket_capacity_5pct_cny_m"].quantile(0.1)),
-                "median_aggregate_capacity_2pct_cny_m": float(sub["aggregate_capacity_2pct_cny_m"].median()),
-                "p10_aggregate_capacity_2pct_cny_m": float(sub["aggregate_capacity_2pct_cny_m"].quantile(0.1)),
+                "median_amount_cny_m": float(sig_sub["amount_cny_m"].median())
+                if not sig_sub.empty
+                else None,
+                "p10_amount_cny_m": float(sig_sub["amount_cny_m"].quantile(0.1))
+                if not sig_sub.empty
+                else None,
+                "median_basket_capacity_2pct_cny_m": float(
+                    sub["basket_capacity_2pct_cny_m"].median()
+                ),
+                "p10_basket_capacity_2pct_cny_m": float(
+                    sub["basket_capacity_2pct_cny_m"].quantile(0.1)
+                ),
+                "median_basket_capacity_5pct_cny_m": float(
+                    sub["basket_capacity_5pct_cny_m"].median()
+                ),
+                "p10_basket_capacity_5pct_cny_m": float(
+                    sub["basket_capacity_5pct_cny_m"].quantile(0.1)
+                ),
+                "median_aggregate_capacity_2pct_cny_m": float(
+                    sub["aggregate_capacity_2pct_cny_m"].median()
+                ),
+                "p10_aggregate_capacity_2pct_cny_m": float(
+                    sub["aggregate_capacity_2pct_cny_m"].quantile(0.1)
+                ),
             }
         )
     return pd.DataFrame(rows)
 
 
-def focused_weak_period_review(daily: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def focused_weak_period_review(
+    daily: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     if daily.empty:
         return pd.DataFrame(), pd.DataFrame()
     weak = daily[daily["year"].isin([2024, 2025])].copy()
@@ -1334,7 +1730,9 @@ def focused_weak_period_review(daily: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
                 "avg_limit_breadth": float(g["limit_breadth"].mean()),
                 "avg_limit_expansion": float(g["limit_expansion"].mean()),
                 "avg_market_ret_5d": float(g["market_ret_5d"].mean()),
-                "median_basket_capacity_2pct_cny_m": float(g["basket_capacity_2pct_cny_m"].median()),
+                "median_basket_capacity_2pct_cny_m": float(
+                    g["basket_capacity_2pct_cny_m"].median()
+                ),
             }
         )
     worst_cols = [
@@ -1356,9 +1754,15 @@ def focused_weak_period_review(daily: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
     return pd.DataFrame(monthly_rows), worst
 
 
-def focused_factor_set_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str, pd.DataFrame]:
-    daily, signals, market = build_focused_daily_signals(event_panel, cfg.cost, top_k_industries=5, top_n_stocks=cfg.top_n)
-    nonoverlap, nonoverlap_yearly, cost_sens = focused_nonoverlap_report(daily, cfg.cost)
+def focused_factor_set_report(
+    event_panel: pd.DataFrame, cfg: Config
+) -> dict[str, pd.DataFrame]:
+    daily, signals, market = build_focused_daily_signals(
+        event_panel, cfg.cost, top_k_industries=5, top_n_stocks=cfg.top_n
+    )
+    nonoverlap, nonoverlap_yearly, cost_sens = focused_nonoverlap_report(
+        daily, cfg.cost
+    )
     overlap_summary, overlap_detail = focused_overlap_report(daily, signals)
     capacity = focused_capacity_report(daily, signals)
     weak_monthly, weak_worst = focused_weak_period_review(daily)
@@ -1402,10 +1806,30 @@ def focused_factor_set_report(event_panel: pd.DataFrame, cfg: Config) -> dict[st
 
 def focused_iteration_configs() -> list[dict]:
     state_variants = [
-        {"state": "limit_hot", "limit_expansion_min": 0.0, "limit_expansion_max": None, "market_ret_5d_min": None},
-        {"state": "limit_hot_no_extreme_down", "limit_expansion_min": 0.0, "limit_expansion_max": None, "market_ret_5d_min": -0.03},
-        {"state": "limit_hot_market_up", "limit_expansion_min": 0.0, "limit_expansion_max": None, "market_ret_5d_min": 0.0},
-        {"state": "expansion_3_80", "limit_expansion_min": 3.0, "limit_expansion_max": 80.0, "market_ret_5d_min": None},
+        {
+            "state": "limit_hot",
+            "limit_expansion_min": 0.0,
+            "limit_expansion_max": None,
+            "market_ret_5d_min": None,
+        },
+        {
+            "state": "limit_hot_no_extreme_down",
+            "limit_expansion_min": 0.0,
+            "limit_expansion_max": None,
+            "market_ret_5d_min": -0.03,
+        },
+        {
+            "state": "limit_hot_market_up",
+            "limit_expansion_min": 0.0,
+            "limit_expansion_max": None,
+            "market_ret_5d_min": 0.0,
+        },
+        {
+            "state": "expansion_3_80",
+            "limit_expansion_min": 3.0,
+            "limit_expansion_max": 80.0,
+            "market_ret_5d_min": None,
+        },
     ]
     beta_mom3_states = [state_variants[0], state_variants[-1]]
     configs = []
@@ -1467,9 +1891,15 @@ def _focused_offset_metrics(daily: pd.DataFrame) -> pd.DataFrame:
         if not sub.empty:
             rec.update(
                 {
-                    "median_basket_capacity_2pct_cny_m": float(sub["basket_capacity_2pct_cny_m"].median()),
-                    "p10_basket_capacity_2pct_cny_m": float(sub["basket_capacity_2pct_cny_m"].quantile(0.1)),
-                    "avg_basket_capacity_2pct_cny_m": float(sub["basket_capacity_2pct_cny_m"].mean()),
+                    "median_basket_capacity_2pct_cny_m": float(
+                        sub["basket_capacity_2pct_cny_m"].median()
+                    ),
+                    "p10_basket_capacity_2pct_cny_m": float(
+                        sub["basket_capacity_2pct_cny_m"].quantile(0.1)
+                    ),
+                    "avg_basket_capacity_2pct_cny_m": float(
+                        sub["basket_capacity_2pct_cny_m"].mean()
+                    ),
                 }
             )
         rows.append(rec)
@@ -1481,12 +1911,18 @@ def _focused_yearly_metrics(daily: pd.DataFrame) -> pd.DataFrame:
     for offset in (0, 1, 2):
         sub = daily[daily["date_index"].mod(3).eq(offset)].copy()
         for year, gy in sub.groupby("year"):
-            rows.append({"offset": offset, "year": int(year), **_metrics_from_daily_frame(gy)})
+            rows.append(
+                {"offset": offset, "year": int(year), **_metrics_from_daily_frame(gy)}
+            )
     return pd.DataFrame(rows)
 
 
 def _portfolio_name(params: dict) -> str:
-    alpha_part = f"_{params.get('alpha_mode', 'limit_up')}" if params.get("alpha_mode", "limit_up") != "limit_up" else ""
+    alpha_part = (
+        f"_{params.get('alpha_mode', 'limit_up')}"
+        if params.get("alpha_mode", "limit_up") != "limit_up"
+        else ""
+    )
     return (
         f"{params['config_id']}_{params['beta_signal']}_k{params['top_k_industries']}"
         f"_n{params['top_n_stocks']}_q{int(params['turnover_quantile'] * 100)}"
@@ -1504,7 +1940,10 @@ def _drawback_tags(row: pd.Series) -> str:
         tags.append("样本少")
     if row.get("p10_basket_capacity_2pct_cny_m", np.inf) < 1.0:
         tags.append("容量不足")
-    if row.get("avg_names", np.inf) <= 2.0 or row.get("single_name_day_rate", 0.0) >= 0.35:
+    if (
+        row.get("avg_names", np.inf) <= 2.0
+        or row.get("single_name_day_rate", 0.0) >= 0.35
+    ):
         tags.append("持仓集中")
     if row.get("worst_offset_mdd", 0.0) < -0.30:
         tags.append("回撤深")
@@ -1528,7 +1967,9 @@ def _pick_compromise_configs(board: pd.DataFrame) -> pd.DataFrame:
 
     picks = []
 
-    def take(label: str, reason: str, df: pd.DataFrame, sort_cols: list[str], n: int = 8) -> None:
+    def take(
+        label: str, reason: str, df: pd.DataFrame, sort_cols: list[str], n: int = 8
+    ) -> None:
         if df.empty:
             return
         cols = [c for c in sort_cols if c in df.columns]
@@ -1568,13 +2009,17 @@ def _pick_compromise_configs(board: pd.DataFrame) -> pd.DataFrame:
     take(
         "覆盖更多但收益稀释",
         "放宽到更多信号日和更多股票，接受收益纯度下降；本轮仍难做到真正分散。",
-        eligible[eligible["active_rate"].ge(0.15)] if eligible["active_rate"].ge(0.15).any() else eligible,
+        eligible[eligible["active_rate"].ge(0.15)]
+        if eligible["active_rate"].ge(0.15).any()
+        else eligible,
         ["coverage_score", "active_rate", "n_trades"],
     )
     take(
         "分散尝试但仍集中",
         "优先提高平均持仓数；本轮没有配置达到日均3只，说明分散不是调参能轻易解决。",
-        eligible[eligible["avg_names"].ge(3.0)] if eligible["avg_names"].ge(3.0).any() else eligible,
+        eligible[eligible["avg_names"].ge(3.0)]
+        if eligible["avg_names"].ge(3.0).any()
+        else eligible,
         ["diversify_score", "avg_names", "min_offset_excess"],
     )
     take(
@@ -1585,17 +2030,23 @@ def _pick_compromise_configs(board: pd.DataFrame) -> pd.DataFrame:
     )
     if not picks:
         return pd.DataFrame()
-    return pd.concat(picks, ignore_index=True).drop_duplicates(["compromise_type", "config_id"])
+    return pd.concat(picks, ignore_index=True).drop_duplicates(
+        ["compromise_type", "config_id"]
+    )
 
 
-def focused_iteration_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str, pd.DataFrame]:
+def focused_iteration_report(
+    event_panel: pd.DataFrame, cfg: Config
+) -> dict[str, pd.DataFrame]:
     board_rows = []
     offset_rows = []
     yearly_rows = []
     daily_by_config: dict[str, pd.DataFrame] = {}
     signal_by_config: dict[str, pd.DataFrame] = {}
     ret_col = "exec_vwap_ret_3d"
-    total_trade_dates = int(event_panel.dropna(subset=[ret_col])["trade_date"].nunique())
+    total_trade_dates = int(
+        event_panel.dropna(subset=[ret_col])["trade_date"].nunique()
+    )
     configs = focused_iteration_configs()
 
     for i, params in enumerate(configs, start=1):
@@ -1625,26 +2076,58 @@ def focused_iteration_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str
         if offset.empty:
             continue
         for _, row in offset.iterrows():
-            offset_rows.append({"config_id": params["config_id"], "portfolio": portfolio, **params, **row.to_dict()})
+            offset_rows.append(
+                {
+                    "config_id": params["config_id"],
+                    "portfolio": portfolio,
+                    **params,
+                    **row.to_dict(),
+                }
+            )
         for _, row in yearly.iterrows():
-            yearly_rows.append({"config_id": params["config_id"], "portfolio": portfolio, **params, **row.to_dict()})
+            yearly_rows.append(
+                {
+                    "config_id": params["config_id"],
+                    "portfolio": portfolio,
+                    **params,
+                    **row.to_dict(),
+                }
+            )
 
         total_year_offsets = len(yearly) if not yearly.empty else 0
-        pos_year_offsets = int((yearly["mean_excess"] > 0).sum()) if not yearly.empty else 0
-        weak = yearly[yearly["year"].isin([2024, 2025])] if not yearly.empty else pd.DataFrame()
+        pos_year_offsets = (
+            int((yearly["mean_excess"] > 0).sum()) if not yearly.empty else 0
+        )
+        weak = (
+            yearly[yearly["year"].isin([2024, 2025])]
+            if not yearly.empty
+            else pd.DataFrame()
+        )
         cap = daily["basket_capacity_2pct_cny_m"]
         overlap_summary, _ = focused_overlap_report(daily, signals)
         overlap_all = overlap_summary[overlap_summary["period"].eq("all")]
-        avg_duplicate_rate = float(overlap_all["avg_duplicate_rate"].iloc[0]) if not overlap_all.empty else np.nan
-        max_active_unique = float(overlap_all["max_active_unique_names"].iloc[0]) if not overlap_all.empty else np.nan
+        avg_duplicate_rate = (
+            float(overlap_all["avg_duplicate_rate"].iloc[0])
+            if not overlap_all.empty
+            else np.nan
+        )
+        max_active_unique = (
+            float(overlap_all["max_active_unique_names"].iloc[0])
+            if not overlap_all.empty
+            else np.nan
+        )
         min_offset_excess = float(offset["mean_excess"].min())
         avg_offset_excess = float(offset["mean_excess"].mean())
         max_offset_excess = float(offset["mean_excess"].max())
         min_offset_sharpe = float(offset["sharpe_excess"].min())
         worst_mdd = float(offset["max_drawdown"].min())
-        min_year_excess = float(yearly["mean_excess"].min()) if not yearly.empty else np.nan
+        min_year_excess = (
+            float(yearly["mean_excess"].min()) if not yearly.empty else np.nan
+        )
         min_weak_excess = float(weak["mean_excess"].min()) if not weak.empty else np.nan
-        pos_year_ratio = pos_year_offsets / total_year_offsets if total_year_offsets else np.nan
+        pos_year_ratio = (
+            pos_year_offsets / total_year_offsets if total_year_offsets else np.nan
+        )
         median_cap = float(cap.median())
         p10_cap = float(cap.quantile(0.1))
         n_trades = int(daily["n_names"].sum())
@@ -1657,20 +2140,42 @@ def focused_iteration_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str
         empty_signal_rate = 1.0 - active_rate if np.isfinite(active_rate) else np.nan
         single_name_rate = float(daily["n_names"].le(1).mean())
         thin_basket_rate = float(daily["n_names"].le(3).mean())
-        median_stock_amount = float(signals["amount_cny_m"].median()) if not signals.empty else np.nan
-        p10_stock_amount = float(signals["amount_cny_m"].quantile(0.1)) if not signals.empty else np.nan
+        median_stock_amount = (
+            float(signals["amount_cny_m"].median()) if not signals.empty else np.nan
+        )
+        p10_stock_amount = (
+            float(signals["amount_cny_m"].quantile(0.1))
+            if not signals.empty
+            else np.nan
+        )
         worst_day_excess = float(daily["excess"].min())
         tail10_day_excess = float(daily["excess"].quantile(0.1))
         offset_spread = max_offset_excess - min_offset_excess
-        alpha_score = avg_offset_excess + 0.70 * min_offset_excess + 0.001 * math.log1p(max(n_trades, 0))
+        alpha_score = (
+            avg_offset_excess
+            + 0.70 * min_offset_excess
+            + 0.001 * math.log1p(max(n_trades, 0))
+        )
         weak_period_score = (
             (min_weak_excess if np.isfinite(min_weak_excess) else 0.0)
             + 0.50 * min_offset_excess
             + 0.005 * (pos_year_ratio if np.isfinite(pos_year_ratio) else 0.0)
         )
-        capacity_score = min_offset_excess + 0.002 * math.log1p(max(p10_cap, 0.0)) - 0.002 * abs(worst_mdd)
-        diversify_score = min_offset_excess + 0.002 * math.log1p(max(float(daily["n_names"].mean()), 0.0)) - 0.001 * thin_basket_rate
-        coverage_score = min_offset_excess + 0.001 * math.log1p(max(n_days, 0)) + 0.010 * (active_rate if np.isfinite(active_rate) else 0.0)
+        capacity_score = (
+            min_offset_excess
+            + 0.002 * math.log1p(max(p10_cap, 0.0))
+            - 0.002 * abs(worst_mdd)
+        )
+        diversify_score = (
+            min_offset_excess
+            + 0.002 * math.log1p(max(float(daily["n_names"].mean()), 0.0))
+            - 0.001 * thin_basket_rate
+        )
+        coverage_score = (
+            min_offset_excess
+            + 0.001 * math.log1p(max(n_days, 0))
+            + 0.010 * (active_rate if np.isfinite(active_rate) else 0.0)
+        )
         board_rows.append(
             {
                 "config_id": params["config_id"],
@@ -1729,7 +2234,9 @@ def focused_iteration_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str
         }
 
     board["drawback_tags"] = board.apply(_drawback_tags, axis=1)
-    board["drawback_count"] = board["drawback_tags"].map(lambda x: 0 if x == "缺点较少" else len(str(x).split(";")))
+    board["drawback_count"] = board["drawback_tags"].map(
+        lambda x: 0 if x == "缺点较少" else len(str(x).split(";"))
+    )
     board["compromise_score"] = (
         board["alpha_score"]
         + 0.002 * np.log1p(board["p10_basket_capacity_2pct_cny_m"].clip(lower=0))
@@ -1737,9 +2244,27 @@ def focused_iteration_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str
         - 0.003 * board["drawback_count"]
     )
     best = _pick_compromise_configs(board)
-    best_ids = set(best["config_id"]) if not best.empty and "config_id" in best.columns else set()
-    best_daily = pd.concat([daily_by_config[cid] for cid in best_ids if cid in daily_by_config], ignore_index=True) if best_ids else pd.DataFrame()
-    best_signals = pd.concat([signal_by_config[cid] for cid in best_ids if cid in signal_by_config], ignore_index=True) if best_ids else pd.DataFrame()
+    best_ids = (
+        set(best["config_id"])
+        if not best.empty and "config_id" in best.columns
+        else set()
+    )
+    best_daily = (
+        pd.concat(
+            [daily_by_config[cid] for cid in best_ids if cid in daily_by_config],
+            ignore_index=True,
+        )
+        if best_ids
+        else pd.DataFrame()
+    )
+    best_signals = (
+        pd.concat(
+            [signal_by_config[cid] for cid in best_ids if cid in signal_by_config],
+            ignore_index=True,
+        )
+        if best_ids
+        else pd.DataFrame()
+    )
     tradeoff_rows = []
     if not best.empty:
         for ctype, g in best.groupby("compromise_type"):
@@ -1753,13 +2278,17 @@ def focused_iteration_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str
                     "top_avg_offset_excess": float(top["avg_offset_excess"]),
                     "top_min_offset_excess": float(top["min_offset_excess"]),
                     "top_active_rate": float(top["active_rate"]),
-                    "top_p10_capacity_2pct_cny_m": float(top["p10_basket_capacity_2pct_cny_m"]),
+                    "top_p10_capacity_2pct_cny_m": float(
+                        top["p10_basket_capacity_2pct_cny_m"]
+                    ),
                     "top_min_2024_2025_excess": float(top["min_2024_2025_excess"]),
                     "selection_reason": top["selection_reason"],
                 }
             )
     return {
-        "focused_iteration_board": board.sort_values("compromise_score", ascending=False),
+        "focused_iteration_board": board.sort_values(
+            "compromise_score", ascending=False
+        ),
         "focused_iteration_offsets": offsets,
         "focused_iteration_yearly": yearly,
         "focused_iteration_best_configs": best,
@@ -1771,11 +2300,32 @@ def focused_iteration_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str
 
 def expanded_alpha_configs() -> list[dict]:
     state_variants = [
-        {"state": "limit_hot", "limit_expansion_min": 0.0, "limit_expansion_max": None, "market_ret_5d_min": None},
-        {"state": "limit_hot_no_extreme_down", "limit_expansion_min": 0.0, "limit_expansion_max": None, "market_ret_5d_min": -0.03},
-        {"state": "expansion_3_80", "limit_expansion_min": 3.0, "limit_expansion_max": 80.0, "market_ret_5d_min": None},
+        {
+            "state": "limit_hot",
+            "limit_expansion_min": 0.0,
+            "limit_expansion_max": None,
+            "market_ret_5d_min": None,
+        },
+        {
+            "state": "limit_hot_no_extreme_down",
+            "limit_expansion_min": 0.0,
+            "limit_expansion_max": None,
+            "market_ret_5d_min": -0.03,
+        },
+        {
+            "state": "expansion_3_80",
+            "limit_expansion_min": 3.0,
+            "limit_expansion_max": 80.0,
+            "market_ret_5d_min": None,
+        },
     ]
-    alpha_modes = ["limit_up", "near_limit_98", "touch_unsealed", "strong_close_7", "limit_or_near_98"]
+    alpha_modes = [
+        "limit_up",
+        "near_limit_98",
+        "touch_unsealed",
+        "strong_close_7",
+        "limit_or_near_98",
+    ]
     configs = []
     for alpha_mode in alpha_modes:
         for top_k in (5, 8):
@@ -1800,14 +2350,18 @@ def expanded_alpha_configs() -> list[dict]:
     return configs
 
 
-def expanded_alpha_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str, pd.DataFrame]:
+def expanded_alpha_report(
+    event_panel: pd.DataFrame, cfg: Config
+) -> dict[str, pd.DataFrame]:
     board_rows = []
     offset_rows = []
     yearly_rows = []
     daily_by_config: dict[str, pd.DataFrame] = {}
     signal_by_config: dict[str, pd.DataFrame] = {}
     ret_col = "exec_vwap_ret_3d"
-    total_trade_dates = int(event_panel.dropna(subset=[ret_col])["trade_date"].nunique())
+    total_trade_dates = int(
+        event_panel.dropna(subset=[ret_col])["trade_date"].nunique()
+    )
     configs = expanded_alpha_configs()
 
     for i, params in enumerate(configs, start=1):
@@ -1838,26 +2392,58 @@ def expanded_alpha_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str, p
         if offset.empty:
             continue
         for _, row in offset.iterrows():
-            offset_rows.append({"config_id": params["config_id"], "portfolio": portfolio, **params, **row.to_dict()})
+            offset_rows.append(
+                {
+                    "config_id": params["config_id"],
+                    "portfolio": portfolio,
+                    **params,
+                    **row.to_dict(),
+                }
+            )
         for _, row in yearly.iterrows():
-            yearly_rows.append({"config_id": params["config_id"], "portfolio": portfolio, **params, **row.to_dict()})
+            yearly_rows.append(
+                {
+                    "config_id": params["config_id"],
+                    "portfolio": portfolio,
+                    **params,
+                    **row.to_dict(),
+                }
+            )
 
         total_year_offsets = len(yearly) if not yearly.empty else 0
-        pos_year_offsets = int((yearly["mean_excess"] > 0).sum()) if not yearly.empty else 0
-        weak = yearly[yearly["year"].isin([2024, 2025])] if not yearly.empty else pd.DataFrame()
+        pos_year_offsets = (
+            int((yearly["mean_excess"] > 0).sum()) if not yearly.empty else 0
+        )
+        weak = (
+            yearly[yearly["year"].isin([2024, 2025])]
+            if not yearly.empty
+            else pd.DataFrame()
+        )
         cap = daily["basket_capacity_2pct_cny_m"]
         overlap_summary, _ = focused_overlap_report(daily, signals)
         overlap_all = overlap_summary[overlap_summary["period"].eq("all")]
-        avg_duplicate_rate = float(overlap_all["avg_duplicate_rate"].iloc[0]) if not overlap_all.empty else np.nan
-        max_active_unique = float(overlap_all["max_active_unique_names"].iloc[0]) if not overlap_all.empty else np.nan
+        avg_duplicate_rate = (
+            float(overlap_all["avg_duplicate_rate"].iloc[0])
+            if not overlap_all.empty
+            else np.nan
+        )
+        max_active_unique = (
+            float(overlap_all["max_active_unique_names"].iloc[0])
+            if not overlap_all.empty
+            else np.nan
+        )
         min_offset_excess = float(offset["mean_excess"].min())
         avg_offset_excess = float(offset["mean_excess"].mean())
         max_offset_excess = float(offset["mean_excess"].max())
         min_offset_sharpe = float(offset["sharpe_excess"].min())
         worst_mdd = float(offset["max_drawdown"].min())
-        min_year_excess = float(yearly["mean_excess"].min()) if not yearly.empty else np.nan
+        min_year_excess = (
+            float(yearly["mean_excess"].min()) if not yearly.empty else np.nan
+        )
         min_weak_excess = float(weak["mean_excess"].min()) if not weak.empty else np.nan
-        pos_year_ratio = pos_year_offsets / total_year_offsets if total_year_offsets else np.nan
+        pos_year_ratio = (
+            pos_year_offsets / total_year_offsets if total_year_offsets else np.nan
+        )
         median_cap = float(cap.median())
         p10_cap = float(cap.quantile(0.1))
         n_trades = int(daily["n_names"].sum())
@@ -1870,20 +2456,42 @@ def expanded_alpha_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str, p
         empty_signal_rate = 1.0 - active_rate if np.isfinite(active_rate) else np.nan
         single_name_rate = float(daily["n_names"].le(1).mean())
         thin_basket_rate = float(daily["n_names"].le(3).mean())
-        median_stock_amount = float(signals["amount_cny_m"].median()) if not signals.empty else np.nan
-        p10_stock_amount = float(signals["amount_cny_m"].quantile(0.1)) if not signals.empty else np.nan
+        median_stock_amount = (
+            float(signals["amount_cny_m"].median()) if not signals.empty else np.nan
+        )
+        p10_stock_amount = (
+            float(signals["amount_cny_m"].quantile(0.1))
+            if not signals.empty
+            else np.nan
+        )
         worst_day_excess = float(daily["excess"].min())
         tail10_day_excess = float(daily["excess"].quantile(0.1))
         offset_spread = max_offset_excess - min_offset_excess
-        alpha_score = avg_offset_excess + 0.70 * min_offset_excess + 0.001 * math.log1p(max(n_trades, 0))
+        alpha_score = (
+            avg_offset_excess
+            + 0.70 * min_offset_excess
+            + 0.001 * math.log1p(max(n_trades, 0))
+        )
         weak_period_score = (
             (min_weak_excess if np.isfinite(min_weak_excess) else 0.0)
             + 0.50 * min_offset_excess
             + 0.005 * (pos_year_ratio if np.isfinite(pos_year_ratio) else 0.0)
         )
-        capacity_score = min_offset_excess + 0.002 * math.log1p(max(p10_cap, 0.0)) - 0.002 * abs(worst_mdd)
-        diversify_score = min_offset_excess + 0.002 * math.log1p(max(float(daily["n_names"].mean()), 0.0)) - 0.001 * thin_basket_rate
-        coverage_score = min_offset_excess + 0.001 * math.log1p(max(n_days, 0)) + 0.010 * (active_rate if np.isfinite(active_rate) else 0.0)
+        capacity_score = (
+            min_offset_excess
+            + 0.002 * math.log1p(max(p10_cap, 0.0))
+            - 0.002 * abs(worst_mdd)
+        )
+        diversify_score = (
+            min_offset_excess
+            + 0.002 * math.log1p(max(float(daily["n_names"].mean()), 0.0))
+            - 0.001 * thin_basket_rate
+        )
+        coverage_score = (
+            min_offset_excess
+            + 0.001 * math.log1p(max(n_days, 0))
+            + 0.010 * (active_rate if np.isfinite(active_rate) else 0.0)
+        )
         board_rows.append(
             {
                 "config_id": params["config_id"],
@@ -1942,7 +2550,9 @@ def expanded_alpha_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str, p
         }
 
     board["drawback_tags"] = board.apply(_drawback_tags, axis=1)
-    board["drawback_count"] = board["drawback_tags"].map(lambda x: 0 if x == "缺点较少" else len(str(x).split(";")))
+    board["drawback_count"] = board["drawback_tags"].map(
+        lambda x: 0 if x == "缺点较少" else len(str(x).split(";"))
+    )
     board["compromise_score"] = (
         board["alpha_score"]
         + 0.002 * np.log1p(board["p10_basket_capacity_2pct_cny_m"].clip(lower=0))
@@ -1957,17 +2567,42 @@ def expanded_alpha_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str, p
             & board["pos_offsets"].eq(3)
             & board["min_offset_excess"].gt(0.01)
         ]
-        .sort_values(["min_offset_excess", "active_rate", "p10_basket_capacity_2pct_cny_m"], ascending=False)
+        .sort_values(
+            ["min_offset_excess", "active_rate", "p10_basket_capacity_2pct_cny_m"],
+            ascending=False,
+        )
         .head(12)
         .copy()
     )
     if not expanded_pick.empty:
         expanded_pick["compromise_type"] = "扩容补充"
-        expanded_pick["selection_reason"] = "非纯涨停候选中仍保持三组offset为正，用于评估是否值得牺牲收益换覆盖。"
-        best = pd.concat([best, expanded_pick], ignore_index=True).drop_duplicates(["compromise_type", "config_id"])
-    best_ids = set(best["config_id"]) if not best.empty and "config_id" in best.columns else set()
-    best_daily = pd.concat([daily_by_config[cid] for cid in best_ids if cid in daily_by_config], ignore_index=True) if best_ids else pd.DataFrame()
-    best_signals = pd.concat([signal_by_config[cid] for cid in best_ids if cid in signal_by_config], ignore_index=True) if best_ids else pd.DataFrame()
+        expanded_pick["selection_reason"] = (
+            "非纯涨停候选中仍保持三组offset为正，用于评估是否值得牺牲收益换覆盖。"
+        )
+        best = pd.concat([best, expanded_pick], ignore_index=True).drop_duplicates(
+            ["compromise_type", "config_id"]
+        )
+    best_ids = (
+        set(best["config_id"])
+        if not best.empty and "config_id" in best.columns
+        else set()
+    )
+    best_daily = (
+        pd.concat(
+            [daily_by_config[cid] for cid in best_ids if cid in daily_by_config],
+            ignore_index=True,
+        )
+        if best_ids
+        else pd.DataFrame()
+    )
+    best_signals = (
+        pd.concat(
+            [signal_by_config[cid] for cid in best_ids if cid in signal_by_config],
+            ignore_index=True,
+        )
+        if best_ids
+        else pd.DataFrame()
+    )
     tradeoff_rows = []
     if not best.empty:
         for ctype, g in best.groupby("compromise_type"):
@@ -1982,7 +2617,9 @@ def expanded_alpha_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str, p
                     "top_avg_offset_excess": float(top["avg_offset_excess"]),
                     "top_min_offset_excess": float(top["min_offset_excess"]),
                     "top_active_rate": float(top["active_rate"]),
-                    "top_p10_capacity_2pct_cny_m": float(top["p10_basket_capacity_2pct_cny_m"]),
+                    "top_p10_capacity_2pct_cny_m": float(
+                        top["p10_basket_capacity_2pct_cny_m"]
+                    ),
                     "top_min_2024_2025_excess": float(top["min_2024_2025_excess"]),
                     "selection_reason": top["selection_reason"],
                 }
@@ -2042,7 +2679,9 @@ def write_focused_markdown(focused: dict[str, pd.DataFrame], cfg: Config) -> Non
 
 
 def write_iteration_markdown(iteration: dict[str, pd.DataFrame], cfg: Config) -> None:
-    def clipped_table(df: pd.DataFrame, cols: list[str] | None = None, head: int | None = None) -> str:
+    def clipped_table(
+        df: pd.DataFrame, cols: list[str] | None = None, head: int | None = None
+    ) -> str:
         if df.empty:
             return "No data."
         out = df.copy()
@@ -2057,9 +2696,21 @@ def write_iteration_markdown(iteration: dict[str, pd.DataFrame], cfg: Config) ->
     tradeoff = iteration.get("focused_iteration_tradeoff_summary", pd.DataFrame())
     offsets = iteration.get("focused_iteration_offsets", pd.DataFrame())
     yearly = iteration.get("focused_iteration_yearly", pd.DataFrame())
-    best_ids = set(best["config_id"]) if not best.empty and "config_id" in best.columns else set()
-    offsets_best = offsets[offsets["config_id"].isin(best_ids)].copy() if best_ids and not offsets.empty else pd.DataFrame()
-    yearly_best = yearly[yearly["config_id"].isin(best_ids)].copy() if best_ids and not yearly.empty else pd.DataFrame()
+    best_ids = (
+        set(best["config_id"])
+        if not best.empty and "config_id" in best.columns
+        else set()
+    )
+    offsets_best = (
+        offsets[offsets["config_id"].isin(best_ids)].copy()
+        if best_ids and not offsets.empty
+        else pd.DataFrame()
+    )
+    yearly_best = (
+        yearly[yearly["config_id"].isin(best_ids)].copy()
+        if best_ids and not yearly.empty
+        else pd.DataFrame()
+    )
 
     best_cols = [
         "compromise_type",
@@ -2114,7 +2765,11 @@ def write_iteration_markdown(iteration: dict[str, pd.DataFrame], cfg: Config) ->
         "p10_basket_capacity_2pct_cny_m",
     ]
     if not offsets_best.empty and not best.empty:
-        offsets_best = offsets_best.merge(best[["config_id", "compromise_type"]].drop_duplicates(), on="config_id", how="left")
+        offsets_best = offsets_best.merge(
+            best[["config_id", "compromise_type"]].drop_duplicates(),
+            on="config_id",
+            how="left",
+        )
     yearly_cols = [
         "compromise_type",
         "config_id",
@@ -2128,7 +2783,11 @@ def write_iteration_markdown(iteration: dict[str, pd.DataFrame], cfg: Config) ->
         "max_drawdown",
     ]
     if not yearly_best.empty and not best.empty:
-        yearly_best = yearly_best.merge(best[["config_id", "compromise_type"]].drop_duplicates(), on="config_id", how="left")
+        yearly_best = yearly_best.merge(
+            best[["config_id", "compromise_type"]].drop_duplicates(),
+            on="config_id",
+            how="left",
+        )
 
     lines = [
         "# Focused Alpha Iteration: Tradeoffs And Drawbacks",
@@ -2144,22 +2803,46 @@ def write_iteration_markdown(iteration: dict[str, pd.DataFrame], cfg: Config) ->
         clipped_table(tradeoff),
         "",
         "## Representative Configs With Drawbacks",
-        clipped_table(best.sort_values(["compromise_type", "compromise_score"], ascending=[True, False]) if not best.empty else best, best_cols, 60),
+        clipped_table(
+            best.sort_values(
+                ["compromise_type", "compromise_score"], ascending=[True, False]
+            )
+            if not best.empty
+            else best,
+            best_cols,
+            60,
+        ),
         "",
         "## Top Board By Compromise Score",
         clipped_table(board, board_cols, 40),
         "",
         "## Selected Config Offset Detail",
-        clipped_table(offsets_best.sort_values(["compromise_type", "config_id", "offset"]) if not offsets_best.empty else offsets_best, offset_cols, 120),
+        clipped_table(
+            offsets_best.sort_values(["compromise_type", "config_id", "offset"])
+            if not offsets_best.empty
+            else offsets_best,
+            offset_cols,
+            120,
+        ),
         "",
         "## Selected Config Yearly Detail",
-        clipped_table(yearly_best.sort_values(["compromise_type", "config_id", "offset", "year"]) if not yearly_best.empty else yearly_best, yearly_cols, 160),
+        clipped_table(
+            yearly_best.sort_values(["compromise_type", "config_id", "offset", "year"])
+            if not yearly_best.empty
+            else yearly_best,
+            yearly_cols,
+            160,
+        ),
     ]
     (OUT / "focused_iteration.md").write_text("\n".join(lines))
 
 
-def write_expanded_alpha_markdown(expanded: dict[str, pd.DataFrame], cfg: Config) -> None:
-    def clipped_table(df: pd.DataFrame, cols: list[str] | None = None, head: int | None = None) -> str:
+def write_expanded_alpha_markdown(
+    expanded: dict[str, pd.DataFrame], cfg: Config
+) -> None:
+    def clipped_table(
+        df: pd.DataFrame, cols: list[str] | None = None, head: int | None = None
+    ) -> str:
         if df.empty:
             return "No data."
         out = df.copy()
@@ -2174,13 +2857,33 @@ def write_expanded_alpha_markdown(expanded: dict[str, pd.DataFrame], cfg: Config
     tradeoff = expanded.get("expanded_alpha_tradeoff_summary", pd.DataFrame())
     offsets = expanded.get("expanded_alpha_offsets", pd.DataFrame())
     yearly = expanded.get("expanded_alpha_yearly", pd.DataFrame())
-    best_ids = set(best["config_id"]) if not best.empty and "config_id" in best.columns else set()
-    offsets_best = offsets[offsets["config_id"].isin(best_ids)].copy() if best_ids and not offsets.empty else pd.DataFrame()
-    yearly_best = yearly[yearly["config_id"].isin(best_ids)].copy() if best_ids and not yearly.empty else pd.DataFrame()
+    best_ids = (
+        set(best["config_id"])
+        if not best.empty and "config_id" in best.columns
+        else set()
+    )
+    offsets_best = (
+        offsets[offsets["config_id"].isin(best_ids)].copy()
+        if best_ids and not offsets.empty
+        else pd.DataFrame()
+    )
+    yearly_best = (
+        yearly[yearly["config_id"].isin(best_ids)].copy()
+        if best_ids and not yearly.empty
+        else pd.DataFrame()
+    )
     if not offsets_best.empty and not best.empty:
-        offsets_best = offsets_best.merge(best[["config_id", "compromise_type"]].drop_duplicates(), on="config_id", how="left")
+        offsets_best = offsets_best.merge(
+            best[["config_id", "compromise_type"]].drop_duplicates(),
+            on="config_id",
+            how="left",
+        )
     if not yearly_best.empty and not best.empty:
-        yearly_best = yearly_best.merge(best[["config_id", "compromise_type"]].drop_duplicates(), on="config_id", how="left")
+        yearly_best = yearly_best.merge(
+            best[["config_id", "compromise_type"]].drop_duplicates(),
+            on="config_id",
+            how="left",
+        )
 
     best_cols = [
         "compromise_type",
@@ -2283,16 +2986,36 @@ def write_expanded_alpha_markdown(expanded: dict[str, pd.DataFrame], cfg: Config
         clipped_table(tradeoff),
         "",
         "## Representative Configs",
-        clipped_table(best.sort_values(["compromise_type", "compromise_score"], ascending=[True, False]) if not best.empty else best, best_cols, 80),
+        clipped_table(
+            best.sort_values(
+                ["compromise_type", "compromise_score"], ascending=[True, False]
+            )
+            if not best.empty
+            else best,
+            best_cols,
+            80,
+        ),
         "",
         "## Top Board",
         clipped_table(board, board_cols, 60),
         "",
         "## Offset Detail",
-        clipped_table(offsets_best.sort_values(["compromise_type", "config_id", "offset"]) if not offsets_best.empty else offsets_best, offset_cols, 160),
+        clipped_table(
+            offsets_best.sort_values(["compromise_type", "config_id", "offset"])
+            if not offsets_best.empty
+            else offsets_best,
+            offset_cols,
+            160,
+        ),
         "",
         "## Yearly Detail",
-        clipped_table(yearly_best.sort_values(["compromise_type", "config_id", "offset", "year"]) if not yearly_best.empty else yearly_best, yearly_cols, 220),
+        clipped_table(
+            yearly_best.sort_values(["compromise_type", "config_id", "offset", "year"])
+            if not yearly_best.empty
+            else yearly_best,
+            yearly_cols,
+            220,
+        ),
     ]
     (OUT / "expanded_alpha.md").write_text("\n".join(lines))
 
@@ -2347,7 +3070,9 @@ def focused_capacity_control_report(
     for col in ("date_index", "year"):
         if col not in signals.columns:
             meta_cols.append(col)
-    meta = daily[[c for c in meta_cols if c in daily.columns]].drop_duplicates(["portfolio", "trade_date"])
+    meta = daily[[c for c in meta_cols if c in daily.columns]].drop_duplicates(
+        ["portfolio", "trade_date"]
+    )
     sig = signals.merge(meta, on=["portfolio", "trade_date"], how="left")
     sig = sig.dropna(subset=["net_ret_3d", "amount_cny_m", "benchmark", "date_index"])
     if sig.empty:
@@ -2375,7 +3100,9 @@ def focused_capacity_control_report(
             "min_offset_excess": "first",
             "p10_basket_capacity_2pct_cny_m": "first",
         }
-        best_meta = best_meta_src.groupby("config_id", as_index=False).agg({k: v for k, v in agg.items() if k in best_meta_src.columns})
+        best_meta = best_meta_src.groupby("config_id", as_index=False).agg(
+            {k: v for k, v in agg.items() if k in best_meta_src.columns}
+        )
     else:
         best_meta = pd.DataFrame()
     daily_rows = []
@@ -2398,7 +3125,9 @@ def focused_capacity_control_report(
                 if filled <= 0:
                     continue
                 pnl = float((fill_cny * g["net_ret_3d"].astype(float)).sum())
-                alpha_pnl = float((fill_cny * (g["net_ret_3d"].astype(float) - benchmark)).sum())
+                alpha_pnl = float(
+                    (fill_cny * (g["net_ret_3d"].astype(float) - benchmark)).sum()
+                )
                 deployed_ret = pnl / filled
                 target_ret = pnl / target_cny
                 deployed_excess = deployed_ret - benchmark
@@ -2417,7 +3146,9 @@ def focused_capacity_control_report(
                         "n_names": n_names,
                         "filled_capital_m": filled / 1e6,
                         "fill_ratio": fill_ratio,
-                        "min_stock_fill_ratio": float((fill_cny / desired_per_name).min()),
+                        "min_stock_fill_ratio": float(
+                            (fill_cny / desired_per_name).min()
+                        ),
                         "cash_ratio": 1.0 - fill_ratio,
                         "deployed_ret": deployed_ret,
                         "deployed_excess": deployed_excess,
@@ -2439,11 +3170,21 @@ def focused_capacity_control_report(
 
     report_rows = []
     yearly_rows = []
-    keys = ["config_id", "portfolio", "target_capital_m", "participation_rate", "offset"]
+    keys = [
+        "config_id",
+        "portfolio",
+        "target_capital_m",
+        "participation_rate",
+        "offset",
+    ]
     for key, g in cap_daily.groupby(keys):
-        rec = dict(zip(keys, key))
-        target = _capacity_metric_frame(g.to_dict(orient="records"), "target_ret", "target_excess")
-        deployed = _capacity_metric_frame(g.to_dict(orient="records"), "deployed_ret", "deployed_excess")
+        rec = dict(zip(keys, key, strict=False))
+        target = _capacity_metric_frame(
+            g.to_dict(orient="records"), "target_ret", "target_excess"
+        )
+        deployed = _capacity_metric_frame(
+            g.to_dict(orient="records"), "deployed_ret", "deployed_excess"
+        )
         rec.update(
             {
                 "target_mean_ret": target["mean_ret"],
@@ -2468,8 +3209,12 @@ def focused_capacity_control_report(
         report_rows.append(rec)
         for year, gy in g.groupby("year"):
             yrec = {**rec, "year": int(year)}
-            ytarget = _capacity_metric_frame(gy.to_dict(orient="records"), "target_ret", "target_excess")
-            ydeployed = _capacity_metric_frame(gy.to_dict(orient="records"), "deployed_ret", "deployed_excess")
+            ytarget = _capacity_metric_frame(
+                gy.to_dict(orient="records"), "target_ret", "target_excess"
+            )
+            ydeployed = _capacity_metric_frame(
+                gy.to_dict(orient="records"), "deployed_ret", "deployed_excess"
+            )
             yrec.update(
                 {
                     "target_mean_ret": ytarget["mean_ret"],
@@ -2495,7 +3240,7 @@ def focused_capacity_control_report(
     agg_keys = ["config_id", "portfolio", "target_capital_m", "participation_rate"]
     best_rows = []
     for key, g in report.groupby(agg_keys):
-        rec = dict(zip(agg_keys, key))
+        rec = dict(zip(agg_keys, key, strict=False))
         rec.update(
             {
                 "avg_offset_target_excess": float(g["target_mean_excess"].mean()),
@@ -2521,7 +3266,10 @@ def focused_capacity_control_report(
             + 0.004 * best_cap["min_offset_p10_fill_ratio"]
             - 0.003 * best_cap["worst_target_mdd"].abs()
         )
-        best_cap = best_cap.sort_values(["target_capital_m", "participation_rate", "capacity_control_score"], ascending=[True, True, False])
+        best_cap = best_cap.sort_values(
+            ["target_capital_m", "participation_rate", "capacity_control_score"],
+            ascending=[True, True, False],
+        )
     decision = focused_capacity_decision_report(best_cap)
 
     return {
@@ -2544,7 +3292,10 @@ def focused_capacity_decision_report(best_cap: pd.DataFrame) -> pd.DataFrame:
     ]
     for participation, gp in best_cap.groupby("participation_rate"):
         for label, fill_floor in thresholds:
-            feasible = gp[(gp["min_offset_target_excess"] > 0) & (gp["min_offset_p10_fill_ratio"] >= fill_floor)].copy()
+            feasible = gp[
+                (gp["min_offset_target_excess"] > 0)
+                & (gp["min_offset_p10_fill_ratio"] >= fill_floor)
+            ].copy()
             if feasible.empty:
                 rows.append(
                     {
@@ -2558,10 +3309,20 @@ def focused_capacity_decision_report(best_cap: pd.DataFrame) -> pd.DataFrame:
                 )
                 continue
             picks = []
-            for config_id, gc in feasible.groupby("config_id"):
-                top = gc.sort_values(["target_capital_m", "capacity_control_score"], ascending=[False, False]).iloc[0]
+            for _config_id, gc in feasible.groupby("config_id"):
+                top = gc.sort_values(
+                    ["target_capital_m", "capacity_control_score"],
+                    ascending=[False, False],
+                ).iloc[0]
                 picks.append(top)
-            picked = pd.DataFrame(picks).sort_values(["target_capital_m", "capacity_control_score"], ascending=[False, False]).head(10)
+            picked = (
+                pd.DataFrame(picks)
+                .sort_values(
+                    ["target_capital_m", "capacity_control_score"],
+                    ascending=[False, False],
+                )
+                .head(10)
+            )
             for _, row in picked.iterrows():
                 rows.append(
                     {
@@ -2619,8 +3380,12 @@ def combined_strategy_report(
         benchmark = float(
             pd.concat(
                 [
-                    gm[["trade_date", "gross_ret_3d"]].rename(columns={"gross_ret_3d": "ret"}),
-                    gs[["trade_date", "gross_ret_3d"]].rename(columns={"gross_ret_3d": "ret"}),
+                    gm[["trade_date", "gross_ret_3d"]].rename(
+                        columns={"gross_ret_3d": "ret"}
+                    ),
+                    gs[["trade_date", "gross_ret_3d"]].rename(
+                        columns={"gross_ret_3d": "ret"}
+                    ),
                 ]
             )["ret"].mean()
         )
@@ -2631,32 +3396,44 @@ def combined_strategy_report(
                 desired_main = target_cny * main_share
                 desired_supp = target_cny * supp_share
 
-                def _fill(g: pd.DataFrame, desired_cny: float, source: str) -> pd.DataFrame:
+                def _fill(
+                    g: pd.DataFrame, desired_cny: float, source: str
+                ) -> pd.DataFrame:
                     if g.empty or desired_cny <= 0:
                         return pd.DataFrame()
                     g = g.copy()
                     g["source"] = source
-                    g = g.sort_values(["rank", "amount_cny_m"], ascending=[True, False]).drop_duplicates("stock_code", keep="first")
+                    g = g.sort_values(
+                        ["rank", "amount_cny_m"], ascending=[True, False]
+                    ).drop_duplicates("stock_code", keep="first")
                     total_names = int(g["stock_code"].nunique())
                     if total_names <= 0:
                         return pd.DataFrame()
                     desired_per_name = desired_cny / total_names
                     cap_cny = g["amount_cny_m"].astype(float) * 1e6 * participation_rate
                     g["fill_cny"] = np.minimum(desired_per_name, cap_cny)
-                    g = g[g["fill_cny"] > 0].copy()
-                    return g
+                    return g[g["fill_cny"] > 0].copy()
 
                 fm = _fill(gm, desired_main, "main")
                 fs = _fill(gs, desired_supp, "supp")
                 if fm.empty and fs.empty:
                     continue
                 combo = pd.concat([fm, fs], ignore_index=True)
-                combo = combo.sort_values(["source", "rank"], ascending=[True, True]).drop_duplicates("stock_code", keep="first")
+                combo = combo.sort_values(
+                    ["source", "rank"], ascending=[True, True]
+                ).drop_duplicates("stock_code", keep="first")
                 if combo.empty:
                     continue
                 filled = float(combo["fill_cny"].sum())
-                pnl = float((combo["fill_cny"] * combo["net_ret_3d"].astype(float)).sum())
-                alpha_pnl = float((combo["fill_cny"] * (combo["net_ret_3d"].astype(float) - benchmark)).sum())
+                pnl = float(
+                    (combo["fill_cny"] * combo["net_ret_3d"].astype(float)).sum()
+                )
+                alpha_pnl = float(
+                    (
+                        combo["fill_cny"]
+                        * (combo["net_ret_3d"].astype(float) - benchmark)
+                    ).sum()
+                )
                 combo_rows.append(
                     {
                         "trade_date": dt,
@@ -2669,13 +3446,23 @@ def combined_strategy_report(
                         "filled_capital_m": filled / 1e6,
                         "fill_ratio": filled / target_cny,
                         "deployed_ret": pnl / filled if filled > 0 else None,
-                        "deployed_excess": (pnl / filled - benchmark) if filled > 0 else None,
+                        "deployed_excess": (pnl / filled - benchmark)
+                        if filled > 0
+                        else None,
                         "target_ret": pnl / target_cny,
                         "target_excess": alpha_pnl / target_cny,
                         "benchmark": benchmark,
-                        "main_names": int(fm["stock_code"].nunique()) if not fm.empty else 0,
-                        "supp_names": int(fs["stock_code"].nunique()) if not fs.empty else 0,
-                        "overlap_names": len(set(fm["stock_code"]).intersection(set(fs["stock_code"]))) if (not fm.empty and not fs.empty) else 0,
+                        "main_names": int(fm["stock_code"].nunique())
+                        if not fm.empty
+                        else 0,
+                        "supp_names": int(fs["stock_code"].nunique())
+                        if not fs.empty
+                        else 0,
+                        "overlap_names": len(
+                            set(fm["stock_code"]).intersection(set(fs["stock_code"]))
+                        )
+                        if (not fm.empty and not fs.empty)
+                        else 0,
                     }
                 )
 
@@ -2690,7 +3477,9 @@ def combined_strategy_report(
 
     report_rows = []
     yearly_rows = []
-    for key, g in daily.groupby(["main_share", "target_capital_m", "participation_rate"]):
+    for key, g in daily.groupby(
+        ["main_share", "target_capital_m", "participation_rate"]
+    ):
         main_share, target_capital_m, participation_rate = key
         sub = g.copy().sort_values("trade_date")
         r = sub["target_excess"].fillna(0.0)
@@ -2713,7 +3502,9 @@ def combined_strategy_report(
                 "p10_fill_ratio": float(sub["fill_ratio"].quantile(0.1)),
                 "full_fill_day_rate": float((sub["fill_ratio"] >= 0.95).mean()),
                 "overlap_rate": float((sub["overlap_names"] > 0).mean()),
-                "sharpe_target_excess": float(r.mean() / r.std(ddof=0) * math.sqrt(252)) if r.std(ddof=0) else None,
+                "sharpe_target_excess": float(r.mean() / r.std(ddof=0) * math.sqrt(252))
+                if r.std(ddof=0)
+                else None,
                 "max_drawdown": float(dd.min()) if len(dd) else None,
                 "total_return": float(nav.iloc[-1] - 1.0) if len(nav) else None,
             }
@@ -2735,7 +3526,11 @@ def combined_strategy_report(
                     "min_target_excess": float(gy["target_excess"].min()),
                     "mean_deployed_excess": float(gy["deployed_excess"].mean()),
                     "min_deployed_excess": float(gy["deployed_excess"].min()),
-                    "sharpe_target_excess": float(ry.mean() / ry.std(ddof=0) * math.sqrt(252)) if ry.std(ddof=0) else None,
+                    "sharpe_target_excess": float(
+                        ry.mean() / ry.std(ddof=0) * math.sqrt(252)
+                    )
+                    if ry.std(ddof=0)
+                    else None,
                     "max_drawdown": float(ddy.min()) if len(ddy) else None,
                 }
             )
@@ -2743,8 +3538,20 @@ def combined_strategy_report(
     report = pd.DataFrame(report_rows)
     yearly = pd.DataFrame(yearly_rows)
     if not report.empty:
-        report["combo_score"] = report["min_target_excess"] + 0.50 * report["mean_target_excess"] + 0.002 * report["p10_fill_ratio"] - 0.003 * report["max_drawdown"].abs()
-    best = report.sort_values(["target_capital_m", "participation_rate", "combo_score"], ascending=[True, True, False]).copy() if not report.empty else pd.DataFrame()
+        report["combo_score"] = (
+            report["min_target_excess"]
+            + 0.50 * report["mean_target_excess"]
+            + 0.002 * report["p10_fill_ratio"]
+            - 0.003 * report["max_drawdown"].abs()
+        )
+    best = (
+        report.sort_values(
+            ["target_capital_m", "participation_rate", "combo_score"],
+            ascending=[True, True, False],
+        ).copy()
+        if not report.empty
+        else pd.DataFrame()
+    )
     return {
         "combined_strategy_daily": daily,
         "combined_strategy_report": report,
@@ -2759,7 +3566,9 @@ def write_capacity_control_markdown(
     filename: str = "focused_capacity_control.md",
     title: str = "Focused Capacity Control",
 ) -> None:
-    def table(df: pd.DataFrame, cols: list[str] | None = None, head: int | None = None) -> str:
+    def table(
+        df: pd.DataFrame, cols: list[str] | None = None, head: int | None = None
+    ) -> str:
         if df.empty:
             return "No data."
         out = df.copy()
@@ -2835,16 +3644,50 @@ def write_capacity_control_markdown(
         "- `fill_ratio` is the filled capital divided by requested target capital for that signal day.",
         "",
         "## Capacity Decision",
-        table(_safe_sort(decision, ["participation_rate", "decision_type", "max_target_capital_m"]), decision_cols, 120),
+        table(
+            _safe_sort(
+                decision,
+                ["participation_rate", "decision_type", "max_target_capital_m"],
+            ),
+            decision_cols,
+            120,
+        ),
         "",
         "## Best Capacity-Controlled Configs",
-        table(_safe_sort(best, ["target_capital_m", "participation_rate", "capacity_control_score"]), key_cols, 80),
+        table(
+            _safe_sort(
+                best,
+                ["target_capital_m", "participation_rate", "capacity_control_score"],
+            ),
+            key_cols,
+            80,
+        ),
         "",
         "## Offset Detail",
-        table(_safe_sort(report, ["target_capital_m", "participation_rate", "capacity_control_score"]), report_cols, 160),
+        table(
+            _safe_sort(
+                report,
+                ["target_capital_m", "participation_rate", "capacity_control_score"],
+            ),
+            report_cols,
+            160,
+        ),
         "",
         "## Yearly Detail",
-        table(_safe_sort(yearly, ["config_id", "target_capital_m", "participation_rate", "offset", "year"]), report_cols + ["year"], 200),
+        table(
+            _safe_sort(
+                yearly,
+                [
+                    "config_id",
+                    "target_capital_m",
+                    "participation_rate",
+                    "offset",
+                    "year",
+                ],
+            ),
+            [*report_cols, "year"],
+            200,
+        ),
     ]
     (OUT / filename).write_text("\n".join(lines))
 
@@ -2852,7 +3695,7 @@ def write_capacity_control_markdown(
 def factor_corr(panel: pd.DataFrame, factors: list[str]) -> pd.DataFrame:
     rows = []
     cols = [c for c in factors if c in panel.columns]
-    for dt, g in panel[["trade_date", *cols]].dropna(thresh=3).groupby("trade_date"):
+    for _dt, g in panel[["trade_date", *cols]].dropna(thresh=3).groupby("trade_date"):
         corr = g[cols].corr(method="spearman")
         for a in cols:
             for b in cols:
@@ -2860,29 +3703,80 @@ def factor_corr(panel: pd.DataFrame, factors: list[str]) -> pd.DataFrame:
                     rows.append({"factor_a": a, "factor_b": b, "corr": corr.loc[a, b]})
     if not rows:
         return pd.DataFrame()
-    return pd.DataFrame(rows).groupby(["factor_a", "factor_b"])["corr"].mean().reset_index()
+    return (
+        pd.DataFrame(rows)
+        .groupby(["factor_a", "factor_b"])["corr"]
+        .mean()
+        .reset_index()
+    )
 
 
-def build_decision_board(ic_board: pd.DataFrame, event_board: pd.DataFrame, cost_board: pd.DataFrame) -> pd.DataFrame:
+def build_decision_board(
+    ic_board: pd.DataFrame, event_board: pd.DataFrame, cost_board: pd.DataFrame
+) -> pd.DataFrame:
     records = []
     for factor in sorted(ic_board["factor"].dropna().unique()):
         row3 = ic_board[(ic_board["factor"] == factor) & (ic_board["horizon"] == 3)]
-        cost3 = cost_board[(cost_board["factor"] == factor) & (cost_board["horizon"] == 3) & (cost_board["cost"] == 0.0015)]
-        ic = float(row3["test_2025_2026_ic"].iloc[0]) if not row3.empty and "test_2025_2026_ic" in row3 else np.nan
-        sharpe = float(cost3["sharpe_excess"].iloc[0]) if not cost3.empty and pd.notna(cost3["sharpe_excess"].iloc[0]) else np.nan
-        mdd = float(cost3["max_drawdown"].iloc[0]) if not cost3.empty and pd.notna(cost3["max_drawdown"].iloc[0]) else np.nan
+        cost3 = cost_board[
+            (cost_board["factor"] == factor)
+            & (cost_board["horizon"] == 3)
+            & (cost_board["cost"] == 0.0015)
+        ]
+        ic = (
+            float(row3["test_2025_2026_ic"].iloc[0])
+            if not row3.empty and "test_2025_2026_ic" in row3
+            else np.nan
+        )
+        sharpe = (
+            float(cost3["sharpe_excess"].iloc[0])
+            if not cost3.empty and pd.notna(cost3["sharpe_excess"].iloc[0])
+            else np.nan
+        )
+        mdd = (
+            float(cost3["max_drawdown"].iloc[0])
+            if not cost3.empty and pd.notna(cost3["max_drawdown"].iloc[0])
+            else np.nan
+        )
         if np.isfinite(ic) and ic > 0.025 and (not np.isfinite(sharpe) or sharpe > 0):
             decision = "Promote"
         elif (np.isfinite(ic) and ic > 0.01) or (np.isfinite(sharpe) and sharpe > 0.3):
             decision = "Watch"
         else:
             decision = "Reject"
-        records.append({"candidate": factor, "type": "factor", "d3_test_ic": ic, "d3_cost_sharpe": sharpe, "d3_cost_mdd": mdd, "decision": decision})
+        records.append(
+            {
+                "candidate": factor,
+                "type": "factor",
+                "d3_test_ic": ic,
+                "d3_cost_sharpe": sharpe,
+                "d3_cost_mdd": mdd,
+                "decision": decision,
+            }
+        )
     for event in sorted(event_board["event"].dropna().unique()):
-        row = event_board[(event_board["event"] == event) & (event_board["horizon"] == 3)]
-        mean_excess = float(row["mean_excess"].iloc[0]) if not row.empty and pd.notna(row["mean_excess"].iloc[0]) else np.nan
-        decision = "Promote" if np.isfinite(mean_excess) and mean_excess > 0.002 else "Watch" if np.isfinite(mean_excess) and mean_excess > 0 else "Reject"
-        records.append({"candidate": event, "type": "event", "d3_mean_excess": mean_excess, "decision": decision})
+        row = event_board[
+            (event_board["event"] == event) & (event_board["horizon"] == 3)
+        ]
+        mean_excess = (
+            float(row["mean_excess"].iloc[0])
+            if not row.empty and pd.notna(row["mean_excess"].iloc[0])
+            else np.nan
+        )
+        decision = (
+            "Promote"
+            if np.isfinite(mean_excess) and mean_excess > 0.002
+            else "Watch"
+            if np.isfinite(mean_excess) and mean_excess > 0
+            else "Reject"
+        )
+        records.append(
+            {
+                "candidate": event,
+                "type": "event",
+                "d3_mean_excess": mean_excess,
+                "decision": decision,
+            }
+        )
     return pd.DataFrame(records)
 
 
@@ -2911,37 +3805,61 @@ def write_markdown(
         data_gap.to_markdown(index=False),
         "",
         "## Candidate Factor Board",
-        ic_board.sort_values(["horizon", "ic_mean"], ascending=[True, False]).to_markdown(index=False),
+        ic_board.sort_values(
+            ["horizon", "ic_mean"], ascending=[True, False]
+        ).to_markdown(index=False),
         "",
         "## Event Study",
-        events.sort_values(["horizon", "mean_excess"], ascending=[True, False]).to_markdown(index=False),
+        events.sort_values(
+            ["horizon", "mean_excess"], ascending=[True, False]
+        ).to_markdown(index=False),
         "",
         "## Event Study By Year (D3)",
         events_yearly.sort_values(["event", "year"]).to_markdown(index=False),
         "",
         "## Event Strategy Filters",
-        event_strategies.sort_values(["horizon", "event_day_mean"], ascending=[True, False]).to_markdown(index=False),
+        event_strategies.sort_values(
+            ["horizon", "event_day_mean"], ascending=[True, False]
+        ).to_markdown(index=False),
         "",
         "## Event Strategy Filters By Year",
-        event_strategies_yearly.sort_values(["strategy", "horizon", "year"]).to_markdown(index=False),
+        event_strategies_yearly.sort_values(
+            ["strategy", "horizon", "year"]
+        ).to_markdown(index=False),
         "",
         "## Beta + Alpha Strategy",
-        beta_alpha.sort_values(["horizon", "mean_excess"], ascending=[True, False]).to_markdown(index=False),
+        beta_alpha.sort_values(
+            ["horizon", "mean_excess"], ascending=[True, False]
+        ).to_markdown(index=False),
         "",
         "## Beta + Alpha By Year",
-        beta_alpha_yearly.sort_values(["mode", "beta_signal", "alpha_factor", "horizon", "year"]).to_markdown(index=False),
+        beta_alpha_yearly.sort_values(
+            ["mode", "beta_signal", "alpha_factor", "horizon", "year"]
+        ).to_markdown(index=False),
         "",
         "## Factor State Timing",
-        state_timing.sort_values(["horizon", "mean_excess"], ascending=[True, False]).to_markdown(index=False),
+        state_timing.sort_values(
+            ["horizon", "mean_excess"], ascending=[True, False]
+        ).to_markdown(index=False),
         "",
         "## Factor State Timing By Year",
-        state_timing_yearly.sort_values(["strategy", "gate", "horizon", "year"]).to_markdown(index=False),
+        state_timing_yearly.sort_values(
+            ["strategy", "gate", "horizon", "year"]
+        ).to_markdown(index=False),
         "",
         "## Cost Sensitivity",
-        costs.sort_values(["horizon", "cost", "sharpe_excess"], ascending=[True, True, False]).head(80).to_markdown(index=False),
+        costs.sort_values(
+            ["horizon", "cost", "sharpe_excess"], ascending=[True, True, False]
+        )
+        .head(80)
+        .to_markdown(index=False),
         "",
         "## Factor Correlation",
-        corr.sort_values("corr", key=lambda s: s.abs(), ascending=False).head(40).to_markdown(index=False) if not corr.empty else "No correlation data.",
+        corr.sort_values("corr", key=lambda s: s.abs(), ascending=False)
+        .head(40)
+        .to_markdown(index=False)
+        if not corr.empty
+        else "No correlation data.",
         "",
         "## Decision Memo",
         decisions.sort_values(["decision", "candidate"]).to_markdown(index=False),
@@ -2960,19 +3878,22 @@ def write_markdown(
 # loading with D1D3DataSource reading from data_cache/market_data/.
 try:
     import sys as _sys
+
     _strategy_dir = str(Path(__file__).resolve().parent)
     if _strategy_dir not in _sys.path:
         _sys.path.insert(0, _strategy_dir)
     from lib.d1d3_data import D1D3DataSource
+
     _ds = D1D3DataSource()
     read_universe = _ds.read_universe
     load_stock_panel = _ds.load_stock_panel
     load_per_stock_dir = _ds.load_per_stock_dir
     load_industry = _ds.load_industry
     load_lhb = _ds.load_lhb
-    print('[d1d3_poc] Using unified data source (data_cache/market_data/)')
+    print("[d1d3_poc] Using unified data source (data_cache/market_data/)")
 except ImportError:
-    print('[d1d3_poc] Using standalone data source (data/)')
+    print("[d1d3_poc] Using standalone data source (data/)")
+
 
 def run(cfg: Config) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
@@ -2989,11 +3910,23 @@ def run(cfg: Config) -> None:
     panel, limits = add_limits(panel, codes)
     panel, lhb = add_lhb(panel)
     panel = build_factors(panel)
-    base_mom_factors = ["f7_52w_high", "lowvol20", "rev3", "ind_rev", "neglect", "turnover_reverse", "vwap_ratio"]
+    base_mom_factors = [
+        "f7_52w_high",
+        "lowvol20",
+        "rev3",
+        "ind_rev",
+        "neglect",
+        "turnover_reverse",
+        "vwap_ratio",
+    ]
     panel = add_factor_momentum_gate(panel, base_mom_factors)
     panel = add_beta_alpha_features(panel)
 
-    panel["is_liquid"] = panel["amount"].fillna(0).ge(cfg.min_amount) & panel["open"].gt(0) & panel["vwap"].gt(0)
+    panel["is_liquid"] = (
+        panel["amount"].fillna(0).ge(cfg.min_amount)
+        & panel["open"].gt(0)
+        & panel["vwap"].gt(0)
+    )
     panel["is_tradeable"] = (
         panel["is_liquid"]
         & ~panel["is_limit_up"].fillna(False)
@@ -3025,21 +3958,35 @@ def run(cfg: Config) -> None:
         summarize_source("daily_basic", DATA / "tushare" / "daily_basic", daily_basic),
         summarize_source("moneyflow", DATA / "tushare" / "moneyflow", moneyflow),
         summarize_source("stk_limit", DATA / "tushare" / "stk_limit", limits),
-        summarize_source("LHB", DATA / "tushare" / "lhb_detail" / "lhb_detail_full.parquet", lhb),
-        summarize_source("industry", DATA / "industry" / "industry_2026-06.parquet", industry),
+        summarize_source(
+            "LHB", DATA / "tushare" / "lhb_detail" / "lhb_detail_full.parquet", lhb
+        ),
+        summarize_source(
+            "industry", DATA / "industry" / "industry_2026-06.parquet", industry
+        ),
     ]
     data_gap = pd.DataFrame(sources)
     data_gap["usable_for_d1d3"] = data_gap["rows"].fillna(0).gt(0)
     data_gap["notes"] = ""
-    data_gap.loc[data_gap["source"].eq("moneyflow"), "notes"] = "Per-stock cache is used; coverage determines MF-REV validation window."
-    data_gap.loc[data_gap["source"].eq("stk_limit"), "notes"] = "Used to infer limit-up/down tradability and ecology."
+    data_gap.loc[data_gap["source"].eq("moneyflow"), "notes"] = (
+        "Per-stock cache is used; coverage determines MF-REV validation window."
+    )
+    data_gap.loc[data_gap["source"].eq("stk_limit"), "notes"] = (
+        "Used to infer limit-up/down tradability and ecology."
+    )
 
     ic_board = summarize_ic(research_panel, factors)
     events = event_study(event_panel)
     events_yearly = event_study_yearly(event_panel)
-    event_strategies, event_strategies_yearly = event_strategy_report(event_panel, cfg.cost)
-    beta_alpha, beta_alpha_yearly = beta_alpha_strategy_report(event_panel, cfg.cost, cfg.top_n)
-    state_timing, state_timing_yearly = factor_state_timing_report(research_panel, event_panel, cfg.cost, cfg.top_n)
+    event_strategies, event_strategies_yearly = event_strategy_report(
+        event_panel, cfg.cost
+    )
+    beta_alpha, beta_alpha_yearly = beta_alpha_strategy_report(
+        event_panel, cfg.cost, cfg.top_n
+    )
+    state_timing, state_timing_yearly = factor_state_timing_report(
+        research_panel, event_panel, cfg.cost, cfg.top_n
+    )
     focused = focused_factor_set_report(event_panel, cfg)
     focused_iteration = focused_iteration_report(event_panel, cfg)
     focused_capacity_control = focused_capacity_control_report(
@@ -3062,8 +4009,16 @@ def run(cfg: Config) -> None:
     combined_strategy = combined_strategy_report(
         focused_iteration["focused_iteration_best_signals"],
         expanded_alpha["expanded_alpha_best_signals"],
-        focused_best_configs.sort_values("compromise_score", ascending=False).iloc[0]["portfolio"] if not focused_best_configs.empty else "",
-        expanded_best_configs.sort_values("compromise_score", ascending=False).iloc[0]["portfolio"] if not expanded_best_configs.empty else "",
+        focused_best_configs.sort_values("compromise_score", ascending=False).iloc[0][
+            "portfolio"
+        ]
+        if not focused_best_configs.empty
+        else "",
+        expanded_best_configs.sort_values("compromise_score", ascending=False).iloc[0][
+            "portfolio"
+        ]
+        if not expanded_best_configs.empty
+        else "",
     )
     costs = cost_sensitivity(research_panel, factors, cfg.top_n)
     corr = factor_corr(research_panel, factors)
@@ -3092,17 +4047,23 @@ def run(cfg: Config) -> None:
         "beta_mf",
         *factors,
     ]
-    research_panel[[c for c in research_panel_sample_cols if c in research_panel.columns]].to_parquet(OUT / "research_panel_sample.parquet", index=False)
+    research_panel[
+        [c for c in research_panel_sample_cols if c in research_panel.columns]
+    ].to_parquet(OUT / "research_panel_sample.parquet", index=False)
     data_gap.to_csv(OUT / "data_gap_report.csv", index=False)
     ic_board.to_csv(OUT / "candidate_factor_board.csv", index=False)
     events.to_csv(OUT / "event_study_report.csv", index=False)
     events_yearly.to_csv(OUT / "event_study_yearly_report.csv", index=False)
     event_strategies.to_csv(OUT / "event_strategy_filter_report.csv", index=False)
-    event_strategies_yearly.to_csv(OUT / "event_strategy_filter_yearly_report.csv", index=False)
+    event_strategies_yearly.to_csv(
+        OUT / "event_strategy_filter_yearly_report.csv", index=False
+    )
     beta_alpha.to_csv(OUT / "beta_alpha_strategy_report.csv", index=False)
     beta_alpha_yearly.to_csv(OUT / "beta_alpha_yearly_report.csv", index=False)
     state_timing.to_csv(OUT / "factor_state_timing_report.csv", index=False)
-    state_timing_yearly.to_csv(OUT / "factor_state_timing_yearly_report.csv", index=False)
+    state_timing_yearly.to_csv(
+        OUT / "factor_state_timing_yearly_report.csv", index=False
+    )
     for name, df in focused.items():
         df.to_csv(OUT / f"{name}.csv", index=False)
     write_focused_markdown(focused, cfg)
@@ -3127,9 +4088,15 @@ def run(cfg: Config) -> None:
         df.to_csv(OUT / f"{name}.csv", index=False)
     write_capacity_control_markdown(
         {
-            "focused_capacity_control_report": combined_strategy.get("combined_strategy_report", pd.DataFrame()),
-            "focused_capacity_control_best": combined_strategy.get("combined_strategy_best", pd.DataFrame()),
-            "focused_capacity_control_yearly": combined_strategy.get("combined_strategy_yearly", pd.DataFrame()),
+            "focused_capacity_control_report": combined_strategy.get(
+                "combined_strategy_report", pd.DataFrame()
+            ),
+            "focused_capacity_control_best": combined_strategy.get(
+                "combined_strategy_best", pd.DataFrame()
+            ),
+            "focused_capacity_control_yearly": combined_strategy.get(
+                "combined_strategy_yearly", pd.DataFrame()
+            ),
         },
         cfg,
         filename="combined_strategy.md",
@@ -3158,9 +4125,14 @@ def run(cfg: Config) -> None:
     summary = {
         "rows": len(research_panel),
         "stocks": int(research_panel["stock_code"].nunique()),
-        "dates": [str(research_panel["trade_date"].min().date()), str(research_panel["trade_date"].max().date())],
+        "dates": [
+            str(research_panel["trade_date"].min().date()),
+            str(research_panel["trade_date"].max().date()),
+        ],
         "outputs": sorted(p.name for p in OUT.iterdir()),
-        "promote": decisions[decisions["decision"].eq("Promote")].to_dict(orient="records"),
+        "promote": decisions[decisions["decision"].eq("Promote")].to_dict(
+            orient="records"
+        ),
         "top_event_strategies_d3": event_strategies[event_strategies["horizon"].eq(3)]
         .sort_values("event_day_mean", ascending=False)
         .head(8)
@@ -3173,13 +4145,21 @@ def run(cfg: Config) -> None:
         .sort_values("mean_excess", ascending=False)
         .head(12)
         .to_dict(orient="records"),
-        "focused_nonoverlap_d3": focused["focused_nonoverlap_d3_report"].to_dict(orient="records"),
-        "focused_capacity": focused["focused_capacity_report"].to_dict(orient="records"),
+        "focused_nonoverlap_d3": focused["focused_nonoverlap_d3_report"].to_dict(
+            orient="records"
+        ),
+        "focused_capacity": focused["focused_capacity_report"].to_dict(
+            orient="records"
+        ),
         "focused_overlap": focused["focused_overlap_report"].to_dict(orient="records"),
-        "focused_iteration_tradeoffs": focused_iteration["focused_iteration_tradeoff_summary"].to_dict(orient="records"),
+        "focused_iteration_tradeoffs": focused_iteration[
+            "focused_iteration_tradeoff_summary"
+        ].to_dict(orient="records"),
         "focused_iteration_best": (
             focused_iteration["focused_iteration_best_configs"]
-            .sort_values(["compromise_type", "compromise_score"], ascending=[True, False])
+            .sort_values(
+                ["compromise_type", "compromise_score"], ascending=[True, False]
+            )
             .head(30)
             .to_dict(orient="records")
             if not focused_iteration["focused_iteration_best_configs"].empty
@@ -3187,26 +4167,43 @@ def run(cfg: Config) -> None:
         ),
         "focused_capacity_control_best": (
             focused_capacity_control["focused_capacity_control_best"]
-            .sort_values(["target_capital_m", "participation_rate", "capacity_control_score"], ascending=[True, True, False])
+            .sort_values(
+                ["target_capital_m", "participation_rate", "capacity_control_score"],
+                ascending=[True, True, False],
+            )
             .head(40)
             .to_dict(orient="records")
             if not focused_capacity_control["focused_capacity_control_best"].empty
             else []
         ),
-        "focused_capacity_decision": focused_capacity_control.get("focused_capacity_decision", pd.DataFrame()).to_dict(orient="records"),
-        "expanded_alpha_tradeoffs": expanded_alpha["expanded_alpha_tradeoff_summary"].to_dict(orient="records"),
+        "focused_capacity_decision": focused_capacity_control.get(
+            "focused_capacity_decision", pd.DataFrame()
+        ).to_dict(orient="records"),
+        "expanded_alpha_tradeoffs": expanded_alpha[
+            "expanded_alpha_tradeoff_summary"
+        ].to_dict(orient="records"),
         "expanded_alpha_best": (
             expanded_alpha["expanded_alpha_best_configs"]
-            .sort_values(["compromise_type", "compromise_score"], ascending=[True, False])
+            .sort_values(
+                ["compromise_type", "compromise_score"], ascending=[True, False]
+            )
             .head(40)
             .to_dict(orient="records")
             if not expanded_alpha["expanded_alpha_best_configs"].empty
             else []
         ),
-        "expanded_alpha_capacity_decision": expanded_alpha_capacity.get("expanded_alpha_capacity_decision", pd.DataFrame()).to_dict(orient="records"),
-        "combined_strategy_best": combined_strategy["combined_strategy_best"].to_dict(orient="records"),
-        "combined_strategy_report": combined_strategy["combined_strategy_report"].to_dict(orient="records"),
-        "combined_strategy_yearly": combined_strategy["combined_strategy_yearly"].to_dict(orient="records"),
+        "expanded_alpha_capacity_decision": expanded_alpha_capacity.get(
+            "expanded_alpha_capacity_decision", pd.DataFrame()
+        ).to_dict(orient="records"),
+        "combined_strategy_best": combined_strategy["combined_strategy_best"].to_dict(
+            orient="records"
+        ),
+        "combined_strategy_report": combined_strategy[
+            "combined_strategy_report"
+        ].to_dict(orient="records"),
+        "combined_strategy_yearly": combined_strategy[
+            "combined_strategy_yearly"
+        ].to_dict(orient="records"),
     }
     (OUT / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2))
     print(json.dumps(summary, ensure_ascii=False, indent=2))
@@ -3214,12 +4211,21 @@ def run(cfg: Config) -> None:
 
 def parse_args() -> Config:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--pools", default="csi1000,csi500", help="Comma-separated pools, e.g. csi1000,csi500")
+    p.add_argument(
+        "--pools",
+        default="csi1000,csi500",
+        help="Comma-separated pools, e.g. csi1000,csi500",
+    )
     p.add_argument("--start", default="2021-01-01")
     p.add_argument("--end", default=None)
     p.add_argument("--top-n", type=int, default=30)
     p.add_argument("--cost", type=float, default=0.0015)
-    p.add_argument("--min-amount", type=float, default=2e4, help="Minimum daily amount in cached OHLCV units")
+    p.add_argument(
+        "--min-amount",
+        type=float,
+        default=2e4,
+        help="Minimum daily amount in cached OHLCV units",
+    )
     args = p.parse_args()
     return Config(
         pools=tuple(x.strip() for x in args.pools.split(",") if x.strip()),

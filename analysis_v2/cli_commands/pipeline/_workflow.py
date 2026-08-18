@@ -76,11 +76,7 @@ class WorkflowPlan:
         remaining = list(self._stages)
 
         while remaining:
-            batch = [
-                s
-                for s in remaining
-                if all(d in added for d in s.depends_on)
-            ]
+            batch = [s for s in remaining if all(d in added for d in s.depends_on)]
             if not batch:
                 names = [s.name for s in remaining]
                 msg = f"Circular dependency in workflow: {names}"

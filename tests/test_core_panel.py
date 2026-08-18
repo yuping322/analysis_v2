@@ -37,9 +37,7 @@ def _close(n_dates=25, n_symbols=10, seed=42):
     symbols = [f"S{i:04d}" for i in range(n_symbols)]
     log_rets = np.random.randn(n_dates, n_symbols) * 0.02
     log_prices = np.cumsum(log_rets, axis=0)
-    return pd.DataFrame(
-        100.0 * np.exp(log_prices), index=dates, columns=symbols
-    )
+    return pd.DataFrame(100.0 * np.exp(log_prices), index=dates, columns=symbols)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -342,7 +340,7 @@ class TestAlignPanelsDictEdge:
         """Exactly min_dates → passes (boundary)."""
         fp = _panel(n_dates=10, n_symbols=10, seed=1)
         rp = _panel(n_dates=10, n_symbols=10, seed=2)
-        ff, rr = align_panels(fp, {1: rp}, min_stocks=1, min_dates=10)
+        ff, _rr = align_panels(fp, {1: rp}, min_stocks=1, min_dates=10)
         assert ff is not None
         assert len(ff) == 10
 
@@ -365,8 +363,11 @@ class TestAlignPanelsDictEdge:
         rp5 = _panel(n_dates=16, n_symbols=10, seed=3)
         rp20 = _panel(n_dates=5, n_symbols=10, seed=4)
         ff, rr = align_panels(
-            fp, {1: rp1, 5: rp5, 20: rp20},
-            min_stocks=5, min_dates=5, periods=[1, 5],
+            fp,
+            {1: rp1, 5: rp5, 20: rp20},
+            min_stocks=5,
+            min_dates=5,
+            periods=[1, 5],
         )
         assert ff is not None
         assert set(rr.keys()) == {1, 5}  # only selected periods
@@ -443,4 +444,6 @@ class TestAlignPanelsDfEdge:
         assert ff is not None
         assert rr is not None
         assert ff.shape[1] == 5  # all 5 columns survive
-        assert float("nan") in ff.columns  # NaN survives pandas intersection when both sides have it
+        assert (
+            float("nan") in ff.columns
+        )  # NaN survives pandas intersection when both sides have it

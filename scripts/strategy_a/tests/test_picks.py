@@ -25,8 +25,14 @@ class TestPicks:
 
     def test_all_factors_exist(self):
         """Verify all factor parquet files exist in cache."""
-        required = ["close", "defense_profitability", "dim_quality",
-                     "liquidity_amihud", "flow_net_mom_20", "yoy_eps_q"]
+        required = [
+            "close",
+            "defense_profitability",
+            "dim_quality",
+            "liquidity_amihud",
+            "flow_net_mom_20",
+            "yoy_eps_q",
+        ]
         for name in required:
             p = FACTOR_DIR / f"{name}.parquet"
             assert p.exists(), f"Missing factor: {p.name}"

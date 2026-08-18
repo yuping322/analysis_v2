@@ -6,6 +6,7 @@
 - 数据依赖
 - 结语
 """
+
 from __future__ import annotations
 
 import json
@@ -18,8 +19,11 @@ OUT_MD.parent.mkdir(parents=True, exist_ok=True)
 
 
 def load_result(name_pattern: str) -> dict | None:
-    candidates = sorted(CB_DIR.glob(f"research_cb_{name_pattern}_*/result.json"),
-                         key=lambda p: p.stat().st_mtime, reverse=True)
+    candidates = sorted(
+        CB_DIR.glob(f"research_cb_{name_pattern}_*/result.json"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
     if not candidates:
         return None
     try:
@@ -104,7 +108,9 @@ def extract_metrics(name: str, r: dict | None) -> dict:
     if "results_by_hold" in r:
         h5 = r["results_by_hold"].get("hold_5d", {}).get("overall", {})
         if h5:
-            key += f"5d hit={fmt_hit(h5.get('hit_rate'))} avg={h5.get('avg_ret', 0):.4f} "
+            key += (
+                f"5d hit={fmt_hit(h5.get('hit_rate'))} avg={h5.get('avg_ret', 0):.4f} "
+            )
     if "ret_results" in s:
         for label, rr in s["ret_results"].items():
             key += f"{label}: n={rr['n_signals']} avg={rr['next_day_avg_ret']:.4f} "
@@ -138,11 +144,20 @@ def main():
         m = extract_metrics(prefix, r)
         lines += [f"### {label}", ""]
         lines += [f"- **策略**: {desc}"]
-        lines += [f"- **Kill**: {'✅ Pass' if m['kill'] else ('❌ Fail' if m['kill'] is False else '—')}", ""]
+        lines += [
+            f"- **Kill**: {'✅ Pass' if m['kill'] else ('❌ Fail' if m['kill'] is False else '—')}",
+            "",
+        ]
         if r:
             stats = r.get("stats", {})
             for k, v in stats.items():
-                if isinstance(v, (int, float, str)) and k not in ("events_sample", "samples", "all_segments", "long_segments", "short_segments"):
+                if isinstance(v, (int, float, str)) and k not in (
+                    "events_sample",
+                    "samples",
+                    "all_segments",
+                    "long_segments",
+                    "short_segments",
+                ):
                     lines.append(f"- {k}: {v}")
         lines.append("")
 
@@ -150,8 +165,11 @@ def main():
     print(f"Dashboard written → {OUT_MD}")
     print(f"Total directions: {len(DIRECTIONS)}")
 
-    n_pass = sum(1 for _, label, _ in DIRECTIONS
-                  if (load_result(_.split("_")[0] if False else _ ) or {}).get("kill_pass") is True)
+    n_pass = sum(
+        1
+        for _, label, _ in DIRECTIONS
+        if (load_result(_.split("_")[0] if False else _) or {}).get("kill_pass") is True
+    )
     n_run = sum(1 for _, _, _ in DIRECTIONS if load_result(_) is not None)
     print(f"Run: {n_run}/{len(DIRECTIONS)}, Pass: {n_pass}")
 

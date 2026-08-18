@@ -47,16 +47,30 @@ SLIM_BASELINE = {
     "VOL_20": "volatility_20",
 }
 
-GROUP2 = ["high_low_ratio", "close_open_ratio", "body_ratio",
-           "close_location_value", "upper_shadow_ratio",
-           "lower_shadow_ratio", "dt_net_amount"]
-GROUP3 = ["sue", "repurchase_intensity", "restricted_unlock_impact",
-           "shareholder_count_change", "performance_surprise",
-           "analyst_attention", "analyst_consensus_strength",
-           "analyst_rating_change"]
+GROUP2 = [
+    "high_low_ratio",
+    "close_open_ratio",
+    "body_ratio",
+    "close_location_value",
+    "upper_shadow_ratio",
+    "lower_shadow_ratio",
+    "dt_net_amount",
+]
+GROUP3 = [
+    "sue",
+    "repurchase_intensity",
+    "restricted_unlock_impact",
+    "shareholder_count_change",
+    "performance_surprise",
+    "analyst_attention",
+    "analyst_consensus_strength",
+    "analyst_rating_change",
+]
 
 
-def _liquid_universe(close: pd.DataFrame, top_n: int = 500, min_history_days: int = 120) -> list[str]:
+def _liquid_universe(
+    close: pd.DataFrame, top_n: int = 500, min_history_days: int = 120
+) -> list[str]:
     """Pick top-N most-liquid stocks (by 20-day mean volume proxy via close * n/bars)."""
     avg_vol_score = close.count(axis=0).sort_values(ascending=False)
     # Use coverage (number of valid days) as the proxy; ranks most-listed stocks first.
@@ -77,17 +91,27 @@ def _fast_eval(name, panel, returns, mask, ind_panel):
     mask = mask[keep]
     returns = {h: r[keep] for h, r in returns.items()}
     ind_panel = ind_panel[keep]
-    return evaluate_factor(name, panel, returns, mask, ind_panel,
-                           horizons=(1, 5, 20), n_groups=5)
+    return evaluate_factor(
+        name, panel, returns, mask, ind_panel, horizons=(1, 5, 20), n_groups=5
+    )
 
 
 def _fast_wf(name, panel, returns):
-    return walk_forward_oos(name, panel, returns,
-                            n_splits=3, train_days=120, test_days=60,
-                            embargo_days=10, cost_bps=15.0)
+    return walk_forward_oos(
+        name,
+        panel,
+        returns,
+        n_splits=3,
+        train_days=120,
+        test_days=60,
+        embargo_days=10,
+        cost_bps=15.0,
+    )
 
 
-def run_group(out_dir: Path, group_name: str, candidates: list[str], label: str, rationale: str):
+def run_group(
+    out_dir: Path, group_name: str, candidates: list[str], label: str, rationale: str
+):
     group_dir = out_dir / group_name
     group_dir.mkdir(parents=True, exist_ok=True)
 
@@ -126,13 +150,16 @@ def run_group(out_dir: Path, group_name: str, candidates: list[str], label: str,
         except Exception as exc:
             rec["rejected"] = True
             rec["reason"] = f"load-fail: {type(exc).__name__}: {str(exc)[:80]}"
-            rejected.append({"name": cand, "reason": "load-fail",
-                             "detail": rec["reason"]})
+            rejected.append(
+                {"name": cand, "reason": "load-fail", "detail": rec["reason"]}
+            )
             evaluated.append(rec)
             continue
         if panel.empty:
             rec["rejected"] = True
-            rec["reason"] = "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+            rec["reason"] = (
+                "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+            )
             rejected.append({"name": cand, "reason": rec["reason"]})
             evaluated.append(rec)
             continue
@@ -156,7 +183,11 @@ def run_group(out_dir: Path, group_name: str, candidates: list[str], label: str,
 
     # Sort by |OOS IC| desc.
     evaluated.sort(
-        key=lambda r: abs(r.get("walk_forward", {}).get("oos_ic_mean", 0.0)) if r.get("available") else -1,
+        key=lambda r: (
+            abs(r.get("walk_forward", {}).get("oos_ic_mean", 0.0))
+            if r.get("available")
+            else -1
+        ),
         reverse=True,
     )
 
@@ -168,33 +199,54 @@ def run_group(out_dir: Path, group_name: str, candidates: list[str], label: str,
         "n_rejected": sum(1 for r in evaluated if not r.get("available")),
         "evaluated": evaluated,
         "rejected": rejected,
-        "registered_unevaluated": [r["name"] for r in evaluated
-                                    if r.get("reason","").startswith("not-in-cache")],
+        "registered_unevaluated": [
+            r["name"]
+            for r in evaluated
+            if r.get("reason", "").startswith("not-in-cache")
+        ],
     }
     (group_dir / "result.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False, default=str)
     )
-    logger.info("Wrote %s (%d evaluated, %d rejected)",
-                group_dir / "result.json",
-                summary["n_evaluated"], summary["n_rejected"])
+    logger.info(
+        "Wrote %s (%d evaluated, %d rejected)",
+        group_dir / "result.json",
+        summary["n_evaluated"],
+        summary["n_rejected"],
+    )
 
 
 def main() -> None:
-    out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else \
-        Path("data_cache/temp/research/factor_discovery_fast")
+    out_dir = (
+        Path(sys.argv[1])
+        if len(sys.argv) > 1
+        else Path("data_cache/temp/research/factor_discovery_fast")
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    run_group(out_dir, "group2_pv_micro", GROUP2,
-              "Price-volume microstructure",
-              ("Tests whether intraday structure (range, body, shadows) and "
-               "event-driven flow proxies add alpha beyond vol-of-volume / "
-               "prod_amt_std / low-vol."))
-    run_group(out_dir, "group3_events", GROUP3,
-              "Events & info-diffusion — earnings, repurchase, unlock, analyst",
-              ("Tests PIT-aligned event-driven factors: earnings surprise, "
-               "buyback intensity, restricted unlock overhang, shareholder "
-               "count, performance surprise, plus analyst attention / "
-               "coverage proxies."))
+    run_group(
+        out_dir,
+        "group2_pv_micro",
+        GROUP2,
+        "Price-volume microstructure",
+        (
+            "Tests whether intraday structure (range, body, shadows) and "
+            "event-driven flow proxies add alpha beyond vol-of-volume / "
+            "prod_amt_std / low-vol."
+        ),
+    )
+    run_group(
+        out_dir,
+        "group3_events",
+        GROUP3,
+        "Events & info-diffusion — earnings, repurchase, unlock, analyst",
+        (
+            "Tests PIT-aligned event-driven factors: earnings surprise, "
+            "buyback intensity, restricted unlock overhang, shareholder "
+            "count, performance surprise, plus analyst attention / "
+            "coverage proxies."
+        ),
+    )
     logger.info("Done.")
 
 

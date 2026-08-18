@@ -52,7 +52,9 @@ def compute_enhanced_metrics(
 
     for fname, fp in factor_panels.items():
         try:
-            r = _evaluate_single(fname, fp, close_panel, min_dates, min_stocks, quantiles)
+            r = _evaluate_single(
+                fname, fp, close_panel, min_dates, min_stocks, quantiles
+            )
             if r:
                 results.append(r)
         except API_EXCEPTIONS:

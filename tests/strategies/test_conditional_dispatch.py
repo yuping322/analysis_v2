@@ -31,7 +31,9 @@ def _toy_panels(n_dates: int = 40, n_symbols: int = 20, seed: int = 11):
     dates = pd.bdate_range("2024-01-01", periods=n_dates)
     symbols = [f"S{i:04d}" for i in range(n_symbols)]
     factor_panels = {
-        "f1": pd.DataFrame(rng.normal(0, 1, (n_dates, n_symbols)), index=dates, columns=symbols),
+        "f1": pd.DataFrame(
+            rng.normal(0, 1, (n_dates, n_symbols)), index=dates, columns=symbols
+        ),
     }
     close = pd.DataFrame(
         rng.normal(100, 1, (n_dates, n_symbols)).cumsum(axis=0) + 100,

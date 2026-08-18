@@ -47,7 +47,10 @@ def _pairs():
         specs = getattr(td, "sync", None) or ()
         if not specs or specs[0].symbols is not None:
             continue
-        for source_name, registry in (("tushare", TS_FETCHERS), ("akshare", AK_FETCHERS)):
+        for source_name, registry in (
+            ("tushare", TS_FETCHERS),
+            ("akshare", AK_FETCHERS),
+        ):
             fn = registry.get(td.name)
             if fn is not None:
                 out.append((td.name, source_name, fn))
@@ -55,7 +58,9 @@ def _pairs():
 
 
 @pytest.mark.parametrize(
-    ("table", "source", "fetcher"), _pairs(), ids=lambda v: v if isinstance(v, str) else ""
+    ("table", "source", "fetcher"),
+    _pairs(),
+    ids=lambda v: v if isinstance(v, str) else "",
 )
 def test_symbols_none_tables_have_symbol_free_fetchers(table, source, fetcher):
     if table in _DEPENDS_ON_UPSTREAM:

@@ -3,6 +3,7 @@ CalendarGate — 日历效应分段评估。
 
 按关键日历节点（月末/发薪日/财报公告/期权到期等）拆分因子表现。
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -114,7 +115,9 @@ class CalendarGate(Gate):
                 warnings=["Factor or returns data unavailable"],
             )
 
-        ic_full = cross_sectional_ic(factor_panel, returns_panel, method="rank", min_stocks=5).dropna()
+        ic_full = cross_sectional_ic(
+            factor_panel, returns_panel, method="rank", min_stocks=5
+        ).dropna()
         if ic_full.empty:
             return GR(
                 gate_name="calendar",
@@ -186,7 +189,9 @@ class CalendarGate(Gate):
                 passed=True,
                 score=0.0,
                 evidence={"calendar_breakdown": {}},
-                warnings=["No calendar events found with sufficient data (need >=3 event days)"],
+                warnings=[
+                    "No calendar events found with sufficient data (need >=3 event days)"
+                ],
             )
 
         passed = any(abs(v["t_stat"]) > 1.96 for v in calendar_breakdown.values())

@@ -70,11 +70,7 @@ def compute_backtest_metrics(
     years = max(n_days / 252, 1 / 252)
     ann_ret = (1 + total_ret) ** (1 / years) - 1 if total_ret > -1 else -1
 
-    vol = (
-        float(bt["net_ret"].std() * np.sqrt(252))
-        if bt["net_ret"].std() > 0
-        else 0.0
-    )
+    vol = float(bt["net_ret"].std() * np.sqrt(252)) if bt["net_ret"].std() > 0 else 0.0
 
     daily_rf = risk_free_rate / 252
     excess = bt["net_ret"] - daily_rf

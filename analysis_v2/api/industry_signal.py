@@ -7,6 +7,7 @@ Usage:
     from analysis_v2.api.industry_signal import export_industry_signals, SignalExporter
     export_industry_signals("2026-06-01", "2026-07-13", "signals/industry_signal.csv")
 """
+
 from __future__ import annotations
 
 import logging
@@ -23,8 +24,9 @@ logger = logging.getLogger(__name__)
 @dataclass
 class IndustrySignal:
     """Single-date industry rotation signal."""
+
     date: str
-    top_industries: list[str]   # Bottom-N by composite_3f (reversal targets)
+    top_industries: list[str]  # Bottom-N by composite_3f (reversal targets)
     bottom_industries: list[str]  # Top-N by composite_3f (momentum leaders)
     composite_scores: dict[str, float]  # All industry scores
     regime_safe: bool = True
@@ -36,6 +38,7 @@ class IndustrySignal:
 @dataclass
 class SignalExport:
     """Full signal export result."""
+
     signals: list[IndustrySignal] = field(default_factory=list)
     params: dict[str, Any] = field(default_factory=dict)
     exported_at: str = ""
@@ -58,7 +61,12 @@ def _load_data_and_compute(start: str, end: str):
         zscore_cross_section,
     )
 
-    RESEARCH_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "research" / "industry_rotation_research"
+    RESEARCH_DIR = (
+        Path(__file__).resolve().parent.parent.parent
+        / "docs"
+        / "research"
+        / "industry_rotation_research"
+    )
     _v2_path = RESEARCH_DIR / "01_industry_rotation_v2.py"
     _spec = importlib.util.spec_from_file_location("ir_v2_signal", str(_v2_path))
     _v2_mod = importlib.util.module_from_spec(_spec)
@@ -77,17 +85,23 @@ def _load_data_and_compute(start: str, end: str):
     close_stock = mkt["close"]
     volume_stock = mkt["volume"]
 
-    close_l1_self = _v2_mod.compute_industry_index(close_stock, volume_stock, stock_to_l1, 5)
+    close_l1_self = _v2_mod.compute_industry_index(
+        close_stock, volume_stock, stock_to_l1, 5
+    )
     common = close_l1_2020.columns.intersection(close_l1_self.columns)
-    close_l1 = pd.concat([
-        close_l1_self[close_l1_self.index < "2020-01-01"][common],
-        close_l1_2020.loc["2020-01-01":, common],
-    ])
+    close_l1 = pd.concat(
+        [
+            close_l1_self[close_l1_self.index < "2020-01-01"][common],
+            close_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     volume_l1_self = _v2_mod.compute_industry_volume(volume_stock, stock_to_l1, 5)
-    volume_l1 = pd.concat([
-        volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
-        volume_l1_2020.loc["2020-01-01":, common],
-    ])
+    volume_l1 = pd.concat(
+        [
+            volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
+            volume_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
 
     momentum_60d = compute_momentum_sharpe(close_l1, window=60)
     crowding_davol = compute_davol(volume_l1, window=20)
@@ -132,7 +146,7 @@ class SignalExporter:
         if end is None:
             end = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-        composite_3f, close_panel, stock_to_l1 = _load_data_and_compute(start, end)
+        composite_3f, close_panel, _stock_to_l1 = _load_data_and_compute(start, end)
 
         export = SignalExport(
             params={
@@ -150,7 +164,7 @@ class SignalExporter:
         # Filter to rebalance dates
         rebal_dates = dates[:: self.rebal_days]
 
-        for i, dt in enumerate(rebal_dates):
+        for _i, dt in enumerate(rebal_dates):
             if dt not in composite_3f.index:
                 continue
             row = composite_3f.loc[dt].dropna()
@@ -164,7 +178,7 @@ class SignalExporter:
             signal = IndustrySignal(
                 date=str(dt),
                 top_industries=bottom_n,  # reversal = buy the bottom
-                bottom_industries=top_n,   # momentum = sell the top
+                bottom_industries=top_n,  # momentum = sell the top
                 composite_scores=scores,
                 regime_safe=True,
                 notes="",
@@ -172,13 +186,17 @@ class SignalExporter:
 
             # Regime gate
             if include_regime_gate:
-                date_pos = close_panel.index.get_loc(dt) if dt in close_panel.index else -1
+                date_pos = (
+                    close_panel.index.get_loc(dt) if dt in close_panel.index else -1
+                )
                 if date_pos >= 0:
                     from analysis_v2.strategies.industry_rotation import (
                         IndustryRotationV1,
                     )
+
                     is_safe, gate_info = IndustryRotationV1._check_market_gate(
-                        close_panel, int(date_pos),
+                        close_panel,
+                        int(date_pos),
                     )
                     signal.regime_safe = is_safe
                     signal.regime_breadth = gate_info.get("breadth", 1.0)
@@ -194,24 +212,25 @@ class SignalExporter:
         """Convert SignalExport to a review-friendly DataFrame."""
         rows = []
         for sig in export.signals:
-            rows.append({
-                "date": sig.date,
-                "top_industries": " | ".join(sig.top_industries),
-                "bottom_industries": " | ".join(sig.bottom_industries),
-                "regime_safe": sig.regime_safe,
-                "breadth": f"{sig.regime_breadth:.2%}",
-                "vol_ratio": f"{sig.regime_vol_ratio:.2f}",
-                "notes": sig.notes,
-            })
+            rows.append(
+                {
+                    "date": sig.date,
+                    "top_industries": " | ".join(sig.top_industries),
+                    "bottom_industries": " | ".join(sig.bottom_industries),
+                    "regime_safe": sig.regime_safe,
+                    "breadth": f"{sig.regime_breadth:.2%}",
+                    "vol_ratio": f"{sig.regime_vol_ratio:.2f}",
+                    "notes": sig.notes,
+                }
+            )
         df = pd.DataFrame(rows)
         # Add composite scores as separate columns
         if export.signals:
-            all_inds = sorted(set().union(*(s.composite_scores.keys() for s in export.signals)))
+            all_inds = sorted(
+                set().union(*(s.composite_scores.keys() for s in export.signals))
+            )
             for ind in all_inds:
-                df[ind] = [
-                    sig.composite_scores.get(ind)
-                    for sig in export.signals
-                ]
+                df[ind] = [sig.composite_scores.get(ind) for sig in export.signals]
         return df
 
     def to_csv(self, export: SignalExport, output_path: str | Path) -> Path:
@@ -256,6 +275,7 @@ __all__ = [
 
 # Aliases for __init__.py compatibility
 export_signals_csv = export_industry_signals
+
 
 def generate_industry_signals(
     start: str = "2026-01-01",

@@ -279,7 +279,7 @@ class TestCrossSymbolLeak:
 
     def test_boll_no_leak(self, panel, ctx):
         ma, mb = self._mask_a(panel), self._mask_b(panel)
-        upper, mid, lower, width = ctx.boll(5)
+        _upper, mid, _lower, _width = ctx.boll(5)
         assert np.allclose(mid[ma][~np.isnan(mid[ma])], 10.0, atol=1e-10)
         assert np.allclose(mid[mb][~np.isnan(mid[mb])], 20.0, atol=1e-10)
 
@@ -292,13 +292,13 @@ class TestCrossSymbolLeak:
 
     def test_macd_no_leak(self, panel, ctx):
         ma, mb = self._mask_a(panel), self._mask_b(panel)
-        dif, dea, hist = ctx.macd()
+        dif, _dea, _hist = ctx.macd()
         assert np.allclose(dif[ma][~np.isnan(dif[ma])], 0.0, atol=1e-8)
         assert np.allclose(dif[mb][~np.isnan(dif[mb])], 0.0, atol=1e-8)
 
     def test_kdj_no_leak(self, panel, ctx):
         ma, mb = self._mask_a(panel), self._mask_b(panel)
-        k, d, j = ctx.kdj()
+        k, _d, _j = ctx.kdj()
         # Constant prices → K=50, D=50, J=50
         assert np.allclose(k[ma][~np.isnan(k[ma])], 50.0, atol=1e-8)
         assert np.allclose(k[mb][~np.isnan(k[mb])], 50.0, atol=1e-8)

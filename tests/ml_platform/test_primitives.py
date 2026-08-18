@@ -1,4 +1,5 @@
 """Tests for platform primitives."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -29,7 +30,10 @@ def panel() -> pd.DataFrame:
     idx = pd.MultiIndex.from_product(
         [["A", "B"], dates], names=["instrument", "datetime"]
     )
-    return pd.DataFrame({"close": [10.0, 11.0, 12.0, 13.0, 14.0, 20.0, 19.0, 21.0, 22.0, 23.0]}, index=idx)
+    return pd.DataFrame(
+        {"close": [10.0, 11.0, 12.0, 13.0, 14.0, 20.0, 19.0, 21.0, 22.0, 23.0]},
+        index=idx,
+    )
 
 
 class TestReturns:
@@ -46,61 +50,83 @@ class TestReturns:
         assert result.iloc[1] == pytest.approx(np.log(1.1))
 
     def test_rolling_volatility(self, panel: pd.DataFrame) -> None:
-        result = rolling_volatility(panel["close"], panel.index.get_level_values("instrument"), window=2)
+        result = rolling_volatility(
+            panel["close"], panel.index.get_level_values("instrument"), window=2
+        )
         assert np.isnan(result.iloc[0])
 
 
 class TestRollingStats:
     def test_rolling_mean(self, panel: pd.DataFrame) -> None:
-        result = rolling_mean(panel["close"], panel.index.get_level_values("instrument"), window=2)
+        result = rolling_mean(
+            panel["close"], panel.index.get_level_values("instrument"), window=2
+        )
         assert np.isnan(result.iloc[0])
         assert result.iloc[1] == pytest.approx(10.5)
 
     def test_rolling_std(self, panel: pd.DataFrame) -> None:
-        result = rolling_std(panel["close"], panel.index.get_level_values("instrument"), window=2)
+        result = rolling_std(
+            panel["close"], panel.index.get_level_values("instrument"), window=2
+        )
         assert np.isnan(result.iloc[0])
 
     def test_rolling_sum(self, panel: pd.DataFrame) -> None:
-        result = rolling_sum(panel["close"], panel.index.get_level_values("instrument"), window=2)
+        result = rolling_sum(
+            panel["close"], panel.index.get_level_values("instrument"), window=2
+        )
         assert np.isnan(result.iloc[0])
         assert result.iloc[1] == pytest.approx(10 + 11)
 
     def test_rolling_min(self, panel: pd.DataFrame) -> None:
-        result = rolling_min(panel["close"], panel.index.get_level_values("instrument"), window=2)
+        result = rolling_min(
+            panel["close"], panel.index.get_level_values("instrument"), window=2
+        )
         assert np.isnan(result.iloc[0])
         assert result.iloc[1] == pytest.approx(10.0)
 
     def test_rolling_max(self, panel: pd.DataFrame) -> None:
-        result = rolling_max(panel["close"], panel.index.get_level_values("instrument"), window=2)
+        result = rolling_max(
+            panel["close"], panel.index.get_level_values("instrument"), window=2
+        )
         assert np.isnan(result.iloc[0])
         assert result.iloc[1] == pytest.approx(11.0)
 
 
 class TestMA:
     def test_sma(self, panel: pd.DataFrame) -> None:
-        result = sma(panel["close"], panel.index.get_level_values("instrument"), window=2)
+        result = sma(
+            panel["close"], panel.index.get_level_values("instrument"), window=2
+        )
         assert np.isnan(result.iloc[0])
         assert result.iloc[1] == pytest.approx(10.5)
 
     def test_ema(self, panel: pd.DataFrame) -> None:
-        result = ema(panel["close"], panel.index.get_level_values("instrument"), window=2)
+        result = ema(
+            panel["close"], panel.index.get_level_values("instrument"), window=2
+        )
         # ewm(span=2) does not NaN on first obs — it uses the value itself
         assert result.iloc[0] == pytest.approx(10.0)
         assert 10.0 < result.iloc[1] < 11.0
 
     def test_wma(self, panel: pd.DataFrame) -> None:
-        result = wma(panel["close"], panel.index.get_level_values("instrument"), window=2)
+        result = wma(
+            panel["close"], panel.index.get_level_values("instrument"), window=2
+        )
         assert np.isnan(result.iloc[0])
         assert result.iloc[1] == pytest.approx(10.0 * 1 / 3 + 11.0 * 2 / 3)
 
 
 class TestPercentile:
     def test_rolling_rank(self, panel: pd.DataFrame) -> None:
-        result = rolling_rank(panel["close"], panel.index.get_level_values("instrument"), window=3)
+        result = rolling_rank(
+            panel["close"], panel.index.get_level_values("instrument"), window=3
+        )
         assert np.isnan(result.iloc[0])
 
     def test_rolling_zscore(self, panel: pd.DataFrame) -> None:
-        result = rolling_zscore(panel["close"], panel.index.get_level_values("instrument"), window=2)
+        result = rolling_zscore(
+            panel["close"], panel.index.get_level_values("instrument"), window=2
+        )
         # With window=2, min_periods=2, first obs has no prior data — > std=0 → fillna(0)
         assert result.iloc[0] == pytest.approx(0.0)
 

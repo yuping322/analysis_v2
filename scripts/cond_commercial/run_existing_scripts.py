@@ -8,6 +8,7 @@
    [2] 商业独有因子条件 IC (来自 cond_ic/explorer_v2.py 的 4 维 slicer 逻辑)
    [3] 写数据盘点 md (对应 cond_ic_run/DATA_INVENTORY.md)
 """
+
 from __future__ import annotations
 
 import sys
@@ -19,7 +20,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
 
-warnings.filterwarnings('ignore')
+warnings.filterwarnings("ignore")
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -35,24 +36,63 @@ from commercial_loader import load_market_panel
 
 # (Reused) cond_ic/explorer_financial.py 的 FINANCIAL_FACTORS
 FINANCIAL_FACTORS = [
-    "roa1", "roa2", "grossprofit", "gross_profitability", "delta_margin",
-    "yoy_eps", "yoy_roe", "yoy_bps", "yoy_ocfps", "yoy_op",
-    "yoy_np_q", "yoy_or_q", "yoy_op_q",
-    "yoy_orps", "yoy_tot_equity", "yoy_total_assets",
-    "total_asset_growth_rate", "net_asset_growth_rate",
-    "pbratio", "current_ratio", "super_quick_ratio", "quick_ratio",
-    "debt_to_equity_ratio", "debt_to_asset_ratio", "debt_asset_ratio",
-    "equity_ratio", "lt_debt_to_working_capital_ratio",
-    "leverage", "fixed_asset_ratio", "intangible_asset_ratio",
-    "operating_assets", "financial_liability_ratio",
-    "long_term_debt_ratio", "long_term_debt_to_asset_ratio",
-    "cash_to_current_liability", "moneycap_assets",
-    "accrual", "delta_roe", "delta_roa1", "delta_roa2",
-    "delta_lever", "dlta_liquid", "delta_turn",
-    "f_score", "m_score", "sue", "altman_z", "rfscore7", "maximum_margin",
-    "bps", "net_asset_per_share", "net_assets_per_share",
-    "retained_earnings", "retained_earnings_per_share", "net_debt",
+    "roa1",
+    "roa2",
+    "grossprofit",
+    "gross_profitability",
+    "delta_margin",
+    "yoy_eps",
+    "yoy_roe",
+    "yoy_bps",
+    "yoy_ocfps",
+    "yoy_op",
+    "yoy_np_q",
+    "yoy_or_q",
+    "yoy_op_q",
+    "yoy_orps",
+    "yoy_tot_equity",
+    "yoy_total_assets",
+    "total_asset_growth_rate",
+    "net_asset_growth_rate",
+    "pbratio",
+    "current_ratio",
+    "super_quick_ratio",
+    "quick_ratio",
+    "debt_to_equity_ratio",
+    "debt_to_asset_ratio",
+    "debt_asset_ratio",
+    "equity_ratio",
+    "lt_debt_to_working_capital_ratio",
+    "leverage",
+    "fixed_asset_ratio",
+    "intangible_asset_ratio",
+    "operating_assets",
+    "financial_liability_ratio",
+    "long_term_debt_ratio",
+    "long_term_debt_to_asset_ratio",
+    "cash_to_current_liability",
+    "moneycap_assets",
+    "accrual",
+    "delta_roe",
+    "delta_roa1",
+    "delta_roa2",
+    "delta_lever",
+    "dlta_liquid",
+    "delta_turn",
+    "f_score",
+    "m_score",
+    "sue",
+    "altman_z",
+    "rfscore7",
+    "maximum_margin",
+    "bps",
+    "net_asset_per_share",
+    "net_assets_per_share",
+    "retained_earnings",
+    "retained_earnings_per_share",
+    "net_debt",
 ]
+
 
 # ============== 复用 cond_ic/explorer_v2.py 里的 cs_ic_pair / _rank_axis1 ==============
 def cs_ic_pair(f_row: pd.Series, r_row: pd.Series):
@@ -85,7 +125,9 @@ def _rank_axis1(arr: np.ndarray) -> np.ndarray:
     return out
 
 
-def compute_ic_series_vectorized(fdf: pd.DataFrame, rdt: pd.DataFrame, mask_df: pd.DataFrame | None = None):
+def compute_ic_series_vectorized(
+    fdf: pd.DataFrame, rdt: pd.DataFrame, mask_df: pd.DataFrame | None = None
+):
     """(来自 cond_ic/explorer_v2.py) 按日截面 rank IC."""
     common = fdf.index.intersection(rdt.index)
     if len(common) == 0:
@@ -103,7 +145,11 @@ def compute_ic_series_vectorized(fdf: pd.DataFrame, rdt: pd.DataFrame, mask_df: 
         cols = mask_df.columns.intersection(cols)
         fdf = fdf[cols]
         rdt = rdt[cols]
-        if mask_df.shape != fdf.shape or not mask_df.index.equals(fdf.index) or not mask_df.columns.equals(fdf.columns):
+        if (
+            mask_df.shape != fdf.shape
+            or not mask_df.index.equals(fdf.index)
+            or not mask_df.columns.equals(fdf.columns)
+        ):
             try:
                 mask_df = mask_df.reindex(index=fdf.index, columns=fdf.columns)
             except Exception:
@@ -197,16 +243,29 @@ def step1_cond_fundamental_logic(start="2024-01-01", end="2026-07-01"):
             ic_std = float(ds.std(ddof=1)) if len(ds) > 1 else 0.0
             ic_ir = ic_mean / ic_std if ic_std > 0 else 0.0
             t_stat = ic_mean / (ic_std / np.sqrt(len(ds))) if ic_std > 0 else 0.0
-            p_val = 2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(ds) - 1)) if len(ds) > 2 else 1.0
+            p_val = (
+                2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(ds) - 1))
+                if len(ds) > 2
+                else 1.0
+            )
             n_train = int(len(ds) * 0.6)
-            tr = ds.iloc[:n_train]; te = ds.iloc[n_train:]
-            rows.append({
-                "factor": fname, "slicer": "_GLOBAL_", "slice": "_ALL_",
-                "n_dates": len(ds), "ic_mean": ic_mean, "ic_ir": ic_ir,
-                "ic_p_value": float(p_val), "pos_frac": float((ds > 0).mean()),
-                "train_ic": float(tr.mean()), "test_ic": float(te.mean()),
-                "source_script": "cond_ic/explorer_financial.py (复用)",
-            })
+            tr = ds.iloc[:n_train]
+            te = ds.iloc[n_train:]
+            rows.append(
+                {
+                    "factor": fname,
+                    "slicer": "_GLOBAL_",
+                    "slice": "_ALL_",
+                    "n_dates": len(ds),
+                    "ic_mean": ic_mean,
+                    "ic_ir": ic_ir,
+                    "ic_p_value": float(p_val),
+                    "pos_frac": float((ds > 0).mean()),
+                    "train_ic": float(tr.mean()),
+                    "test_ic": float(te.mean()),
+                    "source_script": "cond_ic/explorer_financial.py (复用)",
+                }
+            )
         except Exception as e:
             print(f"  [ERR] {fname}: {e}")
 
@@ -234,11 +293,21 @@ def step2_cond_ic_explorer_v2_logic(start="2024-01-01", end="2026-07-01"):
     high_cov = cat["coverage"] >= 0.3
     targets = []
     # 商业独有高 cov
-    targets += list(cat[not_local & high_cov].sort_values("coverage", ascending=False)["factor"])
+    targets += list(
+        cat[not_local & high_cov].sort_values("coverage", ascending=False)["factor"]
+    )
     # alpha101 高 cov top 15
-    targets += list(cat[not_local & cat["factor"].str.startswith("alpha101_")].sort_values("coverage", ascending=False).head(15)["factor"])
+    targets += list(
+        cat[not_local & cat["factor"].str.startswith("alpha101_")]
+        .sort_values("coverage", ascending=False)
+        .head(15)["factor"]
+    )
     # alpha191 top 5
-    targets += list(cat[not_local & cat["factor"].str.startswith("alpha191_")].sort_values("coverage", ascending=False).head(5)["factor"])
+    targets += list(
+        cat[not_local & cat["factor"].str.startswith("alpha191_")]
+        .sort_values("coverage", ascending=False)
+        .head(5)["factor"]
+    )
     targets = list(dict.fromkeys(targets))
     print(f"目标因子: {len(targets)}")
 
@@ -254,7 +323,11 @@ def step2_cond_ic_explorer_v2_logic(start="2024-01-01", end="2026-07-01"):
     # 复用 slicers (cond_ic/slicers.py)
     print("构建 slicer (复用 cond_ic/slicers.py)...")
     all_s = build_all_slicers(start, end)
-    slicer_names = [n for n, s in all_s.items() if s is not None and n in {"market_cap_q5", "pb_q5", "pe_q5", "ps_q5"}]
+    slicer_names = [
+        n
+        for n, s in all_s.items()
+        if s is not None and n in {"market_cap_q5", "pb_q5", "pe_q5", "ps_q5"}
+    ]
     print(f"  使用: {slicer_names}")
     masks = {}
     for sname in slicer_names:
@@ -297,22 +370,37 @@ def step2_cond_ic_explorer_v2_logic(start="2024-01-01", end="2026-07-01"):
                     s = float(valid.std(ddof=1)) if len(valid) > 1 else 0.0
                     ir = m / s if s > 0 else 0.0
                     t_stat = m / (s / np.sqrt(len(valid))) if s > 0 else 0.0
-                    p_val = 2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(valid) - 1)) if len(valid) > 2 else 1.0
-                    tr = valid[:n_train]; te = valid[n_train:]
-                    rows.append({
-                        "factor": fname, "slicer": "_GLOBAL_", "slice": "_ALL_",
-                        "n_dates": len(valid), "ic_mean": m, "ic_ir": ir,
-                        "ic_p_value": float(p_val), "pos_frac": float(np.mean(valid > 0)),
-                        "train_ic": float(tr.mean()), "test_ic": float(te.mean()),
-                        "source_script": "cond_ic/explorer_v2.py (复用)",
-                    })
+                    p_val = (
+                        2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(valid) - 1))
+                        if len(valid) > 2
+                        else 1.0
+                    )
+                    tr = valid[:n_train]
+                    te = valid[n_train:]
+                    rows.append(
+                        {
+                            "factor": fname,
+                            "slicer": "_GLOBAL_",
+                            "slice": "_ALL_",
+                            "n_dates": len(valid),
+                            "ic_mean": m,
+                            "ic_ir": ir,
+                            "ic_p_value": float(p_val),
+                            "pos_frac": float(np.mean(valid > 0)),
+                            "train_ic": float(tr.mean()),
+                            "test_ic": float(te.mean()),
+                            "source_script": "cond_ic/explorer_v2.py (复用)",
+                        }
+                    )
             # 切片 IC
             for sname, s_masks in masks.items():
                 for slice_name, m in s_masks.items():
                     if m is None or m.empty:
                         continue
                     try:
-                        m_al = m.reindex(index=cd, columns=cc).fillna(False).astype(bool)
+                        m_al = (
+                            m.reindex(index=cd, columns=cc).fillna(False).astype(bool)
+                        )
                     except Exception:
                         continue
                     if m_al.values.sum() < 1000:
@@ -326,20 +414,35 @@ def step2_cond_ic_explorer_v2_logic(start="2024-01-01", end="2026-07-01"):
                     s_v = float(valid.std(ddof=1)) if len(valid) > 1 else 0.0
                     ir_v = m_v / s_v if s_v > 0 else 0.0
                     t_stat = m_v / (s_v / np.sqrt(len(valid))) if s_v > 0 else 0.0
-                    p_val = 2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(valid) - 1)) if len(valid) > 2 else 1.0
-                    tr = valid[:n_train]; te = valid[n_train:]
-                    rows.append({
-                        "factor": fname, "slicer": sname, "slice": str(slice_name),
-                        "n_dates": len(valid), "ic_mean": m_v, "ic_ir": ir_v,
-                        "ic_p_value": float(p_val), "pos_frac": float(np.mean(valid > 0)),
-                        "train_ic": float(tr.mean()), "test_ic": float(te.mean()),
-                        "source_script": "cond_ic/explorer_v2.py (复用)",
-                    })
+                    p_val = (
+                        2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(valid) - 1))
+                        if len(valid) > 2
+                        else 1.0
+                    )
+                    tr = valid[:n_train]
+                    te = valid[n_train:]
+                    rows.append(
+                        {
+                            "factor": fname,
+                            "slicer": sname,
+                            "slice": str(slice_name),
+                            "n_dates": len(valid),
+                            "ic_mean": m_v,
+                            "ic_ir": ir_v,
+                            "ic_p_value": float(p_val),
+                            "pos_frac": float(np.mean(valid > 0)),
+                            "train_ic": float(tr.mean()),
+                            "test_ic": float(te.mean()),
+                            "source_script": "cond_ic/explorer_v2.py (复用)",
+                        }
+                    )
         except Exception as e:
             print(f"  [ERR] {fname}: {e}")
         n_done += 1
         if n_done % 5 == 0:
-            print(f"  [{n_done}/{len(targets)}] elapsed={time.time()-t0:.0f}s rows={len(rows)}")
+            print(
+                f"  [{n_done}/{len(targets)}] elapsed={time.time() - t0:.0f}s rows={len(rows)}"
+            )
 
     if not rows:
         return None
@@ -356,7 +459,9 @@ def step2_cond_ic_explorer_v2_logic(start="2024-01-01", end="2026-07-01"):
 def step3_cond_ic_run_inventory():
     """[3] 对应 cond_ic_run/DATA_INVENTORY.md: 写商业数据健康度盘点 md."""
     print("\n" + "=" * 70)
-    print("[3/3] 写 COND_IC_RUN_COMMERCIAL_INVENTORY.md (对应 cond_ic_run/DATA_INVENTORY.md)")
+    print(
+        "[3/3] 写 COND_IC_RUN_COMMERCIAL_INVENTORY.md (对应 cond_ic_run/DATA_INVENTORY.md)"
+    )
     print("=" * 70)
     cat = pd.read_csv(OUT / "catalog.csv")
     lines = []
@@ -369,7 +474,9 @@ def step3_cond_ic_run_inventory():
     L("")
     L("| 指标 | 商业 | 本地 (cond_ic_run 原版对照) |")
     L("|---|---|---|")
-    L("| 总文件 | 3677 (factors_YYYYMMDD.parquet × 年分区) | (本地 FactorCache 单一 schema) |")
+    L(
+        "| 总文件 | 3677 (factors_YYYYMMDD.parquet × 年分区) | (本地 FactorCache 单一 schema) |"
+    )
     L("| 唯一因子列 | 2356 | 108 (cond_ic 原列表) |")
     L("| 时间窗 | 2017~2026-07-21 | 2024~2026 |")
     L(f"| cov ≥ 0.5 高覆盖因子 | {(cat['coverage'] >= 0.5).sum()} | 39 (原) |")
@@ -382,9 +489,15 @@ def step3_cond_ic_run_inventory():
     L("")
     L("| 因子 | 类别 | coverage | NaN 比例 |")
     L("|---|---|---|---|")
-    prime = cat[(~cat["in_local_cache"]) & (cat["coverage"] >= 0.3)].sort_values("coverage", ascending=False).head(20)
+    prime = (
+        cat[(~cat["in_local_cache"]) & (cat["coverage"] >= 0.3)]
+        .sort_values("coverage", ascending=False)
+        .head(20)
+    )
     for _, r in prime.iterrows():
-        L(f"| `{r['factor']}` | {r['category']} | {r['coverage']:.2f} | {r['nan_ratio']:.2f} |")
+        L(
+            f"| `{r['factor']}` | {r['category']} | {r['coverage']:.2f} | {r['nan_ratio']:.2f} |"
+        )
     L("")
 
     L("## 3. 已知问题 (与原版 DATA_INVENTORY.md 平行)")
@@ -424,7 +537,7 @@ def main():
     step1_cond_fundamental_logic()
     step2_cond_ic_explorer_v2_logic()
     step3_cond_ic_run_inventory()
-    print(f"\n总耗时: {time.time()-t0:.0f}s")
+    print(f"\n总耗时: {time.time() - t0:.0f}s")
     print("[OK] 三套脚本逻辑复用完毕")
 
 

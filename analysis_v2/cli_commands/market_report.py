@@ -15,14 +15,20 @@ import argparse
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
+
+if TYPE_CHECKING:
+    # 运行时在 _cmd_report 内部懒加载（避免 CLI 启动就拉起因子/评估栈），
+    # 但下面几个函数的形参标注需要这两个名字可解析。
+    from analysis_v2.core import FactorCache
+    from analysis_v2.evaluation.statistics import FactorEval
 
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
-from analysis_v2.core.config import TEMP_REPORTS_DIR
+from analysis_v2.core.config import TEMP_MARKET_STATE_DIR, TEMP_REPORTS_DIR
 
 DEFAULT_REPORT_PATH = TEMP_REPORTS_DIR
 
@@ -128,7 +134,11 @@ def _cmd_report(args: argparse.Namespace) -> int:
         # 4. Factor Performance
         if "factor" in categories:
             sections.append("### 4. Factor Performance")
-            sections.append(_section_factor_perf(cache,FactorEval(), latest_date, days=WINDOW_DAYS.get("1w", 7)))
+            sections.append(
+                _section_factor_perf(
+                    cache, FactorEval(), latest_date, days=WINDOW_DAYS.get("1w", 7)
+                )
+            )
             sections.append("")
 
     # ── Regime detection ──────────────────────────────────────
@@ -148,7 +158,10 @@ def _cmd_report(args: argparse.Namespace) -> int:
         out_path = Path(args.output)
     else:
         from analysis_v2.core.config import TEMP_REPORTS_DIR
-        out_path = TEMP_REPORTS_DIR / f"market_report_{latest_date.strftime('%Y%m%d')}.md"
+
+        out_path = (
+            TEMP_REPORTS_DIR / f"market_report_{latest_date.strftime('%Y%m%d')}.md"
+        )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     from analysis_v2.core.md2html import write_md_and_html
 
@@ -156,12 +169,19 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
     if args.json:
         import json
-        print(json.dumps({
-            "report_path": str(out_path),
-            "latest_date": latest_date.strftime("%Y-%m-%d"),
-            "windows": windows,
-            "categories": categories,
-        }, ensure_ascii=False, indent=2))
+
+        print(
+            json.dumps(
+                {
+                    "report_path": str(out_path),
+                    "latest_date": latest_date.strftime("%Y-%m-%d"),
+                    "windows": windows,
+                    "categories": categories,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
     else:
         print(md_text)
         print(f"\n[Report saved to {out_path}]")
@@ -239,9 +259,9 @@ def _section_trend(close: pd.DataFrame) -> str:
         ret_5d = (series.iloc[-1] / series.iloc[-6]) - 1
         ret_20d = (series.iloc[-1] / series.iloc[-22]) - 1
         mu_60 = series.iloc[-60:].mean()
-        above_ma60 = (series.iloc[-1] > mu_60)
+        above_ma60 = series.iloc[-1] > mu_60
         lines.append(
-            f"- **{sym}**: 5d={ret_5d*100:+.1f}%, 20d={ret_20d*100:+.1f}%, "
+            f"- **{sym}**: 5d={ret_5d * 100:+.1f}%, 20d={ret_20d * 100:+.1f}%, "
             f"{'above' if above_ma60 else 'below'} MA60"
         )
     return "\n".join(lines) if lines else "(no index data)"
@@ -255,7 +275,9 @@ def _section_volatility(close: pd.DataFrame) -> str:
     rets = close.pct_change().iloc[-20:]
     daily_disp = rets.std(axis=1).mean()
     long_std = close.pct_change().iloc[-252:].std(axis=1).mean()
-    ratio = (daily_disp / long_std) if long_std and not pd.isna(long_std) else float("nan")
+    ratio = (
+        (daily_disp / long_std) if long_std and not pd.isna(long_std) else float("nan")
+    )
     label = "LOW" if ratio < 0.8 else "HIGH" if ratio > 1.2 else "NORMAL"
     lines = [
         f"- Cross-sectional daily std (20d): {daily_disp:.4f}",
@@ -269,7 +291,9 @@ def _section_flow(cache: FactorCache, start: str, end: str) -> str:
 
     Uses factor cache panels; if a panel isn't available we skip silently.
     """
-    lines: list[str] = ["(north-bound & margin flow requires optional tables — skipped)"]
+    lines: list[str] = [
+        "(north-bound & margin flow requires optional tables — skipped)"
+    ]
     return "\n".join(lines)
 
 
@@ -322,9 +346,7 @@ def _section_regime(close: pd.DataFrame) -> str:
     """Regime detection — uses MarketState history if available, else falls back."""
 
     # Try MarketState history first
-    state_file = (
-        TEMP_MARKET_STATE_DIR / "oos_validation.parquet"
-    )
+    state_file = TEMP_MARKET_STATE_DIR / "oos_validation.parquet"
     if state_file.exists():
         try:
             states = pd.read_parquet(state_file)
@@ -341,7 +363,10 @@ def _section_regime(close: pd.DataFrame) -> str:
     # Fallback: simple regime via timing_engine.RegimeDetector on HS300 proxy
     try:
         from analysis_v2.timing_engine.market_regime import RegimeDetector
-        candidate = INDEX_PROXIES[0] if INDEX_PROXIES[0] in close.columns else close.columns[0]
+
+        candidate = (
+            INDEX_PROXIES[0] if INDEX_PROXIES[0] in close.columns else close.columns[0]
+        )
         series = close[candidate].dropna()
         bars = [{"close": v, "high": v, "low": v} for v in series.iloc[-60:].tolist()]
         detector = RegimeDetector()
@@ -388,11 +413,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="逗号分隔的指标类别（默认全部 4 类）",
     )
     p.add_argument(
-        "--output", type=str, default=None,
+        "--output",
+        type=str,
+        default=None,
         help="Markdown 输出路径（默认写到 data_cache/temp/reports/）",
     )
     p.add_argument(
-        "--json", action="store_true",
+        "--json",
+        action="store_true",
         help="输出 JSON 元数据（report_path 等）而非 Markdown 全文",
     )
     p.set_defaults(handler=_cmd_report)

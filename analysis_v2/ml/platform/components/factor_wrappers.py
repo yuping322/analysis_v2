@@ -1,4 +1,5 @@
 """Factor wrappers — adapter components wrapping existing factors/."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -12,8 +13,12 @@ from analysis_v2.ml.platform import ComponentBase, ComponentMeta
 
 
 class Alpha158MA5(ComponentBase):
-    meta = ComponentMeta(name="alpha158_ma5", category="factor", lifecycle="CORE",
-                         description="5-period SMA of close (Alpha158)")
+    meta = ComponentMeta(
+        name="alpha158_ma5",
+        category="factor",
+        lifecycle="CORE",
+        description="5-period SMA of close (Alpha158)",
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
         close = ctx.panel("market_data")["close"]
@@ -23,8 +28,12 @@ class Alpha158MA5(ComponentBase):
 
 
 class Alpha158MA10(ComponentBase):
-    meta = ComponentMeta(name="alpha158_ma10", category="factor", lifecycle="CORE",
-                         description="10-period SMA of close (Alpha158)")
+    meta = ComponentMeta(
+        name="alpha158_ma10",
+        category="factor",
+        lifecycle="CORE",
+        description="10-period SMA of close (Alpha158)",
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
         close = ctx.panel("market_data")["close"]
@@ -34,8 +43,12 @@ class Alpha158MA10(ComponentBase):
 
 
 class Alpha158RSI(ComponentBase):
-    meta = ComponentMeta(name="alpha158_rsi", category="factor", lifecycle="CORE",
-                         description="14-period RSI")
+    meta = ComponentMeta(
+        name="alpha158_rsi",
+        category="factor",
+        lifecycle="CORE",
+        description="14-period RSI",
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
         close = ctx.panel("market_data")["close"]
@@ -54,8 +67,12 @@ class Alpha158RSI(ComponentBase):
 
 
 class Alpha158MACD(ComponentBase):
-    meta = ComponentMeta(name="alpha158_macd", category="factor", lifecycle="CORE",
-                         description="MACD (12, 26, 9)")
+    meta = ComponentMeta(
+        name="alpha158_macd",
+        category="factor",
+        lifecycle="CORE",
+        description="MACD (12, 26, 9)",
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
         close = ctx.panel("market_data")["close"]
@@ -70,8 +87,12 @@ class Alpha158MACD(ComponentBase):
 
 
 class MomentumFactor(ComponentBase):
-    meta = ComponentMeta(name="momentum_12m", category="factor", lifecycle="EXPERIMENTAL",
-                         description="12-month momentum return")
+    meta = ComponentMeta(
+        name="momentum_12m",
+        category="factor",
+        lifecycle="EXPERIMENTAL",
+        description="12-month momentum return",
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
         close = ctx.panel("market_data")["close"]
@@ -81,8 +102,12 @@ class MomentumFactor(ComponentBase):
 
 
 class VolatilityFactor(ComponentBase):
-    meta = ComponentMeta(name="volatility_20d", category="factor", lifecycle="CORE",
-                         description="20-day rolling volatility")
+    meta = ComponentMeta(
+        name="volatility_20d",
+        category="factor",
+        lifecycle="CORE",
+        description="20-day rolling volatility",
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
         close = ctx.panel("market_data")["close"]
@@ -96,8 +121,12 @@ class VolatilityFactor(ComponentBase):
 
 
 class BarraBeta(ComponentBase):
-    meta = ComponentMeta(name="barra_beta", category="factor", lifecycle="EXPERIMENTAL",
-                         description="Barra-style 60-day beta")
+    meta = ComponentMeta(
+        name="barra_beta",
+        category="factor",
+        lifecycle="EXPERIMENTAL",
+        description="Barra-style 60-day beta",
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
         close = ctx.panel("market_data")["close"]
@@ -116,11 +145,17 @@ class BarraBeta(ComponentBase):
 
 class RSRSSignal(ComponentBase):
     """RSRS slope × R² (18-day) — delegates to signal_wrappers."""
-    meta = ComponentMeta(name="rsrs_signal", category="signal", lifecycle="EXPERIMENTAL",
-                         description="RSRS slope × R² (18-day)")
+
+    meta = ComponentMeta(
+        name="rsrs_signal",
+        category="signal",
+        lifecycle="EXPERIMENTAL",
+        description="RSRS slope × R² (18-day)",
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
         from analysis_v2.ml.platform.components.signal_wrappers import (
             RSRSSignal as _RSRSSignal,
         )
+
         return _RSRSSignal().__call__(ctx)

@@ -81,11 +81,11 @@ if TYPE_CHECKING:
 
 
 def _ym(d: str | None) -> str | None:
-    """"2024-01-15"/"20240115" -> "202401"（tushare 月度端点要求的
+    """ "2024-01-15"/"20240115" -> "202401"（tushare 月度端点要求的
     start_month/end_month 格式）。"""
     if not d:
         return None
-    from ...core.date_utils import tushare_date  # noqa: PLC0415
+    from ...core.date_utils import tushare_date
 
     return tushare_date(d)[:6]
 
@@ -93,7 +93,7 @@ def _ym(d: str | None) -> str | None:
 def _year(d: str | None) -> str | None:
     if not d:
         return None
-    from ...core.date_utils import tushare_date  # noqa: PLC0415
+    from ...core.date_utils import tushare_date
 
     return tushare_date(d)[:4]
 
@@ -101,22 +101,22 @@ def _year(d: str | None) -> str | None:
 def _ts_date(d: str | None) -> str | None:
     if not d:
         return None
-    from ...core.date_utils import tushare_date  # noqa: PLC0415
+    from ...core.date_utils import tushare_date
 
     return tushare_date(d)
 
 
 def _month_col_to_date(series: pd.Series) -> pd.Series:
-    """"202401" -> "2024-01-01"（月度端点的 month 列统一转月初日期）。"""
-    import pandas as pd  # noqa: PLC0415
+    """ "202401" -> "2024-01-01"（月度端点的 month 列统一转月初日期）。"""
+    import pandas as pd
 
     s = series.astype(str)
     return pd.to_datetime(s, format="%Y%m", errors="coerce")
 
 
 def _quarter_col_to_date(series: pd.Series) -> pd.Series:
-    """"2026Q1" -> 该季度末日期（3/6/9/12 月最后一天）。"""
-    import pandas as pd  # noqa: PLC0415
+    """ "2026Q1" -> 该季度末日期（3/6/9/12 月最后一天）。"""
+    import pandas as pd
 
     def _one(q: object) -> pd.Timestamp | None:
         m = re.match(r"(\d{4})Q(\d)", str(q))
@@ -134,13 +134,20 @@ def _quarter_col_to_date(series: pd.Series) -> pd.Series:
 _CPI_COLUMNS = ["date", "cpi_yoy", "cpi_mom", "cpi_level", "_source"]
 
 
-def _fetch_cpi_data(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_cpi_data(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 pro.cn_cpi()，真实返回列：month, nt_val,
     nt_yoy, nt_mom, nt_accu, town_val, town_yoy, town_mom, town_accu,
     cnt_val, cnt_yoy, cnt_mom, cnt_accu（nt_=全国，town_=城市，cnt_=农村）。
     schema 只要全国口径：nt_val→cpi_level，nt_yoy→cpi_yoy，nt_mom→cpi_mom。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.cn_cpi(start_month=_ym(start), end_month=_ym(end))
     if raw is None or raw.empty:
@@ -163,12 +170,19 @@ def _fetch_cpi_data(source: Any, pro: Any, start: str | None, end: str | None, s
 _PPI_COLUMNS = ["date", "ppi_yoy", "ppi_mom", "_source"]
 
 
-def _fetch_ppi_data(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_ppi_data(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 pro.cn_ppi()，真实返回列（31 列，涵盖
     生产资料/生活资料细分）里的头两个就是全部工业品口径的 ppi_yoy/ppi_mom，
     与 schema 目标列同名，不需要 rename。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.cn_ppi(start_month=_ym(start), end_month=_ym(end))
     if raw is None or raw.empty:
@@ -187,18 +201,29 @@ def _fetch_ppi_data(source: Any, pro: Any, start: str | None, end: str | None, s
 # ==================== pmi_index ====================
 
 _PMI_COLUMNS = [
-    "date", "pmi_manufacturing", "pmi_non_manufacturing", "pmi_composite", "_source",
+    "date",
+    "pmi_manufacturing",
+    "pmi_non_manufacturing",
+    "pmi_composite",
+    "_source",
 ]
 
 
-def _fetch_pmi_index(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_pmi_index(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 pro.cn_pmi()，真实返回 65 列，月份列名
     是大写 "MONTH"（这张表其它所有列名也是大写的国家统计局代码，如
     PMI010000）。三个 headline 指标（国家统计局官方定义，与真实返回列核对
     过存在）：PMI010000=制造业PMI，PMI020100=非制造业PMI:商务活动，
     PMI030000=中国综合PMI:产出指数。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.cn_pmi(start_month=_ym(start), end_month=_ym(end))
     if raw is None or raw.empty:
@@ -228,7 +253,14 @@ def _fetch_pmi_index(source: Any, pro: Any, start: str | None, end: str | None, 
 _GDP_COLUMNS = ["date", "gdp", "gdp_yoy", "gdp_qoq", "_source"]
 
 
-def _fetch_gdp_data(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_gdp_data(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 pro.cn_gdp()，真实返回列：quarter（格式
     "2026Q1"）, gdp, gdp_yoy, pi, pi_yoy, si, si_yoy, ti, ti_yoy（pi/si/ti=
     第一/二/三产业）。gdp/gdp_yoy 与 schema 同名，不需要 rename。
@@ -238,7 +270,7 @@ def _fetch_gdp_data(source: Any, pro: Any, start: str | None, end: str | None, s
     gdp 本身已经是单季值，不是累积值，无法照搬那套推算逻辑）——不生造，
     留空。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.cn_gdp(start_year=_year(start), end_year=_year(end))
     if raw is None or raw.empty:
@@ -260,12 +292,19 @@ def _fetch_gdp_data(source: Any, pro: Any, start: str | None, end: str | None, s
 _M2_COLUMNS = ["date", "m2", "m2_yoy", "m1", "m1_yoy", "m0", "_source"]
 
 
-def _fetch_m2_supply(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_m2_supply(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 pro.cn_m()，真实返回列：month, m0, m0_yoy,
     m0_mom, m1, m1_yoy, m1_mom, m2, m2_yoy, m2_mom——m2/m2_yoy/m1/m1_yoy/m0
     与 schema 同名，不需要 rename。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.cn_m(start_month=_ym(start), end_month=_ym(end))
     if raw is None or raw.empty:
@@ -284,11 +323,22 @@ def _fetch_m2_supply(source: Any, pro: Any, start: str | None, end: str | None, 
 # ==================== social_financing ====================
 
 _SOCIAL_FINANCING_COLUMNS = [
-    "date", "total_amount", "total_yoy", "new_rmb_loans", "_source",
+    "date",
+    "total_amount",
+    "total_yoy",
+    "new_rmb_loans",
+    "_source",
 ]
 
 
-def _fetch_social_financing(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_social_financing(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """真实验证（2026-08-04）。走 pro.sf_month()，真实返回列只有 4 个：
     month, inc_month（当月社融增量）, inc_cumval（累计增量）,
     stk_endval（期末存量）——**没有同比字段，也没有人民币贷款细分**。
@@ -298,7 +348,7 @@ def _fetch_social_financing(source: Any, pro: Any, start: str | None, end: str |
     ak.macro_china_shrzgm()/ak.macro_china_new_financial_credit() 能提供
     这两个字段，见 `_akshare_macro.py`）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.sf_month(start_month=_ym(start), end_month=_ym(end))
     if raw is None or raw.empty:
@@ -317,8 +367,16 @@ def _fetch_social_financing(source: Any, pro: Any, start: str | None, end: str |
 # ==================== shibor_rate ====================
 
 _SHIBOR_COLUMNS = [
-    "date", "shibor_overnight", "shibor_1w", "shibor_2w", "shibor_1m",
-    "shibor_3m", "shibor_6m", "shibor_9m", "shibor_1y", "_source",
+    "date",
+    "shibor_overnight",
+    "shibor_1w",
+    "shibor_2w",
+    "shibor_1m",
+    "shibor_3m",
+    "shibor_6m",
+    "shibor_9m",
+    "shibor_1y",
+    "_source",
 ]
 _SHIBOR_RENAME = {
     "on": "shibor_overnight",
@@ -332,13 +390,20 @@ _SHIBOR_RENAME = {
 }
 
 
-def _fetch_shibor_rate(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_shibor_rate(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """**未做真实调用验证**（IP 配额限制）。走 pro.shibor()。字段名
     date/on/1w/2w/1m/3m/6m/9m/1y 来自 Tushare 官方文档，这是最基础的免费
     端点之一，字段名多年未变，可信度较高，但严格说本轮没有发起过成功请求
     确认。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.shibor(start_date=_ts_date(start), end_date=_ts_date(end))
     if raw is None or raw.empty:
@@ -359,18 +424,32 @@ def _fetch_shibor_rate(source: Any, pro: Any, start: str | None, end: str | None
 # ==================== commodity_futures_daily ====================
 
 _COMMODITY_FUTURES_COLUMNS = [
-    "symbol", "date", "open", "high", "low", "close", "volume",
-    "open_interest", "_source",
+    "symbol",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "open_interest",
+    "_source",
 ]
 
 
-def _fetch_commodity_futures_daily(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: ARG001, PLR0913
+def _fetch_commodity_futures_daily(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """未在本轮重新真实调用（预算优先给了 macro 生态指标），但旧 adapter
     的 get_commodity_futures_daily()（tushare_adapter.py:2580）本身就是
     完整、正确的映射实现（trade_date→date, vol→volume, oi→open_interest），
     与同一文件里 stock_daily 一类的规范写法一致，可信度高，直接复用其逻辑。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_COMMODITY_FUTURES_COLUMNS)
@@ -413,7 +492,10 @@ def _fetch_commodity_futures_daily(source: Any, pro: Any, start: str | None, end
 _MELT_SOURCES: dict[str, tuple[Any, list[str]]] = {
     "cpi": (_fetch_cpi_data, ["cpi_yoy", "cpi_mom", "cpi_level"]),
     "ppi": (_fetch_ppi_data, ["ppi_yoy", "ppi_mom"]),
-    "pmi": (_fetch_pmi_index, ["pmi_manufacturing", "pmi_non_manufacturing", "pmi_composite"]),
+    "pmi": (
+        _fetch_pmi_index,
+        ["pmi_manufacturing", "pmi_non_manufacturing", "pmi_composite"],
+    ),
     "m2": (_fetch_m2_supply, ["m2", "m2_yoy", "m1", "m1_yoy", "m0"]),
     "shibor": (_fetch_shibor_rate, list(_SHIBOR_RENAME.values())),
     "gdp": (_fetch_gdp_data, ["gdp", "gdp_yoy"]),
@@ -421,8 +503,17 @@ _MELT_SOURCES: dict[str, tuple[Any, list[str]]] = {
 }
 
 
-def _melt_macro(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None, *, with_source: bool) -> pd.DataFrame:  # noqa: PLR0913
-    import pandas as pd  # noqa: PLC0415
+def _melt_macro(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+    *,
+    with_source: bool,
+) -> pd.DataFrame:
+    import pandas as pd
 
     frames = []
     for fn, cols in _MELT_SOURCES.values():
@@ -438,7 +529,11 @@ def _melt_macro(source: Any, pro: Any, start: str | None, end: str | None, symbo
             sub["indicator"] = col
             frames.append(sub[["date", "indicator", "value"]])
     if not frames:
-        cols = ["date", "indicator", "value", "_source"] if with_source else ["date", "indicator", "value"]
+        cols = (
+            ["date", "indicator", "value", "_source"]
+            if with_source
+            else ["date", "indicator", "value"]
+        )
         return pd.DataFrame(columns=cols)
     out = pd.concat(frames, ignore_index=True)
     if with_source:
@@ -446,7 +541,14 @@ def _melt_macro(source: Any, pro: Any, start: str | None, end: str | None, symbo
     return out
 
 
-def _fetch_macro_indicator(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: PLR0913
+def _fetch_macro_indicator(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """长表 melt：对每个已实现指标表的每个目标列单独生成一行
     (date, indicator=列名, value)。指标粒度到字段级（如 "cpi_yoy"、
     "shibor_1w"），不是旧 fetcher.py::_fetch_macro 那种粗粒度的
@@ -456,7 +558,14 @@ def _fetch_macro_indicator(source: Any, pro: Any, start: str | None, end: str | 
     return _melt_macro(source, pro, start, end, symbols, adjust, with_source=True)
 
 
-def _fetch_macro_series(source: Any, pro: Any, start: str | None, end: str | None, symbols: Sequence[str] | None, adjust: str | None) -> pd.DataFrame:  # noqa: PLR0913
+def _fetch_macro_series(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
     """同 macro_indicator，但 schema 没有 _source 列。"""
     return _melt_macro(source, pro, start, end, symbols, adjust, with_source=False)
 

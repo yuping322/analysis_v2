@@ -41,33 +41,46 @@ def _resolve_date_range(args: argparse.Namespace) -> tuple[str, str]:
 
 def _basic_stats(panel: pd.DataFrame) -> dict[str, Any]:
     if panel.empty:
-        return dict(n_dates=0, n_symbols=0, coverage=0, coverage_pct=0.0, nan_ratio=1.0, unique_values=0, date_span=None)
+        return {
+            "n_dates": 0,
+            "n_symbols": 0,
+            "coverage": 0,
+            "coverage_pct": 0.0,
+            "nan_ratio": 1.0,
+            "unique_values": 0,
+            "date_span": None,
+        }
     n_dates, n_symbols = panel.shape
     total = panel.size
     non_nan = int(panel.notna().sum().sum())
     nan_ratio = float(panel.isna().mean().mean())
     values = panel.values.ravel()
-    unique_values = int(pd.Series(values[~np.isnan(values)]).nunique()) if n_dates else 0
-    return dict(
-        n_dates=int(n_dates),
-        n_symbols=int(n_symbols),
-        coverage=non_nan,
-        coverage_pct=round(non_nan / total * 100, 1),
-        nan_ratio=round(nan_ratio, 4),
-        unique_values=unique_values,
-        date_span=f"{panel.index.min().strftime('%Y-%m-%d')} to {panel.index.max().strftime('%Y-%m-%d')}",
+    unique_values = (
+        int(pd.Series(values[~np.isnan(values)]).nunique()) if n_dates else 0
     )
+    return {
+        "n_dates": int(n_dates),
+        "n_symbols": int(n_symbols),
+        "coverage": non_nan,
+        "coverage_pct": round(non_nan / total * 100, 1),
+        "nan_ratio": round(nan_ratio, 4),
+        "unique_values": unique_values,
+        "date_span": f"{panel.index.min().strftime('%Y-%m-%d')} to {panel.index.max().strftime('%Y-%m-%d')}",
+    }
 
 
 def _value_distribution(panel: pd.DataFrame) -> dict[str, float]:
     if panel.empty:
-        return {f"{int(q*100)}%": float("nan") for q in _QUANTILES}
+        return {f"{int(q * 100)}%": float("nan") for q in _QUANTILES}
     values = panel.values.ravel()
     values = values[~np.isnan(values)]
     if len(values) == 0:
-        return {f"{int(q*100)}%": float("nan") for q in _QUANTILES}
+        return {f"{int(q * 100)}%": float("nan") for q in _QUANTILES}
     s = pd.Series(values)
-    return {f"{int(q*100)}%": float(s.quantile(q, interpolation="lower")) for q in _QUANTILES}
+    return {
+        f"{int(q * 100)}%": float(s.quantile(q, interpolation="lower"))
+        for q in _QUANTILES
+    }
 
 
 def _compute_performance(name: str, sample_date: str | None) -> dict[str, Any]:
@@ -81,13 +94,19 @@ def _compute_performance(name: str, sample_date: str | None) -> dict[str, Any]:
     end_date = sample_date
     if end_date is None:
         from analysis_v2.core.factor_cache import FactorCache
+
         cache = FactorCache()
         today = pd.Timestamp.now().strftime("%Y-%m-%d")
-        panel = cache.get(name, (pd.Timestamp.now() - pd.Timedelta(days=30)).strftime("%Y-%m-%d"), today)
+        panel = cache.get(
+            name,
+            (pd.Timestamp.now() - pd.Timedelta(days=30)).strftime("%Y-%m-%d"),
+            today,
+        )
         end_date = str(panel.index.max().date()) if not panel.empty else today
 
     try:
         from analysis_v2.core.factor_cache import FactorCache
+
         cache = FactorCache()
         panel = cache.get(name, end_date, end_date)
         symbols = (
@@ -100,14 +119,14 @@ def _compute_performance(name: str, sample_date: str | None) -> dict[str, Any]:
         t0 = time.perf_counter()
         FactorRegistry.compute_batch(name, symbols, end_date=end_date, serial=True)
         elapsed = time.perf_counter() - t0
-        return dict(
-            avg_compute_time=round(elapsed, 4),
-            slowest_date=end_date,
-            slowest_time=round(elapsed, 4),
-            total_compute_time=round(elapsed, 4),
-            sample_date=end_date,
-            n_sample_symbols=len(symbols),
-        )
+        return {
+            "avg_compute_time": round(elapsed, 4),
+            "slowest_date": end_date,
+            "slowest_time": round(elapsed, 4),
+            "total_compute_time": round(elapsed, 4),
+            "sample_date": end_date,
+            "n_sample_symbols": len(symbols),
+        }
     except Exception as e:
         return {"error": f"compute failed: {e}", "sample_date": end_date}
 
@@ -133,6 +152,7 @@ def _dependency_chain(name: str, seen: set[str] | None = None) -> dict[str, Any]
     if expr and not deps:
         try:
             from analysis_v2.factors import resolve_dependencies
+
             deps = resolve_dependencies(expr)
         except Exception:
             pass
@@ -175,7 +195,11 @@ def _schema_location(name: str) -> dict[str, Any]:
             for fp in sorted(date_dir.glob("factors_*.parquet")):
                 try:
                     if name in {f.name for f in pq.read_schema(fp)}:
-                        return {"source": str(fp), "column": name, "last_updated": date_dir.name}
+                        return {
+                            "source": str(fp),
+                            "column": name,
+                            "last_updated": date_dir.name,
+                        }
                 except Exception:
                     continue
     return {"column": name, "search_path": str(base)}
@@ -201,6 +225,7 @@ def _build_report(name: str, start: str, end: str) -> dict[str, Any]:
 def _render_markdown(report: dict[str, Any]) -> str:
     def q(v: Any) -> str:
         return f"{v:.4g}" if isinstance(v, float) and not math.isnan(v) else str(v)
+
     name = report["factor"]
     basic = report["basic_stats"]
     dist = report["value_distribution"]
@@ -215,13 +240,17 @@ def _render_markdown(report: dict[str, Any]) -> str:
     if basic["n_dates"] == 0:
         lines.append(f"- No data available in {dr['start']} -> {dr['end']}")
     else:
-        lines.append(f"- Coverage: {basic['coverage']} cells / {basic['n_dates']} dates x {basic['n_symbols']} symbols ({basic['coverage_pct']}%)")
+        lines.append(
+            f"- Coverage: {basic['coverage']} cells / {basic['n_dates']} dates x {basic['n_symbols']} symbols ({basic['coverage_pct']}%)"
+        )
         lines.append(f"- NaN ratio: {basic['nan_ratio'] * 100:.1f}%")
         lines.append(f"- Unique values: {basic['unique_values']}")
         lines.append(f"- Date span: {basic['date_span']}")
     lines.append("")
     lines.append("## Value Distribution (quantiles)")
-    non_nan_dist = {k: v for k, v in dist.items() if not (isinstance(v, float) and math.isnan(v))}
+    non_nan_dist = {
+        k: v for k, v in dist.items() if not (isinstance(v, float) and math.isnan(v))
+    }
     if non_nan_dist:
         lines.append("| Quantile | Value |")
         lines.append("|---|---|")
@@ -237,8 +266,12 @@ def _render_markdown(report: dict[str, Any]) -> str:
         lines.append(f"- {perf.get('note', 'Not measured')}")
     else:
         ns = perf.get("n_sample_symbols", "?")
-        lines.append(f"- Average compute time: {perf['avg_compute_time']}s (sampled {ns} symbols)")
-        lines.append(f"- Slowest date: {perf['slowest_date']} ({perf['slowest_time']}s)")
+        lines.append(
+            f"- Average compute time: {perf['avg_compute_time']}s (sampled {ns} symbols)"
+        )
+        lines.append(
+            f"- Slowest date: {perf['slowest_date']} ({perf['slowest_time']}s)"
+        )
         lines.append(f"- Total compute time: {perf['total_compute_time']}s")
     lines.append("")
     lines.append("## Dependency Chain")
@@ -251,7 +284,9 @@ def _render_markdown(report: dict[str, Any]) -> str:
         lines.append(f"- Column: `{schema['column']}`")
         lines.append(f"- Last updated: {schema['last_updated']}")
     else:
-        lines.append(f"- Column `{schema['column']}` not found in {schema.get('search_path', 'data_cache/factors')}")
+        lines.append(
+            f"- Column `{schema['column']}` not found in {schema.get('search_path', 'data_cache/factors')}"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -261,16 +296,22 @@ def _cmd_diagnose(args: argparse.Namespace) -> int:
     registered = True
     try:
         from analysis_v2.factors import FactorRegistry
+
         FactorRegistry.get(name)
     except ValueError:
         registered = False
     if not registered:
         from analysis_v2.core.factor_cache import FactorCache
+
         cache = FactorCache()
         if cache.get(name, start, end, ffill_days=0).empty:
             msg = f"Unknown factor: {name}"
             if args.json:
-                print(json.dumps({"factor": name, "error": msg}, indent=2, ensure_ascii=False))
+                print(
+                    json.dumps(
+                        {"factor": name, "error": msg}, indent=2, ensure_ascii=False
+                    )
+                )
             else:
                 print(f"Error: {msg}")
             return 1
@@ -279,7 +320,11 @@ def _cmd_diagnose(args: argparse.Namespace) -> int:
     except Exception as e:
         logger.exception("factor diagnose failed")
         if args.json:
-            print(json.dumps({"factor": name, "error": str(e)}, indent=2, ensure_ascii=False))
+            print(
+                json.dumps(
+                    {"factor": name, "error": str(e)}, indent=2, ensure_ascii=False
+                )
+            )
         else:
             print(f"Error: {e}")
         return 1
@@ -291,9 +336,14 @@ def _cmd_diagnose(args: argparse.Namespace) -> int:
 
 
 def register(sub: argparse._SubParsersAction) -> None:
-    p = sub.add_parser("diagnose", help="Diagnose single factor: NaN ratio, value distribution, compute time, dependency chain, schema location")
+    p = sub.add_parser(
+        "diagnose",
+        help="Diagnose single factor: NaN ratio, value distribution, compute time, dependency chain, schema location",
+    )
     p.add_argument("name", type=str, help="Factor name or alias (e.g. pb_ratio)")
-    p.add_argument("--date", type=str, help="Single date YYYY-MM-DD (default: last 7 trading days)")
+    p.add_argument(
+        "--date", type=str, help="Single date YYYY-MM-DD (default: last 7 trading days)"
+    )
     p.add_argument("--start", type=str, help="Start date YYYY-MM-DD (use with --end)")
     p.add_argument("--end", type=str, help="End date YYYY-MM-DD")
     p.add_argument("--json", action="store_true", help="Output JSON")

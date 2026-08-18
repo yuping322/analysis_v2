@@ -38,15 +38,15 @@ from analysis_v2.core.config import CACHE_DIR
 
 # 9 个在 2024-01-01 ~ 2026-06-01 全部有完整覆盖率的因子
 FACTORS: list[str] = [
-    "flow_net_mom_20",      # 20日资金净动量
-    "corr_c10_amt20",       # 量价相关性 (corr(close, amount, 20))
-    "corr_c10_vol60",       # 成交量相关性 (corr(close, volume, 60))
-    "llr_low_corr_amt",     # 低相关量价信号
-    "beta",                 # 风险暴露
-    "mom_1y",               # 一年动量
-    "momentum",             # 综合动量
-    "close_max_div_min_1m", # 月内振幅
-    "ln_volume_mean_1m",    # 对数成交量均值
+    "flow_net_mom_20",  # 20日资金净动量
+    "corr_c10_amt20",  # 量价相关性 (corr(close, amount, 20))
+    "corr_c10_vol60",  # 成交量相关性 (corr(close, volume, 60))
+    "llr_low_corr_amt",  # 低相关量价信号
+    "beta",  # 风险暴露
+    "mom_1y",  # 一年动量
+    "momentum",  # 综合动量
+    "close_max_div_min_1m",  # 月内振幅
+    "ln_volume_mean_1m",  # 对数成交量均值
 ]
 
 START = "2024-01-01"
@@ -66,6 +66,7 @@ logger = logging.getLogger("fusion_07")
 
 # ── 市场状态划分 ──────────────────────────────────────────
 
+
 def classify_regime(ohlcv: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """横截面 20d 波动率中位数 → 高/低波动二元状态.
 
@@ -83,8 +84,10 @@ def classify_regime(ohlcv: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 # ── IC / 权重工具 ─────────────────────────────────────────
 
-def ic_per_date(factor: pd.DataFrame, returns: pd.DataFrame,
-                eval_engine: FactorEval) -> pd.Series:
+
+def ic_per_date(
+    factor: pd.DataFrame, returns: pd.DataFrame, eval_engine: FactorEval
+) -> pd.Series:
     return eval_engine.ic(factor, returns, method="rank", min_stocks=IC_MIN_STOCKS)
 
 
@@ -109,7 +112,7 @@ def weights_softmax(scores: dict[str, float]) -> dict[str, float]:
     else:
         e = np.exp(arr - arr.max())
         w = e / e.sum()
-    return {k: float(v) for k, v in zip(keys, w)}
+    return {k: float(v) for k, v in zip(keys, w, strict=False)}
 
 
 def zscore_and_combine(
@@ -134,6 +137,7 @@ def zscore_and_combine(
 
 # ── 回测 ──────────────────────────────────────────────────
 
+
 def backtest_pnl(combined: pd.DataFrame, ret_panel: pd.DataFrame) -> pd.Series:
     dates = combined.index
     if len(dates) == 0:
@@ -157,13 +161,25 @@ def backtest_pnl(combined: pd.DataFrame, ret_panel: pd.DataFrame) -> pd.Series:
 
 def metrics(daily_ret: pd.Series) -> dict[str, float]:
     if daily_ret.empty:
-        return {"ann_ret": 0, "sharpe": 0, "max_dd": 0, "calmar": 0,
-                "monthly_win": 0, "n_days": 0}
+        return {
+            "ann_ret": 0,
+            "sharpe": 0,
+            "max_dd": 0,
+            "calmar": 0,
+            "monthly_win": 0,
+            "n_days": 0,
+        }
     r = daily_ret.dropna()
     n = len(r)
     if n == 0:
-        return {"ann_ret": 0, "sharpe": 0, "max_dd": 0, "calmar": 0,
-                "monthly_win": 0, "n_days": 0}
+        return {
+            "ann_ret": 0,
+            "sharpe": 0,
+            "max_dd": 0,
+            "calmar": 0,
+            "monthly_win": 0,
+            "n_days": 0,
+        }
     ann_ret = float(((1 + r).prod()) ** (252 / n) - 1)
     sharpe = float(r.mean() / r.std() * np.sqrt(252)) if r.std() > 0 else 0.0
     cum = (1 + r).cumprod()
@@ -183,6 +199,7 @@ def metrics(daily_ret: pd.Series) -> dict[str, float]:
 
 
 # ── 主流程 ──────────────────────────────────────────────
+
 
 def build_strategies(cache: FactorCache, eval_engine: FactorEval):
     factor_panels, ret_panel = cache.with_returns(FACTORS, START, END)
@@ -219,8 +236,9 @@ def build_strategies(cache: FactorCache, eval_engine: FactorEval):
         baseline_w[d] = {k: 1.0 / len(FACTORS) for k in FACTORS}
 
         # global_ic: 全局 IC-IR
-        global_scores = {k: ic_ir_weight(ic_series[k].loc[train_dates])
-                         for k in FACTORS}
+        global_scores = {
+            k: ic_ir_weight(ic_series[k].loc[train_dates]) for k in FACTORS
+        }
         global_w[d] = weights_softmax(global_scores)
 
         # fuzzy: 分状态 IC-IR + 软融合
@@ -247,8 +265,9 @@ def build_strategies(cache: FactorCache, eval_engine: FactorEval):
         n_state = int((train_mask == cur_state).sum())
         n_total = len(train_dates)
         share = min(0.8, n_state / max(n_total, 1)) if n_total > 0 else 0.0
-        fuzzy_raw = {k: share * chosen.get(k, 0) + (1 - share) * gw.get(k, 0)
-                     for k in FACTORS}
+        fuzzy_raw = {
+            k: share * chosen.get(k, 0) + (1 - share) * gw.get(k, 0) for k in FACTORS
+        }
         s = sum(fuzzy_raw.values())
         if s > 0:
             fuzzy_raw = {k: fuzzy_raw[k] / s for k in FACTORS}
@@ -260,10 +279,15 @@ def build_strategies(cache: FactorCache, eval_engine: FactorEval):
         if not sd:
             return pd.DataFrame()
         # 找到所有因子共有的符号列，合成时只使用这些列
-        common_symbols = sorted(set.intersection(
-            *(set(fp.columns) for fp in factor_panels.values()
-              if fp is not None and not fp.empty)
-        ))
+        common_symbols = sorted(
+            set.intersection(
+                *(
+                    set(fp.columns)
+                    for fp in factor_panels.values()
+                    if fp is not None and not fp.empty
+                )
+            )
+        )
         if not common_symbols:
             return pd.DataFrame()
         out = pd.DataFrame(index=ret_panel.index, columns=common_symbols, dtype=float)
@@ -276,9 +300,10 @@ def build_strategies(cache: FactorCache, eval_engine: FactorEval):
             w = wdict[sd[sd_idx]]
             combined = sum(
                 w[k] * factor_panels[k].loc[d].reindex(common_symbols).fillna(0)
-                for k in FACTORS if k in factor_panels
+                for k in FACTORS
+                if k in factor_panels
             )
-            out.loc[d] = combined.values if hasattr(combined, 'values') else combined
+            out.loc[d] = combined.values if hasattr(combined, "values") else combined
         return out
 
     base_full = _run_strategy(baseline_w)
@@ -320,19 +345,26 @@ def build_strategies(cache: FactorCache, eval_engine: FactorEval):
 
 # ── 输出 ────────────────────────────────────────────────
 
+
 def write_run_dir(content: dict, report_md: str) -> None:
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_dir = CACHE_DIR / "temp" / "research" / "fusion" / f"fusion_07_fuzzy_adaptive_{ts}"
+    run_dir = (
+        CACHE_DIR / "temp" / "research" / "fusion" / f"fusion_07_fuzzy_adaptive_{ts}"
+    )
     run_dir.mkdir(parents=True, exist_ok=True)
 
     (run_dir / "result.json").write_text(
-        json.dumps(content, ensure_ascii=False, indent=2, default=str))
+        json.dumps(content, ensure_ascii=False, indent=2, default=str)
+    )
     (run_dir / "report.md").write_text(report_md)
 
     try:
         sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=CACHE_DIR.parent, stderr=subprocess.DEVNULL, text=True).strip()
+            cwd=CACHE_DIR.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
     except Exception:
         sha = "unknown"
     manifest = {
@@ -343,13 +375,12 @@ def write_run_dir(content: dict, report_md: str) -> None:
         "timestamp": ts,
     }
     (run_dir / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2))
+        json.dumps(manifest, ensure_ascii=False, indent=2)
+    )
     print(f"\n结果已写入: {run_dir}")
 
 
-def render_report(
-    m: dict, sw: dict, n_high: int, n_low: int
-) -> str:
+def render_report(m: dict, sw: dict, n_high: int, n_low: int) -> str:
     lines: list[str] = []
     lines.append("# Fusion 07 — 模糊自适应融合\n")
     lines.append(f"- 数据范围: {START} → {END}")
@@ -371,7 +402,8 @@ def render_report(
             f"| {name} | {s.get('ann_ret', 0) * 100:+.2f}% | "
             f"{s.get('sharpe', 0):.3f} | {s.get('max_dd', 0) * 100:.2f}% | "
             f"{s.get('calmar', 0):.2f} | "
-            f"{s.get('monthly_win', 0) * 100:.1f}% | {s.get('n_days', 0)} |")
+            f"{s.get('monthly_win', 0) * 100:.1f}% | {s.get('n_days', 0)} |"
+        )
     lines.append("")
 
     lines.append("## 3. 各状态下权重分布 (模糊自适应平均权重)\n")
@@ -407,8 +439,7 @@ def render_report(
     # 权重差异摘要: 高低波动状态下权重最大的因子
     lines.append("### 附件: 高/低波动状态下权重差异最大的因子\n")
     if sw.get("high_vol") and sw.get("low_vol"):
-        diffs = {k: sw["high_vol"].get(k, 0) - sw["low_vol"].get(k, 0)
-                 for k in FACTORS}
+        diffs = {k: sw["high_vol"].get(k, 0) - sw["low_vol"].get(k, 0) for k in FACTORS}
         sorted_diff = sorted(diffs.items(), key=lambda x: -abs(x[1]))
         lines.append("| 因子 | high_vol - low_vol |")
         lines.append("|------|-------------------|")
@@ -437,7 +468,8 @@ def main() -> None:
     print("[2] 构建策略...")
     out = build_strategies(cache, eval_engine)
     report_md = render_report(
-        out, out["state_weights"], out["n_high_days"], out["n_low_days"])
+        out, out["state_weights"], out["n_high_days"], out["n_low_days"]
+    )
     print(report_md)
 
     content: dict = {

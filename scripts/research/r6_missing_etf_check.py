@@ -125,8 +125,7 @@ def load_etf_panel(codes: list[str]) -> pd.DataFrame:
     panel.index = pd.to_datetime(panel.index)
     panel = panel.sort_index()
     # Forward-fill small gaps
-    panel = panel.ffill(limit=3)
-    return panel
+    return panel.ffill(limit=3)
 
 
 def compute_correlation(a_series: pd.Series, b_series: pd.Series) -> dict:
@@ -141,6 +140,7 @@ def compute_correlation(a_series: pd.Series, b_series: pd.Series) -> dict:
     if len(ra) < 20:
         return {"pearson": None, "spearman": None, "n_obs": len(ra)}
     from scipy.stats import pearsonr, spearmanr
+
     pr = pearsonr(ra, rb)[0]
     sr = spearmanr(ra, rb)[0]
     return {"pearson": round(pr, 4), "spearman": round(sr, 4), "n_obs": len(ra)}
@@ -181,11 +181,7 @@ def build_report() -> str:
 
     # Load all codes we have
     full_panel = load_etf_panel(
-        [
-            v[1]
-            for v in SUBSTITUTES.values()
-            if v[1] is not None
-        ]
+        [v[1] for v in SUBSTITUTES.values() if v[1] is not None]
         + ["512010.SH", "159915.SZ", "159919.SZ"]
     )
 
@@ -224,9 +220,7 @@ def build_report() -> str:
 
     for code, (theme, sub_code, sub_name) in SUBSTITUTES.items():
         if sub_code is None:
-            lines.append(
-                f"| {code} {MISSING[code]} | {sub_name} | — | — | — |"
-            )
+            lines.append(f"| {code} {MISSING[code]} | {sub_name} | — | — | — |")
             continue
         # We can't compute correlation to the missing ETF (no data),
         # but we can compute correlation to similar existing ETFs
@@ -370,9 +364,7 @@ def build_report() -> str:
         ("512690.SH", "159928.SZ", "酒ETF ↔ 消费"),
     ]
 
-    pair_codes = list(set(
-        [c for pair in correlation_pairs for c in pair[:2]]
-    ))
+    pair_codes = list(set([c for pair in correlation_pairs for c in pair[:2]]))
     panel2 = load_etf_panel(pair_codes)
 
     for sub, similar, label in correlation_pairs:
@@ -393,20 +385,21 @@ def build_report() -> str:
     # Original 27 (v3_final)
     need_replacement = len(MISSING)
     already_covered = sum(
-        1 for code, (_, sub_code, _) in SUBSTITUTES.items()
-        if sub_code in OUR_POOL
+        1 for code, (_, sub_code, _) in SUBSTITUTES.items() if sub_code in OUR_POOL
     )
     etf_substitutes = sum(
-        1 for code, (_, sub_code, _) in SUBSTITUTES.items()
+        1
+        for code, (_, sub_code, _) in SUBSTITUTES.items()
         if sub_code is not None and sub_code not in OUR_POOL
     )
     index_proxies = sum(
-        1 for code, (_, sub_code, _) in SUBSTITUTES.items()
-        if sub_code is None
+        1 for code, (_, sub_code, _) in SUBSTITUTES.items() if sub_code is None
     )
 
     lines.append("- **10 missing ETFs** need replacement.")
-    lines.append(f"- **{already_covered}** are already covered by existing pool members:")
+    lines.append(
+        f"- **{already_covered}** are already covered by existing pool members:"
+    )
     lines.append("  - `161725` → `512690.SH` (酒ETF, already in pool)")
     lines.append("  - `515880` → `515050.SH` (通信ETF, already in pool)")
     lines.append(f"- **{etf_substitutes}** can be replaced with a different ETF code:")
@@ -414,7 +407,9 @@ def build_report() -> str:
     lines.append("  - `159992` → `159297.SZ` (创新药ETF)")
     lines.append("  - `159819` → `589090.SH` (科创AI ETF)")
     lines.append("  - `512720` → `516230.SH` (计算机ETF)")
-    lines.append("  - `159901` → `159915.SZ` (创业板ETF, already in pool → adds no new code)")
+    lines.append(
+        "  - `159901` → `159915.SZ` (创业板ETF, already in pool → adds no new code)"
+    )
     lines.append("  - `159841` → `159172.SZ` (养殖ETF)")
     lines.append(f"- **{index_proxies}** require industry index fallback (not ETF):")
     lines.append("  - `515220` → `881105.BJ` (煤炭开采加工 industry index)")
@@ -470,7 +465,9 @@ def build_report() -> str:
     lines.append("| — | 881279.BJ | 光伏设备 (行业指数) | Industry index proxy |")
 
     lines.append("")
-    lines.append(f"**Total**: {len(final_pool)} ETFs + 2 industry indices = functionally 27 positions.")
+    lines.append(
+        f"**Total**: {len(final_pool)} ETFs + 2 industry indices = functionally 27 positions."
+    )
     lines.append("")
 
     # ── 6. Final recommendation ────────────────────────────────────────
@@ -478,21 +475,35 @@ def build_report() -> str:
     lines.append("")
     lines.append("| Priority | Action | Impact |")
     lines.append("|----------|--------|--------|")
-    lines.append("| **P0** | Add `561660.SH` (军工ETF碳中和) to ETF download list | Replaces 512660 with >90% overlap |")
-    lines.append("| **P0** | Add `159297.SZ` (港股通创新药) to ETF download list | Replaces 159992, similar pharma innovation theme |")
-    lines.append("| **P0** | Add `589090.SH` (科创AI) to ETF download list | Replaces 159819, AI theme |")
-    lines.append("| **P0** | Add `516230.SH` (计算机ETF) to ETF download list | Replaces 512720 |")
-    lines.append("| **P0** | Add `159172.SZ` (养殖ETF) to ETF download list | Replaces 159841 |")
-    lines.append("| **P1** | Load industry index `881105.BJ` for coal proxy | Replaces 515220 — no ETF substitute available |")
-    lines.append("| **P1** | Load industry index `881279.BJ` for PV proxy | Replaces 515790 — no ETF substitute available |")
-    lines.append("| **Already ✅** | 161725→512690.SH, 515880→515050.SH, 159901→159915.SZ | Already in pool, no action needed |")
+    lines.append(
+        "| **P0** | Add `561660.SH` (军工ETF碳中和) to ETF download list | Replaces 512660 with >90% overlap |"
+    )
+    lines.append(
+        "| **P0** | Add `159297.SZ` (港股通创新药) to ETF download list | Replaces 159992, similar pharma innovation theme |"
+    )
+    lines.append(
+        "| **P0** | Add `589090.SH` (科创AI) to ETF download list | Replaces 159819, AI theme |"
+    )
+    lines.append(
+        "| **P0** | Add `516230.SH` (计算机ETF) to ETF download list | Replaces 512720 |"
+    )
+    lines.append(
+        "| **P0** | Add `159172.SZ` (养殖ETF) to ETF download list | Replaces 159841 |"
+    )
+    lines.append(
+        "| **P1** | Load industry index `881105.BJ` for coal proxy | Replaces 515220 — no ETF substitute available |"
+    )
+    lines.append(
+        "| **P1** | Load industry index `881279.BJ` for PV proxy | Replaces 515790 — no ETF substitute available |"
+    )
+    lines.append(
+        "| **Already ✅** | 161725→512690.SH, 515880→515050.SH, 159901→159915.SZ | Already in pool, no action needed |"
+    )
     lines.append("")
 
     lines.append("---")
     lines.append("")
-    lines.append(
-        "*Report generated by scripts/research/r6_missing_etf_check.py*"
-    )
+    lines.append("*Report generated by scripts/research/r6_missing_etf_check.py*")
 
     return "\n".join(lines)
 
@@ -525,7 +536,9 @@ def main():
         "already_covered": ["512690.SH", "515050.SH", "159915.SZ"],
     }
     json_path = OUT / "result.json"
-    json_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    json_path.write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     print(f"JSON summary written to {json_path}")
 
     manifest = {

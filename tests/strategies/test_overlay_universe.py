@@ -43,9 +43,7 @@ class TestUniverseOverlay:
 
     def test_noop_when_filter_empty(self) -> None:
         overlay = UniverseOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.universe_filter = {}
         result = overlay.apply(weights, meta, _FakeContext())
@@ -86,9 +84,7 @@ class TestUniverseOverlay:
 
     def test_returns_new_dataframe(self) -> None:
         overlay = UniverseOverlay()
-        weights = pd.DataFrame(
-            {"A": [0.1]}, index=pd.to_datetime(["2024-01-15"])
-        )
+        weights = pd.DataFrame({"A": [0.1]}, index=pd.to_datetime(["2024-01-15"]))
         meta = _FakeMeta()
         meta.universe_filter = {"name": "hs300"}
         ctx = _FakeContext()

@@ -6,6 +6,7 @@ and Almgren-Chriss temporary/permanent impact model (for production use).
 Reference:
   Almgren & Chriss (2001), "Optimal Execution of Portfolio Transactions"
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -176,7 +177,11 @@ def estimate_capacity(
             prev_aum = aum_scenarios[i - 1]
             prev_sharpe = sharpe_decay[i - 1]
             curr_sharpe = sharpe_decay[i]
-            ratio = (threshold - curr_sharpe) / (prev_sharpe - curr_sharpe) if prev_sharpe != curr_sharpe else 0.5
+            ratio = (
+                (threshold - curr_sharpe) / (prev_sharpe - curr_sharpe)
+                if prev_sharpe != curr_sharpe
+                else 0.5
+            )
             return prev_aum + ratio * (aum - prev_aum)
     return None
 

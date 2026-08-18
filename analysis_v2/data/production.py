@@ -62,9 +62,10 @@ class _NewStackLiveSource:
     """
 
     def call(self, method: str, *args: object, **kwargs: object) -> object:
-        from .sources.live_operations import NewStackLiveOperations  # noqa: PLC0415
+        from .sources.live_operations import NewStackLiveOperations
 
         return NewStackLiveOperations().call(method, *args, **kwargs)
+
 
 ALL_MIXINS: tuple[type[DomainMixin], ...] = (
     MarketDataMixin,
@@ -95,7 +96,7 @@ def build_production_view(
     `_NewStackLiveSource()`（转发给 `NewStackLiveOperations`，见该类
     docstring）；测试或未来替换实现时可以显式传别的。
     """
-    from ..schemas import (  # noqa: PLC0415
+    from ..schemas import (
         _load_all_operation_defs,
         _load_all_table_defs,
     )

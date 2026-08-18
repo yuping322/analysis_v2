@@ -9,6 +9,7 @@ _TRADING_DAYS_PER_MONTH=21 换算，唯一换算点见 unified_types.UnifiedConf
 注意：reporting/oos_certificate 放 evaluate() 内部延迟加载，
 避免 Layer 1 强制引入 Layer 2 的回测依赖。
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -40,7 +41,11 @@ class OOSGateWrapper(Gate):
         return "oos"
 
     def _build_walk_forward_config(self, horizon: int) -> Any:
-        if self._train_days is None and self._test_days is None and self._embargo_days is None:
+        if (
+            self._train_days is None
+            and self._test_days is None
+            and self._embargo_days is None
+        ):
             return None
 
         kwargs: dict[str, Any] = {"purge": horizon}
@@ -78,7 +83,7 @@ class OOSGateWrapper(Gate):
             )
             ctx.cache["oos_raw_result"] = oos_result
 
-            result = GR(
+            return GR(
                 gate_name=self.name,
                 passed=oos_result.pass_gate,
                 score=float(oos_result.oos_sharpe),
@@ -98,10 +103,10 @@ class OOSGateWrapper(Gate):
                 payload=oos_result,
             )
 
-            return result
 
         except Exception as e:
             from analysis_v2.evaluation.unified_types import GateResult as GR
+
             return GR(
                 gate_name=self.name,
                 passed=False,

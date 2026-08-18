@@ -89,17 +89,25 @@ def compute_orthogonality(
         )
 
     eigenvalues = _compute_eigenvalues(corr_values)
-    enb = float(np.sum(eigenvalues) ** 2 / np.sum(eigenvalues ** 2)) if np.sum(eigenvalues ** 2) > 1e-12 else 1.0
+    enb = (
+        float(np.sum(eigenvalues) ** 2 / np.sum(eigenvalues**2))
+        if np.sum(eigenvalues**2) > 1e-12
+        else 1.0
+    )
 
     max_corr = float(max(abs(v) for v in triu_vals))
     mean_abs_corr = float(np.mean(np.abs(triu_vals)))
-    redundancy_ratio = float(np.mean([1 for v in triu_vals if abs(v) > max_correlation]))
+    redundancy_ratio = float(
+        np.mean([1 for v in triu_vals if abs(v) > max_correlation])
+    )
 
     failures = []
     if max_corr > max_correlation:
         failures.append(f"max correlation {max_corr:.3f} > {max_correlation}")
     if redundancy_ratio > max_redundancy_ratio:
-        failures.append(f"redundancy ratio {redundancy_ratio:.1%} > {max_redundancy_ratio:.0%}")
+        failures.append(
+            f"redundancy ratio {redundancy_ratio:.1%} > {max_redundancy_ratio:.0%}"
+        )
 
     return OrthogonalityResult(
         effective_number_of_bets=enb,

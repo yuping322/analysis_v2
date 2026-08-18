@@ -89,7 +89,7 @@ if TYPE_CHECKING:
 def _ts_date(d: str | None) -> str | None:
     if not d:
         return None
-    from ...core.date_utils import tushare_date  # noqa: PLC0415, TID252
+    from ...core.date_utils import tushare_date
 
     return tushare_date(d)
 
@@ -105,13 +105,13 @@ _DRAGON_TIGER_COLUMNS = [
 ]
 
 
-def _fetch_dragon_tiger(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_dragon_tiger(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-04）。见文件头注释——修正了旧 adapter buy/sell 死
     代码 rename 为真实字段 l_buy/l_sell。single-day 调用用 trade_date（与
@@ -121,7 +121,7 @@ def _fetch_dragon_tiger(  # noqa: PLR0913
     rank 由该表的 TableDef.transform（_assign_rank_within_date）统一补，
     不在这里算。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     ts_date = _ts_date(start) or _ts_date(end)
     if not ts_date:
@@ -156,7 +156,7 @@ def _fetch_limit_list_raw(pro: Any, ts_date: str) -> pd.DataFrame:
     """`limit_data`/`limit_up_pool`/`limit_down_pool`/`limit_stats` 共用同
     一个远程调用（`pro.limit_list_d()`，单日全市场涨跌停明细），各表只是
     对同一份返回结果做不同的过滤/改列名/聚合——不是四次独立的远程请求。"""
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.limit_list_d(trade_date=ts_date)
     if raw is None or raw.empty:
@@ -167,26 +167,34 @@ def _fetch_limit_list_raw(pro: Any, ts_date: str) -> pd.DataFrame:
 
 
 _LIMIT_DATA_COLUMNS = [
-    "date", "symbol", "limit_type", "limit_times", "first_time", "last_time",
-    "open_times", "turnover_rate", "float_mkt_cap", "_source",
+    "date",
+    "symbol",
+    "limit_type",
+    "limit_times",
+    "first_time",
+    "last_time",
+    "open_times",
+    "turnover_rate",
+    "float_mkt_cap",
+    "_source",
 ]
 _LIMIT_TYPE_MAP = {"U": "up", "D": "down", "Z": "break"}
 
 
-def _fetch_limit_data(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_limit_data(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-05，trade_date=20260803）。三种 limit 状态
     （U/D/Z）都保留，映射成 limit_type=up/down/break（对应本表 TableDef 的
     `aliases=("get_limit_up_pool","get_limit_down_pool")`——这是
     limit_up_pool/limit_down_pool 的底层明细表）。limit_reason 是已知缺口，
     见文件头注释，不编造。"""
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     ts_date = _ts_date(start) or _ts_date(end)
     if not ts_date:
@@ -205,25 +213,34 @@ def _fetch_limit_data(  # noqa: PLR0913
 
 
 _LIMIT_UP_POOL_COLUMNS = [
-    "date", "symbol", "name", "limit_times", "first_limit_time",
-    "last_limit_time", "open_times", "limit_reason", "turnover_rate",
-    "float_mkt_cap", "pool_type", "_source",
+    "date",
+    "symbol",
+    "name",
+    "limit_times",
+    "first_limit_time",
+    "last_limit_time",
+    "open_times",
+    "limit_reason",
+    "turnover_rate",
+    "float_mkt_cap",
+    "pool_type",
+    "_source",
 ]
 
 
-def _fetch_limit_up_pool(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_limit_up_pool(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-05）。只取 limit=='U' 的行。`pool_type` 这个维度
     在旧 adapter（akshare 侧）对应"今日/昨日/强势/次新"等多个不同股池接口，
     但 tushare 的 `limit_list_d()` 只有一种"当日涨停"口径，固定填
     `pool_type="today"`，不冒充其它池子。"""
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     ts_date = _ts_date(start) or _ts_date(end)
     if not ts_date:
@@ -234,7 +251,9 @@ def _fetch_limit_up_pool(  # noqa: PLR0913
     df = df[df["limit"] == "U"].copy()
     if df.empty:
         return pd.DataFrame(columns=_LIMIT_UP_POOL_COLUMNS)
-    df = df.rename(columns={"first_time": "first_limit_time", "last_time": "last_limit_time"})
+    df = df.rename(
+        columns={"first_time": "first_limit_time", "last_time": "last_limit_time"}
+    )
     df["limit_reason"] = pd.NA
     df["pool_type"] = "today"
     df["_source"] = "tushare"
@@ -244,22 +263,28 @@ def _fetch_limit_up_pool(  # noqa: PLR0913
 
 
 _LIMIT_DOWN_POOL_COLUMNS = [
-    "date", "symbol", "name", "limit_time", "limit_reason", "turnover_rate", "_source",
+    "date",
+    "symbol",
+    "name",
+    "limit_time",
+    "limit_reason",
+    "turnover_rate",
+    "_source",
 ]
 
 
-def _fetch_limit_down_pool(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_limit_down_pool(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-05）。只取 limit=='D' 的行。真实数据里 D 行的
     first_time 几乎全是 NaN（跌停封住后不再有"首次触及"这个概念更新，只有
     last_time 稳定有值），limit_time 用 last_time，不用 first_time。"""
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     ts_date = _ts_date(start) or _ts_date(end)
     if not ts_date:
@@ -279,24 +304,28 @@ def _fetch_limit_down_pool(  # noqa: PLR0913
 
 
 _LIMIT_STATS_COLUMNS = [
-    "date", "limit_up_count", "limit_down_count", "break_upboard_count",
-    "break_downboard_count", "_source",
+    "date",
+    "limit_up_count",
+    "limit_down_count",
+    "break_upboard_count",
+    "break_downboard_count",
+    "_source",
 ]
 
 
-def _fetch_limit_stats(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_limit_stats(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
-    symbols: Sequence[str] | None,  # noqa: ARG001
-    adjust: str | None,  # noqa: ARG001
+    symbols: Sequence[str] | None,
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实验证（2026-08-05）。对同一次 limit_list_d() 返回结果按 limit 列
     做本地计数——Source 对自己刚拉回来的数据整形，不是读别的表算衍生数据，
     不违反"Source 不做跨表派生"。break_downboard_count 恒为 0，是已知缺口
     不是漏算，见文件头注释。"""
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     ts_date = _ts_date(start) or _ts_date(end)
     if not ts_date:

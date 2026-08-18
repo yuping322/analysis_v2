@@ -136,13 +136,16 @@ class TestNeutralizeComponent:
         fp = pipeline_context.panel("factor_panel")
         df = fp.reset_index().rename(columns={"symbol": "stock_id"})
         winsor = winsorize_cross_section(
-            df, ["factor_col_1", "factor_col_2", "factor_col_3"],
+            df,
+            ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
         imputed, _ = impute_factors(
-            winsor, ["factor_col_1", "factor_col_2", "factor_col_3"],
+            winsor,
+            ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
         std_rank, _ = standardize_factors(
-            imputed, ["factor_col_1", "factor_col_2", "factor_col_3"],
+            imputed,
+            ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
 
         ctx = pipeline_context.with_panel("standardized_factors", std_rank)
@@ -199,7 +202,8 @@ class TestWinsorizeCrossSection:
     def test_basic(self, flat_factor_panel: pd.DataFrame) -> None:
         df = flat_factor_panel
         result = winsorize_cross_section(
-            df, ["factor_col_1", "factor_col_2", "factor_col_3"],
+            df,
+            ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
         assert isinstance(result, pd.DataFrame)
         assert len(result) == len(df)
@@ -210,11 +214,13 @@ class TestWinsorizeCrossSection:
             winsorize_cross_section(df, ["nonexistent"])
 
     def test_single_date(self) -> None:
-        df = pd.DataFrame({
-            "date": ["2024-01-01"] * 5,
-            "stock_id": list("ABCDE"),
-            "factor1": [1.0, 2.0, 3.0, 4.0, 100.0],  # outlier
-        })
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-01"] * 5,
+                "stock_id": list("ABCDE"),
+                "factor1": [1.0, 2.0, 3.0, 4.0, 100.0],  # outlier
+            }
+        )
         result = winsorize_cross_section(df, ["factor1"], mad_multiplier=3.0)
         # outlier should be clipped
         assert result["factor1"].max() < 100.0
@@ -224,19 +230,22 @@ class TestImputeFactors:
     def test_basic(self, flat_factor_panel: pd.DataFrame) -> None:
         df = flat_factor_panel
         result, weights = impute_factors(
-            df, ["factor_col_1", "factor_col_2", "factor_col_3"],
+            df,
+            ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
         assert isinstance(result, pd.DataFrame)
         assert isinstance(weights, dict)
         assert all(w in (0.5, 1.0) for w in weights.values())
 
     def test_no_nan(self) -> None:
-        df = pd.DataFrame({
-            "date": ["2024-01-01"] * 3,
-            "stock_id": list("ABC"),
-            "factor1": [1.0, 2.0, 3.0],
-        })
-        result, weights = impute_factors(df, ["factor1"])
+        df = pd.DataFrame(
+            {
+                "date": ["2024-01-01"] * 3,
+                "stock_id": list("ABC"),
+                "factor1": [1.0, 2.0, 3.0],
+            }
+        )
+        result, _weights = impute_factors(df, ["factor1"])
         assert result["factor1"].isna().sum() == 0
 
 
@@ -244,7 +253,8 @@ class TestStandardizeFactors:
     def test_basic(self, flat_factor_panel: pd.DataFrame) -> None:
         df = flat_factor_panel
         df_rank, df_zscore = standardize_factors(
-            df, ["factor_col_1", "factor_col_2", "factor_col_3"],
+            df,
+            ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
         assert isinstance(df_rank, pd.DataFrame)
         assert isinstance(df_zscore, pd.DataFrame)
@@ -261,7 +271,8 @@ class TestNeutralizeFactors:
         df = flat_factor_panel
         # First standardize
         df_rank, _ = standardize_factors(
-            df, ["factor_col_1", "factor_col_2", "factor_col_3"],
+            df,
+            ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
         result = neutralize_factors(df_rank, ["factor_col_1"])
         assert isinstance(result, pd.DataFrame)
@@ -272,7 +283,8 @@ class TestAddTemporalFeatures:
     def test_basic(self, flat_factor_panel: pd.DataFrame) -> None:
         df = flat_factor_panel
         result, new_cols = add_temporal_features(
-            df, ["factor_col_1", "factor_col_2"],
+            df,
+            ["factor_col_1", "factor_col_2"],
         )
         assert isinstance(result, pd.DataFrame)
         assert isinstance(new_cols, list)

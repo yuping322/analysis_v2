@@ -24,11 +24,19 @@ from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.core.store import StoreManager
 from analysis_v2.schemas import TABLES, get_table_schema
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 PROJ = Path(__file__).resolve().parent.parent.parent
-SRC = PROJ / "data_cache" / "market_data" / "limit_up_pool_tushare" / "limit_up_all.parquet"
+SRC = (
+    PROJ
+    / "data_cache"
+    / "market_data"
+    / "limit_up_pool_tushare"
+    / "limit_up_all.parquet"
+)
 
 
 def main() -> int:
@@ -61,11 +69,15 @@ def main() -> int:
     # 按 date 分区写入
     store = StoreManager(MARKET_DATA_DIR, table_registry=TABLES)
     total = 0
-    for date_val, grp in data.groupby(data["date"].dt.date if hasattr(data["date"], "dt") else data["date"]):
+    for date_val, grp in data.groupby(
+        data["date"].dt.date if hasattr(data["date"], "dt") else data["date"]
+    ):
         date_str = str(date_val)
         grp_clean = grp.drop(columns=["date"], errors="ignore")
         grp_clean["date"] = pd.Timestamp(date_str)
-        n = store.upsert_write("limit_up_pool_tushare", grp_clean, partition_value=date_str)
+        n = store.upsert_write(
+            "limit_up_pool_tushare", grp_clean, partition_value=date_str
+        )
         if n:
             total += n
 

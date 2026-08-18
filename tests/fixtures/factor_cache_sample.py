@@ -39,7 +39,9 @@ def build_sample_factor_cache(root: Path) -> dict:
     documented in the contract, not just the single-file case.
     """
     dates = pd.bdate_range(START_DATE, periods=N_DATES)
-    assert all(d.year == YEAR for d in dates), "fixture must stay within one year partition"
+    assert all(d.year == YEAR for d in dates), (
+        "fixture must stay within one year partition"
+    )
 
     rng = np.random.default_rng(42)
     factors_dir = root / "factors"

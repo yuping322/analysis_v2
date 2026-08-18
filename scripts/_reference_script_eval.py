@@ -8,7 +8,7 @@
     avail  = do("factor_availability", start="2026-06-01")
     result = do("assess_market",       preset="4d", start="2026-06-01")
     ic     = do("eval_ic",             factors=["pb_ratio"], start="2026-06-01")
-    
+
 或者逐一导入具体函数，见下面演示。
 
 演示:
@@ -87,7 +87,11 @@ def main():
         end="2026-07-01",
     )
     if not ic_result.empty:
-        print(ic_result[["factor", "ic_mean", "ic_ir", "total_score", "grade"]].to_string())
+        print(
+            ic_result[
+                ["factor", "ic_mean", "ic_ir", "total_score", "grade"]
+            ].to_string()
+        )
     else:
         print("  （空结果 — 可能是数据范围不足 15 个交易日）")
 

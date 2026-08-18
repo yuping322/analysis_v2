@@ -16,6 +16,7 @@ API 调用：
         factor_names, results_p1_df, start, end, top_n=50
     )
 """
+
 from __future__ import annotations
 
 import argparse
@@ -81,6 +82,7 @@ def compute_trend_for_factors(
     """
     if cache is None:
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
     if rets_panel is None or close_panel is None:
         ohlcv = cache.load_market_panel(start, end)
@@ -88,7 +90,8 @@ def compute_trend_for_factors(
             close_panel = ohlcv.get("close")
         if rets_panel is None:
             if close_panel is None or close_panel.empty:
-                raise RuntimeError("load_market_panel 返回空 close 面板")
+                msg = "load_market_panel 返回空 close 面板"
+                raise RuntimeError(msg)
             rets_panel = close_panel.shift(-1) / close_panel - 1
 
     # 排序拿 top_n
@@ -106,9 +109,15 @@ def compute_trend_for_factors(
     valid_factor_dates = panel.index[panel.notna().any(axis=1)]
     zero_dates = sorted(set(panel.index) - set(valid_factor_dates))
     if len(valid_factor_dates) < MIN_HALF_DATES * 2:
-        raise RuntimeError(f"valid dates too few for half-split: {len(valid_factor_dates)}")
+        raise RuntimeError(
+            f"valid dates too few for half-split: {len(valid_factor_dates)}"
+        )
     mid_idx = len(valid_factor_dates) // 2
-    mid_date = valid_factor_dates[mid_idx] if mid_idx < len(valid_factor_dates) else valid_factor_dates[-1]
+    mid_date = (
+        valid_factor_dates[mid_idx]
+        if mid_idx < len(valid_factor_dates)
+        else valid_factor_dates[-1]
+    )
     # Use the actual trading calendar split on valid dates only
     rets_h1 = rets_panel.loc[rets_panel.index <= mid_date]
     rets_h2 = rets_panel.loc[rets_panel.index > mid_date]
@@ -116,6 +125,7 @@ def compute_trend_for_factors(
         raise RuntimeError(f"halves too short: h1={len(rets_h1)}, h2={len(rets_h2)}")
 
     from analysis_v2.evaluation import FactorEval
+
     evaluator = FactorEval()
 
     # Resume: 若 out_path 存在则加载已完成的因子，跳过它们
@@ -126,21 +136,26 @@ def compute_trend_for_factors(
             prev_df = pd.read_csv(out_path)
             if "factor" in prev_df.columns:
                 # 只算"已经完整跑过"的（至少有 ir_h1 / ir_h2 / empty_h1 之一）
-                done = prev_df[prev_df.get("ir_h1", pd.Series(dtype=float)).notna()
-                              | prev_df.get("empty_h1", pd.Series(dtype=float)).notna()
-                              | prev_df.get("n_h1", pd.Series(dtype=float)).notna()]
+                done = prev_df[
+                    prev_df.get("ir_h1", pd.Series(dtype=float)).notna()
+                    | prev_df.get("empty_h1", pd.Series(dtype=float)).notna()
+                    | prev_df.get("n_h1", pd.Series(dtype=float)).notna()
+                ]
                 done_factors = set(done["factor"].tolist())
                 rows = prev_df.to_dict("records")
-                logger.info(f"Resume: {len(done_factors)} factors already done, "
-                            f"skipping them")
+                logger.info(
+                    f"Resume: {len(done_factors)} factors already done, skipping them"
+                )
         except Exception as e:
             logger.warning(f"Resume load failed: {e}; starting from scratch")
 
     t0 = time.time()
     n_already = len(done_factors)
     todo = [name for name in top_list if name not in done_factors]
-    logger.info(f"Total {len(top_list)} factors, {n_already} already done, "
-                f"{len(todo)} to compute")
+    logger.info(
+        f"Total {len(top_list)} factors, {n_already} already done, "
+        f"{len(todo)} to compute"
+    )
     for i, name in enumerate(todo):
         try:
             panel = cache.get(name, start, end)
@@ -199,9 +214,7 @@ def compute_trend_for_factors(
             except Exception as e:
                 # BUG 7 修复 c：真未知异常 — 记下来不要静默
                 ename = type(e).__name__
-                logger.warning(
-                    f"ic unexpected {name}/{half_label}: {ename}: {e}"
-                )
+                logger.warning(f"ic unexpected {name}/{half_label}: {ename}: {e}")
                 rec.pop(f"med_stocks_{half_label}", None)
                 rec[f"empty_{half_label}"] = 3
                 continue
@@ -226,8 +239,10 @@ def compute_trend_for_factors(
         if done_count % checkpoint_every == 0 or done_count == len(todo):
             elapsed = time.time() - t0
             total_done = n_already + done_count
-            logger.info(f"  trend [{total_done}/{len(top_list)}]"
-                        f" (+{done_count}/{len(todo)} this session) {elapsed:.0f}s")
+            logger.info(
+                f"  trend [{total_done}/{len(top_list)}]"
+                f" (+{done_count}/{len(todo)} this session) {elapsed:.0f}s"
+            )
             # 增量写盘
             if out_path is not None:
                 try:
@@ -243,28 +258,44 @@ def main() -> int:
         level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
     )
     ap = argparse.ArgumentParser()
-    ap.add_argument("--eval-dir", required=True,
-                    help="full-scan run 目录 (含 results_p1_top.csv)")
-    ap.add_argument("--top-n", type=int, default=50,
-                    help="仅对前 N 个因子算趋势 (默认 50)")
+    ap.add_argument(
+        "--eval-dir", required=True, help="full-scan run 目录 (含 results_p1_top.csv)"
+    )
+    ap.add_argument(
+        "--top-n", type=int, default=50, help="仅对前 N 个因子算趋势 (默认 50)"
+    )
     ap.add_argument("--start", default=DEFAULT_START)
     ap.add_argument("--end", default=DEFAULT_END)
-    ap.add_argument("--out", default=None,
-                    help="输出 CSV (默认 <eval-dir>/trend_half_split.csv)")
-    ap.add_argument("--use-raw-csv", action="store_true",
-                    help="用 results_p1.csv (含低 n_dates 因子) 而非 results_p1_top.csv")
-    ap.add_argument("--checkpoint-every", type=int, default=5,
-                    help="每多少个因子写一次 CSV (默认 5, 支持中断 resume)")
+    ap.add_argument(
+        "--out", default=None, help="输出 CSV (默认 <eval-dir>/trend_half_split.csv)"
+    )
+    ap.add_argument(
+        "--use-raw-csv",
+        action="store_true",
+        help="用 results_p1.csv (含低 n_dates 因子) 而非 results_p1_top.csv",
+    )
+    ap.add_argument(
+        "--checkpoint-every",
+        type=int,
+        default=5,
+        help="每多少个因子写一次 CSV (默认 5, 支持中断 resume)",
+    )
     args = ap.parse_args()
 
     eval_dir = Path(args.eval_dir)
     # 优先用 results_p1_top.csv (已过滤 min-dates & coverage, 比 raw 干净得多)
-    p1_csv = eval_dir / "results_p1_top.csv" if not args.use_raw_csv else eval_dir / "results_p1.csv"
+    p1_csv = (
+        eval_dir / "results_p1_top.csv"
+        if not args.use_raw_csv
+        else eval_dir / "results_p1.csv"
+    )
     if not p1_csv.exists():
         # fallback to raw if _top not present
         fallback = eval_dir / "results_p1.csv"
         if fallback.exists():
-            print(f"Warning: {p1_csv} not found, fall back to {fallback}", file=sys.stderr)
+            print(
+                f"Warning: {p1_csv} not found, fall back to {fallback}", file=sys.stderr
+            )
             p1_csv = fallback
         else:
             print(f"Error: neither {p1_csv} nor {fallback} found", file=sys.stderr)

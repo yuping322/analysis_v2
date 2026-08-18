@@ -94,11 +94,15 @@ class TestApplyCostsStampTaxDirection:
         """
         gross_returns, turnover = sample_inputs
         costs_sell = TradingCosts(
-            commission=0.001, slippage=0.001, stamp_tax=0.001,
+            commission=0.001,
+            slippage=0.001,
+            stamp_tax=0.001,
             stamp_tax_direction="sell",
         )
         costs_both = TradingCosts(
-            commission=0.001, slippage=0.001, stamp_tax=0.001,
+            commission=0.001,
+            slippage=0.001,
+            stamp_tax=0.001,
             stamp_tax_direction="both",
         )
         _, cost_sell = apply_costs(gross_returns, turnover, costs_sell)
@@ -112,7 +116,9 @@ class TestApplyCostsStampTaxDirection:
         # On current code both series are identical -> delta is all zeros.
         # After fix, delta should equal expected_delta (full-turnover stamp).
         np.testing.assert_allclose(
-            actual_delta.values, expected_delta.values, atol=1e-12,
+            actual_delta.values,
+            expected_delta.values,
+            atol=1e-12,
             err_msg=(
                 "stamp_tax_direction='both' must add stamp_tax on the buy "
                 "side; got identical cost to 'sell' (bug: direction ignored)."
@@ -128,7 +134,9 @@ class TestApplyCostsStampTaxDirection:
         """
         gross_returns, turnover = sample_inputs
         costs_invalid = TradingCosts(
-            commission=0.001, slippage=0.001, stamp_tax=0.001,
+            commission=0.001,
+            slippage=0.001,
+            stamp_tax=0.001,
             stamp_tax_direction="unknown",
         )
         # This must NOT silently succeed. Either raise ValueError or warn.
@@ -183,7 +191,9 @@ class TestRollingCorrBehavior:
                 f"after warmup; expected 1.0 everywhere."
             )
             np.testing.assert_allclose(
-                tail_vals, np.ones_like(tail_vals), atol=1e-9,
+                tail_vals,
+                np.ones_like(tail_vals),
+                atol=1e-9,
                 err_msg=f"Diagonal correlation for {sym!r} should be 1.0.",
             )
 
@@ -253,8 +263,7 @@ class TestZeroVarianceRowSilentNaN:
         # All values must be NaN because std is 0 (not 0.0, which would
         # mean a real rank of 0).
         assert result.isna().all().all(), (
-            "All-equal row must produce all-NaN cross_zscore; got "
-            f"\n{result}"
+            f"All-equal row must produce all-NaN cross_zscore; got \n{result}"
         )
         # Specifically: no value should silently become 0.0 (which would
         # corrupt downstream rank-sum / zscore aggregation).
@@ -273,8 +282,7 @@ class TestZeroVarianceRowSilentNaN:
         result = cross_zscore(df)
         # Only one non-NaN value per row -> std=0 -> NaN.
         assert result["A"].isna().all(), (
-            "cross_zscore on a single-value row should be NaN; got "
-            f"\n{result['A']}"
+            f"cross_zscore on a single-value row should be NaN; got \n{result['A']}"
         )
         assert result["B"].isna().all()
 
@@ -298,7 +306,9 @@ class TestZeroVarianceRowSilentNaN:
         # pandas .rank(pct=True, method='average') -> 2/3 for n=3 ties.
         expected = 2.0 / 3.0
         np.testing.assert_allclose(
-            result.values, expected, atol=1e-9,
+            result.values,
+            expected,
+            atol=1e-9,
             err_msg=(
                 f"All-equal row safe_rank should be 2/3 (n=3 average pct); "
                 f"got \n{result}"

@@ -36,7 +36,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("backfill_val")
 
 FACTORS_ROOT = Path("data_cache/factors")
@@ -68,8 +70,7 @@ def load_stock_valuation(date_str: str) -> pd.DataFrame | None:
             return None
         df["symbol"] = df["symbol"].astype(str).str.lower()
         df = df.drop_duplicates(subset="symbol", keep="last")
-        df = df.set_index("symbol")
-        return df
+        return df.set_index("symbol")
     except Exception as e:
         logger.warning("Error reading %s: %s", fp, e)
         return None
@@ -189,7 +190,12 @@ def main():
         logger.warning("No date dirs found in %s for %s..%s", FACTORS_ROOT, s_dt, e_dt)
         return
 
-    logger.info("Found %d dates to backfill (%s .. %s)", len(date_dirs), date_dirs[0], date_dirs[-1])
+    logger.info(
+        "Found %d dates to backfill (%s .. %s)",
+        len(date_dirs),
+        date_dirs[0],
+        date_dirs[-1],
+    )
 
     t0 = time.time()
     total_cells = 0
@@ -213,7 +219,10 @@ def main():
     elapsed = time.time() - t0
     logger.info(
         "Done in %.1fs. Filled %d cells (across %d dates). %d dates had NaN but couldn't fill.",
-        elapsed, total_cells, n_success, n_fail,
+        elapsed,
+        total_cells,
+        n_success,
+        n_fail,
     )
 
 

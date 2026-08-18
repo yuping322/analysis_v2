@@ -1,4 +1,5 @@
 """Tests for analysis_v2.data.concept_industry_mapping."""
+
 from __future__ import annotations
 
 import pytest
@@ -23,9 +24,7 @@ class TestConceptIndustryMapping:
     def test_each_concept_has_at_least_one_industry(self):
         mapping = load_concept_industry_mapping()
         for concept, industries in mapping.items():
-            assert len(industries) > 0, (
-                f"Concept '{concept}' has no mapped industries"
-            )
+            assert len(industries) > 0, f"Concept '{concept}' has no mapped industries"
 
     def test_industry_concept_reverse_non_empty(self):
         ic = get_industry_concept_map()

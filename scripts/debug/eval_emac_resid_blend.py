@@ -25,6 +25,7 @@
   results.csv   # alpha × period × weight
   report.md
 """
+
 from __future__ import annotations
 
 import argparse
@@ -42,7 +43,7 @@ _SCRIPTS_DIR = _REPO_ROOT / "scripts" / "debug"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from eval_jincang_strict import (  # type: ignore  # noqa: E402
+from eval_jincang_strict import (  # type: ignore
     ALPHA_FUNCS,
     load_etf_close,
     load_stock_ohlcv,
@@ -50,23 +51,24 @@ from eval_jincang_strict import (  # type: ignore  # noqa: E402
     run_beta_alpha_with_alpha,
 )
 
-from analysis_v2.backtesting.etf_backtest import _compute_metrics  # noqa: E402
-from analysis_v2.cli_commands.etf import (  # noqa: E402
+from analysis_v2.backtesting.etf_backtest import _compute_metrics
+from analysis_v2.cli_commands.etf import (
     _load_hs300_pit,
     _load_index_pit,
     _load_industry_map,
     _merge_pit,
 )
-from analysis_v2.core import FactorCache  # noqa: E402
-from analysis_v2.core.config import TEMP_DIR  # noqa: E402
-from analysis_v2.core.run_context import init_run_context  # noqa: E402
+from analysis_v2.core import FactorCache
+from analysis_v2.core.config import TEMP_DIR
+from analysis_v2.core.run_context import init_run_context
 
 EMAC_FACTORS = ["emac_10", "emac_20", "emac_60", "emac_120"]
 WEIGHTS = [0.5, 1.0, 2.0]
 
 
-def per_day_ols_residual(target: pd.DataFrame, control: pd.DataFrame,
-                          min_stocks: int = 30) -> pd.DataFrame:
+def per_day_ols_residual(
+    target: pd.DataFrame, control: pd.DataFrame, min_stocks: int = 30
+) -> pd.DataFrame:
     """每日截面 OLS: target ~ control, 返回残差面板."""
     common_dates = target.index.intersection(control.index)
     common_syms = target.columns.intersection(control.columns).unique()
@@ -96,9 +98,11 @@ def rank_pct(panel: pd.DataFrame) -> pd.DataFrame:
 
 def standardize_for_blend(panel: pd.DataFrame) -> pd.DataFrame:
     """把因子面板变成 cross-section comparable 的尺度."""
-    return panel.sub(panel.mean(axis=1), axis=0).div(
-        panel.std(axis=1).replace(0, np.nan), axis=0
-    ).fillna(0.0)
+    return (
+        panel.sub(panel.mean(axis=1), axis=0)
+        .div(panel.std(axis=1).replace(0, np.nan), axis=0)
+        .fillna(0.0)
+    )
 
 
 def main(start="2020-01-01", end="2026-06-30"):
@@ -110,12 +114,12 @@ def main(start="2020-01-01", end="2026-06-30"):
 
     conn = duckdb.connect()
     etf_close, etf_volume = load_etf_close(conn, start, end)
-    print(f"[n5] etf_close={etf_close.shape} [{time.time()-t0:.0f}s]")
+    print(f"[n5] etf_close={etf_close.shape} [{time.time() - t0:.0f}s]")
 
     hs300_pit = _load_hs300_pit(conn)
     zz500_pit = _load_index_pit(conn, "000905.SH")
     wide_pit = _merge_pit(hs300_pit, zz500_pit) if zz500_pit else hs300_pit
-    print(f"[n5] wide PIT: {len(wide_pit)} dates [{time.time()-t0:.0f}s]")
+    print(f"[n5] wide PIT: {len(wide_pit)} dates [{time.time() - t0:.0f}s]")
 
     all_syms: set[str] = set()
     for s in wide_pit.values():
@@ -123,11 +127,13 @@ def main(start="2020-01-01", end="2026-06-30"):
     print(f"[n5] union of symbols: {len(all_syms)}")
 
     panel = load_stock_ohlcv(conn, list(all_syms), "2019-06-01", end, min_obs=120)
-    print(f"[n5] OHLCV panel={panel.shape} [{time.time()-t0:.0f}s]")
+    print(f"[n5] OHLCV panel={panel.shape} [{time.time() - t0:.0f}s]")
     conn.close()
 
     stock_close, stock_volume = panel_to_close_volume(panel)
-    mask = (stock_close.index >= pd.Timestamp(start)) & (stock_close.index <= pd.Timestamp(end))
+    mask = (stock_close.index >= pd.Timestamp(start)) & (
+        stock_close.index <= pd.Timestamp(end)
+    )
     stock_close = stock_close.loc[mask]
     stock_volume = stock_volume.loc[mask]
     print(f"[n5] stock_close={stock_close.shape}")
@@ -150,17 +156,22 @@ def main(start="2020-01-01", end="2026-06-30"):
         df.columns = [str(c).upper() for c in df.columns]
         df = df.reindex(index=stock_close.index, columns=stock_close.columns)
         emac_panels[f] = df
-        print(f"  {f}: shape={df.shape}, finite={int(np.isfinite(df.values).sum())} "
-              f"[{time.time()-t0:.0f}s]")
+        print(
+            f"  {f}: shape={df.shape}, finite={int(np.isfinite(df.values).sum())} "
+            f"[{time.time() - t0:.0f}s]"
+        )
 
     # 因子 IC 验证 (sanity check emac 与 vpt20 的关系)
     print("\n[n5] emac 与 vpt20 的 IC 对比 (sanity):")
     fwd_ret_10 = stock_close.shift(-10) / stock_close - 1
     from analysis_v2.evaluation.statistics.facade import FactorEval
+
     for fname, p in [("vpt20", vpt20_raw), *emac_panels.items()]:
         ic = FactorEval.ic(p, fwd_ret_10, method="rank", min_stocks=30).dropna()
         if not ic.empty:
-            print(f"  {fname}: mean IC={ic.mean():.4f}, IR={ic.mean()/ic.std()*np.sqrt(len(ic)):.3f}, n={len(ic)}")
+            print(
+                f"  {fname}: mean IC={ic.mean():.4f}, IR={ic.mean() / ic.std() * np.sqrt(len(ic)):.3f}, n={len(ic)}"
+            )
 
     # 残差化 emac
     print("\n[n5] per-day OLS residual: emac_X ~ vpt20 ...")
@@ -171,8 +182,10 @@ def main(start="2020-01-01", end="2026-06-30"):
         # 残差 IC (sanity)
         ic = FactorEval.ic(resid, fwd_ret_10, method="rank", min_stocks=30).dropna()
         if not ic.empty:
-            print(f"  resid({fname}|vpt20): mean IC={ic.mean():.4f}, "
-                  f"IR={ic.mean()/ic.std()*np.sqrt(len(ic)):.3f}, n={len(ic)}")
+            print(
+                f"  resid({fname}|vpt20): mean IC={ic.mean():.4f}, "
+                f"IR={ic.mean() / ic.std() * np.sqrt(len(ic)):.3f}, n={len(ic)}"
+            )
         else:
             print(f"  resid({fname}|vpt20): empty")
 
@@ -217,8 +230,12 @@ def main(start="2020-01-01", end="2026-06-30"):
         ]:
             cnt += 1
             t1 = time.time()
-            e_mask = (etf_close.index >= pd.Timestamp(p_start)) & (etf_close.index <= pd.Timestamp(p_end))
-            s_mask = (stock_close.index >= pd.Timestamp(p_start)) & (stock_close.index <= pd.Timestamp(p_end))
+            e_mask = (etf_close.index >= pd.Timestamp(p_start)) & (
+                etf_close.index <= pd.Timestamp(p_end)
+            )
+            s_mask = (stock_close.index >= pd.Timestamp(p_start)) & (
+                stock_close.index <= pd.Timestamp(p_end)
+            )
             ec_p = etf_close.loc[e_mask]
             ev_p = etf_volume.loc[e_mask]
             sc_p = stock_close.loc[s_mask, u_cols]
@@ -227,50 +244,87 @@ def main(start="2020-01-01", end="2026-06-30"):
             asc_p = asc.loc[s_mask, u_cols]
 
             if not pit_p or ec_p.shape[0] < 60:
-                rows.append({
-                    "alpha": aname, "period": pname,
-                    "sharpe": np.nan, "ann_ret": np.nan, "max_dd": np.nan,
-                    "n_dates": int(ec_p.shape[0]), "n_pit": len(pit_p), "error": "too short",
-                })
+                rows.append(
+                    {
+                        "alpha": aname,
+                        "period": pname,
+                        "sharpe": np.nan,
+                        "ann_ret": np.nan,
+                        "max_dd": np.nan,
+                        "n_dates": int(ec_p.shape[0]),
+                        "n_pit": len(pit_p),
+                        "error": "too short",
+                    }
+                )
                 continue
 
             try:
                 nav = run_beta_alpha_with_alpha(
-                    ec_p, ev_p, sc_p, sv_p, pit_p, ind_map, asc_p,
+                    ec_p,
+                    ev_p,
+                    sc_p,
+                    sv_p,
+                    pit_p,
+                    ind_map,
+                    asc_p,
                 )
                 m = _compute_metrics(nav)
-                rows.append({
-                    "alpha": aname, "period": pname,
-                    "sharpe": m["sharpe_ratio"], "ann_ret": m["annual_return"],
-                    "max_dd": m["max_drawdown"],
-                    "n_dates": int(ec_p.shape[0]), "n_pit": len(pit_p), "error": "",
-                })
-                print(f"  [{cnt}/{total}] {aname}+{pname}: "
-                      f"Sh={m['sharpe_ratio']:.3f} Ret={m['annual_return']:.3f} "
-                      f"DD={m['max_drawdown']:.3f} [{time.time()-t1:.0f}s]")
+                rows.append(
+                    {
+                        "alpha": aname,
+                        "period": pname,
+                        "sharpe": m["sharpe_ratio"],
+                        "ann_ret": m["annual_return"],
+                        "max_dd": m["max_drawdown"],
+                        "n_dates": int(ec_p.shape[0]),
+                        "n_pit": len(pit_p),
+                        "error": "",
+                    }
+                )
+                print(
+                    f"  [{cnt}/{total}] {aname}+{pname}: "
+                    f"Sh={m['sharpe_ratio']:.3f} Ret={m['annual_return']:.3f} "
+                    f"DD={m['max_drawdown']:.3f} [{time.time() - t1:.0f}s]"
+                )
             except Exception as e:
-                rows.append({
-                    "alpha": aname, "period": pname,
-                    "sharpe": np.nan, "ann_ret": np.nan, "max_dd": np.nan,
-                    "n_dates": int(ec_p.shape[0]), "n_pit": len(pit_p),
-                    "error": str(e)[:80],
-                })
-                print(f"  [{cnt}/{total}] {aname}+{pname}: ERR {type(e).__name__}: {str(e)[:60]}")
+                rows.append(
+                    {
+                        "alpha": aname,
+                        "period": pname,
+                        "sharpe": np.nan,
+                        "ann_ret": np.nan,
+                        "max_dd": np.nan,
+                        "n_dates": int(ec_p.shape[0]),
+                        "n_pit": len(pit_p),
+                        "error": str(e)[:80],
+                    }
+                )
+                print(
+                    f"  [{cnt}/{total}] {aname}+{pname}: ERR {type(e).__name__}: {str(e)[:60]}"
+                )
 
     df = pd.DataFrame(rows)
     df.to_csv(out_dir / "results.csv", index=False)
-    print(f"\n[n5] wrote results.csv shape={df.shape}, total time={time.time()-t0:.0f}s")
+    print(
+        f"\n[n5] wrote results.csv shape={df.shape}, total time={time.time() - t0:.0f}s"
+    )
 
     write_report(df, out_dir)
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "universe": "hs300_zz500_pit",
-        "alphas": list(blend_alphas.keys()),
-        "emac_factors": EMAC_FACTORS,
-        "weights": WEIGHTS,
-        "is_period": "2020-01-01 ~ 2023-12-31",
-        "oos_period": "2024-01-01 ~ 2026-06-30",
-    }, indent=2), encoding="utf-8")
-    print(f"[n5] DONE, out_dir={out_dir}, total={time.time()-t0:.0f}s")
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "universe": "hs300_zz500_pit",
+                "alphas": list(blend_alphas.keys()),
+                "emac_factors": EMAC_FACTORS,
+                "weights": WEIGHTS,
+                "is_period": "2020-01-01 ~ 2023-12-31",
+                "oos_period": "2024-01-01 ~ 2026-06-30",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"[n5] DONE, out_dir={out_dir}, total={time.time() - t0:.0f}s")
 
 
 def write_report(df: pd.DataFrame, out_dir: Path):
@@ -292,7 +346,9 @@ def write_report(df: pd.DataFrame, out_dir: Path):
     md.append("|---|---|---:|---:|---:|---:|")
     for _, r in df.iterrows():
         if pd.isna(r["sharpe"]):
-            md.append(f"| {r['alpha']} | {r['period']} | n/a | n/a | n/a | {r['n_pit']} |")
+            md.append(
+                f"| {r['alpha']} | {r['period']} | n/a | n/a | n/a | {r['n_pit']} |"
+            )
         else:
             md.append(
                 f"| {r['alpha']} | {r['period']} | {r['sharpe']:.3f} | "
@@ -329,15 +385,23 @@ def write_report(df: pd.DataFrame, out_dir: Path):
         n_beat = int((oos["sharpe"] > base_sh + 0.05).sum())
         n_total = int((~oos["sharpe"].isna()).sum())
         md.append(f"- baseline (vpt20) OOS Sharpe = {base_sh:.3f}")
-        md.append(f"- best OOS: {best['alpha']} Sharpe = {best['sharpe']:.3f} (Δ = {delta_best:+.3f})")
+        md.append(
+            f"- best OOS: {best['alpha']} Sharpe = {best['sharpe']:.3f} (Δ = {delta_best:+.3f})"
+        )
         md.append(f"- 超 baseline 5% 的 alpha 数: {n_beat}/{n_total}")
         if delta_best > 0.1:
-            md.append(f"- **N5 PASS**: emac 残差叠加能提 Sharpe, 最佳 {best['alpha']} (OOS Δ={delta_best:+.3f})")
+            md.append(
+                f"- **N5 PASS**: emac 残差叠加能提 Sharpe, 最佳 {best['alpha']} (OOS Δ={delta_best:+.3f})"
+            )
         elif delta_best > 0:
-            md.append(f"- **N5 弱 PASS**: 最佳仅提升 {delta_best:+.3f}, 升级幅度小, 需 narrative")
+            md.append(
+                f"- **N5 弱 PASS**: 最佳仅提升 {delta_best:+.3f}, 升级幅度小, 需 narrative"
+            )
         else:
-            md.append(f"- **N5 FAIL**: emac 残差不提 Sharpe, 最佳 {best['alpha']} 仍在 baseline 之下, "
-                      f"emac 残差在 vpt20 协变量下无独立 backtest alpha")
+            md.append(
+                f"- **N5 FAIL**: emac 残差不提 Sharpe, 最佳 {best['alpha']} 仍在 baseline 之下, "
+                f"emac 残差在 vpt20 协变量下无独立 backtest alpha"
+            )
 
     (out_dir / "report.md").write_text("\n".join(md), encoding="utf-8")
 

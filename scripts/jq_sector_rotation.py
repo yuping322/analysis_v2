@@ -31,8 +31,12 @@ def initialize(context):
 
     set_benchmark("000300.XSHG")
     set_option("use_real_price", True)
-    log.info("策略初始化完成 | lookback=%s top_ind=%s top_per_ind=%s",
-             g.lookback, g.top_n_industries, g.top_n_per_ind)
+    log.info(
+        "策略初始化完成 | lookback=%s top_ind=%s top_per_ind=%s",
+        g.lookback,
+        g.top_n_industries,
+        g.top_n_per_ind,
+    )
 
 
 def handle_data(context, data):
@@ -142,8 +146,12 @@ def rebalance(context):
         order_target_percent(stock, target_weight)
 
     g.last_rebalance = today.date()
-    log.info("调仓完成 | 行业=%s 股票=%s 每只=%.1f%%",
-             len(top_inds), len(selected_stocks), target_weight * 100)
+    log.info(
+        "调仓完成 | 行业=%s 股票=%s 每只=%.1f%%",
+        len(top_inds),
+        len(selected_stocks),
+        target_weight * 100,
+    )
 
 
 def filter_stocks(stocks, today, current_data):

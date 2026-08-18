@@ -33,16 +33,21 @@ def run(args: argparse.Namespace) -> int:
     preset = args.preset or "4d"
 
     from analysis_v2.core import cli_output
+
     cli_output.header("Market Assessment")
 
     # ── 列出可用预设 ──
     if args.presets:
         from analysis_v2.evaluation.pipeline.market_assessment import list_presets
+
         presets = list_presets()
         import pandas as pd
 
         from analysis_v2.core.cli_utils import _print_table
-        pd_rows = [{"name": name, "description": desc} for name, desc in presets.items()]
+
+        pd_rows = [
+            {"name": name, "description": desc} for name, desc in presets.items()
+        ]
         _print_table(pd.DataFrame(pd_rows))
         return
 
@@ -62,6 +67,7 @@ def run(args: argparse.Namespace) -> int:
             assess,
             print_summary,
         )
+
         engine = "statistics (standardized)"
         result = assess(
             preset=preset,
@@ -73,6 +79,7 @@ def run(args: argparse.Namespace) -> int:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             assess_market,
         )
+
         engine = "reporting (legacy)"
         result = assess_market(
             preset=preset,
@@ -104,20 +111,23 @@ def register(subparsers) -> None:
         help="标准化市场评估：多预设维度收益 + 显著性检验 + 市场状态",
     )
     parser.add_argument(
-        "--preset", type=str, default="4d",
+        "--preset",
+        type=str,
+        default="4d",
         choices=["4d", "8d", "15d", "18d", "all", "active"],
         help="预设维度集 (默认: 4d)",
     )
     parser.add_argument(
-        "--presets", action="store_true",
+        "--presets",
+        action="store_true",
         help="列出可用预设说明",
     )
-    parser.add_argument("--start", type=str, default="2026-05-01",
-                        help="起始日期 (默认: 2026-05-01)")
-    parser.add_argument("--end", type=str, default="2026-07-01",
-                        help="结束日期 (默认: 2026-07-01)")
-    parser.add_argument("--quiet", action="store_true",
-                        help="静默模式（减少日志输出）")
-    parser.add_argument("--no-summary", action="store_true",
-                        help="不打印摘要表格")
+    parser.add_argument(
+        "--start", type=str, default="2026-05-01", help="起始日期 (默认: 2026-05-01)"
+    )
+    parser.add_argument(
+        "--end", type=str, default="2026-07-01", help="结束日期 (默认: 2026-07-01)"
+    )
+    parser.add_argument("--quiet", action="store_true", help="静默模式（减少日志输出）")
+    parser.add_argument("--no-summary", action="store_true", help="不打印摘要表格")
     parser.set_defaults(handler=run)

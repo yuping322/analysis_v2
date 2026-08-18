@@ -86,8 +86,7 @@ def three_round_screen(
     # Round 3: Sort by profit growth ascending, keep top N
     # Ascending sort means highest growth ends at the bottom
     growth_candidates = growth.loc[top_pb].sort_values()
-    selected = growth_candidates.index[-growth_top_n:]
-    return selected
+    return growth_candidates.index[-growth_top_n:]
 
 
 def ma_dip_signal(

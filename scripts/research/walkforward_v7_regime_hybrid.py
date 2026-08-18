@@ -40,42 +40,77 @@ warnings.filterwarnings("ignore")
 # ═══════════════════════════════════════════════════════════════
 
 DATA_START = "2020-04-01"
-DATA_END   = "2026-06-30"
+DATA_END = "2026-06-30"
 
 WINDOWS = [
-    {"name": "w1_2022crash",    "train": ("2020-06-01", "2021-12-31"), "test": ("2022-01-01", "2022-12-31")},
-    {"name": "w2_2022bear",     "train": ("2021-01-01", "2022-06-30"), "test": ("2022-07-01", "2023-06-30")},
-    {"name": "w3_2023bottom",   "train": ("2021-06-01", "2022-12-31"), "test": ("2023-01-01", "2023-12-31")},
-    {"name": "w4_2024recovery", "train": ("2022-01-01", "2023-06-30"), "test": ("2023-07-01", "2024-06-30")},
-    {"name": "w5_2024rally",    "train": ("2022-06-01", "2023-12-31"), "test": ("2024-01-01", "2024-12-31")},
-    {"name": "w6_2025",         "train": ("2023-01-01", "2024-06-30"), "test": ("2024-07-01", "2025-06-30")},
-    {"name": "w7_2025_2026",    "train": ("2023-06-01", "2024-12-31"), "test": ("2025-01-01", "2025-12-31")},
-    {"name": "w8_2026",         "train": ("2024-01-01", "2025-06-30"), "test": ("2025-07-01", "2026-06-30")},
+    {
+        "name": "w1_2022crash",
+        "train": ("2020-06-01", "2021-12-31"),
+        "test": ("2022-01-01", "2022-12-31"),
+    },
+    {
+        "name": "w2_2022bear",
+        "train": ("2021-01-01", "2022-06-30"),
+        "test": ("2022-07-01", "2023-06-30"),
+    },
+    {
+        "name": "w3_2023bottom",
+        "train": ("2021-06-01", "2022-12-31"),
+        "test": ("2023-01-01", "2023-12-31"),
+    },
+    {
+        "name": "w4_2024recovery",
+        "train": ("2022-01-01", "2023-06-30"),
+        "test": ("2023-07-01", "2024-06-30"),
+    },
+    {
+        "name": "w5_2024rally",
+        "train": ("2022-06-01", "2023-12-31"),
+        "test": ("2024-01-01", "2024-12-31"),
+    },
+    {
+        "name": "w6_2025",
+        "train": ("2023-01-01", "2024-06-30"),
+        "test": ("2024-07-01", "2025-06-30"),
+    },
+    {
+        "name": "w7_2025_2026",
+        "train": ("2023-06-01", "2024-12-31"),
+        "test": ("2025-01-01", "2025-12-31"),
+    },
+    {
+        "name": "w8_2026",
+        "train": ("2024-01-01", "2025-06-30"),
+        "test": ("2025-07-01", "2026-06-30"),
+    },
 ]
 
 # Cost structure
-COMM = 0.0005; SLIP_S = 0.001; SLIP_E = 0.0005; STAMP = 0.0005
-ETF_COST = COMM*2 + SLIP_E*2               # 20bps
-STOCK_COST = COMM*2 + SLIP_S*2 + STAMP     # 35bps
-REGIME_COST = ETF_COST * 0.5               # 10bps per regime rebalance
+COMM = 0.0005
+SLIP_S = 0.001
+SLIP_E = 0.0005
+STAMP = 0.0005
+ETF_COST = COMM * 2 + SLIP_E * 2  # 20bps
+STOCK_COST = COMM * 2 + SLIP_S * 2 + STAMP  # 35bps
+REGIME_COST = ETF_COST * 0.5  # 10bps per regime rebalance
 
 # Layer 2 (Crash Protection) params
-CRASH_ADV_THRESHOLD = 0.25      # adv_pct < this triggers crash check
-CRASH_ADV_EXTREME = 0.15        # adv_pct < this triggers immediate crash
-CRASH_CONSECUTIVE_DAYS = 2      # 2+ days below threshold → crash
-CRASH_EXPOSURE = 0.20           # exposure during crash
-CRASH_REENTRY_ADV = 0.35        # adv_pct > this to exit crash
-CRASH_REENTRY_DAYS = 2          # consecutive days > threshold to exit
+CRASH_ADV_THRESHOLD = 0.25  # adv_pct < this triggers crash check
+CRASH_ADV_EXTREME = 0.15  # adv_pct < this triggers immediate crash
+CRASH_CONSECUTIVE_DAYS = 2  # 2+ days below threshold → crash
+CRASH_EXPOSURE = 0.20  # exposure during crash
+CRASH_REENTRY_ADV = 0.35  # adv_pct > this to exit crash
+CRASH_REENTRY_DAYS = 2  # consecutive days > threshold to exit
 
 # Layer 1 (Discrete Regime) params
-REGIME_FREQ = 3                  # re-evaluate every 3 days
-REGIME_ADV_OFFENSIVE = 0.70      # adv_pct > this → offensive
-REGIME_ADV_DEFENSIVE = 0.30      # adv_pct < this → defensive
-REGIME_VOL_HIGH_PCT = 0.80       # vol > 80th percentile
-REGIME_VOL_LOW_PCT = 0.20        # vol < 20th percentile
-REGIME_EXP_OFFENSIVE = 1.0       # full exposure
-REGIME_EXP_NEUTRAL = 0.75        # moderate exposure
-REGIME_EXP_DEFENSIVE = 0.40      # reduced exposure
+REGIME_FREQ = 3  # re-evaluate every 3 days
+REGIME_ADV_OFFENSIVE = 0.70  # adv_pct > this → offensive
+REGIME_ADV_DEFENSIVE = 0.30  # adv_pct < this → defensive
+REGIME_VOL_HIGH_PCT = 0.80  # vol > 80th percentile
+REGIME_VOL_LOW_PCT = 0.20  # vol < 20th percentile
+REGIME_EXP_OFFENSIVE = 1.0  # full exposure
+REGIME_EXP_NEUTRAL = 0.75  # moderate exposure
+REGIME_EXP_DEFENSIVE = 0.40  # reduced exposure
 
 # Layer 0 (PureAlpha) params
 BROAD_TOP_N = 20
@@ -84,7 +119,8 @@ MIN_EX = 0.30
 # v6.1 signal config (for comparison)
 SP = {"w_pos": 0.50, "w_vol": 0.30, "w_mom": 0.20}
 SW = {"pos": 60, "vs": 5, "vl": 20, "ms": 5, "ml": 20, "norm": 120}
-RO_PCT_LOW = 35; RO_PCT_HIGH = 80
+RO_PCT_LOW = 35
+RO_PCT_HIGH = 80
 
 TS = time.strftime("%Y%m%d_%H%M%S")
 OUT = Path(f"data_cache/temp/research/walkforward_v7_{TS}")
@@ -93,14 +129,26 @@ C = duckdb.connect()
 t0 = time.time()
 
 ETF_CODES: dict[str, str] = {
-    "510300.SH": "沪深300", "510050.SH": "上证50", "510500.SH": "中证500",
-    "512100.SH": "中证1000", "159915.SZ": "创业板", "588000.SH": "科创50",
+    "510300.SH": "沪深300",
+    "510050.SH": "上证50",
+    "510500.SH": "中证500",
+    "512100.SH": "中证1000",
+    "159915.SZ": "创业板",
+    "588000.SH": "科创50",
 }
-BROAD_ETFS = {"510300.SH","510050.SH","510500.SH","512100.SH","159915.SZ","588000.SH"}
+BROAD_ETFS = {
+    "510300.SH",
+    "510050.SH",
+    "510500.SH",
+    "512100.SH",
+    "159915.SZ",
+    "588000.SH",
+}
 
 # ═══════════════════════════════════════════════════════════════
 # Data Loading
 # ═══════════════════════════════════════════════════════════════
+
 
 def load_hs300() -> pd.Series:
     """Load HS300 index close (single-column Series indexed by date)."""
@@ -153,7 +201,9 @@ def get_pit_stocks(dt, pit_lookup, close_cols):
     return pit_lookup[avail[-1]] & close_cols if avail else close_cols
 
 
-def load_stock_data(symbols: list[str], start: str, end: str) -> tuple[pd.DataFrame, dict]:
+def load_stock_data(
+    symbols: list[str], start: str, end: str
+) -> tuple[pd.DataFrame, dict]:
     """Load stock close + valuation panels for given symbols."""
     ss = ", ".join(repr(s.upper()) for s in symbols)
     df = C.execute(f"""
@@ -161,9 +211,12 @@ def load_stock_data(symbols: list[str], start: str, end: str) -> tuple[pd.DataFr
         FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
         WHERE UPPER(symbol) IN ({ss}) AND date >= '{start}' AND date <= '{end}'
     """).fetchdf()
-    close = (df.drop_duplicates(["date", "symbol"])
-             .pivot(index="date", columns="symbol", values="close")
-             .sort_index().astype(float))
+    close = (
+        df.drop_duplicates(["date", "symbol"])
+        .pivot(index="date", columns="symbol", values="close")
+        .sort_index()
+        .astype(float)
+    )
 
     dfv = C.execute(f"""
         SELECT UPPER(symbol) AS symbol, date,
@@ -173,11 +226,21 @@ def load_stock_data(symbols: list[str], start: str, end: str) -> tuple[pd.DataFr
         WHERE UPPER(symbol) IN ({ss}) AND date >= '{start}' AND date <= '{end}'
     """).fetchdf()
     valuation = {}
-    for col in ["pb_ratio", "pe_ratio", "ps_ratio", "pcf_ratio",
-                "peg_ratio", "dv_ratio", "turnover_ratio", "market_cap"]:
-        val = (dfv.drop_duplicates(["date", "symbol"])
-               .pivot(index="date", columns="symbol", values=col)
-               .sort_index())
+    for col in [
+        "pb_ratio",
+        "pe_ratio",
+        "ps_ratio",
+        "pcf_ratio",
+        "peg_ratio",
+        "dv_ratio",
+        "turnover_ratio",
+        "market_cap",
+    ]:
+        val = (
+            dfv.drop_duplicates(["date", "symbol"])
+            .pivot(index="date", columns="symbol", values=col)
+            .sort_index()
+        )
         valuation[col] = val
     return close, valuation
 
@@ -185,6 +248,7 @@ def load_stock_data(symbols: list[str], start: str, end: str) -> tuple[pd.DataFr
 # ═══════════════════════════════════════════════════════════════
 # Layer 2: Crash Protection (event-driven, daily check)
 # ═══════════════════════════════════════════════════════════════
+
 
 def compute_crash_exposures(breadth: pd.DataFrame) -> pd.Series:
     """Compute daily crash exposure from breadth data.
@@ -201,15 +265,19 @@ def compute_crash_exposures(breadth: pd.DataFrame) -> pd.Series:
 
     # Mark crash days
     breadth["adv_bad"] = (breadth["adv_pct"] < CRASH_ADV_THRESHOLD).astype(int)
-    breadth["bad_streak"] = breadth["adv_bad"].groupby(
-        (breadth["adv_bad"] != breadth["adv_bad"].shift()).cumsum()
-    ).cumsum()
+    breadth["bad_streak"] = (
+        breadth["adv_bad"]
+        .groupby((breadth["adv_bad"] != breadth["adv_bad"].shift()).cumsum())
+        .cumsum()
+    )
 
     # Also mark extreme single days
     breadth["extreme"] = (breadth["adv_pct"] < CRASH_ADV_EXTREME).astype(int)
 
     # Crash trigger: 2+ consecutive bad OR single extreme
-    crash_trigger = (breadth["bad_streak"] >= CRASH_CONSECUTIVE_DAYS) | (breadth["extreme"] == 1)
+    crash_trigger = (breadth["bad_streak"] >= CRASH_CONSECUTIVE_DAYS) | (
+        breadth["extreme"] == 1
+    )
     breadth["crash_trigger"] = crash_trigger
 
     # Forward-fill crash state until re-entry
@@ -239,6 +307,7 @@ def compute_crash_exposures(breadth: pd.DataFrame) -> pd.Series:
 # ═══════════════════════════════════════════════════════════════
 # Layer 1: Discrete Regime Classification (3-state)
 # ═══════════════════════════════════════════════════════════════
+
 
 def compute_regime_exposures(
     breadth: pd.DataFrame,
@@ -287,6 +356,7 @@ def compute_regime_exposures(
 # Hybrid Strategy (Layer 2 + Layer 1 combined)
 # ═══════════════════════════════════════════════════════════════
 
+
 def compute_hybrid_exposures(
     breadth: pd.DataFrame,
     hs300_close: pd.Series,
@@ -321,13 +391,16 @@ def compute_hybrid_exposures(
 # v6.1 Regime Overlay (for comparison)
 # ═══════════════════════════════════════════════════════════════
 
+
 def compute_price_position_risk(close: pd.Series, window: int = 60) -> pd.Series:
     low = close.rolling(window, min_periods=20).min()
     high = close.rolling(window, min_periods=20).max()
-    return ((1.0 - (close - low) / (high - low + 1e-10)).clip(0, 1))
+    return (1.0 - (close - low) / (high - low + 1e-10)).clip(0, 1)
 
 
-def compute_volatility_z_risk(close: pd.Series, sw: int = 5, lw: int = 20, nw: int = 120) -> pd.Series:
+def compute_volatility_z_risk(
+    close: pd.Series, sw: int = 5, lw: int = 20, nw: int = 120
+) -> pd.Series:
     ret = np.log(close / close.shift(1))
     sv = ret.rolling(sw, min_periods=3).std() * np.sqrt(250)
     lv = ret.rolling(lw, min_periods=10).std() * np.sqrt(250)
@@ -338,7 +411,9 @@ def compute_volatility_z_risk(close: pd.Series, sw: int = 5, lw: int = 20, nw: i
     return (0.3 + 0.2 * z).clip(0, 1)
 
 
-def compute_momentum_z_risk(close: pd.Series, sw: int = 5, lw: int = 20, nw: int = 120) -> pd.Series:
+def compute_momentum_z_risk(
+    close: pd.Series, sw: int = 5, lw: int = 20, nw: int = 120
+) -> pd.Series:
     sr = close.pct_change(sw)
     lr = close.pct_change(lw)
     mdr = (-(sr - lr)).clip(0.0, None)
@@ -354,10 +429,14 @@ def compute_v61_composite(hs300_close: pd.Series) -> pd.DataFrame:
     vol_r = compute_volatility_z_risk(hs300_close, SW["vs"], SW["vl"], SW["norm"])
     mom_r = compute_momentum_z_risk(hs300_close, SW["ms"], SW["ml"], SW["norm"])
     composite = SP["w_pos"] * pos_r + SP["w_vol"] * vol_r + SP["w_mom"] * mom_r
-    return pd.DataFrame({
-        "price_pos_risk": pos_r, "vol_ratio_risk": vol_r,
-        "mom_decay_risk": mom_r, "composite_risk": composite.clip(0, 1),
-    })
+    return pd.DataFrame(
+        {
+            "price_pos_risk": pos_r,
+            "vol_ratio_risk": vol_r,
+            "mom_decay_risk": mom_r,
+            "composite_risk": composite.clip(0, 1),
+        }
+    )
 
 
 def calibrate_v61_thresholds(signal_df: pd.DataFrame) -> tuple[float, float]:
@@ -367,8 +446,9 @@ def calibrate_v61_thresholds(signal_df: pd.DataFrame) -> tuple[float, float]:
     return float(np.percentile(c, RO_PCT_LOW)), float(np.percentile(c, RO_PCT_HIGH))
 
 
-def apply_v61_overlay(base_nav: pd.Series, composite: pd.Series,
-                       ex_low: float, ex_high: float) -> pd.Series:
+def apply_v61_overlay(
+    base_nav: pd.Series, composite: pd.Series, ex_low: float, ex_high: float
+) -> pd.Series:
     """Apply v6.1 regime overlay with calibrated thresholds."""
     dates = base_nav.index.tolist()
     base_returns = base_nav.pct_change().fillna(0)
@@ -381,7 +461,9 @@ def apply_v61_overlay(base_nav: pd.Series, composite: pd.Series,
     high_mask = composite >= ex_high
     exp[high_mask] = MIN_EX
     mid_mask = ~low_mask & ~high_mask
-    exp[mid_mask] = 1.0 - (1.0 - MIN_EX) * (composite[mid_mask] - ex_low) / (ex_high - ex_low + 1e-10)
+    exp[mid_mask] = 1.0 - (1.0 - MIN_EX) * (composite[mid_mask] - ex_low) / (
+        ex_high - ex_low + 1e-10
+    )
     emergency = max(ex_high * 1.1, ex_high + 0.10)
 
     overlay_nav = pd.Series(1.0, index=dates)
@@ -430,6 +512,7 @@ def apply_v61_overlay(base_nav: pd.Series, composite: pd.Series,
 # ═══════════════════════════════════════════════════════════════
 # New: Apply discrete regime overlay (3-day rebalance)
 # ═══════════════════════════════════════════════════════════════
+
 
 def apply_discrete_overlay(base_nav: pd.Series, exposures: pd.Series) -> pd.Series:
     """Apply discrete regime overlay with cost on state changes.
@@ -486,6 +569,7 @@ def apply_discrete_overlay(base_nav: pd.Series, exposures: pd.Series) -> pd.Seri
 # PureAlpha Backtest
 # ═══════════════════════════════════════════════════════════════
 
+
 def compute_alpha_scores(stock_close, volume, valuation, config) -> pd.DataFrame:
     """PureAlpha: multi-factor scoring (7 factors, same as v6.1).
 
@@ -503,48 +587,76 @@ def compute_alpha_scores(stock_close, volume, valuation, config) -> pd.DataFrame
         if weight == 0.0:
             continue
         if factor == "quality":
-            val_s = pd.DataFrame(0.0, index=stock_close.index, columns=stock_close.columns)
+            val_s = pd.DataFrame(
+                0.0, index=stock_close.index, columns=stock_close.columns
+            )
             nc = 0
             if valuation and "pe_ratio" in valuation:
-                val_s += (1.0 / (valuation["pe_ratio"].replace(0, np.nan).abs() + 1e-10)).rank(axis=1, pct=True).fillna(0) * 0.4
+                val_s += (
+                    1.0 / (valuation["pe_ratio"].replace(0, np.nan).abs() + 1e-10)
+                ).rank(axis=1, pct=True).fillna(0) * 0.4
                 nc += 0.4
             if valuation and "dv_ratio" in valuation:
-                val_s += valuation["dv_ratio"].fillna(0).rank(axis=1, pct=True).fillna(0) * 0.3
+                val_s += (
+                    valuation["dv_ratio"].fillna(0).rank(axis=1, pct=True).fillna(0)
+                    * 0.3
+                )
                 nc += 0.3
             if valuation and "peg_ratio" in valuation:
-                val_s += (1.0 / (valuation["peg_ratio"].replace(0, np.nan).abs() + 1e-10)).rank(axis=1, pct=True).fillna(0) * 0.3
+                val_s += (
+                    1.0 / (valuation["peg_ratio"].replace(0, np.nan).abs() + 1e-10)
+                ).rank(axis=1, pct=True).fillna(0) * 0.3
                 nc += 0.3
             result[factor] = val_s / max(nc, 0.01)
         elif factor == "value_multi":
-            val_s = pd.DataFrame(0.0, index=stock_close.index, columns=stock_close.columns)
+            val_s = pd.DataFrame(
+                0.0, index=stock_close.index, columns=stock_close.columns
+            )
             nc = 0
             if valuation:
-                for col, w in [("pb_ratio", 0.35), ("pe_ratio", 0.35), ("ps_ratio", 0.30)]:
+                for col, w in [
+                    ("pb_ratio", 0.35),
+                    ("pe_ratio", 0.35),
+                    ("ps_ratio", 0.30),
+                ]:
                     if col in valuation:
-                        val_s += (1.0 / (valuation[col].replace(0, np.nan).abs() + 1e-10)).rank(axis=1, pct=True).fillna(0) * w
+                        val_s += (
+                            1.0 / (valuation[col].replace(0, np.nan).abs() + 1e-10)
+                        ).rank(axis=1, pct=True).fillna(0) * w
                         nc += w
             result[factor] = val_s / max(nc, 0.01)
         elif factor == "turnover_mom":
             if valuation and "turnover_ratio" in valuation:
-                result[factor] = (valuation["turnover_ratio"] / valuation["turnover_ratio"].shift(20) - 1).clip(-5, 10)
+                result[factor] = (
+                    valuation["turnover_ratio"] / valuation["turnover_ratio"].shift(20)
+                    - 1
+                ).clip(-5, 10)
             else:
                 continue
         elif factor == "short_rev_5d":
             result[factor] = -(stock_close / stock_close.shift(5) - 1)
         elif factor == "size":
             if valuation and "market_cap" in valuation:
-                result[factor] = 1.0 / (valuation["market_cap"].abs().replace(0, np.nan) + 1e-10)
+                result[factor] = 1.0 / (
+                    valuation["market_cap"].abs().replace(0, np.nan) + 1e-10
+                )
             else:
                 continue
         elif factor == "mom20":
             result[factor] = (stock_close / stock_close.shift(20) - 1).clip(-1, 10)
         elif factor == "lowvol_20d":
-            result[factor] = np.log(stock_close / stock_close.shift(1)).rolling(20, min_periods=10).std() * np.sqrt(250)
+            result[factor] = np.log(stock_close / stock_close.shift(1)).rolling(
+                20, min_periods=10
+            ).std() * np.sqrt(250)
         elif factor == "lowvol_60d":
-            result[factor] = np.log(stock_close / stock_close.shift(1)).rolling(60, min_periods=20).std() * np.sqrt(250)
+            result[factor] = np.log(stock_close / stock_close.shift(1)).rolling(
+                60, min_periods=20
+            ).std() * np.sqrt(250)
         elif factor == "pb_inv":
             if valuation and "pb_ratio" in valuation:
-                result[factor] = 1.0 / (valuation["pb_ratio"].replace(0, np.nan).abs() + 1e-10)
+                result[factor] = 1.0 / (
+                    valuation["pb_ratio"].replace(0, np.nan).abs() + 1e-10
+                )
             else:
                 continue
         else:
@@ -577,9 +689,11 @@ def run_purealpha(stock_close, pit_lookup, alpha_scores, top_n=20):
         if pos:
             dr = 0.0
             for item, w in pos:
-                if (item in stock_close.columns
-                        and today in stock_close.index
-                        and yd in stock_close.index):
+                if (
+                    item in stock_close.columns
+                    and today in stock_close.index
+                    and yd in stock_close.index
+                ):
                     pr = stock_close.loc[today, item] / stock_close.loc[yd, item] - 1
                     dr += w * pr if np.isfinite(pr) else 0
             nav.iloc[i] = nav.iloc[i - 1] * (1 + dr)
@@ -593,10 +707,9 @@ def run_purealpha(stock_close, pit_lookup, alpha_scores, top_n=20):
             if len(valid) >= 5:
                 ts = alpha_scores.loc[yd, valid].dropna()
                 if len(ts) > 0:
-                    top = (ts.sort_values(ascending=False)
-                           .head(top_n).index.tolist())
+                    top = ts.sort_values(ascending=False).head(top_n).index.tolist()
                     if pos:
-                        nav.iloc[i] *= (1 - STOCK_COST)
+                        nav.iloc[i] *= 1 - STOCK_COST
                     pos = [(s, 1.0 / len(top)) for s in top]
                 else:
                     pos = []
@@ -609,6 +722,7 @@ def run_purealpha(stock_close, pit_lookup, alpha_scores, top_n=20):
 # ═══════════════════════════════════════════════════════════════
 # Metrics
 # ═══════════════════════════════════════════════════════════════
+
 
 def compute_metrics(nav: pd.Series, bench: pd.Series | None = None) -> dict:
     """Compute performance metrics from NAV series."""
@@ -656,6 +770,7 @@ def compute_metrics(nav: pd.Series, bench: pd.Series | None = None) -> dict:
 # Main Walkforward
 # ═══════════════════════════════════════════════════════════════
 
+
 def main():
     print("=" * 80)
     print("  WALK-FORWARD v7 — PREDICTION-FIRST HYBRID STRATEGY")
@@ -663,7 +778,9 @@ def main():
     print(f"  Data: {DATA_START} → {DATA_END}")
     print(f"  Windows: {len(WINDOWS)}")
     print("  Strategies: PureAlpha, PA+RO_v61, PA+Crash, PA+Regime, PA+Hybrid")
-    print(f"  Layer 2 (Crash): {CRASH_CONSECUTIVE_DAYS}+d adv<{CRASH_ADV_THRESHOLD} → {CRASH_EXPOSURE}")
+    print(
+        f"  Layer 2 (Crash): {CRASH_CONSECUTIVE_DAYS}+d adv<{CRASH_ADV_THRESHOLD} → {CRASH_EXPOSURE}"
+    )
     print("  Layer 1 (Regime): 3-state based on breadth+vol")
     print("  Layer 2+1: Crash overrides regime")
     print()
@@ -687,20 +804,34 @@ def main():
     # ── Step 3: Pre-compute Layer 2+1 exposures ──
     print("\n[3/6] Computing new regime exposures...")
     crash_exp_full = compute_crash_exposures(breadth_full)
-    regime_exp_full = compute_regime_exposures(breadth_full, hs300_close_full.pct_change().fillna(0))
+    regime_exp_full = compute_regime_exposures(
+        breadth_full, hs300_close_full.pct_change().fillna(0)
+    )
     hybrid_exp_full = compute_hybrid_exposures(breadth_full, hs300_close_full)
 
     crash_days = int((crash_exp_full < 1.0).sum())
     regime_changes = int((regime_exp_full.diff().abs() > 0.01).sum())
     hybrid_changes = int((hybrid_exp_full.diff().abs() > 0.01).sum())
-    print(f"  Crash protection active: {crash_days}/{len(crash_exp_full)} days ({crash_days/len(crash_exp_full)*100:.1f}%)")
+    print(
+        f"  Crash protection active: {crash_days}/{len(crash_exp_full)} days ({crash_days / len(crash_exp_full) * 100:.1f}%)"
+    )
     print(f"  Regime state changes: {regime_changes}")
     print(f"  Hybrid state changes: {hybrid_changes}")
 
     # ── Step 4: Pre-compute Alpha scores ──
     print("\n[4/6] Computing PureAlpha scores...")
-    alpha_config = {"quality":0.25,"value_multi":0.20,"turnover_mom":0.15,"mom20":0.15,"short_rev_5d":0.10,"lowvol_20d":0.10,"size":0.05}
-    alpha_scores_full = compute_alpha_scores(stock_close_full, None, stock_val_full, alpha_config)
+    alpha_config = {
+        "quality": 0.25,
+        "value_multi": 0.20,
+        "turnover_mom": 0.15,
+        "mom20": 0.15,
+        "short_rev_5d": 0.10,
+        "lowvol_20d": 0.10,
+        "size": 0.05,
+    }
+    alpha_scores_full = compute_alpha_scores(
+        stock_close_full, None, stock_val_full, alpha_config
+    )
     print(f"  Alpha scores: {alpha_scores_full.shape}")
 
     # ── Step 5: Walkforward ──
@@ -714,7 +845,7 @@ def main():
         ts, te = win["train"]
         vs, ve = win["test"]
         wn = win["name"]
-        print(f"\n  [{wi+1}/8] {wn} ({ts}→{te} | {vs}→{ve})")
+        print(f"\n  [{wi + 1}/8] {wn} ({ts}→{te} | {vs}→{ve})")
 
         # Slice data
         sc_tr = stock_close_full.loc[ts:te]
@@ -734,20 +865,26 @@ def main():
         all_results[f"{wn}_PureAlpha_IS"] = m_is
         all_results[f"{wn}_PureAlpha_OOS"] = m_oos
         all_navs[f"{wn}_PureAlpha_OOS"] = pa_oos
-        print(f"    PA  IS: Sharpe={m_is.get('sharpe',0):.3f}  "
-              f"OOS: Sharpe={m_oos.get('sharpe',0):.3f}")
+        print(
+            f"    PA  IS: Sharpe={m_is.get('sharpe', 0):.3f}  "
+            f"OOS: Sharpe={m_oos.get('sharpe', 0):.3f}"
+        )
 
         # ── PA+RO v6.1 (comparison) ──
         v61_tr = v61_signals.loc[ts:te]
         v61_te = v61_signals.loc[vs:ve]
         ex_low, ex_high = calibrate_v61_thresholds(v61_tr)
         ro_v61_is = apply_v61_overlay(pa_is, v61_tr["composite_risk"], ex_low, ex_high)
-        ro_v61_oos = apply_v61_overlay(pa_oos, v61_te["composite_risk"], ex_low, ex_high)
+        ro_v61_oos = apply_v61_overlay(
+            pa_oos, v61_te["composite_risk"], ex_low, ex_high
+        )
         m_ro = compute_metrics(ro_v61_oos, hsc_te)
         all_results[f"{wn}_PA+RO_v61_OOS"] = m_ro
         all_navs[f"{wn}_PA+RO_v61_OOS"] = ro_v61_oos
-        print(f"    RO61 OOS: Sharpe={m_ro.get('sharpe',0):.3f}  "
-              f"AnnRet={m_ro.get('ann_ret',0)*100:+.1f}%")
+        print(
+            f"    RO61 OOS: Sharpe={m_ro.get('sharpe', 0):.3f}  "
+            f"AnnRet={m_ro.get('ann_ret', 0) * 100:+.1f}%"
+        )
 
         # ── PA+Crash (Layer 2 only) ──
         crash_exp_te = crash_exp_full.loc[vs:ve]
@@ -756,9 +893,11 @@ def main():
         all_results[f"{wn}_PA+Crash_OOS"] = m_crash
         all_navs[f"{wn}_PA+Crash_OOS"] = nav_crash
         crash_trigger_days = int((crash_exp_te < 1.0).sum())
-        print(f"    Crash OOS: Sharpe={m_crash.get('sharpe',0):.3f}  "
-              f"AnnRet={m_crash.get('ann_ret',0)*100:+.1f}%  "
-              f"triggers={crash_trigger_days}d")
+        print(
+            f"    Crash OOS: Sharpe={m_crash.get('sharpe', 0):.3f}  "
+            f"AnnRet={m_crash.get('ann_ret', 0) * 100:+.1f}%  "
+            f"triggers={crash_trigger_days}d"
+        )
 
         # ── PA+Regime (Layer 1 only) ──
         regime_exp_te = regime_exp_full.loc[vs:ve]
@@ -768,9 +907,11 @@ def main():
         all_navs[f"{wn}_PA+Regime_OOS"] = nav_regime
         off_days = int((regime_exp_te >= REGIME_EXP_OFFENSIVE).sum())
         def_days = int((regime_exp_te <= REGIME_EXP_DEFENSIVE).sum())
-        print(f"    Regm OOS: Sharpe={m_regime.get('sharpe',0):.3f}  "
-              f"AnnRet={m_regime.get('ann_ret',0)*100:+.1f}%  "
-              f"off={off_days}d def={def_days}d")
+        print(
+            f"    Regm OOS: Sharpe={m_regime.get('sharpe', 0):.3f}  "
+            f"AnnRet={m_regime.get('ann_ret', 0) * 100:+.1f}%  "
+            f"off={off_days}d def={def_days}d"
+        )
 
         # ── PA+Hybrid (Layer 2+1) ──
         hybrid_exp_te = hybrid_exp_full.loc[vs:ve]
@@ -778,8 +919,10 @@ def main():
         m_hybrid = compute_metrics(nav_hybrid, hsc_te)
         all_results[f"{wn}_PA+Hybrid_OOS"] = m_hybrid
         all_navs[f"{wn}_PA+Hybrid_OOS"] = nav_hybrid
-        print(f"    Hybr OOS: Sharpe={m_hybrid.get('sharpe',0):.3f}  "
-              f"AnnRet={m_hybrid.get('ann_ret',0)*100:+.1f}%")
+        print(
+            f"    Hybr OOS: Sharpe={m_hybrid.get('sharpe', 0):.3f}  "
+            f"AnnRet={m_hybrid.get('ann_ret', 0) * 100:+.1f}%"
+        )
 
         # Regime diagnostics
         n_off = int((hybrid_exp_te >= REGIME_EXP_OFFENSIVE).sum())
@@ -820,8 +963,9 @@ def main():
                 "avg_oos_calmar": round(float(np.mean(oos_cals)), 4),
                 "oos_sharpe_win_rate": round(pw / total, 3),
                 "per_window_sharpes": {
-                    w["name"]: all_results.get(f"{w['name']}_{label}_OOS", {})
-                    .get("sharpe", 0)
+                    w["name"]: all_results.get(f"{w['name']}_{label}_OOS", {}).get(
+                        "sharpe", 0
+                    )
                     for w in WINDOWS
                 },
             }
@@ -831,20 +975,24 @@ def main():
     print("WALK-FORWARD v7 — PREDICTION-FIRST HYBRID RESULTS")
     print("=" * 130)
 
-    print(f"\n{'Strategy':<20} {'AvgShp':>8} {'StdShp':>8} {'MinShp':>8} "
-          f"{'MaxShp':>8} {'AnnRet%':>8} {'Vol%':>8} {'Calmar':>8} {'Win%':>6}")
+    print(
+        f"\n{'Strategy':<20} {'AvgShp':>8} {'StdShp':>8} {'MinShp':>8} "
+        f"{'MaxShp':>8} {'AnnRet%':>8} {'Vol%':>8} {'Calmar':>8} {'Win%':>6}"
+    )
     print("-" * 84)
     for label in strategies:
         if label not in aggregate:
             continue
         a = aggregate[label]
-        print(f"{label:<20} {a['avg_oos_sharpe']:>+7.3f}  "
-              f"{a['std_oos_sharpe']:>6.3f}  {a['min_oos_sharpe']:>+6.3f}  "
-              f"{a['max_oos_sharpe']:>+6.3f}  "
-              f"{a['avg_oos_annret']*100:>+6.1f}%  "
-              f"{a['avg_oos_vol']*100:>5.1f}%  "
-              f"{a['avg_oos_calmar']:>7.3f}  "
-              f"{a['oos_sharpe_win_rate']:>5.0%}")
+        print(
+            f"{label:<20} {a['avg_oos_sharpe']:>+7.3f}  "
+            f"{a['std_oos_sharpe']:>6.3f}  {a['min_oos_sharpe']:>+6.3f}  "
+            f"{a['max_oos_sharpe']:>+6.3f}  "
+            f"{a['avg_oos_annret'] * 100:>+6.1f}%  "
+            f"{a['avg_oos_vol'] * 100:>5.1f}%  "
+            f"{a['avg_oos_calmar']:>7.3f}  "
+            f"{a['oos_sharpe_win_rate']:>5.0%}"
+        )
 
     print(f"\n{'─' * 130}")
     print(f"{'Per-Window OOS Sharpe':^130}")
@@ -872,12 +1020,20 @@ def main():
     best_label = max(aggregate, key=lambda k: aggregate[k]["avg_oos_sharpe"])
     best = aggregate[best_label]
     print(f"\n  Best strategy (avg Sharpe): {best_label}")
-    print(f"    Avg OOS Sharpe: {best['avg_oos_sharpe']:.3f} (std: {best['std_oos_sharpe']:.3f})")
-    print(f"    Ann Ret: {best['avg_oos_annret']*100:+.1f}%  Vol: {best['avg_oos_vol']*100:.1f}%")
-    print(f"    Calmar: {best['avg_oos_calmar']:.3f}  Win Rate: {best['oos_sharpe_win_rate']:.0%}")
+    print(
+        f"    Avg OOS Sharpe: {best['avg_oos_sharpe']:.3f} (std: {best['std_oos_sharpe']:.3f})"
+    )
+    print(
+        f"    Ann Ret: {best['avg_oos_annret'] * 100:+.1f}%  Vol: {best['avg_oos_vol'] * 100:.1f}%"
+    )
+    print(
+        f"    Calmar: {best['avg_oos_calmar']:.3f}  Win Rate: {best['oos_sharpe_win_rate']:.0%}"
+    )
 
     # Find best combined (highest Sharpe - lowest std)
-    scores = {k: v["avg_oos_sharpe"] - v["std_oos_sharpe"] * 0.5 for k, v in aggregate.items()}
+    scores = {
+        k: v["avg_oos_sharpe"] - v["std_oos_sharpe"] * 0.5 for k, v in aggregate.items()
+    }
     best_risk_adj = max(scores, key=scores.get)
     print(f"\n  Best risk-adjusted (Sharpe - 0.5*Std): {best_risk_adj}")
     print(f"    Score: {scores[best_risk_adj]:.3f}")

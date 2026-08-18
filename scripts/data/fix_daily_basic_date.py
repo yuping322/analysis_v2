@@ -37,7 +37,9 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("fix_daily_basic_date")
 
 TABLE = "daily_basic"
@@ -70,12 +72,20 @@ def fix_one(fp: str) -> dict:
         partition_value = partition_dir.split("=", 1)[1]
 
         if nan_count == 0:
-            return {"path": str(fp), "action": "skipped", "reason": "date already filled", "rows": total}
+            return {
+                "path": str(fp),
+                "action": "skipped",
+                "reason": "date already filled",
+                "rows": total,
+            }
         if nan_count != total:
             # Partial NaN — also fill them, but log
             logger.warning(
                 "%s: partial date NaN %d/%d —填充所有 NaT 为 partition_value=%s",
-                fp, nan_count, total, partition_value,
+                fp,
+                nan_count,
+                total,
+                partition_value,
             )
 
         parsed_date = pd.to_datetime(partition_value).date()
@@ -85,7 +95,7 @@ def fix_one(fp: str) -> dict:
         col_idx = table.column_names.index(PARTITION_KEY)
         # Build a new Table with the date column replaced
         new_cols = []
-        for i, name in enumerate(table.column_names):
+        for i, _name in enumerate(table.column_names):
             if i == col_idx:
                 new_cols.append(new_date_arr)
             else:
@@ -97,7 +107,12 @@ def fix_one(fp: str) -> dict:
         pq.write_table(new_table, tmp_fp, compression="snappy")
         tmp_fp.replace(fp)
 
-        return {"path": str(fp), "action": "fixed", "rows": total, "partition": partition_value}
+        return {
+            "path": str(fp),
+            "action": "fixed",
+            "rows": total,
+            "partition": partition_value,
+        }
     except Exception as e:
         return {"path": str(fp), "action": "error", "reason": str(e)}
 
@@ -112,7 +127,10 @@ def main() -> int:
     args = parser.parse_args()
 
     files = sorted(
-        f for f in glob.glob("data_cache/market_data/daily/daily_basic/date=*/data.parquet")
+        f
+        for f in glob.glob(
+            "data_cache/market_data/daily/daily_basic/date=*/data.parquet"
+        )
         if args.start <= Path(f).parent.name.split("=", 1)[1] <= args.end
     )
     if args.limit > 0:
@@ -163,10 +181,12 @@ def main() -> int:
                 errors += 1
                 logger.error("error: %s", r)
             if done % 500 == 0:
-                print(f"  {done}/{len(files)} (fixed={fixed}, skipped={skipped}, errors={errors}, t={time.time()-t0:.0f}s)")
+                print(
+                    f"  {done}/{len(files)} (fixed={fixed}, skipped={skipped}, errors={errors}, t={time.time() - t0:.0f}s)"
+                )
 
     print()
-    print(f"DONE: {done} partitions in {time.time()-t0:.0f}s")
+    print(f"DONE: {done} partitions in {time.time() - t0:.0f}s")
     print(f"  fixed:   {fixed}")
     print(f"  skipped: {skipped}")
     print(f"  errors:  {errors}")

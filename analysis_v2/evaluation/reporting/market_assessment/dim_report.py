@@ -92,10 +92,14 @@ def report_one_shot(
         sig_df["nom_sig"] = sig_df["p"] < 0.05
 
     sig_df.to_csv(out_dir / "significance_summary.csv", index=False)
-    results["significance"] = {r["dim"]: {"mean_bp": round(r["mean"] * 10000, 2),
-                                           "t": round(r["t"], 3),
-                                           "fdr_sig": bool(r.get("fdr_sig", False))}
-                                for _, r in sig_df.iterrows()}
+    results["significance"] = {
+        r["dim"]: {
+            "mean_bp": round(r["mean"] * 10000, 2),
+            "t": round(r["t"], 3),
+            "fdr_sig": bool(r.get("fdr_sig", False)),
+        }
+        for _, r in sig_df.iterrows()
+    }
     logger.info("  done in %.1fs", time.time() - t0)
 
     # ── 2. 框架验证（PCA + 正交性） ──
@@ -103,8 +107,11 @@ def report_one_shot(
     logger.info("\n[2/4] Framework Validation...")
     try:
         fw_result = fw_validate()
-        results["framework"] = {k: v for k, v in fw_result.items()
-                                 if not isinstance(v, dict) or "error" not in v}
+        results["framework"] = {
+            k: v
+            for k, v in fw_result.items()
+            if not isinstance(v, dict) or "error" not in v
+        }
         logger.info("  done in %.1fs", time.time() - t0)
     except Exception as e:
         logger.warning("  framework validation skipped: %s", e)
@@ -134,6 +141,7 @@ def report_one_shot(
     t0 = time.time()
     logger.info("\n[4/4] Rolling Dim Metrics...")
     from .dim_metrics import dim_daily_view, rolling_dim_scores
+
     roll = rolling_dim_scores(dim_alpha)
     daily = dim_daily_view(dim_alpha)
     results["rolling_metrics"] = {
@@ -181,13 +189,14 @@ def report_one_shot(
 def report_daily_view(dim_alpha: pd.DataFrame) -> dict[str, Any]:
     """
     每日维度快照（用于看板/监控推送）。
-    
+
     参数 dim_alpha 必须是最新的维度日收益 DataFrame（至少 60 天历史）。
-    
+
     Returns:
         dict 可直接序列化为 JSON，包含当前市场状态和维度快照。
     """
     from .dim_metrics import dim_daily_view
+
     return dim_daily_view(dim_alpha)
 
 
@@ -204,7 +213,14 @@ def _build_markdown(
     ]
 
     # 显著性摘要
-    lines.extend(["## 维度显著性", "", "| 维度 | 均值(bp) | t值 | FDR显著 | 滚动显著 |", "|------|:--------:|:---:|:-------:|:--------:|"])
+    lines.extend(
+        [
+            "## 维度显著性",
+            "",
+            "| 维度 | 均值(bp) | t值 | FDR显著 | 滚动显著 |",
+            "|------|:--------:|:---:|:-------:|:--------:|",
+        ]
+    )
     for _, r in sig_df.iterrows():
         lines.append(
             f"| {r['dim']} | {r['mean'] * 10000:+.2f} | {r['t']:+.3f} | "
@@ -215,29 +231,33 @@ def _build_markdown(
     # 市场状态
     ms = results.get("market_state", {})
     if ms and "error" not in ms:
-        lines.extend([
-            "",
-            "## 市场状态验证",
-            "",
-            f"- **年均切换**: {ms.get('annual_switches', 'N/A'):.1f} 次",
-            f"- **平均持续**: {ms.get('avg_duration_days', 'N/A'):.0f} 天",
-            f"- **SMB 分离度**: {ms.get('smb_spread_bp', 'N/A'):.1f} bp",
-            f"- **择时夏普 vs 静态夏普**: {ms.get('timed_sharpe', 'N/A')} vs {ms.get('static_sharpe', 'N/A')}",
-        ])
+        lines.extend(
+            [
+                "",
+                "## 市场状态验证",
+                "",
+                f"- **年均切换**: {ms.get('annual_switches', 'N/A'):.1f} 次",
+                f"- **平均持续**: {ms.get('avg_duration_days', 'N/A'):.0f} 天",
+                f"- **SMB 分离度**: {ms.get('smb_spread_bp', 'N/A'):.1f} bp",
+                f"- **择时夏普 vs 静态夏普**: {ms.get('timed_sharpe', 'N/A')} vs {ms.get('static_sharpe', 'N/A')}",
+            ]
+        )
 
     # 每日快照
     dv = results.get("daily_view", {})
     if dv and dv.get("dims"):
-        lines.extend([
-            "",
-            "## 当前维度快照",
-            "",
-            f"- **日期**: {dv.get('date', 'N/A')}",
-            f"- **市场状态**: {dv.get('market_regime', 'unknown')}",
-            "",
-            "| 维度 | 收益(bp) | 百分位 | 趋势(bp) | 状态 |",
-            "|------|:--------:|:------:|:--------:|:----:|",
-        ])
+        lines.extend(
+            [
+                "",
+                "## 当前维度快照",
+                "",
+                f"- **日期**: {dv.get('date', 'N/A')}",
+                f"- **市场状态**: {dv.get('market_regime', 'unknown')}",
+                "",
+                "| 维度 | 收益(bp) | 百分位 | 趋势(bp) | 状态 |",
+                "|------|:--------:|:------:|:--------:|:----:|",
+            ]
+        )
         for d, info in dv.get("dims", {}).items():
             lines.append(
                 f"| {d} | {info.get('value_bp', 0):+.2f} | "
@@ -253,9 +273,15 @@ def _build_markdown(
 if __name__ == "__main__":
     import sys
     import tempfile
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s", stream=sys.stdout)
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(name)s] %(message)s",
+        stream=sys.stdout,
+    )
 
     from . import INPUT_DIR
+
     alpha_file = INPUT_DIR / "merged_daily_alpha.csv"
     if alpha_file.exists():
         alpha = pd.read_csv(alpha_file, parse_dates=["date"]).set_index("date")

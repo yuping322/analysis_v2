@@ -227,7 +227,7 @@ def _pivot_long_to_panel(
     return result
 
 
-def load_event_panel(  # noqa: PLR0913
+def load_event_panel(
     cache_dir: str,
     subdir: str,
     start_date: str,

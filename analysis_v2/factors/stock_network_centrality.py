@@ -47,6 +47,7 @@ def _calc_tcc(returns: np.ndarray) -> np.ndarray:
     e_z_sq = np.nanmean(np.square(z), axis=0)
     return 1.0 / np.maximum(e_z_sq, 1e-12)
 
+
 class NetworkCentralityBase(FactorBase):
     """Base for cross-sectional network centrality factors.
 
@@ -81,19 +82,13 @@ class NetworkCentralityBase(FactorBase):
             ret = ret.loc[ret.index >= pd.Timestamp(start_date)]
         return ret
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
-    def _compute_factor(
-        self, returns_window: np.ndarray
-    ) -> np.ndarray:
+    def _compute_factor(self, returns_window: np.ndarray) -> np.ndarray:
         raise NotImplementedError
 
-    def _compute_degree(
-        self, returns_window: np.ndarray
-    ) -> np.ndarray | None:
+    def _compute_degree(self, returns_window: np.ndarray) -> np.ndarray | None:
         return None
 
     def compute_batch(
@@ -113,9 +108,7 @@ class NetworkCentralityBase(FactorBase):
         n_dates = arr.shape[0]
 
         if n_dates < _SCC_WINDOW:
-            return pd.DataFrame(
-                np.nan, index=returns.index, columns=syms
-            )
+            return pd.DataFrame(np.nan, index=returns.index, columns=syms)
 
         result_rows = []
         result_index = []

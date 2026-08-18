@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """F-Score synthesis: compound financial factors into Piotroski F-Score.
-Reads ROA, CFO, leverage, margin, turnover from consolidated_full, 
+Reads ROA, CFO, leverage, margin, turnover from consolidated_full,
 computes F-Score (0-9), runs IC.
 
 Usage: uv run python3 scripts/eval_fscore.py
 """
+
 from __future__ import annotations
 
 import json
@@ -26,17 +27,20 @@ START, END = "2024-07-01", "2026-07-03"
 
 # F-Score components needed in consolidated_full
 FSCORE_COLS = [
-    "symbol", "date",
-    "ROA1", "ROA2",  # return on assets (TTM)
-    "ocfp",           # operating cash flow per share
-    "leverage",       # debt/asset
-    "gross_margin",   # gross margin
-    "DELTA_MARGIN",   # change in gross margin
-    "DELTA_TURN",     # change in asset turnover
-    "EQ_OFFSER",      # equity offering indicator
-    "yoy_total_assets", # asset growth rate
-    "grossprofit_assets", # gross profit / total assets
+    "symbol",
+    "date",
+    "ROA1",
+    "ROA2",  # return on assets (TTM)
+    "ocfp",  # operating cash flow per share
+    "leverage",  # debt/asset
+    "gross_margin",  # gross margin
+    "DELTA_MARGIN",  # change in gross margin
+    "DELTA_TURN",  # change in asset turnover
+    "EQ_OFFSER",  # equity offering indicator
+    "yoy_total_assets",  # asset growth rate
+    "grossprofit_assets",  # gross profit / total assets
 ]
+
 
 def load_fscore_data():
     """Load F-Score component data from consolidated_full."""
@@ -55,6 +59,7 @@ def load_fscore_data():
             continue
         # Check which columns exist
         import pyarrow.parquet as pq
+
         file_cols = pq.read_schema(first_file[0]).names
         avail = [c for c in available if c in file_cols]
 
@@ -74,8 +79,11 @@ def load_fscore_data():
 
     full = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
     full["symbol"] = full["symbol"].str.strip().str.lower()
-    print(f"  F-Score data: {len(full):,} rows ({time.time()-t0:.1f}s)", file=sys.stderr)
+    print(
+        f"  F-Score data: {len(full):,} rows ({time.time() - t0:.1f}s)", file=sys.stderr
+    )
     return full
+
 
 def compute_fscore(df):
     """Compute F-Score binary components."""
@@ -89,7 +97,9 @@ def compute_fscore(df):
     components["F_ROA"] = (df["ROA1"].fillna(0) > 0).astype(float)
     # Also use ROA2 if available
     if "ROA2" in df.columns:
-        components["F_ROA"] = (components["F_ROA"] + (df["ROA2"].fillna(0) > 0).astype(float)).clip(0, 1)
+        components["F_ROA"] = (
+            components["F_ROA"] + (df["ROA2"].fillna(0) > 0).astype(float)
+        ).clip(0, 1)
 
     # F2: Positive CFO
     if "ocfp" in df.columns:
@@ -101,7 +111,9 @@ def compute_fscore(df):
 
     # F4: CFO > ROA (accrual)
     if "ocfp" in df.columns and "ROA1" in df.columns:
-        components["F_ACCRUAL"] = (df["ocfp"].fillna(0) > df["ROA1"].fillna(0)).astype(float)
+        components["F_ACCRUAL"] = (df["ocfp"].fillna(0) > df["ROA1"].fillna(0)).astype(
+            float
+        )
 
     # F5: Decreased leverage
     if "leverage" in df.columns:
@@ -128,13 +140,17 @@ def compute_fscore(df):
     df["fscore"] = df_fscore.sum(axis=1)
 
     n_comp = len(components)
-    print(f"  F-Score computed ({n_comp}/9 components): {df['fscore'].notna().sum():,} rows ({time.time()-t0:.1f}s)", file=sys.stderr)
+    print(
+        f"  F-Score computed ({n_comp}/9 components): {df['fscore'].notna().sum():,} rows ({time.time() - t0:.1f}s)",
+        file=sys.stderr,
+    )
     print("  F-Score distribution:", file=sys.stderr)
     for v in range(int(df["fscore"].min()), int(df["fscore"].max()) + 1):
         pct = (df["fscore"] == v).mean() * 100
         print(f"    {v}: {pct:.1f}%", file=sys.stderr)
 
     return df
+
 
 def main():
     t0 = time.time()
@@ -149,11 +165,17 @@ def main():
 
     print("[3/3] Evaluating IC...", file=sys.stderr)
     from analysis_v2.evaluation.unified import FactorEval
+
     eval_obj = FactorEval()
 
     # Pivot to panel
-    panel = df.pivot_table(index="date", columns="symbol", values="fscore", aggfunc="first")
-    print(f"  F-Score panel: {panel.shape} ({len(panel)} dates, {panel.shape[1]} stocks)", file=sys.stderr)
+    panel = df.pivot_table(
+        index="date", columns="symbol", values="fscore", aggfunc="first"
+    )
+    print(
+        f"  F-Score panel: {panel.shape} ({len(panel)} dates, {panel.shape[1]} stocks)",
+        file=sys.stderr,
+    )
 
     # Load close prices for returns
     market_dir = ROOT / "data_cache/market_data/daily/stock_daily"
@@ -174,17 +196,21 @@ def main():
             except:
                 continue
     close_all = pd.concat(close_dfs, ignore_index=True)
-    close_panel = close_all.pivot_table(index="date", columns="symbol", values="close", aggfunc="last")
-    close_panel = close_panel.reindex(columns=panel.columns, index=panel.index).astype(float)
+    close_panel = close_all.pivot_table(
+        index="date", columns="symbol", values="close", aggfunc="last"
+    )
+    close_panel = close_panel.reindex(columns=panel.columns, index=panel.index).astype(
+        float
+    )
     returns = close_panel.pct_change().shift(-1)
 
     # IC
     ic = eval_obj.ic(panel, returns)
     summary = eval_obj.ic_summary(ic)
 
-    print(f"\n{'='*50}", file=sys.stderr)
+    print(f"\n{'=' * 50}", file=sys.stderr)
     print("F-SCORE IC RESULTS", file=sys.stderr)
-    print(f"{'='*50}", file=sys.stderr)
+    print(f"{'=' * 50}", file=sys.stderr)
     for k, v in summary.items():
         if isinstance(v, float):
             print(f"  {k}: {v:.4f}", file=sys.stderr)
@@ -192,14 +218,28 @@ def main():
             print(f"  {k}: {float(v):.4f}", file=sys.stderr)
         else:
             print(f"  {k}: {v}", file=sys.stderr)
-    print(f"  Total time: {time.time()-t0:.1f}s", file=sys.stderr)
+    print(f"  Total time: {time.time() - t0:.1f}s", file=sys.stderr)
 
-    output = dict(summary, n_dates=len(panel), start=START, end=END,
-                  elapsed_s=round(time.time()-t0, 1))
+    output = dict(
+        summary,
+        n_dates=len(panel),
+        start=START,
+        end=END,
+        elapsed_s=round(time.time() - t0, 1),
+    )
     (OUTPUT_DIR / "result.json").write_text(json.dumps(output, indent=2, default=str))
-    print(json.dumps({"status": "ok", "mean_ic": float(summary["mean_ic"]),
-                       "ir": float(summary["ir"]), "n_dates": len(panel)}))
+    print(
+        json.dumps(
+            {
+                "status": "ok",
+                "mean_ic": float(summary["mean_ic"]),
+                "ir": float(summary["ir"]),
+                "n_dates": len(panel),
+            }
+        )
+    )
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

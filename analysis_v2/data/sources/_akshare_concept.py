@@ -44,16 +44,16 @@ if TYPE_CHECKING:
     import pandas as pd
 
 
-def _fetch_concept_list(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
-    symbols: Sequence[str] | None,  # noqa: ARG001
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+def _fetch_concept_list(
+    source: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     raw = ak.stock_board_concept_name_ths()
     if raw is None or raw.empty:
@@ -63,23 +63,30 @@ def _fetch_concept_list(  # noqa: PLR0913
     df["source"] = "ths"
     df["fetch_date"] = pd.Timestamp.today().strftime("%Y-%m-%d")
     df["_source"] = "akshare_ths"
-    keep = ["concept_code", "concept_name", "stock_count", "source", "fetch_date", "_source"]
+    keep = [
+        "concept_code",
+        "concept_name",
+        "stock_count",
+        "source",
+        "fetch_date",
+        "_source",
+    ]
     return df[keep]
 
 
-def _fetch_name_history(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
-    start: str | None,  # noqa: ARG001
-    end: str | None,  # noqa: ARG001
+def _fetch_name_history(
+    source: Any,
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """深交所官网路径（stock_info_sz_change_name）被沙箱代理拦截，只用新浪
     回退路径（stock_info_change_name）——见文件头"真实 API 验证"里对
     effective_date 缺失、可能撞主键的说明。"""
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame()

@@ -19,6 +19,7 @@ from analysis_v2.evaluation.unified_types import GateContext
 
 # ── helpers ──────────────────────────────────────────────
 
+
 def _make_panel(
     n_dates: int = 10, n_symbols: int = 5, seed: int = 42
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -58,6 +59,7 @@ def _ctx(
 
 # ── Tests ────────────────────────────────────────────────
 
+
 class TestExtractICDictEdgeCases:
     """Test _extract_ic with the new dict-handling code path."""
 
@@ -69,9 +71,7 @@ class TestExtractICDictEdgeCases:
     def test_single_period_dict_returns_array(self):
         """Single-entry dict -> IC is computed (valid array, possibly empty)."""
         factor, returns = _make_panel(n_symbols=20)
-        result = DSRGate._extract_ic(
-            _ctx(factor=factor, returns={1: returns})
-        )
+        result = DSRGate._extract_ic(_ctx(factor=factor, returns={1: returns}))
         assert result is not None
         assert isinstance(result, np.ndarray)
 
@@ -92,32 +92,23 @@ class TestExtractICDictEdgeCases:
     def test_dataframe_works_regression(self):
         """Plain DataFrame (not dict) still works (regression test)."""
         factor, returns = _make_panel(n_symbols=20)
-        result = DSRGate._extract_ic(
-            _ctx(factor=factor, returns=returns)
-        )
+        result = DSRGate._extract_ic(_ctx(factor=factor, returns=returns))
         assert result is not None
         assert isinstance(result, np.ndarray)
 
     def test_none_factor_returns_none(self):
         """None factor -> returns None."""
         _, returns = _make_panel()
-        assert (
-            DSRGate._extract_ic(_ctx(factor=None, returns={1: returns}))
-            is None
-        )
+        assert DSRGate._extract_ic(_ctx(factor=None, returns={1: returns})) is None
 
     def test_none_returns_returns_none(self):
         """None returns -> returns None."""
         factor, _ = _make_panel()
-        assert (
-            DSRGate._extract_ic(_ctx(factor=factor, returns=None)) is None
-        )
+        assert DSRGate._extract_ic(_ctx(factor=factor, returns=None)) is None
 
     def test_both_none_returns_none(self):
         """Both None -> returns None (no crash)."""
-        assert (
-            DSRGate._extract_ic(_ctx(factor=None, returns=None)) is None
-        )
+        assert DSRGate._extract_ic(_ctx(factor=None, returns=None)) is None
 
     def test_multi_period_invariant(self):
         """Same dict keys/values -> same result (deterministic)."""

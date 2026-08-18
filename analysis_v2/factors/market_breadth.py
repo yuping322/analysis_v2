@@ -28,22 +28,28 @@ logger = logging.getLogger(__name__)
 
 
 def _is_old_prefix(symbol: str) -> bool:
-    return symbol[:1] in ("4", "8") or (symbol[:1] == "3" and not symbol.startswith("30"))
+    return symbol[:1] in ("4", "8") or (
+        symbol[:1] == "3" and not symbol.startswith("30")
+    )
 
 
 def calc_zt_count(close: pd.Series, high_limit: pd.Series) -> int:
-    valid = [c for c in close.index if c in high_limit.index
-             and not c.startswith("688") and not _is_old_prefix(c)]
+    valid = [
+        c
+        for c in close.index
+        if c in high_limit.index and not c.startswith("688") and not _is_old_prefix(c)
+    ]
     if not valid:
         return 0
     c = close[valid]
     h = high_limit[valid]
-    return int(((c >= h * 0.995)).sum())
+    return int((c >= h * 0.995).sum())
 
 
 @FactorRegistry.register("zt_count_full_a", aliases=["ZT_COUNT_FULL_A"])
 class ZtCountFullAFactor(FactorBase):
     """全A涨停家数 — close>=high*0.995 的股票数（排除688/4/8/3前缀）"""
+
     name = "zt_count_full_a"
     category = "market_breadth"
     description = "全A涨停家数"
@@ -53,10 +59,15 @@ class ZtCountFullAFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ):
         cache = FactorCache()
-        ohlcv = cache.load_market_panel(start_date or "2018-01-01", end_date or "2025-12-31",
-                                        columns=["close", "high_limit"])
+        ohlcv = cache.load_market_panel(
+            start_date or "2018-01-01",
+            end_date or "2025-12-31",
+            columns=["close", "high_limit"],
+        )
         close = ohlcv.get("close", pd.DataFrame())
         high_limit = ohlcv.get("high_limit", pd.DataFrame())
         if close.empty or high_limit.empty:
@@ -75,9 +86,7 @@ class ZtCountFullAFactor(FactorBase):
 # ── 经典市场广度指标 (ADR / TRIN / McClellan) ──────────────────
 
 
-def _load_breadth_base(
-    start_date: str | None, end_date: str | None
-) -> pd.DataFrame:
+def _load_breadth_base(start_date: str | None, end_date: str | None) -> pd.DataFrame:
     """加载 close/volume 面板，逐日计算涨跌家数与涨跌成交量。
 
     Returns:
@@ -138,7 +147,9 @@ class AdvDeclRatioFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ):
         base = _load_breadth_base(start_date, end_date)
         if base.empty:
             return pd.DataFrame()
@@ -161,11 +172,15 @@ class AdvDeclLineFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ):
         base = _load_breadth_base(start_date, end_date)
         if base.empty:
             return pd.DataFrame()
-        return pd.DataFrame({"adv_decl_line": base["net_advances"].cumsum().astype(float)})
+        return pd.DataFrame(
+            {"adv_decl_line": base["net_advances"].cumsum().astype(float)}
+        )
 
 
 @FactorRegistry.register("trin", aliases=["TRIN", "ARMS_INDEX"])
@@ -185,7 +200,9 @@ class TrinFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ):
         base = _load_breadth_base(start_date, end_date)
         if base.empty:
             return pd.DataFrame()
@@ -198,7 +215,9 @@ class TrinFactor(FactorBase):
         return pd.DataFrame({"trin": trin.astype(float)})
 
 
-@FactorRegistry.register("mcclellan_osc", aliases=["MCCLELLAN_OSC", "MCCLELLAN_OSCILLATOR"])
+@FactorRegistry.register(
+    "mcclellan_osc", aliases=["MCCLELLAN_OSC", "MCCLELLAN_OSCILLATOR"]
+)
 class McClellanOscillatorFactor(FactorBase):
     """麦克莱伦摆动指标 — EMA19(净上涨家数) - EMA39(净上涨家数)。"""
 
@@ -211,16 +230,23 @@ class McClellanOscillatorFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ):
         base = _load_breadth_base(start_date, end_date)
         if base.empty:
             return pd.DataFrame()
         net_adv = base["net_advances"].astype(float)
-        osc = net_adv.ewm(span=19, adjust=False).mean() - net_adv.ewm(span=39, adjust=False).mean()
+        osc = (
+            net_adv.ewm(span=19, adjust=False).mean()
+            - net_adv.ewm(span=39, adjust=False).mean()
+        )
         return pd.DataFrame({"mcclellan_osc": osc})
 
 
-@FactorRegistry.register("mcclellan_summ", aliases=["MCCLELLAN_SUMM", "MCCLELLAN_SUMMATION"])
+@FactorRegistry.register(
+    "mcclellan_summ", aliases=["MCCLELLAN_SUMM", "MCCLELLAN_SUMMATION"]
+)
 class McClellanSummationFactor(FactorBase):
     """麦克莱伦累积指标(Summation Index) — mcclellan_osc 的累积和。"""
 
@@ -233,10 +259,15 @@ class McClellanSummationFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ):
         base = _load_breadth_base(start_date, end_date)
         if base.empty:
             return pd.DataFrame()
         net_adv = base["net_advances"].astype(float)
-        osc = net_adv.ewm(span=19, adjust=False).mean() - net_adv.ewm(span=39, adjust=False).mean()
+        osc = (
+            net_adv.ewm(span=19, adjust=False).mean()
+            - net_adv.ewm(span=39, adjust=False).mean()
+        )
         return pd.DataFrame({"mcclellan_summ": osc.cumsum()})

@@ -15,6 +15,7 @@ IS: 2024-01 → 2025-12 | OOS: 2026-01 → 2026-06
 Horizons: 5, 20, 60
 IC: cross-sectional Spearman rank per pool x date
 """
+
 from __future__ import annotations
 
 import logging
@@ -31,7 +32,9 @@ _PROJECT = Path("/Users/fengzhi/Downloads/git2/QuantGPT")
 
 sys.path.insert(0, str(_ANALYSIS_V2))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("eval_etf_cross_pool")
 
 # ── Paths ──────────────────────────────────────────────────────────────
@@ -51,8 +54,11 @@ DATA_END = "2026-06-30"
 
 # ── Helpers ────────────────────────────────────────────────────────────
 
+
 def _load_pool_members(pool: str) -> list[str]:
-    patterns = list(UNIVERSE_DIR.glob(f"{pool}_*.txt")) + list(UNIVERSE_DIR.glob(f"{pool}_*-*.txt"))
+    patterns = list(UNIVERSE_DIR.glob(f"{pool}_*.txt")) + list(
+        UNIVERSE_DIR.glob(f"{pool}_*-*.txt")
+    )
     if not patterns:
         logger.warning("No universe files for %s", pool)
         return []
@@ -87,17 +93,25 @@ def _load_pool_data(pool: str) -> pd.DataFrame | None:
     if not dfs:
         return None
     all_df = pd.concat(dfs, ignore_index=True)
-    logger.info("Loaded %s: %d stocks, %d rows", pool, all_df["stock_code"].nunique(), len(all_df))
+    logger.info(
+        "Loaded %s: %d stocks, %d rows",
+        pool,
+        all_df["stock_code"].nunique(),
+        len(all_df),
+    )
     return all_df
 
 
 def _to_wide(df: pd.DataFrame, col: str) -> pd.DataFrame:
-    wide = df.pivot_table(index="trade_date", columns="stock_code", values=col, aggfunc="last")
+    wide = df.pivot_table(
+        index="trade_date", columns="stock_code", values=col, aggfunc="last"
+    )
     wide.index = pd.to_datetime(wide.index)
     return wide.sort_index()
 
 
 # ── Factor computation ─────────────────────────────────────────────────
+
 
 def _trend_r2_wide(close_wide: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     n_stocks = close_wide.shape[1]
@@ -111,7 +125,7 @@ def _trend_r2_wide(close_wide: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     for j in range(n_stocks):
         col_vals = close_arr[:, j]
         for i in range(window, n_dates):
-            y = col_vals[i - window:i]
+            y = col_vals[i - window : i]
             mask = np.isfinite(y)
             nf = mask.sum()
             if nf < 5:
@@ -145,6 +159,7 @@ def compute_factors(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
 
 # ── IC computation ─────────────────────────────────────────────────────
 
+
 def _fwd_returns(close_wide: pd.DataFrame, horizons: list[int]) -> pd.DataFrame:
     lr = np.log(close_wide / close_wide.shift(1))
     parts = []
@@ -157,8 +172,9 @@ def _fwd_returns(close_wide: pd.DataFrame, horizons: list[int]) -> pd.DataFrame:
     return pd.concat(parts, ignore_index=True)
 
 
-def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
-                horizon: int, factor_name: str) -> dict:
+def _compute_ic(
+    factor_df: pd.DataFrame, fwd_returns: pd.DataFrame, horizon: int, factor_name: str
+) -> dict:
     fs = factor_df.stack().reset_index()
     fs.columns = ["date", "symbol", "fv"]
     fs["date"] = pd.to_datetime(fs["date"])
@@ -168,8 +184,14 @@ def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
 
     mg = fs.merge(fwd, on=["date", "symbol"], how="inner")
     if mg.empty:
-        return {"factor": factor_name, "horizon": horizon,
-                "mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n_dates": 0}
+        return {
+            "factor": factor_name,
+            "horizon": horizon,
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "win_rate": np.nan,
+            "n_dates": 0,
+        }
 
     ics = []
     for _, g in mg.groupby("date"):
@@ -184,24 +206,36 @@ def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
     ic_ir = mean_ic / ic_std if ic_std and ic_std > 0 else np.nan
     win_rate = float(np.mean(a > 0)) if len(a) > 0 else np.nan
 
-    return {"factor": factor_name, "horizon": horizon,
-            "mean_ic": mean_ic, "ic_ir": ic_ir, "win_rate": win_rate,
-            "n_dates": len(a)}
+    return {
+        "factor": factor_name,
+        "horizon": horizon,
+        "mean_ic": mean_ic,
+        "ic_ir": ic_ir,
+        "win_rate": win_rate,
+        "n_dates": len(a),
+    }
 
 
 # ── Main ───────────────────────────────────────────────────────────────
 
+
 def _val(r, col, default=np.nan):
-    if len(r) == 0: return default
+    if len(r) == 0:
+        return default
     return r[col].values[0]
 
 
 def _fmt(v, fmt):
-    if not np.isfinite(v): return "-"
-    if fmt == "ic": return f"{v:+.4f}"
-    if fmt == "ir": return f"{v:+.3f}"
-    if fmt == "wr": return f"{v:.2%}"
-    if fmt == "n": return f"{int(v)}"
+    if not np.isfinite(v):
+        return "-"
+    if fmt == "ic":
+        return f"{v:+.4f}"
+    if fmt == "ir":
+        return f"{v:+.3f}"
+    if fmt == "wr":
+        return f"{v:.2%}"
+    if fmt == "n":
+        return f"{int(v)}"
     return str(v)
 
 
@@ -220,7 +254,9 @@ def main():
             logger.error("Failed to load data for %s", pool)
             continue
         for label, s, e in [("IS", IS_START, IS_END), ("OOS", OOS_START, OOS_END)]:
-            pdf = df_data[(df_data["trade_date"] >= s) & (df_data["trade_date"] <= e)].copy()
+            pdf = df_data[
+                (df_data["trade_date"] >= s) & (df_data["trade_date"] <= e)
+            ].copy()
             if pdf.empty:
                 continue
             factors = compute_factors(pdf)
@@ -243,10 +279,12 @@ def main():
     print("\n" + "=" * 110)
     print("  CROSS-POOL RESULTS")
     print("=" * 110)
-    hdr = (f"{'Pool':<10s} {'Factor':<20s} {'P':<4s} "
-           f"{'5d IC':>8s} {'5d IR':>7s} {'5d W':>7s} "
-           f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>7s} "
-           f"{'60d IC':>8s} {'60d IR':>7s} {'60d W':>7s} {'N':>5s}")
+    hdr = (
+        f"{'Pool':<10s} {'Factor':<20s} {'P':<4s} "
+        f"{'5d IC':>8s} {'5d IR':>7s} {'5d W':>7s} "
+        f"{'20d IC':>8s} {'20d IR':>7s} {'20d W':>7s} "
+        f"{'60d IC':>8s} {'60d IR':>7s} {'60d W':>7s} {'N':>5s}"
+    )
     print(hdr)
     print("-" * len(hdr))
 
@@ -269,49 +307,77 @@ def main():
             sub = sp[sp["factor_base"] == fb]
             for period in ["IS", "OOS"]:
                 row = sub[sub["period"] == period]
-                ic5, ic20, ic60 = row[row["horizon"]==5], row[row["horizon"]==20], row[row["horizon"]==60]
+                ic5, ic20, ic60 = (
+                    row[row["horizon"] == 5],
+                    row[row["horizon"] == 20],
+                    row[row["horizon"] == 60],
+                )
                 vs = {
-                    "ic5": _fmt(_val(ic5, "mean_ic"), "ic"), "ir5": _fmt(_val(ic5, "ic_ir"), "ir"),
+                    "ic5": _fmt(_val(ic5, "mean_ic"), "ic"),
+                    "ir5": _fmt(_val(ic5, "ic_ir"), "ir"),
                     "wr5": _fmt(_val(ic5, "win_rate"), "wr"),
-                    "ic20": _fmt(_val(ic20, "mean_ic"), "ic"), "ir20": _fmt(_val(ic20, "ic_ir"), "ir"),
+                    "ic20": _fmt(_val(ic20, "mean_ic"), "ic"),
+                    "ir20": _fmt(_val(ic20, "ic_ir"), "ir"),
                     "wr20": _fmt(_val(ic20, "win_rate"), "wr"),
-                    "ic60": _fmt(_val(ic60, "mean_ic"), "ic"), "ir60": _fmt(_val(ic60, "ic_ir"), "ir"),
-                    "wr60": _fmt(_val(ic60, "win_rate"), "wr"), "n": _fmt(_val(ic5, "n_dates"), "n"),
+                    "ic60": _fmt(_val(ic60, "mean_ic"), "ic"),
+                    "ir60": _fmt(_val(ic60, "ic_ir"), "ir"),
+                    "wr60": _fmt(_val(ic60, "win_rate"), "wr"),
+                    "n": _fmt(_val(ic5, "n_dates"), "n"),
                 }
-                print(f"{pool:<10s} {fb:<20s} {period:<4s} "
-                      f"{vs['ic5']:>8s} {vs['ir5']:>7s} {vs['wr5']:>7s} "
-                      f"{vs['ic20']:>8s} {vs['ir20']:>7s} {vs['wr20']:>7s} "
-                      f"{vs['ic60']:>8s} {vs['ir60']:>7s} {vs['wr60']:>7s} {vs['n']:>5s}")
-                md.append(f"| {pool} | {fb} | {period} | {vs['ic5']} | {vs['ir5']} | {vs['wr5']} | "
-                          f"{vs['ic20']} | {vs['ir20']} | {vs['wr20']} | {vs['ic60']} | {vs['ir60']} | {vs['wr60']} | {vs['n']} |")
+                print(
+                    f"{pool:<10s} {fb:<20s} {period:<4s} "
+                    f"{vs['ic5']:>8s} {vs['ir5']:>7s} {vs['wr5']:>7s} "
+                    f"{vs['ic20']:>8s} {vs['ir20']:>7s} {vs['wr20']:>7s} "
+                    f"{vs['ic60']:>8s} {vs['ir60']:>7s} {vs['wr60']:>7s} {vs['n']:>5s}"
+                )
+                md.append(
+                    f"| {pool} | {fb} | {period} | {vs['ic5']} | {vs['ir5']} | {vs['wr5']} | "
+                    f"{vs['ic20']} | {vs['ir20']} | {vs['wr20']} | {vs['ic60']} | {vs['ir60']} | {vs['wr60']} | {vs['n']} |"
+                )
 
     # HS300 baseline
     bp = _ANALYSIS_V2 / "evaluation" / "reports" / "etf_beta_ic.csv"
     if bp.exists():
         bl = pd.read_csv(bp)
-        bl["pool"], bl["period"], bl["factor_base"] = "hs300", \
-            bl["factor"].str.extract(r"_(IS|OOS)$"), \
-            bl["factor"].str.replace(r"_(IS|OOS)$", "", regex=True)
+        bl["pool"], bl["period"], bl["factor_base"] = (
+            "hs300",
+            bl["factor"].str.extract(r"_(IS|OOS)$"),
+            bl["factor"].str.replace(r"_(IS|OOS)$", "", regex=True),
+        )
         md.append("")
         md.append("## HS300 Baseline (from eval_etf_beta.py)")
         md.append("")
-        md.append("| Pool | Factor | Period | 5d IC | 5d IR | 5d Win | 20d IC | 20d IR | 20d Win | 60d IC | 60d IR | 60d Win | N |")
-        md.append("|------|--------|--------|-------|-------|--------|--------|--------|---------|--------|--------|---------|---|")
+        md.append(
+            "| Pool | Factor | Period | 5d IC | 5d IR | 5d Win | 20d IC | 20d IR | 20d Win | 60d IC | 60d IR | 60d Win | N |"
+        )
+        md.append(
+            "|------|--------|--------|-------|-------|--------|--------|--------|---------|--------|--------|---------|---|"
+        )
         for fb in sorted(bl["factor_base"].unique()):
-            sub = bl[bl["factor_base"]==fb]
+            sub = bl[bl["factor_base"] == fb]
             for period in ["IS", "OOS"]:
-                row = sub[sub["period"]==period]
-                ic5, ic20, ic60 = row[row["horizon"]==5], row[row["horizon"]==20], row[row["horizon"]==60]
+                row = sub[sub["period"] == period]
+                ic5, ic20, ic60 = (
+                    row[row["horizon"] == 5],
+                    row[row["horizon"] == 20],
+                    row[row["horizon"] == 60],
+                )
                 vsb = {
-                    "ic5": _fmt(_val(ic5, "mean_ic"), "ic"), "ir5": _fmt(_val(ic5, "ic_ir"), "ir"),
+                    "ic5": _fmt(_val(ic5, "mean_ic"), "ic"),
+                    "ir5": _fmt(_val(ic5, "ic_ir"), "ir"),
                     "wr5": _fmt(_val(ic5, "win_rate"), "wr"),
-                    "ic20": _fmt(_val(ic20, "mean_ic"), "ic"), "ir20": _fmt(_val(ic20, "ic_ir"), "ir"),
+                    "ic20": _fmt(_val(ic20, "mean_ic"), "ic"),
+                    "ir20": _fmt(_val(ic20, "ic_ir"), "ir"),
                     "wr20": _fmt(_val(ic20, "win_rate"), "wr"),
-                    "ic60": _fmt(_val(ic60, "mean_ic"), "ic"), "ir60": _fmt(_val(ic60, "ic_ir"), "ir"),
-                    "wr60": _fmt(_val(ic60, "win_rate"), "wr"), "n": _fmt(_val(ic5, "n_dates"), "n"),
+                    "ic60": _fmt(_val(ic60, "mean_ic"), "ic"),
+                    "ir60": _fmt(_val(ic60, "ic_ir"), "ir"),
+                    "wr60": _fmt(_val(ic60, "win_rate"), "wr"),
+                    "n": _fmt(_val(ic5, "n_dates"), "n"),
                 }
-                md.append(f"| hs300 | {fb} | {period} | {vsb['ic5']} | {vsb['ir5']} | {vsb['wr5']} | "
-                          f"{vsb['ic20']} | {vsb['ir20']} | {vsb['wr20']} | {vsb['ic60']} | {vsb['ir60']} | {vsb['wr60']} | {vsb['n']} |")
+                md.append(
+                    f"| hs300 | {fb} | {period} | {vsb['ic5']} | {vsb['ir5']} | {vsb['wr5']} | "
+                    f"{vsb['ic20']} | {vsb['ir20']} | {vsb['wr20']} | {vsb['ic60']} | {vsb['ir60']} | {vsb['wr60']} | {vsb['n']} |"
+                )
 
     # Cross-pool comparison table
     md.append("")
@@ -321,12 +387,20 @@ def main():
     md.append("|------|---------------------|----------------------|")
     comb = pd.concat([df_r, bl], ignore_index=True) if bp.exists() else df_r
     for pn in ["hs300", "csi500", "csi1000"]:
-        sp2 = comb[(comb["pool"]==pn) & (comb["factor"].str.contains("OOS")) & (comb["horizon"]==20)]
-        e1v = "-"; r2v = "-"
+        sp2 = comb[
+            (comb["pool"] == pn)
+            & (comb["factor"].str.contains("OOS"))
+            & (comb["horizon"] == 20)
+        ]
+        e1v = "-"
+        r2v = "-"
         if not sp2.empty:
-            e1r = sp2[sp2["factor"].str.contains("E1")]; r2r = sp2[sp2["factor"].str.contains("trend")]
-            if len(e1r): e1v = f"{e1r['mean_ic'].values[0]:+.4f}"
-            if len(r2r): r2v = f"{r2r['mean_ic'].values[0]:+.4f}"
+            e1r = sp2[sp2["factor"].str.contains("E1")]
+            r2r = sp2[sp2["factor"].str.contains("trend")]
+            if len(e1r):
+                e1v = f"{e1r['mean_ic'].values[0]:+.4f}"
+            if len(r2r):
+                r2v = f"{r2r['mean_ic'].values[0]:+.4f}"
         md.append(f"| {pn} | {e1v} | {r2v} |")
 
     csv_path = REPORT_DIR / "etf_cross_pool_ic.csv"

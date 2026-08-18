@@ -8,6 +8,7 @@
 
 这是数据源诊断脚本：先看有没有数据，再决定是否跑回测。
 """
+
 from __future__ import annotations
 
 import sys
@@ -18,7 +19,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -35,7 +38,9 @@ def probe_akshare_jp_cb() -> dict:
         return {"available": False, "error": "akshare 未安装"}
 
     # 找日本 CB 接口
-    jp_funcs = [x for x in dir(ak) if 'japan' in x.lower() or 'jp' in x.lower() or '日本' in x]
+    jp_funcs = [
+        x for x in dir(ak) if "japan" in x.lower() or "jp" in x.lower() or "日本" in x
+    ]
     if not jp_funcs:
         return {"available": False, "functions": [], "note": "akshare 无日本 CB 接口"}
 
@@ -66,7 +71,9 @@ def probe_akshare_kr_cb() -> dict:
     except ImportError:
         return {"available": False, "error": "akshare 未安装"}
 
-    kr_funcs = [x for x in dir(ak) if 'kr' in x.lower() or '韩国' in x or 'korea' in x.lower()]
+    kr_funcs = [
+        x for x in dir(ak) if "kr" in x.lower() or "韩国" in x or "korea" in x.lower()
+    ]
     if not kr_funcs:
         return {"available": False, "functions": []}
 
@@ -94,8 +101,10 @@ def probe_hk_cb() -> dict:
     """港股 CB 探测 — tushare 支持吗？"""
     try:
         import tushare as ts
+
         token = open(".env").read() if Path(".env").exists() else ""
         import os
+
         if "ANALYSIS_TUSHARE_TOKEN" in os.environ:
             token = os.environ["ANALYSIS_TUSHARE_TOKEN"]
         elif "TUSHARE_TOKEN" in os.environ:
@@ -108,7 +117,7 @@ def probe_hk_cb() -> dict:
 
         # 港股相关
         try:
-            df = pro.hk_basic(list_status='L')
+            df = pro.hk_basic(list_status="L")
             return {
                 "available": True,
                 "hk_basic": len(df) if df is not None else 0,
@@ -124,8 +133,12 @@ def compare_data_availability() -> dict:
     return {
         "china_cb": {
             "available": True,
-            "rows": len(_load_cached("convert_bond_daily")) if _load_cached("convert_bond_daily") is not None else 0,
-            "n_bonds": _load_cached("convert_bond_daily")["ts_code"].nunique() if _load_cached("convert_bond_daily") is not None else 0,
+            "rows": len(_load_cached("convert_bond_daily"))
+            if _load_cached("convert_bond_daily") is not None
+            else 0,
+            "n_bonds": _load_cached("convert_bond_daily")["ts_code"].nunique()
+            if _load_cached("convert_bond_daily") is not None
+            else 0,
         },
     }
 
@@ -147,8 +160,12 @@ def main() -> int:
         conclusions.append("❌ akshare 无日韩 CB 数据接口")
     if not hk_result["available"]:
         conclusions.append("❌ tushare 无港股 CB 数据接口")
-    conclusions.append("→ **结论**: 中国 CB alpha 弱是市场特有现象还是 CB 通用，目前无法验证")
-    conclusions.append("→ **建议**: 需手动找日本 (e.g., monex.co.jp) 或韩国 (e.g., KRX) 数据源")
+    conclusions.append(
+        "→ **结论**: 中国 CB alpha 弱是市场特有现象还是 CB 通用，目前无法验证"
+    )
+    conclusions.append(
+        "→ **建议**: 需手动找日本 (e.g., monex.co.jp) 或韩国 (e.g., KRX) 数据源"
+    )
 
     payload = {
         "phase": "dir13_cross_market",
@@ -168,9 +185,13 @@ def main() -> int:
         "",
     ]
     md += [f"- **日本**: {jp_result['note']}"]
-    md += [f"- **韩国**: 有{'可' if kr_result['available'] else '不可'}用接口 ({len(kr_result.get('functions', []))} 个)"]
+    md += [
+        f"- **韩国**: 有{'可' if kr_result['available'] else '不可'}用接口 ({len(kr_result.get('functions', []))} 个)"
+    ]
     md += [f"- **港股**: {hk_result.get('note', hk_result.get('error', 'N/A'))}"]
-    md += [f"- **中国 (对比)**: {cn_compare['china_cb']['n_bonds']} 券, {cn_compare['china_cb']['rows']} 行"]
+    md += [
+        f"- **中国 (对比)**: {cn_compare['china_cb']['n_bonds']} 券, {cn_compare['china_cb']['rows']} 行"
+    ]
 
     if kr_result["test_result"]:
         md += ["", "### 韩国测试结果"]

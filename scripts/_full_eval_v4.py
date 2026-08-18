@@ -22,6 +22,7 @@ Output → data_cache/temp/evaluation/evaluation_full-scan_<ts>_<uid>/
   - gate_results.csv
   - checkpoints/checkpoint_<chunk>.csv
 """
+
 from __future__ import annotations
 
 import argparse
@@ -149,6 +150,7 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
 
 # ── Stale registry cleanup (Bug 11 from v3) ─────────────────────────
 
+
 def _cleanup_stale_registry(existing: object, current_key: str) -> dict:
     if not isinstance(existing, dict):
         return {}
@@ -172,12 +174,17 @@ def _cleanup_stale_registry(existing: object, current_key: str) -> dict:
 
 # ── Schema-union factor list (Bug 12: 替代 v3 read_schema files[0])) ──
 
-def _build_factor_list(start: str, end: str, min_files: int) -> tuple[list[str], dict[str, int]]:
+
+def _build_factor_list(
+    start: str, end: str, min_files: int
+) -> tuple[list[str], dict[str, int]]:
     """跨 files 收集因子名，按出现文件数 >= min_files 过滤。
 
     Returns (sorted_factor_names, file_count_map)
     """
-    files = sorted(glob.glob("data_cache/factors/consolidated_v3/2026/factors_*.parquet"))
+    files = sorted(
+        glob.glob("data_cache/factors/consolidated_v3/2026/factors_*.parquet")
+    )
     # 仅取落在 [start, end] 的文件
     start_pd = pd.Timestamp(start)
     end_pd = pd.Timestamp(end)
@@ -197,8 +204,14 @@ def _build_factor_list(start: str, end: str, min_files: int) -> tuple[list[str],
     factor_file_count: Counter = Counter()
     for f in kept:
         s = pq.read_schema(f)
-        meta = {"date", "symbol", "__fragment_index", "__batch_index",
-                "__last_in_fragment", "__filename"}
+        meta = {
+            "date",
+            "symbol",
+            "__fragment_index",
+            "__batch_index",
+            "__last_in_fragment",
+            "__filename",
+        }
         cols = [c for c in s.names if c not in meta]
         for c in cols:
             factor_file_count[c] += 1
@@ -207,13 +220,14 @@ def _build_factor_list(start: str, end: str, min_files: int) -> tuple[list[str],
     return factors, dict(factor_file_count)
 
 
-
 # ── Main pipeline ───────────────────────────────────────────────────
+
 
 def _build_category_lookup() -> dict[str, str]:
     """Build {factor_name: category} lookup from FactorRegistry."""
     try:
         from analysis_v2.factors import FactorRegistry
+
         reg = FactorRegistry()
         f2c: dict[str, str] = {}
         for c in reg.list_categories():
@@ -238,8 +252,8 @@ def _category_top_picks(
         return [], {}
     df = p1_top.copy()
     df["category"] = df["factor"].map(
-        lambda n: f2c.get(n) or next(
-            (f2c[k] for k in f2c if k.lower() == n.lower()), None
+        lambda n: (
+            f2c.get(n) or next((f2c[k] for k in f2c if k.lower() == n.lower()), None)
         )
     )
     gate_pass_set = set()
@@ -256,13 +270,15 @@ def _category_top_picks(
         for _, r in g_sorted.head(3).iterrows():
             if abs(r["ic_ir"]) < min_ir:
                 continue
-            picks.append({
-                "factor": r["factor"],
-                "ic_mean": float(r["ic_mean"]),
-                "ic_ir": float(r["ic_ir"]),
-                "n_dates": int(r.get("n_dates", 0)),
-                "gate_pass": r["factor"] in gate_pass_set,
-            })
+            picks.append(
+                {
+                    "factor": r["factor"],
+                    "ic_mean": float(r["ic_mean"]),
+                    "ic_ir": float(r["ic_ir"]),
+                    "n_dates": int(r.get("n_dates", 0)),
+                    "gate_pass": r["factor"] in gate_pass_set,
+                }
+            )
         if not picks:
             continue
         top3[str(cat)] = picks
@@ -294,12 +310,20 @@ def _render_html_report(
     f2c: dict[str, str],
 ) -> str:
     """Render report.html with summary, top-30, gate results, v3 overlap, category picks."""
-    rows_top30 = results_top.head(30).copy() if not results_top.empty else pd.DataFrame()
-    n_pass = int((gate_df["gate_pass"].astype(bool).sum()) if not gate_df.empty and "gate_pass" in gate_df.columns else 0)
+    rows_top30 = (
+        results_top.head(30).copy() if not results_top.empty else pd.DataFrame()
+    )
+    n_pass = int(
+        (gate_df["gate_pass"].astype(bool).sum())
+        if not gate_df.empty and "gate_pass" in gate_df.columns
+        else 0
+    )
     n_gate_total = len(gate_df)
 
     # Category picks
-    per_cat_top1, per_cat_top3 = _category_top_picks(results_top, gate_df, f2c, min_ir=0.30)
+    _per_cat_top1, per_cat_top3 = _category_top_picks(
+        results_top, gate_df, f2c, min_ir=0.30
+    )
 
     # v3 overlap
     v4_pass = {c["name"] for c in champions}
@@ -318,26 +342,44 @@ def _render_html_report(
     )
     parts.append("main{max-width:1200px;margin:24px auto;padding:0 20px}")
     parts.append("h1{font-size:22px;margin:0 0 4px}")
-    parts.append("h2{font-size:18px;margin:28px 0 10px;border-bottom:1px solid #ddd;padding-bottom:4px}")
+    parts.append(
+        "h2{font-size:18px;margin:28px 0 10px;border-bottom:1px solid #ddd;padding-bottom:4px}"
+    )
     parts.append("h3{font-size:15px;margin:20px 0 8px;color:#444}")
     parts.append(".meta{color:#555;font-size:13px;margin-bottom:12px}")
-    parts.append("table{border-collapse:collapse;width:100%;font-size:13px;background:#fff}")
-    parts.append("th,td{padding:6px 10px;border:1px solid #e0e0e0;text-align:left;vertical-align:top}")
+    parts.append(
+        "table{border-collapse:collapse;width:100%;font-size:13px;background:#fff}"
+    )
+    parts.append(
+        "th,td{padding:6px 10px;border:1px solid #e0e0e0;text-align:left;vertical-align:top}"
+    )
     parts.append("th{background:#f0f0f0;font-weight:600}")
     parts.append("tr:nth-child(even) td{background:#fafafa}")
     parts.append(".pass{color:#0a7d20;font-weight:600}")
     parts.append(".fail{color:#c0392b;font-weight:600}")
-    parts.append(".pill{display:inline-block;padding:2px 8px;border-radius:11px;font-size:11px;background:#eee;margin-right:4px}")
+    parts.append(
+        ".pill{display:inline-block;padding:2px 8px;border-radius:11px;font-size:11px;background:#eee;margin-right:4px}"
+    )
     parts.append(".pill.ok{background:#d6f5d6;color:#0a7d20}")
     parts.append(".pill.no{background:#f8d7da;color:#7a1b25}")
     parts.append(".pill.warn{background:#fff3cd;color:#7a5b00}")
-    parts.append(".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-top:10px}")
-    parts.append(".card{background:#fff;border:1px solid #e0e0e0;border-radius:6px;padding:12px}")
+    parts.append(
+        ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-top:10px}"
+    )
+    parts.append(
+        ".card{background:#fff;border:1px solid #e0e0e0;border-radius:6px;padding:12px}"
+    )
     parts.append(".card h4{margin:0 0 6px;font-size:13px;color:#666}")
     parts.append(".card .big{font-size:20px;font-weight:600;margin:2px 0}")
-    parts.append(".cat-section{margin:8px 0 14px;padding:10px;background:#fff;border:1px solid #e0e0e0;border-radius:6px}")
-    parts.append(".cat-title{font-weight:600;font-size:14px;margin-bottom:4px;color:#333}")
-    parts.append("code{background:#f4f4f4;padding:1px 4px;border-radius:3px;font-size:12px}")
+    parts.append(
+        ".cat-section{margin:8px 0 14px;padding:10px;background:#fff;border:1px solid #e0e0e0;border-radius:6px}"
+    )
+    parts.append(
+        ".cat-title{font-weight:600;font-size:14px;margin-bottom:4px;color:#333}"
+    )
+    parts.append(
+        "code{background:#f4f4f4;padding:1px 4px;border-radius:3px;font-size:12px}"
+    )
     parts.append("</style></head><body><main>")
 
     parts.append("<h1>Full Factor IC Scan Report (v4)</h1>")
@@ -352,12 +394,24 @@ def _render_html_report(
 
     # Summary cards
     parts.append("<div class='grid'>")
-    parts.append(f"<div class='card'><h4>Target scanned</h4><div class='big'>{n_target}</div></div>")
-    parts.append(f"<div class='card'><h4>Valid IC (all)</h4><div class='big'>{n_p1_all}</div></div>")
-    parts.append(f"<div class='card'><h4>Valid IC (filtered)</h4><div class='big'>{n_p1}</div></div>")
-    parts.append(f"<div class='card'><h4>Gate pass</h4><div class='big'>{n_pass}/{n_gate_total}</div></div>")
-    parts.append(f"<div class='card'><h4>Champions</h4><div class='big'>{len(champions)}</div></div>")
-    parts.append(f"<div class='card'><h4>Chunk errors</h4><div class='big'>{n_chunk_errors}</div></div>")
+    parts.append(
+        f"<div class='card'><h4>Target scanned</h4><div class='big'>{n_target}</div></div>"
+    )
+    parts.append(
+        f"<div class='card'><h4>Valid IC (all)</h4><div class='big'>{n_p1_all}</div></div>"
+    )
+    parts.append(
+        f"<div class='card'><h4>Valid IC (filtered)</h4><div class='big'>{n_p1}</div></div>"
+    )
+    parts.append(
+        f"<div class='card'><h4>Gate pass</h4><div class='big'>{n_pass}/{n_gate_total}</div></div>"
+    )
+    parts.append(
+        f"<div class='card'><h4>Champions</h4><div class='big'>{len(champions)}</div></div>"
+    )
+    parts.append(
+        f"<div class='card'><h4>Chunk errors</h4><div class='big'>{n_chunk_errors}</div></div>"
+    )
     parts.append(
         f"<div class='card'><h4>Time</h4><div class='big'>{elapsed_total:.0f}s</div>"
         f"<div style='font-size:11px;color:#666'>P1 {elapsed_p1:.0f}s · P2 {elapsed_p2:.0f}s</div></div>"
@@ -367,7 +421,9 @@ def _render_html_report(
     # Top 30
     parts.append("<h2>Top 30 by |IC_IR| (after min-dates filter)</h2>")
     if not rows_top30.empty:
-        parts.append("<table><thead><tr><th>#</th><th>Factor</th><th>IC Mean</th><th>IC IR</th><th>n_dates</th><th>Score</th></tr></thead><tbody>")
+        parts.append(
+            "<table><thead><tr><th>#</th><th>Factor</th><th>IC Mean</th><th>IC IR</th><th>n_dates</th><th>Score</th></tr></thead><tbody>"
+        )
         for i, (_, row) in enumerate(rows_top30.iterrows(), 1):
             parts.append(
                 f"<tr><td>{i}</td><td><code>{html.escape(str(row['factor']))}</code></td>"
@@ -382,7 +438,9 @@ def _render_html_report(
     # Gate results
     parts.append(f"<h2>Gate Results ({n_pass}/{n_gate_total} passed)</h2>")
     if not gate_df.empty:
-        parts.append("<table><thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>t_stat</th><th>Coverage</th><th>Pass</th></tr></thead><tbody>")
+        parts.append(
+            "<table><thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>t_stat</th><th>Coverage</th><th>Pass</th></tr></thead><tbody>"
+        )
         for _, row in gate_df.iterrows():
             ok = bool(row.get("gate_pass", False))
             cls = "pass" if ok else "fail"
@@ -400,7 +458,9 @@ def _render_html_report(
     # Champions
     parts.append(f"<h2>Champions ({len(champions)})</h2>")
     if champions:
-        parts.append("<table><thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>t_stat</th><th>Coverage</th></tr></thead><tbody>")
+        parts.append(
+            "<table><thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>t_stat</th><th>Coverage</th></tr></thead><tbody>"
+        )
         for c in champions:
             parts.append(
                 f"<tr><td><code>{html.escape(str(c['name']))}</code></td>"
@@ -421,17 +481,23 @@ def _render_html_report(
         if overlap:
             parts.append("<h3>Overlap</h3><div>")
             for f in overlap:
-                parts.append(f"<span class='pill ok'><code>{html.escape(f)}</code></span>")
+                parts.append(
+                    f"<span class='pill ok'><code>{html.escape(f)}</code></span>"
+                )
             parts.append("</div>")
         if v3_only:
             parts.append("<h3>v3-only dropped</h3><div>")
             for f in v3_only:
-                parts.append(f"<span class='pill no'><code>{html.escape(f)}</code></span>")
+                parts.append(
+                    f"<span class='pill no'><code>{html.escape(f)}</code></span>"
+                )
             parts.append("</div>")
         if v4_only:
             parts.append("<h3>v4-only new</h3><div>")
             for f in v4_only:
-                parts.append(f"<span class='pill warn'><code>{html.escape(f)}</code></span>")
+                parts.append(
+                    f"<span class='pill warn'><code>{html.escape(f)}</code></span>"
+                )
             parts.append("</div>")
 
     # Per-category picks
@@ -445,7 +511,9 @@ def _render_html_report(
                 f"<span class='pill {('ok' if top_pick['gate_pass'] else 'no')}'>"
                 f"{'gate ✓' if top_pick['gate_pass'] else 'gate ✗'}</span></div>"
             )
-            parts.append("<table><thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>n_dates</th><th>Gate</th></tr></thead><tbody>")
+            parts.append(
+                "<table><thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>n_dates</th><th>Gate</th></tr></thead><tbody>"
+            )
             for p in picks:
                 parts.append(
                     f"<tr><td><code>{html.escape(p['factor'])}</code></td>"
@@ -456,7 +524,9 @@ def _render_html_report(
                 )
             parts.append("</tbody></table></div>")
     else:
-        parts.append("<p><em>No factor above |IR| ≥ 0.30 in any registered category.</em></p>")
+        parts.append(
+            "<p><em>No factor above |IR| ≥ 0.30 in any registered category.</em></p>"
+        )
 
     parts.append("</main></body></html>")
     return "".join(parts)
@@ -466,15 +536,23 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Full factor IC scan v4")
     ap.add_argument("--start", default="2026-01-05")
     ap.add_argument("--end", default="2026-07-21")
-    ap.add_argument("--min-files", type=int, default=100,
-                    help="因子至少出现在 N 个文件中（默认 100/135 ≈ 稳健子集）")
+    ap.add_argument(
+        "--min-files",
+        type=int,
+        default=100,
+        help="因子至少出现在 N 个文件中（默认 100/135 ≈ 稳健子集）",
+    )
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--top-n", type=int, default=TOP_N)
     ap.add_argument("--chunk-size", type=int, default=CHUNK)
-    ap.add_argument("--min-dates", type=int, default=50,
-                    help="P1 排序时仅保留 n_dates >= 该值的因子进入 Top-N；"
-                    "防止稀疏因子（小样本 → IR 虚高）占走 top30。"
-                    "默认 50：约 50 个交易日的 IC 才被认为可比较。")
+    ap.add_argument(
+        "--min-dates",
+        type=int,
+        default=50,
+        help="P1 排序时仅保留 n_dates >= 该值的因子进入 Top-N；"
+        "防止稀疏因子（小样本 → IR 虚高）占走 top30。"
+        "默认 50：约 50 个交易日的 IC 才被认为可比较。",
+    )
     args = ap.parse_args()
 
     START = args.start
@@ -489,7 +567,7 @@ def main() -> int:
     cache = FactorCache()
 
     # ── Build factor list (Bug 12) ──
-    all_names, file_counts = _build_factor_list(START, END, MIN_FILES)
+    all_names, _file_counts = _build_factor_list(START, END, MIN_FILES)
     n_target = len(all_names)
     logger.info(f"Factor target set: {n_target} (min_files >= {MIN_FILES})")
     if n_target == 0:
@@ -503,27 +581,30 @@ def main() -> int:
         _fh = logging.FileHandler(out_dir / "run.log", mode="w", encoding="utf-8")
         _fh.setFormatter(_fmt)
         logger.addHandler(_fh)
-        ctx.set_result({
-            "stage": "init",
-            "n_factors_target": n_target,
-            "min_files": MIN_FILES,
-            "start": START,
-            "end": END,
-        })
+        ctx.set_result(
+            {
+                "stage": "init",
+                "n_factors_target": n_target,
+                "min_files": MIN_FILES,
+                "start": START,
+                "end": END,
+            }
+        )
 
         # ── Market data ──
         logger.info("Loading market panel...")
         ohlcv = cache.load_market_panel(START, END)
         close = ohlcv["close"]
         rets = close.shift(-1) / close - 1  # Bug 1: forward return
-        logger.info(f"Market: {close.shape}, dates {close.index.min()} ~ {close.index.max()}")
+        logger.info(
+            f"Market: {close.shape}, dates {close.index.min()} ~ {close.index.max()}"
+        )
 
         # ── P1: Streaming IC scan via multi-process ──
         t_p1 = time.time()
         # Split factor list into chunks
         chunks: list[list[str]] = [
-            all_names[i:i + CHUNK_SIZE]
-            for i in range(0, len(all_names), CHUNK_SIZE)
+            all_names[i : i + CHUNK_SIZE] for i in range(0, len(all_names), CHUNK_SIZE)
         ]
         logger.info(
             f"P1: {n_target} factors × {len(chunks)} chunks × {N_WORKERS} workers"
@@ -537,8 +618,9 @@ def main() -> int:
         n_chunks_done = 0
 
         # Note:_FACTOR_CACHE in child = init by _worker_init once per worker
-        with mp.Pool(N_WORKERS, initializer=_worker_init,
-                     initargs=(START, END)) as pool:
+        with mp.Pool(
+            N_WORKERS, initializer=_worker_init, initargs=(START, END)
+        ) as pool:
             tasks = [
                 {"chunk_id": i, "factor_names": c, "start": START, "end": END}
                 for i, c in enumerate(chunks)
@@ -550,12 +632,14 @@ def main() -> int:
                     rows = result["rows"]
                     err = result["error"]
                     if err is not None:
-                        chunk_errors.append({
-                            "chunk_id": cid,
-                            "factor_first": result["factor_first"],
-                            "factor_last": result["factor_last"],
-                            "error": err,
-                        })
+                        chunk_errors.append(
+                            {
+                                "chunk_id": cid,
+                                "factor_first": result["factor_first"],
+                                "factor_last": result["factor_last"],
+                                "error": err,
+                            }
+                        )
                     if rows:
                         # Stamp chunk_id onto each row for traceability
                         for r in rows:
@@ -590,12 +674,16 @@ def main() -> int:
         # column for compatibility, but expose its meaning explicitly.
         results = pd.DataFrame(all_rows)
         results["p1_ic_ir"] = results["ic_ir"]
-        results = results.sort_values("ic_ir", key=abs, ascending=False).reset_index(drop=True)
+        results = results.sort_values("ic_ir", key=abs, ascending=False).reset_index(
+            drop=True
+        )
         results.to_csv(out_dir / "results_p1.csv", index=False)
         n_p1_all = len(results)
         # Apply min-dates filter for Top-N ranking (Bug 18)
         if MIN_DATES > 0:
-            results_top = results[results["n_dates"] >= MIN_DATES].reset_index(drop=True)
+            results_top = results[results["n_dates"] >= MIN_DATES].reset_index(
+                drop=True
+            )
             logger.info(
                 f"P1 min-dates filter (>= {MIN_DATES}): {n_p1_all} → {len(results_top)}"
             )
@@ -611,27 +699,32 @@ def main() -> int:
         if chunk_errors:
             pd.DataFrame(chunk_errors).to_csv(out_dir / "chunk_errors.csv", index=False)
             logger.warning(f"  P1 chunk errors: {len(chunk_errors)}/{len(tasks)}")
-        logger.info(f"P1 done: {n_p1} valid factors, {time.time()-t_p1:.0f}s")
+        logger.info(f"P1 done: {n_p1} valid factors, {time.time() - t_p1:.0f}s")
 
-        ctx.set_result({
-            "stage": "p1_done",
-            "n_factors_target": n_target,
-            "n_factors_valid_all": n_p1_all,
-            "n_factors_valid_filtered": n_p1,
-            "min_files": MIN_FILES,
-            "min_dates": MIN_DATES,
-            "start": START,
-            "end": END,
-            "n_workers": N_WORKERS,
-            "n_chunk_errors": len(chunk_errors),
-        })
+        ctx.set_result(
+            {
+                "stage": "p1_done",
+                "n_factors_target": n_target,
+                "n_factors_valid_all": n_p1_all,
+                "n_factors_valid_filtered": n_p1,
+                "min_files": MIN_FILES,
+                "min_dates": MIN_DATES,
+                "start": START,
+                "end": END,
+                "n_workers": N_WORKERS,
+                "n_chunk_errors": len(chunk_errors),
+            }
+        )
 
         # ── P2: Gate evaluation ──
         t_p2 = time.time()
         top = results_top.head(TOPN).copy()
-        logger.info(f"P2: Gate eval for top {TOPN} factors (post min-dates={MIN_DATES})")
+        logger.info(
+            f"P2: Gate eval for top {TOPN} factors (post min-dates={MIN_DATES})"
+        )
         try:
             from analysis_v2.evaluation.statistics.facade import FactorEval
+
             evaluator = FactorEval()
         except ImportError as e:
             logger.error(f"FactorEval unavailable: {e}")
@@ -644,7 +737,9 @@ def main() -> int:
             try:
                 f = cache.get(name, START, END)
                 if f is None or f.empty:
-                    gate_rows.append({"factor": name, "gate_pass": False, "reason": "no_data"})
+                    gate_rows.append(
+                        {"factor": name, "gate_pass": False, "reason": "no_data"}
+                    )
                     continue
                 common_d = f.index.intersection(rets.index)
                 common_s = f.columns.intersection(rets.columns)
@@ -662,11 +757,13 @@ def main() -> int:
                     ic_series = evaluator.ic(f_aligned, r_aligned)
                     ic_summary = (
                         evaluator.ic_summary(ic_series)
-                        if callable(getattr(evaluator, "ic_summary", None)) else {}
+                        if callable(getattr(evaluator, "ic_summary", None))
+                        else {}
                     )
                     quality = (
                         evaluator.quality(f_aligned)
-                        if callable(getattr(evaluator, "quality", None)) else {}
+                        if callable(getattr(evaluator, "quality", None))
+                        else {}
                     )
                     mean_ic = ic_summary.get("mean_ic")
                     ic_ir = ic_summary.get("ir")
@@ -674,15 +771,23 @@ def main() -> int:
                     p_value = ic_summary.get("p_value")
                     coverage = quality.get("coverage")
 
-                    if mean_ic is None or (isinstance(mean_ic, float) and np.isnan(mean_ic)):
+                    if mean_ic is None or (
+                        isinstance(mean_ic, float) and np.isnan(mean_ic)
+                    ):
                         mean_ic = float(row.get("ic_mean", 0) or 0)
                     if ic_ir is None or (isinstance(ic_ir, float) and np.isnan(ic_ir)):
                         ic_ir = float(row.get("ic_ir", 0) or 0)
-                    if t_stat is None or (isinstance(t_stat, float) and np.isnan(t_stat)):
+                    if t_stat is None or (
+                        isinstance(t_stat, float) and np.isnan(t_stat)
+                    ):
                         t_stat = float(row.get("ic_t_stat", 0) or 0)
-                    if p_value is None or (isinstance(p_value, float) and np.isnan(p_value)):
+                    if p_value is None or (
+                        isinstance(p_value, float) and np.isnan(p_value)
+                    ):
                         p_value = float(row.get("ic_pvalue", 0) or 0)
-                    if coverage is None or (isinstance(coverage, float) and np.isnan(coverage)):
+                    if coverage is None or (
+                        isinstance(coverage, float) and np.isnan(coverage)
+                    ):
                         coverage = 1.0 - float(f_aligned.isna().mean().mean())
                 except Exception as e:
                     error_msg = str(e)[:80]
@@ -712,12 +817,18 @@ def main() -> int:
                     rec["error"] = error_msg
                 gate_rows.append(rec)
             except Exception as e:
-                gate_rows.append({"factor": name, "gate_pass": False, "error": str(e)[:80]})
+                gate_rows.append(
+                    {"factor": name, "gate_pass": False, "error": str(e)[:80]}
+                )
 
         gate_df = pd.DataFrame(gate_rows)
         gate_df.to_csv(out_dir / "gate_results.csv", index=False)
-        n_pass = int(gate_df["gate_pass"].sum()) if "gate_pass" in gate_df.columns else 0
-        logger.info(f"P2 done: {n_pass}/{len(gate_df)} passed gate, {time.time()-t_p2:.0f}s")
+        n_pass = (
+            int(gate_df["gate_pass"].sum()) if "gate_pass" in gate_df.columns else 0
+        )
+        logger.info(
+            f"P2 done: {n_pass}/{len(gate_df)} passed gate, {time.time() - t_p2:.0f}s"
+        )
 
         # ── P3+P4: Champions registry ──
         if "gate_pass" in gate_df.columns:
@@ -726,18 +837,20 @@ def main() -> int:
             passing = pd.DataFrame()
         champions = []
         for _, row in passing.iterrows():
-            champions.append({
-                "name": row["factor"],
-                "ic_mean": float(row.get("ic_mean", 0) or 0),
-                "p2_ir": float(row.get("p2_ir", row.get("ic_ir", 0)) or 0),
-                "ic_ir": float(row.get("ic_ir", 0) or 0),
-                "t_stat": float(row.get("t_stat", 0) or 0),
-                "p_value": float(row.get("p_value", 0) or 0),
-                "coverage": float(row.get("coverage", 0) or 0),
-                "promoted_at": pd.Timestamp.now().isoformat(),
-                "period": f"{START}~{END}",
-                "batch": out_dir.name,
-            })
+            champions.append(
+                {
+                    "name": row["factor"],
+                    "ic_mean": float(row.get("ic_mean", 0) or 0),
+                    "p2_ir": float(row.get("p2_ir", row.get("ic_ir", 0)) or 0),
+                    "ic_ir": float(row.get("ic_ir", 0) or 0),
+                    "t_stat": float(row.get("t_stat", 0) or 0),
+                    "p_value": float(row.get("p_value", 0) or 0),
+                    "coverage": float(row.get("coverage", 0) or 0),
+                    "promoted_at": pd.Timestamp.now().isoformat(),
+                    "period": f"{START}~{END}",
+                    "batch": out_dir.name,
+                }
+            )
 
         registry_path = Path("data_cache/temp/champions/champions_registry.json")
         registry_path.parent.mkdir(parents=True, exist_ok=True)
@@ -766,8 +879,8 @@ def main() -> int:
             f"**Valid IC results (all)**: {n_p1_all}\n",
             f"**Valid IC results (after min-dates={MIN_DATES})**: {n_p1}\n",
             f"**Workers**: {N_WORKERS}, chunk size: {CHUNK_SIZE}\n",
-            f"**Time**: P1 {time.time()-t_p1:.0f}s, P2 {time.time()-t_p2:.0f}s, "
-            f"total {time.time()-started_at:.0f}s\n",
+            f"**Time**: P1 {time.time() - t_p1:.0f}s, P2 {time.time() - t_p2:.0f}s, "
+            f"total {time.time() - started_at:.0f}s\n",
             f"**Chunk errors**: {len(chunk_errors)}\n\n",
             "## Top 30 by |P1 normalized IC_IR| (after min-dates filter)\n\n",
             "| Rank | Factor | IC Mean | P1 normalized IC IR | n_dates | Score |\n",
@@ -775,14 +888,16 @@ def main() -> int:
         ]
         for i, row in results_top.head(30).iterrows():
             md.append(
-                f"| {i+1} | {row['factor']} | {row['ic_mean']:.4f} | "
+                f"| {i + 1} | {row['factor']} | {row['ic_mean']:.4f} | "
                 f"{row['ic_ir']:.3f} | {int(row.get('n_dates', 0))} | "
                 f"{row.get('score', 0):.1f} |\n"
             )
 
         md.append(f"\n## Gate Results ({n_pass}/{len(gate_df)} passed)\n\n")
         if not gate_df.empty:
-            md.append("| Factor | IC | P2 IR | t_stat | Coverage | Pass? |\n|--------|-----|-------|-----|----------|-------|\n")
+            md.append(
+                "| Factor | IC | P2 IR | t_stat | Coverage | Pass? |\n|--------|-----|-------|-----|----------|-------|\n"
+            )
             for _, row in gate_df.iterrows():
                 md.append(
                     f"| {row['factor']} | "
@@ -801,7 +916,9 @@ def main() -> int:
             )
 
         # v3 comparison block
-        v3_report = Path("data_cache/temp/evaluation/full_scan_20260708/gate_results.csv")
+        v3_report = Path(
+            "data_cache/temp/evaluation/full_scan_20260708/gate_results.csv"
+        )
         if v3_report.exists():
             try:
                 v3 = pd.read_csv(v3_report)
@@ -822,12 +939,16 @@ def main() -> int:
         ctx.set_report(report_text)
 
         # ── HTML report (richer: summary cards, champion dedup, per-category picks) ──
-        v3_report = Path("data_cache/temp/evaluation/full_scan_20260708/gate_results.csv")
+        v3_report = Path(
+            "data_cache/temp/evaluation/full_scan_20260708/gate_results.csv"
+        )
         v3_pass_set: set[str] | None = None
         if v3_report.exists():
             try:
                 v3_df = pd.read_csv(v3_report)
-                v3_pass_set = set(v3_df.loc[v3_df.get("gate_pass", False) == True, "factor"])  # noqa: E712
+                v3_pass_set = set(
+                    v3_df.loc[v3_df.get("gate_pass", False) == True, "factor"]  # noqa: E712
+                )
             except Exception:
                 v3_pass_set = None
 
@@ -859,8 +980,10 @@ def main() -> int:
         ctx.set_exit_code(0)
         logger.info("=== DONE v4 ===")
         logger.info(f"  out_dir = {out_dir}")
-        logger.info(f"  P1 valid: {n_p1}, P2 pass: {n_pass}, champions: {len(champions)}")
-        logger.info(f"  Total {time.time()-started_at:.0f}s")
+        logger.info(
+            f"  P1 valid: {n_p1}, P2 pass: {n_pass}, champions: {len(champions)}"
+        )
+        logger.info(f"  Total {time.time() - started_at:.0f}s")
         return 0
 
 

@@ -35,7 +35,11 @@ def _run_with_env(env_file: str, exported: str | None) -> str:
         env["ANALYSIS_TUSHARE_TOKEN"] = exported
     out = subprocess.run(
         [sys.executable, "-c", _SNIPPET],
-        capture_output=True, text=True, cwd=env_file, env=env, check=False,
+        capture_output=True,
+        text=True,
+        cwd=env_file,
+        env=env,
+        check=False,
     )
     return out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
 

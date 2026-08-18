@@ -152,15 +152,13 @@ def test_jq_factors_registered():
 
 def test_jq_factors_have_deps():
     """Every JQ factor has a FACTOR_PANEL_DEPS entry."""
-    missing = [
-        name for name in JQ_FACTOR_REGISTRY
-        if name not in FACTOR_PANEL_DEPS
-    ]
+    missing = [name for name in JQ_FACTOR_REGISTRY if name not in FACTOR_PANEL_DEPS]
     assert not missing, f"Factors missing panel deps: {missing}"
 
     # Also check no extraneous deps
     extraneous = [
-        name for name in FACTOR_PANEL_DEPS
+        name
+        for name in FACTOR_PANEL_DEPS
         if name not in JQ_FACTOR_REGISTRY and not name.startswith("compute_")
     ]
     # Note: some factor names in FACTOR_PANEL_DEPS are aliases (vol_break appears twice)
@@ -174,14 +172,15 @@ def test_jq_factors_all_functions_have_register():
     from analysis_v2.ml.platform.components.factors import jq_factors as mod
 
     funcs_in_module = [
-        name for name, obj in inspect.getmembers(mod, inspect.isfunction)
+        name
+        for name, obj in inspect.getmembers(mod, inspect.isfunction)
         if name.startswith("factor_") and name != "factor_v34a_simple"
     ]
     registered = set(JQ_FACTOR_REGISTRY.keys())
     unregistered = [
-        name for name in funcs_in_module
-        if name.replace("factor_", "") not in registered
-        and name not in registered
+        name
+        for name in funcs_in_module
+        if name.replace("factor_", "") not in registered and name not in registered
     ]
     assert not unregistered, f"Functions missing from registry: {unregistered}"
 
@@ -206,7 +205,7 @@ def test_jq_strategies_weights_valid():
         "vwap": "vwap_amount",  # VWAP factor (vwap_amount exists)
         "volmom": "cv_stable",  # Volume momentum ~ CV stable
         "debt": "value",
-        "resvol": "residual_vol",       # Debt ratio ~ valuation factor
+        "resvol": "residual_vol",  # Debt ratio ~ valuation factor
     }
     bad_strategies: list[str] = []
     for name, meta in JQ_STRATEGIES.items():
@@ -221,7 +220,8 @@ def test_jq_strategies_weights_valid():
     if bad_strategies:
         logger.warning(
             "Strategies with unknown factor references (%d):\n%s",
-            len(bad_strategies), "\n".join(bad_strategies),
+            len(bad_strategies),
+            "\n".join(bad_strategies),
         )
 
 
@@ -231,8 +231,7 @@ def test_jq_strategies_weights_valid():
 
 
 NON_LOW_FACTORS = [
-    n for n in JQ_FACTOR_REGISTRY
-    if JQ_FACTOR_CATEGORIES.get(n) != "LOW"
+    n for n in JQ_FACTOR_REGISTRY if JQ_FACTOR_CATEGORIES.get(n) != "LOW"
 ]
 
 
@@ -277,7 +276,9 @@ def test_jq_factor_smoke(factor_name: str, synthetic_panels: dict[str, pd.DataFr
                 f"not available in synthetic data"
             )
         else:
-            assert False, f"Factor '{factor_name}' returned empty DataFrame (panels available)"
+            assert False, (
+                f"Factor '{factor_name}' returned empty DataFrame (panels available)"
+            )
 
     # Check shape matches close panel (or at least has same index/columns)
     close = synthetic_panels["close"]
@@ -298,7 +299,9 @@ def test_jq_factor_smoke(factor_name: str, synthetic_panels: dict[str, pd.DataFr
         if max_abs > 100.0:
             logger.warning(
                 "Factor '%s' has large values: max_abs=%.2f (len(non_nan)=%d)",
-                factor_name, max_abs, len(non_nan),
+                factor_name,
+                max_abs,
+                len(non_nan),
             )
 
 
@@ -308,14 +311,18 @@ def test_jq_factor_all_compute(synthetic_panels: dict[str, pd.DataFrame]):
     results = compute_jq_factor_panels(synthetic_panels, all_names)
 
     # HIGH-confidence factors should exist in results, unless they need non-standard panels
-    high_confidence = [n for n in JQ_FACTOR_CATEGORIES if JQ_FACTOR_CATEGORIES[n] == "HIGH"]
+    high_confidence = [
+        n for n in JQ_FACTOR_CATEGORIES if JQ_FACTOR_CATEGORIES[n] == "HIGH"
+    ]
     available_panels = set(synthetic_panels.keys())
     for name in high_confidence:
         required = set(FACTOR_PANEL_DEPS.get(name, []))
         # Skip if requires panels not available in synthetic data
         if not required.issubset(available_panels):
             missing = required - available_panels
-            logger.info("Skipping '%s': requires panels %s not in synthetic data", name, missing)
+            logger.info(
+                "Skipping '%s': requires panels %s not in synthetic data", name, missing
+            )
             continue
         assert name in results, (
             f"High-confidence factor '{name}' missing from computed results "
@@ -380,7 +387,9 @@ def test_jq_composite_all_strategies(synthetic_panels: dict[str, pd.DataFrame]):
                 continue
 
             composite = compute_jq_composite(
-                all_factors, available, synthetic_panels["close"],
+                all_factors,
+                available,
+                synthetic_panels["close"],
             )
             assert isinstance(composite, pd.DataFrame)
             assert not composite.empty
@@ -389,7 +398,9 @@ def test_jq_composite_all_strategies(synthetic_panels: dict[str, pd.DataFrame]):
 
     # Allow some failures for strategies using LOW-confidence stubs
     if errors:
-        logger.warning("JQ strategy composite errors (%d):\n%s", len(errors), "\n".join(errors))
+        logger.warning(
+            "JQ strategy composite errors (%d):\n%s", len(errors), "\n".join(errors)
+        )
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -417,16 +428,19 @@ def test_jq_single_stock(factor_name: str):
 
     close = pd.DataFrame(
         np.cumsum(np.random.randn(len(dates))) + 100,
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     volume = pd.DataFrame(
         np.random.lognormal(14, 1, (len(dates), 1)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     amount = volume * close / 10
     pb = pd.DataFrame(
         np.random.uniform(0.5, 5.0, (len(dates), 1)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
 
     fn = JQ_FACTOR_REGISTRY[factor_name]
@@ -474,11 +488,13 @@ def test_jq_gapped_dates():
 
     close = pd.DataFrame(
         np.cumsum(np.random.randn(len(dates), n), axis=0) + 100,
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     volume = pd.DataFrame(
         np.random.lognormal(14, 1, (len(dates), n)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     amount = volume * close / 10
 
@@ -521,10 +537,18 @@ def test_jq_confidence_distribution():
     medium_count = categories.count("MEDIUM")
     low_count = categories.count("LOW")
 
-    assert high_count == 40, f"Expected 40 HIGH factors (37 unique + 3 aliases), got {high_count}"
+    assert high_count == 40, (
+        f"Expected 40 HIGH factors (37 unique + 3 aliases), got {high_count}"
+    )
     assert medium_count == 41, f"Expected 41 MEDIUM factors, got {medium_count}"
     assert low_count == 5, f"Expected 5 LOW factors, got {low_count}"
 
     # LOW factors are stubs that need real implementation
     low_factors = [n for n, c in JQ_FACTOR_CATEGORIES.items() if c == "LOW"]
-    assert set(low_factors) == {"profit", "growth", "analyst", "debt", "old_ema_placeholder"}
+    assert set(low_factors) == {
+        "profit",
+        "growth",
+        "analyst",
+        "debt",
+        "old_ema_placeholder",
+    }

@@ -147,25 +147,37 @@ class IntraFamilyComponent(ComponentBase):
                 score = equal_rank_score(fp, available)
             elif self.method == "ridge":
                 score = ridge_family_score(
-                    fp, available, label_col=self.label_col,
+                    fp,
+                    available,
+                    label_col=self.label_col,
                     min_train_periods=self.min_train_periods,
-                    test_block=self.test_block, step=self.step,
-                    embargo=self.embargo, max_pca_features=self.max_pca_features,
+                    test_block=self.test_block,
+                    step=self.step,
+                    embargo=self.embargo,
+                    max_pca_features=self.max_pca_features,
                 )
             elif self.method == "pc1":
                 score = pc1_score_with_sign_anchor(
-                    fp, available, max_pca_features=self.max_pca_features,
+                    fp,
+                    available,
+                    max_pca_features=self.max_pca_features,
                 )
             elif self.method == "stack":
                 eq = equal_rank_score(fp, available)
                 ridge = ridge_family_score(
-                    fp, available, label_col=self.label_col,
+                    fp,
+                    available,
+                    label_col=self.label_col,
                     min_train_periods=self.min_train_periods,
-                    test_block=self.test_block, step=self.step,
-                    embargo=self.embargo, max_pca_features=self.max_pca_features,
+                    test_block=self.test_block,
+                    step=self.step,
+                    embargo=self.embargo,
+                    max_pca_features=self.max_pca_features,
                 )
                 pc1 = pc1_score_with_sign_anchor(
-                    fp, available, anchor_score=eq,
+                    fp,
+                    available,
+                    anchor_score=eq,
                     max_pca_features=self.max_pca_features,
                 )
                 score = stack_family_scores_oof(eq, ridge, pc1, label_series)
@@ -179,7 +191,9 @@ class IntraFamilyComponent(ComponentBase):
 
         result = pd.concat(family_scores, axis=1)
         # result inherits the MultiIndex(date, stock_id) from each score Series
-        logger.info("IntraFamily: %d families, shape=%s", len(family_scores), result.shape)
+        logger.info(
+            "IntraFamily: %d families, shape=%s", len(family_scores), result.shape
+        )
         return result
 
 
@@ -238,12 +252,17 @@ class CrossFamilyComponent(ComponentBase):
 
         # Guard: S must have MultiIndex with 'date' level for select_hyperparams
         if not isinstance(S.index, pd.MultiIndex) or "date" not in S.index.names:
-            logger.warning("CrossFamily: intra_family_synthesis lacks MultiIndex(date,symbol) — returning empty")
+            logger.warning(
+                "CrossFamily: intra_family_synthesis lacks MultiIndex(date,symbol) — returning empty"
+            )
             return pd.DataFrame()
 
         y = fp[self.label_col] if self.label_col in fp.columns else None
         if y is None:
-            logger.warning("CrossFamily: label column '%s' not found in factor_panel", self.label_col)
+            logger.warning(
+                "CrossFamily: label column '%s' not found in factor_panel",
+                self.label_col,
+            )
             return pd.DataFrame()
 
         y = y.loc[S.index.intersection(y.index)]
@@ -267,17 +286,23 @@ class CrossFamilyComponent(ComponentBase):
         )
 
         best_alpha, best_l1 = model.select_hyperparams(
-            S_aligned, y, validation_fraction=self.validation_fraction,
+            S_aligned,
+            y,
+            validation_fraction=self.validation_fraction,
         )
         model.fit(S_aligned, y, best_alpha=best_alpha, best_l1_ratio=best_l1)
         alpha = model.predict(S_aligned)
 
         logger.info(
             "CrossFamily: hyperparams (alpha=%.4f, l1=%.2f), pred shape=%s",
-            best_alpha, best_l1, alpha.shape,
+            best_alpha,
+            best_l1,
+            alpha.shape,
         )
         result = alpha.to_frame("alpha_linear")
-        result.attrs["cross_family_beta"] = model.current_beta.to_dict() if model.current_beta is not None else {}
+        result.attrs["cross_family_beta"] = (
+            model.current_beta.to_dict() if model.current_beta is not None else {}
+        )
         return result
 
 
@@ -306,7 +331,9 @@ class HorizonCalibrationComponent(ComponentBase):
     def __call__(self, ctx: Context) -> pd.DataFrame:
         if not self.module.enabled:
             return pd.DataFrame({"info": ["horizon_calibration: disabled (Phase 1)"]})
-        return pd.DataFrame({"info": ["horizon_calibration: enabled but requires multi-horizon data"]})
+        return pd.DataFrame(
+            {"info": ["horizon_calibration: enabled but requires multi-horizon data"]}
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -361,4 +388,6 @@ class ResidualGBDTComponent(ComponentBase):
     def __call__(self, ctx: Context) -> pd.DataFrame:
         if not self.module.enabled:
             return pd.DataFrame({"info": ["residual_gbdt: disabled (Phase 1, eta=0)"]})
-        return pd.DataFrame({"info": ["residual_gbdt: enabled but needs multi-horizon data"]})
+        return pd.DataFrame(
+            {"info": ["residual_gbdt: enabled but needs multi-horizon data"]}
+        )

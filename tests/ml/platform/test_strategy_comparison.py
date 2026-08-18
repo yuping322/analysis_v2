@@ -42,9 +42,11 @@ def test_compute_ic_structure(close_panel, seed):
     rng = np.random.default_rng(seed)
     n = min(100, len(close_panel))
     k = 20
-    fp = pd.DataFrame(rng.uniform(0, 1, size=(n, k)),
-                      index=close_panel.iloc[:n].index,
-                      columns=close_panel.columns[:k])
+    fp = pd.DataFrame(
+        rng.uniform(0, 1, size=(n, k)),
+        index=close_panel.iloc[:n].index,
+        columns=close_panel.columns[:k],
+    )
     rets = compute_returns_panel(close_panel.iloc[:n, :k])
     ic = compute_ic(fp, rets)
 
@@ -57,10 +59,16 @@ def test_compute_ic_structure(close_panel, seed):
 def test_compute_ic_no_overlap():
     """No overlapping symbols returns zero IC."""
     dates = pd.bdate_range("2024-01-01", periods=50)
-    fp = pd.DataFrame(np.random.default_rng(42).uniform(0, 1, (50, 5)),
-                      index=dates, columns=["A.SZ", "B.SZ", "C.SZ", "D.SZ", "E.SZ"])
-    rets = pd.DataFrame(np.random.default_rng(99).uniform(-0.02, 0.02, (50, 5)),
-                        index=dates, columns=["X.SZ", "Y.SZ", "Z.SZ", "W.SZ", "V.SZ"])
+    fp = pd.DataFrame(
+        np.random.default_rng(42).uniform(0, 1, (50, 5)),
+        index=dates,
+        columns=["A.SZ", "B.SZ", "C.SZ", "D.SZ", "E.SZ"],
+    )
+    rets = pd.DataFrame(
+        np.random.default_rng(99).uniform(-0.02, 0.02, (50, 5)),
+        index=dates,
+        columns=["X.SZ", "Y.SZ", "Z.SZ", "W.SZ", "V.SZ"],
+    )
     ic = compute_ic(fp, rets)
     assert ic["ic_mean"] == 0.0
     assert ic["n_days"] == 0
@@ -120,8 +128,8 @@ def test_resolve_strategy_weights_custom_dict():
 def test_resolve_strategy_weights_strategy_meta():
     """resolve_strategy_weights extracts weights from StrategyMeta dict."""
     from analysis_v2.strategies.config import StrategyMeta
-    sm = StrategyMeta(name="Test", display="Test", group="single",
-                      weights={"f1": 1.0})
+
+    sm = StrategyMeta(name="Test", display="Test", group="single", weights={"f1": 1.0})
     resolved = resolve_strategy_weights({"Test": sm})
     assert resolved["Test"] == {"f1": 1.0}
 
@@ -139,18 +147,25 @@ def test_compare_all_basic(close_panel, seed):
     close = close_panel.iloc[:n, :k]
 
     factors = {
-        "f1": pd.DataFrame(rng.uniform(0, 1, size=(n, k)),
-                           index=close.index, columns=close.columns),
-        "f2": pd.DataFrame(rng.uniform(0, 1, size=(n, k)),
-                           index=close.index, columns=close.columns),
+        "f1": pd.DataFrame(
+            rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns
+        ),
+        "f2": pd.DataFrame(
+            rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns
+        ),
     }
     strategies = {"StratA": {"f1": 1.0}, "StratB": {"f1": 0.5, "f2": 0.5}}
     periods = [("P1", "2024-01-01", "2024-02-01")]
 
     results = compare_all(
-        close, factors, strategies,
-        periods=periods, rebalances=["10d"],
-        top_k=5, cost_bp=0.0, include_ic=False,
+        close,
+        factors,
+        strategies,
+        periods=periods,
+        rebalances=["10d"],
+        top_k=5,
+        cost_bp=0.0,
+        include_ic=False,
     )
 
     assert "StratA" in results
@@ -167,16 +182,21 @@ def test_compare_all_include_ic(close_panel, seed):
     k = 20
     close = close_panel.iloc[:n, :k]
     factors = {
-        "f1": pd.DataFrame(rng.uniform(0, 1, size=(n, k)),
-                           index=close.index, columns=close.columns),
+        "f1": pd.DataFrame(
+            rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns
+        ),
     }
     strategies = {"StratA": {"f1": 1.0}}
     periods = [("P1", "2024-01-01", "2024-02-01")]
 
     results = compare_all(
-        close, factors, strategies,
-        periods=periods, rebalances=["10d"],
-        top_k=5, include_ic=True,
+        close,
+        factors,
+        strategies,
+        periods=periods,
+        rebalances=["10d"],
+        top_k=5,
+        include_ic=True,
     )
 
     assert "_ic_meta" in results
@@ -195,14 +215,17 @@ def test_results_to_dataframe_structure(close_panel, seed):
     n = min(60, len(close_panel))
     k = 20
     close = close_panel.iloc[:n, :k]
-    factors = {"f1": pd.DataFrame(rng.uniform(0, 1, size=(n, k)),
-                                   index=close.index, columns=close.columns)}
+    factors = {
+        "f1": pd.DataFrame(
+            rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns
+        )
+    }
     strategies = {"StratA": {"f1": 1.0}}
     periods = [("P1", "2024-01-01", "2024-02-01")]
 
-    results = compare_all(close, factors, strategies,
-                          periods=periods, rebalances=["10d", "5d"],
-                          top_k=5)
+    results = compare_all(
+        close, factors, strategies, periods=periods, rebalances=["10d", "5d"], top_k=5
+    )
 
     df = results_to_dataframe(results)
     assert isinstance(df, pd.DataFrame)
@@ -236,13 +259,17 @@ def test_print_summary_no_crash(close_panel, seed, capsys):
     n = min(60, len(close_panel))
     k = 20
     close = close_panel.iloc[:n, :k]
-    factors = {"f1": pd.DataFrame(rng.uniform(0, 1, size=(n, k)),
-                                   index=close.index, columns=close.columns)}
+    factors = {
+        "f1": pd.DataFrame(
+            rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns
+        )
+    }
     strategies = {"StratA": {"f1": 1.0}}
     periods = [("P1", "2024-01-01", "2024-02-01")]
 
-    results = compare_all(close, factors, strategies,
-                          periods=periods, rebalances=["10d"], top_k=5)
+    results = compare_all(
+        close, factors, strategies, periods=periods, rebalances=["10d"], top_k=5
+    )
 
     # Should not raise
     print_summary(results, strategies=strategies)
@@ -258,9 +285,11 @@ def test_print_summary_no_crash(close_panel, seed, capsys):
 
 def test_component_no_close_panel():
     """Component without close_panel returns empty DataFrame."""
+
     class _EmptyContext:
         def panel(self, name: str) -> pd.DataFrame:
             raise KeyError(name)
+
         metadata = {}
 
     comp = StrategyComparisonComponent(top_k=5)

@@ -59,14 +59,20 @@ def generate_attribution_report(
     m = result["matrix"]
     lines.append("### 混淆矩阵\n\n")
     lines.append("| | 实际 Positive | 实际 Negative |\n|------|------|------|\n")
-    lines.append(f"| **预测 Positive** | TP: {m.get('TP', 0)} | FP: {m.get('FP', 0)} |\n")
-    lines.append(f"| **预测 Negative** | FN: {m.get('FN', 0)} | TN: {m.get('TN', 0)} |\n\n")
+    lines.append(
+        f"| **预测 Positive** | TP: {m.get('TP', 0)} | FP: {m.get('FP', 0)} |\n"
+    )
+    lines.append(
+        f"| **预测 Negative** | FN: {m.get('FN', 0)} | TN: {m.get('TN', 0)} |\n\n"
+    )
 
     # 各象限超额收益
     qr = result["quadrant_returns"]
     if qr:
         lines.append("### 各象限超额收益\n\n")
-        lines.append("| 象限 | 均值 | 标准差 | 数量 |\n|------|------|--------|------|\n")
+        lines.append(
+            "| 象限 | 均值 | 标准差 | 数量 |\n|------|------|--------|------|\n"
+        )
         for quad in ["TP", "FP", "TN", "FN"]:
             if quad in qr:
                 quad_data = qr[quad]

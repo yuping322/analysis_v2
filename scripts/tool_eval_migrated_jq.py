@@ -37,7 +37,9 @@ def load_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
 
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start, end)
-    panels: dict[str, pd.DataFrame] = dict(ohlcv)  # close, open, high, low, volume, amount
+    panels: dict[str, pd.DataFrame] = dict(
+        ohlcv
+    )  # close, open, high, low, volume, amount
 
     # Also try loading pb from consolidated factor cache
     try:
@@ -199,9 +201,14 @@ def evaluate(name: str, factor: pd.DataFrame, close: pd.DataFrame, periods: list
             "t_stat": ic_summary.get("t_stat", None),
             "p_value": ic_summary.get("p_value", None),
             "ic_pos_ratio": ic_summary.get("pos_ratio", None),
-            "ic_decay_lag1": float(ic_decay.get("decay_slope", [None])[0]) if isinstance(ic_decay.get("decay_slope"), (list, np.ndarray)) and len(ic_decay["decay_slope"]) > 0 else None,
+            "ic_decay_lag1": float(ic_decay.get("decay_slope", [None])[0])
+            if isinstance(ic_decay.get("decay_slope"), (list, np.ndarray))
+            and len(ic_decay["decay_slope"]) > 0
+            else None,
             "long_short_ann_ret": float(ls.mean() * 252) if not ls.empty else None,
-            "long_short_sharpe": float(ls.mean() / ls.std() * np.sqrt(252)) if (not ls.empty and ls.std() > 0) else None,
+            "long_short_sharpe": float(ls.mean() / ls.std() * np.sqrt(252))
+            if (not ls.empty and ls.std() > 0)
+            else None,
             "long_short_t_stat": sig.get("t_statistic", None),
             "long_short_p_value": sig.get("p_value", None),
             "group_1_mean": float(grp.iloc[0].mean()) if not grp.empty else None,
@@ -236,15 +243,23 @@ def filter_by_lookback(
 
     if len(actual_dates) < 2:
         # fallback: take last N points
-        actual_dates = ic_dates[-max(2, lb_days // 2):]
+        actual_dates = ic_dates[-max(2, lb_days // 2) :]
 
     ic_slice = ic_series.loc[actual_dates]
-    ret_slice = rets.loc[actual_dates[0]:actual_dates[-1]] if not actual_dates.empty else rets
-    factor_slice = factor.loc[actual_dates[0]:actual_dates[-1]] if not actual_dates.empty else factor
+    ret_slice = (
+        rets.loc[actual_dates[0] : actual_dates[-1]] if not actual_dates.empty else rets
+    )
+    factor_slice = (
+        factor.loc[actual_dates[0] : actual_dates[-1]]
+        if not actual_dates.empty
+        else factor
+    )
     return ic_slice, ret_slice, factor_slice
 
 
-def evaluate_lookback(name: str, factor: pd.DataFrame, close: pd.DataFrame, period: int, lb_days: int):
+def evaluate_lookback(
+    name: str, factor: pd.DataFrame, close: pd.DataFrame, period: int, lb_days: int
+):
     """Evaluate factor for a specific lookback window."""
     from analysis_v2.evaluation.unified import FactorEval
 
@@ -295,13 +310,17 @@ def evaluate_lookback(name: str, factor: pd.DataFrame, close: pd.DataFrame, peri
         "p_value": ic_summary.get("p_value"),
         "n_periods": len(ic_slice),
         "ls_ann_ret": float(ls.mean() * 252) if not ls.empty else None,
-        "ls_sharpe": float(ls.mean() / ls.std() * np.sqrt(252)) if (not ls.empty and ls.std() > 0) else None,
+        "ls_sharpe": float(ls.mean() / ls.std() * np.sqrt(252))
+        if (not ls.empty and ls.std() > 0)
+        else None,
         "ls_t_stat": sig.get("t_statistic"),
         "ls_p_value": sig.get("p_value"),
         "g1": float(grp.iloc[0].mean()) if not grp.empty else None,
         "g5": float(grp.iloc[-1].mean()) if not grp.empty else None,
         "monotonicity": grp_metrics.get("monotonicity"),
-        "g1_g5_spread": float(grp.iloc[-1].mean() - grp.iloc[0].mean()) if not grp.empty and len(grp) >= 2 else None,
+        "g1_g5_spread": float(grp.iloc[-1].mean() - grp.iloc[0].mean())
+        if not grp.empty and len(grp) >= 2
+        else None,
     }
 
 
@@ -345,6 +364,7 @@ def run():
         years = set(pd.DatetimeIndex(dates).year)
         for yr in years:
             from analysis_v2.core.config import FACTOR_CACHE_DIR
+
             out_dir = FACTOR_CACHE_DIR / "consolidated" / str(yr)
             out_dir.mkdir(parents=True, exist_ok=True)
             yr_panel = fp.loc[fp.index.year == yr]
@@ -392,10 +412,24 @@ def run():
 
     # Reorder columns
     cols = [
-        "factor", "lookback", "horizon", "n_periods",
-        "mean_ic", "std_ic", "ir", "ic_pos_ratio", "t_stat", "p_value",
-        "ls_ann_ret", "ls_sharpe", "ls_t_stat", "ls_p_value",
-        "g1", "g5", "g1_g5_spread", "monotonicity",
+        "factor",
+        "lookback",
+        "horizon",
+        "n_periods",
+        "mean_ic",
+        "std_ic",
+        "ir",
+        "ic_pos_ratio",
+        "t_stat",
+        "p_value",
+        "ls_ann_ret",
+        "ls_sharpe",
+        "ls_t_stat",
+        "ls_p_value",
+        "g1",
+        "g5",
+        "g1_g5_spread",
+        "monotonicity",
     ]
     cols = [c for c in cols if c in df.columns]
     df_out = df[cols].round(4)
@@ -414,18 +448,25 @@ def run():
     print(f"\n{'=' * 120}")
     print("SUMMARY — Mean IC across factors by lookback")
     print(f"{'=' * 120}")
-    summary = df_out.groupby("lookback").agg({
-        "mean_ic": "mean",
-        "ir": "mean",
-        "ic_pos_ratio": "mean",
-        "ls_sharpe": "mean",
-        "monotonicity": "mean",
-        "n_periods": "sum",
-    }).round(4)
+    summary = (
+        df_out.groupby("lookback")
+        .agg(
+            {
+                "mean_ic": "mean",
+                "ir": "mean",
+                "ic_pos_ratio": "mean",
+                "ls_sharpe": "mean",
+                "monotonicity": "mean",
+                "n_periods": "sum",
+            }
+        )
+        .round(4)
+    )
     print(summary.to_string())
 
     # JSON output to stdout (for agent consumption)
     import json
+
     json_data = {}
     for _, row in df_out.iterrows():
         f = row["factor"]

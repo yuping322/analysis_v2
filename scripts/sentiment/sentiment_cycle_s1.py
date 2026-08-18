@@ -45,7 +45,9 @@ def load_data() -> pd.DataFrame:
     """).fetchdf()
     sd["date"] = pd.to_datetime(sd["date"])
     con.close()
-    print(f"  stock_daily: {len(sd)} rows, dates {sd['date'].min().date()} -> {sd['date'].max().date()}")
+    print(
+        f"  stock_daily: {len(sd)} rows, dates {sd['date'].min().date()} -> {sd['date'].max().date()}"
+    )
     return sd
 
 
@@ -57,11 +59,15 @@ def compute_premium_rate(sd: pd.DataFrame) -> pd.DataFrame:
     sd = sd.sort_values(["symbol", "date"], ignore_index=True)
 
     # 区分涨跌停板幅度
-    UP_BARRIER_10CM = 9.5   # 主板 10% 涨跌停
+    UP_BARRIER_10CM = 9.5  # 主板 10% 涨跌停
     UP_BARRIER_20CM = 19.5  # 创业板/科创板 20% 涨跌停
     sd["is_limit_up"] = (
-        (sd["change_pct"] >= UP_BARRIER_10CM) & ~sd["symbol"].str.startswith(("30", "68"))
-    ) | ((sd["change_pct"] >= UP_BARRIER_20CM) & sd["symbol"].str.startswith(("30", "68")))
+        (sd["change_pct"] >= UP_BARRIER_10CM)
+        & ~sd["symbol"].str.startswith(("30", "68"))
+    ) | (
+        (sd["change_pct"] >= UP_BARRIER_20CM)
+        & sd["symbol"].str.startswith(("30", "68"))
+    )
 
     # 下一个交易日的 change_pct
     sd["change_pct_next"] = sd.groupby("symbol")["change_pct"].shift(-1)
@@ -69,13 +75,17 @@ def compute_premium_rate(sd: pd.DataFrame) -> pd.DataFrame:
     premium = sd[sd["is_limit_up"]].copy()
     premium = premium.dropna(subset=["change_pct_next"])
 
-    daily_premium = premium.groupby("date").agg(
-        premium_mean=("change_pct_next", "mean"),
-        premium_median=("change_pct_next", "median"),
-        premium_win_rate=("change_pct_next", lambda x: (x > 0).mean()),
-        premium_std=("change_pct_next", "std"),
-        limit_up_count=("is_limit_up", "count"),
-    ).reset_index()
+    daily_premium = (
+        premium.groupby("date")
+        .agg(
+            premium_mean=("change_pct_next", "mean"),
+            premium_median=("change_pct_next", "median"),
+            premium_win_rate=("change_pct_next", lambda x: (x > 0).mean()),
+            premium_std=("change_pct_next", "std"),
+            limit_up_count=("is_limit_up", "count"),
+        )
+        .reset_index()
+    )
 
     daily_premium["date"] = pd.to_datetime(daily_premium["date"])
     daily_premium = daily_premium.sort_values("date", ignore_index=True)
@@ -117,14 +127,14 @@ def classify_sentiment_regime(daily: pd.DataFrame) -> pd.DataFrame:
     """用溢价率 + 涨停家数序列划分情绪周期"""
     df = daily.copy().sort_values("date", ignore_index=True)
 
-    premium_z = (
-        df["premium_mean"] - df["premium_mean"].rolling(10).mean()
-    ) / df["premium_mean"].rolling(10).std()
+    premium_z = (df["premium_mean"] - df["premium_mean"].rolling(10).mean()) / df[
+        "premium_mean"
+    ].rolling(10).std()
     premium_z = premium_z.fillna(0)
 
-    limit_z = (
-        df["limit_up_count"] - df["limit_up_count"].rolling(10).mean()
-    ) / df["limit_up_count"].rolling(10).std()
+    limit_z = (df["limit_up_count"] - df["limit_up_count"].rolling(10).mean()) / df[
+        "limit_up_count"
+    ].rolling(10).std()
     limit_z = limit_z.fillna(0)
 
     regime = pd.Series(index=df.index, dtype=int)
@@ -155,12 +165,25 @@ def classify_sentiment_regime(daily: pd.DataFrame) -> pd.DataFrame:
 
 def plot_premium_cycle(df: pd.DataFrame, output_dir: Path) -> str:
     fig, axes = plt.subplots(3, 1, figsize=(14, 10), sharex=True)
-    RC = {"冰点": "#2c3e50", "回暖": "#3498db", "发酵": "#e67e22", "高潮": "#e74c3c", "退潮": "#95a5a6"}
+    RC = {
+        "冰点": "#2c3e50",
+        "回暖": "#3498db",
+        "发酵": "#e67e22",
+        "高潮": "#e74c3c",
+        "退潮": "#95a5a6",
+    }
 
     ax = axes[0]
-    ax.plot(df["date"], df["premium_mean"], label="溢价率均值(%)", color="black", lw=1.5)
-    ax.fill_between(df["date"], df["premium_mean"] - df["premium_std"],
-                     df["premium_mean"] + df["premium_std"], alpha=0.15, color="gray")
+    ax.plot(
+        df["date"], df["premium_mean"], label="溢价率均值(%)", color="black", lw=1.5
+    )
+    ax.fill_between(
+        df["date"],
+        df["premium_mean"] - df["premium_std"],
+        df["premium_mean"] + df["premium_std"],
+        alpha=0.15,
+        color="gray",
+    )
     ax.axhline(0, color="red", lw=0.8, ls="--", alpha=0.5)
     ax.set_ylabel("溢价率 (%)")
     ax.legend(loc="upper left", fontsize=9)
@@ -176,15 +199,23 @@ def plot_premium_cycle(df: pd.DataFrame, output_dir: Path) -> str:
     ax = axes[2]
     for regime, color in RC.items():
         mask = df["sentiment_regime"] == regime
-        ax.scatter(df.loc[mask, "date"], df.loc[mask, "limit_up_count"],
-                   c=color, label=regime, s=30, alpha=0.8, edgecolors="none")
+        ax.scatter(
+            df.loc[mask, "date"],
+            df.loc[mask, "limit_up_count"],
+            c=color,
+            label=regime,
+            s=30,
+            alpha=0.8,
+            edgecolors="none",
+        )
     ax.set_ylabel("涨停家数")
     ax.set_xlabel("日期")
     ax.legend(loc="upper left", fontsize=9, title="情绪状态")
 
     plt.tight_layout()
     path = output_dir / "premium_rate_cycle.png"
-    fig.savefig(path, bbox_inches="tight", dpi=150); plt.close(fig)
+    fig.savefig(path, bbox_inches="tight", dpi=150)
+    plt.close(fig)
     return str(path)
 
 
@@ -197,12 +228,18 @@ def plot_connectivity(results: dict, output_dir: Path) -> str:
     ax.axvline(0, color="black", lw=0.8)
     ax.set_xlabel("相关系数")
     ax.set_title("溢价率连通链检验")
-    for bar, v in zip(bars, values):
-        ax.text(bar.get_width() + 0.01 if v > 0 else bar.get_width() - 0.08,
-                bar.get_y() + bar.get_height() / 2, f"{v:.3f}", va="center", fontsize=9)
+    for bar, v in zip(bars, values, strict=False):
+        ax.text(
+            bar.get_width() + 0.01 if v > 0 else bar.get_width() - 0.08,
+            bar.get_y() + bar.get_height() / 2,
+            f"{v:.3f}",
+            va="center",
+            fontsize=9,
+        )
     plt.tight_layout()
     path = output_dir / "connectivity_matrix.png"
-    fig.savefig(path, bbox_inches="tight", dpi=150); plt.close(fig)
+    fig.savefig(path, bbox_inches="tight", dpi=150)
+    plt.close(fig)
     return str(path)
 
 
@@ -221,7 +258,7 @@ def main():
     daily_p = compute_premium_rate(sd)
     print(f"  {len(daily_p)} 交易日")
     print(f"  溢价率均值: {daily_p['premium_mean'].mean():.2f}%")
-    print(f"  正溢价率天数占比: {(daily_p['premium_mean']>0).mean():.1%}")
+    print(f"  正溢价率天数占比: {(daily_p['premium_mean'] > 0).mean():.1%}")
 
     print("\n[3/5] 连通链检验...")
     results = test_connectivity(daily_p)
@@ -231,7 +268,7 @@ def main():
     print("\n[4/5] 情绪周期状态分类...")
     df = classify_sentiment_regime(daily_p)
     for regime, count in df["sentiment_regime"].value_counts().items():
-        print(f"  {regime}: {count} 天 ({count/len(df):.1%})")
+        print(f"  {regime}: {count} 天 ({count / len(df):.1%})")
 
     print("\n[5/5] 生成图表...")
     p1 = plot_premium_cycle(df, output_dir)
@@ -253,7 +290,7 @@ def main():
         f"| 溢价率均值 | {daily_p['premium_mean'].mean():.2f}% |",
         f"| 溢价率中位数 | {daily_p['premium_median'].median():.2f}% |",
         f"| 溢价率标准差 | {daily_p['premium_std'].mean():.2f}% |",
-        f"| 正溢价率天数 | {(daily_p['premium_mean']>0).sum()}/{len(daily_p)} ({(daily_p['premium_mean']>0).mean():.1%}) |",
+        f"| 正溢价率天数 | {(daily_p['premium_mean'] > 0).sum()}/{len(daily_p)} ({(daily_p['premium_mean'] > 0).mean():.1%}) |",
         f"| 日均涨停数 | {daily_p['limit_up_count'].mean():.0f} |",
         "",
         "## 连通链检验",
@@ -267,8 +304,16 @@ def main():
         "",
     ]
     for regime, count in df["sentiment_regime"].value_counts().items():
-        lines.append(f"- **{regime}**: {count} 天 ({count/len(df):.1%})")
-    lines += ["", "## 图表", "", "![溢价率周期](premium_rate_cycle.png)", "", "![连通链](connectivity_matrix.png)", ""]
+        lines.append(f"- **{regime}**: {count} 天 ({count / len(df):.1%})")
+    lines += [
+        "",
+        "## 图表",
+        "",
+        "![溢价率周期](premium_rate_cycle.png)",
+        "",
+        "![连通链](connectivity_matrix.png)",
+        "",
+    ]
     report.write_text("\n".join(lines))
     print(f"  -> {report}")
 

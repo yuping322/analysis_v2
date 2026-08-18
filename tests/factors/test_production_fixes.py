@@ -6,6 +6,7 @@ Verifies:
 3. ProdPbInvFactor returns empty when pb is missing
 4. compute_batch also returns NaN for missing data
 """
+
 import numpy as np
 import pandas as pd
 import pytest

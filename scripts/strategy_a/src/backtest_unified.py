@@ -15,6 +15,7 @@ Unified Backtest — 旧+新策略 × 多频率 × 多期间的统一回测引�
   uv run python scripts/strategy_a/src/backtest_unified.py --strategy S4_Composite --rebalance 10d
   uv run python scripts/strategy_a/src/backtest_unified.py --all --rebalance 5d,10d,20d
 """
+
 from __future__ import annotations
 
 import warnings
@@ -50,6 +51,7 @@ from src.strategy_definitions import (
 
 # ── Rebalance Mask ────────────────────────────────────────────────────────────
 
+
 def _rebalance_mask(index: pd.DatetimeIndex, freq: str) -> pd.Series:
     """Build boolean mask for rebalance days."""
     if freq == "daily":
@@ -58,9 +60,10 @@ def _rebalance_mask(index: pd.DatetimeIndex, freq: str) -> pd.Series:
         return pd.Series(index.weekday == 4, index=index)
     if freq == "monthly":
         return pd.Series(
-            index.to_series().dt.to_period("M").ne(
-                index.to_series().dt.to_period("M").shift(-1)
-            ).to_numpy(),
+            index.to_series()
+            .dt.to_period("M")
+            .ne(index.to_series().dt.to_period("M").shift(-1))
+            .to_numpy(),
             index=index,
         )
     # Custom day interval (e.g. "5d")
@@ -73,6 +76,7 @@ def _rebalance_mask(index: pd.DatetimeIndex, freq: str) -> pd.Series:
 
 # ── Backtest Engine ───────────────────────────────────────────────────────────
 
+
 @dataclass
 class BTResult:
     total_return: float = 0.0
@@ -84,8 +88,13 @@ class BTResult:
     avg_names: float = 0.0
 
 
-def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
-           top_k: int = 30, rebalance: str = "weekly") -> BTResult:
+def run_bt(
+    close: pd.DataFrame,
+    factor: pd.DataFrame,
+    *,
+    top_k: int = 30,
+    rebalance: str = "weekly",
+) -> BTResult:
     """Long-only backtest with T+1 lag, cost model (mirrors factor_strategy.py)."""
     idx = factor.index.intersection(close.index).sort_values()
     cols = factor.columns.intersection(close.columns)
@@ -121,18 +130,26 @@ def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
     wr = float((net > 0).mean())
 
     return BTResult(
-        total_return=total_ret, annual_return=ann_ret,
-        sharpe_ratio=sharpe, max_drawdown=float(dd),
-        win_rate=wr, avg_turnover=float(turnover.mean()),
+        total_return=total_ret,
+        annual_return=ann_ret,
+        sharpe_ratio=sharpe,
+        max_drawdown=float(dd),
+        win_rate=wr,
+        avg_turnover=float(turnover.mean()),
         avg_names=float((w.abs() > 0).sum(axis=1).mean()),
     )
 
 
 # ── Batch ─────────────────────────────────────────────────────────────────────
 
-def backtest_all(close: pd.DataFrame, factor_cache: dict[str, pd.DataFrame],
-                 strategies: dict[str, StrategyMeta] | None = None,
-                 top_k: int = 30, rebalance: str = "weekly") -> dict[str, dict[str, BTResult]]:
+
+def backtest_all(
+    close: pd.DataFrame,
+    factor_cache: dict[str, pd.DataFrame],
+    strategies: dict[str, StrategyMeta] | None = None,
+    top_k: int = 30,
+    rebalance: str = "weekly",
+) -> dict[str, dict[str, BTResult]]:
     """Run all strategies × all periods."""
     if strategies is None:
         strategies = ALL_STRATEGIES
@@ -143,18 +160,23 @@ def backtest_all(close: pd.DataFrame, factor_cache: dict[str, pd.DataFrame],
         for plabel, pstart, pend in BT_PERIODS:
             c_slice = close.loc[pstart:pend]
             f_slice = comp.loc[pstart:pend]
-            results[sname][plabel] = run_bt(c_slice, f_slice, top_k=top_k, rebalance=rebalance)
+            results[sname][plabel] = run_bt(
+                c_slice, f_slice, top_k=top_k, rebalance=rebalance
+            )
     return results
 
 
 # ── Display ───────────────────────────────────────────────────────────────────
 
+
 def print_summary(results: dict[str, dict[str, BTResult]], top_k: int, rebalance: str):
     """Print results table."""
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print(f"  Top-{top_k} 周调仓回测结果 ({rebalance})")
-    print(f"{'='*80}")
-    header = f"{'策略':28s}" + "".join(f"{p[0]:>14s}" for p in BT_PERIODS) + f"{'均值':>10s}"
+    print(f"{'=' * 80}")
+    header = (
+        f"{'策略':28s}" + "".join(f"{p[0]:>14s}" for p in BT_PERIODS) + f"{'均值':>10s}"
+    )
     print(header)
     print("-" * 80)
 
@@ -165,8 +187,10 @@ def print_summary(results: dict[str, dict[str, BTResult]], top_k: int, rebalance
         ret_str = "".join(f"{v:>+13.1%}" for v in rets) + f"{avg:>+9.1%}"
         print(f"{get_strategy_display(sname):26s}  {ret_str}")
 
-    print(f"\n{'='*80}")
-    print(f"{'策略':28s}" + "".join(f"{p[0]:>14s}" for p in BT_PERIODS) + f"{'均值':>10s}")
+    print(f"\n{'=' * 80}")
+    print(
+        f"{'策略':28s}" + "".join(f"{p[0]:>14s}" for p in BT_PERIODS) + f"{'均值':>10s}"
+    )
     print("-" * 80)
     for sname in sorted(results):
         r = results[sname]
@@ -178,15 +202,19 @@ def print_summary(results: dict[str, dict[str, BTResult]], top_k: int, rebalance
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
+
 def main() -> int:
     import argparse
+
     parser = argparse.ArgumentParser(description="Unified backtest engine")
     parser.add_argument("--strategy", default=None, help="Strategy ID to test")
     parser.add_argument("--all", dest="run_all", action="store_true")
     parser.add_argument("--list-strategies", action="store_true")
     parser.add_argument("--list-factors", action="store_true")
     parser.add_argument("--top-k", type=int, default=30)
-    parser.add_argument("--rebalance", default="weekly", help="weekly/monthly/daily/5d/10d")
+    parser.add_argument(
+        "--rebalance", default="weekly", help="weekly/monthly/daily/5d/10d"
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
@@ -211,7 +239,9 @@ def main() -> int:
             return 1
         strategies = {args.strategy: ALL_STRATEGIES[args.strategy]}
     elif not args.run_all:
-        strategies = {n: ALL_STRATEGIES[n] for n in ["S8_GrowthDefense", "S16_QualityGrowth"]}
+        strategies = {
+            n: ALL_STRATEGIES[n] for n in ["S8_GrowthDefense", "S16_QualityGrowth"]
+        }
 
     t0 = time.time()
     results = backtest_all(close, factor_cache, strategies, args.top_k, args.rebalance)

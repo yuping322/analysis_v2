@@ -62,7 +62,9 @@ def _orphan_columns_for(table: str, schema_cols: set[str]) -> list[str] | None:
 
 
 def _parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="删除 schema 之外的孤儿列（plan §3.2/§4.2）")
+    p = argparse.ArgumentParser(
+        description="删除 schema 之外的孤儿列（plan §3.2/§4.2）"
+    )
     g = p.add_mutually_exclusive_group()
     g.add_argument("--dry-run", action="store_true", help="只列出会被改动的列")
     g.add_argument("--yes", action="store_true", help="跳过确认实际执行")
@@ -90,12 +92,14 @@ def _iter_partitions(table: str):
 
 def _read_cols(parquet_path: Path) -> set[str]:
     import pyarrow.parquet as pq
+
     pf = pq.ParquetFile(str(parquet_path))
     return {pf.schema_arrow.field(i).name for i in range(len(pf.schema_arrow))}
 
 
 def cmd_dry_run(tables: list[str]) -> int:
     from analysis_v2.schemas import get_table_schema
+
     print("=== DRY-RUN: 每个表的 orphan columns ===\n")
     for t in tables:
         s = get_table_schema(t)
@@ -104,7 +108,7 @@ def cmd_dry_run(tables: list[str]) -> int:
         # 扫描实际数据看 orphan 是否真的在
         actual_orphans = set()
         scanned = 0
-        for pv, path in _iter_partitions(t):
+        for _pv, path in _iter_partitions(t):
             scanned += 1
             if scanned > 5:  # 只扫前 5 个
                 break
@@ -127,7 +131,9 @@ def cmd_run(tables: list[str], skip_confirm: bool) -> int:
     from analysis_v2.schemas import get_table_schema
 
     if not skip_confirm:
-        resp = input("确认执行？会逐分区读 + 删列 + 写回 ~30 分钟 [y/N] ").strip().lower()
+        resp = (
+            input("确认执行？会逐分区读 + 删列 + 写回 ~30 分钟 [y/N] ").strip().lower()
+        )
         if resp not in {"y", "yes"}:
             print("已取消")
             return 1
@@ -139,7 +145,9 @@ def cmd_run(tables: list[str], skip_confirm: bool) -> int:
     total_errors = 0
 
     with MANIFEST.open("a", encoding="utf-8") as mf:
-        mf.write(f"# strip_orphan_columns run @ {dt.datetime.now().isoformat(timespec='seconds')}\n")
+        mf.write(
+            f"# strip_orphan_columns run @ {dt.datetime.now().isoformat(timespec='seconds')}\n"
+        )
         for t in tables:
             s = get_table_schema(t)
             schema_cols = set(s.schema.keys())
@@ -165,9 +173,16 @@ def cmd_run(tables: list[str], skip_confirm: bool) -> int:
                     # write back via AtomicWriter
                     from analysis_v2.core.config import CACHE_DIR
                     from analysis_v2.core.store.parquet import AtomicWriter
+
                     writer = AtomicWriter(CACHE_DIR / "market_data")
                     # Reconstruct primary_key from schema
-                    pk = s.primary_key if isinstance(s.primary_key, list) else [s.primary_key] if s.primary_key else []
+                    pk = (
+                        s.primary_key
+                        if isinstance(s.primary_key, list)
+                        else [s.primary_key]
+                        if s.primary_key
+                        else []
+                    )
                     writer.write(
                         table=t,
                         storage_layer=s.storage_layer,
@@ -182,11 +197,15 @@ def cmd_run(tables: list[str], skip_confirm: bool) -> int:
                         f"{dt.datetime.now().isoformat(timespec='seconds')}\t{t}\t{pv}\t{','.join(extras_here)}\t{backup_name}\n"
                     )
                     if table_fixed % 50 == 0:
-                        print(f"  [{table_fixed} fixed so far] last: {pv} dropped {extras_here}")
+                        print(
+                            f"  [{table_fixed} fixed so far] last: {pv} dropped {extras_here}"
+                        )
                 except Exception as e:
                     logger.error("Failed %s/%s: %s", t, pv, e)
                     total_errors += 1
-            print(f"  {t}: fixed={table_fixed} skipped={table_skipped} errors={total_errors}")
+            print(
+                f"  {t}: fixed={table_fixed} skipped={table_skipped} errors={total_errors}"
+            )
             total_fixed += table_fixed
             total_skipped += table_skipped
         mf.write("# end of run\n\n")
@@ -222,6 +241,7 @@ def cmd_rollback() -> int:
     # Parse filename: <table>__<partition_value_with_underscores>.parquet
     # 简单办法：按 table prefix 匹配
     import pandas as pd
+
     restored = 0
     errors = 0
     for f in files:
@@ -231,13 +251,14 @@ def cmd_rollback() -> int:
             parts = f.stem.split("__", 1)
             if len(parts) != 2:
                 continue
-            table, pv_part = parts
+            table, _pv_part = parts
             # pv_part looks like "date_2026-07-22" - need to restore "="
             # Find pattern like "<col>_<value>" where col is known
             # Simpler: read the parquet to get the partition_by value
             df = pd.read_parquet(f)
             # Try to detect partition
             from analysis_v2.schemas import get_table_schema
+
             s = get_table_schema(table)
             if not s.partition_by:
                 continue
@@ -266,7 +287,9 @@ def cmd_list_backup() -> int:
     for f in files:
         if f.is_file():
             size = f.stat().st_size
-            mtime = dt.datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds")
+            mtime = dt.datetime.fromtimestamp(f.stat().st_mtime).isoformat(
+                timespec="seconds"
+            )
             print(f"  {f.name:60s}  {size:>10,d}  {mtime}")
     return 0
 

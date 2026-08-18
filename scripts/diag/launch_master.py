@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """后台启动 master_fix_runner.sh 串行执行多个 category 修复。"""
+
 import os
 import subprocess
 import sys

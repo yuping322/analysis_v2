@@ -1256,7 +1256,7 @@ class _ValueResidualFactor(FactorBase):
         self,
         symbols: list[str],
         end_date: str | None = None,
-        serial: bool = False,  # noqa: FBT001, FBT002
+        serial: bool = False,
         **kwargs,
     ) -> pd.DataFrame:
         """批量计算：对 symbols 群体做截面回归"""
@@ -1314,7 +1314,10 @@ class _ValueResidualFactor(FactorBase):
 
         x = np.column_stack([log_ta, log_tl, log_np])
         if LinearRegression is None:
-            raise RuntimeError("scikit-learn is required for expected_market_cap_factor")
+            msg = "scikit-learn is required for expected_market_cap_factor"
+            raise RuntimeError(
+                msg
+            )
         model = LinearRegression().fit(x, log_mc)
         residuals = log_mc - model.predict(x)
 
@@ -1474,7 +1477,7 @@ class _CorrCloseTurnoverFactor(FactorBase):
             valid = (c_std > 1e-10) & (t_std > 1e-10)
             corr = np.where(valid, cov / (c_std * t_std), np.nan)
 
-            result_vec[idxs[window - 1:]] = corr
+            result_vec[idxs[window - 1 :]] = corr
 
         return vec_to_wide(result_vec, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -1956,8 +1959,8 @@ def _run_single_ff_ols(
     mode: str,
 ) -> tuple[str, float | None]:
     """Run a single FF regression (intended to be called from a worker thread)."""
-    import statsmodels.api as sm  # noqa: PLC0415
-    from statsmodels import regression  # noqa: PLC0415
+    import statsmodels.api as sm
+    from statsmodels import regression
 
     x = sm.add_constant(x)
     try:
@@ -1987,7 +1990,7 @@ def _run_ff_regression(
     Args:
         mode: "ivol" 返回残差 std，"ivr" 返回 1 - R²
     """
-    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+    from concurrent.futures import ThreadPoolExecutor
 
     results: dict[str, float] = {}
 
@@ -2043,7 +2046,7 @@ class _GsIVolFactor(FactorBase):
         self,
         symbols: list[str],
         end_date: str | None = None,
-        serial: bool = False,  # noqa: FBT001, FBT002
+        serial: bool = False,
         **kwargs,
     ) -> pd.DataFrame:
         if end_date is None or len(symbols) < _MIN_STOCKS:
@@ -2081,7 +2084,7 @@ class _GsIVrFactor(FactorBase):
         self,
         symbols: list[str],
         end_date: str | None = None,
-        serial: bool = False,  # noqa: FBT001, FBT002
+        serial: bool = False,
         **kwargs,
     ) -> pd.DataFrame:
         if end_date is None or len(symbols) < _MIN_STOCKS:

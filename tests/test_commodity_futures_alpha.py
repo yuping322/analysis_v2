@@ -3,6 +3,7 @@
 Covers: data loading, compute, safe pct_change, factor count,
 IC evaluation, output formats, edge cases (empty/invalid data).
 """
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -11,7 +12,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scripts.commodity_futures_alpha import _safe, compute, evaluate_ic, load_all, summarize
+from scripts.commodity_futures_alpha import (
+    _safe,
+    compute,
+    evaluate_ic,
+    load_all,
+    summarize,
+)
 
 # =========================================================================
 # 1. Utility function tests
@@ -31,7 +38,12 @@ class TestSafePctChange:
         s = pd.Series([100.0, 0.0, 100.0])
         r = _safe(s, 1)
         assert not np.isinf(r.iloc[1])
-        assert r.iloc[1] == -1.0 or r.iloc[1] == 0.0 or np.isnan(r.iloc[1]) or pd.isna(r.iloc[1])
+        assert (
+            r.iloc[1] == -1.0
+            or r.iloc[1] == 0.0
+            or np.isnan(r.iloc[1])
+            or pd.isna(r.iloc[1])
+        )
 
     def test_handles_inf_multi_period(self):
         s = pd.Series([100.0, 0.0, 0.0, 100.0])
@@ -56,10 +68,25 @@ class TestLoadAll:
         with patch("scripts.commodity_futures_alpha.DataSourceContext") as MockDSC:
             mock_ds = MockDSC.get_data_source.return_value
             dates = pd.date_range("2024-01-01", periods=10, freq="B")
-            df1 = pd.DataFrame({"open": 100, "high": 110, "low": 90, "close": 105, "volume": 1000, "open_interest": 500}, index=dates)
+            df1 = pd.DataFrame(
+                {
+                    "open": 100,
+                    "high": 110,
+                    "low": 90,
+                    "close": 105,
+                    "volume": 1000,
+                    "open_interest": 500,
+                },
+                index=dates,
+            )
             df2 = df1.copy()
-            mock_ds.get_commodity_futures_daily.side_effect = [df1, df2] + [pd.DataFrame()] * 39
-            with patch("scripts.commodity_futures_alpha.COMMODITY_FUTURES_AKS_CODES", ["沪铜主连", "沪铝主连"]):
+            mock_ds.get_commodity_futures_daily.side_effect = [df1, df2] + [
+                pd.DataFrame()
+            ] * 39
+            with patch(
+                "scripts.commodity_futures_alpha.COMMODITY_FUTURES_AKS_CODES",
+                ["沪铜主连", "沪铝主连"],
+            ):
                 result = load_all(start="2024-01-01", end="2024-01-31")
                 assert isinstance(result, pd.DataFrame)
                 assert isinstance(result.index, pd.MultiIndex)
@@ -90,16 +117,19 @@ def make_test_panel(n_dates=100, n_symbols=3):
         base = 3000 + sym_idx * 500
         price = base + np.cumsum(rng.normal(0, 30, n_dates))
         for i, d in enumerate(dates):
-            rows.append({
-                "date": d, "symbol": f"TestSym{sym_idx}",
-                "open": price[i] + rng.normal(0, 5),
-                "high": price[i] + abs(rng.normal(10, 8)),
-                "low": price[i] - abs(rng.normal(10, 8)),
-                "close": price[i],
-                "volume": abs(int(rng.normal(500_000, 100_000))),
-                "open_interest": abs(int(rng.normal(200_000, 50_000))),
-                "_source": "test",
-            })
+            rows.append(
+                {
+                    "date": d,
+                    "symbol": f"TestSym{sym_idx}",
+                    "open": price[i] + rng.normal(0, 5),
+                    "high": price[i] + abs(rng.normal(10, 8)),
+                    "low": price[i] - abs(rng.normal(10, 8)),
+                    "close": price[i],
+                    "volume": abs(int(rng.normal(500_000, 100_000))),
+                    "open_interest": abs(int(rng.normal(200_000, 50_000))),
+                    "_source": "test",
+                }
+            )
     df = pd.DataFrame(rows).set_index(["date", "symbol"])
     df.index = pd.MultiIndex.from_tuples(df.index, names=["date", "symbol"])
     return df.sort_index()
@@ -188,8 +218,19 @@ class TestCompute:
     def test_factor_count(self):
         panel = make_test_panel(100, 3)
         result = compute(panel)
-        exclude = {"symbol", "open", "high", "low", "close", "volume",
-                    "open_interest", "_source", "ret", "tr", "date"}
+        exclude = {
+            "symbol",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "open_interest",
+            "_source",
+            "ret",
+            "tr",
+            "date",
+        }
         factors = [c for c in result.columns if c not in exclude]
         assert len(factors) >= 50, f"Only {len(factors)} factors, expected >= 50"
 
@@ -202,7 +243,9 @@ class TestCompute:
             if c in result.columns:
                 for sym in syms:
                     subset = result[result["symbol"] == sym][c]
-                    assert subset.notna().sum() >= 2, f"{c} for {sym} has too few non-na"
+                    assert subset.notna().sum() >= 2, (
+                        f"{c} for {sym} has too few non-na"
+                    )
 
 
 # =========================================================================
@@ -260,9 +303,11 @@ class TestEvaluateIC:
 
 class TestEdgeCases:
     def test_empty_panel(self):
-        empty = pd.DataFrame(index=pd.MultiIndex.from_tuples([], names=["date", "symbol"]),
-                              columns=["close", "open", "high", "low", "volume", "open_interest"],
-                              dtype=float)
+        empty = pd.DataFrame(
+            index=pd.MultiIndex.from_tuples([], names=["date", "symbol"]),
+            columns=["close", "open", "high", "low", "volume", "open_interest"],
+            dtype=float,
+        )
         result = compute(empty)
         assert isinstance(result, pd.DataFrame)
 

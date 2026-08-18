@@ -32,7 +32,7 @@ def _symbol_industry_map(data_source, symbols: list[str]) -> dict[str, str]:
         if not ind_cols:
             return {}
         ind_col = ind_cols[0]
-    return dict(zip(raw["symbol"].astype(str).str.lower(), raw[ind_col]))
+    return dict(zip(raw["symbol"].astype(str).str.lower(), raw[ind_col], strict=False))
 
 
 class _IndustryRelativeValuationFactor(FactorBase):
@@ -76,8 +76,14 @@ class IndustryRelativePeFactor(_IndustryRelativeValuationFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_valuation=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
         )
         if ctx.daily is None or ctx.daily.empty:
             return pd.DataFrame()
@@ -86,15 +92,17 @@ class IndustryRelativePeFactor(_IndustryRelativeValuationFactor):
         if not sym_to_ind:
             return pd.DataFrame()
 
-        tmp = pd.DataFrame({
-            "date": ctx.daily["date"].values,
-            "symbol": ctx.daily["symbol"].values,
-            "pe": pe,
-        })
+        tmp = pd.DataFrame(
+            {
+                "date": ctx.daily["date"].values,
+                "symbol": ctx.daily["symbol"].values,
+                "pe": pe,
+            }
+        )
         tmp["industry"] = tmp["symbol"].map(sym_to_ind)
         valid_pe = tmp["pe"].where(tmp["pe"] > 0)
-        industry_median = (
-            valid_pe.groupby([tmp["date"], tmp["industry"]]).transform("median")
+        industry_median = valid_pe.groupby([tmp["date"], tmp["industry"]]).transform(
+            "median"
         )
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
@@ -133,8 +141,14 @@ class IndustryPePercentileFactor(_IndustryRelativeValuationFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_valuation=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
         )
         if ctx.daily is None or ctx.daily.empty:
             return pd.DataFrame()
@@ -143,14 +157,18 @@ class IndustryPePercentileFactor(_IndustryRelativeValuationFactor):
         if not sym_to_ind:
             return pd.DataFrame()
 
-        tmp = pd.DataFrame({
-            "date": ctx.daily["date"].values,
-            "symbol": ctx.daily["symbol"].values,
-            "pe": pe,
-        })
+        tmp = pd.DataFrame(
+            {
+                "date": ctx.daily["date"].values,
+                "symbol": ctx.daily["symbol"].values,
+                "pe": pe,
+            }
+        )
         tmp["industry"] = tmp["symbol"].map(sym_to_ind)
         valid_pe = tmp["pe"].where(tmp["pe"] > 0)
         result = valid_pe.groupby([tmp["date"], tmp["industry"]]).transform(
             lambda s: s.rank(pct=True)
         )
-        return vec_to_wide(result.to_numpy(dtype=float), ctx, symbols, start_date, self.name, **kwargs)
+        return vec_to_wide(
+            result.to_numpy(dtype=float), ctx, symbols, start_date, self.name, **kwargs
+        )

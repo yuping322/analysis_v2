@@ -3,6 +3,7 @@
 对所有注册表执行 schema/分区/主键一致性检查，输出
 data_quality_report.csv + drifts_detail.jsonl + report.md。
 """
+
 from __future__ import annotations
 
 import csv
@@ -217,7 +218,9 @@ def check_table(name: str, table) -> dict:
 
     # 在每个分区收集 schema，找出第一个不一致 / 最后一个一致
     schema_expected_cols = set(table.schema.keys())
-    schema_expected_dtypes = {k: schema_dtype_normalize(v) for k, v in table.schema.items()}
+    schema_expected_dtypes = {
+        k: schema_dtype_normalize(v) for k, v in table.schema.items()
+    }
 
     last_good_partition = None
     first_bad_partition = None
@@ -266,10 +269,20 @@ def check_table(name: str, table) -> dict:
 
         # 计算与 schema 的差异（基于该分区样本）
         missing_here = schema_expected_cols - cols_set
-        extra_here = cols_set - schema_expected_cols - {"fetch_date", "date", "report_date",
-                                                       "announce_date", "release_date",
-                                                       "survey_date", "ex_date",
-                                                       "effective_date"}  # 允许的分区列
+        extra_here = (
+            cols_set
+            - schema_expected_cols
+            - {
+                "fetch_date",
+                "date",
+                "report_date",
+                "announce_date",
+                "release_date",
+                "survey_date",
+                "ex_date",
+                "effective_date",
+            }
+        )  # 允许的分区列
 
         # dtype 检查（只有 common 列）
         for col_name, exp_dtype in schema_expected_dtypes.items():
@@ -280,14 +293,18 @@ def check_table(name: str, table) -> dict:
                 actual_norm = normalize_dtype(actual_type)
             except Exception:
                 continue
-            if actual_norm != exp_dtype and not (actual_norm == "int" and exp_dtype == "float"):
+            if actual_norm != exp_dtype and not (
+                actual_norm == "int" and exp_dtype == "float"
+            ):
                 # int→float 视为兼容（数值通用情况），不算 issue
-                dtype_issues.append({
-                    "col": col_name,
-                    "expected": exp_dtype,
-                    "actual": actual_norm,
-                    "partition": part_name,
-                })
+                dtype_issues.append(
+                    {
+                        "col": col_name,
+                        "expected": exp_dtype,
+                        "actual": actual_norm,
+                        "partition": part_name,
+                    }
+                )
 
         if missing_here:
             for c in missing_here:
@@ -306,9 +323,15 @@ def check_table(name: str, table) -> dict:
 
     # 各项汇总
     rec["actual_cols"] = len(reference_cols) if reference_cols else 0
-    rec["missing_cols"] = json.dumps(missing_cols_first, ensure_ascii=False) if missing_cols_first else ""
-    rec["extra_cols"] = json.dumps(extra_cols_first, ensure_ascii=False) if extra_cols_first else ""
-    rec["dtype_issues"] = json.dumps(dtype_issues[:20], ensure_ascii=False) if dtype_issues else ""
+    rec["missing_cols"] = (
+        json.dumps(missing_cols_first, ensure_ascii=False) if missing_cols_first else ""
+    )
+    rec["extra_cols"] = (
+        json.dumps(extra_cols_first, ensure_ascii=False) if extra_cols_first else ""
+    )
+    rec["dtype_issues"] = (
+        json.dumps(dtype_issues[:20], ensure_ascii=False) if dtype_issues else ""
+    )
 
     # 分区列在文件
     rec["partition_col_in_file"] = bool(partition_col_in_file)
@@ -364,10 +387,15 @@ def check_table(name: str, table) -> dict:
         score -= 20
     score = max(0, min(100, score))
     rec["health_score"] = score
-    rec["health_status"] = ("MISSING" if rec["health_score"] == 0 and "no parquet" in rec["error"]
-                            else "OK" if score >= 85
-                            else "WARN" if score >= 60
-                            else "BAD")
+    rec["health_status"] = (
+        "MISSING"
+        if rec["health_score"] == 0 and "no parquet" in rec["error"]
+        else "OK"
+        if score >= 85
+        else "WARN"
+        if score >= 60
+        else "BAD"
+    )
     return rec
 
 
@@ -386,22 +414,35 @@ def write_drift(record: dict) -> None:
 
     dtype_issues = json.loads(record["dtype_issues"]) if record["dtype_issues"] else []
     for d in dtype_issues:
-        write_jsonl_line({**base, "type": "dtype_mismatch",
-                          "col": d.get("col"), "expected": d.get("expected"),
-                          "actual": d.get("actual"), "partition": d.get("partition")})
+        write_jsonl_line(
+            {
+                **base,
+                "type": "dtype_mismatch",
+                "col": d.get("col"),
+                "expected": d.get("expected"),
+                "actual": d.get("actual"),
+                "partition": d.get("partition"),
+            }
+        )
 
     if record["partition_col_in_file"] is False:
         write_jsonl_line({**base, "type": "partition_col_missing_in_file"})
 
     if record["partition_consistency_score"] < 100:
-        write_jsonl_line({**base, "type": "partition_inconsistency",
-                          "score": record["partition_consistency_score"],
-                          "first_bad_partition": record["first_bad_partition"],
-                          "last_good_partition": record["last_good_partition"]})
+        write_jsonl_line(
+            {
+                **base,
+                "type": "partition_inconsistency",
+                "score": record["partition_consistency_score"],
+                "first_bad_partition": record["first_bad_partition"],
+                "last_good_partition": record["last_good_partition"],
+            }
+        )
 
     if record["pk_duplicate_ratio"] > 0:
-        write_jsonl_line({**base, "type": "pk_duplicates",
-                          "ratio": record["pk_duplicate_ratio"]})
+        write_jsonl_line(
+            {**base, "type": "pk_duplicates", "ratio": record["pk_duplicate_ratio"]}
+        )
 
 
 def write_jsonl_line(obj: dict) -> None:
@@ -453,16 +494,31 @@ def main() -> int:
 
         if idx % 10 == 0 or idx == len(names):
             elapsed = time.time() - t_start
-            print(f"[progress] {idx}/{len(names)} ({idx / len(names) * 100:.0f}%) "
-                  f"elapsed={elapsed:.1f}s", file=sys.stderr)
+            print(
+                f"[progress] {idx}/{len(names)} ({idx / len(names) * 100:.0f}%) "
+                f"elapsed={elapsed:.1f}s",
+                file=sys.stderr,
+            )
 
     # write CSV
     fieldnames = [
-        "table", "storage_layer", "partitions", "total_files", "size_mb",
-        "schema_cols", "actual_cols", "missing_cols", "extra_cols",
-        "dtype_issues", "pk_duplicate_ratio", "partition_col_in_file",
-        "first_bad_partition", "last_good_partition",
-        "partition_consistency_score", "health_score", "health_status",
+        "table",
+        "storage_layer",
+        "partitions",
+        "total_files",
+        "size_mb",
+        "schema_cols",
+        "actual_cols",
+        "missing_cols",
+        "extra_cols",
+        "dtype_issues",
+        "pk_duplicate_ratio",
+        "partition_col_in_file",
+        "first_bad_partition",
+        "last_good_partition",
+        "partition_consistency_score",
+        "health_score",
+        "health_status",
         "error",
     ]
     with CSV_PATH.open("w", newline="", encoding="utf-8") as f:
@@ -492,9 +548,19 @@ def write_report(records: list[dict]) -> None:
     by_layer: dict[str, dict] = {}
     for r in records:
         layer = r["storage_layer"]
-        d = by_layer.setdefault(layer, {"total": 0, "exists": 0, "missing": 0,
-                                         "ok": 0, "warn": 0, "bad": 0,
-                                         "avg_score": 0.0, "scores": []})
+        d = by_layer.setdefault(
+            layer,
+            {
+                "total": 0,
+                "exists": 0,
+                "missing": 0,
+                "ok": 0,
+                "warn": 0,
+                "bad": 0,
+                "avg_score": 0.0,
+                "scores": [],
+            },
+        )
         d["total"] += 1
         if r["health_status"] == "MISSING":
             d["missing"] += 1
@@ -541,8 +607,10 @@ def write_report(records: list[dict]) -> None:
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|")
     for layer in sorted(by_layer.keys()):
         d = by_layer[layer]
-        lines.append(f"| {layer} | {d['total']} | {d['exists']} | {d['missing']} | "
-                     f"{d['ok']} | {d['warn']} | {d['bad']} | {d['avg_score']} |")
+        lines.append(
+            f"| {layer} | {d['total']} | {d['exists']} | {d['missing']} | "
+            f"{d['ok']} | {d['warn']} | {d['bad']} | {d['avg_score']} |"
+        )
     lines.append("")
     lines.append("## 3. 异常表清单（按评分升序）")
     lines.append("")
@@ -570,8 +638,10 @@ def write_report(records: list[dict]) -> None:
                 problems.append(f"分区一致性 {r['partition_consistency_score']}%")
         if r.get("error"):
             problems.append(f"err: {r['error'][:40]}")
-        lines.append(f"| `{r['table']}` | {r['storage_layer']} | {r['health_score']} | "
-                     f"{r['health_status']} | " + "; ".join(problems) + " |")
+        lines.append(
+            f"| `{r['table']}` | {r['storage_layer']} | {r['health_score']} | "
+            f"{r['health_status']} | " + "; ".join(problems) + " |"
+        )
     lines.append("")
     lines.append("## 4. 多批运行不一致模式总结")
     lines.append("")
@@ -629,8 +699,12 @@ def write_report(records: list[dict]) -> None:
     lines.append("")
     lines.append("---")
     lines.append("")
-    lines.append("完整 CSV: `data_cache/temp/research/audit_20260708/data_quality_report.csv`")
-    lines.append("明细 JSONL: `data_cache/temp/research/audit_20260708/drifts_detail.jsonl`")
+    lines.append(
+        "完整 CSV: `data_cache/temp/research/audit_20260708/data_quality_report.csv`"
+    )
+    lines.append(
+        "明细 JSONL: `data_cache/temp/research/audit_20260708/drifts_detail.jsonl`"
+    )
 
     REPORT_PATH.write_text("\n".join(lines), encoding="utf-8")
 

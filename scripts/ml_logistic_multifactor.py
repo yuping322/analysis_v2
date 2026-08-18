@@ -50,13 +50,16 @@ from analysis_v2.core.config import PROJECT_ROOT, TEMP_EVALUATION_DIR
 # ── 路径 ────────────────────────────────────────────────────────────
 STOCK_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
 VAL_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_valuation"
-INDEX_WEIGHT_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "index_weight"
+INDEX_WEIGHT_DIR = (
+    PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "index_weight"
+)
 
 CSI500_CODE = "000905.SH"
 FEATURE_COLS = ["pe_ratio", "pb_ratio", "market_cap"]
 
 
 # ── 数据加载 ────────────────────────────────────────────────────────
+
 
 def _scan_partitions(
     data_dir: Path,
@@ -78,7 +81,7 @@ def _scan_partitions(
             if not df.empty:
                 df["date"] = date
                 records.append(df)
-        except Exception:  # noqa: S112
+        except Exception:
             continue
     if not records:
         return pd.DataFrame()
@@ -107,7 +110,9 @@ def load_index_constituents(index_code: str, at_date: str) -> list[str]:
 
 
 def load_stock_returns(
-    symbols: list[str], start: str, end: str,
+    symbols: list[str],
+    start: str,
+    end: str,
 ) -> pd.DataFrame:
     """加载指定股票的日收盘价，返回 (date × symbol)。"""
     raw = _scan_partitions(STOCK_DIR, columns=["symbol", "close"], start=start, end=end)
@@ -116,13 +121,17 @@ def load_stock_returns(
     sub = raw[raw["symbol"].isin(symbols)]
     if sub.empty:
         return pd.DataFrame()
-    wide = sub.pivot_table(index="date", columns="symbol", values="close", aggfunc="first")
+    wide = sub.pivot_table(
+        index="date", columns="symbol", values="close", aggfunc="first"
+    )
     wide.index = pd.DatetimeIndex(wide.index)
     return wide.sort_index()
 
 
 def load_valuation_at(
-    symbols: list[str], date: str, columns: list[str] | None = None,
+    symbols: list[str],
+    date: str,
+    columns: list[str] | None = None,
 ) -> pd.DataFrame:
     """加载指定日期、指定股票的估值数据。"""
     cols = (columns or FEATURE_COLS) + ["symbol"]
@@ -156,6 +165,7 @@ def load_valuation_at(
 
 # ── 季度划分工具 ────────────────────────────────────────────────────
 
+
 def get_quarter_dates(start: str, end: str) -> list[pd.Timestamp]:
     """获取指定区间内每个季度末的交易日列表。"""
     # 从 stock_daily 的分区推导交易日列表
@@ -178,6 +188,7 @@ def get_quarter_dates(start: str, end: str) -> list[pd.Timestamp]:
 
 
 # ── 模型训练和预测 ──────────────────────────────────────────────────
+
 
 def prepare_training_data(
     train_quarter_dates: list[pd.Timestamp],
@@ -203,7 +214,9 @@ def prepare_training_data(
             continue
 
         # 下期收益率
-        prices = load_stock_returns(feat.index.tolist(), str(td.date()), str(next_td.date()))
+        prices = load_stock_returns(
+            feat.index.tolist(), str(td.date()), str(next_td.date())
+        )
         if prices.empty:
             continue
 
@@ -250,7 +263,9 @@ def walkforward_backtest(
         print(f"季度调仓日: {len(quarter_dates)} 个")
 
     # 获取 CSI500 成分股作为股票池 (使用第一个季度的日期)
-    csi500_symbols = load_index_constituents(CSI500_CODE, str(quarter_dates[0].date()) if quarter_dates else start)
+    csi500_symbols = load_index_constituents(
+        CSI500_CODE, str(quarter_dates[0].date()) if quarter_dates else start
+    )
     if not csi500_symbols:
         msg = "Failed to load CSI500 constituents"
         raise ValueError(msg)
@@ -259,7 +274,8 @@ def walkforward_backtest(
 
     # 按市值排序取前 100 只
     val_at_start = load_valuation_at(
-        csi500_symbols, str(quarter_dates[0].date()) if quarter_dates else start,
+        csi500_symbols,
+        str(quarter_dates[0].date()) if quarter_dates else start,
         columns=["symbol", "market_cap"],
     )
     if not val_at_start.empty:
@@ -268,13 +284,15 @@ def walkforward_backtest(
         top100 = csi500_symbols[:100]
 
     results: dict[str, list[float]] = {
-        "逻辑回归": [], "SVM": [], "随机森林": [],
+        "逻辑回归": [],
+        "SVM": [],
+        "随机森林": [],
     }
     benchmark_rets: list[float] = []
     quarter_labels: list[str] = []
 
     for i in range(train_quarters, len(quarter_dates) - 1):
-        train_dates = quarter_dates[i - train_quarters: i]
+        train_dates = quarter_dates[i - train_quarters : i]
         test_date = quarter_dates[i]
         next_date = quarter_dates[i + 1]
 
@@ -283,7 +301,9 @@ def walkforward_backtest(
 
         if verbose:
             print(f"\n--- {ql} ---")
-            print(f"  训练期: {str(train_dates[0].date())[:7]} → {str(train_dates[-1].date())[:7]}")
+            print(
+                f"  训练期: {str(train_dates[0].date())[:7]} → {str(train_dates[-1].date())[:7]}"
+            )
 
         # 训练数据
         train_data = prepare_training_data(train_dates, top100)
@@ -304,7 +324,9 @@ def walkforward_backtest(
         X_test = test_feat.fillna(0)
 
         test_stocks = X_test.index.tolist()
-        returns = load_stock_returns(test_stocks, str(test_date.date()), str(next_date.date()))
+        returns = load_stock_returns(
+            test_stocks, str(test_date.date()), str(next_date.date())
+        )
         if returns.empty:
             continue
 
@@ -317,12 +339,22 @@ def walkforward_backtest(
         close0 = p1.iloc[0]  # use test_date's close
         close1 = p1.iloc[-1]  # use next_date's close
         # Actually use test_date or next available
-        close0 = returns.iloc[0] if returns.index[0] >= pd.Timestamp(test_date.date()) else pd.Series(dtype=float)
+        close0 = (
+            returns.iloc[0]
+            if returns.index[0] >= pd.Timestamp(test_date.date())
+            else pd.Series(dtype=float)
+        )
         close1 = returns.iloc[-1]
-        ret = (close1 / close0 - 1).dropna() if not close0.empty else pd.Series(dtype=float)
+        ret = (
+            (close1 / close0 - 1).dropna()
+            if not close0.empty
+            else pd.Series(dtype=float)
+        )
 
         # 更好的方式：用 test_date 和 next_date 的收盘价
-        test_prices = load_stock_returns(test_stocks, str(test_date.date()), str(next_date.date()))
+        test_prices = load_stock_returns(
+            test_stocks, str(test_date.date()), str(next_date.date())
+        )
         if test_prices.empty:
             continue
         if pd.Timestamp(test_date.date()) in test_prices.index:
@@ -354,7 +386,9 @@ def walkforward_backtest(
         models: dict[str, object] = {
             "逻辑回归": LogisticRegression(C=100, max_iter=200, random_state=42),
             "SVM": SVC(kernel="rbf", probability=True, C=1.0, random_state=42),
-            "随机森林": RandomForestClassifier(n_estimators=50, max_depth=3, random_state=42),
+            "随机森林": RandomForestClassifier(
+                n_estimators=50, max_depth=3, random_state=42
+            ),
         }
 
         for name, model in models.items():
@@ -370,14 +404,18 @@ def walkforward_backtest(
                 results[name].append(net_return)
                 if verbose:
                     excess = net_return - bench_ret
-                    print(f"  {name}: {len(available)}只, 收益={net_return:.2%}, 超额={excess:.2%}")
+                    print(
+                        f"  {name}: {len(available)}只, 收益={net_return:.2%}, 超额={excess:.2%}"
+                    )
             except Exception as e:
                 results[name].append(0.0)
                 if verbose:
                     print(f"  {name}: 错误 - {e}")
 
     # ── 汇总 ──
-    summary = _summarize_results(results, benchmark_rets, quarter_labels, initial_capital, train_quarters, top_n)
+    summary = _summarize_results(
+        results, benchmark_rets, quarter_labels, initial_capital, train_quarters, top_n
+    )
     summary["run_time_s"] = round(time.time() - t0, 2)
     return summary
 
@@ -392,7 +430,11 @@ def _summarize_results(
 ) -> dict:
     """汇总回测结果。"""
     bench_series = pd.Series(benchmark_rets)
-    bench_cum = float((1 + bench_series).cumprod().iloc[-1] - 1) if len(bench_series) > 0 else 0.0
+    bench_cum = (
+        float((1 + bench_series).cumprod().iloc[-1] - 1)
+        if len(bench_series) > 0
+        else 0.0
+    )
     bench_win = float((bench_series > 0).mean()) if len(bench_series) > 0 else 0.0
 
     model_summaries: dict[str, dict] = {}
@@ -447,8 +489,11 @@ def _summarize_results(
         "quarterly_timeline": {
             quarter_labels[i]: {
                 "benchmark": round(benchmark_rets[i] * 100, 4),
-                **{name: round(results[name][i] * 100, 4)
-                   for name in results if i < len(results[name])},
+                **{
+                    name: round(results[name][i] * 100, 4)
+                    for name in results
+                    if i < len(results[name])
+                },
             }
             for i in range(min(len(quarter_labels), len(benchmark_rets)))
         },
@@ -456,6 +501,7 @@ def _summarize_results(
 
 
 # ── 输出 ────────────────────────────────────────────────────────────
+
 
 def write_output(results: dict) -> Path:
     """写 result.json + report.md + manifest.json。"""
@@ -490,23 +536,21 @@ def write_output(results: dict) -> Path:
         model_vals = " ".join(
             f"{k}={v:.2f}%" for k, v in data.items() if k != "benchmark"
         )
-        timeline_text += (
-            f"| {ql} | {data['benchmark']:.2f}% | {model_vals} |\n"
-        )
+        timeline_text += f"| {ql} | {data['benchmark']:.2f}% | {model_vals} |\n"
 
     report = f"""# ML 多因子选股回测报告
 
 ## 策略配置
-- 股票池: {strat['stock_pool']}
-- 特征因子: {', '.join(strat['features'])}
-- 持仓数量: {strat['top_n']} 只
-- 训练窗口: {strat['train_quarters']} 个季度
-- 调仓频率: {strat['rebalance']}
-- 交易成本: {strat['cost']:.1%} 双边
+- 股票池: {strat["stock_pool"]}
+- 特征因子: {", ".join(strat["features"])}
+- 持仓数量: {strat["top_n"]} 只
+- 训练窗口: {strat["train_quarters"]} 个季度
+- 调仓频率: {strat["rebalance"]}
+- 交易成本: {strat["cost"]:.1%} 双边
 
-## 基准 ({bench['name']})
-- 累计收益: {bench['total_return']:.2f}%
-- 季度胜率: {bench['quarter_win_rate']:.1f}%
+## 基准 ({bench["name"]})
+- 累计收益: {bench["total_return"]:.2f}%
+- 季度胜率: {bench["quarter_win_rate"]:.1f}%
 
 ## 模型对比
 {models_text}
@@ -520,7 +564,7 @@ def write_output(results: dict) -> Path:
 - 股票行情: `data_cache/market_data/daily/stock_daily/`
 - 估值数据: `data_cache/market_data/daily/stock_valuation/`
 - 成分股权重: `data_cache/market_data/daily/index_weight/`
-- 回测时间: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}
+- 回测时间: {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")}
 """
     (out_dir / "report.md").write_text(report)
 
@@ -550,8 +594,10 @@ def main():
     args = parser.parse_args()
 
     results = walkforward_backtest(
-        start=args.start, end=args.end,
-        top_n=args.top_n, train_quarters=args.train_quarters,
+        start=args.start,
+        end=args.end,
+        top_n=args.top_n,
+        train_quarters=args.train_quarters,
     )
     write_output(results)
 
@@ -560,10 +606,12 @@ def main():
     print("  ML 多因子选股结果汇总")
     print(f"{'=' * 55}")
     for name, m in results["models"].items():
-        print(f"  {name}: 累计={m['total_return']:.2f}%  "
-              f"年化={m['annual_return']:.2f}%  "
-              f"夏普={m['sharpe_ratio']:.3f}  "
-              f"胜率={m['quarter_win_rate']:.1f}%")
+        print(
+            f"  {name}: 累计={m['total_return']:.2f}%  "
+            f"年化={m['annual_return']:.2f}%  "
+            f"夏普={m['sharpe_ratio']:.3f}  "
+            f"胜率={m['quarter_win_rate']:.1f}%"
+        )
     print(f"{'=' * 55}")
 
 

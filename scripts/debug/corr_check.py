@@ -20,9 +20,14 @@ if yoy is None or yoy.empty:
 
 # 加载 prod* 因子
 prod_names = [
-    "prod_amt_std", "prod_pv_anomaly_std", "prod_indneut_ret_amt_std",
-    "prod_vwap_vol_combo", "prod_intraday_ret_std",
-    "prod_low_close_var", "prod_low_volume_var", "prod_close_rank_std",
+    "prod_amt_std",
+    "prod_pv_anomaly_std",
+    "prod_indneut_ret_amt_std",
+    "prod_vwap_vol_combo",
+    "prod_intraday_ret_std",
+    "prod_low_close_var",
+    "prod_low_volume_var",
+    "prod_close_rank_std",
 ]
 prods = cache.get_many(prod_names, start, end)
 
@@ -67,8 +72,12 @@ print("因子间截面相关性（日频均值）")
 print("=" * 70)
 print(f"{'因子A':35s} {'因子B':35s} {'均值相关':>8s} {'标准差':>8s} {'天数':>6s}")
 print("-" * 70)
-for (n1, n2), v in sorted(daily_corrs.items(), key=lambda x: abs(x[1]['mean_corr']), reverse=True):
-    print(f"{n1:35s} {n2:35s} {v['mean_corr']:>8.4f} {v['std_corr']:>8.4f} {v['n_dates']:>6d}")
+for (n1, n2), v in sorted(
+    daily_corrs.items(), key=lambda x: abs(x[1]["mean_corr"]), reverse=True
+):
+    print(
+        f"{n1:35s} {n2:35s} {v['mean_corr']:>8.4f} {v['std_corr']:>8.4f} {v['n_dates']:>6d}"
+    )
 
 # 2) yoy_eps_q 与各因子的 IC 相关性（时间序列）
 print("\n" + "=" * 70)
@@ -88,7 +97,9 @@ for name, panel in all_factors.items():
         ic_vals.append(f[common].corr(r[common], method="spearman"))
     if ic_vals:
         ic_series[name] = ic_vals
-        print(f"{name:35s} IC均值={np.mean(ic_vals):>7.4f}  IR={np.mean(ic_vals)/np.std(ic_vals):>7.4f}  IC标准差={np.std(ic_vals):>7.4f}  天数={len(ic_vals):>4d}")
+        print(
+            f"{name:35s} IC均值={np.mean(ic_vals):>7.4f}  IR={np.mean(ic_vals) / np.std(ic_vals):>7.4f}  IC标准差={np.std(ic_vals):>7.4f}  天数={len(ic_vals):>4d}"
+        )
 
 # 3) IC 时间序列相关性：yoy_eps_q 的 IC 与各因子 IC 的相关系数
 print("\n" + "=" * 70)

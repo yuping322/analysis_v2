@@ -49,20 +49,37 @@ if TYPE_CHECKING:
 
 _TRADING_CALENDAR_COLUMNS = ["date", "is_trading_day", "fetch_date", "_source"]
 _STOCK_INFO_COLUMNS = [
-    "symbol", "name", "industry", "list_date", "delist_date",
-    "special_name", "fetch_date", "_source",
+    "symbol",
+    "name",
+    "industry",
+    "list_date",
+    "delist_date",
+    "special_name",
+    "fetch_date",
+    "_source",
 ]
 _SHARE_STRUCTURE_COLUMNS = [
-    "symbol", "fetch_date", "share_type", "share_count", "share_ratio", "_source",
+    "symbol",
+    "fetch_date",
+    "share_type",
+    "share_count",
+    "share_ratio",
+    "_source",
 ]
 _MARGIN_TRADING_COLUMNS = [
-    "symbol", "date", "margin_balance", "margin_buy", "margin_repay",
-    "short_balance", "short_sell", "_source",
+    "symbol",
+    "date",
+    "margin_balance",
+    "margin_buy",
+    "margin_repay",
+    "short_balance",
+    "short_sell",
+    "_source",
 ]
 
 
 def _bare_code(symbol: str) -> str:
-    """"000001.SZ" -> "000001"（cninfo/交易所接口原生要求 6 位纯数字代码，
+    """ "000001.SZ" -> "000001"（cninfo/交易所接口原生要求 6 位纯数字代码，
     不带交易所后缀——与 `data/abstract_data_source.py::_normalize_symbol`
     对 akshare 系适配器的约定一致）。"""
     return symbol.split(".", maxsplit=1)[0]
@@ -85,12 +102,18 @@ def _profile_field(col: str, value: Any) -> tuple[str, str] | None:
     return None
 
 
-def _parse_profile_row(symbol: str, raw: pd.DataFrame, fetch_date: str) -> dict[str, Any]:
-    import pandas as pd  # noqa: PLC0415
+def _parse_profile_row(
+    symbol: str, raw: pd.DataFrame, fetch_date: str
+) -> dict[str, Any]:
+    import pandas as pd
 
     info: dict[str, Any] = {
-        "symbol": symbol, "name": None, "industry": None, "list_date": None,
-        "delist_date": None, "special_name": None,
+        "symbol": symbol,
+        "name": None,
+        "industry": None,
+        "list_date": None,
+        "delist_date": None,
+        "special_name": None,
     }
     for col in raw.columns:
         value = raw[col].iloc[0]
@@ -105,19 +128,19 @@ def _parse_profile_row(symbol: str, raw: pd.DataFrame, fetch_date: str) -> dict[
 
 
 def _fetch_stock_info(
-    source: Any,  # noqa: ARG001 - 固定签名占位
-    start: str | None,  # noqa: ARG001 - cninfo 接口不支持按日期过滤，全量返回
-    end: str | None,  # noqa: ARG001 - 同上
+    source: Any,
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，公司信息没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实调用验证过：`stock_profile_cninfo(symbol="000001")` 返回
     `公司名称/所属行业/上市日期` 等 26 列中文字段；字段匹配逻辑见
     `_profile_field`（原样照抄旧 adapter 的关键字子串匹配，不是重新设计）。
     没有 symbols 时无法调用（cninfo 接口要求 symbol），返回空表。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_STOCK_INFO_COLUMNS)
@@ -138,11 +161,11 @@ def _fetch_stock_info(
 
 
 def _fetch_share_structure(
-    source: Any,  # noqa: ARG001 - 固定签名占位
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，股本结构没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实调用验证过：`stock_share_change_cninfo(symbol="000001", ...)`
     返回列含 `总股本/已流通股份/流通受限股份/变动日期`，与旧 adapter
@@ -150,8 +173,8 @@ def _fetch_share_structure(
     不是 tushare 原生接口；`akshare_adapter.py::get_share_structure` 是同一份
     逻辑）拆成 total/circulating/restricted 三行的做法一致。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_SHARE_STRUCTURE_COLUMNS)
@@ -214,11 +237,11 @@ def _margin_col_map() -> dict[str, str]:
 
 
 def _fetch_margin_trading(
-    source: Any,  # noqa: ARG001 - 固定签名占位
+    source: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，融资融券没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实调用验证过：`stock_margin_detail_sse(date="20260731")` 返回列
     `信用交易日期/标的证券代码/融资余额/融资买入额/融资偿还额/融券余量/
@@ -230,8 +253,8 @@ def _fetch_margin_trading(
     等），非沪市一律走 SZSE——与旧 adapter 的 `is_sh = code.startswith("6")`
     一致，原样照抄。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     date_str = (start or end or pd.Timestamp.today().strftime("%Y-%m-%d")).replace(
         "-", ""
@@ -244,7 +267,9 @@ def _fetch_margin_trading(
         raw = fn(date=date_str)
         if raw is None or raw.empty:
             continue
-        df = raw.rename(columns={k: v for k, v in _margin_col_map().items() if k in raw.columns})
+        df = raw.rename(
+            columns={k: v for k, v in _margin_col_map().items() if k in raw.columns}
+        )
         if "symbol" in df.columns:
             df["symbol"] = df["symbol"].astype(str).str.zfill(6) + suffix
         frames.append(df)
@@ -257,7 +282,13 @@ def _fetch_margin_trading(
         df["date"] = pd.to_datetime(date_str, format="%Y%m%d").strftime("%Y-%m-%d")
     else:
         df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
-    numeric_cols = ["margin_balance", "margin_buy", "margin_repay", "short_balance", "short_sell"]
+    numeric_cols = [
+        "margin_balance",
+        "margin_buy",
+        "margin_repay",
+        "short_balance",
+        "short_sell",
+    ]
     for col in numeric_cols:
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce")
@@ -268,7 +299,13 @@ def _fetch_margin_trading(
 
 
 _AH_PREMIUM_COLUMNS = [
-    "symbol", "date", "a_price", "h_price", "exchange_rate", "premium_rate", "_source",
+    "symbol",
+    "date",
+    "a_price",
+    "h_price",
+    "exchange_rate",
+    "premium_rate",
+    "_source",
 ]
 
 
@@ -280,11 +317,11 @@ def _guess_exchange_suffix(code: str) -> str:
 
 
 def _fetch_ah_premium(
-    source: Any,  # noqa: ARG001 - 固定签名占位
-    start: str | None,  # noqa: ARG001 - 实时快照接口，不支持历史区间
-    end: str | None,  # noqa: ARG001 - 同上
+    source: Any,
+    start: str | None,
+    end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，AH 溢价没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """真实调用验证（2026-08-05）：`ak.stock_zh_ah_spot_em()` 返回
     `名称/H股代码/最新价-HKD/A股代码/最新价-RMB/比价/溢价` 等列（不含
@@ -298,17 +335,23 @@ def _fetch_ah_premium(
     不做这个，`exchange_rate` 留空，是已知缺口不是遗漏。`premium_rate` 直接
     用"溢价"原始值，不重新计算。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     raw = ak.stock_zh_ah_spot_em()
     if raw is None or raw.empty:
         return pd.DataFrame(columns=_AH_PREMIUM_COLUMNS)
     df = raw.rename(
-        columns={"最新价-RMB": "a_price", "最新价-HKD": "h_price", "溢价": "premium_rate"}
+        columns={
+            "最新价-RMB": "a_price",
+            "最新价-HKD": "h_price",
+            "溢价": "premium_rate",
+        }
     )
-    df["symbol"] = df["A股代码"].astype(str).apply(
-        lambda code: f"{code}.{_guess_exchange_suffix(code)}"
+    df["symbol"] = (
+        df["A股代码"]
+        .astype(str)
+        .apply(lambda code: f"{code}.{_guess_exchange_suffix(code)}")
     )
     df["date"] = pd.Timestamp.today().strftime("%Y-%m-%d")
     df["exchange_rate"] = pd.NA
@@ -319,11 +362,11 @@ def _fetch_ah_premium(
 
 
 def _fetch_trading_calendar(
-    source: Any,  # noqa: ARG001 - 固定签名占位，交易日历不需要 source
+    source: Any,
     start: str | None,
     end: str | None,
-    symbols: Sequence[str] | None,  # noqa: ARG001 - 全市场表，不按 symbol 过滤
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，日历没有复权概念
+    symbols: Sequence[str] | None,
+    adjust: str | None,
 ) -> pd.DataFrame:
     """全市场交易日历——`ak.tool_trade_date_hist_sina()`（新浪）。
 
@@ -338,8 +381,8 @@ def _fetch_trading_calendar(
     日期区间补齐休市日：区间内出现在新浪列表里的记 True，其余记 False。
     不传区间时只写新浪给出的开市日（无法凭空知道边界外该补到哪）。
     """
-    import akshare as ak  # noqa: PLC0415
-    import pandas as pd  # noqa: PLC0415
+    import akshare as ak
+    import pandas as pd
 
     raw = ak.tool_trade_date_hist_sina()
     if raw is None or raw.empty:

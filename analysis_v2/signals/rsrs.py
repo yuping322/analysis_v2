@@ -175,7 +175,7 @@ class RSRSSignal(SignalBase):
                 rsquared.append(0.0)
                 continue
 
-            slope, intercept, r_value, p_value, std_err = stats.linregress(
+            slope, _intercept, r_value, _p_value, _std_err = stats.linregress(
                 low_window, high_window
             )
 
@@ -304,19 +304,23 @@ class RSRSIndexSignal(SignalBase):
             high_window = high.iloc[i - self.window : i].values
             low_window = low.iloc[i - self.window : i].values
 
-            slope, intercept, r_value, p_value, std_err = stats.linregress(
+            slope, _intercept, r_value, _p_value, _std_err = stats.linregress(
                 low_window, high_window
             )
             betas.append(slope)
-            rsquared.append(r_value ** 2)
+            rsquared.append(r_value**2)
 
         beta_series = pd.Series(betas, index=df.index[self.window :])
         r2_series = pd.Series(rsquared, index=df.index[self.window :])
 
         # 修正标准分: zscore × r² 使用长窗口标准化
         # 验证结论: norm_window=600 (长窗口) 买入命中率53.6% vs window=18 的45.8%
-        beta_mean = beta_series.rolling(window=min(self.norm_window, len(beta_series)), min_periods=self.window).mean()
-        beta_std = beta_series.rolling(window=min(self.norm_window, len(beta_series)), min_periods=self.window).std()
+        beta_mean = beta_series.rolling(
+            window=min(self.norm_window, len(beta_series)), min_periods=self.window
+        ).mean()
+        beta_std = beta_series.rolling(
+            window=min(self.norm_window, len(beta_series)), min_periods=self.window
+        ).std()
         z_score = (beta_series - beta_mean) / beta_std
         rsrs_standard = z_score * r2_series
 
@@ -336,7 +340,12 @@ class RSRSIndexSignal(SignalBase):
                         "type": "rsrs_index_buy",
                         "direction": "buy",
                         "strength": min(rs / 2, 1.0),
-                        "metadata": {"z_score": z, "beta": beta_series.iloc[i], "rsrs_standard": rs, "r_squared": r2_series.iloc[i]},
+                        "metadata": {
+                            "z_score": z,
+                            "beta": beta_series.iloc[i],
+                            "rsrs_standard": rs,
+                            "r_squared": r2_series.iloc[i],
+                        },
                     }
                 )
             elif rs < self.lower_threshold:
@@ -346,7 +355,12 @@ class RSRSIndexSignal(SignalBase):
                         "type": "rsrs_index_sell",
                         "direction": "sell",
                         "strength": min(abs(rs) / 2, 1.0),
-                        "metadata": {"z_score": z, "beta": beta_series.iloc[i], "rsrs_standard": rs, "r_squared": r2_series.iloc[i]},
+                        "metadata": {
+                            "z_score": z,
+                            "beta": beta_series.iloc[i],
+                            "rsrs_standard": rs,
+                            "r_squared": r2_series.iloc[i],
+                        },
                     }
                 )
 

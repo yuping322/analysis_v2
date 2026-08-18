@@ -20,6 +20,7 @@ def _get_factors():
         volatility_inv,
     )
     from analysis_v2.indicators.quant_lab_factors import turnover as turn_func
+
     return {
         "spearmanr": spearmanr,
         "baker_wurgler_proxy": baker_wurgler_proxy,
@@ -39,6 +40,7 @@ def _spearman(a, b):
     m = ~np.isnan(a) & ~np.isnan(b)
     return f["spearmanr"](a[m], b[m])[0] if m.sum() >= 10 else np.nan
 
+
 class S5DynamicWeightsSignal(SignalBase):
     name = "ql_s5_dynamic_weights"
     signal_type = "quant_lab"
@@ -49,9 +51,24 @@ class S5DynamicWeightsSignal(SignalBase):
         self.lookback = lookback
 
     def detect(self, symbol, end_date=None):
-        return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        return pd.DataFrame(
+            columns=["date", "type", "direction", "strength", "metadata"]
+        )
 
-    def compute_panel(self, close, open=None, high=None, low=None, volume=None, amount=None, turnover=None, start=None, end=None, index_close=None, **kwargs):
+    def compute_panel(
+        self,
+        close,
+        open=None,
+        high=None,
+        low=None,
+        volume=None,
+        amount=None,
+        turnover=None,
+        start=None,
+        end=None,
+        index_close=None,
+        **kwargs,
+    ):
         f = _get_factors()
         pf = f["process_factor"]
         pool = {
@@ -66,11 +83,25 @@ class S5DynamicWeightsSignal(SignalBase):
         }
         cols = sorted(set.intersection(*[set(pool[n].columns) for n in pool]))
         fwd = close.pct_change(5, fill_method=None).shift(-5)[cols].fillna(0)
-        ics = pd.DataFrame({n: pool[n][cols].apply(lambda row: _spearman(row.values, fwd.loc[row.name].values) if row.name in fwd.index else np.nan, axis=1) for n in pool})
+        ics = pd.DataFrame(
+            {
+                n: pool[n][cols].apply(
+                    lambda row: (
+                        _spearman(row.values, fwd.loc[row.name].values)
+                        if row.name in fwd.index
+                        else np.nan
+                    ),
+                    axis=1,
+                )
+                for n in pool
+            }
+        )
         look = self.lookback
-        ir = ics.rolling(look, min_periods=look//2).mean() / ics.rolling(look, min_periods=look//2).std().replace(0, np.nan)
+        ir = ics.rolling(look, min_periods=look // 2).mean() / ics.rolling(
+            look, min_periods=look // 2
+        ).std().replace(0, np.nan)
         w = ir.sub(ir.min(axis=1), axis=0)
-        w = w.div(w.sum(axis=1).replace(0, np.nan), axis=0).fillna(1/len(pool))
+        w = w.div(w.sum(axis=1).replace(0, np.nan), axis=0).fillna(1 / len(pool))
         comp = pd.DataFrame(0.0, index=close.index, columns=cols)
         for n in pool:
             comp = comp.add(pool[n][cols].mul(w[n], axis=0).fillna(0), axis=0)

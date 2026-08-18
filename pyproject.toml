@@ -176,6 +176,38 @@ ignore = [
     "T201",    # print statement
     "PLR2004", # magic number in comparison
     "SIM",     # simplify (style)
+
+    # ── 与代码库既定写法冲突（2026-08-17 登记）───────────────────────────
+    # 下面这些不是"待修"，是本仓库刻意如此或改不动的。此前它们靠几十条
+    # per-file-ignores 零散豁免（见下方），规则本身仍全局 select，于是同一种
+    # 写法在 A 文件豁免、B 文件报错，噪声掩盖了真问题。统一登记在此。
+    "PLC0415", # 函数内 import（3009）：全仓用懒加载切循环依赖 + 让
+               # `import analysis_v2` 保持廉价，是架构选择，不是疏漏
+    "TID252",  # 相对导入（878）：包内统一 `..core` 风格
+    "N806",    # 函数内非小写变量名（745）：X / y / IC / DF 等数理惯用记号
+    "FBT001",  # 布尔位置参数（779）
+    "FBT002",  # 布尔默认参数（974）
+    "FBT003",  # 布尔位置实参（406）
+               #   ↑ 三条改了都是动公开签名，波及全部调用方，收益远小于代价
+    "ARG001",  # 未使用函数参数（832）：适配器/组件协议要求同构签名，
+               # 个别实现用不到某参数
+    "E402",    # import 不在文件顶部（689）：脚本先做 sys.path / 环境准备
+    "TRY003",  # 异常消息过长（684）
+    "EM102",   # 异常消息用 f-string（407）
+               #   ↑ 两条纯风格，且与"消息要带上下文"的实际需要冲突
+    "PD010",   # pivot_table 优于 pivot/unstack（364）：向量化因子需要 pivot
+               # 的严格语义（重复键报错而非静默取均值）
+    "PERF203", # 循环内 try-except（351）：按日/按标的容错加载，故意如此
+    "S112",    # try-except-continue（486）：同上，单条失败跳过不该中断整批
+
+    # ── 遗留复杂度：按重构债务跟踪，不按 lint 跟踪（2026-08-17）──────────
+    # 这四条没有机械修法，只能靠拆函数。挂在 lint 里除了每次 CI 刷屏之外没有
+    # 任何作用；真要还这笔债需要单独排期，见
+    # docs/plans/lint_typing_debt_20260817.md
+    "C901",    # 函数过于复杂（1225）
+    "PLR0912", # 分支过多（823）
+    "PLR0913", # 参数过多（582）
+    "PLR0915", # 语句过多（917）
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -203,6 +235,13 @@ ignore = [
 "analysis_v2/attribution/signal_ledger.py" = ["PLR0913", "PLC0415"]
 "analysis_v2/ml/contract.py" = ["PLC0415"]  # lazy ml.platform imports keep `import analysis_v2.ml` cheap
 "analysis_v2/data/news/raw_collector.py" = ["PLC0415", "S324"]
+# 数据源 adapter：每个 _fetch_* 都必须实现统一的
+# (source, start, end, symbols, adjust) 签名以便被路由层同构调用，个别表用不到
+# 其中几个参数（ARG001），参数个数也因此固定超阈（PLR0913）。原先是逐个函数挂
+# 行内 noqa，但这些 noqa 挂在单行签名上；`ruff format` 把签名拆成多行后 ARG001
+# 改报在各参数行、noqa 留在返回类型行，44 处集体失效（RUF100）。改为按文件登记。
+"analysis_v2/data/sources/_akshare_*.py" = ["ARG001", "PLR0913"]
+"analysis_v2/data/sources/_tushare_*.py" = ["ARG001", "PLR0913"]
 "analysis_v2/factor_batch/pipeline.py" = ["PLR0912", "PLR0915", "C901"]
 "analysis_v2/factor_batch/batch_engine.py" = [
     "BLE001",

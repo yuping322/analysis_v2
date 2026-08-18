@@ -9,6 +9,7 @@
 Kill 规则: 任意一对 |Spearman| >= 0.6 → Kill。
 结论模板: "CPV 已由 pv 价量相关族代表, 无需新卡"。
 """
+
 from __future__ import annotations
 
 import sys
@@ -30,9 +31,9 @@ from _shared import (
 
 # 目标 (CPV 族, 已迁或可现场算)
 TARGET_FACTORS = [
-    "cpv_pv_corr",          # 已迁: 20d close-volume 相关
-    "cpv_pv_corr_5d",       # 现场算 5d (短窗口口径)
-    "cpv_pv_corr_10d",      # 现场算 10d
+    "cpv_pv_corr",  # 已迁: 20d close-volume 相关
+    "cpv_pv_corr_5d",  # 现场算 5d (短窗口口径)
+    "cpv_pv_corr_10d",  # 现场算 10d
 ]
 
 # 参考 (已迁准入侧 pv 价量相关族)
@@ -53,10 +54,13 @@ END = DEFAULT_END
 def build_universe() -> list[str]:
     """HS300 前 N 只 (alpha 序), 缩量."""
     from _universes import _hs300_symbols
+
     return _hs300_symbols()[:UNIVERSE_SIZE]
 
 
-def compute_pv_corr(closes: pd.DataFrame, vols: pd.DataFrame, window: int) -> pd.DataFrame:
+def compute_pv_corr(
+    closes: pd.DataFrame, vols: pd.DataFrame, window: int
+) -> pd.DataFrame:
     """向量化 rolling corr(close, volume) over `window` days, 返回 panel."""
     # 同 BasePVCorrFactor._compute_pv_corr 用 levels (use_returns=False)
     out = pd.DataFrame(index=closes.index, columns=closes.columns, dtype=float)
@@ -67,8 +71,11 @@ def compute_pv_corr(closes: pd.DataFrame, vols: pd.DataFrame, window: int) -> pd
     return out
 
 
-def compute_target_panels(symbols: list[str], end_date: str, logger) -> dict[str, pd.DataFrame]:
+def compute_target_panels(
+    symbols: list[str], end_date: str, logger
+) -> dict[str, pd.DataFrame]:
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     start = (pd.Timestamp(end_date) - pd.DateOffset(years=8)).strftime("%Y-%m-%d")
     panel = cache.load_market_panel(start, end_date)
@@ -78,7 +85,8 @@ def compute_target_panels(symbols: list[str], end_date: str, logger) -> dict[str
     closes = panel["close"].reindex(columns=keep)
     vols = panel["volume"].reindex(columns=keep) if "volume" in panel else None
     if vols is None:
-        raise RuntimeError("volume 缺失, 无法算 CPV")
+        msg = "volume 缺失, 无法算 CPV"
+        raise RuntimeError(msg)
     out: dict[str, pd.DataFrame] = {}
     for w in (5, 10):
         name = f"cpv_pv_corr_{w}d"
@@ -98,6 +106,7 @@ def main() -> int:
         logger.info("universe=%s n=%d", UNIVERSE, len(symbols))
 
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
 
         # 1) 目标因子: cpv_pv_corr 缓存 KeyError (schema 损坏), 仅用现场算 5d/10d
@@ -136,8 +145,9 @@ def main() -> int:
 
         corr_df = pd.DataFrame(rows)
         if not corr_df.empty:
-            corr_df = corr_df.sort_values("mean", key=lambda s: s.abs(),
-                                          ascending=False)
+            corr_df = corr_df.sort_values(
+                "mean", key=lambda s: s.abs(), ascending=False
+            )
         corr_path = run.out_dir / "rank_correlation.csv"
         corr_df.to_csv(corr_path, index=False)
 
@@ -180,7 +190,9 @@ def main() -> int:
         md.append(f"- **Range**: {START} ~ {END}")
         md.append(f"- **Kill 阈值**: |Spearman| >= {KILL_RHO}")
         md.append("")
-        md.append(f"## 决策: {'**Kill**' if decision['kill'] else '**通过 → 进 Phase B**'}")
+        md.append(
+            f"## 决策: {'**Kill**' if decision['kill'] else '**通过 → 进 Phase B**'}"
+        )
         md.append("")
         md.append(f"- 触发: {decision.get('trigger') or '无'}")
         md.append(f"- 最大 |rho|: {max_abs_rho:.3f} ({max_pair[0]} vs {max_pair[1]})")
@@ -222,8 +234,9 @@ def main() -> int:
         return 0
     except Exception as e:
         logger.exception("phase_a_cpv failed")
-        run.write_result_json({"phase": "A", "direction": "cpv",
-                               "kill": False, "error": str(e)})
+        run.write_result_json(
+            {"phase": "A", "direction": "cpv", "kill": False, "error": str(e)}
+        )
         run.write_manifest(args=sys.argv[1:], notes=f"error: {e}")
         run.finish(1)
         return 1

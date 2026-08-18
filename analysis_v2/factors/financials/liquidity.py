@@ -1,6 +1,7 @@
 """
 基础财务因子子模块
 """
+
 from __future__ import annotations
 
 import logging
@@ -23,6 +24,7 @@ from ._utils import (
 )
 
 logger = logging.getLogger(__name__)
+
 
 @FactorRegistry.register(
     "account_receivable_turnover",
@@ -109,11 +111,14 @@ class AccountReceivableTurnoverFactor(_SerialComputeBatchMixin, FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        ar_lag1 = group_shift_n_periods(ar, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        ar_lag1 = group_shift_n_periods(ar, gl, ng, ctx.report_months, 1).to_numpy(
+            dtype=float
+        )
         avg_ar = np.where(np.isnan(ar_lag1), ar, (ar + ar_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_ar) > 1e-12, revenue / avg_ar, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "accounts_payable_turnover_days",
@@ -202,12 +207,15 @@ class AccountsPayableTurnoverDaysFactor(_SerialComputeBatchMixin, FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        ap_lag1 = group_shift_n_periods(ap, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        ap_lag1 = group_shift_n_periods(ap, gl, ng, ctx.report_months, 1).to_numpy(
+            dtype=float
+        )
         avg_ap = np.where(np.isnan(ap_lag1), ap, (ap + ap_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             turnover = np.where(np.abs(avg_ap) > 1e-12, cost / avg_ap, np.nan)
             result = np.where(np.abs(turnover) > 1e-12, 360 / turnover, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("capital_reserve_fund_per_share", aliases=["每股资本公积金"])
 class CapitalReserveFundPerShareFactor(FactorBase):
@@ -290,6 +298,7 @@ class CapitalReserveFundPerShareFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "cash_and_equivalents_per_share", aliases=["每股现金及现金等价物余额"]
 )
@@ -371,6 +380,7 @@ class CashAndEquivalentsPerShareFactor(FactorBase):
             result = np.where(np.abs(total_shares) > 1e-12, cash / total_shares, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("cash_flow_to_price_ratio", aliases=["现金流市值比"])
 class CashFlowToPriceRatioFactor(FactorBase):
     name = "cash_flow_to_price_ratio"
@@ -429,6 +439,7 @@ class CashFlowToPriceRatioFactor(FactorBase):
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(pcf) > 1e-12, 1.0 / pcf, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("cashflow_per_share_ttm", aliases=["每股现金流量净额"])
 class CashflowPerShareTTMFactor(FactorBase):
@@ -526,6 +537,7 @@ class CashflowPerShareTTMFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("financial_assets", aliases=["金融资产"])
 class FinancialAssetsFactor(FactorBase):
     name = "financial_assets"
@@ -610,6 +622,7 @@ class FinancialAssetsFactor(FactorBase):
         )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "inventory_turnover",
     aliases=["inventory_turnover", "存货周转率"],
@@ -693,11 +706,14 @@ class InventoryTurnoverFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        inv_lag1 = group_shift_n_periods(inventory, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        inv_lag1 = group_shift_n_periods(
+            inventory, gl, ng, ctx.report_months, 1
+        ).to_numpy(dtype=float)
         avg_inv = np.where(np.isnan(inv_lag1), inventory, (inventory + inv_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_inv) > 1e-12, cost / avg_inv, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "inventory_turnover_days_q",
@@ -783,12 +799,15 @@ class InventoryTurnoverDaysFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        inv_lag1 = group_shift_n_periods(inventory, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        inv_lag1 = group_shift_n_periods(
+            inventory, gl, ng, ctx.report_months, 1
+        ).to_numpy(dtype=float)
         avg_inv = np.where(np.isnan(inv_lag1), inventory, (inventory + inv_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             turnover = np.where(np.abs(avg_inv) > 1e-12, cost / avg_inv, np.nan)
             result = np.where(np.abs(turnover) > 1e-12, 365 / turnover, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "net_operate_cash_flow_per_share",
@@ -883,6 +902,7 @@ class NetOperateCashFlowPerShareFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("net_working_capital", aliases=["净运营资本"])
 class NetWorkingCapitalFactor(FactorBase):
     name = "net_working_capital"
@@ -960,6 +980,7 @@ class NetWorkingCapitalFactor(FactorBase):
         current_liabilities = ctx.fin("current_liabilities")
         result = current_assets - current_liabilities
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("operating_assets", aliases=["经营性资产"])
 class OperatingAssetsFactor(FactorBase):
@@ -1041,6 +1062,7 @@ class OperatingAssetsFactor(FactorBase):
         )
         result = total_assets - financial_assets
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "operating_cycle",
@@ -1148,8 +1170,12 @@ class OperatingCycleFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        inv_lag1 = group_shift_n_periods(inventory, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
-        ar_lag1 = group_shift_n_periods(ar, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        inv_lag1 = group_shift_n_periods(
+            inventory, gl, ng, ctx.report_months, 1
+        ).to_numpy(dtype=float)
+        ar_lag1 = group_shift_n_periods(ar, gl, ng, ctx.report_months, 1).to_numpy(
+            dtype=float
+        )
         avg_inv = np.where(np.isnan(inv_lag1), inventory, (inventory + inv_lag1) / 2)
         avg_ar = np.where(np.isnan(ar_lag1), ar, (ar + ar_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -1161,6 +1187,7 @@ class OperatingCycleFactor(FactorBase):
             ar_days = np.where(np.abs(ar_turnover) > 1e-12, 365 / ar_turnover, np.nan)
             result = inv_days + ar_days
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("operating_profit_per_share", aliases=["每股营业利润"])
 class OperatingProfitPerShareFactor(FactorBase):
@@ -1240,6 +1267,7 @@ class OperatingProfitPerShareFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("operating_profit_per_share_ttm", aliases=["每股营业利润TTM"])
 class OperatingProfitPerShareTTMFactor(FactorBase):
     name = "operating_profit_per_share_ttm"
@@ -1318,6 +1346,7 @@ class OperatingProfitPerShareTTMFactor(FactorBase):
                 np.abs(total_shares) > 1e-12, op_profit_ttm / total_shares, np.nan
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "operating_revenue_per_share", aliases=["operating_revenue_per_share", "每股营收"]
@@ -1404,6 +1433,7 @@ class OperatingRevenuePerShareFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("operating_revenue_per_share_ttm", aliases=["每股营业收入TTM"])
 class OperatingRevenuePerShareTTMFactor(FactorBase):
     name = "operating_revenue_per_share_ttm"
@@ -1489,6 +1519,7 @@ class OperatingRevenuePerShareTTMFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("surplus_reserve_fund_per_share", aliases=["每股盈余公积金"])
 class SurplusReserveFundPerShareFactor(FactorBase):
     name = "surplus_reserve_fund_per_share"
@@ -1568,6 +1599,7 @@ class SurplusReserveFundPerShareFactor(FactorBase):
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "total_asset_turnover",
@@ -1652,13 +1684,16 @@ class TotalAssetTurnoverFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        assets_lag1 = group_shift_n_periods(total_assets, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        assets_lag1 = group_shift_n_periods(
+            total_assets, gl, ng, ctx.report_months, 1
+        ).to_numpy(dtype=float)
         avg_assets = np.where(
             np.isnan(assets_lag1), total_assets, (total_assets + assets_lag1) / 2
         )
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_assets) > 1e-12, revenue / avg_assets, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "total_operating_cost_per_share",

@@ -45,11 +45,13 @@ CASH_SYMBOL = "511880.SH"
 
 # ── Data Loading ─────────────────────────────────────────────
 
+
 def load_etf_ohlcv(pool: list[str], start: str, end: str) -> dict[str, pd.DataFrame]:
     """Load OHLCV for each ETF via AutoDataSource."""
     import time
 
     from analysis_v2.data.context import DataSourceContext
+
     src = DataSourceContext.get_data_source()
     result = {}
     for sym in pool:
@@ -79,11 +81,12 @@ def build_close_panel(ohlcv: dict[str, pd.DataFrame]) -> pd.DataFrame:
     if not panels:
         return pd.DataFrame()
     panel = pd.concat(panels, axis=1).sort_index()
-    panel = panel[~panel.index.duplicated(keep="first")]
-    return panel
+    return panel[~panel.index.duplicated(keep="first")]
 
 
-def extract_high_low_panels(ohlcv: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, pd.DataFrame]:
+def extract_high_low_panels(
+    ohlcv: dict[str, pd.DataFrame],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     high_panels, low_panels = [], []
     for sym, df in ohlcv.items():
         if "high" not in df.columns or "low" not in df.columns:
@@ -102,6 +105,7 @@ def extract_high_low_panels(ohlcv: dict[str, pd.DataFrame]) -> tuple[pd.DataFram
 
 
 # ── RSRS Computation ─────────────────────────────────────────
+
 
 def compute_rsrs(high: pd.Series, low: pd.Series, window: int = 18) -> pd.Series:
     """RSRS = OLS(high ~ low) slope z-scored × R² over rolling window.
@@ -124,7 +128,11 @@ def compute_rsrs(high: pd.Series, low: pd.Series, window: int = 18) -> pd.Series
         y = seg_h
         try:
             model = sm.OLS(y, X).fit()
-            slopes.append(model.params.iloc[1] if hasattr(model.params, "iloc") else model.params[1])
+            slopes.append(
+                model.params.iloc[1]
+                if hasattr(model.params, "iloc")
+                else model.params[1]
+            )
             r2s.append(model.rsquared)
         except Exception:
             slopes.append(np.nan)
@@ -141,7 +149,9 @@ def compute_rsrs(high: pd.Series, low: pd.Series, window: int = 18) -> pd.Series
     return result
 
 
-def compute_rsrs_panel(high_panel: pd.DataFrame, low_panel: pd.DataFrame, window: int = 18) -> pd.DataFrame:
+def compute_rsrs_panel(
+    high_panel: pd.DataFrame, low_panel: pd.DataFrame, window: int = 18
+) -> pd.DataFrame:
     """Compute RSRS for all symbols, return date×symbol panel."""
     rsrs_frames = []
     for sym in high_panel.columns:
@@ -156,11 +166,11 @@ def compute_rsrs_panel(high_panel: pd.DataFrame, low_panel: pd.DataFrame, window
 
     if not rsrs_frames:
         return pd.DataFrame()
-    panel = pd.concat(rsrs_frames, axis=1).sort_index()
-    return panel
+    return pd.concat(rsrs_frames, axis=1).sort_index()
 
 
 # ── Signal Generation ────────────────────────────────────────
+
 
 def generate_signals(
     close: pd.DataFrame,
@@ -203,7 +213,7 @@ def generate_signals(
                 continue
 
             mom = pd.Series(0.0, index=rc.index)
-            for w, wt in zip(momentum_windows, momentum_weights):
+            for w, wt in zip(momentum_windows, momentum_weights, strict=False):
                 mom += wt * rc.pct_change(w).fillna(0)
             latest_mom = mom.iloc[-1]
             if pd.isna(latest_mom):
@@ -222,6 +232,7 @@ def generate_signals(
 
 
 # ── Backtest Engine ──────────────────────────────────────────
+
 
 def run_backtest(
     close: pd.DataFrame,
@@ -277,10 +288,14 @@ def run_backtest(
             for sym in to_exit:
                 ep = positions[sym].get("entry_price", close.loc[prev_dt, sym])
                 cp = close.loc[dt, sym] if sym in close.columns else np.nan
-                trades.append({
-                    "date": dt, "action": "rebalance_exit", "symbol": sym,
-                    "price": cp if not pd.isna(cp) else ep,
-                })
+                trades.append(
+                    {
+                        "date": dt,
+                        "action": "rebalance_exit",
+                        "symbol": sym,
+                        "price": cp if not pd.isna(cp) else ep,
+                    }
+                )
                 positions.pop(sym, None)
 
             # Enter new positions
@@ -293,7 +308,9 @@ def run_backtest(
                             "peak_price": cp,
                             "stop_active": False,
                         }
-                        trades.append({"date": dt, "action": "entry", "symbol": sym, "price": cp})
+                        trades.append(
+                            {"date": dt, "action": "entry", "symbol": sym, "price": cp}
+                        )
 
         # Daily P&L with trailing stop
         daily_ret = 0.0
@@ -322,11 +339,16 @@ def run_backtest(
                 dd_from_peak = (p["peak_price"] - cur_px) / p["peak_price"]
                 if dd_from_peak >= trailing_stop_distance:
                     to_stop.append(sym)
-                    trades.append({
-                        "date": dt, "action": "trailing_stop", "symbol": sym,
-                        "price": cur_px, "entry": p["entry_price"],
-                        "peak": p["peak_price"],
-                    })
+                    trades.append(
+                        {
+                            "date": dt,
+                            "action": "trailing_stop",
+                            "symbol": sym,
+                            "price": cur_px,
+                            "entry": p["entry_price"],
+                            "peak": p["peak_price"],
+                        }
+                    )
 
         for sym in to_stop:
             positions.pop(sym, None)
@@ -344,6 +366,7 @@ def run_backtest(
 
 
 # ── Metrics ──────────────────────────────────────────────────
+
 
 def compute_metrics(equity: pd.Series, rf_annual: float = 0.02) -> dict:
     ret = equity.pct_change().dropna()
@@ -383,16 +406,17 @@ def fmt_num(v: float, d: int = 4) -> str:
 
 def print_table(rows: list[list[str]], headers: list[str]):
     col_widths = [
-        max(len(str(r[i])) for r in rows + [headers]) for i in range(len(headers))
+        max(len(str(r[i])) for r in [*rows, headers]) for i in range(len(headers))
     ]
     sep = "  " + "  ".join("-" * w for w in col_widths)
-    print("  " + "  ".join(h.ljust(w) for h, w in zip(headers, col_widths)))
+    print("  " + "  ".join(h.ljust(w) for h, w in zip(headers, col_widths, strict=False)))
     print(sep)
     for row in rows:
-        print("  " + "  ".join(str(r).ljust(w) for r, w in zip(row, col_widths)))
+        print("  " + "  ".join(str(r).ljust(w) for r, w in zip(row, col_widths, strict=False)))
 
 
 # ── Main ─────────────────────────────────────────────────────
+
 
 def main():
     print("=" * 76)
@@ -403,15 +427,15 @@ def main():
     print("=" * 76)
 
     periods = [
-        ("IS",   "2020-01-01", "2020-12-31"),
+        ("IS", "2020-01-01", "2020-12-31"),
         ("OOS1", "2021-01-01", "2023-12-31"),
         ("OOS2", "2024-01-01", "2026-07-02"),
     ]
 
     variants = [
         ("RSRS+Momentum+TrailingStop", True, True, 0.03, 0.02),
-        ("RSRS+Momentum (no stop)",    True, True, 999.0, 999.0),
-        ("Pure Momentum (top-2)",       False, False, 999.0, 999.0),
+        ("RSRS+Momentum (no stop)", True, True, 999.0, 999.0),
+        ("Pure Momentum (top-2)", False, False, 999.0, 999.0),
     ]
 
     all_results: dict[str, list] = defaultdict(list)
@@ -431,7 +455,9 @@ def main():
         print(f"  Data: {len(close)} days × {close.shape[1]} ETFs")
 
         rsrs_panel = compute_rsrs_panel(high_panel, low_panel, window=18)
-        print(f"  RSRS computed: {rsrs_panel.shape[0]} days × {rsrs_panel.shape[1]} ETFs")
+        print(
+            f"  RSRS computed: {rsrs_panel.shape[0]} days × {rsrs_panel.shape[1]} ETFs"
+        )
 
         for var_name, use_rsrs, use_stop, stop_activate, stop_distance in variants:
             if use_rsrs and rsrs_panel.empty:
@@ -439,11 +465,15 @@ def main():
             else:
                 if use_rsrs:
                     sig = generate_signals(
-                        close, rsrs_panel,
-                        rsrs_threshold=0.5, top_k=2,
+                        close,
+                        rsrs_panel,
+                        rsrs_threshold=0.5,
+                        top_k=2,
                     )
                 else:
-                    sig = pd.DataFrame(0.0, index=close.index, columns=close.columns, dtype=float)
+                    sig = pd.DataFrame(
+                        0.0, index=close.index, columns=close.columns, dtype=float
+                    )
                     rd = pd.date_range(close.index[0], close.index[-1], freq="W-FRI")
                     rd = rd[rd.isin(close.index)]
                     for dt in rd:
@@ -456,7 +486,7 @@ def main():
                             if len(s) < 60:
                                 continue
                             mom = pd.Series(0.0, index=s.index)
-                            for w, wt in zip([5, 10, 20], [0.2, 0.3, 0.5]):
+                            for w, wt in zip([5, 10, 20], [0.2, 0.3, 0.5], strict=False):
                                 mom += wt * s.pct_change(w).fillna(0)
                             v = mom.iloc[-1]
                             if not pd.isna(v):
@@ -468,13 +498,15 @@ def main():
 
                 if use_stop:
                     eq, trades = run_backtest(
-                        close, sig,
+                        close,
+                        sig,
                         trailing_stop_activate=stop_activate,
                         trailing_stop_distance=stop_distance,
                     )
                 else:
                     eq, trades = run_backtest(
-                        close, sig,
+                        close,
+                        sig,
                         trailing_stop_activate=999.0,
                         trailing_stop_distance=999.0,
                     )
@@ -487,15 +519,17 @@ def main():
 
         rows = []
         for r in all_results[label]:
-            rows.append([
-                r["variant"],
-                fmt_pct(r["total_return"]),
-                fmt_pct(r["annual_return"]),
-                fmt_pct(r["annual_vol"]),
-                fmt_num(r["sharpe"]),
-                fmt_pct(r["max_drawdown"]),
-                fmt_num(r["win_rate"], 2),
-            ])
+            rows.append(
+                [
+                    r["variant"],
+                    fmt_pct(r["total_return"]),
+                    fmt_pct(r["annual_return"]),
+                    fmt_pct(r["annual_vol"]),
+                    fmt_num(r["sharpe"]),
+                    fmt_pct(r["max_drawdown"]),
+                    fmt_num(r["win_rate"], 2),
+                ]
+            )
         print()
         print_table(
             rows,
@@ -509,8 +543,12 @@ def main():
 
     for label in [p[0] for p in periods]:
         print(f"\n  ═══ {label} ═══")
-        rsrs_variants = [x for x in all_results[label] if x["variant"].startswith("RSRS")]
-        pure_variants = [x for x in all_results[label] if x["variant"].startswith("Pure")]
+        rsrs_variants = [
+            x for x in all_results[label] if x["variant"].startswith("RSRS")
+        ]
+        pure_variants = [
+            x for x in all_results[label] if x["variant"].startswith("Pure")
+        ]
 
         if rsrs_variants and pure_variants:
             r_rsrs = rsrs_variants[0]
@@ -518,20 +556,36 @@ def main():
             sharpe_diff = r_rsrs["sharpe"] - r_pure["sharpe"]
             dd_diff = r_rsrs["max_drawdown"] - r_pure["max_drawdown"]
             print(f"    RSRS Sharpe:     {r_rsrs['sharpe']:.4f}")
-            print(f"    Pure Sharpe:     {r_pure['sharpe']:.4f}  (Δ={sharpe_diff:+.4f})")
+            print(
+                f"    Pure Sharpe:     {r_pure['sharpe']:.4f}  (Δ={sharpe_diff:+.4f})"
+            )
             print(f"    RSRS MaxDD:      {r_rsrs['max_drawdown']:.2%}")
-            print(f"    Pure MaxDD:      {r_pure['max_drawdown']:.2%}  (Δ={dd_diff:+.2%})")
-            verdict = "BETTER" if sharpe_diff > 0 and dd_diff < 0 else "MIXED" if sharpe_diff > 0 else "WORSE"
+            print(
+                f"    Pure MaxDD:      {r_pure['max_drawdown']:.2%}  (Δ={dd_diff:+.2%})"
+            )
+            verdict = (
+                "BETTER"
+                if sharpe_diff > 0 and dd_diff < 0
+                else "MIXED"
+                if sharpe_diff > 0
+                else "WORSE"
+            )
             print(f"    → RSRS×Momentum is {verdict} than pure momentum")
 
     print(f"\n{'─' * 76}")
     print("  KEY FINDINGS")
     print(f"{'─' * 76}")
     print("  1. RSRS two-stage gate filters weak-trend ETFs before momentum ranking")
-    print("  2. Trailing stop activates after +3% gain, exits on -2% pullback from peak")
+    print(
+        "  2. Trailing stop activates after +3% gain, exits on -2% pullback from peak"
+    )
     print("  3. If RSRS variant has higher Sharpe AND lower DD → RSRS adds value")
-    print("  4. If trailing stop triggers too often in sideways markets → reduce sensitivity")
-    print("  5. JQ558_0141 (59.37%/3.10/-6.30%) used similar setup but likely looser stops")
+    print(
+        "  4. If trailing stop triggers too often in sideways markets → reduce sensitivity"
+    )
+    print(
+        "  5. JQ558_0141 (59.37%/3.10/-6.30%) used similar setup but likely looser stops"
+    )
 
     sys.exit(0)
 

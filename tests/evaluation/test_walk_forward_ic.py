@@ -69,7 +69,11 @@ def test_splitter_default_step_equals_test_block():
 
 def test_splitter_sliding_correct_sizes(dates_300):
     splitter = WalkForwardSplitter(
-        scheme="sliding", min_train_periods=100, test_block=20, step=10, embargo=1,
+        scheme="sliding",
+        min_train_periods=100,
+        test_block=20,
+        step=10,
+        embargo=1,
     )
     splits = splitter.split(dates_300)
 
@@ -84,7 +88,11 @@ def test_splitter_sliding_correct_sizes(dates_300):
 
 def test_splitter_expanding_window_grows(dates_300):
     splitter = WalkForwardSplitter(
-        scheme="expanding", min_train_periods=100, test_block=20, step=10, embargo=1,
+        scheme="expanding",
+        min_train_periods=100,
+        test_block=20,
+        step=10,
+        embargo=1,
     )
     splits = splitter.split(dates_300)
 
@@ -95,7 +103,11 @@ def test_splitter_expanding_window_grows(dates_300):
 
 def test_splitter_no_overlap_between_train_embargo_test(dates_300):
     splitter = WalkForwardSplitter(
-        scheme="sliding", min_train_periods=100, test_block=20, step=10, embargo=2,
+        scheme="sliding",
+        min_train_periods=100,
+        test_block=20,
+        step=10,
+        embargo=2,
     )
     for s in splitter.split(dates_300):
         train_set = set(s.train_dates)
@@ -108,7 +120,11 @@ def test_splitter_no_overlap_between_train_embargo_test(dates_300):
 
 def test_splitter_chronological_order(dates_300):
     splitter = WalkForwardSplitter(
-        scheme="sliding", min_train_periods=100, test_block=20, step=10, embargo=1,
+        scheme="sliding",
+        min_train_periods=100,
+        test_block=20,
+        step=10,
+        embargo=1,
     )
     for s in splitter.split(dates_300):
         assert s.train_dates == sorted(s.train_dates)
@@ -118,7 +134,9 @@ def test_splitter_chronological_order(dates_300):
 
 
 def test_splitter_zero_embargo_produces_empty_embargo_dates(dates_300):
-    splitter = WalkForwardSplitter(min_train_periods=100, test_block=20, step=10, embargo=0)
+    splitter = WalkForwardSplitter(
+        min_train_periods=100, test_block=20, step=10, embargo=0
+    )
     splits = splitter.split(dates_300)
     assert len(splits) > 0
     for s in splits:
@@ -144,7 +162,9 @@ def _synthetic_panel(n_dates=600, n_symbols=50, seed=42, signal_ir=0.15, noise=0
     rng = np.random.default_rng(seed)
     dates = pd.bdate_range("2020-01-01", periods=n_dates)
     symbols = [f"s{i:03d}" for i in range(n_symbols)]
-    factor = pd.DataFrame(rng.standard_normal((n_dates, n_symbols)), index=dates, columns=symbols)
+    factor = pd.DataFrame(
+        rng.standard_normal((n_dates, n_symbols)), index=dates, columns=symbols
+    )
     eps = rng.standard_normal((n_dates, n_symbols))
     returns = factor * signal_ir + eps * noise
     return factor, returns
@@ -160,8 +180,12 @@ def test_run_walk_forward_ic_rejects_empty_panels():
 
 
 def test_run_walk_forward_ic_rejects_no_common_axis():
-    factor = pd.DataFrame({"a": [1.0, 2.0]}, index=pd.bdate_range("2024-01-01", periods=2))
-    returns = pd.DataFrame({"b": [1.0, 2.0]}, index=pd.bdate_range("2025-01-01", periods=2))
+    factor = pd.DataFrame(
+        {"a": [1.0, 2.0]}, index=pd.bdate_range("2024-01-01", periods=2)
+    )
+    returns = pd.DataFrame(
+        {"b": [1.0, 2.0]}, index=pd.bdate_range("2025-01-01", periods=2)
+    )
     with pytest.raises(ValueError, match="no common dates/symbols"):
         run_walk_forward_ic(factor, returns)
 
@@ -170,8 +194,12 @@ def test_run_walk_forward_ic_golden_values_reproducible():
     """Same seed + params must reproduce identical numeric output (regression
     guard against accidental changes to the canonical implementation)."""
     factor, returns = _synthetic_panel()
-    report1 = run_walk_forward_ic(factor, returns, n_splits=3, train_days=200, test_days=80)
-    report2 = run_walk_forward_ic(factor, returns, n_splits=3, train_days=200, test_days=80)
+    report1 = run_walk_forward_ic(
+        factor, returns, n_splits=3, train_days=200, test_days=80
+    )
+    report2 = run_walk_forward_ic(
+        factor, returns, n_splits=3, train_days=200, test_days=80
+    )
 
     assert report1.n_splits == report2.n_splits == 3
     assert report1.overall_score == pytest.approx(report2.overall_score, abs=1e-12)
@@ -190,8 +218,12 @@ def test_run_walk_forward_ic_matches_manual_computation():
     n_splits, train_days, test_days, embargo = 3, 200, 80, 5
 
     report = run_walk_forward_ic(
-        factor, returns, n_splits=n_splits, train_days=train_days,
-        test_days=test_days, embargo_days=embargo,
+        factor,
+        returns,
+        n_splits=n_splits,
+        train_days=train_days,
+        test_days=test_days,
+        embargo_days=embargo,
     )
     assert report.n_splits == n_splits
     assert not report.windows_adjusted
@@ -200,8 +232,11 @@ def test_run_walk_forward_ic_matches_manual_computation():
     ic_series = cross_sectional_ic(factor, returns)
     dates = ic_series.dropna().index
     splitter = WalkForwardSplitter(
-        scheme="sliding", min_train_periods=train_days, test_block=test_days,
-        step=test_days, embargo=embargo,
+        scheme="sliding",
+        min_train_periods=train_days,
+        test_block=test_days,
+        step=test_days,
+        embargo=embargo,
     )
     raw_splits = splitter.split(list(dates))
     raw_splits = raw_splits[-n_splits:]
@@ -226,8 +261,14 @@ def test_run_walk_forward_ic_strong_signal_passes_gates():
     permanently closed."""
     factor, returns = _synthetic_panel(signal_ir=0.8, noise=0.2, seed=7)
     report = run_walk_forward_ic(
-        factor, returns, n_splits=3, train_days=150, test_days=60,
-        min_ic_ir=0.1, max_ic_drop=0.9, consistency_threshold=0.5,
+        factor,
+        returns,
+        n_splits=3,
+        train_days=150,
+        test_days=60,
+        min_ic_ir=0.1,
+        max_ic_drop=0.9,
+        consistency_threshold=0.5,
     )
     assert report.n_splits == 3
     assert report.passed is True
@@ -243,8 +284,13 @@ def test_run_walk_forward_ic_pure_noise_fails_gates():
     returns = pd.DataFrame(rng.standard_normal((500, 40)), index=dates, columns=symbols)
 
     report = run_walk_forward_ic(
-        factor, returns, n_splits=3, train_days=150, test_days=60,
-        min_ic_ir=0.3, consistency_threshold=0.5,
+        factor,
+        returns,
+        n_splits=3,
+        train_days=150,
+        test_days=60,
+        min_ic_ir=0.3,
+        consistency_threshold=0.5,
     )
     assert report.passed is False
 
@@ -255,8 +301,13 @@ def test_run_walk_forward_ic_insufficient_data_reports_error_not_exception():
     "not enough data" outcome distinct from a programming error."""
     factor, returns = _synthetic_panel(n_dates=15, n_symbols=10, seed=1)
     report = run_walk_forward_ic(
-        factor, returns, n_splits=3, train_days=200, test_days=80,
-        min_train_dates=30, min_test_dates=10,
+        factor,
+        returns,
+        n_splits=3,
+        train_days=200,
+        test_days=80,
+        min_train_dates=30,
+        min_test_dates=10,
     )
     assert report.passed is False
     assert report.n_splits == 0
@@ -270,8 +321,13 @@ def test_run_walk_forward_ic_windows_adjusted_flag_on_shrink():
     improvement over the retired walk_forward_eval)."""
     factor, returns = _synthetic_panel(n_dates=200, n_symbols=30, seed=3)
     report = run_walk_forward_ic(
-        factor, returns, n_splits=3, train_days=500, test_days=200,
-        min_train_dates=10, min_test_dates=5,
+        factor,
+        returns,
+        n_splits=3,
+        train_days=500,
+        test_days=200,
+        min_train_dates=10,
+        min_test_dates=5,
     )
     assert report.windows_adjusted is True
 
@@ -282,7 +338,11 @@ def test_run_walk_forward_ic_custom_splitter_is_respected():
     kwargs)."""
     factor, returns = _synthetic_panel(n_dates=600, n_symbols=30, seed=5)
     splitter = WalkForwardSplitter(
-        scheme="expanding", min_train_periods=150, test_block=50, step=50, embargo=2,
+        scheme="expanding",
+        min_train_periods=150,
+        test_block=50,
+        step=50,
+        embargo=2,
     )
     report = run_walk_forward_ic(factor, returns, splitter=splitter, n_splits=4)
     assert report.n_splits <= 4
@@ -291,15 +351,30 @@ def test_run_walk_forward_ic_custom_splitter_is_respected():
 
 def test_report_to_dict_roundtrips_all_fields():
     factor, returns = _synthetic_panel(n_dates=400, n_symbols=20, seed=11)
-    report = run_walk_forward_ic(factor, returns, n_splits=2, train_days=150, test_days=60)
+    report = run_walk_forward_ic(
+        factor, returns, n_splits=2, train_days=150, test_days=60
+    )
     d = report.to_dict()
     assert set(d.keys()) == {
-        "n_splits", "avg_train_ic_ir", "avg_test_ic_ir", "overall_score",
-        "consistency", "passed", "windows_adjusted", "splits", "error",
+        "n_splits",
+        "avg_train_ic_ir",
+        "avg_test_ic_ir",
+        "overall_score",
+        "consistency",
+        "passed",
+        "windows_adjusted",
+        "splits",
+        "error",
     }
     assert isinstance(d["splits"], list)
     if d["splits"]:
         assert set(d["splits"][0].keys()) == {
-            "split_id", "n_train_dates", "n_test_dates", "train_ic_mean",
-            "train_ic_ir", "test_ic_mean", "test_ic_ir", "ic_drop",
+            "split_id",
+            "n_train_dates",
+            "n_test_dates",
+            "train_ic_mean",
+            "train_ic_ir",
+            "test_ic_mean",
+            "test_ic_ir",
+            "ic_drop",
         }

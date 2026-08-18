@@ -3,6 +3,7 @@
 使用 PRECISE_MAP 映射 + FactorCache 真实价格.
 对比等权13维 vs P6基准.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,7 +23,9 @@ from analysis_v2.evaluation.statistics.scoring.dimension_mapping import (
 )
 
 FACTORS_DIR = ROOT / "data_cache/ml_data/factors_all"
-OUT_DIR = ROOT / "data_cache/temp/evaluation/market_analysis/final_report/backtest_final"
+OUT_DIR = (
+    ROOT / "data_cache/temp/evaluation/market_analysis/final_report/backtest_final"
+)
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 DIMS = get_all_dims()
@@ -38,7 +41,7 @@ ML_REF = {"annual_return": 0.2876, "sharpe": 1.54, "max_drawdown": -0.1326}
 
 def load_factor(date_str: str) -> pd.DataFrame:
     year = date_str[:4]
-    path = FACTORS_DIR / year / f"factors_{date_str.replace('-','')}.parquet"
+    path = FACTORS_DIR / year / f"factors_{date_str.replace('-', '')}.parquet"
     if not path.exists():
         return pd.DataFrame()
     df = pd.read_parquet(path)
@@ -68,9 +71,11 @@ def load_dim_scores_from_cache(date_str: str) -> pd.DataFrame | None:
         if not cols:
             continue
         sub = f[cols].apply(pd.to_numeric, errors="coerce")
-        z = sub.sub(sub.mean(axis=0), axis=1).div(
-            sub.std(axis=0).replace(0, float("nan")), axis=1
-        ).clip(-3, 3)
+        z = (
+            sub.sub(sub.mean(axis=0), axis=1)
+            .div(sub.std(axis=0).replace(0, float("nan")), axis=1)
+            .clip(-3, 3)
+        )
         result[dim] = z.mean(axis=1)
     return result.fillna(0)
 
@@ -155,7 +160,7 @@ def backtest(
 def metrics(equity: pd.Series, rets: pd.Series) -> dict:
     if len(rets) < 10:
         return {}
-    n_years = max((equity.index[-1] - equity.index[0]).days / 365.25, 1/365)
+    n_years = max((equity.index[-1] - equity.index[0]).days / 365.25, 1 / 365)
     total = equity.iloc[-1] / equity.iloc[0] - 1
     ann = (1 + total) ** (1 / n_years) - 1
     vol = rets.std() * np.sqrt(252)
@@ -208,7 +213,9 @@ def main():
         res = backtest(close, rebal, "equal", top_k=tk, cost=cost_bps)
         m = metrics(res["equity"], res["daily_ret"])
         results[f"eq13_top{tk}"] = m
-        print(f"  年化={m['annual_return']:.2%} 夏普={m['sharpe']:.2f} 回撤={m['max_drawdown']:.2%} 胜率={m['win_rate']:.2%}")
+        print(
+            f"  年化={m['annual_return']:.2%} 夏普={m['sharpe']:.2f} 回撤={m['max_drawdown']:.2%} 胜率={m['win_rate']:.2%}"
+        )
 
     # top-30 也用三梯队固定权重
     scheme_a = {
@@ -221,14 +228,18 @@ def main():
         "防御底仓(Defense)": 0.03,
         "技术摆动(Oscillator)": 0.02,
         "交易活跃(Activity)": -0.05,
-        "成长性(Growth)": 0.0, "杠杆风险(Leverage)": 0.0,
-        "流动性偿债(Liquidity)": 0.0, "短线题材(Theme)": 0.0,
+        "成长性(Growth)": 0.0,
+        "杠杆风险(Leverage)": 0.0,
+        "流动性偿债(Liquidity)": 0.0,
+        "短线题材(Theme)": 0.0,
     }
     print("\n=== 三梯队固定 (top-30) ===")
     res = backtest(close, rebal, scheme_a, top_k=30, cost=cost_bps)
     m = metrics(res["equity"], res["daily_ret"])
     results["tier3_top30"] = m
-    print(f"  年化={m['annual_return']:.2%} 夏普={m['sharpe']:.2f} 回撤={m['max_drawdown']:.2%}")
+    print(
+        f"  年化={m['annual_return']:.2%} 夏普={m['sharpe']:.2f} 回撤={m['max_drawdown']:.2%}"
+    )
 
     # 等权全市场基准 (从策略首日起)
     first_date = None
@@ -256,7 +267,9 @@ def main():
         m_bench = metrics(bench_eq, bench)
         results["bench_equal_weight"] = m_bench
         print("\n--- 基准: 等权全市场 ---")
-        print(f"  年化={m_bench['annual_return']:.2%} 夏普={m_bench['sharpe']:.2f} 回撤={m_bench['max_drawdown']:.2%}")
+        print(
+            f"  年化={m_bench['annual_return']:.2%} 夏普={m_bench['sharpe']:.2f} 回撤={m_bench['max_drawdown']:.2%}"
+        )
 
     # 输出汇总
     print("\n" + "=" * 80)
@@ -264,9 +277,15 @@ def main():
     print(f"{'策略':<30}{'年化':>10}{'夏普':>8}{'回撤':>10}{'胜率':>8}{'Calmar':>8}")
     print("-" * 74)
     for name, m in sorted(results.items()):
-        print(f"{name:<30}{m.get('annual_return',0):>10.2%}{m.get('sharpe',0):>8.2f}{m.get('max_drawdown',0):>10.2%}{m.get('win_rate',0):>8.2%}{m.get('calmar',0):>8.2f}")
-    print(f"{'P6 第二工资V1':<30}{'28.21%':>10}{'1.30':>8}{'-38.57%':>10}{'-':>8}{'-':>8}")
-    print(f"{'ML-Ridge (9mo)':<30}{'28.76%':>10}{'1.54':>8}{'-13.26%':>10}{'-':>8}{'-':>8}")
+        print(
+            f"{name:<30}{m.get('annual_return', 0):>10.2%}{m.get('sharpe', 0):>8.2f}{m.get('max_drawdown', 0):>10.2%}{m.get('win_rate', 0):>8.2%}{m.get('calmar', 0):>8.2f}"
+        )
+    print(
+        f"{'P6 第二工资V1':<30}{'28.21%':>10}{'1.30':>8}{'-38.57%':>10}{'-':>8}{'-':>8}"
+    )
+    print(
+        f"{'ML-Ridge (9mo)':<30}{'28.76%':>10}{'1.54':>8}{'-13.26%':>10}{'-':>8}{'-':>8}"
+    )
 
     # 保存
     with (OUT_DIR / "result.json").open("w") as f:

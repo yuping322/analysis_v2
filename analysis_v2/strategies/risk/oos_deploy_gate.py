@@ -55,10 +55,7 @@ class OOSDeployGateResult:
     def format(self) -> str:
         if self.passed:
             return f"[OOSDeployGate] {self.strategy_name} PASS"
-        return (
-            f"[OOSDeployGate] {self.strategy_name} FAIL"
-            + "; ".join(self.failures)
-        )
+        return f"[OOSDeployGate] {self.strategy_name} FAIL" + "; ".join(self.failures)
 
 
 @dataclass
@@ -96,9 +93,7 @@ class OOSDeployGate:
             result = OOSDeployGateResult(
                 strategy_name=name,
                 passed=False,
-                failures=[
-                    f"missing_oos_certificate at {cert_path}"
-                ],
+                failures=[f"missing_oos_certificate at {cert_path}"],
             )
             self._maybe_demote(strategy_meta, result)
             return result
@@ -155,9 +150,9 @@ class OOSDeployGate:
         return [self.check(m) for m in strategy_metas]
 
     def _thresholds_for(self, meta: StrategyMeta) -> OOSGateConfig:
-        overrides = meta.config.get("oos_thresholds", {}) if hasattr(
-            meta, "config"
-        ) else {}
+        overrides = (
+            meta.config.get("oos_thresholds", {}) if hasattr(meta, "config") else {}
+        )
         if not overrides:
             return self.default_thresholds
         # Only the four numeric fields are valid overrides.
@@ -172,9 +167,7 @@ class OOSDeployGate:
             return self.default_thresholds
         return dataclasses.replace(self.default_thresholds, **clean)
 
-    def _maybe_demote(
-        self, meta: StrategyMeta, result: OOSDeployGateResult
-    ) -> None:
+    def _maybe_demote(self, meta: StrategyMeta, result: OOSDeployGateResult) -> None:
         if not self.auto_demote:
             return
         current = str(meta.config.get("production_status", "draft"))

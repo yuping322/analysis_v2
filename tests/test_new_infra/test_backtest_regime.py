@@ -11,12 +11,18 @@ from analysis_v2.backtesting.regime_aware import (
 
 
 def _panel(dates, symbols):
-    return pd.DataFrame({s: [1.0 + i * 0.1] * len(dates) for i, s in enumerate(symbols)}, index=dates)
+    return pd.DataFrame(
+        {s: [1.0 + i * 0.1] * len(dates) for i, s in enumerate(symbols)}, index=dates
+    )
 
 
 def _returns(dates, symbols):
     return pd.DataFrame(
-        {s: [0.01 * (-1 if i % 2 == 0 else 1)] * len(dates) for i, s in enumerate(symbols)}, index=dates
+        {
+            s: [0.01 * (-1 if i % 2 == 0 else 1)] * len(dates)
+            for i, s in enumerate(symbols)
+        },
+        index=dates,
     )
 
 
@@ -32,7 +38,9 @@ def test_regime_aware_basic():
             "DEFAULT": {"weight_mult": 1.0, "cash_pct": 0.0},
         },
     )
-    result = regime_aware_long_short_backtest(factor, ret, config, long_pct=0.2, short_pct=0.2)
+    result = regime_aware_long_short_backtest(
+        factor, ret, config, long_pct=0.2, short_pct=0.2
+    )
     assert "total_return" in result
     assert "final_nav" in result
     assert result["final_nav"] > 0
@@ -54,7 +62,9 @@ def test_regime_aware_with_callable_detector():
             "RANGING": {"weight_mult": 0.8, "cash_pct": 0.2},
         },
     )
-    result = regime_aware_long_short_backtest(factor, ret, config, long_pct=0.2, short_pct=0.2)
+    result = regime_aware_long_short_backtest(
+        factor, ret, config, long_pct=0.2, short_pct=0.2
+    )
     assert "total_return" in result
     assert "regime_breakdown" in result
     assert len(result["regime_breakdown"]) > 0

@@ -59,9 +59,13 @@ def render_report_ascii(report: LifecycleReport) -> str:
             continue
         parts.append(f"\n{stage_label(stage)}阶段 ({len(entries)}个):")
         for e in sorted(entries, key=lambda x: -x.profit_potential):
-            tier, note = _check_tier(e)
-            stuck_info = f" [滞留{e.stuck_days}d: {e.stuck_reason}]" if e.stuck_since else ""
-            parts.append(f"  {tier} {e.name:<30s} 潜力{e.profit_potential}/5{stuck_info}")
+            tier, _note = _check_tier(e)
+            stuck_info = (
+                f" [滞留{e.stuck_days}d: {e.stuck_reason}]" if e.stuck_since else ""
+            )
+            parts.append(
+                f"  {tier} {e.name:<30s} 潜力{e.profit_potential}/5{stuck_info}"
+            )
 
     if report.stuck_strategies:
         parts.append("")

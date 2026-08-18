@@ -138,7 +138,9 @@ class Ledger:
         """返回全部记录。"""
         if not self._path.exists():
             return []
-        return [json.loads(line) for line in self._path.read_text().strip().splitlines()]
+        return [
+            json.loads(line) for line in self._path.read_text().strip().splitlines()
+        ]
 
     def count(self) -> int:
         """记录总数。"""

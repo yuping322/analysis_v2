@@ -3,6 +3,7 @@
 修复：使用 per-bond cb_daily(ts_code=...) 循环构建完整日度面板，
 用 cb_share 数据补充 conv_price PIT 信息。
 """
+
 from __future__ import annotations
 
 import os
@@ -19,7 +20,9 @@ from _lib_cb_retired import audit_retired_coverage
 from _lib_cb_universe import universe_summary
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 CB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -59,8 +62,12 @@ def ingest_universe(logger) -> dict[str, Any]:
     df = df.rename(columns={"bond_code": "ts_code"}, errors="ignore")
     df["_source"] = "tushare"
     n = _write_parquet("convert_bond_universe", df)
-    logger.info("convert_bond_universe: %d rows, %d active, %d retired",
-                n, int(df["delist_date"].isna().sum()), int(df["delist_date"].notna().sum()))
+    logger.info(
+        "convert_bond_universe: %d rows, %d active, %d retired",
+        n,
+        int(df["delist_date"].isna().sum()),
+        int(df["delist_date"].notna().sum()),
+    )
     return {"n_written": n, "cols": list(df.columns)}
 
 
@@ -78,13 +85,22 @@ def ingest_daily(logger) -> dict[str, Any]:
     pro = ts.pro_api(token)
 
     # 读取 universe 获取活跃券列表
-    universe = pd.read_parquet(CB_CACHE_DIR / "convert_bond_universe.parquet") if (CB_CACHE_DIR / "convert_bond_universe.parquet").exists() else None
+    universe = (
+        pd.read_parquet(CB_CACHE_DIR / "convert_bond_universe.parquet")
+        if (CB_CACHE_DIR / "convert_bond_universe.parquet").exists()
+        else None
+    )
     if universe is None or universe.empty:
         return {"n_written": 0, "note": "universe 不可读"}
 
     active = universe[universe.get("delist_date", pd.Series(dtype=object)).isna()]
     all_bonds = universe["ts_code"].dropna().unique().tolist()
-    logger.info("universe: %d total, %d active, %d retired", len(universe), len(active), len(universe) - len(active))
+    logger.info(
+        "universe: %d total, %d active, %d retired",
+        len(universe),
+        len(active),
+        len(universe) - len(active),
+    )
 
     # 仅拉取活跃券（退市券无日度数据）
     all_daily_parts: list[pd.DataFrame] = []
@@ -93,7 +109,9 @@ def ingest_daily(logger) -> dict[str, Any]:
 
     for i, ts_code in enumerate(all_bonds):
         try:
-            df = pro.cb_daily(ts_code=ts_code, start_date="20200101", end_date="20260727")
+            df = pro.cb_daily(
+                ts_code=ts_code, start_date="20200101", end_date="20260727"
+            )
             if df is not None and not df.empty:
                 all_daily_parts.append(df)
                 n_with_data += 1
@@ -104,7 +122,12 @@ def ingest_daily(logger) -> dict[str, Any]:
 
         # 每 50 只打印进度
         if (i + 1) % 50 == 0:
-            logger.info("progress: %d/%d bonds (%d with data)", i + 1, len(all_bonds), n_with_data)
+            logger.info(
+                "progress: %d/%d bonds (%d with data)",
+                i + 1,
+                len(all_bonds),
+                n_with_data,
+            )
 
     if not all_daily_parts:
         return {"n_written": 0, "note": "no daily data for any bond"}
@@ -112,9 +135,17 @@ def ingest_daily(logger) -> dict[str, Any]:
     daily_df = pd.concat(all_daily_parts, ignore_index=True)
     daily_df["_source"] = "tushare"
     n = _write_parquet("convert_bond_daily", daily_df)
-    logger.info("convert_bond_daily: %d rows, %d bonds with data, %d without",
-                n, n_with_data, n_no_data)
-    return {"n_written": n, "n_bonds_with_data": n_with_data, "n_bonds_no_data": n_no_data}
+    logger.info(
+        "convert_bond_daily: %d rows, %d bonds with data, %d without",
+        n,
+        n_with_data,
+        n_no_data,
+    )
+    return {
+        "n_written": n,
+        "n_bonds_with_data": n_with_data,
+        "n_bonds_no_data": n_no_data,
+    }
 
 
 def ingest_terms(logger) -> dict[str, Any]:
@@ -194,29 +225,63 @@ def main() -> int:
     results["share"] = ingest_share(logger)
 
     # ── 退市券覆盖审计 ─────────────────────────────────────────
-    universe_df = pd.read_parquet(CB_CACHE_DIR / "convert_bond_universe.parquet") if (CB_CACHE_DIR / "convert_bond_universe.parquet").exists() else None
-    daily_df = pd.read_parquet(CB_CACHE_DIR / "convert_bond_daily.parquet") if (CB_CACHE_DIR / "convert_bond_daily.parquet").exists() else None
+    universe_df = (
+        pd.read_parquet(CB_CACHE_DIR / "convert_bond_universe.parquet")
+        if (CB_CACHE_DIR / "convert_bond_universe.parquet").exists()
+        else None
+    )
+    daily_df = (
+        pd.read_parquet(CB_CACHE_DIR / "convert_bond_daily.parquet")
+        if (CB_CACHE_DIR / "convert_bond_daily.parquet").exists()
+        else None
+    )
 
-    retired_audit = audit_retired_coverage(universe_df, daily_df) if universe_df is not None else {
-        "retired_coverage_pass": False, "issue": "universe 不可读"
-    }
+    retired_audit = (
+        audit_retired_coverage(universe_df, daily_df)
+        if universe_df is not None
+        else {"retired_coverage_pass": False, "issue": "universe 不可读"}
+    )
 
     # ── PIT 校验 ─────────────────────────────────────────────
-    terms_df = pd.read_parquet(CB_CACHE_DIR / "convert_bond_terms.parquet") if (CB_CACHE_DIR / "convert_bond_terms.parquet").exists() else None
-    share_df = pd.read_parquet(CB_CACHE_DIR / "convert_bond_share.parquet") if (CB_CACHE_DIR / "convert_bond_share.parquet").exists() else None
+    terms_df = (
+        pd.read_parquet(CB_CACHE_DIR / "convert_bond_terms.parquet")
+        if (CB_CACHE_DIR / "convert_bond_terms.parquet").exists()
+        else None
+    )
+    share_df = (
+        pd.read_parquet(CB_CACHE_DIR / "convert_bond_share.parquet")
+        if (CB_CACHE_DIR / "convert_bond_share.parquet").exists()
+        else None
+    )
 
-    pit_result = verify_pit(terms_df, daily_df, share_df) if (terms_df is not None and daily_df is not None) else {
-        "pit_pass": True, "note": "NO_TERMS_DATA → assumed OK"
-    }
+    pit_result = (
+        verify_pit(terms_df, daily_df, share_df)
+        if (terms_df is not None and daily_df is not None)
+        else {"pit_pass": True, "note": "NO_TERMS_DATA → assumed OK"}
+    )
 
     # ── Universe 统计 ──────────────────────────────────────────
-    univ_summary = universe_summary(universe_df, "2018-01-01", datetime.now().strftime("%Y-%m-%d")) if universe_df is not None else {}
+    univ_summary = (
+        universe_summary(universe_df, "2018-01-01", datetime.now().strftime("%Y-%m-%d"))
+        if universe_df is not None
+        else {}
+    )
 
     # ── Kill 0 ─────────────────────────────────────────────────
-    kill_0_pass = retired_audit.get("retired_coverage_pass", False) and pit_result.get("pit_pass", True)
+    kill_0_pass = retired_audit.get("retired_coverage_pass", False) and pit_result.get(
+        "pit_pass", True
+    )
     n_total = len(universe_df) if universe_df is not None else 0
-    n_active = int(universe_df["delist_date"].isna().sum()) if universe_df is not None and "delist_date" in universe_df.columns else 0
-    n_retired = int(universe_df["delist_date"].notna().sum()) if universe_df is not None and "delist_date" in universe_df.columns else 0
+    n_active = (
+        int(universe_df["delist_date"].isna().sum())
+        if universe_df is not None and "delist_date" in universe_df.columns
+        else 0
+    )
+    n_retired = (
+        int(universe_df["delist_date"].notna().sum())
+        if universe_df is not None and "delist_date" in universe_df.columns
+        else 0
+    )
 
     payload = {
         "phase": "0",
@@ -237,40 +302,42 @@ def main() -> int:
     }
     run.write_result_json(payload)
 
-    lines = "\n".join([
-        "# Phase 0 — 可转债数据下载 + 退市券审计 + PIT 校验",
-        "",
-        "- 方向: 可转债 (Convertible Bond Alpha)",
-        f"- 数据源: tushare ({'可用' if _get_env_token() else '未配置'})",
-        f"- 日期范围: 2018-01-01 ~ {datetime.now().strftime('%Y-%m-%d')}",
-        f"- cb_cache_dir: `{CB_CACHE_DIR}`",
-        "",
-        f"## Kill 0 结论: **{'PASS' if kill_0_pass else 'FAIL'}**",
-        "",
-        "### 退市券覆盖",
-        "",
-        f"- 覆盖比率: {retired_audit.get('coverage_ratio', 0):.1%}",
-        f"- 退市券总数: {n_retired}",
-        f"- 完整覆盖: {retired_audit.get('n_fully_covered', 0)}",
-        f"- 缺失: {retired_audit.get('n_missing', 0)}",
-        "",
-        "### PIT 校验",
-        "",
-        f"- conv_price 切换日匹配: {'OK' if pit_result.get('pit_pass') else 'FAIL'}",
-        f"- 抽样券数: {pit_result.get('n_probed', 0)}",
-        f"- 不匹配数量: {len(pit_result.get('mismatches', []))}",
-        "",
-        "### Universe 统计",
-        "",
-        f"- 总券数: {n_total}",
-        f"- 活跃: {n_active}",
-        f"- 退市: {n_retired}",
-        f"- 最早上市: {univ_summary.get('earliest_list', 'N/A')}",
-        f"- 最新上市: {univ_summary.get('latest_list', 'N/A')}",
-        "",
-        "### 写入结果",
-        "",
-    ])
+    lines = "\n".join(
+        [
+            "# Phase 0 — 可转债数据下载 + 退市券审计 + PIT 校验",
+            "",
+            "- 方向: 可转债 (Convertible Bond Alpha)",
+            f"- 数据源: tushare ({'可用' if _get_env_token() else '未配置'})",
+            f"- 日期范围: 2018-01-01 ~ {datetime.now().strftime('%Y-%m-%d')}",
+            f"- cb_cache_dir: `{CB_CACHE_DIR}`",
+            "",
+            f"## Kill 0 结论: **{'PASS' if kill_0_pass else 'FAIL'}**",
+            "",
+            "### 退市券覆盖",
+            "",
+            f"- 覆盖比率: {retired_audit.get('coverage_ratio', 0):.1%}",
+            f"- 退市券总数: {n_retired}",
+            f"- 完整覆盖: {retired_audit.get('n_fully_covered', 0)}",
+            f"- 缺失: {retired_audit.get('n_missing', 0)}",
+            "",
+            "### PIT 校验",
+            "",
+            f"- conv_price 切换日匹配: {'OK' if pit_result.get('pit_pass') else 'FAIL'}",
+            f"- 抽样券数: {pit_result.get('n_probed', 0)}",
+            f"- 不匹配数量: {len(pit_result.get('mismatches', []))}",
+            "",
+            "### Universe 统计",
+            "",
+            f"- 总券数: {n_total}",
+            f"- 活跃: {n_active}",
+            f"- 退市: {n_retired}",
+            f"- 最早上市: {univ_summary.get('earliest_list', 'N/A')}",
+            f"- 最新上市: {univ_summary.get('latest_list', 'N/A')}",
+            "",
+            "### 写入结果",
+            "",
+        ]
+    )
     for key, info in results.items():
         n = info.get("n_written", 0)
         err = info.get("note", "") or info.get("error", "")

@@ -36,15 +36,9 @@ def _metrics(returns: pd.Series) -> dict[str, float]:
     if clean.empty:
         return {"sharpe_ratio": 0.0, "annual_return": 0.0}
     std = float(clean.std(ddof=1)) if len(clean) > 1 else 0.0
-    sharpe = (
-        float(clean.mean()) / std * math.sqrt(252.0)
-        if std > 1e-12
-        else 0.0
-    )
+    sharpe = float(clean.mean()) / std * math.sqrt(252.0) if std > 1e-12 else 0.0
     cumulative = float((1.0 + clean).prod())
-    annual_return = (
-        cumulative ** (252.0 / len(clean)) - 1.0 if cumulative > 0 else -1.0
-    )
+    annual_return = cumulative ** (252.0 / len(clean)) - 1.0 if cumulative > 0 else -1.0
     return {"sharpe_ratio": sharpe, "annual_return": annual_return}
 
 
@@ -77,11 +71,15 @@ def generate_strategy_oos_certificate(
     cfg = config or StrategyCertificateConfig()
     wf = cfg.walk_forward
     dates = close_panel.index.sort_values()
-    weights = strategy.generate(
-        factor_panels,
-        close_panel,
-        **(generate_kwargs or {}),
-    ).reindex(index=dates, columns=close_panel.columns).fillna(0.0)
+    weights = (
+        strategy.generate(
+            factor_panels,
+            close_panel,
+            **(generate_kwargs or {}),
+        )
+        .reindex(index=dates, columns=close_panel.columns)
+        .fillna(0.0)
+    )
 
     windows: list[dict[str, Any]] = []
     is_sharpes: list[float] = []
@@ -130,18 +128,14 @@ def generate_strategy_oos_certificate(
         else (0.0 if abs(oos_sharpe) <= 1e-12 else 1.0)
     )
     direction = (
-        float(np.mean([value > 0 for value in oos_sharpes]))
-        if oos_sharpes
-        else 0.0
+        float(np.mean([value > 0 for value in oos_sharpes])) if oos_sharpes else 0.0
     )
 
     failures: list[str] = []
     if n_windows < cfg.gates.min_windows:
         failures.append(f"OOS windows {n_windows} < {cfg.gates.min_windows}")
     if oos_sharpe < cfg.gates.min_oos_sharpe:
-        failures.append(
-            f"OOS Sharpe {oos_sharpe:.3f} < {cfg.gates.min_oos_sharpe:.3f}"
-        )
+        failures.append(f"OOS Sharpe {oos_sharpe:.3f} < {cfg.gates.min_oos_sharpe:.3f}")
     if decay > cfg.gates.max_decay:
         failures.append(f"Sharpe decay {decay:.3f} > {cfg.gates.max_decay:.3f}")
     if direction < cfg.gates.min_direction_consistency:

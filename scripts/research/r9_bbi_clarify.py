@@ -57,7 +57,9 @@ def load_index_close(index_code: str, start: str, end: str) -> pd.Series:
     raw = raw[raw["index_code"] == index_code]
     return raw.set_index("date")["close"].sort_index().astype(float)
 
+
 # ── Helper: compute BBIs ──────────────────────────────────────────────
+
 
 def compute_bbi(close: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Compute standard and Fibonacci BBI ratios for all stocks.
@@ -80,7 +82,9 @@ def compute_bbi(close: pd.DataFrame) -> dict[str, pd.DataFrame]:
     return {"standard": bbi_ratio_std, "fibonacci": bbi_ratio_fib}
 
 
-def compute_forward_returns(close: pd.DataFrame, horizons: list[int]) -> dict[int, pd.DataFrame]:
+def compute_forward_returns(
+    close: pd.DataFrame, horizons: list[int]
+) -> dict[int, pd.DataFrame]:
     """Compute forward returns for given horizons (in trading days).
     Returns {horizon: DataFrame(date×symbol)}.
     """
@@ -109,13 +113,27 @@ def cross_sectional_ic(factor: pd.DataFrame, forward_ret: pd.DataFrame) -> pd.Se
 def ic_summary(ic_series: pd.Series) -> dict:
     """Compute mean IC, IR, t-stat."""
     if len(ic_series) < 5:
-        return {"mean_ic": np.nan, "std_ic": np.nan, "ir": np.nan, "t_stat": np.nan, "p_value": np.nan, "n": len(ic_series)}
+        return {
+            "mean_ic": np.nan,
+            "std_ic": np.nan,
+            "ir": np.nan,
+            "t_stat": np.nan,
+            "p_value": np.nan,
+            "n": len(ic_series),
+        }
     mean_ic = ic_series.mean()
     std_ic = ic_series.std()
     ir = mean_ic / std_ic if std_ic > 0 else 0
     t_stat = mean_ic / (std_ic / np.sqrt(len(ic_series))) if std_ic > 0 else 0
     p_value = 2 * (1 - stats.t.cdf(abs(t_stat), df=len(ic_series) - 1))
-    return {"mean_ic": mean_ic, "std_ic": std_ic, "ir": ir, "t_stat": t_stat, "p_value": p_value, "n": len(ic_series)}
+    return {
+        "mean_ic": mean_ic,
+        "std_ic": std_ic,
+        "ir": ir,
+        "t_stat": t_stat,
+        "p_value": p_value,
+        "n": len(ic_series),
+    }
 
 
 def monthly_ic_avg(ic_series: pd.Series) -> pd.Series:
@@ -123,8 +141,9 @@ def monthly_ic_avg(ic_series: pd.Series) -> pd.Series:
     return ic_series.groupby(pd.Grouper(freq="ME")).mean()
 
 
-def compute_bbi_strategy_returns(bbi_ratio: pd.DataFrame, close: pd.DataFrame, top_k: int = 3,
-                                  hold_days: int = 20) -> pd.Series:
+def compute_bbi_strategy_returns(
+    bbi_ratio: pd.DataFrame, close: pd.DataFrame, top_k: int = 3, hold_days: int = 20
+) -> pd.Series:
     """Monthly rebalance: pick top-k by BBI ratio, hold hold_days, equal weight.
     Returns: Series of daily portfolio returns.
     """
@@ -152,8 +171,16 @@ def compute_bbi_strategy_returns(bbi_ratio: pd.DataFrame, close: pd.DataFrame, t
 def strategy_stats(returns: pd.Series, name: str) -> dict:
     """Compute basic strategy stats."""
     if len(returns) < 20:
-        return {"name": name, "total_return": np.nan, "ann_return": np.nan, "ann_vol": np.nan,
-                "sharpe": np.nan, "max_dd": np.nan, "win_rate": np.nan, "n_days": len(returns)}
+        return {
+            "name": name,
+            "total_return": np.nan,
+            "ann_return": np.nan,
+            "ann_vol": np.nan,
+            "sharpe": np.nan,
+            "max_dd": np.nan,
+            "win_rate": np.nan,
+            "n_days": len(returns),
+        }
     total = (1 + returns).prod() - 1
     n_years = len(returns) / 252
     ann_ret = (1 + total) ** (1 / n_years) - 1 if n_years > 0 else 0
@@ -164,8 +191,16 @@ def strategy_stats(returns: pd.Series, name: str) -> dict:
     dd = (cum - running_max) / running_max
     max_dd = dd.min()
     win_rate = (returns > 0).mean()
-    return {"name": name, "total_return": total, "ann_return": ann_ret, "ann_vol": ann_vol,
-            "sharpe": sharpe, "max_dd": max_dd, "win_rate": win_rate, "n_days": len(returns)}
+    return {
+        "name": name,
+        "total_return": total,
+        "ann_return": ann_ret,
+        "ann_vol": ann_vol,
+        "sharpe": sharpe,
+        "max_dd": max_dd,
+        "win_rate": win_rate,
+        "n_days": len(returns),
+    }
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -194,12 +229,18 @@ hs300_symbols = hs300_df["symbol"].str.lower().unique().tolist()
 report.append(f"- HS300 成分股: {len(hs300_symbols)} 只")
 
 # Load market data for HS300
-panel = cache.load_market_panel(START, END, columns=["close", "open", "high", "low", "volume"])
+panel = cache.load_market_panel(
+    START, END, columns=["close", "open", "high", "low", "volume"]
+)
 close_all = panel["close"].copy()
 common = [s for s in hs300_symbols if s in close_all.columns]
-report.append(f"- 行情数据可用: {len(common)} 只 (缺失 {len(hs300_symbols) - len(common)})")
+report.append(
+    f"- 行情数据可用: {len(common)} 只 (缺失 {len(hs300_symbols) - len(common)})"
+)
 close_hs300 = close_all[common]
-report.append(f"- 日期范围: {close_hs300.index.min().date()} ~ {close_hs300.index.max().date()}")
+report.append(
+    f"- 日期范围: {close_hs300.index.min().date()} ~ {close_hs300.index.max().date()}"
+)
 report.append(f"- 交易日数: {len(close_hs300)}")
 report.append("")
 
@@ -235,8 +276,10 @@ report.append("")
 report.append("| 变体 | 前瞻期 | 平均 IC | Std IC | IR | t-stat | p-value | N 日 |")
 report.append("|------|--------|---------|--------|----|--------|---------|------|")
 for _, r in ic_df.iterrows():
-    report.append(f"| {r['variant']} | {r['horizon']} | {r['mean_ic']:.4f} | {r['std_ic']:.4f} | "
-                  f"{r['ir']:.3f} | {r['t_stat']:.2f} | {r['p_value']:.4f} | {r['n']} |")
+    report.append(
+        f"| {r['variant']} | {r['horizon']} | {r['mean_ic']:.4f} | {r['std_ic']:.4f} | "
+        f"{r['ir']:.3f} | {r['t_stat']:.2f} | {r['p_value']:.4f} | {r['n']} |"
+    )
 report.append("")
 
 # Monthly IC stats
@@ -245,7 +288,9 @@ report.append("")
 for bbi_name in ["standard", "fibonacci"]:
     monthly_ic_5d = monthly_ic_avg(cross_sectional_ic(bbis[bbi_name], forward_rets[5]))
     pos_pct = (monthly_ic_5d > 0).mean()
-    report.append(f"- **{bbi_name} BBI** 5d IC: 月均 {monthly_ic_5d.mean():.4f}, 正值率 {pos_pct:.1%}")
+    report.append(
+        f"- **{bbi_name} BBI** 5d IC: 月均 {monthly_ic_5d.mean():.4f}, 正值率 {pos_pct:.1%}"
+    )
 report.append("")
 
 # ── 4. BBI SIGNAL DISTRIBUTION ──────────────────────────────────────
@@ -282,13 +327,17 @@ for pdir in sorted(etf_base.glob("date=*")):
     if dt < pd.to_datetime(START) or dt > pd.to_datetime(END):
         continue
     for fp in pdir.glob("*.parquet"):
-        df = pd.read_parquet(fp, columns=["etf_code", "close", "open", "high", "low", "volume"])
+        df = pd.read_parquet(
+            fp, columns=["etf_code", "close", "open", "high", "low", "volume"]
+        )
         df["date"] = dt
         etf_records.append(df)
         break
 
 etf_raw = pd.concat(etf_records, ignore_index=True)
-etf_close = etf_raw.pivot_table(index="date", columns="etf_code", values="close", aggfunc="first")
+etf_close = etf_raw.pivot_table(
+    index="date", columns="etf_code", values="close", aggfunc="first"
+)
 etf_close = etf_close.apply(pd.to_numeric, errors="coerce").sort_index()
 etf_close = etf_close.dropna(axis=1, how="all")
 # Filter ETFs that have > 80% data coverage
@@ -297,7 +346,9 @@ etf_close = etf_close.dropna(axis=1, thresh=min_dates)
 etf_close = etf_close.ffill()
 
 report.append(f"- ETF 池: {etf_close.shape[1]} 只")
-report.append(f"- ETF 日期范围: {etf_close.index.min().date()} ~ {etf_close.index.max().date()}")
+report.append(
+    f"- ETF 日期范围: {etf_close.index.min().date()} ~ {etf_close.index.max().date()}"
+)
 report.append(f"- ETF 交易日数: {len(etf_close)}")
 report.append(f"- ETF 列表: {', '.join(sorted(etf_close.columns.tolist()))}")
 report.append("")
@@ -311,12 +362,16 @@ hold_days = 20
 
 strategies = {}
 for bbi_name in ["standard", "fibonacci"]:
-    rets = compute_bbi_strategy_returns(etf_bbis[bbi_name], etf_close, top_k=top_k, hold_days=hold_days)
+    rets = compute_bbi_strategy_returns(
+        etf_bbis[bbi_name], etf_close, top_k=top_k, hold_days=hold_days
+    )
     strategies[f"BBI_{bbi_name}"] = rets
 
 # Momentum benchmark (20d return)
 mom = etf_close.pct_change(20)
-mom_rets = compute_bbi_strategy_returns(mom, etf_close, top_k=top_k, hold_days=hold_days)
+mom_rets = compute_bbi_strategy_returns(
+    mom, etf_close, top_k=top_k, hold_days=hold_days
+)
 strategies["momentum_20d"] = mom_rets
 
 # Equal-weight benchmark
@@ -330,18 +385,26 @@ except Exception:
     hs300_close_idx = close_hs300.mean(axis=1)
 strategies["hs300_benchmark"] = hs300_close_idx.pct_change()
 
-report.append(f"### 策略对比 (Top-{top_k} of {etf_close.shape[1]} ETFs, {hold_days}d 调仓)")
+report.append(
+    f"### 策略对比 (Top-{top_k} of {etf_close.shape[1]} ETFs, {hold_days}d 调仓)"
+)
 report.append("")
-report.append("| 策略 | 总收益 | 年化收益 | 年化波动 | 夏普比 | 最大回撤 | 胜率 | 交易日 |")
-report.append("|------|--------|----------|----------|--------|----------|------|--------|")
+report.append(
+    "| 策略 | 总收益 | 年化收益 | 年化波动 | 夏普比 | 最大回撤 | 胜率 | 交易日 |"
+)
+report.append(
+    "|------|--------|----------|----------|--------|----------|------|--------|"
+)
 
 all_stats = []
 for name, rets in strategies.items():
     s = strategy_stats(rets, name)
     all_stats.append(s)
-    report.append(f"| {s['name']} | {s['total_return']:.2%} | {s['ann_return']:.2%} | "
-                  f"{s['ann_vol']:.2%} | {s['sharpe']:.3f} | {s['max_dd']:.2%} | "
-                  f"{s['win_rate']:.1%} | {s['n_days']} |")
+    report.append(
+        f"| {s['name']} | {s['total_return']:.2%} | {s['ann_return']:.2%} | "
+        f"{s['ann_vol']:.2%} | {s['sharpe']:.3f} | {s['max_dd']:.2%} | "
+        f"{s['win_rate']:.1%} | {s['n_days']} |"
+    )
 report.append("")
 
 # ── 6. REGIME ANALYSIS ──────────────────────────────────────────────
@@ -354,18 +417,26 @@ bullish_pct_std = (bbis["standard"] > 1).mean(axis=1)
 bullish_pct_fib = (bbis["fibonacci"] > 1).mean(axis=1)
 
 report.append("### HS300 成分股多头占比时序")
-report.append(f"- 标准 BBI: 平均多头占比 {bullish_pct_std.mean():.1%}, "
-              f"最低 {bullish_pct_std.min():.1%}, 最高 {bullish_pct_std.max():.1%}")
-report.append(f"- Fib BBI:  平均多头占比 {bullish_pct_fib.mean():.1%}, "
-              f"最低 {bullish_pct_fib.min():.1%}, 最高 {bullish_pct_fib.max():.1%}")
+report.append(
+    f"- 标准 BBI: 平均多头占比 {bullish_pct_std.mean():.1%}, "
+    f"最低 {bullish_pct_std.min():.1%}, 最高 {bullish_pct_std.max():.1%}"
+)
+report.append(
+    f"- Fib BBI:  平均多头占比 {bullish_pct_fib.mean():.1%}, "
+    f"最低 {bullish_pct_fib.min():.1%}, 最高 {bullish_pct_fib.max():.1%}"
+)
 report.append("")
 
 # Correlation between BBI bullish% and HS300 returns
 hs300_idx = load_index_close("000300.SH", START, END)
 hs300_ret_5d = hs300_idx.pct_change(5)
 # Align indices and drop NaN together
-df_std = pd.concat([bullish_pct_std.rename("bull"), hs300_ret_5d.rename("ret")], axis=1).dropna()
-df_fib = pd.concat([bullish_pct_fib.rename("bull"), hs300_ret_5d.rename("ret")], axis=1).dropna()
+df_std = pd.concat(
+    [bullish_pct_std.rename("bull"), hs300_ret_5d.rename("ret")], axis=1
+).dropna()
+df_fib = pd.concat(
+    [bullish_pct_fib.rename("bull"), hs300_ret_5d.rename("ret")], axis=1
+).dropna()
 corr_std = df_std["bull"].corr(df_std["ret"])
 corr_fib = df_fib["bull"].corr(df_fib["ret"])
 report.append("### BBI 多头占比 vs HS300 5d 收益相关性")
@@ -390,7 +461,9 @@ for bbi_name in ["standard", "fibonacci"]:
         if dt not in daily_ret.index:
             continue
         r = ratio.loc[dt].dropna()
-        ret_tomorrow = daily_ret.loc[dt]  # same day return (ratio is EOD, ret is today's close-to-close)
+        ret_tomorrow = daily_ret.loc[
+            dt
+        ]  # same day return (ratio is EOD, ret is today's close-to-close)
         common = r.index.intersection(ret_tomorrow.index)
         if len(common) < 10:
             continue
@@ -405,10 +478,16 @@ for bbi_name in ["standard", "fibonacci"]:
     bear_ret_s = pd.Series(bear_rets)
 
     report.append(f"### {bbi_name} BBI")
-    report.append(f"- 多头组日均收益: {bull_ret_s.mean():.4%} (std={bull_ret_s.std():.4%})")
-    report.append(f"- 空头组日均收益: {bear_ret_s.mean():.4%} (std={bear_ret_s.std():.4%})")
+    report.append(
+        f"- 多头组日均收益: {bull_ret_s.mean():.4%} (std={bull_ret_s.std():.4%})"
+    )
+    report.append(
+        f"- 空头组日均收益: {bear_ret_s.mean():.4%} (std={bear_ret_s.std():.4%})"
+    )
     report.append(f"- 多头-空头 日均: {(bull_ret_s.mean() - bear_ret_s.mean()):.4%}")
-    t_stat, p_val = stats.ttest_ind(bull_ret_s.dropna(), bear_ret_s.dropna(), equal_var=False)
+    t_stat, p_val = stats.ttest_ind(
+        bull_ret_s.dropna(), bear_ret_s.dropna(), equal_var=False
+    )
     report.append(f"- t-test: t={t_stat:.3f}, p={p_val:.4f}")
     report.append("")
 
@@ -444,7 +523,11 @@ for bbi_name in ["standard", "fibonacci"]:
     report.append(f"- Top10% 日均收益: {top_s.mean():.4%}")
     report.append(f"- Bottom10% 日均收益: {bot_s.mean():.4%}")
     report.append(f"- Long-Short 日均: {ls.mean():.4%}")
-    report.append(f"- Long-Short 夏普: {ls.mean()/ls.std()*np.sqrt(252):.3f}" if ls.std() > 0 else "- Long-Short 夏普: N/A")
+    report.append(
+        f"- Long-Short 夏普: {ls.mean() / ls.std() * np.sqrt(252):.3f}"
+        if ls.std() > 0
+        else "- Long-Short 夏普: N/A"
+    )
     t_stat, p_val = stats.ttest_ind(top_s.dropna(), bot_s.dropna(), equal_var=False)
     report.append(f"- t-test: t={t_stat:.3f}, p={p_val:.4f}")
     report.append("")
@@ -463,8 +546,10 @@ for bbi_name in ["standard", "fibonacci"]:
     report.append(f"- 平均多头占比: {bullish_pct.mean():.1%}")
     report.append(f"- 日均 BBI ratio: {avg_ratio.mean():.4f}")
     report.append(f"- BBI ratio 标准差(截面): {ratio.std(axis=1).mean():.4f}")
-    report.append(f"- 多头占比与 ETF 等权收益相关性: "
-                  f"{bullish_pct.corr(ew_rets.loc[bullish_pct.index]):.4f}")
+    report.append(
+        f"- 多头占比与 ETF 等权收益相关性: "
+        f"{bullish_pct.corr(ew_rets.loc[bullish_pct.index]):.4f}"
+    )
     report.append("")
 
 # ── 10. CONCLUSIONS ──────────────────────────────────────────────────
@@ -473,22 +558,30 @@ report.append("## 10. 结论")
 report.append("")
 
 # Compute key stats for conclusion
-std_ic_5d = next(r for r in ic_results if r["variant"] == "standard" and r["horizon"] == "5d")
-fib_ic_5d = next(r for r in ic_results if r["variant"] == "fibonacci" and r["horizon"] == "5d")
+std_ic_5d = next(
+    r for r in ic_results if r["variant"] == "standard" and r["horizon"] == "5d"
+)
+fib_ic_5d = next(
+    r for r in ic_results if r["variant"] == "fibonacci" and r["horizon"] == "5d"
+)
 
 valid_stats = [s for s in all_stats if not np.isnan(s.get("sharpe", np.nan))]
-best_strategy = max(valid_stats, key=lambda x: x.get("sharpe", -999)) if valid_stats else all_stats[0]
+best_strategy = (
+    max(valid_stats, key=lambda x: x.get("sharpe", -999))
+    if valid_stats
+    else all_stats[0]
+)
 
 strategies_tests = [(name, rets) for name, rets in strategies.items()]
 strategies_with_data = [(n, r) for n, r in strategies_tests if len(r) > 20]
 
 report.append(f"""### 10.1 选股能力 (IC)
 
-- **标准 BBI** 5d IC = {std_ic_5d['mean_ic']:.4f}, IR = {std_ic_5d['ir']:.3f}, t = {std_ic_5d['t_stat']:.2f}
-- **Fibonacci BBI** 5d IC = {fib_ic_5d['mean_ic']:.4f}, IR = {fib_ic_5d['ir']:.3f}, t = {fib_ic_5d['t_stat']:.2f}
+- **标准 BBI** 5d IC = {std_ic_5d["mean_ic"]:.4f}, IR = {std_ic_5d["ir"]:.3f}, t = {std_ic_5d["t_stat"]:.2f}
+- **Fibonacci BBI** 5d IC = {fib_ic_5d["mean_ic"]:.4f}, IR = {fib_ic_5d["ir"]:.3f}, t = {fib_ic_5d["t_stat"]:.2f}
 
-BBI ratio 的截面 IC **{'为正但较弱' if std_ic_5d['mean_ic'] > 0 else '为负' if std_ic_5d['mean_ic'] < 0 else '接近零'}**。
-{'具有一定的选股区分能力（弱信号）。' if abs(std_ic_5d['mean_ic']) > 0.01 else '选股区分能力非常有限。'}
+BBI ratio 的截面 IC **{"为正但较弱" if std_ic_5d["mean_ic"] > 0 else "为负" if std_ic_5d["mean_ic"] < 0 else "接近零"}**。
+{"具有一定的选股区分能力（弱信号）。" if abs(std_ic_5d["mean_ic"]) > 0.01 else "选股区分能力非常有限。"}
 
 ### 10.2 分组收益
 
@@ -496,22 +589,22 @@ Long-Short top/bottom decile 详细统计见第八节。
 
 ### 10.3 ETF 择时有效性
 
-- BBI 择时策略 ({best_strategy['name']}) 夏普 {best_strategy['sharpe']:.3f}, 年化 {best_strategy['ann_return']:.1%}
+- BBI 择时策略 ({best_strategy["name"]}) 夏普 {best_strategy["sharpe"]:.3f}, 年化 {best_strategy["ann_return"]:.1%}
 - 对比基准(等权ETF) 见第五节
 
-BBI 用于 ETF 轮动时，作为趋势跟随指标**{'有积极作用' if best_strategy['sharpe'] > 0.5 else '效果有限'}**。
+BBI 用于 ETF 轮动时，作为趋势跟随指标**{"有积极作用" if best_strategy["sharpe"] > 0.5 else "效果有限"}**。
 
 ### 10.4 标准 vs Fibonacci
 
 标准 BBI (短周期) 更适合短线择时，Fibonacci BBI (长周期) 更适合趋势确认。
-IC 对比: {'标准更优' if std_ic_5d['mean_ic'] > fib_ic_5d['mean_ic'] else 'Fibonacci 更优'}。
+IC 对比: {"标准更优" if std_ic_5d["mean_ic"] > fib_ic_5d["mean_ic"] else "Fibonacci 更优"}。
 
 ### 10.5 聚宽策略21的假设
 
 原策略用 BBI 作为行业 ETF 的入场滤网。我们的分析表明:
-- BBI 在选股层面 IC {'显著' if abs(std_ic_5d['mean_ic']) > 0.02 else '弱'},
-  {'支持作为滤网使用' if abs(std_ic_5d['mean_ic']) > 0.02 else '单独作为滤网效果有限，需结合其他信号'}
-- BBI 多头/空头分组有{'显著' if std_ic_5d['mean_ic'] > 0.015 else '一定'}区分能力
+- BBI 在选股层面 IC {"显著" if abs(std_ic_5d["mean_ic"]) > 0.02 else "弱"},
+  {"支持作为滤网使用" if abs(std_ic_5d["mean_ic"]) > 0.02 else "单独作为滤网效果有限，需结合其他信号"}
+- BBI 多头/空头分组有{"显著" if std_ic_5d["mean_ic"] > 0.015 else "一定"}区分能力
 - ETF 上 BBI 趋势择时效果: 见第五节
 """)
 

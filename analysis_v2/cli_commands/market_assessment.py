@@ -41,21 +41,30 @@ def _generate_charts() -> list[str]:
     # ── Matplotlib 中文字体 ──
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.colors as mcolors
         import matplotlib.font_manager as fm
         import matplotlib.pyplot as plt
 
-        _font_candidates = ["PingFang SC", "PingFang HK", "Heiti TC", "STHeiti",
-                            "Kaiti SC", "Arial Unicode MS", "SimHei", "Noto Sans CJK SC"]
+        _font_candidates = [
+            "PingFang SC",
+            "PingFang HK",
+            "Heiti TC",
+            "STHeiti",
+            "Kaiti SC",
+            "Arial Unicode MS",
+            "SimHei",
+            "Noto Sans CJK SC",
+        ]
         _font_available = {f.name for f in fm.fontManager.ttflist}
         for _f in _font_candidates:
             if _f in _font_available:
-                plt.rcParams['font.sans-serif'] = [_f, 'DejaVu Sans']
+                plt.rcParams["font.sans-serif"] = [_f, "DejaVu Sans"]
                 break
         else:
-            plt.rcParams['font.sans-serif'] = ['DejaVu Sans']
-        plt.rcParams['axes.unicode_minus'] = False
+            plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        plt.rcParams["axes.unicode_minus"] = False
     except Exception:
         pass
 
@@ -63,6 +72,7 @@ def _generate_charts() -> list[str]:
     logger.info("  Chart 1: 显著性热力图...")
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.colors as mcolors
         import matplotlib.pyplot as plt
@@ -71,24 +81,31 @@ def _generate_charts() -> list[str]:
         dims_plot = [d for d in DIMENSION_13 if d in alpha.columns]
         sig_matrix = np.zeros((len(dims_plot), len(windows) - 1))
         from scipy import stats
+
         for j, i in enumerate(windows):
             if i + 120 > len(alpha):
                 break
-            win = alpha.iloc[i:i + 120]
+            win = alpha.iloc[i : i + 120]
             for k, d in enumerate(dims_plot):
                 if d in win.columns:
                     _, p = stats.ttest_1samp(win[d].dropna(), 0)
                     sig_matrix[k, j] = -np.log10(max(p, 1e-15))
 
         fig, ax = plt.subplots(figsize=(12, 6))
-        im = ax.imshow(sig_matrix, aspect="auto", cmap="RdYlGn_r",
-                       norm=mcolors.Normalize(vmin=0, vmax=5))
+        im = ax.imshow(
+            sig_matrix,
+            aspect="auto",
+            cmap="RdYlGn_r",
+            norm=mcolors.Normalize(vmin=0, vmax=5),
+        )
         ax.set_yticks(range(len(dims_plot)))
         ax.set_yticklabels(dims_plot, fontsize=8)
         date_labels = [str(alpha.index[w].date())[:7] for w in windows[:-1]]
         ax.set_xticks(range(len(windows) - 1))
         ax.set_xticklabels(date_labels, fontsize=7, rotation=45, ha="right")
-        ax.set_title("维度显著性热力图 (–log10(p))  |  每 120 交易日均跨度", fontsize=10)
+        ax.set_title(
+            "维度显著性热力图 (–log10(p))  |  每 120 交易日均跨度", fontsize=10
+        )
         plt.colorbar(im, ax=ax, label="–log10(p)")
         fig.tight_layout()
         path = _OUT_DIR / "chart_significance_heatmap.png"
@@ -102,6 +119,7 @@ def _generate_charts() -> list[str]:
     logger.info("  Chart 2: 维度均值对比 bar...")
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
@@ -122,9 +140,14 @@ def _generate_charts() -> list[str]:
         ax.axvline(0, color="black", linewidth=0.5)
         ax.set_xlabel("均值 alpha (bp/天)")
         ax.set_title("13 维度均值 alpha (bp/天)  | 全期 t-test", fontsize=11)
-        for bar, m in zip(bars, means):
-            ax.text(bar.get_width() + 0.3, bar.get_y() + bar.get_height() / 2,
-                    f"{m:+.1f}", va="center", fontsize=7)
+        for bar, m in zip(bars, means, strict=False):
+            ax.text(
+                bar.get_width() + 0.3,
+                bar.get_y() + bar.get_height() / 2,
+                f"{m:+.1f}",
+                va="center",
+                fontsize=7,
+            )
         fig.tight_layout()
         path = _OUT_DIR / "chart_dim_mean_alpha.png"
         fig.savefig(path, dpi=150)
@@ -137,6 +160,7 @@ def _generate_charts() -> list[str]:
     logger.info("  Chart 3: PCA 方差解释...")
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
@@ -147,13 +171,18 @@ def _generate_charts() -> list[str]:
                 return np.array([])
             from sklearn.decomposition import PCA
             from sklearn.preprocessing import StandardScaler
-            return PCA().fit(StandardScaler().fit_transform(X)).explained_variance_ratio_
+
+            return (
+                PCA().fit(StandardScaler().fit_transform(X)).explained_variance_ratio_
+            )
 
         evr_8 = _pca_evr(DIMENSION_8) * 100
         evr_13 = _pca_evr(DIMENSION_13) * 100
 
         fig, axes = plt.subplots(1, 2, figsize=(12, 4))
-        for ax, evr, title in zip(axes, [evr_8, evr_13], ["8 维精简框架", "13 维完整框架"]):
+        for ax, evr, title in zip(
+            axes, [evr_8, evr_13], ["8 维精简框架", "13 维完整框架"], strict=False
+        ):
             n = len(evr)
             if n == 0:
                 ax.set_title(f"{title} (no data)")
@@ -180,6 +209,7 @@ def _generate_charts() -> list[str]:
     logger.info("  Chart 4: 8维 alpha 柱状图...")
     try:
         import matplotlib
+
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
@@ -198,9 +228,15 @@ def _generate_charts() -> list[str]:
         ax.set_xticklabels(dims_8_ok, fontsize=8, rotation=30, ha="right")
         ax.axhline(0, color="black", linewidth=0.5)
         ax.set_title("8 维度均值 alpha (bp/天)", fontsize=11)
-        for bar, m in zip(bars, means_8):
-            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.2,
-                    f"{m:+.1f}", ha="center", va="bottom", fontsize=8)
+        for bar, m in zip(bars, means_8, strict=False):
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                bar.get_height() + 0.2,
+                f"{m:+.1f}",
+                ha="center",
+                va="bottom",
+                fontsize=8,
+            )
         fig.tight_layout()
         path = _OUT_DIR / "chart_8dim_mean_alpha.png"
         fig.savefig(path, dpi=150)
@@ -245,10 +281,13 @@ def run(args: argparse.Namespace) -> int:
     # ── 创建输出目录 ──
     _OUT_DIR = create_output_dir("market_analysis")
     from analysis_v2.core import cli_output
+
     cli_output.header("Market Assessment")
     print("  日期范围: 2014-01 → 2026-05 (2837 个交易日)")
     print(f"  维度: {len(DIMENSION_8)} 维精简框架 ({', '.join(DIMENSION_8)})")
-    print(f"  废弃: {len(DIMENSION_13) - len(DIMENSION_8)} 维 ({', '.join([d for d in DIMENSION_13 if d not in DIMENSION_8])})")
+    print(
+        f"  废弃: {len(DIMENSION_13) - len(DIMENSION_8)} 维 ({', '.join([d for d in DIMENSION_13 if d not in DIMENSION_8])})"
+    )
     print(f"  输出目录: {_OUT_DIR}")
     print()
 
@@ -257,11 +296,15 @@ def run(args: argparse.Namespace) -> int:
     alpha = load_alpha()
     sig = run_significance(DIMENSION_13, alpha)
     sig_8 = sig[sig["dim"].isin(DIMENSION_8)] if len(sig) else pd.DataFrame()
-    print(f"  {'维度':<12s} {'均值(bp)':>10s} {'t统计量':>9s} {'p值':>10s} {'FDR':>5s} {'滚动Nom':>8s}")
-    print(f"  {'-'*60}")
+    print(
+        f"  {'维度':<12s} {'均值(bp)':>10s} {'t统计量':>9s} {'p值':>10s} {'FDR':>5s} {'滚动Nom':>8s}"
+    )
+    print(f"  {'-' * 60}")
     for _, r in sig_8.iterrows() if len(sig_8) else []:
         fdr_mark = "✅" if r["fdr_sig"] else ""
-        print(f"  {r['dim']:<12s} {r['mean']*10000:>+9.2f}  {r['t']:>+8.3f}  {r['p']:>9.2e}  {fdr_mark:>5s}  {r['nom_windows']:>4d}/{r['total_windows']:<4d}")
+        print(
+            f"  {r['dim']:<12s} {r['mean'] * 10000:>+9.2f}  {r['t']:>+8.3f}  {r['p']:>9.2e}  {fdr_mark:>5s}  {r['nom_windows']:>4d}/{r['total_windows']:<4d}"
+        )
     print(f"  FDR 显著维度: {sig_8.fdr_sig.sum()}/{len(sig_8)}")
     sig.to_csv(_OUT_DIR / "significance_summary.csv", index=False)
     print(f"  已保存: {_OUT_DIR}/significance_summary.csv")
@@ -270,10 +313,14 @@ def run(args: argparse.Namespace) -> int:
     print()
     cli_output.subheader("Step 2: 维度框架验证 (PCA + 正交性)")
     fw = validate_framework()
-    print(f"  PCA: 8 维 PC1={fw.get('pca_8 维(推荐)', {}).get('pc1', 0)*100:.1f}%"
-          f"  有效={fw.get('pca_8 维(推荐)', {}).get('n_eff', 0)}")
-    print(f"  滚动 PC1 CV={fw.get('rolling_pc1_cv', 0)*100:.1f}%"
-          f"  信息增益(vs4维)={fw.get('info_gain_pct', 0):+.0f}%")
+    print(
+        f"  PCA: 8 维 PC1={fw.get('pca_8 维(推荐)', {}).get('pc1', 0) * 100:.1f}%"
+        f"  有效={fw.get('pca_8 维(推荐)', {}).get('n_eff', 0)}"
+    )
+    print(
+        f"  滚动 PC1 CV={fw.get('rolling_pc1_cv', 0) * 100:.1f}%"
+        f"  信息增益(vs4维)={fw.get('info_gain_pct', 0):+.0f}%"
+    )
     print(f"  结论: {fw.get('verdict', '未完成')}")
 
     # ── Step 3: Factor Audit ──
@@ -286,7 +333,9 @@ def run(args: argparse.Namespace) -> int:
     if top_ic:
         print("  IC 前 10 (top t):")
         for f in top_ic[:5]:
-            print(f"    {f.get('因子',''):<40s}  IC={f.get('IC均值',0):+.2f}%  t={f.get('t统计量',0):+.2f}")
+            print(
+                f"    {f.get('因子', ''):<40s}  IC={f.get('IC均值', 0):+.2f}%  t={f.get('t统计量', 0):+.2f}"
+            )
 
     # ── Step 4: Blind Spots ──
     print()
@@ -305,7 +354,9 @@ def run(args: argparse.Namespace) -> int:
     anal_days = an.get("analyst_days", 0)
     anal_cov = an.get("analyst_coverage_pct", 0)
     anal_mean = an.get("analyst_mean", 0)
-    print(f"  分析师预期: {anal_days} 天有效 ({anal_cov:.1f}% 覆盖率), 均值 {anal_mean:+.2f}bp")
+    print(
+        f"  分析师预期: {anal_days} 天有效 ({anal_cov:.1f}% 覆盖率), 均值 {anal_mean:+.2f}bp"
+    )
     print(f"  业绩预告分区: {an.get('forecast_dates', 0)} 天")
 
     # ── Charts ──
@@ -344,13 +395,16 @@ def run(args: argparse.Namespace) -> int:
     # ── Output files ──
     print("─── 文件输出 ───")
     sig_csv = _OUT_DIR / "significance_summary.csv"
-    print(f"  ✅ {sig_csv.relative_to(PROJECT_ROOT.parent)}" if sig_csv.exists() else f"  ❌ {sig_csv.relative_to(sig_csv.parent)} not saved")
+    print(
+        f"  ✅ {sig_csv.relative_to(PROJECT_ROOT.parent)}"
+        if sig_csv.exists()
+        else f"  ❌ {sig_csv.relative_to(sig_csv.parent)} not saved"
+    )
     for p in _OUT_DIR.glob("*.png"):
         print(f"  ✅ {p.relative_to(PROJECT_ROOT.parent)}")
     print()
     print(f"  输出目录: {_OUT_DIR}")
     print()
-
 
     return 0
 
@@ -359,8 +413,12 @@ def register(subparsers) -> None:
     parser: argparse.ArgumentParser = subparsers.add_parser(
         "assess", help="市场评估：维度显著性 + 框架验证 + 因子审计 + 盲点验证"
     )
-    parser.add_argument("--chart", action="store_true", help="生成可视化图表 (热力图/PCA/柱状图)")
-    parser.add_argument("--no-summary", action="store_true", help="跳过详细日志 (仅输出摘要)")
+    parser.add_argument(
+        "--chart", action="store_true", help="生成可视化图表 (热力图/PCA/柱状图)"
+    )
+    parser.add_argument(
+        "--no-summary", action="store_true", help="跳过详细日志 (仅输出摘要)"
+    )
     parser.set_defaults(handler=run)
 
 

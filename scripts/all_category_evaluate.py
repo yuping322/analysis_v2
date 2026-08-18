@@ -122,7 +122,7 @@ def evaluate_one_broad_category(df: pd.DataFrame, broad_cat: str) -> pd.DataFram
     sub["_liq"] = sub["adv_wan"].fillna(med_liq)
     for dim in DIM_NAMES:
         sub[f"z_{dim}"] = _zscore(sub[f"_{dim}"])
-    sub["z_total"] = sum(sub[f"z_{dim}"] * wgt for dim, wgt in zip(DIM_NAMES, w))
+    sub["z_total"] = sum(sub[f"z_{dim}"] * wgt for dim, wgt in zip(DIM_NAMES, w, strict=False))
     sub["z_rank"] = sub["z_total"].rank(ascending=False, method="min").astype(int)
     return sub.sort_values("z_rank").reset_index(drop=True)
 
@@ -139,7 +139,10 @@ def generate_all_report(results: dict[str, pd.DataFrame], v6_df: pd.DataFrame) -
         f"> 数据源: V6 框架输出 ({len(v6_df)} 只基金)",
         f"> 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
         "",
-        "---", "", "## 总览", "",
+        "---",
+        "",
+        "## 总览",
+        "",
     ]
     total = 0
     lines.append("| 品类标签 | 大类 | 基金数 | 子类数 |")
@@ -168,19 +171,31 @@ def generate_all_report(results: dict[str, pd.DataFrame], v6_df: pd.DataFrame) -
         for sc in sorted(subcats):
             sc_df = cat_df[cat_df["category"] == sc]
             sc_top = sc_df.sort_values("z_rank").iloc[0]
-            lines.append(f"- {sc}: {len(sc_df)}只 → Top: {sc_top['name']}({sc_top['z_total']:.1f}分)")
+            lines.append(
+                f"- {sc}: {len(sc_df)}只 → Top: {sc_top['name']}({sc_top['z_total']:.1f}分)"
+            )
         lines.append("")
 
         top5 = cat_df.head(5)
         lines.append(f"**Top {min(5, len(cat_df))} 排名**:\n")
         hdr = "| 排名 | 代码 | 名称 | 总分 | Sharpe | Calmar | 费率% | 波动% | 超额% | 日均万 | V6参考 |"
         lines.append(hdr)
-        lines.append("|------|------|------|------|--------|--------|-------|-------|-------|-------|--------|")
+        lines.append(
+            "|------|------|------|------|--------|--------|-------|-------|-------|-------|--------|"
+        )
         for _, r in top5.iterrows():
             c = fmt_code(r["code"])
-            sr = f"{r['sharpe_ratio']:.2f}" if pd.notna(r.get("sharpe_ratio")) and r.get("sharpe_ratio") != 0 else "—"
-            cr = f"{r['calmar_ratio']:.2f}" if pd.notna(r.get("calmar_ratio")) and r.get("calmar_ratio") != 0 else "—"
-            vp = f"{r['vol_ann']*100:.1f}" if pd.notna(r.get("vol_ann")) else "—"
+            sr = (
+                f"{r['sharpe_ratio']:.2f}"
+                if pd.notna(r.get("sharpe_ratio")) and r.get("sharpe_ratio") != 0
+                else "—"
+            )
+            cr = (
+                f"{r['calmar_ratio']:.2f}"
+                if pd.notna(r.get("calmar_ratio")) and r.get("calmar_ratio") != 0
+                else "—"
+            )
+            vp = f"{r['vol_ann'] * 100:.1f}" if pd.notna(r.get("vol_ann")) else "—"
             ad = int(r["adv_wan"]) if pd.notna(r["adv_wan"]) else 0
             lines.append(
                 f"| {r['z_rank']} | {c} | {r['name']} | {r['z_total']:.1f} | {sr} | {cr} | "
@@ -217,7 +232,9 @@ def generate_all_report(results: dict[str, pd.DataFrame], v6_df: pd.DataFrame) -
     lines.append("")
     lines.append("Z-score 缩放到 0-100 (均值为50)。")
     lines.append("总分是维度加权和，非 V6 评分的替代品，而是同一数据的另一视角。\n")
-    lines.append(f"- V6 框架: {len(v6_df)}只, {v6_df['broad_category'].nunique()}个大类, {v6_df['category'].nunique()}个子类")
+    lines.append(
+        f"- V6 框架: {len(v6_df)}只, {v6_df['broad_category'].nunique()}个大类, {v6_df['category'].nunique()}个子类"
+    )
     lines.append("")
     return "\n".join(lines)
 
@@ -258,12 +275,29 @@ def main() -> int:
     ts = datetime.now().strftime("%Y%m%d_%H%M")
     csv_path = os.path.join(OUTPUT_DIR, f"all_cat_eval_{ts}.csv")
     out_cols = [
-        "code", "name", "broad_category", "category", "label",
-        "z_rank", "z_total",
-        "z_sharpe", "z_calmar", "z_fee", "z_vol", "z_excess", "z_liq",
-        "sharpe_ratio", "calmar_ratio", "total_fee", "vol_ann",
-        "max_dd", "excess_return", "adv_wan",
-        "weighted_return", "total_score", "category_rank",
+        "code",
+        "name",
+        "broad_category",
+        "category",
+        "label",
+        "z_rank",
+        "z_total",
+        "z_sharpe",
+        "z_calmar",
+        "z_fee",
+        "z_vol",
+        "z_excess",
+        "z_liq",
+        "sharpe_ratio",
+        "calmar_ratio",
+        "total_fee",
+        "vol_ann",
+        "max_dd",
+        "excess_return",
+        "adv_wan",
+        "weighted_return",
+        "total_score",
+        "category_rank",
     ]
     available = [c for c in out_cols if c in all_flat.columns]
     all_flat[available].to_csv(csv_path, index=False)
@@ -283,7 +317,9 @@ def main() -> int:
         print(f"  **{label}** ({len(cat_df)}只)")
         for _, r in cat_df.head(3).iterrows():
             c = fmt_code(r["code"])
-            print(f"    {r['z_rank']}. {c} {r['name']}  {r['z_total']:.1f}分  Sharpe={r['sharpe_ratio']:.2f}  费={r['total_fee']:.2f}%")
+            print(
+                f"    {r['z_rank']}. {c} {r['name']}  {r['z_total']:.1f}分  Sharpe={r['sharpe_ratio']:.2f}  费={r['total_fee']:.2f}%"
+            )
         print()
     return 0
 

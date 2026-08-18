@@ -22,7 +22,9 @@ from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.factor_cache import FactorCache
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 warnings.filterwarnings("ignore")
 
 START = "2020-01-01"
@@ -104,7 +106,9 @@ def load_index_data(cache: FactorCache) -> dict[str, pd.DataFrame]:
     hs300["overnight"] = hs300["open"] / hs300["pre_close"] - 1
     hs300["intraday"] = hs300["close"] / hs300["open"] - 1
     hs300["daily"] = hs300["close"] / hs300["pre_close"] - 1
-    return {"hs300": hs300[["open", "close", "pre_close", "overnight", "intraday", "daily"]]}
+    return {
+        "hs300": hs300[["open", "close", "pre_close", "overnight", "intraday", "daily"]]
+    }
 
 
 def main():
@@ -142,7 +146,9 @@ def main():
     pre_close = pre_close.loc[common_dates]
 
     # Get common symbols across all
-    common_symbols = sorted(set(close.columns) & set(open_.columns) & set(pre_close.columns))
+    common_symbols = sorted(
+        set(close.columns) & set(open_.columns) & set(pre_close.columns)
+    )
     close = close[common_symbols]
     open_ = open_[common_symbols]
     pre_close = pre_close[common_symbols]
@@ -158,9 +164,15 @@ def main():
     overnight_ret = winsorize_df(overnight_ret_raw, 0.01)
     intraday_ret = winsorize_df(intraday_ret_raw, 0.01)
 
-    print(f"  Daily ret:     mean={daily_ret.mean().mean():+.6f}, std={daily_ret.stack().std():.4f}")
-    print(f"  Overnight ret: mean={overnight_ret.mean().mean():+.6f}, std={overnight_ret.stack().std():.4f}")
-    print(f"  Intraday ret:  mean={intraday_ret.mean().mean():+.6f}, std={intraday_ret.stack().std():.4f}")
+    print(
+        f"  Daily ret:     mean={daily_ret.mean().mean():+.6f}, std={daily_ret.stack().std():.4f}"
+    )
+    print(
+        f"  Overnight ret: mean={overnight_ret.mean().mean():+.6f}, std={overnight_ret.stack().std():.4f}"
+    )
+    print(
+        f"  Intraday ret:  mean={intraday_ret.mean().mean():+.6f}, std={intraday_ret.stack().std():.4f}"
+    )
 
     # ── 3. Build reversal factors (5d sum of negative returns) ──────
     print("\n[3] Building reversal factors (5d sum of negated returns)...")
@@ -180,7 +192,9 @@ def main():
     # = -intraday_ret_5d - (-overnight_ret_5d) = -(intraday_ret - overnight_ret)
     # Algebraically: -intraday_ret_5d + overnight_ret_5d
     # Which is the same as: -(intraday_ret_5d - overnight_ret_5d)
-    rev_optimized = rev_intraday + -rev_overnight  # = (-intraday_ret) + overnight_ret = overnight_ret - intraday_ret
+    rev_optimized = (
+        rev_intraday + -rev_overnight
+    )  # = (-intraday_ret) + overnight_ret = overnight_ret - intraday_ret
 
     reversal_factors = {
         "rev_daily_5d": rev_daily,
@@ -192,7 +206,9 @@ def main():
 
     for name, panel in reversal_factors.items():
         n_stocks = panel.notna().sum(axis=1).median()
-        print(f"  {name:25s}: {panel.shape[0]} dates, median {int(n_stocks)} live stocks")
+        print(
+            f"  {name:25s}: {panel.shape[0]} dates, median {int(n_stocks)} live stocks"
+        )
 
     # ── 4. Compute forward returns ──────────────────────────────────
     print("\n[4] Computing forward returns...")
@@ -219,27 +235,33 @@ def main():
             fwd_pnl = fwd.loc[common]
             ic = eval_.ic(pnl, fwd_pnl, method="rank", min_stocks=30)
             s = eval_.ic_summary(ic)
-            all_results.append({
-                "factor": factor_name,
-                "period": p,
-                "ic_mean": s.get("mean_ic", np.nan),
-                "ic_std": s.get("std_ic", np.nan),
-                "ir": s.get("ir", np.nan),
-                "t_stat": s.get("t_stat", np.nan),
-                "p_value": s.get("p_value", np.nan),
-                "pos_pct": s.get("pos_pct", np.nan),
-                "n_days": s.get("n_days", 0),
-            })
+            all_results.append(
+                {
+                    "factor": factor_name,
+                    "period": p,
+                    "ic_mean": s.get("mean_ic", np.nan),
+                    "ic_std": s.get("std_ic", np.nan),
+                    "ir": s.get("ir", np.nan),
+                    "t_stat": s.get("t_stat", np.nan),
+                    "p_value": s.get("p_value", np.nan),
+                    "pos_pct": s.get("pos_pct", np.nan),
+                    "n_days": s.get("n_days", 0),
+                }
+            )
 
     ic_df = pd.DataFrame(all_results)
 
     # Print IC5d table
     print("\n--- IC5d Comparison ---")
     ic5 = ic_df[ic_df["period"] == 5].sort_values("ic_mean", ascending=False)
-    print(f"{'Factor':25s} {'IC_mean':>9s} {'IC_std':>9s} {'IR':>7s} {'t_stat':>8s} {'p_value':>8s} {'Pos%':>6s}")
+    print(
+        f"{'Factor':25s} {'IC_mean':>9s} {'IC_std':>9s} {'IR':>7s} {'t_stat':>8s} {'p_value':>8s} {'Pos%':>6s}"
+    )
     print("-" * 75)
     for _, row in ic5.iterrows():
-        print(f"{row['factor']:25s} {row['ic_mean']:+.6f} {row['ic_std']:.6f} {row['ir']:+.5f} {row['t_stat']:+.3f} {row['p_value']:.4e} {row['pos_pct']:.1%}")
+        print(
+            f"{row['factor']:25s} {row['ic_mean']:+.6f} {row['ic_std']:.6f} {row['ir']:+.5f} {row['t_stat']:+.3f} {row['p_value']:.4e} {row['pos_pct']:.1%}"
+        )
 
     # ── 6. Is overnight or intraday stronger? ────────────────────
     print("\n[6] Component strength analysis...")
@@ -264,11 +286,15 @@ def main():
     stronger = "overnight" if abs(ov_ic) > abs(intr_ic) else "intraday"
     # If overnight IC is negative, the *predictive* signal is "overnight continuation" not reversal
     if ov_ic < 0:
-        print("  => Overnight gaps CONTINUE (not reverse) — overnight is a momentum signal")
+        print(
+            "  => Overnight gaps CONTINUE (not reverse) — overnight is a momentum signal"
+        )
     print(f"  => {stronger} reversal component has larger absolute IC in A-shares")
 
     if abs(opt_ic) > max(abs(daily_ic), abs(ov_ic), abs(intr_ic), abs(comb_ic)):
-        print("  => Optimized factor (intraday reversal + overnight momentum) beats ALL!")
+        print(
+            "  => Optimized factor (intraday reversal + overnight momentum) beats ALL!"
+        )
     elif abs(comb_ic) > max(abs(daily_ic), abs(ov_ic), abs(intr_ic)):
         print("  => Combined factor beats all individual factors!")
     elif abs(comb_ic) > abs(daily_ic):
@@ -290,30 +316,49 @@ def main():
         common_dates_hs = sorted(set(rev_intraday.index) & set(hs300_ovn.index))
         hs300_aligned = hs300_ovn.reindex(common_dates_hs)
         # Equal-weighted average stock intraday return
-        ew_intraday = rev_intraday.apply(lambda x: x.mean(), axis=1).reindex(common_dates_hs)
+        ew_intraday = rev_intraday.apply(lambda x: x.mean(), axis=1).reindex(
+            common_dates_hs
+        )
 
-        combined = pd.DataFrame({
-            "hs300_ovn": hs300_aligned,
-            "ew_intraday_rev": ew_intraday,
-        }).dropna()
+        combined = pd.DataFrame(
+            {
+                "hs300_ovn": hs300_aligned,
+                "ew_intraday_rev": ew_intraday,
+            }
+        ).dropna()
         if len(combined) > 50:
             # Lag: does HS300 overnight gap predict next-day stock intraday reversal?
             combined["hs300_ovn_lag1"] = combined["hs300_ovn"].shift(1)
-            combined_valid = combined.dropna(subset=["hs300_ovn_lag1", "ew_intraday_rev"])
+            combined_valid = combined.dropna(
+                subset=["hs300_ovn_lag1", "ew_intraday_rev"]
+            )
             if len(combined_valid) > 50:
-                corr_lag1 = combined_valid["hs300_ovn_lag1"].corr(combined_valid["ew_intraday_rev"])
-                print(f"  HS300 overnight gap (lag1) vs EW stock intraday reversal: corr = {corr_lag1:+.4f}")
+                corr_lag1 = combined_valid["hs300_ovn_lag1"].corr(
+                    combined_valid["ew_intraday_rev"]
+                )
+                print(
+                    f"  HS300 overnight gap (lag1) vs EW stock intraday reversal: corr = {corr_lag1:+.4f}"
+                )
 
             # Same-day
             corr_same = combined["hs300_ovn"].corr(combined["ew_intraday_rev"])
-            print(f"  HS300 overnight gap (same-day) vs EW stock intraday reversal: corr = {corr_same:+.4f}")
+            print(
+                f"  HS300 overnight gap (same-day) vs EW stock intraday reversal: corr = {corr_same:+.4f}"
+            )
 
             cross_results = [
-                {"predictor": "hs300_overnight_gap", "target": "ew_stock_intraday_reversal_sameday",
-                 "correlation": corr_same, "n_days": len(combined)},
-                {"predictor": "hs300_overnight_gap_lag1", "target": "ew_stock_intraday_reversal_nextday",
-                 "correlation": corr_lag1 if len(combined_valid) > 50 else np.nan,
-                 "n_days": len(combined_valid) if len(combined_valid) > 50 else 0},
+                {
+                    "predictor": "hs300_overnight_gap",
+                    "target": "ew_stock_intraday_reversal_sameday",
+                    "correlation": corr_same,
+                    "n_days": len(combined),
+                },
+                {
+                    "predictor": "hs300_overnight_gap_lag1",
+                    "target": "ew_stock_intraday_reversal_nextday",
+                    "correlation": corr_lag1 if len(combined_valid) > 50 else np.nan,
+                    "n_days": len(combined_valid) if len(combined_valid) > 50 else 0,
+                },
             ]
         else:
             print(f"  [SKIP] Only {len(combined)} overlapping dates")
@@ -339,15 +384,15 @@ def main():
         - Hold for 21 trading days (≈ 1 month)
         """
         # Find month-end dates that exist in factor panel
-        month_ends = sorted(set(
-            pd.date_range(START, END, freq="ME").normalize()
-        ))
+        month_ends = sorted(set(pd.date_range(START, END, freq="ME").normalize()))
         month_ends = [d for d in month_ends if d in factor_panel.index]
 
         portfolios = []
         for me in month_ends:
             fvals = factor_panel.loc[me]
-            fwd21 = forward_returns_21d.loc[me] if me in forward_returns_21d.index else None
+            fwd21 = (
+                forward_returns_21d.loc[me] if me in forward_returns_21d.index else None
+            )
             if fwd21 is None:
                 continue
             valid = fvals.dropna()
@@ -359,7 +404,13 @@ def main():
             portfolios.append({"date": me, "ret_21d": port_ret, "n_stocks": n_long})
 
         if not portfolios:
-            return {"label": label, "mean_21d_ret": np.nan, "win_rate": np.nan, "sharpe_21d": np.nan, "n_periods": 0}
+            return {
+                "label": label,
+                "mean_21d_ret": np.nan,
+                "win_rate": np.nan,
+                "sharpe_21d": np.nan,
+                "n_periods": 0,
+            }
 
         df = pd.DataFrame(portfolios)
         mean_ret = df["ret_21d"].mean()
@@ -370,8 +421,10 @@ def main():
         # Annualized sharpe (21d → 250d, sqrt(250/21) ≈ 3.45)
         sharpe_ann = sharpe * np.sqrt(250 / 21) if not np.isnan(sharpe) else np.nan
 
-        print(f"  {label:30s}: mean_21d={mean_ret:+.4f}  win_rate={win_rate:.1%}  "
-              f"sharpe_21d={sharpe:+.3f}  sharpe_ann={sharpe_ann:+.3f}  n={len(df)}")
+        print(
+            f"  {label:30s}: mean_21d={mean_ret:+.4f}  win_rate={win_rate:.1%}  "
+            f"sharpe_21d={sharpe:+.3f}  sharpe_ann={sharpe_ann:+.3f}  n={len(df)}"
+        )
 
         return {
             "label": label,
@@ -385,17 +438,23 @@ def main():
     strat_results = []
     for name, panel in reversal_factors.items():
         res = monthly_rebalance_strategy(
-            panel, fwd_returns[21],
-            long_pct=0.1, label=name,
+            panel,
+            fwd_returns[21],
+            long_pct=0.1,
+            label=name,
         )
         strat_results.append(res)
 
     # Also test a "pure" long: only when factor signal is extreme (e.g. bottom 10% intraday losers)
     # Factor is -negative return so higher = more recent loser.
     # Let's also try: long stocks where both overnight AND intraday are in top 20% of losers
-    print("\n--- Alternative: Double-confirm (both overnight + intraday in top 20%) ---")
+    print(
+        "\n--- Alternative: Double-confirm (both overnight + intraday in top 20%) ---"
+    )
     month_ends = sorted(set(pd.date_range(START, END, freq="ME").normalize()))
-    month_ends = [d for d in month_ends if d in rev_overnight.index and d in rev_intraday.index]
+    month_ends = [
+        d for d in month_ends if d in rev_overnight.index and d in rev_intraday.index
+    ]
 
     double_portfolios = []
     for me in month_ends:
@@ -406,32 +465,42 @@ def main():
             continue
         ov_rank = ov_vals[common_stocks].rank(pct=True)
         intr_rank = intr_vals[common_stocks].rank(pct=True)
-        double_confirmed = [s for s in common_stocks if ov_rank[s] >= 0.8 and intr_rank[s] >= 0.8]
+        double_confirmed = [
+            s for s in common_stocks if ov_rank[s] >= 0.8 and intr_rank[s] >= 0.8
+        ]
         if len(double_confirmed) < 5:
             continue
         fwd21 = fwd_returns[21]
         if me not in fwd21.index:
             continue
         port_ret = fwd21.loc[me, double_confirmed].mean()
-        double_portfolios.append({"date": me, "ret_21d": port_ret, "n_stocks": len(double_confirmed)})
+        double_portfolios.append(
+            {"date": me, "ret_21d": port_ret, "n_stocks": len(double_confirmed)}
+        )
 
     if double_portfolios:
         df_d = pd.DataFrame(double_portfolios)
         mean_d = df_d["ret_21d"].mean()
         std_d = df_d["ret_21d"].std()
         sharpe_d = mean_d / std_d if std_d > 0 else np.nan
-        sharpe_d_ann = sharpe_d * np.sqrt(250 / 21) if not np.isnan(sharpe_d) else np.nan
+        sharpe_d_ann = (
+            sharpe_d * np.sqrt(250 / 21) if not np.isnan(sharpe_d) else np.nan
+        )
         win_d = (df_d["ret_21d"] > 0).mean()
-        print(f"  Double-confirm (ovn≥80% + intr≥80%):  mean_21d={mean_d:+.4f}  "
-              f"win_rate={win_d:.1%}  sharpe_21d={sharpe_d:+.3f}  sharpe_ann={sharpe_d_ann:+.3f}  n={len(df_d)}")
-        strat_results.append({
-            "label": "rev_double_confirm_80pct",
-            "mean_21d_ret": mean_d,
-            "win_rate": win_d,
-            "sharpe_21d": sharpe_d,
-            "sharpe_ann": sharpe_d_ann,
-            "n_periods": len(df_d),
-        })
+        print(
+            f"  Double-confirm (ovn≥80% + intr≥80%):  mean_21d={mean_d:+.4f}  "
+            f"win_rate={win_d:.1%}  sharpe_21d={sharpe_d:+.3f}  sharpe_ann={sharpe_d_ann:+.3f}  n={len(df_d)}"
+        )
+        strat_results.append(
+            {
+                "label": "rev_double_confirm_80pct",
+                "mean_21d_ret": mean_d,
+                "win_rate": win_d,
+                "sharpe_21d": sharpe_d,
+                "sharpe_ann": sharpe_d_ann,
+                "n_periods": len(df_d),
+            }
+        )
     else:
         print("  Not enough double-confirm months (n=0)")
 
@@ -440,7 +509,9 @@ def main():
     # ── 9. Full IC table for all periods ────────────────────────────
     print("\n--- Full IC Table (all forward periods) ---")
     pivot = ic_df.pivot_table(
-        index="factor", columns="period", values="ic_mean",
+        index="factor",
+        columns="period",
+        values="ic_mean",
         aggfunc="first",
     )
     pivot.columns = [f"IC_{c}d" for c in pivot.columns]
@@ -467,9 +538,15 @@ def main():
     lines.append("")
     lines.append("| Component | Mean | Std | Description |")
     lines.append("|---|---|---|---|")
-    lines.append(f"| Daily ret  | {daily_ret.mean().mean():+.6f} | {daily_ret.stack().std():.4f} | close/prev_close - 1 |")
-    lines.append(f"| Overnight  | {overnight_ret.mean().mean():+.6f} | {overnight_ret.stack().std():.4f} | open/prev_close - 1 |")
-    lines.append(f"| Intraday   | {intraday_ret.mean().mean():+.6f} | {intraday_ret.stack().std():.4f} | close/open - 1 |")
+    lines.append(
+        f"| Daily ret  | {daily_ret.mean().mean():+.6f} | {daily_ret.stack().std():.4f} | close/prev_close - 1 |"
+    )
+    lines.append(
+        f"| Overnight  | {overnight_ret.mean().mean():+.6f} | {overnight_ret.stack().std():.4f} | open/prev_close - 1 |"
+    )
+    lines.append(
+        f"| Intraday   | {intraday_ret.mean().mean():+.6f} | {intraday_ret.stack().std():.4f} | close/open - 1 |"
+    )
     lines.append("")
     lines.append("## 2. IC5d Comparison (5d reversal → forward 5d returns)")
     lines.append("")
@@ -495,18 +572,28 @@ def main():
     pred = "**overnight**" if abs(ov_ic) > abs(intr_ic) else "**intraday**"
     lines.append(f"- {pred} reversal has higher predictive power in A-shares")
     lines.append(f"- Standard daily reversal IC5d:        {daily_ic:+.6f}")
-    lines.append(f"- Overnight component IC5d:             {ov_ic:+.6f}  {'(NEGATIVE → continuation, not reversal)' if ov_ic < 0 else ''}")
+    lines.append(
+        f"- Overnight component IC5d:             {ov_ic:+.6f}  {'(NEGATIVE → continuation, not reversal)' if ov_ic < 0 else ''}"
+    )
     lines.append(f"- Intraday component IC5d:              {intr_ic:+.6f}")
     lines.append(f"- Combined 50/50 IC5d:                  {comb_ic:+.6f}")
     lines.append(f"- Optimized (intraday_rev + ovn_mom):    {opt_ic:+.6f}")
     if ov_ic < 0:
         lines.append("")
-        lines.append("**Critical insight**: overnight gaps in A-shares *continue* (positive overnight → positive forward returns),")
-        lines.append("i.e., overnight return is a **momentum signal**, not a reversal signal. The naive 50/50 mix dilutes")
-        lines.append("the intraday reversal signal. The optimized combined factor uses `+intraday_reversal + +overnight_ret`")
+        lines.append(
+            "**Critical insight**: overnight gaps in A-shares *continue* (positive overnight → positive forward returns),"
+        )
+        lines.append(
+            "i.e., overnight return is a **momentum signal**, not a reversal signal. The naive 50/50 mix dilutes"
+        )
+        lines.append(
+            "the intraday reversal signal. The optimized combined factor uses `+intraday_reversal + +overnight_ret`"
+        )
         lines.append("(i.e., overnight momentum + intraday reversal).")
     if abs(opt_ic) > max(abs(daily_ic), abs(comb_ic), abs(intr_ic)):
-        lines.append(f"- **Optimized factor beats all baselines** (IC5d={opt_ic:+.6f} vs daily {daily_ic:+.6f})")
+        lines.append(
+            f"- **Optimized factor beats all baselines** (IC5d={opt_ic:+.6f} vs daily {daily_ic:+.6f})"
+        )
     elif abs(comb_ic) > abs(daily_ic):
         lines.append("- Decomposed components beat standard daily reversal")
     else:
@@ -530,7 +617,9 @@ def main():
 
     lines.append("## 6. Monthly Strategy Test (Long top 10% losers)")
     lines.append("")
-    lines.append("| Strategy | Mean 21d Ret | Win Rate | Sharpe(21d) | Sharpe(ann) | N Periods |")
+    lines.append(
+        "| Strategy | Mean 21d Ret | Win Rate | Sharpe(21d) | Sharpe(ann) | N Periods |"
+    )
     lines.append("|---|---|---|---|---|---|")
     for _, row in strategy_df.sort_values("sharpe_ann", ascending=False).iterrows():
         lines.append(
@@ -542,18 +631,40 @@ def main():
     lines.append("## 7. Practical Recommendations")
     lines.append("")
     if ov_ic < 0:
-        lines.append("1. **Don't treat overnight return as reversal** in A-shares — it's a *momentum* signal due to T+1 news pricing")
-        lines.append("2. **Use intraday reversal as the primary signal** (IC5d=+0.046, IR=+0.034, t=14.3) — within-day overreaction is the dominant A-share reversal pattern")
-        lines.append("3. **Build a layered factor**: `0.7 × intraday_reversal + 0.3 × overnight_momentum` (sign-flipped)")
-        lines.append(f"4. The optimized combined factor (IC5d={opt_ic:+.6f}) {'beats' if abs(opt_ic) > abs(daily_ic) else 'is comparable to'} standard daily reversal (IC5d={daily_ic:+.6f})")
-        lines.append("5. For monthly portfolios: prefer the **optimized combined** or pure **intraday reversal** strategy")
-        lines.append("6. The double-confirm (overlapping top 20% overnight + intraday losers) underperforms because overnight losers 'continue' dropping — be cautious of the buy-the-dip fallacy for overnight drops")
+        lines.append(
+            "1. **Don't treat overnight return as reversal** in A-shares — it's a *momentum* signal due to T+1 news pricing"
+        )
+        lines.append(
+            "2. **Use intraday reversal as the primary signal** (IC5d=+0.046, IR=+0.034, t=14.3) — within-day overreaction is the dominant A-share reversal pattern"
+        )
+        lines.append(
+            "3. **Build a layered factor**: `0.7 × intraday_reversal + 0.3 × overnight_momentum` (sign-flipped)"
+        )
+        lines.append(
+            f"4. The optimized combined factor (IC5d={opt_ic:+.6f}) {'beats' if abs(opt_ic) > abs(daily_ic) else 'is comparable to'} standard daily reversal (IC5d={daily_ic:+.6f})"
+        )
+        lines.append(
+            "5. For monthly portfolios: prefer the **optimized combined** or pure **intraday reversal** strategy"
+        )
+        lines.append(
+            "6. The double-confirm (overlapping top 20% overnight + intraday losers) underperforms because overnight losers 'continue' dropping — be cautious of the buy-the-dip fallacy for overnight drops"
+        )
     else:
-        lines.append("1. **Lead with overnight gap reversal** — it carries stronger predictive power in A-shares due to T+1 settlement and news-driven gaps")
-        lines.append("2. **Use intraday as confirmation** — combine overnight + intraday to filter out noise")
-        lines.append(f"3. The combined factor (IC5d={comb_ic:+.6f}) {'beats' if abs(comb_ic) > abs(daily_ic) else 'is comparable to'} the standard daily reversal (IC5d={daily_ic:+.6f})")
-        lines.append("4. For monthly portfolios: use double-confirm strategy (overnight + intraday both in top decile) to reduce noise")
-    lines.append("7. Monitor HS300 overnight gap as a macro reversal timing signal (cross-asset)")
+        lines.append(
+            "1. **Lead with overnight gap reversal** — it carries stronger predictive power in A-shares due to T+1 settlement and news-driven gaps"
+        )
+        lines.append(
+            "2. **Use intraday as confirmation** — combine overnight + intraday to filter out noise"
+        )
+        lines.append(
+            f"3. The combined factor (IC5d={comb_ic:+.6f}) {'beats' if abs(comb_ic) > abs(daily_ic) else 'is comparable to'} the standard daily reversal (IC5d={daily_ic:+.6f})"
+        )
+        lines.append(
+            "4. For monthly portfolios: use double-confirm strategy (overnight + intraday both in top decile) to reduce noise"
+        )
+    lines.append(
+        "7. Monitor HS300 overnight gap as a macro reversal timing signal (cross-asset)"
+    )
     lines.append("")
 
     report = "\n".join(lines)
@@ -576,13 +687,19 @@ def main():
     print("SUMMARY")
     print("=" * 78)
     print(f"  Standard daily reversal IC5d:    {daily_ic:+.6f}")
-    print(f"  Overnight gap reversal IC5d:      {ov_ic:+.6f}  {'(continuation)' if ov_ic < 0 else ''}")
+    print(
+        f"  Overnight gap reversal IC5d:      {ov_ic:+.6f}  {'(continuation)' if ov_ic < 0 else ''}"
+    )
     print(f"  Intraday reversal IC5d:           {intr_ic:+.6f}")
     print(f"  Combined (50/50) IC5d:             {comb_ic:+.6f}")
     print(f"  Optimized (ovn_mom+intra_rev):    {opt_ic:+.6f}")
     print(f"  Stronger component:               {stronger}")
-    print(f"  Overnight is a {('momentum' if ov_ic < 0 else 'reversal')} signal in A-shares")
-    print(f"  Monthly strategy best performer:   {strategy_df.sort_values('sharpe_ann', ascending=False).iloc[0]['label'] if not strategy_df.empty else 'N/A'}")
+    print(
+        f"  Overnight is a {('momentum' if ov_ic < 0 else 'reversal')} signal in A-shares"
+    )
+    print(
+        f"  Monthly strategy best performer:   {strategy_df.sort_values('sharpe_ann', ascending=False).iloc[0]['label'] if not strategy_df.empty else 'N/A'}"
+    )
     print("=" * 78)
 
     return ic_df, strategy_df, cross_df

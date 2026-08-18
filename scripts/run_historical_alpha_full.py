@@ -26,6 +26,7 @@ DATA_DIR = "data_cache/factors/consolidated"
 OUTPUT_DIR = "data_cache/temp/evaluation/market_analysis"
 ALL_YEARS = list(range(2017, 2027))  # 2017..2026
 
+
 def load_year_data(year: int) -> pd.DataFrame:
     """加载单年 consolidated 数据。"""
     year_dir = os.path.join(DATA_DIR, str(year))
@@ -33,7 +34,8 @@ def load_year_data(year: int) -> pd.DataFrame:
         return pd.DataFrame()
 
     files = sorted(
-        f for f in os.listdir(year_dir)
+        f
+        for f in os.listdir(year_dir)
         if f.startswith("factors_") and f.endswith(".parquet")
     )
     if not files:
@@ -72,8 +74,12 @@ def load_year_data(year: int) -> pd.DataFrame:
     full = full.sort_values(["date", id_col])
 
     elapsed = time.time() - t0
-    print(f"    {year}: {len(files)} 文件, {len(full):,} 行 x {len(full.columns)} 列 ({elapsed:.1f}s)", flush=True)
+    print(
+        f"    {year}: {len(files)} 文件, {len(full):,} 行 x {len(full.columns)} 列 ({elapsed:.1f}s)",
+        flush=True,
+    )
     return full
+
 
 def merge_future_return(full: pd.DataFrame) -> pd.DataFrame:
     """合并 future_return_1d。"""
@@ -100,6 +106,7 @@ def merge_future_return(full: pd.DataFrame) -> pd.DataFrame:
                 break
     return full
 
+
 def compute_daily_alpha(full: pd.DataFrame, dim_factor_cols: dict) -> pd.DataFrame:
     """按日计算每个维度的 alpha (top 10% z-score 的均等权 future_return)。"""
     records = []
@@ -111,7 +118,10 @@ def compute_daily_alpha(full: pd.DataFrame, dim_factor_cols: dict) -> pd.DataFra
         if i % 50 == 0 and i > 0:
             elapsed = time.time() - t0
             eta = elapsed / i * (n_dates - i)
-            print(f"      [{i}/{n_dates}] {date.date()!s} ({elapsed:.0f}s, ETA {eta:.0f}s)", flush=True)
+            print(
+                f"      [{i}/{n_dates}] {date.date()!s} ({elapsed:.0f}s, ETA {eta:.0f}s)",
+                flush=True,
+            )
 
         day_df = full[full["date"] == date]
         if "future_return_1d" not in day_df.columns:
@@ -147,6 +157,7 @@ def compute_daily_alpha(full: pd.DataFrame, dim_factor_cols: dict) -> pd.DataFra
             daily_df[c] = np.nan
     return daily_df.sort_values("date").reset_index(drop=True)
 
+
 def combine_all_years() -> pd.DataFrame:
     """读取所有年份的 daily alpha 并合并。"""
     parts = []
@@ -159,9 +170,12 @@ def combine_all_years() -> pd.DataFrame:
 
     if not parts:
         return pd.DataFrame()
-    combined = pd.concat(parts, ignore_index=True).sort_values("date").reset_index(drop=True)
+    combined = (
+        pd.concat(parts, ignore_index=True).sort_values("date").reset_index(drop=True)
+    )
     print(f"  合并: {len(combined)} 行", flush=True)
     return combined
+
 
 def compute_monthly_stats(daily_df: pd.DataFrame) -> dict:
     """月度聚合 + t-test + 概要统计。"""
@@ -173,7 +187,9 @@ def compute_monthly_stats(daily_df: pd.DataFrame) -> dict:
 
     # t-test
     sig_matrix = pd.DataFrame(index=monthly_mean.index, columns=DIMENSIONS, dtype=bool)
-    pvalue_matrix = pd.DataFrame(index=monthly_mean.index, columns=DIMENSIONS, dtype=float)
+    pvalue_matrix = pd.DataFrame(
+        index=monthly_mean.index, columns=DIMENSIONS, dtype=float
+    )
 
     for dim in DIMENSIONS:
         if dim not in monthly_mean.columns:
@@ -184,7 +200,7 @@ def compute_monthly_stats(daily_df: pd.DataFrame) -> dict:
                 sig_matrix.loc[month, dim] = False
                 pvalue_matrix.loc[month, dim] = np.nan
                 continue
-            t_stat, p_val = stats.ttest_1samp(daily_alpha, 0, alternative="greater")
+            _t_stat, p_val = stats.ttest_1samp(daily_alpha, 0, alternative="greater")
             sig_matrix.loc[month, dim] = bool(p_val < 0.05)
             pvalue_matrix.loc[month, dim] = float(p_val)
 
@@ -199,23 +215,29 @@ def compute_monthly_stats(daily_df: pd.DataFrame) -> dict:
         pos_months = (m > 0).sum()
         total = len(m)
         sig_months = sig_matrix[dim].sum() if dim in sig_matrix.columns else 0
-        summary_rows.append({
-            "维度": dim,
-            "总月数": total,
-            "正alpha月数": pos_months,
-            "贡献率": pos_months / total,
-            "显著月数": sig_months,
-            "显著率": sig_months / total if total > 0 else 0,
-            "月均alpha": m.mean(),
-            "累计alpha": m.sum(),
-            "最佳月份": str(m.idxmax()),
-            "最佳alpha": m.max(),
-        })
+        summary_rows.append(
+            {
+                "维度": dim,
+                "总月数": total,
+                "正alpha月数": pos_months,
+                "贡献率": pos_months / total,
+                "显著月数": sig_months,
+                "显著率": sig_months / total if total > 0 else 0,
+                "月均alpha": m.mean(),
+                "累计alpha": m.sum(),
+                "最佳月份": str(m.idxmax()),
+                "最佳alpha": m.max(),
+            }
+        )
 
     roll_window = 12 * 21
-    rolling_alpha = daily_df.set_index("date")[DIMENSIONS].rolling(
-        window=roll_window, min_periods=roll_window // 2
-    ).mean().resample("ME").mean()
+    rolling_alpha = (
+        daily_df.set_index("date")[DIMENSIONS]
+        .rolling(window=roll_window, min_periods=roll_window // 2)
+        .mean()
+        .resample("ME")
+        .mean()
+    )
 
     corr = monthly_mean[DIMENSIONS].corr()
 
@@ -230,6 +252,7 @@ def compute_monthly_stats(daily_df: pd.DataFrame) -> dict:
         "corr": corr,
     }
 
+
 def main():
     os.makedirs(f"{OUTPUT_DIR}/cache", exist_ok=True)
     factor_catalog = load_factor_catalog()
@@ -241,7 +264,11 @@ def main():
         yr_dir = os.path.join(DATA_DIR, str(yr))
         if not os.path.isdir(yr_dir):
             continue
-        files = sorted(f for f in os.listdir(yr_dir) if f.startswith("factors_") and f.endswith(".parquet"))
+        files = sorted(
+            f
+            for f in os.listdir(yr_dir)
+            if f.startswith("factors_") and f.endswith(".parquet")
+        )
         if files:
             sample_df = pd.read_parquet(os.path.join(yr_dir, files[0]))
             break
@@ -292,7 +319,9 @@ def main():
         print("❌ 无数据", flush=True)
         return
 
-    has_val = sum(1 for d in DIMENSIONS if d in daily_df.columns and daily_df[d].notna().any())
+    has_val = sum(
+        1 for d in DIMENSIONS if d in daily_df.columns and daily_df[d].notna().any()
+    )
     print(f"  有效维度: {has_val}/{len(DIMENSIONS)}", flush=True)
 
     # Monthly stats + outputs
@@ -301,25 +330,39 @@ def main():
 
     # Write outputs
     print("\nStep 6: 写入输出文件...", flush=True)
-    stats_results["monthly_mean"].to_csv(f"{OUTPUT_DIR}/historical_alpha_monthly_v2.csv")
-    stats_results["monthly_se"].to_csv(f"{OUTPUT_DIR}/historical_alpha_monthly_se_v2.csv")
-    stats_results["monthly_count"].to_csv(f"{OUTPUT_DIR}/historical_alpha_monthly_count_v2.csv")
+    stats_results["monthly_mean"].to_csv(
+        f"{OUTPUT_DIR}/historical_alpha_monthly_v2.csv"
+    )
+    stats_results["monthly_se"].to_csv(
+        f"{OUTPUT_DIR}/historical_alpha_monthly_se_v2.csv"
+    )
+    stats_results["monthly_count"].to_csv(
+        f"{OUTPUT_DIR}/historical_alpha_monthly_count_v2.csv"
+    )
     stats_results["sig"].to_csv(f"{OUTPUT_DIR}/historical_alpha_significance_v2.csv")
     stats_results["pvals"].to_csv(f"{OUTPUT_DIR}/historical_alpha_pvalues_v2.csv")
-    stats_results["summary"].to_csv(f"{OUTPUT_DIR}/historical_alpha_summary_v2.csv", index=False)
+    stats_results["summary"].to_csv(
+        f"{OUTPUT_DIR}/historical_alpha_summary_v2.csv", index=False
+    )
     stats_results["rolling"].to_csv(f"{OUTPUT_DIR}/historical_alpha_rolling_v2.csv")
     stats_results["corr"].to_csv(f"{OUTPUT_DIR}/historical_alpha_correlation_v2.csv")
     daily_df.to_csv(f"{OUTPUT_DIR}/historical_alpha_daily_v2.csv", index=False)
 
-    print(f"\n{'='*80}")
-    print(f"  {'维度':<24s} {'月数':>4s} {'正月':>4s} {'贡献率':>7s} {'显著月':>5s} {'月均α':>8s} {'累计α':>8s}")
-    print(f"  {'-'*62}")
+    print(f"\n{'=' * 80}")
+    print(
+        f"  {'维度':<24s} {'月数':>4s} {'正月':>4s} {'贡献率':>7s} {'显著月':>5s} {'月均α':>8s} {'累计α':>8s}"
+    )
+    print(f"  {'-' * 62}")
     for _, r in stats_results["summary"].iterrows():
-        print(f"  {r['维度']:<24s} {r['总月数']:>4d} {r['正alpha月数']:>4d} "
-              f"{r['贡献率']:>6.1%} {r['显著月数']:>5d} "
-              f"{r['月均alpha']:>+7.4f} {r['累计alpha']:>+7.4f}", flush=True)
+        print(
+            f"  {r['维度']:<24s} {r['总月数']:>4d} {r['正alpha月数']:>4d} "
+            f"{r['贡献率']:>6.1%} {r['显著月数']:>5d} "
+            f"{r['月均alpha']:>+7.4f} {r['累计alpha']:>+7.4f}",
+            flush=True,
+        )
 
     print(f"\n✅ 完成. 输出在 {OUTPUT_DIR}/", flush=True)
+
 
 if __name__ == "__main__":
     main()

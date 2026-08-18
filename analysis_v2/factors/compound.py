@@ -598,8 +598,7 @@ class GPERFactor(FactorBase):
             return pd.Series(dtype=float)
 
         result = safe_divide(g.loc[common], p.loc[common])
-        result = result.replace([np.inf, -np.inf], np.nan)
-        return result
+        return result.replace([np.inf, -np.inf], np.nan)
 
     def compute_batch(
         self,
@@ -669,8 +668,7 @@ class PBRoeFactor(FactorBase):
             return pd.Series(dtype=float)
 
         result = safe_divide(p.loc[common], r.loc[common])
-        result = result.replace([np.inf, -np.inf], np.nan)
-        return result
+        return result.replace([np.inf, -np.inf], np.nan)
 
     def compute_batch(
         self,

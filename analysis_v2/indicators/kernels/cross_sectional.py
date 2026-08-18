@@ -77,7 +77,7 @@ if _NUMBA_AVAILABLE:
 else:
 
     def _cross_sectional_rank(matrix):
-        n_sym, n_dates = matrix.shape
+        _n_sym, n_dates = matrix.shape
         result = np.full_like(matrix, np.nan)
         for d in range(n_dates):
             col = matrix[:, d]
@@ -93,7 +93,7 @@ else:
         return result
 
     def _cross_sectional_zscore(matrix):
-        n_sym, n_dates = matrix.shape
+        _n_sym, n_dates = matrix.shape
         result = np.full_like(matrix, np.nan)
         eps = 1e-12
         for d in range(n_dates):
@@ -254,7 +254,7 @@ else:
 
     def _cross_sectional_winsorize(matrix, n=3.0):
         """Pure-pandas fallback for winsorize."""
-        n_sym, n_dates = matrix.shape
+        _n_sym, n_dates = matrix.shape
         result = np.full_like(matrix, np.nan)
         for d in range(n_dates):
             col = matrix[:, d]
@@ -275,7 +275,7 @@ else:
 
     def _cross_sectional_demean(matrix, gids, ng):
         """Pure-pandas fallback for demean."""
-        n_sym, n_dates = matrix.shape
+        _n_sym, n_dates = matrix.shape
         result = np.full_like(matrix, np.nan)
         for d in range(n_dates):
             col = matrix[:, d]
@@ -288,7 +288,7 @@ else:
 
     def _cross_sectional_regress_residual(matrix, regressor_cube):
         """Pure-numpy fallback: OLS residual per date column."""
-        n_sym, n_dates = matrix.shape
+        _n_sym, n_dates = matrix.shape
         n_coef = regressor_cube.shape[1]
         result = np.full_like(matrix, np.nan)
 

@@ -4,6 +4,7 @@ by adding ts_code, symbol, pre_close, change, pct_chg columns.
 
 This is a one-time migration. New files are already correct.
 """
+
 from __future__ import annotations
 
 import logging
@@ -17,9 +18,19 @@ log = logging.getLogger("fix_index_daily")
 ROOT = pathlib.Path("data_cache/market_data/daily/index_daily")
 
 NEW_SCHEMA_COLS = [
-    "ts_code", "date", "open", "high", "low", "close",
-    "volume", "amount", "pre_close", "change", "pct_chg",
-    "symbol", "_source",
+    "ts_code",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "amount",
+    "pre_close",
+    "change",
+    "pct_chg",
+    "symbol",
+    "_source",
 ]
 
 
@@ -40,9 +51,12 @@ def main() -> None:
         path = pathlib.Path(path_str)
         path_str = str(path).replace(chr(39), chr(39) + chr(39))
         # Check current schema
-        cols = [c[0] for c in con.execute(
-            f"DESCRIBE SELECT * FROM read_parquet('{path}', union_by_name=true)"
-        ).fetchall()]
+        cols = [
+            c[0]
+            for c in con.execute(
+                f"DESCRIBE SELECT * FROM read_parquet('{path}', union_by_name=true)"
+            ).fetchall()
+        ]
         if "ts_code" in cols and "index_code" not in cols:
             already_new += 1
             continue

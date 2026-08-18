@@ -1,4 +1,5 @@
 """推荐标签系统"""
+
 from __future__ import annotations
 
 from .dimensions import liquidity_grade
@@ -13,7 +14,9 @@ def assign_tags(result: dict) -> list[str]:
 
     # 品类标杆: 品类第一且所有维度 > 50
     if result.get("category_rank") == 1:
-        all_above_50 = all(dims.get(k, 0) > 50 for k in ("return", "risk", "liquidity", "cost"))
+        all_above_50 = all(
+            dims.get(k, 0) > 50 for k in ("return", "risk", "liquidity", "cost")
+        )
         if all_above_50:
             tags.append("品类标杆")
 
@@ -41,7 +44,12 @@ def assign_tags(result: dict) -> list[str]:
     # ── 情景标签 ──
 
     # 底仓配置: 低波动 + 高流动性 + 低费率 + 高分
-    if vol < 20 and adv > 500 and total_fee < 0.3 and result.get("total_score", 0) >= 60:
+    if (
+        vol < 20
+        and adv > 500
+        and total_fee < 0.3
+        and result.get("total_score", 0) >= 60
+    ):
         tags.append("底仓配置")
 
     # 波段交易: 高流动性 + 中等波动

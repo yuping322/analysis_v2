@@ -59,6 +59,7 @@ SCHEMES = ["A-等权", "B-IC加权", "C-Sharpe优化"]
 #  MLT_TSMOM 核心损失函数
 # ══════════════════════════════════════════════════════════════════════
 
+
 def calc_sharpe_ratio(returns: np.ndarray, n: int = N_ANN) -> float:
     if len(returns) < 2:
         return 0.0
@@ -106,6 +107,7 @@ def _softmax(theta: np.ndarray) -> np.ndarray:
 #  辅助函数
 # ══════════════════════════════════════════════════════════════════════
 
+
 def _compute_perf(rets: np.ndarray) -> dict[str, Any]:
     n = len(rets)
     sharpe = calc_sharpe_ratio(rets, N_ANN)
@@ -118,11 +120,11 @@ def _compute_perf(rets: np.ndarray) -> dict[str, Any]:
     wr = float((rets > 0).mean())
     t_stat, p_val = ttest_1samp(rets, 0)
     return {
-        "年化收益": f"{ann_ret*100:.2f}%",
-        "年化波动": f"{ann_vol*100:.2f}%",
+        "年化收益": f"{ann_ret * 100:.2f}%",
+        "年化波动": f"{ann_vol * 100:.2f}%",
         "夏普比": f"{sharpe:.3f}",
-        "最大回撤": f"{mdd*100:.1f}%",
-        "胜率": f"{wr*100:.1f}%",
+        "最大回撤": f"{mdd * 100:.1f}%",
+        "胜率": f"{wr * 100:.1f}%",
         "t统计量": f"{t_stat:.3f}",
         "p值": f"{p_val:.4f}",
         "天数": n,
@@ -178,7 +180,8 @@ def _optimize_sharpe_weights(
 
     try:
         res = minimize(
-            _loss, theta0,
+            _loss,
+            theta0,
             method="L-BFGS-B",
             options={"maxiter": 2000, "ftol": 1e-12},
         )
@@ -198,9 +201,7 @@ def _run_rolling_window(
 
     records: list[dict[str, Any]] = []
     weight_log: dict[str, list[np.ndarray]] = {s: [] for s in SCHEMES}
-    prev_w: dict[str, np.ndarray] = {
-        s: np.ones(n_factors) / n_factors for s in SCHEMES
-    }
+    prev_w: dict[str, np.ndarray] = {s: np.ones(n_factors) / n_factors for s in SCHEMES}
 
     for i in range(TRAIN_MONTHS, len(months) - 1):
         train_months = months[i - TRAIN_MONTHS : i]
@@ -223,7 +224,11 @@ def _run_rolling_window(
 
         mean_ics = train_ic.mean().values
         pos_ics = np.maximum(mean_ics, 0)
-        w_b = pos_ics / pos_ics.sum() if pos_ics.sum() > 1e-10 else prev_w["B-IC加权"].copy()
+        w_b = (
+            pos_ics / pos_ics.sum()
+            if pos_ics.sum() > 1e-10
+            else prev_w["B-IC加权"].copy()
+        )
 
         w_c = _optimize_sharpe_weights(train_r, prev_w["C-Sharpe优化"], n_factors)
 
@@ -232,15 +237,17 @@ def _run_rolling_window(
             port = test_r @ w
             turnover = float(np.abs(w - prev_w[scheme]).sum())
             port[0] -= turnover * TC
-            records.append({
-                "scheme": scheme,
-                "test_month": str(test_month),
-                "n_train": len(train_idx),
-                "n_test": len(test_idx),
-                "returns": port,
-                "weights": w.tolist(),
-                "turnover": turnover,
-            })
+            records.append(
+                {
+                    "scheme": scheme,
+                    "test_month": str(test_month),
+                    "n_train": len(train_idx),
+                    "n_test": len(test_idx),
+                    "returns": port,
+                    "weights": w.tolist(),
+                    "turnover": turnover,
+                }
+            )
             prev_w[scheme] = w.copy()
 
     print(f"  回测完成: {len(records)} 个方案×月记录")
@@ -278,7 +285,7 @@ def _print_weight_table(
         w_std = w_arr.std(axis=0)
         row: dict[str, str] = {"方案": scheme}
         for j, name in enumerate(FACTOR_NAMES):
-            row[name] = f"{w_mean[j]*100:.1f}% ± {w_std[j]*100:.1f}%"
+            row[name] = f"{w_mean[j] * 100:.1f}% ± {w_std[j] * 100:.1f}%"
         weight_rows.append(row)
 
     print_table(pd.DataFrame(weight_rows).set_index("方案"), "平均权重（全期）")
@@ -290,19 +297,22 @@ def _print_monthly_sharpe(records: list[dict[str, Any]]) -> None:
     for scheme in SCHEMES:
         srs = [
             calc_sharpe_ratio(r["returns"], N_ANN)
-            for r in records if r["scheme"] == scheme
+            for r in records
+            if r["scheme"] == scheme
         ]
         if not srs:
             continue
         arr = np.array(srs)
-        ms_rows.append({
-            "方案": scheme,
-            "均值": f"{arr.mean():.3f}",
-            "中位数": f"{np.median(arr):.3f}",
-            "正夏普比": f"{(arr > 0).mean()*100:.0f}%",
-            "最佳": f"{arr.max():.2f}",
-            "最差": f"{arr.min():.2f}",
-        })
+        ms_rows.append(
+            {
+                "方案": scheme,
+                "均值": f"{arr.mean():.3f}",
+                "中位数": f"{np.median(arr):.3f}",
+                "正夏普比": f"{(arr > 0).mean() * 100:.0f}%",
+                "最佳": f"{arr.max():.2f}",
+                "最差": f"{arr.min():.2f}",
+            }
+        )
     print_table(pd.DataFrame(ms_rows).set_index("方案"), "月度夏普比分布")
 
 
@@ -322,13 +332,14 @@ def _print_beat_rates(records: list[dict[str, Any]]) -> None:
         if sr_c > sr_b:
             beat_b += 1
 
-    print(f"  C 优于 A (等权): {beat_a}/{total} = {beat_a/total*100:.0f}%")
-    print(f"  C 优于 B (IC加权): {beat_b}/{total} = {beat_b/total*100:.0f}%")
+    print(f"  C 优于 A (等权): {beat_a}/{total} = {beat_a / total * 100:.0f}%")
+    print(f"  C 优于 B (IC加权): {beat_b}/{total} = {beat_b / total * 100:.0f}%")
 
 
 # ══════════════════════════════════════════════════════════════════════
 #  主流程
 # ══════════════════════════════════════════════════════════════════════
+
 
 def main() -> None:
     header("MLT_TSMOM 损失函数验证 — 直接优化夏普比")
@@ -339,7 +350,7 @@ def main() -> None:
     print(f"\n  因子 ({len(FACTOR_NAMES)}): {', '.join(FACTOR_NAMES)}")
     print(f"  时间: {START} → {END}")
     print(f"  训练窗口: {TRAIN_MONTHS} 个月／测试: 1 个月")
-    print(f"  交易成本: {TC*10000:.0f}‱ / 边")
+    print(f"  交易成本: {TC * 10000:.0f}‱ / 边")
 
     subheader("1/4 加载因子与收益率面板")
     ls_df, ic_df = _load_data(cache, eval_tool)

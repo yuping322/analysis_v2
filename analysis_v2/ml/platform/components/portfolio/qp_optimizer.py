@@ -6,6 +6,11 @@ QPOptimizerComponent (platform Component wrapper).
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from analysis_v2.ml.platform.protocols.context import Context
+
 import logging
 
 import numpy as np
@@ -89,7 +94,9 @@ class QPOptimizer:
                 cp,
             )
         except ImportError:
-            logger.warning("cvxpy not installed, falling back to TopNEqualWeightOptimizer")
+            logger.warning(
+                "cvxpy not installed, falling back to TopNEqualWeightOptimizer"
+            )
             from analysis_v2.ml.platform.components.portfolio.optimizer import (
                 TopNEqualWeightOptimizer,
             )
@@ -128,7 +135,9 @@ class QPOptimizer:
         n = len(stocks)
 
         alpha_arr = alpha.values.astype(float)
-        tradable_arr = tradable_mask.reindex(stocks, fill_value=False).values.astype(bool)
+        tradable_arr = tradable_mask.reindex(stocks, fill_value=False).values.astype(
+            bool
+        )
 
         if covariance is None:
             Sigma = np.eye(n)
@@ -167,7 +176,9 @@ class QPOptimizer:
         prob.solve(solver=cp.OSQP, warm_start=True)
 
         if w.value is None:
-            logger.warning("QP solve failed (status=%s), falling back to equal weight", prob.status)
+            logger.warning(
+                "QP solve failed (status=%s), falling back to equal weight", prob.status
+            )
             from analysis_v2.ml.platform.components.portfolio.optimizer import (
                 TopNEqualWeightOptimizer,
             )
@@ -248,7 +259,8 @@ class QPOptimizerComponent(ComponentBase):
             sector_map = ctx.panel("sector_map").iloc[:, 0]
 
         weights = self._optimizer.optimize(
-            alpha, tradable_mask=tradable,
+            alpha,
+            tradable_mask=tradable,
             covariance=covariance,
             prev_weights=prev_weights,
             sector_map=sector_map,

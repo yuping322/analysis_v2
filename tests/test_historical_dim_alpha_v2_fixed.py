@@ -31,6 +31,7 @@ for p in (_ROOT, _SCRIPTS):
 def _import_module():
     """Import the script as a module (it has a hyphen in filename → use importlib)."""
     import importlib.util
+
     spec = importlib.util.spec_from_file_location(
         "hist_dim_alpha_v2_fixed",
         _SCRIPTS / "historical_dim_alpha_v2_fixed.py",
@@ -57,14 +58,23 @@ def _make_factors_parquet(
     dates = pd.date_range("2024-01-01", periods=n_dates, freq="B")
     symbols = [f"{i:06d}.SZ" for i in range(n_symbols)]
     df = pd.DataFrame(
-        {"symbol": np.tile(symbols, n_dates),
-         "date": np.repeat(dates.values, n_symbols)}
+        {
+            "symbol": np.tile(symbols, n_dates),
+            "date": np.repeat(dates.values, n_symbols),
+        }
     )
     # Some real DIMENSION_FACTORS columns (a few that exist in the catalog)
     real_factor_cols = [
-        "pe_ratio", "pb_ratio", "volatility", "rsi", "macd",
-        "rsi_14", "momentum_20", "ln_market_cap",
-        "volume_min_5d", "turnover_20d",
+        "pe_ratio",
+        "pb_ratio",
+        "volatility",
+        "rsi",
+        "macd",
+        "rsi_14",
+        "momentum_20",
+        "ln_market_cap",
+        "volume_min_5d",
+        "turnover_20d",
     ]
     colls = real_factor_cols + (extra_cols or [])
     for c in colls:
@@ -77,9 +87,11 @@ def _make_factors_parquet(
 
 # ─── Fix 1: column pruning ────────────────────────────────────────────────────
 
+
 def test_collect_needed_columns_returns_known_factors(mod):
     """_collect_needed_columns should return subset of DIMENSION_FACTORS factor names."""
     from dimension_fixed_factors import DIMENSION_FACTORS
+
     expected = set()
     for items in DIMENSION_FACTORS.values():
         for f, _ in items:
@@ -120,7 +132,9 @@ def test_load_factors_consolidated_column_pruning(tmp_path, mod):
 
 def test_load_factors_consolidated_missing_file(tmp_path, mod, capsys):
     """Missing year should print warning and return empty DataFrame."""
-    df = mod.load_factors_consolidated(str(tmp_path), [1999], needed_columns=["pe_ratio"])
+    df = mod.load_factors_consolidated(
+        str(tmp_path), [1999], needed_columns=["pe_ratio"]
+    )
     captured = capsys.readouterr()
     assert df.empty
     assert "不存在" in (captured.out + captured.err)
@@ -139,13 +153,22 @@ def test_load_factors_consolidated_partial_columns(tmp_path, mod):
 
 # ─── Fix 3: zero-copy score computation ─────────────────────────────────────
 
+
 def test_compute_dim_zscore_basic(mod):
     """compute_dim_zscore without .copy(), with simple inputs."""
-    df = pd.DataFrame({
-        "f1": [1.0, 2.0, 3.0, 4.0, 5.0],
-        "f2": [10.0, 20.0, 30.0, 40.0, 50.0],
-        "f3": [np.nan, np.nan, np.nan, np.nan, np.nan],  # all NaN, should be ignored
-    })
+    df = pd.DataFrame(
+        {
+            "f1": [1.0, 2.0, 3.0, 4.0, 5.0],
+            "f2": [10.0, 20.0, 30.0, 40.0, 50.0],
+            "f3": [
+                np.nan,
+                np.nan,
+                np.nan,
+                np.nan,
+                np.nan,
+            ],  # all NaN, should be ignored
+        }
+    )
     score = mod.compute_dim_zscore(df, ["f1", "f2", "f3"])
     assert len(score) == 5
     # Score should not be all NaN
@@ -163,10 +186,12 @@ def test_compute_dim_zscore_all_nan_returns_nan(mod):
 
 def test_compute_dim_zscore_const_col_excluded(mod):
     """Constant columns have std=0 → z-score becomes NaN → excluded from mean."""
-    df = pd.DataFrame({
-        "f_const": [5.0] * 6,
-        "f_varying": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
-    })
+    df = pd.DataFrame(
+        {
+            "f_const": [5.0] * 6,
+            "f_varying": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        }
+    )
     score = mod.compute_dim_zscore(df, ["f_const", "f_varying"])
     # Should produce valid scores (f_const contributes NaN, but mean skips it)
     assert score.notna().any()
@@ -176,15 +201,18 @@ def test_compute_dim_zscore_const_col_excluded(mod):
 
 def test_compute_dim_zscore_inf_replaced(mod):
     """Inf values should be replaced with NaN before z-score calculation."""
-    df = pd.DataFrame({
-        "f1": [1.0, 2.0, np.inf, 4.0, 5.0],
-        "f2": [-np.inf, 2.0, 3.0, 4.0, 5.0],
-    })
+    df = pd.DataFrame(
+        {
+            "f1": [1.0, 2.0, np.inf, 4.0, 5.0],
+            "f2": [-np.inf, 2.0, 3.0, 4.0, 5.0],
+        }
+    )
     score = mod.compute_dim_zscore(df, ["f1", "f2"])
     assert score.notna().any()  # at least some non-NaN
 
 
 # ─── Fix 2: groupby iteration (zero-copy) ────────────────────────────────────
+
 
 def test_groupby_view_no_copy_in_main_loop(mod):
     """The optimized main loop should use groupby views, no per-day .copy().
@@ -196,13 +224,15 @@ def test_groupby_view_no_copy_in_main_loop(mod):
     n_dates = 5
     n_symbols = 200
     dates = pd.date_range("2024-01-01", periods=n_dates, freq="D")
-    df = pd.DataFrame({
-        "symbol": np.tile([f"s{i}" for i in range(n_symbols)], n_dates),
-        "date": np.repeat(dates.values, n_symbols),
-        "future_return_1d": rng.standard_normal(n_dates * n_symbols) * 0.01,
-        "pe_ratio": rng.standard_normal(n_dates * n_symbols),
-        "pb_ratio": rng.standard_normal(n_dates * n_symbols),
-    })
+    df = pd.DataFrame(
+        {
+            "symbol": np.tile([f"s{i}" for i in range(n_symbols)], n_dates),
+            "date": np.repeat(dates.values, n_symbols),
+            "future_return_1d": rng.standard_normal(n_dates * n_symbols) * 0.01,
+            "pe_ratio": rng.standard_normal(n_dates * n_symbols),
+            "pb_ratio": rng.standard_normal(n_dates * n_symbols),
+        }
+    )
 
     # Simulate the main-loop body for one day
     day_df = df[df["date"] == dates[0]]  # view, no copy
@@ -225,6 +255,7 @@ def test_groupby_view_no_copy_in_main_loop(mod):
 
 # ─── Memory bound check (Fix 1+2+3 combined effect) ──────────────────────────
 
+
 def test_memory_stays_under_threshold(tmp_path, mod):
     """End-to-end: synthetic 3-year dataset, peak RSS should stay under 1.5 GB.
 
@@ -237,7 +268,9 @@ def test_memory_stays_under_threshold(tmp_path, mod):
     for year in [2024, 2025, 2026]:
         _make_factors_parquet(
             base / f"factors_{year}.parquet",
-            n_dates=30, n_symbols=200, seed=year,
+            n_dates=30,
+            n_symbols=200,
+            seed=year,
         )
 
     # Reset RSS high-water mark (getrusage returns max RSS so far)
@@ -245,7 +278,9 @@ def test_memory_stays_under_threshold(tmp_path, mod):
     rss_before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 
     needed = mod._collect_needed_columns([2024, 2025, 2026])
-    df = mod.load_factors_consolidated(str(tmp_path), [2024, 2025, 2026], needed_columns=needed)
+    df = mod.load_factors_consolidated(
+        str(tmp_path), [2024, 2025, 2026], needed_columns=needed
+    )
     assert not df.empty
 
     rss_after = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -261,9 +296,12 @@ def test_memory_stays_under_threshold(tmp_path, mod):
 
 # ─── Edge cases ───────────────────────────────────────────────────────────────
 
+
 def test_empty_dataset_returns_empty(mod, tmp_path):
     """Empty data dir should return empty DataFrame, not crash."""
-    df = mod.load_factors_consolidated(str(tmp_path), [2024], needed_columns=["pe_ratio"])
+    df = mod.load_factors_consolidated(
+        str(tmp_path), [2024], needed_columns=["pe_ratio"]
+    )
     assert df.empty
 
 
@@ -277,13 +315,19 @@ def test_future_return_merge_handles_missing_column(mod, tmp_path):
     fpath.parent.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
     n_dates, n_symbols = 5, 50
-    df = pd.DataFrame({
-        "symbol": np.tile([f"s{i}" for i in range(n_symbols)], n_dates),
-        "date": np.repeat(pd.date_range("2024-01-01", periods=n_dates).values, n_symbols),
-        "pe_ratio": rng.standard_normal(n_dates * n_symbols),
-    })
+    df = pd.DataFrame(
+        {
+            "symbol": np.tile([f"s{i}" for i in range(n_symbols)], n_dates),
+            "date": np.repeat(
+                pd.date_range("2024-01-01", periods=n_dates).values, n_symbols
+            ),
+            "pe_ratio": rng.standard_normal(n_dates * n_symbols),
+        }
+    )
     df.to_parquet(fpath, index=False)
 
-    loaded = mod.load_factors_consolidated(str(tmp_path), [2024], needed_columns=["pe_ratio"])
+    loaded = mod.load_factors_consolidated(
+        str(tmp_path), [2024], needed_columns=["pe_ratio"]
+    )
     assert "future_return_1d" not in loaded.columns
     # Main loop should produce zero records (handled by `continue`)

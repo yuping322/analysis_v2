@@ -3,7 +3,7 @@
 DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替。
 
 此文件为历史脚本，保留用于参考。请勿复制此文件的代码模式
-(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC / 
+(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC /
  groupby(industry).transform 自写中性化)。
 
 替代方案：
@@ -12,6 +12,7 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 - 综合评估: analysis-v2 eval comprehensive
 - API 详见 docs/api_reference.md
 """
+
 """
 全品类 ETF/基金框架评价（百分位归一化版）
 
@@ -42,7 +43,9 @@ import numpy as np
 import pandas as pd
 
 # ── Paths ──
-ACH_DATA = "data_cache/market_data/meta/achievement_xq/fetch_date=2026-06-30/data.parquet"
+ACH_DATA = (
+    "data_cache/market_data/meta/achievement_xq/fetch_date=2026-06-30/data.parquet"
+)
 FEE_DATA = "data_cache/market_data/meta/etf_fees/etf_fees.parquet"
 ETF_LIST = "data_cache/market_data/meta/etf_list/fetch_date=2026-05-10/data.parquet"
 OUTPUT_DIR = "output"
@@ -56,8 +59,21 @@ CATEGORY_RULES = [
     ("REITs", ["REIT", "reit"], []),
     ("货币ETF", ["货币", "保证金", "理财"], []),
     ("商品ETF", ["黄金", "豆粕"], []),
-    ("利率债ETF", ["国债", "政金债", "国开债", "口行债", "农发债",
-                    "30年国债", "10年国债", "5年国债", "政策性金融债"], []),
+    (
+        "利率债ETF",
+        [
+            "国债",
+            "政金债",
+            "国开债",
+            "口行债",
+            "农发债",
+            "30年国债",
+            "10年国债",
+            "5年国债",
+            "政策性金融债",
+        ],
+        [],
+    ),
     ("信用债ETF", ["信用债"], []),
     ("公司债ETF", ["公司债"], []),
     ("科创债ETF", ["科创债"], []),
@@ -69,17 +85,58 @@ CATEGORY_RULES = [
     ("A50ETF", ["A50"], ["A500"]),
     ("A500ETF", ["A500"], []),
     ("上证50ETF", ["上证50"], []),
-    ("科创板ETF", ["科创50", "科创100", "科创200", "科创综指", "科创板", "科创芯片"], []),
+    (
+        "科创板ETF",
+        ["科创50", "科创100", "科创200", "科创综指", "科创板", "科创芯片"],
+        [],
+    ),
     ("创业板ETF", ["创业板"], []),
     ("红利ETF", ["红利"], []),
-    ("SmartBetaETF", ["低波", "质量", "成长", "价值", "现金流", "龙头", "动量", "ESG"], []),
+    (
+        "SmartBetaETF",
+        ["低波", "质量", "成长", "价值", "现金流", "龙头", "动量", "ESG"],
+        [],
+    ),
     ("港股ETF", ["恒生", "H股", "港股", "恒指", "恒生科技"], []),
     ("美股ETF", ["纳斯达克", "标普", "纳指", "美股", "道琼斯"], []),
     ("跨境ETF", ["QDII", "全球", "海外", "亚太", "越南", "印度", "互联", "中概"], []),
-    ("科技ETF", ["芯片", "半导体", "AI", "人工智能", "机器人", "云计算", "5G",
-                  "科技", "数字经济", "信息技术", "电子"], []),
-    ("宏观ETF", ["光伏", "新能源", "碳中和", "环保", "电池", "风电", "消费",
-                  "医药", "医疗", "银行", "证券", "保险", "军工", "央企"], []),
+    (
+        "科技ETF",
+        [
+            "芯片",
+            "半导体",
+            "AI",
+            "人工智能",
+            "机器人",
+            "云计算",
+            "5G",
+            "科技",
+            "数字经济",
+            "信息技术",
+            "电子",
+        ],
+        [],
+    ),
+    (
+        "宏观ETF",
+        [
+            "光伏",
+            "新能源",
+            "碳中和",
+            "环保",
+            "电池",
+            "风电",
+            "消费",
+            "医药",
+            "医疗",
+            "银行",
+            "证券",
+            "保险",
+            "军工",
+            "央企",
+        ],
+        [],
+    ),
     ("增强型ETF", ["增强"], []),
     ("其他ETF", [], []),
 ]
@@ -100,32 +157,32 @@ def classify_etf(name: str) -> str:
 # 品类权重矩阵（框架 4.2 节）
 # ════════════════════════════════════════════════════════════════
 WEIGHT_MATRIX: dict[str, tuple[float, float, float, float, float, float]] = {
-    "利率债ETF":     (0.15, 0.20, 0.30, 0.20, 0.05, 0.10),
-    "信用债ETF":     (0.15, 0.25, 0.25, 0.15, 0.05, 0.15),
-    "科创债ETF":     (0.15, 0.15, 0.35, 0.20, 0.05, 0.10),
-    "公司债ETF":     (0.15, 0.20, 0.30, 0.20, 0.05, 0.10),
-    "可转债ETF":     (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
-    "短融ETF":       (0.10, 0.10, 0.40, 0.25, 0.05, 0.10),
-    "货币ETF":       (0.05, 0.05, 0.50, 0.25, 0.05, 0.10),
-    "沪深300ETF":    (0.20, 0.25, 0.25, 0.10, 0.10, 0.10),
-    "中证500ETF":    (0.20, 0.25, 0.25, 0.10, 0.10, 0.10),
-    "中证1000ETF":   (0.20, 0.25, 0.25, 0.10, 0.10, 0.10),
-    "科创板ETF":     (0.25, 0.30, 0.20, 0.05, 0.10, 0.10),
-    "创业板ETF":     (0.25, 0.30, 0.20, 0.05, 0.10, 0.10),
-    "A50ETF":        (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
-    "A500ETF":       (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
-    "上证50ETF":     (0.20, 0.25, 0.25, 0.10, 0.10, 0.10),
-    "红利ETF":       (0.30, 0.25, 0.20, 0.10, 0.10, 0.05),
-    "SmartBetaETF":  (0.30, 0.25, 0.20, 0.10, 0.10, 0.05),
-    "港股ETF":       (0.25, 0.20, 0.25, 0.15, 0.05, 0.10),
-    "美股ETF":       (0.20, 0.20, 0.25, 0.20, 0.05, 0.10),
-    "跨境ETF":       (0.20, 0.20, 0.20, 0.20, 0.10, 0.10),
-    "商品ETF":       (0.20, 0.25, 0.30, 0.10, 0.05, 0.10),
-    "REITs":         (0.20, 0.30, 0.30, 0.10, 0.05, 0.05),
-    "科技ETF":       (0.35, 0.30, 0.20, 0.05, 0.10, 0.00),
-    "宏观ETF":       (0.35, 0.30, 0.20, 0.05, 0.10, 0.00),
-    "增强型ETF":     (0.30, 0.20, 0.25, 0.05, 0.10, 0.10),
-    "其他ETF":       (0.25, 0.25, 0.25, 0.10, 0.10, 0.05),
+    "利率债ETF": (0.15, 0.20, 0.30, 0.20, 0.05, 0.10),
+    "信用债ETF": (0.15, 0.25, 0.25, 0.15, 0.05, 0.15),
+    "科创债ETF": (0.15, 0.15, 0.35, 0.20, 0.05, 0.10),
+    "公司债ETF": (0.15, 0.20, 0.30, 0.20, 0.05, 0.10),
+    "可转债ETF": (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
+    "短融ETF": (0.10, 0.10, 0.40, 0.25, 0.05, 0.10),
+    "货币ETF": (0.05, 0.05, 0.50, 0.25, 0.05, 0.10),
+    "沪深300ETF": (0.20, 0.25, 0.25, 0.10, 0.10, 0.10),
+    "中证500ETF": (0.20, 0.25, 0.25, 0.10, 0.10, 0.10),
+    "中证1000ETF": (0.20, 0.25, 0.25, 0.10, 0.10, 0.10),
+    "科创板ETF": (0.25, 0.30, 0.20, 0.05, 0.10, 0.10),
+    "创业板ETF": (0.25, 0.30, 0.20, 0.05, 0.10, 0.10),
+    "A50ETF": (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
+    "A500ETF": (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
+    "上证50ETF": (0.20, 0.25, 0.25, 0.10, 0.10, 0.10),
+    "红利ETF": (0.30, 0.25, 0.20, 0.10, 0.10, 0.05),
+    "SmartBetaETF": (0.30, 0.25, 0.20, 0.10, 0.10, 0.05),
+    "港股ETF": (0.25, 0.20, 0.25, 0.15, 0.05, 0.10),
+    "美股ETF": (0.20, 0.20, 0.25, 0.20, 0.05, 0.10),
+    "跨境ETF": (0.20, 0.20, 0.20, 0.20, 0.10, 0.10),
+    "商品ETF": (0.20, 0.25, 0.30, 0.10, 0.05, 0.10),
+    "REITs": (0.20, 0.30, 0.30, 0.10, 0.05, 0.05),
+    "科技ETF": (0.35, 0.30, 0.20, 0.05, 0.10, 0.00),
+    "宏观ETF": (0.35, 0.30, 0.20, 0.05, 0.10, 0.00),
+    "增强型ETF": (0.30, 0.20, 0.25, 0.05, 0.10, 0.10),
+    "其他ETF": (0.25, 0.25, 0.25, 0.10, 0.10, 0.05),
 }
 
 DIM_NAMES = ["return", "risk", "liquidity", "cost", "stability", "tracking"]
@@ -184,6 +241,7 @@ def parse_rank(rank_str: str) -> float | None:
 # ════════════════════════════════════════════════════════════════
 # 维度评分函数
 # ════════════════════════════════════════════════════════════════
+
 
 def score_return_dim(ach_df: pd.DataFrame) -> dict:
     """收益：多周期加权"""
@@ -286,6 +344,7 @@ def calc_confidence(ach_df: pd.DataFrame) -> dict:
 # 主评价流程
 # ════════════════════════════════════════════════════════════════
 
+
 def compute_raw_metrics(ach_data: pd.DataFrame, fee_map: dict) -> dict:
     """第一遍：计算所有基金的原始指标"""
     all_metrics = {}
@@ -306,7 +365,7 @@ def build_category_groups(ach_data: pd.DataFrame, fee_map: dict) -> tuple[dict, 
     """按品类分组"""
     el = pd.read_parquet(ETF_LIST)
     el["clean_code"] = el["etf_code"].str.replace(r"\.(SZ|SH)$", "", regex=True)
-    name_map = dict(zip(el["clean_code"], el["name"]))
+    name_map = dict(zip(el["clean_code"], el["name"], strict=False))
 
     cat_groups: dict[str, list] = {}
 
@@ -323,7 +382,11 @@ def build_category_groups(ach_data: pd.DataFrame, fee_map: dict) -> tuple[dict, 
             item["raw"] = raw.get(item["code"], {})
         # 排除 其他ETF 里明显非ETF的产品（如没有 fee 数据的）
         if cat == "其他ETF":
-            cat_groups[cat] = [it for it in items if it["raw"].get("cost_metrics", {}).get("total_fee", 0) > 0]
+            cat_groups[cat] = [
+                it
+                for it in items
+                if it["raw"].get("cost_metrics", {}).get("total_fee", 0) > 0
+            ]
 
     return cat_groups
 
@@ -346,7 +409,13 @@ def evaluate_category(items: list[dict], category: str) -> list[dict]:
         risk_m = raw.get("risk_metrics", {})
         max_dd = risk_m.get("max_dd")
         if max_dd is not None:
-            is_pure_bond = category in ("利率债ETF", "信用债ETF", "公司债ETF", "短融ETF", "科创债ETF")
+            is_pure_bond = category in (
+                "利率债ETF",
+                "信用债ETF",
+                "公司债ETF",
+                "短融ETF",
+                "科创债ETF",
+            )
             x1, x2 = (0.5, 10) if is_pure_bond else (5, 40)
             risk_s = linear_score(abs(max_dd), x1, 100, x2, 0)
         else:
@@ -372,26 +441,28 @@ def evaluate_category(items: list[dict], category: str) -> list[dict]:
             "liquidity": 50.0,
             "tracking": 50.0,
         }
-        total = round(sum(dims[dn] * w for dn, w in zip(DIM_NAMES, weights)), 1)
+        total = round(sum(dims[dn] * w for dn, w in zip(DIM_NAMES, weights, strict=False)), 1)
 
         raw = item.get("raw", {})
         conf = raw.get("confidence", {})
 
-        results.append({
-            "code": item["code"],
-            "name": item["name"],
-            "category": category,
-            "total_score": total,
-            "dim_scores": dims,
-            "confidence": conf.get("confidence", 0),
-            "n_annual_periods": conf.get("n_annual_periods", 0),
-            "weighted_return": raw.get("ret_metrics", {}).get("weighted_return"),
-            "max_dd": raw.get("risk_metrics", {}).get("max_dd"),
-            "total_fee": raw.get("cost_metrics", {}).get("total_fee", 0),
-            "avg_rank": raw.get("ret_metrics", {}).get("avg_rank"),
-            "raw": raw,
-            "tags": [],
-        })
+        results.append(
+            {
+                "code": item["code"],
+                "name": item["name"],
+                "category": category,
+                "total_score": total,
+                "dim_scores": dims,
+                "confidence": conf.get("confidence", 0),
+                "n_annual_periods": conf.get("n_annual_periods", 0),
+                "weighted_return": raw.get("ret_metrics", {}).get("weighted_return"),
+                "max_dd": raw.get("risk_metrics", {}).get("max_dd"),
+                "total_fee": raw.get("cost_metrics", {}).get("total_fee", 0),
+                "avg_rank": raw.get("ret_metrics", {}).get("avg_rank"),
+                "raw": raw,
+                "tags": [],
+            }
+        )
 
     results.sort(key=lambda r: r["total_score"], reverse=True)
     for rank, r in enumerate(results, 1):
@@ -406,7 +477,9 @@ def evaluate_category(items: list[dict], category: str) -> list[dict]:
 def assign_tags_framework(result: dict) -> list[str]:
     tags = []
     dims = result.get("dim_scores", {})
-    if result.get("category_rank") == 1 and all(dims.get(k, 0) > 50 for k in ("return", "risk", "cost")):
+    if result.get("category_rank") == 1 and all(
+        dims.get(k, 0) > 50 for k in ("return", "risk", "cost")
+    ):
         tags.append("品类标杆")
     if result.get("total_fee", 1) < 0.20:
         tags.append("低成本选择")
@@ -423,21 +496,31 @@ def assign_tags_framework(result: dict) -> list[str]:
 # 报告生成（框架 7 章）
 # ════════════════════════════════════════════════════════════════
 def star_str(score: float) -> str:
-    if score >= 75: return "五星"
-    if score >= 60: return "四星"
-    if score >= 45: return "三星"
-    if score >= 30: return "二星"
+    if score >= 75:
+        return "五星"
+    if score >= 60:
+        return "四星"
+    if score >= 45:
+        return "三星"
+    if score >= 30:
+        return "二星"
     return "一星"
 
 
 def generate_category_report(results: list[dict], category: str) -> str:
     lines = [f"### {category}\n"]
-    lines.append("| 排名 | 代码 | 名称 | 总分 | 收益 | 风险 | 成本 | 稳定 | 置信度 | 费率% | 收益% | 星级 | 标签 |")
-    lines.append("|------|------|------|------|------|------|------|------|--------|-------|-------|------|------|")
+    lines.append(
+        "| 排名 | 代码 | 名称 | 总分 | 收益 | 风险 | 成本 | 稳定 | 置信度 | 费率% | 收益% | 星级 | 标签 |"
+    )
+    lines.append(
+        "|------|------|------|------|------|------|------|------|--------|-------|-------|------|------|"
+    )
     for r in results[:10]:
         dims = r["dim_scores"]
         tags = ", ".join(r.get("tags", []))[:30]
-        ret_v = f"{r['weighted_return']:.1f}" if r['weighted_return'] is not None else "N/A"
+        ret_v = (
+            f"{r['weighted_return']:.1f}" if r["weighted_return"] is not None else "N/A"
+        )
         lines.append(
             f"| {r['category_rank']} | {r['code']} | {r['name'][:18]} | **{r['total_score']:.0f}** "
             f"| {dims['return']:.0f} | {dims['risk']:.0f} | {dims['cost']:.0f} | {dims['stability']:.0f} "
@@ -465,13 +548,17 @@ def generate_report(all_results: dict, timestamp: str) -> str:
         if results:
             lines.append(generate_category_report(results, cat))
 
-    all_scores = [r["total_score"] for cat_results in all_results.values() for r in cat_results]
+    all_scores = [
+        r["total_score"] for cat_results in all_results.values() for r in cat_results
+    ]
     all_codes = sum(len(v) for v in all_results.values())
     lines += [
         "## 统计摘要\n",
         f"- 覆盖品类: {len(all_results)} 个",
         f"- 覆盖基金: {all_codes} 只",
-        f"- 总分范围: {min(all_scores):.0f} ~ {max(all_scores):.0f}" if all_scores else "",
+        f"- 总分范围: {min(all_scores):.0f} ~ {max(all_scores):.0f}"
+        if all_scores
+        else "",
         f"- 中位数: {np.median(all_scores):.1f}" if all_scores else "",
         "",
         "---",
@@ -486,7 +573,11 @@ def old_method_single(code: str, raw: dict) -> float:
     cost_m = raw.get("cost_metrics", {})
     weighted_ret = ret_m.get("weighted_return")
     total_fee = cost_m.get("total_fee", 0.6)
-    ret_score = np.tanh(max(float(weighted_ret), 0) / 40) * 100 if weighted_ret is not None else 50
+    ret_score = (
+        np.tanh(max(float(weighted_ret), 0) / 40) * 100
+        if weighted_ret is not None
+        else 50
+    )
     cost_score = linear_score(total_fee, 0.15, 100, 1.0, 0)
     return round(ret_score * 0.5 + cost_score * 0.3 + 50 * 0.2, 1)
 
@@ -507,7 +598,9 @@ def generate_comparison(all_results_framework: dict) -> str:
                 note = "新方法显著提升"
             elif diff < -15:
                 note = "新方法显著下降"
-            lines.append(f"| {r['code']} | {r['name'][:16]} | {cat[:8]} | {old:.0f} | {new:.0f} | {diff:+.0f} | {note} |")
+            lines.append(
+                f"| {r['code']} | {r['name'][:16]} | {cat[:8]} | {old:.0f} | {new:.0f} | {diff:+.0f} | {note} |"
+            )
         lines.extend([f"| ... | (品类内共{len(results)}只)", "", ""])
     return "\n".join(lines)
 
@@ -517,7 +610,9 @@ def generate_comparison(all_results_framework: dict) -> str:
 # ════════════════════════════════════════════════════════════════
 def main():
     parser = argparse.ArgumentParser(description="全品类 ETF/基金框架评价")
-    parser.add_argument("--category", type=str, default=None, help="指定品类，如 利率债ETF")
+    parser.add_argument(
+        "--category", type=str, default=None, help="指定品类，如 利率债ETF"
+    )
     args = parser.parse_args()
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M")
@@ -556,41 +651,64 @@ def main():
         all_results[cat] = results
 
         for r in results:
-            all_flat.append({
-                "code": r["code"], "name": r["name"], "category": r["category"],
-                "total_score": r["total_score"],
-                "d_return": r["dim_scores"]["return"],
-                "d_risk": r["dim_scores"]["risk"],
-                "d_cost": r["dim_scores"]["cost"],
-                "d_stability": r["dim_scores"]["stability"],
-                "confidence": r["confidence"],
-                "weighted_return": r["weighted_return"],
-                "total_fee": r["total_fee"],
-                "max_dd": r["max_dd"],
-                "category_rank": r["category_rank"],
-                "tags": ",".join(r.get("tags", [])),
-            })
+            all_flat.append(
+                {
+                    "code": r["code"],
+                    "name": r["name"],
+                    "category": r["category"],
+                    "total_score": r["total_score"],
+                    "d_return": r["dim_scores"]["return"],
+                    "d_risk": r["dim_scores"]["risk"],
+                    "d_cost": r["dim_scores"]["cost"],
+                    "d_stability": r["dim_scores"]["stability"],
+                    "confidence": r["confidence"],
+                    "weighted_return": r["weighted_return"],
+                    "total_fee": r["total_fee"],
+                    "max_dd": r["max_dd"],
+                    "category_rank": r["category_rank"],
+                    "tags": ",".join(r.get("tags", [])),
+                }
+            )
 
         if results:
             for r in results[:3]:
-                print(f"  #{r['category_rank']} {r['code']} {r['name'][:20]}: {r['total_score']}分")
+                print(
+                    f"  #{r['category_rank']} {r['code']} {r['name'][:20]}: {r['total_score']}分"
+                )
 
     # 保存
     flat_df = pd.DataFrame(all_flat)
     flat_df.to_parquet(f"{OUTPUT_DIR}/framework_eval_{timestamp}.parquet", index=False)
-    flat_df.to_csv(f"{OUTPUT_DIR}/framework_eval_{timestamp}.csv", index=False, encoding="utf-8-sig")
+    flat_df.to_csv(
+        f"{OUTPUT_DIR}/framework_eval_{timestamp}.csv",
+        index=False,
+        encoding="utf-8-sig",
+    )
     print(f"\n全量数据已保存到 output/framework_eval_{timestamp}.csv")
 
     for cat, results in all_results.items():
-        cat_df = pd.DataFrame([{
-            "code": r["code"], "name": r["name"], "total_score": r["total_score"],
-            **r["dim_scores"],
-            "total_fee": r["total_fee"], "weighted_return": r["weighted_return"],
-            "max_dd": r["max_dd"], "confidence": r["confidence"],
-            "category_rank": r["category_rank"],
-            "tags": ",".join(r.get("tags", [])),
-        } for r in results])
-        cat_df.to_csv(f"{OUTPUT_DIR}/framework_eval_{cat}_{timestamp}.csv", index=False, encoding="utf-8-sig")
+        cat_df = pd.DataFrame(
+            [
+                {
+                    "code": r["code"],
+                    "name": r["name"],
+                    "total_score": r["total_score"],
+                    **r["dim_scores"],
+                    "total_fee": r["total_fee"],
+                    "weighted_return": r["weighted_return"],
+                    "max_dd": r["max_dd"],
+                    "confidence": r["confidence"],
+                    "category_rank": r["category_rank"],
+                    "tags": ",".join(r.get("tags", [])),
+                }
+                for r in results
+            ]
+        )
+        cat_df.to_csv(
+            f"{OUTPUT_DIR}/framework_eval_{cat}_{timestamp}.csv",
+            index=False,
+            encoding="utf-8-sig",
+        )
 
     report = generate_report(all_results, timestamp)
     report += "\n" + generate_comparison(all_results)
@@ -607,7 +725,9 @@ def main():
         for r in results[:3]:
             old = old_method_single(r["code"], r.get("raw", {}))
             new = r["total_score"]
-            print(f"  {r['code']} {r['name'][:16]}: 旧{old:.0f} → 新{new:.0f} ({new-old:+.0f}分)")
+            print(
+                f"  {r['code']} {r['name'][:16]}: 旧{old:.0f} → 新{new:.0f} ({new - old:+.0f}分)"
+            )
     print()
 
 

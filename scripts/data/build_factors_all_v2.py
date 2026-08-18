@@ -40,7 +40,9 @@ V3_DIR = ROOT / "factors" / "consolidated_v3"
 OUT_DIR = ROOT / "ml_data" / "factors_all"
 
 
-def _read_partition(table_dir: Path, date_str: str, cols: list[str] | None = None) -> pd.DataFrame:
+def _read_partition(
+    table_dir: Path, date_str: str, cols: list[str] | None = None
+) -> pd.DataFrame:
     """读 parquet 分区, 保证有 date 列。
 
     stock_valuation 的 parquet 没有 date 列 (Tushare 接口只回 pub_date,
@@ -54,6 +56,7 @@ def _read_partition(table_dir: Path, date_str: str, cols: list[str] | None = Non
         return pd.DataFrame()
     try:
         import pyarrow.parquet as pq
+
         schema_names = pq.read_schema(p).names
     except Exception:
         return pd.DataFrame()
@@ -80,6 +83,7 @@ def _read_partition(table_dir: Path, date_str: str, cols: list[str] | None = Non
         df["date"] = date_str
     return df
 
+
 def build_one_date(date_str: str, dry_run: bool) -> Path | None:
     """重建单个日期的 factors_all，返回输出路径。"""
     year = date_str[:4]
@@ -94,22 +98,40 @@ def build_one_date(date_str: str, dry_run: bool) -> Path | None:
 
     # 1. 合并 stock_valuation
     val = _read_partition(
-        ROOT / "market_data" / "daily" / "stock_valuation", date_str,
+        ROOT / "market_data" / "daily" / "stock_valuation",
+        date_str,
         cols=[
-            "symbol", "date",
-            "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "peg_ratio",
-            "market_cap", "circulating_market_cap",
-            "total_shares", "circulating_shares",
-            "turnover_ratio", "dv_ratio", "dv_ttm",
+            "symbol",
+            "date",
+            "pe_ratio",
+            "pb_ratio",
+            "ps_ratio",
+            "pcf_ratio",
+            "peg_ratio",
+            "market_cap",
+            "circulating_market_cap",
+            "total_shares",
+            "circulating_shares",
+            "turnover_ratio",
+            "dv_ratio",
+            "dv_ttm",
         ],
     )
     if not val.empty and "symbol" in val.columns:
         # 删除 base 中已有的 valuation 列（避免冲突）
         for c in [
-            "pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "peg_ratio",
-            "market_cap", "circulating_market_cap",
-            "total_shares", "circulating_shares",
-            "turnover_ratio", "dv_ratio", "dv_ttm",
+            "pe_ratio",
+            "pb_ratio",
+            "ps_ratio",
+            "pcf_ratio",
+            "peg_ratio",
+            "market_cap",
+            "circulating_market_cap",
+            "total_shares",
+            "circulating_shares",
+            "turnover_ratio",
+            "dv_ratio",
+            "dv_ttm",
         ]:
             if c in base.columns:
                 base = base.drop(columns=[c])
@@ -118,17 +140,38 @@ def build_one_date(date_str: str, dry_run: bool) -> Path | None:
 
     # 2. 合并 daily_basic
     db = _read_partition(
-        ROOT / "market_data" / "daily" / "daily_basic", date_str,
+        ROOT / "market_data" / "daily" / "daily_basic",
+        date_str,
         cols=[
-            "symbol", "date",
-            "turnover_rate", "volume_ratio", "pe", "pe_ttm", "pb", "ps",
-            "ps_ttm", "dv_ttm", "total_share", "free_share",
-            "total_mv", "circ_mv",
+            "symbol",
+            "date",
+            "turnover_rate",
+            "volume_ratio",
+            "pe",
+            "pe_ttm",
+            "pb",
+            "ps",
+            "ps_ttm",
+            "dv_ttm",
+            "total_share",
+            "free_share",
+            "total_mv",
+            "circ_mv",
         ],
     )
     if not db.empty and "symbol" in db.columns:
-        for c in ["turnover_rate", "volume_ratio", "pe_ttm", "pb", "ps", "ps_ttm",
-                  "total_share", "free_share", "total_mv", "circ_mv"]:
+        for c in [
+            "turnover_rate",
+            "volume_ratio",
+            "pe_ttm",
+            "pb",
+            "ps",
+            "ps_ttm",
+            "total_share",
+            "free_share",
+            "total_mv",
+            "circ_mv",
+        ]:
             if c in base.columns:
                 base = base.drop(columns=[c])
         base = base.merge(db, on=["symbol", "date"], how="left")

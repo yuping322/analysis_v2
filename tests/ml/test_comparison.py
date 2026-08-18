@@ -37,14 +37,16 @@ def panels() -> dict:
 
     close = pd.DataFrame(
         10.0 * np.exp(np.cumsum(np.random.normal(0, 0.02, (252, 20)), axis=0)),
-        index=dates, columns=stocks,
+        index=dates,
+        columns=stocks,
     )
     # Create 4 synthetic factors
     factors = {}
     for i, fname in enumerate(["f_momentum", "f_quality", "f_value", "f_liquidity"]):
         factors[fname] = pd.DataFrame(
             np.random.normal(0, 1, (252, 20)) + 0.1 * i,  # slight signal
-            index=dates, columns=stocks,
+            index=dates,
+            columns=stocks,
         )
     return {"close": close, "factors": factors}
 
@@ -152,8 +154,8 @@ class TestCompareAll:
         for sname, periods_dict in results.items():
             if sname.startswith("_"):
                 continue
-            for plabel, rebalance_dict in periods_dict.items():
-                for rebalance, metrics in rebalance_dict.items():
+            for _plabel, rebalance_dict in periods_dict.items():
+                for _rebalance, metrics in rebalance_dict.items():
                     assert "total_return" in metrics
                     assert "sharpe_ratio" in metrics
 
@@ -231,7 +233,9 @@ class TestResolveStrategyWeights:
         assert len(weights) > 0
 
     def test_with_strategy_names(self):
-        weights = resolve_strategy_weights({"S4_Composite": {"f1": 1.0}, "S1_CorrCore": {"f2": 1.0}})
+        weights = resolve_strategy_weights(
+            {"S4_Composite": {"f1": 1.0}, "S1_CorrCore": {"f2": 1.0}}
+        )
         assert "S4_Composite" in weights
         assert "S1_CorrCore" in weights
 
@@ -254,6 +258,7 @@ class TestStrategyComparisonComponent:
 
     def test_component_with_ctx(self, panels):
         """Component runs via MockContext."""
+
         class _MockContext:
             def __init__(self, close, factor_panels=None, strategies=None):
                 self._close = close
@@ -261,10 +266,12 @@ class TestStrategyComparisonComponent:
                     "factor_panels": factor_panels or {},
                     "strategies": strategies,
                 }
+
             def panel(self, name: str):
                 if name == "close_panel":
                     return self._close
                 raise KeyError(name)
+
             @property
             def metadata(self):
                 return self._metadata
@@ -282,11 +289,14 @@ class TestStrategyComparisonComponent:
 
     def test_component_empty_missing_close(self):
         """Component with no close_panel returns empty DataFrame."""
+
         class _EmptyContext:
             def __init__(self):
                 self._metadata = {}
+
             def panel(self, name: str):
                 raise KeyError(name)
+
             @property
             def metadata(self):
                 return self._metadata

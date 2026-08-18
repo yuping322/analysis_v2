@@ -68,10 +68,22 @@ DIMENSION_KEYWORDS = {
     "会计质量(Accounting)": ["accrual", "quality", "accounting", "earnings_quality"],
     "交易活跃(Activity)": ["turnover", "activity", "amt", "dollar_volume"],
     "技术摆动(Oscillator)": ["rsi", "macd", "bband", "oscillat", "william", "cci"],
-    "流动性偿债(Liquidity)": ["liquid", "liquidity", "current_ratio", "quick_ratio", "cash_ratio"],
+    "流动性偿债(Liquidity)": [
+        "liquid",
+        "liquidity",
+        "current_ratio",
+        "quick_ratio",
+        "cash_ratio",
+    ],
     "运营效率(Efficiency)": ["efficiency", "turnover_asset", "asset_turn"],
     "现金流质量(CashFlow)": ["cashflow", "fcf", "ocf", "cf_", "cash_flow"],
-    "分析师预期(Analyst)": ["analyst", "estimates", "rating", "target_price", "consensus"],
+    "分析师预期(Analyst)": [
+        "analyst",
+        "estimates",
+        "rating",
+        "target_price",
+        "consensus",
+    ],
 }
 
 
@@ -82,7 +94,8 @@ def load_daily_factors_by_year(year: int) -> pd.DataFrame:
         return pd.DataFrame()
 
     date_dirs = sorted(
-        d for d in os.listdir(year_dir)
+        d
+        for d in os.listdir(year_dir)
         if os.path.isdir(os.path.join(year_dir, d)) and d.count("-") == 2
     )
     if not date_dirs:
@@ -106,14 +119,21 @@ def load_daily_factors_by_year(year: int) -> pd.DataFrame:
                     first = False
                 else:
                     common = set(all_dfs[-1].columns) & set(df.columns)
-                    key_cols = [c for c in ("instrument", "date", "trade_date", "symbol")
-                                if c in common]
+                    key_cols = [
+                        c
+                        for c in ("instrument", "date", "trade_date", "symbol")
+                        if c in common
+                    ]
                     if key_cols:
                         for k in key_cols:
                             if k in all_dfs[-1].columns and k in df.columns:
                                 if all_dfs[-1][k].dtype != df[k].dtype:
-                                    all_dfs[-1][k] = pd.to_datetime(all_dfs[-1][k]).dt.strftime('%Y-%m-%d')
-                                    df[k] = pd.to_datetime(df[k]).dt.strftime('%Y-%m-%d')
+                                    all_dfs[-1][k] = pd.to_datetime(
+                                        all_dfs[-1][k]
+                                    ).dt.strftime("%Y-%m-%d")
+                                    df[k] = pd.to_datetime(df[k]).dt.strftime(
+                                        "%Y-%m-%d"
+                                    )
                         all_dfs[-1] = all_dfs[-1].merge(df, on=key_cols, how="outer")
                     else:
                         for col in df.columns:
@@ -126,7 +146,9 @@ def load_daily_factors_by_year(year: int) -> pd.DataFrame:
         return pd.DataFrame()
 
     full = pd.concat(all_dfs, ignore_index=True)
-    print(f"  {year}: {len(full):,} rows, {full.shape[1]} cols ({time.time()-t0:.0f}s)")
+    print(
+        f"  {year}: {len(full):,} rows, {full.shape[1]} cols ({time.time() - t0:.0f}s)"
+    )
     return full
 
 
@@ -136,10 +158,14 @@ def load_factor_catalog() -> pd.DataFrame:
     return pd.DataFrame()
 
 
-def get_dimension_factors(df: pd.DataFrame, dim_name: str, factor_catalog: pd.DataFrame | None = None) -> list[str]:
+def get_dimension_factors(
+    df: pd.DataFrame, dim_name: str, factor_catalog: pd.DataFrame | None = None
+) -> list[str]:
     """获取某维度的候选代理因子列名。"""
     if factor_catalog is not None and not factor_catalog.empty:
-        catalog_factors = factor_catalog[factor_catalog["dimension"] == dim_name]["factor"].tolist()
+        catalog_factors = factor_catalog[factor_catalog["dimension"] == dim_name][
+            "factor"
+        ].tolist()
         avail = [c for c in catalog_factors if c in df.columns]
         if len(avail) >= 1:
             return avail
@@ -156,10 +182,26 @@ def get_dimension_factors(df: pd.DataFrame, dim_name: str, factor_catalog: pd.Da
         return matched
 
     # Fallback: return top-20 numeric columns with lowest NaN ratio
-    meta_cols = {"instrument", "symbol", "date", "trade_date",
-                  "close", "open", "high", "low", "volume", "amount",
-                  "is_suspended", "is_st", "risk_flag", "date_norm", "date_str"}
-    numeric = [c for c in df.select_dtypes(include=[np.number]).columns if c not in meta_cols]
+    meta_cols = {
+        "instrument",
+        "symbol",
+        "date",
+        "trade_date",
+        "close",
+        "open",
+        "high",
+        "low",
+        "volume",
+        "amount",
+        "is_suspended",
+        "is_st",
+        "risk_flag",
+        "date_norm",
+        "date_str",
+    }
+    numeric = [
+        c for c in df.select_dtypes(include=[np.number]).columns if c not in meta_cols
+    ]
     # Sort by NaN ratio (ascending) so best-coverage columns come first
     nan_ratios = {c: df[c].isna().mean() if c in df.columns else 1.0 for c in numeric}
     numeric_sorted = sorted(numeric, key=lambda c: nan_ratios[c])
@@ -191,14 +233,19 @@ def compute_dim_zscore(df_day: pd.DataFrame, factor_cols: list[str]) -> pd.Serie
     return sum(z_list) / len(z_list)
 
 
-def compute_daily_alpha_for_year(year_df: pd.DataFrame, dim_factor_cols: dict) -> list[dict]:
+def compute_daily_alpha_for_year(
+    year_df: pd.DataFrame, dim_factor_cols: dict
+) -> list[dict]:
     """Compute daily alpha for each dimension."""
     dates_sorted = sorted(year_df["date_norm"].unique())
     daily_records = []
     t0 = time.time()
     for i, date in enumerate(dates_sorted):
         if i % 50 == 0:
-            print(f"    [{i}/{len(dates_sorted)}] {pd.Timestamp(date).date()} ({time.time()-t0:.0f}s)", flush=True)
+            print(
+                f"    [{i}/{len(dates_sorted)}] {pd.Timestamp(date).date()} ({time.time() - t0:.0f}s)",
+                flush=True,
+            )
         day_df = year_df[year_df["date_norm"] == date]
         if "future_return_1d" not in day_df.columns:
             continue
@@ -225,21 +272,25 @@ def compute_daily_alpha_for_year(year_df: pd.DataFrame, dim_factor_cols: dict) -
             row[dim_name] = alpha
         if len(row) > 1:
             daily_records.append(row)
-    print(f"    [{len(dates_sorted)}/{len(dates_sorted)}] done ({time.time()-t0:.0f}s) - {len(daily_records)} days")
+    print(
+        f"    [{len(dates_sorted)}/{len(dates_sorted)}] done ({time.time() - t0:.0f}s) - {len(daily_records)} days"
+    )
     return daily_records
 
 
-def process_year(year: int, fr_df: pd.DataFrame | None, factor_catalog: pd.DataFrame) -> pd.DataFrame:
+def process_year(
+    year: int, fr_df: pd.DataFrame | None, factor_catalog: pd.DataFrame
+) -> pd.DataFrame:
     """Process one year: load data, compute daily alpha, save interim."""
     interim_path = os.path.join(OUTPUT_DIR, f"daily_alpha_{year}.csv")
     if os.path.exists(interim_path):
         sz = os.path.getsize(interim_path)
-        print(f"  >> {year}: skip (interim exists, {sz/1024:.0f} KB)")
+        print(f"  >> {year}: skip (interim exists, {sz / 1024:.0f} KB)")
         return pd.read_csv(interim_path)
 
-    print(f"\n  {'='*60}")
+    print(f"\n  {'=' * 60}")
     print(f"  Processing {year}")
-    print(f"  {'='*60}")
+    print(f"  {'=' * 60}")
 
     # Step 1: load factor data
     full = load_daily_factors_by_year(year)
@@ -277,10 +328,15 @@ def process_year(year: int, fr_df: pd.DataFrame | None, factor_catalog: pd.DataF
         if not fr_year.empty:
             full["date_str"] = full["date_norm"].dt.strftime("%Y-%m-%d")
             fr_year["date_str"] = fr_year["date"].dt.strftime("%Y-%m-%d")
-            full = full.merge(fr_year[[id_col, "date_str", "future_return_1d"]],
-                              on=[id_col, "date_str"], how="left")
+            full = full.merge(
+                fr_year[[id_col, "date_str", "future_return_1d"]],
+                on=[id_col, "date_str"],
+                how="left",
+            )
             filled = full["future_return_1d"].notna().sum()
-            print(f"  future_return_1d: {filled:,}/{len(full):,} ({filled/len(full):.1%})")
+            print(
+                f"  future_return_1d: {filled:,}/{len(full):,} ({filled / len(full):.1%})"
+            )
 
     # Select dimension factors
     dim_factor_cols = {}
@@ -291,7 +347,9 @@ def process_year(year: int, fr_df: pd.DataFrame | None, factor_catalog: pd.DataF
         dim_factor_cols[dim] = cols
     active_dims = sum(1 for v in dim_factor_cols.values() if v)
     total_factors = sum(len(v) for v in dim_factor_cols.values())
-    print(f"  dims: {active_dims}/{len(DIMENSIONS)} active, {total_factors} proxy factors total")
+    print(
+        f"  dims: {active_dims}/{len(DIMENSIONS)} active, {total_factors} proxy factors total"
+    )
 
     # Compute daily alpha
     daily_records = compute_daily_alpha_for_year(full, dim_factor_cols)
@@ -312,9 +370,9 @@ def process_year(year: int, fr_df: pd.DataFrame | None, factor_catalog: pd.DataF
 
 def compute_monthly_summary(all_daily: pd.DataFrame):
     """Compute monthly aggregation + significance + rolling + correlation."""
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print("  Computing monthly summary + stats")
-    print(f"{'='*70}")
+    print(f"{'=' * 70}")
 
     daily_df = all_daily.sort_values("date").reset_index(drop=True)
     daily_df["date"] = pd.to_datetime(daily_df["date"])
@@ -329,7 +387,9 @@ def compute_monthly_summary(all_daily: pd.DataFrame):
 
     # t-test
     sig_matrix = pd.DataFrame(index=monthly_mean.index, columns=DIMENSIONS, dtype=bool)
-    pvalue_matrix = pd.DataFrame(index=monthly_mean.index, columns=DIMENSIONS, dtype=float)
+    pvalue_matrix = pd.DataFrame(
+        index=monthly_mean.index, columns=DIMENSIONS, dtype=float
+    )
     for dim in DIMENSIONS:
         if dim not in monthly_mean.columns:
             continue
@@ -354,67 +414,90 @@ def compute_monthly_summary(all_daily: pd.DataFrame):
         pos_months = (m > 0).sum()
         total_months = len(m)
         sig_months = int(sig_matrix[dim].sum()) if dim in sig_matrix.columns else 0
-        summary_rows.append({
-            "维度": dim,
-            "总月数": total_months,
-            "正alpha月数": pos_months,
-            "贡献率": pos_months / total_months,
-            "显著月数": sig_months,
-            "显著率": sig_months / total_months if total_months > 0 else 0,
-            "月均alpha": m.mean(),
-            "累计alpha": m.sum(),
-            "最佳月份": str(m.idxmax()),
-            "最佳alpha": m.max(),
-        })
+        summary_rows.append(
+            {
+                "维度": dim,
+                "总月数": total_months,
+                "正alpha月数": pos_months,
+                "贡献率": pos_months / total_months,
+                "显著月数": sig_months,
+                "显著率": sig_months / total_months if total_months > 0 else 0,
+                "月均alpha": m.mean(),
+                "累计alpha": m.sum(),
+                "最佳月份": str(m.idxmax()),
+                "最佳alpha": m.max(),
+            }
+        )
 
     summary_df = pd.DataFrame(summary_rows)
 
     # Rolling 12-month
-    rolling_alpha = daily_df.set_index("date")[DIMENSIONS].rolling(
-        window=252, min_periods=120
-    ).mean().resample("ME").mean()
-    rolling_count = daily_df.set_index("date")[DIMENSIONS].rolling(
-        window=252, min_periods=120
-    ).count().resample("ME").mean()
+    rolling_alpha = (
+        daily_df.set_index("date")[DIMENSIONS]
+        .rolling(window=252, min_periods=120)
+        .mean()
+        .resample("ME")
+        .mean()
+    )
+    rolling_count = (
+        daily_df.set_index("date")[DIMENSIONS]
+        .rolling(window=252, min_periods=120)
+        .count()
+        .resample("ME")
+        .mean()
+    )
 
     # Correlation
     corr_matrix = monthly_mean[DIMENSIONS].corr()
 
     # Save
-    summary_df.to_csv(os.path.join(OUTPUT_DIR, "historical_alpha_summary_v2.csv"), index=False)
+    summary_df.to_csv(
+        os.path.join(OUTPUT_DIR, "historical_alpha_summary_v2.csv"), index=False
+    )
     monthly_mean.to_csv(os.path.join(OUTPUT_DIR, "historical_alpha_monthly_v2.csv"))
     monthly_se.to_csv(os.path.join(OUTPUT_DIR, "historical_alpha_monthly_se_v2.csv"))
     sig_matrix.to_csv(os.path.join(OUTPUT_DIR, "historical_alpha_significance_v2.csv"))
     pvalue_matrix.to_csv(os.path.join(OUTPUT_DIR, "historical_alpha_pvalues_v2.csv"))
     rolling_alpha.to_csv(os.path.join(OUTPUT_DIR, "historical_alpha_rolling_v2.csv"))
-    rolling_count.to_csv(os.path.join(OUTPUT_DIR, "historical_alpha_rolling_count_v2.csv"))
+    rolling_count.to_csv(
+        os.path.join(OUTPUT_DIR, "historical_alpha_rolling_count_v2.csv")
+    )
     corr_matrix.to_csv(os.path.join(OUTPUT_DIR, "historical_alpha_correlation_v2.csv"))
-    daily_df.to_csv(os.path.join(OUTPUT_DIR, "historical_alpha_daily_v2.csv"), index=False)
+    daily_df.to_csv(
+        os.path.join(OUTPUT_DIR, "historical_alpha_daily_v2.csv"), index=False
+    )
 
     # Print
-    print(f"\n  {'维度':<24s} {'月数':>4s} {'正月':>4s} {'贡献率':>7s} {'显著月':>5s} {'月均alpha':>8s} {'累计alpha':>8s}")
+    print(
+        f"\n  {'维度':<24s} {'月数':>4s} {'正月':>4s} {'贡献率':>7s} {'显著月':>5s} {'月均alpha':>8s} {'累计alpha':>8s}"
+    )
     print("  " + "-" * 70)
     for _, r in summary_df.iterrows():
-        print(f"  {r['维度']:<24s} {r['总月数']:>4d} {r['正alpha月数']:>4d} "
-              f"{r['贡献率']:>6.1%} {r['显著月数']:>5d} {r['月均alpha']:>+7.4f} {r['累计alpha']:>+7.4f}")
+        print(
+            f"  {r['维度']:<24s} {r['总月数']:>4d} {r['正alpha月数']:>4d} "
+            f"{r['贡献率']:>6.1%} {r['显著月数']:>5d} {r['月均alpha']:>+7.4f} {r['累计alpha']:>+7.4f}"
+        )
 
     print(f"\n  Output: {OUTPUT_DIR}/")
     for fname in [
-        "historical_alpha_summary_v2.csv", "historical_alpha_monthly_v2.csv",
-        "historical_alpha_significance_v2.csv", "historical_alpha_pvalues_v2.csv",
-        "historical_alpha_rolling_v2.csv", "historical_alpha_correlation_v2.csv",
+        "historical_alpha_summary_v2.csv",
+        "historical_alpha_monthly_v2.csv",
+        "historical_alpha_significance_v2.csv",
+        "historical_alpha_pvalues_v2.csv",
+        "historical_alpha_rolling_v2.csv",
+        "historical_alpha_correlation_v2.csv",
         "historical_alpha_daily_v2.csv",
     ]:
         fpath = os.path.join(OUTPUT_DIR, fname)
         sz = os.path.getsize(fpath) if os.path.exists(fpath) else 0
-        print(f"  {'OK' if sz else '--'} {fname} ({sz/1024:.0f} KB)")
+        print(f"  {'OK' if sz else '--'} {fname} ({sz / 1024:.0f} KB)")
 
 
 def main():
-    print(f"  {'#'*70}")
+    print(f"  {'#' * 70}")
     print(f"  #  10-Year Historical Alpha Analysis ({min(YEARS)}-{max(YEARS)})")
     print(f"  #  Output: {OUTPUT_DIR}")
-    print(f"  {'#'*70}")
+    print(f"  {'#' * 70}")
 
     # Load future_return_1d once
     fr_df = None
@@ -422,7 +505,9 @@ def main():
         fr_df = pd.read_parquet(FR_PATH)
         fr_df["date"] = pd.to_datetime(fr_df["date"])
         fr_years = sorted(fr_df["date"].dt.year.unique())
-        print(f"\n  future_return_1d: {len(fr_df):,} rows, years {fr_years[0]}-{fr_years[-1]}")
+        print(
+            f"\n  future_return_1d: {len(fr_df):,} rows, years {fr_years[0]}-{fr_years[-1]}"
+        )
     else:
         print("\n  WARN: future_return_1d.parquet not found!")
 
@@ -442,12 +527,14 @@ def main():
 
     # Combine
     daily_combined = pd.concat(all_daily, ignore_index=True)
-    print(f"\n  {'='*60}")
+    print(f"\n  {'=' * 60}")
     print(f"  Combined: {len(daily_combined)} trading days")
     daily_combined["date"] = pd.to_datetime(daily_combined["date"])
     print(f"  Range: {daily_combined['date'].min()} -> {daily_combined['date'].max()}")
 
-    daily_combined.to_csv(os.path.join(OUTPUT_DIR, "daily_alpha_all_years.csv"), index=False)
+    daily_combined.to_csv(
+        os.path.join(OUTPUT_DIR, "daily_alpha_all_years.csv"), index=False
+    )
 
     compute_monthly_summary(daily_combined)
 
@@ -455,4 +542,4 @@ def main():
 if __name__ == "__main__":
     t_start = time.time()
     main()
-    print(f"\n  Total time: {(time.time()-t_start)/60:.1f} min")
+    print(f"\n  Total time: {(time.time() - t_start) / 60:.1f} min")

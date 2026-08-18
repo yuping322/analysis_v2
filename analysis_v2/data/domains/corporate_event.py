@@ -22,7 +22,7 @@ class CorporateEventDataMixin(DomainMixin):
         end_date: str | None = None,
         **kwargs: Any,
     ) -> pd.DataFrame:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         where: dict[str, Any] = {}
         if symbol is not None:

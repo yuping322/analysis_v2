@@ -42,8 +42,11 @@ def compute_smallcap_lowvol_index(
     factor_returns: dict[str, pd.Series],
     smallcap_lowvol_factors: list[str] | None = None,
 ) -> pd.Series:
-    valid = {k: v for k, v in factor_returns.items()
-             if smallcap_lowvol_factors is None or k in smallcap_lowvol_factors}
+    valid = {
+        k: v
+        for k, v in factor_returns.items()
+        if smallcap_lowvol_factors is None or k in smallcap_lowvol_factors
+    }
     if not valid:
         return pd.Series(dtype=float)
     df = pd.DataFrame(valid)
@@ -57,8 +60,11 @@ def analyze_smallcap_crowding(
     extreme_threshold: float = 0.8,
     window: int = 60,
 ) -> SmallCapCrowdingReport:
-    valid = {k: v for k, v in factor_returns.items()
-             if smallcap_lowvol_factors is None or k in smallcap_lowvol_factors}
+    valid = {
+        k: v
+        for k, v in factor_returns.items()
+        if smallcap_lowvol_factors is None or k in smallcap_lowvol_factors
+    }
     factor_list = list(valid.keys())
 
     if len(factor_list) < 2:
@@ -106,7 +112,9 @@ def analyze_smallcap_crowding(
 
     scenarios = _build_crash_scenarios(df, factor_list)
     crash_sim = _simulate_crash(avg_corr, current_corr)
-    mitigation = _build_mitigation_plan(current_corr, crowding_threshold, extreme_threshold)
+    mitigation = _build_mitigation_plan(
+        current_corr, crowding_threshold, extreme_threshold
+    )
 
     return SmallCapCrowdingReport(
         avg_correlation=avg_corr,
@@ -126,10 +134,15 @@ def analyze_smallcap_crowding(
 
 def _empty_report(factor_list: list[str]) -> SmallCapCrowdingReport:
     return SmallCapCrowdingReport(
-        avg_correlation=0.0, max_correlation=0.0, min_correlation=0.0,
-        current_correlation=0.0, crowding_days_pct=0.0,
-        extreme_crowding_days_pct=0.0, current_level="数据不足",
-        historical_scenarios=[], crash_simulation={"温和": 0, "中等": 0, "极端": 0},
+        avg_correlation=0.0,
+        max_correlation=0.0,
+        min_correlation=0.0,
+        current_correlation=0.0,
+        crowding_days_pct=0.0,
+        extreme_crowding_days_pct=0.0,
+        current_level="数据不足",
+        historical_scenarios=[],
+        crash_simulation={"温和": 0, "中等": 0, "极端": 0},
         mitigation_plan=["需要至少2个因子进行分析"],
         factor_list=factor_list,
     )
@@ -154,27 +167,29 @@ def _build_crash_scenarios(
             vol = float(sub.std() * np.sqrt(252))
             sharpe = float(sub.mean() / max(sub.std(), 1e-10) * np.sqrt(252))
 
-            top_factor = max(factor_list, key=lambda f: abs(
-                float((df.loc[start:end, f] + 1).prod() - 1)
-            ))
+            top_factor = max(
+                factor_list,
+                key=lambda f: abs(float((df.loc[start:end, f] + 1).prod() - 1)),
+            )
             top_ret = float((df.loc[start:end, top_factor] + 1).prod() - 1)
 
-            scenarios.append({
-                "period": label, "description": desc,
-                "equal_weight_return": round(ret * 100, 1),
-                "annualized_vol": round(vol * 100, 1),
-                "sharpe": round(sharpe, 2),
-                "worst_factor": top_factor,
-                "worst_factor_return": round(top_ret * 100, 1),
-            })
+            scenarios.append(
+                {
+                    "period": label,
+                    "description": desc,
+                    "equal_weight_return": round(ret * 100, 1),
+                    "annualized_vol": round(vol * 100, 1),
+                    "sharpe": round(sharpe, 2),
+                    "worst_factor": top_factor,
+                    "worst_factor_return": round(top_ret * 100, 1),
+                }
+            )
         except Exception:
             continue
     return scenarios
 
 
-def _simulate_crash(
-    avg_corr: float, current_corr: float
-) -> dict[str, float]:
+def _simulate_crash(avg_corr: float, current_corr: float) -> dict[str, float]:
     base_loss = 0.10
     multiplier = max(1.0, current_corr / max(avg_corr, 0.01))
     return {

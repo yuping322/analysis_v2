@@ -104,5 +104,3 @@ def compute_amihud_illiquidity(df: pd.DataFrame) -> pd.Series:
         .apply(lambda g: illiq.loc[g.index].rolling(20, min_periods=5).mean())
         .reset_index(level=0, drop=True)
     )
-
-

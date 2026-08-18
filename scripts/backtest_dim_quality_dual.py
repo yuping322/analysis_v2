@@ -21,7 +21,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", stream=sys.stderr)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    stream=sys.stderr,
+)
 logger = logging.getLogger("bt_dim_quality")
 
 from analysis_v2.core import FactorCache
@@ -43,7 +47,13 @@ class BTResult:
     n_days: int = 0
 
 
-def run_bt(close: pd.DataFrame, factor: pd.DataFrame, top_k: int = 30, rb_days: int = 20, cost_bp: float = 0.0) -> BTResult:
+def run_bt(
+    close: pd.DataFrame,
+    factor: pd.DataFrame,
+    top_k: int = 30,
+    rb_days: int = 20,
+    cost_bp: float = 0.0,
+) -> BTResult:
     common_syms = sorted(set(close.columns) & set(factor.columns))
     common_dates = sorted(set(close.index) & set(factor.index))
     close = close.loc[common_dates, common_syms].sort_index()
@@ -66,7 +76,7 @@ def run_bt(close: pd.DataFrame, factor: pd.DataFrame, top_k: int = 30, rb_days: 
             positions[i] = positions[i - 1]
             if cost_bp > 0 and i % rb_days == 0 and i > 0:
                 turnover = (np.abs(positions[i] - positions[i - 1])).sum() / 2
-                positions[i] *= (1 - cost_bp * turnover)
+                positions[i] *= 1 - cost_bp * turnover
     port_ret = (positions * daily_ret.values).sum(axis=1)
     eq = np.cumprod(1 + port_ret)
     running_max = np.maximum.accumulate(eq)
@@ -74,12 +84,21 @@ def run_bt(close: pd.DataFrame, factor: pd.DataFrame, top_k: int = 30, rb_days: 
     total_ret = eq[-1] - 1
     years = n / 252
     ann_ret = (1 + total_ret) ** (1 / years) - 1 if years > 0 else 0
-    sharpe = port_ret.mean() / port_ret.std() * np.sqrt(252) if port_ret.std() > 0 else 0
+    sharpe = (
+        port_ret.mean() / port_ret.std() * np.sqrt(252) if port_ret.std() > 0 else 0
+    )
     max_dd = dd.max()
     calmar = ann_ret / max_dd if max_dd > 0 else 0
     win_rate = (port_ret > 0).mean()
-    return BTResult(total_return=total_ret, annual_return=ann_ret, sharpe_ratio=sharpe,
-                    max_drawdown=max_dd, calmar_ratio=calmar, win_rate=win_rate, n_days=n)
+    return BTResult(
+        total_return=total_ret,
+        annual_return=ann_ret,
+        sharpe_ratio=sharpe,
+        max_drawdown=max_dd,
+        calmar_ratio=calmar,
+        win_rate=win_rate,
+        n_days=n,
+    )
 
 
 def main():
@@ -90,10 +109,15 @@ def main():
     gs_vol = cache.get("gs_rolling_volatility", START, END)
     ohlcv = cache.load_market_panel(START, END)
     close = ohlcv["close"]
-    logger.info("dim_quality: %s, gs_rolling_vol: %s, close: %s", dim_q.shape, gs_vol.shape, close.shape)
+    logger.info(
+        "dim_quality: %s, gs_rolling_vol: %s, close: %s",
+        dim_q.shape,
+        gs_vol.shape,
+        close.shape,
+    )
 
     best_ic_only = dim_q.rank(axis=1, pct=True).clip(0.01, 0.99)
-    low_vol_only = (1 - gs_vol.rank(axis=1, pct=True).clip(0.01, 0.99))
+    low_vol_only = 1 - gs_vol.rank(axis=1, pct=True).clip(0.01, 0.99)
     dual = best_ic_only.add(low_vol_only, fill_value=0) / 2
     dual_norm = dual.rank(axis=1, pct=True).clip(0.01, 0.99)
 
@@ -111,18 +135,26 @@ def main():
         results[label] = bt
 
     rp = OUT_DIR / "dim_quality_dual_backtest.md"
-    lines = ["# dim_quality ± gs_rolling_volatility — Backtest (2018-2026, top-30, 20d rebalance)",
-             f"\nGenerated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}\n",
-             "| Strategy | Ann.Ret | Sharpe | MaxDD | Calmar | WinRate | Days |",
-             "|----------|:------:|:-----:|:----:|:-----:|:------:|:---:|"]
+    lines = [
+        "# dim_quality ± gs_rolling_volatility — Backtest (2018-2026, top-30, 20d rebalance)",
+        f"\nGenerated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}\n",
+        "| Strategy | Ann.Ret | Sharpe | MaxDD | Calmar | WinRate | Days |",
+        "|----------|:------:|:-----:|:----:|:-----:|:------:|:---:|",
+    ]
     for label in labels:
         bt = results[label]
-        lines.append(f"| {label} | {bt.annual_return*100:+.2f}% | {bt.sharpe_ratio:+.2f} | {bt.max_drawdown*100:.2f}% | {bt.calmar_ratio:+.2f} | {bt.win_rate:.3f} | {bt.n_days} |")
+        lines.append(
+            f"| {label} | {bt.annual_return * 100:+.2f}% | {bt.sharpe_ratio:+.2f} | {bt.max_drawdown * 100:.2f}% | {bt.calmar_ratio:+.2f} | {bt.win_rate:.3f} | {bt.n_days} |"
+        )
 
     lines.append("\n### Note\n")
-    lines.append(f"- `gs_rolling_volatility` has {gs_vol.shape[0]} dates of data (limited coverage)")
+    lines.append(
+        f"- `gs_rolling_volatility` has {gs_vol.shape[0]} dates of data (limited coverage)"
+    )
     lines.append(f"- `dim_quality` has {dim_q.shape[0]} dates of data")
-    lines.append("- Dual factor uses equal-weight rank composite (handles NaN by falling through)")
+    lines.append(
+        "- Dual factor uses equal-weight rank composite (handles NaN by falling through)"
+    )
     lines.append("- No transaction costs")
 
     rp.write_text("\n".join(lines), encoding="utf-8")

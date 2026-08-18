@@ -90,7 +90,9 @@ class ReturnDecomposer:
 
             # 分解
             beta_return = float(np.mean(bench.values * beta))
-            theme_idx = 2 if theme_exposures is not None and not theme_exposures.empty else None
+            theme_idx = (
+                2 if theme_exposures is not None and not theme_exposures.empty else None
+            )
             if theme_idx is not None and len(model.params) > theme_idx:
                 theme_beta_return = float(
                     np.mean(
@@ -111,7 +113,11 @@ class ReturnDecomposer:
 
         except Exception:
             # 如果 statsmodels 不可用或用简单方法
-            beta = float(np.cov(port.values, bench.values)[0, 1] / np.var(bench.values)) if np.var(bench.values) > 1e-15 else 0.0
+            beta = (
+                float(np.cov(port.values, bench.values)[0, 1] / np.var(bench.values))
+                if np.var(bench.values) > 1e-15
+                else 0.0
+            )
             alpha = float(np.mean(port.values) - beta * np.mean(bench.values))
             beta_return = beta * float(np.mean(bench.values))
             structure_alpha = alpha

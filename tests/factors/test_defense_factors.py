@@ -183,6 +183,7 @@ ORIGINAL_FACTORS = {
 
 # ── 1. 注册完整性 ─────────────────────────────────
 
+
 class TestFactorRegistration:
     """验证所有 ORIGINAL_FACTORS 名可在 FactorRegistry 中解析。"""
 
@@ -206,26 +207,37 @@ class TestFactorRegistration:
             except Exception:
                 pass
         total = len(ORIGINAL_FACTORS)
-        assert found == total, f"Found {found}/{total} ({100*found/total:.1f}%)"
+        assert found == total, f"Found {found}/{total} ({100 * found / total:.1f}%)"
 
     def test_new_event_factors_registered(self):
         """验证新增的 event 因子已注册。"""
-        for name in ["block_volume_ratio", "block_signal",
-                      "dt_buy_sell_ratio", "dt_strength", "dt_appearances_20d"]:
+        for name in [
+            "block_volume_ratio",
+            "block_signal",
+            "dt_buy_sell_ratio",
+            "dt_strength",
+            "dt_appearances_20d",
+        ]:
             f = FR.get(name)
             assert hasattr(f, "compute"), f"{name} missing compute()"
 
     def test_new_macro_factors_registered(self):
         """验证新增的 macro 因子已注册。"""
-        for name in ["macro_rate_beta_60", "macro_rate_beta_120",
-                      "macro_spread_beta_60", "macro_spread_beta_120",
-                      "macro_shibor_beta_60", "macro_shibor_beta_120",
-                      "macro_defensive_composite"]:
+        for name in [
+            "macro_rate_beta_60",
+            "macro_rate_beta_120",
+            "macro_spread_beta_60",
+            "macro_spread_beta_120",
+            "macro_shibor_beta_60",
+            "macro_shibor_beta_120",
+            "macro_defensive_composite",
+        ]:
             f = FR.get(name)
             assert hasattr(f, "compute"), f"{name} missing compute()"
 
 
 # ── 2. 别名解析 ───────────────────────────────────
+
 
 class TestSentAliases:
     """验证 sent_* 别名正确解析到 defense_* 因子。"""
@@ -256,7 +268,9 @@ class TestSentAliases:
             alias_f = FR.get(alias)
             canon_f = FR.get(canonical)
             # Should be the same FactorBase instance (aliases point to same registration)
-            assert alias_f.name == canon_f.name,                     f"Alias {alias} != canonical {canonical}"
+            assert alias_f.name == canon_f.name, (
+                f"Alias {alias} != canonical {canonical}"
+            )
 
     def test_sent_limit_proximity_resolves(self):
         """sent_limit_proximity 来自 defense_sentiment_ext.py。"""
@@ -267,6 +281,7 @@ class TestSentAliases:
 
 # ── 3. 无前视偏差 ─────────────────────────────────
 
+
 class TestNoLookaheadBias:
     """验证所有新因子实现中无 shift(-1) 前视偏差。"""
 
@@ -274,6 +289,7 @@ class TestNoLookaheadBias:
         """检查模块中所有 compute 方法是否有 shift(-1)。"""
         import inspect
         import importlib as il
+
         mod = il.import_module(module_path)
         violations = []
         for name, obj in inspect.getmembers(mod, inspect.isclass):
@@ -301,12 +317,13 @@ class TestNoLookaheadBias:
 
 # ── 4. 公式数值验证（合成数据）─────────────────────
 
+
 class TestDefenseEventFormulas:
     """验证 event 因子公式与评估管线一致。"""
 
     def test_block_signal_formula(self):
         """block_signal = -block_premium_rate (where block_count > 0).
-        
+
         匹配 evaluate_defense_alpha_theme.py L564:
             panels["block_signal"] = (-panels["block_premium_rate"].where(
                 panels["block_count"] > 0)).fillna(0)
@@ -322,7 +339,7 @@ class TestDefenseEventFormulas:
 
     def test_block_volume_ratio_formula(self):
         """block_volume_ratio = block_volume / total_volume.
-        
+
         匹配 evaluate_defense_alpha_theme.py L569:
             vol_ratio = panels["block_volume"].fillna(0) / v.replace(0, np.nan)
         """
@@ -338,13 +355,11 @@ class TestDefenseEventFormulas:
         assert np.isnan(ratio.iloc[0]) or ratio.iloc[0] == 0.0
         # Non-zero case
         ratio2 = block_vol.iloc[1:] / total_vol.iloc[1:]
-        pd.testing.assert_series_equal(
-            ratio2, expected.iloc[1:], check_dtype=False
-        )
+        pd.testing.assert_series_equal(ratio2, expected.iloc[1:], check_dtype=False)
 
     def test_dt_buy_sell_ratio_formula(self):
         """dt_buy_sell_ratio = dt_buy_amount / dt_sell_amount.
-        
+
         匹配 evaluate_defense_alpha_theme.py L620:
             panels["dt_buy_sell_ratio"] = safe_div(buy, sell.replace(0, np.nan))
         """
@@ -358,7 +373,7 @@ class TestDefenseEventFormulas:
 
     def test_dt_strength_formula(self):
         """dt_strength = dt_net_amount / dt_buy_amount.
-        
+
         匹配 evaluate_defense_alpha_theme.py L625:
             panels["dt_strength"] = safe_div(net, buy.replace(0, np.nan))
         """
@@ -372,7 +387,7 @@ class TestDefenseEventFormulas:
 
     def test_dt_appearances_20d_formula(self):
         """dt_appearances_20d = dt_appearances.rolling(20, min_periods=5).sum().
-        
+
         匹配 evaluate_defense_alpha_theme.py L637:
             panels["dt_appearances_20d"] = panels["dt_appearances"].rolling(20, min_periods=5).sum()
         """
@@ -389,7 +404,7 @@ class TestDefenseMacroFormulas:
 
     def test_macro_rate_beta_formula(self):
         """macro_rate_beta = cov(rets, rate_change) / var(rate_change).
-        
+
         匹配 evaluate_defense_alpha_theme.py L938:
             beta_rate = cov.div(var_rate.values[:, None], axis=0)
         """
@@ -438,37 +453,57 @@ class TestDefenseMacroFormulas:
 
 # ── 5. 因子类完整性 ────────────────────────────────
 
+
 class TestFactorClasses:
     """验证 FactorBase 子类结构完整性。"""
 
     def test_new_event_classes_have_compute(self):
         from analysis_v2.factors.defense_event import (
-            BlockVolumeRatioFactor, BlockSignalFactor,
-            DtBuySellRatioFactor, DtStrengthFactor, DtAppearances20dFactor,
+            BlockVolumeRatioFactor,
+            BlockSignalFactor,
+            DtBuySellRatioFactor,
+            DtStrengthFactor,
+            DtAppearances20dFactor,
         )
-        for cls in [BlockVolumeRatioFactor, BlockSignalFactor,
-                     DtBuySellRatioFactor, DtStrengthFactor, DtAppearances20dFactor]:
+
+        for cls in [
+            BlockVolumeRatioFactor,
+            BlockSignalFactor,
+            DtBuySellRatioFactor,
+            DtStrengthFactor,
+            DtAppearances20dFactor,
+        ]:
             assert hasattr(cls, "compute"), f"{cls.__name__} missing compute"
             assert hasattr(cls, "name"), f"{cls.__name__} missing name"
             assert hasattr(cls, "category"), f"{cls.__name__} missing category"
 
     def test_new_macro_classes_have_compute(self):
         from analysis_v2.factors.defense_macro import (
-            MacroRateBeta60Factor, MacroRateBeta120Factor,
-            MacroSpreadBeta60Factor, MacroSpreadBeta120Factor,
-            MacroShiborBeta60Factor, MacroShiborBeta120Factor,
+            MacroRateBeta60Factor,
+            MacroRateBeta120Factor,
+            MacroSpreadBeta60Factor,
+            MacroSpreadBeta120Factor,
+            MacroShiborBeta60Factor,
+            MacroShiborBeta120Factor,
             MacroDefensiveCompositeFactor,
         )
-        for cls in [MacroRateBeta60Factor, MacroRateBeta120Factor,
-                     MacroSpreadBeta60Factor, MacroSpreadBeta120Factor,
-                     MacroShiborBeta60Factor, MacroShiborBeta120Factor,
-                     MacroDefensiveCompositeFactor]:
+
+        for cls in [
+            MacroRateBeta60Factor,
+            MacroRateBeta120Factor,
+            MacroSpreadBeta60Factor,
+            MacroSpreadBeta120Factor,
+            MacroShiborBeta60Factor,
+            MacroShiborBeta120Factor,
+            MacroDefensiveCompositeFactor,
+        ]:
             assert hasattr(cls, "compute"), f"{cls.__name__} missing compute"
             assert hasattr(cls, "name"), f"{cls.__name__} missing name"
             assert hasattr(cls, "category"), f"{cls.__name__} missing category"
 
 
 # ── 6. 模块导入完整性 ──────────────────────────────
+
 
 class TestModuleImport:
     """验证所有 defense 模块可正常导入。"""

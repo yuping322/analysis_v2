@@ -250,7 +250,7 @@ def run_equal_weight(
     """全部因子等权 baseline."""
     portfolio = pd.Series(0.0, index=returns.index, name="equal_weight")
     n = len(factors)
-    for name, panel in factors.items():
+    for _name, panel in factors.items():
         ls = compute_portfolio_return(panel, returns)
         portfolio = portfolio.add(ls / n, fill_value=0.0)
     return portfolio
@@ -300,9 +300,7 @@ def run() -> dict:
     date_sets = [set(f.index) for f in factors.values()] + [set(returns.index)]
     common_dates = sorted(set.intersection(*date_sets))
     if len(common_dates) < TRAIN_DAYS + HOLD_DAYS:
-        print(
-            f"  数据不足: {len(common_dates)} 天 (需要 >={TRAIN_DAYS + HOLD_DAYS})"
-        )
+        print(f"  数据不足: {len(common_dates)} 天 (需要 >={TRAIN_DAYS + HOLD_DAYS})")
         return {}
 
     returns = returns.loc[common_dates]
@@ -340,14 +338,16 @@ def run() -> dict:
     rows = []
     for name, res in results.items():
         m = res["metrics"]
-        rows.append({
-            "Strategy": name,
-            "AnnRet": f"{m['ann_ret'] * 100:.2f}%",
-            "Sharpe": f"{m['sharpe']:.2f}",
-            "IC": f"{m['ic'] * 100:.4f}%",
-            "IR": f"{m['ir']:.2f}",
-            "MDD": f"{m['max_dd'] * 100:.2f}%",
-        })
+        rows.append(
+            {
+                "Strategy": name,
+                "AnnRet": f"{m['ann_ret'] * 100:.2f}%",
+                "Sharpe": f"{m['sharpe']:.2f}",
+                "IC": f"{m['ic'] * 100:.4f}%",
+                "IR": f"{m['ir']:.2f}",
+                "MDD": f"{m['max_dd'] * 100:.2f}%",
+            }
+        )
     df = pd.DataFrame(rows)
     print_table(df.set_index("Strategy"), title="Top-K 动量轮动 对比")
 
@@ -366,10 +366,7 @@ def run() -> dict:
         top3 = cnt.most_common(5)
         n_periods = len(res["history"])
         n_valid = sum(1 for p in res["history"] if p)
-        print(
-            f"  {name}: {n_valid}/{n_periods} 期选中, "
-            f"Top-5 频次: {top3}"
-        )
+        print(f"  {name}: {n_valid}/{n_periods} 期选中, Top-5 频次: {top3}")
 
     # 9. 保存
     run_id = f"fuse_10_topk_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}"
@@ -416,11 +413,18 @@ def run() -> dict:
     lines.append("")
     (out_dir / "report.md").write_text("\n".join(lines))
 
-    summary({
-        "最佳 Sharpe": max(rows, key=lambda r: float(r["Sharpe"]))["Strategy"],
-        "最佳 AnnRet": max(rows, key=lambda r: float(r["AnnRet"].rstrip("%")))["Strategy"],
-        "最小 MDD": min(rows, key=lambda r: float(r["MDD"].rstrip("%")))["Strategy"],
-    }, title="各维度最优")
+    summary(
+        {
+            "最佳 Sharpe": max(rows, key=lambda r: float(r["Sharpe"]))["Strategy"],
+            "最佳 AnnRet": max(rows, key=lambda r: float(r["AnnRet"].rstrip("%")))[
+                "Strategy"
+            ],
+            "最小 MDD": min(rows, key=lambda r: float(r["MDD"].rstrip("%")))[
+                "Strategy"
+            ],
+        },
+        title="各维度最优",
+    )
 
     print(f"\n  结果已保存: {out_dir}/result.json")
     print(f"  报告已保存: {out_dir}/report.md")

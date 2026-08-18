@@ -32,7 +32,9 @@ def test_chinese_does_not_garble() -> None:
 
 
 def test_emoji_preserved() -> None:
-    html_str = md_to_html("# 测试\n| 维度 | FDR显著 |\n|------|:------:|\n| A | ✅ |\n| B | ❌ |")
+    html_str = md_to_html(
+        "# 测试\n| 维度 | FDR显著 |\n|------|:------:|\n| A | ✅ |\n| B | ❌ |"
+    )
     assert "✅" in html_str
     assert "❌" in html_str
 
@@ -47,9 +49,9 @@ def test_table_alignment_parsed() -> None:
     html_str = md_to_html(md)
     assert "<table>" in html_str
     assert "<thead>" in html_str
-    assert 'text-align:center' in html_str
-    assert 'text-align:right' in html_str
-    assert 'text-align:left' in html_str
+    assert "text-align:center" in html_str
+    assert "text-align:right" in html_str
+    assert "text-align:left" in html_str
     assert "<th" in html_str and "<td" in html_str
     assert "alpha" in html_str
 
@@ -117,7 +119,6 @@ def test_html_escape_in_text() -> None:
     assert "<script>alert" not in html_str
     assert "&lt;script&gt;alert" in html_str
     assert "&lt;/script&gt;" in html_str
-
 
 
 def test_h2_and_h3() -> None:

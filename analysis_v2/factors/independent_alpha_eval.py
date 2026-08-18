@@ -19,9 +19,7 @@ from .macro_base import MacroFactorBase
 logger = logging.getLogger(__name__)
 
 
-def _read_series(
-    df: pd.DataFrame | None, column: str
-) -> pd.Series:
+def _read_series(df: pd.DataFrame | None, column: str) -> pd.Series:
     if df is None or df.empty:
         return pd.Series(dtype=float)
     if column in df.columns:
@@ -82,9 +80,7 @@ class IndependentAlphaCorrFactor(MacroFactorBase):
                 if ser.empty:
                     continue
                 f_ret = ser.diff()
-                df = pd.DataFrame(
-                    {"eq": eq_ret, "f": f_ret}
-                ).dropna()
+                df = pd.DataFrame({"eq": eq_ret, "f": f_ret}).dropna()
                 if len(df) < 120:
                     continue
                 rolling_corr = df["eq"].rolling(60).corr(df["f"])

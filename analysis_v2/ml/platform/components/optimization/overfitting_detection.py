@@ -45,17 +45,32 @@ class OverfittingDetector:
 
         ic_decay = (val_ic - holdout_ic) / abs(val_ic) if abs(val_ic) > 1e-8 else np.nan
         sharpe_decay = (
-            (val_metrics["sharpe"] - holdout_metrics["sharpe"]) / abs(val_metrics["sharpe"])
-            if abs(val_metrics["sharpe"]) > 1e-8 else np.nan
+            (val_metrics["sharpe"] - holdout_metrics["sharpe"])
+            / abs(val_metrics["sharpe"])
+            if abs(val_metrics["sharpe"]) > 1e-8
+            else np.nan
         )
 
-        ic_verdict = "PASS" if ic_decay < 0.2 else "WARNING" if ic_decay < 0.4 else "FAIL"
-        sharpe_verdict = "PASS" if sharpe_decay < 0.2 else "WARNING" if sharpe_decay < 0.4 else "FAIL"
+        ic_verdict = (
+            "PASS" if ic_decay < 0.2 else "WARNING" if ic_decay < 0.4 else "FAIL"
+        )
+        sharpe_verdict = (
+            "PASS"
+            if sharpe_decay < 0.2
+            else "WARNING"
+            if sharpe_decay < 0.4
+            else "FAIL"
+        )
 
         result = {
-            "val_ic": val_ic, "holdout_ic": holdout_ic, "ic_decay": ic_decay, "ic_verdict": ic_verdict,
-            "val_sharpe": val_metrics["sharpe"], "holdout_sharpe": holdout_metrics["sharpe"],
-            "sharpe_decay": sharpe_decay, "sharpe_verdict": sharpe_verdict,
+            "val_ic": val_ic,
+            "holdout_ic": holdout_ic,
+            "ic_decay": ic_decay,
+            "ic_verdict": ic_verdict,
+            "val_sharpe": val_metrics["sharpe"],
+            "holdout_sharpe": holdout_metrics["sharpe"],
+            "sharpe_decay": sharpe_decay,
+            "sharpe_verdict": sharpe_verdict,
         }
         logger.info(f"\nValidation IC: {val_ic:.4f}")
         logger.info(f"Holdout IC: {holdout_ic:.4f}")
@@ -69,22 +84,32 @@ class OverfittingDetector:
         report_lines = [
             "=" * 80,
             "Overfitting Detection Report",
-            "=" * 80, "",
-            "【Out-of-Sample Decay Test】", "",
+            "=" * 80,
+            "",
+            "【Out-of-Sample Decay Test】",
+            "",
             f"Validation IC:  {oos_decay_result['val_ic']:.4f}",
             f"Holdout IC:     {oos_decay_result['holdout_ic']:.4f}",
-            f"IC Decay:       {oos_decay_result['ic_decay'] * 100:.1f}% [{oos_decay_result['ic_verdict']}]", "",
+            f"IC Decay:       {oos_decay_result['ic_decay'] * 100:.1f}% [{oos_decay_result['ic_verdict']}]",
+            "",
             f"Validation Sharpe: {oos_decay_result['val_sharpe']:.2f}",
             f"Holdout Sharpe:    {oos_decay_result['holdout_sharpe']:.2f}",
-            f"Sharpe Decay:      {oos_decay_result['sharpe_decay'] * 100:.1f}% [{oos_decay_result['sharpe_verdict']}]", "",
-            "【Interpretation】", "",
+            f"Sharpe Decay:      {oos_decay_result['sharpe_decay'] * 100:.1f}% [{oos_decay_result['sharpe_verdict']}]",
+            "",
+            "【Interpretation】",
+            "",
             "Decay < 20%:  Normal (PASS)",
             "Decay 20-40%: Mild overfitting (WARNING)",
-            "Decay > 40%:  Severe overfitting (FAIL)", "",
+            "Decay > 40%:  Severe overfitting (FAIL)",
+            "",
         ]
         overall_verdict = (
-            "PASS" if oos_decay_result["ic_verdict"] == "PASS" and oos_decay_result["sharpe_verdict"] == "PASS"
-            else "WARNING" if "FAIL" not in [oos_decay_result["ic_verdict"], oos_decay_result["sharpe_verdict"]]
+            "PASS"
+            if oos_decay_result["ic_verdict"] == "PASS"
+            and oos_decay_result["sharpe_verdict"] == "PASS"
+            else "WARNING"
+            if "FAIL"
+            not in [oos_decay_result["ic_verdict"], oos_decay_result["sharpe_verdict"]]
             else "FAIL"
         )
         report_lines.append(f"【Overall Verdict】: {overall_verdict}")

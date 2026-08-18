@@ -31,7 +31,7 @@ def cleanup(dry_run: bool = True):
 
     # 1. 空文件扫描
     print(f"{'[DRY-RUN]' if dry_run else '[EXEC]'} Scanning for empty parquet files...")
-    for root, dirs, files in os.walk(FACTOR_CACHE_DIR):
+    for root, _dirs, files in os.walk(FACTOR_CACHE_DIR):
         for f in files:
             fp = os.path.join(root, f)
 

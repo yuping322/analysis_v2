@@ -48,13 +48,21 @@ FACTOR_NAMES = [
 ]
 
 
-def compute_str(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+def compute_str(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     return -close.pct_change(window) / delta
 
 
 def _metrics(ret: pd.Series) -> dict[str, float]:
     if len(ret) < 5:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "calmar": 0.0, "win_rate": 0.0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "calmar": 0.0,
+            "win_rate": 0.0,
+        }
     ann_ret = float(ret.mean() * 252)
     ann_std = float(ret.std() * np.sqrt(252))
     sharpe = ann_ret / ann_std if ann_std > 1e-8 else 0.0
@@ -71,7 +79,9 @@ def _metrics(ret: pd.Series) -> dict[str, float]:
     }
 
 
-def daily_cross_sectional_ic(factor: pd.DataFrame, returns: pd.DataFrame, min_stocks: int = 30) -> pd.Series:
+def daily_cross_sectional_ic(
+    factor: pd.DataFrame, returns: pd.DataFrame, min_stocks: int = 30
+) -> pd.Series:
     common_dates = factor.index.intersection(returns.index)
     common_syms = factor.columns.intersection(returns.columns)
     vals = []
@@ -86,7 +96,9 @@ def daily_cross_sectional_ic(factor: pd.DataFrame, returns: pd.DataFrame, min_st
     return pd.Series(index=common_dates, data=vals)
 
 
-def _build_industry_dummies(symbols: list[str], industry_map: dict[str, str]) -> pd.DataFrame:
+def _build_industry_dummies(
+    symbols: list[str], industry_map: dict[str, str]
+) -> pd.DataFrame:
     """Build one-hot industry dummies for a set of symbols."""
     ind_series = pd.Series({s: industry_map.get(s, "Unknown") for s in symbols})
     return pd.get_dummies(ind_series, prefix="ind_")
@@ -188,8 +200,10 @@ def rolling_portfolio(
                 ic_vals[name] = float(ic_clean.mean()) if len(ic_clean) > 0 else 0.0
             pos_w = {k: max(v, 0.0) for k, v in ic_vals.items()}
             total = sum(pos_w.values())
-            weights = {k: v / total for k, v in pos_w.items()} if total > 1e-10 else (
-                {n: 1.0 / len(factor_panels) for n in factor_panels}
+            weights = (
+                {k: v / total for k, v in pos_w.items()}
+                if total > 1e-10
+                else ({n: 1.0 / len(factor_panels) for n in factor_panels})
             )
         else:
             n = len(factor_panels)
@@ -266,9 +280,13 @@ def main():
     has_industry = False
     if isinstance(ind_raw, pd.DataFrame) and not ind_raw.empty:
         sym_col = "symbol" if "symbol" in ind_raw.columns else ind_raw.columns[0]
-        ind_col = "industry_l1" if "industry_l1" in ind_raw.columns else ind_raw.columns[1]
+        ind_col = (
+            "industry_l1" if "industry_l1" in ind_raw.columns else ind_raw.columns[1]
+        )
         ind_clean = ind_raw[[sym_col, ind_col]].dropna()
-        industry_map = dict(zip(ind_clean[sym_col].str.lower(), ind_clean[ind_col], strict=False))
+        industry_map = dict(
+            zip(ind_clean[sym_col].str.lower(), ind_clean[ind_col], strict=False)
+        )
         has_industry = True
         n_unq = ind_clean[ind_col].nunique()
         print(f"  industry: {len(industry_map)} symbols, {n_unq} industries")
@@ -283,7 +301,9 @@ def main():
         for dt_str, df_ in val.items():
             df = df_.copy()
             df["symbol"] = df["symbol"].str.lower()
-            market_cap_data[dt_str] = df[["symbol", "market_cap", "circulating_market_cap"]]
+            market_cap_data[dt_str] = df[
+                ["symbol", "market_cap", "circulating_market_cap"]
+            ]
         has_mcap = True
     else:
         print("  WARNING: 无市值数据, 尝试加载 alternative")
@@ -339,9 +359,11 @@ def main():
         neutral_panels[name] = neu_rk
         orig_rk = rank_standardize(panel)
         panels[name] = orig_rk
-        corr_before_after = panel.stack().corr(neu.stack()) if (
-            panel.notna().sum().sum() > 0 and neu.notna().sum().sum() > 0
-        ) else 0.0
+        corr_before_after = (
+            panel.stack().corr(neu.stack())
+            if (panel.notna().sum().sum() > 0 and neu.notna().sum().sum() > 0)
+            else 0.0
+        )
         print(f"  {name}: 中性化前后秩相关系数 = {corr_before_after:.4f}")
 
     # ── 7. Rolling backtest ──
@@ -350,10 +372,14 @@ def main():
     eq_ret = rolling_portfolio(panels, returns, TRAIN_WIN, HOLD_WIN, method="equal")
     print(f"  Baseline(原始等权):       {len(eq_ret)} 个交易日")
 
-    neu_eq_ret = rolling_portfolio(neutral_panels, returns, TRAIN_WIN, HOLD_WIN, method="equal")
+    neu_eq_ret = rolling_portfolio(
+        neutral_panels, returns, TRAIN_WIN, HOLD_WIN, method="equal"
+    )
     print(f"  中性化+等权:              {len(neu_eq_ret)} 个交易日")
 
-    neu_ic_ret = rolling_portfolio(neutral_panels, returns, TRAIN_WIN, HOLD_WIN, method="ic_weight")
+    neu_ic_ret = rolling_portfolio(
+        neutral_panels, returns, TRAIN_WIN, HOLD_WIN, method="ic_weight"
+    )
     print(f"  中性化+IC加权:            {len(neu_ic_ret)} 个交易日")
 
     if eq_ret.empty and neu_eq_ret.empty:
@@ -373,29 +399,36 @@ def main():
 
     results_df = pd.DataFrame(
         {
-            "指标": ["年化收益", "夏普比", "最大回撤", "卡玛比", "胜率", "与市场相关性"],
+            "指标": [
+                "年化收益",
+                "夏普比",
+                "最大回撤",
+                "卡玛比",
+                "胜率",
+                "与市场相关性",
+            ],
             "Baseline(原始等权)": [
-                f"{eq_m['ann_ret']*100:.2f}%",
+                f"{eq_m['ann_ret'] * 100:.2f}%",
                 f"{eq_m['sharpe']:.3f}",
-                f"{eq_m['mdd']*100:.2f}%",
+                f"{eq_m['mdd'] * 100:.2f}%",
                 f"{eq_m['calmar']:.3f}",
-                f"{eq_m['win_rate']*100:.1f}%",
+                f"{eq_m['win_rate'] * 100:.1f}%",
                 f"{eq_beta:.4f}",
             ],
             "中性化+等权": [
-                f"{neu_eq_m['ann_ret']*100:.2f}%",
+                f"{neu_eq_m['ann_ret'] * 100:.2f}%",
                 f"{neu_eq_m['sharpe']:.3f}",
-                f"{neu_eq_m['mdd']*100:.2f}%",
+                f"{neu_eq_m['mdd'] * 100:.2f}%",
                 f"{neu_eq_m['calmar']:.3f}",
-                f"{neu_eq_m['win_rate']*100:.1f}%",
+                f"{neu_eq_m['win_rate'] * 100:.1f}%",
                 f"{neu_eq_beta:.4f}",
             ],
             "中性化+IC加权": [
-                f"{neu_ic_m['ann_ret']*100:.2f}%",
+                f"{neu_ic_m['ann_ret'] * 100:.2f}%",
                 f"{neu_ic_m['sharpe']:.3f}",
-                f"{neu_ic_m['mdd']*100:.2f}%",
+                f"{neu_ic_m['mdd'] * 100:.2f}%",
                 f"{neu_ic_m['calmar']:.3f}",
-                f"{neu_ic_m['win_rate']*100:.1f}%",
+                f"{neu_ic_m['win_rate'] * 100:.1f}%",
                 f"{neu_ic_beta:.4f}",
             ],
         }
@@ -411,12 +444,14 @@ def main():
         neu_ic = eval_engine.ic(neutral_panels[name], returns, min_stocks=MIN_STOCKS)
         raw_mean = float(raw_ic.dropna().mean()) if len(raw_ic.dropna()) > 0 else 0.0
         neu_mean = float(neu_ic.dropna().mean()) if len(neu_ic.dropna()) > 0 else 0.0
-        ic_comparison.append({
-            "因子": name,
-            "原始IC": f"{raw_mean:.4f}",
-            "中性化IC": f"{neu_mean:.4f}",
-            "变化": f"{neu_mean - raw_mean:+.4f}",
-        })
+        ic_comparison.append(
+            {
+                "因子": name,
+                "原始IC": f"{raw_mean:.4f}",
+                "中性化IC": f"{neu_mean:.4f}",
+                "变化": f"{neu_mean - raw_mean:+.4f}",
+            }
+        )
     ic_df = pd.DataFrame(ic_comparison)
     print_table(ic_df, "因子 IC 变化")
 
@@ -480,21 +515,27 @@ def main():
             f"| {row['指标']} | {row['Baseline(原始等权)']} | "
             f"{row['中性化+等权']} | {row['中性化+IC加权']} |"
         )
-    report_lines.extend([
-        "",
-        "## 结论",
-        "",
-        f"- 与市场相关性: Baseline {eq_beta:.4f} → 中性化+等权 {neu_eq_beta:.4f} → 中性化+IC加权 {neu_ic_beta:.4f}",
-        f"- Beta 降低: {eq_beta - neu_eq_beta:+.4f} (等权), {eq_beta - neu_ic_beta:+.4f} (IC加权)",
-        f"- Sharpe 变化: {eq_m['sharpe']:.3f} → {neu_eq_m['sharpe']:.3f} (等权), → {neu_ic_m['sharpe']:.3f} (IC加权)",
-    ])
+    report_lines.extend(
+        [
+            "",
+            "## 结论",
+            "",
+            f"- 与市场相关性: Baseline {eq_beta:.4f} → 中性化+等权 {neu_eq_beta:.4f} → 中性化+IC加权 {neu_ic_beta:.4f}",
+            f"- Beta 降低: {eq_beta - neu_eq_beta:+.4f} (等权), {eq_beta - neu_ic_beta:+.4f} (IC加权)",
+            f"- Sharpe 变化: {eq_m['sharpe']:.3f} → {neu_eq_m['sharpe']:.3f} (等权), → {neu_ic_m['sharpe']:.3f} (IC加权)",
+        ]
+    )
     (out_dir / "report.md").write_text("\n".join(report_lines))
 
     print(f"\n结果已保存: {result_path}")
     print(f"  耗时: {time.time() - t0:.1f}s")
     print("\n结论:")
-    print(f"  Beta: {eq_beta:.4f} → {neu_eq_beta:.4f} (等权), → {neu_ic_beta:.4f} (IC加权)")
-    print(f"  Sharpe: {eq_m['sharpe']:.3f} → {neu_eq_m['sharpe']:.3f} (等权), → {neu_ic_m['sharpe']:.3f} (IC加权)")
+    print(
+        f"  Beta: {eq_beta:.4f} → {neu_eq_beta:.4f} (等权), → {neu_ic_beta:.4f} (IC加权)"
+    )
+    print(
+        f"  Sharpe: {eq_m['sharpe']:.3f} → {neu_eq_m['sharpe']:.3f} (等权), → {neu_ic_m['sharpe']:.3f} (IC加权)"
+    )
 
 
 if __name__ == "__main__":

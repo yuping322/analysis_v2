@@ -7,6 +7,7 @@ Covers:
   - gate_stats attached to output DataFrame
   - kwargs passthrough for gate thresholds
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -31,7 +32,9 @@ class TestRegimeGate:
         rng = np.random.default_rng(1)
         rets = rng.normal(0.0005, 0.015, (120, 50))
         prices = (1 + rets).cumprod(axis=0)
-        return pd.DataFrame(prices, index=dates, columns=[f"S{i:04d}" for i in range(50)])
+        return pd.DataFrame(
+            prices, index=dates, columns=[f"S{i:04d}" for i in range(50)]
+        )
 
     @pytest.fixture
     def panic_close(self):
@@ -45,7 +48,9 @@ class TestRegimeGate:
         for i in range(120):
             rets[i, :45] = -abs(rets[i, :45])  # 90% negative
         prices = (1 + rets).cumprod(axis=0)
-        return pd.DataFrame(prices, index=dates, columns=[f"S{i:04d}" for i in range(50)])
+        return pd.DataFrame(
+            prices, index=dates, columns=[f"S{i:04d}" for i in range(50)]
+        )
 
     @pytest.fixture
     def vol_spike_close(self):
@@ -57,7 +62,9 @@ class TestRegimeGate:
         # Last 5 days: 4x normal vol
         rets[-5:] = rng.normal(0.0005, 0.06, (5, 50))
         prices = (1 + rets).cumprod(axis=0)
-        return pd.DataFrame(prices, index=dates, columns=[f"S{i:04d}" for i in range(50)])
+        return pd.DataFrame(
+            prices, index=dates, columns=[f"S{i:04d}" for i in range(50)]
+        )
 
     def test_gate_defaults_exist(self, strategy):
         """Contract: gate parameters are accessible as class attributes."""
@@ -82,7 +89,8 @@ class TestRegimeGate:
     def test_gate_vol_spike(self, strategy, vol_spike_close):
         """Vol spike > 2.5x baseline: gate should close."""
         is_safe, info = strategy._check_market_gate(
-            vol_spike_close, len(vol_spike_close) - 1)
+            vol_spike_close, len(vol_spike_close) - 1
+        )
         # vol_ratio should be > 2.5
         assert info["vol_ratio"] > 2.5
         assert is_safe is False
@@ -90,7 +98,8 @@ class TestRegimeGate:
     def test_gate_insufficient_history(self, strategy):
         """Short history (<60d): gate remains open by default."""
         small = pd.DataFrame(
-            np.random.randn(10, 50), columns=[f"S{i:04d}" for i in range(50)])
+            np.random.randn(10, 50), columns=[f"S{i:04d}" for i in range(50)]
+        )
         is_safe, _ = strategy._check_market_gate(small, 5)
         assert is_safe is True
 
@@ -101,11 +110,13 @@ class TestRegimeGate:
         rng = np.random.default_rng(42)
         close = pd.DataFrame(
             rng.lognormal(0.0005, 0.015, (120, 50)).cumprod(axis=0),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         dummy = pd.DataFrame(
             rng.normal(0, 0.02, (120, 50)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         factor_panels = {
             "dmi": dummy.abs(),
@@ -114,8 +125,7 @@ class TestRegimeGate:
             "crowding_davol20": dummy,
             "prosperity_yoy": dummy,
         }
-        weights = strategy.generate(
-            factor_panels, close, use_market_gate=True)
+        weights = strategy.generate(factor_panels, close, use_market_gate=True)
         assert isinstance(weights, pd.DataFrame)
         assert len(weights) > 0
 
@@ -126,11 +136,13 @@ class TestRegimeGate:
         rng = np.random.default_rng(42)
         close = pd.DataFrame(
             rng.lognormal(0.0005, 0.015, (120, 50)).cumprod(axis=0),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         dummy = pd.DataFrame(
             rng.normal(0, 0.02, (120, 50)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         factor_panels = {
             "dmi": dummy.abs(),
@@ -139,8 +151,7 @@ class TestRegimeGate:
             "crowding_davol20": dummy,
             "prosperity_yoy": dummy,
         }
-        weights = strategy.generate(
-            factor_panels, close, use_market_gate=True)
+        weights = strategy.generate(factor_panels, close, use_market_gate=True)
         assert "gate_stats" in weights.attrs
         assert len(weights.attrs["gate_stats"]) > 0
 
@@ -149,5 +160,6 @@ class TestRegimeGate:
         # Normal threshold (0.25) would close gate on panic data,
         # but if we set threshold to 0.01 (very low), gate stays open
         is_safe, _ = strategy._check_market_gate(
-            panic_close, len(panic_close) - 1, breadth_threshold=0.01)
+            panic_close, len(panic_close) - 1, breadth_threshold=0.01
+        )
         assert is_safe is True

@@ -8,6 +8,7 @@ from analysis_v2.signals.base import SignalBase
 def _get_factors():
     from analysis_v2.indicators.quant_lab_factors import bbic, process_factor
     from analysis_v2.indicators.quant_lab_factors import turnover as turn_func
+
     return {
         "bbic": bbic,
         "process_factor": process_factor,
@@ -24,13 +25,30 @@ class S1EnsEqualPvSignal(SignalBase):
         super().__init__(data_source)
 
     def detect(self, symbol, end_date=None):
-        return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        return pd.DataFrame(
+            columns=["date", "type", "direction", "strength", "metadata"]
+        )
 
-    def compute_panel(self, close, open=None, high=None, low=None, volume=None, amount=None, turnover=None, start=None, end=None, index_close=None, **kwargs):
+    def compute_panel(
+        self,
+        close,
+        open=None,
+        high=None,
+        low=None,
+        volume=None,
+        amount=None,
+        turnover=None,
+        start=None,
+        end=None,
+        index_close=None,
+        **kwargs,
+    ):
         f = _get_factors()
         pf = f["process_factor"]
         tu = pf(f["turn_func"](turnover, 10))
-        ema120 = (close > close.ewm(span=120, adjust=False).mean()).astype(float) * 2 - 1
+        ema120 = (close > close.ewm(span=120, adjust=False).mean()).astype(
+            float
+        ) * 2 - 1
         bb = (f["bbic"](close, 20) > 0).astype(float) * 2 - 1
         gate = (ema120 + bb) * 0.5
         score = -tu * gate

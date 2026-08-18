@@ -17,6 +17,7 @@ class TestRefDiffValidation:
 
     def test_ref_negative_n_raises(self):
         from analysis_v2.factors.expression.functions import REF
+
         s = pd.Series([1.0, 2.0, 3.0])
         with pytest.raises(ValueError, match="REF: n must be >= 0"):
             REF(s, -1)
@@ -24,12 +25,14 @@ class TestRefDiffValidation:
     def test_ref_zero_n_works(self):
         """REF with n=0 should return the series itself (shift 0)."""
         from analysis_v2.factors.expression.functions import REF
+
         s = pd.Series([1.0, 2.0, 3.0])
         result = REF(s, 0)
         pd.testing.assert_series_equal(result, s)
 
     def test_ref_positive_n_works(self):
         from analysis_v2.factors.expression.functions import REF
+
         s = pd.Series([1.0, 2.0, 3.0])
         result = REF(s, 1)
         expected = pd.Series([np.nan, 1.0, 2.0])
@@ -37,12 +40,14 @@ class TestRefDiffValidation:
 
     def test_diff_negative_n_raises(self):
         from analysis_v2.factors.expression.functions import DIFF
+
         s = pd.Series([1.0, 2.0, 3.0])
         with pytest.raises(ValueError, match="DIFF: n must be >= 0"):
             DIFF(s, -1)
 
     def test_diff_zero_n_works(self):
         from analysis_v2.factors.expression.functions import DIFF
+
         s = pd.Series([1.0, 2.0, 5.0])
         result = DIFF(s, 0)
         expected = pd.Series([0.0, 0.0, 0.0])
@@ -51,6 +56,7 @@ class TestRefDiffValidation:
     def test_diff_large_n_works(self):
         """DIFF with n larger than series length should return NaN."""
         from analysis_v2.factors.expression.functions import DIFF
+
         s = pd.Series([1.0, 2.0, 3.0])
         result = DIFF(s, 10)
         assert result.isna().all()
@@ -58,6 +64,7 @@ class TestRefDiffValidation:
     def test_ref_large_n_works(self):
         """REF with n larger than series length should return all NaN."""
         from analysis_v2.factors.expression.functions import REF
+
         s = pd.Series([1.0, 2.0, 3.0])
         result = REF(s, 10)
         assert result.isna().all()
@@ -69,6 +76,7 @@ class TestEveryExistNaN:
     def test_every_all_nan_window(self):
         """EVERY with all-NaN window should return NaN."""
         from analysis_v2.factors.expression.functions import EVERY
+
         cond = pd.Series([np.nan, np.nan, np.nan, True, True])
         result = EVERY(cond, 3)
         # First 3: all NaN -> NaN
@@ -78,6 +86,7 @@ class TestEveryExistNaN:
 
     def test_exist_all_nan_window(self):
         from analysis_v2.factors.expression.functions import EXIST
+
         cond = pd.Series([np.nan, np.nan, np.nan, True, False])
         result = EXIST(cond, 3)
         assert pd.isna(result.iloc[2]), "All-NaN window -> NaN"
@@ -89,6 +98,7 @@ class TestEveryExistNaN:
     def test_every_mixed_nan(self):
         """EVERY with mixed NaN/True should evaluate over non-NaN."""
         from analysis_v2.factors.expression.functions import EVERY
+
         cond = pd.Series([True, np.nan, True, True, False])
         result = EVERY(cond, 3)
         # Window at idx 2: [True, NaN, True] -> True
@@ -98,6 +108,7 @@ class TestEveryExistNaN:
 
     def test_exist_mixed_nan(self):
         from analysis_v2.factors.expression.functions import EXIST
+
         cond = pd.Series([False, np.nan, False, True, False])
         result = EXIST(cond, 3)
         # Window at idx 2: [False, NaN, False] -> False
@@ -112,6 +123,7 @@ class TestCrossNaNTolerance:
     def test_cross_first_row_is_false(self):
         """First row should be False, not NaN."""
         from analysis_v2.factors.expression.functions import CROSS
+
         x = pd.Series([1.0, 2.0, 3.0, 4.0])
         y = pd.Series([2.0, 2.0, 2.0, 2.0])
         result = CROSS(x, y)
@@ -124,6 +136,7 @@ class TestCrossNaNTolerance:
     def test_cross_with_nan_input(self):
         """CROSS with NaN should return False for NaN rows."""
         from analysis_v2.factors.expression.functions import CROSS
+
         x = pd.Series([np.nan, 1.0, 2.0, 3.0])
         y = pd.Series([np.nan, 2.0, 2.0, 2.0])
         result = CROSS(x, y)
@@ -139,6 +152,7 @@ class TestCrossNaNTolerance:
     def test_cross_no_nan_at_end(self):
         """Last rows should not unexpectedly become NaN."""
         from analysis_v2.factors.expression.functions import CROSS
+
         x = pd.Series(range(10), dtype=float)
         y = pd.Series([4.0] * 10)
         result = CROSS(x, y)
@@ -152,6 +166,7 @@ class TestBollingerConsistency:
 
     def test_upper_ge_lower(self):
         from analysis_v2.factors.expression.functions import boll_upper, boll_lower
+
         s = pd.Series(np.random.randn(50) + 100)
         upper = boll_upper(s, 20, 2.0)
         lower = boll_lower(s, 20, 2.0)
@@ -160,6 +175,7 @@ class TestBollingerConsistency:
 
     def test_boll_reproducible(self):
         from analysis_v2.factors.expression.functions import boll_upper, boll_lower
+
         s = pd.Series(np.random.randn(50) + 100)
         u1 = boll_upper(s, 20, 2.0)
         u2 = boll_upper(s, 20, 2.0)

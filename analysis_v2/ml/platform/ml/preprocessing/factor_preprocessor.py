@@ -98,16 +98,25 @@ def winsorize_cross_section(
         raise ValueError(f"指定的因子列不存在：{missing_factor_cols}")
 
     # 过滤掉非数值列（如行业分类列）
-    numeric_factor_cols = [c for c in factor_cols if c in df.columns and pd.api.types.is_numeric_dtype(df[c])]
+    numeric_factor_cols = [
+        c
+        for c in factor_cols
+        if c in df.columns and pd.api.types.is_numeric_dtype(df[c])
+    ]
     if len(numeric_factor_cols) < len(factor_cols):
         dropped = set(factor_cols) - set(numeric_factor_cols)
         import logging
-        logging.getLogger(__name__).info("winsorize_cross_section: 跳过非数值列 %s", dropped)
+
+        logging.getLogger(__name__).info(
+            "winsorize_cross_section: 跳过非数值列 %s", dropped
+        )
     if not numeric_factor_cols:
         return df.copy()
 
     # 验证必要列存在
-    missing = [c for c in ["date", "stock_id"] + numeric_factor_cols if c not in df.columns]
+    missing = [
+        c for c in ["date", "stock_id", *numeric_factor_cols] if c not in df.columns
+    ]
     if missing:
         raise ValueError(f"DataFrame 缺少以下列：{missing}")
 
@@ -121,7 +130,7 @@ def winsorize_cross_section(
         batch_size = n_factors  # 一次性处理
 
     for start in range(0, n_factors, batch_size):
-        batch_cols = numeric_factor_cols[start:start + batch_size]
+        batch_cols = numeric_factor_cols[start : start + batch_size]
         factor_arr = result[batch_cols].values.astype(float)  # (N, K_batch)
 
         for d in unique_dates:
@@ -137,7 +146,9 @@ def winsorize_cross_section(
                 lower = median - mad_multiplier * mad
                 upper = median + mad_multiplier * mad
                 X[:, valid_mad] = np.clip(
-                    X[:, valid_mad], lower[valid_mad], upper[valid_mad],
+                    X[:, valid_mad],
+                    lower[valid_mad],
+                    upper[valid_mad],
                 )
 
             factor_arr[mask] = X
@@ -277,8 +288,12 @@ def impute_factors(
     ]
 
     # 额外过滤：确保所有列都是数值类型
-    financial_cols = [c for c in financial_cols if pd.api.types.is_numeric_dtype(result[c])]
-    microstructure_cols = [c for c in microstructure_cols if pd.api.types.is_numeric_dtype(result[c])]
+    financial_cols = [
+        c for c in financial_cols if pd.api.types.is_numeric_dtype(result[c])
+    ]
+    microstructure_cols = [
+        c for c in microstructure_cols if pd.api.types.is_numeric_dtype(result[c])
+    ]
 
     # ------------------------------------------------------------------
     # 财务类因子：先按 (date, industry) 中位数填补，再退化为截面中位数
@@ -295,7 +310,7 @@ def impute_factors(
         )
 
         for start in range(0, n_fin, fin_batch_size):
-            batch_fin = financial_cols[start:start + fin_batch_size]
+            batch_fin = financial_cols[start : start + fin_batch_size]
             fin_arr = result[batch_fin].values.astype(float)
 
             for d in unique_dates:
@@ -348,7 +363,7 @@ def impute_factors(
         micro_batch_size = batch_size if batch_size > 0 else n_micro
 
         for start in range(0, n_micro, micro_batch_size):
-            batch_micro = microstructure_cols[start:start + micro_batch_size]
+            batch_micro = microstructure_cols[start : start + micro_batch_size]
             micro_arr = result_sorted[batch_micro].values.astype(float)
 
             for s in unique_stocks:
@@ -411,8 +426,7 @@ def _rank_series(s: pd.Series) -> pd.Series:
     result = s.copy()
     # rank 仅对非 NaN 值计算，NaN 保持 NaN
     ranks = s.rank(method="average", na_option="keep")
-    result = ranks / (n + 1) - 0.5
-    return result
+    return ranks / (n + 1) - 0.5
 
 
 def _zscore_series(s: pd.Series, eps: float) -> pd.Series:
@@ -503,7 +517,7 @@ def standardize_factors(
         return df.copy(), df.copy()
 
     # 验证必要列存在
-    missing = [c for c in ["date", "stock_id"] + factor_cols if c not in df.columns]
+    missing = [c for c in ["date", "stock_id", *factor_cols] if c not in df.columns]
     if missing:
         raise ValueError(f"DataFrame 缺少以下列：{missing}")
 
@@ -519,7 +533,7 @@ def standardize_factors(
     unique_dates = np.unique(date_codes)
 
     for start in range(0, n_factors, batch_size):
-        batch = factor_cols[start:start + batch_size]
+        batch = factor_cols[start : start + batch_size]
         factor_arr = df[batch].values.astype(float)  # (N, K_batch)
         rank_arr = np.full_like(factor_arr, np.nan)
         zscore_arr = np.full_like(factor_arr, np.nan)
@@ -637,7 +651,9 @@ def add_temporal_features(
 
     # Filter to numeric columns that actually exist
     valid_factor_cols = [
-        c for c in factor_cols if c in df.columns and pd.api.types.is_numeric_dtype(df[c])
+        c
+        for c in factor_cols
+        if c in df.columns and pd.api.types.is_numeric_dtype(df[c])
     ]
     if not valid_factor_cols:
         return df.copy(), []
@@ -675,16 +691,14 @@ def add_temporal_features(
     hist_mean = grp_all.transform(
         lambda x: x.shift(1).rolling(26, min_periods=1).mean()
     )
-    hist_std = grp_all.transform(
-        lambda x: x.shift(1).rolling(26, min_periods=1).std()
-    )
+    hist_std = grp_all.transform(lambda x: x.shift(1).rolling(26, min_periods=1).std())
     zscore = (df_sorted[valid_factor_cols] - hist_mean) / (hist_std + 1e-8)
     zscore.columns = [f"{c}_zscore" for c in zscore.columns]
     new_cols.extend(zscore.columns.tolist())
     new_frames.append(zscore)
 
     if new_frames:
-        df_sorted = pd.concat([df_sorted] + new_frames, axis=1)
+        df_sorted = pd.concat([df_sorted, *new_frames], axis=1)
 
     # Restore panel order expected by downstream stages.
     df_sorted = df_sorted.sort_values(["date", "stock_id"]).reset_index(drop=True)
@@ -832,8 +846,7 @@ def _wls_ridge_residual(
         # 矩阵奇异时退化为最小二乘
         gamma, _, _, _ = np.linalg.lstsq(A, BtWy, rcond=None)
 
-    residual = y - B @ gamma
-    return residual
+    return y - B @ gamma
 
 
 # ---------------------------------------------------------------------------
@@ -851,6 +864,7 @@ def _check_kalman() -> bool:
         _KF_IMPORT_ATTEMPTED = True
         try:
             import pykalman  # noqa: F401
+
             _KF_AVAILABLE = True
         except ImportError:
             _KF_AVAILABLE = False
@@ -862,7 +876,9 @@ def _ema_filter(s: pd.Series, span: int = 20) -> pd.Series:
     return s.ewm(span=span, adjust=False).mean()
 
 
-def _kalman_smooth_series(s: pd.Series, obs_var: float = 1.0, trans_var: float = 0.01) -> pd.Series:
+def _kalman_smooth_series(
+    s: pd.Series, obs_var: float = 1.0, trans_var: float = 0.01
+) -> pd.Series:
     """Apply a causal 1D Kalman filter to one time series.
 
     State transition: x_t = x_{t-1} + N(0, trans_var)
@@ -921,7 +937,10 @@ def kalman_filter_factors(
     use_kalman = _check_kalman()
     if not use_kalman:
         import logging
-        logging.getLogger(__name__).info("pykalman not installed, using EMA(span=%d) as fallback", ema_span)
+
+        logging.getLogger(__name__).info(
+            "pykalman not installed, using EMA(span=%d) as fallback", ema_span
+        )
 
     for col in factor_cols:
         if col not in result.columns or not pd.api.types.is_numeric_dtype(result[col]):
@@ -929,10 +948,14 @@ def kalman_filter_factors(
 
         def _denoise_stock(s: pd.Series) -> pd.Series:
             if use_kalman:
-                return _kalman_smooth_series(s, obs_var=observation_variance, trans_var=transition_variance)
+                return _kalman_smooth_series(
+                    s, obs_var=observation_variance, trans_var=transition_variance
+                )
             return _ema_filter(s, span=ema_span)
 
-        result[col] = result.groupby("stock_id", sort=False)[col].transform(_denoise_stock)
+        result[col] = result.groupby("stock_id", sort=False)[col].transform(
+            _denoise_stock
+        )
 
     return result
 
@@ -1029,7 +1052,7 @@ def neutralize_factors(
     ]
 
     # 按日期分组处理
-    for date, group in df.groupby("date"):
+    for _date, group in df.groupby("date"):
         group_idx = group.index
 
         # ------------------------------------------------------------------

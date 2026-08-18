@@ -77,7 +77,7 @@ def get_stock_pool(
     if source is not None:
         ds = source
     else:
-        from .context import DataSourceContext  # noqa: PLC0415
+        from .context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
     date_str = date or ""

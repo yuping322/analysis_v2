@@ -27,7 +27,9 @@ class HTMLReport:
         brand: str = "QuantGPT",
     ):
         self.title = title
-        self.subtitle = subtitle or f"Generated at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+        self.subtitle = (
+            subtitle or f"Generated at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+        )
         self.brand = brand
         self._sections: list[str] = []
         self._chart_data: list[dict] = []  # For Chart.js initialization scripts
@@ -38,7 +40,7 @@ class HTMLReport:
 
     def add_summary_stats(self, cards: list[dict]) -> HTMLReport:
         """Add summary stat cards at the top.
-        
+
         cards: [{"label": "策略总数", "value": 43, "color": "#6366f1"}, ...]
         """
         items = "".join(
@@ -56,8 +58,8 @@ class HTMLReport:
 
     def add_category_cards(self, categories: list[dict]) -> HTMLReport:
         """Add category cards.
-        
-        categories: [{"id": "C1", "name": "市场异象类", "pass": 5, "total": 8, 
+
+        categories: [{"id": "C1", "name": "市场异象类", "pass": 5, "total": 8,
                        "warn": 2, "fail": 1, "na": 0, "color": "#6366f1"}, ...]
         """
         cards = ""
@@ -71,7 +73,7 @@ class HTMLReport:
                 f'<div class="cat-count">{cat["pass"]}/{cat["total"]} 通过</div>'
                 f'<div class="cat-bar"><div class="cat-bar-fill" style="width:{pass_rate:.0f}%;background:{color}"></div></div>'
                 f'<div class="cat-metrics">✅{cat["pass"]} ⚠️{cat.get("warn", 0)} ❌{cat.get("fail", 0)} —{cat.get("na", 0)}</div>'
-                f'</div>'
+                f"</div>"
             )
         self._sections.append(f'<div class="cat-grid">{cards}</div>')
         return self
@@ -90,7 +92,7 @@ class HTMLReport:
         height: str = "300px",
     ) -> HTMLReport:
         """Add a Chart.js bar chart.
-        
+
         datasets: [{"label": "实测Sharpe", "data": [...], "backgroundColor": [...]}, ...]
         """
         chart_config = {
@@ -109,9 +111,14 @@ class HTMLReport:
                 },
             },
         }
-        self._chart_data.append({
-            "id": chart_id, "config": chart_config, "title": title, "height": height,
-        })
+        self._chart_data.append(
+            {
+                "id": chart_id,
+                "config": chart_config,
+                "title": title,
+                "height": height,
+            }
+        )
         return self
 
     # ------------------------------------------------------------------
@@ -142,9 +149,14 @@ class HTMLReport:
                 },
             },
         }
-        self._chart_data.append({
-            "id": chart_id, "config": chart_config, "title": title, "height": height,
-        })
+        self._chart_data.append(
+            {
+                "id": chart_id,
+                "config": chart_config,
+                "title": title,
+                "height": height,
+            }
+        )
         return self
 
     # ------------------------------------------------------------------
@@ -162,30 +174,34 @@ class HTMLReport:
         height: str = "350px",
     ) -> HTMLReport:
         """Add a scatter chart.
-        
+
         scatter_data: [{"x": 0.8, "y": 0.75, "label": "策略名", "color": "#16a34a"}, ...]
         """
-        datasets = [{
-            "label": title,
-            "data": [{"x": d["x"], "y": d["y"]} for d in scatter_data],
-            "backgroundColor": [d.get("color", "#16a34a") for d in scatter_data],
-            "pointRadius": 6,
-            "type": "scatter",
-        }]
+        datasets = [
+            {
+                "label": title,
+                "data": [{"x": d["x"], "y": d["y"]} for d in scatter_data],
+                "backgroundColor": [d.get("color", "#16a34a") for d in scatter_data],
+                "pointRadius": 6,
+                "type": "scatter",
+            }
+        ]
         if show_trend:
             # y=x reference line
             xs = [d["x"] for d in scatter_data if d.get("x") is not None]
             if xs:
                 min_x, max_x = min(xs), max(xs)
-                datasets.append({
-                    "label": "y=x",
-                    "data": [{"x": min_x, "y": min_x}, {"x": max_x, "y": max_x}],
-                    "type": "line",
-                    "borderColor": "#94a3b8",
-                    "borderDash": [5, 5],
-                    "pointRadius": 0,
-                    "showLine": True,
-                })
+                datasets.append(
+                    {
+                        "label": "y=x",
+                        "data": [{"x": min_x, "y": min_x}, {"x": max_x, "y": max_x}],
+                        "type": "line",
+                        "borderColor": "#94a3b8",
+                        "borderDash": [5, 5],
+                        "pointRadius": 0,
+                        "showLine": True,
+                    }
+                )
         chart_config = {
             "type": "scatter",
             "data": {"datasets": datasets},
@@ -199,7 +215,9 @@ class HTMLReport:
                             "label": (
                                 "function(ctx) {"
                                 "  var data = ctx.dataset.data[ctx.dataIndex];"
-                                "  var label = " + json.dumps([d.get("label", "") for d in scatter_data]) + ";"
+                                "  var label = "
+                                + json.dumps([d.get("label", "") for d in scatter_data])
+                                + ";"
                                 "  return label[ctx.dataIndex] + ' (' + data.x.toFixed(3) + ', ' + data.y.toFixed(3) + ')';"
                                 "}"
                             ),
@@ -207,14 +225,25 @@ class HTMLReport:
                     },
                 },
                 "scales": {
-                    "x": {"title": {"display": True, "text": x_label}, "grid": {"color": "#e2e8f0"}},
-                    "y": {"title": {"display": True, "text": y_label}, "grid": {"color": "#e2e8f0"}},
+                    "x": {
+                        "title": {"display": True, "text": x_label},
+                        "grid": {"color": "#e2e8f0"},
+                    },
+                    "y": {
+                        "title": {"display": True, "text": y_label},
+                        "grid": {"color": "#e2e8f0"},
+                    },
                 },
             },
         }
-        self._chart_data.append({
-            "id": chart_id, "config": chart_config, "title": title, "height": height,
-        })
+        self._chart_data.append(
+            {
+                "id": chart_id,
+                "config": chart_config,
+                "title": title,
+                "height": height,
+            }
+        )
         return self
 
     # ------------------------------------------------------------------
@@ -246,17 +275,27 @@ class HTMLReport:
                 "elements": {"point": {"radius": 0}},
             },
         }
-        self._chart_data.append({
-            "id": chart_id, "config": chart_config, "title": title, "height": height,
-        })
+        self._chart_data.append(
+            {
+                "id": chart_id,
+                "config": chart_config,
+                "title": title,
+                "height": height,
+            }
+        )
         return self
 
     # ------------------------------------------------------------------
     # HTML table
     # ------------------------------------------------------------------
 
-    def add_table(self, title: str, headers: list[str], rows: list[list[str]],
-                  column_styles: list[str] | None = None) -> HTMLReport:
+    def add_table(
+        self,
+        title: str,
+        headers: list[str],
+        rows: list[list[str]],
+        column_styles: list[str] | None = None,
+    ) -> HTMLReport:
         """Add an HTML table section."""
         header_cells = "".join(f"<th>{h}</th>" for h in headers)
         body_rows = ""
@@ -269,8 +308,8 @@ class HTMLReport:
         table = (
             f'<div class="table-wrap">'
             f'<h2 class="section-title">{title}</h2>'
-            f'<table><thead><tr>{header_cells}</tr></thead>'
-            f'<tbody>{body_rows}</tbody></table></div>'
+            f"<table><thead><tr>{header_cells}</tr></thead>"
+            f"<tbody>{body_rows}</tbody></table></div>"
         )
         self._sections.append(table)
         return self
@@ -287,7 +326,7 @@ class HTMLReport:
             f'<span class="legend-item">'
             f'<span class="legend-dot" style="background:{it["color"]};'
             f'border:1px solid {it.get("border", it["color"])};"></span>'
-            f' {it["label"]}</span>'
+            f" {it['label']}</span>"
             for it in items
         )
         self._sections.append(f'<div class="legend">{legend_items}</div>')
@@ -315,13 +354,13 @@ class HTMLReport:
         for cd in self._chart_data:
             chart_canvases += (
                 f'<div class="chart-box">'
-                f'<h3>{cd["title"]}</h3>'
+                f"<h3>{cd['title']}</h3>"
                 f'<div style="height:{cd["height"]};">'
                 f'<canvas id="{cd["id"]}"></canvas></div></div>'
             )
             chart_scripts += (
                 f'new Chart(document.getElementById("{cd["id"]}"), '
-                f'{json.dumps(cd["config"], ensure_ascii=False)});\n'
+                f"{json.dumps(cd['config'], ensure_ascii=False)});\n"
             )
 
         sections_html = "\n".join(self._sections)
@@ -329,7 +368,7 @@ class HTMLReport:
         if self._chart_data:
             chart_section = f'<div class="charts">{chart_canvases}</div>'
 
-        html = f"""<!DOCTYPE html>
+        return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -381,7 +420,6 @@ tr:hover {{ background:#f8fafc; }}
 </script>
 </body>
 </html>"""
-        return html
 
     def save(self, path: str | Path) -> Path:
         """Render and save the HTML report to a file."""

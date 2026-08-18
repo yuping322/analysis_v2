@@ -59,7 +59,8 @@ class InverseVolCombiner(ComponentBase):
     def __call__(self, ctx: Context) -> pd.DataFrame:
         fp = ctx.panel("factor_panel")
         factor_cols = self.factor_cols or [
-            c for c in fp.columns
+            c
+            for c in fp.columns
             if c not in {"date", "symbol", "stock_id", "trade_date"}
         ]
 
@@ -121,7 +122,8 @@ class RiskParityCombiner(ComponentBase):
     def __call__(self, ctx: Context) -> pd.DataFrame:
         fp = ctx.panel("factor_panel")
         factor_cols = self.factor_cols or [
-            c for c in fp.columns
+            c
+            for c in fp.columns
             if c not in {"date", "symbol", "stock_id", "trade_date"}
         ]
 
@@ -133,7 +135,7 @@ class RiskParityCombiner(ComponentBase):
             vals = fp[col].values
             valid = vals[~np.isnan(vals)]
             if len(valid) > self.min_periods:
-                factor_data[col] = valid[:self.cov_window]
+                factor_data[col] = valid[: self.cov_window]
             else:
                 factor_data[col] = valid
 
@@ -156,7 +158,9 @@ class RiskParityCombiner(ComponentBase):
 
         # 去相关校正：如果相关性高，通过协方差矩阵迭代
         corr = cov / (np.outer(sigma, sigma) + 1e-10)
-        mean_corr = (np.sum(np.abs(corr)) - len(corr)) / max(len(corr) * (len(corr) - 1), 1)
+        mean_corr = (np.sum(np.abs(corr)) - len(corr)) / max(
+            len(corr) * (len(corr) - 1), 1
+        )
         if mean_corr > 0.3:
             # 高风险相关：用协方差逆替代
             try:
@@ -211,7 +215,8 @@ class LedoitWolfMinVarianceOptimizer(ComponentBase):
     def __call__(self, ctx: Context) -> pd.DataFrame:
         fp = ctx.panel("factor_panel")
         factor_cols = self.factor_cols or [
-            c for c in fp.columns
+            c
+            for c in fp.columns
             if c not in {"date", "symbol", "stock_id", "trade_date"}
         ]
 
@@ -223,7 +228,7 @@ class LedoitWolfMinVarianceOptimizer(ComponentBase):
             vals = fp[col].values
             valid = vals[~np.isnan(vals)]
             if len(valid) > 10:
-                factor_data[col] = valid[:self.est_window]
+                factor_data[col] = valid[: self.est_window]
 
         if len(factor_data) < 2:
             return pd.DataFrame(0.0, index=fp.index, columns=[self.output_name])
@@ -288,9 +293,7 @@ class LedoitWolfMinVarianceOptimizer(ComponentBase):
         # pi_hat
         pi_mat = np.zeros((p, p))
         for t in range(n):
-            pi_mat += (
-                np.outer(panel_centered[t], panel_centered[t]) - sample_cov
-            ) ** 2
+            pi_mat += (np.outer(panel_centered[t], panel_centered[t]) - sample_cov) ** 2
         pi_hat = pi_mat.sum() / n
 
         # rho_hat

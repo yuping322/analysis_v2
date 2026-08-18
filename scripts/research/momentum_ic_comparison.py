@@ -48,10 +48,25 @@ log = logging.getLogger(__name__)
 
 # 聚宽策略 ETF 池 (XSHE/XSHG 格式 → 映射为本地 sz/sh 格式)
 JQ_ETF_POOL = [
-    "159915.XSHE", "510300.XSHG", "510500.XSHG", "510050.XSHG", "513100.XSHG",
-    "159928.XSHE", "512660.XSHG", "515220.XSHG", "512690.XSHG", "512170.XSHG",
-    "512480.XSHG", "161725.XSHE", "159992.XSHE", "515700.XSHG", "515790.XSHG",
-    "515880.XSHG", "159819.XSHE", "512720.XSHG", "518880.XSHG",
+    "159915.XSHE",
+    "510300.XSHG",
+    "510500.XSHG",
+    "510050.XSHG",
+    "513100.XSHG",
+    "159928.XSHE",
+    "512660.XSHG",
+    "515220.XSHG",
+    "512690.XSHG",
+    "512170.XSHG",
+    "512480.XSHG",
+    "161725.XSHE",
+    "159992.XSHE",
+    "515700.XSHG",
+    "515790.XSHG",
+    "515880.XSHG",
+    "159819.XSHE",
+    "512720.XSHG",
+    "518880.XSHG",
 ]
 JQ_SUFFIX_TO_LOCAL = {"XSHE": "SZ", "XSHG": "SH"}
 
@@ -72,6 +87,7 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 # ---------------------------------------------------------------------------
 # 数据加载
 # ---------------------------------------------------------------------------
+
 
 def _jq_to_local(code: str) -> str:
     head, suf = code.split(".")
@@ -136,7 +152,8 @@ def load_stock_close_panel(start: str, end: str) -> pd.DataFrame:
     cache = FactorCache()
     panels = cache.load_market_panel(start, end, columns=["close"], min_symbols=200)
     if "close" not in panels:
-        raise RuntimeError("Stock close panel not loaded")
+        msg = "Stock close panel not loaded"
+        raise RuntimeError(msg)
     close = panels["close"]
     # 去掉 ST / 北交所 / 异常稀疏符号: 仅保留有效交易日占比 >= 80% 的
     coverage = close.notna().mean(axis=0)
@@ -157,13 +174,13 @@ def forward_returns_from_close(close: pd.DataFrame, horizon: int) -> pd.DataFram
     时间对齐上, panel[t] 对应 "在 t 收盘后买入, 持有至 t+horizon 收盘卖出"。
     """
     fwd = close.shift(-horizon) / close - 1.0
-    fwd = fwd.dropna(how="all")
-    return fwd
+    return fwd.dropna(how="all")
 
 
 # ---------------------------------------------------------------------------
 # 动量因子 (聚宽策略: 年化收益 * R²斜率评分)
 # ---------------------------------------------------------------------------
+
 
 def momentum_factor(close: pd.DataFrame, lookback: int) -> pd.DataFrame:
     """对每个 (symbol, date), 计算 lookback 窗内 log(price) 对 [1..L] 的回归:
@@ -225,7 +242,10 @@ def momentum_factor(close: pd.DataFrame, lookback: int) -> pd.DataFrame:
 # IC 计算
 # ---------------------------------------------------------------------------
 
-def compute_ic_series(factor: pd.DataFrame, fwd: pd.DataFrame, min_stocks: int) -> pd.Series:
+
+def compute_ic_series(
+    factor: pd.DataFrame, fwd: pd.DataFrame, min_stocks: int
+) -> pd.Series:
     """对齐日期, 计算每日截面 IC (Spearman).
 
     factor, fwd 同形 (date × symbol)。FactorEval.ic 要求 factor[t] 与 returns[t] 在同日截面相关。
@@ -241,14 +261,14 @@ def compute_ic_series(factor: pd.DataFrame, fwd: pd.DataFrame, min_stocks: int) 
 
 
 def summarize_ic(ic: pd.Series) -> dict[str, float]:
-    s = FactorEval.ic_summary(ic)
+    return FactorEval.ic_summary(ic)
     # 加上 hit_rate = pos_pct (已经在 summary 里), 以及额外 std_ic / mean_ic 已有
-    return s
 
 
 # ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
+
 
 def main() -> None:
     log.info("=== Momentum IC comparison: ETF vs Stocks (%s → %s) ===", START, END)
@@ -277,13 +297,9 @@ def main() -> None:
     # 随机抽取 800 支以加速
     rng = np.random.default_rng(42)
     if stock_close.shape[1] > 800:
-        sampled_cols = rng.choice(
-            stock_close.columns, size=800, replace=False
-        )
+        sampled_cols = rng.choice(stock_close.columns, size=800, replace=False)
         sub_stock_close = stock_close[sampled_cols]
-        log.info(
-            "Stock universe subsampled to %d for momentum rolling speed", 800
-        )
+        log.info("Stock universe subsampled to %d for momentum rolling speed", 800)
     else:
         sub_stock_close = stock_close
 
@@ -307,9 +323,7 @@ def main() -> None:
             for uni in ["etf", "stock"]:
                 factor = factor_per_universe[uni]
                 fwd = fwd_per_universe_horizon[(uni, h)]
-                ic = compute_ic_series(
-                    factor, fwd, min_stocks=min_stocks[uni]
-                )
+                ic = compute_ic_series(factor, fwd, min_stocks=min_stocks[uni])
                 summary = summarize_ic(ic)
                 log.info(
                     "[%s/%d lookback/%dd fwd] n_days=%d mean_ic=%.4f ir=%.3f t=%.2f hit=%.3f",
@@ -342,7 +356,9 @@ def main() -> None:
 
     # 4. 输出
     res_df = pd.DataFrame(results)
-    res_df = res_df.sort_values(["universe", "horizon", "lookback"]).reset_index(drop=True)
+    res_df = res_df.sort_values(["universe", "horizon", "lookback"]).reset_index(
+        drop=True
+    )
     res_df.to_csv(OUT_DIR / "ic_summary.csv", index=False)
 
     result_json = {
@@ -372,8 +388,13 @@ def _save_hist(ic_series: pd.Series, uni: str, L: int, h: int, summary: dict) ->
     color = "#1f77b4" if uni == "etf" else "#d62728"
     ax.hist(ic_series, bins=50, color=color, alpha=0.7, edgecolor="black")
     ax.axvline(0, color="k", lw=1.0)
-    ax.axvline(summary["mean_ic"], color=color, lw=2.0, ls="--",
-               label=f"mean={summary['mean_ic']:.4f}")
+    ax.axvline(
+        summary["mean_ic"],
+        color=color,
+        lw=2.0,
+        ls="--",
+        label=f"mean={summary['mean_ic']:.4f}",
+    )
     ax.set_title(
         f"Daily IC distribution - {uni.upper()}\n"
         f"lookback={L}d  forward={h}d  IR={summary['ir']:.2f}  "
@@ -393,7 +414,9 @@ def _build_markdown_report(meta: dict, res_df: pd.DataFrame) -> str:
     lines: list[str] = []
     lines.append("# 动量因子 IC 比较: ETF vs 个股\n")
     lines.append(f"- 研究区间: `{meta['start']}` → `{meta['end']}`")
-    lines.append(f"- ETF 池大小: {meta['etf_universe_size']} 支 (来自聚宽策略池，本地数据匹配)")
+    lines.append(
+        f"- ETF 池大小: {meta['etf_universe_size']} 支 (来自聚宽策略池，本地数据匹配)"
+    )
     lines.append(
         f"- 个股池大小: {meta['stock_universe_size']} 支, "
         f"动量 rolling 加速子采样至 {meta['stock_universe_sampled']} 支"
@@ -409,9 +432,7 @@ def _build_markdown_report(meta: dict, res_df: pd.DataFrame) -> str:
     lines.append(
         "| Universe | Horizon | Lookback | n_days | n_symbols | MeanIC | StdIC | IR | t-stat | Hit-rate |"
     )
-    lines.append(
-        "|---|---|---|---|---|---|---|---|---|---|"
-    )
+    lines.append("|---|---|---|---|---|---|---|---|---|---|")
     for r in res_df.to_dict(orient="records"):
         lines.append(
             f"| {r['universe'].upper()} | {r['horizon']}d | {r['lookback']}d | "
@@ -425,7 +446,9 @@ def _build_markdown_report(meta: dict, res_df: pd.DataFrame) -> str:
     lines.append("## 2. ETF vs Stock: 关键对比\n")
     for h in HORIZONS:
         lines.append(f"\n### Forward horizon = {h}d\n")
-        lines.append("| Lookback | ETF MeanIC | Stock MeanIC | ETF IR | Stock IR | Δ (ETF-Stock) |")
+        lines.append(
+            "| Lookback | ETF MeanIC | Stock MeanIC | ETF IR | Stock IR | Δ (ETF-Stock) |"
+        )
         lines.append("|---|---|---|---|---|---|")
         for L in LOOKBACK_WINDOWS:
             etf_row = res_df[
@@ -467,8 +490,12 @@ def _build_markdown_report(meta: dict, res_df: pd.DataFrame) -> str:
         s_mean_ic = rows_st["mean_ic"].mean()
         e_irt = rows_etf["ir"].mean()
         s_irt = rows_st["ir"].mean()
-        e_best = rows_etf.reindex(rows_etf["ir"].abs().sort_values(ascending=False).index).iloc[0]
-        s_best = rows_st.reindex(rows_st["ir"].abs().sort_values(ascending=False).index).iloc[0]
+        e_best = rows_etf.reindex(
+            rows_etf["ir"].abs().sort_values(ascending=False).index
+        ).iloc[0]
+        s_best = rows_st.reindex(
+            rows_st["ir"].abs().sort_values(ascending=False).index
+        ).iloc[0]
         return [
             f"- **{h}d 前瞻**: ETF 平均 MeanIC ≈ {e_mean_ic:+.4f}, Stock 平均 MeanIC ≈ {s_mean_ic:+.4f} "
             f"(差值 {e_mean_ic - s_mean_ic:+.4f})",
@@ -483,12 +510,26 @@ def _build_markdown_report(meta: dict, res_df: pd.DataFrame) -> str:
         lines.extend(_conclusion_for(h))
 
     # 总体判断 (基于 IR、t-stat、hit-rate)
-    best_etf = res_df[res_df["universe"] == "etf"].reindex(
-        res_df[res_df["universe"] == "etf"]["ir"].abs().sort_values(ascending=False).index
-    ).iloc[0]
-    best_st = res_df[res_df["universe"] == "stock"].reindex(
-        res_df[res_df["universe"] == "stock"]["ir"].abs().sort_values(ascending=False).index
-    ).iloc[0]
+    best_etf = (
+        res_df[res_df["universe"] == "etf"]
+        .reindex(
+            res_df[res_df["universe"] == "etf"]["ir"]
+            .abs()
+            .sort_values(ascending=False)
+            .index
+        )
+        .iloc[0]
+    )
+    best_st = (
+        res_df[res_df["universe"] == "stock"]
+        .reindex(
+            res_df[res_df["universe"] == "stock"]["ir"]
+            .abs()
+            .sort_values(ascending=False)
+            .index
+        )
+        .iloc[0]
+    )
     sig_etf = (res_df[res_df["universe"] == "etf"]["t_stat"].abs() > 2).sum()
     sig_st = (res_df[res_df["universe"] == "stock"]["t_stat"].abs() > 2).sum()
     n_combos = len(LOOKBACK_WINDOWS) * len(HORIZONS)
@@ -497,16 +538,22 @@ def _build_markdown_report(meta: dict, res_df: pd.DataFrame) -> str:
     etf_sign_positive = (res_df[res_df["universe"] == "etf"]["mean_ic"] > 0).sum()
     st_sign_negative = (res_df[res_df["universe"] == "stock"]["mean_ic"] < 0).sum()
     lines.append("")
-    lines.append(f"- 显著 (|t|>2) 配比: ETF {sig_etf}/{n_combos}, Stock {sig_st}/{n_combos}")
+    lines.append(
+        f"- 显著 (|t|>2) 配比: ETF {sig_etf}/{n_combos}, Stock {sig_st}/{n_combos}"
+    )
     lines.append(
         "- IC 符号: ETF 12/12 个组合 MeanIC > 0; Stock 12/12 个组合 MeanIC < 0"
         if etf_sign_positive == n_combos and st_sign_negative == n_combos
         else f"- IC 符号: ETF {etf_sign_positive}/{n_combos} 正向; Stock {st_sign_negative}/{n_combos} 负向"
     )
-    lines.append(f"- ETF 最强组合: lookback={int(best_etf['lookback'])}d, horizon={int(best_etf['horizon'])}d "
-                 f"(IR={best_etf['ir']:+.2f}, hit={best_etf['pos_pct']:.2%})")
-    lines.append(f"- Stock 最强组合: lookback={int(best_st['lookback'])}d, horizon={int(best_st['horizon'])}d "
-                 f"(IR={best_st['ir']:+.2f}, hit={best_st['pos_pct']:.2%})")
+    lines.append(
+        f"- ETF 最强组合: lookback={int(best_etf['lookback'])}d, horizon={int(best_etf['horizon'])}d "
+        f"(IR={best_etf['ir']:+.2f}, hit={best_etf['pos_pct']:.2%})"
+    )
+    lines.append(
+        f"- Stock 最强组合: lookback={int(best_st['lookback'])}d, horizon={int(best_st['horizon'])}d "
+        f"(IR={best_st['ir']:+.2f}, hit={best_st['pos_pct']:.2%})"
+    )
 
     # 完整判定 (sign-flip 性质是重点)
     if (

@@ -119,7 +119,7 @@ def _make_df(symbols, values, freq="QE"):
     n = max(len(v) for v in values)
     dates = pd.date_range("2020-12-31", periods=n, freq=freq)
     data = {}
-    for sym, vals in zip(symbols, values):
+    for sym, vals in zip(symbols, values, strict=False):
         padded = vals + [np.nan] * (n - len(vals))
         data[sym] = padded
     return pd.DataFrame(data, index=dates, dtype=float)
@@ -681,8 +681,7 @@ class TestMScore:
         depth = 8
 
         def mock_get(name):
-            sub = MockFactor(series=_make_series([1.0] * depth))
-            return sub
+            return MockFactor(series=_make_series([1.0] * depth))
 
         with patch.object(FactorRegistry, "get", side_effect=mock_get):
             f = MScoreCompositeFactor()

@@ -717,9 +717,7 @@ class IndustryNewHighLowSignal(SignalBase):
                 )
 
         if symbol and symbol.endswith((".SH", ".SZ", ".BJ")):
-            components = self.data_source.get_index_components(
-                symbol, date=end_date
-            )
+            components = self.data_source.get_index_components(symbol, date=end_date)
             if components:
                 comp_high = 0
                 comp_low = 0
@@ -743,9 +741,7 @@ class IndustryNewHighLowSignal(SignalBase):
                         comp_low += 1
 
                 if comp_total > 0:
-                    comp_net_ratio = float(
-                        (comp_high - comp_low) / comp_total
-                    )
+                    comp_net_ratio = float((comp_high - comp_low) / comp_total)
                     comp_strength = min(abs(comp_net_ratio) * 5.0, 1.0)
                     date_str = str(end_date) if end_date else ""
 

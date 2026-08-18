@@ -3,6 +3,7 @@
 Kill gate (方案 §1.1): 成本 15bp per side 后净 Sharpe < 0 → Kill.
 自动处理负 IC 因子: LS 收益取反后评估。
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -31,10 +32,16 @@ def ls_portfolio_metrics(
     """Compute net long-short metrics after amortizing costs."""
     s = ls_daily.dropna().copy()
     if len(s) < 10:
-        return {"n": len(s), "ann_ret": float("nan"), "ann_vol": float("nan"),
-                "sharpe": float("nan"), "max_dd": float("nan"),
-                "hit_rate": float("nan"), "t_stat": float("nan"),
-                "p_value": float("nan")}
+        return {
+            "n": len(s),
+            "ann_ret": float("nan"),
+            "ann_vol": float("nan"),
+            "sharpe": float("nan"),
+            "max_dd": float("nan"),
+            "hit_rate": float("nan"),
+            "t_stat": float("nan"),
+            "p_value": float("nan"),
+        }
     cost_per_day = 2 * cost_bp_per_side / 10000 / holding_days
     s_net = s - cost_per_day
     ann_ret = float(s_net.mean() * ANNUAL_TRADE_DAYS)
@@ -46,6 +53,7 @@ def ls_portfolio_metrics(
     max_dd = float(dd.min()) if len(dd) > 0 else float("nan")
     hit_rate = float((s_net > 0).mean())
     from scipy.stats import ttest_1samp
+
     t_stat, p_val = ttest_1samp(s_net, 0.0)
     return {
         "n": len(s),
@@ -127,29 +135,49 @@ def run_phase_c(
                     reasons.append(f"cost-15bp p={cost15['p_value']:.3f} > 0.05")
                 else:
                     verdict = "PASS"
-                    reasons.append(f"paper Sharpe={p_sharpe:.3f}, cost-15bp Sharpe={cost15['sharpe']:.3f}")
+                    reasons.append(
+                        f"paper Sharpe={p_sharpe:.3f}, cost-15bp Sharpe={cost15['sharpe']:.3f}"
+                    )
                 if is_flipped:
                     reasons.insert(0, "IC<0 → LS flipped")
 
-                results.append(PhaseCResult(
-                    factor=name, horizon=horizon, n_groups=n_groups,
-                    ls_mean_signed=ls_mean_signed, ls_mean_flipped=ls_mean_flipped,
-                    is_flipped=is_flipped,
-                    paper=paper, cost_15bp=cost15, cost_30bp=cost30,
-                    verdict=verdict, kill_reason="; ".join(reasons),
-                ))
+                results.append(
+                    PhaseCResult(
+                        factor=name,
+                        horizon=horizon,
+                        n_groups=n_groups,
+                        ls_mean_signed=ls_mean_signed,
+                        ls_mean_flipped=ls_mean_flipped,
+                        is_flipped=is_flipped,
+                        paper=paper,
+                        cost_15bp=cost15,
+                        cost_30bp=cost30,
+                        verdict=verdict,
+                        kill_reason="; ".join(reasons),
+                    )
+                )
 
         vlist = [r.verdict for r in results]
-        dir_v = ("PASS" if "PASS" in vlist else
-                 "BORDERLINE" if "BORDERLINE" in vlist else
-                 "KILL" if vlist else "INCONCLUSIVE")
+        dir_v = (
+            "PASS"
+            if "PASS" in vlist
+            else "BORDERLINE"
+            if "BORDERLINE" in vlist
+            else "KILL"
+            if vlist
+            else "INCONCLUSIVE"
+        )
         any_flipped = any(r.is_flipped for r in results)
 
         payload = {
-            "phase": "C", "direction": direction, "verdict": dir_v,
-            "universe": universe, "n_universe": len(symbols),
+            "phase": "C",
+            "direction": direction,
+            "verdict": dir_v,
+            "universe": universe,
+            "n_universe": len(symbols),
             "range": {"start": DEFAULT_START, "end": DEFAULT_END},
-            "n_groups": n_groups, "cost_bps": COST_BPS,
+            "n_groups": n_groups,
+            "cost_bps": COST_BPS,
             "auto_flipped": any_flipped,
             "results": [dataclasses.asdict(r) for r in results],
         }
@@ -157,12 +185,14 @@ def run_phase_c(
 
         flip_note = "（负 IC 因子已自动取反）" if any_flipped else ""
         lines = [
-            f"# Phase C — {direction} D5 组合可成交性/成本压力", "",
+            f"# Phase C — {direction} D5 组合可成交性/成本压力",
+            "",
             f"- **Verdict**: **{dir_v}** {flip_note}",
             f"- **Universe**: {universe} (n={len(symbols)})",
             f"- **Range**: {DEFAULT_START} ~ {DEFAULT_END}",
             f"- **Groups**: {n_groups} (top vs bottom decile)",
-            f"- **Cost per side**: {COST_BPS[0]}/{COST_BPS[1]}/{COST_BPS[2]} bp", "",
+            f"- **Cost per side**: {COST_BPS[0]}/{COST_BPS[1]}/{COST_BPS[2]} bp",
+            "",
             "| factor | h | signed LS | paper Sharpe | paper AnnRet | cost15 Sharpe | cost15 AnnRet | cost30 Sharpe | cost30 AnnRet | verdict |",
             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
         ]

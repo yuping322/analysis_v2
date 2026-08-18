@@ -74,7 +74,8 @@ class RollingICTest:
             return RollingICResult()
 
         all_dates = sorted(
-            set.union(*[set(panels[n].index) for n in common_names]) & set(returns.index)
+            set.union(*[set(panels[n].index) for n in common_names])
+            & set(returns.index)
         )
         if len(all_dates) < self.train_window + self.test_window:
             logger.warning("总天数 %d 不足训练+测试", len(all_dates))
@@ -132,26 +133,42 @@ class RollingICTest:
                 n = max(1, int(len(fc) * 0.2))
                 top = fc.nlargest(n).index
                 bottom = fc.nsmallest(n).index
-                long_short_daily.append(float(rc.loc[top].mean() - rc.loc[bottom].mean()))
+                long_short_daily.append(
+                    float(rc.loc[top].mean() - rc.loc[bottom].mean())
+                )
 
             if len(long_short_daily) < 3:
                 continue
 
             ls_arr = np.array(long_short_daily)
-            ls_sharpe = float(ls_arr.mean() / ls_arr.std() * np.sqrt(252)) if ls_arr.std() > 0 else 0.0
+            ls_sharpe = (
+                float(ls_arr.mean() / ls_arr.std() * np.sqrt(252))
+                if ls_arr.std() > 0
+                else 0.0
+            )
             oos_sharpes.append(ls_sharpe)
 
-            window_results.append({
-                "window": len(window_results) + 1,
-                "train_start": train_dates[0].strftime("%Y-%m-%d") if hasattr(train_dates[0], "strftime") else str(train_dates[0]),
-                "train_end": train_dates[-1].strftime("%Y-%m-%d") if hasattr(train_dates[-1], "strftime") else str(train_dates[-1]),
-                "test_start": test_dates[0].strftime("%Y-%m-%d") if hasattr(test_dates[0], "strftime") else str(test_dates[0]),
-                "test_end": test_dates[-1].strftime("%Y-%m-%d") if hasattr(test_dates[-1], "strftime") else str(test_dates[-1]),
-                "n_train": self.train_window,
-                "n_test": len(test_dates),
-                "oos_sharpe": round(ls_sharpe, 4),
-                "n_ls_days": len(long_short_daily),
-            })
+            window_results.append(
+                {
+                    "window": len(window_results) + 1,
+                    "train_start": train_dates[0].strftime("%Y-%m-%d")
+                    if hasattr(train_dates[0], "strftime")
+                    else str(train_dates[0]),
+                    "train_end": train_dates[-1].strftime("%Y-%m-%d")
+                    if hasattr(train_dates[-1], "strftime")
+                    else str(train_dates[-1]),
+                    "test_start": test_dates[0].strftime("%Y-%m-%d")
+                    if hasattr(test_dates[0], "strftime")
+                    else str(test_dates[0]),
+                    "test_end": test_dates[-1].strftime("%Y-%m-%d")
+                    if hasattr(test_dates[-1], "strftime")
+                    else str(test_dates[-1]),
+                    "n_train": self.train_window,
+                    "n_test": len(test_dates),
+                    "oos_sharpe": round(ls_sharpe, 4),
+                    "n_ls_days": len(long_short_daily),
+                }
+            )
 
         if not oos_sharpes:
             return RollingICResult()
@@ -161,7 +178,11 @@ class RollingICTest:
             window_results=window_results,
             mean_ic=float(np.mean(oos_sharpes)),
             ic_std=float(np.std(oos_sharpes)),
-            ic_ir=float(np.mean(oos_sharpes) / np.std(oos_sharpes) * np.sqrt(len(oos_sharpes))) if np.std(oos_sharpes) > 0 else 0.0,
+            ic_ir=float(
+                np.mean(oos_sharpes) / np.std(oos_sharpes) * np.sqrt(len(oos_sharpes))
+            )
+            if np.std(oos_sharpes) > 0
+            else 0.0,
             ic_decay=float(oos_arr[-1] - oos_arr[0]) if len(oos_sharpes) >= 2 else 0.0,
             last_window_sharpe=float(oos_sharpes[-1]),
             avg_oos_sharpe=float(np.mean(oos_sharpes)),

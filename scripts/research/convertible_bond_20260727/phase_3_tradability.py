@@ -2,6 +2,7 @@
 
 流动性过滤、临停过滤、冲击成本、集中度约束。
 """
+
 from __future__ import annotations
 
 import sys
@@ -14,7 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _lib_census import write_census, write_census_md
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -28,8 +31,14 @@ def _load_data(start: str, end: str, logger) -> dict[str, Any]:
     daily_df = _load_cached("convert_bond_daily")
     if daily_df is not None and not daily_df.empty:
         daily_df["trade_date"] = pd.to_datetime(daily_df.get("trade_date"))
-        daily_df = daily_df[(daily_df["trade_date"] >= start) & (daily_df["trade_date"] <= end)].copy()
-        logger.info("loaded cb_daily: %d rows, %d bonds", len(daily_df), daily_df["ts_code"].nunique())
+        daily_df = daily_df[
+            (daily_df["trade_date"] >= start) & (daily_df["trade_date"] <= end)
+        ].copy()
+        logger.info(
+            "loaded cb_daily: %d rows, %d bonds",
+            len(daily_df),
+            daily_df["ts_code"].nunique(),
+        )
     else:
         logger.warning("无 cb_daily 缓存")
 
@@ -40,14 +49,24 @@ def compute_tradability(daily: pd.DataFrame, logger) -> dict[str, Any]:
     if daily is None or daily.empty:
         return {"error": "no daily data"}
 
-    close = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
-    vol = daily.pivot_table(index="trade_date", columns="ts_code", values="vol", aggfunc="first")
-    amount = daily.pivot_table(index="trade_date", columns="ts_code", values="amount", aggfunc="first")
+    close = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
+    vol = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="vol", aggfunc="first"
+    )
+    amount = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="amount", aggfunc="first"
+    )
 
     # 流动性过滤：20日平均成交额 > 5000万
     liq_threshold = 5_000
     avg_amount = amount.rolling(20, min_periods=5).mean()
-    liq_ok = (avg_amount > liq_threshold).iloc[-1] if not avg_amount.empty else pd.Series(dtype=bool)
+    liq_ok = (
+        (avg_amount > liq_threshold).iloc[-1]
+        if not avg_amount.empty
+        else pd.Series(dtype=bool)
+    )
     liq_filtered = (~liq_ok).sum() if not liq_ok.empty else 0
 
     # 临停过滤：单日涨跌幅绝对值 > 20%
@@ -73,12 +92,22 @@ def compute_tradability(daily: pd.DataFrame, logger) -> dict[str, Any]:
     recent_amount = amount.iloc[-20:].mean() if len(amount) >= 20 else amount.mean()
     impact_cost = 0.0
     for ts in tradable[:n_hold]:
-        daily_vol = float(recent_amount.get(ts, 0)) if ts in recent_amount.index else 0.0
+        daily_vol = (
+            float(recent_amount.get(ts, 0)) if ts in recent_amount.index else 0.0
+        )
         if daily_vol > 0:
-            impact_cost += weight_per * (slippage_bp + commission_bp) / 10000 * daily_vol / daily_vol
+            impact_cost += (
+                weight_per
+                * (slippage_bp + commission_bp)
+                / 10000
+                * daily_vol
+                / daily_vol
+            )
 
-    tradable_decay_bp = (commission_bp + slippage_bp) * 100 / n_tradable if n_tradable > 0 else 0.0
-    hhi = weight_per ** 2 * n_tradable if n_tradable > 0 and weight_per > 0 else 0.0
+    tradable_decay_bp = (
+        (commission_bp + slippage_bp) * 100 / n_tradable if n_tradable > 0 else 0.0
+    )
+    hhi = weight_per**2 * n_tradable if n_tradable > 0 and weight_per > 0 else 0.0
     max_single = weight_per if n_tradable > 0 else 0.0
 
     return {
@@ -148,11 +177,22 @@ def main() -> int:
     }
     run.write_result_json(payload)
 
-    records = [{"gate_3_pass": gate_3_pass, "hhi": result.get("hhi", 0), "n_tradable": result.get("n_tradable", 0), "tradable_decay_bp": result.get("tradable_decay_bp", 0)}]
+    records = [
+        {
+            "gate_3_pass": gate_3_pass,
+            "hhi": result.get("hhi", 0),
+            "n_tradable": result.get("n_tradable", 0),
+            "tradable_decay_bp": result.get("tradable_decay_bp", 0),
+        }
+    ]
     write_census(run.out_dir, "phase_3", records)
-    write_census_md(run.out_dir, "phase_3", records,
+    write_census_md(
+        run.out_dir,
+        "phase_3",
+        records,
         selection_logic="Gate 3: Sharpe_net > 0 AND HHI <= 0.15 AND n_tradable >= 10",
-        final_params=result)
+        final_params=result,
+    )
 
     md = [
         "# Phase 3 — 可转债可成交性",

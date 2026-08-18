@@ -17,6 +17,7 @@ These tests verify both:
   - compat_after_read with partition_by=date, partition_value="YYYY-MM-DD"
     also fills an all-NaN date column from partition_value
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -66,7 +67,10 @@ def test_compat_after_read_fills_all_nan_date():
         partition_value="2026-07-22",
     )
     assert fixed["date"].notna().all(), "date should be filled from partition_value"
-    assert fixed["date"].iloc[0] == pd.Timestamp("2026-07-22").date() or str(fixed["date"].iloc[0]) == "2026-07-22"
+    assert (
+        fixed["date"].iloc[0] == pd.Timestamp("2026-07-22").date()
+        or str(fixed["date"].iloc[0]) == "2026-07-22"
+    )
 
 
 def test_compat_after_read_fills_missing_date_column():
@@ -84,7 +88,10 @@ def test_compat_after_read_fills_missing_date_column():
         partition_value="2026-07-22",
     )
     assert "date" in fixed.columns
-    assert fixed["date"].iloc[0] == pd.Timestamp("2026-07-22").date() or str(fixed["date"].iloc[0]) == "2026-07-22"
+    assert (
+        fixed["date"].iloc[0] == pd.Timestamp("2026-07-22").date()
+        or str(fixed["date"].iloc[0]) == "2026-07-22"
+    )
 
 
 def test_compat_after_read_does_not_overwrite_partially_populated_date():
@@ -99,10 +106,12 @@ def test_compat_after_read_does_not_overwrite_partially_populated_date():
     from analysis_v2.core.store.normalize import compat_after_read
     import pandas as pd
 
-    df = pd.DataFrame({
-        "symbol": ["000001.SZ", "000002.SZ"],
-        "date": [pd.NaT, pd.Timestamp("2025-01-01").date()],
-    })
+    df = pd.DataFrame(
+        {
+            "symbol": ["000001.SZ", "000002.SZ"],
+            "date": [pd.NaT, pd.Timestamp("2025-01-01").date()],
+        }
+    )
     fixed = compat_after_read(
         df.copy(),
         schema={"symbol": "string", "date": "date"},
@@ -112,10 +121,12 @@ def test_compat_after_read_does_not_overwrite_partially_populated_date():
     )
     # Column was partially populated (not all-NaN) — fill NOT triggered.
     # First row keeps its NaT, second row keeps its 2025-01-01.
-    assert pd.isna(fixed["date"].iloc[0]), \
+    assert pd.isna(fixed["date"].iloc[0]), (
         "Partially-populated col: NaT cell should NOT be silently filled (would mask bug)"
-    assert pd.Timestamp(fixed["date"].iloc[1]) == pd.Timestamp("2025-01-01"), \
+    )
+    assert pd.Timestamp(fixed["date"].iloc[1]) == pd.Timestamp("2025-01-01"), (
         "Existing valid date should NOT be overwritten"
+    )
 
 
 def test_fix_daily_basic_date_script_exists():
@@ -132,7 +143,11 @@ def test_no_partition_uses_large_string_for_schema_string_cols(daily_basic_parti
     should not be large_string. (Older pyarrow writes may produce large_string,
     pyarrow>=8 default is string for str. Drift across breaks schema consistency.)
     """
-    string_cols_in_schema = {"symbol", "_source", "ts_code"}  # ts_code stripped post-fix, but check
+    string_cols_in_schema = {
+        "symbol",
+        "_source",
+        "ts_code",
+    }  # ts_code stripped post-fix, but check
     bad = []
     for p in daily_basic_partitions:
         fp = p / "data.parquet"
@@ -140,10 +155,15 @@ def test_no_partition_uses_large_string_for_schema_string_cols(daily_basic_parti
             continue
         try:
             schema = pq.ParquetFile(fp).schema_arrow
-        except Exception:  # noqa: S112 - tolerate corrupt/missing partitions
+        except Exception:
             continue
         for field in schema:
-            if field.name in string_cols_in_schema and str(field.type) == "large_string":
+            if (
+                field.name in string_cols_in_schema
+                and str(field.type) == "large_string"
+            ):
                 bad.append((p.name, field.name, str(field.type)))
                 break
-    assert not bad, f"{len(bad)} partition(s) use large_string for schema-required string cols: {bad[:3]}"
+    assert not bad, (
+        f"{len(bad)} partition(s) use large_string for schema-required string cols: {bad[:3]}"
+    )

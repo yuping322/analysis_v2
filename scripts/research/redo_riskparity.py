@@ -18,7 +18,9 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 
 from analysis_v2.core import FactorCache
 
@@ -35,8 +37,17 @@ FILTER_YEARS = list(range(2018, 2025))
 TRADING_DAYS_FULL = 242
 
 CANDIDATES = [
-    "bias_20", "rsi_14", "amt_1m_3m", "mom_1y", "ma_20",
-    "bias_10", "bias_60", "atr_14", "ma_5", "ma_10", "ma_60",
+    "bias_20",
+    "rsi_14",
+    "amt_1m_3m",
+    "mom_1y",
+    "ma_20",
+    "bias_10",
+    "bias_60",
+    "atr_14",
+    "ma_5",
+    "ma_10",
+    "ma_60",
     "gs_ret_std_20",
 ]
 
@@ -92,13 +103,17 @@ def filter_factors(candidates: list[str], threshold: float = 0.80) -> list[str]:
     """Keep factors where every year has coverage >= threshold."""
     selected: list[str] = []
     print(f"\n筛选因子（每年 coverage >= {threshold:.0%} 的样本日期）:\n")
-    print(f"{'因子':<20} {'2018':>6} {'2019':>6} {'2020':>6} {'2021':>6} {'2022':>6} {'2023':>6} {'2024':>6} {'通过':>4}")
+    print(
+        f"{'因子':<20} {'2018':>6} {'2019':>6} {'2020':>6} {'2021':>6} {'2022':>6} {'2023':>6} {'2024':>6} {'通过':>4}"
+    )
     print("-" * 82)
     for name in candidates:
         cov = coverage_per_year(name)
         ok = all(r >= threshold for r in cov.values())
         cov_strs = [f"{cov[y]:.0%}" for y in FILTER_YEARS]
-        print(f"{name:<20} {' '.join(f'{c:>6}' for c in cov_strs)} {'Y' if ok else 'N':>4}")
+        print(
+            f"{name:<20} {' '.join(f'{c:>6}' for c in cov_strs)} {'Y' if ok else 'N':>4}"
+        )
         if ok:
             selected.append(name)
     print(f"\n筛选结果: {len(selected)}/{len(candidates)} 因子通过")
@@ -108,8 +123,9 @@ def filter_factors(candidates: list[str], threshold: float = 0.80) -> list[str]:
 
 def load_factor_panels(names: list[str]) -> dict[str, pd.DataFrame]:
     """Load all factor panels from cache."""
-    panels = cache.get_many(names, START, END, ffill_days=0, ohlcv_fallback=False, return_format="dict")
-    return panels
+    return cache.get_many(
+        names, START, END, ffill_days=0, ohlcv_fallback=False, return_format="dict"
+    )
 
 
 def compute_p6(ohlcv: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -139,8 +155,7 @@ def compute_p6(ohlcv: dict[str, pd.DataFrame]) -> pd.DataFrame:
     f4 = -close.rank(axis=1, pct=True).mul(100).rolling(15, min_periods=8).std()
     f4 = f4.rank(axis=1, pct=True)
 
-    p6 = 0.30 * f1 + 0.25 * f2 + 0.25 * f3 + 0.20 * f4
-    return p6
+    return 0.30 * f1 + 0.25 * f2 + 0.25 * f3 + 0.20 * f4
 
 
 def compute_portfolio_returns(
@@ -168,9 +183,11 @@ def compute_portfolio_returns(
         in_end = f"{yr}-12-31"
 
         # Subset returns for this year
-        yr_ret = returns.loc[in_start:in_end] if in_start in returns.index or in_end in returns.index else returns.loc[
-            returns.index.year == yr
-        ]
+        yr_ret = (
+            returns.loc[in_start:in_end]
+            if in_start in returns.index or in_end in returns.index
+            else returns.loc[returns.index.year == yr]
+        )
         if yr_ret.empty:
             continue
 
@@ -200,7 +217,12 @@ def compute_portfolio_returns(
             else:
                 # Compute vol of each factor from the whole combined panel
                 # Actually: use prior year vol from the factor panels themselves
-                vols = np.array([prior_vol.get(name, 1.0) for name in list(factor_panels.keys())[:n]])
+                vols = np.array(
+                    [
+                        prior_vol.get(name, 1.0)
+                        for name in list(factor_panels.keys())[:n]
+                    ]
+                )
                 inv_vol = 1.0 / np.maximum(vols, 1e-10)
                 w = inv_vol / inv_vol.sum()
 
@@ -260,30 +282,34 @@ def annual_metrics(ls_returns: pd.Series) -> pd.DataFrame:
         ann_vol = sub.std() * np.sqrt(242)
         sharpe = ann_ret / ann_vol if ann_vol > 0 else 0.0
         max_dd = (sub.cumsum().cummax() - sub.cumsum()).max()
-        rows.append({
-            "year": str(yr),
-            "n_days": len(sub),
-            "ann_ret": ann_ret,
-            "ann_vol": ann_vol,
-            "sharpe": sharpe,
-            "max_dd": max_dd,
-            "calmar": ann_ret / max_dd if max_dd > 0 else np.inf,
-        })
+        rows.append(
+            {
+                "year": str(yr),
+                "n_days": len(sub),
+                "ann_ret": ann_ret,
+                "ann_vol": ann_vol,
+                "sharpe": sharpe,
+                "max_dd": max_dd,
+                "calmar": ann_ret / max_dd if max_dd > 0 else np.inf,
+            }
+        )
     sub = ls_returns
     if len(sub) >= 10:
         ann_ret = sub.mean() * 242
         ann_vol = sub.std() * np.sqrt(242)
         sharpe = ann_ret / ann_vol if ann_vol > 0 else 0.0
         max_dd = (sub.cumsum().cummax() - sub.cumsum()).max()
-        rows.append({
-            "year": "all",
-            "n_days": len(sub),
-            "ann_ret": ann_ret,
-            "ann_vol": ann_vol,
-            "sharpe": sharpe,
-            "max_dd": max_dd,
-            "calmar": ann_ret / max_dd if max_dd > 0 else np.inf,
-        })
+        rows.append(
+            {
+                "year": "all",
+                "n_days": len(sub),
+                "ann_ret": ann_ret,
+                "ann_vol": ann_vol,
+                "sharpe": sharpe,
+                "max_dd": max_dd,
+                "calmar": ann_ret / max_dd if max_dd > 0 else np.inf,
+            }
+        )
     return pd.DataFrame(rows).set_index("year")
 
 
@@ -355,7 +381,11 @@ def main():
         "P6": ls_p6,
     }
 
-    report_lines = ["# RiskParity 重跑结果\n", f"范围: {START} → {END}\n", f"筛选因子 ({len(selected)}): {selected}\n\n"]
+    report_lines = [
+        "# RiskParity 重跑结果\n",
+        f"范围: {START} → {END}\n",
+        f"筛选因子 ({len(selected)}): {selected}\n\n",
+    ]
 
     # Full table
     all_rows = []

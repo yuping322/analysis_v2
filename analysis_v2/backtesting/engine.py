@@ -85,7 +85,8 @@ def _build_limit_mask(
     limit_series = limit_series.fillna(0.10)
     limit_panel = pd.DataFrame(
         np.broadcast_to(limit_series.values, close.shape),
-        index=close.index, columns=close.columns,
+        index=close.index,
+        columns=close.columns,
     )
     limit_up = (change >= limit_panel - threshold).fillna(False)
     limit_down = (change <= -limit_panel + threshold).fillna(False)
@@ -133,7 +134,7 @@ def _apply_proactive_stop_loss(
     return exits | triggered
 
 
-from .risk_benchmark import calculate_benchmark_comparison  # noqa: E402
+from .risk_benchmark import calculate_benchmark_comparison
 
 try:
     from analysis_v2.evaluation.statistics.monitoring import FactorMonitor  # noqa: F401
@@ -169,12 +170,7 @@ def _apply_industry_limit_to_entries(
     alphabetical tail order) until the industry's fraction equals ``limit_pct``.
     Returns a new DataFrame with the masked entries.
     """
-    if (
-        entries is None
-        or entries.empty
-        or not industry_map
-        or limit_pct <= 0
-    ):
+    if entries is None or entries.empty or not industry_map or limit_pct <= 0:
         return entries
     out = entries.copy()
     for date_idx in entries.index:
@@ -198,7 +194,7 @@ def _apply_industry_limit_to_entries(
 def _load_industry_map() -> dict[str, str]:
     """Lazy-load symbol→industry_l1 mapping from FactorCache (best-effort)."""
     try:
-        from analysis_v2.core import FactorCache  # noqa: PLC0415
+        from analysis_v2.core import FactorCache
 
         cache = FactorCache()
         ind_panel = cache.load_meta_panel("industry")
@@ -207,7 +203,9 @@ def _load_industry_map() -> dict[str, str]:
         if "symbol" in ind_panel.columns and "industry_l1" in ind_panel.columns:
             return {
                 str(sym): str(ind)
-                for sym, ind in zip(ind_panel["symbol"], ind_panel["industry_l1"], strict=False)
+                for sym, ind in zip(
+                    ind_panel["symbol"], ind_panel["industry_l1"], strict=False
+                )
                 if sym and ind
             }
     except Exception:
@@ -215,7 +213,7 @@ def _load_industry_map() -> dict[str, str]:
     return {}
 
 
-def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
+def single_factor_backtest(
     ohlcv: pd.DataFrame,
     factor: pd.Series | pd.DataFrame,
     factor_name: str = "factor",
@@ -246,8 +244,9 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
     industry_map: dict[str, str] | None = None,
 ) -> BacktestResult:
     if not VECTORBT_AVAILABLE:
+        msg = "vectorbt not installed. Run: pip install analysis_v2[backtesting]"
         raise ImportError(
-            "vectorbt not installed. Run: pip install analysis_v2[backtesting]"
+            msg
         )
 
     if ohlcv.empty or (isinstance(factor, pd.Series) and factor.empty):
@@ -277,9 +276,11 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
             .max()
             .dropna()
         )
-        factor_wide = factor_wide.loc[
-            pd.DatetimeIndex(rebalance_dates)
-        ].reindex(close.index).ffill()
+        factor_wide = (
+            factor_wide.loc[pd.DatetimeIndex(rebalance_dates)]
+            .reindex(close.index)
+            .ffill()
+        )
 
     gen = signal_generator or _DEFAULT_SIGNAL_GENERATOR
     sig = gen.generate(factor_wide, n_quantiles, direction)
@@ -355,7 +356,9 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
         and getattr(stop_loss_config, "position_stop_loss_pct", 0) > 0
     ):
         long_exits = _apply_proactive_stop_loss(
-            close, long_entries, long_exits,
+            close,
+            long_entries,
+            long_exits,
             stop_loss_config.position_stop_loss_pct,
         )
 
@@ -364,11 +367,15 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
         effective_map = industry_map or _load_industry_map()
         if effective_map and long_entries is not None:
             long_entries = _apply_industry_limit_to_entries(
-                long_entries, effective_map, industry_limit_pct,
+                long_entries,
+                effective_map,
+                industry_limit_pct,
             )
         if effective_map and short_entries is not None:
             short_entries = _apply_industry_limit_to_entries(
-                short_entries, effective_map, industry_limit_pct,
+                short_entries,
+                effective_map,
+                industry_limit_pct,
             )
 
     pf = _build_portfolio(
@@ -395,13 +402,17 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
             trades_records = pf.trades.records
             if trades_records is not None and len(trades_records) > 0:
                 for _, trade in trades_records.iterrows():
-                    sym = trade.get('Column', '')
-                    entry_p = trade.get('Entry Price', 0.0)
-                    exit_p = trade.get('Exit Price', 0.0)
-                    if stop_mgr.check_position_stop(sym, float(exit_p), float(entry_p), float(max(entry_p, exit_p))):
+                    sym = trade.get("Column", "")
+                    entry_p = trade.get("Entry Price", 0.0)
+                    exit_p = trade.get("Exit Price", 0.0)
+                    if stop_mgr.check_position_stop(
+                        sym, float(exit_p), float(entry_p), float(max(entry_p, exit_p))
+                    ):
                         logger.info("Stop-loss triggered for %s", sym)
         except Exception:
-            logger.warning("StopLossManager encountered an error (non-fatal)", exc_info=True)
+            logger.warning(
+                "StopLossManager encountered an error (non-fatal)", exc_info=True
+            )
 
     with warnings.catch_warnings():
         warnings.filterwarnings(
@@ -420,25 +431,31 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
             max_dd_pct = float(dd.min() * 100)
 
             trades_df = pf.trades.records
-            if trades_df is not None and len(trades_df) > 0 and 'return' in trades_df.columns:
-                wins = int((trades_df['return'] > 0).sum())
+            if (
+                trades_df is not None
+                and len(trades_df) > 0
+                and "return" in trades_df.columns
+            ):
+                wins = int((trades_df["return"] > 0).sum())
                 win_rate_pct = round(wins / len(trades_df) * 100, 4)
             else:
                 win_rate_pct = 0.0
 
             tc = pf.trades.count()
-            total_closed = int(tc.sum()) if hasattr(tc, 'sum') else int(tc)
+            total_closed = int(tc.sum()) if hasattr(tc, "sum") else int(tc)
             sr = pf.sharpe_ratio()
             sharpe_val = float(sr.mean()) if isinstance(sr, pd.Series) else float(sr)
-            stats = pd.Series({
-                "Total Return [%]": total_return_pct,
-                "Max Drawdown [%]": max_dd_pct,
-                "Win Rate [%]": win_rate_pct,
-                "Total Closed Trades": total_closed,
-                "Calmar Ratio": 0.0,
-                "Sharpe Ratio": sharpe_val,
-                "Annualized Volatility": 0.0,
-            })
+            stats = pd.Series(
+                {
+                    "Total Return [%]": total_return_pct,
+                    "Max Drawdown [%]": max_dd_pct,
+                    "Win Rate [%]": win_rate_pct,
+                    "Total Closed Trades": total_closed,
+                    "Calmar Ratio": 0.0,
+                    "Sharpe Ratio": sharpe_val,
+                    "Annualized Volatility": 0.0,
+                }
+            )
 
     # Compute portfolio-level returns from equity curve, NOT pf.returns().
     # pf.returns() for multi-column portfolios gives per-asset returns; summing

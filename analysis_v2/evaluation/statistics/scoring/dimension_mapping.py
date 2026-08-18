@@ -181,13 +181,19 @@ _CATEGORY_DIM_MAP: dict[str, str] = {
 # ── 5. 关键词匹配（降序优先级） ──
 _KEYWORD_PRIORITY: list[tuple[str, list[str]]] = [
     ("PE|PB|PS|PCF|股息|分红|div_yield|payout|book_value|面值", ["防御底仓(Defense)"]),
-    ("ROE|ROA|净利|毛利|营业|资产回报|资本回报|profit_margin", ["成长性(Growth)", "运营效率(Efficiency)"]),
+    (
+        "ROE|ROA|净利|毛利|营业|资产回报|资本回报|profit_margin",
+        ["成长性(Growth)", "运营效率(Efficiency)"],
+    ),
     ("流通市值|ln_cap|mid_cap|log_mkt_cap|总市值|market_value", ["小盘SMB(SMB)"]),
     ("换手率|turnover|volume|成交量|成交额|amount", ["交易活跃(Activity)"]),
     ("波动率|volatility|振幅|amplitude|波幅|price_range", ["技术摆动(Oscillator)"]),
     ("分析师|analyst|评级|预期|forecast|目标价|研报", ["分析师预期(Analyst)"]),
     ("北向|资金|主力|大户|money_flow|流入|流出|净买入", ["短线题材(Theme)"]),
-    ("资产负债|杠杆|负债率|debt|liability|偿债", ["杠杆风险(Leverage)", "流动性偿债(Liquidity)"]),
+    (
+        "资产负债|杠杆|负债率|debt|liability|偿债",
+        ["杠杆风险(Leverage)", "流动性偿债(Liquidity)"],
+    ),
     ("营收|收入|revenue|sales|收入增长", ["成长性(Growth)"]),
     ("现金流|cash_flow|cashflow|经营现金流|自由现金流|fcf", ["现金流质量(CashFlow)"]),
     ("存货|应收|应付|周转|turnover_days", ["运营效率(Efficiency)"]),
@@ -197,7 +203,10 @@ _KEYWORD_PRIORITY: list[tuple[str, list[str]]] = [
     ("动量|momentum|Momentum|趋势|trend", ["进攻Alpha(Alpha)"]),
     ("反转|reversal|Reversal|均值回复", ["短线题材(Theme)"]),
     ("RSI|MACD|KDJ|BOLL|布林|威廉|WR|CCI", ["技术摆动(Oscillator)"]),
-    ("流动性|liquidity|Liquidity|Amihud|非流动性|illiquidity", ["流动性偿债(Liquidity)"]),
+    (
+        "流动性|liquidity|Liquidity|Amihud|非流动性|illiquidity",
+        ["流动性偿债(Liquidity)"],
+    ),
     ("现金流|cashflow|CashFlow", ["现金流质量(CashFlow)"]),
     ("成长|增长|Growth|growth|yoy|同比", ["成长性(Growth)"]),
     ("质量|quality|Quality|盈利质量|盈余质量", ["防御底仓(Defense)"]),
@@ -212,9 +221,24 @@ _KEYWORD_PRIORITY: list[tuple[str, list[str]]] = [
 _PREFIX_MAP: dict[str, list[str]] = {
     ref: ["技术摆动(Oscillator)"]
     for ref in [
-        "KDJ_", "RSI_", "MACD_", "BOLL_", "WR_", "CCI_",
-        "TRIX_", "VR_", "OBV_", "ARBR_", "CR_", "PSY_",
-        "EMV_", "ROC_", "MTM_", "DMA_", "EXPMA_", "WILLR_",
+        "KDJ_",
+        "RSI_",
+        "MACD_",
+        "BOLL_",
+        "WR_",
+        "CCI_",
+        "TRIX_",
+        "VR_",
+        "OBV_",
+        "ARBR_",
+        "CR_",
+        "PSY_",
+        "EMV_",
+        "ROC_",
+        "MTM_",
+        "DMA_",
+        "EXPMA_",
+        "WILLR_",
     ]
 }
 _PREFIX_MAP.update({"MA_": ["防御底仓(Defense)", "技术摆动(Oscillator)"]})
@@ -275,7 +299,9 @@ def classify_factor_to_dimensions(factor_name: str) -> list[str]:
 
     # 3. qlib alpha158 后缀匹配
     if "qlib_alpha158" in name_lower:
-        for suffix, dims in sorted(_QLIB_ALPHA158_SUFFIX.items(), key=lambda x: -len(x[0])):
+        for suffix, dims in sorted(
+            _QLIB_ALPHA158_SUFFIX.items(), key=lambda x: -len(x[0])
+        ):
             if name_lower.endswith(suffix.lower()):
                 return dims
         return ["技术摆动(Oscillator)"]
@@ -288,6 +314,7 @@ def classify_factor_to_dimensions(factor_name: str) -> list[str]:
     # 5. 关键词匹配
     for pattern, dims in _KEYWORD_PRIORITY:
         import re
+
         if re.search(pattern, name, re.IGNORECASE):
             return dims
 
@@ -324,8 +351,9 @@ def classify_factor_to_dimensions(factor_name: str) -> list[str]:
     return ["进攻Alpha(Alpha)"]
 
 
-def map_factor_to_dimensions(factor_name: str,
-                             category: str | None = None) -> list[str]:
+def map_factor_to_dimensions(
+    factor_name: str, category: str | None = None
+) -> list[str]:
     """带 Category 信息的维度映射（比纯命名映射更准）。"""
     # 如果有 Category，先用 Category 映射
     if category:

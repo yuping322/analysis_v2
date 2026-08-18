@@ -87,8 +87,8 @@ _ASSET_VOL_DEFS: list[tuple] = [
 ]
 
 
-def _register_vol_factor(name, method, column, aliases, desc, detail):  # noqa: PLR0913
-    def _compute(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG001
+def _register_vol_factor(name, method, column, aliases, desc, detail):
+    def _compute(self, end_date=None, **kwargs) -> pd.Series:
         df = getattr(self.data_source, method)()
         price = _read_series(df, column)
         if price.empty:

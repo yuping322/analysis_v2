@@ -9,6 +9,7 @@
 - max_drawdown 恶化 > 30% (绝对值) → yellow, > 50% → red
 - win_rate 退化 > 10pp → yellow, > 20pp → red
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -38,10 +39,7 @@ class DecayResult:
     def summary(self) -> str:
         """单行摘要, 便于 logger 打印。"""
         rules = ", ".join(self.triggered_rules) or "none"
-        return (
-            f"[{self.level.value.upper()}] {self.factor_name}: "
-            f"rules={rules}"
-        )
+        return f"[{self.level.value.upper()}] {self.factor_name}: rules={rules}"
 
 
 class DecayDetector:
@@ -171,8 +169,8 @@ class DecayDetector:
         std = float(s.std(ddof=1))
         mean = float(s.mean())
         if std > 0:
-            sharpe = (mean - self.RISK_FREE_RATE) / std * np.sqrt(
-                self.TRADING_DAYS_PER_YEAR
+            sharpe = (
+                (mean - self.RISK_FREE_RATE) / std * np.sqrt(self.TRADING_DAYS_PER_YEAR)
             )
         else:
             sharpe = 0.0 if mean == 0.0 else float("nan")

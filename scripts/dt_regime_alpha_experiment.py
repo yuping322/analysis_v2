@@ -9,12 +9,12 @@ Regime-Conditional Dragon Tiger Cross-Sectional Alpha 实验
   1. 情绪周期 Regime (来自 stock_daily change_pct):
      - 每日识别涨停股 (change_pct >= 9.5%)
      - 冰点: <=10 涨停, 常态: 11-30 涨停, 高潮: >=30 涨停
-  
+
   2. DT 截面因子 (来自 dragon_tiger parquet):
      - 每日对龙虎榜股票按 net_amount 排序 (rank)
      - high rank = 大额净买入
      - 计算次日收益率
-  
+
   3. 检验:
      a) DT 因子整体 IC 及 regime 分层 IC
      b) Regime 条件化: 同一因子在不同 regime 下 IC 是否反转
@@ -57,7 +57,9 @@ OUTPUT_BASE = DATA_CACHE / "temp" / "research"
 
 sys.path.insert(0, str(PROJECT_ROOT))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 log = logging.getLogger("dt_regime_alpha")
 
 LIMIT_UP_THRESHOLD = 9.5
@@ -67,14 +69,14 @@ MIN_DATE = "2024-01-01"
 def _normalize_symbol(s):
     s = str(s).lower().strip()
     # Already dot format
-    if re.match(r'^\d{6}\.(sh|sz|bj)$', s):
+    if re.match(r"^\d{6}\.(sh|sz|bj)$", s):
         return s
     # Prefix format: sz001257 -> 001257.sz
-    m = re.match(r'^(sh|sz|bj)(\d{6})$', s)
+    m = re.match(r"^(sh|sz|bj)(\d{6})$", s)
     if m:
         return f"{m.group(2)}.{m.group(1)}"
     # Code only: 001257 -> append .sz (no exchange info)
-    if re.match(r'^\d{6}$', s):
+    if re.match(r"^\d{6}$", s):
         return f"{s}.sz"
     return s  # other, keep as-is
 
@@ -124,8 +126,12 @@ def load_stock_daily_pct(min_date: str = MIN_DATE) -> pd.DataFrame:
         """
         df = con.execute(q).fetchdf()
         df["symbol"] = df["symbol"].apply(normalize_symbol)
-        log.info("  加载 %d 行, %d 只股票, %d 天",
-                 len(df), df["symbol"].nunique(), df["date"].nunique())
+        log.info(
+            "  加载 %d 行, %d 只股票, %d 天",
+            len(df),
+            df["symbol"].nunique(),
+            df["date"].nunique(),
+        )
         return df
     finally:
         con.close()
@@ -145,8 +151,12 @@ def load_dragon_tiger_all() -> pd.DataFrame:
         """
         df = con.execute(q).fetchdf()
         df["symbol"] = df["symbol"].apply(normalize_symbol)
-        log.info("  加载 %d 行, %d 只股票, %d 天",
-                 len(df), df["symbol"].nunique(), df["date"].nunique())
+        log.info(
+            "  加载 %d 行, %d 只股票, %d 天",
+            len(df),
+            df["symbol"].nunique(),
+            df["date"].nunique(),
+        )
 
         # Filter to only stocks that exist in stock_daily
         sd_symbols = set(load_stock_daily_pct(MIN_DATE)["symbol"].unique())
@@ -174,7 +184,11 @@ def compute_limit_up_count(daily: pd.DataFrame) -> pd.DataFrame:
 def classify_regime_from_counts(count_df: pd.DataFrame) -> dict[str, str]:
     regimes = {}
     for _, row in count_df.iterrows():
-        d = str(row["date"].date()) if hasattr(row["date"], "date") else str(row["date"])
+        d = (
+            str(row["date"].date())
+            if hasattr(row["date"], "date")
+            else str(row["date"])
+        )
         cnt = int(row["limit_up_count"])
         if cnt <= 10:
             regimes[d] = "ice"
@@ -189,7 +203,9 @@ def classify_regime_from_counts(count_df: pd.DataFrame) -> dict[str, str]:
 
 
 def compute_dt_factor(dt_df: pd.DataFrame, daily: pd.DataFrame) -> pd.DataFrame:
-    dt_df["net_rank"] = dt_df.groupby("date")["net_amount"].rank(method="average", pct=True)
+    dt_df["net_rank"] = dt_df.groupby("date")["net_amount"].rank(
+        method="average", pct=True
+    )
     daily_ret = daily[["symbol", "date", "change_pct"]].copy()
     daily_ret["next_date"] = daily_ret.groupby("symbol")["date"].shift(-1)
     factor = dt_df.merge(
@@ -210,11 +226,14 @@ def compute_dt_factor(dt_df: pd.DataFrame, daily: pd.DataFrame) -> pd.DataFrame:
 # ── IC 检验 ────────────────────────────────────────────
 
 
-def compute_ic(factor_df: pd.DataFrame, regime_map: dict | None = None) -> list[ICTestResult]:
+def compute_ic(
+    factor_df: pd.DataFrame, regime_map: dict | None = None
+) -> list[ICTestResult]:
     results = []
     df = factor_df.copy()
     df["date_str"] = df["date"].apply(
-        lambda d: d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d))
+        lambda d: d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)
+    )
     ic_by_day = (
         df.groupby("date_str")["net_rank"]
         .apply(lambda x: x.corr(df.loc[x.index, "next_return"], method="spearman"))
@@ -260,30 +279,36 @@ def compute_ic(factor_df: pd.DataFrame, regime_map: dict | None = None) -> list[
             sig = "marginal"
         else:
             sig = "not_significant"
-        results.append(ICTestResult(
-            name="DT_net_amount_rank_IC",
-            regime=group_name,
-            ic=ic_mean,
-            ic_std=ic_std,
-            ic_ir=ic_ir,
-            positive_ratio=pos_ratio,
-            n_days=n,
-            n_obs=len(df[df["date_str"].isin(ic_data["date_str"])]),
-            significance=sig,
-        ))
+        results.append(
+            ICTestResult(
+                name="DT_net_amount_rank_IC",
+                regime=group_name,
+                ic=ic_mean,
+                ic_std=ic_std,
+                ic_ir=ic_ir,
+                positive_ratio=pos_ratio,
+                n_days=n,
+                n_obs=len(df[df["date_str"].isin(ic_data["date_str"])]),
+                significance=sig,
+            )
+        )
     return results
 
 
 # ── 多空组合 ─────────────────────────────────────────
 
 
-def compute_long_short(factor_df: pd.DataFrame, regime_map: dict | None = None) -> list[LongShortResult]:
+def compute_long_short(
+    factor_df: pd.DataFrame, regime_map: dict | None = None
+) -> list[LongShortResult]:
     results = []
     df = factor_df.copy()
     df["date_str"] = df["date"].apply(
-        lambda d: d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d))
+        lambda d: d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)
+    )
     df["quintile"] = df.groupby("date_str")["net_rank"].transform(
-        lambda x: pd.qcut(x, 5, labels=False, duplicates="drop"))
+        lambda x: pd.qcut(x, 5, labels=False, duplicates="drop")
+    )
 
     groups = {"all": None}
     if regime_map:
@@ -309,17 +334,19 @@ def compute_long_short(factor_df: pd.DataFrame, regime_map: dict | None = None) 
             continue
         s_mean = float(spread.mean())
         s_std = float(spread.std(ddof=1))
-        results.append(LongShortResult(
-            name="DT_net_amount_quintile_spread",
-            regime=group_name,
-            long_return=float(long_daily.mean()),
-            short_return=float(short_daily.mean()),
-            spread_return=s_mean,
-            spread_std=s_std,
-            spread_ir=s_mean / s_std if s_std > 0 else 0.0,
-            n_days=n,
-            win_rate=float((spread > 0).mean()),
-        ))
+        results.append(
+            LongShortResult(
+                name="DT_net_amount_quintile_spread",
+                regime=group_name,
+                long_return=float(long_daily.mean()),
+                short_return=float(short_daily.mean()),
+                spread_return=s_mean,
+                spread_std=s_std,
+                spread_ir=s_mean / s_std if s_std > 0 else 0.0,
+                n_days=n,
+                win_rate=float((spread > 0).mean()),
+            )
+        )
     return results
 
 
@@ -328,7 +355,9 @@ def compute_long_short(factor_df: pd.DataFrame, regime_map: dict | None = None) 
 REGIME_NAMES = {"all": "全量", "ice": "冰点", "normal": "常态", "hot": "高潮"}
 
 
-def generate_report(ic_results, ls_results, n_stocks, n_dt_days, n_regime_days, regime_dist, elapsed):
+def generate_report(
+    ic_results, ls_results, n_stocks, n_dt_days, n_regime_days, regime_dist, elapsed
+):
     lines = [
         "# DT Regime-Conditional Alpha 实验报告\n",
         f"生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n",
@@ -342,26 +371,36 @@ def generate_report(ic_results, ls_results, n_stocks, n_dt_days, n_regime_days, 
     for reg_key in ["ice", "normal", "hot"]:
         cnt = regime_dist.get(reg_key, 0)
         pct = cnt / total * 100 if total > 0 else 0
-        lines.append(f"- **{REGIME_NAMES.get(reg_key, reg_key)}**: {cnt} 天 ({pct:.1f}%)\n")
+        lines.append(
+            f"- **{REGIME_NAMES.get(reg_key, reg_key)}**: {cnt} 天 ({pct:.1f}%)\n"
+        )
     lines.append("")
     lines.append("## 2. DT 截面因子 IC (Spearman Rank)\n\n")
     lines.append("| Regime | IC | IC_std | IC_IR | 正IC比率 | 天数 | 观测 | 显著性 |\n")
-    lines.append("|--------|------|--------|-------|---------|------|------|--------|\n")
+    lines.append(
+        "|--------|------|--------|-------|---------|------|------|--------|\n"
+    )
     for r in ic_results:
         label = REGIME_NAMES.get(r.regime, r.regime)
         lines.append(
             f"| {label} | {r.ic:.4f} | {r.ic_std:.4f} | {r.ic_ir:.2f} | "
-            f"{r.positive_ratio*100:.1f}%, | {r.n_days} | {r.n_obs} | {r.significance} |\n")
+            f"{r.positive_ratio * 100:.1f}%, | {r.n_days} | {r.n_obs} | {r.significance} |\n"
+        )
     lines.append("")
     lines.append("## 3. 多空组合 (Top Quintile - Bottom Quintile)\n\n")
-    lines.append("| Regime | 多头收益 | 空头收益 | 多空收益 | 多空波动 | IR | 天数 | 胜率 |\n")
-    lines.append("|--------|---------|---------|---------|---------|------|------|------|\n")
+    lines.append(
+        "| Regime | 多头收益 | 空头收益 | 多空收益 | 多空波动 | IR | 天数 | 胜率 |\n"
+    )
+    lines.append(
+        "|--------|---------|---------|---------|---------|------|------|------|\n"
+    )
     for ls in ls_results:
         label = REGIME_NAMES.get(ls.regime, ls.regime)
         lines.append(
             f"| {label} | {ls.long_return:.2f}%, | {ls.short_return:.2f}%, | "
             f"{ls.spread_return:.2f}%, | {ls.spread_std:.2f}%, | {ls.spread_ir:.2f} | "
-            f"{ls.n_days} | {ls.win_rate*100:.1f}%, |\n")
+            f"{ls.n_days} | {ls.win_rate * 100:.1f}%, |\n"
+        )
     lines.append("")
     lines.append("## 4. 结论\n\n")
     ice_ics = [r for r in ic_results if r.regime == "ice"]
@@ -373,15 +412,18 @@ def generate_report(ic_results, ls_results, n_stocks, n_dt_days, n_regime_days, 
         if ic_reverses:
             lines.append(
                 "- DT 截面因子在冰点和高潮期 IC 方向相反，"
-                "验证了 '同一因子在不同 regime 下有相反预测方向' 的核心假设\n")
+                "验证了 '同一因子在不同 regime 下有相反预测方向' 的核心假设\n"
+            )
         if sig_any:
             lines.append("- 部分 regime 下 IC 达到了统计显著水平\n")
         lines.append(
             "- 这解释了为什么无条件截面 IC 往往接近零 "
-            "—— 冰点期和高潮期的相反效应互相抵消\n")
+            "—— 冰点期和高潮期的相反效应互相抵消\n"
+        )
         lines.append(
             "- **策略含义**: 在常态/高潮期做多 DT 净买入强的股票, "
-            "在冰点期做空(或回避)\n")
+            "在冰点期做空(或回避)\n"
+        )
     else:
         lines.append("**核心假设未通过验证 ✗**\n\n")
         lines.append("- DT 截面因子在不同 regime 下未呈现预期中的方向反转\n")
@@ -449,8 +491,13 @@ def main():
 
     result = build_result_json(ic_results, ls_results, regime_dist)
     report = generate_report(
-        ic_results, ls_results, n_stocks, n_dt_days,
-        n_regime_days, regime_dist, elapsed,
+        ic_results,
+        ls_results,
+        n_stocks,
+        n_dt_days,
+        n_regime_days,
+        regime_dist,
+        elapsed,
     )
 
     with open(out_dir / "result.json", "w", encoding="utf-8") as f:
@@ -471,11 +518,23 @@ def main():
     log.info("实验完成! 输出: %s", out_dir)
     log.info("耗时: %.1fs", elapsed)
     for r in ic_results:
-        log.info("  IC %s(%s): %.4f (IR=%.2f, %s)",
-                 r.name, r.regime, r.ic, r.ic_ir, r.significance)
+        log.info(
+            "  IC %s(%s): %.4f (IR=%.2f, %s)",
+            r.name,
+            r.regime,
+            r.ic,
+            r.ic_ir,
+            r.significance,
+        )
     for ls in ls_results:
-        log.info("  LS %s(%s): %.4f (IR=%.2f, win=%.1f%%)",
-                 ls.name, ls.regime, ls.spread_return, ls.spread_ir, ls.win_rate * 100)
+        log.info(
+            "  LS %s(%s): %.4f (IR=%.2f, win=%.1f%%)",
+            ls.name,
+            ls.regime,
+            ls.spread_return,
+            ls.spread_ir,
+            ls.win_rate * 100,
+        )
     print(report)
     return 0
 

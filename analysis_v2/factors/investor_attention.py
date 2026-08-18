@@ -76,10 +76,7 @@ class _StockCommentSnapshotFactor(FactorBase):
         values = pd.to_numeric(raw[self._comment_column], errors="coerce")
         value_by_symbol = dict(zip(raw["symbol"], values, strict=False))
         norm_symbols = {s: s[-6:] if len(s) >= 6 else s for s in symbols}
-        by_norm = {
-            sym: value_by_symbol.get(norm)
-            for sym, norm in norm_symbols.items()
-        }
+        by_norm = {sym: value_by_symbol.get(norm) for sym, norm in norm_symbols.items()}
         return _broadcast_snapshot(by_norm, symbols, start_date, end_date)
 
 
@@ -96,7 +93,8 @@ class InstitutionParticipationDegreeFactor(_StockCommentSnapshotFactor):
 
 
 @FactorRegistry.register(
-    "stock_attention_index", aliases=["STOCK_ATTENTION_INDEX", "关注指数", "投资者关注指数"]
+    "stock_attention_index",
+    aliases=["STOCK_ATTENTION_INDEX", "关注指数", "投资者关注指数"],
 )
 class StockAttentionIndexFactor(_StockCommentSnapshotFactor):
     """投资者关注指数（千股千评）。"""

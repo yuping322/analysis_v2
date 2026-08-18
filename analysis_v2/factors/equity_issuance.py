@@ -72,8 +72,14 @@ class NetStockIssuanceFactor(_EquityIssuanceBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_financial=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
         )
         shares_now = ctx.fin("total_shares")
         shares_lag4 = ctx.fin_lag("total_shares", 4)
@@ -123,8 +129,14 @@ class CompositeEquityIssuanceFactor(_EquityIssuanceBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_valuation=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
         )
         from analysis_v2.indicators.kernels.group_rolling import shift as _rshift
 
@@ -181,14 +193,28 @@ class NetOperatingAssetsFactor(_EquityIssuanceBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_financial=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
         )
         oa_df = FactorRegistry.get("operating_assets").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=ctx,
         )
         ol_df = FactorRegistry.get("operating_liability").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=ctx,
         )
         oa_arr = panel_to_row_array(oa_df, ctx)
         ol_arr = panel_to_row_array(ol_df, ctx)
@@ -234,8 +260,14 @@ class InvestmentToAssetsFactor(_EquityIssuanceBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_financial=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
         )
         invest_cash_flow = ctx.fin("invest_cash_flow")
         total_assets = ctx.fin("total_assets")
@@ -283,8 +315,15 @@ class MgmtMispricingFactor(_EquityIssuanceBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_financial=True, include_valuation=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
         )
         component_names = [
             "net_stock_issuance",
@@ -298,7 +337,10 @@ class MgmtMispricingFactor(_EquityIssuanceBatchFactor):
         for cname in component_names:
             factor = FactorRegistry.get(cname)
             df = factor.compute_batch(
-                symbols, end_date=end_date, start_date=start_date, serial=serial,
+                symbols,
+                end_date=end_date,
+                start_date=start_date,
+                serial=serial,
                 _ctx=ctx,
             )
             if df is None or df.empty:

@@ -12,6 +12,7 @@ Verifies from 5 angles:
 Usage:
     uv run python scripts/verify_factor_fix.py
 """
+
 from __future__ import annotations
 
 import sys
@@ -59,6 +60,7 @@ def test_a1_no_shift_minus_one():
         import inspect
 
         from analysis_v2.evaluation.statistics.fast_batch_evaluator import make_factors
+
         src = inspect.getsource(make_factors)
         check("A1. make_factors has no shift(-1)", "shift(-1)" not in src)
     except Exception as e:
@@ -70,8 +72,11 @@ def test_a2_no_forward_column_names():
     factor_dir = PROJECT_ROOT / "scripts/strategy_a" / "factors_cache"
     try:
         names = [
-            "defense_profitability", "dim_quality", "liquidity_amihud",
-            "flow_net_mom_20", "yoy_eps_q",
+            "defense_profitability",
+            "dim_quality",
+            "liquidity_amihud",
+            "flow_net_mom_20",
+            "yoy_eps_q",
         ]
         all_clean = True
         for name in names:
@@ -94,8 +99,11 @@ def test_a3_strategy_a_factor_code():
         src = Path(PROJECT_ROOT / "analysis_v2/factors/strategy_a.py").read_text()
         has_shift = "shift(-1)" in src
         has_pct = "pct_change()" in src
-        check("A3. strategy_a.py no shift(-1)", not has_shift,
-              f"shift(-1)={'found' if has_shift else 'not found'}, pct_change()={'found' if has_pct else 'not found'}")
+        check(
+            "A3. strategy_a.py no shift(-1)",
+            not has_shift,
+            f"shift(-1)={'found' if has_shift else 'not found'}, pct_change()={'found' if has_pct else 'not found'}",
+        )
     except Exception as e:
         check("A3. strategy_a.py no shift(-1)", False, str(e))
 
@@ -111,6 +119,7 @@ def test_b1_factorstore_read_multi():
     """FactorStore.read_multi() returns strategy A factors."""
     try:
         from analysis_v2.core.cache.store import FactorStore
+
         store = FactorStore(base_dir=str(PROJECT_ROOT / "data_cache/factors"))
         dates = store.list_dates()
         check("B1a. FactorStore has dates", len(dates) > 0, f"{len(dates)} dates")
@@ -119,17 +128,28 @@ def test_b1_factorstore_read_multi():
         recent = [d for d in dates if "2026-07" in d or "2026-06" in d]
         test_date = recent[-1] if recent else dates[-1]
         df = store.read_multi(test_date)
-        check("B1b. read_multi returns data", not df.empty,
-              f"shape={df.shape}, date={test_date}")
+        check(
+            "B1b. read_multi returns data",
+            not df.empty,
+            f"shape={df.shape}, date={test_date}",
+        )
 
         # Check for strategy A columns
-        sa_cols = [c for c in df.columns if c in (
-            "defense_profitability", "dim_quality", "liquidity_amihud",
-            "flow_net_mom_20", "defense_quality_raw", "defense_price_stability",
-            "strategy_a_composite",
-        )]
-        check("B1c. Strategy A factors present", len(sa_cols) > 0,
-              f"columns={sa_cols}")
+        sa_cols = [
+            c
+            for c in df.columns
+            if c
+            in (
+                "defense_profitability",
+                "dim_quality",
+                "liquidity_amihud",
+                "flow_net_mom_20",
+                "defense_quality_raw",
+                "defense_price_stability",
+                "strategy_a_composite",
+            )
+        ]
+        check("B1c. Strategy A factors present", len(sa_cols) > 0, f"columns={sa_cols}")
     except Exception as e:
         check("B1. FactorStore I/O", False, str(e))
 
@@ -138,15 +158,24 @@ def test_b2_cached_factor_api():
     """CachedFactorAPI.list_factors() returns strategy A factors."""
     try:
         from analysis_v2.factors.api.cached import CachedFactorAPI
+
         api = CachedFactorAPI()
         factors = api.list_factors()
-        check("B2a. CachedFactorAPI has factors", len(factors) > 0,
-              f"{len(factors)} factors")
+        check(
+            "B2a. CachedFactorAPI has factors",
+            len(factors) > 0,
+            f"{len(factors)} factors",
+        )
 
-        sa_check = all(f in factors for f in [
-            "defense_profitability", "dim_quality", "liquidity_amihud",
-            "flow_net_mom_20",
-        ])
+        sa_check = all(
+            f in factors
+            for f in [
+                "defense_profitability",
+                "dim_quality",
+                "liquidity_amihud",
+                "flow_net_mom_20",
+            ]
+        )
         check("B2b. All 4 strategy A factors available", sa_check)
     except Exception as e:
         check("B2. CachedFactorAPI", False, str(e))
@@ -174,9 +203,13 @@ def test_c1_point_in_time_invariance():
         symbols = [f"S{i:04d}" for i in range(n_stocks)]
 
         # Random walk prices
-        prices = 100.0 * np.exp(np.cumsum(rng.normal(0, 0.015, (n_dates, n_stocks)), axis=0))
+        prices = 100.0 * np.exp(
+            np.cumsum(rng.normal(0, 0.015, (n_dates, n_stocks)), axis=0)
+        )
         close = pd.DataFrame(prices, index=dates, columns=symbols)
-        volume = pd.DataFrame(rng.poisson(1e6, (n_dates, n_stocks)), index=dates, columns=symbols)
+        volume = pd.DataFrame(
+            rng.poisson(1e6, (n_dates, n_stocks)), index=dates, columns=symbols
+        )
         amount = close * volume * 0.1
 
         # Compute factors the SAME way as analysis_v2/factors/strategy_a.py
@@ -188,7 +221,12 @@ def test_c1_point_in_time_invariance():
         # dim_quality: composite of dp, -zscore(vol_60), 1/(1+|zscore(vol_60)|)
         vol_60 = rets.rolling(60).std(ddof=0)
         from scipy.stats import zscore as zs
-        zvol = vol_60.apply(lambda x: pd.Series(zs(x.ffill().fillna(0), nan_policy='omit'), index=x.index))
+
+        zvol = vol_60.apply(
+            lambda x: pd.Series(
+                zs(x.ffill().fillna(0), nan_policy="omit"), index=x.index
+            )
+        )
         dqr = -zvol
         dps = 1.0 / (1.0 + zvol.abs())
         dim_q = (dp.rank(pct=True) + dqr.rank(pct=True) + dps.rank(pct=True)) / 3
@@ -212,10 +250,18 @@ def test_c1_point_in_time_invariance():
         rets_trunc = close_trunc.pct_change()
         dp_trunc = (rets_trunc > 0).rolling(20, min_periods=5).mean()
         vol_60_trunc = rets_trunc.rolling(60).std(ddof=0)
-        zvol_trunc = vol_60_trunc.apply(lambda x: pd.Series(zs(x.ffill().fillna(0), nan_policy='omit'), index=x.index))
+        zvol_trunc = vol_60_trunc.apply(
+            lambda x: pd.Series(
+                zs(x.ffill().fillna(0), nan_policy="omit"), index=x.index
+            )
+        )
         dqr_trunc = -zvol_trunc
         dps_trunc = 1.0 / (1.0 + zvol_trunc.abs())
-        dim_q_trunc = (dp_trunc.rank(pct=True) + dqr_trunc.rank(pct=True) + dps_trunc.rank(pct=True)) / 3
+        dim_q_trunc = (
+            dp_trunc.rank(pct=True)
+            + dqr_trunc.rank(pct=True)
+            + dps_trunc.rank(pct=True)
+        ) / 3
         amihud_trunc = rets_trunc.abs() / amount.replace(0, np.nan) * 1e8
 
         factors_trunc = {
@@ -284,18 +330,23 @@ def test_d1_forward_vs_concurrent():
             mc = fv.notna() & conc_r.notna() & np.isfinite(conc_r)
             if mf.sum() >= 50:
                 r = spearmanr(fv[mf], fwd_r[mf])[0]
-                if not np.isnan(r): fwd_ics.append(r)
+                if not np.isnan(r):
+                    fwd_ics.append(r)
             if mc.sum() >= 50:
                 r = spearmanr(fv[mc], conc_r[mc])[0]
-                if not np.isnan(r): conc_ics.append(r)
+                if not np.isnan(r):
+                    conc_ics.append(r)
 
         fwd_mean = np.mean(fwd_ics) if fwd_ics else 0
         conc_mean = np.mean(conc_ics) if conc_ics else 0
 
         # yoy_eps_q IS a fundamental factor — forward IC SHOULD dominate
         ok = abs(fwd_mean) >= abs(conc_mean) * 0.5  # at least 50% of concurrent
-        check("D1. yoy_eps_q forward IC >= 0.5x concurrent IC", ok,
-              f"forward={fwd_mean:+.4f} (N={len(fwd_ics)}), concurrent={conc_mean:+.4f} (N={len(conc_ics)})")
+        check(
+            "D1. yoy_eps_q forward IC >= 0.5x concurrent IC",
+            ok,
+            f"forward={fwd_mean:+.4f} (N={len(fwd_ics)}), concurrent={conc_mean:+.4f} (N={len(conc_ics)})",
+        )
     except Exception as e:
         check("D1. Forward vs Concurrent IC", False, str(e))
 
@@ -315,12 +366,15 @@ def test_e1_all_strategies_valid():
         )
 
         all_valid = True
-        for name, meta in ALL_STRATEGIES.items():
+        for _name, meta in ALL_STRATEGIES.items():
             if not meta.weights or sum(meta.weights.values()) <= 0:
                 all_valid = False
 
-        check("E1. All strategies have valid weights", all_valid,
-              f"{len(ALL_STRATEGIES)} strategies registered")
+        check(
+            "E1. All strategies have valid weights",
+            all_valid,
+            f"{len(ALL_STRATEGIES)} strategies registered",
+        )
     except Exception as e:
         check("E1. All strategies have valid weights", False, str(e))
 
@@ -350,9 +404,12 @@ def test_e2_factor_names_available():
 
         available = [f for f in all_needed if f in df.columns]
         missing = [f for f in all_needed if f not in df.columns]
-        check("E2. All strategy factors in cache", len(missing) == 0,
-              f"{len(available)}/{len(all_needed)} available" +
-              (f", missing={missing}" if missing else ""))
+        check(
+            "E2. All strategy factors in cache",
+            len(missing) == 0,
+            f"{len(available)}/{len(all_needed)} available"
+            + (f", missing={missing}" if missing else ""),
+        )
     except Exception as e:
         check("E2. Factor availability", False, str(e))
 

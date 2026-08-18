@@ -114,7 +114,9 @@ def run_demo():
         str_comp = STRFactorComponent()
         str_result = str_comp(ctx)
         elapsed = time.perf_counter() - t0
-        print(f"  ✅ STRFactorComponent{'':31s} shape={str_result.shape!s:10s} {elapsed:.3f}s")
+        print(
+            f"  ✅ STRFactorComponent{'':31s} shape={str_result.shape!s:10s} {elapsed:.3f}s"
+        )
     except Exception as e:
         print(f"  ❌ STRFactorComponent failed: {e}")
         all_ok = False
@@ -128,7 +130,9 @@ def run_demo():
         label_result = lb(ctx)
         elapsed = time.perf_counter() - t0
         n_valid = label_result["label"].notna().sum()
-        print(f"  ✅ LabelBuilder(extreme){'':25s} n_valid={n_valid}/{len(label_result)} {elapsed:.3f}s")
+        print(
+            f"  ✅ LabelBuilder(extreme){'':25s} n_valid={n_valid}/{len(label_result)} {elapsed:.3f}s"
+        )
     except Exception as e:
         print(f"  ❌ LabelBuilder(extreme) failed: {e}")
         all_ok = False
@@ -149,14 +153,16 @@ def run_demo():
             ctx.derive(
                 panels={
                     "standardized_factors": (
-                        fp[["date", "stock_id"] + list(fp.columns[2:])],
+                        fp[["date", "stock_id", *list(fp.columns[2:])]],
                         None,
                     )
                 }
             )
         )
         elapsed = time.perf_counter() - t0
-        print(f"  ✅ KalmanFilterComponent{'':27s} shape={kf_result.shape!s:10s} {elapsed:.3f}s")
+        print(
+            f"  ✅ KalmanFilterComponent{'':27s} shape={kf_result.shape!s:10s} {elapsed:.3f}s"
+        )
     except Exception as e:
         print(f"  ⚠️ KalmanFilterComponent (skip dep check): {e}")
 
@@ -253,7 +259,9 @@ def run_backtest_comparison():
 
             elapsed = time.perf_counter() - t0
             if bt_result is not None and hasattr(bt_result, "stats"):
-                stats = bt_result.stats if callable(bt_result.stats) else bt_result.stats
+                stats = (
+                    bt_result.stats if callable(bt_result.stats) else bt_result.stats
+                )
                 results[name] = {"stats": stats, "elapsed": elapsed}
                 print(f"  ✅ 完成 ({elapsed:.1f}s)")
             else:

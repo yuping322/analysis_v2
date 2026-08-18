@@ -54,9 +54,12 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
             "atr_6",
         ],
         "invert": [
-            "volatility_20", "volatility_60",
-            "downside_risk", "var_95_20",
-            "max_drawdown_20", "atr_6",
+            "volatility_20",
+            "volatility_60",
+            "downside_risk",
+            "var_95_20",
+            "max_drawdown_20",
+            "atr_6",
         ],
         "min_factors": 3,
     },
@@ -93,8 +96,10 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         # 25-champions 增强: 新增 corr_close_turnover (#2 singleton, 量价共振强度)
         "factors": [
             # 情绪指标（生产级 4300+ stocks）
-            "ar", "br",
-            "psy", "vr",
+            "ar",
+            "br",
+            "psy",
+            "vr",
             # 资金博弈（生产级 5500+ stocks）
             "cmf_20",
             "force_index",
@@ -261,33 +266,33 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         # 已通过 factor-batch --categories industry 跑通
         "factors": [
             "agriculture_forestry_fishery",  # 农林牧渔
-            "mining",                         # 采掘
-            "chemical",                       # 化工
-            "steel",                          # 钢铁
-            "nonferrous_metals",              # 有色金属
-            "electronics",                    # 电子
-            "automobile",                     # 汽车
-            "household_appliances",           # 家用电器
-            "food_beverage",                  # 食品饮料
-            "textile_apparel",                # 纺织服装
-            "light_manufacturing",            # 轻工制造
-            "building_materials",             # 建筑材料
-            "building_decoration",            # 建筑装饰
-            "power_equipment",                # 电力设备
-            "machinery",                      # 机械设备
-            "national_defense",               # 国防军工
-            "computer",                       # 计算机
-            "media",                          # 传媒
-            "communications",                 # 通信
-            "banking",                        # 银行
-            "nonbank_finance",                # 非银金融
-            "real_estate",                    # 房地产
-            "utilities",                      # 公用事业
-            "transportation",                 # 交通运输
-            "retail_trade",                   # 商业贸易
-            "pharmaceutical_biotech",        # 医药生物
-            "social_services",                # 社会服务
-            "environmental_protection",       # 环保
+            "mining",  # 采掘
+            "chemical",  # 化工
+            "steel",  # 钢铁
+            "nonferrous_metals",  # 有色金属
+            "electronics",  # 电子
+            "automobile",  # 汽车
+            "household_appliances",  # 家用电器
+            "food_beverage",  # 食品饮料
+            "textile_apparel",  # 纺织服装
+            "light_manufacturing",  # 轻工制造
+            "building_materials",  # 建筑材料
+            "building_decoration",  # 建筑装饰
+            "power_equipment",  # 电力设备
+            "machinery",  # 机械设备
+            "national_defense",  # 国防军工
+            "computer",  # 计算机
+            "media",  # 传媒
+            "communications",  # 通信
+            "banking",  # 银行
+            "nonbank_finance",  # 非银金融
+            "real_estate",  # 房地产
+            "utilities",  # 公用事业
+            "transportation",  # 交通运输
+            "retail_trade",  # 商业贸易
+            "pharmaceutical_biotech",  # 医药生物
+            "social_services",  # 社会服务
+            "environmental_protection",  # 环保
         ],
         "invert": [],
         "min_factors": 5,
@@ -380,41 +385,101 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
 PRESETS: dict[str, list[str]] = {
     "4d": ["Defense", "Alpha", "SMB", "Theme"],
     "8d": [
-        "Defense", "Alpha", "SMB", "Theme",
-        "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
+        "Defense",
+        "Alpha",
+        "SMB",
+        "Theme",
+        "VolumePrice",
+        "VolatilityRisk",
+        "Pattern",
+        "Flow",
     ],
     "15d": [
-        "Defense", "Alpha", "SMB", "Theme",
-        "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
-        "Dividend", "Sector",
-        "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
+        "Defense",
+        "Alpha",
+        "SMB",
+        "Theme",
+        "VolumePrice",
+        "VolatilityRisk",
+        "Pattern",
+        "Flow",
+        "Dividend",
+        "Sector",
+        "CashFlow",
+        "Leverage",
+        "Efficiency",
+        "Trend",
+        "Growth",
     ],
     "18d": [
-        "Defense", "Alpha", "SMB", "Theme",
-        "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
-        "Dividend", "Sector",
-        "CashFlow", "Leverage", "Efficiency", "Growth",
-        "Trend", "Liquidity", "Macro", "Analyst",
+        "Defense",
+        "Alpha",
+        "SMB",
+        "Theme",
+        "VolumePrice",
+        "VolatilityRisk",
+        "Pattern",
+        "Flow",
+        "Dividend",
+        "Sector",
+        "CashFlow",
+        "Leverage",
+        "Efficiency",
+        "Growth",
+        "Trend",
+        "Liquidity",
+        "Macro",
+        "Analyst",
         # 25-champions 新增 3 维度 (决策 II: 直接扩 18d)
-        "MacroLink", "ReversalShort", "BetaRisk",
+        "MacroLink",
+        "ReversalShort",
+        "BetaRisk",
     ],
     "all": [
-        "Defense", "Alpha", "SMB", "Theme",
-        "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
-        "Dividend", "Sector",
-        "CashFlow", "Leverage", "Efficiency", "Growth",
-        "Trend", "Liquidity", "Macro", "Analyst",
+        "Defense",
+        "Alpha",
+        "SMB",
+        "Theme",
+        "VolumePrice",
+        "VolatilityRisk",
+        "Pattern",
+        "Flow",
+        "Dividend",
+        "Sector",
+        "CashFlow",
+        "Leverage",
+        "Efficiency",
+        "Growth",
+        "Trend",
+        "Liquidity",
+        "Macro",
+        "Analyst",
         # 25-champions 新增 3 维度
-        "MacroLink", "ReversalShort", "BetaRisk",
+        "MacroLink",
+        "ReversalShort",
+        "BetaRisk",
     ],
     "active": [
-        "Defense", "Alpha", "SMB", "Theme",
-        "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
-        "Dividend", "Sector",
-        "CashFlow", "Leverage", "Efficiency", "Growth",
-        "Trend", "Liquidity",
+        "Defense",
+        "Alpha",
+        "SMB",
+        "Theme",
+        "VolumePrice",
+        "VolatilityRisk",
+        "Pattern",
+        "Flow",
+        "Dividend",
+        "Sector",
+        "CashFlow",
+        "Leverage",
+        "Efficiency",
+        "Growth",
+        "Trend",
+        "Liquidity",
         # 25-champions 新增 3 维度 (active 默认全收, 实际能否跑看 cache 检测)
-        "MacroLink", "ReversalShort", "BetaRisk",
+        "MacroLink",
+        "ReversalShort",
+        "BetaRisk",
     ],
 }
 
@@ -434,6 +499,7 @@ def list_available_presets() -> dict[str, list[str]]:
 
 
 # ── 核心加载逻辑 ──
+
 
 def _find_factor_files(
     cache_dir: str = "data_cache",
@@ -515,12 +581,21 @@ def _load_factor_panels(
                 pass
 
     if not all_dirs:
-        logger.warning("No factor date dirs found in years %s for %s → %s",
-                       target_years, start_date, end_date)
+        logger.warning(
+            "No factor date dirs found in years %s for %s → %s",
+            target_years,
+            start_date,
+            end_date,
+        )
         return {}
 
-    logger.info("Loading %d date directories from %d year(s) (%s → %s)...",
-                len(all_dirs), len(target_years), start_date, end_date)
+    logger.info(
+        "Loading %d date directories from %d year(s) (%s → %s)...",
+        len(all_dirs),
+        len(target_years),
+        start_date,
+        end_date,
+    )
 
     # NOTE: merge ALL files (batch + production). Batch files have 5779 rows of real
     # factor data (momentum, volatility, alpha101, barra, etc.). Production files add
@@ -564,11 +639,15 @@ def _load_factor_panels(
         # inflates NaN ratio for the whole universe (5400/5700 NaN) and corrupts
         # cross-sectional ranking for that date. Threshold matches returns filter
         # (MIN_SYMBOLS_RET = 500).
-        max_stocks = max((df["symbol"].nunique() for df in date_dfs if "symbol" in df.columns), default=0)
+        max_stocks = max(
+            (df["symbol"].nunique() for df in date_dfs if "symbol" in df.columns),
+            default=0,
+        )
         if max_stocks < 500:
             logger.warning(
                 "Skipping %s: small factor partition (%d stocks < 500), likely partial batch run",
-                date_str, max_stocks,
+                date_str,
+                max_stocks,
             )
             continue
 
@@ -576,15 +655,22 @@ def _load_factor_panels(
         # This prevents 942-symbol files (e.g. factors_alpha) from taking priority
         # over 5513-symbol files (e.g. factors_momentum) via alphabetical ordering.
         date_dfs.sort(key=len, reverse=True)
-        logger.debug("  Merging factor files for %s: %s", date_str,
-                     [f"{len(df)} rows" for df in date_dfs])
+        logger.debug(
+            "  Merging factor files for %s: %s",
+            date_str,
+            [f"{len(df)} rows" for df in date_dfs],
+        )
         # 3. Merge all files for this date
         try:
             merged = date_dfs[0]
             for df in date_dfs[1:]:
                 # Coerce dtypes before merge (e.g. datetime64[ns] vs [us], string vs object)
                 for col in ("date", "symbol"):
-                    if col in merged.columns and col in df.columns and merged[col].dtype != df[col].dtype:
+                    if (
+                        col in merged.columns
+                        and col in df.columns
+                        and merged[col].dtype != df[col].dtype
+                    ):
                         try:
                             df[col] = df[col].astype(merged[col].dtype)
                         except (ValueError, TypeError):
@@ -599,10 +685,16 @@ def _load_factor_panels(
                 incoming = set(df.columns) - {"date", "symbol"}
                 overlap = existing & incoming
                 if overlap:
-                    bad_in_incoming = [c for c in overlap
-                                       if merged[c].notna().sum() >= df[c].notna().sum()]
-                    bad_in_merged = [c for c in overlap
-                                     if df[c].notna().sum() > merged[c].notna().sum()]
+                    bad_in_incoming = [
+                        c
+                        for c in overlap
+                        if merged[c].notna().sum() >= df[c].notna().sum()
+                    ]
+                    bad_in_merged = [
+                        c
+                        for c in overlap
+                        if df[c].notna().sum() > merged[c].notna().sum()
+                    ]
                     if bad_in_merged:
                         merged = merged.drop(columns=bad_in_merged)
                     if bad_in_incoming:
@@ -624,7 +716,9 @@ def _load_factor_panels(
 
     logger.info(
         "Loaded %d rows, %d symbols, %d dates (%.1fs)",
-        len(raw), raw["symbol"].nunique(), raw["date"].nunique(),
+        len(raw),
+        raw["symbol"].nunique(),
+        raw["date"].nunique(),
         time.time() - t0,
     )
 
@@ -632,8 +726,9 @@ def _load_factor_panels(
     if not skip_quality_checks:
         flat = _detect_flat_dates_raw_v2(all_dirs)
         if flat:
-            logger.warning("Removing %d flat dates: %s .. %s",
-                           len(flat), flat[0], flat[-1])
+            logger.warning(
+                "Removing %d flat dates: %s .. %s", len(flat), flat[0], flat[-1]
+            )
             raw = raw[~raw["date"].isin(pd.to_datetime(flat))]
 
         # 2. 检测并移除全零日期（从原始数据逐日检查所有数值列）
@@ -652,27 +747,53 @@ def _load_factor_panels(
         if clone_dates:
             logger.warning("Removing %d clone dates from panels", len(clone_dates))
             for key in list(panels.keys()):
-                panels[key] = panels[key][~panels[key].index.isin(pd.to_datetime(clone_dates))]
-            logger.info("After clone removal: %d dates remaining", len(panels[next(iter(panels))]) if panels else 0)
+                panels[key] = panels[key][
+                    ~panels[key].index.isin(pd.to_datetime(clone_dates))
+                ]
+            logger.info(
+                "After clone removal: %d dates remaining",
+                len(panels[next(iter(panels))]) if panels else 0,
+            )
 
     # 4. 填补缺失因子的日期 — 从 market_data OHLCV 计算基本因子
-    gap_dates = _check_market_data_gaps(all_dirs, cache_dir, start_date=start_date, end_date=end_date)
+    gap_dates = _check_market_data_gaps(
+        all_dirs, cache_dir, start_date=start_date, end_date=end_date
+    )
     # Filter gaps to analysis date range only
     if gap_dates:
         gap_dates = {
-            ds: files for ds, files in gap_dates.items()
+            ds: files
+            for ds, files in gap_dates.items()
             if s_dt <= pd.to_datetime(ds) <= e_dt
         }
     # ── 4b. Detect partial gaps: dates where <40% of OHLCV-derivable factors
     #       have valid data. These can be backfilled from market_data OHLCV.
     if panels:
         _PARTIAL_GAP_CHECK = {
-            "volatility_20", "volatility_60", "downside_risk", "var_95_20", "max_drawdown_20",
-            "price_1m", "price_3m", "plrc_6", "plrc_12", "plrc_24", "bull_power",
-            "body_ratio", "upper_shadow_ratio", "lower_shadow_ratio",
-            "close_open_ratio", "high_low_ratio", "close_location_value",
-            "cmf_20", "money_flow_20", "force_index", "volume_ratio_20",
-            "ar", "br", "psy",
+            "volatility_20",
+            "volatility_60",
+            "downside_risk",
+            "var_95_20",
+            "max_drawdown_20",
+            "price_1m",
+            "price_3m",
+            "plrc_6",
+            "plrc_12",
+            "plrc_24",
+            "bull_power",
+            "body_ratio",
+            "upper_shadow_ratio",
+            "lower_shadow_ratio",
+            "close_open_ratio",
+            "high_low_ratio",
+            "close_location_value",
+            "cmf_20",
+            "money_flow_20",
+            "force_index",
+            "volume_ratio_20",
+            "ar",
+            "br",
+            "psy",
         }
         available_ohlcv = [f for f in _PARTIAL_GAP_CHECK if f in panels]
         if len(available_ohlcv) > 5:
@@ -696,7 +817,10 @@ def _load_factor_panels(
                     new_gaps += 1
                     logger.info(
                         "Partial gap: %s has %d/%d OHLCV factors (%.0f%%), queueing backfill",
-                        ds, valid_count, len(available_ohlcv), ratio * 100,
+                        ds,
+                        valid_count,
+                        len(available_ohlcv),
+                        ratio * 100,
                     )
                     gap_dates[ds] = []
             if new_gaps:
@@ -708,7 +832,9 @@ def _load_factor_panels(
         missing_dates = sorted(gap_dates.keys())
         logger.warning(
             "Factor cache gaps: %d dates with market_data but no factor cache: %s .. %s",
-            len(missing_dates), missing_dates[0], missing_dates[-1],
+            len(missing_dates),
+            missing_dates[0],
+            missing_dates[-1],
         )
         fallback_panels = _compute_missing_factor_panels(missing_dates, cache_dir)
         if fallback_panels:
@@ -729,15 +855,26 @@ def _load_factor_panels(
                 else:
                     panels[fname] = fb_panel
                 n_merged += 1
-            logger.info("Fallback integrated: %d factor panels for %d dates from OHLCV", n_merged, len(missing_dates))
+            logger.info(
+                "Fallback integrated: %d factor panels for %d dates from OHLCV",
+                n_merged,
+                len(missing_dates),
+            )
     # ── Data quality tracking ──
     _DATA_QUALITY_CACHE.clear()
     # Define before use
-    _dq_factors = [f for cfg in DIMENSION_FACTOR_MAP.values() for f in cfg["factors"] if f in panels]
+    _dq_factors = [
+        f
+        for cfg in DIMENSION_FACTOR_MAP.values()
+        for f in cfg["factors"]
+        if f in panels
+    ]
     _dq_panels = {k: panels[k] for k in _dq_factors}
     _DATA_QUALITY_CACHE["n_total_dates"] = _compute_median_dates_count(_dq_panels)
     _DATA_QUALITY_CACHE["n_total_factors"] = len(_dq_factors)
-    _DATA_QUALITY_CACHE["n_symbols_cross_section"] = _compute_median_symbol_count(_dq_panels)
+    _DATA_QUALITY_CACHE["n_symbols_cross_section"] = _compute_median_symbol_count(
+        _dq_panels
+    )
     nan_ratios = {}
     for f in _dq_factors:
         valid = panels[f].notna().mean().mean()
@@ -748,14 +885,22 @@ def _load_factor_panels(
     high_nan = [k for k, v in nan_ratios.items() if v > 0.5]
     _DATA_QUALITY_CACHE["high_nan_factors"] = high_nan
     if high_nan:
-        logger.warning("Data quality: %d/%d key factors have >50%% NaN: %s",
-                       len(high_nan), len(nan_ratios), high_nan[:10])
+        logger.warning(
+            "Data quality: %d/%d key factors have >50%% NaN: %s",
+            len(high_nan),
+            len(nan_ratios),
+            high_nan[:10],
+        )
 
     return panels
 
 
-
-def _check_market_data_gaps(factor_dirs: list[Path], cache_dir: str = "data_cache", start_date: str | None = None, end_date: str | None = None) -> dict[str, list[str]]:
+def _check_market_data_gaps(
+    factor_dirs: list[Path],
+    cache_dir: str = "data_cache",
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict[str, list[str]]:
     """
     Find dates where market_data exists but factor cache is missing.
     Returns {date_str: [parquet_file_paths]}
@@ -833,13 +978,25 @@ def _detect_flat_dates_raw_v2(
                 continue
             try:
                 df = pd.read_parquet(fp)
-                num_cols = [c for c in df.columns
-                            if df[c].dtype in ('float64', 'float32', 'int64', 'int32')
-                            and c not in ('symbol', 'date', '__fragment_index',
-                                         '__batch_index', '__last_in_fragment', '__filename')]
+                num_cols = [
+                    c
+                    for c in df.columns
+                    if df[c].dtype in ("float64", "float32", "int64", "int32")
+                    and c
+                    not in (
+                        "symbol",
+                        "date",
+                        "__fragment_index",
+                        "__batch_index",
+                        "__last_in_fragment",
+                        "__filename",
+                    )
+                ]
                 if not num_cols:
                     continue
-                means_tuple = tuple(round(float(df[c].dropna().mean()), 8) for c in num_cols)
+                means_tuple = tuple(
+                    round(float(df[c].dropna().mean()), 8) for c in num_cols
+                )
                 h = hashlib.md5(str(means_tuple).encode()).hexdigest()
                 source_has_data[src][ds] = h
                 source_row_counts[src][ds] = len(df)
@@ -876,11 +1033,17 @@ def _detect_flat_dates_raw_v2(
                 source_flat_dates[src].update(g)
 
     # Step 4: Combine — flag if >= 2 dimension-relevant sources flat
-    dimension_sources = {'factors_financial.parquet', 'factors_sentiment.parquet', 'factors_volume.parquet'}
+    dimension_sources = {
+        "factors_financial.parquet",
+        "factors_sentiment.parquet",
+        "factors_volume.parquet",
+    }
     all_flagged = set()
     for d in all_date_dirs:
         ds = d.name
-        n_dim = sum(1 for s in dimension_sources if ds in source_flat_dates.get(s, set()))
+        n_dim = sum(
+            1 for s in dimension_sources if ds in source_flat_dates.get(s, set())
+        )
         n_all = sum(1 for s in parquet_sources if ds in source_flat_dates.get(s, set()))
         if n_dim >= 2 or n_all >= 3:
             all_flagged.add(ds)
@@ -890,10 +1053,17 @@ def _detect_flat_dates_raw_v2(
         for src in parquet_sources:
             flagged = [ds for ds in result if ds in source_flat_dates.get(src, set())]
             if flagged:
-                logger.warning("  %s: %d flat dates (e.g. %s)", src, len(flagged), flagged[0])
-        logger.warning("V2 flat detection: %d dates flagged: %s .. %s",
-                       len(result), result[0], result[-1])
+                logger.warning(
+                    "  %s: %d flat dates (e.g. %s)", src, len(flagged), flagged[0]
+                )
+        logger.warning(
+            "V2 flat detection: %d dates flagged: %s .. %s",
+            len(result),
+            result[0],
+            result[-1],
+        )
     return result
+
 
 def _detect_zero_dates_v2(
     raw: pd.DataFrame,
@@ -922,7 +1092,9 @@ def _detect_zero_dates_v2(
     zero_dates = list(max_abs_daily[max_abs_daily < zero_eps].index.astype(str))
 
     if zero_dates:
-        logger.warning("Zero date detection (raw): %d zero dates: %s", len(zero_dates), zero_dates)
+        logger.warning(
+            "Zero date detection (raw): %d zero dates: %s", len(zero_dates), zero_dates
+        )
 
     return zero_dates
 
@@ -941,7 +1113,7 @@ def _detect_zero_dates(
         return []
 
     all_dates = pd.DatetimeIndex([])
-    for fname, panel in panels.items():
+    for _fname, panel in panels.items():
         all_dates = all_dates.union(panel.index)
     all_dates = all_dates.sort_values()
 
@@ -949,7 +1121,7 @@ def _detect_zero_dates(
     for dt in all_dates:
         is_zero = True
         n_checked = 0
-        for fname, panel in panels.items():
+        for _fname, panel in panels.items():
             if dt not in panel.index:
                 continue
             vals = panel.loc[dt].dropna().values
@@ -964,10 +1136,13 @@ def _detect_zero_dates(
             zero_dates.append(str(dt.date()))
 
     if zero_dates:
-        logger.warning("Zero date detection (panel): %d zero dates: %s", len(zero_dates), zero_dates)
+        logger.warning(
+            "Zero date detection (panel): %d zero dates: %s",
+            len(zero_dates),
+            zero_dates,
+        )
 
     return zero_dates
-
 
 
 def match_available_factors(
@@ -1022,8 +1197,9 @@ def load_dimensions(
 
     unknown = [d for d in dims if d not in dim_config]
     if unknown:
-        logger.warning("Unknown dimensions: %s. Available: %s",
-                       unknown, list(dim_config.keys()))
+        logger.warning(
+            "Unknown dimensions: %s. Available: %s", unknown, list(dim_config.keys())
+        )
 
     all_panels = _load_factor_panels_cached(cache_dir, start_date, end_date)
     available = set(all_panels.keys())
@@ -1046,7 +1222,10 @@ def load_dimensions(
         if n_available < min_needed:
             logger.warning(
                 "Dimension '%s': only %d/%d factors available (min %d needed)",
-                dim, n_available, len(wanted), min_needed,
+                dim,
+                n_available,
+                len(wanted),
+                min_needed,
             )
 
         result[dim] = dim_panels
@@ -1094,6 +1273,7 @@ def _scan_factor_columns(
         for fp in sorted(ddir.glob("factors_*.parquet")):
             try:
                 import pyarrow.parquet as pq
+
                 pf = pq.ParquetFile(fp)
                 cols = [c for c in pf.schema.names if c not in ("date", "symbol")]
                 colset.update(cols)
@@ -1139,12 +1319,9 @@ def summarize_availability(
     return summary
 
 
-
 def get_data_quality_report() -> dict:
     """返回最近一次因子加载的数据质量报告。"""
     return dict(_DATA_QUALITY_CACHE)
-
-
 
 
 # ── Market Data Factor Fallback ──
@@ -1163,14 +1340,23 @@ def _load_ohlcv_for_dates(
 
     # 走 FactorCache.load_market_panel（统一入口，避免遍历 date= 分区）
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     start = min(dates) if dates else "2020-01-01"
     end = max(dates) if dates else pd.Timestamp.now().strftime("%Y-%m-%d")
-    ohlcv = cache.load_market_panel(start, end, columns=["open", "high", "low", "close", "pre_close", "volume", "amount"])
+    ohlcv = cache.load_market_panel(
+        start,
+        end,
+        columns=["open", "high", "low", "close", "pre_close", "volume", "amount"],
+    )
     if not ohlcv or "close" not in ohlcv:
         return pd.DataFrame()
     if "close" in ohlcv and "pre_close" in ohlcv:
-        change_pct = (ohlcv["close"] - ohlcv["pre_close"]) / ohlcv["pre_close"].replace(0, np.nan) * 100
+        change_pct = (
+            (ohlcv["close"] - ohlcv["pre_close"])
+            / ohlcv["pre_close"].replace(0, np.nan)
+            * 100
+        )
         ohlcv["change_pct"] = change_pct
     records = []
     ohlcv_cols = list(ohlcv.keys())
@@ -1199,10 +1385,10 @@ def _compute_factors_from_ohlcv(
 ) -> pd.DataFrame:
     """
     Compute basic factors from OHLCV for a single day of data.
-    
+
     Requires at least `window_vol` days of lookback data to compute
     volatility factors. Returns a DataFrame with symbols as index.
-    
+
     Computed factors:
       - volatility_20, volatility_60, downside_risk, var_95_20, max_drawdown_20
       - price_1m, price_3m, plrc_6/12/24, bbic, bull_power
@@ -1239,24 +1425,38 @@ def _compute_factors_from_ohlcv(
 
         # downside_risk: semi-deviation
         neg_rets = daily_ret[daily_ret < 0]
-        dr = float(np.nanstd(neg_rets[-20:])) if len(neg_rets) >= 5 and len(daily_ret) >= 20 else np.nan
+        dr = (
+            float(np.nanstd(neg_rets[-20:]))
+            if len(neg_rets) >= 5 and len(daily_ret) >= 20
+            else np.nan
+        )
 
         # VaR 95% over 20d
-        var95 = float(np.percentile(daily_ret[-20:], 5)) if len(daily_ret) >= 20 else np.nan
+        var95 = (
+            float(np.percentile(daily_ret[-20:], 5)) if len(daily_ret) >= 20 else np.nan
+        )
 
         # Max drawdown over 20d
         if len(daily_ret) >= 20:
             cum_ret = np.cumprod(1 + daily_ret[-20:] / 100)
             running_max = np.maximum.accumulate(cum_ret)
-            dd = (cum_ret / running_max - 1)
+            dd = cum_ret / running_max - 1
             mdd = float(np.min(dd))
         else:
             mdd = np.nan
 
         # — Price Momentum —
         closes = sdf["close"].values
-        price_1m = float((closes[-1] / closes[max(0, len(closes)-22)] - 1) * 100) if len(closes) >= 22 else np.nan
-        price_3m = float((closes[-1] / closes[max(0, len(closes)-63)] - 1) * 100) if len(closes) >= 63 else np.nan
+        price_1m = (
+            float((closes[-1] / closes[max(0, len(closes) - 22)] - 1) * 100)
+            if len(closes) >= 22
+            else np.nan
+        )
+        price_3m = (
+            float((closes[-1] / closes[max(0, len(closes) - 63)] - 1) * 100)
+            if len(closes) >= 63
+            else np.nan
+        )
 
         # plrc: simple linear regression slope over windows
         def _slope(vals, w):
@@ -1314,18 +1514,34 @@ def _compute_factors_from_ohlcv(
             cmf = np.nan
 
         # volume_ratio_20
-        vol_ratio = float(vol / np.mean(volumes[-20:])) if len(volumes) >= 20 and np.mean(volumes[-20:]) > 0 else np.nan
+        vol_ratio = (
+            float(vol / np.mean(volumes[-20:]))
+            if len(volumes) >= 20 and np.mean(volumes[-20:]) > 0
+            else np.nan
+        )
 
         # force_index = (close - prev_close) * volume
         fi = float((c - sdf["close"].iloc[-2]) * vol) if len(sdf) >= 2 else np.nan
 
         # — Sentiment (simplified) —
-        psy_val = float(np.mean(daily_ret[-12:] > 0) * 100) if len(daily_ret) >= 12 else np.nan
+        psy_val = (
+            float(np.mean(daily_ret[-12:] > 0) * 100)
+            if len(daily_ret) >= 12
+            else np.nan
+        )
 
         # AR = (sum(high - open) / sum(open - low)) * 100 over N days
-        if len(sdf) >= 26 and "high" in sdf.columns and "open" in sdf.columns and "low" in sdf.columns:
-            ar_val = float(np.sum(sdf["high"].values[-26:] - sdf["open"].values[-26:]) /
-                          max(np.sum(sdf["open"].values[-26:] - sdf["low"].values[-26:]), 1) * 100)
+        if (
+            len(sdf) >= 26
+            and "high" in sdf.columns
+            and "open" in sdf.columns
+            and "low" in sdf.columns
+        ):
+            ar_val = float(
+                np.sum(sdf["high"].values[-26:] - sdf["open"].values[-26:])
+                / max(np.sum(sdf["open"].values[-26:] - sdf["low"].values[-26:]), 1)
+                * 100
+            )
         else:
             ar_val = np.nan
 
@@ -1333,8 +1549,11 @@ def _compute_factors_from_ohlcv(
         if len(sdf) >= 26 and "high" in sdf.columns and "low" in sdf.columns:
             prev_close = np.roll(sdf["close"].values, 1)
             prev_close[0] = prev_close[1]  # handle first element
-            br_val = float(np.sum(sdf["high"].values[-26:] - prev_close[-26:]) /
-                          max(np.sum(prev_close[-26:] - sdf["low"].values[-26:]), 1) * 100)
+            br_val = float(
+                np.sum(sdf["high"].values[-26:] - prev_close[-26:])
+                / max(np.sum(prev_close[-26:] - sdf["low"].values[-26:]), 1)
+                * 100
+            )
         else:
             br_val = np.nan
 
@@ -1357,7 +1576,9 @@ def _compute_factors_from_ohlcv(
             "high_low_ratio": high_low,
             "close_location_value": close_loc,
             "cmf_20": cmf,
-            "money_flow_20": float(np.mean(amounts[-20:])) if len(amounts) >= 20 else np.nan,
+            "money_flow_20": float(np.mean(amounts[-20:]))
+            if len(amounts) >= 20
+            else np.nan,
             "force_index": fi,
             "volume_ratio_20": vol_ratio,
             "psy": psy_val,
@@ -1376,14 +1597,16 @@ def _compute_missing_factor_panels(
     """
     For dates where factor cache is missing but market_data exists:
     load OHLCV, compute basic factors, return factor panels.
-    
+
     Returns {factor_name: DataFrame(date × symbol)} merged with existing panels.
     """
     if not missing_dates:
         return {}
 
     # Load OHLCV for missing dates + lookback
-    earliest = pd.to_datetime(min(missing_dates)) - pd.Timedelta(days=ohlcv_lookback_days)
+    earliest = pd.to_datetime(min(missing_dates)) - pd.Timedelta(
+        days=ohlcv_lookback_days
+    )
     base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
 
     # Collect all needed dates
@@ -1396,16 +1619,29 @@ def _compute_missing_factor_panels(
     # Load OHLCV for all needed dates
     # 走 FactorCache.load_market_panel
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     all_date_strs = sorted(all_date_strs)
     start = all_date_strs[0] if all_date_strs else "2020-01-01"
-    end = all_date_strs[-1] if all_date_strs else pd.Timestamp.now().strftime("%Y-%m-%d")
-    ohlcv = cache.load_market_panel(start, end, columns=["open", "high", "low", "close", "pre_close", "volume", "amount"])
+    end = (
+        all_date_strs[-1] if all_date_strs else pd.Timestamp.now().strftime("%Y-%m-%d")
+    )
+    ohlcv = cache.load_market_panel(
+        start,
+        end,
+        columns=["open", "high", "low", "close", "pre_close", "volume", "amount"],
+    )
     if not ohlcv or "close" not in ohlcv:
-        logger.warning("No OHLCV data found for missing factor dates: %s", missing_dates)
+        logger.warning(
+            "No OHLCV data found for missing factor dates: %s", missing_dates
+        )
         return {}
     if "close" in ohlcv and "pre_close" in ohlcv:
-        change_pct = (ohlcv["close"] - ohlcv["pre_close"]) / ohlcv["pre_close"].replace(0, np.nan) * 100
+        change_pct = (
+            (ohlcv["close"] - ohlcv["pre_close"])
+            / ohlcv["pre_close"].replace(0, np.nan)
+            * 100
+        )
         ohlcv["change_pct"] = change_pct
     all_ohlcv_records = []
     ohlcv_cols = list(ohlcv.keys())
@@ -1419,7 +1655,9 @@ def _compute_missing_factor_panels(
         row["symbol"] = row["symbol"].astype(str).str.lower()
         all_ohlcv_records.append(row)
     if not all_ohlcv_records:
-        logger.warning("No OHLCV data found for missing factor dates: %s", missing_dates)
+        logger.warning(
+            "No OHLCV data found for missing factor dates: %s", missing_dates
+        )
         return {}
 
     ohlcv_raw = pd.concat(all_ohlcv_records, ignore_index=True)
@@ -1456,15 +1694,16 @@ def _compute_missing_factor_panels(
     if n_panels > 0:
         logger.warning(
             "Fallback: computed %d factor panels for %d dates from market_data OHLCV",
-            n_panels, n_filled_dates,
+            n_panels,
+            n_filled_dates,
         )
 
     return panels
 
 
-
 if __name__ == "__main__":
     import sys
+
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
@@ -1493,7 +1732,9 @@ if __name__ == "__main__":
     if panels:
         first_key = next(iter(panels))
         print(f"  Panel dates: {len(panels[first_key])}")
-        print(f"  Date range: {panels[first_key].index[0].date()} → {panels[first_key].index[-1].date()}")
+        print(
+            f"  Date range: {panels[first_key].index[0].date()} → {panels[first_key].index[-1].date()}"
+        )
 
 # ── Module-level cache to avoid double-loading ──
 _FACTOR_PANELS_CACHE: dict[str, dict[str, pd.DataFrame]] = {}
@@ -1512,41 +1753,50 @@ def _load_factor_panels_cached(
     skip_quality_checks: bool = True,
 ) -> pd.DataFrame:
     """Cached version of _load_factor_panels.
-    
+
     Caches by (cache_dir, start_date, end_date) tuple.
     Subsequent calls with the same parameters return the cached result instantly.
     """
     key = f"{cache_dir}|{start_date}|{end_date}"
     if key in _FACTOR_PANELS_CACHE:
-        logger.debug("Using cached factor panels (%d factors)", len(_FACTOR_PANELS_CACHE[key]))
+        logger.debug(
+            "Using cached factor panels (%d factors)", len(_FACTOR_PANELS_CACHE[key])
+        )
         return _FACTOR_PANELS_CACHE[key]
 
-    panels = _load_factor_panels(cache_dir, start_date, end_date, skip_quality_checks=skip_quality_checks)
+    panels = _load_factor_panels(
+        cache_dir, start_date, end_date, skip_quality_checks=skip_quality_checks
+    )
     _FACTOR_PANELS_CACHE[key] = panels
     return panels
 
-def _build_factor_panels(raw: pd.DataFrame, factor_cols: list[str] | None = None) -> dict[str, pd.DataFrame]:
+
+def _build_factor_panels(
+    raw: pd.DataFrame, factor_cols: list[str] | None = None
+) -> dict[str, pd.DataFrame]:
     """从合并后的原始数据构建因子面板字典 {因子名: DataFrame(date × symbol)}.
-    
+
     性能优化（2026-07-04）：
      - 移除 panel.apply(pd.to_numeric, ...)，数据已是 float64
      - 接受 factor_cols 参数，只构建指定列的面板（默认 194 而非 1027）
      - 移除 panel.index = pd.to_datetime(...)，索引已为 datetime
-    
+
     回退: 如果 unstack 因重复索引失败，降级到原 pivot_table 方式。
     """
     if factor_cols is None:
         factor_cols = [c for c in raw.columns if c not in ("date", "symbol")]
     else:
         available = set(raw.columns)
-        factor_cols = [c for c in factor_cols if c in available and c not in ("date", "symbol")]
+        factor_cols = [
+            c for c in factor_cols if c in available and c not in ("date", "symbol")
+        ]
 
     panels: dict[str, pd.DataFrame] = {}
 
     # Try fast path: single set_index + per-column unstack
     # Deduplicate before fast path to prevent unstack failures on duplicates
     raw = raw.drop_duplicates(subset=["date", "symbol"])
-    keep_cols = ["date", "symbol"] + factor_cols
+    keep_cols = ["date", "symbol", *factor_cols]
     raw = raw[keep_cols]
     try:
         indexed = raw.set_index(["date", "symbol"])
@@ -1566,7 +1816,10 @@ def _build_factor_panels(raw: pd.DataFrame, factor_cols: list[str] | None = None
         panels.clear()
 
     # Fallback: per-column pivot_table (handles duplicates via aggfunc="first")
-    logger.info("Fast panel build: 0/%d panels via unstack, falling back to pivot_table method", len(factor_cols))
+    logger.info(
+        "Fast panel build: 0/%d panels via unstack, falling back to pivot_table method",
+        len(factor_cols),
+    )
     for col in factor_cols:
         try:
             panel = raw.pivot_table(
@@ -1580,8 +1833,6 @@ def _build_factor_panels(raw: pd.DataFrame, factor_cols: list[str] | None = None
     return panels
 
 
-
-
 def _compute_median_symbol_count(panels: dict[str, pd.DataFrame]) -> int:
     """Compute median symbol count across all factor panels."""
     if not panels:
@@ -1591,6 +1842,7 @@ def _compute_median_symbol_count(panels: dict[str, pd.DataFrame]) -> int:
         return 0
     # Use median to avoid being misled by sparse sector dummies
     from statistics import median
+
     return int(median(counts))
 
 
@@ -1602,8 +1854,8 @@ def _compute_median_dates_count(panels: dict[str, pd.DataFrame]) -> int:
     if not counts:
         return 0
     from statistics import median
-    return int(median(counts))
 
+    return int(median(counts))
 
 
 def _find_clone_dates_in_panels(
@@ -1638,7 +1890,7 @@ def _find_clone_dates_in_panels(
         n_matched = 0
         n_checked = 0
 
-        for fname, panel in panels.items():
+        for _fname, panel in panels.items():
             if dt_curr not in panel.index or dt_next not in panel.index:
                 continue
             curr_mean = float(panel.loc[dt_curr].dropna().mean())
@@ -1652,8 +1904,11 @@ def _find_clone_dates_in_panels(
 
     result = sorted(set(clone_dates))
     if result:
-        logger.warning("Panel-level clone detection: %d clone dates (consecutive only): %s",
-                       len(result), result)
+        logger.warning(
+            "Panel-level clone detection: %d clone dates (consecutive only): %s",
+            len(result),
+            result,
+        )
     return result
 
 
@@ -1686,7 +1941,7 @@ def forward_fill_factor_panels(
     total_filled = 0
     total_masked = 0
 
-    for dim, panels in dim_factors.items():
+    for _dim, panels in dim_factors.items():
         for fname in list(panels.keys()):
             panel = panels[fname]
             if panel.empty:
@@ -1726,7 +1981,8 @@ def forward_fill_factor_panels(
                 i8_min = np.iinfo(np.int64).min
                 np.maximum.accumulate(
                     np.where(np.isnat(last_valid), i8_min, i8_view),
-                    axis=0, out=i8_view,
+                    axis=0,
+                    out=i8_view,
                 )
                 last_valid = last_valid.view("datetime64[ns]")
                 # Calendar days since last valid
@@ -1735,7 +1991,12 @@ def forward_fill_factor_panels(
                 over_limit = (gap > max_gap_days) & ~np.isnat(last_valid)
                 n_over = int(over_limit.sum())
                 if n_over > 0:
-                    filled = filled.where(~pd.DataFrame(over_limit, index=filled.index, columns=filled.columns), np.nan)
+                    filled = filled.where(
+                        ~pd.DataFrame(
+                            over_limit, index=filled.index, columns=filled.columns
+                        ),
+                        np.nan,
+                    )
                     total_masked += n_over
 
             # Select only target dates for output
@@ -1744,7 +2005,9 @@ def forward_fill_factor_panels(
 
     logger.info(
         "Forward-filled factor panels: %d new entries, %d masked (max_gap=%d)",
-        total_filled, total_masked, max_gap_days,
+        total_filled,
+        total_masked,
+        max_gap_days,
     )
     return dim_factors
 
@@ -1757,10 +2020,10 @@ def load_daily_returns(
 ) -> pd.DataFrame:
     """
     加载每日收益率（change_pct），返回 {factor_name: DataFrame(date × symbol)} 格式。
-    
+
     从 market_data/daily/stock_daily/ 分区读取 change_pct 列。
     输出格式与_load_factor_panels 相同，可直接用于 compute_factor_long_short_return。
-    
+
     Returns:
         DataFrame(index=date, columns=symbol, values=daily return in %)
         或空 DataFrame（无数据时）
@@ -1784,19 +2047,25 @@ def load_daily_returns(
     # stock_daily schema: open/high/low/close/pre_close/amplitude/volume/amount/turnover_rate
     # 没有 change_pct 列，需要从 close & pre_close 计算
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
-    ohlcv = cache.load_market_panel(start_date, end_date, columns=["close", "pre_close"])
+    ohlcv = cache.load_market_panel(
+        start_date, end_date, columns=["close", "pre_close"]
+    )
     if not ohlcv or "close" not in ohlcv or "pre_close" not in ohlcv:
         logger.warning(
             "No close/pre_close data for %s → %s; trying close-only fallback",
-            start_date, end_date,
+            start_date,
+            end_date,
         )
         # 最后兜底：仅用 close 的链式 returns
         close_ohlcv = cache.load_market_panel(start_date, end_date, columns=["close"])
         if not close_ohlcv or "close" not in close_ohlcv:
             logger.warning("No close data either for %s → %s", start_date, end_date)
             return pd.DataFrame()
-        close_panel = close_ohlcv["close"].apply(pd.to_numeric, errors="coerce").sort_index()
+        close_panel = (
+            close_ohlcv["close"].apply(pd.to_numeric, errors="coerce").sort_index()
+        )
         dates = close_panel.index.sort_values()
         ret_rows = []
         for i in range(1, len(dates)):
@@ -1820,11 +2089,14 @@ def load_daily_returns(
     # 仅当 pre_close > 0 时计算（防 0 除）
     safe_pre = pre_panel.where(pre_panel > 0)
     ret_panel = (close_panel - safe_pre) / safe_pre * 100
-    ret_panel = ret_panel.where((ret_panel >= -50) & (ret_panel <= 50))  # 滤掉涨跌停外的异常值
+    ret_panel = ret_panel.where(
+        (ret_panel >= -50) & (ret_panel <= 50)
+    )  # 滤掉涨跌停外的异常值
     ret_panel.index.name = "date"
     logger.info(
         "Computed returns from close/pre_close: %d dates, %d symbols",
-        len(ret_panel), len(ret_panel.columns),
+        len(ret_panel),
+        len(ret_panel.columns),
     )
     # 数据质量过滤
     MIN_SYMBOLS_RET = 500
@@ -1837,13 +2109,18 @@ def load_daily_returns(
     if bad_dates:
         logger.warning(
             "Return data quality: removing %d/%d dates with < %d symbols or < %d unique returns",
-            len(bad_dates), len(ret_panel), MIN_SYMBOLS_RET, MIN_UNIQUE_PCT,
+            len(bad_dates),
+            len(ret_panel),
+            MIN_SYMBOLS_RET,
+            MIN_UNIQUE_PCT,
         )
         ret_panel = ret_panel.drop(index=bad_dates)
     return ret_panel
 
     logger.info(
         "Loaded daily returns: %d dates, %d symbols (%.1fs)",
-        len(ret_panel), len(ret_panel.columns), time.time() - t0,
+        len(ret_panel),
+        len(ret_panel.columns),
+        time.time() - t0,
     )
     return ret_panel

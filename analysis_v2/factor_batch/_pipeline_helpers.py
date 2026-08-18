@@ -34,15 +34,18 @@ def validate_config(config: BatchConfig) -> None:
     if config.symbols is None:
         config.symbols = _load_default_symbols()
     if not config.symbols:
-        raise ValueError("symbols must not be empty")
+        msg = "symbols must not be empty"
+        raise ValueError(msg)
     if not config.start_date or not config.end_date:
-        raise ValueError("start_date and end_date are required")
+        msg = "start_date and end_date are required"
+        raise ValueError(msg)
     if config.start_date > config.end_date:
         raise ValueError(f"start_date {config.start_date} > end_date {config.end_date}")
     data_dir = str(config.data_dir or DEFAULT_DATA_DIR)
     valid = filter_valid_symbols(config.symbols, data_dir)
     if not valid:
-        raise ValueError("No valid symbols found in market data cache")
+        msg = "No valid symbols found in market data cache"
+        raise ValueError(msg)
     if len(valid) < len(config.symbols):
         logger.info(
             "Filtered %d invalid symbols: %d remain",
@@ -59,9 +62,7 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
     ds = DataSourceContext.get_data_source()
     session_cached: set[str] | None = None
     if isinstance(ds, SessionDataSource):
-        session_cached = {
-            str(symbol).lower() for symbol in ds.get_cached_symbols()
-        }
+        session_cached = {str(symbol).lower() for symbol in ds.get_cached_symbols()}
         if len(session_cached) * 10 >= len(symbols):
             filtered = [s for s in symbols if s.lower() in session_cached]
             if len(filtered) >= len(symbols) * 0.5:
@@ -75,7 +76,9 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
 
     import glob
 
-    parquet_files = glob.glob(os.path.join(data_dir, "**/data*.parquet"), recursive=True)
+    parquet_files = glob.glob(
+        os.path.join(data_dir, "**/data*.parquet"), recursive=True
+    )
     if not parquet_files:
         if session_cached and len(session_cached) * 10 >= len(symbols):
             filtered = [s for s in symbols if s.lower() in session_cached]
@@ -120,7 +123,11 @@ def resolve_trading_day(date: str) -> str:
 def resolve_factors(config: BatchConfig) -> list[str]:
     from ..factors import FactorRegistry
 
-    factors = list(config.factors) if config.factors else FactorRegistry.list_factors(status="active")
+    factors = (
+        list(config.factors)
+        if config.factors
+        else FactorRegistry.list_factors(status="active")
+    )
     exclude = set(config.exclude_categories or ())
     if config.categories:
         exclude -= set(config.categories)
@@ -270,8 +277,10 @@ def _load_default_symbols() -> list[str]:
     """Load symbols from all_symbols.txt."""
     try:
         from analysis_v2.core.config import ALL_SYMBOLS_FILE
+
         with open(ALL_SYMBOLS_FILE) as f:
-            return [line.strip() for line in f if line.strip() and not line.startswith('#')]
+            return [
+                line.strip() for line in f if line.strip() and not line.startswith("#")
+            ]
     except Exception:
         return ["000001.SZ", "002415.SZ", "002594.SZ"]
-

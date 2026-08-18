@@ -78,15 +78,41 @@ logger = logging.getLogger("fix_all_data_schemas")
 TABLE_MAP: dict[str, dict[str, Any]] = {
     t.name: {"schema": t.schema, "primary_key": t.primary_key}
     for t in [
-        STOCK_DAILY, STOCK_VALUATION, INDEX_DAILY, MONEY_FLOW,
-        NORTH_MONEY, NORTH_HOLDINGS, BOND_YIELD, MACRO_INDICATOR,
-        MARGIN_TRADING, LIMIT_DATA, BLOCK_TRADE, DRAGON_TIGER,
-        DRAGON_TIGER_DETAIL, AH_PREMIUM, INDUSTRY_DAILY, INDEX_VALUATION,
-        MARKET_SPOT, STOCK_MINUTE, CALL_AUCTION, ADJ_FACTOR, DAILY_BASIC,
-        FINANCE_INDICATORS, FINANCIAL_INCOME, FINANCIAL_BALANCE,
-        FINANCIAL_CASHFLOW, SHAREHOLDER, ANALYST_FORECAST, GOODWILL,
-        TOP_SHAREHOLDERS, INSTITUTION_HOLDINGS, TOP10_FLOAT_SHAREHOLDERS,
-        FINA_INDICATOR, INCOME_DETAILED, BALANCE_DETAILED, CASHFLOW_DETAILED,
+        STOCK_DAILY,
+        STOCK_VALUATION,
+        INDEX_DAILY,
+        MONEY_FLOW,
+        NORTH_MONEY,
+        NORTH_HOLDINGS,
+        BOND_YIELD,
+        MACRO_INDICATOR,
+        MARGIN_TRADING,
+        LIMIT_DATA,
+        BLOCK_TRADE,
+        DRAGON_TIGER,
+        DRAGON_TIGER_DETAIL,
+        AH_PREMIUM,
+        INDUSTRY_DAILY,
+        INDEX_VALUATION,
+        MARKET_SPOT,
+        STOCK_MINUTE,
+        CALL_AUCTION,
+        ADJ_FACTOR,
+        DAILY_BASIC,
+        FINANCE_INDICATORS,
+        FINANCIAL_INCOME,
+        FINANCIAL_BALANCE,
+        FINANCIAL_CASHFLOW,
+        SHAREHOLDER,
+        ANALYST_FORECAST,
+        GOODWILL,
+        TOP_SHAREHOLDERS,
+        INSTITUTION_HOLDINGS,
+        TOP10_FLOAT_SHAREHOLDERS,
+        FINA_INDICATOR,
+        INCOME_DETAILED,
+        BALANCE_DETAILED,
+        CASHFLOW_DETAILED,
     ]
 }
 
@@ -210,11 +236,15 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="只预览不改写")
     parser.add_argument("--verbose", action="store_true", help="详细日志")
     parser.add_argument(
-        "--path", type=str, default=None,
+        "--path",
+        type=str,
+        default=None,
         help="指定路径（可选），例如 data_cache/market_data/daily/stock_daily",
     )
     parser.add_argument(
-        "--max-files", type=int, default=0,
+        "--max-files",
+        type=int,
+        default=0,
         help="最多处理文件数（0=不限）",
     )
     args = parser.parse_args()
@@ -236,11 +266,19 @@ def main():
         if not search_path.exists():
             logger.error("Path not found: %s", search_path)
             sys.exit(1)
-        parquet_files = sorted(glob.glob(str(search_path / "**" / "*.parquet"), recursive=True))
+        parquet_files = sorted(
+            glob.glob(str(search_path / "**" / "*.parquet"), recursive=True)
+        )
     else:
         # 扫描 market_data 和 factors
-        parquet_files = sorted(glob.glob(str(cache_dir / "market_data" / "**" / "*.parquet"), recursive=True))
-        parquet_files += sorted(glob.glob(str(cache_dir / "factors" / "**" / "*.parquet"), recursive=True))
+        parquet_files = sorted(
+            glob.glob(
+                str(cache_dir / "market_data" / "**" / "*.parquet"), recursive=True
+            )
+        )
+        parquet_files += sorted(
+            glob.glob(str(cache_dir / "factors" / "**" / "*.parquet"), recursive=True)
+        )
 
     if not parquet_files:
         logger.info("No parquet files found under %s", cache_dir)
@@ -263,7 +301,10 @@ def main():
             gc.collect()
             logger.info(
                 "Progress: %d/%d files, %d fixed, %.1f files/sec",
-                i + 1, len(parquet_files), total_fixed, (i + 1) / elapsed if elapsed > 0 else 0,
+                i + 1,
+                len(parquet_files),
+                total_fixed,
+                (i + 1) / elapsed if elapsed > 0 else 0,
             )
 
         schema_info = get_schema_for_path(pf)
@@ -280,7 +321,11 @@ def main():
     mode = "DRY-RUN" if args.dry_run else "LIVE"
     logger.info(
         "=== %s Complete: %d files fixed, %d rows, %d skipped, %.1f sec ===",
-        mode, total_fixed, total_rows, total_skipped, elapsed,
+        mode,
+        total_fixed,
+        total_rows,
+        total_skipped,
+        elapsed,
     )
 
 

@@ -59,15 +59,23 @@ def _cgo_core(
     """CGO = close / cost_price - 1，复用 _calc_reference_price 求 ref_price。"""
     rp = _calc_reference_price(close, avg_price, turnover, window=window)
     with np.errstate(divide="ignore", invalid="ignore"):
-        cgo = np.where(rp > 0, close / rp - 1.0, np.nan)
-    return cgo
+        return np.where(rp > 0, close / rp - 1.0, np.nan)
 
 
 @FactorRegistry.register(
     "capital_gain_overhang",
-    aliases=["cgo", "CGO", "资本利得突出量", "处置效应",
-             "cgo_capital_gain_overhang", "CGO_CAPITAL_GAIN_OVERHANG",
-             "cgo_real", "CGO_REAL", "cgo_panel", "真实CGO"],
+    aliases=[
+        "cgo",
+        "CGO",
+        "资本利得突出量",
+        "处置效应",
+        "cgo_capital_gain_overhang",
+        "CGO_CAPITAL_GAIN_OVERHANG",
+        "cgo_real",
+        "CGO_REAL",
+        "cgo_panel",
+        "真实CGO",
+    ],
 )
 class CapitalGainOverhangFactor(FactorBase):
     """Capital Gain Overhang (CGO) — 真实版 (100d 换手率加权, 时序 panel)
@@ -100,8 +108,12 @@ class CapitalGainOverhangFactor(FactorBase):
     error_policy = "tolerant"
 
     def _compute_for_series(
-        self, close: pd.Series, amount: pd.Series, volume: pd.Series,
-        turnover: pd.Series, window: int = 100,
+        self,
+        close: pd.Series,
+        amount: pd.Series,
+        volume: pd.Series,
+        turnover: pd.Series,
+        window: int = 100,
     ) -> pd.Series:
         """逐日滚动 CGO 时间序列。
 
@@ -114,8 +126,7 @@ class CapitalGainOverhangFactor(FactorBase):
         """
         n = len(close)
         if n < window:
-            result = pd.Series(np.nan, index=close.index, name=close.name or "cgo")
-            return result
+            return pd.Series(np.nan, index=close.index, name=close.name or "cgo")
 
         avg_price = np.where(volume.values > 0, amount.values / volume.values, np.nan)
         tr_arr = turnover.values.astype(float)
@@ -124,9 +135,9 @@ class CapitalGainOverhangFactor(FactorBase):
 
         for end in range(window - 1, n):
             start = end - window + 1
-            tr_sl = tr_arr[start: end + 1] / 100.0
+            tr_sl = tr_arr[start : end + 1] / 100.0
             tr_sl = np.where(np.isnan(tr_sl), 0.0, tr_sl)
-            avg_sl = avg_price[start: end + 1]
+            avg_sl = avg_price[start : end + 1]
 
             # weights[i] = tr[i] * prod(1 - tr[i+1...t])
             # 从右到左累乘
@@ -148,9 +159,7 @@ class CapitalGainOverhangFactor(FactorBase):
 
         return pd.Series(out, index=close.index, name=close.name or "cgo")
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 250)
         fetch_count = max(count + 100, 350)
         df = self.data_source.get_stock_daily(
@@ -252,7 +261,9 @@ class StrSalienceFactor(FactorBase):
             cgo = cgo.iloc[-count:]
         return cgo
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ):
         cols = {}
         for sym in symbols:
             try:
@@ -366,9 +377,7 @@ class CGOComputeBatchFactor(FactorBase):
 
         return pd.Series(out, index=close.index, name=close.name)
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 250)
         fetch_count = max(count + 100, 350)
         df = self.data_source.get_stock_daily(
@@ -440,9 +449,7 @@ class CGO120Factor(FactorBase):
     min_history = 120
     error_policy = "tolerant"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 250)
         fetch_count = max(count + 120, 370)
         df = self.data_source.get_stock_daily(
@@ -489,9 +496,7 @@ class CGO250Factor(FactorBase):
     min_history = 250
     error_policy = "tolerant"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 250)
         fetch_count = max(count + 250, 500)
         df = self.data_source.get_stock_daily(
@@ -546,9 +551,7 @@ class CGOTWAPFactor(FactorBase):
     min_history = 250
     error_policy = "tolerant"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count", 250)
         fetch_count = max(count + 250, 500)
         df = self.data_source.get_stock_daily(

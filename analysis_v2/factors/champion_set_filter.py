@@ -16,7 +16,7 @@ from analysis_v2.core.champion_set import names
 
 
 def _active() -> set[str]:
-    from analysis_v2.factors.base import FactorRegistry  # noqa: PLC0415
+    from analysis_v2.factors.base import FactorRegistry
 
     return set(FactorRegistry.list_factors(status="active"))
 

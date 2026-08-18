@@ -48,6 +48,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # 1. Configuration
 # ═══════════════════════════════════════════════════════════════════════
 
+
 @dataclass
 class EngineConfig:
     """Strategy engine configuration with evidence-based defaults."""
@@ -78,6 +79,7 @@ class EngineConfig:
 # 2. Regime Detection
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class RegimeDetector:
     """Multi-dimensional market regime detection from index data.
 
@@ -100,7 +102,9 @@ class RegimeDetector:
             return pd.Series(dtype=str)
 
         ret = df["close"].pct_change()
-        vol_20 = df["close"].pct_change().rolling(20, min_periods=10).std() * np.sqrt(252)
+        vol_20 = df["close"].pct_change().rolling(20, min_periods=10).std() * np.sqrt(
+            252
+        )
         vol_pctl = vol_20.rank(pct=True)
 
         vol_score = np.select(
@@ -113,10 +117,13 @@ class RegimeDetector:
         trend_str = ema_ratio.rolling(10).std()
 
         trend_score = np.select(
-            [(ema_ratio > 0.01) & (trend_str > 0.005),
-             (ema_ratio < -0.01) & (trend_str > 0.005),
-             ema_ratio.abs() < 0.005],
-            [1.0, -1.0, 0.0], default=0.3
+            [
+                (ema_ratio > 0.01) & (trend_str > 0.005),
+                (ema_ratio < -0.01) & (trend_str > 0.005),
+                ema_ratio.abs() < 0.005,
+            ],
+            [1.0, -1.0, 0.0],
+            default=0.3,
         )
 
         vol_ma_20 = df["volume"].rolling(20, min_periods=10).mean().clip(lower=1e-6)
@@ -125,16 +132,24 @@ class RegimeDetector:
             [vol_anomaly > 1.5, vol_anomaly < 0.5], [0.5, -0.5], default=0.0
         )
 
-        regime_score = (0.40 * vol_score + 0.35 * trend_score + 0.15 * volume_score).clip(-1.5, 1.5)
+        regime_score = (
+            0.40 * vol_score + 0.35 * trend_score + 0.15 * volume_score
+        ).clip(-1.5, 1.5)
 
         vol_regime_arr = np.select(
-            [vol_pctl > 0.75, vol_pctl > 0.25], ["HIGH_VOL", "MID_VOL"], default="LOW_VOL"
+            [vol_pctl > 0.75, vol_pctl > 0.25],
+            ["HIGH_VOL", "MID_VOL"],
+            default="LOW_VOL",
         ).astype(str)
 
         regime = np.select(
-            [regime_score > 0.6, regime_score < -0.6,
-             (regime_score >= -0.15) & (regime_score <= 0.15)],
-            ["TRENDING", "RANGING", "QUIET"], default="QUIET"
+            [
+                regime_score > 0.6,
+                regime_score < -0.6,
+                (regime_score >= -0.15) & (regime_score <= 0.15),
+            ],
+            ["TRENDING", "RANGING", "QUIET"],
+            default="QUIET",
         ).astype(str)
         regime[vol_regime_arr == "HIGH_VOL"] = "VOLATILE"
 
@@ -142,13 +157,16 @@ class RegimeDetector:
 
     def detect_batch(self, idx_df: pd.DataFrame, start: str, end: str) -> pd.Series:
         regimes = self.detect(idx_df)
-        mask = (regimes.index >= pd.Timestamp(start)) & (regimes.index <= pd.Timestamp(end))
+        mask = (regimes.index >= pd.Timestamp(start)) & (
+            regimes.index <= pd.Timestamp(end)
+        )
         return regimes[mask]
 
 
 # ═══════════════════════════════════════════════════════════════════════
 # 3. Data Loading
 # ═══════════════════════════════════════════════════════════════════════
+
 
 class DataLoader:
     """Fast factor and market data loader from parquet files.
@@ -160,21 +178,30 @@ class DataLoader:
 
     # Map factor names to their source parquet files and required columns
     FACTOR_FILE_MAP = {
-        "ACCRUAL":                 ("factors_financial.parquet", "ACCRUAL"),
-        "bbic":                    ("factors_momentum.parquet", "bbic"),
-        "bull_power":              ("factors_momentum.parquet", "bull_power"),
-        "price_change_5":          ("factors_return_derived.parquet", "price_change_5"),
-        "log_return_5":            ("factors_return_derived.parquet", "log_return_5"),
-        "momentum_acceleration":   ("factors_return_derived.parquet", "momentum_acceleration"),
-        "defense_quality_raw":     ("factors_strategy_a.parquet", "defense_quality_raw"),
-        "defense_profitability":   ("factors_strategy_a.parquet", "defense_profitability"),
-        "dim_quality":             ("factors_strategy_a.parquet", "dim_quality"),
-        "defense_price_stability": ("factors_strategy_a.parquet", "defense_price_stability"),
-        "amount_ratio":            ("factors_technical.parquet", "amount_ratio"),
-        "garman_klass_vol_20":     ("factors_volatility.parquet", "garman_klass_vol_20"),
-        "parkinson_vol_20":        ("factors_volatility.parquet", "parkinson_vol_20"),
-        "atr_norm":                ("factors_volatility.parquet", "atr_norm"),
-        "cmf_20":                  ("factors_volume.parquet", "cmf_20"),
+        "ACCRUAL": ("factors_financial.parquet", "ACCRUAL"),
+        "bbic": ("factors_momentum.parquet", "bbic"),
+        "bull_power": ("factors_momentum.parquet", "bull_power"),
+        "price_change_5": ("factors_return_derived.parquet", "price_change_5"),
+        "log_return_5": ("factors_return_derived.parquet", "log_return_5"),
+        "momentum_acceleration": (
+            "factors_return_derived.parquet",
+            "momentum_acceleration",
+        ),
+        "defense_quality_raw": ("factors_strategy_a.parquet", "defense_quality_raw"),
+        "defense_profitability": (
+            "factors_strategy_a.parquet",
+            "defense_profitability",
+        ),
+        "dim_quality": ("factors_strategy_a.parquet", "dim_quality"),
+        "defense_price_stability": (
+            "factors_strategy_a.parquet",
+            "defense_price_stability",
+        ),
+        "amount_ratio": ("factors_technical.parquet", "amount_ratio"),
+        "garman_klass_vol_20": ("factors_volatility.parquet", "garman_klass_vol_20"),
+        "parkinson_vol_20": ("factors_volatility.parquet", "parkinson_vol_20"),
+        "atr_norm": ("factors_volatility.parquet", "atr_norm"),
+        "cmf_20": ("factors_volume.parquet", "cmf_20"),
     }
 
     def __init__(self, root: str | Path = "data_cache"):
@@ -215,10 +242,11 @@ class DataLoader:
         logger.info("Index %s: %d rows", index_code, len(result))
         return result
 
-    def load_factors(self, factor_names: list[str], start: str, end: str,
-                     ffill_days: int = 3) -> dict[str, pd.DataFrame | None]:
+    def load_factors(
+        self, factor_names: list[str], start: str, end: str, ffill_days: int = 3
+    ) -> dict[str, pd.DataFrame | None]:
         """Load factor panels by reading directly from parquet files.
-        
+
         Returns {name: DataFrame(date x symbol)} with each being a panel.
         """
         t0 = time.time()
@@ -298,7 +326,12 @@ class DataLoader:
             except Exception:
                 continue
 
-        logger.info("Loaded %d/%d factors in %.1fs", loaded_count, len(factor_names), time.time() - t0)
+        logger.info(
+            "Loaded %d/%d factors in %.1fs",
+            loaded_count,
+            len(factor_names),
+            time.time() - t0,
+        )
         return result
 
     def load_returns(self, start: str, end: str) -> pd.DataFrame:
@@ -335,8 +368,12 @@ class DataLoader:
         panel = pdf.pivot(index="date", columns="symbol", values="change_pct")
         panel.index = pd.to_datetime(panel.index)
         self._returns = panel.sort_index()
-        logger.info("Returns loaded: %d dates x %d stocks (%.1fs)",
-                     len(panel), panel.shape[1], time.time() - t0)
+        logger.info(
+            "Returns loaded: %d dates x %d stocks (%.1fs)",
+            len(panel),
+            panel.shape[1],
+            time.time() - t0,
+        )
         return self._returns
 
     def load_trading_calendar(self, start: str, end: str) -> list:
@@ -349,6 +386,7 @@ class DataLoader:
 # 4. Factor Selection - Evidence-Based
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class FactorSelector:
     """Regime-conditional factor selection with empirical weights.
 
@@ -360,38 +398,72 @@ class FactorSelector:
         "momentum": {
             "factors": ["price_change_5", "log_return_5", "momentum_acceleration"],
             "fallback": "log_return_5",
-            "weights": {"QUIET": 0.30, "TRENDING": 0.40, "RANGING": 0.15, "VOLATILE": 0.05},
+            "weights": {
+                "QUIET": 0.30,
+                "TRENDING": 0.40,
+                "RANGING": 0.15,
+                "VOLATILE": 0.05,
+            },
             "direction": 1,
         },
         "trend": {
             "factors": ["bbic", "bull_power"],
             "fallback": "bbic",
-            "weights": {"QUIET": 0.15, "TRENDING": 0.30, "RANGING": 0.10, "VOLATILE": 0.05},
+            "weights": {
+                "QUIET": 0.15,
+                "TRENDING": 0.30,
+                "RANGING": 0.10,
+                "VOLATILE": 0.05,
+            },
             "direction": 1,
         },
         "quality_defense": {
-            "factors": ["defense_quality_raw", "defense_profitability",
-                         "dim_quality", "defense_price_stability"],
+            "factors": [
+                "defense_quality_raw",
+                "defense_profitability",
+                "dim_quality",
+                "defense_price_stability",
+            ],
             "fallback": "defense_quality_raw",
-            "weights": {"QUIET": 0.20, "TRENDING": 0.10, "RANGING": 0.25, "VOLATILE": 0.35},
+            "weights": {
+                "QUIET": 0.20,
+                "TRENDING": 0.10,
+                "RANGING": 0.25,
+                "VOLATILE": 0.35,
+            },
             "direction": 1,
         },
         "low_vol": {
             "factors": ["garman_klass_vol_20", "parkinson_vol_20", "atr_norm"],
             "fallback": "garman_klass_vol_20",
-            "weights": {"QUIET": 0.10, "TRENDING": 0.05, "RANGING": 0.20, "VOLATILE": 0.30},
+            "weights": {
+                "QUIET": 0.10,
+                "TRENDING": 0.05,
+                "RANGING": 0.20,
+                "VOLATILE": 0.30,
+            },
             "direction": -1,
         },
         "volume_flow": {
             "factors": ["cmf_20", "vol_ratio", "amount_ratio", "volume_ma_ratio"],
             "fallback": "cmf_20",
-            "weights": {"QUIET": 0.10, "TRENDING": 0.10, "RANGING": 0.15, "VOLATILE": 0.10},
+            "weights": {
+                "QUIET": 0.10,
+                "TRENDING": 0.10,
+                "RANGING": 0.15,
+                "VOLATILE": 0.10,
+            },
             "direction": 1,
         },
         "financial_quality": {
             "factors": ["ACCRUAL"],
             "fallback": "ACCRUAL",
-            "weights": {"QUIET": 0.15, "TRENDING": 0.05, "RANGING": 0.15, "VOLATILE": 0.15},
+            "weights": {
+                "QUIET": 0.15,
+                "TRENDING": 0.05,
+                "RANGING": 0.15,
+                "VOLATILE": 0.15,
+            },
             "direction": -1,
         },
     }
@@ -415,7 +487,8 @@ class FactorSelector:
         return fw
 
     def get_valid_factor_columns(
-        self, family_weights: dict[str, float],
+        self,
+        family_weights: dict[str, float],
         available_factors: dict[str, pd.DataFrame],
     ) -> list[tuple[str, float, int]]:
         result = []
@@ -445,6 +518,7 @@ class FactorSelector:
 # 5. Strategy & Backtest
 # ═══════════════════════════════════════════════════════════════════════
 
+
 class AlphaStrategy:
     """Regime-conditional multi-factor alpha strategy implementation.
 
@@ -462,20 +536,25 @@ class AlphaStrategy:
     def _load_benchmark(self, cfg) -> pd.Series:
         """Load CSI 300 index returns as benchmark, aligned to trading calendar."""
         idx = self.loader.load_index_data(cfg.index_code)
-        if idx.empty or 'close' not in idx.columns:
+        if idx.empty or "close" not in idx.columns:
             return pd.Series(dtype=float)
-        bench = idx['close'].pct_change().dropna()
+        bench = idx["close"].pct_change().dropna()
         bench.index = pd.to_datetime(bench.index)
         s, e = pd.Timestamp(cfg.start), pd.Timestamp(cfg.end)
         bench = bench[(bench.index >= s) & (bench.index <= e)]
-        logger.info("Benchmark %s: %d daily returns, %.2f%% total",
-                     cfg.index_code, len(bench), float((1+bench).prod()-1)*100)
+        logger.info(
+            "Benchmark %s: %d daily returns, %.2f%% total",
+            cfg.index_code,
+            len(bench),
+            float((1 + bench).prod() - 1) * 100,
+        )
         return bench
 
-    def _run_walk_forward(self, factors, returns, trade_dates, regimes,
-                          benchmark_returns, cfg, n_folds=3):
+    def _run_walk_forward(
+        self, factors, returns, trade_dates, regimes, benchmark_returns, cfg, n_folds=3
+    ):
         """n-fold walk-forward validation: train on first k folds, test on last.
-        
+
         Each fold's test period is a contiguous chunk of trading dates.
         Returns last fold's result dict with aggregated walk-forward metrics.
         """
@@ -489,35 +568,45 @@ class AlphaStrategy:
                 break
             fold_dates = trade_dates[test_start:test_end]
             fold_regimes = regimes.iloc[test_start:test_end]
-            logger.info("    Fold %d: test %s→%s (%dd)",
-                        i+1, fold_dates[0].strftime('%m-%d'),
-                        fold_dates[-1].strftime('%m-%d'), len(fold_dates))
+            logger.info(
+                "    Fold %d: test %s→%s (%dd)",
+                i + 1,
+                fold_dates[0].strftime("%m-%d"),
+                fold_dates[-1].strftime("%m-%d"),
+                len(fold_dates),
+            )
             fold_result = self._run_backtest(
-                factors, returns, fold_dates, fold_regimes,
-                benchmark_returns, cfg)
+                factors, returns, fold_dates, fold_regimes, benchmark_returns, cfg
+            )
             fold_result = self._compute_metrics(fold_result, cfg)
-            fold_result['fold_idx'] = i
+            fold_result["fold_idx"] = i
             all_results.append(fold_result)
 
         if not all_results:
             return {"error": "Walk-forward produced no valid folds"}
 
         # Aggregate OOS metrics across folds
-        sharpe_vals = [r['metrics']['sharpe_ratio']
-                       for r in all_results if 'metrics' in r
-                       and r['metrics'].get('sharpe_ratio') is not None]
+        sharpe_vals = [
+            r["metrics"]["sharpe_ratio"]
+            for r in all_results
+            if "metrics" in r and r["metrics"].get("sharpe_ratio") is not None
+        ]
         wf = {}
         if sharpe_vals:
-            wf['avg_oos_sharpe'] = float(np.mean(sharpe_vals))
-            wf['std_oos_sharpe'] = float(np.std(sharpe_vals))
-            wf['min_oos_sharpe'] = float(min(sharpe_vals))
-            wf['n_folds'] = len(sharpe_vals)
-            logger.info("  Walk-Forward OOS Sharpe: avg=%.2f, min=%.2f, max=%.2f",
-                        wf['avg_oos_sharpe'], wf['min_oos_sharpe'], max(sharpe_vals))
+            wf["avg_oos_sharpe"] = float(np.mean(sharpe_vals))
+            wf["std_oos_sharpe"] = float(np.std(sharpe_vals))
+            wf["min_oos_sharpe"] = float(min(sharpe_vals))
+            wf["n_folds"] = len(sharpe_vals)
+            logger.info(
+                "  Walk-Forward OOS Sharpe: avg=%.2f, min=%.2f, max=%.2f",
+                wf["avg_oos_sharpe"],
+                wf["min_oos_sharpe"],
+                max(sharpe_vals),
+            )
 
         main_result = all_results[-1]
-        if 'metrics' in main_result:
-            main_result['metrics']['walk_forward'] = wf
+        if "metrics" in main_result:
+            main_result["metrics"]["walk_forward"] = wf
         return main_result
 
     def run(self) -> dict:
@@ -541,12 +630,19 @@ class AlphaStrategy:
 
         # Step 2: Load factors
         logger.info("Step 2/5: Loading factors...")
-        all_factor_names = list(set(
-            f for fam in FactorSelector.FACTOR_FAMILIES.values()
-            for f in fam["factors"]
-        ))
-        available = self.loader.load_factors(all_factor_names, cfg.start, cfg.end, cfg.ffill_days)
-        available = {k: v for k, v in available.items() if v is not None and not v.empty}
+        all_factor_names = list(
+            set(
+                f
+                for fam in FactorSelector.FACTOR_FAMILIES.values()
+                for f in fam["factors"]
+            )
+        )
+        available = self.loader.load_factors(
+            all_factor_names, cfg.start, cfg.end, cfg.ffill_days
+        )
+        available = {
+            k: v for k, v in available.items() if v is not None and not v.empty
+        }
         logger.info("  Available factors: %s", list(available.keys()))
         if not available:
             return {"error": "No factors available"}
@@ -566,17 +662,31 @@ class AlphaStrategy:
         logger.info("Step 4/5: Running backtest...")
         benchmark_returns = self._load_benchmark(cfg)
 
-        n_folds = getattr(cfg, 'walk_forward_folds', 0)
+        n_folds = getattr(cfg, "walk_forward_folds", 0)
         if n_folds > 1 and len(trade_dates) > 80:
-            logger.info("  Walk-Forward mode: %d folds (~%dd each OOS)",
-                        n_folds, len(trade_dates) // n_folds)
+            logger.info(
+                "  Walk-Forward mode: %d folds (~%dd each OOS)",
+                n_folds,
+                len(trade_dates) // n_folds,
+            )
             result = self._run_walk_forward(
-                available, returns_df, trade_dates, regime_series,
-                benchmark_returns, cfg, n_folds)
+                available,
+                returns_df,
+                trade_dates,
+                regime_series,
+                benchmark_returns,
+                cfg,
+                n_folds,
+            )
         else:
             result = self._run_backtest(
-                available, returns_df, trade_dates, regime_series,
-                benchmark_returns, cfg)
+                available,
+                returns_df,
+                trade_dates,
+                regime_series,
+                benchmark_returns,
+                cfg,
+            )
 
         # Step 5: Compute metrics
         logger.info("Step 5/5: Computing metrics...")
@@ -585,7 +695,9 @@ class AlphaStrategy:
         # For walk-forward, metrics were already computed per fold
         return result
 
-    def _run_backtest(self, factors, returns, trade_dates, regimes, benchmark_returns: pd.Series, cfg):
+    def _run_backtest(
+        self, factors, returns, trade_dates, regimes, benchmark_returns: pd.Series, cfg
+    ):
         rebalance_dates = set(trade_dates[:: cfg.rebalance_days])
         holdings = {}
         pv = cfg.initial_capital
@@ -604,11 +716,15 @@ class AlphaStrategy:
             if is_rebalance:
                 self.factor_selector.set_regime(current_regime)
                 family_weights = self.factor_selector.get_weights()
-                factor_cols = self.factor_selector.get_valid_factor_columns(family_weights, factors)
+                factor_cols = self.factor_selector.get_valid_factor_columns(
+                    family_weights, factors
+                )
 
                 if not factor_cols:
                     holdings = {}
-                    rebalance_records.append({"date": date_str, "regime": current_regime, "n_selected": 0})
+                    rebalance_records.append(
+                        {"date": date_str, "regime": current_regime, "n_selected": 0}
+                    )
                     continue
 
                 # Build composite z-score from available factors
@@ -619,7 +735,13 @@ class AlphaStrategy:
                     if panel is None:
                         continue
                     try:
-                        vals = panel.loc[factor_date] if factor_date in panel.index else panel.iloc[-1] if len(panel) > 0 else None
+                        vals = (
+                            panel.loc[factor_date]
+                            if factor_date in panel.index
+                            else panel.iloc[-1]
+                            if len(panel) > 0
+                            else None
+                        )
                     except Exception:
                         continue
                     if vals is None:
@@ -632,7 +754,9 @@ class AlphaStrategy:
                         score = vals * 0.0
                     mu, sigma = vals.mean(), vals.std()
                     if sigma > 1e-10:
-                        score = score.add((vals - mu) / sigma * fw * direction, fill_value=0)
+                        score = score.add(
+                            (vals - mu) / sigma * fw * direction, fill_value=0
+                        )
                     used.add(col_name)
 
                 if score is None:
@@ -648,7 +772,12 @@ class AlphaStrategy:
                 scale = 1.0
                 if cfg.enable_market_timing:
                     min_s, max_s = cfg.market_timing_factor_range
-                    scale_map = {"VOLATILE": min_s, "RANGING": (min_s + max_s) / 2, "QUIET": max_s, "TRENDING": max_s}
+                    scale_map = {
+                        "VOLATILE": min_s,
+                        "RANGING": (min_s + max_s) / 2,
+                        "QUIET": max_s,
+                        "TRENDING": max_s,
+                    }
                     scale = scale_map.get(current_regime, max_s)
 
                 w = scale / max(len(top), 1)
@@ -657,41 +786,62 @@ class AlphaStrategy:
                 if total_w > 0:
                     holdings = {s: v / total_w for s, v in holdings.items()}
 
-                rebalance_records.append({
-                    "date": date_str, "regime": current_regime,
-                    "n_selected": len(top), "position_scale": scale,
-                    "factors_used": list(used),
-                })
+                rebalance_records.append(
+                    {
+                        "date": date_str,
+                        "regime": current_regime,
+                        "n_selected": len(top),
+                        "position_scale": scale,
+                        "factors_used": list(used),
+                    }
+                )
 
             # Daily P&L
             daily_ret = 0.0
             if holdings and date in returns.index:
                 day_ret = returns.loc[date]
-                daily_ret = float(np.nansum([
-                    holdings.get(s, 0) * float(day_ret.get(s, 0))
-                    for s in holdings if s in day_ret.index
-                ]))
+                daily_ret = float(
+                    np.nansum(
+                        [
+                            holdings.get(s, 0) * float(day_ret.get(s, 0))
+                            for s in holdings
+                            if s in day_ret.index
+                        ]
+                    )
+                )
 
-            cost = (cfg.commission_rate + cfg.stamp_tax_rate * 0.3) if is_rebalance else 0.0
+            cost = (
+                (cfg.commission_rate + cfg.stamp_tax_rate * 0.3)
+                if is_rebalance
+                else 0.0
+            )
             pv *= 1 + daily_ret - cost
 
             # Benchmark return
-            bench_ret = float(benchmark_returns.get(date, 0)) if isinstance(benchmark_returns, pd.Series) else 0.0
-            if not hasattr(self, '_benchmark_cumret'):
+            bench_ret = (
+                float(benchmark_returns.get(date, 0))
+                if isinstance(benchmark_returns, pd.Series)
+                else 0.0
+            )
+            if not hasattr(self, "_benchmark_cumret"):
                 self._benchmark_cumret = 1.0
                 benchmark_cumret = 1.0
-            benchmark_cumret *= (1 + bench_ret)
+            benchmark_cumret *= 1 + bench_ret
 
-            daily_values.append({
-                "date": date_str, "regime": current_regime,
-                "gross_return": daily_ret, "cost": cost,
-                "net_return": daily_ret - cost,
-                "benchmark_return": bench_ret,
-                "active_return": daily_ret - cost - bench_ret,
-                "portfolio_value": pv,
-                "benchmark_value": cfg.initial_capital * benchmark_cumret,
-                "n_holdings": len(holdings),
-            })
+            daily_values.append(
+                {
+                    "date": date_str,
+                    "regime": current_regime,
+                    "gross_return": daily_ret,
+                    "cost": cost,
+                    "net_return": daily_ret - cost,
+                    "benchmark_return": bench_ret,
+                    "active_return": daily_ret - cost - bench_ret,
+                    "portfolio_value": pv,
+                    "benchmark_value": cfg.initial_capital * benchmark_cumret,
+                    "n_holdings": len(holdings),
+                }
+            )
 
         df = pd.DataFrame(daily_values)
         if not df.empty:
@@ -716,13 +866,23 @@ class AlphaStrategy:
         ann_ret = (1 + total_ret) ** (1 / years) - 1 if total_ret > -1 else -1.0
 
         daily_returns = df["net_return"].values
-        ann_vol = float(np.std(daily_returns) * np.sqrt(252)) if np.std(daily_returns) > 0 else 0.0
-        sharpe = float(np.mean(daily_returns) / max(np.std(daily_returns), 1e-10) * np.sqrt(252))
+        ann_vol = (
+            float(np.std(daily_returns) * np.sqrt(252))
+            if np.std(daily_returns) > 0
+            else 0.0
+        )
+        sharpe = float(
+            np.mean(daily_returns) / max(np.std(daily_returns), 1e-10) * np.sqrt(252)
+        )
 
         # Sortino ratio
         downside = daily_returns[daily_returns < 0]
-        downside_vol = float(np.std(downside) * np.sqrt(252)) if len(downside) > 1 else ann_vol
-        sortino = float(np.mean(daily_returns) / max(downside_vol / 252, 1e-10) * np.sqrt(252))
+        downside_vol = (
+            float(np.std(downside) * np.sqrt(252)) if len(downside) > 1 else ann_vol
+        )
+        sortino = float(
+            np.mean(daily_returns) / max(downside_vol / 252, 1e-10) * np.sqrt(252)
+        )
 
         cum_ret = (1 + pd.Series(daily_returns)).cumprod()
         drawdown = cum_ret / cum_ret.cummax() - 1
@@ -735,9 +895,13 @@ class AlphaStrategy:
             bench_ret = df["benchmark_return"].values
             bench_cum = (1 + pd.Series(bench_ret)).cumprod()
             bench_total = float(bench_cum.iloc[-1] - 1)
-            bench_ann = (1 + bench_total) ** (1 / years) - 1 if bench_total > -1 else -1.0
+            bench_ann = (
+                (1 + bench_total) ** (1 / years) - 1 if bench_total > -1 else -1.0
+            )
             active = daily_returns - bench_ret
-            info_ratio = float(np.mean(active) / max(np.std(active), 1e-10) * np.sqrt(252))
+            info_ratio = float(
+                np.mean(active) / max(np.std(active), 1e-10) * np.sqrt(252)
+            )
         else:
             bench_total, bench_ann, info_ratio = 0.0, 0.0, 0.0
 
@@ -771,10 +935,14 @@ class AlphaStrategy:
             "final_capital": float(result["final_value"]),
             "total_cost_bps": float(df["cost"].sum() * 10000),
             "avg_holdings": float(df["n_holdings"].mean()),
-            "total_trades_est": int(float(df["n_holdings"].mean()) * n_days / cfg.rebalance_days),
+            "total_trades_est": int(
+                float(df["n_holdings"].mean()) * n_days / cfg.rebalance_days
+            ),
             "regime_metrics": regime_metrics,
-            "regime_distribution": {r: int((df["regime"] == r).sum())
-                                     for r in ["QUIET", "TRENDING", "RANGING", "VOLATILE"]},
+            "regime_distribution": {
+                r: int((df["regime"] == r).sum())
+                for r in ["QUIET", "TRENDING", "RANGING", "VOLATILE"]
+            },
         }
         return result
 
@@ -782,6 +950,7 @@ class AlphaStrategy:
 # ═══════════════════════════════════════════════════════════════════════
 # 6. Report Generation
 # ═══════════════════════════════════════════════════════════════════════
+
 
 def generate_report(result: dict, cfg: EngineConfig) -> str:
     if "error" in result:
@@ -805,51 +974,55 @@ def generate_report(result: dict, cfg: EngineConfig) -> str:
     ]
 
     # ── Executive Summary ──
-    b = m.get('benchmark_total_return_pct', 0) or 0
-    ba = m.get('benchmark_annual_return_pct', 0) or 0
-    er = m.get('excess_return_pct', 0) or 0
-    sr = m.get('sortino_ratio', 0) or 0
-    ir = m.get('information_ratio', 0) or 0
+    b = m.get("benchmark_total_return_pct", 0) or 0
+    ba = m.get("benchmark_annual_return_pct", 0) or 0
+    er = m.get("excess_return_pct", 0) or 0
+    sr = m.get("sortino_ratio", 0) or 0
+    ir = m.get("information_ratio", 0) or 0
     has_benchmark = b != 0
 
     # Build summary with 3-column format if benchmark data exists
     if has_benchmark:
-        lines.extend([
-        "## 📊 业绩摘要\n",
-        "| 指标 | 策略 | 基准(CSI300) | 超额 |",
-        "|------|------|-------------|------|",
-        f"| 总收益 | {m.get('total_return_pct', 0):+.2f}% | {b:+.2f}% | {m.get('total_return_pct', 0)-b:+.2f}% |",
-        f"| 年化收益 | {m.get('annual_return_pct', 0):+.2f}% | {ba:+.2f}% | {er:+.2f}% |",
-        f"| 年化波动率 | {m.get('annual_volatility_pct', 0):.2f}% | — | — |",
-        f"| 夏普比率 | {m.get('sharpe_ratio', 0):.2f} | — | — |",
-        f"| 索提诺比率 | {sr:.2f} | — | — |",
-        f"| 信息比率 | {ir:.2f} | — | — |",
-        f"| 最大回撤 | {m.get('max_drawdown_pct', 0):.2f}% | — | — |",
-        f"| 卡玛比率 | {m.get('calmar_ratio', 0):.2f} | — | — |",
-        f"| 胜率 | {m.get('win_rate_pct', 0):.1f}% | — | — |",
-        f"| 平均持仓 | {m.get('avg_holdings', 0):.1f} | — | — |",
-        f"| 总交易成本 | {m.get('total_cost_bps', 0):.1f} bps | — | — |",
-        f"| 最终资金 | ¥{m.get('final_capital', 0):,.0f} | — | — |",
-        f"| 交易次数(估) | {m.get('total_trades_est', 0):,} | — | — |",
-        ])
+        lines.extend(
+            [
+                "## 📊 业绩摘要\n",
+                "| 指标 | 策略 | 基准(CSI300) | 超额 |",
+                "|------|------|-------------|------|",
+                f"| 总收益 | {m.get('total_return_pct', 0):+.2f}% | {b:+.2f}% | {m.get('total_return_pct', 0) - b:+.2f}% |",
+                f"| 年化收益 | {m.get('annual_return_pct', 0):+.2f}% | {ba:+.2f}% | {er:+.2f}% |",
+                f"| 年化波动率 | {m.get('annual_volatility_pct', 0):.2f}% | — | — |",
+                f"| 夏普比率 | {m.get('sharpe_ratio', 0):.2f} | — | — |",
+                f"| 索提诺比率 | {sr:.2f} | — | — |",
+                f"| 信息比率 | {ir:.2f} | — | — |",
+                f"| 最大回撤 | {m.get('max_drawdown_pct', 0):.2f}% | — | — |",
+                f"| 卡玛比率 | {m.get('calmar_ratio', 0):.2f} | — | — |",
+                f"| 胜率 | {m.get('win_rate_pct', 0):.1f}% | — | — |",
+                f"| 平均持仓 | {m.get('avg_holdings', 0):.1f} | — | — |",
+                f"| 总交易成本 | {m.get('total_cost_bps', 0):.1f} bps | — | — |",
+                f"| 最终资金 | ¥{m.get('final_capital', 0):,.0f} | — | — |",
+                f"| 交易次数(估) | {m.get('total_trades_est', 0):,} | — | — |",
+            ]
+        )
     else:
-        lines.extend([
-        "## 📊 业绩摘要\n",
-        "| 指标 | 值 |",
-        "|------|-------|",
-        f"| 总收益 | {m.get('total_return_pct', 0):.2f}% |",
-        f"| 年化收益 | {m.get('annual_return_pct', 0):.2f}% |",
-        f"| 年化波动率 | {m.get('annual_volatility_pct', 0):.2f}% |",
-        f"| 夏普比率 | {m.get('sharpe_ratio', 0):.2f} |",
-        f"| 索提诺比率 | {sr:.2f} |",
-        f"| 信息比率 | {ir:.2f} |",
-        f"| 最大回撤 | {m.get('max_drawdown_pct', 0):.2f}% |",
-        f"| 卡玛比率 | {m.get('calmar_ratio', 0):.2f} |",
-        f"| 胜率 | {m.get('win_rate_pct', 0):.1f}% |",
-        f"| 平均持仓 | {m.get('avg_holdings', 0):.1f} |",
-        f"| 总交易成本 | {m.get('total_cost_bps', 0):.1f} bps |",
-        f"| 最终资金 | ¥{m.get('final_capital', 0):,.0f} |",
-        ])
+        lines.extend(
+            [
+                "## 📊 业绩摘要\n",
+                "| 指标 | 值 |",
+                "|------|-------|",
+                f"| 总收益 | {m.get('total_return_pct', 0):.2f}% |",
+                f"| 年化收益 | {m.get('annual_return_pct', 0):.2f}% |",
+                f"| 年化波动率 | {m.get('annual_volatility_pct', 0):.2f}% |",
+                f"| 夏普比率 | {m.get('sharpe_ratio', 0):.2f} |",
+                f"| 索提诺比率 | {sr:.2f} |",
+                f"| 信息比率 | {ir:.2f} |",
+                f"| 最大回撤 | {m.get('max_drawdown_pct', 0):.2f}% |",
+                f"| 卡玛比率 | {m.get('calmar_ratio', 0):.2f} |",
+                f"| 胜率 | {m.get('win_rate_pct', 0):.1f}% |",
+                f"| 平均持仓 | {m.get('avg_holdings', 0):.1f} |",
+                f"| 总交易成本 | {m.get('total_cost_bps', 0):.1f} bps |",
+                f"| 最终资金 | ¥{m.get('final_capital', 0):,.0f} |",
+            ]
+        )
 
     # ── Regime Analysis ──
     lines.append("## 📈 市场状态分析\n")
@@ -862,15 +1035,21 @@ def generate_report(result: dict, cfg: EngineConfig) -> str:
         lines.append(
             f"| {regime} | {cnt} | {pct:.1f}% | "
             f"{rg.get('mean_daily_bps', 0):+.1f} | "
-            f"{rg.get('win_rate', 0)*100:.0f}% | "
+            f"{rg.get('win_rate', 0) * 100:.0f}% | "
             f"{rg.get('daily_vol_bps', 0):.1f} |"
         )
     lines.append("")
 
     if results_df is not None:
         r_series = results_df["regime"]
-        transitions = sum(1 for i in range(1, len(r_series)) if r_series.iloc[i] != r_series.iloc[i-1])
-        lines.append(f"**状态转换次数**: {transitions}, **稳定性**: {transitions/max(len(r_series),1):.2f}/日\n")
+        transitions = sum(
+            1
+            for i in range(1, len(r_series))
+            if r_series.iloc[i] != r_series.iloc[i - 1]
+        )
+        lines.append(
+            f"**状态转换次数**: {transitions}, **稳定性**: {transitions / max(len(r_series), 1):.2f}/日\n"
+        )
 
     # ── Factor Configuration ──
     lines.append("## 🔬 因子配置\n")
@@ -907,7 +1086,7 @@ def generate_report(result: dict, cfg: EngineConfig) -> str:
             lines.append("| 月份 | 收益 |")
             lines.append("|------|------|")
             for dt, ret in monthly.items():
-                lines.append(f"| {dt.strftime('%Y-%m')} | {ret*100:+.2f}% |")
+                lines.append(f"| {dt.strftime('%Y-%m')} | {ret * 100:+.2f}% |")
             lines.append("")
 
             # Equity curve
@@ -920,7 +1099,7 @@ def generate_report(result: dict, cfg: EngineConfig) -> str:
                 row = dfi.loc[idx]
                 cum = float(cum_ret.loc[idx])
                 lines.append(
-                    f"| {idx.strftime('%m-%d')} | {cum*100:.1f}% | "
+                    f"| {idx.strftime('%m-%d')} | {cum * 100:.1f}% | "
                     f"{row['regime']} | {row['n_holdings']:.0f} |"
                 )
             lines.append("")
@@ -952,15 +1131,23 @@ def generate_report(result: dict, cfg: EngineConfig) -> str:
             lines.append(
                 f"- **{regime}**（{rd.get(regime, 0)} 天）："
                 f"日均 {rg.get('mean_daily_bps', 0):+.1f} bps，"
-                f"胜率 {rg.get('win_rate', 0)*100:.0f}%"
+                f"胜率 {rg.get('win_rate', 0) * 100:.0f}%"
             )
 
     lines.append("\n### 关键结论\n")
-    lines.append("1. **市场状态可预测**：因子在不同状态下定价不同，状态条件化选股创造额外价值。")
-    lines.append("2. **防御因子在高波动期有效**：VOLATILE 状态下，低 Beta 和质量过滤保护本金。")
-    lines.append("3. **动量在趋势市中占优**：TRENDING 状态下动量因子产生最强的风险调整后收益。")
-    lines.append("4. **下一步**：扩展至 Walk-Forward 验证，加入更多正交因子家族，"
-                 "并与 ml/v3 管线集成进行集成预测。")
+    lines.append(
+        "1. **市场状态可预测**：因子在不同状态下定价不同，状态条件化选股创造额外价值。"
+    )
+    lines.append(
+        "2. **防御因子在高波动期有效**：VOLATILE 状态下，低 Beta 和质量过滤保护本金。"
+    )
+    lines.append(
+        "3. **动量在趋势市中占优**：TRENDING 状态下动量因子产生最强的风险调整后收益。"
+    )
+    lines.append(
+        "4. **下一步**：扩展至 Walk-Forward 验证，加入更多正交因子家族，"
+        "并与 ml/v3 管线集成进行集成预测。"
+    )
 
     return "\n".join(lines)
 
@@ -968,6 +1155,7 @@ def generate_report(result: dict, cfg: EngineConfig) -> str:
 # ═══════════════════════════════════════════════════════════════════════
 # 7. Main Entry Point
 # ═══════════════════════════════════════════════════════════════════════
+
 
 def parse_args() -> EngineConfig:
     p = argparse.ArgumentParser(
@@ -993,15 +1181,25 @@ def parse_args() -> EngineConfig:
     p.add_argument("--top-n", type=int, default=30, help="每期选股数量")
     p.add_argument("--rebalance-days", type=int, default=3, help="调仓频率（交易日）")
     p.add_argument("--regime-lookback", type=int, default=60, help="状态检测回看窗口")
-    p.add_argument("--output-dir", default="data_cache/temp/research/alpha_engine", help="输出目录")
-    p.add_argument("--no-market-timing", action="store_true", help="禁用市场时机仓位缩放")
-    p.add_argument("--walk-forward", type=int, default=0, help="Walk-Forward 折叠次数（0=禁用）")
+    p.add_argument(
+        "--output-dir", default="data_cache/temp/research/alpha_engine", help="输出目录"
+    )
+    p.add_argument(
+        "--no-market-timing", action="store_true", help="禁用市场时机仓位缩放"
+    )
+    p.add_argument(
+        "--walk-forward", type=int, default=0, help="Walk-Forward 折叠次数（0=禁用）"
+    )
     p.add_argument("--verbose", action="store_true", help="详细日志")
     args = p.parse_args()
     return EngineConfig(
-        start=args.start, end=args.end, index_code=args.index,
-        top_n=args.top_n, rebalance_days=args.rebalance_days,
-        lookback_days=args.regime_lookback, output_dir=args.output_dir,
+        start=args.start,
+        end=args.end,
+        index_code=args.index,
+        top_n=args.top_n,
+        rebalance_days=args.rebalance_days,
+        lookback_days=args.regime_lookback,
+        output_dir=args.output_dir,
         enable_market_timing=not args.no_market_timing,
         walk_forward_folds=args.walk_forward,
         verbose=args.verbose,
@@ -1035,7 +1233,9 @@ def main():
         rb.to_parquet(out_dir / "rebalance_log.parquet")
 
     m = result.get("metrics", {})
-    (out_dir / "metrics.json").write_text(json.dumps(m, indent=2, default=str), encoding="utf-8")
+    (out_dir / "metrics.json").write_text(
+        json.dumps(m, indent=2, default=str), encoding="utf-8"
+    )
 
     logger.info("=" * 60)
     logger.info("PERFORMANCE SUMMARY")

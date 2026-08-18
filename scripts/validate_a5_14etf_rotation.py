@@ -41,12 +41,22 @@ logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
 logger = logging.getLogger("a5")
 
 ETF_POOL_A = [
-    "510300.SH", "510500.SH", "159915.SZ", "510880.SH",
-    "513100.SH", "512010.SH", "510150.SH",
+    "510300.SH",
+    "510500.SH",
+    "159915.SZ",
+    "510880.SH",
+    "513100.SH",
+    "512010.SH",
+    "510150.SH",
 ]
 ETF_POOL_B = [
-    "512690.SH", "512710.SH", "515050.SH", "512480.SH",
-    "515030.SH", "588000.SH", "512880.SH",
+    "512690.SH",
+    "512710.SH",
+    "515050.SH",
+    "512480.SH",
+    "515030.SH",
+    "588000.SH",
+    "512880.SH",
 ]
 
 
@@ -54,6 +64,7 @@ def load_etf_close(pool: list[str], start: str, end: str) -> pd.DataFrame:
     import time
 
     from analysis_v2.data.context import DataSourceContext
+
     src = DataSourceContext.get_data_source()
     all_data = []
     for sym in pool:
@@ -75,8 +86,7 @@ def load_etf_close(pool: list[str], start: str, end: str) -> pd.DataFrame:
     panel = pd.concat(all_data, axis=1)
     panel.index = pd.to_datetime(panel.index)
     panel = panel.sort_index()
-    panel = panel[~panel.index.duplicated(keep="first")]
-    return panel
+    return panel[~panel.index.duplicated(keep="first")]
 
 
 def composite_momentum(
@@ -89,13 +99,14 @@ def composite_momentum(
     if weights is None:
         weights = [0.1, 0.2, 0.4, 0.3]
     result = pd.Series(0.0, index=close.index)
-    for w, wt in zip(windows, weights):
+    for w, wt in zip(windows, weights, strict=False):
         result += wt * close.pct_change(w).fillna(0)
     return result
 
 
 def run_pure_rotation(
-    close: pd.DataFrame, top_k: int = 3,
+    close: pd.DataFrame,
+    top_k: int = 3,
 ) -> tuple[pd.Series, pd.DataFrame]:
     """Top-k momentum rotation, no trailing stop."""
     if close.empty:
@@ -132,13 +143,31 @@ def run_pure_rotation(
                     old_set = set(positions)
                     new_set = set(new_pos)
                     for s in new_set - old_set:
-                        trades.append({"date": dt, "action": "entry", "symbol": s, "price": close.loc[dt, s]})
+                        trades.append(
+                            {
+                                "date": dt,
+                                "action": "entry",
+                                "symbol": s,
+                                "price": close.loc[dt, s],
+                            }
+                        )
                     for s in old_set - new_set:
-                        trades.append({"date": dt, "action": "exit", "symbol": s, "price": close.loc[dt, s]})
+                        trades.append(
+                            {
+                                "date": dt,
+                                "action": "exit",
+                                "symbol": s,
+                                "price": close.loc[dt, s],
+                            }
+                        )
                     positions = new_pos
 
         daily_ret = 0.0
-        active = [s for s in positions if not pd.isna(close.loc[dt, s]) and close.loc[prev_dt, s] > 0]
+        active = [
+            s
+            for s in positions
+            if not pd.isna(close.loc[dt, s]) and close.loc[prev_dt, s] > 0
+        ]
         for sym in active:
             daily_ret += (close.loc[dt, sym] / close.loc[prev_dt, sym] - 1) / top_k
         equity.append(equity[-1] * (1 + daily_ret))
@@ -149,7 +178,9 @@ def run_pure_rotation(
 
 
 def run_rotation_with_stop(
-    close: pd.DataFrame, top_k: int = 3, trailing_stop_pct: float = 0.05,
+    close: pd.DataFrame,
+    top_k: int = 3,
+    trailing_stop_pct: float = 0.05,
 ) -> tuple[pd.Series, pd.DataFrame]:
     """Top-k momentum rotation with trailing stop overlay.
 
@@ -180,7 +211,15 @@ def run_rotation_with_stop(
                 continue
             if cur_px < entry_px * (1 - trailing_stop_pct):
                 to_stop.append(sym)
-                trades.append({"date": dt, "action": "stop", "symbol": sym, "price": cur_px, "entry": entry_px})
+                trades.append(
+                    {
+                        "date": dt,
+                        "action": "stop",
+                        "symbol": sym,
+                        "price": cur_px,
+                        "entry": entry_px,
+                    }
+                )
 
         for sym in to_stop:
             positions.pop(sym, None)
@@ -215,7 +254,14 @@ def run_rotation_with_stop(
 
                     to_exit = set(positions.keys()) - target
                     for sym in to_exit:
-                        trades.append({"date": dt, "action": "rebalance_exit", "symbol": sym, "price": close.loc[dt, sym]})
+                        trades.append(
+                            {
+                                "date": dt,
+                                "action": "rebalance_exit",
+                                "symbol": sym,
+                                "price": close.loc[dt, sym],
+                            }
+                        )
                         positions.pop(sym, None)
 
                     for sym in target:
@@ -223,7 +269,14 @@ def run_rotation_with_stop(
                             cur_px = close.loc[dt, sym]
                             if not pd.isna(cur_px) and cur_px > 0:
                                 positions[sym] = cur_px
-                                trades.append({"date": dt, "action": "entry", "symbol": sym, "price": cur_px})
+                                trades.append(
+                                    {
+                                        "date": dt,
+                                        "action": "entry",
+                                        "symbol": sym,
+                                        "price": cur_px,
+                                    }
+                                )
 
                     active_weight = len(positions) / top_k
                     cash_weight = 1.0 - active_weight
@@ -251,11 +304,16 @@ def compute_metrics(equity: pd.Series, rf_annual: float = 0.02) -> dict:
     calmar = ann_ret / abs(max_dd) if max_dd < 0 else np.inf
     win_rate = (ret > 0).sum() / len(ret)
     return {
-        "total_return": total_ret, "annual_return": ann_ret,
-        "annual_vol": ann_vol, "sharpe": sharpe,
-        "max_drawdown": max_dd, "calmar": calmar,
-        "win_rate": win_rate, "n_days": len(ret),
-        "start": equity.index[0], "end": equity.index[-1],
+        "total_return": total_ret,
+        "annual_return": ann_ret,
+        "annual_vol": ann_vol,
+        "sharpe": sharpe,
+        "max_drawdown": max_dd,
+        "calmar": calmar,
+        "win_rate": win_rate,
+        "n_days": len(ret),
+        "start": equity.index[0],
+        "end": equity.index[-1],
     }
 
 
@@ -268,12 +326,14 @@ def fmt_num(v: float, d: int = 4) -> str:
 
 
 def print_table(rows: list[list[str]], headers: list[str]):
-    col_widths = [max(len(str(r[i])) for r in rows + [headers]) for i in range(len(headers))]
+    col_widths = [
+        max(len(str(r[i])) for r in [*rows, headers]) for i in range(len(headers))
+    ]
     sep = "  ".join("-" * w for w in col_widths)
-    print("  " + "  ".join(h.ljust(w) for h, w in zip(headers, col_widths)))
+    print("  " + "  ".join(h.ljust(w) for h, w in zip(headers, col_widths, strict=False)))
     print("  " + sep)
     for row in rows:
-        print("  " + "  ".join(str(r).ljust(w) for r, w in zip(row, col_widths)))
+        print("  " + "  ".join(str(r).ljust(w) for r, w in zip(row, col_widths, strict=False)))
 
 
 def main():
@@ -306,25 +366,29 @@ def main():
             print("  ⚠ No data")
             continue
 
-        print(f"  Data: {len(close)} days × {close.shape[1]} symbols, "
-              f"coverage {close.notna().mean().mean():.1%}")
+        print(
+            f"  Data: {len(close)} days × {close.shape[1]} symbols, "
+            f"coverage {close.notna().mean().mean():.1%}"
+        )
 
         for var_name, func, kwargs in variants:
-            eq, trades = func(close, **kwargs)
+            eq, _trades = func(close, **kwargs)
             m = compute_metrics(eq)
             all_results[label].append({**m, "variant": var_name})
 
         rows = []
         for r in all_results[label]:
-            rows.append([
-                r["variant"],
-                fmt_pct(r["total_return"]),
-                fmt_pct(r["annual_return"]),
-                fmt_pct(r["annual_vol"]),
-                fmt_num(r["sharpe"]),
-                fmt_pct(r["max_drawdown"]),
-                fmt_num(r["win_rate"], 2),
-            ])
+            rows.append(
+                [
+                    r["variant"],
+                    fmt_pct(r["total_return"]),
+                    fmt_pct(r["annual_return"]),
+                    fmt_pct(r["annual_vol"]),
+                    fmt_num(r["sharpe"]),
+                    fmt_pct(r["max_drawdown"]),
+                    fmt_num(r["win_rate"], 2),
+                ]
+            )
         print()
         print_table(
             rows,
@@ -343,11 +407,15 @@ def main():
         passed = r["total_return"] > 0
         if not passed:
             all_pass = False
-        print(f"  {'✅' if passed else '❌'} {label}: Ret={r['total_return']:.2%} "
-              f"Sharpe={r['sharpe']:.4f} DD={r['max_drawdown']:.2%}")
+        print(
+            f"  {'✅' if passed else '❌'} {label}: Ret={r['total_return']:.2%} "
+            f"Sharpe={r['sharpe']:.4f} DD={r['max_drawdown']:.2%}"
+        )
 
-    print(f"\n  {'✅' if all_pass else '❌'} "
-          f"{'ALL 3 PERIODS POSITIVE' if all_pass else 'SOME NEGATIVE'}")
+    print(
+        f"\n  {'✅' if all_pass else '❌'} "
+        f"{'ALL 3 PERIODS POSITIVE' if all_pass else 'SOME NEGATIVE'}"
+    )
 
     print(f"\n{'─' * 72}")
     print("  VERDICT — With 5% Trailing Stop")
@@ -358,17 +426,23 @@ def main():
             continue
         r = r[0]
         passed = r["total_return"] > 0
-        print(f"  {'✅' if passed else '❌'} {label}: Ret={r['total_return']:.2%} "
-              f"Sharpe={r['sharpe']:.4f} DD={r['max_drawdown']:.2%}")
+        print(
+            f"  {'✅' if passed else '❌'} {label}: Ret={r['total_return']:.2%} "
+            f"Sharpe={r['sharpe']:.4f} DD={r['max_drawdown']:.2%}"
+        )
 
     print(f"\n{'─' * 72}")
     print("  KEY FINDING")
     print(f"{'─' * 72}")
     print("  1. Pure momentum rotation is positive across ALL 3 OOS periods")
     print("  2. 5% trailing stop DESTROYS 15-20%/year in choppy market (OOS2)")
-    print("     It generates 60-85 stop-out events per period — too tight for ETF swings")
+    print(
+        "     It generates 60-85 stop-out events per period — too tight for ETF swings"
+    )
     print("  3. Recommended: drop trailing stop or widen to 15-20%")
-    print("  4. JQ #43083's 38.67%/1.21 Sharpe likely used no/large stops + different pool")
+    print(
+        "  4. JQ #43083's 38.67%/1.21 Sharpe likely used no/large stops + different pool"
+    )
 
     sys.exit(0 if all_pass else 1)
 

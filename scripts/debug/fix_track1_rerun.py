@@ -19,7 +19,9 @@ from analysis_v2.evaluation.reporting.factor_report import FactorReport
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 HTML_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "html"
 LOG_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "logs"
-SUMMARY_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+SUMMARY_DIR = (
+    PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+)
 RESULTS_TSV = SUMMARY_DIR / "results.tsv"
 MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
 FIXABLE_TSV = PROJECT_ROOT / "data_cache" / "temp" / "fixable_factors.tsv"
@@ -59,7 +61,9 @@ def load_close_from_market(dates: list[str]) -> pd.DataFrame:
     return close_df.astype(float)
 
 
-def run_one_factor(cache: FactorCache, factor: str, data_start: str, data_end: str) -> tuple[str, int, float, str]:
+def run_one_factor(
+    cache: FactorCache, factor: str, data_start: str, data_end: str
+) -> tuple[str, int, float, str]:
     """Run html-report for one factor. Returns (status, size_kb, time_s, error)."""
     t0 = time.time()
 
@@ -148,9 +152,13 @@ def main():
     cache = FactorCache()
     results = []
     for i, (factor, n_dates, data_start, data_end) in enumerate(fixable, 1):
-        print(f"\n[{i}/{len(fixable)}] {factor} ({n_dates} dates, {data_start}~{data_end})")
+        print(
+            f"\n[{i}/{len(fixable)}] {factor} ({n_dates} dates, {data_start}~{data_end})"
+        )
         try:
-            status, size_kb, elapsed, error = run_one_factor(cache, factor, data_start, data_end)
+            status, size_kb, elapsed, error = run_one_factor(
+                cache, factor, data_start, data_end
+            )
         except Exception as e:
             status, size_kb, elapsed, error = ("FAIL", 0, 0.0, f"Exception: {e}")
             traceback.print_exc()

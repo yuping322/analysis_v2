@@ -6,6 +6,7 @@
 
 策略：每只券首次 conv_price 下调 → 次日开盘买入 → 持有 20 日
 """
+
 from __future__ import annotations
 
 import sys
@@ -16,7 +17,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -39,14 +42,16 @@ def find_down_revisions(share: pd.DataFrame) -> list:
         prices = grp["convert_price"].values
         dates = grp["publish_date"].values
         for i in range(1, len(prices)):
-            if prices[i] < prices[i-1] * 0.99:  # 下调幅度 > 1%
-                events.append({
-                    "ts_code": ts_code,
-                    "down_date": pd.Timestamp(dates[i]),
-                    "old_conv_price": float(prices[i-1]),
-                    "new_conv_price": float(prices[i]),
-                    "down_pct": float((prices[i-1] - prices[i]) / prices[i-1]),
-                })
+            if prices[i] < prices[i - 1] * 0.99:  # 下调幅度 > 1%
+                events.append(
+                    {
+                        "ts_code": ts_code,
+                        "down_date": pd.Timestamp(dates[i]),
+                        "old_conv_price": float(prices[i - 1]),
+                        "new_conv_price": float(prices[i]),
+                        "down_pct": float((prices[i - 1] - prices[i]) / prices[i - 1]),
+                    }
+                )
     return events
 
 
@@ -59,8 +64,9 @@ def analyze_down_revision_t1(
 
     daily = daily.copy()
     daily["trade_date"] = pd.to_datetime(daily["trade_date"])
-    daily_by_code = {c: df.set_index("trade_date").sort_index() for c, df in
-                     daily.groupby("ts_code")}
+    daily_by_code = {
+        c: df.set_index("trade_date").sort_index() for c, df in daily.groupby("ts_code")
+    }
 
     records = []
     for ev in events:
@@ -80,7 +86,7 @@ def analyze_down_revision_t1(
         entry_price = float(next_dates.iloc[0]["close"])
 
         # 持有 hold_days
-        hold_window = next_dates.iloc[1:hold_days + 1]
+        hold_window = next_dates.iloc[1 : hold_days + 1]
         if hold_window.empty:
             continue
 
@@ -88,17 +94,19 @@ def analyze_down_revision_t1(
         exit_date = hold_window.index[-1]
         ret = exit_price / entry_price - 1
 
-        records.append({
-            "ts_code": ts_code,
-            "ann_date": ev["down_date"].strftime("%Y-%m-%d"),
-            "entry_date": entry_date.strftime("%Y-%m-%d"),
-            "exit_date": exit_date.strftime("%Y-%m-%d"),
-            "entry_price": entry_price,
-            "exit_price": exit_price,
-            "ret": ret,
-            "down_pct": ev["down_pct"],
-            "hold_days_actual": (exit_date - entry_date).days,
-        })
+        records.append(
+            {
+                "ts_code": ts_code,
+                "ann_date": ev["down_date"].strftime("%Y-%m-%d"),
+                "entry_date": entry_date.strftime("%Y-%m-%d"),
+                "exit_date": exit_date.strftime("%Y-%m-%d"),
+                "entry_price": entry_price,
+                "exit_price": exit_price,
+                "ret": ret,
+                "down_pct": ev["down_pct"],
+                "hold_days_actual": (exit_date - entry_date).days,
+            }
+        )
 
     if not records:
         return {"error": "no valid events with daily data"}

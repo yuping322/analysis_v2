@@ -75,7 +75,7 @@ class _VptWindowedFactor(FactorBase):
         count: int,
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
         raw = self.data_source.get_stock_daily(symbols, end_date=end_date, count=count)
-        from ._vectorize import coerce_symbol_panel_to_dict  # noqa: PLC0415
+        from ._vectorize import coerce_symbol_panel_to_dict
 
         raw_dict = coerce_symbol_panel_to_dict(raw)
         if raw_dict is None:

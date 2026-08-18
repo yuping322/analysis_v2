@@ -9,6 +9,7 @@
 1. 真实溢价率 < -5% → 买入 cb → 转股 → 次日卖 stk
 2. 同时监控 YTM（临到期高 YTM + 正股反弹）
 """
+
 from __future__ import annotations
 
 import os
@@ -21,7 +22,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 STK_CACHE_DIR = CB_CACHE_DIR / "stock_prices"
 STK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -30,7 +33,9 @@ def _get_env_token() -> str | None:
     return os.environ.get("TUSHARE_TOKEN") or os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 
 
-def fetch_stock_daily(stk_codes: list[str], start: str, end: str, logger) -> pd.DataFrame:
+def fetch_stock_daily(
+    stk_codes: list[str], start: str, end: str, logger
+) -> pd.DataFrame:
     """拉正股日线数据 (tushare daily_basic / daily)。"""
     try:
         import tushare as ts
@@ -45,7 +50,7 @@ def fetch_stock_daily(stk_codes: list[str], start: str, end: str, logger) -> pd.
     pro = ts.pro_api(token)
     all_parts = []
 
-    for i, stk in enumerate(stk_codes):
+    for _i, stk in enumerate(stk_codes):
         try:
             df = pro.daily(ts_code=stk, start_date=start, end=end)
             if df is not None and not df.empty:
@@ -60,8 +65,9 @@ def fetch_stock_daily(stk_codes: list[str], start: str, end: str, logger) -> pd.
     return pd.DataFrame()
 
 
-def compute_conversion_premium(daily: pd.DataFrame, universe: pd.DataFrame,
-                                stock_df: pd.DataFrame) -> pd.DataFrame:
+def compute_conversion_premium(
+    daily: pd.DataFrame, universe: pd.DataFrame, stock_df: pd.DataFrame
+) -> pd.DataFrame:
     """计算每日真实转股价值溢价率。
 
     conv_value = stock_close * (100 / conv_price)
@@ -88,8 +94,10 @@ def compute_conversion_premium(daily: pd.DataFrame, universe: pd.DataFrame,
             continue
 
         # 找同日正股 close
-        stk_row = stock_df[(stock_df["ts_code"] == stk_code) &
-                           (stock_df["trade_date"] == row["trade_date"])]
+        stk_row = stock_df[
+            (stock_df["ts_code"] == stk_code)
+            & (stock_df["trade_date"] == row["trade_date"])
+        ]
         if stk_row.empty:
             continue
         stk_close = stk_row["close"].iloc[0]
@@ -100,21 +108,25 @@ def compute_conversion_premium(daily: pd.DataFrame, universe: pd.DataFrame,
         conv_value = stk_close * (100.0 / conv_price)
         premium_pct = (cb_close - conv_value) / conv_value * 100.0
 
-        result_rows.append({
-            "ts_code": ts_code,
-            "trade_date": row["trade_date"],
-            "cb_close": float(cb_close),
-            "stk_close": float(stk_close),
-            "conv_price": float(conv_price),
-            "conv_value": float(conv_value),
-            "premium_pct": float(premium_pct),
-        })
+        result_rows.append(
+            {
+                "ts_code": ts_code,
+                "trade_date": row["trade_date"],
+                "cb_close": float(cb_close),
+                "stk_close": float(stk_close),
+                "conv_price": float(conv_price),
+                "conv_value": float(conv_value),
+                "premium_pct": float(premium_pct),
+            }
+        )
 
     return pd.DataFrame(result_rows)
 
 
 def analyze_real_premium_arbitrage(
-    premium_df: pd.DataFrame, daily: pd.DataFrame, threshold: float = -5.0,
+    premium_df: pd.DataFrame,
+    daily: pd.DataFrame,
+    threshold: float = -5.0,
     hold_days: int = 10,
 ) -> dict:
     """真实溢价率 < threshold → 做多 cb → 转股 → 次日卖 stk 的套利。
@@ -132,8 +144,9 @@ def analyze_real_premium_arbitrage(
 
     daily = daily.copy()
     daily["trade_date"] = pd.to_datetime(daily["trade_date"])
-    daily_by_code = {c: df.set_index("trade_date").sort_index()
-                     for c, df in daily.groupby("ts_code")}
+    daily_by_code = {
+        c: df.set_index("trade_date").sort_index() for c, df in daily.groupby("ts_code")
+    }
 
     records = []
     for _, row in signal.iterrows():
@@ -153,16 +166,18 @@ def analyze_real_premium_arbitrage(
         exit_date = hold.index[-1]
         ret = exit_price / entry_price - 1
 
-        records.append({
-            "ts_code": ts_code,
-            "signal_date": trade_date.strftime("%Y-%m-%d"),
-            "premium_pct_at_entry": float(row["premium_pct"]),
-            "conv_value": float(row["conv_value"]),
-            "entry_price": entry_price,
-            "exit_price": exit_price,
-            "ret": ret,
-            "hold_days": (exit_date - trade_date).days,
-        })
+        records.append(
+            {
+                "ts_code": ts_code,
+                "signal_date": trade_date.strftime("%Y-%m-%d"),
+                "premium_pct_at_entry": float(row["premium_pct"]),
+                "conv_value": float(row["conv_value"]),
+                "entry_price": entry_price,
+                "exit_price": exit_price,
+                "ret": ret,
+                "hold_days": (exit_date - trade_date).days,
+            }
+        )
 
     if not records:
         return {"error": "no valid arbitrage signals"}
@@ -231,7 +246,9 @@ def main() -> int:
         return 1
 
     # 套利分析
-    stats = analyze_real_premium_arbitrage(premium_df, daily, threshold=-5.0, hold_days=10)
+    stats = analyze_real_premium_arbitrage(
+        premium_df, daily, threshold=-5.0, hold_days=10
+    )
 
     kill_pass = False
     if "hit_rate" in stats:

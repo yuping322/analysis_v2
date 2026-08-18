@@ -93,7 +93,9 @@ def validate_factor_data(
     nunique = factor_panel.nunique(dropna=False)
     const_cols = nunique[nunique <= 1].index.tolist()
     result.constant_columns = len(const_cols)
-    const_ratio = result.constant_columns / result.n_stocks if result.n_stocks > 0 else 0
+    const_ratio = (
+        result.constant_columns / result.n_stocks if result.n_stocks > 0 else 0
+    )
     if const_ratio > max_constant_ratio:
         msg = f"Too many constant columns: {result.constant_columns}/{result.n_stocks} ({const_ratio:.1%})"
         result.warnings.append(msg)
@@ -119,14 +121,16 @@ def validate_factor_data(
             result.date_gaps = int(large_gaps)
             if large_gaps > len(date_diff) * 0.05:
                 result.warnings.append(
-                    f"{large_gaps} large date gaps detected (>{median_gap*3})"
+                    f"{large_gaps} large date gaps detected (>{median_gap * 3})"
                 )
 
     # 6. Min stocks per date
     stocks_per_date = factor_panel.notna().sum(axis=1)
     result.min_stocks_per_date = int(stocks_per_date.min())
     if result.min_stocks_per_date < min_stocks:
-        msg = f"Min stocks per date too low: {result.min_stocks_per_date} < {min_stocks}"
+        msg = (
+            f"Min stocks per date too low: {result.min_stocks_per_date} < {min_stocks}"
+        )
         result.warnings.append(msg)
 
     # 7. Returns alignment check

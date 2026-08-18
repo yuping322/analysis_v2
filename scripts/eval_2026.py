@@ -51,9 +51,18 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # ── meta columns to exclude from factors ────────────────────────────────────
 
 META_COLS = {
-    "date", "symbol", "__fragment_index", "__batch_index",
-    "__last_in_fragment", "__filename",
-    "close", "open", "high", "low", "volume", "amount",
+    "date",
+    "symbol",
+    "__fragment_index",
+    "__batch_index",
+    "__last_in_fragment",
+    "__filename",
+    "close",
+    "open",
+    "high",
+    "low",
+    "volume",
+    "amount",
 }
 
 
@@ -116,7 +125,9 @@ def load_all_data(
     close_panel = close_panel.sort_index().sort_index(axis=1)
     logger.info(
         "Close panel: %s (dates=%d, stocks=%d)",
-        close_panel.shape, close_panel.shape[0], close_panel.shape[1],
+        close_panel.shape,
+        close_panel.shape[0],
+        close_panel.shape[1],
     )
 
     factor_names = discover_factors_from_loaded_data(all_data)
@@ -219,7 +230,7 @@ def evaluate_single(
         ic_pos_ratio = float((valid_ic > 0).mean())
         ic_decay_val = float(ic_decay(valid_ic))
         ic_half_life_val = float(ic_half_life(valid_ic))
-        t_stat, p_val = sp_stats.ttest_1samp(valid_ic, 0)
+        _t_stat, p_val = sp_stats.ttest_1samp(valid_ic, 0)
 
         # ── IC 多持有期衰减曲线 (lag 1, 5, 10, 20) ──
         ic_decay_lags: dict[int, float] = {}
@@ -287,8 +298,12 @@ def evaluate_single(
             # Q1 / Q5 年化波动率
             q1_valid = q1_daily[~np.isnan(q1_daily)]
             q5_valid = q5_daily[~np.isnan(q5_daily)]
-            q1_vol = float(np.std(q1_valid) * np.sqrt(252)) if len(q1_valid) > 5 else 0.0
-            q5_vol = float(np.std(q5_valid) * np.sqrt(252)) if len(q5_valid) > 5 else 0.0
+            q1_vol = (
+                float(np.std(q1_valid) * np.sqrt(252)) if len(q1_valid) > 5 else 0.0
+            )
+            q5_vol = (
+                float(np.std(q5_valid) * np.sqrt(252)) if len(q5_valid) > 5 else 0.0
+            )
         else:
             ls_sharpe = 0.0
             ls_max_dd = 0.0
@@ -382,7 +397,10 @@ def evaluate_single(
     except Exception as e:
         import sys as _sys
         import traceback as _tb
-        print(f"  {fname} FAILED: {type(e).__name__}: {e}", file=_sys.stderr, flush=True)
+
+        print(
+            f"  {fname} FAILED: {type(e).__name__}: {e}", file=_sys.stderr, flush=True
+        )
         _tb.print_exc(file=_sys.stderr)
         return None
 
@@ -474,13 +492,17 @@ def compute_factor_correlation_matrix(
         # 只保留被至少 min_factors_pct% 的因子覆盖的股票
         min_factor_count = max(10, int(len(series_dict) * min_factors_pct))
         stock_nan_pct = date_df.isna().sum(axis=1)
-        keep_stocks = stock_nan_pct[stock_nan_pct < (len(series_dict) - min_factor_count)].index
+        keep_stocks = stock_nan_pct[
+            stock_nan_pct < (len(series_dict) - min_factor_count)
+        ].index
         if len(keep_stocks) < 30:
             continue
         date_df = date_df.loc[keep_stocks]
 
         # 只保留有足够股票覆盖的因子
-        keep_factors = date_df.columns[date_df.isna().sum(axis=0) < len(date_df) * (1 - min_stocks_pct)]
+        keep_factors = date_df.columns[
+            date_df.isna().sum(axis=0) < len(date_df) * (1 - min_stocks_pct)
+        ]
         if len(keep_factors) < 5:
             continue
         date_df = date_df[keep_factors]
@@ -495,7 +517,8 @@ def compute_factor_correlation_matrix(
         logger.debug(
             "  Date %s: %d stocks × %d factors → correlating",
             date.date() if hasattr(date, "date") else date,
-            date_df.shape[0], date_df.shape[1],
+            date_df.shape[0],
+            date_df.shape[1],
         )
 
         # 用 pandas .corr(method='spearman') 计算（自动处理 NaN）
@@ -528,7 +551,7 @@ def compute_factor_correlation_matrix(
     corr_vals = corr_matrix[i_idx, j_idx]
     mask = np.abs(corr_vals) > threshold
     high_pairs = []
-    for ii, jj, cc in zip(i_idx[mask], j_idx[mask], corr_vals[mask]):
+    for ii, jj, cc in zip(i_idx[mask], j_idx[mask], corr_vals[mask], strict=False):
         high_pairs.append((valid_factors[ii], valid_factors[jj], round(float(cc), 4)))
     high_pairs.sort(key=lambda x: -abs(x[2]))
 
@@ -558,9 +581,9 @@ def _compute_and_save_correlation(
 
     if high_pairs:
         pairs_path = OUTPUT_DIR / f"high_corr_pairs_{timestamp}.csv"
-        pd.DataFrame(
-            high_pairs, columns=["factor1", "factor2", "corr"]
-        ).to_csv(pairs_path, index=False)
+        pd.DataFrame(high_pairs, columns=["factor1", "factor2", "corr"]).to_csv(
+            pairs_path, index=False
+        )
         logger.info(
             "High correlation pairs saved to %s (%d pairs)", pairs_path, len(high_pairs)
         )
@@ -584,11 +607,13 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=None, help="Limit factor count")
     parser.add_argument("--min-dates", type=int, default=15, help="Min trading dates")
     parser.add_argument(
-        "--no-correlation", action="store_true",
+        "--no-correlation",
+        action="store_true",
         help="Skip factor correlation matrix computation",
     )
     parser.add_argument(
-        "--correlation-only", action="store_true",
+        "--correlation-only",
+        action="store_true",
         help="Only compute factor correlation matrix (skip evaluation)",
     )
     args = parser.parse_args()
@@ -640,6 +665,7 @@ def main() -> int:
         except Exception as e:
             import sys as _sys
             import traceback as _tb
+
             print(
                 f"  EXCEPTION evaluating {f}: {type(e).__name__}: {e}",
                 file=_sys.stderr,
@@ -667,7 +693,9 @@ def main() -> int:
 
     # ── 因子相关性矩阵 ──
     if not args.no_correlation:
-        corr_matrix, high_pairs = compute_factor_correlation_matrix(panels, valid_factors)
+        corr_matrix, high_pairs = compute_factor_correlation_matrix(
+            panels, valid_factors
+        )
         if not corr_matrix.empty:
             corr_path = OUTPUT_DIR / output_name.replace(".csv", "_corr_matrix.csv")
             corr_matrix.to_csv(corr_path)
@@ -677,9 +705,9 @@ def main() -> int:
                 pairs_path = OUTPUT_DIR / output_name.replace(
                     ".csv", "_high_corr_pairs.csv"
                 )
-                pd.DataFrame(
-                    high_pairs, columns=["factor1", "factor2", "corr"]
-                ).to_csv(pairs_path, index=False)
+                pd.DataFrame(high_pairs, columns=["factor1", "factor2", "corr"]).to_csv(
+                    pairs_path, index=False
+                )
                 logger.info(
                     "High correlation pairs saved to %s (%d pairs)",
                     pairs_path,

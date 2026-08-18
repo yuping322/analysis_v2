@@ -12,8 +12,7 @@ def prepare_close(ohlcv: pd.DataFrame) -> pd.DataFrame:
         if "close" in ohlcv.columns:
             result = ohlcv["close"].unstack(level="symbol")
             result = result.ffill()
-            result = result.dropna(axis=1, how="all")
-            return result
+            return result.dropna(axis=1, how="all")
         return pd.DataFrame()
     if "close" in ohlcv.columns:
         # 平铺长表（date/symbol/close 都是列，索引通常是 RangeIndex）：必须先
@@ -22,13 +21,11 @@ def prepare_close(ohlcv: pd.DataFrame) -> pd.DataFrame:
         if "symbol" in ohlcv.columns:
             date_col = "date" if "date" in ohlcv.columns else None
             index = (
-                pd.to_datetime(ohlcv[date_col])
-                if date_col is not None
-                else ohlcv.index
+                pd.to_datetime(ohlcv[date_col]) if date_col is not None else ohlcv.index
             )
             # 用 pivot 而不是 pivot_table：重复的 (date, symbol) 应当直接报错，
             # 而不是被 pivot_table 静默取均值。
-            result = ohlcv.assign(_date=index).pivot(  # noqa: PD010
+            result = ohlcv.assign(_date=index).pivot(
                 index="_date", columns="symbol", values="close"
             )
             result.index.name = date_col or ohlcv.index.name
@@ -44,8 +41,7 @@ def prepare_close(ohlcv: pd.DataFrame) -> pd.DataFrame:
     # Forward-fill NaN prices so vectorbt always has a valid price for each cell.
     if isinstance(ohlcv, pd.DataFrame) and not ohlcv.empty:
         result = ohlcv.ffill()
-        result = result.dropna(axis=1, how="all")
-        return result
+        return result.dropna(axis=1, how="all")
     return ohlcv
 
 
@@ -69,8 +65,7 @@ def prepare_factor_wide(factor: pd.Series | pd.DataFrame) -> pd.DataFrame:
 
     # Fill each row's NaN with that row's median so ranking is always well-defined.
     # axis=1 → cross-sectional (per date). Fall back to 0 if entire row is NaN.
-    df = df.T.fillna(df.median(axis=1)).T.fillna(0.0).copy()
-    return df
+    return df.T.fillna(df.median(axis=1)).T.fillna(0.0).copy()
 
 
 def align_data(

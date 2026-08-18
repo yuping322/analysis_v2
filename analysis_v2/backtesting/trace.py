@@ -76,9 +76,17 @@ class BacktestTrace:
             liquid_mask = pd.Series(True, index=row.index)
             selected: pd.Series = pd.Series(dtype=float)
             if self.direction == "long":
-                selected = row[row >= row.quantile(top_threshold, interpolation="higher")] if top_threshold else row
+                selected = (
+                    row[row >= row.quantile(top_threshold, interpolation="higher")]
+                    if top_threshold
+                    else row
+                )
             elif self.direction == "short":
-                selected = row[row <= row.quantile(bottom_threshold, interpolation="lower")] if bottom_threshold else row
+                selected = (
+                    row[row <= row.quantile(bottom_threshold, interpolation="lower")]
+                    if bottom_threshold
+                    else row
+                )
             else:
                 top = row[row >= row.quantile(top_threshold, interpolation="higher")]
                 bot = row[row <= row.quantile(bottom_threshold, interpolation="lower")]
@@ -96,14 +104,20 @@ class BacktestTrace:
             nan_symbols = row.index[nan_mask].tolist()
 
             entry_list = []
-            for sym in sorted(top_k_symbols.index, key=lambda s: top_k_symbols[s], reverse=True):
-                entry_list.append({
-                    "rank": entry_list[-1]["rank"] + 1 if entry_list else 1,
-                    "symbol": sym,
-                    "factor_value": round(float(top_k_symbols[sym]), 4),
-                    "sector": self._get_sector(sym),
-                    "weight": round(1.0 / len(top_k_symbols), 4) if len(top_k_symbols) else 0,
-                })
+            for sym in sorted(
+                top_k_symbols.index, key=lambda s: top_k_symbols[s], reverse=True
+            ):
+                entry_list.append(
+                    {
+                        "rank": entry_list[-1]["rank"] + 1 if entry_list else 1,
+                        "symbol": sym,
+                        "factor_value": round(float(top_k_symbols[sym]), 4),
+                        "sector": self._get_sector(sym),
+                        "weight": round(1.0 / len(top_k_symbols), 4)
+                        if len(top_k_symbols)
+                        else 0,
+                    }
+                )
 
             record = {
                 "date": date_str,
@@ -149,7 +163,9 @@ class BacktestTrace:
         return records
 
     @staticmethod
-    def format_report(records: list[dict[str, Any]], run_id: str, target_date: str | None = None) -> str:
+    def format_report(
+        records: list[dict[str, Any]], run_id: str, target_date: str | None = None
+    ) -> str:
         lines: list[str] = []
         lines.append(f"# Backtest Trace: {run_id}")
         lines.append("")
@@ -163,7 +179,9 @@ class BacktestTrace:
             lines.append("### Universe")
             lines.append("")
             lines.append(f"- Total symbols: {u['total']}")
-            lines.append(f"- After NaN filter: {u['after_liquidity']} (filtered: {u['filtered_nan']})")
+            lines.append(
+                f"- After NaN filter: {u['after_liquidity']} (filtered: {u['filtered_nan']})"
+            )
             lines.append("")
             sel = rec["selection"]
             lines.append("### Selection")
@@ -173,7 +191,9 @@ class BacktestTrace:
             lines.append("| Rank | Symbol | Factor Value | Sector | Weight |")
             lines.append("|---|---|---|---|---|")
             for e in sel["top_k"]:
-                lines.append(f"| {e['rank']} | {e['symbol']} | {e['factor_value']} | {e['sector']} | {e['weight']:.2%} |")
+                lines.append(
+                    f"| {e['rank']} | {e['symbol']} | {e['factor_value']} | {e['sector']} | {e['weight']:.2%} |"
+                )
             lines.append("")
             pos = rec["positions"]
             lines.append("### Positions")
@@ -191,9 +211,7 @@ class BacktestTrace:
             lines.append("---")
             lines.append("")
 
-        if not any(
-            rec["date"] == target_date for rec in records
-        ):
+        if not any(rec["date"] == target_date for rec in records):
             lines.append(f"No trace found for date {target_date}.")
 
         return "\n".join(lines)

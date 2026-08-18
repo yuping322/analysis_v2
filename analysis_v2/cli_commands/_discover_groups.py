@@ -68,7 +68,7 @@ def _discover_factor_categories(
     disc.build_factor_index()
     cache_index = disc._index
 
-    name_to_regcat = dict(zip(reg_df["factor"], reg_df["category"]))
+    name_to_regcat = dict(zip(reg_df["factor"], reg_df["category"], strict=False))
 
     viable: set[str] = set()
     if cache_index is not None and not cache_index.empty:
@@ -85,8 +85,7 @@ def _discover_factor_categories(
             continue
         by_cat.setdefault(cat, []).append(fname)
 
-    by_cat = {k: v for k, v in by_cat.items() if len(v) >= 2}
-    return by_cat
+    return {k: v for k, v in by_cat.items() if len(v) >= 2}
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -257,7 +256,7 @@ def _build_category_composites(
         per_date: dict[Any, pd.Series] = {}
         for dt in common_dates:
             zs = []
-            for name, panel in panels.items():
+            for _name, panel in panels.items():
                 if dt not in panel.index:
                     continue
                 s = panel.loc[dt].dropna()

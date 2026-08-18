@@ -5,6 +5,7 @@
 - 申万行业: data_cache/market_data/meta/industry/fetch_date=2026-05-31/data.parquet
 - 概念板块: data_cache/temp/evaluation/by_concept/*.csv
 """
+
 from __future__ import annotations
 
 import sys
@@ -15,9 +16,18 @@ import pandas as pd
 PROJECT_ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(PROJECT_ROOT))
 
-PICKS_FILE = PROJECT_ROOT / "data_cache/temp/evaluation/phase1_2026/integration_v2/final_stock_picks.csv"
-STOCK_INFO = PROJECT_ROOT / "data_cache/market_data/meta/stock_info/fetch_date=2026-05-08/data.parquet"
-INDUSTRY_FILE = PROJECT_ROOT / "data_cache/market_data/meta/industry/fetch_date=2026-05-31/data.parquet"
+PICKS_FILE = (
+    PROJECT_ROOT
+    / "data_cache/temp/evaluation/phase1_2026/integration_v2/final_stock_picks.csv"
+)
+STOCK_INFO = (
+    PROJECT_ROOT
+    / "data_cache/market_data/meta/stock_info/fetch_date=2026-05-08/data.parquet"
+)
+INDUSTRY_FILE = (
+    PROJECT_ROOT
+    / "data_cache/market_data/meta/industry/fetch_date=2026-05-31/data.parquet"
+)
 CONCEPT_DIR = PROJECT_ROOT / "data_cache/temp/evaluation/by_concept"
 OUT_DIR = PROJECT_ROOT / "data_cache/temp/evaluation/phase1_2026/track_analysis"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -445,7 +455,9 @@ def main() -> None:
             continue
         try:
             df_full = pd.read_csv(fp, usecols=["instrument"])
-            concept_to_instruments[fp.stem] = set(df_full["instrument"].str.upper().unique())
+            concept_to_instruments[fp.stem] = set(
+                df_full["instrument"].str.upper().unique()
+            )
         except Exception:
             pass
 
@@ -460,13 +472,21 @@ def main() -> None:
 
         # 行业 (兜底)
         ind = industry[industry["symbol"] == inst]
-        sw_l1 = manual.get("sw_l1") or (ind.iloc[0]["industry_l1"] if not ind.empty else "?")
-        sw_l2 = manual.get("sw_l2") or (ind.iloc[0]["industry_l2"] if not ind.empty else "?")
-        sw_l3 = manual.get("sw_l3") or (ind.iloc[0]["industry_l3"] if not ind.empty else "?")
+        sw_l1 = manual.get("sw_l1") or (
+            ind.iloc[0]["industry_l1"] if not ind.empty else "?"
+        )
+        sw_l2 = manual.get("sw_l2") or (
+            ind.iloc[0]["industry_l2"] if not ind.empty else "?"
+        )
+        sw_l3 = manual.get("sw_l3") or (
+            ind.iloc[0]["industry_l3"] if not ind.empty else "?"
+        )
 
         # 概念 (优先用人工，否则用 by_concept 推断)
         manual_concepts = set(manual.get("concepts", []))
-        auto_concepts = {c for c, syms in concept_to_instruments.items() if inst in syms}
+        auto_concepts = {
+            c for c, syms in concept_to_instruments.items() if inst in syms
+        }
         all_concepts = sorted(manual_concepts | auto_concepts)
 
         # 赛道
@@ -479,23 +499,25 @@ def main() -> None:
         # 综合
         composite = r["total_score"] * 100 * 0.5 + track_score * 0.5
 
-        rows.append({
-            "instrument": inst,
-            "name": name,
-            "sw_l1": sw_l1,
-            "sw_l2": sw_l2,
-            "sw_l3": sw_l3,
-            "main_track": track,
-            "track_tag": track_meta["tag"],
-            "track_score": track_score,
-            "concept_count": len(all_concepts),
-            "concepts": all_concepts,
-            "factor_score": r["total_score"],
-            "composite_score": round(composite, 2),
-            "market_cap": r["market_cap"],
-            "top3_factors": r["top3_factors"],
-            "note": note,
-        })
+        rows.append(
+            {
+                "instrument": inst,
+                "name": name,
+                "sw_l1": sw_l1,
+                "sw_l2": sw_l2,
+                "sw_l3": sw_l3,
+                "main_track": track,
+                "track_tag": track_meta["tag"],
+                "track_score": track_score,
+                "concept_count": len(all_concepts),
+                "concepts": all_concepts,
+                "factor_score": r["total_score"],
+                "composite_score": round(composite, 2),
+                "market_cap": r["market_cap"],
+                "top3_factors": r["top3_factors"],
+                "note": note,
+            }
+        )
 
     df = pd.DataFrame(rows)
     df = df.sort_values("composite_score", ascending=False).reset_index(drop=True)
@@ -519,11 +541,15 @@ def main() -> None:
     L.append("| 主赛道 | 数量 | 占比 | 标签 |")
     L.append("|---|---:|---:|---|")
     for t, n in track_dist.items():
-        L.append(f"| {t} | {n} | {n/30*100:.1f}% | {TRACK_INFO.get(t, {}).get('tag', '?')} |")
+        L.append(
+            f"| {t} | {n} | {n / 30 * 100:.1f}% | {TRACK_INFO.get(t, {}).get('tag', '?')} |"
+        )
     L.append("")
 
     L.append("## 2. Top 15 综合分 (好赛道精选)\n")
-    L.append("| Rank | 代码 | 名称 | 主赛道 | 行业(L2) | 因子分 | 赛道分 | 综合分 | 核心概念 |")
+    L.append(
+        "| Rank | 代码 | 名称 | 主赛道 | 行业(L2) | 因子分 | 赛道分 | 综合分 | 核心概念 |"
+    )
     L.append("|---:|---|---|---|---|---:|---:|---:|---|")
     for _, r in df.head(15).iterrows():
         conc = ", ".join(r["concepts"][:3]) if r["concepts"] else "—"
@@ -560,15 +586,26 @@ def main() -> None:
     L.append("")
 
     L.append("## 5. 核心结论\n")
-    strong_tracks = track_dist[track_dist.index.isin([
-        "AI算力/数字经济", "半导体/存储/先进封装",
-        "机器人/具身智能", "军工/商业航天/低空经济",
-        "创新药/CXO/医疗器械", "可控核聚变/核电",
-    ])]
+    strong_tracks = track_dist[
+        track_dist.index.isin(
+            [
+                "AI算力/数字经济",
+                "半导体/存储/先进封装",
+                "机器人/具身智能",
+                "军工/商业航天/低空经济",
+                "创新药/CXO/医疗器械",
+                "可控核聚变/核电",
+            ]
+        )
+    ]
     n_strong = int(strong_tracks.sum())
-    L.append(f"- **强好赛道占比**: {n_strong}/30 = {n_strong/30*100:.0f}%\n")
-    L.append(f"- **新能源结构性**: 锂电/光伏/储能占 {track_dist.get('新能源/固态电池/储能', 0)} 只 (含跨界)\n")
-    L.append(f"- **大消费/金融等弱赛道**: {track_dist.get('大消费/新消费', 0) + track_dist.get('金融/券商 (顺周期)', 0) + track_dist.get('红利/高股息 (防御)', 0) + track_dist.get('顺周期', 0)} 只\n")
+    L.append(f"- **强好赛道占比**: {n_strong}/30 = {n_strong / 30 * 100:.0f}%\n")
+    L.append(
+        f"- **新能源结构性**: 锂电/光伏/储能占 {track_dist.get('新能源/固态电池/储能', 0)} 只 (含跨界)\n"
+    )
+    L.append(
+        f"- **大消费/金融等弱赛道**: {track_dist.get('大消费/新消费', 0) + track_dist.get('金融/券商 (顺周期)', 0) + track_dist.get('红利/高股息 (防御)', 0) + track_dist.get('顺周期', 0)} 只\n"
+    )
     L.append("- **重点关注 (好赛道 + 因子共振)**: 见 §3 强好赛道个股表")
     L.append("")
 
@@ -581,7 +618,11 @@ def main() -> None:
     print(track_dist.to_string())
 
     print("\n=== Top 10 强好赛道精选 ===")
-    print(df.head(10)[["rank", "instrument", "name", "main_track", "composite_score"]].to_string(index=False))
+    print(
+        df.head(10)[
+            ["rank", "instrument", "name", "main_track", "composite_score"]
+        ].to_string(index=False)
+    )
 
 
 if __name__ == "__main__":

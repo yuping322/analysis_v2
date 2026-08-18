@@ -27,6 +27,7 @@ def test_min_row_guard_blocks_partial_data():
     assert PARTIAL < MIN_EXPECTED, f"{PARTIAL} >= {MIN_EXPECTED}, should be blocked"
     print(f"  ✓ 14 rows < {MIN_EXPECTED} (70% of {EXPECTED}) → blocked ✓")
 
+
 def test_min_row_guard_passes_full_data():
     """5526 行应该通过阈值"""
     symbols = [f"{i:06d}.SZ" for i in range(1, 5527)]
@@ -40,6 +41,7 @@ def test_min_row_guard_passes_full_data():
     assert ACTUAL >= MIN_EXPECTED, f"{ACTUAL} < {MIN_EXPECTED}, should pass"
     print(f"  ✓ {ACTUAL} >= {MIN_EXPECTED} (70% of {EXPECTED}) → passes ✓")
 
+
 def test_min_row_guard_blocks_306_rows():
     """306 行（daily_basic 07-24 的情况）应该被阻止"""
     symbols = [f"{i:06d}.SZ" for i in range(1, 5527)]
@@ -52,6 +54,7 @@ def test_min_row_guard_blocks_306_rows():
     assert PARTIAL < MIN_EXPECTED, f"{PARTIAL} >= {MIN_EXPECTED}, should be blocked"
     print(f"  ✓ {PARTIAL} rows < {MIN_EXPECTED} → blocked ✓")
 
+
 def test_min_row_guard_blocks_1645_rows():
     """1645 行（stock_valuation 07-16 的情况）应该被阻止"""
     symbols = [f"{i:06d}.SZ" for i in range(1, 5527)]
@@ -63,6 +66,7 @@ def test_min_row_guard_blocks_1645_rows():
 
     assert PARTIAL < MIN_EXPECTED, f"{PARTIAL} >= {MIN_EXPECTED}, should be blocked"
     print(f"  ✓ {PARTIAL} rows < {MIN_EXPECTED} → blocked ✓")
+
 
 if __name__ == "__main__":
     print("Testing Fix 3: min row count guard logic")
@@ -81,6 +85,12 @@ if __name__ == "__main__":
     print(f"  Expected rows: {expected}")
     print(f"  70% threshold: {min_exp}")
     print("  Protected data sizes:")
-    for size, label in [(14, "07-23/24"), (306, "daily_basic 07-24"), (1645, "stock_valuation 07-16/20/21"), (2048, "07-17"), (5508, "07-22 (normal)")]:
+    for size, label in [
+        (14, "07-23/24"),
+        (306, "daily_basic 07-24"),
+        (1645, "stock_valuation 07-16/20/21"),
+        (2048, "07-17"),
+        (5508, "07-22 (normal)"),
+    ]:
         status = "✓ blocked" if size < min_exp else "⚠ passes (near full)"
         print(f"    {size:5d} rows  {label:20s} → {status}")

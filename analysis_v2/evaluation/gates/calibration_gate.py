@@ -3,6 +3,7 @@ CalibrationGate — Local→Cloud IC 校准 + 漂移检测。
 
 将本地 IC 映射到预计 Cloud IC, 并检测校准是否过期。
 """
+
 from __future__ import annotations
 
 import logging
@@ -49,7 +50,7 @@ class CalibrationGate(Gate):
 
     def __init__(self, db_path: str | None = None, min_cloud_ic: float = 0.015):
         if db_path is None:
-            from analysis_v2.core.config import TEMP_CALIBRATION_DIR  # noqa: PLC0415
+            from analysis_v2.core.config import TEMP_CALIBRATION_DIR
 
             db_path = str(TEMP_CALIBRATION_DIR / "calibration_drift.db")
         self.db_path = db_path
@@ -64,6 +65,7 @@ class CalibrationGate(Gate):
         local_ic = self._compute_local_ic(ctx)
         if local_ic is None:
             from analysis_v2.evaluation.unified_types import GateResult
+
             return GateResult(
                 gate_name=self.name,
                 passed=False,
@@ -187,9 +189,9 @@ class CalibrationGate(Gate):
             if snapshot.get("timestamp") is not None and "fit_date" not in snapshot:
                 from datetime import datetime
 
-                snapshot["fit_date"] = datetime.fromtimestamp(
-                    snapshot["timestamp"]
-                ).date().isoformat()
+                snapshot["fit_date"] = (
+                    datetime.fromtimestamp(snapshot["timestamp"]).date().isoformat()
+                )
             return snapshot
         except Exception:
             return None
@@ -221,9 +223,7 @@ class CalibrationGate(Gate):
             else:
                 status = "unhealthy"
             result.setdefault("status", status)
-            result.setdefault(
-                "reason", "; ".join(result.get("messages", [])) or status
-            )
+            result.setdefault("reason", "; ".join(result.get("messages", [])) or status)
             return result
         except Exception:
             pass
@@ -252,4 +252,8 @@ class CalibrationGate(Gate):
                 "age_days": age_days,
             }
         except Exception:
-            return {"healthy": True, "status": "unknown", "reason": "cannot parse fit_date"}
+            return {
+                "healthy": True,
+                "status": "unknown",
+                "reason": "cannot parse fit_date",
+            }

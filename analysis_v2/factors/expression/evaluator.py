@@ -323,9 +323,8 @@ def evaluate_expression(
             result.index = df.index
 
         result = result.replace([np.inf, -np.inf], np.nan)
-        result = result.clip(lower=-1e15, upper=1e15)
+        return result.clip(lower=-1e15, upper=1e15)
 
-        return result
 
     except NameError as e:
         logger.error(f"表达式引用了不存在的列或变量: {expression}, 错误: {e}")
@@ -395,7 +394,6 @@ _PANEL_ALLOWED_NODES: set[type] = {
     ast.Attribute,
     ast.BitAnd,
     ast.BitOr,
-
     ast.Subscript,
     ast.Slice,
     ast.keyword,
@@ -499,9 +497,8 @@ def evaluate_panel_expression(
             true_val = true_val.reindex(index=cond.index, columns=cond.columns)
             false_val = false_val.reindex(index=cond.index, columns=cond.columns)
         return true_val.where(cond.astype(bool), false_val)
-    def _panel_cross(
-        x: pd.DataFrame, y: pd.DataFrame
-    ) -> pd.DataFrame:
+
+    def _panel_cross(x: pd.DataFrame, y: pd.DataFrame) -> pd.DataFrame:
         """Panel cross signal: true when x crosses above y."""
         y = y.reindex(index=x.index, columns=x.columns)
         out = pd.DataFrame(index=x.index, columns=x.columns, dtype=float)
@@ -573,9 +570,11 @@ def evaluate_panel_expression(
             "normalize": lambda x: panel_normalize(panel),
             "pasteurize": lambda x: panel_pasteurize(panel),
             "bucket": lambda x, n: panel_bucket(panel, n),
-            "days_from_last_change": lambda x: panel_apply_per_column(
-                days_from_last_change, x
-            ) if isinstance(x, pd.DataFrame) else days_from_last_change(x),
+            "days_from_last_change": lambda x: (
+                panel_apply_per_column(days_from_last_change, x)
+                if isinstance(x, pd.DataFrame)
+                else days_from_last_change(x)
+            ),
             "last_diff_value": lambda x, w: panel_apply_per_column(
                 last_diff_value, x, w
             ),
@@ -590,7 +589,8 @@ def evaluate_panel_expression(
             # QuantGPT 兼容
             "skew": lambda x, w: x.rolling(w, min_periods=max(2, w // 2)).skew(),
             "autocorr": lambda x, w: x.rolling(w, min_periods=max(3, w // 2)).apply(
-                lambda col: col.autocorr() if len(col.dropna()) > 3 else np.nan, raw=False
+                lambda col: col.autocorr() if len(col.dropna()) > 3 else np.nan,
+                raw=False,
             ),
             "ts_quantile": lambda x, w, q: x.rolling(
                 window=int(w), min_periods=1
@@ -601,7 +601,6 @@ def evaluate_panel_expression(
             "ts_argmax": lambda x, w: panel_apply_per_column(ts_argmax, x, w),
             "ts_argmin": lambda x, w: panel_apply_per_column(ts_argmin, x, w),
             "ts_rank": lambda x, w: panel_apply_per_column(ts_rank, x, w),
-
             # 13. Signal persistence & state duration
             "barslast": lambda x: panel_apply_per_column(BARSLAST, x),
             "barslastcount": lambda x: panel_apply_per_column(BARSLASTCOUNT, x),
@@ -650,7 +649,11 @@ def evaluate_panel_expression(
             # pandas 3.0 移除 stack(dropna=)；新实现默认保留 NaN，语义等价
             xs = x.stack()
             gs = g_wide.stack()
-            return xs.groupby([gs.index.get_level_values(0), gs]).transform("mean").unstack()
+            return (
+                xs.groupby([gs.index.get_level_values(0), gs])
+                .transform("mean")
+                .unstack()
+            )
 
         # MultiIndex (date, symbol) Series 分支——实际走的就是这条
         xs = x
@@ -658,6 +661,7 @@ def evaluate_panel_expression(
         return xs.groupby([xs.index.get_level_values(0), gs]).transform("mean")
 
     safe_dict["group_mean"] = _panel_group_mean
+
     def _panel_cs_std(x: pd.DataFrame) -> pd.Series:
         """Cross-sectional std across stocks, broadcast same value on each date (C1)."""
         cs = panel.std(axis=1)
@@ -689,7 +693,5 @@ def evaluate_panel_expression(
         # 不要静默：这个兜底曾经把 `group_mean` 的 TypeError 变成"全 NaN 的正常
         # 结果"，让一个文档化算子长期坏着没人发现。返回值保持不变（调用方依赖
         # NaN 语义），但至少留下痕迹。
-        logger.warning(
-            "面板表达式求值失败，返回全 NaN: %s", expression, exc_info=True
-        )
+        logger.warning("面板表达式求值失败，返回全 NaN: %s", expression, exc_info=True)
         return pd.Series(np.nan, index=panel.index)

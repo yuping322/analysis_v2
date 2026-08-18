@@ -51,6 +51,7 @@ DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
 
 # ── Config ─────────────────────────────────────────────────────────────
 
+
 @dataclass
 class StrategyConfig:
     start: str = "2026-01-05"
@@ -62,21 +63,26 @@ class StrategyConfig:
     debug: bool = False
 
     # 因子权重 —— 仅 momentum 家族有正收益
-    factor_computations: dict = field(default_factory=lambda: {
-        "momentum_5d":    {"cols": ["ret_5d"],       "direction": "pos"},
-        "momentum_20d":   {"cols": ["ret_20d"],      "direction": "pos"},
-    })
+    factor_computations: dict = field(
+        default_factory=lambda: {
+            "momentum_5d": {"cols": ["ret_5d"], "direction": "pos"},
+            "momentum_20d": {"cols": ["ret_20d"], "direction": "pos"},
+        }
+    )
 
     # 因子族权重（所有 regime 共享 momentum 占主导）
-    regime_factor_weights: dict = field(default_factory=lambda: {
-        "QUIET":    {"momentum_5d": 0.50, "momentum_20d": 0.50},
-        "TRENDING": {"momentum_5d": 0.50, "momentum_20d": 0.50},
-        "RANGING":  {"momentum_5d": 0.50, "momentum_20d": 0.50},
-        "VOLATILE": {"momentum_5d": 0.50, "momentum_20d": 0.50},
-    })
+    regime_factor_weights: dict = field(
+        default_factory=lambda: {
+            "QUIET": {"momentum_5d": 0.50, "momentum_20d": 0.50},
+            "TRENDING": {"momentum_5d": 0.50, "momentum_20d": 0.50},
+            "RANGING": {"momentum_5d": 0.50, "momentum_20d": 0.50},
+            "VOLATILE": {"momentum_5d": 0.50, "momentum_20d": 0.50},
+        }
+    )
 
 
 # ── Data Loading ───────────────────────────────────────────────────────
+
 
 def load_data(
     start: str,
@@ -91,17 +97,21 @@ def load_data(
 
     # ── Stock data ──
     base = DATA_DIR / "stock_daily"
-    date_dirs = sorted([
-        p for p in base.glob("date=*")
-        if s_dt <= pd.to_datetime(p.name.split("=")[-1]) <= e_dt
-    ])
+    date_dirs = sorted(
+        [
+            p
+            for p in base.glob("date=*")
+            if s_dt <= pd.to_datetime(p.name.split("=")[-1]) <= e_dt
+        ]
+    )
     logger.info("Loading %d trading days...", len(date_dirs))
 
     records = []
     for p in date_dirs:
         for fp in p.glob("*.parquet"):
             df = pd.read_parquet(
-                str(fp), columns=["symbol", "close", "change_pct"],
+                str(fp),
+                columns=["symbol", "close", "change_pct"],
             )
             df["date"] = pd.to_datetime(p.name.split("=")[-1])
             records.append(df)
@@ -115,11 +125,20 @@ def load_data(
     raw["symbol"] = raw["symbol"].str.lower()
 
     close = raw.pivot_table(
-        index="date", columns="symbol", values="close", aggfunc="first",
+        index="date",
+        columns="symbol",
+        values="close",
+        aggfunc="first",
     ).sort_index()
-    stock_rets = raw.pivot_table(
-        index="date", columns="symbol", values="change_pct", aggfunc="first",
-    ).sort_index() / 100.0
+    stock_rets = (
+        raw.pivot_table(
+            index="date",
+            columns="symbol",
+            values="change_pct",
+            aggfunc="first",
+        ).sort_index()
+        / 100.0
+    )
 
     logger.info("Stock panel: %d dates × %d symbols", len(close), len(close.columns))
 
@@ -157,6 +176,7 @@ def load_data(
 
 # ── Factor Computation ─────────────────────────────────────────────────
 
+
 def compute_ret_5d(close: pd.DataFrame) -> pd.DataFrame:
     """5-day return (short-term momentum)."""
     return close.pct_change(5)
@@ -177,8 +197,10 @@ def compute_factors(close: pd.DataFrame) -> dict[str, pd.DataFrame]:
 
 # ── Regime Detection ───────────────────────────────────────────────────
 
+
 class RegimeDetector:
     """CSI 300 based market regime detection."""
+
     def __init__(self, lookback: int = 10):
         self._history: list[dict] = []
         self._lookback = lookback
@@ -199,26 +221,32 @@ class RegimeDetector:
 
         # Rolling vol from index returns
         if idx_loc >= 20:
-            window = dt_series.iloc[idx_loc - 19:idx_loc + 1]
+            window = dt_series.iloc[idx_loc - 19 : idx_loc + 1]
             log_rets = np.log(window / window.shift(1)).dropna()
             vol_20 = float(log_rets.std() * np.sqrt(252))
         elif idx_loc >= 5:
-            window = dt_series.iloc[max(0, idx_loc - 4):idx_loc + 1]
+            window = dt_series.iloc[max(0, idx_loc - 4) : idx_loc + 1]
             log_rets = np.log(window / window.shift(1)).dropna()
             if len(log_rets) > 2:
                 vol_20 = float(log_rets.std() * np.sqrt(252))
 
-        self._history.append({
-            "date": dt,
-            "ret": ret_d,
-            "vol": vol_20,
-        })
+        self._history.append(
+            {
+                "date": dt,
+                "ret": ret_d,
+                "vol": vol_20,
+            }
+        )
 
         if len(self._history) < max(5, self._lookback // 2):
             return "RANGING"
 
-        recent = self._history[-self._lookback:]
-        avg_vol = np.mean([r["vol"] for r in recent if r["vol"] > 0]) if any(r["vol"] > 0 for r in recent) else 0
+        recent = self._history[-self._lookback :]
+        avg_vol = (
+            np.mean([r["vol"] for r in recent if r["vol"] > 0])
+            if any(r["vol"] > 0 for r in recent)
+            else 0
+        )
 
         # CSI 300 cumulative return over last 5 days
         if len(self._history) >= 5:
@@ -238,13 +266,20 @@ class RegimeDetector:
 
 # ── Factor Scoring ─────────────────────────────────────────────────────
 
+
 class FactorScorer:
     """Winsorize → z-score → direction → weighted composite."""
+
     def __init__(self, config: StrategyConfig):
         self.config = config
 
-    def compute_scores(self, factor_dict: dict[str, pd.DataFrame],
-                       dt: pd.Timestamp, regime: str, close_series: pd.Series) -> pd.Series:
+    def compute_scores(
+        self,
+        factor_dict: dict[str, pd.DataFrame],
+        dt: pd.Timestamp,
+        regime: str,
+        close_series: pd.Series,
+    ) -> pd.Series:
         weights = self.config.regime_factor_weights.get(regime, {})
         if not weights:
             return pd.Series(dtype=float)
@@ -260,7 +295,11 @@ class FactorScorer:
                 if col not in factor_dict:
                     continue
                 fvals = factor_dict[col]
-                v = fvals.loc[dt].dropna() if dt in fvals.index else pd.Series(dtype=float)
+                v = (
+                    fvals.loc[dt].dropna()
+                    if dt in fvals.index
+                    else pd.Series(dtype=float)
+                )
                 if len(v) < 30:
                     continue
 
@@ -303,6 +342,7 @@ class FactorScorer:
 
 # ── Portfolio Selection ────────────────────────────────────────────────
 
+
 def select_top_n(scores: pd.Series, n: int) -> list[str]:
     if scores.empty:
         return []
@@ -311,6 +351,7 @@ def select_top_n(scores: pd.Series, n: int) -> list[str]:
 
 
 # ── Main ───────────────────────────────────────────────────────────────
+
 
 def main(config: StrategyConfig) -> dict[str, Any]:
     logger.info("=" * 60)
@@ -322,7 +363,7 @@ def main(config: StrategyConfig) -> dict[str, Any]:
     t_start = time.time()
 
     # 1. Load data
-    close, csi300, bench_returns, stock_rets = load_data(config.start, config.end)
+    close, csi300, bench_returns, _stock_rets = load_data(config.start, config.end)
 
     # 2. Compute factors (wide format)
     logger.info("Computing factors...")
@@ -360,16 +401,22 @@ def main(config: StrategyConfig) -> dict[str, Any]:
             scores = scorer.compute_scores(factors_wide, dt, regime, close_series)
             current_holdings = select_top_n(scores, config.top_n)
             days_since_rebalance = 0
-            trade_log.append({
-                "date": str(dt.date()),
-                "regime": regime,
-                "n": len(current_holdings),
-                "top3": current_holdings[:3],
-            })
+            trade_log.append(
+                {
+                    "date": str(dt.date()),
+                    "regime": regime,
+                    "n": len(current_holdings),
+                    "top3": current_holdings[:3],
+                }
+            )
             if config.debug:
-                logger.info("  %s regime=%-8s selected=%d top3=%s",
-                           dt.strftime("%m-%d"), regime, len(current_holdings),
-                           current_holdings[:3])
+                logger.info(
+                    "  %s regime=%-8s selected=%d top3=%s",
+                    dt.strftime("%m-%d"),
+                    regime,
+                    len(current_holdings),
+                    current_holdings[:3],
+                )
 
         # PnL (forward return)
         if dt in fwd_ret.index and current_holdings:
@@ -389,8 +436,12 @@ def main(config: StrategyConfig) -> dict[str, Any]:
         days_since_rebalance += 1
 
     elapsed = time.time() - t_start
-    logger.info("Backtest: %d days, %d rebalances in %.1fs",
-                len(daily_pnl), len(trade_log), elapsed)
+    logger.info(
+        "Backtest: %d days, %d rebalances in %.1fs",
+        len(daily_pnl),
+        len(trade_log),
+        elapsed,
+    )
 
     # 6. Metrics
     if len(daily_pnl) < 5:
@@ -412,7 +463,9 @@ def main(config: StrategyConfig) -> dict[str, Any]:
         "sharpe_ratio": float(metrics.sharpe_ratio),
         "sortino_ratio": float(metrics.sortino_ratio),
         "max_drawdown": float(metrics.max_drawdown),
-        "calmar_ratio": float(metrics.calmar_ratio) if not np.isnan(metrics.calmar_ratio) else 0.0,
+        "calmar_ratio": float(metrics.calmar_ratio)
+        if not np.isnan(metrics.calmar_ratio)
+        else 0.0,
         "win_rate": float(metrics.win_rate),
         "raw_total_return": float(raw_metrics.total_return),
         "raw_sharpe": float(raw_metrics.sharpe_ratio),
@@ -424,10 +477,12 @@ def main(config: StrategyConfig) -> dict[str, Any]:
         result_metrics["benchmark_sharpe"] = float(bm_metrics.sharpe_ratio)
         result_metrics["benchmark_return"] = float(bm_metrics.total_return)
         result_metrics["benchmark_maxdd"] = float(bm_metrics.max_drawdown)
-        aligned = pd.DataFrame({
-            "strat": strat_ret,
-            "bm": bench_aligned,
-        }).dropna()
+        aligned = pd.DataFrame(
+            {
+                "strat": strat_ret,
+                "bm": bench_aligned,
+            }
+        ).dropna()
         if len(aligned) > 10:
             result_metrics["excess_return"] = float(
                 (1 + aligned["strat"]).prod() - (1 + aligned["bm"]).prod()
@@ -437,7 +492,9 @@ def main(config: StrategyConfig) -> dict[str, Any]:
     reg_counts = pd.Series(regime_log).value_counts()
     regime_perf = {}
     for rtype in ["QUIET", "TRENDING", "RANGING", "VOLATILE"]:
-        idxs = [i for i, r in enumerate(regime_log) if r == rtype and i < len(daily_pnl)]
+        idxs = [
+            i for i, r in enumerate(regime_log) if r == rtype and i < len(daily_pnl)
+        ]
         if idxs:
             r_pnl = [daily_pnl[i][1] for i in idxs]
             if len(r_pnl) >= 3:
@@ -454,8 +511,10 @@ def main(config: StrategyConfig) -> dict[str, Any]:
     result: dict[str, Any] = {
         "status": "ok",
         "config": {
-            "start": config.start, "end": config.end,
-            "top_n": config.top_n, "rebalance_freq": config.rebalance_freq,
+            "start": config.start,
+            "end": config.end,
+            "top_n": config.top_n,
+            "rebalance_freq": config.rebalance_freq,
             "transaction_cost": config.transaction_cost,
             "min_price": config.min_price,
         },
@@ -479,7 +538,9 @@ def main(config: StrategyConfig) -> dict[str, Any]:
     logger.info("  Trading Days:   %d", result["summary"]["trading_days"])
     logger.info("  Rebalances:     %d", result["summary"]["n_rebalances"])
     logger.info("")
-    logger.info("  ── Performance (after cost %.1fbp) ──", config.transaction_cost * 10000)
+    logger.info(
+        "  ── Performance (after cost %.1fbp) ──", config.transaction_cost * 10000
+    )
     logger.info("  Total Return:   %+8.2f%%", result_metrics["total_return"] * 100)
     logger.info("  Annual Return:  %+8.2f%%", result_metrics["annual_return"] * 100)
     logger.info("  Sharpe Ratio:    %8.3f", result_metrics["sharpe_ratio"])
@@ -491,16 +552,26 @@ def main(config: StrategyConfig) -> dict[str, Any]:
     if "benchmark_return" in result_metrics:
         logger.info("")
         logger.info("  ── Benchmark (EW Market) ──")
-        logger.info("  Return:         %+8.2f%%", result_metrics["benchmark_return"] * 100)
+        logger.info(
+            "  Return:         %+8.2f%%", result_metrics["benchmark_return"] * 100
+        )
         logger.info("  Sharpe:          %8.3f", result_metrics["benchmark_sharpe"])
-        logger.info("  Max DD:         %8.2f%%", result_metrics["benchmark_maxdd"] * 100)
+        logger.info(
+            "  Max DD:         %8.2f%%", result_metrics["benchmark_maxdd"] * 100
+        )
         if "excess_return" in result_metrics:
-            logger.info("  Excess Return:  %+8.2f%%", result_metrics["excess_return"] * 100)
+            logger.info(
+                "  Excess Return:  %+8.2f%%", result_metrics["excess_return"] * 100
+            )
     logger.info("")
     logger.info("  ── Regime Distribution ──")
     for rtype, cnt in sorted(reg_counts.items(), key=lambda x: -x[1]):
         rp = regime_perf.get(rtype, {})
-        rp_str = f"daily_mean={rp.get('daily_mean', 0)*100:+.2f}% win={rp.get('win_rate', 0)*100:.0f}%" if rp else ""
+        rp_str = (
+            f"daily_mean={rp.get('daily_mean', 0) * 100:+.2f}% win={rp.get('win_rate', 0) * 100:.0f}%"
+            if rp
+            else ""
+        )
         logger.info("  %-10s: %3d days  %s", rtype, cnt, rp_str)
     logger.info("")
 
@@ -510,9 +581,7 @@ def main(config: StrategyConfig) -> dict[str, Any]:
 # ── CLI ────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Multi-Factor Momentum Strategy"
-    )
+    parser = argparse.ArgumentParser(description="Multi-Factor Momentum Strategy")
     parser.add_argument("--start", default="2026-01-05")
     parser.add_argument("--end", default="2026-06-30")
     parser.add_argument("--top-n", type=int, default=30)
@@ -524,9 +593,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     config = StrategyConfig(
-        start=args.start, end=args.end,
-        top_n=args.top_n, rebalance_freq=args.rebalance,
-        transaction_cost=args.cost, min_price=args.min_price,
+        start=args.start,
+        end=args.end,
+        top_n=args.top_n,
+        rebalance_freq=args.rebalance,
+        transaction_cost=args.cost,
+        min_price=args.min_price,
         debug=args.debug,
     )
 

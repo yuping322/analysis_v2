@@ -4,6 +4,7 @@
     AlertLevel          - 告警级别 (info / warning / critical)
     Notifier            - 抽象基类; 实现 send() 即接入新通道
 """
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod

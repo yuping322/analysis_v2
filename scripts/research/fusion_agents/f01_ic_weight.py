@@ -44,14 +44,22 @@ FACTOR_NAMES = [
 ]
 
 
-def compute_str(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+def compute_str(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     """短周期反转 (STR): -close_ret(window) / delta。"""
     return -close.pct_change(window) / delta
 
 
 def _metrics(ret: pd.Series) -> dict[str, float]:
     if len(ret) < 5:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "calmar": 0.0, "win_rate": 0.0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "mdd": 0.0,
+            "calmar": 0.0,
+            "win_rate": 0.0,
+        }
     ann_ret = float(ret.mean() * 252)
     ann_std = float(ret.std() * np.sqrt(252))
     sharpe = ann_ret / ann_std if ann_std > 1e-8 else 0.0
@@ -143,8 +151,10 @@ def rolling_portfolio(
                 ic_vals[name] = float(ic_clean.mean()) if len(ic_clean) > 0 else 0.0
             pos_w = {k: max(v, 0.0) for k, v in ic_vals.items()}
             total = sum(pos_w.values())
-            weights = {k: v / total for k, v in pos_w.items()} if total > 1e-10 else (
-                {n: 1.0 / len(factor_panels) for n in factor_panels}
+            weights = (
+                {k: v / total for k, v in pos_w.items()}
+                if total > 1e-10
+                else ({n: 1.0 / len(factor_panels) for n in factor_panels})
             )
         else:
             n = len(factor_panels)
@@ -243,18 +253,18 @@ def main():
         {
             "指标": ["年化收益", "夏普比", "最大回撤", "卡玛比", "胜率"],
             "Baseline(等权)": [
-                f"{eq_m['ann_ret']*100:.2f}%",
+                f"{eq_m['ann_ret'] * 100:.2f}%",
                 f"{eq_m['sharpe']:.3f}",
-                f"{eq_m['mdd']*100:.2f}%",
+                f"{eq_m['mdd'] * 100:.2f}%",
                 f"{eq_m['calmar']:.3f}",
-                f"{eq_m['win_rate']*100:.1f}%",
+                f"{eq_m['win_rate'] * 100:.1f}%",
             ],
             "IC加权": [
-                f"{ic_m['ann_ret']*100:.2f}%",
+                f"{ic_m['ann_ret'] * 100:.2f}%",
                 f"{ic_m['sharpe']:.3f}",
-                f"{ic_m['mdd']*100:.2f}%",
+                f"{ic_m['mdd'] * 100:.2f}%",
                 f"{ic_m['calmar']:.3f}",
-                f"{ic_m['win_rate']*100:.1f}%",
+                f"{ic_m['win_rate'] * 100:.1f}%",
             ],
         }
     )
@@ -270,7 +280,7 @@ def main():
         "method": "IC加权融合",
         "start": START,
         "end": END,
-        "factors": FACTOR_NAMES + ["STR(5d)"],
+        "factors": [*FACTOR_NAMES, "STR(5d)"],
         "train_window": TRAIN_WIN,
         "hold_window": HOLD_WIN,
         "baseline": eq_m,

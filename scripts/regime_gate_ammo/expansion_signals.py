@@ -76,8 +76,7 @@ def _read_macro_table(table_dir: str, value_col: str) -> pd.Series:
     if not series_list:
         return pd.Series(dtype=float)
     full = pd.concat(series_list).sort_index()
-    full = full[~full.index.duplicated(keep="last")]
-    return full
+    return full[~full.index.duplicated(keep="last")]
 
 
 def build_m2_supply_growth(start: str, end: str) -> pd.Series:
@@ -276,8 +275,7 @@ def _read_duckdb_table(
     s = df.set_index("day")["val"].sort_index()
     s = s.dropna()
     # Clean infinite values
-    s = s.replace([np.inf, -np.inf], np.nan).dropna()
-    return s
+    return s.replace([np.inf, -np.inf], np.nan).dropna()
 
 
 def build_csi300_vol_regime(start: str, end: str) -> pd.Series:
@@ -292,6 +290,7 @@ def build_csi300_vol_regime(start: str, end: str) -> pd.Series:
     underperform regardless of direction.
     """
     import duckdb
+
     root = MACRO_BASE / "index_daily"
     conn = duckdb.connect()
     try:
@@ -313,7 +312,7 @@ def build_csi300_vol_regime(start: str, end: str) -> pd.Series:
         return pd.Series(dtype=float)
     close = df.set_index("day")["close"].sort_index()
     log_ret = np.log(close / close.shift(1)).dropna()
-    vol_20 = log_ret.rolling(20, min_periods=10).std() * (252 ** 0.5)
+    vol_20 = log_ret.rolling(20, min_periods=10).std() * (252**0.5)
     # Rolling z-score
     mean = vol_20.rolling(60, min_periods=20).mean()
     std = vol_20.rolling(60, min_periods=20).std()
@@ -338,7 +337,8 @@ def build_money_flow_ratio(start: str, end: str) -> pd.Series:
     s = _read_duckdb_table(
         "money_flow",
         "sum(net_inflow) / nullif(sum(abs(net_inflow)), 0) as val",
-        start, end,
+        start,
+        end,
     )
     if s.empty:
         return s
@@ -362,7 +362,8 @@ def build_super_large_order_ratio(start: str, end: str) -> pd.Series:
     s = _read_duckdb_table(
         "money_flow",
         "sum(super_large_net_inflow) / nullif(sum(abs(net_inflow)), 0) as val",
-        start, end,
+        start,
+        end,
     )
     if s.empty:
         return s
@@ -372,62 +373,66 @@ def build_super_large_order_ratio(start: str, end: str) -> pd.Series:
 
 # ── Wave 3 freeze rules ──────────────────────────────────────────
 
-EXPANSION_FREEZE_RULES.update({
-    "csi300_vol_regime": {
-        "version": "v1.0",
-        "rule": "gate_on = (csi300_vol_regime < 1.0)",
-        "threshold": 1.0,
-        "frequency": "daily",
-        "publish_lag_days": 0,
-        "economic_logic": (
-            "CSI300 20d realized vol z-score < 1.0 indicates normal vol "
-            "regime where leverage-constrained strategies can operate. "
-            "z >= 1.0 = high vol stress, risk-off preferred."
-        ),
-    },
-    "money_flow_ratio": {
-        "version": "v1.0",
-        "rule": "gate_on = (money_flow_ratio > -0.05)",
-        "threshold": -0.05,
-        "frequency": "daily_5d_rolling",
-        "publish_lag_days": 0,
-        "economic_logic": (
-            "Market-wide net money flow ratio > -5% (5d smoothed) indicates "
-            "selling pressure is not extreme. Below -5% = panic/forced selling, "
-            "stock-picking alpha destroyed."
-        ),
-    },
-    "super_large_order_ratio": {
-        "version": "v1.0",
-        "rule": "gate_on = (super_large_order_ratio > 0)",
-        "threshold": 0.0,
-        "frequency": "daily_5d_rolling",
-        "publish_lag_days": 0,
-        "economic_logic": (
-            "Super-large (institutional) net inflow ratio > 0 means "
-            "institutions are net buyers. This is the cleanest proxy for "
-            "A-share institutional risk appetite."
-        ),
-    },
-})
+EXPANSION_FREEZE_RULES.update(
+    {
+        "csi300_vol_regime": {
+            "version": "v1.0",
+            "rule": "gate_on = (csi300_vol_regime < 1.0)",
+            "threshold": 1.0,
+            "frequency": "daily",
+            "publish_lag_days": 0,
+            "economic_logic": (
+                "CSI300 20d realized vol z-score < 1.0 indicates normal vol "
+                "regime where leverage-constrained strategies can operate. "
+                "z >= 1.0 = high vol stress, risk-off preferred."
+            ),
+        },
+        "money_flow_ratio": {
+            "version": "v1.0",
+            "rule": "gate_on = (money_flow_ratio > -0.05)",
+            "threshold": -0.05,
+            "frequency": "daily_5d_rolling",
+            "publish_lag_days": 0,
+            "economic_logic": (
+                "Market-wide net money flow ratio > -5% (5d smoothed) indicates "
+                "selling pressure is not extreme. Below -5% = panic/forced selling, "
+                "stock-picking alpha destroyed."
+            ),
+        },
+        "super_large_order_ratio": {
+            "version": "v1.0",
+            "rule": "gate_on = (super_large_order_ratio > 0)",
+            "threshold": 0.0,
+            "frequency": "daily_5d_rolling",
+            "publish_lag_days": 0,
+            "economic_logic": (
+                "Super-large (institutional) net inflow ratio > 0 means "
+                "institutions are net buyers. This is the cleanest proxy for "
+                "A-share institutional risk appetite."
+            ),
+        },
+    }
+)
 
-EXPANSION_CANDIDATES.extend([
-    (
-        "csi300_vol_regime",
-        build_csi300_vol_regime,
-        0,
-        "CSI300 20d realized vol z-score (60d window); market-stress proxy",
-    ),
-    (
-        "money_flow_ratio",
-        build_money_flow_ratio,
-        0,
-        "Market-wide net money flow ratio, 5d smoothed; sell-pressure proxy",
-    ),
-    (
-        "super_large_order_ratio",
-        build_super_large_order_ratio,
-        0,
-        "Super-large order net inflow ratio, 5d smoothed; institutional flow proxy",
-    ),
-])
+EXPANSION_CANDIDATES.extend(
+    [
+        (
+            "csi300_vol_regime",
+            build_csi300_vol_regime,
+            0,
+            "CSI300 20d realized vol z-score (60d window); market-stress proxy",
+        ),
+        (
+            "money_flow_ratio",
+            build_money_flow_ratio,
+            0,
+            "Market-wide net money flow ratio, 5d smoothed; sell-pressure proxy",
+        ),
+        (
+            "super_large_order_ratio",
+            build_super_large_order_ratio,
+            0,
+            "Super-large order net inflow ratio, 5d smoothed; institutional flow proxy",
+        ),
+    ]
+)

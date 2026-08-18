@@ -29,8 +29,7 @@ def _load_commercial_raw(date_str: str) -> pd.DataFrame:
     df["symbol"] = (
         df["instrument"].str.replace(".XSHE", ".SZ").str.replace(".XSHG", ".SH")
     )
-    df = df.drop_duplicates(subset="symbol", keep="first")
-    return df
+    return df.drop_duplicates(subset="symbol", keep="first")
 
 
 def _clean_own_factors(df: pd.DataFrame) -> pd.DataFrame:
@@ -200,5 +199,3 @@ def run_factor_cleaning_verification(
         result["summary"]["n_fail"],
     )
     return result
-
-

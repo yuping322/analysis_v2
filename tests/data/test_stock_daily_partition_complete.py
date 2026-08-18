@@ -52,9 +52,9 @@ def test_no_partition_is_not_complete(tmp_path):
 def test_partial_variants_are_not_complete(tmp_path):
     view = build_view([STOCK_DAILY], base_dir=tmp_path)
     _write_variants(view.manager, "2026-08-03", ["none", "qfq"])
-    assert not stock_daily_partition_complete(view.manager, STOCK_DAILY, "2026-08-03"), (
-        "只写了 none/qfq 两种复权，hfq 还缺，不应该判定为完整"
-    )
+    assert not stock_daily_partition_complete(
+        view.manager, STOCK_DAILY, "2026-08-03"
+    ), "只写了 none/qfq 两种复权，hfq 还缺，不应该判定为完整"
 
 
 def test_all_three_variants_are_complete(tmp_path):

@@ -162,15 +162,10 @@ class WeightedCompositeStrategy:
         # If we have a meta and either directional_weights or a non-default
         # weight_compose, route to the new path.
         if self._meta is not None and (
-            self._meta.directional_weights
-            or self._meta.weight_compose.op != "equal"
+            self._meta.directional_weights or self._meta.weight_compose.op != "equal"
         ):
-            return self._generate_via_compose(
-                factor_panels, close_panel, **kwargs
-            )
-        return self._generate_legacy_rank_pct(
-            factor_panels, close_panel, **kwargs
-        )
+            return self._generate_via_compose(factor_panels, close_panel, **kwargs)
+        return self._generate_legacy_rank_pct(factor_panels, close_panel, **kwargs)
 
     # ── P0-c1: new declarative path ───────────────────────────────────────
 

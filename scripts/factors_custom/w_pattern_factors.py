@@ -9,6 +9,7 @@ W 底形态因子 — 把事件研究固化为可批量跑 IC 的横截面因子
 
 注册后会被 factor_batch 自动发现并每日计算。
 """
+
 from __future__ import annotations
 
 from analysis_v2.factors import FactorRegistry
@@ -59,6 +60,11 @@ FactorRegistry.register(pullback_breakout, aliases=["pullback_breakout"])
 
 if __name__ == "__main__":
     print("Registered 4 W-pattern factors:")
-    for name in ["range_compress_60", "vol_expand_5_60", "double_bottom", "pullback_breakout"]:
+    for name in [
+        "range_compress_60",
+        "vol_expand_5_60",
+        "double_bottom",
+        "pullback_breakout",
+    ]:
         f = FactorRegistry.get(name)
         print(f"  {name}: {f.category} — {f.description}")

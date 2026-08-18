@@ -2,6 +2,7 @@
 
 内联 RunContext + setup_logging（独立运行，不依赖 bplus_unmined）。
 """
+
 from __future__ import annotations
 
 import json
@@ -111,7 +112,8 @@ class RunContext:
             "domain": self.domain,
             "args": args or sys.argv[1:],
             "started_at": self.started_at,
-            "finished_at": self.finished_at or datetime.now().isoformat(timespec="seconds"),
+            "finished_at": self.finished_at
+            or datetime.now().isoformat(timespec="seconds"),
             "exit_code": self.exit_code,
             "host": socket.gethostname(),
             "platform": platform.platform(),

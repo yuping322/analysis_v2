@@ -37,12 +37,36 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # --------------- config ---------------
 MINUTES_STOCKS = [
-    "600519.SH", "000858.SZ", "600036.SH", "601318.SH", "000333.SZ",
-    "600900.SH", "002415.SZ", "600276.SH", "000002.SZ", "600887.SH",
-    "601166.SH", "000001.SZ", "600030.SH", "002714.SZ", "300750.SZ",
-    "600809.SH", "000568.SZ", "601899.SH", "600585.SH", "002304.SZ",
-    "300059.SZ", "002475.SZ", "600309.SH", "603259.SH", "601857.SH",
-    "600028.SH", "601088.SH", "601728.SH", "600941.SH", "002594.SZ",
+    "600519.SH",
+    "000858.SZ",
+    "600036.SH",
+    "601318.SH",
+    "000333.SZ",
+    "600900.SH",
+    "002415.SZ",
+    "600276.SH",
+    "000002.SZ",
+    "600887.SH",
+    "601166.SH",
+    "000001.SZ",
+    "600030.SH",
+    "002714.SZ",
+    "300750.SZ",
+    "600809.SH",
+    "000568.SZ",
+    "601899.SH",
+    "600585.SH",
+    "002304.SZ",
+    "300059.SZ",
+    "002475.SZ",
+    "600309.SH",
+    "603259.SH",
+    "601857.SH",
+    "600028.SH",
+    "601088.SH",
+    "601728.SH",
+    "600941.SH",
+    "002594.SZ",
 ]
 
 WINDOW_VALUES = [40, 80, 120, 160]
@@ -54,9 +78,16 @@ ALPHA = 0.05
 HEADER_NOTE = "=" * 80
 
 
-def info(m): print(f"  [INFO] {m}")
-def warn(m): print(f"  [WARN] {m}")
-def fail(m): print(f"  [FAIL] {m}")
+def info(m):
+    print(f"  [INFO] {m}")
+
+
+def warn(m):
+    print(f"  [WARN] {m}")
+
+
+def fail(m):
+    print(f"  [FAIL] {m}")
 
 
 # --------------- 1. Full universe daily factor baseline ---------------
@@ -103,8 +134,10 @@ def analyze_full_universe_daily(cache: FactorCache):
                 "n_stocks": int(fp.shape[1]),
                 "ic_series": ic_s,
             }
-            info(f"  {fname} h={h:2d}: IC={ic_s.mean():+.4f} IR={ic_s.mean()/ic_s.std():+.2f} "
-                 f"pos={(ic_s>0).mean():.0%} n={len(ic_s)}")
+            info(
+                f"  {fname} h={h:2d}: IC={ic_s.mean():+.4f} IR={ic_s.mean() / ic_s.std():+.2f} "
+                f"pos={(ic_s > 0).mean():.0%} n={len(ic_s)}"
+            )
 
     return results, close
 
@@ -123,20 +156,30 @@ def compute_s1_panel():
             tx_symbol = f"{prefix}{code}"
 
             import akshare as ak
+
             raw = ak.stock_zh_a_minute(symbol=tx_symbol, period="15", adjust="")
             if raw is None or raw.empty or len(raw) < 50:
-                info(f"  [{idx+1}/{len(MINUTES_STOCKS)}] {sym}: no data")
+                info(f"  [{idx + 1}/{len(MINUTES_STOCKS)}] {sym}: no data")
                 continue
 
-            d = raw.rename(columns={
-                "day": "date", "open": "open", "close": "close",
-                "high": "high", "low": "low", "volume": "volume", "amount": "amount"
-            })
+            d = raw.rename(
+                columns={
+                    "day": "date",
+                    "open": "open",
+                    "close": "close",
+                    "high": "high",
+                    "low": "low",
+                    "volume": "volume",
+                    "amount": "amount",
+                }
+            )
             for c in ["open", "high", "low", "close", "volume", "amount"]:
                 d[c] = pd.to_numeric(d[c], errors="coerce")
             d = d.dropna(subset=["open", "close"])
             if len(d) < 50:
-                info(f"  [{idx+1}/{len(MINUTES_STOCKS)}] {sym}: too few rows after dropna ({len(d)})")
+                info(
+                    f"  [{idx + 1}/{len(MINUTES_STOCKS)}] {sym}: too few rows after dropna ({len(d)})"
+                )
                 continue
             d.index = pd.to_datetime(d["date"]) if "date" in d.columns else d.index
 
@@ -174,9 +217,9 @@ def compute_s1_panel():
                     lc = sym.lower()
                     sym_series_map[key][lc] = daily
 
-            info(f"  [{idx+1}/{len(MINUTES_STOCKS)}] OK {sym} ({len(raw)} ticks)")
+            info(f"  [{idx + 1}/{len(MINUTES_STOCKS)}] OK {sym} ({len(raw)} ticks)")
         except Exception as e:
-            info(f"  [{idx+1}/{len(MINUTES_STOCKS)}] XX {sym}: {e}")
+            info(f"  [{idx + 1}/{len(MINUTES_STOCKS)}] XX {sym}: {e}")
         time.sleep(0.35)
 
     # Build panels
@@ -222,7 +265,9 @@ def bootstrap_diff(ic_a: pd.Series, ic_b: pd.Series, n_iter=N_BOOTSTRAP):
         "diff_mean": dmean,
         "ci_lower": float(np.percentile(means, ALPHA / 2 * 100)),
         "ci_upper": float(np.percentile(means, (1 - ALPHA / 2) * 100)),
-        "p_value": float(((means <= 0).mean() if dmean > 0 else (means >= 0).mean()) * 2),
+        "p_value": float(
+            ((means <= 0).mean() if dmean > 0 else (means >= 0).mean()) * 2
+        ),
     }
 
 
@@ -246,6 +291,7 @@ def dm_test(ic_a: pd.Series, ic_b: pd.Series):
         var_dm = gamma0 / T
     dm_stat = d_mean / np.sqrt(var_dm) if var_dm > 0 else 0.0
     from scipy.stats import norm
+
     p_value = 2 * (1 - norm.cdf(abs(dm_stat)))
     return {"dm_stat": float(dm_stat), "p_value": float(p_value)}
 
@@ -286,20 +332,27 @@ def cost_adjusted_ir(ic_mean, ic_std, turnover, cost_per_side=0.001):
     # A more principled way: te = IC / IC_std of the LS portfolio, cost reduces that.
     if ic_std <= 0:
         return None
-    adjusted_ic = ic_mean - daily_cost_penalty * 0.1  # crude: 0.1 is mapping from cost to rank IC scale
+    adjusted_ic = (
+        ic_mean - daily_cost_penalty * 0.1
+    )  # crude: 0.1 is mapping from cost to rank IC scale
     return adjusted_ic / ic_std
 
 
 # --------------- main ---------------
 def main():
-    header("Expand Smart Money Study", "S1 (分钟级) vs vol_10/vol_20 (日频) × 敏感性 × bootstrap × turnover")
+    header(
+        "Expand Smart Money Study",
+        "S1 (分钟级) vs vol_10/vol_20 (日频) × 敏感性 × bootstrap × turnover",
+    )
 
     t0 = time.time()
     cache = FactorCache()
 
     # ── A. Full-universe daily baseline ──
     print(f"\n{'─' * 70}")
-    print("  A. Full-universe daily factor baseline (vol_10/vol_20, 615d × 3500+ stocks)")
+    print(
+        "  A. Full-universe daily factor baseline (vol_10/vol_20, 615d × 3500+ stocks)"
+    )
     print(f"{'─' * 70}")
 
     daily_results, close_panel = analyze_full_universe_daily(cache)
@@ -343,7 +396,7 @@ def main():
                 info(f"  {fname} subset: {panel[common].shape}")
 
     for (w, t), panel in s1_panels.items():
-        label = f"S1_w{w}_t{int(t*100)}"
+        label = f"S1_w{w}_t{int(t * 100)}"
         s1_ics[label] = {}
         for h in HORIZONS:
             ic = compute_ic_series(eval_obj, panel, close_s1, h)
@@ -362,16 +415,20 @@ def main():
     print("\n  S1 IC(h=20) sensitivity table:")
     print(f"  {'THRESH':>8}", end="")
     for w in WINDOW_VALUES:
-        print(f"  {'W='+str(w):>13}", end="")
+        print(f"  {'W=' + str(w):>13}", end="")
     print()
     for t in THRESH_VALUES:
         print(f"  {t:>5.1f}  ", end="")
         for w in WINDOW_VALUES:
-            label = f"S1_w{w}_t{int(t*100)}"
+            label = f"S1_w{w}_t{int(t * 100)}"
             val = ""
             if label in s1_ics and 20 in s1_ics[label]:
                 ic = s1_ics[label][20]
-                val = f"{ic.mean():+.4f} ({ic.mean()/ic.std():+.2f})" if ic.std() > 1e-8 else f"{ic.mean():+.4f}"
+                val = (
+                    f"{ic.mean():+.4f} ({ic.mean() / ic.std():+.2f})"
+                    if ic.std() > 1e-8
+                    else f"{ic.mean():+.4f}"
+                )
             print(f"  {val:>13}", end="")
         print()
 
@@ -396,9 +453,15 @@ def main():
         dm = dm_test(s1_ic20, vol20_ic20)
 
         print(f"\n  Best S1 config: {best_label}")
-        print(f"  S1 IC20: {s1_ic20.mean():+.4f} (IR={s1_ic20.mean()/s1_ic20.std():+.2f})")
-        print(f"  vol20 IC20: {vol20_ic20.mean():+.4f} (IR={vol20_ic20.mean()/vol20_ic20.std():+.2f})")
-        print(f"  Bootstrap: Δ={boot['diff_mean']:+.4f} 95%CI=[{boot['ci_lower']:+.4f},{boot['ci_upper']:+.4f}] p={boot['p_value']:.4f}")
+        print(
+            f"  S1 IC20: {s1_ic20.mean():+.4f} (IR={s1_ic20.mean() / s1_ic20.std():+.2f})"
+        )
+        print(
+            f"  vol20 IC20: {vol20_ic20.mean():+.4f} (IR={vol20_ic20.mean() / vol20_ic20.std():+.2f})"
+        )
+        print(
+            f"  Bootstrap: Δ={boot['diff_mean']:+.4f} 95%CI=[{boot['ci_lower']:+.4f},{boot['ci_upper']:+.4f}] p={boot['p_value']:.4f}"
+        )
         print(f"  Diebold-Mariano: stat={dm['dm_stat']:+.3f} p={dm['p_value']:.4f}")
 
     # ── E. Turnover ──
@@ -411,37 +474,51 @@ def main():
         best_panel = s1_panels[(w, t / 100)]
         to = estimate_turnover(best_panel)
         if to["top_turnover"] is not None:
-            print(f"  {best_label}: top-quintile churn {to['top_turnover']:.1%}/day, bottom {to['bottom_turnover']:.1%}/day")
+            print(
+                f"  {best_label}: top-quintile churn {to['top_turnover']:.1%}/day, bottom {to['bottom_turnover']:.1%}/day"
+            )
 
     for fname in ["vol_10", "vol_20"]:
         if fname in daily_23:
             to = estimate_turnover(daily_23[fname])
             if to["top_turnover"] is not None:
-                print(f"  {fname}: top-quintile churn {to['top_turnover']:.1%}/day, bottom {to['bottom_turnover']:.1%}/day")
+                print(
+                    f"  {fname}: top-quintile churn {to['top_turnover']:.1%}/day, bottom {to['bottom_turnover']:.1%}/day"
+                )
 
     # ── F. Print full-universe daily summary ──
     print(f"\n{'─' * 70}")
-    print("  F. Full-universe daily summary (vol_10/vol_20, 2024~2026, 615d × 3500+ stocks)")
+    print(
+        "  F. Full-universe daily summary (vol_10/vol_20, 2024~2026, 615d × 3500+ stocks)"
+    )
     print(f"{'─' * 70}")
-    print(f"{'Factor':>12} {'h':>3} {'IC_mean':>9} {'IC_IR':>9} {'Pos%':>7} {'Dates':>7} {'Stocks':>7}")
-    print(f"  {'─'*54}")
+    print(
+        f"{'Factor':>12} {'h':>3} {'IC_mean':>9} {'IC_IR':>9} {'Pos%':>7} {'Dates':>7} {'Stocks':>7}"
+    )
+    print(f"  {'─' * 54}")
     for fname, ih in sorted(daily_results.items()):
         for h in sorted(ih.keys()):
             r = ih[h]
-            print(f"  {fname:>12} {h:>3} {r['ic_mean']:>+9.4f} {r['ic_ir']:>+9.2f} {r['ic_pos']:>7.0%} {r['n_dates']:>7} {r['n_stocks']:>7}")
+            print(
+                f"  {fname:>12} {h:>3} {r['ic_mean']:>+9.4f} {r['ic_ir']:>+9.2f} {r['ic_pos']:>7.0%} {r['n_dates']:>7} {r['n_stocks']:>7}"
+            )
 
     # ── G. S1 summary table ──
     print(f"\n{'─' * 70}")
     print("  G. S1 vs vol_10/vol_20 (same stocks/same period)")
     print(f"{'─' * 70}")
-    print(f"{'Factor':>22} {'h':>3} {'IC_mean':>9} {'IC_IR':>9} {'Pos%':>7} {'Dates':>7}")
-    print(f"  {'─'*57}")
+    print(
+        f"{'Factor':>22} {'h':>3} {'IC_mean':>9} {'IC_IR':>9} {'Pos%':>7} {'Dates':>7}"
+    )
+    print(f"  {'─' * 57}")
     all_ics = {**{f"S1_{k}": v for k, v in s1_ics.items()}, **s1_daily_ics}
     for label, ih in sorted(all_ics.items()):
         for h in sorted(ih.keys()):
             ic = ih[h]
             ir_val = ic.mean() / ic.std() if ic.std() > 1e-8 else 0
-            print(f"  {label:>22} {h:>3} {ic.mean():>+9.4f} {ir_val:>+9.2f} {(ic>0).mean():>7.0%} {len(ic):>7}")
+            print(
+                f"  {label:>22} {h:>3} {ic.mean():>+9.4f} {ir_val:>+9.2f} {(ic > 0).mean():>7.0%} {len(ic):>7}"
+            )
 
     # ── H. Conclusion ──
     print(f"\n{'═' * 70}")
@@ -452,15 +529,21 @@ def main():
     fu = daily_results.get("vol_20", {}).get(20, {})
     fu10 = daily_results.get("vol_10", {}).get(20, {})
 
-    print(f"\n  [Full-universe vol_10@20: IC={fu10.get('ic_mean','?'):+.4f} IR={fu10.get('ic_ir','?'):+.2f})")
-    print(f"  [Full-universe vol_20@20: IC={fu.get('ic_mean','?'):+.4f} IR={fu.get('ic_ir','?'):+.2f})")
+    print(
+        f"\n  [Full-universe vol_10@20: IC={fu10.get('ic_mean', '?'):+.4f} IR={fu10.get('ic_ir', '?'):+.2f})"
+    )
+    print(
+        f"  [Full-universe vol_20@20: IC={fu.get('ic_mean', '?'):+.4f} IR={fu.get('ic_ir', '?'):+.2f})"
+    )
 
     if best_label:
         s1_ic_best = s1_ics[best_label][20]
-        print(f"  [Best S1 on {len(MINUTES_STOCKS)} stocks @20: "
-              f"IC={s1_ic_best.mean():+.4f} IR={s1_ic_best.mean()/s1_ic_best.std():+.2f}]")
+        print(
+            f"  [Best S1 on {len(MINUTES_STOCKS)} stocks @20: "
+            f"IC={s1_ic_best.mean():+.4f} IR={s1_ic_best.mean() / s1_ic_best.std():+.2f}]"
+        )
 
-    print(f"\n  Time: {(time.time()-t0)/60:.1f} min")
+    print(f"\n  Time: {(time.time() - t0) / 60:.1f} min")
     print(f"  Output dir: {OUTPUT_DIR}")
     print()
 

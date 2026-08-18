@@ -57,15 +57,15 @@ EXPORT_DIR = CACHE_DIR / "temp" / "research" / "fusion"
 # 多样性:动量 / 反转 / 波动 / 量价 / 估值 / AI / 资金流 / 财务质量
 # 第 9 个是用作"独立信号",与其他因子相关性预期较低
 FACTOR_NAMES: list[str] = [
-    "price_1m",                   # 1月动量
-    "corr_c10_vol60",             # 反转
-    "liquidity_amihud",           # 流动性
-    "pb_ratio",                   # 市净率
-    "flow_net_mom_20",            # 资金流动量
-    "growth",                     # 增长
-    "market_leverage",            # 杠杆
-    "defense_quality_raw",        # 质量
-    "net_asset_growth_rate",      # 资产增长
+    "price_1m",  # 1月动量
+    "corr_c10_vol60",  # 反转
+    "liquidity_amihud",  # 流动性
+    "pb_ratio",  # 市净率
+    "flow_net_mom_20",  # 资金流动量
+    "growth",  # 增长
+    "market_leverage",  # 杠杆
+    "defense_quality_raw",  # 质量
+    "net_asset_growth_rate",  # 资产增长
 ]
 
 
@@ -146,7 +146,8 @@ def pca_fuse_daily(
     baseline_records: list[tuple[pd.Timestamp, str, float]] = []
     ortho_corr_sum: pd.DataFrame = pd.DataFrame(
         np.zeros((len(factor_names), len(factor_names))),
-        index=factor_names, columns=factor_names,
+        index=factor_names,
+        columns=factor_names,
     )
     ortho_corr_count = 0
 
@@ -213,7 +214,7 @@ def pca_fuse_daily(
             fused_values = baseline_row.reindex(cross.index).values
 
         # 写入结果
-        for sym, val in zip(cross.index, fused_values):
+        for sym, val in zip(cross.index, fused_values, strict=False):
             if not np.isnan(val):
                 fused_records.append((dt, sym, float(val)))
             b_val = baseline_row.get(sym, np.nan)
@@ -240,17 +241,22 @@ def pca_fuse_daily(
     orig_corr = _avg_corr(factor_matrix, factor_names)
     ortho_corr = pd.DataFrame(
         np.eye(len(factor_names)),
-        index=factor_names, columns=factor_names,
+        index=factor_names,
+        columns=factor_names,
     )  # 理论上正交化后相关性矩阵 = 单位阵
 
-    pca_stats = pd.Series({
-        "mean_K": float(np.mean(k_distribution)) if k_distribution else 0.0,
-        "max_K": int(np.max(k_distribution)) if k_distribution else 0,
-        "min_K": int(np.min(k_distribution)) if k_distribution else 0,
-        "mean_cumvar": float(np.mean(cumvar_distribution)) if cumvar_distribution else 0.0,
-        "pca_fail_days": int(pca_fail_count),
-        "n_days": len(dates),
-    })
+    pca_stats = pd.Series(
+        {
+            "mean_K": float(np.mean(k_distribution)) if k_distribution else 0.0,
+            "max_K": int(np.max(k_distribution)) if k_distribution else 0,
+            "min_K": int(np.min(k_distribution)) if k_distribution else 0,
+            "mean_cumvar": float(np.mean(cumvar_distribution))
+            if cumvar_distribution
+            else 0.0,
+            "pca_fail_days": int(pca_fail_count),
+            "n_days": len(dates),
+        }
+    )
     return fused_panel, baseline_panel, orig_corr, pca_stats
 
 
@@ -271,12 +277,14 @@ def _avg_corr(
     if len(dates) == 0:
         return pd.DataFrame(
             np.eye(len(factor_names)),
-            index=factor_names, columns=factor_names,
+            index=factor_names,
+            columns=factor_names,
         )
 
     corr_sum = pd.DataFrame(
         np.zeros((len(factor_names), len(factor_names))),
-        index=factor_names, columns=factor_names,
+        index=factor_names,
+        columns=factor_names,
     )
     count = 0
     for dt in dates:
@@ -292,7 +300,8 @@ def _avg_corr(
     if count == 0:
         return pd.DataFrame(
             np.eye(len(factor_names)),
-            index=factor_names, columns=factor_names,
+            index=factor_names,
+            columns=factor_names,
         )
     return corr_sum / count
 
@@ -418,10 +427,15 @@ def write_outputs(
 
     # manifest.json
     try:
-        sha = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"], cwd=CACHE_DIR.parent,
-            stderr=subprocess.DEVNULL,
-        ).decode().strip()
+        sha = (
+            subprocess.check_output(
+                ["git", "rev-parse", "--short", "HEAD"],
+                cwd=CACHE_DIR.parent,
+                stderr=subprocess.DEVNULL,
+            )
+            .decode()
+            .strip()
+        )
     except Exception:
         sha = "unknown"
     manifest = {
@@ -443,13 +457,19 @@ def write_outputs(
     md_lines.append(f"- 当日最少股票数: {MIN_STOCKS_PCA}")
     md_lines.append("")
     md_lines.append("## PCA 统计")
-    md_lines.append(f"- 平均 K: **{pca_stats['mean_K']:.2f}** (min={pca_stats['min_K']}, max={pca_stats['max_K']})")
+    md_lines.append(
+        f"- 平均 K: **{pca_stats['mean_K']:.2f}** (min={pca_stats['min_K']}, max={pca_stats['max_K']})"
+    )
     md_lines.append(f"- 平均累计方差解释比: **{pca_stats['mean_cumvar']:.4f}**")
-    md_lines.append(f"- PCA 失败日数: {pca_stats['pca_fail_days']} / {pca_stats['n_days']}")
+    md_lines.append(
+        f"- PCA 失败日数: {pca_stats['pca_fail_days']} / {pca_stats['n_days']}"
+    )
     md_lines.append("")
     md_lines.append("## 策略对比表")
     md_lines.append("")
-    md_lines.append("| 策略 | IC | IR | IC t | IC正% | Sharpe | AnnRet | MaxDD | WinRate | 单调 |")
+    md_lines.append(
+        "| 策略 | IC | IR | IC t | IC正% | Sharpe | AnnRet | MaxDD | WinRate | 单调 |"
+    )
     md_lines.append("|---|---|---|---|---|---|---|---|---|---|")
     for m in metrics_rows:
         md_lines.append(
@@ -471,10 +491,14 @@ def write_outputs(
     baseline_sharpe = baseline_m.get("Sharpe", float("nan"))
     if not np.isnan(fused_sharpe) and not np.isnan(baseline_sharpe):
         if fused_sharpe > baseline_sharpe:
-            md_lines.append(f"- ✅ PCA 正交融合 Sharpe 高于 baseline ({fused_sharpe:.3f} > {baseline_sharpe:.3f})")
+            md_lines.append(
+                f"- ✅ PCA 正交融合 Sharpe 高于 baseline ({fused_sharpe:.3f} > {baseline_sharpe:.3f})"
+            )
             md_lines.append("- 去冗余有效,推荐采用 PCA 融合")
         else:
-            md_lines.append(f"- ⚠️ PCA 融合 Sharpe 未优于 baseline ({fused_sharpe:.3f} <= {baseline_sharpe:.3f})")
+            md_lines.append(
+                f"- ⚠️ PCA 融合 Sharpe 未优于 baseline ({fused_sharpe:.3f} <= {baseline_sharpe:.3f})"
+            )
             md_lines.append("- 可能因子间相关性本就不高,PCA 收益不大")
     md_lines.append("")
     md_lines.append(f"输出目录: `{run_dir}`")
@@ -525,11 +549,14 @@ def main() -> None:
     # ── 构建标准化因子矩阵 ────────────────────────────────────
     print("\n[2/5] 构建剖面 z-score 标准化因子矩阵...")
     factors_dict_avail = {
-        n: factors_dict[n] for n in available
+        n: factors_dict[n]
+        for n in available
         if n in factors_dict and not factors_dict[n].empty
     }
     factor_matrix = build_factor_matrix(factors_dict_avail, returns_panel)
-    print(f"  矩阵形状: {factor_matrix.shape}, n_dates={factor_matrix.index.get_level_values('date').nunique()}")
+    print(
+        f"  矩阵形状: {factor_matrix.shape}, n_dates={factor_matrix.index.get_level_values('date').nunique()}"
+    )
 
     if factor_matrix.empty:
         print("  ❌ 因子矩阵为空 (date 或 symbol 不重叠)")
@@ -549,19 +576,29 @@ def main() -> None:
         return
 
     print(f"  融合面板: {fused_panel.shape}, baseline: {baseline_panel.shape}")
-    print(f"  PCA 平均 K = {pca_stats['mean_K']:.2f}, 平均累计方差 = {pca_stats['mean_cumvar']:.4f}")
+    print(
+        f"  PCA 平均 K = {pca_stats['mean_K']:.2f}, 平均累计方差 = {pca_stats['mean_cumvar']:.4f}"
+    )
     print(f"  PCA 失败日: {pca_stats['pca_fail_days']}/{pca_stats['n_days']}")
 
     # ── 对比指标 ──────────────────────────────────────────────
     print("\n[4/5] 计算 baseline vs PCA 策略指标...")
     metrics_rows = []
     try:
-        metrics_rows.append(compute_strategy_metrics(
-            baseline_panel, returns_panel, "Baseline EW",
-        ))
-        metrics_rows.append(compute_strategy_metrics(
-            fused_panel, returns_panel, "PCA Orthogonal",
-        ))
+        metrics_rows.append(
+            compute_strategy_metrics(
+                baseline_panel,
+                returns_panel,
+                "Baseline EW",
+            )
+        )
+        metrics_rows.append(
+            compute_strategy_metrics(
+                fused_panel,
+                returns_panel,
+                "PCA Orthogonal",
+            )
+        )
     except Exception as e:
         print(f"  ❌ 指标计算失败: {e}")
         traceback.print_exc()
@@ -570,14 +607,28 @@ def main() -> None:
     # ── 输出对比表 ────────────────────────────────────────────
     print("\n[5/5] 生成对比表...")
     df_compare = pd.DataFrame(metrics_rows).set_index("Strategy")
-    display_cols = ["IC", "IR", "IC_t", "IC_pos%", "Sharpe", "AnnRet", "MaxDD", "WinRate", "Monotonic"]
-    print_table(df_compare[display_cols], title="Baseline vs PCA Orthogonal (2024-01 → 2026-06)")
+    display_cols = [
+        "IC",
+        "IR",
+        "IC_t",
+        "IC_pos%",
+        "Sharpe",
+        "AnnRet",
+        "MaxDD",
+        "WinRate",
+        "Monotonic",
+    ]
+    print_table(
+        df_compare[display_cols], title="Baseline vs PCA Orthogonal (2024-01 → 2026-06)"
+    )
 
     print("\nPCA 统计:")
     print(f"  平均 K (主成分数): {pca_stats['mean_K']:.2f}")
     print(f"  K 范围: [{pca_stats['min_K']}, {pca_stats['max_K']}]")
     print(f"  平均累计方差解释: {pca_stats['mean_cumvar']:.4f}")
-    print(f"  PCA 失败日数: {int(pca_stats['pca_fail_days'])} / {int(pca_stats['n_days'])}")
+    print(
+        f"  PCA 失败日数: {int(pca_stats['pca_fail_days'])} / {int(pca_stats['n_days'])}"
+    )
 
     print("\n因子间相关性矩阵 (原始):")
     print_table(
@@ -597,7 +648,11 @@ def main() -> None:
     # ── 写文件 ────────────────────────────────────────────────
     try:
         run_dir = write_outputs(
-            fused_panel, baseline_panel, metrics_rows, orig_corr, pca_stats,
+            fused_panel,
+            baseline_panel,
+            metrics_rows,
+            orig_corr,
+            pca_stats,
         )
         print(f"结果已写入: {run_dir}")
     except Exception as e:

@@ -35,6 +35,7 @@
   residual_ic.csv
   report.md
 """
+
 from __future__ import annotations
 
 import argparse
@@ -53,20 +54,20 @@ _SCRIPTS_DIR = _REPO_ROOT / "scripts" / "debug"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from eval_jincang_strict import (  # type: ignore  # noqa: E402
+from eval_jincang_strict import (  # type: ignore
     ALPHA_FUNCS,
     load_stock_ohlcv,
     panel_to_close_volume,
 )
 
-from analysis_v2.cli_commands.etf import (  # noqa: E402
+from analysis_v2.cli_commands.etf import (
     _load_hs300_pit,
     _load_index_pit,
     _merge_pit,
 )
-from analysis_v2.core.config import TEMP_DIR  # noqa: E402
-from analysis_v2.core.run_context import init_run_context  # noqa: E402
-from analysis_v2.evaluation.statistics.facade import FactorEval  # noqa: E402
+from analysis_v2.core.config import TEMP_DIR
+from analysis_v2.core.run_context import init_run_context
+from analysis_v2.evaluation.statistics.facade import FactorEval
 
 
 def load_industry_l2_map(conn) -> dict[str, str]:
@@ -79,7 +80,7 @@ def load_industry_l2_map(conn) -> dict[str, str]:
     df = df.dropna(subset=["industry_l2"])
     # 如有重复 symbol 取第一条
     df = df.drop_duplicates(subset=["s"])
-    return dict(zip(df["s"].astype(str), df["industry_l2"].astype(str)))
+    return dict(zip(df["s"].astype(str), df["industry_l2"].astype(str), strict=False))
 
 
 def industry_demean_panel(panel: pd.DataFrame, ind_map: dict[str, str]) -> pd.DataFrame:
@@ -99,7 +100,7 @@ def industry_demean_panel(panel: pd.DataFrame, ind_map: dict[str, str]) -> pd.Da
     df_long = panel.stack().rename("val").to_frame()
     # df_long 的 index 是 (date, symbol)
     df_long = df_long.reset_index()
-    df_long.columns = ["date", "symbol", "val"]   # 可能已被 rename, 重置
+    df_long.columns = ["date", "symbol", "val"]  # 可能已被 rename, 重置
     df_long["industry"] = df_long["symbol"].map(ind_map).fillna("UNKNOWN")
     # 行业内 demean
     df_long["val_neutral"] = df_long.groupby(["date", "industry"])["val"].transform(
@@ -108,11 +109,12 @@ def industry_demean_panel(panel: pd.DataFrame, ind_map: dict[str, str]) -> pd.Da
     # 透视回 date×symbol
     out = df_long.pivot(index="date", columns="symbol", values="val_neutral")
     # 重对齐到原 panel columns/index
-    out = out.reindex(index=panel.index, columns=panel.columns)
-    return out
+    return out.reindex(index=panel.index, columns=panel.columns)
 
 
-def cross_section_rank_corr(a: pd.DataFrame, b: pd.DataFrame, min_stocks: int = 30) -> pd.Series:
+def cross_section_rank_corr(
+    a: pd.DataFrame, b: pd.DataFrame, min_stocks: int = 30
+) -> pd.Series:
     """每日截面 spearman(a, b) related."""
     common_dates = a.index.intersection(b.index)
     common_syms = a.columns.intersection(b.columns).unique()
@@ -131,11 +133,12 @@ def cross_section_rank_corr(a: pd.DataFrame, b: pd.DataFrame, min_stocks: int = 
             continue
         c, _ = sp_stats.spearmanr(av[mask], bv[mask])
         rows.append({"date": d, "corr": float(c), "n": int(mask.sum())})
-    out = pd.DataFrame(rows).set_index("date")["corr"]
-    return out
+    return pd.DataFrame(rows).set_index("date")["corr"]
 
 
-def residual_alpha_after(a: pd.DataFrame, b: pd.DataFrame, min_stocks: int = 30) -> pd.DataFrame:
+def residual_alpha_after(
+    a: pd.DataFrame, b: pd.DataFrame, min_stocks: int = 30
+) -> pd.DataFrame:
     """每日截面 OLS: a ~ b, 取残差, 返回与 a 同形的残差面板.
 
     残差 = a - (alpha + beta * b), alpha, beta via OLS per day.
@@ -162,8 +165,13 @@ def residual_alpha_after(a: pd.DataFrame, b: pd.DataFrame, min_stocks: int = 30)
     return out
 
 
-def panel_ic(panel: pd.DataFrame, close: pd.DataFrame, horizon: int, min_stocks: int = 30,
-             universe_set: dict[str, set[str]] | None = None) -> pd.Series:
+def panel_ic(
+    panel: pd.DataFrame,
+    close: pd.DataFrame,
+    horizon: int,
+    min_stocks: int = 30,
+    universe_set: dict[str, set[str]] | None = None,
+) -> pd.Series:
     """算因子面板的截面 IC."""
     fwd_ret = close.shift(-horizon) / close - 1
     common_dates = panel.index.intersection(fwd_ret.index)
@@ -174,7 +182,9 @@ def panel_ic(panel: pd.DataFrame, close: pd.DataFrame, horizon: int, min_stocks:
         mask_df = pd.DataFrame(0.0, index=a.index, columns=a.columns)
         for d_str, syms in universe_set.items():
             ts = pd.to_datetime(d_str)
-            month_dates = a.index[(a.index >= ts) & (a.index < ts + pd.Timedelta(days=32))]
+            month_dates = a.index[
+                (a.index >= ts) & (a.index < ts + pd.Timedelta(days=32))
+            ]
             for d in month_dates:
                 mask_df.loc[d, list(syms)] = 1.0
         a = a.where(mask_df == 1.0, np.nan)
@@ -199,16 +209,18 @@ def quarter_aggregate(ic_series: pd.Series, label: str) -> pd.DataFrame:
             t_stat, p_val = sp_stats.ttest_1samp(ics, 0)
         else:
             t_stat, p_val = 0.0, 1.0
-        rows.append({
-            "alpha": label,
-            "quarter": f"{y}-Q{q}",
-            "n_days": len(ics),
-            "mean_ic": mean_ic,
-            "std_ic": std_ic,
-            "ir": ir,
-            "t_stat": float(t_stat),
-            "p_value": float(p_val),
-        })
+        rows.append(
+            {
+                "alpha": label,
+                "quarter": f"{y}-Q{q}",
+                "n_days": len(ics),
+                "mean_ic": mean_ic,
+                "std_ic": std_ic,
+                "ir": ir,
+                "t_stat": float(t_stat),
+                "p_value": float(p_val),
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -223,11 +235,13 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10):
     hs300_pit = _load_hs300_pit(conn)
     zz500_pit = _load_index_pit(conn, "000905.SH")
     wide_pit = _merge_pit(hs300_pit, zz500_pit) if zz500_pit else hs300_pit
-    print(f"[n1.3] wide PIT: {len(wide_pit)} dates [{time.time()-t0:.0f}s]")
+    print(f"[n1.3] wide PIT: {len(wide_pit)} dates [{time.time() - t0:.0f}s]")
 
     ind_map = load_industry_l2_map(conn)
-    print(f"[n1.3] industry_l2 map: {len(ind_map)} symbols, "
-          f"{len(set(ind_map.values()))} industries [{time.time()-t0:.0f}s]")
+    print(
+        f"[n1.3] industry_l2 map: {len(ind_map)} symbols, "
+        f"{len(set(ind_map.values()))} industries [{time.time() - t0:.0f}s]"
+    )
 
     all_syms: set[str] = set()
     for s in wide_pit.values():
@@ -236,53 +250,76 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10):
 
     panel = load_stock_ohlcv(conn, list(all_syms), "2019-06-01", end, min_obs=120)
     conn.close()
-    print(f"[n1.3] OHLCV panel={panel.shape} [{time.time()-t0:.0f}s]")
+    print(f"[n1.3] OHLCV panel={panel.shape} [{time.time() - t0:.0f}s]")
 
     stock_close, stock_volume = panel_to_close_volume(panel)
-    mask = (stock_close.index >= pd.Timestamp(start)) & (stock_close.index <= pd.Timestamp(end))
+    mask = (stock_close.index >= pd.Timestamp(start)) & (
+        stock_close.index <= pd.Timestamp(end)
+    )
     stock_close = stock_close.loc[mask]
     stock_volume = stock_volume.loc[mask]
     print(f"[n1.3] stock_close={stock_close.shape}")
 
     vpt20 = ALPHA_FUNCS["vpt20"](stock_close, stock_volume).reindex(
-        columns=stock_close.columns, index=stock_close.index)
+        columns=stock_close.columns, index=stock_close.index
+    )
     pv_comp = ALPHA_FUNCS["pv_comp"](stock_close, stock_volume).reindex(
-        columns=stock_close.columns, index=stock_close.index)
-    print(f"[n1.3] vpt20, pv_comp computed [{time.time()-t0:.0f}s]")
+        columns=stock_close.columns, index=stock_close.index
+    )
+    print(f"[n1.3] vpt20, pv_comp computed [{time.time() - t0:.0f}s]")
 
     # ── Q1: Industry-demean IC ──
     print("\n[n1.3] Q1: 行业 demean 后 pv_comp IC ...")
     pv_comp_demean = industry_demean_panel(pv_comp, ind_map)
     vpt20_demean = industry_demean_panel(vpt20, ind_map)
-    print(f"[n1.3] demean pv_comp: finite={int(np.isfinite(pv_comp_demean.values).sum())}")
+    print(
+        f"[n1.3] demean pv_comp: finite={int(np.isfinite(pv_comp_demean.values).sum())}"
+    )
     print(f"[n1.3] demean vpt20: finite={int(np.isfinite(vpt20_demean.values).sum())}")
 
     ic_pv_raw = panel_ic(pv_comp, stock_close, horizon=horizon, universe_set=wide_pit)
-    ic_pv_demean = panel_ic(pv_comp_demean, stock_close, horizon=horizon, universe_set=wide_pit)
+    ic_pv_demean = panel_ic(
+        pv_comp_demean, stock_close, horizon=horizon, universe_set=wide_pit
+    )
     ic_v20_raw = panel_ic(vpt20, stock_close, horizon=horizon, universe_set=wide_pit)
-    ic_v20_demean = panel_ic(vpt20_demean, stock_close, horizon=horizon, universe_set=wide_pit)
+    ic_v20_demean = panel_ic(
+        vpt20_demean, stock_close, horizon=horizon, universe_set=wide_pit
+    )
 
     rows_q1 = []
-    for label, ic in [("pv_comp_raw", ic_pv_raw), ("pv_comp_demean", ic_pv_demean),
-                       ("vpt20_raw", ic_v20_raw), ("vpt20_demean", ic_v20_demean)]:
+    for label, ic in [
+        ("pv_comp_raw", ic_pv_raw),
+        ("pv_comp_demean", ic_pv_demean),
+        ("vpt20_raw", ic_v20_raw),
+        ("vpt20_demean", ic_v20_demean),
+    ]:
         s = ic.dropna()
-        rows_q1.append({
-            "alpha": label,
-            "n_days": len(s),
-            "mean_ic": float(s.mean()) if not s.empty else float("nan"),
-            "std_ic": float(s.std()) if not s.empty else float("nan"),
-            "ir": float(s.mean() / s.std() * np.sqrt(len(s))) if (not s.empty and s.std() > 0) else 0.0,
-            "pos_pct": float((s > 0).mean()) if not s.empty else float("nan"),
-            "p_value": float(sp_stats.ttest_1samp(s.values, 0)[1]) if len(s) > 1 else 1.0,
-        })
+        rows_q1.append(
+            {
+                "alpha": label,
+                "n_days": len(s),
+                "mean_ic": float(s.mean()) if not s.empty else float("nan"),
+                "std_ic": float(s.std()) if not s.empty else float("nan"),
+                "ir": float(s.mean() / s.std() * np.sqrt(len(s)))
+                if (not s.empty and s.std() > 0)
+                else 0.0,
+                "pos_pct": float((s > 0).mean()) if not s.empty else float("nan"),
+                "p_value": float(sp_stats.ttest_1samp(s.values, 0)[1])
+                if len(s) > 1
+                else 1.0,
+            }
+        )
     df_q1 = pd.DataFrame(rows_q1)
     df_q1.to_csv(out_dir / "industry_demean_ic.csv", index=False)
     print(df_q1.to_string(index=False))
 
-    q1_quarterly = pd.concat([
-        quarter_aggregate(ic_pv_demean, "pv_comp_demean"),
-        quarter_aggregate(ic_v20_demean, "vpt20_demean"),
-    ], ignore_index=True)
+    q1_quarterly = pd.concat(
+        [
+            quarter_aggregate(ic_pv_demean, "pv_comp_demean"),
+            quarter_aggregate(ic_v20_demean, "vpt20_demean"),
+        ],
+        ignore_index=True,
+    )
     q1_quarterly.to_csv(out_dir / "q1_quarterly.csv", index=False)
 
     # ── Q2: Cross-section spearman corr(pv_comp, vpt20) ──
@@ -292,7 +329,9 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10):
     cclean = corr_series.dropna()
     if not cclean.empty:
         print(f"  mean corr = {cclean.mean():.4f}, std = {cclean.std():.4f}")
-        print(f"  median = {cclean.median():.4f}, >0.85 占比 = {(cclean > 0.85).mean():.2%}")
+        print(
+            f"  median = {cclean.median():.4f}, >0.85 占比 = {(cclean > 0.85).mean():.2%}"
+        )
         print(f"  <0.50 占比 = {(cclean < 0.50).mean():.2%}")
 
     # ── Q3: 残差 IC (pv_comp ~ vpt20, 取残差) ──
@@ -300,46 +339,72 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10):
     resid_pv = residual_alpha_after(pv_comp, vpt20, min_stocks=30)
     resid_v20 = residual_alpha_after(vpt20, pv_comp, min_stocks=30)
     # 残差 → universe filter → IC
-    ic_resid_pv = panel_ic(resid_pv, stock_close, horizon=horizon, universe_set=wide_pit)
-    ic_resid_v20 = panel_ic(resid_v20, stock_close, horizon=horizon, universe_set=wide_pit)
+    ic_resid_pv = panel_ic(
+        resid_pv, stock_close, horizon=horizon, universe_set=wide_pit
+    )
+    ic_resid_v20 = panel_ic(
+        resid_v20, stock_close, horizon=horizon, universe_set=wide_pit
+    )
 
     rows_q3 = []
-    for label, ic in [("resid_pv_comp|vpt20", ic_resid_pv),
-                      ("resid_vpt20|pv_comp", ic_resid_v20)]:
+    for label, ic in [
+        ("resid_pv_comp|vpt20", ic_resid_pv),
+        ("resid_vpt20|pv_comp", ic_resid_v20),
+    ]:
         s = ic.dropna()
-        rows_q3.append({
-            "alpha": label,
-            "n_days": len(s),
-            "mean_ic": float(s.mean()) if not s.empty else float("nan"),
-            "std_ic": float(s.std()) if not s.empty else float("nan"),
-            "ir": float(s.mean() / s.std() * np.sqrt(len(s))) if (not s.empty and s.std() > 0) else 0.0,
-            "pos_pct": float((s > 0).mean()) if not s.empty else float("nan"),
-            "p_value": float(sp_stats.ttest_1samp(s.values, 0)[1]) if len(s) > 1 else 1.0,
-        })
+        rows_q3.append(
+            {
+                "alpha": label,
+                "n_days": len(s),
+                "mean_ic": float(s.mean()) if not s.empty else float("nan"),
+                "std_ic": float(s.std()) if not s.empty else float("nan"),
+                "ir": float(s.mean() / s.std() * np.sqrt(len(s)))
+                if (not s.empty and s.std() > 0)
+                else 0.0,
+                "pos_pct": float((s > 0).mean()) if not s.empty else float("nan"),
+                "p_value": float(sp_stats.ttest_1samp(s.values, 0)[1])
+                if len(s) > 1
+                else 1.0,
+            }
+        )
     df_q3 = pd.DataFrame(rows_q3)
     df_q3.to_csv(out_dir / "residual_ic.csv", index=False)
     print(df_q3.to_string(index=False))
 
-    q3_quarterly = pd.concat([
-        quarter_aggregate(ic_resid_pv, "resid_pv_comp|vpt20"),
-        quarter_aggregate(ic_resid_v20, "resid_vpt20|pv_comp"),
-    ], ignore_index=True)
+    q3_quarterly = pd.concat(
+        [
+            quarter_aggregate(ic_resid_pv, "resid_pv_comp|vpt20"),
+            quarter_aggregate(ic_resid_v20, "resid_vpt20|pv_comp"),
+        ],
+        ignore_index=True,
+    )
     q3_quarterly.to_csv(out_dir / "q3_quarterly.csv", index=False)
 
-    write_report(df_q1, df_q3, corr_series, q1_quarterly, q3_quarterly, out_dir, horizon)
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "universe": "hs300_zz500_pit",
-        "horizon_days": horizon,
-        "n_industries_l2": len(set(ind_map.values())),
-    }, indent=2), encoding="utf-8")
-    print(f"\n[n1.3] DONE, out_dir={out_dir}, total time={time.time()-t0:.0f}s")
+    write_report(
+        df_q1, df_q3, corr_series, q1_quarterly, q3_quarterly, out_dir, horizon
+    )
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "universe": "hs300_zz500_pit",
+                "horizon_days": horizon,
+                "n_industries_l2": len(set(ind_map.values())),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"\n[n1.3] DONE, out_dir={out_dir}, total time={time.time() - t0:.0f}s")
 
 
 def write_report(
-    df_q1: pd.DataFrame, df_q3: pd.DataFrame,
+    df_q1: pd.DataFrame,
+    df_q3: pd.DataFrame,
     corr_series: pd.Series,
-    q1_quarterly: pd.DataFrame, q3_quarterly: pd.DataFrame,
-    out_dir: Path, horizon: int,
+    q1_quarterly: pd.DataFrame,
+    q3_quarterly: pd.DataFrame,
+    out_dir: Path,
+    horizon: int,
 ):
     md = []
     md.append("# N1.3: pv_comp 条件 IC — 行业 demean + vpt20 增量正交信息\n")
@@ -351,7 +416,9 @@ def write_report(
     md.append("")
 
     md.append("## 2. Q1 — Industry-demean 后 IC\n")
-    md.append("**测试**: pv_comp 的 IC 是行业驱动 (跨行业可比) 还是公司层 alpha (行业内有效)?")
+    md.append(
+        "**测试**: pv_comp 的 IC 是行业驱动 (跨行业可比) 还是公司层 alpha (行业内有效)?"
+    )
     md.append("demean = 把因子在每日每个申万 L2 行业内减均值, 然后再算 IC.\n")
     md.append("| alpha | n_days | mean IC | std IC | IR | pos% | p-value |")
     md.append("|---|---:|---:|---:|---:|---:|---:|")
@@ -411,25 +478,41 @@ def write_report(
     mean_corr = float(cclean.mean()) if not cclean.empty else float("nan")
 
     md.append("### Q1 判定 (行业 demean 后 IC)\n")
-    md.append(f"- pv_comp_raw mean IC = {q1_pv_raw['mean_ic']:.4f} (p={q1_pv_raw['p_value']:.4f})")
-    md.append(f"- pv_comp_demean mean IC = {q1_pv_dem['mean_ic']:.4f} (p={q1_pv_dem['p_value']:.4f})")
-    md.append(f"- vpt20_demean mean IC = {q1_v20_dem['mean_ic']:.4f} (p={q1_v20_dem['p_value']:.4f})")
+    md.append(
+        f"- pv_comp_raw mean IC = {q1_pv_raw['mean_ic']:.4f} (p={q1_pv_raw['p_value']:.4f})"
+    )
+    md.append(
+        f"- pv_comp_demean mean IC = {q1_pv_dem['mean_ic']:.4f} (p={q1_pv_dem['p_value']:.4f})"
+    )
+    md.append(
+        f"- vpt20_demean mean IC = {q1_v20_dem['mean_ic']:.4f} (p={q1_v20_dem['p_value']:.4f})"
+    )
     q1_pass = q1_pv_dem["p_value"] < 0.05
-    md.append(f"- → **{'PASS' if q1_pass else 'FAIL'}**: 行业 demean 后 pv_comp IC "
-              f"{'仍' if q1_pass else '不'}显著 (公司层独立 alpha {'存在' if q1_pass else '不存在'})")
+    md.append(
+        f"- → **{'PASS' if q1_pass else 'FAIL'}**: 行业 demean 后 pv_comp IC "
+        f"{'仍' if q1_pass else '不'}显著 (公司层独立 alpha {'存在' if q1_pass else '不存在'})"
+    )
 
     md.append("\n### Q2 判定 (截面相关)\n")
     md.append(f"- mean spearman = {mean_corr:.4f}")
     q2_pass = mean_corr < 0.85
-    md.append(f"- → **{'PASS' if q2_pass else 'FAIL'}**: pv_comp 与 vpt20 "
-              f"{'低相关' if q2_pass else '近似线性变换 (redundant)'}")
+    md.append(
+        f"- → **{'PASS' if q2_pass else 'FAIL'}**: pv_comp 与 vpt20 "
+        f"{'低相关' if q2_pass else '近似线性变换 (redundant)'}"
+    )
 
     md.append("\n### Q3 判定 (残差 IC)\n")
-    md.append(f"- resid(pv_comp|vpt20) mean IC = {q3_resid_pv['mean_ic']:.4f} (p={q3_resid_pv['p_value']:.4f})")
-    md.append(f"- resid(vpt20|pv_comp) mean IC = {q3_resid_v20['mean_ic']:.4f} (p={q3_resid_v20['p_value']:.4f})")
+    md.append(
+        f"- resid(pv_comp|vpt20) mean IC = {q3_resid_pv['mean_ic']:.4f} (p={q3_resid_pv['p_value']:.4f})"
+    )
+    md.append(
+        f"- resid(vpt20|pv_comp) mean IC = {q3_resid_v20['mean_ic']:.4f} (p={q3_resid_v20['p_value']:.4f})"
+    )
     q3_pass = q3_resid_pv["p_value"] < 0.05
-    md.append(f"- → **{'PASS' if q3_pass else 'FAIL'}**: pv_comp 对 vpt20 的残差 IC "
-              f"{'显著' if q3_pass else '不显著'}, 独立信息 {'存在' if q3_pass else '不存在'}")
+    md.append(
+        f"- → **{'PASS' if q3_pass else 'FAIL'}**: pv_comp 对 vpt20 的残差 IC "
+        f"{'显著' if q3_pass else '不显著'}, 独立信息 {'存在' if q3_pass else '不存在'}"
+    )
 
     md.append("\n### 总判定\n")
     n_pass = sum([q1_pass, q2_pass, q3_pass])

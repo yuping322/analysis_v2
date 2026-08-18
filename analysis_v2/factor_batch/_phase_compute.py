@@ -89,17 +89,29 @@ def _check_memory_available() -> tuple[bool, float, str]:
         effective_mb = available_mb - reserved_mb
 
         if effective_mb < _MEMORY_MIN_AVAILABLE_MB:
-            return (False, available_mb,
-                    f"Available memory {available_mb:.0f}MB < MIN {_MEMORY_MIN_AVAILABLE_MB}MB "
-                    f"(after {reserved_mb}MB reserve), cannot dispatch new group")
-        return (True, available_mb,
-                f"Available memory {available_mb:.0f}MB, can dispatch")
+            return (
+                False,
+                available_mb,
+                f"Available memory {available_mb:.0f}MB < MIN {_MEMORY_MIN_AVAILABLE_MB}MB "
+                f"(after {reserved_mb}MB reserve), cannot dispatch new group",
+            )
+        return (
+            True,
+            available_mb,
+            f"Available memory {available_mb:.0f}MB, can dispatch",
+        )
     except Exception as e:
         logger.warning("Memory check failed: %s", e)
-        return (True, float("inf"), f"Memory check unavailable ({e}), allowing dispatch")
+        return (
+            True,
+            float("inf"),
+            f"Memory check unavailable ({e}), allowing dispatch",
+        )
 
 
-def _estimate_budget_mb(symbols: int, lookback: int, chunk_len: int, per_factor_cols: float = 12) -> float:
+def _estimate_budget_mb(
+    symbols: int, lookback: int, chunk_len: int, per_factor_cols: float = 12
+) -> float:
     """估算每个文件组的内存预算（MB）。"""
     rows = symbols * (lookback + chunk_len)
     bytes_per_factor = rows * 8  # float64
@@ -156,12 +168,14 @@ def _phase2_individual(
         """运行一个文件组，返回 (fg_name, fg_ok, fg_fail, elapsed, fg_count)."""
         # ── Per-group memory check ──
         try:
-            can_dispatch, avail_mb, mem_msg = _check_memory_available()
+            can_dispatch, avail_mb, _mem_msg = _check_memory_available()
             _log_memory(f"pre_group_{fg_name}")
             if not can_dispatch:
                 logger.warning(
                     "  [%s] memory too low (%dMB available), treating all %d factors as failed",
-                    fg_name, int(avail_mb), len(fg_factors),
+                    fg_name,
+                    int(avail_mb),
+                    len(fg_factors),
                 )
                 return (fg_name, 0, len(dates), 0.0, len(fg_factors))
         except Exception:
@@ -318,9 +332,7 @@ def _phase2_multi_date(
     factor_batch_size = max(config.factor_batch_size or 10, 1)
 
     # ── 修复 1: 算前过滤已存在因子 ──
-    filtered = _filter_existing_factors(
-        fg_factors, dates[0], fg_name, output_dir
-    )
+    filtered = _filter_existing_factors(fg_factors, dates[0], fg_name, output_dir)
     if len(filtered) < len(fg_factors):
         logger.info(
             "  [%s] filtered %d/%d already-computed factors (sample: %s)",
@@ -366,7 +378,9 @@ def _phase2_multi_date(
         if skipped:
             logger.info(
                 "  [%s] chunk %d: filtered %d already-computed factors",
-                fg_name, chunk_idx // chunk_size + 1, skipped,
+                fg_name,
+                chunk_idx // chunk_size + 1,
+                skipped,
             )
             fg_factors = chunk_filtered
         if not fg_factors:
@@ -387,7 +401,10 @@ def _phase2_multi_date(
                 res = FactorRegistry.compute_factors_batch(
                     sub_factors,
                     config.symbols,
-                    start_date=(pd.Timestamp(chunk_end) - pd.DateOffset(days=config.lookback_days)).strftime("%Y-%m-%d"),
+                    start_date=(
+                        pd.Timestamp(chunk_end)
+                        - pd.DateOffset(days=config.lookback_days)
+                    ).strftime("%Y-%m-%d"),
                     end_date=chunk_end,
                     factor_workers=config.factor_workers,
                     skip_panel_ctx=skip_pc,
@@ -412,7 +429,9 @@ def _phase2_multi_date(
                         logger.warning(
                             "  [%s] factor '%s' returned empty result, "
                             "added to bad_factors (%d total bad)",
-                            fg_name, name, len(bad_factors),
+                            fg_name,
+                            name,
+                            len(bad_factors),
                         )
 
             non_empty = sum(1 for v in res.values() if v is not None and not v.empty)
@@ -490,7 +509,8 @@ def _phase2_multi_date(
     if bad_factors:
         logger.warning(
             "  [%s] bad_factors: %s — skipped in later chunks",
-            fg_name, sorted(bad_factors),
+            fg_name,
+            sorted(bad_factors),
         )
 
     elapsed = time.time() - t0
@@ -502,6 +522,7 @@ def _phase2_multi_date(
         elapsed,
     )
     return ok, fail
+
 
 def _write_multi_date_slices(
     all_res: dict[str, pd.DataFrame],
@@ -570,10 +591,7 @@ def _write_multi_date_slices(
                             for output_name, (v_arr, s_arr) in wide_split.items():
                                 # 单输出因子默认 output="value" 视为占位符，
                                 # 直接用 factor_name 作为最终列名。
-                                if (
-                                    output_name
-                                    and output_name not in {"value", "_"}
-                                ):
+                                if output_name and output_name not in {"value", "_"}:
                                     new_key = f"{factor_name}_{output_name}"
                                 else:
                                     new_key = factor_name
@@ -617,7 +635,7 @@ def _write_multi_date_slices(
             data: dict[str, object] = {"date": d, "symbol": common_syms}
             for fn in needed:
                 vals, syms = row_data[fn]
-                sym_to_val = dict(zip(syms, vals))
+                sym_to_val = dict(zip(syms, vals, strict=False))
                 arr = np.array([sym_to_val.get(s, np.nan) for s in common_syms])
                 if len(arr) != len(common_syms):
                     continue
@@ -670,7 +688,7 @@ def _split_wide_panel_cols(
         return None
     parsed: dict[str, tuple[list, list]] = {}
     matched = 0
-    for c, v in zip(cols, vals):
+    for c, v in zip(cols, vals, strict=False):
         c_str = str(c)
         parts = c_str.split("_")
         found = False
@@ -759,7 +777,7 @@ def _merge_results(
 
     data: dict[str, object] = {"date": date_str, "symbol": common_syms}
     for fn, (vals, syms) in row_data.items():
-        sym_to_val = dict(zip(syms, vals))
+        sym_to_val = dict(zip(syms, vals, strict=False))
         data[fn] = np.array([sym_to_val.get(s, np.nan) for s in common_syms])
     return pd.DataFrame(data)
 
@@ -817,7 +835,7 @@ def _extract_date_from_panels(
 
     data: dict[str, object] = {"date": date_str, "symbol": common_syms}
     for fn, (vals, syms) in row_data.items():
-        sym_to_val = dict(zip(syms, vals))
+        sym_to_val = dict(zip(syms, vals, strict=False))
         data[fn] = np.array([sym_to_val.get(s, np.nan) for s in common_syms])
     return pd.DataFrame(data)
 
@@ -864,7 +882,7 @@ def _phase_raw(
     s2raw_format = 0.0
     s2raw_write = 0.0
     try:
-        for i, date in enumerate(dates, 1):
+        for _i, date in enumerate(dates, 1):
             t = time.time()
             try:
                 raw_df = format_raw_data(date, config.symbols)
@@ -986,7 +1004,7 @@ def _phase_cross_sectional(
         for part in dfs[1:]:
             part_cols = [c for c in part.columns if c not in daily.columns]
             if "date" in part.columns and "symbol" in part.columns:
-                right = part[["date", "symbol"] + part_cols].copy()
+                right = part[["date", "symbol", *part_cols]].copy()
                 right["date"] = pd.to_datetime(right["date"])
                 daily = daily.merge(right, on=["date", "symbol"], how="outer")
             del part

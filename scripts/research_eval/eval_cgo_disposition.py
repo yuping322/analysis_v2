@@ -11,6 +11,7 @@ This script evaluates the TWAP/simple variants only:
 Data: QG data/stocks/*.parquet (close)
 IC: cross-sectional Spearman rank, IS/OOS split
 """
+
 from __future__ import annotations
 
 import logging
@@ -25,7 +26,9 @@ _ANALYSIS_V2 = _THIS.parents[1]
 _PROJECT = _ANALYSIS_V2.parent
 sys.path.insert(0, str(_ANALYSIS_V2))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("eval_cgo")
 
 STOCKS_DIR = _PROJECT / "data" / "stocks"
@@ -39,8 +42,10 @@ REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _load_all_stocks(start: str, end: str) -> pd.DataFrame | None:
-    paths = sorted(STOCKS_DIR.glob("sh_*.parquet"))[:MAX_STOCKS//2] + \
-            sorted(STOCKS_DIR.glob("sz_*.parquet"))[:MAX_STOCKS//2]
+    paths = (
+        sorted(STOCKS_DIR.glob("sh_*.parquet"))[: MAX_STOCKS // 2]
+        + sorted(STOCKS_DIR.glob("sz_*.parquet"))[: MAX_STOCKS // 2]
+    )
     dfs = []
     for p in paths:
         try:
@@ -59,29 +64,35 @@ def _load_all_stocks(start: str, end: str) -> pd.DataFrame | None:
     if not dfs:
         return None
     all_df = pd.concat(dfs, ignore_index=True)
-    logger.info("Loaded %d stocks, %d rows", all_df["stock_code"].nunique(), len(all_df))
+    logger.info(
+        "Loaded %d stocks, %d rows", all_df["stock_code"].nunique(), len(all_df)
+    )
     return all_df
 
 
 def compute_cgo_twap(df: pd.DataFrame, window: int) -> pd.DataFrame:
     """Compute CGO TWAP: close / rolling_mean(close, window) - 1. Returns wide date×symbol."""
-    close_wide = df.pivot_table(index="trade_date", columns="stock_code", values="close", aggfunc="last")
+    close_wide = df.pivot_table(
+        index="trade_date", columns="stock_code", values="close", aggfunc="last"
+    )
     close_wide.index = pd.to_datetime(close_wide.index)
     close_wide = close_wide.sort_index()
 
     # Rolling mean of close
-    rolling_mean = close_wide.rolling(window, min_periods=min(window//2, 60)).mean()
+    rolling_mean = close_wide.rolling(window, min_periods=min(window // 2, 60)).mean()
     cgo = close_wide / rolling_mean - 1.0
 
     # Remove stocks with too few rows
-    valid_mask = close_wide.notna().sum() >= max(window//2, 60)
+    valid_mask = close_wide.notna().sum() >= max(window // 2, 60)
     cgo = cgo.loc[:, valid_mask]
 
     cgo.index.name = "date"
     return cgo
 
 
-def _compute_forward_returns(close_wide: pd.DataFrame, horizons: list[int]) -> pd.DataFrame:
+def _compute_forward_returns(
+    close_wide: pd.DataFrame, horizons: list[int]
+) -> pd.DataFrame:
     log_ret = np.log(close_wide / close_wide.shift(1))
     all_fwd = []
     for h in horizons:
@@ -93,8 +104,12 @@ def _compute_forward_returns(close_wide: pd.DataFrame, horizons: list[int]) -> p
     return pd.concat(all_fwd, ignore_index=True)
 
 
-def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
-                horizon: int, factor_name: str = "") -> dict:
+def _compute_ic(
+    factor_df: pd.DataFrame,
+    fwd_returns: pd.DataFrame,
+    horizon: int,
+    factor_name: str = "",
+) -> dict:
     factor_stack = factor_df.stack().reset_index()
     factor_stack.columns = ["date", "symbol", "fv"]
     factor_stack["date"] = pd.to_datetime(factor_stack["date"])
@@ -104,8 +119,14 @@ def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
 
     merged = factor_stack.merge(fwd, on=["date", "symbol"], how="inner")
     if merged.empty:
-        return {"factor": factor_name, "horizon": horizon,
-                "mean_ic": np.nan, "ic_ir": np.nan, "win_rate": np.nan, "n_dates": 0}
+        return {
+            "factor": factor_name,
+            "horizon": horizon,
+            "mean_ic": np.nan,
+            "ic_ir": np.nan,
+            "win_rate": np.nan,
+            "n_dates": 0,
+        }
 
     ics = []
     for _, grp in merged.groupby("date"):
@@ -120,9 +141,14 @@ def _compute_ic(factor_df: pd.DataFrame, fwd_returns: pd.DataFrame,
     ic_ir = mean_ic / ic_std if ic_std and ic_std > 0 else np.nan
     win_rate = float(np.mean(ics_arr > 0)) if len(ics_arr) > 0 else np.nan
 
-    return {"factor": factor_name, "horizon": horizon,
-            "mean_ic": mean_ic, "ic_ir": ic_ir, "win_rate": win_rate,
-            "n_dates": len(ics_arr)}
+    return {
+        "factor": factor_name,
+        "horizon": horizon,
+        "mean_ic": mean_ic,
+        "ic_ir": ic_ir,
+        "win_rate": win_rate,
+        "n_dates": len(ics_arr),
+    }
 
 
 FACTOR_SPECS = [
@@ -132,19 +158,25 @@ FACTOR_SPECS = [
 
 
 def run_period(df_all: pd.DataFrame, label: str, start: str, end: str) -> list[dict]:
-    period_df = df_all[(df_all["trade_date"] >= start) & (df_all["trade_date"] <= end)].copy()
+    period_df = df_all[
+        (df_all["trade_date"] >= start) & (df_all["trade_date"] <= end)
+    ].copy()
     if period_df.empty:
         return []
 
-    close_wide = period_df.pivot_table(index="trade_date", columns="stock_code", values="close", aggfunc="last")
+    close_wide = period_df.pivot_table(
+        index="trade_date", columns="stock_code", values="close", aggfunc="last"
+    )
     close_wide.index = pd.to_datetime(close_wide.index)
     close_wide = close_wide.sort_index()
     fwd_returns = _compute_forward_returns(close_wide, FORWARD_HORIZONS)
 
     results = []
-    for name, window, desc in FACTOR_SPECS:
+    for name, window, _desc in FACTOR_SPECS:
         if close_wide.shape[0] < window:
-            logger.warning("%s: not enough rows (%d < %d)", name, close_wide.shape[0], window)
+            logger.warning(
+                "%s: not enough rows (%d < %d)", name, close_wide.shape[0], window
+            )
             continue
         logger.info("%s (%d-day) for %s...", name, window, label)
         factor_wide = compute_cgo_twap(period_df, window)
@@ -216,34 +248,54 @@ def main():
             ic60 = row[row["horizon"] == 60]
 
             def _s(col, r, fmt):
-                if len(r) == 0: return "-"
+                if len(r) == 0:
+                    return "-"
                 v = r[col].values[0]
-                if np.isnan(v): return "-"
-                if fmt == "ic": return f"{v:+.4f}"
-                if fmt == "ir": return f"{v:+.3f}"
-                if fmt == "wr": return f"{v:.2%}"
-                if fmt == "n": return f"{int(v)}"
+                if np.isnan(v):
+                    return "-"
+                if fmt == "ic":
+                    return f"{v:+.4f}"
+                if fmt == "ir":
+                    return f"{v:+.3f}"
+                if fmt == "wr":
+                    return f"{v:.2%}"
+                if fmt == "n":
+                    return f"{int(v)}"
                 return str(v)
 
-            vals = {k: _s(k, ic5, "ic") if "ic" in k else _s(k, ic5, "ir") if "ir" in k else _s(k, ic5, "wr") if "wr" in k else _s(k, ic5, "n")
-                    for k in ["mean_ic", "ic_ir", "win_rate", "n_dates"]}
+            vals = {
+                k: _s(k, ic5, "ic")
+                if "ic" in k
+                else _s(k, ic5, "ir")
+                if "ir" in k
+                else _s(k, ic5, "wr")
+                if "wr" in k
+                else _s(k, ic5, "n")
+                for k in ["mean_ic", "ic_ir", "win_rate", "n_dates"]
+            }
             # Reformat
             v = {
-                "ic5": _s("mean_ic", ic5, "ic"), "ir5": _s("ic_ir", ic5, "ir"),
+                "ic5": _s("mean_ic", ic5, "ic"),
+                "ir5": _s("ic_ir", ic5, "ir"),
                 "wr5": _s("win_rate", ic5, "wr"),
-                "ic20": _s("mean_ic", ic20, "ic"), "ir20": _s("ic_ir", ic20, "ir"),
+                "ic20": _s("mean_ic", ic20, "ic"),
+                "ir20": _s("ic_ir", ic20, "ir"),
                 "wr20": _s("win_rate", ic20, "wr"),
-                "ic60": _s("mean_ic", ic60, "ic"), "ir60": _s("ic_ir", ic60, "ir"),
+                "ic60": _s("mean_ic", ic60, "ic"),
+                "ir60": _s("ic_ir", ic60, "ir"),
                 "wr60": _s("win_rate", ic60, "wr"),
                 "n": _s("n_dates", ic5, "n"),
             }
-            print(f"{fb:<18s} {period:<4s} {v['ic5']:>8s} {v['ir5']:>7s} {v['wr5']:>7s} "
-                  f"{v['ic20']:>8s} {v['ir20']:>7s} {v['wr20']:>7s} "
-                  f"{v['ic60']:>8s} {v['ir60']:>7s} {v['wr60']:>7s} {v['n']:>5s}")
+            print(
+                f"{fb:<18s} {period:<4s} {v['ic5']:>8s} {v['ir5']:>7s} {v['wr5']:>7s} "
+                f"{v['ic20']:>8s} {v['ir20']:>7s} {v['wr20']:>7s} "
+                f"{v['ic60']:>8s} {v['ir60']:>7s} {v['wr60']:>7s} {v['n']:>5s}"
+            )
             report_md_lines.append(
                 f"| {fb} | {period} | {v['ic5']} | {v['ir5']} | {v['wr5']} | "
                 f"{v['ic20']} | {v['ir20']} | {v['wr20']} | "
-                f"{v['ic60']} | {v['ir60']} | {v['wr60']} | {v['n']} |")
+                f"{v['ic60']} | {v['ir60']} | {v['wr60']} | {v['n']} |"
+            )
 
     report_path = REPORT_DIR / "cgo_disposition_ic.md"
     report_path.write_text("\n".join(report_md_lines))

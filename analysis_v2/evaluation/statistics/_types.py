@@ -240,6 +240,7 @@ class FactorMetadata:
 
     def to_dict(self) -> dict[str, Any]:
         from dataclasses import asdict
+
         return asdict(self)
 
     @classmethod

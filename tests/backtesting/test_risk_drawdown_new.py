@@ -1,4 +1,5 @@
 """Tests for risk_drawdown.py — drawdown utils + W4 risk overlay."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -27,7 +28,9 @@ from analysis_v2.backtesting.risk_drawdown import (
 
 class TestComputeDrawdown:
     def test_peak_to_trough(self):
-        prices = pd.Series([100, 110, 90, 95, 100], index=pd.date_range("2020-01-01", periods=5))
+        prices = pd.Series(
+            [100, 110, 90, 95, 100], index=pd.date_range("2020-01-01", periods=5)
+        )
         dd = compute_drawdown(prices)
         assert dd.iloc[2] == pytest.approx((110 - 90) / 110)
         assert dd.iloc[0] == 0.0
@@ -54,7 +57,9 @@ class TestComputeMaxDrawdown:
         assert result.end_date is not None
 
     def test_no_drawdown(self):
-        prices = pd.Series([100, 105, 110], index=pd.date_range("2020-01-01", periods=3))
+        prices = pd.Series(
+            [100, 105, 110], index=pd.date_range("2020-01-01", periods=3)
+        )
         result = compute_max_drawdown(prices)
         assert result.max_drawdown == 0.0
 
@@ -105,7 +110,9 @@ class TestUlcerIndex:
     def test_series_has_correct_length(self):
         prices = pd.Series(range(100))
         ui_series = calculate_ulcer_index_series(prices, window=14)
-        assert len(ui_series.dropna()) == len(prices) - 14 + 1 or len(ui_series) == len(prices)
+        assert len(ui_series.dropna()) == len(prices) - 14 + 1 or len(ui_series) == len(
+            prices
+        )
 
 
 # ── portfolio_stop_loss_overlay ────────────────────────────────────────
@@ -172,7 +179,7 @@ class TestApplyDrawdownStop:
         weights = pd.Series({"A": 0.5, "B": 0.5})
         nav = pd.Series([1.0, 0.92, 0.88, 0.84])  # -16% from peak
         params = RiskParams()
-        adj_w, pos = apply_drawdown_stop(weights, nav, params)
+        _adj_w, pos = apply_drawdown_stop(weights, nav, params)
         assert pos == 0.5
 
 
@@ -223,8 +230,11 @@ class TestRiskOverlay:
         nav = pd.Series([1.0, 0.95, 0.90, 0.74])  # would trigger full exit
         returns = pd.Series([-0.05, 0.02, 0.01])
         # Disable layer 1 (drawdown stop)
-        adj_w, pos = risk_overlay(
-            weights, nav, returns, {},
+        _adj_w, pos = risk_overlay(
+            weights,
+            nav,
+            returns,
+            {},
             layers=(False, True, True),
         )
         assert pos == 1.0  # drawdown stop was disabled

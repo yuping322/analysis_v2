@@ -43,11 +43,11 @@ from analysis_v2.data.context import DataSourceContext
 
 START = "2020-01-01"
 END = "2026-06-30"
-LOOKBACK_DAYS = 20        # reversal factor lookback (1-month reversal)
-FWD_DAYS = 5             # forward return horizon (IC5d only, per task)
+LOOKBACK_DAYS = 20  # reversal factor lookback (1-month reversal)
+FWD_DAYS = 5  # forward return horizon (IC5d only, per task)
 MIN_INDUSTRY_STOCKS = 50
-LS_TOP_PCT = 0.20        # top-20% reversal stocks (long)
-LS_BOT_PCT = 0.20        # bottom-20% reversal stocks (short)
+LS_TOP_PCT = 0.20  # top-20% reversal stocks (long)
+LS_BOT_PCT = 0.20  # bottom-20% reversal stocks (short)
 REBALANCE_MONTHLY = True  # task says monthly rebalance
 
 REPORT_DIR = os.path.join(
@@ -61,13 +61,15 @@ def log(msg: str) -> None:
 
 # ===== Step 1: data loading =====
 
+
 def load_close_panel() -> pd.DataFrame:
     """Load close price panel via FactorCache. Normalize column names to lowercase."""
     cache = FactorCache()
     ohlcv = cache.load_market_panel(START, END)
     close = ohlcv["close"]
     if close is None or close.empty:
-        raise RuntimeError("close panel is empty")
+        msg = "close panel is empty"
+        raise RuntimeError(msg)
     close.columns = [str(c).lower() for c in close.columns]
     log(f"close panel: {close.shape}  rows={close.index.min()}..{close.index.max()}")
     return close
@@ -80,12 +82,14 @@ def load_industry_l1(close: pd.DataFrame) -> pd.Series:
     ds = DataSourceContext.get_data_source()
     raw = ds.get_industry_classification(symbols=all_syms, level="sw_l1")
     if raw is None or raw.empty:
-        raise RuntimeError("industry classification empty")
+        msg = "industry classification empty"
+        raise RuntimeError(msg)
     sym_col = "symbol" if "symbol" in raw.columns else raw.columns[0]
     ind_col = "industry_l1"
     if ind_col not in raw.columns:
         candidates = [
-            c for c in raw.columns
+            c
+            for c in raw.columns
             if "industry" in str(c).lower() and "l1" in str(c).lower()
         ]
         ind_col = candidates[0] if candidates else "industry"
@@ -105,6 +109,7 @@ def load_industry_l1(close: pd.DataFrame) -> pd.Series:
 
 # ===== Step 2: reversal factor + forward returns =====
 
+
 def compute_reversal_factor(close: pd.DataFrame) -> pd.DataFrame:
     """reversal = -close.pct_change(LOOKBACK_DAYS)  (positive = recent loser)."""
     ret = close.pct_change(LOOKBACK_DAYS)
@@ -116,6 +121,7 @@ def compute_forward_returns(close: pd.DataFrame) -> dict[int, pd.DataFrame]:
 
 
 # ===== Step 2 helpers: cross-sectional IC =====
+
 
 def _cross_sectional_ic(rev_panel: pd.DataFrame, fwd_panel: pd.DataFrame) -> pd.Series:
     """Daily Spearman IC between rev and fwd, across stocks.
@@ -164,9 +170,7 @@ def compute_industry_ic(
     common_cols = rev.columns
     for ind in industries:
         sym_in_ind = [
-            s
-            for s in industry_map[industry_map == ind].index
-            if s in common_cols
+            s for s in industry_map[industry_map == ind].index if s in common_cols
         ]
         if len(sym_in_ind) < MIN_INDUSTRY_STOCKS:
             continue
@@ -183,9 +187,7 @@ def compute_industry_ic(
             if len(ic) > 1 and ic.std(ddof=1) > 0
             else np.nan
         )
-        t = (
-            float(stats.ttest_1samp(ic, 0).statistic) if len(ic) >= 5 else np.nan
-        )
+        t = float(stats.ttest_1samp(ic, 0).statistic) if len(ic) >= 5 else np.nan
 
         results.append(
             IndustryIC(
@@ -201,6 +203,7 @@ def compute_industry_ic(
 
 
 # ===== Step 4: industry-neutralization =====
+
 
 def industry_neutralize(rev: pd.DataFrame, industry_map: pd.Series) -> pd.DataFrame:
     """For each date, subtract the within-industry median of rev (per industry).
@@ -226,8 +229,7 @@ def industry_neutralize(rev: pd.DataFrame, industry_map: pd.Series) -> pd.DataFr
             if mask.sum() >= 5:
                 med[mask] = np.nanmedian(row[mask])
         medians[i] = med
-    neutral = rev - pd.DataFrame(medians, index=rev.index, columns=rev.columns)
-    return neutral
+    return rev - pd.DataFrame(medians, index=rev.index, columns=rev.columns)
 
 
 def compute_overall_ic(
@@ -239,13 +241,16 @@ def compute_overall_ic(
         out[h] = {
             "mean_ic": float(ic.mean()),
             "ir": float(ic.mean() / ic.std(ddof=1)) if ic.std(ddof=1) > 0 else np.nan,
-            "t_stat": float(stats.ttest_1samp(ic, 0).statistic) if len(ic) >= 5 else np.nan,
+            "t_stat": float(stats.ttest_1samp(ic, 0).statistic)
+            if len(ic) >= 5
+            else np.nan,
             "n_dates": len(ic),
         }
     return out
 
 
 # ===== Step 5: within-industry long-short (monthly rebalance) =====
+
 
 def _month_end_dates(close_index: pd.DatetimeIndex) -> list[pd.Timestamp]:
     """Last trading day of each month. Used as signal/rebalance dates."""
@@ -310,10 +315,12 @@ def within_industry_ls_monthly(
         short_s = sig[sig <= cutoff_lo].index
         # Use close-to-close return from sig_t to nxt for realized monthly return
         ret_long = (
-            close_ind.loc[nxt, long_s].values / close_ind.loc[sig_t, long_s].values - 1.0
+            close_ind.loc[nxt, long_s].values / close_ind.loc[sig_t, long_s].values
+            - 1.0
         )
         ret_short = (
-            close_ind.loc[nxt, short_s].values / close_ind.loc[sig_t, short_s].values - 1.0
+            close_ind.loc[nxt, short_s].values / close_ind.loc[sig_t, short_s].values
+            - 1.0
         )
         # Average within long side / short side (equal weight)
         long_avg = np.nanmean(ret_long) if len(ret_long) else np.nan
@@ -367,7 +374,7 @@ def within_industry_ls_monthly(
         "industry": industry,
         "n_stocks": len(sym_in),
         "n_months": int(n_months),
-        "ann_return": ann,           # geometric annualized return
+        "ann_return": ann,  # geometric annualized return
         "ann_return_simple": ann_simple,
         "ann_vol": ann_vol,
         "sharpe": sharpe,
@@ -384,6 +391,7 @@ def within_industry_ls_monthly(
 
 
 # ===== Step 6: cross-industry composite =====
+
 
 def cross_industry_composite(
     rev: pd.DataFrame,
@@ -436,21 +444,23 @@ def cross_industry_composite(
         if not picks:
             monthly_returns.append(np.nan)
             monthly_dates.append(nxt)
-            picks_log.append({"sig_t": str(sig_t.date()), "nxt": str(nxt.date()), "picks": []})
+            picks_log.append(
+                {"sig_t": str(sig_t.date()), "nxt": str(nxt.date()), "picks": []}
+            )
             continue
         # Equal-weight across all picks
-        ret_picks = (
-            close.loc[nxt, picks].values / close.loc[sig_t, picks].values - 1.0
-        )
+        ret_picks = close.loc[nxt, picks].values / close.loc[sig_t, picks].values - 1.0
         port_ret = float(np.nanmean(ret_picks))
         monthly_returns.append(port_ret)
         monthly_dates.append(nxt)
-        picks_log.append({
-            "sig_t": str(sig_t.date()),
-            "nxt": str(nxt.date()),
-            "picks": picks,
-            "n_picks": len(picks),
-        })
+        picks_log.append(
+            {
+                "sig_t": str(sig_t.date()),
+                "nxt": str(nxt.date()),
+                "picks": picks,
+                "n_picks": len(picks),
+            }
+        )
 
     series = pd.Series(monthly_returns, index=monthly_dates).dropna()
     # Forward-fill not used because picks change every month; NaN means "no pick that month"
@@ -495,17 +505,18 @@ def cross_industry_composite(
 
 # ===== Formatters =====
 
+
 def fmt_pct(x: float) -> str:
     if x is None or pd.isna(x):
         return "   --  "
-    return f"{x*100:+7.2f}"
+    return f"{x * 100:+7.2f}"
 
 
 def fmt_pp(x: float) -> str:
     """Format percentage points with sign."""
     if x is None or pd.isna(x):
         return "  --  "
-    return f"{x*100:+.2f}pp"
+    return f"{x * 100:+.2f}pp"
 
 
 def fmt_float(x: float, w: int = 6, d: int = 3) -> str:
@@ -521,7 +532,9 @@ def main() -> None:
 
     close = load_close_panel()
     industry_map = load_industry_l1(close)
-    log(f"industry classified: {industry_map.notna().sum()} / {len(industry_map)} stocks")
+    log(
+        f"industry classified: {industry_map.notna().sum()} / {len(industry_map)} stocks"
+    )
     log(f"num industries: {industry_map.nunique()}")
 
     # ===== Step 2: reversal factor =====
@@ -534,7 +547,9 @@ def main() -> None:
 
     # ===== Steps 2-3: per-industry IC + Top/Bottom-3 =====
     industry_ics = compute_industry_ic(rev, fwd_returns, industry_map)
-    log(f"industry IC computed for {len(industry_ics)} industries (>= {MIN_INDUSTRY_STOCKS} stocks)")
+    log(
+        f"industry IC computed for {len(industry_ics)} industries (>= {MIN_INDUSTRY_STOCKS} stocks)"
+    )
 
     # ===== Step 4: industry-neutralization =====
     rev_neutral = industry_neutralize(rev, industry_map)
@@ -544,20 +559,29 @@ def main() -> None:
     overall_neutral = compute_overall_ic(rev_neutral, fwd_returns)
 
     # ===== Step 5: Within-industry long-short (monthly rebalance) on ALL industries =====
-    log(f"running within-industry L/S (monthly rebalance) on {len(industry_ics)} industries ...")
+    log(
+        f"running within-industry L/S (monthly rebalance) on {len(industry_ics)} industries ..."
+    )
     ls_results: list[dict[str, Any]] = []
     for ind_ic in industry_ics:
         r = within_industry_ls_monthly(rev, close, industry_map, ind_ic.industry)
         ls_results.append(r)
 
     ok_ls = [r for r in ls_results if r.get("status") == "ok"]
-    log(f"LS results: {len(ok_ls)} industries succeeded, "
-        f"{len(ls_results) - len(ok_ls)} skipped")
+    log(
+        f"LS results: {len(ok_ls)} industries succeeded, "
+        f"{len(ls_results) - len(ok_ls)} skipped"
+    )
 
     # ===== Step 6: Cross-industry composite =====
-    log("building cross-industry composite (top-3 industries x top-3 stocks each, monthly) ...")
+    log(
+        "building cross-industry composite (top-3 industries x top-3 stocks each, monthly) ..."
+    )
     composite = cross_industry_composite(
-        rev, close, industry_map, ls_results,
+        rev,
+        close,
+        industry_map,
+        ls_results,
         top_n_industries=3,
         top_n_stocks_per_ind=3,
     )
@@ -572,27 +596,37 @@ def main() -> None:
     w("")
     w(f"- Period: **{START} ~ {END}**")
     w("- Universe: all A-shares with SW L1 classification")
-    w("- Reversal factor: `reversal_20 = -close.pct_change(20)`  (positive = recent loser)")
+    w(
+        "- Reversal factor: `reversal_20 = -close.pct_change(20)`  (positive = recent loser)"
+    )
     w("- Forward horizon: **5d**")
     w(f"- Industry min stock count: {MIN_INDUSTRY_STOCKS}")
-    w(f"- Within-industry L/S: long top {LS_TOP_PCT:.0%} / short bottom {LS_BOT_PCT:.0%}, "
-      f"**monthly** rebalance")
-    w("- Cross-industry composite: top-3 industries by L/S Sharpe × top-3 reversal stocks each,"
-      " equal-weight 9 positions, monthly rebalance")
+    w(
+        f"- Within-industry L/S: long top {LS_TOP_PCT:.0%} / short bottom {LS_BOT_PCT:.0%}, "
+        f"**monthly** rebalance"
+    )
+    w(
+        "- Cross-industry composite: top-3 industries by L/S Sharpe × top-3 reversal stocks each,"
+        " equal-weight 9 positions, monthly rebalance"
+    )
     w("")
     w("## 1. Data Coverage")
     w("")
     w(f"- Total stocks in close panel: **{close.shape[1]}**")
     w(f"- Stocks with industry classification: **{industry_map.notna().sum()}**")
-    w(f"- SW L1 industries with >= {MIN_INDUSTRY_STOCKS} stocks: **{len(industry_ics)}**")
+    w(
+        f"- SW L1 industries with >= {MIN_INDUSTRY_STOCKS} stocks: **{len(industry_ics)}**"
+    )
     w(f"- Trading dates: **{close.shape[0]}**")
     w("")
 
     # ===== Step 2 result: industries table =====
     w("## 2. Per-Industry Within-Industry Reversal IC (lookback=20d, horizon=5d)")
     w("")
-    w("Cross-sectional Spearman IC of `reversal_20 = -close.pct_change(20)` "
-      "vs forward 5d return, computed *within* each SW L1 industry.")
+    w(
+        "Cross-sectional Spearman IC of `reversal_20 = -close.pct_change(20)` "
+        "vs forward 5d return, computed *within* each SW L1 industry."
+    )
     w("")
     w("| Rank | Industry | # Stocks | IC5d | IR5d | t(5d) | #Dates |")
     w("|-----:|----------|---------:|-----:|-----:|------:|-------:|")
@@ -602,8 +636,10 @@ def main() -> None:
         reverse=True,
     )
     for i, r in enumerate(sorted_ind, 1):
-        w(f"| {i} | {r.industry} | {r.n_stocks} | {fmt_pct(r.ic5d)}% | "
-          f"{fmt_float(r.ir5d)} | {fmt_float(r.tstat5d)} | {r.n_dates} |")
+        w(
+            f"| {i} | {r.industry} | {r.n_stocks} | {fmt_pct(r.ic5d)}% | "
+            f"{fmt_float(r.ir5d)} | {fmt_float(r.tstat5d)} | {r.n_dates} |"
+        )
     w("")
 
     # ===== Step 3: Top-3 / Bottom-3 =====
@@ -619,37 +655,47 @@ def main() -> None:
     w("| Rank | Industry | # Stocks | IC5d | IR5d | t(5d) |")
     w("|-----:|----------|---------:|-----:|-----:|------:|")
     for i, r in enumerate(by_ic5[:3], 1):
-        w(f"| {i} | **{r.industry}** | {r.n_stocks} | {fmt_pct(r.ic5d)}% | "
-          f"{fmt_float(r.ir5d)} | {fmt_float(r.tstat5d)} |")
+        w(
+            f"| {i} | **{r.industry}** | {r.n_stocks} | {fmt_pct(r.ic5d)}% | "
+            f"{fmt_float(r.ir5d)} | {fmt_float(r.tstat5d)} |"
+        )
     w("")
     w("**Bottom-3 — WEAKEST within-industry reversal**:")
     w("")
     w("| Rank | Industry | # Stocks | IC5d | IR5d | t(5d) |")
     w("|-----:|----------|---------:|-----:|-----:|------:|")
     for i, r in enumerate(by_ic5[-3:][::-1], 1):
-        w(f"| {i} | {r.industry} | {r.n_stocks} | {fmt_pct(r.ic5d)}% | "
-          f"{fmt_float(r.ir5d)} | {fmt_float(r.tstat5d)} |")
+        w(
+            f"| {i} | {r.industry} | {r.n_stocks} | {fmt_pct(r.ic5d)}% | "
+            f"{fmt_float(r.ir5d)} | {fmt_float(r.tstat5d)} |"
+        )
     w("")
 
     # ===== Step 4: industry-neutralization comparison =====
     w("## 4. Industry-Neutral vs Raw Reversal (Full Universe)")
     w("")
-    w("Industry-neutralization subtracts the within-industry median of `reversal_20` "
-      "from each stock on each date. This removes the common industry component "
-      "of the reversal signal (e.g. an industry-wide selloff that pushes all "
-      "member stocks' 20d returns down). If the residual still predicts forward "
-      "returns, the alpha is stock-specific (within-industry reversal) rather "
-      "than driven by industry-wide trends.")
+    w(
+        "Industry-neutralization subtracts the within-industry median of `reversal_20` "
+        "from each stock on each date. This removes the common industry component "
+        "of the reversal signal (e.g. an industry-wide selloff that pushes all "
+        "member stocks' 20d returns down). If the residual still predicts forward "
+        "returns, the alpha is stock-specific (within-industry reversal) rather "
+        "than driven by industry-wide trends."
+    )
     w("")
     w("| Horizon | Version | Mean IC | IR | t-stat | # Dates |")
     w("|---------|---------|--------:|---:|-------:|--------:|")
     h = FWD_DAYS
     rr = overall_raw[h]
     rn = overall_neutral[h]
-    w(f"| {h}d | raw | {fmt_pct(rr['mean_ic'])}% | {fmt_float(rr['ir'])} | "
-      f"{fmt_float(rr['t_stat'])} | {rr['n_dates']} |")
-    w(f"| {h}d | **neutral** | {fmt_pct(rn['mean_ic'])}% | {fmt_float(rn['ir'])} | "
-      f"{fmt_float(rn['t_stat'])} | {rn['n_dates']} |")
+    w(
+        f"| {h}d | raw | {fmt_pct(rr['mean_ic'])}% | {fmt_float(rr['ir'])} | "
+        f"{fmt_float(rr['t_stat'])} | {rr['n_dates']} |"
+    )
+    w(
+        f"| {h}d | **neutral** | {fmt_pct(rn['mean_ic'])}% | {fmt_float(rn['ir'])} | "
+        f"{fmt_float(rn['t_stat'])} | {rn['n_dates']} |"
+    )
     w("")
     d_ic = rn["mean_ic"] - rr["mean_ic"]
     d_ir = rn["ir"] - rr["ir"]
@@ -658,7 +704,7 @@ def main() -> None:
     w("")
     w("| Horizon | ΔIC | ΔIR | Δ t-stat |")
     w("|---------|----:|----:|---------:|")
-    w(f"| {h}d | {d_ic*100:+.2f}% | {d_ir:+.3f} | {d_t:+.2f} |")
+    w(f"| {h}d | {d_ic * 100:+.2f}% | {d_ir:+.3f} | {d_t:+.2f} |")
     w("")
     if d_ic > 0:
         ic_verdict = "**improves**"
@@ -675,24 +721,34 @@ def main() -> None:
     w("")
 
     # ===== Step 5: Within-industry L/S results per industry =====
-    w("## 5. Within-Industry Long-Short (Monthly Rebalance, Long Top-20% / Short Bottom-20%)")
+    w(
+        "## 5. Within-Industry Long-Short (Monthly Rebalance, Long Top-20% / Short Bottom-20%)"
+    )
     w("")
-    w("Top-20% reversal stocks (recent losers) vs bottom-20% (recent winners), "
-      "dollar-neutral, equal-weight within each side. Monthly rebalance. "
-      "Returns before transaction costs.")
+    w(
+        "Top-20% reversal stocks (recent losers) vs bottom-20% (recent winners), "
+        "dollar-neutral, equal-weight within each side. Monthly rebalance. "
+        "Returns before transaction costs."
+    )
     w("")
-    w("| Rank | Industry | # Stocks | # Months | Ann Return | Ann Vol | Sharpe | MDD | Win Rate |")
-    w("|-----:|----------|---------:|---------:|-----------:|--------:|-------:|----:|---------:|")
+    w(
+        "| Rank | Industry | # Stocks | # Months | Ann Return | Ann Vol | Sharpe | MDD | Win Rate |"
+    )
+    w(
+        "|-----:|----------|---------:|---------:|-----------:|--------:|-------:|----:|---------:|"
+    )
     sorted_ls = sorted(
         ok_ls,
         key=lambda r: r.get("sharpe", -np.inf),
         reverse=True,
     )
     for i, r in enumerate(sorted_ls, 1):
-        w(f"| {i} | {r['industry']} | {r['n_stocks']} | {r['n_months']} | "
-          f"{fmt_pct(r['ann_return'])}% | {fmt_pct(r['ann_vol'])}% | "
-          f"{fmt_float(r['sharpe'], 6, 2)} | {fmt_pct(r['mdd'])}% | "
-          f"{r['win_rate']*100:.1f}% |")
+        w(
+            f"| {i} | {r['industry']} | {r['n_stocks']} | {r['n_months']} | "
+            f"{fmt_pct(r['ann_return'])}% | {fmt_pct(r['ann_vol'])}% | "
+            f"{fmt_float(r['sharpe'], 6, 2)} | {fmt_pct(r['mdd'])}% | "
+            f"{r['win_rate'] * 100:.1f}% |"
+        )
     w("")
     w("Year-by-year breakdown (long-short monthly compounded return per year):")
     w("")
@@ -702,7 +758,7 @@ def main() -> None:
     for r in sorted_ls:
         yr_vals = " | ".join(
             f"{r['yr_returns'].get(str(y), np.nan) * 100:+.1f}%"
-            if str(y) in r['yr_returns'] and not pd.isna(r['yr_returns'][str(y)])
+            if str(y) in r["yr_returns"] and not pd.isna(r["yr_returns"][str(y)])
             else "  --  "
             for y in range(2020, 2027)
         )
@@ -712,22 +768,26 @@ def main() -> None:
     # ===== Step 6: Cross-industry composite =====
     w("## 6. Cross-Industry Composite (3 industries × 3 stocks, equal-weight)")
     w("")
-    w("Implementation: take the top-3 industries by within-industry L/S Sharpe "
-      "(from §5). Within each, take the top-3 reversal stocks (biggest recent "
-      "losers, highest `reversal_20`) at each month-end. Equal-weight across "
-      "all 9 positions, hold for one month, monthly rebalance. Long-only.")
+    w(
+        "Implementation: take the top-3 industries by within-industry L/S Sharpe "
+        "(from §5). Within each, take the top-3 reversal stocks (biggest recent "
+        "losers, highest `reversal_20`) at each month-end. Equal-weight across "
+        "all 9 positions, hold for one month, monthly rebalance. Long-only."
+    )
     w("")
     if composite.get("status") != "ok":
         w(f"Composite skipped: {composite.get('reason', 'unknown')}")
     else:
         w(f"- Top-3 industries by Sharpe: **{', '.join(composite['industries'])}**")
         w(f"- # Months: {composite['n_months']}")
-        w(f"- Ann Return: **{fmt_pct(composite['ann_return'])}%** "
-          f"(arithmetic {fmt_pct(composite['ann_return_simple'])}%)")
+        w(
+            f"- Ann Return: **{fmt_pct(composite['ann_return'])}%** "
+            f"(arithmetic {fmt_pct(composite['ann_return_simple'])}%)"
+        )
         w(f"- Ann Vol: {fmt_pct(composite['ann_vol'])}%")
         w(f"- **Sharpe: {fmt_float(composite['sharpe'], 6, 2)}**")
         w(f"- **Max Drawdown: {fmt_pct(composite['mdd'])}%**")
-        w(f"- Win Rate: {composite['win_rate']*100:.1f}%")
+        w(f"- Win Rate: {composite['win_rate'] * 100:.1f}%")
         w(f"- Mean Monthly Return: {fmt_pct(composite['mean_monthly'])}%")
         w("")
         w("Year-by-year performance (compounded annual return):")
@@ -735,9 +795,9 @@ def main() -> None:
         w("| Year | Annual Return |")
         w("|-----:|--------------:|")
         for y in range(2020, 2027):
-            v = composite['yr_returns'].get(str(y), np.nan)
+            v = composite["yr_returns"].get(str(y), np.nan)
             if not pd.isna(v):
-                w(f"| {y} | {v*100:+.2f}% |")
+                w(f"| {y} | {v * 100:+.2f}% |")
             else:
                 w(f"| {y} | -- |")
         w("")
@@ -749,7 +809,9 @@ def main() -> None:
             w("| Sig Date | Hold Until | Stocks | n |")
             w("|----------|-------------|--------|--:|")
             for p in recent_picks:
-                picks_str = ", ".join(p.get("picks", [])) if p.get("picks") else "(none)"
+                picks_str = (
+                    ", ".join(p.get("picks", [])) if p.get("picks") else "(none)"
+                )
                 sig_d = p.get("sig_t", "")
                 nxt_d = p.get("nxt", "")
                 n_p = p.get("n_picks", 0)
@@ -761,54 +823,72 @@ def main() -> None:
     w("")
     if by_ic5:
         top_r = by_ic5[0]
-        w(f"1. **Strongest within-industry reversal industry: {top_r.industry}** "
-          f"(IC5d={top_r.ic5d*100:.2f}%, IR5d={top_r.ir5d:.2f}, t={top_r.tstat5d:.2f})")
+        w(
+            f"1. **Strongest within-industry reversal industry: {top_r.industry}** "
+            f"(IC5d={top_r.ic5d * 100:.2f}%, IR5d={top_r.ir5d:.2f}, t={top_r.tstat5d:.2f})"
+        )
     if len(by_ic5) >= 3:
         top3_names = ", ".join(r.industry for r in by_ic5[:3])
         w(f"2. Top-3 reversal industries (|IC5d|): **{top3_names}**")
         bot3_names = ", ".join(r.industry for r in by_ic5[-3:][::-1])
         w(f"3. Bottom-3 (weakest) reversal industries: {bot3_names}")
     w(
-        f"4. Industry-neutralization ΔIC5d = {d_ic*100:+.2f}%  "
-        f"(raw {rr['mean_ic']*100:+.2f}% → neutral {rn['mean_ic']*100:+.2f}%)"
+        f"4. Industry-neutralization ΔIC5d = {d_ic * 100:+.2f}%  "
+        f"(raw {rr['mean_ic'] * 100:+.2f}% → neutral {rn['mean_ic'] * 100:+.2f}%)"
     )
-    w(
-        f"   - ΔIR5d = {d_ir:+.3f}  ({rr['ir']:+.3f} → {rn['ir']:+.3f})"
-    )
+    w(f"   - ΔIR5d = {d_ir:+.3f}  ({rr['ir']:+.3f} → {rn['ir']:+.3f})")
     if d_ic > 0:
-        w("   - **Industry-neutralization IMPROVES the reversal signal** — "
-          "removing the industry-trend component strengthens the residual.")
+        w(
+            "   - **Industry-neutralization IMPROVES the reversal signal** — "
+            "removing the industry-trend component strengthens the residual."
+        )
     elif d_ic > -0.005:
-        w("   - **Industry-neutralization is approximately neutral on IC** — "
-          "the residual carries essentially the same predictive power "
-          "but is less noisy (IR likely higher).")
+        w(
+            "   - **Industry-neutralization is approximately neutral on IC** — "
+            "the residual carries essentially the same predictive power "
+            "but is less noisy (IR likely higher)."
+        )
     else:
-        w("   - Industry-neutralization WEAKENS IC somewhat but typically "
-          "improves IR by stripping industry-aligned noise.")
+        w(
+            "   - Industry-neutralization WEAKENS IC somewhat but typically "
+            "improves IR by stripping industry-aligned noise."
+        )
     if ok_ls:
         best_ls = max(ok_ls, key=lambda r: r.get("sharpe", -np.inf))
         worst_ls = min(ok_ls, key=lambda r: r.get("sharpe", +np.inf))
-        w(f"5. Best within-industry L/S: **{best_ls['industry']}** "
-          f"(Sharpe={best_ls['sharpe']:.2f}, Ann={best_ls['ann_return']*100:+.1f}%, "
-          f"MDD={best_ls['mdd']*100:.1f}%)")
-        w(f"6. Worst within-industry L/S: **{worst_ls['industry']}** "
-          f"(Sharpe={worst_ls['sharpe']:.2f}, Ann={worst_ls['ann_return']*100:+.1f}%, "
-          f"MDD={worst_ls['mdd']*100:.1f}%)")
+        w(
+            f"5. Best within-industry L/S: **{best_ls['industry']}** "
+            f"(Sharpe={best_ls['sharpe']:.2f}, Ann={best_ls['ann_return'] * 100:+.1f}%, "
+            f"MDD={best_ls['mdd'] * 100:.1f}%)"
+        )
+        w(
+            f"6. Worst within-industry L/S: **{worst_ls['industry']}** "
+            f"(Sharpe={worst_ls['sharpe']:.2f}, Ann={worst_ls['ann_return'] * 100:+.1f}%, "
+            f"MDD={worst_ls['mdd'] * 100:.1f}%)"
+        )
     if composite.get("status") == "ok":
-        w(f"7. Cross-industry composite (top-3 industries × top-3 reversal stocks): "
-          f"Ann={composite['ann_return']*100:+.1f}%, "
-          f"Sharpe={composite['sharpe']:.2f}, "
-          f"MDD={composite['mdd']*100:.1f}%")
+        w(
+            f"7. Cross-industry composite (top-3 industries × top-3 reversal stocks): "
+            f"Ann={composite['ann_return'] * 100:+.1f}%, "
+            f"Sharpe={composite['sharpe']:.2f}, "
+            f"MDD={composite['mdd'] * 100:.1f}%"
+        )
         if best_ls := max(ok_ls, key=lambda r: r.get("sharpe", -np.inf)):
             cmp_msg = (
-                "OUTPERFORMS" if composite['sharpe'] > best_ls['sharpe'] else "UNDERPERFORMS"
+                "OUTPERFORMS"
+                if composite["sharpe"] > best_ls["sharpe"]
+                else "UNDERPERFORMS"
             )
-            w(f"   - This 9-stock portfolio {cmp_msg} the best single-industry long-short "
-              f"(Sharpe={best_ls['sharpe']:.2f}).")
+            w(
+                f"   - This 9-stock portfolio {cmp_msg} the best single-industry long-short "
+                f"(Sharpe={best_ls['sharpe']:.2f})."
+            )
     w("")
     w("---")
-    w(f"Elapsed: {time.time()-t0:.1f}s  |  Universe: {close.shape[1]} stocks  |  "
-      f"Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    w(
+        f"Elapsed: {time.time() - t0:.1f}s  |  Universe: {close.shape[1]} stocks  |  "
+        f"Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    )
 
     # ===== Persist artifacts =====
     report_text = "\n".join(lines)
@@ -819,27 +899,37 @@ def main() -> None:
 
     # CSV: industry IC + L/S summary
     if industry_ics:
-        df_ic = pd.DataFrame([
-            {
-                "industry": r.industry, "n_stocks": r.n_stocks,
-                "ic5d": r.ic5d, "ir5d": r.ir5d, "tstat5d": r.tstat5d,
-                "n_dates": r.n_dates,
-            }
-            for r in industry_ics
-        ]).sort_values("ic5d", key=lambda s: s.abs(), ascending=False)
+        df_ic = pd.DataFrame(
+            [
+                {
+                    "industry": r.industry,
+                    "n_stocks": r.n_stocks,
+                    "ic5d": r.ic5d,
+                    "ir5d": r.ir5d,
+                    "tstat5d": r.tstat5d,
+                    "n_dates": r.n_dates,
+                }
+                for r in industry_ics
+            ]
+        ).sort_values("ic5d", key=lambda s: s.abs(), ascending=False)
         df_ic.to_csv(os.path.join(REPORT_DIR, "industry_ic.csv"), index=False)
 
     if ok_ls:
-        df_ls = pd.DataFrame([
-            {
-                "industry": r["industry"], "n_stocks": r["n_stocks"],
-                "n_months": r["n_months"],
-                "ann_return": r["ann_return"], "ann_vol": r["ann_vol"],
-                "sharpe": r["sharpe"], "mdd": r["mdd"],
-                "win_rate": r["win_rate"],
-            }
-            for r in ok_ls
-        ]).sort_values("sharpe", ascending=False)
+        df_ls = pd.DataFrame(
+            [
+                {
+                    "industry": r["industry"],
+                    "n_stocks": r["n_stocks"],
+                    "n_months": r["n_months"],
+                    "ann_return": r["ann_return"],
+                    "ann_vol": r["ann_vol"],
+                    "sharpe": r["sharpe"],
+                    "mdd": r["mdd"],
+                    "win_rate": r["win_rate"],
+                }
+                for r in ok_ls
+            ]
+        ).sort_values("sharpe", ascending=False)
         df_ls.to_csv(os.path.join(REPORT_DIR, "industry_ls.csv"), index=False)
     log("artifacts saved.")
 

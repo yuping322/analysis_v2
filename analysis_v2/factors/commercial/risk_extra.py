@@ -65,9 +65,8 @@ class RawBetaExtraFactor(FactorBase):
         # OLS beta = cov(stock, market) / var(market)
         rolling_cov = stock_ret.rolling(252, min_periods=20).cov(market_ret)
         rolling_var = market_ret.rolling(252, min_periods=20).var().replace(0, np.nan)
-        beta = rolling_cov / rolling_var
+        return rolling_cov / rolling_var
 
-        return beta
 
 
 @FactorRegistry.register("relative_strength", aliases=["RELATIVE_STRENGTH"])
@@ -103,8 +102,7 @@ class RelativeStrengthFactor(FactorBase):
             market_ret = pd.Series(0, index=ret.index)
         cum_market = (1 + market_ret.fillna(0)).cumprod()
 
-        strength = safe_divide(cum_ret, cum_market, fill_value=0.0)
-        return strength
+        return safe_divide(cum_ret, cum_market, fill_value=0.0)
 
 
 @FactorRegistry.register("maximum_margin", aliases=["MAXIMUM_MARGIN"])
@@ -129,8 +127,7 @@ class MaximumMarginFactor(FactorBase):
             return pd.Series(dtype=float)
 
         ret = df["close"].pct_change()
-        max_margin = ret.rolling(20, min_periods=5).max()
-        return max_margin
+        return ret.rolling(20, min_periods=5).max()
 
 
 # Backward-compatible alias

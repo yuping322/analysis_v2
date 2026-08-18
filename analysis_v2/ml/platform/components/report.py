@@ -49,7 +49,9 @@ class ReportPipelineComponent(ComponentBase):
     )
 
     def __init__(self, output_dir: str | None = None):
-        self.output_dir = Path(output_dir) if output_dir else Path("data_cache/temp/reports")
+        self.output_dir = (
+            Path(output_dir) if output_dir else Path("data_cache/temp/reports")
+        )
 
         try:
             registry.register(self)
@@ -67,8 +69,14 @@ class ReportPipelineComponent(ComponentBase):
         reporter = HTMLReporter(output_dir=str(self.output_dir))
 
         eval_df = ctx.panel("eval_result") if ctx.has_panel("eval_result") else None
-        bt_df = ctx.panel("backtest_result") if ctx.has_panel("backtest_result") else None
-        attr_df = ctx.panel("attribution_result") if ctx.has_panel("attribution_result") else None
+        bt_df = (
+            ctx.panel("backtest_result") if ctx.has_panel("backtest_result") else None
+        )
+        attr_df = (
+            ctx.panel("attribution_result")
+            if ctx.has_panel("attribution_result")
+            else None
+        )
 
         ic_charts = self._plot_ic_charts(viz, charts_dir, eval_df)
         bt_charts = self._plot_backtest_charts(viz, charts_dir, bt_df)

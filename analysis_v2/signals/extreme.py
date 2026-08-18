@@ -118,7 +118,8 @@ class KDJSignal(SignalBase):
         if n < 1:
             raise ValueError(f"n must be >= 1, got {n}")
         if m1 < 1 or m2 < 1:
-            raise ValueError("m1 and m2 must be >= 1")
+            msg = "m1 and m2 must be >= 1"
+            raise ValueError(msg)
         self.n = n
         self.m1 = m1
         self.m2 = m2

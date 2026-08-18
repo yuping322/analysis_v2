@@ -50,12 +50,36 @@ def test_all_domains_register() -> None:
         if isinstance(a, argparse._SubParsersAction):
             registered.update(a.choices.keys())
     expected = {
-        "api", "assess-run", "attribution", "backtest", "beta", "cheatsheet",
-        "data", "dim", "doctor", "etf", "eval", "factor", "fusion", "market",
-        "mine", "ml", "research", "score", "signal", "strategy", "task",
-        "theme", "timing", "viz", "news",
+        "api",
+        "assess-run",
+        "attribution",
+        "backtest",
+        "beta",
+        "cheatsheet",
+        "data",
+        "dim",
+        "doctor",
+        "etf",
+        "eval",
+        "factor",
+        "fusion",
+        "market",
+        "mine",
+        "ml",
+        "research",
+        "score",
+        "signal",
+        "strategy",
+        "task",
+        "theme",
+        "timing",
+        "viz",
+        "news",
         # 2026-07-28 P0.5 死代码清理新增，见 test_14_domains 注释：
-        "pipeline", "trace", "schema", "dt",
+        "pipeline",
+        "trace",
+        "schema",
+        "dt",
     }
     assert registered == expected, f"Domain mismatch: {registered} != {expected}"
 
@@ -117,8 +141,14 @@ def test_market_aggregator_has_five_subcommands() -> None:
                     sub_actions.update(sa.choices.keys())
             break
         expected = {
-        "state", "assess", "assess-run", "dims", "news", "score", "sentiment",
-    }
+            "state",
+            "assess",
+            "assess-run",
+            "dims",
+            "news",
+            "score",
+            "sentiment",
+        }
     assert sub_actions == expected, (
         f"Market sub-commands mismatch: {sub_actions} != {expected}"
     )
@@ -127,6 +157,7 @@ def test_market_aggregator_has_five_subcommands() -> None:
 def test_old_modules_not_implicitly_loaded() -> None:
     """Old modules must not be implicitly loaded on import (pool only; research/signal are now expected)."""
     import sys
+
     old = ["analysis_v2.cli_commands.pool"]
     loaded = [m for m in old if m in sys.modules]
     if loaded:
@@ -136,4 +167,5 @@ def test_old_modules_not_implicitly_loaded() -> None:
 def test_all_simplified() -> None:
     """__all__ must only contain DOMAINS."""
     from analysis_v2.cli_commands import __all__
+
     assert __all__ == ["DOMAINS"], f"Unexpected __all__: {__all__}"

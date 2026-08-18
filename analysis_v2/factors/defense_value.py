@@ -61,7 +61,6 @@ class _ValuePanelFactor(FactorBase):
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
-
 def _load_valuation_panel(
     symbol: str,
     col: str,
@@ -70,9 +69,11 @@ def _load_valuation_panel(
 ) -> pd.Series | None:
     """从 stock_valuation parquet 加载序列（通过 FactorCache）。"""
     from ..core import FactorCache
+
     cache = FactorCache()
     if end_date and count:
         from datetime import timedelta
+
         end_dt = pd.to_datetime(end_date)
         start_dt = end_dt - timedelta(days=int(count * 1.5))
         start = start_dt.strftime("%Y-%m-%d")
@@ -101,7 +102,6 @@ def _load_valuation_panel(
     return result
 
 
-
 @FactorRegistry.register("value_earnings_yield", aliases=["VALUE_EARNINGS_YIELD", "EP"])
 class ValueEarningsYieldFactor(_ValuePanelFactor):
     """E/P 比率 — 1/PE，盈利收益率。"""
@@ -118,11 +118,11 @@ class ValueEarningsYieldFactor(_ValuePanelFactor):
             result = 1.0 / denominator
         return np.where(np.isfinite(result), result, np.nan)
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        pe = _load_valuation_panel(symbol, "pe_ratio", end_date=end_date, count=count or 250)
+        pe = _load_valuation_panel(
+            symbol, "pe_ratio", end_date=end_date, count=count or 250
+        )
         if pe is None or pe.empty:
             return pd.Series(dtype=float)
         result = 1.0 / pe.clip(lower=1e-10).replace([np.inf, -np.inf, 0], np.nan)
@@ -147,11 +147,11 @@ class ValueBookToPriceFactor(_ValuePanelFactor):
         with np.errstate(divide="ignore", invalid="ignore"):
             return 1.0 / denominator
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        pb = _load_valuation_panel(symbol, "pb_ratio", end_date=end_date, count=count or 250)
+        pb = _load_valuation_panel(
+            symbol, "pb_ratio", end_date=end_date, count=count or 250
+        )
         if pb is None or pb.empty:
             return pd.Series(dtype=float)
         result = 1.0 / pb.replace(0, np.nan)
@@ -176,11 +176,11 @@ class ValuePbRawFactor(_ValuePanelFactor):
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.log(np.clip(cleaned, 1.0, None))
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        pb = _load_valuation_panel(symbol, "pb_ratio", end_date=end_date, count=count or 250)
+        pb = _load_valuation_panel(
+            symbol, "pb_ratio", end_date=end_date, count=count or 250
+        )
         if pb is None or pb.empty:
             return pd.Series(dtype=float)
         result = np.log(pb.replace(0, np.nan).clip(lower=1))
@@ -205,11 +205,11 @@ class ValuePsInvFactor(_ValuePanelFactor):
         with np.errstate(divide="ignore", invalid="ignore"):
             return 1.0 / denominator
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        ps = _load_valuation_panel(symbol, "ps_ratio", end_date=end_date, count=count or 250)
+        ps = _load_valuation_panel(
+            symbol, "ps_ratio", end_date=end_date, count=count or 250
+        )
         if ps is None or ps.empty:
             return pd.Series(dtype=float)
         result = 1.0 / ps.replace(0, np.nan)
@@ -234,11 +234,11 @@ class ValuePcfInvFactor(_ValuePanelFactor):
         with np.errstate(divide="ignore", invalid="ignore"):
             return 1.0 / denominator
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        pcf = _load_valuation_panel(symbol, "pcf_ratio", end_date=end_date, count=count or 250)
+        pcf = _load_valuation_panel(
+            symbol, "pcf_ratio", end_date=end_date, count=count or 250
+        )
         if pcf is None or pcf.empty:
             return pd.Series(dtype=float)
         result = 1.0 / pcf.replace(0, np.nan)
@@ -301,14 +301,16 @@ class ValueCompositeFactor(FactorBase):
         result = ranked.mean(axis=1, skipna=True).to_numpy(dtype=float)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         # 逐只股票的估值排名在截面有意义，这里做合理近似
         count = kwargs.get("count") or 250
         val_factors = []
-        for col, name in [("pe_ratio", "ep"), ("pb_ratio", "bp"),
-                          ("ps_ratio", "sp"), ("pcf_ratio", "cfp")]:
+        for col, _name in [
+            ("pe_ratio", "ep"),
+            ("pb_ratio", "bp"),
+            ("ps_ratio", "sp"),
+            ("pcf_ratio", "cfp"),
+        ]:
             s = _load_valuation_panel(symbol, col, end_date=end_date, count=count)
             if s is not None and not s.empty:
                 if col == "pe_ratio":
@@ -320,8 +322,6 @@ class ValueCompositeFactor(FactorBase):
             return pd.Series(dtype=float)
         combined = pd.concat(val_factors, axis=1).mean(axis=1)
         return _trim_result(combined, count)
-
-
 
 
 # ── Panel computation function ─────────────────────────────
@@ -343,7 +343,8 @@ def compute_value_panels(
 
     if pe is not None and not pe.empty:
         panels["value_earnings_yield"] = 1.0 / pe.clip(lower=1e-10).replace(
-            [np.inf, -np.inf, 0], np.nan)
+            [np.inf, -np.inf, 0], np.nan
+        )
     if pb is not None and not pb.empty:
         panels["value_book_to_price"] = 1.0 / pb.replace(0, np.nan)
         panels["value_pb_raw"] = np.log(pb.replace(0, np.nan).clip(lower=1))
@@ -353,12 +354,19 @@ def compute_value_panels(
         panels["value_pcf_inv"] = 1.0 / pcf.replace(0, np.nan)
 
     # 综合估值得分
-    val_cols = [k for k in ["value_earnings_yield", "value_book_to_price",
-                            "value_ps_inv", "value_pcf_inv"] if k in panels]
+    val_cols = [
+        k
+        for k in [
+            "value_earnings_yield",
+            "value_book_to_price",
+            "value_ps_inv",
+            "value_pcf_inv",
+        ]
+        if k in panels
+    ]
     if len(val_cols) >= 2:
         val_ranked = pd.concat(
-            [panels[k].rank(axis=1, pct=True) for k in val_cols],
-            axis=1, keys=val_cols
+            [panels[k].rank(axis=1, pct=True) for k in val_cols], axis=1, keys=val_cols
         )
         panels["value_composite"] = val_ranked.T.groupby(level=0).mean().T
 
@@ -367,4 +375,5 @@ def compute_value_panels(
 
 class ValueBatch:
     """Batch computation wrapper for value panels."""
+
     _compute_panels = staticmethod(compute_value_panels)

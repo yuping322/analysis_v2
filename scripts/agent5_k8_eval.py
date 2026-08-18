@@ -1,4 +1,5 @@
 """Agent 5: K=8 cluster top factor analysis."""
+
 import re
 from pathlib import Path
 
@@ -26,7 +27,9 @@ def parse_filename(name: str) -> tuple[str, int] | None:
 
 
 # 1. List all CSV files
-all_csvs = [p for p in K8_DIR.iterdir() if p.suffix == ".csv" and p.name.startswith("k8_")]
+all_csvs = [
+    p for p in K8_DIR.iterdir() if p.suffix == ".csv" and p.name.startswith("k8_")
+]
 print(f"Found {len(all_csvs)} K8 cluster CSV files")
 
 # 2. Read all + dedupe by concept (keep largest stock count)
@@ -66,7 +69,9 @@ print(best_files.to_string(index=False))
 # Build deduped dataframe: keep only rows from the chosen file per concept
 keep_files = set(best_files["source_file"].tolist())
 deduped = all_df[all_df["source_file"].isin(keep_files)].copy()
-print(f"\nDeduped rows: {len(deduped)} across {deduped['cluster_name'].nunique()} concepts")
+print(
+    f"\nDeduped rows: {len(deduped)} across {deduped['cluster_name'].nunique()} concepts"
+)
 
 # 3. Filter small clusters (< 30 stocks)
 size_by_cluster = deduped.groupby("cluster_name")["cluster_size"].first()
@@ -121,7 +126,9 @@ for c in valid_clusters:
     n = size_by_cluster[c]
     print(f"\n[{c}] n={n}, top3:")
     for _, r in sub.head(3).iterrows():
-        print(f"  {r['factor']:35s}  score={r['total_score']:.2f}  ic={r['ic_mean']:.4f}  ir={r['ic_ir']:.3f}")
+        print(
+            f"  {r['factor']:35s}  score={r['total_score']:.2f}  ic={r['ic_mean']:.4f}  ir={r['ic_ir']:.3f}"
+        )
 
 # Per-cluster top10 listing (for detailed report)
 print("\n=== Per-cluster top10 (full) ===")
@@ -130,4 +137,6 @@ for c in valid_clusters:
     n = size_by_cluster[c]
     print(f"\n[{c}] n={n}")
     for i, (_, r) in enumerate(sub.iterrows(), 1):
-        print(f"  {i:2d}. {r['factor']:35s} score={r['total_score']:.2f} ic={r['ic_mean']:+.4f} ir={r['ic_ir']:+.3f}")
+        print(
+            f"  {i:2d}. {r['factor']:35s} score={r['total_score']:.2f} ic={r['ic_mean']:+.4f} ir={r['ic_ir']:+.3f}"
+        )

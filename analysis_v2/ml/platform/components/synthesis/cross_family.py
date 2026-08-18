@@ -41,7 +41,8 @@ def predict_alpha_linear(
     """
     common_families = [c for c in S.columns if c in beta.index]
     if not common_families:
-        raise ValueError("No common families between S and beta")
+        msg = "No common families between S and beta"
+        raise ValueError(msg)
 
     alpha = S[common_families].fillna(0) @ beta[common_families]
     alpha.name = "alpha_linear"
@@ -151,7 +152,8 @@ class CrossFamilyModel:
             Linear alpha predictions.
         """
         if self._current_beta is None:
-            raise RuntimeError("Model not fitted. Call fit() first.")
+            msg = "Model not fitted. Call fit() first."
+            raise RuntimeError(msg)
 
         return predict_alpha_linear(S_test, self._current_beta)
 
@@ -173,8 +175,7 @@ class CrossFamilyModel:
         """
         alpha_smooth = 1.0 - 0.5 ** (1.0 / self.weight_smoothing_halflife)
         prev_aligned = beta_prev.reindex(beta_new.index, fill_value=0.0)
-        smoothed = alpha_smooth * beta_new + (1.0 - alpha_smooth) * prev_aligned
-        return smoothed
+        return alpha_smooth * beta_new + (1.0 - alpha_smooth) * prev_aligned
 
     def select_hyperparams(
         self,

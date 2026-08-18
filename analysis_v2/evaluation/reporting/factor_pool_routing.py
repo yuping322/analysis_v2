@@ -49,22 +49,34 @@ def candidates_to_unified(
         name = row.get("factor", "")
         panel = panels.get(name)
         if panel is None:
-            logger.warning("candidates_to_unified: panel for %r not found, skipping", name)
+            logger.warning(
+                "candidates_to_unified: panel for %r not found, skipping", name
+            )
             continue
         try:
             spec = FactorSpec(
                 name=name,
                 panel=panel,
-                meta={"ic_mean": row.get("ic_mean", 0.0), "ic_ir": row.get("ic_ir", 0.0)},
+                meta={
+                    "ic_mean": row.get("ic_mean", 0.0),
+                    "ic_ir": row.get("ic_ir", 0.0),
+                },
             )
             cert = ue.evaluate(spec, rets=rets, **ue_kwargs)
             certificates.append((row.to_dict(), cert))
             logger.info(
                 "Route %s: status=%s score=%.2f gates=%d",
-                name, cert.status, cert.score, len(cert.gates),
+                name,
+                cert.status,
+                cert.score,
+                len(cert.gates),
             )
         except Exception:
-            logger.warning("candidates_to_unified: UnifiedEvaluator failed for %r", name, exc_info=True)
+            logger.warning(
+                "candidates_to_unified: UnifiedEvaluator failed for %r",
+                name,
+                exc_info=True,
+            )
 
     return certificates
 

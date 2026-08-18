@@ -45,6 +45,7 @@ from analysis_v2.evaluation.unified_types import (
 # 共享辅助 — 构造合成数据
 # ═══════════════════════════════════════════════════════════════════
 
+
 def _make_panel(
     n_dates: int = 60,
     n_stocks: int = 10,
@@ -61,6 +62,7 @@ def _make_panel(
 
 def _eval_expr(expr: str, panel: pd.DataFrame, raw: dict | None = None) -> pd.Series:
     from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+
     r = evaluate_panel_expression(expr, panel, raw_columns=raw)
     assert r is not None, f"Expression '{expr}' returned None"
     assert isinstance(r, pd.Series), f"Expression '{expr}' returned {type(r)}"
@@ -68,7 +70,9 @@ def _eval_expr(expr: str, panel: pd.DataFrame, raw: dict | None = None) -> pd.Se
 
 
 def _make_ohlcv(
-    n_dates: int = 60, n_stocks: int = 10, seed: int = 42,
+    n_dates: int = 60,
+    n_stocks: int = 10,
+    seed: int = 42,
 ) -> dict[str, pd.DataFrame]:
     """Create synthetic OHLCV data dict."""
     rng = np.random.default_rng(seed)
@@ -76,17 +80,28 @@ def _make_ohlcv(
     symbols = [f"S{i:04d}" for i in range(n_stocks)]
     base = 100.0 + rng.random((n_dates, n_stocks)) * 10
     return {
-        "open": pd.DataFrame(base - rng.random((n_dates, n_stocks)), index=dates, columns=symbols),
-        "high": pd.DataFrame(base + rng.random((n_dates, n_stocks)) * 2, index=dates, columns=symbols),
-        "low": pd.DataFrame(base - rng.random((n_dates, n_stocks)) * 2, index=dates, columns=symbols),
+        "open": pd.DataFrame(
+            base - rng.random((n_dates, n_stocks)), index=dates, columns=symbols
+        ),
+        "high": pd.DataFrame(
+            base + rng.random((n_dates, n_stocks)) * 2, index=dates, columns=symbols
+        ),
+        "low": pd.DataFrame(
+            base - rng.random((n_dates, n_stocks)) * 2, index=dates, columns=symbols
+        ),
         "close": pd.DataFrame(base, index=dates, columns=symbols),
-        "volume": pd.DataFrame(rng.integers(1e5, 1e7, (n_dates, n_stocks)), index=dates, columns=symbols),
+        "volume": pd.DataFrame(
+            rng.integers(1e5, 1e7, (n_dates, n_stocks)), index=dates, columns=symbols
+        ),
     }
 
 
-def _expression_result(expr: str, panel: pd.DataFrame, raw: dict | None = None) -> pd.Series | None:
+def _expression_result(
+    expr: str, panel: pd.DataFrame, raw: dict | None = None
+) -> pd.Series | None:
     """Helper to evaluate an expression and return result."""
     from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+
     try:
         return evaluate_panel_expression(expr, panel, raw_columns=raw)
     except Exception:
@@ -108,8 +123,10 @@ def make_panel(
     returns = pd.DataFrame(rets, index=dates, columns=symbols)
 
     if abs(ic_target) > 0.01:
-        noise_scale = max(np.sqrt(1 - ic_target ** 2) / max(abs(ic_target), 0.01), 0.1)
-        factor_data = ic_target * rets + rng.normal(0, noise_scale * 0.02, (n_dates, n_symbols))
+        noise_scale = max(np.sqrt(1 - ic_target**2) / max(abs(ic_target), 0.01), 0.1)
+        factor_data = ic_target * rets + rng.normal(
+            0, noise_scale * 0.02, (n_dates, n_symbols)
+        )
     else:
         factor_data = rng.normal(0, 0.02, (n_dates, n_symbols))
 
@@ -125,15 +142,19 @@ def make_panel(
 # 1. 表达式引擎边缘情况
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestExpressionEdgeCases:
     """NaN / Inf / 空面板 / 除零 — 不崩溃即通过."""
 
     def test_nan_input_arithmetic(self):
         dates = pd.date_range("2026-01-01", periods=8, freq="D")
-        p = pd.DataFrame({
-            "A": [1.0, 2.0, np.nan, 4.0, 5.0, np.nan, 7.0, 8.0],
-            "B": [8.0, 7.0, 6.0, 5.0, np.nan, 3.0, 2.0, 1.0],
-        }, index=dates)
+        p = pd.DataFrame(
+            {
+                "A": [1.0, 2.0, np.nan, 4.0, 5.0, np.nan, 7.0, 8.0],
+                "B": [8.0, 7.0, 6.0, 5.0, np.nan, 3.0, 2.0, 1.0],
+            },
+            index=dates,
+        )
         r = _eval_expr("A + B", p)
         assert np.isnan(r.iloc[2])
         assert np.isnan(r.iloc[4])
@@ -147,8 +168,10 @@ class TestExpressionEdgeCases:
 
     def test_inf_input(self):
         dates = pd.date_range("2026-01-01", periods=4, freq="D")
-        p = pd.DataFrame({"A": [1.0, np.inf, 3.0, -np.inf],
-                          "B": [np.inf, 2.0, -np.inf, 4.0]}, index=dates)
+        p = pd.DataFrame(
+            {"A": [1.0, np.inf, 3.0, -np.inf], "B": [np.inf, 2.0, -np.inf, 4.0]},
+            index=dates,
+        )
         r = _eval_expr("A + B", p)
         assert len(r) == 4
 
@@ -174,8 +197,7 @@ class TestExpressionEdgeCases:
 
     def test_division_by_zero(self):
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
-        p = pd.DataFrame({"A": [1.0, 2.0, 3.0, 4.0, 5.0],
-                          "B": [0.0] * 5}, index=dates)
+        p = pd.DataFrame({"A": [1.0, 2.0, 3.0, 4.0, 5.0], "B": [0.0] * 5}, index=dates)
         r = _eval_expr("A / B", p)
         assert r.isna().all()
 
@@ -189,6 +211,7 @@ class TestExpressionEdgeCases:
     def test_empty_panel_graceful(self):
         p = pd.DataFrame()
         from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+
         r = evaluate_panel_expression("A + B", p)
         assert isinstance(r, pd.Series)
         assert len(r) == 0
@@ -209,9 +232,13 @@ class TestExpressionEdgeCases:
         data = [1.0, 2.0, 3.0, np.nan, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
         p = pd.DataFrame({"A": data}, index=dates)
         r = _eval_expr("SMA(A, 3)", p)
-        expected = pd.Series(data, index=dates, name="A").rolling(3, min_periods=2).mean()
+        expected = (
+            pd.Series(data, index=dates, name="A").rolling(3, min_periods=2).mean()
+        )
         # Expression evaluator's SMA uses min_periods=1 instead of 2
-        expected_actual = pd.Series(data, index=dates, name="A").rolling(3, min_periods=1).mean()
+        expected_actual = (
+            pd.Series(data, index=dates, name="A").rolling(3, min_periods=1).mean()
+        )
         # Just verify no crash and NaN propagation
         assert len(r) == 10
         # NaN at position where window starts
@@ -222,13 +249,16 @@ class TestExpressionEdgeCases:
 # 2. 表达式已知结果验证
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestExpressionKnownValues:
     """合成小规模数据验证 — 对齐函数实际行为."""
 
     def test_basic_arithmetic_known(self):
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
-        p = pd.DataFrame({"A": [10.0, 20.0, 30.0, 40.0, 50.0],
-                          "B": [1.0, 2.0, 3.0, 4.0, 5.0]}, index=dates)
+        p = pd.DataFrame(
+            {"A": [10.0, 20.0, 30.0, 40.0, 50.0], "B": [1.0, 2.0, 3.0, 4.0, 5.0]},
+            index=dates,
+        )
         for expr, expected_fn in [
             ("A + B", lambda a, b: a + b),
             ("A - B", lambda a, b: a - b),
@@ -258,6 +288,7 @@ class TestExpressionKnownValues:
 # 3. 核心指标正确性
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestCoreMetricsKnownValues:
     """core/metrics.py 函数使用已知日收益率系列验证."""
 
@@ -269,12 +300,14 @@ class TestCoreMetricsKnownValues:
 
     def test_sharpe_ratio_type(self, daily_rets):
         from analysis_v2.core.metrics import sharpe_ratio
+
         sr = sharpe_ratio(daily_rets)
         assert isinstance(sr, float)
         assert not np.isnan(sr)
 
     def test_annualized_return(self):
         from analysis_v2.core.metrics import annualized_return
+
         # 每日 0.1%，252 天 = 25.2%
         rets = pd.Series([0.001] * 252)
         ar = annualized_return(rets)
@@ -282,12 +315,14 @@ class TestCoreMetricsKnownValues:
 
     def test_annualized_vol(self):
         from analysis_v2.core.metrics import annualized_vol
+
         rets = pd.Series([0.02] * 252)  # 无波动
         av = annualized_vol(rets)
         assert av < 1e-10
 
     def test_max_drawdown_from_returns(self):
         from analysis_v2.core.metrics import max_drawdown
+
         # NAV: [100, 105, 110, 90, 95, 100]
         # Returns: [0.05, 0.0476, -0.1818, 0.0556, 0.0526]
         nav = np.array([100.0, 105.0, 110.0, 90.0, 95.0, 100.0])
@@ -299,13 +334,19 @@ class TestCoreMetricsKnownValues:
 
     def test_max_drawdown_monotonic(self):
         from analysis_v2.core.metrics import max_drawdown
+
         nav = np.array([100.0, 110.0, 120.0, 130.0])
         rets = pd.Series(np.diff(nav) / nav[:-1])
         md = max_drawdown(rets)
         assert md == 0.0 or md >= 0
 
     def test_calmar_ratio(self):
-        from analysis_v2.core.metrics import calmar_ratio, annualized_return, max_drawdown
+        from analysis_v2.core.metrics import (
+            calmar_ratio,
+            annualized_return,
+            max_drawdown,
+        )
+
         nav = np.array([100.0, 110.0, 105.0, 120.0, 95.0, 130.0])
         rets = pd.Series(np.diff(nav) / nav[:-1])
         ar = annualized_return(rets)
@@ -320,16 +361,19 @@ class TestCoreMetricsKnownValues:
 # 4. 阶层边界验证
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestLayerBoundaries:
     """Layer 1 (statistics) 不依赖 Layer 2/3 (reporting)."""
 
     def test_reporting_imports_from_statistics(self):
         from analysis_v2.evaluation.reporting import unified, factor_report
+
         assert unified is not None
         assert factor_report is not None
 
     def test_mining_no_reporting_import(self):
         import ast
+
         root = pathlib.Path("analysis_v2/mining")
         for pyfile in sorted(root.rglob("*.py")):
             if pyfile.name == "ingest.py":
@@ -345,8 +389,8 @@ class TestLayerBoundaries:
         from analysis_v2.evaluation.statistics.ic import ic_stability, orthogonality
         from analysis_v2.evaluation.statistics.significance import fdr, dsr
         from analysis_v2.evaluation.statistics import candidate, quality_gate
-        for mod in (ic_stability, fdr, dsr, orthogonality, candidate,
-                     quality_gate):
+
+        for mod in (ic_stability, fdr, dsr, orthogonality, candidate, quality_gate):
             assert mod is not None
 
 
@@ -354,11 +398,13 @@ class TestLayerBoundaries:
 # 5. 面板管道数据完整性
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestPanelPipelineEndToEnd:
     """core/panel → evaluation/panel_utils — 往返一致."""
 
     def test_build_factor_panel_passthrough(self):
         from analysis_v2.core.panel import build_factor_panel
+
         dates = pd.date_range("2026-01-01", periods=10, freq="D")
         symbols = [f"S{i:04d}" for i in range(5)]
         rng = np.random.default_rng(99)
@@ -370,6 +416,7 @@ class TestPanelPipelineEndToEnd:
 
     def test_build_factor_panel_dict(self):
         from analysis_v2.core.panel import build_factor_panel
+
         dates = pd.date_range("2026-01-01", periods=10, freq="D")
         symbols = [f"S{i:04d}" for i in range(5)]
         rng = np.random.default_rng(99)
@@ -381,6 +428,7 @@ class TestPanelPipelineEndToEnd:
     def test_panel_via_evaluation_same_as_core(self):
         from analysis_v2.core.panel import build_factor_panel as core_build
         from analysis_v2.evaluation.panel_utils import build_factor_panel as eval_build
+
         dates = pd.date_range("2026-03-01", periods=8, freq="D")
         symbols = [f"S{i:04d}" for i in range(4)]
         rng = np.random.default_rng(123)
@@ -391,8 +439,11 @@ class TestPanelPipelineEndToEnd:
 
     def test_build_returns_panel_structure(self):
         from analysis_v2.core.panel import build_returns_panel
+
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
-        close = pd.DataFrame({"S0000": [100.0, 102.0, 101.0, 105.0, 110.0]}, index=dates)
+        close = pd.DataFrame(
+            {"S0000": [100.0, 102.0, 101.0, 105.0, 110.0]}, index=dates
+        )
         rets = build_returns_panel(close)
         assert isinstance(rets, dict)
         assert 1 in rets  # 至少包含 1 日收益率
@@ -402,6 +453,7 @@ class TestPanelPipelineEndToEnd:
 
     def test_panel_multiindex_roundtrip(self):
         from analysis_v2.core.panel import panel_to_multiindex, multiindex_to_panel
+
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
         symbols = [f"S{i:04d}" for i in range(3)]
         rng = np.random.default_rng(77)
@@ -415,11 +467,13 @@ class TestPanelPipelineEndToEnd:
 # 6. IC 核心 — 合成数据验证
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestICCoreKnownValues:
     """cross_sectional_ic 用合成数据验证."""
 
     def test_ic_perfect_positive(self):
         from analysis_v2.core.ic_core import cross_sectional_ic
+
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
         symbols = [f"S{i:04d}" for i in range(10)]
         rng = np.random.default_rng(42)
@@ -433,6 +487,7 @@ class TestICCoreKnownValues:
 
     def test_ic_perfect_negative(self):
         from analysis_v2.core.ic_core import cross_sectional_ic
+
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
         symbols = [f"S{i:04d}" for i in range(10)]
         rng = np.random.default_rng(123)
@@ -443,20 +498,28 @@ class TestICCoreKnownValues:
 
     def test_ic_random_no_correlation(self):
         from analysis_v2.core.ic_core import cross_sectional_ic
+
         dates = pd.date_range("2026-01-01", periods=100, freq="D")
         symbols = [f"S{i:04d}" for i in range(50)]
         rng = np.random.default_rng(999)
-        factor = pd.DataFrame(rng.standard_normal((100, 50)), index=dates, columns=symbols)
-        rets = pd.DataFrame(rng.standard_normal((100, 50)), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            rng.standard_normal((100, 50)), index=dates, columns=symbols
+        )
+        rets = pd.DataFrame(
+            rng.standard_normal((100, 50)), index=dates, columns=symbols
+        )
         ic = cross_sectional_ic(factor, rets)
         assert abs(ic.mean()) < 0.15
 
     def test_ic_with_nan_factor(self):
         from analysis_v2.core.ic_core import cross_sectional_ic
+
         dates = pd.date_range("2026-01-01", periods=10, freq="D")
         symbols = [f"S{i:04d}" for i in range(20)]
         rng = np.random.default_rng(55)
-        factor = pd.DataFrame(rng.standard_normal((10, 20)), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            rng.standard_normal((10, 20)), index=dates, columns=symbols
+        )
         rets = pd.DataFrame(rng.standard_normal((10, 20)), index=dates, columns=symbols)
         factor = factor.mask(rng.random((10, 20)) < 0.1)
         ic = cross_sectional_ic(factor, rets)
@@ -464,6 +527,7 @@ class TestICCoreKnownValues:
 
     def test_ic_constant_factor(self):
         from analysis_v2.core.ic_core import cross_sectional_ic
+
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
         symbols = [f"S{i:04d}" for i in range(10)]
         rng = np.random.default_rng(77)
@@ -474,6 +538,7 @@ class TestICCoreKnownValues:
 
     def test_ic_rank_ic_sign_consistency(self):
         from analysis_v2.core.ic_core import cross_sectional_ic, cross_sectional_rank_ic
+
         dates = pd.date_range("2026-01-01", periods=20, freq="D")
         symbols = [f"S{i:04d}" for i in range(30)]
         rng = np.random.default_rng(333)
@@ -489,6 +554,7 @@ class TestICCoreKnownValues:
 
     def test_ic_summary_contains_expected_keys(self):
         from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
+
         dates = pd.date_range("2026-01-01", periods=60, freq="D")
         symbols = [f"S{i:04d}" for i in range(50)]
         rng = np.random.default_rng(555)
@@ -510,14 +576,19 @@ class TestICCoreKnownValues:
 # 7. 向后兼容 + 跨层调用
 # ═══════════════════════════════════════════════════════════════════
 
+
 class TestBackwardCompatibility:
     """旧式导入路径仍可工作."""
 
     def test_evaluation_root_api(self):
         from analysis_v2.evaluation import (
-            ICResult, FDRController, FactorCandidate,
-            QualityGate, UnifiedEvaluator,
+            ICResult,
+            FDRController,
+            FactorCandidate,
+            QualityGate,
+            UnifiedEvaluator,
         )
+
         assert ICResult is not None
         assert FDRController is not None
         assert FactorCandidate is not None
@@ -526,14 +597,21 @@ class TestBackwardCompatibility:
 
     def test_evaluation_statistics_submodule(self):
         from analysis_v2.evaluation.statistics import (
-            ICResult, FDRController, FactorCandidate, QualityGate,
+            ICResult,
+            FDRController,
+            FactorCandidate,
+            QualityGate,
         )
+
         assert ICResult is not None
 
     def test_evaluation_reporting_submodule(self):
         from analysis_v2.evaluation.reporting import (
-            UnifiedEvaluator, OOSCertificate, FactorReport,
+            UnifiedEvaluator,
+            OOSCertificate,
+            FactorReport,
         )
+
         assert UnifiedEvaluator is not None
         assert FactorReport is not None
 
@@ -542,8 +620,10 @@ class TestBackwardCompatibility:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=DeprecationWarning)
             from analysis_v2.evaluation import (
-                fast_ic_eval, run_factor_pool,
+                fast_ic_eval,
+                run_factor_pool,
             )
+
             assert fast_ic_eval is not None
             assert run_factor_pool is not None
 
@@ -553,8 +633,10 @@ class TestBackwardCompatibility:
             panel_to_multiindex as eval_p2m,
         )
         from analysis_v2.core.panel import (
-            build_factor_panel, panel_to_multiindex,
+            build_factor_panel,
+            panel_to_multiindex,
         )
+
         assert eval_build.__name__ == "build_factor_panel"
         assert eval_p2m.__name__ == "panel_to_multiindex"
 
@@ -581,10 +663,13 @@ class TestCrossLayerIntegration:
 
     def test_expression_evaluator_stable(self):
         from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+
         assert evaluate_panel_expression is not None
         from analysis_v2.factors import factory
+
         assert factory is not None
         from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+
         assert evaluate_panel_expression is not None
 
     def test_deleted_modules_unreachable(self):
@@ -607,8 +692,11 @@ class TestCrossLayerIntegration:
 class TestExpressionOperatorMatrix:
     """40+ 表达式运算符/函数逐项验证。"""
 
-    def _eval(self, expr: str, panel: pd.DataFrame, raw: dict | None = None) -> pd.Series:
+    def _eval(
+        self, expr: str, panel: pd.DataFrame, raw: dict | None = None
+    ) -> pd.Series:
         from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+
         r = evaluate_panel_expression(expr, panel, raw_columns=raw)
         assert r is not None, f"Expression '{expr}' returned None"
         assert isinstance(r, pd.Series), f"Expression '{expr}' returned {type(r)}"
@@ -672,22 +760,34 @@ class TestExpressionOperatorMatrix:
     # ── 1c: Unary & math functions ──
 
     def test_abs(self):
-        p = pd.DataFrame({"A": [-5.0, 3.0, -2.0, 0.0, 7.0]}, index=pd.date_range("2026-01-01", periods=5, freq="D"))
+        p = pd.DataFrame(
+            {"A": [-5.0, 3.0, -2.0, 0.0, 7.0]},
+            index=pd.date_range("2026-01-01", periods=5, freq="D"),
+        )
         r = self._eval("abs(A)", p)
         pd.testing.assert_series_equal(r, p["A"].abs())
 
     def test_sqrt(self):
-        p = pd.DataFrame({"A": [4.0, 9.0, 16.0, 1.0, 0.0]}, index=pd.date_range("2026-01-01", periods=5, freq="D"))
+        p = pd.DataFrame(
+            {"A": [4.0, 9.0, 16.0, 1.0, 0.0]},
+            index=pd.date_range("2026-01-01", periods=5, freq="D"),
+        )
         r = self._eval("sqrt(A)", p)
         pd.testing.assert_series_equal(r, np.sqrt(p["A"]))
 
     def test_log(self):
-        p = pd.DataFrame({"A": [1.0, 2.0, 5.0, 10.0, 100.0]}, index=pd.date_range("2026-01-01", periods=5, freq="D"))
+        p = pd.DataFrame(
+            {"A": [1.0, 2.0, 5.0, 10.0, 100.0]},
+            index=pd.date_range("2026-01-01", periods=5, freq="D"),
+        )
         r = self._eval("log(A)", p)
         pd.testing.assert_series_equal(r, np.log(p["A"]))
 
     def test_sign(self):
-        p = pd.DataFrame({"A": [-3.0, 0.0, 5.0, -1.5, 2.0]}, index=pd.date_range("2026-01-01", periods=5, freq="D"))
+        p = pd.DataFrame(
+            {"A": [-3.0, 0.0, 5.0, -1.5, 2.0]},
+            index=pd.date_range("2026-01-01", periods=5, freq="D"),
+        )
         r = self._eval("sign(A)", p)
         pd.testing.assert_series_equal(r, np.sign(p["A"]))
 
@@ -901,7 +1001,9 @@ class TestExpressionOperatorMatrix:
     def test_nested_arithmetic(self):
         p = _make_panel(seed=90)
         r = self._eval("(S0000 + S0001) * S0002 - S0003 / (S0004 + 0.1)", p)
-        expected = (p["S0000"] + p["S0001"]) * p["S0002"] - p["S0003"] / (p["S0004"] + 0.1)
+        expected = (p["S0000"] + p["S0001"]) * p["S0002"] - p["S0003"] / (
+            p["S0004"] + 0.1
+        )
         pd.testing.assert_series_equal(r, expected)
 
     def test_mixed_phase1_phase2(self):
@@ -919,17 +1021,24 @@ class TestExpressionOperatorMatrix:
     # ── 1j: Edge cases ──
 
     def test_all_nan_input(self):
-        p = pd.DataFrame({"A": np.nan, "B": np.nan}, index=pd.date_range("2026-01-01", periods=5, freq="D"))
+        p = pd.DataFrame(
+            {"A": np.nan, "B": np.nan},
+            index=pd.date_range("2026-01-01", periods=5, freq="D"),
+        )
         r = _expression_result("A + B", p)
         assert r is not None and r.isna().all()
 
     def test_inf_input(self):
-        p = pd.DataFrame({"A": [1.0, np.inf, 3.0, -np.inf, 5.0]}, index=pd.date_range("2026-01-01", periods=5, freq="D"))
+        p = pd.DataFrame(
+            {"A": [1.0, np.inf, 3.0, -np.inf, 5.0]},
+            index=pd.date_range("2026-01-01", periods=5, freq="D"),
+        )
         r = _expression_result("A + 1", p)
         assert r is not None
 
     def test_unsafe_expression_returns_nan(self):
         from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
+
         p = _make_panel(seed=99)
         r = evaluate_panel_expression("eval('print(1)')", p)
         assert r.isna().all(), "Unsafe expression should return NaN"
@@ -956,13 +1065,17 @@ class TestEvaluationSignalChain:
     def test_ic_perfectly_correlated(self):
         """完美正相关 → IC ≈ 1.0。"""
         from analysis_v2.core.ic_core import cross_sectional_ic
+
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
         symbols = [f"S{i:04d}" for i in range(30)]
         rng = np.random.default_rng(42)
-        factor = pd.DataFrame(rng.standard_normal((5, 30)), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            rng.standard_normal((5, 30)), index=dates, columns=symbols
+        )
         returns = pd.DataFrame(
             factor.values + rng.normal(0, 0.001, (5, 30)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         ic = cross_sectional_ic(factor, returns)
         assert isinstance(ic, pd.Series)
@@ -971,13 +1084,17 @@ class TestEvaluationSignalChain:
     def test_ic_perfectly_anticorrelated(self):
         """完美负相关 → IC ≈ -1.0。"""
         from analysis_v2.core.ic_core import cross_sectional_ic
+
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
         symbols = [f"S{i:04d}" for i in range(30)]
         rng = np.random.default_rng(42)
-        factor = pd.DataFrame(rng.standard_normal((5, 30)), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            rng.standard_normal((5, 30)), index=dates, columns=symbols
+        )
         returns = pd.DataFrame(
             -factor.values + rng.normal(0, 0.001, (5, 30)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         ic = cross_sectional_ic(factor, returns)
         assert isinstance(ic, pd.Series)
@@ -986,24 +1103,33 @@ class TestEvaluationSignalChain:
     def test_ic_random_uncorrelated(self):
         """随机不相关 → IC 均值 ≈ 0。"""
         from analysis_v2.core.ic_core import cross_sectional_ic
+
         dates = pd.date_range("2026-01-01", periods=100, freq="D")
         symbols = [f"S{i:04d}" for i in range(50)]
         rng = np.random.default_rng(9999)
-        factor = pd.DataFrame(rng.standard_normal((100, 50)), index=dates, columns=symbols)
-        returns = pd.DataFrame(rng.standard_normal((100, 50)), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            rng.standard_normal((100, 50)), index=dates, columns=symbols
+        )
+        returns = pd.DataFrame(
+            rng.standard_normal((100, 50)), index=dates, columns=symbols
+        )
         ic = cross_sectional_ic(factor, returns)
         assert abs(ic.mean()) < 0.15
 
     def test_ic_rank_ic_sign_consistent(self):
         """Pearson IC 与 Rank IC 符号一致。"""
         from analysis_v2.core.ic_core import cross_sectional_ic, cross_sectional_rank_ic
+
         dates = pd.date_range("2026-01-01", periods=30, freq="D")
         symbols = [f"S{i:04d}" for i in range(40)]
         rng = np.random.default_rng(444)
-        factor = pd.DataFrame(rng.standard_normal((30, 40)), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            rng.standard_normal((30, 40)), index=dates, columns=symbols
+        )
         returns = pd.DataFrame(
             factor.values * 0.7 + rng.standard_normal((30, 40)) * 0.3,
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         ic = cross_sectional_ic(factor, returns)
         rank_ic = cross_sectional_rank_ic(factor, returns)
@@ -1014,13 +1140,17 @@ class TestEvaluationSignalChain:
     def test_ic_summary_keys(self):
         """ic_summary 包含关键指标。"""
         from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
+
         dates = pd.date_range("2026-01-01", periods=80, freq="D")
         symbols = [f"S{i:04d}" for i in range(50)]
         rng = np.random.default_rng(666)
-        factor = pd.DataFrame(rng.standard_normal((80, 50)), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            rng.standard_normal((80, 50)), index=dates, columns=symbols
+        )
         returns = pd.DataFrame(
             factor.values * 0.3 + rng.standard_normal((80, 50)) * 0.7,
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         ic = cross_sectional_ic(factor, returns)
         summary = ic_summary(ic)
@@ -1031,11 +1161,16 @@ class TestEvaluationSignalChain:
     def test_ic_with_nan_graceful(self):
         """IC 计算在因子含 NaN 时不会崩溃。"""
         from analysis_v2.core.ic_core import cross_sectional_ic
+
         dates = pd.date_range("2026-01-01", periods=10, freq="D")
         symbols = [f"S{i:04d}" for i in range(20)]
         rng = np.random.default_rng(55)
-        factor = pd.DataFrame(rng.standard_normal((10, 20)), index=dates, columns=symbols)
-        returns = pd.DataFrame(rng.standard_normal((10, 20)), index=dates, columns=symbols)
+        factor = pd.DataFrame(
+            rng.standard_normal((10, 20)), index=dates, columns=symbols
+        )
+        returns = pd.DataFrame(
+            rng.standard_normal((10, 20)), index=dates, columns=symbols
+        )
         factor = factor.mask(rng.random((10, 20)) < 0.15)
         ic = cross_sectional_ic(factor, returns)
         assert len(ic) == 10
@@ -1044,17 +1179,21 @@ class TestEvaluationSignalChain:
     def test_ic_constant_factor_safe(self):
         """常值因子 → IC 全部 NaN。"""
         from analysis_v2.core.ic_core import cross_sectional_ic
+
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
         symbols = [f"S{i:04d}" for i in range(10)]
         rng = np.random.default_rng(77)
         factor = pd.DataFrame(np.ones((5, 10)) * 42.0, index=dates, columns=symbols)
-        returns = pd.DataFrame(rng.standard_normal((5, 10)), index=dates, columns=symbols)
+        returns = pd.DataFrame(
+            rng.standard_normal((5, 10)), index=dates, columns=symbols
+        )
         ic = cross_sectional_ic(factor, returns)
         assert ic.isna().all()
 
     def test_fdr_pvalue_correction(self):
         """FDRController 对已知 p-value 序列做校正不崩溃。"""
         from analysis_v2.evaluation.statistics.significance.fdr import FDRController
+
         rng = np.random.default_rng(123)
         pvals = sorted(rng.random(20))
         controller = FDRController()
@@ -1078,10 +1217,12 @@ class TestGateRegistryOperations:
 
     def test_register_custom_gate(self):
         """注册自定义 Gate 后可从 Registry 获取。"""
+
         class _TestGate(Gate):
             @property
             def name(self) -> str:
                 return "test_gate_for_registry"
+
             def evaluate(self, ctx: GateContext) -> GateResult:
                 return GateResult(gate_name=self.name, passed=True, score=100.0)
 
@@ -1097,6 +1238,7 @@ class TestGateRegistryOperations:
         assert "quality_gate" in GateRegistry._items
         GateRegistry._items.pop("quality_gate", None)
         from analysis_v2.evaluation.gates.quality_gate import QualityGateWrapper
+
         GateRegistry._items["quality_gate"] = QualityGateWrapper
 
     def test_instantiate_all_returns_list(self):
@@ -1115,9 +1257,14 @@ class TestUnifiedEvaluatorEdgeCases:
 
     def test_empty_panel(self):
         """空面板 → 证书状态为 FAIL。"""
-        ue = UnifiedEvaluator(config=UnifiedConfig(
-            enabled_gates=[], do_backtest=False, export_json=False, export_html=False,
-        ))
+        ue = UnifiedEvaluator(
+            config=UnifiedConfig(
+                enabled_gates=[],
+                do_backtest=False,
+                export_json=False,
+                export_html=False,
+            )
+        )
         empty_f = pd.DataFrame()
         empty_r = pd.DataFrame()
         spec = FactorSpec(name="empty", panel=empty_f, horizon=1)
@@ -1127,9 +1274,14 @@ class TestUnifiedEvaluatorEdgeCases:
 
     def test_all_nan_factor(self):
         """全 NaN 因子 → 证书 FAIL。"""
-        ue = UnifiedEvaluator(config=UnifiedConfig(
-            enabled_gates=[], do_backtest=False, export_json=False, export_html=False,
-        ))
+        ue = UnifiedEvaluator(
+            config=UnifiedConfig(
+                enabled_gates=[],
+                do_backtest=False,
+                export_json=False,
+                export_html=False,
+            )
+        )
         f, r = make_panel(30, 10, seed=100)
         f[:] = np.nan
         spec = FactorSpec(name="nan_only", panel=f, horizon=1)
@@ -1138,9 +1290,14 @@ class TestUnifiedEvaluatorEdgeCases:
 
     def test_single_symbol(self):
         """单只股票 → 不崩溃。"""
-        ue = UnifiedEvaluator(config=UnifiedConfig(
-            enabled_gates=["fdr"], do_backtest=False, export_json=False, export_html=False,
-        ))
+        ue = UnifiedEvaluator(
+            config=UnifiedConfig(
+                enabled_gates=["fdr"],
+                do_backtest=False,
+                export_json=False,
+                export_html=False,
+            )
+        )
         f, r = make_panel(30, 1, ic_target=0.0, seed=101)
         spec = FactorSpec(name="single", panel=f, horizon=1)
         cert = ue.evaluate(spec, close_data=r)
@@ -1148,9 +1305,14 @@ class TestUnifiedEvaluatorEdgeCases:
 
     def test_single_date(self):
         """单日 → 不崩溃。"""
-        ue = UnifiedEvaluator(config=UnifiedConfig(
-            enabled_gates=[], do_backtest=False, export_json=False, export_html=False,
-        ))
+        ue = UnifiedEvaluator(
+            config=UnifiedConfig(
+                enabled_gates=[],
+                do_backtest=False,
+                export_json=False,
+                export_html=False,
+            )
+        )
         f, r = make_panel(1, 20, ic_target=0.0, seed=102)
         spec = FactorSpec(name="oneday", panel=f, horizon=1)
         cert = ue.evaluate(spec, close_data=r)
@@ -1158,9 +1320,14 @@ class TestUnifiedEvaluatorEdgeCases:
 
     def test_zero_rows_factor(self):
         """0 行因子 → 证书 FAIL。"""
-        ue = UnifiedEvaluator(config=UnifiedConfig(
-            enabled_gates=[], do_backtest=False, export_json=False, export_html=False,
-        ))
+        ue = UnifiedEvaluator(
+            config=UnifiedConfig(
+                enabled_gates=[],
+                do_backtest=False,
+                export_json=False,
+                export_html=False,
+            )
+        )
         dates = pd.DatetimeIndex([])
         f = pd.DataFrame(index=dates)
         r = pd.DataFrame(index=dates)
@@ -1183,7 +1350,9 @@ class TestFactorCertificateSerialization:
     def test_summary_has_key_metrics(self):
         """summary 包含 factor, status, grade。"""
         spec = FactorSpec(name="alpha")
-        cert = FactorCertificate(factor_name="alpha", spec=spec, status="PASS", grade="A+")
+        cert = FactorCertificate(
+            factor_name="alpha", spec=spec, status="PASS", grade="A+"
+        )
         d = cert.to_dict()
         assert d["factor_name"] == "alpha"
         assert d["status"] == "PASS"
@@ -1196,9 +1365,14 @@ class TestFactorCertificateSerialization:
             "qg": GateResult(gate_name="qg", passed=True, score=90.0),
         }
         cert = FactorCertificate(
-            factor_name="json_test", spec=spec,
-            status="PASS", grade="A", score=90.0,
-            gates=gates, recommendations=["OK"], warnings=["small issue"],
+            factor_name="json_test",
+            spec=spec,
+            status="PASS",
+            grade="A",
+            score=90.0,
+            gates=gates,
+            recommendations=["OK"],
+            warnings=["small issue"],
         )
         d = cert.to_dict()
         text = json.dumps(d, default=str)
@@ -1211,8 +1385,12 @@ class TestFactorCertificateSerialization:
     def test_gate_result_construction(self):
         """GateResult 含关键字段且可序列化。"""
         gr = GateResult(
-            gate_name="test_gate", passed=True, score=85.0,
-            evidence={"ic_mean": 0.05}, warnings=["low IR"], recommendations=["monitor"],
+            gate_name="test_gate",
+            passed=True,
+            score=85.0,
+            evidence={"ic_mean": 0.05},
+            warnings=["low IR"],
+            recommendations=["monitor"],
         )
         assert gr.gate_name == "test_gate"
         assert gr.passed is True
@@ -1235,7 +1413,11 @@ class TestArchitectureGuards:
     def test_evaluation_reexports_are_core_objects(self):
         """evaluation.__init__ 转发的 IC 函数是 core.ic_core 的同一对象。"""
         from analysis_v2.evaluation import (
-            cross_sectional_ic, ic_mean, ic_std, ic_ir, ic_summary,
+            cross_sectional_ic,
+            ic_mean,
+            ic_std,
+            ic_ir,
+            ic_summary,
         )
         from analysis_v2.core.ic_core import (
             cross_sectional_ic as _cs_ic,
@@ -1244,6 +1426,7 @@ class TestArchitectureGuards:
             ic_ir as _ic_ir,
             ic_summary as _ic_summary,
         )
+
         assert cross_sectional_ic is _cs_ic
         assert ic_mean is _ic_mean
         assert ic_std is _ic_std
@@ -1301,7 +1484,9 @@ class TestICCoreNumerics:
         symbols = [f"S{i:04d}" for i in range(20)]
         rng = np.random.default_rng(303)
         factor = pd.DataFrame(np.ones((10, 20)), index=dates, columns=symbols)
-        returns = pd.DataFrame(rng.normal(0, 0.02, (10, 20)), index=dates, columns=symbols)
+        returns = pd.DataFrame(
+            rng.normal(0, 0.02, (10, 20)), index=dates, columns=symbols
+        )
         ic = cross_sectional_ic(factor, returns)
         assert ic.isna().all(), "常值因子 IC 应全为 NaN"
 
@@ -1325,23 +1510,28 @@ class TestGateAbstraction:
 
     def test_gate_subclass_requires_name_and_evaluate(self):
         """子类须实现 name + evaluate。"""
+
         class _Incomplete(Gate):
             pass
+
         with pytest.raises(TypeError):
             _Incomplete()
 
     def test_custom_gate_execution(self):
         """实现 name/evaluate 的子类可运作。"""
+
         class _TestGate(Gate):
             @property
             def name(self) -> str:
                 return "custom_working"
+
             def evaluate(self, ctx: GateContext) -> GateResult:
                 return GateResult(gate_name=self.name, passed=True, score=100.0)
 
         f, r = make_panel(5, 3, seed=400)
         ctx = GateContext(
-            factor_panel=f, close_data=f,
+            factor_panel=f,
+            close_data=f,
             returns_panel={1: r},
             universe="test",
             config={"horizon": 1},

@@ -21,7 +21,9 @@ import pandas as pd
 from analysis_v2.core.factor_cache import FactorCache
 from analysis_v2.core.ic_core import cross_sectional_ic
 
-logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="%(levelname)s %(message)s")
+logging.basicConfig(
+    stream=sys.stderr, level=logging.WARNING, format="%(levelname)s %(message)s"
+)
 logger = logging.getLogger("verify_16state")
 
 START = "2024-01-01"
@@ -38,6 +40,7 @@ INDEX_CODE = "000906.SH"
 
 
 # ── C7 regime detection (inlined to avoid production-code import errors) ──
+
 
 def compute_efficiency_ratio(close: pd.Series, window: int = 20) -> pd.Series:
     direction = (close - close.shift(window)).abs()
@@ -59,7 +62,7 @@ def detect_regime(
     log_ret = np.log(index_close / index_close.shift(1))
     rolling_vol = log_ret.rolling(vol_lookback).std()
 
-    vol_ref = rolling_vol.iloc[-min(len(rolling_vol), vol_percentile_years * 252):]
+    vol_ref = rolling_vol.iloc[-min(len(rolling_vol), vol_percentile_years * 252) :]
     current_vol = rolling_vol.iloc[-1]
     vol_pct = (vol_ref < current_vol).mean() * 100 if len(vol_ref) > 0 else 50.0
 
@@ -69,7 +72,10 @@ def detect_regime(
     current_er = er.iloc[-1] if not er.empty else 0.0
 
     if current_er > er_threshold:
-        recent_ret = (index_close.iloc[-1] / index_close.iloc[-min(er_window, len(index_close))] - 1)
+        recent_ret = (
+            index_close.iloc[-1] / index_close.iloc[-min(er_window, len(index_close))]
+            - 1
+        )
         trend_label = "UP" if recent_ret > 0 else "DOWN"
     else:
         trend_label = "NORMAL"
@@ -84,10 +90,16 @@ def detect_regime(
     else:
         regime = "QUIET_NORMAL"
 
-    return regime, {"state": regime, "vol_pct": float(vol_pct), "current_er": float(current_er), "recent_ret_20d": float(recent_ret)}
+    return regime, {
+        "state": regime,
+        "vol_pct": float(vol_pct),
+        "current_er": float(current_er),
+        "recent_ret_20d": float(recent_ret),
+    }
 
 
 # ── Data loading ──
+
 
 def load_index_close() -> pd.Series:
     from pathlib import Path
@@ -226,18 +238,30 @@ def group_ic_by_state(
     for state in sorted(labels.unique()):
         vals = ic_aligned[labels == state].dropna()
         if len(vals) < 3:
-            rows.append({"state": state, "count": len(vals), "mean_ic": np.nan, "std_ic": np.nan, "t_stat": np.nan, "p_value": np.nan})
+            rows.append(
+                {
+                    "state": state,
+                    "count": len(vals),
+                    "mean_ic": np.nan,
+                    "std_ic": np.nan,
+                    "t_stat": np.nan,
+                    "p_value": np.nan,
+                }
+            )
             continue
         from scipy import stats
+
         t, p = stats.ttest_1samp(vals, 0)
-        rows.append({
-            "state": state,
-            "count": len(vals),
-            "mean_ic": float(vals.mean()),
-            "std_ic": float(vals.std()),
-            "t_stat": float(t),
-            "p_value": float(p),
-        })
+        rows.append(
+            {
+                "state": state,
+                "count": len(vals),
+                "mean_ic": float(vals.mean()),
+                "std_ic": float(vals.std()),
+                "t_stat": float(t),
+                "p_value": float(p),
+            }
+        )
 
     return pd.DataFrame(rows).sort_values("mean_ic", ascending=False)
 
@@ -335,11 +359,20 @@ def main():
     # ── 1. Load data ──
     logger.info("Loading index close…")
     index_close = load_index_close()
-    logger.info("  CSI800: %d rows, %s → %s", len(index_close), index_close.index[0].date(), index_close.index[-1].date())
+    logger.info(
+        "  CSI800: %d rows, %s → %s",
+        len(index_close),
+        index_close.index[0].date(),
+        index_close.index[-1].date(),
+    )
 
     logger.info("Loading market close…")
     close_panel = compute_load_market_close(cache)
-    logger.info("  Close panel: %d dates × %d symbols", len(close_panel), len(close_panel.columns))
+    logger.info(
+        "  Close panel: %d dates × %d symbols",
+        len(close_panel),
+        len(close_panel.columns),
+    )
 
     logger.info("Computing breadth (MA20 ratio)…")
     breadth = compute_breadth_ratio(close_panel)
@@ -351,14 +384,15 @@ def main():
 
     logger.info("Loading alpha factors and returns…")
     factors, returns = cache.with_returns(ALPHA_FACTORS, START, END, ffill_days=5)
-    logger.info("  Factors: %d, Returns: %d dates × %d symbols", len(factors), len(returns), len(returns.columns))
+    logger.info(
+        "  Factors: %d, Returns: %d dates × %d symbols",
+        len(factors),
+        len(returns),
+        len(returns.columns),
+    )
 
     # ── 2. Common dates ──
-    common_dates = (
-        set(breadth.index)
-        & set(sentiment.index)
-        & set(returns.index)
-    )
+    common_dates = set(breadth.index) & set(sentiment.index) & set(returns.index)
     for panel in factors.values():
         common_dates &= set(panel.index)
     common_dates = sorted(common_dates)
@@ -371,9 +405,14 @@ def main():
 
     logger.info("Detecting 16-state regimes…")
     regime_16state = detect_regime_16state(
-        index_close, breadth, sentiment, pd.DatetimeIndex(common_dates),
+        index_close,
+        breadth,
+        sentiment,
+        pd.DatetimeIndex(common_dates),
     )
-    logger.info("  16-state distribution:\n%s", regime_16state.value_counts().to_string())
+    logger.info(
+        "  16-state distribution:\n%s", regime_16state.value_counts().to_string()
+    )
 
     # ── 4. Daily IC per factor ──
     logger.info("Computing daily IC for each factor…")

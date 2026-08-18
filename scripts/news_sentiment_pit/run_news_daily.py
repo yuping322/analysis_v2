@@ -23,6 +23,7 @@ sentiment_scorer，不产出 news_sentiment_daily 面板。
   --mode hybrid     LLM 为主 + 词典 fallback，需要 .env 配 LLM key
   --mode llm       纯 LLM，仅在评估期对历史 raw 重打分时使用
 """
+
 from __future__ import annotations
 
 import argparse
@@ -57,6 +58,7 @@ logging.basicConfig(
 logger = logging.getLogger("news_sentiment_pit")
 
 # ── 诊断输出辅助 ──────────────────────────────────────────────
+
 
 def _write_run_diagnostics(run_id: str, date_str: str, diag: dict[str, Any]) -> Path:
     """写出 result.json + report.md + manifest.json（复用 analysis_v2  run 输出约定）。"""
@@ -116,6 +118,7 @@ def _write_run_diagnostics(run_id: str, date_str: str, diag: dict[str, Any]) -> 
 
 # ── 核心流程 ──────────────────────────────────────────────────
 
+
 def collect_raw(date_str: str) -> tuple[int, list[str], list[str]]:
     """步骤 1: raw_collector.poll_once() → news_raw 表。
 
@@ -142,9 +145,7 @@ def read_raw_for_date(date_str: str) -> pd.DataFrame:
     return df
 
 
-def pipeline_score(
-    raw_df: pd.DataFrame, mode: str = "rule"
-) -> pd.DataFrame:
+def pipeline_score(raw_df: pd.DataFrame, mode: str = "rule") -> pd.DataFrame:
     """步骤 2: entity_linking + sentiment_scorer → news_sentiment_daily 面板。
 
     Args:
@@ -173,7 +174,9 @@ def pipeline_score(
     if mode == "rule":
         scored = batch_score(linked, text_column="title")
     else:
-        logger.warning("mode '%s' not fully implemented for cron use; falling back to rule", mode)
+        logger.warning(
+            "mode '%s' not fully implemented for cron use; falling back to rule", mode
+        )
         scored = batch_score(linked, text_column="title")
 
     # 展开多股票 → 日频聚合
@@ -209,6 +212,7 @@ def pipeline_score(
 
     # 滚动 20d z-score
     import numpy as np
+
     daily["sentiment_zscore"] = np.nan
     for sym in daily["symbol"].unique():
         mask = daily["symbol"] == sym
@@ -234,13 +238,16 @@ def write_sentiment_daily(df: pd.DataFrame) -> int:
 
 # ── 主入口 ────────────────────────────────────────────────────
 
+
 def _run_id(date_str: str) -> str:
     ts = datetime.now(_SH_TZ).strftime("%Y%m%d_%H%M%S")
     suffix = hashlib.sha256(f"{date_str}|{ts}".encode()).hexdigest()[:6]
     return f"news_flash_{ts}_{suffix}"
 
 
-def run_for_date(date_str: str, mode: str = "rule", dry_run: bool = False) -> dict[str, Any]:
+def run_for_date(
+    date_str: str, mode: str = "rule", dry_run: bool = False
+) -> dict[str, Any]:
     """执行单日采集全流程。
 
     Args:
@@ -275,7 +282,10 @@ def run_for_date(date_str: str, mode: str = "rule", dry_run: bool = False) -> di
     # Step 2: 读 raw + pipeline
     raw_df = read_raw_for_date(date_str)
     if raw_df.empty:
-        logger.warning("no raw data found for %s (may be already collected but not scored)", date_str)
+        logger.warning(
+            "no raw data found for %s (may be already collected but not scored)",
+            date_str,
+        )
 
     scored_df = pipeline_score(raw_df, mode=mode)
     diag["linked_count"] = len(scored_df)
@@ -303,7 +313,12 @@ def backfill(
     """
     start = date.fromisoformat(start_str)
     end = date.fromisoformat(end_str)
-    total = {"dates_processed": 0, "dates_skipped": 0, "total_raw": 0, "total_sentiment": 0}
+    total = {
+        "dates_processed": 0,
+        "dates_skipped": 0,
+        "total_raw": 0,
+        "total_sentiment": 0,
+    }
 
     d = start
     while d <= end:
@@ -324,9 +339,15 @@ def backfill(
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="新闻情绪 Alpha 每日采集管道")
-    ap.add_argument("date", nargs="?", default=None, help="采集日期 YYYY-MM-DD (默认今天)")
-    ap.add_argument("--backfill", nargs=2, metavar=("START", "END"), help="补采日期范围")
-    ap.add_argument("--mode", choices=["rule", "hybrid", "llm"], default="rule", help="打分模式")
+    ap.add_argument(
+        "date", nargs="?", default=None, help="采集日期 YYYY-MM-DD (默认今天)"
+    )
+    ap.add_argument(
+        "--backfill", nargs=2, metavar=("START", "END"), help="补采日期范围"
+    )
+    ap.add_argument(
+        "--mode", choices=["rule", "hybrid", "llm"], default="rule", help="打分模式"
+    )
     ap.add_argument("--dry-run", action="store_true", help="只拉 raw 不评分写入")
     ap.add_argument("--json", action="store_true", help="仅输出结构化 JSON 到 stdout")
     args = ap.parse_args(argv)

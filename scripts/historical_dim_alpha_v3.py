@@ -53,8 +53,7 @@ def load_one_year(year: int) -> pd.DataFrame:
                 df["date"] = pd.to_datetime(df[col], errors="coerce")
                 df = df.drop(columns=[col])
             break
-    df = df.dropna(subset=["date"])
-    return df
+    return df.dropna(subset=["date"])
 
 
 def merge_future_returns(df: pd.DataFrame) -> pd.DataFrame:
@@ -69,7 +68,9 @@ def merge_future_returns(df: pd.DataFrame) -> pd.DataFrame:
         non_null = df["future_return_1d"].notna().sum()
         if non_null > len(df) * 0.5:
             return df  # 覆盖率足够，跳过
-        print(f"    ⚠️ future_return_1d 覆盖率仅 {non_null}/{len(df)} ({non_null/len(df):.1%}), 重新合并...")
+        print(
+            f"    ⚠️ future_return_1d 覆盖率仅 {non_null}/{len(df)} ({non_null / len(df):.1%}), 重新合并..."
+        )
         df = df.drop(columns=["future_return_1d"])
 
     fr = pd.read_parquet(FR_PATH)
@@ -79,8 +80,7 @@ def merge_future_returns(df: pd.DataFrame) -> pd.DataFrame:
     # 归一化 symbol 大小写（consolidated 数据有 .SZ/.sz 混合情况）
     df[id_col] = df[id_col].astype(str).str.upper().str.strip()
     fr[id_col] = fr[id_col].astype(str).str.upper().str.strip()
-    df = df.merge(fr, on=[id_col, "date"], how="left")
-    return df
+    return df.merge(fr, on=[id_col, "date"], how="left")
 
 
 def compute_daily_alpha_for_year(df: pd.DataFrame, dim_factor_cols: dict) -> list[dict]:
@@ -133,9 +133,9 @@ def main():
     output_dir = OUTPUT_DIR
     os.makedirs(output_dir, exist_ok=True)
 
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
     print(f"  历史 alpha 测试 v3 — {min(years)}-{max(years)}")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
 
     factor_catalog = load_factor_catalog()
     all_records = []
@@ -149,12 +149,18 @@ def main():
         if df.empty:
             print("    跳过")
             continue
-        print(f"    加载: {len(df):,} 行 × {len(df.columns)} 列 ({time.time()-t0:.1f}s)")
+        print(
+            f"    加载: {len(df):,} 行 × {len(df.columns)} 列 ({time.time() - t0:.1f}s)"
+        )
 
         # 2. 合并收益率
         df = merge_future_returns(df)
-        has_ret = df["future_return_1d"].notna().sum() if "future_return_1d" in df.columns else 0
-        print(f"    收益率: {has_ret:,}/{len(df):,} ({has_ret/max(len(df),1):.1%})")
+        has_ret = (
+            df["future_return_1d"].notna().sum()
+            if "future_return_1d" in df.columns
+            else 0
+        )
+        print(f"    收益率: {has_ret:,}/{len(df):,} ({has_ret / max(len(df), 1):.1%})")
 
         if has_ret < 1000:
             print("    收益率数据不足, 跳过")
@@ -165,8 +171,8 @@ def main():
         dim_factor_cols: dict = {}
         for dim in DIMENSIONS:
             cols = get_dimension_factors(df, dim, factor_catalog)
-            dim_factor_cols[dim] = cols[:args.max_dim_factors] if cols else []
-        print(f"    维度因子: {time.time()-t1:.1f}s")
+            dim_factor_cols[dim] = cols[: args.max_dim_factors] if cols else []
+        print(f"    维度因子: {time.time() - t1:.1f}s")
         for dim in DIMENSIONS:
             n = len(dim_factor_cols.get(dim, []))
             if n > 0:
@@ -175,9 +181,9 @@ def main():
         # 4. 计算 daily alpha
         t2 = time.time()
         records = compute_daily_alpha_for_year(df, dim_factor_cols)
-        print(f"    Daily alpha: {len(records)} 天 ({time.time()-t2:.1f}s)")
+        print(f"    Daily alpha: {len(records)} 天 ({time.time() - t2:.1f}s)")
         all_records.extend(records)
-        print(f"    该年完成 ({time.time()-t0:.1f}s)")
+        print(f"    该年完成 ({time.time() - t0:.1f}s)")
 
         # 5. 释放内存
         del df
@@ -204,7 +210,9 @@ def main():
 
     # t-test: H0: alpha <= 0
     sig_matrix = pd.DataFrame(index=monthly_mean.index, columns=DIMENSIONS, dtype=bool)
-    pvalue_matrix = pd.DataFrame(index=monthly_mean.index, columns=DIMENSIONS, dtype=float)
+    pvalue_matrix = pd.DataFrame(
+        index=monthly_mean.index, columns=DIMENSIONS, dtype=float
+    )
 
     for dim in DIMENSIONS:
         for month in monthly_mean.index:
@@ -232,33 +240,43 @@ def main():
         total_months = len(m)
         sig_months = sig_matrix[dim].sum() if dim in sig_matrix.columns else 0
 
-        summary_rows.append({
-            "维度": dim,
-            "代理因子数": len(last_dim_cols.get(dim, [])),
-            "总月数": total_months,
-            "正alpha月数": pos_months,
-            "贡献率": pos_months / total_months,
-            "显著月数": sig_months,
-            "显著率": sig_months / total_months if total_months > 0 else 0,
-            "月均alpha": m.mean(),
-            "累计alpha": m.sum(),
-            "最佳月份": str(m.idxmax()),
-            "最佳alpha": m.max(),
-        })
+        summary_rows.append(
+            {
+                "维度": dim,
+                "代理因子数": len(last_dim_cols.get(dim, [])),
+                "总月数": total_months,
+                "正alpha月数": pos_months,
+                "贡献率": pos_months / total_months,
+                "显著月数": sig_months,
+                "显著率": sig_months / total_months if total_months > 0 else 0,
+                "月均alpha": m.mean(),
+                "累计alpha": m.sum(),
+                "最佳月份": str(m.idxmax()),
+                "最佳alpha": m.max(),
+            }
+        )
 
     summary_df = pd.DataFrame(summary_rows)
-    print(f"\n  {'维度':<24s} {'因子':>4s} {'月数':>4s} {'正月':>4s} {'贡献率':>7s} {'显著月':>5s} {'显著率':>7s} {'月均α':>8s} {'累计α':>8s}")
+    print(
+        f"\n  {'维度':<24s} {'因子':>4s} {'月数':>4s} {'正月':>4s} {'贡献率':>7s} {'显著月':>5s} {'显著率':>7s} {'月均α':>8s} {'累计α':>8s}"
+    )
     print("  " + "-" * 82)
     for _, r in summary_df.iterrows():
-        print(f"  {r['维度']:<24s} {r['代理因子数']:>4d} {r['总月数']:>4d} "
-              f"{r['正alpha月数']:>4d} {r['贡献率']:>6.1%} {r['显著月数']:>5d} "
-              f"{r['显著率']:>6.1%} {r['月均alpha']:>+7.4f} {r['累计alpha']:>+7.4f}")
+        print(
+            f"  {r['维度']:<24s} {r['代理因子数']:>4d} {r['总月数']:>4d} "
+            f"{r['正alpha月数']:>4d} {r['贡献率']:>6.1%} {r['显著月数']:>5d} "
+            f"{r['显著率']:>6.1%} {r['月均alpha']:>+7.4f} {r['累计alpha']:>+7.4f}"
+        )
 
     # ── 12月滚动alpha ──
     print("\n  📊 12月滚动 alpha...")
-    rolling_alpha = daily_df.set_index("date")[DIMENSIONS].rolling(
-        window=252, min_periods=120
-    ).mean().resample("ME").mean()
+    rolling_alpha = (
+        daily_df.set_index("date")[DIMENSIONS]
+        .rolling(window=252, min_periods=120)
+        .mean()
+        .resample("ME")
+        .mean()
+    )
 
     # ── 相关性矩阵 ──
     corr_matrix = monthly_mean[DIMENSIONS].corr()

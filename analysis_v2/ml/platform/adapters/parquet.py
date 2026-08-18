@@ -1,4 +1,5 @@
 """Parquet adapter — read market data from data_cache into a Context panel."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -27,7 +28,7 @@ class ParquetAdapter:
     MARKET_DATA_DIR: Path = Path("data_cache/market_data")
 
     @classmethod
-    def to_context(  # noqa: PLR0913 — config builders
+    def to_context(
         cls,
         path: str | Path,
         *,

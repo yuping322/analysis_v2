@@ -48,17 +48,17 @@ INDUSTRIES = {
 
 # Map by SW L1 industry (申万一级) or akshare concept_code (BK...)
 ETF_INDUSTRY_MAP: dict[str, str] = {
-    "515220.SH": "煤炭",         # 煤炭
-    "512660.SH": "国防军工",      # 军工 → 国防军工
-    "159611.SZ": "公用事业",      # 电力 → 公用事业
-    "159928.SZ": "食品饮料",      # 食品饮料
-    "512690.SH": "食品饮料",      # 白酒 → 食品饮料
-    "512170.SH": "医药生物",      # 医药
-    "512480.SH": "电子",          # 半导体 → 电子
-    "512800.SH": "银行",          # 银行
-    "159841.SZ": "非银金融",      # 证券 → 非银金融
+    "515220.SH": "煤炭",  # 煤炭
+    "512660.SH": "国防军工",  # 军工 → 国防军工
+    "159611.SZ": "公用事业",  # 电力 → 公用事业
+    "159928.SZ": "食品饮料",  # 食品饮料
+    "512690.SH": "食品饮料",  # 白酒 → 食品饮料
+    "512170.SH": "医药生物",  # 医药
+    "512480.SH": "电子",  # 半导体 → 电子
+    "512800.SH": "银行",  # 银行
+    "159841.SZ": "非银金融",  # 证券 → 非银金融
     "515700.SH": "|汽车|电力设备|",  # 新能源车 → auto + battery
-    "515790.SH": "|电力设备|",       # 光伏 → electrical equipment
+    "515790.SH": "|电力设备|",  # 光伏 → electrical equipment
 }
 
 # ---------------------------------------------------------------------------
@@ -66,12 +66,18 @@ ETF_INDUSTRY_MAP: dict[str, str] = {
 # ---------------------------------------------------------------------------
 STOCK_DIR = MARKET_DATA_DIR / "daily" / "stock_daily"
 ETF_DIR = MARKET_DATA_DIR / "daily" / "etf_hist"
-META_INDUSTRY = MARKET_DATA_DIR / "meta" / "industry" / "fetch_date=2026-07-04" / "data.parquet"
+META_INDUSTRY = (
+    MARKET_DATA_DIR / "meta" / "industry" / "fetch_date=2026-07-04" / "data.parquet"
+)
 META_CONCEPT_LIST = MARKET_DATA_DIR / "meta" / "concept_list" / "concept_list.parquet"
-META_CONCEPT_MEMBER = MARKET_DATA_DIR / "meta" / "concept_member" / "concept_member.parquet"
+META_CONCEPT_MEMBER = (
+    MARKET_DATA_DIR / "meta" / "concept_member" / "concept_member.parquet"
+)
 
 
-def _read_partitioned(dir_: Path, symbol_col: str, start: str, end: str, symbols: list[str] | None = None) -> pd.DataFrame:
+def _read_partitioned(
+    dir_: Path, symbol_col: str, start: str, end: str, symbols: list[str] | None = None
+) -> pd.DataFrame:
     """Read Hive-partitioned parquet files, filtering by date range and symbols."""
     parts = []
     for sub in sorted(dir_.glob("date=*")):
@@ -96,20 +102,22 @@ def momentum_score(price: pd.Series) -> float:
         return np.nan
     y = price.dropna().values[-MOM_WINDOW:]
     x = np.arange(len(y))
-    slope, intercept, r_val, p_val, std_err = stats.linregress(x, y)
+    slope, intercept, r_val, _p_val, _std_err = stats.linregress(x, y)
     ann_return = slope / intercept * 252 if intercept != 0 else 0.0
-    return ann_return * r_val ** 2
+    return ann_return * r_val**2
 
 
 def rolling_momentum(price_series: pd.Series, window: int = MOM_WINDOW) -> pd.Series:
     """Rolling momentum score applied to a single price series (index=date)."""
     result = pd.Series(index=price_series.index, dtype=float)
     for i in range(window, len(price_series) + 1):
-        result.iloc[i - 1] = momentum_score(price_series.iloc[i - window:i])
+        result.iloc[i - 1] = momentum_score(price_series.iloc[i - window : i])
     return result
 
 
-def cross_corr_at_lags(series_a: pd.Series, series_b: pd.Series, max_lag: int = 5) -> dict[str, float]:
+def cross_corr_at_lags(
+    series_a: pd.Series, series_b: pd.Series, max_lag: int = 5
+) -> dict[str, float]:
     """Cross-correlation between two aligned time series at lags -max_lag..+max_lag."""
     common = pd.concat([series_a, series_b], axis=1, join="inner").dropna()
     if len(common) < 30:
@@ -148,7 +156,7 @@ def main():
     # 2. Load concept membership (for 新能源车 & 光伏)
     concept_list = pd.read_parquet(META_CONCEPT_LIST)
     concept_member = pd.read_parquet(META_CONCEPT_MEMBER)
-    concept_map = dict(zip(concept_list["concept_code"], concept_list["concept_name"]))
+    concept_map = dict(zip(concept_list["concept_code"], concept_list["concept_name"], strict=False))
 
     # 3. Load ETF daily data
     etf_codes = list(INDUSTRIES.values())
@@ -163,7 +171,7 @@ def main():
     results = {}
 
     for industry_name, etf_code in INDUSTRIES.items():
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"Industry: {industry_name} ({etf_code})")
 
         # 4a. Get constituent stocks (SW L1 industry OR concept mapping)
@@ -172,7 +180,9 @@ def main():
             # akshare concept-based
             members = concept_member[concept_member["concept_code"] == mapper]
             constituents = members["symbol"].unique().tolist()
-            print(f"  Concept '{concept_map.get(mapper, mapper)}': {len(constituents)} stocks")
+            print(
+                f"  Concept '{concept_map.get(mapper, mapper)}': {len(constituents)} stocks"
+            )
         elif mapper.startswith("|"):
             # Tag-delimited union of SW L1 industries
             ind_names = [s for s in mapper.split("|") if s]
@@ -195,8 +205,14 @@ def main():
             continue
 
         # 4b. Load ETF close price
-        etf_series = etf_raw[etf_raw["etf_code"] == etf_code][["date", "close"]].dropna()
-        etf_series = etf_series.drop_duplicates("date") if "date" in etf_series.columns else etf_series
+        etf_series = etf_raw[etf_raw["etf_code"] == etf_code][
+            ["date", "close"]
+        ].dropna()
+        etf_series = (
+            etf_series.drop_duplicates("date")
+            if "date" in etf_series.columns
+            else etf_series
+        )
         etf_series = etf_series.set_index("date").sort_index()["close"]
         etf_series.index = pd.to_datetime(etf_series.index)
         print(f"  ETF price data: {len(etf_series)} days")
@@ -208,7 +224,11 @@ def main():
         # For efficiency, sample to ~200 stocks max
         const_sample = constituents
         if len(const_sample) > 300:
-            const_sample = np.random.RandomState(42).choice(constituents, 300, replace=False).tolist()
+            const_sample = (
+                np.random.RandomState(42)
+                .choice(constituents, 300, replace=False)
+                .tolist()
+            )
         print(f"  Loading stock prices for {len(const_sample)} stocks ...")
 
         stock_df = _read_partitioned(STOCK_DIR, "symbol", START, END, const_sample)
@@ -220,7 +240,9 @@ def main():
         # 4d. Compute rolling momentum for each stock → panel
         print(f"  Computing momentum scores (window={MOM_WINDOW}) ...")
         stock_df = stock_df.drop_duplicates(subset=["date", "symbol"])
-        stock_pivot = stock_df.pivot_table(index="date", columns="symbol", values="close", aggfunc="last")
+        stock_pivot = stock_df.pivot_table(
+            index="date", columns="symbol", values="close", aggfunc="last"
+        )
         stock_pivot.index = pd.to_datetime(stock_pivot.index)
 
         # Compute ETF momentum
@@ -232,7 +254,9 @@ def main():
         print(f"  Stock momentum panel: {stock_mom.shape}")
 
         # 4e. Align dates
-        common_dates = etf_mom.dropna().index.intersection(stock_mom.dropna(how="all").index)
+        common_dates = etf_mom.dropna().index.intersection(
+            stock_mom.dropna(how="all").index
+        )
         etf_mom_aligned = etf_mom.loc[common_dates]
         stock_mom_aligned = stock_mom.loc[common_dates]
 
@@ -246,18 +270,35 @@ def main():
         stock_mean = stock_mom_aligned.mean(axis=1)
         stock_median = stock_mom_aligned.median(axis=1)
         stock_top10 = stock_mom_aligned.apply(
-            lambda r: r.dropna().quantile(0.9) if r.dropna().shape[0] > 5 else np.nan, axis=1
+            lambda r: r.dropna().quantile(0.9) if r.dropna().shape[0] > 5 else np.nan,
+            axis=1,
         )
         stock_std = stock_mom_aligned.std(axis=1)
 
         valid_mean = pd.concat([etf_mom_aligned, stock_mean], axis=1).dropna()
-        corr_mean = stats.pearsonr(valid_mean.iloc[:, 0], valid_mean.iloc[:, 1])[0] if len(valid_mean) > 20 else np.nan
+        corr_mean = (
+            stats.pearsonr(valid_mean.iloc[:, 0], valid_mean.iloc[:, 1])[0]
+            if len(valid_mean) > 20
+            else np.nan
+        )
         valid_med = pd.concat([etf_mom_aligned, stock_median], axis=1).dropna()
-        corr_median = stats.pearsonr(valid_med.iloc[:, 0], valid_med.iloc[:, 1])[0] if len(valid_med) > 20 else np.nan
+        corr_median = (
+            stats.pearsonr(valid_med.iloc[:, 0], valid_med.iloc[:, 1])[0]
+            if len(valid_med) > 20
+            else np.nan
+        )
         valid_top = pd.concat([etf_mom_aligned, stock_top10], axis=1).dropna()
-        corr_top10 = stats.pearsonr(valid_top.iloc[:, 0], valid_top.iloc[:, 1])[0] if len(valid_top) > 20 else np.nan
+        corr_top10 = (
+            stats.pearsonr(valid_top.iloc[:, 0], valid_top.iloc[:, 1])[0]
+            if len(valid_top) > 20
+            else np.nan
+        )
         valid_std = pd.concat([etf_mom_aligned, stock_std], axis=1).dropna()
-        corr_std = stats.pearsonr(valid_std.iloc[:, 0], valid_std.iloc[:, 1])[0] if len(valid_std) > 20 else np.nan
+        corr_std = (
+            stats.pearsonr(valid_std.iloc[:, 0], valid_std.iloc[:, 1])[0]
+            if len(valid_std) > 20
+            else np.nan
+        )
 
         # 4g. Cross-sectional correlation at each date (ETF vs constituents)
         xs_cors = []
@@ -272,13 +313,16 @@ def main():
 
         xs_mean = stock_mom_aligned.loc[common_dates].mean(axis=1)
         # Cross-sectional: at each date, what fraction of constituents have same sign as ETF?
-        same_sign_frac = (
-            (stock_mom_aligned.loc[common_dates] > 0).sum(axis=1)
-            / stock_mom_aligned.loc[common_dates].notna().sum(axis=1)
-        )
+        same_sign_frac = (stock_mom_aligned.loc[common_dates] > 0).sum(
+            axis=1
+        ) / stock_mom_aligned.loc[common_dates].notna().sum(axis=1)
         etf_sign = (etf_mom_aligned > 0).astype(int)
         sign_valid = pd.concat([etf_sign, same_sign_frac], axis=1).dropna()
-        sign_corr = stats.pearsonr(sign_valid.iloc[:, 0], sign_valid.iloc[:, 1])[0] if len(sign_valid) > 20 else np.nan
+        sign_corr = (
+            stats.pearsonr(sign_valid.iloc[:, 0], sign_valid.iloc[:, 1])[0]
+            if len(sign_valid) > 20
+            else np.nan
+        )
 
         # 4h. Lead-lag analysis
         lead_lag = cross_corr_at_lags(etf_mom_aligned, stock_mean)
@@ -296,21 +340,39 @@ def main():
             "etf_momentum_std": float(etf_mom_aligned.std()),
             "corr_etf_vs_mean_of_constituents": round(corr_mean, 4),
             "corr_etf_vs_median_of_constituents": round(corr_median, 4),
-            "corr_etf_vs_top10pct_of_constituents": round(corr_top10, 4) if not np.isnan(corr_top10) else None,
+            "corr_etf_vs_top10pct_of_constituents": round(corr_top10, 4)
+            if not np.isnan(corr_top10)
+            else None,
             "corr_etf_vs_std_of_constituents": round(corr_std, 4),
-            "sign_agreement_corr": round(sign_corr, 4) if not np.isnan(sign_corr) else None,
+            "sign_agreement_corr": round(sign_corr, 4)
+            if not np.isnan(sign_corr)
+            else None,
             "lead_lag": lead_lag,
             "max_lead_lag": max(lead_lag.values()) if lead_lag else None,
             "best_lag": max(lead_lag, key=lead_lag.get) if lead_lag else None,
         }
         results[industry_name] = industry_result
 
-        linkage = "STRONG" if abs(corr_mean) > 0.5 else "MODERATE" if abs(corr_mean) > 0.3 else "WEAK"
+        linkage = (
+            "STRONG"
+            if abs(corr_mean) > 0.5
+            else "MODERATE"
+            if abs(corr_mean) > 0.3
+            else "WEAK"
+        )
         print(f"  ETF↔Mean momentum corr: {corr_mean:.4f} ({linkage})")
         print(f"  ETF↔Median momentum corr: {corr_median:.4f}")
-        print(f"  ETF↔Top10% momentum corr: {corr_top10:.4f}" if not np.isnan(corr_top10) else "")
-        print(f"  Sign agreement corr: {sign_corr:.4f}" if not np.isnan(sign_corr) else "")
-        print(f"  Best lead/lag: {max(lead_lag, key=lead_lag.get) if lead_lag else 'N/A'} ({max(lead_lag.values()) if lead_lag else 'N/A'})")
+        print(
+            f"  ETF↔Top10% momentum corr: {corr_top10:.4f}"
+            if not np.isnan(corr_top10)
+            else ""
+        )
+        print(
+            f"  Sign agreement corr: {sign_corr:.4f}" if not np.isnan(sign_corr) else ""
+        )
+        print(
+            f"  Best lead/lag: {max(lead_lag, key=lead_lag.get) if lead_lag else 'N/A'} ({max(lead_lag.values()) if lead_lag else 'N/A'})"
+        )
 
     # 5. Generate report
     report_lines = [
@@ -324,28 +386,72 @@ def main():
 
     # Summary table
     header = f"| {'Industry':<10} | {'ETF':<12} | {'N_const':>5} | {'ρ_mean':>7} | {'ρ_median':>7} | {'ρ_top10%':>7} | {'ρ_std':>7} | {'SignAgree':>8} | {'BestLag':>7} | {'Linkage':<10} |"
-    sep = "|" + "-" * 12 + "|" + "-" * 14 + "|" + "-" * 7 + "|" + "-" * 9 + "|" + "-" * 9 + "|" + "-" * 9 + "|" + "-" * 9 + "|" + "-" * 10 + "|" + "-" * 9 + "|" + "-" * 12 + "|"
+    sep = (
+        "|"
+        + "-" * 12
+        + "|"
+        + "-" * 14
+        + "|"
+        + "-" * 7
+        + "|"
+        + "-" * 9
+        + "|"
+        + "-" * 9
+        + "|"
+        + "-" * 9
+        + "|"
+        + "-" * 9
+        + "|"
+        + "-" * 10
+        + "|"
+        + "-" * 9
+        + "|"
+        + "-" * 12
+        + "|"
+    )
     report_lines.append(header)
     report_lines.append(sep)
 
-    sorted_industries = sorted(results.items(), key=lambda x: abs(x[1]["corr_etf_vs_mean_of_constituents"]), reverse=True)
+    sorted_industries = sorted(
+        results.items(),
+        key=lambda x: abs(x[1]["corr_etf_vs_mean_of_constituents"]),
+        reverse=True,
+    )
     for name, r in sorted_industries:
-        linkage = "STRONG" if abs(r["corr_etf_vs_mean_of_constituents"]) > 0.5 else "MODERATE" if abs(r["corr_etf_vs_mean_of_constituents"]) > 0.3 else "WEAK"
+        linkage = (
+            "STRONG"
+            if abs(r["corr_etf_vs_mean_of_constituents"]) > 0.5
+            else "MODERATE"
+            if abs(r["corr_etf_vs_mean_of_constituents"]) > 0.3
+            else "WEAK"
+        )
         r_mean = f"{r['corr_etf_vs_mean_of_constituents']:.4f}"
         r_med = f"{r['corr_etf_vs_median_of_constituents']:.4f}"
-        r_top = f"{r['corr_etf_vs_top10pct_of_constituents']:.4f}" if r["corr_etf_vs_top10pct_of_constituents"] is not None else "N/A"
+        r_top = (
+            f"{r['corr_etf_vs_top10pct_of_constituents']:.4f}"
+            if r["corr_etf_vs_top10pct_of_constituents"] is not None
+            else "N/A"
+        )
         r_std = f"{r['corr_etf_vs_std_of_constituents']:.4f}"
-        sign = f"{r['sign_agreement_corr']:.4f}" if r["sign_agreement_corr"] is not None else "N/A"
+        sign = (
+            f"{r['sign_agreement_corr']:.4f}"
+            if r["sign_agreement_corr"] is not None
+            else "N/A"
+        )
         lag = f"{r['best_lag']}" if r["best_lag"] else "N/A"
-        report_lines.append(f"| {name:<10} | {r['etf_code']:<12} | {r['n_constituents_with_data']:>5} | {r_mean:>7} | {r_med:>7} | {r_top:>7} | {r_std:>7} | {sign:>8} | {lag:>7} | {linkage:<10} |")
+        report_lines.append(
+            f"| {name:<10} | {r['etf_code']:<12} | {r['n_constituents_with_data']:>5} | {r_mean:>7} | {r_med:>7} | {r_top:>7} | {r_std:>7} | {sign:>8} | {lag:>7} | {linkage:<10} |"
+        )
 
-    report_lines.extend([
-        "",
-        "---",
-        "",
-        "## Detailed Results by Industry",
-        "",
-    ])
+    report_lines.extend(
+        [
+            "",
+            "---",
+            "",
+            "## Detailed Results by Industry",
+            "",
+        ]
+    )
 
     # Sort by correlation strength for commentary
     strong_linkage = []
@@ -362,7 +468,9 @@ def main():
 
     report_lines.append("### Linkage Strength Summary")
     report_lines.append("")
-    report_lines.append("**Strong linkage (|ρ| > 0.5):** ETF momentum closely tracks constituent momentum")
+    report_lines.append(
+        "**Strong linkage (|ρ| > 0.5):** ETF momentum closely tracks constituent momentum"
+    )
     if strong_linkage:
         for name, corr in strong_linkage:
             report_lines.append(f"- **{name}** (ρ = {corr:.4f})")
@@ -370,7 +478,9 @@ def main():
         report_lines.append("- *None*")
 
     report_lines.append("")
-    report_lines.append("**Moderate linkage (0.3 < |ρ| ≤ 0.5):** ETF and constituents share meaningful momentum")
+    report_lines.append(
+        "**Moderate linkage (0.3 < |ρ| ≤ 0.5):** ETF and constituents share meaningful momentum"
+    )
     if moderate_linkage:
         for name, corr in moderate_linkage:
             report_lines.append(f"- **{name}** (ρ = {corr:.4f})")
@@ -378,7 +488,9 @@ def main():
         report_lines.append("- *None*")
 
     report_lines.append("")
-    report_lines.append("**Weak linkage (|ρ| ≤ 0.3):** ETF momentum diverges from constituents — potential alpha source")
+    report_lines.append(
+        "**Weak linkage (|ρ| ≤ 0.3):** ETF momentum diverges from constituents — potential alpha source"
+    )
     if weak_linkage:
         for name, corr in weak_linkage:
             report_lines.append(f"- **{name}** (ρ = {corr:.4f})")
@@ -388,13 +500,21 @@ def main():
     report_lines.append("")
     report_lines.append("### α-Source Analysis")
     report_lines.append("")
-    report_lines.append("Industries where ETF momentum ≠ constituent momentum suggest either:")
-    report_lines.append("1. ETF is driven by non-constituent factors (leverage, flows, derivative arbitrage)")
-    report_lines.append("2. Constituent momentum is diffuse / negative-sum — ETF represents a different exposure")
+    report_lines.append(
+        "Industries where ETF momentum ≠ constituent momentum suggest either:"
+    )
+    report_lines.append(
+        "1. ETF is driven by non-constituent factors (leverage, flows, derivative arbitrage)"
+    )
+    report_lines.append(
+        "2. Constituent momentum is diffuse / negative-sum — ETF represents a different exposure"
+    )
     report_lines.append("")
     report_lines.append("**Most exploitable for α:**")
     for name, corr in weak_linkage:
-        report_lines.append(f"- **{name}**: ρ = {corr:.4f} — stock-level selection may outperform ETF timing")
+        report_lines.append(
+            f"- **{name}**: ρ = {corr:.4f} — stock-level selection may outperform ETF timing"
+        )
     if not weak_linkage:
         report_lines.append("- None (all industries have moderate-to-strong linkage)")
 
@@ -413,9 +533,15 @@ def main():
     report_lines.append("")
     report_lines.append("| Scenario | Recommendation |")
     report_lines.append("|----------|---------------|")
-    report_lines.append("| Strong linkage (|ρ| > 0.5) | ETF momentum ≈ constituent momentum. OK to substitute. |")
-    report_lines.append("| Moderate linkage (0.3 < |ρ| ≤ 0.5) | Partial substitution possible. Add constituent dispersion as alpha. |")
-    report_lines.append("| Weak linkage (|ρ| ≤ 0.3) | Do NOT substitute. Build separate stock-level and ETF-level factors. |")
+    report_lines.append(
+        "| Strong linkage (|ρ| > 0.5) | ETF momentum ≈ constituent momentum. OK to substitute. |"
+    )
+    report_lines.append(
+        "| Moderate linkage (0.3 < |ρ| ≤ 0.5) | Partial substitution possible. Add constituent dispersion as alpha. |"
+    )
+    report_lines.append(
+        "| Weak linkage (|ρ| ≤ 0.3) | Do NOT substitute. Build separate stock-level and ETF-level factors. |"
+    )
 
     report = "\n".join(report_lines)
 
@@ -430,19 +556,35 @@ def main():
     print(f"JSON written to {json_path}")
 
     # Print summary
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("SUMMARY TABLE")
     print(header)
     print(sep)
     for name, r in sorted_industries:
-        linkage = "STRONG" if abs(r["corr_etf_vs_mean_of_constituents"]) > 0.5 else "MODERATE" if abs(r["corr_etf_vs_mean_of_constituents"]) > 0.3 else "WEAK"
+        linkage = (
+            "STRONG"
+            if abs(r["corr_etf_vs_mean_of_constituents"]) > 0.5
+            else "MODERATE"
+            if abs(r["corr_etf_vs_mean_of_constituents"]) > 0.3
+            else "WEAK"
+        )
         r_mean = f"{r['corr_etf_vs_mean_of_constituents']:.4f}"
         r_med = f"{r['corr_etf_vs_median_of_constituents']:.4f}"
-        r_top = f"{r['corr_etf_vs_top10pct_of_constituents']:.4f}" if r["corr_etf_vs_top10pct_of_constituents"] is not None else "N/A"
+        r_top = (
+            f"{r['corr_etf_vs_top10pct_of_constituents']:.4f}"
+            if r["corr_etf_vs_top10pct_of_constituents"] is not None
+            else "N/A"
+        )
         r_std = f"{r['corr_etf_vs_std_of_constituents']:.4f}"
-        sign = f"{r['sign_agreement_corr']:.4f}" if r["sign_agreement_corr"] is not None else "N/A"
+        sign = (
+            f"{r['sign_agreement_corr']:.4f}"
+            if r["sign_agreement_corr"] is not None
+            else "N/A"
+        )
         lag = f"{r['best_lag']}" if r["best_lag"] else "N/A"
-        print(f"| {name:<10} | {r['etf_code']:<12} | {r['n_constituents_with_data']:>5} | {r_mean:>7} | {r_med:>7} | {r_top:>7} | {r_std:>7} | {sign:>8} | {lag:>7} | {linkage:<10} |")
+        print(
+            f"| {name:<10} | {r['etf_code']:<12} | {r['n_constituents_with_data']:>5} | {r_mean:>7} | {r_med:>7} | {r_top:>7} | {r_std:>7} | {sign:>8} | {lag:>7} | {linkage:<10} |"
+        )
 
     return results
 

@@ -43,7 +43,9 @@ class _FakePro:
     def ths_member(self, **kwargs):
         code = kwargs.get("ts_code", "")
         self.member_calls.append(code)
-        return pd.DataFrame({"ts_code": [code], "con_code": ["000001.SZ"], "in_date": ["20240101"]})
+        return pd.DataFrame(
+            {"ts_code": [code], "con_code": ["000001.SZ"], "in_date": ["20240101"]}
+        )
 
 
 def test_fetch_protocol_accepts_manager():

@@ -34,10 +34,13 @@ logger = logging.getLogger("phase2b")
 def _resolve_pool_symbols(pool_name: str, date: str) -> list[str]:
     """从命名池解析股票列表。"""
     from analysis_v2.core.symbols import get_stock_pool
+
     return get_stock_pool(pool_name, date=date)
 
 
-def run_backfill(start_date: str, end_date: str, window_months: int = 6, workers: int = 2):
+def run_backfill(
+    start_date: str, end_date: str, window_months: int = 6, workers: int = 2
+):
     """对指定日期范围运行 factor_batch 回填。"""
     from analysis_v2.factor_batch.pipeline import run as pipeline_run
     from analysis_v2.factor_batch.types import BatchConfig
@@ -64,7 +67,10 @@ def run_backfill(start_date: str, end_date: str, window_months: int = 6, workers
 
     logger.info(
         "Phase 2b: %s ~ %s → %d windows (~%d months each), skip_factors=%s",
-        start_date, end_date, len(windows), window_months or total_months,
+        start_date,
+        end_date,
+        len(windows),
+        window_months or total_months,
         sorted(BAD_FACTORS),
     )
 
@@ -86,13 +92,20 @@ def run_backfill(start_date: str, end_date: str, window_months: int = 6, workers
         elapsed = time.time() - t0
         logger.info(
             "Window %d done: status=%s, dates=%d/%d, factors=%d, elapsed=%.1fs",
-            i + 1, result.status,
-            result.dates_processed, result.dates_total,
-            result.factors_total, elapsed,
+            i + 1,
+            result.status,
+            result.dates_processed,
+            result.dates_total,
+            result.factors_total,
+            elapsed,
         )
 
         if result.failed_factor_names:
-            logger.warning("Window %d failed factors: %s", i + 1, sorted(result.failed_factor_names))
+            logger.warning(
+                "Window %d failed factors: %s",
+                i + 1,
+                sorted(result.failed_factor_names),
+            )
         if result.errors:
             logger.warning("Window %d errors (%d):", i + 1, len(result.errors))
             for err in result.errors[:5]:
@@ -106,8 +119,12 @@ def run_backfill(start_date: str, end_date: str, window_months: int = 6, workers
 
 def main():
     parser = argparse.ArgumentParser(description="Phase 2b: 2017-2023 因子回填")
-    parser.add_argument("--year", type=str, default=None, help="单年（如 2017），不指定则全量 2017-2023")
-    parser.add_argument("--window-months", type=int, default=6, help="每窗月数（默认 6）")
+    parser.add_argument(
+        "--year", type=str, default=None, help="单年（如 2017），不指定则全量 2017-2023"
+    )
+    parser.add_argument(
+        "--window-months", type=int, default=6, help="每窗月数（默认 6）"
+    )
     parser.add_argument("--workers", type=int, default=2, help="并行度（默认 2）")
     args = parser.parse_args()
 

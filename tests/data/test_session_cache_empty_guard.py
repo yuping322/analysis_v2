@@ -29,10 +29,14 @@ class _BaseDS:
     def __init__(self) -> None:
         self.calls = 0
 
-    def get_stock_daily(self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"):
+    def get_stock_daily(
+        self, symbol, start_date=None, end_date=None, count=None, adjust="qfq"
+    ):
         self.calls += 1
         idx = pd.to_datetime(["2025-01-02", "2025-01-03", "2025-01-06"])
-        return pd.DataFrame({"close": [10.0, 10.5, 11.0], "symbol": str(symbol)}, index=idx)
+        return pd.DataFrame(
+            {"close": [10.0, 10.5, 11.0], "symbol": str(symbol)}, index=idx
+        )
 
     def __getattr__(self, name):
         def _empty(*a, **k):
@@ -43,13 +47,17 @@ class _BaseDS:
 
 @pytest.fixture
 def ds():
-    s = SessionDataSource(base_ds=_BaseDS(), symbols=["000001.SZ"], end_date="2025-12-31")
+    s = SessionDataSource(
+        base_ds=_BaseDS(), symbols=["000001.SZ"], end_date="2025-12-31"
+    )
     yield s
     s.clear()
 
 
 def _rows(ds_, **kw):
-    df = ds_.get_stock_daily("000001.SZ", start_date="2025-01-01", end_date="2025-12-31", **kw)
+    df = ds_.get_stock_daily(
+        "000001.SZ", start_date="2025-01-01", end_date="2025-12-31", **kw
+    )
     return 0 if df is None else len(df)
 
 
@@ -58,8 +66,7 @@ def test_repeated_calls_return_same_rows(ds):
     got = [_rows(ds) for _ in range(3)]
     assert got[0] > 0, "第一次就取不到数，夹具有问题"
     assert len(set(got)) == 1, (
-        f"同一个查询连续三次返回了不同结果 {got}——"
-        "空表负缓存又把底层兜底堵死了"
+        f"同一个查询连续三次返回了不同结果 {got}——空表负缓存又把底层兜底堵死了"
     )
 
 

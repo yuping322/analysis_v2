@@ -71,12 +71,13 @@ class MomentumDecompositionFactor(FactorBase):
     min_history = 60
     error_policy = "tolerant"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
-        raise NotImplementedError(
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        msg = (
             "MomentumDecomposition 需要全市场横截面数据，单只股票无法计算。"
             " 请使用 compute_batch(symbols=[...]) 获取全市场截面计算结果。"
+        )
+        raise NotImplementedError(
+            msg
         )
 
     def compute_batch(
@@ -91,7 +92,12 @@ class MomentumDecompositionFactor(FactorBase):
         from analysis_v2.factors._vectorize import get_or_create_ctx
 
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
             **kwargs,
         )
         if ctx is None or ctx.daily is None or ctx.daily.empty:
@@ -126,16 +132,23 @@ class MomentumDecompositionFactor(FactorBase):
         daily["Vol_after_night"] = daily["high"] / daily["open"] - 1.0
 
         # 换手率变化
-        daily["turnover_rate_20ma"] = daily.groupby("symbol")["turnover_rate"].transform(
-            lambda x: x.rolling(20, min_periods=10).mean()
-        )
+        daily["turnover_rate_20ma"] = daily.groupby("symbol")[
+            "turnover_rate"
+        ].transform(lambda x: x.rolling(20, min_periods=10).mean())
         daily["turnover_rate_change"] = (
             daily["turnover_rate"] / daily["turnover_rate_20ma"] - 1.0
         )
 
         # ── 2. 横截面均值（按日期 groupby）────────────────
-        cs_cols = ["ret_20", "ret_in_day", "ret_between_day", "Vol_between_day",
-                   "Vol_in_day", "Vol_after_night", "turnover_rate_change"]
+        cs_cols = [
+            "ret_20",
+            "ret_in_day",
+            "ret_between_day",
+            "Vol_between_day",
+            "Vol_in_day",
+            "Vol_after_night",
+            "turnover_rate_change",
+        ]
         for col in cs_cols:
             daily[f"{col}_cs_mean"] = daily.groupby("date")[col].transform("mean")
             daily[f"{col}_cs_std"] = daily.groupby("date")[col].transform("std")
@@ -155,8 +168,12 @@ class MomentumDecompositionFactor(FactorBase):
 
         # Cross-sectional 分位数（按日期）
         daily["vol_20_median"] = daily.groupby("date")["vol_20"].transform("median")
-        daily["vol_in_day_20_median"] = daily.groupby("date")["vol_in_day_20"].transform("median")
-        daily["turnover_20_median"] = daily.groupby("date")["turnover_20"].transform("median")
+        daily["vol_in_day_20_median"] = daily.groupby("date")[
+            "vol_in_day_20"
+        ].transform("median")
+        daily["turnover_20_median"] = daily.groupby("date")["turnover_20"].transform(
+            "median"
+        )
 
         # 条件标志：低波动/低换手 = 1
         daily["vol_20_flag"] = (daily["vol_20"] < daily["vol_20_median"]).astype(float)

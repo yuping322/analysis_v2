@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 DAILY_DIR = MARKET_DATA_DIR / "daily"
 QUARTERLY_DIR = MARKET_DATA_DIR / "quarterly"
 
+
 def _discover_table_locations() -> list[tuple[str, str]]:
     """Lazily discover table locations from disk, returning empty list if dirs don't exist."""
     locations = []
@@ -35,6 +36,7 @@ def _discover_table_locations() -> list[tuple[str, str]]:
             if d.is_dir():
                 locations.append((layer, d.name))
     return locations
+
 
 ALL_TABLE_LOCATIONS = _discover_table_locations()
 
@@ -80,8 +82,7 @@ def _collect_parquet_files(
         if not part_dir.exists():
             return []
         return sorted(p for p in part_dir.glob("*.parquet") if p.name != ".gitkeep")
-    files = sorted(p for p in table_path.rglob("*.parquet") if p.name != ".gitkeep")
-    return files
+    return sorted(p for p in table_path.rglob("*.parquet") if p.name != ".gitkeep")
 
 
 def _quote(s: str) -> str:
@@ -166,7 +167,7 @@ def _scan_table_impl(
         return {"table": table_name, "layer": layer, "error": f"null_query: {e}"}
 
     columns = {}
-    for c, n in zip(col_names, null_row):
+    for c, n in zip(col_names, null_row, strict=False):
         pct = round(n / total * 100, 2) if total > 0 else 0.0
         columns[c] = {"null_count": int(n), "null_pct": pct}
 

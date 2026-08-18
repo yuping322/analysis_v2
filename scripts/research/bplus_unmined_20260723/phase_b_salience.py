@@ -1,4 +1,5 @@
 """Phase B for salience STR on CSI1000 and 5d/10d forward returns."""
+
 from __future__ import annotations
 
 import sys

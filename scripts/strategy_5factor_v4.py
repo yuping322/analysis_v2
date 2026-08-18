@@ -24,7 +24,7 @@ warnings.filterwarnings("ignore")
 PROJECT = Path(__file__).resolve().parent.parent
 DATA = str(PROJECT / "data_cache")
 
-IS_START, IS_END   = "2020-01-02", "2025-12-31"
+IS_START, IS_END = "2020-01-02", "2025-12-31"
 OOS_START, OOS_END = "2026-01-05", "2026-07-01"
 
 
@@ -54,7 +54,9 @@ def load_index_data(start, end):
     con.close()
     # Pivot to columns
     piv = idx.pivot_table(index="d", columns="index_code", values="close")
-    piv.columns = ["csi500", "csi300"] if "000300.SH" in piv.columns else list(piv.columns)
+    piv.columns = (
+        ["csi500", "csi300"] if "000300.SH" in piv.columns else list(piv.columns)
+    )
     piv = piv.reset_index().sort_values("d")
     # Compute regime signals
     piv["csi300_ma60"] = piv["csi300"].rolling(60, min_periods=20).mean()
@@ -130,7 +132,7 @@ def compute_signals(df, idx):
     REGIME_MULT = {
         "NORMAL": {"volume": +1.0, "cap": +1.0, "mom": -1.0},
         "STRESS": {"volume": +0.5, "cap": -0.5, "mom": +0.5},
-        "CRASH":  {"volume": +0.8, "cap": -1.0, "mom": +1.0},
+        "CRASH": {"volume": +0.8, "cap": -1.0, "mom": +1.0},
     }
 
     sig_dfs = []
@@ -147,14 +149,16 @@ def compute_signals(df, idx):
         g = grp.copy()
 
         # Raw z-scores (no direction flip yet)
-        z_volume = -cross_z(np.log(np.maximum(g["vol_ma20"], 1e-10) / np.maximum(g["vol_ma120"], 1e-10)))
-        z_cap    = -cross_z(np.log(np.maximum(g["market_cap"].values, 1e-6)))
-        z_mom    = cross_z(g["ret_20d"].values)
+        z_volume = -cross_z(
+            np.log(np.maximum(g["vol_ma20"], 1e-10) / np.maximum(g["vol_ma120"], 1e-10))
+        )
+        z_cap = -cross_z(np.log(np.maximum(g["market_cap"].values, 1e-6)))
+        z_mom = cross_z(g["ret_20d"].values)
 
         # Apply regime-conditioned multipliers
         g["z_volume"] = z_volume * mult["volume"]
-        g["z_cap"]    = z_cap    * mult["cap"]
-        g["z_mom"]    = z_mom    * mult["mom"]
+        g["z_cap"] = z_cap * mult["cap"]
+        g["z_mom"] = z_mom * mult["mom"]
 
         # Equal-weight composite
         g["composite"] = (g["z_volume"] + g["z_cap"] + g["z_mom"]) / 3.0
@@ -162,7 +166,10 @@ def compute_signals(df, idx):
         sig_dfs.append(g[["d", "symbol", "composite", "ret_fwd"]])
 
     result = pd.concat(sig_dfs, ignore_index=True)
-    print(f"    Regime mix: NORMAL={reg_counts['NORMAL']} STRESS={reg_counts['STRESS']} CRASH={reg_counts['CRASH']}", flush=True)
+    print(
+        f"    Regime mix: NORMAL={reg_counts['NORMAL']} STRESS={reg_counts['STRESS']} CRASH={reg_counts['CRASH']}",
+        flush=True,
+    )
     print(f"    {result.d.nunique()} dates, {len(result):,} rows", flush=True)
     return result
 
@@ -171,7 +178,7 @@ def evaluate(signals, label=""):
     """IC + quintile long-short with vol scaling."""
     ics, ls_rets = [], []
 
-    for date, grp in signals.groupby("d", sort=True):
+    for _date, grp in signals.groupby("d", sort=True):
         if len(grp) < 80:
             continue
         c = grp["composite"].values
@@ -199,13 +206,17 @@ def evaluate(signals, label=""):
     ls_s = np.nanstd(ls_scaled) * np.sqrt(252)
     sr = ls_m / ls_s if ls_s > 0 else 0.0
     ls_ann_raw = np.nanmean(ls_arr) * 252
-    sr_raw = ls_ann_raw / (np.nanstd(ls_arr) * np.sqrt(252)) if np.nanstd(ls_arr) > 0 else 0.0
+    sr_raw = (
+        ls_ann_raw / (np.nanstd(ls_arr) * np.sqrt(252))
+        if np.nanstd(ls_arr) > 0
+        else 0.0
+    )
     cum = np.nancumsum(ls_scaled)
     dd = float(np.max(np.maximum.accumulate(cum) - cum))
 
     # Q1/Q5 returns (raw)
     q1_ls, q5_ls = [], []
-    for date, grp in signals.groupby("d", sort=True):
+    for _date, grp in signals.groupby("d", sort=True):
         if len(grp) < 80:
             continue
         c = grp["composite"].values
@@ -217,28 +228,35 @@ def evaluate(signals, label=""):
         q5_ls.append(r[q == 4].mean())
 
     dates_str = f"{signals.d.min().strftime('%Y-%m-%d')} → {signals.d.max().strftime('%Y-%m-%d')}"
-    print(f"\n{'='*55}")
+    print(f"\n{'=' * 55}")
     print(f"  {label}")
-    print(f"{'='*55}")
+    print(f"{'=' * 55}")
     print(f"  Period:  {dates_str}")
     print(f"  Dates:   {len(ics)}")
-    print(f"  Mean IC: {ic_a:.4f}  IR={ir_v:.3f}  {(np.array(ics)>0).mean():.1%} >0")
+    print(f"  Mean IC: {ic_a:.4f}  IR={ir_v:.3f}  {(np.array(ics) > 0).mean():.1%} >0")
     print(f"  LS Scaled Ann: {ls_m:.2%}  Sharpe={sr:.3f}")
     print(f"  LS Raw Ann:    {ls_ann_raw:.2%}  Raw Sharpe={sr_raw:.3f}")
-    print(f"  LS WinRate: {(np.array(ls_rets)>0).mean():.1%}  MaxDD={dd:.2%}")
-    print(f"  Q1(short): {np.nanmean(q1_ls)*252:.2%}  Q5(long): {np.nanmean(q5_ls)*252:.2%}")
-
-    return dict(
-        strategy=label, period=dates_str, n_dates=len(ics),
-        mean_ic=round(float(ic_a), 4), ic_ir=round(float(ir_v), 3),
-        ic_pos_pct=round(float((np.array(ics) > 0).mean()), 4),
-        ls_ann_scaled=round(float(ls_m), 6), ls_sharpe_scaled=round(float(sr), 4),
-        ls_ann_raw=round(float(ls_ann_raw), 6), ls_sharpe_raw=round(float(sr_raw), 4),
-        ls_win_rate=round(float((np.array(ls_rets) > 0).mean()), 4),
-        ls_max_dd=round(float(dd), 6),
-        q1_ann_return=round(float(np.nanmean(q1_ls)*252), 6),
-        q5_ann_return=round(float(np.nanmean(q5_ls)*252), 6),
+    print(f"  LS WinRate: {(np.array(ls_rets) > 0).mean():.1%}  MaxDD={dd:.2%}")
+    print(
+        f"  Q1(short): {np.nanmean(q1_ls) * 252:.2%}  Q5(long): {np.nanmean(q5_ls) * 252:.2%}"
     )
+
+    return {
+        "strategy": label,
+        "period": dates_str,
+        "n_dates": len(ics),
+        "mean_ic": round(float(ic_a), 4),
+        "ic_ir": round(float(ir_v), 3),
+        "ic_pos_pct": round(float((np.array(ics) > 0).mean()), 4),
+        "ls_ann_scaled": round(float(ls_m), 6),
+        "ls_sharpe_scaled": round(float(sr), 4),
+        "ls_ann_raw": round(float(ls_ann_raw), 6),
+        "ls_sharpe_raw": round(float(sr_raw), 4),
+        "ls_win_rate": round(float((np.array(ls_rets) > 0).mean()), 4),
+        "ls_max_dd": round(float(dd), 6),
+        "q1_ann_return": round(float(np.nanmean(q1_ls) * 252), 6),
+        "q5_ann_return": round(float(np.nanmean(q5_ls) * 252), 6),
+    }
 
 
 def main():
@@ -270,11 +288,11 @@ def main():
     del df_oos, idx_oos
     r_oos = evaluate(sig_oos, "OOS (2026-H1)")
 
-    result = dict(in_sample=r_is, out_of_sample=r_oos)
+    result = {"in_sample": r_is, "out_of_sample": r_oos}
     out_file = out_dir / "strategy_5factor_v4_result.json"
     with open(out_file, "w") as f:
         json.dump(result, f, indent=2, ensure_ascii=False)
-    print(f"\nSaved: {out_file}  ({time.time()-t0:.0f}s)")
+    print(f"\nSaved: {out_file}  ({time.time() - t0:.0f}s)")
     print("Done!")
 
 

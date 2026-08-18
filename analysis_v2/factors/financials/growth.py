@@ -1,6 +1,7 @@
 """
 基础财务因子子模块
 """
+
 from __future__ import annotations
 
 import logging
@@ -16,6 +17,7 @@ from ._utils import (
 )
 
 logger = logging.getLogger(__name__)
+
 
 @FactorRegistry.register(
     "inc_revenue_yoy", aliases=["inc_revenue_year_on_year", "营收同比增长%"]
@@ -79,6 +81,7 @@ class IncRevenueYOYFactor(FactorBase):
         )
         result = ctx.fin_yoy("operating_revenue") * 100
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "inc_total_revenue_yoy", aliases=["inc_total_revenue_year_on_year"]
@@ -151,7 +154,9 @@ class IncTotalRevenueYOYFactor(FactorBase):
         )
 
         decum = _decumulate_quarterly(revenue, gl, ng, ctx.report_months, np.nan)
-        lagged = group_shift_n_periods(decum, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+        lagged = group_shift_n_periods(decum, gl, ng, ctx.report_months, 4).to_numpy(
+            dtype=float
+        )
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(lagged) > 1e-12,
@@ -159,6 +164,7 @@ class IncTotalRevenueYOYFactor(FactorBase):
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("net_asset_growth_rate", aliases=["净资产增长率"])
 class NetAssetGrowthRateFactor(FactorBase):
@@ -194,6 +200,7 @@ class NetAssetGrowthRateFactor(FactorBase):
             series = series.tail(count)
 
         return series
+
 
 @FactorRegistry.register(
     "short_term_predicted_earnings_growth",
@@ -289,6 +296,7 @@ class ShortTermPredictedEarningsGrowthFactor(FactorBase):
             last_actual_valid[valid]
         )
         return vec_to_wide(growth, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "long_term_predicted_earnings_growth",

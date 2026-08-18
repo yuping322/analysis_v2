@@ -51,9 +51,7 @@ class TestCompatAfterReadSchema:
             "pb_ratio": "float64",
             "market_cap": "float64",
         }
-        result = compat_after_read(
-            df, schema=schema, primary_key=["symbol", "date"]
-        )
+        result = compat_after_read(df, schema=schema, primary_key=["symbol", "date"])
 
         for col in ("pe_ratio", "pb_ratio", "market_cap"):
             assert col in result.columns, f"schema column {col} not injected"
@@ -144,9 +142,7 @@ class TestCompatAfterReadSchema:
         df = pd.DataFrame(
             {
                 "symbol": ["A", "A", "B"],
-                "date": pd.to_datetime(
-                    ["2026-01-04", "2026-01-04", "2026-01-04"]
-                ),
+                "date": pd.to_datetime(["2026-01-04", "2026-01-04", "2026-01-04"]),
                 "v": [1.0, 2.0, 3.0],
             }
         )
@@ -212,8 +208,7 @@ class TestDuckDBTableSchemaResolver:
     def test_infer_schema_handles_partition_dir(self) -> None:
         """path.parent 为 ``date=...``，应回退到 ``date=.../..``。"""
         p = Path(
-            "/data/market_data/daily/finance_indicators"
-            "/date=2026-01-04/data.parquet"
+            "/data/market_data/daily/finance_indicators/date=2026-01-04/data.parquet"
         )
         schema = _infer_schema_from_path(p)
         # finance_indicators 不一定注册；只验证回退不会抛
@@ -246,9 +241,7 @@ class TestFactorStoreCrossPartitionSchema:
         df.to_parquet(target, index=False)
         return target
 
-    def test_range_read_concatenates_drifting_partitions(
-        self, tmp_path: Path
-    ) -> None:
+    def test_range_read_concatenates_drifting_partitions(self, tmp_path: Path) -> None:
         store = FactorStore(tmp_path)
 
         # ── 日期 A：全 schema 列 ──
@@ -257,9 +250,7 @@ class TestFactorStoreCrossPartitionSchema:
         df_full = pd.DataFrame(
             {
                 "symbol": ["000001.SZ", "000002.SZ"],
-                "date": pd.to_datetime(
-                    ["2026-01-04", "2026-01-04"]
-                ),
+                "date": pd.to_datetime(["2026-01-04", "2026-01-04"]),
                 "factor_a": [1.0, 2.0],
                 "factor_b": [3.0, 4.0],
             }
@@ -272,9 +263,7 @@ class TestFactorStoreCrossPartitionSchema:
         df_drift = pd.DataFrame(
             {
                 "symbol": ["000001.SZ", "000003.SZ"],
-                "date": pd.to_datetime(
-                    ["2026-01-05", "2026-01-05"]
-                ),
+                "date": pd.to_datetime(["2026-01-05", "2026-01-05"]),
                 "factor_a": [5.0, 6.0],
                 # 缺 factor_b
             }
@@ -282,9 +271,7 @@ class TestFactorStoreCrossPartitionSchema:
         self._write_raw(store, d2, "factors.parquet", df_drift)
 
         # ── 跨区间读，期望两边列集合对齐 ──
-        result = store.read_range(
-            "2026-01-04", "2026-01-05", category="factors"
-        )
+        result = store.read_range("2026-01-04", "2026-01-05", category="factors")
 
         assert "factor_a" in result.columns
         assert "factor_b" in result.columns, (
@@ -303,9 +290,7 @@ class TestFactorStoreCrossPartitionSchema:
                 "factor_b filled with NaN by read-side defense"
             )
 
-    def test_single_partition_preserves_factor_columns(
-        self, tmp_path: Path
-    ) -> None:
+    def test_single_partition_preserves_factor_columns(self, tmp_path: Path) -> None:
         """没有 schema drift 时，read() 不应丢弃磁盘上的因子列。"""
         store = FactorStore(tmp_path)
 

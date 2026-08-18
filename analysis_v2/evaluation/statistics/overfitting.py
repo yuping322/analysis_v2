@@ -11,8 +11,8 @@ warnings.warn(
     stacklevel=2,
 )
 
-from analysis_v2.evaluation.statistics.robustness.overfitting import *  # noqa: E402, F403
-from analysis_v2.evaluation.statistics.robustness.overfitting import (  # noqa: E402,F401
+from analysis_v2.evaluation.statistics.robustness.overfitting import *  # noqa: F403
+from analysis_v2.evaluation.statistics.robustness.overfitting import (  # noqa: F401
     OverfittingDetector,
     purged_kfold_cv,
 )

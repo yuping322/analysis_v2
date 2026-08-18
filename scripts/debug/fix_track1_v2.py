@@ -20,7 +20,9 @@ from analysis_v2.evaluation.reporting.factor_report import FactorReport
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 HTML_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "html"
 LOG_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "logs"
-SUMMARY_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+SUMMARY_DIR = (
+    PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+)
 RESULTS_TSV = SUMMARY_DIR / "results.tsv"
 MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
 FIXABLE_TSV = PROJECT_ROOT / "data_cache" / "temp" / "fixable_factors.tsv"
@@ -68,7 +70,9 @@ def load_close_from_market(dates: list[str]) -> pd.DataFrame:
     return close_df.astype(float)
 
 
-def find_densest_window(panel: pd.DataFrame, target_days: int = 252, min_dates: int = 30) -> tuple[str, str, int]:
+def find_densest_window(
+    panel: pd.DataFrame, target_days: int = 252, min_dates: int = 30
+) -> tuple[str, str, int]:
     """Find densest contiguous window of target_days trading days.
     Returns (start, end, n_valid_dates_in_window).
     """
@@ -97,7 +101,9 @@ def find_densest_window(panel: pd.DataFrame, target_days: int = 252, min_dates: 
     return (start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"), int(valid_n))
 
 
-def run_one_factor(cache: FactorCache, factor: str, data_start: str, data_end: str) -> tuple[str, int, float, str]:
+def run_one_factor(
+    cache: FactorCache, factor: str, data_start: str, data_end: str
+) -> tuple[str, int, float, str]:
     t0 = time.time()
     panel = cache.get(factor, data_start, data_end, ohlcv_fallback=False)
     if panel is None or panel.empty:
@@ -176,9 +182,13 @@ def main():
     cache = FactorCache()
     results = []
     for i, (factor, n_dates, data_start, data_end) in enumerate(fixable, 1):
-        print(f"\n[{i}/{len(fixable)}] {factor} ({n_dates} dates, {data_start}~{data_end})")
+        print(
+            f"\n[{i}/{len(fixable)}] {factor} ({n_dates} dates, {data_start}~{data_end})"
+        )
         try:
-            status, size_kb, elapsed, error = run_one_factor(cache, factor, data_start, data_end)
+            status, size_kb, elapsed, error = run_one_factor(
+                cache, factor, data_start, data_end
+            )
         except Exception as e:
             status, size_kb, elapsed, error = ("FAIL", 0, 0.0, f"Exception: {e}")
             traceback.print_exc()

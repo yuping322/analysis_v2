@@ -37,7 +37,9 @@ def _make_panel(seed: int = 7, n_dates: int = 300, n_symbols: int = 60):
     close = pd.DataFrame(
         np.exp(np.cumsum(log_ret, axis=0)) * 10.0, index=idx, columns=cols
     )
-    factor = pd.DataFrame(rng.uniform(0, 1, (n_dates, n_symbols)), index=idx, columns=cols)
+    factor = pd.DataFrame(
+        rng.uniform(0, 1, (n_dates, n_symbols)), index=idx, columns=cols
+    )
     return close, factor
 
 
@@ -76,9 +78,15 @@ def test_run_strategy_backtest_snapshot(panel, weights):
     close, _ = panel
     bt = run_strategy_backtest(weights, close, costs=DEFAULT_COSTS)
 
-    assert bt.result.total_return == pytest.approx(0.08224940365255229, rel=RTOL, abs=ATOL)
-    assert bt.result.sharpe_ratio == pytest.approx(0.7459554004307006, rel=RTOL, abs=ATOL)
-    assert bt.result.max_drawdown == pytest.approx(-0.06693210111524728, rel=RTOL, abs=ATOL)
+    assert bt.result.total_return == pytest.approx(
+        0.08224940365255229, rel=RTOL, abs=ATOL
+    )
+    assert bt.result.sharpe_ratio == pytest.approx(
+        0.7459554004307006, rel=RTOL, abs=ATOL
+    )
+    assert bt.result.max_drawdown == pytest.approx(
+        -0.06693210111524728, rel=RTOL, abs=ATOL
+    )
     assert bt.diagnostics["avg_turnover"] == pytest.approx(
         0.3306666666666667, rel=RTOL, abs=ATOL
     )

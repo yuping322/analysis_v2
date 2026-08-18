@@ -118,12 +118,24 @@ def hit_rate(signals: pd.Series, fwd_returns: pd.Series) -> dict:
         "buy_count": int(buy_total),
         "sell_count": int(sell_total),
         "buy_hit_rate": float(buy_hits.sum() / buy_total) if buy_total > 0 else np.nan,
-        "sell_hit_rate": float(sell_hits.sum() / sell_total) if sell_total > 0 else np.nan,
-        "buy_avg_return": float(fwd_returns[buy_mask].mean()) if buy_total > 0 else np.nan,
-        "sell_avg_return": float(fwd_returns[sell_mask].mean()) if sell_total > 0 else np.nan,
-        "keep_avg_return": float(fwd_returns[~(buy_mask | sell_mask)].mean()) if (~(buy_mask | sell_mask)).sum() > 0 else np.nan,
-        "buy_std_return": float(fwd_returns[buy_mask].std()) if buy_total > 0 else np.nan,
-        "sell_std_return": float(fwd_returns[sell_mask].std()) if sell_total > 0 else np.nan,
+        "sell_hit_rate": float(sell_hits.sum() / sell_total)
+        if sell_total > 0
+        else np.nan,
+        "buy_avg_return": float(fwd_returns[buy_mask].mean())
+        if buy_total > 0
+        else np.nan,
+        "sell_avg_return": float(fwd_returns[sell_mask].mean())
+        if sell_total > 0
+        else np.nan,
+        "keep_avg_return": float(fwd_returns[~(buy_mask | sell_mask)].mean())
+        if (~(buy_mask | sell_mask)).sum() > 0
+        else np.nan,
+        "buy_std_return": float(fwd_returns[buy_mask].std())
+        if buy_total > 0
+        else np.nan,
+        "sell_std_return": float(fwd_returns[sell_mask].std())
+        if sell_total > 0
+        else np.nan,
     }
 
 
@@ -141,14 +153,18 @@ def main():
     mid_date = close.index[len(close) // 2]
     print("Mid date:", mid_date)
     mid_close = close.loc[mid_date]
-    top_symbols = mid_close.dropna().sort_values(ascending=False).head(TOP_N).index.tolist()
+    top_symbols = (
+        mid_close.dropna().sort_values(ascending=False).head(TOP_N).index.tolist()
+    )
     print(f"Selected top {len(top_symbols)} stocks by close price at {mid_date.date()}")
 
     # Also load index data
     print("Loading index data…")
     import glob
 
-    index_files = sorted(glob.glob("data_cache/market_data/daily/index_daily/*/data.parquet"))
+    index_files = sorted(
+        glob.glob("data_cache/market_data/daily/index_daily/*/data.parquet")
+    )
     index_records = []
 
     s_dt, e_dt = pd.to_datetime(START), pd.to_datetime(END)
@@ -219,7 +235,9 @@ def main():
     print(f"Completed {len(df_stocks)} stocks")
 
     # ── Market cap deciles ────────────────────────────────────────────────
-    val = cache.load_meta_panel("stock_valuation", mid_date.strftime("%Y-%m-%d"), mid_date.strftime("%Y-%m-%d"))
+    val = cache.load_meta_panel(
+        "stock_valuation", mid_date.strftime("%Y-%m-%d"), mid_date.strftime("%Y-%m-%d")
+    )
     mid_str = mid_date.strftime("%Y-%m-%d")
     val_df = val[mid_str].copy()
     val_df["symbol"] = val_df["symbol"].str.lower()
@@ -228,7 +246,9 @@ def main():
 
     df_stocks["market_cap"] = df_stocks["symbol"].map(cap_map)
     df_stocks = df_stocks.dropna(subset=["market_cap"])
-    df_stocks["cap_decile"] = pd.qcut(df_stocks["market_cap"].rank(method="first"), 10, labels=range(1, 11))
+    df_stocks["cap_decile"] = pd.qcut(
+        df_stocks["market_cap"].rank(method="first"), 10, labels=range(1, 11)
+    )
 
     # ── Report ─────────────────────────────────────────────────────────────
     lines = []
@@ -244,10 +264,18 @@ def main():
     lines.append("")
     lines.append("| 指标 | 值 |")
     lines.append("|------|-----|")
-    lines.append(f"| 总信号日 | {idx_hr['buy_count']+idx_hr['sell_count']} |")
-    for k in ["buy_count", "sell_count", "buy_hit_rate", "sell_hit_rate",
-              "buy_avg_return", "sell_avg_return", "keep_avg_return",
-              "buy_std_return", "sell_std_return"]:
+    lines.append(f"| 总信号日 | {idx_hr['buy_count'] + idx_hr['sell_count']} |")
+    for k in [
+        "buy_count",
+        "sell_count",
+        "buy_hit_rate",
+        "sell_hit_rate",
+        "buy_avg_return",
+        "sell_avg_return",
+        "keep_avg_return",
+        "buy_std_return",
+        "sell_std_return",
+    ]:
         v = idx_hr[k]
         if isinstance(v, float):
             lines.append(f"| {k} | {v:.4f} |")
@@ -258,13 +286,21 @@ def main():
     # Stock aggregate
     lines.append("## 个股 RSRS 汇总统计")
     lines.append("")
-    for metric in ["buy_hit_rate", "sell_hit_rate", "buy_avg_return", "sell_avg_return",
-                   "keep_avg_return", "corr_rsrs_fwdret"]:
+    for metric in [
+        "buy_hit_rate",
+        "sell_hit_rate",
+        "buy_avg_return",
+        "sell_avg_return",
+        "keep_avg_return",
+        "corr_rsrs_fwdret",
+    ]:
         col = df_stocks[metric].dropna()
         if len(col) == 0:
             continue
-        lines.append(f"- **{metric}**: mean={col.mean():.4f}, median={col.median():.4f}, "
-                     f"std={col.std():.4f}, p25={col.quantile(0.25):.4f}, p75={col.quantile(0.75):.4f}")
+        lines.append(
+            f"- **{metric}**: mean={col.mean():.4f}, median={col.median():.4f}, "
+            f"std={col.std():.4f}, p25={col.quantile(0.25):.4f}, p75={col.quantile(0.75):.4f}"
+        )
     lines.append("")
 
     # Top/bottom by hit rate
@@ -272,8 +308,12 @@ def main():
     lines.append(f"### 买入信号命中率 Top {n_show}")
     lines.append("")
     top_buy = df_stocks.sort_values("buy_hit_rate", ascending=False).head(n_show)
-    lines.append("| 股票 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |")
-    lines.append("|------|-----------|-----------|-------------|-------------|-------------|")
+    lines.append(
+        "| 股票 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |"
+    )
+    lines.append(
+        "|------|-----------|-----------|-------------|-------------|-------------|"
+    )
     for _, r in top_buy.iterrows():
         lines.append(
             f"| {r['symbol']} | {r['buy_hit_rate']:.2%} | "
@@ -285,8 +325,12 @@ def main():
     lines.append(f"### 买入信号命中率 Bottom {n_show}")
     lines.append("")
     bot_buy = df_stocks.sort_values("buy_hit_rate", ascending=True).head(n_show)
-    lines.append("| 股票 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |")
-    lines.append("|------|-----------|-----------|-------------|-------------|-------------|")
+    lines.append(
+        "| 股票 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |"
+    )
+    lines.append(
+        "|------|-----------|-----------|-------------|-------------|-------------|"
+    )
     for _, r in bot_buy.iterrows():
         lines.append(
             f"| {r['symbol']} | {r['buy_hit_rate']:.2%} | "
@@ -299,8 +343,12 @@ def main():
     lines.append("## 按市值十分位分组")
     lines.append("")
     decile_groups = df_stocks.groupby("cap_decile")
-    lines.append("| 市值分位 | 股票数 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |")
-    lines.append("|---------|-------|-----------|-----------|-------------|-------------|-------------|")
+    lines.append(
+        "| 市值分位 | 股票数 | 买入命中率 | 卖出命中率 | 买入均值收益 | 卖出均值收益 | rsrs-fwd关联 |"
+    )
+    lines.append(
+        "|---------|-------|-----------|-----------|-------------|-------------|-------------|"
+    )
     for dec in range(1, 11):
         g = decile_groups.get_group(dec)
         label = "最小" if dec == 1 else ("最大" if dec == 10 else "")
@@ -319,11 +367,17 @@ def main():
     lines.append("")
     buy_pct = df_stocks["buy_count"] / df_stocks["signal_days"]
     sell_pct = df_stocks["sell_count"] / df_stocks["signal_days"]
-    lines.append(f"- **买入信号占比**: mean={buy_pct.mean():.2%}, median={buy_pct.median():.2%}, "
-                 f"min={buy_pct.min():.2%}, max={buy_pct.max():.2%}")
-    lines.append(f"- **卖出信号占比**: mean={sell_pct.mean():.2%}, median={sell_pct.median():.2%}, "
-                 f"min={sell_pct.min():.2%}, max={sell_pct.max():.2%}")
-    lines.append(f"- **指数买入占比**: {idx_hr['buy_count']/(idx_hr['buy_count']+idx_hr['sell_count']+max(1,(len(idx_rsrs)-idx_hr['buy_count']-idx_hr['sell_count']))):.2%}")
+    lines.append(
+        f"- **买入信号占比**: mean={buy_pct.mean():.2%}, median={buy_pct.median():.2%}, "
+        f"min={buy_pct.min():.2%}, max={buy_pct.max():.2%}"
+    )
+    lines.append(
+        f"- **卖出信号占比**: mean={sell_pct.mean():.2%}, median={sell_pct.median():.2%}, "
+        f"min={sell_pct.min():.2%}, max={sell_pct.max():.2%}"
+    )
+    lines.append(
+        f"- **指数买入占比**: {idx_hr['buy_count'] / (idx_hr['buy_count'] + idx_hr['sell_count'] + max(1, (len(idx_rsrs) - idx_hr['buy_count'] - idx_hr['sell_count']))):.2%}"
+    )
     lines.append("")
 
     # Summary
@@ -333,8 +387,12 @@ def main():
     idx_sell_hr = idx_hr["sell_hit_rate"]
     stock_buy_hr = df_stocks["buy_hit_rate"].mean()
     stock_sell_hr = df_stocks["sell_hit_rate"].mean()
-    lines.append(f"- **指数买入命中率**: {idx_buy_hr:.2%} | **个股平均买入命中率**: {stock_buy_hr:.2%}")
-    lines.append(f"- **指数卖出命中率**: {idx_sell_hr:.2%} | **个股平均卖出命中率**: {stock_sell_hr:.2%}")
+    lines.append(
+        f"- **指数买入命中率**: {idx_buy_hr:.2%} | **个股平均买入命中率**: {stock_buy_hr:.2%}"
+    )
+    lines.append(
+        f"- **指数卖出命中率**: {idx_sell_hr:.2%} | **个股平均卖出命中率**: {stock_sell_hr:.2%}"
+    )
     lines.append(
         f"- **指数买入 5d 平均收益**: {idx_hr['buy_avg_return']:.4f} | "
         f"**个股均值**: {df_stocks['buy_avg_return'].mean():.4f}"
@@ -343,8 +401,10 @@ def main():
         f"- **指数卖出 5d 平均收益**: {idx_hr['sell_avg_return']:.4f} | "
         f"**个股均值**: {df_stocks['sell_avg_return'].mean():.4f}"
     )
-    lines.append(f"- **指数持仓 5d 平均收益**: {idx_hr['keep_avg_return']:.4f} | "
-                 f"**个股均值**: {df_stocks['keep_avg_return'].mean():.4f}")
+    lines.append(
+        f"- **指数持仓 5d 平均收益**: {idx_hr['keep_avg_return']:.4f} | "
+        f"**个股均值**: {df_stocks['keep_avg_return'].mean():.4f}"
+    )
     lines.append("")
 
     # Write report

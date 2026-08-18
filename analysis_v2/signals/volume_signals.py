@@ -40,7 +40,7 @@ class OBVDivergenceSignal(SignalBase):
         obv_value = obv(close, volume)
 
         price_high, price_low = _find_local_extrema(close, window=5)
-        obv_high, obv_low = _find_local_extrema(obv_value, window=5)
+        _obv_high, _obv_low = _find_local_extrema(obv_value, window=5)
 
         signals = []
 
@@ -330,7 +330,7 @@ class VolumePriceTrendSignal(SignalBase):
         sell_signals = cross_down(vpt, vpt_ma)
 
         price_high, price_low = _find_local_extrema(close, window=5)
-        vpt_high, vpt_low = _find_local_extrema(vpt, window=5)
+        _vpt_high, _vpt_low = _find_local_extrema(vpt, window=5)
 
         signals = []
 
@@ -459,7 +459,7 @@ class AccumDistSignal(SignalBase):
         ad = (mfm * volume).cumsum()
 
         price_high, price_low = _find_local_extrema(close, window=5)
-        ad_high, ad_low = _find_local_extrema(ad, window=5)
+        _ad_high, _ad_low = _find_local_extrema(ad, window=5)
 
         signals = []
 

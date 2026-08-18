@@ -31,7 +31,9 @@ from analysis_v2.core.config import TEMP_EVALUATION_DIR
 from analysis_v2.core.run_context import get_run_context, init_run_context
 from analysis_v2.evaluation.statistics.facade import FactorEval
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 START_DATE = "2025-01-01"
@@ -67,15 +69,18 @@ def _to_datetime_index(idx):
     return pd.DatetimeIndex(idx)
 
 
-def _safe_pivot(rows: list[dict], index_col: str = "date",
-                columns_col: str = "symbol", values_col: str = "value") -> pd.DataFrame:
+def _safe_pivot(
+    rows: list[dict],
+    index_col: str = "date",
+    columns_col: str = "symbol",
+    values_col: str = "value",
+) -> pd.DataFrame:
     """Build pivoted panel with index as DatetimeIndex."""
     if not rows:
         return pd.DataFrame()
     big = pd.DataFrame(rows)
     panel = big.pivot_table(
-        index=index_col, columns=columns_col,
-        values=values_col, aggfunc="first"
+        index=index_col, columns=columns_col, values=values_col, aggfunc="first"
     )
     panel.index = _to_datetime_index(panel.index)
     return panel.sort_index()
@@ -195,8 +200,9 @@ def build_limit_up_20d_count(date_strs: list[str]) -> pd.DataFrame:
 # ── Evaluation ────────────────────────────────────────────────────
 
 
-def evaluate_factor(name: str, factor_panel: pd.DataFrame,
-                    returns_panel: pd.DataFrame) -> dict:
+def evaluate_factor(
+    name: str, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
+) -> dict:
     evaluator = FactorEval()
     result: dict = {"factor": name}
 
@@ -232,10 +238,12 @@ def evaluate_factor(name: str, factor_panel: pd.DataFrame,
             ordered_groups: list[dict[str, object]] = []
             for g in sorted(grp.index):
                 row = grp.loc[g]
-                ordered_groups.append({
-                    "group": int(g),
-                    "mean_ret": float(row.get("mean_ret", row.iloc[0])),
-                })
+                ordered_groups.append(
+                    {
+                        "group": int(g),
+                        "mean_ret": float(row.get("mean_ret", row.iloc[0])),
+                    }
+                )
             result["group_returns"] = ordered_groups
     except Exception as e:
         result["group_returns"] = {"error": str(e)}
@@ -252,7 +260,9 @@ def main() -> None:
     ohlcv = cache.load_market_panel(START_DATE, END_DATE)
     close = ohlcv["close"]
     returns_panel = close.pct_change().iloc[1:]
-    logger.info("Returns: %d dates x %d symbols", returns_panel.shape[0], returns_panel.shape[1])
+    logger.info(
+        "Returns: %d dates x %d symbols", returns_panel.shape[0], returns_panel.shape[1]
+    )
 
     trading_dates = pd.bdate_range(
         (pd.Timestamp(START_DATE) - pd.DateOffset(days=60)).strftime("%Y-%m-%d"),
@@ -285,7 +295,9 @@ def main() -> None:
             summary_lines.append(f"{fname:<28} {'EMPTY'}")
             continue
 
-        logger.info("  → %s: %d dates x %d symbols", fname, panel.shape[0], panel.shape[1])
+        logger.info(
+            "  → %s: %d dates x %d symbols", fname, panel.shape[0], panel.shape[1]
+        )
 
         res = evaluate_factor(fname, panel, returns_panel)
         all_results.append(res)
@@ -297,8 +309,12 @@ def main() -> None:
                 f"{ic.get('t_stat', 0):>8.4f} {ic.get('pos_pct', 0):>8.2%} "
                 f"{res['n_dates']:>8}"
             )
-            logger.info("  → IC: mean=%.6f, IR=%.4f, t=%.4f",
-                        ic["mean_ic"], ic["ir"], ic.get("t_stat", 0))
+            logger.info(
+                "  → IC: mean=%.6f, IR=%.4f, t=%.4f",
+                ic["mean_ic"],
+                ic["ir"],
+                ic.get("t_stat", 0),
+            )
         else:
             line = f"{fname:<28} {'nan':>10} {'nan':>8} {'nan':>8} {'nan':>8} {res['n_dates']:>8}"
             if "error" in ic:
@@ -310,23 +326,32 @@ def main() -> None:
     # Write outputs
     with (output_dir / "result.json").open("w") as f:
         now = datetime.now(timezone.utc)
-        json.dump({
-            "factors": all_results,
-            "start": START_DATE,
-            "end": END_DATE,
-            "time": now.isoformat(),
-            "note": "mt_buy_ratio skipped — exchange-level data only",
-        }, f, indent=2, default=str)
+        json.dump(
+            {
+                "factors": all_results,
+                "start": START_DATE,
+                "end": END_DATE,
+                "time": now.isoformat(),
+                "note": "mt_buy_ratio skipped — exchange-level data only",
+            },
+            f,
+            indent=2,
+            default=str,
+        )
 
     # Summary table
     print("\n" + "=" * 90)
-    print(f"{'Factor':<28} {'Mean IC':>10} {'IR':>8} {'t-stat':>8} {'Pos%':>8} {'N D':>6}")
+    print(
+        f"{'Factor':<28} {'Mean IC':>10} {'IR':>8} {'t-stat':>8} {'Pos%':>8} {'N D':>6}"
+    )
     print("-" * 90)
     for line in summary_lines:
         print(line)
     print("=" * 90)
     print(f"\n结果: {output_dir}")
-    print("注意: mt_buy_ratio 跳过 — margin_trading 仅有交易所级别数据 (SSE)，无个股维度。")
+    print(
+        "注意: mt_buy_ratio 跳过 — margin_trading 仅有交易所级别数据 (SSE)，无个股维度。"
+    )
 
     logger.info("Done.")
 

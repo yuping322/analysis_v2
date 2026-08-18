@@ -49,7 +49,7 @@ def get_zscore(series: np.ndarray) -> float:
     return float((series[-1] - mean) / std)
 
 
-def rsrs_timing_signal(  # noqa: PLR0913
+def rsrs_timing_signal(
     high: pd.Series,
     low: pd.Series,
     close: pd.Series,
@@ -243,7 +243,7 @@ class Strat03_RSRS_Timing(BaseStrategy):
         """Unused — this strategy is self-contained with its own ``run()``."""
         return pd.Series(0.0, index=signals.index)
 
-    def run(self, ohlcv: dict[str, pd.DataFrame] | None = None) -> dict[str, Any]:  # noqa: C901, PLR0912, PLR0915
+    def run(self, ohlcv: dict[str, pd.DataFrame] | None = None) -> dict[str, Any]:
         """Run the full RSRS timing strategy."""
         data = ohlcv if ohlcv is not None else self._ohlcv
         if not data:

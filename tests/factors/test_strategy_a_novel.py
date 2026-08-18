@@ -73,42 +73,52 @@ def _build_synthetic_panels(
     dates = pd.date_range("2024-01-01", periods=n_dates, freq="B")
     symbols = [f"STOCK_{i:04d}" for i in range(n_stocks)]
 
-    close = 100.0 * np.exp(
-        np.cumsum(rng.normal(0, 0.015, (n_dates, n_stocks)), axis=0)
-    )
+    close = 100.0 * np.exp(np.cumsum(rng.normal(0, 0.015, (n_dates, n_stocks)), axis=0))
     close_panel = pd.DataFrame(close, index=dates, columns=symbols)
     volume_panel = pd.DataFrame(
         rng.integers(1_000_000, 5_000_000, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     ).astype(float)
     amount_panel = close_panel * volume_panel
     high_panel = close_panel * (1 + 0.02 * rng.random((n_dates, n_stocks)))
     low_panel = close_panel * (1 - 0.02 * rng.random((n_dates, n_stocks)))
     pb_panel = pd.DataFrame(
         rng.uniform(0.5, 5.0, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     circ_mv_panel = pd.DataFrame(
         rng.uniform(1e9, 1e11, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     turnover_panel = pd.DataFrame(
         rng.uniform(0.01, 0.05, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     mf_panel = pd.DataFrame(
         rng.uniform(-5e8, 5e8, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     close_index = pd.Series(
-        5000 + np.cumsum(rng.normal(0, 50, n_dates)), index=dates,
+        5000 + np.cumsum(rng.normal(0, 50, n_dates)),
+        index=dates,
     )
 
     return {
-        "close": close_panel, "volume": volume_panel, "amount": amount_panel,
-        "high": high_panel, "low": low_panel, "pb": pb_panel,
-        "circ_mv": circ_mv_panel, "turnover_rate_f": turnover_panel,
-        "money_flow": mf_panel, "close_index": close_index,
+        "close": close_panel,
+        "volume": volume_panel,
+        "amount": amount_panel,
+        "high": high_panel,
+        "low": low_panel,
+        "pb": pb_panel,
+        "circ_mv": circ_mv_panel,
+        "turnover_rate_f": turnover_panel,
+        "money_flow": mf_panel,
+        "close_index": close_index,
     }
 
 
@@ -144,9 +154,11 @@ def _compute_ref_factor(name: str, p: dict) -> pd.DataFrame:
         return _cross_rank(val).fillna(0.5)
 
     if name == "val_pb_amt_corr":
-        val = (_cross_zscore(_negate(pb))
-               + _cross_zscore(_negate(ts_amt_std_20))
-               + _cross_zscore(_negate(ts_corr_10)))
+        val = (
+            _cross_zscore(_negate(pb))
+            + _cross_zscore(_negate(ts_amt_std_20))
+            + _cross_zscore(_negate(ts_corr_10))
+        )
         return _cross_rank(val).fillna(0.5)
 
     if name == "val_pb_corr_only":
@@ -159,18 +171,22 @@ def _compute_ref_factor(name: str, p: dict) -> pd.DataFrame:
         rv20 = rv20.reindex(close.index).ffill()
         ts_mom = close - close.shift(10)
         qvix_term = ts_mom.mul(-rv20, axis=0)
-        val = (_cross_zscore(qvix_term)
-               + _cross_zscore(_negate(ts_amt_std_20))
-               + _cross_zscore(_negate(ts_corr_10)))
+        val = (
+            _cross_zscore(qvix_term)
+            + _cross_zscore(_negate(ts_amt_std_20))
+            + _cross_zscore(_negate(ts_corr_10))
+        )
         return _cross_rank(val).fillna(0.5)
 
     if name == "llr_low_corr_amt":
         ts_mean_60 = close.T.rolling(60).mean().T
         ts_std_60 = close.T.rolling(60).std(ddof=0).T
         ts_z = (close - ts_mean_60) / ts_std_60.replace(0, np.nan)
-        val = (_cross_zscore(_negate(ts_z))
-               + _cross_zscore(_negate(ts_corr_10))
-               + _cross_zscore(_negate(ts_amt_std_20)))
+        val = (
+            _cross_zscore(_negate(ts_z))
+            + _cross_zscore(_negate(ts_corr_10))
+            + _cross_zscore(_negate(ts_amt_std_20))
+        )
         return _cross_rank(val).fillna(0.5)
 
     if name == "v34a_simple":
@@ -178,13 +194,17 @@ def _compute_ref_factor(name: str, p: dict) -> pd.DataFrame:
         ts_std_60 = close.T.rolling(60).std(ddof=0).T
         narrow = ((high - low) / close).T.rolling(20).mean().T
         llr = (close - ts_mean_60) / ts_std_60.replace(0, np.nan)
-        comp_a = (_cross_zscore(_negate(ts_corr_10)) * 0.40
-                  + _cross_zscore(_negate(narrow)) * 0.30
-                  + _cross_zscore(_negate(llr)) * 0.30)
-        val = (_cross_zscore(comp_a) * 0.55
-               + _cross_zscore(_negate(circ_mv)) * 0.15
-               + _cross_zscore(_negate(turnover)) * 0.15
-               + _cross_zscore(_negate(mf)) * 0.15)
+        comp_a = (
+            _cross_zscore(_negate(ts_corr_10)) * 0.40
+            + _cross_zscore(_negate(narrow)) * 0.30
+            + _cross_zscore(_negate(llr)) * 0.30
+        )
+        val = (
+            _cross_zscore(comp_a) * 0.55
+            + _cross_zscore(_negate(circ_mv)) * 0.15
+            + _cross_zscore(_negate(turnover)) * 0.15
+            + _cross_zscore(_negate(mf)) * 0.15
+        )
         raw = _cross_rank(val).fillna(0.5)
         return raw.sort_index()
 
@@ -217,8 +237,7 @@ def _compute_factorbase_formula(name: str, p: dict) -> pd.DataFrame:
     ts_vol_std_60 = log_vol_1.T.rolling(60).std().T
 
     if name == "corr_c10_amt20":
-        val = (_cross_zscore(_negate(ts_corr_10))
-               + _cross_zscore(_negate(ts_amt_std_20)))
+        val = _cross_zscore(_negate(ts_corr_10)) + _cross_zscore(_negate(ts_amt_std_20))
         return _cross_rank(val).fillna(0.5)
 
     if name == "corr_c10_only":
@@ -226,14 +245,15 @@ def _compute_factorbase_formula(name: str, p: dict) -> pd.DataFrame:
         return _cross_rank(val).fillna(0.5)
 
     if name == "corr_c10_vol60":
-        val = (_cross_zscore(_negate(ts_corr_10))
-               + _cross_zscore(_negate(ts_vol_std_60)))
+        val = _cross_zscore(_negate(ts_corr_10)) + _cross_zscore(_negate(ts_vol_std_60))
         return _cross_rank(val).fillna(0.5)
 
     if name == "val_pb_amt_corr":
-        val = (_cross_zscore(_negate(pb))
-               + _cross_zscore(_negate(ts_amt_std_20))
-               + _cross_zscore(_negate(ts_corr_10)))
+        val = (
+            _cross_zscore(_negate(pb))
+            + _cross_zscore(_negate(ts_amt_std_20))
+            + _cross_zscore(_negate(ts_corr_10))
+        )
         return _cross_rank(val).fillna(0.5)
 
     if name == "val_pb_corr_only":
@@ -246,18 +266,22 @@ def _compute_factorbase_formula(name: str, p: dict) -> pd.DataFrame:
         rv20 = rv20.reindex(close.index).ffill()
         ts_mom = close - close.shift(10)
         qvix_term = ts_mom.mul(-rv20, axis=0)
-        val = (_cross_zscore(qvix_term)
-               + _cross_zscore(_negate(ts_amt_std_20))
-               + _cross_zscore(_negate(ts_corr_10)))
+        val = (
+            _cross_zscore(qvix_term)
+            + _cross_zscore(_negate(ts_amt_std_20))
+            + _cross_zscore(_negate(ts_corr_10))
+        )
         return _cross_rank(val).fillna(0.5)
 
     if name == "llr_low_corr_amt":
         ts_mean_60 = close.T.rolling(60).mean().T
         ts_std_60 = close.T.rolling(60).std(ddof=0).T
         ts_z = (close - ts_mean_60) / ts_std_60.replace(0, np.nan)
-        val = (_cross_zscore(_negate(ts_z))
-               + _cross_zscore(_negate(ts_corr_10))
-               + _cross_zscore(_negate(ts_amt_std_20)))
+        val = (
+            _cross_zscore(_negate(ts_z))
+            + _cross_zscore(_negate(ts_corr_10))
+            + _cross_zscore(_negate(ts_amt_std_20))
+        )
         return _cross_rank(val).fillna(0.5)
 
     if name == "v34a_simple":
@@ -265,13 +289,17 @@ def _compute_factorbase_formula(name: str, p: dict) -> pd.DataFrame:
         ts_std_60 = close.T.rolling(60).std(ddof=0).T
         narrow = ((high - low) / close).T.rolling(20).mean().T
         llr = (close - ts_mean_60) / ts_std_60.replace(0, np.nan)
-        comp_a = (_cross_zscore(_negate(ts_corr_10)) * 0.40
-                  + _cross_zscore(_negate(narrow)) * 0.30
-                  + _cross_zscore(_negate(llr)) * 0.30)
-        val = (_cross_zscore(comp_a) * 0.55
-               + _cross_zscore(_negate(circ_mv)) * 0.15
-               + _cross_zscore(_negate(turnover)) * 0.15
-               + _cross_zscore(_negate(mf)) * 0.15)
+        comp_a = (
+            _cross_zscore(_negate(ts_corr_10)) * 0.40
+            + _cross_zscore(_negate(narrow)) * 0.30
+            + _cross_zscore(_negate(llr)) * 0.30
+        )
+        val = (
+            _cross_zscore(comp_a) * 0.55
+            + _cross_zscore(_negate(circ_mv)) * 0.15
+            + _cross_zscore(_negate(turnover)) * 0.15
+            + _cross_zscore(_negate(mf)) * 0.15
+        )
         raw = _cross_rank(val).fillna(0.5)
         # No industry neutralization in synthetic test (no ind_map)
         return raw.sort_index()
@@ -323,7 +351,7 @@ class TestNoShiftMinusOne:
         import analysis_v2.factors.strategy_a_novel as mod
 
         for name, obj in inspect.getmembers(mod, inspect.isclass):
-            if not hasattr(obj, 'compute'):
+            if not hasattr(obj, "compute"):
                 continue
             src = inspect.getsource(obj.compute)
             src = textwrap.dedent(src)
@@ -331,8 +359,12 @@ class TestNoShiftMinusOne:
             found_shift = []
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call):
-                    func = getattr(node, 'func', None)
-                    if func and isinstance(func, ast.Attribute) and func.attr == 'shift':
+                    func = getattr(node, "func", None)
+                    if (
+                        func
+                        and isinstance(func, ast.Attribute)
+                        and func.attr == "shift"
+                    ):
                         if node.args and isinstance(node.args[0], ast.UnaryOp):
                             if isinstance(node.args[0].op, ast.USub):
                                 found_shift.append(f"{name}.compute line {node.lineno}")
@@ -388,9 +420,7 @@ class TestFormulaCorrectness:
             pytest.skip(f"{name}: <50 non-NaN pairs")
 
         max_diff = float(np.max(np.abs(fb_v[mask] - ref_v[mask])))
-        assert max_diff < 1e-12, (
-            f"{name}: max_diff={max_diff:.2e}"
-        )
+        assert max_diff < 1e-12, f"{name}: max_diff={max_diff:.2e}"
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -427,8 +457,11 @@ class TestEdgeCases:
         volume = pd.DataFrame(1_000_000.0, index=dates, columns=symbols)
         amt = pd.DataFrame(1e8, index=dates, columns=symbols)
         p = {
-            "close": close, "volume": volume, "amount": amt,
-            "high": close * 1.02, "low": close * 0.98,
+            "close": close,
+            "volume": volume,
+            "amount": amt,
+            "high": close * 1.02,
+            "low": close * 0.98,
             "pb": pd.DataFrame(2.0, index=dates, columns=symbols),
             "circ_mv": pd.DataFrame(1e10, index=dates, columns=symbols),
             "turnover_rate_f": pd.DataFrame(0.02, index=dates, columns=symbols),

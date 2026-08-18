@@ -43,8 +43,6 @@ COMM_DATA_DIR = PROJECT_ROOT / "data_cache" / "ml_data" / "factors"
 OUR_DATA_DIR = PROJECT_ROOT / "data_cache" / "factors"
 
 
-
-
 def load_comm_data(date: str) -> pd.DataFrame:
     """加载商业源数据"""
     year = date[:4]
@@ -53,10 +51,7 @@ def load_comm_data(date: str) -> pd.DataFrame:
         raise FileNotFoundError(f"商业源数据不存在: {comm_csv_path}")
 
     comm_df = pd.read_csv(comm_csv_path)
-    comm_df = comm_df.rename(columns={
-        "instrument": "symbol",
-        "trade_date": "date"
-    })
+    comm_df = comm_df.rename(columns={"instrument": "symbol", "trade_date": "date"})
     comm_df["symbol"] = comm_df["symbol"].apply(normalize_symbol)
     return comm_df
 
@@ -74,8 +69,7 @@ def find_common_symbols(comm_df: pd.DataFrame, our_df: pd.DataFrame) -> list:
     """找出共同股票"""
     comm_symbols = set(comm_df["symbol"].unique())
     our_symbols = set(our_df["symbol"].unique())
-    common = list(comm_symbols & our_symbols)
-    return common
+    return list(comm_symbols & our_symbols)
 
 
 def sample_symbols(common_symbols: list, n_stocks: int = 30) -> list:
@@ -86,7 +80,9 @@ def sample_symbols(common_symbols: list, n_stocks: int = 30) -> list:
     return np.random.choice(common_symbols, n_stocks, replace=False).tolist()
 
 
-def find_matching_factors(comm_df: pd.DataFrame, our_df: pd.DataFrame, min_valid_count: int = 5) -> dict:
+def find_matching_factors(
+    comm_df: pd.DataFrame, our_df: pd.DataFrame, min_valid_count: int = 5
+) -> dict:
     """找出匹配的因子对
 
     Args:
@@ -113,7 +109,13 @@ def find_matching_factors(comm_df: pd.DataFrame, our_df: pd.DataFrame, min_valid
     return exact_matches
 
 
-def compare_factor(comm_col: str, our_col: str, comm_df: pd.DataFrame, our_df: pd.DataFrame, min_valid: int = 5) -> dict:
+def compare_factor(
+    comm_col: str,
+    our_col: str,
+    comm_df: pd.DataFrame,
+    our_df: pd.DataFrame,
+    min_valid: int = 5,
+) -> dict:
     """对比单个因子"""
     comm_subset = comm_df[["symbol", "date", comm_col]].copy()
     comm_subset = comm_subset.rename(columns={comm_col: "comm_value"})
@@ -130,7 +132,12 @@ def compare_factor(comm_col: str, our_col: str, comm_df: pd.DataFrame, our_df: p
     our_values = merged["our_value"].values
 
     # 过滤掉无效值
-    valid_mask = ~(np.isnan(comm_values) | np.isnan(our_values) | np.isinf(comm_values) | np.isinf(our_values))
+    valid_mask = ~(
+        np.isnan(comm_values)
+        | np.isnan(our_values)
+        | np.isinf(comm_values)
+        | np.isinf(our_values)
+    )
     if valid_mask.sum() < min_valid:
         return None
 
@@ -145,7 +152,9 @@ def compare_factor(comm_col: str, our_col: str, comm_df: pd.DataFrame, our_df: p
         corr = np.nan
 
     try:
-        rank_corr = pd.Series(comm_values).corr(pd.Series(our_values), method="spearman")
+        rank_corr = pd.Series(comm_values).corr(
+            pd.Series(our_values), method="spearman"
+        )
     except:
         rank_corr = np.nan
 
@@ -250,24 +259,30 @@ def aggregate_results(all_results: dict) -> pd.DataFrame:
     combined = pd.concat(all_results.values(), ignore_index=True)
 
     # 按因子计算跨日期统计
-    summary = combined.groupby("comm_col").agg(
-        n_dates=("date", "nunique"),
-        total_valid=("n_valid", "sum"),
-        mean_corr=("corr", "mean"),
-        min_corr=("corr", "min"),
-        max_corr=("corr", "max"),
-        mean_rank_corr=("rank_corr", "mean"),
-        mean_exact_pct=("exact_pct", "mean"),
-        mean_scale_r=("scale_r", "mean"),
-        dominant_status=("status", lambda x: x.value_counts().index[0]),
-    ).reset_index()
+    summary = (
+        combined.groupby("comm_col")
+        .agg(
+            n_dates=("date", "nunique"),
+            total_valid=("n_valid", "sum"),
+            mean_corr=("corr", "mean"),
+            min_corr=("corr", "min"),
+            max_corr=("corr", "max"),
+            mean_rank_corr=("rank_corr", "mean"),
+            mean_exact_pct=("exact_pct", "mean"),
+            mean_scale_r=("scale_r", "mean"),
+            dominant_status=("status", lambda x: x.value_counts().index[0]),
+        )
+        .reset_index()
+    )
 
     # 添加状态稳定性：跨日期状态一致的比例
     def status_stability(series):
         counts = series.value_counts()
         return counts.iloc[0] / len(series) if len(series) > 0 else 0
 
-    stability = combined.groupby("comm_col")["status"].agg(status_stability).reset_index()
+    stability = (
+        combined.groupby("comm_col")["status"].agg(status_stability).reset_index()
+    )
     stability.columns = ["comm_col", "status_stability"]
     summary = summary.merge(stability, on="comm_col")
 
@@ -287,12 +302,20 @@ def print_results_summary(results_df: pd.DataFrame, label: str = ""):
         print(f"\n{label}No results to report.")
         return
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"Results Summary {label}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
-    status_order = ["EXACT", "CLOSE", "SMALL_BIAS", "FORMULA_TWEAK",
-                    "FORMULA_DIFF", "UNCORRELATED", "NEGATIVE_CORR", "INSUFFICIENT_DATA"]
+    status_order = [
+        "EXACT",
+        "CLOSE",
+        "SMALL_BIAS",
+        "FORMULA_TWEAK",
+        "FORMULA_DIFF",
+        "UNCORRELATED",
+        "NEGATIVE_CORR",
+        "INSUFFICIENT_DATA",
+    ]
     status_counts = results_df["status"].value_counts()
     for status in status_order:
         if status in status_counts:
@@ -311,16 +334,23 @@ def print_results_summary(results_df: pd.DataFrame, label: str = ""):
     if len(uncorr) > 0:
         print("\n  UNCORRELATED (top 10 by corr):")
         for _, row in uncorr.head(10).iterrows():
-            print(f"    {row['comm_col']:40s} corr={row['corr']:.4f} scale_r={row['scale_r']:.2f}")
+            print(
+                f"    {row['comm_col']:40s} corr={row['corr']:.4f} scale_r={row['scale_r']:.2f}"
+            )
 
 
 def main():
     import argparse
+
     parser = argparse.ArgumentParser(description="因子对齐验证 - 增强版")
     parser.add_argument("--date", "-d", default="2024-01-02", help="单日期 YYYY-MM-DD")
-    parser.add_argument("--dates", type=str, help="多日期，逗号分隔: YYYY-MM-DD,YYYY-MM-DD")
+    parser.add_argument(
+        "--dates", type=str, help="多日期，逗号分隔: YYYY-MM-DD,YYYY-MM-DD"
+    )
     parser.add_argument("--n-stocks", "-n", type=int, default=30, help="采样股票数")
-    parser.add_argument("--full-universe", "-f", action="store_true", help="全量股票（不采样）")
+    parser.add_argument(
+        "--full-universe", "-f", action="store_true", help="全量股票（不采样）"
+    )
     parser.add_argument("--min-valid", type=int, default=5, help="最小有效数据点")
     args = parser.parse_args()
 
@@ -330,30 +360,34 @@ def main():
     else:
         dates = [args.date]
 
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print("因子对齐验证")
     print(f"日期: {dates}")
     if args.full_universe:
         print("模式: 全量股票")
     else:
         print(f"模式: 采样 {args.n_stocks} 只股票")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     all_results = {}
 
     for date in dates:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"处理日期: {date}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         # 加载数据
         comm_df = load_comm_data(date)
         our_df = load_our_data(date)
 
-        print(f"商业源数据: {comm_df.shape[0]} 行, {comm_df.shape[1]} 列, "
-              f"{comm_df['symbol'].nunique()} 只股票")
-        print(f"我方数据: {our_df.shape[0]} 行, {our_df.shape[1]} 列, "
-              f"{our_df['symbol'].nunique()} 只股票")
+        print(
+            f"商业源数据: {comm_df.shape[0]} 行, {comm_df.shape[1]} 列, "
+            f"{comm_df['symbol'].nunique()} 只股票"
+        )
+        print(
+            f"我方数据: {our_df.shape[0]} 行, {our_df.shape[1]} 列, "
+            f"{our_df['symbol'].nunique()} 只股票"
+        )
 
         common_symbols = find_common_symbols(comm_df, our_df)
         print(f"共同股票数: {len(common_symbols)}")
@@ -377,7 +411,9 @@ def main():
         print(f"过滤后: {comm_sample.shape[0]} 行, {our_sample.shape[0]} 行")
 
         # 匹配因子
-        matches = find_matching_factors(comm_sample, our_sample, min_valid_count=args.min_valid)
+        matches = find_matching_factors(
+            comm_sample, our_sample, min_valid_count=args.min_valid
+        )
         print(f"匹配因子数: {len(matches)}")
 
         if len(matches) == 0:
@@ -387,8 +423,9 @@ def main():
         # 逐因子对比
         results = []
         for comm_col, our_col in matches.items():
-            result = compare_factor(comm_col, our_col, comm_sample, our_sample,
-                                    min_valid=args.min_valid)
+            result = compare_factor(
+                comm_col, our_col, comm_sample, our_sample, min_valid=args.min_valid
+            )
             if result:
                 result["status"] = classify_factor(result)
                 result["date"] = date
@@ -409,11 +446,15 @@ def main():
         print(f"\n详细结果已保存: {output_file}")
 
         # 保存摘要
-        summary = results_df.groupby("status").agg(
-            count=("corr", "count"),
-            mean_corr=("corr", "mean"),
-            mean_scale_r=("scale_r", "mean"),
-        ).round(4)
+        summary = (
+            results_df.groupby("status")
+            .agg(
+                count=("corr", "count"),
+                mean_corr=("corr", "mean"),
+                mean_scale_r=("scale_r", "mean"),
+            )
+            .round(4)
+        )
         summary.to_csv(OUTPUT_DIR / f"comparison_{date}_summary.csv")
         print(f"摘要已保存: {OUTPUT_DIR / f'comparison_{date}_summary.csv'}")
 
@@ -421,9 +462,9 @@ def main():
 
     # 多日期汇总
     if len(all_results) > 1:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print("多日期汇总分析")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         agg = aggregate_results(all_results)
 
@@ -433,14 +474,16 @@ def main():
             if len(subset) > 0:
                 print(f"\n{status_filter} (跨日期稳定):")
                 for _, row in subset.iterrows():
-                    print(f"  {row['comm_col']:40s} "
-                          f"corr={row['mean_corr']:.4f} "
-                          f"scale_r={row['mean_scale_r']:.2f} "
-                          f"稳定性={row['status_stability']:.0%}")
+                    print(
+                        f"  {row['comm_col']:40s} "
+                        f"corr={row['mean_corr']:.4f} "
+                        f"scale_r={row['mean_scale_r']:.2f} "
+                        f"稳定性={row['status_stability']:.0%}"
+                    )
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("验证完成！")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
 
 if __name__ == "__main__":

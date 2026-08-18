@@ -1,4 +1,5 @@
 """更简洁的测试：用 with_returns 加载，确保数据格式正确。"""
+
 from __future__ import annotations
 
 import sys
@@ -21,9 +22,15 @@ print("SHORT RUN v3: with_returns 路径")
 print("=" * 60)
 
 test_factors = [
-    "cr_20", "bear_power", "dt_strength",
-    "pb_ratio", "market_cap", "pe_ratio",
-    "prod_close_std", "prod_amt_std", "cci_88",
+    "cr_20",
+    "bear_power",
+    "dt_strength",
+    "pb_ratio",
+    "market_cap",
+    "pe_ratio",
+    "prod_close_std",
+    "prod_amt_std",
+    "cci_88",
 ]
 
 available = set(cache.list_available(start, end))
@@ -44,10 +51,14 @@ for f in test_factors:
             continue
 
         # 检查形状
-        print(f"  {f:<25s}: panel={panel.shape} returns={returns.shape if returns is not None else 'None'}")
+        print(
+            f"  {f:<25s}: panel={panel.shape} returns={returns.shape if returns is not None else 'None'}"
+        )
         if returns is not None and not returns.empty:
             common_dates = panel.index.intersection(returns.index)
-            print(f"           common_dates={len(common_dates)}, panel_idx[0]={panel.index[0]}, ret_idx[0]={returns.index[0]}")
+            print(
+                f"           common_dates={len(common_dates)}, panel_idx[0]={panel.index[0]}, ret_idx[0]={returns.index[0]}"
+            )
 
             # 尝试单截面 IC
             dt = common_dates[-1]
@@ -60,6 +71,7 @@ for f in test_factors:
             if n >= 30:
                 # IC
                 from scipy import stats
+
                 f_r = f_row[valid].rank()
                 r_r = r_row[valid].rank()
                 ic, pval = stats.spearmanr(f_r, r_r)
@@ -67,6 +79,6 @@ for f in test_factors:
     except Exception as e:
         print(f"  {f:<25s}: [ERR] {type(e).__name__}: {str(e)[:80]}")
 
-    print(f"           [{time.time()-t1:.1f}s]")
+    print(f"           [{time.time() - t1:.1f}s]")
 
-print(f"\n总耗时: {time.time()-t0:.0f}s")
+print(f"\n总耗时: {time.time() - t0:.0f}s")

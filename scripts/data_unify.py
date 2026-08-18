@@ -50,7 +50,7 @@ _pro = ts.pro_api(timeout=30)
 # --- Column mappings ---
 
 DAILY_COL_MAP = {
-    "ts_code": None,      # special: convert to symbol
+    "ts_code": None,  # special: convert to symbol
     "trade_date": "date",
     "vol": "volume",
     "pct_chg": "change_pct",
@@ -138,13 +138,19 @@ def download_stock_daily(trade_date: str, target_dir: Path) -> int | None:
     df.drop(columns=["ts_code", "trade_date"], inplace=True, errors="ignore")
 
     # Column mapping (vol->volume, pct_chg->change_pct)
-    rename = {k: v for k, v in DAILY_COL_MAP.items() if v is not None and k in df.columns}
+    rename = {
+        k: v for k, v in DAILY_COL_MAP.items() if v is not None and k in df.columns
+    }
     df = df.rename(columns=rename)
 
     # Unit: amount 千元 -> 元, volume 手(100股) -> 股
     for col in ["amount", "volume"]:
         if col in df.columns:
-            df[col] = pd.to_numeric(df[col], errors="coerce") * 1000.0 if col == "amount" else pd.to_numeric(df[col], errors="coerce") * 100.0
+            df[col] = (
+                pd.to_numeric(df[col], errors="coerce") * 1000.0
+                if col == "amount"
+                else pd.to_numeric(df[col], errors="coerce") * 100.0
+            )
 
     # Add schema-required columns not from tushare (explicit float64)
     for col in ["amplitude", "turnover_rate"]:
@@ -154,10 +160,21 @@ def download_stock_daily(trade_date: str, target_dir: Path) -> int | None:
 
     # Ensure all expected columns
     expected = [
-        "symbol", "date", "open", "high", "low", "close",
-        "pre_close", "change", "change_pct",
-        "amplitude", "volume", "amount", "turnover_rate",
-        "adjust", "_source",
+        "symbol",
+        "date",
+        "open",
+        "high",
+        "low",
+        "close",
+        "pre_close",
+        "change",
+        "change_pct",
+        "amplitude",
+        "volume",
+        "amount",
+        "turnover_rate",
+        "adjust",
+        "_source",
     ]
     for col in expected:
         if col not in df.columns:
@@ -166,7 +183,9 @@ def download_stock_daily(trade_date: str, target_dir: Path) -> int | None:
 
     part_dir = target_dir / f"date={date_str}"
     part_dir.mkdir(parents=True, exist_ok=True)
-    pq.write_table(pa.Table.from_pandas(df, preserve_index=False), str(part_dir / "data.parquet"))
+    pq.write_table(
+        pa.Table.from_pandas(df, preserve_index=False), str(part_dir / "data.parquet")
+    )
 
     rows = len(df)
     logger.info("  stock_daily %s: %d rows", date_str, rows)
@@ -240,7 +259,9 @@ def phase_stock_daily(force: bool = False):
 
         if (i + 1) % 50 == 0:
             write_checkpoint(cp)
-            logger.info("  [%d/%d] ok=%d fail=%d skip=%d", i + 1, len(todo), ok, fail, skip)
+            logger.info(
+                "  [%d/%d] ok=%d fail=%d skip=%d", i + 1, len(todo), ok, fail, skip
+            )
 
         if i < len(todo) - 1:
             time.sleep(0.3)
@@ -262,17 +283,34 @@ def download_daily_basic(trade_date: str, target_dir: Path) -> int | None:
         logger.warning("  FAILED %s: %s", trade_date, e)
         return None
 
-    rename = {k: v for k, v in DAILY_BASIC_COL_MAP.items() if v is not None and k in df.columns}
+    rename = {
+        k: v
+        for k, v in DAILY_BASIC_COL_MAP.items()
+        if v is not None and k in df.columns
+    }
     df = df.rename(columns=rename)
     df["symbol"] = df["ts_code"].apply(_to_symbol)
     df["date"] = pd.to_datetime(df["trade_date"]).dt.date
     df.drop(columns=["ts_code", "trade_date"], inplace=True, errors="ignore")
 
     expected = [
-        "symbol", "date", "pe_ttm", "pe_lyr", "pb", "ps_ttm", "pcf_ttm",
-        "dv_ratio", "dv_ttm", "total_mv", "circ_mv",
-        "turnover_rate", "turnover_rate_f", "volume_ratio",
-        "total_share", "float_share", "free_share",
+        "symbol",
+        "date",
+        "pe_ttm",
+        "pe_lyr",
+        "pb",
+        "ps_ttm",
+        "pcf_ttm",
+        "dv_ratio",
+        "dv_ttm",
+        "total_mv",
+        "circ_mv",
+        "turnover_rate",
+        "turnover_rate_f",
+        "volume_ratio",
+        "total_share",
+        "float_share",
+        "free_share",
     ]
     for col in expected:
         if col not in df.columns:
@@ -281,7 +319,9 @@ def download_daily_basic(trade_date: str, target_dir: Path) -> int | None:
 
     part_dir = target_dir / f"date={trade_date}"
     part_dir.mkdir(parents=True, exist_ok=True)
-    pq.write_table(pa.Table.from_pandas(df, preserve_index=False), str(part_dir / "data.parquet"))
+    pq.write_table(
+        pa.Table.from_pandas(df, preserve_index=False), str(part_dir / "data.parquet")
+    )
 
     logger.info("  daily_basic %s: %d rows", trade_date, len(df))
     return len(df)
@@ -351,7 +391,9 @@ def download_adj_factor(trade_date: str, target_dir: Path) -> int | None:
 
     part_dir = target_dir / f"date={trade_date}"
     part_dir.mkdir(parents=True, exist_ok=True)
-    pq.write_table(pa.Table.from_pandas(df, preserve_index=False), str(part_dir / "data.parquet"))
+    pq.write_table(
+        pa.Table.from_pandas(df, preserve_index=False), str(part_dir / "data.parquet")
+    )
 
     logger.info("  adj_factor %s: %d rows", trade_date, len(df))
     return len(df)
@@ -372,7 +414,11 @@ def phase_adj_factor(force: bool = False):
     if "adj_factor" not in cp:
         cp["adj_factor"] = {}
 
-    existing = {p[5:] for p in os.listdir(target_dir) if os.path.isdir(os.path.join(target_dir, p))}
+    existing = {
+        p[5:]
+        for p in os.listdir(target_dir)
+        if os.path.isdir(os.path.join(target_dir, p))
+    }
     todo = [d for d in trading_days if d not in existing or force]
 
     logger.info("adj_factor: %d to download (existing: %d)", len(todo), len(existing))
@@ -460,7 +506,9 @@ def phase_qfq(force: bool = False):
             continue
 
         # Merge adj_factor
-        merged = none_df.merge(adj_df[["symbol", "adj_factor"]], on="symbol", how="left")
+        merged = none_df.merge(
+            adj_df[["symbol", "adj_factor"]], on="symbol", how="left"
+        )
         merged["adj_factor"] = merged["adj_factor"].astype(float)
 
         # Forward adjustment
@@ -471,9 +519,13 @@ def phase_qfq(force: bool = False):
 
         for col in ["open", "high", "low", "close"]:
             merged[col] = (merged[col].astype(float) * merged["ratio"]).astype(float)
-        merged["pre_close"] = (merged["pre_close"].astype(float) * merged["ratio"]).astype(float)
+        merged["pre_close"] = (
+            merged["pre_close"].astype(float) * merged["ratio"]
+        ).astype(float)
         merged["change"] = merged["close"] - merged["pre_close"]
-        merged["change_pct"] = merged["change"] / merged["pre_close"].replace(0, float("nan")) * 100.0
+        merged["change_pct"] = (
+            merged["change"] / merged["pre_close"].replace(0, float("nan")) * 100.0
+        )
 
         merged["adjust"] = "qfq"
         merged.drop(columns=["adj_factor", "ratio"], inplace=True, errors="ignore")
@@ -481,11 +533,18 @@ def phase_qfq(force: bool = False):
         df_final = pd.concat([df[df["adjust"] != "qfq"], merged], ignore_index=True)
         df_final = df_final.sort_values(["symbol", "adjust"])
 
-        pq.write_table(pa.Table.from_pandas(df_final, preserve_index=False), str(pfs[0]))
+        pq.write_table(
+            pa.Table.from_pandas(df_final, preserve_index=False), str(pfs[0])
+        )
 
         ok += 1
         if (i + 1) % 100 == 0:
-            logger.info("  qfq progress: %d/%d processed, %d skipped", i + 1, len(trading_days), skip)
+            logger.info(
+                "  qfq progress: %d/%d processed, %d skipped",
+                i + 1,
+                len(trading_days),
+                skip,
+            )
 
     logger.info("qfq done: %d processed, %d already had qfq", ok, skip)
 
@@ -550,20 +609,30 @@ def phase_validate():
         return {"good": good, "bad": bad, "total": len(os.listdir(td))}
 
     sd = count_table("stock_daily")
-    logger.info("stock_daily:  good=%d  small=%d  bad=%d  total=%d",
-                sd["good"], sd["small"], sd["bad"], sd["total"])
+    logger.info(
+        "stock_daily:  good=%d  small=%d  bad=%d  total=%d",
+        sd["good"],
+        sd["small"],
+        sd["bad"],
+        sd["total"],
+    )
 
     db = basic_count("daily_basic")
-    logger.info("daily_basic:  good=%d  bad=%d  total=%d",
-                db["good"], db["bad"], db["total"])
+    logger.info(
+        "daily_basic:  good=%d  bad=%d  total=%d", db["good"], db["bad"], db["total"]
+    )
 
     af = basic_count("adj_factor")
-    logger.info("adj_factor:  good=%d  bad=%d  total=%d",
-                af["good"], af["bad"], af["total"])
+    logger.info(
+        "adj_factor:  good=%d  bad=%d  total=%d", af["good"], af["bad"], af["total"]
+    )
 
     # Check for missing registered tables
-    all_daily_dirs = {d.name for d in DATA_DIR.iterdir() if d.is_dir() and not d.name.startswith("_")}
+    all_daily_dirs = {
+        d.name for d in DATA_DIR.iterdir() if d.is_dir() and not d.name.startswith("_")
+    }
     from analysis_v2.schemas.base import TABLES
+
     registered = {t.name for t in TABLES._tables.values() if t.storage_layer == "daily"}
     missing = [t for t in sorted(registered) if t not in all_daily_dirs]
     extra = [t for t in sorted(all_daily_dirs) if t not in registered]
@@ -588,7 +657,10 @@ def phase_validate():
             try:
                 s = pq.read_schema(pfs[0])
                 for f in s:
-                    if "double" in str(f.type).lower() or "string" in str(f.type).lower():
+                    if (
+                        "double" in str(f.type).lower()
+                        or "string" in str(f.type).lower()
+                    ):
                         continue
                     if f.name in ("date", "fetch_date") and "date32" in str(f.type):
                         continue
@@ -629,7 +701,10 @@ def phase_meta():
             fd = cal_dir / f"fetch_date={fetch_str}"
             fd.mkdir(parents=True, exist_ok=True)
             cols = ["date", "is_trading_day", "fetch_date"]
-            pq.write_table(pa.Table.from_pandas(df[cols], preserve_index=False), str(fd / "data.parquet"))
+            pq.write_table(
+                pa.Table.from_pandas(df[cols], preserve_index=False),
+                str(fd / "data.parquet"),
+            )
             logger.info("trading_calendar: %d rows", len(df))
     except Exception as e:
         logger.warning("trading_calendar refresh: %s", e)
@@ -642,10 +717,23 @@ def phase_meta():
 
 def main():
     import argparse
+
     parser = argparse.ArgumentParser(description="Unified data download & backfill")
-    parser.add_argument("--phase", type=str, default="all",
-                        choices=["all", "meta", "stock_daily", "daily_basic", "adj_factor", "qfq", "validate"],
-                        help="Phase to run")
+    parser.add_argument(
+        "--phase",
+        type=str,
+        default="all",
+        choices=[
+            "all",
+            "meta",
+            "stock_daily",
+            "daily_basic",
+            "adj_factor",
+            "qfq",
+            "validate",
+        ],
+        help="Phase to run",
+    )
     parser.add_argument("--force", action="store_true", help="Ignore checkpoint")
     parser.add_argument("--skip-daily", action="store_true", help="Skip stock_daily")
     args = parser.parse_args()

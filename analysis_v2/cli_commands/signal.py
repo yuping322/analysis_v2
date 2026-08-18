@@ -387,7 +387,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.set_defaults(handler=_cmd_scan)
 
     # 按固定股票池批量运行全部（或筛选后的）信号。
-    from .signal_routine import register as _register_routine  # noqa: PLC0415
+    from .signal_routine import register as _register_routine
 
     _register_routine(sub)
 

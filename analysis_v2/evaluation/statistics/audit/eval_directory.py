@@ -83,15 +83,20 @@ class EvalDirectory:
         state.updated_at = datetime.now(timezone.utc).isoformat()
         state_path = batch_dir / ".state.json"
         with state_path.open("w") as f:
-            json.dump({
-                "batch_id": state.batch_id,
-                "status": state.status,
-                "created_at": state.created_at,
-                "updated_at": state.updated_at,
-                "source": state.source,
-                "error": state.error,
-                "metadata": state.metadata,
-            }, f, indent=2, default=str)
+            json.dump(
+                {
+                    "batch_id": state.batch_id,
+                    "status": state.status,
+                    "created_at": state.created_at,
+                    "updated_at": state.updated_at,
+                    "source": state.source,
+                    "error": state.error,
+                    "metadata": state.metadata,
+                },
+                f,
+                indent=2,
+                default=str,
+            )
 
     def place_incoming(
         self,
@@ -121,7 +126,9 @@ class EvalDirectory:
         for item in src.iterdir():
             if item.is_file():
                 shutil.copy2(item, dst / item.name)
-        state = self._read_state(dst) or BatchState(batch_id=batch.batch_id, status=self.PROCESSING)
+        state = self._read_state(dst) or BatchState(
+            batch_id=batch.batch_id, status=self.PROCESSING
+        )
         state.status = self.PROCESSING
         state.source = batch.source
         self._write_state(dst, state)
@@ -141,7 +148,9 @@ class EvalDirectory:
                 if item.is_file():
                     shutil.copy2(item, dst / item.name)
             shutil.rmtree(src)
-        state = self._read_state(dst) or BatchState(batch_id=batch_id, status=self.COMPLETED)
+        state = self._read_state(dst) or BatchState(
+            batch_id=batch_id, status=self.COMPLETED
+        )
         state.status = self.COMPLETED
         state.metadata.update(metadata or {})
         self._write_state(dst, state)
@@ -161,7 +170,9 @@ class EvalDirectory:
                 if item.is_file():
                     shutil.copy2(item, dst / item.name)
             shutil.rmtree(src)
-        state = self._read_state(dst) or BatchState(batch_id=batch_id, status=self.FAILED)
+        state = self._read_state(dst) or BatchState(
+            batch_id=batch_id, status=self.FAILED
+        )
         state.status = self.FAILED
         state.error = error
         state.metadata.update(metadata or {})

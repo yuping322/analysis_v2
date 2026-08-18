@@ -94,7 +94,9 @@ class QuantileSignalGenerator:
         factor_wide: pd.DataFrame,
         n_quantiles: int,
         direction: str,
-    ) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
+    ) -> tuple[
+        pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None
+    ]:
         returned = factor_wide.rank(axis=1, pct=True)
         if direction == "both":
             long_entries = returned >= (n_quantiles - 1) / n_quantiles
@@ -190,7 +192,9 @@ class RollingMetrics:
     """滚动指标"""
 
     rolling_sharpe: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
-    rolling_volatility: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
+    rolling_volatility: pd.Series = field(
+        default_factory=lambda: pd.Series(dtype=float)
+    )
     rolling_drawdown: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
     rolling_win_rate: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
     window: int = 60

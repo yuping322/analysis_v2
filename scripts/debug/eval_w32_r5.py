@@ -4,13 +4,14 @@
 思路 1 (alpha mask):
   v19 alpha_scores 不变, 但每月只保留"在 limup20 top-K 行业里"的股, 其余 mask
   为 -inf (强制不选). 不动 ETF 层 (仍按 v19 beta top-3).
-  
+
 思路 2 (ETF sector filter):
   v19 ETF beta top-K 候选, 过滤掉"行业不在 limup20 top-K"的 ETF. 即 ETF 层加 mask.
-  
+
 思路 3 (50/50 等权):
   v19 NAV * 0.5 + R3 板块龙头 NAV * 0.5 (互补性试验)
 """
+
 from __future__ import annotations
 
 import json
@@ -58,7 +59,9 @@ def load_universe_pit(conn):
         zz500_pit.setdefault(str(r["date"])[:10], set()).add(str(r["s"]))
     all_dates = set(hs300_pit.keys()) | set(zz500_pit.keys())
     pit = {d: hs300_pit.get(d, set()) | zz500_pit.get(d, set()) for d in all_dates}
-    print(f"  HS300+ZZ500 PIT: {len(pit)} dates, {sum(len(v) for v in pit.values())} rows")
+    print(
+        f"  HS300+ZZ500 PIT: {len(pit)} dates, {sum(len(v) for v in pit.values())} rows"
+    )
     return pit
 
 
@@ -69,8 +72,18 @@ def load_etf_panels(conn):
         FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True, hive_partitioning=True)
         WHERE UPPER(etf_code) IN ({cs}) AND date >= '{START}' AND date <= '{END}'
     """).fetchdf()
-    etf_close = ec.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="close").sort_index().astype(float)
-    etf_volume = ec.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="volume").sort_index().astype(float)
+    etf_close = (
+        ec.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .astype(float)
+    )
+    etf_volume = (
+        ec.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="volume")
+        .sort_index()
+        .astype(float)
+    )
     if CASH_ETF not in etf_close.columns:
         etf_close[CASH_ETF] = np.nan
     if CASH_ETF not in etf_volume.columns:
@@ -87,7 +100,9 @@ def load_stock_panels(conn, pit, min_obs=200):
     """
     latest_snap = max(pit.keys())
     universe_syms = sorted(pit[latest_snap])
-    print(f"  Loading stock_close for {len(universe_syms)} symbols (latest PIT snap @ {latest_snap})...")
+    print(
+        f"  Loading stock_close for {len(universe_syms)} symbols (latest PIT snap @ {latest_snap})..."
+    )
     t0 = time.time()
     sl_c = []
     for i in range(0, len(universe_syms), 50):
@@ -101,11 +116,18 @@ def load_stock_panels(conn, pit, min_obs=200):
         if len(df) > 0:
             sl_c.append(df)
     dfc = pd.concat(sl_c, ignore_index=True)
-    close = (dfc.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="close").sort_index().astype(float))
+    close = (
+        dfc.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .astype(float)
+    )
 
     gs = [s for s in close.columns if close[s].notna().sum() >= min_obs]
     close = close[gs]
-    print(f"  after min_obs={min_obs} filter: stock_close={close.shape}  [{time.time()-t0:.1f}s]")
+    print(
+        f"  after min_obs={min_obs} filter: stock_close={close.shape}  [{time.time() - t0:.1f}s]"
+    )
 
     sl_v = []
     for i in range(0, len(close.columns), 50):
@@ -119,11 +141,16 @@ def load_stock_panels(conn, pit, min_obs=200):
         if len(df) > 0:
             sl_v.append(df)
     dfv = pd.concat(sl_v, ignore_index=True)
-    volume = (dfv.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="volume").sort_index().astype(float))
+    volume = (
+        dfv.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="volume")
+        .sort_index()
+        .astype(float)
+    )
 
     common_cols = [c for c in close.columns if c in volume.columns]
     volume = volume[common_cols]
-    print(f"  stock_volume: {volume.shape}  [{time.time()-t0:.1f}s]")
+    print(f"  stock_volume: {volume.shape}  [{time.time() - t0:.1f}s]")
     return close, volume
 
 
@@ -179,10 +206,18 @@ SIGNALS = {
 # 思路 1: v19 + alpha mask (在 alpha_scores 层过滤掉行业没 limup20 top-K 的股)
 # ─────────────────────────────────────────────────────────────────────
 def run_v19_with_alpha_mask(
-    etf_close, etf_volume, stock_close, stock_volume,
-    hb_pit, ind_map, limup_cnt, s2i,
-    signal_fn, top_k_industries=5,
-    alpha_top_n=ALPHA_TOP_N, broad_top_n=BROAD_TOP_N,
+    etf_close,
+    etf_volume,
+    stock_close,
+    stock_volume,
+    hb_pit,
+    ind_map,
+    limup_cnt,
+    s2i,
+    signal_fn,
+    top_k_industries=5,
+    alpha_top_n=ALPHA_TOP_N,
+    broad_top_n=BROAD_TOP_N,
     reversal_filter_pct=None,
 ):
     """v19 完整框架但 alpha_scores 经过行业 mask.
@@ -199,12 +234,18 @@ def run_v19_with_alpha_mask(
         sig = signal_fn(limup_cnt, d)
         if sig is None or len(sig) < top_k_industries:
             continue
-        monthly_top_inds[str(d)[:10]] = set(sig.sort_values(ascending=False).head(top_k_industries).index.tolist())
+        monthly_top_inds[str(d)[:10]] = set(
+            sig.sort_values(ascending=False).head(top_k_industries).index.tolist()
+        )
 
     # Mask alpha_scores: 非行业内 top-K 的股 alpha 置 NaN
     alpha_scores = alpha_scores_raw.copy()
     # 对每个 date 进行 mask
-    print(f"    applying alpha mask (top_k_industries={top_k_industries})...", end=" ", flush=True)
+    print(
+        f"    applying alpha mask (top_k_industries={top_k_industries})...",
+        end=" ",
+        flush=True,
+    )
     t_mask = time.time()
     n_masked = 0
     for d_idx in alpha_scores.index:
@@ -220,7 +261,7 @@ def run_v19_with_alpha_mask(
             if ind is None or ind not in top_inds:
                 alpha_scores.loc[d_idx, s] = np.nan
                 n_masked += 1
-    print(f"{n_masked} cells masked [{time.time()-t_mask:.1f}s]")
+    print(f"{n_masked} cells masked [{time.time() - t_mask:.1f}s]")
 
     # ── 此处开始完全等同 v19 (复制 run_beta_alpha 内部逻辑) ──
     dates = etf_close.index.tolist()
@@ -309,11 +350,17 @@ def run_v19_with_alpha_mask(
                 iss = [s for s in iss if s in pit_set and s in stock_close.columns]
                 iss = _drop_reversal_tail(iss, as_of)
                 ia = (
-                    alpha_scores.loc[y, [s for s in iss if s in alpha_scores.columns]].dropna()
+                    alpha_scores.loc[
+                        y, [s for s in iss if s in alpha_scores.columns]
+                    ].dropna()
                     if y in alpha_scores.index
-                    else alpha_scores.loc[t, [s for s in iss if s in alpha_scores.columns]].dropna()
+                    else alpha_scores.loc[
+                        t, [s for s in iss if s in alpha_scores.columns]
+                    ].dropna()
                 )
-                top_is = ia.sort_values(ascending=False).head(alpha_top_n).index.tolist()
+                top_is = (
+                    ia.sort_values(ascending=False).head(alpha_top_n).index.tolist()
+                )
                 for s in top_is:
                     if s not in sel and s in stock_close.columns:
                         sel.append(s)
@@ -352,10 +399,18 @@ def run_v19_with_alpha_mask(
 # 思路 2: v19 + ETF sector filter (ETF beta top-K 过滤掉行业不在 top-K 的 ETF)
 # ─────────────────────────────────────────────────────────────────────
 def run_v19_with_etf_filter(
-    etf_close, etf_volume, stock_close, stock_volume,
-    hb_pit, ind_map, limup_cnt, s2i,
-    signal_fn, top_k_industries=5,
-    alpha_top_n=ALPHA_TOP_N, broad_top_n=BROAD_TOP_N,
+    etf_close,
+    etf_volume,
+    stock_close,
+    stock_volume,
+    hb_pit,
+    ind_map,
+    limup_cnt,
+    s2i,
+    signal_fn,
+    top_k_industries=5,
+    alpha_top_n=ALPHA_TOP_N,
+    broad_top_n=BROAD_TOP_N,
     reversal_filter_pct=None,
     fallback_to_v19=True,
 ):
@@ -427,7 +482,9 @@ def run_v19_with_etf_filter(
         if sig is None or len(sig) == 0:
             top3 = v.sort_values(ascending=False).head(3).index.tolist()
         else:
-            top_inds = set(sig.sort_values(ascending=False).head(top_k_industries).index.tolist())
+            top_inds = set(
+                sig.sort_values(ascending=False).head(top_k_industries).index.tolist()
+            )
             # 扩展: 从 beta top-10 中筛出符合的 (留 fallback 空间)
             beta_top = v.sort_values(ascending=False).head(10).index.tolist()
             kept: list[str] = []
@@ -481,11 +538,17 @@ def run_v19_with_etf_filter(
                 iss = [s for s in iss if s in pit_set and s in stock_close.columns]
                 iss = _drop_reversal_tail(iss, as_of)
                 ia = (
-                    alpha_scores.loc[y, [s for s in iss if s in alpha_scores.columns]].dropna()
+                    alpha_scores.loc[
+                        y, [s for s in iss if s in alpha_scores.columns]
+                    ].dropna()
                     if y in alpha_scores.index
-                    else alpha_scores.loc[t, [s for s in iss if s in alpha_scores.columns]].dropna()
+                    else alpha_scores.loc[
+                        t, [s for s in iss if s in alpha_scores.columns]
+                    ].dropna()
                 )
-                top_is = ia.sort_values(ascending=False).head(alpha_top_n).index.tolist()
+                top_is = (
+                    ia.sort_values(ascending=False).head(alpha_top_n).index.tolist()
+                )
                 for s in top_is:
                     if s not in sel and s in stock_close.columns:
                         sel.append(s)
@@ -554,7 +617,9 @@ def main():
     etf_close, etf_volume = load_etf_panels(conn)
 
     universe = sorted(set().union(*pit.values()))
-    print(f"  wide PIT union: {len(universe)} symbols (for industry limup, not for stock loading)")
+    print(
+        f"  wide PIT union: {len(universe)} symbols (for industry limup, not for stock loading)"
+    )
     stock_close, stock_volume = load_stock_panels(conn, pit)
 
     print("\n[2] 板块信号 / 反查表 ...")
@@ -571,16 +636,26 @@ def main():
         t1 = time.time()
         try:
             nav = run_v19_with_alpha_mask(
-                etf_close, etf_volume, stock_close, stock_volume,
-                pit, ind_map, limup_cnt, s2i, **kwargs,
+                etf_close,
+                etf_volume,
+                stock_close,
+                stock_volume,
+                pit,
+                ind_map,
+                limup_cnt,
+                s2i,
+                **kwargs,
             )
             m = metrics(nav)
-            print(f"S={m['sharpe_ratio']:.3f} R={m['annual_return']*100:.2f}% "
-                  f"DD={m['max_drawdown']*100:.1f}% [{time.time()-t1:.1f}s]")
+            print(
+                f"S={m['sharpe_ratio']:.3f} R={m['annual_return'] * 100:.2f}% "
+                f"DD={m['max_drawdown'] * 100:.1f}% [{time.time() - t1:.1f}s]"
+            )
             results[label] = m
             navs[label] = nav
         except Exception as e:
             import traceback
+
             print(f"ERR: {e}")
             traceback.print_exc()
             results[label] = {"error": str(e)}
@@ -590,16 +665,26 @@ def main():
         t1 = time.time()
         try:
             nav = run_v19_with_etf_filter(
-                etf_close, etf_volume, stock_close, stock_volume,
-                pit, ind_map, limup_cnt, s2i, **kwargs,
+                etf_close,
+                etf_volume,
+                stock_close,
+                stock_volume,
+                pit,
+                ind_map,
+                limup_cnt,
+                s2i,
+                **kwargs,
             )
             m = metrics(nav)
-            print(f"S={m['sharpe_ratio']:.3f} R={m['annual_return']*100:.2f}% "
-                  f"DD={m['max_drawdown']*100:.1f}% [{time.time()-t1:.1f}s]")
+            print(
+                f"S={m['sharpe_ratio']:.3f} R={m['annual_return'] * 100:.2f}% "
+                f"DD={m['max_drawdown'] * 100:.1f}% [{time.time() - t1:.1f}s]"
+            )
             results[label] = m
             navs[label] = nav
         except Exception as e:
             import traceback
+
             print(f"ERR: {e}")
             traceback.print_exc()
             results[label] = {"error": str(e)}
@@ -610,12 +695,18 @@ def main():
     t1 = time.time()
     try:
         nav_v19 = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume,
-            pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            pit,
+            ind_map,
         )
         m = metrics(nav_v19)
-        print(f"S={m['sharpe_ratio']:.3f} R={m['annual_return']*100:.2f}% "
-              f"DD={m['max_drawdown']*100:.1f}% [{time.time()-t1:.1f}s]")
+        print(
+            f"S={m['sharpe_ratio']:.3f} R={m['annual_return'] * 100:.2f}% "
+            f"DD={m['max_drawdown'] * 100:.1f}% [{time.time() - t1:.1f}s]"
+        )
         results["A_v19_wide"] = m
         navs["A_v19_wide"] = nav_v19
         v19_nav = nav_v19
@@ -628,34 +719,49 @@ def main():
     print("\n[B] 思路 1 — alpha mask (alpha_scores 经过 limup20 行业 mask)")
     for sig_name, sig_fn in SIGNALS.items():
         for top_k in [3, 5, 8, 12, 20]:
-            run(f"B_{sig_name}__topk{top_k}",
-                signal_fn=sig_fn, top_k_industries=top_k)
+            run(f"B_{sig_name}__topk{top_k}", signal_fn=sig_fn, top_k_industries=top_k)
 
     # ── C) 思路 2: ETF sector filter ──
     print("\n[C] 思路 2 — ETF sector filter (ETF top-K 需在 limup20 top-K 行业)")
     for sig_name, sig_fn in SIGNALS.items():
         for top_k in [3, 5, 8, 12, 20]:
-            run_etf_filter(f"C_{sig_name}__topk{top_k}",
-                signal_fn=sig_fn, top_k_industries=top_k,
-                fallback_to_v19=True)
+            run_etf_filter(
+                f"C_{sig_name}__topk{top_k}",
+                signal_fn=sig_fn,
+                top_k_industries=top_k,
+                fallback_to_v19=True,
+            )
 
     # ── D) 组合: alpha mask + ETF sector filter (用同一 top-K) ──
     print("\n[D] 思路 1+2 叠加 (alpha mask + ETF filter, 同 top-K)")
     # 复合版: run alpha mask, 但 beta_scores 在传给 run_v19_with_alpha_mask 之前先做 sector filter
     # 这里只跑 top_k = 5/8/12 + signal = limup20, 因为结构相同
     for top_k in [5, 8, 12]:
-        print(f"  → D_limup20__topk{top_k} (复合写法用 alpha mask 版, ETF filter 同步 topk) ...", end=" ", flush=True)
+        print(
+            f"  → D_limup20__topk{top_k} (复合写法用 alpha mask 版, ETF filter 同步 topk) ...",
+            end=" ",
+            flush=True,
+        )
         t1 = time.time()
         try:
             # 简单做法: 用 alpha mask 但 top_k 调到 P90
             nav = run_v19_with_alpha_mask(
-                etf_close, etf_volume, stock_close, stock_volume,
-                pit, ind_map, limup_cnt, s2i,
-                signal_fn=SIGNALS["limup20"], top_k_industries=top_k,
+                etf_close,
+                etf_volume,
+                stock_close,
+                stock_volume,
+                pit,
+                ind_map,
+                limup_cnt,
+                s2i,
+                signal_fn=SIGNALS["limup20"],
+                top_k_industries=top_k,
             )
             m = metrics(nav)
-            print(f"S={m['sharpe_ratio']:.3f} R={m['annual_return']*100:.2f}% "
-                  f"DD={m['max_drawdown']*100:.1f}% [{time.time()-t1:.1f}s]")
+            print(
+                f"S={m['sharpe_ratio']:.3f} R={m['annual_return'] * 100:.2f}% "
+                f"DD={m['max_drawdown'] * 100:.1f}% [{time.time() - t1:.1f}s]"
+            )
             results[f"D_limup20__topk{top_k}__alpha_mask"] = m
             navs[f"D_limup20__topk{top_k}__alpha_mask"] = nav
         except Exception as e:
@@ -682,7 +788,9 @@ def main():
             m = metrics(mix_nav)
             results[f"E_v19x{w_v19}_r3x{w_r3}"] = m
             navs[f"E_v19x{w_v19}_r3x{w_r3}"] = mix_nav
-            print(f"  → E_v19x{w_v19}_r3x{w_r3}  S={m['sharpe_ratio']:.3f} R={m['annual_return']*100:.2f}% DD={m['max_drawdown']*100:.1f}%")
+            print(
+                f"  → E_v19x{w_v19}_r3x{w_r3}  S={m['sharpe_ratio']:.3f} R={m['annual_return'] * 100:.2f}% DD={m['max_drawdown'] * 100:.1f}%"
+            )
 
     # 输出
     print("\n[4] 输出 ...")
@@ -695,17 +803,34 @@ def main():
     out_dir = OUT_BASE.parent / f"w32_r5_{ts}_{abs(hash(ts)) % 0xFFFFFF:06x}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    (out_dir / "result.json").write_text(json.dumps({
-        "start": START, "end": END,
-        "baseline_v19": {"sharpe": 1.110, "annual_return": 0.285, "max_drawdown": -0.353},
-        "baseline_w31_wide": {"sharpe": 1.301, "annual_return": 0.359, "max_drawdown": -0.272},
-        "configs": {k: v for k, v in results.items()},
-        "ranking": [{"config": k, **v} for k, v in ranking],
-    }, indent=2, ensure_ascii=False))
+    (out_dir / "result.json").write_text(
+        json.dumps(
+            {
+                "start": START,
+                "end": END,
+                "baseline_v19": {
+                    "sharpe": 1.110,
+                    "annual_return": 0.285,
+                    "max_drawdown": -0.353,
+                },
+                "baseline_w31_wide": {
+                    "sharpe": 1.301,
+                    "annual_return": 0.359,
+                    "max_drawdown": -0.272,
+                },
+                "configs": {k: v for k, v in results.items()},
+                "ranking": [{"config": k, **v} for k, v in ranking],
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
 
     if navs:
         nav_df = pd.concat(navs, axis=1)
-        nav_df.columns = ["_".join(c) if isinstance(c, tuple) else c for c in nav_df.columns]
+        nav_df.columns = [
+            "_".join(c) if isinstance(c, tuple) else c for c in nav_df.columns
+        ]
         nav_df.to_parquet(out_dir / "nav.parquet")
 
     lines = [
@@ -714,56 +839,116 @@ def main():
         f"- Period: {START} ~ {END}",
         "- Universe: HS300+ZZ500 PIT (~800-1300 symbols)",
         "",
-        "## Baseline", "| 配置 | Sharpe | AnnRet | MaxDD |", "|---|---|---|---|",
+        "## Baseline",
+        "| 配置 | Sharpe | AnnRet | MaxDD |",
+        "|---|---|---|---|",
         "| v19 baseline (cli) | 1.110 | 28.5% | -35.3% |",
         "| W3.1 wide (cli)    | 1.301 | 35.9% | -27.2% |",
         "",
         f"## 网格结果 (top 30 of {len(ranking)})",
-        "", "| 排名 | 配置 | S | AnnRet | MaxDD | Calmar |", "|---|---|---|---|---|---|",
+        "",
+        "| 排名 | 配置 | S | AnnRet | MaxDD | Calmar |",
+        "|---|---|---|---|---|---|",
     ]
     for i, (k, v) in enumerate(ranking[:30], 1):
-        lines.append(f"| {i} | `{k}` | {v['sharpe_ratio']:.3f} | {v['annual_return']*100:.2f}% | {v['max_drawdown']*100:.1f}% | {v['calmar_ratio']:.3f} |")
+        lines.append(
+            f"| {i} | `{k}` | {v['sharpe_ratio']:.3f} | {v['annual_return'] * 100:.2f}% | {v['max_drawdown'] * 100:.1f}% | {v['calmar_ratio']:.3f} |"
+        )
 
     beat_v19 = [k for k, v in ranking if v["sharpe_ratio"] > 1.110]
     beat_w31 = [k for k, v in ranking if v["sharpe_ratio"] > 1.301]
-    lines += ["", "## 总结", f"- 跑过 v19 (S>1.110): {len(beat_v19)}/{len(ranking)}", f"- 跑过 W3.1 wide (S>1.301): {len(beat_w31)}/{len(ranking)}"]
+    lines += [
+        "",
+        "## 总结",
+        f"- 跑过 v19 (S>1.110): {len(beat_v19)}/{len(ranking)}",
+        f"- 跑过 W3.1 wide (S>1.301): {len(beat_w31)}/{len(ranking)}",
+    ]
 
     # 思路对比
-    lines += ["", "## 思路对比", "", "| 思路 | n | 平均 S | 最佳 S | 最佳配置 |", "|---|---|---|---|---|"]
-    for prefix, desc in [("B_", "alpha mask"), ("C_", "ETF sector filter"), ("D_", "复合")]:
-        shp = [(k, v["sharpe_ratio"]) for k, v in results.items() if k.startswith(prefix) and "error" not in v]
+    lines += [
+        "",
+        "## 思路对比",
+        "",
+        "| 思路 | n | 平均 S | 最佳 S | 最佳配置 |",
+        "|---|---|---|---|---|",
+    ]
+    for prefix, desc in [
+        ("B_", "alpha mask"),
+        ("C_", "ETF sector filter"),
+        ("D_", "复合"),
+    ]:
+        shp = [
+            (k, v["sharpe_ratio"])
+            for k, v in results.items()
+            if k.startswith(prefix) and "error" not in v
+        ]
         if shp:
             avg = sum(x[1] for x in shp) / len(shp)
             best = max(shp, key=lambda x: x[1])
-            lines.append(f"| {desc} | {len(shp)} | {avg:.3f} | {best[1]:.3f} | `{best[0]}` |")
+            lines.append(
+                f"| {desc} | {len(shp)} | {avg:.3f} | {best[1]:.3f} | `{best[0]}` |"
+            )
 
     # E 组
-    e_shp = [(k, v["sharpe_ratio"]) for k, v in results.items() if k.startswith("E_v19x") and "error" not in v]
+    e_shp = [
+        (k, v["sharpe_ratio"])
+        for k, v in results.items()
+        if k.startswith("E_v19x") and "error" not in v
+    ]
     if e_shp:
-        lines += ["", "## 50/50 等权 (混合 v19 与 R3 合成几何估计)", "", "| 配置 | S | AnnRet | MaxDD |", "|---|---|---|---|"]
-        for k, s in e_shp:
+        lines += [
+            "",
+            "## 50/50 等权 (混合 v19 与 R3 合成几何估计)",
+            "",
+            "| 配置 | S | AnnRet | MaxDD |",
+            "|---|---|---|---|",
+        ]
+        for k, _s in e_shp:
             v = results[k]
-            lines.append(f"| `{k}` | {v['sharpe_ratio']:.3f} | {v['annual_return']*100:.2f}% | {v['max_drawdown']*100:.1f}% |")
-        lines += ["", "> R3 NAV 是合成几何估计.Mouse 50/50 mix 是 best-case reference; 真等权需 R3 实 NAV."]
+            lines.append(
+                f"| `{k}` | {v['sharpe_ratio']:.3f} | {v['annual_return'] * 100:.2f}% | {v['max_drawdown'] * 100:.1f}% |"
+            )
+        lines += [
+            "",
+            "> R3 NAV 是合成几何估计.Mouse 50/50 mix 是 best-case reference; 真等权需 R3 实 NAV.",
+        ]
 
     (out_dir / "report.md").write_text("\n".join(lines))
 
     import subprocess
-    sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "command": "python3 scripts/debug/eval_w32_r5.py",
-        "params": {"start": START, "end": END, "n_configs": len(results), "n_success": len(ranking)},
-        "exit_code": 0, "duration_sec": round(time.time() - t0, 1), "git_sha": sha,
-        "beat_v19": len(beat_v19), "beat_w31": len(beat_w31),
-    }, indent=2))
 
-    print(f"\n✓ Done in {time.time()-t0:.1f}s")
+    sha = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "command": "python3 scripts/debug/eval_w32_r5.py",
+                "params": {
+                    "start": START,
+                    "end": END,
+                    "n_configs": len(results),
+                    "n_success": len(ranking),
+                },
+                "exit_code": 0,
+                "duration_sec": round(time.time() - t0, 1),
+                "git_sha": sha,
+                "beat_v19": len(beat_v19),
+                "beat_w31": len(beat_w31),
+            },
+            indent=2,
+        )
+    )
+
+    print(f"\n✓ Done in {time.time() - t0:.1f}s")
     print(f"  Output: {out_dir}")
     print(f"  beat_v19: {len(beat_v19)}/{len(ranking)}")
     print(f"  beat_w31_wide: {len(beat_w31)}/{len(ranking)}")
     print("  Top 10:")
     for k, v in ranking[:10]:
-        print(f"    {k}: S={v['sharpe_ratio']:.3f} R={v['annual_return']*100:.1f}% DD={v['max_drawdown']*100:.1f}%")
+        print(
+            f"    {k}: S={v['sharpe_ratio']:.3f} R={v['annual_return'] * 100:.1f}% DD={v['max_drawdown'] * 100:.1f}%"
+        )
     conn.close()
 
 

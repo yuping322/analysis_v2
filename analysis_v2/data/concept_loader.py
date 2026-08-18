@@ -60,6 +60,7 @@ def _discover_pinyin_files(cache_dir: Path | None = None) -> dict[str, Path]:
     """扫描所有 gn_*.parquet 文件, 返回 {pinyin: Path} 映射"""
     if cache_dir is None:
         from analysis_v2.core.config import CACHE_DIR as _CD
+
         cache_dir = _CD
     base = cache_dir / "temp" / "concept_members"
     if not base.exists():
@@ -102,7 +103,8 @@ def _load_pinyin_concept_members(files: dict[str, Path]) -> dict[str, list[str]]
             continue
 
         symbols = [
-            s for s in df["instrument"].dropna().unique()
+            s
+            for s in df["instrument"].dropna().unique()
             if isinstance(s, str) and s.strip()
         ]
 
@@ -142,7 +144,8 @@ def load_concept_board_mapping(
     _concept_mapping = _load_pinyin_concept_members(files)
     logger.info(
         "Loaded %d concept themes from %d pinyin files",
-        len(_concept_mapping), len(files),
+        len(_concept_mapping),
+        len(files),
     )
 
     return _concept_mapping

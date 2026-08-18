@@ -10,7 +10,15 @@ from analysis_v2.core import FactorCache
 
 
 def main():
-    results_tsv = Path(__file__).resolve().parent.parent.parent / "data_cache" / "temp" / "research" / "html_reports" / "summary" / "results.tsv"
+    results_tsv = (
+        Path(__file__).resolve().parent.parent.parent
+        / "data_cache"
+        / "temp"
+        / "research"
+        / "html_reports"
+        / "summary"
+        / "results.tsv"
+    )
 
     # Get FAIL factor names
     fail_factors = []
@@ -42,14 +50,18 @@ def main():
                 start = valid[0].strftime("%Y-%m-%d")
                 end = valid[-1].strftime("%Y-%m-%d")
                 has_data.append((factor, start, end, n))
-                print(f"  [{i}/{len(fail_factors)}] {factor}: {start} ~ {end} ({n} dates)")
+                print(
+                    f"  [{i}/{len(fail_factors)}] {factor}: {start} ~ {end} ({n} dates)"
+                )
         except Exception as e:
             no_data.append(factor)
             print(f"  [{i}/{len(fail_factors)}] {factor}: ERROR {e}")
 
         if i % 50 == 0:
             elapsed = time.time() - t0
-            print(f"  --- Progress: {i}/{len(fail_factors)}, {len(has_data)} with data, {len(no_data)} without, {elapsed:.0f}s ---")
+            print(
+                f"  --- Progress: {i}/{len(fail_factors)}, {len(has_data)} with data, {len(no_data)} without, {elapsed:.0f}s ---"
+            )
 
     elapsed = time.time() - t0
     print(f"\n=== SCAN DONE ({elapsed:.0f}s) ===")
@@ -58,11 +70,17 @@ def main():
 
     # Save results
     out = Path("/tmp/scan_results.json")
-    out.write_text(json.dumps({
-        "has_data": [[f, s, e, n] for f, s, e, n in has_data],
-        "no_data": no_data,
-    }, indent=2))
+    out.write_text(
+        json.dumps(
+            {
+                "has_data": [[f, s, e, n] for f, s, e, n in has_data],
+                "no_data": no_data,
+            },
+            indent=2,
+        )
+    )
     print(f"Results saved to {out}")
+
 
 if __name__ == "__main__":
     main()

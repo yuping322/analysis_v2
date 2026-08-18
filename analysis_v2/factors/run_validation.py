@@ -367,7 +367,7 @@ def run_heavy(output_dir: str | None = None) -> tuple[str, list]:
         )
     )
     preferred = [c for c in all_categories if c not in ("qlib", "alpha101", "alpha191")]
-    preferred = preferred + ["qlib", "alpha101", "alpha191"]
+    preferred = [*preferred, "qlib", "alpha101", "alpha191"]
 
     results = []
 

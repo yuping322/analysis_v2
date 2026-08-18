@@ -4,7 +4,7 @@
 包含:
   - SealQualityRealSignal (S2): 封板质量截面信号，使用真实封板资金/时间/炸板数据
   - PremiumTimingRealSignal (S1): 溢价率择时信号，基于真实涨停池溢价
-  
+
 数据源: data_cache/market_data/limit_up_pool/date=*/limit_up.parquet
        (akshare 实时涨停池, ~14天窗口)
 """
@@ -29,9 +29,9 @@ DAILY_DIR = PROJ / "data_cache" / "market_data" / "daily" / "stock_daily"
 
 def _seal_quality(fd_amount, float_mv, first_time, open_times) -> float:
     """计算个股封板质量。
-    
+
     公式: fd_amount / float_mv × (1 - first_minutes/240) × (1 - min(open_times,1)/3)
-    
+
     参数:
         fd_amount: 封板资金
         float_mv: 流通市值
@@ -81,7 +81,7 @@ class SealQualityRealSignal(SignalBase):
     截面逻辑:
       封板质量高(Q5) → 次日溢价高(做多)
       封板质量低(Q1) → 次日溢价低(做空)
-    
+
     使用 akshare 涨停池的封板资金/流通市值/首次封板时间/炸板次数 精确计算。
 
     Data source: data_cache/market_data/limit_up_pool/ (akshare parquet)
@@ -118,21 +118,30 @@ class SealQualityRealSignal(SignalBase):
         daily_dir = str(DAILY_DIR)
         # 检查数据目录
         if not LUP_DIR.exists() or not any(LUP_DIR.iterdir()):
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         if not DAILY_DIR.exists() or not any(DAILY_DIR.iterdir()):
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
-
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         from datetime import datetime as _dt
+
         if end_date is None:
             end_date = _dt.now().strftime("%Y-%m-%d")
         cache = FactorCache()
         # 1. 加载涨停池数据（新位置 daily/limit_up_pool/）
         lup_panels = cache.load_meta_panel(
-            "limit_up_pool", "2015-01-01", end_date, ignore_partition=True,
+            "limit_up_pool",
+            "2015-01-01",
+            end_date,
+            ignore_partition=True,
         )
         if not isinstance(lup_panels, dict) or not lup_panels:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         lup_rows: list[pd.DataFrame] = []
         for dt, df_dt in lup_panels.items():
             if df_dt is None or df_dt.empty or "symbol" not in df_dt.columns:
@@ -141,7 +150,9 @@ class SealQualityRealSignal(SignalBase):
             df_dt["d"] = pd.to_datetime(dt)
             lup_rows.append(df_dt)
         if not lup_rows:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         lup = pd.concat(lup_rows, ignore_index=True)
         # 新缓存列名英文：代码→symbol, 流通市值→float_mkt_cap,
         # 首次封板时间→first_limit_time, 炸板次数→open_times, 封板资金→缺省 0
@@ -149,11 +160,15 @@ class SealQualityRealSignal(SignalBase):
             lup["封板资金"] = 0.0
         # 2. 加载 stock_daily 用于 premium 计算
         panels = cache.load_market_panel(
-            "2015-01-01", end_date, columns=["change_pct"],
+            "2015-01-01",
+            end_date,
+            columns=["change_pct"],
         )
         change_pct = panels.get("change_pct")
         if change_pct is None or change_pct.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         long_cp = change_pct.stack().rename("change_pct").reset_index()
         long_cp = long_cp[long_cp["change_pct"].notna()]
         long_cp = long_cp[long_cp["change_pct"].between(-50, 50)]
@@ -162,7 +177,9 @@ class SealQualityRealSignal(SignalBase):
         sd = long_cp[["code", "d", "change_pct"]].sort_values(["code", "d"])
 
         if len(sd) == 0:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         # 3. 计算 premium (次日回报)
         sd["ret_next"] = sd.groupby("code")["change_pct"].shift(-1)
@@ -178,12 +195,15 @@ class SealQualityRealSignal(SignalBase):
         lup = lup[lup["ret_next"].between(-11, 11)]  # 过滤异常值
 
         if len(lup) == 0:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         # 5. 计算每只股票的封板质量
         lup["seal_quality"] = lup.apply(
-            lambda r: _seal_quality(r["封板资金"], r["流通市值"],
-                                     r["首次封板时间"], r["炸板次数"]),
+            lambda r: _seal_quality(
+                r["封板资金"], r["流通市值"], r["首次封板时间"], r["炸板次数"]
+            ),
             axis=1,
         )
 
@@ -194,8 +214,12 @@ class SealQualityRealSignal(SignalBase):
                 continue
 
             grp = grp.sort_values("seal_quality")
-            grp["quintile"] = pd.qcut(grp["seal_quality"].rank(method="first"),
-                                       5, labels=False, duplicates="drop")
+            grp["quintile"] = pd.qcut(
+                grp["seal_quality"].rank(method="first"),
+                5,
+                labels=False,
+                duplicates="drop",
+            )
 
             for _, row in grp.iterrows():
                 q = row["quintile"]
@@ -210,22 +234,26 @@ class SealQualityRealSignal(SignalBase):
                     direction = "hold"
                     strength = 0.2
 
-                signals.append({
-                    "date": str(d)[:10],
-                    "symbol": row["代码"],
-                    "name": row["名称"],
-                    "type": self.name,
-                    "direction": direction,
-                    "strength": round(float(strength), 4),
-                    "metadata": {
-                        "seal_quality": round(float(row["seal_quality"]), 6),
-                        "quintile": int(q),
-                        "premium": round(float(row["ret_next"]), 4),
-                    },
-                })
+                signals.append(
+                    {
+                        "date": str(d)[:10],
+                        "symbol": row["代码"],
+                        "name": row["名称"],
+                        "type": self.name,
+                        "direction": direction,
+                        "strength": round(float(strength), 4),
+                        "metadata": {
+                            "seal_quality": round(float(row["seal_quality"]), 6),
+                            "quintile": int(q),
+                            "premium": round(float(row["ret_next"]), 4),
+                        },
+                    }
+                )
 
         if not signals:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         return pd.DataFrame(signals)
 
@@ -272,20 +300,29 @@ class PremiumTimingRealSignal(SignalBase):
         daily_dir = str(DAILY_DIR)
         # 检查数据目录
         if not LUP_DIR.exists() or not any(LUP_DIR.iterdir()):
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         if not DAILY_DIR.exists() or not any(DAILY_DIR.iterdir()):
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
-
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         from datetime import datetime as _dt
+
         if end_date is None:
             end_date = _dt.now().strftime("%Y-%m-%d")
         cache = FactorCache()
         lup_panels = cache.load_meta_panel(
-            "limit_up_pool", "2015-01-01", end_date, ignore_partition=True,
+            "limit_up_pool",
+            "2015-01-01",
+            end_date,
+            ignore_partition=True,
         )
         if not isinstance(lup_panels, dict) or not lup_panels:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         lup_rows: list[pd.DataFrame] = []
         for dt, df_dt in lup_panels.items():
             if df_dt is None or df_dt.empty or "symbol" not in df_dt.columns:
@@ -294,16 +331,22 @@ class PremiumTimingRealSignal(SignalBase):
             df_dt["d"] = pd.to_datetime(dt)
             lup_rows.append(df_dt)
         if not lup_rows:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         lup = pd.concat(lup_rows, ignore_index=True)
         if "封板资金" not in lup.columns:
             lup["封板资金"] = 0.0
         panels = cache.load_market_panel(
-            "2015-01-01", end_date, columns=["change_pct"],
+            "2015-01-01",
+            end_date,
+            columns=["change_pct"],
         )
         change_pct = panels.get("change_pct")
         if change_pct is None or change_pct.empty:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         long_cp = change_pct.stack().rename("change_pct").reset_index()
         long_cp = long_cp[long_cp["change_pct"].notna()]
         long_cp = long_cp[long_cp["change_pct"].between(-50, 50)]
@@ -312,7 +355,9 @@ class PremiumTimingRealSignal(SignalBase):
         sd = long_cp[["code", "d", "change_pct"]].sort_values(["code", "d"])
 
         if len(sd) == 0:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         sd["ret_next"] = sd.groupby("code")["change_pct"].shift(-1)
 
@@ -325,13 +370,21 @@ class PremiumTimingRealSignal(SignalBase):
         lup = lup[lup["ret_next"].between(-11, 11)]
 
         # 日度溢价均值
-        dly = lup.groupby("d").agg(
-            premium_mean=("ret_next", "mean"),
-            limit_cnt=("代码", "count"),
-        ).reset_index().sort_values("d").dropna()
+        dly = (
+            lup.groupby("d")
+            .agg(
+                premium_mean=("ret_next", "mean"),
+                limit_cnt=("代码", "count"),
+            )
+            .reset_index()
+            .sort_values("d")
+            .dropna()
+        )
 
         if len(dly) < self.min_days:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
 
         high_th = dly["premium_mean"].quantile(self.premium_high_quantile)
         low_th = dly["premium_mean"].quantile(self.premium_low_quantile)
@@ -349,21 +402,25 @@ class PremiumTimingRealSignal(SignalBase):
                 direction = "neutral"
                 strength = (prem - low_th) / (high_th - low_th + 1e-9)
 
-            signals.append({
-                "date": str(row["d"])[:10],
-                "type": self.name,
-                "direction": direction,
-                "strength": round(float(strength), 4),
-                "metadata": {
-                    "premium_mean": round(float(prem), 4),
-                    "limit_count": int(row["limit_cnt"]),
-                    "high_threshold": round(float(high_th), 4),
-                    "low_threshold": round(float(low_th), 4),
-                },
-            })
+            signals.append(
+                {
+                    "date": str(row["d"])[:10],
+                    "type": self.name,
+                    "direction": direction,
+                    "strength": round(float(strength), 4),
+                    "metadata": {
+                        "premium_mean": round(float(prem), 4),
+                        "limit_count": int(row["limit_cnt"]),
+                        "high_threshold": round(float(high_th), 4),
+                        "low_threshold": round(float(low_th), 4),
+                    },
+                }
+            )
 
         if not signals:
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
         return pd.DataFrame(signals)
 
 

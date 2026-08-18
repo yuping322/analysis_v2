@@ -10,6 +10,7 @@ Usage:
 Output:
     data_cache/temp/research/concept_rotation_<run_id>/
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -42,9 +43,22 @@ K_STOCKS_PER_CONCEPT = 5
 OUT_ROOT = Path("data_cache/temp/research")
 
 # ── Import research module ──
-RESEARCH_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "research" / "industry_rotation_research"
-sys.path.insert(0, str(Path(__file__).parent.parent / "docs" / "research" / "industry_rotation_research"))
-from industry_multi_factor_ic import (  # noqa: E402
+RESEARCH_DIR = (
+    Path(__file__).resolve().parent.parent.parent
+    / "docs"
+    / "research"
+    / "industry_rotation_research"
+)
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).parent.parent
+        / "docs"
+        / "research"
+        / "industry_rotation_research"
+    ),
+)
+from industry_multi_factor_ic import (
     compute_davol,
     compute_momentum_sharpe,
     load_industry_daily_l1,
@@ -72,6 +86,7 @@ compute_dmi_panel = _v2_mod.compute_dmi_panel
 # ═════════════════════════════════════════════════════════════════════
 #  Backtest with Almgren-Chriss cost model
 # ═════════════════════════════════════════════════════════════════════
+
 
 def backtest_with_ac_costs(
     close_l1: pd.DataFrame,
@@ -102,9 +117,14 @@ def backtest_with_ac_costs(
         close_stock.index.intersection(returns.index).intersection(close_l1.index)
     )
     empty_result = {
-        "ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": 0,
-        "win_rate": 0.0, "avg_turnover": 0.0,
-        "total_cost_bps": 0.0, "avg_cost_bps_per_rebal": 0.0,
+        "ann_ret": 0.0,
+        "sharpe": 0.0,
+        "mdd": 0.0,
+        "n_days": 0,
+        "win_rate": 0.0,
+        "avg_turnover": 0.0,
+        "total_cost_bps": 0.0,
+        "avg_cost_bps_per_rebal": 0.0,
         "daily_ret": pd.Series(dtype=float),
     }
     if len(all_dates) < 60:
@@ -121,7 +141,7 @@ def backtest_with_ac_costs(
     cost_count = 0
 
     for i, dt in enumerate(all_dates):
-        is_rebal = (i % rebal_days == 0)
+        is_rebal = i % rebal_days == 0
         rebal_cost_bps = 0.0  # cost for THIS rebalance day
 
         if is_rebal:
@@ -145,7 +165,9 @@ def backtest_with_ac_costs(
                     continue
                 if dt in adv20.index:
                     adv_rank = adv20.loc[dt].reindex(l1_stocks).rank(pct=True)
-                    l1_stocks = adv_rank[adv_rank >= min_liq_rank].dropna().index.tolist()
+                    l1_stocks = (
+                        adv_rank[adv_rank >= min_liq_rank].dropna().index.tolist()
+                    )
                 if dt in close_stock.index:
                     px = close_stock.loc[dt].reindex(l1_stocks).dropna()
                     l1_stocks = px[px >= min_price].index.tolist()
@@ -158,15 +180,20 @@ def backtest_with_ac_costs(
                 continue
 
             new_pos = select_stocks_by_variant(
-                dt=dt, mkt={"close": close_stock, "volume": None},
-                stock_factors=stock_factors, stock_to_l1=stock_to_l1,
-                valid_l1=valid_l1, valid_stocks=all_liquid_stocks_list,
+                dt=dt,
+                mkt={"close": close_stock, "volume": None},
+                stock_factors=stock_factors,
+                stock_to_l1=stock_to_l1,
+                valid_l1=valid_l1,
+                valid_stocks=all_liquid_stocks_list,
                 all_liquid_stocks=all_liquid_stocks_list,
                 variant_name="N_eps_dmi",
                 top_k=top_k_per_industry,
                 money_flow_strength=money_flow_strength,
                 dmi_panel=dmi_panel,
-                w_eps=w_eps, w_rev=1.0 - w_eps, rev_window=20,
+                w_eps=w_eps,
+                w_rev=1.0 - w_eps,
+                rev_window=20,
             )
             if not new_pos:
                 daily_ret[dt] = np.nan
@@ -179,7 +206,12 @@ def backtest_with_ac_costs(
             new_weights = dict.fromkeys(new_pos, ew)
 
             # Compute AC transaction cost for this rebalance
-            if prev_pos and dt in close_stock.index and dt in adv20.index and dt in daily_vol.index:
+            if (
+                prev_pos
+                and dt in close_stock.index
+                and dt in adv20.index
+                and dt in daily_vol.index
+            ):
                 w_before = pd.Series(prev_weights)
                 w_after = pd.Series(new_weights)
                 prices = close_stock.loc[dt]
@@ -223,7 +255,7 @@ def backtest_with_ac_costs(
             daily_ret[dt] = gross - cost_fraction
 
     ret = daily_ret.dropna()
-    for label in ["daily_ret"]:
+    for _label in ["daily_ret"]:
         pass
     n = len(ret)
     if n < 60:
@@ -240,8 +272,12 @@ def backtest_with_ac_costs(
     avg_cost_bps = total_cost_bps_accum / cost_count if cost_count > 0 else 0.0
 
     return {
-        "ann_ret": ann, "sharpe": sharpe, "mdd": mdd, "n_days": n,
-        "win_rate": win, "avg_turnover": avg_turn,
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "n_days": n,
+        "win_rate": win,
+        "avg_turnover": avg_turn,
         "total_cost_bps": total_cost_bps_accum,
         "avg_cost_bps_per_rebal": avg_cost_bps,
         "daily_ret": ret,
@@ -256,6 +292,7 @@ def backtest_with_ac_costs(
 # =============================================================================
 #  Concept rotation functions
 # =============================================================================
+
 
 def build_concept_momentum(
     momentum_60d: pd.DataFrame,
@@ -299,8 +336,12 @@ def backtest_concept_rotation(
     """Backtest concept-level rotation strategy."""
     all_dates = sorted(close_stock.index.intersection(returns.index))
     empty_result = {
-        "ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": 0,
-        "win_rate": 0.0, "avg_turnover": 0.0,
+        "ann_ret": 0.0,
+        "sharpe": 0.0,
+        "mdd": 0.0,
+        "n_days": 0,
+        "win_rate": 0.0,
+        "avg_turnover": 0.0,
         "daily_ret": pd.Series(dtype=float),
     }
     if len(all_dates) < 60:
@@ -313,7 +354,7 @@ def backtest_concept_rotation(
     n_skipped = 0
 
     for i, dt in enumerate(all_dates):
-        is_rebal = (i % rebal_days == 0)
+        is_rebal = i % rebal_days == 0
 
         if is_rebal:
             if dt not in concept_momentum.index:
@@ -416,9 +457,14 @@ def backtest_concept_rotation(
     avg_turn = float(turnover_sum / max(rebal_cnt - 1, 1)) if rebal_cnt > 1 else 0.0
 
     return {
-        "ann_ret": ann, "sharpe": sharpe, "mdd": mdd, "n_days": n,
-        "win_rate": win, "avg_turnover": avg_turn,
-        "daily_ret": ret, "n_skipped": n_skipped,
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "n_days": n,
+        "win_rate": win,
+        "avg_turnover": avg_turn,
+        "daily_ret": ret,
+        "n_skipped": n_skipped,
     }
 
 
@@ -430,7 +476,9 @@ def main():
 
     print("=" * 60)
     print("  W5: Concept Rotation vs Industry Rotation Baseline")
-    print(f"  N_concepts={N_CONCEPTS} K={K_STOCKS_PER_CONCEPT} R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}")
+    print(
+        f"  N_concepts={N_CONCEPTS} K={K_STOCKS_PER_CONCEPT} R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}"
+    )
     print("=" * 60)
 
     con = duckdb.connect()
@@ -452,15 +500,19 @@ def main():
 
     close_l1_self = compute_industry_index(close_stock, volume_stock, stock_to_l1, 5)
     common = close_l1_2020.columns.intersection(close_l1_self.columns)
-    close_l1 = pd.concat([
-        close_l1_self[close_l1_self.index < "2020-01-01"][common],
-        close_l1_2020.loc["2020-01-01":, common],
-    ])
+    close_l1 = pd.concat(
+        [
+            close_l1_self[close_l1_self.index < "2020-01-01"][common],
+            close_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     volume_l1_self = compute_industry_volume(volume_stock, stock_to_l1, 5)
-    volume_l1 = pd.concat([
-        volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
-        volume_l1_2020.loc["2020-01-01":, common],
-    ])
+    volume_l1 = pd.concat(
+        [
+            volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
+            volume_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     change_pct_l1 = compute_industry_change_pct(close_l1)
     print(f"  L1: {close_l1.shape[1]} ind, stock: {close_stock.shape[1]}")
 
@@ -476,7 +528,8 @@ def main():
 
     t1 = time.time()
     money_flow_strength = compute_money_flow_strength(
-        close_stock, volume_stock, change_pct_l1, stock_to_l1, lookback=20, top_n=5)
+        close_stock, volume_stock, change_pct_l1, stock_to_l1, lookback=20, top_n=5
+    )
     dmi_panel = compute_dmi_panel(high_stock, low_stock, close_stock, period=14)
 
     ci_map = load_concept_industry_mapping()
@@ -492,25 +545,35 @@ def main():
     # Industry rotation baseline
     t_ind = time.time()
     ind_result = backtest_with_ac_costs(
-        close_l1=close_l1, close_stock=close_stock, adv20=mkt["adv20"],
-        returns=returns, stock_factors=stock_factors, stock_to_l1=stock_to_l1,
+        close_l1=close_l1,
+        close_stock=close_stock,
+        adv20=mkt["adv20"],
+        returns=returns,
+        stock_factors=stock_factors,
+        stock_to_l1=stock_to_l1,
         composite_3f=composite_3f,
         money_flow_strength=money_flow_strength,
         dmi_panel=dmi_panel,
         aum=10_000,  # near-zero impact
         **W2_PARAMS,
     )
-    print(f"  Industry(baseline): Sh={ind_result['sharpe']:.3f}  "
-          f"AR={ind_result['ann_ret']:+.2%}  "
-          f"MDD={ind_result['mdd']:.2%}  "
-          f"({time.time() - t_ind:.1f}s)")
+    print(
+        f"  Industry(baseline): Sh={ind_result['sharpe']:.3f}  "
+        f"AR={ind_result['ann_ret']:+.2%}  "
+        f"MDD={ind_result['mdd']:.2%}  "
+        f"({time.time() - t_ind:.1f}s)"
+    )
 
     # Concept rotation
     t_con = time.time()
     con_result = backtest_concept_rotation(
-        close_l1=close_l1, close_stock=close_stock, returns=returns,
-        stock_factors=stock_factors, stock_to_l1=stock_to_l1,
-        concept_momentum=concept_momentum, ci_map=ci_map,
+        close_l1=close_l1,
+        close_stock=close_stock,
+        returns=returns,
+        stock_factors=stock_factors,
+        stock_to_l1=stock_to_l1,
+        concept_momentum=concept_momentum,
+        ci_map=ci_map,
         concept_members=concept_members,
         money_flow_strength=money_flow_strength,
         dmi_panel=dmi_panel,
@@ -519,10 +582,12 @@ def main():
         rebal_days=W2_PARAMS["rebal_days"],
         w_eps=W2_PARAMS["w_eps"],
     )
-    print(f"  Concept rotation:   Sh={con_result['sharpe']:.3f}  "
-          f"AR={con_result['ann_ret']:+.2%}  "
-          f"MDD={con_result['mdd']:.2%}  "
-          f"({time.time() - t_con:.1f}s)")
+    print(
+        f"  Concept rotation:   Sh={con_result['sharpe']:.3f}  "
+        f"AR={con_result['ann_ret']:+.2%}  "
+        f"MDD={con_result['mdd']:.2%}  "
+        f"({time.time() - t_con:.1f}s)"
+    )
 
     print("\n[4/5] Writing report...")
     ish = ind_result["sharpe"]
@@ -535,8 +600,10 @@ def main():
     lines = []
     lines.append("# W5: Concept Rotation vs Industry Rotation Baseline")
     lines.append("")
-    lines.append(f"**Params**: N_concepts={N_CONCEPTS} K={K_STOCKS_PER_CONCEPT} "
-                 f"R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}")
+    lines.append(
+        f"**Params**: N_concepts={N_CONCEPTS} K={K_STOCKS_PER_CONCEPT} "
+        f"R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}"
+    )
     lines.append(f"**Period**: {START} ~ {END}")
     lines.append("")
     lines.append("## Results")
@@ -583,9 +650,7 @@ def main():
         "industry_rotation_baseline": {
             k: v for k, v in ind_result.items() if k != "daily_ret"
         },
-        "concept_rotation": {
-            k: v for k, v in con_result.items() if k != "daily_ret"
-        },
+        "concept_rotation": {k: v for k, v in con_result.items() if k != "daily_ret"},
         "concept_count": len(ci_map),
         "industry_count": len(all_inds),
     }
@@ -598,20 +663,23 @@ def main():
     try:
         git_sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            stderr=subprocess.DEVNULL, text=True,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         pass
     manifest = {
         "run_id": run_id,
         "script": "scripts/research/concept_rotation_test.py",
-        "start": START, "end": END,
+        "start": START,
+        "end": END,
         "git_sha": git_sha,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "elapsed_seconds": round(time.time() - t0, 1),
     }
     (out_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2), encoding="utf-8",
+        json.dumps(manifest, indent=2),
+        encoding="utf-8",
     )
 
     print(f"\n  Output: {out_dir}")

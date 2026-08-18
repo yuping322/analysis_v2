@@ -158,7 +158,7 @@ def compute_momentum_decomp(data: dict, window: int = 20) -> dict[str, pd.DataFr
     )
 
     # Shift forward by 1 to avoid look-ahead: use T-1 factor for T's signal
-    factors = {
+    return {
         "momentum_decomp_intraday_20d": intraday_20d.shift(1),
         "momentum_decomp_overnight_20d": overnight_20d.shift(1),
         "momentum_decomp_total_20d": total_20d.shift(1),
@@ -166,7 +166,6 @@ def compute_momentum_decomp(data: dict, window: int = 20) -> dict[str, pd.DataFr
         "momentum_decomp_stability": stability_ratio.shift(1),
         "momentum_decomp_team_coin": team_coin.shift(1),
     }
-    return factors
 
 
 # ── Tier S: CPV-like (日线价量相关性) ─────────────────
@@ -196,10 +195,7 @@ def compute_cpv_like(data: dict, window: int = 20) -> dict[str, pd.DataFrame]:
 
     # 1. 价量相关性: 20日 rolling correlation of daily return × volume
     pv_corr = pd.DataFrame(
-        {
-            col: ret[col].rolling(window).corr(vol_z[col])
-            for col in close.columns
-        },
+        {col: ret[col].rolling(window).corr(vol_z[col]) for col in close.columns},
         index=close.index,
         columns=close.columns,
     )
@@ -213,12 +209,11 @@ def compute_cpv_like(data: dict, window: int = 20) -> dict[str, pd.DataFrame]:
     # 3. 成交额冲击: amount-adjusted return
     amt_ret = ret * np.sign(amt_z)
 
-    factors = {
+    return {
         "cpv_pv_corr_20d": pv_corr.shift(1),
         "cpv_vol_adj_trend": vol_trend.shift(1),
         "cpv_amt_adj_ret": amt_ret.shift(1),
     }
-    return factors
 
 
 # ── Tier S: Alpha191 扩展子集 ────────────────────────
@@ -262,16 +257,14 @@ def compute_alpha191_subset(data: dict) -> dict[str, pd.DataFrame]:
     ret = close.pct_change()
     short_term_corr = pd.DataFrame(
         {
-            col: ret[col].rolling(10).corr(
-                volume[col].pct_change()
-            )
+            col: ret[col].rolling(10).corr(volume[col].pct_change())
             for col in close.columns
         },
         index=close.index,
         columns=close.columns,
     )
 
-    factors = {
+    return {
         "alpha191_vwap_disp": vwap_displacement.shift(1),
         "alpha191_vol_atten": vol_attenuated.shift(1),
         "alpha191_dist_high": distance_from_high.shift(1),
@@ -279,7 +272,6 @@ def compute_alpha191_subset(data: dict) -> dict[str, pd.DataFrame]:
         "alpha191_mom_vol": mom_vol_interact.shift(1),
         "alpha191_pv_corr_short": short_term_corr.shift(1),
     }
-    return factors
 
 
 # ── Tier A: CGO (Capital Gain Overhang) ─────────────
@@ -307,11 +299,10 @@ def compute_cgo(data: dict) -> dict[str, pd.DataFrame]:
     q_high = high.rolling(100, min_periods=30).max()
     cgo_100d = (close - q_high) / q_high.replace(0, np.nan)
 
-    factors = {
+    return {
         "cgo_52w": -cgo_52w.shift(1),  # negate: higher → more upside
         "cgo_100d": -cgo_100d.shift(1),
     }
-    return factors
 
 
 # ── Tier A: GP/A proxy ──────────────────────────────
@@ -337,11 +328,10 @@ def compute_gpa_proxy(data: dict) -> dict[str, pd.DataFrame]:
     vol_1y = close.pct_change().rolling(252).std()
     sharpe_ratio = ret_1y / vol_1y.replace(0, np.nan)
 
-    factors = {
+    return {
         "gpa_proxy_price_ma": price_to_ma.shift(1),
         "gpa_proxy_sharpe": sharpe_ratio.shift(1),
     }
-    return factors
 
 
 # ── 评估函数 ─────────────────────────────────────────
@@ -357,9 +347,9 @@ def evaluate_factors(
     Returns dict with IC summary + group returns for each factor.
     """
     results = {}
-    logger.info(f"\n{'='*60}")
+    logger.info(f"\n{'=' * 60}")
     logger.info(f"Evaluating: {name}")
-    logger.info(f"{'='*60}")
+    logger.info(f"{'=' * 60}")
 
     # Align dates
     common_dates = returns.index
@@ -458,7 +448,9 @@ def main():
     logger.info("汇总报告")
     logger.info("=" * 60)
     report_lines = []
-    report_lines.append(f"# Tier S/A 因子评估报告 — {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    report_lines.append(
+        f"# Tier S/A 因子评估报告 — {datetime.now().strftime('%Y-%m-%d %H:%M')}"
+    )
     report_lines.append("")
     report_lines.append("| # | 因子名称 | 类别 | IC均值 | IR | 正IC占比 | 天数 |")
     report_lines.append("|---|----------|------|-------|----|---------|------|")
@@ -469,15 +461,21 @@ def main():
     )
 
     for i, (name, r) in enumerate(sorted_results):
-        cat = "动量分解" if "momentum_decomp" in name else (
-            "CPV" if "cpv" in name else (
-                "Alpha191" if "alpha191" in name else (
-                    "CGO" if "cgo" in name else "GP/A"
+        cat = (
+            "动量分解"
+            if "momentum_decomp" in name
+            else (
+                "CPV"
+                if "cpv" in name
+                else (
+                    "Alpha191"
+                    if "alpha191" in name
+                    else ("CGO" if "cgo" in name else "GP/A")
                 )
             )
         )
         report_lines.append(
-            f"| {i+1} | {name} | {cat} | {r.get('ic_mean', 0):.6f} | "
+            f"| {i + 1} | {name} | {cat} | {r.get('ic_mean', 0):.6f} | "
             f"{r.get('ir', 0):.2f} | {r.get('pos_pct', 0):.1%} | {r.get('n_days', 0)} |"
         )
 

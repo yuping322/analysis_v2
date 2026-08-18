@@ -147,7 +147,9 @@ class AttributionMatrix:
             ),
             include_groups=False,
         )
-        group_summary = group_summary_raw.to_dict() if not group_summary_raw.empty else {}
+        group_summary = (
+            group_summary_raw.to_dict() if not group_summary_raw.empty else {}
+        )
 
         return {
             "matrix": matrix,
@@ -174,12 +176,12 @@ class AttributionMatrix:
         # Goal: always provide reasonable thresholds, never return "unknown"
         if df.empty or len(df) < 3:
             return {
-                "excess_bad": 0.0,       # Any negative excess is "bad"
-                "excess_severe": 0.0,    # Any negative excess is "severe"
-                "dd_bad": 0.0,           # Any drawdown is "bad"
-                "dd_severe": 0.02,       # 2% drawdown is "severe"
+                "excess_bad": 0.0,  # Any negative excess is "bad"
+                "excess_severe": 0.0,  # Any negative excess is "severe"
+                "dd_bad": 0.0,  # Any drawdown is "bad"
+                "dd_severe": 0.02,  # 2% drawdown is "severe"
                 "conf_low": 0.3,
-                "conf_medium": 0.3,      # For small datasets, lower the bar
+                "conf_medium": 0.3,  # For small datasets, lower the bar
             }
 
         excess_p10 = float(df["excess_return"].quantile(0.15))  # more inclusive
@@ -189,16 +191,18 @@ class AttributionMatrix:
 
         # Use the 15th percentile for "bad" (more lenient), 25th for "severe"
         return {
-            "excess_bad": min(excess_p10, 0.0),    # Always <= 0
+            "excess_bad": min(excess_p10, 0.0),  # Always <= 0
             "excess_severe": min(excess_p25, 0.0),  # Always <= 0
-            "dd_bad": max(dd_p75, 0.01),            # At least 1%
-            "dd_severe": max(dd_p90, 0.03),         # At least 3%
+            "dd_bad": max(dd_p75, 0.01),  # At least 1%
+            "dd_severe": max(dd_p90, 0.03),  # At least 3%
             "conf_low": 0.3,
-            "conf_medium": 0.35,                    # Lower bar for classification
+            "conf_medium": 0.35,  # Lower bar for classification
         }
 
     @staticmethod
-    def classify_failure(judgment: dict, outcome: dict, thresholds: dict | None = None) -> str:
+    def classify_failure(
+        judgment: dict, outcome: dict, thresholds: dict | None = None
+    ) -> str:
         """归因单次失败的 judgment 到失败类型。
 
         IMPORTANT: This function must never return "未知" for FP cases

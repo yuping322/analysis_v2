@@ -249,9 +249,7 @@ def _recommendations(rows: list[dict[str, Any]]) -> list[str]:
     )
     mdd_rows = [r for r in rows if r["MDD"] is not None]
     # MDD 为负值, "回撤最小"即数值最大 (最不负)
-    by_mdd = (
-        max(mdd_rows, key=lambda r: r["MDD"]) if mdd_rows else None
-    )
+    by_mdd = max(mdd_rows, key=lambda r: r["MDD"]) if mdd_rows else None
     by_calmar = max(
         (r for r in rows if r["Calmar"] is not None),
         key=lambda r: r["Calmar"],
@@ -279,8 +277,7 @@ def _recommendations(rows: list[dict[str, Any]]) -> list[str]:
         )
     if by_mdd:
         recs.append(
-            f"- **回撤控制最优**: {_label(by_mdd)}  "
-            f"(MDD={_fmt_pct(by_mdd['MDD'])})"
+            f"- **回撤控制最优**: {_label(by_mdd)}  (MDD={_fmt_pct(by_mdd['MDD'])})"
         )
     if by_calmar:
         recs.append(
@@ -295,9 +292,7 @@ def _recommendations(rows: list[dict[str, Any]]) -> list[str]:
 
     recs.append("")
     recs.append("**权衡建议**:")
-    recs.append(
-        "- 追收益: 选 AnnRet 最高的方案, 但需配合 MDD 检查是否在可承受范围"
-    )
+    recs.append("- 追收益: 选 AnnRet 最高的方案, 但需配合 MDD 检查是否在可承受范围")
     recs.append(
         "- 控回撤: 选 MDD 最小 + Calmar 较高的方案, 通常风险平价/最小方差类表现更稳"
     )
@@ -316,9 +311,7 @@ def _build_report(rows: list[dict[str, Any]]) -> str:
     lines: list[str] = []
     lines.append("# Fusion Agents 总对比报告 (agent01-agent09)")
     lines.append("")
-    lines.append(
-        f"- 扫描目录: `{FUSION_DIR}`"
-    )
+    lines.append(f"- 扫描目录: `{FUSION_DIR}`")
     lines.append(f"- 策略总数: **{len(rows)}**")
     lines.append("- 排序: 按 Sharpe 降序 (缺失 Sharpe 的排在末尾)")
     lines.append("- 缺失字段以 `-` 显示")
@@ -328,7 +321,9 @@ def _build_report(rows: list[dict[str, Any]]) -> str:
     lines.append(
         "| Rank | Agent | Method | Strategy | AnnRet | Sharpe | MDD | Calmar | IC | IR |"
     )
-    lines.append("|----:|:------|:-------|:---------|------:|------:|----:|------:|----:|----:|")
+    lines.append(
+        "|----:|:------|:-------|:---------|------:|------:|----:|------:|----:|----:|"
+    )
     for r in rows:
         lines.append(_fmt_row_md(r))
     lines.append("")
@@ -341,9 +336,7 @@ def _build_report(rows: list[dict[str, Any]]) -> str:
         "- 部分 agent 的 result.json 格式不同, 已做兼容解析; "
         "个别字段 (如 IC/IR) 在某些 agent 不存在则留空"
     )
-    lines.append(
-        "- 同一 agent 多次运行会重复出现, 行 `Agent/Strategy` 区分"
-    )
+    lines.append("- 同一 agent 多次运行会重复出现, 行 `Agent/Strategy` 区分")
     lines.append(
         "- 不同 agent 的回测区间/调仓/股票池可能不同, "
         "AnnRet/Sharpe 跨 agent 直接比较仅供参考"
@@ -360,7 +353,7 @@ def main() -> None:
         return
 
     rows.sort(
-        key=lambda r: (r["Sharpe"] if r["Sharpe"] is not None else float("-inf")),
+        key=lambda r: r["Sharpe"] if r["Sharpe"] is not None else float("-inf"),
         reverse=True,
     )
     for i, r in enumerate(rows, 1):

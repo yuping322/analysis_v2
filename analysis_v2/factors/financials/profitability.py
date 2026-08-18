@@ -1,6 +1,7 @@
 """
 基础财务因子子模块
 """
+
 from __future__ import annotations
 
 import logging
@@ -25,6 +26,7 @@ from ._utils import (
 )
 
 logger = logging.getLogger(__name__)
+
 
 @FactorRegistry.register("OperateNetIncome", aliases=["经营活动净收益"])
 class OperateNetIncomeFactor(_SerialComputeBatchMixin, FactorBase):
@@ -84,6 +86,7 @@ class OperateNetIncomeFactor(_SerialComputeBatchMixin, FactorBase):
         )
         result = ctx.fin("operate_net_income")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("adjusted_profit", aliases=["adjusted_profit", "扣非净利润"])
 class AdjustedProfitFactor(FactorBase):
@@ -158,6 +161,7 @@ class AdjustedProfitFactor(FactorBase):
         adjusted = ctx.fin("adjusted_net_profit")
         result = np.where(np.isnan(adjusted), ctx.fin("net_profit"), adjusted)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "adjusted_profit_per_share", aliases=["adjusted_profit_per_share", "每股扣非净利润"]
@@ -248,6 +252,7 @@ class AdjustedProfitPerShareFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "administration_expense_ttm",
     aliases=["administration_expense_ttm", "管理费用TTM"],
@@ -309,6 +314,7 @@ class AdministrationExpenseTTMFactor(FactorBase):
         )
         result = ctx.fin_ttm("admin_expense")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "asset_impairment_loss_ttm",
@@ -375,6 +381,7 @@ class AssetImpairmentLossTTMFactor(FactorBase):
         loss = ctx.fin_ttm("asset_impairment_loss")
         result = np.abs(loss)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "ebit",
@@ -457,6 +464,7 @@ class EBITFactor(FactorBase):
             net_profit + np.nan_to_num(tax, nan=0.0) + np.nan_to_num(interest, nan=0.0)
         )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "ebitda",
@@ -564,6 +572,7 @@ class EBITDAFactor(FactorBase):
         )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("eps", aliases=["EPS", "每股收益"])
 class EPSFactor(FactorBase):
     name = "eps"
@@ -655,6 +664,7 @@ class EPSFactor(FactorBase):
         result = np.where(np.isnan(eps), eps_calc, eps)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("eps_ttm", aliases=["每股收益TTM"])
 class EPSTTMFactor(FactorBase):
     name = "eps_ttm"
@@ -740,6 +750,7 @@ class EPSTTMFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "financial_expense_ttm",
     aliases=["financial_expense_ttm", "财务费用TTM"],
@@ -801,6 +812,7 @@ class FinancialExpenseTTMFactor(FactorBase):
         )
         result = ctx.fin_ttm("financial_expense")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "financing_cash_growth_rate", aliases=["筹资活动现金流量净额增长率"]
@@ -888,6 +900,7 @@ class FinancingCashGrowthRateFactor(FactorBase):
             frame = frame.tail(int(_count))
         return frame
 
+
 @FactorRegistry.register(
     "goods_sale_and_service_render_cash_ttm",
     aliases=["goods_sale_and_service_render_cash_ttm", "销售商品提供劳务收到的现金TTM"],
@@ -951,6 +964,7 @@ class GoodsSaleCashTTMFactor(FactorBase):
         )
         result = ctx.fin_ttm("goods_sale_cash")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "gross_income_ratio",
@@ -1025,6 +1039,7 @@ class GrossIncomeRatioFactor(FactorBase):
                 np.abs(revenue) > 1e-12, (revenue - cost) / revenue, np.nan
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "gross_profit_margin_pct", aliases=["gross_profit_margin_pct", "毛利率%"]
@@ -1110,6 +1125,7 @@ class GrossProfitMarginPctFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("gross_profit_ttm", aliases=["毛利TTM"])
 class GrossProfitTTMFactor(FactorBase):
     name = "gross_profit_ttm"
@@ -1178,6 +1194,7 @@ class GrossProfitTTMFactor(FactorBase):
         result = revenue - cost_ttm
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "inc_net_profit_yoy", aliases=["inc_net_profit_year_on_year", "净利润同比增长%"]
 )
@@ -1241,6 +1258,7 @@ class IncNetProfitYOYFactor(FactorBase):
         result = ctx.fin_yoy("net_profit") * 100
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "inc_op_profit_yoy",
     aliases=["inc_operation_profit_year_on_year", "营业利润同比增长%"],
@@ -1302,6 +1320,7 @@ class IncOpProfitYOYFactor(FactorBase):
         )
         result = ctx.fin_yoy("operating_profit") * 100
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("inc_return", aliases=["inc_return", "ROE变化"])
 class IncReturnFactor(FactorBase):
@@ -1369,15 +1388,20 @@ class IncReturnFactor(FactorBase):
         )
 
         decum_np = _decumulate_quarterly(np_profit, gl, ng, ctx.report_months, np.nan)
-        te_lag1 = group_shift_n_periods(te, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        te_lag1 = group_shift_n_periods(te, gl, ng, ctx.report_months, 1).to_numpy(
+            dtype=float
+        )
         avg_eq = np.where(np.isnan(te_lag1), te, (te + te_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             roe_q = np.where(
                 np.abs(avg_eq) > 1e-12, decum_np / avg_eq * 4 * 100, np.nan
             )
-        roe_lag4 = group_shift_n_periods(roe_q, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+        roe_lag4 = group_shift_n_periods(roe_q, gl, ng, ctx.report_months, 4).to_numpy(
+            dtype=float
+        )
         result = roe_q - roe_lag4
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("net_debt", aliases=["净债务"])
 class NetDebtFactor(FactorBase):
@@ -1468,6 +1492,7 @@ class NetDebtFactor(FactorBase):
         result = short_term_loan + long_term_loan + bonds_payable - cash
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "net_finance_cash_flow_ttm", aliases=["筹资活动现金流量净额TTM"]
 )
@@ -1538,6 +1563,7 @@ class NetFinanceCashFlowTTMFactor(FactorBase):
         result = ctx.fin_ttm("financing_cash_flow")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("net_interest_expense", aliases=["净利息费用"])
 class NetInterestExpenseFactor(FactorBase):
     name = "net_interest_expense"
@@ -1600,6 +1626,7 @@ class NetInterestExpenseFactor(FactorBase):
         interest_income = ctx.fin("interest_income")
         result = interest_expense - interest_income
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "net_invest_cash_flow_ttm", aliases=["投资活动现金流量净额TTM"]
@@ -1671,6 +1698,7 @@ class NetInvestCashFlowTTMFactor(FactorBase):
         result = ctx.fin_ttm("invest_cash_flow")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "net_operate_cash_flow_ttm",
     aliases=["net_operate_cash_flow_ttm", "经营活动净现金流TTM"],
@@ -1732,6 +1760,7 @@ class NetOperateCashFlowTTMFactor(FactorBase):
         )
         result = ctx.fin_ttm("operating_cash_flow")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "net_operate_cashflow_growth_rate", aliases=["经营活动现金流量净额增长率"]
@@ -1795,7 +1824,9 @@ class NetOperateCashflowGrowthRateFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        ocf_lag4 = group_shift_n_periods(ocf_ttm, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+        ocf_lag4 = group_shift_n_periods(
+            ocf_ttm, gl, ng, ctx.report_months, 4
+        ).to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(ocf_lag4) > 1e-12,
@@ -1803,6 +1834,7 @@ class NetOperateCashflowGrowthRateFactor(FactorBase):
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "net_profit_margin_pct", aliases=["net_profit_margin_pct", "净利率%"]
@@ -1890,6 +1922,7 @@ class NetProfitMarginPctFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "net_profit_margin_q",
     aliases=["net_profit_margin_q", "净利率(单季)"],
@@ -1969,6 +2002,7 @@ class NetProfitRatioFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "net_profit_ttm",
     aliases=["net_profit_ttm", "净利润TTM"],
@@ -2044,6 +2078,7 @@ class NetProfitTTMFactor(FactorBase):
         result = np.where(np.isnan(adjusted_np), parent_np, adjusted_np)
         result = np.where(np.isnan(result), net_profit, result)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("non_operating_net_profit_ttm", aliases=["营业外收支净额TTM"])
 class NonOperatingNetProfitTTMFactor(FactorBase):
@@ -2126,6 +2161,7 @@ class NonOperatingNetProfitTTMFactor(FactorBase):
         ).to_numpy(dtype=float)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register(
     "np_parent_company_owners_ttm", aliases=["归属于母公司股东的净利润TTM"]
 )
@@ -2190,6 +2226,7 @@ class NpParentCompanyOwnersTTMFactor(FactorBase):
         )
         result = ctx.fin_ttm("net_profit_parent")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "ocf_to_op_profit", aliases=["ocf_to_operating_profit", "经营现金流/营业利润"]
@@ -2282,6 +2319,7 @@ class OCFTOOpProfitFactor(FactorBase):
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "ocf_to_revenue", aliases=["ocf_to_revenue", "经营现金流/营收"]
@@ -2378,6 +2416,7 @@ class OCFTORevenueFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("operating_cost_ttm", aliases=["营业成本TTM"])
 class OperatingCostTTMFactor(FactorBase):
     name = "operating_cost_ttm"
@@ -2436,6 +2475,7 @@ class OperatingCostTTMFactor(FactorBase):
         )
         result = ctx.fin_ttm("operating_cost")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "operating_profit_ttm",
@@ -2498,6 +2538,7 @@ class OperatingProfitTTMFactor(FactorBase):
         )
         result = ctx.fin_ttm("operating_profit")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "operating_revenue_ttm",
@@ -2568,6 +2609,7 @@ class OperatingRevenueTTMFactor(FactorBase):
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.isnan(revenue), ctx.fin_ttm("total_revenue"), revenue)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("retained_earnings", aliases=["留存收益"])
 class RetainedEarningsFactor(FactorBase):
@@ -2641,6 +2683,7 @@ class RetainedEarningsFactor(FactorBase):
         undistributed_profit = ctx.fin("undistributed_profit")
         result = np.nansum([surplus_reserve, undistributed_profit], axis=0)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "rnoa_ttm",
@@ -2744,7 +2787,9 @@ class RNOATTMFactor(FactorBase):
         )
 
         ttm_op_profit = ctx.fin_ttm("total_profit")
-        noa_lag4 = group_shift_n_periods(net_operating_assets, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+        noa_lag4 = group_shift_n_periods(
+            net_operating_assets, gl, ng, ctx.report_months, 4
+        ).to_numpy(dtype=float)
         avg_noa = np.where(
             np.isnan(noa_lag4),
             net_operating_assets,
@@ -2753,6 +2798,7 @@ class RNOATTMFactor(FactorBase):
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_noa) > 1e-12, ttm_op_profit / avg_noa, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "roa_ebit_ttm",
@@ -2840,13 +2886,16 @@ class ROAEBITTTMFactor(FactorBase):
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         ttm_ebit = ctx.fin_ttm("total_profit")
-        assets_lag4 = group_shift_n_periods(total_assets, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+        assets_lag4 = group_shift_n_periods(
+            total_assets, gl, ng, ctx.report_months, 4
+        ).to_numpy(dtype=float)
         avg_assets = np.where(
             np.isnan(assets_lag4), total_assets, (total_assets + assets_lag4) / 2
         )
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_assets) > 1e-12, ttm_ebit / avg_assets, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("roa_pct", aliases=["roa_percentage", "ROA%", "总资产收益率%"])
 class ROAPctFactor(FactorBase):
@@ -2936,7 +2985,9 @@ class ROAPctFactor(FactorBase):
 
         # 同上：net_profit 累计 YTD 值需先去累计化再 annualize。
         decum_np = _decumulate_quarterly(net_profit, gl, ng, ctx.report_months, np.nan)
-        assets_lag1 = group_shift_n_periods(total_assets, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        assets_lag1 = group_shift_n_periods(
+            total_assets, gl, ng, ctx.report_months, 1
+        ).to_numpy(dtype=float)
         avg_assets = np.where(
             np.isnan(assets_lag1), total_assets, (total_assets + assets_lag1) / 2
         )
@@ -2947,6 +2998,7 @@ class ROAPctFactor(FactorBase):
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "roa_ttm",
@@ -3033,7 +3085,9 @@ class ROATTMFactor(FactorBase):
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         ttm_profit = ctx.fin_ttm("net_profit")
-        assets_lag4 = group_shift_n_periods(total_assets, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+        assets_lag4 = group_shift_n_periods(
+            total_assets, gl, ng, ctx.report_months, 4
+        ).to_numpy(dtype=float)
         avg_assets = np.where(
             np.isnan(assets_lag4), total_assets, (total_assets + assets_lag4) / 2
         )
@@ -3042,6 +3096,7 @@ class ROATTMFactor(FactorBase):
                 np.abs(avg_assets) > 1e-12, ttm_profit / avg_assets, np.nan
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "roe",
@@ -3130,13 +3185,16 @@ class ROEFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        equity_lag1 = group_shift_n_periods(equity, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        equity_lag1 = group_shift_n_periods(
+            equity, gl, ng, ctx.report_months, 1
+        ).to_numpy(dtype=float)
         avg_equity = np.where(np.isnan(equity_lag1), equity, (equity + equity_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(avg_equity) > 1e-12, net_profit / avg_equity, np.nan
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("roe_pct", aliases=["roe_percentage", "ROE%", "净资产收益率%"])
 class ROEPctFactor(FactorBase):
@@ -3235,7 +3293,9 @@ class ROEPctFactor(FactorBase):
         # 同上：net_profit 是累计 YTD 值，annualize 前必须先去累计化
         # （与 roe_q 的 compute_batch 做法一致）。
         decum_np = _decumulate_quarterly(net_profit, gl, ng, ctx.report_months, np.nan)
-        equity_lag1 = group_shift_n_periods(equity, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        equity_lag1 = group_shift_n_periods(
+            equity, gl, ng, ctx.report_months, 1
+        ).to_numpy(dtype=float)
         avg_equity = np.where(np.isnan(equity_lag1), equity, (equity + equity_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
@@ -3244,6 +3304,7 @@ class ROEPctFactor(FactorBase):
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("roe_q", aliases=["roe_q", "ROE_Q", "季度ROE"])
 class ROEQFactor(FactorBase):
@@ -3348,11 +3409,14 @@ class ROEQFactor(FactorBase):
         )
 
         decum_np = _decumulate_quarterly(np_profit, gl, ng, ctx.report_months, np.nan)
-        te_lag1 = group_shift_n_periods(te, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        te_lag1 = group_shift_n_periods(te, gl, ng, ctx.report_months, 1).to_numpy(
+            dtype=float
+        )
         avg_eq = np.where(np.isnan(te_lag1), te, (te + te_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_eq) > 1e-12, decum_np / avg_eq * 4, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("roa_q", aliases=["roa_q", "ROA_Q", "季度ROA"])
 class ROAQFactor(FactorBase):
@@ -3449,11 +3513,14 @@ class ROAQFactor(FactorBase):
         )
 
         decum_np = _decumulate_quarterly(np_profit, gl, ng, ctx.report_months, np.nan)
-        ta_lag1 = group_shift_n_periods(ta, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        ta_lag1 = group_shift_n_periods(ta, gl, ng, ctx.report_months, 1).to_numpy(
+            dtype=float
+        )
         avg_ta = np.where(np.isnan(ta_lag1), ta, (ta + ta_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_ta) > 1e-12, decum_np / avg_ta * 4, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "roic_ttm",
@@ -3557,13 +3624,16 @@ class ROICTTMFactor(FactorBase):
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         ttm_ebit = ctx.fin_ttm("total_profit")
-        ic_lag4 = group_shift_n_periods(invested_capital, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+        ic_lag4 = group_shift_n_periods(
+            invested_capital, gl, ng, ctx.report_months, 4
+        ).to_numpy(dtype=float)
         avg_ic = np.where(
             np.isnan(ic_lag4), invested_capital, (invested_capital + ic_lag4) / 2
         )
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_ic) > 1e-12, ttm_ebit / avg_ic, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("sale_expense_ttm", aliases=["销售费用TTM"])
 class SaleExpenseTTMFactor(FactorBase):
@@ -3623,6 +3693,7 @@ class SaleExpenseTTMFactor(FactorBase):
         )
         result = ctx.fin_ttm("sale_expense")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register(
     "development_expenditure",
@@ -3687,6 +3758,7 @@ class DevelopmentExpenditureTTMFactor(FactorBase):
         )
         result = ctx.fin_ttm("research_expense")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("total_operating_revenue_ttm", aliases=["营业总收入TTM"])
 class TotalOperatingRevenueTTMFactor(FactorBase):
@@ -3755,6 +3827,7 @@ class TotalOperatingRevenueTTMFactor(FactorBase):
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
+
 @FactorRegistry.register("total_profit_growth_rate", aliases=["利润总额增长率"])
 class TotalProfitGrowthRateFactor(FactorBase):
     name = "total_profit_growth_rate"
@@ -3815,7 +3888,9 @@ class TotalProfitGrowthRateFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        tp_ttm_lag4 = group_shift_n_periods(tp_ttm, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+        tp_ttm_lag4 = group_shift_n_periods(
+            tp_ttm, gl, ng, ctx.report_months, 4
+        ).to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(tp_ttm_lag4) > 1e-12,
@@ -3823,6 +3898,7 @@ class TotalProfitGrowthRateFactor(FactorBase):
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("total_profit_ttm", aliases=["利润总额TTM"])
 class TotalProfitTTMFactor(FactorBase):
@@ -3882,6 +3958,7 @@ class TotalProfitTTMFactor(FactorBase):
         )
         result = ctx.fin_ttm("total_profit")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("value_change_profit_ttm", aliases=["价值变动净收益TTM"])
 class ValueChangeProfitTTMFactor(FactorBase):

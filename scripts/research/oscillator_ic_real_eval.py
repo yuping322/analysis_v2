@@ -35,9 +35,9 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.core import FactorCache  # noqa: E402
-from analysis_v2.core.oscillator_set import OSCILLATOR_FACTOR_NAMES  # noqa: E402
-from analysis_v2.evaluation.statistics.facade import FactorEval  # noqa: E402
+from analysis_v2.core import FactorCache
+from analysis_v2.core.oscillator_set import OSCILLATOR_FACTOR_NAMES
+from analysis_v2.evaluation.statistics.facade import FactorEval
 
 
 def _get_factor_panel(name, start, end):
@@ -167,7 +167,9 @@ def _run_eval(args):
             results.append({"name": name, "decision": "skip", "reason": "no panel"})
             continue
         results.append(evaluate_one(name, eval_engine, panel, returns_panel))
-    results.sort(key=lambda x: (x.get("decision") != "deprecated", x.get("rank_ic_mean", 0)))
+    results.sort(
+        key=lambda x: (x.get("decision") != "deprecated", x.get("rank_ic_mean", 0))
+    )
     return results
 
 
@@ -195,7 +197,9 @@ def main():
     n_skip = sum(1 for r in results if r.get("decision") == "skip")
 
     (out_dir / "result.json").write_text(
-        json.dumps({"results": results, "n_total": len(results)}, indent=2, ensure_ascii=False),
+        json.dumps(
+            {"results": results, "n_total": len(results)}, indent=2, ensure_ascii=False
+        ),
         encoding="utf-8",
     )
     (out_dir / "report.md").write_text(
@@ -211,7 +215,9 @@ def main():
         "n_skip": n_skip,
         "timestamp": now.isoformat(),
     }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8"
+    )
 
     print(f"\nDone. {n_dep} deprecated / {n_keep} keep / {n_skip} skip")
     print(f"Report: {out_dir / 'report.md'}")

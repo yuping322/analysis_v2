@@ -1,6 +1,7 @@
 """
 基础财务因子子模块
 """
+
 from __future__ import annotations
 
 import logging
@@ -13,6 +14,7 @@ from ._utils import (
 )
 
 logger = logging.getLogger(__name__)
+
 
 @FactorRegistry.register("non_recurring_gain_loss", aliases=["非经常性损益"])
 class NonRecurringGainLossFactor(FactorBase):

@@ -15,6 +15,7 @@ Usage:
     picks = load_human_picks("picks/july_2026.csv")
     blended = build_hybrid_portfolio(quant_weights, picks, blend_ratio=0.4)
 """
+
 from __future__ import annotations
 
 import logging
@@ -29,16 +30,18 @@ logger = logging.getLogger(__name__)
 @dataclass
 class HumanPick:
     """Single human stock pick."""
+
     symbol: str
     weight: float = 0.0  # Target weight (0-1)
-    industry: str = ""    # SW L1 industry for cross-reference
-    notes: str = ""       # Analyst rationale
+    industry: str = ""  # SW L1 industry for cross-reference
+    notes: str = ""  # Analyst rationale
     conviction: float = 0.5  # 0-1 conviction score
 
 
 @dataclass
 class PickValidation:
     """Result of human pick validation."""
+
     valid: bool = True
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -48,11 +51,12 @@ class PickValidation:
 @dataclass
 class HybridPortfolio:
     """Blended quant+human portfolio weights."""
+
     weights: dict[str, float]  # symbol -> weight
-    quant_only: set[str]       # symbols from quant only
-    human_only: set[str]       # symbols from human picks only
-    overlap: set[str]          # symbols in both
-    blend_ratio: float = 0.5   # 0=all quant, 1=all human
+    quant_only: set[str]  # symbols from quant only
+    human_only: set[str]  # symbols from human picks only
+    overlap: set[str]  # symbols in both
+    blend_ratio: float = 0.5  # 0=all quant, 1=all human
     notes: str = ""
 
 
@@ -102,13 +106,15 @@ def load_human_picks(
         conviction = float(row.get("conviction", 0.5))
         conviction = max(0.0, min(conviction, 1.0))
 
-        picks.append(HumanPick(
-            symbol=symbol,
-            weight=weight,
-            industry=industry,
-            notes=notes,
-            conviction=conviction,
-        ))
+        picks.append(
+            HumanPick(
+                symbol=symbol,
+                weight=weight,
+                industry=industry,
+                notes=notes,
+                conviction=conviction,
+            )
+        )
 
     logger.info("Loaded %d human picks from %s", len(picks), csv_path)
     return picks
@@ -181,7 +187,9 @@ def validate_picks(
     # Weight sum
     total = sum(p.weight for p in picks)
     if total < 0.8:
-        result.warnings.append(f"Total weight {total:.1%} < 80%, portfolio underinvested")
+        result.warnings.append(
+            f"Total weight {total:.1%} < 80%, portfolio underinvested"
+        )
     if total > 1.01:
         result.warnings.append(f"Total weight {total:.1%} > 100%")
 
@@ -263,7 +271,6 @@ def build_hybrid_portfolio(
             + hw * blend_ratio * (1.0 + 0.5 * conviction)  # up to 50% boost
         )
 
-
     # Strip zero-weight entries before normalize
     blended = {k: v for k, v in blended.items() if v > 1e-10}
     # Normalize
@@ -273,7 +280,7 @@ def build_hybrid_portfolio(
             blended = {k: v / total for k, v in blended.items()}
 
     notes = (
-        f"Blend ratio: {blend_ratio:.0%} human / {1-blend_ratio:.0%} quant. "
+        f"Blend ratio: {blend_ratio:.0%} human / {1 - blend_ratio:.0%} quant. "
         f"Quant-only: {len(quant_only)}, Human-only: {len(human_only)}, "
         f"Overlap: {len(overlap)}"
     )

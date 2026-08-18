@@ -141,7 +141,9 @@ def main():
                 row["IR"] = summary.get("ir", np.nan)
                 row["t_stat"] = summary.get("t_stat", np.nan)
                 row["p_value"] = summary.get("p_value", np.nan)
-                coverage = (1 - panel.isna().sum().sum() / (panel.shape[0] * panel.shape[1])) * 100
+                coverage = (
+                    1 - panel.isna().sum().sum() / (panel.shape[0] * panel.shape[1])
+                ) * 100
                 row["coverage_pct"] = round(coverage, 1)
         all_ic_series[name] = ic_series_by_h
         rows.append(row)
@@ -198,23 +200,35 @@ def main():
     lines.append("# R6: Factor Categories Comparison")
     lines.append("")
     lines.append(f"**Period**: {START} to {END}")
-    lines.append(f"**Evaluated**: {len(ic_df)} reversal/momentum factors across categories")
+    lines.append(
+        f"**Evaluated**: {len(ic_df)} reversal/momentum factors across categories"
+    )
     lines.append(f"**Computed**: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
     lines.append("")
 
     lines.append("---")
     lines.append("## All Factors — IC Metrics")
     lines.append("")
-    lines.append("| Rank | Factor | Category | IC5d | IC10d | IC20d | IR | t-stat | Coverage% |")
-    lines.append("|------|--------|----------|------|-------|-------|----|--------|-----------|")
+    lines.append(
+        "| Rank | Factor | Category | IC5d | IC10d | IC20d | IR | t-stat | Coverage% |"
+    )
+    lines.append(
+        "|------|--------|----------|------|-------|-------|----|--------|-----------|"
+    )
     for i, (_, r) in enumerate(ic_df.iterrows()):
         ic5 = f"{r['IC5d']:+.4f}" if pd.notna(r.get("IC5d")) else "N/A"
         ic10 = f"{r['IC10d']:+.4f}" if pd.notna(r.get("IC10d")) else "N/A"
         ic20 = f"{r['IC20d']:+.4f}" if pd.notna(r.get("IC20d")) else "N/A"
         ir = f"{r.get('IR', np.nan):+.3f}" if pd.notna(r.get("IR")) else "N/A"
         ts = f"{r.get('t_stat', np.nan):+.2f}" if pd.notna(r.get("t_stat")) else "N/A"
-        cov = f"{r.get('coverage_pct', np.nan):.1f}" if pd.notna(r.get("coverage_pct")) else "N/A"
-        lines.append(f"| {i+1} | {r['factor']} | {r['category']} | {ic5} | {ic10} | {ic20} | {ir} | {ts} | {cov} |")
+        cov = (
+            f"{r.get('coverage_pct', np.nan):.1f}"
+            if pd.notna(r.get("coverage_pct"))
+            else "N/A"
+        )
+        lines.append(
+            f"| {i + 1} | {r['factor']} | {r['category']} | {ic5} | {ic10} | {ic20} | {ir} | {ts} | {cov} |"
+        )
 
     lines.append("")
     lines.append("---")
@@ -223,8 +237,8 @@ def main():
     for i, (_, r) in enumerate(ic_df.head(3).iterrows()):
         ic5 = f"{r['IC5d']:+.4f}" if pd.notna(r.get("IC5d")) else "N/A"
         ir_val = f"{r.get('IR', np.nan):+.3f}" if pd.notna(r.get("IR")) else "N/A"
-        cov_val = r.get('coverage_pct', 'N/A')
-        lines.append(f"**{i+1}. {r['factor']}** (Category: {r['category']})")
+        cov_val = r.get("coverage_pct", "N/A")
+        lines.append(f"**{i + 1}. {r['factor']}** (Category: {r['category']})")
         lines.append(f"   - IC5d: {ic5}, IR: {ir_val}, Coverage: {cov_val}%")
         lines.append("")
 
@@ -242,9 +256,15 @@ def main():
         lines.append(f"- Spearman rho: **{best_corr_val:.4f}**")
         lines.append("")
         lines.append("### Suggested 2-Factor Composite")
-        lines.append(f"- Equal-weight ensemble of `{best_pair[0]}` and `{best_pair[1]}`")
-        lines.append(f"- Expected benefit: low correlation ({best_corr_val:.4f}) captures diverse reversal signals")
-        lines.append("- Estimated IC improvement: moderate; composite IC ~ mean of individual + diversification benefit")
+        lines.append(
+            f"- Equal-weight ensemble of `{best_pair[0]}` and `{best_pair[1]}`"
+        )
+        lines.append(
+            f"- Expected benefit: low correlation ({best_corr_val:.4f}) captures diverse reversal signals"
+        )
+        lines.append(
+            "- Estimated IC improvement: moderate; composite IC ~ mean of individual + diversification benefit"
+        )
         lines.append("")
         lines.append("### Complete Correlation Table (Top 10)")
         lines.append("")
@@ -265,14 +285,18 @@ def main():
         if len(rl) == 0:
             continue
         pos_pct = (rl > 0).mean() * 100
-        lines.append(f"| {name} | {rl.min():+.4f} | {rl.max():+.4f} | {rl.mean():+.4f} | {rl.std():.4f} | {pos_pct:.0f}% |")
+        lines.append(
+            f"| {name} | {rl.min():+.4f} | {rl.max():+.4f} | {rl.mean():+.4f} | {rl.std():.4f} | {pos_pct:.0f}% |"
+        )
 
     lines.append("")
     lines.append("---")
     lines.append("## Category Summary")
     lines.append("")
     categories = ic_df.groupby("category")["IC5d"].agg(["mean", "std", "count"])
-    lines.append("| Category | Count | Mean |IC5d| Std |IC5d| Best Factor | Best IC5d |")
+    lines.append(
+        "| Category | Count | Mean |IC5d| Std |IC5d| Best Factor | Best IC5d |"
+    )
     lines.append("|----------|-------|------|------|------------|-----------|")
     for cat, grp in ic_df.groupby("category"):
         valid = grp["IC5d"].dropna()
@@ -282,22 +306,34 @@ def main():
         else:
             best_idx = valid.abs().idxmax()
             best_row = grp.loc[best_idx]
-            best_ic5 = f"{best_row['IC5d']:+.4f}" if pd.notna(best_row.get("IC5d")) else "N/A"
+            best_ic5 = (
+                f"{best_row['IC5d']:+.4f}" if pd.notna(best_row.get("IC5d")) else "N/A"
+            )
         m = grp["IC5d"].mean()
         s = grp["IC5d"].std()
-        lines.append(f"| {cat} | {len(grp)} | {m:+.4f} | {s:.4f} | {best_row['factor']} | {best_ic5} |")
+        lines.append(
+            f"| {cat} | {len(grp)} | {m:+.4f} | {s:.4f} | {best_row['factor']} | {best_ic5} |"
+        )
 
     lines.append("")
     lines.append("---")
     lines.append("## Conclusion")
     lines.append("")
-    lines.append(f"1. **Best single reversal factor**: {ic_df.iloc[0]['factor']} (IC5d={ic_df.iloc[0]['IC5d']:+.4f})")
+    lines.append(
+        f"1. **Best single reversal factor**: {ic_df.iloc[0]['factor']} (IC5d={ic_df.iloc[0]['IC5d']:+.4f})"
+    )
     lines.append(f"2. **Top-3 factors**: {', '.join(ic_df.head(3)['factor'].tolist())}")
-    pair_str = f"{best_pair[0]} + {best_pair[1]} (rho={best_corr_val:.4f})" if best_pair else "N/A"
+    pair_str = (
+        f"{best_pair[0]} + {best_pair[1]} (rho={best_corr_val:.4f})"
+        if best_pair
+        else "N/A"
+    )
     lines.append(f"3. **Best uncorrelated pair**: {pair_str} — ideal for composite")
     lines.append("4. **Production factors** dominate the top ranks,")
     lines.append("   followed by momentum and reversal from the momentum category.")
-    lines.append("5. **Recommendation**: Use the two-factor composite for more robust reversal exposure.")
+    lines.append(
+        "5. **Recommendation**: Use the two-factor composite for more robust reversal exposure."
+    )
 
     report = "\n".join(lines)
 

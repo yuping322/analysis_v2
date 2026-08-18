@@ -36,8 +36,13 @@ warnings.filterwarnings("ignore")
 
 START, END = "2024-01-01", "2026-06-01"
 BASELINE_FACTORS = [
-    "corr_c10_amt20", "bias_20", "rsi_14", "money_flow_20",
-    "amt_1m_3m", "mom_1y", "ma_20",
+    "corr_c10_amt20",
+    "bias_20",
+    "rsi_14",
+    "money_flow_20",
+    "amt_1m_3m",
+    "mom_1y",
+    "ma_20",
 ]
 STR_WINDOWS = [5, 10, 20]
 STR_DELTA = 1.0
@@ -45,7 +50,9 @@ TOP_N = 50
 HOLD_DAYS = 21
 FFILL_DAYS = 5
 
-RUN_ID = f"agent01_str_multiperiod_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
+RUN_ID = (
+    f"agent01_str_multiperiod_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
+)
 OUT = CACHE_DIR / "temp" / "research" / "fusion_agents" / RUN_ID
 
 
@@ -67,17 +74,27 @@ def rank_pct(df: pd.DataFrame) -> pd.DataFrame:
     return df.rank(axis=1, pct=True)
 
 
-def build_resonance(str5: pd.DataFrame, str10: pd.DataFrame, str20: pd.DataFrame) -> pd.DataFrame:
+def build_resonance(
+    str5: pd.DataFrame, str10: pd.DataFrame, str20: pd.DataFrame
+) -> pd.DataFrame:
     r5, r10, r20 = [rank_pct(x) for x in (str5, str10, str20)]
     common_dates = r5.index.intersection(r10.index).intersection(r20.index)
     common_syms = r5.columns.intersection(r10.columns).intersection(r20.columns)
-    r5, r10, r20 = r5.loc[common_dates, common_syms], r10.loc[common_dates, common_syms], r20.loc[common_dates, common_syms]
+    r5, r10, r20 = (
+        r5.loc[common_dates, common_syms],
+        r10.loc[common_dates, common_syms],
+        r20.loc[common_dates, common_syms],
+    )
     mean_r = (r5 + r10 + r20) / 3
     all_high = (r5 > 0.5) & (r10 > 0.5) & (r20 > 0.5)
     all_low = (r5 < 0.5) & (r10 < 0.5) & (r20 < 0.5)
     all_agree = all_high | all_low
-    two_high = ((r5 > 0.5).astype(int) + (r10 > 0.5).astype(int) + (r20 > 0.5).astype(int)) >= 2
-    two_low = ((r5 < 0.5).astype(int) + (r10 < 0.5).astype(int) + (r20 < 0.5).astype(int)) >= 2
+    two_high = (
+        (r5 > 0.5).astype(int) + (r10 > 0.5).astype(int) + (r20 > 0.5).astype(int)
+    ) >= 2
+    two_low = (
+        (r5 < 0.5).astype(int) + (r10 < 0.5).astype(int) + (r20 < 0.5).astype(int)
+    ) >= 2
     two_agree = two_high | two_low
     signal = mean_r * 0.3
     signal[two_agree & ~all_agree] = mean_r * 1.0
@@ -85,7 +102,9 @@ def build_resonance(str5: pd.DataFrame, str10: pd.DataFrame, str20: pd.DataFrame
     return signal
 
 
-def backtest(pred: pd.DataFrame, returns: pd.DataFrame, top_n: int = TOP_N, hold: int = HOLD_DAYS) -> pd.Series:
+def backtest(
+    pred: pd.DataFrame, returns: pd.DataFrame, top_n: int = TOP_N, hold: int = HOLD_DAYS
+) -> pd.Series:
     dates = list(pred.index)
     pnl: list[tuple[pd.Timestamp, float]] = []
     for i in range(0, len(dates), hold):
@@ -105,7 +124,14 @@ def backtest(pred: pd.DataFrame, returns: pd.DataFrame, top_n: int = TOP_N, hold
 def compute_metrics(daily_ret: pd.Series) -> dict:
     ret = daily_ret.dropna()
     if len(ret) < 5:
-        return {"ann_ret": 0, "sharpe": 0, "mdd": 0, "calmar": 0, "win_rate": 0, "n_days": 0}
+        return {
+            "ann_ret": 0,
+            "sharpe": 0,
+            "mdd": 0,
+            "calmar": 0,
+            "win_rate": 0,
+            "n_days": 0,
+        }
     n = len(ret)
     ann_ret = float(ret.mean() * 252)
     std = float(ret.std() * np.sqrt(252))
@@ -151,7 +177,9 @@ def run() -> dict:
         str_panels[f"STR_{w}"] = sp
         print(f"  STR_{w}: {sp.shape} ({time.time() - t:.1f}s)")
 
-    resonance = build_resonance(str_panels["STR_5"], str_panels["STR_10"], str_panels["STR_20"])
+    resonance = build_resonance(
+        str_panels["STR_5"], str_panels["STR_10"], str_panels["STR_20"]
+    )
     print(f"  共振信号: {resonance.shape}")
 
     # ── 3. 加载 baseline 因子 ──
@@ -160,8 +188,13 @@ def run() -> dict:
     avail = [k for k in BASELINE_FACTORS if k in factors and not factors[k].empty]
     print(f"  baseline 因子 ({len(avail)}): {avail}")
 
-    def _align_ranked_mean(panels: list[pd.DataFrame], ref: pd.DataFrame) -> pd.DataFrame:
-        aligned = [p.reindex(index=ref.index, columns=ref.columns).rank(axis=1, pct=True) for p in panels]
+    def _align_ranked_mean(
+        panels: list[pd.DataFrame], ref: pd.DataFrame
+    ) -> pd.DataFrame:
+        aligned = [
+            p.reindex(index=ref.index, columns=ref.columns).rank(axis=1, pct=True)
+            for p in panels
+        ]
         arr = np.nanmean(np.stack([a.values for a in aligned], axis=-1), axis=-1)
         return pd.DataFrame(arr, index=ref.index, columns=ref.columns)
 
@@ -200,14 +233,16 @@ def run() -> dict:
     for name, sig in signals.items():
         ic_s = eval.ic(sig, returns_a, method="rank")
         summary = eval.ic_summary(ic_s)
-        ic_rows.append({
-            "策略": name,
-            "IC_mean": f"{summary['mean_ic']:.4f}",
-            "IC_std": f"{summary['std_ic']:.4f}",
-            "IR": f"{summary['ir']:.3f}",
-            "IC_pos%": f"{summary['pos_pct']:.1%}",
-            "n_days": summary["n_days"],
-        })
+        ic_rows.append(
+            {
+                "策略": name,
+                "IC_mean": f"{summary['mean_ic']:.4f}",
+                "IC_std": f"{summary['std_ic']:.4f}",
+                "IR": f"{summary['ir']:.3f}",
+                "IC_pos%": f"{summary['pos_pct']:.1%}",
+                "n_days": summary["n_days"],
+            }
+        )
     ic_df = pd.DataFrame(ic_rows)
     print_table(ic_df, "IC/IR 对比")
 
@@ -222,29 +257,39 @@ def run() -> dict:
     for name, pnl in bt_results.items():
         metrics_dict[name] = compute_metrics(pnl)
 
-    perf_df = pd.DataFrame({
-        "年化收益": [f"{metrics_dict[n]['ann_ret']*100:+6.2f}%" for n in signals],
-        "夏普比": [f"{metrics_dict[n]['sharpe']:.3f}" for n in signals],
-        "最大回撤": [f"{metrics_dict[n]['mdd']*100:.2f}%" for n in signals],
-        "卡玛比": [f"{metrics_dict[n]['calmar']:.3f}" for n in signals],
-        "胜率": [f"{metrics_dict[n]['win_rate']:.1%}" for n in signals],
-        "天数": [metrics_dict[n]["n_days"] for n in signals],
-    }, index=list(signals.keys()))
+    perf_df = pd.DataFrame(
+        {
+            "年化收益": [f"{metrics_dict[n]['ann_ret'] * 100:+6.2f}%" for n in signals],
+            "夏普比": [f"{metrics_dict[n]['sharpe']:.3f}" for n in signals],
+            "最大回撤": [f"{metrics_dict[n]['mdd'] * 100:.2f}%" for n in signals],
+            "卡玛比": [f"{metrics_dict[n]['calmar']:.3f}" for n in signals],
+            "胜率": [f"{metrics_dict[n]['win_rate']:.1%}" for n in signals],
+            "天数": [metrics_dict[n]["n_days"] for n in signals],
+        },
+        index=list(signals.keys()),
+    )
     print_table(perf_df, "策略绩效对比")
 
     # ── 保存结果 ──
     OUT.mkdir(parents=True, exist_ok=True)
     result_data = {
         "params": {
-            "start": START, "end": END,
-            "str_windows": STR_WINDOWS, "str_delta": STR_DELTA,
+            "start": START,
+            "end": END,
+            "str_windows": STR_WINDOWS,
+            "str_delta": STR_DELTA,
             "baseline_factors": avail,
-            "top_n": TOP_N, "hold_days": HOLD_DAYS,
+            "top_n": TOP_N,
+            "hold_days": HOLD_DAYS,
         },
         "ic": {
             n: {
-                "mean_ic": float(FactorEval.ic_summary(eval.ic(signals[n], returns_a))["mean_ic"]),
-                "ir": float(FactorEval.ic_summary(eval.ic(signals[n], returns_a))["ir"]),
+                "mean_ic": float(
+                    FactorEval.ic_summary(eval.ic(signals[n], returns_a))["mean_ic"]
+                ),
+                "ir": float(
+                    FactorEval.ic_summary(eval.ic(signals[n], returns_a))["ir"]
+                ),
             }
             for n in signals
         },
@@ -255,10 +300,16 @@ def run() -> dict:
     ic_summaries = {}
     for n in signals:
         s = FactorEval.ic_summary(eval.ic(signals[n], returns_a))
-        ic_summaries[n] = {"mean_ic": s["mean_ic"], "ir": s["ir"], "n_days": s["n_days"]}
+        ic_summaries[n] = {
+            "mean_ic": s["mean_ic"],
+            "ir": s["ir"],
+            "n_days": s["n_days"],
+        }
     result_data["ic"] = ic_summaries
 
-    (OUT / "result.json").write_text(json.dumps(result_data, ensure_ascii=False, indent=2, default=str))
+    (OUT / "result.json").write_text(
+        json.dumps(result_data, ensure_ascii=False, indent=2, default=str)
+    )
 
     # report
     lines = [
@@ -280,8 +331,8 @@ def run() -> dict:
     for n in signals:
         m = metrics_dict[n]
         lines.append(
-            f"| {n} | {m['ann_ret']*100:+6.2f}% | {m['sharpe']:.3f} | "
-            f"{m['mdd']*100:.2f}% | {m['calmar']:.3f} | "
+            f"| {n} | {m['ann_ret'] * 100:+6.2f}% | {m['sharpe']:.3f} | "
+            f"{m['mdd'] * 100:.2f}% | {m['calmar']:.3f} | "
             f"{m['win_rate']:.1%} | {m['n_days']} |\n"
         )
 
@@ -301,17 +352,29 @@ def run() -> dict:
     (OUT / "report.md").write_text("".join(lines))
 
     import subprocess as sp
+
     try:
-        sha = sp.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=CACHE_DIR.parent, stderr=sp.DEVNULL, text=True).strip()
+        sha = sp.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=CACHE_DIR.parent,
+            stderr=sp.DEVNULL,
+            text=True,
+        ).strip()
     except Exception:
         sha = "unknown"
-    (OUT / "manifest.json").write_text(json.dumps({
-        "command": "agent01_str_multiperiod",
-        "params": result_data["params"],
-        "git_sha": sha,
-        "exit_code": 0,
-        "timestamp": datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S"),
-    }, ensure_ascii=False, indent=2))
+    (OUT / "manifest.json").write_text(
+        json.dumps(
+            {
+                "command": "agent01_str_multiperiod",
+                "params": result_data["params"],
+                "git_sha": sha,
+                "exit_code": 0,
+                "timestamp": datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S"),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
 
     print(f"\n结果: {OUT}")
     print(f"耗时: {time.time() - t0:.1f}s")

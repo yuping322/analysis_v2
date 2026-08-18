@@ -32,7 +32,8 @@ class CausalPreprocessor:
         medians = {name: float(values[name].median()) for name in self.feature_names}
         self.fitted_rows = len(frame)
         if any(not np.isfinite(value) for value in medians.values()):
-            raise MLFeatureSchemaError("a feature has no finite training median")
+            msg = "a feature has no finite training median"
+            raise MLFeatureSchemaError(msg)
         if self.transform_mode == "rank":
             self.global_medians = dict.fromkeys(self.feature_names, 0.5)
         elif self.transform_mode == "zscore":
@@ -48,7 +49,8 @@ class CausalPreprocessor:
     def transform(self, frame: pd.DataFrame) -> pd.DataFrame:
         self._validate_columns(frame)
         if self.global_medians is None:
-            raise MLFeatureSchemaError("preprocessor must be fitted before transform")
+            msg = "preprocessor must be fitted before transform"
+            raise MLFeatureSchemaError(msg)
         result = frame.copy()
         values = result[self.feature_names].replace([np.inf, -np.inf], np.nan)
         out = pd.DataFrame(index=values.index, columns=self.feature_names, dtype=float)
@@ -68,7 +70,8 @@ class CausalPreprocessor:
 
     def schema(self) -> FeatureSchema:
         if self.global_medians is None:
-            raise MLFeatureSchemaError("preprocessor has not been fitted")
+            msg = "preprocessor has not been fitted"
+            raise MLFeatureSchemaError(msg)
         return FeatureSchema(
             features=list(self.feature_names),
             transform=self.transform_mode,

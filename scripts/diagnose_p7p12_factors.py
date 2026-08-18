@@ -19,7 +19,11 @@ from pathlib import Path
 
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", stream=sys.stderr)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    stream=sys.stderr,
+)
 logger = logging.getLogger("p7p12_check")
 
 from analysis_v2.core import FactorCache
@@ -30,9 +34,15 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 START, END = "2018-01-01", "2026-06-30"
 
 FACTORS = [
-    "f_score", "cfp", "bps", "tata",
-    "gs_ret_std_20", "beta_raw", "liquidity_amihud",
-    "yoy_eps_q", "dim_quality",
+    "f_score",
+    "cfp",
+    "bps",
+    "tata",
+    "gs_ret_std_20",
+    "beta_raw",
+    "liquidity_amihud",
+    "yoy_eps_q",
+    "dim_quality",
 ]
 
 
@@ -54,10 +64,12 @@ def main():
     ret_5d = close.pct_change(5)
     ret_20d = close.pct_change(20)
 
-    lines = ["# P7-P12 Factor IC Check\n",
-             f"Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}\n",
-             "Factors not in prod_* eval: f_score, cfp, bps, tata, gs_ret_std_20, beta_raw, liquidity_amihud, yoy_eps_q\n",
-             "(dim_quality already checked: IC=+0.31, prod_* already checked: IC=+0.01~0.11)\n"]
+    lines = [
+        "# P7-P12 Factor IC Check\n",
+        f"Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}\n",
+        "Factors not in prod_* eval: f_score, cfp, bps, tata, gs_ret_std_20, beta_raw, liquidity_amihud, yoy_eps_q\n",
+        "(dim_quality already checked: IC=+0.31, prod_* already checked: IC=+0.01~0.11)\n",
+    ]
 
     lines.append("## Per-Factor Rank IC (2018-2026)\n")
     lines.append("| Factor | IC_5d | IC_20d | IR_20d | Dates | Coverage |")
@@ -74,17 +86,25 @@ def main():
         ic20 = rank_ic(p, ret_20d)
         ir = ic20.mean() / ic20.std() if ic20.std() > 0 else 0
 
-        lines.append(f"| {name} | {ic5.mean():+.4f} | {ic20.mean():+.4f} | {ir:+.2f} | {len(ic20)} | {p.shape} |")
-        results.append({"factor": name, "ic5d": ic5.mean(), "ic20d": ic20.mean(), "ir": ir})
+        lines.append(
+            f"| {name} | {ic5.mean():+.4f} | {ic20.mean():+.4f} | {ir:+.2f} | {len(ic20)} | {p.shape} |"
+        )
+        results.append(
+            {"factor": name, "ic5d": ic5.mean(), "ic20d": ic20.mean(), "ir": ir}
+        )
 
     # P10 special: F_SCORE vs f_score
     lines.append("\n## P10 Special: F_SCORE check\n")
     if "f_score" in [r["factor"] for r in results]:
         fs = next(r for r in results if r["factor"] == "f_score")
         if abs(fs["ic5d"]) < 0.02:
-            lines.append(f"- f_score IC5d={fs['ic5d']:+.4f} (weak) — F_SCORE for P10 may need IC verification")
+            lines.append(
+                f"- f_score IC5d={fs['ic5d']:+.4f} (weak) — F_SCORE for P10 may need IC verification"
+            )
         else:
-            lines.append(f"- f_score IC5d={fs['ic5d']:+.4f} (significant) — usable for P10")
+            lines.append(
+                f"- f_score IC5d={fs['ic5d']:+.4f} (significant) — usable for P10"
+            )
 
     # Summary
     lines.append("\n## C7 Lesson Applied\n")
@@ -95,9 +115,13 @@ def main():
     for r in strong:
         lines.append(f"  - {r['factor']}: IC5d={r['ic5d']:+.4f}")
     if weak:
-        lines.append(f"- **⚠️ Weak factors** (|IC5d|<0.02): {len(weak)} — same issue as C7!")
+        lines.append(
+            f"- **⚠️ Weak factors** (|IC5d|<0.02): {len(weak)} — same issue as C7!"
+        )
         for r in weak:
-            lines.append(f"  - {r['factor']}: IC5d={r['ic5d']:+.4f} — likely dilutes composite signal")
+            lines.append(
+                f"  - {r['factor']}: IC5d={r['ic5d']:+.4f} — likely dilutes composite signal"
+            )
 
     lines.append("\n### Recommendation\n")
     if weak:

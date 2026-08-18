@@ -4,6 +4,7 @@ Core statistical functions now live in analysis_v2.core.factor_correlation
 (single source of truth). This module re-imports them and adds
 CLI/printing helpers.
 """
+
 from __future__ import annotations
 
 import logging
@@ -140,15 +141,11 @@ def run_correlation_report(
 
     con = result.condition_number
     c_label = "  HIGH collinearity" if con > 30 else ""
-    print(
-        f"  Factors: {n},  Effective N (ENB): {result.effective_number_of_bets:.1f}"
-    )
+    print(f"  Factors: {n},  Effective N (ENB): {result.effective_number_of_bets:.1f}")
     print(f"  Condition number: {con:.1f}{c_label}")
 
     if result.near_collinear_pairs:
-        sorted_pairs = sorted(
-            result.near_collinear_pairs, key=lambda x: -abs(x[2])
-        )
+        sorted_pairs = sorted(result.near_collinear_pairs, key=lambda x: -abs(x[2]))
         display = sorted_pairs[:max_pairs]
         print(f"\n  Near-collinear pairs (|r| > {collinearity_threshold}):")
         for a, b, corr in display:
@@ -157,9 +154,7 @@ def run_correlation_report(
         if len(sorted_pairs) > max_pairs:
             print(f"    ... and {len(sorted_pairs) - max_pairs} more pairs")
     else:
-        print(
-            f"\n  No near-collinear pairs (|r| <= {collinearity_threshold})."
-        )
+        print(f"\n  No near-collinear pairs (|r| <= {collinearity_threshold}).")
 
     corr_abs = result.correlation_matrix.abs().copy()
     np.fill_diagonal(corr_abs.to_numpy().copy(), 0)

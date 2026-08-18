@@ -26,8 +26,12 @@ class SMA50(ComponentBase):
 
 
 class CrossSignal(ComponentBase):
-    meta = ComponentMeta(name="cross_signal", category="signal", lifecycle="CORE",
-                         depends_on=("sma_20", "sma_50"))
+    meta = ComponentMeta(
+        name="cross_signal",
+        category="signal",
+        lifecycle="CORE",
+        depends_on=("sma_20", "sma_50"),
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
         s20 = ctx.panel("sma_20")["sma"]
@@ -37,21 +41,31 @@ class CrossSignal(ComponentBase):
 
 
 class VolFilter(ComponentBase):
-    meta = ComponentMeta(name="vol_filter", category="risk", lifecycle="EXPERIMENTAL",
-                         depends_on=("sma_20", "sma_50"))
+    meta = ComponentMeta(
+        name="vol_filter",
+        category="risk",
+        lifecycle="EXPERIMENTAL",
+        depends_on=("sma_20", "sma_50"),
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
         md = ctx.panel("market_data")
         ret = md["close"].groupby(level="instrument").pct_change()
         vol = ret.groupby(level="instrument").rolling(3, min_periods=1).std()
         vol = vol.reset_index(level=0, drop=True)
-        return pd.DataFrame({"high_vol": (vol > vol.median()).fillna(value=False).astype(int)},
-                            index=md.index)
+        return pd.DataFrame(
+            {"high_vol": (vol > vol.median()).fillna(value=False).astype(int)},
+            index=md.index,
+        )
 
 
 class DailyReport(ComponentBase):
-    meta = ComponentMeta(name="daily_report", category="report", lifecycle="PERIPHERY",
-                         depends_on=("cross_signal",))
+    meta = ComponentMeta(
+        name="daily_report",
+        category="report",
+        lifecycle="PERIPHERY",
+        depends_on=("cross_signal",),
+    )
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
         sig = ctx.panel("cross_signal")

@@ -13,6 +13,7 @@
   data_cache/temp/evaluation/market_analysis/factor_audit/dimension_coverage_r3.csv
   data_cache/temp/evaluation/market_analysis/factor_audit/factor_dimension_mapping_full.csv
 """
+
 from __future__ import annotations
 
 import warnings
@@ -54,7 +55,6 @@ SPECIAL_MAP: dict[str, str] = {
     "Price1Y": "Alpha",
     "Rank1M": "Alpha",
     "future_return_1d": "Alpha",
-
     # ── SMB (小盘) ──
     "size": "SMB",
     "market_cap": "SMB",
@@ -63,7 +63,6 @@ SPECIAL_MAP: dict[str, str] = {
     "cube_of_size": "SMB",
     "non_linear_size": "SMB",
     "price_no_fq": "SMB",
-
     "net_asset_per_share": "SMB",
     # ── Theme (短线题材) ──
     "turnover_volatility": "Theme",
@@ -166,7 +165,6 @@ SPECIAL_MAP: dict[str, str] = {
     "financial_expense_rate": "Accounting",
     "roe_ttm_8y": "Accounting",
     "DEGM_8y": "Accounting",
-
     "net_non_operating_income_to_total_profit": "Accounting",
     "invest_income_associates_to_total_profit": "Accounting",
     "maximum_margin": "Accounting",
@@ -205,7 +203,6 @@ SPECIAL_MAP: dict[str, str] = {
     "single_day_VPT_6": "Activity",
     "single_day_VPT_12": "Activity",
     "Volume1M": "Activity",
-
     # ── Oscillator (技术摆动) ──
     "BBIC": "Oscillator",
     "MACDC": "Oscillator",
@@ -264,7 +261,6 @@ SPECIAL_MAP: dict[str, str] = {
     "ROC12": "Oscillator",
     "VEMA12": "Oscillator",
     "VEMA26": "Oscillator",
-
     # ── Liquidity (流动性偿债) ──
     "current_ratio": "Liquidity",
     "quick_ratio": "Liquidity",
@@ -296,7 +292,6 @@ SPECIAL_MAP: dict[str, str] = {
     "operating_profit_per_share": "Efficiency",
     "operating_profit_per_share_ttm": "Efficiency",
     "debt_to_assets": "Efficiency",
-
     # ── CashFlow (现金流) ──
     "net_operating_cash_flow_coverage": "CashFlow",
     "net_operate_cash_flow_to_asset": "CashFlow",
@@ -362,9 +357,19 @@ def main():
     # ── 3. Per-dimension stats ──
     print("\n=== 各维度因子分布 ===")
     dim_order = [
-        "Defense", "Alpha", "SMB", "Theme", "Growth", "Leverage",
-        "Accounting", "Activity", "Oscillator", "Liquidity",
-        "Efficiency", "CashFlow", "Analyst",
+        "Defense",
+        "Alpha",
+        "SMB",
+        "Theme",
+        "Growth",
+        "Leverage",
+        "Accounting",
+        "Activity",
+        "Oscillator",
+        "Liquidity",
+        "Efficiency",
+        "CashFlow",
+        "Analyst",
     ]
 
     classified = computed[computed["维度"].notna()].copy()
@@ -372,11 +377,21 @@ def main():
     for dim in dim_order:
         count = dim_counts.get(dim, 0)
         dim_factors = classified[classified["维度"] == dim]
-        sig = dim_factors[dim_factors["t统计量"].abs() > 1.5].shape[0] if "t统计量" in dim_factors.columns else 0
-        sig2 = dim_factors[dim_factors["t统计量"].abs() > 2.0].shape[0] if "t统计量" in dim_factors.columns else 0
+        sig = (
+            dim_factors[dim_factors["t统计量"].abs() > 1.5].shape[0]
+            if "t统计量" in dim_factors.columns
+            else 0
+        )
+        sig2 = (
+            dim_factors[dim_factors["t统计量"].abs() > 2.0].shape[0]
+            if "t统计量" in dim_factors.columns
+            else 0
+        )
         print(f"  {dim:15s}: {count:3d} factors (|t|>1.5: {sig:2d}, |t|>2: {sig2:2d})")
-    total_classified = classified['维度'].notna().sum()
-    print(f"  总分类: {total_classified}/{len(computed)} ({total_classified*100//len(computed)}%)")
+    total_classified = classified["维度"].notna().sum()
+    print(
+        f"  总分类: {total_classified}/{len(computed)} ({total_classified * 100 // len(computed)}%)"
+    )
 
     # ── 4. Generate expanded mapping table ──
     old_map = pd.read_csv(OUT_DIR / "factor_dimension_mapping.csv")
@@ -391,22 +406,30 @@ def main():
         if "t统计量" in candidates.columns:
             candidates = candidates.sort_values("t统计量", ascending=False)
 
-        new_rows.append({
-            "维度": dim,
-            "旧因子数": len(old_factors),
-            "扩展因子数": len(candidates),
-            "候选扩展": ", ".join(candidates.head(10)["因子"].tolist()),
-            "推荐扩展数": min(len(candidates), 10),
-        })
+        new_rows.append(
+            {
+                "维度": dim,
+                "旧因子数": len(old_factors),
+                "扩展因子数": len(candidates),
+                "候选扩展": ", ".join(candidates.head(10)["因子"].tolist()),
+                "推荐扩展数": min(len(candidates), 10),
+            }
+        )
 
     expansion_report = pd.DataFrame(new_rows)
     print("\n=== 维度扩展概览 ===")
     for _, row in expansion_report.iterrows():
-        print(f"  {row['维度']:15s}: {row['旧因子数']}→{row['旧因子数']+row['推荐扩展数']:2d} (+{row['推荐扩展数']})")
+        print(
+            f"  {row['维度']:15s}: {row['旧因子数']}→{row['旧因子数'] + row['推荐扩展数']:2d} (+{row['推荐扩展数']})"
+        )
 
     # ── 5. Save results ──
-    classified_out = classified[["因子", "分类", "维度", "IC均值", "ICIR", "t统计量", "正IC天数占比"]].copy()
-    classified_out = classified_out.sort_values(["维度", "t统计量"], ascending=[True, False])
+    classified_out = classified[
+        ["因子", "分类", "维度", "IC均值", "ICIR", "t统计量", "正IC天数占比"]
+    ].copy()
+    classified_out = classified_out.sort_values(
+        ["维度", "t统计量"], ascending=[True, False]
+    )
     classified_out.to_csv(OUT_DIR / "factor_full_classification.csv", index=False)
     print("\n完整分类表: factor_full_classification.csv")
 
@@ -416,60 +439,78 @@ def main():
     for dim in dim_order:
         old_n = old_counts.get(dim, 0)
         new_n = dim_counts.get(dim, 0)
-        sig_n = classified[(classified["维度"] == dim) & (classified["t统计量"].abs() > 1.5)].shape[0]
-        coverage_rows.append({
-            "维度": dim,
-            "旧代理因子": old_n,
-            "扩展可用因子": new_n,
-            "显著因子(|t|>1.5)": sig_n,
-            "提升倍数": f"{new_n/old_n:.1f}x" if old_n > 0 else "N/A",
-        })
+        sig_n = classified[
+            (classified["维度"] == dim) & (classified["t统计量"].abs() > 1.5)
+        ].shape[0]
+        coverage_rows.append(
+            {
+                "维度": dim,
+                "旧代理因子": old_n,
+                "扩展可用因子": new_n,
+                "显著因子(|t|>1.5)": sig_n,
+                "提升倍数": f"{new_n / old_n:.1f}x" if old_n > 0 else "N/A",
+            }
+        )
     coverage = pd.DataFrame(coverage_rows)
     coverage.to_csv(OUT_DIR / "dimension_coverage_r3.csv", index=False)
 
     # Full mapping table
     mapping_rows = []
     for dim in dim_order:
-        dim_factors = classified[classified["维度"] == dim].sort_values("t统计量", ascending=False)
+        dim_factors = classified[classified["维度"] == dim].sort_values(
+            "t统计量", ascending=False
+        )
         for _, row in dim_factors.iterrows():
-            mapping_rows.append({
-                "维度": dim,
-                "因子": row["因子"],
-                "分类": row["分类"],
-                "IC均值%": round(row.get("IC均值", 0), 4) if pd.notna(row.get("IC均值")) else "",
-                "t统计量": round(row.get("t统计量", 0), 3) if pd.notna(row.get("t统计量")) else "",
-            })
+            mapping_rows.append(
+                {
+                    "维度": dim,
+                    "因子": row["因子"],
+                    "分类": row["分类"],
+                    "IC均值%": round(row.get("IC均值", 0), 4)
+                    if pd.notna(row.get("IC均值"))
+                    else "",
+                    "t统计量": round(row.get("t统计量", 0), 3)
+                    if pd.notna(row.get("t统计量"))
+                    else "",
+                }
+            )
     mapping_full = pd.DataFrame(mapping_rows)
     mapping_full.to_csv(OUT_DIR / "factor_dimension_mapping_full.csv", index=False)
     print("完整映射表: factor_dimension_mapping_full.csv")
 
     # ── 6. Summary ──
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("维度覆盖提升汇总")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     total_old = sum(row["旧因子数"] for row in new_rows)
     total_new = sum(row["旧因子数"] + row["推荐扩展数"] for row in new_rows)
-    print(f"总映射因子: {total_old} → {total_new} (+{total_new-total_old})")
-    print(f"可用因子池: {len(computed)} → 分类后可用: {classified['维度'].notna().sum()}")
+    print(f"总映射因子: {total_old} → {total_new} (+{total_new - total_old})")
+    print(
+        f"可用因子池: {len(computed)} → 分类后可用: {classified['维度'].notna().sum()}"
+    )
 
     # ── 7. Alpha101 report ──
     alpha101_status = status[status["分类"] == "alpha101"]
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("Alpha101 可计算性分析")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(f"注册: {len(alpha101_status)} 因子")
     print("已计算: 0 (全部未计算)")
     print("阻碍: 单个因子 compute() 通过 DataSource 逐只股票获取数据 (10s+ / 因子)")
-    print("建议: 编写独立脚本，从 factors_all CSV 直接读 OHLCV 数据，避免 DataSource 开销")
+    print(
+        "建议: 编写独立脚本，从 factors_all CSV 直接读 OHLCV 数据，避免 DataSource 开销"
+    )
 
     # System issues found
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("系统问题清单")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print("1. 数据源连接: factor_batch pipeline 的 DataSource 报 TProtocolException")
     print("   → 外部数据源（可能是 tushare/akshare）不可用")
     print("   → 影响: alpha101/alpha191 等 batch pipeline 依赖的因子无法计算")
-    print("2. 历史数据缺失: merged_daily_alpha.csv 中 7/13 维度有 47% NaN (1338/2837 天)")
+    print(
+        "2. 历史数据缺失: merged_daily_alpha.csv 中 7/13 维度有 47% NaN (1338/2837 天)"
+    )
     print("   → 影响: 历史回测只能覆盖 2022 年后的数据")
     print("3. Git log 显示近期大量 'dr' 提交 (删除冗余) — 可能修复了旧 bug")
     print("4. 6 维 α 系统已有多年的连续日度数据，但 13 维需要统一数据源")

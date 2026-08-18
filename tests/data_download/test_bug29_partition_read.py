@@ -9,6 +9,7 @@ auto-discovers `date=2026-07-23` as a partition column of type
 Fix: All production callers must use either `pq.ParquetFile(fp).read()` or
 `pq.read_table(fp, partitioning=None)`.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -42,7 +43,9 @@ def test_read_table_without_partitioning_still_fails(real_partition_file):
     """Documents the bug: default behavior fails with ArrowTypeError."""
     with pytest.raises(Exception) as ei:
         pq.read_table(str(real_partition_file))
-    assert "ArrowTypeError" in type(ei.value).__name__ or "Unable to merge" in str(ei.value)
+    assert "ArrowTypeError" in type(ei.value).__name__ or "Unable to merge" in str(
+        ei.value
+    )
 
 
 def test_parquet_file_read_works(real_partition_file):
@@ -76,5 +79,8 @@ def test_entity_linking_uses_parquet_file():
     text = src.read_text()
     # It should NOT use bare pq.read_table
     import re
+
     bad = re.search(r"pq\.read_table\(str\(newest\)\)", text)
-    assert bad is None, "entity_linking.py must NOT use pq.read_table(str(newest)) (BUG-29)"
+    assert bad is None, (
+        "entity_linking.py must NOT use pq.read_table(str(newest)) (BUG-29)"
+    )

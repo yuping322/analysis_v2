@@ -14,7 +14,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict, TypeVar, overload
 
 import pandas as pd
 
@@ -22,6 +22,10 @@ from ..core.config import DEFAULT_COUNT
 from .expression.evaluator import build_context, evaluate_expression
 
 logger = logging.getLogger(__name__)
+
+# 装饰器模式下 register() 原样返回被装饰的类，用 TypeVar 保住具体类型，
+# 否则下游拿到的是 `type` 而丢失类身份。
+_FactorClsT = TypeVar("_FactorClsT", bound=type)
 
 
 class FactorBase(ABC):
@@ -749,8 +753,7 @@ class CrossSectionalFactor(FactorBase):
         result = pd.DataFrame({"date": date_str, "symbol": date_symbols})
         for col_name, series in result_cols.items():
             result[col_name] = series.values
-        result = result[result["symbol"].isin(symbols)]
-        return result
+        return result[result["symbol"].isin(symbols)]
 
 
 class AliasConflictError(ValueError):
@@ -820,16 +823,43 @@ class FactorRegistry:
     _panel_ctx_cache_lock = threading.RLock()
     _MAX_PANEL_CTX_CACHE_SIZE = 1
 
+    @overload
     @classmethod
     def register(
         cls,
         name: str,
-        factor_or_cls=None,
+        factor_or_cls: None = None,
         aliases: list[str] | None = None,
-        **kwargs,
-    ) -> FactorBase | type:
+        **kwargs: Any,
+    ) -> Callable[[_FactorClsT], _FactorClsT]: ...
+
+    @overload
+    @classmethod
+    def register(
+        cls,
+        name: str,
+        factor_or_cls: FactorBase | type | Callable[..., Any],
+        aliases: list[str] | None = None,
+        **kwargs: Any,
+    ) -> FactorBase: ...
+
+    @classmethod
+    def register(
+        cls,
+        name: str,
+        factor_or_cls: FactorBase | type | Callable[..., Any] | None = None,
+        aliases: list[str] | None = None,
+        **kwargs: Any,
+    ) -> Any:
         """
         统一注册入口
+
+        类型契约（见上方 @overload）：
+        - ``factor_or_cls=None``（装饰器模式）→ 返回装饰器，原样透传被装饰的类。
+          此前统一标注成 ``FactorBase | type``，导致每个
+          ``@FactorRegistry.register(...)`` 都被 mypy 判为
+          ``"FactorBase" not callable``（全仓 1312 条）。
+        - 传入实例/类/函数（直接模式）→ 返回注册好的 FactorBase 实例。
 
         Args:
             name: 因子唯一标识
@@ -1204,7 +1234,8 @@ class FactorRegistry:
             ValueError: 如果 name 为 None 或因子不存在
         """
         if name is None:
-            raise ValueError("FactorRegistry.get(): name must not be None")
+            msg = "FactorRegistry.get(): name must not be None"
+            raise ValueError(msg)
         name_lower = name.lower()
         while True:
             with cls._lock:
@@ -1316,7 +1347,7 @@ class FactorRegistry:
         raw = ds.get_stock_daily(
             symbols, end_date=end_date, count=fetch_count, adjust="qfq"
         )
-        from ._vectorize import coerce_symbol_panel_to_dict  # noqa: PLC0415
+        from ._vectorize import coerce_symbol_panel_to_dict
 
         raw_dict = coerce_symbol_panel_to_dict(raw)
         if raw_dict is None:

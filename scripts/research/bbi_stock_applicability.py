@@ -42,8 +42,14 @@ hs300_symbols = (
     if "constituent_code" in hs300_df.columns
     else hs300_df.iloc[:, 0]
 )
-hs300_symbols = hs300_symbols.astype(str).str.strip().str.lower().str.replace(".sz", ".sz", regex=False)
+hs300_symbols = (
+    hs300_symbols.astype(str)
+    .str.strip()
+    .str.lower()
+    .str.replace(".sz", ".sz", regex=False)
+)
 hs300_symbols = hs300_symbols.str.replace(".sh", ".sh", regex=False)
+
 
 # Normalize: akshare returns like '000001' -> '000001.sz'? Let's check
 # Actually index_stock_cons_csindex returns like '000001' without suffix
@@ -59,6 +65,7 @@ def _normalize_sym(sym: str) -> str:
     if sym.startswith("4"):
         return sym + ".bj"
     return sym
+
 
 hs300_symbols = [_normalize_sym(s) for s in hs300_symbols]
 print(f"  HS300 成分股数: {len(hs300_symbols)}")
@@ -146,7 +153,7 @@ def backtest_bbi_filter(
     in_market_days = 0
     total_trading_days = 0
 
-    for i, rebal_date in enumerate(rebal_dates):
+    for _i, rebal_date in enumerate(rebal_dates):
         if rebal_date not in close_panel.index:
             continue
 
@@ -168,10 +175,16 @@ def backtest_bbi_filter(
         top_stocks = cur_ret5.nlargest(n_pick).index
 
         if filter_mode == "bull":
-            top_stocks = [s for s in top_stocks if s in cur_bbi.index and cur_bbi[s] > 1.0]
+            top_stocks = [
+                s for s in top_stocks if s in cur_bbi.index and cur_bbi[s] > 1.0
+            ]
         elif filter_mode == "topq":
             bbi_threshold = cur_bbi.quantile(0.75)
-            top_stocks = [s for s in top_stocks if s in cur_bbi.index and cur_bbi[s] >= bbi_threshold]
+            top_stocks = [
+                s
+                for s in top_stocks
+                if s in cur_bbi.index and cur_bbi[s] >= bbi_threshold
+            ]
 
         if len(top_stocks) == 0:
             continue
@@ -254,7 +267,9 @@ for bbi_name, bbi_data in [("Standard", bbi_std), ("Fibonacci", bbi_fib)]:
     for mode_name in ["none", "bull", "topq"]:
         label = f"{bbi_name}_{mode_name}"
         print(f"  > 运行 {label}...")
-        res = backtest_bbi_filter(close, bbi_data, monthly_dates, hold_days=20, filter_mode=mode_name)
+        res = backtest_bbi_filter(
+            close, bbi_data, monthly_dates, hold_days=20, filter_mode=mode_name
+        )
         results[label] = res
 
 # Also compute HS300 buy-and-hold
@@ -283,7 +298,9 @@ print("[5/7] 计算 BBI ratio 的 IC (选股能力)...")
 from scipy.stats import spearmanr
 
 
-def compute_bbi_ic(bbi_ratio: pd.DataFrame, close_panel: pd.DataFrame, fwd_periods: list) -> dict:
+def compute_bbi_ic(
+    bbi_ratio: pd.DataFrame, close_panel: pd.DataFrame, fwd_periods: list
+) -> dict:
     """Compute cross-sectional Spearman IC of BBI ratio vs forward returns."""
     ic_results = {}
     for fwd in fwd_periods:
@@ -313,10 +330,16 @@ def compute_bbi_ic(bbi_ratio: pd.DataFrame, close_panel: pd.DataFrame, fwd_perio
         ic_results[fwd] = {
             "mean_ic": float(np.mean(ic_series)) if ic_series else 0.0,
             "std_ic": float(np.std(ic_series)) if ic_series else 0.0,
-            "ir": float(np.mean(ic_series) / np.std(ic_series)) if len(ic_series) > 1 else 0.0,
+            "ir": float(np.mean(ic_series) / np.std(ic_series))
+            if len(ic_series) > 1
+            else 0.0,
             "n_dates": len(ic_series),
-            "pos_pct": float(sum(1 for v in ic_series if v > 0) / max(len(ic_series), 1)),
-            "sig_pct": float(sum(1 for v in pval_series if v < 0.05) / max(len(pval_series), 1)),
+            "pos_pct": float(
+                sum(1 for v in ic_series if v > 0) / max(len(ic_series), 1)
+            ),
+            "sig_pct": float(
+                sum(1 for v in pval_series if v < 0.05) / max(len(pval_series), 1)
+            ),
         }
     return ic_results
 
@@ -326,6 +349,7 @@ ic_fib = compute_bbi_ic(bbi_fib, close, [5, 10, 20])
 
 # ── 6. 检查 BBI 信号 vs 未来收益 (择时能力) ─────────────────────
 print("[6/7] 检查 BBI 信号 vs 未来收益...")
+
 
 # For each stock: when BBI>1, what's the avg forward return?
 def bbi_signal_performance(bbi_ratio: pd.DataFrame, close_panel: pd.DataFrame) -> dict:
@@ -347,8 +371,12 @@ def bbi_signal_performance(bbi_ratio: pd.DataFrame, close_panel: pd.DataFrame) -
         "bullish_mean": float(np.mean(bullish_ret)) if bullish_ret else 0.0,
         "bearish_mean": float(np.mean(bearish_ret)) if bearish_ret else 0.0,
         "n_stocks": len(bullish_ret),
-        "bullish_win_rate": float(sum(1 for v in bullish_ret if v > 0) / max(len(bullish_ret), 1)),
-        "bearish_win_rate": float(sum(1 for v in bearish_ret if v > 0) / max(len(bearish_ret), 1)),
+        "bullish_win_rate": float(
+            sum(1 for v in bullish_ret if v > 0) / max(len(bullish_ret), 1)
+        ),
+        "bearish_win_rate": float(
+            sum(1 for v in bearish_ret if v > 0) / max(len(bearish_ret), 1)
+        ),
     }
 
 
@@ -372,7 +400,7 @@ report = f"""# BBI多空指标在个股上的适用性研究报告
 **研究日期**: 2026-07-06
 **数据范围**: 2020-01-01 ~ 2026-06-30
 **股票池**: HS300 成分股 ({len(common_symbols)} 只)
-**测试日期**: {test_start.strftime('%Y-%m-%d')} ~ 2026-06-30
+**测试日期**: {test_start.strftime("%Y-%m-%d")} ~ 2026-06-30
 
 ---
 
@@ -399,19 +427,19 @@ ratio > 1.0 = 多头，ratio < 1.0 = 空头。
 
 | 策略 | 年化收益 | 夏普比 | 最大回撤 | 胜率 | 交易次数 | 市占率 |
 |:----|:----:|:----:|:----:|:----:|:----:|:----:|
-| HS300 等权持有 (基准) | {fmt_pct(results['HS300_BH']['ann_return'])} | {fmt_num(results['HS300_BH']['sharpe'])} | {fmt_pct(results['HS300_BH']['max_dd'])} | {fmt_pct(results['HS300_BH']['win_rate'])} | — | 100% |
-| Baseline (动量无滤网) | {fmt_pct(results['Standard_none']['ann_return'])} | {fmt_num(results['Standard_none']['sharpe'])} | {fmt_pct(results['Standard_none']['max_dd'])} | {fmt_pct(results['Standard_none']['win_rate'])} | {results['Standard_none']['n_trades']} | {fmt_pct(results['Standard_none']['in_market_ratio'])} |
-| Test A (BBI>1 多头滤网) | {fmt_pct(results['Standard_bull']['ann_return'])} | {fmt_num(results['Standard_bull']['sharpe'])} | {fmt_pct(results['Standard_bull']['max_dd'])} | {fmt_pct(results['Standard_bull']['win_rate'])} | {results['Standard_bull']['n_trades']} | {fmt_pct(results['Standard_bull']['in_market_ratio'])} |
-| Test B (BBI top-quartile) | {fmt_pct(results['Standard_topq']['ann_return'])} | {fmt_num(results['Standard_topq']['sharpe'])} | {fmt_pct(results['Standard_topq']['max_dd'])} | {fmt_pct(results['Standard_topq']['win_rate'])} | {results['Standard_topq']['n_trades']} | {fmt_pct(results['Standard_topq']['in_market_ratio'])} |
+| HS300 等权持有 (基准) | {fmt_pct(results["HS300_BH"]["ann_return"])} | {fmt_num(results["HS300_BH"]["sharpe"])} | {fmt_pct(results["HS300_BH"]["max_dd"])} | {fmt_pct(results["HS300_BH"]["win_rate"])} | — | 100% |
+| Baseline (动量无滤网) | {fmt_pct(results["Standard_none"]["ann_return"])} | {fmt_num(results["Standard_none"]["sharpe"])} | {fmt_pct(results["Standard_none"]["max_dd"])} | {fmt_pct(results["Standard_none"]["win_rate"])} | {results["Standard_none"]["n_trades"]} | {fmt_pct(results["Standard_none"]["in_market_ratio"])} |
+| Test A (BBI>1 多头滤网) | {fmt_pct(results["Standard_bull"]["ann_return"])} | {fmt_num(results["Standard_bull"]["sharpe"])} | {fmt_pct(results["Standard_bull"]["max_dd"])} | {fmt_pct(results["Standard_bull"]["win_rate"])} | {results["Standard_bull"]["n_trades"]} | {fmt_pct(results["Standard_bull"]["in_market_ratio"])} |
+| Test B (BBI top-quartile) | {fmt_pct(results["Standard_topq"]["ann_return"])} | {fmt_num(results["Standard_topq"]["sharpe"])} | {fmt_pct(results["Standard_topq"]["max_dd"])} | {fmt_pct(results["Standard_topq"]["win_rate"])} | {results["Standard_topq"]["n_trades"]} | {fmt_pct(results["Standard_topq"]["in_market_ratio"])} |
 
 ### 2b. Fibonacci BBI 回测
 
 | 策略 | 年化收益 | 夏普比 | 最大回撤 | 胜率 | 交易次数 | 市占率 |
 |:----|:----:|:----:|:----:|:----:|:----:|:----:|
-| HS300 等权持有 (基准) | {fmt_pct(results['HS300_BH']['ann_return'])} | {fmt_num(results['HS300_BH']['sharpe'])} | {fmt_pct(results['HS300_BH']['max_dd'])} | {fmt_pct(results['HS300_BH']['win_rate'])} | — | 100% |
-| Baseline (动量无滤网) | {fmt_pct(results['Fibonacci_none']['ann_return'])} | {fmt_num(results['Fibonacci_none']['sharpe'])} | {fmt_pct(results['Fibonacci_none']['max_dd'])} | {fmt_pct(results['Fibonacci_none']['win_rate'])} | {results['Fibonacci_none']['n_trades']} | {fmt_pct(results['Fibonacci_none']['in_market_ratio'])} |
-| Test A (BBI>1 多头滤网) | {fmt_pct(results['Fibonacci_bull']['ann_return'])} | {fmt_num(results['Fibonacci_bull']['sharpe'])} | {fmt_pct(results['Fibonacci_bull']['max_dd'])} | {fmt_pct(results['Fibonacci_bull']['win_rate'])} | {results['Fibonacci_bull']['n_trades']} | {fmt_pct(results['Fibonacci_bull']['in_market_ratio'])} |
-| Test B (BBI top-quartile) | {fmt_pct(results['Fibonacci_topq']['ann_return'])} | {fmt_num(results['Fibonacci_topq']['sharpe'])} | {fmt_pct(results['Fibonacci_topq']['max_dd'])} | {fmt_pct(results['Fibonacci_topq']['win_rate'])} | {results['Fibonacci_topq']['n_trades']} | {fmt_pct(results['Fibonacci_topq']['in_market_ratio'])} |
+| HS300 等权持有 (基准) | {fmt_pct(results["HS300_BH"]["ann_return"])} | {fmt_num(results["HS300_BH"]["sharpe"])} | {fmt_pct(results["HS300_BH"]["max_dd"])} | {fmt_pct(results["HS300_BH"]["win_rate"])} | — | 100% |
+| Baseline (动量无滤网) | {fmt_pct(results["Fibonacci_none"]["ann_return"])} | {fmt_num(results["Fibonacci_none"]["sharpe"])} | {fmt_pct(results["Fibonacci_none"]["max_dd"])} | {fmt_pct(results["Fibonacci_none"]["win_rate"])} | {results["Fibonacci_none"]["n_trades"]} | {fmt_pct(results["Fibonacci_none"]["in_market_ratio"])} |
+| Test A (BBI>1 多头滤网) | {fmt_pct(results["Fibonacci_bull"]["ann_return"])} | {fmt_num(results["Fibonacci_bull"]["sharpe"])} | {fmt_pct(results["Fibonacci_bull"]["max_dd"])} | {fmt_pct(results["Fibonacci_bull"]["win_rate"])} | {results["Fibonacci_bull"]["n_trades"]} | {fmt_pct(results["Fibonacci_bull"]["in_market_ratio"])} |
+| Test B (BBI top-quartile) | {fmt_pct(results["Fibonacci_topq"]["ann_return"])} | {fmt_num(results["Fibonacci_topq"]["sharpe"])} | {fmt_pct(results["Fibonacci_topq"]["max_dd"])} | {fmt_pct(results["Fibonacci_topq"]["win_rate"])} | {results["Fibonacci_topq"]["n_trades"]} | {fmt_pct(results["Fibonacci_topq"]["in_market_ratio"])} |
 
 ---
 
@@ -424,17 +452,17 @@ BBI ratio 的截面 Spearman IC（cross-sectional）：选股当天 BBI ratio �
 
 | 预测期 | Mean IC | Std IC | IR | 正相关占比 | 显著占比(p<0.05) | 样本天数 |
 |:----:|:----:|:----:|:----:|:----:|:----:|:----:|
-| 5d | {fmt_num(ic_std[5]['mean_ic'])} | {fmt_num(ic_std[5]['std_ic'])} | {fmt_num(ic_std[5]['ir'])} | {fmt_pct(ic_std[5]['pos_pct'])} | {fmt_pct(ic_std[5]['sig_pct'])} | {ic_std[5]['n_dates']} |
-| 10d | {fmt_num(ic_std[10]['mean_ic'])} | {fmt_num(ic_std[10]['std_ic'])} | {fmt_num(ic_std[10]['ir'])} | {fmt_pct(ic_std[10]['pos_pct'])} | {fmt_pct(ic_std[10]['sig_pct'])} | {ic_std[10]['n_dates']} |
-| 20d | {fmt_num(ic_std[20]['mean_ic'])} | {fmt_num(ic_std[20]['std_ic'])} | {fmt_num(ic_std[20]['ir'])} | {fmt_pct(ic_std[20]['pos_pct'])} | {fmt_pct(ic_std[20]['sig_pct'])} | {ic_std[20]['n_dates']} |
+| 5d | {fmt_num(ic_std[5]["mean_ic"])} | {fmt_num(ic_std[5]["std_ic"])} | {fmt_num(ic_std[5]["ir"])} | {fmt_pct(ic_std[5]["pos_pct"])} | {fmt_pct(ic_std[5]["sig_pct"])} | {ic_std[5]["n_dates"]} |
+| 10d | {fmt_num(ic_std[10]["mean_ic"])} | {fmt_num(ic_std[10]["std_ic"])} | {fmt_num(ic_std[10]["ir"])} | {fmt_pct(ic_std[10]["pos_pct"])} | {fmt_pct(ic_std[10]["sig_pct"])} | {ic_std[10]["n_dates"]} |
+| 20d | {fmt_num(ic_std[20]["mean_ic"])} | {fmt_num(ic_std[20]["std_ic"])} | {fmt_num(ic_std[20]["ir"])} | {fmt_pct(ic_std[20]["pos_pct"])} | {fmt_pct(ic_std[20]["sig_pct"])} | {ic_std[20]["n_dates"]} |
 
 ### 3b. Fibonacci BBI IC
 
 | 预测期 | Mean IC | Std IC | IR | 正相关占比 | 显著占比(p<0.05) | 样本天数 |
 |:----:|:----:|:----:|:----:|:----:|:----:|:----:|
-| 5d | {fmt_num(ic_fib[5]['mean_ic'])} | {fmt_num(ic_fib[5]['std_ic'])} | {fmt_num(ic_fib[5]['ir'])} | {fmt_pct(ic_fib[5]['pos_pct'])} | {fmt_pct(ic_fib[5]['sig_pct'])} | {ic_fib[5]['n_dates']} |
-| 10d | {fmt_num(ic_fib[10]['mean_ic'])} | {fmt_num(ic_fib[10]['std_ic'])} | {fmt_num(ic_fib[10]['ir'])} | {fmt_pct(ic_fib[10]['pos_pct'])} | {fmt_pct(ic_fib[10]['sig_pct'])} | {ic_fib[10]['n_dates']} |
-| 20d | {fmt_num(ic_fib[20]['mean_ic'])} | {fmt_num(ic_fib[20]['std_ic'])} | {fmt_num(ic_fib[20]['ir'])} | {fmt_pct(ic_fib[20]['pos_pct'])} | {fmt_pct(ic_fib[20]['sig_pct'])} | {ic_fib[20]['n_dates']} |
+| 5d | {fmt_num(ic_fib[5]["mean_ic"])} | {fmt_num(ic_fib[5]["std_ic"])} | {fmt_num(ic_fib[5]["ir"])} | {fmt_pct(ic_fib[5]["pos_pct"])} | {fmt_pct(ic_fib[5]["sig_pct"])} | {ic_fib[5]["n_dates"]} |
+| 10d | {fmt_num(ic_fib[10]["mean_ic"])} | {fmt_num(ic_fib[10]["std_ic"])} | {fmt_num(ic_fib[10]["ir"])} | {fmt_pct(ic_fib[10]["pos_pct"])} | {fmt_pct(ic_fib[10]["sig_pct"])} | {ic_fib[10]["n_dates"]} |
+| 20d | {fmt_num(ic_fib[20]["mean_ic"])} | {fmt_num(ic_fib[20]["std_ic"])} | {fmt_num(ic_fib[20]["ir"])} | {fmt_pct(ic_fib[20]["pos_pct"])} | {fmt_pct(ic_fib[20]["sig_pct"])} | {ic_fib[20]["n_dates"]} |
 
 ---
 
@@ -444,12 +472,12 @@ BBI ratio 的截面 Spearman IC（cross-sectional）：选股当天 BBI ratio �
 
 | 指标 | 标准 BBI | Fibonacci BBI |
 |:----|:----:|:----:|
-| 多头信号平均收益 (5d) | {fmt_pct(sig_std['bullish_mean'])} | {fmt_pct(sig_fib['bullish_mean'])} |
-| 空头信号平均收益 (5d) | {fmt_pct(sig_std['bearish_mean'])} | {fmt_pct(sig_fib['bearish_mean'])} |
-| 多头 - 空头 (差异) | {fmt_pct(sig_std['bullish_mean'] - sig_std['bearish_mean'])} | {fmt_pct(sig_fib['bullish_mean'] - sig_fib['bearish_mean'])} |
-| 分析股票数 | {sig_std['n_stocks']} | {sig_fib['n_stocks']} |
-| 多头日胜率 | {fmt_pct(sig_std['bullish_win_rate'])} | {fmt_pct(sig_fib['bullish_win_rate'])} |
-| 空头日胜率 | {fmt_pct(sig_std['bearish_win_rate'])} | {fmt_pct(sig_fib['bearish_win_rate'])} |
+| 多头信号平均收益 (5d) | {fmt_pct(sig_std["bullish_mean"])} | {fmt_pct(sig_fib["bullish_mean"])} |
+| 空头信号平均收益 (5d) | {fmt_pct(sig_std["bearish_mean"])} | {fmt_pct(sig_fib["bearish_mean"])} |
+| 多头 - 空头 (差异) | {fmt_pct(sig_std["bullish_mean"] - sig_std["bearish_mean"])} | {fmt_pct(sig_fib["bullish_mean"] - sig_fib["bearish_mean"])} |
+| 分析股票数 | {sig_std["n_stocks"]} | {sig_fib["n_stocks"]} |
+| 多头日胜率 | {fmt_pct(sig_std["bullish_win_rate"])} | {fmt_pct(sig_fib["bullish_win_rate"])} |
+| 空头日胜率 | {fmt_pct(sig_std["bearish_win_rate"])} | {fmt_pct(sig_fib["bearish_win_rate"])} |
 
 ---
 
@@ -479,7 +507,7 @@ report += f"""1. **BBI 多头滤网对动量选股的提升效果**:
    - Fibonacci BBI 5d IC: {fmt_num(fib_ic5)}, 20d IC: {fmt_num(fib_ic20)}
 
 3. **BBI 信号择时能力**:
-   - 多头 vs 空头差异: 标准 {fmt_pct(sig_std['bullish_mean'] - sig_std['bearish_mean'])}, Fibonacci {fmt_pct(sig_fib['bullish_mean'] - sig_fib['bearish_mean'])}
+   - 多头 vs 空头差异: 标准 {fmt_pct(sig_std["bullish_mean"] - sig_std["bearish_mean"])}, Fibonacci {fmt_pct(sig_fib["bullish_mean"] - sig_fib["bearish_mean"])}
 
 4. **标准 vs Fibonacci BBI**: 
    - 回测效果对比
@@ -501,7 +529,7 @@ if abs(std_ic5) > 0.03:
     report += "\n- **BBI ratio 有显著的选股能力** (IC > 0.03)"
 else:
     report += "\n- **BBI ratio 选股能力较弱** (IC < 0.03)"
-if sig_std['bullish_mean'] > sig_std['bearish_mean']:
+if sig_std["bullish_mean"] > sig_std["bearish_mean"]:
     report += "\n- **BBI 信号有正向择时能力** (多头 > 空头)"
 else:
     report += "\n- **BBI 信号择时能力不足** (多头 <= 空头)"
@@ -529,21 +557,35 @@ print()
 print("【回测结果】")
 print(f"{'策略':<30} {'年化收益':<12} {'夏普':<10} {'最大回撤':<12}")
 print("-" * 65)
-for key in ["HS300_BH", "Standard_none", "Standard_bull", "Standard_topq", "Fibonacci_none", "Fibonacci_bull", "Fibonacci_topq"]:
+for key in [
+    "HS300_BH",
+    "Standard_none",
+    "Standard_bull",
+    "Standard_topq",
+    "Fibonacci_none",
+    "Fibonacci_bull",
+    "Fibonacci_topq",
+]:
     r = results[key]
-    print(f"{key:<30} {fmt_pct(r['ann_return']):<12} {fmt_num(r['sharpe']):<10} {fmt_pct(r['max_dd']):<12}")
+    print(
+        f"{key:<30} {fmt_pct(r['ann_return']):<12} {fmt_num(r['sharpe']):<10} {fmt_pct(r['max_dd']):<12}"
+    )
 
 print()
 print("【IC 选股能力】")
 print(f"{'BBI类型':<20} {'5d IC':<10} {'10d IC':<10} {'20d IC':<10}")
 print("-" * 50)
 for name, ic_data in [("标准BBI", ic_std), ("Fibonacci BBI", ic_fib)]:
-    print(f"{name:<20} {fmt_num(ic_data[5]['mean_ic']):<10} {fmt_num(ic_data[10]['mean_ic']):<10} {fmt_num(ic_data[20]['mean_ic']):<10}")
+    print(
+        f"{name:<20} {fmt_num(ic_data[5]['mean_ic']):<10} {fmt_num(ic_data[10]['mean_ic']):<10} {fmt_num(ic_data[20]['mean_ic']):<10}"
+    )
 
 print()
 print("【信号择时能力】")
 print(f"{'BBI类型':<20} {'多头(5d)':<12} {'空头(5d)':<12} {'差异':<12}")
 print("-" * 56)
 for name, sig_data in [("标准BBI", sig_std), ("Fibonacci BBI", sig_fib)]:
-    diff = sig_data['bullish_mean'] - sig_data['bearish_mean']
-    print(f"{name:<20} {fmt_pct(sig_data['bullish_mean']):<12} {fmt_pct(sig_data['bearish_mean']):<12} {fmt_pct(diff):<12}")
+    diff = sig_data["bullish_mean"] - sig_data["bearish_mean"]
+    print(
+        f"{name:<20} {fmt_pct(sig_data['bullish_mean']):<12} {fmt_pct(sig_data['bearish_mean']):<12} {fmt_pct(diff):<12}"
+    )

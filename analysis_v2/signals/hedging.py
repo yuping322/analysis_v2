@@ -58,7 +58,10 @@ class PairsCointegrationSignal(SignalBase):
             slope, _, _, _, _ = linregress(x, y)
             hedge_ratio = slope
             spread_i = merged["p1"].iloc[i] - hedge_ratio * merged["p2"].iloc[i]
-            spread_window = merged["p1"].iloc[i - self.window : i] - hedge_ratio * merged["p2"].iloc[i - self.window : i]
+            spread_window = (
+                merged["p1"].iloc[i - self.window : i]
+                - hedge_ratio * merged["p2"].iloc[i - self.window : i]
+            )
             spread_mean = spread_window.mean()
             spread_std = spread_window.std()
             if spread_std == 0:

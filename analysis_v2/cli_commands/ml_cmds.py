@@ -42,7 +42,11 @@ def _cmd_predict(args: argparse.Namespace) -> int:
         published = str(publish_ml_score(panel, args.name, args.version))
     print(
         json.dumps(
-            {"dates": len(panel), "symbols": len(panel.columns), "published": published},
+            {
+                "dates": len(panel),
+                "symbols": len(panel.columns),
+                "published": published,
+            },
             indent=2,
         )
     )

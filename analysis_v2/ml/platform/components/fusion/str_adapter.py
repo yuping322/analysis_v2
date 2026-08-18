@@ -107,18 +107,25 @@ class STRFactorComponent(ComponentBase):
         if isinstance(close.index, pd.MultiIndex):
             ret = close.groupby(level="symbol").pct_change()
             abs_ret_delta = ret.abs() ** self.delta
-            numerator = (abs_ret_delta * np.sign(ret)).groupby(
-                level="symbol"
-            ).rolling(self.window, min_periods=self.window // 2 + 1).sum()
-            denominator = abs_ret_delta.groupby(level="symbol").rolling(
-                self.window, min_periods=self.window // 2 + 1
-            ).sum()
+            numerator = (
+                (abs_ret_delta * np.sign(ret))
+                .groupby(level="symbol")
+                .rolling(self.window, min_periods=self.window // 2 + 1)
+                .sum()
+            )
+            denominator = (
+                abs_ret_delta.groupby(level="symbol")
+                .rolling(self.window, min_periods=self.window // 2 + 1)
+                .sum()
+            )
         else:
             ret = close.pct_change()
             abs_ret_delta = ret.abs() ** self.delta
-            numerator = (abs_ret_delta * np.sign(ret)).rolling(
-                self.window, min_periods=self.window // 2 + 1
-            ).sum()
+            numerator = (
+                (abs_ret_delta * np.sign(ret))
+                .rolling(self.window, min_periods=self.window // 2 + 1)
+                .sum()
+            )
             denominator = abs_ret_delta.rolling(
                 self.window, min_periods=self.window // 2 + 1
             ).sum()

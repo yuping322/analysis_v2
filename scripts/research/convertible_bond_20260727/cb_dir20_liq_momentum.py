@@ -6,6 +6,7 @@
 
 同时交易成本加入 Sharpe 计算（slippage + commission per trade）。
 """
+
 from __future__ import annotations
 
 import sys
@@ -17,7 +18,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -28,15 +31,23 @@ def _load_cached(table: str) -> pd.DataFrame | None:
 
 
 def liquidity_momentum_backtest(
-    daily: pd.DataFrame, start: str, end: str,
-    lookback: int = 20, n_long: int = 10, n_short: int = 10,
+    daily: pd.DataFrame,
+    start: str,
+    end: str,
+    lookback: int = 20,
+    n_long: int = 10,
+    n_short: int = 10,
     liq_threshold: float = 5000,  # 千元 = 5M
     rebal_days: int = 5,
     slippage_bp: float = 10.0,  # 10bp slippage per trade
     commission_bp: float = 1.0,
 ) -> dict:
-    close = daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
-    amount = daily.pivot_table(index="trade_date", columns="ts_code", values="amount", aggfunc="first")
+    close = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="close", aggfunc="first"
+    )
+    amount = daily.pivot_table(
+        index="trade_date", columns="ts_code", values="amount", aggfunc="first"
+    )
     close = close.loc[start:end].copy()
     amount = amount.loc[start:end].copy()
 
@@ -50,7 +61,9 @@ def liquidity_momentum_backtest(
 
     weights = pd.DataFrame(0.0, index=close.index, columns=close.columns)
     start_dt = pd.Timestamp(start)
-    rebal_dates = pd.date_range(start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D")
+    rebal_dates = pd.date_range(
+        start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D"
+    )
 
     rebal_count = 0
     for dt in rebal_dates:
@@ -58,7 +71,11 @@ def liquidity_momentum_backtest(
             continue
 
         row = mom_rank.loc[dt].dropna()
-        valid_mask = liq_ok.loc[dt] if dt in liq_ok.index else pd.Series(False, index=mom_rank.columns)
+        valid_mask = (
+            liq_ok.loc[dt]
+            if dt in liq_ok.index
+            else pd.Series(False, index=mom_rank.columns)
+        )
         valid = row[valid_mask.reindex(row.index, fill_value=False)]
         if len(valid) < n_long + n_short + 5:
             continue
@@ -88,7 +105,9 @@ def liquidity_momentum_backtest(
     turnover = weights.diff().abs().sum(axis=1).fillna(0)
     for dt in rebal_dates:
         if dt in turnover.index and dt in port_rets.index:
-            port_rets_net.loc[dt] = port_rets.loc[dt] - turnover.loc[dt] * cost_per_rebalance
+            port_rets_net.loc[dt] = (
+                port_rets.loc[dt] - turnover.loc[dt] * cost_per_rebalance
+            )
 
     port_rets_net = port_rets_net.replace([np.inf, -np.inf], np.nan).dropna()
 
@@ -148,8 +167,14 @@ def main() -> int:
             for n in [5, 10, 15]:
                 for rebal in [5, 10]:
                     r2 = liquidity_momentum_backtest(
-                        daily, start, end, lookback=lb, n_long=n, n_short=n,
-                        liq_threshold=liq_t, rebal_days=rebal,
+                        daily,
+                        start,
+                        end,
+                        lookback=lb,
+                        n_long=n,
+                        n_short=n,
+                        liq_threshold=liq_t,
+                        rebal_days=rebal,
                     )
                     results.append(r2)
 

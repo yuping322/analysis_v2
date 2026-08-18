@@ -47,7 +47,8 @@ class TestMergeFailureQuarantine:
 
         # 强制 merge 阶段抛异常（模拟 dtype 冲突 / 内存错误等不可预期故障）
         def _boom(self, *a, **kw):
-            raise ValueError("simulated merge failure")
+            msg = "simulated merge failure"
+            raise ValueError(msg)
 
         monkeypatch.setattr(pd.DataFrame, "merge", _boom)
 

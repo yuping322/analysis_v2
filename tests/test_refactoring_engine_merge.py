@@ -46,18 +46,21 @@ class TestDeletedModulesUnreachable:
     def test_no_stale_expr_eval_py_file(self):
         """core/expr_eval.py 文件不存在于磁盘."""
         import pathlib
+
         p = pathlib.Path("analysis_v2/core/expr_eval.py")
         assert not p.exists(), f"Deleted file still exists: {p.absolute()}"
 
     def test_no_stale_expr_evaluator_py_file(self):
         """factor_batch/expr_evaluator.py 文件不存在于磁盘."""
         import pathlib
+
         p = pathlib.Path("analysis_v2/factor_batch/expr_evaluator.py")
         assert not p.exists(), f"Deleted file still exists: {p.absolute()}"
 
     def test_factor_batch_init_no_expr_evaluator_export(self):
         """factor_batch.__init__ 不再导出 ExprEvaluator."""
         import analysis_v2.factor_batch as fb_mod
+
         assert not hasattr(fb_mod, "ExprEvaluator"), (
             "ExprEvaluator should not be re-exported from factor_batch"
         )
@@ -65,6 +68,7 @@ class TestDeletedModulesUnreachable:
     def test_no_other_python_imports_expr_eval(self):
         """生产代码中没有 from analysis_v2.core.expr_eval import.*."""
         import pathlib
+
         result = []
         root = pathlib.Path("analysis_v2")
         for pyfile in sorted(root.rglob("*.py")):
@@ -72,9 +76,11 @@ class TestDeletedModulesUnreachable:
                 text = pyfile.read_text()
             except Exception:
                 continue
-            if "from analysis_v2.core.expr_eval import" in text or \
-               "from analysis_v2.core import expr_eval" in text or \
-               "import analysis_v2.core.expr_eval" in text:
+            if (
+                "from analysis_v2.core.expr_eval import" in text
+                or "from analysis_v2.core import expr_eval" in text
+                or "import analysis_v2.core.expr_eval" in text
+            ):
                 result.append(str(pyfile))
         assert not result, (
             "Files still importing from deleted core/expr_eval:\n"
@@ -84,6 +90,7 @@ class TestDeletedModulesUnreachable:
     def test_no_other_python_imports_expr_evaluator(self):
         """生产代码中没有 from analysis_v2.factor_batch.expr_evaluator import.*."""
         import pathlib
+
         result = []
         root = pathlib.Path("analysis_v2")
         for pyfile in sorted(root.rglob("*.py")):
@@ -91,9 +98,11 @@ class TestDeletedModulesUnreachable:
                 text = pyfile.read_text()
             except Exception:
                 continue
-            if "from analysis_v2.factor_batch.expr_evaluator import" in text or \
-               "from analysis_v2.factor_batch import expr_evaluator" in text or \
-               "import analysis_v2.factor_batch.expr_evaluator" in text:
+            if (
+                "from analysis_v2.factor_batch.expr_evaluator import" in text
+                or "from analysis_v2.factor_batch import expr_evaluator" in text
+                or "import analysis_v2.factor_batch.expr_evaluator" in text
+            ):
                 result.append(str(pyfile))
         assert not result, (
             "Files still importing from deleted factor_batch/expr_evaluator:\n"
@@ -112,10 +121,12 @@ class TestExpressionEngineStillWorks:
     def test_expression_infra_imports(self):
         """表达式引擎所有核心模块可导入."""
         from analysis_v2.factors.expression.evaluator import (
-            build_context, evaluate_panel_expression,
+            build_context,
+            evaluate_panel_expression,
         )
         from analysis_v2.factors.expression.compute import compute_formula
         from analysis_v2.factors.expression.functions import EXPRESSION_FUNCS
+
         assert callable(evaluate_panel_expression)
         assert callable(compute_formula)
         assert isinstance(EXPRESSION_FUNCS, dict)
@@ -123,8 +134,12 @@ class TestExpressionEngineStillWorks:
     def test_phase2_operators_accessible(self):
         """Phase 2 算子可通过 factors/expression 访问."""
         from analysis_v2.factors.expression.phase2_ops import (
-            PHASE2_FUNCS, ts_skewness, ts_kurtosis, ts_ir,
+            PHASE2_FUNCS,
+            ts_skewness,
+            ts_kurtosis,
+            ts_ir,
         )
+
         assert isinstance(PHASE2_FUNCS, dict)
         assert callable(ts_skewness)
         assert callable(ts_kurtosis)
@@ -212,6 +227,7 @@ class TestCapStratificationSafeEval:
     def test_module_structure(self):
         """模块内部结构 — _safe_eval 函数存在且为闭包."""
         import analysis_v2.evaluation.statistics.cap_stratification as cap_mod
+
         # Directly test the module has the inlined code (not importing from deleted)
         src = cap_mod.__file__
         assert src is not None
@@ -220,17 +236,14 @@ class TestCapStratificationSafeEval:
         assert "inlined from deleted core/expr_eval.py" in content, (
             "_safe_eval should be inlined"
         )
-        assert "_safe_eval" in content, (
-            "Module should define _safe_eval function"
-        )
+        assert "_safe_eval" in content, "Module should define _safe_eval function"
         # Check no import of deleted module
-        assert "core.expr_eval" not in content, (
-            "Should not import from deleted module"
-        )
+        assert "core.expr_eval" not in content, "Should not import from deleted module"
 
     def test_with_empty_expression(self):
         """空表达式不崩溃."""
         import analysis_v2.evaluation.statistics.cap_stratification as cap_mod
+
         # Internal function is private; just verify the module code parses
         # and the expressions parameter is well-typed
         module = cap_mod
@@ -281,18 +294,16 @@ class TestEvaluationNoMiningDependency:
                             f"from {mod} import ..."
                         )
                         break
-        assert not violators, (
-            "evaluation/ still imports from mining/:\n"
-            + "\n".join(f"  {v}" for v in violators)
+        assert not violators, "evaluation/ still imports from mining/:\n" + "\n".join(
+            f"  {v}" for v in violators
         )
 
     def test_cap_stratification_no_mining_import(self):
         """cap_stratification.py 无 mining import 语句."""
         import ast
         import pathlib
-        p = pathlib.Path(
-            "analysis_v2/evaluation/statistics/cap_stratification.py"
-        )
+
+        p = pathlib.Path("analysis_v2/evaluation/statistics/cap_stratification.py")
         tree = ast.parse(p.read_text())
         mining_imports = []
         for node in ast.walk(tree):
@@ -305,11 +316,14 @@ class TestEvaluationNoMiningDependency:
                 for a in node.names:
                     if "mining" in a.name:
                         mining_imports.append(f"import {a.name}")
-        assert not mining_imports, f"cap_stratification.py imports from mining: {mining_imports}"
+        assert not mining_imports, (
+            f"cap_stratification.py imports from mining: {mining_imports}"
+        )
 
     def test_ic_stability_no_mining_import(self):
         """ic_stability.py 不导入 mining."""
         import pathlib
+
         p = pathlib.Path("analysis_v2/evaluation/statistics/ic_stability.py")
         if p.exists():
             content = p.read_text()
@@ -330,6 +344,7 @@ class TestPanelUtilsForwarding:
         """panel_utils 内容来自 core.panel 的 re-export."""
         import analysis_v2.evaluation.panel_utils as pu
         import analysis_v2.core.panel as cp
+
         assert pu.build_factor_panel is cp.build_factor_panel
         assert pu.build_returns_panel is cp.build_returns_panel
         assert pu.align_panels is cp.align_panels
@@ -339,8 +354,11 @@ class TestPanelUtilsForwarding:
     def test_evaluation_init_re_exports_panel_utils(self):
         """evaluation.__init__ 正确 re-export 面板工具."""
         from analysis_v2.evaluation import (
-            align_panels, build_factor_panel, build_returns_panel,
-            panel_to_multiindex, multiindex_to_panel,
+            align_panels,
+            build_factor_panel,
+            build_returns_panel,
+            panel_to_multiindex,
+            multiindex_to_panel,
         )
         from analysis_v2.core.panel import (
             align_panels as core_align,
@@ -349,19 +367,22 @@ class TestPanelUtilsForwarding:
             panel_to_multiindex as core_p2m,
             multiindex_to_panel as core_m2p,
         )
+
         # identity: same object (not a copy)
         assert align_panels is core_align
         assert build_factor_panel is core_bfp
 
     def test_panel_utils_functional(self):
         """面板工具函数功能正常."""
-        from analysis_v2.core.panel import build_factor_panel, build_returns_panel, align_panels
+        from analysis_v2.core.panel import (
+            build_factor_panel,
+            build_returns_panel,
+            align_panels,
+        )
 
         dates = pd.date_range("2026-01-01", periods=10, freq="D")
         symbols = [f"S{i:04d}" for i in range(5)]
-        prices = 100.0 + np.cumsum(
-            np.random.randn(10, 5) * 0.02, axis=0
-        )
+        prices = 100.0 + np.cumsum(np.random.randn(10, 5) * 0.02, axis=0)
         close = pd.DataFrame(prices, index=dates, columns=symbols)
 
         factor = np.random.randn(10, 5)
@@ -405,6 +426,7 @@ class TestImportBackwardCompat:
                 FactorCertificate,
                 FactorSpec,
             )
+
             assert Gate is not None
             assert FactorCertificate is not None
 
@@ -418,6 +440,7 @@ class TestImportBackwardCompat:
                 ICResult,
                 FDRController,
             )
+
             assert QualityGate is not None
 
     def test_reporting_submodule(self):
@@ -428,6 +451,7 @@ class TestImportBackwardCompat:
                 UnifiedEvaluator,
                 OOSCertificate,
             )
+
             assert UnifiedEvaluator is not None
 
     def test_gates_submodule(self):
@@ -435,17 +459,27 @@ class TestImportBackwardCompat:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             from analysis_v2.evaluation.gates import (
-                Gate, GateRegistry, QualityGateWrapper, OOSGateWrapper,
-                FDRGate, DSRGate,
+                Gate,
+                GateRegistry,
+                QualityGateWrapper,
+                OOSGateWrapper,
+                FDRGate,
+                DSRGate,
             )
+
             assert Gate is not None
             assert issubclass(QualityGateWrapper, Gate)
 
     def test_ic_functions_from_evaluation(self):
         """IC 核心函数从 evaluation 根路径可导入。"""
         from analysis_v2.evaluation import (
-            cross_sectional_ic, ic_mean, ic_std, ic_ir, ic_summary,
+            cross_sectional_ic,
+            ic_mean,
+            ic_std,
+            ic_ir,
+            ic_summary,
         )
+
         assert callable(cross_sectional_ic)
         assert callable(ic_mean)
 
@@ -456,7 +490,10 @@ class TestImportBackwardCompat:
     def test_ic_functions_identity(self):
         """evaluation 导出的 IC 函数就是 core.ic_core 的函数。"""
         from analysis_v2.evaluation import (
-            cross_sectional_ic, ic_mean, ic_std, ic_ir,
+            cross_sectional_ic,
+            ic_mean,
+            ic_std,
+            ic_ir,
         )
         from analysis_v2.core.ic_core import (
             cross_sectional_ic as core_ic,
@@ -464,6 +501,7 @@ class TestImportBackwardCompat:
             ic_std as core_std,
             ic_ir as core_ir,
         )
+
         assert cross_sectional_ic is core_ic
         assert ic_mean is core_mean
         assert ic_std is core_std
@@ -525,21 +563,27 @@ class TestICCoreFunctions:
         dates = pd.date_range("2025-01-01", periods=3, freq="B")
         symbols = ["A", "B", "C", "D", "E"]
 
-        factor = pd.DataFrame({
-            "A": [1.0, 2.0, 3.0],
-            "B": [2.0, 3.0, 1.0],
-            "C": [3.0, 1.0, 2.0],
-            "D": [4.0, 5.0, 4.0],
-            "E": [5.0, 4.0, 5.0],
-        }, index=dates)
+        factor = pd.DataFrame(
+            {
+                "A": [1.0, 2.0, 3.0],
+                "B": [2.0, 3.0, 1.0],
+                "C": [3.0, 1.0, 2.0],
+                "D": [4.0, 5.0, 4.0],
+                "E": [5.0, 4.0, 5.0],
+            },
+            index=dates,
+        )
 
-        returns = pd.DataFrame({
-            "A": [0.01, -0.01, 0.02],
-            "B": [0.02, 0.01, -0.01],
-            "C": [0.03, -0.02, 0.01],
-            "D": [-0.01, 0.03, 0.00],
-            "E": [0.00, 0.02, -0.02],
-        }, index=dates)
+        returns = pd.DataFrame(
+            {
+                "A": [0.01, -0.01, 0.02],
+                "B": [0.02, 0.01, -0.01],
+                "C": [0.03, -0.02, 0.01],
+                "D": [-0.01, 0.03, 0.00],
+                "E": [0.00, 0.02, -0.02],
+            },
+            index=dates,
+        )
 
         ic_series = cross_sectional_ic(factor, returns, min_stocks=3)
         assert isinstance(ic_series, pd.Series)
@@ -555,35 +599,43 @@ class TestICCoreFunctions:
 
         const = pd.DataFrame(
             [[5.0, 5.0, 5.0], [5.0, 5.0, 5.0]],
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         ret = pd.DataFrame(
             [[0.01, 0.02, -0.01], [0.00, 0.01, 0.02]],
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         ic_series = cross_sectional_ic(const, ret, min_stocks=3)
         assert ic_series.isna().all(), "常因子的 IC 应为 NaN"
 
     def test_ic_with_nan(self):
-        """含有 NaN 的因子 → 不会报错. """
+        """含有 NaN 的因子 → 不会报错."""
         from analysis_v2.core.ic_core import cross_sectional_ic
 
         dates = pd.date_range("2025-01-01", periods=2, freq="B")
         symbols = ["A", "B", "C", "D"]
 
-        factor = pd.DataFrame({
-            "A": [1.0, np.nan],
-            "B": [2.0, 3.0],
-            "C": [np.nan, 1.0],
-            "D": [4.0, 5.0],
-        }, index=dates)
+        factor = pd.DataFrame(
+            {
+                "A": [1.0, np.nan],
+                "B": [2.0, 3.0],
+                "C": [np.nan, 1.0],
+                "D": [4.0, 5.0],
+            },
+            index=dates,
+        )
 
-        returns = pd.DataFrame({
-            "A": [0.01, -0.01],
-            "B": [0.02, 0.01],
-            "C": [0.03, -0.02],
-            "D": [-0.01, 0.03],
-        }, index=dates)
+        returns = pd.DataFrame(
+            {
+                "A": [0.01, -0.01],
+                "B": [0.02, 0.01],
+                "C": [0.03, -0.02],
+                "D": [-0.01, 0.03],
+            },
+            index=dates,
+        )
 
         ic_series = cross_sectional_ic(factor, returns, min_stocks=2)
         assert ic_series is not None
@@ -616,9 +668,8 @@ class TestLazyImportCompleteness:
             except Exception as exc:
                 failures.append(f"{name} → {exc}")
 
-        assert not failures, (
-            f"{len(failures)} lazy entries failed:\n"
-            + "\n".join(f"  {f}" for f in failures)
+        assert not failures, f"{len(failures)} lazy entries failed:\n" + "\n".join(
+            f"  {f}" for f in failures
         )
 
     def test_lazy_entries_all_emit_deprecation_warning(self):
@@ -636,7 +687,8 @@ class TestLazyImportCompleteness:
                     pass
 
         project_warnings = [
-            w for w in caught
+            w
+            for w in caught
             if issubclass(w.category, DeprecationWarning)
             and "sqlalchemy" not in str(w.filename)
             and "jqdatasdk" not in str(w.filename)
@@ -663,18 +715,23 @@ class TestBatchEnginePipeline:
     def test_factor_batch_config_loaded(self):
         """factor_batch.config.classify_factors 返回 dict。"""
         from analysis_v2.factor_batch.config import classify_factors
+
         result = classify_factors([])
         assert isinstance(result, dict)
 
     def test_factor_batch_pipeline_import(self):
         """factor_batch.pipeline.run 是可调用的。"""
         from analysis_v2.factor_batch.pipeline import run
+
         assert callable(run)
 
-    @pytest.mark.xfail(reason="analysis_v2/factor_batch no longer exports cross_sectional")
+    @pytest.mark.xfail(
+        reason="analysis_v2/factor_batch no longer exports cross_sectional"
+    )
     def test_factor_batch_cross_function_import(self):
         """factor_batch.cross_sectional 模块可用。"""
         from analysis_v2.factor_batch import cross_sectional
+
         assert cross_sectional is not None
 
 
@@ -683,6 +740,7 @@ class TestPanelUtilsDataDriven:
 
     def test_build_factor_panel_from_dict(self):
         from analysis_v2.core.panel import build_factor_panel
+
         dates = pd.date_range("2026-01-01", periods=10, freq="D")
         symbols = ["A", "B", "C"]
         d = {
@@ -694,6 +752,7 @@ class TestPanelUtilsDataDriven:
 
     def test_build_factor_panel_from_dict_missing_key(self):
         from analysis_v2.core.panel import build_factor_panel
+
         dates = pd.date_range("2026-01-01", periods=10, freq="D")
         symbols = ["A", "B", "C"]
         d = {"mom": pd.DataFrame(np.random.randn(10, 3), index=dates, columns=symbols)}
@@ -702,6 +761,7 @@ class TestPanelUtilsDataDriven:
 
     def test_build_factor_panel_from_dict_no_name(self):
         from analysis_v2.core.panel import build_factor_panel
+
         dates = pd.date_range("2026-01-01", periods=10, freq="D")
         symbols = ["A", "B", "C"]
         d = {"mom": pd.DataFrame(np.random.randn(10, 3), index=dates, columns=symbols)}
@@ -710,11 +770,14 @@ class TestPanelUtilsDataDriven:
 
     def test_build_factor_panel_from_series(self):
         from analysis_v2.core.panel import build_factor_panel
+
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
         symbols = ["A", "B"]
         s = pd.Series(
             np.random.randn(10),
-            index=pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"]),
+            index=pd.MultiIndex.from_product(
+                [dates, symbols], names=["date", "symbol"]
+            ),
         )
         r = build_factor_panel(s)
         assert isinstance(r, pd.DataFrame)
@@ -722,22 +785,27 @@ class TestPanelUtilsDataDriven:
 
     def test_build_factor_panel_from_series_all_nan(self):
         from analysis_v2.core.panel import build_factor_panel
+
         dates = pd.date_range("2026-01-01", periods=3, freq="D")
         symbols = ["A", "B"]
         s = pd.Series(
             np.nan,
-            index=pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"]),
+            index=pd.MultiIndex.from_product(
+                [dates, symbols], names=["date", "symbol"]
+            ),
         )
         r = build_factor_panel(s)
         assert r.isna().all().all()
 
     def test_build_factor_panel_invalid_type(self):
         from analysis_v2.core.panel import build_factor_panel
+
         with pytest.raises(TypeError):
             build_factor_panel(42)
 
     def test_build_returns_panel_basic(self):
         from analysis_v2.core.panel import build_returns_panel
+
         dates = pd.date_range("2026-01-01", periods=20, freq="D")
         close = pd.DataFrame(
             100.0 * np.exp(np.cumsum(np.random.randn(20, 5) * 0.01, axis=0)),
@@ -751,6 +819,7 @@ class TestPanelUtilsDataDriven:
 
     def test_build_returns_panel_empty(self):
         from analysis_v2.core.panel import build_returns_panel
+
         close = pd.DataFrame(index=pd.DatetimeIndex([]))
         rp = build_returns_panel(close, periods=[1])
         assert all(v.empty for v in rp.values())
@@ -758,9 +827,23 @@ class TestPanelUtilsDataDriven:
 
     def test_build_returns_panel_single_stock(self):
         from analysis_v2.core.panel import build_returns_panel
+
         dates = pd.date_range("2026-01-01", periods=10, freq="D")
         close = pd.DataFrame(
-            {"A": [100.0, 101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 107.0, 108.0, 109.0]},
+            {
+                "A": [
+                    100.0,
+                    101.0,
+                    102.0,
+                    103.0,
+                    104.0,
+                    105.0,
+                    106.0,
+                    107.0,
+                    108.0,
+                    109.0,
+                ]
+            },
             index=dates,
         )
         rp = build_returns_panel(close, periods=[1])
@@ -770,13 +853,16 @@ class TestPanelUtilsDataDriven:
 
     def test_align_panels_basic(self):
         from analysis_v2.core.panel import align_panels, build_returns_panel
+
         dates = pd.date_range("2026-01-01", periods=30, freq="D")
         close = pd.DataFrame(
             100.0 * np.exp(np.cumsum(np.random.randn(30, 5) * 0.01, axis=0)),
             index=dates,
             columns=[f"S{i}" for i in range(5)],
         )
-        factor = pd.DataFrame(np.random.randn(30, 5), index=dates, columns=[f"S{i}" for i in range(5)])
+        factor = pd.DataFrame(
+            np.random.randn(30, 5), index=dates, columns=[f"S{i}" for i in range(5)]
+        )
         rp = build_returns_panel(close, periods=[1, 5])
         ff, rr = align_panels(factor, rp, min_stocks=2, min_dates=5)
         assert ff is not None
@@ -787,6 +873,7 @@ class TestPanelUtilsDataDriven:
 
     def test_panel_to_multiindex_roundtrip(self):
         from analysis_v2.core.panel import panel_to_multiindex, multiindex_to_panel
+
         dates = pd.date_range("2026-01-01", periods=10, freq="D")
         symbols = ["A", "B", "C"]
         rng = np.random.default_rng(55)
@@ -801,6 +888,7 @@ class TestPanelUtilsDataDriven:
 
     def test_panel_to_multiindex_nan_handling(self):
         from analysis_v2.core.panel import panel_to_multiindex
+
         dates = pd.date_range("2026-01-01", periods=5, freq="D")
         panel = pd.DataFrame(np.nan, index=dates, columns=["A", "B"])
         s = panel_to_multiindex(panel, "test")
@@ -808,6 +896,7 @@ class TestPanelUtilsDataDriven:
 
     def test_multiindex_to_panel_empty(self):
         from analysis_v2.core.panel import multiindex_to_panel
+
         s = pd.Series(dtype=float)
         r = multiindex_to_panel(s)
         assert isinstance(r, pd.DataFrame)
@@ -819,14 +908,20 @@ class TestEvaluationPipelineFullPath:
 
     def test_factor_report_importable(self):
         from analysis_v2.evaluation.reporting.factor_report import FactorReport
+
         assert FactorReport is not None
 
     def test_statistics_submodule_import_paths(self):
-        from analysis_v2.evaluation.statistics.ic.ic_stability import run_stability_audit
+        from analysis_v2.evaluation.statistics.ic.ic_stability import (
+            run_stability_audit,
+        )
         from analysis_v2.evaluation.statistics.significance.fdr import FDRController
         from analysis_v2.evaluation.statistics.significance.dsr import compute_dsr
-        from analysis_v2.evaluation.statistics.ic.orthogonality import compute_orthogonality
+        from analysis_v2.evaluation.statistics.ic.orthogonality import (
+            compute_orthogonality,
+        )
         from analysis_v2.evaluation.statistics.quality_gate import QualityGate
+
         assert callable(run_stability_audit)
         assert callable(compute_dsr)
         assert callable(compute_orthogonality)
@@ -834,11 +929,14 @@ class TestEvaluationPipelineFullPath:
     def test_statistics_ic_path_works(self):
         from analysis_v2.evaluation.statistics import QualityGate
         from analysis_v2.evaluation.statistics._types import ICResult
+
         dates = pd.date_range("2024-01-01", periods=60, freq="D")
         symbols = [f"S{i:04d}" for i in range(30)]
         rng = np.random.default_rng(110)
         factor = pd.DataFrame(rng.random((60, 30)), index=dates, columns=symbols)
-        fwd_ret = pd.DataFrame(rng.random((60, 30)) * 0.1 - 0.05, index=dates, columns=symbols)
+        fwd_ret = pd.DataFrame(
+            rng.random((60, 30)) * 0.1 - 0.05, index=dates, columns=symbols
+        )
         qg = QualityGate(config={"min_periods": 10})
         ic = qg._analyze_ic(factor, fwd_ret)
         assert isinstance(ic, ICResult)
@@ -848,15 +946,22 @@ class TestEvaluationPipelineFullPath:
 
     def test_reporting_paths(self):
         from analysis_v2.evaluation.reporting import (
-            UnifiedEvaluator, OOSCertificate,
+            UnifiedEvaluator,
+            OOSCertificate,
         )
+
         assert UnifiedEvaluator is not None
         assert OOSCertificate is not None
 
     def test_gate_paths(self):
         from analysis_v2.evaluation.gates import (
-            Gate, GateRegistry, FDRGate, DSRGate, QualityGateWrapper,
+            Gate,
+            GateRegistry,
+            FDRGate,
+            DSRGate,
+            QualityGateWrapper,
         )
+
         assert Gate is not None
         assert FDRGate is not None
         assert issubclass(QualityGateWrapper, Gate)
@@ -865,9 +970,13 @@ class TestEvaluationPipelineFullPath:
         with warnings.catch_warnings():
             warnings.simplefilter("always")
             from analysis_v2.evaluation import (
-                QualityGate, FactorMonitor, FDRController,
-                UnifiedEvaluator, OOSCertificate,
+                QualityGate,
+                FactorMonitor,
+                FDRController,
+                UnifiedEvaluator,
+                OOSCertificate,
             )
+
             assert QualityGate is not None
             assert UnifiedEvaluator is not None
 
@@ -917,10 +1026,16 @@ class TestDeletedModulesAudit:
             for pattern in stale_patterns:
                 if re.search(r"\b" + re.escape(pattern) + r"\b", text):
                     line_num = next(
-                        (i + 1 for i, line in enumerate(text.splitlines()) if pattern in line),
+                        (
+                            i + 1
+                            for i, line in enumerate(text.splitlines())
+                            if pattern in line
+                        ),
                         None,
                     )
-                    violators.append(f"{pyfile.relative_to(root)}:{line_num}: {pattern}")
+                    violators.append(
+                        f"{pyfile.relative_to(root)}:{line_num}: {pattern}"
+                    )
         assert not violators, (
             f"{len(violators)} stale reference(s) to deleted modules:\n"
             + "\n".join(f"  {v}" for v in violators)
@@ -933,12 +1048,17 @@ class TestDeletedModulesAudit:
         assert not pathlib.Path("analysis_v2/evaluation/_report_enhancer.py").exists()
         assert not pathlib.Path("analysis_v2/evaluation/data/__init__.py").exists()
         assert not pathlib.Path("analysis_v2/evaluation/data/alignment.py").exists()
-        assert not pathlib.Path("analysis_v2/evaluation/data/neutralization.py").exists()
+        assert not pathlib.Path(
+            "analysis_v2/evaluation/data/neutralization.py"
+        ).exists()
         assert not pathlib.Path("analysis_v2/evaluation/data/pit.py").exists()
 
     def test_evaluation_panel_utils_no_functions(self):
         import ast
-        tree = ast.parse(pathlib.Path("analysis_v2/evaluation/panel_utils.py").read_text())
+
+        tree = ast.parse(
+            pathlib.Path("analysis_v2/evaluation/panel_utils.py").read_text()
+        )
         definitions = [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
         assert not definitions, (
             f"panel_utils.py should have 0 function defs, got: {definitions}"
@@ -976,8 +1096,8 @@ class TestConfigBoundaries:
     def test_qaulity_gate_dict_compat(self):
         """QualityGateConfig.to_quality_gate_dict() 兼容旧 API。"""
         qg = QualityGateConfig(
-            ic=dict(rank_ic=True, return_horizons=(1, 5, 10)),
-            group=dict(n_quantiles=10),
+            ic={"rank_ic": True, "return_horizons": (1, 5, 10)},
+            group={"n_quantiles": 10},
         )
         d = qg.to_quality_gate_dict()
         assert isinstance(d, dict)

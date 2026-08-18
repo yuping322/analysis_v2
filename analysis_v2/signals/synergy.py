@@ -86,17 +86,19 @@ class ThemeResonanceSignal(SignalBase):
             pass
 
         date = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
-        return pd.DataFrame([
-            {
-                "date": pd.Timestamp(date),
-                "type": "synergy_resonance",
-                "direction": "buy",
-                "strength": float(resonance),
-                "metadata": {
-                    "theme": theme_name,
-                    "confirmed_stocks": firing,
-                    "basket_size": len(basket),
-                    "resonance": resonance,
+        return pd.DataFrame(
+            [
+                {
+                    "date": pd.Timestamp(date),
+                    "type": "synergy_resonance",
+                    "direction": "buy",
+                    "strength": float(resonance),
+                    "metadata": {
+                        "theme": theme_name,
+                        "confirmed_stocks": firing,
+                        "basket_size": len(basket),
+                        "resonance": resonance,
+                    },
                 },
-            },
-        ])
+            ]
+        )

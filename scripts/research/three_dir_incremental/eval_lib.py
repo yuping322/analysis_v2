@@ -38,8 +38,7 @@ def load_factor_panel(
         return pd.DataFrame()
     if not isinstance(panel.index, pd.DatetimeIndex):
         panel.index = pd.to_datetime(panel.index)
-    panel = panel.sort_index().sort_index(axis=1)
-    return panel
+    return panel.sort_index().sort_index(axis=1)
 
 
 def build_universe_mask(
@@ -53,11 +52,9 @@ def build_universe_mask(
     factor = factor_panel.loc[common_dates, common_syms]
     has_price = close.notna()
     no_limit = filter_by_limit(close).notna()
-    history = (
-        factor.notna().astype(int)
-        .rolling(min_history, min_periods=min_history)
-        .sum() >= int(min_history * 0.7)
-    )
+    history = factor.notna().astype(int).rolling(
+        min_history, min_periods=min_history
+    ).sum() >= int(min_history * 0.7)
     return (has_price & no_limit & history).astype(bool)
 
 
@@ -85,13 +82,12 @@ def build_industry_panel(
         return pd.DataFrame(index=index_dates, columns=symbols, dtype=object)
     mapping = industry_meta.set_index("symbol")["industry_l1"]
     aligned = mapping.reindex(symbols).fillna("__other__")
-    panel = pd.DataFrame(
+    return pd.DataFrame(
         np.tile(aligned.values, (len(index_dates), 1)),
         index=index_dates,
         columns=symbols,
         dtype=object,
     )
-    return panel
 
 
 def factor_panel_quality(panel: pd.DataFrame) -> dict[str, float]:
@@ -130,14 +126,18 @@ def evaluate_factor(
     out: dict[str, Any] = {"name": name, "available": True, "horizons": {}}
     out["quality"] = {
         "coverage": float(panel_masked.notna().sum().sum() / max(panel_masked.size, 1)),
-        "nan_ratio": float(1.0 - panel_masked.notna().sum().sum() / max(panel_masked.size, 1)),
+        "nan_ratio": float(
+            1.0 - panel_masked.notna().sum().sum() / max(panel_masked.size, 1)
+        ),
         "std": float(panel_masked.std(skipna=True).mean()),
     }
     for horizon_key, ret_panel in returns.items():
         h = int(horizon_key.replace("fwd_", "").rstrip("d"))
         ret_aligned = ret_panel.reindex(index=panel.index, columns=panel.columns)
         try:
-            ic_series = EVAL.ic(panel_masked, ret_aligned, method="rank", min_stocks=80, signal_delay=1)
+            ic_series = EVAL.ic(
+                panel_masked, ret_aligned, method="rank", min_stocks=80, signal_delay=1
+            )
         except Exception as exc:
             out["horizons"][f"h{h}"] = {"error": f"ic-fail: {exc}"}
             continue
@@ -148,7 +148,9 @@ def evaluate_factor(
         ic_summary = EVAL.ic_summary(ic_clean)
         ir_series = EVAL.ir(ic_clean, window=60).dropna()
         try:
-            grp = EVAL.group_returns(panel_masked, ret_aligned, n_groups=n_groups, signal_delay=1)
+            grp = EVAL.group_returns(
+                panel_masked, ret_aligned, n_groups=n_groups, signal_delay=1
+            )
         except Exception:
             grp = None
         h_metrics: dict[str, Any] = {
@@ -177,8 +179,12 @@ def evaluate_factor(
                 pass
         if industry_panel is not None and not industry_panel.empty:
             try:
-                sec_panel = industry_panel.reindex(index=panel.index, columns=panel.columns).fillna(0)
-                ic_neut = EVAL.neutralized_ic(panel_masked, ret_aligned, sec_panel, method="rank", signal_delay=1)
+                sec_panel = industry_panel.reindex(
+                    index=panel.index, columns=panel.columns
+                ).fillna(0)
+                ic_neut = EVAL.neutralized_ic(
+                    panel_masked, ret_aligned, sec_panel, method="rank", signal_delay=1
+                )
                 ic_neut_clean = ic_neut.dropna()
                 if len(ic_neut_clean) > 30:
                     h_metrics["ic_neut_industry_mean"] = float(ic_neut_clean.mean())
@@ -193,7 +199,9 @@ def evaluate_factor(
     return out
 
 
-def _slice_ic(panel: pd.DataFrame, ret: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> float:
+def _slice_ic(
+    panel: pd.DataFrame, ret: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp
+) -> float:
     """Cross-sectional rank IC between panel & ret within [start, end]."""
     mask = (panel.index > start) & (panel.index <= end)
     if mask.sum() == 0:
@@ -218,30 +226,47 @@ def walk_forward_oos(
     if factor_panel is None or factor_panel.empty or returns is None or returns.empty:
         return {"name": name, "folds": []}
     factor_panel = factor_panel.sort_index()
-    returns = returns.reindex(index=factor_panel.index, columns=factor_panel.columns).sort_index()
+    returns = returns.reindex(
+        index=factor_panel.index, columns=factor_panel.columns
+    ).sort_index()
     dates = factor_panel.index
-    if not isinstance(dates, pd.DatetimeIndex) or len(dates) < train_days + test_days + 1:
-        return {"name": name, "folds": [], "oos_ic_mean": 0.0, "reason": "insufficient-history"}
+    if (
+        not isinstance(dates, pd.DatetimeIndex)
+        or len(dates) < train_days + test_days + 1
+    ):
+        return {
+            "name": name,
+            "folds": [],
+            "oos_ic_mean": 0.0,
+            "reason": "insufficient-history",
+        }
     step = max(int((len(dates) - train_days - test_days) // max(n_splits, 1)), 1)
     fold_metrics: list[dict[str, Any]] = []
     end_train = train_days
-    for i in range(n_splits):
+    for _i in range(n_splits):
         train_start_dt = dates[max(end_train - train_days, 0)]
         train_end_dt = dates[end_train - 1]
         test_start_dt = dates[end_train + embargo_days]
         if end_train + test_days >= len(dates):
             break
         test_end_dt = dates[min(end_train + test_days, len(dates) - 1)]
-        train_ic = _slice_ic(factor_panel, returns, dates[max(end_train - train_days - 1, 0)], train_end_dt)
+        train_ic = _slice_ic(
+            factor_panel,
+            returns,
+            dates[max(end_train - train_days - 1, 0)],
+            train_end_dt,
+        )
         oos_ic = _slice_ic(factor_panel, returns, test_start_dt, test_end_dt)
-        fold_metrics.append({
-            "train_start": str(train_start_dt.date()),
-            "train_end": str(train_end_dt.date()),
-            "test_start": str(test_start_dt.date()),
-            "test_end": str(test_end_dt.date()),
-            "train_ic": train_ic,
-            "oos_ic": oos_ic,
-        })
+        fold_metrics.append(
+            {
+                "train_start": str(train_start_dt.date()),
+                "train_end": str(train_end_dt.date()),
+                "test_start": str(test_start_dt.date()),
+                "test_end": str(test_end_dt.date()),
+                "train_ic": train_ic,
+                "oos_ic": oos_ic,
+            }
+        )
         end_train += step
     oos_arr = np.array([f["oos_ic"] for f in fold_metrics])
     train_arr = np.array([f["train_ic"] for f in fold_metrics])
@@ -266,7 +291,9 @@ def walk_forward_oos(
     if cost_bps > 0 and len(oos_arr) > 0:
         avg_turnover = 0.4
         ic_decay_per_bps = 0.002
-        out["oos_ic_cost_adj"] = float(out["oos_ic_mean"] - ic_decay_per_bps * (cost_bps / 10) * (1 + avg_turnover))
+        out["oos_ic_cost_adj"] = float(
+            out["oos_ic_mean"] - ic_decay_per_bps * (cost_bps / 10) * (1 + avg_turnover)
+        )
     return out
 
 

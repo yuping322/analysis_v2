@@ -67,7 +67,9 @@ def _data_source() -> Any:
     return DataSourceContext.get_data_source()
 
 
-def _read(table: str, where: dict[str, Any], columns: list[str] | None = None) -> pd.DataFrame:
+def _read(
+    table: str, where: dict[str, Any], columns: list[str] | None = None
+) -> pd.DataFrame:
     """统一读 StoreManager;若空则返回空 DataFrame."""
     mgr = _store_manager()
     df = mgr.read(table, where=where, columns=columns)
@@ -76,7 +78,9 @@ def _read(table: str, where: dict[str, Any], columns: list[str] | None = None) -
     return df
 
 
-def _read_full_market(table: str, start: str, end: str, columns: list[str] | None = None) -> pd.DataFrame:
+def _read_full_market(
+    table: str, start: str, end: str, columns: list[str] | None = None
+) -> pd.DataFrame:
     """读全市场 (无 symbol 过滤) 的某张表,按 date 分区返回全量行."""
     where: dict[str, Any] = {"date": (start, end)}
     return _read(table, where, columns=columns)
@@ -85,7 +89,9 @@ def _read_full_market(table: str, start: str, end: str, columns: list[str] | Non
 # ───────────────────────── 1. stock_daily ─────────────────────────
 
 
-def load_stock_daily_panel(start: str, end: str, columns: list[str] | None = None) -> pd.DataFrame:
+def load_stock_daily_panel(
+    start: str, end: str, columns: list[str] | None = None
+) -> pd.DataFrame:
     """读全 A 日线 (date × row),不按 symbol 过滤.
 
     常用列: ``["date", "symbol", "close", "pre_close", "open", "high", "low", "volume", "amount"]``.
@@ -108,7 +114,9 @@ def load_stock_daily_panel(start: str, end: str, columns: list[str] | None = Non
 # ───────────────────────── 2. industry_daily ─────────────────────────
 
 
-def load_industry_daily_panel(start: str, end: str, columns: list[str] | None = None) -> pd.DataFrame:
+def load_industry_daily_panel(
+    start: str, end: str, columns: list[str] | None = None
+) -> pd.DataFrame:
     """读全市场行业日线 (date × industry_code)."""
     cols = columns or ["date", "industry_code", "close", "change_pct", "amount"]
     df = _read_full_market("industry_daily", start, end, columns=cols)
@@ -125,7 +133,10 @@ def load_industry_daily_panel(start: str, end: str, columns: list[str] | None = 
 
 
 def load_index_daily_panel(
-    start: str, end: str, index_codes: list[str] | None = None, columns: list[str] | None = None
+    start: str,
+    end: str,
+    index_codes: list[str] | None = None,
+    columns: list[str] | None = None,
 ) -> pd.DataFrame:
     """读指数日线, 可选过滤 index_code.
 
@@ -164,7 +175,9 @@ def load_index_daily_panel(
 # ───────────────────────── 4. etf_hist ─────────────────────────
 
 
-def load_etf_hist_panel(start: str, end: str, columns: list[str] | None = None) -> pd.DataFrame:
+def load_etf_hist_panel(
+    start: str, end: str, columns: list[str] | None = None
+) -> pd.DataFrame:
     """读全市场 ETF 日线 (date × etf_code)."""
     cols = columns or ["date", "etf_code", "close"]
     df = _read_full_market("etf_hist", start, end, columns=cols)
@@ -194,7 +207,9 @@ def load_ah_premium_series(start: str, end: str) -> pd.Series:
 # ───────────────────────── 6. index_valuation ─────────────────────────
 
 
-def load_index_valuation_panel(start: str, end: str, columns: list[str] | None = None) -> pd.DataFrame:
+def load_index_valuation_panel(
+    start: str, end: str, columns: list[str] | None = None
+) -> pd.DataFrame:
     """读全市场指数估值面板 (date × index_code)."""
     cols = columns or ["date", "index_code", "pe", "dividend_yield"]
     df = _read_full_market("index_valuation", start, end, columns=cols)
@@ -208,7 +223,9 @@ def load_index_valuation_panel(start: str, end: str, columns: list[str] | None =
 # ───────────────────────── 7. bond_yield ─────────────────────────
 
 
-def load_bond_yield(start: str, end: str, columns: list[str] | None = None) -> pd.Series:
+def load_bond_yield(
+    start: str, end: str, columns: list[str] | None = None
+) -> pd.Series:
     """读国债收益率, 返回包含 yield_cn_10y / yield_cn_2y 等列的 DataFrame (date-indexed)."""
     cols = columns or ["date", "yield_cn_10y", "yield_cn_2y", "yield_cn_spread_10_2"]
     df = _read_full_market("bond_yield", start, end, columns=cols)
@@ -224,7 +241,9 @@ def load_bond_yield(start: str, end: str, columns: list[str] | None = None) -> p
 
 def load_pmi(start: str, end: str) -> pd.Series:
     """读 PMI 制造业, 返回 date-indexed series."""
-    df = _read_full_market("pmi_index", start, end, columns=["date", "pmi_manufacturing"])
+    df = _read_full_market(
+        "pmi_index", start, end, columns=["date", "pmi_manufacturing"]
+    )
     if df.empty:
         return pd.Series(dtype=float)
     df["date"] = pd.to_datetime(df["date"])
@@ -248,7 +267,9 @@ def load_m2_yoy(start: str, end: str) -> pd.Series:
 
 
 def load_social_financing_yoy(start: str, end: str) -> pd.Series:
-    df = _read_full_market("social_financing", start, end, columns=["date", "total_yoy"])
+    df = _read_full_market(
+        "social_financing", start, end, columns=["date", "total_yoy"]
+    )
     if df.empty:
         return pd.Series(dtype=float)
     df["date"] = pd.to_datetime(df["date"])
@@ -276,7 +297,9 @@ def load_currency_exchange_rate(start: str, end: str) -> pd.Series:
 
 def load_margin_trading_total(start: str, end: str) -> pd.Series:
     """全市场融资余额总和 - date-indexed series."""
-    df = _read_full_market("margin_trading", start, end, columns=["date", "margin_balance"])
+    df = _read_full_market(
+        "margin_trading", start, end, columns=["date", "margin_balance"]
+    )
     if df.empty:
         return pd.Series(dtype=float)
     df["date"] = pd.to_datetime(df["date"])

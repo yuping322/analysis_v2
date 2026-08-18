@@ -137,10 +137,21 @@ def _winsorize(cumpdf, prices, scale=3):
         clipped = cumpdf
     else:
         clipped = np.clip(cumpdf, mean - scale * std, mean + scale * std)
-    return float(prices[int(np.argmax(clipped))]), float(prices[int(np.argmin(clipped))])
+    return float(prices[int(np.argmax(clipped))]), float(
+        prices[int(np.argmin(clipped))]
+    )
 
 
-def _compute_chip_panel(close, high, low, volume, turnover, window=DEFAULT_WINDOW, step=DEFAULT_STEP, a=DEFAULT_A):
+def _compute_chip_panel(
+    close,
+    high,
+    low,
+    volume,
+    turnover,
+    window=DEFAULT_WINDOW,
+    step=DEFAULT_STEP,
+    a=DEFAULT_A,
+):
     n = len(close)
     asr = np.full(n, np.nan, dtype=float)
     cyqk_c = np.full(n, np.nan, dtype=float)
@@ -188,11 +199,18 @@ def _compute_chip_panel(close, high, low, volume, turnover, window=DEFAULT_WINDO
         close_t = float(c_arr[window - 1])
         if not np.isfinite(close_t) or close_t <= 0.0:
             continue
-        asr[t] = _winner_ratio(cum_v, xs, ASR_UPPER * close_t) - _winner_ratio(cum_v, xs, ASR_LOWER * close_t)
+        asr[t] = _winner_ratio(cum_v, xs, ASR_UPPER * close_t) - _winner_ratio(
+            cum_v, xs, ASR_LOWER * close_t
+        )
         cyqk_c[t] = _winner_ratio(cum_v, xs, close_t)
         p50 = _cost_quantile(cum_v, xs, 0.5)
         p_max, p_min = _winsorize(cum_v, xs, scale=CKDW_WINSOR_SCALE)
-        if np.isfinite(p50) and np.isfinite(p_max) and np.isfinite(p_min) and p_max != p_min:
+        if (
+            np.isfinite(p50)
+            and np.isfinite(p_max)
+            and np.isfinite(p_min)
+            and p_max != p_min
+        ):
             ckdw[t] = (p50 - p_min) / (p_max - p_min)
         if np.isfinite(p50) and p50 > 0.0:
             prp[t] = close_t / p50 - 1.0
@@ -203,7 +221,9 @@ def _load_ohlcv_turnover(symbol, end_date=None, count=None, data_source=None):
     if data_source is None:
         return pd.DataFrame()
     fetch_count = max((count or 250) + WARMUP_MARGIN + DEFAULT_WINDOW, 250)
-    df = data_source.get_stock_daily(symbol, end_date=end_date, count=fetch_count, adjust="qfq")
+    df = data_source.get_stock_daily(
+        symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+    )
     if df is None or df.empty:
         return pd.DataFrame()
     required = ["close", "high", "low", "volume", "turnover_rate"]
@@ -224,20 +244,36 @@ class _ChipFactorBase(FactorBase):
 
     def compute(self, symbol, end_date=None, **kwargs):
         count = kwargs.get("count")
-        df = _load_ohlcv_turnover(symbol, end_date=end_date, count=count, data_source=self.data_source)
+        df = _load_ohlcv_turnover(
+            symbol, end_date=end_date, count=count, data_source=self.data_source
+        )
         if df.empty:
             return pd.Series(dtype=float)
         panel = _compute_chip_panel(
-            df["close"].to_numpy(dtype=float), df["high"].to_numpy(dtype=float),
-            df["low"].to_numpy(dtype=float), df["volume"].to_numpy(dtype=float),
+            df["close"].to_numpy(dtype=float),
+            df["high"].to_numpy(dtype=float),
+            df["low"].to_numpy(dtype=float),
+            df["volume"].to_numpy(dtype=float),
             df["turnover_rate"].to_numpy(dtype=float),
         )
-        return _trim_result(pd.Series(panel[self._out_key], index=df.index, name=self.name), count)
+        return _trim_result(
+            pd.Series(panel[self._out_key], index=df.index, name=self.name), count
+        )
 
-    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ):
         from ._vectorize import get_or_create_ctx
 
-        ctx = get_or_create_ctx(_ctx, symbols, end_date, start_date, self.data_source, self.min_history, **kwargs)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
         daily = getattr(ctx, "daily", None)
         count = kwargs.get("count")
 
@@ -270,11 +306,15 @@ class _ChipFactorBase(FactorBase):
                 out[sym] = pd.Series(dtype=float)
                 continue
             panel = _compute_chip_panel(
-                sub["close"].to_numpy(dtype=float), sub["high"].to_numpy(dtype=float),
-                sub["low"].to_numpy(dtype=float), sub["volume"].to_numpy(dtype=float),
+                sub["close"].to_numpy(dtype=float),
+                sub["high"].to_numpy(dtype=float),
+                sub["low"].to_numpy(dtype=float),
+                sub["volume"].to_numpy(dtype=float),
                 sub["turnover_rate"].to_numpy(dtype=float),
             )
-            out[sym] = pd.Series(panel[self._out_key], index=pd.to_datetime(sub["date"]))
+            out[sym] = pd.Series(
+                panel[self._out_key], index=pd.to_datetime(sub["date"])
+            )
         if not out:
             return pd.DataFrame()
         df = pd.concat(out, axis=1)
@@ -314,9 +354,17 @@ class ChipPricePositionFactor(_ChipFactorBase):
 
 
 def compute_chip_panels(
-    close=None, high=None, low=None, volume=None, turnover=None,
-    daily=None, symbols=None, window=DEFAULT_WINDOW, step=DEFAULT_STEP,
-    a=DEFAULT_A, **_kwargs,
+    close=None,
+    high=None,
+    low=None,
+    volume=None,
+    turnover=None,
+    daily=None,
+    symbols=None,
+    window=DEFAULT_WINDOW,
+    step=DEFAULT_STEP,
+    a=DEFAULT_A,
+    **_kwargs,
 ):
     panels = {"chip_asr": {}, "chip_cyqk_c": {}, "chip_ckdw": {}, "chip_prp": {}}
 
@@ -327,9 +375,14 @@ def compute_chip_panels(
             if sub.empty:
                 continue
             p = _compute_chip_panel(
-                sub["close"].to_numpy(float), sub["high"].to_numpy(float),
-                sub["low"].to_numpy(float), sub["volume"].to_numpy(float),
-                sub["turnover_rate"].to_numpy(float), window=window, step=step, a=a,
+                sub["close"].to_numpy(float),
+                sub["high"].to_numpy(float),
+                sub["low"].to_numpy(float),
+                sub["volume"].to_numpy(float),
+                sub["turnover_rate"].to_numpy(float),
+                window=window,
+                step=step,
+                a=a,
             )
             idx = pd.to_datetime(sub["date"])
             for k, arr in p.items():
@@ -344,21 +397,39 @@ def compute_chip_panels(
                 continue
             h = high[sym].reindex(c.index) if high is not None else None
             low_ = low[sym].reindex(c.index) if low is not None else None
-            v = volume[sym].reindex(c.index) if volume is not None else pd.Series(0.0, index=c.index)
-            t = turnover[sym].reindex(c.index) if turnover is not None else pd.Series(0.0, index=c.index)
+            v = (
+                volume[sym].reindex(c.index)
+                if volume is not None
+                else pd.Series(0.0, index=c.index)
+            )
+            t = (
+                turnover[sym].reindex(c.index)
+                if turnover is not None
+                else pd.Series(0.0, index=c.index)
+            )
             p = _compute_chip_panel(
-                c.to_numpy(float), h.to_numpy(float) if h is not None else c.to_numpy(float),
+                c.to_numpy(float),
+                h.to_numpy(float) if h is not None else c.to_numpy(float),
                 low_.to_numpy(float) if low_ is not None else c.to_numpy(float),
-                v.to_numpy(float), t.to_numpy(float), window=window, step=step, a=a,
+                v.to_numpy(float),
+                t.to_numpy(float),
+                window=window,
+                step=step,
+                a=a,
             )
             for k, arr in p.items():
                 panels[f"chip_{k}"][sym] = pd.Series(arr, index=c.index)
 
-    return {name: pd.concat(sym_dict, axis=1) for name, sym_dict in panels.items() if sym_dict}
+    return {
+        name: pd.concat(sym_dict, axis=1)
+        for name, sym_dict in panels.items()
+        if sym_dict
+    }
 
 
 class ChipBatch:
     _compute_panels = staticmethod(compute_chip_panels)
+
 
 # =============================================================================
 # Chip VWAP / Cost Depth factors (QuantGPT research, B+1 practical alternative)
@@ -371,6 +442,7 @@ class ChipBatch:
 @FactorRegistry.register("chip_cost_depth", aliases=["CHIP_COST_DEPTH"])
 class ChipCostDepthFactor(FactorBase):
     """VWAP cost position within 20-day price range. OOS 5d IC=-0.060."""
+
     name = "chip_cost_depth"
     category = "chip"
     description = "VWAP成本深度（VWAP在20日区间位置）"
@@ -378,8 +450,10 @@ class ChipCostDepthFactor(FactorBase):
 
     def compute(self, symbol, end_date=None, **kwargs):
         from ..data.context import DataSourceContext
-        df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date,
-                             count=kwargs.get("count", 252))
+
+        df = DataSourceContext.get_data_source().get_stock_daily(
+            symbol, end_date=end_date, count=kwargs.get("count", 252)
+        )
         if df is None or df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
         close = df["close"].astype(float)
@@ -392,6 +466,7 @@ class ChipCostDepthFactor(FactorBase):
 @FactorRegistry.register("chip_vwap_gap_20d", aliases=["CHIP_VWAP_GAP_20D"])
 class ChipVwapGap20dFactor(FactorBase):
     """Price-VWAP gap 20d. Negated: high gap = overbought = sell."""
+
     name = "chip_vwap_gap_20d"
     category = "chip"
     description = "VWAP偏离20日（负向，偏离越大=超买）"
@@ -399,8 +474,10 @@ class ChipVwapGap20dFactor(FactorBase):
 
     def compute(self, symbol, end_date=None, **kwargs):
         from ..data.context import DataSourceContext
-        df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date,
-                             count=kwargs.get("count", 252))
+
+        df = DataSourceContext.get_data_source().get_stock_daily(
+            symbol, end_date=end_date, count=kwargs.get("count", 252)
+        )
         if df is None or df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
         close = df["close"].astype(float)
@@ -413,6 +490,7 @@ class ChipVwapGap20dFactor(FactorBase):
 @FactorRegistry.register("chip_vwap_gap_60d", aliases=["CHIP_VWAP_GAP_60D"])
 class ChipVwapGap60dFactor(FactorBase):
     """Price-VWAP gap 60d. Longer-horizon mean reversion."""
+
     name = "chip_vwap_gap_60d"
     category = "chip"
     description = "VWAP偏离60日（负向，偏离越大=超买）"
@@ -420,8 +498,10 @@ class ChipVwapGap60dFactor(FactorBase):
 
     def compute(self, symbol, end_date=None, **kwargs):
         from ..data.context import DataSourceContext
-        df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date,
-                             count=kwargs.get("count", 252))
+
+        df = DataSourceContext.get_data_source().get_stock_daily(
+            symbol, end_date=end_date, count=kwargs.get("count", 252)
+        )
         if df is None or df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
         close = df["close"].astype(float)
@@ -434,6 +514,7 @@ class ChipVwapGap60dFactor(FactorBase):
 @FactorRegistry.register("chip_turnover_z", aliases=["CHIP_TURNOVER_Z"])
 class ChipTurnoverZFactor(FactorBase):
     """Turnover z-score: (turnover - sma20) / std20."""
+
     name = "chip_turnover_z"
     category = "chip"
     description = "换手率Z分数（20日滚动标准化）"
@@ -441,8 +522,10 @@ class ChipTurnoverZFactor(FactorBase):
 
     def compute(self, symbol, end_date=None, **kwargs):
         from ..data.context import DataSourceContext
-        df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date,
-                             count=kwargs.get("count", 252))
+
+        df = DataSourceContext.get_data_source().get_stock_daily(
+            symbol, end_date=end_date, count=kwargs.get("count", 252)
+        )
         if df is None or df.empty:
             return pd.Series(dtype=float)
         turnover = df["turnover"].astype(float) if "turnover" in df.columns else None

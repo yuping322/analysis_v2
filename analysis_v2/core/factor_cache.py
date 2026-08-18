@@ -311,15 +311,21 @@ class FactorCache:
                     if "change_pct" in col_set:
                         df = pd.read_parquet(fp, columns=["symbol", "change_pct"])
                     elif "close" in col_set and "pre_close" in col_set:
-                        df = pd.read_parquet(fp, columns=["symbol", "close", "pre_close"])
+                        df = pd.read_parquet(
+                            fp, columns=["symbol", "close", "pre_close"]
+                        )
                         # change_pct 原存储为百分比 (e.g. -2.31 = -2.31%)
                         # 用 close/pre_close 计算同样存为百分比
                         df["change_pct"] = (
-                            (df["close"] - df["pre_close"]) / df["pre_close"].replace(0, float("nan")) * 100
+                            (df["close"] - df["pre_close"])
+                            / df["pre_close"].replace(0, float("nan"))
+                            * 100
                         )
                         df = df.drop(columns=["close", "pre_close"])
                     else:
-                        logger.debug("  skip %s: no change_pct/close/pre_close", pdir.name)
+                        logger.debug(
+                            "  skip %s: no change_pct/close/pre_close", pdir.name
+                        )
                         continue
 
                     df["date"] = dt
@@ -404,7 +410,12 @@ class FactorCache:
                 except Exception:
                     continue
             # Also scan consolidated_v3 files for additional factor columns
-            cons_path = d.parent.parent / "consolidated_v3" / d.name[:4] / f"factors_{d.name.replace('-', '')}.parquet"
+            cons_path = (
+                d.parent.parent
+                / "consolidated_v3"
+                / d.name[:4]
+                / f"factors_{d.name.replace('-', '')}.parquet"
+            )
             if cons_path.exists():
                 try:
                     schema = pq.read_schema(cons_path)
@@ -460,7 +471,12 @@ class FactorCache:
                 except Exception:
                     continue
             # Also scan consolidated_v3 files for additional factor columns
-            cons_path = d.parent.parent / "consolidated_v3" / d.name[:4] / f"factors_{d.name.replace('-', '')}.parquet"
+            cons_path = (
+                d.parent.parent
+                / "consolidated_v3"
+                / d.name[:4]
+                / f"factors_{d.name.replace('-', '')}.parquet"
+            )
             if cons_path.exists():
                 try:
                     schema = pq.read_schema(cons_path)
@@ -583,7 +599,7 @@ class FactorCache:
         Returns:
             {factor_name: DataFrame(date×symbol)}, 只包含通过可用性过滤的因子
         """
-        from analysis_v2.core.champion_set import CHAMPION_25  # noqa: PLC0415
+        from analysis_v2.core.champion_set import CHAMPION_25
 
         names = [c["name"] for c in CHAMPION_25]
         if registered is not None:
@@ -620,7 +636,6 @@ class FactorCache:
                 }
             )
         return pd.DataFrame(rows)
-
 
     # ── 行情面板加载 ────────────────────────────────────────────
 
@@ -674,7 +689,7 @@ class FactorCache:
                 continue
             for fp in pdir.glob("*.parquet"):
                 try:
-                    need = list(set(columns + ["symbol"]))
+                    need = list(set([*columns, "symbol"]))
                     try:
                         df = pd.read_parquet(fp, columns=[*need, "adjust"])
                     except Exception:
@@ -1023,7 +1038,7 @@ class FactorCache:
                                 real_cols.add(rc)
                     if not real_cols:
                         continue
-                    cols = ["date", "symbol"] + sorted(real_cols)
+                    cols = ["date", "symbol", *sorted(real_cols)]
                     df = pd.read_parquet(fp, columns=cols)
                     # mixed-case 列名规范成小写, 与后期 reg 期望一致
                     rename_map = {
@@ -1075,7 +1090,10 @@ class FactorCache:
                 v3_df = self._try_consolidated_v3_fallback(d, still_missing)
                 if v3_df is not None:
                     merged = merged.merge(v3_df, on=["date", "symbol"], how="outer")
-                    logger.debug("V3 merge: added %d missing cols from consolidated_v3", len(set(v3_df.columns) - {"date", "symbol"}))
+                    logger.debug(
+                        "V3 merge: added %d missing cols from consolidated_v3",
+                        len(set(v3_df.columns) - {"date", "symbol"}),
+                    )
 
         return merged
 
@@ -1097,7 +1115,8 @@ class FactorCache:
         self._column_file_index = index
         logger.info(
             "Built column index: %d cols in %d file types",
-            len(index), len(set(index.values())),
+            len(index),
+            len(set(index.values())),
         )
 
     def _load_date_parquet_with_index(self, d: Path, factors: set[str]) -> list[Path]:
@@ -1112,7 +1131,9 @@ class FactorCache:
         assert self._column_file_index is not None
         matched_types: set[str] = set()
         for f in factors:
-            ft = self._column_file_index.get(f) or self._column_file_index.get(f.lower())
+            ft = self._column_file_index.get(f) or self._column_file_index.get(
+                f.lower()
+            )
             if ft is None:
                 # 索引缺该因子 → 不可信，全量扫描保证不漏
                 return sorted(d.glob("factors_*.parquet"))
@@ -1286,7 +1307,7 @@ class FactorCache:
         for i in range(len(all_dates) - 1):
             curr_dt, next_dt = all_dates[i], all_dates[i + 1]
             n_match = n_check = 0
-            for fname, panel in panels.items():
+            for _fname, panel in panels.items():
                 if curr_dt not in panel.index or next_dt not in panel.index:
                     continue
                 n_check += 1
@@ -1341,7 +1362,7 @@ class FactorCache:
         end: str,
     ) -> pd.DataFrame | None:
         """从行情/meta 数据加载缺失因子的回退。
-        
+
         当前支持的 fallback 路径：
         - stock_valuation 表列名映射（pb_ratio, pe_ratio, market_cap 等）
         - stock_daily 列名映射（turnover_rate, volume, amount 等）
@@ -1371,7 +1392,9 @@ class FactorCache:
             except Exception as e:
                 logger.warning(
                     "OHLCV fallback: load_meta_panel(%s) failed for '%s': %s",
-                    table_name, name, e,
+                    table_name,
+                    name,
+                    e,
                 )
                 return None
             # isinstance 必须先判：load_meta_panel 可能返回 DataFrame，
@@ -1389,7 +1412,9 @@ class FactorCache:
             if not rows:
                 logger.info(
                     "OHLCV fallback: '%s' has no rows from %s.%s",
-                    name, table_name, col,
+                    name,
+                    table_name,
+                    col,
                 )
                 return None
             df = pd.DataFrame(rows)
@@ -1398,12 +1423,18 @@ class FactorCache:
             df.columns = df.columns.str.lower()
             logger.info(
                 "OHLCV fallback: loaded '%s' from %s.%s — %d dates, %d symbols",
-                name, table_name, col, len(df), len(df.columns),
+                name,
+                table_name,
+                col,
+                len(df),
+                len(df.columns),
             )
             return df
         logger.info(
             "OHLCV fallback: '%s' (%s → %s) — no fallback path configured",
-            name, start, end,
+            name,
+            start,
+            end,
         )
         return None
 
@@ -1427,7 +1458,9 @@ class FactorCache:
         return result
 
     def _try_consolidated_v3_fallback(
-        self, d: Path, factors: set[str],
+        self,
+        d: Path,
+        factors: set[str],
     ) -> pd.DataFrame | None:
         """尝试从 consolidated_v3 加载因子列。
 
@@ -1448,7 +1481,12 @@ class FactorCache:
 
         date_str = d.name  # e.g. "2026-01-05"
         year = date_str[:4]
-        cons_path = d.parent.parent / "consolidated_v3" / year / f"factors_{date_str.replace('-', '')}.parquet"
+        cons_path = (
+            d.parent.parent
+            / "consolidated_v3"
+            / year
+            / f"factors_{date_str.replace('-', '')}.parquet"
+        )
         if not cons_path.exists():
             return None
         try:
@@ -1466,7 +1504,7 @@ class FactorCache:
                         real_cols.add(rc)
             if not real_cols:
                 return None
-            cons_cols = ["date", "symbol"] + sorted(real_cols)
+            cons_cols = ["date", "symbol", *sorted(real_cols)]
             cons_df = pd.read_parquet(cons_path, columns=cons_cols)
             if "date" in cons_df.columns:
                 cons_df["date"] = pd.to_datetime(cons_df["date"])
@@ -1475,7 +1513,9 @@ class FactorCache:
             rename_map = {rc: rc.lower() for rc in real_cols if rc != rc.lower()}
             if rename_map:
                 cons_df = cons_df.rename(columns=rename_map)
-            logger.debug("V3 fallback: loaded %d cols from %s", len(real_cols), cons_path.name)
+            logger.debug(
+                "V3 fallback: loaded %d cols from %s", len(real_cols), cons_path.name
+            )
             return cons_df
         except Exception as e:
             logger.debug("V3 fallback error for %s: %s", cons_path, e)

@@ -82,8 +82,15 @@ class TobinQFactor(_DistressBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_valuation=True, include_financial=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            include_financial=True,
+            **kwargs,
         )
         market_cap = ctx.val("market_cap")
         total_assets = ctx.fin("total_assets")
@@ -131,8 +138,14 @@ class OScoreFactor(_DistressBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_financial=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
         )
         total_assets = ctx.fin("total_assets")
         total_liab = ctx.fin("total_liabilities")
@@ -142,7 +155,11 @@ class OScoreFactor(_DistressBatchFactor):
         ocf = ctx.fin("operating_cash_flow")
         ni_lag4 = ctx.fin_lag("net_profit", 4)
 
-        size = np.where(total_assets > 0, np.log(np.where(total_assets > 0, total_assets, np.nan)), np.nan)
+        size = np.where(
+            total_assets > 0,
+            np.log(np.where(total_assets > 0, total_assets, np.nan)),
+            np.nan,
+        )
         tlta = _safe_div(total_liab, total_assets)
         wcta = _safe_div(current_assets - current_liab, total_assets)
         clca = _safe_div(current_liab, current_assets)
@@ -153,8 +170,16 @@ class OScoreFactor(_DistressBatchFactor):
         chin = _safe_div(net_profit - ni_lag4, np.abs(net_profit) + np.abs(ni_lag4))
 
         result = (
-            -1.32 - 0.407 * size + 6.03 * tlta - 1.43 * wcta + 0.076 * clca
-            - 1.72 * oeneg - 2.37 * nita - 1.83 * futl + 0.285 * intwo - 0.521 * chin
+            -1.32
+            - 0.407 * size
+            + 6.03 * tlta
+            - 1.43 * wcta
+            + 0.076 * clca
+            - 1.72 * oeneg
+            - 2.37 * nita
+            - 1.83 * futl
+            + 0.285 * intwo
+            - 0.521 * chin
         )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -207,8 +232,15 @@ class CampbellDistressFactor(_DistressBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_valuation=True, include_financial=True, include_broadcast=True,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            include_financial=True,
+            include_broadcast=True,
             **kwargs,
         )
         from analysis_v2.indicators.kernels.group_rolling import (
@@ -234,23 +266,35 @@ class CampbellDistressFactor(_DistressBatchFactor):
         stock_ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
         index_ret = _rpct(ctx.bcast("index_close"), ctx.gl, 1).to_numpy(dtype=float)
         exret = stock_ret - index_ret
-        sigma = (
-            _rstd(stock_ret, ctx.gl, 60, 5).to_numpy(dtype=float) * np.sqrt(252.0)
-        )
+        sigma = _rstd(stock_ret, ctx.gl, 60, 5).to_numpy(dtype=float) * np.sqrt(252.0)
 
         price = np.log(np.maximum(ctx.close, 0.01))
 
-        if ctx.daily is not None and not ctx.daily.empty and len(market_cap) == len(ctx.daily):
+        if (
+            ctx.daily is not None
+            and not ctx.daily.empty
+            and len(market_cap) == len(ctx.daily)
+        ):
             mc_df = pd.DataFrame({"date": ctx.daily["date"].values, "mc": market_cap})
-            date_total = mc_df.groupby("date")["mc"].transform("sum").to_numpy(dtype=float)
+            date_total = (
+                mc_df.groupby("date")["mc"].transform("sum").to_numpy(dtype=float)
+            )
         else:
             date_total = market_cap
-        rsize = np.log(_safe_div(market_cap, np.where(date_total > 0, date_total, np.nan)))
+        rsize = np.log(
+            _safe_div(market_cap, np.where(date_total > 0, date_total, np.nan))
+        )
         rsize = np.where(np.isfinite(rsize), rsize, 0.0)
 
         result = (
-            -9.164 - 20.264 * nimta + 1.416 * tlmta - 7.129 * exret
-            + 1.411 * sigma - 0.045 * rsize - 2.132 * cashmta + 0.075 * mb
+            -9.164
+            - 20.264 * nimta
+            + 1.416 * tlmta
+            - 7.129 * exret
+            + 1.411 * sigma
+            - 0.045 * rsize
+            - 2.132 * cashmta
+            + 0.075 * mb
             - 0.058 * price
         )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -294,8 +338,15 @@ class KZIndexFactor(_DistressBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_valuation=True, include_financial=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            include_financial=True,
+            **kwargs,
         )
         total_assets = ctx.fin("total_assets")
         total_liab = ctx.fin("total_liabilities")
@@ -309,7 +360,9 @@ class KZIndexFactor(_DistressBatchFactor):
         cash_k = _safe_div(cash, total_assets)
 
         result = (
-            -1.001909 * cfo_k + 0.2826389 * tobin_q + 3.139193 * debt_tc
+            -1.001909 * cfo_k
+            + 0.2826389 * tobin_q
+            + 3.139193 * debt_tc
             - 1.314759 * cash_k
         )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -320,9 +373,7 @@ class KZIndexFactor(_DistressBatchFactor):
 # =====================================================================
 
 
-@FactorRegistry.register(
-    "cape_ratio", aliases=["CAPE_RATIO", "CAPE", "周期调整市盈率"]
-)
+@FactorRegistry.register("cape_ratio", aliases=["CAPE_RATIO", "CAPE", "周期调整市盈率"])
 class CapeRatioFactor(_DistressBatchFactor):
     """周期调整市盈率(CAPE/Shiller PE) — 10期可比EPS均值版，未做CPI平减。"""
 
@@ -358,8 +409,15 @@ class CapeRatioFactor(_DistressBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_financial=True, include_valuation=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            include_valuation=True,
+            **kwargs,
         )
         from analysis_v2.indicators.kernels.group_rolling import shift as _rshift
 
@@ -419,13 +477,24 @@ class WaccEstimateFactor(_DistressBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_valuation=True, include_financial=True, include_broadcast=True,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            include_financial=True,
+            include_broadcast=True,
             **kwargs,
         )
         beta_factor = FactorRegistry.get("beta")
         beta_df = beta_factor.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=ctx,
         )
         beta_arr = panel_to_row_array(beta_df, ctx)
 
@@ -445,9 +514,8 @@ class WaccEstimateFactor(_DistressBatchFactor):
         weight_equity = _safe_div(market_cap, total_capital)
         weight_debt = _safe_div(interest_bearing_debt, total_capital)
 
-        result = (
-            weight_equity * cost_of_equity
-            + weight_debt * np.nan_to_num(cost_of_debt_after_tax)
+        result = weight_equity * cost_of_equity + weight_debt * np.nan_to_num(
+            cost_of_debt_after_tax
         )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -493,8 +561,15 @@ class EvaFactor(_DistressBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_valuation=True, include_financial=True, include_broadcast=True,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            include_financial=True,
+            include_broadcast=True,
             **kwargs,
         )
         net_profit = ctx.fin("net_profit")
@@ -506,11 +581,7 @@ class EvaFactor(_DistressBatchFactor):
         accounts_payable = ctx.fin("accounts_payable")
 
         # EBIT = 净利润 + 所得税 + 利息支出（同 financials.py::EbitFactor 口径，缺失取0）
-        ebit = (
-            net_profit
-            + np.nan_to_num(income_tax)
-            + np.nan_to_num(interest_expense)
-        )
+        ebit = net_profit + np.nan_to_num(income_tax) + np.nan_to_num(interest_expense)
         effective_tax_rate = np.clip(_safe_div(income_tax, total_profit), 0.0, 0.33)
         effective_tax_rate = np.nan_to_num(effective_tax_rate, nan=_TAX_RATE)
         nopat = ebit * (1 - effective_tax_rate)
@@ -518,7 +589,11 @@ class EvaFactor(_DistressBatchFactor):
 
         wacc_factor = FactorRegistry.get("wacc_estimate")
         wacc_df = wacc_factor.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=ctx,
         )
         wacc_arr = panel_to_row_array(wacc_df, ctx)
 

@@ -10,6 +10,7 @@ Step 2: 短期运行测试
   - 运行条件 IC 扫描，检查能否通过
   - 记录成功/失败原因
 """
+
 from __future__ import annotations
 
 import sys
@@ -22,9 +23,9 @@ sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
 import pandas as pd
 
-pd.set_option('display.max_columns', None)
-pd.set_option('display.max_rows', 200)
-pd.set_option('display.width', 220)
+pd.set_option("display.max_columns", None)
+pd.set_option("display.max_rows", 200)
+pd.set_option("display.width", 220)
 
 from slicers import build_all_slicers
 
@@ -52,9 +53,27 @@ factor_cats = {}
 for f in sorted(all_available):
     # 提取前缀类别
     parts = f.split("_")
-    if len(parts) >= 3 and parts[0] in ("yoy", "prod", "defense", "gs", "dt", "corr", "talib"):
+    if len(parts) >= 3 and parts[0] in (
+        "yoy",
+        "prod",
+        "defense",
+        "gs",
+        "dt",
+        "corr",
+        "talib",
+    ):
         cat = "_".join(parts[:2])
-    elif len(parts) >= 2 and parts[0] in ("emac", "mac", "boll", "cci", "aroon", "atr", "cr", "bb", "mom"):
+    elif len(parts) >= 2 and parts[0] in (
+        "emac",
+        "mac",
+        "boll",
+        "cci",
+        "aroon",
+        "atr",
+        "cr",
+        "bb",
+        "mom",
+    ):
         cat = parts[0]
     elif len(parts) >= 2:
         cat = "_".join(parts[:2])
@@ -102,7 +121,7 @@ for f in sampled_factors:
             nonna = df.notna().sum().sum()
             ratio = nonna / max(total, 1)
             shape_str = f"{df.shape[0]}×{df.shape[1]}"
-            print(f"  [{ratio*100:5.1f}%] {f:<35s}: {shape_str}")
+            print(f"  [{ratio * 100:5.1f}%] {f:<35s}: {shape_str}")
             sample_coverage[f] = ratio
         else:
             print(f"  [EMPTY] {f:<35s}: empty")
@@ -114,8 +133,12 @@ for f in sampled_factors:
 results["sample_coverage"] = sample_coverage
 
 # 识别 1281 中哪些跑过了 v1/v2
-v1_factors = set(pd.read_csv(ROOT / "scripts/cond_ic/output/robust_score_v1.csv")["factor"])
-v2_factors = set(pd.read_csv(ROOT / "scripts/cond_ic/output/robust_score_v2_full.csv")["factor"])
+v1_factors = set(
+    pd.read_csv(ROOT / "scripts/cond_ic/output/robust_score_v1.csv")["factor"]
+)
+v2_factors = set(
+    pd.read_csv(ROOT / "scripts/cond_ic/output/robust_score_v2_full.csv")["factor"]
+)
 not_run = all_available - v1_factors - v2_factors
 print(f"\n\n已跑 (v1): {len(v1_factors)}  已跑 (v2): {len(v2_factors)}")
 print(f"从未测试: {len(not_run)}/{len(all_available)}")
@@ -128,7 +151,15 @@ untested_cats = {}
 for f in sorted(not_run):
     parts = f.split("_")
     cat = parts[0] if len(parts) >= 1 else f
-    if len(parts) >= 3 and parts[0] in ("yoy", "prod", "defense", "gs", "dt", "corr", "talib"):
+    if len(parts) >= 3 and parts[0] in (
+        "yoy",
+        "prod",
+        "defense",
+        "gs",
+        "dt",
+        "corr",
+        "talib",
+    ):
         cat = "_".join(parts[:2])
     elif len(parts) >= 2 and parts[0] in ("emac", "mac", "boll", "cci", "aroon", "atr"):
         cat = parts[0]
@@ -138,7 +169,10 @@ print("\n未测试因子类别分布:")
 for cat, flist in sorted(untested_cats.items(), key=lambda x: -len(x[1]))[:20]:
     sample = flist[:3]
     print(f"  {cat:<30s}: {len(flist):>4d}  例: {sample}")
-results["untested_categories"] = {cat: len(flist) for cat, flist in sorted(untested_cats.items(), key=lambda x: -len(x[1]))[:30]}
+results["untested_categories"] = {
+    cat: len(flist)
+    for cat, flist in sorted(untested_cats.items(), key=lambda x: -len(x[1]))[:30]
+}
 
 # =========================================================================
 # Step 2: 全量因子可用性分析
@@ -157,7 +191,9 @@ try:
         prefix_stats.setdefault(prefix, {"total": 0, "available": 0})
         prefix_stats[prefix]["total"] += 1
         prefix_stats[prefix]["available"] += 1
-    for prefix, stats in sorted(prefix_stats.items(), key=lambda x: -x[1]["total"])[:30]:
+    for prefix, stats in sorted(prefix_stats.items(), key=lambda x: -x[1]["total"])[
+        :30
+    ]:
         print(f"  {prefix:<20s}: {stats['total']:>4d} factors available")
 except Exception as e:
     print(f"[ERR] factor_availability: {e}")
@@ -172,17 +208,30 @@ print("=" * 80)
 # 选择不同类别的代表性因子，覆盖已跑/未跑
 test_factors = [
     # v1 已跑 (验证可复现)
-    "cr_20", "bear_power", "dt_strength", "boll_pct_b",
+    "cr_20",
+    "bear_power",
+    "dt_strength",
+    "boll_pct_b",
     # v2 已跑 (但不在 v1)
-    "volume_1m", "bsp", "cci_88", "adosc",
+    "volume_1m",
+    "bsp",
+    "cci_88",
+    "adosc",
     # 未测试 — 基础量价
-    "price_1w", "price_3m", "close_location_value", "vosc",
+    "price_1w",
+    "price_3m",
+    "close_location_value",
+    "vosc",
     # 未测试 — 财务类 (如果有数据)
-    "pb_ratio", "market_cap", "pe_ratio",
+    "pb_ratio",
+    "market_cap",
+    "pe_ratio",
     # 未测试 — 其他类别
-    "cross_asset_momentum", "cycle_phase",
+    "cross_asset_momentum",
+    "cycle_phase",
     # v2 的 prod/defense 系列
-    "prod_close_std", "prod_amt_std",
+    "prod_close_std",
+    "prod_amt_std",
 ]
 
 # 过滤至实际可用
@@ -205,6 +254,7 @@ for sname, slicer in slicers.items():
     if slicer is None:
         continue
     from slicers import CategoricalSlicer
+
     if isinstance(slicer, CategoricalSlicer):
         masks = slicer.slice_panel(reference_panel=close)
         slicer_masks[sname] = masks
@@ -222,7 +272,9 @@ for f in test_factors:
         panel = cache.get(f, start, end)
         if panel is None:
             print(f"  {f:<35s}: [FAIL] None")
-            perf_records.append({"factor": f, "status": "NONE", "time": time.time()-t0})
+            perf_records.append(
+                {"factor": f, "status": "NONE", "time": time.time() - t0}
+            )
             continue
         if isinstance(panel, dict):
             k = list(panel.keys())[0]
@@ -231,22 +283,37 @@ for f in test_factors:
             panel = panel.unstack()
         if panel.empty:
             print(f"  {f:<35s}: [FAIL] empty")
-            perf_records.append({"factor": f, "status": "EMPTY", "time": time.time()-t0})
+            perf_records.append(
+                {"factor": f, "status": "EMPTY", "time": time.time() - t0}
+            )
             continue
 
         # 全局 IC
         from explorer import compute_ic_series_on_mask, summarize_ic
+
         ic_arr, nd = compute_ic_series_on_mask(panel, returns, None)
         summary = summarize_ic(ic_arr)
 
-        print(f"  {f:<35s}: IC={summary['mean']:.4f} IR={summary['ir']:.2f} n={summary['n']} [{time.time()-t0:.1f}s]")
-        perf_records.append({
-            "factor": f, "status": "OK", "time": time.time()-t0,
-            "ic": summary['mean'], "ir": summary['ir'], "n_dates": summary['n']
-        })
+        print(
+            f"  {f:<35s}: IC={summary['mean']:.4f} IR={summary['ir']:.2f} n={summary['n']} [{time.time() - t0:.1f}s]"
+        )
+        perf_records.append(
+            {
+                "factor": f,
+                "status": "OK",
+                "time": time.time() - t0,
+                "ic": summary["mean"],
+                "ir": summary["ir"],
+                "n_dates": summary["n"],
+            }
+        )
     except Exception as e:
-        print(f"  {f:<35s}: [ERR] {type(e).__name__}: {str(e)[:60]} [{time.time()-t0:.1f}s]")
-        perf_records.append({"factor": f, "status": f"ERR:{type(e).__name__}", "time": time.time()-t0})
+        print(
+            f"  {f:<35s}: [ERR] {type(e).__name__}: {str(e)[:60]} [{time.time() - t0:.1f}s]"
+        )
+        perf_records.append(
+            {"factor": f, "status": f"ERR:{type(e).__name__}", "time": time.time() - t0}
+        )
 
 results["short_run"] = perf_records
 elapsed = time.time() - t_start
@@ -263,7 +330,9 @@ report.append("# 因子条件 IC 诊断报告\n")
 report.append(f"**生成时间**: {time.strftime('%Y-%m-%d %H:%M')}")
 report.append(f"**数据窗口**: {start} ~ {end}")
 report.append(f"**总可用因子**: {len(all_available)}")
-report.append(f"**已跑(v1)**: {len(v1_factors)}  **已跑(v2)**: {len(v2_factors)}  **从未测试**: {len(not_run)}\n")
+report.append(
+    f"**已跑(v1)**: {len(v1_factors)}  **已跑(v2)**: {len(v2_factors)}  **从未测试**: {len(not_run)}\n"
+)
 
 report.append("## 因子类别分布\n")
 report.append("| 类别 | 数量 |")
@@ -275,10 +344,10 @@ report.append("\n## 短期测试结果\n")
 report.append("| 因子 | 状态 | IC | IR | 天数 | 耗时(s) |")
 report.append("|---|---|---|---|---|---|")
 for r in perf_records:
-    status = r['status']
-    ic = f"{r.get('ic', 'N/A'):.4f}" if 'ic' in r else 'N/A'
-    ir = f"{r.get('ir', 'N/A'):.2f}" if 'ir' in r else 'N/A'
-    nd = str(r.get('n_dates', 'N/A'))
+    status = r["status"]
+    ic = f"{r.get('ic', 'N/A'):.4f}" if "ic" in r else "N/A"
+    ir = f"{r.get('ir', 'N/A'):.2f}" if "ir" in r else "N/A"
+    nd = str(r.get("n_dates", "N/A"))
     t = f"{r['time']:.1f}"
     report.append(f"| {r['factor']} | {status} | {ic} | {ir} | {nd} | {t} |")
 

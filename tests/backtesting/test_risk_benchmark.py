@@ -28,7 +28,7 @@ def test_down_capture_exact_zero_sum():
     # Simulate bench<0 with [0, 0, 0] by using all zeros then add some down days
     bench = pd.Series([0.01, 0.02, -0.005, -0.005, 0.0])
     strat = pd.Series([0.005, 0.01, -0.001, -0.001, 0.0])
-    up, down = calculate_capture_ratios(strat, bench)
+    _up, down = calculate_capture_ratios(strat, bench)
     # bench down sum = -0.01, abs > 1e-10, should compute normally
     assert isinstance(down, float)
 
@@ -38,7 +38,7 @@ def test_down_capture_near_zero_threshold():
     # Very small negative sum: -1e-11
     bench = pd.Series([0.01, -1e-11, 0.01])
     strat = pd.Series([0.005, 0.0, 0.005])
-    up, down = calculate_capture_ratios(strat, bench)
+    _up, down = calculate_capture_ratios(strat, bench)
     assert down == 0.0
 
 
@@ -61,7 +61,9 @@ def test_capture_ratios_negative_correlation():
     strat = pd.Series(
         [0.005, -0.02, 0.005, 0.015, 0.005, 0.01, 0.005, 0.02, 0.005, 0.015]
     )
-    up, down = calculate_capture_ratios(strat, bench)
+    _up, down = calculate_capture_ratios(strat, bench)
     # calculate_capture_ratios uses abs(strat[down_mask]) so down is always positive
     assert isinstance(down, float)
-    assert down > 0  # positive because abs() is used on strat returns per standard definition
+    assert (
+        down > 0
+    )  # positive because abs() is used on strat returns per standard definition

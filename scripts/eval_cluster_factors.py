@@ -24,11 +24,24 @@ _DATA_CACHE = Path(__file__).resolve().parents[1] / "data_cache"
 FACTORS_ALL_DIR = _DATA_CACHE / "ml_data" / "factors_all"
 DEFAULT_OUTPUT_DIR = TEMP_EVALUATION_DIR / "cluster_eval"
 
-META_COLS = frozenset({
-    "instrument", "trade_date", "close", "open", "high", "low",
-    "volume", "amount", "is_suspended", "is_st", "risk_flag",
-    "is_limit", "future_return_1d", "price_no_fq",
-})
+META_COLS = frozenset(
+    {
+        "instrument",
+        "trade_date",
+        "close",
+        "open",
+        "high",
+        "low",
+        "volume",
+        "amount",
+        "is_suspended",
+        "is_st",
+        "risk_flag",
+        "is_limit",
+        "future_return_1d",
+        "price_no_fq",
+    }
+)
 
 
 def load_factors_csv(date: str, pool_symbols: set[str] | None = None) -> pd.DataFrame:
@@ -48,10 +61,14 @@ def load_factors_csv(date: str, pool_symbols: set[str] | None = None) -> pd.Data
 def build_returns_panel(factor_df: pd.DataFrame) -> pd.DataFrame:
     if "future_return_1d" in factor_df.columns:
         return factor_df.pivot_table(
-            index="trade_date", columns="instrument", values="future_return_1d",
+            index="trade_date",
+            columns="instrument",
+            values="future_return_1d",
         )
     panel = factor_df.pivot_table(
-        index="trade_date", columns="instrument", values="close",
+        index="trade_date",
+        columns="instrument",
+        values="close",
     )
     return panel.pct_change().shift(-1)
 
@@ -87,24 +104,30 @@ def evaluate_cluster(
     for fname in factor_names:
         try:
             fp = factor_df.pivot_table(
-                index="trade_date", columns="instrument", values=fname,
+                index="trade_date",
+                columns="instrument",
+                values=fname,
             )
-            ic_series = cross_sectional_ic(fp, returns_panel, method="rank", min_stocks=10)
+            ic_series = cross_sectional_ic(
+                fp, returns_panel, method="rank", min_stocks=10
+            )
             if ic_series.empty or len(ic_series) < 10:
                 continue
             s = ic_summary(ic_series)
-            results.append({
-                "factor": fname,
-                "cluster": cluster_name,
-                "ic_mean": s["ic_mean"],
-                "ic_std": s["ic_std"],
-                "ic_ir": s["ic_ir"],
-                "ic_positive_ratio": s["ic_positive_ratio"],
-                "ic_significance": s["ic_significance"],
-                "ic_decay": s["ic_decay"],
-                "ic_half_life": s["ic_half_life"],
-                "n_dates": s["n_dates"],
-            })
+            results.append(
+                {
+                    "factor": fname,
+                    "cluster": cluster_name,
+                    "ic_mean": s["ic_mean"],
+                    "ic_std": s["ic_std"],
+                    "ic_ir": s["ic_ir"],
+                    "ic_positive_ratio": s["ic_positive_ratio"],
+                    "ic_significance": s["ic_significance"],
+                    "ic_decay": s["ic_decay"],
+                    "ic_half_life": s["ic_half_life"],
+                    "n_dates": s["n_dates"],
+                }
+            )
         except Exception:
             continue
 
@@ -155,15 +178,19 @@ def run(
     combined.to_csv(out_dir / f"eval_all_clusters_{sd}_{ed}.csv", index=False)
 
     pivot = combined.pivot_table(
-        index="factor", columns="cluster", values="ic_ir", aggfunc="mean",
+        index="factor",
+        columns="cluster",
+        values="ic_ir",
+        aggfunc="mean",
     )
     pivot.to_csv(out_dir / f"eval_ic_ir_matrix_{sd}_{ed}.csv")
-    logger.info("Saved IC_IR matrix to %s", out_dir / f"eval_ic_ir_matrix_{sd}_{ed}.csv")
+    logger.info(
+        "Saved IC_IR matrix to %s", out_dir / f"eval_ic_ir_matrix_{sd}_{ed}.csv"
+    )
 
     print("\nTop 10 factors by mean IC_IR across clusters:")
     top10 = (
-        combined.groupby("factor")["ic_ir"].mean()
-        .sort_values(ascending=False).head(10)
+        combined.groupby("factor")["ic_ir"].mean().sort_values(ascending=False).head(10)
     )
     for f, v in top10.items():
         print(f"  {f:40s}  {v:.4f}")
@@ -172,7 +199,9 @@ def run(
 def main() -> None:
     p = argparse.ArgumentParser(description="评估每个聚类内的因子表现")
     p.add_argument(
-        "--cluster-dir", type=Path, required=True,
+        "--cluster-dir",
+        type=Path,
+        required=True,
         help="聚类结果目录（含 cluster_*.csv）",
     )
     p.add_argument("--start", type=str, default="2026-02-01", help="起始日期")

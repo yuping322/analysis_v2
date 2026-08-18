@@ -13,6 +13,7 @@ The gate uses two cross-sectional indicators from a close price panel:
 
 Both indicators must be normal for the gate to be open (``is_safe=True``).
 """
+
 from __future__ import annotations
 
 import pandas as pd
@@ -81,7 +82,5 @@ def check_market_gate(
     else:
         vol_ratio = 1.0
 
-    _safe = (breadth_val >= breadth_threshold) and (
-        vol_ratio <= vol_spike_multiple
-    )
+    _safe = (breadth_val >= breadth_threshold) and (vol_ratio <= vol_spike_multiple)
     return bool(_safe), {"breadth": float(breadth_val), "vol_ratio": float(vol_ratio)}

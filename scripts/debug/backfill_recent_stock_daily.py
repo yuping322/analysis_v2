@@ -20,8 +20,13 @@ from analysis_v2.schemas.base import TABLES
 
 # 需要补齐的交易日（周一~周五，不含周六日）
 DATES = [
-    "20260724", "20260727", "20260728", "20260729",
-    "20260730", "20260731", "20260803",
+    "20260724",
+    "20260727",
+    "20260728",
+    "20260729",
+    "20260730",
+    "20260731",
+    "20260803",
 ]
 
 
@@ -36,12 +41,14 @@ def main() -> None:
             print(f"{d}: NO DATA from tushare, skip")
             continue
 
-        df = df.rename(columns={
-            "ts_code": "symbol",
-            "trade_date": "date",
-            "pct_chg": "change_pct",
-            "vol": "volume",
-        })
+        df = df.rename(
+            columns={
+                "ts_code": "symbol",
+                "trade_date": "date",
+                "pct_chg": "change_pct",
+                "vol": "volume",
+            }
+        )
         df["date"] = pd.to_datetime(df["date"], format="%Y%m%d").dt.date
         # 派生 amplitude（幅%）与 turnover_rate
         df["amplitude"] = (df["high"] - df["low"]) / df["pre_close"] * 100
@@ -49,14 +56,28 @@ def main() -> None:
         df["adjust"] = "none"
         df["_source"] = "tushare"
         cols = [
-            "symbol", "date", "open", "high", "low", "close", "pre_close",
-            "change", "change_pct", "amplitude", "volume", "amount",
-            "turnover_rate", "adjust", "_source",
+            "symbol",
+            "date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "pre_close",
+            "change",
+            "change_pct",
+            "amplitude",
+            "volume",
+            "amount",
+            "turnover_rate",
+            "adjust",
+            "_source",
         ]
         df = df[cols]
         part_date = dt.date.fromisoformat(f"{d[:4]}-{d[4:6]}-{d[6:]}")
         n = store.upsert_write(
-            "stock_daily", df, partition_value=str(part_date),
+            "stock_daily",
+            df,
+            partition_value=str(part_date),
         )
         print(f"{d} -> wrote {n} rows (input {len(df)})")
 

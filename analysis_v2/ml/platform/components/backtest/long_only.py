@@ -103,7 +103,7 @@ def _rebalance_mask(index: pd.DatetimeIndex, freq: str) -> pd.Series:
 # ── Backtest Engine ──────────────────────────────────────────────────────
 
 
-def run_bt(  # noqa: PLR0913
+def run_bt(
     close: pd.DataFrame,
     factor: pd.DataFrame,
     *,
@@ -183,7 +183,7 @@ def run_bt(  # noqa: PLR0913
 # ── Batch Runner ─────────────────────────────────────────────────────────
 
 
-def backtest_all(  # noqa: PLR0913
+def backtest_all(
     close: pd.DataFrame,
     factor_cache: dict[str, pd.DataFrame],
     strategies: dict[str, Any],
@@ -305,9 +305,7 @@ def print_summary(
     print(f"  Top-{top_k}  {rebalance} 调仓回测结果")
     print(f"{'=' * 80}")
     header = (
-        f"{'策略':28s}"
-        + "".join(f"{p:>14s}" for p in periods_list)
-        + f"{'均值':>10s}"
+        f"{'策略':28s}" + "".join(f"{p:>14s}" for p in periods_list) + f"{'均值':>10s}"
     )
     print(header)
     print("-" * 80)
@@ -321,9 +319,7 @@ def print_summary(
 
     print()
     print(
-        f"{'策略':28s}"
-        + "".join(f"{p:>14s}" for p in periods_list)
-        + f"{'均值':>10s}"
+        f"{'策略':28s}" + "".join(f"{p:>14s}" for p in periods_list) + f"{'均值':>10s}"
     )
     print("-" * 80)
     for sname in sorted(results):
@@ -333,7 +329,6 @@ def print_summary(
         sh_str = "".join(f"{v:>+13.2f}" for v in sh_vals) + f"{avg:>+9.2f}"
         print(f"{get_display_name(sname):26s}  {sh_str}")
     print()
-
 
 
 # ── Programmatic API ─────────────────────────────────────────────────
@@ -398,8 +393,6 @@ class LongOnlyBacktest:
 
         result = self.run(close, factor)
         return pd.DataFrame([result.to_dict()])
-
-
 
 
 __all__ = [

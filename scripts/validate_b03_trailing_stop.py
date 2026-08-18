@@ -69,6 +69,7 @@ def log(msg: str) -> None:
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def rank_pct(df: pd.DataFrame) -> pd.DataFrame:
     return df.rank(axis=1, pct=True, method="min").fillna(0.5)
 
@@ -93,7 +94,7 @@ def compute_p6_composite(cache: FactorCache) -> pd.DataFrame:
 
     log(f"P6 common: {len(common_idx)} dates x {len(common_cols)} symbols")
     composite = pd.DataFrame(0.0, index=common_idx, columns=common_cols)
-    for w, p in zip(P6_WEIGHTS, panels):
+    for w, p in zip(P6_WEIGHTS, panels, strict=False):
         composite += w * p.reindex(index=common_idx, columns=common_cols).fillna(0.5)
     return composite
 
@@ -130,6 +131,7 @@ def compute_metrics(daily_ret: pd.Series) -> dict:
 # ---------------------------------------------------------------------------
 # Core backtest
 # ---------------------------------------------------------------------------
+
 
 def backtest_p6(
     score: pd.DataFrame,
@@ -169,6 +171,7 @@ def backtest_p6(
 # ---------------------------------------------------------------------------
 # Trailing stop simulation
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class TrailingStopResult:
@@ -222,26 +225,30 @@ def apply_trailing_stop(
             if cum_ret < (1 + hard_stop):
                 stop_triggered = True
                 stop_idx = j
-                triggers.append({
-                    "entry_date": str(dates[entry_idx]),
-                    "stop_date": str(dates[j]),
-                    "type": "hard_stop",
-                    "cum_return": float(cum_ret - 1),
-                    "peak_from_entry": float(peak_since_entry - 1),
-                })
+                triggers.append(
+                    {
+                        "entry_date": str(dates[entry_idx]),
+                        "stop_date": str(dates[j]),
+                        "type": "hard_stop",
+                        "cum_return": float(cum_ret - 1),
+                        "peak_from_entry": float(peak_since_entry - 1),
+                    }
+                )
                 break
 
             # Check profit target
             if cum_ret >= (1 + profit_target):
                 stop_triggered = True
                 stop_idx = j
-                triggers.append({
-                    "entry_date": str(dates[entry_idx]),
-                    "stop_date": str(dates[j]),
-                    "type": "profit_target",
-                    "cum_return": float(cum_ret - 1),
-                    "peak_from_entry": float(peak_since_entry - 1),
-                })
+                triggers.append(
+                    {
+                        "entry_date": str(dates[entry_idx]),
+                        "stop_date": str(dates[j]),
+                        "type": "profit_target",
+                        "cum_return": float(cum_ret - 1),
+                        "peak_from_entry": float(peak_since_entry - 1),
+                    }
+                )
                 break
 
             # Update trailing
@@ -254,18 +261,20 @@ def apply_trailing_stop(
             if trailing_active and cum_ret <= stop_level:
                 stop_triggered = True
                 stop_idx = j
-                triggers.append({
-                    "entry_date": str(dates[entry_idx]),
-                    "stop_date": str(dates[j]),
-                    "type": "trailing_stop",
-                    "cum_return": float(cum_ret - 1),
-                    "peak_from_entry": float(peak_since_entry - 1),
-                })
+                triggers.append(
+                    {
+                        "entry_date": str(dates[entry_idx]),
+                        "stop_date": str(dates[j]),
+                        "type": "trailing_stop",
+                        "cum_return": float(cum_ret - 1),
+                        "peak_from_entry": float(peak_since_entry - 1),
+                    }
+                )
                 break
 
         # If stopped, zero out the rest of this holding period
         if stop_triggered:
-            stopped_days += (exit_idx - stop_idx - 1)
+            stopped_days += exit_idx - stop_idx - 1
             for j in range(stop_idx + 1, exit_idx):
                 modified.iloc[j] = 0.0
 
@@ -281,6 +290,7 @@ def apply_trailing_stop(
 # ---------------------------------------------------------------------------
 # Multi-period breakdown
 # ---------------------------------------------------------------------------
+
 
 def period_dd_breakdown(daily_ret: pd.Series) -> list[dict]:
     """Compute max drawdown per calendar year."""
@@ -298,20 +308,23 @@ def period_dd_breakdown(daily_ret: pd.Series) -> list[dict]:
         ann_ret = (1 + ret) ** (252 / max(len(sub), 1)) - 1
         vol = float(sub.std() * np.sqrt(252))
         sharpe = ann_ret / max(vol, 1e-8)
-        results.append({
-            "year": yr,
-            "return": round(ret, 4),
-            "ann_return": round(ann_ret, 4),
-            "sharpe": round(sharpe, 4),
-            "max_dd": round(float(dd), 4),
-            "n_days": len(sub),
-        })
+        results.append(
+            {
+                "year": yr,
+                "return": round(ret, 4),
+                "ann_return": round(ann_ret, 4),
+                "sharpe": round(sharpe, 4),
+                "max_dd": round(float(dd), 4),
+                "n_days": len(sub),
+            }
+        )
     return results
 
 
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+
 
 def main():
     log("Loading market data & factors...")
@@ -329,8 +342,10 @@ def main():
     base_m = compute_metrics(raw_ret)
     base_periods = period_dd_breakdown(raw_ret)
     base_dd = base_m["max_drawdown"]
-    log(f"  Base: Sharpe={base_m['sharpe_ratio']:.3f}  "
-        f"DD={base_m['max_drawdown']:.2%}  AnnRet={base_m['annualized_return']:.2%}")
+    log(
+        f"  Base: Sharpe={base_m['sharpe_ratio']:.3f}  "
+        f"DD={base_m['max_drawdown']:.2%}  AnnRet={base_m['annualized_return']:.2%}"
+    )
 
     log("Running P6 with trailing stop (3% activation / 2% distance)...")
     ts_result = apply_trailing_stop(
@@ -345,9 +360,11 @@ def main():
     ts_periods = period_dd_breakdown(ts_result.daily_returns)
     ts_dd = ts_m["max_drawdown"]
     n_triggers = len(ts_result.triggers)
-    log(f"  TS:    Sharpe={ts_m['sharpe_ratio']:.3f}  "
+    log(
+        f"  TS:    Sharpe={ts_m['sharpe_ratio']:.3f}  "
         f"DD={ts_m['max_drawdown']:.2%}  AnnRet={ts_m['annualized_return']:.2%}  "
-        f"Triggers={n_triggers}")
+        f"Triggers={n_triggers}"
+    )
 
     # Trigger breakdown
     trigger_types = {}
@@ -385,18 +402,22 @@ def main():
             rebalance_days=HOLDING_DAYS,
         )
         sub_ts_m = compute_metrics(sub_ts.daily_returns)
-        oos_results.append({
-            "period": f"{oos_start} ~ {oos_end}",
-            "base_sharpe": sub_base_m["sharpe_ratio"],
-            "base_dd": sub_base_m["max_drawdown"],
-            "ts_sharpe": sub_ts_m["sharpe_ratio"],
-            "ts_dd": sub_ts_m["max_drawdown"],
-            "ts_triggers": len(sub_ts.triggers),
-        })
-        log(f"  {oos_start} ~ {oos_end}: "
+        oos_results.append(
+            {
+                "period": f"{oos_start} ~ {oos_end}",
+                "base_sharpe": sub_base_m["sharpe_ratio"],
+                "base_dd": sub_base_m["max_drawdown"],
+                "ts_sharpe": sub_ts_m["sharpe_ratio"],
+                "ts_dd": sub_ts_m["max_drawdown"],
+                "ts_triggers": len(sub_ts.triggers),
+            }
+        )
+        log(
+            f"  {oos_start} ~ {oos_end}: "
             f"Base DD={sub_base_m['max_drawdown']:.2%} → "
             f"TS DD={sub_ts_m['max_drawdown']:.2%}  "
-            f"(triggers={len(sub_ts.triggers)})")
+            f"(triggers={len(sub_ts.triggers)})"
+        )
 
     # ── VERDICT ──
     dd_improvement = base_dd - ts_dd
@@ -410,10 +431,16 @@ def main():
     log(f"  Current P6 max DD:        {base_dd:.2%}")
     log(f"  With trailing stop:       {ts_dd:.2%}")
     log(f"  Target DD:                {dd_target:.0%}")
-    log(f"  DD change:                {dd_improvement:+.2%} ({dd_reduction_pct:.0%} reduction)")
+    log(
+        f"  DD change:                {dd_improvement:+.2%} ({dd_reduction_pct:.0%} reduction)"
+    )
     log(f"  Target reached:           {'YES ✓' if hit_target else 'NO ✗'}")
-    log(f"  Sharpe change:            {base_m['sharpe_ratio']:.3f} → {ts_m['sharpe_ratio']:.3f}")
-    log(f"  Ann Return change:        {base_m['annualized_return']:.2%} → {ts_m['annualized_return']:.2%}")
+    log(
+        f"  Sharpe change:            {base_m['sharpe_ratio']:.3f} → {ts_m['sharpe_ratio']:.3f}"
+    )
+    log(
+        f"  Ann Return change:        {base_m['annualized_return']:.2%} → {ts_m['annualized_return']:.2%}"
+    )
     log(f"  Total trailing stop triggers: {n_triggers}")
 
     # Determine result
@@ -441,14 +468,19 @@ def main():
         "hit_target": hit_target,
         "triggers_total": n_triggers,
         "triggers_by_type": {
-            k: {"count": v["count"], "avg_exit_return": round(float(np.mean(v["returns"])), 4)}
+            k: {
+                "count": v["count"],
+                "avg_exit_return": round(float(np.mean(v["returns"])), 4),
+            }
             for k, v in trigger_types.items()
         },
         "oos_periods": oos_results,
         "period_breakdown_base": base_periods,
         "period_breakdown_ts": ts_periods,
     }
-    (ts_dir / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    (ts_dir / "report.json").write_text(
+        json.dumps(report, indent=2, ensure_ascii=False)
+    )
     log(f"\nReport saved to {ts_dir / 'report.json'}")
 
 

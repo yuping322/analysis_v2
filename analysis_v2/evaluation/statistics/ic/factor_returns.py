@@ -74,15 +74,11 @@ def compute_factor_returns(
             spr_mean = float(spread.mean())
             spr_std = float(spread.std(ddof=1))
             spr_ann = annualized_return(spread, 252)
-            spr_sharpe = (
-                (spr_mean / spr_std) * np.sqrt(252) if spr_std > 1e-10 else 0.0
-            )
+            spr_sharpe = (spr_mean / spr_std) * np.sqrt(252) if spr_std > 1e-10 else 0.0
             max_dd = max_drawdown(spread)
             win_rate = float((spread > 0).mean())
             spr_t = (
-                spr_mean / (spr_std / np.sqrt(len(spread)))
-                if spr_std > 1e-10
-                else 0.0
+                spr_mean / (spr_std / np.sqrt(len(spread))) if spr_std > 1e-10 else 0.0
             )
 
             results.append(
@@ -106,8 +102,7 @@ def compute_factor_returns(
         return pd.DataFrame()
 
     df = pd.DataFrame(results)
-    df = df.sort_values("annualized_spread", ascending=False).reset_index(drop=True)
-    return df
+    return df.sort_values("annualized_spread", ascending=False).reset_index(drop=True)
 
 
 def print_returns_report(df: pd.DataFrame, top_n: int = 30) -> None:
@@ -117,9 +112,7 @@ def print_returns_report(df: pd.DataFrame, top_n: int = 30) -> None:
         return
 
     top_positive = df[df["annualized_spread"] > 0]["factor"].count()
-    print(
-        f"  Factors: {len(df)} total, {top_positive} with positive spread"
-    )
+    print(f"  Factors: {len(df)} total, {top_positive} with positive spread")
 
     display = df.head(top_n).copy()
     display["annualized_spread"] = display["annualized_spread"].apply(

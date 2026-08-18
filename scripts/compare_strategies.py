@@ -136,7 +136,7 @@ def build_factor_cache(
                     if vals.empty:
                         continue
                     factor_data[factor][date_str] = dict(
-                        zip(vals["symbol"].values, vals[factor].values)
+                        zip(vals["symbol"].values, vals[factor].values, strict=False)
                     )
 
     # Build panels
@@ -239,8 +239,7 @@ def compute_long_short_returns(
     if not daily_returns:
         return pd.Series(dtype=float)
 
-    result = pd.DataFrame(daily_returns).set_index("date")["long_short"]
-    return result
+    return pd.DataFrame(daily_returns).set_index("date")["long_short"]
 
 
 def compute_multi_factor_ls(
@@ -290,8 +289,14 @@ def compute_multi_factor_ls(
 def compute_performance(returns: pd.Series) -> dict[str, float]:
     """Compute performance metrics for a return series."""
     if len(returns) < 5:
-        return {"total_return": 0, "annual_return": 0, "sharpe": 0,
-                "max_dd": 0, "win_rate": 0, "n_days": len(returns)}
+        return {
+            "total_return": 0,
+            "annual_return": 0,
+            "sharpe": 0,
+            "max_dd": 0,
+            "win_rate": 0,
+            "n_days": len(returns),
+        }
 
     total_ret = (1 + returns).prod() - 1
     n_days = len(returns)
@@ -301,7 +306,11 @@ def compute_performance(returns: pd.Series) -> dict[str, float]:
     else:
         annual_ret = (1 + total_ret) ** annual_factor - 1
     daily_std = returns.std()
-    sharpe = returns.mean() / daily_std * np.sqrt(252) if daily_std > 0 and not np.isnan(daily_std) else 0.0
+    sharpe = (
+        returns.mean() / daily_std * np.sqrt(252)
+        if daily_std > 0 and not np.isnan(daily_std)
+        else 0.0
+    )
     sharpe = max(min(sharpe, 10.0), -10.0)  # clip absurd values
 
     # Max drawdown
@@ -403,7 +412,9 @@ def intra_family_ridge(
                 y_train_list.append(y_val)
 
         if len(X_train_list) < 100:
-            logger.debug("  Skip cat=%s: too few train samples (%d)", cat, len(X_train_list))
+            logger.debug(
+                "  Skip cat=%s: too few train samples (%d)", cat, len(X_train_list)
+            )
             continue
 
         X_train = np.array(X_train_list)
@@ -414,6 +425,7 @@ def intra_family_ridge(
             from analysis_v2.ml.platform.components.synthesis.intra_family import (
                 _pca_preprocess,
             )
+
             X_train = _pca_preprocess(X_train, n_components=50)
 
         # Ridge regression
@@ -442,8 +454,14 @@ def intra_family_ridge(
 
         # Train on full train set
         full_pred = _ridge_predict(X_train, y_train, X_train, alpha=best_alpha)
-        logger.info("    cat=%s: %d factors, %d samples, alpha=%.1f, train_loss=%.6f",
-                     cat, len(factors), len(X_train), best_alpha, mean_squared_error(y_train, full_pred))
+        logger.info(
+            "    cat=%s: %d factors, %d samples, alpha=%.1f, train_loss=%.6f",
+            cat,
+            len(factors),
+            len(X_train),
+            best_alpha,
+            mean_squared_error(y_train, full_pred),
+        )
 
         # Predict on test dates
         cat_score_data = {}
@@ -477,11 +495,12 @@ def intra_family_ridge(
                 from analysis_v2.ml.platform.components.synthesis.intra_family import (
                     _pca_preprocess,
                 )
+
                 X_test = _pca_preprocess(X_test, n_components=50)
 
             try:
                 pred = _ridge_predict(X_train, y_train, X_test, alpha=best_alpha)
-                for sym, p in zip(test_syms, pred):
+                for sym, p in zip(test_syms, pred, strict=False):
                     cat_score_data[(dt.strftime("%Y-%m-%d"), sym)] = p
             except Exception:
                 continue
@@ -503,15 +522,21 @@ def cross_family_ridge(
 
     # Build S matrix (family scores)
     S = pd.DataFrame(family_scores)
-    logger.info("  Cross-family: %d families, S shape=%s, index_type=%s",
-                len(family_scores), S.shape, type(S.index))
+    logger.info(
+        "  Cross-family: %d families, S shape=%s, index_type=%s",
+        len(family_scores),
+        S.shape,
+        type(S.index),
+    )
     if S.empty:
         logger.warning("  Cross-family: S is empty")
         return pd.Series(dtype=float)
-    if hasattr(S.index, 'nlevels'):
-        logger.info("  Cross-family: index levels=%d, n_dates=%d",
-                    S.index.nlevels,
-                    len(S.index.get_level_values(0).unique()))
+    if hasattr(S.index, "nlevels"):
+        logger.info(
+            "  Cross-family: index levels=%d, n_dates=%d",
+            S.index.nlevels,
+            len(S.index.get_level_values(0).unique()),
+        )
 
     # Get forward returns
     cumprod = (1 + returns_panel).cumprod()
@@ -521,12 +546,18 @@ def cross_family_ridge(
     # Reshape S to match returns
 
     # Get all unique dates with family scores
-    if not hasattr(S.index, 'nlevels') or S.index.nlevels < 2:
-        logger.warning("  Cross-family: S.index is not a MultiIndex (nlevels=%s)",
-                       getattr(S.index, 'nlevels', 'N/A'))
+    if not hasattr(S.index, "nlevels") or S.index.nlevels < 2:
+        logger.warning(
+            "  Cross-family: S.index is not a MultiIndex (nlevels=%s)",
+            getattr(S.index, "nlevels", "N/A"),
+        )
         # Try to work with simple index
         try:
-            score_dates = sorted(S.index.get_level_values(0).unique()) if hasattr(S.index, 'get_level_values') else sorted(S.index.unique())
+            score_dates = (
+                sorted(S.index.get_level_values(0).unique())
+                if hasattr(S.index, "get_level_values")
+                else sorted(S.index.unique())
+            )
         except Exception:
             return pd.Series(dtype=float)
     else:
@@ -534,10 +565,12 @@ def cross_family_ridge(
     if not score_dates:
         logger.warning("  Cross-family: no score_dates")
         return pd.Series(dtype=float)
-    logger.info("  Cross-family: %d score dates (%d train + %d test)",
-                len(score_dates),
-                int(len(score_dates) * 0.8),
-                len(score_dates) - int(len(score_dates) * 0.8))
+    logger.info(
+        "  Cross-family: %d score dates (%d train + %d test)",
+        len(score_dates),
+        int(len(score_dates) * 0.8),
+        len(score_dates) - int(len(score_dates) * 0.8),
+    )
 
     # Split train/test (last 20% as test)
     n_total = len(score_dates)
@@ -582,10 +615,13 @@ def cross_family_ridge(
     for alpha in [0.1, 0.5, 1.0, 5.0, 10.0]:
         try:
             reg = float(alpha) * np.eye(n_features)
-            beta = np.linalg.solve(X_train[:val_split].T @ X_train[:val_split] + reg,
-                                   X_train[:val_split].T @ y_train[:val_split])
+            beta = np.linalg.solve(
+                X_train[:val_split].T @ X_train[:val_split] + reg,
+                X_train[:val_split].T @ y_train[:val_split],
+            )
             pred = X_train[val_split:] @ beta
             from sklearn.metrics import mean_squared_error
+
             loss = mean_squared_error(y_train[val_split:], pred)
             if loss < best_loss:
                 best_loss = loss
@@ -596,8 +632,12 @@ def cross_family_ridge(
     # Fit on full train
     beta = _ridge_fit(X_train, y_train, alpha=best_alpha)
     family_names = list(family_scores.keys())
-    logger.info("  Cross-family: %d families, %d train samples, alpha=%.1f",
-                 len(family_names), len(X_train), best_alpha)
+    logger.info(
+        "  Cross-family: %d families, %d train samples, alpha=%.1f",
+        len(family_names),
+        len(X_train),
+        best_alpha,
+    )
 
     # Predict on test dates
     alpha_values = {}
@@ -606,19 +646,24 @@ def cross_family_ridge(
         if dt_scores.empty:
             continue
         pred = dt_scores.values @ beta
-        for sym, p in zip(dt_scores.index, pred):
-            alpha_values[(dt.strftime("%Y-%m-%d") if hasattr(dt, 'strftime') else str(dt), sym)] = p
+        for sym, p in zip(dt_scores.index, pred, strict=False):
+            alpha_values[
+                (dt.strftime("%Y-%m-%d") if hasattr(dt, "strftime") else str(dt), sym)
+            ] = p
 
     if not alpha_values:
         return pd.Series(dtype=float)
 
-    alpha_series = pd.Series(alpha_values)
-    return alpha_series
+    return pd.Series(alpha_values)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--group", choices=["0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "all"], default="all")
+    parser.add_argument(
+        "--group",
+        choices=["0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "all"],
+        default="all",
+    )
     parser.add_argument("--start", default=DATE_START)
     parser.add_argument("--end", default=DATE_END)
     args = parser.parse_args()
@@ -629,20 +674,20 @@ def main():
     # Auto-detect all dedup group files in the directory
     groups: dict[str, Path] = {}
     for f in sorted(DEDUP_DIR.iterdir()):
-        if f.is_dir() or not f.name.endswith('.txt'):
+        if f.is_dir() or not f.name.endswith(".txt"):
             continue
-        if f.name == 'strict_t0.3.txt':
-            groups['0.3'] = f
-        elif f.name == 'moderate_t0.5.txt':
-            groups['0.5'] = f
-        elif f.name == 'mild_t0.7.txt':
-            groups['0.7'] = f
-        elif f.name.startswith('t') and f.name.endswith('.txt'):
+        if f.name == "strict_t0.3.txt":
+            groups["0.3"] = f
+        elif f.name == "moderate_t0.5.txt":
+            groups["0.5"] = f
+        elif f.name == "mild_t0.7.txt":
+            groups["0.7"] = f
+        elif f.name.startswith("t") and f.name.endswith(".txt"):
             thr = f.name[1:-4]
-            if thr.startswith('0'):
+            if thr.startswith("0"):
                 groups[thr] = f
     groups = dict(sorted(groups.items(), key=lambda x: float(x[0])))
-    logger.info('Detected %d dedup groups: %s', len(groups), list(groups.keys()))
+    logger.info("Detected %d dedup groups: %s", len(groups), list(groups.keys()))
 
     if args.group == "all":
         targets = list(groups.items())
@@ -675,7 +720,11 @@ def main():
             continue
 
         # Select top-N factors
-        top_ew = ic_df.head(TOP_N_EW)["factor"].tolist() if len(ic_df) >= TOP_N_EW else ic_df["factor"].tolist()
+        top_ew = (
+            ic_df.head(TOP_N_EW)["factor"].tolist()
+            if len(ic_df) >= TOP_N_EW
+            else ic_df["factor"].tolist()
+        )
         top_icw = ic_df.head(TOP_N_ICW) if len(ic_df) >= TOP_N_ICW else ic_df
 
         # Get categories for top factors
@@ -702,8 +751,12 @@ def main():
                 "performance": perf1,
                 "returns": s1_ret,
             }
-            logger.info("    Sharpe: %.3f, AnnRet: %.2f%%, MaxDD: %.2f%%",
-                        perf1["sharpe"], perf1["annual_return"] * 100, perf1["max_dd"] * 100)
+            logger.info(
+                "    Sharpe: %.3f, AnnRet: %.2f%%, MaxDD: %.2f%%",
+                perf1["sharpe"],
+                perf1["annual_return"] * 100,
+                perf1["max_dd"] * 100,
+            )
 
         # ── Strategy 2: Top-N equal weight ──
         ew_panels = {f: panels[f] for f in panels if f in top_ew}
@@ -718,8 +771,12 @@ def main():
                     "performance": perf2,
                     "returns": s2_ret,
                 }
-                logger.info("    Sharpe: %.3f, AnnRet: %.2f%%, MaxDD: %.2f%%",
-                            perf2["sharpe"], perf2["annual_return"] * 100, perf2["max_dd"] * 100)
+                logger.info(
+                    "    Sharpe: %.3f, AnnRet: %.2f%%, MaxDD: %.2f%%",
+                    perf2["sharpe"],
+                    perf2["annual_return"] * 100,
+                    perf2["max_dd"] * 100,
+                )
 
         # ── Strategy 3: IC-weighted ──
         icw_panels = {}
@@ -744,8 +801,12 @@ def main():
                         "performance": perf3,
                         "returns": s3_ret,
                     }
-                    logger.info("    Sharpe: %.3f, AnnRet: %.2f%%, MaxDD: %.2f%%",
-                                perf3["sharpe"], perf3["annual_return"] * 100, perf3["max_dd"] * 100)
+                    logger.info(
+                        "    Sharpe: %.3f, AnnRet: %.2f%%, MaxDD: %.2f%%",
+                        perf3["sharpe"],
+                        perf3["annual_return"] * 100,
+                        perf3["max_dd"] * 100,
+                    )
 
         # ── Strategy 4: ml/v2-style intra-family + cross-family ridge ──
         logger.info("  Strategy 4: ml/v2-style ridge (intra-family + cross-family)")
@@ -770,13 +831,18 @@ def main():
                             "performance": perf4,
                             "returns": s4_ret,
                         }
-                        logger.info("    Sharpe: %.3f, AnnRet: %.2f%%, MaxDD: %.2f%%",
-                                    perf4["sharpe"], perf4["annual_return"] * 100, perf4["max_dd"] * 100)
+                        logger.info(
+                            "    Sharpe: %.3f, AnnRet: %.2f%%, MaxDD: %.2f%%",
+                            perf4["sharpe"],
+                            perf4["annual_return"] * 100,
+                            perf4["max_dd"] * 100,
+                        )
 
         gc.collect()
 
     # ── Final comparison ──
     save_results(all_results)
+
 
 def save_results(all_results: dict):
     """Save comparison results and print table."""
@@ -787,16 +853,18 @@ def save_results(all_results: dict):
     rows = []
     for key, data in all_results.items():
         perf = data["performance"]
-        rows.append({
-            "strategy": key,
-            "name": data["name"],
-            "n_days": perf["n_days"],
-            "total_return": f"{perf['total_return']*100:.2f}%",
-            "annual_return": f"{perf['annual_return']*100:.2f}%",
-            "sharpe": f"{perf['sharpe']:.3f}",
-            "max_dd": f"{perf['max_dd']*100:.2f}%",
-            "win_rate": f"{perf['win_rate']*100:.1f}%",
-        })
+        rows.append(
+            {
+                "strategy": key,
+                "name": data["name"],
+                "n_days": perf["n_days"],
+                "total_return": f"{perf['total_return'] * 100:.2f}%",
+                "annual_return": f"{perf['annual_return'] * 100:.2f}%",
+                "sharpe": f"{perf['sharpe']:.3f}",
+                "max_dd": f"{perf['max_dd'] * 100:.2f}%",
+                "win_rate": f"{perf['win_rate'] * 100:.1f}%",
+            }
+        )
 
     if rows:
         df = pd.DataFrame(rows)
@@ -827,4 +895,5 @@ def save_results(all_results: dict):
 
 if __name__ == "__main__":
     import subprocess
+
     main()

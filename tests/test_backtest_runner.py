@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from tests.vectorbt_support import requires_vectorbt
+from tests.optional_deps import requires_vectorbt
 
 from analysis_v2.backtesting import BacktestRunner
 from analysis_v2.backtesting.types import (
@@ -74,7 +74,10 @@ class TestSparseAndDailyHoldDispatch:
     def test_engine_sparse_produces_non_empty_result(self):
         ohlcv, close = _make_multiindex_ohlcv()
         result = BacktestRunner(BacktestConfig(engine="sparse")).run(
-            ohlcv=ohlcv, factor=close, n_quantiles=3, size=0.15,
+            ohlcv=ohlcv,
+            factor=close,
+            n_quantiles=3,
+            size=0.15,
         )
         assert result.config.engine == "sparse"
         assert not result.equity_curve.empty
@@ -83,7 +86,7 @@ class TestSparseAndDailyHoldDispatch:
     def test_signals_without_factor_raises_instead_of_empty_result(self):
         ohlcv, _close = _make_multiindex_ohlcv()
         dates = ohlcv.index.get_level_values("date").unique()
-        mask = pd.DataFrame(False, index=dates, columns=["signal"])  # noqa: FBT003
+        mask = pd.DataFrame(False, index=dates, columns=["signal"])
         mask.iloc[::5] = True
         runner = BacktestRunner()
         with pytest.raises(NotImplementedError, match="factor"):

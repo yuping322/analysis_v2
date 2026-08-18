@@ -118,7 +118,7 @@ def _plot_backtest_report_mpl(result):
     ax.axhline(1, color="gray", ls="--", alpha=0.5)
     ls = result["ls_quintile"]
     ax.set_title(
-        f'LS Quintile  Sharpe={ls["sharpe"]}  Ann={ls["annual_return_pct"]:+.1f}%'
+        f"LS Quintile  Sharpe={ls['sharpe']}  Ann={ls['annual_return_pct']:+.1f}%"
     )
     ax.grid(True, alpha=0.3)
 
@@ -126,7 +126,7 @@ def _plot_backtest_report_mpl(result):
     ls_dd = (ls_cum - ls_peak) / ls_peak
     ax2 = axes[1, 0]
     ax2.fill_between(dates, ls_dd * 100, 0, color="red", alpha=0.25)
-    ax2.set_title(f'LS Drawdown  Max={ls["max_drawdown_pct"]:.1f}%')
+    ax2.set_title(f"LS Drawdown  Max={ls['max_drawdown_pct']:.1f}%")
     ax2.grid(True, alpha=0.3)
 
     # [0,1]  Factor IC horizontal bar
@@ -138,16 +138,14 @@ def _plot_backtest_report_mpl(result):
     ax3.set_yticks(range(len(rows)))
     ax3.set_yticklabels([x["factor"] for x in rows], fontsize=9)
     ax3.axvline(0, color="gray", alpha=0.5)
-    ax3.set_title(
-        f'Factor IC  Avg={ic["avg_ic"]:.4f}  Avg|IC|={ic["avg_abs_ic"]:.4f}'
-    )
+    ax3.set_title(f"Factor IC  Avg={ic['avg_ic']:.4f}  Avg|IC|={ic['avg_abs_ic']:.4f}")
 
     # [1,1]  IC correlation text
     ax4 = axes[1, 1]
     ax4.text(
         0.5,
         0.5,
-        f'Avg IC Corr: {ic["avg_corr"]}',
+        f"Avg IC Corr: {ic['avg_corr']}",
         ha="center",
         va="center",
         fontsize=14,
@@ -239,7 +237,7 @@ def _plot_backtest_report_plotly(result):
             y=[x["factor"] for x in rows],
             orientation="h",
             marker_color=bar_colors,
-            text=[f'{x["ic"]:.4f}' for x in rows],
+            text=[f"{x['ic']:.4f}" for x in rows],
             textposition="outside",
             name="Factor IC",
         ),
@@ -256,7 +254,7 @@ def _plot_backtest_report_plotly(result):
         y=0.5,
         xref="x4 domain",
         yref="y4 domain",
-        text=f'<b>Avg IC Corr: {ic["avg_corr"]}</b>',
+        text=f"<b>Avg IC Corr: {ic['avg_corr']}</b>",
         showarrow=False,
         font={"size": 16, "color": COLOR_NEUTRAL},
         row=2,
@@ -264,8 +262,8 @@ def _plot_backtest_report_plotly(result):
     )
 
     title_suffix = (
-        f'Sharpe={ls["sharpe"]}  Ann={ls["annual_return_pct"]:+.1f}%  '
-        f'Avg IC={ic["avg_ic"]:.4f}'
+        f"Sharpe={ls['sharpe']}  Ann={ls['annual_return_pct']:+.1f}%  "
+        f"Avg IC={ic['avg_ic']:.4f}"
     )
     _apply_layout(fig, title=f"Backtest Report<br><sup>{title_suffix}</sup>")
     return fig
@@ -277,7 +275,9 @@ def _plot_backtest_report_plotly(result):
 
 
 def plot_equity_curve(equity, benchmark=None, engine="plotly"):
-    if equity is None or (isinstance(equity, (pd.Series, pd.DataFrame)) and equity.empty):
+    if equity is None or (
+        isinstance(equity, (pd.Series, pd.DataFrame)) and equity.empty
+    ):
         return _empty_figure(engine, "No equity data")
 
     if engine == "plotly":
@@ -315,9 +315,7 @@ def _plot_equity_curve_mpl(equity, benchmark=None):
 
     init_val = equity.iloc[0]
     total_return = (
-        (equity.iloc[-1] / init_val) - 1
-        if len(equity) > 1 and init_val != 0
-        else 0.0
+        (equity.iloc[-1] / init_val) - 1 if len(equity) > 1 and init_val != 0 else 0.0
     )
     running_max = equity.expanding().max()
     safe_max = running_max.replace(0, pd.NA)
@@ -421,7 +419,9 @@ def _plot_equity_curve_plotly(equity, benchmark=None):
 
 
 def plot_drawdown(equity, engine="plotly"):
-    if equity is None or (isinstance(equity, (pd.Series, pd.DataFrame)) and equity.empty):
+    if equity is None or (
+        isinstance(equity, (pd.Series, pd.DataFrame)) and equity.empty
+    ):
         return _empty_figure(engine, "No equity data")
 
     dd = (equity / equity.expanding().max().replace(0, pd.NA) - 1).fillna(0)
@@ -536,7 +536,7 @@ def plot_quantile_returns(group_returns, quantile_labels=None, engine="plotly"):
         linewidth=0.5,
     )
 
-    for bar, val in zip(bars, group_returns):
+    for bar, val in zip(bars, group_returns, strict=False):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + (0.001 if val >= 0 else -0.005),
@@ -553,7 +553,7 @@ def plot_quantile_returns(group_returns, quantile_labels=None, engine="plotly"):
         xycoords="axes fraction",
         ha="center",
         fontsize=10,
-        bbox=dict(boxstyle="round,pad=0.3", facecolor="lightyellow", alpha=0.8),
+        bbox={"boxstyle": "round,pad=0.3", "facecolor": "lightyellow", "alpha": 0.8},
     )
 
     ax.set_title("Group Returns", fontsize=12)
@@ -665,9 +665,7 @@ def plot_rolling_metrics(returns, window=60, engine="plotly"):
             row=1,
             col=1,
         )
-        fig.add_hline(
-            y=0, line={"color": COLOR_NEUTRAL, "width": 0.5}, row=1, col=1
-        )
+        fig.add_hline(y=0, line={"color": COLOR_NEUTRAL, "width": 0.5}, row=1, col=1)
 
         fig.add_trace(
             go.Scatter(
@@ -922,29 +920,56 @@ def _plot_rolling_returns_plotly(equity, title):
     ret_6m = equity.pct_change(126).fillna(0)
 
     fig = make_subplots(
-        rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.1,
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
+        vertical_spacing=0.1,
         subplot_titles=("Cumulative Return (%)", "Rolling Returns (%)"),
     )
 
     fig.add_trace(
-        go.Scatter(x=equity.index, y=pct * 100, mode="lines",
-                   name="Cumulative Return", line={"color": "#3b82f6", "width": 2}),
-        row=1, col=1,
+        go.Scatter(
+            x=equity.index,
+            y=pct * 100,
+            mode="lines",
+            name="Cumulative Return",
+            line={"color": "#3b82f6", "width": 2},
+        ),
+        row=1,
+        col=1,
     )
     fig.add_trace(
-        go.Scatter(x=equity.index, y=ret_1m * 100, mode="lines",
-                   name="1-Month", line={"color": "#10b981", "width": 1}),
-        row=2, col=1,
+        go.Scatter(
+            x=equity.index,
+            y=ret_1m * 100,
+            mode="lines",
+            name="1-Month",
+            line={"color": "#10b981", "width": 1},
+        ),
+        row=2,
+        col=1,
     )
     fig.add_trace(
-        go.Scatter(x=equity.index, y=ret_3m * 100, mode="lines",
-                   name="3-Month", line={"color": "#f59e0b", "width": 1}),
-        row=2, col=1,
+        go.Scatter(
+            x=equity.index,
+            y=ret_3m * 100,
+            mode="lines",
+            name="3-Month",
+            line={"color": "#f59e0b", "width": 1},
+        ),
+        row=2,
+        col=1,
     )
     fig.add_trace(
-        go.Scatter(x=equity.index, y=ret_6m * 100, mode="lines",
-                   name="6-Month", line={"color": "#ef4444", "width": 1}),
-        row=2, col=1,
+        go.Scatter(
+            x=equity.index,
+            y=ret_6m * 100,
+            mode="lines",
+            name="6-Month",
+            line={"color": "#ef4444", "width": 1},
+        ),
+        row=2,
+        col=1,
     )
 
     fig.add_hline(y=0, row=2, col=1, line_dash="dash", line_color="gray", opacity=0.5)
@@ -954,6 +979,7 @@ def _plot_rolling_returns_plotly(equity, title):
 
 def _plot_rolling_returns_mpl(equity, title, figsize):
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 

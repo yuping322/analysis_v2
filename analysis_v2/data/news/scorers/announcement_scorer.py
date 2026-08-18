@@ -43,14 +43,16 @@ class AnnouncementLLMScorer(LLMScorer):
         return f"公告标题：{text} {extra}\n\n评估该公告对股价的影响。"
 
     def _parse_response(self, raw: dict, text: str) -> LLMDetailedScore:
-        return LLMDetailedScore({
-            "emotional_score": float(raw.get("emotional_score", 0.0)),
-            "event_type": str(raw.get("event_type", "")),
-            "magnitude": str(raw.get("magnitude", "low")),
-            "urgency": str(raw.get("urgency", "low")),
-            "confidence": float(raw.get("confidence", 0.0)),
-            "reasoning": str(raw.get("reasoning", "")),
-        })
+        return LLMDetailedScore(
+            {
+                "emotional_score": float(raw.get("emotional_score", 0.0)),
+                "event_type": str(raw.get("event_type", "")),
+                "magnitude": str(raw.get("magnitude", "low")),
+                "urgency": str(raw.get("urgency", "low")),
+                "confidence": float(raw.get("confidence", 0.0)),
+                "reasoning": str(raw.get("reasoning", "")),
+            }
+        )
 
     def _build_batch_prompt(self, items: list[dict]) -> str:
         lines = []

@@ -17,7 +17,8 @@ def publish_ml_score(
 ) -> Path:
     """Write a versioned score panel for downstream factor/backtest consumers."""
     if panel.empty:
-        raise ValueError("cannot publish an empty ML score panel")
+        msg = "cannot publish an empty ML score panel"
+        raise ValueError(msg)
     root = Path(base_dir) if base_dir is not None else ML_DATA_DIR
     output_dir = root / "predictions" / name / version
     output_dir.mkdir(parents=True, exist_ok=True)

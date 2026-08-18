@@ -75,7 +75,7 @@ def load_industry_data(start: str, end: str) -> dict[str, str]:
         for subdir in sorted(yr_dir.iterdir()):
             try:
                 dt = pd.to_datetime(subdir.name)
-            except Exception:  # noqa: S112
+            except Exception:
                 continue
             if dt < s_dt or dt > e_dt:
                 continue
@@ -84,7 +84,7 @@ def load_industry_data(start: str, end: str) -> dict[str, str]:
                 continue
             try:
                 df = pd.read_parquet(fp, columns=["symbol", "raw_industry_industry"])
-            except Exception:  # noqa: S112
+            except Exception:
                 continue
             df["symbol"] = df["symbol"].str.lower()
             mapping = {}
@@ -239,7 +239,7 @@ def neutralize_svr(y: pd.Series, x_mat: pd.DataFrame) -> pd.Series:
         return pd.Series(dtype=float)
 
 
-def _compute_date_ics(  # noqa: PLR0913
+def _compute_date_ics(
     date: pd.Timestamp,
     factor_panel: pd.DataFrame,
     returns: pd.DataFrame,
@@ -343,7 +343,7 @@ def _build_result_dict(
     return result
 
 
-def neutralize_factor(  # noqa: PLR0913
+def neutralize_factor(
     factor_panel: pd.DataFrame,
     returns: pd.DataFrame,
     close: pd.DataFrame,

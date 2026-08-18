@@ -25,6 +25,7 @@
   report.md
   manifest.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -43,20 +44,20 @@ _SCRIPTS_DIR = _REPO_ROOT / "scripts" / "debug"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from eval_jincang_strict import (  # type: ignore  # noqa: E402
+from eval_jincang_strict import (  # type: ignore
     ALPHA_FUNCS,
     load_stock_ohlcv,
     panel_to_close_volume,
 )
 
-from analysis_v2.cli_commands.etf import (  # noqa: E402
+from analysis_v2.cli_commands.etf import (
     _load_hs300_pit,
     _load_index_pit,
     _merge_pit,
 )
-from analysis_v2.core.config import TEMP_DIR  # noqa: E402
-from analysis_v2.core.run_context import init_run_context  # noqa: E402
-from analysis_v2.evaluation.statistics.facade import FactorEval  # noqa: E402
+from analysis_v2.core.config import TEMP_DIR
+from analysis_v2.core.run_context import init_run_context
+from analysis_v2.evaluation.statistics.facade import FactorEval
 
 
 def quarter_of(date_str: str) -> str:
@@ -97,7 +98,9 @@ def compute_quarterly_rolling_ic(
         for d_str, syms in universe_set.items():
             # 找到该月对应的交易日 (>=d_str 的下一交易日)
             ts = pd.to_datetime(d_str)
-            month_dates = a.index[(a.index >= ts) & (a.index < ts + pd.Timedelta(days=32))]
+            month_dates = a.index[
+                (a.index >= ts) & (a.index < ts + pd.Timedelta(days=32))
+            ]
             for d in month_dates:
                 mask_df.loc[d, list(syms)] = 1.0
         a = a.where(mask_df == 1.0, np.nan)
@@ -122,15 +125,17 @@ def compute_quarterly_rolling_ic(
         ir = float(mean_ic / std_ic * np.sqrt(len(ics))) if std_ic > 0 else 0.0
         t_stat = float(sp_stats.ttest_1samp(ics, 0)[0]) if len(ics) > 1 else 0.0
         p_val = float(sp_stats.ttest_1samp(ics, 0)[1]) if len(ics) > 1 else 1.0
-        rows.append({
-            "quarter": quarter_str,
-            "n_days": len(ics),
-            "mean_ic": mean_ic,
-            "std_ic": std_ic,
-            "ir": ir,
-            "t_stat": t_stat,
-            "p_value": p_val,
-        })
+        rows.append(
+            {
+                "quarter": quarter_str,
+                "n_days": len(ics),
+                "mean_ic": mean_ic,
+                "std_ic": std_ic,
+                "ir": ir,
+                "t_stat": t_stat,
+                "p_value": p_val,
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -149,7 +154,9 @@ def compute_alpha_decay(
         mask_df = pd.DataFrame(0.0, index=a.index, columns=a.columns)
         for d_str, syms in universe_set.items():
             ts = pd.to_datetime(d_str)
-            month_dates = a.index[(a.index >= ts) & (a.index < ts + pd.Timedelta(days=32))]
+            month_dates = a.index[
+                (a.index >= ts) & (a.index < ts + pd.Timedelta(days=32))
+            ]
             for d in month_dates:
                 mask_df.loc[d, list(syms)] = 1.0
         a = a.where(mask_df == 1.0, np.nan)
@@ -173,8 +180,8 @@ def estimate_halflife(decay_df: pd.DataFrame) -> float | None:
     half_threshold = ic1 * 0.5
     below = np.where(ics <= half_threshold)[0]
     if len(below) == 0:
-        return float(len(ics))   # 整段都没衰减到一半 → 半衰期 > max_lag
-    return float(below[0] + 1)   # lag 从 1 开始
+        return float(len(ics))  # 整段都没衰减到一半 → 半衰期 > max_lag
+    return float(below[0] + 1)  # lag 从 1 开始
 
 
 def main(start="2020-01-01", end="2026-06-30", horizon: int = 10, max_lag: int = 30):
@@ -190,7 +197,9 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10, max_lag: int =
     hs300_pit = _load_hs300_pit(conn)
     zz500_pit = _load_index_pit(conn, "000905.SH")
     wide_pit = _merge_pit(hs300_pit, zz500_pit) if zz500_pit else hs300_pit
-    print(f"[n1.1] wide (hs300_zz500) PIT: {len(wide_pit)} dates [{time.time()-t0:.0f}s]")
+    print(
+        f"[n1.1] wide (hs300_zz500) PIT: {len(wide_pit)} dates [{time.time() - t0:.0f}s]"
+    )
 
     all_syms: set[str] = set()
     for s in wide_pit.values():
@@ -198,18 +207,21 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10, max_lag: int =
     print(f"[n1.1] union of symbols: {len(all_syms)}")
 
     panel = load_stock_ohlcv(conn, list(all_syms), "2019-06-01", end, min_obs=120)
-    print(f"[n1.1] OHLCV panel={panel.shape} [{time.time()-t0:.0f}s]")
+    print(f"[n1.1] OHLCV panel={panel.shape} [{time.time() - t0:.0f}s]")
     conn.close()
 
     stock_close, stock_volume = panel_to_close_volume(panel)
     # 切到 [start, end]
-    mask = (stock_close.index >= pd.Timestamp(start)) & (stock_close.index <= pd.Timestamp(end))
+    mask = (stock_close.index >= pd.Timestamp(start)) & (
+        stock_close.index <= pd.Timestamp(end)
+    )
     stock_close = stock_close.loc[mask]
     stock_volume = stock_volume.loc[mask]
     print(f"[n1.1] stock_close={stock_close.shape}")
 
     # 算 4 个核心 alpha: vpt20 (baseline), pv_comp (升级候选), mom20 (内嵌), rev20d (反转对照)
     alpha_to_run = ["vpt20", "pv_comp", "mom20_", "rev20d"]
+
     # mom20 不在 ALPHA_FUNCS, 单独造
     def alpha_mom20(stock_close, stock_volume):
         return stock_close.pct_change(20).rank(axis=1, pct=True).fillna(0.5)
@@ -230,7 +242,9 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10, max_lag: int =
     print(f"\n[n1.1] 季度 rolling IC (horizon={horizon}d) ...")
     quarterly_dfs = []
     for label, asc in alpha_panels.items():
-        q_df = compute_quarterly_rolling_ic(asc, stock_close, horizon=horizon, universe_set=wide_pit)
+        q_df = compute_quarterly_rolling_ic(
+            asc, stock_close, horizon=horizon, universe_set=wide_pit
+        )
         if q_df.empty:
             print(f"  {label}: empty")
             continue
@@ -242,8 +256,10 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10, max_lag: int =
         full_ir = float(np.mean(q_df["ir"]))
         n_q = len(q_df)
         pos_q = int((q_df["ir"] > 0).sum())
-        print(f"  {label}: {n_q} quarters, mean IC={full_mean:.4f}, mean IR={full_ir:.4f}, "
-              f"IR>0 在 {pos_q}/{n_q} 季度")
+        print(
+            f"  {label}: {n_q} quarters, mean IC={full_mean:.4f}, mean IR={full_ir:.4f}, "
+            f"IR>0 在 {pos_q}/{n_q} 季度"
+        )
     if quarterly_dfs:
         quarterly_df = pd.concat(quarterly_dfs, ignore_index=True)
     else:
@@ -254,7 +270,9 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10, max_lag: int =
     print(f"\n[n1.2] alpha 衰减 (max_lag={max_lag}d) ...")
     decay_dfs = []
     for label, asc in alpha_panels.items():
-        d_df = compute_alpha_decay(asc, stock_close, max_lag=max_lag, universe_set=wide_pit)
+        d_df = compute_alpha_decay(
+            asc, stock_close, max_lag=max_lag, universe_set=wide_pit
+        )
         if d_df.empty:
             print(f"  {label}: empty")
             continue
@@ -267,8 +285,10 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10, max_lag: int =
         ic5 = float(d_df["ic_mean"].iloc[4]) if len(d_df) >= 5 else float("nan")
         ic10 = float(d_df["ic_mean"].iloc[9]) if len(d_df) >= 10 else float("nan")
         ic20 = float(d_df["ic_mean"].iloc[19]) if len(d_df) >= 20 else float("nan")
-        print(f"  {label}: IC@1d={ic1:.4f}, @5d={ic5:.4f}, @10d={ic10:.4f}, @20d={ic20:.4f}, "
-              f"半衰期≈{hl}")
+        print(
+            f"  {label}: IC@1d={ic1:.4f}, @5d={ic5:.4f}, @10d={ic10:.4f}, @20d={ic20:.4f}, "
+            f"半衰期≈{hl}"
+        )
     if decay_dfs:
         decay_df = pd.concat(decay_dfs, ignore_index=True)
     else:
@@ -277,16 +297,22 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10, max_lag: int =
 
     # ── 报告 ──
     write_report(quarterly_df, decay_df, alpha_panels.keys(), out_dir, horizon, max_lag)
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "universe": "hs300_zz500_pit",
-        "horizon_ic_days": horizon,
-        "max_lag_decay": max_lag,
-        "alphas": list(alpha_panels.keys()),
-        "n_quarters_total": len(quarterly_df) if not quarterly_df.empty else 0,
-        "is_period": "2020-01-01 ~ 2023-12-31",
-        "oos_period": "2024-01-01 ~ 2026-06-30",
-    }, indent=2), encoding="utf-8")
-    print(f"\n[n1.1] DONE, out_dir={out_dir}, total time={time.time()-t0:.0f}s")
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "universe": "hs300_zz500_pit",
+                "horizon_ic_days": horizon,
+                "max_lag_decay": max_lag,
+                "alphas": list(alpha_panels.keys()),
+                "n_quarters_total": len(quarterly_df) if not quarterly_df.empty else 0,
+                "is_period": "2020-01-01 ~ 2023-12-31",
+                "oos_period": "2024-01-01 ~ 2026-06-30",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"\n[n1.1] DONE, out_dir={out_dir}, total time={time.time() - t0:.0f}s")
 
 
 def write_report(
@@ -325,14 +351,20 @@ def write_report(
             md.append(f"| {q} | {vals} |")
 
         md.append("\n## 4. 季度 IC > 0 比例 & 显著性\n")
-        agg = quarterly_df.groupby("alpha").agg(
-            n_quarters=("quarter", "count"),
-            mean_ic=("mean_ic", "mean"),
-            mean_ir=("ir", "mean"),
-            pos_quarters=("ir", lambda x: int((x > 0).sum())),
-            sig_quarters=("p_value", lambda x: int((x < 0.05).sum())),
-        ).reset_index()
-        md.append("| alpha | n_quarters | mean IC | mean IR | IR>0 季度数 | p<.05 季度数 |")
+        agg = (
+            quarterly_df.groupby("alpha")
+            .agg(
+                n_quarters=("quarter", "count"),
+                mean_ic=("mean_ic", "mean"),
+                mean_ir=("ir", "mean"),
+                pos_quarters=("ir", lambda x: int((x > 0).sum())),
+                sig_quarters=("p_value", lambda x: int((x < 0.05).sum())),
+            )
+            .reset_index()
+        )
+        md.append(
+            "| alpha | n_quarters | mean IC | mean IR | IR>0 季度数 | p<.05 季度数 |"
+        )
         md.append("|---|---:|---:|---:|---:|---:|")
         for _, r in agg.iterrows():
             md.append(
@@ -363,11 +395,17 @@ def write_report(
             ic20 = float(sub["ic_mean"].iloc[19]) if len(sub) >= 20 else float("nan")
             hl = estimate_halflife(sub)
             hl_str = f"{hl:.0f}" if hl is not None else "n/a"
-            md.append(f"| {a} | {ic1:.4f} | {ic5:.4f} | {ic10:.4f} | {ic20:.4f} | {hl_str} |")
+            md.append(
+                f"| {a} | {ic1:.4f} | {ic5:.4f} | {ic10:.4f} | {ic20:.4f} | {hl_str} |"
+            )
 
     # ── 关键结论 ──
     md.append("\n## 7. 关键判定 (vs vpt20 baseline)\n")
-    if not quarterly_df.empty and "vpt20" in quarterly_df.alpha.unique() and "pv_comp" in quarterly_df.alpha.unique():
+    if (
+        not quarterly_df.empty
+        and "vpt20" in quarterly_df.alpha.unique()
+        and "pv_comp" in quarterly_df.alpha.unique()
+    ):
         v20 = quarterly_df[quarterly_df.alpha == "vpt20"].sort_values("quarter")
         pv = quarterly_df[quarterly_df.alpha == "pv_comp"].sort_values("quarter")
         v20_mean_ic = float(v20["mean_ic"].mean())
@@ -379,30 +417,54 @@ def write_report(
         v20_n = len(v20)
         pv_n = len(pv)
 
-        md.append(f"- 平均季度 IC: vpt20={v20_mean_ic:.4f} vs pv_comp={pv_mean_ic:.4f} "
-                  f"(Δ={pv_mean_ic - v20_mean_ic:+.4f})")
-        md.append(f"- 平均季度 IR: vpt20={v20_mean_ir:.3f} vs pv_comp={pv_mean_ir:.3f} "
-                  f"(Δ={pv_mean_ir - v20_mean_ir:+.3f})")
-        md.append(f"- IR>0 季度占比: vpt20={v20_pos}/{v20_n} ({v20_pos/v20_n:.0%}) "
-                  f"vs pv_comp={pv_pos}/{pv_n} ({pv_pos/pv_n:.0%})")
+        md.append(
+            f"- 平均季度 IC: vpt20={v20_mean_ic:.4f} vs pv_comp={pv_mean_ic:.4f} "
+            f"(Δ={pv_mean_ic - v20_mean_ic:+.4f})"
+        )
+        md.append(
+            f"- 平均季度 IR: vpt20={v20_mean_ir:.3f} vs pv_comp={pv_mean_ir:.3f} "
+            f"(Δ={pv_mean_ir - v20_mean_ir:+.3f})"
+        )
+        md.append(
+            f"- IR>0 季度占比: vpt20={v20_pos}/{v20_n} ({v20_pos / v20_n:.0%}) "
+            f"vs pv_comp={pv_pos}/{pv_n} ({pv_pos / pv_n:.0%})"
+        )
         if pv_mean_ir > v20_mean_ir and pv_pos / pv_n > v20_pos / v20_n:
-            md.append("- **N1.1 PASS**: pv_comp 季度 IC/IR 结构上优于 vpt20, 可继续 N1.2 衰减验证")
+            md.append(
+                "- **N1.1 PASS**: pv_comp 季度 IC/IR 结构上优于 vpt20, 可继续 N1.2 衰减验证"
+            )
         elif abs(pv_mean_ir - v20_mean_ir) < 0.10:
-            md.append("- **N1.1 弱平**: pv_comp 与 vpt20 季度 IC/IR 接近, 无明显 alpha 升级")
+            md.append(
+                "- **N1.1 弱平**: pv_comp 与 vpt20 季度 IC/IR 接近, 无明显 alpha 升级"
+            )
         else:
             md.append("- **N1.1 FAIL**: pv_comp 季度 IC/IR 不优于 vpt20, 升级证伪")
 
-    if not decay_df.empty and "vpt20" in decay_df.alpha.unique() and "pv_comp" in decay_df.alpha.unique():
-        v20_hl = estimate_halflife(decay_df[decay_df.alpha == "vpt20"].sort_values("lag"))
-        pv_hl = estimate_halflife(decay_df[decay_df.alpha == "pv_comp"].sort_values("lag"))
+    if (
+        not decay_df.empty
+        and "vpt20" in decay_df.alpha.unique()
+        and "pv_comp" in decay_df.alpha.unique()
+    ):
+        v20_hl = estimate_halflife(
+            decay_df[decay_df.alpha == "vpt20"].sort_values("lag")
+        )
+        pv_hl = estimate_halflife(
+            decay_df[decay_df.alpha == "pv_comp"].sort_values("lag")
+        )
         md.append(f"\n- 半衰期: vpt20≈{v20_hl:.0f}d vs pv_comp≈{pv_hl:.0f}d")
         if pv_hl is not None and v20_hl is not None:
             if pv_hl >= 10 and pv_hl >= v20_hl:
-                md.append("- **N1.2 PASS**: pv_comp 半衰期 ≥ 10d 且 ≥ vpt20, 信号持续信息量足够")
+                md.append(
+                    "- **N1.2 PASS**: pv_comp 半衰期 ≥ 10d 且 ≥ vpt20, 信号持续信息量足够"
+                )
             elif pv_hl >= 10:
-                md.append(f"- **N1.2 部分 PASS**: pv_comp 半衰期 ≥ 10d, 但短于 vpt20 ({v20_hl:.0f}d)")
+                md.append(
+                    f"- **N1.2 部分 PASS**: pv_comp 半衰期 ≥ 10d, 但短于 vpt20 ({v20_hl:.0f}d)"
+                )
             else:
-                md.append(f"- **N1.2 FAIL**: pv_comp 半衰期 < 10d ({pv_hl:.0f}d), 与 D=10 持有期错配")
+                md.append(
+                    f"- **N1.2 FAIL**: pv_comp 半衰期 < 10d ({pv_hl:.0f}d), 与 D=10 持有期错配"
+                )
 
     (out_dir / "report.md").write_text("\n".join(md), encoding="utf-8")
 
@@ -411,7 +473,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--start", default="2020-01-01")
     p.add_argument("--end", default="2026-06-30")
-    p.add_argument("--horizon", type=int, default=10, help="季度 IC 用的 forward horizon (d)")
+    p.add_argument(
+        "--horizon", type=int, default=10, help="季度 IC 用的 forward horizon (d)"
+    )
     p.add_argument("--max-lag", type=int, default=30, help="衰减曲线最大 lag (d)")
     args = p.parse_args()
     main(args.start, args.end, args.horizon, args.max_lag)

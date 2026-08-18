@@ -111,9 +111,7 @@ def main() -> None:
         default=str(DEFAULT_BASE),
         help=f"market_data 根目录（默认: {DEFAULT_BASE}）",
     )
-    parser.add_argument(
-        "--dry-run", action="store_true", help="预览不执行"
-    )
+    parser.add_argument("--dry-run", action="store_true", help="预览不执行")
     args = parser.parse_args()
 
     base = Path(args.base)
@@ -133,12 +131,17 @@ def main() -> None:
         total["errors"] += stats["errors"]
         logger.info(
             "%s: merged=%d skipped=%d errors=%d",
-            table, stats["merged"], stats["skipped"], stats["errors"],
+            table,
+            stats["merged"],
+            stats["skipped"],
+            stats["errors"],
         )
 
     logger.info(
         "总计: merged=%d skipped=%d errors=%d",
-        total["merged"], total["skipped"], total["errors"],
+        total["merged"],
+        total["skipped"],
+        total["errors"],
     )
     if args.dry_run:
         logger.info("（dry-run 模式，未执行任何写入）")

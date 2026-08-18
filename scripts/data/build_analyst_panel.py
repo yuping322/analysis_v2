@@ -13,6 +13,7 @@
   data_cache/temp/evaluation/market_analysis/analyst_panel.csv
   columns: [date, symbol, change_ratio, forecast_type, period, announce_date]
 """
+
 from __future__ import annotations
 
 import glob
@@ -58,14 +59,18 @@ def load_forecasts() -> pd.DataFrame:
     )
     full = full.rename(columns={"change_ratio_lower": "change_ratio"})
     logger.info("有效预测: %d 行, %d 唯一 symbol", len(full), full["symbol"].nunique())
-    return full[["symbol", "announce_date", "period", "forecast_type", "change_ratio"]].reset_index(drop=True)
+    return full[
+        ["symbol", "announce_date", "period", "forecast_type", "change_ratio"]
+    ].reset_index(drop=True)
 
 
 def load_calendar() -> pd.DatetimeIndex:
     df = pd.read_csv(MERGED_DAILY, usecols=["date"])
     df["date"] = pd.to_datetime(df["date"])
     cal = pd.DatetimeIndex(sorted(df["date"].unique()))
-    logger.info("交易日历: %s → %s (%d 天)", cal.min().date(), cal.max().date(), len(cal))
+    logger.info(
+        "交易日历: %s → %s (%d 天)", cal.min().date(), cal.max().date(), len(cal)
+    )
     return cal
 
 
@@ -100,7 +105,9 @@ def build_panel(forecasts: pd.DataFrame, calendar: pd.DatetimeIndex) -> pd.DataF
         panel_parts.append(merged)
 
     panel = pd.concat(panel_parts, ignore_index=True)
-    return panel[["date", "symbol", "announce_date", "period", "forecast_type", "change_ratio"]]
+    return panel[
+        ["date", "symbol", "announce_date", "period", "forecast_type", "change_ratio"]
+    ]
 
 
 def main() -> int:

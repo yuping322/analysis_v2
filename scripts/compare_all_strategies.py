@@ -74,59 +74,80 @@ def make_synthetic_panels(
     log_ret = rng.randn(n_dates, n_stocks) * 0.015
     close = pd.DataFrame(
         100.0 * np.exp(np.cumsum(log_ret, axis=0)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     high = close * (1.0 + rng.uniform(0.005, 0.03, (n_dates, n_stocks)))
     low = close * (1.0 - rng.uniform(0.005, 0.03, (n_dates, n_stocks)))
     volume = pd.DataFrame(
         rng.lognormal(14, 1.0, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     ).astype(float)
     amount = volume * close / 10.0
     pb = pd.DataFrame(
         rng.uniform(0.5, 5.0, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     circ_mv = pd.DataFrame(
         rng.uniform(1e8, 1e11, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     turnover_rate_f = pd.DataFrame(
         rng.uniform(0.0, 0.3, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     large_net_inflow = pd.DataFrame(
         rng.randn(n_dates, n_stocks) * 1e7,
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
     close_index = pd.Series(
         5000.0 * np.exp(np.cumsum(rng.randn(n_dates) * 0.005)),
-        index=dates, name="index",
+        index=dates,
+        name="index",
     )
     n_industries = 10
-    industry_df = pd.DataFrame({
-        "symbol": [s.lower() for s in symbols],
-        "industry_code": [f"ind_{i}" for i in rng.randint(0, n_industries, size=n_stocks)],
-    })
+    industry_df = pd.DataFrame(
+        {
+            "symbol": [s.lower() for s in symbols],
+            "industry_code": [
+                f"ind_{i}" for i in rng.randint(0, n_industries, size=n_stocks)
+            ],
+        }
+    )
     pe = pd.DataFrame(
         rng.uniform(5.0, 50.0, (n_dates, n_stocks)),
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
 
     return {
-        "close": close, "high": high, "low": low,
-        "volume": volume, "amount": amount,
-        "pb": pb, "circ_mv": circ_mv, "turnover_rate_f": turnover_rate_f,
+        "close": close,
+        "high": high,
+        "low": low,
+        "volume": volume,
+        "amount": amount,
+        "pb": pb,
+        "circ_mv": circ_mv,
+        "turnover_rate_f": turnover_rate_f,
         "large_net_inflow": large_net_inflow,
-        "close_index": close_index, "industry_df": industry_df,
-        "pe": pe, "pe_ratio": pe * 0.95,
+        "close_index": close_index,
+        "industry_df": industry_df,
+        "pe": pe,
+        "pe_ratio": pe * 0.95,
         "dv_ttm": pd.DataFrame(
             rng.uniform(0.0, 0.05, (n_dates, n_stocks)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         ),
         "market_cap": pd.DataFrame(
             rng.uniform(1e10, 1e12, (n_dates, n_stocks)),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         ),
     }
 
@@ -136,13 +157,41 @@ def make_synthetic_panels(
 # ═════════════════════════════════════════════════════════════════════════
 
 JQ_REFERENCE_RESULTS: dict[str, dict] = {
-    "north_smart_money_hs300": {"total_return": 0.2460, "period": "2.5月", "rating": "★★★★★"},
-    "quantgpt_v3_real_csi1000": {"total_return": 0.2438, "period": "1年", "rating": "★★★★★"},
-    "quantgpt_v3_real_hs300": {"total_return": 0.1085, "period": "1年", "rating": "★★★★"},
-    "money_flow_dominant_csi1000": {"total_return": 0.1707, "period": "2.5月", "rating": "★★★★"},
-    "final_alpha_v7_csi1000": {"total_return": 0.2127, "period": "2.5月", "rating": "★★★★"},
-    "high_sharpe_csi500": {"total_return": 0.1531, "period": "2.5月", "rating": "⚠️ 候选"},
-    "high_return_csi1000": {"total_return": 0.0777, "period": "2.5月", "rating": "⚠️ 候选"},
+    "north_smart_money_hs300": {
+        "total_return": 0.2460,
+        "period": "2.5月",
+        "rating": "★★★★★",
+    },
+    "quantgpt_v3_real_csi1000": {
+        "total_return": 0.2438,
+        "period": "1年",
+        "rating": "★★★★★",
+    },
+    "quantgpt_v3_real_hs300": {
+        "total_return": 0.1085,
+        "period": "1年",
+        "rating": "★★★★",
+    },
+    "money_flow_dominant_csi1000": {
+        "total_return": 0.1707,
+        "period": "2.5月",
+        "rating": "★★★★",
+    },
+    "final_alpha_v7_csi1000": {
+        "total_return": 0.2127,
+        "period": "2.5月",
+        "rating": "★★★★",
+    },
+    "high_sharpe_csi500": {
+        "total_return": 0.1531,
+        "period": "2.5月",
+        "rating": "⚠️ 候选",
+    },
+    "high_return_csi1000": {
+        "total_return": 0.0777,
+        "period": "2.5月",
+        "rating": "⚠️ 候选",
+    },
     "month_end_effect": {"total_return": 0.1840, "period": "2.5月", "rating": "⚠️ 候选"},
 }
 
@@ -164,31 +213,51 @@ def run_comparison(
     total_t0 = time.time()
 
     # Step 1: Compute JQ factors
-    logger.info("\n  Step 1: Computing %d JQ factors...", len(compute_jq_factor_panels.__code__.co_consts))
+    logger.info(
+        "\n  Step 1: Computing %d JQ factors...",
+        len(compute_jq_factor_panels.__code__.co_consts),
+    )
     t0 = time.time()
     jq_factors = compute_jq_factor_panels(panels)
-    logger.info("  → JQ factors: %d panels computed in %.1fs", len(jq_factors), time.time() - t0)
+    logger.info(
+        "  → JQ factors: %d panels computed in %.1fs", len(jq_factors), time.time() - t0
+    )
 
     # Step 2: Compute strategy B factors
     logger.info("\n  Step 2: Computing strategy B factors...")
     t0 = time.time()
     sb_factors = compute_all_factors_b(panels)
-    logger.info("  → Strategy B factors: %d panels computed in %.1fs", len(sb_factors), time.time() - t0)
+    logger.info(
+        "  → Strategy B factors: %d panels computed in %.1fs",
+        len(sb_factors),
+        time.time() - t0,
+    )
 
     # Step 3: Compute baseline factors (strategy_a + production stubs)
     logger.info("\n  Step 3: Computing baseline + production factors...")
     t0 = time.time()
     bl_factors = compute_baseline_factor_panels(panels)
-    logger.info("  → Baseline factors: %d panels computed in %.1fs", len(bl_factors), time.time() - t0)
+    logger.info(
+        "  → Baseline factors: %d panels computed in %.1fs",
+        len(bl_factors),
+        time.time() - t0,
+    )
 
     # Step 4: Merge all factor panels
     factor_panels = dict(jq_factors)
     factor_panels.update(sb_factors)
     factor_panels.update(bl_factors)
     stubs = sum(1 for k in bl_factors if k.startswith("prod_"))
-    logger.info("\n  Step 4: Total factor panels: %d (%d real + %d prod stubs)", len(factor_panels), len(factor_panels) - stubs, stubs)
+    logger.info(
+        "\n  Step 4: Total factor panels: %d (%d real + %d prod stubs)",
+        len(factor_panels),
+        len(factor_panels) - stubs,
+        stubs,
+    )
     # Step 5: Run compare_all
-    logger.info("\n  Step 5: Running compare_all for %d strategies...", len(ALL_STRATEGIES))
+    logger.info(
+        "\n  Step 5: Running compare_all for %d strategies...", len(ALL_STRATEGIES)
+    )
     t0 = time.time()
     results = compare_all(
         close=panels["close"],
@@ -203,7 +272,11 @@ def run_comparison(
     logger.info("  → compare_all: %.1fs", time.time() - t0)
 
     n_strats = sum(1 for k in results if k != "_ic_meta")
-    logger.info("\n  ✅ Total: %d strategies compared in %.1fs", n_strats, time.time() - total_t0)
+    logger.info(
+        "\n  ✅ Total: %d strategies compared in %.1fs",
+        n_strats,
+        time.time() - total_t0,
+    )
 
     return results
 
@@ -228,7 +301,9 @@ def build_comparison_report(
     lines.append("# 全部策略对比结果\n")
     lines.append(f"**生成时间**: {datetime.now().isoformat()}")
     lines.append(f"**总策略数**: {df['strategy'].nunique() if not df.empty else 0}")
-    lines.append(f"**总行数(策略×周期×调仓)**: {len(df)} (过滤掉 {before - len(df)} 个空周期)\n")
+    lines.append(
+        f"**总行数(策略×周期×调仓)**: {len(df)} (过滤掉 {before - len(df)} 个空周期)\n"
+    )
 
     if df.empty:
         lines.append("> ⚠️ 无结果。可能原因：无可用因子数据、所有策略的因子依赖缺失。")
@@ -240,7 +315,9 @@ def build_comparison_report(
         lines.append("| 策略 | JQ收益 | 周期 | 评级 |")
         lines.append("|---|---:|---:|---:|")
         for sname, meta in sorted(jq_ref.items(), key=lambda x: -x[1]["total_return"]):
-            lines.append(f"| {sname} | {meta['total_return']:+.2%} | {meta['period']} | {meta['rating']} |")
+            lines.append(
+                f"| {sname} | {meta['total_return']:+.2%} | {meta['period']} | {meta['rating']} |"
+            )
         lines.append("")
 
     # ── By Period × Rebalance ────────────────────────────────────────
@@ -254,15 +331,29 @@ def build_comparison_report(
 
         # Top 10
         top10 = grp.sort_values("total_return", ascending=False).head(10)
-        cols = ["strategy", "total_return", "annual_return", "sharpe_ratio",
-                "max_drawdown", "calmar_ratio", "win_rate", "avg_turnover"]
+        cols = [
+            "strategy",
+            "total_return",
+            "annual_return",
+            "sharpe_ratio",
+            "max_drawdown",
+            "calmar_ratio",
+            "win_rate",
+            "avg_turnover",
+        ]
         present = [c for c in cols if c in top10.columns]
         top10_pretty = top10[present].copy()
-        top10_pretty["total_return"] = top10_pretty["total_return"].map("{:+.2%}".format)
+        top10_pretty["total_return"] = top10_pretty["total_return"].map(
+            "{:+.2%}".format
+        )
         if "annual_return" in present:
-            top10_pretty["annual_return"] = top10_pretty["annual_return"].map("{:+.2%}".format)
+            top10_pretty["annual_return"] = top10_pretty["annual_return"].map(
+                "{:+.2%}".format
+            )
         if "max_drawdown" in present:
-            top10_pretty["max_drawdown"] = top10_pretty["max_drawdown"].map("{:.2%}".format)
+            top10_pretty["max_drawdown"] = top10_pretty["max_drawdown"].map(
+                "{:.2%}".format
+            )
         lines.append("**Top 10**:\n")
         lines.append(top10_pretty.to_markdown(index=False))
         lines.append("")
@@ -270,11 +361,17 @@ def build_comparison_report(
         # Bottom 5
         bottom5 = grp.sort_values("total_return").head(5)
         bottom5_pretty = bottom5[present].copy()
-        bottom5_pretty["total_return"] = bottom5_pretty["total_return"].map("{:+.2%}".format)
+        bottom5_pretty["total_return"] = bottom5_pretty["total_return"].map(
+            "{:+.2%}".format
+        )
         if "annual_return" in present:
-            bottom5_pretty["annual_return"] = bottom5_pretty["annual_return"].map("{:+.2%}".format)
+            bottom5_pretty["annual_return"] = bottom5_pretty["annual_return"].map(
+                "{:+.2%}".format
+            )
         if "max_drawdown" in present:
-            bottom5_pretty["max_drawdown"] = bottom5_pretty["max_drawdown"].map("{:.2%}".format)
+            bottom5_pretty["max_drawdown"] = bottom5_pretty["max_drawdown"].map(
+                "{:.2%}".format
+            )
         lines.append("**Bottom 5**:\n")
         lines.append(bottom5_pretty.to_markdown(index=False))
         lines.append("")
@@ -282,22 +379,32 @@ def build_comparison_report(
         # All strategy ranks
         all_sorted = grp.sort_values("total_return", ascending=False)
         all_sorted_pretty = all_sorted[present].copy()
-        all_sorted_pretty["total_return"] = all_sorted_pretty["total_return"].map("{:+.2%}".format)
+        all_sorted_pretty["total_return"] = all_sorted_pretty["total_return"].map(
+            "{:+.2%}".format
+        )
         if "annual_return" in present:
-            all_sorted_pretty["annual_return"] = all_sorted_pretty["annual_return"].map("{:+.2%}".format)
+            all_sorted_pretty["annual_return"] = all_sorted_pretty["annual_return"].map(
+                "{:+.2%}".format
+            )
         if "max_drawdown" in present:
-            all_sorted_pretty["max_drawdown"] = all_sorted_pretty["max_drawdown"].map("{:.2%}".format)
+            all_sorted_pretty["max_drawdown"] = all_sorted_pretty["max_drawdown"].map(
+                "{:.2%}".format
+            )
         lines.append(f"**完整排名 ({n_strats} 策略)**:\n")
         lines.append(all_sorted_pretty.to_markdown(index=False))
         lines.append("")
 
     # ── Aggregate Summary ────────────────────────────────────────────
     lines.append("## 聚合汇总\n")
-    pivot = df.pivot_table(
-        index="strategy",
-        values=["total_return", "sharpe_ratio"],
-        aggfunc="mean",
-    ).round(4).sort_values("total_return", ascending=False)
+    pivot = (
+        df.pivot_table(
+            index="strategy",
+            values=["total_return", "sharpe_ratio"],
+            aggfunc="mean",
+        )
+        .round(4)
+        .sort_values("total_return", ascending=False)
+    )
     lines.append(pivot.to_markdown())
     lines.append("")
 
@@ -317,10 +424,12 @@ def build_comparison_report(
                     "mean_sharpe": reb_df["sharpe_ratio"].mean(),
                     "median_sharpe": reb_df["sharpe_ratio"].median(),
                 }
-                lines.append(f"- **{reb}**: {stats['strategy_count']}策略, "
-                             f"收益范围 {stats['worst_return']:+.2%} ~ {stats['best_return']:+.2%}, "
-                             f"中位收益 {stats['median_return']:+.2%}, "
-                             f"平均夏普 {stats['mean_sharpe']:.3f}")
+                lines.append(
+                    f"- **{reb}**: {stats['strategy_count']}策略, "
+                    f"收益范围 {stats['worst_return']:+.2%} ~ {stats['best_return']:+.2%}, "
+                    f"中位收益 {stats['median_return']:+.2%}, "
+                    f"平均夏普 {stats['mean_sharpe']:.3f}"
+                )
             lines.append("")
 
     # IC summary if available
@@ -329,13 +438,15 @@ def build_comparison_report(
         ic_rows = []
         for fname, metrics in sorted(results["_ic_meta"].items()):
             cat = JQ_FACTOR_CATEGORIES.get(fname, "UNKNOWN")
-            ic_rows.append({
-                "factor": fname,
-                "category": cat,
-                "ic_mean": metrics.get("ic_mean", 0),
-                "ic_ir": metrics.get("ic_ir", 0),
-                "positive_pct": metrics.get("ic_positive_pct", 0),
-            })
+            ic_rows.append(
+                {
+                    "factor": fname,
+                    "category": cat,
+                    "ic_mean": metrics.get("ic_mean", 0),
+                    "ic_ir": metrics.get("ic_ir", 0),
+                    "positive_pct": metrics.get("ic_positive_pct", 0),
+                }
+            )
         if ic_rows:
             ic_df = pd.DataFrame(ic_rows).sort_values("ic_mean", ascending=False)
             ic_df["ic_mean"] = ic_df["ic_mean"].map("{:+.4f}".format)
@@ -346,7 +457,9 @@ def build_comparison_report(
 
     # ── CSV/JSON summary ─────────────────────────────────────────────
     lines.append("## 原始数据\n")
-    lines.append("见同目录下 `results.json` (结构化数据) 和 `results.parquet` (DataFrame)。\n")
+    lines.append(
+        "见同目录下 `results.json` (结构化数据) 和 `results.parquet` (DataFrame)。\n"
+    )
 
     return "\n".join(lines)
 
@@ -361,50 +474,75 @@ def main():
         description="Compare ALL platform strategies (98 total) and produce comprehensive table",
     )
     parser.add_argument(
-        "--real-data", action="store_true",
+        "--real-data",
+        action="store_true",
         help="Load real market data from data_cache/market_data/",
     )
     parser.add_argument(
-        "--start", default="2024-01-01",
+        "--start",
+        default="2024-01-01",
         help="Start date (YYYY-MM-DD, default: 2024-01-01)",
     )
     parser.add_argument(
-        "--end", default="2024-12-31",
+        "--end",
+        default="2024-12-31",
         help="End date (YYYY-MM-DD, default: 2024-12-31)",
     )
     parser.add_argument(
-        "--top-k", type=int, default=30,
+        "--top-k",
+        type=int,
+        default=30,
         help="Top K stocks per rebalance (default: 30)",
     )
     parser.add_argument(
-        "--cost-bp", type=float, default=0.8,
+        "--cost-bp",
+        type=float,
+        default=0.8,
         help="Transaction cost in basis points (default: 0.8)",
     )
     parser.add_argument(
         "--group",
-        choices=["baseline", "new_factor", "single", "combined", "production",
-                 "legacy", "migrated_jq", "fusion", "all"],
+        choices=[
+            "baseline",
+            "new_factor",
+            "single",
+            "combined",
+            "production",
+            "legacy",
+            "migrated_jq",
+            "fusion",
+            "all",
+        ],
         default="all",
         help="策略组过滤 (默认 all)",
     )
     parser.add_argument(
-        "--rebalances", nargs="+", default=["5d", "10d", "20d"],
+        "--rebalances",
+        nargs="+",
+        default=["5d", "10d", "20d"],
         help="Rebalance frequencies (default: 5d 10d 20d)",
     )
     parser.add_argument(
-        "--include-ic", action="store_true",
+        "--include-ic",
+        action="store_true",
         help="Include factor IC analysis (adds ~50% compute time)",
     )
     parser.add_argument(
-        "--output-dir", type=str, default=None,
+        "--output-dir",
+        type=str,
+        default=None,
         help="Custom output directory (default: auto-managed temp dir)",
     )
     parser.add_argument(
-        "--dates", type=int, default=120,
+        "--dates",
+        type=int,
+        default=120,
         help="Number of synthetic dates (default: 120, only for synthetic data)",
     )
     parser.add_argument(
-        "--stocks", type=int, default=200,
+        "--stocks",
+        type=int,
+        default=200,
         help="Number of synthetic stocks (default: 200, only for synthetic data)",
     )
     args = parser.parse_args()
@@ -422,7 +560,10 @@ def main():
         output_dir = Path(args.output_dir)
     else:
         data_source = "real" if args.real_data else "synth"
-        output_dir = Path("data_cache/temp/research") / f"strategy_comparison_{data_source}_{timestamp}"
+        output_dir = (
+            Path("data_cache/temp/research")
+            / f"strategy_comparison_{data_source}_{timestamp}"
+        )
     output_dir.mkdir(parents=True, exist_ok=True)
     logger.info("Output directory: %s", output_dir)
 
@@ -433,7 +574,11 @@ def main():
         panels = load_raw_market_data(args.start, args.end, csi1000_only=False)
         logger.info("Data loaded: %d panels in %.1fs", len(panels), time.time() - t0)
     else:
-        logger.info("Generating synthetic data: %d dates × %d stocks...", args.dates, args.stocks)
+        logger.info(
+            "Generating synthetic data: %d dates × %d stocks...",
+            args.dates,
+            args.stocks,
+        )
         t0 = time.time()
         panels = make_synthetic_panels(n_dates=args.dates, n_stocks=args.stocks)
         logger.info("Panels created: %d panels in %.1fs", len(panels), time.time() - t0)
@@ -479,10 +624,13 @@ def main():
         "total_strategies": n_strats,
         "total_time_seconds": round(total_time, 1),
         "output_files": ["results.json", "results.parquet", "results.csv", "report.md"],
-        "git_sha": __import__("subprocess").check_output(
-            ["git", "rev-parse", "HEAD"], cwd=__import__("pathlib").Path(__file__).parent.parent,
-            text=True
-        ).strip(),
+        "git_sha": __import__("subprocess")
+        .check_output(
+            ["git", "rev-parse", "HEAD"],
+            cwd=__import__("pathlib").Path(__file__).parent.parent,
+            text=True,
+        )
+        .strip(),
     }
     with open(output_dir / "manifest.json", "w") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
@@ -491,7 +639,9 @@ def main():
     latest_dir = Path("data_cache/temp/strategy/compare_all_latest")
     latest_dir.mkdir(parents=True, exist_ok=True)
     (latest_dir / "path.txt").write_text(str(output_dir.resolve()))
-    (latest_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
+    (latest_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False)
+    )
     # latest index md
     idx = "# Compare-All Latest\n\n"
     idx += f"- run_id: `{output_dir.name}`\n"
@@ -506,13 +656,19 @@ def main():
     sep = "=" * 72
     print(f"\n{sep}")
     print("  策略对比完成")
-    print(f"  • {n_strats} 个策略 × {len(args.rebalances)} 种调仓频率 × {len(BT_PERIODS)} 个周期")
+    print(
+        f"  • {n_strats} 个策略 × {len(args.rebalances)} 种调仓频率 × {len(BT_PERIODS)} 个周期"
+    )
     print(f"  • 总用时: {total_time:.1f}s")
     if not df.empty:
         best = df.loc[df["total_return"].idxmax()]
-        print(f"  • 最佳策略: {best['strategy']} ({best['period']}/{best['rebalance']}) = {best['total_return']:+.2%}")
+        print(
+            f"  • 最佳策略: {best['strategy']} ({best['period']}/{best['rebalance']}) = {best['total_return']:+.2%}"
+        )
         worst = df.loc[df["total_return"].idxmin()]
-        print(f"  • 最差策略: {worst['strategy']} ({worst['period']}/{worst['rebalance']}) = {worst['total_return']:+.2%}")
+        print(
+            f"  • 最差策略: {worst['strategy']} ({worst['period']}/{worst['rebalance']}) = {worst['total_return']:+.2%}"
+        )
     print(f"  • 输出目录: {output_dir.resolve()}")
     print(f"{sep}\n")
 

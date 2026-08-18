@@ -12,7 +12,7 @@ from tests.fixtures_integration import sample_ohlcv_data
 
 def test_parse_simple_formula():
     expr = "(CLOSE - REF(CLOSE, 5)) / REF(CLOSE, 5)"
-    valid, errors, warnings = validate_formula(expr)
+    valid, errors, _warnings = validate_formula(expr)
     assert valid, f"Validation failed: {errors}"
     ast = compile_formula(expr)
     assert ast is not None

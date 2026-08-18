@@ -11,6 +11,7 @@ IS(2023-01-01 ~ 2024-06-30) vs OOS(2024-07-01 ~ 2025-12-31) 对比.
   - report.md    人读
   - manifest.json 审计
 """
+
 from __future__ import annotations
 
 import json
@@ -42,9 +43,9 @@ STOP_LOSS_RATIO = -0.12
 TRAILING_STOP_RATIO = -0.10
 SAFE_ZONE_REENTER = 0.005
 FULL_REBAL_INTERVAL = 21  # 21 个交易日全调
-MID_MONTH_OFFSET = 10     # 第 10 个交易日月中检查（v19 原始：mid-month）
-H52W_FLOOR = 252          # 52 周约 252 个交易日
-H52W_KEEP_RATIO = 0.50    # < 52w_high * 0.50 剔除
+MID_MONTH_OFFSET = 10  # 第 10 个交易日月中检查（v19 原始：mid-month）
+H52W_FLOOR = 252  # 52 周约 252 个交易日
+H52W_KEEP_RATIO = 0.50  # < 52w_high * 0.50 剔除
 
 # 因子权重（与原始 strategy.py 一致）
 W_MONEY_FLOW = 0.28
@@ -70,7 +71,7 @@ print(f"OUT: {OUT_DIR}", flush=True)
 
 # ── 1. Pool (akshare) ───────────────────────────────────────────────────
 print("[1/6] Loading CSI1000 pool via akshare ...", flush=True)
-import akshare as ak  # noqa: E402
+import akshare as ak
 
 idx_df = ak.index_stock_cons_csindex("000852")
 EXCHANGE_SUFFIX = {
@@ -80,7 +81,7 @@ EXCHANGE_SUFFIX = {
 }
 members = sorted(
     f"{c}{EXCHANGE_SUFFIX.get(e, '.sh')}"
-    for c, e in zip(idx_df["成分券代码"], idx_df["交易所"])
+    for c, e in zip(idx_df["成分券代码"], idx_df["交易所"], strict=False)
 )
 print(f"  Pool: {len(members)} members", flush=True)
 
@@ -131,7 +132,10 @@ for cand in sorted(IND_DIR.glob("fetch_date=*"), reverse=True):
     print(f"  Industry from {cand.name}: {len(industry_series)} rows", flush=True)
     break
 if industry_series.empty:
-    print("  WARN: industry mapping empty, MAX_PER_INDUSTRY will be ineffective", flush=True)
+    print(
+        "  WARN: industry mapping empty, MAX_PER_INDUSTRY will be ineffective",
+        flush=True,
+    )
 ind_map = industry_series.reindex(common).fillna("unknown")
 ind_overlap = int(ind_map.index.isin(common).sum())
 print(f"  Industry overlap with pool: {ind_overlap} / {len(common)}", flush=True)
@@ -175,7 +179,8 @@ if "atr_6" not in factor_panels:
     tr3 = (low - close.shift(1)).abs()
     tr = pd.DataFrame(
         np.maximum.reduce([tr1.values, tr2.values, tr3.values]),
-        index=close.index, columns=close.columns,
+        index=close.index,
+        columns=close.columns,
     )
     factor_panels["atr_6"] = tr.rolling(6).mean() / close
     print("  atr_6: computed fallback (SMA-6)", flush=True)
@@ -189,7 +194,10 @@ try:
             if len(ccols) >= 100:
                 pb = p[ccols].reindex(columns=common)
                 factor_panels["meta_value"] = -pb.rank(axis=1, pct=True)
-                print(f"  meta_value: from {pb_name} cache -> {len(ccols)} cols", flush=True)
+                print(
+                    f"  meta_value: from {pb_name} cache -> {len(ccols)} cols",
+                    flush=True,
+                )
                 break
 except Exception as e:
     print(f"  pbratio miss: {e}", flush=True)
@@ -209,7 +217,10 @@ try:
         if len(ccols) >= 50:
             factor_panels["residual_volatility"] = p[ccols].reindex(columns=common)
             rv_cols = len(ccols)
-            print(f"  residual_volatility: cached -> {rv_cols} cols (~{rv_cols/len(common)*100:.0f}%)", flush=True)
+            print(
+                f"  residual_volatility: cached -> {rv_cols} cols (~{rv_cols / len(common) * 100:.0f}%)",
+                flush=True,
+            )
 except Exception as e:
     print(f"  residual_volatility miss: {e}", flush=True)
 if "residual_volatility" not in factor_panels:
@@ -252,30 +263,80 @@ def build_composite(date_idx: pd.Index) -> pd.DataFrame:
     """v19 weighted composite: 仅当 total weight >= MIN_TOTAL_WEIGHT 才给分."""
     parts = []
     if "money_flow_20" in factor_panels:
-        parts.append(("money_flow", W_MONEY_FLOW, _quantile_rank_panel(factor_panels["money_flow_20"].loc[date_idx], reverse=False)))
+        parts.append(
+            (
+                "money_flow",
+                W_MONEY_FLOW,
+                _quantile_rank_panel(
+                    factor_panels["money_flow_20"].loc[date_idx], reverse=False
+                ),
+            )
+        )
     if "atr_6" in factor_panels:
-        parts.append(("atr", W_ATR, _quantile_rank_panel(factor_panels["atr_6"].loc[date_idx], reverse=True)))
+        parts.append(
+            (
+                "atr",
+                W_ATR,
+                _quantile_rank_panel(
+                    factor_panels["atr_6"].loc[date_idx], reverse=True
+                ),
+            )
+        )
     if "meta_value" in factor_panels:
-        parts.append(("pb", W_PB, _quantile_rank_panel(factor_panels["meta_value"].loc[date_idx], reverse=False)))
+        parts.append(
+            (
+                "pb",
+                W_PB,
+                _quantile_rank_panel(
+                    factor_panels["meta_value"].loc[date_idx], reverse=False
+                ),
+            )
+        )
     if "computed_davol" in factor_panels:
-        parts.append(("davol", W_DAVOL, _quantile_rank_panel(factor_panels["computed_davol"].loc[date_idx], reverse=True)))
+        parts.append(
+            (
+                "davol",
+                W_DAVOL,
+                _quantile_rank_panel(
+                    factor_panels["computed_davol"].loc[date_idx], reverse=True
+                ),
+            )
+        )
     if "residual_volatility" in factor_panels:
-        parts.append(("res", W_RESIDUAL, _quantile_rank_panel(factor_panels["residual_volatility"].loc[date_idx], reverse=True)))
+        parts.append(
+            (
+                "res",
+                W_RESIDUAL,
+                _quantile_rank_panel(
+                    factor_panels["residual_volatility"].loc[date_idx], reverse=True
+                ),
+            )
+        )
     if "vroc" in factor_panels:
-        parts.append(("vroc", W_VROC, _quantile_rank_panel(factor_panels["vroc"].loc[date_idx], reverse=False)))
+        parts.append(
+            (
+                "vroc",
+                W_VROC,
+                _quantile_rank_panel(
+                    factor_panels["vroc"].loc[date_idx], reverse=False
+                ),
+            )
+        )
 
     score = pd.DataFrame(0.0, index=date_idx, columns=common)
     total_w = pd.DataFrame(0.0, index=date_idx, columns=common)
     for _, w, rk in parts:
         score = score + w * rk
         total_w = total_w + w * rk.notna()
-    composite = score.where(total_w >= MIN_TOTAL_WEIGHT, np.nan)
-    return composite
+    return score.where(total_w >= MIN_TOTAL_WEIGHT, np.nan)
 
 
 composite_panel = build_composite(idx_dates)
-print(f"  Composite: {composite_panel.shape}, valid per day avg: "
-      f"{int(composite_panel.notna().sum(axis=1).mean())}", flush=True)
+print(
+    f"  Composite: {composite_panel.shape}, valid per day avg: "
+    f"{int(composite_panel.notna().sum(axis=1).mean())}",
+    flush=True,
+)
 
 
 # ── 6. Custom daily backtest with risk controls ─────────────────────────
@@ -291,8 +352,16 @@ def eligible_symbols(day_i: int, day_date: pd.Timestamp) -> list[str]:
     close_day = close.iloc[day_i]
     syms = close_day.index[close_day.notna() & (close_day > 0)]
     out = []
-    h52_high = high.iloc[max(0, day_i - H52W_FLOOR + 1):day_i + 1].max() if day_i >= 60 else None
-    lo = low.iloc[max(0, day_i - H52W_FLOOR + 1):day_i + 1].min() if day_i >= 60 else None
+    h52_high = (
+        high.iloc[max(0, day_i - H52W_FLOOR + 1) : day_i + 1].max()
+        if day_i >= 60
+        else None
+    )
+    lo = (
+        low.iloc[max(0, day_i - H52W_FLOOR + 1) : day_i + 1].min()
+        if day_i >= 60
+        else None
+    )
     for s in syms:
         px = float(close_day[s])
         if px < MIN_PRICE or px > MAX_PRICE:
@@ -319,7 +388,9 @@ def eligible_symbols(day_i: int, day_date: pd.Timestamp) -> list[str]:
     return out
 
 
-def select_with_industry_cap(scores: pd.Series, ind: pd.Series, top_k: int) -> list[str]:
+def select_with_industry_cap(
+    scores: pd.Series, ind: pd.Series, top_k: int
+) -> list[str]:
     sorted_s = scores.dropna().sort_values(ascending=False)
     selected, ind_cnt = [], {}
     for s, _ in sorted_s.items():
@@ -362,7 +433,7 @@ def backtest(start_date: str, end_date: str, use_risk: bool) -> dict:
     n_industry_caps = 0
     trail_active_days = 0
 
-    for sub_pos, day_date in zip(sub_idx_pos, sub_idx):
+    for sub_pos, day_date in zip(sub_idx_pos, sub_idx, strict=False):
         # 当日 NAV
         px_today = close.iloc[sub_pos]
         mv = 0.0
@@ -409,7 +480,11 @@ def backtest(start_date: str, end_date: str, use_risk: bool) -> dict:
                 holdings = {}
             if in_trail_stop:
                 trail_active_days += 1
-                rec = (nav - portfolio_peak) / portfolio_peak if portfolio_peak > 0 else 0.0
+                rec = (
+                    (nav - portfolio_peak) / portfolio_peak
+                    if portfolio_peak > 0
+                    else 0.0
+                )
                 if rec >= SAFE_ZONE_REENTER:
                     in_trail_stop = False
                     portfolio_peak = nav
@@ -604,8 +679,10 @@ print(f"  All done in {time.time() - t0:.1f}s", flush=True)
 def _fmt_pct(v: float) -> str:
     return f"{v * 100:+.2f}%"
 
+
 def _fmt(v: float) -> str:
     return f"{v:+.4f}"
+
 
 results = {
     "is_bare": is_bare,
@@ -614,7 +691,14 @@ results = {
     "oos_risk": oos_risk,
 }
 missing_factors = sorted(
-    {"money_flow_20", "atr_6", "meta_value", "vroc", "computed_davol", "residual_volatility"}
+    {
+        "money_flow_20",
+        "atr_6",
+        "meta_value",
+        "vroc",
+        "computed_davol",
+        "residual_volatility",
+    }
     - set(factor_panels.keys())
 )
 
@@ -657,6 +741,7 @@ result_json = {
 with open(OUT_DIR / "result.json", "w") as f:
     json.dump(result_json, f, indent=2, default=str)
 
+
 # ── Report ─────────────────────────────────────────────────────────────
 def md_table_rows(name: str, m: dict) -> list[str]:
     if not m:
@@ -666,6 +751,7 @@ def md_table_rows(name: str, m: dict) -> list[str]:
         f"| {_fmt(m['sharpe_ratio'])} | {_fmt_pct(m['max_drawdown'])} "
         f"| {_fmt(m['win_rate'])} | {m.get('n_days', 0)} |"
     ]
+
 
 lines = [
     "# QuantGPT v19 Peak — 风控版 IS/OOS 对比报告",
@@ -733,7 +819,9 @@ lines += [
     "|---|---|---|---|---|---|---|",
 ]
 for label, m in [
-    ("IS (risk)", is_risk), ("OOS (risk)", oos_risk), ("IS (bare)", is_bare),
+    ("IS (risk)", is_risk),
+    ("OOS (risk)", oos_risk),
+    ("IS (bare)", is_bare),
     ("OOS (bare)", oos_bare),
 ]:
     if not m:
@@ -750,8 +838,8 @@ lines += [
     "## 4. 池完整性",
     "",
     f"- SZ/SH/BJ 池成员总数: **{len(members)}**",
-    f"- 池 ∩ market data common: **{len(common)}** ({len(common)/max(len(members),1)*100:.1f}%)",
-    f"- 行业映射覆盖 common: **{ind_overlap}** ({ind_overlap/max(len(common),1)*100:.1f}%)",
+    f"- 池 ∩ market data common: **{len(common)}** ({len(common) / max(len(members), 1) * 100:.1f}%)",
+    f"- 行业映射覆盖 common: **{ind_overlap}** ({ind_overlap / max(len(common), 1) * 100:.1f}%)",
     f"- 因子计算覆盖: {len(factor_panels)} / 6",
 ]
 
@@ -775,17 +863,16 @@ lines += [
     "- 月中检查固定为第 10 个交易日（非 JQ `monthday=15`）；JQ 风控在分钟线执行，本脚本以日频 close 成交 → 成交价近似",
     "- 52 周过滤需要 252 日历史，IS 起点 2023-01 在前 60 个交易日内会自动放宽",
     "- ST 识别按符号前缀粗筛（仅名字含 ST/*ST），未用 stock_valuation 表中 paused 字段",
-    f"- residual_volatility cache 覆盖 ~{rv_cols/max(len(common),1)*100:.0f}%；权重归一化按原 strategy.py 的 total_weight >= 0.65 卡控",
+    f"- residual_volatility cache 覆盖 ~{rv_cols / max(len(common), 1) * 100:.0f}%；权重归一化按原 strategy.py 的 total_weight >= 0.65 卡控",
     "- 单 split (IS/OOS)，非多窗口滚动 walkforward",
     "",
     "---",
-   "*result.json 含完整指标，manifest.json 含审计元数据*",
-
+    "*result.json 含完整指标，manifest.json 含审计元数据*",
     "",
     "## 7. v19 风控版 literal-spec 解读（关键发现）",
     "",
-    f"- IS: bare TR={_fmt_pct(is_bare.get('total_return',0))} MDD={_fmt_pct(is_bare.get('max_drawdown',0))} vs risk TR={_fmt_pct(is_risk.get('total_return',0))} MDD={_fmt_pct(is_risk.get('max_drawdown',0))} - 风控将 MDD -42.9% 收到 -11.4%，代价是 IS trail_active={is_risk.get('trail_active_days',0)} 日空仓",
-    f"- OOS: bare TR={_fmt_pct(oos_bare.get('total_return',0))} MDD={_fmt_pct(oos_bare.get('max_drawdown',0))} vs risk TR={_fmt_pct(oos_risk.get('total_return',0))} MDD={_fmt_pct(oos_risk.get('max_drawdown',0))} - trailing 触发 1 次后 trail_active={oos_risk.get('trail_active_days',0)} 日空仓",
+    f"- IS: bare TR={_fmt_pct(is_bare.get('total_return', 0))} MDD={_fmt_pct(is_bare.get('max_drawdown', 0))} vs risk TR={_fmt_pct(is_risk.get('total_return', 0))} MDD={_fmt_pct(is_risk.get('max_drawdown', 0))} - 风控将 MDD -42.9% 收到 -11.4%，代价是 IS trail_active={is_risk.get('trail_active_days', 0)} 日空仓",
+    f"- OOS: bare TR={_fmt_pct(oos_bare.get('total_return', 0))} MDD={_fmt_pct(oos_bare.get('max_drawdown', 0))} vs risk TR={_fmt_pct(oos_risk.get('total_return', 0))} MDD={_fmt_pct(oos_risk.get('max_drawdown', 0))} - trailing 触发 1 次后 trail_active={oos_risk.get('trail_active_days', 0)} 日空仓",
     "",
     "v19 strategy.py 的尾随止损 `rec = (NAV-peak)/peak >= 0.005` 要求 NAV 超过原 peak 0.5% 才回场；",
     "清仓后 NAV 锁在 cash，恢复到原 peak+0.5% 几乎不可能；实测 OOS trail 1 次后 ~11 月空仓，TR=-10.12%，alpha 损失殆尽。",
@@ -803,35 +890,52 @@ with open(OUT_DIR / "report.md", "w") as f:
 git_sha = ""
 try:
     import subprocess
-    git_sha = subprocess.check_output(
-        ["git", "rev-parse", "--short", "HEAD"], cwd=str(Path(__file__).parent), stderr=subprocess.DEVNULL,
-    ).decode().strip()
+
+    git_sha = (
+        subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=str(Path(__file__).parent),
+            stderr=subprocess.DEVNULL,
+        )
+        .decode()
+        .strip()
+    )
 except Exception:
     git_sha = ""
 
 with open(OUT_DIR / "manifest.json", "w") as f:
-    json.dump({
-        "run_id": RUN_ID,
-        "command": "scripts/research/eval_quantgpt_peak_v19_strategy.py",
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "exit_code": 0,
-        "git_sha": git_sha,
-        "duration_seconds": round(time.time() - t0, 1),
-        "parameters": {
-            "pool": POOL_INDEX, "top_k": TOP_K,
-            "rebalance_full": FULL_REBAL_INTERVAL, "mid_offset": MID_MONTH_OFFSET,
-            "is": f"{IS_S}~{IS_E}", "oos": f"{OOS_S}~{OOS_E}",
+    json.dump(
+        {
+            "run_id": RUN_ID,
+            "command": "scripts/research/eval_quantgpt_peak_v19_strategy.py",
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            "exit_code": 0,
+            "git_sha": git_sha,
+            "duration_seconds": round(time.time() - t0, 1),
+            "parameters": {
+                "pool": POOL_INDEX,
+                "top_k": TOP_K,
+                "rebalance_full": FULL_REBAL_INTERVAL,
+                "mid_offset": MID_MONTH_OFFSET,
+                "is": f"{IS_S}~{IS_E}",
+                "oos": f"{OOS_S}~{OOS_E}",
+            },
+            "factors_used": sorted(factor_panels.keys()),
+            "missing_factors": missing_factors,
+            "risk_controls": True,
         },
-        "factors_used": sorted(factor_panels.keys()),
-        "missing_factors": missing_factors,
-        "risk_controls": True,
-    }, f, indent=2, default=str)
+        f,
+        indent=2,
+        default=str,
+    )
 
 print(f"\nDone -> {OUT_DIR}", flush=True)
 print("\n=== Summary ===")
 for label, m in [
-    ("IS bare", is_bare), ("IS risk", is_risk),
-    ("OOS bare", oos_bare), ("OOS risk", oos_risk),
+    ("IS bare", is_bare),
+    ("IS risk", is_risk),
+    ("OOS bare", oos_bare),
+    ("OOS risk", oos_risk),
 ]:
     if not m:
         print(f"  {label}: (no data)")

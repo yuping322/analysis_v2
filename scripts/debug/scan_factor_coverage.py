@@ -13,7 +13,9 @@ BASE = Path("data_cache/factors")
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("coverage_scan.json")
 
 # year -> group -> {n_dates, col_counts: Counter, dates_missing: int}
-stats: dict[str, dict[str, dict]] = defaultdict(lambda: defaultdict(lambda: {"n_dates": 0, "col_counts": defaultdict(int)}))
+stats: dict[str, dict[str, dict]] = defaultdict(
+    lambda: defaultdict(lambda: {"n_dates": 0, "col_counts": defaultdict(int)})
+)
 year_dates: dict[str, int] = {}
 
 for year_dir in sorted(BASE.iterdir()):
@@ -52,4 +54,6 @@ print(f"written: {OUT}")
 for year, data in result.items():
     print(f"\n=== {year} ({data['total_dates']} dates) ===")
     for g, r in data["groups"].items():
-        print(f"  {g:40s} {r['n_dates']:4d} dates ({r['coverage_pct']:5.1f}%)  cols={r['col_counts']}")
+        print(
+            f"  {g:40s} {r['n_dates']:4d} dates ({r['coverage_pct']:5.1f}%)  cols={r['col_counts']}"
+        )

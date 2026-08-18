@@ -46,7 +46,9 @@ def zscore(series: pd.Series) -> pd.Series:
     return pd.Series(result, index=series.index, name=series.name)
 
 
-def winsorize(series: pd.Series, limits: tuple[float, float] = (0.01, 0.01)) -> pd.Series:
+def winsorize(
+    series: pd.Series, limits: tuple[float, float] = (0.01, 0.01)
+) -> pd.Series:
     """截面 winsorize（极值缩尾）。NaN 保留。"""
     arr = series.to_numpy(dtype=float, na_value=np.nan)
     mask = np.isfinite(arr)

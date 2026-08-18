@@ -114,7 +114,7 @@ class RSIDivergenceSignal(SignalBase):
 
         # 找局部极值
         price_high, price_low = _find_local_extrema(close, window=5)
-        rsi_high, rsi_low = _find_local_extrema(rsi_value, window=5)
+        _rsi_high, _rsi_low = _find_local_extrema(rsi_value, window=5)
 
         signals = []
 
@@ -228,11 +228,11 @@ class MACDDivergenceSignal(SignalBase):
             )
 
         close = df["close"]
-        dif, dea, hist = macd(close)
+        _dif, _dea, hist = macd(close)
 
         # 找局部极值
         price_high, price_low = _find_local_extrema(close, window=5)
-        hist_high, hist_low = _find_local_extrema(hist, window=5)
+        _hist_high, _hist_low = _find_local_extrema(hist, window=5)
 
         signals = []
 
@@ -290,10 +290,11 @@ class MACDDivergenceSignal(SignalBase):
                         "direction": "buy",
                         "strength": _strength,
                         "metadata": {
-                    "hist_1": hist.loc[prev_low_idx],
-                    "hist_2": hist.loc[last_low_idx],
-                },
-            })
+                            "hist_1": hist.loc[prev_low_idx],
+                            "hist_2": hist.loc[last_low_idx],
+                        },
+                    }
+                )
 
         if signals:
             return pd.DataFrame(signals)
@@ -337,7 +338,9 @@ def detect_divergence(
                 common[0].loc[last] > common[0].loc[prev]
                 and common[1].loc[last] < common[1].loc[prev]
             ):
-                strength = min(abs(common[0].loc[last] / common[0].loc[prev] - 1) * 5, 1.0)
+                strength = min(
+                    abs(common[0].loc[last] / common[0].loc[prev] - 1) * 5, 1.0
+                )
                 result.loc[last] = -strength
 
     if direction in ("bull", "both"):
@@ -348,7 +351,9 @@ def detect_divergence(
                 common[0].loc[last] < common[0].loc[prev]
                 and common[1].loc[last] > common[1].loc[prev]
             ):
-                strength = min(abs(common[0].loc[last] / common[0].loc[prev] - 1) * 5, 1.0)
+                strength = min(
+                    abs(common[0].loc[last] / common[0].loc[prev] - 1) * 5, 1.0
+                )
                 result.loc[last] = strength
 
     return result

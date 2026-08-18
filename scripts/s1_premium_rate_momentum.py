@@ -40,7 +40,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("s1_premium_momentum")
 
 # ── 路径常量 ──────────────────────────────────────────────────────────────
@@ -268,9 +270,7 @@ def test_momentum(premium: pd.Series) -> dict[str, Any]:
     }
 
 
-def test_predict_up_count(
-    premium: pd.Series, up_counts: pd.Series
-) -> dict[str, Any]:
+def test_predict_up_count(premium: pd.Series, up_counts: pd.Series) -> dict[str, Any]:
     """
     H2: 溢价率预测次日涨停家数。
     premium(t) → up_count(t+1)
@@ -346,7 +346,7 @@ def test_regime_transition(
     # 转移计数
     trans = {}
     for i in range(len(regimes) - 1):
-        key = f"{regimes[i]}→{regimes[i+1]}"
+        key = f"{regimes[i]}→{regimes[i + 1]}"
         trans[key] = trans.get(key, 0) + 1
 
     # 计算持续概率
@@ -424,9 +424,7 @@ def write_report(results: dict[str, Any], output_dir: Path) -> str:
         lines.append(f"| 样本对 | {h1['n_pairs']} | — | — |")
         lines.append("")
         if h1.get("pearson_p", 1) < 0.05 and h1.get("pearson_r", 0) > 0:
-            lines.append(
-                "✅ **初步结论：溢价率存在显著正自相关，动量假设成立。**"
-            )
+            lines.append("✅ **初步结论：溢价率存在显著正自相关，动量假设成立。**")
         elif h1.get("pearson_p", 1) < 0.05 and h1.get("pearson_r", 0) < 0:
             lines.append("⚠️ **溢价率存在显著负自相关（均值回复），与动量假设相反。**")
         else:
@@ -540,9 +538,7 @@ def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
     h1 = test_momentum(daily_premium["premium_mean"])
 
     logger.info("H2: 溢价率→次日涨停家数预测...")
-    h2 = test_predict_up_count(
-        daily_premium["premium_mean"], daily_premium["up_count"]
-    )
+    h2 = test_predict_up_count(daily_premium["premium_mean"], daily_premium["up_count"])
 
     logger.info("H3: 情绪状态转移...")
     df_regime = classify_regime(daily_premium)
@@ -551,7 +547,7 @@ def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
     con.close()
 
     elapsed = time.time() - t0
-    results = {
+    return {
         "run_id": args.run_id,
         "elapsed_seconds": round(elapsed, 2),
         "data_summary": {
@@ -571,13 +567,10 @@ def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
         "daily_premium_df": daily_premium.to_dict("records"),
     }
 
-    return results
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="S1 — 溢价率动量传导验证实验"
-    )
+    parser = argparse.ArgumentParser(description="S1 — 溢价率动量传导验证实验")
     parser.add_argument(
         "--output-dir",
         default=None,
@@ -619,9 +612,7 @@ def main() -> int:
             manifest = json.loads(manifest_path.read_text())
             manifest["exit_code"] = 1
             manifest["error"] = results["error"]
-            manifest_path.write_text(
-                json.dumps(manifest, ensure_ascii=False, indent=2)
-            )
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
         results_summary = {"error": results["error"], "run_id": run_id}
         (output_dir / "result.json").write_text(
             json.dumps(results_summary, ensure_ascii=False, indent=2)

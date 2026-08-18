@@ -44,35 +44,67 @@ DEDUP_THRESHOLD = 0.7
 # 候选因子（按类别组织）—— 基于缓存中实际存在的520个因子名
 CANDIDATES = {
     "momentum": [
-        "factor_momentum", "price_1m", "reversal_2y", "flow_net_mom_20",
+        "factor_momentum",
+        "price_1m",
+        "reversal_2y",
+        "flow_net_mom_20",
     ],
     "value": [
-        "adm_exp_ratio", "ocfp", "market_leverage",
-        "yoy_eps", "yoy_bps", "yoy_roe",
+        "adm_exp_ratio",
+        "ocfp",
+        "market_leverage",
+        "yoy_eps",
+        "yoy_bps",
+        "yoy_roe",
     ],
     "growth": [
-        "growth", "growth_composite_score", "net_asset_growth_rate",
-        "yoy_or_q", "yoy_op_q", "yoy_np_q",
-        "yoy_orps", "yoy_orps_q", "yoy_ocfps", "yoy_ocfps_q",
+        "growth",
+        "growth_composite_score",
+        "net_asset_growth_rate",
+        "yoy_or_q",
+        "yoy_op_q",
+        "yoy_np_q",
+        "yoy_orps",
+        "yoy_orps_q",
+        "yoy_ocfps",
+        "yoy_ocfps_q",
         "yoy_tot_equity",
     ],
     "quality": [
-        "altman_z", "aqi", "cash_to_current_liability",
-        "delta_caturn", "delta_margin", "delta_turn",
-        "depi", "eq_offser", "fix_ratio",
-        "f_score", "m_score", "sue", "tata",
-        "roa1", "roa2",
-        "safexp_operrev", "moneycap_assets",
+        "altman_z",
+        "aqi",
+        "cash_to_current_liability",
+        "delta_caturn",
+        "delta_margin",
+        "delta_turn",
+        "depi",
+        "eq_offser",
+        "fix_ratio",
+        "f_score",
+        "m_score",
+        "sue",
+        "tata",
+        "roa1",
+        "roa2",
+        "safexp_operrev",
+        "moneycap_assets",
     ],
     "defense": [
-        "defense_accrual_proxy", "defense_price_stability",
-        "defense_profitability", "defense_quality_raw",
-        "dim_quality", "liquidity_amihud",
+        "defense_accrual_proxy",
+        "defense_price_stability",
+        "defense_profitability",
+        "defense_quality_raw",
+        "dim_quality",
+        "liquidity_amihud",
     ],
     "novel_alpha": [
-        "corr_c10_amt20", "corr_c10_only", "corr_c10_vol60",
-        "llr_low_corr_amt", "v34a_simple",
-        "val_pb_amt_corr", "val_pb_corr_only",
+        "corr_c10_amt20",
+        "corr_c10_only",
+        "corr_c10_vol60",
+        "llr_low_corr_amt",
+        "v34a_simple",
+        "val_pb_amt_corr",
+        "val_pb_corr_only",
         "xa_qvix500_mom10_amt_corr",
     ],
     "fund_flow": [
@@ -84,11 +116,14 @@ CANDIDATES = {
         "raw_money_flow_super_large_net_inflow_lag1",
     ],
     "price_derived": [
-        "price_no_fq", "rank_1m",
+        "price_no_fq",
+        "rank_1m",
     ],
     "volume": [
-        "raw_daily_amount_lag0", "raw_daily_amount_lag1",
-        "raw_daily_volume_lag0", "raw_daily_volume_lag1",
+        "raw_daily_amount_lag0",
+        "raw_daily_amount_lag1",
+        "raw_daily_volume_lag0",
+        "raw_daily_volume_lag1",
     ],
 }
 
@@ -126,9 +161,13 @@ def evaluate_factors(cache, factor_names, start, end):
                 "coverage": float(quality.get("coverage", 1.0)),
                 "nan_ratio": float(quality.get("nan_ratio", 0.0)),
             }
-            logger.info("  %s: IC=%.4f, IR=%.2f, pos=%.0f%%",
-                name, results[name]["ic_mean"], results[name]["ic_ir"],
-                results[name]["ic_pos_ratio"] * 100)
+            logger.info(
+                "  %s: IC=%.4f, IR=%.2f, pos=%.0f%%",
+                name,
+                results[name]["ic_mean"],
+                results[name]["ic_ir"],
+                results[name]["ic_pos_ratio"] * 100,
+            )
         except Exception as exc:
             logger.debug("Failed %s: %s", name, exc)
 
@@ -220,7 +259,9 @@ def main():
         present_names = [n for n in names if n in ic_results]
         if not present_names:
             continue
-        ranked = sorted(present_names, key=lambda n: abs(ic_results[n]["ic_ir"]), reverse=True)
+        ranked = sorted(
+            present_names, key=lambda n: abs(ic_results[n]["ic_ir"]), reverse=True
+        )
         cat_top[cat] = ranked
         cat_top1[cat] = ranked[0]
 
@@ -261,7 +302,9 @@ def main():
     groups["cat_shrink"] = cat_shrink
 
     # Group G: Top 10 overall by abs ICIR
-    all_ranked = sorted(ic_results.keys(), key=lambda n: abs(ic_results[n]["ic_ir"]), reverse=True)
+    all_ranked = sorted(
+        ic_results.keys(), key=lambda n: abs(ic_results[n]["ic_ir"]), reverse=True
+    )
     groups["top10_overall"] = all_ranked[:10]
 
     # Group H: Top 15 overall by abs ICIR
@@ -305,19 +348,29 @@ def main():
             "ic_pos_ratio": float((ic_clean > 0).mean()),
             "n_dates": len(ic_clean),
             "n_stocks": composite.shape[1],
-            "ls_mean": float(ls.mean()) if isinstance(ls, pd.Series) and len(ls) > 0 else 0.0,
-            "ls_std": float(ls.std()) if isinstance(ls, pd.Series) and len(ls) > 0 else 0.0,
+            "ls_mean": float(ls.mean())
+            if isinstance(ls, pd.Series) and len(ls) > 0
+            else 0.0,
+            "ls_std": float(ls.std())
+            if isinstance(ls, pd.Series) and len(ls) > 0
+            else 0.0,
             "coverage": float(quality.get("coverage", 1.0)),
         }
-        logger.info("    IC=%.4f, IR=%.2f, pos=%.0f%%, LS=%.4f",
-            group_results[gname]["ic_mean"], group_results[gname]["ic_ir"],
-            group_results[gname]["ic_pos_ratio"]*100, group_results[gname]["ls_mean"])
+        logger.info(
+            "    IC=%.4f, IR=%.2f, pos=%.0f%%, LS=%.4f",
+            group_results[gname]["ic_mean"],
+            group_results[gname]["ic_ir"],
+            group_results[gname]["ic_pos_ratio"] * 100,
+            group_results[gname]["ls_mean"],
+        )
 
     # Save results
-    df_groups = pd.DataFrame([
-        {"group": k, **v}
-        for k, v in sorted(group_results.items(), key=lambda x: -abs(x[1]["ic_ir"]))
-    ])
+    df_groups = pd.DataFrame(
+        [
+            {"group": k, **v}
+            for k, v in sorted(group_results.items(), key=lambda x: -abs(x[1]["ic_ir"]))
+        ]
+    )
     gp_path = OUTPUT_DIR / "group_ic_results.csv"
     df_groups.to_csv(gp_path, index=False)
 
@@ -348,32 +401,38 @@ def main():
     for _, row in df_ic.head(30).iterrows():
         report.append(
             f"| {row['factor']} | {row['category']} | {row['ic_mean']:+.4f} | "
-            f"{row['ic_ir']:+.2f} | {row['ic_pos_ratio']*100:.0f}% | "
+            f"{row['ic_ir']:+.2f} | {row['ic_pos_ratio'] * 100:.0f}% | "
             f"{row['n_dates']} | {row['coverage']:.0%} |"
         )
 
-    report.extend([
-        "",
-        "## 组合 IC 对比 (按 IC_IR 排序)",
-        "| 排名 | 组合 | 因子数 | IC | IC_IR | 正率 | LS |",
-        "|---|---:|---:|---:|---:|---:|",
-    ])
+    report.extend(
+        [
+            "",
+            "## 组合 IC 对比 (按 IC_IR 排序)",
+            "| 排名 | 组合 | 因子数 | IC | IC_IR | 正率 | LS |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+    )
     for i, (_, row) in enumerate(df_groups.iterrows()):
         report.append(
-            f"| {i+1} | {row['group']} | {row['n_factors']} | "
+            f"| {i + 1} | {row['group']} | {row['n_factors']} | "
             f"{row['ic_mean']:+.4f} | {row['ic_ir']:+.2f} | "
-            f"{row['ic_pos_ratio']*100:.0f}% | {row['ls_mean']:+.4f} |"
+            f"{row['ic_pos_ratio'] * 100:.0f}% | {row['ls_mean']:+.4f} |"
         )
 
-    report.extend([
-        "",
-        "## 组合构成",
-    ])
+    report.extend(
+        [
+            "",
+            "## 组合构成",
+        ]
+    )
     for gname, glist in sorted(groups.items()):
         report.append(f"\n**{gname}** ({len(glist)} 因子):")
         for f in glist:
             r = ic_results.get(f, {})
-            report.append(f"  - {f} (IC={r.get('ic_mean', 0):+.4f}, IR={r.get('ic_ir', 0):+.2f})")
+            report.append(
+                f"  - {f} (IC={r.get('ic_mean', 0):+.4f}, IR={r.get('ic_ir', 0):+.2f})"
+            )
 
     with open(OUTPUT_DIR / "report.md", "w") as f:
         f.write("\n".join(report))
@@ -386,7 +445,11 @@ def main():
         "n_groups": len(groups),
         "top_factors": df_ic.head(20).to_dict(orient="records"),
         "group_results": {
-            k: {"n_factors": v["n_factors"], "ic_mean": v["ic_mean"], "ic_ir": v["ic_ir"]}
+            k: {
+                "n_factors": v["n_factors"],
+                "ic_mean": v["ic_mean"],
+                "ic_ir": v["ic_ir"],
+            }
             for k, v in sorted(group_results.items(), key=lambda x: -abs(x[1]["ic_ir"]))
         },
     }
@@ -398,9 +461,11 @@ def main():
     print(f"报告: {OUTPUT_DIR / 'report.md'}")
     print("\n组合排名 (按 IC_IR):")
     for i, (_, row) in enumerate(df_groups.iterrows()):
-        print(f"  {i+1:>2d}. {row['group']:<20s} ({row['n_factors']:>2d}因子) "
-              f"IC={row['ic_mean']:+.4f} IR={row['ic_ir']:+.2f} "
-              f"正率={row['ic_pos_ratio']*100:.0f}% LS={row['ls_mean']:+.4f}")
+        print(
+            f"  {i + 1:>2d}. {row['group']:<20s} ({row['n_factors']:>2d}因子) "
+            f"IC={row['ic_mean']:+.4f} IR={row['ic_ir']:+.2f} "
+            f"正率={row['ic_pos_ratio'] * 100:.0f}% LS={row['ls_mean']:+.4f}"
+        )
     print("=" * 70)
 
 

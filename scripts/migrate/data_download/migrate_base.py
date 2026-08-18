@@ -49,9 +49,10 @@ BACKUP_ROOT = CACHE_DIR / ".migrate_backup"
 
 # ── data classes ──────────────────────────────────────────────────
 
+
 @dataclass
 class MigrationRecord:
-    status: str          # "pending" | "running" | "completed" | "failed"
+    status: str  # "pending" | "running" | "completed" | "failed"
     completed_at: str | None = None
     files_processed: int = 0
     files_changed: int = 0
@@ -69,9 +70,7 @@ class MigrationState:
     def to_dict(self) -> dict:
         return {
             "version": self.version,
-            "migrations": {
-                k: asdict(v) for k, v in self.migrations.items()
-            },
+            "migrations": {k: asdict(v) for k, v in self.migrations.items()},
             "backup_dir": self.backup_dir,
             "completed_order": self.completed_order,
         }
@@ -86,6 +85,7 @@ class MigrationState:
 
 
 # ── state I/O ─────────────────────────────────────────────────────
+
 
 def _load_state() -> MigrationState:
     if STATE_FILE.exists():
@@ -104,6 +104,7 @@ def _save_state(state: MigrationState) -> None:
 
 
 # ── base class ────────────────────────────────────────────────────
+
 
 class BaseMigration(ABC):
     """Inherit this for every migration script. 70% boilerplate, 30% custom logic."""
@@ -164,7 +165,11 @@ class BaseMigration(ABC):
         for dep in self.DEPENDS_ON:
             rec = state.migrations.get(dep)
             if rec is None or rec.status != "completed":
-                logger.error("Dependency not satisfied: %s (status=%s)", dep, rec.status if rec else "missing")
+                logger.error(
+                    "Dependency not satisfied: %s (status=%s)",
+                    dep,
+                    rec.status if rec else "missing",
+                )
                 return 2
 
         # 2. mark running
@@ -199,7 +204,9 @@ class BaseMigration(ABC):
             elapsed = time.time() - t0
             logger.info(
                 "Dry-run complete: %d/%d files would change  (%.1fs)",
-                changed_count, len(all_files), elapsed,
+                changed_count,
+                len(all_files),
+                elapsed,
             )
             if changed_count:
                 logger.info("Run with --apply to execute")
@@ -243,10 +250,18 @@ class BaseMigration(ABC):
 
             # progress every 500
             if processed % 500 == 0:
-                logger.info("  progress: %d/%d  (changed=%d failed=%d)", processed, len(all_files), changed, failed)
+                logger.info(
+                    "  progress: %d/%d  (changed=%d failed=%d)",
+                    processed,
+                    len(all_files),
+                    changed,
+                    failed,
+                )
 
         elapsed = time.time() - t0
-        status = "completed" if failed == 0 else ("partial" if changed > 0 else "failed")
+        status = (
+            "completed" if failed == 0 else ("partial" if changed > 0 else "failed")
+        )
         record = MigrationRecord(
             status=status,
             completed_at=_now_iso(),
@@ -263,7 +278,10 @@ class BaseMigration(ABC):
 
         logger.info(
             "Done: %d processed, %d changed, %d failed  (%.1fs)",
-            processed, changed, failed, elapsed,
+            processed,
+            changed,
+            failed,
+            elapsed,
         )
         if errors:
             logger.warning("First errors: %s", errors[:3])

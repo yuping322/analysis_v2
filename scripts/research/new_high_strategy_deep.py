@@ -23,8 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from analysis_v2.core.config import TEMP_DIR  # noqa: E402
-from scripts.research.new_high_pullback import (  # noqa: E402
+from analysis_v2.core.config import TEMP_DIR
+from scripts.research.new_high_pullback import (
     TREND_MA,
     UP_MA,
     build_panels,

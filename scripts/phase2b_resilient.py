@@ -96,8 +96,12 @@ def _check_existing_data(years: list[int]) -> dict:
                         has_technical = True
                     if "momentum" in name:
                         has_momentum = True
-        status[y] = {"groups": groups, "has_raw": has_raw,
-                      "has_technical": has_technical, "has_momentum": has_momentum}
+        status[y] = {
+            "groups": groups,
+            "has_raw": has_raw,
+            "has_technical": has_technical,
+            "has_momentum": has_momentum,
+        }
     return status
 
 
@@ -113,21 +117,35 @@ def run_year(year: int, workers: int = 2, window_months: int = 6) -> dict:
     logger.info("[Year %d] Existing groups before run: %d", year, before)
 
     cmd = [
-        "uv", "run", "python3",
+        "uv",
+        "run",
+        "python3",
         str(_HERE / "phase2b_backfill.py"),
-        "--year", str(year),
-        "--window-months", str(window_months),
-        "--workers", str(workers),
+        "--year",
+        str(year),
+        "--window-months",
+        str(window_months),
+        "--workers",
+        str(workers),
     ]
     logger.info("[Year %d] Running: %s", year, " ".join(str(c) for c in cmd))
 
     t0 = time.time()
-    result = {"year": year, "success": False, "elapsed": 0.0,
-              "exit_code": -1, "error": "", "groups_before": before}
+    result = {
+        "year": year,
+        "success": False,
+        "elapsed": 0.0,
+        "exit_code": -1,
+        "error": "",
+        "groups_before": before,
+    }
 
     try:
         proc = subprocess.run(
-            cmd, cwd=str(_PROJ), capture_output=False, timeout=12 * 3600,
+            cmd,
+            cwd=str(_PROJ),
+            capture_output=False,
+            timeout=12 * 3600,
         )
         elapsed = time.time() - t0
         result["elapsed"] = elapsed
@@ -152,10 +170,17 @@ def run_year(year: int, workers: int = 2, window_months: int = 6) -> dict:
     result["new_groups"] = new_groups
 
     icon = "OK" if result["success"] else "FAIL"
-    logger.info("[Year %d] %s (exit=%d, %.1fs, groups: %d->%d, +%d) %s",
-                year, icon, result["exit_code"], elapsed,
-                before, after, new_groups,
-                f"({result['error'][:80]})" if result["error"] else "")
+    logger.info(
+        "[Year %d] %s (exit=%d, %.1fs, groups: %d->%d, +%d) %s",
+        year,
+        icon,
+        result["exit_code"],
+        elapsed,
+        before,
+        after,
+        new_groups,
+        f"({result['error'][:80]})" if result["error"] else "",
+    )
     return result
 
 
@@ -180,15 +205,24 @@ def main():
 
     status = _check_existing_data(years)
     logger.info("Existing data:")
-    logger.info("  %-6s  %6s  %6s  %12s  %10s",
-                "Year", "Groups", "HasRaw", "HasTechnical", "HasMomentum")
+    logger.info(
+        "  %-6s  %6s  %6s  %12s  %10s",
+        "Year",
+        "Groups",
+        "HasRaw",
+        "HasTechnical",
+        "HasMomentum",
+    )
     for y in years:
         s = status[y]
-        logger.info("  %-6d  %6d  %6s  %12s  %10s",
-                    y, s["groups"],
-                    "Y" if s["has_raw"] else "N",
-                    "Y" if s["has_technical"] else "N",
-                    "Y" if s["has_momentum"] else "N")
+        logger.info(
+            "  %-6d  %6d  %6s  %12s  %10s",
+            y,
+            s["groups"],
+            "Y" if s["has_raw"] else "N",
+            "Y" if s["has_technical"] else "N",
+            "Y" if s["has_momentum"] else "N",
+        )
 
     if args.dry_run:
         logger.info("Dry-run: would run years %s", years)
@@ -199,8 +233,12 @@ def main():
         r = run_year(y, workers=args.workers, window_months=args.window_months)
         results.append(r)
         with open(LOG_FILE.with_suffix(".checkpoint.json"), "w") as f:
-            json.dump({"updated_at": datetime.now().isoformat(), "results": results},
-                      f, ensure_ascii=False, indent=2)
+            json.dump(
+                {"updated_at": datetime.now().isoformat(), "results": results},
+                f,
+                ensure_ascii=False,
+                indent=2,
+            )
 
     successes = [r for r in results if r["success"]]
     failures = [r for r in results if not r["success"]]
@@ -219,10 +257,16 @@ def main():
     for r in results:
         icon = "OK" if r["success"] else "FAIL"
         extra = f" ({r['error'][:80]})" if r["error"] else ""
-        logger.info("  Year %d: %s (%.1fs, %d->%d, +%d)%s",
-                    r["year"], icon, r["elapsed"],
-                    r.get("groups_before", 0), r.get("groups_after", 0),
-                    r.get("new_groups", 0), extra)
+        logger.info(
+            "  Year %d: %s (%.1fs, %d->%d, +%d)%s",
+            r["year"],
+            icon,
+            r["elapsed"],
+            r.get("groups_before", 0),
+            r.get("groups_after", 0),
+            r.get("new_groups", 0),
+            extra,
+        )
     if failures:
         logger.info("  Failed years: %s", ", ".join(str(r["year"]) for r in failures))
 

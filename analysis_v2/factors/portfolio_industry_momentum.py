@@ -200,8 +200,7 @@ class IndustryRelativeMomentum20Factor(FactorBase):
         if len(common_idx) == 0:
             return pd.Series(dtype=float)
         result = stock_ret.loc[common_idx] - ind_ret.loc[common_idx]
-        result = result.replace([np.inf, -np.inf], np.nan).dropna()
-        return result
+        return result.replace([np.inf, -np.inf], np.nan).dropna()
 
 
 # ── industry_relative_momentum_60 ─────────────────────────────────
@@ -357,6 +356,5 @@ class IndustryRotationScoreFactor(FactorBase):
             cols[ind] = df["close"].pct_change(lookback)
         if not cols:
             return None
-        mat = pd.DataFrame(cols).sort_index()
+        return pd.DataFrame(cols).sort_index()
         # 归一化列名：数据源可能返回中文名，但 SHENWAN_L1_INDUSTRIES 的 key 已是中文
-        return mat

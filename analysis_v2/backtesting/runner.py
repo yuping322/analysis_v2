@@ -81,13 +81,19 @@ def _factor_to_signal_mask(factor, n_quantiles: int = 5, direction: str = "long"
     if factor is None or factor.empty:
         return pd.DataFrame()
     if not isinstance(factor, pd.DataFrame):
-        factor = factor.unstack("symbol") if isinstance(factor.index, pd.MultiIndex) else factor.to_frame()  # noqa: PD010
+        factor = (
+            factor.unstack("symbol")
+            if isinstance(factor.index, pd.MultiIndex)
+            else factor.to_frame()
+        )
     ranked = factor.rank(axis=1, pct=True)
     if direction == "both":
-        return ((ranked >= (n_quantiles - 1) / n_quantiles) | (ranked <= 1.0 / n_quantiles)).fillna(False)  # noqa: FBT003
+        return (
+            (ranked >= (n_quantiles - 1) / n_quantiles) | (ranked <= 1.0 / n_quantiles)
+        ).fillna(False)
     if direction == "short":
-        return (ranked <= 1.0 / n_quantiles).fillna(False)  # noqa: FBT003
-    return (ranked >= (n_quantiles - 1) / n_quantiles).fillna(False)  # noqa: FBT003
+        return (ranked <= 1.0 / n_quantiles).fillna(False)
+    return (ranked >= (n_quantiles - 1) / n_quantiles).fillna(False)
 
 
 logger = logging.getLogger(__name__)
@@ -107,7 +113,7 @@ class BacktestRunner:
     def __init__(self, config: BacktestConfig | None = None):
         self.config = config or BacktestConfig()
 
-    def run(  # noqa: PLR0913
+    def run(
         self,
         ohlcv: pd.DataFrame,
         *,
@@ -131,16 +137,26 @@ class BacktestRunner:
             direction = kwargs.pop("direction", "long")
             mask = _factor_to_signal_mask(factor, n_quantiles, direction)
             return self._run_sparse_backtest(
-                ohlcv, mask, cfg, benchmark,
-                factor=factor, n_quantiles=n_quantiles, direction=direction, **kwargs,
+                ohlcv,
+                mask,
+                cfg,
+                benchmark,
+                factor=factor,
+                n_quantiles=n_quantiles,
+                direction=direction,
+                **kwargs,
             )
 
         if factor is not None:
-            return self._run_quantile_backtest(ohlcv, factor, cfg, benchmark, n_quantiles, **kwargs)
+            return self._run_quantile_backtest(
+                ohlcv, factor, cfg, benchmark, n_quantiles, **kwargs
+            )
         if signals is not None:
             return self._run_sparse_backtest(ohlcv, signals, cfg, benchmark, **kwargs)
         if signal_list is not None:
-            return self._run_daily_hold_backtest(ohlcv, signal_list, cfg, benchmark, **kwargs)
+            return self._run_daily_hold_backtest(
+                ohlcv, signal_list, cfg, benchmark, **kwargs
+            )
         msg = "Must provide one of: factor, signals, signal_list"
         raise ValueError(msg)
 
@@ -181,7 +197,7 @@ class BacktestRunner:
         if config.var_confidence > 0:
             try:
                 if isinstance(ohlcv.index, pd.MultiIndex) and "close" in ohlcv.columns:
-                    rets = ohlcv["close"].unstack(level="symbol").pct_change()  # noqa: PD010
+                    rets = ohlcv["close"].unstack(level="symbol").pct_change()
                 elif "close" in getattr(ohlcv, "columns", []):
                     rets = ohlcv[["close"]].pct_change()
                 else:
@@ -261,10 +277,10 @@ class BacktestRunner:
             )
             raise NotImplementedError(msg)
 
-        from analysis_v2.backtesting.sparse_signal import (  # noqa: PLC0415
+        from analysis_v2.backtesting.sparse_signal import (
             VECTORBT_AVAILABLE,
         )
-        from analysis_v2.backtesting.sparse_signal import (  # noqa: PLC0415
+        from analysis_v2.backtesting.sparse_signal import (
             run_sparse_backtest as _sparse_backtest,
         )
 
@@ -300,8 +316,8 @@ class BacktestRunner:
         **kwargs: Any,
     ) -> UnifiedBacktestResult:
         """Daily holding 回测：包装 sparse_signal.py::daily_hold_backtest（纯 Python，不需要 vectorbt）。"""
-        from analysis_v2.backtesting.data_prep import prepare_close  # noqa: PLC0415
-        from analysis_v2.backtesting.sparse_signal import (  # noqa: PLC0415
+        from analysis_v2.backtesting.data_prep import prepare_close
+        from analysis_v2.backtesting.sparse_signal import (
             daily_hold_backtest as _hold_backtest,
         )
 
@@ -325,7 +341,7 @@ class BacktestRunner:
         config: BacktestConfig,
     ) -> UnifiedBacktestResult:
         """Adapter: 将各种引擎的原始输出统一转换为 UnifiedBacktestResult。"""
-        from analysis_v2.backtesting.metrics import calculate_metrics  # noqa: PLC0415
+        from analysis_v2.backtesting.metrics import calculate_metrics
 
         if isinstance(raw_result, dict):
             raw = raw_result

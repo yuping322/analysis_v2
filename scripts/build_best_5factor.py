@@ -14,6 +14,7 @@
   uv run python3 scripts/build_best_5factor.py
   uv run python3 scripts/build_best_5factor.py --start 2025-01-01 --end 2026-06-30
 """
+
 from __future__ import annotations
 
 import argparse
@@ -40,6 +41,7 @@ COST_T1 = True  # T+1 限制
 
 # ── 1. 数据加载 ─────────────────────────────────────────────────────────
 
+
 def load_market(start: str, end: str) -> pd.DataFrame:
     """加载行情: close, volume, amount"""
     t0 = time.time()
@@ -60,12 +62,17 @@ def load_market(start: str, end: str) -> pd.DataFrame:
         rows.append(df)
     full = pd.concat(rows, ignore_index=True)
     full["symbol"] = full["symbol"].str.strip().str.lower()
-    print(f"  [加载] 行情: {len(full):,} rows, {full.date.nunique()} dates ({time.time()-t0:.1f}s)", file=sys.stderr)
+    print(
+        f"  [加载] 行情: {len(full):,} rows, {full.date.nunique()} dates ({time.time() - t0:.1f}s)",
+        file=sys.stderr,
+    )
     return full
+
 
 def load_sue(start: str, end: str) -> pd.DataFrame:
     """从 consolidated_full 加载 SUE + yoy_eps 回退."""
     import pyarrow.parquet as pq
+
     t0 = time.time()
     t1, t2 = pd.Timestamp(start), pd.Timestamp(end)
     rows = []
@@ -91,7 +98,7 @@ def load_sue(start: str, end: str) -> pd.DataFrame:
             if not avail:
                 continue
             try:
-                df = pd.read_parquet(fp, columns=["symbol"] + avail)
+                df = pd.read_parquet(fp, columns=["symbol", *avail])
             except Exception:
                 continue
             df["date"] = str(dt.date())
@@ -101,12 +108,19 @@ def load_sue(start: str, end: str) -> pd.DataFrame:
         return pd.DataFrame()
     result = pd.concat(rows, ignore_index=True)
     result["symbol"] = result["symbol"].str.strip().str.lower()
-    print(f"  [加载] SUE: {len(result):,} rows, {result.date.nunique()} dates ({time.time()-t0:.1f}s)", file=sys.stderr)
+    print(
+        f"  [加载] SUE: {len(result):,} rows, {result.date.nunique()} dates ({time.time() - t0:.1f}s)",
+        file=sys.stderr,
+    )
     return result
+
 
 # ── 2. 因子计算 ─────────────────────────────────────────────────────────
 
-def compute_factors(market: pd.DataFrame, sue_df: pd.DataFrame, lookback: int = 21) -> dict[str, pd.DataFrame]:
+
+def compute_factors(
+    market: pd.DataFrame, sue_df: pd.DataFrame, lookback: int = 21
+) -> dict[str, pd.DataFrame]:
     """计算 5 个因子, 返回 {date: DataFrame(symbol, factor1, factor2, ...)}"""
     t0 = time.time()
     df = market.sort_values(["symbol", "date"]).reset_index(drop=True)
@@ -144,11 +158,11 @@ def compute_factors(market: pd.DataFrame, sue_df: pd.DataFrame, lookback: int = 
 
     # 因子方向定义: +1 表示正向(高→好), -1 表示反向(低→好)
     FACTOR_DIRS = {
-        "volume_1m": -1.0,    # 低量好
-        "cap_signal": -1.0,   # 低成交额好
-        "lq_amihud": 1.0,     # 高非流动性好
-        "price_1m": 1.0,      # 高动量好 (实际反转, 用 IC-dynamic 自适应)
-        "sue": 1.0,           # 高盈余意外好
+        "volume_1m": -1.0,  # 低量好
+        "cap_signal": -1.0,  # 低成交额好
+        "lq_amihud": 1.0,  # 高非流动性好
+        "price_1m": 1.0,  # 高动量好 (实际反转, 用 IC-dynamic 自适应)
+        "sue": 1.0,  # 高盈余意外好
     }
 
     factor_cols = {
@@ -186,7 +200,11 @@ def compute_factors(market: pd.DataFrame, sue_df: pd.DataFrame, lookback: int = 
         composite = {}
         for sym in all_syms:
             vals = [s.get(sym) for s in signals.values()]
-            vals = [v for v in vals if v is not None and not (isinstance(v, float) and np.isnan(v))]
+            vals = [
+                v
+                for v in vals
+                if v is not None and not (isinstance(v, float) and np.isnan(v))
+            ]
             if len(vals) >= 2:
                 composite[sym] = float(np.mean(vals))
 
@@ -196,24 +214,35 @@ def compute_factors(market: pd.DataFrame, sue_df: pd.DataFrame, lookback: int = 
                 panel_df[name] = s  # 对齐索引
             panels[dt] = panel_df
 
-    print(f"  [因子] 计算完成: {len(panels)} 天 ({time.time()-t0:.1f}s)", file=sys.stderr)
+    print(
+        f"  [因子] 计算完成: {len(panels)} 天 ({time.time() - t0:.1f}s)",
+        file=sys.stderr,
+    )
     return panels
 
+
 # ── 3. 前向收益 ─────────────────────────────────────────────────────────
+
 
 def compute_fwd_ret(market: pd.DataFrame) -> pd.DataFrame:
     """符号×日期矩阵, 前向收益(%)."""
     pivot = market.pivot_table(index="symbol", columns="date", values="close")
     pivot = pivot.sort_index(axis=1)
-    fwd = pivot.pct_change(axis=1).shift(-1, axis=1) * 100
-    return fwd
+    return pivot.pct_change(axis=1).shift(-1, axis=1) * 100
+
 
 # ── 4. IC 计算 ──────────────────────────────────────────────────────────
 
-def compute_signal_ics(panels: dict, fwd_ret: pd.DataFrame) -> dict[str, dict[str, float]]:
+
+def compute_signal_ics(
+    panels: dict, fwd_ret: pd.DataFrame
+) -> dict[str, dict[str, float]]:
     """计算每信号×每日的截面 IC (Spearman)."""
-    signal_names = [c for c in ["volume_1m", "cap_signal", "lq_amihud", "price_1m", "sue"]
-                    if any(c in panels[d].columns for d in panels)]
+    signal_names = [
+        c
+        for c in ["volume_1m", "cap_signal", "lq_amihud", "price_1m", "sue"]
+        if any(c in panels[d].columns for d in panels)
+    ]
     daily_ics: dict[str, dict[str, float]] = {s: {} for s in signal_names}
 
     for dt in sorted(panels.keys()):
@@ -237,7 +266,10 @@ def compute_signal_ics(panels: dict, fwd_ret: pd.DataFrame) -> dict[str, dict[st
 
     return daily_ics
 
-def compute_composite_ic(composite: dict[str, pd.Series], fwd_ret: pd.DataFrame) -> dict:
+
+def compute_composite_ic(
+    composite: dict[str, pd.Series], fwd_ret: pd.DataFrame
+) -> dict:
     """评估复合信号的 IC + Long-Short 收益."""
     dates = sorted(composite.keys())
     ic_list, ls_list = [], []
@@ -275,14 +307,19 @@ def compute_composite_ic(composite: dict[str, pd.Series], fwd_ret: pd.DataFrame)
         "std_ic": float(np.nanstd(ic_arr)),
         "ir": float(np.nanmean(ic_arr) / (np.nanstd(ic_arr) + 1e-10) * np.sqrt(252)),
         "ic_pos_pct": float((ic_arr > 0).mean()),
-        "ic_tstat": float(np.nanmean(ic_arr) / (np.nanstd(ic_arr) + 1e-10) * np.sqrt(len(ic_arr))),
+        "ic_tstat": float(
+            np.nanmean(ic_arr) / (np.nanstd(ic_arr) + 1e-10) * np.sqrt(len(ic_arr))
+        ),
         "mean_ls": float(np.nanmean(ls_arr)),
         "std_ls": float(np.nanstd(ls_arr)),
-        "ls_sharpe": float(np.nanmean(ls_arr) / (np.nanstd(ls_arr) + 1e-10) * np.sqrt(252)),
+        "ls_sharpe": float(
+            np.nanmean(ls_arr) / (np.nanstd(ls_arr) + 1e-10) * np.sqrt(252)
+        ),
         "ls_cum": float(np.nansum(ls_arr)),
         "ls_win_rate": float((ls_arr > 0).mean()),
         "ls_max_drawdown": float(_compute_max_dd(ls_arr)),
     }
+
 
 def _compute_max_dd(returns: np.ndarray) -> float:
     cum = np.cumsum(returns)
@@ -290,13 +327,18 @@ def _compute_max_dd(returns: np.ndarray) -> float:
     dd = cum - peak
     return float(np.min(dd))
 
+
 # ── 5. 加权方案 ─────────────────────────────────────────────────────────
+
 
 def build_equal_weight(panels: dict, fwd_ret: pd.DataFrame) -> dict[str, pd.Series]:
     """等权复合."""
     return {dt: p["composite"] for dt, p in panels.items()}
 
-def build_ic_dynamic(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame, window: int = 40) -> dict[str, pd.Series]:
+
+def build_ic_dynamic(
+    panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame, window: int = 40
+) -> dict[str, pd.Series]:
     """IC动态加权: 用 trailing IC 作为权重, 自动调符号. (向量化版)"""
     signal_names = list(daily_ics.keys())
     dates = sorted(panels.keys())
@@ -314,7 +356,9 @@ def build_ic_dynamic(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame, windo
         weights = {}
         dirs = {}
         for s in avail:
-            ic_vals = [v for d, v in daily_ics.get(s, {}).items() if d < dt and pd.notna(v)]
+            ic_vals = [
+                v for d, v in daily_ics.get(s, {}).items() if d < dt and pd.notna(v)
+            ]
             if len(ic_vals) >= 10:
                 mean_ic = float(np.mean(ic_vals[-window:]))
                 dirs[s] = 1.0 if mean_ic >= 0 else -1.0
@@ -333,9 +377,9 @@ def build_ic_dynamic(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame, windo
 
         # 向量化加权合成
         arr = panel[active].values.astype(np.float64)
-        composite_arr = np.where(
-            np.isnan(arr), 0.0, arr * norm_w * dir_arr
-        ).sum(axis=1) / np.maximum((~np.isnan(arr)).astype(float) @ norm_w, 1e-10)
+        composite_arr = np.where(np.isnan(arr), 0.0, arr * norm_w * dir_arr).sum(
+            axis=1
+        ) / np.maximum((~np.isnan(arr)).astype(float) @ norm_w, 1e-10)
 
         n_sig = (~np.isnan(arr)).sum(axis=1)
         mask = n_sig >= 2
@@ -344,7 +388,10 @@ def build_ic_dynamic(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame, windo
 
     return result
 
-def build_half_life(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame, halflife: int = 60) -> dict[str, pd.Series]:
+
+def build_half_life(
+    panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame, halflife: int = 60
+) -> dict[str, pd.Series]:
     """半衰期加权: 最近 IC 权重更高. (向量化版)"""
     signal_names = list(daily_ics.keys())
     dates = sorted(panels.keys())
@@ -362,7 +409,13 @@ def build_half_life(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame, halfli
         weights = {}
         dirs = {}
         for s in avail:
-            prior = sorted([(d, v) for d, v in daily_ics.get(s, {}).items() if d < dt and pd.notna(v)])
+            prior = sorted(
+                [
+                    (d, v)
+                    for d, v in daily_ics.get(s, {}).items()
+                    if d < dt and pd.notna(v)
+                ]
+            )
             if len(prior) < 10:
                 weights[s] = 0.0
                 dirs[s] = 1.0
@@ -387,9 +440,9 @@ def build_half_life(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame, halfli
         dir_arr = np.array([dirs[s] for s in active])
 
         arr = panel[active].values.astype(np.float64)
-        composite_arr = np.where(
-            np.isnan(arr), 0.0, arr * norm_w * dir_arr
-        ).sum(axis=1) / np.maximum((~np.isnan(arr)).astype(float) @ norm_w, 1e-10)
+        composite_arr = np.where(np.isnan(arr), 0.0, arr * norm_w * dir_arr).sum(
+            axis=1
+        ) / np.maximum((~np.isnan(arr)).astype(float) @ norm_w, 1e-10)
 
         n_sig = (~np.isnan(arr)).sum(axis=1)
         mask = n_sig >= 2
@@ -398,8 +451,13 @@ def build_half_life(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame, halfli
 
     return result
 
-def build_selective(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame,
-                    selected: list[str] | None = None) -> dict[str, pd.Series]:
+
+def build_selective(
+    panels: dict,
+    daily_ics: dict,
+    fwd_ret: pd.DataFrame,
+    selected: list[str] | None = None,
+) -> dict[str, pd.Series]:
     """信号选择: 只选指定信号等权. (向量化版)"""
     if selected is None:
         selected = ["volume_1m", "lq_amihud", "sue"]
@@ -426,7 +484,9 @@ def build_selective(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame,
     return result
 
 
-def build_best_combination(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame) -> dict[str, pd.Series]:
+def build_best_combination(
+    panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame
+) -> dict[str, pd.Series]:
     """最优IC-IR加权: 因子权重 = IC × IR. (向量化版)"""
     signal_names = list(daily_ics.keys())
     dates = sorted(panels.keys())
@@ -464,8 +524,9 @@ def build_best_combination(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame)
         w = w / w.sum()
 
         arr = panel[avail].values.astype(np.float64)
-        composite_arr = np.where(np.isnan(arr), 0.0, arr * w * d
-        ).sum(axis=1) / np.maximum((~np.isnan(arr)).astype(float) @ w, 1e-10)
+        composite_arr = np.where(np.isnan(arr), 0.0, arr * w * d).sum(
+            axis=1
+        ) / np.maximum((~np.isnan(arr)).astype(float) @ w, 1e-10)
 
         mask = (~np.isnan(arr)).sum(axis=1) >= 2
         if mask.any():
@@ -473,10 +534,18 @@ def build_best_combination(panels: dict, daily_ics: dict, fwd_ret: pd.DataFrame)
 
     return result
 
+
 # ── 6. Walk-Forward ─────────────────────────────────────────────────────
 
-def walk_forward(panels: dict, daily_ics_all: dict, fwd_ret: pd.DataFrame,
-                 strategy_fn, n_folds: int = 3, **fn_kwargs) -> list[dict]:
+
+def walk_forward(
+    panels: dict,
+    daily_ics_all: dict,
+    fwd_ret: pd.DataFrame,
+    strategy_fn,
+    n_folds: int = 3,
+    **fn_kwargs,
+) -> list[dict]:
     """Walk-forward 验证."""
     all_dates = sorted(panels.keys())
     if len(all_dates) < 126:
@@ -519,7 +588,9 @@ def walk_forward(panels: dict, daily_ics_all: dict, fwd_ret: pd.DataFrame,
 
     return results
 
+
 # ── 7. 主流程 ────────────────────────────────────────────────────────────
+
 
 def main():
     _t0 = time.time()
@@ -534,7 +605,10 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
 
     print("=" * 65, file=sys.stderr)
-    print("  五因子复合策略: volume_1m + cap_signal + lq_amihud + price_1m + SUE", file=sys.stderr)
+    print(
+        "  五因子复合策略: volume_1m + cap_signal + lq_amihud + price_1m + SUE",
+        file=sys.stderr,
+    )
     print(f"  周期: {args.start} → {args.end}  窗口: {args.lookback}d", file=sys.stderr)
     print("=" * 65, file=sys.stderr)
 
@@ -566,12 +640,16 @@ def main():
             std_ic = float(np.std(vals))
             ir = mean_ic / (std_ic + 1e-10)
             ind_ic_results[sig] = {
-                "mean_ic": mean_ic, "std_ic": std_ic,
+                "mean_ic": mean_ic,
+                "std_ic": std_ic,
                 "ir": ir * np.sqrt(252),
                 "pos_pct": float((np.array(vals) > 0).mean()),
                 "n_dates": len(vals),
             }
-            print(f"    {sig:15s}  IC={mean_ic:+.4f}  IR={ir*np.sqrt(252):.2f}  P%={ind_ic_results[sig]['pos_pct']:.0%}  N={len(vals)}", file=sys.stderr)
+            print(
+                f"    {sig:15s}  IC={mean_ic:+.4f}  IR={ir * np.sqrt(252):.2f}  P%={ind_ic_results[sig]['pos_pct']:.0%}  N={len(vals)}",
+                file=sys.stderr,
+            )
 
     # 5. 多种加权方案
     print("\n[4] 多策略对比...", file=sys.stderr)
@@ -582,7 +660,10 @@ def main():
     eq_result = compute_composite_ic(eq, fwd_ret)
     if "error" not in eq_result:
         strategies["等权(baseline)"] = eq_result
-        print(f"    等权(baseline):  IC={eq_result['mean_ic']:.4f}  IR={eq_result['ir']:.2f}  LS Sharpe={eq_result['ls_sharpe']:.2f}  Cum={eq_result['ls_cum']:.1f}%", file=sys.stderr)
+        print(
+            f"    等权(baseline):  IC={eq_result['mean_ic']:.4f}  IR={eq_result['ir']:.2f}  LS Sharpe={eq_result['ls_sharpe']:.2f}  Cum={eq_result['ls_cum']:.1f}%",
+            file=sys.stderr,
+        )
 
     # 5b. IC-动态 40d
     dyn40 = build_ic_dynamic(panels, daily_ics, fwd_ret, 40)
@@ -590,7 +671,10 @@ def main():
         r40 = compute_composite_ic(dyn40, fwd_ret)
         if "error" not in r40:
             strategies["IC-动态(40d)"] = r40
-            print(f"    IC-动态(40d):    IC={r40['mean_ic']:.4f}  IR={r40['ir']:.2f}  LS Sharpe={r40['ls_sharpe']:.2f}  Cum={r40['ls_cum']:.1f}%", file=sys.stderr)
+            print(
+                f"    IC-动态(40d):    IC={r40['mean_ic']:.4f}  IR={r40['ir']:.2f}  LS Sharpe={r40['ls_sharpe']:.2f}  Cum={r40['ls_cum']:.1f}%",
+                file=sys.stderr,
+            )
 
     # 5c. IC-动态 20d
     dyn20 = build_ic_dynamic(panels, daily_ics, fwd_ret, 20)
@@ -598,7 +682,10 @@ def main():
         r20 = compute_composite_ic(dyn20, fwd_ret)
         if "error" not in r20:
             strategies["IC-动态(20d)"] = r20
-            print(f"    IC-动态(20d):    IC={r20['mean_ic']:.4f}  IR={r20['ir']:.2f}  LS Sharpe={r20['ls_sharpe']:.2f}  Cum={r20['ls_cum']:.1f}%", file=sys.stderr)
+            print(
+                f"    IC-动态(20d):    IC={r20['mean_ic']:.4f}  IR={r20['ir']:.2f}  LS Sharpe={r20['ls_sharpe']:.2f}  Cum={r20['ls_cum']:.1f}%",
+                file=sys.stderr,
+            )
 
     # 5d. IC-动态 60d
     dyn60 = build_ic_dynamic(panels, daily_ics, fwd_ret, 60)
@@ -606,7 +693,10 @@ def main():
         r60 = compute_composite_ic(dyn60, fwd_ret)
         if "error" not in r60:
             strategies["IC-动态(60d)"] = r60
-            print(f"    IC-动态(60d):    IC={r60['mean_ic']:.4f}  IR={r60['ir']:.2f}  LS Sharpe={r60['ls_sharpe']:.2f}  Cum={r60['ls_cum']:.1f}%", file=sys.stderr)
+            print(
+                f"    IC-动态(60d):    IC={r60['mean_ic']:.4f}  IR={r60['ir']:.2f}  LS Sharpe={r60['ls_sharpe']:.2f}  Cum={r60['ls_cum']:.1f}%",
+                file=sys.stderr,
+            )
 
     # 5e. 半衰期 60d
     hl = build_half_life(panels, daily_ics, fwd_ret, 60)
@@ -614,7 +704,10 @@ def main():
         rh = compute_composite_ic(hl, fwd_ret)
         if "error" not in rh:
             strategies["半衰期(60d)"] = rh
-            print(f"    半衰期(60d):     IC={rh['mean_ic']:.4f}  IR={rh['ir']:.2f}  LS Sharpe={rh['ls_sharpe']:.2f}  Cum={rh['ls_cum']:.1f}%", file=sys.stderr)
+            print(
+                f"    半衰期(60d):     IC={rh['mean_ic']:.4f}  IR={rh['ir']:.2f}  LS Sharpe={rh['ls_sharpe']:.2f}  Cum={rh['ls_cum']:.1f}%",
+                file=sys.stderr,
+            )
 
     # 5f. 信号选择 (去掉价量噪音)
     sel = build_selective(panels, daily_ics, fwd_ret)
@@ -622,7 +715,10 @@ def main():
         rs = compute_composite_ic(sel, fwd_ret)
         if "error" not in rs:
             strategies["信号选择(vol+ami+sue)"] = rs
-            print(f"    信号选择:        IC={rs['mean_ic']:.4f}  IR={rs['ir']:.2f}  LS Sharpe={rs['ls_sharpe']:.2f}  Cum={rs['ls_cum']:.1f}%", file=sys.stderr)
+            print(
+                f"    信号选择:        IC={rs['mean_ic']:.4f}  IR={rs['ir']:.2f}  LS Sharpe={rs['ls_sharpe']:.2f}  Cum={rs['ls_cum']:.1f}%",
+                file=sys.stderr,
+            )
 
     # 5g. 最优IC-IR加权
     best = build_best_combination(panels, daily_ics, fwd_ret)
@@ -630,7 +726,10 @@ def main():
         rb = compute_composite_ic(best, fwd_ret)
         if "error" not in rb:
             strategies["IC×IR加权"] = rb
-            print(f"    IC×IR加权:       IC={rb['mean_ic']:.4f}  IR={rb['ir']:.2f}  LS Sharpe={rb['ls_sharpe']:.2f}  Cum={rb['ls_cum']:.1f}%", file=sys.stderr)
+            print(
+                f"    IC×IR加权:       IC={rb['mean_ic']:.4f}  IR={rb['ir']:.2f}  LS Sharpe={rb['ls_sharpe']:.2f}  Cum={rb['ls_cum']:.1f}%",
+                file=sys.stderr,
+            )
 
     if not strategies:
         print("错误: 所有策略均失败", file=sys.stderr)
@@ -640,8 +739,14 @@ def main():
     best_name = max(strategies, key=lambda n: strategies[n]["ls_sharpe"])
     best_result = strategies[best_name]
     print(f"\n  >>> 最优策略: {best_name}", file=sys.stderr)
-    print(f"      IC={best_result['mean_ic']:.4f}  IR={best_result['ir']:.2f}  LS Sharpe={best_result['ls_sharpe']:.2f}", file=sys.stderr)
-    print(f"      Cum={best_result['ls_cum']:.1f}%  MaxDD={best_result['ls_max_drawdown']:.1f}%  Win%={best_result['ls_win_rate']:.0%}", file=sys.stderr)
+    print(
+        f"      IC={best_result['mean_ic']:.4f}  IR={best_result['ir']:.2f}  LS Sharpe={best_result['ls_sharpe']:.2f}",
+        file=sys.stderr,
+    )
+    print(
+        f"      Cum={best_result['ls_cum']:.1f}%  MaxDD={best_result['ls_max_drawdown']:.1f}%  Win%={best_result['ls_win_rate']:.0%}",
+        file=sys.stderr,
+    )
 
     # 6. Walk-Forward
     n_folds = 3
@@ -654,40 +759,67 @@ def main():
         # 对最优策略做 WF
         wf_kwargs = {}
         if best_name == "IC-动态(40d)":
-            wf_results = walk_forward(panels, daily_ics, fwd_ret, build_ic_dynamic, n_folds=n_folds, window=40)
+            wf_results = walk_forward(
+                panels, daily_ics, fwd_ret, build_ic_dynamic, n_folds=n_folds, window=40
+            )
         elif best_name == "IC-动态(20d)":
-            wf_results = walk_forward(panels, daily_ics, fwd_ret, build_ic_dynamic, n_folds=n_folds, window=20)
+            wf_results = walk_forward(
+                panels, daily_ics, fwd_ret, build_ic_dynamic, n_folds=n_folds, window=20
+            )
         elif best_name == "IC-动态(60d)":
-            wf_results = walk_forward(panels, daily_ics, fwd_ret, build_ic_dynamic, n_folds=n_folds, window=60)
+            wf_results = walk_forward(
+                panels, daily_ics, fwd_ret, build_ic_dynamic, n_folds=n_folds, window=60
+            )
         elif best_name == "半衰期(60d)":
-            wf_results = walk_forward(panels, daily_ics, fwd_ret, build_half_life, n_folds=n_folds, halflife=60)
+            wf_results = walk_forward(
+                panels,
+                daily_ics,
+                fwd_ret,
+                build_half_life,
+                n_folds=n_folds,
+                halflife=60,
+            )
         elif "信号选择" in best_name:
-            wf_results = walk_forward(panels, daily_ics, fwd_ret, build_selective, n_folds=n_folds)
+            wf_results = walk_forward(
+                panels, daily_ics, fwd_ret, build_selective, n_folds=n_folds
+            )
         elif "IC×IR" in best_name:
-            wf_results = walk_forward(panels, daily_ics, fwd_ret, build_best_combination, n_folds=n_folds)
+            wf_results = walk_forward(
+                panels, daily_ics, fwd_ret, build_best_combination, n_folds=n_folds
+            )
 
         if wf_results:
             print(f"    Walk-Forward ({len(wf_results)}折):", file=sys.stderr)
             for wr in wf_results:
-                print(f"      第{wr['fold']}折: IC={wr['mean_ic']:.4f}  IR={wr['ir']:.2f}  LS Sharpe={wr['ls_sharpe']:.2f}  n_train={wr['train_dates']} n_val={wr['val_dates']}", file=sys.stderr)
-            wf_ic = np.mean([w['mean_ic'] for w in wf_results])
-            wf_ir = np.mean([w['ir'] for w in wf_results])
-            wf_sharpe = np.mean([w['ls_sharpe'] for w in wf_results])
-            print(f"    WF平均: IC={wf_ic:.4f}  IR={wf_ir:.2f}  LS Sharpe={wf_sharpe:.2f}", file=sys.stderr)
+                print(
+                    f"      第{wr['fold']}折: IC={wr['mean_ic']:.4f}  IR={wr['ir']:.2f}  LS Sharpe={wr['ls_sharpe']:.2f}  n_train={wr['train_dates']} n_val={wr['val_dates']}",
+                    file=sys.stderr,
+                )
+            wf_ic = np.mean([w["mean_ic"] for w in wf_results])
+            wf_ir = np.mean([w["ir"] for w in wf_results])
+            wf_sharpe = np.mean([w["ls_sharpe"] for w in wf_results])
+            print(
+                f"    WF平均: IC={wf_ic:.4f}  IR={wf_ir:.2f}  LS Sharpe={wf_sharpe:.2f}",
+                file=sys.stderr,
+            )
 
     # 7. 输出报告
     print("\n[6] 生成报告...", file=sys.stderr)
-    _write_report(OUT, args, panels, ind_ic_results, strategies, best_name, wf_results, _t0)
+    _write_report(
+        OUT, args, panels, ind_ic_results, strategies, best_name, wf_results, _t0
+    )
     _write_json(OUT, args, ind_ic_results, strategies, best_name, wf_results)
 
-    print(f"\n总耗时: {time.time()-_t0:.1f}s", file=sys.stderr)
+    print(f"\n总耗时: {time.time() - _t0:.1f}s", file=sys.stderr)
     print(f"报告: {OUT / 'report.md'}", file=sys.stderr)
     print(f"数据: {OUT / 'results.json'}", file=sys.stderr)
 
     # stdout JSON
     out = {
-        "status": "ok", "best_strategy": best_name,
-        "best_ic": best_result["mean_ic"], "best_ir": best_result["ir"],
+        "status": "ok",
+        "best_strategy": best_name,
+        "best_ic": best_result["mean_ic"],
+        "best_ir": best_result["ir"],
         "best_ls_sharpe": best_result["ls_sharpe"],
         "best_ls_cum": best_result["ls_cum"],
         "n_dates": len(panels),
@@ -696,10 +828,15 @@ def main():
     print(json.dumps(out))
     return 0
 
+
 # ── 8. 报告 ──────────────────────────────────────────────────────────────
 
-def _write_report(out_dir: Path, args, panels, ind_ics, strategies, best_name, wf_results, t0):
+
+def _write_report(
+    out_dir: Path, args, panels, ind_ics, strategies, best_name, wf_results, t0
+):
     lines = []
+
     def w(s=""):
         lines.append(s)
 
@@ -707,7 +844,7 @@ def _write_report(out_dir: Path, args, panels, ind_ics, strategies, best_name, w
     w()
     w(f"**周期**: {args.start} → {args.end}")
     w(f"**交易日**: {len(panels)}")
-    w(f"**计算耗时**: {time.time()-t0:.1f}s")
+    w(f"**计算耗时**: {time.time() - t0:.1f}s")
     w()
     w("## 策略概览")
     w()
@@ -725,7 +862,9 @@ def _write_report(out_dir: Path, args, panels, ind_ics, strategies, best_name, w
     w("| 因子 | Mean IC | IR (年化) | 正方向率 | 有效天数 |")
     w("|------|---------|----------|---------|---------|")
     for sig, res in sorted(ind_ics.items()):
-        w(f"| {sig} | {res['mean_ic']:.4f} | {res['ir']:.2f} | {res['pos_pct']:.0%} | {res['n_dates']} |")
+        w(
+            f"| {sig} | {res['mean_ic']:.4f} | {res['ir']:.2f} | {res['pos_pct']:.0%} | {res['n_dates']} |"
+        )
     w()
 
     w("## 策略对比")
@@ -734,7 +873,9 @@ def _write_report(out_dir: Path, args, panels, ind_ics, strategies, best_name, w
     w("|------|----|----|-----------|----------|----------|------|------|")
     for name, res in sorted(strategies.items()):
         marker = " **← 最优**" if name == best_name else ""
-        w(f"| {name}{marker} | {res['mean_ic']:.4f} | {res['ir']:.2f} | {res['ls_sharpe']:.2f} | {res['ls_cum']:.1f} | {res['ls_max_drawdown']:.1f} | {res['ls_win_rate']:.0%} | {res['n_dates']} |")
+        w(
+            f"| {name}{marker} | {res['mean_ic']:.4f} | {res['ir']:.2f} | {res['ls_sharpe']:.2f} | {res['ls_cum']:.1f} | {res['ls_max_drawdown']:.1f} | {res['ls_win_rate']:.0%} | {res['n_dates']} |"
+        )
     w()
 
     w(f"**最优策略**: {best_name}")
@@ -752,11 +893,13 @@ def _write_report(out_dir: Path, args, panels, ind_ics, strategies, best_name, w
         w("| 折 | IC | IR | LS Sharpe | 训练天数 | 验证天数 |")
         w("|----|----|----|-----------|---------|---------|")
         for wr in wf_results:
-            w(f"| {wr['fold']} | {wr['mean_ic']:.4f} | {wr['ir']:.2f} | {wr['ls_sharpe']:.2f} | {wr['train_dates']} | {wr['val_dates']} |")
+            w(
+                f"| {wr['fold']} | {wr['mean_ic']:.4f} | {wr['ir']:.2f} | {wr['ls_sharpe']:.2f} | {wr['train_dates']} | {wr['val_dates']} |"
+            )
         w()
-        wf_ic = np.mean([w['mean_ic'] for w in wf_results])
-        wf_ir = np.mean([w['ir'] for w in wf_results])
-        wf_sharpe = np.mean([w['ls_sharpe'] for w in wf_results])
+        wf_ic = np.mean([w["mean_ic"] for w in wf_results])
+        wf_ir = np.mean([w["ir"] for w in wf_results])
+        wf_sharpe = np.mean([w["ls_sharpe"] for w in wf_results])
         w(f"**WF平均**: IC={wf_ic:.4f}  IR={wf_ir:.2f}  LS Sharpe={wf_sharpe:.2f}")
     else:
         w("## Walk-Forward 验证")
@@ -776,16 +919,31 @@ def _write_report(out_dir: Path, args, panels, ind_ics, strategies, best_name, w
 
     (out_dir / "report.md").write_text("\n".join(lines) + "\n")
 
+
 def _write_json(out_dir: Path, args, ind_ics, strategies, best_name, wf_results):
     data = {
         "status": "ok",
         "period": {"start": args.start, "end": args.end},
         "best_strategy": best_name,
-        "individual_ics": {s: {k: float(v) if isinstance(v, (np.floating,)) else v for k, v in r.items()} for s, r in ind_ics.items()},
-        "strategies": {n: {k: float(v) if isinstance(v, (np.floating,)) else v for k, v in r.items() if k != "error"} for n, r in strategies.items()},
+        "individual_ics": {
+            s: {
+                k: float(v) if isinstance(v, (np.floating,)) else v
+                for k, v in r.items()
+            }
+            for s, r in ind_ics.items()
+        },
+        "strategies": {
+            n: {
+                k: float(v) if isinstance(v, (np.floating,)) else v
+                for k, v in r.items()
+                if k != "error"
+            }
+            for n, r in strategies.items()
+        },
         "walk_forward": wf_results,
     }
     (out_dir / "results.json").write_text(json.dumps(data, indent=2, default=str))
+
 
 if __name__ == "__main__":
     sys.exit(main())

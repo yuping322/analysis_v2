@@ -132,7 +132,7 @@ def _ic_slope(ic_series: pd.Series, window: int = TRAIN_DAYS) -> float:
     return float(np.polyfit(np.arange(len(s)), s.values, 1)[0])
 
 
-def _run_topk(  # noqa: C901
+def _run_topk(
     factors: dict[str, pd.DataFrame],
     returns: pd.DataFrame,
     k: int,
@@ -212,7 +212,7 @@ def _run_equal(factors: dict[str, pd.DataFrame], returns: pd.DataFrame) -> pd.Se
     return port
 
 
-def run() -> dict:  # noqa: C901, PLR0912, PLR0915
+def run() -> dict:
     t0 = time.time()
     print("=" * 60)
     print("agent09: Top-K 动量轮动")

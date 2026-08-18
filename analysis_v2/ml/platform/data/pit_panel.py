@@ -78,7 +78,9 @@ def _supply_close_and_pchg(
             date_dir = market_dir / f"date={date_str}"
             if date_dir.exists():
                 try:
-                    df_price = pd.read_parquet(date_dir, columns=["symbol", "date", "close"])
+                    df_price = pd.read_parquet(
+                        date_dir, columns=["symbol", "date", "close"]
+                    )
                     price_chunks.append(df_price)
                 except Exception:
                     pass
@@ -91,18 +93,15 @@ def _supply_close_and_pchg(
             )
             # 无论 factor data 是否有 close，都用 market_data 补充 close（更可靠）
             df = _replace_close_with_market_data(df, df_price)
-            df = df.drop(columns=["_date_str"], errors="ignore")
-            return df
+            return df.drop(columns=["_date_str"], errors="ignore")
 
     # 没有 market_data，看看 factor data 自己的 close
     if has_close and close_ratio >= 0.8:
         if "pchg" not in df.columns or df["pchg"].isna().sum() > n_total * 0.5:
             df = _compute_pchg(df)
-        df = df.drop(columns=["_date_str"], errors="ignore")
-        return df
+        return df.drop(columns=["_date_str"], errors="ignore")
     logger.warning("无 close 数据，跳过 pchg 计算")
-    df = df.drop(columns=["_date_str"], errors="ignore")
-    return df
+    return df.drop(columns=["_date_str"], errors="ignore")
 
 
 def _replace_close_with_market_data(
@@ -136,9 +135,7 @@ def _replace_close_with_market_data(
         df_price["_date_str"] = df_price["date"].astype(str).str[:10]
 
     # 构建 (symbol, date_str) -> close 的映射（去重，取均值）
-    price_lookup = (
-        df_price.groupby(["symbol", "_date_str"])["close"].mean()
-    )
+    price_lookup = df_price.groupby(["symbol", "_date_str"])["close"].mean()
 
     # 用 market_data 的 close 替换
     df = df.copy()
@@ -245,7 +242,9 @@ def load_self_factor(
 
         for subdir in sorted(subdirs):
             # 检查是否是年份目录（有 date 子目录）
-            date_subdirs = [d for d in subdir.iterdir() if d.is_dir() and d.name.startswith("202")]
+            date_subdirs = [
+                d for d in subdir.iterdir() if d.is_dir() and d.name.startswith("202")
+            ]
             if date_subdirs:
                 # 两级目录：年份/日期
                 for date_subdir in sorted(date_subdirs):
@@ -439,7 +438,8 @@ class FactorPanel:
         """因子列名列表（排除 stock_id / date / pchg，仅返回数值列）。"""
         exclude = {"stock_id", "date", "pchg"}
         return [
-            c for c in self.df.columns
+            c
+            for c in self.df.columns
             if c not in exclude and pd.api.types.is_numeric_dtype(self.df[c].dtype)
         ]
 
@@ -560,8 +560,9 @@ def build_pit_panel(
     if not isinstance(data_or_path, pd.DataFrame):
         if "Unnamed: 0" not in df.columns:
             if "stock_id" not in df.columns:
+                msg = "CSV 中既无 'Unnamed: 0' 列也无 'stock_id' 列，请检查数据文件格式。"
                 raise ValueError(
-                    "CSV 中既无 'Unnamed: 0' 列也无 'stock_id' 列，请检查数据文件格式。"
+                    msg
                 )
             logger.warning("'Unnamed: 0' 列不存在，'stock_id' 列已存在，跳过重命名。")
         else:
@@ -570,7 +571,8 @@ def build_pit_panel(
 
     # 3. 解析 'date' 为 datetime
     if "date" not in df.columns:
-        raise ValueError("CSV 中缺少 'date' 列，请检查数据文件格式。")
+        msg = "CSV 中缺少 'date' 列，请检查数据文件格式。"
+        raise ValueError(msg)
 
     df["date"] = pd.to_datetime(df["date"])
     logger.debug(
@@ -1091,9 +1093,11 @@ def check_survivorship_bias(df: pd.DataFrame) -> dict:
     # 输入校验
     # ------------------------------------------------------------------
     if "stock_id" not in df.columns:
-        raise ValueError("check_survivorship_bias: df 缺少 'stock_id' 列。")
+        msg = "check_survivorship_bias: df 缺少 'stock_id' 列。"
+        raise ValueError(msg)
     if "date" not in df.columns:
-        raise ValueError("check_survivorship_bias: df 缺少 'date' 列。")
+        msg = "check_survivorship_bias: df 缺少 'date' 列。"
+        raise ValueError(msg)
 
     logger.info("check_survivorship_bias: 开始存活偏差检查，数据 shape=%s", df.shape)
 

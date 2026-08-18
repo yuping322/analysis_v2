@@ -116,18 +116,34 @@ def calculate_ic_metrics(
     actuals: pd.Series,
 ) -> dict[str, float]:
     from scipy import stats
+
     common_idx = predictions.index.intersection(actuals.index)
     if len(common_idx) < 10:
-        return {"ic_mean": np.nan, "ic_std": np.nan, "ic_ir": np.nan, "ic_positive_ratio": np.nan}
+        return {
+            "ic_mean": np.nan,
+            "ic_std": np.nan,
+            "ic_ir": np.nan,
+            "ic_positive_ratio": np.nan,
+        }
     pred = predictions.loc[common_idx]
     actual = actuals.loc[common_idx]
     valid = pred.notna() & actual.notna()
     pred = pred[valid]
     actual = actual[valid]
     if len(pred) < 10:
-        return {"ic_mean": np.nan, "ic_std": np.nan, "ic_ir": np.nan, "ic_positive_ratio": np.nan}
+        return {
+            "ic_mean": np.nan,
+            "ic_std": np.nan,
+            "ic_ir": np.nan,
+            "ic_positive_ratio": np.nan,
+        }
     ic, _ = stats.spearmanr(pred, actual)
-    return {"ic_mean": float(ic), "ic_std": 0.0, "ic_ir": float(ic), "ic_positive_ratio": 1.0 if ic > 0 else 0.0}
+    return {
+        "ic_mean": float(ic),
+        "ic_std": 0.0,
+        "ic_ir": float(ic),
+        "ic_positive_ratio": 1.0 if ic > 0 else 0.0,
+    }
 
 
 def calculate_ic_series(
@@ -136,6 +152,7 @@ def calculate_ic_series(
     actual_col: str = "pchg",
 ) -> pd.Series:
     from scipy import stats
+
     ic_list = []
     for date in sorted(df["date"].unique()):
         df_date = df[df["date"] == date]
@@ -172,8 +189,14 @@ def calculate_portfolio_metrics(
     market_returns = df.groupby("date")[actual_col].mean()
     n_periods = len(portfolio_returns)
     if n_periods == 0:
-        return {"ytd_return": np.nan, "annual_return": np.nan, "annual_vol": np.nan,
-                "sharpe": np.nan, "ytd_excess": np.nan, "annual_excess": np.nan}
+        return {
+            "ytd_return": np.nan,
+            "annual_return": np.nan,
+            "annual_vol": np.nan,
+            "sharpe": np.nan,
+            "ytd_excess": np.nan,
+            "annual_excess": np.nan,
+        }
     port_cum = (1 + portfolio_returns).prod()
     mkt_cum = (1 + market_returns).prod()
     ytd_port = (port_cum - 1) * 100
@@ -188,11 +211,19 @@ def calculate_portfolio_metrics(
         ann_mkt = 0
     ann_vol = portfolio_returns.std() * np.sqrt(52) * 100
     sharpe = ann_port / ann_vol if ann_vol > 0 else 0
-    return {"ytd_return": ytd_port, "annual_return": ann_port, "annual_vol": ann_vol,
-            "sharpe": sharpe, "ytd_excess": ytd_port - ytd_mkt, "annual_excess": ann_port - ann_mkt}
+    return {
+        "ytd_return": ytd_port,
+        "annual_return": ann_port,
+        "annual_vol": ann_vol,
+        "sharpe": sharpe,
+        "ytd_excess": ytd_port - ytd_mkt,
+        "annual_excess": ann_port - ann_mkt,
+    }
 
 
-def save_results(results: dict[str, Any], output_path: str | Path, format: str = "json"):
+def save_results(
+    results: dict[str, Any], output_path: str | Path, format: str = "json"
+):
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if format == "json":

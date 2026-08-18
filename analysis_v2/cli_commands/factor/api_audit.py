@@ -11,6 +11,7 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+
 def run_api_monitoring_check() -> str:
     """Test FactorAPI with sample calls, checking latency and data quality.
 

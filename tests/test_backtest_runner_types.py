@@ -1,8 +1,11 @@
 import pandas as pd
 import pytest
 from analysis_v2.backtesting.types import (
-    UnifiedBacktestResult, BacktestConfig, TradeAnalysis,
-    BenchmarkComparison, PeriodBreakdown,
+    UnifiedBacktestResult,
+    BacktestConfig,
+    TradeAnalysis,
+    BenchmarkComparison,
+    PeriodBreakdown,
 )
 
 
@@ -19,10 +22,18 @@ class TestUnifiedBacktestResult:
         r = UnifiedBacktestResult(
             equity_curve=pd.Series([1.0, 1.1]),
             daily_returns=pd.Series([0.0, 0.1]),
-            total_return=0.1, annual_return=0.1, volatility=0.2,
-            sharpe_ratio=0.5, sortino_ratio=0.6, calmar_ratio=0.7,
-            max_drawdown=-0.1, var_95=-0.02, cvar_95=-0.03,
-            win_rate=0.6, profit_factor=1.5, turnover=0.3,
+            total_return=0.1,
+            annual_return=0.1,
+            volatility=0.2,
+            sharpe_ratio=0.5,
+            sortino_ratio=0.6,
+            calmar_ratio=0.7,
+            max_drawdown=-0.1,
+            var_95=-0.02,
+            cvar_95=-0.03,
+            win_rate=0.6,
+            profit_factor=1.5,
+            turnover=0.3,
         )
         df = r.summary()
         assert len(df) == 1
@@ -32,10 +43,18 @@ class TestUnifiedBacktestResult:
         r = UnifiedBacktestResult(
             equity_curve=pd.Series([1.0]),
             daily_returns=pd.Series([0.0]),
-            total_return=0.0, annual_return=0.0, volatility=0.0,
-            sharpe_ratio=0.0, sortino_ratio=0.0, calmar_ratio=0.0,
-            max_drawdown=0.0, var_95=0.0, cvar_95=0.0,
-            win_rate=0.0, profit_factor=0.0, turnover=0.0,
+            total_return=0.0,
+            annual_return=0.0,
+            volatility=0.0,
+            sharpe_ratio=0.0,
+            sortino_ratio=0.0,
+            calmar_ratio=0.0,
+            max_drawdown=0.0,
+            var_95=0.0,
+            cvar_95=0.0,
+            win_rate=0.0,
+            profit_factor=0.0,
+            turnover=0.0,
         )
         d = r.to_dict()
         assert isinstance(d, dict)

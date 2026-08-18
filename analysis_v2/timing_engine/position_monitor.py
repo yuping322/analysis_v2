@@ -36,9 +36,9 @@ def _st_bounded(ev: dict[str, Any], multiplier: float = 1.0) -> float:
 
 DAILY_SIGNAL_RULES: list[SignalRule] = [
     SignalRule(
-        condition=lambda ev: ev["name"] == "rsi_signal"
-        and ev["from"] == "buy"
-        and ev["to"] == "sell",
+        condition=lambda ev: (
+            ev["name"] == "rsi_signal" and ev["from"] == "buy" and ev["to"] == "sell"
+        ),
         action="REDUCE",
         reason_template="RSI turned from buy to sell (strength={strength:.2f})",
         confidence_fn=_st,
@@ -52,36 +52,36 @@ DAILY_SIGNAL_RULES: list[SignalRule] = [
         state="warning",
     ),
     SignalRule(
-        condition=lambda ev: ev["name"] == "super_trend"
-        and ev["from"] == "buy"
-        and ev["to"] == "sell",
+        condition=lambda ev: (
+            ev["name"] == "super_trend" and ev["from"] == "buy" and ev["to"] == "sell"
+        ),
         action="EXIT",
         reason_template="SuperTrend reversed: buy → sell (strength={strength:.2f})",
         confidence_fn=lambda ev: _st_bounded(ev, 1.2),
         state="exit_triggered",
     ),
     SignalRule(
-        condition=lambda ev: ev["name"] == "golden_cross"
-        and ev["from"] == "buy"
-        and ev["to"] == "sell",
+        condition=lambda ev: (
+            ev["name"] == "golden_cross" and ev["from"] == "buy" and ev["to"] == "sell"
+        ),
         action="EXIT",
         reason_template="GoldenCross reversed: buy → sell, major trend change",
         confidence_fn=lambda ev: _st_bounded(ev, 1.3),
         state="exit_triggered",
     ),
     SignalRule(
-        condition=lambda ev: ev["name"] == "macd_cross"
-        and ev["from"] == "buy"
-        and ev["to"] == "sell",
+        condition=lambda ev: (
+            ev["name"] == "macd_cross" and ev["from"] == "buy" and ev["to"] == "sell"
+        ),
         action="REDUCE",
         reason_template="MACD turned bearish (strength={strength:.2f})",
         confidence_fn=_st,
         state="warning",
     ),
     SignalRule(
-        condition=lambda ev: ev["name"] == "rsi_signal"
-        and ev["to"] == "sell"
-        and ev["strength"] > 0.7,
+        condition=lambda ev: (
+            ev["name"] == "rsi_signal" and ev["to"] == "sell" and ev["strength"] > 0.7
+        ),
         action="ALERT",
         reason_template="RSI strongly overbought (strength={strength:.2f})",
         confidence_fn=_st,
@@ -105,8 +105,9 @@ MINUTE_SIGNAL_RULES: list[SignalRule] = [
         state="warning",
     ),
     SignalRule(
-        condition=lambda ev: ev["name"] == "intraday_volume_spike"
-        and ev["to"] == "sell",
+        condition=lambda ev: (
+            ev["name"] == "intraday_volume_spike" and ev["to"] == "sell"
+        ),
         action="REDUCE",
         reason_template="Volume spike sell signal (strength={strength:.2f})",
         confidence_fn=lambda _: 0.8,
@@ -120,18 +121,22 @@ MINUTE_SIGNAL_RULES: list[SignalRule] = [
         state="exit_triggered",
     ),
     SignalRule(
-        condition=lambda ev: ev["name"] == "intraday_momentum"
-        and ev["to"] == "sell"
-        and ev["strength"] > 0.8,
+        condition=lambda ev: (
+            ev["name"] == "intraday_momentum"
+            and ev["to"] == "sell"
+            and ev["strength"] > 0.8
+        ),
         action="ALERT",
         reason_template="Momentum crash (strength={strength:.2f})",
         confidence_fn=lambda _: 0.85,
         state="warning",
     ),
     SignalRule(
-        condition=lambda ev: ev["name"] == "intraday_time_pattern"
-        and ev["to"] == "buy"
-        and ev["strength"] >= 0.6,
+        condition=lambda ev: (
+            ev["name"] == "intraday_time_pattern"
+            and ev["to"] == "buy"
+            and ev["strength"] >= 0.6
+        ),
         action="ADD",
         reason_template="Late session rally (strength={strength:.2f})",
         confidence_fn=lambda _: 0.7,

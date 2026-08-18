@@ -74,37 +74,50 @@ def _make_target(feats: pd.DataFrame, horizon: int) -> pd.Series:
 
 
 def _fit_one(
-    X_train: pd.DataFrame, y_train: pd.Series,
-    X_test: pd.DataFrame, y_test: pd.Series,
-    penalty: str, C: float, solver: str,
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    X_test: pd.DataFrame,
+    y_test: pd.Series,
+    penalty: str,
+    C: float,
+    solver: str,
 ) -> tuple[LogisticRegression, float, float, int]:
     """Fit one model and return (model, train_auc, test_auc, n_active_features)."""
     model = LogisticRegression(
-        penalty=penalty, C=C, max_iter=5000, solver=solver, random_state=42,
+        penalty=penalty,
+        C=C,
+        max_iter=5000,
+        solver=solver,
+        random_state=42,
     )
     model.fit(X_train.values, y_train.values)
     train_auc = float(roc_auc_score(y_train, model.predict_proba(X_train.values)[:, 1]))
-    test_auc = float(roc_auc_score(y_test, model.predict_proba(X_test.values)[:, 1])) \
-        if len(X_test) >= 20 else float("nan")
+    test_auc = (
+        float(roc_auc_score(y_test, model.predict_proba(X_test.values)[:, 1]))
+        if len(X_test) >= 20
+        else float("nan")
+    )
     n_active = int((np.abs(model.coef_[0]) > 1e-6).sum())
     return model, train_auc, test_auc, n_active
 
 
 # (name, penalty, C, target_horizon, train_end, solver, lever)
 VARIANTS = [
-    ("v1.0",  "l2", 1.0,  20, "2024-12-31", "lbfgs", "baseline (read-only)"),
-    ("v1.1a", "l2", 0.1,  20, "2024-12-31", "lbfgs", "stronger L2"),
+    ("v1.0", "l2", 1.0, 20, "2024-12-31", "lbfgs", "baseline (read-only)"),
+    ("v1.1a", "l2", 0.1, 20, "2024-12-31", "lbfgs", "stronger L2"),
     ("v1.1b", "l2", 0.01, 20, "2024-12-31", "lbfgs", "much stronger L2"),
-    ("v1.1c", "l1", 0.5,  20, "2024-12-31", "saga",  "L1 feature selection"),
-    ("v1.1d", "l2", 1.0,  5,  "2024-12-31", "lbfgs", "shorter target horizon"),
-    ("v1.1e", "l2", 1.0,  20, "2022-12-31", "lbfgs", "shorter training window"),
-    ("v1.1f", "l1", 0.5,  5,  "2022-12-31", "saga",  "1+2+3 combined"),
+    ("v1.1c", "l1", 0.5, 20, "2024-12-31", "saga", "L1 feature selection"),
+    ("v1.1d", "l2", 1.0, 5, "2024-12-31", "lbfgs", "shorter target horizon"),
+    ("v1.1e", "l2", 1.0, 20, "2022-12-31", "lbfgs", "shorter training window"),
+    ("v1.1f", "l1", 0.5, 5, "2022-12-31", "saga", "1+2+3 combined"),
 ]
 
 
 def _judge(
-    train_auc: float, test_auc: float,
-    train_target: float = 0.82, v1_train: float = 0.698,
+    train_auc: float,
+    test_auc: float,
+    train_target: float = 0.82,
+    v1_train: float = 0.698,
     v1_test: float = 0.405,
 ) -> tuple[bool, bool, bool, bool]:
     """Apply 3-rule judgment per plan §3.
@@ -117,8 +130,11 @@ def _judge(
     passed_primary = test_auc > 0.5
     passed_secondary = gap < 0.2
     passed_guardrail = train_drop < 0.05
-    return passed_primary, passed_secondary, passed_guardrail, (
-        passed_primary and passed_secondary and passed_guardrail
+    return (
+        passed_primary,
+        passed_secondary,
+        passed_guardrail,
+        (passed_primary and passed_secondary and passed_guardrail),
     )
 
 
@@ -132,8 +148,12 @@ def main(
     run_id = run_id or make_run_id("p3v11")
     run_dir = ensure_run_dir(run_id) if write_outputs else None
     manifest = Manifest(
-        run_id=run_id, command="p3_cascade_lr_v1_1", phase="P3v1.1",
-        start_date=start, end_date=end, git_sha=git_sha(),
+        run_id=run_id,
+        command="p3_cascade_lr_v1_1",
+        phase="P3v1.1",
+        start_date=start,
+        end_date=end,
+        git_sha=git_sha(),
     )
 
     # 1. Build the feature matrix once (the slow part).
@@ -164,10 +184,17 @@ def main(
         X_test, y_test = X_test.align(y_test, axis=0, join="inner")
 
         model, train_auc, test_auc, n_active = _fit_one(
-            X_train, y_train, X_test, y_test, penalty, C, solver,
+            X_train,
+            y_train,
+            X_test,
+            y_test,
+            penalty,
+            C,
+            solver,
         )
         passed_primary, passed_secondary, passed_guardrail, overall = _judge(
-            train_auc, test_auc,
+            train_auc,
+            test_auc,
         )
         gap = abs(train_auc - test_auc)
         train_drop = 0.698 - train_auc  # vs v1.0 baseline
@@ -181,20 +208,33 @@ def main(
             notes.append(f"test AUC {test_auc:.3f} below random")
 
         r = VariantResult(
-            name=name, penalty=penalty, C=C, target_horizon=horizon,
-            train_end=train_end, solver=solver, lever=lever,
-            n_features_active=n_active, n_train=len(X_train),
+            name=name,
+            penalty=penalty,
+            C=C,
+            target_horizon=horizon,
+            train_end=train_end,
+            solver=solver,
+            lever=lever,
+            n_features_active=n_active,
+            n_train=len(X_train),
             n_test=len(X_test),
-            train_auc=round(train_auc, 4), test_auc=round(test_auc, 4),
+            train_auc=round(train_auc, 4),
+            test_auc=round(test_auc, 4),
             train_test_gap=round(gap, 4),
-            passed_primary=passed_primary, passed_secondary=passed_secondary,
-            passed_guardrail=passed_guardrail, overall_pass=overall,
+            passed_primary=passed_primary,
+            passed_secondary=passed_secondary,
+            passed_guardrail=passed_guardrail,
+            overall_pass=overall,
             notes="; ".join(notes),
         )
         results.append(r)
         logger.info(
             "[P3v1.1] %s train=%.3f test=%.3f gap=%.3f pass=%s",
-            name, train_auc, test_auc, gap, overall,
+            name,
+            train_auc,
+            test_auc,
+            gap,
+            overall,
         )
 
         # v1.0 is read-only; never picks it as winner
@@ -212,7 +252,9 @@ def main(
         "feature_count_total": n_features_total,
         "feature_order": feature_cols,
         "v1_0_baseline": {
-            "train_auc": 0.698, "test_auc": 0.405, "train_test_gap": 0.293,
+            "train_auc": 0.698,
+            "test_auc": 0.405,
+            "train_test_gap": 0.293,
         },
         "results": [asdict(r) for r in results],
         "winner": best.name if best else None,
@@ -234,7 +276,9 @@ def main(
         cal_path = CALIBRATION_DIR / "cascade_lr_v1.1.json"
         cal_path.parent.mkdir(parents=True, exist_ok=True)
         cal_artifact = _build_calibration_artifact(
-            best, best_model, feature_cols,
+            best,
+            best_model,
+            feature_cols,
         )
         write_json(cal_path, cal_artifact)
         logger.info("[P3v1.1] FROZEN v1.1 -> %s", cal_path)
@@ -244,7 +288,8 @@ def main(
 
 
 def _build_calibration_artifact(
-    best: VariantResult, model: LogisticRegression,
+    best: VariantResult,
+    model: LogisticRegression,
     feature_cols: list[str],
 ) -> dict:
     return {
@@ -254,8 +299,7 @@ def _build_calibration_artifact(
         "model_type": "LogisticRegression",
         "feature_order": feature_cols,
         "coefficients": {
-            name: float(coef)
-            for name, coef in zip(feature_cols, model.coef_[0])
+            name: float(coef) for name, coef in zip(feature_cols, model.coef_[0], strict=False)
         },
         "intercept": float(model.intercept_[0]),
         "training_window": {"end": best.train_end},
@@ -264,12 +308,16 @@ def _build_calibration_artifact(
             f"return > 0 (binary)"
         ),
         "regularization": {
-            "penalty": best.penalty, "C": best.C, "solver": best.solver,
+            "penalty": best.penalty,
+            "C": best.C,
+            "solver": best.solver,
         },
         "n_features_active": best.n_features_active,
-        "n_train": best.n_train, "n_test": best.n_test,
+        "n_train": best.n_train,
+        "n_test": best.n_test,
         "auc": {
-            "train": best.train_auc, "test": best.test_auc,
+            "train": best.train_auc,
+            "test": best.test_auc,
             "train_test_gap": best.train_test_gap,
         },
         "improvement_vs_v1_0": {
@@ -326,11 +374,11 @@ def _render_report(p: dict) -> str:
     lines.append("")
     if p["winner"]:
         lines.append(f"- **Winner**: `{p['winner']}` (frozen as v1.1)")
-        lines.append("- Calibration artifact: `data_cache/calibration/cascade_lr_v1.1.json`")
-    else:
         lines.append(
-            "- **No variant passes all 3 rules** → v1.1 NOT frozen."
+            "- Calibration artifact: `data_cache/calibration/cascade_lr_v1.1.json`"
         )
+    else:
+        lines.append("- **No variant passes all 3 rules** → v1.1 NOT frozen.")
         lines.append("- v1.0 (`cascade_lr_v1.json`) remains canonical.")
         lines.append(
             "- This sweep result is recorded as evidence for v1.2 / "
@@ -349,8 +397,15 @@ if __name__ == "__main__":
     p.add_argument("--start", default=DEFAULT_START)
     p.add_argument("--end", default=DEFAULT_END)
     p.add_argument("--run-id", default=None)
-    p.add_argument("--no-freeze", action="store_true",
-                   help="Run sweep but skip writing cascade_lr_v1.1.json")
+    p.add_argument(
+        "--no-freeze",
+        action="store_true",
+        help="Run sweep but skip writing cascade_lr_v1.1.json",
+    )
     args = p.parse_args()
-    main(start=args.start, end=args.end, run_id=args.run_id,
-         freeze_winner=not args.no_freeze)
+    main(
+        start=args.start,
+        end=args.end,
+        run_id=args.run_id,
+        freeze_winner=not args.no_freeze,
+    )

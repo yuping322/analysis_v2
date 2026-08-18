@@ -151,23 +151,27 @@ def compute_metrics(oos_all, clean):
     for name, group_fn in [
         (
             "top30_bottom30_ew",
-            lambda g: (g.iloc[:n].mean() - g.iloc[-n:].mean()) / 2
-            if (n := max(1, int(len(g) * 0.3))) > 0
-            else 0,
+            lambda g: (
+                (g.iloc[:n].mean() - g.iloc[-n:].mean()) / 2
+                if (n := max(1, int(len(g) * 0.3))) > 0
+                else 0
+            ),
         ),
         (
             "top10_bottom10_ew",
-            lambda g: (g.iloc[:n].mean() - g.iloc[-n:].mean()) / 2
-            if (n := max(1, int(len(g) * 0.1))) > 0
-            else 0,
+            lambda g: (
+                (g.iloc[:n].mean() - g.iloc[-n:].mean()) / 2
+                if (n := max(1, int(len(g) * 0.1))) > 0
+                else 0
+            ),
         ),
         (
             "rank_weighted_ls",
             lambda g: (
-                ((w := np.linspace(1, 0, len(g))) * g.values).sum() / w.sum() * 0.5
-            )
-            if len(g) > 1
-            else 0,
+                (((w := np.linspace(1, 0, len(g))) * g.values).sum() / w.sum() * 0.5)
+                if len(g) > 1
+                else 0
+            ),
         ),
     ]:
         daily_pnl = []

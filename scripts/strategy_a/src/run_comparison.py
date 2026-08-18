@@ -11,6 +11,7 @@ Comparison Runner — 新因子策略 vs Baseline 的全面对比。
   uv run python scripts/strategy_a/src/run_comparison.py --freqs 5d,10d,20d
   uv run python scripts/strategy_a/src/run_comparison.py --top-k 50
 """
+
 from __future__ import annotations
 
 import warnings
@@ -49,6 +50,7 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Rebalance ─────────────────────────────────────────────────────────────────
 
+
 def _rebalance_mask(index: pd.DatetimeIndex, freq: str) -> pd.Series:
     if freq == "daily":
         return pd.Series(True, index=index)
@@ -56,9 +58,11 @@ def _rebalance_mask(index: pd.DatetimeIndex, freq: str) -> pd.Series:
         return pd.Series(index.weekday == 4, index=index)
     if freq == "monthly":
         return pd.Series(
-            index.to_series().dt.to_period("M").ne(
-                index.to_series().dt.to_period("M").shift(-1)
-            ).to_numpy(), index=index
+            index.to_series()
+            .dt.to_period("M")
+            .ne(index.to_series().dt.to_period("M").shift(-1))
+            .to_numpy(),
+            index=index,
         )
     try:
         n = int(freq.replace("d", ""))
@@ -69,8 +73,14 @@ def _rebalance_mask(index: pd.DatetimeIndex, freq: str) -> pd.Series:
 
 # ── Engine ────────────────────────────────────────────────────────────────────
 
-def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
-           top_k: int = 30, rebalance: str = "weekly") -> dict:
+
+def run_bt(
+    close: pd.DataFrame,
+    factor: pd.DataFrame,
+    *,
+    top_k: int = 30,
+    rebalance: str = "weekly",
+) -> dict:
     idx = factor.index.intersection(close.index).sort_values()
     cols = factor.columns.intersection(close.columns)
     f = factor.loc[idx, cols].sort_index()
@@ -100,12 +110,17 @@ def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
     dd = float((eq / eq.cummax() - 1.0).min())
     wr = float((net > 0).mean())
     return {
-        "total_return": tr, "annual_return": ar, "sharpe_ratio": sr,
-        "max_drawdown": dd, "win_rate": wr,
+        "total_return": tr,
+        "annual_return": ar,
+        "sharpe_ratio": sr,
+        "max_drawdown": dd,
+        "win_rate": wr,
     }
 
 
-def compute_ic(factor: pd.DataFrame, rets: pd.DataFrame, method: str = "spearman") -> dict:
+def compute_ic(
+    factor: pd.DataFrame, rets: pd.DataFrame, method: str = "spearman"
+) -> dict:
     """Compute IC metrics for a factor panel."""
     common_cols = sorted(set(factor.columns) & set(rets.columns))
     if not common_cols:
@@ -117,13 +132,16 @@ def compute_ic(factor: pd.DataFrame, rets: pd.DataFrame, method: str = "spearman
     ic_std = float(daily_ic.std()) if len(daily_ic) > 1 else 1.0
     ic_ir = float(ic_mean / ic_std * np.sqrt(252)) if ic_std > 1e-12 else 0.0
     return {
-        "ic_mean": ic_mean, "ic_std": ic_std, "ic_ir": ic_ir,
+        "ic_mean": ic_mean,
+        "ic_std": ic_std,
+        "ic_ir": ic_ir,
         "ic_positive_pct": float((daily_ic > 0).mean()) if len(daily_ic) > 0 else 0.0,
         "n_days": len(daily_ic),
     }
 
 
 # ── Full Comparison ───────────────────────────────────────────────────────────
+
 
 def run_full_comparison(
     freqs: list[str],
@@ -138,8 +156,10 @@ def run_full_comparison(
         pl_results: dict[str, dict] = {}
         for plabel, pstart, pend in BT_PERIODS:
             pl_results[plabel] = run_bt(
-                close.loc[pstart:pend], comp.loc[pstart:pend],
-                top_k=top_k, rebalance="weekly",
+                close.loc[pstart:pend],
+                comp.loc[pstart:pend],
+                top_k=top_k,
+                rebalance="weekly",
             )
         # IC per factor
         ic_per_factor: dict[str, dict] = {}
@@ -162,20 +182,25 @@ def generate_report(all_results: dict[str, dict], output_path: Path):
         lines.append("|--------|--------|--------|-----|\n")
         for plabel in [p[0] for p in BT_PERIODS]:
             pd_ = sdata.get("periods", {}).get(plabel, {})
-            lines.append(f"| {plabel} | {pd_.get('total_return', 0):+.1%} | "
-                         f"{pd_.get('sharpe_ratio', 0):.2f} | {pd_.get('max_drawdown', 0):.1%} |\n")
+            lines.append(
+                f"| {plabel} | {pd_.get('total_return', 0):+.1%} | "
+                f"{pd_.get('sharpe_ratio', 0):.2f} | {pd_.get('max_drawdown', 0):.1%} |\n"
+            )
         if sdata.get("ic"):
             lines.append("\n**IC**:\n")
             lines.append("| Factor | IC Mean | IC IR | IC+% | Days |\n")
             lines.append("|--------|---------|-------|------|------|\n")
             for fname, ic in sorted(sdata["ic"].items()):
-                lines.append(f"| {fname} | {ic['ic_mean']:+.4f} | {ic['ic_ir']:+.2f} | "
-                             f"{ic['ic_positive_pct']:.0%} | {ic['n_days']} |\n")
+                lines.append(
+                    f"| {fname} | {ic['ic_mean']:+.4f} | {ic['ic_ir']:+.2f} | "
+                    f"{ic['ic_positive_pct']:.0%} | {ic['n_days']} |\n"
+                )
     output_path.write_text("".join(lines))
 
 
 def main() -> int:
     import argparse
+
     parser = argparse.ArgumentParser(description="Strategy comparison runner")
     parser.add_argument("--skip-ic", action="store_true")
     parser.add_argument("--freqs", default="5d,10d,20d", help="Rebalance frequencies")
@@ -218,7 +243,7 @@ def main() -> int:
         flat_results.update(ggroup)
     generate_report(flat_results, OUTPUT_DIR / "master_comparison.md")
 
-    print(f"  Elapsed: {time.time()-t0:.1f}s")
+    print(f"  Elapsed: {time.time() - t0:.1f}s")
     return 0
 
 

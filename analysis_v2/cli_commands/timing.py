@@ -41,7 +41,9 @@ def _parse_symbols(args):
     from analysis_v2.timing_engine.config import DEFAULT_WATCHLIST
 
     if args.symbols:
-        return [normalize_symbol(s.strip()) for s in args.symbols.split(",") if s.strip()]
+        return [
+            normalize_symbol(s.strip()) for s in args.symbols.split(",") if s.strip()
+        ]
     if args.symbol:
         return [normalize_symbol(args.symbol)]
     return list(DEFAULT_WATCHLIST)
@@ -375,7 +377,9 @@ def _run_replay_impl(**kwargs) -> int:
         symbol = kwargs.get("symbol") or "000001.SZ"
         date_str = (kwargs.get("date") or _date.today().isoformat()).replace("-", "")
 
-        verifier = ReplayVerifier(symbol, date_str, max_ticks=kwargs.get("max_ticks", 800))
+        verifier = ReplayVerifier(
+            symbol, date_str, max_ticks=kwargs.get("max_ticks", 800)
+        )
         verifier.run_baseline()
         verifier.run_replay()
         report = verifier.compare()
@@ -453,8 +457,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.add_argument("--positions", type=str, help='持仓 "sym:price:qty,..."')
     ps.add_argument("--pairs", type=str, help='共振对 "sig_a+sig_b,..."')
     ps.add_argument("--json", action="store_true")
-    ps.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    ps.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    ps.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    ps.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     ps.set_defaults(handler=_cmd_scan)
 
     pl = sub.add_parser("live", help="持续扫描（实盘）")
@@ -478,8 +486,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pc.add_argument("--days", type=int, default=20, help="采集天数")
     pc.add_argument("--quick", action="store_true", help="快速测试 (5天)")
     pc.add_argument("--output", default=str(TEMP_CALIBRATION_DIR), help="输出目录")
-    pc.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pc.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pc.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pc.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pc.set_defaults(handler=_cmd_calibrate)
 
     pg = sub.add_parser(
@@ -506,13 +518,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr.add_argument("--date", type=str, help="日期 YYYY-MM-DD")
     pr.add_argument("--max-ticks", type=int, default=800)
     pr.add_argument("--json", action="store_true")
-    pr.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
-    pr.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
+    pr.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    pr.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
     pr.set_defaults(handler=_cmd_replay)
 
     # ── signal (reparented from standalone signal domain) ─────────
     from . import signal as _signal_mod
+
     _signal_mod.register(sub)
-
-
-

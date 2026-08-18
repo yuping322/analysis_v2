@@ -125,18 +125,22 @@ class NewsFlashRateSignal(SignalBase):
         if n_sources >= self.min_sources:
             strength = min(1.0, strength * 1.2)
 
-        return pd.DataFrame([{
-            "date": today,
-            "type": self.name,
-            "direction": direction,
-            "strength": round(float(strength), 4),
-            "metadata": {
-                "total_flash": int(total),
-                "n_sources": n_sources,
-                "threshold_high": self.threshold_high,
-                "threshold_low": self.threshold_low,
-            },
-        }])
+        return pd.DataFrame(
+            [
+                {
+                    "date": today,
+                    "type": self.name,
+                    "direction": direction,
+                    "strength": round(float(strength), 4),
+                    "metadata": {
+                        "total_flash": int(total),
+                        "n_sources": n_sources,
+                        "threshold_high": self.threshold_high,
+                        "threshold_low": self.threshold_low,
+                    },
+                }
+            ]
+        )
 
 
 ###############################################################################
@@ -160,7 +164,9 @@ class SourceAnomalySignal(SignalBase):
     description = "特定新闻源突增 (源占比异常)"
     tags = ["realtime", "news", "source", "anomaly"]
 
-    def __init__(self, threshold_ratio: float = 0.5, min_count: int = 10, data_source=None):
+    def __init__(
+        self, threshold_ratio: float = 0.5, min_count: int = 10, data_source=None
+    ):
         super().__init__(data_source)
         self.threshold_ratio = threshold_ratio
         self.min_count = min_count
@@ -180,18 +186,20 @@ class SourceAnomalySignal(SignalBase):
         for sid, cnt in counts.items():
             ratio = cnt / total
             if ratio >= self.threshold_ratio:
-                signals.append({
-                    "date": today,
-                    "type": self.name,
-                    "direction": "surge",
-                    "strength": round(min(1.0, ratio), 4),
-                    "metadata": {
-                        "source_id": str(sid),
-                        "source_count": int(cnt),
-                        "total": int(total),
-                        "ratio": round(float(ratio), 4),
-                    },
-                })
+                signals.append(
+                    {
+                        "date": today,
+                        "type": self.name,
+                        "direction": "surge",
+                        "strength": round(min(1.0, ratio), 4),
+                        "metadata": {
+                            "source_id": str(sid),
+                            "source_count": int(cnt),
+                            "total": int(total),
+                            "ratio": round(float(ratio), 4),
+                        },
+                    }
+                )
         return pd.DataFrame(signals) if signals else _EMPTY
 
 
@@ -242,17 +250,19 @@ class NewsConsensusSignal(SignalBase):
 
         signals = []
         for _, row in consensus.iterrows():
-            signals.append({
-                "date": today,
-                "type": self.name,
-                "direction": "consensus",
-                "strength": round(min(1.0, row["count"] / 7.0), 4),
-                "metadata": {
-                    "title": str(row["title"])[:80],
-                    "sources": list(row["sources"]),
-                    "n_sources": int(row["count"]),
-                },
-            })
+            signals.append(
+                {
+                    "date": today,
+                    "type": self.name,
+                    "direction": "consensus",
+                    "strength": round(min(1.0, row["count"] / 7.0), 4),
+                    "metadata": {
+                        "title": str(row["title"])[:80],
+                        "sources": list(row["sources"]),
+                        "n_sources": int(row["count"]),
+                    },
+                }
+            )
         return pd.DataFrame(signals)
 
 
@@ -299,18 +309,26 @@ class RealtimeHotRankSignal(SignalBase):
         if rank > self.top_n:
             return _EMPTY
 
-        return pd.DataFrame([{
-            "date": today,
-            "type": self.name,
-            "direction": "buy",
-            "strength": round(max(0.1, 1.0 - rank / self.top_n), 4),
-            "metadata": {
-                "rank": rank,
-                "top_n": self.top_n,
-                "change_pct": float(row["change_pct"].iloc[0]) if "change_pct" in row.columns else 0.0,
-                "stock_name": str(row["stock_name"].iloc[0]) if "stock_name" in row.columns else "",
-            },
-        }])
+        return pd.DataFrame(
+            [
+                {
+                    "date": today,
+                    "type": self.name,
+                    "direction": "buy",
+                    "strength": round(max(0.1, 1.0 - rank / self.top_n), 4),
+                    "metadata": {
+                        "rank": rank,
+                        "top_n": self.top_n,
+                        "change_pct": float(row["change_pct"].iloc[0])
+                        if "change_pct" in row.columns
+                        else 0.0,
+                        "stock_name": str(row["stock_name"].iloc[0])
+                        if "stock_name" in row.columns
+                        else "",
+                    },
+                }
+            ]
+        )
 
 
 ###############################################################################
@@ -365,13 +383,43 @@ class StockNewsBurstSignal(SignalBase):
             direction = "buy" if sent_mean > 0 else "sell"
         elif "title" in df.columns:
             all_titles = " ".join(df["title"].astype(str))
-            up_words = {"涨", "升", "突破", "新高", "利好", "增持", "买入",
-                        "大涨", "涨停", "拉升", "走强", "回升", "反弹", "推荐"}
-            down_words = {"跌", "降", "破位", "新低", "利空", "减持", "卖出",
-                          "大跌", "跌停", "跳水", "走弱", "回落", "下调", "回避", "风险"}
+            up_words = {
+                "涨",
+                "升",
+                "突破",
+                "新高",
+                "利好",
+                "增持",
+                "买入",
+                "大涨",
+                "涨停",
+                "拉升",
+                "走强",
+                "回升",
+                "反弹",
+                "推荐",
+            }
+            down_words = {
+                "跌",
+                "降",
+                "破位",
+                "新低",
+                "利空",
+                "减持",
+                "卖出",
+                "大跌",
+                "跌停",
+                "跳水",
+                "走弱",
+                "回落",
+                "下调",
+                "回避",
+                "风险",
+            }
             # 中文字符 — 优先用中文内容判断
             import re
-            cn_chars = re.findall(r'[\u4e00-\u9fff]+', all_titles)
+
+            cn_chars = re.findall(r"[\u4e00-\u9fff]+", all_titles)
             if cn_chars:
                 up_score = sum(1 for w in up_words if w in all_titles)
                 down_score = sum(1 for w in down_words if w in all_titles)
@@ -383,18 +431,22 @@ class StockNewsBurstSignal(SignalBase):
 
         strength = min(1.0, cnt / (self.threshold * 3))
 
-        return pd.DataFrame([{
-            "date": today,
-            "symbol": symbol,
-            "type": self.name,
-            "direction": direction,
-            "strength": round(float(strength), 4),
-            "metadata": {
-                "news_count": int(cnt),
-                "threshold": self.threshold,
-                "sentiment_mean": round(sent_mean, 4),
-            },
-        }])
+        return pd.DataFrame(
+            [
+                {
+                    "date": today,
+                    "symbol": symbol,
+                    "type": self.name,
+                    "direction": direction,
+                    "strength": round(float(strength), 4),
+                    "metadata": {
+                        "news_count": int(cnt),
+                        "threshold": self.threshold,
+                        "sentiment_mean": round(sent_mean, 4),
+                    },
+                }
+            ]
+        )
 
 
 ###############################################################################
@@ -450,17 +502,23 @@ class MarketNewsIntensitySignal(SignalBase):
         else:
             return _EMPTY
 
-        return pd.DataFrame([{
-            "date": today,
-            "type": self.name,
-            "direction": direction,
-            "strength": round(float(strength), 4),
-            "metadata": {
-                "total": int(total),
-                "n_sources": n_sources,
-                "sources": sorted(df["source_id"].unique().tolist()) if "source_id" in df.columns else [],
-            },
-        }])
+        return pd.DataFrame(
+            [
+                {
+                    "date": today,
+                    "type": self.name,
+                    "direction": direction,
+                    "strength": round(float(strength), 4),
+                    "metadata": {
+                        "total": int(total),
+                        "n_sources": n_sources,
+                        "sources": sorted(df["source_id"].unique().tolist())
+                        if "source_id" in df.columns
+                        else [],
+                    },
+                }
+            ]
+        )
 
 
 ###############################################################################
@@ -528,19 +586,23 @@ class NewsFlashSentimentSignal(SignalBase):
         else:
             return _EMPTY
 
-        return pd.DataFrame([{
-            "date": today,
-            "type": self.name,
-            "direction": direction,
-            "strength": round(float(strength), 4),
-            "metadata": {
-                "sentiment_mean": round(sent_mean, 4),
-                "sentiment_std": round(sent_std, 4),
-                "n_news": len(scored),
-                "positive_ratio": round(pos_ratio, 4),
-                "negative_ratio": round(neg_ratio, 4),
-            },
-        }])
+        return pd.DataFrame(
+            [
+                {
+                    "date": today,
+                    "type": self.name,
+                    "direction": direction,
+                    "strength": round(float(strength), 4),
+                    "metadata": {
+                        "sentiment_mean": round(sent_mean, 4),
+                        "sentiment_std": round(sent_std, 4),
+                        "n_news": len(scored),
+                        "positive_ratio": round(pos_ratio, 4),
+                        "negative_ratio": round(neg_ratio, 4),
+                    },
+                }
+            ]
+        )
 
 
 __all__ = [

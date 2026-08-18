@@ -2,7 +2,7 @@
 DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替。
 
 此文件为历史脚本，保留用于参考。请勿复制此文件的代码模式
-(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC / 
+(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC /
  groupby(industry).transform 自写中性化)。
 
 替代方案：
@@ -11,6 +11,7 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 - 综合评估: analysis-v2 eval comprehensive
 - API 详见 docs/api_reference.md
 """
+
 from __future__ import annotations
 
 import os
@@ -46,6 +47,7 @@ from scripts.comprehensive_factor_eval_v4 import (
 # v5 新增因子构造
 # -----------------------------------------------------------------------------
 
+
 def build_defense_composite(defense: dict) -> pd.DataFrame | None:
     """4 维 rank 均值合成: Quality + Value + LowVol + Dividend"""
     parts = {}
@@ -65,7 +67,6 @@ def build_defense_composite(defense: dict) -> pd.DataFrame | None:
     return panel
 
 
-
 def _build_l1_panels(c, ind_mapping, min_stocks=3):
     """从 stock-level 数据等权构造 L1 行业面板.
     返回 (l1_close, sym_l1_dict), 覆盖所有在 ind_mapping 中且有价格数据的股票.
@@ -79,9 +80,7 @@ def _build_l1_panels(c, ind_mapping, min_stocks=3):
         l = sym_l1[sym]
         l1_groups.setdefault(l, []).append(sym)
     l1_groups = {l: ss for l, ss in l1_groups.items() if len(ss) >= min_stocks}
-    l1_close = pd.DataFrame({
-        l1: c[ss].mean(axis=1) for l1, ss in l1_groups.items()
-    })
+    l1_close = pd.DataFrame({l1: c[ss].mean(axis=1) for l1, ss in l1_groups.items()})
     return l1_close, sym_l1.to_dict()
 
 
@@ -94,7 +93,9 @@ def build_industry_l1_momentum(c, ind_mapping):
     out = {}
     for w in [20, 60]:
         l1_mom = l1_rets.rolling(w).mean()
-        stock_panel = pd.DataFrame(np.nan, index=c.index, columns=c.columns, dtype=np.float64)
+        stock_panel = pd.DataFrame(
+            np.nan, index=c.index, columns=c.columns, dtype=np.float64
+        )
         for sym, l1 in sym_l1.items():
             if sym in c.columns and l1 in l1_mom.columns:
                 stock_panel[sym] = l1_mom[l1].reindex(c.index)
@@ -137,11 +138,14 @@ def build_sector_volatility(c, ind_mapping):
         return {}
     l1_rets = l1_close.pct_change()
     l1_vol = l1_rets.rolling(20).std()
-    stock_panel = pd.DataFrame(np.nan, index=c.index, columns=c.columns, dtype=np.float64)
+    stock_panel = pd.DataFrame(
+        np.nan, index=c.index, columns=c.columns, dtype=np.float64
+    )
     for sym, l1 in sym_l1.items():
         if sym in c.columns and l1 in l1_vol.columns:
             stock_panel[sym] = l1_vol[l1].reindex(c.index)
     return {"sector_vol_20": stock_panel}
+
 
 def build_limit_consecutive_persistence(rets, c, limit_df):
     """连板持续性: 涨停后第 1/3/5 日 forward return"""
@@ -193,9 +197,11 @@ def build_block_composite(block_premium, block_volume):
 # v5 增量: 财务质量因子
 # -----------------------------------------------------------------------------
 
+
 def _load_quarterly_panel(parquet_dir):
     """读取按 report_date= 分区的 parquet 目录下最近若干期数据."""
     import pyarrow.parquet as pq
+
     if not os.path.isdir(parquet_dir):
         return pd.DataFrame()
     parts = sorted(p for p in os.listdir(parquet_dir) if p.startswith("report_date="))
@@ -255,22 +261,37 @@ def build_quality_factors():
     if not cf.empty and not inc.empty:
         cf["report_date"] = pd.to_datetime(cf["report_date"])
         inc["report_date"] = pd.to_datetime(inc["report_date"])
-        cf_latest = cf.sort_values("report_date").drop_duplicates("symbol", keep="last").set_index("symbol")
-        inc_latest = inc.sort_values("report_date").drop_duplicates("symbol", keep="last").set_index("symbol")
+        cf_latest = (
+            cf.sort_values("report_date")
+            .drop_duplicates("symbol", keep="last")
+            .set_index("symbol")
+        )
+        inc_latest = (
+            inc.sort_values("report_date")
+            .drop_duplicates("symbol", keep="last")
+            .set_index("symbol")
+        )
         cf_latest.index = cf_latest.index.str.upper()
         inc_latest.index = inc_latest.index.str.upper()
-        if "dividend_interest_cash" in cf_latest.columns and "net_profit" in inc_latest.columns:
+        if (
+            "dividend_interest_cash" in cf_latest.columns
+            and "net_profit" in inc_latest.columns
+        ):
             div = pd.to_numeric(cf_latest["dividend_interest_cash"], errors="coerce")
-            np_ = pd.to_numeric(inc_latest["net_profit"], errors="coerce").replace(0, np.nan)
+            np_ = pd.to_numeric(inc_latest["net_profit"], errors="coerce").replace(
+                0, np.nan
+            )
             common = div.index.intersection(np_.index)
             coverage = (div.loc[common] / np_.loc[common].abs()).dropna()
             out["quality_dividend_coverage"] = coverage
 
     return out
 
+
 # -----------------------------------------------------------------------------
 # v5 main
 # -----------------------------------------------------------------------------
+
 
 def main() -> pd.DataFrame:
     print("=" * 90)
@@ -280,7 +301,7 @@ def main() -> pd.DataFrame:
     # ---- 1. 数据加载 (复用 v4) ----
     print("\n[1/6] 加载数据...", flush=True)
     t0 = time.time()
-    panels, dates = load_ohlcv()
+    panels, _dates = load_ohlcv()
     c = panels["close"]
     v = panels["volume"]
     a = panels["amount"]
@@ -289,15 +310,20 @@ def main() -> pd.DataFrame:
     tr_panel = panels["turnover_rate"]
     rets = c.pct_change()
     S = c.shape[1]
-    print(f"  OHLCV: {S} stocks × {len(c)} days ({time.time()-t0:.1f}s)", flush=True)
+    print(f"  OHLCV: {S} stocks × {len(c)} days ({time.time() - t0:.1f}s)", flush=True)
 
     val_df = load_valuation_snapshot()
     ind_df = load_industry_mapping()
     ind_daily = load_industry_daily()
     limit_df = load_limit_data()
 
-    fwd_rets = {p: (c.shift(-p) / c.values - 1).iloc[:-p].replace([np.inf, -np.inf], np.nan).dropna(how="all")
-               for p in [1, 5, 10, 20]}
+    fwd_rets = {
+        p: (c.shift(-p) / c.values - 1)
+        .iloc[:-p]
+        .replace([np.inf, -np.inf], np.nan)
+        .dropna(how="all")
+        for p in [1, 5, 10, 20]
+    }
 
     eval_panel = make_eval_panel(fwd_rets)
     sparse_eval_panel = make_eval_panel(fwd_rets, min_stocks=10, min_dates=5)
@@ -345,40 +371,60 @@ def main() -> pd.DataFrame:
         if invert:
             s = 1.0 / s.clip(lower=1e-10).replace([np.inf, -np.inf, 0], np.nan)
             s = s.clip(-10, 10)
-        return pd.DataFrame(np.tile(s.values, (len(c), 1)),
-                            index=c.index, columns=s.index).astype(np.float64)
-
+        return pd.DataFrame(
+            np.tile(s.values, (len(c), 1)), index=c.index, columns=s.index
+        ).astype(np.float64)
 
     # ---- 2. 防御底仓 (含 v5 增量) ----
     print("\n[2/6] 防御底仓...", end=" ", flush=True)
     st_def = time.time()
     defense: dict = {}
 
-    profit = rets.rolling(60, min_periods=20).mean() / rets.rolling(60, min_periods=20).std().replace(0, np.nan)
+    profit = rets.rolling(60, min_periods=20).mean() / rets.rolling(
+        60, min_periods=20
+    ).std().replace(0, np.nan)
     defense["profitability"] = profit
     log_ret = np.log(c / c.shift(1))
-    defense["quality_raw"] = log_ret.rolling(60, min_periods=20).mean() / rets.rolling(60, min_periods=20).std().replace(0, np.nan)
-    defense["quality_profitability"] = rets.rolling(20, min_periods=15).apply(
-        lambda x: (x > 0).mean() if len(x) >= 15 else np.nan, raw=True) - 0.5
+    defense["quality_raw"] = log_ret.rolling(60, min_periods=20).mean() / rets.rolling(
+        60, min_periods=20
+    ).std().replace(0, np.nan)
+    defense["quality_profitability"] = (
+        rets.rolling(20, min_periods=15).apply(
+            lambda x: (x > 0).mean() if len(x) >= 15 else np.nan, raw=True
+        )
+        - 0.5
+    )
     defense["roa_proxy"] = rets.rolling(20).mean() * 252
     defense["roe_proxy"] = rets.rolling(60).mean() * 252
     defense["accrual_proxy"] = -rets.rolling(60, min_periods=20).std()
-    defense["earnings_stability"] = -rets.rolling(60).std() / rets.rolling(60).mean().abs().replace(0, np.nan)
-    defense["return_on_risk_20"] = rets.rolling(20).mean() / rets.rolling(20).std().replace(0, np.nan)
-    defense["return_on_risk_60"] = rets.rolling(60).mean() / rets.rolling(60).std().replace(0, np.nan)
+    defense["earnings_stability"] = -rets.rolling(60).std() / rets.rolling(
+        60
+    ).mean().abs().replace(0, np.nan)
+    defense["return_on_risk_20"] = rets.rolling(20).mean() / rets.rolling(
+        20
+    ).std().replace(0, np.nan)
+    defense["return_on_risk_60"] = rets.rolling(60).mean() / rets.rolling(
+        60
+    ).std().replace(0, np.nan)
     defense["gain_loss_asym"] = rets.rolling(60).apply(
-        lambda x: x[x > 0].sum() / abs(x[x < 0].sum()) if (x < 0).sum() > 3 else np.nan, raw=True)
+        lambda x: x[x > 0].sum() / abs(x[x < 0].sum()) if (x < 0).sum() > 3 else np.nan,
+        raw=True,
+    )
     defense["profit_ratio_20"] = rets.rolling(20).apply(
-        lambda x: (x > 0).sum() / max((x < 0).sum(), 1), raw=True)
+        lambda x: (x > 0).sum() / max((x < 0).sum(), 1), raw=True
+    )
     defense["downside_protection"] = -rets.rolling(60).apply(
-        lambda x: x[x < 0].mean() if (x < 0).sum() > 5 else np.nan, raw=True)
+        lambda x: x[x < 0].mean() if (x < 0).sum() > 5 else np.nan, raw=True
+    )
 
     for col in ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "peg_ratio"]:
         vp = val_panel(col, invert=True)
         if vp is not None:
             defense[f"value_{col.split('_')[0]}_inv"] = vp
 
-    val_comps = [vv for k, vv in defense.items() if k.startswith("value_") and vv is not None]
+    val_comps = [
+        vv for k, vv in defense.items() if k.startswith("value_") and vv is not None
+    ]
     if val_comps:
         # 修复: pd.concat(axis=1) 把 K 个 (T,N) panel 拼成 (T,K*N), mean(axis=1) 跨所有股票求均值
         # 后变成 1D Series (长度 T). 应该用按元素相加再除以 K, 这样每个 (date,symbol) cell 是
@@ -401,8 +447,12 @@ def main() -> pd.DataFrame:
     if div_ttm_panel is not None:
         defense["dividend_ttm_event"] = div_ttm_panel
         div_3y_mean = div_ttm_panel.rolling("730D", min_periods=180).mean()
-        defense["dividend_growth_3y"] = (div_ttm_panel / div_3y_mean.replace(0, np.nan)).clip(0, 5)
-        defense["dividend_stability_event"] = -div_ttm_panel.rolling("365D", min_periods=180).std()
+        defense["dividend_growth_3y"] = (
+            div_ttm_panel / div_3y_mean.replace(0, np.nan)
+        ).clip(0, 5)
+        defense["dividend_stability_event"] = -div_ttm_panel.rolling(
+            "365D", min_periods=180
+        ).std()
 
     for w in [5, 10, 20, 60, 120]:
         if len(c) < w + 5:
@@ -411,17 +461,31 @@ def main() -> pd.DataFrame:
         defense[f"volatility_{w}"] = vol
         defense[f"volatility_{w}_inv"] = -vol
         if w >= 20:
-            cum = (1 + rets).rolling(w).apply(
-                lambda x: np.prod(1 + x) - 1 if len(x) == w else np.nan, raw=True)
+            cum = (
+                (1 + rets)
+                .rolling(w)
+                .apply(
+                    lambda x: np.prod(1 + x) - 1 if len(x) == w else np.nan, raw=True
+                )
+            )
             defense[f"max_dd_{w}"] = -cum.rolling(w).min().fillna(0)
 
     for w in [20, 60]:
         defense[f"downside_risk_{w}"] = rets.rolling(w).apply(
-            lambda x: np.sqrt((x[x < 0] ** 2).mean()) if (x < 0).sum() > 3 else np.nan, raw=True)
+            lambda x: np.sqrt((x[x < 0] ** 2).mean()) if (x < 0).sum() > 3 else np.nan,
+            raw=True,
+        )
         defense[f"var_95_{w}"] = rets.rolling(w).apply(
-            lambda x: np.percentile(x, 5) if len(x) >= w // 2 else np.nan, raw=True)
+            lambda x: np.percentile(x, 5) if len(x) >= w // 2 else np.nan, raw=True
+        )
         defense[f"cvar_95_{w}"] = rets.rolling(w).apply(
-            lambda x: x[x <= np.percentile(x, 5)].mean() if (x <= np.percentile(x, 5)).sum() > 2 else np.nan, raw=True)
+            lambda x: (
+                x[x <= np.percentile(x, 5)].mean()
+                if (x <= np.percentile(x, 5)).sum() > 2
+                else np.nan
+            ),
+            raw=True,
+        )
 
     for w in [20, 60, 120]:
         if len(c) < w:
@@ -448,32 +512,42 @@ def main() -> pd.DataFrame:
 
     if "dividend_yield" in defense and "volatility_60_inv" in defense:
         defense["guotiao_div_lowvol"] = (
-            defense["dividend_yield"].rank(axis=1, pct=True) +
-            defense["volatility_60_inv"].rank(axis=1, pct=True)
+            defense["dividend_yield"].rank(axis=1, pct=True)
+            + defense["volatility_60_inv"].rank(axis=1, pct=True)
         ) / 2
     if "profitability" in defense and "value_composite" in defense:
         defense["guotiao_qual_val"] = (
-            defense["profitability"].rank(axis=1, pct=True) +
-            defense["value_composite"].rank(axis=1, pct=True)
+            defense["profitability"].rank(axis=1, pct=True)
+            + defense["value_composite"].rank(axis=1, pct=True)
         ) / 2
     if "profitability" in defense:
         sz_inv = -np.log(c.rolling(20).mean())
-        defense["small_quality"] = sz_inv.rank(axis=1, pct=True) * defense["profitability"].rank(axis=1, pct=True)
+        defense["small_quality"] = sz_inv.rank(axis=1, pct=True) * defense[
+            "profitability"
+        ].rank(axis=1, pct=True)
     defense["low_leverage"] = -defense.get("volatility_60", rets.rolling(60).std())
     if "dividend_yield" in defense:
         defense["div_lowvol_rank"] = (
-            defense["dividend_yield"].rank(axis=1, pct=True) * 0.6 +
-            defense["volatility_60_inv"].rank(axis=1, pct=True) * 0.4
+            defense["dividend_yield"].rank(axis=1, pct=True) * 0.6
+            + defense["volatility_60_inv"].rank(axis=1, pct=True) * 0.4
         )
 
     for w in [60, 120]:
         defense[f"tail_ratio_{w}"] = rets.rolling(w).apply(
-            lambda x: (x > np.percentile(x, 95)).mean() / ((x < np.percentile(x, 5)).mean() + 1e-6)
-            if len(x) == w else np.nan, raw=True)
+            lambda x: (
+                (x > np.percentile(x, 95)).mean()
+                / ((x < np.percentile(x, 5)).mean() + 1e-6)
+                if len(x) == w
+                else np.nan
+            ),
+            raw=True,
+        )
         defense[f"skew_{w}"] = rets.rolling(w).skew()
         defense[f"kurtosis_{w}"] = rets.rolling(w).kurt()
         defense[f"pain_index_{w}"] = rets.rolling(w).apply(
-            lambda x: np.sqrt((x[x < 0] ** 2).sum()) if (x < 0).sum() > 5 else np.nan, raw=True)
+            lambda x: np.sqrt((x[x < 0] ** 2).sum()) if (x < 0).sum() > 5 else np.nan,
+            raw=True,
+        )
 
     # ★ v5 增量: 4 维合成
     defense_composite = build_defense_composite(defense)
@@ -492,7 +566,10 @@ def main() -> pd.DataFrame:
         ).astype(np.float64)
 
     add_factors("1_防御底仓", defense)
-    print(f"  {len(defense)} panels, {len(all_factors['1_防御底仓'])} OK ({time.time()-st_def:.1f}s)", flush=True)
+    print(
+        f"  {len(defense)} panels, {len(all_factors['1_防御底仓'])} OK ({time.time() - st_def:.1f}s)",
+        flush=True,
+    )
 
     # ---- 3. 进攻 Alpha (含 v5 增量) ----
     print("\n[3/6] 进攻 Alpha...", end=" ", flush=True)
@@ -532,18 +609,25 @@ def main() -> pd.DataFrame:
 
     # (原 L3 industry_mom / code-vs-name 匹配问题已删除)
 
-
     if a is not None and v is not None:
         for w in [5, 10, 20, 60]:
             signed_w = (rets > 0).astype(float) * v - (rets < 0).astype(float) * v
             vs = v.rolling(w, min_periods=max(3, w // 3)).sum().replace(0, np.nan)
-            alpha[f"vpin_{w}"] = signed_w.rolling(w, min_periods=max(3, w // 3)).sum().abs() / vs
-            alpha[f"order_imbalance_{w}"] = signed_w.rolling(w, min_periods=max(3, w // 3)).sum() / vs
-            alpha[f"vpin_div_{w}"] = alpha[f"vpin_{w}"] - alpha[f"vpin_{w}"].rolling(20).mean()
+            alpha[f"vpin_{w}"] = (
+                signed_w.rolling(w, min_periods=max(3, w // 3)).sum().abs() / vs
+            )
+            alpha[f"order_imbalance_{w}"] = (
+                signed_w.rolling(w, min_periods=max(3, w // 3)).sum() / vs
+            )
+            alpha[f"vpin_div_{w}"] = (
+                alpha[f"vpin_{w}"] - alpha[f"vpin_{w}"].rolling(20).mean()
+            )
 
     nh_dir = f"{CACHE}/north_holdings"
     if os.path.isdir(nh_dir):
-        nh_dates = sorted([d.split("=")[1] for d in os.listdir(nh_dir) if d.startswith("date=")])
+        nh_dates = sorted(
+            [d.split("=")[1] for d in os.listdir(nh_dir) if d.startswith("date=")]
+        )
         nh_dates = [d for d in nh_dates if d >= START_DATE]
         all_nh = []
         for dt in nh_dates:
@@ -556,7 +640,9 @@ def main() -> pd.DataFrame:
         if all_nh:
             nh_full = pd.concat(all_nh, ignore_index=True)
             nh_full["symbol"] = nh_full["symbol"].str.upper()
-            nh_panel = nh_full.pivot_table(index="date", columns="symbol", values="hold_ratio")
+            nh_panel = nh_full.pivot_table(
+                index="date", columns="symbol", values="hold_ratio"
+            )
             nh_panel = nh_panel.reindex(c.index, method="ffill").fillna(0)
             alpha["north_hold_ratio"] = nh_panel
             alpha["north_hold_change"] = nh_panel.diff()
@@ -565,13 +651,15 @@ def main() -> pd.DataFrame:
             common = nh_mom_5d.columns.intersection(stock_mom_5d.columns)
             alpha["north_momentum_5d"] = nh_mom_5d
             alpha["north_divergence"] = stock_mom_5d[common] - nh_mom_5d[common]
-            alpha["north_price_confirm"] = (
-                stock_mom_5d[common].rank(axis=1, pct=True) - nh_mom_5d[common].rank(axis=1, pct=True)
-            )
+            alpha["north_price_confirm"] = stock_mom_5d[common].rank(
+                axis=1, pct=True
+            ) - nh_mom_5d[common].rank(axis=1, pct=True)
 
     mf_dir = f"{CACHE}/money_flow"
     if os.path.isdir(mf_dir):
-        mf_dates_all = sorted([d.split("=")[1] for d in os.listdir(mf_dir) if d.startswith("date=")])
+        mf_dates_all = sorted(
+            [d.split("=")[1] for d in os.listdir(mf_dir) if d.startswith("date=")]
+        )
         mf_dates = [d for d in mf_dates_all if START_DATE <= d <= END_DATE]
         all_mf = []
         for dt in mf_dates:
@@ -584,29 +672,71 @@ def main() -> pd.DataFrame:
         if all_mf:
             mf_full = pd.concat(all_mf, ignore_index=True)
             mf_full["symbol"] = mf_full["symbol"].str.upper()
-            for col in ["main_force", "super_large", "large", "medium", "small", "total"]:
+            for col in [
+                "main_force",
+                "super_large",
+                "large",
+                "medium",
+                "small",
+                "total",
+            ]:
                 colname = f"{col}_net"
                 if colname in mf_full.columns:
-                    p = mf_full.pivot_table(index="date", columns="symbol", values=colname, aggfunc="sum").sort_index()
+                    p = mf_full.pivot_table(
+                        index="date", columns="symbol", values=colname, aggfunc="sum"
+                    ).sort_index()
                     p = p.reindex(c.index).fillna(0)
                     alpha[f"mf_{col}_net"] = p
             if "main_force_net" in mf_full.columns and "small_net" in mf_full.columns:
-                p_main = mf_full.pivot_table(index="date", columns="symbol", values="main_force_net", aggfunc="sum").reindex(c.index).fillna(0)
-                p_small = mf_full.pivot_table(index="date", columns="symbol", values="small_net", aggfunc="sum").reindex(c.index).fillna(0)
-                alpha["mf_main_force_ratio"] = p_main / (p_main.abs() + p_small.abs() + 1)
+                p_main = (
+                    mf_full.pivot_table(
+                        index="date",
+                        columns="symbol",
+                        values="main_force_net",
+                        aggfunc="sum",
+                    )
+                    .reindex(c.index)
+                    .fillna(0)
+                )
+                p_small = (
+                    mf_full.pivot_table(
+                        index="date",
+                        columns="symbol",
+                        values="small_net",
+                        aggfunc="sum",
+                    )
+                    .reindex(c.index)
+                    .fillna(0)
+                )
+                alpha["mf_main_force_ratio"] = p_main / (
+                    p_main.abs() + p_small.abs() + 1
+                )
                 alpha["mf_retail_vs_main"] = p_small - p_main
             if "super_large_net" in mf_full.columns:
-                p_sl = mf_full.pivot_table(index="date", columns="symbol", values="super_large_net", aggfunc="sum").reindex(c.index).fillna(0)
+                p_sl = (
+                    mf_full.pivot_table(
+                        index="date",
+                        columns="symbol",
+                        values="super_large_net",
+                        aggfunc="sum",
+                    )
+                    .reindex(c.index)
+                    .fillna(0)
+                )
                 alpha["mf_super_large_cum_5d"] = p_sl.rolling(5).sum()
 
     if tr_panel is not None and a is not None:
-        smart = (a > a.quantile(0.8, axis=1).to_frame().reindex(columns=a.columns)).astype(float)
+        smart = (
+            a > a.quantile(0.8, axis=1).to_frame().reindex(columns=a.columns)
+        ).astype(float)
         alpha["smart_money_activity"] = smart.rolling(20).mean()
 
     # 龙虎榜 + 大宗
     dt_dir = f"{CACHE}/dragon_tiger"
     if os.path.isdir(dt_dir):
-        dt_dates = sorted([d.split("=")[1] for d in os.listdir(dt_dir) if d.startswith("date=")])
+        dt_dates = sorted(
+            [d.split("=")[1] for d in os.listdir(dt_dir) if d.startswith("date=")]
+        )
         dt_dates = [d for d in dt_dates if START_DATE <= d <= END_DATE]
         all_dt = []
         for dt in dt_dates:
@@ -622,21 +752,28 @@ def main() -> pd.DataFrame:
             # 修复: dt schema 是 [date, symbol, reason, buy_amount, sell_amount, net_amount, rank]
             # 没有 buy_sell_ratio / strength. 主动合成这两个列让下游 dt_composite 能用.
             if "buy_amount" in dt_full.columns and "sell_amount" in dt_full.columns:
-                dt_full["buy_sell_ratio"] = (
-                    dt_full["buy_amount"] / dt_full["sell_amount"].replace(0, np.nan)
-                )
+                dt_full["buy_sell_ratio"] = dt_full["buy_amount"] / dt_full[
+                    "sell_amount"
+                ].replace(0, np.nan)
             if "net_amount" in dt_full.columns:
                 dt_full["strength"] = dt_full["net_amount"].abs()
-            for col, name in [("net_amount", "dt_net_amount"), ("buy_sell_ratio", "dt_buy_sell_ratio"),
-                              ("strength", "dt_strength")]:
+            for col, name in [
+                ("net_amount", "dt_net_amount"),
+                ("buy_sell_ratio", "dt_buy_sell_ratio"),
+                ("strength", "dt_strength"),
+            ]:
                 if col in dt_full.columns:
-                    p = dt_full.pivot_table(index="date", columns="symbol", values=col, aggfunc="first").sort_index()
+                    p = dt_full.pivot_table(
+                        index="date", columns="symbol", values=col, aggfunc="first"
+                    ).sort_index()
                     p = p.reindex(c.index)
                     alpha[name] = p
 
     bt_dir = f"{CACHE}/block_trade"
     if os.path.isdir(bt_dir):
-        bt_dates = sorted([d.split("=")[1] for d in os.listdir(bt_dir) if d.startswith("date=")])
+        bt_dates = sorted(
+            [d.split("=")[1] for d in os.listdir(bt_dir) if d.startswith("date=")]
+        )
         bt_dates = [d for d in bt_dates if START_DATE <= d <= END_DATE]
         all_bt = []
         for dt in bt_dates:
@@ -657,24 +794,41 @@ def main() -> pd.DataFrame:
             if "premium_rate" in bt_full.columns:
                 bt_full["signal"] = bt_full["premium_rate"]
             if "premium_rate" in bt_full.columns:
-                p = bt_full.pivot_table(index="date", columns="symbol", values="premium_rate", aggfunc="mean").sort_index()
+                p = bt_full.pivot_table(
+                    index="date",
+                    columns="symbol",
+                    values="premium_rate",
+                    aggfunc="mean",
+                ).sort_index()
                 p = p.reindex(c.index)
                 alpha["block_premium_rate"] = p
             if "volume_ratio" in bt_full.columns:
-                p = bt_full.pivot_table(index="date", columns="symbol", values="volume_ratio", aggfunc="mean").sort_index()
+                p = bt_full.pivot_table(
+                    index="date",
+                    columns="symbol",
+                    values="volume_ratio",
+                    aggfunc="mean",
+                ).sort_index()
                 p = p.reindex(c.index)
                 alpha["block_volume_ratio"] = p
             if "signal" in bt_full.columns:
-                p = bt_full.pivot_table(index="date", columns="symbol", values="signal", aggfunc="first").sort_index()
+                p = bt_full.pivot_table(
+                    index="date", columns="symbol", values="signal", aggfunc="first"
+                ).sort_index()
                 p = p.reindex(c.index)
                 alpha["block_signal"] = p
 
     # ★ v5 增量: 龙虎榜 + 大宗合成
-    dt_comp = build_dt_composite(alpha.get("dt_net_amount"), alpha.get("dt_buy_sell_ratio"),
-                                  alpha.get("dt_strength"))
+    dt_comp = build_dt_composite(
+        alpha.get("dt_net_amount"),
+        alpha.get("dt_buy_sell_ratio"),
+        alpha.get("dt_strength"),
+    )
     if dt_comp is not None:
         alpha["dt_composite"] = dt_comp
-    block_comp = build_block_composite(alpha.get("block_premium_rate"), alpha.get("block_volume_ratio"))
+    block_comp = build_block_composite(
+        alpha.get("block_premium_rate"), alpha.get("block_volume_ratio")
+    )
     if block_comp is not None:
         alpha["block_composite"] = block_comp
 
@@ -683,16 +837,31 @@ def main() -> pd.DataFrame:
     # 稀疏因子用宽松 eval (dt_composite, block_composite 等在 alpha 中, 但标准 eval 已过滤)
     # 单独用 add_factors_sparse 重新评估
     sparse_alpha = {}
-    for sk in ["dt_composite", "block_composite", "dt_net_amount", "dt_buy_sell_ratio", "dt_strength",
-               "block_premium_rate", "block_volume_ratio", "block_signal",
-               "industry_l1_mom_20d", "industry_l1_mom_60d", "sector_vol_20",
-               "industry_relative_strength_20d", "industry_relative_strength_60d", "industry_rotation_signal"]:
+    for sk in [
+        "dt_composite",
+        "block_composite",
+        "dt_net_amount",
+        "dt_buy_sell_ratio",
+        "dt_strength",
+        "block_premium_rate",
+        "block_volume_ratio",
+        "block_signal",
+        "industry_l1_mom_20d",
+        "industry_l1_mom_60d",
+        "sector_vol_20",
+        "industry_relative_strength_20d",
+        "industry_relative_strength_60d",
+        "industry_rotation_signal",
+    ]:
         if sk in alpha:
             sparse_alpha[sk] = alpha[sk]
     if sparse_alpha:
         add_factors_sparse("2_进攻Alpha", sparse_alpha)
 
-    print(f"  {len(alpha)} panels, {len(all_factors['2_进攻Alpha'])} OK ({time.time()-st_alpha:.1f}s)", flush=True)
+    print(
+        f"  {len(alpha)} panels, {len(all_factors['2_进攻Alpha'])} OK ({time.time() - st_alpha:.1f}s)",
+        flush=True,
+    )
 
     # ---- 4. 小盘暴露 (复用 v4) ----
     print("\n[4/6] 小盘暴露...", end=" ", flush=True)
@@ -706,20 +875,29 @@ def main() -> pd.DataFrame:
         smb["size_rank"] = sz.rank(axis=1, pct=True)
         smb["mcap"] = mcap_panel
         smb["inv_mcap"] = 1.0 / mcap_panel.replace(0, np.nan)
-        smb["size_sq"] = sz ** 2
-        smb["size_cubed"] = sz ** 3
-        smb["size_non_linear"] = sz ** 1.5
+        smb["size_sq"] = sz**2
+        smb["size_cubed"] = sz**3
+        smb["size_non_linear"] = sz**1.5
         smb["micro_cap"] = (sz.rank(axis=1, pct=True) < 0.1).astype(float)
 
     if "size_rank" in smb and "volatility_20" in defense:
-        smb["small_lowvol"] = smb["size_rank"] * defense["volatility_20"].rank(axis=1, pct=True)
+        smb["small_lowvol"] = smb["size_rank"] * defense["volatility_20"].rank(
+            axis=1, pct=True
+        )
     if "size_rank" in smb and "profitability" in defense:
-        smb["small_quality"] = smb["size_rank"] * defense["profitability"].rank(axis=1, pct=True)
+        smb["small_quality"] = smb["size_rank"] * defense["profitability"].rank(
+            axis=1, pct=True
+        )
     if "size_rank" in smb and "value_composite" in defense:
-        smb["small_value"] = smb["size_rank"] * defense["value_composite"].rank(axis=1, pct=True)
+        smb["small_value"] = smb["size_rank"] * defense["value_composite"].rank(
+            axis=1, pct=True
+        )
 
     add_factors("3_小盘暴露", smb)
-    print(f"  {len(smb)} panels, {len(all_factors['3_小盘暴露'])} OK ({time.time()-st_smb:.1f}s)", flush=True)
+    print(
+        f"  {len(smb)} panels, {len(all_factors['3_小盘暴露'])} OK ({time.time() - st_smb:.1f}s)",
+        flush=True,
+    )
 
     # ---- 5. 短线题材 (含 v5 增量) ----
     print("\n[5/6] 短线题材...", end=" ", flush=True)
@@ -732,8 +910,12 @@ def main() -> pd.DataFrame:
                 continue
             up_vol = v.where(rets > 0, 0).rolling(w).sum()
             dn_vol = v.where(rets < 0, 0).rolling(w).sum()
-            sent[f"AR_{w}d"] = (h - c.shift(1)).rolling(w).sum() / (c.shift(1) - l_).rolling(w).sum().replace(0, np.nan)
-            sent[f"BR_{w}d"] = up_vol.rolling(w).sum() / dn_vol.rolling(w).sum().replace(0, np.nan)
+            sent[f"AR_{w}d"] = (h - c.shift(1)).rolling(w).sum() / (
+                c.shift(1) - l_
+            ).rolling(w).sum().replace(0, np.nan)
+            sent[f"BR_{w}d"] = up_vol.rolling(w).sum() / dn_vol.rolling(
+                w
+            ).sum().replace(0, np.nan)
 
     for w in [12, 24]:
         if len(c) < w:
@@ -756,13 +938,19 @@ def main() -> pd.DataFrame:
     if v is not None:
         sent["OBV_slope_20d"] = (v * np.sign(rets)).cumsum().pct_change(20)
         sent["force_index_20d"] = (c.diff() * v).rolling(20).mean()
-        sent["CMF_20"] = (a - a.rolling(20).mean()) / a.rolling(20).std().replace(0, np.nan)
+        sent["CMF_20"] = (a - a.rolling(20).mean()) / a.rolling(20).std().replace(
+            0, np.nan
+        )
 
     if h is not None and l_ is not None:
         body = (c - l_).abs()
         upper_shadow = h - pd.concat([c, l_], axis=1).max(axis=1)
-        sent["body_ratio_20d"] = body.rolling(20).mean() / (h - l_).rolling(20).mean().replace(0, np.nan)
-        sent["upper_shadow_ratio_20d"] = upper_shadow.rolling(20).mean() / (h - l_).rolling(20).mean().replace(0, np.nan)
+        sent["body_ratio_20d"] = body.rolling(20).mean() / (h - l_).rolling(
+            20
+        ).mean().replace(0, np.nan)
+        sent["upper_shadow_ratio_20d"] = upper_shadow.rolling(20).mean() / (
+            h - l_
+        ).rolling(20).mean().replace(0, np.nan)
         sent["close_location_value"] = (c - l_) / (h - l_).replace(0, np.nan)
 
     for w in [2, 3, 5]:
@@ -778,11 +966,15 @@ def main() -> pd.DataFrame:
         seal_data["symbol"] = seal_data["symbol"].str.upper()
         seal_data["date"] = pd.to_datetime(seal_data["date"])
         seal_data = seal_data.drop_duplicates(["date", "symbol"], keep="last")
-        seal_pivot = seal_data.pivot_table(index="date", columns="symbol", values="open_times", aggfunc="first")
+        seal_pivot = seal_data.pivot_table(
+            index="date", columns="symbol", values="open_times", aggfunc="first"
+        )
         seal_pivot = seal_pivot.reindex(c.index)
         sent["limit_seal_rate"] = 1.0 / (1.0 + seal_pivot.fillna(2))
         if "limit_times" in seal_data.columns:
-            lt_pivot = seal_data.pivot_table(index="date", columns="symbol", values="limit_times", aggfunc="first").reindex(c.index)
+            lt_pivot = seal_data.pivot_table(
+                index="date", columns="symbol", values="limit_times", aggfunc="first"
+            ).reindex(c.index)
             sent["limit_repeat_strength"] = lt_pivot
 
     sent["concept_heat"] = val_panel("turnover_ratio")
@@ -807,7 +999,10 @@ def main() -> pd.DataFrame:
     sent.update(lcp)
 
     add_factors("4_短线题材", sent)
-    print(f"  {len(sent)} panels, {len(all_factors['4_短线题材'])} OK ({time.time()-st_sent:.1f}s)", flush=True)
+    print(
+        f"  {len(sent)} panels, {len(all_factors['4_短线题材'])} OK ({time.time() - st_sent:.1f}s)",
+        flush=True,
+    )
 
     # ---- 6. 输出 ----
     print("\n[6/6] 写结果 + Evaluator 综合评分...", flush=True)
@@ -828,7 +1023,13 @@ def main() -> pd.DataFrame:
         ir = row.get("ir_5d", 0) or 0
         pos = row.get("pos_5d", 0) or 0.5
         nd = row.get("n_dates_5d", 50) or 50
-        return ic * (1 + abs(ir) / max(abs(ir), 1)) * (1 + abs(pos - 0.5) * 2) * min(nd / 150, 1) * 100
+        return (
+            ic
+            * (1 + abs(ir) / max(abs(ir), 1))
+            * (1 + abs(pos - 0.5) * 2)
+            * min(nd / 150, 1)
+            * 100
+        )
 
     results_df["score"] = results_df.apply(compute_score, axis=1)
     results_df.to_csv(OUTPUT_DIR / "scored_eval_v5.csv", index=False)
@@ -838,14 +1039,21 @@ def main() -> pd.DataFrame:
     try:
         from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
-        ev = UnifiedEvaluator(config=UnifiedConfig(
-            report_dir=str(OUTPUT_DIR / "evaluator_v5"),
-            do_backtest=False, export_json=False, export_html=False,
-        ))
+
+        ev = UnifiedEvaluator(
+            config=UnifiedConfig(
+                report_dir=str(OUTPUT_DIR / "evaluator_v5"),
+                do_backtest=False,
+                export_json=False,
+                export_html=False,
+            )
+        )
 
         top3_per_dim: dict = {}
         for cat in ["1_防御底仓", "2_进攻Alpha", "3_小盘暴露", "4_短线题材"]:
-            sub = results_df[results_df["category"] == cat].sort_values("score", ascending=False)
+            sub = results_df[results_df["category"] == cat].sort_values(
+                "score", ascending=False
+            )
             top3_per_dim[cat] = sub.head(3)["factor"].tolist()
             print(f"  {cat} Top 3: {top3_per_dim[cat]}")
 
@@ -880,11 +1088,21 @@ def main() -> pd.DataFrame:
                     "factor": name,
                     "ic_mean": getattr(qg.ic_analysis, "ic_mean", np.nan),
                     "ic_ir": getattr(qg.ic_analysis, "ic_ir", np.nan),
-                    "ic_positive_ratio": getattr(qg.ic_analysis, "ic_positive_ratio", np.nan),
-                    "ic_significance": getattr(qg.ic_analysis, "ic_significance", np.nan),
-                    "spread_return": getattr(qg.group_analysis, "spread_return", np.nan),
-                    "annualized_spread": getattr(qg.group_analysis, "annualized_spread", np.nan),
-                    "total_score": cert.score_result.total_score if cert.score_result else np.nan,
+                    "ic_positive_ratio": getattr(
+                        qg.ic_analysis, "ic_positive_ratio", np.nan
+                    ),
+                    "ic_significance": getattr(
+                        qg.ic_analysis, "ic_significance", np.nan
+                    ),
+                    "spread_return": getattr(
+                        qg.group_analysis, "spread_return", np.nan
+                    ),
+                    "annualized_spread": getattr(
+                        qg.group_analysis, "annualized_spread", np.nan
+                    ),
+                    "total_score": cert.score_result.total_score
+                    if cert.score_result
+                    else np.nan,
                     "grade": cert.score_result.grade if cert.score_result else "N/A",
                 }
                 if qg.ic_analysis:
@@ -899,16 +1117,21 @@ def main() -> pd.DataFrame:
             ev_df = pd.DataFrame(ev_rows).sort_values("total_score", ascending=False)
             ev_df.to_csv(OUTPUT_DIR / "evaluator_v5_top.csv", index=False)
             print(f"  Evaluator 输出: {OUTPUT_DIR / 'evaluator_v5_top.csv'}")
-            print(ev_df[["factor", "ic_ir", "total_score", "grade"]].to_string(index=False))
+            print(
+                ev_df[["factor", "ic_ir", "total_score", "grade"]].to_string(
+                    index=False
+                )
+            )
     except Exception as e:
         print(f"  Evaluator 集成失败 (非致命): {e}")
         import traceback
+
         traceback.print_exc()
 
     # ---- 总结 ----
-    print(f"\n{'='*90}")
+    print(f"\n{'=' * 90}")
     print("  v5 评估完成")
-    print(f"{'='*90}")
+    print(f"{'=' * 90}")
     print(f"  Total: {len(results_df)} factors, {S} stocks, {len(c)} days")
     for cat in ["1_防御底仓", "2_进攻Alpha", "3_小盘暴露", "4_短线题材"]:
         sub = results_df[results_df["category"] == cat]
@@ -921,17 +1144,21 @@ def main() -> pd.DataFrame:
         ("3_小盘暴露", "小盘暴露"),
         ("4_短线题材", "短线题材"),
     ]:
-        sub = results_df[results_df["category"] == cat].sort_values("score", ascending=False, na_position="last")
+        sub = results_df[results_df["category"] == cat].sort_values(
+            "score", ascending=False, na_position="last"
+        )
         if len(sub) == 0:
             continue
-        print(f"\n{'='*90}")
+        print(f"\n{'=' * 90}")
         print(f"  {cat_label} Top 5:")
-        print(f"{'='*90}")
+        print(f"{'=' * 90}")
         for _, r in sub.head(5).iterrows():
             ic5 = r.get("ic_5d", np.nan)
             ir5 = r.get("ir_5d", np.nan)
             score = r.get("score", 0)
-            print(f"  {r['factor']:35s} IC5d={ic5:+.4f} IR5d={ir5:+.4f} Score={score:.1f}")
+            print(
+                f"  {r['factor']:35s} IC5d={ic5:+.4f} IR5d={ir5:+.4f} Score={score:.1f}"
+            )
 
     return results_df
 

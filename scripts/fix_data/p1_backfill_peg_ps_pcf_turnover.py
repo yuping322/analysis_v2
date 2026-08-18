@@ -7,6 +7,7 @@
 - DuckDB staging + swap，业务逻辑简洁
 - 不交叉 JOIN，分步执行
 """
+
 import shutil
 import time
 from pathlib import Path
@@ -21,13 +22,18 @@ con = duckdb.connect()
 con.execute(f"SET file_search_path = '{MARKET}'")
 ABSPATH = str(Path().resolve()) + "/"
 
-def elapsed(t0): return f"{time.time()-t0:.1f}s"
+
+def elapsed(t0):
+    return f"{time.time() - t0:.1f}s"
+
 
 def _staging(name):
     p = Path(TMP) / name
-    if p.exists(): shutil.rmtree(p)
+    if p.exists():
+        shutil.rmtree(p)
     p.mkdir(parents=True)
     return str(p)
+
 
 def main():
     t0 = time.time()
@@ -139,7 +145,9 @@ def main():
         SELECT count(*), count(CASE WHEN turnover_rate IS NULL THEN 1 END)
         FROM read_parquet('{dpath}/**/*.parquet', hive_partitioning=true)
     """).fetchone()
-    print(f"    {nd:,} rows, turnover_rate nulls: {tr_null:,} ({tr_null/nd*100:.1f}%)")
+    print(
+        f"    {nd:,} rows, turnover_rate nulls: {tr_null:,} ({tr_null / nd * 100:.1f}%)"
+    )
 
     # ══════════════════════════════════════════════════
     # STAGE 3: Swap staging → production
@@ -147,8 +155,10 @@ def main():
     print("\n[3/3] Swapping staging → production...")
     backup_v = Path(f"{MARKET}/stock_valuation_bak2")
     backup_d = Path(f"{MARKET}/stock_daily_bak2")
-    if backup_v.exists(): shutil.rmtree(backup_v)
-    if backup_d.exists(): shutil.rmtree(backup_d)
+    if backup_v.exists():
+        shutil.rmtree(backup_v)
+    if backup_d.exists():
+        shutil.rmtree(backup_d)
 
     Path(f"{MARKET}/stock_valuation").rename(backup_v)
     Path(f"{MARKET}/stock_daily").rename(backup_d)
@@ -181,13 +191,14 @@ def main():
         FROM read_parquet('stock_daily/**/*.parquet', hive_partitioning=true, union_by_name=True)
     """).fetchone()
     print(f"\n  stock_valuation: {n:,} rows")
-    print(f"    ps_ratio:   {ps/n*100:.1f}% null (before 34%)")
-    print(f"    pcf_ratio:  {pcf/n*100:.1f}% null (before 66%)")
-    print(f"    peg_ratio:  {peg/n*100:.1f}% null (before 100%)")
+    print(f"    ps_ratio:   {ps / n * 100:.1f}% null (before 34%)")
+    print(f"    pcf_ratio:  {pcf / n * 100:.1f}% null (before 66%)")
+    print(f"    peg_ratio:  {peg / n * 100:.1f}% null (before 100%)")
     print(f"  stock_daily: {nd2:,} rows")
-    print(f"    turnover_rate: {tr/nd2*100:.1f}% null (before 25.6%)")
+    print(f"    turnover_rate: {tr / nd2 * 100:.1f}% null (before 25.6%)")
 
     print(f"\ntotal time: {elapsed(t0)}")
+
 
 if __name__ == "__main__":
     main()

@@ -22,9 +22,11 @@ import pytest
 
 # ── Bug 2: lock.py None guard ─────────────────────────────────
 
+
 class TestLockBasic:
     def test_acquire_release(self):
         from analysis_v2.core.lock import FileLock
+
         with tempfile.TemporaryDirectory() as tmp:
             lock = FileLock(lock_path=f"{tmp}/test.lock")
             assert lock.acquire()
@@ -32,6 +34,7 @@ class TestLockBasic:
 
     def test_context_manager(self):
         from analysis_v2.core.lock import FileLock
+
         with tempfile.TemporaryDirectory() as tmp:
             with FileLock(lock_path=f"{tmp}/ctx.lock") as lock:
                 assert lock is not None
@@ -39,9 +42,11 @@ class TestLockBasic:
 
 # ── Bug 4: context.py derive ──────────────────────────────────
 
+
 class TestContextDerive:
     def test_derive_new_fields(self):
         from analysis_v2.ml.platform.protocols.context import Context
+
         ctx = Context(run_id="original")
         derived = ctx.derive(run_id="new")
         assert derived.run_id == "new"
@@ -50,9 +55,11 @@ class TestContextDerive:
 
 # ── Bug 5: registry.py list_strategies ─────────────────────────
 
+
 class TestRegistryListStrategies:
     def test_has_method(self):
         from analysis_v2.strategies.registry import StrategyRegistry
+
         reg = StrategyRegistry()
         assert hasattr(reg, "list_strategies")
         assert callable(reg.list_strategies)
@@ -65,9 +72,11 @@ class TestRegistryListStrategies:
 
 # ── Bug 7: ic_decay shift 修复 ────────────────────────────────
 
+
 class TestIcDecay:
     def test_forward_return_correctness(self):
         from analysis_v2.evaluation.statistics.facade import FactorEval
+
         dates = pd.date_range("2025-01-01", periods=60, freq="B")
         symbols = ["A", "B", "C", "D", "E", "F"]
         data = np.arange(60 * 6, dtype=float).reshape(60, 6)
@@ -80,12 +89,24 @@ class TestIcDecay:
 
     def test_lag1_value(self):
         from analysis_v2.evaluation.statistics.facade import FactorEval
+
         dates = pd.date_range("2025-01-01", periods=10, freq="B")
         symbols = ["A", "B"]
         close = pd.DataFrame(
-            [[10, 20], [11, 21], [12, 22], [13, 23], [14, 24],
-             [15, 25], [16, 26], [17, 27], [18, 28], [19, 29]],
-            index=dates, columns=symbols,
+            [
+                [10, 20],
+                [11, 21],
+                [12, 22],
+                [13, 23],
+                [14, 24],
+                [15, 25],
+                [16, 26],
+                [17, 27],
+                [18, 28],
+                [19, 29],
+            ],
+            index=dates,
+            columns=symbols,
         )
         factor = pd.DataFrame(0.5, index=dates, columns=symbols)
         decay = FactorEval.ic_decay(factor, close, max_lag=2)
@@ -94,50 +115,66 @@ class TestIcDecay:
 
 # ── Bug 8: sentiment_cycle quantile ────────────────────────────
 
+
 class TestSentimentCycleQuantile:
     def test_has_quantile_params(self):
         from analysis_v2.signals.sentiment_cycle_akshare import PremiumTimingRealSignal
+
         sig = PremiumTimingRealSignal()
         assert hasattr(sig, "premium_high_quantile")
         assert hasattr(sig, "premium_low_quantile")
 
     def test_generate_no_data(self):
         from analysis_v2.signals.sentiment_cycle_akshare import PremiumTimingRealSignal
+
         sig = PremiumTimingRealSignal()
         result = sig.detect()
         assert isinstance(result, pd.DataFrame)
-        assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
+        assert list(result.columns) == [
+            "date",
+            "type",
+            "direction",
+            "strength",
+            "metadata",
+        ]
 
 
 # ── Bug 9: parser NaN/inf ─────────────────────────────────────
 
+
 class TestParserNonFinite:
     def test_nan(self):
         from analysis_v2.factors.expression.parser import FormulaNode
+
         r = FormulaNode("number", float("nan")).to_python()
         assert isinstance(r, str)
 
     def test_inf(self):
         from analysis_v2.factors.expression.parser import FormulaNode
+
         r = FormulaNode("number", float("inf")).to_python()
         assert isinstance(r, str)
 
     def test_neg_inf(self):
         from analysis_v2.factors.expression.parser import FormulaNode
+
         r = FormulaNode("number", float("-inf")).to_python()
         assert isinstance(r, str)
 
     def test_normal(self):
         from analysis_v2.factors.expression.parser import FormulaNode
+
         assert FormulaNode("number", 42).to_python() == "42"
         assert FormulaNode("number", 3.14).to_python() == "3.14"
 
 
 # ── Bug 10: base.py multi-column continue ─────────────────────
 
+
 class TestBaseMultiColumnContinue:
     def test_mismatch_does_not_raise(self):
         import pandas as pd
+
         computed = {
             "S1": pd.DataFrame({"col1": [1.0], "col2": [2.0]}),
             "S2": pd.DataFrame({"col1": [3.0], "col2": [4.0]}),

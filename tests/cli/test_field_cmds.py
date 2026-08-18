@@ -8,6 +8,7 @@
   4. docs-check 扫 .md
   5. CLI 子命令注册可见
 """
+
 from __future__ import annotations
 
 import json
@@ -52,17 +53,9 @@ class TestAuditAliasCoverage:
         critical 会漏报 bug — 真实数据契约问题是 critical，源名归一是预期行为。
         """
         report = audit_alias_coverage()
-        key_findings = [
-            f
-            for f in report.findings
-            if f.kind == "key_col_in_alias"
-        ]
+        key_findings = [f for f in report.findings if f.kind == "key_col_in_alias"]
         # 至少要 surf 这些有意的跨源归一
-        end_date_target = [
-            f
-            for f in key_findings
-            if (f.field or "") == "report_date"
-        ]
+        end_date_target = [f for f in key_findings if (f.field or "") == "report_date"]
         assert end_date_target, (
             "report_date key_col_in_alias finding missing — audit 应当 surf "
             "所有有意的跨源归一，让人在做 schema 改动时心里有数"
@@ -110,7 +103,7 @@ class TestCrossCheck:
 
     def test_each_field_has_dict_names_list(self) -> None:
         cross = cross_check_reverse_index()
-        for col, info in cross.items():
+        for _col, info in cross.items():
             assert isinstance(info["dict_names"], list)
             assert isinstance(info["alias_count"], int)
             assert info["is_protected_key"] in {True, False}
@@ -131,35 +124,25 @@ class TestCrossCheck:
 
 class TestPlanFieldAddition:
     def test_warns_for_unregistered_table(self) -> None:
-        plan = plan_field_addition(
-            "ghost_table_zzz", "new_col", "float64"
-        )
+        plan = plan_field_addition("ghost_table_zzz", "new_col", "float64")
         assert "未在" in plan.warnings[0] or "未注册" in plan.warnings[0]
 
     def test_warns_for_existing_field(self) -> None:
-        plan = plan_field_addition(
-            "stock_daily", "open", "float64"
-        )
+        plan = plan_field_addition("stock_daily", "open", "float64")
         assert "already exists" in plan.warnings[0]
 
     def test_new_field_produces_step(self) -> None:
-        plan = plan_field_addition(
-            "stock_daily", "pe_ttm_with_industry", "float64"
-        )
+        plan = plan_field_addition("stock_daily", "pe_ttm_with_industry", "float64")
         assert len(plan.steps) >= 1
         assert plan.steps[0].step == "add_to_schema_dict"
 
     def test_to_dict_is_serializable(self) -> None:
-        plan = plan_field_addition(
-            "stock_valuation", "alpha_score", "float64"
-        )
+        plan = plan_field_addition("stock_valuation", "alpha_score", "float64")
         d = plan.to_dict()
         json.dumps(d, default=str)
 
     def test_returns_dataclass(self) -> None:
-        plan = plan_field_addition(
-            "stock_daily", "dummy_col_zzz", "float64"
-        )
+        plan = plan_field_addition("stock_daily", "dummy_col_zzz", "float64")
         assert isinstance(plan, FieldPlan)
         assert plan.table == "stock_daily"
 
@@ -171,7 +154,7 @@ class TestDocsConsistency:
     def test_runs_against_real_md_files(self) -> None:
         result = docs_consistency()
         assert len(result) > 0  # 至少扫到一份 .md
-        for fname, info in result.items():
+        for _fname, info in result.items():
             assert "tokens_total" in info
             assert "unrecognized_count" in info
             assert "unrecognized_sample" in info
@@ -191,7 +174,8 @@ class TestCLIRegistration:
     def _run(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
             [sys.executable, "-m", "uv", "run", "analysis-v2", *args],
-            check=False, capture_output=True,
+            check=False,
+            capture_output=True,
             text=True,
             timeout=30,
         )
@@ -199,7 +183,8 @@ class TestCLIRegistration:
     def test_data_field_help_lists_subcommands(self) -> None:
         proc = subprocess.run(
             ["analysis-v2", "data", "field", "--help"],
-            check=False, capture_output=True,
+            check=False,
+            capture_output=True,
             text=True,
             timeout=30,
         )
@@ -211,9 +196,11 @@ class TestCLIRegistration:
 
     def test_data_field_list_json_is_valid(self) -> None:
         proc = subprocess.run(
-            ["analysis-v2", "data", "field", "list", "-t", "stock_daily",
-             "--json"],
-            check=False, capture_output=True, text=True, timeout=30,
+            ["analysis-v2", "data", "field", "list", "-t", "stock_daily", "--json"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         assert proc.returncode == 0, proc.stderr
         data = json.loads(proc.stdout)
@@ -226,7 +213,10 @@ class TestCLIRegistration:
     def test_data_field_audit_json_is_valid(self) -> None:
         proc = subprocess.run(
             ["analysis-v2", "data", "field", "audit", "--json"],
-            check=False, capture_output=True, text=True, timeout=60,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
         assert proc.returncode in (0, 1)
         data = json.loads(proc.stdout)

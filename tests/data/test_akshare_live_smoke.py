@@ -72,7 +72,9 @@ def test_akshare_sina_returns_real_data_matching_tushare_anchor():
     for symbol, expected in _KNOWN_REAL_VALUES.items():
         row = by_symbol.loc[symbol]
         for field, value in expected.items():
-            assert row[field] == value, f"{symbol}.{field}: 期望 {value}，实际 {row[field]}"
+            assert row[field] == value, (
+                f"{symbol}.{field}: 期望 {value}，实际 {row[field]}"
+            )
 
 
 def test_akshare_sina_turnover_rate_is_a_ratio_not_percent():

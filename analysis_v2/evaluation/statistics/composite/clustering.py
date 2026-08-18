@@ -40,9 +40,6 @@ _OUT_DIR = os.path.join(
 ALL_IC_CSV = os.path.join(_OUT_DIR, "all_factors_ic.csv")
 
 
-
-
-
 def compute_correlation(
     panels: dict[str, pd.DataFrame],
     invert_set: set | None = None,
@@ -68,7 +65,9 @@ def compute_correlation(
     n = len(names)
 
     if n == 0:
-        logger.warning("compute_correlation: no factor panels provided -- returning empty")
+        logger.warning(
+            "compute_correlation: no factor panels provided -- returning empty"
+        )
         return [], np.zeros((0, 0))
 
     sample_dates = sorted(panels[names[0]].index)[::sample_date_step]
@@ -97,9 +96,6 @@ def compute_correlation(
 
     logger.info(f"Correlation matrix computed ({time.time() - t0:.1f}s)")
     return names, corr
-
-
-
 
 
 def cluster_factors(
@@ -132,5 +128,3 @@ def cluster_factors(
     n_clusters = len(set(clusters))
     logger.info(f"Clusters at threshold={threshold}: {n_clusters}")
     return clusters, linkage
-
-

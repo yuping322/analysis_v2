@@ -236,14 +236,18 @@ class TestCompatComputexxx:
         assert set(out.values.flatten()).issubset({0.0, 1.0})
 
     def test_compute_ma_alignment_binary(self, close_panel):
-        from analysis_v2.factors.etf_timing.trend.ma_alignment import compute_ma_alignment
+        from analysis_v2.factors.etf_timing.trend.ma_alignment import (
+            compute_ma_alignment,
+        )
 
         out = compute_ma_alignment(close_panel, windows=(5, 10, 20))
         assert out.shape == close_panel.shape
         assert set(out.values.flatten()).issubset({0.0, 1.0})
 
     def test_compute_macd_cross_signal_in_neg1_0_1(self, close_panel):
-        from analysis_v2.factors.etf_timing.trend.macd_cross import compute_macd_cross_signal
+        from analysis_v2.factors.etf_timing.trend.macd_cross import (
+            compute_macd_cross_signal,
+        )
 
         out = compute_macd_cross_signal(close_panel, fast=5, slow=10, signal=3)
         assert out.shape == close_panel.shape

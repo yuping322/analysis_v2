@@ -188,12 +188,14 @@ def gate_review_table(
             y_diff = float(on_y.mean() - off_y.mean())
         else:
             y_diff = float("nan")
-        yearly.append({
-            "year": int(yr),
-            "on_days": int(on_mask_y.sum()),
-            "off_days": int(off_mask_y.sum()),
-            "on_minus_off": round(y_diff, 4) if not math.isnan(y_diff) else None,
-        })
+        yearly.append(
+            {
+                "year": int(yr),
+                "on_days": int(on_mask_y.sum()),
+                "off_days": int(off_mask_y.sum()),
+                "on_minus_off": round(y_diff, 4) if not math.isnan(y_diff) else None,
+            }
+        )
 
     return {
         "gate_on_days": on_n,
@@ -216,7 +218,9 @@ def gate_review_table(
 def build_proxy_returns(start: str, end: str) -> dict:
     """Pre-compute the 3 proxy daily-return series (forward 5-day precomputed)."""
     logger.info("[P2] loading market panel %s -> %s", start, end)
-    panel = load_market_panel(start, end, columns=["close", "pre_close", "amount"], min_symbols=500)
+    panel = load_market_panel(
+        start, end, columns=["close", "pre_close", "amount"], min_symbols=500
+    )
     if not panel:
         logger.warning("[P2] market panel empty")
         return {}
@@ -234,7 +238,7 @@ def build_proxy_returns(start: str, end: str) -> dict:
     # 2. high_vol_decile: top 10% by 20-day realized vol (computed on-the-fly)
     logger.info("[P2] computing 20d realized vol inline ...")
     daily_ret = (close / pre_close - 1).where(pre_close > 0)
-    vol_20 = daily_ret.rolling(20, min_periods=15).std() * (252 ** 0.5)
+    vol_20 = daily_ret.rolling(20, min_periods=15).std() * (252**0.5)
     vol_dict = {d: vol_20.loc[d].dropna() for d in daily_index if d in vol_20.index}
     vol_universe = _build_factor_mask(vol_20, vol_dict, pct=0.10, direction="top")
     vol_proxy = _daily_proxy_returns(close, pre_close, vol_universe)
@@ -264,8 +268,12 @@ SIGNAL_BUILDERS = {
 }
 
 
-def main(start: str = DEFAULT_START, end: str = DEFAULT_END,
-         run_id: str | None = None, write_outputs: bool = True) -> dict:
+def main(
+    start: str = DEFAULT_START,
+    end: str = DEFAULT_END,
+    run_id: str | None = None,
+    write_outputs: bool = True,
+) -> dict:
     run_id = run_id or make_run_id("p2")
     run_dir = ensure_run_dir(run_id) if write_outputs else None
     manifest = Manifest(
@@ -357,7 +365,7 @@ def main(start: str = DEFAULT_START, end: str = DEFAULT_END,
         else:
             agg = "MIXED"
         per_signal[sig_name]["aggregate"] = agg
-        per_signal[sig_name]["per_proxy_votes"] = dict(zip(PROXIES, votes))
+        per_signal[sig_name]["per_proxy_votes"] = dict(zip(PROXIES, votes, strict=False))
 
     summary = {
         "horizon_days": HORIZON_DAYS,
@@ -376,7 +384,8 @@ def main(start: str = DEFAULT_START, end: str = DEFAULT_END,
         write_json(run_dir / "manifest.json", manifest.to_dict())
         logger.info(
             "[P2] %d signals evaluated -> %s",
-            len(per_signal), run_dir,
+            len(per_signal),
+            run_dir,
         )
     return summary
 
@@ -407,8 +416,12 @@ def render_md(summary: dict) -> str:
     for name, s in summary["signals"].items():
         lines.append(f"### {name} ({s.get('rule')})")
         lines.append("")
-        lines.append("| Proxy | on_days | off_days | on_ret | off_ret | diff | t_stat | p_value | hit_rate | fn_rate | fp_rate |")
-        lines.append("|-------|---------|----------|--------|---------|------|--------|---------|----------|---------|---------|")
+        lines.append(
+            "| Proxy | on_days | off_days | on_ret | off_ret | diff | t_stat | p_value | hit_rate | fn_rate | fp_rate |"
+        )
+        lines.append(
+            "|-------|---------|----------|--------|---------|------|--------|---------|----------|---------|---------|"
+        )
         for proxy_name, m in s["proxies"].items():
             lines.append(
                 f"| {proxy_name} | {m['gate_on_days']} | {m['gate_off_days']} | "
@@ -422,7 +435,9 @@ def render_md(summary: dict) -> str:
             yr = y["year"]
             row = {"year": yr}
             for pn in PROXIES:
-                yr_data = next((y2 for y2 in s["proxies"][pn]["yearly"] if y2["year"] == yr), None)
+                yr_data = next(
+                    (y2 for y2 in s["proxies"][pn]["yearly"] if y2["year"] == yr), None
+                )
                 row[pn] = yr_data["on_minus_off"] if yr_data else None
             lines.append(
                 f"- {yr}: csi={row['csi1000_eq']}, "

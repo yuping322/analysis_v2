@@ -8,6 +8,7 @@ API:
     smb = cache.get("小盘SMB(SMB)", "2024-01-01", "2026-07-01")
     scores = cache.get_many(["小盘SMB", "现金流"], "2024-01-01", "2026-07-01")
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,7 +27,9 @@ except NameError:
     ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
     FACTORS_DIR = ROOT / "data_cache/ml_data/factors_all"
 
-DIM_SCORE_DIR = CACHE_DIR / "dim_scores" if "CACHE_DIR" in dir() else ROOT / "data_cache/dim_scores"
+DIM_SCORE_DIR = (
+    CACHE_DIR / "dim_scores" if "CACHE_DIR" in dir() else ROOT / "data_cache/dim_scores"
+)
 
 
 DIMS_ALL = get_all_dims()
@@ -42,14 +45,16 @@ class DimScoreCache:
     def __init__(self) -> None:
         self._cache_dir = Path(str(DIM_SCORE_DIR))
         self._cache_dir.mkdir(parents=True, exist_ok=True)
-        self._loaded: dict[str, pd.DataFrame] = {}  # "dim_name" → DataFrame(date×symbol)
+        self._loaded: dict[
+            str, pd.DataFrame
+        ] = {}  # "dim_name" → DataFrame(date×symbol)
 
     # ── 内部构建 (单日 z-score) ──
 
     def _compute_single_day(self, date_str: str) -> pd.DataFrame | None:
         """计算某一天的 13 维 z-score."""
         year = date_str[:4]
-        path = FACTORS_DIR / year / f"factors_{date_str.replace('-','')}.parquet"
+        path = FACTORS_DIR / year / f"factors_{date_str.replace('-', '')}.parquet"
         if not path.exists():
             return None
         df = pd.read_parquet(path)
@@ -67,7 +72,11 @@ class DimScoreCache:
         result[:] = np.nan
 
         for dim in DIMS_ALL:
-            cols = [c for c, ds in mapping.items() if ds and ds[0] == dim and c in df.columns]
+            cols = [
+                c
+                for c, ds in mapping.items()
+                if ds and ds[0] == dim and c in df.columns
+            ]
             if not cols:
                 continue
             sub = df[cols].apply(pd.to_numeric, errors="coerce")
@@ -81,7 +90,7 @@ class DimScoreCache:
     def _cache_path(self, date_str: str) -> Path:
         year = date_str[:4]
         self._cache_dir.joinpath(year).mkdir(parents=True, exist_ok=True)
-        return self._cache_dir / year / f"{date_str.replace('-','')}.parquet"
+        return self._cache_dir / year / f"{date_str.replace('-', '')}.parquet"
 
     def _ensure_day(self, date_str: str) -> bool:
         """确保某天的 dim_scores 已缓存."""
@@ -120,7 +129,9 @@ class DimScoreCache:
         result.index = pd.to_datetime(result.index)
         return result.sort_index()
 
-    def get_many(self, dim_names: list[str], start: str, end: str) -> dict[str, pd.DataFrame]:
+    def get_many(
+        self, dim_names: list[str], start: str, end: str
+    ) -> dict[str, pd.DataFrame]:
         """批量获取多个维度的面板."""
         return {d: self.get(d, start, end) for d in dim_names}
 
@@ -165,8 +176,7 @@ class DimScoreCache:
 def cli_build(start: str | None = None, end: str | None = None) -> int:
     """CLI 入口: 构建 dim_scores 缓存."""
     cache = DimScoreCache()
-    n = cache.build_all(start=start, end=end)
-    return n
+    return cache.build_all(start=start, end=end)
 
 
 def cli_export(dim: str, start: str, end: str, output: str | None = None) -> None:

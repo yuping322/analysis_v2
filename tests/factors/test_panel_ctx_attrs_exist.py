@@ -75,7 +75,8 @@ def test_no_factor_calls_a_nonexistent_ctx_attribute():
         "以下 ctx.<attr> 在 PanelContext 上不存在，对应因子在批算里会直接 "
         "AttributeError 跳过（只留一行 ERROR 日志）：\n  "
         + "\n  ".join(
-            f"ctx.{a} — {len(locs)} 处，例 {locs[0]}" for a, locs in sorted(offenders.items())
+            f"ctx.{a} — {len(locs)} 处，例 {locs[0]}"
+            for a, locs in sorted(offenders.items())
         )
     )
 

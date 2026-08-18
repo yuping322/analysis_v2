@@ -18,7 +18,7 @@ from analysis_v2.backtesting.engine import (
 )
 from analysis_v2.backtesting.risk_stop_loss import StopLossConfig
 
-from tests.vectorbt_support import requires_vectorbt
+from tests.optional_deps import requires_vectorbt
 
 
 def _make_synthetic_backtest_data(
@@ -51,6 +51,7 @@ class TestEngineDefaults:
         """Default slippage comes from the shared DEFAULT_COSTS (ADR-0004)."""
         import inspect
         from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
+
         sig = inspect.signature(single_factor_backtest)
         default_slippage = sig.parameters["slippage"].default
         assert default_slippage == DEFAULT_COSTS.slippage, (

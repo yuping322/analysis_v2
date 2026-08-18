@@ -19,7 +19,8 @@ def returns_panel() -> pd.DataFrame:
     np.random.seed(42)
     return pd.DataFrame(
         np.random.randn(len(dates), len(symbols)) * 0.02,
-        index=dates, columns=symbols,
+        index=dates,
+        columns=symbols,
     )
 
 
@@ -29,21 +30,29 @@ def factor_panel() -> pd.DataFrame:
     dates = pd.date_range("2024-01-01", periods=200, freq="B")
     symbols = ["A", "B", "C", "D", "E"]
     df = pd.DataFrame(0.0, index=dates, columns=symbols)
-    df.iloc[95:105, 0] = 1.0   # A crosses at index 95 (prev=0 → val=1)
+    df.iloc[95:105, 0] = 1.0  # A crosses at index 95 (prev=0 → val=1)
     df.iloc[100:110, 1] = 1.0  # B crosses at index 100
     return df
 
 
 def get_analyzer(**overrides):
-    from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
-    params = dict(event_dates=pd.DataFrame(), pre_window=10, post_window=30, estimation_window=60)
+    from analysis_v2.evaluation.statistics.event_study import (
+        EventStudyAnalyzer,
+        EventStudyConfig,
+    )
+
+    params = {
+        "event_dates": pd.DataFrame(), "pre_window": 10, "post_window": 30, "estimation_window": 60
+    }
     params.update(overrides)
     return EventStudyAnalyzer(EventStudyConfig(**params))
+
 
 def _bench(returns_panel: pd.DataFrame, seed: int = 42) -> pd.Series:
     """Helper: make benchmark returns aligned with panel dates."""
     rng = np.random.default_rng(seed)
     return pd.Series(rng.normal(0, 0.01, len(returns_panel)), index=returns_panel.index)
+
 
 class TestThresholdCrossingViaEventDates:
     """事件检测：通过 config.event_dates 传入事件，而非通过非存在的 events 属性。
@@ -54,14 +63,17 @@ class TestThresholdCrossingViaEventDates:
     def test_crossing_via_event_dates(self, returns_panel, factor_panel):
         """通过 event_dates 传入明确的交叉事件，验证 CAR 分组。"""
         crossing_dates = [factor_panel.index[95], factor_panel.index[100]]
-        event_dates = pd.DataFrame({
-            "symbol": ["A", "B"],
-            "event_date": crossing_dates,
-            "event_type": ["factor_1", "factor_1"],
-        })
+        event_dates = pd.DataFrame(
+            {
+                "symbol": ["A", "B"],
+                "event_date": crossing_dates,
+                "event_type": ["factor_1", "factor_1"],
+            }
+        )
         analyzer = get_analyzer(event_dates=event_dates)
         result = analyzer.run(
-            returns_panel=returns_panel, factor_panel=factor_panel,
+            returns_panel=returns_panel,
+            factor_panel=factor_panel,
             group_mapping={1: "treated", 0: "control"},
             benchmark_returns=_bench(returns_panel),
         )
@@ -76,7 +88,8 @@ class TestThresholdCrossingViaEventDates:
         fp = pd.DataFrame(0.0, index=dates, columns=["A", "B"])
         analyzer = get_analyzer()
         result = analyzer.run(
-            returns_panel=rp, factor_panel=fp,
+            returns_panel=rp,
+            factor_panel=fp,
             group_mapping={1: "treated"},
             benchmark_returns=_bench(rp),
         )
@@ -85,11 +98,13 @@ class TestThresholdCrossingViaEventDates:
     def test_multi_event_groups_separable(self, returns_panel, factor_panel):
         """两组的 CAR 应该可分离（有正负信号时）。"""
         dates = factor_panel.index
-        event_dates = pd.DataFrame({
-            "symbol": ["A", "B", "C", "D"],
-            "event_date": [dates[95], dates[100], dates[95], dates[100]],
-            "event_type": ["pos", "pos", "neg", "neg"],
-        })
+        event_dates = pd.DataFrame(
+            {
+                "symbol": ["A", "B", "C", "D"],
+                "event_date": [dates[95], dates[100], dates[95], dates[100]],
+                "event_type": ["pos", "pos", "neg", "neg"],
+            }
+        )
         rp = returns_panel.copy()
         rp.loc[dates[95], "A"] = 0.05
         rp.loc[dates[96], "A"] = 0.04
@@ -102,7 +117,8 @@ class TestThresholdCrossingViaEventDates:
 
         analyzer = get_analyzer(event_dates=event_dates)
         result = analyzer.run(
-            returns_panel=rp, factor_panel=pd.DataFrame(index=rp.index, columns=rp.columns),
+            returns_panel=rp,
+            factor_panel=pd.DataFrame(index=rp.index, columns=rp.columns),
             group_mapping={},
             benchmark_returns=_bench(rp),
         )
@@ -111,14 +127,17 @@ class TestThresholdCrossingViaEventDates:
     def test_single_event_run_no_crash(self, returns_panel, factor_panel):
         """单个事件 → run 不崩溃。"""
         crossing_date = factor_panel.index[95]
-        event_dates = pd.DataFrame({
-            "symbol": ["A"],
-            "event_date": [crossing_date],
-            "event_type": ["single"],
-        })
+        event_dates = pd.DataFrame(
+            {
+                "symbol": ["A"],
+                "event_date": [crossing_date],
+                "event_type": ["single"],
+            }
+        )
         analyzer = get_analyzer(event_dates=event_dates)
         result = analyzer.run(
-            returns_panel=returns_panel, factor_panel=factor_panel,
+            returns_panel=returns_panel,
+            factor_panel=factor_panel,
             group_mapping={},
             benchmark_returns=_bench(returns_panel),
         )
@@ -127,7 +146,11 @@ class TestThresholdCrossingViaEventDates:
     # --- 新增：验证 _filter_group_events ---
     def test_filter_group_events_detects_crossing(self, factor_panel):
         """_filter_group_events 应该正确筛选事件。"""
-        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import (
+            EventStudyAnalyzer,
+            EventStudyConfig,
+        )
+
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
         events = analyzer._filter_group_events(factor_panel, group_value=1)
         assert len(events) > 0, "应检测到交叉事件"
@@ -136,7 +159,11 @@ class TestThresholdCrossingViaEventDates:
 
     def test_filter_group_events_no_crossing(self):
         """因子值恒为0 → 无事件。"""
-        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import (
+            EventStudyAnalyzer,
+            EventStudyConfig,
+        )
+
         dates = pd.date_range("2024-01-01", periods=100, freq="B")
         fp = pd.DataFrame(0.0, index=dates, columns=["A", "B"])
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
@@ -145,7 +172,11 @@ class TestThresholdCrossingViaEventDates:
 
     def test_filter_group_events_always_one(self):
         """因子值恒为1 → 第一天计为事件（prev不存在），后续不重复。"""
-        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import (
+            EventStudyAnalyzer,
+            EventStudyConfig,
+        )
+
         dates = pd.date_range("2024-01-01", periods=100, freq="B")
         fp = pd.DataFrame(1.0, index=dates, columns=["A"])
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
@@ -153,15 +184,22 @@ class TestThresholdCrossingViaEventDates:
         # 第一天之前没有值 → 不算 crossing，但第一天本身可能被当作事件
         # 实际行为取决于实现；这里只验证不崩溃
         assert isinstance(events, pd.DataFrame)
+
+
 class TestEstimationWindowBoundary:
     """min_estimation_days off-by-one fix."""
 
     def test_exact_min_estimation(self, returns_panel, factor_panel):
         """Estimation with exactly min_estimation_days should work (off-by-one fix)."""
-        analyzer = get_analyzer(estimation_window=30, min_estimation_days=5, pre_window=2)
-        bench = pd.Series(np.random.randn(len(returns_panel)) * 0.01, index=returns_panel.index)
+        analyzer = get_analyzer(
+            estimation_window=30, min_estimation_days=5, pre_window=2
+        )
+        bench = pd.Series(
+            np.random.randn(len(returns_panel)) * 0.01, index=returns_panel.index
+        )
         result = analyzer.run(
-            returns_panel=returns_panel, factor_panel=factor_panel,
+            returns_panel=returns_panel,
+            factor_panel=factor_panel,
             group_mapping={1: "treated", 0: "control"},
             benchmark_returns=bench,
         )
@@ -172,7 +210,11 @@ class TestPatellZReturnType:
     """Patell Z test now returns ndarray, not Series with different index."""
 
     def test_patell_z_returns_ndarray(self):
-        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import (
+            EventStudyAnalyzer,
+            EventStudyConfig,
+        )
+
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         matrix = pd.DataFrame(
@@ -187,7 +229,11 @@ class TestPatellZReturnType:
 
     def test_patell_z_single_event(self):
         """Patell Z with single event should not crash."""
-        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import (
+            EventStudyAnalyzer,
+            EventStudyConfig,
+        )
+
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         matrix = pd.DataFrame(
@@ -200,7 +246,11 @@ class TestPatellZReturnType:
 
     def test_patell_z_empty(self):
         """Patell Z with empty matrix should not crash."""
-        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import (
+            EventStudyAnalyzer,
+            EventStudyConfig,
+        )
+
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         matrix = pd.DataFrame(dtype=float)
@@ -215,7 +265,8 @@ class TestEmptyEdgeCases:
     def test_empty_returns_panel(self):
         analyzer = get_analyzer()
         result = analyzer.run(
-            returns_panel=pd.DataFrame(), factor_panel=pd.DataFrame(),
+            returns_panel=pd.DataFrame(),
+            factor_panel=pd.DataFrame(),
             group_mapping={},
             benchmark_returns=pd.Series(dtype=float),
         )
@@ -226,7 +277,8 @@ class TestEmptyEdgeCases:
         analyzer = get_analyzer(benchmark_method="market")
         with pytest.raises(ValueError, match="benchmark_returns"):
             analyzer.run(
-                returns_panel=returns_panel, factor_panel=factor_panel,
+                returns_panel=returns_panel,
+                factor_panel=factor_panel,
                 group_mapping={1: "treated", 0: "control"},
                 benchmark_returns=None,
             )

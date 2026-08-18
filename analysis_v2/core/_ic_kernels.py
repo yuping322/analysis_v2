@@ -83,9 +83,7 @@ if _NUMBA_AVAILABLE:
 
             f_centered = f_rank - f_rank.mean()
             r_centered = r_rank - r_rank.mean()
-            denom = np.sqrt(
-                (f_centered**2).sum() * (r_centered**2).sum()
-            )
+            denom = np.sqrt((f_centered**2).sum() * (r_centered**2).sum())
 
             if denom < 1e-10:
                 ic_values[i] = np.nan
@@ -140,13 +138,11 @@ def cross_sectional_ic_fast(
     if len(common_dates) == 0 or len(common_symbols) == 0:
         return pd.Series(dtype=float)
 
-    factor_aligned = (
-        factor_panel.loc[common_dates, common_symbols]
-        .to_numpy(dtype=np.float64, na_value=np.nan)
+    factor_aligned = factor_panel.loc[common_dates, common_symbols].to_numpy(
+        dtype=np.float64, na_value=np.nan
     )
-    returns_aligned = (
-        returns_panel.loc[common_dates, common_symbols]
-        .to_numpy(dtype=np.float64, na_value=np.nan)
+    returns_aligned = returns_panel.loc[common_dates, common_symbols].to_numpy(
+        dtype=np.float64, na_value=np.nan
     )
 
     if method == "rank":

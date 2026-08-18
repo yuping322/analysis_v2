@@ -64,7 +64,9 @@ class TestTopNEqualWeightOptimizer:
 
     def test_empty_alpha(self) -> None:
         opt = TopNEqualWeightOptimizer(n_stocks=10)
-        weights = opt.optimize(pd.Series([], dtype=float), tradable_mask=pd.Series([], dtype=bool))
+        weights = opt.optimize(
+            pd.Series([], dtype=float), tradable_mask=pd.Series([], dtype=bool)
+        )
         assert isinstance(weights, pd.Series)
         assert len(weights) == 0
 
@@ -84,8 +86,7 @@ class TestEqualWeightPortfolioComponent:
         tradable = pd.DataFrame({"tradable": [True] * len(idx)}, index=idx)
         ctx = Context()
         ctx = ctx.with_panel("alpha_panel", alpha)
-        ctx = ctx.with_panel("tradable_panel", tradable)
-        return ctx
+        return ctx.with_panel("tradable_panel", tradable)
 
     def test_computes(self) -> None:
         ctx = self._make_alpha_ctx()
@@ -137,8 +138,7 @@ class TestQPOptimizerComponent:
         tradable = pd.DataFrame({"tradable": [True] * len(idx)}, index=idx)
         ctx = Context()
         ctx = ctx.with_panel("alpha_panel", alpha)
-        ctx = ctx.with_panel("tradable_panel", tradable)
-        return ctx
+        return ctx.with_panel("tradable_panel", tradable)
 
     def test_computes(self) -> None:
         ctx = self._make_alpha_ctx()

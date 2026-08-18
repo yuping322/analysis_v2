@@ -47,9 +47,17 @@ def _wf_df(n_dates=100, n_symbols=5):
 
 def test_walk_forward_basic():
     df = _wf_df()
-    cfg = WalkForwardConfig(strategy="expanding", n_splits=2, train_size=0.6, step_size=0.15, min_train_dates=20)
+    cfg = WalkForwardConfig(
+        strategy="expanding",
+        n_splits=2,
+        train_size=0.6,
+        step_size=0.15,
+        min_train_dates=20,
+    )
     trainer = WalkForwardTrainer(cfg)
-    results = trainer.run(df, lambda: _DummyModel(), features=["f1", "f2"], label="target")
+    results = trainer.run(
+        df, lambda: _DummyModel(), features=["f1", "f2"], label="target"
+    )
 
     assert len(results) > 0
     for r in results:
@@ -62,7 +70,9 @@ def test_walk_forward_empty_df():
     cfg = WalkForwardConfig()
     trainer = WalkForwardTrainer(cfg)
     with pytest.raises(ValueError, match="cannot be empty"):
-        trainer.run(pd.DataFrame(), lambda: _DummyModel(), features=["f1"], label="target")
+        trainer.run(
+            pd.DataFrame(), lambda: _DummyModel(), features=["f1"], label="target"
+        )
 
 
 def test_walk_forward_empty_features():
@@ -86,7 +96,13 @@ def test_walk_forward_missing_label():
 
 def test_classifier_basic():
     df = _wf_df()
-    cfg = WalkForwardConfig(strategy="expanding", n_splits=2, train_size=0.6, step_size=0.15, min_train_dates=20)
+    cfg = WalkForwardConfig(
+        strategy="expanding",
+        n_splits=2,
+        train_size=0.6,
+        step_size=0.15,
+        min_train_dates=20,
+    )
     clf = WalkForwardClassifier(cfg, label_strategy="binary")
     results = clf.run(
         df,
@@ -118,7 +134,9 @@ def test_classifier_empty_models():
 
 
 def _ls_predictions(n_dates=10, n_symbols=20):
-    dates_list = sorted(pd.date_range("2026-01-01", periods=n_dates, freq="D")) * n_symbols
+    dates_list = (
+        sorted(pd.date_range("2026-01-01", periods=n_dates, freq="D")) * n_symbols
+    )
     symbols = []
     for _ in range(n_dates):
         for si in range(n_symbols):

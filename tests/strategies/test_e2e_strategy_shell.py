@@ -128,16 +128,27 @@ def _shell_meta(
 class TestComposeOpsEndToEnd:
     """Each compose op: meta → generate → weight matrix → invariants."""
 
-    @pytest.mark.parametrize("op_name", [
-        "equal", "ic_weighted", "ir_weighted",
-        "rolling_ic", "rolling_ic:20d", "rolling_ic:60d",
-        "risk_parity", "inverse_vol",
-    ])
+    @pytest.mark.parametrize(
+        "op_name",
+        [
+            "equal",
+            "ic_weighted",
+            "ir_weighted",
+            "rolling_ic",
+            "rolling_ic:20d",
+            "rolling_ic:60d",
+            "risk_parity",
+            "inverse_vol",
+        ],
+    )
     def test_op_produces_valid_weight_matrix(self, op_name: str) -> None:
         """Every compose op produces a (date × symbol) weight matrix summing to ~1 per row."""
         factor_panels, returns, close = _toy_data()
-        meta = _shell_meta(weight_compose=op_name, standardize="zscore",
-                           directional_weights={f"factor_{i}": 1.0 for i in range(3)})
+        meta = _shell_meta(
+            weight_compose=op_name,
+            standardize="zscore",
+            directional_weights={f"factor_{i}": 1.0 for i in range(3)},
+        )
         strategy = WeightedCompositeStrategy(meta=meta)
         weights = strategy.generate(factor_panels, close, returns_panel=returns)
 
@@ -148,18 +159,28 @@ class TestComposeOpsEndToEnd:
         row_sums = weights.sum(axis=1)
         active = row_sums > 0
         if active.any():
-            assert row_sums[active].between(0.99, 1.01).all(), \
+            assert row_sums[active].between(0.99, 1.01).all(), (
                 f"{op_name}: weight sums out of [0.99, 1.01]"
+            )
 
-    @pytest.mark.parametrize("op_name", [
-        "equal", "ic_weighted", "ir_weighted",
-        "risk_parity", "inverse_vol",
-    ])
+    @pytest.mark.parametrize(
+        "op_name",
+        [
+            "equal",
+            "ic_weighted",
+            "ir_weighted",
+            "risk_parity",
+            "inverse_vol",
+        ],
+    )
     def test_op_re_entrant(self, op_name: str) -> None:
         """Two calls with identical inputs → identical output."""
         factor_panels, returns, close = _toy_data()
-        meta = _shell_meta(weight_compose=op_name, standardize="zscore",
-                           directional_weights={f"factor_{i}": 1.0 for i in range(2)})
+        meta = _shell_meta(
+            weight_compose=op_name,
+            standardize="zscore",
+            directional_weights={f"factor_{i}": 1.0 for i in range(2)},
+        )
         strategy = WeightedCompositeStrategy(meta=meta)
         w1 = strategy.generate(factor_panels, close, returns_panel=returns)
         w2 = strategy.generate(factor_panels, close, returns_panel=returns)
@@ -169,10 +190,16 @@ class TestComposeOpsEndToEnd:
         """rolling_ic:20d vs rolling_ic:60d produce different results."""
         factor_panels, returns, close = _toy_data(n_dates=100)
         dw = {f"factor_{i}": 1.0 for i in range(3)}
-        meta_20 = _shell_meta(weight_compose="rolling_ic:20d", standardize="zscore",
-                              directional_weights=dw)
-        meta_60 = _shell_meta(weight_compose="rolling_ic:60d", standardize="zscore",
-                              directional_weights=dw)
+        meta_20 = _shell_meta(
+            weight_compose="rolling_ic:20d",
+            standardize="zscore",
+            directional_weights=dw,
+        )
+        meta_60 = _shell_meta(
+            weight_compose="rolling_ic:60d",
+            standardize="zscore",
+            directional_weights=dw,
+        )
         s20 = WeightedCompositeStrategy(meta=meta_20)
         s60 = WeightedCompositeStrategy(meta=meta_60)
         w20 = s20.generate(factor_panels, close, returns_panel=returns)
@@ -193,8 +220,9 @@ class TestStandardizeModes:
     @pytest.mark.parametrize("mode", ["raw", "zscore", "rank_pct"])
     def test_standardize_mode_with_equal_compose(self, mode: str) -> None:
         factor_panels, returns, close = _toy_data()
-        meta = _shell_meta(standardize=mode,
-                           directional_weights={f"factor_{i}": 1.0 for i in range(3)})
+        meta = _shell_meta(
+            standardize=mode, directional_weights={f"factor_{i}": 1.0 for i in range(3)}
+        )
         strategy = WeightedCompositeStrategy(meta=meta)
         weights = strategy.generate(factor_panels, close, returns_panel=returns)
         assert weights.shape == close.shape
@@ -331,8 +359,16 @@ class TestWeightComposeSpec:
     """String → WeightComposeSpec parsing for colon-separated params."""
 
     def test_all_valid_ops_parse(self) -> None:
-        for s in ["equal", "ic_weighted", "ir_weighted", "rolling_ic",
-                  "rolling_ic:20d", "rolling_ic:60D", "risk_parity", "inverse_vol"]:
+        for s in [
+            "equal",
+            "ic_weighted",
+            "ir_weighted",
+            "rolling_ic",
+            "rolling_ic:20d",
+            "rolling_ic:60D",
+            "risk_parity",
+            "inverse_vol",
+        ]:
             spec = WeightComposeSpec.parse(s)
             assert isinstance(spec, WeightComposeSpec)
 
@@ -363,8 +399,9 @@ class TestNegateFactors:
         identically to a factor with positive weight (double negative)."""
         factor_panels, returns, close = _toy_data(n_dates=30)
         meta_pos = _shell_meta(directional_weights={"factor_0": 1.0})
-        meta_neg = _shell_meta(directional_weights={"factor_0": -1.0},
-                               negate_factors=["factor_0"])
+        meta_neg = _shell_meta(
+            directional_weights={"factor_0": -1.0}, negate_factors=["factor_0"]
+        )
         # -1.0 weight + negate = +1.0 effective weight
         w_pos = WeightedCompositeStrategy(meta=meta_pos).generate(
             factor_panels, close, returns_panel=returns
@@ -384,7 +421,7 @@ class TestCompilerE2E:
     """build_strategy() routes to correct code path."""
 
     def test_declarative_meta_produces_strategy(self) -> None:
-        factor_panels, returns, close = _toy_data()
+        factor_panels, _returns, close = _toy_data()
         meta = _shell_meta()
         ctx = StrategyContext(
             factor_panels=factor_panels,
@@ -397,7 +434,7 @@ class TestCompilerE2E:
 
     def test_legacy_weights_path_still_works(self) -> None:
         """WeightedCompositeStrategy with legacy (name, weights, top_k) still works."""
-        factor_panels, returns, close = _toy_data()
+        factor_panels, _returns, close = _toy_data()
         strategy = WeightedCompositeStrategy(
             name="legacy", weights={"factor_0": 1.0}, top_k=10
         )
@@ -425,16 +462,20 @@ class TestMinFactorsRequired:
 
     def test_below_min_returns_zeros(self) -> None:
         factor_panels, returns, close = _toy_data(n_factors=1)
-        meta = _shell_meta(min_factors_required=3,  # need 3, only 1 present
-                           directional_weights={"factor_0": 1.0})
+        meta = _shell_meta(
+            min_factors_required=3,  # need 3, only 1 present
+            directional_weights={"factor_0": 1.0},
+        )
         strategy = WeightedCompositeStrategy(meta=meta)
         weights = strategy.generate(factor_panels, close, returns_panel=returns)
         assert (weights.sum(axis=1) == 0.0).all()
 
     def test_at_min_produces_weights(self) -> None:
         factor_panels, returns, close = _toy_data(n_factors=3)
-        meta = _shell_meta(min_factors_required=2,
-                           directional_weights={f"factor_{i}": 1.0 for i in range(3)})
+        meta = _shell_meta(
+            min_factors_required=2,
+            directional_weights={f"factor_{i}": 1.0 for i in range(3)},
+        )
         strategy = WeightedCompositeStrategy(meta=meta)
         weights = strategy.generate(factor_panels, close, returns_panel=returns)
         assert (weights.abs().sum(axis=1) > 0).any()
@@ -451,8 +492,10 @@ class TestCrossSectionWeighting:
     @pytest.mark.parametrize("csw", ["equal", "zscore", "rank_pct"])
     def test_all_modes_produce_weights(self, csw: str) -> None:
         factor_panels, returns, close = _toy_data()
-        meta = _shell_meta(cross_section_weighting=csw,
-                           directional_weights={f"factor_{i}": 1.0 for i in range(2)})
+        meta = _shell_meta(
+            cross_section_weighting=csw,
+            directional_weights={f"factor_{i}": 1.0 for i in range(2)},
+        )
         strategy = WeightedCompositeStrategy(meta=meta)
         weights = strategy.generate(factor_panels, close, returns_panel=returns)
         assert weights.shape == close.shape
@@ -466,7 +509,14 @@ class TestCrossSectionWeighting:
 class TestOverlayModulesExist:
     """M4: Overlay modules exist and are importable."""
 
-    OVERLAY_NAMES = ["breadth", "calendar", "industry", "limit_up", "regime", "universe"]
+    OVERLAY_NAMES = [
+        "breadth",
+        "calendar",
+        "industry",
+        "limit_up",
+        "regime",
+        "universe",
+    ]
 
     @pytest.mark.parametrize("name", OVERLAY_NAMES)
     def test_overlay_module_imports(self, name: str) -> None:
@@ -489,6 +539,7 @@ class TestConditionalDispatchE2E:
         from analysis_v2.strategies._runtime.conditional.dispatch import (
             generate_conditional,
         )
+
         assert generate_conditional is not None
 
 
@@ -505,6 +556,7 @@ class TestFusionAdapter:
             run_all_drift_checks,
             formula_drift_check,
         )
+
         assert run_all_drift_checks is not None
         assert formula_drift_check is not None
 
@@ -517,8 +569,14 @@ class TestFusionAdapter:
 class TestComposeOpRegistry:
     """All 6 ops are registered and callable."""
 
-    ALL_OPS = ["equal", "ic_weighted", "ir_weighted", "rolling_ic",
-               "risk_parity", "inverse_vol"]
+    ALL_OPS = [
+        "equal",
+        "ic_weighted",
+        "ir_weighted",
+        "rolling_ic",
+        "risk_parity",
+        "inverse_vol",
+    ]
 
     @pytest.mark.parametrize("op_name", ALL_OPS)
     def test_op_is_registered_and_callable(self, op_name: str) -> None:
@@ -545,6 +603,7 @@ class TestFieldRegistry:
             all_registered_fields,
             get_fields_in_phase,
         )
+
         fields = all_registered_fields()
         assert len(fields) > 0
         p0_fields = get_fields_in_phase("P0")

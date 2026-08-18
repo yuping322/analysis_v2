@@ -31,7 +31,7 @@ from analysis_v2.ml.monitoring.drift_detector import FactorDriftDetector
 logger = logging.getLogger(__name__)
 
 
-def check_and_retrain(  # noqa: C901
+def check_and_retrain(
     model_name: str,
     factor_names: list[str],
     start: str,
@@ -68,22 +68,34 @@ def check_and_retrain(  # noqa: C901
 
     # Calendar-only fast path: retrain on cadence regardless of drift.
     if calendar_only:
-        marker = Path(last_retrain_marker_path) if last_retrain_marker_path else (
-            Path(__file__).resolve().parent.parent
-            / "data_cache" / "temp" / "ml" / "auto_retrain" / f"{model_name}.lastretrain"
+        marker = (
+            Path(last_retrain_marker_path)
+            if last_retrain_marker_path
+            else (
+                Path(__file__).resolve().parent.parent
+                / "data_cache"
+                / "temp"
+                / "ml"
+                / "auto_retrain"
+                / f"{model_name}.lastretrain"
+            )
         )
         marker.parent.mkdir(parents=True, exist_ok=True)
         last_ts = marker.stat().st_mtime if marker.exists() else 0.0
         import time as _time
+
         if (_time.time() - last_ts) < retrain_every_days * 86400:
             logger.info(
                 "Calendar-only: last retrain of '%s' was %.1f days ago (cadence=%d), skipping",
-                model_name, (_time.time() - last_ts) / 86400, retrain_every_days,
+                model_name,
+                (_time.time() - last_ts) / 86400,
+                retrain_every_days,
             )
             return False
         logger.warning(
             "Calendar-only: retrain due (>= %d days) for '%s'",
-            retrain_every_days, model_name,
+            retrain_every_days,
+            model_name,
         )
         retrained = _do_retrain(model_name, factor_names, start, end)
         if retrained:
@@ -97,9 +109,7 @@ def check_and_retrain(  # noqa: C901
         meta = None
 
     if meta is not None:
-        live_factors = cache.get_many(
-            meta.factor_names or factor_names, start, end
-        )
+        live_factors = cache.get_many(meta.factor_names or factor_names, start, end)
         if isinstance(live_factors, dict):
             live_panel = pd.concat(
                 {k: v for k, v in live_factors.items() if v is not None},
@@ -123,9 +133,7 @@ def check_and_retrain(  # noqa: C901
                 ref_panel = ref_sample
 
             if ref_panel is not None and not ref_panel.empty:
-                detector = FactorDriftDetector(
-                    ref_panel, threshold=drift_threshold
-                )
+                detector = FactorDriftDetector(ref_panel, threshold=drift_threshold)
                 drift = detector.check(live_panel)
                 if drift["drift_detected"]:
                     logger.warning(
@@ -200,7 +208,7 @@ def _get_predictions(
     model_name: str, cache: FactorCache, factor_names: list[str], start: str, end: str
 ) -> pd.DataFrame | None:
     try:
-        model, _ = ModelRegistry().load_model(model_name)
+        _model, _ = ModelRegistry().load_model(model_name)
         factors = cache.get_many(factor_names, start, end)
         if isinstance(factors, dict):
             panel = pd.concat(

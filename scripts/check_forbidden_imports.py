@@ -4,6 +4,7 @@
 Prevents scripts from importing akshare/tushare/baostock directly
 instead of using the framework's data layer (DataSourceContext, StoreManager).
 """
+
 import re
 import sys
 from pathlib import Path
@@ -56,13 +57,17 @@ def main() -> int:
         errors.extend(check_file(pyfile))
 
     if errors:
-        print("ERROR: Forbidden direct imports found. Use DataSourceContext/StoreManager instead.")
+        print(
+            "ERROR: Forbidden direct imports found. Use DataSourceContext/StoreManager instead."
+        )
         print("See analysis_v2/data/ directory for available data sources.")
         print()
         for err in sorted(errors):
             print(f"  {err}")
         print()
-        print("Fix: replace with `from analysis_v2.data.context import DataSourceContext`")
+        print(
+            "Fix: replace with `from analysis_v2.data.context import DataSourceContext`"
+        )
         return 1
 
     return 0

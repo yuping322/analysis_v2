@@ -62,7 +62,8 @@ class ConditionalFactorSets:
 
     def __post_init__(self) -> None:
         if not self.branches:
-            raise ValueError("ConditionalFactorSets.branches cannot be empty")
+            msg = "ConditionalFactorSets.branches cannot be empty"
+            raise ValueError(msg)
         if self.condition_key not in ("regime", "sentiment_cycle", "market_state"):
             raise ValueError(
                 f"unknown condition_key {self.condition_key!r}; "
@@ -175,8 +176,7 @@ def generate_conditional(
         active = label_series[label_series == label].index
         cash_per_day.loc[active] = cash_per_day.loc[active].clip(lower=branch.cash_pct)
     weights = weights.mul(1.0 - cash_per_day.clip(upper=1.0), axis=0)
-    weights = apply_rebalance_mask(weights, rebalance_days)
-    return weights
+    return apply_rebalance_mask(weights, rebalance_days)
 
 
 def generate_cross_section_conditional(
@@ -194,9 +194,7 @@ def generate_cross_section_conditional(
     """
     from analysis_v2.strategies._runtime.selection import topk_equal_weights
 
-    out = pd.DataFrame(
-        np.nan, index=close_panel.index, columns=close_panel.columns
-    )
+    out = pd.DataFrame(np.nan, index=close_panel.index, columns=close_panel.columns)
     n_days = len(close_panel.index)
     chunk = max(1, int(cond.chunk_days))
     for start in range(0, n_days, chunk):
@@ -260,6 +258,7 @@ def _hysteresis_smooth(label: pd.Series, n: int) -> pd.Series:
     """
     if n <= 1 or label.empty:
         return label
+
     # Compute rolling mode via apply (slow but correct for short n).
     def _mode(s: pd.Series) -> Any:
         if s.empty:

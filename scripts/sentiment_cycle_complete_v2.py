@@ -21,9 +21,10 @@ from scipy import stats
 DATA_CACHE = Path("data_cache")
 V1_OUTPUT = DATA_CACHE / "temp/research/sentiment_cycle_complete_20260702_220359"
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
-
 
 
 def load_v1_results() -> dict:
@@ -44,7 +45,9 @@ def compute_acf(series, max_lag=20):
         x = series[:-lag]
         y = series[lag:]
         r, p = stats.pearsonr(x, y) if len(x) > 10 else (0, 1)
-        result.append({"lag": lag, "corr": round(r, 4), "p": round(p, 4), "sig": p < 0.05})
+        result.append(
+            {"lag": lag, "corr": round(r, 4), "p": round(p, 4), "sig": p < 0.05}
+        )
     return result
 
 
@@ -52,24 +55,38 @@ def compute_acf(series, max_lag=20):
 # S4: Dragon-Tiger Signal (smart-money following)
 # ──────────────────────────────────────────────
 
+
 def build_s4_signal(con: duckdb.DuckDBPyConnection) -> dict:
     """Build dragon-tiger smart-money signal.
-    
+
     Uses dragon_tiger (aggregate net flow) and dragon_tiger_detail (broker-level)
     to construct a smart-money timing signal.
     """
     logger.info("Building S4 dragon-tiger signal...")
 
     SMART_BROKER_KEYWORDS = [
-        "东方财富", "华泰证券", "国泰君安", "中信证券", "招商证券",
-        "中国银河", "广发证券", "海通证券", "中金公司", "兴业证券",
-        "平安证券", "申万宏源", "光大证券", "中信建投",
+        "东方财富",
+        "华泰证券",
+        "国泰君安",
+        "中信证券",
+        "招商证券",
+        "中国银河",
+        "广发证券",
+        "海通证券",
+        "中金公司",
+        "兴业证券",
+        "平安证券",
+        "申万宏源",
+        "光大证券",
+        "中信建投",
     ]
 
     p_dt = str(DATA_CACHE / "market_data/daily/dragon_tiger/*/data.parquet")
     p_dtd = str(DATA_CACHE / "market_data/daily/dragon_tiger_detail/*/data.parquet")
 
-    n_dt = con.execute(f"SELECT count(*) FROM read_parquet('{p_dt}', union_by_name=True)").fetchone()[0]
+    n_dt = con.execute(
+        f"SELECT count(*) FROM read_parquet('{p_dt}', union_by_name=True)"
+    ).fetchone()[0]
     if n_dt == 0:
         return {"error": "No dragon tiger data"}
 
@@ -88,7 +105,9 @@ def build_s4_signal(con: duckdb.DuckDBPyConnection) -> dict:
     dt_agg["date"] = pd.to_datetime(dt_agg["date"])
 
     # 2) Smart broker classification from detail
-    n_dtd = con.execute(f"SELECT count(*) FROM read_parquet('{p_dtd}', union_by_name=True)").fetchone()[0]
+    n_dtd = con.execute(
+        f"SELECT count(*) FROM read_parquet('{p_dtd}', union_by_name=True)"
+    ).fetchone()[0]
     smart_by_day = None
     if n_dtd > 0:
         detail = con.execute(f"""
@@ -98,13 +117,24 @@ def build_s4_signal(con: duckdb.DuckDBPyConnection) -> dict:
             WHERE net_amount IS NOT NULL
         """).fetchdf()
         detail["is_smart"] = detail["broker"].apply(
-            lambda b: any(kw in str(b) for kw in SMART_BROKER_KEYWORDS) if pd.notna(b) else False
+            lambda b: (
+                any(kw in str(b) for kw in SMART_BROKER_KEYWORDS)
+                if pd.notna(b)
+                else False
+            )
         )
-        smart_by_day = detail.groupby("date").agg(
-            smart_net=("net", "sum"),
-            smart_net_smart=("net", lambda x: x[detail.loc[x.index, "is_smart"]].sum()),
-            n_smart_brokers=("is_smart", "sum"),
-        ).reset_index()
+        smart_by_day = (
+            detail.groupby("date")
+            .agg(
+                smart_net=("net", "sum"),
+                smart_net_smart=(
+                    "net",
+                    lambda x: x[detail.loc[x.index, "is_smart"]].sum(),
+                ),
+                n_smart_brokers=("is_smart", "sum"),
+            )
+            .reset_index()
+        )
         smart_by_day["date"] = pd.to_datetime(smart_by_day["date"])
 
     # 3) Limit-up premium from stock_daily
@@ -126,14 +156,20 @@ def build_s4_signal(con: duckdb.DuckDBPyConnection) -> dict:
         sd_t1[["symbol", "date_t1", "change_pct"]],
         left_on=["symbol", "date"],
         right_on=["symbol", "date_t1"],
-        how="left"
+        how="left",
     )
-    limit_t1.rename(columns={"change_pct_y": "t1_prem", "change_pct_x": "limit_chg"}, inplace=True)
+    limit_t1.rename(
+        columns={"change_pct_y": "t1_prem", "change_pct_x": "limit_chg"}, inplace=True
+    )
 
-    daily_prem = limit_t1.groupby("date").agg(
-        t1_prem_mean=("t1_prem", "mean"),
-        n_limits=("limit_chg", "count"),
-    ).reset_index()
+    daily_prem = (
+        limit_t1.groupby("date")
+        .agg(
+            t1_prem_mean=("t1_prem", "mean"),
+            n_limits=("limit_chg", "count"),
+        )
+        .reset_index()
+    )
     daily_prem["date"] = pd.to_datetime(daily_prem["date"])
 
     # 4) Merge signals
@@ -152,7 +188,9 @@ def build_s4_signal(con: duckdb.DuckDBPyConnection) -> dict:
     grp_neg = merged[merged["dt_signal"] == -1]["t1_prem_mean"].dropna()
 
     if len(grp_pos) < 2 or len(grp_neg) < 2:
-        return {"error": f"Signal groups too small: pos={len(grp_pos)}, neg={len(grp_neg)}"}
+        return {
+            "error": f"Signal groups too small: pos={len(grp_pos)}, neg={len(grp_neg)}"
+        }
 
     t_stat, p_val = stats.ttest_ind(grp_pos, grp_neg, equal_var=False)
     spread = grp_pos.mean() - grp_neg.mean()
@@ -162,19 +200,27 @@ def build_s4_signal(con: duckdb.DuckDBPyConnection) -> dict:
     # 6) Smart broker contribution
     smart_info = {}
     if smart_by_day is not None:
-        smart_merged = merged.merge(smart_by_day, on="date", how="inner", suffixes=("", "_s"))
+        smart_merged = merged.merge(
+            smart_by_day, on="date", how="inner", suffixes=("", "_s")
+        )
         smart_info = {
             "n_detail_days": len(smart_by_day),
             "n_smart_records": int(smart_by_day["n_smart_brokers"].sum()),
-            "smart_net_mean_billion": round(float(smart_by_day["smart_net_smart"].mean() / 1e8), 4),
+            "smart_net_mean_billion": round(
+                float(smart_by_day["smart_net_smart"].mean() / 1e8), 4
+            ),
         }
 
     result = {
         "n_days": len(merged),
         "date_range": f"{merged['date'].min().date()} to {merged['date'].max().date()}",
         "total_net_mean_billion": round(float(merged["total_net"].mean() / 1e8), 4),
-        "signal_pos_day_t1prem_pct": round(float(grp_pos.mean()), 4) if len(grp_pos) > 0 else None,
-        "signal_neg_day_t1prem_pct": round(float(grp_neg.mean()), 4) if len(grp_neg) > 0 else None,
+        "signal_pos_day_t1prem_pct": round(float(grp_pos.mean()), 4)
+        if len(grp_pos) > 0
+        else None,
+        "signal_neg_day_t1prem_pct": round(float(grp_neg.mean()), 4)
+        if len(grp_neg) > 0
+        else None,
         "spread_pct": round(float(spread), 4),
         "t_statistic": round(float(t_stat), 4),
         "p_value": round(float(p_val), 4),
@@ -183,15 +229,19 @@ def build_s4_signal(con: duckdb.DuckDBPyConnection) -> dict:
     }
     result.update(smart_info)
 
-    logger.info(f"  S4 signal: spread={result['spread_pct']}%, t={result['t_statistic']}, sig={result['significant']}")
+    logger.info(
+        f"  S4 signal: spread={result['spread_pct']}%, t={result['t_statistic']}, sig={result['significant']}"
+    )
     return result
+
+
 def build_s5_signal(con: duckdb.DuckDBPyConnection) -> dict:
     """Build leverage + northbound smart-money signal.
-    
+
     Two components:
     1. Market-level: margin balance 5d change + north net inflow 5d MA
     2. Stock-level: north holdings changee_ratio cross-section
-    
+
     Hypothesis: concurrent margin expansion + north buying = strong
     trend confirmation signal.
     """
@@ -201,7 +251,9 @@ def build_s5_signal(con: duckdb.DuckDBPyConnection) -> dict:
 
     # === S5b: North money market-level ===
     p = str(DATA_CACHE / "market_data/daily/north_money/*/data.parquet")
-    n = con.execute(f"SELECT count(*) FROM read_parquet('{p}', union_by_name=True)").fetchone()[0]
+    n = con.execute(
+        f"SELECT count(*) FROM read_parquet('{p}', union_by_name=True)"
+    ).fetchone()[0]
     if n > 0:
         nm = con.execute(f"""
             SELECT date::DATE as date, net_inflow::DOUBLE as net_inflow,
@@ -231,7 +283,9 @@ def build_s5_signal(con: duckdb.DuckDBPyConnection) -> dict:
 
     # === S5b: North holdings stock-level ===
     p2 = str(DATA_CACHE / "market_data/daily/north_holdings/*/data.parquet")
-    n2 = con.execute(f"SELECT count(*) FROM read_parquet('{p2}', union_by_name=True)").fetchone()[0]
+    n2 = con.execute(
+        f"SELECT count(*) FROM read_parquet('{p2}', union_by_name=True)"
+    ).fetchone()[0]
     if n2 > 0:
         nh = con.execute(f"""
             SELECT symbol::VARCHAR as symbol, date::DATE as date,
@@ -248,11 +302,17 @@ def build_s5_signal(con: duckdb.DuckDBPyConnection) -> dict:
         nh["is_accumulating"] = nh["shares_chg_pct"] > 0.1  # 0.1% threshold
 
         # Daily cross-section: how many stocks being accumulated?
-        daily_accum = nh.groupby("date").agg(
-            n_accumulated=("is_accumulating", "sum"),
-            n_stocks=("symbol", "count"),
-        ).reset_index()
-        daily_accum["accum_ratio"] = daily_accum["n_accumulated"] / daily_accum["n_stocks"]
+        daily_accum = (
+            nh.groupby("date")
+            .agg(
+                n_accumulated=("is_accumulating", "sum"),
+                n_stocks=("symbol", "count"),
+            )
+            .reset_index()
+        )
+        daily_accum["accum_ratio"] = (
+            daily_accum["n_accumulated"] / daily_accum["n_stocks"]
+        )
 
         results["north_holdings"] = {
             "n_stocks": int(nh["symbol"].nunique()),
@@ -263,7 +323,9 @@ def build_s5_signal(con: duckdb.DuckDBPyConnection) -> dict:
 
     # === S5c: Mbrgin trading market-level ===
     p3 = str(DATA_CACHE / "market_data/daily/margin_trading/*/data.parquet")
-    n3 = con.execute(f"SELECT count(*) FROM read_parquet('{p3}', union_by_name=True)").fetchone()[0]
+    n3 = con.execute(
+        f"SELECT count(*) FROM read_parquet('{p3}', union_by_name=True)"
+    ).fetchone()[0]
     if n3 > 0:
         mg = con.execute(f"""
             SELECT date::DATE as date,
@@ -295,7 +357,9 @@ def build_s5_signal(con: duckdb.DuckDBPyConnection) -> dict:
             combined = mg_clean.merge(nm_clean, on="date", how="inner")
             combined["margin_expanding"] = combined["bal_5d_ma"] > 0
             combined["north_buying"] = combined["net_5d_ma"] > 0
-            combined["consensus"] = combined["margin_expanding"] & combined["north_buying"]
+            combined["consensus"] = (
+                combined["margin_expanding"] & combined["north_buying"]
+            )
 
             results["consensus_signal"] = {
                 "n_overlap_days": len(combined),
@@ -303,8 +367,10 @@ def build_s5_signal(con: duckdb.DuckDBPyConnection) -> dict:
                 "consensus_ratio": round(float(combined["consensus"].mean()), 4),
             }
 
-    logger.info(f"  S5: {results.get('north_money', {}).get('n_days', 0)} north days, "
-                f"{results.get('margin_trading', {}).get('n_days', 0)} margin days")
+    logger.info(
+        f"  S5: {results.get('north_money', {}).get('n_days', 0)} north days, "
+        f"{results.get('margin_trading', {}).get('n_days', 0)} margin days"
+    )
     return results
 
 
@@ -312,12 +378,13 @@ def build_s5_signal(con: duckdb.DuckDBPyConnection) -> dict:
 # S6: Deterministic Events (unlock + repurchase)
 # ──────────────────────────────────────────────
 
+
 def build_s6_signal(con: duckdb.DuckDBPyConnection) -> dict:
     """Build deterministic events signal.
-    
+
     S6b: Restricted release (unlock) → negative premium
     S6b: Shbre repurchase → positive premium
-    
+
     Test: stocks with unlock events underperform; stocks with
     repurchase announcements outperform on T+1~5.
     """
@@ -327,7 +394,9 @@ def build_s6_signal(con: duckdb.DuckDBPyConnection) -> dict:
 
     # === S6b: Restricted release (unlock) ===
     p_ul = str(DATA_CACHE / "market_data/event/restricted_release/*/data.parquet")
-    n_ul = con.execute(f"SELECT count(*) FROM read_parquet('{p_ul}', union_by_name=True)").fetchone()[0]
+    n_ul = con.execute(
+        f"SELECT count(*) FROM read_parquet('{p_ul}', union_by_name=True)"
+    ).fetchone()[0]
 
     if n_ul > 0:
         ul = con.execute(f"""
@@ -364,7 +433,7 @@ def build_s6_signal(con: duckdb.DuckDBPyConnection) -> dict:
             sd_t1[["symbol", "date_t1", "change_pct"]],
             left_on=["symbol", "date"],
             right_on=["symbol", "date_t1"],
-            how="left"
+            how="left",
         )
         ul_t1.rename(columns={"change_pct": "t1_return"}, inplace=True)
 
@@ -373,12 +442,20 @@ def build_s6_signal(con: duckdb.DuckDBPyConnection) -> dict:
             # Compare to market average (random sample)
             all_t1 = sd_t1["change_pct"].dropna()
             np.random.seed(42)
-            sample_all = np.random.choice(all_t1, size=min(len(t1_returns), len(all_t1)), replace=False)
+            sample_all = np.random.choice(
+                all_t1, size=min(len(t1_returns), len(all_t1)), replace=False
+            )
             t_stat, p_val = stats.ttest_ind(t1_returns, sample_all, equal_var=False)
 
-            results["restricted_release"]["t1_mean_pct"] = round(float(t1_returns.mean()), 4)
-            results["restricted_release"]["t1_median_pct"] = round(float(t1_returns.median()), 4)
-            results["restricted_release"]["t1_vs_market_tstat"] = round(float(t_stat), 4)
+            results["restricted_release"]["t1_mean_pct"] = round(
+                float(t1_returns.mean()), 4
+            )
+            results["restricted_release"]["t1_median_pct"] = round(
+                float(t1_returns.median()), 4
+            )
+            results["restricted_release"]["t1_vs_market_tstat"] = round(
+                float(t_stat), 4
+            )
             results["restricted_release"]["t1_vs_market_pval"] = round(float(p_val), 4)
             results["restricted_release"]["t1_vs_market_sig"] = bool(p_val < 0.05)
             results["restricted_release"]["n_events_with_data"] = len(t1_returns)
@@ -387,7 +464,9 @@ def build_s6_signal(con: duckdb.DuckDBPyConnection) -> dict:
 
     # === S6b: Shbre repurchase ===
     p_rp = str(DATA_CACHE / "market_data/event/repurchase/*/data.parquet")
-    n_rp = con.execute(f"SELECT count(*) FROM read_parquet('{p_rp}', union_by_name=True)").fetchone()[0]
+    n_rp = con.execute(
+        f"SELECT count(*) FROM read_parquet('{p_rp}', union_by_name=True)"
+    ).fetchone()[0]
 
     if n_rp > 0:
         rp = con.execute(f"""
@@ -423,7 +502,7 @@ def build_s6_signal(con: duckdb.DuckDBPyConnection) -> dict:
             sd2_t1[["symbol", "date_t1", "change_pct"]],
             left_on=["symbol", "date"],
             right_on=["symbol", "date_t1"],
-            how="left"
+            how="left",
         )
         rp_t1.rename(columns={"change_pct": "t1_return"}, inplace=True)
 
@@ -431,11 +510,17 @@ def build_s6_signal(con: duckdb.DuckDBPyConnection) -> dict:
         if len(t1_returns_rp) > 5:
             all_t1_2 = sd2_t1["change_pct"].dropna()
             np.random.seed(42)
-            sample_all2 = np.random.choice(all_t1_2, size=min(len(t1_returns_rp), len(all_t1_2)), replace=False)
-            t_stat2, p_val2 = stats.ttest_ind(t1_returns_rp, sample_all2, equal_var=False)
+            sample_all2 = np.random.choice(
+                all_t1_2, size=min(len(t1_returns_rp), len(all_t1_2)), replace=False
+            )
+            t_stat2, p_val2 = stats.ttest_ind(
+                t1_returns_rp, sample_all2, equal_var=False
+            )
 
             results["repurchase"]["t1_mean_pct"] = round(float(t1_returns_rp.mean()), 4)
-            results["repurchase"]["t1_median_pct"] = round(float(t1_returns_rp.median()), 4)
+            results["repurchase"]["t1_median_pct"] = round(
+                float(t1_returns_rp.median()), 4
+            )
             results["repurchase"]["t1_vs_market_tstat"] = round(float(t_stat2), 4)
             results["repurchase"]["t1_vs_market_pval"] = round(float(p_val2), 4)
             results["repurchase"]["t1_vs_market_sig"] = bool(p_val2 < 0.05)
@@ -443,8 +528,10 @@ def build_s6_signal(con: duckdb.DuckDBPyConnection) -> dict:
         else:
             results["repurchase"]["t1_n_available"] = len(t1_returns_rp)
 
-    logger.info(f"  S6: {results.get('restricted_release', {}).get('n_events', 0)} unlock events, "
-                f"{results.get('repurchase', {}).get('n_events', 0)} repurchase events")
+    logger.info(
+        f"  S6: {results.get('restricted_release', {}).get('n_events', 0)} unlock events, "
+        f"{results.get('repurchase', {}).get('n_events', 0)} repurchase events"
+    )
     return results
 
 
@@ -452,9 +539,10 @@ def build_s6_signal(con: duckdb.DuckDBPyConnection) -> dict:
 # Backtest fix: S4 signal with proper benchmark
 # ──────────────────────────────────────────────
 
+
 def run_smart_money_backtest(con: duckdb.DuckDBPyConnection) -> dict:
     """Signal validation + timing backtest for S4+S5.
-    
+
     Uses the regime-signal approach: position = f(signal), return = position * market_return.
     Market return = equal-weight average of all stocks. This avoids the compounding
     distortion from using limit-up premium as the return series.
@@ -550,15 +638,31 @@ def run_smart_money_backtest(con: duckdb.DuckDBPyConnection) -> dict:
 
     dt_ann = (dt_cum ** (ann_factor / n_days) - 1) if n_days > 0 else 0
     dt_vol = at["dt_net_ret"].std() * np.sqrt(ann_factor)
-    dt_sharpe = (at["dt_net_ret"].mean() / at["dt_net_ret"].std() * np.sqrt(ann_factor)) if at["dt_net_ret"].std() > 0 else 0
+    dt_sharpe = (
+        (at["dt_net_ret"].mean() / at["dt_net_ret"].std() * np.sqrt(ann_factor))
+        if at["dt_net_ret"].std() > 0
+        else 0
+    )
     dt_n = n_days
 
     bh_ann = (bh_cum ** (ann_factor / n_days) - 1) if n_days > 0 else 0
-    bh_sharpe = (at["market_ret"].mean() / at["market_ret"].std() * np.sqrt(ann_factor)) if at["market_ret"].std() > 0 else 0
+    bh_sharpe = (
+        (at["market_ret"].mean() / at["market_ret"].std() * np.sqrt(ann_factor))
+        if at["market_ret"].std() > 0
+        else 0
+    )
 
     combined_ann = (combined_cum ** (ann_factor / n_days) - 1) if n_days > 0 else 0
     combined_vol = at["combined_net_ret"].std() * np.sqrt(ann_factor)
-    combined_sharpe = (at["combined_net_ret"].mean() / at["combined_net_ret"].std() * np.sqrt(ann_factor)) if at["combined_net_ret"].std() > 0 else 0
+    combined_sharpe = (
+        (
+            at["combined_net_ret"].mean()
+            / at["combined_net_ret"].std()
+            * np.sqrt(ann_factor)
+        )
+        if at["combined_net_ret"].std() > 0
+        else 0
+    )
     combined_n = n_days
 
     result = {
@@ -589,12 +693,18 @@ def run_smart_money_backtest(con: duckdb.DuckDBPyConnection) -> dict:
         "n_overlap_days": int(at[at["combined_signal"] != 0].shape[0]),
     }
 
-    logger.info(f"  S4 BT: Ret={result['dragon_tiger_timing']['total_return_pct']}%, "
-                f"Sharpe={result['dragon_tiger_timing']['sharpe_ratio']}")
-    logger.info(f"  Comained S4+S5 BT: Ret={result['combined_smart_money']['total_return_pct']}%, "
-                f"Sharpe={result['combined_smart_money']['sharpe_ratio']}")
-    logger.info(f"  Market benchmark: Ret={result['benchmark_market_eq']['total_return_pct']}%, "
-                f"Sharpe={result['benchmark_market_eq']['sharpe_ratio']}")
+    logger.info(
+        f"  S4 BT: Ret={result['dragon_tiger_timing']['total_return_pct']}%, "
+        f"Sharpe={result['dragon_tiger_timing']['sharpe_ratio']}"
+    )
+    logger.info(
+        f"  Comained S4+S5 BT: Ret={result['combined_smart_money']['total_return_pct']}%, "
+        f"Sharpe={result['combined_smart_money']['sharpe_ratio']}"
+    )
+    logger.info(
+        f"  Market benchmark: Ret={result['benchmark_market_eq']['total_return_pct']}%, "
+        f"Sharpe={result['benchmark_market_eq']['sharpe_ratio']}"
+    )
 
     return result
 
@@ -603,35 +713,56 @@ def run_smart_money_backtest(con: duckdb.DuckDBPyConnection) -> dict:
 # Scorecbrd & Report
 # ──────────────────────────────────────────────
 
+
 def gen_scorecard(v1: dict, v2: dict) -> dict:
     """Generate comprehensive scorecard."""
     scorecard = {}
 
     # S1
     if "premium_acf" in v1:
-        acf_ok = any(a["lag"] == 1 and a["significant"] for a in v1.get("premium_acf", []))
-        scorecard["S1 溢价率周期"] = {"status": "✅ OK" if acf_ok else "⚠️", "kpi": f"Lag-1 sig={acf_ok}"}
+        acf_ok = any(
+            a["lag"] == 1 and a["significant"] for a in v1.get("premium_acf", [])
+        )
+        scorecard["S1 溢价率周期"] = {
+            "status": "✅ OK" if acf_ok else "⚠️",
+            "kpi": f"Lag-1 sig={acf_ok}",
+        }
 
     # S2
     s2 = v1.get("s2", {})
     if s2.get("significant"):
-        scorecard["S2 封板质量"] = {"status": "✅ OK", "kpi": f"Spread={s2.get('spread_pct', 'N/A')}%"}
+        scorecard["S2 封板质量"] = {
+            "status": "✅ OK",
+            "kpi": f"Spread={s2.get('spread_pct', 'N/A')}%",
+        }
 
     # S3
     s3 = v1.get("concept", {})
     if s3.get("n_days", 0) >= 5:
-        scorecard["S3 题材扩散"] = {"status": "✅ OK", "kpi": f"{s3.get('n_days')} days"}
+        scorecard["S3 题材扩散"] = {
+            "status": "✅ OK",
+            "kpi": f"{s3.get('n_days')} days",
+        }
     else:
-        scorecard["S3 题材扩散"] = {"status": "⚠️ 数据不足", "kpi": f"{s3.get('n_days', 0)} days"}
+        scorecard["S3 题材扩散"] = {
+            "status": "⚠️ 数据不足",
+            "kpi": f"{s3.get('n_days', 0)} days",
+        }
 
     # S4 signal from v2
     s4 = v2.get("s4_signal", {})
     if s4.get("significant"):
-        scorecard["S4 龙虎榜信号"] = {"status": "✅ OK", "kpi": f"Spread={s4.get('spread_pct')}%"}
+        scorecard["S4 龙虎榜信号"] = {
+            "status": "✅ OK",
+            "kpi": f"Spread={s4.get('spread_pct')}%",
+        }
     elif s4.get("error"):
         scorecard["S4 龙虎榜信号"] = {"status": "⚠️", "kpi": s4.get("error")}
     else:
-        scorecard["S4 龙虎榜信号"] = {"status": "✅ DATA READY", "kpi": f"{s4.get('n_days', 0)} days"}
+        scorecard["S4 龙虎榜信号"] = {
+            "status": "✅ DATA READY",
+            "kpi": f"{s4.get('n_days', 0)} days",
+        }
 
     # S5
     s5 = v2.get("s5_signal", {})
@@ -648,9 +779,20 @@ def gen_scorecard(v1: dict, v2: dict) -> dict:
     s6_kpi = f"Unlock: {s6_unlock.get('n_events', 0)}ev, Rep: {s6_repur.get('n_events', 0)}ev"
     s6_unlock_sig = s6_unlock.get("t1_vs_market_sig")
     s6_repur_sig = s6_repur.get("t1_vs_market_sig")
-    s6_unlock_label = "sig" if s6_unlock_sig else ("data" if s6_unlock.get("t1_mean_pct") else "no data")
-    s6_repur_label = "sig" if s6_repur_sig else ("data" if s6_repur.get("t1_mean_pct") else "no data")
-    scorecard["S6 解禁+回购"] = {"status": "✅ OK", "kpi": f"{s6_kpi} (Unlock:{s6_unlock_label}, Rep:{s6_repur_label})"}
+    s6_unlock_label = (
+        "sig"
+        if s6_unlock_sig
+        else ("data" if s6_unlock.get("t1_mean_pct") else "no data")
+    )
+    s6_repur_label = (
+        "sig"
+        if s6_repur_sig
+        else ("data" if s6_repur.get("t1_mean_pct") else "no data")
+    )
+    scorecard["S6 解禁+回购"] = {
+        "status": "✅ OK",
+        "kpi": f"{s6_kpi} (Unlock:{s6_unlock_label}, Rep:{s6_repur_label})",
+    }
 
     # Regime
     regime = v1.get("regime_distribution", {})
@@ -660,8 +802,18 @@ def gen_scorecard(v1: dict, v2: dict) -> dict:
     # Backtests
     at = v2.get("backtest_smart_money", {})
     if at and "error" not in at:
-        scorecard["Backtest (DT Timing)"] = {"status": "✅ OK" if at.get("dragon_tiger_timing", {}).get("sharpe_ratio", 0) > 0 else "⚠️", "kpi": f"Sharpe={at.get('dragon_tiger_timing', {}).get('sharpe_ratio', 'N/A')}"}
-        scorecard["Backtest (Comained)"] = {"status": "✅ OK" if at.get("combined_smart_money", {}).get("sharpe_ratio", 0) > 0 else "⚠️", "kpi": f"Sharpe={at.get('combined_smart_money', {}).get('sharpe_ratio', 'N/A')}"}
+        scorecard["Backtest (DT Timing)"] = {
+            "status": "✅ OK"
+            if at.get("dragon_tiger_timing", {}).get("sharpe_ratio", 0) > 0
+            else "⚠️",
+            "kpi": f"Sharpe={at.get('dragon_tiger_timing', {}).get('sharpe_ratio', 'N/A')}",
+        }
+        scorecard["Backtest (Comained)"] = {
+            "status": "✅ OK"
+            if at.get("combined_smart_money", {}).get("sharpe_ratio", 0) > 0
+            else "⚠️",
+            "kpi": f"Sharpe={at.get('combined_smart_money', {}).get('sharpe_ratio', 'N/A')}",
+        }
 
     return scorecard
 
@@ -679,7 +831,7 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
     lines.append(f"| 交易日数 | {v1_s.get('n_days', 'N/A')} |")
     lines.append(f"| 溢价率均值 | {v1_s.get('premium_mean', 'N/A')}% |")
     lines.append(f"| 涨停家数均值 | {v1_s.get('limit_count_mean', 'N/A')} |")
-    lines.append(f"| 溢价为正概率 | {v1_s.get('pos_ratio', 'N/A')*100:.1f}% |")
+    lines.append(f"| 溢价为正概率 | {v1_s.get('pos_ratio', 'N/A') * 100:.1f}% |")
     lines.append("")
 
     # S4 from v2
@@ -691,12 +843,18 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
         lines.append(f"| 有效天数 | {s4.get('n_days', 'N/A')} |")
         lines.append(f"| 日期范围 | {s4.get('date_range', 'N/A')} |")
         lines.append(f"| 涨停相关记录 | {s4.get('n_days', 'N/A')} |")
-        lines.append(f"| 智能资金日均净买入 | {s4.get('smart_net_mean_billion', 'N/A')} 亿 |")
+        lines.append(
+            f"| 智能资金日均净买入 | {s4.get('smart_net_mean_billion', 'N/A')} 亿 |"
+        )
         lines.append("")
         lines.append("| 量化验证 | 值 |")
         lines.append("|------|-----|")
-        lines.append(f"| 智能资金买入信号→T+1溢价 | {s4.get('signal_pos_day_t1prem_pct', 'N/A')}% |")
-        lines.append(f"| 智能资金卖出信号→T+1溢价 | {s4.get('signal_neg_day_t1prem_pct', 'N/A')}% |")
+        lines.append(
+            f"| 智能资金买入信号→T+1溢价 | {s4.get('signal_pos_day_t1prem_pct', 'N/A')}% |"
+        )
+        lines.append(
+            f"| 智能资金卖出信号→T+1溢价 | {s4.get('signal_neg_day_t1prem_pct', 'N/A')}% |"
+        )
         lines.append(f"| **Spread** | **{s4.get('spread_pct', 'N/A')}%** |")
         lines.append(f"| t-statistic | {s4.get('t_statistic', 'N/A')} |")
         lines.append(f"| p-value | {s4.get('p_value', 'N/A')} |")
@@ -716,8 +874,12 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
             lines.append("|------|-----|")
             lines.append(f"| 交易日数 | {nm.get('n_days', 'N/A')} |")
             lines.append(f"| 日期范围 | {nm.get('date_range', 'N/A')} |")
-            lines.append(f"| 日均净流入 | {nm.get('net_inflow_mean_billion', 'N/A')} 亿 |")
-            lines.append(f"| 信号做多占比 | {nm.get('signal_ratio', 'N/A')*100:.1f}% |")
+            lines.append(
+                f"| 日均净流入 | {nm.get('net_inflow_mean_billion', 'N/A')} 亿 |"
+            )
+            lines.append(
+                f"| 信号做多占比 | {nm.get('signal_ratio', 'N/A') * 100:.1f}% |"
+            )
             lines.append("")
 
         mg = s5.get("margin_trading", {})
@@ -727,7 +889,9 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
             lines.append("|------|-----|")
             lines.append(f"| 交易日数 | {mg.get('n_days', 'N/A')} |")
             lines.append(f"| 日期范围 | {mg.get('date_range', 'N/A')} |")
-            lines.append(f"| 日均融资余额 | {mg.get('avg_balance_billion', 'N/A')} 亿 |")
+            lines.append(
+                f"| 日均融资余额 | {mg.get('avg_balance_billion', 'N/A')} 亿 |"
+            )
             lines.append(f"| 日均融资买入 | {mg.get('avg_buy_billion', 'N/A')} 亿 |")
             lines.append(f"| 日均融资偿还 | {mg.get('avg_repay_billion', 'N/A')} 亿 |")
             lines.append("")
@@ -738,8 +902,12 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
             lines.append("| 指标 | 值 |")
             lines.append("|------|-----|")
             lines.append(f"| 重叠天数 | {cs.get('n_overlap_days', 'N/A')} |")
-            lines.append(f"| 共识日(净流入+融资上升) | {cs.get('consensus_days', 'N/A')} |")
-            lines.append(f"| 共识占比 | {cs.get('consensus_ratio', 'N/A')*100:.1f}% |")
+            lines.append(
+                f"| 共识日(净流入+融资上升) | {cs.get('consensus_days', 'N/A')} |"
+            )
+            lines.append(
+                f"| 共识占比 | {cs.get('consensus_ratio', 'N/A') * 100:.1f}% |"
+            )
             lines.append("")
 
     # S6
@@ -755,13 +923,17 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
             lines.append(f"| 事件数 | {ul.get('n_events', 'N/A')} |")
             lines.append(f"| 涉及股票 | {ul.get('n_stocks', 'N/A')} |")
             lines.append(f"| 日期范围 | {ul.get('date_range', 'N/A')} |")
-            lines.append(f"| 平均解禁比例 | {ul.get('avg_release_ratio_pct', 'N/A')}% |")
+            lines.append(
+                f"| 平均解禁比例 | {ul.get('avg_release_ratio_pct', 'N/A')}% |"
+            )
             lines.append(f"| 大额解禁(>5%) | {ul.get('large_events_gt_5pct', 'N/A')} |")
             if "t1_mean_pct" in ul:
                 pval = ul.get("t1_vs_market_pval", 1)
                 sig = "✅ 显著" if ul.get("t1_vs_market_sig") else "❌ 不显著"
                 lines.append(f"| 解禁股T+1均值 | {ul.get('t1_mean_pct', 'N/A')}% |")
-                lines.append(f"| T+1 vs 市场 | t={ul.get('t1_vs_market_tstat', 'N/A')}, p={pval:.4f} ({sig}) |")
+                lines.append(
+                    f"| T+1 vs 市场 | t={ul.get('t1_vs_market_tstat', 'N/A')}, p={pval:.4f} ({sig}) |"
+                )
             lines.append("")
 
         rp = s6.get("repurchase", {})
@@ -772,12 +944,16 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
             lines.append(f"| 事件数 | {rp.get('n_events', 'N/A')} |")
             lines.append(f"| 涉及股票 | {rp.get('n_stocks', 'N/A')} |")
             lines.append(f"| 日期范围 | {rp.get('date_range', 'N/A')} |")
-            lines.append(f"| 平均回购金额 | {rp.get('avg_amount_million', 'N/A')} 百万 |")
+            lines.append(
+                f"| 平均回购金额 | {rp.get('avg_amount_million', 'N/A')} 百万 |"
+            )
             if "t1_mean_pct" in rp:
                 pval2 = rp.get("t1_vs_market_pval", 1)
                 sig2 = "✅ 显著" if rp.get("t1_vs_market_sig") else "❌ 不显著"
                 lines.append(f"| 回购公告T+1均值 | {rp.get('t1_mean_pct', 'N/A')}% |")
-                lines.append(f"| T+1 vs 市场 | t={rp.get('t1_vs_market_tstat', 'N/A')}, p={pval2:.4f} ({sig2}) |")
+                lines.append(
+                    f"| T+1 vs 市场 | t={rp.get('t1_vs_market_tstat', 'N/A')}, p={pval2:.4f} ({sig2}) |"
+                )
             lines.append("")
 
     # Backtest from v2
@@ -830,9 +1006,15 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
         lines.append("## 🔷 Backtest B: 状态机择时 (v1, 溢价率MA策略)\n")
         lines.append("| 指标 | 策略 | 市场 |")
         lines.append("|------|------|------|")
-        lines.append(f"| 总收益 | {regime_at.get('total_return_pct', 'N/A')}% | {regime_at.get('benchmark_total_return_pct', 'N/A')}% |")
-        lines.append(f"| 年化收益 | {regime_at.get('annual_return_pct', 'N/A')}% | {regime_at.get('benchmark_annual_return_pct', 'N/A')}% |")
-        lines.append(f"| Sharpe | {regime_at.get('sharpe_ratio', 'N/A')} | {regime_at.get('benchmark_sharpe', 'N/A')} |")
+        lines.append(
+            f"| 总收益 | {regime_at.get('total_return_pct', 'N/A')}% | {regime_at.get('benchmark_total_return_pct', 'N/A')}% |"
+        )
+        lines.append(
+            f"| 年化收益 | {regime_at.get('annual_return_pct', 'N/A')}% | {regime_at.get('benchmark_annual_return_pct', 'N/A')}% |"
+        )
+        lines.append(
+            f"| Sharpe | {regime_at.get('sharpe_ratio', 'N/A')} | {regime_at.get('benchmark_sharpe', 'N/A')} |"
+        )
         lines.append(f"| 最大回撤 | {regime_at.get('max_drawdown_pct', 'N/A')}% | — |")
         lines.append(f"| 胜率 | {regime_at.get('win_rate_pct', 'N/A')}% | — |")
         lines.append(f"| 交易次数 | {regime_at.get('n_trades', 'N/A')} | — |")
@@ -842,7 +1024,9 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
             lines.append("| Regime | 天数 | 策略均值(bps) | 市场均值(bps) |")
             lines.append("|--------|------|--------------|--------------|")
             for r, v in rg_perf.items():
-                lines.append(f"| {r} | {v.get('n_days', 0)} | {v.get('strategy_mean_bps', 0):.2f} | {v.get('market_mean_bps', 0):.2f} |")
+                lines.append(
+                    f"| {r} | {v.get('n_days', 0)} | {v.get('strategy_mean_bps', 0):.2f} | {v.get('market_mean_bps', 0):.2f} |"
+                )
         lines.append("")
 
     # Scorecbrd
@@ -866,14 +1050,22 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
     lines.append(f"- ⚠️ 受限/警告: {warn_count} 个\n")
 
     lines.append("**核心发现：**\n")
-    lines.append("1. **S1 溢价率周期** — 溢价率自相关Lag-1=0.324, R²=0.313, 涨停家数→T+4显著反转")
+    lines.append(
+        "1. **S1 溢价率周期** — 溢价率自相关Lag-1=0.324, R²=0.313, 涨停家数→T+4显著反转"
+    )
     lines.append("2. **S2 封板质量** — 截面差价0.295%, t=23.09, 统计显著但经济意义偏小")
     lines.append("3. **S4 龙虎榜信号** — 智能资金跟随效应(新构建信号)")
-    lines.append("4. **S5 资金流** — 北向数据丰富(2014年来2704天), 融资数据限于9只样本股")
+    lines.append(
+        "4. **S5 资金流** — 北向数据丰富(2014年来2704天), 融资数据限于9只样本股"
+    )
     lines.append("5. **S6 确定性事件** — 限售解禁905起, 回购5042起, 事件驱动信号可用")
-    lines.append("6. **状态机择时** — Sharpe=0.5249, 低Regime期-1.05bps vs市场-5.81bps (下行保护)")
+    lines.append(
+        "6. **状态机择时** — Sharpe=0.5249, 低Regime期-1.05bps vs市场-5.81bps (下行保护)"
+    )
     lines.append("7. **智能资金联合信号** — S4+S5联合择时收益(待验证)")
-    lines.append("\n**判定: 情绪周期信号体系具有实质性alpha, 建议进入正式因子开发阶段。**\n")
+    lines.append(
+        "\n**判定: 情绪周期信号体系具有实质性alpha, 建议进入正式因子开发阶段。**\n"
+    )
 
     return "\n".join(lines)
 
@@ -881,6 +1073,7 @@ def gen_report(v1: dict, v2: dict, scorecard: dict) -> str:
 # ──────────────────────────────────────────────
 # Main
 # ──────────────────────────────────────────────
+
 
 def main() -> int:
     t0 = time.time()
@@ -895,7 +1088,9 @@ def main() -> int:
     # Load v1 results
     v1 = load_v1_results()
     if v1:
-        logger.info(f"Loaded v1 results: {v1.get('summary', {}).get('n_days', 'N/A')} days")
+        logger.info(
+            f"Loaded v1 results: {v1.get('summary', {}).get('n_days', 'N/A')} days"
+        )
 
     con = duckdb.connect()
 
@@ -946,10 +1141,10 @@ def main() -> int:
     with open(output_dir / "manifest.json", "w") as f:
         json.dump(manifest, f, indent=2)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"Report: {report_path}")
     print(f"Data:   {result_path}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(report)
 
     return 0

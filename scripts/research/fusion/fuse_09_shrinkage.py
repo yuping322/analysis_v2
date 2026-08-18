@@ -80,7 +80,9 @@ def _select_available(
             continue
         keep.append(name)
         cov = info.get("coverage", 0.0)
-        print(f"  [ok]   {name}: matched={info['matched']}/{info['total']} coverage={cov:.2%}")
+        print(
+            f"  [ok]   {name}: matched={info['matched']}/{info['total']} coverage={cov:.2%}"
+        )
     if not keep:
         raise RuntimeError(f"候选因子 {candidates} 在 {START}~{END} 全部不可用")
     return keep, skip
@@ -152,9 +154,19 @@ def _min_variance_weights(cov: np.ndarray) -> np.ndarray:
     def grad(w: np.ndarray) -> np.ndarray:
         return 2.0 * cov_reg @ w
 
-    constraints = [{"type": "eq", "fun": lambda w: w.sum() - 1.0, "jac": lambda w: np.ones_like(w)}]
+    constraints = [
+        {"type": "eq", "fun": lambda w: w.sum() - 1.0, "jac": lambda w: np.ones_like(w)}
+    ]
     bounds = [(1e-6, 1.0)] * n
-    res = minimize(obj, x0, jac=grad, method="SLSQP", bounds=bounds, constraints=constraints, options={"maxiter": 500, "ftol": 1e-12})
+    res = minimize(
+        obj,
+        x0,
+        jac=grad,
+        method="SLSQP",
+        bounds=bounds,
+        constraints=constraints,
+        options={"maxiter": 500, "ftol": 1e-12},
+    )
     if not res.success:
         return x0
     w = np.clip(res.x, 0.0, None)
@@ -174,7 +186,11 @@ def _sign_adjusted_weights(w_raw: np.ndarray, mean_ret: np.ndarray) -> np.ndarra
 # ── 收益组合 ──
 
 
-def _combine_ls(ls_by_factor: dict[str, pd.Series], weights_history: Sequence[tuple[pd.Timestamp, dict[str, float]]], factors: Sequence[str]) -> pd.Series:
+def _combine_ls(
+    ls_by_factor: dict[str, pd.Series],
+    weights_history: Sequence[tuple[pd.Timestamp, dict[str, float]]],
+    factors: Sequence[str],
+) -> pd.Series:
     sorted_w = sorted(weights_history, key=lambda x: x[0])
     all_dates = sorted(set.intersection(*[set(ls_by_factor[k].index) for k in factors]))
     if not all_dates:
@@ -206,11 +222,25 @@ def _combine_ls(ls_by_factor: dict[str, pd.Series], weights_history: Sequence[tu
 
 def _metrics(daily_ret: pd.Series) -> dict:
     if daily_ret.empty:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "max_dd": 0.0, "calmar": 0.0, "vol": 0.0, "n_days": 0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "vol": 0.0,
+            "n_days": 0,
+        }
     rets = daily_ret.dropna()
     n = len(rets)
     if n == 0:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "max_dd": 0.0, "calmar": 0.0, "vol": 0.0, "n_days": 0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "vol": 0.0,
+            "n_days": 0,
+        }
     ann_ret = float((1 + rets).prod() ** (252 / n) - 1)
     sd = float(rets.std())
     vol = float(sd * np.sqrt(252))
@@ -221,7 +251,15 @@ def _metrics(daily_ret: pd.Series) -> dict:
     calmar = float(ann_ret / abs(max_dd)) if max_dd < 0 else 0.0
     monthly = (1 + rets).resample("ME").apply(lambda x: x.prod() - 1)
     monthly_win = float((monthly > 0).mean()) if len(monthly) > 0 else 0.0
-    return {"ann_ret": ann_ret, "sharpe": sharpe, "max_dd": max_dd, "calmar": calmar, "vol": vol, "monthly_win": monthly_win, "n_days": int(n)}
+    return {
+        "ann_ret": ann_ret,
+        "sharpe": sharpe,
+        "max_dd": max_dd,
+        "calmar": calmar,
+        "vol": vol,
+        "monthly_win": monthly_win,
+        "n_days": int(n),
+    }
 
 
 # ── 主流程 ──
@@ -263,7 +301,9 @@ def main() -> None:
 
     common_dates = sorted(set(factor_panels[factors[0]].index) & set(ret_panel.index))
     if len(common_dates) < TRAIN_DAYS + HOLD_DAYS:
-        raise RuntimeError(f"数据不足: {len(common_dates)}d (需要 ≥ {TRAIN_DAYS + HOLD_DAYS}d)")
+        raise RuntimeError(
+            f"数据不足: {len(common_dates)}d (需要 ≥ {TRAIN_DAYS + HOLD_DAYS}d)"
+        )
     print(f"  共 {len(common_dates)} 个交易日")
     ret_panel = ret_panel.loc[common_dates]
     for k in factors:
@@ -279,7 +319,9 @@ def main() -> None:
 
     n = len(common_dates)
     reb_idx = list(range(TRAIN_DAYS, n, HOLD_DAYS))
-    print(f"\n[4] 滚动训练 ({TRAIN_DAYS}d → 持有 {HOLD_DAYS}d, 共 {len(reb_idx)} 次调仓) ...")
+    print(
+        f"\n[4] 滚动训练 ({TRAIN_DAYS}d → 持有 {HOLD_DAYS}d, 共 {len(reb_idx)} 次调仓) ..."
+    )
 
     ew_w_hist: list[tuple[pd.Timestamp, dict[str, float]]] = []
     raw_w_hist: list[tuple[pd.Timestamp, dict[str, float]]] = []
@@ -324,13 +366,21 @@ def main() -> None:
     m_ew = _metrics(ew_pnl)
     m_raw = _metrics(raw_pnl)
     m_lw = _metrics(lw_pnl)
-    metrics = {"equal_weight": m_ew, "raw_cov_minvar": m_raw, "lw_shrinkage_minvar": m_lw}
+    metrics = {
+        "equal_weight": m_ew,
+        "raw_cov_minvar": m_raw,
+        "lw_shrinkage_minvar": m_lw,
+    }
 
     print("\n[6] 策略绩效对比:")
-    print(f"  {'策略':24s}  {'年化收益':>10s}  {'年化波动':>10s}  {'夏普比':>8s}  {'最大回撤':>10s}  {'Calmar':>8s}  {'月胜率':>8s}")
+    print(
+        f"  {'策略':24s}  {'年化收益':>10s}  {'年化波动':>10s}  {'夏普比':>8s}  {'最大回撤':>10s}  {'Calmar':>8s}  {'月胜率':>8s}"
+    )
     print("  " + "-" * 90)
     for name, s in metrics.items():
-        print(f"  {name:24s}  {s['ann_ret'] * 100:>+9.2f}%  {s['vol'] * 100:>9.2f}%  {s['sharpe']:>8.3f}  {s['max_dd'] * 100:>9.2f}%  {s['calmar']:>8.2f}  {s['monthly_win'] * 100:>7.1f}%")
+        print(
+            f"  {name:24s}  {s['ann_ret'] * 100:>+9.2f}%  {s['vol'] * 100:>9.2f}%  {s['sharpe']:>8.3f}  {s['max_dd'] * 100:>9.2f}%  {s['calmar']:>8.2f}  {s['monthly_win'] * 100:>7.1f}%"
+        )
 
     print("\n[7] 写入结果 ...")
     ts = datetime.now(tz=timezone.utc).astimezone().strftime("%Y%m%d_%H%M%S")
@@ -339,7 +389,10 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
 
     def _fmt(s: dict) -> dict:
-        return {k: float(v) if isinstance(v, (np.floating, float)) else v for k, v in s.items()}
+        return {
+            k: float(v) if isinstance(v, (np.floating, float)) else v
+            for k, v in s.items()
+        }
 
     content = {
         "strategy": {k: _fmt(v) for k, v in metrics.items()},
@@ -354,7 +407,9 @@ def main() -> None:
         },
         "elapsed_sec": round(time.time() - t0, 1),
     }
-    (run_dir / "result.json").write_text(json.dumps(content, ensure_ascii=False, indent=2, default=str))
+    (run_dir / "result.json").write_text(
+        json.dumps(content, ensure_ascii=False, indent=2, default=str)
+    )
 
     lines = [
         "# fuse_09 收缩估计融合 (Ledoit-Wolf)\n",
@@ -364,30 +419,75 @@ def main() -> None:
         "## 策略绩效\n",
     ]
     rows = [
-        {"策略": "等权 (baseline)",           "年化收益": f"{m_ew['ann_ret']*100:+.2f}%",  "年化波动": f"{m_ew['vol']*100:.2f}%",  "夏普比": f"{m_ew['sharpe']:.3f}",  "最大回撤": f"{m_ew['max_dd']*100:.2f}%",  "Calmar": f"{m_ew['calmar']:.2f}",  "月胜率": f"{m_ew['monthly_win']*100:.1f}%"},
-        {"策略": "裸协方差最小方差",           "年化收益": f"{m_raw['ann_ret']*100:+.2f}%", "年化波动": f"{m_raw['vol']*100:.2f}%", "夏普比": f"{m_raw['sharpe']:.3f}", "最大回撤": f"{m_raw['max_dd']*100:.2f}%", "Calmar": f"{m_raw['calmar']:.2f}", "月胜率": f"{m_raw['monthly_win']*100:.1f}%"},
-        {"策略": "Ledoit-Wolf 收缩最小方差",   "年化收益": f"{m_lw['ann_ret']*100:+.2f}%", "年化波动": f"{m_lw['vol']*100:.2f}%", "夏普比": f"{m_lw['sharpe']:.3f}", "最大回撤": f"{m_lw['max_dd']*100:.2f}%", "Calmar": f"{m_lw['calmar']:.2f}", "月胜率": f"{m_lw['monthly_win']*100:.1f}%"},
+        {
+            "策略": "等权 (baseline)",
+            "年化收益": f"{m_ew['ann_ret'] * 100:+.2f}%",
+            "年化波动": f"{m_ew['vol'] * 100:.2f}%",
+            "夏普比": f"{m_ew['sharpe']:.3f}",
+            "最大回撤": f"{m_ew['max_dd'] * 100:.2f}%",
+            "Calmar": f"{m_ew['calmar']:.2f}",
+            "月胜率": f"{m_ew['monthly_win'] * 100:.1f}%",
+        },
+        {
+            "策略": "裸协方差最小方差",
+            "年化收益": f"{m_raw['ann_ret'] * 100:+.2f}%",
+            "年化波动": f"{m_raw['vol'] * 100:.2f}%",
+            "夏普比": f"{m_raw['sharpe']:.3f}",
+            "最大回撤": f"{m_raw['max_dd'] * 100:.2f}%",
+            "Calmar": f"{m_raw['calmar']:.2f}",
+            "月胜率": f"{m_raw['monthly_win'] * 100:.1f}%",
+        },
+        {
+            "策略": "Ledoit-Wolf 收缩最小方差",
+            "年化收益": f"{m_lw['ann_ret'] * 100:+.2f}%",
+            "年化波动": f"{m_lw['vol'] * 100:.2f}%",
+            "夏普比": f"{m_lw['sharpe']:.3f}",
+            "最大回撤": f"{m_lw['max_dd'] * 100:.2f}%",
+            "Calmar": f"{m_lw['calmar']:.2f}",
+            "月胜率": f"{m_lw['monthly_win'] * 100:.1f}%",
+        },
     ]
     lines.append("| 策略 | 年化收益 | 年化波动 | 夏普比 | 最大回撤 | Calmar | 月胜率 |")
     lines.append("|---|---|---|---|---|---|---|")
     for r in rows:
-        lines.append(f"| {r['策略']} | {r['年化收益']} | {r['年化波动']} | {r['夏普比']} | {r['最大回撤']} | {r['Calmar']} | {r['月胜率']} |")
+        lines.append(
+            f"| {r['策略']} | {r['年化收益']} | {r['年化波动']} | {r['夏普比']} | {r['最大回撤']} | {r['Calmar']} | {r['月胜率']} |"
+        )
     lines.append("")
     lines.append("## 关键对比\n")
-    lines.append(f"- 裸协方差 vs 等权: ΔVol={m_raw['vol']-m_ew['vol']:+.4f}, ΔSharpe={m_raw['sharpe']-m_ew['sharpe']:+.4f}, ΔMDD={m_raw['max_dd']-m_ew['max_dd']:+.4f}")
-    lines.append(f"- LW收缩 vs 等权:  ΔVol={m_lw['vol']-m_ew['vol']:+.4f}, ΔSharpe={m_lw['sharpe']-m_ew['sharpe']:+.4f}, ΔMDD={m_lw['max_dd']-m_ew['max_dd']:+.4f}")
-    lines.append(f"- LW收缩 vs 裸协方差: ΔVol={m_lw['vol']-m_raw['vol']:+.4f}, ΔSharpe={m_lw['sharpe']-m_raw['sharpe']:+.4f}, ΔMDD={m_lw['max_dd']-m_raw['max_dd']:+.4f}")
+    lines.append(
+        f"- 裸协方差 vs 等权: ΔVol={m_raw['vol'] - m_ew['vol']:+.4f}, ΔSharpe={m_raw['sharpe'] - m_ew['sharpe']:+.4f}, ΔMDD={m_raw['max_dd'] - m_ew['max_dd']:+.4f}"
+    )
+    lines.append(
+        f"- LW收缩 vs 等权:  ΔVol={m_lw['vol'] - m_ew['vol']:+.4f}, ΔSharpe={m_lw['sharpe'] - m_ew['sharpe']:+.4f}, ΔMDD={m_lw['max_dd'] - m_ew['max_dd']:+.4f}"
+    )
+    lines.append(
+        f"- LW收缩 vs 裸协方差: ΔVol={m_lw['vol'] - m_raw['vol']:+.4f}, ΔSharpe={m_lw['sharpe'] - m_raw['sharpe']:+.4f}, ΔMDD={m_lw['max_dd'] - m_raw['max_dd']:+.4f}"
+    )
     lines.append("")
     lines.append(f"耗时: {time.time() - t0:.1f}s\n")
 
     (run_dir / "report.md").write_text("\n".join(lines))
 
     try:
-        sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=CACHE_DIR.parent, stderr=subprocess.DEVNULL, text=True).strip()
+        sha = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=CACHE_DIR.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
     except Exception:
         sha = "unknown"
-    manifest = {"command": "fuse_09_shrinkage", "params": {"start": START, "end": END, "factors": factors}, "git_sha": sha, "exit_code": 0, "timestamp": ts}
-    (run_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+    manifest = {
+        "command": "fuse_09_shrinkage",
+        "params": {"start": START, "end": END, "factors": factors},
+        "git_sha": sha,
+        "exit_code": 0,
+        "timestamp": ts,
+    }
+    (run_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2)
+    )
 
     print(f"\n结果已写入: {run_dir}")
     print(f"耗时: {time.time() - t0:.1f}s")

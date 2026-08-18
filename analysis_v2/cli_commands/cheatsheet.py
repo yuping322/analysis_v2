@@ -48,7 +48,8 @@ def _show_domains(out) -> None:
     out("\n" + "=" * 60)
     out("  可用 CLI 命令 (Domains)")
     out("=" * 60)
-    out(textwrap.dedent("""\
+    out(
+        textwrap.dedent("""\
         data      数据管理（下载/同步/审计）
         factor    因子计算/清单/导入
         eval      因子评估/认证/审计
@@ -65,7 +66,8 @@ def _show_domains(out) -> None:
 
         查看详情: analysis-v2 <domain> --help
         预计算因子数: analysis-v2 factor list --json | jq 'length'
-    """))
+    """)
+    )
 
 
 def _show_factor_summary(out) -> None:
@@ -74,6 +76,7 @@ def _show_factor_summary(out) -> None:
     out("=" * 60)
     try:
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         avail = cache.list_available("2026-01-01", "2026-07-01")
         if isinstance(avail, dict):
@@ -83,14 +86,16 @@ def _show_factor_summary(out) -> None:
         else:
             out("  可用因子数: (不限)")
         # Show how to use FactorCache
-        out(textwrap.dedent("""\
+        out(
+            textwrap.dedent("""\
         使用:
             from analysis_v2.core import FactorCache
             cache = FactorCache()
             panel = cache.get("pb_ratio", "2026-01-01", "2026-07-01")
             panels = cache.get_many(["pb_ratio", "pe_ratio"], "2026-01-01", "2026-07-01")
             panels, returns = cache.with_returns(["pb_ratio"], "2026-01-01", "2026-07-01")
-        """))
+        """)
+        )
     except Exception as e:
         out(f"  (因子缓存不可用: {e})")
         out("  使用: from analysis_v2.core import FactorCache")
@@ -100,7 +105,8 @@ def _show_api_reference(out) -> None:
     out("\n" + "=" * 60)
     out("  统一 API (analysis_v2.api)")
     out("=" * 60)
-    out(textwrap.dedent("""\
+    out(
+        textwrap.dedent("""\
         load_factors(dims, start, end)
             → dict[str, dict[str, DataFrame]]  加载因子面板
         load_market_data(start, end)
@@ -122,14 +128,16 @@ def _show_api_reference(out) -> None:
 
         参考脚本: uv run python3 scripts/_reference_script_eval.py
         完整文档: cat AGENTS.md | grep -A50 "统一 API"
-    """))
+    """)
+    )
 
 
 def _show_mapping_table(out) -> None:
     out("\n" + "=" * 60)
     out("  你要做 → 现成设施")
     out("=" * 60)
-    out(textwrap.dedent("""\
+    out(
+        textwrap.dedent("""\
         ┌─────────────────────────┬─────────────────────────────────────────┐
         │ 你要做                  │ 现成设施                                 │
         ├─────────────────────────┼─────────────────────────────────────────┤
@@ -148,7 +156,8 @@ def _show_mapping_table(out) -> None:
         └─────────────────────────┴─────────────────────────────────────────┘
 
         更多见 AGENTS.md "Agent 复用设施清单（强化版）"
-    """))
+    """)
+    )
 
 
 __all__ = ["register"]

@@ -49,9 +49,13 @@ def run_batch_audit(
 ) -> BatchAuditResult:
     if not ic_p_values:
         return BatchAuditResult(
-            n_total=0, n_significant=0, n_fdr_passed=0,
-            fdr_alpha=fdr_alpha, expected_false_discoveries=0.0,
-            data_mining_ratio=0.0, pass_gate=True,
+            n_total=0,
+            n_significant=0,
+            n_fdr_passed=0,
+            fdr_alpha=fdr_alpha,
+            expected_false_discoveries=0.0,
+            data_mining_ratio=0.0,
+            pass_gate=True,
         )
 
     n_total = len(ic_p_values)
@@ -64,7 +68,9 @@ def run_batch_audit(
 
     failures = []
     if data_mining_ratio > max_data_mining_ratio:
-        failures.append(f"data-mining ratio {data_mining_ratio:.1%} > {max_data_mining_ratio:.0%}")
+        failures.append(
+            f"data-mining ratio {data_mining_ratio:.1%} > {max_data_mining_ratio:.0%}"
+        )
     if n_fdr_passed == 0 and n_significant > 0:
         failures.append("all nominally significant factors rejected by FDR")
 

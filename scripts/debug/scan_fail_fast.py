@@ -15,7 +15,15 @@ FACTOR_CACHE = PROJECT_ROOT / "data_cache" / "factors"
 
 def main():
     # Load FAIL factors
-    results_tsv = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary" / "results.tsv"
+    results_tsv = (
+        PROJECT_ROOT
+        / "data_cache"
+        / "temp"
+        / "research"
+        / "html_reports"
+        / "summary"
+        / "results.tsv"
+    )
     fail_factors = set()
     with open(results_tsv) as f:
         for line in f:
@@ -33,7 +41,9 @@ def main():
         yr_dir = FACTOR_CACHE / year
         if not yr_dir.exists():
             continue
-        date_dirs = sorted(d for d in yr_dir.iterdir() if d.is_dir() and d.name[0].isdigit())
+        date_dirs = sorted(
+            d for d in yr_dir.iterdir() if d.is_dir() and d.name[0].isdigit()
+        )
         print(f"  {year}: {len(date_dirs)} date dirs")
 
         for ddir in date_dirs:
@@ -79,19 +89,34 @@ def main():
     if has_enough:
         print("\n  Sample >= 30 dates:")
         for f, d in sorted(has_enough.items(), key=lambda x: -x[1]["n_dates"])[:10]:
-            print(f"    {f}: {d['first_date']} ~ {d['last_date']} ({d['n_dates']} dates)")
+            print(
+                f"    {f}: {d['first_date']} ~ {d['last_date']} ({d['n_dates']} dates)"
+            )
     if has_some:
         print("\n  Sample < 30 dates:")
         for f, d in sorted(has_some.items(), key=lambda x: -x[1]["n_dates"])[:10]:
-            print(f"    {f}: {d['first_date']} ~ {d['last_date']} ({d['n_dates']} dates)")
+            print(
+                f"    {f}: {d['first_date']} ~ {d['last_date']} ({d['n_dates']} dates)"
+            )
 
     # Save
     out = Path("/tmp/scan_results_fast.json")
-    out.write_text(json.dumps({
-        "has_enough": {f: {k: v for k, v in d.items() if k != "dates"} for f, d in has_enough.items()},
-        "has_some": {f: {k: v for k, v in d.items() if k != "dates"} for f, d in has_some.items()},
-        "truly_none": sorted(truly_none),
-    }, indent=2))
+    out.write_text(
+        json.dumps(
+            {
+                "has_enough": {
+                    f: {k: v for k, v in d.items() if k != "dates"}
+                    for f, d in has_enough.items()
+                },
+                "has_some": {
+                    f: {k: v for k, v in d.items() if k != "dates"}
+                    for f, d in has_some.items()
+                },
+                "truly_none": sorted(truly_none),
+            },
+            indent=2,
+        )
+    )
     print(f"\nSaved to {out}")
 
 

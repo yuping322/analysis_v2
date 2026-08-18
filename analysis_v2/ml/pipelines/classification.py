@@ -51,7 +51,8 @@ class WalkForwardClassifier:
         date_col: str = "trade_date",
     ) -> dict[str, list[ClassificationFoldResult]]:
         if not models:
-            raise ValueError("models cannot be empty")
+            msg = "models cannot be empty"
+            raise ValueError(msg)
 
         df_labeled, clf_label = self._make_label(df, label)
 
@@ -102,14 +103,16 @@ class WalkForwardClassifier:
     ) -> tuple[pd.DataFrame, str]:
         if self.label_strategy == "raw":
             if label is None or label not in df.columns:
+                msg = "label_strategy='raw' but label column not provided/found"
                 raise ValueError(
-                    "label_strategy='raw' but label column not provided/found"
+                    msg
                 )
             return df, label
 
         if label is None or label not in df.columns:
+            msg = "label column required for binary/multiclass label_strategy"
             raise ValueError(
-                "label column required for binary/multiclass label_strategy"
+                msg
             )
 
         df = df.copy()

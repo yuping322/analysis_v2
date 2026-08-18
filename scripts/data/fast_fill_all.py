@@ -32,7 +32,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
 FILL_SCRIPT = PROJECT_ROOT / "scripts" / "data" / "fill_critical_gaps_parallel.py"
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", stream=sys.stderr)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    stream=sys.stderr,
+)
 logger = logging.getLogger("fast_fill")
 
 
@@ -40,16 +44,22 @@ def get_existing_dates(table: str) -> set[str]:
     tdir = DATA_DIR / table
     if not tdir.exists():
         return set()
-    return {p.name.replace("date=", "") for p in tdir.iterdir()
-            if p.name.startswith("date=") and p.is_dir()}
+    return {
+        p.name.replace("date=", "")
+        for p in tdir.iterdir()
+        if p.name.startswith("date=") and p.is_dir()
+    }
 
 
 def get_local_trading_days() -> set[str]:
     tdir = DATA_DIR / "stock_daily"
     if not tdir.exists():
         return set()
-    return {p.name.replace("date=", "") for p in tdir.iterdir()
-            if p.name.startswith("date=") and p.is_dir()}
+    return {
+        p.name.replace("date=", "")
+        for p in tdir.iterdir()
+        if p.name.startswith("date=") and p.is_dir()
+    }
 
 
 def preview_gaps():
@@ -103,26 +113,30 @@ def run_table_fill(table: str, log_dir: Path) -> subprocess.Popen:
     logger.info("  Starting %s → %s", table, log_file.name)
 
     cmd = [
-        sys.executable, str(FILL_SCRIPT),
-        "--table", table,
-        "--workers", "2",
+        sys.executable,
+        str(FILL_SCRIPT),
+        "--table",
+        table,
+        "--workers",
+        "2",
     ]
 
     f = open(log_file, "w")
-    proc = subprocess.Popen(
+    return subprocess.Popen(
         cmd,
         stdout=f,
         stderr=subprocess.STDOUT,
         cwd=str(PROJECT_ROOT),
     )
-    return proc
 
 
 def main():
     parser = argparse.ArgumentParser(description="Fast parallel data gap filler")
     parser.add_argument("--preview", action="store_true", help="Preview gaps")
     parser.add_argument("--table", type=str, help="Fill a specific table")
-    parser.add_argument("--all", action="store_true", help="Fill all tables concurrently")
+    parser.add_argument(
+        "--all", action="store_true", help="Fill all tables concurrently"
+    )
     parser.add_argument("--jobs", type=int, default=2, help="Max concurrent fills")
     args = parser.parse_args()
 
@@ -133,7 +147,14 @@ def main():
     if args.table:
         # Single table — run directly
         logger.info("Filling single table: %s", args.table)
-        cmd = [sys.executable, str(FILL_SCRIPT), "--table", args.table, "--workers", "2"]
+        cmd = [
+            sys.executable,
+            str(FILL_SCRIPT),
+            "--table",
+            args.table,
+            "--workers",
+            "2",
+        ]
         proc = subprocess.run(cmd, cwd=str(PROJECT_ROOT))
         sys.exit(proc.returncode)
 
@@ -145,21 +166,36 @@ def main():
         to_fill = []
         for table in tables:
             existing = get_existing_dates(table)
-            start = {"adj_factor": 2013, "daily_basic": 2018, "money_flow": 2020, "margin_trading": 2014}
+            start = {
+                "adj_factor": 2013,
+                "daily_basic": 2018,
+                "money_flow": 2020,
+                "margin_trading": 2014,
+            }
             expected = {d for d in stock_days if d >= f"{start.get(table, 2013)}-01-01"}
             missing = sorted(expected - existing)
             if missing:
                 to_fill.append((table, len(missing)))
-                logger.info("  %s: %d dates to fill (%s ~ %s)", table, len(missing), missing[0], missing[-1])
+                logger.info(
+                    "  %s: %d dates to fill (%s ~ %s)",
+                    table,
+                    len(missing),
+                    missing[0],
+                    missing[-1],
+                )
 
         if not to_fill:
             logger.info("All tables complete!")
             return
 
-        log_dir = PROJECT_ROOT / "logs" / f"fill_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        log_dir = (
+            PROJECT_ROOT / "logs" / f"fill_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        )
         log_dir.mkdir(parents=True, exist_ok=True)
 
-        logger.info("Starting %d tables concurrently (max %d jobs)", len(to_fill), args.jobs)
+        logger.info(
+            "Starting %d tables concurrently (max %d jobs)", len(to_fill), args.jobs
+        )
         logger.info("Logs: %s", log_dir)
 
         # Run fills with job control
@@ -180,9 +216,13 @@ def main():
                 ret = proc.poll()
                 if ret is not None:
                     elapsed = time.time() - start_time
-                    elapsed_str = f"{elapsed/60:.0f}m" if elapsed > 60 else f"{elapsed:.0f}s"
+                    elapsed_str = (
+                        f"{elapsed / 60:.0f}m" if elapsed > 60 else f"{elapsed:.0f}s"
+                    )
                     status = "✓" if ret == 0 else "✗"
-                    logger.info("  %s %s (%s, exit=%d)", status, table, elapsed_str, ret)
+                    logger.info(
+                        "  %s %s (%s, exit=%d)", status, table, elapsed_str, ret
+                    )
                     completed[table] = ret
                     del running[table]
                     # Show final line from log
@@ -191,7 +231,11 @@ def main():
                         with open(log_file) as f:
                             lines = f.readlines()
                             for line in lines[-3:]:
-                                if "done" in line.lower() or "error" in line.lower() or "100%" in line:
+                                if (
+                                    "done" in line.lower()
+                                    or "error" in line.lower()
+                                    or "100%" in line
+                                ):
                                     logger.info("    %s", line.strip())
 
             if running:

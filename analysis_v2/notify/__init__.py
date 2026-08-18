@@ -16,6 +16,7 @@ CLI:
     router = Router([LogNotifier(), WebhookNotifier(url="...", channel="slack")])
     router.send("回撤超阈值", level=AlertLevel.CRITICAL, drawdown=0.25)
 """
+
 from __future__ import annotations
 
 from .base import AlertLevel, Notifier

@@ -89,7 +89,11 @@ def classify_active_fund(
         return None
 
     # 排除指数基金 (被动指数型/增强指数型)
-    if isinstance(invest_type, str) and invest_type in ("被动指数型", "增强指数型", "增强指数"):
+    if isinstance(invest_type, str) and invest_type in (
+        "被动指数型",
+        "增强指数型",
+        "增强指数",
+    ):
         return None
 
     # 排除 ETF/LOF/REIT (这些会用 ETF 评价)
@@ -141,11 +145,13 @@ def get_active_categories_info() -> list[dict]:
     for cat, w in ACTIVE_WEIGHTS.items():
         profile = ACTIVE_RISK_PROFILE.get(cat, "equity")
         fee = ACTIVE_FEE_RANGES.get(cat, {})
-        result.append({
-            "category": cat,
-            "weights": w,
-            "risk_profile": profile,
-            "typical_mgmt_fee": fee.get("mgmt_typical", 1.0),
-            "typical_cust_fee": fee.get("cust_typical", 0.25),
-        })
+        result.append(
+            {
+                "category": cat,
+                "weights": w,
+                "risk_profile": profile,
+                "typical_mgmt_fee": fee.get("mgmt_typical", 1.0),
+                "typical_cust_fee": fee.get("cust_typical", 0.25),
+            }
+        )
     return result

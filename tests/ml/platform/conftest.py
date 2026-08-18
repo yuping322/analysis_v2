@@ -43,7 +43,9 @@ def seed() -> int:
 
 
 @pytest.fixture(scope="session")
-def close_panel(date_range: pd.DatetimeIndex, symbols: list[str], seed: int) -> pd.DataFrame:
+def close_panel(
+    date_range: pd.DatetimeIndex, symbols: list[str], seed: int
+) -> pd.DataFrame:
     """Synthetic close prices — random walk with drift.
 
     Each symbol gets a log-normal random walk with:
@@ -66,7 +68,9 @@ def close_panel(date_range: pd.DatetimeIndex, symbols: list[str], seed: int) -> 
 
 
 @pytest.fixture(scope="session")
-def volume_panel(date_range: pd.DatetimeIndex, symbols: list[str], seed: int) -> pd.DataFrame:
+def volume_panel(
+    date_range: pd.DatetimeIndex, symbols: list[str], seed: int
+) -> pd.DataFrame:
     """Synthetic volume — log-normal, mildly auto-correlated."""
     rng = np.random.default_rng(seed + 1)
     n = len(date_range)
@@ -81,7 +85,9 @@ def volume_panel(date_range: pd.DatetimeIndex, symbols: list[str], seed: int) ->
 
 
 @pytest.fixture(scope="session")
-def amount_panel(date_range: pd.DatetimeIndex, symbols: list[str], seed: int) -> pd.DataFrame:
+def amount_panel(
+    date_range: pd.DatetimeIndex, symbols: list[str], seed: int
+) -> pd.DataFrame:
     """Synthetic amount (turnover in yuan) — close * volume * factor ≈ yuan."""
     rng = np.random.default_rng(seed + 2)
     n = len(date_range)

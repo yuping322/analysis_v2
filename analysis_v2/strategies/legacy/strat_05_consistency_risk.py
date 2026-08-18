@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
-def min_consistency_check(  # noqa: PLR0913
+def min_consistency_check(
     returns_series: pd.Series,
     consistency_history: pd.Series | np.ndarray | None = None,
     index_close: pd.Series | None = None,
@@ -37,7 +37,7 @@ def min_consistency_check(  # noqa: PLR0913
     boll_window: int = 120,
     consistency_init_mean: float = 0.8,
     consistency_init_std: float = 0.05,
-    current_signal: bool = False,  # noqa: FBT001 FBT002
+    current_signal: bool = False,
 ) -> tuple[bool, str]:
     """Market crowding / consistency risk signal.
 
@@ -236,7 +236,7 @@ class Strat05_Consistency_Risk(BaseStrategy):
     )
     tags = ["micro-cap", "consistency", "risk-control", "crowding"]  # noqa: RUF012
 
-    def __init__(  # noqa: PLR0913
+    def __init__(
         self,
         top_n: int = 5,
         chg_med_thresh: float = -2.0,

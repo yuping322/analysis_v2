@@ -62,7 +62,9 @@ class Manifest:
     start_date: str
     end_date: str
     exit_code: int = 0
-    started_at: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
+    started_at: str = field(
+        default_factory=lambda: datetime.now().isoformat(timespec="seconds")
+    )
     finished_at: str = ""
     git_sha: str = ""
     notes: list = field(default_factory=list)
@@ -89,10 +91,14 @@ def write_csv(path: Path, df: pd.DataFrame) -> None:
 
 def git_sha() -> str:
     try:
-        return subprocess.check_output(
-            ["git", "-C", str(PROJECT_ROOT), "rev-parse", "--short", "HEAD"],
-            stderr=subprocess.DEVNULL,
-        ).decode().strip()
+        return (
+            subprocess.check_output(
+                ["git", "-C", str(PROJECT_ROOT), "rev-parse", "--short", "HEAD"],
+                stderr=subprocess.DEVNULL,
+            )
+            .decode()
+            .strip()
+        )
     except Exception:
         return ""
 
@@ -206,7 +212,7 @@ def load_market_panel(
             continue
         for fp in parquet_files(pdir):
             try:
-                df = pd.read_parquet(fp, columns=list(set(columns + ["symbol"])))
+                df = pd.read_parquet(fp, columns=list(set([*columns, "symbol"])))
             except Exception:
                 continue
             if df.empty:
@@ -223,7 +229,9 @@ def load_market_panel(
     for col in columns:
         if col not in raw.columns:
             continue
-        panel = raw.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+        panel = raw.pivot_table(
+            index="date", columns="symbol", values=col, aggfunc="first"
+        )
         panel = panel.apply(pd.to_numeric, errors="coerce").sort_index()
         bad = [d for d in panel.index if panel.loc[d].notna().sum() < min_symbols]
         if bad:
@@ -245,7 +253,9 @@ def load_factor_panel(
     from analysis_v2.core import FactorCache  # lazy import
 
     cache = FactorCache(cache_dir=str(DATA_CACHE))
-    panel = cache.get(factor_name, start, end, ffill_days=ffill_days, ohlcv_fallback=False)
+    panel = cache.get(
+        factor_name, start, end, ffill_days=ffill_days, ohlcv_fallback=False
+    )
     return panel if panel is not None else pd.DataFrame()
 
 

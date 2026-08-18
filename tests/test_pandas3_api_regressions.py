@@ -95,8 +95,10 @@ def test_expression_group_mean_computes_per_date_group_mean():
 
     dates = pd.to_datetime(["2026-01-01"] * 3 + ["2026-01-02"] * 3)
     panel = pd.DataFrame(
-        {"val": [1.0, 3.0, 10.0, 2.0, 4.0, 20.0],
-         "ind": [1.0, 1.0, 2.0, 1.0, 1.0, 2.0]},
+        {
+            "val": [1.0, 3.0, 10.0, 2.0, 4.0, 20.0],
+            "ind": [1.0, 1.0, 2.0, 1.0, 1.0, 2.0],
+        },
         index=pd.MultiIndex.from_arrays(
             [dates, ["A", "B", "C"] * 2], names=["date", "symbol"]
         ),

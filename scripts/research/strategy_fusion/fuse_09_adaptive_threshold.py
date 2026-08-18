@@ -54,7 +54,8 @@ THRESHOLDS = [0.05, 0.10, 0.15, 0.20, 0.25, 0.30]
 
 
 def extreme_returns(
-    returns: pd.DataFrame, threshold: float,
+    returns: pd.DataFrame,
+    threshold: float,
 ) -> pd.DataFrame:
     result = returns.copy()
     for dt in result.index:
@@ -136,7 +137,9 @@ def main() -> None:
     missing = [n for n in FACTOR_NAMES if n not in factors]
     if missing:
         print(f"  ⚠ 缺失: {', '.join(missing)}")
-    print(f"  ✓ {len(available)} 个因子, 收益率: {returns.shape[0]}d × {returns.shape[1]} 标的")
+    print(
+        f"  ✓ {len(available)} 个因子, 收益率: {returns.shape[0]}d × {returns.shape[1]} 标的"
+    )
     if not available:
         print("  无可用因子, 退出")
         return
@@ -172,10 +175,14 @@ def main() -> None:
     print(f"\n  → 最佳阈值: {best_t:.0%} (平均 IC = {best_threshold_row.max():.5f})")
 
     ic_improved_count = (
-        df.groupby("threshold")["ic_diff"].apply(lambda x: (x > 0).sum()).to_frame("improve_n")
+        df.groupby("threshold")["ic_diff"]
+        .apply(lambda x: (x > 0).sum())
+        .to_frame("improve_n")
     )
     ic_improved_count["total_n"] = df.groupby("threshold").size()
-    ic_improved_count["improve_pct"] = (ic_improved_count["improve_n"] / ic_improved_count["total_n"] * 100).round(1)
+    ic_improved_count["improve_pct"] = (
+        ic_improved_count["improve_n"] / ic_improved_count["total_n"] * 100
+    ).round(1)
     print_table(ic_improved_count, title="各阈值 IC 改善因子数")
 
     # ── 2. 按波动率状态 ──────────────────────────────────
@@ -187,13 +194,15 @@ def main() -> None:
             continue
         state_agg = df.groupby("threshold")[col].mean().round(5)
         best_s = state_agg.idxmax()
-        by_state.append({
-            "状态": label,
-            "最佳阈值": f"{best_s:.0%}",
-            "IC": f"{state_agg[best_s]:.5f}",
-            f"总体最佳({best_t:.0%})IC": f"{state_agg[best_t]:.5f}",
-            "Δ": f"{state_agg[best_s] - state_agg[best_t]:+.5f}",
-        })
+        by_state.append(
+            {
+                "状态": label,
+                "最佳阈值": f"{best_s:.0%}",
+                "IC": f"{state_agg[best_s]:.5f}",
+                f"总体最佳({best_t:.0%})IC": f"{state_agg[best_t]:.5f}",
+                "Δ": f"{state_agg[best_s] - state_agg[best_t]:+.5f}",
+            }
+        )
     if by_state:
         print_table(pd.DataFrame(by_state), title="不同波动状态下的最佳阈值")
 
@@ -205,13 +214,15 @@ def main() -> None:
         if sub.empty:
             continue
         best = sub.loc[sub["mean_ic_extreme"].idxmax()]
-        best_per_factor.append({
-            "因子": name,
-            "最佳阈值": best["threshold_pct"],
-            "IC": f"{best['mean_ic_extreme']:.5f}",
-            "全量IC": f"{best['mean_ic_full']:.5f}",
-            "Δ": f"{best['ic_diff']:+.5f}",
-        })
+        best_per_factor.append(
+            {
+                "因子": name,
+                "最佳阈值": best["threshold_pct"],
+                "IC": f"{best['mean_ic_extreme']:.5f}",
+                "全量IC": f"{best['mean_ic_full']:.5f}",
+                "Δ": f"{best['ic_diff']:+.5f}",
+            }
+        )
     if best_per_factor:
         print_table(pd.DataFrame(best_per_factor), title="各因子最佳阈值")
 
@@ -240,15 +251,18 @@ def main() -> None:
             print(f"  → 建议使用固定阈值 {high_best:.0%}")
 
     print("\n  最佳阈值拐点分析:")
-    for i, t in enumerate(THRESHOLDS):
+    for _i, t in enumerate(THRESHOLDS):
         ic_val = best_threshold_overall[t]
         print(f"    {t:.0%}: IC={ic_val:.5f}")
 
-    summary({
-        "全量平均 IC": f"{full_ic_avg:.5f}",
-        f"极端最佳({best_global:.0%}) IC": f"{best_global_ic:.5f}",
-        "IC 改善占比": f"{overall_improve:.1%}",
-    }, title="核心结论")
+    summary(
+        {
+            "全量平均 IC": f"{full_ic_avg:.5f}",
+            f"极端最佳({best_global:.0%}) IC": f"{best_global_ic:.5f}",
+            "IC 改善占比": f"{overall_improve:.1%}",
+        },
+        title="核心结论",
+    )
 
     print(f"\n耗时: {time.time() - t0:.1f}s")
 

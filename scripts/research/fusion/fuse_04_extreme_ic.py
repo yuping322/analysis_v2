@@ -55,7 +55,9 @@ logging.basicConfig(
 )
 
 
-def compute_str_salience(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+def compute_str_salience(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     """STR = sum(|r_i|^d * sign(r_i)) / sum(|r_i|^d) over last `window` days."""
     ret = close.pct_change().dropna(how="all")
     dates = ret.index
@@ -70,7 +72,9 @@ def compute_str_salience(close: pd.DataFrame, window: int = 5, delta: float = 1.
     return result
 
 
-def extreme_filter(factor: pd.DataFrame, ret: pd.DataFrame, pct: float = 0.10) -> tuple[pd.DataFrame, pd.DataFrame]:
+def extreme_filter(
+    factor: pd.DataFrame, ret: pd.DataFrame, pct: float = 0.10
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """每日截面, 保留因子 top/bottom pct 的样本, 其余 NaN.
 
     返回 (extreme_factor, extreme_ret), 中间样本均为 NaN.
@@ -112,8 +116,10 @@ def ic_series(factor: pd.DataFrame, ret: pd.DataFrame) -> pd.Series:
 
 
 def backtest_pnl(
-    combined: pd.DataFrame, ret_panel: pd.DataFrame,
-    top_n: int = TOP_N, hold_days: int = HOLD_DAYS,
+    combined: pd.DataFrame,
+    ret_panel: pd.DataFrame,
+    top_n: int = TOP_N,
+    hold_days: int = HOLD_DAYS,
 ) -> pd.Series:
     """月度调仓回测: top_n 等权持仓."""
     dates = list(combined.index)
@@ -137,7 +143,14 @@ def backtest_pnl(
 
 def metrics(daily_ret: pd.Series) -> dict:
     if daily_ret.empty or daily_ret.dropna().empty:
-        return {"ann_ret": 0, "sharpe": 0, "max_dd": 0, "calmar": 0, "monthly_win": 0, "n_days": 0}
+        return {
+            "ann_ret": 0,
+            "sharpe": 0,
+            "max_dd": 0,
+            "calmar": 0,
+            "monthly_win": 0,
+            "n_days": 0,
+        }
     rets = daily_ret.dropna()
     n = len(rets)
     total = float((1 + rets).prod())
@@ -151,8 +164,12 @@ def metrics(daily_ret: pd.Series) -> dict:
     monthly = (1 + rets).resample("ME").apply(lambda x: x.prod() - 1)
     monthly_win = float((monthly > 0).mean()) if len(monthly) > 0 else 0
     return {
-        "ann_ret": ann_ret, "sharpe": sharpe, "max_dd": max_dd,
-        "calmar": calmar, "monthly_win": monthly_win, "n_days": int(n),
+        "ann_ret": ann_ret,
+        "sharpe": sharpe,
+        "max_dd": max_dd,
+        "calmar": calmar,
+        "monthly_win": monthly_win,
+        "n_days": int(n),
     }
 
 
@@ -228,7 +245,9 @@ def run() -> dict:
 
     # 6. 极端样本 IC 加权 (滚动)
     print("\n[5] 极端样本 IC 加权 (滚动 60d train → 21d hold)...")
-    ic_extreme_weighted = pd.DataFrame(0.0, index=returns.index, columns=returns.columns)
+    ic_extreme_weighted = pd.DataFrame(
+        0.0, index=returns.index, columns=returns.columns
+    )
     weights_log: list[dict] = []
 
     i = TRAIN_DAYS
@@ -257,11 +276,13 @@ def run() -> dict:
             row = sum(w[k] * factors[k].loc[hd] for k in avail)
             ic_extreme_weighted.loc[hd] = row
 
-        weights_log.append({
-            "date": str(common_dates[hold_start]),
-            "ic_extreme_mean": {k: round(v, 6) for k, v in ic_means.items()},
-            "weight": {k: round(v, 6) for k, v in w.items()},
-        })
+        weights_log.append(
+            {
+                "date": str(common_dates[hold_start]),
+                "ic_extreme_mean": {k: round(v, 6) for k, v in ic_means.items()},
+                "weight": {k: round(v, 6) for k, v in w.items()},
+            }
+        )
         i += HOLD_DAYS
 
     icx_pnl = backtest_pnl(ic_extreme_weighted, returns)
@@ -270,11 +291,17 @@ def run() -> dict:
     # 7. 对比
     print("\n" + "=" * 70)
     print("  等权(Baseline)    vs  极端样本IC加权")
-    print(f"  年化收益:   {ew_m['ann_ret']*100:+6.2f}%       {icx_m['ann_ret']*100:+6.2f}%")
+    print(
+        f"  年化收益:   {ew_m['ann_ret'] * 100:+6.2f}%       {icx_m['ann_ret'] * 100:+6.2f}%"
+    )
     print(f"  Sharpe:     {ew_m['sharpe']:>8.3f}       {icx_m['sharpe']:>8.3f}")
-    print(f"  最大回撤:   {ew_m['max_dd']*100:>8.2f}%       {icx_m['max_dd']*100:>8.2f}%")
+    print(
+        f"  最大回撤:   {ew_m['max_dd'] * 100:>8.2f}%       {icx_m['max_dd'] * 100:>8.2f}%"
+    )
     print(f"  Calmar:     {ew_m['calmar']:>8.2f}       {icx_m['calmar']:>8.2f}")
-    print(f"  月胜率:     {ew_m['monthly_win']*100:>8.1f}%       {icx_m['monthly_win']*100:>8.1f}%")
+    print(
+        f"  月胜率:     {ew_m['monthly_win'] * 100:>8.1f}%       {icx_m['monthly_win'] * 100:>8.1f}%"
+    )
     print("=" * 70)
 
     # 8. 保存
@@ -288,9 +315,12 @@ def run() -> dict:
         "baseline": ew_m,
         "params": {
             "factors": avail,
-            "start": START, "end": END,
-            "train_days": TRAIN_DAYS, "hold_days": HOLD_DAYS,
-            "extreme_pct": EXTREME_PCT, "top_n": TOP_N,
+            "start": START,
+            "end": END,
+            "train_days": TRAIN_DAYS,
+            "hold_days": HOLD_DAYS,
+            "extreme_pct": EXTREME_PCT,
+            "top_n": TOP_N,
         },
         "weights_per_rebalance": weights_log,
         "elapsed_sec": round(time.time() - t0, 1),
@@ -304,23 +334,25 @@ def run() -> dict:
         "# fuse_04 — 极端样本训练 + IC 加权融合\n",
         f"数据范围: {START} → {END}",
         f"训练窗口: {TRAIN_DAYS}d  |  持有: {HOLD_DAYS}d  |  "
-        f"极端 pct: {EXTREME_PCT*100:.0f}%  |  top-N: {TOP_N}\n",
+        f"极端 pct: {EXTREME_PCT * 100:.0f}%  |  top-N: {TOP_N}\n",
         f"因子 ({len(avail)}): {', '.join(avail)}\n",
         "## 绩效对比\n\n",
         "| 指标 | 等权(Baseline) | 极端样本IC加权 |\n"
         "|------|--------------:|--------------:|\n",
-        f"| 年化收益 | {ew_m['ann_ret']*100:+6.2f}% | {icx_m['ann_ret']*100:+6.2f}% |\n",
+        f"| 年化收益 | {ew_m['ann_ret'] * 100:+6.2f}% | {icx_m['ann_ret'] * 100:+6.2f}% |\n",
         f"| Sharpe | {ew_m['sharpe']:.3f} | {icx_m['sharpe']:.3f} |\n",
-        f"| 最大回撤 | {ew_m['max_dd']*100:.2f}% | {icx_m['max_dd']*100:.2f}% |\n",
+        f"| 最大回撤 | {ew_m['max_dd'] * 100:.2f}% | {icx_m['max_dd'] * 100:.2f}% |\n",
         f"| Calmar | {ew_m['calmar']:.2f} | {icx_m['calmar']:.2f} |\n",
-        f"| 月胜率 | {ew_m['monthly_win']*100:.1f}% | {icx_m['monthly_win']*100:.1f}% |\n",
+        f"| 月胜率 | {ew_m['monthly_win'] * 100:.1f}% | {icx_m['monthly_win'] * 100:.1f}% |\n",
     ]
     (out_dir / "report.md").write_text("".join(lines))
 
     try:
         sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=CACHE_DIR.parent, stderr=subprocess.DEVNULL, text=True,
+            cwd=CACHE_DIR.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         sha = "unknown"

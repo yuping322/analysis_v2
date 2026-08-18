@@ -22,6 +22,7 @@ H1: Multi-factor composite > single momentum for industry selection.
 
 Output: data_cache/temp/research/industry_multi_factor_<run_id>/
 """
+
 from __future__ import annotations
 
 import json
@@ -122,9 +123,11 @@ def load_industry_daily_l1(con: duckdb.DuckDBPyConnection) -> dict[str, pd.DataF
             agg_df = (
                 wdf.groupby(["date", "l1"])
                 .apply(
-                    lambda g: g["wv"].sum() / g["volume"].sum()
-                    if g["volume"].sum() > 0
-                    else np.nan
+                    lambda g: (
+                        g["wv"].sum() / g["volume"].sum()
+                        if g["volume"].sum() > 0
+                        else np.nan
+                    )
                 )
                 .reset_index()
             )
@@ -160,9 +163,7 @@ def load_prosperity_l1(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     df["announce_date"] = df["report_date"] + pd.Timedelta(days=90)
 
     quarterly = (
-        df.groupby(["announce_date", "l1"])["netprofit_yoy"]
-        .median()
-        .reset_index()
+        df.groupby(["announce_date", "l1"])["netprofit_yoy"].median().reset_index()
     )
 
     quarterly_panel = quarterly.pivot(
@@ -170,14 +171,17 @@ def load_prosperity_l1(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     ).sort_index()
 
     daily_idx = pd.date_range(START, END, freq="B")
-    prosperity = quarterly_panel.reindex(daily_idx).ffill()
-    return prosperity
+    return quarterly_panel.reindex(daily_idx).ffill()
 
 
-def compute_momentum_sharpe(close: pd.DataFrame, window: int = MOM_WINDOW) -> pd.DataFrame:
+def compute_momentum_sharpe(
+    close: pd.DataFrame, window: int = MOM_WINDOW
+) -> pd.DataFrame:
     """Rolling Sharpe ratio = mean(ret) / std(ret) * sqrt(250)."""
     rets = close.pct_change()
-    return (rets.rolling(window).mean() / rets.rolling(window).std().replace(0, np.nan)) * np.sqrt(250)
+    return (
+        rets.rolling(window).mean() / rets.rolling(window).std().replace(0, np.nan)
+    ) * np.sqrt(250)
 
 
 def compute_davol(volume: pd.DataFrame, window: int = CROWD_WINDOW) -> pd.DataFrame:
@@ -243,7 +247,9 @@ def main() -> None:
     print("\n[2/6] Loading fina_indicator -> prosperity factor...")
     prosperity = load_prosperity_l1(con)
     prosperity = prosperity.reindex(close_l1.index).ffill()
-    print(f"  Prosperity non-null dates: {prosperity.notna().any(axis=1).sum()}/{len(prosperity)}")
+    print(
+        f"  Prosperity non-null dates: {prosperity.notna().any(axis=1).sum()}/{len(prosperity)}"
+    )
 
     con.close()
 
@@ -307,7 +313,9 @@ def main() -> None:
 
         if not grp.empty:
             spread = grp.iloc[-1]["mean"] - grp.iloc[0]["mean"]
-            mono = grp["monotonicity"].iloc[0] if "monotonicity" in grp.columns else "N/A"
+            mono = (
+                grp["monotonicity"].iloc[0] if "monotonicity" in grp.columns else "N/A"
+            )
             print(f"Q5-Q1: {spread:.4f}, mono: {mono}")
         else:
             print("empty")
@@ -331,7 +339,9 @@ def main() -> None:
         ic_at_lags = {}
         for lag in [1, 5, 10, 20, 40, 60]:
             if lag <= len(decay):
-                ic_at_lags[f"ic_{lag}d"] = round(float(decay.iloc[lag - 1]["ic_mean"]), 6)
+                ic_at_lags[f"ic_{lag}d"] = round(
+                    float(decay.iloc[lag - 1]["ic_mean"]), 6
+                )
 
         result["factors"][name] = {
             "ic_decay": ic_at_lags,
@@ -346,7 +356,9 @@ def main() -> None:
     lines: list[str] = []
     lines.append("# Phase 1: Multi-factor Industry Rotation IC Evaluation")
     lines.append("")
-    lines.append(f"**Date**: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
+    lines.append(
+        f"**Date**: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}"
+    )
     lines.append(f"**Period**: {START} ~ {END}")
     lines.append(f"**Industries**: {close_l1.shape[1]} SW L1")
     lines.append(f"**Trading days**: {len(close_l1)}")
@@ -371,8 +383,12 @@ def main() -> None:
 
     lines.append("## IC Summary (20-day Forward Return)")
     lines.append("")
-    lines.append("| Factor | Mean IC | Std IC | IR | t-stat | p-value | Pos% | N Days |")
-    lines.append("|--------|--------:|-------:|---:|-------:|--------:|-----:|-------:|")
+    lines.append(
+        "| Factor | Mean IC | Std IC | IR | t-stat | p-value | Pos% | N Days |"
+    )
+    lines.append(
+        "|--------|--------:|-------:|---:|-------:|--------:|-----:|-------:|"
+    )
     for name in factors:
         s = ic_summary_results[name]
         lines.append(
@@ -407,8 +423,12 @@ def main() -> None:
     m60 = ic_summary_results["mom_60d"]["mean_ic"]
     lines.append("| Comparison | Composite IC@20d | Baseline IC@20d | Delta |")
     lines.append("|-----------|----------------:|----------------:|------:|")
-    lines.append(f"| composite_3f vs cs_20d | {comp:+.4f} | {cs_v:+.4f} | {comp - cs_v:+.4f} |")
-    lines.append(f"| composite_3f vs mom_60d | {comp:+.4f} | {m60:+.4f} | {comp - m60:+.4f} |")
+    lines.append(
+        f"| composite_3f vs cs_20d | {comp:+.4f} | {cs_v:+.4f} | {comp - cs_v:+.4f} |"
+    )
+    lines.append(
+        f"| composite_3f vs mom_60d | {comp:+.4f} | {m60:+.4f} | {comp - m60:+.4f} |"
+    )
     lines.append("")
 
     lines.append("## Per-Factor Analysis")
@@ -417,7 +437,9 @@ def main() -> None:
         s = ic_summary_results[name]
         direction = "positive" if s["mean_ic"] > 0 else "negative"
         sig = "significant" if s["p_value"] < 0.05 else "not significant"
-        lines.append(f"- **{name}**: IC@20d={s['mean_ic']:+.4f} ({direction}, {sig}, p={s['p_value']:.4f})")
+        lines.append(
+            f"- **{name}**: IC@20d={s['mean_ic']:+.4f} ({direction}, {sig}, p={s['p_value']:.4f})"
+        )
     lines.append("")
 
     lines.append("## Data Gap: Foreign Capital Factor")
@@ -450,7 +472,9 @@ def main() -> None:
     git_sha = "unknown"
     try:
         git_sha = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"], stderr=subprocess.DEVNULL, text=True
+            ["git", "rev-parse", "--short", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         pass
@@ -466,15 +490,25 @@ def main() -> None:
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("  SUMMARY")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(f"  Output: {out_dir}")
     print()
     print("  IC@20d:")
-    for name in ["composite_3f", "cs_20d", "mom_20d", "mom_60d", "momentum_60d", "crowding_davol20", "prosperity_yoy"]:
+    for name in [
+        "composite_3f",
+        "cs_20d",
+        "mom_20d",
+        "mom_60d",
+        "momentum_60d",
+        "crowding_davol20",
+        "prosperity_yoy",
+    ]:
         s = ic_summary_results[name]
-        print(f"    {name:25s}: IC={s['mean_ic']:+.4f}  IR={s['ir']:.3f}  p={s['p_value']:.4f}")
+        print(
+            f"    {name:25s}: IC={s['mean_ic']:+.4f}  IR={s['ir']:.3f}  p={s['p_value']:.4f}"
+        )
     print(f"\n  Elapsed: {time.time() - t0:.1f}s")
 
 

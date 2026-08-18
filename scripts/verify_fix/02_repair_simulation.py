@@ -21,9 +21,11 @@ import shutil
 WORKSPACE = "/Users/fengzhi/Downloads/git2/analysis_v2"
 TMP_DIR = f"{WORKSPACE}/data_cache/tmp/repair_verify_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
+
 def verify_partition(parquet_path: str, label: str) -> int:
     """读取 parquet 分区，返回行数"""
     import pyarrow.parquet as pq
+
     if not os.path.exists(parquet_path):
         print(f"  ✗ {label}: MISSING")
         return 0
@@ -31,8 +33,11 @@ def verify_partition(parquet_path: str, label: str) -> int:
     rows = pf.metadata.num_rows
     cols = len(pf.schema_arrow)
     has_source = "_source" in [f.name for f in pf.schema_arrow]
-    print(f"  {'✓' if rows > 100 else '⚠'} {label}: {rows:5d} rows, {cols} cols, _source={'✓' if has_source else '✗'}")
+    print(
+        f"  {'✓' if rows > 100 else '⚠'} {label}: {rows:5d} rows, {cols} cols, _source={'✓' if has_source else '✗'}"
+    )
     return rows
+
 
 def main():
     os.makedirs(TMP_DIR, exist_ok=True)
@@ -42,7 +47,9 @@ def main():
     # Step 1: 复制损坏的分区到 tmp
     print("[1/5] 复制损坏数据样本...")
     src_ok = f"{WORKSPACE}/data_cache/market_data/daily/stock_valuation/date=2026-07-22"
-    src_bad = f"{WORKSPACE}/data_cache/market_data/daily/stock_valuation/date=2026-07-23"
+    src_bad = (
+        f"{WORKSPACE}/data_cache/market_data/daily/stock_valuation/date=2026-07-23"
+    )
     src_full = f"{WORKSPACE}/data_cache/market_data/daily/stock_valuation/date=2026-07-15"  # good data
 
     dst_ok = f"{TMP_DIR}/date=2026-07-22"
@@ -92,11 +99,15 @@ def main():
 
     print()
     print("  Bulk path guard 测试:")
-    for size, label in [(14, "14 rows (07-23/24)"), (306, "306 rows (daily_basic)"),
-                        (1645, "1645 rows (07-16/20/21)"), (2048, "2048 rows (07-17)"),
-                        (rows_full, f"{rows_full} rows (normal)")]:
+    for size, label in [
+        (14, "14 rows (07-23/24)"),
+        (306, "306 rows (daily_basic)"),
+        (1645, "1645 rows (07-16/20/21)"),
+        (2048, "2048 rows (07-17)"),
+        (rows_full, f"{rows_full} rows (normal)"),
+    ]:
         blocked = size < MIN_EXPECTED
-        emoji = '✓ BLOCKED' if blocked else '⚠ PASSES'
+        emoji = "✓ BLOCKED" if blocked else "⚠ PASSES"
         print(f"    {size:5d}  {label:27s} → {emoji} (threshold={MIN_EXPECTED})")
         if blocked:
             assert size < MIN_EXPECTED, f"{size} should be < {MIN_EXPECTED}"
@@ -118,6 +129,7 @@ def main():
     print()
 
     exit(0)
+
 
 if __name__ == "__main__":
     main()

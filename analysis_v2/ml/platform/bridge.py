@@ -63,9 +63,8 @@ class PipelineBacktest:
         try:
             import vectorbt  # noqa: F401
         except ImportError:
-            raise ImportError(
-                "vectorbt is not installed; cannot run backtest"
-            )
+            msg = "vectorbt is not installed; cannot run backtest"
+            raise ImportError(msg)
 
         # Run the pipeline to produce the signal panel.
         result_ctx = builder.run(ctx)
@@ -81,9 +80,7 @@ class PipelineBacktest:
         if signal_column is None:
             col = signal_df.columns[0] if len(signal_df.columns) > 0 else None
             if col is None:
-                raise ValueError(
-                    f"Signal panel {signal_panel!r} has no columns"
-                )
+                raise ValueError(f"Signal panel {signal_panel!r} has no columns")
             signal_column = col
 
         if signal_column not in signal_df.columns:
@@ -117,11 +114,12 @@ class PipelineBacktest:
         close_wide = close_wide.loc[common_dates, common_syms].astype(float)
 
         if signal_wide.empty:
-            raise ValueError("No overlapping dates/symbols between signal and close")
+            msg = "No overlapping dates/symbols between signal and close"
+            raise ValueError(msg)
 
         import vectorbt as vbt
 
-        pf = vbt.Portfolio.from_signals(
+        return vbt.Portfolio.from_signals(
             close=close_wide,
             entries=signal_wide > 0,
             exits=signal_wide <= 0,
@@ -131,7 +129,6 @@ class PipelineBacktest:
             size=size,
         )
 
-        return pf
 
     def __repr__(self) -> str:
         return f"<{self._name}>"

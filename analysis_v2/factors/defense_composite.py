@@ -62,18 +62,32 @@ def compute_composite_panels(input_panels: dict) -> dict[str, pd.DataFrame]:
     sub_means: list[pd.DataFrame] = []
 
     # 质量子得分
-    q_cols = [k for k in ["defense_profitability", "defense_price_stability",
-                           "defense_quality_raw", "defense_accrual_proxy"]
-              if k in input_panels]
+    q_cols = [
+        k
+        for k in [
+            "defense_profitability",
+            "defense_price_stability",
+            "defense_quality_raw",
+            "defense_accrual_proxy",
+        ]
+        if k in input_panels
+    ]
     if len(q_cols) >= 2:
         q_avg = _avg_rank(q_cols)
         if q_avg is not None:
             sub_means.append(q_avg)
 
     # 估值子得分
-    v_cols = [k for k in ["value_earnings_yield", "value_book_to_price",
-                           "value_ps_inv", "value_pcf_inv"]
-              if k in input_panels]
+    v_cols = [
+        k
+        for k in [
+            "value_earnings_yield",
+            "value_book_to_price",
+            "value_ps_inv",
+            "value_pcf_inv",
+        ]
+        if k in input_panels
+    ]
     if len(v_cols) >= 2:
         v_avg = _avg_rank(v_cols)
         if v_avg is not None:
@@ -87,8 +101,11 @@ def compute_composite_panels(input_panels: dict) -> dict[str, pd.DataFrame]:
             sub_means.append(lv_avg)
 
     # 分红子得分
-    d_cols = [k for k in ["dividend_quality", "dividend_yield_ttm", "dividend_stability"]
-              if k in input_panels]
+    d_cols = [
+        k
+        for k in ["dividend_quality", "dividend_yield_ttm", "dividend_stability"]
+        if k in input_panels
+    ]
     if len(d_cols) >= 1:
         d_avg = _avg_rank(d_cols)
         if d_avg is not None:
@@ -106,11 +123,14 @@ def compute_composite_panels(input_panels: dict) -> dict[str, pd.DataFrame]:
                 if isinstance(s, pd.Series):
                     df = pd.DataFrame(
                         np.tile(s.values.reshape(-1, 1), (1, template.shape[1])),
-                        index=template.index, columns=template.columns,
+                        index=template.index,
+                        columns=template.columns,
                     )
                     aligned.append(df)
                 else:
-                    aligned.append(s.reindex(index=template.index, columns=template.columns))
+                    aligned.append(
+                        s.reindex(index=template.index, columns=template.columns)
+                    )
             arr = np.stack([df.values for df in aligned], axis=-1)
             avg = np.nanmean(arr, axis=-1)
             panels["defense_composite"] = pd.DataFrame(
@@ -123,7 +143,9 @@ def compute_composite_panels(input_panels: dict) -> dict[str, pd.DataFrame]:
             c_std = comp.std(axis=1).replace(0, np.nan)
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", RuntimeWarning)
-                panels["defense_composite_z"] = comp.sub(c_mean, axis=0).div(c_std, axis=0)
+                panels["defense_composite_z"] = comp.sub(c_mean, axis=0).div(
+                    c_std, axis=0
+                )
 
     return panels
 
@@ -142,7 +164,8 @@ def compute_growth_panels(input_panels: dict) -> dict[str, pd.DataFrame]:
 
     yoy_ranked = pd.concat(
         [input_panels[k].rank(axis=1, pct=True) for k in yoy_cols],
-        axis=1, keys=yoy_cols
+        axis=1,
+        keys=yoy_cols,
     )
     panels["growth_composite"] = yoy_ranked.T.groupby(level=0).mean().T
 
@@ -166,9 +189,13 @@ def compute_macro_composite_panels(input_panels: dict) -> dict[str, pd.DataFrame
     panels: dict[str, pd.DataFrame] = {}
 
     macro_long = [k for k in input_panels if k.endswith("_defensive_composite")]
-    macro_short = [k for k in input_panels if k.startswith("macro_rate_beta_") or
-                   k.startswith("macro_spread_beta_") or
-                   k.startswith("macro_shibor_beta_")]
+    macro_short = [
+        k
+        for k in input_panels
+        if k.startswith("macro_rate_beta_")
+        or k.startswith("macro_spread_beta_")
+        or k.startswith("macro_shibor_beta_")
+    ]
 
     ranked_parts = []
     for k in macro_long:
@@ -198,8 +225,6 @@ def compute_macro_composite_panels(input_panels: dict) -> dict[str, pd.DataFrame
     return panels
 
 
-
-
 # ── 1. defense_composite ──────────────────────────────────────
 
 
@@ -216,19 +241,25 @@ class DefenseCompositeFactor(FactorBase):
     min_history = 110
 
     # 质量因子
-    _QUALITY = ["defense_profitability", "defense_price_stability",
-                 "defense_quality_raw", "defense_accrual_proxy"]
+    _QUALITY = [
+        "defense_profitability",
+        "defense_price_stability",
+        "defense_quality_raw",
+        "defense_accrual_proxy",
+    ]
     # 估值因子
-    _VALUE = ["value_earnings_yield", "value_book_to_price",
-              "value_ps_inv", "value_pcf_inv"]
+    _VALUE = [
+        "value_earnings_yield",
+        "value_book_to_price",
+        "value_ps_inv",
+        "value_pcf_inv",
+    ]
     # 低波因子
     _LOW_VOL = ["defense_price_stability"]
     # 分红因子
     _DIVIDEND = ["dividend_quality", "dividend_yield_ttm", "dividend_stability"]
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         """单只股票近似: 时间序列 rank 后平均。"""
         count = kwargs.get("count") or 500
         # Try to get a time series from sub-factors
@@ -237,8 +268,13 @@ class DefenseCompositeFactor(FactorBase):
             DefenseProfitabilityFactor,
             DefenseQualityRawFactor,
         )
+
         sub_series = []
-        for f_cls in [DefenseProfitabilityFactor, DefensePriceStabilityFactor, DefenseQualityRawFactor]:
+        for f_cls in [
+            DefenseProfitabilityFactor,
+            DefensePriceStabilityFactor,
+            DefenseQualityRawFactor,
+        ]:
             try:
                 s = f_cls(name=f_cls.name, data_source=self.data_source).compute(
                     symbol, end_date=end_date, count=count
@@ -249,8 +285,7 @@ class DefenseCompositeFactor(FactorBase):
                 continue
         if len(sub_series) < 2:
             return pd.Series(dtype=float)
-        result = pd.concat(sub_series, axis=1).mean(axis=1)
-        return result
+        return pd.concat(sub_series, axis=1).mean(axis=1)
 
 
 # ── 2. defense_composite_z ────────────────────────────────────
@@ -265,14 +300,12 @@ class DefenseCompositeZFactor(FactorBase):
     description = "综合防御得分 z-score"
     min_history = 110
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count") or 500
         # Use same sub-factor approach as DefenseCompositeFactor
-        dc = DefenseCompositeFactor(name="defense_composite", data_source=self.data_source).compute(
-            symbol, end_date=end_date, count=count
-        )
+        dc = DefenseCompositeFactor(
+            name="defense_composite", data_source=self.data_source
+        ).compute(symbol, end_date=end_date, count=count)
         if dc.empty or dc.notna().sum() < 5:
             return pd.Series(dtype=float)
         mean = dc.mean()
@@ -297,22 +330,27 @@ class GrowthCompositeFactor(FactorBase):
     description = "成长复合得分 — yoy_* 因子截面 rank 平均"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         """加载所有 yoy_* 因子并等权平均 (使用 FactorCache 替代目录扫描)."""
         count = kwargs.get("count") or 500
         end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
 
         cache = FactorCache()
         yoy_factors = ["yoy_eps_q", "yoy_roe", "yoy_np_q", "yoy_orps", "yoy_ocfps"]
-        panels = cache.get_many(yoy_factors, "2000-01-01", end, ffill_days=0, ohlcv_fallback=False, return_format="dict")
+        panels = cache.get_many(
+            yoy_factors,
+            "2000-01-01",
+            end,
+            ffill_days=0,
+            ohlcv_fallback=False,
+            return_format="dict",
+        )
         if not panels:
             return pd.Series(dtype=float)
 
         sym = symbol.lower().strip()
         series_list = []
-        for name, panel in panels.items():
+        for _name, panel in panels.items():
             sym_cols = [c for c in panel.columns if c.lower().strip() == sym]
             if not sym_cols:
                 continue
@@ -344,12 +382,10 @@ class GrowthCompositeZFactor(FactorBase):
     description = "成长复合得分 z-score"
     min_history = 20
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
-        gc = GrowthCompositeFactor(name="growth_composite", data_source=self.data_source).compute(
-            symbol, end_date=end_date, **kwargs
-        )
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        gc = GrowthCompositeFactor(
+            name="growth_composite", data_source=self.data_source
+        ).compute(symbol, end_date=end_date, **kwargs)
         if gc.empty or gc.notna().sum() < 5:
             return pd.Series(dtype=float)
         mean = gc.mean()
@@ -374,9 +410,7 @@ class MacroCompositeFactor(FactorBase):
     description = "宏观敏感度综合得分"
     min_history = 120
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         # Single-stock: relies on pre-computed macro factors
         count = kwargs.get("count") or 500
         df = self.data_source.get_stock_daily(
@@ -385,7 +419,9 @@ class MacroCompositeFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         # Return empty — macro composites require cross-sectional data
-        logger.debug(f"macro_composite requires cross-sectional data; {symbol} returns NaN")
+        logger.debug(
+            f"macro_composite requires cross-sectional data; {symbol} returns NaN"
+        )
         return pd.Series(dtype=float, index=_trim_result(df["close"], None).index)
 
 
@@ -401,12 +437,10 @@ class MacroCompositeZFactor(FactorBase):
     description = "宏观敏感度综合得分 z-score"
     min_history = 120
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
-        mc = MacroCompositeFactor(name="macro_composite", data_source=self.data_source).compute(
-            symbol, end_date=end_date, **kwargs
-        )
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        mc = MacroCompositeFactor(
+            name="macro_composite", data_source=self.data_source
+        ).compute(symbol, end_date=end_date, **kwargs)
         if mc.empty or mc.notna().sum() < 5:
             return pd.Series(dtype=float)
         mean = mc.mean()
@@ -414,5 +448,3 @@ class MacroCompositeZFactor(FactorBase):
         if std == 0 or np.isnan(std):
             return pd.Series(dtype=float, index=mc.index)
         return (mc - mean) / std
-
-

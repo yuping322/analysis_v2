@@ -39,6 +39,7 @@ def _read_col_wide(df: pd.DataFrame, col: str) -> pd.Series:
 
 # ── Indicator-level data fetchers ──────────────────────────────────────
 
+
 def fetch_shibor():
     """Returns shibor_overnight rate (%)"""
     ds = DataSourceContext.get_data_source()
@@ -103,6 +104,7 @@ def fetch_pmi():
         result["pmi_non_manufacturing"] = s
     return result
 
+
 def fetch_cpi():
     """CPI yoy - use storage wide table"""
     ds = DataSourceContext.get_data_source()
@@ -138,6 +140,7 @@ def fetch_foreign_trade():
             return result
     return {}
 
+
 def fetch_gold():
     """Gold price change % - use storage wide table"""
     ds = DataSourceContext.get_data_source()
@@ -148,7 +151,10 @@ def fetch_gold():
             s.name = "gold_change_pct"
             return s
         if "gold_price_usd" in df.columns:
-            chg = df["gold_price_usd"].sort_index().dropna().pct_change(fill_method=None) * 100
+            chg = (
+                df["gold_price_usd"].sort_index().dropna().pct_change(fill_method=None)
+                * 100
+            )
             chg.name = "gold_change_pct"
             return chg.dropna()
     return pd.Series(dtype=float, name="gold_change_pct")
@@ -164,7 +170,10 @@ def fetch_crude_oil():
             s.name = "crude_oil_change_pct"
             return s
         if "crude_oil_price" in df.columns:
-            chg = df["crude_oil_price"].sort_index().dropna().pct_change(fill_method=None) * 100
+            chg = (
+                df["crude_oil_price"].sort_index().dropna().pct_change(fill_method=None)
+                * 100
+            )
             chg.name = "crude_oil_change_pct"
             return chg.dropna()
     return pd.Series(dtype=float, name="crude_oil_change_pct")
@@ -274,7 +283,9 @@ def write_factor_files(pure: pd.DataFrame, regime: pd.DataFrame):
 
         row_with_sym = {"date": date_str, "symbol": ""}
         row_with_sym.update({k: v for k, v in row.items() if k != "date"})
-        pd.DataFrame([row_with_sym]).to_parquet(temp_path, index=False, compression="snappy")
+        pd.DataFrame([row_with_sym]).to_parquet(
+            temp_path, index=False, compression="snappy"
+        )
 
         count += 1
 
@@ -289,7 +300,7 @@ def main():
 
     all_factors = {}
 
-    for name, fn in [
+    for _name, fn in [
         ("shibor", fetch_shibor),
         ("bond_yield", fetch_bond_yield),
         ("gdp", fetch_gdp),
@@ -333,7 +344,9 @@ def main():
     max_data_date = pure.index.max()
     if max_data_date is not pd.NaT:
         trading_days = trading_days[trading_days <= max_data_date]
-        logger.info("  Trimmed trading days to latest data date: %s", max_data_date.date())
+        logger.info(
+            "  Trimmed trading days to latest data date: %s", max_data_date.date()
+        )
 
     if len(trading_days) > 0:
         rebuilt = {}
@@ -353,7 +366,9 @@ def main():
     # Now filter for 2023+
     pure = pure[pure.index >= "2010-01-01"]
 
-    logger.info("\nCombined pure macro: %d factors x %d dates", len(pure.columns), len(pure))
+    logger.info(
+        "\nCombined pure macro: %d factors x %d dates", len(pure.columns), len(pure)
+    )
     logger.info("  Factors: %s", list(pure.columns))
     logger.info("  Period: %s ~ %s", pure.index.min().date(), pure.index.max().date())
 

@@ -34,10 +34,14 @@ def register(sub: argparse._SubParsersAction) -> None:
     pi.add_argument("name", help="champion name (must exist in registry)")
     pi.add_argument("--start", required=True, help="回测起期 (YYYY-MM-DD)")
     pi.add_argument("--end", required=True, help="回测止期 (YYYY-MM-DD)")
-    pi.add_argument("--champions-dir", default=None,
-                    help="champions 根目录 (默认 data_cache/champions)")
-    pi.add_argument("--no-real-value", action="store_true",
-                    help="跳过实值 parquet 落盘")
+    pi.add_argument(
+        "--champions-dir",
+        default=None,
+        help="champions 根目录 (默认 data_cache/champions)",
+    )
+    pi.add_argument(
+        "--no-real-value", action="store_true", help="跳过实值 parquet 落盘"
+    )
     pi.add_argument("--json", action="store_true", help="输出 JSON 到 stdout")
     pi.set_defaults(handler=_cmd_ingest)
 
@@ -47,12 +51,18 @@ def register(sub: argparse._SubParsersAction) -> None:
         help="冠军毕业：把 CompoundExpressionFactor 固化为 FactorBase 子类",
     )
     pg.add_argument("name", help="champion name (must be certified)")
-    pg.add_argument("--target-module", default=None,
-                    help="factors/<module>.py 文件 stem (默认 = champion 名)")
+    pg.add_argument(
+        "--target-module",
+        default=None,
+        help="factors/<module>.py 文件 stem (默认 = champion 名)",
+    )
     pg.add_argument("--factors-dir", default=None, help="factors 根目录")
     pg.add_argument("--tests-dir", default=None, help="tests/factors 根目录")
-    pg.add_argument("--champions-dir", default=None,
-                    help="champions 根目录 (默认 data_cache/champions)")
+    pg.add_argument(
+        "--champions-dir",
+        default=None,
+        help="champions 根目录 (默认 data_cache/champions)",
+    )
     pg.add_argument("--json", action="store_true", help="输出 JSON 到 stdout")
     pg.set_defaults(handler=_cmd_graduate)
 
@@ -92,15 +102,18 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     # Factor 面板由 registry 中的 expression 实时编译（fillna 安全）。
     try:
         from analysis_v2.factors.expression.compiler import compile_formula
+
         formula = compile_formula(registry.get(name).expression)
         # 单 expression 在单 symbol 上没有意义，我们用通用占位面板：
         # 仅以 close_panel 的形状创建空因子面板，让各 gate 自取所需。
-        factor_panel = pd.DataFrame(0.0, index=close_panel.index,
-                                     columns=close_panel.columns)
+        factor_panel = pd.DataFrame(
+            0.0, index=close_panel.index, columns=close_panel.columns
+        )
     except Exception as exc:
         logger.warning("compile_formula failed for %s: %r", name, exc)
-        factor_panel = pd.DataFrame(0.0, index=close_panel.index,
-                                     columns=close_panel.columns)
+        factor_panel = pd.DataFrame(
+            0.0, index=close_panel.index, columns=close_panel.columns
+        )
 
     result = enrich_champion_certificate(
         name,
@@ -182,8 +195,7 @@ def _cmd_graduate(args: argparse.Namespace) -> int:
     if args.json:
         out(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
-        out(f"Graduated {result.champion_name!r} → "
-            f"{result.target_path.name}")
+        out(f"Graduated {result.champion_name!r} → {result.target_path.name}")
         out(f"  factor file : {result.target_path}")
         out(f"  test file   : {result.test_path}")
         if result.warnings:

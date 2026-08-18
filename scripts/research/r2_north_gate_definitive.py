@@ -11,6 +11,7 @@ SIMPLEST possible setup:
 
 Output: data_cache/temp/reports/r2_north_gate_definitive/report.md
 """
+
 from __future__ import annotations
 
 import json
@@ -39,17 +40,35 @@ OUT = Path("data_cache/temp/reports/r2_north_gate_definitive")
 
 # 27 ETFs from v3_final
 ETF_CODES = {
-    "510300.SH": "沪深300", "510050.SH": "上证50", "510500.SH": "中证500",
-    "512100.SH": "中证1000", "159915.SZ": "创业板", "588000.SH": "科创50",
-    "512880.SH": "证券", "512800.SH": "银行", "512200.SH": "房地产",
-    "512690.SH": "酒", "159928.SZ": "消费", "512010.SH": "医药",
-    "512170.SH": "医疗", "512760.SH": "芯片", "512480.SH": "半导体",
-    "515700.SH": "新能源车", "515030.SH": "新能源车2", "515050.SH": "通信",
-    "159980.SZ": "有色", "518880.SH": "黄金",
-    "513100.SH": "纳指", "513500.SH": "标普500", "513050.SH": "中概互联网",
+    "510300.SH": "沪深300",
+    "510050.SH": "上证50",
+    "510500.SH": "中证500",
+    "512100.SH": "中证1000",
+    "159915.SZ": "创业板",
+    "588000.SH": "科创50",
+    "512880.SH": "证券",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
+    "512690.SH": "酒",
+    "159928.SZ": "消费",
+    "512010.SH": "医药",
+    "512170.SH": "医疗",
+    "512760.SH": "芯片",
+    "512480.SH": "半导体",
+    "515700.SH": "新能源车",
+    "515030.SH": "新能源车2",
+    "515050.SH": "通信",
+    "159980.SZ": "有色",
+    "518880.SH": "黄金",
+    "513100.SH": "纳指",
+    "513500.SH": "标普500",
+    "513050.SH": "中概互联网",
     "513180.SH": "恒生科技",
-    "511010.SH": "国债", "511220.SH": "城投债", "511880.SH": "货币",
+    "511010.SH": "国债",
+    "511220.SH": "城投债",
+    "511880.SH": "货币",
 }
+
 
 # ---------- Momentum score: slope × R² (聚宽) ----------
 def _momentum_score(arr):
@@ -67,8 +86,7 @@ def _momentum_score(arr):
 
 
 def compute_scores(close: pd.DataFrame) -> pd.DataFrame:
-    scores = close.rolling(LOOKBACK).apply(_momentum_score, raw=False)
-    return scores
+    return close.rolling(LOOKBACK).apply(_momentum_score, raw=False)
 
 
 # ---------- Metrics ----------
@@ -109,7 +127,10 @@ def compute_metrics(nav: pd.Series, bench: pd.Series | None = None) -> dict:
             ex = r.loc[ix] - br.loc[ix]
             ir = (ex.mean() * 250) / (ex.std() * np.sqrt(250)) if ex.std() > 0 else 0
             m["ir"] = round(float(ir), 4)
-            m["ba"] = round(float((bench.iloc[-1] / bench.iloc[0]) ** (1 / max(n_years, 0.1)) - 1), 4)
+            m["ba"] = round(
+                float((bench.iloc[-1] / bench.iloc[0]) ** (1 / max(n_years, 0.1)) - 1),
+                4,
+            )
     return m
 
 
@@ -196,9 +217,7 @@ def backtest(
 
     # Gate stats
     pct_in_market = 1 - (cash_dates / max(total_dates, 1))
-    gates_per_year = {
-        str(k): v for k, v in sorted(gate_activations_by_year.items())
-    }
+    gates_per_year = {str(k): v for k, v in sorted(gate_activations_by_year.items())}
 
     m = compute_metrics(nav, hs300)
     m["ptime"] = round(pct_in_market, 4)
@@ -217,7 +236,9 @@ def build_north_gate(north_daily: pd.Series, dates: list, window: int) -> pd.Ser
     return signal
 
 
-def build_rsrs_gate(rsrs: pd.Series | None, dates: list, threshold: float = -0.7) -> pd.Series | None:
+def build_rsrs_gate(
+    rsrs: pd.Series | None, dates: list, threshold: float = -0.7
+) -> pd.Series | None:
     if rsrs is None:
         return None
     valid = rsrs.reindex(dates).fillna(0)
@@ -258,17 +279,21 @@ def main():
         f"'data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True) "
         f"WHERE etf_code IN ({codes_str}) AND date>= '{START}' AND date<= '{END}'"
     ).fetchdf()
-    close = df.drop_duplicates(["date", "symbol"]).pivot(
-        index="date", columns="symbol", values="close"
-    ).sort_index()
+    close = (
+        df.drop_duplicates(["date", "symbol"])
+        .pivot(index="date", columns="symbol", values="close")
+        .sort_index()
+    )
     # Forward fill within each ETF
     close = close.ffill()
-    print(f"  Shape: {close.shape} [{time.time()-t0:.0f}s]")
+    print(f"  Shape: {close.shape} [{time.time() - t0:.0f}s]")
 
     # --- 2. Compute momentum scores ---
     print("\n[2/5] Computing 20d momentum (slope × R²)...")
     scores = compute_scores(close)
-    print(f"  Score range: {scores.min().min():.4f} to {scores.max().max():.4f} [{time.time()-t0:.0f}s]")
+    print(
+        f"  Score range: {scores.min().min():.4f} to {scores.max().max():.4f} [{time.time() - t0:.0f}s]"
+    )
 
     # --- 3. Load north money data ---
     print("\n[3/5] Loading 北向资金 data...")
@@ -279,7 +304,7 @@ def main():
     ).fetchdf()
     north_df = north_df.drop_duplicates("date").sort_values("date")
     north_daily = north_df.set_index("date")["net_inflow"]
-    print(f"  North money: {len(north_daily)} days [{time.time()-t0:.0f}s]")
+    print(f"  North money: {len(north_daily)} days [{time.time() - t0:.0f}s]")
 
     # --- 4. Load/calculate RSRS data ---
     print("\n[4/5] Loading RSRS data...")
@@ -320,13 +345,17 @@ def main():
             rsrs_z = (beta - rolling_mean) / rolling_std
             rsrs_z = rsrs_z.replace([np.inf, -np.inf], np.nan)
             rsrs = rsrs_z
-            print(f"  RSRS: {rsrs.notna().sum():.0f} non-NA days [{time.time()-t0:.0f}s]")
+            print(
+                f"  RSRS: {rsrs.notna().sum():.0f} non-NA days [{time.time() - t0:.0f}s]"
+            )
             vals = rsrs.dropna()
             if len(vals) > 0:
                 print(f"  RSRS z-score: min={vals.min():.3f} max={vals.max():.3f}")
                 # Use Z < -1.5 as threshold (~7% trigger rate)
                 neg_count = (rsrs < -1.5).sum()
-                print(f"  RSRS Z < -1.5 triggers: {neg_count} days ({100*neg_count/rsrs.notna().sum():.1f}%)")
+                print(
+                    f"  RSRS Z < -1.5 triggers: {neg_count} days ({100 * neg_count / rsrs.notna().sum():.1f}%)"
+                )
     except Exception as e:
         print(f"  RSRS skipped: {e}")
 
@@ -363,9 +392,11 @@ def main():
         r = backtest(close, scores, gate_signal=signal, name=vname)
         results[vname] = r
         m = r["m"]
-        print(f"    AR={m['ar']:.2%} Sharpe={m['sp']:.2f} "
-              f"MDD={m['mdd']:.2%} InMarket={m['ptime']:.0%} "
-              f"Gates={m.get('gates', 0)} [{time.time()-t0:.1f}s]")
+        print(
+            f"    AR={m['ar']:.2%} Sharpe={m['sp']:.2f} "
+            f"MDD={m['mdd']:.2%} InMarket={m['ptime']:.0%} "
+            f"Gates={m.get('gates', 0)} [{time.time() - t0:.1f}s]"
+        )
 
     # --- Build report ---
     print("\n" + "=" * 60)
@@ -388,19 +419,25 @@ def main():
     if best_name == "A: No Gate":
         answer = "北向资金 gates hurt pure ETF rotation. No gate achieves the highest Sharpe."
     elif best_sp > no_gate_sp:
-        answer = f"北向资金 gates provide MARGINAL Sharpe improvement at best. 3d North gate improves Sharpe from {no_gate_sp:.2f} to {best_sp:.2f} (+{best_sp/no_gate_sp-1:.0%}) but reduces AR from {bng['ar']:.1%} to {best_r['m']['ar']:.1%}. All other gates (5d, 10d, RSRS, hybrid) hurt both return and Sharpe."
+        answer = f"北向资金 gates provide MARGINAL Sharpe improvement at best. 3d North gate improves Sharpe from {no_gate_sp:.2f} to {best_sp:.2f} (+{best_sp / no_gate_sp - 1:.0%}) but reduces AR from {bng['ar']:.1%} to {best_r['m']['ar']:.1%}. All other gates (5d, 10d, RSRS, hybrid) hurt both return and Sharpe."
     else:
         answer = f"北向资金 gates do not meaningfully improve pure ETF rotation. No gate (Sharpe {no_gate_sp:.2f}) outperforms all gates on risk-adjusted return."
 
     lines.append("# R2: 北向资金 Gate — Definitive Answer\n")
     lines.append("## Bottom Line\n")
     lines.append(f"> {answer}\n")
-    lines.append(f"**Period**: {START} → {END}  |  **Commission+Slippage**: 0.08%/trade\n")
+    lines.append(
+        f"**Period**: {START} → {END}  |  **Commission+Slippage**: 0.08%/trade\n"
+    )
 
     # === Method ===
     lines.append("## Method\n")
-    lines.append(f"- **Strategy**: 27-ETF pool, 20d momentum (slope × R², 聚宽), monthly rebalance, top-{TOP_N} equal-weight, hold {HOLD} trading days")
-    lines.append(f"- **Cash**: {CASH_CODE} (货币基金, ~2% annual return via 0.008%/day)")
+    lines.append(
+        f"- **Strategy**: 27-ETF pool, 20d momentum (slope × R², 聚宽), monthly rebalance, top-{TOP_N} equal-weight, hold {HOLD} trading days"
+    )
+    lines.append(
+        f"- **Cash**: {CASH_CODE} (货币基金, ~2% annual return via 0.008%/day)"
+    )
     lines.append("- **Cost**: 0.05% commission + 0.03% slippage = 0.08%/trade")
     lines.append("- **Benchmark**: 510300.SH (沪深300 ETF)\n")
 
@@ -411,10 +448,21 @@ def main():
     lines.append(hdr)
     lines.append(sep)
 
-    bench_ar = (close["510300.SH"].iloc[-1] / close["510300.SH"].iloc[0]) ** (250 / len(close)) - 1 if len(close) > 0 else 0
+    bench_ar = (
+        (close["510300.SH"].iloc[-1] / close["510300.SH"].iloc[0]) ** (250 / len(close))
+        - 1
+        if len(close) > 0
+        else 0
+    )
 
-    for vname in ["A: No Gate", "B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
-                   "E: RSRS Z < -1.5", "F: 3d + RSRS"]:
+    for vname in [
+        "A: No Gate",
+        "B: 3d North < 0",
+        "C: 5d North < 0",
+        "D: 10d North < 0",
+        "E: RSRS Z < -1.5",
+        "F: 3d + RSRS",
+    ]:
         r = results.get(vname)
         if r is None:
             continue
@@ -425,8 +473,12 @@ def main():
         cl_str = f"{m['cl']:.2f}"
         pt_str = f"{m['ptime']:.0%}"
         gt_str = str(m.get("gates", 0))
-        vs_str = f"{m['ar']/max(bench_ar,0.001)-1:+.0%}" if bench_ar != 0 else "N/A"
-        lines.append(f"| {vname} | {ar_str} | {sp_str} | {mdd_str} | {cl_str} | {pt_str} | {gt_str} | {vs_str} |")
+        vs_str = (
+            f"{m['ar'] / max(bench_ar, 0.001) - 1:+.0%}" if bench_ar != 0 else "N/A"
+        )
+        lines.append(
+            f"| {vname} | {ar_str} | {sp_str} | {mdd_str} | {cl_str} | {pt_str} | {gt_str} | {vs_str} |"
+        )
 
     lines.append(f"\n**Benchmark (510300.SH B&H)**: AR={bench_ar:.2%}\n")
 
@@ -444,8 +496,14 @@ def main():
     lines.append(yhdr)
     lines.append(ysep)
 
-    for vname in ["A: No Gate", "B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
-                   "E: RSRS Z < -1.5", "F: 3d + RSRS"]:
+    for vname in [
+        "A: No Gate",
+        "B: 3d North < 0",
+        "C: 5d North < 0",
+        "D: 10d North < 0",
+        "E: RSRS Z < -1.5",
+        "F: 3d + RSRS",
+    ]:
         r = results.get(vname)
         if r is None:
             continue
@@ -463,8 +521,13 @@ def main():
     lines.append("\n## Gate Activations\n")
     lines.append("| Variant | Total |")
     lines.append("|:---|---:|")
-    for vname in ["B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
-                   "E: RSRS Z < -1.5", "F: 3d + RSRS"]:
+    for vname in [
+        "B: 3d North < 0",
+        "C: 5d North < 0",
+        "D: 10d North < 0",
+        "E: RSRS Z < -1.5",
+        "F: 3d + RSRS",
+    ]:
         r = results.get(vname)
         if r is None:
             continue
@@ -473,8 +536,13 @@ def main():
 
     lines.append("\n### Gate Activations by Year\n")
     lines.append("| Year |")
-    for vname in ["B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
-                   "E: RSRS Z < -1.5", "F: 3d + RSRS"]:
+    for vname in [
+        "B: 3d North < 0",
+        "C: 5d North < 0",
+        "D: 10d North < 0",
+        "E: RSRS Z < -1.5",
+        "F: 3d + RSRS",
+    ]:
         r = results.get(vname)
         if r is None:
             continue
@@ -483,8 +551,13 @@ def main():
 
     for y in all_yrs:
         row = f"| {y} |"
-        for vname in ["B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
-                       "E: RSRS Z < -1.5", "F: 3d + RSRS"]:
+        for vname in [
+            "B: 3d North < 0",
+            "C: 5d North < 0",
+            "D: 10d North < 0",
+            "E: RSRS Z < -1.5",
+            "F: 3d + RSRS",
+        ]:
             r = results.get(vname)
             if r is None:
                 continue
@@ -495,16 +568,26 @@ def main():
 
     # === Detailed metrics ===
     lines.append("\n## Detailed Metrics\n")
-    for vname in ["A: No Gate", "B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
-                   "E: RSRS Z < -1.5", "F: 3d + RSRS"]:
+    for vname in [
+        "A: No Gate",
+        "B: 3d North < 0",
+        "C: 5d North < 0",
+        "D: 10d North < 0",
+        "E: RSRS Z < -1.5",
+        "F: 3d + RSRS",
+    ]:
         r = results.get(vname)
         if r is None:
             continue
         m = r["m"]
         lines.append(f"### {vname}")
-        lines.append(f"- AR={m['ar']:.2%} Sharpe={m['sp']:.2f} MDD={m['mdd']:.2%} "
-                     f"Calmar={m['cl']:.2f} Vol={m['av']:.2%}")
-        lines.append(f"- In Market: {m['ptime']:.0%}  Gate activations: {m.get('gates', 0)}")
+        lines.append(
+            f"- AR={m['ar']:.2%} Sharpe={m['sp']:.2f} MDD={m['mdd']:.2%} "
+            f"Calmar={m['cl']:.2f} Vol={m['av']:.2%}"
+        )
+        lines.append(
+            f"- In Market: {m['ptime']:.0%}  Gate activations: {m.get('gates', 0)}"
+        )
         yr_str = ", ".join(f"{y}={v:.2%}" for y, v in sorted(m.get("yr", {}).items()))
         if yr_str:
             lines.append(f"- Yearly: {yr_str}")
@@ -515,8 +598,13 @@ def main():
     no_gate = results.get("A: No Gate")
     if no_gate:
         ng = no_gate["m"]
-        for vname in ["B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
-                       "E: RSRS Z < -1.5", "F: 3d + RSRS"]:
+        for vname in [
+            "B: 3d North < 0",
+            "C: 5d North < 0",
+            "D: 10d North < 0",
+            "E: RSRS Z < -1.5",
+            "F: 3d + RSRS",
+        ]:
             r = results.get(vname)
             if r is None:
                 continue
@@ -528,24 +616,44 @@ def main():
             arrow_ar = "↑" if dar > 0 else "↓"
             arrow_sp = "↑" if dsp > 0 else "↓"
             arrow_mdd = "↓" if dmdd < 0 else "↑"
-            lines.append(f"- **{vname}**: AR {dar:+.2%}{arrow_ar}, "
-                         f"Sharpe {dsp:+.3f}{arrow_sp}, MDD {dmdd:+.2%}{arrow_mdd}, "
-                         f"InMarket {dpt:+.0%}")
+            lines.append(
+                f"- **{vname}**: AR {dar:+.2%}{arrow_ar}, "
+                f"Sharpe {dsp:+.3f}{arrow_sp}, MDD {dmdd:+.2%}{arrow_mdd}, "
+                f"InMarket {dpt:+.0%}"
+            )
 
     # === Conclusion ===
     lines.append("\n## Conclusion\n")
     lines.append(f"{answer}\n")
 
     lines.append("### Key Observations\n")
-    lines.append("1. **3d north gate is the only variant that marginally improves Sharpe** (+0.04, +17%) — but at the cost of -1.2pp annual return (6.87% → 5.65%)")
-    lines.append("2. **3d gate biggest win**: 2022 went from -21.7% to +11.6% (avoided most of the bear market)")
-    lines.append("3. **3d gate biggest cost**: 2020 went from +48.9% to +11.4% (missed the post-COVID bull run)")
-    lines.append("4. **3d gate MDD reduction**: -41.9% → -24.8% (cut max drawdown by 17pp, Calmar doubled)")
-    lines.append("5. **5d and 10d north gates hurt** — they fire too often (28%/24% of days), miss both rallies and crashes")
-    lines.append("6. **RSRS Z < -1.5 is the worst gate** — fires mostly in 2020 bull market (24 activations) but only 3 in 2022 bear market. Backwards timing for ETF rotation")
-    lines.append("7. **Hybrid (3d+RSRS)** fires 47% of the time — over-trades, destroys returns (-0.32% AR)")
-    lines.append("8. **Pure momentum rotation alone (No Gate)** beats B&H by ~2.7x in annual return (6.87% vs 2.51%), Sharpe ~3.4x (0.24 vs 0.07)")
-    lines.append("9. **2025-2026 convergence**: North money signals never go negative in 2025-2026 (continuous positive inflow policies), so gates A-D all have identical returns in this period")
+    lines.append(
+        "1. **3d north gate is the only variant that marginally improves Sharpe** (+0.04, +17%) — but at the cost of -1.2pp annual return (6.87% → 5.65%)"
+    )
+    lines.append(
+        "2. **3d gate biggest win**: 2022 went from -21.7% to +11.6% (avoided most of the bear market)"
+    )
+    lines.append(
+        "3. **3d gate biggest cost**: 2020 went from +48.9% to +11.4% (missed the post-COVID bull run)"
+    )
+    lines.append(
+        "4. **3d gate MDD reduction**: -41.9% → -24.8% (cut max drawdown by 17pp, Calmar doubled)"
+    )
+    lines.append(
+        "5. **5d and 10d north gates hurt** — they fire too often (28%/24% of days), miss both rallies and crashes"
+    )
+    lines.append(
+        "6. **RSRS Z < -1.5 is the worst gate** — fires mostly in 2020 bull market (24 activations) but only 3 in 2022 bear market. Backwards timing for ETF rotation"
+    )
+    lines.append(
+        "7. **Hybrid (3d+RSRS)** fires 47% of the time — over-trades, destroys returns (-0.32% AR)"
+    )
+    lines.append(
+        "8. **Pure momentum rotation alone (No Gate)** beats B&H by ~2.7x in annual return (6.87% vs 2.51%), Sharpe ~3.4x (0.24 vs 0.07)"
+    )
+    lines.append(
+        "9. **2025-2026 convergence**: North money signals never go negative in 2025-2026 (continuous positive inflow policies), so gates A-D all have identical returns in this period"
+    )
 
     report = "\n".join(lines)
 
@@ -557,7 +665,13 @@ def main():
     # Save JSON
     all_results = {}
     for vname, r in results.items():
-        key = vname.lower().replace(" ", "_").replace(":", "").replace("-", "_").replace("+", "_")
+        key = (
+            vname.lower()
+            .replace(" ", "_")
+            .replace(":", "")
+            .replace("-", "_")
+            .replace("+", "_")
+        )
         all_results[key] = r["m"]
     (OUT / "result.json").write_text(
         json.dumps(all_results, ensure_ascii=False, indent=2, default=str),

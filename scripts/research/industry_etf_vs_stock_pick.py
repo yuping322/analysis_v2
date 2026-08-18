@@ -44,22 +44,22 @@ TOP_STOCKS = 5
 # The 6 industries from P3 that have ETF data
 # ---------------------------------------------------------------------------
 INDUSTRIES: dict[str, str] = {
-    "信息":         "512480.SH",
-    "白酒":         "512690.SH",
-    "新能源车":     "515700.SH",
-    "银行":         "512800.SH",
-    "医药":         "512170.SH",
-    "消费":         "159928.SZ",
+    "信息": "512480.SH",
+    "白酒": "512690.SH",
+    "新能源车": "515700.SH",
+    "银行": "512800.SH",
+    "医药": "512170.SH",
+    "消费": "159928.SZ",
 }
 
 # Mapping from ETF to SW L1 industry source for stock universe
 ETF_INDUSTRY_MAP: dict[str, str] = {
-    "512480.SH": "电子",         # 信息 → 电子 (半导体为主)
-    "512690.SH": "食品饮料",     # 白酒 → 食品饮料
+    "512480.SH": "电子",  # 信息 → 电子 (半导体为主)
+    "512690.SH": "食品饮料",  # 白酒 → 食品饮料
     "515700.SH": "|汽车|电力设备|",  # 新能源车 → 汽车 + 电力设备 (电池)
     "512800.SH": "银行",
     "512170.SH": "医药生物",
-    "159928.SZ": "食品饮料",     # 消费 → 食品饮料 (大消费)
+    "159928.SZ": "食品饮料",  # 消费 → 食品饮料 (大消费)
 }
 
 BENCH = "000300.SH"  # HS300
@@ -106,7 +106,9 @@ def read_partitioned_panel(
         return pd.DataFrame()
     raw = pd.concat(parts, ignore_index=True)
     raw = raw.drop_duplicates(subset=["date", symbol_col])
-    panel = raw.pivot_table(index="date", columns=symbol_col, values=price_col, aggfunc="last")
+    panel = raw.pivot_table(
+        index="date", columns=symbol_col, values=price_col, aggfunc="last"
+    )
     panel.index = pd.to_datetime(panel.index)
     return panel.sort_index()
 
@@ -136,12 +138,16 @@ def rolling_mom_panel(panel: pd.DataFrame, window: int = MOM_WINDOW) -> pd.DataF
         y = y[-window:]
         return _mom_score_np(y, x[: len(y)])
 
-    return panel.aggregate(lambda col: (
-        col.rolling(window, min_periods=int(window * 0.6)).apply(_rolling_mom, raw=False)
-    ))
+    return panel.aggregate(
+        lambda col: col.rolling(window, min_periods=int(window * 0.6)).apply(
+            _rolling_mom, raw=False
+        )
+    )
 
 
-def monthly_rebal_dates(trading_days: pd.DatetimeIndex, start: str, end: str) -> list[pd.Timestamp]:
+def monthly_rebal_dates(
+    trading_days: pd.DatetimeIndex, start: str, end: str
+) -> list[pd.Timestamp]:
     """Pick last trading day of each month between start and end."""
     s = pd.Timestamp(start)
     e = pd.Timestamp(end)
@@ -155,7 +161,7 @@ def monthly_rebal_dates(trading_days: pd.DatetimeIndex, start: str, end: str) ->
 
 
 def backtest_equal_weight(
-    prices: pd.DataFrame,   # date × symbol price panel (close)
+    prices: pd.DataFrame,  # date × symbol price panel (close)
     rebal_dates: list[pd.Timestamp],
     picks_per_date: dict[pd.Timestamp, list[str]],
 ) -> tuple[pd.Series, float]:
@@ -191,9 +197,7 @@ def backtest_equal_weight(
         holdings_arr[idx_rows[:, None], col_idx] = weight
     # Daily strategy return = Σ (weight * next-day return). Days with no
     # holdings at all are NaN (will be skipped in metrics).
-    strat_ret = pd.Series(
-        np.nansum(holdings_arr * rets.values, axis=1), index=px.index
-    )
+    strat_ret = pd.Series(np.nansum(holdings_arr * rets.values, axis=1), index=px.index)
     # Drop days where holdings were all-zero (no position) → NaN
     has_pos = np.nansum(np.isfinite(holdings_arr), axis=1) > 0
     strat_ret = strat_ret[has_pos].dropna()
@@ -216,10 +220,22 @@ def backtest_equal_weight(
 def perf_metrics(returns: pd.Series, bench: pd.Series, freq: int = 252) -> dict:
     """Compute annualized return, Sharpe, maxDD, IR vs benchmark."""
     if returns.empty:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "max_dd": 0.0, "ir_vs_bench": 0.0, "n_days": 0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "ir_vs_bench": 0.0,
+            "n_days": 0,
+        }
     cum = (1 + returns).cumprod()
-    ann_ret = float(cum.iloc[-1] ** (freq / len(returns)) - 1) if len(returns) > 0 else 0.0
-    sharpe = float(returns.mean() / returns.std() * np.sqrt(freq)) if returns.std() > 0 else 0.0
+    ann_ret = (
+        float(cum.iloc[-1] ** (freq / len(returns)) - 1) if len(returns) > 0 else 0.0
+    )
+    sharpe = (
+        float(returns.mean() / returns.std() * np.sqrt(freq))
+        if returns.std() > 0
+        else 0.0
+    )
     roll_max = cum.cummax()
     dd = (cum - roll_max) / roll_max
     max_dd = float(dd.min())
@@ -228,7 +244,11 @@ def perf_metrics(returns: pd.Series, bench: pd.Series, freq: int = 252) -> dict:
     ir = 0.0
     if len(common) > 30:
         active = common.iloc[:, 0] - common.iloc[:, 1]
-        ir = float(active.mean() / active.std() * np.sqrt(freq)) if active.std() > 0 else 0.0
+        ir = (
+            float(active.mean() / active.std() * np.sqrt(freq))
+            if active.std() > 0
+            else 0.0
+        )
     return {
         "ann_ret": ann_ret,
         "sharpe": sharpe,
@@ -255,7 +275,7 @@ def get_constituents(industry_name: str, industry_df: pd.DataFrame) -> list[str]
 # Strategy engines
 # ---------------------------------------------------------------------------
 def strategy_a_picks(
-    etf_mom: pd.DataFrame,        # date × ETF momentum, only the 6 ETFs columns
+    etf_mom: pd.DataFrame,  # date × ETF momentum, only the 6 ETFs columns
     rebal_dates: list[pd.Timestamp],
 ) -> dict[pd.Timestamp, list[str]]:
     """Top-2 ETFs by 25d momentum at each rebal date. Equal weight."""
@@ -302,9 +322,9 @@ def strategy_b_picks(
 
 
 def strategy_c_picks(
-    etf_mom: pd.DataFrame,            # ETF momentum (6 ETFs)
-    stock_panel_universe: dict,       # industry name -> (date × stock) mom panel
-    etf_to_industry: dict,            # etf_code -> industry name
+    etf_mom: pd.DataFrame,  # ETF momentum (6 ETFs)
+    stock_panel_universe: dict,  # industry name -> (date × stock) mom panel
+    etf_to_industry: dict,  # etf_code -> industry name
     rebal_dates: list[pd.Timestamp],
 ) -> dict[pd.Timestamp, list[str]]:
     """Top-2 industries via ETF momentum → 5 stocks from each (10 total)."""
@@ -365,17 +385,23 @@ def main():
     print(f"Industry meta: {industry_df.shape}")
 
     etf_to_industry = {v: k for k, v in INDUSTRIES.items()}  # code -> name
-    industry_to_etf = INDUSTRIES                            # name -> code
+    industry_to_etf = INDUSTRIES  # name -> code
 
     # 2. Load ETF close prices (6 ETFs)
     etf_codes = list(INDUSTRIES.values())
     print(f"Loading {len(etf_codes)} ETF close panels ({START} → {END})...")
-    etf_close = read_partitioned_panel(ETF_DIR, "etf_code", START, END, etf_codes, "close")
-    print(f"  ETF close panel: {etf_close.shape}, dates {etf_close.index[0]} → {etf_close.index[-1]}")
+    etf_close = read_partitioned_panel(
+        ETF_DIR, "etf_code", START, END, etf_codes, "close"
+    )
+    print(
+        f"  ETF close panel: {etf_close.shape}, dates {etf_close.index[0]} → {etf_close.index[-1]}"
+    )
 
     # 3. Load HS300
     print("Loading HS300 benchmark...")
-    bench_panel = read_partitioned_panel(INDEX_DIR, "index_code", START, END, [BENCH], "close")
+    bench_panel = read_partitioned_panel(
+        INDEX_DIR, "index_code", START, END, [BENCH], "close"
+    )
     bench = bench_panel[BENCH].dropna()
     bench_ret = bench.pct_change().dropna()
     print(f"  HS300: {len(bench_ret)} returns")
@@ -390,8 +416,8 @@ def main():
     print(f"Rebal dates: {len(rebal_dates)}  ({rebal_dates[0]} → {rebal_dates[-1]})")
 
     # 6. Per-industry load + stock momentum
-    industry_stock_panels: dict[str, pd.DataFrame] = {}     # name -> close panel
-    industry_stock_mom: dict[str, pd.DataFrame] = {}       # name -> mom panel
+    industry_stock_panels: dict[str, pd.DataFrame] = {}  # name -> close panel
+    industry_stock_mom: dict[str, pd.DataFrame] = {}  # name -> mom panel
     industry_constituents: dict[str, list[str]] = {}
 
     for ind_name, etf_code in INDUSTRIES.items():
@@ -418,9 +444,11 @@ def main():
     strat_a_ret, turnover_a = backtest_equal_weight(etf_close, rebal_dates, picks_a)
     metrics_a = perf_metrics(strat_a_ret, bench_ret)
     metrics_a["avg_monthly_turnover"] = turnover_a
-    print(f"  Days: {metrics_a['n_days']}, AnnRet: {metrics_a['ann_ret']:.2%}, "
-          f"Sharpe: {metrics_a['sharpe']:.3f}, MaxDD: {metrics_a['max_dd']:.2%}, "
-          f"IR: {metrics_a['ir_vs_bench']:.3f}, Turnover: {turnover_a:.3f}")
+    print(
+        f"  Days: {metrics_a['n_days']}, AnnRet: {metrics_a['ann_ret']:.2%}, "
+        f"Sharpe: {metrics_a['sharpe']:.3f}, MaxDD: {metrics_a['max_dd']:.2%}, "
+        f"IR: {metrics_a['ir_vs_bench']:.3f}, Turnover: {turnover_a:.3f}"
+    )
 
     # 8. STRATEGY B: per-industry top-5 stock picking
     # We treat this as 6 separate strategies, one per industry.
@@ -435,45 +463,65 @@ def main():
         m = perf_metrics(strat_ret, bench_ret)
         m["avg_monthly_turnover"] = turnover
         strat_b_per_industry[ind_name] = m
-        print(f"\n[B | {ind_name}] Days: {m['n_days']}, AnnRet: {m['ann_ret']:.2%}, "
-              f"Sharpe: {m['sharpe']:.3f}, MaxDD: {m['max_dd']:.2%}, "
-              f"IR: {m['ir_vs_bench']:.3f}, Turnover: {turnover:.3f}")
+        print(
+            f"\n[B | {ind_name}] Days: {m['n_days']}, AnnRet: {m['ann_ret']:.2%}, "
+            f"Sharpe: {m['sharpe']:.3f}, MaxDD: {m['max_dd']:.2%}, "
+            f"IR: {m['ir_vs_bench']:.3f}, Turnover: {turnover:.3f}"
+        )
 
     # 9. STRATEGY C: composite — top-2 industries via ETF mom → 5 stocks each
     print("\n" + "=" * 60)
     print("STRATEGY C: Composite (top-2 ETF-mom industries × top-5 stocks each)")
     # We need a "universe" stock panel that spans all 6 industries' stocks.
     # Build consolidated close + momentum panels:
-    all_constituents = sorted(set().union(*[set(s) for s in industry_constituents.values() if s]))
-    universe_close = read_partitioned_panel(STOCK_DIR, "symbol", START, END, all_constituents, "close")
-    universe_close = universe_close.loc[:, ~universe_close.columns.duplicated(keep="first")]
+    all_constituents = sorted(
+        set().union(*[set(s) for s in industry_constituents.values() if s])
+    )
+    universe_close = read_partitioned_panel(
+        STOCK_DIR, "symbol", START, END, all_constituents, "close"
+    )
+    universe_close = universe_close.loc[
+        :, ~universe_close.columns.duplicated(keep="first")
+    ]
     # For industry attribution, map each symbol → industry (might belong to multiple; we'll unionize)
     # but strategy C only picks from the top-2 industries' constituent sets,
     # so we can use per-industry mom panels directly.
     # Build a per-symbol-industry index based on the top-2 mapping
     picks_c = strategy_c_picks(
         etf_mom,
-        industry_stock_mom,       # per-industry mom panels
-        etf_to_industry,          # code -> name  (used in strategy_c_picks)
+        industry_stock_mom,  # per-industry mom panels
+        etf_to_industry,  # code -> name  (used in strategy_c_picks)
         rebal_dates,
     )
     # Backtest on consolidated universe close
-    strat_c_ret, turnover_c = backtest_equal_weight(universe_close, rebal_dates, picks_c)
+    strat_c_ret, turnover_c = backtest_equal_weight(
+        universe_close, rebal_dates, picks_c
+    )
     metrics_c = perf_metrics(strat_c_ret, bench_ret)
     metrics_c["avg_monthly_turnover"] = turnover_c
-    print(f"  Days: {metrics_c['n_days']}, AnnRet: {metrics_c['ann_ret']:.2%}, "
-          f"Sharpe: {metrics_c['sharpe']:.3f}, MaxDD: {metrics_c['max_dd']:.2%}, "
-          f"IR: {metrics_c['ir_vs_bench']:.3f}, Turnover: {turnover_c:.3f}")
+    print(
+        f"  Days: {metrics_c['n_days']}, AnnRet: {metrics_c['ann_ret']:.2%}, "
+        f"Sharpe: {metrics_c['sharpe']:.3f}, MaxDD: {metrics_c['max_dd']:.2%}, "
+        f"IR: {metrics_c['ir_vs_bench']:.3f}, Turnover: {turnover_c:.3f}"
+    )
 
     # 10. Benchmark
     bench_metrics = perf_metrics(bench_ret, bench_ret)
-    print(f"\n[HS300]  AnnRet: {bench_metrics['ann_ret']:.2%}, "
-          f"Sharpe: {bench_metrics['sharpe']:.3f}, MaxDD: {bench_metrics['max_dd']:.2%}")
+    print(
+        f"\n[HS300]  AnnRet: {bench_metrics['ann_ret']:.2%}, "
+        f"Sharpe: {bench_metrics['sharpe']:.3f}, MaxDD: {bench_metrics['max_dd']:.2%}"
+    )
 
     # 11. ── Generate report ──
     report = generate_report(
-        metrics_a, strat_b_per_industry, metrics_c, bench_metrics,
-        industry_constituents, etf_close, etf_mom, etf_to_industry,
+        metrics_a,
+        strat_b_per_industry,
+        metrics_c,
+        bench_metrics,
+        industry_constituents,
+        etf_close,
+        etf_mom,
+        etf_to_industry,
     )
     report_path = out_dir / "report.md"
     report_path.write_text(report, encoding="utf-8")
@@ -488,24 +536,33 @@ def main():
             "strategy_c_composite": metrics_c,
             "benchmark_hs300": bench_metrics,
             "config": {
-                "start": START, "end": END,
+                "start": START,
+                "end": END,
                 "mom_window": MOM_WINDOW,
-                "top_etf": TOP_ETF, "top_stocks": TOP_STOCKS,
+                "top_etf": TOP_ETF,
+                "top_stocks": TOP_STOCKS,
                 "industries": INDUSTRIES,
                 "etf_industry_map": ETF_INDUSTRY_MAP,
             },
-            "industry_constituents_count": {k: len(v) for k, v in industry_constituents.items()},
+            "industry_constituents_count": {
+                k: len(v) for k, v in industry_constituents.items()
+            },
         },
-        json_path.open("w"), ensure_ascii=False, indent=2, default=str,
+        json_path.open("w"),
+        ensure_ascii=False,
+        indent=2,
+        default=str,
     )
     print(f"JSON   → {json_path}")
 
     # 13. Manifest (three-piece output: result.json + report.md + manifest.json)
     import subprocess as _sp
+
     try:
         git_sha = _sp.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            stderr=_sp.DEVNULL, text=True,
+            stderr=_sp.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         git_sha = "unknown"
@@ -518,14 +575,17 @@ def main():
         "started_at": datetime.now(timezone.utc).isoformat(),
         "finished_at": datetime.now(timezone.utc).isoformat(),
         "config": {
-            "start": START, "end": END,
+            "start": START,
+            "end": END,
             "industries": list(INDUSTRIES.keys()),
             "mom_window": MOM_WINDOW,
-            "top_etf": TOP_ETF, "top_stocks": TOP_STOCKS,
+            "top_etf": TOP_ETF,
+            "top_stocks": TOP_STOCKS,
         },
         "output_dir": str(out_dir),
         "decision": (
-            "PLAN_B_USABLE" if max(metrics_a["sharpe"], metrics_c["sharpe"]) > 0.5
+            "PLAN_B_USABLE"
+            if max(metrics_a["sharpe"], metrics_c["sharpe"]) > 0.5
             else "PLAN_B_FALLBACK_ONLY"
         ),
     }
@@ -537,7 +597,7 @@ def main():
 
 
 def fmt_pct(x: float) -> str:
-    return f"{x*100:.2f}%" if isinstance(x, (int, float)) else "N/A"
+    return f"{x * 100:.2f}%" if isinstance(x, (int, float)) else "N/A"
 
 
 def generate_report(
@@ -553,8 +613,12 @@ def generate_report(
     """Build the markdown report."""
 
     # Wins per industry: B vs A vs C
-    sB_avg_ann = float(np.mean([m["ann_ret"] for m in strat_b.values()])) if strat_b else 0.0
-    sB_avg_sharpe = float(np.mean([m["sharpe"] for m in strat_b.values()])) if strat_b else 0.0
+    sB_avg_ann = (
+        float(np.mean([m["ann_ret"] for m in strat_b.values()])) if strat_b else 0.0
+    )
+    sB_avg_sharpe = (
+        float(np.mean([m["sharpe"] for m in strat_b.values()])) if strat_b else 0.0
+    )
 
     # Best strategy per industry
     best_per_industry = {}
@@ -569,10 +633,16 @@ def generate_report(
         best_per_industry[ind_name] = (best, cands)
 
     # Identify industries where B beats A and C
-    b_beats_a_per_industry = {k: m["ann_ret"] > metrics_a["ann_ret"] for k, m in strat_b.items()}
-    b_beats_c_per_industry = {k: m["ann_ret"] > metrics_c["ann_ret"] for k, m in strat_b.items()}
+    b_beats_a_per_industry = {
+        k: m["ann_ret"] > metrics_a["ann_ret"] for k, m in strat_b.items()
+    }
+    b_beats_c_per_industry = {
+        k: m["ann_ret"] > metrics_c["ann_ret"] for k, m in strat_b.items()
+    }
 
-    title = "# Industry ETF Rotation vs Industry Stock Picking — Comprehensive Comparison"
+    title = (
+        "# Industry ETF Rotation vs Industry Stock Picking — Comprehensive Comparison"
+    )
     lines = [
         title,
         "",
@@ -693,26 +763,38 @@ def generate_report(
     if industries_b_beats_a and industries_b_beats_c:
         for n in industries_b_beats_a:
             if n in industries_b_beats_c:
-                lines.append(f"- **{n}**: B > A **and** B > C → industry stock-pick alpha dominates ETF timing here.")
+                lines.append(
+                    f"- **{n}**: B > A **and** B > C → industry stock-pick alpha dominates ETF timing here."
+                )
     else:
         lines.append("- No industry has B beating both A and C simultaneously.")
     lines.append("")
 
     lines.append("### Where does pure ETF rotation (A) win?")
     lines.append("")
-    a_beats_b_in_all = all(metrics_a["ann_ret"] > strat_b[ind]["ann_ret"] for ind in strat_b)
+    a_beats_b_in_all = all(
+        metrics_a["ann_ret"] > strat_b[ind]["ann_ret"] for ind in strat_b
+    )
     if a_beats_b_in_all and industries_a_beats_c:
-        lines.append("- **A is uniformly best**: cross-industry ETF timing dominates stock picking for ALL 6 industries.")
+        lines.append(
+            "- **A is uniformly best**: cross-industry ETF timing dominates stock picking for ALL 6 industries."
+        )
     else:
         lines.append("- A beats B in these industries:")
         for n in INDUSTRIES:
             if n in strat_b and metrics_a["ann_ret"] > strat_b[n]["ann_ret"]:
-                lines.append(f"  - {n}: A={metrics_a['ann_ret']:.2%} > B={strat_b[n]['ann_ret']:.2%}")
+                lines.append(
+                    f"  - {n}: A={metrics_a['ann_ret']:.2%} > B={strat_b[n]['ann_ret']:.2%}"
+                )
         lines.append("")
         if industries_c_beats_a:
-            lines.append("- **C beats A**: composite picks add α over pure ETF rotation.")
+            lines.append(
+                "- **C beats A**: composite picks add α over pure ETF rotation."
+            )
         else:
-            lines.append("- **A beats C**: pure ETF rotation already captures the α, stock selection adds noise.")
+            lines.append(
+                "- **A beats C**: pure ETF rotation already captures the α, stock selection adds noise."
+            )
 
     lines += [
         "",
@@ -744,7 +826,9 @@ def generate_report(
         s = etf_mom[col].dropna()
         if len(s) == 0:
             continue
-        lines.append(f"| {col} ({etf_to_industry[col]}) | {s.mean():.4f} | {s.std():.4f} |")
+        lines.append(
+            f"| {col} ({etf_to_industry[col]}) | {s.mean():.4f} | {s.std():.4f} |"
+        )
     lines += [
         "",
         "## 6. Methodology notes",
@@ -761,12 +845,21 @@ def generate_report(
         "",
     ]
     # Heuristic recommendation
-    if metrics_c["sharpe"] > metrics_a["sharpe"] and metrics_c["sharpe"] > sB_avg_sharpe:
-        lines.append("- **Use C (composite)**: industry ETF timing + intra-industry stock picking combine productively.")
+    if (
+        metrics_c["sharpe"] > metrics_a["sharpe"]
+        and metrics_c["sharpe"] > sB_avg_sharpe
+    ):
+        lines.append(
+            "- **Use C (composite)**: industry ETF timing + intra-industry stock picking combine productively."
+        )
     elif metrics_a["sharpe"] > max(metrics_c["sharpe"], sB_avg_sharpe):
-        lines.append("- **Use A (pure ETF rotation)**: stock picking adds noise; ETF-level timing is the cleaner α source across these 6 industries.")
+        lines.append(
+            "- **Use A (pure ETF rotation)**: stock picking adds noise; ETF-level timing is the cleaner α source across these 6 industries."
+        )
     elif sB_avg_sharpe > metrics_a["sharpe"]:
-        lines.append("- **Use B per-industry where it wins** (see §3); drop the industry rotation step entirely for those industries.")
+        lines.append(
+            "- **Use B per-industry where it wins** (see §3); drop the industry rotation step entirely for those industries."
+        )
 
     return "\n".join(lines) + "\n"
 

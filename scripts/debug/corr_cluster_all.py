@@ -4,6 +4,7 @@
 用法:
     uv run python3 scripts/debug/corr_cluster_all.py [--limit N]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -73,7 +74,9 @@ def compute_corr_aligned(
         if (valid_per_factor >= 30).sum() < 2:
             continue
         df_d = pd.DataFrame(x.T, columns=names)
-        corr_d = df_d.corr(method="pearson").values  # rank 已算,pandas 自动 pairwise NaN
+        corr_d = df_d.corr(
+            method="pearson"
+        ).values  # rank 已算,pandas 自动 pairwise NaN
         finite = np.isfinite(corr_d)
         corr_sum = corr_sum + np.where(finite, corr_d, 0.0)
         cnt = cnt + finite.astype(int)
@@ -83,6 +86,7 @@ def compute_corr_aligned(
     np.fill_diagonal(corr, 1.0)
     corr = (corr + corr.T) / 2
     return names, corr
+
 
 OUT = Path("data_cache/temp/evaluation/full_scan_20260708/corr_cluster")
 P1_PATH = Path("data_cache/temp/evaluation/full_scan_20260708/results_p1.csv")
@@ -132,7 +136,9 @@ def main() -> None:
         sample_date_step=SAMPLE_DATE_STEP,
         sample_stocks=SAMPLE_STOCKS,
     )
-    print(f"[3/5] correlation matrix {len(names)}x{len(names)} in {time.time() - t0:.0f}s")
+    print(
+        f"[3/5] correlation matrix {len(names)}x{len(names)} in {time.time() - t0:.0f}s"
+    )
 
     np.savez(OUT / "corr_matrix.npz", names=np.array(names), corr=corr)
 
@@ -158,7 +164,7 @@ def main() -> None:
 
         rows = []
         for cid in sorted(set(labels)):
-            members = [n for n, l in zip(names, labels) if l == cid]
+            members = [n for n, l in zip(names, labels, strict=False) if l == cid]
             irs = p1_lookup.loc[members, "ic_ir"].abs()
             rep = irs.idxmax()
             rows.append(
@@ -205,11 +211,13 @@ def main() -> None:
             f.write(f"- Clusters @ |r|>={thr}: {df['cluster_id'].nunique()}\n")
         f.write("\n## Top 20 near-collinear pairs\n\n")
         f.write("| factor_a | factor_b | r |\n|---|---|---|\n")
-        f.writelines(f"| {row['factor_a']} | {row['factor_b']} | {row['r']:+.3f} |\n" for _, row in pairs_sorted.head(20).iterrows())
+        f.writelines(
+            f"| {row['factor_a']} | {row['factor_b']} | {row['r']:+.3f} |\n"
+            for _, row in pairs_sorted.head(20).iterrows()
+        )
 
     print(
-        f"[5/5] done → {OUT} | ENB={enb:.1f} | "
-        f"|r|>0.7: {n_gt_07} | |r|>0.9: {n_gt_09}"
+        f"[5/5] done → {OUT} | ENB={enb:.1f} | |r|>0.7: {n_gt_07} | |r|>0.9: {n_gt_09}"
     )
 
 

@@ -43,7 +43,7 @@ def _call_kwargs(
 
 
 def _normalize_ymd_col(df: pd.DataFrame, col: str) -> pd.DataFrame:
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if col in df.columns:
         df[col] = pd.to_datetime(df[col], format="%Y%m%d", errors="coerce").dt.strftime(
@@ -52,14 +52,14 @@ def _normalize_ymd_col(df: pd.DataFrame, col: str) -> pd.DataFrame:
     return df
 
 
-def _fetch_shareholder(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_shareholder(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.stk_holdernumber()（股东人数）。未经真实验证——字段名基于
     Tushare 官方文档：该端点实际只有 ts_code/ann_date/end_date/holder_num
@@ -72,30 +72,41 @@ def _fetch_shareholder(  # noqa: PLR0913
     按 symbol 分组对 num_shareholders 做 diff/pct_change 补算，不在这里算
     （Source 不做派生列计算）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.stk_holdernumber(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
         return pd.DataFrame()
-    col_map = {"ts_code": "symbol", "end_date": "report_date", "holder_num": "num_shareholders"}
+    col_map = {
+        "ts_code": "symbol",
+        "end_date": "report_date",
+        "holder_num": "num_shareholders",
+    }
     df = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
     df = _normalize_ymd_col(df, "report_date")
     df["_source"] = "tushare"
-    keep = ["symbol", "report_date", "num_shareholders", "num_shareholders_change", "num_shareholders_change_pct", "_source"]
+    keep = [
+        "symbol",
+        "report_date",
+        "num_shareholders",
+        "num_shareholders_change",
+        "num_shareholders_change_pct",
+        "_source",
+    ]
     for col in keep:
         if col not in df.columns:
             df[col] = pd.NA
     return df[keep]
 
 
-def _fetch_top10_float_shareholders(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_top10_float_shareholders(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.top10_floatholders()（前十大流通股东）。未经真实验证——字段名
     基于 Tushare 官方文档（ts_code/ann_date/end_date/holder_name/
@@ -108,7 +119,7 @@ def _fetch_top10_float_shareholders(  # noqa: PLR0913
     schemas/contracts/shareholder.py::_fill_shareholder_rank（transform）
     按 symbol+report_date 分组、按 holding_ratio 降序补算，不在这里算。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.top10_floatholders(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
@@ -123,21 +134,29 @@ def _fetch_top10_float_shareholders(  # noqa: PLR0913
     }
     df = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
     df = _normalize_ymd_col(df, "report_date")
-    keep = ["symbol", "report_date", "rank", "shareholder_name", "holding_shares", "holding_ratio", "change"]
+    keep = [
+        "symbol",
+        "report_date",
+        "rank",
+        "shareholder_name",
+        "holding_shares",
+        "holding_ratio",
+        "change",
+    ]
     for col in keep:
         if col not in df.columns:
             df[col] = pd.NA
     return df[keep]
 
 
-def _fetch_top_shareholders(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_top_shareholders(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.top10_holders()（前十大股东）。未经真实验证——字段名基于
     Tushare 官方文档（ts_code/ann_date/end_date/holder_name/hold_amount/
@@ -146,7 +165,7 @@ def _fetch_top_shareholders(  # noqa: PLR0913
 
     rank 同 top10_float_shareholders，由 transform 补算。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.top10_holders(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
@@ -164,8 +183,15 @@ def _fetch_top_shareholders(  # noqa: PLR0913
     df = _normalize_ymd_col(df, "report_date")
     df["_source"] = "tushare"
     keep = [
-        "symbol", "report_date", "rank", "shareholder_name", "holding_shares",
-        "holding_ratio", "change", "shareholder_type", "_source",
+        "symbol",
+        "report_date",
+        "rank",
+        "shareholder_name",
+        "holding_shares",
+        "holding_ratio",
+        "change",
+        "shareholder_type",
+        "_source",
     ]
     for col in keep:
         if col not in df.columns:

@@ -37,4 +37,5 @@ if HAS_NUMBA:
 else:
 
     def decay_linear_roll(arr: np.ndarray, window: int) -> np.ndarray:
-        raise RuntimeError("numba not installed")
+        msg = "numba not installed"
+        raise RuntimeError(msg)

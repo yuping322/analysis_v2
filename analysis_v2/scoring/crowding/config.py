@@ -45,8 +45,13 @@ class CrowdingConfig:
     style_regression_window: int = 60
     baseline_window: int = 252
 
-    region_smallcap_lowvol_factors: list[str] = field(default_factory=lambda: [
-        "v7_close_amount_neut", "csi500_v7_close_neut_vol",
-        "csi500_v7_ret_vwap_neut", "csi500_mcap",
-        "csi1000_mcap", "csi1000_anti_beta_market_corr",
-    ])
+    region_smallcap_lowvol_factors: list[str] = field(
+        default_factory=lambda: [
+            "v7_close_amount_neut",
+            "csi500_v7_close_neut_vol",
+            "csi500_v7_ret_vwap_neut",
+            "csi500_mcap",
+            "csi1000_mcap",
+            "csi1000_anti_beta_market_corr",
+        ]
+    )

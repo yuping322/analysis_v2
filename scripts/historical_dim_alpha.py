@@ -41,7 +41,11 @@ DIMENSION_PROXIES = {
         "weights": [-1.0],
     },
     "短线题材(Theme)": {
-        "cols": ["turnover_volatility", "average_share_turnover_quarterly", "money_flow_20"],
+        "cols": [
+            "turnover_volatility",
+            "average_share_turnover_quarterly",
+            "money_flow_20",
+        ],
         "direction": "long_hot_money",
         "weights": [0.3, 0.4, 0.3],
     },
@@ -56,7 +60,11 @@ DIMENSION_PROXIES = {
         "weights": [-1.0, -1.0, -1.0],
     },
     "会计质量(Accounting)": {
-        "cols": ["operating_profit_to_operating_revenue", "gross_profit_ttm", "profit_margin_ttm"],
+        "cols": [
+            "operating_profit_to_operating_revenue",
+            "gross_profit_ttm",
+            "profit_margin_ttm",
+        ],
         "direction": "long_quality",
         "weights": [1.0, 0.3, 0.3],
     },
@@ -76,25 +84,37 @@ DIMENSION_PROXIES = {
         "weights": [1.0, 1.0, 1.0],
     },
     "运营效率(Efficiency)": {
-        "cols": ["asset_turnover_ttm", "accounts_payable_turnover_rate", "fixed_assets_turnover_rate"],
+        "cols": [
+            "asset_turnover_ttm",
+            "accounts_payable_turnover_rate",
+            "fixed_assets_turnover_rate",
+        ],
         "direction": "long_efficient",
         "weights": [1.0, 1.0, 1.0],
     },
     "现金流质量(CashFlow)": {
-        "cols": ["net_operating_cash_flow_coverage", "net_operate_cash_flow_to_asset", "net_operate_cash_flow_to_total_liability"],
+        "cols": [
+            "net_operating_cash_flow_coverage",
+            "net_operate_cash_flow_to_asset",
+            "net_operate_cash_flow_to_total_liability",
+        ],
         "direction": "long_cashflow",
         "weights": [1.0, 1.0, 1.0],
     },
     "分析师预期(Analyst)": {
-        "cols": ["long_term_predicted_earnings_growth", "short_term_predicted_earnings_growth"],
+        "cols": [
+            "long_term_predicted_earnings_growth",
+            "short_term_predicted_earnings_growth",
+        ],
         "direction": "long_analyst_upgrade",
         "weights": [1.0, 1.0],
     },
 }
 
 
-def load_all_factors(factor_root: Path = Path("data_cache/ml_data/factors_all"),
-                     years: list[int] = None) -> pd.DataFrame:
+def load_all_factors(
+    factor_root: Path = Path("data_cache/ml_data/factors_all"), years: list[int] = None
+) -> pd.DataFrame:
     """加载所有年的因子数据, 合并为一个 DataFrame"""
     if years is None:
         years = [2024, 2025, 2026]
@@ -113,7 +133,10 @@ def load_all_factors(factor_root: Path = Path("data_cache/ml_data/factors_all"),
     t0 = time.time()
     for i, fpath in enumerate(all_files):
         if i % 50 == 0:
-            print(f"    [{i}/{len(all_files)}] 加载中... {time.time()-t0:.0f}s", flush=True)
+            print(
+                f"    [{i}/{len(all_files)}] 加载中... {time.time() - t0:.0f}s",
+                flush=True,
+            )
         try:
             df = pd.read_csv(fpath, low_memory=False)
             dfs.append(df)
@@ -122,7 +145,7 @@ def load_all_factors(factor_root: Path = Path("data_cache/ml_data/factors_all"),
     if not dfs:
         return pd.DataFrame()
     full = pd.concat(dfs, ignore_index=True)
-    print(f"  总行数: {len(full):,} ({time.time()-t0:.1f}s)")
+    print(f"  总行数: {len(full):,} ({time.time() - t0:.1f}s)")
     return full
 
 
@@ -148,8 +171,7 @@ def compute_dim_score(stock_df: pd.DataFrame, dim_name: str) -> pd.Series:
         z = z.clip(-3, 3)
         z_list.append(z)
     # 加权合成
-    score = sum(w * z for w, z in zip(weights, z_list)) / len(z_list)
-    return score
+    return sum(w * z for w, z in zip(weights, z_list, strict=False)) / len(z_list)
 
 
 def compute_daily_alphas(stock_df: pd.DataFrame, dim_names: list[str]) -> pd.DataFrame:
@@ -179,10 +201,19 @@ def compute_daily_alphas(stock_df: pd.DataFrame, dim_names: list[str]) -> pd.Dat
 
 def main():
     parser = argparse.ArgumentParser(description="历史维度 alpha 分析")
-    parser.add_argument("--data-dir", default="factors_all", choices=["factors_all", "factors"],
-                        help="数据目录: factors_all (全A, ~5000股/日) 或 factors (HS300, ~300股/日)")
-    parser.add_argument("--years", nargs="*", type=int, default=None,
-                        help="分析的年份, 默认: factors_all=2024-2026, factors=2020-2026")
+    parser.add_argument(
+        "--data-dir",
+        default="factors_all",
+        choices=["factors_all", "factors"],
+        help="数据目录: factors_all (全A, ~5000股/日) 或 factors (HS300, ~300股/日)",
+    )
+    parser.add_argument(
+        "--years",
+        nargs="*",
+        type=int,
+        default=None,
+        help="分析的年份, 默认: factors_all=2024-2026, factors=2020-2026",
+    )
     args = parser.parse_args()
 
     # 确定数据源和年份
@@ -223,7 +254,10 @@ def main():
     t0 = time.time()
     for i, (date, group) in enumerate(full.groupby("date")):
         if i % 30 == 0:
-            print(f"    [{i}/{full['date'].nunique()}] {date.date()}... ({time.time()-t0:.0f}s)", flush=True)
+            print(
+                f"    [{i}/{full['date'].nunique()}] {date.date()}... ({time.time() - t0:.0f}s)",
+                flush=True,
+            )
         alpha_row = compute_daily_alphas(group, dim_names)
         if not alpha_row.empty:
             alpha_row["date"] = date
@@ -246,7 +280,9 @@ def main():
     print("=" * 95)
 
     summary_rows = []
-    print(f"\n  {'维度':<24s} {'总月数':>6s} {'正alpha月':>10s} {'贡献率':>8s} {'累计alpha':>12s} {'最佳月份':>14s} {'最佳alpha':>10s}")
+    print(
+        f"\n  {'维度':<24s} {'总月数':>6s} {'正alpha月':>10s} {'贡献率':>8s} {'累计alpha':>12s} {'最佳月份':>14s} {'最佳alpha':>10s}"
+    )
     print("  " + "-" * 92)
     for dim in dim_names:
         if dim not in monthly_df.columns:
@@ -259,17 +295,21 @@ def main():
         cumulative_alpha = m.sum()
         best_month = m.idxmax()
         best_alpha = m.max()
-        summary_rows.append({
-            "维度": dim,
-            "总月数": len(m),
-            "正alpha月数": positive_months,
-            "贡献率": contribution_rate,
-            "累计alpha": cumulative_alpha,
-            "最佳月份": str(best_month),
-            "最佳alpha": best_alpha,
-        })
-        print(f"  {dim:<24s} {len(m):>6d} {positive_months:>10d} {contribution_rate:>7.1%} "
-              f"{cumulative_alpha:>+11.4f} {best_month!s:>14s} {best_alpha:>+9.4f}")
+        summary_rows.append(
+            {
+                "维度": dim,
+                "总月数": len(m),
+                "正alpha月数": positive_months,
+                "贡献率": contribution_rate,
+                "累计alpha": cumulative_alpha,
+                "最佳月份": str(best_month),
+                "最佳alpha": best_alpha,
+            }
+        )
+        print(
+            f"  {dim:<24s} {len(m):>6d} {positive_months:>10d} {contribution_rate:>7.1%} "
+            f"{cumulative_alpha:>+11.4f} {best_month!s:>14s} {best_alpha:>+9.4f}"
+        )
 
     summary_df = pd.DataFrame(summary_rows)
     print("\n  解读:")
@@ -282,7 +322,9 @@ def main():
     print("  Part 2 — 维度 × 月份 alpha 热力图 (行: 维度, 列: 月份, 值: 月度 alpha %)")
     print("=" * 95)
     print(f"\n  显示 {len(dim_names)} 维 × {len(monthly_df)} 月的矩阵")
-    print(f"\n  月份: {[str(m) for m in monthly_df.index[:5]]}...{[str(m) for m in monthly_df.index[-3:]]}")
+    print(
+        f"\n  月份: {[str(m) for m in monthly_df.index[:5]]}...{[str(m) for m in monthly_df.index[-3:]]}"
+    )
     print()
     # 表格化输出
     header = f"  {'维度':<22s}"
@@ -302,8 +344,8 @@ def main():
             else:
                 # 颜色标记: 正 alpha 红色, 负 alpha 蓝色 (实际无法上色, 用符号)
                 mark = "+" if v > 0 else "-"
-                row += f"{v*100:>+9.2f}"
-        row += f"{monthly_df[dim].sum()*100:>+9.2f}{(monthly_df[dim]>0).sum():>8d}"
+                row += f"{v * 100:>+9.2f}"
+        row += f"{monthly_df[dim].sum() * 100:>+9.2f}{(monthly_df[dim] > 0).sum():>8d}"
         print(row)
 
     # ── Step 6: 输出汇总 ──
@@ -323,6 +365,7 @@ def main():
     print("  - data_cache/temp/evaluation/market_analysis/historical_alpha_summary.csv")
     print("  - data_cache/temp/evaluation/market_analysis/historical_alpha_monthly.csv")
     print("  - data_cache/temp/evaluation/market_analysis/dim_daily_alpha.csv")
+
 
 if __name__ == "__main__":
     main()

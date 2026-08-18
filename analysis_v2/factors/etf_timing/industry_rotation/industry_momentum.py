@@ -12,7 +12,9 @@ from analysis_v2.factors.etf_timing._data_loader import load_industry_daily_pane
 
 def _load_industry_pivot(start: str, end: str) -> pd.DataFrame:
     """读 industry_daily, 转宽表 (date × industry_code), 值为 close。"""
-    df = load_industry_daily_panel(start, end, columns=["date", "industry_code", "close"])
+    df = load_industry_daily_panel(
+        start, end, columns=["date", "industry_code", "close"]
+    )
     if df.empty:
         return pd.DataFrame()
     df = df.drop_duplicates(subset=["date", "industry_code"])

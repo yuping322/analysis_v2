@@ -50,8 +50,14 @@ if TYPE_CHECKING:
 
 _TRADING_CALENDAR_COLUMNS = ["date", "is_trading_day", "fetch_date", "_source"]
 _MARGIN_TRADING_COLUMNS = [
-    "symbol", "date", "margin_balance", "margin_buy", "margin_repay",
-    "short_balance", "short_sell", "_source",
+    "symbol",
+    "date",
+    "margin_balance",
+    "margin_buy",
+    "margin_repay",
+    "short_balance",
+    "short_sell",
+    "_source",
 ]
 
 
@@ -75,13 +81,13 @@ def _call_kwargs(
     return kwargs
 
 
-def _fetch_trading_calendar(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固定签名
-    source: Any,  # noqa: ARG001 - 固定签名占位，交易日历不需要 source
+def _fetch_trading_calendar(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
-    symbols: Sequence[str] | None,  # noqa: ARG001 - 固定签名占位，全市场不按 symbol 过滤
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，交易日历没有复权概念
+    symbols: Sequence[str] | None,
+    adjust: str | None,
 ) -> pd.DataFrame:
     """全市场交易日历（上交所 SSE），不按 symbol 过滤。
 
@@ -94,7 +100,7 @@ def _fetch_trading_calendar(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的�
     真实调用验证过（2026-08-04）：`pro.trade_cal(exchange="SSE", ...)` 返回
     `exchange/cal_date/is_open/pretrade_date`，与下面的重命名假设一致。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     kwargs = _call_kwargs(start, end, symbols=None)
     kwargs.pop("ts_code", None)  # trade_cal 不支持 ts_code
@@ -109,13 +115,13 @@ def _fetch_trading_calendar(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的�
     return df[_TRADING_CALENDAR_COLUMNS]
 
 
-def _fetch_margin_trading(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固定签名
-    source: Any,  # noqa: ARG001 - 固定签名占位
+def _fetch_margin_trading(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None,  # noqa: ARG001 - 固定签名占位，融资融券没有复权概念
+    adjust: str | None,
 ) -> pd.DataFrame:
     """融资融券。旧 adapter 按单只股票调用 `pro.margin(ts_code=..., ...)`，
     返回字段按交易所汇总（`rzye/rzmre/rzche/rqyl/rqmc` 等），`exchange_id`
@@ -124,7 +130,7 @@ def _fetch_margin_trading(  # noqa: PLR0913 - 六参数是 FETCHERS 分发的固
     本次引入的新行为。`symbols` 逐个循环请求（与旧 adapter 单 symbol 签名
     一致），未做真实调用验证（见文件头注释，配额打满）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     if not symbols:
         return pd.DataFrame(columns=_MARGIN_TRADING_COLUMNS)

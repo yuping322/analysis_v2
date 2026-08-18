@@ -53,6 +53,7 @@ PASS_MIN_SPREAD_SHARPE = 0.8
 # 1. 数据加载
 # ═══════════════════════════════════════════════════════════════════
 
+
 def _norm_sym(s: str) -> str:
     s = s.strip().lower()
     m = {"sz": "XSHE", "sh": "XSHG", "bj": "XSSC"}
@@ -63,8 +64,11 @@ def _norm_sym(s: str) -> str:
 
 
 def load_ohlcv() -> dict[str, pd.DataFrame]:
-    dates = sorted(d.split("=")[1] for d in os.listdir(f"{DAILY_DIR}/stock_daily")
-                   if d.startswith("date=") and START <= d.split("=")[1] <= END)
+    dates = sorted(
+        d.split("=")[1]
+        for d in os.listdir(f"{DAILY_DIR}/stock_daily")
+        if d.startswith("date=") and START <= d.split("=")[1] <= END
+    )
     print(f"  日线: {len(dates)} 天")
     rows = []
     for dt in dates:
@@ -79,7 +83,9 @@ def load_ohlcv() -> dict[str, pd.DataFrame]:
     panels = {}
     for c in cols:
         if c in full.columns:
-            p = full.pivot_table(index="date", columns="symbol", values=c, aggfunc="first")
+            p = full.pivot_table(
+                index="date", columns="symbol", values=c, aggfunc="first"
+            )
             panels[c] = p.sort_index().astype(np.float64)
     common = sorted(set.intersection(*(set(p.columns) for p in panels.values())))
     for c in list(panels.keys()):
@@ -96,19 +102,36 @@ def load_precomputed() -> pd.DataFrame:
     while cur <= end:
         target.add(cur.strftime("%Y%m%d"))
         cur += timedelta(days=1)
-    cols = ["instrument", "trade_date", "close", "volume",
-            "future_return_1d", "is_suspended", "is_st",
-            "Price1M", "Rank1M", "Price1Y", "momentum",
-            "residual_volatility", "turnover_volatility",
-            "fifty_two_week_close_rank", "circulating_market_cap",
-            "market_cap"]
-    rows = [pd.read_csv(f, usecols=lambda c: c in cols)
-            for f in files if f.stem.replace("factors_", "") in target]
+    cols = [
+        "instrument",
+        "trade_date",
+        "close",
+        "volume",
+        "future_return_1d",
+        "is_suspended",
+        "is_st",
+        "Price1M",
+        "Rank1M",
+        "Price1Y",
+        "momentum",
+        "residual_volatility",
+        "turnover_volatility",
+        "fifty_two_week_close_rank",
+        "circulating_market_cap",
+        "market_cap",
+    ]
+    rows = [
+        pd.read_csv(f, usecols=lambda c: c in cols)
+        for f in files
+        if f.stem.replace("factors_", "") in target
+    ]
     full = pd.concat(rows, ignore_index=True)
     full.columns = [c.lower() for c in full.columns]
     full["instrument"] = full["instrument"].str.upper().str.strip()
     full["trade_date"] = pd.to_datetime(full["trade_date"])
-    full = full.drop_duplicates(subset=["trade_date", "instrument"]).set_index(["trade_date", "instrument"])
+    full = full.drop_duplicates(subset=["trade_date", "instrument"]).set_index(
+        ["trade_date", "instrument"]
+    )
     n = full.index.get_level_values(0).nunique()
     print(f"  预计算因子: {len(full)} 行, {n} 天")
     return full
@@ -120,8 +143,11 @@ def load_money_flow() -> pd.DataFrame:
     if not os.path.isdir(mf_dir):
         print("  资金流: 无数据")
         return pd.DataFrame()
-    dates = sorted(d.split("=")[1] for d in os.listdir(mf_dir)
-                   if d.startswith("date=") and START <= d.split("=")[1] <= END)
+    dates = sorted(
+        d.split("=")[1]
+        for d in os.listdir(mf_dir)
+        if d.startswith("date=") and START <= d.split("=")[1] <= END
+    )
     rows = []
     for dt in dates:
         try:
@@ -140,6 +166,7 @@ def load_money_flow() -> pd.DataFrame:
 # 2. 因子计算
 # ═══════════════════════════════════════════════════════════════════
 
+
 def _zs(df: pd.DataFrame) -> pd.DataFrame:
     """滚动截面 z-score (每天独立标准化)"""
     if isinstance(df, pd.Series):
@@ -154,21 +181,32 @@ def _rank_pct(df: pd.DataFrame) -> pd.DataFrame:
     return df.rank(axis=1, pct=True)
 
 
-def compute_factors(ohlcv: dict[str, pd.DataFrame], pre: pd.DataFrame,
-                    mf: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def compute_factors(
+    ohlcv: dict[str, pd.DataFrame], pre: pd.DataFrame, mf: pd.DataFrame
+) -> dict[str, pd.DataFrame]:
     """计算所有待验证因子"""
-    o, h, l, c, v = ohlcv["open"], ohlcv["high"], ohlcv["low"], ohlcv["close"], ohlcv["volume"]
+    o, h, l, c, v = (
+        ohlcv["open"],
+        ohlcv["high"],
+        ohlcv["low"],
+        ohlcv["close"],
+        ohlcv["volume"],
+    )
     eps = 1e-10
     fwd1 = pre["future_return_1d"].unstack("instrument")
     fwd1 = fwd1.reindex(columns=c.columns)
 
     # 过滤: 移除 ST/停牌
-    suspended = pre["is_suspended"].unstack("instrument").reindex(columns=c.columns).fillna(0)
+    suspended = (
+        pre["is_suspended"].unstack("instrument").reindex(columns=c.columns).fillna(0)
+    )
     is_st = pre["is_st"].unstack("instrument").reindex(columns=c.columns).fillna(0)
     valid_mask = (suspended == 0) & (is_st == 0)
 
     # 市值
-    mcap = pre["circulating_market_cap"].unstack("instrument").reindex(columns=c.columns)
+    mcap = (
+        pre["circulating_market_cap"].unstack("instrument").reindex(columns=c.columns)
+    )
 
     factors = {}
 
@@ -176,13 +214,24 @@ def compute_factors(ohlcv: dict[str, pd.DataFrame], pre: pd.DataFrame,
     # F1: 对手盘资金流因子 (使用分级资金数据)
     # ═══════════════════════════════════════════════════════════════
     if not mf.empty and "net_inflow" in mf.columns:
-        net = mf.pivot_table(index="date", columns="symbol", values="net_inflow", aggfunc="first")
+        net = mf.pivot_table(
+            index="date", columns="symbol", values="net_inflow", aggfunc="first"
+        )
         net = net.reindex(columns=c.columns).astype(np.float64)
-        slarge = mf.pivot_table(index="date", columns="symbol", values="super_large_net_inflow", aggfunc="first")
+        slarge = mf.pivot_table(
+            index="date",
+            columns="symbol",
+            values="super_large_net_inflow",
+            aggfunc="first",
+        )
         slarge = slarge.reindex(columns=c.columns).astype(np.float64)
-        large = mf.pivot_table(index="date", columns="symbol", values="large_net_inflow", aggfunc="first")
+        large = mf.pivot_table(
+            index="date", columns="symbol", values="large_net_inflow", aggfunc="first"
+        )
         large = large.reindex(columns=c.columns).astype(np.float64)
-        retail = mf.pivot_table(index="date", columns="symbol", values="small_net_inflow", aggfunc="first")
+        retail = mf.pivot_table(
+            index="date", columns="symbol", values="small_net_inflow", aggfunc="first"
+        )
         retail = retail.reindex(columns=c.columns).astype(np.float64)
 
         # 聪明钱 = 超大单 + 大单净流入 (机构/游资)
@@ -225,8 +274,8 @@ def compute_factors(ohlcv: dict[str, pd.DataFrame], pre: pd.DataFrame,
     ema12 = c.ewm(span=12, min_periods=6, adjust=False).mean()
     ema26 = c.ewm(span=26, min_periods=13, adjust=False).mean()
     gap = ema12 - ema26
-    gv = gap.diff()          # 变化速度
-    ga = gv.diff()           # 变化加速度
+    gv = gap.diff()  # 变化速度
+    ga = gv.diff()  # 变化加速度
     # 收敛速度: 加速度为正且 gap 在缩小中
     ma_conv = -(gv * ga) / (gap.rolling(20).std(ddof=0) + eps)
     factors["F3_ma_convergence"] = _zs(ma_conv)
@@ -246,9 +295,13 @@ def compute_factors(ohlcv: dict[str, pd.DataFrame], pre: pd.DataFrame,
     # 偏度: 正偏=连续上涨(过热), 负偏=连续下跌(恐慌)
     skew = ret.rolling(20, min_periods=10).skew()
 
-    f4 = (vol_div.rank(pct=True, axis=1) - 0.5
-          + ampl_extreme - 0.5
-          - skew.rank(pct=True, axis=1).add(0.5))
+    f4 = (
+        vol_div.rank(pct=True, axis=1)
+        - 0.5
+        + ampl_extreme
+        - 0.5
+        - skew.rank(pct=True, axis=1).add(0.5)
+    )
     f4 = _zs(f4)
     factors["F4_sentiment_reversal"] = f4
 
@@ -267,7 +320,7 @@ def compute_factors(ohlcv: dict[str, pd.DataFrame], pre: pd.DataFrame,
     # F6: RSI(2) 卖空信号 + 成交量确认
     vol_ma20 = v.rolling(20, min_periods=5).mean()
     vol_ok = v > vol_ma20 * 0.8
-    rsi2_sell_vol = (-(rsi2 > 0.85).astype(float) * vol_ok.astype(float))
+    rsi2_sell_vol = -(rsi2 > 0.85).astype(float) * vol_ok.astype(float)
     factors["F6_rsi2_sell_vol"] = _zs(rsi2_sell_vol)
 
     # ═══════════════════════════════════════════════════════════════
@@ -286,6 +339,7 @@ def compute_factors(ohlcv: dict[str, pd.DataFrame], pre: pd.DataFrame,
 # ═══════════════════════════════════════════════════════════════════
 # 3. 验证
 # ═══════════════════════════════════════════════════════════════════
+
 
 def rank_ic_panel(factor: pd.DataFrame, fwd_ret: pd.DataFrame, max_lag=5):
     """每日 RankIC 及多期 IC 衰减"""
@@ -322,7 +376,9 @@ def long_short_spread(factor: pd.DataFrame, fwd_ret: pd.DataFrame, nq=5):
     groups = {}
     for i in range(1, nq + 1):
         lo, hi = (i - 1) * qsize, i * qsize
-        mask = (factor.rank(axis=1, pct=True) > lo) & (factor.rank(axis=1, pct=True) <= hi)
+        mask = (factor.rank(axis=1, pct=True) > lo) & (
+            factor.rank(axis=1, pct=True) <= hi
+        )
         groups[f"Q{i}"] = fwd_ret.where(mask).mean(axis=1)
 
     spread = groups["Q5"] - groups["Q1"]
@@ -334,12 +390,19 @@ def long_short_spread(factor: pd.DataFrame, fwd_ret: pd.DataFrame, nq=5):
     # 单调性: Q1→Q5 日收益递增天数占比
     cols = [groups[f"Q{i}"] for i in range(1, nq + 1)]
     daily_m = pd.concat(cols, axis=1)
-    mono = sum(1 for _, r in daily_m.iterrows()
-               if r.notna().sum() >= nq and all(r.iloc[i] <= r.iloc[i + 1] for i in range(nq - 1)))
+    mono = sum(
+        1
+        for _, r in daily_m.iterrows()
+        if r.notna().sum() >= nq
+        and all(r.iloc[i] <= r.iloc[i + 1] for i in range(nq - 1))
+    )
     total = daily_m.notna().all(axis=1).sum()
 
     # 分组均值 (key 用 Q1_mean 格式)
-    qmeans = {f"Q{i}_mean": float(g.mean()) for i, (k, g) in enumerate(sorted(groups.items()), 1)}
+    qmeans = {
+        f"Q{i}_mean": float(g.mean())
+        for i, (k, g) in enumerate(sorted(groups.items()), 1)
+    }
 
     return {
         "spread_mean": sp_mean,
@@ -369,9 +432,14 @@ def orthogonality(new_factors: dict, pre: pd.DataFrame):
                 if m.sum() < 30:
                     continue
                 corrs.append(fv[m].corr(ev[m]))
-            rows.append({"factor": fname, "existing": ex,
-                         "avg_corr": float(np.mean(corrs)) if corrs else 0,
-                         "max_abs": float(np.max(np.abs(corrs))) if corrs else 0})
+            rows.append(
+                {
+                    "factor": fname,
+                    "existing": ex,
+                    "avg_corr": float(np.mean(corrs)) if corrs else 0,
+                    "max_abs": float(np.max(np.abs(corrs))) if corrs else 0,
+                }
+            )
     return pd.DataFrame(rows)
 
 
@@ -390,7 +458,11 @@ def run_validation(factors: dict, fwd1: pd.DataFrame):
 
         # 最优持有期
         ic_vals = [r[f"ic_{lag}d"] for lag in range(1, 6)]
-        best = int(np.argmax(np.abs([v for v in ic_vals if not np.isnan(v)]))) + 1 if any(not np.isnan(v) for v in ic_vals) else 1
+        best = (
+            int(np.argmax(np.abs([v for v in ic_vals if not np.isnan(v)]))) + 1
+            if any(not np.isnan(v) for v in ic_vals)
+            else 1
+        )
         r["best_lag"] = best
 
         # 多空分组 (使用最优持有期)
@@ -414,7 +486,9 @@ def run_validation(factors: dict, fwd1: pd.DataFrame):
         else:
             verdicts.append("IC_INSUFF")
 
-        sharpe_ok = r["spread_sharpe"] >= PASS_MIN_SPREAD_SHARPE and r["spread_tstat"] > 0
+        sharpe_ok = (
+            r["spread_sharpe"] >= PASS_MIN_SPREAD_SHARPE and r["spread_tstat"] > 0
+        )
         verdicts.append("LS_PASS" if sharpe_ok else "LS_FAIL")
 
         r["verdict"] = "PASS" if all("FAIL" not in v for v in verdicts) else "FAIL"
@@ -427,6 +501,7 @@ def run_validation(factors: dict, fwd1: pd.DataFrame):
 # ═══════════════════════════════════════════════════════════════════
 # 4. 主流程 & 报告
 # ═══════════════════════════════════════════════════════════════════
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -465,18 +540,22 @@ def main():
     print(sep)
     for r in results:
         fn = r["factor"][:24]
+
         def _fmt(v, fmt=".2f", na=" N/A"):
             return f"{v:{fmt}}" if not (isinstance(v, float) and np.isnan(v)) else na
-        ic1 = _fmt(r['ic_1d']*100, "6.2f") + "%"
-        t1 = _fmt(r['t_1d'], "5.2f")
-        ic3 = _fmt(r['ic_3d']*100, "6.2f") + "%"
-        ic5 = _fmt(r['ic_5d']*100, "6.2f") + "%"
-        bl = str(r['best_lag'])
-        sp = _fmt(r['spread_mean']*100, "7.3f") + "%"
-        sh = _fmt(r['spread_sharpe'], "6.2f")
-        mo = _fmt(r['monotonic_ratio'], "4.2f")
+
+        ic1 = _fmt(r["ic_1d"] * 100, "6.2f") + "%"
+        t1 = _fmt(r["t_1d"], "5.2f")
+        ic3 = _fmt(r["ic_3d"] * 100, "6.2f") + "%"
+        ic5 = _fmt(r["ic_5d"] * 100, "6.2f") + "%"
+        bl = str(r["best_lag"])
+        sp = _fmt(r["spread_mean"] * 100, "7.3f") + "%"
+        sh = _fmt(r["spread_sharpe"], "6.2f")
+        mo = _fmt(r["monotonic_ratio"], "4.2f")
         vd = r["verdict"]
-        print(f"{fn:<26} {ic1:>8} {t1:>6} {ic3:>8} {ic5:>8} {bl:>5} {sp:>9} {sh:>7} {mo:>5}  {vd}")
+        print(
+            f"{fn:<26} {ic1:>8} {t1:>6} {ic3:>8} {ic5:>8} {bl:>5} {sp:>9} {sh:>7} {mo:>5}  {vd}"
+        )
     print(sep)
 
     # 正交性摘要
@@ -485,7 +564,9 @@ def main():
         for fname in sorted(ortho["factor"].unique()):
             sub = ortho[ortho["factor"] == fname]
             max_c = sub["max_abs"].max()
-            details = "  ".join(f"{r['existing']}:{r['avg_corr']:.2f}" for _, r in sub.iterrows())
+            details = "  ".join(
+                f"{r['existing']}:{r['avg_corr']:.2f}" for _, r in sub.iterrows()
+            )
             ok = "✅" if max_c < 0.3 else "⚠️"
             print(f"  {ok} {fname:<24}: max|ρ|={max_c:.2f}  ({details})")
 
@@ -495,15 +576,15 @@ def main():
         vals = []
         for i in range(1, 6):
             v = r.get(f"Q{i}_mean", np.nan)
-            vals.append(f"{v*10000:.1f}" if not np.isnan(v) else "N/A")
+            vals.append(f"{v * 10000:.1f}" if not np.isnan(v) else "N/A")
         qs = "  ".join(vals)
         print(f"  {r['factor']:<24}: {qs}")
 
     # 统计
     passed = sum(1 for r in results if r["verdict"] == "PASS")
-    print(f"\n{'='*70}")
+    print(f"\n{'=' * 70}")
     print(f"结果: {passed}/{len(results)} 通过")
-    print(f"{'='*70}")
+    print(f"{'=' * 70}")
     for r in results:
         icon = "✅" if r["verdict"] == "PASS" else "❌"
         print(f"  {icon} {r['factor']:<24}: {r['details']}")

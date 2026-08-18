@@ -48,14 +48,14 @@ def _call_kwargs(
     return kwargs
 
 
-def _fetch_equity_pledge(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_equity_pledge(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.pledge_detail() —— 与 stock_pledge_detail 同一个端点。
 
@@ -69,7 +69,7 @@ def _fetch_equity_pledge(  # noqa: PLR0913
     字段，stock_pledge_detail 不需要所以旧 col_map 没有覆盖，本次按 Tushare
     文档字段含义外推，未做真实验证）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.pledge_detail(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
@@ -89,20 +89,26 @@ def _fetch_equity_pledge(  # noqa: PLR0913
     ).dt.strftime("%Y-%m-%d")
     df["_source"] = "tushare"
     keep = [
-        "symbol", "announce_date", "pledgor", "pledgee", "pledge_shares",
-        "pledge_ratio", "total_pledge_ratio", "_source",
+        "symbol",
+        "announce_date",
+        "pledgor",
+        "pledgee",
+        "pledge_shares",
+        "pledge_ratio",
+        "total_pledge_ratio",
+        "_source",
     ]
     return df[[c for c in keep if c in df.columns]]
 
 
-def _fetch_goodwill(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_goodwill(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.fina_indicator() —— 旧 adapter（get_goodwill_data,
     tushare_adapter.py:1871）就是这么取的，本函数原样复用其端点选择。
@@ -116,7 +122,7 @@ def _fetch_goodwill(  # noqa: PLR0913
     schema 需要的列名映射，并在此明确标注这个疑点，不擅自换成
     balancesheet()（那会是没有旧代码依据的新猜测）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.fina_indicator(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
@@ -134,28 +140,35 @@ def _fetch_goodwill(  # noqa: PLR0913
         df["report_date"], format="%Y%m%d", errors="coerce"
     ).dt.strftime("%Y-%m-%d")
     df["_source"] = "tushare"
-    keep = ["symbol", "report_date", "goodwill", "goodwill_impairment", "net_profit", "_source"]
+    keep = [
+        "symbol",
+        "report_date",
+        "goodwill",
+        "goodwill_impairment",
+        "net_profit",
+        "_source",
+    ]
     for col in keep:
         if col not in df.columns:
             df[col] = pd.NA
     return df[keep]
 
 
-def _fetch_institutional_research(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_institutional_research(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.stk_surv()（机构调研）。未经真实验证——字段名基于 Tushare 官方
     文档（ts_code/surv_date/fund_visitors/rece_org/content 等），旧 adapter
     （get_institutional_research, tushare_adapter.py:1979）只做了日期列
     归一，没有把 rece_org/fund_visitors/content 映射到 schema 字段。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.stk_surv(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
@@ -173,28 +186,35 @@ def _fetch_institutional_research(  # noqa: PLR0913
             df["survey_date"], format="%Y%m%d", errors="coerce"
         ).dt.strftime("%Y-%m-%d")
     df["_source"] = "tushare"
-    keep = ["symbol", "survey_date", "institution", "num_participants", "summary", "_source"]
+    keep = [
+        "symbol",
+        "survey_date",
+        "institution",
+        "num_participants",
+        "summary",
+        "_source",
+    ]
     for col in keep:
         if col not in df.columns:
             df[col] = pd.NA
     return df[keep]
 
 
-def _fetch_performance_express(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_performance_express(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.express()（业绩快报）。未经真实验证——字段名基于 Tushare 官方
     文档（ts_code/ann_date/end_date/revenue/n_income/diluted_eps/
     diluted_roe 等）。旧 adapter（get_performance_express,
     tushare_adapter.py:1953）只做了日期列归一。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.express(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
@@ -215,8 +235,14 @@ def _fetch_performance_express(  # noqa: PLR0913
         ).dt.strftime("%Y-%m-%d")
     df["_source"] = "tushare"
     keep = [
-        "symbol", "announce_date", "period", "operating_revenue", "net_profit",
-        "eps", "roe", "_source",
+        "symbol",
+        "announce_date",
+        "period",
+        "operating_revenue",
+        "net_profit",
+        "eps",
+        "roe",
+        "_source",
     ]
     for col in keep:
         if col not in df.columns:
@@ -224,21 +250,21 @@ def _fetch_performance_express(  # noqa: PLR0913
     return df[keep]
 
 
-def _fetch_performance_forecast(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_performance_forecast(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.forecast()（业绩预告）。未经真实验证——字段名基于 Tushare 官方
     文档（ts_code/ann_date/end_date/type/net_profit_min/net_profit_max/
     p_change_min/p_change_max 等）。旧 adapter（get_performance_forecast,
     tushare_adapter.py:1927）只做了日期列归一。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.forecast(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
@@ -260,8 +286,15 @@ def _fetch_performance_forecast(  # noqa: PLR0913
         ).dt.strftime("%Y-%m-%d")
     df["_source"] = "tushare"
     keep = [
-        "symbol", "announce_date", "period", "forecast_type", "net_profit_lower",
-        "net_profit_upper", "change_ratio_lower", "change_ratio_upper", "_source",
+        "symbol",
+        "announce_date",
+        "period",
+        "forecast_type",
+        "net_profit_lower",
+        "net_profit_upper",
+        "change_ratio_lower",
+        "change_ratio_upper",
+        "_source",
     ]
     for col in keep:
         if col not in df.columns:
@@ -269,21 +302,21 @@ def _fetch_performance_forecast(  # noqa: PLR0913
     return df[keep]
 
 
-def _fetch_repurchase(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_repurchase(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.repurchase()（股票回购）。未经真实验证——字段名基于 Tushare
     官方文档（ts_code/ann_date/vol/amount/high_limit/low_limit/proc）。
     旧 adapter（get_repurchase_data, tushare_adapter.py:1901）只做了日期列
     归一。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.repurchase(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
@@ -304,8 +337,14 @@ def _fetch_repurchase(  # noqa: PLR0913
         ).dt.strftime("%Y-%m-%d")
     df["_source"] = "tushare"
     keep = [
-        "symbol", "announce_date", "repurchase_shares", "repurchase_amount",
-        "price_low", "price_high", "status", "_source",
+        "symbol",
+        "announce_date",
+        "repurchase_shares",
+        "repurchase_amount",
+        "price_low",
+        "price_high",
+        "status",
+        "_source",
     ]
     for col in keep:
         if col not in df.columns:
@@ -313,14 +352,14 @@ def _fetch_repurchase(  # noqa: PLR0913
     return df[keep]
 
 
-def _fetch_restricted_release(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_restricted_release(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.share_float()（限售股解禁）。未经真实验证——字段名基于 Tushare
     官方文档（ts_code/ann_date/float_date/float_share/float_ratio/
@@ -335,7 +374,7 @@ def _fetch_restricted_release(  # noqa: PLR0913
     release_market_value（解禁市值）没有对应的原始字段，schema 里留空
     （已知缺口，同 market_data 域 amplitude/turnover_rate 的处理方式）。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.share_float(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
@@ -353,8 +392,12 @@ def _fetch_restricted_release(  # noqa: PLR0913
         ).dt.strftime("%Y-%m-%d")
     df["_source"] = "tushare"
     keep = [
-        "symbol", "release_date", "release_shares", "release_ratio",
-        "release_market_value", "_source",
+        "symbol",
+        "release_date",
+        "release_shares",
+        "release_ratio",
+        "release_market_value",
+        "_source",
     ]
     for col in keep:
         if col not in df.columns:
@@ -362,21 +405,21 @@ def _fetch_restricted_release(  # noqa: PLR0913
     return df[keep]
 
 
-def _fetch_stock_pledge_detail(  # noqa: PLR0913
-    source: Any,  # noqa: ARG001
+def _fetch_stock_pledge_detail(
+    source: Any,
     pro: Any,
     start: str | None,
     end: str | None,
     symbols: Sequence[str] | None,
-    adjust: str | None = None,  # noqa: ARG001
-    manager: Any = None,  # noqa: ARG001
+    adjust: str | None = None,
+    manager: Any = None,
 ) -> pd.DataFrame:
     """pro.pledge_detail()。col_map 直接取自旧 adapter 的
     get_pledge_detail()（tushare_adapter.py:3959），那份映射本身就写得很
     完整、有真实字段注释，可信度高于本文件其它函数——但本轮同样因 IP 配额
     没能重新用真实数据核对。
     """
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     raw = pro.pledge_detail(**_call_kwargs(start, end, symbols))
     if raw is None or raw.empty:
@@ -398,8 +441,14 @@ def _fetch_stock_pledge_detail(  # noqa: PLR0913
     ).dt.strftime("%Y-%m-%d")
     df = df.dropna(subset=["announce_date"])
     keep = [
-        "symbol", "announce_date", "pledgor", "pledgee", "pledge_shares",
-        "pledge_ratio", "total_shares_pledged", "total_shares",
+        "symbol",
+        "announce_date",
+        "pledgor",
+        "pledgee",
+        "pledge_shares",
+        "pledge_ratio",
+        "total_shares_pledged",
+        "total_shares",
     ]
     for col in keep:
         if col not in df.columns:

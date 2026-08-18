@@ -73,8 +73,7 @@ def load_daily_returns(start: str, end: str) -> pd.DataFrame:
     from analysis_v2.core import FactorCache
 
     cache = FactorCache()
-    returns = cache.daily_returns(start, end)
-    return returns
+    return cache.daily_returns(start, end)
 
 
 def compute_forward_returns(
@@ -147,8 +146,11 @@ def load_factors_dateby_date(
 
             # Only check parquet files that contain our factors
             candidates: dict[str, list[str]] = {}
-            remaining = [f for f in factors if f not in factor_data.get("", {})
-                         or date_str not in factor_data[f]]
+            remaining = [
+                f
+                for f in factors
+                if f not in factor_data.get("", {}) or date_str not in factor_data[f]
+            ]
 
             # Actually, let's check all files that might have our factors
             for pfile_path in date_dir.glob("*.parquet"):
@@ -180,7 +182,7 @@ def load_factors_dateby_date(
                     if vals.empty:
                         continue
                     factor_data[factor][date_str] = dict(
-                        zip(vals["symbol"].values, vals[factor].values)
+                        zip(vals["symbol"].values, vals[factor].values, strict=False)
                     )
                     factor_dates[factor] += 1
 
@@ -272,7 +274,9 @@ def read_factor_list(filepath: Path) -> list[str]:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--group", choices=["0.2","0.3","0.4","0.5","0.6","0.7","0.8","0.9","all"], default="all"
+        "--group",
+        choices=["0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "all"],
+        default="all",
     )
     parser.add_argument("--start", default="2025-07-01")
     parser.add_argument("--end", default="2026-07-01")
@@ -284,17 +288,17 @@ def main():
     # Auto-detect all dedup group files in the directory
     groups: dict[str, Path] = {}
     for f in sorted(DEDUP_DIR.iterdir()):
-        if f.is_dir() or not f.name.endswith('.txt'):
+        if f.is_dir() or not f.name.endswith(".txt"):
             continue
-        if f.name == 'strict_t0.3.txt':
-            groups['0.3'] = f
-        elif f.name == 'moderate_t0.5.txt':
-            groups['0.5'] = f
-        elif f.name == 'mild_t0.7.txt':
-            groups['0.7'] = f
-        elif f.name.startswith('t') and f.name.endswith('.txt'):
+        if f.name == "strict_t0.3.txt":
+            groups["0.3"] = f
+        elif f.name == "moderate_t0.5.txt":
+            groups["0.5"] = f
+        elif f.name == "mild_t0.7.txt":
+            groups["0.7"] = f
+        elif f.name.startswith("t") and f.name.endswith(".txt"):
             thr = f.name[1:-4]
-            if thr.startswith('0'):
+            if thr.startswith("0"):
                 groups[thr] = f
     groups = dict(sorted(groups.items(), key=lambda x: float(x[0])))
     print(f"Detected {len(groups)} dedup groups: {list(groups.keys())}")

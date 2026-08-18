@@ -45,7 +45,8 @@ def test_no_ready_strategy_without_valid_certificate(deploy_gate):
     certificate JSON lands under ``data_cache/strategy_certificates/``.
     """
     ready_names = [
-        name for name, meta in ALL_STRATEGIES.items()
+        name
+        for name, meta in ALL_STRATEGIES.items()
         if get_production_status(meta) == PRODUCTION_STATUS_READY
     ]
 
@@ -60,15 +61,12 @@ def test_no_ready_strategy_without_valid_certificate(deploy_gate):
         meta = ALL_STRATEGIES[name]
         result = deploy_gate.check(meta)
         if not result.passed:
-            failures.append(
-                f"{name}: " + "; ".join(result.failures)
-            )
+            failures.append(f"{name}: " + "; ".join(result.failures))
         elif result.cert is None:
             failures.append(f"{name}: certificate parsed but cert field is None")
 
     assert not failures, (
         "The following strategies are marked 'ready' but fail the OOS "
         "deploy gate. Generate certificates with "
-        "'analysis-v2 strategy certify <name>'.\n\n"
-        + "\n".join(failures)
+        "'analysis-v2 strategy certify <name>'.\n\n" + "\n".join(failures)
     )

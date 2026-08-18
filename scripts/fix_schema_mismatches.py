@@ -29,7 +29,9 @@ from analysis_v2.data.context import DataSourceContext
 from analysis_v2.data_download.normalizers import DataNormalizer, _to_storage_symbol
 from analysis_v2.schemas import TABLES, get_table_schema
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 ds = DataSourceContext.get_data_source()
@@ -100,9 +102,15 @@ def fix_finance_table(table_name: str):
     logger.info(f"FIX: {table_name}")
 
     # Get a list of stocks to re-download
-    symbol_file = Path(__file__).parent.parent / "analysis_v2" / "core" / "all_symbols.txt"
+    symbol_file = (
+        Path(__file__).parent.parent / "analysis_v2" / "core" / "all_symbols.txt"
+    )
     if symbol_file.exists():
-        symbols = [s.strip() for s in symbol_file.read_text().splitlines() if s.strip() and not s.startswith("#")]
+        symbols = [
+            s.strip()
+            for s in symbol_file.read_text().splitlines()
+            if s.strip() and not s.startswith("#")
+        ]
     else:
         symbols = ["000001.SZ", "000002.SZ", "600000.SH", "600519.SH", "002415.SZ"]
 
@@ -112,7 +120,7 @@ def fix_finance_table(table_name: str):
     total_rows = 0
     try:
         for i in range(0, len(test_symbols), 50):
-            batch = test_symbols[i:i+50]
+            batch = test_symbols[i : i + 50]
             raw = ds.get_financial(batch, table_name.replace("financial_", ""))
 
             if raw is None or raw.empty:
@@ -141,7 +149,7 @@ def fix_finance_table(table_name: str):
                 manager.upsert_write(table_name, group, partition_value=pv)
 
             total_rows += len(norm)
-            logger.info(f"  Batch {i//50 + 1}: {len(norm)} rows")
+            logger.info(f"  Batch {i // 50 + 1}: {len(norm)} rows")
             time.sleep(0.5)  # rate limit
 
         logger.info(f"  ✅ {table_name} fixed: {total_rows} total rows")
@@ -156,9 +164,15 @@ def fix_top10_float_shareholders():
     logger.info("=" * 60)
     logger.info("FIX: top10_float_shareholders")
 
-    symbol_file = Path(__file__).parent.parent / "analysis_v2" / "core" / "all_symbols.txt"
+    symbol_file = (
+        Path(__file__).parent.parent / "analysis_v2" / "core" / "all_symbols.txt"
+    )
     if symbol_file.exists():
-        symbols = [s.strip() for s in symbol_file.read_text().splitlines() if s.strip() and not s.startswith("#")]
+        symbols = [
+            s.strip()
+            for s in symbol_file.read_text().splitlines()
+            if s.strip() and not s.startswith("#")
+        ]
     else:
         symbols = ["000001.SZ", "000002.SZ", "600000.SH"]
 
@@ -167,7 +181,7 @@ def fix_top10_float_shareholders():
 
     try:
         for i in range(0, len(test_symbols), 50):
-            batch = test_symbols[i:i+50]
+            batch = test_symbols[i : i + 50]
             raw = ds.get_top10_float_shareholders(batch)
 
             if raw is None or raw.empty:
@@ -191,10 +205,12 @@ def fix_top10_float_shareholders():
 
             for rpt_date, group in norm.groupby("report_date"):
                 pv = str(pd.Timestamp(rpt_date).date())
-                manager.upsert_write("top10_float_shareholders", group, partition_value=pv)
+                manager.upsert_write(
+                    "top10_float_shareholders", group, partition_value=pv
+                )
 
             total_rows += len(norm)
-            logger.info(f"  Batch {i//50 + 1}: {len(norm)} rows")
+            logger.info(f"  Batch {i // 50 + 1}: {len(norm)} rows")
             time.sleep(0.3)
 
         logger.info(f"  ✅ top10_float_shareholders fixed: {total_rows} total rows")

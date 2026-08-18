@@ -107,9 +107,7 @@ class WeightComposeSpec:
             try:
                 window = int(params_str)
             except ValueError as e:
-                raise ValueError(
-                    f"无法解析 weight_compose 形参 {s!r}: {e}"
-                ) from e
+                raise ValueError(f"无法解析 weight_compose 形参 {s!r}: {e}") from e
             if base not in VALID_WEIGHT_COMPOSE_OPS:
                 raise ValueError(
                     f"unknown weight_compose op {base!r}; "
@@ -119,8 +117,7 @@ class WeightComposeSpec:
         s = s.strip()
         if s not in VALID_WEIGHT_COMPOSE_OPS:
             raise ValueError(
-                f"unknown weight_compose op {s!r}; "
-                f"valid: {VALID_WEIGHT_COMPOSE_OPS}"
+                f"unknown weight_compose op {s!r}; valid: {VALID_WEIGHT_COMPOSE_OPS}"
             )
         return cls(op=s)
 
@@ -195,16 +192,22 @@ class StrategyMeta:
                 f"min_factors_required must be >= 1, got {self.min_factors_required}"
             )
         if not isinstance(self.weight_compose, WeightComposeSpec):
-            raise TypeError(
+            msg = (
                 "weight_compose must be a WeightComposeSpec instance; "
                 "use WeightComposeSpec.parse('rolling_ic:60d') for the string form"
             )
+            raise TypeError(
+                msg
+            )
         # I7 v2: directional_weights and weights must not both be non-empty
         if self.directional_weights and self.weights:
-            raise ValueError(
+            msg = (
                 "directional_weights and weights cannot both be non-empty; "
                 "during migration, fill weights= and leave directional_weights empty, "
                 "or vice versa"
+            )
+            raise ValueError(
+                msg
             )
 
 
@@ -218,24 +221,31 @@ class V4Config:
     execution_lag: int = 1
     v2_factors_dir: str = ""
     v3_factors_dir: str = ""
-    v3_models_dir: str = field(default_factory=lambda: str(CACHE_DIR / "ml_models" / "v3"))
+    v3_models_dir: str = field(
+        default_factory=lambda: str(CACHE_DIR / "ml_models" / "v3")
+    )
     output_dir: str = field(default_factory=lambda: str(PROJECT_ROOT / "output" / "v4"))
 
     def __post_init__(self):
         if not 0 <= self.v2_percentile <= 1:
-            raise ValueError(f"v2_percentile must be in [0,1], got {self.v2_percentile}")
+            raise ValueError(
+                f"v2_percentile must be in [0,1], got {self.v2_percentile}"
+            )
         if not 0 <= self.v3_percentile <= 1:
-            raise ValueError(f"v3_percentile must be in [0,1], got {self.v3_percentile}")
+            raise ValueError(
+                f"v3_percentile must be in [0,1], got {self.v3_percentile}"
+            )
         if self.top_k < 1:
             raise ValueError(f"top_k must be >= 1, got {self.top_k}")
         if self.execution_lag < 0:
             raise ValueError(f"execution_lag must be >= 0, got {self.execution_lag}")
         if self.weighting not in ("equal", "score_weighted"):
-            raise ValueError(f"weighting must be 'equal' or 'score_weighted', got {self.weighting}")
+            raise ValueError(
+                f"weighting must be 'equal' or 'score_weighted', got {self.weighting}"
+            )
 
 
 DEFAULT_V4_CONFIG = V4Config()
-
 
 
 # ═════════════════════════════════════════════════════════════════════════

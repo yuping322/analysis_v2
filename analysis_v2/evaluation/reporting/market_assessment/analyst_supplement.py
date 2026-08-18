@@ -8,6 +8,7 @@
     from analysis_v2.evaluation.reporting.market_assessment.analyst_supplement import status
     result = status()
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,7 +29,12 @@ def status() -> dict:
     result = {}
 
     # 1. Performance forecasts (akshare)
-    pf_dir = INPUT_DIR.parent.parent.parent / "market_data" / "event" / "performance_forecast"
+    pf_dir = (
+        INPUT_DIR.parent.parent.parent
+        / "market_data"
+        / "event"
+        / "performance_forecast"
+    )
     if pf_dir.exists():
         n_dates = len(list(pf_dir.glob("announce_date=*")))
         logger.info("业绩预告 (akshare): %d 个分区日期", n_dates)
@@ -42,10 +48,12 @@ def status() -> dict:
     if panel_file.exists():
         df = pd.read_csv(panel_file, nrows=1)
         total_lines = sum(1 for _ in open(panel_file)) - 1
-        logger.info("Analyst panel: %d symbols x %d days (%d 行)",
-                    df["symbol"].nunique() if "symbol" in df.columns else 0,
-                    df["date"].nunique() if "date" in df.columns else 0,
-                    total_lines)
+        logger.info(
+            "Analyst panel: %d symbols x %d days (%d 行)",
+            df["symbol"].nunique() if "symbol" in df.columns else 0,
+            df["date"].nunique() if "date" in df.columns else 0,
+            total_lines,
+        )
         result["panel_rows"] = total_lines
     else:
         logger.warning("analyst_panel.csv 不存在 (需运行 build_analyst_panel.py)")
@@ -56,8 +64,12 @@ def status() -> dict:
     if merged_file.exists() and merged_file.stat().st_size > 80:
         merged = pd.read_csv(merged_file, parse_dates=["date"])
         analyst = merged["Analyst"].dropna()
-        logger.info("Analyst 维度: %d 天有效 (%.1f%% 覆盖率), 均值 %+.2fbp",
-                    len(analyst), len(analyst) / len(merged) * 100, analyst.mean() * 10000)
+        logger.info(
+            "Analyst 维度: %d 天有效 (%.1f%% 覆盖率), 均值 %+.2fbp",
+            len(analyst),
+            len(analyst) / len(merged) * 100,
+            analyst.mean() * 10000,
+        )
         result["analyst_days"] = len(analyst)
         result["analyst_coverage_pct"] = len(analyst) / len(merged) * 100
         result["analyst_mean"] = analyst.mean() * 10000
@@ -69,5 +81,7 @@ def status() -> dict:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+    )
     status()

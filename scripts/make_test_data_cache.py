@@ -239,6 +239,7 @@ def generate(
     n_symbols: int,
     n_days: int,
     tables: tuple[str, ...] = _TARGET_TABLES,
+    end: str | None = None,
 ) -> dict[str, int]:
     """生成样本数据，返回 {表名: 写出的分区数}。
 
@@ -248,13 +249,19 @@ def generate(
         n_days: 交易日数量。
         tables: 要生成哪些表，默认全部。调用方（如 conftest）可只传缺失的表，
             避免重写已有数据。
+        end: 数据窗口的结束日（含），默认**今天**。此前这里写死
+            "2025-12-31"，随时间推移会与测试请求的"近 N 天"窗口脱节——例如
+            2026 年跑测试时，请求 2026-06 的数据在样本里根本不存在，表现为
+            一批"Empty DataFrame / len()==0"的失败。默认跟随今天可消除这种
+            过期；需要逐字节可复现时显式传 end（CLI 为 --end）。
 
     注意：本函数会**覆盖**所指定表已存在的同名分区文件。调用方若需保护
     已有数据，应自行先检查、只传真正缺失的表。
     """
     rng = np.random.default_rng(SEED)
     symbols = _make_symbols(n_symbols)
-    dates = pd.bdate_range(end="2025-12-31", periods=n_days)
+    end_ts = pd.Timestamp(end) if end else pd.Timestamp.today().normalize()
+    dates = pd.bdate_range(end=end_ts, periods=n_days)
 
     written: dict[str, int] = {}
     for table_name in tables:
@@ -291,10 +298,15 @@ def main() -> None:
         help="输出根目录（默认 data_cache/，注意该目录在 .gitignore 中）",
     )
     parser.add_argument("--n-symbols", type=int, default=12, help="股票数量")
-    parser.add_argument("--n-days", type=int, default=90, help="交易日数量")
+    parser.add_argument("--n-days", type=int, default=560, help="交易日数量")
+    parser.add_argument(
+        "--end",
+        default=None,
+        help="窗口结束日（含），默认今天。传固定日期可获得逐字节可复现的样本。",
+    )
     args = parser.parse_args()
 
-    written = generate(args.out, args.n_symbols, args.n_days)
+    written = generate(args.out, args.n_symbols, args.n_days, end=args.end)
     total_rows = args.n_symbols * args.n_days
     print(f"输出目录: {args.out.resolve()}")
     for table, n_parts in written.items():

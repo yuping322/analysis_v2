@@ -155,9 +155,7 @@ def _load_specific_factors(
             fp = d / fpath
             if not fp.exists():
                 continue
-            cols_to_read = ["symbol"] + sorted(
-                actual_column_map.get(f, f) for f in fnames
-            )
+            cols_to_read = ["symbol", *sorted(actual_column_map.get(f, f) for f in fnames)]
             try:
                 df = pd.read_parquet(fp, columns=cols_to_read)
                 # Rename actual columns back to API names
@@ -330,8 +328,7 @@ def quick_eval(
         if min_dates < 1:
             return pd.DataFrame()
 
-    result = compute_enhanced_metrics(raw_panels, close_panel, min_dates=min_dates)
-    return result
+    return compute_enhanced_metrics(raw_panels, close_panel, min_dates=min_dates)
 
 
 def factor_availability(
@@ -406,7 +403,7 @@ def load_market_data(
     ]
     cols = list(columns or default_cols)
     if "symbol" not in cols:
-        cols = ["symbol"] + cols
+        cols = ["symbol", *cols]
 
     records: list[pd.DataFrame] = []
     for pdir in sorted(base.glob("date=*")):
@@ -425,7 +422,7 @@ def load_market_data(
                 avail_cols = pq.read_schema(fp).names
                 use_cols = [c for c in cols if c in avail_cols]
                 if "symbol" not in use_cols:
-                    use_cols = ["symbol"] + use_cols
+                    use_cols = ["symbol", *use_cols]
                 df = pd.read_parquet(fp, columns=use_cols)
                 df["date"] = dt
                 df["symbol"] = df["symbol"].str.lower()
@@ -793,11 +790,15 @@ def _api_strategy_decay(name, *, current_oos_sharpe, cert_dir=None, state_dir=No
         "streak": verdict.streak,
         "reason": verdict.reason,
     }
+
+
 def ml_train(spec: Any, run_id: str = "api_local") -> dict[str, Any]:
     """Train the causal ML mainline from a TrainingSpec or JSON-compatible dict."""
     from analysis_v2.ml import MLService, TrainingSpec
 
-    parsed = spec if isinstance(spec, TrainingSpec) else TrainingSpec.model_validate(spec)
+    parsed = (
+        spec if isinstance(spec, TrainingSpec) else TrainingSpec.model_validate(spec)
+    )
     return MLService().train(parsed, run_id=run_id).model_dump(mode="json")
 
 
@@ -956,8 +957,7 @@ def custom_factor(
     )
 
     cache = FactorCache()
-    panel = cache.get(name, start, end)
-    return panel
+    return cache.get(name, start, end)
 
 
 def neutralize(
@@ -987,7 +987,8 @@ def neutralize(
 
     if isinstance(factor, str):
         if start is None or end is None:
-            raise ValueError("start and end required when factor is a name")
+            msg = "start and end required when factor is a name"
+            raise ValueError(msg)
         factor_panel = cache.get(factor, start, end)
     else:
         factor_panel = factor
@@ -1140,7 +1141,7 @@ def data_quality(
     return result
 
 
-def factor_pipeline(  # noqa: PLR0913
+def factor_pipeline(
     factor: str,
     start: str,
     end: str,
@@ -1267,14 +1268,16 @@ def group_returns(
 
     if isinstance(factor, str):
         if start is None or end is None:
-            raise ValueError("start and end required when factor is a name")
+            msg = "start and end required when factor is a name"
+            raise ValueError(msg)
         factor_panel = cache.get(factor, start, end)
     else:
         factor_panel = factor
 
     if returns is None:
         if start is None or end is None:
-            raise ValueError("start and end required when returns is None")
+            msg = "start and end required when returns is None"
+            raise ValueError(msg)
         returns = cache.daily_returns(start, end)
 
     return FactorEval.group_returns(factor_panel, returns, n_groups=n_groups)
@@ -1339,9 +1342,11 @@ def screen_factors(
     from analysis_v2.core.fast_ic import fast_ic_eval
 
     if not factors:
-        raise ValueError("factors must be non-empty")
+        msg = "factors must be non-empty"
+        raise ValueError(msg)
     if returns.empty:
-        raise ValueError("returns must be non-empty")
+        msg = "returns must be non-empty"
+        raise ValueError(msg)
 
     result = fast_ic_eval(factors, returns, min_dates=min_dates, min_stocks=min_stocks)
 
@@ -1435,7 +1440,8 @@ def fdr_select(
     from analysis_v2.evaluation.statistics.significance.fdr import FDRController
 
     if results.empty:
-        raise ValueError("results must be non-empty")
+        msg = "results must be non-empty"
+        raise ValueError(msg)
     if pvalue_col not in results.columns:
         raise ValueError(f"results missing required column {pvalue_col!r}")
 

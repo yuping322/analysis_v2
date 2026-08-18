@@ -7,6 +7,7 @@ Outputs:
 
 Panel schema: date, symbol, then 12 metric columns + close + market_cap.
 """
+
 from __future__ import annotations
 
 import sys
@@ -46,7 +47,9 @@ def _safe_read_parquet(path: Path) -> pd.DataFrame:
     return pd.DataFrame()
 
 
-def _read_partitions(table: str, start: str, end: str, cols: list[str] | None = None) -> pd.DataFrame:
+def _read_partitions(
+    table: str, start: str, end: str, cols: list[str] | None = None
+) -> pd.DataFrame:
     """Read all partitions of a table between dates, with schema-drift tolerance."""
     d = DATA_ROOT / table
     if not d.exists():
@@ -116,11 +119,15 @@ def _build_limit_up_flags() -> pd.DataFrame:
         dn["limit_down_flag"] = 1
         flags.append(dn[["date", "symbol", "limit_down_flag"]])
     if not flags:
-        return pd.DataFrame(columns=["date", "symbol", "limit_up_flag", "limit_down_flag"])
+        return pd.DataFrame(
+            columns=["date", "symbol", "limit_up_flag", "limit_down_flag"]
+        )
     df = flags[0]
     for f in flags[1:]:
         df = df.merge(f, how="outer", on=["date", "symbol"])
-    df[["limit_up_flag", "limit_down_flag"]] = df[["limit_up_flag", "limit_down_flag"]].fillna(0)
+    df[["limit_up_flag", "limit_down_flag"]] = df[
+        ["limit_up_flag", "limit_down_flag"]
+    ].fillna(0)
     return df
 
 
@@ -131,16 +138,17 @@ def _build_dragon_tiger() -> pd.DataFrame:
         return pd.DataFrame()
     df = df.dropna(subset=["date", "symbol"])
     df["dt_appearance"] = 1
-    agg = df.groupby(["date", "symbol"], as_index=False).agg(
+    return df.groupby(["date", "symbol"], as_index=False).agg(
         dt_net_amount=("net_amount", "sum"),
         dt_appearances=("dt_appearance", "sum"),
     )
-    return agg
 
 
 def _build_block_trade() -> pd.DataFrame:
     """Aggregate block_trade → (date,symbol) block_count + premium_rate mean."""
-    df = _read_all_partitions("block_trade", ["date", "symbol", "premium_rate", "trade_count"])
+    df = _read_all_partitions(
+        "block_trade", ["date", "symbol", "premium_rate", "trade_count"]
+    )
     if df.empty:
         return pd.DataFrame()
     df = df.dropna(subset=["date", "symbol"])
@@ -163,11 +171,14 @@ def _build_block_trade() -> pd.DataFrame:
 
 def _build_ohlcv(start: str, end: str) -> pd.DataFrame:
     """Read stock_daily for close/volume, adjust-aware by pivoting."""
-    df = _read_partitions("stock_daily", start, end, ["date", "symbol", "close", "volume", "pct_chg"])
-    return df
+    return _read_partitions(
+        "stock_daily", start, end, ["date", "symbol", "close", "volume", "pct_chg"]
+    )
 
 
-def _add_3d_streak_flag(panel: pd.DataFrame, col: str, out: str, k: int = 3) -> pd.DataFrame:
+def _add_3d_streak_flag(
+    panel: pd.DataFrame, col: str, out: str, k: int = 3
+) -> pd.DataFrame:
     """Mark days where the past k days (inclusive) all satisfied condition col != 0.
 
     panel: date × symbol wide panel for col.
@@ -186,8 +197,7 @@ def _vol_abnormality(amt_panel: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     med = amt_panel.rolling(window, min_periods=window // 2).median()
     mad = (amt_panel - med).abs().rolling(window, min_periods=window // 2).median()
     z = (amt_panel - med) / (mad * 1.4826 + 1e-9)
-    res = (z.abs() > 3).astype(int)
-    return res
+    return (z.abs() > 3).astype(int)
 
 
 def build_panel(start: str = "2023-01-01", end: str = "2026-06-30") -> pd.DataFrame:
@@ -199,7 +209,8 @@ def build_panel(start: str = "2023-01-01", end: str = "2026-06-30") -> pd.DataFr
     up_dn = _build_limit_up_flags()
     print(f"  up_dn rows: {len(up_dn):,}")
     if up_dn.empty:
-        raise RuntimeError("no limit_up/limit_down data available")
+        msg = "no limit_up/limit_down data available"
+        raise RuntimeError(msg)
 
     print("[build_panel] load dragon_tiger")
     dt = _build_dragon_tiger()
@@ -211,7 +222,9 @@ def build_panel(start: str = "2023-01-01", end: str = "2026-06-30") -> pd.DataFr
 
     # ── load OHLCV ──
     print("[build_panel] load stock_daily")
-    ohlcv = _read_partitions("stock_daily", start, end, ["date", "symbol", "close", "volume", "amount"])
+    ohlcv = _read_partitions(
+        "stock_daily", start, end, ["date", "symbol", "close", "volume", "amount"]
+    )
     ohlcv = ohlcv.dropna(subset=["date", "symbol"])
     # keep only A-shares (sz 000xxx/300xxx, sh 600xxx/688xxx)
     ohlcv = ohlcv[ohlcv["symbol"].str.match(r"^\d{6}\.(SZ|SH)$")]
@@ -220,24 +233,33 @@ def build_panel(start: str = "2023-01-01", end: str = "2026-06-30") -> pd.DataFr
     # ── merge all event tables into long-form ──
     long = ohlcv[["date", "symbol", "close", "volume", "amount"]].copy()
     long = long.merge(up_dn, how="left", on=["date", "symbol"])
-    long[["limit_up_flag", "limit_down_flag"]] = long[["limit_up_flag", "limit_down_flag"]].fillna(0)
+    long[["limit_up_flag", "limit_down_flag"]] = long[
+        ["limit_up_flag", "limit_down_flag"]
+    ].fillna(0)
     if not dt.empty:
         long = long.merge(dt, how="left", on=["date", "symbol"])
-        long[["dt_appearances", "dt_net_amount"]] = long[["dt_appearances", "dt_net_amount"]].fillna(0)
+        long[["dt_appearances", "dt_net_amount"]] = long[
+            ["dt_appearances", "dt_net_amount"]
+        ].fillna(0)
     else:
         long["dt_appearances"] = 0
         long["dt_net_amount"] = 0.0
     if not bt.empty:
         long = long.merge(bt, how="left", on=["date", "symbol"])
-        long[["block_count", "block_premium_rate"]] = long[["block_count", "block_premium_rate"]].fillna(0)
+        long[["block_count", "block_premium_rate"]] = long[
+            ["block_count", "block_premium_rate"]
+        ].fillna(0)
     else:
         long["block_count"] = 0
         long["block_premium_rate"] = 0.0
 
     # ── pivot to wide ──
     print("[build_panel] pivot to wide panels")
+
     def _pivot(col: str) -> pd.DataFrame:
-        return long.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+        return long.pivot_table(
+            index="date", columns="symbol", values=col, aggfunc="first"
+        )
 
     close_w = _pivot("close").sort_index()
     volume_w = _pivot("volume").sort_index()
@@ -264,7 +286,9 @@ def build_panel(start: str = "2023-01-01", end: str = "2026-06-30") -> pd.DataFr
     def _rolling_max_streak(flags_w: pd.DataFrame, window: int) -> pd.DataFrame:
         # Greedy: compute streak-id column-wise, then rolling max
         # This is O(N * M) — N=rows, M=cols. Acceptable.
-        streak_id = (flags_w == 1).astype(int).cumsum() - (flags_w == 1).astype(int).cumsum().where(flags_w != 1).ffill().fillna(0)
+        streak_id = (flags_w == 1).astype(int).cumsum() - (flags_w == 1).astype(
+            int
+        ).cumsum().where(flags_w != 1).ffill().fillna(0)
         # streak_id increases each non-1 day; so current streak length = streak_id.diff_or_reset?
         # Use simpler approach: iterate, reset on zero
         return None
@@ -314,7 +338,9 @@ def build_panel(start: str = "2023-01-01", end: str = "2026-06-30") -> pd.DataFr
     panel_long.index.names = ["date", "symbol"]
     panel_long = panel_long.reset_index()
     panel_long = panel_long.dropna(subset=["limit_up_freq"])  # requires window
-    print(f"[build_panel] full panel: {panel_long.shape}, dates={panel_long['date'].nunique()}")
+    print(
+        f"[build_panel] full panel: {panel_long.shape}, dates={panel_long['date'].nunique()}"
+    )
     return panel_long
 
 
@@ -332,11 +358,14 @@ def snapshot_quarters(panel: pd.DataFrame, out_dir: Path) -> None:
         snap = panel[panel["date"] == snap_date]
         out_file = out_dir / f"snapshot_{qe.strftime('%Y%m%d')}.parquet"
         snap.to_parquet(out_file, index=False)
-        print(f"[snapshot] {out_file.name}: {len(snap):,} rows (snap_date={snap_date.date()})")
+        print(
+            f"[snapshot] {out_file.name}: {len(snap):,} rows (snap_date={snap_date.date()})"
+        )
 
 
 if __name__ == "__main__":
     import argparse
+
     p = argparse.ArgumentParser()
     p.add_argument("--out-dir", default=None)
     args = p.parse_args()
@@ -346,6 +375,7 @@ if __name__ == "__main__":
     else:
         from analysis_v2.core.config import TEMP_DIR
         from analysis_v2.core.run_context import init_run_context
+
         ctx = init_run_context(domain="research", command="behavior_build")
         out_dir = ctx.output_dir(TEMP_DIR / "research") / "panel"
     panel = build_panel()

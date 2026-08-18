@@ -179,7 +179,7 @@ class MultiFactorLayeredStrategy(BaseStrategy):
         if factors_df is not None:
             composite = sum(
                 factors_df[col] * w
-                for col, w in zip(self.signal_factors, self.signal_weights)
+                for col, w in zip(self.signal_factors, self.signal_weights, strict=False)
             )
             risk = factors_df[self.risk_factors].mean(axis=1)
             overlay = (risk <= self.risk_threshold).astype(int)
@@ -337,9 +337,7 @@ class RegimeTimingStrategy(BaseStrategy):
 
         start = self._config.get("start", None)
         end = self._config.get("end", None)
-        result = run_regime_backtest(
-            self.cache_path, start_date=start, end_date=end
-        )
+        result = run_regime_backtest(self.cache_path, start_date=start, end_date=end)
         if result is None:
             return {
                 "error": "No premium regime data available. "

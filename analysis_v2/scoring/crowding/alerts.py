@@ -69,31 +69,41 @@ class CrowdingAlertEngine:
             else:
                 continue
 
-            alerts.append(CrowdingAlert(
-                level=level,
-                dimension=dim_name,
-                message=f"{_dim_label(dim_name)} 得分 {val:.0f}/100",
-                value=val,
-                threshold=red if level == CrowdingAlertLevel.ACTION else (
-                    yellow if level == CrowdingAlertLevel.WARNING else green
-                ),
-                timestamp=now_str,
-            ))
+            alerts.append(
+                CrowdingAlert(
+                    level=level,
+                    dimension=dim_name,
+                    message=f"{_dim_label(dim_name)} 得分 {val:.0f}/100",
+                    value=val,
+                    threshold=red
+                    if level == CrowdingAlertLevel.ACTION
+                    else (yellow if level == CrowdingAlertLevel.WARNING else green),
+                    timestamp=now_str,
+                )
+            )
 
         if score.total >= 80:
-            alerts.append(CrowdingAlert(
-                level=CrowdingAlertLevel.ACTION,
-                dimension="overall",
-                message=f"整体拥挤度 {score.total:.0f}/100, 需要立即行动",
-                value=score.total, threshold=80, timestamp=now_str,
-            ))
+            alerts.append(
+                CrowdingAlert(
+                    level=CrowdingAlertLevel.ACTION,
+                    dimension="overall",
+                    message=f"整体拥挤度 {score.total:.0f}/100, 需要立即行动",
+                    value=score.total,
+                    threshold=80,
+                    timestamp=now_str,
+                )
+            )
         elif score.total >= 60:
-            alerts.append(CrowdingAlert(
-                level=CrowdingAlertLevel.WARNING,
-                dimension="overall",
-                message=f"整体拥挤度 {score.total:.0f}/100, 建议降杠杆",
-                value=score.total, threshold=60, timestamp=now_str,
-            ))
+            alerts.append(
+                CrowdingAlert(
+                    level=CrowdingAlertLevel.WARNING,
+                    dimension="overall",
+                    message=f"整体拥挤度 {score.total:.0f}/100, 建议降杠杆",
+                    value=score.total,
+                    threshold=60,
+                    timestamp=now_str,
+                )
+            )
 
         return alerts
 
@@ -106,10 +116,15 @@ def determine_escalation_action(
 ) -> EscalationAction:
     has_action = any(a.level == CrowdingAlertLevel.ACTION for a in alerts)
     has_warning = any(a.level == CrowdingAlertLevel.WARNING for a in alerts)
-    action_dimensions = {a.dimension for a in alerts if a.level == CrowdingAlertLevel.ACTION}
+    action_dimensions = {
+        a.dimension for a in alerts if a.level == CrowdingAlertLevel.ACTION
+    }
 
     if has_action:
-        if "weight_concentration" in action_dimensions or "style_exposure" in action_dimensions:
+        if (
+            "weight_concentration" in action_dimensions
+            or "style_exposure" in action_dimensions
+        ):
             return EscalationAction(
                 level=CrowdingAlertLevel.ACTION,
                 action="reduce_50",
@@ -125,7 +140,10 @@ def determine_escalation_action(
 
     if has_warning:
         c = score.components
-        if c.get("volatility_expansion", 0) > 60 and c.get("correlation_inflation", 0) > 60:
+        if (
+            c.get("volatility_expansion", 0) > 60
+            and c.get("correlation_inflation", 0) > 60
+        ):
             return EscalationAction(
                 level=CrowdingAlertLevel.WARNING,
                 action="increase_cash",

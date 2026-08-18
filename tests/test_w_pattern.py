@@ -342,7 +342,7 @@ def _make_w_pattern(
     open_p = low + (high - low) * rng.random(n)
     volume = rng.integers(1e5, 1e6, n)
 
-    df = pd.DataFrame(
+    return pd.DataFrame(
         {
             "open": open_p,
             "high": high,
@@ -352,7 +352,6 @@ def _make_w_pattern(
         },
         index=dates,
     )
-    return df
 
 
 class TestDetectWPattern:

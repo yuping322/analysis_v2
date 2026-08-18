@@ -99,9 +99,11 @@ class RollSpreadFactor(FactorBase):
 
         ret = df["close"].astype(float).pct_change(fill_method=None)
         autocov = ret.rolling(window=20).apply(
-            lambda x: pd.Series(x).autocorr(lag=1) * np.nanvar(x)
-            if np.nanvar(x) > 0
-            else np.nan,
+            lambda x: (
+                pd.Series(x).autocorr(lag=1) * np.nanvar(x)
+                if np.nanvar(x) > 0
+                else np.nan
+            ),
             raw=False,
         )
         result = 2 * np.sqrt((-autocov).clip(lower=0))

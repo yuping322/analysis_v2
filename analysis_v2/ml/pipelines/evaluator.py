@@ -31,7 +31,8 @@ class LongShortEvaluator:
         if missing:
             raise ValueError(f"predictions missing required columns: {missing}")
         if predictions.empty:
-            raise ValueError("predictions cannot be empty")
+            msg = "predictions cannot be empty"
+            raise ValueError(msg)
 
         df = predictions.copy()
         result: dict[str, Any] = {

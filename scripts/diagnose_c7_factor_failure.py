@@ -22,7 +22,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", stream=sys.stderr)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    stream=sys.stderr,
+)
 logger = logging.getLogger("diagnose_c7")
 
 from analysis_v2.core import FactorCache
@@ -66,7 +70,9 @@ def rank_ic(factor: pd.DataFrame, returns: pd.DataFrame) -> pd.Series:
     return ic.dropna()
 
 
-def group_returns(factor: pd.DataFrame, returns: pd.DataFrame, n_groups=5) -> pd.DataFrame:
+def group_returns(
+    factor: pd.DataFrame, returns: pd.DataFrame, n_groups=5
+) -> pd.DataFrame:
     common_cols = sorted(set(factor.columns) & set(returns.columns))
     common_idx = sorted(set(factor.index) & set(returns.index))
     f = factor.loc[common_idx, common_cols]
@@ -80,7 +86,9 @@ def group_returns(factor: pd.DataFrame, returns: pd.DataFrame, n_groups=5) -> pd
             continue
         fv, rv = fv[common], rv[common]
         try:
-            groups = pd.qcut(fv.rank(), n_groups, labels=list(range(n_groups)), duplicates="drop")
+            groups = pd.qcut(
+                fv.rank(), n_groups, labels=list(range(n_groups)), duplicates="drop"
+            )
         except (ValueError, TypeError):
             continue
         actual_n = len(groups.unique())
@@ -90,11 +98,12 @@ def group_returns(factor: pd.DataFrame, returns: pd.DataFrame, n_groups=5) -> pd
     if not rows:
         return pd.DataFrame()
     grp = pd.DataFrame(rows).pivot(index="date", columns="group", values="return")
-    grp = grp.sort_index(axis=1)
-    return grp
+    return grp.sort_index(axis=1)
 
 
-def regime_conditional_ic(factor: pd.DataFrame, returns: pd.DataFrame, regime_series: pd.Series) -> dict:
+def regime_conditional_ic(
+    factor: pd.DataFrame, returns: pd.DataFrame, regime_series: pd.Series
+) -> dict:
     ic = rank_ic(factor, returns)
     ic.name = "ic"
     df = ic.to_frame().join(regime_series.to_frame("regime"))
@@ -106,7 +115,9 @@ def regime_conditional_ic(factor: pd.DataFrame, returns: pd.DataFrame, regime_se
                 "count": len(sub),
                 "mean_ic": sub.mean(),
                 "std_ic": sub.std(),
-                "t_stat": sub.mean() / sub.std() * np.sqrt(len(sub)) if sub.std() > 0 else 0,
+                "t_stat": sub.mean() / sub.std() * np.sqrt(len(sub))
+                if sub.std() > 0
+                else 0,
             }
     return result
 
@@ -132,7 +143,11 @@ def detect_regime_v1(index_close: pd.Series, min_len=65) -> str:
     if er.empty or pd.isna(er.iloc[-1]):
         return "QUIET_NORMAL"
     current_er = er.iloc[-1]
-    recent_ret = index_close.iloc[-1] / index_close.iloc[-21] - 1 if len(index_close) >= 21 else 0
+    recent_ret = (
+        index_close.iloc[-1] / index_close.iloc[-21] - 1
+        if len(index_close) >= 21
+        else 0
+    )
     if current_er > 0.3 and recent_ret > 0.02:
         return "QUIET_UP"
     if current_er > 0.3 and recent_ret < -0.02:
@@ -142,7 +157,9 @@ def detect_regime_v1(index_close: pd.Series, min_len=65) -> str:
     return "QUIET_NORMAL"
 
 
-def compute_regime_series(detect_fn, index_close: pd.Series, target_dates: pd.DatetimeIndex) -> pd.Series:
+def compute_regime_series(
+    detect_fn, index_close: pd.Series, target_dates: pd.DatetimeIndex
+) -> pd.Series:
     regimes = {}
     for dt in target_dates:
         hist = index_close[index_close.index < dt]
@@ -157,9 +174,13 @@ def main():
     t0 = time.time()
     logger.info("Loading C7 factors + market data...")
     panels, ohlcv = load_all()
-    logger.info("Loaded %d/%d factors, close has %d dates x %d stocks",
-                len(panels), len(C7_FACTORS),
-                ohlcv["close"].shape[0], ohlcv["close"].shape[1])
+    logger.info(
+        "Loaded %d/%d factors, close has %d dates x %d stocks",
+        len(panels),
+        len(C7_FACTORS),
+        ohlcv["close"].shape[0],
+        ohlcv["close"].shape[1],
+    )
 
     close = ohlcv["close"]
     ret_1d = close.pct_change()
@@ -170,6 +191,7 @@ def main():
     logger.info("Loading index for regime detection...")
     index_close = None
     import akshare as ak
+
     try:
         df = ak.stock_zh_index_daily(symbol="sh000300")
         df = df.rename(columns={"date": "date", "close": "close"})
@@ -194,18 +216,35 @@ def main():
     ic_rows = []
     for name in C7_FACTORS:
         if name not in panels:
-            lines.append(f"| {name} | MISSING | MISSING | MISSING | MISSING | MISSING | - |")
+            lines.append(
+                f"| {name} | MISSING | MISSING | MISSING | MISSING | MISSING | - |"
+            )
             continue
         fp = panels[name]
         ics = {}
-        for label, ret in [("1d", ret_1d), ("5d", ret_5d), ("10d", ret_10d), ("20d", ret_20d)]:
+        for label, ret in [
+            ("1d", ret_1d),
+            ("5d", ret_5d),
+            ("10d", ret_10d),
+            ("20d", ret_20d),
+        ]:
             s = rank_ic(fp, ret)
             ics[label] = s
         ic20 = ics["20d"]
         ir = ic20.mean() / ic20.std() if ic20.std() > 0 else 0
-        lines.append(f"| {name} | {ics['1d'].mean():+.4f} | {ics['5d'].mean():+.4f} | {ics['10d'].mean():+.4f} | {ic20.mean():+.4f} | {ir:+.4f} | {len(ic20)} |")
-        ic_rows.append({"factor": name, "ic1d": ics["1d"].mean(), "ic5d": ics["5d"].mean(),
-                        "ic10d": ics["10d"].mean(), "ic20": ic20.mean(), "ir": ir})
+        lines.append(
+            f"| {name} | {ics['1d'].mean():+.4f} | {ics['5d'].mean():+.4f} | {ics['10d'].mean():+.4f} | {ic20.mean():+.4f} | {ir:+.4f} | {len(ic20)} |"
+        )
+        ic_rows.append(
+            {
+                "factor": name,
+                "ic1d": ics["1d"].mean(),
+                "ic5d": ics["5d"].mean(),
+                "ic10d": ics["10d"].mean(),
+                "ic20": ic20.mean(),
+                "ir": ir,
+            }
+        )
     ic_df = pd.DataFrame(ic_rows).set_index("factor")
     lines.append("")
 
@@ -214,7 +253,9 @@ def main():
     # ═════════════════════════════════════════════════════════════════════
     logger.info("Computing quintile long-short spread...")
     lines.append("## 2. Long-Short Quintile Spread (20d forward returns)\n")
-    lines.append("| Factor | Q1(bottom) | Q2 | Q3 | Q4 | Q5(top) | Q5-Q1 spread | t_stat |")
+    lines.append(
+        "| Factor | Q1(bottom) | Q2 | Q3 | Q4 | Q5(top) | Q5-Q1 spread | t_stat |"
+    )
     lines.append("|--------|:---------:|:--:|:--:|:--:|:-------:|:----------:|:-----:|")
     ls_rows = []
     for name in C7_FACTORS:
@@ -256,7 +297,7 @@ def main():
         corr_data.append(pd.Series(row))
     stacked = pd.DataFrame(corr_data)
     lines.append("Pairwise rank correlation (time-series median):\n")
-    pairs = [(i, j) for i in range(len(avail)) for j in range(i+1, len(avail))]
+    pairs = [(i, j) for i in range(len(avail)) for j in range(i + 1, len(avail))]
     corr_table = pd.DataFrame(index=avail, columns=avail, dtype=float)
     for i, j in pairs:
         a, b = avail[i], avail[j]
@@ -303,7 +344,9 @@ def main():
             sub = ic_df_reg[ic_df_reg["regime"] == regime]["ic"].dropna()
             if len(sub) >= 5:
                 t = sub.mean() / sub.std() * np.sqrt(len(sub)) if sub.std() > 0 else 0
-                lines.append(f"| {regime} | {len(sub)} | {sub.mean():+.4f} | {sub.std():.4f} | {t:+.2f} |")
+                lines.append(
+                    f"| {regime} | {len(sub)} | {sub.mean():+.4f} | {sub.std():.4f} | {t:+.2f} |"
+                )
         lines.append("")
 
     # ═════════════════════════════════════════════════════════════════════
@@ -311,8 +354,10 @@ def main():
     # ═════════════════════════════════════════════════════════════════════
     logger.info("Computing composite contribution decomposition...")
     lines.append("## 5. Composite Contribution Decomposition\n")
-    lines.append("For the QUIET_NORMAL regime (most common), each factor's contribution "
-                 "to the composite score = weight × z-scored rank signal.\n")
+    lines.append(
+        "For the QUIET_NORMAL regime (most common), each factor's contribution "
+        "to the composite score = weight × z-scored rank signal.\n"
+    )
 
     ALPHA_FAMILIES_V3 = {
         "low_vol": {"factor": "corr_c10_amt20", "direction": 1},
@@ -326,8 +371,18 @@ def main():
         "low_vol": {"factor": "gs_rolling_volatility", "direction": -1},
         "defensive_value": {"factor": "dividend_yield_ratio", "direction": 1},
     }
-    REGIME_PRIORS_V3_NORMAL = {"low_vol": 0.20, "quality": 0.20, "value": 0.20, "momentum": 0.20}
-    REGIME_PRIORS_V4_NORMAL = {"momentum": 0.20, "quality": 0.20, "low_vol": 0.20, "defensive_value": 0.20}
+    REGIME_PRIORS_V3_NORMAL = {
+        "low_vol": 0.20,
+        "quality": 0.20,
+        "value": 0.20,
+        "momentum": 0.20,
+    }
+    REGIME_PRIORS_V4_NORMAL = {
+        "momentum": 0.20,
+        "quality": 0.20,
+        "low_vol": 0.20,
+        "defensive_value": 0.20,
+    }
 
     def contribution_summary(families, weights, label):
         if fam not in ALPHA_FAMILIES_V3:
@@ -339,11 +394,16 @@ def main():
         common = sorted(set(fp.columns) & set(close.columns))
         rk = fp[common].rank(axis=1, pct=True).clip(0.01, 0.99)
         ma = rk.abs().mean().mean()
-        v3_rows.append({"factor": fname, "weight": w, "mean_abs_contrib": ma * w, "ma_raw": ma})
+        v3_rows.append(
+            {"factor": fname, "weight": w, "mean_abs_contrib": ma * w, "ma_raw": ma}
+        )
         v3_total_ma += ma * w
+
     for r in v3_rows:
         pct = r["mean_abs_contrib"] / v3_total_ma * 100 if v3_total_ma > 0 else 0
-        lines.append(f"| {r['factor']} | {r['weight']:.2f} | {r['mean_abs_contrib']:.4f} | {pct:.1f}% |")
+        lines.append(
+            f"| {r['factor']} | {r['weight']:.2f} | {r['mean_abs_contrib']:.4f} | {pct:.1f}% |"
+        )
     lines.append("")
 
     lines.append("### V4 Composite (QUIET_NORMAL weights)\n")
@@ -359,13 +419,17 @@ def main():
         common = sorted(set(fp.columns) & set(close.columns))
         rk = fp[common].rank(axis=1, pct=True).clip(0.01, 0.99)
         ma = rk.abs().mean().mean()
-        v4_rows.append({"factor": fname, "weight": w, "mean_abs_contrib": ma * w, "ma_raw": ma})
+        v4_rows.append(
+            {"factor": fname, "weight": w, "mean_abs_contrib": ma * w, "ma_raw": ma}
+        )
         v4_total_ma += ma * w
     lines.append("| Factor | Weight | Mean Abs Contribution | % of Total |")
     lines.append("|--------|:-----:|:--------------------:|:---------:|")
     for r in v4_rows:
         pct = r["mean_abs_contrib"] / v4_total_ma * 100 if v4_total_ma > 0 else 0
-        lines.append(f"| {r['factor']} | {r['weight']:.2f} | {r['mean_abs_contrib']:.4f} | {pct:.1f}% |")
+        lines.append(
+            f"| {r['factor']} | {r['weight']:.2f} | {r['mean_abs_contrib']:.4f} | {pct:.1f}% |"
+        )
     lines.append("")
 
     # ═════════════════════════════════════════════════════════════════════
@@ -385,18 +449,30 @@ def main():
     lines.append("\n### Long-Short Assessment\n")
     for _, r in ls_df.iterrows():
         sig = " (significant)" if abs(r["t_stat"]) > 2 else " (not significant)"
-        lines.append(f"- {r.name}: Q5-Q1 spread = {r['spread']:+.4f}, t = {r['t_stat']:+.2f}{sig}")
+        lines.append(
+            f"- {r.name}: Q5-Q1 spread = {r['spread']:+.4f}, t = {r['t_stat']:+.2f}{sig}"
+        )
 
     lines.append("\n### Why C7 Fails\n")
     if avg_corr > 0.7:
-        lines.append(f"- **High factor redundancy** (avg ρ = {avg_corr:.3f}): factors don't provide independent signal")
+        lines.append(
+            f"- **High factor redundancy** (avg ρ = {avg_corr:.3f}): factors don't provide independent signal"
+        )
     best_ic_val = ic_df["ic20"].max()
     if best_ic_val < 0.05:
-        lines.append(f"- **Low IC** (best factor IC = {best_ic_val:+.4f}): factors have weak-to-no predictive power")
+        lines.append(
+            f"- **Low IC** (best factor IC = {best_ic_val:+.4f}): factors have weak-to-no predictive power"
+        )
     if ls_df["spread"].abs().max() < 0.02:
-        lines.append(f"- **No long-short spread** (max |Q5-Q1| = {ls_df['spread'].abs().max():.4f}): factors can't differentiate winners from losers")
-    lines.append("- **Equal-weight top-K amplifies noise**: picking top-30 from weak signals is dominated by noise")
-    lines.append("- **Regime adaptation is cosmetic**: even very different regime classifications produce same top-30 picks")
+        lines.append(
+            f"- **No long-short spread** (max |Q5-Q1| = {ls_df['spread'].abs().max():.4f}): factors can't differentiate winners from losers"
+        )
+    lines.append(
+        "- **Equal-weight top-K amplifies noise**: picking top-30 from weak signals is dominated by noise"
+    )
+    lines.append(
+        "- **Regime adaptation is cosmetic**: even very different regime classifications produce same top-30 picks"
+    )
 
     report = "# C7 Factor Set — Deep Diagnosis\n\n"
     report += f"Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}\n\n"

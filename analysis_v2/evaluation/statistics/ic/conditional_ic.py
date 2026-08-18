@@ -94,9 +94,7 @@ def compute_conditional_ic(
     ic_conditional_clean = ic_conditional_series.dropna()
     n_total = len(ic_full.dropna())
     n_conditional = len(ic_conditional_clean)
-    cond_mean = (
-        float(ic_conditional_clean.mean()) if n_conditional > 0 else np.nan
-    )
+    cond_mean = float(ic_conditional_clean.mean()) if n_conditional > 0 else np.nan
 
     return {
         "ic_full_mean": ic_full_mean,
@@ -190,8 +188,12 @@ def scan_factor_library(
     rows: list[FactorScanResult] = []
     for name, panel in factor_panels.items():
         result = compute_conditional_ic(
-            panel, returns_panel, eligibility_mask,
-            condition_name=name, method=method, min_stocks=min_stocks,
+            panel,
+            returns_panel,
+            eligibility_mask,
+            condition_name=name,
+            method=method,
+            min_stocks=min_stocks,
         )
         ic_cond_series = result["ic_conditional_series"].dropna()
         t_stat, p_value = ic_newey_west_tstat(ic_cond_series)
@@ -205,8 +207,11 @@ def scan_factor_library(
         corr_with_reference = None
         if reference_panel is not None:
             ref_result = compute_conditional_ic(
-                reference_panel, panel, eligibility_mask,
-                method=method, min_stocks=min_stocks,
+                reference_panel,
+                panel,
+                eligibility_mask,
+                method=method,
+                min_stocks=min_stocks,
             )
             ref_series = ref_result["ic_conditional_series"].dropna()
             corr_with_reference = float(ref_series.mean()) if len(ref_series) else None

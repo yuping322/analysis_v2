@@ -50,6 +50,7 @@ API_EXCEPTIONS = (
     AttributeError,
 )
 
+
 def log_api_error(action: str, e: Exception, level: str = "error") -> None:
     """统一记录 API 调用错误日志"""
     log_fn = getattr(logger, level)
@@ -102,7 +103,14 @@ def call_akshare_in_subprocess(func_name: str, timeout: float = 20.0, **kwargs):
     try:
         pickle.dump(kwargs, open(kwargs_path, "wb"))
         proc = subprocess.run(
-            [sys.executable, "-c", _SUBPROCESS_CALL_SCRIPT, func_name, kwargs_path, out_path],
+            [
+                sys.executable,
+                "-c",
+                _SUBPROCESS_CALL_SCRIPT,
+                func_name,
+                kwargs_path,
+                out_path,
+            ],
             timeout=timeout,
             capture_output=True,
         )

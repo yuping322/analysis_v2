@@ -33,7 +33,11 @@ def synthetic_factor_panel() -> pd.DataFrame:
 
 @pytest.fixture
 def event_study_analyzer():
-    from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
+    from analysis_v2.evaluation.statistics.event_study import (
+        EventStudyAnalyzer,
+        EventStudyConfig,
+    )
+
     config = EventStudyConfig(event_dates=pd.DataFrame())
     return EventStudyAnalyzer(config)
 
@@ -84,7 +88,10 @@ class TestEventStudy:
         est_benchmark = np.random.randn(3) * 0.01
         event_benchmark = np.random.randn(3) * 0.01
         result = event_study_analyzer.compute_abnormal_returns(
-            est_returns, event_returns, est_benchmark, event_benchmark,
+            est_returns,
+            event_returns,
+            est_benchmark,
+            event_benchmark,
         )
         assert result is not None
         assert isinstance(result, np.ndarray)
@@ -93,12 +100,16 @@ class TestEventStudy:
 
 class TestConditionalIC:
     def test_conditional_ic_import(self):
-        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import (
+            compute_conditional_ic,
+        )
 
         assert callable(compute_conditional_ic)
 
     def test_conditional_ic_basic(self):
-        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import (
+            compute_conditional_ic,
+        )
 
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         symbols = ["A", "B", "C", "D", "E"]
@@ -118,7 +129,10 @@ class TestConditionalIC:
 
     def test_market_model(self):
         """OLS 回归能正确恢复 beta 和 alpha"""
-        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import (
+            EventStudyAnalyzer,
+            EventStudyConfig,
+        )
 
         np.random.seed(42)
         n = 120
@@ -138,7 +152,10 @@ class TestConditionalIC:
         analyzer = EventStudyAnalyzer(config)
 
         ar = analyzer.compute_abnormal_returns(
-            est_ret, event_ret, est_bench, event_bench,
+            est_ret,
+            event_ret,
+            est_bench,
+            event_bench,
         )
         assert ar is not None
         assert len(ar) == len(event_ret)
@@ -147,7 +164,10 @@ class TestConditionalIC:
 
     def test_patell_z_test(self):
         """构造的 CAR 矩阵在正值时应给出显著 p 值"""
-        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import (
+            EventStudyAnalyzer,
+            EventStudyConfig,
+        )
 
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
@@ -163,12 +183,16 @@ class TestConditionalIC:
         assert len(z_stat) == event_time
         assert len(p_value) == event_time
         # At least some p-values should be significant (< 0.05)
-        assert p_value.min() < 0.05, f"Expected significant p-values, got min={p_value.min():.4f}"
+        assert p_value.min() < 0.05, (
+            f"Expected significant p-values, got min={p_value.min():.4f}"
+        )
 
     def test_compare_groups(self):
         """真受益组 CAR 应显著大于伪暴露组"""
         from analysis_v2.evaluation.statistics.event_study import (
-            EventStudyAnalyzer, EventStudyConfig, EventStudyResult,
+            EventStudyAnalyzer,
+            EventStudyConfig,
+            EventStudyResult,
         )
 
         np.random.seed(42)
@@ -176,7 +200,8 @@ class TestConditionalIC:
         symbols = ["A", "B", "C", "D", "E", "F"]
         returns = pd.DataFrame(
             np.random.randn(len(dates), len(symbols)) * 0.02,
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         # Add positive effect for A, B (treated group)
         returns.iloc[100:115, 0] += 0.03  # A
@@ -185,13 +210,16 @@ class TestConditionalIC:
         # Factor panel: A,B=1 (treated), others=0 (control)
         factor_panel = pd.DataFrame(
             np.zeros((len(dates), len(symbols))),
-            index=dates, columns=symbols,
+            index=dates,
+            columns=symbols,
         )
         factor_panel.iloc[98:105, 0:2] = 1.0
 
         config = EventStudyConfig(
             event_dates=pd.DataFrame(),
-            pre_window=5, post_window=15, estimation_window=60,
+            pre_window=5,
+            post_window=15,
+            estimation_window=60,
         )
         analyzer = EventStudyAnalyzer(config)
         result = analyzer.run(
@@ -199,7 +227,8 @@ class TestConditionalIC:
             factor_panel=factor_panel,
             group_mapping={1: "treated", 0: "control"},
             benchmark_returns=pd.Series(
-                np.random.randn(len(dates)) * 0.015, index=dates,
+                np.random.randn(len(dates)) * 0.015,
+                index=dates,
             ),
         )
 

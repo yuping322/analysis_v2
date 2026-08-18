@@ -28,7 +28,9 @@ import pandas as pd
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 from sklearn.preprocessing import StandardScaler
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("regime_pred")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -54,33 +56,48 @@ def load_and_merge() -> pd.DataFrame:
     enriched = pd.read_csv(ENRICHED_FILE)
 
     # Enriched has extra features but no next_regime
-    extra_cols = [c for c in enriched.columns if c not in basic.columns and c not in ['date', 'regime', 'close', 'return']]
-    extra = enriched[['date'] + extra_cols].copy()
+    extra_cols = [
+        c
+        for c in enriched.columns
+        if c not in basic.columns and c not in ["date", "regime", "close", "return"]
+    ]
+    extra = enriched[["date", *extra_cols]].copy()
 
-    df = basic.merge(extra, on='date', how='left')
-    df['date'] = pd.to_datetime(df['date'])
+    df = basic.merge(extra, on="date", how="left")
+    df["date"] = pd.to_datetime(df["date"])
 
     # Encode regimes
     regime_map = {r: i for i, r in enumerate(REGIME_ORDER)}
-    df['target'] = df['next_regime'].map(regime_map)
-    df['current_regime_id'] = df['regime'].map(regime_map)
+    df["target"] = df["next_regime"].map(regime_map)
+    df["current_regime_id"] = df["regime"].map(regime_map)
 
-    logger.info(f"Loaded {len(df)} days, {df['regime'].nunique()} regimes, features={len(extra_cols)+5}")
+    logger.info(
+        f"Loaded {len(df)} days, {df['regime'].nunique()} regimes, features={len(extra_cols) + 5}"
+    )
     return df
 
 
 def prepare_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     """Prepare feature set and drop NaN rows."""
     feature_cols = [
-        "ret_5d", "ret_10d", "ret_20d", "ret_60d",
-        "vol_5d", "vol_10d", "vol_20d", "vol_60d",
-        "skew_20d", "kurt_20d", "atr_ratio", "price_position",
+        "ret_5d",
+        "ret_10d",
+        "ret_20d",
+        "ret_60d",
+        "vol_5d",
+        "vol_10d",
+        "vol_20d",
+        "vol_60d",
+        "skew_20d",
+        "kurt_20d",
+        "atr_ratio",
+        "price_position",
     ]
     available = [c for c in feature_cols if c in df.columns]
     logger.info(f"Using {len(available)} features: {available}")
 
     before = len(df)
-    df = df.dropna(subset=available + ["target"])
+    df = df.dropna(subset=[*available, "target"])
     df = df.sort_values("date").reset_index(drop=True)
     after = len(df)
     logger.info(f"Dropped {before - after} NaN rows -> {after} valid rows")
@@ -102,7 +119,7 @@ def walk_forward_evaluate(
 
     for end in range(n_initial, n, step):
         train = df.iloc[:end]
-        test = df.iloc[end:end + step]
+        test = df.iloc[end : end + step]
         if len(test) == 0:
             break
 
@@ -160,7 +177,9 @@ def walk_forward_evaluate(
         mask = y_true == i
         if mask.sum() > 0:
             acc = (y_pred_arr[mask] == i).mean()
-            prec = ((y_pred_arr == i) & (y_true == i)).sum() / max((y_pred_arr == i).sum(), 1)
+            prec = ((y_pred_arr == i) & (y_true == i)).sum() / max(
+                (y_pred_arr == i).sum(), 1
+            )
             rec = (y_pred_arr[mask] == i).mean()
             f1 = 2 * prec * rec / (prec + rec) if prec + rec > 0 else 0
             per_regime[name] = {
@@ -173,7 +192,11 @@ def walk_forward_evaluate(
 
     # Transition accuracy
     transition_mask = y_true != current_arr
-    trans_acc = accuracy_score(y_true[transition_mask], y_pred_arr[transition_mask]) if transition_mask.sum() > 0 else 0.0
+    trans_acc = (
+        accuracy_score(y_true[transition_mask], y_pred_arr[transition_mask])
+        if transition_mask.sum() > 0
+        else 0.0
+    )
     trans_n = int(transition_mask.sum())
 
     # Conditional (given current regime)
@@ -182,7 +205,10 @@ def walk_forward_evaluate(
         mask = current_arr == i
         if mask.sum() > 0:
             cond_acc = accuracy_score(y_true[mask], y_pred_arr[mask])
-            conditional[name] = {"accuracy": float(cond_acc), "n_samples": int(mask.sum())}
+            conditional[name] = {
+                "accuracy": float(cond_acc),
+                "n_samples": int(mask.sum()),
+            }
 
     # Confusion matrix
     cm = confusion_matrix(y_true, y_pred_arr).tolist()
@@ -226,8 +252,10 @@ def regime_timing(
     dates_list = []
 
     def pos(regime_id):
-        if regime_id == 2: return 1.0
-        if regime_id == 3: return 0.0
+        if regime_id == 2:
+            return 1.0
+        if regime_id == 3:
+            return 0.0
         return 0.5
 
     scaler = StandardScaler()
@@ -255,10 +283,18 @@ def regime_timing(
         X_today_s = scaler.transform(today_feat)
 
         model = lgb.LGBMClassifier(
-            n_estimators=200, max_depth=5, learning_rate=0.03,
-            num_leaves=24, class_weight="balanced",
-            min_child_samples=10, subsample=0.8, colsample_bytree=0.8,
-            reg_alpha=0.1, reg_lambda=0.1, random_state=42, verbosity=-1,
+            n_estimators=200,
+            max_depth=5,
+            learning_rate=0.03,
+            num_leaves=24,
+            class_weight="balanced",
+            min_child_samples=10,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            reg_alpha=0.1,
+            reg_lambda=0.1,
+            random_state=42,
+            verbosity=-1,
         )
         model.fit(X_train_s, y_train)
         pred_regime = int(model.predict(X_today_s)[0])
@@ -269,7 +305,9 @@ def regime_timing(
         # Apply positions with transaction cost on position change
         if len(reactive_positions) > 0:
             tc_reactive = abs(reactive_pos - reactive_positions[-1]) * transaction_cost
-            tc_predictive = abs(predictive_pos - predictive_positions[-1]) * transaction_cost
+            tc_predictive = (
+                abs(predictive_pos - predictive_positions[-1]) * transaction_cost
+            )
         else:
             tc_reactive = 0.0
             tc_predictive = 0.0
@@ -279,7 +317,14 @@ def regime_timing(
 
         reactive_positions.append(reactive_pos)
         predictive_positions.append(predictive_pos)
-        returns_list.append({"date": today["date"], "reactive": reactive_ret, "predictive": predictive_ret, "bh": today_ret})
+        returns_list.append(
+            {
+                "date": today["date"],
+                "reactive": reactive_ret,
+                "predictive": predictive_ret,
+                "bh": today_ret,
+            }
+        )
         dates_list.append(today["date"])
 
         if (end - n_initial) % 250 == 0:
@@ -357,20 +402,20 @@ def run():
 
     report = f"""# Regime Prediction Experiment
 
-> Run: {run_id} | {datetime.now().strftime('%Y-%m-%d %H:%M')}
-> Data: {df['date'].min().date()} → {df['date'].max().date()} ({len(df)} days)
+> Run: {run_id} | {datetime.now().strftime("%Y-%m-%d %H:%M")}
+> Data: {df["date"].min().date()} → {df["date"].max().date()} ({len(df)} days)
 
 ## 1. Regime Prediction Accuracy
 
 | Metric | Value |
 |--------|-------|
-| Walk-forward Accuracy | {p['overall_accuracy']:.4f} |
-| Persistence Baseline | {p['persistence_accuracy']:.4f} |
+| Walk-forward Accuracy | {p["overall_accuracy"]:.4f} |
+| Persistence Baseline | {p["persistence_accuracy"]:.4f} |
 | Improvement | {imp_p:+.4f} |
-| F1 (weighted) | {p['overall_f1']:.4f} |
-| Transition Accuracy | {p['transition_accuracy']:.4f} |
-| Transition N | {p['transition_n']} |
-| N Predictions | {p['n_predictions']} |
+| F1 (weighted) | {p["overall_f1"]:.4f} |
+| Transition Accuracy | {p["transition_accuracy"]:.4f} |
+| Transition N | {p["transition_n"]} |
+| N Predictions | {p["n_predictions"]} |
 
 ### Per-Regime Performance
 | Regime | Accuracy | Precision | Recall | F1 | N True |
@@ -392,28 +437,28 @@ def run():
 
 | Metric | Reactive | Predictive | Buy-Hold |
 |--------|----------|------------|----------|
-| Sharpe | {t['reactive_sharpe']:.4f} | {t['predictive_sharpe']:.4f} | {t['bh_sharpe']:.4f} |
-| Ann Return | {t['reactive_ann_ret']*100:.2f}% | {t['predictive_ann_ret']*100:.2f}% | {t['bh_ann_ret']*100:.2f}% |
-| Ann Vol | {t['reactive_ann_vol']*100:.2f}% | {t['predictive_ann_vol']*100:.2f}% | {t['bh_ann_vol']*100:.2f}% |
-| Max DD | {t['reactive_max_dd']*100:.2f}% | {t['predictive_max_dd']*100:.2f}% | {t['bh_max_dd']*100:.2f}% |
-| Win Rate | {t['reactive_win_rate']*100:.1f}% | {t['predictive_win_rate']*100:.1f}% | {t['bh_win_rate']*100:.1f}% |
-| N Days | {t['reactive_n_days']} | {t['predictive_n_days']} | {t['bh_n_days']} |
+| Sharpe | {t["reactive_sharpe"]:.4f} | {t["predictive_sharpe"]:.4f} | {t["bh_sharpe"]:.4f} |
+| Ann Return | {t["reactive_ann_ret"] * 100:.2f}% | {t["predictive_ann_ret"] * 100:.2f}% | {t["bh_ann_ret"] * 100:.2f}% |
+| Ann Vol | {t["reactive_ann_vol"] * 100:.2f}% | {t["predictive_ann_vol"] * 100:.2f}% | {t["bh_ann_vol"] * 100:.2f}% |
+| Max DD | {t["reactive_max_dd"] * 100:.2f}% | {t["predictive_max_dd"] * 100:.2f}% | {t["bh_max_dd"] * 100:.2f}% |
+| Win Rate | {t["reactive_win_rate"] * 100:.1f}% | {t["predictive_win_rate"] * 100:.1f}% | {t["bh_win_rate"] * 100:.1f}% |
+| N Days | {t["reactive_n_days"]} | {t["predictive_n_days"]} | {t["bh_n_days"]} |
 
 ## 3. Key Findings
 
 ### Prediction
-- Model {'beats' if imp_p > 0 else 'trails'} persistence by {abs(imp_p)*100:.2f}%
-- Most predictable regime: {max(p.get('per_regime', {}).items(), key=lambda x: x[1]['accuracy'])[0] if p.get('per_regime') else 'N/A'}
-- Least predictable regime: {min(p.get('per_regime', {}).items(), key=lambda x: x[1]['accuracy'])[0] if p.get('per_regime') else 'N/A'}
-- Transition detection ({p['transition_n']} days): {p['transition_accuracy']:.2f} accuracy
+- Model {"beats" if imp_p > 0 else "trails"} persistence by {abs(imp_p) * 100:.2f}%
+- Most predictable regime: {max(p.get("per_regime", {}).items(), key=lambda x: x[1]["accuracy"])[0] if p.get("per_regime") else "N/A"}
+- Least predictable regime: {min(p.get("per_regime", {}).items(), key=lambda x: x[1]["accuracy"])[0] if p.get("per_regime") else "N/A"}
+- Transition detection ({p["transition_n"]} days): {p["transition_accuracy"]:.2f} accuracy
 
 ### Timing
-- Sharpe: Predictive {t['predictive_sharpe']:.3f} vs Reactive {t['reactive_sharpe']:.3f} ({sharpe_improvement:+.3f})
-- {'Predictive timing wins' if sharpe_improvement > 0 else 'Reactive timing still better'}
+- Sharpe: Predictive {t["predictive_sharpe"]:.3f} vs Reactive {t["reactive_sharpe"]:.3f} ({sharpe_improvement:+.3f})
+- {"Predictive timing wins" if sharpe_improvement > 0 else "Reactive timing still better"}
 
 ## 4. Confusion Matrix
 ```
-{p['n_predictions']} predictions
+{p["n_predictions"]} predictions
 """
     # Build confusion matrix text
     cm = p.get("confusion_matrix", [])
@@ -421,7 +466,7 @@ def run():
         labels = [r[:8] for r in REGIME_ORDER]
         header = "      " + " ".join(f"{l:>8}" for l in labels)
         report += header + "\n"
-        for i, (name, row) in enumerate(zip(REGIME_ORDER, cm)):
+        for _i, (name, row) in enumerate(zip(REGIME_ORDER, cm, strict=False)):
             report += f"{name[:8]:>6} " + " ".join(f"{v:>8}" for v in row) + "\n"
 
     report += "```\n"

@@ -29,9 +29,7 @@ class _PendingDataFactor(FactorBase):
     #: 说明该因子等待的数据源（子类覆盖）
     pending_source = ""
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         # 占位：数据源接入前始终返回空。数据到位后替换为真实实现。
         return pd.Series(dtype=float)
 
@@ -41,8 +39,12 @@ class _PendingDataFactor(FactorBase):
 
 class PatentIntensityStub(_PendingDataFactor):
     name = "patent_intensity"
-    description = "[占位] 创新研发强度及产出 = 近一年专利/发明专利申请数（待专利数据源）"
-    pending_source = "incoPat / 智慧芽 / 国家知识产权局 API（akshare 无 stock 专利函数）"
+    description = (
+        "[占位] 创新研发强度及产出 = 近一年专利/发明专利申请数（待专利数据源）"
+    )
+    pending_source = (
+        "incoPat / 智慧芽 / 国家知识产权局 API（akshare 无 stock 专利函数）"
+    )
     detail = (
         "经济含义：创新产出强度，专利密集企业长期成长/护城河更强\n"
         "公式：近12个月发明专利申请数 / 营收 或 研发费用（组合）\n"
@@ -67,7 +69,9 @@ class PatentClaimsStub(_PendingDataFactor):
 
 class EmployeeGrowthStub(_PendingDataFactor):
     name = "employee_growth"
-    description = "[占位] 年度员工总数增长率（待核实 stock_profile_cninfo 是否含员工数）"
+    description = (
+        "[占位] 年度员工总数增长率（待核实 stock_profile_cninfo 是否含员工数）"
+    )
     pending_source = "stock_profile_cninfo / stock_ipo_summary_cninfo（待联网核实字段）"
     detail = (
         "经济含义：扩张速度/人力效率信号；员工激增可能预示产能扩张或效率下降\n"
@@ -94,7 +98,9 @@ class LaborProductivityStub(_PendingDataFactor):
 
 class BankNimStub(_PendingDataFactor):
     name = "bank_nim"
-    description = "[占位] 净息差NIM = (利息收入-利息支出)/生息资产均值（银行业，待行业财报）"
+    description = (
+        "[占位] 净息差NIM = (利息收入-利息支出)/生息资产均值（银行业，待行业财报）"
+    )
     pending_source = "Wind / 年报附注 NLP（akshare 通用财报无行业专用科目）"
     detail = (
         "经济含义：银行核心盈利能力\n"
@@ -119,7 +125,9 @@ class InsuranceCombinedRatioStub(_PendingDataFactor):
 
 class EsgRatingChangeStub(_PendingDataFactor):
     name = "esg_rating_change"
-    description = "[占位] ESG评级变动 = 最新ESG评级 - 12个月前评级（待 ESG 历史快照积累）"
+    description = (
+        "[占位] ESG评级变动 = 最新ESG评级 - 12个月前评级（待 ESG 历史快照积累）"
+    )
     pending_source = "本系统 ESG 快照历史落盘（当前仅当期）"
     detail = (
         "经济含义：ESG 改善动量，评级上调常伴随资金流入\n"

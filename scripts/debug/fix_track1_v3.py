@@ -23,7 +23,9 @@ from analysis_v2.evaluation.reporting.factor_report import FactorReport
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 HTML_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "html"
 LOG_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "logs"
-SUMMARY_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+SUMMARY_DIR = (
+    PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+)
 RESULTS_TSV = SUMMARY_DIR / "results.tsv"
 MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
 FIXABLE_TSV = PROJECT_ROOT / "data_cache" / "temp" / "fixable_factors.tsv"
@@ -71,7 +73,9 @@ def load_close_from_market(dates: list[str]) -> pd.DataFrame:
     return close_df.astype(float)
 
 
-def update_one_in_tsv(factor: str, status: str, size_kb: int, elapsed: float, error: str = "") -> None:
+def update_one_in_tsv(
+    factor: str, status: str, size_kb: int, elapsed: float, error: str = ""
+) -> None:
     """Incrementally update one row in results.tsv."""
     lines = RESULTS_TSV.read_text().splitlines()
     new_line = f"{status}\t{factor}\t{size_kb}\t{int(elapsed)}\t{error}"
@@ -89,7 +93,14 @@ def update_one_in_tsv(factor: str, status: str, size_kb: int, elapsed: float, er
     RESULTS_TSV.write_text("\n".join(new_lines) + "\n")
 
 
-def run_one_factor(cache: FactorCache, factor: str, data_start: str, data_end: str, idx: int, total: int) -> tuple[str, int, float, str]:
+def run_one_factor(
+    cache: FactorCache,
+    factor: str,
+    data_start: str,
+    data_end: str,
+    idx: int,
+    total: int,
+) -> tuple[str, int, float, str]:
     """Use full panel as-is with skip_validation. Faster than v2."""
     t0 = time.time()
     panel = cache.get(factor, data_start, data_end, ohlcv_fallback=False)
@@ -151,18 +162,28 @@ def main():
 
     cache = FactorCache()
     ok, fail = 0, 0
-    for i, (factor, n_dates, data_start, data_end) in enumerate(fixable, 1):
+    for i, (factor, _n_dates, data_start, data_end) in enumerate(fixable, 1):
         try:
-            status, size_kb, elapsed, error = run_one_factor(cache, factor, data_start, data_end, i, len(fixable))
+            status, size_kb, elapsed, error = run_one_factor(
+                cache, factor, data_start, data_end, i, len(fixable)
+            )
         except Exception as e:
-            status, size_kb, elapsed, error = ("FAIL", 0, 0.0, f"Exception: {str(e)[:200]}")
+            status, size_kb, elapsed, error = (
+                "FAIL",
+                0,
+                0.0,
+                f"Exception: {str(e)[:200]}",
+            )
             traceback.print_exc()
 
         if status == "OK":
             ok += 1
         else:
             fail += 1
-        print(f"  [{i}/{len(fixable)}] {factor}: {status}  {size_kb}KB  {elapsed:.0f}s  {error}", flush=True)
+        print(
+            f"  [{i}/{len(fixable)}] {factor}: {status}  {size_kb}KB  {elapsed:.0f}s  {error}",
+            flush=True,
+        )
 
         # Update incrementally after each factor
         update_one_in_tsv(factor, status, size_kb, elapsed, error)

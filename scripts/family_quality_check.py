@@ -40,7 +40,8 @@ def main():
     files = _find_all_parquets(factors_dir)
     print(f"Found {len(files)} parquet files in consolidated/")
     if not files:
-        print("No files found"); return
+        print("No files found")
+        return
 
     # 所有 family map 中的列名
     wanted = set(COL_FAMILY.keys())
@@ -73,8 +74,8 @@ def main():
     print(f"完全缺失: {len(still_missing)}")
 
     # 现在只读实际存在的列，全部文件
-    cols_to_read = ["symbol", "date"] + sorted(all_present)
-    print(f"\n扫描 {len(files)} 个文件, {len(cols_to_read)-2} 个因子列...")
+    cols_to_read = ["symbol", "date", *sorted(all_present)]
+    print(f"\n扫描 {len(files)} 个文件, {len(cols_to_read) - 2} 个因子列...")
 
     # 按文件实际存在的列分批读取
     rows = []
@@ -105,19 +106,26 @@ def main():
             rows.append(r)
 
     if not rows:
-        print("No data read!"); return
+        print("No data read!")
+        return
 
     raw = pd.DataFrame(rows)
     del rows
 
     # 聚合到列级
-    agg = raw.groupby("col").agg(
-        total_rows=("total", "sum"),
-        null_rows=("null", "sum"),
-        inf_rows=("inf", "sum"),
-        files_seen=("date", "nunique"),
-    ).reset_index()
-    agg["null_pct"] = (agg["null_rows"] / agg["total_rows"].clip(lower=1) * 100).round(2)
+    agg = (
+        raw.groupby("col")
+        .agg(
+            total_rows=("total", "sum"),
+            null_rows=("null", "sum"),
+            inf_rows=("inf", "sum"),
+            files_seen=("date", "nunique"),
+        )
+        .reset_index()
+    )
+    agg["null_pct"] = (agg["null_rows"] / agg["total_rows"].clip(lower=1) * 100).round(
+        2
+    )
     agg["family"] = agg["col"].map(COL_FAMILY)
 
     present_factors = agg.copy()
@@ -128,26 +136,36 @@ def main():
     print(sep)
     print("  因子家族质量检查报告")
     print(f"  日期范围: {date_range_str}")
-    print(f"  Family map: {len(wanted)} 因子，实际在 parquet 中存在: {len(all_present)}")
+    print(
+        f"  Family map: {len(wanted)} 因子，实际在 parquet 中存在: {len(all_present)}"
+    )
     print(sep)
 
     # 家族摘要
     print("\n📁 家族质量摘要\n")
-    g = present_factors.groupby("family").agg(
-        因子数=("col", "count"),
-        总行数=("total_rows", "sum"),
-        总空值=("null_rows", "sum"),
-        平均空值率=("null_pct", "mean"),
-        最高空值率=("null_pct", "max"),
-        inf总行数=("inf_rows", "sum"),
-        平均文件数=("files_seen", "mean"),
-    ).reset_index()
+    g = (
+        present_factors.groupby("family")
+        .agg(
+            因子数=("col", "count"),
+            总行数=("total_rows", "sum"),
+            总空值=("null_rows", "sum"),
+            平均空值率=("null_pct", "mean"),
+            最高空值率=("null_pct", "max"),
+            inf总行数=("inf_rows", "sum"),
+            平均文件数=("files_seen", "mean"),
+        )
+        .reset_index()
+    )
     for c in ["平均空值率", "最高空值率"]:
         g[c] = g[c].round(2)
-    print(f"{'家族':<12} {'因子数':>6} {'总行数':>10} {'总空值':>10} {'平均空值率':>10} {'最高空值率':>10} {'inf行数':>8} {'平均文件':>8}")
+    print(
+        f"{'家族':<12} {'因子数':>6} {'总行数':>10} {'总空值':>10} {'平均空值率':>10} {'最高空值率':>10} {'inf行数':>8} {'平均文件':>8}"
+    )
     print("-" * 80)
     for _, r in g.iterrows():
-        print(f"{r['family']:<12} {r['因子数']:>6} {r['总行数']:>10} {r['总空值']:>10} {r['平均空值率']:>10.2f} {r['最高空值率']:>10.2f} {r['inf总行数']:>8} {r['平均文件数']:>8.1f}")
+        print(
+            f"{r['family']:<12} {r['因子数']:>6} {r['总行数']:>10} {r['总空值']:>10} {r['平均空值率']:>10.2f} {r['最高空值率']:>10.2f} {r['inf总行数']:>8} {r['平均文件数']:>8.1f}"
+        )
 
     # 完全缺失
     if still_missing:
@@ -160,16 +178,22 @@ def main():
         print("\n✅  无完全缺失因子")
 
     # 高空值
-    high_null = present_factors[present_factors["null_pct"] > 30].sort_values("null_pct", ascending=False)
+    high_null = present_factors[present_factors["null_pct"] > 30].sort_values(
+        "null_pct", ascending=False
+    )
     print("\n⚠️  高空值因子 (>30%)\n")
     if high_null.empty:
         print("  (无)")
     else:
         for _, r in high_null.iterrows():
-            print(f"  {r['col']:<40} [{r['family']:<10}] {r['null_pct']:>7.2f}% null  ({r['null_rows']:>8,}/{r['total_rows']:>8,})  files={r['files_seen']}")
+            print(
+                f"  {r['col']:<40} [{r['family']:<10}] {r['null_pct']:>7.2f}% null  ({r['null_rows']:>8,}/{r['total_rows']:>8,})  files={r['files_seen']}"
+            )
 
     # INF
-    has_inf = present_factors[present_factors["inf_rows"] > 0].sort_values("inf_rows", ascending=False)
+    has_inf = present_factors[present_factors["inf_rows"] > 0].sort_values(
+        "inf_rows", ascending=False
+    )
     print("\n∞  INF 值因子\n")
     if has_inf.empty:
         print("  (无)")
@@ -183,7 +207,7 @@ def main():
     print("\n📊 整体统计\n")
     print(f"  Total rows scanned: {total_rows:>14,}")
     print(f"  Total nulls       : {total_null:>14,}")
-    print(f"  Overall null rate : {total_null/max(1,total_rows)*100:>11.2f}%")
+    print(f"  Overall null rate : {total_null / max(1, total_rows) * 100:>11.2f}%")
     print(f"  Total infs        : {present_factors['inf_rows'].sum():>14,}")
     print(f"  Factors >30% null : {len(high_null)} / {len(present_factors)}")
     print(f"  Factors with inf  : {len(has_inf)} / {len(present_factors)}")

@@ -21,24 +21,26 @@ from typing import Any
 import pytest
 
 EVALUATION_DIR = (
-    pathlib.Path(__file__).resolve().parent.parent.parent
-    / "analysis_v2"
-    / "evaluation"
+    pathlib.Path(__file__).resolve().parent.parent.parent / "analysis_v2" / "evaluation"
 )
 
 # Files that legitimately call stats.spearmanr for non-IC purposes
-SPEARMANR_WHITELIST: frozenset[str] = frozenset({
-    "statistics/pit_audit.py",          # PIT audit: per-stock spearmanr (not cross-sectional IC)
-    "statistics/adversarial.py",        # shuffled single-series comparison
-    "statistics/anti_overfit.py",       # shuffled single-series comparison
-    "statistics/quality_gate.py",       # quintile monotonicity test
-    "statistics/factor_quality/comprehensive.py",  # compares two factor versions
-})
+SPEARMANR_WHITELIST: frozenset[str] = frozenset(
+    {
+        "statistics/pit_audit.py",  # PIT audit: per-stock spearmanr (not cross-sectional IC)
+        "statistics/adversarial.py",  # shuffled single-series comparison
+        "statistics/anti_overfit.py",  # shuffled single-series comparison
+        "statistics/quality_gate.py",  # quintile monotonicity test
+        "statistics/factor_quality/comprehensive.py",  # compares two factor versions
+    }
+)
 
 # Files that legitimately use .rank().corrwith() for non-IC purposes
-RANK_CORRWITH_WHITELIST: frozenset[str] = frozenset({
-    "statistics/scoring.py",  # FactorScorer uses QualityGateResult, not raw IC
-})
+RANK_CORRWITH_WHITELIST: frozenset[str] = frozenset(
+    {
+        "statistics/scoring.py",  # FactorScorer uses QualityGateResult, not raw IC
+    }
+)
 
 
 def _find_py_files() -> list[pathlib.Path]:
@@ -67,18 +69,26 @@ def _check_spearmanr_calls(
             if isinstance(func, ast.Attribute) and func.attr == "spearmanr":
                 parent = func.value
                 # scipy.stats.spearmanr or stats.spearmanr (from scipy import stats)
-                if isinstance(parent, ast.Attribute) and (parent.attr == "stats" or parent.attr == "scipy"):
-                    issues.append(f"  Line {node.lineno}: potential IC re-implementation via stats.spearmanr")
+                if isinstance(parent, ast.Attribute) and (
+                    parent.attr == "stats" or parent.attr == "scipy"
+                ):
+                    issues.append(
+                        f"  Line {node.lineno}: potential IC re-implementation via stats.spearmanr"
+                    )
                 if isinstance(parent, ast.Name) and parent.id == "spearmanr":
                     # from scipy.stats import spearmanr
-                    issues.append(f"  Line {node.lineno}: potential IC re-implementation via direct spearmanr import")
+                    issues.append(
+                        f"  Line {node.lineno}: potential IC re-implementation via direct spearmanr import"
+                    )
         # Check imports: from scipy.stats import spearmanr
         if isinstance(node, ast.ImportFrom):
             if node.module == "scipy.stats":
                 for alias in node.names:
                     if alias.name == "spearmanr":
                         # Check for direct usage of spearmanr(...)
-                        issues.append(f"  Line {node.lineno}: direct spearmanr import from scipy.stats")
+                        issues.append(
+                            f"  Line {node.lineno}: direct spearmanr import from scipy.stats"
+                        )
     return issues
 
 
@@ -100,7 +110,9 @@ def _check_rank_corrwith_calls(
                 if isinstance(func.value, ast.Call):
                     inner = func.value.func
                     if isinstance(inner, ast.Attribute) and inner.attr == "rank":
-                        issues.append(f"  Line {node.lineno}: potential IC re-implementation via .rank().corrwith()")
+                        issues.append(
+                            f"  Line {node.lineno}: potential IC re-implementation via .rank().corrwith()"
+                        )
     return issues
 
 

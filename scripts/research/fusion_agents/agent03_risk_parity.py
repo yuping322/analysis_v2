@@ -80,7 +80,9 @@ def _select_available_factors(
     return keep, skip
 
 
-def _compute_str(close: pd.DataFrame, window: int = 5, delta: float = 1.0) -> pd.DataFrame:
+def _compute_str(
+    close: pd.DataFrame, window: int = 5, delta: float = 1.0
+) -> pd.DataFrame:
     ret = close.pct_change()
     dates = ret.index
     symbols = ret.columns
@@ -147,7 +149,9 @@ def _risk_parity_weights(cov: np.ndarray) -> np.ndarray:
         return np.array([])
     if n == 1:
         return np.array([1.0])
-    cov_reg = cov + np.eye(n) * 1e-10 * (np.trace(cov) / n if np.trace(cov) > 0 else 1e-8)
+    cov_reg = cov + np.eye(n) * 1e-10 * (
+        np.trace(cov) / n if np.trace(cov) > 0 else 1e-8
+    )
     diag = np.diag(cov_reg)
     if (diag <= 0).any():
         return np.ones(n) / n
@@ -184,11 +188,27 @@ def _risk_parity_weights(cov: np.ndarray) -> np.ndarray:
 
 def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     if daily_ret.empty:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "max_dd": 0.0, "calmar": 0.0, "vol": 0.0, "monthly_win": 0.0, "n_days": 0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "vol": 0.0,
+            "monthly_win": 0.0,
+            "n_days": 0,
+        }
     rets = daily_ret.dropna()
     n = len(rets)
     if n == 0:
-        return {"ann_ret": 0.0, "sharpe": 0.0, "max_dd": 0.0, "calmar": 0.0, "vol": 0.0, "monthly_win": 0.0, "n_days": 0}
+        return {
+            "ann_ret": 0.0,
+            "sharpe": 0.0,
+            "max_dd": 0.0,
+            "calmar": 0.0,
+            "vol": 0.0,
+            "monthly_win": 0.0,
+            "n_days": 0,
+        }
     total = float((1 + rets).prod())
     ann_ret = float(total ** (252 / n) - 1) if n > 0 else 0.0
     sd = float(rets.std())
@@ -250,7 +270,13 @@ def _evaluate_factor_quality(
             )
         except Exception as e:
             print(f"    {k:24s}  评估失败: {e}")
-            out[k] = {"mean_ic": 0.0, "ir": 0.0, "t_stat": 0.0, "p_value": 0.0, "coverage": 0.0}
+            out[k] = {
+                "mean_ic": 0.0,
+                "ir": 0.0,
+                "t_stat": 0.0,
+                "p_value": 0.0,
+                "coverage": 0.0,
+            }
     return out
 
 
@@ -276,8 +302,10 @@ def main() -> None:
             str_panel = None
             factors_str = list(factors_avail)
         else:
-            print(f"  STR shape={str_panel.shape}, 有效值={str_panel.notna().sum().sum()}")
-            factors_str = list(factors_avail) + [STR_FACTOR]
+            print(
+                f"  STR shape={str_panel.shape}, 有效值={str_panel.notna().sum().sum()}"
+            )
+            factors_str = [*list(factors_avail), STR_FACTOR]
     except Exception as e:
         print(f"  STR 计算失败: {e}")
         str_panel = None
@@ -306,7 +334,9 @@ def main() -> None:
         factor_panels[k] = factor_panels[k].loc[common_dates]
 
     print("\n[4] 因子评估 (FactorEval):")
-    factor_eval = _evaluate_factor_quality(eval_engine, factor_panels, ret_panel, factors_str)
+    factor_eval = _evaluate_factor_quality(
+        eval_engine, factor_panels, ret_panel, factors_str
+    )
 
     print("\n[5] 计算每日截面多空收益 (top30% - bottom30%) ...")
     ls_by_factor: dict[str, pd.Series] = {}
@@ -331,7 +361,9 @@ def main() -> None:
         # --- baseline: 等权 8 因子 ---
         n_base = len(factors_avail)
         w_ew = np.ones(n_base) / n_base
-        baseline_w_hist.append((d, {k: float(w_ew[j]) for j, k in enumerate(factors_avail)}))
+        baseline_w_hist.append(
+            (d, {k: float(w_ew[j]) for j, k in enumerate(factors_avail)})
+        )
 
         # --- risk parity: 8+STR ---
         n_rp = len(factors_str)
@@ -340,13 +372,15 @@ def main() -> None:
         rp_w_hist.append((d, {k: float(w_rp[j]) for j, k in enumerate(factors_str)}))
 
         rp_check = _validate_risk_parity(cov, w_rp)
-        per_rebalance.append({
-            "date": pd.Timestamp(d).strftime("%Y-%m-%d"),
-            "w_baseline": {k: float(w_ew[j]) for j, k in enumerate(factors_avail)},
-            "w_risk_parity": {k: float(w_rp[j]) for j, k in enumerate(factors_str)},
-            "rp_sigma_p_daily": rp_check.get("sigma_p_daily", 0.0),
-            "rp_rc_max_dev_pct": rp_check.get("rc_max_dev_pct", 0.0),
-        })
+        per_rebalance.append(
+            {
+                "date": pd.Timestamp(d).strftime("%Y-%m-%d"),
+                "w_baseline": {k: float(w_ew[j]) for j, k in enumerate(factors_avail)},
+                "w_risk_parity": {k: float(w_rp[j]) for j, k in enumerate(factors_str)},
+                "rp_sigma_p_daily": rp_check.get("sigma_p_daily", 0.0),
+                "rp_rc_max_dev_pct": rp_check.get("rc_max_dev_pct", 0.0),
+            }
+        )
 
     def _combine_ls(
         ls_dict: dict[str, pd.Series],
@@ -387,7 +421,9 @@ def main() -> None:
     metrics = {"baseline": m_base, "risk_parity": m_rp}
 
     print("\n[6] 策略绩效:")
-    print(f"{'策略':20s}  {'AnnRet':>8s}  {'Sharpe':>7s}  {'MDD':>8s}  {'Vol':>8s}  {'Calmar':>7s}")
+    print(
+        f"{'策略':20s}  {'AnnRet':>8s}  {'Sharpe':>7s}  {'MDD':>8s}  {'Vol':>8s}  {'Calmar':>7s}"
+    )
     print("-" * 65)
     for name, s in [("baseline (等权8因子)", m_base), ("risk_parity (8+STR)", m_rp)]:
         print(
@@ -396,8 +432,10 @@ def main() -> None:
         )
 
     dd_improved = m_rp["max_dd"] > m_base["max_dd"]
-    print(f"\n  MDD 改善: baseline={m_base['max_dd'] * 100:.2f}% → rp={m_rp['max_dd'] * 100:.2f}%  "
-          f"{'✓' if dd_improved else '✗'}")
+    print(
+        f"\n  MDD 改善: baseline={m_base['max_dd'] * 100:.2f}% → rp={m_rp['max_dd'] * 100:.2f}%  "
+        f"{'✓' if dd_improved else '✗'}"
+    )
 
     content = {
         "strategy": metrics,
@@ -426,21 +464,29 @@ def main() -> None:
     run_id = f"agent03_risk_parity_{ts}"
     run_dir = CACHE_DIR / "temp" / "research" / "fusion_agents" / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    (run_dir / "result.json").write_text(json.dumps(content, ensure_ascii=False, indent=2, default=str))
+    (run_dir / "result.json").write_text(
+        json.dumps(content, ensure_ascii=False, indent=2, default=str)
+    )
 
     try:
         sha = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=CACHE_DIR.parent, stderr=subprocess.DEVNULL, text=True,
+            cwd=CACHE_DIR.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
         ).strip()
     except Exception:
         sha = "unknown"
     manifest = {
         "command": "agent03_risk_parity",
         "params": {"start": START, "end": END, "factors": factors_str},
-        "git_sha": sha, "exit_code": 0, "timestamp": ts,
+        "git_sha": sha,
+        "exit_code": 0,
+        "timestamp": ts,
     }
-    (run_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+    (run_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2)
+    )
 
     print(f"\n结果: {run_dir}")
     print(f"  result.json    {run_dir / 'result.json'}")

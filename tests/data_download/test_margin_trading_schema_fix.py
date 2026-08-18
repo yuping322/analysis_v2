@@ -12,6 +12,7 @@ Fix:
      to symbol (SSE → SSE.SH, SZSE → SZSE.SZ).
   2. The 8 broken partitions were deleted; daily sync will re-fetch.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -33,6 +34,7 @@ def margin_partitions():
 @pytest.fixture(scope="module")
 def expected_schema_cols():
     from analysis_v2.schemas import get_table_schema
+
     s = get_table_schema("margin_trading")
     return set(s.schema.keys())
 
@@ -68,8 +70,14 @@ def test_no_partition_uses_known_bad_dates(margin_partitions):
     """The 8 known-broken dates (2026-07-06 ~ 07-15) should be deleted/re-written.
     If they re-appear with bad schema, this guard fires."""
     known_bad_dates = {
-        "2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09",
-        "2026-07-10", "2026-07-13", "2026-07-14", "2026-07-15",
+        "2026-07-06",
+        "2026-07-07",
+        "2026-07-08",
+        "2026-07-09",
+        "2026-07-10",
+        "2026-07-13",
+        "2026-07-14",
+        "2026-07-15",
     }
     bad = []
     for p in margin_partitions:
@@ -81,13 +89,25 @@ def test_no_partition_uses_known_bad_dates(margin_partitions):
             forbidden = {"rzye", "rzmre", "rzche", "rqye", "rqmcl"}
             if cols & forbidden:
                 bad.append(p.name)
-    assert not bad, f"{len(bad)} known-bad partition(s) re-appeared with broken schema: {bad}"
+    assert not bad, (
+        f"{len(bad)} known-bad partition(s) re-appeared with broken schema: {bad}"
+    )
 
 
-def test_all_partitions_have_required_schema_columns(margin_partitions, expected_schema_cols):
+def test_all_partitions_have_required_schema_columns(
+    margin_partitions, expected_schema_cols
+):
     """Every partition must have at least the schema's required cols (PK + 5 margin fields + _source)."""
-    required = {"symbol", "date", "margin_balance", "margin_buy", "margin_repay",
-                "short_balance", "short_sell", "_source"}
+    required = {
+        "symbol",
+        "date",
+        "margin_balance",
+        "margin_buy",
+        "margin_repay",
+        "short_balance",
+        "short_sell",
+        "_source",
+    }
     bad = []
     for p in margin_partitions:
         fp = p / "data.parquet"
@@ -114,7 +134,12 @@ def test_no_partition_uses_large_string_for_schema_cols(margin_partitions):
             continue
         schema = pq.ParquetFile(fp).schema_arrow
         for field in schema:
-            if field.name in {"symbol", "_source"} and str(field.type) == "large_string":
+            if (
+                field.name in {"symbol", "_source"}
+                and str(field.type) == "large_string"
+            ):
                 bad.append((p.name, field.name, str(field.type)))
                 break
-    assert not bad, f"{len(bad)} partition(s) use large_string for schema-required string cols: {bad[:3]}"
+    assert not bad, (
+        f"{len(bad)} partition(s) use large_string for schema-required string cols: {bad[:3]}"
+    )

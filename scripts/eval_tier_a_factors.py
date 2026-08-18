@@ -12,7 +12,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+)
 logger = logging.getLogger("eval_tier_a")
 
 from analysis_v2.evaluation.unified import FactorEval
@@ -33,33 +35,79 @@ def load_latest_quarterly(data_type, report_dates, columns):
             df = pd.read_parquet(files[0], columns=columns)
             df = df.drop_duplicates(subset=["symbol"]).set_index("symbol")
             df.index = df.index.str.lower()  # match market panel format (000001.sz)
-            logger.info(f"  Loaded {data_type} ({rd}): {len(df)} symbols, {len(columns)} cols")
+            logger.info(
+                f"  Loaded {data_type} ({rd}): {len(df)} symbols, {len(columns)} cols"
+            )
             return df
     return pd.DataFrame()
 
 
 def load_financial_data():
-    recent_dates = ["2026-03-31", "2025-12-31", "2025-09-30", "2025-06-30", "2025-03-31",
-                    "2024-12-31", "2024-09-30", "2024-06-30", "2024-03-31"]
+    recent_dates = [
+        "2026-03-31",
+        "2025-12-31",
+        "2025-09-30",
+        "2025-06-30",
+        "2025-03-31",
+        "2024-12-31",
+        "2024-09-30",
+        "2024-06-30",
+        "2024-03-31",
+    ]
     logger.info("Loading financial data...")
     return {
-        "income": load_latest_quarterly("financial_income", recent_dates,
-            ["symbol", "operating_revenue", "operating_cost", "net_profit",
-             "net_profit_parent", "financial_expense", "interest_expense",
-             "income_tax_expense", "operating_profit"]),
-        "balance": load_latest_quarterly("financial_balance", recent_dates,
-            ["symbol", "total_assets", "total_liabilities", "total_equity",
-             "long_term_debt", "short_term_loan", "cash_equivalents"]),
-        "indicators": load_latest_quarterly("finance_indicators", recent_dates,
-            ["symbol", "roe", "roa", "gross_profit_margin", "net_profit_margin",
-             "debt_to_asset", "eps", "revenue", "net_profit"]),
+        "income": load_latest_quarterly(
+            "financial_income",
+            recent_dates,
+            [
+                "symbol",
+                "operating_revenue",
+                "operating_cost",
+                "net_profit",
+                "net_profit_parent",
+                "financial_expense",
+                "interest_expense",
+                "income_tax_expense",
+                "operating_profit",
+            ],
+        ),
+        "balance": load_latest_quarterly(
+            "financial_balance",
+            recent_dates,
+            [
+                "symbol",
+                "total_assets",
+                "total_liabilities",
+                "total_equity",
+                "long_term_debt",
+                "short_term_loan",
+                "cash_equivalents",
+            ],
+        ),
+        "indicators": load_latest_quarterly(
+            "finance_indicators",
+            recent_dates,
+            [
+                "symbol",
+                "roe",
+                "roa",
+                "gross_profit_margin",
+                "net_profit_margin",
+                "debt_to_asset",
+                "eps",
+                "revenue",
+                "net_profit",
+            ],
+        ),
     }
 
 
 def _to_panel(series, dates, symbols):
     """Convert cross-sectional Series to date x symbol panel."""
     vals = series.reindex(symbols).values.reshape(1, -1)
-    panel = pd.DataFrame(np.repeat(vals, len(dates), axis=0), index=dates, columns=symbols)
+    panel = pd.DataFrame(
+        np.repeat(vals, len(dates), axis=0), index=dates, columns=symbols
+    )
     return panel.shift(1)  # avoid look-ahead
 
 
@@ -91,10 +139,16 @@ def compute_gpa(fin_data, market_data):
             if "market_cap" in val_df.columns:
                 mc = val_df["market_cap"]
                 net_profit = income["net_profit_parent"].fillna(0)
-                interest = income["interest_expense"].fillna(0) + income["financial_expense"].fillna(0)
+                interest = income["interest_expense"].fillna(0) + income[
+                    "financial_expense"
+                ].fillna(0)
                 tax = income["income_tax_expense"].fillna(0)
                 ebit = net_profit + interest + tax
-                ev = mc + balance["total_liabilities"] - balance["cash_equivalents"].fillna(0)
+                ev = (
+                    mc
+                    + balance["total_liabilities"]
+                    - balance["cash_equivalents"].fillna(0)
+                )
                 ebit_ev = (ebit / ev.replace(0, np.nan)).clip(-5, 5)
                 factors["tier_a_ebit_ev"] = _to_panel(ebit_ev, dates, symbols)
 
@@ -116,9 +170,15 @@ def compute_sector_reversal(market_data):
         cache = FactorCache()
         ind = cache.load_meta_panel("industry")
         if isinstance(ind, pd.DataFrame):
-            col = "industry_l1" if "industry_l1" in ind.columns else (
-                   "industry" if "industry" in ind.columns else (
-                   "industry_code" if "industry_code" in ind.columns else None))
+            col = (
+                "industry_l1"
+                if "industry_l1" in ind.columns
+                else (
+                    "industry"
+                    if "industry" in ind.columns
+                    else ("industry_code" if "industry_code" in ind.columns else None)
+                )
+            )
             if col is None:
                 return {}
             ind_map = ind.set_index("symbol")[col].to_dict()
@@ -130,7 +190,9 @@ def compute_sector_reversal(market_data):
                 industry = ind_map.get(sym, "unknown")
                 groups.setdefault(industry, []).append(sym)
 
-            logger.info(f"Sector reversal: {len(groups)} groups, {len(symbols)} symbols")
+            logger.info(
+                f"Sector reversal: {len(groups)} groups, {len(symbols)} symbols"
+            )
             ind_mean_ret = pd.DataFrame(index=ret.index, columns=symbols, dtype=float)
 
             for industry, group_syms in groups.items():
@@ -139,10 +201,14 @@ def compute_sector_reversal(market_data):
                 group_ret = ret[group_syms]
                 n = len(group_syms)
                 for i, sym in enumerate(group_syms):
-                    others = group_syms[:i] + group_syms[i+1:]
-                    ind_mean_ret[sym] = ret[others].mean(axis=1) if others else group_ret.mean(axis=1)
+                    others = group_syms[:i] + group_syms[i + 1 :]
+                    ind_mean_ret[sym] = (
+                        ret[others].mean(axis=1) if others else group_ret.mean(axis=1)
+                    )
 
-            sector_rev = -(ret - ind_mean_ret)  # negative: stocks above industry ret should revert
+            sector_rev = -(
+                ret - ind_mean_ret
+            )  # negative: stocks above industry ret should revert
             sector_mom = ind_mean_ret.shift(1)  # follow industry trend
 
             return {
@@ -177,13 +243,23 @@ def evaluate_group(factors_dict, fwd_ret, name):
             sig = {"t_stat": 0, "p_value": 1}
 
         results[factor_name] = {
-            "ic_mean": ic_sum["mean_ic"], "ic_std": ic_sum["std_ic"],
-            "ir": ic_sum["ir"], "t_stat": ic_sum["t_stat"],
-            "p_value": ic_sum["p_value"], "pos_pct": ic_sum["pos_pct"],
+            "ic_mean": ic_sum["mean_ic"],
+            "ic_std": ic_sum["std_ic"],
+            "ir": ic_sum["ir"],
+            "t_stat": ic_sum["t_stat"],
+            "p_value": ic_sum["p_value"],
+            "pos_pct": ic_sum["pos_pct"],
             "n_days": ic_sum["n_days"],
         }
-        logger.info("  {:<40s}  IC={:+.6f}  IR={:+.2f}  pos={:.1%}  p={:.4f}".format(
-            factor_name, ic_sum["mean_ic"], ic_sum["ir"], ic_sum["pos_pct"], ic_sum["p_value"]))
+        logger.info(
+            "  {:<40s}  IC={:+.6f}  IR={:+.2f}  pos={:.1%}  p={:.4f}".format(
+                factor_name,
+                ic_sum["mean_ic"],
+                ic_sum["ir"],
+                ic_sum["pos_pct"],
+                ic_sum["p_value"],
+            )
+        )
 
     return results
 
@@ -199,17 +275,26 @@ def main():
     fwd_ret = close.pct_change(-1).iloc[:-1]
     logger.info(f"Market: {len(close)} dates x {close.shape[1]} stocks")
 
-    mkt_data = {"close": close, "open": market["open"], "volume": market["volume"], "amount": market["amount"]}
+    mkt_data = {
+        "close": close,
+        "open": market["open"],
+        "volume": market["volume"],
+        "amount": market["amount"],
+    }
     fin_data = load_financial_data()
 
     all_results = {}
 
     # GP/A + EBIT/EV
-    gpa_results = evaluate_group(compute_gpa(fin_data, mkt_data), fwd_ret, "GP/A + EBIT/EV")
+    gpa_results = evaluate_group(
+        compute_gpa(fin_data, mkt_data), fwd_ret, "GP/A + EBIT/EV"
+    )
     all_results.update(gpa_results)
 
     # Sector reversal
-    sec_results = evaluate_group(compute_sector_reversal(mkt_data), fwd_ret, "Sector Reversal")
+    sec_results = evaluate_group(
+        compute_sector_reversal(mkt_data), fwd_ret, "Sector Reversal"
+    )
     all_results.update(sec_results)
 
     # ==== NaN guard: abort if no valid results ====
@@ -218,8 +303,10 @@ def main():
         sys.exit(1)
 
     import numpy as np
+
     valid_results = {
-        k: v for k, v in all_results.items()
+        k: v
+        for k, v in all_results.items()
         if v.get("n_days", 0) > 0 and not np.isnan(v.get("ic_mean", float("nan")))
     }
     if not valid_results:
@@ -232,14 +319,29 @@ def main():
     logger.info("Tier A Summary")
     logger.info("=" * 60)
 
-    sorted_results = sorted(all_results.items(), key=lambda x: abs(x[1].get("ic_mean", 0)), reverse=True)
-    lines = ["# Tier A Factor Evaluation — {}".format(datetime.now().strftime("%Y-%m-%d %H:%M")), "",
-             "| # | Factor | IC | IR | Pos% | p-value | Days |",
-             "|---|--------|----|----|------|---------|------|"]
+    sorted_results = sorted(
+        all_results.items(), key=lambda x: abs(x[1].get("ic_mean", 0)), reverse=True
+    )
+    lines = [
+        "# Tier A Factor Evaluation — {}".format(
+            datetime.now().strftime("%Y-%m-%d %H:%M")
+        ),
+        "",
+        "| # | Factor | IC | IR | Pos% | p-value | Days |",
+        "|---|--------|----|----|------|---------|------|",
+    ]
     for i, (name, r) in enumerate(sorted_results):
-        lines.append("| {} | {} | {:+.6f} | {:+.2f} | {:.1%} | {:.4f} | {} |".format(
-            i+1, name, r.get("ic_mean", 0), r.get("ir", 0),
-            r.get("pos_pct", 0), r.get("p_value", 1), r.get("n_days", 0)))
+        lines.append(
+            "| {} | {} | {:+.6f} | {:+.2f} | {:.1%} | {:.4f} | {} |".format(
+                i + 1,
+                name,
+                r.get("ic_mean", 0),
+                r.get("ir", 0),
+                r.get("pos_pct", 0),
+                r.get("p_value", 1),
+                r.get("n_days", 0),
+            )
+        )
 
     # Orthogonality candidates
     pos = [(n, r) for n, r in sorted_results if r.get("ic_mean", 0) > 0]

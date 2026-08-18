@@ -80,6 +80,7 @@ def cache_file_path(stage: str, ext: str = "json") -> Path:
 def get_dataframe(stage: str) -> Any:
     """从 parquet 缓存读取 stage 数据。不存在 / 损坏返回 None。"""
     import pandas as pd
+
     for base_dir in [CACHE_DIR, _OLD_CACHE_DIR]:
         fp = base_dir / f"{stage}.parquet"
         if fp.exists():
@@ -182,6 +183,7 @@ def get_meta() -> dict[str, str]:
 def invalidate(stage: str | None = None) -> None:
     """删除指定 stage 的缓存，stage=None 则清空全部主题缓存。"""
     import shutil
+
     for base_dir in [CACHE_DIR, _OLD_CACHE_DIR]:
         if not base_dir.exists():
             continue
@@ -236,8 +238,11 @@ def cached_or_compute(
         # Try parquet first (more structured)
         df = get_dataframe(stage)
         if df is not None:
-            logger.info("theme_cache: cache HIT for '%s' (%d rows)", stage,
-                        len(df) if hasattr(df, '__len__') else -1)
+            logger.info(
+                "theme_cache: cache HIT for '%s' (%d rows)",
+                stage,
+                len(df) if hasattr(df, "__len__") else -1,
+            )
             mark_refreshed(stage)
             return df
 
@@ -256,11 +261,14 @@ def cached_or_compute(
         set_dict(stage, result)
     else:
         import pandas as pd
+
         if isinstance(result, pd.DataFrame):
             set_dataframe(stage, result)
         else:
-            logger.warning("theme_cache: unknown result type %s, storing as json",
-                           type(result).__name__)
+            logger.warning(
+                "theme_cache: unknown result type %s, storing as json",
+                type(result).__name__,
+            )
             try:
                 data = {"result": str(result)}
                 set_dict(stage, data)

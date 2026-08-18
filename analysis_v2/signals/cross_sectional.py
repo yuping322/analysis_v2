@@ -502,9 +502,7 @@ class ConceptRotationSignal(SignalBase):
                         count=self.window + 1,
                     )
                     if df is not None and len(df) >= self.window + 1:
-                        ret = (
-                            df["close"].iloc[-1] / df["close"].iloc[0] - 1
-                        )
+                        ret = df["close"].iloc[-1] / df["close"].iloc[0] - 1
                         concept_returns[concept_code] = {
                             "name": concept_name,
                             "return": ret,

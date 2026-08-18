@@ -83,7 +83,7 @@ def _canonical_pool(raw: str) -> str:
 
 def _load_star_symbols() -> list[str]:
     """从本地全量代码表筛选科创板 688/689。"""
-    from analysis_v2.core.config import ALL_SYMBOLS_FILE  # noqa: PLC0415
+    from analysis_v2.core.config import ALL_SYMBOLS_FILE
 
     if not ALL_SYMBOLS_FILE.exists():
         return []
@@ -180,7 +180,7 @@ def _data_source(
     history_bars: int,
 ) -> Any:
     if name == "storage":
-        from analysis_v2.data import build_production_view  # noqa: PLC0415
+        from analysis_v2.data import build_production_view
 
         return build_production_view()
     # "tushare"（曾用 tushare_adapter.TushareDataSource 批量预取）已在
@@ -228,7 +228,7 @@ def _summary_row(scan: SymbolScan) -> dict[str, Any]:
     }
 
 
-def _write_run_artifacts(  # noqa: PLR0913
+def _write_run_artifacts(
     *,
     pools: dict[str, list[str]],
     pool_dates: dict[str, str | None],
@@ -293,7 +293,7 @@ def _write_run_artifacts(  # noqa: PLR0913
                 ]
             )
         lines.append("")
-    from analysis_v2.core.md2html import write_md_and_html  # noqa: PLC0415
+    from analysis_v2.core.md2html import write_md_and_html
 
     write_md_and_html(out_dir / "report.md", "\n".join(lines), title="signal_routine")
     ctx.write_manifest(

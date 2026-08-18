@@ -6,6 +6,7 @@
 
 重点: alpha 已经是超额收益, 净值才是真回测.
 """
+
 from __future__ import annotations
 
 import json
@@ -20,10 +21,18 @@ OUT_DIR = FINAL_DIR / "strategy_v1_opt"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 DIMS = [
-    "防御底仓(Defense)", "进攻Alpha(Alpha)", "成长性(Growth)",
-    "杠杆风险(Leverage)", "会计质量(Accounting)", "交易活跃(Activity)",
-    "技术摆动(Oscillator)", "流动性偿债(Liquidity)", "运营效率(Efficiency)",
-    "现金流质量(CashFlow)", "分析师预期(Analyst)", "短线题材(Theme)",
+    "防御底仓(Defense)",
+    "进攻Alpha(Alpha)",
+    "成长性(Growth)",
+    "杠杆风险(Leverage)",
+    "会计质量(Accounting)",
+    "交易活跃(Activity)",
+    "技术摆动(Oscillator)",
+    "流动性偿债(Liquidity)",
+    "运营效率(Efficiency)",
+    "现金流质量(CashFlow)",
+    "分析师预期(Analyst)",
+    "短线题材(Theme)",
     "小盘SMB(SMB)",
 ]
 
@@ -96,11 +105,18 @@ def calc(eq: pd.Series) -> dict:
     gross_loss = abs(rets[rets < 0].sum())
     pf2 = gross_gain / (gross_loss + 1e-10)
 
-    return dict(
-        total=total, ann=ann, vol=vol, sharpe=sharpe,
-        maxdd=maxdd, calmar=calmar, win_rate=win_rate,
-        profit_factor=pf2, n_days=n, years=years,
-    )
+    return {
+        "total": total,
+        "ann": ann,
+        "vol": vol,
+        "sharpe": sharpe,
+        "maxdd": maxdd,
+        "calmar": calmar,
+        "win_rate": win_rate,
+        "profit_factor": pf2,
+        "n_days": n,
+        "years": years,
+    }
 
 
 def main():
@@ -119,13 +135,15 @@ def main():
         m = calc(eq)
         all_metrics[name] = m
 
-        print(f"{name:20s}"
-              f"总收益={m['total']:>8.2%} "
-              f"年化={m['ann']:>7.2%} "
-              f"波动={m['vol']:>6.2%} "
-              f"夏普={m['sharpe']:>5.2f} "
-              f"回撤={m['maxdd']:>7.2%}"
-              f" 日月率={m['win_rate']:>5.2%}")
+        print(
+            f"{name:20s}"
+            f"总收益={m['total']:>8.2%} "
+            f"年化={m['ann']:>7.2%} "
+            f"波动={m['vol']:>6.2%} "
+            f"夏普={m['sharpe']:>5.2f} "
+            f"回撤={m['maxdd']:>7.2%}"
+            f" 日月率={m['win_rate']:>5.2%}"
+        )
 
     curve_df = pd.DataFrame(all_curves)
     curve_df.to_csv(OUT_DIR / "equity.csv")
@@ -140,7 +158,11 @@ def main():
 
     # 滚动夏普 (252天)
     roll = rets_df.rolling(252).apply(
-        lambda x: x.mean() * 252 / (x.std() * np.sqrt(252) + 1e-10) if len(x) == 252 and x.std() > 1e-10 else 0
+        lambda x: (
+            x.mean() * 252 / (x.std() * np.sqrt(252) + 1e-10)
+            if len(x) == 252 and x.std() > 1e-10
+            else 0
+        )
     )
 
     print("\n--- 年度收益 ---")
@@ -153,7 +175,10 @@ def main():
     # 保存
     result = {
         "schemes": {k: v for k, v in all_metrics.items()},
-        "yearly": {str(y): {k: float(v) for k, v in row.items()} for y, row in yearly.iterrows()},
+        "yearly": {
+            str(y): {k: float(v) for k, v in row.items()}
+            for y, row in yearly.iterrows()
+        },
         "monthly_win_rate": {k: float(v) for k, v in monthly_win.items()},
         "weights": SCHEMES,
     }

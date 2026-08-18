@@ -12,13 +12,21 @@ from analysis_v2.cli_commands.evaluation import FactorEvaluationCertificate
 from analysis_v2.evaluation.statistics.audit.eval_directory import EvalDirectory
 from analysis_v2.evaluation.statistics.ic.neutralized_ic import compute_neutralized_ic
 from analysis_v2.evaluation.statistics.ic.orthogonality import compute_orthogonality
-from analysis_v2.evaluation.protocol.package import CandidatePackage, CandidatePackageManifest, CertificatePackage, PackageIO
+from analysis_v2.evaluation.protocol.package import (
+    CandidatePackage,
+    CandidatePackageManifest,
+    CertificatePackage,
+    PackageIO,
+)
 from analysis_v2.evaluation.panel_utils import build_factor_panel, build_returns_panel
 from analysis_v2.evaluation.statistics.audit.pit_audit import run_pit_audit
 from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
 from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
-def _sample_panels(n_days: int = 420, n_names: int = 50) -> tuple[pd.DataFrame, pd.DataFrame]:
+
+def _sample_panels(
+    n_days: int = 420, n_names: int = 50
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng(7)
     idx = pd.bdate_range("2024-01-01", periods=n_days)
     cols = [f"s{i:03d}" for i in range(n_names)]
@@ -33,8 +41,18 @@ def _sample_panels(n_days: int = 420, n_names: int = 50) -> tuple[pd.DataFrame, 
 def test_e2e_package_protocol_roundtrip() -> None:
     """Test that candidate package can be written and read back."""
     candidates = [
-        {"factor_id": "f1", "name": "factor_a", "expression": "close/ma(close,5)", "horizon": 5},
-        {"factor_id": "f2", "name": "factor_b", "expression": "volume/ma(volume,20)", "horizon": 5},
+        {
+            "factor_id": "f1",
+            "name": "factor_a",
+            "expression": "close/ma(close,5)",
+            "horizon": 5,
+        },
+        {
+            "factor_id": "f2",
+            "name": "factor_b",
+            "expression": "volume/ma(volume,20)",
+            "horizon": 5,
+        },
     ]
     manifest = CandidatePackageManifest(
         batch_id="test_batch_001",
@@ -72,16 +90,25 @@ def test_e2e_eval_directory_lifecycle() -> None:
         batches = ed.list_batches("completed")
         assert any(b.batch_id == batch_id for b in batches)
 
+
 def test_e2e_certificate_package_roundtrip() -> None:
     """Test certificate package write/read."""
     certs = [
         FactorEvaluationCertificate(
-            factor_id="f1", factor_name="factor_a", status="pass", grade="A",
-            final_score=88.0, ic={"ic_mean": 0.05, "ic_ir": 0.8},
+            factor_id="f1",
+            factor_name="factor_a",
+            status="pass",
+            grade="A",
+            final_score=88.0,
+            ic={"ic_mean": 0.05, "ic_ir": 0.8},
         ).to_dict(),
         FactorEvaluationCertificate(
-            factor_id="f2", factor_name="factor_b", status="fail", grade="F",
-            final_score=30.0, failure_reasons=["OOS failed"],
+            factor_id="f2",
+            factor_name="factor_b",
+            status="fail",
+            grade="F",
+            final_score=30.0,
+            failure_reasons=["OOS failed"],
         ).to_dict(),
     ]
     batch_report = {"n_candidates": 2, "n_pass": 1, "n_weak": 0, "n_fail": 1}
@@ -121,7 +148,8 @@ def test_e2e_orthogonality() -> None:
     factor1, _ = _sample_panels(200, 20)
     factor2 = pd.DataFrame(
         np.random.default_rng(9).normal(size=factor1.shape),
-        index=factor1.index, columns=factor1.columns,
+        index=factor1.index,
+        columns=factor1.columns,
     )
     result = compute_orthogonality({"f1": factor1, "f2": factor2})
     assert result.effective_number_of_bets >= 0
@@ -143,7 +171,8 @@ def test_e2e_cli_evaluate_batch_with_package(tmp_path) -> None:
     factor1, close = _sample_panels(300, 30)
     factor2 = pd.DataFrame(
         np.random.default_rng(10).normal(size=factor1.shape),
-        index=factor1.index, columns=factor1.columns,
+        index=factor1.index,
+        columns=factor1.columns,
     )
     candidates = [
         {"factor_id": "f1", "name": "factor_a", "horizon": 1},
@@ -157,7 +186,10 @@ def test_e2e_cli_evaluate_batch_with_package(tmp_path) -> None:
 
     incoming_dir = ed.place_incoming(batch_id)
     manifest = CandidatePackageManifest(
-        batch_id=batch_id, source="qsearch", n_candidates=2, horizon=1,
+        batch_id=batch_id,
+        source="qsearch",
+        n_candidates=2,
+        horizon=1,
     )
     pkg = CandidatePackage(manifest=manifest, candidates=candidates)
     PackageIO.write_candidate_package(pkg, str(incoming_dir))

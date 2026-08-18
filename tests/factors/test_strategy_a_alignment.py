@@ -76,11 +76,13 @@ def _factorbase_formulas(close, amount, volume):
 
     # 4. dim_quality: z-score composite (all sub-factors z-scored with _simple_robust_zscore)
     dp_ffill = fb_profit.ffill().fillna(0)
-    fb_dim = pd.DataFrame({
-        "dp": _simple_robust_zscore(dp_ffill),
-        "dqr": _simple_robust_zscore(fb_quality.ffill().fillna(0)),
-        "dps": _simple_robust_zscore(fb_stability.ffill().fillna(0)),
-    }).mean(axis=1, skipna=True)
+    fb_dim = pd.DataFrame(
+        {
+            "dp": _simple_robust_zscore(dp_ffill),
+            "dqr": _simple_robust_zscore(fb_quality.ffill().fillna(0)),
+            "dps": _simple_robust_zscore(fb_stability.ffill().fillna(0)),
+        }
+    ).mean(axis=1, skipna=True)
 
     # 5. liquidity_amihud: |ret| / amount * 1e8
     fb_amihud = rets.abs() / amount.replace(0, np.nan) * 1e8
@@ -88,9 +90,8 @@ def _factorbase_formulas(close, amount, volume):
     # 6. defense_accrual_proxy: price_rank - vol_rank
     mom_20 = close.pct_change(20, fill_method=None)
     vol_ma20 = volume.rolling(20).mean()
-    fb_accrual = (
-        mom_20.rank(pct=True)
-        - (volume / vol_ma20.replace(0, np.nan)).rank(pct=True)
+    fb_accrual = mom_20.rank(pct=True) - (volume / vol_ma20.replace(0, np.nan)).rank(
+        pct=True
     )
 
     return {
@@ -106,12 +107,22 @@ def _factorbase_formulas(close, amount, volume):
 def _compute_script_formulas(close, amount, volume):
     """Compute using scripts/compute_all_defense_factors.py formulas."""
     from scripts.compute_all_defense_factors import compute_factors_per_symbol
+
     grp = pd.DataFrame({"close": close, "amount": amount, "volume": volume})
     result = compute_factors_per_symbol(grp)
-    return {k: result[k] for k in [
-        "defense_profitability", "defense_quality_raw", "defense_price_stability",
-        "dim_quality", "liquidity_amihud", "defense_accrual_proxy",
-    ]}
+    return {
+        k: result[k]
+        for k in [
+            "defense_profitability",
+            "defense_quality_raw",
+            "defense_price_stability",
+            "dim_quality",
+            "liquidity_amihud",
+            "defense_accrual_proxy",
+        ]
+    }
+
+
 # ── Test: Formula alignment between all 3 versions ────────
 
 
@@ -129,7 +140,9 @@ class TestFormulaAlignment:
     ):
         """All 6 factors: FactorBase == compute script."""
         fb = _factorbase_formulas(synthetic_close, synthetic_amount, synthetic_volume)
-        cs = _compute_script_formulas(synthetic_close, synthetic_amount, synthetic_volume)
+        cs = _compute_script_formulas(
+            synthetic_close, synthetic_amount, synthetic_volume
+        )
 
         for name in fb:
             a, b = fb[name], cs[name]
@@ -148,25 +161,34 @@ class TestFormulaAlignment:
         """No shift(-1) anywhere in factor source files."""
         src_files = [
             Path(__file__).parent.parent.parent / "analysis_v2/factors/strategy_a.py",
-            Path(__file__).parent.parent.parent / "scripts/compute_all_defense_factors.py",
-            Path(__file__).parent.parent.parent / "analysis_v2/evaluation/reporting/evaluate_defense_alpha_theme.py",
+            Path(__file__).parent.parent.parent
+            / "scripts/compute_all_defense_factors.py",
+            Path(__file__).parent.parent.parent
+            / "analysis_v2/evaluation/reporting/evaluate_defense_alpha_theme.py",
         ]
         for fp in src_files:
             if fp.exists():
                 src = fp.read_text()
                 # Use AST to find actual shift(-1) calls in code (not docstrings/comments)
                 import ast
+
                 try:
                     tree = ast.parse(src)
                     found_shift = []
                     for node in ast.walk(tree):
                         if isinstance(node, ast.Call):
-                            func = getattr(node, 'func', None)
-                            if func and isinstance(func, ast.Attribute) and func.attr == 'shift':
+                            func = getattr(node, "func", None)
+                            if (
+                                func
+                                and isinstance(func, ast.Attribute)
+                                and func.attr == "shift"
+                            ):
                                 if node.args and isinstance(node.args[0], ast.UnaryOp):
                                     if isinstance(node.args[0].op, ast.USub):
                                         found_shift.append(f"line {node.lineno}")
-                    assert not found_shift, f"{fp.name} has shift(-1) calls at: {found_shift}"
+                    assert not found_shift, (
+                        f"{fp.name} has shift(-1) calls at: {found_shift}"
+                    )
                 except SyntaxError:
                     assert False, f"{fp.name}: could not parse"
 
@@ -177,23 +199,33 @@ class TestFormulaAlignment:
 class TestPointInTime:
     """Factor values at time t must not change when future data is truncated."""
 
-    @pytest.mark.parametrize("factor_name", [
-    "defense_profitability",
-    "defense_quality_raw",
-    "defense_price_stability",
-    "liquidity_amihud",
-    "defense_accrual_proxy",
-    ])
+    @pytest.mark.parametrize(
+        "factor_name",
+        [
+            "defense_profitability",
+            "defense_quality_raw",
+            "defense_price_stability",
+            "liquidity_amihud",
+            "defense_accrual_proxy",
+        ],
+    )
     def test_pit_invariance(
         self, factor_name, synthetic_close, synthetic_amount, synthetic_volume
     ):
         """Truncate future data → factor at t must be identical."""
         # defense_accrual_proxy uses .rank(pct=True) which depends on the total
         # number of non-NaN values, so PIT invariance doesn't apply by construction.
-        skip_full_series_normalization = ["defense_accrual_proxy", "defense_quality_raw", "defense_price_stability"]
+        skip_full_series_normalization = [
+            "defense_accrual_proxy",
+            "defense_quality_raw",
+            "defense_price_stability",
+        ]
         if factor_name in skip_full_series_normalization:
             reason = "uses full-series normalization (rank/zscore), PIT not applicable by design"
-            if factor_name == "defense_quality_raw" or factor_name == "defense_price_stability":
+            if (
+                factor_name == "defense_quality_raw"
+                or factor_name == "defense_price_stability"
+            ):
                 reason = f"{factor_name}: uses _simple_robust_zscore() full-series normalization, PIT not applicable"
             pytest.skip(reason)
 
@@ -204,7 +236,7 @@ class TestPointInTime:
         fb_full = fb[factor_name]
 
         # Truncate future data (cutoff+1 onward) to NaN — cutoff itself must be unchanged
-        mask = synthetic_close.index[cutoff + 1:]
+        mask = synthetic_close.index[cutoff + 1 :]
         close_t = synthetic_close.copy()
         close_t.loc[mask] = np.nan
         amount_t = synthetic_amount.copy()
@@ -239,17 +271,25 @@ class TestEdgeCases:
 
         fb = _factorbase_formulas(close, amount, volume)
         # vol_60=0 → v60_ffill=0 → robust_zscore(constant 0s)=0 → quality_raw=-0=0
-        assert not fb["defense_quality_raw"].dropna().empty, "quality_raw has values (robust_zscore handles constant)"
+        assert not fb["defense_quality_raw"].dropna().empty, (
+            "quality_raw has values (robust_zscore handles constant)"
+        )
         # defense_price_stability: 1/(1+|0|)=1.0 for constant vol
-        assert fb["defense_price_stability"].dropna().iloc[-1] == 1.0, "constant vol → stability=1.0"
+        assert fb["defense_price_stability"].dropna().iloc[-1] == 1.0, (
+            "constant vol → stability=1.0"
+        )
         # defense_profitability: all rets=0, not >0, so 0% positive days → 0.0 (no centering)
         last_valid = fb["defense_profitability"].dropna()
         assert not last_valid.empty, "defense_profitability should have values"
-        assert abs(last_valid.iloc[-1] - 0.0) < 1e-10, f"all flat → 0.0, got {last_valid.iloc[-1]}"
+        assert abs(last_valid.iloc[-1] - 0.0) < 1e-10, (
+            f"all flat → 0.0, got {last_valid.iloc[-1]}"
+        )
         # Amihud: |ret|/amount, ret=0 so 0
         last_amihud = fb["liquidity_amihud"].dropna()
         assert not last_amihud.empty, "amihud should have values"
-        assert abs(last_amihud.iloc[-1]) < 1e-10, f"all flat → amihud=0, got {last_amihud.iloc[-1]}"
+        assert abs(last_amihud.iloc[-1]) < 1e-10, (
+            f"all flat → amihud=0, got {last_amihud.iloc[-1]}"
+        )
 
     def test_monotonic_up(self):
         """All positive returns → defense_profitability=0.5 (centered)."""
@@ -260,7 +300,9 @@ class TestEdgeCases:
         fb = _factorbase_formulas(close, amount, volume)
         last_dp = fb["defense_profitability"].dropna()
         if not last_dp.empty:
-            assert abs(last_dp.iloc[-1] - 1.0) < 0.01, f"all up → 1.0, got {last_dp.iloc[-1]}"
+            assert abs(last_dp.iloc[-1] - 1.0) < 0.01, (
+                f"all up → 1.0, got {last_dp.iloc[-1]}"
+            )
 
     def test_monotonic_down(self):
         """All negative returns → defense_profitability=-0.5 (centered)."""
@@ -271,7 +313,9 @@ class TestEdgeCases:
         fb = _factorbase_formulas(close, amount, volume)
         last_dp = fb["defense_profitability"].dropna()
         if not last_dp.empty:
-            assert abs(last_dp.iloc[-1] - 0.0) < 0.01, f"all down → 0.0, got {last_dp.iloc[-1]}"
+            assert abs(last_dp.iloc[-1] - 0.0) < 0.01, (
+                f"all down → 0.0, got {last_dp.iloc[-1]}"
+            )
 
     def test_zero_amount(self):
         """Amihud should NaN on zero amount."""
@@ -294,19 +338,26 @@ class TestEdgeCases:
 class TestFactorRegistry:
     def test_all_factors_registered(self):
         from analysis_v2.factors.base import FactorRegistry
+
         all_factors = FactorRegistry.list_factors()
 
         expected = [
-            "defense_profitability", "defense_quality_raw",
-            "defense_price_stability", "dim_quality",
-            "liquidity_amihud", "flow_net_mom_20",
-            "defense_accrual_proxy", "strategy_a_composite", "yoy_eps_q",
+            "defense_profitability",
+            "defense_quality_raw",
+            "defense_price_stability",
+            "dim_quality",
+            "liquidity_amihud",
+            "flow_net_mom_20",
+            "defense_accrual_proxy",
+            "strategy_a_composite",
+            "yoy_eps_q",
         ]
         for name in expected:
             assert name in all_factors, f"{name} not in FactorRegistry"
 
     def test_factor_metadata(self):
         from analysis_v2.factors.base import FactorRegistry
+
         for name in ["defense_profitability", "dim_quality", "liquidity_amihud"]:
             f = FactorRegistry.get(name)
             assert f is not None, f"{name} not found"

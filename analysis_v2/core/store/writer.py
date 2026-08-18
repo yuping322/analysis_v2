@@ -47,7 +47,7 @@ def write_table(manager: StoreManager, td: TableDef, raw: pd.DataFrame) -> int:
     # `core.store.normalize`，把 schemas 这个「零依赖契约层」拽成了依赖 core
     # （tach.toml 对该层的约束是 depends_on 必须永远为空）。
     if getattr(td, "fill_missing_ohlc_derived", False):
-        from analysis_v2.core.store.normalize import (  # noqa: PLC0415
+        from analysis_v2.core.store.normalize import (
             compute_missing_derived_fields,
         )
 

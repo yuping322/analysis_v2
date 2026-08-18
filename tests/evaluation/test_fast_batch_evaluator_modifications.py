@@ -28,6 +28,7 @@ from analysis_v2.evaluation.statistics.fast_batch_evaluator import (
 # Fast unit tests — adjust filtering logic in isolation
 # ═══════════════════════════════════════════════════════════
 
+
 class TestAdjustFilterLogic:
     """Test the adjust-type filtering logic in isolation (no parquet I/O).
 
@@ -37,10 +38,12 @@ class TestAdjustFilterLogic:
 
     def test_qfq_available_filters_correctly(self):
         """When qfq exists, only qfq rows survive."""
-        ohlcv = pd.DataFrame({
-            "symbol": ["a", "b", "c"],
-            "adjust": ["qfq", "qfq", "hfq"],
-        })
+        ohlcv = pd.DataFrame(
+            {
+                "symbol": ["a", "b", "c"],
+                "adjust": ["qfq", "qfq", "hfq"],
+            }
+        )
         if "adjust" in ohlcv.columns:
             adj_counts = ohlcv["adjust"].value_counts()
             if adj_counts.get("qfq", 0) > 0:
@@ -49,10 +52,12 @@ class TestAdjustFilterLogic:
 
     def test_qfq_unavailable_falls_back_to_none(self):
         """When only 'none' is available, none is used."""
-        ohlcv = pd.DataFrame({
-            "symbol": ["x", "y"],
-            "adjust": ["none", "none"],
-        })
+        ohlcv = pd.DataFrame(
+            {
+                "symbol": ["x", "y"],
+                "adjust": ["none", "none"],
+            }
+        )
         if "adjust" in ohlcv.columns:
             adj_counts = ohlcv["adjust"].value_counts()
             if adj_counts.get("qfq", 0) > 0:
@@ -63,10 +68,12 @@ class TestAdjustFilterLogic:
 
     def test_neither_qfq_nor_none_keeps_all(self):
         """When adjust has unexpected values, no rows are removed."""
-        ohlcv = pd.DataFrame({
-            "symbol": ["p", "q"],
-            "adjust": ["hfq", "hfq"],
-        })
+        ohlcv = pd.DataFrame(
+            {
+                "symbol": ["p", "q"],
+                "adjust": ["hfq", "hfq"],
+            }
+        )
         if "adjust" in ohlcv.columns:
             adj_counts = ohlcv["adjust"].value_counts()
             if adj_counts.get("qfq", 0) > 0:
@@ -78,9 +85,11 @@ class TestAdjustFilterLogic:
 
     def test_no_adjust_column_passes_through(self):
         """When 'adjust' column is absent, no rows are filtered."""
-        ohlcv = pd.DataFrame({
-            "symbol": ["m", "n"],
-        })
+        ohlcv = pd.DataFrame(
+            {
+                "symbol": ["m", "n"],
+            }
+        )
         if "adjust" in ohlcv.columns:
             adj_counts = ohlcv["adjust"].value_counts()
             if adj_counts.get("qfq", 0) > 0:
@@ -91,10 +100,12 @@ class TestAdjustFilterLogic:
 
     def test_mixed_qfq_none_uses_qfq(self):
         """When both qfq and none exist, qfq takes priority."""
-        ohlcv = pd.DataFrame({
-            "symbol": ["a", "b", "c"],
-            "adjust": ["qfq", "none", "none"],
-        })
+        ohlcv = pd.DataFrame(
+            {
+                "symbol": ["a", "b", "c"],
+                "adjust": ["qfq", "none", "none"],
+            }
+        )
         if "adjust" in ohlcv.columns:
             adj_counts = ohlcv["adjust"].value_counts()
             if adj_counts.get("qfq", 0) > 0:
@@ -112,33 +123,37 @@ class TestValuationSymbolLowerLogic:
     """
 
     def test_uppercase_symbols_lowered(self):
-        val = pd.DataFrame({
-            "symbol": ["000001.SZ", "000002.SZ"],
-            "pe_ratio": [15.0, 20.0],
-        })
+        val = pd.DataFrame(
+            {
+                "symbol": ["000001.SZ", "000002.SZ"],
+                "pe_ratio": [15.0, 20.0],
+            }
+        )
         if val is not None and not val.empty:
             val["symbol"] = val["symbol"].str.lower()
         assert list(val["symbol"]) == ["000001.sz", "000002.sz"]
 
     def test_lowercase_symbols_unchanged(self):
-        val = pd.DataFrame({
-            "symbol": ["000001.sz", "000002.sz"],
-            "pe_ratio": [15.0, 20.0],
-        })
+        val = pd.DataFrame(
+            {
+                "symbol": ["000001.sz", "000002.sz"],
+                "pe_ratio": [15.0, 20.0],
+            }
+        )
         if val is not None and not val.empty:
             val["symbol"] = val["symbol"].str.lower()
         assert list(val["symbol"]) == ["000001.sz", "000002.sz"]
 
     def test_mixed_case_symbols_lowered(self):
-        val = pd.DataFrame({
-            "symbol": ["000001.Sz", "000002.SZ", "000003.sz"],
-            "pe_ratio": [15.0, 20.0, 25.0],
-        })
+        val = pd.DataFrame(
+            {
+                "symbol": ["000001.Sz", "000002.SZ", "000003.sz"],
+                "pe_ratio": [15.0, 20.0, 25.0],
+            }
+        )
         if val is not None and not val.empty:
             val["symbol"] = val["symbol"].str.lower()
-        assert list(val["symbol"]) == [
-            "000001.sz", "000002.sz", "000003.sz"
-        ]
+        assert list(val["symbol"]) == ["000001.sz", "000002.sz", "000003.sz"]
 
     def test_none_val_does_not_crash(self):
         val = None
@@ -159,6 +174,7 @@ class TestValuationSymbolLowerLogic:
 # Slow integration tests — real parquet files + load_raw_data
 # ═══════════════════════════════════════════════════════════
 
+
 def _make_ohlcv_dates(
     base_dir: Path,
     symbols: list[str],
@@ -176,13 +192,7 @@ def _make_ohlcv_dates(
     n_sym = len(symbols)
     for date in dates:
         date_str = date.strftime("%Y-%m-%d")
-        d = (
-            base_dir
-            / "market_data"
-            / "daily"
-            / "stock_daily"
-            / f"date={date_str}"
-        )
+        d = base_dir / "market_data" / "daily" / "stock_daily" / f"date={date_str}"
         d.mkdir(parents=True, exist_ok=True)
         data = {
             "symbol": symbols,
@@ -200,22 +210,18 @@ def _make_ohlcv_dates(
 
 def _make_valuation(base_dir: Path, date_str: str, symbols: list[str], seed: int = 42):
     """Create a single valuation parquet file."""
-    d = (
-        base_dir
-        / "market_data"
-        / "daily"
-        / "stock_valuation"
-        / f"date={date_str}"
-    )
+    d = base_dir / "market_data" / "daily" / "stock_valuation" / f"date={date_str}"
     d.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
     n = len(symbols)
-    pd.DataFrame({
-        "symbol": symbols,
-        "pe_ratio": rng.uniform(5, 50, n),
-        "market_cap": rng.uniform(1e9, 1e11, n),
-        "circulating_market_cap": rng.uniform(5e8, 8e10, n),
-    }).to_parquet(str(d / "data.parquet"))
+    pd.DataFrame(
+        {
+            "symbol": symbols,
+            "pe_ratio": rng.uniform(5, 50, n),
+            "market_cap": rng.uniform(1e9, 1e11, n),
+            "circulating_market_cap": rng.uniform(5e8, 8e10, n),
+        }
+    ).to_parquet(str(d / "data.parquet"))
 
 
 def _start_end(n_dates: int = 21):
@@ -265,16 +271,18 @@ class TestAdjustFallbackIntegration:
             tmp_path / "market_data" / "daily" / "stock_valuation" / "date=2024-01-01"
         )
         val_dir.mkdir(parents=True, exist_ok=True)
-        pd.DataFrame({
-            "symbol": symbols,
-            "pe_ratio": [15.0, 20.0],
-            "market_cap": [1e10, 2e10],
-            "circulating_market_cap": [8e9, 1.5e10],
-        }).to_parquet(str(val_dir / "data.parquet"))
+        pd.DataFrame(
+            {
+                "symbol": symbols,
+                "pe_ratio": [15.0, 20.0],
+                "market_cap": [1e10, 2e10],
+                "circulating_market_cap": [8e9, 1.5e10],
+            }
+        ).to_parquet(str(val_dir / "data.parquet"))
 
         start, end = _start_end()
         result = load_raw_data(str(tmp_path), start, end)
-        c, o, h, l, v, a, rets, conc, pe, mc = result
+        c, _o, _h, _l, _v, _a, _rets, _conc, pe, _mc = result
         # OHLCV symbols lowered
         for s in ["000001.sz", "000002.sz"]:
             assert s in c.columns

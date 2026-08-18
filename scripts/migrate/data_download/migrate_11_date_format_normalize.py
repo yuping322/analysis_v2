@@ -45,12 +45,22 @@ class DateFormatNormalize(BaseMigration):
 
         issues: list[str] = []
         for col in df.columns:
-            if col in ("date", "trade_date", "end_date", "ann_date", "report_date", "pub_date"):
+            if col in (
+                "date",
+                "trade_date",
+                "end_date",
+                "ann_date",
+                "report_date",
+                "pub_date",
+            ):
                 if df[col].dtype.name == "object":
                     issues.append(f"{col} is object type")
                 elif str(df[col].dtype) == "datetime64[ns, UTC]":
                     issues.append(f"{col} is tz-aware")
-                elif hasattr(df[col].dtype, "name") and "date" in df[col].dtype.name.lower():
+                elif (
+                    hasattr(df[col].dtype, "name")
+                    and "date" in df[col].dtype.name.lower()
+                ):
                     issues.append(f"{col} is non-standard datetime type")
         return issues
 

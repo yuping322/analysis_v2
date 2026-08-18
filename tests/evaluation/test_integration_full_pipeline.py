@@ -1,4 +1,5 @@
 """End-to-end integration test for the full evaluation pipeline."""
+
 from __future__ import annotations
 
 import json
@@ -16,7 +17,10 @@ sys.modules.setdefault("analysis_v2.backtesting", mock.MagicMock())
 sys.modules.setdefault("analysis_v2.backtesting.types", mock.MagicMock())
 
 try:
-    from analysis_v2.evaluation.reporting.factor_report import FactorReport, FactorReportResult
+    from analysis_v2.evaluation.reporting.factor_report import (
+        FactorReport,
+        FactorReportResult,
+    )
     from analysis_v2.evaluation.unified_types import UnifiedConfig
     from analysis_v2.core.eval_config import QualityGateConfig
     from analysis_v2.evaluation.statistics.audit.trace import TraceResult
@@ -57,7 +61,9 @@ class TestFullPipeline:
     def test_run_basic(self, synthetic_factor_data):
         require_deps()
         factor, price = synthetic_factor_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_momentum")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_momentum"
+        )
         result = report.run(run_backtest=False, run_trace=False)
         assert result.factor_name == "test_momentum"
         assert result.score is not None
@@ -65,7 +71,9 @@ class TestFullPipeline:
     def test_summary(self, synthetic_factor_data):
         require_deps()
         factor, price = synthetic_factor_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         result = report.run(run_backtest=False, run_trace=False)
         df = result.summary()
         assert isinstance(df, pd.DataFrame)
@@ -75,7 +83,9 @@ class TestFullPipeline:
     def test_to_dict(self, synthetic_factor_data):
         require_deps()
         factor, price = synthetic_factor_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         result = report.run(run_backtest=False, run_trace=False)
         d = result.to_dict()
         assert d["factor_name"] == "test_factor"
@@ -84,7 +94,9 @@ class TestFullPipeline:
     def test_html_report(self, synthetic_factor_data):
         require_deps()
         factor, price = synthetic_factor_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         report.run(run_backtest=False, run_trace=False)
         html = report.create_full_sheet()
         assert isinstance(html, str)
@@ -93,7 +105,9 @@ class TestFullPipeline:
     def test_export_data(self, synthetic_factor_data, tmp_path):
         require_deps()
         factor, price = synthetic_factor_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         report.run(run_backtest=False, run_trace=False)
         paths = report.export_data(str(tmp_path))
         assert len(paths) > 0
@@ -101,7 +115,9 @@ class TestFullPipeline:
     def test_to_html_file(self, synthetic_factor_data, tmp_path):
         require_deps()
         factor, price = synthetic_factor_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         report.run(run_backtest=False, run_trace=False)
         html_path = str(tmp_path / "report.html")
         report.to_html(html_path)
@@ -110,7 +126,9 @@ class TestFullPipeline:
     def test_to_json_file(self, synthetic_factor_data, tmp_path):
         require_deps()
         factor, price = synthetic_factor_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="test_factor"
+        )
         report.run(run_backtest=False, run_trace=False)
         json_path = str(tmp_path / "result.json")
         report.to_json(json_path)
@@ -120,14 +138,16 @@ class TestFullPipeline:
 
     def test_data_validation(self, synthetic_factor_data):
         require_deps()
-        factor, price = synthetic_factor_data
+        factor, _price = synthetic_factor_data
         result = validate_factor_data(factor, factor_name="test")
         assert result.passed
 
     def test_trace(self, synthetic_factor_data):
         require_deps()
         factor, price = synthetic_factor_data
-        report = FactorReport(factor_data=factor, price_data=price, factor_name="trace_test")
+        report = FactorReport(
+            factor_data=factor, price_data=price, factor_name="trace_test"
+        )
         report.run(run_backtest=False)
         t = report.trace(date=str(factor.index[len(factor) // 2])[:10], n_quantiles=3)
         assert isinstance(t, TraceResult)

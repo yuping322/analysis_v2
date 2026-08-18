@@ -12,6 +12,7 @@ Bug 3: FactorEval.ir 用 window//2 做 min_periods，window=60 时需 30 天，1
 附件 Bug 4: _cmd_eval 的 sentinel.touch() 失败当 --output 父目录不存在
        → 修：先 mkdir -p 再 touch
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -66,10 +67,22 @@ def test_bug1_ic_summary_short_series_returns_all_nan_keys():
     summary = FactorEval.ic_summary(ic_short)
 
     expected_keys = {
-        "mean_ic", "std_ic", "ir", "t_stat", "p_value", "pos_pct", "n_days",
-        "ic_mean", "ic_std", "ic_ir", "ic_positive_ratio", "ic_significance",
+        "mean_ic",
+        "std_ic",
+        "ir",
+        "t_stat",
+        "p_value",
+        "pos_pct",
+        "n_days",
+        "ic_mean",
+        "ic_std",
+        "ic_ir",
+        "ic_positive_ratio",
+        "ic_significance",
     }
-    assert expected_keys.issubset(summary.keys()), f"missing: {expected_keys - set(summary.keys())}"
+    assert expected_keys.issubset(summary.keys()), (
+        f"missing: {expected_keys - set(summary.keys())}"
+    )
     assert summary["n_days"] == 0
     assert np.isnan(summary["mean_ic"])
     assert np.isnan(summary["ic_mean"])
@@ -80,11 +93,15 @@ def test_bug1_ic_summary_short_series_returns_all_nan_keys():
 # ══════════════════════════════════════════════════════════════════════════
 
 
-def _make_panel(n_dates: int, n_stocks: int, prefix: str = "000", seed: int = 0) -> pd.DataFrame:
+def _make_panel(
+    n_dates: int, n_stocks: int, prefix: str = "000", seed: int = 0
+) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     dates = pd.date_range("2026-01-05", periods=n_dates, freq="B")
     cols = [f"{prefix}{i:04d}.SZ" for i in range(n_stocks)]
-    return pd.DataFrame(rng.normal(0, 1, (n_dates, n_stocks)), index=dates, columns=cols)
+    return pd.DataFrame(
+        rng.normal(0, 1, (n_dates, n_stocks)), index=dates, columns=cols
+    )
 
 
 def test_bug2_evaluate_single_normalizes_column_case():
@@ -112,7 +129,9 @@ def test_bug2_evaluate_single_normalizes_column_case():
     )
 
     # 主要断言：不返回 None（即没因 0 stocks 被拒）
-    assert result is not None, "Bug 2 regress: factor/columns case mismatch caused 0-stock rejection"
+    assert result is not None, (
+        "Bug 2 regress: factor/columns case mismatch caused 0-stock rejection"
+    )
     assert "ic_mean" in result or "factor_name" in result
 
 
@@ -211,6 +230,7 @@ def test_bug4_eval_run_creates_missing_output_dir(tmp_path, monkeypatch):
 
     # 让 has_run_context 返回 False（避免 args.output 被覆盖）
     import analysis_v2.cli_commands.factor._eval_cmds as mod
+
     monkeypatch.setattr(mod, "has_run_context", lambda: False)
 
     # 让 submit_callable 直接返回 0，避免实际跑后台 pipeline
@@ -219,13 +239,16 @@ def test_bug4_eval_run_creates_missing_output_dir(tmp_path, monkeypatch):
 
     fake_pipeline_module = types.ModuleType("analysis_v2.cli_commands.pipeline")
     fake_pipeline_module.submit_callable = lambda *_args, **_kw: 0  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "analysis_v2.cli_commands.pipeline", fake_pipeline_module)
+    monkeypatch.setitem(
+        sys.modules, "analysis_v2.cli_commands.pipeline", fake_pipeline_module
+    )
 
     # 触发 _cmd_eval（应能完整跑到 return 0）
     rc = mod._cmd_eval(args)
 
     # 主要断言：父目录被创建（之前会 KeyError）
     assert nonexistent.exists(), "Bug 4: parent dir was not created"
-    assert (nonexistent / ".started").exists(), \
+    assert (nonexistent / ".started").exists(), (
         "sentinel.touch() should have succeeded after mkdir -p"
+    )
     assert rc == 0 or rc is None  # background=True 时返回 submit_callable 的返回值

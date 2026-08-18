@@ -11,6 +11,7 @@ Fix:
 
 These tests guard against regression in both dedup and schema drift.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -39,7 +40,7 @@ def test_no_partition_has_duplicate_pk(stock_monthly_partitions):
             continue
         try:
             df = pq.ParquetFile(fp).read().to_pandas()
-        except Exception:  # noqa: S112 - tolerate corrupt/missing partitions
+        except Exception:
             continue
         if df.empty:
             continue
@@ -64,7 +65,7 @@ def test_all_partitions_use_uniform_schema(stock_monthly_partitions):
             continue
         try:
             schema = pq.ParquetFile(fp).schema_arrow
-        except Exception:  # noqa: S112
+        except Exception:
             continue
         for field in schema:
             if field.name in expected_string_cols and str(field.type) == "large_string":

@@ -2025,7 +2025,7 @@ class MACDCFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        dif, dea, hist = macd(df["close"])
+        _dif, _dea, hist = macd(df["close"])
         result = safe_divide(hist, df["close"])
         return _trim_result(result, count)
 
@@ -2106,9 +2106,7 @@ class DistanceToHigh60Factor(FactorBase):
     )
     min_data_count = 60
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(

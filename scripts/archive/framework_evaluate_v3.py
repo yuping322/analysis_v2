@@ -3,7 +3,7 @@
 DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替。
 
 此文件为历史脚本，保留用于参考。请勿复制此文件的代码模式
-(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC / 
+(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC /
  groupby(industry).transform 自写中性化)。
 
 替代方案：
@@ -12,6 +12,7 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 - 综合评估: analysis-v2 eval comprehensive
 - API 详见 docs/api_reference.md
 """
+
 # -*- coding: utf-8 -*-
 """全量基金/ETF综合评价 V3 (1154只).
 
@@ -49,11 +50,18 @@ import pandas as pd
 
 # -- Paths --
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ACH_DATA = os.path.join(ROOT, "data_cache/market_data/meta/achievement_xq/fetch_date=2026-06-30/data.parquet")
+ACH_DATA = os.path.join(
+    ROOT,
+    "data_cache/market_data/meta/achievement_xq/fetch_date=2026-06-30/data.parquet",
+)
 FEE_DATA = os.path.join(ROOT, "data_cache/market_data/meta/etf_fees/etf_fees.parquet")
-ETF_LIST = os.path.join(ROOT, "data_cache/market_data/meta/etf_list/fetch_date=2026-05-10/data.parquet")
+ETF_LIST = os.path.join(
+    ROOT, "data_cache/market_data/meta/etf_list/fetch_date=2026-05-10/data.parquet"
+)
 SPOT_DATA = os.path.join(ROOT, "data_cache/market_data/meta/etf_spot/etf_spot.parquet")
-FUND_LIST = os.path.join(ROOT, "data_cache/market_data/meta/fund_list/fetch_date=2026-06-29")
+FUND_LIST = os.path.join(
+    ROOT, "data_cache/market_data/meta/fund_list/fetch_date=2026-06-29"
+)
 DAILY_DIR = os.path.join(ROOT, "data_cache/market_data/daily/etf_hist")
 OUTPUT_DIR = os.path.join(ROOT, "output")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
@@ -68,7 +76,6 @@ CATEGORY_RULES_V3: list[tuple[str, list[str], list[str]]] = [
     ("REITs", ["REIT", "reit"], []),
     ("货币ETF", ["货币", "保证金", "理财"], []),
     ("商品ETF", ["黄金", "豆粕", "白银"], []),
-
     # ---- 债券子分类 (更具体的先匹配) ----
     ("30年国债ETF", ["30年国债"], []),
     ("政金债ETF", ["政金债"], []),
@@ -79,7 +86,6 @@ CATEGORY_RULES_V3: list[tuple[str, list[str], list[str]]] = [
     ("可转债ETF", ["可转债", "转债"], []),
     ("短融ETF", ["短融", "同业存单"], []),
     ("国债ETF", ["国债"], []),
-
     # ---- 宽基 ----
     ("A500ETF", ["A500", "中证A500"], []),
     ("A50ETF", ["A50", "中证A50"], ["A500"]),
@@ -87,26 +93,75 @@ CATEGORY_RULES_V3: list[tuple[str, list[str], list[str]]] = [
     ("中证500ETF", ["中证500"], []),
     ("中证1000ETF", ["中证1000"], []),
     ("上证50ETF", ["上证50"], []),
-    ("科创板ETF", ["科创50", "科创100", "科创200", "科创综指", "科创板", "科创芯片"], []),
+    (
+        "科创板ETF",
+        ["科创50", "科创100", "科创200", "科创综指", "科创板", "科创芯片"],
+        [],
+    ),
     ("创业板ETF", ["创业板"], []),
-
     # ---- 策略 ----
     ("红利ETF", ["红利"], []),
-    ("SmartBetaETF", ["低波", "质量", "成长", "价值", "现金流", "龙头", "动量", "ESG"], []),
-
+    (
+        "SmartBetaETF",
+        ["低波", "质量", "成长", "价值", "现金流", "龙头", "动量", "ESG"],
+        [],
+    ),
     # ---- 跨境 ----
     ("港股ETF", ["恒生", "H股", "港股", "恒指", "恒生科技"], []),
     ("美股ETF", ["纳斯达克", "标普", "纳指", "美股", "道琼斯"], []),
     ("跨境ETF", ["QDII", "全球", "海外", "亚太", "越南", "印度", "互联", "中概"], []),
-
     # ---- 主题 (科技 / 宏观) ----
-    ("科技ETF", ["芯片", "半导体", "AI", "人工智能", "机器人", "云计算", "5G",
-                  "科技", "数字经济", "信息技术", "电子"], []),
-    ("宏观ETF", ["光伏", "新能源", "碳中和", "环保", "电池", "风电", "消费",
-                  "医药", "医疗", "银行", "证券", "保险", "军工", "央企",
-                  "有色", "化工", "钢铁", "煤炭", "农业", "畜牧", "传媒",
-                  "影视", "游戏", "教育", "地产", "建材", "基建", "纺织"], []),
-
+    (
+        "科技ETF",
+        [
+            "芯片",
+            "半导体",
+            "AI",
+            "人工智能",
+            "机器人",
+            "云计算",
+            "5G",
+            "科技",
+            "数字经济",
+            "信息技术",
+            "电子",
+        ],
+        [],
+    ),
+    (
+        "宏观ETF",
+        [
+            "光伏",
+            "新能源",
+            "碳中和",
+            "环保",
+            "电池",
+            "风电",
+            "消费",
+            "医药",
+            "医疗",
+            "银行",
+            "证券",
+            "保险",
+            "军工",
+            "央企",
+            "有色",
+            "化工",
+            "钢铁",
+            "煤炭",
+            "农业",
+            "畜牧",
+            "传媒",
+            "影视",
+            "游戏",
+            "教育",
+            "地产",
+            "建材",
+            "基建",
+            "纺织",
+        ],
+        [],
+    ),
     # ---- 增强型/其他 ----
     ("增强型ETF", ["增强"], []),
     ("其他ETF", [], []),
@@ -115,10 +170,43 @@ CATEGORY_RULES_V3: list[tuple[str, list[str], list[str]]] = [
 
 # ---- 主动基金名称分类 (非 ETF 基金) ----
 ACTIVE_FUND_RULES: list[tuple[str, list[str]]] = [
-    ("主动纯债基金", ["债", "纯债", "金融债", "信用债", "公司债", "国开", "短融", "中短债"]),
-    ("主动混合债券基金", ["混合债", "二级债", "可转债债", "增强债", "添利", "双利", "稳健", "稳进", "稳泰", "稳悦"]),
+    (
+        "主动纯债基金",
+        ["债", "纯债", "金融债", "信用债", "公司债", "国开", "短融", "中短债"],
+    ),
+    (
+        "主动混合债券基金",
+        [
+            "混合债",
+            "二级债",
+            "可转债债",
+            "增强债",
+            "添利",
+            "双利",
+            "稳健",
+            "稳进",
+            "稳泰",
+            "稳悦",
+        ],
+    ),
     ("灵活配置基金", ["灵活配置"]),
-    ("偏股混合基金", ["偏股", "成长", "价值", "新经济", "优势", "精选", "动力", "升级", "创新", "主题", "龙头", "领先"]),
+    (
+        "偏股混合基金",
+        [
+            "偏股",
+            "成长",
+            "价值",
+            "新经济",
+            "优势",
+            "精选",
+            "动力",
+            "升级",
+            "创新",
+            "主题",
+            "龙头",
+            "领先",
+        ],
+    ),
     ("普通股票基金", ["普通股票"]),
     ("平衡混合基金", ["平衡混合", "均衡混合"]),
     ("偏债混合基金", ["偏债", "保守", "避险", "安心", "稳健回报", "稳字", "添益"]),
@@ -224,48 +312,48 @@ BROAD_CATEGORY: dict[str, str] = {
 # 主动基金: liquidity=0, tracking=0, 重新分配给 return+risk+stability
 # =============================================================================
 WEIGHT_MATRIX_V3: dict[str, tuple[float, float, float, float, float, float]] = {
-    "国债ETF":      (0.20, 0.30, 0.15, 0.20, 0.10, 0.05),
-    "政金债ETF":    (0.20, 0.30, 0.15, 0.20, 0.10, 0.05),
-    "国开债ETF":    (0.20, 0.30, 0.15, 0.20, 0.10, 0.05),
-    "30年国债ETF":  (0.30, 0.30, 0.10, 0.15, 0.10, 0.05),
-    "信用债ETF":    (0.25, 0.30, 0.10, 0.20, 0.10, 0.05),
-    "科创债ETF":    (0.25, 0.25, 0.15, 0.20, 0.10, 0.05),
-    "公司债ETF":    (0.20, 0.30, 0.15, 0.20, 0.10, 0.05),
-    "可转债ETF":    (0.30, 0.30, 0.15, 0.10, 0.10, 0.05),
-    "短融ETF":      (0.15, 0.20, 0.20, 0.30, 0.10, 0.05),
-    "货币ETF":      (0.10, 0.10, 0.30, 0.35, 0.10, 0.05),
-    "沪深300ETF":   (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
-    "中证500ETF":   (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
-    "中证1000ETF":  (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
-    "科创板ETF":    (0.30, 0.30, 0.15, 0.05, 0.10, 0.10),
-    "创业板ETF":    (0.30, 0.30, 0.15, 0.05, 0.10, 0.10),
-    "A50ETF":       (0.30, 0.25, 0.15, 0.10, 0.10, 0.10),
-    "A500ETF":      (0.30, 0.25, 0.15, 0.10, 0.10, 0.10),
-    "上证50ETF":    (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
-    "红利ETF":      (0.30, 0.25, 0.15, 0.10, 0.15, 0.05),
+    "国债ETF": (0.20, 0.30, 0.15, 0.20, 0.10, 0.05),
+    "政金债ETF": (0.20, 0.30, 0.15, 0.20, 0.10, 0.05),
+    "国开债ETF": (0.20, 0.30, 0.15, 0.20, 0.10, 0.05),
+    "30年国债ETF": (0.30, 0.30, 0.10, 0.15, 0.10, 0.05),
+    "信用债ETF": (0.25, 0.30, 0.10, 0.20, 0.10, 0.05),
+    "科创债ETF": (0.25, 0.25, 0.15, 0.20, 0.10, 0.05),
+    "公司债ETF": (0.20, 0.30, 0.15, 0.20, 0.10, 0.05),
+    "可转债ETF": (0.30, 0.30, 0.15, 0.10, 0.10, 0.05),
+    "短融ETF": (0.15, 0.20, 0.20, 0.30, 0.10, 0.05),
+    "货币ETF": (0.10, 0.10, 0.30, 0.35, 0.10, 0.05),
+    "沪深300ETF": (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
+    "中证500ETF": (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
+    "中证1000ETF": (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
+    "科创板ETF": (0.30, 0.30, 0.15, 0.05, 0.10, 0.10),
+    "创业板ETF": (0.30, 0.30, 0.15, 0.05, 0.10, 0.10),
+    "A50ETF": (0.30, 0.25, 0.15, 0.10, 0.10, 0.10),
+    "A500ETF": (0.30, 0.25, 0.15, 0.10, 0.10, 0.10),
+    "上证50ETF": (0.25, 0.25, 0.20, 0.10, 0.10, 0.10),
+    "红利ETF": (0.30, 0.25, 0.15, 0.10, 0.15, 0.05),
     "SmartBetaETF": (0.30, 0.25, 0.15, 0.10, 0.15, 0.05),
-    "港股ETF":      (0.25, 0.20, 0.20, 0.15, 0.10, 0.10),
-    "美股ETF":      (0.20, 0.20, 0.20, 0.20, 0.10, 0.10),
-    "跨境ETF":      (0.20, 0.20, 0.20, 0.20, 0.10, 0.10),
-    "商品ETF":      (0.20, 0.25, 0.25, 0.10, 0.10, 0.10),
-    "REITs":        (0.25, 0.30, 0.20, 0.10, 0.10, 0.05),
-    "科技ETF":      (0.40, 0.30, 0.10, 0.05, 0.10, 0.05),
-    "宏观ETF":      (0.40, 0.30, 0.10, 0.05, 0.10, 0.05),
-    "增强型ETF":    (0.30, 0.20, 0.20, 0.05, 0.15, 0.10),
-    "其他ETF":      (0.30, 0.25, 0.15, 0.10, 0.10, 0.10),
+    "港股ETF": (0.25, 0.20, 0.20, 0.15, 0.10, 0.10),
+    "美股ETF": (0.20, 0.20, 0.20, 0.20, 0.10, 0.10),
+    "跨境ETF": (0.20, 0.20, 0.20, 0.20, 0.10, 0.10),
+    "商品ETF": (0.20, 0.25, 0.25, 0.10, 0.10, 0.10),
+    "REITs": (0.25, 0.30, 0.20, 0.10, 0.10, 0.05),
+    "科技ETF": (0.40, 0.30, 0.10, 0.05, 0.10, 0.05),
+    "宏观ETF": (0.40, 0.30, 0.10, 0.05, 0.10, 0.05),
+    "增强型ETF": (0.30, 0.20, 0.20, 0.05, 0.15, 0.10),
+    "其他ETF": (0.30, 0.25, 0.15, 0.10, 0.10, 0.10),
     # ---- 主动基金 (liquidity=0, tracking=0) ----
-    "主动纯债基金":   (0.30, 0.35, 0.00, 0.15, 0.20, 0.00),
+    "主动纯债基金": (0.30, 0.35, 0.00, 0.15, 0.20, 0.00),
     "主动混合债券基金": (0.30, 0.30, 0.00, 0.15, 0.25, 0.00),
-    "灵活配置基金":   (0.40, 0.30, 0.00, 0.10, 0.20, 0.00),
-    "偏股混合基金":   (0.45, 0.30, 0.00, 0.10, 0.15, 0.00),
-    "偏债混合基金":   (0.25, 0.40, 0.00, 0.10, 0.25, 0.00),
-    "平衡混合基金":   (0.35, 0.35, 0.00, 0.10, 0.20, 0.00),
-    "普通股票基金":   (0.50, 0.25, 0.00, 0.10, 0.15, 0.00),
-    "指数增强基金":   (0.40, 0.30, 0.00, 0.10, 0.20, 0.00),
-    "FOF基金":       (0.30, 0.40, 0.00, 0.15, 0.15, 0.00),
-    "QDII主动基金":  (0.35, 0.30, 0.00, 0.15, 0.20, 0.00),
-    "货币基金":      (0.20, 0.20, 0.00, 0.40, 0.20, 0.00),
-    "主动股混基金":  (0.40, 0.30, 0.00, 0.10, 0.20, 0.00),
+    "灵活配置基金": (0.40, 0.30, 0.00, 0.10, 0.20, 0.00),
+    "偏股混合基金": (0.45, 0.30, 0.00, 0.10, 0.15, 0.00),
+    "偏债混合基金": (0.25, 0.40, 0.00, 0.10, 0.25, 0.00),
+    "平衡混合基金": (0.35, 0.35, 0.00, 0.10, 0.20, 0.00),
+    "普通股票基金": (0.50, 0.25, 0.00, 0.10, 0.15, 0.00),
+    "指数增强基金": (0.40, 0.30, 0.00, 0.10, 0.20, 0.00),
+    "FOF基金": (0.30, 0.40, 0.00, 0.15, 0.15, 0.00),
+    "QDII主动基金": (0.35, 0.30, 0.00, 0.15, 0.20, 0.00),
+    "货币基金": (0.20, 0.20, 0.00, 0.40, 0.20, 0.00),
+    "主动股混基金": (0.40, 0.30, 0.00, 0.10, 0.20, 0.00),
 }
 
 DIM_NAMES = ["return", "risk", "liquidity", "cost", "stability", "tracking"]
@@ -300,8 +388,14 @@ def get_liquidity_threshold(category: str) -> float:
 # 同质化品类判定 (框架 5.1)
 # =============================================================================
 HOMOGENEOUS_FIXED = {
-    "国债ETF", "政金债ETF", "国开债ETF", "信用债ETF",
-    "公司债ETF", "科创债ETF", "货币ETF", "短融ETF",
+    "国债ETF",
+    "政金债ETF",
+    "国开债ETF",
+    "信用债ETF",
+    "公司债ETF",
+    "科创债ETF",
+    "货币ETF",
+    "短融ETF",
     "A50ETF",  # 跟踪同一指数
 }
 
@@ -332,7 +426,9 @@ def method_a_percentile(values: list[float], higher: bool = True) -> list[float]
     return np.clip(100 * (1 - rank_pct * 1.2), 0, 100).tolist()
 
 
-def method_b_linear(values: list[float], lo: float, hi: float, higher: bool = True) -> list[float]:
+def method_b_linear(
+    values: list[float], lo: float, hi: float, higher: bool = True
+) -> list[float]:
     """线性插值 (框架 Method B)"""
     n = len(values)
     if n == 0:
@@ -347,7 +443,9 @@ def method_b_linear(values: list[float], lo: float, hi: float, higher: bool = Tr
     return scores.tolist()
 
 
-def method_c_tanh(values: list[float], lam: float = 0.5, higher: bool = True) -> list[float]:
+def method_c_tanh(
+    values: list[float], lam: float = 0.5, higher: bool = True
+) -> list[float]:
     """Tanh 压缩 (框架 Method C)"""
     n = len(values)
     if n <= 1:
@@ -405,15 +503,24 @@ def parse_rank(rank_str: Any) -> float | None:
 # =============================================================================
 # 数据加载
 # =============================================================================
-def load_data() -> tuple[pd.DataFrame, dict[str, tuple[float, float]], dict[str, str],
-                          dict[str, Any], dict[str, dict[str, float]], set]:
+def load_data() -> tuple[
+    pd.DataFrame,
+    dict[str, tuple[float, float]],
+    dict[str, str],
+    dict[str, Any],
+    dict[str, dict[str, float]],
+    set,
+]:
     """加载所有数据, 返回 (ach_data, fee_map, name_map, date_map, spot_map, etf_codes)."""
     ach_data = pd.read_parquet(ACH_DATA)
     fees = pd.read_parquet(FEE_DATA)
     fee_map: dict[str, tuple[float, float]] = {}
     for _, r in fees.iterrows():
         code = normalize_code(r["fund_code"])
-        fee_map[code] = (float(r["management_fee"] or 0), float(r["custodian_fee"] or 0))
+        fee_map[code] = (
+            float(r["management_fee"] or 0),
+            float(r["custodian_fee"] or 0),
+        )
 
     etf_list = pd.read_parquet(ETF_LIST)
     etf_list["code"] = etf_list["etf_code"].apply(normalize_code)
@@ -443,7 +550,12 @@ def load_data() -> tuple[pd.DataFrame, dict[str, tuple[float, float]], dict[str,
         total_mv = float(r["总市值"]) if pd.notna(r["总市值"]) else 0.0
         share = float(r["最新份额"]) if pd.notna(r["最新份额"]) else 0.0
         premium = float(r["基金折价率"]) if pd.notna(r["基金折价率"]) else 0.0
-        spot_map[c] = {"amount": amount, "total_mv": total_mv, "share": share, "premium": premium}
+        spot_map[c] = {
+            "amount": amount,
+            "total_mv": total_mv,
+            "share": share,
+            "premium": premium,
+        }
 
     return ach_data, fee_map, name_map, date_map, spot_map, etf_codes
 
@@ -552,9 +664,15 @@ def calc_confidence(ach_df: pd.DataFrame, listing_date) -> dict:
         ld = listing_date.date() if hasattr(listing_date, "date") else listing_date
         try:
             years_since = (date.today() - ld).days / 365.0
-            timespan = (100 if years_since >= 3 else
-                        70 if years_since >= 1 else
-                        50 if years_since >= 0.5 else 20)
+            timespan = (
+                100
+                if years_since >= 3
+                else 70
+                if years_since >= 1
+                else 50
+                if years_since >= 0.5
+                else 20
+            )
         except Exception:
             timespan = 50
             years_since = None
@@ -606,20 +724,29 @@ def build_daily_stats(code: str, daily_dir: str) -> dict | None:
     years = max(days / 365.0, 1 / 365.0)
     ann_ret = ((1 + cum_ret / 100) ** (1 / years) - 1) * 100 if years > 0 else 0.0
     calmar = (ann_ret / abs(mdd)) if abs(mdd) > 0.01 else None
-    return {"max_dd": mdd, "vol_ann": vol_ann, "calmar": calmar,
-            "n_daily": len(s), "cum_ret": cum_ret, "ann_ret": ann_ret}
+    return {
+        "max_dd": mdd,
+        "vol_ann": vol_ann,
+        "calmar": calmar,
+        "n_daily": len(s),
+        "cum_ret": cum_ret,
+        "ann_ret": ann_ret,
+    }
 
 
 # =============================================================================
 # 品类内评估
 # =============================================================================
-def evaluate_category_v3(items: list[dict], category: str,
-                          fee_map: dict, spot_map: dict) -> list[dict]:
+def evaluate_category_v3(
+    items: list[dict], category: str, fee_map: dict, spot_map: dict
+) -> list[dict]:
     if not items:
         return []
     n = len(items)
     codes, raw_list = [], []
-    is_etf_category = category not in {r[0] for r in ACTIVE_FUND_RULES} | {ACTIVE_DEFAULT}
+    is_etf_category = category not in {r[0] for r in ACTIVE_FUND_RULES} | {
+        ACTIVE_DEFAULT
+    }
 
     for item in items:
         code = item["code"]
@@ -637,17 +764,28 @@ def evaluate_category_v3(items: list[dict], category: str,
         conf = calc_confidence(ach_df, listing_date)
 
         codes.append(code)
-        raw_list.append({
-            "code": code, "name": name, "is_etf": is_etf,
-            "ret_metrics": ret_m, "risk_metrics": risk_m,
-            "cost_metrics": cost_m, "stability_metrics": stab_m,
-            "liquidity_metrics": liq_m, "confidence": conf,
-        })
+        raw_list.append(
+            {
+                "code": code,
+                "name": name,
+                "is_etf": is_etf,
+                "ret_metrics": ret_m,
+                "risk_metrics": risk_m,
+                "cost_metrics": cost_m,
+                "stability_metrics": stab_m,
+                "liquidity_metrics": liq_m,
+                "confidence": conf,
+            }
+        )
 
     # 类别内 CV
     wrs = [r["ret_metrics"].get("weighted_return") for r in raw_list]
     valid = [v for v in wrs if v is not None]
-    cv = float(np.std(valid) / max(abs(float(np.mean(valid))), 0.01)) if len(valid) > 1 else 999.0
+    cv = (
+        float(np.std(valid) / max(abs(float(np.mean(valid))), 0.01))
+        if len(valid) > 1
+        else 999.0
+    )
     homogeneous = is_homogeneous(category, cv)
 
     # 提取原始值
@@ -668,22 +806,33 @@ def evaluate_category_v3(items: list[dict], category: str,
     if homogeneous:
         ret_scores = np.full(n, 50.0)
         if has_ret.any() and has_ret.sum() > 1:
-            ret_scores[has_ret] = method_d_zscore(ret_a[has_ret].tolist(), spread_scale=25.0)
+            ret_scores[has_ret] = method_d_zscore(
+                ret_a[has_ret].tolist(), spread_scale=25.0
+            )
         # 风险: 线性 (max_dd 越小越好)
-        dd_scores = np.clip(np.array(method_b_linear(
-            [-v for v in dd_a.tolist()], 0.0, 10.0, higher=True)), 0, 100)
+        dd_scores = np.clip(
+            np.array(
+                method_b_linear([-v for v in dd_a.tolist()], 0.0, 10.0, higher=True)
+            ),
+            0,
+            100,
+        )
         # 成本: 降权 (因为差异小, 几乎都是 0.20% -> 90+, 不能让它主导)
-        cost_scores_raw = np.clip(np.array(method_b_linear(
-            fee_a.tolist(), 0.15, 0.80, higher=False)), 0, 100)
+        cost_scores_raw = np.clip(
+            np.array(method_b_linear(fee_a.tolist(), 0.15, 0.80, higher=False)), 0, 100
+        )
         # 把成本分衰减: cost_score = 50 + 0.4 * (cost_score - 50)
         cost_scores = 50 + 0.4 * (cost_scores_raw - 50)
         cost_scores = np.clip(cost_scores, 0, 100)
         # 稳定性
-        stab_scores = np.array([
-            float(max(0, 100 * (1 - m * 1.5)) + max(0, 30 * (1 - s * 2)))
-            if not (pd.isna(m) or pd.isna(s)) else 50.0
-            for m, s in zip(sm_a, ss_a)
-        ])
+        stab_scores = np.array(
+            [
+                float(max(0, 100 * (1 - m * 1.5)) + max(0, 30 * (1 - s * 2)))
+                if not (pd.isna(m) or pd.isna(s))
+                else 50.0
+                for m, s in zip(sm_a, ss_a, strict=False)
+            ]
+        )
     else:
         # ---- 异质化: 百分位 ----
         ret_scores = np.full(n, 50.0)
@@ -693,14 +842,19 @@ def evaluate_category_v3(items: list[dict], category: str,
         dd_valid = ~np.isnan(dd_a)
         if dd_valid.any() and dd_valid.sum() > 1:
             dd_scores[dd_valid] = method_a_percentile(
-                [-v for v in dd_a[dd_valid].tolist()])
-        cost_scores = np.clip(np.array(method_b_linear(
-            fee_a.tolist(), 0.15, 1.0, higher=False)), 0, 100)
-        stab_scores = np.array([
-            float(max(0, 100 * (1 - m * 1.5)) + max(0, 30 * (1 - s * 2)))
-            if not (pd.isna(m) or pd.isna(s)) else 50.0
-            for m, s in zip(sm_a, ss_a)
-        ])
+                [-v for v in dd_a[dd_valid].tolist()]
+            )
+        cost_scores = np.clip(
+            np.array(method_b_linear(fee_a.tolist(), 0.15, 1.0, higher=False)), 0, 100
+        )
+        stab_scores = np.array(
+            [
+                float(max(0, 100 * (1 - m * 1.5)) + max(0, 30 * (1 - s * 2)))
+                if not (pd.isna(m) or pd.isna(s))
+                else 50.0
+                for m, s in zip(sm_a, ss_a, strict=False)
+            ]
+        )
 
     # ---- 集成总分 ----
     for i in range(n):
@@ -712,29 +866,40 @@ def evaluate_category_v3(items: list[dict], category: str,
             "stability": float(np.clip(stab_scores[i], 0, 100)),
             "tracking": 50.0,
         }
-        total = sum(ds[d] * w for d, w in zip(DIM_NAMES, weights))
+        total = sum(ds[d] * w for d, w in zip(DIM_NAMES, weights, strict=False))
         # 主动基金没有流动性和跟踪, 在权重里已经是 0
-        results.append({
-            "code": codes[i], "name": raw_list[i]["name"],
-            "category": category, "broad_category": BROAD_CATEGORY.get(category, "其他"),
-            "is_etf": raw_list[i]["is_etf"],
-            "total_score": round(total, 1),
-            "dim_scores": ds,
-            "weighted_return": round(float(ret_a[i]), 2) if has_ret[i] else None,
-            "excess_return": round(float(ret_a[i] - median_ret), 2) if has_ret[i] else None,
-            "max_dd": round(float(risk_m_dd := raw_list[i]["risk_metrics"].get("max_dd")), 2)
-                       if raw_list[i]["risk_metrics"].get("max_dd") is not None else None,
-            "vol_ann": round(float(raw_list[i]["risk_metrics"].get("vol_ann")), 2)
-                       if raw_list[i]["risk_metrics"].get("vol_ann") is not None else None,
-            "calmar": round(float(raw_list[i]["risk_metrics"].get("calmar")), 2)
-                      if raw_list[i]["risk_metrics"].get("calmar") is not None else None,
-            "n_daily": raw_list[i]["risk_metrics"].get("n_daily"),
-            "total_fee": round(float(fee_a[i]), 4),
-            "adv_wan": round(float(adv_a[i]), 1),
-            "confidence": round(raw_list[i]["confidence"]["confidence"], 0),
-            "cv_category": cv,
-            "homogeneous": homogeneous,
-        })
+        results.append(
+            {
+                "code": codes[i],
+                "name": raw_list[i]["name"],
+                "category": category,
+                "broad_category": BROAD_CATEGORY.get(category, "其他"),
+                "is_etf": raw_list[i]["is_etf"],
+                "total_score": round(total, 1),
+                "dim_scores": ds,
+                "weighted_return": round(float(ret_a[i]), 2) if has_ret[i] else None,
+                "excess_return": round(float(ret_a[i] - median_ret), 2)
+                if has_ret[i]
+                else None,
+                "max_dd": round(
+                    float(risk_m_dd := raw_list[i]["risk_metrics"].get("max_dd")), 2
+                )
+                if raw_list[i]["risk_metrics"].get("max_dd") is not None
+                else None,
+                "vol_ann": round(float(raw_list[i]["risk_metrics"].get("vol_ann")), 2)
+                if raw_list[i]["risk_metrics"].get("vol_ann") is not None
+                else None,
+                "calmar": round(float(raw_list[i]["risk_metrics"].get("calmar")), 2)
+                if raw_list[i]["risk_metrics"].get("calmar") is not None
+                else None,
+                "n_daily": raw_list[i]["risk_metrics"].get("n_daily"),
+                "total_fee": round(float(fee_a[i]), 4),
+                "adv_wan": round(float(adv_a[i]), 1),
+                "confidence": round(raw_list[i]["confidence"]["confidence"], 0),
+                "cv_category": cv,
+                "homogeneous": homogeneous,
+            }
+        )
 
     results.sort(key=lambda r: r["total_score"], reverse=True)
     for i, r in enumerate(results):
@@ -746,15 +911,25 @@ def evaluate_category_v3(items: list[dict], category: str,
     for r in results:
         r["anomaly_flag"] = ""
         if homogeneous:
-            if (r["excess_return"] is not None and r["excess_return"] < 0
-                    and r["dim_scores"]["cost"] > 60):
+            if (
+                r["excess_return"] is not None
+                and r["excess_return"] < 0
+                and r["dim_scores"]["cost"] > 60
+            ):
                 r["anomaly_flag"] = "成本虚高"
-            elif (r["excess_return"] is not None and r["excess_return"] > 0
-                  and r["total_score"] < 50):
+            elif (
+                r["excess_return"] is not None
+                and r["excess_return"] > 0
+                and r["total_score"] < 50
+            ):
                 r["anomaly_flag"] = "被低估"
-        elif (r["weighted_return"] is not None and median_ret > 0
-                and r["weighted_return"] < median_ret
-                and r["dim_scores"]["cost"] > 60 and r["category_rank"] <= 3):
+        elif (
+            r["weighted_return"] is not None
+            and median_ret > 0
+            and r["weighted_return"] < median_ret
+            and r["dim_scores"]["cost"] > 60
+            and r["category_rank"] <= 3
+        ):
             r["anomaly_flag"] = "高成本拖累"
 
     return results
@@ -771,12 +946,23 @@ def assign_tags(r: dict) -> list[str]:
         tags.append("低成本选择")
     if r.get("confidence", 100) < 60:
         tags.append("数据不足")
-    if r.get("category_rank") and r["category_rank"] <= 3 and r.get("total_score", 0) >= 60:
+    if (
+        r.get("category_rank")
+        and r["category_rank"] <= 3
+        and r.get("total_score", 0) >= 60
+    ):
         tags.append("同类前三")
-    if r.get("max_dd") is not None and abs(r["max_dd"]) < 2 and (r.get("weighted_return") or 0) > 0:
+    if (
+        r.get("max_dd") is not None
+        and abs(r["max_dd"]) < 2
+        and (r.get("weighted_return") or 0) > 0
+    ):
         tags.append("稳健型")
-    if (r.get("weighted_return") and r.get("cv_category")
-            and r["weighted_return"] > r["cv_category"] * 2):
+    if (
+        r.get("weighted_return")
+        and r.get("cv_category")
+        and r["weighted_return"] > r["cv_category"] * 2
+    ):
         tags.append("收益突出")
     if r.get("max_dd") is not None and abs(r["max_dd"]) > 8:
         tags.append("波动较大")
@@ -817,8 +1003,10 @@ def generate_report(all_results: list[dict]) -> str:
         avg = float(np.mean([r["total_score"] for r in items]))
         top1 = max(items, key=lambda r: r["total_score"])
         top1_ret = top1["weighted_return"] if top1["weighted_return"] is not None else 0
-        lines.append(f"| {b} | {len(cats)} | {len(items)} | {avg:.0f} | "
-                     f"{top1['code']} {top1['name'][:14]} | {top1_ret:.1f} |")
+        lines.append(
+            f"| {b} | {len(cats)} | {len(items)} | {avg:.0f} | "
+            f"{top1['code']} {top1['name'][:14]} | {top1_ret:.1f} |"
+        )
 
     lines.append("")
     lines.append("## 二、品类内详细排名")
@@ -832,13 +1020,21 @@ def generate_report(all_results: list[dict]) -> str:
         lines.append(f"### {cat} ({len(items)}只, CV={cv:.2f})")
         lines.append(f"> {note}")
         lines.append("")
-        lines.append("| 排名 | 代码 | 名称 | 类型 | 总分 | 收益 | 风险 | 成本 | 稳定 | 置信度 | 费率% | 收益% | 超额% | ADV万 | 标签 |")
+        lines.append(
+            "| 排名 | 代码 | 名称 | 类型 | 总分 | 收益 | 风险 | 成本 | 稳定 | 置信度 | 费率% | 收益% | 超额% | ADV万 | 标签 |"
+        )
         lines.append("|" + "|".join(["-" * 6] * 15) + "|")
         for r in items[:20]:
             ds = r["dim_scores"]
             tags = ",".join(assign_tags(r))
-            ret_s = f"{r['weighted_return']:.1f}" if r["weighted_return"] is not None else "-"
-            exc_s = f"{r['excess_return']:+.2f}" if r["excess_return"] is not None else "-"
+            ret_s = (
+                f"{r['weighted_return']:.1f}"
+                if r["weighted_return"] is not None
+                else "-"
+            )
+            exc_s = (
+                f"{r['excess_return']:+.2f}" if r["excess_return"] is not None else "-"
+            )
             kind = "ETF" if r["is_etf"] else "主动"
             lines.append(
                 f"| {r['category_rank']} | {r['code']} | {r['name'][:20]} | {kind} | "
@@ -847,7 +1043,9 @@ def generate_report(all_results: list[dict]) -> str:
                 f"{r['total_fee']:.2f} | {ret_s} | {exc_s} | {r['adv_wan']:.0f} | {tags} |"
             )
         if len(items) > 20:
-            lines.append(f"| ... | (品类内共{len(items)}只) | | | | | | | | | | | | | |")
+            lines.append(
+                f"| ... | (品类内共{len(items)}只) | | | | | | | | | | | | | |"
+            )
         lines.append("")
 
     # 异常清单
@@ -870,9 +1068,19 @@ def generate_report(all_results: list[dict]) -> str:
 
 
 def generate_bond_report(all_results: list[dict]) -> str:
-    bond_cats = ["国债ETF", "政金债ETF", "国开债ETF", "30年国债ETF",
-                 "信用债ETF", "公司债ETF", "科创债ETF", "可转债ETF", "短融ETF",
-                 "主动纯债基金", "主动混合债券基金"]
+    bond_cats = [
+        "国债ETF",
+        "政金债ETF",
+        "国开债ETF",
+        "30年国债ETF",
+        "信用债ETF",
+        "公司债ETF",
+        "科创债ETF",
+        "可转债ETF",
+        "短融ETF",
+        "主动纯债基金",
+        "主动混合债券基金",
+    ]
     bond_items = [r for r in all_results if r["category"] in bond_cats]
 
     lines = [
@@ -902,13 +1110,17 @@ def generate_bond_report(all_results: list[dict]) -> str:
         is_homo = items[0]["homogeneous"]
         method = "Z-score" if is_homo else "百分位"
         spread = max(rets) - min(rets)
-        lines.append(f"| {cat} | {len(items)} | {mu:.2f} | {sd:.2f} | {cv:.2f} | "
-                     f"{'✅同质化' if is_homo else '❌可比'} | {method} | {spread:.2f} |")
+        lines.append(
+            f"| {cat} | {len(items)} | {mu:.2f} | {sd:.2f} | {cv:.2f} | "
+            f"{'✅同质化' if is_homo else '❌可比'} | {method} | {spread:.2f} |"
+        )
 
     lines.append("")
     lines.append("## 二、可信 Top 3 排序 (V3 修正)")
     lines.append("")
-    lines.append("> 修正要点: 同质化品类用 z-score, 成本分降权, 不会让低收益基金靠 0.20% 费率躺进 Top3")
+    lines.append(
+        "> 修正要点: 同质化品类用 z-score, 成本分降权, 不会让低收益基金靠 0.20% 费率躺进 Top3"
+    )
     lines.append("")
     for cat in bond_cats:
         items = by_cat.get(cat, [])
@@ -917,7 +1129,9 @@ def generate_bond_report(all_results: list[dict]) -> str:
         is_homo = items[0]["homogeneous"]
         lines.append(f"### {cat} ({len(items)}只, {'同质化' if is_homo else '可比'})")
         lines.append("")
-        lines.append("| 排名 | 代码 | 名称 | 总分 | 收益分 | 成本分 | 收益% | 超额% | 费率% | 置信度 | 异常 |")
+        lines.append(
+            "| 排名 | 代码 | 名称 | 总分 | 收益分 | 成本分 | 收益% | 超额% | 费率% | 置信度 | 异常 |"
+        )
         lines.append("|" + "|".join(["-" * 6] * 11) + "|")
         for r in items[:5]:
             lines.append(
@@ -935,10 +1149,18 @@ def generate_bond_report(all_results: list[dict]) -> str:
     lines.append("")
     lines.append("**关于 105 只债券基金的真实可比性:**")
     lines.append("")
-    lines.append("1. **真正能比较的品类 (<5 只)**: 30年国债ETF(2只, CV=0.30), 国债ETF(2只, CV=0.54), 政金债ETF(2只, CV=0.36) — 收益/久期有真实差异")
-    lines.append("2. **高度同质化 (CV<0.15)**: 信用债ETF(6只, CV=0.05), 公司债ETF(2只, CV=0.10), 国开债ETF(3只, CV=0.10), 科创债ETF(20+只, CV=0.23) — 选费率最低即可")
-    lines.append("3. **可按费率/流动性排名 (CV<0.15)**: 同质化品类, 选费率最低+ADV 最高的, 实际收益差 < 0.3%/年")
-    lines.append("4. **V2 异常在 V3 修复**: 同质化品类用 z-score, 收益低于中位数的基金会真正被惩罚, 不会再靠成本分躺进 Top3")
+    lines.append(
+        "1. **真正能比较的品类 (<5 只)**: 30年国债ETF(2只, CV=0.30), 国债ETF(2只, CV=0.54), 政金债ETF(2只, CV=0.36) — 收益/久期有真实差异"
+    )
+    lines.append(
+        "2. **高度同质化 (CV<0.15)**: 信用债ETF(6只, CV=0.05), 公司债ETF(2只, CV=0.10), 国开债ETF(3只, CV=0.10), 科创债ETF(20+只, CV=0.23) — 选费率最低即可"
+    )
+    lines.append(
+        "3. **可按费率/流动性排名 (CV<0.15)**: 同质化品类, 选费率最低+ADV 最高的, 实际收益差 < 0.3%/年"
+    )
+    lines.append(
+        "4. **V2 异常在 V3 修复**: 同质化品类用 z-score, 收益低于中位数的基金会真正被惩罚, 不会再靠成本分躺进 Top3"
+    )
     lines.append("")
 
     return "\n".join(lines)
@@ -964,7 +1186,9 @@ def main() -> int:
     for f in daily_files:
         try:
             df = pd.read_parquet(f, columns=["etf_code"])
-            all_daily_codes.update(df["etf_code"].astype(str).str[:6].str.zfill(6).tolist())
+            all_daily_codes.update(
+                df["etf_code"].astype(str).str[:6].str.zfill(6).tolist()
+            )
         except Exception:
             continue
     # 限制只对评估范围内的 code 计算
@@ -976,7 +1200,7 @@ def main() -> int:
             if s:
                 daily_cache[code] = s
         if (i + 1) % 200 == 0:
-            print(f"   {i+1}/{len(target_codes)}")
+            print(f"   {i + 1}/{len(target_codes)}")
 
     print(f"   daily hist 命中: {len(daily_cache)} / {len(target_codes)}")
 
@@ -989,12 +1213,16 @@ def main() -> int:
         name = name_map.get(c, c)
         is_etf = c in etf_codes
         cat = classify_fund_v3(name, is_etf)
-        groups.setdefault(cat, []).append({
-            "code": c, "name": name, "ach_df": fund_ach,
-            "listing_date": date_map.get(c),
-            "is_etf": is_etf,
-            "daily_stats": daily_cache.get(c),
-        })
+        groups.setdefault(cat, []).append(
+            {
+                "code": c,
+                "name": name,
+                "ach_df": fund_ach,
+                "listing_date": date_map.get(c),
+                "is_etf": is_etf,
+                "daily_stats": daily_cache.get(c),
+            }
+        )
 
     print(f"   分类: {len(groups)} 个细分类别")
     print(f"   覆盖基金总数: {sum(len(v) for v in groups.values())}")
@@ -1005,7 +1233,12 @@ def main() -> int:
     for cat, items in groups.items():
         if args.category and cat != args.category:
             continue
-        if args.bond_only and "债" not in cat and "短融" not in cat and "REIT" not in cat:
+        if (
+            args.bond_only
+            and "债" not in cat
+            and "短融" not in cat
+            and "REIT" not in cat
+        ):
             continue
         results = evaluate_category_v3(items, cat, fee_map, spot_map)
         for r in results:
@@ -1014,32 +1247,43 @@ def main() -> int:
 
     # 输出
     ts = datetime.now().strftime("%Y%m%d_%H%M")
-    df_out = pd.DataFrame([{
-        "code": r["code"], "name": r["name"], "category": r["category"],
-        "broad_category": r["broad_category"], "is_etf": r["is_etf"],
-        "category_rank": r["category_rank"], "total_score": r["total_score"],
-        "dim_return": r["dim_scores"]["return"],
-        "dim_risk": r["dim_scores"]["risk"],
-        "dim_liquidity": r["dim_scores"]["liquidity"],
-        "dim_cost": r["dim_scores"]["cost"],
-        "dim_stability": r["dim_scores"]["stability"],
-        "dim_tracking": r["dim_scores"]["tracking"],
-        "weighted_return": r["weighted_return"],
-        "excess_return": r["excess_return"],
-        "max_dd": r["max_dd"],
-        "vol_ann": r["vol_ann"],
-        "calmar": r["calmar"],
-        "n_daily": r["n_daily"],
-        "total_fee": r["total_fee"],
-        "adv_wan": r["adv_wan"],
-        "confidence": r["confidence"],
-        "cv_category": r["cv_category"],
-        "homogeneous": r["homogeneous"],
-        "anomaly_flag": r["anomaly_flag"],
-        "tags": ",".join(r.get("tags", [])),
-    } for r in all_results])
+    df_out = pd.DataFrame(
+        [
+            {
+                "code": r["code"],
+                "name": r["name"],
+                "category": r["category"],
+                "broad_category": r["broad_category"],
+                "is_etf": r["is_etf"],
+                "category_rank": r["category_rank"],
+                "total_score": r["total_score"],
+                "dim_return": r["dim_scores"]["return"],
+                "dim_risk": r["dim_scores"]["risk"],
+                "dim_liquidity": r["dim_scores"]["liquidity"],
+                "dim_cost": r["dim_scores"]["cost"],
+                "dim_stability": r["dim_scores"]["stability"],
+                "dim_tracking": r["dim_scores"]["tracking"],
+                "weighted_return": r["weighted_return"],
+                "excess_return": r["excess_return"],
+                "max_dd": r["max_dd"],
+                "vol_ann": r["vol_ann"],
+                "calmar": r["calmar"],
+                "n_daily": r["n_daily"],
+                "total_fee": r["total_fee"],
+                "adv_wan": r["adv_wan"],
+                "confidence": r["confidence"],
+                "cv_category": r["cv_category"],
+                "homogeneous": r["homogeneous"],
+                "anomaly_flag": r["anomaly_flag"],
+                "tags": ",".join(r.get("tags", [])),
+            }
+            for r in all_results
+        ]
+    )
     df_out.to_csv(os.path.join(OUTPUT_DIR, f"framework_eval_v3_{ts}.csv"), index=False)
-    df_out.to_parquet(os.path.join(OUTPUT_DIR, f"framework_eval_v3_{ts}.parquet"), index=False)
+    df_out.to_parquet(
+        os.path.join(OUTPUT_DIR, f"framework_eval_v3_{ts}.parquet"), index=False
+    )
     print(f"   CSV/Parquet: framework_eval_v3_{ts}")
 
     with open(os.path.join(OUTPUT_DIR, f"framework_eval_v3_report_{ts}.md"), "w") as f:

@@ -2,6 +2,7 @@
 
 All tests use synthetic data — no real data loading.
 """
+
 from __future__ import annotations
 
 import tempfile
@@ -20,8 +21,8 @@ import pytest
 # 这个文件在仓库里不存在（FileNotFoundError），源码不在本次任务范围内，未修。
 pytestmark = pytest.mark.xfail(
     reason="scripts.monitor.industry_rotation_monitor dynamically loads "
-           "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
-           "importlib, which does not exist in the repo (FileNotFoundError)",
+    "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
+    "importlib, which does not exist in the repo (FileNotFoundError)",
     strict=False,
 )
 
@@ -46,11 +47,15 @@ def mock_data():
     rets = rng.normal(0.0005, 0.015, (60, 50))
     # Close prices: random walk starting at 10 (above MIN_PRICE=2)
     close = pd.DataFrame(
-        10.0 * (1 + rets).cumprod(axis=0), index=dates, columns=symbols,
+        10.0 * (1 + rets).cumprod(axis=0),
+        index=dates,
+        columns=symbols,
     )
     returns = pd.DataFrame(rets, index=dates, columns=symbols)
     volume = pd.DataFrame(
-        rng.lognormal(15, 0.5, (60, 50)), index=dates, columns=symbols,
+        rng.lognormal(15, 0.5, (60, 50)),
+        index=dates,
+        columns=symbols,
     )
     adv20 = volume.rolling(20).mean()
     high = close * (1 + abs(rng.normal(0, 0.005, (60, 50))))
@@ -79,9 +84,10 @@ def mock_data():
     stock_to_l1: dict[str, str] = {}
     for i in range(5):
         for j in range(10):
-            stock_to_l1[f"S{i*10 + j:04d}"] = industries[i]
+            stock_to_l1[f"S{i * 10 + j:04d}"] = industries[i]
 
     from scripts.monitor.industry_rotation_monitor import MonitorData
+
     return MonitorData(
         composite_3f=composite_3f,
         close_stock=close,
@@ -102,19 +108,33 @@ class TestNavTracking:
     def test_nav_history_init(self, temp_monitor_dir):
         """Empty history returns empty list; first append starts at NAV=1.0."""
         from scripts.monitor.industry_rotation_monitor import (
-            NAV_PATH, NavRow, append_nav, load_nav_history, MONITOR_DIR,
+            NAV_PATH,
+            NavRow,
+            append_nav,
+            load_nav_history,
+            MONITOR_DIR,
         )
-        with patch("scripts.monitor.industry_rotation_monitor.NAV_PATH",
-                   temp_monitor_dir / "nav.csv"), \
-             patch("scripts.monitor.industry_rotation_monitor.MONITOR_DIR",
-                   temp_monitor_dir):
+
+        with (
+            patch(
+                "scripts.monitor.industry_rotation_monitor.NAV_PATH",
+                temp_monitor_dir / "nav.csv",
+            ),
+            patch(
+                "scripts.monitor.industry_rotation_monitor.MONITOR_DIR",
+                temp_monitor_dir,
+            ),
+        ):
             rows = load_nav_history()
             assert rows == []
 
             new_rows = append_nav(
-                date="2025-01-01", daily_return=0.01,
-                positions={"S0000": 0.5}, gate_open=True,
-                prev_nav=rows, notes="start",
+                date="2025-01-01",
+                daily_return=0.01,
+                positions={"S0000": 0.5},
+                gate_open=True,
+                prev_nav=rows,
+                notes="start",
             )
             assert len(new_rows) == 1
             assert new_rows[0].nav == pytest.approx(1.01)
@@ -124,12 +144,21 @@ class TestNavTracking:
     def test_nav_append_multiple_days(self, temp_monitor_dir):
         """NAV compounds over multiple days."""
         from scripts.monitor.industry_rotation_monitor import (
-            NAV_PATH, append_nav, MONITOR_DIR,
+            NAV_PATH,
+            append_nav,
+            MONITOR_DIR,
         )
-        with patch("scripts.monitor.industry_rotation_monitor.NAV_PATH",
-                   temp_monitor_dir / "nav.csv"), \
-             patch("scripts.monitor.industry_rotation_monitor.MONITOR_DIR",
-                   temp_monitor_dir):
+
+        with (
+            patch(
+                "scripts.monitor.industry_rotation_monitor.NAV_PATH",
+                temp_monitor_dir / "nav.csv",
+            ),
+            patch(
+                "scripts.monitor.industry_rotation_monitor.MONITOR_DIR",
+                temp_monitor_dir,
+            ),
+        ):
             nav = []
             nav = append_nav("2025-01-01", 0.02, {"S0000": 1.0}, True, nav)
             nav = append_nav("2025-01-02", -0.01, {"S0000": 1.0}, True, nav)
@@ -143,12 +172,24 @@ class TestNavTracking:
     def test_nav_persist_and_reload(self, temp_monitor_dir):
         """NAV history is serialized to CSV and can be reloaded."""
         from scripts.monitor.industry_rotation_monitor import (
-            NAV_PATH, NavRow, append_nav, load_nav_history, save_nav_history, MONITOR_DIR,
+            NAV_PATH,
+            NavRow,
+            append_nav,
+            load_nav_history,
+            save_nav_history,
+            MONITOR_DIR,
         )
-        with patch("scripts.monitor.industry_rotation_monitor.NAV_PATH",
-                   temp_monitor_dir / "nav.csv"), \
-             patch("scripts.monitor.industry_rotation_monitor.MONITOR_DIR",
-                   temp_monitor_dir):
+
+        with (
+            patch(
+                "scripts.monitor.industry_rotation_monitor.NAV_PATH",
+                temp_monitor_dir / "nav.csv",
+            ),
+            patch(
+                "scripts.monitor.industry_rotation_monitor.MONITOR_DIR",
+                temp_monitor_dir,
+            ),
+        ):
             nav = []
             nav = append_nav("2025-01-01", 0.01, {"S0000": 0.5}, True, nav)
             save_nav_history(nav)
@@ -165,8 +206,10 @@ class TestDaySignal:
     def test_signals_select_bottom_n_industries(self, mock_data):
         """Bottom-4 industries are selected (IND_A, IND_B, IND_C, IND_D)."""
         from scripts.monitor.industry_rotation_monitor import (
-            compute_day_signal, N_INDUSTRIES,
+            compute_day_signal,
+            N_INDUSTRIES,
         )
+
         dt = str(mock_data.composite_3f.index[40])  # ~day 40
         day_idx = mock_data.composite_3f.index.get_loc(dt)
         signal = compute_day_signal(dt, day_idx, mock_data)
@@ -181,6 +224,7 @@ class TestDaySignal:
     def test_signals_on_rebal_day_get_positions(self, mock_data):
         """On first rebalance day (day 0), positions are generated."""
         from scripts.monitor.industry_rotation_monitor import compute_day_signal
+
         dt = str(mock_data.composite_3f.index[0])  # day 0
         signal = compute_day_signal(dt, 0, mock_data)
 
@@ -192,6 +236,7 @@ class TestDaySignal:
     def test_signals_non_rebal_day_no_positions(self, mock_data):
         """Day 1 (not rebal) should have no positions from compute_day_signal."""
         from scripts.monitor.industry_rotation_monitor import compute_day_signal
+
         dt = "2025-01-02"  # day 1 (if it's a trading day)
         dates = sorted(mock_data.composite_3f.index)
         if len(dates) > 1:
@@ -205,12 +250,16 @@ class TestRunOneDay:
     def test_run_single_day_generates_nav(self, mock_data):
         """Running one day produces a signal, NAV row, and positions."""
         from scripts.monitor.industry_rotation_monitor import run_one_day
+
         dt = "2025-01-01"
         if dt not in mock_data.composite_3f.index:
             dt = str(mock_data.composite_3f.index[0])
 
-        signal, nav, positions, stats = run_one_day(
-            dt, mock_data, [], {},
+        signal, nav, _positions, stats = run_one_day(
+            dt,
+            mock_data,
+            [],
+            {},
         )
         assert signal is not None
         assert len(nav) == 1
@@ -220,11 +269,12 @@ class TestRunOneDay:
     def test_run_n_days_compounds(self, mock_data):
         """Running 10 consecutive days compounds NAV."""
         from scripts.monitor.industry_rotation_monitor import run_one_day
+
         dates = [str(d) for d in mock_data.composite_3f.index[:10]]
         nav = []
         positions: dict[str, float] = {}
         for dt in dates:
-            _, nav, positions, stats = run_one_day(dt, mock_data, nav, positions)
+            _, nav, positions, _stats = run_one_day(dt, mock_data, nav, positions)
 
         assert len(nav) == 10
         # NAV should be positive (not crash to zero)
@@ -233,6 +283,7 @@ class TestRunOneDay:
     def test_non_rebal_day_carries_positions(self, mock_data):
         """Day after rebal keeps same positions."""
         from scripts.monitor.industry_rotation_monitor import run_one_day
+
         dates = [str(d) for d in mock_data.composite_3f.index[:15]]
         nav = []
         positions: dict[str, float] = {}
@@ -248,7 +299,10 @@ class TestRunOneDay:
         next_dt = dates[dates.index(dt) + 1] if dt in dates else None
         if next_dt:
             _, _, next_positions, next_stats = run_one_day(
-                next_dt, mock_data, nav, positions,
+                next_dt,
+                mock_data,
+                nav,
+                positions,
             )
             assert not next_stats["is_rebal"]  # next day not rebal
             assert next_positions == rebal_positions  # same positions
@@ -260,10 +314,15 @@ class TestWriteOutputs:
     def test_write_outputs_creates_files(self, temp_monitor_dir, mock_data):
         """write_outputs creates signal.csv, positions.csv, manifest.json."""
         from scripts.monitor.industry_rotation_monitor import (
-            DaySignal, NavRow, MONITOR_DIR, write_outputs,
+            DaySignal,
+            NavRow,
+            MONITOR_DIR,
+            write_outputs,
         )
-        with patch("scripts.monitor.industry_rotation_monitor.MONITOR_DIR",
-                   temp_monitor_dir):
+
+        with patch(
+            "scripts.monitor.industry_rotation_monitor.MONITOR_DIR", temp_monitor_dir
+        ):
             signals = [
                 DaySignal(
                     date="2025-01-01",
@@ -271,14 +330,29 @@ class TestWriteOutputs:
                     bottom_industries=["IND_D", "IND_E"],
                     composite_scores={"IND_A": -1.0, "IND_E": 2.0},
                     positions={"S0000": 0.5, "S0001": 0.5},
-                    gate_open=True, gate_breadth=0.55, gate_vol_ratio=1.0,
+                    gate_open=True,
+                    gate_breadth=0.55,
+                    gate_vol_ratio=1.0,
                     is_rebal=True,
                 ),
             ]
-            nav = [NavRow(date="2025-01-01", nav=1.01, cash=0.0,
-                          position_count=2, gate_open=True, notes="rebal=Y")]
-            summary = {"n_dates": 1, "n_rebal": 1, "n_gate_closed": 0,
-                       "final_nav": 1.01, "total_return": 0.01}
+            nav = [
+                NavRow(
+                    date="2025-01-01",
+                    nav=1.01,
+                    cash=0.0,
+                    position_count=2,
+                    gate_open=True,
+                    notes="rebal=Y",
+                )
+            ]
+            summary = {
+                "n_dates": 1,
+                "n_rebal": 1,
+                "n_gate_closed": 0,
+                "final_nav": 1.01,
+                "total_return": 0.01,
+            }
 
             out_dir = write_outputs(signals, nav, "test_run", summary)
 
@@ -288,6 +362,7 @@ class TestWriteOutputs:
 
             # Verify manifest is valid JSON
             import json
+
             manifest = json.loads((out_dir / "manifest.json").read_text())
             assert manifest["summary"]["final_nav"] == 1.01
             assert manifest["params"]["n_industries"] == 4

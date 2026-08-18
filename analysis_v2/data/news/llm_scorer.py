@@ -123,12 +123,14 @@ class LLMScorer(SentimentScorer):
 
         if self.fallback_to_rule:
             rule_score = score_sentiment(effective_text)
-            return LLMDetailedScore({
-                "emotional_score": rule_score,
-                "confidence": 0.3,
-                "reasoning": "LLM fallback to rule",
-                "is_fallback": True,
-            })
+            return LLMDetailedScore(
+                {
+                    "emotional_score": rule_score,
+                    "confidence": 0.3,
+                    "reasoning": "LLM fallback to rule",
+                    "is_fallback": True,
+                }
+            )
         return LLMDetailedScore({"is_fallback": True})
 
     def score(self, text: str) -> float:
@@ -148,11 +150,16 @@ class LLMScorer(SentimentScorer):
             batch_texts = texts[i : i + batch_size]
             batch_ctx = contexts[i : i + batch_size] if contexts else None
 
-            ctx_inputs = [{"text": t, "ctx": (batch_ctx[j] if batch_ctx else None)} for j, t in enumerate(batch_texts)]
+            ctx_inputs = [
+                {"text": t, "ctx": (batch_ctx[j] if batch_ctx else None)}
+                for j, t in enumerate(batch_texts)
+            ]
 
             batch_prompt = self._build_batch_prompt(ctx_inputs)
             try:
-                raw_list = call_llm_json(self.SYSTEM_PROMPT, batch_prompt, temperature=0.05, max_tokens=4096)
+                raw_list = call_llm_json(
+                    self.SYSTEM_PROMPT, batch_prompt, temperature=0.05, max_tokens=4096
+                )
                 if isinstance(raw_list, list):
                     for j, item in enumerate(raw_list):
                         if isinstance(item, dict):
@@ -174,12 +181,14 @@ class LLMScorer(SentimentScorer):
     def _fallback(self, text: str) -> LLMDetailedScore:
         if self.fallback_to_rule:
             rule_score = score_sentiment(text)
-            return LLMDetailedScore({
-                "emotional_score": rule_score,
-                "confidence": 0.3,
-                "reasoning": "fallback",
-                "is_fallback": True,
-            })
+            return LLMDetailedScore(
+                {
+                    "emotional_score": rule_score,
+                    "confidence": 0.3,
+                    "reasoning": "fallback",
+                    "is_fallback": True,
+                }
+            )
         return LLMDetailedScore({"is_fallback": True})
 
     def _fallback_all(self, texts: list[str]) -> list[LLMDetailedScore]:

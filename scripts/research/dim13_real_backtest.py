@@ -20,6 +20,7 @@
   - 总收益, 年化, 波动, 夏普, 最大回撤, Calmar, 胜率
   - 与等权全市场基准对比
 """
+
 from __future__ import annotations
 
 import json
@@ -31,7 +32,7 @@ import pandas as pd
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(ROOT))
-from analysis_v2.evaluation.statistics.scoring.dimension_mapping import (  # noqa: E402
+from analysis_v2.evaluation.statistics.scoring.dimension_mapping import (
     batch_map,
     get_all_dims,
 )
@@ -87,7 +88,9 @@ def cross_sectional_zscore(panel: pd.DataFrame, dim_to_factors: dict) -> pd.Data
             continue
         sub = panel[cols].apply(pd.to_numeric, errors="coerce")
         # 横截面 z-score (每列)
-        z = sub.sub(sub.mean(axis=0), axis=1).div(sub.std(axis=0).replace(0, np.nan), axis=1)
+        z = sub.sub(sub.mean(axis=0), axis=1).div(
+            sub.std(axis=0).replace(0, np.nan), axis=1
+        )
         # 平均到维度
         dim_score = z.mean(axis=1)
         out[dim] = dim_score
@@ -107,7 +110,9 @@ def get_dim_to_factors(all_factors: list[str]) -> dict[str, list[str]]:
     return out
 
 
-def compute_composite_score(dim_scores: pd.DataFrame, weights: dict[str, float]) -> pd.Series:
+def compute_composite_score(
+    dim_scores: pd.DataFrame, weights: dict[str, float]
+) -> pd.Series:
     """综合得分 = sum(w_i * z_i)."""
     score = pd.Series(0.0, index=dim_scores.index)
     for dim, w in weights.items():
@@ -138,6 +143,7 @@ def main():
 
     # 1. 加载真实价格
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     print("加载收盘价...")
     mp = cache.load_market_panel("2024-01-01", "2026-07-01")
@@ -145,11 +151,17 @@ def main():
     print(f"close shape: {close.shape}, {close.index[0]} ~ {close.index[-1]}")
 
     # 2. 因子维度映射 (从首日 factor snapshot 抽取 factor list)
-    available_factor_dates = sorted([
-        p.stem.replace("factors_", "")
-        for p in (ROOT / "data_cache/factors/consolidated_v3").rglob("factors_*.parquet")
-    ])
-    print(f"可用因子日: {len(available_factor_dates)}, {available_factor_dates[0]} ~ {available_factor_dates[-1]}")
+    available_factor_dates = sorted(
+        [
+            p.stem.replace("factors_", "")
+            for p in (ROOT / "data_cache/factors/consolidated_v3").rglob(
+                "factors_*.parquet"
+            )
+        ]
+    )
+    print(
+        f"可用因子日: {len(available_factor_dates)}, {available_factor_dates[0]} ~ {available_factor_dates[-1]}"
+    )
 
     # 取首日 factor list 来构造维度映射
     first_snapshot = load_factor_snapshot(available_factor_dates[0])
@@ -166,7 +178,9 @@ def main():
         closest = find_closest_trading_day(d, available_factor_dates)
         if closest:
             rebal_dates.append(closest)
-    print(f"\n调仓日数: {len(rebal_dates)}, 首/末: {rebal_dates[0]} ~ {rebal_dates[-1]}")
+    print(
+        f"\n调仓日数: {len(rebal_dates)}, 首/末: {rebal_dates[0]} ~ {rebal_dates[-1]}"
+    )
 
     # 4. 选股 + 回测
     top_k = 30
@@ -201,12 +215,16 @@ def main():
                 smb_score = -np.log(mktcap_proxy.replace(0, np.nan))
                 # 横截面 z-score
                 smb_std = smb_score.std()
-                smb_z = (smb_score - smb_score.mean()) / smb_std if smb_std > 0 else pd.Series(0.0, index=smb_score.index)
+                smb_z = (
+                    (smb_score - smb_score.mean()) / smb_std
+                    if smb_std > 0
+                    else pd.Series(0.0, index=smb_score.index)
+                )
                 snapshot["__smb_proxy__"] = smb_z
 
         # 加入 SMB 到 dim_to_factors
         dim_to_factors_local = dict(dim_to_factors)
-        dim_to_factors_local["小盘SMB(SMB)"] = ["__smb_proxy__"] + dim_to_factors_local.get("小盘SMB(SMB)", [])
+        dim_to_factors_local["小盘SMB(SMB)"] = ["__smb_proxy__", *dim_to_factors_local.get("小盘SMB(SMB)", [])]
 
         # 维度 z-score
         dim_scores = cross_sectional_zscore(snapshot, dim_to_factors_local)
@@ -227,14 +245,28 @@ def main():
         # 对齐大小写 (close columns 是小写 .sh/.sz)
         close_cols_lower = {c.lower(): c for c in close.columns}
         top_k_symbols_lower = [s.lower() for s in top_k_symbols]
-        avail_syms = [close_cols_lower.get(s) for s in top_k_symbols_lower if s in close_cols_lower]
+        avail_syms = [
+            close_cols_lower.get(s)
+            for s in top_k_symbols_lower
+            if s in close_cols_lower
+        ]
         # 过滤: 这些 symbol 在下个月有价格数据
-        end_ts = pd.Timestamp(rebal_dates[i + 1]) if i + 1 < len(rebal_dates) else close.index[-1]
+        end_ts = (
+            pd.Timestamp(rebal_dates[i + 1])
+            if i + 1 < len(rebal_dates)
+            else close.index[-1]
+        )
         avail_syms = [s for s in avail_syms if s in close.columns]
         if len(avail_syms) < top_k // 2:
             continue
         top_k_symbols = avail_syms[:top_k]
-        holdings.append({"date": rd, "symbols": top_k_symbols, "scores": composite.loc[top_k_symbols].values})
+        holdings.append(
+            {
+                "date": rd,
+                "symbols": top_k_symbols,
+                "scores": composite.loc[top_k_symbols].values,
+            }
+        )
 
         # 计算下个月日收益: T+1 → T+1 月底
         # 用 close 的 pct_change
@@ -266,7 +298,7 @@ def main():
         trade_dates_used.append(rd)
 
         print(
-            f"\r调仓 {i+1}/{len(rebal_dates)} [{rd}]: 持仓 {len(top_k_symbols)} 只, "
+            f"\r调仓 {i + 1}/{len(rebal_dates)} [{rd}]: 持仓 {len(top_k_symbols)} 只, "
             f"期间收益 {port_ret.sum():.2%}",
             end="",
         )
@@ -317,12 +349,14 @@ def main():
     print("\n" + "=" * 80)
     print("回测结果")
     print("=" * 80)
-    print(f"期间: {port_series.index[0].date()} ~ {port_series.index[-1].date()} ({n_years:.2f} 年)")
+    print(
+        f"期间: {port_series.index[0].date()} ~ {port_series.index[-1].date()} ({n_years:.2f} 年)"
+    )
     print(f"调仓次数: {len(holdings)} (月度)")
-    print(f"持仓: top-{top_k} 等权, 单边成本 {cost_per_rebal*100:.2f}%")
+    print(f"持仓: top-{top_k} 等权, 单边成本 {cost_per_rebal * 100:.2f}%")
     print()
     print(f"{'指标':<20}{'13维Alpha组合':>18}{'等权基准':>18}")
-    print(f"{'-'*56}")
+    print(f"{'-' * 56}")
     for k, label in [
         ("total_return", "总收益"),
         ("annual_return", "年化收益"),
@@ -350,20 +384,29 @@ def main():
     with (OUT_DIR / "result.json").open("w") as f:
         json.dump(result, f, indent=2, default=str)
 
-    curve_df = pd.DataFrame({
-        "strategy_equity": equity,
-        "benchmark_equity": bench_equity,
-        "strategy_ret": port_series,
-        "benchmark_ret": bench_series,
-    })
+    curve_df = pd.DataFrame(
+        {
+            "strategy_equity": equity,
+            "benchmark_equity": bench_equity,
+            "strategy_ret": port_series,
+            "benchmark_ret": bench_series,
+        }
+    )
     curve_df.to_csv(OUT_DIR / "equity_curve.csv")
 
     # holdings 保存
-    holdings_df = pd.DataFrame([
-        {"date": h["date"], "rank": i + 1, "symbol": s, "score": float(h["scores"][i])}
-        for h in holdings
-        for i, s in enumerate(h["symbols"])
-    ])
+    holdings_df = pd.DataFrame(
+        [
+            {
+                "date": h["date"],
+                "rank": i + 1,
+                "symbol": s,
+                "score": float(h["scores"][i]),
+            }
+            for h in holdings
+            for i, s in enumerate(h["symbols"])
+        ]
+    )
     holdings_df.to_csv(OUT_DIR / "holdings.csv", index=False)
 
     # 报告
@@ -375,19 +418,25 @@ def main():
 
 
 def generate_md(result: dict, m_port: dict, m_bench: dict) -> str:
-    w_str = "\n".join(f"- {k}: {v:+.2f}" for k, v in result["weights"].items() if v != 0)
+    w_str = "\n".join(
+        f"- {k}: {v:+.2f}" for k, v in result["weights"].items() if v != 0
+    )
     n_factors = result.get("n_factors_per_dim", {})
-    nf_str = "\n".join(f"- {k}: {v}" for k, v in n_factors.items()) if n_factors else "(未记录)"
+    nf_str = (
+        "\n".join(f"- {k}: {v}" for k, v in n_factors.items())
+        if n_factors
+        else "(未记录)"
+    )
 
     return f"""# 13 维 Alpha 多因子选股策略 — 真实回测
 
 ## 1. 策略概要
 
 - **数据**: `consolidated_v3` 日频因子 (544 个) + `load_market_panel` 真实收盘价
-- **回测期间**: {result['period'][0]} ~ {result['period'][1]} ({result['n_years']:.2f} 年)
-- **调仓**: 月末, 共 {result['n_rebal']} 次
-- **持仓**: top-{result['top_k']} 等权
-- **成本**: 单次调仓 {result.get('top_k', 0)}/{result.get('top_k', 0)} 换手, 0.30% (双边)
+- **回测期间**: {result["period"][0]} ~ {result["period"][1]} ({result["n_years"]:.2f} 年)
+- **调仓**: 月末, 共 {result["n_rebal"]} 次
+- **持仓**: top-{result["top_k"]} 等权
+- **成本**: 单次调仓 {result.get("top_k", 0)}/{result.get("top_k", 0)} 换手, 0.30% (双边)
 
 ## 2. 维度权重 (基于 13dim_alpha_summary)
 
@@ -401,18 +450,18 @@ def generate_md(result: dict, m_port: dict, m_bench: dict) -> str:
 
 | 指标 | 13维Alpha组合 | 等权全市场基准 | 超额 |
 |:---|---:|---:|---:|
-| 总收益 | {m_port['total_return']:.2%} | {m_bench['total_return']:.2%} | {m_port['total_return']-m_bench['total_return']:.2%} |
-| 年化收益 | {m_port['annual_return']:.2%} | {m_bench['annual_return']:.2%} | {m_port['annual_return']-m_bench['annual_return']:.2%} |
-| 波动率 | {m_port['annual_volatility']:.2%} | {m_bench['annual_volatility']:.2%} | - |
-| 夏普比 | {m_port['sharpe']:.2f} | {m_bench['sharpe']:.2f} | {m_port['sharpe']-m_bench['sharpe']:.2f} |
-| 最大回撤 | {m_port['max_drawdown']:.2%} | {m_bench['max_drawdown']:.2%} | - |
-| Calmar | {m_port['calmar']:.2f} | {m_bench['calmar']:.2f} | - |
-| 胜率 | {m_port['win_rate']:.2%} | {m_bench['win_rate']:.2%} | - |
-| 利润因子 | {m_port['profit_factor']:.2f} | {m_bench['profit_factor']:.2f} | - |
+| 总收益 | {m_port["total_return"]:.2%} | {m_bench["total_return"]:.2%} | {m_port["total_return"] - m_bench["total_return"]:.2%} |
+| 年化收益 | {m_port["annual_return"]:.2%} | {m_bench["annual_return"]:.2%} | {m_port["annual_return"] - m_bench["annual_return"]:.2%} |
+| 波动率 | {m_port["annual_volatility"]:.2%} | {m_bench["annual_volatility"]:.2%} | - |
+| 夏普比 | {m_port["sharpe"]:.2f} | {m_bench["sharpe"]:.2f} | {m_port["sharpe"] - m_bench["sharpe"]:.2f} |
+| 最大回撤 | {m_port["max_drawdown"]:.2%} | {m_bench["max_drawdown"]:.2%} | - |
+| Calmar | {m_port["calmar"]:.2f} | {m_bench["calmar"]:.2f} | - |
+| 胜率 | {m_port["win_rate"]:.2%} | {m_bench["win_rate"]:.2%} | - |
+| 利润因子 | {m_port["profit_factor"]:.2f} | {m_bench["profit_factor"]:.2f} | - |
 
 ## 5. 关键发现
 
-1. **超额年化收益**: {m_port['annual_return']-m_bench['annual_return']:+.2%}
+1. **超额年化收益**: {m_port["annual_return"] - m_bench["annual_return"]:+.2%}
    - 若显著为正: 13 维加权选股在该期间跑赢等权基准
    - 若接近 0: 维度信号在该期间失效
    - 若显著为负: 可能时高 active share + sample 噪声

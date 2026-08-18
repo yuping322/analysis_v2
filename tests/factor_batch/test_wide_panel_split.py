@@ -23,9 +23,7 @@ SYMS = ["000001.SZ", "600000.SH", "000333.SZ"]
 
 class TestSplitWidePanelCols:
     def test_single_output_value_prefix(self):
-        cols = np.array(
-            ["value_000001.SZ", "value_600000.SH", "value_000333.SZ"]
-        )
+        cols = np.array(["value_000001.SZ", "value_600000.SH", "value_000333.SZ"])
         vals = np.array([1.0, 2.0, 3.0])
         out = _split_wide_panel_cols(cols, vals, set(SYMS))
         assert out is not None
@@ -37,8 +35,12 @@ class TestSplitWidePanelCols:
     def test_multi_output_macd_style(self):
         cols = np.array(
             [
-                "dif_000001.SZ", "dea_000001.SZ", "macd_000001.SZ",
-                "dif_600000.SH", "dea_600000.SH", "macd_600000.SH",
+                "dif_000001.SZ",
+                "dea_000001.SZ",
+                "macd_000001.SZ",
+                "dif_600000.SH",
+                "dea_600000.SH",
+                "macd_600000.SH",
             ]
         )
         vals = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
@@ -51,7 +53,9 @@ class TestSplitWidePanelCols:
     def test_multi_segment_prefix_bbands(self):
         cols = np.array(
             [
-                "upper_000001.SZ", "middle_000001.SZ", "lower_000001.SZ",
+                "upper_000001.SZ",
+                "middle_000001.SZ",
+                "lower_000001.SZ",
                 "upper_600000.SH",
             ]
         )
@@ -68,9 +72,7 @@ class TestSplitWidePanelCols:
         assert out is None
 
     def test_returns_none_for_partial_match(self):
-        cols = np.array(
-            ["value_000001.SZ", "value_BADCODE", "value_600000.SH"]
-        )
+        cols = np.array(["value_000001.SZ", "value_BADCODE", "value_600000.SH"])
         vals = np.array([1.0, 2.0, 3.0])
         out = _split_wide_panel_cols(cols, vals, set(SYMS))
         assert out is None

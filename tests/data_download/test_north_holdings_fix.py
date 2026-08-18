@@ -23,6 +23,7 @@ longer exists. The on-disk data-integrity regression guards below remain
 valid — they inspect already-written parquet partitions, independent of
 which stack wrote them.
 """
+
 from __future__ import annotations
 
 import pathlib
@@ -50,7 +51,7 @@ def test_no_partition_is_majority_hk_symbols(north_partitions):
             continue
         try:
             df = pq.ParquetFile(fp).read().to_pandas()
-        except Exception:  # noqa: S112 - tolerate corrupt/missing partitions
+        except Exception:
             continue
         if df.empty or "symbol" not in df.columns:
             continue
@@ -64,15 +65,40 @@ def test_no_partition_is_majority_hk_symbols(north_partitions):
 def test_no_known_bad_dates_reappear(north_partitions):
     """The 34 known-bad dates (2026-06-03 ~ 07-22) must NOT reappear with HK symbols."""
     known_bad_dates = {
-        "2026-06-03", "2026-06-04", "2026-06-05",
-        "2026-06-08", "2026-06-09", "2026-06-10", "2026-06-11", "2026-06-12",
-        "2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18",
-        "2026-06-22", "2026-06-23", "2026-06-24", "2026-06-25", "2026-06-26",
-        "2026-06-29", "2026-06-30",
-        "2026-07-02", "2026-07-03", "2026-07-04",
-        "2026-07-07", "2026-07-08", "2026-07-09", "2026-07-10", "2026-07-11",
-        "2026-07-14", "2026-07-15", "2026-07-16", "2026-07-17",
-        "2026-07-18", "2026-07-21", "2026-07-22",
+        "2026-06-03",
+        "2026-06-04",
+        "2026-06-05",
+        "2026-06-08",
+        "2026-06-09",
+        "2026-06-10",
+        "2026-06-11",
+        "2026-06-12",
+        "2026-06-15",
+        "2026-06-16",
+        "2026-06-17",
+        "2026-06-18",
+        "2026-06-22",
+        "2026-06-23",
+        "2026-06-24",
+        "2026-06-25",
+        "2026-06-26",
+        "2026-06-29",
+        "2026-06-30",
+        "2026-07-02",
+        "2026-07-03",
+        "2026-07-04",
+        "2026-07-07",
+        "2026-07-08",
+        "2026-07-09",
+        "2026-07-10",
+        "2026-07-11",
+        "2026-07-14",
+        "2026-07-15",
+        "2026-07-16",
+        "2026-07-17",
+        "2026-07-18",
+        "2026-07-21",
+        "2026-07-22",
     }
     bad = []
     for p in north_partitions:
@@ -83,7 +109,7 @@ def test_no_known_bad_dates_reappear(north_partitions):
             continue
         try:
             df = pq.ParquetFile(fp).read().to_pandas()
-        except Exception:  # noqa: S112 - tolerate corrupt/missing partitions
+        except Exception:
             continue
         if df.empty:
             continue
@@ -104,7 +130,12 @@ def test_no_partition_uses_large_string_for_schema_cols(north_partitions):
             continue
         schema = pq.ParquetFile(fp).schema_arrow
         for field in schema:
-            if field.name in {"symbol", "_source"} and str(field.type) == "large_string":
+            if (
+                field.name in {"symbol", "_source"}
+                and str(field.type) == "large_string"
+            ):
                 bad.append((p.name, field.name, str(field.type)))
                 break
-    assert not bad, f"{len(bad)} partition(s) use large_string for schema-required string cols: {bad[:3]}"
+    assert not bad, (
+        f"{len(bad)} partition(s) use large_string for schema-required string cols: {bad[:3]}"
+    )

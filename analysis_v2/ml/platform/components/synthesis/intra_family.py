@@ -35,7 +35,7 @@ def _pca_preprocess(
     """
     arr_centered = arr - np.nanmean(arr, axis=0)
     arr_clean = np.nan_to_num(arr_centered, nan=0.0)
-    U, S, Vt = np.linalg.svd(arr_clean, full_matrices=False)
+    U, S, _Vt = np.linalg.svd(arr_clean, full_matrices=False)
     k = min(n_components, len(S))
     return U[:, :k] * S[:k]
 
@@ -89,9 +89,10 @@ def equal_rank_score(
         Equal-weight rank score, indexed by (date, stock_id).
     """
     if not factor_cols:
-        raise ValueError("factor_cols cannot be empty")
+        msg = "factor_cols cannot be empty"
+        raise ValueError(msg)
 
-    missing = [c for c in ["date", "stock_id"] + factor_cols if c not in df.columns]
+    missing = [c for c in ["date", "stock_id", *factor_cols] if c not in df.columns]
     if missing:
         raise ValueError(f"Missing columns: {missing}")
 
@@ -151,7 +152,7 @@ def ridge_family_score(
         OOF ridge predictions, indexed by (date, stock_id).
     """
     missing = [
-        c for c in ["date", "stock_id", label_col] + factor_cols if c not in df.columns
+        c for c in ["date", "stock_id", label_col, *factor_cols] if c not in df.columns
     ]
     if missing:
         raise ValueError(f"Missing columns: {missing}")
@@ -187,7 +188,7 @@ def ridge_family_score(
         X_test = test_df[factor_cols].fillna(0).values
 
         # PCA 预降维：当因子数超过阈值时自动降维
-        use_pca = (max_pca_features > 0 and X_train.shape[1] > max_pca_features)
+        use_pca = max_pca_features > 0 and X_train.shape[1] > max_pca_features
         if use_pca:
             n_components = min(max_pca_features, X_train.shape[0])
             # 在训练集上拟合 PCA
@@ -268,7 +269,7 @@ def pc1_score_with_sign_anchor(
     pd.Series
         PC1 score, indexed by (date, stock_id).
     """
-    missing = [c for c in ["date", "stock_id"] + factor_cols if c not in df.columns]
+    missing = [c for c in ["date", "stock_id", *factor_cols] if c not in df.columns]
     if missing:
         raise ValueError(f"Missing columns: {missing}")
 
@@ -280,7 +281,7 @@ def pc1_score_with_sign_anchor(
     prev_pc1_scores: dict | None = None
 
     for date in dates:
-        cross_section = df[df["date"] == date][["stock_id"] + factor_cols].copy()
+        cross_section = df[df["date"] == date][["stock_id", *factor_cols]].copy()
         cross_section = cross_section.dropna(subset=factor_cols)
 
         if len(cross_section) < min_periods:
@@ -289,7 +290,7 @@ def pc1_score_with_sign_anchor(
         X = cross_section[factor_cols].values
 
         # PCA 预降维：当因子数超过阈值时自动降维
-        use_pca = (max_pca_features > 0 and X.shape[1] > max_pca_features)
+        use_pca = max_pca_features > 0 and X.shape[1] > max_pca_features
         if use_pca:
             n_components = min(max_pca_features, X.shape[0])
             X_centered_pca = X - X.mean(axis=0)
@@ -304,7 +305,7 @@ def pc1_score_with_sign_anchor(
 
         # PCA via SVD
         try:
-            U, S_vals, Vt = np.linalg.svd(X_norm, full_matrices=False)
+            U, S_vals, _Vt = np.linalg.svd(X_norm, full_matrices=False)
             eigenvalues = S_vals**2 / max(len(cross_section) - 1, 1)
             pc1_scores = U[:, 0] * S_vals[0]
         except np.linalg.LinAlgError:
@@ -350,7 +351,9 @@ def pc1_score_with_sign_anchor(
                     pc1_vals.append(pc1_scores[i])
 
             if len(anchor_vals) >= 5:
-                anchor_corr = np.corrcoef(np.array(anchor_vals), np.array(pc1_vals))[0, 1]
+                anchor_corr = np.corrcoef(np.array(anchor_vals), np.array(pc1_vals))[
+                    0, 1
+                ]
                 if np.isfinite(anchor_corr) and anchor_corr < 0:
                     pc1_scores = -pc1_scores
 

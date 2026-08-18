@@ -56,8 +56,7 @@ def screen_f_score(pool: dict[str, pd.DataFrame], top_k: int = 500) -> pd.DataFr
         Date × symbol density panel (1.0 on selected, 0 otherwise).
     """
     f = pool["f_score"]
-    rank = f.rank(axis=1, pct=True)
-    return rank
+    return f.rank(axis=1, pct=True)
 
 
 # ── S5: 微盘 ──────────────────────────────────────────────────────────────────

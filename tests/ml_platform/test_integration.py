@@ -1,4 +1,5 @@
 """Integration tests — full pipeline from registration to execution."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -41,6 +42,7 @@ def panel_ctx() -> Context:
 # ------------------------------------------------------------------
 # Realistic components
 # ------------------------------------------------------------------
+
 
 class SMAComponent(ComponentBase):
     meta = ComponentMeta(name="sma_20", category="primitive", lifecycle="CORE")
@@ -95,7 +97,11 @@ class ReportComponent(ComponentBase):
     def __call__(self, ctx: Context) -> pd.DataFrame:
         sig = ctx.panel("above_sma_signal")
         md = ctx.panel("market_data")
-        flt = ctx.panel("volatility_filter") if ctx.has_panel("volatility_filter") else None
+        flt = (
+            ctx.panel("volatility_filter")
+            if ctx.has_panel("volatility_filter")
+            else None
+        )
         out = md[["close"]].copy()
         out["signal"] = sig["signal"]
         if flt is not None:
@@ -143,7 +149,9 @@ class TestFullPipeline:
         assert result.has_panel("sma_20")
         sma = result.panel("sma_20")
         assert "sma" in sma.columns
-        assert sma["sma"].iloc[0] == pytest.approx(panel_ctx.panel("market_data")["close"].iloc[0])
+        assert sma["sma"].iloc[0] == pytest.approx(
+            panel_ctx.panel("market_data")["close"].iloc[0]
+        )
 
     def test_signal_after_sma(self, panel_ctx: Context) -> None:
         _register_all()
@@ -194,7 +202,9 @@ class TestFullPipeline:
         call_count = [0]
 
         class TrackedSMA(ComponentBase):
-            meta = ComponentMeta(name="tracked_sma", category="primitive", lifecycle="CORE")
+            meta = ComponentMeta(
+                name="tracked_sma", category="primitive", lifecycle="CORE"
+            )
 
             def __call__(self, inner_ctx: Context) -> pd.DataFrame:
                 call_count[0] += 1
@@ -215,7 +225,9 @@ class TestFullPipeline:
         call_count = [0]
 
         class TrackedSMA(ComponentBase):
-            meta = ComponentMeta(name="tracked_sma2", category="primitive", lifecycle="CORE")
+            meta = ComponentMeta(
+                name="tracked_sma2", category="primitive", lifecycle="CORE"
+            )
 
             def __call__(self, inner_ctx: Context) -> pd.DataFrame:
                 call_count[0] += 1

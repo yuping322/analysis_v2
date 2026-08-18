@@ -24,7 +24,9 @@ from analysis_v2.evaluation.reporting.factor_report import FactorReport
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 HTML_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "html"
 LOG_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "logs"
-SUMMARY_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+SUMMARY_DIR = (
+    PROJECT_ROOT / "data_cache" / "temp" / "research" / "html_reports" / "summary"
+)
 RESULTS_TSV = SUMMARY_DIR / "results.tsv"
 MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
 FIXABLE_TSV = PROJECT_ROOT / "data_cache" / "temp" / "fixable_factors.tsv"
@@ -37,7 +39,8 @@ class TimeoutError(Exception):
 
 
 def _timeout_handler(signum, frame):
-    raise TimeoutError("factor evaluation timed out")
+    msg = "factor evaluation timed out"
+    raise TimeoutError(msg)
 
 
 def load_still_failing_fixable() -> list[tuple[str, int, str, str]]:
@@ -80,10 +83,14 @@ def load_close_from_market(dates: list[str]) -> pd.DataFrame:
     return close_df.astype(float)
 
 
-def update_one_in_tsv(factor: str, status: str, size_kb: int, elapsed: float, error: str = "") -> None:
+def update_one_in_tsv(
+    factor: str, status: str, size_kb: int, elapsed: float, error: str = ""
+) -> None:
     """Incrementally update one row in results.tsv (atomic write)."""
     if not RESULTS_TSV.exists():
-        RESULTS_TSV.write_text(f"{status}\t{factor}\t{size_kb}\t{int(elapsed)}\t{error}\n")
+        RESULTS_TSV.write_text(
+            f"{status}\t{factor}\t{size_kb}\t{int(elapsed)}\t{error}\n"
+        )
         return
     lines = RESULTS_TSV.read_text().splitlines()
     new_line = f"{status}\t{factor}\t{size_kb}\t{int(elapsed)}\t{error}"
@@ -103,7 +110,15 @@ def update_one_in_tsv(factor: str, status: str, size_kb: int, elapsed: float, er
     tmp.rename(RESULTS_TSV)
 
 
-def run_one_factor(cache: FactorCache, factor: str, data_start: str, data_end: str, idx: int, total: int, timeout: int) -> tuple[str, int, float, str]:
+def run_one_factor(
+    cache: FactorCache,
+    factor: str,
+    data_start: str,
+    data_end: str,
+    idx: int,
+    total: int,
+    timeout: int,
+) -> tuple[str, int, float, str]:
     """Run one factor with per-factor timeout via signal.alarm."""
     t0 = time.time()
     try:
@@ -187,23 +202,33 @@ def main():
     parser.add_argument("--timeout", type=int, default=600)
     args = parser.parse_args()
 
-    print(f"=== Track 1 v4: worker {args.worker_id}/{args.total_workers}, timeout={args.timeout}s ===", flush=True)
+    print(
+        f"=== Track 1 v4: worker {args.worker_id}/{args.total_workers}, timeout={args.timeout}s ===",
+        flush=True,
+    )
 
     fixable = load_still_failing_fixable()
     print(f"Still-failing fixable: {len(fixable)}", flush=True)
 
-    my_factors = [f for i, f in enumerate(fixable) if i % args.total_workers == args.worker_id]
+    my_factors = [
+        f for i, f in enumerate(fixable) if i % args.total_workers == args.worker_id
+    ]
     print(f"My share: {len(my_factors)} factors", flush=True)
 
     cache = FactorCache()
     ok, fail, timeout_count = 0, 0, 0
-    for i, (factor, n_dates, data_start, data_end) in enumerate(my_factors, 1):
+    for i, (factor, _n_dates, data_start, data_end) in enumerate(my_factors, 1):
         try:
             status, size_kb, elapsed, error = run_one_factor(
                 cache, factor, data_start, data_end, i, len(my_factors), args.timeout
             )
         except Exception as e:
-            status, size_kb, elapsed, error = ("FAIL", 0, 0.0, f"Exception: {str(e)[:200]}")
+            status, size_kb, elapsed, error = (
+                "FAIL",
+                0,
+                0.0,
+                f"Exception: {str(e)[:200]}",
+            )
             traceback.print_exc()
 
         if status == "OK":
@@ -212,7 +237,10 @@ def main():
             fail += 1
             if "Timeout" in error:
                 timeout_count += 1
-        print(f"  W{args.worker_id} [{i}/{len(my_factors)}] {factor}: {status}  {size_kb}KB  {elapsed:.0f}s  {error}", flush=True)
+        print(
+            f"  W{args.worker_id} [{i}/{len(my_factors)}] {factor}: {status}  {size_kb}KB  {elapsed:.0f}s  {error}",
+            flush=True,
+        )
 
         update_one_in_tsv(factor, status, size_kb, elapsed, error)
 

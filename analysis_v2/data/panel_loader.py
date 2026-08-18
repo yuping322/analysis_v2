@@ -136,7 +136,8 @@ def build_factor_panel(
         if cols:
             frames.append(df[cols].copy())
     if not frames:
-        raise ValueError("No dates have the selected factor columns")
+        msg = "No dates have the selected factor columns"
+        raise ValueError(msg)
     panel = pd.concat(frames, ignore_index=True)
     panel["date"] = pd.to_datetime(panel["date"])
 
@@ -177,10 +178,12 @@ def build_factor_panel(
     factor_only = [c for c in factor_names if c in panel.columns]
     if winsorize:
         from analysis_v2.core.preprocess import winsorize_panel as _pan_ws
+
         _pan_ws(panel, factor_only)
 
     if standardize:
         from analysis_v2.core.preprocess import standardize_panel as _pan_zs
+
         _pan_zs(panel, factor_only)
 
     # ── Step 8: Drop fully-null rows, fill sparse nulls ──────────────

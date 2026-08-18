@@ -17,6 +17,7 @@
 >   - 跟现有数据结构解耦：直接读 TABLES / FIELD_ALIASES / CHINESE_TO_ENGLISH 常量
 >   - 输出 JSON 给 agent 编排用，Markdown 给人读
 """
+
 from __future__ import annotations
 
 import argparse
@@ -272,9 +273,7 @@ def _md_field_tokens(text: str) -> set[str]:
 
 def docs_consistency() -> dict[str, Any]:
     """扫 `analysis_v2/data/*.md` 映射文档，报告 unrecognized token 计数。"""
-    md_files = sorted(
-        (Path(__file__).resolve().parent.parent / "data").glob("*.md")
-    )
+    md_files = sorted((Path(__file__).resolve().parent.parent / "data").glob("*.md"))
     schema_cols = _all_schema_columns()
     _, alias_dicts = _all_alias_targets()
 
@@ -283,10 +282,29 @@ def docs_consistency() -> dict[str, Any]:
         known_tokens.update(mapping.keys())
         known_tokens.update(mapping.values())
     noise = {
-        "name", "type", "description", "method", "table", "field",
-        "value", "example", "see", "ref", "note", "the", "and",
-        "for", "with", "from", "this", "are", "not", "yes", "no",
-        "true", "false",
+        "name",
+        "type",
+        "description",
+        "method",
+        "table",
+        "field",
+        "value",
+        "example",
+        "see",
+        "ref",
+        "note",
+        "the",
+        "and",
+        "for",
+        "with",
+        "from",
+        "this",
+        "are",
+        "not",
+        "yes",
+        "no",
+        "true",
+        "false",
     }
     known_tokens.update(noise)
 
@@ -352,7 +370,9 @@ def plan_field_addition(
     reverse, _ = _all_alias_targets()
 
     plan = FieldPlan(
-        table=table, new_field=new_field, field_type=field_type,
+        table=table,
+        new_field=new_field,
+        field_type=field_type,
     )
 
     if table not in schemas:
@@ -375,8 +395,7 @@ def plan_field_addition(
             step="add_to_schema_dict",
             target=f"analysis_v2/schemas/{schema_file or '???'}",
             detail=(
-                f"在 {table} 的 CacheTable.schema 中新增 "
-                f"'{new_field}': '{field_type}'"
+                f"在 {table} 的 CacheTable.schema 中新增 '{new_field}': '{field_type}'"
             ),
         )
     )
@@ -387,9 +406,7 @@ def plan_field_addition(
             f"{sorted(reverse[new_field])}；新 schema 列会立刻被多个别名锁定"
         )
 
-    tables_with_same_name = sorted(
-        t for t, c in schemas.items() if new_field in c
-    )
+    tables_with_same_name = sorted(t for t, c in schemas.items() if new_field in c)
     if tables_with_same_name:
         plan.risks.append(
             f"field 名 '{new_field}' 在以下表已存在：{tables_with_same_name}；"
@@ -405,8 +422,7 @@ def plan_field_addition(
 
     ct = TABLES.list_all()[table]
     plan.risks.append(
-        f"partition_by='{ct.partition_by}', ttl_hours={ct.ttl_hours}；"
-        "新列不改变分区键"
+        f"partition_by='{ct.partition_by}', ttl_hours={ct.ttl_hours}；新列不改变分区键"
     )
 
     return plan
@@ -437,9 +453,7 @@ def _cmd_field_list(args: argparse.Namespace) -> int:
             {
                 "name": t,
                 "field_count": len(cols),
-                "fields": [
-                    {"name": k, "dtype": v} for k, v in sorted(cols.items())
-                ],
+                "fields": [{"name": k, "dtype": v} for k, v in sorted(cols.items())],
             }
             for t, cols in sorted(target.items())
         ],
@@ -466,11 +480,7 @@ def _cmd_field_audit(args: argparse.Namespace) -> int:
         _print_kv("Schema columns total", report.schema_columns_total)
         _print_kv("Critical", report.critical_count)
         _print_kv("Warning", report.warning_count)
-        info_count = (
-            len(report.findings)
-            - report.critical_count
-            - report.warning_count
-        )
+        info_count = len(report.findings) - report.critical_count - report.warning_count
         _print_kv("Info", info_count)
         for sev in ("critical", "warning"):
             items = [f for f in report.findings if f.severity == sev]
@@ -490,9 +500,7 @@ def _cmd_field_cross_check(args: argparse.Namespace) -> int:
 
     payload = {
         "schema_columns_total": len(cross),
-        "covered_with_alias": sum(
-            1 for v in cross.values() if v["alias_count"]
-        ),
+        "covered_with_alias": sum(1 for v in cross.values() if v["alias_count"]),
         "uncovered_with_alias": len(uncovered),
         "uncovered_fields": uncovered,
         "by_field": cross,
@@ -503,16 +511,11 @@ def _cmd_field_cross_check(args: argparse.Namespace) -> int:
     else:
         print("# Cross-Check: schema field ↔ alias dict\n")
         _print_kv("Schema columns total", payload["schema_columns_total"])
-        _print_kv(
-            "With at least 1 alias entry", payload["covered_with_alias"]
-        )
-        _print_kv(
-            "Without any alias entry", payload["uncovered_with_alias"]
-        )
+        _print_kv("With at least 1 alias entry", payload["covered_with_alias"])
+        _print_kv("Without any alias entry", payload["uncovered_with_alias"])
         if uncovered:
             print(
-                "\n## Schema fields with NO alias coverage "
-                "(excluding protected keys):"
+                "\n## Schema fields with NO alias coverage (excluding protected keys):"
             )
             for col in uncovered[: args.limit]:
                 print(f"  - {col}")
@@ -546,16 +549,12 @@ def _cmd_field_docs_check(args: argparse.Namespace) -> int:
 def _cmd_field_plan(args: argparse.Namespace) -> int:
     name, _, type_str = args.add.partition(":")
     if not name:
-        print(
-            f"Error: --add requires '<name>[:<type>]' format, got {args.add!r}"
-        )
+        print(f"Error: --add requires '<name>[:<type>]' format, got {args.add!r}")
         return 1
     if not type_str:
         type_str = "float64"
 
-    plan = plan_field_addition(
-        table=args.table, new_field=name, field_type=type_str
-    )
+    plan = plan_field_addition(table=args.table, new_field=name, field_type=type_str)
     if args.json:
         print(json.dumps(plan.to_dict(), indent=2, ensure_ascii=False))
     else:
@@ -592,9 +591,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_sub = p.add_subparsers(dest="field_action", required=True)
 
     pl = p_sub.add_parser("list", help="列出注册字段（schema view）")
-    pl.add_argument(
-        "-t", "--table", type=str, default=None, help="仅输出该表"
-    )
+    pl.add_argument("-t", "--table", type=str, default=None, help="仅输出该表")
     pl.add_argument("--json", action="store_true", help="JSON 输出")
     pl.set_defaults(handler=_cmd_field_list)
 
@@ -603,9 +600,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="schema ↔ alias dict 覆盖率体检：missing/dead/key_col 风险",
     )
     pa.add_argument("--json", action="store_true", help="JSON 输出")
-    pa.add_argument(
-        "--limit", type=int, default=50, help="打印数量上限（默认 50）"
-    )
+    pa.add_argument("--limit", type=int, default=50, help="打印数量上限（默认 50）")
     pa.set_defaults(handler=_cmd_field_audit)
 
     pc = p_sub.add_parser(
@@ -613,9 +608,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="反查 schema 字段被哪些别名 dict 引用，找未保护字段",
     )
     pc.add_argument("--json", action="store_true", help="JSON 输出")
-    pc.add_argument(
-        "--limit", type=int, default=50, help="打印数量上限（默认 50）"
-    )
+    pc.add_argument("--limit", type=int, default=50, help="打印数量上限（默认 50）")
     pc.set_defaults(handler=_cmd_field_cross_check)
 
     pd_ = p_sub.add_parser(
@@ -634,9 +627,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "plan",
         help="预览（dry-run）：新字段加入 schema 的影响清单（绝不写盘）",
     )
-    pp.add_argument(
-        "-t", "--table", type=str, required=True, help="目标表名"
-    )
+    pp.add_argument("-t", "--table", type=str, required=True, help="目标表名")
     pp.add_argument(
         "--add",
         type=str,

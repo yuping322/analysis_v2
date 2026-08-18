@@ -189,7 +189,8 @@ class LiquidityRepresentativeSelector(BaseInstrumentQualityProvider):
 
     def __init__(self, *, lookback: int = 20) -> None:
         if lookback < 1:
-            raise ValueError("lookback must be >= 1")
+            msg = "lookback must be >= 1"
+            raise ValueError(msg)
         self.lookback = int(lookback)
 
     def required_fields(self) -> set[str]:

@@ -13,11 +13,13 @@ def test_get_stock_hk_daily_exported():
 
 def test_money_flow_loader_importable():
     from analysis_v2.data.money_flow import MoneyFlowLoader
+
     assert callable(MoneyFlowLoader)
 
 
 def test_realtime_minute_importable():
     from analysis_v2.data.realtime_minute import MinuteFetcher
+
     assert callable(MinuteFetcher)
 
 
@@ -31,8 +33,8 @@ def test_ml_models_importable():
         build_voting_ensemble,
         build_stacking_ensemble,
     )
-    assert callable(build_lgbm_regressor)
 
+    assert callable(build_lgbm_regressor)
 
 
 # 2026-08-10：test_akshare_hk_normalize（_normalize_hk_symbol）随

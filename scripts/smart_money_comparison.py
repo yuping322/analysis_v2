@@ -29,17 +29,50 @@ from analysis_v2.data.context import DataSourceContext
 logging.basicConfig(level=logging.WARNING)
 logger = logging.getLogger(__name__)
 
-def info(m): print(f"  [INFO] {m}")
-def warn(m): print(f"  [WARN] {m}")
-def fail(m): print(f"  [FAIL] {m}")
+
+def info(m):
+    print(f"  [INFO] {m}")
+
+
+def warn(m):
+    print(f"  [WARN] {m}")
+
+
+def fail(m):
+    print(f"  [FAIL] {m}")
+
 
 STOCKS = [
-    "600519.SH","000858.SZ","600036.SH","601318.SH","000333.SZ",
-    "600900.SH","002415.SZ","600276.SH","000002.SZ","600887.SH",
-    "601166.SH","000001.SZ","600030.SH","002714.SZ","300750.SZ",
-    "600809.SH","000568.SZ","601899.SH","600585.SH","002304.SZ",
-    "300059.SZ","002475.SZ","600309.SH","603259.SH","601857.SH",
-    "600028.SH","601088.SH","601728.SH","600941.SH","002594.SZ",
+    "600519.SH",
+    "000858.SZ",
+    "600036.SH",
+    "601318.SH",
+    "000333.SZ",
+    "600900.SH",
+    "002415.SZ",
+    "600276.SH",
+    "000002.SZ",
+    "600887.SH",
+    "601166.SH",
+    "000001.SZ",
+    "600030.SH",
+    "002714.SZ",
+    "300750.SZ",
+    "600809.SH",
+    "000568.SZ",
+    "601899.SH",
+    "600585.SH",
+    "002304.SZ",
+    "300059.SZ",
+    "002475.SZ",
+    "600309.SH",
+    "603259.SH",
+    "601857.SH",
+    "600028.SH",
+    "601088.SH",
+    "601728.SH",
+    "600941.SH",
+    "002594.SZ",
 ]
 
 WINDOW = 160
@@ -55,7 +88,9 @@ def compute_s1(source):
         try:
             d = source.get_stock_minute(s, "2026-07-01", "15min")
             if d is None or len(d) <= WINDOW + 5:
-                info(f"  [{i+1}/{len(STOCKS)}] -- {s}: {len(d) if d is not None else 0} rows")
+                info(
+                    f"  [{i + 1}/{len(STOCKS)}] -- {s}: {len(d) if d is not None else 0} rows"
+                )
                 continue
 
             avg_p = (d["open"] + d["high"] + d["low"] + d["close"]) / 4
@@ -82,9 +117,9 @@ def compute_s1(source):
             series = pd.Series(q, index=d.index).dropna()
             daily = series.resample("D").last().dropna()
             results[s] = daily
-            info(f"  [{i+1}/{len(STOCKS)}] OK {s}: {len(daily)} days")
+            info(f"  [{i + 1}/{len(STOCKS)}] OK {s}: {len(daily)} days")
         except Exception as e:
-            info(f"  [{i+1}/{len(STOCKS)}] XX {s}: {e}")
+            info(f"  [{i + 1}/{len(STOCKS)}] XX {s}: {e}")
 
     if not results:
         return None
@@ -137,15 +172,21 @@ def cross_corr(s1_panel, daily_panels):
         for name, panel in daily_panels.items():
             p_row = panel.loc[d]
             both = pd.concat({"s1": s1_row, name: p_row}, axis=1).dropna()
-            row[name] = both["s1"].corr(both[name], method="spearman") if len(both) >= 10 else np.nan
+            row[name] = (
+                both["s1"].corr(both[name], method="spearman")
+                if len(both) >= 10
+                else np.nan
+            )
         rows.append(row)
 
     return pd.DataFrame(rows).set_index("date")
 
 
 def main():
-    header("Smart Money S1 vs Daily Volume Factors",
-           "Does minute-level smart money computation add value beyond daily volume MA?")
+    header(
+        "Smart Money S1 vs Daily Volume Factors",
+        "Does minute-level smart money computation add value beyond daily volume MA?",
+    )
 
     # --- Step 1: S1 ---
     info("Step 1: Computing S1 (minute data)...")
@@ -155,7 +196,7 @@ def main():
     if s1_panel is None or s1_panel.shape[1] < 3:
         fail("S1 computation failed")
         return
-    info(f"S1 panel: {s1_panel.shape} ({time.time()-t0:.1f}s)")
+    info(f"S1 panel: {s1_panel.shape} ({time.time() - t0:.1f}s)")
     info(f"  Date range: {s1_panel.index[0].date()} ~ {s1_panel.index[-1].date()}")
 
     # --- Step 2: Daily factors ---
@@ -210,7 +251,9 @@ def main():
         st = compute_ic(eval_obj, s1_panel, close_panel, h)
         if st:
             ics["S1"][h] = st
-            info(f"  S1 h={h:2d}: IC={st['ic_mean']:+.4f} IR={st['ic_ir']:+.2f} pos={st['ic_pos']:.0%} n={st['n_dates']}")
+            info(
+                f"  S1 h={h:2d}: IC={st['ic_mean']:+.4f} IR={st['ic_ir']:+.2f} pos={st['ic_pos']:.0%} n={st['n_dates']}"
+            )
 
     for name, panel in daily_panels.items():
         ics[name] = {}
@@ -218,7 +261,9 @@ def main():
             st = compute_ic(eval_obj, panel, close_panel, h)
             if st:
                 ics[name][h] = st
-                info(f"  {name} h={h:2d}: IC={st['ic_mean']:+.4f} IR={st['ic_ir']:+.2f} pos={st['ic_pos']:.0%} n={st['n_dates']}")
+                info(
+                    f"  {name} h={h:2d}: IC={st['ic_mean']:+.4f} IR={st['ic_ir']:+.2f} pos={st['ic_pos']:.0%} n={st['n_dates']}"
+                )
 
     # --- Step 6: Cross-sectional correlation ---
     info("\nStep 6: Cross-sectional rank correlation...")
@@ -230,34 +275,49 @@ def main():
                 info(f"  rank_corr(S1, {name}): mean={r.mean():.3f} std={r.std():.3f}")
 
     # --- Print comparison ---
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print("  Smart Money S1 vs Daily Volume Factors — Comparison")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
 
     for h in HORIZONS:
         rows = [(k, v.get(h)) for k, v in ics.items() if v.get(h)]
         if not rows:
             continue
         print(f"\n  Horizon = {h}d")
-        print(f"  {'Factor':>12}  {'IC_mean':>8} {'IC_IR':>8} {'Pos%':>6} {'Dates':>6} {'Stocks':>6}")
-        print(f"  {'-'*50}")
+        print(
+            f"  {'Factor':>12}  {'IC_mean':>8} {'IC_IR':>8} {'Pos%':>6} {'Dates':>6} {'Stocks':>6}"
+        )
+        print(f"  {'-' * 50}")
         for name, r in sorted(rows, key=lambda x: -abs(x[1]["ic_mean"])):
-            print(f"  {name:>12}  {r['ic_mean']:>+8.4f} {r['ic_ir']:>+8.2f} {r['ic_pos']:>6.0%} {r['n_dates']:>6} {r['n_stocks']:>6}")
+            print(
+                f"  {name:>12}  {r['ic_mean']:>+8.4f} {r['ic_ir']:>+8.2f} {r['ic_pos']:>6.0%} {r['n_dates']:>6} {r['n_stocks']:>6}"
+            )
 
     if corr_df is not None:
         print("\n  Cross-sectional rank corr(S1, daily_factor)")
         print(f"  {'Factor':>12}  {'Mean':>7} {'Std':>7}  {'Interpretation'}")
-        print(f"  {'-'*55}")
+        print(f"  {'-' * 55}")
         for name in daily_panels:
             r = corr_df[name].dropna()
             if len(r) > 0:
                 mn = r.mean()
-                interp = "HIGH REDUNDANCY" if abs(mn) > 0.7 else "moderate overlap" if abs(mn) > 0.4 else "low: potential increment" if abs(mn) < 0.3 else "partial overlap"
+                interp = (
+                    "HIGH REDUNDANCY"
+                    if abs(mn) > 0.7
+                    else "moderate overlap"
+                    if abs(mn) > 0.4
+                    else "low: potential increment"
+                    if abs(mn) < 0.3
+                    else "partial overlap"
+                )
                 print(f"  {name:>12}  {mn:>+7.3f} {r.std():>7.3f}  {interp}")
 
     # --- Verdict ---
     print("\n  -- Bottom Line --")
-    best_s1_abs = max((abs(v["ic_mean"]) for hv in ics.get("S1", {}).values() for v in [hv]), default=0)
+    best_s1_abs = max(
+        (abs(v["ic_mean"]) for hv in ics.get("S1", {}).values() for v in [hv]),
+        default=0,
+    )
     best_daily_abs = 0
     best_daily_name = ""
     for name in DAILY_FACTORS:
@@ -270,16 +330,28 @@ def main():
     if best_s1_abs > 0.05 and corr_df is not None:
         max_corr = corr_df.mean().abs().max() if len(corr_df.columns) > 0 else 1.0
         if max_corr < 0.3 and best_s1_abs > best_daily_abs * 1.2:
-            print("  Smart Money S1 adds unique alpha. Consider expanding to full universe.")
+            print(
+                "  Smart Money S1 adds unique alpha. Consider expanding to full universe."
+            )
         elif max_corr > 0.7:
-            print(f"  Smart Money S1 is largely redundant with {best_daily_name}. Minute-level computation not justified.")
+            print(
+                f"  Smart Money S1 is largely redundant with {best_daily_name}. Minute-level computation not justified."
+            )
         elif best_s1_abs < best_daily_abs * 0.8:
-            print(f"  Daily {best_daily_name} outperforms S1. No reason to use minute data.")
+            print(
+                f"  Daily {best_daily_name} outperforms S1. No reason to use minute data."
+            )
         else:
-            print("  Mixed — S1 offers marginal increment. Cost-benefit ratio debatable.")
+            print(
+                "  Mixed — S1 offers marginal increment. Cost-benefit ratio debatable."
+            )
     else:
-        print("  Smart Money factor underperforms simple daily volume MA on this sample.")
-        print("  Recommendation: use daily vol_10/vol_20 directly (IC~-0.11 at h=20, IR=-1.37, 3500+ stocks).")
+        print(
+            "  Smart Money factor underperforms simple daily volume MA on this sample."
+        )
+        print(
+            "  Recommendation: use daily vol_10/vol_20 directly (IC~-0.11 at h=20, IR=-1.37, 3500+ stocks)."
+        )
 
     print()
 

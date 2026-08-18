@@ -1,4 +1,5 @@
 """验证6条建议的效果 — 基于修复后的 judgment_log 数据"""
+
 from __future__ import annotations
 
 import glob
@@ -16,7 +17,10 @@ conn = duckdb.connect("data_cache/judgment_log.duckdb")
 
 R = []
 
-def h(text, level=2): return f"{'#'*level} {text}\n"
+
+def h(text, level=2):
+    return f"{'#' * level} {text}\n"
+
 
 # ── 数据概览 ──
 R.append("# 6条建议验证报告\n")
@@ -39,27 +43,28 @@ R.append("")
 # ── 建议1: 动量 vs yoy_eps ──
 R.append(h("建议1: 动量进场信号 vs yoy_eps"))
 h60 = out[out["horizon_days"] == 60].copy()
-tp = len(h60[(h60["excess_return"]>0)&(h60["action"]=="buy")])
-fp = len(h60[(h60["excess_return"]<=0)&(h60["action"]=="buy")])
-fn = len(h60[(h60["excess_return"]>0)&(h60["action"]=="sell")])
-tn = len(h60[(h60["excess_return"]<=0)&(h60["action"]=="sell")])
-prec = tp/(tp+fp) if tp+fp>0 else 0
-rec = tp/(tp+fn) if tp+fn>0 else 0
-f1 = 2*prec*rec/(prec+rec) if prec+rec>0 else 0
+tp = len(h60[(h60["excess_return"] > 0) & (h60["action"] == "buy")])
+fp = len(h60[(h60["excess_return"] <= 0) & (h60["action"] == "buy")])
+fn = len(h60[(h60["excess_return"] > 0) & (h60["action"] == "sell")])
+tn = len(h60[(h60["excess_return"] <= 0) & (h60["action"] == "sell")])
+prec = tp / (tp + fp) if tp + fp > 0 else 0
+rec = tp / (tp + fn) if tp + fn > 0 else 0
+f1 = 2 * prec * rec / (prec + rec) if prec + rec > 0 else 0
 R.append(f"**yoy_eps (horizon=60):** TP={tp} FP={fp} FN={fn} TN={tn}")
 R.append(f"Precision={prec:.3f} Recall={rec:.3f} F1={f1:.3f}\n")
 
 # 按 exposure 拆分
 for src in jd["exposure"].unique():
-    ids = set(jd[jd["exposure"]==src]["id"])
+    ids = set(jd[jd["exposure"] == src]["id"])
     sub = h60[h60["judgment_id"].isin(ids)]
-    if len(sub) < 5: continue
-    stp = len(sub[(sub["excess_return"]>0)&(sub["action"]=="buy")])
-    sfp = len(sub[(sub["excess_return"]<=0)&(sub["action"]=="buy")])
-    sfn = len(sub[(sub["excess_return"]>0)&(sub["action"]=="sell")])
-    spr = stp/(stp+sfp) if stp+sfp>0 else 0
-    src_ids = jd[jd["exposure"]==src]
-    mom = (src_ids["causal_chain"]=="momentum_breakout").sum()
+    if len(sub) < 5:
+        continue
+    stp = len(sub[(sub["excess_return"] > 0) & (sub["action"] == "buy")])
+    sfp = len(sub[(sub["excess_return"] <= 0) & (sub["action"] == "buy")])
+    sfn = len(sub[(sub["excess_return"] > 0) & (sub["action"] == "sell")])
+    spr = stp / (stp + sfp) if stp + sfp > 0 else 0
+    src_ids = jd[jd["exposure"] == src]
+    mom = (src_ids["causal_chain"] == "momentum_breakout").sum()
     yoy = src_ids["causal_chain"].str.startswith("yoy_eps", na=False).sum()
     R.append(f"- **{src}**: n={len(sub)} P={spr:.3f} (动量={mom} yoy_eps={yoy})")
 
@@ -68,23 +73,35 @@ R.append("")
 
 # ── 建议2: horizon ──
 R.append(h("建议2: horizon 对比"))
-R.append("| horizon | n | avg_excess | t_stat | win_rate | sharpe_ann | avg_fwd | avg_bench |")
-R.append("|---------|---|-----------|-------|---------|-----------|--------|----------|")
+R.append(
+    "| horizon | n | avg_excess | t_stat | win_rate | sharpe_ann | avg_fwd | avg_bench |"
+)
+R.append(
+    "|---------|---|-----------|-------|---------|-----------|--------|----------|"
+)
 for h_d in sorted(out["horizon_days"].unique()):
-    sub = out[out["horizon_days"]==h_d]
-    if len(sub)<5: continue
+    sub = out[out["horizon_days"] == h_d]
+    if len(sub) < 5:
+        continue
     ae = sub["excess_return"].mean()
     se = sub["excess_return"].std()
-    ts = ae/se*np.sqrt(len(sub)) if se>0 else 0
-    wr = (sub["excess_return"]>0).mean()
-    sh = ae/se*np.sqrt(252) if se>0 else 0
+    ts = ae / se * np.sqrt(len(sub)) if se > 0 else 0
+    wr = (sub["excess_return"] > 0).mean()
+    sh = ae / se * np.sqrt(252) if se > 0 else 0
     af = sub["forward_return"].mean()
     ab = sub["benchmark_return"].mean()
-    R.append(f"| {h_d:>3d}d | {len(sub):>3d} | {ae:.4f} | {ts:.2f} | {wr:.3f} | {sh:.2f} | {af:.4f} | {ab:.4f} |")
+    R.append(
+        f"| {h_d:>3d}d | {len(sub):>3d} | {ae:.4f} | {ts:.2f} | {wr:.3f} | {sh:.2f} | {af:.4f} | {ab:.4f} |"
+    )
 
 best_h = max(
-    [(h, out[out["horizon_days"]==h]["excess_return"].mean()) for h in sorted(out["horizon_days"].unique()) if len(out[out["horizon_days"]==h])>=5],
-    key=lambda x: x[1])
+    [
+        (h, out[out["horizon_days"] == h]["excess_return"].mean())
+        for h in sorted(out["horizon_days"].unique())
+        if len(out[out["horizon_days"] == h]) >= 5
+    ],
+    key=lambda x: x[1],
+)
 R.append(f"\n**最佳 horizon:** {best_h[0]}d (avg_excess={best_h[1]:.4f})")
 R.append("")
 
@@ -100,12 +117,17 @@ for m in months:
     cnt = sum(1 for d in dates if d.startswith(m))
     R.append(f"| {m} | {cnt} |")
 gaps = []
-for i in range(1,len(dates)):
-    d1, d2 = datetime.strptime(dates[i-1],"%Y-%m-%d"), datetime.strptime(dates[i],"%Y-%m-%d")
-    if (d2-d1).days > 5: gaps.append(f"{dates[i-1]} → {dates[i]} ({(d2-d1).days}天)")
+for i in range(1, len(dates)):
+    d1, d2 = (
+        datetime.strptime(dates[i - 1], "%Y-%m-%d"),
+        datetime.strptime(dates[i], "%Y-%m-%d"),
+    )
+    if (d2 - d1).days > 5:
+        gaps.append(f"{dates[i - 1]} → {dates[i]} ({(d2 - d1).days}天)")
 if gaps:
     R.append(f"\n**数据中断 ({len(gaps)} 处):**")
-    for g in gaps: R.append(f"- {g}")
+    for g in gaps:
+        R.append(f"- {g}")
 else:
     R.append("\n✅ 因子数据无明显中断")
 
@@ -140,20 +162,26 @@ sym2t = {}
 for name in all_t:
     for sym in r.get_basket(name):
         sym2t.setdefault(sym, []).append(name)
-n_multi = sum(1 for v in sym2t.values() if len(v)>1)
-n_single = sum(1 for v in sym2t.values() if len(v)==1)
-R.append(f"\n**多主题归属:** {n_multi}/{len(sym2t)} ({n_multi/len(sym2t)*100:.1f}%) 在2+主题 | avg={np.mean([len(v) for v in sym2t.values()]):.2f}")
+n_multi = sum(1 for v in sym2t.values() if len(v) > 1)
+n_single = sum(1 for v in sym2t.values() if len(v) == 1)
+R.append(
+    f"\n**多主题归属:** {n_multi}/{len(sym2t)} ({n_multi / len(sym2t) * 100:.1f}%) 在2+主题 | avg={np.mean([len(v) for v in sym2t.values()]):.2f}"
+)
 top = sorted(sym2t.items(), key=lambda x: -len(x[1]))[:5]
 for sym, ts in top:
     R.append(f"  {sym}: {', '.join(ts)}")
 
 # 去行业
 cs_syms = set()
-for n in concept_t: cs_syms.update(r.get_basket(n))
+for n in concept_t:
+    cs_syms.update(r.get_basket(n))
 ind_syms = set()
-for n in industry_t: ind_syms.update(r.get_basket(n))
+for n in industry_t:
+    ind_syms.update(r.get_basket(n))
 R.append("\n**去行业影响:**")
-R.append(f"  概念唯一: {len(cs_syms - ind_syms)} | 行业唯一: {len(ind_syms - cs_syms)} | 重叠: {len(cs_syms & ind_syms)}")
+R.append(
+    f"  概念唯一: {len(cs_syms - ind_syms)} | 行业唯一: {len(ind_syms - cs_syms)} | 重叠: {len(cs_syms & ind_syms)}"
+)
 
 # ── 写入 ──
 OUTPUT_FILE.write_text("\n".join(R))

@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import pandas as pd
@@ -30,12 +29,12 @@ class FirstBoardLowOpenSignal(SignalBase):
         self.low_open_max = low_open_max
 
     def _is_limit_up(self, row: pd.Series) -> bool:
-        return row.get("pct_chg", 0) >= 9.8 and row.get("close", 0) == row.get("high", 0)
+        return row.get("pct_chg", 0) >= 9.8 and row.get("close", 0) == row.get(
+            "high", 0
+        )
 
     def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=120
-        )
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=120)
 
         if df.empty:
             return pd.DataFrame(
@@ -67,7 +66,9 @@ class FirstBoardLowOpenSignal(SignalBase):
             if today["high"] <= today["open"]:
                 continue
 
-            strength = 1.0 - (open_pct - self.low_open_min) / (self.low_open_max - self.low_open_min + 1e-9)
+            strength = 1.0 - (open_pct - self.low_open_min) / (
+                self.low_open_max - self.low_open_min + 1e-9
+            )
             strength = max(min(strength, 1.0), 0.1)
 
             signals.append(
@@ -78,7 +79,9 @@ class FirstBoardLowOpenSignal(SignalBase):
                     "strength": strength,
                     "metadata": {
                         "open_pct": open_pct,
-                        "high_vs_open_pct": (today["high"] - today["open"]) / today["open"] * 100,
+                        "high_vs_open_pct": (today["high"] - today["open"])
+                        / today["open"]
+                        * 100,
                         "yesterday_close_pct": yesterday["pct_chg"],
                     },
                 }

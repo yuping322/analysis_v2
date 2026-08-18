@@ -152,4 +152,5 @@ def test_registry_missing_version_has_clear_error(tmp_path) -> None:
     except FileNotFoundError as exc:
         assert "missing" in str(exc)
     else:  # pragma: no cover - assertion guard
-        raise AssertionError("expected FileNotFoundError")
+        msg = "expected FileNotFoundError"
+        raise AssertionError(msg)

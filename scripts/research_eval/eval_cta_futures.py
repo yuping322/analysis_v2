@@ -56,6 +56,7 @@ ETF_DIR = Path(__file__).resolve().parent.parent / "data_cache" / "etf"
 # Forward returns
 # ---------------------------------------------------------------------------
 
+
 def _load_close_panel() -> pd.DataFrame:
     """Load close prices for all instruments. index=date, columns=symbol."""
     close_series: dict[str, pd.Series] = {}
@@ -88,6 +89,7 @@ def compute_forward_returns(close_panel: pd.DataFrame) -> dict[int, pd.DataFrame
 # ---------------------------------------------------------------------------
 # IC computation
 # ---------------------------------------------------------------------------
+
 
 def compute_cs_ic(
     factor_df: pd.DataFrame,
@@ -142,6 +144,7 @@ def compute_cs_ic(
 # Stock factor correlation (cross-sectional)
 # ---------------------------------------------------------------------------
 
+
 def _load_stock_factors() -> dict[str, pd.DataFrame]:
     """Load existing stock-family factors and map to index futures.
 
@@ -187,6 +190,7 @@ def _load_cross_asset_factors() -> dict[str, pd.DataFrame]:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     try:
         from factors.cross_asset_momentum import FACTOR_REGISTRY as MOM_REG
+
         result: dict[str, pd.DataFrame] = {}
         for name, fd in MOM_REG.items():
             try:
@@ -202,6 +206,7 @@ def _load_cross_asset_factors() -> dict[str, pd.DataFrame]:
 
 # Map CTA factor columns to stock factor columns
 CTA_TO_STOCK = {c: p for c, p in INDEX_TO_POOL.items()}
+
 
 def compute_factor_correlation(
     cta_factor_name: str,
@@ -267,6 +272,7 @@ def compute_factor_correlation(
 # Main evaluation
 # ---------------------------------------------------------------------------
 
+
 def run_evaluation() -> dict:
     """Run full IS/OOS IC evaluation and produce report."""
     registry = FactorRegistry.instance()
@@ -277,17 +283,21 @@ def run_evaluation() -> dict:
         print("ERROR: No CTA factors found!")
         return {}
 
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print("  CTA Cross-Asset Futures Factor Evaluation")
     print(f"  IS: {IS_START} -> {IS_END}")
     print(f"  OOS: {OOS_START} -> {OOS_END}")
     print(f"  Factors: {cta_names}")
-    print(f"{'='*80}\n")
+    print(f"{'=' * 80}\n")
 
     # Load close prices and forward returns
     close_panel = _load_close_panel()
-    print(f"  Loaded close panel: {len(close_panel)} dates x {close_panel.shape[1]} instruments")
-    print(f"  Date range: {close_panel.index.min().date()} ~ {close_panel.index.max().date()}\n")
+    print(
+        f"  Loaded close panel: {len(close_panel)} dates x {close_panel.shape[1]} instruments"
+    )
+    print(
+        f"  Date range: {close_panel.index.min().date()} ~ {close_panel.index.max().date()}\n"
+    )
 
     fwd_rets = compute_forward_returns(close_panel)
 
@@ -330,8 +340,10 @@ def run_evaluation() -> dict:
             ic["regime"] = "IS"
             ic["horizon"] = h
             all_results.append(ic)
-            print(f"      h={h:2d}: IC={ic['mean_ic']:+.4f}  IR={ic['ic_ir']:+.3f}  "
-                  f"Win={ic['win_rate']:.2%}  n={ic['n_dates']}")
+            print(
+                f"      h={h:2d}: IC={ic['mean_ic']:+.4f}  IR={ic['ic_ir']:+.3f}  "
+                f"Win={ic['win_rate']:.2%}  n={ic['n_dates']}"
+            )
 
         # OOS evaluation
         oos_factor = factor_df.loc[OOS_START:OOS_END]
@@ -342,8 +354,10 @@ def run_evaluation() -> dict:
             ic["regime"] = "OOS"
             ic["horizon"] = h
             all_results.append(ic)
-            print(f"      h={h:2d}: IC={ic['mean_ic']:+.4f}  IR={ic['ic_ir']:+.3f}  "
-                  f"Win={ic['win_rate']:.2%}  n={ic['n_dates']}")
+            print(
+                f"      h={h:2d}: IC={ic['mean_ic']:+.4f}  IR={ic['ic_ir']:+.3f}  "
+                f"Win={ic['win_rate']:.2%}  n={ic['n_dates']}"
+            )
 
         # Cross-correlation with stock factors
         if stock_factors:
@@ -368,24 +382,26 @@ def run_evaluation() -> dict:
     # --- Summary table ---
     results_df = pd.DataFrame([r for r in all_results if "mean_ic" in r])
 
-    print(f"\n{'='*80}")
+    print(f"\n{'=' * 80}")
     print("  SUMMARY: IS/OOS IC Results")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
     header = f"{'Factor':<25s} {'Reg':>4s} {'h':>3s} {'IC':>10s} {'IR':>10s} {'Win%':>10s} {'N':>6s}"
     print(header)
     print("-" * len(header))
     for _, row in results_df.iterrows():
-        print(f"{row['factor']:<25s} {row['regime']:>4s} {int(row['horizon']):>3d} "
-              f"{row['mean_ic']:+.4f}   {row['ic_ir']:+.3f}   "
-              f"{row['win_rate']:.2%}   {int(row['n_dates']):>6d}")
+        print(
+            f"{row['factor']:<25s} {row['regime']:>4s} {int(row['horizon']):>3d} "
+            f"{row['mean_ic']:+.4f}   {row['ic_ir']:+.3f}   "
+            f"{row['win_rate']:.2%}   {int(row['n_dates']):>6d}"
+        )
 
     # --- Correlation summary ---
     corr_results = [r for r in all_results if "avg_corr_with_stock" in r]
     if corr_results:
-        print(f"\n{'='*80}")
+        print(f"\n{'=' * 80}")
         print("  CTA \u2194 Stock Factor Cross-Sectional Correlation")
         print("  (Expected < 0.1 for true diversification benefit)")
-        print(f"{'='*80}")
+        print(f"{'=' * 80}")
         header = f"{'CTA Factor':<25s} {'Avg \u03c1':>10s} {'Status':>10s}"
         print(header)
         print("-" * len(header))

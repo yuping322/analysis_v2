@@ -23,6 +23,7 @@ def _viz():
         _VIZ_MOD = importlib.import_module("analysis_v2.visualization.plotly_charts")
     return _VIZ_MOD
 
+
 if TYPE_CHECKING:
     import plotly.graph_objects as go
 
@@ -283,9 +284,7 @@ def _build_ic_section(result: FactorReportResult) -> str:
         df["month"] = df.index.month
         piv = df.pivot_table(values="ic", index="year", columns="month", aggfunc="mean")
         if not piv.empty:
-            charts += (
-                f'<div class="chart-box">{_build_chart_guide(_CHART_IC_HEATMAP)}{_figure_to_html(_viz().plot_ic_heatmap(piv))}</div>'
-            )
+            charts += f'<div class="chart-box">{_build_chart_guide(_CHART_IC_HEATMAP)}{_figure_to_html(_viz().plot_ic_heatmap(piv))}</div>'
             has_any = True
     if not has_any:
         charts = _empty_chart(

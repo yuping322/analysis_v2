@@ -7,6 +7,7 @@
 
 Kill 规则: 任意一对 |Spearman| >= 0.6 → Kill 整个方向。
 """
+
 from __future__ import annotations
 
 import sys
@@ -34,9 +35,9 @@ TARGET_FACTORS = [
 
 # 参考因子 (已迁准入侧) — 短反转族
 REFERENCE_FACTORS = [
-    "clo_5d_60d",      # 5/60 日均线对比短反转
-    "reverse_1m",      # 1 个月反转
-    "return_max_1m",   # 1 个月最大收益 (极端反转)
+    "clo_5d_60d",  # 5/60 日均线对比短反转
+    "reverse_1m",  # 1 个月反转
+    "return_max_1m",  # 1 个月最大收益 (极端反转)
 ]
 
 UNIVERSE = "hs300"
@@ -47,19 +48,23 @@ END = DEFAULT_END
 def build_universe() -> list[str]:
     """HS300 latest snapshot."""
     from _universes import _hs300_symbols
+
     return _hs300_symbols()
 
 
-def compute_target(qualified_name: str, symbols: list[str], end_date: str,
-                   logger) -> pd.DataFrame:
+def compute_target(
+    qualified_name: str, symbols: list[str], end_date: str, logger
+) -> pd.DataFrame:
     """调用目标因子的 compute_batch, 加载 OHLCV 全截面后算 STR 面板。"""
     import importlib
+
     mod_name, cls_name = qualified_name.rsplit(".", 1)
     mod = importlib.import_module(mod_name)
     cls = getattr(mod, cls_name)
 
     # 用 data_source 拿每日 OHLCV (走 cache, 不打网络)
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
     start = (pd.Timestamp(end_date) - pd.DateOffset(years=8)).strftime("%Y-%m-%d")
     panel = cache.load_market_panel(start, end_date)
@@ -71,6 +76,7 @@ def compute_target(qualified_name: str, symbols: list[str], end_date: str,
 
     # 直接调模块级函数 compute_str_panel (避免 compute_batch 的 N 次 API)
     from analysis_v2.factors.salience_str import compute_str_panel
+
     pct = closes.pct_change()
     pct = pct.dropna(how="all")
     window = int(cls._window)
@@ -91,6 +97,7 @@ def main() -> int:
         logger.info("universe=%s n=%d", UNIVERSE, len(symbols))
 
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
 
         # 1) 计算目标因子
@@ -133,8 +140,9 @@ def main() -> int:
 
         corr_df = pd.DataFrame(rows)
         if not corr_df.empty:
-            corr_df = corr_df.sort_values("mean", key=lambda s: s.abs(),
-                                          ascending=False)
+            corr_df = corr_df.sort_values(
+                "mean", key=lambda s: s.abs(), ascending=False
+            )
         corr_path = run.out_dir / "rank_correlation.csv"
         corr_df.to_csv(corr_path, index=False)
 
@@ -162,7 +170,13 @@ def main() -> int:
             "universe": UNIVERSE,
             "n_universe": len(symbols),
             "range": {"start": START, "end": END},
-            "n_targets": len([t for t in TARGET_FACTORS if not target_panels.get(t[0], pd.DataFrame()).empty]),
+            "n_targets": len(
+                [
+                    t
+                    for t in TARGET_FACTORS
+                    if not target_panels.get(t[0], pd.DataFrame()).empty
+                ]
+            ),
             "n_refs": len(ref_panels),
             "rank_corr": corr_df.to_dict(orient="records"),
             "decision_reason": decision.get("reason", ""),
@@ -228,8 +242,9 @@ def main() -> int:
         return 0
     except Exception as e:
         logger.exception("phase_a_salience failed")
-        run.write_result_json({"phase": "A", "direction": "salience_str",
-                               "kill": False, "error": str(e)})
+        run.write_result_json(
+            {"phase": "A", "direction": "salience_str", "kill": False, "error": str(e)}
+        )
         run.write_manifest(args=sys.argv[1:], notes=f"error: {e}")
         run.finish(1)
         return 1

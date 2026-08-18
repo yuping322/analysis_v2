@@ -17,14 +17,19 @@ from analysis_v2.factors.champions.champion_certificate import (
 from analysis_v2.factors.champions.champion_registry import (
     ChampionRegistry,
 )
-from analysis_v2.factors.champions.ingest import IngestResult, enrich_champion_certificate
+from analysis_v2.factors.champions.ingest import (
+    IngestResult,
+    enrich_champion_certificate,
+)
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────
 
 
 def _seeded_panel(
-    n_dates: int = 60, n_symbols: int = 12, seed: int = 7,
+    n_dates: int = 60,
+    n_symbols: int = 12,
+    seed: int = 7,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Generate a synthetic factor + close pair with positive IC."""
     rng = np.random.default_rng(seed)
@@ -150,15 +155,11 @@ def test_ingest_real_value_sha256_detects_tampering(tmp_path, monkeypatch):
         registry=registry,
     )
     champ = registry.get("alpha_champ")
-    expected = hashlib.sha256(
-        Path(champ.real_value_path).read_bytes()
-    ).hexdigest()
+    expected = hashlib.sha256(Path(champ.real_value_path).read_bytes()).hexdigest()
     assert champ.real_value_sha256 == expected
 
     Path(champ.real_value_path).write_bytes(b"corrupted")
-    tampered = hashlib.sha256(
-        Path(champ.real_value_path).read_bytes()
-    ).hexdigest()
+    tampered = hashlib.sha256(Path(champ.real_value_path).read_bytes()).hexdigest()
     assert tampered != champ.real_value_sha256
 
 
@@ -197,7 +198,9 @@ def test_ingest_missing_gates_yields_raw_status(tmp_path, monkeypatch):
     )
     assert result.graduation_status == "raw"
     assert REQUIRED_GRADUATION_GATES - set(result.passed_gates) == {
-        "dsr", "pbo", "neutralized_ic",
+        "dsr",
+        "pbo",
+        "neutralized_ic",
     }
     assert registry.get("weak_champ").graduation_status == "raw"
 

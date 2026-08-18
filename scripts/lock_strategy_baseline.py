@@ -101,15 +101,9 @@ def lock_baseline(name: str) -> None:
         "name": name,
         "shape": list(weights.shape),
         "dates_range": [str(weights.index[0].date()), str(weights.index[-1].date())],
-        "n_rebalance_dates": int(
-            (weights.sum(axis=1) > 0).sum()
-        ),
-        "avg_holdings": float(
-            (weights > 0).sum(axis=1).replace(0, np.nan).mean()
-        ),
-        "directional_weights": {
-            k: v for k, v in meta.directional_weights.items()
-        },
+        "n_rebalance_dates": int((weights.sum(axis=1) > 0).sum()),
+        "avg_holdings": float((weights > 0).sum(axis=1).replace(0, np.nan).mean()),
+        "directional_weights": {k: v for k, v in meta.directional_weights.items()},
         "standardize": meta.standardize,
         "top_k": meta.top_k,
         "rebalance_days": meta.rebalance_days,

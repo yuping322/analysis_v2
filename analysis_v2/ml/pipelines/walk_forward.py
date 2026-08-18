@@ -51,9 +51,11 @@ class WalkForwardTrainer:
         date_col: str = "trade_date",
     ) -> list[FoldResult]:
         if df.empty:
-            raise ValueError("df cannot be empty")
+            msg = "df cannot be empty"
+            raise ValueError(msg)
         if not features:
-            raise ValueError("features cannot be empty")
+            msg = "features cannot be empty"
+            raise ValueError(msg)
         if label not in df.columns:
             raise ValueError(f"label column '{label}' not found in df")
         if date_col not in df.columns:
@@ -72,8 +74,8 @@ class WalkForwardTrainer:
             train_df = df[df[date_col].isin(train_dates)]
             test_df = df[df[date_col].isin(test_dates)]
 
-            train_valid = train_df[features + [label]].dropna()
-            test_valid = test_df[features + [label, date_col]].dropna()
+            train_valid = train_df[[*features, label]].dropna()
+            test_valid = test_df[[*features, label, date_col]].dropna()
 
             if len(train_valid) < 50 or len(test_valid) < 5:
                 logger.warning(

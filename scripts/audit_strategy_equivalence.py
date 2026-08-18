@@ -154,8 +154,7 @@ def audit(
 ) -> dict[str, Any]:
     if tolerance_key not in TOLERANCE_MATRIX:
         raise ValueError(
-            f"unknown tolerance {tolerance_key!r}; "
-            f"valid: {list(TOLERANCE_MATRIX)}"
+            f"unknown tolerance {tolerance_key!r}; valid: {list(TOLERANCE_MATRIX)}"
         )
     tol = TOLERANCE_MATRIX[tolerance_key]
 
@@ -179,12 +178,12 @@ def audit(
         "turnover_diff": {
             "value": turn_d,
             "limit": tol.turnover_diff,
-            "pass": (turn_d <= tol.turnover_diff) if tol.turnover_diff is not None else None,
+            "pass": (turn_d <= tol.turnover_diff)
+            if tol.turnover_diff is not None
+            else None,
         },
     }
-    overall_pass = all(
-        v["pass"] for v in checks.values() if v["pass"] is not None
-    )
+    overall_pass = all(v["pass"] for v in checks.values() if v["pass"] is not None)
     return {
         "tolerance_key": tolerance_key,
         "tolerance_description": tol.description,

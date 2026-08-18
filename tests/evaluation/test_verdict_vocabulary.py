@@ -16,9 +16,7 @@ import pathlib
 import pytest
 
 EVALUATION_DIR = (
-    pathlib.Path(__file__).resolve().parent.parent.parent
-    / "analysis_v2"
-    / "evaluation"
+    pathlib.Path(__file__).resolve().parent.parent.parent / "analysis_v2" / "evaluation"
 )
 CLI_EVAL_FILE = (
     pathlib.Path(__file__).resolve().parent.parent.parent
@@ -52,7 +50,9 @@ def test_no_watch_literal_in_evaluation_package():
 
 def test_no_lowercase_watch_literal_in_cli_evaluation():
     offenders = [s for s in _string_constants(CLI_EVAL_FILE) if s == "watch"]
-    assert not offenders, "cli_commands/evaluation.py still uses 'watch' — should be 'weak'"
+    assert not offenders, (
+        "cli_commands/evaluation.py still uses 'watch' — should be 'weak'"
+    )
 
 
 class TestGateImpactMatrix:
@@ -124,8 +124,15 @@ class TestSeverityBackfill:
         from analysis_v2.evaluation.gates.cost_gate import CostGate
 
         for cls in (
-            RegimeGate, CalendarGate, CrossPoolGate, CrossAssetGate,
-            WQGate, CalibrationGate, AdversarialGate, AntiOverfitGate, CostGate,
+            RegimeGate,
+            CalendarGate,
+            CrossPoolGate,
+            CrossAssetGate,
+            WQGate,
+            CalibrationGate,
+            AdversarialGate,
+            AntiOverfitGate,
+            CostGate,
         ):
             assert cls.severity == "advisory", cls.__name__
 
@@ -136,5 +143,11 @@ class TestSeverityBackfill:
         from analysis_v2.evaluation.gates.pbo_gate import PBOGate
         from analysis_v2.evaluation.gates.neutralized_ic_gate import NeutralizedICGate
 
-        for cls in (QualityGateWrapper, OOSGateWrapper, DSRGate, PBOGate, NeutralizedICGate):
+        for cls in (
+            QualityGateWrapper,
+            OOSGateWrapper,
+            DSRGate,
+            PBOGate,
+            NeutralizedICGate,
+        ):
             assert cls.severity == "blocking", cls.__name__

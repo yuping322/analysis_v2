@@ -2,6 +2,7 @@
 """
 Strategy B — 从 raw market_data 计算 8 个新因子
 """
+
 from __future__ import annotations
 
 import warnings
@@ -33,8 +34,11 @@ OUTPUT.mkdir(parents=True, exist_ok=True)
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 
-def _load_daily(subdir: str, start_ymd: str = "2023-10-01", end_ymd: str = "2026-07-03") -> pd.DataFrame:
+def _load_daily(
+    subdir: str, start_ymd: str = "2023-10-01", end_ymd: str = "2026-07-03"
+) -> pd.DataFrame:
     import glob as _glob
+
     base = MARKET / subdir
     p = str(base / "date=*/data.parquet")
     files = sorted(_glob.glob(p))
@@ -62,7 +66,9 @@ def _ensure_lower(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _cross_zscore(p: pd.DataFrame) -> pd.DataFrame:
-    return p.subtract(p.mean(axis=1), axis=0).div(p.std(axis=1).replace(0, np.nan), axis=0)
+    return p.subtract(p.mean(axis=1), axis=0).div(
+        p.std(axis=1).replace(0, np.nan), axis=0
+    )
 
 
 def _cross_rank(p: pd.DataFrame) -> pd.DataFrame:
@@ -81,31 +87,33 @@ def load_all_raw(csi1000_only: bool = False) -> dict:
     print("[data] Loading stock_daily ...", end=" ", flush=True)
     sdf = _load_daily("stock_daily")
     sdf = _ensure_lower(sdf)
-    print(f"{sdf.shape} ({time.time()-t0:.1f}s)")
+    print(f"{sdf.shape} ({time.time() - t0:.1f}s)")
 
     t0 = time.time()
     print("[data] Loading daily_basic ...", end=" ", flush=True)
     bdf = _load_daily("daily_basic")
     bdf = _ensure_lower(bdf)
-    print(f"{bdf.shape} ({time.time()-t0:.1f}s)")
+    print(f"{bdf.shape} ({time.time() - t0:.1f}s)")
 
     t0 = time.time()
     print("[data] Loading money_flow ...", end=" ", flush=True)
     mdf = _load_daily("money_flow")
     mdf = _ensure_lower(mdf)
-    print(f"{mdf.shape} ({time.time()-t0:.1f}s)")
+    print(f"{mdf.shape} ({time.time() - t0:.1f}s)")
 
     t0 = time.time()
     print("[data] Loading index_daily ...", end=" ", flush=True)
     idf = _load_daily("index_daily")
     idf = _ensure_lower(idf)
-    print(f"{idf.shape} ({time.time()-t0:.1f}s)")
+    print(f"{idf.shape} ({time.time() - t0:.1f}s)")
 
     t0 = time.time()
     print("[data] Loading industry meta ...", end=" ", flush=True)
-    ind_df = pd.read_parquet(CACHE / "market_data" / "meta" / "industry" / "data.parquet")
+    ind_df = pd.read_parquet(
+        CACHE / "market_data" / "meta" / "industry" / "data.parquet"
+    )
     ind_df = _ensure_lower(ind_df)
-    print(f"{ind_df.shape} ({time.time()-t0:.1f}s)")
+    print(f"{ind_df.shape} ({time.time() - t0:.1f}s)")
 
     # Build panels
     close = _to_panel(sdf, "close")
@@ -126,14 +134,25 @@ def load_all_raw(csi1000_only: bool = False) -> dict:
     close_index = close_index.reindex(close.index).ffill()
 
     panels = {
-        "close": close, "high": high, "low": low,
-        "volume": volume, "amount": amount,
-        "pb": pb, "circ_mv": circ_mv, "turnover_rate_f": turnover_rate_f,
+        "close": close,
+        "high": high,
+        "low": low,
+        "volume": volume,
+        "amount": amount,
+        "pb": pb,
+        "circ_mv": circ_mv,
+        "turnover_rate_f": turnover_rate_f,
         "large_net_inflow": large_net_inflow,
     }
     if csi1000_only:
-        snap = pd.read_parquet(CACHE / "market_data" / "snapshot" / "index_components"
-                                / "date=2025-12-31" / "data.parquet")
+        snap = pd.read_parquet(
+            CACHE
+            / "market_data"
+            / "snapshot"
+            / "index_components"
+            / "date=2025-12-31"
+            / "data.parquet"
+        )
         snap = _ensure_lower(snap)
         csi1000 = set(snap[snap["index_code"] == "000906.SH"]["symbol"].unique())
         common = sorted(set(close.columns) & csi1000)
@@ -153,11 +172,17 @@ def load_all_raw(csi1000_only: bool = False) -> dict:
     large_net_inflow = panels["large_net_inflow"]
 
     return {
-        "close": close, "high": high, "low": low,
-        "volume": volume, "amount": amount,
-        "pb": pb, "circ_mv": circ_mv, "turnover_rate_f": turnover_rate_f,
+        "close": close,
+        "high": high,
+        "low": low,
+        "volume": volume,
+        "amount": amount,
+        "pb": pb,
+        "circ_mv": circ_mv,
+        "turnover_rate_f": turnover_rate_f,
         "large_net_inflow": large_net_inflow,
-        "industry_df": ind_df, "close_index": close_index,
+        "industry_df": ind_df,
+        "close_index": close_index,
     }
 
 
@@ -170,7 +195,7 @@ def _ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataF
     For each date, regress factor ranks against industry dummies,
     return residuals (matching ind_neutralize() in the original formula).
     """
-    ind_map = dict(zip(industry_df["symbol"].str.lower(), industry_df["industry_code"]))
+    ind_map = dict(zip(industry_df["symbol"].str.lower(), industry_df["industry_code"], strict=False))
     result = factor.copy() * np.nan
 
     for date, row in factor.iterrows():
@@ -188,7 +213,9 @@ def _ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataF
             continue
 
         Y = valid.values
-        dummies = pd.get_dummies(ind_codes).drop(columns=[unique_inds[0]], errors="ignore")
+        dummies = pd.get_dummies(ind_codes).drop(
+            columns=[unique_inds[0]], errors="ignore"
+        )
         X = dummies.values.astype(float)
 
         try:
@@ -214,13 +241,17 @@ def factor_corr_c10_amt20(close, volume, amount) -> pd.DataFrame:
 def factor_val_pb_amt_corr(close, volume, amount, pb) -> pd.DataFrame:
     ts_corr = close.T.rolling(10).corr(volume.T).T
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-    val = (_cross_zscore(_negate(pb))
-           + _cross_zscore(_negate(ts_amt_std))
-           + _cross_zscore(_negate(ts_corr)))
+    val = (
+        _cross_zscore(_negate(pb))
+        + _cross_zscore(_negate(ts_amt_std))
+        + _cross_zscore(_negate(ts_corr))
+    )
     return _cross_rank(val).fillna(0.5)
 
 
-def factor_xa_qvix500_mom10_amt_corr(close, volume, amount, close_index) -> pd.DataFrame:
+def factor_xa_qvix500_mom10_amt_corr(
+    close, volume, amount, close_index
+) -> pd.DataFrame:
     # qvix_500 proxy: CSI500 20d realized vol
     ret = close_index.pct_change().fillna(0)
     rv20 = ret.rolling(20).std(ddof=0) * np.sqrt(252)
@@ -231,9 +262,11 @@ def factor_xa_qvix500_mom10_amt_corr(close, volume, amount, close_index) -> pd.D
 
     ts_corr = close.T.rolling(10).corr(volume.T).T
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-    val = (_cross_zscore(qvix_term)
-           + _cross_zscore(_negate(ts_amt_std))
-           + _cross_zscore(_negate(ts_corr)))
+    val = (
+        _cross_zscore(qvix_term)
+        + _cross_zscore(_negate(ts_amt_std))
+        + _cross_zscore(_negate(ts_corr))
+    )
     return _cross_rank(val).fillna(0.5)
 
 
@@ -262,15 +295,25 @@ def factor_llr_low_corr_amt(close, volume, amount) -> pd.DataFrame:
     ts_z = (close - ts_mean) / ts_std.replace(0, np.nan)
     ts_corr = close.T.rolling(10).corr(volume.T).T
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
-    val = (_cross_zscore(_negate(ts_z))
-           + _cross_zscore(_negate(ts_corr))
-           + _cross_zscore(_negate(ts_amt_std)))
+    val = (
+        _cross_zscore(_negate(ts_z))
+        + _cross_zscore(_negate(ts_corr))
+        + _cross_zscore(_negate(ts_amt_std))
+    )
     return _cross_rank(val).fillna(0.5)
 
 
-def factor_v34a_simple(close, volume, amount, high, low,
-                       circ_mv, turnover_rate_f, large_net_inflow,
-                       industry_df=None) -> pd.DataFrame:
+def factor_v34a_simple(
+    close,
+    volume,
+    amount,
+    high,
+    low,
+    circ_mv,
+    turnover_rate_f,
+    large_net_inflow,
+    industry_df=None,
+) -> pd.DataFrame:
     """
     v34a_ind_neutral_champion (近似版, 带可选行业中性化).
     """
@@ -280,14 +323,18 @@ def factor_v34a_simple(close, volume, amount, high, low,
     ts_std = close.T.rolling(60).std(ddof=0).T
     llr = (close - ts_mean) / ts_std.replace(0, np.nan)
     # Composite A: corr*0.40 + narrow*0.30 + llr*0.30
-    comp_a = (_cross_zscore(_negate(ts_corr)) * 0.40
-              + _cross_zscore(_negate(narrow)) * 0.30
-              + _cross_zscore(_negate(llr)) * 0.30)
+    comp_a = (
+        _cross_zscore(_negate(ts_corr)) * 0.40
+        + _cross_zscore(_negate(narrow)) * 0.30
+        + _cross_zscore(_negate(llr)) * 0.30
+    )
     # Full: comp_a*0.55 + circ_mv*0.15 + turnover*0.15 + outflow*0.15
-    val = (_cross_zscore(comp_a) * 0.55
-           + _cross_zscore(_negate(circ_mv)) * 0.15
-           + _cross_zscore(_negate(turnover_rate_f)) * 0.15
-           + _cross_zscore(_negate(large_net_inflow)) * 0.15)
+    val = (
+        _cross_zscore(comp_a) * 0.55
+        + _cross_zscore(_negate(circ_mv)) * 0.15
+        + _cross_zscore(_negate(turnover_rate_f)) * 0.15
+        + _cross_zscore(_negate(large_net_inflow)) * 0.15
+    )
     raw = _cross_rank(val).fillna(0.5)
     # Apply industry neutralization (matching v34a_ind_neutral_champion formula)
     if industry_df is not None and not industry_df.empty:
@@ -302,11 +349,20 @@ def factor_v34a_simple(close, volume, amount, high, low,
 def main():
     parser = argparse.ArgumentParser(description="Strategy B — 因子计算")
     parser.add_argument("--pool", choices=["csi1000", "all"], default="csi1000")
-    parser.add_argument("--factors", nargs="+", default=[
-        "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
-        "val_pb_corr_only", "corr_c10_only", "corr_c10_vol60",
-        "llr_low_corr_amt", "v34a_simple",
-    ])
+    parser.add_argument(
+        "--factors",
+        nargs="+",
+        default=[
+            "corr_c10_amt20",
+            "val_pb_amt_corr",
+            "xa_qvix500_mom10_amt_corr",
+            "val_pb_corr_only",
+            "corr_c10_only",
+            "corr_c10_vol60",
+            "llr_low_corr_amt",
+            "v34a_simple",
+        ],
+    )
     args = parser.parse_args()
 
     t_global = time.time()
@@ -316,21 +372,39 @@ def main():
 
     raw = load_all_raw(csi1000_only=(args.pool == "csi1000"))
     close = raw["close"]
-    print(f"\n  Close panel: {close.shape}, dates {close.index[0].date()} ~ {close.index[-1].date()}")
+    print(
+        f"\n  Close panel: {close.shape}, dates {close.index[0].date()} ~ {close.index[-1].date()}"
+    )
 
     FACTOR_FN = {
-        "corr_c10_amt20": lambda: factor_corr_c10_amt20(close, raw["volume"], raw["amount"]),
-        "val_pb_amt_corr": lambda: factor_val_pb_amt_corr(close, raw["volume"], raw["amount"], raw["pb"]),
+        "corr_c10_amt20": lambda: factor_corr_c10_amt20(
+            close, raw["volume"], raw["amount"]
+        ),
+        "val_pb_amt_corr": lambda: factor_val_pb_amt_corr(
+            close, raw["volume"], raw["amount"], raw["pb"]
+        ),
         "xa_qvix500_mom10_amt_corr": lambda: factor_xa_qvix500_mom10_amt_corr(
-            close, raw["volume"], raw["amount"], raw["close_index"]),
-        "val_pb_corr_only": lambda: factor_val_pb_corr_only(close, raw["volume"], raw["pb"]),
+            close, raw["volume"], raw["amount"], raw["close_index"]
+        ),
+        "val_pb_corr_only": lambda: factor_val_pb_corr_only(
+            close, raw["volume"], raw["pb"]
+        ),
         "corr_c10_only": lambda: factor_corr_c10_only(close, raw["volume"]),
         "corr_c10_vol60": lambda: factor_corr_c10_vol60(close, raw["volume"]),
-        "llr_low_corr_amt": lambda: factor_llr_low_corr_amt(close, raw["volume"], raw["amount"]),
+        "llr_low_corr_amt": lambda: factor_llr_low_corr_amt(
+            close, raw["volume"], raw["amount"]
+        ),
         "v34a_simple": lambda: factor_v34a_simple(
-            close, raw["volume"], raw["amount"], raw["high"], raw["low"],
-            raw["circ_mv"], raw["turnover_rate_f"], raw["large_net_inflow"],
-            industry_df=raw["industry_df"]),
+            close,
+            raw["volume"],
+            raw["amount"],
+            raw["high"],
+            raw["low"],
+            raw["circ_mv"],
+            raw["turnover_rate_f"],
+            raw["large_net_inflow"],
+            industry_df=raw["industry_df"],
+        ),
     }
 
     for fname in args.factors:
@@ -342,10 +416,13 @@ def main():
         try:
             fp = FACTOR_FN[fname]()
             fp.to_parquet(OUTPUT / f"{fname}.parquet")
-            print(f"done ({time.time()-t0:.1f}s) {fp.shape}, "
-                  f"mean={fp.mean().mean():.4f} nan={fp.isna().sum().sum()}")
+            print(
+                f"done ({time.time() - t0:.1f}s) {fp.shape}, "
+                f"mean={fp.mean().mean():.4f} nan={fp.isna().sum().sum()}"
+            )
         except Exception as e:
             import traceback
+
             traceback.print_exc()
             print(f"ERROR: {e}")
 
@@ -353,12 +430,12 @@ def main():
     close.to_parquet(OUTPUT / "close.parquet")
     print(f"\n  [save] close.parquet ({close.shape})")
 
-    print(f"\n{'='*80}")
-    print(f"  All done! Total: {time.time()-t_global:.1f}s")
+    print(f"\n{'=' * 80}")
+    print(f"  All done! Total: {time.time() - t_global:.1f}s")
     print(f"  Output: {OUTPUT}/")
     for f in sorted(OUTPUT.glob("*.parquet")):
         print(f"    {f.name}")
-    print(f"{'='*80}")
+    print(f"{'=' * 80}")
 
 
 if __name__ == "__main__":

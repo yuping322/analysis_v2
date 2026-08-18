@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 
 
 def _empty(*_args: Any, **_kwargs: Any) -> pd.DataFrame:
-    import pandas as pd  # noqa: PLC0415
+    import pandas as pd
 
     return pd.DataFrame()
 

@@ -47,6 +47,7 @@ def main() -> None:
     # Patch module-level BASELINE_FACTORS via discover's globals() before
     # evaluate_group reads it.
     import scripts.research.factor_discovery.discover as mod
+
     mod.BASELINE_FACTORS.clear()
     mod.BASELINE_FACTORS.update(SLIM_BASELINE)
 
@@ -71,10 +72,15 @@ def main() -> None:
         out_dir,
     )
 
-    (out_dir / "groups_done.json").write_text(json.dumps({
-        "g2": list(g2.keys()),
-        "g3": list(g3.keys()),
-    }, indent=2))
+    (out_dir / "groups_done.json").write_text(
+        json.dumps(
+            {
+                "g2": list(g2.keys()),
+                "g3": list(g3.keys()),
+            },
+            indent=2,
+        )
+    )
     logger.info("Done.")
 
 

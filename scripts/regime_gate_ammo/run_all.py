@@ -89,13 +89,13 @@ def aggregate(p0: dict, p1: dict, p2: dict, p3: dict | None) -> dict:
     return {
         "p0_survivors": p0.get("survivors", []),
         "p0_killed": [
-            name for name, v in p0.get("signals", {}).items()
+            name
+            for name, v in p0.get("signals", {}).items()
             if v.get("verdict") == "FAIL"
         ],
         "p1_frozen_signals": list(p1.get("signals", {}).keys()),
         "p1_versions": {
-            name: s.get("version")
-            for name, s in p1.get("signals", {}).items()
+            name: s.get("version") for name, s in p1.get("signals", {}).items()
         },
         "p2_survivors": survivors_p2,
         "p2_fails": fail_p2,
@@ -112,9 +112,7 @@ def aggregate(p0: dict, p1: dict, p2: dict, p3: dict | None) -> dict:
         "p3_train_test_gap": (
             p3.get("oos_status", {}).get("train_test_gap") if p3 else None
         ),
-        "p3_deviation_causes_count": (
-            len(p3.get("deviation_causes", [])) if p3 else 0
-        ),
+        "p3_deviation_causes_count": (len(p3.get("deviation_causes", [])) if p3 else 0),
         "p3_artifact_location": (
             "data_cache/calibration/cascade_lr_v1.json" if p3 else None
         ),
@@ -155,9 +153,9 @@ def render_final_md(agg: dict, plan_section: str = "") -> str:
         per_proxy = v["per_proxy"]
         lines.append(
             f"| {name} | **{v['aggregate']}** | "
-            f"{per_proxy.get('csi1000_eq','?')} | "
-            f"{per_proxy.get('high_vol_decile','?')} | "
-            f"{per_proxy.get('short_rev_top','?')} |"
+            f"{per_proxy.get('csi1000_eq', '?')} | "
+            f"{per_proxy.get('high_vol_decile', '?')} | "
+            f"{per_proxy.get('short_rev_top', '?')} |"
         )
     lines.append("")
     lines.append("## P3 (Cascade LR frozen artifact)")
@@ -167,16 +165,20 @@ def render_final_md(agg: dict, plan_section: str = "") -> str:
         lines.append(f"- Status: {status}")
         lines.append(f"- Train AUC: {agg['p3_auc_train']}")
         lines.append(f"- Test AUC: {agg['p3_auc_test']}")
-        lines.append(f"- Deviation from target 0.82 (train): "
-                     f"{agg['p3_auc_deviation_from_target']}")
+        lines.append(
+            f"- Deviation from target 0.82 (train): "
+            f"{agg['p3_auc_deviation_from_target']}"
+        )
         if agg.get("p3_oos_failure_flag"):
             gap = agg.get("p3_train_test_gap")
             n_causes = agg.get("p3_deviation_causes_count", 0)
             if gap is not None:
                 lines.append(f"- Train-test AUC gap: {gap}")
             if n_causes:
-                lines.append(f"- Documented deviation causes: {n_causes} "
-                             "(see p3_cascade_lr_report.md)")
+                lines.append(
+                    f"- Documented deviation causes: {n_causes} "
+                    "(see p3_cascade_lr_report.md)"
+                )
             lines.append("")
             lines.append(
                 "**OOS failure flag**: test AUC is below random (0.5). "
@@ -233,8 +235,11 @@ def main():
     p.add_argument("--end", default="2026-07-09")
     p.add_argument("--run-id", default=None)
     p.add_argument("--skip-p3", action="store_true")
-    p.add_argument("--reuse", action="store_true",
-                   help="Reuse existing p0/p1/p2/p3 outputs instead of re-running")
+    p.add_argument(
+        "--reuse",
+        action="store_true",
+        help="Reuse existing p0/p1/p2/p3 outputs instead of re-running",
+    )
     args = p.parse_args()
 
     run_id = args.run_id or make_run_id("orchestrator")
@@ -243,48 +248,59 @@ def main():
     # Phase A: P0
     print("\n========== P0 ==========\n")
     import p0_health_scan as p0mod
+
     if args.reuse:
         latest_p0 = find_latest_run("p0_")
         assert latest_p0 is not None, "no existing p0 run; remove --reuse"
         p0 = json.loads((latest_p0 / "p0_health.json").read_text())
     else:
-        p0 = p0mod.main(start=args.start, end=args.end,
-                        run_id=make_run_id("p0"), write_outputs=True)
+        p0 = p0mod.main(
+            start=args.start, end=args.end, run_id=make_run_id("p0"), write_outputs=True
+        )
 
     # Phase B: P1 (frozen definitions, version-bump aware)
     print("\n========== P1 ==========\n")
     import p1_signal_freeze as p1mod
+
     if args.reuse:
         latest_p1 = find_latest_run("p1_")
         assert latest_p1 is not None, "no existing p1 run; remove --reuse"
         p1 = json.loads((latest_p1 / "p1_signals.json").read_text())
     else:
-        p1 = p1mod.main(start=args.start, end=args.end,
-                        run_id=make_run_id("p1"), write_outputs=True)
+        p1 = p1mod.main(
+            start=args.start, end=args.end, run_id=make_run_id("p1"), write_outputs=True
+        )
 
     # Phase C: P2
     print("\n========== P2 ==========\n")
     import p2_gate_review as p2mod
+
     if args.reuse:
         latest_p2 = find_latest_run("p2_")
         assert latest_p2 is not None, "no existing p2 run; remove --reuse"
         p2 = json.loads((latest_p2 / "p2_gate_review_summary.json").read_text())
     else:
-        p2 = p2mod.main(start=args.start, end=args.end,
-                        run_id=make_run_id("p2"), write_outputs=True)
+        p2 = p2mod.main(
+            start=args.start, end=args.end, run_id=make_run_id("p2"), write_outputs=True
+        )
 
     # Phase D: P3 (optional)
     p3 = None
     if not args.skip_p3:
         print("\n========== P3 ==========\n")
         import p3_cascade_lr as p3mod
+
         if args.reuse:
             latest_p3 = find_latest_run("p3_")
             if latest_p3 is not None:
                 p3 = json.loads((latest_p3 / "p3_cascade_lr.json").read_text())
         else:
-            p3 = p3mod.main(start=args.start, end=args.end,
-                            run_id=make_run_id("p3"), write_outputs=True)
+            p3 = p3mod.main(
+                start=args.start,
+                end=args.end,
+                run_id=make_run_id("p3"),
+                write_outputs=True,
+            )
 
     # Aggregate
     print("\n========== AGGREGATE ==========\n")

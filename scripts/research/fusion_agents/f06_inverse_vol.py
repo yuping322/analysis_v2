@@ -30,8 +30,13 @@ DATA_START = "2024-01-01"
 DATA_END = "2026-06-01"
 
 FACTOR_NAMES = [
-    "pb_ratio", "pe_ratio", "market_cap", "turnover_rate",
-    "momentum", "residual_volatility", "ln_volume_mean_1m",
+    "pb_ratio",
+    "pe_ratio",
+    "market_cap",
+    "turnover_rate",
+    "momentum",
+    "residual_volatility",
+    "ln_volume_mean_1m",
     "alpha_composite_score",
 ]
 
@@ -49,7 +54,7 @@ def compute_str(
     factor_panels: dict[str, pd.DataFrame],
 ) -> pd.DataFrame:
     scores = []
-    for name, panel in factor_panels.items():
+    for _name, panel in factor_panels.items():
         if panel.empty:
             continue
         scores.append(panel.rank(axis=1, pct=True))
@@ -60,8 +65,11 @@ def compute_str(
 
 def load_data() -> tuple[dict[str, pd.DataFrame], pd.DataFrame, pd.DataFrame]:
     factors_dict = cache.get_many(
-        FACTOR_NAMES, DATA_START, DATA_END,
-        ffill_days=3, return_format="dict",
+        FACTOR_NAMES,
+        DATA_START,
+        DATA_END,
+        ffill_days=3,
+        return_format="dict",
     )
     for name in FACTOR_NAMES:
         if name not in factors_dict:
@@ -108,9 +116,7 @@ def compute_rank_scores(
     factors: dict[str, pd.DataFrame],
     weights: dict[str, float] | None = None,
 ) -> pd.DataFrame:
-    all_dates = sorted(set.intersection(
-        *[set(f.index) for f in factors.values()]
-    ))
+    all_dates = sorted(set.intersection(*[set(f.index) for f in factors.values()]))
     scores_by_date = {}
     for dt in all_dates:
         factor_vals = {}
@@ -145,7 +151,14 @@ def compute_rank_scores(
 def summary_stats(returns: pd.Series, annual_factor: float = 252) -> dict:
     ret = returns.dropna()
     if len(ret) < 5:
-        return {"sharpe": 0, "ann_ret": 0, "std": 0, "max_dd": 0, "n_days": len(ret), "total_return": 0}
+        return {
+            "sharpe": 0,
+            "ann_ret": 0,
+            "std": 0,
+            "max_dd": 0,
+            "n_days": len(ret),
+            "total_return": 0,
+        }
     ann_ret = float(ret.mean() * annual_factor)
     std = float(ret.std() * np.sqrt(annual_factor))
     sharpe = ann_ret / std if std > 1e-10 else 0.0
@@ -173,10 +186,12 @@ def main():
     print(f"  因子: {sorted(factors.keys())}")
     print(f"  日收益: {daily_ret.shape}")
 
-    all_dates = sorted(set.intersection(
-        *[set(f.index) for f in factors.values()],
-        set(daily_ret.index),
-    ))
+    all_dates = sorted(
+        set.intersection(
+            *[set(f.index) for f in factors.values()],
+            set(daily_ret.index),
+        )
+    )
     print(f"  共 {len(all_dates)} 交易日")
 
     # ── Monthly rebalance schedule ──
@@ -189,7 +204,7 @@ def main():
 
     # Day after each rebalance → use for scoring
     score_dates: list[pd.Timestamp] = []
-    for i, rd in enumerate(rebalance_dates):
+    for _i, rd in enumerate(rebalance_dates):
         future = [d for d in all_dates if d > rd]
         if future:
             score_dates.append(future[0])
@@ -212,7 +227,9 @@ def main():
     for si, sd in enumerate(score_dates):
         train_end = sd
         train_start_candidate = sd - pd.Timedelta(days=120)
-        train_dates = [d for d in all_dates if train_start_candidate <= d < train_end][-TRAIN_WINDOW:]
+        train_dates = [d for d in all_dates if train_start_candidate <= d < train_end][
+            -TRAIN_WINDOW:
+        ]
 
         # Inverse vol: compute weights from past 60d LS std of each factor
         train_stds = {}
@@ -228,10 +245,12 @@ def main():
         else:
             weights = {n: 1.0 / len(factors) for n in factors}
 
-        weight_history.append({
-            "date": str(sd.date()),
-            **{n: round(w, 4) for n, w in sorted(weights.items())},
-        })
+        weight_history.append(
+            {
+                "date": str(sd.date()),
+                **{n: round(w, 4) for n, w in sorted(weights.items())},
+            }
+        )
 
         # ── Inverse-vol scores (month by month) ──
         month_dates = [d for d in all_dates if sd <= d]
@@ -239,14 +258,20 @@ def main():
             month_dates = [d for d in month_dates if d < score_dates[si + 1]]
         if not month_dates:
             continue
-        month_factors = {n: p.loc[month_dates] for n, p in factors.items() if any(d in p.index for d in month_dates)}
+        month_factors = {
+            n: p.loc[month_dates]
+            for n, p in factors.items()
+            if any(d in p.index for d in month_dates)
+        }
         scores_inv = compute_rank_scores(month_factors, weights)
         ls_inv_month = compute_ls_daily_returns(scores_inv, daily_ret)
         ls_inv_vol_total = pd.concat([ls_inv_vol_total, ls_inv_month])
 
         best_factor = max(weights, key=weights.get)
-        print(f"  [{si:2d}] {sd.date()!s}  best={best_factor}:{weights[best_factor]:.3f}  "
-              f"worst={min(weights, key=weights.get)}:{min(weights.values()):.3f}")
+        print(
+            f"  [{si:2d}] {sd.date()!s}  best={best_factor}:{weights[best_factor]:.3f}  "
+            f"worst={min(weights, key=weights.get)}:{min(weights.values()):.3f}"
+        )
 
     equal_scores = compute_rank_scores(factors)
     ls_equal = compute_ls_daily_returns(equal_scores, daily_ret)
@@ -255,9 +280,9 @@ def main():
     stats_inv = summary_stats(ls_inv_vol_total)
 
     # ── Report ──
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("绩效对比 (Long-Short 30%)")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     result = {
         "inverse_vol": {
             "strategy": "逆波动率融合",
@@ -269,7 +294,9 @@ def main():
         },
     }
     df = pd.DataFrame(result).T
-    print(df[["sharpe", "ann_ret", "std", "max_dd", "total_return", "n_days"]].to_string())
+    print(
+        df[["sharpe", "ann_ret", "std", "max_dd", "total_return", "n_days"]].to_string()
+    )
 
     inv_sharpe = round(stats_inv["sharpe"], 4)
     eq_sharpe = round(stats_equal["sharpe"], 4)
@@ -297,9 +324,13 @@ def main():
         f.write("# f06: 逆波动率融合\n\n")
         f.write(f"运行时间: {time.strftime('%Y-%m-%d %H:%M:%S')}\n\n")
         f.write(f"## 结论\n\n**{verdict}**\n\n")
-        f.write(f"- Sharpe: 逆波动率 {inv_sharpe} vs 等权 {eq_sharpe} (Δ {delta_s:+.4f})\n")
-        f.write(f"- MDD:    逆波动率 {inv_mdd:.2%} vs 等权 {eq_mdd:.2%} (Δ {delta_m:+.4f})\n\n")
-        f.write(f"## 绩效对比 (Long-Short {int(TOP_BOT_PCT*100)}%)\n\n")
+        f.write(
+            f"- Sharpe: 逆波动率 {inv_sharpe} vs 等权 {eq_sharpe} (Δ {delta_s:+.4f})\n"
+        )
+        f.write(
+            f"- MDD:    逆波动率 {inv_mdd:.2%} vs 等权 {eq_mdd:.2%} (Δ {delta_m:+.4f})\n\n"
+        )
+        f.write(f"## 绩效对比 (Long-Short {int(TOP_BOT_PCT * 100)}%)\n\n")
         f.write("| 指标 | 逆波动率 | 等权 |\n|---|---|---|\n")
         for k in ["sharpe", "ann_ret", "std", "max_dd", "total_return", "n_days"]:
             a = result["inverse_vol"].get(k, "")
@@ -325,7 +356,9 @@ def main():
     print(f"\n[输出] {OUT}/")
     print(f"    耗时: {time.time() - t0:.1f}s")
 
-    print(f"\n[结论] 逆波动率 vs 等权: Sharpe {delta_s:+.4f}, MDD {delta_m:+.4f} — {verdict}")
+    print(
+        f"\n[结论] 逆波动率 vs 等权: Sharpe {delta_s:+.4f}, MDD {delta_m:+.4f} — {verdict}"
+    )
 
     print("\n[MDD 对比]")
     print(f"  等权 baseline: {eq_mdd:.2%}")
@@ -336,9 +369,11 @@ def main():
     print("  最小方差:   权重 ∝ 1/Σ·1  (需要协方差矩阵逆，不稳定 N>252)")
     print(f"  风险平价:   权重 ∝ diag(Σ)^{-1} (使每因子风险贡献相等)")
     print("  逆波动率:   权重 ∝ 1/σ_i (忽略相关性，最简启发式)")
-    print(f"  逆波动率 MDD {inv_mdd:.2%} vs 等权 {eq_mdd:.2%} — "
-          f"{'优于' if inv_mdd > eq_mdd else '劣于' if inv_mdd < eq_mdd else '持平'}等权"
-          f" ({'双向改善' if inv_sharpe > eq_sharpe and inv_mdd > eq_mdd else '单向改善' if inv_sharpe > eq_sharpe else '劣化'})")
+    print(
+        f"  逆波动率 MDD {inv_mdd:.2%} vs 等权 {eq_mdd:.2%} — "
+        f"{'优于' if inv_mdd > eq_mdd else '劣于' if inv_mdd < eq_mdd else '持平'}等权"
+        f" ({'双向改善' if inv_sharpe > eq_sharpe and inv_mdd > eq_mdd else '单向改善' if inv_sharpe > eq_sharpe else '劣化'})"
+    )
 
 
 if __name__ == "__main__":

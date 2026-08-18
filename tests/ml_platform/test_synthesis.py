@@ -53,7 +53,9 @@ class TestIntraFamilyComponent:
 
     def test_lifecycle(self) -> None:
         family_map = {"a": ["factor_col_1"]}
-        assert IntraFamilyComponent(family_map=family_map).meta.lifecycle == "EXPERIMENTAL"
+        assert (
+            IntraFamilyComponent(family_map=family_map).meta.lifecycle == "EXPERIMENTAL"
+        )
 
     def test_empty_family(self, pipeline_context: Context) -> None:
         """Family with no matching factors should be skipped."""
@@ -194,7 +196,8 @@ class TestPC1ScoreWithSignAnchor:
     def test_basic(self, mock_factor_panel: pd.DataFrame) -> None:
         fp = _flat_v2(mock_factor_panel)
         score = pc1_score_with_sign_anchor(
-            fp, ["factor_col_1", "factor_col_2"],
+            fp,
+            ["factor_col_1", "factor_col_2"],
         )
         assert isinstance(score, pd.Series)
         assert len(score) == len(mock_factor_panel)
@@ -202,7 +205,8 @@ class TestPC1ScoreWithSignAnchor:
     def test_no_anchor(self, mock_factor_panel: pd.DataFrame) -> None:
         fp = _flat_v2(mock_factor_panel)
         score = pc1_score_with_sign_anchor(
-            fp, ["factor_col_1", "factor_col_2"],
+            fp,
+            ["factor_col_1", "factor_col_2"],
             max_pca_features=50,
         )
         assert isinstance(score, pd.Series)

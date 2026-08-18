@@ -24,6 +24,7 @@
     equity_curve.csv - 日净值曲线
     monthly_returns.csv - 月度收益
 """
+
 from __future__ import annotations
 
 import json
@@ -40,23 +41,23 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # 三梯队划分 (来自 13dim_alpha_report.md)
 TIER1_MAIN = [  # 主力梯队: 5 维, 高正贡献率 + 高累计α
-    "小盘SMB(SMB)",      # 95% 正贡献, 月均α +0.0086 (proxy, 含偏差)
+    "小盘SMB(SMB)",  # 95% 正贡献, 月均α +0.0086 (proxy, 含偏差)
     "现金流质量(CashFlow)",  # 57%, 累计α +0.115 (王)
     "运营效率(Efficiency)",  # 64%, 月均α +0.00099
     "会计质量(Accounting)",  # 58%, 月均α +0.00085
     "分析师预期(Analyst)",  # 62%, 月均α +0.00083
 ]
 TIER2_ROTATE = [  # 轮动梯队: 6 维
-    "进攻Alpha(Alpha)",   # 45%, 月均α +0.00018
+    "进攻Alpha(Alpha)",  # 45%, 月均α +0.00018
     "流动性偿债(Liquidity)",  # 42%, 月均α -0.00019
-    "成长性(Growth)",     # 40%, 月均α -0.00037
+    "成长性(Growth)",  # 40%, 月均α -0.00037
     "技术摆动(Oscillator)",  # 34%, 月均α +0.00002
-    "防御底仓(Defense)",   # 33%, 月均α +0.00004
-    "杠杆风险(Leverage)",   # 33%, 月均α -0.00079
+    "防御底仓(Defense)",  # 33%, 月均α +0.00004
+    "杠杆风险(Leverage)",  # 33%, 月均α -0.00079
 ]
 TIER3_AVOID = [  # 高弹性回避梯队: 2 维
-    "交易活跃(Activity)",   # 19%, 月均α -0.00124
-    "短线题材(Theme)",    # 13%, 月均α -0.00233
+    "交易活跃(Activity)",  # 19%, 月均α -0.00124
+    "短线题材(Theme)",  # 13%, 月均α -0.00233
 ]
 
 # 固定权重 — 报告结论的静态版 (用于对照)
@@ -119,7 +120,9 @@ def dynamic_weights(
             weights[d] = tier1_unit * 0.5  # 半仓
 
     # 轮动梯队: α > 0 进场, 等权分配
-    rotate_active = [d for d in TIER2_ROTATE if rolling_alpha.get(d, 0.0) > tier2_signal_threshold]
+    rotate_active = [
+        d for d in TIER2_ROTATE if rolling_alpha.get(d, 0.0) > tier2_signal_threshold
+    ]
     if rotate_active:
         tier2_unit = tier2_w_base / len(rotate_active)
         for d in rotate_active:
@@ -164,12 +167,16 @@ def backtest(
     for i, t in enumerate(rebal_idx):
         # 滚动窗口 = lookback_months 月之前到 t 之前 (不含 t)
         start_t = t - pd.DateOffset(months=lookback_months)
-        window = alpha_daily.loc[(alpha_daily.index > start_t) & (alpha_daily.index < t)]
+        window = alpha_daily.loc[
+            (alpha_daily.index > start_t) & (alpha_daily.index < t)
+        ]
         if len(window) < 20:  # 至少 20 个交易日
             continue
         cum_alpha = window.sum().to_dict()
         weights = weights_func(cum_alpha)
-        rebal_decisions.append({"rebal_date": t, "weights": weights, "cum_alpha": cum_alpha})
+        rebal_decisions.append(
+            {"rebal_date": t, "weights": weights, "cum_alpha": cum_alpha}
+        )
 
     # 计算每期日收益
     daily_ret_chunks = []
@@ -182,7 +189,9 @@ def backtest(
             t_next = rebal_decisions[i + 1]["rebal_date"]
         else:
             t_next = alpha_daily.index[-1]
-        period_alpha = alpha_daily.loc[(alpha_daily.index >= t) & (alpha_daily.index < t_next)]
+        period_alpha = alpha_daily.loc[
+            (alpha_daily.index >= t) & (alpha_daily.index < t_next)
+        ]
         if len(period_alpha) == 0:
             continue
         # 组合收益 = sum_i w_i * alpha_i
@@ -209,7 +218,9 @@ def backtest(
     }
 
 
-def static_backtest(alpha_daily: pd.DataFrame, weights: dict, cost_per_rebal: float = 0.0) -> dict:
+def static_backtest(
+    alpha_daily: pd.DataFrame, weights: dict, cost_per_rebal: float = 0.0
+) -> dict:
     """静态权重组合回测."""
     rebal_idx = alpha_daily.resample("ME").last().index
     daily_ret_chunks = []
@@ -220,7 +231,9 @@ def static_backtest(alpha_daily: pd.DataFrame, weights: dict, cost_per_rebal: fl
             t_next = rebal_idx[i + 1]["rebal_date"] if False else rebal_idx[i + 1]
         else:
             t_next = alpha_daily.index[-1]
-        period_alpha = alpha_daily.loc[(alpha_daily.index >= t) & (alpha_daily.index < t_next)]
+        period_alpha = alpha_daily.loc[
+            (alpha_daily.index >= t) & (alpha_daily.index < t_next)
+        ]
         if len(period_alpha) == 0:
             continue
         port_ret = (period_alpha * pd.Series(weights)).sum(axis=1)
@@ -273,7 +286,9 @@ def main():
 
     alpha = load_alpha_daily()
     n_years = (alpha.index[-1] - alpha.index[0]).days / 365.25
-    print(f"数据范围: {alpha.index[0].date()} ~ {alpha.index[-1].date()} ({n_years:.2f} 年, {len(alpha)} 个交易日)")
+    print(
+        f"数据范围: {alpha.index[0].date()} ~ {alpha.index[-1].date()} ({n_years:.2f} 年, {len(alpha)} 个交易日)"
+    )
     print(f"13 个维度: {list(alpha.columns)}\n")
 
     # === 三个策略 ===
@@ -316,7 +331,9 @@ def main():
     print(f"\n动态加权月度收益: mean={monthly.mean():.2%}, std={monthly.std():.2%}")
     print(f"  最佳月: {monthly.idxmax().date()} ({monthly.max():.2%})")
     print(f"  最差月: {monthly.idxmin().date()} ({monthly.min():.2%})")
-    print(f"  正月数: {(monthly > 0).sum()}/{len(monthly)} ({(monthly > 0).mean():.2%})")
+    print(
+        f"  正月数: {(monthly > 0).sum()}/{len(monthly)} ({(monthly > 0).mean():.2%})"
+    )
 
     # 保存结果
     out = {
@@ -339,20 +356,24 @@ def main():
         json.dump(out, f, indent=2, default=str, ensure_ascii=False)
 
     # 净值曲线
-    curve = pd.DataFrame({
-        "equal_weight": eq_res["equity_curve"],
-        "static_report": static_res["equity_curve"],
-        "dynamic_tier": dyn_res["equity_curve"],
-    })
+    curve = pd.DataFrame(
+        {
+            "equal_weight": eq_res["equity_curve"],
+            "static_report": static_res["equity_curve"],
+            "dynamic_tier": dyn_res["equity_curve"],
+        }
+    )
     curve.to_csv(OUT_DIR / "equity_curve.csv")
     dyn_res["weights_history"].to_csv(OUT_DIR / "weights_history.csv")
 
     # 月度收益
-    monthly_df = pd.DataFrame({
-        "equal_weight": eq_res["daily_returns"].resample("ME").sum(),
-        "static_report": static_res["daily_returns"].resample("ME").sum(),
-        "dynamic_tier": dyn_res["daily_returns"].resample("ME").sum(),
-    })
+    monthly_df = pd.DataFrame(
+        {
+            "equal_weight": eq_res["daily_returns"].resample("ME").sum(),
+            "static_report": static_res["daily_returns"].resample("ME").sum(),
+            "dynamic_tier": dyn_res["daily_returns"].resample("ME").sum(),
+        }
+    )
     monthly_df.to_csv(OUT_DIR / "monthly_returns.csv")
 
     # 报告
@@ -360,7 +381,9 @@ def main():
     (OUT_DIR / "report.md").write_text(md)
 
     print(f"\n输出: {OUT_DIR}/")
-    print("  result.json, equity_curve.csv, monthly_returns.csv, weights_history.csv, report.md")
+    print(
+        "  result.json, equity_curve.csv, monthly_returns.csv, weights_history.csv, report.md"
+    )
 
 
 def generate_md(out, m_eq, m_static, m_dyn, monthly_df, dyn_res) -> str:
@@ -377,23 +400,23 @@ def generate_md(out, m_eq, m_static, m_dyn, monthly_df, dyn_res) -> str:
 
 | 指标 | 等权13维 | 报告固定权重 | 三梯队动态加权 |
 |:---|---:|---:|---:|
-| 总收益 | {m_eq['total_return']:.2%} | {m_static['total_return']:.2%} | **{m_dyn['total_return']:.2%}** |
-| 年化收益 | {m_eq['annual_return']:.2%} | {m_static['annual_return']:.2%} | **{m_dyn['annual_return']:.2%}** |
-| 波动率 | {m_eq['annual_volatility']:.2%} | {m_static['annual_volatility']:.2%} | {m_dyn['annual_volatility']:.2%} |
-| 夏普比 | {m_eq['sharpe']:.2f} | {m_static['sharpe']:.2f} | **{m_dyn['sharpe']:.2f}** |
-| 最大回撤 | {m_eq['max_drawdown']:.2%} | {m_static['max_drawdown']:.2%} | **{m_dyn['max_drawdown']:.2%}** |
-| Calmar | {m_eq['calmar']:.2f} | {m_static['calmar']:.2f} | {m_dyn['calmar']:.2f} |
-| 胜率 | {m_eq['win_rate']:.2%} | {m_static['win_rate']:.2%} | {m_dyn['win_rate']:.2%} |
-| 利润因子 | {m_eq['profit_factor']:.2f} | {m_static['profit_factor']:.2f} | {m_dyn['profit_factor']:.2f} |
+| 总收益 | {m_eq["total_return"]:.2%} | {m_static["total_return"]:.2%} | **{m_dyn["total_return"]:.2%}** |
+| 年化收益 | {m_eq["annual_return"]:.2%} | {m_static["annual_return"]:.2%} | **{m_dyn["annual_return"]:.2%}** |
+| 波动率 | {m_eq["annual_volatility"]:.2%} | {m_static["annual_volatility"]:.2%} | {m_dyn["annual_volatility"]:.2%} |
+| 夏普比 | {m_eq["sharpe"]:.2f} | {m_static["sharpe"]:.2f} | **{m_dyn["sharpe"]:.2f}** |
+| 最大回撤 | {m_eq["max_drawdown"]:.2%} | {m_static["max_drawdown"]:.2%} | **{m_dyn["max_drawdown"]:.2%}** |
+| Calmar | {m_eq["calmar"]:.2f} | {m_static["calmar"]:.2f} | {m_dyn["calmar"]:.2f} |
+| 胜率 | {m_eq["win_rate"]:.2%} | {m_static["win_rate"]:.2%} | {m_dyn["win_rate"]:.2%} |
+| 利润因子 | {m_eq["profit_factor"]:.2f} | {m_static["profit_factor"]:.2f} | {m_dyn["profit_factor"]:.2f} |
 
-- 超额收益 (动态 vs 等权): **{out['alpha_over_equal']:+.2%}** 年化
-- 超额收益 (动态 vs 静态报告权重): **{out['alpha_over_static']:+.2%}** 年化
+- 超额收益 (动态 vs 等权): **{out["alpha_over_equal"]:+.2%}** 年化
+- 超额收益 (动态 vs 静态报告权重): **{out["alpha_over_static"]:+.2%}** 年化
 
 ## 2. 数据与方法
 
 - **数据**: `final_report/13dim_alpha_daily.csv`, 13 个维度的日 alpha (top-10% 选股组合的超额收益)
-- **期间**: {out['data_period'][0]} ~ {out['data_period'][1]} ({out['n_years']:.2f} 年, {out['n_trading_days']} 个交易日)
-- **调仓**: 月末, 共 {out['n_rebal']} 次, lookback {out['lookback_months']} 个月
+- **期间**: {out["data_period"][0]} ~ {out["data_period"][1]} ({out["n_years"]:.2f} 年, {out["n_trading_days"]} 个交易日)
+- **调仓**: 月末, 共 {out["n_rebal"]} 次, lookback {out["lookback_months"]} 个月
 - **方法论**:
   - 这是**维度组合**回测, 不是选股回测
   - 每个"维度"被视为一个独立资产, 回报 = 该维度 top-10% 选股组合的次日 alpha

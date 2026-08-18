@@ -166,8 +166,7 @@ def _parse_factors(spec: str | None) -> list[str]:
 
 def _resolve_dates(args: argparse.Namespace, cache: FactorCache) -> list[str]:
     if args.dates:
-        out = sorted({d.strip() for d in args.dates.split(",") if d.strip()})
-        return out
+        return sorted({d.strip() for d in args.dates.split(",") if d.strip()})
 
     n = int(args.latest)
     if n <= 0:
@@ -276,7 +275,7 @@ def _compute_stability(
         if not per_date:
             continue
         avail_dates = [d for d in dates if d in per_date]
-        for d1, d2 in zip(avail_dates[:-1], avail_dates[1:]):
+        for d1, d2 in zip(avail_dates[:-1], avail_dates[1:], strict=False):
             s1 = per_date[d1].dropna()
             s2 = per_date[d2].dropna()
             common = s1.index.intersection(s2.index)
@@ -376,7 +375,7 @@ def _detect_anomalies(
                 continue
             z = (series - mu) / sigma
             mask = z.abs() > threshold
-            for sym, zval in zip(series.index[mask], z[mask]):
+            for sym, zval in zip(series.index[mask], z[mask], strict=False):
                 flagged.append(
                     {
                         "date": d,

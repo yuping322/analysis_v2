@@ -50,12 +50,12 @@ def _compute_streaks(close: pd.Series, up: bool = True) -> dict[int, pd.Series]:
     for w in _STREAK_WINDOWS:
         if up:
             series = rets.rolling(w).apply(
-                lambda x: (x > 0).all() * x.sum() if len(x) == w else np.nan,
-                raw=True)
+                lambda x: (x > 0).all() * x.sum() if len(x) == w else np.nan, raw=True
+            )
         else:
             series = rets.rolling(w).apply(
-                lambda x: (x < 0).all() * x.sum() if len(x) == w else np.nan,
-                raw=True)
+                lambda x: (x < 0).all() * x.sum() if len(x) == w else np.nan, raw=True
+            )
         result[w] = series
     return result
 
@@ -74,7 +74,9 @@ def _robust_zscore(s: pd.Series, cap: float = 5.0) -> pd.Series:
 # ── 情绪因子 (Volume/Amount-based) ──────────────────────────────
 
 
-@FactorRegistry.register("defense_vol_abnormality", aliases=["VOL_ABNORMALITY", "sent_vol_abnormality"])
+@FactorRegistry.register(
+    "defense_vol_abnormality", aliases=["VOL_ABNORMALITY", "sent_vol_abnormality"]
+)
 class DefenseVolAbnormalityFactor(FactorBase):
     """成交量异常度: (v - v.rolling(20).mean()) / v.rolling(20).std()"""
 
@@ -95,7 +97,9 @@ class DefenseVolAbnormalityFactor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("defense_vol_deviation", aliases=["VOL_DEVIATION", "sent_vol_deviation"])
+@FactorRegistry.register(
+    "defense_vol_deviation", aliases=["VOL_DEVIATION", "sent_vol_deviation"]
+)
 class DefenseVolDeviationFactor(FactorBase):
     """成交量偏离度: (v - v.rolling(20).mean()) / v.rolling(20).mean()"""
 
@@ -115,7 +119,10 @@ class DefenseVolDeviationFactor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("defense_amount_abnormality", aliases=["AMOUNT_ABNORMALITY", "sent_amount_abnormality"])
+@FactorRegistry.register(
+    "defense_amount_abnormality",
+    aliases=["AMOUNT_ABNORMALITY", "sent_amount_abnormality"],
+)
 class DefenseAmountAbnormalityFactor(FactorBase):
     """成交额异常度: amount / amount.rolling(20).mean()"""
 
@@ -135,7 +142,9 @@ class DefenseAmountAbnormalityFactor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("defense_amount_trend", aliases=["AMOUNT_TREND", "sent_amount_trend"])
+@FactorRegistry.register(
+    "defense_amount_trend", aliases=["AMOUNT_TREND", "sent_amount_trend"]
+)
 class DefenseAmountTrendFactor(FactorBase):
     """成交额趋势: amount.rolling(20).mean() / amount.rolling(60).mean()
 
@@ -159,7 +168,9 @@ class DefenseAmountTrendFactor(FactorBase):
         return _trim_result(result, count)
 
 
-@FactorRegistry.register("defense_turnover_change", aliases=["TURNOVER_CHANGE", "sent_turnover_change"])
+@FactorRegistry.register(
+    "defense_turnover_change", aliases=["TURNOVER_CHANGE", "sent_turnover_change"]
+)
 class DefenseTurnoverChangeFactor(FactorBase):
     """换手率变化: turn.pct_change(20)"""
 
@@ -218,15 +229,17 @@ class _DefenseStreakDownFactor(FactorBase):
 def _make_streak_class(base: type, w: int) -> type:
     """工厂：为每个窗口 w 生成一个独立类，避免循环里闭包 + name mangling 抓不到 ``_w`` 的 bug。"""
     cls_name = f"{base.__name__[:-6]}{w}Factor"  # _DefenseStreakUp...Factor
-    new_cls = type(
+    return type(
         cls_name,
         (base,),
-        {"window": w, "name": f"defense_streak_{'up' if 'Up' in base.__name__ else 'down'}_{w}",
-         "category": "defense_sentiment",
-         "description": f"连续{'上涨' if 'Up' in base.__name__ else '下跌'}≥{w}天",
-         "min_history": w + 10},
+        {
+            "window": w,
+            "name": f"defense_streak_{'up' if 'Up' in base.__name__ else 'down'}_{w}",
+            "category": "defense_sentiment",
+            "description": f"连续{'上涨' if 'Up' in base.__name__ else '下跌'}≥{w}天",
+            "min_history": w + 10,
+        },
     )
-    return new_cls
 
 
 for _w in _STREAK_WINDOWS:
@@ -369,9 +382,12 @@ class DefenseAmihudMa20Factor(FactorBase):
 
 
 def compute_sentiment_panels(
-    c: pd.DataFrame = None, o: pd.DataFrame = None,
-    h: pd.DataFrame = None, l: pd.DataFrame = None,
-    v: pd.DataFrame = None, a: pd.DataFrame = None,
+    c: pd.DataFrame = None,
+    o: pd.DataFrame = None,
+    h: pd.DataFrame = None,
+    l: pd.DataFrame = None,
+    v: pd.DataFrame = None,
+    a: pd.DataFrame = None,
     rets: pd.DataFrame = None,
     turnover_ratio: pd.DataFrame | None = None,
     mc: pd.DataFrame | None = None,
@@ -384,7 +400,8 @@ def compute_sentiment_panels(
     """
     if c is None:
         from .defense_panel_base import load_ohlcv_panels_v2
-        c, o, h, l, v, a, rets, _, _, _ = load_ohlcv_panels_v2(
+
+        c, _o, _h, _l, v, a, _rets, _, _, _ = load_ohlcv_panels_v2(
             start_date=kwargs.get("warmup_start", "2025-07-01"),
             end_date=kwargs.get("end_date", "2026-06-30"),
         )
@@ -415,44 +432,57 @@ def compute_sentiment_panels(
     # 4. Activity Level
     amount_ma20 = a.rolling(20, min_periods=10).mean()
     panels[f"{_N}_amount_abnormality"] = safe_div(a, amount_ma20)
-    panels[f"{_N}_amount_trend"] = (
-        a.rolling(20, min_periods=10).mean()
-        / a.rolling(60, min_periods=20).mean().replace(0, np.nan)
-    )
+    panels[f"{_N}_amount_trend"] = a.rolling(20, min_periods=10).mean() / a.rolling(
+        60, min_periods=20
+    ).mean().replace(0, np.nan)
 
     # 5. Advance-Decline Ratio
     adv_ratio = _conc_rets.apply(lambda x: (x > 0).mean(), axis=1)
     panels[f"{_N}_adv_ratio"] = pd.DataFrame(
-        np.broadcast_to(adv_ratio.values[:, None], (len(adv_ratio), len(_conc_rets.columns))),
-        index=adv_ratio.index, columns=_conc_rets.columns)
+        np.broadcast_to(
+            adv_ratio.values[:, None], (len(adv_ratio), len(_conc_rets.columns))
+        ),
+        index=adv_ratio.index,
+        columns=_conc_rets.columns,
+    )
     adv_ma5 = adv_ratio.rolling(5).mean()
     panels[f"{_N}_adv_ma5"] = pd.DataFrame(
-        np.broadcast_to(adv_ma5.values[:, None], (len(adv_ma5), len(_conc_rets.columns))),
-        index=adv_ma5.index, columns=_conc_rets.columns)
+        np.broadcast_to(
+            adv_ma5.values[:, None], (len(adv_ma5), len(_conc_rets.columns))
+        ),
+        index=adv_ma5.index,
+        columns=_conc_rets.columns,
+    )
 
     # 6. Composite (z-score → rank)
     sent_cols = [k for k in panels.keys() if k.startswith(f"{_N}_")]
     if len(sent_cols) >= 3:
         sent_panels = {k: panels[k] for k in sent_cols}
         z_scores = []
-        for sk, sp in sent_panels.items():
+        for _sk, sp in sent_panels.items():
             z = sp.sub(sp.mean(axis=1), axis=0).div(
-                sp.std(axis=1).replace(0, np.nan), axis=0)
+                sp.std(axis=1).replace(0, np.nan), axis=0
+            )
             z_scores.append(z)
-        composite = pd.concat(
-            [z.rank(axis=1, pct=True) for z in z_scores],
-            axis=0, keys=list(sent_panels.keys())
-        ).groupby(level=1).mean()
+        composite = (
+            pd.concat(
+                [z.rank(axis=1, pct=True) for z in z_scores],
+                axis=0,
+                keys=list(sent_panels.keys()),
+            )
+            .groupby(level=1)
+            .mean()
+        )
         panels[f"{_N}_composite"] = composite
 
     # 7. Streaks
     for w in [3, 5, 10]:
         streak_up = _conc_rets.rolling(w).apply(
-            lambda x: (x > 0).all() * x.sum() if len(x) == w else np.nan,
-            raw=True)
+            lambda x: (x > 0).all() * x.sum() if len(x) == w else np.nan, raw=True
+        )
         streak_down = _conc_rets.rolling(w).apply(
-            lambda x: (x < 0).all() * x.sum() if len(x) == w else np.nan,
-            raw=True)
+            lambda x: (x < 0).all() * x.sum() if len(x) == w else np.nan, raw=True
+        )
         panels[f"{_N}_streak_up_{w}"] = streak_up
         panels[f"{_N}_streak_down_{w}"] = streak_down
 

@@ -89,7 +89,14 @@ for _module in (
 
 # TushareSource.fetch() 里单独特判、不经过 _DOMAIN_FETCHERS 分发的表名。
 _SPECIAL_CASED_TABLES = frozenset(
-    {"stock_daily", "adj_factor", "market_spot", "stock_minute", "stock_weekly", "stock_monthly"}
+    {
+        "stock_daily",
+        "adj_factor",
+        "market_spot",
+        "stock_minute",
+        "stock_weekly",
+        "stock_monthly",
+    }
 )
 
 
@@ -103,20 +110,54 @@ def supported_tables() -> frozenset[str]:
 
 
 _STOCK_DAILY_COLUMNS = [
-    "symbol", "date", "open", "high", "low", "close", "pre_close",
-    "change", "change_pct", "volume", "amount", "adjust", "_source",
+    "symbol",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "pre_close",
+    "change",
+    "change_pct",
+    "volume",
+    "amount",
+    "adjust",
+    "_source",
 ]
 _ADJ_FACTOR_COLUMNS = ["symbol", "date", "adj_factor", "_source"]
 _MARKET_SPOT_COLUMNS = [
-    "symbol", "date", "close", "change_pct", "volume", "amount", "_source",
+    "symbol",
+    "date",
+    "close",
+    "change_pct",
+    "volume",
+    "amount",
+    "_source",
 ]
 _STOCK_MINUTE_COLUMNS = [
-    "symbol", "date", "time", "open", "high", "low", "close", "volume",
-    "amount", "freq", "_source",
+    "symbol",
+    "date",
+    "time",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "amount",
+    "freq",
+    "_source",
 ]
 _STOCK_PERIOD_COLUMNS = [
-    "symbol", "date", "open", "high", "low", "close", "volume", "amount",
-    "adjust", "_source",
+    "symbol",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "amount",
+    "adjust",
+    "_source",
 ]
 
 # ==================== 请求节流 ====================
@@ -188,8 +229,11 @@ class TushareSource:
         if self._pro is not None:
             return self._pro
         if not self._token:
-            raise RuntimeError("ANALYSIS_TUSHARE_TOKEN 未设置，TushareSource 无法初始化")
-        import tushare as ts  # noqa: PLC0415
+            msg = "ANALYSIS_TUSHARE_TOKEN 未设置，TushareSource 无法初始化"
+            raise RuntimeError(
+                msg
+            )
+        import tushare as ts
 
         ts.set_token(self._token)
         raw_pro = ts.pro_api(timeout=30)
@@ -211,10 +255,13 @@ class TushareSource:
         pro = self._ensure_pro()
         df = pro.trade_cal(exchange="SSE", start_date="20240102", end_date="20240105")
         if df is None or df.empty:
-            raise RuntimeError(
+            msg = (
                 "Tushare token 探针返回空结果（trade_cal 20240102~20240105 "
                 "应该有交易日）——token 可能已失效或权限不足，请检查 "
                 "ANALYSIS_TUSHARE_TOKEN"
+            )
+            raise RuntimeError(
+                msg
             )
 
     def fetch(  # noqa: PLR0911
@@ -275,7 +322,7 @@ class TushareSource:
         end: str | None,
         symbols: Sequence[str] | None,
     ) -> pd.DataFrame:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         raw = pro.daily(**self._call_kwargs(start, end, symbols))
         if raw is None or raw.empty:
@@ -307,7 +354,7 @@ class TushareSource:
         """qfq/hfq 走 pro_bar（server 端复权）。pro_bar 一次只认一个 ts_code，
         多 symbol 时逐个请求——与旧 tushare_adapter.py 的 list 分支行为一致。
         """
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         pro = self._ensure_pro()
         ts: Any = self._ts
@@ -316,8 +363,11 @@ class TushareSource:
 
         def _fetch_one(symbol: str) -> Any | None:
             raw = ts.pro_bar(
-                ts_code=symbol, api=pro, adj=adjust,
-                start_date=ts_start, end_date=ts_end,
+                ts_code=symbol,
+                api=pro,
+                adj=adjust,
+                start_date=ts_start,
+                end_date=ts_end,
             )
             return raw if raw is not None and not raw.empty else None
 
@@ -348,7 +398,7 @@ class TushareSource:
         end: str | None,
         symbols: Sequence[str] | None,
     ) -> pd.DataFrame:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         raw = pro.adj_factor(**self._call_kwargs(start, end, symbols))
         if raw is None or raw.empty:
@@ -364,7 +414,7 @@ class TushareSource:
         分发形状对不上，单独给一个公开方法）。见
         `data/sources/live_operations.py::NewStackLiveOperations`。
         """
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         pro = self._ensure_pro()
         ts_date = date.replace("-", "")
@@ -398,7 +448,7 @@ class TushareSource:
         （新栈"只做远程调用，不做防御性 fallback"的既有约定，见模块
         docstring），由调用方按需处理。
         """
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         pro = self._ensure_pro()
         params: dict[str, str] = {}
@@ -418,20 +468,27 @@ class TushareSource:
         }
         df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
         if "pub_date" in df.columns:
-            df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
+            df["pub_date"] = pd.to_datetime(
+                df["pub_date"], errors="coerce"
+            ).dt.normalize()
         return df
 
     def _fetch_market_spot(
         self, pro: Any, start: str | None, end: str | None
     ) -> pd.DataFrame:
         """全市场单日快照，无 symbol 过滤——同 pro.daily() 端点，不同用法。"""
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         raw = pro.daily(**self._call_kwargs(start, end, symbols=None))
         if raw is None or raw.empty:
             return pd.DataFrame(columns=_MARKET_SPOT_COLUMNS)
         df = raw.rename(
-            columns={"ts_code": "symbol", "trade_date": "date", "vol": "volume", "pct_chg": "change_pct"}
+            columns={
+                "ts_code": "symbol",
+                "trade_date": "date",
+                "vol": "volume",
+                "pct_chg": "change_pct",
+            }
         )
         df["date"] = pd.to_datetime(df["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
         df["volume"] = df["volume"] * 100
@@ -446,7 +503,7 @@ class TushareSource:
         end: str | None,
         symbols: Sequence[str] | None,
     ) -> pd.DataFrame:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         if not symbols:
             return pd.DataFrame(columns=_STOCK_MINUTE_COLUMNS)
@@ -487,7 +544,7 @@ class TushareSource:
     ) -> pd.DataFrame:
         """周线/月线，未复权。qfq/hfq 未实现——可仿照 stock_daily 用
         pro_bar(freq=W/M) 补，本轮不需要就不做。"""
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         if not symbols:
             return pd.DataFrame(columns=_STOCK_PERIOD_COLUMNS)

@@ -6,6 +6,7 @@
 
 策略：回避高概率券（去掉它们后组合 Sharpe 提升 = alpha）
 """
+
 from __future__ import annotations
 
 import sys
@@ -17,7 +18,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _shared import ROOT, RunContext, setup_logging
 
-CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+CB_CACHE_DIR = (
+    ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
+)
 
 
 def _load_cached(table: str) -> pd.DataFrame | None:
@@ -27,17 +30,25 @@ def _load_cached(table: str) -> pd.DataFrame | None:
     return None
 
 
-def redemption_prob_model(daily: pd.DataFrame, share: pd.DataFrame, universe: pd.DataFrame) -> dict:
+def redemption_prob_model(
+    daily: pd.DataFrame, share: pd.DataFrame, universe: pd.DataFrame
+) -> dict:
     daily = daily.copy()
     daily["trade_date"] = pd.to_datetime(daily["trade_date"])
-    daily_by = {c: df.set_index("trade_date").sort_index() for c, df in daily.groupby("ts_code")}
+    daily_by = {
+        c: df.set_index("trade_date").sort_index() for c, df in daily.groupby("ts_code")
+    }
 
     share = share.copy()
     share["publish_date"] = pd.to_datetime(share.get("publish_date"), errors="coerce")
-    share["acc_convert_ratio"] = pd.to_numeric(share.get("acc_convert_ratio", 0), errors="coerce")
+    share["acc_convert_ratio"] = pd.to_numeric(
+        share.get("acc_convert_ratio", 0), errors="coerce"
+    )
 
     universe = universe.copy()
-    universe["maturity_date"] = pd.to_datetime(universe.get("maturity_date"), errors="coerce")
+    universe["maturity_date"] = pd.to_datetime(
+        universe.get("maturity_date"), errors="coerce"
+    )
 
     # 每券最新 acc_convert_ratio
     latest_ratio = share.groupby("ts_code")["acc_convert_ratio"].last().to_dict()
@@ -69,19 +80,27 @@ def redemption_prob_model(daily: pd.DataFrame, share: pd.DataFrame, universe: pd
             high_prob = (days_to_mat < 180) and (acc_ratio > 0.5)
             very_high = (days_to_mat < 90) and (acc_ratio > 0.3)
 
-            records.append({
-                "ts_code": ts_code, "trade_date": dt.strftime("%Y-%m-%d"),
-                "days_to_mat": int(days_to_mat), "cb_price": float(cb_p),
-                "acc_convert_ratio": float(acc_ratio),
-                "high_prob": bool(high_prob), "very_high_prob": bool(very_high),
-            })
+            records.append(
+                {
+                    "ts_code": ts_code,
+                    "trade_date": dt.strftime("%Y-%m-%d"),
+                    "days_to_mat": int(days_to_mat),
+                    "cb_price": float(cb_p),
+                    "acc_convert_ratio": float(acc_ratio),
+                    "high_prob": bool(high_prob),
+                    "very_high_prob": bool(very_high),
+                }
+            )
 
     if not records:
         return {"error": "no records"}
 
     df = pd.DataFrame(records)
     ret_results = {}
-    for label, mask in [("high_prob", df["high_prob"]), ("very_high", df["very_high_prob"])]:
+    for label, mask in [
+        ("high_prob", df["high_prob"]),
+        ("very_high", df["very_high_prob"]),
+    ]:
         sub = df[mask]
         if sub.empty:
             continue
@@ -107,7 +126,8 @@ def redemption_prob_model(daily: pd.DataFrame, share: pd.DataFrame, universe: pd
             }
 
     return {
-        "total_records": len(df), "n_bonds": int(df["ts_code"].nunique()),
+        "total_records": len(df),
+        "n_bonds": int(df["ts_code"].nunique()),
         "n_very_high_prob": int(df["very_high_prob"].sum()),
         "n_high_prob": int(df["high_prob"].sum()),
         "ret_results": ret_results,
@@ -119,9 +139,13 @@ def main() -> int:
     logger = setup_logging("cb_redprob", run.log_path)
     logger.info("方向17: 强赎概率回避")
 
-    daily, share, universe = map(_load_cached, ["convert_bond_daily", "convert_bond_share", "convert_bond_universe"])
+    daily, share, universe = map(
+        _load_cached,
+        ["convert_bond_daily", "convert_bond_share", "convert_bond_universe"],
+    )
     if daily is None or share is None or universe is None:
-        run.finish(1); return 1
+        run.finish(1)
+        return 1
 
     daily["trade_date"] = pd.to_datetime(daily["trade_date"])
     stats = redemption_prob_model(daily, share, universe)
@@ -137,13 +161,23 @@ def main() -> int:
     payload = {"phase": "dir17_redemption_prob", "kill_pass": kill_pass, "stats": stats}
     run.write_result_json(payload)
 
-    md = ["# 方向17 — 强赎概率回避", "", f"## Kill: {'PASS' if kill_pass else 'FAIL'}", ""]
+    md = [
+        "# 方向17 — 强赎概率回避",
+        "",
+        f"## Kill: {'PASS' if kill_pass else 'FAIL'}",
+        "",
+    ]
     if "error" in stats:
         md.append(f"**错误**: {stats['error']}")
     else:
-        md += [f"- 记录数: {stats['total_records']}", f"- 极高概率券信号: {stats['n_very_high_prob']}"]
+        md += [
+            f"- 记录数: {stats['total_records']}",
+            f"- 极高概率券信号: {stats['n_very_high_prob']}",
+        ]
         for label, r in stats.get("ret_results", {}).items():
-            md += [f"- **{label}**: n={r['n_signals']}, 次日收益={r['next_day_avg_ret']:.4f}, hit={r['next_day_hit_rate']:.1%}"]
+            md += [
+                f"- **{label}**: n={r['n_signals']}, 次日收益={r['next_day_avg_ret']:.4f}, hit={r['next_day_hit_rate']:.1%}"
+            ]
     run.write_report_md("\n".join(md))
     run.finish(0 if kill_pass else 1)
     return 0 if kill_pass else 1

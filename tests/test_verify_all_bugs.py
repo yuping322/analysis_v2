@@ -141,7 +141,7 @@ class TestFactorBugs:
         close = pd.Series([100.0] * 25)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            k, d, j = kdj(high, low, close, n=9, m1=3, m2=3)
+            k, _d, _j = kdj(high, low, close, n=9, m1=3, m2=3)
         valid = k.dropna()
         if len(valid) > 0:
             pytest.skip(f"KDJ平坦序列非NaN: K={valid.iloc[0]:.2f}")
@@ -302,7 +302,7 @@ class TestBacktestingBugs:
             elif t.action == "SELL":
                 remaining = t.size
                 while remaining > 0 and buys[code]:
-                    buy_date, buy_price, buy_size = buys[code].popleft()
+                    _buy_date, buy_price, buy_size = buys[code].popleft()
                     matched = min(buy_size, remaining)
                     trips.append({"pnl": (t.price - buy_price) * matched})
                     remaining -= matched
@@ -657,15 +657,21 @@ class TestMigrationImportFixes:
             FACTOR_PANEL_DEPS,
             STRATEGY_B_FACTORS,
         )
+
         assert callable(factor_val_pb_amt_corr)
         assert isinstance(FACTOR_PANEL_DEPS, dict)
         assert isinstance(STRATEGY_B_FACTORS, dict)
 
     def test_fix_1_cross_sectional_primitive_available(self):
         """Fix #1: 延迟加载后 cross_sectional 原语仍可用。"""
-        from analysis_v2.factors.strategy_b import cross_rank, cross_zscore, rolling_mean
+        from analysis_v2.factors.strategy_b import (
+            cross_rank,
+            cross_zscore,
+            rolling_mean,
+        )
         import pandas as pd
         import numpy as np
+
         dates = pd.date_range("2026-01-01", periods=3)
         syms = ["A", "B", "C"]
         panel = pd.DataFrame(np.random.randn(3, 3), index=dates, columns=syms)
@@ -677,16 +683,23 @@ class TestMigrationImportFixes:
         """Fix #2: test_strategy_migration 和 ml/platform 测试可收集。"""
         import subprocess
         import sys
+
         r = subprocess.run(
             [
-                sys.executable, "-m", "pytest",
+                sys.executable,
+                "-m",
+                "pytest",
                 "tests/test_strategy_migration/",
                 "tests/ml/platform/",
-                "--collect-only", "-q",
-                "--no-header", "--tb=short",
+                "--collect-only",
+                "-q",
+                "--no-header",
+                "--tb=short",
                 "--no-cov",
             ],
-            capture_output=True, text=True, timeout=120,
+            capture_output=True,
+            text=True,
+            timeout=120,
         )
         assert "ERROR" not in r.stderr, f"Collection errors: {r.stderr[:500]}"
 
@@ -708,15 +721,18 @@ class TestMigrationImportFixes:
     def test_fix_4_production_all(self):
         """Fix #4: production.py 的 __all__ 使 `import *` 能生效。"""
         import analysis_v2.factors.production as p
+
         assert hasattr(p, "__all__"), "缺少 __all__"
         assert len(p.__all__) >= 28, f"__all__ 导出过少: {len(p.__all__)}"
         from analysis_v2.factors.production import ProdAmtStdFactor
+
         assert "ProdAmtStdFactor" in p.__all__
 
     def test_fix_4_production_factor_base(self):
         """Fix #4: production 的类继承自 FactorBase。"""
         from analysis_v2.factors.production import ProdAmtStdFactor
         from analysis_v2.factors.base import FactorBase
+
         assert issubclass(ProdAmtStdFactor, FactorBase)
 
     def test_fix_7_components_imports_loud(self):
@@ -730,6 +746,7 @@ class TestMigrationImportFixes:
             BarraBeta,
             CombinedStrategy,
         )
+
         assert isinstance(FACTOR_PANEL_DEPS, dict)
         assert len(FACTOR_PANEL_DEPS) >= 9
         assert isinstance(STRATEGY_B_FACTORS, dict)
@@ -739,16 +756,20 @@ class TestMigrationImportFixes:
     def test_fix_7_no_try_except(self):
         """Fix #7: components/__init__.py 必须没有 try/except 掩盖导入错误。"""
         import ast
+
         with open("analysis_v2/ml/platform/components/__init__.py") as f:
             tree = ast.parse(f.read())
         for node in ast.walk(tree):
             if isinstance(node, ast.Try):
-                pytest.fail(f"components/__init__.py 仍有 try/except (行 {node.lineno})")
+                pytest.fail(
+                    f"components/__init__.py 仍有 try/except (行 {node.lineno})"
+                )
 
     def test_fix_7_strategy_b_direct_import(self):
         """Fix #7: components 直接从 strategy_b 导入，没有回退到已删除模块。"""
         import inspect
         from analysis_v2.ml.platform.components import __file__ as f
+
         with open(f) as fh:
             src = fh.read()
         assert "except ImportError" not in src, "不应有 ImportError 回退"
@@ -760,6 +781,7 @@ class TestMigrationImportFixes:
             ALL_STRATEGIES,
             PRODUCTION_STRATEGIES,
         )
+
         assert isinstance(PRODUCTION_STRATEGIES, dict)
         assert isinstance(ALL_STRATEGIES, dict)
         assert len(ALL_STRATEGIES) >= len(PRODUCTION_STRATEGIES)
@@ -769,12 +791,14 @@ class TestMigrationImportFixes:
         from analysis_v2.strategies.production import (
             get_production_strategies,
         )
+
         result = get_production_strategies()
         assert isinstance(result, dict)
 
     def test_fix_7_old_name_removed(self):
         """Fix #7: get_fusion_strategies 仍存在（向后兼容）。"""
         import analysis_v2.strategies.production as ps
+
         assert hasattr(ps, "get_fusion_strategies"), (
             "get_fusion_strategies 应保留向后兼容"
         )
@@ -782,18 +806,21 @@ class TestMigrationImportFixes:
     def test_fix_8_shim_deleted(self):
         """Fix #8: 死重导出垫片 cross_sectional.py 已删除。"""
         import importlib
+
         spec = importlib.util.find_spec("analysis_v2.factor_batch.cross_sectional")
         assert spec is None, "垫片仍存在"
         # 验证 data_normalize 仍可直接导入
         from analysis_v2.factor_batch.data_normalize import (
             normalize_factors_cross_sectional,
         )
+
         assert callable(normalize_factors_cross_sectional)
 
     def test_fix_9_registry_not_in_migrated_jq(self):
         """Fix #9: migrated_jq 不定义自己的 FactorRegistry。"""
         import inspect
         from analysis_v2.factors.migrated_jq import FactorRegistry
+
         # FactorRegistry 应从 base 导入，不在本模块定义
         module = inspect.getmodule(FactorRegistry)
         assert module is not None
@@ -804,6 +831,7 @@ class TestMigrationImportFixes:
     def test_fix_9_migrated_jq_imports(self):
         """Fix #9: migrated_jq 可导入且不与其他模块冲突。"""
         from analysis_v2.factors.migrated_jq import FactorRegistry, MetaValueFactor
+
         assert hasattr(MetaValueFactor, "compute")
         assert hasattr(FactorRegistry, "register")
 
@@ -826,6 +854,7 @@ class TestMigrationImportFixes:
             ALL_STRATEGIES,
             PRODUCTION_STRATEGIES,
         )
+
         assert callable(factor_val_pb_amt_corr), "strategy_b 因子函数"
         assert issubclass(ProdAmtStdFactor, object), "production 因子类"
         assert len(ALL_STRATEGIES) > 0, "策略注册表"
@@ -847,35 +876,49 @@ class TestAllExportsResolve:
     ]
 
     def test_production_all_importable(self):
-        """"production.py 的 __all__ 中每个名称都可 import。"""
+        """ "production.py 的 __all__ 中每个名称都可 import。"""
         import analysis_v2.factors.production as m
+
         for name in m.__all__:
             assert hasattr(m, name), f"production.__all__ 中 {name} 不存在"
         # 额外验证所有类可实例化（至少不崩）
         from analysis_v2.factors.base import FactorBase
+
         for name in m.__all__:
             obj = getattr(m, name)
             if isinstance(obj, type) and issubclass(obj, FactorBase):
                 assert obj.__name__.startswith("Prod"), f"{name} 命名不符预期"
 
     def test_components_all_importable(self):
-        """"components/__init__.py 的 __all__ 中每个名称都可 import。"""
+        """ "components/__init__.py 的 __all__ 中每个名称都可 import。"""
         import analysis_v2.ml.platform.components as m
+
         failures = []
         for name in m.__all__:
             if not hasattr(m, name):
                 failures.append(name)
         assert not failures, f"以下 __all__ 名称不可 import: {failures}"
         # 检查旧名（从已删除模块来的回退）不应在 __all__ 中
-        legacy_names = {"BTResult", "DailyBacktestEngine", "LongOnlyBacktestComponent",
-                        "RollingBacktestComponent", "backtest_all", "run_bt",
-                        "run_daily_backtest", "handle_suspension_in_weights",
-                        "adjust_returns_for_corporate_actions", "apply_transaction_cost"}
+        legacy_names = {
+            "BTResult",
+            "DailyBacktestEngine",
+            "LongOnlyBacktestComponent",
+            "RollingBacktestComponent",
+            "backtest_all",
+            "run_bt",
+            "run_daily_backtest",
+            "handle_suspension_in_weights",
+            "adjust_returns_for_corporate_actions",
+            "apply_transaction_cost",
+        }
         actual = set(m.__all__)
         still_legacy = legacy_names & actual
         if still_legacy:
             import logging
-            logging.warning(f"components __all__ 仍包含已删除模块的名称: {still_legacy}")
+
+            logging.warning(
+                f"components __all__ 仍包含已删除模块的名称: {still_legacy}"
+            )
 
 
 if __name__ == "__main__":

@@ -71,9 +71,7 @@ def test_every_ohlcv_construction_site_is_guarded():
         1
         for node in ast.walk(tree)
         if isinstance(node, ast.Assign)
-        and any(
-            isinstance(t, ast.Name) and t.id == "ohlcv" for t in node.targets
-        )
+        and any(isinstance(t, ast.Name) and t.id == "ohlcv" for t in node.targets)
     )
     guards = sum(
         1

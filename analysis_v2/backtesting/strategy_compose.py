@@ -187,7 +187,8 @@ def compose_factors(
     """
     panels = _normalize_factor_panels(factor_panels, strategy.factors)
     if not panels:
-        raise ValueError("compose_factors: no usable factor panels")
+        msg = "compose_factors: no usable factor panels"
+        raise ValueError(msg)
 
     method = strategy.composite_method
     if method == "equal_weight":
@@ -225,9 +226,11 @@ def _normalize_factor_panels(
             if name in factor_panels:
                 df = factor_panels[name]
                 if isinstance(df.index, pd.MultiIndex):
-                    df = df.iloc[:, 0].unstack(level="symbol") if isinstance(
-                        df, pd.DataFrame
-                    ) else df.unstack(level="symbol")
+                    df = (
+                        df.iloc[:, 0].unstack(level="symbol")
+                        if isinstance(df, pd.DataFrame)
+                        else df.unstack(level="symbol")
+                    )
                 out[name] = df
     return out
 
@@ -246,7 +249,8 @@ def _compose_equal_weight(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
         z = z.reindex(index=ref.index, columns=ref.columns)
         normalized.append(z)
     if not normalized:
-        raise ValueError("_compose_equal_weight: empty panels")
+        msg = "_compose_equal_weight: empty panels"
+        raise ValueError(msg)
     composite = sum(normalized) / len(normalized)
     return composite.fillna(0.0)
 
@@ -267,7 +271,8 @@ def _compose_rank(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
         r = r.reindex(index=ref.index, columns=ref.columns)
         ranked.append(r)
     if not ranked:
-        raise ValueError("_compose_rank: empty panels")
+        msg = "_compose_rank: empty panels"
+        raise ValueError(msg)
     composite = sum(ranked) / len(ranked)
     return composite.fillna(0.5)
 
@@ -342,14 +347,17 @@ def _compose_pc1_anchor(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
         block_std = (block - mu) / sd
         # SVD: PC1 is the first right singular vector
         try:
-            U, S, Vt = np.linalg.svd(block_std.values, full_matrices=False)
+            _U, _S, Vt = np.linalg.svd(block_std.values, full_matrices=False)
             pc1 = Vt[0]
         except np.linalg.LinAlgError:
             pc1 = np.ones(block.shape[1]) / block.shape[1]
         # Sign anchor: positive average correlation with factor scores
         scores = block_std.values @ pc1
         corr_signs = np.array(
-            [np.corrcoef(scores, block_std.iloc[:, j].values)[0, 1] for j in range(block_std.shape[1])]
+            [
+                np.corrcoef(scores, block_std.iloc[:, j].values)[0, 1]
+                for j in range(block_std.shape[1])
+            ]
         )
         if np.nanmean(corr_signs) < 0:
             pc1 = -pc1
@@ -378,9 +386,7 @@ def _compose_pca_ridge(
     n_components = min(len(names), 3)
     ridge_alpha = 1.0
     for date in ref.index:
-        block = pd.DataFrame(
-            {n: panels[n].loc[date] for n in names}
-        ).dropna(how="any")
+        block = pd.DataFrame({n: panels[n].loc[date] for n in names}).dropna(how="any")
         if block.shape[0] < 2:
             continue
         mu = block.mean(axis=0)
@@ -388,7 +394,7 @@ def _compose_pca_ridge(
         block_std = (block - mu) / sd
         # PCA via SVD
         try:
-            U, S, Vt = np.linalg.svd(block_std.values, full_matrices=False)
+            _U, _S, Vt = np.linalg.svd(block_std.values, full_matrices=False)
             comps = block_std.values @ Vt[:n_components].T
         except np.linalg.LinAlgError:
             comps = block_std.values[:, :n_components]
@@ -398,7 +404,7 @@ def _compose_pca_ridge(
         if valid.sum() < max(n_components + 1, 5):
             # not enough rows to fit ridge reliably; use PC1 anchor
             try:
-                U2, S2, Vt2 = np.linalg.svd(block_std.values, full_matrices=False)
+                _U2, _S2, Vt2 = np.linalg.svd(block_std.values, full_matrices=False)
                 pc1 = Vt2[0]
                 scores = block_std.values @ pc1
             except np.linalg.LinAlgError:
@@ -467,7 +473,9 @@ def backtest_strategy(
 
     commission = strategy.commission
 
-    if strategy.has_regime and (regime_detector is not None or regime_panel is not None):
+    if strategy.has_regime and (
+        regime_detector is not None or regime_panel is not None
+    ):
         return _backtest_regime_aware(
             strategy=strategy,
             composite_signal=composite_signal,
@@ -546,7 +554,9 @@ def _backtest_regime_aware(
 ) -> dict[str, Any]:
     """Regime-aware path: wrap ``regime_aware_long_short_backtest``."""
     cfg = RegimeConfig(
-        regime_detector=regime_detector if regime_detector is not None else _regime_panel_to_detector(regime_panel),
+        regime_detector=regime_detector
+        if regime_detector is not None
+        else _regime_panel_to_detector(regime_panel),
         regime_map=strategy.regime_map(),
         lookback=int(max(strategy.rebalance_days, 20)),
         rebalance_on_regime_change=True,
@@ -554,9 +564,7 @@ def _backtest_regime_aware(
 
     long_pct = strategy.top_k / max(composite_signal.shape[1], 1)
     long_pct = float(min(max(long_pct, 0.05), 0.5))
-    short_pct = (
-        long_pct if strategy.direction == "long_short" else 0.0
-    )
+    short_pct = long_pct if strategy.direction == "long_short" else 0.0
 
     result = regime_aware_long_short_backtest(
         factor_panel=composite_signal,

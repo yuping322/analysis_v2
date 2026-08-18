@@ -6,6 +6,7 @@ and the new selection. Computing it after `prev_pos = new_pos` always
 returns 0 (this bug previously caused avg_turnover to report 0.0 across
 all 5 risk-overlay variants).
 """
+
 from __future__ import annotations
 
 import pytest

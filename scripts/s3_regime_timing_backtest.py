@@ -36,15 +36,17 @@ import json
 
 
 def _json_default(obj):
-    if hasattr(obj, 'strftime'):
-        return obj.strftime('%Y-%m-%d')
-    if hasattr(obj, 'isoformat'):
+    if hasattr(obj, "strftime"):
+        return obj.strftime("%Y-%m-%d")
+    if hasattr(obj, "isoformat"):
         return obj.isoformat()
     if isinstance(obj, (np.integer,)):
         return int(obj)
     if isinstance(obj, (np.floating,)):
         return float(obj)
     return str(obj)
+
+
 import logging
 import sys
 import time
@@ -55,7 +57,9 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("s3_regime_timing")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -86,7 +90,10 @@ def get_limit_up_set(con, date_str):
     if not ld.exists():
         return set()
     rows = con.execute(
-        f"SELECT DISTINCT symbol FROM read_parquet('{ld!s}') WHERE limit_type IN ('" + chr(0x6da8)+chr(0x505c) + "', 'up')"
+        f"SELECT DISTINCT symbol FROM read_parquet('{ld!s}') WHERE limit_type IN ('"
+        + chr(0x6DA8)
+        + chr(0x505C)
+        + "', 'up')"
     ).fetchall()
     return {r[0] for r in rows}
 
@@ -118,15 +125,17 @@ def compute_premium_series(con, dates, min_up_stocks=DEFAULT_MIN_UP_STOCKS):
         rets = get_next_day_returns(con, list(up_set), next_d)
         if len(rets) < min(10, len(up_set) // 2):
             continue
-        rows.append({
-            "date": pd.Timestamp(d),
-            "next_date": pd.Timestamp(next_d),
-            "up_count": len(up_set),
-            "premium_mean": float(rets.mean()),
-            "premium_median": float(rets.median()),
-            "premium_std": float(rets.std()) if len(rets) > 1 else 0.0,
-            "sample_size": len(rets),
-        })
+        rows.append(
+            {
+                "date": pd.Timestamp(d),
+                "next_date": pd.Timestamp(next_d),
+                "up_count": len(up_set),
+                "premium_mean": float(rets.mean()),
+                "premium_median": float(rets.median()),
+                "premium_std": float(rets.std()) if len(rets) > 1 else 0.0,
+                "sample_size": len(rets),
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -134,12 +143,18 @@ def define_regime(premium, warm_thresh, cold_thresh, lookback):
     """用 trailing z-score 把 premium 划分为 warm/cold/neutral。"""
     df = premium.copy().sort_values("date").reset_index(drop=True)
     df["rolling_mean"] = (
-        df["premium_mean"].rolling(window=lookback, min_periods=max(5, lookback // 2)).mean()
+        df["premium_mean"]
+        .rolling(window=lookback, min_periods=max(5, lookback // 2))
+        .mean()
     )
     df["rolling_std"] = (
-        df["premium_mean"].rolling(window=lookback, min_periods=max(5, lookback // 2)).std()
+        df["premium_mean"]
+        .rolling(window=lookback, min_periods=max(5, lookback // 2))
+        .std()
     )
-    df["z_score"] = (df["premium_mean"] - df["rolling_mean"]) / df["rolling_std"].replace(0, np.nan)
+    df["z_score"] = (df["premium_mean"] - df["rolling_mean"]) / df[
+        "rolling_std"
+    ].replace(0, np.nan)
 
     def _classify(z):
         if pd.isna(z):
@@ -189,8 +204,10 @@ def run_timing_backtest(
     df = regime_df.copy()
     df["signal_date"] = df["date"]
     df["trade_date"] = df["next_date"]
-    df["position"] = df["regime"].map({"warm": 1, "cold": 0}).where(
-        df["regime"].isin(["warm", "cold"]), np.nan
+    df["position"] = (
+        df["regime"]
+        .map({"warm": 1, "cold": 0})
+        .where(df["regime"].isin(["warm", "cold"]), np.nan)
     )
     df["position"] = df["position"].ffill().fillna(0).astype(int)
     df = df.sort_values("trade_date").reset_index(drop=True)
@@ -221,9 +238,11 @@ def run_timing_backtest(
 
         gross_ret = sig_pos * idx_ret + (1 - sig_pos) * daily_rf * 100
         net_ret = gross_ret - (cost / equity * 100 if equity > 0 else 0)
-        equity *= (1 + net_ret / 100)
+        equity *= 1 + net_ret / 100
 
-        equity_curve.append({"date": td, "equity": round(equity, 2), "position": sig_pos})
+        equity_curve.append(
+            {"date": td, "equity": round(equity, 2), "position": sig_pos}
+        )
         daily_returns.append({"date": td, "ret": round(net_ret, 6)})
         prev_position = sig_pos
 
@@ -337,16 +356,23 @@ def test_signal_interface_feasibility(regime_df, index_returns):
             "feasible": True,
             "method": "daily_hold_backtest(holding_days=1)",
             "n_signals": len(signals),
-            "total_return_pct": round(float(getattr(result, "total_return", 0.0)) * 100, 4),
+            "total_return_pct": round(
+                float(getattr(result, "total_return", 0.0)) * 100, 4
+            ),
             "sharpe_ratio": round(float(getattr(result, "sharpe_ratio", 0.0)), 4),
-            "max_drawdown_pct": round(float(getattr(result, "max_drawdown", 0.0)) * 100, 4),
+            "max_drawdown_pct": round(
+                float(getattr(result, "max_drawdown", 0.0)) * 100, 4
+            ),
             "win_rate_pct": round(float(getattr(result, "win_rate", 0.0)) * 100, 4),
             "n_equity_points": len(eq_curve),
             "n_daily_returns": len(dr),
             "n_trades": int(getattr(result, "trades", 0)),
         }
     except Exception as e:
-        return {"feasible": False, "error": f"daily_hold_backtest failed: {type(e).__name__}: {e}"}
+        return {
+            "feasible": False,
+            "error": f"daily_hold_backtest failed: {type(e).__name__}: {e}",
+        }
 
 
 def make_run_id():
@@ -358,7 +384,7 @@ def make_run_id():
 def _transition_counts(df):
     counts = {}
     states = df["regime"].tolist()
-    for a, b in zip(states[:-1], states[1:]):
+    for a, b in zip(states[:-1], states[1:], strict=False):
         key = f"{a}->{b}"
         counts[key] = counts.get(key, 0) + 1
     return counts
@@ -421,7 +447,9 @@ def _build_report(config, regime_df, timing, signal_feas, m):
         feas_str = f"FAIL: {signal_feas.get('error', 'unknown')}"
         feas_table = ""
 
-    transitions = timing.get("regime_transitions", {}) if False else _transition_counts(regime_df)
+    transitions = (
+        timing.get("regime_transitions", {}) if False else _transition_counts(regime_df)
+    )
     sorted_t = sorted(transitions.items(), key=lambda x: -x[1])[:6]
     transition_rows = "\n".join(f"| {k} | {v} |" for k, v in sorted_t)
     if not transition_rows:
@@ -429,23 +457,23 @@ def _build_report(config, regime_df, timing, signal_feas, m):
 
     return f"""# S3 Premium Rate Regime Timing Backtest Report
 
-Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 
 ## Configuration
 
-- Lookback window: {config['lookback']} days
-- Warm threshold: z >= {config['warm_thresh']}
-- Cold threshold: z <= {config['cold_thresh']}
+- Lookback window: {config["lookback"]} days
+- Warm threshold: z >= {config["warm_thresh"]}
+- Cold threshold: z <= {config["cold_thresh"]}
 - Trading instrument: CSI 300 (000300.SH)
-- Commission (per side): {config['commission'] * 100:.3f}%
-- Stamp tax (sell only): {config['stamp_tax'] * 100:.3f}%
-- Risk-free rate: {config['risk_free'] * 100:.1f}% / year
-- Min premium sample: {config['min_up_stocks']} stocks
+- Commission (per side): {config["commission"] * 100:.3f}%
+- Stamp tax (sell only): {config["stamp_tax"] * 100:.3f}%
+- Risk-free rate: {config["risk_free"] * 100:.1f}% / year
+- Min premium sample: {config["min_up_stocks"]} stocks
 
 ## Data Window
 
 - Premium series length: {n_total} trading days
-- Date range: {regime_df['date'].min().strftime('%Y-%m-%d')} -> {regime_df['date'].max().strftime('%Y-%m-%d')}
+- Date range: {regime_df["date"].min().strftime("%Y-%m-%d")} -> {regime_df["date"].max().strftime("%Y-%m-%d")}
 
 ## Regime Distribution
 
@@ -459,17 +487,17 @@ Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 | Metric | Value |
 |--------|-------|
-| Total Return | {m.get('total_return_pct', 0):.2f}% |
-| Annual Return | {m.get('annual_return_pct', 0):.2f}% |
-| Buy & Hold Return | {m.get('buy_hold_return_pct', 0):.2f}% |
-| Excess Return | {m.get('excess_return_pct', 0):.2f}% |
-| Sharpe Ratio | {m.get('sharpe_ratio', 0):.3f} |
-| Information Ratio | {m.get('information_ratio', 0):.3f} |
-| Max Drawdown | {m.get('max_drawdown_pct', 0):.2f}% |
-| Annual Volatility | {m.get('volatility_annual_pct', 0):.2f}% |
-| Daily Win Rate | {m.get('win_rate_pct', 0):.1f}% |
-| Number of Trades | {m.get('n_trades', 0)} |
-| Final Equity | {m.get('final_equity', 0):,.2f} |
+| Total Return | {m.get("total_return_pct", 0):.2f}% |
+| Annual Return | {m.get("annual_return_pct", 0):.2f}% |
+| Buy & Hold Return | {m.get("buy_hold_return_pct", 0):.2f}% |
+| Excess Return | {m.get("excess_return_pct", 0):.2f}% |
+| Sharpe Ratio | {m.get("sharpe_ratio", 0):.3f} |
+| Information Ratio | {m.get("information_ratio", 0):.3f} |
+| Max Drawdown | {m.get("max_drawdown_pct", 0):.2f}% |
+| Annual Volatility | {m.get("volatility_annual_pct", 0):.2f}% |
+| Daily Win Rate | {m.get("win_rate_pct", 0):.1f}% |
+| Number of Trades | {m.get("n_trades", 0)} |
+| Final Equity | {m.get("final_equity", 0):,.2f} |
 
 ## Signal Interface Feasibility (Q2)
 
@@ -501,7 +529,9 @@ Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="S3 premium rate regime timing backtest")
+    parser = argparse.ArgumentParser(
+        description="S3 premium rate regime timing backtest"
+    )
     parser.add_argument("--warm-thresh", type=float, default=DEFAULT_WARM_THRESH)
     parser.add_argument("--cold-thresh", type=float, default=DEFAULT_COLD_THRESH)
     parser.add_argument("--window", type=int, default=DEFAULT_LOOKBACK)
@@ -538,7 +568,8 @@ def main():
     if len(premium) < args.window:
         logger.error(
             "premium series (%d) shorter than lookback window (%d), cannot compute z-score",
-            len(premium), args.window,
+            len(premium),
+            args.window,
         )
         return 1
 

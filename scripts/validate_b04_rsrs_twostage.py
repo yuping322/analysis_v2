@@ -34,7 +34,9 @@ import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 log = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -45,14 +47,16 @@ RSR_WINDOW = 18
 ZSCORE_WINDOW = 252
 MOM_WINDOW = 20
 RSRS_ENTRY_THRESH = 0.7  # RSRS z-score entry threshold
-TOP_K_PCT = 0.2          # top K = top 20% of RSRS-passing stocks by momentum
+TOP_K_PCT = 0.2  # top K = top 20% of RSRS-passing stocks by momentum
 
 # Use HS300 index to filter universe (not the full 5500 stocks — too heavy for per-stock OLS)
-HS300_SYMBOLS_PATH = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
+HS300_SYMBOLS_PATH = (
+    PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
+)
 
 PERIODS: list[tuple[str, str, str, str]] = [
-    ("P1_bull",  "2021-01-01", "2021-12-31", "2020-01-01"),
-    ("P2_bear",  "2022-01-01", "2022-12-31", "2021-01-01"),
+    ("P1_bull", "2021-01-01", "2021-12-31", "2020-01-01"),
+    ("P2_bear", "2022-01-01", "2022-12-31", "2021-01-01"),
     ("P3_mixed", "2024-06-01", "2025-05-31", "2023-06-01"),
 ]
 
@@ -139,7 +143,7 @@ def compute_rsrs_per_stock(
 ) -> pd.DataFrame:
     """Per-stock RSRS: OLS(high ~ low, 18d) → slope × R² → rolling z-score."""
     result = []
-    for sym, grp in df.groupby("symbol"):
+    for _sym, grp in df.groupby("symbol"):
         grp = grp.sort_values("date").reset_index(drop=True)
         h = grp["high"].values.astype(float)
         l = grp["low"].values.astype(float)
@@ -183,7 +187,7 @@ def compute_rsrs_per_stock(
 def compute_momentum(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     """Per-stock 20d return (momentum)."""
     result = []
-    for sym, grp in df.groupby("symbol"):
+    for _sym, grp in df.groupby("symbol"):
         grp = grp.sort_values("date").reset_index(drop=True)
         grp["momentum"] = grp["close"].pct_change(window)
         result.append(grp[["date", "symbol", "momentum"]])
@@ -193,7 +197,7 @@ def compute_momentum(df: pd.DataFrame, window: int = 20) -> pd.DataFrame:
 def compute_next_returns(df: pd.DataFrame) -> pd.DataFrame:
     """Per-stock forward 1d return."""
     result = []
-    for sym, grp in df.groupby("symbol"):
+    for _sym, grp in df.groupby("symbol"):
         grp = grp.sort_values("date").reset_index(drop=True)
         grp["ret_t1"] = grp["close"].pct_change().shift(-1)
         result.append(grp[["date", "symbol", "ret_t1"]])
@@ -274,13 +278,13 @@ def evaluate_signals(
         "std_ic": round(std_ic, 6),
         "ic_ir": round(ir_val, 4),
         "ic_pos_pct": round((ic_clean > 0).mean(), 4),
-        "avg_long_pct": round(
-            (signals.sum(axis=1) / signals.shape[1]).mean() * 100, 2
-        ),
+        "avg_long_pct": round((signals.sum(axis=1) / signals.shape[1]).mean() * 100, 2),
     }
 
 
-def run_period(label: str, start: str, end: str, warmup: str, symbols: list[str]) -> dict:
+def run_period(
+    label: str, start: str, end: str, warmup: str, symbols: list[str]
+) -> dict:
     """Run full B0-4 evaluation for one period."""
     log.info("Loading data %s → %s (%s)", start, end, label)
     raw = load_market_data_for_symbols(symbols, warmup, end)
@@ -288,7 +292,9 @@ def run_period(label: str, start: str, end: str, warmup: str, symbols: list[str]
         return {"label": label, "error": "no data"}
 
     # Filter to period + warmup
-    raw_period = raw[(raw["date"] >= pd.to_datetime(start)) & (raw["date"] <= pd.to_datetime(end))]
+    raw_period = raw[
+        (raw["date"] >= pd.to_datetime(start)) & (raw["date"] <= pd.to_datetime(end))
+    ]
     raw_warmup = raw[raw["date"] >= pd.to_datetime(warmup)]
 
     log.info("  Rows: %d, Symbols: %d", len(raw_warmup), raw_warmup["symbol"].nunique())
@@ -333,15 +339,17 @@ def run_period(label: str, start: str, end: str, warmup: str, symbols: list[str]
         top_syms = mom_row[eligible].sort_values(ascending=False).head(n_top).index
         sig2.loc[dt, top_syms] = 1
 
-    log.info("  Signal 1 avg long: %.2f%%", (sig1.sum(axis=1) / sig1.shape[1]).mean() * 100)
-    log.info("  Signal 2 avg long: %.2f%%", (sig2.sum(axis=1) / sig2.shape[1]).mean() * 100)
+    log.info(
+        "  Signal 1 avg long: %.2f%%", (sig1.sum(axis=1) / sig1.shape[1]).mean() * 100
+    )
+    log.info(
+        "  Signal 2 avg long: %.2f%%", (sig2.sum(axis=1) / sig2.shape[1]).mean() * 100
+    )
 
     r1 = evaluate_signals(sig1, ret_p, "single_stage_RSRS")
     r2 = evaluate_signals(sig2, ret_p, "two_stage_RSRSxMOM")
     # Improvements
-    r2["improvement_sharpe"] = round(
-        r2["sharpe_ls"] - r1["sharpe_ls"], 4
-    )
+    r2["improvement_sharpe"] = round(r2["sharpe_ls"] - r1["sharpe_ls"], 4)
     r2["improvement_ic"] = round(r2["mean_ic"] - r1["mean_ic"], 6)
     r2["improvement_icir"] = round(r2["ic_ir"] - r1["ic_ir"], 4)
     return {"label": label, **r1, "two_stage": r2}
@@ -368,7 +376,7 @@ def main():
     print(f"\nUniverse: {len(symbols)} stocks")
     print(f"RSRS: OLS(high~low, {RSR_WINDOW}d), slope×R², z-score({ZSCORE_WINDOW}d)")
     print(f"RSRS entry: z >= {RSRS_ENTRY_THRESH}")
-    print(f"Momentum: {MOM_WINDOW}d return, top {TOP_K_PCT*100:.0f}% of passers")
+    print(f"Momentum: {MOM_WINDOW}d return, top {TOP_K_PCT * 100:.0f}% of passers")
     print()
 
     header_fmt = "{:<16s} {:>10s} {:>12s} {:>12s} {:>12s} {:>12s} {:>12s}"
@@ -380,40 +388,58 @@ def main():
             continue
 
         print(f"\n── {res['label']} ({res['n_dates']} trading days) ──")
-        print(header_fmt.format("Signal", "Sharpe(LS)", "Mean IC", "IC IR", "IC Pos%", "Avg Long%", "Mean LS%"))
+        print(
+            header_fmt.format(
+                "Signal",
+                "Sharpe(LS)",
+                "Mean IC",
+                "IC IR",
+                "IC Pos%",
+                "Avg Long%",
+                "Mean LS%",
+            )
+        )
         t1 = res
-        print(row_fmt.format(
-            t1["label"], f"{t1['sharpe_ls']:.2f}",
-            t1["mean_ic"], t1["ic_ir"], t1["ic_pos_pct"],
-            t1["avg_long_pct"], t1["mean_daily_ls"],
-        ))
+        print(
+            row_fmt.format(
+                t1["label"],
+                f"{t1['sharpe_ls']:.2f}",
+                t1["mean_ic"],
+                t1["ic_ir"],
+                t1["ic_pos_pct"],
+                t1["avg_long_pct"],
+                t1["mean_daily_ls"],
+            )
+        )
         t2 = res["two_stage"]
-        print(row_fmt.format(
-            t2["label"], f"{t2['sharpe_ls']:.2f}",
-            t2["mean_ic"], t2["ic_ir"], t2["ic_pos_pct"],
-            t2["avg_long_pct"], t2["mean_daily_ls"],
-        ))
-        print(f"  └─ Improvement: Sharpe={t2['improvement_sharpe']:+.4f}, "
-              f"IC={t2['improvement_ic']:+.6f}, IC_IR={t2['improvement_icir']:+.4f}")
+        print(
+            row_fmt.format(
+                t2["label"],
+                f"{t2['sharpe_ls']:.2f}",
+                t2["mean_ic"],
+                t2["ic_ir"],
+                t2["ic_pos_pct"],
+                t2["avg_long_pct"],
+                t2["mean_daily_ls"],
+            )
+        )
+        print(
+            f"  └─ Improvement: Sharpe={t2['improvement_sharpe']:+.4f}, "
+            f"IC={t2['improvement_ic']:+.6f}, IC_IR={t2['improvement_icir']:+.4f}"
+        )
 
     # Summary
     print("\n" + "=" * 72)
     print("OVERALL ANSWER")
     print("=" * 72)
     sharpe_deltas = [
-        r["two_stage"]["improvement_sharpe"]
-        for r in all_results
-        if "error" not in r
+        r["two_stage"]["improvement_sharpe"] for r in all_results if "error" not in r
     ]
     ic_deltas = [
-        r["two_stage"]["improvement_ic"]
-        for r in all_results
-        if "error" not in r
+        r["two_stage"]["improvement_ic"] for r in all_results if "error" not in r
     ]
     icir_deltas = [
-        r["two_stage"]["improvement_icir"]
-        for r in all_results
-        if "error" not in r
+        r["two_stage"]["improvement_icir"] for r in all_results if "error" not in r
     ]
 
     if sharpe_deltas:
@@ -430,7 +456,9 @@ def main():
         elif mean_ic_delta > 0:
             print("\n  △ Two-stage improves IC but Sharpe is mixed.")
         else:
-            print("\n  ✗ Two-stage gate does NOT improve. Recommend single-stage RSRS only.")
+            print(
+                "\n  ✗ Two-stage gate does NOT improve. Recommend single-stage RSRS only."
+            )
 
     print("\nDone.")
 

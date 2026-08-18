@@ -6,14 +6,18 @@ Verifies:
 3. ic_ir_v2 still works (delegates to QualityGate)
 4. equal weights unchanged
 """
+
 import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.multi_factor import multi_factor_backtest, _ic_ir_weights_v2
+from analysis_v2.backtesting.multi_factor import (
+    multi_factor_backtest,
+    _ic_ir_weights_v2,
+)
 from analysis_v2.backtesting.weights import equal_weights
 
-from tests.vectorbt_support import requires_vectorbt
+from tests.optional_deps import requires_vectorbt
 
 
 def _make_synthetic_factors(
@@ -25,8 +29,10 @@ def _make_synthetic_factors(
     cols = [f"S{i:04d}.SZ" for i in range(n_symbols)]
 
     close = pd.DataFrame(
-        np.exp(np.cumsum(rng.normal(0.0005, 0.015, (n_dates, n_symbols)), axis=0)) * 10.0,
-        index=idx, columns=cols,
+        np.exp(np.cumsum(rng.normal(0.0005, 0.015, (n_dates, n_symbols)), axis=0))
+        * 10.0,
+        index=idx,
+        columns=cols,
     )
 
     # Build simple OHLCV: the validation checks for MultiIndex column structure
@@ -36,8 +42,10 @@ def _make_synthetic_factors(
     # 3 synthetic factors
     f1 = pd.DataFrame(rng.normal(0, 1, (n_dates, n_symbols)), index=idx, columns=cols)
     f2 = pd.DataFrame(
-        np.tile(np.linspace(-1, 1, n_symbols), (n_dates, 1)) + rng.normal(0, 0.5, (n_dates, n_symbols)),
-        index=idx, columns=cols,
+        np.tile(np.linspace(-1, 1, n_symbols), (n_dates, 1))
+        + rng.normal(0, 0.5, (n_dates, n_symbols)),
+        index=idx,
+        columns=cols,
     )
     f3 = pd.DataFrame(rng.uniform(-1, 1, (n_dates, n_symbols)), index=idx, columns=cols)
 
@@ -52,12 +60,18 @@ class TestMultiFactorICIRWeights:
     def test_ic_ir_weights_differ_from_equal(self):
         ohlcv, factors = _make_synthetic_factors(n_dates=126, n_symbols=30)
         r_equal = multi_factor_backtest(
-            ohlcv=ohlcv, factors=factors, factor_names=["f1", "f2", "f3"],
-            weight_scheme="equal", direction="long",
+            ohlcv=ohlcv,
+            factors=factors,
+            factor_names=["f1", "f2", "f3"],
+            weight_scheme="equal",
+            direction="long",
         )
         r_icir = multi_factor_backtest(
-            ohlcv=ohlcv, factors=factors, factor_names=["f1", "f2", "f3"],
-            weight_scheme="ic_ir", direction="long",
+            ohlcv=ohlcv,
+            factors=factors,
+            factor_names=["f1", "f2", "f3"],
+            weight_scheme="ic_ir",
+            direction="long",
         )
         # Both should run without error
         assert r_equal is not None
@@ -65,9 +79,12 @@ class TestMultiFactorICIRWeights:
 
     def test_ic_ir_does_not_crash_with_bad_data(self):
         ohlcv, factors = _make_synthetic_factors(n_dates=60, n_symbols=10)
-        factors["nan_factor"] = pd.DataFrame(np.nan, index=ohlcv.index, columns=ohlcv.columns)
+        factors["nan_factor"] = pd.DataFrame(
+            np.nan, index=ohlcv.index, columns=ohlcv.columns
+        )
         r = multi_factor_backtest(
-            ohlcv=ohlcv, factors=factors,
+            ohlcv=ohlcv,
+            factors=factors,
             factor_names=["f1", "nan_factor"],
             weight_scheme="ic_ir",
         )
@@ -75,8 +92,9 @@ class TestMultiFactorICIRWeights:
 
     def test_ic_ir_produces_valid_scores(self):
         """Internal check: weights should be > 0 and sum to 1."""
-        ohlcv, factors = _make_synthetic_factors(n_dates=252, n_symbols=50)
+        _ohlcv, factors = _make_synthetic_factors(n_dates=252, n_symbols=50)
         from analysis_v2.backtesting.weights import normalize_weight_scores
+
         normalized = {}
         for name, f in factors.items():
             mean = f.mean()
@@ -106,14 +124,19 @@ class TestMultiFactorEdgeCases:
     def test_empty_factors(self):
         ohlcv, _ = _make_synthetic_factors(n_dates=60, n_symbols=10)
         r = multi_factor_backtest(
-            ohlcv=ohlcv, factors={}, factor_names=[], weight_scheme="equal",
+            ohlcv=ohlcv,
+            factors={},
+            factor_names=[],
+            weight_scheme="equal",
         )
         assert r.total_return == 0.0
 
     def test_single_factor_works(self):
         ohlcv, factors = _make_synthetic_factors(n_dates=60, n_symbols=10)
         r = multi_factor_backtest(
-            ohlcv=ohlcv, factors=factors, factor_names=["f1"],
+            ohlcv=ohlcv,
+            factors=factors,
+            factor_names=["f1"],
             weight_scheme="ic_ir",
         )
         assert r is not None
@@ -122,7 +145,8 @@ class TestMultiFactorEdgeCases:
         ohlcv, factors = _make_synthetic_factors(n_dates=126, n_symbols=30)
         for scheme in ["equal", "ic_ir"]:
             r = multi_factor_backtest(
-                ohlcv=ohlcv, factors=factors,
+                ohlcv=ohlcv,
+                factors=factors,
                 factor_names=["f1", "f2", "f3"],
                 weight_scheme=scheme,
             )
@@ -132,7 +156,8 @@ class TestMultiFactorEdgeCases:
         """When EVAL_AVAILABLE=False, ic_ir_v2 should fall back to equal."""
         ohlcv, factors = _make_synthetic_factors(n_dates=126, n_symbols=30)
         r = multi_factor_backtest(
-            ohlcv=ohlcv, factors=factors,
+            ohlcv=ohlcv,
+            factors=factors,
             factor_names=["f1", "f2", "f3"],
             weight_scheme="ic_ir_v2",
         )

@@ -13,6 +13,7 @@
 
 输出: data_cache/temp/evaluation/market_analysis/deeper_pattern_*.csv + report.md
 """
+
 from __future__ import annotations
 
 import json
@@ -29,22 +30,48 @@ OUTPUT_DIR = Path("data_cache/temp/evaluation/market_analysis")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 TECH_DIMS = ["Defense", "Alpha", "SMB", "Theme", "Activity", "Oscillator"]
-FIN_DIMS = ["Growth", "Leverage", "Accounting", "Liquidity", "Efficiency", "CashFlow", "Analyst"]
+FIN_DIMS = [
+    "Growth",
+    "Leverage",
+    "Accounting",
+    "Liquidity",
+    "Efficiency",
+    "CashFlow",
+    "Analyst",
+]
 ALL_DIMS = TECH_DIMS + FIN_DIMS
 
 CN_MAP = {
-    "Defense": "防御底仓", "Alpha": "进攻Alpha", "SMB": "小盘SMB",
-    "Theme": "短线题材", "Activity": "交易活跃", "Oscillator": "技术摆动",
-    "Growth": "成长性", "Leverage": "杠杆风险", "Accounting": "会计质量",
-    "Liquidity": "流动性偿债", "Efficiency": "运营效率", "CashFlow": "现金流质量",
+    "Defense": "防御底仓",
+    "Alpha": "进攻Alpha",
+    "SMB": "小盘SMB",
+    "Theme": "短线题材",
+    "Activity": "交易活跃",
+    "Oscillator": "技术摆动",
+    "Growth": "成长性",
+    "Leverage": "杠杆风险",
+    "Accounting": "会计质量",
+    "Liquidity": "流动性偿债",
+    "Efficiency": "运营效率",
+    "CashFlow": "现金流质量",
     "Analyst": "分析师预期",
 }
 EN_MAP = {v: k for k, v in CN_MAP.items()}
 
 DIM_CATEGORY = {
-    "Defense": "技术", "Alpha": "技术", "SMB": "技术", "Theme": "技术", "Activity": "技术", "Oscillator": "技术",
-    "Growth": "基本面", "Leverage": "基本面", "Accounting": "基本面", "Liquidity": "基本面",
-    "Efficiency": "基本面", "CashFlow": "基本面", "Analyst": "基本面",
+    "Defense": "技术",
+    "Alpha": "技术",
+    "SMB": "技术",
+    "Theme": "技术",
+    "Activity": "技术",
+    "Oscillator": "技术",
+    "Growth": "基本面",
+    "Leverage": "基本面",
+    "Accounting": "基本面",
+    "Liquidity": "基本面",
+    "Efficiency": "基本面",
+    "CashFlow": "基本面",
+    "Analyst": "基本面",
 }
 
 
@@ -70,6 +97,7 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame]:
 # Phase 1 — 年度分拆（Year-by-Year Alpha）
 # ═══════════════════════════════════════════════════════════════
 
+
 def phase1_yearly_breakdown(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
     print("\n═══ Phase 1: 年度分拆 ═══")
 
@@ -89,7 +117,7 @@ def phase1_yearly_breakdown(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
         for d in ALL_DIMS:
             v = yearly.loc[yr, d]
             if not pd.isna(v) and counts[d] > 50:
-                line += f"{v*10000:>+8.1f}"
+                line += f"{v * 10000:>+8.1f}"
             else:
                 line += "    N/A  "
         print(line)
@@ -113,12 +141,26 @@ def phase1_yearly_breakdown(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
 
     print("\n  1c — 每年正alpha维度列表:")
     for yr in sorted(yearly.index):
-        pos_dims = [d for d in ALL_DIMS if not pd.isna(yearly.loc[yr, d]) and yearly.loc[yr, d] > 0
-                    and yearly_counts.loc[yr, d] > 50]
-        neg_dims = [d for d in ALL_DIMS if not pd.isna(yearly.loc[yr, d]) and yearly.loc[yr, d] < 0
-                    and yearly_counts.loc[yr, d] > 50]
-        pos_str = ", ".join(f"{d}(+{yearly.loc[yr,d]*10000:.0f}bp)" for d in pos_dims[:6])
-        neg_str = ", ".join(f"{d}({yearly.loc[yr,d]*10000:.0f}bp)" for d in neg_dims[:3])
+        pos_dims = [
+            d
+            for d in ALL_DIMS
+            if not pd.isna(yearly.loc[yr, d])
+            and yearly.loc[yr, d] > 0
+            and yearly_counts.loc[yr, d] > 50
+        ]
+        neg_dims = [
+            d
+            for d in ALL_DIMS
+            if not pd.isna(yearly.loc[yr, d])
+            and yearly.loc[yr, d] < 0
+            and yearly_counts.loc[yr, d] > 50
+        ]
+        pos_str = ", ".join(
+            f"{d}(+{yearly.loc[yr, d] * 10000:.0f}bp)" for d in pos_dims[:6]
+        )
+        neg_str = ", ".join(
+            f"{d}({yearly.loc[yr, d] * 10000:.0f}bp)" for d in neg_dims[:3]
+        )
         print(f"    {yr}: 正={pos_str}" + (f" | 负={neg_str}" if neg_dims else ""))
 
     return {"yearly_mean": yearly, "yearly_pos_ratio": yearly_pos}
@@ -127,6 +169,7 @@ def phase1_yearly_breakdown(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
 # ═══════════════════════════════════════════════════════════════
 # Phase 2 — PCA 因子降维
 # ═══════════════════════════════════════════════════════════════
+
 
 def phase2_pca_analysis(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
     print("\n═══ Phase 2: PCA 降维 ═══")
@@ -139,39 +182,41 @@ def phase2_pca_analysis(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
 
     avail_dims = [d for d in ALL_DIMS if monthly[d].notna().sum() >= 60]
     if len(avail_dims) < 4:
-        print(f'  W Only {len(avail_dims)} dims with data, skipping PCA')
+        print(f"  W Only {len(avail_dims)} dims with data, skipping PCA")
         return {}
     m = monthly[avail_dims].dropna()
     if len(m) < 30:
-        print(f'  W Only {len(m)} complete months, skipping PCA')
+        print(f"  W Only {len(m)} complete months, skipping PCA")
         return {}
 
     scaler = StandardScaler()
     m_scaled = scaler.fit_transform(m.values)
     col_names = list(m.columns)
-    print(f'  Using {len(col_names)} dims, {len(m)} months')
+    print(f"  Using {len(col_names)} dims, {len(m)} months")
 
     pca = PCA()
     pca.fit(m_scaled)
 
     cum_var = np.cumsum(pca.explained_variance_ratio_)
     print("\n  2a — 方差解释率:")
-    for i, (ev, cv) in enumerate(zip(pca.explained_variance_ratio_, cum_var)):
+    for i, (ev, cv) in enumerate(zip(pca.explained_variance_ratio_, cum_var, strict=False)):
         n_c = i + 1
         label = f" ({n_c}PCs=50%)" if abs(cv - 0.5) < 0.06 else ""
         label += f" ({n_c}PCs=70%)" if abs(cv - 0.7) < 0.06 else ""
         label += f" ({n_c}PCs=90%)" if abs(cv - 0.9) < 0.06 else ""
-        print(f"    PC{i+1}: {ev*100:.1f}% 累积: {cv*100:.1f}%{label}")
+        print(f"    PC{i + 1}: {ev * 100:.1f}% 累积: {cv * 100:.1f}%{label}")
 
     n_50 = int(np.searchsorted(cum_var, 0.50) + 1)
     n_70 = int(np.searchsorted(cum_var, 0.70) + 1)
     n_90 = int(np.searchsorted(cum_var, 0.90) + 1)
-    print(f"    -> {n_50} PCs explain 50%, {n_70} PCs explain 70%, {n_90} PCs explain 90%")
+    print(
+        f"    -> {n_50} PCs explain 50%, {n_70} PCs explain 70%, {n_90} PCs explain 90%"
+    )
 
     loadings = pd.DataFrame(
-        pca.components_.T[:, :min(5, len(pca.components_.T))],
+        pca.components_.T[:, : min(5, len(pca.components_.T))],
         index=col_names,
-        columns=[f"PC{i+1}" for i in range(min(5, len(pca.components_.T)))],
+        columns=[f"PC{i + 1}" for i in range(min(5, len(pca.components_.T)))],
     )
     print("\n  2b — Top loadings per PC:")
     for pc in loadings.columns:
@@ -180,12 +225,16 @@ def phase2_pca_analysis(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
         print(f"    {pc}: {', '.join(signs)}")
 
     n_components_recommend = min(n_70, 8)
-    print(f"\n  2c — 推荐降维: {n_components_recommend} 个主成分覆盖 {cum_var[n_components_recommend-1]*100:.1f}% 方差")
+    print(
+        f"\n  2c — 推荐降维: {n_components_recommend} 个主成分覆盖 {cum_var[n_components_recommend - 1] * 100:.1f}% 方差"
+    )
 
     return {
         "explained_var": list(pca.explained_variance_ratio_),
         "cum_var": [float(x) for x in cum_var],
-        "n_50": int(n_50), "n_70": int(n_70), "n_90": int(n_90),
+        "n_50": int(n_50),
+        "n_70": int(n_70),
+        "n_90": int(n_90),
         "loadings": loadings,
         "n_components_recommend": n_components_recommend,
         "n_samples": len(m),
@@ -195,6 +244,7 @@ def phase2_pca_analysis(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
 # ═══════════════════════════════════════════════════════════════
 # Phase 3 — 层次聚类
 # ═══════════════════════════════════════════════════════════════
+
 
 def phase3_dimension_clustering(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
     print("\n═══ Phase 3: 维度聚类 ═══")
@@ -206,13 +256,13 @@ def phase3_dimension_clustering(daily: pd.DataFrame, monthly: pd.DataFrame) -> d
 
     avail_dims = [d for d in ALL_DIMS if monthly[d].notna().sum() >= 60]
     if len(avail_dims) < 4:
-        print(f'  W Only {len(avail_dims)} dims with data')
+        print(f"  W Only {len(avail_dims)} dims with data")
         return {}
     m = monthly[avail_dims].dropna()
     if len(m) < 20:
-        print(f'  W Only {len(m)} complete months')
+        print(f"  W Only {len(m)} complete months")
         return {}
-    print(f'  Using {len(avail_dims)} dims, {len(m)} months')
+    print(f"  Using {len(avail_dims)} dims, {len(m)} months")
 
     corr = m.corr()
     corr_dist = 1 - corr.abs()
@@ -233,7 +283,7 @@ def phase3_dimension_clustering(daily: pd.DataFrame, monthly: pd.DataFrame) -> d
 
     high_pairs = []
     for i, d1 in enumerate(avail_dims):
-        for d2 in avail_dims[i + 1:]:
+        for d2 in avail_dims[i + 1 :]:
             if d1 in corr.columns and d2 in corr.columns:
                 r = corr.loc[d1, d2]
                 if not pd.isna(r) and abs(r) > 0.5:
@@ -256,7 +306,7 @@ def phase3_dimension_clustering(daily: pd.DataFrame, monthly: pd.DataFrame) -> d
     intra_corrs = []
     inter_corrs = []
     for i, d1 in enumerate(avail_dims):
-        for d2 in avail_dims[i + 1:]:
+        for d2 in avail_dims[i + 1 :]:
             if d1 in corr.columns and d2 in corr.columns:
                 r = corr.loc[d1, d2]
                 if pd.isna(r):
@@ -269,9 +319,13 @@ def phase3_dimension_clustering(daily: pd.DataFrame, monthly: pd.DataFrame) -> d
                     inter_corrs.append(r)
 
     if intra_corrs:
-        print(f"\n    组内平均相关: {np.mean(intra_corrs):.3f} (范围 {min(intra_corrs):.3f}~{max(intra_corrs):.3f})")
+        print(
+            f"\n    组内平均相关: {np.mean(intra_corrs):.3f} (范围 {min(intra_corrs):.3f}~{max(intra_corrs):.3f})"
+        )
     if inter_corrs:
-        print(f"    组间平均相关: {np.mean(inter_corrs):.3f} (范围 {min(inter_corrs):.3f}~{max(inter_corrs):.3f})")
+        print(
+            f"    组间平均相关: {np.mean(inter_corrs):.3f} (范围 {min(inter_corrs):.3f}~{max(inter_corrs):.3f})"
+        )
 
     return {
         "clusters": {k: v for k, v in cluster_map.items()},
@@ -283,6 +337,7 @@ def phase3_dimension_clustering(daily: pd.DataFrame, monthly: pd.DataFrame) -> d
 # Phase 4 — 周期持续性
 # ═══════════════════════════════════════════════════════════════
 
+
 def phase4_cycle_analysis(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
     print("\n═══ Phase 4: 周期持续性 ═══")
 
@@ -290,8 +345,14 @@ def phase4_cycle_analysis(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
     for dim in ALL_DIMS:
         s = daily[dim].dropna()
         if len(s) < 100:
-            cycle_stats[dim] = {"pos_runs": 0, "neg_runs": 0, "avg_pos_run_days": 0,
-                                "avg_neg_run_days": 0, "max_pos_run_days": 0, "max_neg_run_days": 0}
+            cycle_stats[dim] = {
+                "pos_runs": 0,
+                "neg_runs": 0,
+                "avg_pos_run_days": 0,
+                "avg_neg_run_days": 0,
+                "max_pos_run_days": 0,
+                "max_neg_run_days": 0,
+            }
             continue
 
         pos = (s > 0).astype(int)
@@ -319,14 +380,18 @@ def phase4_cycle_analysis(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
         }
 
     print("  4a — 持续周期统计 (日均):")
-    print(f"  {'dim':<12s} {'pos':>6s} {'neg':>6s} {'avg+':>8s} {'avg-':>8s} {'max+':>8s} {'max-':>8s} {'+/':>8s}")
+    print(
+        f"  {'dim':<12s} {'pos':>6s} {'neg':>6s} {'avg+':>8s} {'avg-':>8s} {'max+':>8s} {'max-':>8s} {'+/':>8s}"
+    )
     print("  " + "-" * 66)
     for dim in ALL_DIMS:
         cs = cycle_stats[dim]
-        print(f"  {dim:<12s} {cs['pos_runs']:>6d} {cs['neg_runs']:>6d} "
-              f"{cs['avg_pos_run_days']:>7.1f} {cs['avg_neg_run_days']:>7.1f} "
-              f"{cs['max_pos_run_days']:>7d} {cs['max_neg_run_days']:>7d} "
-              f"{cs['pos_neg_ratio']:>7.2f}")
+        print(
+            f"  {dim:<12s} {cs['pos_runs']:>6d} {cs['neg_runs']:>6d} "
+            f"{cs['avg_pos_run_days']:>7.1f} {cs['avg_neg_run_days']:>7.1f} "
+            f"{cs['max_pos_run_days']:>7d} {cs['max_neg_run_days']:>7d} "
+            f"{cs['pos_neg_ratio']:>7.2f}"
+        )
 
     return {"cycle_stats": cycle_stats}
 
@@ -335,14 +400,15 @@ def phase4_cycle_analysis(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
 # Phase 5 — Analyst 深度调查
 # ═══════════════════════════════════════════════════════════════
 
+
 def phase5_analyst_investigation(daily: pd.DataFrame) -> dict:
     print("\n═══ Phase 5: Analyst 深度调查 ═══")
     from scipy.stats import ttest_1samp as ttest
 
     s = daily["Analyst"].dropna()
-    print(f"  总样本: {len(s)} 天 ({len(s)/len(daily)*100:.1f}%)")
-    print(f"  均值: {s.mean()*10000:+.2f} bp")
-    print(f"  标准差: {s.std()*10000:.2f} bp")
+    print(f"  总样本: {len(s)} 天 ({len(s) / len(daily) * 100:.1f}%)")
+    print(f"  均值: {s.mean() * 10000:+.2f} bp")
+    print(f"  标准差: {s.std() * 10000:.2f} bp")
 
     analyst_dates = daily.loc[daily["Analyst"].notna(), "date"]
     print(f"  数据跨度: {analyst_dates.min().date()} -> {analyst_dates.max().date()}")
@@ -364,22 +430,30 @@ def phase5_analyst_investigation(daily: pd.DataFrame) -> dict:
         win_pos = (win30 > 0).mean()
         print(f"    30日滚动均正值率: {win_pos:.0%}")
         win30_pos_mask = (win30 > 0).astype(int)
-        win30_pos_runs = win30_pos_mask.groupby(
-            (win30_pos_mask != win30_pos_mask.shift()).cumsum()
-        ).sum().tolist()
+        win30_pos_runs = (
+            win30_pos_mask.groupby((win30_pos_mask != win30_pos_mask.shift()).cumsum())
+            .sum()
+            .tolist()
+        )
         max_pos_run = max(win30_pos_runs) if win30_pos_runs else 0
         print(f"    最长连续正30d窗口: {max_pos_run} 个 ({max_pos_run * 30} 天)")
     except Exception:
         pass
 
     rng = np.random.default_rng(42)
-    simulated_samples = rng.choice(with_analyst.values, size=min(len(with_analyst) * 3, 3000), replace=True)
+    simulated_samples = rng.choice(
+        with_analyst.values, size=min(len(with_analyst) * 3, 3000), replace=True
+    )
     t_sim, p_sim = ttest(simulated_samples, 0)
-    print(f"\n  5c — 模拟 (3x data): n={len(simulated_samples)}, t={t_sim:.3f}, p={p_sim:.4f}")
+    print(
+        f"\n  5c — 模拟 (3x data): n={len(simulated_samples)}, t={t_sim:.3f}, p={p_sim:.4f}"
+    )
     sig3 = "显著" if p_sim < 0.05 else ("弱显著" if p_sim < 0.10 else "不显著")
     print(f"    -> {sig3}")
 
-    simulated_10x = rng.choice(with_analyst.values, size=min(len(with_analyst) * 10, 10000), replace=True)
+    simulated_10x = rng.choice(
+        with_analyst.values, size=min(len(with_analyst) * 10, 10000), replace=True
+    )
     t_10x, p_10x = ttest(simulated_10x, 0)
     print(f"    模拟 (10x data): n={len(simulated_10x)}, t={t_10x:.3f}, p={p_10x:.4f}")
     sig10 = "显著" if p_10x < 0.05 else ("弱显著" if p_10x < 0.10 else "不显著")
@@ -397,7 +471,11 @@ def phase5_analyst_investigation(daily: pd.DataFrame) -> dict:
     for d, r in sorted(analyst_corr.items(), key=lambda x: -abs(x[1])):
         print(f"    Analyst x {d}: r={r:+.3f}")
 
-    verdict = "数据过稀疏 (286d/6yr), 即使3x/10x也难达显著性" if p_sim >= 0.05 else "数据稀疏但扩大可能有效"
+    verdict = (
+        "数据过稀疏 (286d/6yr), 即使3x/10x也难达显著性"
+        if p_sim >= 0.05
+        else "数据稀疏但扩大可能有效"
+    )
     print(f"\n  -> {verdict}")
 
     return {
@@ -415,6 +493,7 @@ def phase5_analyst_investigation(daily: pd.DataFrame) -> dict:
 # Phase 6 — 季度/半年周期
 # ═══════════════════════════════════════════════════════════════
 
+
 def phase6_seasonal(daily: pd.DataFrame) -> dict:
     print("\n═══ Phase 6: 季度/半年周期 ═══")
 
@@ -428,7 +507,7 @@ def phase6_seasonal(daily: pd.DataFrame) -> dict:
         vals = []
         for q in range(1, 5):
             v = q_mean.loc[q, dim] if q in q_mean.index else np.nan
-            vals.append(f"{v*10000:>+8.1f}" if not pd.isna(v) else "    N/A ")
+            vals.append(f"{v * 10000:>+8.1f}" if not pd.isna(v) else "    N/A ")
         print(f"  {dim:<12s} " + " ".join(vals))
 
     h_mean = daily.groupby("half")[ALL_DIMS].mean()
@@ -440,8 +519,8 @@ def phase6_seasonal(daily: pd.DataFrame) -> dict:
         h2 = h_mean.loc["H2", dim] if "H2" in h_mean.index else np.nan
         if not pd.isna(h1):
             diff = (h2 - h1) if not pd.isna(h2) else np.nan
-            diff_s = f"{diff*10000:>+9.1f}" if not pd.isna(diff) else "    N/A  "
-            print(f"  {dim:<12s} {h1*10000:>+9.1f} {h2*10000:>+9.1f} {diff_s}")
+            diff_s = f"{diff * 10000:>+9.1f}" if not pd.isna(diff) else "    N/A  "
+            print(f"  {dim:<12s} {h1 * 10000:>+9.1f} {h2 * 10000:>+9.1f} {diff_s}")
         else:
             print(f"  {dim:<12s}     N/A      N/A      N/A")
 
@@ -454,14 +533,21 @@ def phase6_seasonal(daily: pd.DataFrame) -> dict:
         jf = jan_feb[dim].mean()
         rt = rest[dim].mean()
         diff = (jf - rt) * 10000
-        print(f"  {dim:<12s} {jf*10000:>+9.1f} {rt*10000:>+9.1f} {diff:>+9.1f}")
+        print(f"  {dim:<12s} {jf * 10000:>+9.1f} {rt * 10000:>+9.1f} {diff:>+9.1f}")
 
-    return {"quarterly": q_mean, "spring_festival": {"jan_feb": jan_feb[ALL_DIMS].mean().to_dict(), "rest": rest[ALL_DIMS].mean().to_dict()}}
+    return {
+        "quarterly": q_mean,
+        "spring_festival": {
+            "jan_feb": jan_feb[ALL_DIMS].mean().to_dict(),
+            "rest": rest[ALL_DIMS].mean().to_dict(),
+        },
+    }
 
 
 # ═══════════════════════════════════════════════════════════════
 # Phase 7 — 因子轮动节奏
 # ═══════════════════════════════════════════════════════════════
+
 
 def phase7_factor_rotation(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
     print("\n═══ Phase 7: 因子轮动节奏 ═══")
@@ -488,7 +574,9 @@ def phase7_factor_rotation(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
         for d2 in ALL_DIMS:
             if d1 == d2:
                 continue
-            combined = pd.concat([daily[d1].shift(1), daily[d2]], axis=1, keys=["x", "y"]).dropna()
+            combined = pd.concat(
+                [daily[d1].shift(1), daily[d2]], axis=1, keys=["x", "y"]
+            ).dropna()
             if len(combined) > 100:
                 r = combined["x"].corr(combined["y"])
                 if not pd.isna(r) and abs(r) > 0.05:
@@ -506,7 +594,7 @@ def phase7_factor_rotation(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
         for ld, tg, r in strong_leads[:10]:
             print(f"    {ld}(t-1) -> {tg}(t): r={r:+.3f}")
         if len(strong_leads) > 10:
-            print(f"    ... 还有 {len(strong_leads)-10} 个")
+            print(f"    ... 还有 {len(strong_leads) - 10} 个")
     else:
         print("  无明显领先滞后关系")
 
@@ -516,6 +604,7 @@ def phase7_factor_rotation(daily: pd.DataFrame, monthly: pd.DataFrame) -> dict:
 # ═══════════════════════════════════════════════════════════════
 # 报告生成
 # ═══════════════════════════════════════════════════════════════
+
 
 def generate_supplement_report(results: dict) -> str:
     lines = []
@@ -540,8 +629,12 @@ def generate_supplement_report(results: dict) -> str:
     lines.append("# 10年维度 Alpha 深层规律性分析补遗（2014-2026）")
     lines.append("")
     lines.append(f"**生成时间**: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}")
-    lines.append("**数据**: merged_daily_alpha.csv (2975天, 12.3年技术维度, 6.3年基本面维度)")
-    lines.append("**方法**: 年度分拆 -> PCA降维 -> 层次聚类 -> 周期持续性 -> Analyst专项 -> 季度周期 -> 因子轮动")
+    lines.append(
+        "**数据**: merged_daily_alpha.csv (2975天, 12.3年技术维度, 6.3年基本面维度)"
+    )
+    lines.append(
+        "**方法**: 年度分拆 -> PCA降维 -> 层次聚类 -> 周期持续性 -> Analyst专项 -> 季度周期 -> 因子轮动"
+    )
     hr()
 
     p1 = results.get("phase1", {})
@@ -551,25 +644,49 @@ def generate_supplement_report(results: dict) -> str:
         yp = p1["yearly_pos_ratio"]
         h3("每年正Alpha维度")
         for yr in sorted(yearly.index):
-            pos_dims = [d for d in ALL_DIMS if d in yearly.columns
-                        and not pd.isna(yearly.loc[yr, d]) and yearly.loc[yr, d] > 0]
+            pos_dims = [
+                d
+                for d in ALL_DIMS
+                if d in yearly.columns
+                and not pd.isna(yearly.loc[yr, d])
+                and yearly.loc[yr, d] > 0
+            ]
             if pos_dims:
                 top3 = sorted(pos_dims, key=lambda d: -yearly.loc[yr, d])[:3]
-                bot3 = sorted([d for d in ALL_DIMS if d in yearly.columns
-                              and not pd.isna(yearly.loc[yr, d]) and yearly.loc[yr, d] < 0
-                              and not pd.isna(yearly.loc[yr, d])],
-                              key=lambda d: yearly.loc[yr, d])[:3]
-                lines.append(f"- **{yr}**: 最佳={', '.join(f'{d}(+{yearly.loc[yr,d]*10000:.0f}bp)' for d in top3)}")
+                bot3 = sorted(
+                    [
+                        d
+                        for d in ALL_DIMS
+                        if d in yearly.columns
+                        and not pd.isna(yearly.loc[yr, d])
+                        and yearly.loc[yr, d] < 0
+                        and not pd.isna(yearly.loc[yr, d])
+                    ],
+                    key=lambda d: yearly.loc[yr, d],
+                )[:3]
+                lines.append(
+                    f"- **{yr}**: 最佳={', '.join(f'{d}(+{yearly.loc[yr, d] * 10000:.0f}bp)' for d in top3)}"
+                )
                 if bot3:
-                    lines.append(f"  - 最差: {', '.join(f'{d}({yearly.loc[yr,d]*10000:.0f}bp)' for d in bot3)}")
+                    lines.append(
+                        f"  - 最差: {', '.join(f'{d}({yearly.loc[yr, d] * 10000:.0f}bp)' for d in bot3)}"
+                    )
 
         h3("正Alpha点数 > 3/年 的维度")
         for dim in ALL_DIMS:
-            pos_years = [yr for yr in yearly.index if yr in yp.index
-                         and not pd.isna(yp.loc[yr, dim]) and yp.loc[yr, dim] > 0.5
-                         and dim in yearly.columns and not pd.isna(yearly.loc[yr, dim])]
+            pos_years = [
+                yr
+                for yr in yearly.index
+                if yr in yp.index
+                and not pd.isna(yp.loc[yr, dim])
+                and yp.loc[yr, dim] > 0.5
+                and dim in yearly.columns
+                and not pd.isna(yearly.loc[yr, dim])
+            ]
             if len(pos_years) >= 1:
-                lines.append(f"- **{dim}**: {len(pos_years)}/{len(yearly)}年正alpha过半 -> {', '.join(str(y) for y in pos_years)}")
+                lines.append(
+                    f"- **{dim}**: {len(pos_years)}/{len(yearly)}年正alpha过半 -> {', '.join(str(y) for y in pos_years)}"
+                )
     hr()
 
     pca = results.get("phase2", {})
@@ -588,9 +705,15 @@ def generate_supplement_report(results: dict) -> str:
         if loadings is not None:
             for pc in loadings.columns:
                 pc_idx = int(pc[2]) - 1
-                ev_pct = pca.get("explained_var", [0])[pc_idx] * 100 if pc_idx < len(pca.get("explained_var", [])) else 0
+                ev_pct = (
+                    pca.get("explained_var", [0])[pc_idx] * 100
+                    if pc_idx < len(pca.get("explained_var", []))
+                    else 0
+                )
                 top = loadings[pc].abs().sort_values(ascending=False).head(5)
-                top_items = [f"{idx}({loadings.loc[idx, pc]:+.2f})" for idx in top.index]
+                top_items = [
+                    f"{idx}({loadings.loc[idx, pc]:+.2f})" for idx in top.index
+                ]
                 lines.append(f"- **{pc}** ({ev_pct:.0f}%): {', '.join(top_items)}")
     hr()
 
@@ -618,14 +741,24 @@ def generate_supplement_report(results: dict) -> str:
         if cycles:
             h3("正Alpha持续能力")
             sorted_by_streak = sorted(
-                [(d, c["avg_pos_run_days"], c["avg_neg_run_days"], c["max_pos_run_days"])
-                 for d, c in cycles.items() if c.get("avg_pos_run_days", 0) > 0],
-                key=lambda x: -x[1]
+                [
+                    (
+                        d,
+                        c["avg_pos_run_days"],
+                        c["avg_neg_run_days"],
+                        c["max_pos_run_days"],
+                    )
+                    for d, c in cycles.items()
+                    if c.get("avg_pos_run_days", 0) > 0
+                ],
+                key=lambda x: -x[1],
             )
             lines.append("| 维度 | 平均正持续(天) | 平均负持续(天) | 最长正持续(天) |")
             lines.append("|------|:---------:|:---------:|:---------:|")
             for dim, avg_pos, avg_neg, max_pos in sorted_by_streak:
-                lines.append(f"| {dim} | {avg_pos:.1f} | {avg_neg:.1f} | {max_pos:.0f} |")
+                lines.append(
+                    f"| {dim} | {avg_pos:.1f} | {avg_neg:.1f} | {max_pos:.0f} |"
+                )
         hr()
 
     p5 = results.get("phase5", {})
@@ -634,10 +767,14 @@ def generate_supplement_report(results: dict) -> str:
         p(f"数据量: {p5.get('n_samples', 0)} 天 (占总时间的19%)")
         p(f"均值: {p5.get('mean_bp', 0):+.2f} bp")
         p(f"真实 t-test p值: {p5.get('p_value', 1):.4f}")
-        p(f"3倍数据模拟 p值: {p5.get('sim_3x_p', 1):.4f} -> "
-          f"{'可能有效' if p5.get('sim_3x_p', 1) < 0.05 else '仍不显著'}")
-        p(f"10倍数据模拟 p值: {p5.get('sim_10x_p', 1):.4f} -> "
-          f"{'显著有效' if p5.get('sim_10x_p', 1) < 0.05 else '不显著'}")
+        p(
+            f"3倍数据模拟 p值: {p5.get('sim_3x_p', 1):.4f} -> "
+            f"{'可能有效' if p5.get('sim_3x_p', 1) < 0.05 else '仍不显著'}"
+        )
+        p(
+            f"10倍数据模拟 p值: {p5.get('sim_10x_p', 1):.4f} -> "
+            f"{'显著有效' if p5.get('sim_10x_p', 1) < 0.05 else '不显著'}"
+        )
         p(f"结论: {p5.get('verdict', 'N/A')}")
         corr = p5.get("corr_with_other", {})
         if corr:
@@ -652,14 +789,20 @@ def generate_supplement_report(results: dict) -> str:
         if quarter_effect is not None:
             h3("季度偏好")
             for dim in ALL_DIMS:
-                vals = [quarter_effect.loc[q, dim] for q in range(1, 5) if q in quarter_effect.index
-                        and not pd.isna(quarter_effect.loc[q, dim])]
+                vals = [
+                    quarter_effect.loc[q, dim]
+                    for q in range(1, 5)
+                    if q in quarter_effect.index
+                    and not pd.isna(quarter_effect.loc[q, dim])
+                ]
                 if vals:
                     best_q = int(np.argmax(vals) + 1)
                     worst_q = int(np.argmin(vals) + 1)
                     span = max(vals) - min(vals)
                     if span > 0.0005:
-                        lines.append(f"- **{dim}**: 最佳Q{best_q}, 最差Q{worst_q}, 极差{span*10000:.1f}bp")
+                        lines.append(
+                            f"- **{dim}**: 最佳Q{best_q}, 最差Q{worst_q}, 极差{span * 10000:.1f}bp"
+                        )
 
         spring = p6.get("spring_festival", {})
         if spring:
@@ -672,7 +815,9 @@ def generate_supplement_report(results: dict) -> str:
                         diff = float(jf[dim]) - float(rt[dim])
                         if abs(diff) * 10000 > 2:
                             direction = "春节>平时" if diff > 0 else "春节<平时"
-                            lines.append(f"- **{dim}**: 春节{diff*10000:+.1f}bp vs 全年({direction})")
+                            lines.append(
+                                f"- **{dim}**: 春节{diff * 10000:+.1f}bp vs 全年({direction})"
+                            )
         hr()
 
     p7 = results.get("phase7", {})
@@ -687,7 +832,9 @@ def generate_supplement_report(results: dict) -> str:
                 if dim in rot:
                     r = rot[dim]
                     rate = r["flip_rate"]
-                    char = "高频轮动" if rate > 0.5 else ("中性" if rate > 0.3 else "稳定")
+                    char = (
+                        "高频轮动" if rate > 0.5 else ("中性" if rate > 0.3 else "稳定")
+                    )
                     lines.append(f"| {dim} | {rate:.0%} | {char} |")
 
     hr()
@@ -701,6 +848,7 @@ def generate_supplement_report(results: dict) -> str:
 #   Main
 # ═══════════════════════════════════════════════════════════════
 
+
 def main():
     t0 = time.time()
     print("=" * 95)
@@ -709,7 +857,9 @@ def main():
 
     print("\nStep 0: 加载数据...")
     daily, monthly = load_data()
-    print(f"  日频: {len(daily)} 天 ({daily['date'].min().date()} -> {daily['date'].max().date()})")
+    print(
+        f"  日频: {len(daily)} 天 ({daily['date'].min().date()} -> {daily['date'].max().date()})"
+    )
     print(f"  月频: {len(monthly)} 月")
 
     results = {}

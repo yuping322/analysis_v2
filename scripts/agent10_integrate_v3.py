@@ -8,6 +8,7 @@
   5. 行业中性:      截面去行业均值 (申万一级 31 行业)
   6. 时序 OOS:     输出近 10 天 Top10 稳定性 + 等权组合收益 proxy
 """
+
 from __future__ import annotations
 
 import sys
@@ -50,16 +51,24 @@ GROUP_WEIGHTS = {"index": 1.0, "cluster": 1.0, "concept": 1.0}
 
 # 家族加权
 FAMILY_WEIGHTS = {
-    "momentum": 1.0, "value": 1.0, "growth": 1.0, "quality": 1.0,
-    "volatility": 1.0, "volume": 1.0, "leverage": 1.0,
-    "size": 0.5, "liquidity": 1.0, "per_share": 0.5, "cash_flow": 1.0,
+    "momentum": 1.0,
+    "value": 1.0,
+    "growth": 1.0,
+    "quality": 1.0,
+    "volatility": 1.0,
+    "volume": 1.0,
+    "leverage": 1.0,
+    "size": 0.5,
+    "liquidity": 1.0,
+    "per_share": 0.5,
+    "cash_flow": 1.0,
 }
 
 
 # ---------- 因子家族分类 (复用 v2 的正则) ----------
 import re
 
-from analysis_v2.cli_commands.factor.stock_cluster import FAMILY_REGEX  # noqa: E402
+from analysis_v2.cli_commands.factor.stock_cluster import FAMILY_REGEX
 
 
 def classify_factor(f: str) -> str:
@@ -75,7 +84,7 @@ def step1_load() -> tuple[pd.DataFrame, pd.DataFrame]:
     """返回 (score_z_wide, ic_wide), 都以 factor 为 index, agent 为列."""
     score_z = pd.DataFrame()
     ic = pd.DataFrame()
-    for agent_name, csv_name, dim_label, _ in AGENT_FILES:
+    for _agent_name, csv_name, dim_label, _ in AGENT_FILES:
         path = AGENTS_DIR / csv_name
         if not path.exists():
             continue
@@ -85,7 +94,9 @@ def step1_load() -> tuple[pd.DataFrame, pd.DataFrame]:
         s_raw = df.groupby("factor")[score_col].max()
         s_z = (s_raw - s_raw.mean()) / s_raw.std(ddof=0)
         s_z.name = dim_label
-        score_z = score_z.join(s_z, how="outer") if not score_z.empty else s_z.to_frame()
+        score_z = (
+            score_z.join(s_z, how="outer") if not score_z.empty else s_z.to_frame()
+        )
         # IC: 取该 agent 内的 ic_mean
         ic_s = df.groupby("factor")["ic_mean"].max()
         ic_s.name = dim_label
@@ -96,7 +107,9 @@ def step1_load() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 # ---------- Step 2: 维度独立化 + 共识 + IC 合并 ----------
-def step2_consensus(score_z: pd.DataFrame, ic: pd.DataFrame, min_groups: int) -> pd.DataFrame:
+def step2_consensus(
+    score_z: pd.DataFrame, ic: pd.DataFrame, min_groups: int
+) -> pd.DataFrame:
     """把 agent 归并为 3 个 group, 每个 group 内取 max(z_score), 然后 group 数 >= 阈值入选."""
     # 每个 group 内的 agent -> z-score 的 max
     group_to_dims = {"index": [], "cluster": [], "concept": []}
@@ -116,7 +129,9 @@ def step2_consensus(score_z: pd.DataFrame, ic: pd.DataFrame, min_groups: int) ->
 
     wide["n_dimensions"] = (wide > 0).sum(axis=1)
     consensus = wide[wide["n_dimensions"] >= min_groups].copy()
-    consensus["avg_z_score"] = consensus[["index", "cluster", "concept"]].replace(0, np.nan).mean(axis=1)
+    consensus["avg_z_score"] = (
+        consensus[["index", "cluster", "concept"]].replace(0, np.nan).mean(axis=1)
+    )
     consensus = consensus.sort_values("n_dimensions", ascending=False)
 
     # 合并 IC: 同样 group 化
@@ -227,12 +242,13 @@ def step5_pick(consensus: pd.DataFrame, date: str, min_dims: int) -> pd.DataFram
     print(f"  raw rows after basic filter: {len(df)}")
     mc_q30, mc_q70 = df["market_cap"].quantile([0.3, 0.7])
     df = df[(df["market_cap"] >= mc_q30) & (df["market_cap"] <= mc_q70)].copy()
-    print(f"  after mid-cap [{mc_q30/1e8:.1f}亿, {mc_q70/1e8:.1f}亿]: {len(df)}")
+    print(f"  after mid-cap [{mc_q30 / 1e8:.1f}亿, {mc_q70 / 1e8:.1f}亿]: {len(df)}")
 
     factor_cols = [f for f in consensus.index if f in df.columns]
     print(f"  core factors in data: {len(factor_cols)} / {len(consensus)}")
     if not factor_cols:
-        raise RuntimeError("no core factors")
+        msg = "no core factors"
+        raise RuntimeError(msg)
 
     # 行业中性化 + rank
     signed_ranks = pd.DataFrame(index=df.index)
@@ -263,10 +279,19 @@ def step5_pick(consensus: pd.DataFrame, date: str, min_dims: int) -> pd.DataFram
     n_above = (signed_ranks > median_per_col).sum(axis=1)
     df["n_core_factors_above_median"] = n_above.astype(int)
 
-    out = df[["instrument", "total_score", "top3_factors", "market_cap", "industry",
-              "n_core_factors_above_median"]].copy()
-    out = out.sort_values("total_score", ascending=False).head(30).reset_index(drop=True)
-    return out
+    out = df[
+        [
+            "instrument",
+            "total_score",
+            "top3_factors",
+            "market_cap",
+            "industry",
+            "n_core_factors_above_median",
+        ]
+    ].copy()
+    return (
+        out.sort_values("total_score", ascending=False).head(30).reset_index(drop=True)
+    )
 
 
 # ---------- Step 6: OOS 时序验证 ----------
@@ -313,33 +338,51 @@ def step6_oos(consensus: pd.DataFrame) -> pd.DataFrame:
             if fac in picks.columns or fac in consensus.index:
                 pass
         # 简单: 用 total_score 跨日看稳定性
-        rank_history.append({"date": date,
-                              "top10_mean_score": picks.head(10)["total_score"].mean(),
-                              "top10_min_score": picks.head(10)["total_score"].min()})
+        rank_history.append(
+            {
+                "date": date,
+                "top10_mean_score": picks.head(10)["total_score"].mean(),
+                "top10_min_score": picks.head(10)["total_score"].min(),
+            }
+        )
 
     hist_df = pd.DataFrame(rank_history)
     return hist_df, all_top10
 
 
 # ---------- 报告 ----------
-def write_report(consensus: pd.DataFrame, picks: pd.DataFrame, v2_picks: pd.DataFrame,
-                 oos_history: pd.DataFrame, oos_all: pd.DataFrame, min_groups: int) -> None:
+def write_report(
+    consensus: pd.DataFrame,
+    picks: pd.DataFrame,
+    v2_picks: pd.DataFrame,
+    oos_history: pd.DataFrame,
+    oos_all: pd.DataFrame,
+    min_groups: int,
+) -> None:
     L: list[str] = []
     L.append(f"# Agent 10 v3: 修正版整合与选股 ({LATEST_DATE_DISPLAY})")
     L.append("")
     L.append("## 0. v2 → v3 关键修复")
     L.append("")
     L.append("1. **IC 方向修正**: 选股时 `rank * sign(combined_ic)` (v2 漏了方向)")
-    L.append("2. **Score 标准化**: 每个 agent 内 z-score, 再跨 group 合并 (v2 直接平均尺度不齐的 score)")
-    L.append("3. **维度独立化**: 9 个 agent 折成 3 group (index/cluster/concept), 阈值按 group 数")
-    L.append("4. **去相关**: VROC6/12/20/60、Skewness20/60/120 等高相关组内保留 |IC| 最大者")
+    L.append(
+        "2. **Score 标准化**: 每个 agent 内 z-score, 再跨 group 合并 (v2 直接平均尺度不齐的 score)"
+    )
+    L.append(
+        "3. **维度独立化**: 9 个 agent 折成 3 group (index/cluster/concept), 阈值按 group 数"
+    )
+    L.append(
+        "4. **去相关**: VROC6/12/20/60、Skewness20/60/120 等高相关组内保留 |IC| 最大者"
+    )
     L.append("5. **行业中性**: 截面去申万一级行业均值")
     L.append("")
     L.append(f"## 1. 共识核心因子 (≥{min_groups} group, 3 group 体系)")
     L.append("")
     L.append(f"- 共识核心因子: **{len(consensus)}**")
     L.append("")
-    L.append("| Factor | n_group | z_score(index) | z_score(cluster) | z_score(concept) | combined_ic | family |")
+    L.append(
+        "| Factor | n_group | z_score(index) | z_score(cluster) | z_score(concept) | combined_ic | family |"
+    )
     L.append("|---|---:|---:|---:|---:|---:|---|")
     for f, row in consensus.iterrows():
         z = []
@@ -348,7 +391,9 @@ def write_report(consensus: pd.DataFrame, picks: pd.DataFrame, v2_picks: pd.Data
             z.append(f"{v:+.2f}" if v > 0 else "—")
         ic_v = row["combined_ic"]
         ic_str = f"{ic_v:+.4f}" if abs(ic_v) > 1e-6 else "—"
-        L.append(f"| `{f}` | {int(row['n_dimensions'])} | {z[0]} | {z[1]} | {z[2]} | {ic_str} | {classify_factor(f)} |")
+        L.append(
+            f"| `{f}` | {int(row['n_dimensions'])} | {z[0]} | {z[1]} | {z[2]} | {ic_str} | {classify_factor(f)} |"
+        )
     L.append("")
 
     # v2 vs v3 选股对比
@@ -357,29 +402,33 @@ def write_report(consensus: pd.DataFrame, picks: pd.DataFrame, v2_picks: pd.Data
     overlap = v2_top & v3_top
     L.append("## 2. v2 vs v3 选股对比 (Top 10)")
     L.append("")
-    L.append(f"- v2 ∩ v3 交集: **{len(overlap)}/{len(v2_top)}** 只 → {'✅ 基本一致' if len(overlap) >= 6 else '⚠️ 显著差异'}")
+    L.append(
+        f"- v2 ∩ v3 交集: **{len(overlap)}/{len(v2_top)}** 只 → {'✅ 基本一致' if len(overlap) >= 6 else '⚠️ 显著差异'}"
+    )
     L.append("")
     L.append("| Rank | v2 选股 | v2 score | v3 选股 | v3 score |")
     L.append("|---:|---|---:|---|---:|")
     for i in range(10):
         v2r = v2_picks.iloc[i] if i < len(v2_picks) else None
         v3r = picks.iloc[i] if i < len(picks) else None
-        v2_inst = v2r['instrument'] if v2r is not None else ''
-        v2_sc = f"{v2r['total_score']:.4f}" if v2r is not None else ''
-        v3_inst = v3r['instrument'] if v3r is not None else ''
-        v3_sc = f"{v3r['total_score']:.4f}" if v3r is not None else ''
-        L.append(f"| {i+1} | `{v2_inst}` | {v2_sc} | `{v3_inst}` | {v3_sc} |")
+        v2_inst = v2r["instrument"] if v2r is not None else ""
+        v2_sc = f"{v2r['total_score']:.4f}" if v2r is not None else ""
+        v3_inst = v3r["instrument"] if v3r is not None else ""
+        v3_sc = f"{v3r['total_score']:.4f}" if v3r is not None else ""
+        L.append(f"| {i + 1} | `{v2_inst}` | {v2_sc} | `{v3_inst}` | {v3_sc} |")
     L.append("")
 
     # 选股明细
     L.append("## 3. v3 Top 30 选股明细 (IC 方向修正 + 行业中性)")
     L.append("")
-    L.append("| Rank | Instrument | Total Score | Industry | Market Cap | n_above_median | Top 3 贡献因子 |")
+    L.append(
+        "| Rank | Instrument | Total Score | Industry | Market Cap | n_above_median | Top 3 贡献因子 |"
+    )
     L.append("|---:|---|---:|---|---:|---:|---|")
     for i, row in picks.iterrows():
         L.append(
-            f"| {i+1} | `{row['instrument']}` | {row['total_score']:+.4f} | "
-            f"{row.get('industry','—') or '—'} | {row['market_cap']/1e8:.1f}亿 | "
+            f"| {i + 1} | `{row['instrument']}` | {row['total_score']:+.4f} | "
+            f"{row.get('industry', '—') or '—'} | {row['market_cap'] / 1e8:.1f}亿 | "
             f"{int(row['n_core_factors_above_median'])} | {row['top3_factors']} |"
         )
     L.append("")
@@ -391,7 +440,9 @@ def write_report(consensus: pd.DataFrame, picks: pd.DataFrame, v2_picks: pd.Data
         L.append("| date | Top10 mean score | Top10 min score |")
         L.append("|---|---:|---:|")
         for _, r in oos_history.iterrows():
-            L.append(f"| {r['date']} | {r['top10_mean_score']:+.4f} | {r['top10_min_score']:+.4f} |")
+            L.append(
+                f"| {r['date']} | {r['top10_mean_score']:+.4f} | {r['top10_min_score']:+.4f} |"
+            )
         L.append("")
 
     if not oos_all.empty:
@@ -402,7 +453,7 @@ def write_report(consensus: pd.DataFrame, picks: pd.DataFrame, v2_picks: pd.Data
         cnt = oos_all["instrument"].value_counts()
         n_days = oos_all["date"].nunique()
         for inst, c in cnt.head(15).items():
-            L.append(f"| `{inst}` | {c} | {c/n_days*100:.0f}% |")
+            L.append(f"| `{inst}` | {c} | {c / n_days * 100:.0f}% |")
         L.append("")
 
     # 风险提示
@@ -428,7 +479,9 @@ def write_report(consensus: pd.DataFrame, picks: pd.DataFrame, v2_picks: pd.Data
     L.append("")
     L.append("- v2 picks 5 天大涨 +20%, **远超中盘 -1.75% 基准**")
     L.append("- v2 8/10 重仓创业板, 捕获了 5/29~6/4 创业板小盘 +25~70% 反弹行情")
-    L.append("- v2 在 创业板块内 excess +24.81%, 主板内 excess +14.24% — **行业内也是赢家**")
+    L.append(
+        "- v2 在 创业板块内 excess +24.81%, 主板内 excess +14.24% — **行业内也是赢家**"
+    )
     L.append("- v3 picks 0/10 胜率, 在反弹市里反向选 (低波动/低换手) 全部踏空")
     L.append("")
     L.append("**结论**: 5 个交易日样本量不足以判定长期 alpha。v2 的 +20% 包含: ")

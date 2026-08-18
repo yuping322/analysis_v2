@@ -43,7 +43,8 @@ class ReportGenerator:
             文件绝对路径
         """
         if results_df.empty:
-            raise ValueError("No results to save")
+            msg = "No results to save"
+            raise ValueError(msg)
 
         path = self.output_dir / (filename or f"{self.filename_prefix}_results.csv")
         results_df.to_csv(path, index=False, float_format=float_format)
@@ -64,7 +65,8 @@ class ReportGenerator:
             文件绝对路径
         """
         if results_df.empty:
-            raise ValueError("No results to save")
+            msg = "No results to save"
+            raise ValueError(msg)
 
         summary_cols = [
             "factor",
@@ -150,7 +152,8 @@ class ReportGenerator:
             文件绝对路径
         """
         if results_df.empty:
-            raise ValueError("No results to save")
+            msg = "No results to save"
+            raise ValueError(msg)
 
         meta = metadata or {}
         n_factors = len(results_df)

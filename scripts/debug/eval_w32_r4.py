@@ -13,6 +13,7 @@
     - v19 原路径 (作为对照, 应复现 1.110)
     - R4 sector-ETF 替换路径
 """
+
 from __future__ import annotations
 
 import json
@@ -65,7 +66,9 @@ def load_universe_pit(conn):
     hs300_pit = _load_hs300_pit(conn)
     zz500_pit = _load_index_pit(conn, "000905.SH")
     pit = _merge_pit(hs300_pit, zz500_pit)
-    print(f"  HS300+ZZ500 PIT (cli fn): {len(pit)} dates, {sum(len(v) for v in pit.values())} rows")
+    print(
+        f"  HS300+ZZ500 PIT (cli fn): {len(pit)} dates, {sum(len(v) for v in pit.values())} rows"
+    )
     return pit
 
 
@@ -81,8 +84,18 @@ def load_etf_panels(conn):
         FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE UPPER(etf_code) IN ({cs}) AND date >= '{START}' AND date <= '{END}'
     """).fetchdf()
-    etf_close = ec.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="close").sort_index().astype(float)
-    etf_volume = ec.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="volume").sort_index().astype(float)
+    etf_close = (
+        ec.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .astype(float)
+    )
+    etf_volume = (
+        ec.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="volume")
+        .sort_index()
+        .astype(float)
+    )
     print(f"  etf_close: {etf_close.shape}, etf_volume: {etf_volume.shape}")
     return etf_close, etf_volume
 
@@ -95,7 +108,9 @@ def load_stock_panels(conn, pit, min_obs=200):
     """
     latest_snap = max(pit.keys())
     universe_syms = sorted(pit[latest_snap])
-    print(f"  Loading stock_close for {len(universe_syms)} symbols (latest PIT snap @ {latest_snap})...")
+    print(
+        f"  Loading stock_close for {len(universe_syms)} symbols (latest PIT snap @ {latest_snap})..."
+    )
     t0 = time.time()
     sl_c = []
     for i in range(0, len(universe_syms), 50):
@@ -109,11 +124,18 @@ def load_stock_panels(conn, pit, min_obs=200):
         if len(df) > 0:
             sl_c.append(df)
     dfc = pd.concat(sl_c, ignore_index=True)
-    close = (dfc.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="close").sort_index().astype(float))
+    close = (
+        dfc.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .astype(float)
+    )
 
     gs = [s for s in close.columns if close[s].notna().sum() >= min_obs]
     close = close[gs]
-    print(f"  after min_obs={min_obs} filter: stock_close={close.shape}  [{time.time()-t0:.1f}s]")
+    print(
+        f"  after min_obs={min_obs} filter: stock_close={close.shape}  [{time.time() - t0:.1f}s]"
+    )
 
     sl_v = []
     for i in range(0, len(close.columns), 50):
@@ -127,11 +149,16 @@ def load_stock_panels(conn, pit, min_obs=200):
         if len(df) > 0:
             sl_v.append(df)
     dfv = pd.concat(sl_v, ignore_index=True)
-    volume = (dfv.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="volume").sort_index().astype(float))
+    volume = (
+        dfv.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="volume")
+        .sort_index()
+        .astype(float)
+    )
 
     common_cols = [c for c in close.columns if c in volume.columns]
     volume = volume[common_cols]
-    print(f"  stock_volume: {volume.shape}  [{time.time()-t0:.1f}s]")
+    print(f"  stock_volume: {volume.shape}  [{time.time() - t0:.1f}s]")
     return close, volume
 
 
@@ -225,11 +252,19 @@ BROAD_FALLBACK = ["510300.SH", "510500.SH"]
 # 混合 v19 + 板块信号
 # ─────────────────────────────────────────────────────────────────────
 def run_sector_alpha(
-    etf_close, etf_volume, stock_close, stock_volume,
-    hb_pit, ind_map, limup_cnt,
-    alpha_top_n=ALPHA_TOP_N, broad_top_n=BROAD_TOP_N,
-    reversal_filter_pct=None, stock_weight=1.0,
-    top_k_etfs=3, limup_signal_fn=None,
+    etf_close,
+    etf_volume,
+    stock_close,
+    stock_volume,
+    hb_pit,
+    ind_map,
+    limup_cnt,
+    alpha_top_n=ALPHA_TOP_N,
+    broad_top_n=BROAD_TOP_N,
+    reversal_filter_pct=None,
+    stock_weight=1.0,
+    top_k_etfs=3,
+    limup_signal_fn=None,
     fallback_v19_if_empty=True,
 ):
     """v19 完整框架，唯一改动: beta 层选 ETF top-K 替换为板块信号推 ETF top-K.
@@ -316,7 +351,11 @@ def run_sector_alpha(
                 top = etf_cand[:top_k_etfs]
                 # 不到 K 个补 broad
                 if len(top) < top_k_etfs:
-                    extra = [e for e in BROAD_FALLBACK if e in etf_close.columns and e not in top]
+                    extra = [
+                        e
+                        for e in BROAD_FALLBACK
+                        if e in etf_close.columns and e not in top
+                    ]
                     top.extend(extra[: top_k_etfs - len(top)])
                 # 还不到就补 v19 beta
                 if len(top) < top_k_etfs:
@@ -363,11 +402,17 @@ def run_sector_alpha(
                 iss = [s for s in iss if s in pit_set and s in stock_close.columns]
                 iss = _drop_reversal_tail(iss, as_of)
                 ia = (
-                    alpha_scores.loc[y, [s for s in iss if s in alpha_scores.columns]].dropna()
+                    alpha_scores.loc[
+                        y, [s for s in iss if s in alpha_scores.columns]
+                    ].dropna()
                     if y in alpha_scores.index
-                    else alpha_scores.loc[t, [s for s in iss if s in alpha_scores.columns]].dropna()
+                    else alpha_scores.loc[
+                        t, [s for s in iss if s in alpha_scores.columns]
+                    ].dropna()
                 )
-                top_is = ia.sort_values(ascending=False).head(alpha_top_n).index.tolist()
+                top_is = (
+                    ia.sort_values(ascending=False).head(alpha_top_n).index.tolist()
+                )
                 for s in top_is:
                     if s not in sel and s in stock_close.columns:
                         sel.append(s)
@@ -418,7 +463,9 @@ def run_sector_alpha(
                 per_stock = slot_share * stock_weight / len(picks)
                 for s in picks:
                     weighted[s] = weighted.get(s, 0.0) + per_stock
-                weighted[etf_code] = weighted.get(etf_code, 0.0) + slot_share * (1 - stock_weight)
+                weighted[etf_code] = weighted.get(etf_code, 0.0) + slot_share * (
+                    1 - stock_weight
+                )
             pos = list(weighted.items())
 
     return nav
@@ -500,18 +547,25 @@ def main():
         t1 = time.time()
         try:
             nav = run_sector_alpha(
-                etf_close, etf_volume, stock_close, stock_volume,
-                pit, ind_map, limup_cnt, **kwargs,
+                etf_close,
+                etf_volume,
+                stock_close,
+                stock_volume,
+                pit,
+                ind_map,
+                limup_cnt,
+                **kwargs,
             )
             m = metrics(nav)
             print(
-                f"S={m['sharpe_ratio']:.3f} R={m['annual_return']*100:.2f}% "
-                f"DD={m['max_drawdown']*100:.1f}% [{time.time()-t1:.1f}s]"
+                f"S={m['sharpe_ratio']:.3f} R={m['annual_return'] * 100:.2f}% "
+                f"DD={m['max_drawdown'] * 100:.1f}% [{time.time() - t1:.1f}s]"
             )
             results[label] = m
             navs[label] = nav
         except Exception as e:
             import traceback
+
             print(f"ERR: {e}")
             traceback.print_exc()
             results[label] = {"error": str(e)}
@@ -526,6 +580,7 @@ def main():
         hs300_pit = _load_hs300_pit(conn)
         latest = max(hs300_pit.keys())
         hs300_syms = sorted(hs300_pit[latest])
+
         # 仅加载 HS300 的 close/volume 节省时间
         def _load_hs300_close(c, syms, st, en):
             sl_c, sl_v = [], []
@@ -546,25 +601,45 @@ def main():
                 return pd.DataFrame(), pd.DataFrame()
             c_df = pd.concat(sl_c, ignore_index=True)
             v_df = pd.concat(sl_v, ignore_index=True)
-            cv = (c_df.drop_duplicates(["d","s"]).pivot(index="d", columns="s", values="close").sort_index().astype(float))
-            vv = (v_df.drop_duplicates(["d","s"]).pivot(index="d", columns="s", values="volume").sort_index().astype(float))
+            cv = (
+                c_df.drop_duplicates(["d", "s"])
+                .pivot(index="d", columns="s", values="close")
+                .sort_index()
+                .astype(float)
+            )
+            vv = (
+                v_df.drop_duplicates(["d", "s"])
+                .pivot(index="d", columns="s", values="volume")
+                .sort_index()
+                .astype(float)
+            )
             return cv, vv
-        stock_close_hs300, stock_vol_hs300 = _load_hs300_close(conn, hs300_syms, START, END)
+
+        stock_close_hs300, stock_vol_hs300 = _load_hs300_close(
+            conn, hs300_syms, START, END
+        )
         if CASH_ETF not in stock_close_hs300.columns:
             stock_close_hs300[CASH_ETF] = np.nan
         if CASH_ETF not in stock_vol_hs300.columns:
             stock_vol_hs300[CASH_ETF] = np.nan
         nav_v19 = run_beta_alpha(
-            etf_close, etf_volume, stock_close_hs300, stock_vol_hs300,
-            hs300_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close_hs300,
+            stock_vol_hs300,
+            hs300_pit,
+            ind_map,
         )
         m = metrics(nav_v19)
-        print(f"S={m['sharpe_ratio']:.3f} R={m['annual_return']*100:.2f}% "
-              f"DD={m['max_drawdown']*100:.1f}% [{time.time()-t1:.1f}s]")
+        print(
+            f"S={m['sharpe_ratio']:.3f} R={m['annual_return'] * 100:.2f}% "
+            f"DD={m['max_drawdown'] * 100:.1f}% [{time.time() - t1:.1f}s]"
+        )
         results["A_v19_HS300"] = m
         navs["A_v19_HS300"] = nav_v19
     except Exception as e:
         import traceback
+
         print(f"ERR: {e}")
         traceback.print_exc()
         results["A_v19_HS300"] = {"error": str(e)}
@@ -574,12 +649,18 @@ def main():
     t1 = time.time()
     try:
         nav_w31 = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume,
-            pit, ind_map,  # pit 已是 HS300+ZZ500
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            pit,
+            ind_map,  # pit 已是 HS300+ZZ500
         )
         m = metrics(nav_w31)
-        print(f"S={m['sharpe_ratio']:.3f} R={m['annual_return']*100:.2f}% "
-              f"DD={m['max_drawdown']*100:.1f}% [{time.time()-t1:.1f}s]")
+        print(
+            f"S={m['sharpe_ratio']:.3f} R={m['annual_return'] * 100:.2f}% "
+            f"DD={m['max_drawdown'] * 100:.1f}% [{time.time() - t1:.1f}s]"
+        )
         results["A_v19_w31_wide"] = m
         navs["A_v19_w31_wide"] = nav_w31
     except Exception as e:
@@ -590,37 +671,50 @@ def main():
     print("\n[B] v19 框架 + 板块信号推 ETF (3 信号 × top K)")
     for sig_name, sig_fn in SIGNALS.items():
         for top_k in [2, 3, 4]:
-            run(f"B_{sig_name}__topk{top_k}",
-                limup_signal_fn=sig_fn, top_k_etfs=top_k)
+            run(f"B_{sig_name}__topk{top_k}", limup_signal_fn=sig_fn, top_k_etfs=top_k)
 
     # ── C) 反转过滤敏感性 ──
     print("\n[C] 反转过滤敏感性 (limup20 / topk=3)")
     for rev in [None, 0.05, 0.10, 0.15, 0.20]:
-        run(f"C_limup20__topk3__rev{rev}",
-            limup_signal_fn=SIGNALS["limup20"], top_k_etfs=3,
-            reversal_filter_pct=rev)
+        run(
+            f"C_limup20__topk3__rev{rev}",
+            limup_signal_fn=SIGNALS["limup20"],
+            top_k_etfs=3,
+            reversal_filter_pct=rev,
+        )
 
     # ── D) alpha_top_n / broad_top_n 调整 ──
     print("\n[D] alpha_top_n / broad_top_n 调整 (limup20 / topk=3)")
     for atn in [3, 5, 7, 10]:
         for btn in [10, 15, 20]:
-            run(f"D_limup20__topk3__atn{atn}_btn{btn}",
-                limup_signal_fn=SIGNALS["limup20"], top_k_etfs=3,
-                alpha_top_n=atn, broad_top_n=btn)
+            run(
+                f"D_limup20__topk3__atn{atn}_btn{btn}",
+                limup_signal_fn=SIGNALS["limup20"],
+                top_k_etfs=3,
+                alpha_top_n=atn,
+                broad_top_n=btn,
+            )
 
     # ── E) stock_weight layered (50% ETF + 50% 个股) ──
     print("\n[E] layered stock_weight 改造 (limup20 / topk=3)")
     for sw in [0.5, 0.7, 1.0]:
-        run(f"E_limup20__topk3__sw{sw}",
-            limup_signal_fn=SIGNALS["limup20"], top_k_etfs=3,
-            stock_weight=sw)
+        run(
+            f"E_limup20__topk3__sw{sw}",
+            limup_signal_fn=SIGNALS["limup20"],
+            top_k_etfs=3,
+            stock_weight=sw,
+        )
 
     # ── F) limup_today (今天涨停数) 比较 ──
     print("\n[F] 各信号 topk=3, alpha_top_n=7, reversal=0.05 联合验证")
     for sig_name, sig_fn in SIGNALS.items():
-        run(f"F_{sig_name}__topk3__atn7__rev0.05",
-            limup_signal_fn=sig_fn, top_k_etfs=3,
-            alpha_top_n=7, reversal_filter_pct=0.05)
+        run(
+            f"F_{sig_name}__topk3__atn7__rev0.05",
+            limup_signal_fn=sig_fn,
+            top_k_etfs=3,
+            alpha_top_n=7,
+            reversal_filter_pct=0.05,
+        )
 
     # 输出
     print("\n[4] 输出 ...")
@@ -633,17 +727,34 @@ def main():
     out_dir = OUT_BASE.parent / f"w32_r4_{ts}_{abs(hash(ts)) % 0xFFFFFF:06x}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    (out_dir / "result.json").write_text(json.dumps({
-        "start": START, "end": END,
-        "baseline_v19": {"sharpe": 1.110, "annual_return": 0.285, "max_drawdown": -0.353},
-        "baseline_w31_wide": {"sharpe": 1.301, "annual_return": 0.359, "max_drawdown": -0.272},
-        "configs": {k: v for k, v in results.items()},
-        "ranking": [{"config": k, **v} for k, v in ranking],
-    }, indent=2, ensure_ascii=False))
+    (out_dir / "result.json").write_text(
+        json.dumps(
+            {
+                "start": START,
+                "end": END,
+                "baseline_v19": {
+                    "sharpe": 1.110,
+                    "annual_return": 0.285,
+                    "max_drawdown": -0.353,
+                },
+                "baseline_w31_wide": {
+                    "sharpe": 1.301,
+                    "annual_return": 0.359,
+                    "max_drawdown": -0.272,
+                },
+                "configs": {k: v for k, v in results.items()},
+                "ranking": [{"config": k, **v} for k, v in ranking],
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
 
     if navs:
         nav_df = pd.concat(navs, axis=1)
-        nav_df.columns = ["_".join(c) if isinstance(c, tuple) else c for c in nav_df.columns]
+        nav_df.columns = [
+            "_".join(c) if isinstance(c, tuple) else c for c in nav_df.columns
+        ]
         nav_df.to_parquet(out_dir / "nav.parquet")
 
     lines = [
@@ -653,68 +764,127 @@ def main():
         "- Universe: HS300+ZZ500 PIT (~800-1300 symbols, 同 W3.1)",
         "- Beta 层用板块信号推 ETF 候选 → 经 ETF2IND/ind_map → VPT20 选股",
         "",
-        "## Baseline", "| 配置 | Sharpe | AnnRet | MaxDD |", "|---|---|---|---|",
+        "## Baseline",
+        "| 配置 | Sharpe | AnnRet | MaxDD |",
+        "|---|---|---|---|",
         "| v19 baseline | 1.110 | 28.5% | -35.3% |",
         "| W3.1 wide    | 1.301 | 35.9% | -27.2% |",
         "",
         f"## 网格结果 (top 30 of {len(ranking)})",
-        "", "| 排名 | 配置 | S | AnnRet | MaxDD | Calmar |", "|---|---|---|---|---|---|",
+        "",
+        "| 排名 | 配置 | S | AnnRet | MaxDD | Calmar |",
+        "|---|---|---|---|---|---|",
     ]
     for i, (k, v) in enumerate(ranking[:30], 1):
-        lines.append(f"| {i} | `{k}` | {v['sharpe_ratio']:.3f} | {v['annual_return']*100:.2f}% | {v['max_drawdown']*100:.1f}% | {v['calmar_ratio']:.3f} |")
+        lines.append(
+            f"| {i} | `{k}` | {v['sharpe_ratio']:.3f} | {v['annual_return'] * 100:.2f}% | {v['max_drawdown'] * 100:.1f}% | {v['calmar_ratio']:.3f} |"
+        )
 
     beat_v19 = [k for k, v in ranking if v["sharpe_ratio"] > 1.110]
     beat_w31 = [k for k, v in ranking if v["sharpe_ratio"] > 1.301]
-    lines += ["", "## 总结", f"- 跑过 v19 (S>1.110): {len(beat_v19)}/{len(ranking)}", f"- 跑过 W3.1 wide (S>1.301): {len(beat_w31)}/{len(ranking)}"]
+    lines += [
+        "",
+        "## 总结",
+        f"- 跑过 v19 (S>1.110): {len(beat_v19)}/{len(ranking)}",
+        f"- 跑过 W3.1 wide (S>1.301): {len(beat_w31)}/{len(ranking)}",
+    ]
 
     # 信号对比
-    lines += ["", "## 信号对比 (topk=3)", "", "| signal | 配置数 | 平均 S | 最佳 S | 最佳配置 |", "|---|---|---|---|---|"]
+    lines += [
+        "",
+        "## 信号对比 (topk=3)",
+        "",
+        "| signal | 配置数 | 平均 S | 最佳 S | 最佳配置 |",
+        "|---|---|---|---|---|",
+    ]
     for s in SIGNALS:
-        shp = [(k, v["sharpe_ratio"]) for k, v in results.items() if k.split("__")[0].endswith(f"B_{s}") and "error" not in v]
+        shp = [
+            (k, v["sharpe_ratio"])
+            for k, v in results.items()
+            if k.split("__")[0].endswith(f"B_{s}") and "error" not in v
+        ]
         if shp:
             avg = sum(x[1] for x in shp) / len(shp)
             best = max(shp, key=lambda x: x[1])
-            lines.append(f"| {s} | {len(shp)} | {avg:.3f} | {best[1]:.3f} | `{best[0]}` |")
+            lines.append(
+                f"| {s} | {len(shp)} | {avg:.3f} | {best[1]:.3f} | `{best[0]}` |"
+            )
 
     # 反转过滤影响
-    lines += ["", "## 反转过滤影响 (limup20 / topk=3)", "", "| rev | S | AnnRet | MaxDD |", "|---|---|---|---|"]
+    lines += [
+        "",
+        "## 反转过滤影响 (limup20 / topk=3)",
+        "",
+        "| rev | S | AnnRet | MaxDD |",
+        "|---|---|---|---|",
+    ]
     for rev in [None, 0.05, 0.10, 0.15, 0.20]:
         k = f"C_limup20__topk3__rev{rev}"
         if k in results and "error" not in results[k]:
             v = results[k]
-            lines.append(f"| rev={rev} | {v['sharpe_ratio']:.3f} | {v['annual_return']*100:.2f}% | {v['max_drawdown']*100:.1f}% |")
+            lines.append(
+                f"| rev={rev} | {v['sharpe_ratio']:.3f} | {v['annual_return'] * 100:.2f}% | {v['max_drawdown'] * 100:.1f}% |"
+            )
 
     # alpha/broad top_n 影响
-    lines += ["", "## alpha/broad top_n 影响 (limup20 / topk=3)", "", "| atn/btn | S | AnnRet | MaxDD |", "|---|---|---|---|"]
+    lines += [
+        "",
+        "## alpha/broad top_n 影响 (limup20 / topk=3)",
+        "",
+        "| atn/btn | S | AnnRet | MaxDD |",
+        "|---|---|---|---|",
+    ]
     for atn in [3, 5, 7, 10]:
         for btn in [10, 15, 20]:
             k = f"D_limup20__topk3__atn{atn}_btn{btn}"
             if k in results and "error" not in results[k]:
                 v = results[k]
-                lines.append(f"| atn={atn} btn={btn} | {v['sharpe_ratio']:.3f} | {v['annual_return']*100:.2f}% | {v['max_drawdown']*100:.1f}% |")
+                lines.append(
+                    f"| atn={atn} btn={btn} | {v['sharpe_ratio']:.3f} | {v['annual_return'] * 100:.2f}% | {v['max_drawdown'] * 100:.1f}% |"
+                )
 
     lines += ["", "## v19 baseline 对照", ""]
     if "A_v19_baseline" in results and "error" not in results["A_v19_baseline"]:
         v = results["A_v19_baseline"]
-        lines.append(f"- v19 baseline 复现: S={v['sharpe_ratio']:.3f} R={v['annual_return']*100:.2f}% DD={v['max_drawdown']*100:.1f}%")
+        lines.append(
+            f"- v19 baseline 复现: S={v['sharpe_ratio']:.3f} R={v['annual_return'] * 100:.2f}% DD={v['max_drawdown'] * 100:.1f}%"
+        )
     (out_dir / "report.md").write_text("\n".join(lines))
 
     import subprocess
-    sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
-    (out_dir / "manifest.json").write_text(json.dumps({
-        "command": "python3 scripts/debug/eval_w32_r4.py",
-        "params": {"start": START, "end": END, "n_configs": len(results), "n_success": len(ranking)},
-        "exit_code": 0, "duration_sec": round(time.time() - t0, 1), "git_sha": sha,
-        "beat_v19": len(beat_v19), "beat_w31": len(beat_w31),
-    }, indent=2))
 
-    print(f"\n✓ Done in {time.time()-t0:.1f}s")
+    sha = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "command": "python3 scripts/debug/eval_w32_r4.py",
+                "params": {
+                    "start": START,
+                    "end": END,
+                    "n_configs": len(results),
+                    "n_success": len(ranking),
+                },
+                "exit_code": 0,
+                "duration_sec": round(time.time() - t0, 1),
+                "git_sha": sha,
+                "beat_v19": len(beat_v19),
+                "beat_w31": len(beat_w31),
+            },
+            indent=2,
+        )
+    )
+
+    print(f"\n✓ Done in {time.time() - t0:.1f}s")
     print(f"  Output: {out_dir}")
     print(f"  beat_v19: {len(beat_v19)}/{len(ranking)}")
     print(f"  beat_w31_wide: {len(beat_w31)}/{len(ranking)}")
     print("  Top 10:")
     for k, v in ranking[:10]:
-        print(f"    {k}: S={v['sharpe_ratio']:.3f} R={v['annual_return']*100:.1f}% DD={v['max_drawdown']*100:.1f}%")
+        print(
+            f"    {k}: S={v['sharpe_ratio']:.3f} R={v['annual_return'] * 100:.1f}% DD={v['max_drawdown'] * 100:.1f}%"
+        )
     conn.close()
 
 

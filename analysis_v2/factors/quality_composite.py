@@ -43,7 +43,9 @@ class SustainableGrowthFactor(_QualityCompositeBatchFactor):
     """可持续增长率 g* = ROE_ttm × 留存率(1-股利支付率)。"""
 
     name = "sustainable_growth"
-    description = "可持续增长率 g* = ROE_ttm × (1-股利支付率)，不依赖外部融资的内生增速上限"
+    description = (
+        "可持续增长率 g* = ROE_ttm × (1-股利支付率)，不依赖外部融资的内生增速上限"
+    )
     min_history = 20
     detail = (
         "数据来源：复用已注册因子 roe_ttm、dividend_payout_ratio\n"
@@ -65,14 +67,26 @@ class SustainableGrowthFactor(_QualityCompositeBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_financial=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
         )
         roe_df = FactorRegistry.get("roe_ttm").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=ctx,
         )
         payout_df = FactorRegistry.get("dividend_payout_ratio").compute_batch(
-            symbols, end_date=end_date, start_date=start_date,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
         )
         roe_arr = panel_to_row_array(roe_df, ctx)
         payout_arr = panel_to_row_array(payout_df, ctx)
@@ -121,28 +135,40 @@ class NetPayoutYieldFactor(_QualityCompositeBatchFactor):
         **kwargs,
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
-            _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_financial=True, **kwargs,
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
         )
         dy_df = FactorRegistry.get("dividend_yield_ttm").compute_batch(
-            symbols, end_date=end_date, start_date=start_date,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
         )
         rp_df = FactorRegistry.get("repurchase_intensity").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=ctx,
         )
         nsi_df = FactorRegistry.get("net_stock_issuance").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=ctx,
         )
         dy_arr = panel_to_row_array(dy_df, ctx)
         rp_arr = panel_to_row_array(rp_df, ctx)
         nsi_arr = panel_to_row_array(nsi_df, ctx)
 
-        result = (
-            np.nan_to_num(dy_arr) + np.nan_to_num(rp_arr) - np.nan_to_num(nsi_arr)
-        )
-        all_missing = (
-            np.isnan(dy_arr) & np.isnan(rp_arr) & np.isnan(nsi_arr)
-        )
+        result = np.nan_to_num(dy_arr) + np.nan_to_num(rp_arr) - np.nan_to_num(nsi_arr)
+        all_missing = np.isnan(dy_arr) & np.isnan(rp_arr) & np.isnan(nsi_arr)
         result = np.where(all_missing, np.nan, result)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -198,16 +224,32 @@ class QmjQualityMinusJunkFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         gp_df = FactorRegistry.get("gross_profitability").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=_ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=_ctx,
         )
         eg_df = FactorRegistry.get("earnings_growth").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=_ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=_ctx,
         )
         beta_df = FactorRegistry.get("beta").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=_ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=_ctx,
         )
         lev_df = FactorRegistry.get("debt_to_asset_ratio").compute_batch(
-            symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=_ctx,
+            symbols,
+            end_date=end_date,
+            start_date=start_date,
+            serial=serial,
+            _ctx=_ctx,
         )
 
         legs: list[pd.DataFrame] = []

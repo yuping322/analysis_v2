@@ -111,8 +111,8 @@ _TS_MOMENTUM_DEFS: list[tuple] = [
 ]
 
 
-def _register_momentum_factor(name, method, column, lookback, aliases, desc, detail):  # noqa: PLR0913
-    def _compute(self, end_date=None, **kwargs) -> pd.Series:  # noqa: ARG001
+def _register_momentum_factor(name, method, column, lookback, aliases, desc, detail):
+    def _compute(self, end_date=None, **kwargs) -> pd.Series:
         try:
             df = getattr(self.data_source, method)()
         except Exception as e:

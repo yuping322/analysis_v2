@@ -24,7 +24,7 @@ class IndexIndustryDataMixin(DomainMixin):
     def get_industry_classification(
         self: Any, symbols: list[str], level: str = "sw_l1"
     ) -> pd.DataFrame:
-        from ...schemas.contracts.index_industry import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.index_industry import TABLES
 
         td = next(t for t in TABLES if t.name == "industry")
         df = self.manager.read(td.name)
@@ -42,23 +42,25 @@ class IndexIndustryDataMixin(DomainMixin):
         return matched[available]
 
     def get_industry_list(self: Any, level: str = "sw_l1") -> list[str]:
-        from ...schemas.contracts.index_industry import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.index_industry import TABLES
 
         td = next(t for t in TABLES if t.name == "industry")
         df = self.manager.read(td.name)
         if df.empty:
             _warn_if_never_downloaded(self.manager, td)
             return []
-        col = {"sw_l1": "industry_l1", "sw_l2": "industry_l2", "sw_l3": "industry_l3"}.get(
-            level, "industry_l1"
-        )
+        col = {
+            "sw_l1": "industry_l1",
+            "sw_l2": "industry_l2",
+            "sw_l3": "industry_l3",
+        }.get(level, "industry_l1")
         if col not in df.columns:
             return []
         result: list[str] = df[col].unique().tolist()
         return result
 
     def get_stock_industry(self: Any, symbol: str) -> dict:
-        from ...schemas.contracts.index_industry import TABLES  # noqa: PLC0415
+        from ...schemas.contracts.index_industry import TABLES
 
         td = next(t for t in TABLES if t.name == "industry")
         df = self.manager.read(td.name, where={"symbol": _symbol_variants(symbol)})
@@ -113,7 +115,7 @@ class IndexIndustryDataMixin(DomainMixin):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        import pandas as pd  # noqa: PLC0415
+        import pandas as pd
 
         where: dict[str, Any] = {"industry_name": industry_name}
         if end_date:

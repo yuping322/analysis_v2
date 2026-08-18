@@ -73,9 +73,9 @@ BASELINE_FACTORS: dict[str, str] = {
 # the parquet factor cache for 2024-2026, so compute_factors would be needed.
 # We evaluate what is cached and tag the rest as "registered, not cached".
 GROUP1: list[str] = [
-    "downside_risk",          # cached (factors_volatility.parquet)
-    "max_drawdown_20",        # cached
-    "limit_up_20d_count",     # cached (defense_event; extreme-up reversal proxy)
+    "downside_risk",  # cached (factors_volatility.parquet)
+    "max_drawdown_20",  # cached
+    "limit_up_20d_count",  # cached (defense_event; extreme-up reversal proxy)
     # Registered-but-not-cached (would need compute_factors pipeline):
     # salience_str_5d, salience_str_20d,
     # capital_gain_overhang, skewness_20, skewness_120,
@@ -86,13 +86,13 @@ GROUP1: list[str] = [
 
 # Group 2 — PV / microstructure.
 GROUP2: list[str] = [
-    "high_low_ratio",         # cached (a_univ_computed)  — daily range
-    "close_open_ratio",       # cached — overnight gap + intraday move
-    "body_ratio",             # cached — body vs full range
-    "close_location_value",   # cached — close position in range (buying/selling proxy)
-    "upper_shadow_ratio",     # cached — upper wick (selling pressure)
-    "lower_shadow_ratio",     # cached — lower wick (buying pressure)
-    "dt_net_amount",          # cached — north-bound / block flow
+    "high_low_ratio",  # cached (a_univ_computed)  — daily range
+    "close_open_ratio",  # cached — overnight gap + intraday move
+    "body_ratio",  # cached — body vs full range
+    "close_location_value",  # cached — close position in range (buying/selling proxy)
+    "upper_shadow_ratio",  # cached — upper wick (selling pressure)
+    "lower_shadow_ratio",  # cached — lower wick (buying pressure)
+    "dt_net_amount",  # cached — north-bound / block flow
     # Registered but not cached in 2024-2026 panel:
     # buy_pressure_5d/20d, smart_money_5d/20d/60d,
     # cpv_pv_corr, defense_order_imbalance_5/10/20,
@@ -104,14 +104,14 @@ GROUP2: list[str] = [
 
 # Group 3 — Events / info-diffusion. Most candidates cached.
 GROUP3: list[str] = [
-    "sue",                       # cached (factors_financial.parquet)
-    "repurchase_intensity",      # cached (factors_sentiment.parquet)
+    "sue",  # cached (factors_financial.parquet)
+    "repurchase_intensity",  # cached (factors_sentiment.parquet)
     "restricted_unlock_impact",  # cached
     "shareholder_count_change",  # cached
-    "performance_surprise",      # cached
-    "analyst_attention",         # cached (adjacent to consensus coverage)
+    "performance_surprise",  # cached
+    "analyst_attention",  # cached (adjacent to consensus coverage)
     "analyst_consensus_strength",
-    "analyst_rating_change",     # cached
+    "analyst_rating_change",  # cached
     # Registered but NOT cached in 2024-2026 (no consensus_snapshots populated):
     # consensus_eps_revision_5d/20d,
     # consensus_coverage_change_20d, consensus_dispersion_change_20d.
@@ -176,13 +176,16 @@ def evaluate_group(
             panel = load_factor_panel(name)
         except Exception as exc:
             rec["error"] = f"load-fail: {type(exc).__name__}: {str(exc)[:120]}"
-            rejected.append({"name": name, "reason": "load-fail",
-                             "detail": rec["error"]})
+            rejected.append(
+                {"name": name, "reason": "load-fail", "detail": rec["error"]}
+            )
             out[name] = rec
             continue
         if panel.empty:
             rec["rejected"] = True
-            rec["reason"] = "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+            rec["reason"] = (
+                "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+            )
             rejected.append({"name": name, "reason": rec["reason"]})
             out[name] = rec
             continue
@@ -193,14 +196,22 @@ def evaluate_group(
         mask = build_universe_mask(close, panel)
         rec["universe_density"] = float(mask.values.sum() / mask.size)
 
-        evald = evaluate_factor(name, panel, returns, mask, ind_panel,
-                                horizons=(1, 5, 20), n_groups=5)
+        evald = evaluate_factor(
+            name, panel, returns, mask, ind_panel, horizons=(1, 5, 20), n_groups=5
+        )
         rec["eval"] = evald
 
         # Walk-forward at h5 (typical "mid-frequency")
-        wf = walk_forward_oos(name, panel, returns["fwd_5d"],
-                              n_splits=3, train_days=180, test_days=80,
-                              embargo_days=10, cost_bps=15.0)
+        wf = walk_forward_oos(
+            name,
+            panel,
+            returns["fwd_5d"],
+            n_splits=3,
+            train_days=180,
+            test_days=80,
+            embargo_days=10,
+            cost_bps=15.0,
+        )
         rec["walk_forward"] = wf
 
         # Spearman correlation vs existing reps.
@@ -211,7 +222,12 @@ def evaluate_group(
         out[name] = rec
 
     # Mark unregistered (the candidates user named but we couldn't even load).
-    registered_misses = [n for n, r in out.items() if r.get("reason") == "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"]
+    registered_misses = [
+        n
+        for n, r in out.items()
+        if r.get("reason")
+        == "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    ]
 
     # Sort evaluated by abs-OOS IC, descending.
     def _abs_oos(rec: dict) -> float:
@@ -294,12 +310,19 @@ def cross_group(
 
     synthesis = {
         "top_picks_per_group": {
-            g: {"name": r["name"],
+            g: {
+                "name": r["name"],
                 "oos_ic": r.get("walk_forward", {}).get("oos_ic_mean"),
                 "sign_split": r.get("walk_forward", {}).get("oos_sign_split"),
                 "corr_vs_baseline_max": (
-                    max((abs(v) for v in r.get("corr_vs_baseline", {}).values()), default=0.0)
-                    if r.get("corr_vs_baseline") else None)}
+                    max(
+                        (abs(v) for v in r.get("corr_vs_baseline", {}).values()),
+                        default=0.0,
+                    )
+                    if r.get("corr_vs_baseline")
+                    else None
+                ),
+            }
             for g, r in top_per_group.items()
         },
         "cross_group_correlation": cross_corr,
@@ -326,14 +349,20 @@ def render_group_report(group_label: str, summary: dict) -> str:
     lines.append(f"- Candidates: **{summary['n_candidates']}**")
     lines.append(f"- Evaluated: **{summary['n_evaluated']}**")
     lines.append(f"- Rejected / not evaluable: **{summary['n_rejected']}**")
-    lines.append(f"- Registered (code) but not in 2024-26 cache: "
-                 f"{', '.join(summary['registered_unevaluated']) or 'none'}\n")
+    lines.append(
+        f"- Registered (code) but not in 2024-26 cache: "
+        f"{', '.join(summary['registered_unevaluated']) or 'none'}\n"
+    )
 
     lines.append("## Ranking (sorted by |OOS IC|, descending)\n")
-    lines.append("| Rank | Factor | OOS IC | Cost-adj IC | Sign split | "
-                 "IC@5d (raw) | IC@5d (industry-neutral) | Max |ρ| vs reps | "
-                 "Coverage | Univ density |")
-    lines.append("| ---: | :--- | ---: | ---: | :--- | ---: | ---: | ---: | ---: | ---: |")
+    lines.append(
+        "| Rank | Factor | OOS IC | Cost-adj IC | Sign split | "
+        "IC@5d (raw) | IC@5d (industry-neutral) | Max |ρ| vs reps | "
+        "Coverage | Univ density |"
+    )
+    lines.append(
+        "| ---: | :--- | ---: | ---: | :--- | ---: | ---: | ---: | ---: | ---: |"
+    )
     for idx, r in enumerate(summary["evaluated"], start=1):
         wf = r.get("walk_forward", {})
         ev = r.get("eval", {})
@@ -360,8 +389,7 @@ def render_group_report(group_label: str, summary: dict) -> str:
     if summary["rejected"]:
         lines.append("## Rejected / unevaluable\n")
         for r in summary["rejected"]:
-            lines.append(f"- `{r['name']}`: {r['reason']} "
-                         f"({r.get('detail','')[:60]})")
+            lines.append(f"- `{r['name']}`: {r['reason']} ({r.get('detail', '')[:60]})")
         lines.append("")
 
     return "\n".join(lines)
@@ -375,7 +403,9 @@ def render_synthesis_report(
 
     # 1-page exec summary first.
     lines.append("# Three-direction incremental factor discovery — synthesis\n")
-    lines.append("**Goal:** find up to 3 directions with information beyond the existing ")
+    lines.append(
+        "**Goal:** find up to 3 directions with information beyond the existing "
+    )
     lines.append("MA / EMA / low-vol / prod_* factor base.\n")
 
     lines.append("## Executive summary\n")
@@ -389,7 +419,9 @@ def render_synthesis_report(
     )
 
     lines.append("### Top-of-group picks (sorted by |OOS IC|)\n")
-    lines.append("| Group | Factor | OOS IC | Cost-adj IC | Sign split | Max |ρ| vs reps | Verdict |")
+    lines.append(
+        "| Group | Factor | OOS IC | Cost-adj IC | Sign split | Max |ρ| vs reps | Verdict |"
+    )
     lines.append("| :--- | :--- | ---: | ---: | :--- | ---: | :--- |")
     for g, summary in group_results.items():
         evald = summary["evaluated"]
@@ -403,11 +435,16 @@ def render_synthesis_report(
         cost_adj = wf.get("oos_ic_cost_adj", oos)
         sign = wf.get("oos_sign_split", {})
         if isinstance(sign, dict):
-            sign_str = f"+{sign.get('pos',0)}/-{sign.get('neg',0)}/{sign.get('zero',0)}z"
+            sign_str = (
+                f"+{sign.get('pos', 0)}/-{sign.get('neg', 0)}/{sign.get('zero', 0)}z"
+            )
         else:
             sign_str = ""
-        verdict = "advance" if (abs(oos) >= 0.015 and max_corr is not None
-                                and max_corr < 0.6) else "hold"
+        verdict = (
+            "advance"
+            if (abs(oos) >= 0.015 and max_corr is not None and max_corr < 0.6)
+            else "hold"
+        )
         lines.append(
             f"| {g} | `{top['name']}` | {oos:+.4f} | {cost_adj:+.4f} | {sign_str} | "
             f"{max_corr:.2f} | {verdict} |"
@@ -419,14 +456,20 @@ def render_synthesis_report(
         lines.append(render_group_report(g, summary))
 
     lines.append("## Cross-group redundancy\n")
-    lines.append(f"- Independent (low correlation with reps) candidates per group: "
-                 f"{synthesis.get('incremental_per_group', {})}")
-    lines.append("- Pairwise correlation matrix among group top picks + reps "
-                 "→ see `cross/result.json`.\n")
+    lines.append(
+        f"- Independent (low correlation with reps) candidates per group: "
+        f"{synthesis.get('incremental_per_group', {})}"
+    )
+    lines.append(
+        "- Pairwise correlation matrix among group top picks + reps "
+        "→ see `cross/result.json`.\n"
+    )
 
     lines.append("## Threshold summary\n")
-    lines.append("- Pass gate: OOS |IC| ≥ 0.015 AND majority-of-folds sign "
-                 "consistent AND |ρ with reps| < 0.6.")
+    lines.append(
+        "- Pass gate: OOS |IC| ≥ 0.015 AND majority-of-folds sign "
+        "consistent AND |ρ with reps| < 0.6."
+    )
     lines.append("- Candidates that pass → enter next round of full backtests.\n")
 
     return "\n".join(lines)
@@ -437,7 +480,9 @@ def render_synthesis_report(
 # ---------------------------------------------------------------------------
 
 
-def write_manifest(out_dir: Path, command: list[str], extra: dict | None = None) -> None:
+def write_manifest(
+    out_dir: Path, command: list[str], extra: dict | None = None
+) -> None:
     manifest = {
         "created_at": datetime.now(timezone.utc).isoformat(),
         "command": command,
@@ -456,7 +501,7 @@ def write_manifest(out_dir: Path, command: list[str], extra: dict | None = None)
 
 
 def main() -> None:
-    run_id = f"factor_discovery_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{int(time.time())%1000000:06d}"
+    run_id = f"factor_discovery_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{int(time.time()) % 1000000:06d}"
     out_dir = Path(TEMP_DIR) / "research" / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     logger.info("Output dir: %s", out_dir)
@@ -465,7 +510,9 @@ def main() -> None:
 
     # Pre-load common market data for cross-group.
     logger.info("Pre-loading market panel (close) for cross-group ...")
-    close = CACHE.load_market_panel(DEFAULT_START, DEFAULT_END, columns=["close"])["close"]
+    close = CACHE.load_market_panel(DEFAULT_START, DEFAULT_END, columns=["close"])[
+        "close"
+    ]
 
     # Group 1
     logger.info("=== Group 1 (Behavioral) ===")
@@ -518,29 +565,46 @@ def main() -> None:
 
     # Render per-group reports.
     group_results = {
-        "G1 (Behavioral & tail)": {"evaluated": list(g1.values()),
-                                    "rejected": [],
-                                    "registered_unevaluated": [],
-                                    "rationale": "",
-                                    "n_candidates": len(GROUP1),
-                                    "n_evaluated": sum(1 for r in g1.values() if r.get("available")),
-                                    "n_rejected": sum(1 for r in g1.values() if not r.get("available"))},
+        "G1 (Behavioral & tail)": {
+            "evaluated": list(g1.values()),
+            "rejected": [],
+            "registered_unevaluated": [],
+            "rationale": "",
+            "n_candidates": len(GROUP1),
+            "n_evaluated": sum(1 for r in g1.values() if r.get("available")),
+            "n_rejected": sum(1 for r in g1.values() if not r.get("available")),
+        },
     }
+
     # Build flat list with available flag for synthesis rendering.
     def _flat(results: dict) -> list[dict]:
         out: list[dict] = []
         for r in results.values():
             if r.get("available"):
                 out.append(r)
-        return sorted(out, key=lambda x: abs(x.get("walk_forward", {}).get("oos_ic_mean", 0.0)), reverse=True)
+        return sorted(
+            out,
+            key=lambda x: abs(x.get("walk_forward", {}).get("oos_ic_mean", 0.0)),
+            reverse=True,
+        )
 
     def _rej(results: dict) -> list[dict]:
-        return [{"name": r["name"], "reason": r.get("reason", "load-fail"),
-                 "detail": r.get("error","")} for r in results.values() if not r.get("available")]
+        return [
+            {
+                "name": r["name"],
+                "reason": r.get("reason", "load-fail"),
+                "detail": r.get("error", ""),
+            }
+            for r in results.values()
+            if not r.get("available")
+        ]
 
     def _reg_unevaluated(results: dict) -> list[str]:
-        return [r["name"] for r in results.values()
-                if r.get("reason", "").startswith("not-in-cache")]
+        return [
+            r["name"]
+            for r in results.values()
+            if r.get("reason", "").startswith("not-in-cache")
+        ]
 
     report_groups = {
         "G1 (Behavioral & tail)": {
@@ -574,21 +638,30 @@ def main() -> None:
 
     # Per-group report.md
     for g, summary in report_groups.items():
-        d = out_dir / g.split()[0].lower().replace("(","").replace(")","").replace("&","and").replace("/","_").replace(" ","_")
+        d = out_dir / g.split()[0].lower().replace("(", "").replace(")", "").replace(
+            "&", "and"
+        ).replace("/", "_").replace(" ", "_")
         d.mkdir(exist_ok=True)
         (d / "report.md").write_text(render_group_report(g, summary))
-        (d / "manifest.json").write_text(json.dumps({
-            "group": g, "n_candidates": summary["n_candidates"],
-            "n_evaluated": summary["n_evaluated"],
-            "n_rejected": summary["n_rejected"],
-        }, indent=2))
+        (d / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "group": g,
+                    "n_candidates": summary["n_candidates"],
+                    "n_evaluated": summary["n_evaluated"],
+                    "n_rejected": summary["n_rejected"],
+                },
+                indent=2,
+            )
+        )
 
     # Top-level report.md
     (out_dir / "report.md").write_text(render_synthesis_report(report_groups, synth))
 
     # Final manifest.
-    write_manifest(out_dir, ["python3 discover.py"], extra={"finished": True,
-                                                              "run_id": run_id})
+    write_manifest(
+        out_dir, ["python3 discover.py"], extra={"finished": True, "run_id": run_id}
+    )
     logger.info("Done. Run dir: %s", out_dir)
 
 

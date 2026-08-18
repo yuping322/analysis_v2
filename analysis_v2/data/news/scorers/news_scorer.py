@@ -44,15 +44,17 @@ class NewsLLMScorer(LLMScorer):
         return f"新闻标题：{text}\n\n分析该新闻的情感倾向和对股价的潜在影响。"
 
     def _parse_response(self, raw: dict, text: str) -> LLMDetailedScore:
-        return LLMDetailedScore({
-            "emotional_score": float(raw.get("emotional_score", 0.0)),
-            "event_type": str(raw.get("sentiment_type", "neutral")),
-            "market_sentiment": str(raw.get("market_sentiment", "neutral")),
-            "magnitude": str(raw.get("magnitude", "low")),
-            "is_actionable": bool(raw.get("is_actionable", False)),
-            "confidence": float(raw.get("confidence", 0.0)),
-            "reasoning": str(raw.get("reasoning", "")),
-        })
+        return LLMDetailedScore(
+            {
+                "emotional_score": float(raw.get("emotional_score", 0.0)),
+                "event_type": str(raw.get("sentiment_type", "neutral")),
+                "market_sentiment": str(raw.get("market_sentiment", "neutral")),
+                "magnitude": str(raw.get("magnitude", "low")),
+                "is_actionable": bool(raw.get("is_actionable", False)),
+                "confidence": float(raw.get("confidence", 0.0)),
+                "reasoning": str(raw.get("reasoning", "")),
+            }
+        )
 
     def _build_batch_prompt(self, items: list[dict]) -> str:
         lines = "\n".join(f"[{i}] {item['text']}" for i, item in enumerate(items))
