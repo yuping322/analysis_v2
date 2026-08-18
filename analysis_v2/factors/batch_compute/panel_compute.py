@@ -592,12 +592,12 @@ def _build_column_registry() -> None:
 
 def _get_group_labels(df: pd.DataFrame) -> np.ndarray:
     """从 DataFrame 的 symbol 列生成连续的整数组标签。"""
-    return pd.factorize(df["symbol"].values, sort=False)[0]
+    return pd.factorize(df["symbol"].to_numpy(), sort=False)[0]
 
 
 def _ret(df: pd.DataFrame) -> np.ndarray:
     """日收益率 (pct_change)。"""
-    return np.asarray(_rpct(df["close"].values, _get_group_labels(df), 1), dtype=float)
+    return np.asarray(_rpct(df["close"].to_numpy(), _get_group_labels(df), 1), dtype=float)
 
 
 def _get_vol_base(daily: pd.DataFrame, gl: np.ndarray) -> np.ndarray:
@@ -607,14 +607,14 @@ def _get_vol_base(daily: pd.DataFrame, gl: np.ndarray) -> np.ndarray:
     然后回退到 turnover, volume/outstanding_share, 最后 raw volume。
     """
     if "turnover_rate" in daily.columns and daily["turnover_rate"].notna().any():
-        return daily["turnover_rate"].values
+        return daily["turnover_rate"].to_numpy()
     if "turnover" in daily.columns:
-        return daily["turnover"].values * 100
+        return daily["turnover"].to_numpy() * 100
     if "outstanding_share" in daily.columns:
-        os_safe = daily["outstanding_share"].values.copy()
+        os_safe = daily["outstanding_share"].to_numpy().copy()
         os_safe[os_safe == 0] = np.nan
-        return daily["volume"].values / os_safe * 100
-    return daily["volume"].values
+        return daily["volume"].to_numpy() / os_safe * 100
+    return daily["volume"].to_numpy()
 
 
 def _engine_wants(only_columns: frozenset[str] | None, *candidates: str) -> bool:
@@ -682,7 +682,7 @@ def compute_ma_ema_factors(
 ) -> pd.DataFrame:
     """移动平均线组: MA5/10/20/60/120, EMA5/10/12/20/26/120"""
     result = daily[["date", "symbol"]].copy()
-    close = daily["close"].values
+    close = daily["close"].to_numpy()
     gl = _get_group_labels(daily)
 
     for w in [5, 10, 20, 60, 120]:
@@ -716,9 +716,9 @@ def compute_oscillator_factors(
 ) -> pd.DataFrame:
     """摆动指标组: RSI(6/14), MACD, KDJ, EMAC, MACDC, Bear/Bull Power"""
     result = daily[["date", "symbol"]].copy()
-    close = daily["close"].values
-    high = daily["high"].values
-    low = daily["low"].values
+    close = daily["close"].to_numpy()
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
     gl = _get_group_labels(daily)
 
     for w in [6, 14]:
@@ -845,9 +845,9 @@ def compute_atr_factors(
     )
     if not _engine_wants(only_columns, *labels_all):
         return _prune_engine_columns(result, only_columns)
-    high = daily["high"].values
-    low = daily["low"].values
-    close = daily["close"].values
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
+    close = daily["close"].to_numpy()
     gl = _get_group_labels(daily)
 
     tr = _true_range(high, low, close, gl)
@@ -923,7 +923,7 @@ def compute_bollinger_factors(
 ) -> pd.DataFrame:
     """布林带组: BOLL_UP, BOLL, BOLL_DOWN, BOLL_WIDTH, BBIC"""
     result = daily[["date", "symbol"]].copy()
-    close = daily["close"].values
+    close = daily["close"].to_numpy()
     gl = _get_group_labels(daily)
 
     need_bb_band = _engine_wants(
@@ -960,9 +960,9 @@ def compute_trend_factors(
 ) -> pd.DataFrame:
     """趋势因子组: BIAS, ROC, Momentum, CCI, Price/Volume/Rank"""
     result = daily[["date", "symbol"]].copy()
-    close = daily["close"].values
-    high = daily["high"].values
-    low = daily["low"].values
+    close = daily["close"].to_numpy()
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
     gl = _get_group_labels(daily)
 
     # BIAS
@@ -999,7 +999,7 @@ def compute_trend_factors(
     # Rank 1M (cross-sectional percentile rank, inverted)
     # Rank 1M: 1 - pct_rank(ret_21), cross-sectional percentile rank per date
     ret_21 = _rpct(close, gl, 21)
-    rank_1m = 1.0 - pd.Series(ret_21).groupby(daily["date"].values).rank(pct=True)
+    rank_1m = 1.0 - pd.Series(ret_21).groupby(daily["date"].to_numpy()).rank(pct=True)
     result["rank_1m"] = rank_1m.values
 
     # BIAS extended windows (6, 12, 24)
@@ -1013,7 +1013,7 @@ def compute_trend_factors(
 
     # Single Day VPT
     _pc = _rpct(close, gl, 1)
-    _vpt_single = np.where(~np.isnan(_pc), _pc, 0.0) * daily["volume"].values
+    _vpt_single = np.where(~np.isnan(_pc), _pc, 0.0) * daily["volume"].to_numpy()
     result["single_day_vpt"] = _vpt_single
     result["single_day_vpt_6"] = _rm(_vpt_single, gl, 6, 1)
     result["single_day_vpt_12"] = _rm(_vpt_single, gl, 12, 1)
@@ -1027,12 +1027,12 @@ def compute_volume_price_factors(
     """量价因子组: VOL, VROC, VSTD, VEMA, VOSC, TVMA/TVSTD, davol, VDEA/VMACD, volume_zscore, vwma"""
     result = daily[["date", "symbol"]].copy()
     gl = _get_group_labels(daily)
-    close = daily["close"].values
+    close = daily["close"].to_numpy()
 
     # Volume base: prefer turnover_rate → turnover → volume/os → volume
     _vol_base = _get_vol_base(daily, gl)
-    raw_vol = daily["volume"].values if "volume" in daily.columns else _vol_base
-    amount = daily["amount"].values if "amount" in daily.columns else raw_vol * 0
+    raw_vol = daily["volume"].to_numpy() if "volume" in daily.columns else _vol_base
+    amount = daily["amount"].to_numpy() if "amount" in daily.columns else raw_vol * 0
 
     # VOL (moving average of vol_base)
     for w in [5, 10, 20, 60, 120, 240]:
@@ -1093,7 +1093,7 @@ def compute_volume_price_factors(
 
     # VWMA / Price-VWMA Ratio (VWAP-based)
     if "amount" in daily.columns:
-        tp = (daily["high"].values + daily["low"].values + close) / 3.0
+        tp = (daily["high"].to_numpy() + daily["low"].to_numpy() + close) / 3.0
         vwap_20 = _rsum(tp * raw_vol, gl, 20, 1) / (_rsum(raw_vol, gl, 20, 1) + 1e-10)
         result["vwma_20"] = vwap_20
         result["price_vwma_ratio"] = np.where(vwap_20 != 0, close / vwap_20, 0.0)
@@ -1133,22 +1133,22 @@ def compute_volume_price_factors(
     # OHLCV raw fields (for expression factors / commercial alignment)
     result["close"] = close
     if "open" in daily.columns:
-        result["open"] = daily["open"].values
+        result["open"] = daily["open"].to_numpy()
     if "high" in daily.columns:
-        result["high"] = daily["high"].values
+        result["high"] = daily["high"].to_numpy()
     if "low" in daily.columns:
-        result["low"] = daily["low"].values
+        result["low"] = daily["low"].to_numpy()
     if "volume" in daily.columns:
-        result["volume"] = daily["volume"].values
+        result["volume"] = daily["volume"].to_numpy()
     if "amount" in daily.columns:
-        result["amount"] = daily["amount"].values
+        result["amount"] = daily["amount"].to_numpy()
 
     return _prune_engine_columns(result, only_columns)
 
 
 def _turnover_rate(daily: pd.DataFrame, gl: np.ndarray) -> np.ndarray | None:
     if "turnover_rate" in daily.columns:
-        return daily["turnover_rate"].values
+        return daily["turnover_rate"].to_numpy()
 
     return None
 
@@ -1158,11 +1158,11 @@ def compute_arb_psy_vr_factors(
 ) -> pd.DataFrame:
     """AR/BR/PSY/VR 因子组 + ARBR"""
     result = daily[["date", "symbol"]].copy()
-    open_p = daily["open"].values
-    high = daily["high"].values
-    low = daily["low"].values
-    close = daily["close"].values
-    volume = daily["volume"].values
+    open_p = daily["open"].to_numpy()
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
+    close = daily["close"].to_numpy()
+    volume = daily["volume"].to_numpy()
     gl = _get_group_labels(daily)
 
     # AR
@@ -1180,7 +1180,7 @@ def compute_arb_psy_vr_factors(
     result["br"] = h_c / c_l_safe * 100
 
     # ARBR
-    result["arbr"] = result["ar"].values - result["br"].values
+    result["arbr"] = result["ar"].to_numpy() - result["br"].to_numpy()
 
     # PSY
     up_days = _rsum((close > _rshift(close, gl, 1)).astype(float), gl, 12, 1)
@@ -1202,11 +1202,11 @@ def compute_wvad_vdiff_cr_factors(
 ) -> pd.DataFrame:
     """WVAD/MAWVAD/VDIFF/CR/PLRC 因子组"""
     result = daily[["date", "symbol"]].copy()
-    open_p = daily["open"].values
-    high = daily["high"].values
-    low = daily["low"].values
-    close = daily["close"].values
-    volume = daily["volume"].values
+    open_p = daily["open"].to_numpy()
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
+    close = daily["close"].to_numpy()
+    volume = daily["volume"].to_numpy()
     gl = _get_group_labels(daily)
 
     # WVAD (window=6 matching commercial standard)
@@ -1250,9 +1250,9 @@ def compute_trix_mass_factors(
 ) -> pd.DataFrame:
     """TRIX / MASS 因子组 (multi-window TRIX)"""
     result = daily[["date", "symbol"]].copy()
-    close = daily["close"].values
-    high = daily["high"].values
-    low = daily["low"].values
+    close = daily["close"].to_numpy()
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
     gl = _get_group_labels(daily)
 
     # TRIX (multi-window)
@@ -1282,9 +1282,9 @@ def compute_stat_factors(
     result = daily[["date", "symbol"]].copy()
     gl = _get_group_labels(daily)
     ret = _ret(daily)
-    close = daily["close"].values
-    high = daily["high"].values
-    low = daily["low"].values
+    close = daily["close"].to_numpy()
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
 
     _rf_daily = 0.03 / 252
 
@@ -1344,10 +1344,10 @@ def compute_candlestick_factors(
 ) -> pd.DataFrame:
     """K 线形态因子组"""
     result = daily[["date", "symbol"]].copy()
-    open_p = daily["open"].values
-    high = daily["high"].values
-    low = daily["low"].values
-    close = daily["close"].values
+    open_p = daily["open"].to_numpy()
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
+    close = daily["close"].to_numpy()
 
     body = np.abs(close - open_p)
     hlo = high - low
@@ -1371,9 +1371,9 @@ def compute_price_position_factors(
 ) -> pd.DataFrame:
     """价格位置因子组: Percentile(20/60), MaxDrawdown, DistanceToHigh/Low"""
     result = daily[["date", "symbol"]].copy()
-    close = daily["close"].values
-    high = daily["high"].values
-    low = daily["low"].values
+    close = daily["close"].to_numpy()
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
     gl = _get_group_labels(daily)
 
     for w in [20, 60]:
@@ -1403,10 +1403,10 @@ def compute_money_flow_factors(
 ) -> pd.DataFrame:
     """资金流因子组: CMF, ForceIndex, VWAP, MFI, OBV, OBV_Slope, ForceIndexMA"""
     result = daily[["date", "symbol"]].copy()
-    high = daily["high"].values
-    low = daily["low"].values
-    close = daily["close"].values
-    volume = daily["volume"].values
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
+    close = daily["close"].to_numpy()
+    volume = daily["volume"].to_numpy()
     gl = _get_group_labels(daily)
 
     # CMF
@@ -1442,7 +1442,7 @@ def compute_money_flow_factors(
 
     # Money Flow (rolling sum of amount)
     if "amount" in daily.columns:
-        result["money_flow_20"] = _rsum(daily["amount"].values, gl, 20, 1)
+        result["money_flow_20"] = _rsum(daily["amount"].to_numpy(), gl, 20, 1)
 
     return _prune_engine_columns(result, only_columns)
 
@@ -1452,9 +1452,9 @@ def compute_aroon_rsrs_factors(
 ) -> pd.DataFrame:
     """Aroon / RSRS / WillR 因子组"""
     result = daily[["date", "symbol"]].copy()
-    high = daily["high"].values
-    low = daily["low"].values
-    close = daily["close"].values
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
+    close = daily["close"].to_numpy()
     gl = _get_group_labels(daily)
 
     # Aroon
@@ -1504,7 +1504,7 @@ def _aroon(
 
 def compute_zscore(daily: pd.DataFrame, window: int = 18) -> np.ndarray:
     """Z-score (RSRS 用)"""
-    close = daily["close"].values
+    close = daily["close"].to_numpy()
     gl = _get_group_labels(daily)
     ma = _rm(close, gl, window, 1)
     std = _rs(close, gl, window, 2)
@@ -1681,7 +1681,7 @@ def compute_gs_quant_factors(
             drop=True
         )
     result = daily[["date", "symbol"]].copy()
-    close = daily["close"].values
+    close = daily["close"].to_numpy()
     gl = _get_group_labels(daily)
     ng = gl.max() + 1 if len(gl) > 0 else 0
     ret = _ret(daily)
@@ -1828,7 +1828,7 @@ def compute_momentum_quality_factors(
     kama_ratio, ma_multi_align"""
     result = daily[["date", "symbol"]].copy()
     gl = _get_group_labels(daily)
-    close = daily["close"].values
+    close = daily["close"].to_numpy()
 
     if daily.empty:
         return _prune_engine_columns(result, only_columns)
@@ -1855,7 +1855,7 @@ def compute_momentum_quality_factors(
     )
     kama_20 = gclose.transform(lambda x: _ind_kama(x, 20))
     result["kama_ratio_20"] = np.where(
-        kama_20 != 0, daily["close"].values / kama_20.to_numpy() - 1.0, np.nan
+        kama_20 != 0, daily["close"].to_numpy() / kama_20.to_numpy() - 1.0, np.nan
     )
 
     ma5 = _rm(close, gl, 5, 5)
@@ -1912,11 +1912,11 @@ def compute_talib_factors(
         # 返回空 DataFrame，下游写文件时会跳过
         return result.iloc[:0]
 
-    close = daily["close"].values
+    close = daily["close"].to_numpy()
     open_ = daily.get("open")
-    high = daily["high"].values
-    low = daily["low"].values
-    volume = daily["volume"].values
+    high = daily["high"].to_numpy()
+    low = daily["low"].to_numpy()
+    volume = daily["volume"].to_numpy()
     gl = _get_group_labels(daily)
     ng = int(gl.max()) + 1
     nan = np.full(len(close), np.nan)
