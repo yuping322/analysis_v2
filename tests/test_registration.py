@@ -14,8 +14,26 @@ from analysis_v2.factors.base import FactorRegistry
 
 logger = logging.getLogger(__name__)
 
-# price_impact 等日内因子在 SKIP_INTRADAY=1（默认）时不加载
-_INTRADAY_ENABLED = os.environ.get("ANALYSIS_SKIP_INTRADAY", "1") == "0"
+# price_impact 等日内因子在 SKIP_INTRADAY=1（默认）时不加载。
+#
+# 2026-08-17：这里原本自己再读一次 `os.environ["ANALYSIS_SKIP_INTRADAY"]`，
+# 与 `analysis_v2/factors/__init__.py:46` 读同一个变量但**时机不同**，中间还有
+# 第三方在改它——`tests/test_intraday_extra.py:16` 在**模块顶层**执行
+#
+#     os.environ.setdefault("ANALYSIS_SKIP_INTRADAY", "0")
+#
+# 而 pytest 收集阶段会 import 全部测试模块。于是同一个 worker 里，只要
+# test_intraday_extra 被收集在前，本模块读到的就是 "0"（→ 期望 price_impact
+# 已注册），但 analysis_v2.factors 早在那之前就以默认值 "1" 完成了加载
+# （日内因子根本没进注册表）。结果是 `ValueError: Unknown factor: price_impact`
+# ——一条随 xdist worker 分配随机红/绿的失败。
+#
+# 改成读**加载器自己用的那个结论**，而不是重新解释环境变量：谁真正决定了
+# 日内因子加不加载，就问谁。这样无论环境变量被谁在什么时候改过，期望值都与
+# 注册表的实际内容一致。
+from analysis_v2.factors import SKIP_INTRADAY_FACTORS
+
+_INTRADAY_ENABLED = not SKIP_INTRADAY_FACTORS
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
