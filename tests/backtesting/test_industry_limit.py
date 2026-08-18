@@ -1,7 +1,7 @@
 """Industry exposure cap enforces ±5% per industry on the target portfolio."""
 
 import pandas as pd
-from tests.vectorbt_support import requires_vectorbt
+from tests.optional_deps import requires_vectorbt
 
 from analysis_v2.backtesting.runner import apply_industry_limit
 

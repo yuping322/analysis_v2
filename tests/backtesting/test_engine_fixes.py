@@ -18,7 +18,7 @@ from analysis_v2.backtesting.engine import (
 )
 from analysis_v2.backtesting.risk_stop_loss import StopLossConfig
 
-from tests.vectorbt_support import requires_vectorbt
+from tests.optional_deps import requires_vectorbt
 
 
 def _make_synthetic_backtest_data(

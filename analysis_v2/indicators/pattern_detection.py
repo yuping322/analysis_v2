@@ -128,9 +128,14 @@ def detect_w_pattern(df: pd.DataFrame, p: WPatternParams) -> pd.DataFrame:
             continue
         if not vol_expand.iat[i]:
             continue
-        c_now = close.iat[i]
-        if pd.isna(c_now):
+        # float() 收窄：pandas-stubs 里 .iat 返回 Scalar 宽联合
+        # （str | bytes | date | timedelta | complex | ...），后续所有算术比较
+        # 都会级联出 "no overload variant" —— 本文件 363 条 mypy 错误里绝大
+        # 多数源自这一处。取值语义上本来就是价格（float）。
+        _c_now = close.iat[i]
+        if pd.isna(_c_now):
             continue
+        c_now = float(_c_now)
 
         lo0 = max(0, i - lookback_window)
         lo_mask = is_loc_min.iloc[lo0:i]
@@ -221,7 +226,8 @@ def detect_w_pattern(df: pd.DataFrame, p: WPatternParams) -> pd.DataFrame:
             if (df.index[i] - first_date).days < p.min_listing_days * 0.7:
                 continue
         if p.skip_limit_up:
-            pc = pct_chg.iat[i]
+            _pc = pct_chg.iat[i]
+            pc = float(_pc) if pd.notna(_pc) else float("nan")
             if pd.notna(pc) and pc > 9.0:
                 h_v = float(df["high"].iat[i])
                 c_v = float(df["close"].iat[i])
@@ -236,19 +242,21 @@ def detect_w_pattern(df: pd.DataFrame, p: WPatternParams) -> pd.DataFrame:
 
         # 辅助过滤器: efficiency_ratio
         if er_series is not None:
-            if pd.isna(er_series.iat[i]) or er_series.iat[i] < p.min_efficiency_ratio:
+            _er = er_series.iat[i]
+            if pd.isna(_er) or float(_er) < p.min_efficiency_ratio:
                 continue
 
         # 辅助过滤器: 入场日放量
         if p.min_entry_volume_ratio > 0 and volume is not None and vol_ma is not None:
-            vr = volume.iat[i] / max(vol_ma.iat[i], 1)
+            vr = float(volume.iat[i]) / max(float(vol_ma.iat[i]), 1.0)
             if pd.isna(vr) or vr < p.min_entry_volume_ratio:
                 continue
 
         # 辅助过滤器: 距60日高点距离
         if p.max_distance_to_high_60 < 1.0:
-            hh_60 = high_60_max.iat[i]
-            if pd.notna(hh_60) and hh_60 > 0:
+            _hh = high_60_max.iat[i]
+            hh_60 = 0.0 if pd.isna(_hh) else float(_hh)
+            if hh_60 > 0:
                 dist = (hh_60 - c_now) / hh_60
                 if dist > p.max_distance_to_high_60:
                     continue

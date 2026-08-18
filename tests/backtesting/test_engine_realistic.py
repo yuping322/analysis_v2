@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tests.vectorbt_support import requires_vectorbt
+from tests.optional_deps import requires_vectorbt
 
 from analysis_v2.backtesting.engine import (
     single_factor_backtest,

@@ -11,6 +11,11 @@ import numpy as np
 import pandas as pd
 import pytest
 from unittest.mock import patch
+from tests.optional_deps import requires_talib
+
+# 整个文件都在验证 talib_* 因子（未装 TA-Lib 时这些因子根本不注册，
+# 后续签名/等价性断言会连带失败），故整体挂 skip。
+pytestmark = requires_talib
 
 
 @pytest.fixture

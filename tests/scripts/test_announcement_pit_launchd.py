@@ -15,6 +15,7 @@ import plistlib
 import shutil
 import subprocess
 from pathlib import Path
+from tests.optional_deps import requires_zsh
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DIR = REPO_ROOT / "scripts" / "announcement_pit"
@@ -77,6 +78,7 @@ def test_collect_script_exists_and_executable():
     assert RUN_SH.stat().st_mode & 0o100, f"{RUN_SH} not executable"
 
 
+@requires_zsh
 def test_collect_script_zsh_syntax_ok():
     """`zsh -n` checks syntax without running; mirrors consensus_snapshots tests."""
     # macOS ships zsh as /bin/zsh; on Linux CI use shutil.which.
@@ -115,6 +117,7 @@ def test_setup_launchd_handles_all_three_plists():
     assert "PLIST_FILES" in text
 
 
+@requires_zsh
 def test_setup_launchd_zsh_syntax_ok():
     zsh = shutil.which("zsh") or "/bin/zsh"
     result = subprocess.run(

@@ -17,7 +17,7 @@ from analysis_v2.backtesting.multi_factor import (
 )
 from analysis_v2.backtesting.weights import equal_weights
 
-from tests.vectorbt_support import requires_vectorbt
+from tests.optional_deps import requires_vectorbt
 
 
 def _make_synthetic_factors(

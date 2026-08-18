@@ -20,6 +20,7 @@ import stat
 import subprocess
 import tempfile
 from pathlib import Path
+from tests.optional_deps import requires_zsh
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DIR = REPO_ROOT / "scripts" / "consensus_snapshots"
@@ -113,6 +114,7 @@ def test_healthcheck_script_exists_and_executable():
     assert mode & stat.S_IXUSR, f"{RUN_SH} 不可执行"
 
 
+@requires_zsh
 def test_healthcheck_script_zsh_syntax_ok():
     """zsh -n 应该无错 (语法正确)."""
     result = subprocess.run(["zsh", "-n", str(RUN_SH)], capture_output=True, text=True)
@@ -122,6 +124,7 @@ def test_healthcheck_script_zsh_syntax_ok():
 # ── 行为 (OK / ALERT paths) ─────────────────────────────────────────────
 
 
+@requires_zsh
 def test_healthcheck_alert_when_partition_missing():
     """模拟 collect 没跑: today partition 不存在 -> rc=1 + alert."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -215,6 +218,7 @@ def test_setup_launchd_zsh_syntax_ok():
     assert result.returncode == 0, f"zsh -n 报错: {result.stderr}"
 
 
+@requires_zsh
 def test_setup_launchd_verify_lists_both_labels():
     """verify 子命令输出应含两个 label (证明装包时两个都登记)."""
     result = subprocess.run(
