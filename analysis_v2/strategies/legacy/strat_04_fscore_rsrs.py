@@ -156,8 +156,8 @@ def compute_rsrs_slope(
         (intercept, slope, r2).
     """
     n = min(window, len(high), len(low))
-    x = low.iloc[-n:].values.astype(float)
-    y = high.iloc[-n:].values.astype(float)
+    x = low.iloc[-n:].to_numpy().astype(float)
+    y = high.iloc[-n:].to_numpy().astype(float)
     if len(x) < 2:
         return 0.0, 0.0, 0.0
     slope, intercept = np.polyfit(x, y, 1)

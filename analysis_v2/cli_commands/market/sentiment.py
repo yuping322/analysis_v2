@@ -252,8 +252,8 @@ def _run_verify(args: argparse.Namespace) -> int:
         .dropna()
     )
 
-    prem_t = daily_stats["premium_mean"].values[:-1]
-    limit_t1 = daily_stats["limit_count"].values[1:]
+    prem_t = daily_stats["premium_mean"].to_numpy()[:-1]
+    limit_t1 = daily_stats["limit_count"].to_numpy()[1:]
     r_prem = np.corrcoef(prem_t, limit_t1)[0, 1]
     r_auto = daily_stats["premium_mean"].autocorr(lag=1)
 

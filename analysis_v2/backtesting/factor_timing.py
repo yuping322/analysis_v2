@@ -306,7 +306,7 @@ def combine_with_timing(
     combined_values = np.zeros(multi.shape[0])
     for col in multi.columns:
         w = weights[col].reindex(multi.index).fillna(0.0).values
-        combined_values += w * multi[col].values
+        combined_values += w * multi[col].to_numpy()
 
     return pd.DataFrame(
         combined_values,

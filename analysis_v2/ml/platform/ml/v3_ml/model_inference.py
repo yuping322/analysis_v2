@@ -42,7 +42,7 @@ def score_cross_section(
 
     if model is not None:
         # 真实 ML 模型推理
-        X = scored[feature_cols].values.astype(float)
+        X = scored[feature_cols].to_numpy().astype(float)
         if not np.isfinite(X).all():
             msg = "inference features contain NaN or infinite values"
             raise ValueError(msg)
@@ -179,7 +179,7 @@ def ensemble_score(
     # 计算每个模型的预测
     model_scores = {}
     for name, model in models.items():
-        X = scored[feature_cols].values.astype(float)
+        X = scored[feature_cols].to_numpy().astype(float)
 
         # 处理 NaN
         col_means = np.nanmean(X, axis=0)

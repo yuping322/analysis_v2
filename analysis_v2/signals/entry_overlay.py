@@ -202,10 +202,10 @@ def compute_15_ta_factors(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _talib_compute(df: pd.DataFrame) -> pd.DataFrame:
-    close = df["close"].values.astype(np.float64)
-    high = df["high"].values.astype(np.float64)
-    low = df["low"].values.astype(np.float64)
-    vol = df["volume"].values.astype(np.float64) if "volume" in df.columns else None
+    close = df["close"].to_numpy().astype(np.float64)
+    high = df["high"].to_numpy().astype(np.float64)
+    low = df["low"].to_numpy().astype(np.float64)
+    vol = df["volume"].to_numpy().astype(np.float64) if "volume" in df.columns else None
 
     out = pd.DataFrame(index=df.index)
 

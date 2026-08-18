@@ -61,8 +61,8 @@ def rsrs_timing_signal(
     if len(high) < window or len(low) < window:
         return "KEEP", 0.0
 
-    high_w = high.iloc[-window:].values.astype(float)
-    low_w = low.iloc[-window:].values.astype(float)
+    high_w = high.iloc[-window:].to_numpy().astype(float)
+    low_w = low.iloc[-window:].to_numpy().astype(float)
 
     if np.std(high_w) < 1e-10 or np.std(low_w) < 1e-10:
         return "KEEP", 0.0

@@ -66,9 +66,9 @@ def _smart_money_q(
     for t in range(window, n):
         sl = slice(t - window, t)
 
-        S_w = S.iloc[sl].values
-        vol_w = df["volume"].iloc[sl].values
-        vwap_w = vwap.iloc[sl].values
+        S_w = S.iloc[sl].to_numpy()
+        vol_w = df["volume"].iloc[sl].to_numpy()
+        vwap_w = vwap.iloc[sl].to_numpy()
 
         # 按S降序排列
         order = np.argsort(S_w)[::-1]

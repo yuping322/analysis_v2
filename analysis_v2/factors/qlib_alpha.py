@@ -5233,7 +5233,7 @@ class Alpha191_020(FactorBase):
 
         result = pd.Series(np.nan, index=close.index, dtype=float)
         for i in range(5, len(close)):
-            y = mean6.iloc[i - 5 : i + 1].values
+            y = mean6.iloc[i - 5 : i + 1].to_numpy()
             if len(y) == 6:
                 y_mean = y.mean()
                 cov = np.sum((y - y_mean) * (seq - seq.mean()))
@@ -9288,7 +9288,7 @@ class Alpha191_113(FactorBase):
 
         result = pd.Series(np.nan, index=close.index, dtype=float)
         for i in range(window - 1, len(close)):
-            y = close.iloc[i - window + 1 : i + 1].values
+            y = close.iloc[i - window + 1 : i + 1].to_numpy()
             cov = np.sum(seq_dev * (y - y.mean()))
             result.iloc[i] = cov / var if var != 0 else 0
 
@@ -10619,7 +10619,7 @@ class Alpha191_144(FactorBase):
 
         result = pd.Series(np.nan, index=close.index, dtype=float)
         for i in range(window - 1, len(avg_close_12)):
-            y = avg_close_12.iloc[i - window + 1 : i + 1].values
+            y = avg_close_12.iloc[i - window + 1 : i + 1].to_numpy()
             cov = np.sum(seq_dev * (y - y.mean()))
             result.iloc[i] = safe_divide(cov, var) if var != 0 else 0
 

@@ -267,7 +267,7 @@ def ic_newey_west_tstat(
     residuals = ic_series - mean_ic
     var_hat = (residuals**2).mean()
     for lag in range(1, maxlags + 1):
-        cov_lag = (residuals.iloc[lag:] * residuals.iloc[:-lag].values).mean()
+        cov_lag = (residuals.iloc[lag:] * residuals.iloc[:-lag].to_numpy()).mean()
         if np.isnan(cov_lag):
             continue
         weight = 1 - lag / (maxlags + 1)

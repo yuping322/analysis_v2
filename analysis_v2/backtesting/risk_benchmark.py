@@ -49,8 +49,8 @@ def calculate_alpha_beta(
     common = strategy_returns.dropna().align(benchmark_returns.dropna(), join="inner")
     if len(common[0]) < 10:
         return 0.0, 0.0
-    y = common[0].values
-    x = common[1].values
+    y = common[0].to_numpy()
+    x = common[1].to_numpy()
     daily_rf = risk_free_rate / annual_trading_days
     y_excess = y - daily_rf
     x_excess = x - daily_rf

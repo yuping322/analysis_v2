@@ -91,9 +91,9 @@ def factor_risk_decomposition(
     """
     assets = list(weights.keys())
     w = np.array([weights[a] for a in assets])
-    B = factor_loadings.loc[assets].values
+    B = factor_loadings.loc[assets].to_numpy()
     Sigma_f = factor_cov.values
-    Delta = np.diag(specific_risk.loc[assets].values ** 2)
+    Delta = np.diag(specific_risk.loc[assets].to_numpy() ** 2)
 
     factor_var = float(w @ B @ Sigma_f @ B.T @ w)
     specific_var = float(w @ Delta @ w)
@@ -160,7 +160,7 @@ def run_stress_test(
             continue
 
         w_arr = np.array([weights[a] for a in assets])
-        port_returns = scenario_returns[assets].values @ w_arr
+        port_returns = scenario_returns[assets].to_numpy() @ w_arr
 
         port_mean = float(port_returns.mean())
 

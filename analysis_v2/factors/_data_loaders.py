@@ -107,7 +107,7 @@ def _merge_financial_tables(
             if fields is not None and col not in fields and prefixed not in fields:
                 continue
             key = prefixed
-            all_parts[key] = pd.Series(framed[col].values, index=idx)
+            all_parts[key] = pd.Series(framed[col].to_numpy(), index=idx)
     if not all_parts:
         return None
     frame = pd.DataFrame(all_parts).sort_index()
@@ -158,7 +158,7 @@ def _align_to_ref(
     depending on which loader populated it, so we lowercase both sides.
     """
     sym_mask = daily_ref["symbol"].str.lower() == str(sym).lower()
-    sym_dates = pd.DatetimeIndex(daily_ref.loc[sym_mask, "date"].values)
+    sym_dates = pd.DatetimeIndex(daily_ref.loc[sym_mask, "date"].to_numpy())
     sym_ref_idx = ref_idx[sym_mask.values]
     union_idx = df.index.union(sym_dates).sort_values()
     aligned = df.reindex(union_idx).ffill().reindex(sym_dates)
@@ -188,11 +188,11 @@ def _broadcast_to_ref(
         .sort_index()
     )
     feat = feat.reindex(ref_dates.union(feat.index)).ffill().reindex(ref_dates)
-    daily_ref_dt = pd.to_datetime(daily_ref["date"].values, format="mixed")
+    daily_ref_dt = pd.to_datetime(daily_ref["date"].to_numpy(), format="mixed")
     result: dict[str, np.ndarray] = {}
     for col in numeric_cols:
         prefixed = f"{prefix}{col}"
-        lookup = dict(zip(feat.index, feat[col].values, strict=False))
+        lookup = dict(zip(feat.index, feat[col].to_numpy(), strict=False))
         vals = np.array([lookup.get(d, np.nan) for d in daily_ref_dt], dtype=float)
         result[prefixed] = vals
     return result
@@ -297,7 +297,7 @@ def load_financial_columns(
             if col not in all_series:
                 all_series[col] = []
             all_series[col].append(
-                pd.Series(aligned[col].values, index=sym_ref_idx),
+                pd.Series(aligned[col].to_numpy(), index=sym_ref_idx),
             )
 
         if rm_series is not None:
@@ -306,7 +306,7 @@ def load_financial_columns(
             if rm_df.index.duplicated().any():
                 rm_df = rm_df.groupby(level=0).first()
             rm_aligned, _ = _align_to_ref(rm_df, sym, daily_ref, ref_idx)
-            all_rm.append(pd.Series(rm_aligned.iloc[:, 0].values, index=sym_ref_idx))
+            all_rm.append(pd.Series(rm_aligned.iloc[:, 0].to_numpy(), index=sym_ref_idx))
 
     result: dict[str, np.ndarray] = {}
     for col, series_list in all_series.items():
@@ -362,7 +362,7 @@ def load_valuation_columns(
                     if col not in all_series:
                         all_series[col] = []
                     all_series[col].append(
-                        pd.Series(aligned[col].values, index=sym_ref_idx),
+                        pd.Series(aligned[col].to_numpy(), index=sym_ref_idx),
                     )
             result: dict[str, np.ndarray] = {}
             for col, series_list in all_series.items():
@@ -403,7 +403,7 @@ def load_valuation_columns(
             if col not in all_series:
                 all_series[col] = []
             all_series[col].append(
-                pd.Series(aligned[col].values, index=sym_ref_idx),
+                pd.Series(aligned[col].to_numpy(), index=sym_ref_idx),
             )
 
     result: dict[str, np.ndarray] = {}
@@ -525,7 +525,7 @@ def load_events_columns(
         std = _standardize_daily_frame(df)
         if std is None:
             return
-        dt = pd.to_datetime(std["date"].values)
+        dt = pd.to_datetime(std["date"].to_numpy())
         mask = np.array([d in trading_dates_set for d in dt])
         if not mask.any():
             return
@@ -536,7 +536,7 @@ def load_events_columns(
                 continue
             key = f"events_{prefix}_{col}"
             idx = pd.MultiIndex.from_arrays([dt, [sym] * len(std)])
-            s = pd.Series(std[col].values, index=idx)
+            s = pd.Series(std[col].to_numpy(), index=idx)
             if key in all_series:
                 all_series[key] = pd.concat([all_series[key], s])
             else:
@@ -725,7 +725,7 @@ def load_analyst_columns(
             if key not in all_series:
                 all_series[key] = []
             all_series[key].append(
-                pd.Series(aligned[col].values, index=sym_ref_idx),
+                pd.Series(aligned[col].to_numpy(), index=sym_ref_idx),
             )
 
     result: dict[str, np.ndarray] = {}

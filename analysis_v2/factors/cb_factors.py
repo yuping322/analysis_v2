@@ -105,7 +105,7 @@ def _compute_cb_double_low_panel():
             grp["conversion_premium"].fillna(np.inf).values, method="average"
         )
         combined = 0.6 * price_rank + 0.4 * prem_rank
-        result.append(pd.Series(combined, index=grp["symbol"].values, name=date))
+        result.append(pd.Series(combined, index=grp["symbol"].to_numpy(), name=date))
     if not result:
         return None
     wide = pd.concat(result, axis=1).T

@@ -131,7 +131,7 @@ def winsorize_cross_section(
 
     for start in range(0, n_factors, batch_size):
         batch_cols = numeric_factor_cols[start : start + batch_size]
-        factor_arr = result[batch_cols].values.astype(float)  # (N, K_batch)
+        factor_arr = result[batch_cols].to_numpy().astype(float)  # (N, K_batch)
 
         for d in unique_dates:
             mask = date_codes == d
@@ -311,7 +311,7 @@ def impute_factors(
 
         for start in range(0, n_fin, fin_batch_size):
             batch_fin = financial_cols[start : start + fin_batch_size]
-            fin_arr = result[batch_fin].values.astype(float)
+            fin_arr = result[batch_fin].to_numpy().astype(float)
 
             for d in unique_dates:
                 mask = date_codes == d
@@ -364,7 +364,7 @@ def impute_factors(
 
         for start in range(0, n_micro, micro_batch_size):
             batch_micro = microstructure_cols[start : start + micro_batch_size]
-            micro_arr = result_sorted[batch_micro].values.astype(float)
+            micro_arr = result_sorted[batch_micro].to_numpy().astype(float)
 
             for s in unique_stocks:
                 smask = stock_codes == s
@@ -534,7 +534,7 @@ def standardize_factors(
 
     for start in range(0, n_factors, batch_size):
         batch = factor_cols[start : start + batch_size]
-        factor_arr = df[batch].values.astype(float)  # (N, K_batch)
+        factor_arr = df[batch].to_numpy().astype(float)  # (N, K_batch)
         rank_arr = np.full_like(factor_arr, np.nan)
         zscore_arr = np.full_like(factor_arr, np.nan)
 
@@ -766,7 +766,7 @@ def _build_exposure_matrix(
                 industry, prefix="ind", drop_first=True, dtype=float
             )
             for c in dummies.columns:
-                cols.append(dummies[c].values)
+                cols.append(dummies[c].to_numpy())
                 col_names.append(c)
 
     # 截距
@@ -783,7 +783,7 @@ def _build_exposure_matrix(
         (liquidity_col, "liquidity"),
     ]:
         if col_name in cross_section.columns:
-            vals = cross_section[col_name].values.astype(float)
+            vals = cross_section[col_name].to_numpy().astype(float)
             cols.append(vals)
             col_names.append(label)
 
@@ -1059,7 +1059,7 @@ def neutralize_factors(
         # 构建 WLS 权重（sqrt(float_mcap) clip 到 [1st, 99th] 百分位）
         # ------------------------------------------------------------------
         if weight_col in group.columns:
-            raw_weights = group[weight_col].values.astype(float)
+            raw_weights = group[weight_col].to_numpy().astype(float)
             raw_weights = np.where(np.isnan(raw_weights), 1.0, raw_weights)
             raw_weights = np.maximum(raw_weights, 0.0)
             sqrt_w = np.sqrt(raw_weights)
@@ -1075,7 +1075,7 @@ def neutralize_factors(
         # 所有连续暴露均非 NaN 的行
         valid_exposure = np.ones(len(group), dtype=bool)
         for col in continuous_exposure_cols:
-            valid_exposure &= ~np.isnan(group[col].values.astype(float))
+            valid_exposure &= ~np.isnan(group[col].to_numpy().astype(float))
 
         if valid_exposure.sum() < 3:
             # 有效样本太少，所有因子残差设为 NaN
@@ -1087,7 +1087,7 @@ def neutralize_factors(
         # 对每个因子单独回归（共享暴露矩阵）
         # ------------------------------------------------------------------
         for factor in factor_cols:
-            y_full = group[factor].values.astype(float)
+            y_full = group[factor].to_numpy().astype(float)
 
             # 有效行 = 因子非 NaN AND 暴露有效
             valid_mask = valid_exposure & ~np.isnan(y_full)

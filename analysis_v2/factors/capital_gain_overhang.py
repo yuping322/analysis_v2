@@ -462,14 +462,14 @@ class CGO120Factor(FactorBase):
             return pd.Series(dtype=float)
 
         avg_price = np.where(
-            df["volume"].values > 0,
-            df["amount"].values / df["volume"].values,
+            df["volume"].to_numpy() > 0,
+            df["amount"].to_numpy() / df["volume"].to_numpy(),
             np.nan,
         )
         out = _cgo_core(
-            df["close"].values.astype(float),
+            df["close"].to_numpy().astype(float),
             avg_price,
-            df["turnover_rate"].values.astype(float),
+            df["turnover_rate"].to_numpy().astype(float),
             window=120,
         )
         s = pd.Series(out, index=df.index, name=df.index.name or "cgo_120")
@@ -509,14 +509,14 @@ class CGO250Factor(FactorBase):
             return pd.Series(dtype=float)
 
         avg_price = np.where(
-            df["volume"].values > 0,
-            df["amount"].values / df["volume"].values,
+            df["volume"].to_numpy() > 0,
+            df["amount"].to_numpy() / df["volume"].to_numpy(),
             np.nan,
         )
         out = _cgo_core(
-            df["close"].values.astype(float),
+            df["close"].to_numpy().astype(float),
             avg_price,
-            df["turnover_rate"].values.astype(float),
+            df["turnover_rate"].to_numpy().astype(float),
             window=250,
         )
         s = pd.Series(out, index=df.index, name=df.index.name or "cgo_250")

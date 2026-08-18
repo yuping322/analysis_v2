@@ -254,13 +254,13 @@ class ConformalXGBModel(ComponentBase):
         ret = (
             returns_panel.values.flatten()
             if hasattr(returns_panel, "values")
-            else returns_panel.iloc[:, 0].values
+            else returns_panel.iloc[:, 0].to_numpy()
         )
 
         if not self._models:
-            X = factor_panel[feats].values
+            X = factor_panel[feats].to_numpy()
             y = ret
             self._models = self._trainer.train(X, y)
 
-        X = factor_panel[feats].values
+        X = factor_panel[feats].to_numpy()
         return self._trainer.predict(X, self._models)

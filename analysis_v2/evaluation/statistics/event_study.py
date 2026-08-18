@@ -536,7 +536,7 @@ class EventStudyAnalyzer:
         # (1,0) CAR 热力图
         if result.car_series:
             car_df = pd.DataFrame(
-                {g: result.car_series[g].values for g in result.car_series},
+                {g: result.car_series[g].to_numpy() for g in result.car_series},
                 index=next(iter(result.car_series.values())).index,
             )
             im = axes[1, 0].imshow(

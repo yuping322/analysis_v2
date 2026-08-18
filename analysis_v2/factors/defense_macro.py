@@ -160,7 +160,7 @@ def _load_macro_panel(
             continue
         rows.append(
             pd.DataFrame(
-                [row[keep].values],
+                [row[keep].to_numpy()],
                 index=[pd.Timestamp(ds)],
                 columns=keep,
             )

@@ -83,8 +83,8 @@ def compute_pbo(
             "error": f"split too small: IS={split_idx}, OOS={len(ic_series) - split_idx}"
         }
 
-    is_ic_vals = ic_series.iloc[:split_idx].values
-    oos_ic_vals = ic_series.iloc[split_idx:].values
+    is_ic_vals = ic_series.iloc[:split_idx].to_numpy()
+    oos_ic_vals = ic_series.iloc[split_idx:].to_numpy()
 
     real_is_ic = float(np.mean(is_ic_vals))
     real_oos_ic = float(np.mean(oos_ic_vals))

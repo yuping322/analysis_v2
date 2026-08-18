@@ -78,15 +78,15 @@ def rsrs_timing_signal(
         return "KEEP"
     ret_quantile = ret_std.iloc[-m:].rank(pct=True).iloc[-1]
 
-    low_tail = low.iloc[-n:].values
-    high_tail = high.iloc[-n:].values
+    low_tail = low.iloc[-n:].to_numpy()
+    high_tail = high.iloc[-n:].to_numpy()
     x = np.arange(n)
     _, slope, r2 = get_ols(low_tail, high_tail)
 
     slopes: list[float] = []
     for i in range(m):
-        lo = low.iloc[i : i + n].values
-        hi = high.iloc[i : i + n].values
+        lo = low.iloc[i : i + n].to_numpy()
+        hi = high.iloc[i : i + n].to_numpy()
         if len(lo) == n and len(hi) == n:
             _, s, _ = get_ols(lo, hi)
             slopes.append(s)

@@ -81,7 +81,7 @@ def _pd_factorize(symbols: np.ndarray) -> np.ndarray:
 
 def get_group_labels(df: pd.DataFrame) -> np.ndarray:
     """从 DataFrame 的 symbol 列生成连续的整数组标签。"""
-    return _pd_factorize(df["symbol"].values)
+    return _pd_factorize(df["symbol"].to_numpy())
 
 
 class PanelContext:

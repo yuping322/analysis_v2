@@ -233,7 +233,7 @@ def plot_equity_curve(
         common_idx = equity.index.intersection(benchmark.index)
         ax1.plot(
             common_idx,
-            benchmark.loc[common_idx].values,
+            benchmark.loc[common_idx].to_numpy(),
             label="Benchmark",
             color="#95a5a6",
             linewidth=1.0,
