@@ -9,6 +9,8 @@ using the FactorRegistry pattern and AbstractDataSource.
 
 from __future__ import annotations
 
+from typing import overload
+
 import numpy as np
 import pandas as pd
 
@@ -105,6 +107,14 @@ def delay(series: pd.Series, days: int) -> pd.Series:
 def delta(series: pd.Series, period: int = 1) -> pd.Series:
     """Difference over `period` periods."""
     return series.diff(period)
+
+
+@overload
+def rank(data: pd.Series) -> pd.Series: ...
+
+
+@overload
+def rank(data: pd.DataFrame) -> pd.DataFrame: ...
 
 
 def rank(data: pd.Series | pd.DataFrame) -> pd.Series | pd.DataFrame:

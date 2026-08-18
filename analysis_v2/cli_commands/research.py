@@ -685,7 +685,7 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     val_all = pd.concat(val_dfs, ignore_index=True)
     val_all["symbol"] = val_all["symbol"].str.lower()
 
-    def _vp(col):
+    def _vp(col: str) -> pd.DataFrame:
         return (
             val_all.pivot_table(
                 index="date", columns="symbol", values=col, aggfunc="first"

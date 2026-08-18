@@ -27,7 +27,28 @@ from analysis_v2.core.fast_ic import fast_ic_eval
 # (ic_core imports removed — IC functions now live in core.fast_ic)
 
 
-def load_raw_data(cache_dir, start, end):
+def load_raw_data(
+    cache_dir: str | Path, start: str, end: str
+) -> tuple[
+    pd.DataFrame,  # c  close
+    pd.DataFrame,  # o  open
+    pd.DataFrame,  # h  high
+    pd.DataFrame,  # l  low
+    pd.DataFrame,  # v  volume
+    pd.DataFrame,  # a  amount
+    pd.DataFrame,  # rets            forward returns
+    pd.DataFrame,  # concurrent_rets 同期收益（看前不看后）
+    pd.DataFrame | None,  # pe  估值表缺失时为 None
+    pd.DataFrame | None,  # mc  同上
+]:
+    """加载对齐后的行情/估值面板。
+
+    显式标注返回类型：内部的 `pivot()` 走 pandas-stubs 的
+    `DataFrame.pivot()`，其返回是 `DataFrame | Series | None` 宽联合；不标注
+    的话每个调用方对 `c.shape` / `rets.index` 的访问都会报 union-attr
+    （evaluate_defense_alpha_theme.py 25 条 + cli_commands/research.py 19 条
+    都源自这一处）。前 8 项恒为 DataFrame，只有 pe/mc 在估值表缺失时是 None。
+    """
     t0 = time.time()
     base = Path(cache_dir) / "market_data" / "daily"
 
@@ -137,7 +158,7 @@ def load_raw_data(cache_dir, start, end):
         val["symbol"] = val["symbol"].str.lower()
     logger.info(f"Valuation: {len(val) if val is not None else 0} rows")
 
-    def pivot(df, col):
+    def pivot(df: pd.DataFrame, col: str) -> pd.DataFrame:
         result = (
             df.pivot(index="date", columns="symbol", values=col)
             .sort_index()

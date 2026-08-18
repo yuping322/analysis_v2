@@ -1841,7 +1841,7 @@ def evaluate_new_factors(
         )
 
         # Helper: pivot valuation col and fix datetime index
-        def _val_pivot(col):
+        def _val_pivot(col: str) -> pd.DataFrame:
             return (
                 val_all.pivot_table(
                     index="date", columns="symbol", values=col, aggfunc="first"
