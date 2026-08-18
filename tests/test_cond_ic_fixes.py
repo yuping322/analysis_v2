@@ -14,6 +14,7 @@ import io
 
 import pandas as pd
 import pytest
+from tests.optional_deps import requires_factor_cache, requires_talib
 
 # ── 共享 fixture ──────────────────────────────────────────────────
 
@@ -29,6 +30,7 @@ SHORT_END = "2026-06-30"
 class TestImportCleanliness:
     """验证 FactorRegistry / FactorCache 导入时无 alias 警告"""
 
+    @requires_talib
     def test_no_alias_warnings_on_factor_registry_import(self):
         """FactorRegistry 导入不应有关联遮蔽/重映射警告"""
         buf = io.StringIO()
@@ -182,6 +184,7 @@ class TestFactorRegistryAliasSafety:
 # ══════════════════════════════════════════════════════════════════
 
 
+@requires_factor_cache
 class TestFactorCacheAliases:
     """验证 FactorCache._FACTOR_ALIASES 别名解析。
 
@@ -277,6 +280,7 @@ class TestFactorCacheAliases:
 # ══════════════════════════════════════════════════════════════════
 
 
+@requires_factor_cache
 class TestFactorCacheDataIntegrity:
     """验证修复未影响正常因子数据加载"""
 

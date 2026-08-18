@@ -17,9 +17,15 @@ import sys
 
 import pytest
 
+from tests.optional_deps import requires_talib
+
 # ── 测试数据 ═════════════════════════════════════════════════════════
 
-# CCI5 是 signal_factors.py 定义并注册到 FactorRegistry 的唯一因子。
+# CCI5 由 factors/technical_talib.py 动态注册（TA-Lib 包装），是这里用来触发
+# "FactorRegistry.get() 走懒加载链" 的样例因子。
+# 注：原注释说它定义在 signal_factors.py，那个文件早已不存在——CCI5 现在的
+# 来源是 technical_talib.py，因此未装 TA-Lib 时它不注册，相关用例挂
+# requires_talib。
 # 其他 SignalMACrossFactor / SignalCrossFactor / ADXTrendSignal
 # / BollingerBreakoutSignal 是 signal 类，不在 FactorRegistry 中。
 TRIGGER_FACTORS = ["CCI5"]
@@ -132,6 +138,7 @@ class TestFactorRegistryLazyLoading:
       → sentiment.py:861 → @SignalRegistry.register  # 原 NameError
     """
 
+    @requires_talib
     def test_factor_registry_get_cci5(self):
         """CCI5 懒加载 —— 原错误精确重现路径"""
         from analysis_v2.factors import FactorRegistry
@@ -140,6 +147,7 @@ class TestFactorRegistryLazyLoading:
         assert factor is not None
         assert factor.name == "CCI5"
 
+    @requires_talib
     def test_factor_registry_lazy_load_chain(self):
         """验证 trigger factor CCI5 懒加载不报错"""
         from analysis_v2.factors import FactorRegistry
@@ -249,6 +257,7 @@ class TestImportChainEdgeCases:
         assert SignalBase is not None
         assert SignalRegistry is not None
 
+    @requires_talib
     def test_import_signals_before_factors(self):
         """先导入 signals 再导入 factors —— 验证无冲突"""
         from analysis_v2.signals import sentiment, base
@@ -271,6 +280,7 @@ class TestImportChainEdgeCases:
 
         assert sentiment is not None
 
+    @requires_talib
     def test_import_factors_get_before_signals(self):
         """先 FactorRegistry.get 再导入 signals"""
         from analysis_v2.factors import FactorRegistry
@@ -300,6 +310,7 @@ class TestFreshInterpreterImport:
         )
 
     @pytest.mark.parametrize("factor_name", TRIGGER_FACTORS)
+    @requires_talib
     def test_factor_registry_get_subprocess(self, factor_name):
         """子进程中验证 FactorRegistry.get(CCI5) 不报错（SignalMACrossFactor 等不在 FactorRegistry 中）"""
         code = f"""
@@ -350,6 +361,7 @@ print(f'OK: {signal_name}')
             f"sentiment 导入在子进程中失败\nstderr: {proc.stderr}"
         )
 
+    @requires_talib
     def test_full_import_chain_subprocess(self):
         """子进程中验证完整导入链"""
         code = (

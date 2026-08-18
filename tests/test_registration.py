@@ -14,8 +14,18 @@ from analysis_v2.factors.base import FactorRegistry
 
 logger = logging.getLogger(__name__)
 
-# price_impact 等日内因子在 SKIP_INTRADAY=1（默认）时不加载
-_INTRADAY_ENABLED = os.environ.get("ANALYSIS_SKIP_INTRADAY", "1") == "0"
+# price_impact 等日内因子在 SKIP_INTRADAY=1（默认）时不加载。
+#
+# 读包里实际捕获的 SKIP_INTRADAY_FACTORS，而不是在这里重读 os.environ：
+# analysis_v2.factors 在自己被 import 的那一刻就把环境变量固化成
+# SKIP_INTRADAY_FACTORS 了。而 tests/test_intraday_extra.py 在模块导入时
+# `os.environ.setdefault("ANALYSIS_SKIP_INTRADAY", "0")`——全量收集时它若先于
+# 本文件被导入，本文件重读 env 会得到"日内已启用"，但 analysis_v2.factors 早已
+# 以 skip=1 完成导入、日内模块根本没加载，于是期望 price_impact 存在而实际
+# 不存在。单独跑本文件不会触发，只在全量运行里按收集顺序偶发。
+from analysis_v2.factors import SKIP_INTRADAY_FACTORS as _SKIP_INTRADAY
+
+_INTRADAY_ENABLED = not _SKIP_INTRADAY
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────

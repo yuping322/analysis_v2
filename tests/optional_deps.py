@@ -48,3 +48,23 @@ requires_zsh = pytest.mark.skipif(
     not ZSH_AVAILABLE,
     reason="需要 zsh（launchd 脚本语法检查，macOS 专有链路）",
 )
+
+
+# 因子缓存数据：data_cache/factors/ 下的 parquet（consolidated_v3 等）。
+# scripts/make_test_data_cache.py 只生成 market_data 三张表，不生成因子缓存，
+# 所以全新 clone / CI 上这批测试没有数据可读。装了真实缓存的机器照常执行。
+#
+# 已知的相邻问题（未修，见 D 阶段报告）：该生成器的日期窗口写死为
+# `bdate_range(end="2025-12-31", periods=n_days)`，随时间推移会与测试请求的
+# "近 N 天" 窗口脱节；改成延到今天需要重新验证 29 个依赖数据的测试文件。
+def _has_factor_cache() -> bool:
+    root = Path("data_cache/factors")
+    return root.is_dir() and any(root.rglob("*.parquet"))
+
+
+FACTOR_CACHE_AVAILABLE = _has_factor_cache()
+
+requires_factor_cache = pytest.mark.skipif(
+    not FACTOR_CACHE_AVAILABLE,
+    reason="需要 data_cache/factors/ 下的真实因子缓存数据",
+)
