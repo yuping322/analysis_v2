@@ -1007,7 +1007,7 @@ class OperatingAssetsFactor(FactorBase):
         if total_assets is None:
             return pd.Series(dtype=float)
 
-        fa_factor = FactorRegistry.get("financial_assets")
+        fa_factor = FactorRegistry.get_or_none("financial_assets")
         if fa_factor is None:
             return pd.Series(dtype=float)
 

@@ -831,7 +831,7 @@ class FinancingCashGrowthRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        fcf_ttm_factor = FactorRegistry.get("net_finance_cash_flow_ttm")
+        fcf_ttm_factor = FactorRegistry.get_or_none("net_finance_cash_flow_ttm")
         if fcf_ttm_factor is None:
             return pd.Series(dtype=float)
 
@@ -1337,7 +1337,7 @@ class IncReturnFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        roe_factor = FactorRegistry.get("roe_pct")
+        roe_factor = FactorRegistry.get_or_none("roe_pct")
         if roe_factor is None:
             return pd.Series(dtype=float)
 
@@ -1779,7 +1779,7 @@ class NetOperateCashflowGrowthRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        ocf_ttm_factor = FactorRegistry.get("net_operate_cash_flow_ttm")
+        ocf_ttm_factor = FactorRegistry.get_or_none("net_operate_cash_flow_ttm")
         if ocf_ttm_factor is None:
             return pd.Series(dtype=float)
 
@@ -3843,7 +3843,7 @@ class TotalProfitGrowthRateFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        tp_ttm_factor = FactorRegistry.get("total_profit_ttm")
+        tp_ttm_factor = FactorRegistry.get_or_none("total_profit_ttm")
         if tp_ttm_factor is None:
             return pd.Series(dtype=float)
 

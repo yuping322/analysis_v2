@@ -20,7 +20,9 @@ def _geomean_8y(series: pd.Series) -> pd.Series:
     if series is None or len(series.dropna()) < 8:
         return pd.Series(dtype=float)
     values = series.dropna().sort_index().tail(8)
-    geomean = (1 + values).prod() ** (1 / len(values)) - 1
+    # float() 收窄：pandas-stubs 里 Series.prod() 返回宽 Scalar（含 str），
+    # 直接做 ** 会报 24 条 __rpow__ no-overload
+    geomean = float((1 + values).prod()) ** (1 / len(values)) - 1
     return pd.Series([geomean], index=[values.index[-1]])
 
 
