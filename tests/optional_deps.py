@@ -58,7 +58,15 @@ requires_zsh = pytest.mark.skipif(
 # `bdate_range(end="2025-12-31", periods=n_days)`，随时间推移会与测试请求的
 # "近 N 天" 窗口脱节；改成延到今天需要重新验证 29 个依赖数据的测试文件。
 def _has_factor_cache() -> bool:
-    root = Path("data_cache/factors")
+    """是否存在这批测试真正需要的 consolidated_v3 因子面板。
+
+    判据必须精确到 consolidated_v3，不能只看 `data_cache/factors/` 下有没有
+    parquet：因子批量计算类的测试会把产物写进 `data_cache/factors/<年>/<日期>/`，
+    于是"目录非空"在全量运行中途就被满足，这批测试从 skip 变成运行，再对着
+    没有的 consolidated_v3 数据报一片 Empty DataFrame——判据被自己的测试副作用
+    污染了。（顺带记录：测试往真实缓存目录写产物本身也是个问题，另案。）
+    """
+    root = Path("data_cache/factors/consolidated_v3")
     return root.is_dir() and any(root.rglob("*.parquet"))
 
 
