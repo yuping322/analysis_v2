@@ -264,7 +264,7 @@ class RFScore7PB10Factor(FactorBase):
         start_date: str | None = None,
         **kwargs: Any,
     ) -> pd.DataFrame:
-        rfscore7 = FactorRegistry.get_or_none("rfscore7")
+        rfscore7 = FactorRegistry.get("rfscore7")
         if rfscore7 is None:
             return pd.DataFrame()
 

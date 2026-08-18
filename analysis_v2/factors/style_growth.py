@@ -226,7 +226,7 @@ class EarningsGrowthFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        factor = FactorRegistry.get_or_none("np_parent_growth")
+        factor = FactorRegistry.get("np_parent_growth")
         if factor is None:
             return pd.Series(dtype=float)
         return factor.compute(symbol, end_date=end_date, **kwargs)
@@ -240,7 +240,7 @@ class EarningsGrowthFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        factor = FactorRegistry.get_or_none("np_parent_growth")
+        factor = FactorRegistry.get("np_parent_growth")
         if factor is None:
             return pd.DataFrame()
         return factor.compute_batch(

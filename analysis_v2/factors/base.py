@@ -1220,28 +1220,6 @@ class FactorRegistry:
         cls._lazy_loader = loader
 
     @classmethod
-    def get_or_none(cls, name: str) -> FactorBase | None:
-        """获取因子；未注册时返回 None 而不是抛异常。
-
-        `get()` 对未知因子抛 ValueError。但仓库里有大量这样的写法：
-
-            dep = FactorRegistry.get_or_none("some_dep")
-            if dep is None:
-                return pd.Series(dtype=float)   # 优雅降级
-
-        那个 `is None` 分支**永远不会执行**——get() 根本不返回 None，缺依赖时
-        直接抛出去了。而因子确实可能缺席：talib_* 只在装了 TA-Lib 时注册，
-        intraday_* 受 ANALYSIS_SKIP_INTRADAY 控制（默认跳过）。也就是说这些
-        本想"缺依赖就返回空"的因子，实际会让整批计算炸掉。
-
-        本方法把作者写下的那个意图落实：查不到就返回 None，由调用方决定降级。
-        """
-        try:
-            return cls.get(name)
-        except ValueError:
-            return None
-
-    @classmethod
     def get(cls, name: str) -> FactorBase:
         """
         获取因子

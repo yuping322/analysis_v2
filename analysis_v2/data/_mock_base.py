@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, overload
+from typing import Literal
 
 import pandas as pd
 
@@ -38,12 +38,6 @@ class MockSourceBase:
         if hasattr(date, "strftime"):
             return date.strftime("%Y%m%d")
         return tushare_date(date)
-
-    @overload
-    def _normalize_symbol(self, symbol: str) -> str: ...
-
-    @overload
-    def _normalize_symbol(self, symbol: None) -> None: ...
 
     def _normalize_symbol(self, symbol: str | None) -> str | None:
         """把任意常见 symbol 形态归一为本源 native 形态（6 位纯数字代码）。

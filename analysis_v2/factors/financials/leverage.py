@@ -55,7 +55,7 @@ class FinancialLiabilityFactor(FactorBase):
         if current_liability is None:
             return pd.Series(dtype=float)
 
-        ifcl_factor = FactorRegistry.get_or_none("interest_free_current_liability")
+        ifcl_factor = FactorRegistry.get("interest_free_current_liability")
         if ifcl_factor is None:
             return pd.Series(dtype=float)
 
@@ -163,7 +163,7 @@ class InterestCarryCurrentLiabilityFactor(FactorBase):
         if current_liability is None:
             return pd.Series(dtype=float)
 
-        ifcl_factor = FactorRegistry.get_or_none("interest_free_current_liability")
+        ifcl_factor = FactorRegistry.get("interest_free_current_liability")
         if ifcl_factor is None:
             return pd.Series(dtype=float)
 
@@ -334,7 +334,7 @@ class OperatingLiabilityFactor(FactorBase):
         if total_liability is None:
             return pd.Series(dtype=float)
 
-        fl_factor = FactorRegistry.get_or_none("financial_liability")
+        fl_factor = FactorRegistry.get("financial_liability")
         if fl_factor is None:
             return pd.Series(dtype=float)
 

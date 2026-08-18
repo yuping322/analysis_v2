@@ -585,8 +585,8 @@ class GPERFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        growth_factor = FactorRegistry.get_or_none("np_parent_growth")
-        pe_factor = FactorRegistry.get_or_none("pe_ratio")
+        growth_factor = FactorRegistry.get("np_parent_growth")
+        pe_factor = FactorRegistry.get("pe_ratio")
         if growth_factor is None or pe_factor is None:
             return pd.Series(dtype=float)
 
@@ -609,8 +609,8 @@ class GPERFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        growth_factor = FactorRegistry.get_or_none("np_parent_growth")
-        pe_factor = FactorRegistry.get_or_none("pe_ratio")
+        growth_factor = FactorRegistry.get("np_parent_growth")
+        pe_factor = FactorRegistry.get("pe_ratio")
         if growth_factor is None or pe_factor is None:
             return pd.DataFrame()
 
@@ -655,8 +655,8 @@ class PBRoeFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        pb_factor = FactorRegistry.get_or_none("pb_ratio")
-        roe_factor = FactorRegistry.get_or_none("roe_ttm")
+        pb_factor = FactorRegistry.get("pb_ratio")
+        roe_factor = FactorRegistry.get("roe_ttm")
         if pb_factor is None or roe_factor is None:
             return pd.Series(dtype=float)
 
@@ -679,8 +679,8 @@ class PBRoeFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        pb_factor = FactorRegistry.get_or_none("pb_ratio")
-        roe_factor = FactorRegistry.get_or_none("roe_ttm")
+        pb_factor = FactorRegistry.get("pb_ratio")
+        roe_factor = FactorRegistry.get("roe_ttm")
         if pb_factor is None or roe_factor is None:
             return pd.DataFrame()
 

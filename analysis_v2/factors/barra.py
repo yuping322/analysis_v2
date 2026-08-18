@@ -1522,7 +1522,7 @@ class RelativeStrengthFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        momentum_factor = FactorRegistry.get_or_none("momentum")
+        momentum_factor = FactorRegistry.get("momentum")
         if momentum_factor is None:
             return pd.Series(dtype=float)
         return momentum_factor.compute(symbol, end_date=end_date, **kwargs)
@@ -1536,7 +1536,7 @@ class RelativeStrengthFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        momentum = FactorRegistry.get_or_none("momentum")
+        momentum = FactorRegistry.get("momentum")
         if momentum is None:
             return pd.DataFrame(dtype=float)
         return momentum.compute_batch(
@@ -1567,7 +1567,7 @@ class BABFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        beta_factor = FactorRegistry.get_or_none("beta")
+        beta_factor = FactorRegistry.get("beta")
         if beta_factor is None:
             return pd.Series(dtype=float)
         beta_series = beta_factor.compute(symbol, end_date=end_date, **kwargs)
