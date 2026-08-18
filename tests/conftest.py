@@ -103,7 +103,10 @@ def ensure_minimal_data_cache():
     # generate() 内部对每张表都是"建目录 + 写分区"，对已有数据的表会重写，
     # 因此只在全部目标表都缺失时才整体生成；部分缺失时逐表补齐。
     only_missing = {k: v for k, v in _FIXTURE_TABLES.items() if k in missing}
-    generate(cache_root, n_symbols=15, n_days=400, tables=tuple(only_missing))
+    # n_days=560：窗口结束日现在跟随今天，560 个交易日可回溯到约两年前
+    # （与此前写死 end=2025-12-31 / n_days=400 的起点相当），既覆盖
+    # 依赖 2024-2025 区间的老测试，也覆盖请求"近 N 天"的新测试。
+    generate(cache_root, n_symbols=15, n_days=560, tables=tuple(only_missing))
 
 
 def make_synthetic_daily(
