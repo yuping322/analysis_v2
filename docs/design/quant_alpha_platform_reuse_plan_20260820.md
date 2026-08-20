@@ -1,7 +1,9 @@
 # Alpha 平台建设：复用落地方案
 
 > **状态**: 设计 | **类别**: 架构 | **日期**: 2026-08-20
-> **前置**: `quant_manager_capability_gap_20260820.md`（9 家管理人差距分析，说明"差什么"）
+> **前置**: `quant_manager_capability_gap_20260820.md`（9 家差距分析，"差什么"）
+> **后续**: `capability_positioning_and_strategy_20260820.md`（能力定位与建设战略）
+> **重点章节**: §9 核心组件与不变性契约 · §10 五处新增的详细技术设计
 > **本文回答**: 在**现有骨架上**怎么补——每项能力挂在哪个已有模块的哪个扩展点，复用什么，只新增什么
 > **原则**: 不造新轮子。已有的接口/协议/注册表一律复用；新增仅限于现有骨架确实没有的那一层
 > **范围**: 设计文档，不含实现
@@ -335,3 +337,291 @@ S10 实盘闭环
 ```
 
 每一步要么是现有模块，要么是五处新增之一。没有旁路，没有第二条执行路径，没有平行注册表。
+
+---
+
+## 9. 核心组件与不变性契约
+
+> 本节回答："能提炼出哪些核心组件？先不谈端到端——组件级怎么做到契约长期不变？"
+
+### 9.1 判据：什么样的东西才配做成"不变的组件"
+
+一个组件的契约能长期不变，**当且仅当它的输入输出是数学对象，而不是实现选择**。
+
+| 是数学对象（不变） | 是实现选择（会变） |
+|---|---|
+| alpha 是 n 维向量 | 用 LightGBM 还是 Transformer 生成它 |
+| 风险是 `(B, Σf, Δ)` 三元组 | 用 Barra 还是自研模型估计它 |
+| 约束是可行域的描述 | 用 scipy 还是 cvxpy 还是 MOSEK 求解它 |
+| 执行是 `权重 × 收益 − 成本` | 日频还是 5 分钟，T+1 还是 T0 |
+| 截面数据是 `时间 × 标的` 宽表 | parquet 还是 duckdb，按年还是按日分区 |
+
+**判断方法**：如果换一个实现，这个接口的形状要跟着改，那它就不是契约，是实现泄漏。
+
+### 9.2 七个核心组件
+
+按依赖顺序。**关键发现：七个里有五个的契约已经在代码里了。**
+
+| # | 组件 | 契约（不变的部分） | 为什么不会变 | 参数化的部分 | 现有基础 |
+|---|---|---|---|---|---|
+| **C1** | **Panel** | `DataFrame[index=DatetimeIndex, columns=symbol]` | 截面时序数据的唯一自然形状 | index 频率（date/datetime）、symbol 语义（股票/品种） | ✅ `core/contracts.py` 五个 validator |
+| **C2** | **Provider** | `f(as_of: Timestamp, ...) -> 值` | PIT 查询的本质就是"时间的函数" | 数据源、缓存、市场 | ✅ `strategies/context.py:42-64` 三个协议 |
+| **C3** | **ScorePanel** | date×symbol 打分，`validate_score_panel` | 预测的输出就是每个标的一个数 | 模型（树/NN/RL）、频段、标签 | ✅ `core/contracts.py:79` |
+| **C4** | **RiskModel** | `(B: n×k, Σf: k×k, Δ: n)` | 组合方差分解 `w'BΣfB'w + w'Δw` 是数学恒等式 | 因子集合、估计方法、模型来源 | 🟡 形状被 `risk_decomp.py:71` 入参**定死了**，但无生产端 |
+| **C5** | **ConstraintSet** | 可行域的**声明式**描述 | 约束是集合，与求解方法无关 | 具体约束项、松紧、软硬 | ❌ 全新 |
+| **C6** | **Weights** | date×symbol 权重，`validate_weights` | 组合就是一个权重向量 | 构建方法、可否为负 | ✅ `core/contracts.py:92` |
+| **C7** | **ExecutionResult** | `(gross, net, cost, turnover, executed_weights)` | 执行的会计恒等式 | 成本模型、撮合假设、频率 | ✅ `strategy_runner.py:54` |
+
+**这意味着"组件级不变性"不是一个要从零设计的新课题，而是"把已有契约补齐两个（C4 生产端、C5）并加上强制"。**
+
+### 9.3 保证不变的四个机制（全部已有先例）
+
+| 机制 | 怎么做 | 已有先例 |
+|---|---|---|
+| **① 契约校验函数** | 每个契约配一个 `validate_*`，跨模块边界时调用 | `core/contracts.py` 已有 5 个 |
+| **② 架构测试强制** | 用测试禁止绕过契约 | `tests/test_architecture.py` 已有 20+ 条，例如 `test_ml_backtest_components_delegate_execution_core` 强制 ml 必须委托执行核心、`test_backtesting_does_not_import_strategies_or_ml` 强制分层 |
+| **③ 依赖倒置** | 组件依赖 Protocol + Registry，不依赖实现 | `core/registry.py` 元类注册模式已泛化（`_items` 按子类隔离），`core/component.py` 有 `Component` Protocol + `ComponentMeta` |
+| **④ 变更走 ADR** | 契约变更是架构决策，不是重构 | ADR-0004/0005/0009 已经在管这类事 |
+
+新增 C4/C5 时照抄这四条即可，不需要发明新机制。
+
+### 9.4 组件边界怎么画才不会错
+
+**原则：边界画在数据形状发生变化的地方，不是画在功能分组的地方。**
+
+```
+✅ 对（形状边界）：
+   FactorPanel  →[预测]→  ScorePanel  →[融合]→  alpha  →[构建]→  Weights  →[执行]→  ExecutionResult
+                            形状变了              形状变了            形状变了           形状变了
+
+❌ 错（功能分组）：
+   [因子模块] [模型模块] [回测模块] [风控模块]
+   → 融合与构建被揉进"模型"或"回测"里，九家在这两段上的差异就无法参数化表达
+```
+
+第二种画法是大多数量化框架的默认做法，也是它们后来改不动的原因。差距分析文档里九家的差异**有六成落在"融合"和"构建"这两段**——如果这两段不是独立组件，每支持一家就要改一次代码。
+
+### 9.5 不变性验证：把三个极端案例塞进这套契约
+
+契约设计好不好，看它能不能接住最不像的需求。
+
+**案例一：衍复的 4000 只持仓 + 分桶权重拟合**
+
+| 组件 | 是否需要改契约 |
+|---|---|
+| C1 Panel | 否，n 从 500 变 4000 只是列数 |
+| C4 RiskModel | 否，B 变成 4000×k |
+| C5 ConstraintSet | 否，"分桶权重比例偏离"是新增一个约束项，不改契约形状 |
+| C6 Weights | 否 |
+| C7 ExecutionResult | 否 |
+
+**唯一的挑战是求解规模，不是契约**——解法见 §10.3。
+
+**案例二：量派的 CTA（商品期货截面多空）**
+
+| 组件 | 是否需要改契约 |
+|---|---|
+| C1 Panel | 否，symbol 从股票代码换成品种代码 |
+| C2 Provider | 否，"品种上市满一年"就是一个 as-of 查询 |
+| C3 ScorePanel | 否，截面多空打分仍是每个品种一个数 |
+| C4 RiskModel | 否，k 从风格因子变成品种因子 |
+| C5 ConstraintSet | 否，"单品种 ≤6% 名义本金"就是一条 bound |
+| C6 Weights | **是——需要放宽 long-only 假设，允许负权重** |
+| C7 ExecutionResult | **扩展——增加保证金占用字段** |
+
+结论：**七个契约里只有两个需要动，且都是"放宽/扩展"而非"改变形状"**。这说明契约设计是可用的。反过来，如果当初把 `Weights ≥ 0` 硬编进契约，现在就要推倒重来——所以 C6 的契约里应当**显式声明多空是参数而非假设**。
+
+**案例三：鲁民投的"风险惩罚训练目标"**
+
+完全落在 C3 生产端内部（换标签、换损失函数），**七个契约一个都不用动**。这是好现象：模型层的创新不应该冲击到组件边界。
+
+### 9.6 与"后续如果我们做会有多少差别"的关系
+
+按这套契约建设，后续无论走哪条路，改动范围是可预测的：
+
+| 后续可能的变化 | 需要改什么 | 契约是否变 |
+|---|---|---|
+| 换模型（树 → NN → RL） | C3 内部实现 | 否 |
+| 换求解器（cvxpy → MOSEK） | C5 的 backend 参数 | 否 |
+| 换频率（日频 → 分钟） | C1 的 index 类型、C7 的成本模型 | 否 |
+| 换市场（A 股 → 港股/美股） | C2 的实现类 | 否 |
+| 加产品线（300 指增 → CTA） | C5 的配置 + C6 放宽多空 | 一处放宽 |
+| 加对冲腿 | C7 扩展字段 | 一处扩展 |
+| 上实盘 | C6 之后新增下单适配 | 否 |
+
+**唯二会动契约的是"多空"和"保证金"**——所以这两点应该在 C5/C6/C7 落地时就一次性设计进去，而不是等做 CTA 时再改。这是本节最有操作价值的一条结论。
+
+---
+
+## 10. 五处新增的详细技术设计
+
+> 本节回答："后端能力如何加强和补充，给一个完整的技术方案"。
+> 只给设计，不写实现。
+
+### 10.1 N1 — Provider 层
+
+**落位**：`data/providers/`（Layer 0，被 Layer 2.5 的 `StrategyContext` 注入）
+
+**四个实现类**，前三个实现已声明的协议，第四个新增同构协议：
+
+```
+AShareUniverse       实现 UniverseProvider.members(date, universe_name) -> set[str]
+                     universe_name: "all" | "top3800" | "csi300" | "csi500" |
+                                    "csi1000" | "csi2000" | "csiA500" | "citic_all" |
+                                    "wind_smallcap" | "star_chinext"
+                     内建过滤：ST/*ST、上市未满 N 日、退市、市值黑名单（上下限均可配）
+
+AShareStatus         实现 SecurityStatusProvider.at(date) -> Series[symbol -> status]
+                     status: normal | st | suspended | limit_up | limit_down | delisted
+                     涨跌停判定复用 backtesting/execution.py 的四板块阈值常量
+
+MultiIndustry        实现 IndustryProvider.at(date, level) -> Series[symbol -> code]
+                     支持 sw_l1 / sw_l2 / citic_l1，PIT 版本化
+
+IndexWeights         新增 BenchmarkProvider.weights(date, index_code) -> Series[symbol -> w]
+                     另需 buckets(date, index_code) -> Series[symbol -> bucket]
+                     bucket 用于衍复式分桶约束（子指数归属：300/500/1000/其他）
+```
+
+**关键设计点**
+- 四者共用一个 as-of 查询语义：给定日期返回当日快照，**绝不返回"最新"**。这是防幸存者偏差的唯一手段。
+- 缓存层复用 `core/cache/`，不新建。
+- 数据落库是这一层的**真正工作量**，代码量很小。
+
+**验收**：任取一个历史日期，四个 Provider 都能返回当日快照；用它们跑一遍现有策略，结果与之前一致（回归保护）。
+
+### 10.2 N2 — 风险模型层
+
+**落位**：`factors/risk_model/`（Layer 1 计算层，被 Layer 2 的 backtesting 消费，方向符合 ADR-0003）
+
+**产出物形状由消费端定死**：`risk_decomp.factor_risk_decomposition(weights, factor_loadings, factor_cov, specific_risk)`。照着产出即可，不需要重新设计接口。
+
+**三步流水线**
+
+```
+Step 1  暴露矩阵 B (n×k)
+        复用 factors/barra.py 的十因子 + 行业哑变量 + 自建风险因子
+        自建风险因子按 FactorBase 写，走同一个 FactorRegistry（不另起体系）
+        标准化：市值加权去均值 + 截面标准化，与 evaluation/neutralization.py 口径一致
+
+Step 2  因子收益 f_t (k×1，逐日)
+        横截面加权最小二乘：r_t = B_{t-1} f_t + u_t，权重用 sqrt(市值)
+        设计矩阵构建复用 evaluation/neutralization.py:145 _build_design_matrix
+        （中性化与风险模型共用同一个设计矩阵，两套必然漂移）
+        输出：因子收益序列 + 残差 u_t
+
+Step 3  Σf (k×k) 与 Δ (n)
+        Σf：EWMA 协方差（半衰期分别设波动/相关）
+            + Newey-West 自相关调整
+            + 特征值调整（修正 QP 优化器对最小特征值方向的系统性低估）
+        Δ ：残差波动 EWMA + 结构化模型（用市值/流动性等回归填补样本不足的股票）
+            + 贝叶斯收缩
+```
+
+**多模型注册**（衍复自研 / 鸣石双模型 / 诚奇双跑）
+
+```
+RiskModelRegistry(Registry)   # core/registry.py::Registry 的子类，与 FactorRegistry 同款
+    "barra_cn"        标准 Barra 风格 + 中信一级行业
+    "inhouse_v1"      自研因子集（可完全不同的因子定义）
+    ...
+```
+
+同一组合对两个模型各算一次暴露 → 得到**口径折算表**（衍复的做法：自研模型控制，Barra 口径对外报告）。这不是新机制，就是"跑两次 + 一张对照表"。
+
+**验收**：
+1. 产出的三元组能直接喂进 `risk_decomp.factor_risk_decomposition` 不报错；
+2. 对任一历史组合给出预测 TE，与其后 60 日实际 TE 的偏差落在合理区间（偏误检验：预测 TE 标准化后的残差应接近单位方差）。
+
+### 10.3 N3 — 组合构建层（含 n≈5000 的关键解法）
+
+**落位**：`backtesting/portfolio/`（主链可用，符合 ADR-0009）
+
+**ConstraintSet — 声明式约束描述**
+
+| 字段 | 含义 | 来自哪家 |
+|---|---|---|
+| `benchmark` | 基准指数代码；None = 绝对收益 | 全部 |
+| `active_stock_dev` | 个股主动偏离上限 `\|w−w_b\| ≤ δ` | 蒙玺 1%、衍复 2–5% |
+| `abs_stock_cap` | 个股绝对上限（标量或按分层的向量） | 诚奇 0.1%、聚宽 0.5%、龙旗分层 5/3/1% |
+| `style_bounds` | 风格暴露上限（σ），可标量可按因子 | 量派 0.1σ ~ 鸣石 0.7σ |
+| `style_penalty` | 风格软惩罚系数（与 bounds 二选一或并用） | 龙旗软约束 |
+| `industry_dev` | 行业主动偏离上限 | ±1.5% ~ ±8% |
+| `industry_overrides` | 单行业定向规则 | 明汯"银行金融低配 ≤5%" |
+| `constituent_min` | 成分股权重占比下限 | 明汯 90%、聚宽 60% |
+| `bucket_fit` | 分桶权重比例拟合上限（标准差口径） | 衍复全指 0.2–0.3 |
+| `min_holdings` / `max_holdings` | 持仓数上下限 | 衍复 4000、龙旗 200 |
+| `mcap_bounds` | 市值上下限/黑名单 | 聚宽 25/20 亿、诚奇 100 亿上限 |
+| `turnover_limit` / `tc_penalty` | 换手硬约束 / 成本惩罚 | 全部 |
+| `te_target` | 跟踪误差目标 | 龙旗 1.5% |
+| `allow_short` | 是否允许负权重（默认 False） | 量派 CTA、鲁民投多空 |
+| `objective` | `utility` \| `sharpe` \| `alpha_max` | 量派夏普最大 |
+
+**PortfolioBuilder — 求解**
+
+代码搬自 `ml/platform/.../qp_optimizer.py:120`（目标函数、cvxpy 结构、停牌冻结、L1/L2 换手惩罚都可直接用），补上未实现的约束。
+
+**n≈5000 的关键技术点（这是能不能支撑衍复式产品线的分水岭）**
+
+朴素写法 `cp.quad_form(w, Sigma)` 需要 5000×5000 的稠密协方差——内存约 200MB，且 OSQP 分解会退化。
+
+**解法：用因子结构代替稠密矩阵。** 既然 `Σ = BΣfB' + Δ`，风险项可以改写为：
+
+```
+风险 = quad_form(B.T @ w, Σf)  +  sum_squares(sqrt(Δ) ⊙ w)
+       └─ k×k，k≈40 ─┘          └─ 对角，O(n) ─┘
+```
+
+规模从 O(n²)=25,000,000 降到 O(nk)=200,000，**降两个数量级**。这也正是 N2 必须先于 N3 落地的原因——没有因子结构的风险模型，就没有可解的大规模优化。
+
+其余工程要点：
+- 引入辅助变量表达 L1 换手项，避免非光滑；
+- 主动权重约束统一写成 `w = w_b + a`，对 `a` 施加所有相对约束；
+- 持仓数下限不用基数约束（整数规划），用"最小权重阈值 + 事后 `enforce_min_holdings`"（复用 `strategies/risk/min_holdings.py:48`）；
+- 求解失败时**显式报错**，不要静默回退等权——现有的静默 fallback（`qp_optimizer.py:96`）比崩溃更危险。
+
+**配置化**：ConstraintSet 挂在 `strategies/config.py::StrategyMeta` 上，一份 YAML = 一条产品线，注册进 `ALL_STRATEGIES`。
+
+**验收**：同一打分面板 + 两份约束 → 300 指增与中证全指指增两条线；n=4000 收敛时间可接受；所有约束项在输出权重上可验证成立。
+
+### 10.4 N4 — 分钟维度扩展
+
+**落位**：`factor_batch/` 内部，不新建包。
+
+**核心思路**：C1 契约里 index 是 `DatetimeIndex`，日频只是它的一个特例。因此扩展的是**分区策略与算子**，不是数据模型。
+
+- 分区：`year/month/day` 三级 + symbol 分桶，用 duckdb 做谓词下推（复用 `factor_batch/duckdb_parquet.py`）；
+- 降频算子：分钟因子 → 日频统计量（首/末/极值/分位/加权均值/日内波动），这是鲁民投和量派的实际做法，**优先级高于日内执行**；
+- 标签：`ml/labels.py` 的 `build_forward_labels` 加多 horizon 支持，输出多列标签。
+
+**明确不做**：日内多次调仓的执行语义（受 ADR-0005 约束，推到 S9 之后）。
+
+### 10.5 N5 — 期货账务
+
+**落位**：`backtesting/futures/`，作为 `multi_asset.py` 的资产类扩展而非新引擎。
+
+- 主力/连续合约拼接：换月规则（持仓量或成交量触发）+ 价格调整方式（前复权/比例）；
+- 保证金账务：名义本金、保证金占用、可用资金、追保线；
+- 展期成本与基差：中性策略的收益要能拆成"选股超额 − 基差成本"两项（衍复明确按这个口径管理）；
+- 单品种名义本金上限：落在 ConstraintSet（量派 6%）；
+- ExecutionResult 增加保证金占用字段（§9.5 已预留）。
+
+---
+
+## 11. 完整技术方案一览
+
+把 §9 的组件与 §10 的设计合起来，后端加强方案的全貌：
+
+| 层 | 组件 | 状态 | 本方案的动作 |
+|---|---|---|---|
+| 数据 | C1 Panel / C2 Provider | ✅协议 / ❌实现 | N1：四个 Provider 实现 + PIT 落库 |
+| 因子 | FactorRegistry | ✅ | 自建风险因子按 FactorBase 接入 |
+| 风险 | C4 RiskModel | 🟡形状已定 | N2：三步流水线 + RiskModelRegistry |
+| 预测 | C3 ScorePanel | ✅ | 扩 torch 后端、多 horizon 标签 |
+| 融合 | ComposeOp 注册表 | ✅框架 | 补四个算子（相关性惩罚/收益回撤比/上限/降级） |
+| 构建 | C5 ConstraintSet + PortfolioBuilder | ❌ | N3：声明式约束 + 因子结构 QP |
+| 风控 | RiskPipeline | ✅ | 接可交易掩码 |
+| 执行 | C7 ExecutionResult | ✅ | 成本模型接冲击成本；N5 期货账务 |
+| 评价 | 归因 + 诊断 | 🟡 | 多期链接 + Pure Alpha 口径 + 持仓结构诊断 |
+
+**一句话概括技术方案**：补两层（Provider、RiskModel），新增一层（组合构建），扩一批算子，接三处线（成本、可交易、归因），其余全是现成的。
