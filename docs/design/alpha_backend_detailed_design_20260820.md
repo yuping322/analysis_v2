@@ -2,6 +2,7 @@
 
 > **状态**: 详细设计 | **类别**: 架构 | **日期**: 2026-08-20
 > **前置**: `quant_manager_capability_gap_20260820.md`（差什么）· `quant_alpha_platform_reuse_plan_20260820.md`（挂点与组件契约）· `capability_positioning_and_strategy_20260820.md`（战略定位）
+> **任务拆分**: `docs/plans/backend_tasks/`（11 个可独立开工验收的组件任务）
 > **范围**: 后端三层的详细设计——Provider 层、风险模型层、组合构建层，外加成本与归因的接线改造。只给设计与契约，不含实现。
 > **对标**: 衍复路线（周频、低换手、极致分散、强约束、强归因），见战略文档 §5
 
