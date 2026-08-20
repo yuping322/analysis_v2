@@ -109,6 +109,36 @@ def ensure_minimal_data_cache():
     generate(cache_root, n_symbols=15, n_days=560, tables=tuple(only_missing))
 
 
+@pytest.fixture(autouse=True)
+def _guard_real_factor_cache(request):
+    """禁止测试往真实的 data_cache/factors/ 写东西。
+
+    实测踩过的坑：某个测试把因子产物写进了真实缓存目录（一次全量运行后出现
+    4131 个 parquet）。后果有两层——
+      1. 污染开发机上的真实因子缓存；
+      2. 让"这份数据在不在"这类 skip 判据变得不可靠：
+         tests/optional_deps.py::requires_factor_cache 就曾因为目录中途被写出来
+         而失效，一批本该 skip 的测试跑起来又对着不完整的数据报错。
+
+    这里只做 O(1) 的目录存在性检查（不 rglob，避免每个用例都扫目录），
+    目录一旦出现就当场点名是哪个用例造成的。需要写因子缓存的测试请显式传
+    `output_dir=tmp_path`，或 monkeypatch FACTOR_CACHE_DIR。
+    """
+    cache = _REPO_ROOT / "data_cache" / "factors"
+    existed = cache.is_dir()
+    yield
+    if not existed and cache.is_dir():
+        # 立刻清掉，避免污染扩散到后续用例的判据
+        import shutil
+
+        shutil.rmtree(cache, ignore_errors=True)
+        pytest.fail(
+            f"{request.node.nodeid} 往真实缓存目录 {cache} 写了数据。"
+            "测试不得写真实 data_cache/factors/：请传 output_dir=tmp_path "
+            "或 monkeypatch FACTOR_CACHE_DIR。（该目录已被自动清理）"
+        )
+
+
 def make_synthetic_daily(
     n_dates: int = 200,
     n_symbols: int = 30,
