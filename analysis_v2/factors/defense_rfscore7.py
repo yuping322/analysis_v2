@@ -265,8 +265,6 @@ class RFScore7PB10Factor(FactorBase):
         **kwargs: Any,
     ) -> pd.DataFrame:
         rfscore7 = FactorRegistry.get("rfscore7")
-        if rfscore7 is None:
-            return pd.DataFrame()
 
         score_df = rfscore7.compute_batch(
             symbols, end_date=end_date, serial=serial, start_date=start_date, **kwargs

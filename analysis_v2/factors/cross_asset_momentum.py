@@ -184,8 +184,6 @@ class CrossAssetMomentumFactor(MacroFactorBase):
         for name in sub_factors:
             try:
                 factor = FactorRegistry.get(name)
-                if factor is None:
-                    continue
                 ser = factor.compute("", end_date=end_date)
                 if not ser.empty:
                     signals.append(ser)

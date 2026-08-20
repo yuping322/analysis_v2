@@ -587,8 +587,6 @@ class GPERFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         growth_factor = FactorRegistry.get("np_parent_growth")
         pe_factor = FactorRegistry.get("pe_ratio")
-        if growth_factor is None or pe_factor is None:
-            return pd.Series(dtype=float)
 
         g = growth_factor.compute(symbol, end_date=end_date, **kwargs)
         p = pe_factor.compute(symbol, end_date=end_date, **kwargs)
@@ -611,8 +609,6 @@ class GPERFactor(FactorBase):
     ) -> pd.DataFrame:
         growth_factor = FactorRegistry.get("np_parent_growth")
         pe_factor = FactorRegistry.get("pe_ratio")
-        if growth_factor is None or pe_factor is None:
-            return pd.DataFrame()
 
         g_df = growth_factor.compute_batch(
             symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
@@ -657,8 +653,6 @@ class PBRoeFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         pb_factor = FactorRegistry.get("pb_ratio")
         roe_factor = FactorRegistry.get("roe_ttm")
-        if pb_factor is None or roe_factor is None:
-            return pd.Series(dtype=float)
 
         p = pb_factor.compute(symbol, end_date=end_date, **kwargs)
         r = roe_factor.compute(symbol, end_date=end_date, **kwargs)
@@ -681,8 +675,6 @@ class PBRoeFactor(FactorBase):
     ) -> pd.DataFrame:
         pb_factor = FactorRegistry.get("pb_ratio")
         roe_factor = FactorRegistry.get("roe_ttm")
-        if pb_factor is None or roe_factor is None:
-            return pd.DataFrame()
 
         p_df = pb_factor.compute_batch(
             symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs

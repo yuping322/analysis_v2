@@ -74,8 +74,6 @@ class IndependentAlphaCorrFactor(MacroFactorBase):
         for name in sub_factors:
             try:
                 f = FactorRegistry.get(name)
-                if f is None:
-                    continue
                 ser = f.compute("", end_date=end_date)
                 if ser.empty:
                     continue
@@ -150,8 +148,6 @@ class IndependentAlphaScoreFactor(MacroFactorBase):
         for name in components:
             try:
                 f = FactorRegistry.get(name)
-                if f is None:
-                    continue
                 ser = f.compute("", end_date=end_date)
                 if not ser.empty and ser.std() > 0:
                     z = (ser - ser.mean()) / ser.std()

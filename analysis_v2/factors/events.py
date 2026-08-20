@@ -550,8 +550,6 @@ class SUEFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         eps_factor = FactorRegistry.get("eps")
-        if eps_factor is None:
-            return pd.Series(dtype=float)
         eps_series = eps_factor.compute(symbol, end_date=end_date, **kwargs)
         if eps_series.empty or len(eps_series) < 8:
             return pd.Series(dtype=float)

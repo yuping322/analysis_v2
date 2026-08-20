@@ -299,8 +299,6 @@ class ACCAFactor(FactorBase):
         cfo_to_asset = FactorRegistry.get("net_operate_cash_flow_to_asset")
         roa = FactorRegistry.get("roa_ttm")
 
-        if cfo_to_asset is None or roa is None:
-            return pd.Series(dtype=float)
 
         cfa = cfo_to_asset.compute(symbol, end_date=end_date, **kwargs)
         roa_val = roa.compute(symbol, end_date=end_date, **kwargs)
@@ -323,8 +321,6 @@ class ACCAFactor(FactorBase):
     ) -> pd.DataFrame:
         net_profit = FactorRegistry.get("net_profit_ttm")
         net_operate_cf = FactorRegistry.get("net_operate_cash_flow_ttm")
-        if net_profit is None or net_operate_cf is None:
-            return pd.DataFrame()
         series_list = []
         for sym in symbols:
             np_series = net_profit.compute(sym, end_date=end_date, **kwargs)
@@ -478,8 +474,6 @@ class DEGM8YFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         degm_factor = FactorRegistry.get("degm_ttm")
-        if degm_factor is None:
-            return pd.Series(dtype=float)
 
         sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
         degm = degm_factor.compute(symbol, end_date=end_date, **sub_kwargs)
@@ -503,8 +497,6 @@ class DEGM8YFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         degm_factor = FactorRegistry.get("degm_ttm")
-        if degm_factor is None:
-            return pd.DataFrame()
         sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
         degm = degm_factor.compute_batch(
             symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **sub_kwargs
@@ -872,8 +864,6 @@ class OperatingCycleFactor(FactorBase):
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ar_days_factor = FactorRegistry.get("account_receivable_turnover_days")
         inv_days_factor = FactorRegistry.get("inventory_turnover_days")
-        if ar_days_factor is None or inv_days_factor is None:
-            return pd.Series(dtype=float)
 
         ar_days = ar_days_factor.compute(symbol, end_date=end_date, **kwargs)
         inv_days = inv_days_factor.compute(symbol, end_date=end_date, **kwargs)
@@ -913,8 +903,6 @@ class OperatingCycleFactor(FactorBase):
     ) -> pd.DataFrame:
         ar_days_factor = FactorRegistry.get("account_receivable_turnover_days")
         inv_days_factor = FactorRegistry.get("inventory_turnover_days")
-        if ar_days_factor is None or inv_days_factor is None:
-            return pd.DataFrame()
         ar_days = ar_days_factor.compute_batch(
             symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
         )
@@ -1219,8 +1207,6 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         turnover_rate = FactorRegistry.get("account_receivable_turnover")
-        if turnover_rate is None:
-            return pd.Series(dtype=float)
         rate = turnover_rate.compute(symbol, end_date=end_date, **kwargs)
         result = safe_divide(360, rate)
         return _apply_filter(result, end_date, **kwargs)
@@ -1235,8 +1221,6 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         turnover_rate = FactorRegistry.get("account_receivable_turnover")
-        if turnover_rate is None:
-            return pd.DataFrame()
         df_rate = turnover_rate.compute_batch(
             symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
         )
@@ -1269,8 +1253,6 @@ class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         turnover_rate = FactorRegistry.get("accounts_payable_turnover_rate")
-        if turnover_rate is None:
-            return pd.Series(dtype=float)
         rate = turnover_rate.compute(symbol, end_date=end_date, **kwargs)
         result = safe_divide(360, rate)
         return _apply_filter(result, end_date, **kwargs)
@@ -1285,8 +1267,6 @@ class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         turnover_rate = FactorRegistry.get("accounts_payable_turnover_rate")
-        if turnover_rate is None:
-            return pd.DataFrame()
         df_rate = turnover_rate.compute_batch(
             symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
         )
@@ -3053,8 +3033,6 @@ class InventoryTurnoverDaysFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         turnover_rate = FactorRegistry.get("inventory_turnover_rate")
-        if turnover_rate is None:
-            return pd.Series(dtype=float)
         rate = turnover_rate.compute(symbol, end_date=end_date, **kwargs)
         result = safe_divide(365, rate)
         return _apply_filter(result, end_date, **kwargs)
@@ -3069,8 +3047,6 @@ class InventoryTurnoverDaysFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         target = FactorRegistry.get("inventory_turnover_rate")
-        if target is None:
-            return pd.DataFrame()
         df = target.compute_batch(symbols, end_date=end_date, _ctx=_ctx, **kwargs)
         return safe_divide(365, df)
 
@@ -3321,8 +3297,6 @@ class LiquidityFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         factor = FactorRegistry.get("current_ratio")
-        if factor is None:
-            return pd.Series(dtype=float)
         return factor.compute(symbol, end_date=end_date, **kwargs)
 
     def compute_batch(
@@ -3335,8 +3309,6 @@ class LiquidityFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         target = FactorRegistry.get("current_ratio")
-        if target is None:
-            return pd.DataFrame()
         return target.compute_batch(symbols, end_date=end_date, _ctx=_ctx, **kwargs)
 
 
@@ -3675,8 +3647,6 @@ class MaximumMarginFactor(FactorBase):
         ms_factor = FactorRegistry.get("margin_stability")
         degm_8y_factor = FactorRegistry.get("degm_ttm_8y")
 
-        if ms_factor is None or degm_8y_factor is None:
-            return pd.Series(dtype=float)
 
         sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
         ms = ms_factor.compute(symbol, end_date=end_date, **sub_kwargs)
@@ -3702,8 +3672,6 @@ class MaximumMarginFactor(FactorBase):
     ) -> pd.DataFrame:
         ms_factor = FactorRegistry.get("margin_stability")
         degm_8y_factor = FactorRegistry.get("degm_ttm_8y")
-        if ms_factor is None or degm_8y_factor is None:
-            return pd.DataFrame()
         sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
         series_list = []
         for sym in symbols:
@@ -5122,8 +5090,6 @@ class ROATTM8YFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         roa_factor = FactorRegistry.get("roa_ttm")
-        if roa_factor is None:
-            return pd.Series(dtype=float)
 
         count = kwargs.get("count")
         internal_count = (count + 32) if count else 70
@@ -5153,8 +5119,6 @@ class ROATTM8YFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         roa_factor = FactorRegistry.get("roa_ttm")
-        if roa_factor is None:
-            return pd.DataFrame()
         kwargs_internal = kwargs.copy()
         count = kwargs.get("count")
         kwargs_internal["count"] = (count + 32) if count else 70
@@ -5255,8 +5219,6 @@ class ROETTMNIFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         roe_factor = FactorRegistry.get("roe_ttm_ni")
-        if roe_factor is None:
-            return pd.DataFrame()
         results = {}
         for sym in symbols:
             results[sym] = roe_factor.compute(sym, end_date=end_date, **kwargs)
@@ -5310,8 +5272,6 @@ class ROETTM8YFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         roe_factor = FactorRegistry.get("roe_ttm_ni")
-        if roe_factor is None:
-            return pd.Series(dtype=float)
 
         count = kwargs.get("count")
         internal_count = (count + 32) if count else 70
@@ -5341,8 +5301,6 @@ class ROETTM8YFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         roe_factor = FactorRegistry.get("roe_ttm_ni")
-        if roe_factor is None:
-            return pd.DataFrame()
         kwargs_internal = kwargs.copy()
         count = kwargs.get("count")
         kwargs_internal["count"] = (count + 32) if count else 70
@@ -5837,8 +5795,6 @@ class ROA1Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         roa_factor = FactorRegistry.get("roa_ttm")
-        if roa_factor is None:
-            return pd.Series(dtype=float)
         result = roa_factor.compute(symbol, end_date=end_date, **kwargs)
         if result.empty:
             return pd.Series(dtype=float)
@@ -5868,8 +5824,6 @@ class ROA2Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         cfo_to_asset = FactorRegistry.get("net_operate_cash_flow_to_asset")
-        if cfo_to_asset is None:
-            return pd.Series(dtype=float)
         result = cfo_to_asset.compute(symbol, end_date=end_date, **kwargs)
         if result.empty:
             return pd.Series(dtype=float)
@@ -6104,8 +6058,6 @@ class AccrualFactor(FactorBase):
         net_profit = FactorRegistry.get("net_profit_ttm")
         net_operate_cf = FactorRegistry.get("net_operate_cash_flow_ttm")
 
-        if net_profit is None or net_operate_cf is None:
-            return pd.Series(dtype=float)
 
         np_series = net_profit.compute(symbol, end_date=end_date, **kwargs)
         cf_series = net_operate_cf.compute(symbol, end_date=end_date, **kwargs)
@@ -6130,8 +6082,6 @@ class AccrualFactor(FactorBase):
     ) -> pd.DataFrame:
         net_profit = FactorRegistry.get("net_profit_ttm")
         net_operate_cf = FactorRegistry.get("net_operate_cash_flow_ttm")
-        if net_profit is None or net_operate_cf is None:
-            return pd.DataFrame()
         series_list = []
         for sym in symbols:
             np_series = net_profit.compute(sym, end_date=end_date, **kwargs)
@@ -6327,8 +6277,6 @@ class DeltaROEFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         roe_factor = FactorRegistry.get("roe_ttm")
-        if roe_factor is None:
-            return pd.Series(dtype=float)
         s = roe_factor.compute(symbol, end_date=end_date, **kwargs)
         if s.empty:
             return pd.Series(dtype=float)
@@ -6346,8 +6294,6 @@ class DeltaROEFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         roe_factor = FactorRegistry.get("roe_ttm")
-        if roe_factor is None:
-            return pd.DataFrame()
         series_list = []
         for sym in symbols:
             s = roe_factor.compute(sym, end_date=end_date, **kwargs)
@@ -6389,8 +6335,6 @@ class DeltaROA1Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         roa_factor = FactorRegistry.get("roa_ttm")
-        if roa_factor is None:
-            return pd.Series(dtype=float)
         s = roa_factor.compute(symbol, end_date=end_date, **kwargs)
         if s.empty:
             return pd.Series(dtype=float)
@@ -6408,8 +6352,6 @@ class DeltaROA1Factor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         roa_factor = FactorRegistry.get("roa_ttm")
-        if roa_factor is None:
-            return pd.DataFrame()
         series_list = []
         for sym in symbols:
             s = roa_factor.compute(sym, end_date=end_date, **kwargs)
@@ -6453,8 +6395,6 @@ class DeltaROA2Factor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         cfo_factor = FactorRegistry.get("net_operate_cash_flow_to_asset")
-        if cfo_factor is None:
-            return pd.Series(dtype=float)
         s = cfo_factor.compute(symbol, end_date=end_date, **kwargs)
         if s.empty:
             return pd.Series(dtype=float)
@@ -6472,8 +6412,6 @@ class DeltaROA2Factor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         cfo_factor = FactorRegistry.get("net_operate_cash_flow_to_asset")
-        if cfo_factor is None:
-            return pd.DataFrame()
         series_list = []
         for sym in symbols:
             s = cfo_factor.compute(sym, end_date=end_date, **kwargs)
@@ -6596,11 +6534,6 @@ class FScoreCompositeFactor(FactorBase):
         series_list = []
         for key in self._SUB_FACTOR_KEYS:
             factor = FactorRegistry.get(key)
-            if factor is None:
-                logger.warning(
-                    "FScoreCompositeFactor: sub-factor %s not found in registry", key
-                )
-                continue
             s = factor.compute(symbol, end_date=end_date, **kwargs)
             if s.empty:
                 continue
@@ -6624,11 +6557,6 @@ class FScoreCompositeFactor(FactorBase):
         df_list = []
         for key in self._SUB_FACTOR_KEYS:
             factor = FactorRegistry.get(key)
-            if factor is None:
-                logger.warning(
-                    "FScoreCompositeFactor: sub-factor %s not found in registry", key
-                )
-                continue
             df = factor.compute_batch(
                 symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
             )
@@ -6915,11 +6843,6 @@ class MScoreCompositeFactor(FactorBase):
         series_dict = {}
         for key in self._SUB_FACTOR_KEYS:
             factor = FactorRegistry.get(key)
-            if factor is None:
-                logger.warning(
-                    "MScoreCompositeFactor: sub-factor %s not found in registry", key
-                )
-                continue
             s = factor.compute(symbol, end_date=end_date, **kwargs)
             if s.empty:
                 continue

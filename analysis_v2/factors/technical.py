@@ -1074,8 +1074,6 @@ class BollUpFactor(FactorBase):
             boll_factor = FactorRegistry.get("boll")
         except ValueError:
             return pd.Series(dtype=float)
-        if boll_factor is None:
-            return pd.Series(dtype=float)
         result_df = boll_factor.compute(symbol, end_date=end_date, **kwargs)
         if result_df.empty:
             return pd.Series(dtype=float)
@@ -1101,8 +1099,6 @@ class BollDownFactor(FactorBase):
         try:
             boll_factor = FactorRegistry.get("boll")
         except ValueError:
-            return pd.Series(dtype=float)
-        if boll_factor is None:
             return pd.Series(dtype=float)
         result_df = boll_factor.compute(symbol, end_date=end_date, **kwargs)
         if result_df.empty:
@@ -2051,8 +2047,6 @@ class BollPctBFactor(FactorBase):
         try:
             boll_factor = FactorRegistry.get("boll")
         except ValueError:
-            return pd.Series(dtype=float)
-        if boll_factor is None:
             return pd.Series(dtype=float)
         result_df = boll_factor.compute(symbol, end_date=end_date, **kwargs)
         if (

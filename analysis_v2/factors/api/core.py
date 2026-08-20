@@ -145,8 +145,6 @@ class FactorAPI:
             KeyError: 因子不存在
         """
         factor_instance = FactorRegistry.get(factor)
-        if factor_instance is None:
-            raise KeyError(f"Factor '{factor}' not found")
 
         return {
             "name": factor_instance.name,
@@ -181,8 +179,6 @@ class FactorAPI:
         records = []
         for factor_name in FactorRegistry.list_factors():
             factor_instance = FactorRegistry.get(factor_name)
-            if factor_instance is None:
-                continue
             records.append(
                 {
                     "factor": factor_name,
@@ -233,8 +229,6 @@ class FactorAPI:
 
         for factor_name in factors:
             factor_instance = FactorRegistry.get(factor_name)
-            if factor_instance is None:
-                continue
             for symbol in stocks:
                 try:
                     calc_result = factor_instance.compute(
@@ -297,8 +291,6 @@ class FactorAPI:
         ]
 
         factor_instance = FactorRegistry.get(factor)
-        if factor_instance is None:
-            raise KeyError(f"Factor '{factor}' not found")
 
         stocks = data_source.get_index_components("000300.SH", date=date)
         if stocks is None or len(stocks) == 0:

@@ -41,8 +41,6 @@ class PEGFactor(FactorBase):
         pe = valuation["pe_ratio"].astype(float)
 
         np_parent_ttm_factor = FactorRegistry.get("np_parent_company_owners_ttm")
-        if np_parent_ttm_factor is None:
-            return pd.Series(dtype=float)
 
         np_parent_ttm = np_parent_ttm_factor.compute(
             symbol, end_date=end_date, **kwargs
@@ -400,8 +398,6 @@ class RetainedEarningsPerShareFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         re_factor = FactorRegistry.get("retained_earnings")
-        if re_factor is None:
-            return pd.Series(dtype=float)
 
         retained_earnings = re_factor.compute(symbol, end_date=None, **kwargs)
         if retained_earnings.empty:

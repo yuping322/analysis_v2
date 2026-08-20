@@ -310,8 +310,6 @@ class SmallcapValueScoreFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         universe_factor = FactorRegistry.get("smallcap_value_universe")
-        if universe_factor is None:
-            return pd.DataFrame()
         universe = universe_factor.compute_batch(
             symbols,
             end_date=end_date,
@@ -389,8 +387,6 @@ class SmallcapValueSelectedFactor(FactorBase):
     ) -> pd.DataFrame:
         hold_num = int(kwargs.get("hold_num", 15))
         score_factor = FactorRegistry.get("smallcap_value_score")
-        if score_factor is None:
-            return pd.DataFrame()
         score = score_factor.compute_batch(
             symbols,
             end_date=end_date,

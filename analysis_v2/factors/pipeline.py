@@ -170,8 +170,6 @@ class FactorPipeline:
         results = {}
         for name in factors:
             factor = FactorRegistry.get(name)
-            if factor is None:
-                raise ValueError(f"Unknown factor: {name}")
             if isinstance(factor, type):
                 factor = factor()
             results[name] = factor.compute_batch(
