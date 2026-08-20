@@ -1008,6 +1008,8 @@ class OperatingAssetsFactor(FactorBase):
             return pd.Series(dtype=float)
 
         fa_factor = FactorRegistry.get("financial_assets")
+        if fa_factor is None:
+            return pd.Series(dtype=float)
 
         financial_assets = fa_factor.compute(symbol, end_date=None, **kwargs)
         if financial_assets.empty:

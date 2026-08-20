@@ -220,6 +220,14 @@ def read_single_factor(
         factor = FactorRegistry.get(factor_name)
     except ValueError:
         pass
+    if factor is None:
+        logging.getLogger("cli").error("Factor '%s' not found", factor_name)
+        similar = [
+            f for f in FactorRegistry.list_factors() if factor_name.lower() in f.lower()
+        ]
+        if similar:
+            logging.getLogger("cli").info("Similar factors: %s", similar)
+        return pd.DataFrame()
     try:
         result = factor.compute(symbol=symbol, end_date=end_date, count=count)
     except API_EXCEPTIONS as e:

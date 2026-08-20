@@ -150,6 +150,8 @@ class CrossAssetReversalFactor(MacroFactorBase):
     def _compute_macro(self, end_date=None, **kwargs) -> pd.Series:
         try:
             f = FactorRegistry.get("cross_asset_momentum")
+            if f is None:
+                return pd.Series(dtype=float)
             mom = f.compute("", end_date=end_date)
         except Exception:
             return pd.Series(dtype=float)

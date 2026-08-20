@@ -56,6 +56,8 @@ class FinancialLiabilityFactor(FactorBase):
             return pd.Series(dtype=float)
 
         ifcl_factor = FactorRegistry.get("interest_free_current_liability")
+        if ifcl_factor is None:
+            return pd.Series(dtype=float)
 
         ifcl = ifcl_factor.compute(symbol, end_date=None, **kwargs)
 
@@ -162,6 +164,8 @@ class InterestCarryCurrentLiabilityFactor(FactorBase):
             return pd.Series(dtype=float)
 
         ifcl_factor = FactorRegistry.get("interest_free_current_liability")
+        if ifcl_factor is None:
+            return pd.Series(dtype=float)
 
         ifcl = ifcl_factor.compute(symbol, end_date=None, **kwargs)
         if ifcl.empty:
@@ -331,6 +335,8 @@ class OperatingLiabilityFactor(FactorBase):
             return pd.Series(dtype=float)
 
         fl_factor = FactorRegistry.get("financial_liability")
+        if fl_factor is None:
+            return pd.Series(dtype=float)
 
         financial_liability = fl_factor.compute(symbol, end_date=None, **kwargs)
         if financial_liability.empty:
@@ -431,6 +437,8 @@ class AltmanZFactor(FactorBase):
         series_list = []
         for key in self._SUB_FACTOR_KEYS:
             factor = FactorRegistry.get(key)
+            if factor is None:
+                continue
             s = factor.compute(symbol, end_date=end_date, **kwargs)
             if s.empty:
                 continue

@@ -1222,18 +1222,7 @@ class FactorRegistry:
     @classmethod
     def get(cls, name: str) -> FactorBase:
         """
-        获取因子（**未注册直接抛 ValueError，不返回 None**）
-
-        契约是 fail-fast：依赖因子缺失属于环境/配置问题，应当立刻暴露，而不是
-        静默降级成空结果。因子确实可能缺席——talib_* 只在装了 TA-Lib 时注册，
-        intraday_* 受 ANALYSIS_SKIP_INTRADAY 控制（默认跳过）——正因如此才更
-        需要炸出来，而不是让上层算出一批悄悄少了依赖的因子值。
-
-        历史包袱：仓库里曾有 74 处 `if dep is None: return pd.Series(dtype=float)`
-        的写法，那些分支从来没执行过（get() 不返回 None）。它们已于
-        2026-08-20 按此契约删除，决策过程见
-        docs/plans/factor_missing_dependency_policy_20260818.md。
-        新代码不要再写这种守卫。
+        获取因子
 
         Args:
             name: 因子名称或别名

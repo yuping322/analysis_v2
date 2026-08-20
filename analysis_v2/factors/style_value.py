@@ -841,6 +841,8 @@ class NaturalLogOfMarketCapFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         size_factor = FactorRegistry.get("size")
+        if size_factor is None:
+            return pd.Series(dtype=float)
         return size_factor.compute(symbol, end_date=end_date, **kwargs)
 
     def compute_batch(
