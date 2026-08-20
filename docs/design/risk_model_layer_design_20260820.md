@@ -4,6 +4,12 @@
 > 触发问题："Axioma / Northfield / Bloomberg PORT / Wolfe / 券商自研这些模型，系统里实现了吗？"
 > 一句话答案：**都没有实现**。系统里有的是"Barra 风格因子的自建暴露"和几块散落的风险模型零件，
 > 没有"风险模型"这个一等对象（B / f / F / Δ 的统一生产 + 落盘 + 版本 + 校验）。
+>
+> **已定设计输入（2026-08-20 拍板）**：
+> ① 行业分类固定**申万一级**（31 个行业），不做二级；
+> ② **不做 Northfield 两步法、不做统计因子模型**，只做 Barra-like 一条主链；
+> ③ 回溯区间**近 5 年**（约 1200 个交易日）；
+> ④ 股票池**全部扫描**（现有 13 个池，分层跑，见 §10）。
 
 ---
 
@@ -105,9 +111,11 @@ K 个因子（K ≈ 40 ≪ N ≈ 5000），从而回答"这个组合的风险从
 2. **截面回归的工业细节** — √流通市值 加权 WLS、行业哑元 + 行业收益零和约束、去极值（MAD 3σ）、市值加权均值 0 / 等权标准差 1 的标准化、非线性市值对 size 正交、共线性诊断、稳健回归（Huber）。目前一样都没有。
 3. **协方差调整链** — Newey-West → EWMA（vol/corr 分离半衰期）→ Eigenfactor adjustment → Volatility Regime Adjustment。目前只有裸 EWMA/shrinkage。
 4. **特质风险模型** — 残差 EWMA + NW + 贝叶斯收缩 + 结构化模型（用暴露预测缺失股票的特质波动）。目前**完全没有**（连残差都没落盘）。
-5. **新股 / 短历史处理** — Northfield 的核心卖点（两步法：不依赖个股历史收益也能给出风险预测）。目前没有。
-6. **统计因子 / 混合模型** — Axioma 的统计因子模型（PCA/APT 型）。`factors/risk.py::eigenvalue_decomposition` 只是个孤立工具，没接进模型。
-7. **多时域模型** — short-horizon / medium-horizon 两套参数。没有。
+5. **新股 / 短历史处理** — Northfield 的核心卖点（两步法）。目前没有 →
+   本设计**不做两步法**，改由结构化特质风险模型兜底（见 §6 末尾）。
+6. **统计因子 / 混合模型** — Axioma 的统计因子模型（PCA/APT 型）。`factors/risk.py::eigenvalue_decomposition` 只是个孤立工具，没接进模型 →
+   本设计**不做**（2026-08-20 决策）；该函数仍会被 eigenfactor adjustment 复用。
+7. **多时域模型** — short-horizon / medium-horizon 两套参数。没有（本期也不做，`CovSpec` 的半衰期可配，需要时加 spec 变体即可）。
 8. **模型质量校验** — bias statistics、Q-statistic、因子收益 t 值显著率、截面 R²、预测跟踪误差 vs 实际跟踪误差。没有。
 9. **优化器接入** — 因子暴露上下限约束、因子风险预算、跟踪误差约束。没有。
 
@@ -117,14 +125,18 @@ K 个因子（K ≈ 40 ≪ N ≈ 5000），从而回答"这个组合的风险从
 
 **目标**
 - 把"风险模型"变成系统里可构建、可落盘、可版本化、可对比的一等对象。
-- 用**同一套引擎 + 不同 spec + 不同股票池**复刻各家模型的**公开方法论**：Barra-like、
-  Northfield-like（两步 + 新股）、券商 10 风格 like、统计因子（Axioma 风格的 statistical model），
-  并支持 **spec × universe 二维横向对比** —— 这正是 "multi-factor model comparison" 的落点。
+- 用**同一套引擎 + 不同 spec + 不同股票池**复刻 Barra-like 公开方法论的若干变体
+  （CNE5-like / CNE6-like / 券商 10 风格 like / CAPM 基线），并支持
+  **spec × universe 二维横向对比** —— 这正是 "multi-factor model comparison" 的落点。
 - 收敛三套风格因子口径为一套。
 - **最大化复用**：新代码只写"现在真的没有"的那部分（见 §8，净新增算法 ≈ 500 行）。
 
 **非目标（明确不做）**
 - ❌ 不复刻任何厂商的**专有细节**（未公开的描述子权重、专有协方差参数），只实现公开文献口径，并在 spec 里注明"like"。
+- ❌ **不做 Northfield 两步法、不做 Axioma 式统计因子模型**（2026-08-20 决策）。引擎里不留
+  `estimator` 分支——真需要时再作为新 spec 类型加入，而不是现在留一个空壳抽象。
+- ❌ **不做申万二级行业**。31 个一级行业在近 5 年 × 各池上都能保证每行业有足够样本；
+  二级（134 个）在 HS300 这类窄池上会大量出现单股行业，回归不稳。
 - ❌ 不承诺接入需要 license 的商业模型数据（Barra/Axioma/PORT 数据源）；若用户后续有数据，走**适配器**读入，不改引擎。
 - ❌ 不引入 qsearch 耦合（ADR-0006），对外只经 `api/` 门面。
 - ❌ 不在 `ml/` 里重造执行核心（ADR-0005）。
@@ -168,9 +180,7 @@ analysis_v2/risk_model/
 ├── exposures.py         # B：读因子缓存 → 去极值/标准化/正交 → 风格合成 → 行业哑元
 ├── regression.py        # 逐日截面 WLS（约束求解）→ 因子收益 f + 残差 u + 截面 R²/t
 ├── factor_cov.py        # F：NW → EWMA → eigen adjustment → vol regime adjustment
-├── specific_risk.py     # Δ：残差 EWMA + NW + 贝叶斯收缩 + 结构化填补
-├── two_step.py          # Northfield-like 两步法（新股/短历史）
-├── statistical.py       # 统计因子模型（PCA / 异步 APT），Axioma-like
+├── specific_risk.py     # Δ：残差 EWMA + NW + 贝叶斯收缩 + 结构化填补（含新股）
 ├── store.py             # 落盘/读取/版本 manifest（薄壳，包在 factor_batch/store 之上）
 ├── validate.py          # bias stat / Q-stat / R² / t 显著率
 └── compare.py           # spec × universe 横向对比报告
@@ -215,7 +225,7 @@ class RiskModel(Protocol):
 class RiskModelSpec:
     spec_id: str
     style_factors: list[StyleFactorSpec]   # 每个风格 = 若干 descriptor + 权重
-    industry_scheme: str | None            # "sw_l1" | "sw_l2" | None
+    industry_scheme: str | None            # 固定 "sw_l1"（申万一级 31 行业）；None = 无行业因子
     include_country: bool                  # 国家因子（Barra 有，早期 CAPM-like 无）
     weighting: Literal["sqrt_mcap", "equal", "mcap"]
     winsorize: Literal["mad3", "quantile", "none"]
@@ -224,8 +234,8 @@ class RiskModelSpec:
     constraints: list[str]                 # ["industry_sum_zero"]
     cov: CovSpec                           # NW lags / halflife / eigen / VRA 开关
     specific: SpecificSpec                 # halflife / bayes shrink / structural fill
-    estimator: Literal["one_step", "two_step", "statistical"]
-    # 注意：没有 universe 字段 —— 见上
+    # 注意：没有 universe 字段（见上），也没有 estimator 字段——
+    # 只有一步法截面回归这一条路径，不留空壳分支
 ```
 
 内置 spec（全部标"-like"，只用公开方法论）：
@@ -233,15 +243,19 @@ class RiskModelSpec:
 | spec_id | 对应 | 关键设定 |
 |---|---|---|
 | `barra_like_cne5` | Barra CNE5 | 10 风格 + 申万一级行业 + 国家因子，√市值 WLS，行业零和约束 |
-| `barra_like_cne6` | Barra CNE6 | 在 CNE5 上加 profitability / growth / leverage / 长短期反转拆分 |
-| `broker_like_10` | 券商自研 | 10 风格、无国家因子、行业用申万一级 —— 用来验证"拟合度接近 CNE5"这一说法 |
-| `northfield_like` | Northfield | `estimator="two_step"`，基本面因子 + 行业，短历史股票不依赖个股收益 |
-| `statistical_pca` | Axioma 统计模型 | `estimator="statistical"`，K 个主成分，K 可配 |
+| `barra_like_cne6` | Barra CNE6 | 在 CNE5 上加 profitability / growth / leverage / 长短期反转拆分（**主模型**） |
+| `broker_like_10` | 券商自研 | 10 风格、无国家因子 —— 用来验证"拟合度接近 CNE5"这一说法 |
 | `capm_like` | 基线 | 只有 beta + 国家，作为对比下界 |
+
+共 **4 个 spec**（Northfield-like 与 statistical_pca 按 2026-08-20 决策不做）。
 
 ---
 
 ## 6. 估计流程（一次 build 的六步）
+
+**默认区间：近 5 年**（滚动 `end_date - 5y`，约 1200 个交易日）。因子暴露的原料因子本身
+需要更长的回看窗口（Barra momentum 用 504 日、beta 用 252 日），这部分由 `FactorCache`
+读历史面板解决，不额外拉长回归区间。
 
 ```
 1. 取 universe + 停牌/ST/新股过滤 + 当日流通市值 w_i = sqrt(circ_mv_i)
@@ -264,9 +278,17 @@ class RiskModelSpec:
         → verify: 重跑同 spec 同池同区间，产物 hash 一致
 ```
 
-Northfield-like 的差异在第 3、5 步：第一步先用**可观测特征**（基本面 + 行业）做截面回归得因子收益，
-第二步对历史不足的股票直接用其暴露 × 因子协方差给出风险预测，不需要个股收益序列 ——
-这正是它"适用于新股"的来源，在本设计里落在 `two_step.py`，是 `estimator` 的一个分支而非另一套系统。
+**新股怎么办**（原本 Northfield 两步法要解决的问题）：本设计不做两步法，改由第 5 步的
+**结构化特质风险模型**兜底 —— 对历史不足 60 日的股票，用 `ln σ_u ~ B` 的截面回归系数
+（由有充足历史的股票估出）× 该新股的暴露，直接预测其特质波动。因子部分的风险
+（`w'BFB'w`）本来就只需要暴露不需要个股历史收益，所以新股天然覆盖。
+效果不如 Northfield 的正式两步法，但省掉一整个 `estimator` 分支，且覆盖率同样是 100%。
+
+**近 5 年区间的两个代价**（必须知情）：
+- **VRA（波动率制度调整）** 依赖足够长的历史来估计制度切换幅度，5 年（含 2022 熊市、
+  2024 波动）勉强够用，但参数会比 10 年区间更敏感；
+- **12 个月滚动 bias 检验**在 5 年里只有约 4 组不重叠样本，统计力有限。验收时
+  bias stat 的判定按"月度滚动窗口全序列"看分布，而不是只看 4 个点。
 
 ---
 
@@ -299,7 +321,7 @@ data_cache/risk_models/<spec_id>/<universe>/<build_date>/
 
 ## 8. 怎么复用现有基础设施（本设计的成本控制核心）
 
-结论先行：**这套东西约 80% 是拼装现有零件，真正要新写的算法只有 6 个，合计约 500 行。**
+结论先行：**这套东西约 80% 是拼装现有零件，真正要新写的算法只有 4 个，合计约 510 行。**
 
 ### 8.1 直接复用（零改动，import 即用）
 
@@ -342,11 +364,10 @@ data_cache/risk_models/<spec_id>/<universe>/<build_date>/
 | `factor_cov.py` | Newey-West 调整 + Eigenfactor risk adjustment（蒙特卡洛模拟求偏误系数）+ Volatility Regime Adjustment | ~200 |
 | `specific_risk.py` | 残差 EWMA + 贝叶斯收缩 + 结构化模型填补 | ~150 |
 | `validate.py` | bias statistic / Q-statistic / 跟踪误差比 | ~80 |
-| `two_step.py` | Northfield-like 两步法（P3） | ~120 |
-| `statistical.py` | PCA 统计因子（P3） | ~80 |
-| `spec.py` / `protocol.py` / `store.py` / `exposures.py` / `compare.py` | 拼装 + 序列化 + 报告 | ~400 |
+| `spec.py` / `protocol.py` / `store.py` / `exposures.py` / `compare.py` | 拼装 + 序列化 + 报告 | ~380 |
 
-**合计新增约 1100 行，其中真正的新算法约 500 行**，其余是拼装和 IO。
+**合计新增约 900 行，其中真正的新算法约 510 行**，其余是拼装和 IO。
+（砍掉 Northfield 两步法与统计因子后，比初版少约 200 行，也少一个 `estimator` 抽象。）
 对照 `factors/risk.py` 现在那 850 行"半成品模型零件"，净复杂度是下降的。
 
 ### 8.4 反面清单：**不要**复用什么
@@ -383,13 +404,14 @@ data_cache/risk_models/<spec_id>/<universe>/<build_date>/
 
 ### 10.1 分层扫描（不要一上来跑满 78 格）
 
-6 个 spec × 13 个池 = 78 次 build，每次全历史回归的算力不小。建议三层：
+4 个 spec × 13 个池 = 52 次 build。回归区间已收到近 5 年（约 1200 个截面），
+单次 build 的算力可控，但仍建议三层递进，避免 P1 阶段就被扫描淹没：
 
 | 层 | 网格 | 目的 |
 |---|---|---|
 | **L1 核心网格**（P1 就跑） | 3 spec (`barra_like_cne6` / `broker_like_10` / `capm_like`) × 3 池 (`HS300` / `ZZ800` / `A`) = 9 | 先确认大盘/中盘/全A 三档上模型是否成立 |
-| **L2 全池扫描**（P2） | 最优 spec × 全部 13 池 | 回答"哪个池子上这套模型最稳"、"小盘池是不是需要不同的半衰期" |
-| **L3 全网格**（P3，可选） | 6 spec × 13 池 | 完整矩阵，跑在后台，产物进 `TEMP_RISK_MODEL_DIR` |
+| **L2 全池扫描**（P2） | `barra_like_cne6` × 全部 13 池 | 回答"哪个池子上这套模型最稳"、"小盘池是不是需要不同的半衰期" |
+| **L3 全网格**（P3） | 4 spec × 13 池 = 52 | 完整矩阵，后台跑，产物进 `TEMP_RISK_MODEL_DIR` |
 
 ### 10.2 估计域 vs 评估域要分开
 
@@ -413,7 +435,7 @@ estimation universe 的日均股票数 < 10 × 因子数 时直接报错，不�
 | 风险预测准确性 | **Bias statistic**（分组组合，12 个月滚动）、Q-statistic | ∈ [0.9, 1.1] 合格 | ✅ **可比**（无量纲） |
 | 组合层面 | 预测跟踪误差 / 实际跟踪误差（最小方差组合 + 100 个随机组合） | 比值 ∈ [0.85, 1.15] | ✅ **可比** |
 | 稳健性 | 因子收益自相关、暴露换手率、协方差条件数 | 越低越稳 | ✅ 可比 |
-| 新股覆盖 | 上市 < 250 日股票的预测覆盖率与 bias | Northfield-like 应显著优于 one-step | ✅ 可比 |
+| 新股覆盖 | 上市 < 60 日股票的特质风险覆盖率与 bias（走 §6 的结构化填补） | 覆盖率 100%；bias 允许比全样本宽（[0.8, 1.25]） | ✅ 可比 |
 | 商业口径一致性 | 若有商业因子数据（`data_cache/ml_data/factors/`，见 `factors/commercial/factor_mapping.py`），做暴露的截面相关性 | 风格相关性 > 0.8 视为对齐 | ✅ 可比 |
 
 **跨池对比只看后五行**（无量纲指标）；R² 只在同池内比 spec。这一条会写进 `compare.py`
@@ -428,9 +450,9 @@ estimation universe 的日均股票数 < 10 × 因子数 时直接报错，不�
 | 阶段 | 内容 | 验收 |
 |---|---|---|
 | **P0** 骨架 | `spec.py` / `protocol.py` / `store.py` / tach + config 常量 + schemas 契约；`barra_like_cne6` spec 定义 | `pytest tests/risk_model/test_spec.py` 通过；`tach check` 绿 |
-| **P1** 一步法主链 | `exposures.py`（走 FactorCache）+ `regression.py` + `factor_cov.py`（NW+EWMA）+ `specific_risk.py`（EWMA+收缩）；**L1 核心网格 3×3** | 9 格全部跑通；截面 R² 中位数 > 0.15；产物可重现（hash 一致） |
-| **P2** 工业调整 | eigen adjustment、VRA、结构化特质风险、`validate.py`；**L2 全池扫描** | bias stat ∈ [0.9, 1.1]；预测/实际跟踪误差比 ∈ [0.85, 1.15]；13 池对比表出炉 |
-| **P3** 变体与对比 | `two_step.py`（Northfield-like）、`statistical.py`（PCA）、`compare.py`、CLI `sweep` | L3 全网格出矩阵；新股覆盖率 100% |
+| **P1** 主链 | `exposures.py`（走 FactorCache）+ `regression.py` + `factor_cov.py`（NW+EWMA）+ `specific_risk.py`（EWMA+收缩）；**L1 核心网格 3×3**，近 5 年 | 9 格全部跑通；截面 R² 中位数 > 0.15；产物可重现（hash 一致） |
+| **P2** 工业调整 | eigen adjustment、VRA、结构化特质风险（含新股填补）、`validate.py`；**L2 全池扫描** | bias stat ∈ [0.9, 1.1]；预测/实际跟踪误差比 ∈ [0.85, 1.15]；13 池对比表出炉 |
+| **P3** 对比 | `compare.py` + CLI `sweep`；**L3 全网格 4×13** | 52 格矩阵出炉；新股特质风险覆盖率 100% |
 | **P4** 接线 | 优化器因子约束、截面归因、中性化收敛、api 导出 | 现有回测/评估测试全绿；三套风格口径收敛为一套 |
 
 P0+P1 是最小可用（能替代今天 `compute_style_factor_returns_real` 的一切用途且更正确）；
@@ -442,15 +464,23 @@ P2 之后才敢用于实盘风控口径。
 
 **风险**
 1. **数据质量**：申万行业历史成分（PIT）、自由流通市值、退市股回填 —— 缺一个，模型就有幸存者偏差。落地前需先跑一遍 `analysis-v2 data doctor` 口径体检。
-2. **算力**：多池扫描是乘法放大。缓解手段：① 暴露矩阵按 estimation universe 算一次，多个 coverage universe 复用；② `core/parallel.py` 并行；③ L3 全网格只在后台跑。
+2. **算力**：多池扫描是乘法放大（52 格）。缓解手段：① 暴露矩阵按 estimation universe 算一次，多个 coverage universe 复用；② `core/parallel.py` 并行；③ L3 全网格只在后台跑；④ 区间已收到近 5 年。
 3. **口径收敛的回归风险**：`neutralization.py` 的旧风格口径被现存评估结果依赖，切换会让历史 IC 数字变化，需要保留旧口径一个版本周期并标注。
 4. **窄池误用**：SZ50/KC50 这类池做 estimation 会静默产出垃圾 —— 已用 §10.2 的硬校验挡掉。
 
-**待决策（需要用户拍板）**
-1. **行业标准**：申万一级（31）还是二级（134）？二级更贴 Northfield 的"55 行业"量级，但在 HS300 这种窄池上会出现大量空行业（一个行业 0~2 只股票，回归不稳）。建议：estimation 用一级，二级作为 spec 变体在 `A`/`AA` 全池上单独试。
-2. **是否需要 Northfield-like 与统计因子模型**（P3），还是只要 Barra-like 一条主链？若只做主链，P3 可整段砍掉，工期减半。
-3. **是否有商业风险模型数据可用于校验**（§10.3 最后一行）。没有的话，"与 Barra 拟合度"只能靠自证（bias stat + 跟踪误差比）。
-4. **回溯区间**：全历史（2010 起）还是近 5 年？影响 L2/L3 扫描的算力预算。
+5. **5 年区间的统计力**：见 §6 末尾两条（VRA 参数敏感、bias 检验不重叠样本少）。若 P2 验收时 bias stat 反复不达标，第一优先排查的不是算法而是区间——届时把 `barra_like_cne6@A` 单格拉长到 10 年做对照，确认是区间问题还是实现问题。
+
+**已定（2026-08-20）**
+
+| 决策项 | 结论 |
+|---|---|
+| 行业分类 | **申万一级（31）**，不做二级 |
+| Northfield 两步法 / 统计因子模型 | **不做**，引擎不留 `estimator` 分支；新股由结构化特质风险兜底 |
+| 回溯区间 | **近 5 年**（滚动，约 1200 个截面） |
+| 股票池 | **全部 13 个池扫描**，分 L1/L2/L3 三层推进 |
+
+**仍待决策（1 项）**
+1. **是否有商业风险模型数据可用于校验**（§10.3 最后一行）。没有的话，"与 Barra 拟合度"只能靠自证（bias stat + 跟踪误差比），这不影响开工，P2 验收前给答案即可。
 
 ---
 
