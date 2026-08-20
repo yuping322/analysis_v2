@@ -45,6 +45,22 @@ _TEST_SYMBOLS: list[str] = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _isolate_factor_writes(tmp_path, monkeypatch):
+    """把因子写出重定向到 tmp_path，别污染真实的 data_cache/factors/。
+
+    custom_factor() 内部走 factor_batch.pipeline.run；BatchConfig.output_dir
+    默认 None，_phase_write 就落到真实 FACTOR_CACHE_DIR。这里只改写路径那一处
+    模块级绑定，读路径不动（本文件本来就依赖真实缓存里的行情/因子数据）。
+    conftest 的 _guard_real_factor_cache 会兜底拦截漏网的写入。
+    """
+    from analysis_v2.factor_batch import _phase_write
+
+    monkeypatch.setattr(
+        _phase_write, "FACTOR_CACHE_DIR", tmp_path / "factors", raising=False
+    )
+
+
 # ═══════════════════════════ custom_factor ═══════════════════════════
 
 

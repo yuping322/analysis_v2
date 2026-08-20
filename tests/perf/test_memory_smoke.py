@@ -8,6 +8,8 @@ These tests are marked ``slow`` and are not run by default.
 Run ``pytest -m 'not slow'`` to skip them in everyday development.
 """
 
+import tempfile
+
 import pytest
 
 from analysis_v2.factor_batch.pipeline import run
@@ -42,42 +44,47 @@ def test_peak_memory_below_baseline() -> None:
     另注：上面的 `PEAK_MEMORY_MB_BASELINE = 1200.0` 是占位值（见 TODO），
     从未实测过——在填入真实基线之前，这条断言的阈值不具备参考意义。
     """
-    config = BatchConfig(
-        start_date="2025-01-01",
-        end_date="2025-12-31",
-        symbols=None,
-        categories=["technical"],
-        chunk_days=60,
-        workers=2,
-    )
-    result: object = run(config)
-
-    # 先确认这一跑**真的算了东西**。2026-08-14 之前本地 trading_calendar 只有
-    # 2026 年，2025 的日期会被日历过滤全滤空，pipeline 直接 `status="error"`
-    # 提前返回，`peak_memory_mb` 停在 0.0——于是 `0.0 <= 1440` 成立，这条
-    # "内存不超基线"的测试在**一个因子都没算**的情况下常年通过。
-    # 空跑通过比不通过更糟：它让人以为内存有人守着。
-    dates_processed = getattr(result, "dates_processed", 0)
-    status = getattr(result, "status", "")
-    if status == "error" or not dates_processed:
-        pytest.skip(
-            f"pipeline 没算出任何日期（status={status!r}, "
-            f"dates_processed={dates_processed}）——本次没有内存可测。"
-            f"常见原因是本地 trading_calendar 未覆盖 {config.start_date}~"
-            f"{config.end_date}，先跑 `analysis-v2 data sync --tables trading_calendar`"
+    # output_dir 必须显式指定：BatchConfig 默认 None → _phase_write 落到真实的
+    # FACTOR_CACHE_DIR，会把因子产物写进开发机的 data_cache/factors/
+    # （conftest 的 _guard_real_factor_cache 会拦下来）。
+    with tempfile.TemporaryDirectory() as _out:
+        config = BatchConfig(
+            start_date="2025-01-01",
+            end_date="2025-12-31",
+            symbols=None,
+            categories=["technical"],
+            chunk_days=60,
+            workers=2,
+            output_dir=_out,
         )
+        result: object = run(config)
 
-    peak = getattr(result, "peak_memory_mb", None)
-    if peak is None:
-        pytest.skip("BatchResult 未返回 peak_memory_mb")
-    assert peak > 0, (
-        f"算了 {dates_processed} 个日期却报告 peak_memory_mb={peak}——"
-        "测量本身失效了，这条断言就是个摆设"
-    )
-    threshold = PEAK_MEMORY_MB_BASELINE * _SLACK_FACTOR
-    assert peak <= threshold, (
-        f"peak_memory_mb {peak} > 基线 {PEAK_MEMORY_MB_BASELINE} × {_SLACK_FACTOR} = {threshold}"
-    )
+        # 先确认这一跑**真的算了东西**。2026-08-14 之前本地 trading_calendar 只有
+        # 2026 年，2025 的日期会被日历过滤全滤空，pipeline 直接 `status="error"`
+        # 提前返回，`peak_memory_mb` 停在 0.0——于是 `0.0 <= 1440` 成立，这条
+        # "内存不超基线"的测试在**一个因子都没算**的情况下常年通过。
+        # 空跑通过比不通过更糟：它让人以为内存有人守着。
+        dates_processed = getattr(result, "dates_processed", 0)
+        status = getattr(result, "status", "")
+        if status == "error" or not dates_processed:
+            pytest.skip(
+                f"pipeline 没算出任何日期（status={status!r}, "
+                f"dates_processed={dates_processed}）——本次没有内存可测。"
+                f"常见原因是本地 trading_calendar 未覆盖 {config.start_date}~"
+                f"{config.end_date}，先跑 `analysis-v2 data sync --tables trading_calendar`"
+            )
+
+        peak = getattr(result, "peak_memory_mb", None)
+        if peak is None:
+            pytest.skip("BatchResult 未返回 peak_memory_mb")
+        assert peak > 0, (
+            f"算了 {dates_processed} 个日期却报告 peak_memory_mb={peak}——"
+            "测量本身失效了，这条断言就是个摆设"
+        )
+        threshold = PEAK_MEMORY_MB_BASELINE * _SLACK_FACTOR
+        assert peak <= threshold, (
+            f"peak_memory_mb {peak} > 基线 {PEAK_MEMORY_MB_BASELINE} × {_SLACK_FACTOR} = {threshold}"
+        )
 
 
 @pytest.mark.slow
