@@ -9,7 +9,8 @@
 > ① 行业分类固定**申万一级**（31 个行业），不做二级；
 > ② **不做 Northfield 两步法、不做统计因子模型**，只做 Barra-like 一条主链；
 > ③ 回溯区间**近 5 年**（约 1200 个交易日）；
-> ④ 股票池**全部扫描**（现有 13 个池，分层跑，见 §10）。
+> ④ 股票池**全部扫描**（现有 13 个池，分层跑，见 §10）；
+> ⑤ **无商业风险模型数据**可用于校验，模型质量只能自证（bias stat + 跟踪误差比）。
 
 ---
 
@@ -177,6 +178,7 @@ analysis_v2/risk_model/
 ├── __init__.py          # 对外只暴露 build_risk_model / load_risk_model / RiskModel
 ├── spec.py              # RiskModelSpec（dataclass，可 YAML 序列化）+ 内置 spec 注册表
 ├── protocol.py          # RiskModel 协议 + RiskModelArtifacts 数据类
+├── _context.py          # BuildContext：一次 build 的数据加载（§13.1）
 ├── exposures.py         # B：读因子缓存 → 去极值/标准化/正交 → 风格合成 → 行业哑元
 ├── regression.py        # 逐日截面 WLS（约束求解）→ 因子收益 f + 残差 u + 截面 R²/t
 ├── factor_cov.py        # F：NW → EWMA → eigen adjustment → vol regime adjustment
@@ -195,6 +197,7 @@ class RiskModelArtifacts:
     model_id: str                      # e.g. "barra_like_cne6@ZZ800"
     spec_id: str                       # "barra_like_cne6"
     universe: str                      # "ZZ800"（STOCK_POOL_CONFIG 的键）
+    build_date: str                    # 构建日 YYYY-MM-DD（落盘目录名）
     dates: pd.DatetimeIndex
     exposures: pd.DataFrame            # MultiIndex(date, symbol) × factor  -> B
     factor_returns: pd.DataFrame       # date × factor                     -> f
@@ -261,7 +264,7 @@ class RiskModelSpec:
 1. 取 universe + 停牌/ST/新股过滤 + 当日流通市值 w_i = sqrt(circ_mv_i)
         → verify: 覆盖率 ≥ 95%，无未来数据（PIT 校验复用 evaluation/statistics/audit）
 2. 暴露矩阵 B_t
-     从 FactorCache 读已算好的 barra 因子面板（§8，不重算）
+     从 panel_loader / FactorCache 读已算好的 barra 因子面板（§8、§13.1，不重算）
      → 去极值(MAD3) → 市值加权均值0/等权标准差1 → 风格合成 → 非线性市值对 size 正交
      → 拼接行业哑元 + 国家因子列
         → verify: 各列 |mean_mcap_weighted| < 1e-8，条件数 < 阈值
@@ -331,16 +334,18 @@ data_cache/risk_models/<spec_id>/<universe>/<build_date>/
 | **暴露 B 的原料** ⭐ | `factors/barra.py` 的 11 个因子都实现了 `compute_batch`，且 `barra` 类别不在 `factor_batch/config.py::DEFAULT_EXCLUDE_CATEGORIES` 里 —— 批量跑完会落到 `data_cache/factors/` 的 `financial` 文件组（`_LEGACY_MAP: "barra" → "financial"`）；再用 `core/factor_cache.py::FactorCache.get(name, start, end)` 读出 **date × symbol 宽面板** | **不重算任何因子**。这是最大的一块复用，也是不能重蹈 `risk.py` 覆辙（逐日拉数 + `max_stocks=100`）的原因 |
 | **去极值** | `core/preprocess.py::winsorize_panel(panel, factor_cols, n=3.0)` | 已是 MAD×1.4826 口径、已按 date 分组、已吃 MultiIndex(date,symbol) 长表 —— 正好是第 2 步要的 |
 | **标准化（等权）** | `core/preprocess.py::standardize_panel` | 等权 z-score 直接用；市值加权版见 §8.2 |
-| **面板构建/对齐** | `core/panel.py::build_factor_panel / build_returns_panel / align_panels / panel_to_multiindex / multiindex_to_panel` | 宽表 ↔ 长表转换、日期对齐全部现成 |
-| **收益面板** | `core/panel.py::build_returns_panel` + `backtesting/data_prep.py::prepare_close` | 截面回归的因变量 r_t |
-| **行业分类** | `data/domains/index_industry.py::get_industry_classification` + `factors/industry.py::IndustryDummyFactor` | 行业哑元列 |
+| **整段面板一次性构建** ⭐ | `data/panel_loader.py::build_factor_panel(start_date, end_date, return_horizon=1, winsorize=False, standardize=False)` | 直接从 `data_cache/factors/` 读出 **MultiIndex(date, symbol) 的全因子面板 + `returns` 列（前向 T+h）**，等于把 §6 第 1 步做掉大半。两个预处理开关都关掉：去极值与标准化交给 `exposures.py` 按 spec 统一做（它自带的标准化是等权 z-score，我们要市值加权版，见 §8.2） |
+| **面板构建/对齐** | `core/panel.py::build_factor_panel / align_panels / panel_to_multiindex / multiindex_to_panel` | 宽表 ↔ 长表转换、日期对齐全部现成 |
+| **收益面板** | `backtesting/data_prep.py::prepare_close(ohlcv)` → date × symbol 收盘价；`core/panel.py::build_returns_panel(close, periods=[1])[1]` → **前向** 1 日收益 | 截面回归的因变量：`B_t` 配 `r_{t→t+1}`（注意 `build_returns_panel` 给的是**前向**收益，不是 `pct_change()`；口径见 §13.1） |
+| **行业分类** | `data/domains/index_industry.py::get_industry_classification(symbols, level="sw_l1")` → 含 `industry_l1` 列 | 行业哑元列。⚠️ **它返回的是快照，没有日期列**（非 PIT），见 §12 风险 1 |
 | **市值/流通市值** | tushare valuation 域已有 `total_mv → market_cap`、`circ_mv → circulating_market_cap`、`float_share → circulating_shares`（`data/sources/_tushare_valuation.py`） | WLS 权重 √circ_mv 与市值加权标准化的原料 |
 | **协方差第一层** | `factors/risk.py::get_factor_cov(method="ewma"/"shrinkage")` + `_ewma_cov` / `_ledoit_wolf_shrinkage` | 作为 F 的基础估计，NW/eigen/VRA 包在它外面 |
 | **特征值分解** | `factors/risk.py::eigenvalue_decomposition` | eigenfactor adjustment 的第一步现成 |
-| **落盘/读取** | `factor_batch/store.py::get_factor_store` + `factor_batch/duckdb_parquet.py::get_shared_connection` | Parquet 写入 + DuckDB 共享连接，不要另起一套 IO |
+| **落盘** | `core/store/parquet.py::write_atomic_parquet(df, path, schema=...)` —— 全仓库 Parquet 写入的规范低层函数（原子替换 + 类型归一） | `store.py` 只是它 + manifest 的薄壳，不要另起一套 IO |
+| **DuckDB 读取** | `factor_batch/duckdb_parquet.py::get_shared_connection()` | 跨池扫描时查产物用，复用共享连接 |
 | **表契约** | `schemas/base.py::TableDef / TABLES` 注册表 | 新增 `schemas/contracts/risk_model.py` 走同一套注册 |
 | **并行** | `core/parallel.py::get_thread_pool / get_process_pool` | spec × universe 扫描的并行执行 |
-| **PIT / 前视校验** | `evaluation/statistics/audit/pit_audit.py`、`lookahead_audit.py` | 直接跑在暴露面板上，不用新写审计 |
+| **PIT / 前视校验** | `evaluation/statistics/audit/pit_audit.py::run_pit_audit`、`lookahead_audit.py::run_lookahead_audit` | 直接跑在暴露面板上，不用新写审计 |
 | **风险分解** | `backtesting/risk_decomp.py::factor_risk_decomposition` | 签名已是 `(weights, B, F, Δ)`，**零改动接入** |
 | **组合层验证** | `backtesting/strategy_runner.py::execute_weights(weights, returns, costs, execution_lag)` | ADR-0005 强制：对比用的最小方差/随机组合回测必须走它，`risk_model` 自己不算收益/成本 |
 | **CLI 接线** | `cli_commands/__init__.py::_DOMAIN_SPECS` + `_LazyDomain` 懒加载约定 | 加一行 `("risk", f"{_PACKAGE}.risk")`，模块内实现 `register(subparsers)` 即可 |
@@ -360,11 +365,11 @@ data_cache/risk_models/<spec_id>/<universe>/<build_date>/
 
 | 模块 | 内容 | 估计行数 |
 |---|---|---|
-| `regression.py` | 带线性约束的加权最小二乘（行业收益零和），numpy 解正规方程 + 拉格朗日项 | ~80 |
+| `regression.py` | 带线性约束的加权最小二乘（行业收益零和），**零空间消元 + `np.linalg.lstsq`**（实现见 §13.3） | ~80 |
 | `factor_cov.py` | Newey-West 调整 + Eigenfactor risk adjustment（蒙特卡洛模拟求偏误系数）+ Volatility Regime Adjustment | ~200 |
 | `specific_risk.py` | 残差 EWMA + 贝叶斯收缩 + 结构化模型填补 | ~150 |
 | `validate.py` | bias statistic / Q-statistic / 跟踪误差比 | ~80 |
-| `spec.py` / `protocol.py` / `store.py` / `exposures.py` / `compare.py` | 拼装 + 序列化 + 报告 | ~380 |
+| `spec.py` / `protocol.py` / `_context.py` / `store.py` / `exposures.py` / `compare.py` | 拼装 + 序列化 + 报告 | ~380 |
 
 **合计新增约 900 行，其中真正的新算法约 510 行**，其余是拼装和 IO。
 （砍掉 Northfield 两步法与统计因子后，比初版少约 200 行，也少一个 `estimator` 抽象。）
@@ -436,10 +441,13 @@ estimation universe 的日均股票数 < 10 × 因子数 时直接报错，不�
 | 组合层面 | 预测跟踪误差 / 实际跟踪误差（最小方差组合 + 100 个随机组合） | 比值 ∈ [0.85, 1.15] | ✅ **可比** |
 | 稳健性 | 因子收益自相关、暴露换手率、协方差条件数 | 越低越稳 | ✅ 可比 |
 | 新股覆盖 | 上市 < 60 日股票的特质风险覆盖率与 bias（走 §6 的结构化填补） | 覆盖率 100%；bias 允许比全样本宽（[0.8, 1.25]） | ✅ 可比 |
-| 商业口径一致性 | 若有商业因子数据（`data_cache/ml_data/factors/`，见 `factors/commercial/factor_mapping.py`），做暴露的截面相关性 | 风格相关性 > 0.8 视为对齐 | ✅ 可比 |
+| ~~商业口径一致性~~ | ~~与商业模型暴露的截面相关性~~ | **不做**——2026-08-20 确认无商业风险模型数据 | — |
 
-**跨池对比只看后五行**（无量纲指标）；R² 只在同池内比 spec。这一条会写进 `compare.py`
-的报告注释里，避免读表的人误比。
+**跨池对比只看无量纲那几行**（bias stat / 跟踪误差比 / 稳健性 / 新股覆盖）；
+R² 只在同池内比 spec。这一条会写进 `compare.py` 的报告注释里，避免读表的人误比。
+
+由于没有商业模型数据做外部锚，**模型质量完全靠自证**：以 bias statistic 和
+预测/实际跟踪误差比为准绳，`capm_like` 作为"至少要打赢它"的下界。
 
 组合层面的回测**必须**委托 `backtesting/strategy_runner.py::execute_weights`（ADR-0005）。
 
@@ -463,11 +471,14 @@ P2 之后才敢用于实盘风控口径。
 ## 12. 风险与待决策
 
 **风险**
-1. **数据质量**：申万行业历史成分（PIT）、自由流通市值、退市股回填 —— 缺一个，模型就有幸存者偏差。落地前需先跑一遍 `analysis-v2 data doctor` 口径体检。
+1. **行业分类不是 PIT（已确认）**：`get_industry_classification(symbols, level)` 读的是
+   `industry` 表，返回 `symbol / industry_l1 / industry_l2 / industry_l3`，**没有日期列**——
+   即用今天的行业归属去解释 5 年前的收益。影响：行业调整过的股票（申万每年小幅调整）
+   会有轻微前视。P1 先接受并在 `diagnostics` 里标注；P2 评估是否需要按年做行业快照。
+   另外退市股回填、自由流通市值口径同样要先跑 `analysis-v2 data doctor` 体检。
 2. **算力**：多池扫描是乘法放大（52 格）。缓解手段：① 暴露矩阵按 estimation universe 算一次，多个 coverage universe 复用；② `core/parallel.py` 并行；③ L3 全网格只在后台跑；④ 区间已收到近 5 年。
 3. **口径收敛的回归风险**：`neutralization.py` 的旧风格口径被现存评估结果依赖，切换会让历史 IC 数字变化，需要保留旧口径一个版本周期并标注。
 4. **窄池误用**：SZ50/KC50 这类池做 estimation 会静默产出垃圾 —— 已用 §10.2 的硬校验挡掉。
-
 5. **5 年区间的统计力**：见 §6 末尾两条（VRA 参数敏感、bias 检验不重叠样本少）。若 P2 验收时 bias stat 反复不达标，第一优先排查的不是算法而是区间——届时把 `barra_like_cne6@A` 单格拉长到 10 年做对照，确认是区间问题还是实现问题。
 
 **已定（2026-08-20）**
@@ -478,9 +489,270 @@ P2 之后才敢用于实盘风控口径。
 | Northfield 两步法 / 统计因子模型 | **不做**，引擎不留 `estimator` 分支；新股由结构化特质风险兜底 |
 | 回溯区间 | **近 5 年**（滚动，约 1200 个截面） |
 | 股票池 | **全部 13 个池扫描**，分 L1/L2/L3 三层推进 |
+| 商业模型数据校验 | **无数据，不做**；质量以 bias stat + 跟踪误差比自证，`capm_like` 为下界 |
 
-**仍待决策（1 项）**
-1. **是否有商业风险模型数据可用于校验**（§10.3 最后一行）。没有的话，"与 Barra 拟合度"只能靠自证（bias stat + 跟踪误差比），这不影响开工，P2 验收前给答案即可。
+**待决策：无。** 设计输入已齐，可直接进 P0。
+
+---
+
+## 13. 技术实现
+
+本节是 P0~P2 的施工图。原则：**每一步先问"现有基础设施能不能干"**，
+只有答案是"不能"时才写新代码（新代码用 🆕 标出）。
+
+### 13.1 数据准备 —— `risk_model/_context.py`
+
+一次 build 只做一次数据加载，之后全部在内存里向量化。
+
+```python
+from analysis_v2.core.factor_cache import FactorCache
+from analysis_v2.core.symbols import STOCK_POOL_CONFIG
+from analysis_v2.data.stock_pools import get_stock_pool
+from analysis_v2.data.context import DataSourceContext
+from analysis_v2.data.panel_loader import build_factor_panel as load_panel
+from analysis_v2.core.preprocess import winsorize_panel
+# scipy>=1.9 已是 pyproject 声明依赖（null_space 用于 §13.3）
+
+@dataclass(frozen=True)
+class BuildContext:
+    dates: pd.DatetimeIndex          # 交易日（近 5 年）
+    symbols: list[str]
+    raw: pd.DataFrame                # MultiIndex(date, symbol) × 描述子列 + "returns"
+    mcap: pd.DataFrame               # date × symbol，总市值
+    circ_mcap: pd.DataFrame          # date × symbol，流通市值（WLS 权重原料）
+    industry: pd.Series              # symbol → industry_l1（⚠️ 快照，非 PIT）
+```
+
+| 要什么 | 怎么拿 | 复用 |
+|---|---|---|
+| 股票池 | `get_stock_pool(universe, date)`；`universe` 校验必须在 `STOCK_POOL_CONFIG` 里 | ✅ 现成 |
+| 描述子面板 + 前向收益 | `data/panel_loader.py::build_factor_panel(start_date=..., end_date=..., return_horizon=1, winsorize=False, standardize=False)` → MultiIndex(date,symbol) + `returns` 列 | ✅ 现成，**这一行顶掉半个 pipeline**。⚠️ 两个开关都关掉，拿**原始**面板——去极值/标准化必须由 `exposures.py` 按 spec 统一做一次，否则会与 §13.2 第 1 步重复处理 |
+| 单因子补漏 | 上面缺列时用 `FactorCache().get(name, start, end)` 单独取，再 join | ✅ 现成 |
+| 市值 / 流通市值 | `DataSourceContext.get_data_source().get_valuation(symbol=symbols, start_date=..., end_date=...)`（首参名为 `symbol`，接受 list）→ `market_cap` / `circulating_market_cap` 列（`_tushare_valuation.py` 已做 `total_mv`/`circ_mv` 的重命名） | ✅ 现成，支持 list 批量 |
+| 行业 | `get_industry_classification(symbols, level="sw_l1")["industry_l1"]` | ✅ 现成（非 PIT，见 §12） |
+
+**收益口径（必须写死并测试）**：因变量用 `build_returns_panel(close, periods=[1])[1]`，
+即日期 `t` 那一行是 `r_{t→t+1}`。它与 `B_t`（当日收盘后可知的暴露）同日对齐，
+所以解出的 `f_t` 含义是"t→t+1 这一段的因子收益"。
+**不要**用 `close.pct_change()`（那是 `r_{t-1→t}`，与 `B_t` 对齐会前视）。
+`execute_weights` 的 `returns` 参数则相反，要的是同日已实现收益——两处口径不同，
+在 `compare.py` 里调用时会各自转换，测试用例 `test_return_alignment` 专门盯这一点。
+
+### 13.2 `exposures.py` —— 构造 B
+
+```python
+def build_exposures(ctx: BuildContext, spec: RiskModelSpec) -> pd.DataFrame:
+    """→ MultiIndex(date, symbol) × [风格列..., 行业哑元列..., country]"""
+```
+
+五步，前两步全是现成的：
+
+1. **去极值**：`winsorize_panel(panel, factor_cols, n=3.0)` ✅
+   （已是 MAD×1.4826 口径、已按 date 分组）
+2. **市值加权标准化** 🆕（§8.2 的 `standardize_panel(weights=...)` 扩展）：
+
+   ```python
+   # 均值用市值加权（让"市场组合"的风格暴露为 0），标准差用等权
+   mu    = (x * w).groupby("date").sum() / w.groupby("date").sum()
+   sigma = x.groupby("date").std()
+   z     = (x - mu) / sigma
+   ```
+3. **风格合成**：`spec.style_factors` 里每个风格 = `{descriptor: weight}` 加权和，
+   合成后再走一次第 2 步（Barra 的标准做法：descriptor 标准化 → 加权 → 风格再标准化）
+4. **正交化**：`non_linear_size` 对 `size` 做截面回归取残差。
+   直接用 `factors/cross_sectional_transforms.py::_cs_regress_residual(y, x_arr)` ✅
+   （⚠️ **不要**用 `cross_section_ops.ind_neutralize`：它对 rank 做中性化，口径不同）
+5. **拼行业哑元 + country 列**：`pd.get_dummies(ctx.industry)`，country 恒为 1
+
+**验收**：`|Σ w_i · z_i| < 1e-8`（市值加权均值为 0）、`cond(B) < 1e6`、
+每个行业当日至少 3 只股票（否则该行业当日并入"其他"并记进 `diagnostics`）。
+
+### 13.3 `regression.py` 🆕 —— 带约束的截面 WLS（~80 行）
+
+要解的是：
+
+```
+min_f  Σ_i w_i (r_i - B_i f)²      s.t.  R f = 0
+w_i = sqrt(circ_mcap_i)                      # 回归权重（Barra 口径）
+R   = [0...0, s_1, ..., s_M, 0]              # s_m = 行业 m 的市值占比，风格/country 位置为 0
+```
+
+约束的含义：**行业因子收益按市值加权和为 0**。没有它，行业哑元与 country 列
+完全共线（每只股票恰属一个行业，行业哑元之和 = country 列），设计矩阵秩亏。
+
+**实现用零空间消元，不用拉格朗日乘子**（数值更稳，且直接给出无约束形式的
+标准误）：
+
+```python
+def solve_constrained_wls(r, B, w, constraint_row):
+    """r: (N,) 前向收益  B: (N,K) 暴露  w: (N,) = sqrt(circ_mcap)
+    constraint_row: (K,) 行业零和约束 R"""
+    N_null = scipy.linalg.null_space(constraint_row.reshape(1, -1))   # (K, K-1)
+    Bn = B @ N_null                                                    # (N, K-1)
+    sw = np.sqrt(w)                                # ||√w·(·)||² 即 Σ w u²
+    A  = Bn * sw[:, None]
+    y  = r * sw
+    g, *_ = np.linalg.lstsq(A, y, rcond=None)     # 最小二乘，天然处理秩亏
+    f = N_null @ g                                 # 变回 K 维，自动满足 R f = 0
+    u = r - B @ f
+    r2 = 1 - (w @ u**2) / (w @ (r - np.average(r, weights=w))**2)
+    # WLS 标准误 → t 值
+    dof = max(len(r) - (B.shape[1] - 1), 1)
+    cov = np.linalg.pinv(A.T @ A) * (w @ u**2) / dof
+    t = g / np.sqrt(np.diag(cov))
+    return f, u, r2, t
+```
+
+外层按日期循环（1200 次），但**每次只做纯 numpy 运算，不碰 IO** ——
+这是与 `compute_style_factor_returns_real` 的本质区别（后者每天都去拉数据，
+所以只能抽样 100 只股票）。1200 次 5000×40 的 lstsq 量级上是分钟级（未实测，
+P1 的第一件事就是打表确认；若超过 5 分钟就上 `core/parallel.py` 按年分片并行）。
+
+**验收**：`R f ≈ 0`（< 1e-10）；`u` 与 `B` 各列的加权相关系数 ≈ 0；
+截面 R² 中位数 ∈ [0.15, 0.45]。
+
+### 13.4 `factor_cov.py` 🆕 —— F 的四层调整（~200 行）
+
+输入 `factor_returns`（T × K），输出 `{date: K×K}`。
+
+| 层 | 公式 | 复用 |
+|---|---|---|
+| ① EWMA | `get_factor_cov(fr, method="ewma", halflife=90)`；相关系数另用 halflife=480 估，再与波动率拼回协方差 | ✅ `factors/risk.py::_ewma_cov` |
+| ② Newey-West 🆕 | `F_NW = Γ₀ + Σ_{l=1..2} (1 - l/(L+1))(Γ_l + Γ_l')`，`Γ_l` 为滞后 l 的自协方差 | 新写 ~30 行 |
+| ③ Eigenfactor adjustment 🆕 | `F = U D U'` → 蒙特卡洛 M=1000 组 `b_m ~ N(0, D)` → 用模拟样本重估 `F_m` 并分解 → 偏误系数 `λ(k)` → `D' = λ²D` → `F' = U D' U'` | 特征分解用 ✅ `factors/risk.py::eigenvalue_decomposition`，模拟与缩放新写 ~120 行 |
+| ④ VRA 🆕 | 横截面偏误 `b_t = sqrt(mean_k (f_{k,t}/σ_{k,t})²)`（注意此处 `b` 与暴露矩阵 `B` 无关），`λ_VRA² = Σ_t ω_t b_t²`（EWMA，半衰期 42）→ `F ← λ_VRA² F` | 新写 ~40 行 |
+
+**为什么顺序不能换**：NW 修的是自相关（低估），eigen 修的是特征组合的系统性低估，
+VRA 修的是波动率制度。后两者都建立在"已经无自相关"的基础上。
+
+**验收**：每日 `F` 正定（`np.linalg.eigvalsh(F).min() > 0`）；
+③ 之后特征组合的 bias 从典型的 0.8 抬到 ~1.0。
+
+### 13.5 `specific_risk.py` 🆕 —— Δ（~150 行）
+
+输入回归残差 `u`（T × N），输出 `date × symbol` 的 `σ_u`。
+
+1. **EWMA + NW**：与 §13.4 的 ①② 同一套函数，逐股票做（向量化：整个 N 维一起 EWMA）
+2. **贝叶斯收缩**（Barra CNE5 附录公式）：
+   ```
+   按市值分 10 组 g，组内均值 σ̄(g)
+   v_i = q·|σ_i - σ̄(g)| / (q·|σ_i - σ̄(g)| + σ̄(g)),   q = 1
+   σ_i^SH = v_i·σ̄(g) + (1 - v_i)·σ_i
+   ```
+   直觉：某只股票的特质波动离同组均值越远，越可能是估计噪声，就越往组均值拉。
+3. **结构化填补**（新股与停牌股，替代 Northfield 两步法）：
+   ```
+   用历史 ≥ 60 日的股票拟合   ln σ_u,i = B_i·γ + ε
+   对历史不足的股票           σ̂_u,j = exp(B_j·γ) × E₀
+   ```
+   `E₀` 是拟合样本残差的稳健缩放系数。回归本身复用 `_cs_regress_residual` 的
+   同款 `np.linalg.lstsq` 写法。
+
+**验收**：覆盖率 100%（含上市 < 60 日的新股）；`σ_u` 无 NaN、无 0；
+分组 bias ∈ [0.9, 1.1]（新股组放宽到 [0.8, 1.25]）。
+
+### 13.6 `validate.py` 🆕 —— 自证的两把尺（~80 行）
+
+没有商业模型做外部锚，这两个指标就是唯一的质量证据。
+
+```python
+def bias_statistic(portfolio_returns, predicted_vol, window=12) -> pd.Series:
+    """b_t = r_t / σ_{t|t-1}；bias = 滚动 window 内 b 的标准差。
+    完美模型 → 1.0；> 1 = 低估风险；< 1 = 高估风险。
+
+    predicted_vol 必须是"用 t-1 及以前信息做出的、对 t 期的预测"。
+    本函数按"predicted_vol 索引 = 信息日"约定，故 shift(1) 后再相除；
+    若上游已按预测目标期对齐，则不能再 shift —— 这个约定由
+    test_bias_statistic_alignment 钉死。
+    """
+    b = portfolio_returns / predicted_vol.shift(1)
+    return b.rolling(window).std()      # b 的均值理论上为 0，std 实质等价 RMS
+```
+
+- **测试组合**：最小方差组合 1 个 + **随机组合 100 个**（固定 seed），
+  取 100 条 bias 序列的中位数判定。
+  单个 12 月窗口的置信区间是 `1 ± √(2/12) ≈ 1 ± 0.41`，太宽——
+  必须靠"多组合 + 全序列分布"把统计力补回来（这也是 §6 提到的 5 年区间代价的对策）。
+- **跟踪误差比**：`预测 TE / 实际 TE`，同样对 100 个组合取中位数，判定 ∈ [0.85, 1.15]。
+- 组合的实际收益一律走
+  ✅ `backtesting/strategy_runner.py::execute_weights(weights, returns, costs, execution_lag)`
+  （ADR-0005；这里 `returns` 要传**同日已实现**收益，见 §13.1 的口径提醒）。
+
+### 13.7 `store.py` —— 落盘（薄壳）
+
+```python
+from analysis_v2.core.store.parquet import write_atomic_parquet
+from analysis_v2.core.config import RISK_MODEL_DIR, TEMP_RISK_MODEL_DIR
+
+def save(artifacts: RiskModelArtifacts, *, temp: bool = False) -> Path:
+    root = (TEMP_RISK_MODEL_DIR if temp else RISK_MODEL_DIR) / \
+           artifacts.spec_id / artifacts.universe / artifacts.build_date
+    write_atomic_parquet(artifacts.exposures.reset_index(), root / "exposures.parquet")
+    ...   # factor_returns / factor_cov（长表）/ specific_risk / diagnostics
+    (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+```
+
+- **原子写**由 `write_atomic_parquet` 保证（`.tmp` → `os.replace`），不自己拼 IO
+- `spec_hash = sha256(json.dumps(asdict(spec), sort_keys=True))`，进 manifest；
+  **同 spec + 同池 + 同区间必须产出相同 hash** —— 这是 P1 的可重现性验收项
+- 表结构登记到 `schemas/contracts/risk_model.py`，走 ✅ `schemas/base.py::TableDef` / `TABLES`
+- 扫描类产物一律 `temp=True`（进 `TEMP_RISK_MODEL_DIR`）
+
+### 13.8 CLI —— `cli_commands/risk.py`
+
+按仓库既有约定：`cli_commands/__init__.py::_DOMAIN_SPECS` 加一行
+`("risk", f"{_PACKAGE}.risk")`，模块里实现 `register(subparsers)`（✅ 与
+`cli_commands/attribution.py` 完全同构，`_LazyDomain` 负责懒加载）。
+
+```
+analysis-v2 risk list                                     # 列出内置 spec 与可用池
+analysis-v2 risk build --spec barra_like_cne6 --universe ZZ800 [--years 5]
+analysis-v2 risk validate --model barra_like_cne6@ZZ800   # bias / TE 比
+analysis-v2 risk sweep --specs ... --universes ...        # L1/L2/L3 网格
+analysis-v2 risk compare --models a,b,c                   # 出对比矩阵
+```
+
+### 13.9 测试计划 —— `tests/risk_model/`
+
+全部用 ✅ `data/mock_adapter.py::MockDataSource` + `DataSourceContext`，
+不依赖真实数据（与 `tests/test_equivalence_barra_events.py` 同套路）。
+
+| 用例 | 断言 |
+|---|---|
+| `test_spec_hash_stable` | 同 spec 序列化两次 hash 一致；改任一字段 hash 变化 |
+| `test_return_alignment` ⭐ | `B_t` 对齐的是 `r_{t→t+1}`；故意传 `pct_change()` 时断言 IC 异常升高被检出（防前视回归） |
+| `test_constrained_wls` | 造一组已知 `f` 的合成数据，解出来误差 < 1e-8；`R f ≈ 0` |
+| `test_exposure_standardization` | 市值加权均值 ≈ 0、等权标准差 ≈ 1 |
+| `test_cov_psd` | 四层调整后每日 F 正定 |
+| `test_specific_risk_coverage` | 含新股的池子覆盖率 100%，无 NaN |
+| `test_narrow_universe_rejected` | `SZ50` 作 estimation universe 时抛错（§10.2 硬校验） |
+| `test_reproducible_build` | 同参数两次 build，产物 hash 相同 |
+| `test_bias_statistic_alignment` | 用已知波动的合成序列，断言 bias ≈ 1；把 `shift` 去掉时断言偏离 |
+| `test_risk_decomp_integration` | `RiskModel` 三个方法喂进 `factor_risk_decomposition`，`factor_risk² + specific_risk² ≈ total_risk²` |
+| `test_architecture` 补充 | `risk_model` 不 import `backtesting` / `ml` / `strategies`（并进 `tests/test_architecture.py`） |
+
+### 13.10 施工顺序与每步的验证命令
+
+```
+1. P0 骨架        spec/protocol/store + config 常量 + schemas + tach
+   → verify: pytest tests/risk_model/test_spec.py && tach check
+2. 数据准备       _context.py
+   → verify: pytest tests/risk_model/test_context.py（覆盖率/对齐/口径）
+3. 暴露 B         exposures.py + preprocess 扩展
+   → verify: pytest -k exposure && 人工看一天的 B 热力图
+4. 因子收益 f     regression.py
+   → verify: pytest -k wls；R² 中位数 > 0.15
+5. 协方差 F       factor_cov.py（先只上 EWMA+NW）
+   → verify: pytest -k cov_psd
+6. 特质风险 Δ     specific_risk.py
+   → verify: pytest -k specific；覆盖率 100%
+7. L1 网格        analysis-v2 risk sweep --specs 3 --universes HS300,ZZ800,A
+   → verify: 9 格全部产出 manifest，hash 可重现
+8. P2 调整        eigen + VRA + validate
+   → verify: analysis-v2 risk validate；bias 中位数 ∈ [0.9, 1.1]
+```
+
+每一步都能独立验证，任何一步不过就地停，不往下摞。
 
 ---
 
