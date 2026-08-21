@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 
 from analysis_v2.backtesting.portfolio.builder import PortfolioBuilder
+from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
 from analysis_v2.core.exceptions import (
     InfeasibleConstraints,
     SolverFailed,
@@ -27,6 +28,7 @@ from analysis_v2.ml.platform.components.portfolio import (
     QPOptimizerComponent,
     TopNEqualWeightOptimizer,
 )
+from tests.backtesting.portfolio_fixtures import make_identity_risk_model
 
 
 # =========================================================================
@@ -118,21 +120,24 @@ class TestEqualWeightPortfolioComponent:
 
 # =========================================================================
 # PortfolioBuilder (utility class, moved to backtesting/portfolio/builder.py
-# in T2 — kept here as a thin sanity check that QPOptimizerComponent's
-# dependency still behaves as expected from the ml side)
+# in T2, ConstraintSet-driven since T4 — kept here as a thin sanity check
+# that QPOptimizerComponent's dependency still behaves as expected from the
+# ml side). See tests/backtesting/ for the full T4 test suite (constraint
+# translation, factor-structure equivalence, scale, diagnostics, legacy
+# parity).
 # =========================================================================
 
 
 class TestQPOptimizer:
     def test_init(self) -> None:
         """PortfolioBuilder should initialize without error."""
-        opt = PortfolioBuilder()
+        opt = PortfolioBuilder(ConstraintSet())
         assert opt is not None
 
     def test_default_params(self) -> None:
-        opt = PortfolioBuilder()
-        assert opt.lambda_risk == 1.0
-        assert opt.max_single_weight == 0.03
+        cs = ConstraintSet(abs_stock_cap=0.03)
+        opt = PortfolioBuilder(cs)
+        assert opt.constraints == cs
 
     def _make_alpha(self, n: int = 20) -> tuple[pd.Series, pd.Series]:
         np.random.seed(42)
@@ -144,8 +149,9 @@ class TestQPOptimizer:
         """Sanity check: with cvxpy/osqp installed, build() succeeds and
         returns valid weights (no silent fallback in the way)."""
         alpha, tradable = self._make_alpha()
-        opt = PortfolioBuilder(max_single_weight=0.2)
-        weights = opt.build(alpha, tradable_mask=tradable).weights
+        risk_model = make_identity_risk_model(list(alpha.index), np.eye(len(alpha)))
+        opt = PortfolioBuilder(ConstraintSet(abs_stock_cap=0.2))
+        weights = opt.build(alpha, risk_model, tradable=tradable).weights
         assert isinstance(weights, pd.Series)
         assert abs(weights.sum() - 1.0) < 1e-6
         assert (weights >= -1e-9).all()
@@ -155,18 +161,20 @@ class TestQPOptimizer:
         TopNEqualWeightOptimizer's weights."""
         monkeypatch.setitem(sys.modules, "cvxpy", None)
         alpha, tradable = self._make_alpha()
-        opt = PortfolioBuilder()
+        risk_model = make_identity_risk_model(list(alpha.index), np.eye(len(alpha)))
+        opt = PortfolioBuilder(ConstraintSet())
         with pytest.raises(SolverUnavailable):
-            opt.build(alpha, tradable_mask=tradable)
+            opt.build(alpha, risk_model, tradable=tradable)
 
     def test_infeasible_constraints_raises(self) -> None:
-        """Mutually exclusive constraints (sum(w)=1 but n * max_single_weight
+        """Mutually exclusive constraints (sum(w)=1 but n * abs_stock_cap
         < 1) must raise InfeasibleConstraints, not silently equal-weight."""
         alpha, tradable = self._make_alpha(n=5)
+        risk_model = make_identity_risk_model(list(alpha.index), np.eye(len(alpha)))
         # 5 stocks, each capped at 10% -> max attainable sum is 50% < 1.
-        opt = PortfolioBuilder(max_single_weight=0.10)
+        opt = PortfolioBuilder(ConstraintSet(abs_stock_cap=0.10))
         with pytest.raises(InfeasibleConstraints):
-            opt.build(alpha, tradable_mask=tradable)
+            opt.build(alpha, risk_model, tradable=tradable)
 
     def test_solver_failed_when_w_value_none(
         self, monkeypatch: pytest.MonkeyPatch
@@ -180,9 +188,10 @@ class TestQPOptimizer:
 
         monkeypatch.setattr(cp.Problem, "solve", _no_op_solve)
         alpha, tradable = self._make_alpha()
-        opt = PortfolioBuilder()
+        risk_model = make_identity_risk_model(list(alpha.index), np.eye(len(alpha)))
+        opt = PortfolioBuilder(ConstraintSet())
         with pytest.raises(SolverFailed) as excinfo:
-            opt.build(alpha, tradable_mask=tradable)
+            opt.build(alpha, risk_model, tradable=tradable)
         assert not issubclass(excinfo.type, InfeasibleConstraints)
 
 
