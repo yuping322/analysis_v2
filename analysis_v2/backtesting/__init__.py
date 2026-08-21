@@ -51,7 +51,15 @@ from analysis_v2.backtesting.comparison import (
     run_batch_backtest,
     strategies_to_dataframe,
 )
-from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts, apply_costs
+from analysis_v2.backtesting.cost_model import (
+    DEFAULT_COSTS,
+    CostBreakdown,
+    LiquidityAwareCosts,
+    TradingCosts,
+    apply_costs,
+    apply_costs_detailed,
+    compute_adv20,
+)
 from analysis_v2.backtesting.data_prep import (
     align_data,
     extract_close_from_ohlcv,
@@ -61,6 +69,7 @@ from analysis_v2.backtesting.data_prep import (
 from analysis_v2.backtesting.engine import single_factor_backtest
 from analysis_v2.backtesting.execution import (
     ExecutionConfig,
+    apply_tradability_mask,
     check_volume_feasibility,
 )
 from analysis_v2.backtesting.factor_strategy import (
@@ -248,8 +257,12 @@ from analysis_v2.indicators.price_limit import (
 __all__ = [
     # Cost model (shared defaults across all engines)
     "DEFAULT_COSTS",
+    "CostBreakdown",
+    "LiquidityAwareCosts",
     "TradingCosts",
     "apply_costs",
+    "apply_costs_detailed",
+    "compute_adv20",
     "run_unified_backtest",
     "run_strategy_backtest",
     "StrategyBacktest",
@@ -326,6 +339,7 @@ __all__ = [
     "analyze_sparse_backtest",
     "analyze_trades",
     "apply_rebalancing_schedule",
+    "apply_tradability_mask",
     "black_litterman_optimization",
     "bootstrap_annual_return_ci",
     "bootstrap_sharpe_ci",
