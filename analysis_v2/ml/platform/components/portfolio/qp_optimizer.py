@@ -11,8 +11,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
 
-import logging
-
 import numpy as np
 import pandas as pd
 
@@ -21,8 +19,11 @@ from analysis_v2.core.component import (
     ComponentMeta,
     Lifecycle,
 )
-
-logger = logging.getLogger(__name__)
+from analysis_v2.core.exceptions import (
+    InfeasibleConstraints,
+    SolverFailed,
+    SolverUnavailable,
+)
 
 # ═════════════════════════════════════════════════════════════════════════
 #  Vendored: QPOptimizer (from v2/portfolio/qp_optimizer.py)
@@ -47,7 +48,10 @@ class QPOptimizer:
         - turnover <= max_turnover
         - non-tradable stock weights frozen
 
-    Falls back to TopNEqualWeightOptimizer if cvxpy is unavailable.
+    Requires cvxpy/osqp (both are required dependencies, see pyproject.toml).
+    Raises SolverUnavailable / SolverFailed / InfeasibleConstraints rather than
+    silently degrading to an equal-weight portfolio — a caller who wants
+    equal-weight must use TopNEqualWeightOptimizer explicitly.
     """
 
     def __init__(
@@ -79,44 +83,33 @@ class QPOptimizer:
     ) -> pd.Series:
         """Run quadratic programming optimization.
 
-        Falls back to TopNEqualWeightOptimizer if cvxpy is unavailable.
+        Raises
+        ------
+        SolverUnavailable
+            cvxpy is not installed.
+        SolverFailed
+            The solver ran but returned no usable solution (see
+            InfeasibleConstraints for the infeasible-constraints case).
         """
         try:
             import cvxpy as cp
+        except ImportError as e:
+            install_msg = (
+                "cvxpy is not installed. cvxpy/osqp are required dependencies "
+                "(see pyproject.toml) — run `uv sync`, or "
+                "`pip install cvxpy>=1.4 osqp>=0.6`."
+            )
+            raise SolverUnavailable(install_msg) from e
 
-            return self._optimize_cvxpy(
-                alpha,
-                tradable_mask,
-                covariance,
-                prev_weights,
-                sector_map,
-                benchmark_sector_weights,
-                cp,
-            )
-        except ImportError:
-            logger.warning(
-                "cvxpy not installed, falling back to TopNEqualWeightOptimizer"
-            )
-            from analysis_v2.ml.platform.components.portfolio.optimizer import (
-                TopNEqualWeightOptimizer,
-            )
-
-            fallback = TopNEqualWeightOptimizer(
-                max_single_weight=self.max_single_weight,
-                max_turnover=self.max_turnover,
-            )
-            return fallback.optimize(alpha, tradable_mask, prev_weights)
-        except Exception as e:
-            logger.error("QP optimization failed: %s, falling back to equal weight", e)
-            from analysis_v2.ml.platform.components.portfolio.optimizer import (
-                TopNEqualWeightOptimizer,
-            )
-
-            fallback = TopNEqualWeightOptimizer(
-                max_single_weight=self.max_single_weight,
-                max_turnover=self.max_turnover,
-            )
-            return fallback.optimize(alpha, tradable_mask, prev_weights)
+        return self._optimize_cvxpy(
+            alpha,
+            tradable_mask,
+            covariance,
+            prev_weights,
+            sector_map,
+            benchmark_sector_weights,
+            cp,
+        )
 
     def _optimize_cvxpy(
         self,
@@ -176,18 +169,13 @@ class QPOptimizer:
         prob.solve(solver=cp.OSQP, warm_start=True)
 
         if w.value is None:
-            logger.warning(
-                "QP solve failed (status=%s), falling back to equal weight", prob.status
+            message = (
+                f"QP solve failed to produce a usable solution "
+                f"(status={prob.status!r}, n_stocks={n})."
             )
-            from analysis_v2.ml.platform.components.portfolio.optimizer import (
-                TopNEqualWeightOptimizer,
-            )
-
-            fallback = TopNEqualWeightOptimizer(
-                max_single_weight=self.max_single_weight,
-                max_turnover=self.max_turnover,
-            )
-            return fallback.optimize(alpha, tradable_mask, prev_weights)
+            if prob.status in (cp.INFEASIBLE, cp.INFEASIBLE_INACCURATE):
+                raise InfeasibleConstraints(message)
+            raise SolverFailed(message)
 
         weights = pd.Series(w.value, index=stocks)
         weights = weights.clip(lower=0.0)
@@ -217,8 +205,9 @@ class QPOptimizerComponent(ComponentBase):
         lifecycle=Lifecycle.PERIPHERY,
         depends_on=("alpha_panel", "tradable_panel"),
         description=(
-            "QP-based portfolio optimizer. Falls back to equal-weight "
-            "if cvxpy is unavailable."
+            "QP-based portfolio optimizer. Requires cvxpy/osqp; raises "
+            "SolverUnavailable/SolverFailed rather than degrading to "
+            "equal-weight."
         ),
     )
 

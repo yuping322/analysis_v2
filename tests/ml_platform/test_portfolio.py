@@ -6,10 +6,17 @@ TopNEqualWeightOptimizer, QPOptimizer.
 
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 import pandas as pd
 import pytest
 
+from analysis_v2.core.exceptions import (
+    InfeasibleConstraints,
+    SolverFailed,
+    SolverUnavailable,
+)
 from analysis_v2.ml.platform import Context, registry
 from analysis_v2.ml.platform.components.portfolio import (
     EqualWeightPortfolioComponent,
@@ -122,6 +129,57 @@ class TestQPOptimizer:
         assert opt.lambda_risk == 1.0
         assert opt.max_single_weight == 0.03
 
+    def _make_alpha(self, n: int = 20) -> tuple[pd.Series, pd.Series]:
+        np.random.seed(42)
+        alpha = pd.Series(np.random.randn(n), index=[f"S{i}" for i in range(n)])
+        tradable = pd.Series(True, index=alpha.index)
+        return alpha, tradable
+
+    def test_solves_with_cvxpy(self) -> None:
+        """Sanity check: with cvxpy/osqp installed, optimize() succeeds and
+        returns valid weights (no silent fallback in the way)."""
+        alpha, tradable = self._make_alpha()
+        opt = QPOptimizer(max_single_weight=0.2)
+        weights = opt.optimize(alpha, tradable_mask=tradable)
+        assert isinstance(weights, pd.Series)
+        assert abs(weights.sum() - 1.0) < 1e-6
+        assert (weights >= -1e-9).all()
+
+    def test_solver_unavailable_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Missing cvxpy must raise SolverUnavailable, not silently return
+        TopNEqualWeightOptimizer's weights."""
+        monkeypatch.setitem(sys.modules, "cvxpy", None)
+        alpha, tradable = self._make_alpha()
+        opt = QPOptimizer()
+        with pytest.raises(SolverUnavailable):
+            opt.optimize(alpha, tradable_mask=tradable)
+
+    def test_infeasible_constraints_raises(self) -> None:
+        """Mutually exclusive constraints (sum(w)=1 but n * max_single_weight
+        < 1) must raise InfeasibleConstraints, not silently equal-weight."""
+        alpha, tradable = self._make_alpha(n=5)
+        # 5 stocks, each capped at 10% -> max attainable sum is 50% < 1.
+        opt = QPOptimizer(max_single_weight=0.10)
+        with pytest.raises(InfeasibleConstraints):
+            opt.optimize(alpha, tradable_mask=tradable)
+
+    def test_solver_failed_when_w_value_none(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """If the solver runs but leaves w.value unset (no usable solution)
+        without an infeasible status, raise generic SolverFailed."""
+        import cvxpy as cp
+
+        def _no_op_solve(*_args: object, **_kwargs: object) -> None:
+            return None
+
+        monkeypatch.setattr(cp.Problem, "solve", _no_op_solve)
+        alpha, tradable = self._make_alpha()
+        opt = QPOptimizer()
+        with pytest.raises(SolverFailed) as excinfo:
+            opt.optimize(alpha, tradable_mask=tradable)
+        assert not issubclass(excinfo.type, InfeasibleConstraints)
+
 
 # =========================================================================
 # QPOptimizerComponent (platform Component wrapper)
@@ -141,14 +199,15 @@ class TestQPOptimizerComponent:
         return ctx.with_panel("tradable_panel", tradable)
 
     def test_computes(self) -> None:
+        # cvxpy/osqp are required dependencies (T1_solver_dependency.md) —
+        # QPOptimizerComponent must solve and return real weights, not
+        # silently degrade to equal-weight.
         ctx = self._make_alpha_ctx()
         comp = QPOptimizerComponent()
         result = comp(ctx)
         assert isinstance(result, pd.DataFrame)
-        # QPOptimizerComponent may fail gracefully without cvxpy
-        # but should always return a DataFrame
-        if "weight" in result.columns:
-            assert len(result) > 0
+        assert "weight" in result.columns
+        assert len(result) > 0
 
     def test_lifecycle(self) -> None:
         comp = QPOptimizerComponent()
