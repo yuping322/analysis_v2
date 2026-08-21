@@ -360,6 +360,30 @@ def test_pit_providers_have_no_fallback_patterns():
     )
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# T3 — ConstraintSet is a solver-free contract (docs/plans/backend_tasks/
+# T3_constraint_set.md §5 判据 2): "what" (the feasible region) and "how"
+# (the solver) must stay separate — constraints.py must never import cvxpy
+# or scipy.optimize.
+# ═══════════════════════════════════════════════════════════════════════════
+
+_SOLVER_IMPORT_RE = _re.compile(r"^\s*(?:from|import)\s+(cvxpy|scipy\.optimize)\b")
+
+
+def test_constraint_set_has_no_solver_dependency():
+    path = _REPO_ROOT / "analysis_v2" / "backtesting" / "portfolio" / "constraints.py"
+    offenders = [
+        f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if _SOLVER_IMPORT_RE.match(line)
+    ]
+    assert not offenders, (
+        "backtesting/portfolio/constraints.py must not import cvxpy or "
+        "scipy.optimize — constraint description and solving are "
+        "deliberately decoupled (T3):\n" + "\n".join(offenders)
+    )
+
+
 # P6-B3（2026-08-07）：test_data_v2_does_not_eagerly_import_legacy_data_
 # packages / test_legacy_data_reference_confined_to_production_bridge（及其
 # 专用的 _LEGACY_DATA_IMPORT_RE / _LEGACY_DATA_IMPORT_ANY_INDENT_RE /

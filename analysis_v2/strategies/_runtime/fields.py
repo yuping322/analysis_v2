@@ -27,6 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
 from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
 
 
@@ -176,6 +177,26 @@ register_field(
         validator=lambda v: _is_int_ge(v, 1),
         added_in_phase="P0",
         description="Minimum number of factors with non-null data required to compute score.",
+    )
+)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# T3 field registration (2026-08-21) — docs/plans/backend_tasks/T3_constraint_set.md
+# ═══════════════════════════════════════════════════════════════════════════
+
+register_field(
+    FieldSpec(
+        name="constraints",
+        type=(ConstraintSet, type(None)),
+        default=None,
+        validator=lambda v: v is None or isinstance(v, ConstraintSet),
+        added_in_phase="T3",
+        description=(
+            "Declarative portfolio constraint set (individual-stock/style/"
+            "industry deviation, holdings, turnover, objective); solver-free "
+            "(see backtesting/portfolio/constraints.py)."
+        ),
     )
 )
 

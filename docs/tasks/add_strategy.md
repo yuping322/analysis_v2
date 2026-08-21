@@ -5,6 +5,14 @@
 > 不能表达就自己写算法类**——不要给基础层加字段/算子/overlay。
 > 封板由 `tests/strategies/test_foundation_contract.py` 机械看守，
 > 改基础 = 改契约测试 + 本文档 + commit message 说明理由，三者同一提交。
+>
+> **例外（2026-08-21，T3）**：新增 `constraints: ConstraintSet | None = None`
+> 字段（第 25 个），见 `docs/plans/backend_tasks/T3_constraint_set.md`。
+> `ConstraintSet` 是组合约束的声明式契约（`backtesting/portfolio/
+> constraints.py`），不是策略私有 overlay 参数——它描述的是求解可行域，
+> 与 P0 声明式外壳（因子打分/合成/top-K）是正交的两层，因此按契约测试
+> 要求的机制走"深思熟虑的封板修订"路径新增，而非塞进 `config` dict。
+> 默认 `None`，编译/执行/比较三个入口目前均不读取它（T4 才接线）。
 
 ## 先判断你的策略属于哪种原型
 

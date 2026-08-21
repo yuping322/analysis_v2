@@ -47,9 +47,12 @@ Total field count: 24 (under I7 v2 hard cap of 42).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
+
+if TYPE_CHECKING:
+    from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
 
 # ═══════════════════════════════════════════════════════════════════════════
 # WeightComposeSpec — required split (I7 v2 节制原则)
@@ -161,6 +164,9 @@ class StrategyMeta:
     rebalance_days: int = 5
     min_factors_required: int = 2
 
+    # ── T3: 组合约束（可选；默认 None = 无约束/沿用引擎默认）──────────
+    constraints: ConstraintSet | None = None
+
     def __post_init__(self) -> None:
         if self.factors_needed is None:
             # I7 v2: prefer directional_weights; fall back to weights for back-compat
@@ -196,9 +202,7 @@ class StrategyMeta:
                 "weight_compose must be a WeightComposeSpec instance; "
                 "use WeightComposeSpec.parse('rolling_ic:60d') for the string form"
             )
-            raise TypeError(
-                msg
-            )
+            raise TypeError(msg)
         # I7 v2: directional_weights and weights must not both be non-empty
         if self.directional_weights and self.weights:
             msg = (
@@ -206,9 +210,7 @@ class StrategyMeta:
                 "during migration, fill weights= and leave directional_weights empty, "
                 "or vice versa"
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
 
 
 @dataclass
