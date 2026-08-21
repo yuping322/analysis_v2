@@ -66,6 +66,14 @@ VALID_WEIGHT_COMPOSE_OPS: tuple[str, ...] = (
     "rolling_ic",
     "risk_parity",
     "inverse_vol",
+    # T9 (docs/plans/backend_tasks/T9_fusion_ops.md): op-specific extra
+    # params (gamma / cap / base_op / signal_equity_curves / use_ic_proxy)
+    # are not modeled by WeightComposeSpec's window/min_periods/clip_ic —
+    # pass them via Strategy.generate(**kwargs) instead.
+    "corr_penalized",
+    "return_drawdown_ratio",
+    "cap_weights",
+    "decay_gated",
 )
 
 

@@ -62,6 +62,21 @@ def _meta(op: str, **kwargs) -> StrategyMeta:
 OPS_NEEDING_RETURNS = {"ic_weighted", "ir_weighted", "rolling_ic"}
 ALL_REGISTERED_OPS = sorted(set(list_compose_ops()))
 
+# T9: return_drawdown_ratio raises unless the caller explicitly opts into
+# either a real `signal_equity_curves` kwarg or the IC-proxy degrade path
+# (T9 §7: never a silent fallback); cap_weights' registry default (cap=0.3)
+# is mathematically infeasible for the 2-factor fixture panel below (need
+# cap >= 1/2 = 0.5) — the generic sweep calls every op with no extra
+# kwargs, so both need an op-specific kwarg to run at all.
+EXTRA_KWARGS: dict[str, dict[str, object]] = {
+    "return_drawdown_ratio": {"use_ic_proxy": True},
+    "cap_weights": {"cap": 0.6},
+}
+
+
+def _kwargs_for(op_name: str) -> dict[str, object]:
+    return EXTRA_KWARGS.get(op_name, {})
+
 
 class TestRegisteredOps:
     @pytest.mark.parametrize("op_name", ALL_REGISTERED_OPS)
@@ -78,7 +93,7 @@ class TestRegisteredOps:
         factor_panels, returns, close = _panels()
         meta = _meta(op_name)
         op = get_compose_op(op_name)
-        out = op(factor_panels, returns, close, meta)
+        out = op(factor_panels, returns, close, meta, **_kwargs_for(op_name))
         assert out.shape == close.shape
 
     @pytest.mark.parametrize("op_name", sorted(OPS_NEEDING_RETURNS))
@@ -94,8 +109,9 @@ class TestRegisteredOps:
         factor_panels, returns, close = _panels()
         meta = _meta(op_name)
         op = get_compose_op(op_name)
-        out1 = op(factor_panels, returns, close, meta)
-        out2 = op(factor_panels, returns, close, meta)
+        kwargs = _kwargs_for(op_name)
+        out1 = op(factor_panels, returns, close, meta, **kwargs)
+        out2 = op(factor_panels, returns, close, meta, **kwargs)
         pd.testing.assert_frame_equal(out1, out2)
 
     @pytest.mark.parametrize("op_name", ALL_REGISTERED_OPS)
@@ -105,7 +121,7 @@ class TestRegisteredOps:
         snapshot_close = close.copy(deep=True)
         meta = _meta(op_name)
         op = get_compose_op(op_name)
-        op(factor_panels, returns, close, meta)
+        op(factor_panels, returns, close, meta, **_kwargs_for(op_name))
         for k, v in factor_panels.items():
             pd.testing.assert_frame_equal(v, snapshot[k])
         pd.testing.assert_frame_equal(close, snapshot_close)
@@ -116,8 +132,9 @@ class TestRegisteredOps:
         factor_panels, returns, close = _panels()
         meta = _meta(op_name)
         op = get_compose_op(op_name)
-        out1 = op(factor_panels, returns, close, meta)
-        out2 = op(factor_panels, returns, close.copy(deep=True), meta)
+        kwargs = _kwargs_for(op_name)
+        out1 = op(factor_panels, returns, close, meta, **kwargs)
+        out2 = op(factor_panels, returns, close.copy(deep=True), meta, **kwargs)
         pd.testing.assert_frame_equal(out1, out2)
 
 
