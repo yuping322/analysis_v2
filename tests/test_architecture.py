@@ -275,6 +275,39 @@ def test_strategies_does_not_import_ml():
     assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
 
 
+# T5（2026-08-21）：PIT Provider "缺失即失败" 规则的静态守卫——见
+# docs/plans/backend_tasks/T5_pit_providers.md §3.2/§6。Provider 的 as-of
+# 查询命中不到快照必须直接抛 ProviderDataMissing，不允许用 ffill/
+# fillna(method=...)/取最近一条兜底把"没有这天的数据"悄悄变成"用别的
+# 日期顶替"——那正是幸存者偏差的主要来源。
+_PIT_PROVIDERS_DIR = pathlib.Path("analysis_v2/data/providers")
+_PIT_FALLBACK_PATTERNS: tuple[tuple[str, _re.Pattern[str]], ...] = (
+    ("ffill", _re.compile(r"\bffill\s*\(")),
+    ("fillna(method=", _re.compile(r"fillna\s*\(\s*method\s*=")),
+    ("取最近一条 (latest_partition_value)", _re.compile(r"\blatest_partition_value\s*\(")),
+    ("取最近一条 (nearest/asof merge)", _re.compile(r"\b(?:merge_asof|reindex\s*\([^)]*method\s*=)")),
+)
+
+
+def test_pit_providers_have_no_fallback_patterns():
+    """`data/providers/` 下禁止出现 ffill/fillna(method=)/取最近一条模式。"""
+    root = _REPO_ROOT / _PIT_PROVIDERS_DIR
+    offenders = []
+    for path in sorted(root.rglob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        for label, pattern in _PIT_FALLBACK_PATTERNS:
+            for m in pattern.finditer(text):
+                lineno = text.count("\n", 0, m.start()) + 1
+                offenders.append(
+                    f"{path.relative_to(_REPO_ROOT)}:{lineno}: forbidden pattern "
+                    f"[{label}]"
+                )
+    assert not offenders, (
+        "data/providers/ must not silently fall back to nearest/latest "
+        "values (see T5_pit_providers.md §3.2 rule 2):\n" + "\n".join(offenders)
+    )
+
+
 # P6-B3（2026-08-07）：test_data_v2_does_not_eagerly_import_legacy_data_
 # packages / test_legacy_data_reference_confined_to_production_bridge（及其
 # 专用的 _LEGACY_DATA_IMPORT_RE / _LEGACY_DATA_IMPORT_ANY_INDENT_RE /

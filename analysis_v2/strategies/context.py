@@ -63,6 +63,21 @@ class IndustryProvider(Protocol):
         ...
 
 
+@runtime_checkable
+class BenchmarkProvider(Protocol):
+    """As-of benchmark/index weights and bucket membership (T5)."""
+
+    def weights(
+        self, date: pd.Timestamp, index_code: str
+    ) -> pd.Series:  # symbol -> weight
+        ...
+
+    def buckets(
+        self, date: pd.Timestamp, index_code: str
+    ) -> pd.Series:  # symbol -> bucket label
+        ...
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # StrategyContext
 # ═══════════════════════════════════════════════════════════════════════════
@@ -85,6 +100,8 @@ class StrategyContext:
         breadth_panels  — {metric_name: Series(date -> value)} for breadth overlay
         universe_provider / industry_provider / security_status_provider —
                           M5 PIT data contracts (None if not yet landed)
+        benchmark_provider — T5 PIT benchmark weights/buckets contract
+                          (None if not yet landed)
     """
 
     factor_panels: dict[str, pd.DataFrame]
@@ -97,6 +114,7 @@ class StrategyContext:
     universe_provider: UniverseProvider | None = None
     industry_provider: IndustryProvider | None = None
     security_status_provider: SecurityStatusProvider | None = None
+    benchmark_provider: BenchmarkProvider | None = None
 
     def derived_returns(self) -> pd.DataFrame:
         """Compute forward returns if not injected.
@@ -128,6 +146,7 @@ class RuntimeProviders:
 
 __all__ = [
     "AsOfMeta",
+    "BenchmarkProvider",
     "IndustryProvider",
     "RuntimeProviders",
     "SecurityStatusProvider",
