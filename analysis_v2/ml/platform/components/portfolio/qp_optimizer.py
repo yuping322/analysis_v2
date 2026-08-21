@@ -7,36 +7,71 @@ The solve logic itself (formerly ``QPOptimizer``) moved to
 from importing ``ml``, but the reverse (``ml`` → ``backtesting``) is legal.
 This module keeps only ``QPOptimizerComponent``, the platform Component
 wrapper, which now delegates to ``PortfolioBuilder``.
+
+T4 (``docs/plans/backend_tasks/T4_portfolio_builder.md``) replaced
+``PortfolioBuilder``'s lambda-based constructor and dense-covariance
+``build()`` with a ``ConstraintSet``-driven interface that takes a
+``RiskModel`` (factor exposures + factor covariance + specific risk, not a
+raw dense covariance — that's the whole point of the O(n*k) factor-structure
+expansion T4 introduces). This component only ever had a dense covariance
+panel to work with, so it keeps working by wrapping that covariance in a
+degenerate identity-exposure ``RiskModel`` (``B=I``, ``Sigma_f=covariance``,
+``specific_risk=0``) — mathematically identical to solving
+``quad_form(w, covariance)`` directly, just expressed as a (still O(n^2),
+no scale win here) factor model of ``k=n`` factors. That's fine for this
+component's existing (small-n, e.g. ml pipeline) use — see T4's summary for
+why the O(n^2)→O(n*k) win requires an actual multi-factor ``RiskModel``.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    import numpy as np
+import numpy as np
 
+if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
 
 import pandas as pd
 
 from analysis_v2.backtesting.portfolio.builder import PortfolioBuilder
+from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
 from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
 )
+from analysis_v2.factors.risk_model.model import RiskModel
 
 # ═════════════════════════════════════════════════════════════════════════
 #  Component Wrapper: QPOptimizerComponent
 # ═════════════════════════════════════════════════════════════════════════
 
 
+def _identity_risk_model(
+    symbols: list[str], covariance: np.ndarray | None
+) -> RiskModel:
+    """Wrap a raw dense covariance (or ``None`` -> identity, matching the
+    pre-T4 ``Sigma = np.eye(n)`` fallback) as a degenerate ``RiskModel``
+    with ``k=n`` identity exposures — see module docstring."""
+    n = len(symbols)
+    sigma = covariance if covariance is not None else np.eye(n)
+    exposures = pd.DataFrame(np.eye(n), index=symbols, columns=symbols)
+    factor_cov = pd.DataFrame(sigma, index=symbols, columns=symbols)
+    specific_risk = pd.Series(0.0, index=symbols)
+    return RiskModel(
+        date=pd.Timestamp.now(),
+        exposures=exposures,
+        factor_cov=factor_cov,
+        specific_risk=specific_risk,
+    )
+
+
 class QPOptimizerComponent(ComponentBase):
     """Quadratic programming portfolio optimizer wrapped as a platform Component.
 
-    Reads alpha, tradable_mask, and optional prev_weights/covariance/sector_map
-    from Context panels, runs PortfolioBuilder, and stores the resulting weight
+    Reads alpha, tradable_mask, and optional prev_weights/covariance from
+    Context panels, runs PortfolioBuilder, and stores the resulting weight
     series in a new panel.
     """
 
@@ -61,14 +96,18 @@ class QPOptimizerComponent(ComponentBase):
         max_single_weight: float = 0.03,
         max_turnover: float = 0.30,
     ) -> None:
-        self._builder = PortfolioBuilder(
-            lambda_risk=lambda_risk,
-            lambda_tc_l1=lambda_tc_l1,
-            lambda_tc_l2=lambda_tc_l2,
-            lambda_hhi=lambda_hhi,
-            max_single_weight=max_single_weight,
-            max_turnover=max_turnover,
+        # lambda_hhi (a ||w||_2^2 diversification penalty) has no
+        # ConstraintSet equivalent post-T4 (see T4 task summary) — accepted
+        # for signature compatibility but no longer applied.
+        del lambda_hhi
+        self._constraints = ConstraintSet(
+            abs_stock_cap=max_single_weight,
+            turnover_limit=max_turnover,
+            tc_penalty_l1=lambda_tc_l1,
+            tc_penalty_l2=lambda_tc_l2,
+            risk_aversion=2.0 * lambda_risk,  # utility uses (risk_aversion/2)*risk
         )
+        self._builder = PortfolioBuilder(self._constraints)
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
 
@@ -84,16 +123,13 @@ class QPOptimizerComponent(ComponentBase):
             cov_df = ctx.panel("covariance")
             covariance = cov_df.values if isinstance(cov_df, pd.DataFrame) else cov_df
 
-        sector_map: pd.Series | None = None
-        if ctx.has_panel("sector_map"):
-            sector_map = ctx.panel("sector_map").iloc[:, 0]
+        risk_model = _identity_risk_model(list(alpha.index), covariance)
 
         result = self._builder.build(
             alpha,
-            tradable_mask=tradable,
-            covariance=covariance,
+            risk_model,
             prev_weights=prev_weights,
-            sector_map=sector_map,
+            tradable=tradable,
         )
         return result.weights.to_frame("weight")
 
