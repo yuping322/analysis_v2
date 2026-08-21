@@ -327,6 +327,26 @@ def test_strategies_does_not_import_ml():
     assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
 
 
+def test_backtesting_portfolio_does_not_import_strategies_or_ml():
+    """T2 (docs/plans/backend_tasks/T2_qp_descent.md): PortfolioBuilder is a
+    computation primitive migrated into backtesting/portfolio/ specifically
+    so the main chain (strategies -> backtesting) can use it without
+    depending on ml. Guard the subpackage the same way as backtesting/ as a
+    whole (test_backtesting_does_not_import_strategies_or_ml)."""
+    portfolio_dir = _REPO_ROOT / "analysis_v2" / "backtesting" / "portfolio"
+    offenders = []
+    for path in sorted(portfolio_dir.rglob("*.py")):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            m = _IMPORT_RE.match(line)
+            if m and m.group(1) in ("strategies", "ml"):
+                offenders.append(
+                    f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
+                )
+    assert not offenders, (
+        "backtesting/portfolio/ must not import strategies/ml:\n" + "\n".join(offenders)
+    )
+
+
 # T5（2026-08-21）：PIT Provider "缺失即失败" 规则的静态守卫——见
 # docs/plans/backend_tasks/T5_pit_providers.md §3.2/§6。Provider 的 as-of
 # 查询命中不到快照必须直接抛 ProviderDataMissing，不允许用 ffill/
