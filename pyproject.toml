@@ -221,6 +221,10 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401", "E402", "PLC0415"]
+# T6 风险模型：X/y/C/B 等大写是回归/矩阵数理惯用记号（同 N806 的既有豁免理由），
+# .stack() 是构造 (date, symbol) MultiIndex 长表的标准写法，melt 做不到同等语义。
+"analysis_v2/factors/risk_model/factor_returns.py" = ["N803"]
+"analysis_v2/factors/risk_model/exposures.py" = ["PD013"]
 # 因子挂载审计测试 — subprocess 隔离 + AST 扫描机制本身需要：
 #   S603 (subprocess.run) / EM102 + TRY003 (raise with f-string) /
 #   C901 (函数复杂度高) / B007 / N806 / S603
