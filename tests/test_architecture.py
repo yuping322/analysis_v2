@@ -247,6 +247,58 @@ def test_no_qsearch_import():
     )
 
 
+def _except_handler_exception_names(node: ast.expr | None) -> set[str]:
+    """Return the exception type name(s) an `except` clause catches."""
+    if node is None:
+        return set()
+    if isinstance(node, ast.Name):
+        return {node.id}
+    if isinstance(node, ast.Tuple):
+        names: set[str] = set()
+        for elt in node.elts:
+            names |= _except_handler_exception_names(elt)
+        return names
+    return set()
+
+
+def test_no_silent_optimizer_fallback():
+    """T1 (docs/plans/backend_tasks/T1_solver_dependency.md): a solver-backed
+    optimizer must never quietly swap itself for a simpler algorithm (e.g.
+    TopNEqualWeightOptimizer) inside an `except ImportError:` handler — that
+    hides a missing/broken dependency behind results that look normal. Solver
+    unavailability must raise (SolverUnavailable/SolverFailed), not degrade."""
+    scan_dirs = [
+        _REPO_ROOT / "analysis_v2" / "backtesting",
+        _REPO_ROOT / "analysis_v2" / "ml" / "platform",
+    ]
+    fallback_name_re = _re.compile(r"(EqualWeight|TopN)", _re.IGNORECASE)
+    offenders = []
+    for scan_dir in scan_dirs:
+        if not scan_dir.exists():
+            continue
+        for path in sorted(scan_dir.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ExceptHandler):
+                    continue
+                if "ImportError" not in _except_handler_exception_names(node.type):
+                    continue
+                offenders.extend(
+                    f"{path.relative_to(_REPO_ROOT)}:{sub.lineno}: "
+                    f"except ImportError constructs {sub.func.id}(...) — "
+                    "silent solver fallback is forbidden, raise instead"
+                    for sub in ast.walk(node)
+                    if isinstance(sub, ast.Call)
+                    and isinstance(sub.func, ast.Name)
+                    and fallback_name_re.search(sub.func.id)
+                )
+    assert not offenders, (
+        "except ImportError must not silently construct a fallback optimizer "
+        "(see docs/plans/backend_tasks/T1_solver_dependency.md):\n"
+        + "\n".join(offenders)
+    )
+
+
 def test_backtesting_does_not_import_strategies_or_ml():
     backtesting_dir = _REPO_ROOT / "analysis_v2" / "backtesting"
     offenders = []
