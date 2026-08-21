@@ -48,6 +48,12 @@ FROZEN_META_FIELDS = frozenset(
         "top_k",
         "rebalance_days",
         "min_factors_required",
+        # T3 (2026-08-21) — declared foundation revision, see
+        # docs/plans/backend_tasks/T3_constraint_set.md and
+        # docs/tasks/add_strategy.md. Optional (default None); does not
+        # touch the sealed P0 declarative shell or the compile/execute/
+        # compare seam — it is inert metadata until a T4 consumer reads it.
+        "constraints",
     }
 )
 
