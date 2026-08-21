@@ -71,7 +71,7 @@ class SplitSpec(BaseModel):
 class EstimatorSpec(BaseModel):
     """Supported estimators for the mainline."""
 
-    kind: Literal["ridge", "lightgbm"] = "ridge"
+    kind: Literal["ridge", "lightgbm", "gru"] = "ridge"
     params: dict[str, Any] = Field(default_factory=dict)
     random_seed: int = 42
 
