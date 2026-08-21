@@ -63,6 +63,14 @@ VALID_WEIGHT_COMPOSE_OPS: tuple[str, ...] = (
     "rolling_ic",
     "risk_parity",
     "inverse_vol",
+    # T9 (docs/plans/backend_tasks/T9_fusion_ops.md): op-specific extra
+    # params (gamma / cap / base_op / signal_equity_curves / use_ic_proxy)
+    # are not modeled by WeightComposeSpec's window/min_periods/clip_ic —
+    # pass them via Strategy.generate(**kwargs) instead.
+    "corr_penalized",
+    "return_drawdown_ratio",
+    "cap_weights",
+    "decay_gated",
 )
 
 
@@ -196,9 +204,7 @@ class StrategyMeta:
                 "weight_compose must be a WeightComposeSpec instance; "
                 "use WeightComposeSpec.parse('rolling_ic:60d') for the string form"
             )
-            raise TypeError(
-                msg
-            )
+            raise TypeError(msg)
         # I7 v2: directional_weights and weights must not both be non-empty
         if self.directional_weights and self.weights:
             msg = (
@@ -206,9 +212,7 @@ class StrategyMeta:
                 "during migration, fill weights= and leave directional_weights empty, "
                 "or vice versa"
             )
-            raise ValueError(
-                msg
-            )
+            raise ValueError(msg)
 
 
 @dataclass

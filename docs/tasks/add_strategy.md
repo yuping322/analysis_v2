@@ -5,6 +5,18 @@
 > 不能表达就自己写算法类**——不要给基础层加字段/算子/overlay。
 > 封板由 `tests/strategies/test_foundation_contract.py` 机械看守，
 > 改基础 = 改契约测试 + 本文档 + commit message 说明理由，三者同一提交。
+>
+> **2026-08-21（T9）**: compose 算子集合从 6 个扩到 10 个——新增
+> `corr_penalized`（相关性惩罚 IC 加权）、`return_drawdown_ratio`
+> （收益回撤比加权）、`cap_weights`（单信号权重上限装饰器）、
+> `decay_gated`（失效分档降级装饰器，复用
+> `strategies/risk/decay_monitor.py::DecayMonitor`）。详见
+> `docs/plans/backend_tasks/T9_fusion_ops.md`。后两者是**装饰器**：
+> `cap_weights(op, cap)` / `decay_gated(op, monitor=None)` 包装任一暴露
+> `factor_weights(...)` 方法的 compose 算子（`corr_penalized` /
+> `return_drawdown_ratio` 均提供），可叠加：
+> `decay_gated(cap_weights(corr_penalized_compose, 0.3))`；两者也各自注册
+> 到 `resolve_compose_op` 下、带默认参数，供纯字符串配置使用。
 
 ## 先判断你的策略属于哪种原型
 
@@ -40,6 +52,19 @@
 | `rolling_ic[:Nd]` | 滚动 IC、滞后 1 日、无前视 | **实盘/严谨回测口径** |
 | `ic_weighted` / `ir_weighted` | **全期 IC（in-sample，权重含未来信息）** | 仅研究/因子结构比较 |
 | `risk_parity` / `inverse_vol` | 因子分数级逆波动代理（非协方差风险平价） | 稳健性参考 |
+
+T9 新增的 `corr_penalized` / `return_drawdown_ratio` / `cap_weights` /
+`decay_gated` 也在 `VALID_WEIGHT_COMPOSE_OPS` 内，可通过
+`weight_compose=WeightComposeSpec.parse("corr_penalized")` 声明式引用；但
+`WeightComposeSpec` 只有 `window`/`min_periods`/`clip_ic` 三个形参，这四个
+算子各自的额外参数（`gamma`、`cap`、`base_op`、
+`signal_equity_curves`/`use_ic_proxy`、`monitor`）不走 spec，需要通过
+`Strategy.generate(factor_panels, close_panel, **kwargs)` 的 `**kwargs`
+透传（`return_drawdown_ratio` 尤其注意：不传 `use_ic_proxy=True` 或
+`signal_equity_curves` 会直接报错，这是有意为之的显式降级设计，见 T9 §7）。
+纯编程式调用/叠加装饰器时改用
+`analysis_v2.strategies._runtime.weight.compose.resolve_compose_op(...)`
+按名字取出算子实例。
 
 另注意：`compare_all` 是**声明式权重面的代理比较**——带 `strategy_class`
 的条目在比较里也按其 weights 代理口径跑，算法真实执行走
