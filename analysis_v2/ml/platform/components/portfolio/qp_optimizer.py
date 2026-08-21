@@ -1,7 +1,12 @@
-"""QP Portfolio Optimizer — vendored from v2/portfolio/qp_optimizer.py.
+"""QP Portfolio Optimizer — platform Component wrapper.
 
-Contains QPOptimizer (cvxpy-based quadratic programming optimizer) and
-QPOptimizerComponent (platform Component wrapper).
+The solve logic itself (formerly ``QPOptimizer``) moved to
+``analysis_v2.backtesting.portfolio.builder.PortfolioBuilder`` in T2 (see
+``docs/plans/backend_tasks/T2_qp_descent.md``) so the main chain
+(strategies → backtesting) can use it — ADR-0009 forbids ``backtesting/``
+from importing ``ml``, but the reverse (``ml`` → ``backtesting``) is legal.
+This module keeps only ``QPOptimizerComponent``, the platform Component
+wrapper, which now delegates to ``PortfolioBuilder``.
 """
 
 from __future__ import annotations
@@ -9,182 +14,18 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    import numpy as np
+
     from analysis_v2.ml.platform.protocols.context import Context
 
-import numpy as np
 import pandas as pd
 
+from analysis_v2.backtesting.portfolio.builder import PortfolioBuilder
 from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
 )
-from analysis_v2.core.exceptions import (
-    InfeasibleConstraints,
-    SolverFailed,
-    SolverUnavailable,
-)
-
-# ═════════════════════════════════════════════════════════════════════════
-#  Vendored: QPOptimizer (from v2/portfolio/qp_optimizer.py)
-# ═════════════════════════════════════════════════════════════════════════
-
-
-class QPOptimizer:
-    """Quadratic programming portfolio optimizer.
-
-    Objective:
-        max_w  alpha' w
-               - lambda_risk * w' Sigma w
-               - lambda_tc_l1 * ||w - w_prev||_1
-               - lambda_tc_l2 * ||w - w_prev||_2^2
-               - lambda_hhi * ||w||_2^2
-
-    Constraints:
-        - w_i >= 0 (long-only)
-        - sum(w_i) = 1
-        - w_i <= max_single_weight
-        - sector deviation <= max_sector_deviation
-        - turnover <= max_turnover
-        - non-tradable stock weights frozen
-
-    Requires cvxpy/osqp (both are required dependencies, see pyproject.toml).
-    Raises SolverUnavailable / SolverFailed / InfeasibleConstraints rather than
-    silently degrading to an equal-weight portfolio — a caller who wants
-    equal-weight must use TopNEqualWeightOptimizer explicitly.
-    """
-
-    def __init__(
-        self,
-        lambda_risk: float = 1.0,
-        lambda_tc_l1: float = 0.5,
-        lambda_tc_l2: float = 0.1,
-        lambda_hhi: float = 0.1,
-        max_single_weight: float = 0.03,
-        max_sector_deviation: float = 0.05,
-        max_turnover: float = 0.30,
-    ):
-        self.lambda_risk = lambda_risk
-        self.lambda_tc_l1 = lambda_tc_l1
-        self.lambda_tc_l2 = lambda_tc_l2
-        self.lambda_hhi = lambda_hhi
-        self.max_single_weight = max_single_weight
-        self.max_sector_deviation = max_sector_deviation
-        self.max_turnover = max_turnover
-
-    def optimize(
-        self,
-        alpha: pd.Series,
-        tradable_mask: pd.Series,
-        covariance: np.ndarray | None = None,
-        prev_weights: pd.Series | None = None,
-        sector_map: pd.Series | None = None,
-        benchmark_sector_weights: pd.Series | None = None,
-    ) -> pd.Series:
-        """Run quadratic programming optimization.
-
-        Raises
-        ------
-        SolverUnavailable
-            cvxpy is not installed.
-        SolverFailed
-            The solver ran but returned no usable solution (see
-            InfeasibleConstraints for the infeasible-constraints case).
-        """
-        try:
-            import cvxpy as cp
-        except ImportError as e:
-            install_msg = (
-                "cvxpy is not installed. cvxpy/osqp are required dependencies "
-                "(see pyproject.toml) — run `uv sync`, or "
-                "`pip install cvxpy>=1.4 osqp>=0.6`."
-            )
-            raise SolverUnavailable(install_msg) from e
-
-        return self._optimize_cvxpy(
-            alpha,
-            tradable_mask,
-            covariance,
-            prev_weights,
-            sector_map,
-            benchmark_sector_weights,
-            cp,
-        )
-
-    def _optimize_cvxpy(
-        self,
-        alpha: pd.Series,
-        tradable_mask: pd.Series,
-        covariance: np.ndarray | None,
-        prev_weights: pd.Series | None,
-        sector_map: pd.Series | None,
-        benchmark_sector_weights: pd.Series | None,
-        cp,
-    ) -> pd.Series:
-        """cvxpy quadratic programming implementation."""
-        import cvxpy as cp
-
-        stocks = alpha.index
-        n = len(stocks)
-
-        alpha_arr = alpha.values.astype(float)
-        tradable_arr = tradable_mask.reindex(stocks, fill_value=False).values.astype(
-            bool
-        )
-
-        if covariance is None:
-            Sigma = np.eye(n)
-        else:
-            Sigma = covariance
-
-        if prev_weights is not None:
-            w_prev = prev_weights.reindex(stocks, fill_value=0.0).values
-        else:
-            w_prev = np.zeros(n)
-
-        w = cp.Variable(n)
-
-        objective = cp.Maximize(
-            alpha_arr @ w
-            - self.lambda_risk * cp.quad_form(w, Sigma)
-            - self.lambda_tc_l1 * cp.norm1(w - w_prev)
-            - self.lambda_tc_l2 * cp.sum_squares(w - w_prev)
-            - self.lambda_hhi * cp.sum_squares(w)
-        )
-
-        constraints = [
-            w >= 0,
-            cp.sum(w) == 1,
-            w <= self.max_single_weight,
-        ]
-
-        non_tradable_idx = np.where(~tradable_arr)[0]
-        for i in non_tradable_idx:
-            constraints.append(w[i] == w_prev[i])
-
-        if prev_weights is not None:
-            constraints.append(cp.norm1(w - w_prev) / 2 <= self.max_turnover)
-
-        prob = cp.Problem(objective, constraints)
-        prob.solve(solver=cp.OSQP, warm_start=True)
-
-        if w.value is None:
-            message = (
-                f"QP solve failed to produce a usable solution "
-                f"(status={prob.status!r}, n_stocks={n})."
-            )
-            if prob.status in (cp.INFEASIBLE, cp.INFEASIBLE_INACCURATE):
-                raise InfeasibleConstraints(message)
-            raise SolverFailed(message)
-
-        weights = pd.Series(w.value, index=stocks)
-        weights = weights.clip(lower=0.0)
-        total = weights.sum()
-        if total > 1e-8:
-            weights = weights / total
-
-        return weights
-
 
 # ═════════════════════════════════════════════════════════════════════════
 #  Component Wrapper: QPOptimizerComponent
@@ -195,7 +36,7 @@ class QPOptimizerComponent(ComponentBase):
     """Quadratic programming portfolio optimizer wrapped as a platform Component.
 
     Reads alpha, tradable_mask, and optional prev_weights/covariance/sector_map
-    from Context panels, runs QPOptimizer, and stores the resulting weight
+    from Context panels, runs PortfolioBuilder, and stores the resulting weight
     series in a new panel.
     """
 
@@ -219,8 +60,8 @@ class QPOptimizerComponent(ComponentBase):
         lambda_hhi: float = 0.1,
         max_single_weight: float = 0.03,
         max_turnover: float = 0.30,
-    ):
-        self._optimizer = QPOptimizer(
+    ) -> None:
+        self._builder = PortfolioBuilder(
             lambda_risk=lambda_risk,
             lambda_tc_l1=lambda_tc_l1,
             lambda_tc_l2=lambda_tc_l2,
@@ -247,14 +88,14 @@ class QPOptimizerComponent(ComponentBase):
         if ctx.has_panel("sector_map"):
             sector_map = ctx.panel("sector_map").iloc[:, 0]
 
-        weights = self._optimizer.optimize(
+        result = self._builder.build(
             alpha,
             tradable_mask=tradable,
             covariance=covariance,
             prev_weights=prev_weights,
             sector_map=sector_map,
         )
-        return weights.to_frame("weight")
+        return result.weights.to_frame("weight")
 
 
-__all__ = ["QPOptimizer", "QPOptimizerComponent"]
+__all__ = ["QPOptimizerComponent"]

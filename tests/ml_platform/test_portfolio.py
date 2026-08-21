@@ -1,7 +1,10 @@
 """Tests for vendored Portfolio Components (v2/portfolio/ → platform/components/portfolio/).
 
 Covers: EqualWeightPortfolioComponent, QPOptimizerComponent,
-TopNEqualWeightOptimizer, QPOptimizer.
+TopNEqualWeightOptimizer. The QP solve logic itself (formerly QPOptimizer)
+moved to analysis_v2.backtesting.portfolio.builder.PortfolioBuilder in T2 —
+see tests/backtesting/test_portfolio_builder.py for its dedicated tests and
+the legacy-vs-new parity test.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from analysis_v2.backtesting.portfolio.builder import PortfolioBuilder
 from analysis_v2.core.exceptions import (
     InfeasibleConstraints,
     SolverFailed,
@@ -20,7 +24,6 @@ from analysis_v2.core.exceptions import (
 from analysis_v2.ml.platform import Context, registry
 from analysis_v2.ml.platform.components.portfolio import (
     EqualWeightPortfolioComponent,
-    QPOptimizer,
     QPOptimizerComponent,
     TopNEqualWeightOptimizer,
 )
@@ -114,18 +117,20 @@ class TestEqualWeightPortfolioComponent:
 
 
 # =========================================================================
-# QPOptimizer (utility class)
+# PortfolioBuilder (utility class, moved to backtesting/portfolio/builder.py
+# in T2 — kept here as a thin sanity check that QPOptimizerComponent's
+# dependency still behaves as expected from the ml side)
 # =========================================================================
 
 
 class TestQPOptimizer:
     def test_init(self) -> None:
-        """QPOptimizer should initialize without error."""
-        opt = QPOptimizer()
+        """PortfolioBuilder should initialize without error."""
+        opt = PortfolioBuilder()
         assert opt is not None
 
     def test_default_params(self) -> None:
-        opt = QPOptimizer()
+        opt = PortfolioBuilder()
         assert opt.lambda_risk == 1.0
         assert opt.max_single_weight == 0.03
 
@@ -136,11 +141,11 @@ class TestQPOptimizer:
         return alpha, tradable
 
     def test_solves_with_cvxpy(self) -> None:
-        """Sanity check: with cvxpy/osqp installed, optimize() succeeds and
+        """Sanity check: with cvxpy/osqp installed, build() succeeds and
         returns valid weights (no silent fallback in the way)."""
         alpha, tradable = self._make_alpha()
-        opt = QPOptimizer(max_single_weight=0.2)
-        weights = opt.optimize(alpha, tradable_mask=tradable)
+        opt = PortfolioBuilder(max_single_weight=0.2)
+        weights = opt.build(alpha, tradable_mask=tradable).weights
         assert isinstance(weights, pd.Series)
         assert abs(weights.sum() - 1.0) < 1e-6
         assert (weights >= -1e-9).all()
@@ -150,18 +155,18 @@ class TestQPOptimizer:
         TopNEqualWeightOptimizer's weights."""
         monkeypatch.setitem(sys.modules, "cvxpy", None)
         alpha, tradable = self._make_alpha()
-        opt = QPOptimizer()
+        opt = PortfolioBuilder()
         with pytest.raises(SolverUnavailable):
-            opt.optimize(alpha, tradable_mask=tradable)
+            opt.build(alpha, tradable_mask=tradable)
 
     def test_infeasible_constraints_raises(self) -> None:
         """Mutually exclusive constraints (sum(w)=1 but n * max_single_weight
         < 1) must raise InfeasibleConstraints, not silently equal-weight."""
         alpha, tradable = self._make_alpha(n=5)
         # 5 stocks, each capped at 10% -> max attainable sum is 50% < 1.
-        opt = QPOptimizer(max_single_weight=0.10)
+        opt = PortfolioBuilder(max_single_weight=0.10)
         with pytest.raises(InfeasibleConstraints):
-            opt.optimize(alpha, tradable_mask=tradable)
+            opt.build(alpha, tradable_mask=tradable)
 
     def test_solver_failed_when_w_value_none(
         self, monkeypatch: pytest.MonkeyPatch
@@ -175,9 +180,9 @@ class TestQPOptimizer:
 
         monkeypatch.setattr(cp.Problem, "solve", _no_op_solve)
         alpha, tradable = self._make_alpha()
-        opt = QPOptimizer()
+        opt = PortfolioBuilder()
         with pytest.raises(SolverFailed) as excinfo:
-            opt.optimize(alpha, tradable_mask=tradable)
+            opt.build(alpha, tradable_mask=tradable)
         assert not issubclass(excinfo.type, InfeasibleConstraints)
 
 
