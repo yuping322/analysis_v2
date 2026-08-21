@@ -23,3 +23,11 @@ class CacheError(AnalysisV2Error):
 
 class LockTimeoutError(CacheError):
     """文件锁超时"""
+
+
+class ModelBackendUnavailable(AnalysisV2Error):  # noqa: N818 — 名称由 T8 任务规格固定
+    """请求的模型后端所需的可选依赖未安装。
+
+    例如未装 torch 时请求 NN 模型：必须抛出本异常，不得静默换成其他模型
+    （见 docs/plans/backend_tasks/T8_deep_learning.md §3.1）。
+    """

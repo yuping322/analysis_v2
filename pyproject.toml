@@ -67,6 +67,13 @@ ml = [
 ]
 performance = ["numba>=0.58.0"]
 
+# --- Deep learning (T8, 可控引入) ---
+# 与上面 ml extra 里的树模型不同：DL 不是核心链路的必需品，不装 torch 时
+# 系统应当完整可用（只是少一类模型）。未装 torch 时请求 NN 模型抛
+# analysis_v2.core.exceptions.ModelBackendUnavailable，不静默换成其他模型
+# ——见 docs/plans/backend_tasks/T8_deep_learning.md §3.1。
+dl = ["torch>=2.0"]
+
 # --- Backtesting ---
 backtesting = ["vectorbt>=0.25.0"]
 
