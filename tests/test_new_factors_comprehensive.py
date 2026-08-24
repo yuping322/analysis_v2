@@ -889,9 +889,12 @@ class TestBAB:
 
     @patch.object(FactorRegistry, "get")
     def test_compute_batch_normal(self, mock_get):
+        # BABFactor.compute_batch loops over compute() per symbol (which calls
+        # the upstream beta factor's compute(), not compute_batch()) — mock
+        # with series=, not df=, to match that call path.
         dates = pd.date_range("2020-12-31", periods=3, freq="QE")
-        df = pd.DataFrame({"A": [0.8, 1.0, 1.2]}, index=dates)
-        mock_get.return_value = MockFactor(df=df)
+        beta_series = pd.Series([0.8, 1.0, 1.2], index=dates)
+        mock_get.return_value = MockFactor(series=beta_series)
         f = BABFactor()
         result = f.compute_batch(["A"])
         assert not result.empty

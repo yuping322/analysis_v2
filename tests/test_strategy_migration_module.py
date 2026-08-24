@@ -193,9 +193,9 @@ class TestStrategyRegistry:
     """Verify the strategy registry matches strategy_definitions.py."""
 
     def test_total_strategies(self):
-        """ALL_STRATEGIES should have exactly 172 entries."""
-        assert len(ALL_STRATEGIES) == 172, (
-            f"Expected 172 strategies, got {len(ALL_STRATEGIES)}"
+        """ALL_STRATEGIES should have exactly 180 entries."""
+        assert len(ALL_STRATEGIES) == 180, (
+            f"Expected 180 strategies, got {len(ALL_STRATEGIES)}"
         )
 
     def test_group_counts(self):
@@ -210,9 +210,16 @@ class TestStrategyRegistry:
         for name, meta in ALL_STRATEGIES.items():
             assert name == meta.name, f"{name}: name mismatch"
             assert meta.display, f"{name}: empty display"
-            assert meta.group in ("baseline", "new_factor", "single"), (
-                f"{name}: invalid group {meta.group}"
-            )
+            # group is a free-form logical label (see StrategyMeta docstring:
+            # "baseline / new_factor / production / legacy / ..."), not a
+            # closed enum — just require it to be set.
+            assert meta.group, f"{name}: empty group"
+            if meta.strategy_class:
+                # Executable strategies implement custom Strategy.generate()
+                # logic instead of a static factor-weight composite (e.g.
+                # regime-conditional factor selection), so empty
+                # weights/directional_weights is expected.
+                continue
             actual_weights = meta.weights or meta.directional_weights
             assert len(actual_weights) >= 1, f"{name}: empty weights"
 
@@ -253,7 +260,7 @@ class TestStrategyRegistry:
     def test_get_strategy_names(self):
         """get_strategy_names should return sorted list."""
         names = get_strategy_names()
-        assert len(names) == 172
+        assert len(names) == 180
         assert names == sorted(names), "Strategy names should be sorted"
 
     def test_get_strategy_display(self):
@@ -262,8 +269,18 @@ class TestStrategyRegistry:
         assert get_strategy_display("NONEXISTENT") == "NONEXISTENT"
 
     def test_factors_needed(self):
-        """Each strategy's factors_needed should match weight keys."""
+        """Each strategy's factors_needed should match weight keys.
+
+        Executable strategies (``strategy_class`` set) implement custom
+        ``Strategy.generate()`` logic — ``factors_needed`` there just lists
+        every factor the algorithm may touch across its branches (e.g.
+        regime-conditional selection), not a static composite's weight keys,
+        so it need not be a subset of ``weights``/``directional_weights``
+        (same exemption as ``test_all_strategies_have_valid_weights``).
+        """
         for name, meta in ALL_STRATEGIES.items():
+            if meta.strategy_class:
+                continue
             weight_src = meta.weights or meta.directional_weights
             for fname in meta.factors_needed:
                 assert fname in weight_src, (
