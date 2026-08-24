@@ -37,10 +37,10 @@ class TestCLIRestructuring:
     """Verify the CLI restructuring: 14 domains (incl. assess-run + beta + cheatsheet)."""
 
     def test_10_domains(self):
-        """There must be exactly 29 domains now (see test_cli_registration.py::test_14_domains)."""
+        """There must be exactly 31 domains now (see test_cli_registration.py::test_14_domains)."""
         from analysis_v2.cli_commands import DOMAINS
 
-        assert len(DOMAINS) == 29, f"Expected 29, got {len(DOMAINS)}"
+        assert len(DOMAINS) == 31, f"Expected 31, got {len(DOMAINS)}"
 
     def test_domain_paths_correct(self):
         """Each domain must have a valid module path."""
@@ -108,6 +108,10 @@ class TestCLIRestructuring:
             "score",
             "ml",
             "news",
+            # 2026-07-30 接通 report/notify，见 test_cli_registration.py::
+            # test_14_domains 注释：
+            "report_commands",
+            "notify",
             # 2026-07-28 P0.5 死代码清理新增：
             "pipeline_cli",
             "backtest_trace",
