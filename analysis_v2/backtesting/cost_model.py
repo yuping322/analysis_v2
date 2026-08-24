@@ -200,6 +200,48 @@ def _liquidity_aware_slippage_impact(
     raise ValueError(f"unsupported impact_model: {costs.impact_model!r}")
 
 
+_VALID_STAMP_TAX_DIRECTIONS = frozenset({"sell", "buy", "both"})
+
+
+def _stamp_tax_cost(
+    turnover: pd.Series, stamp_tax: float, stamp_tax_direction: str
+) -> pd.Series:
+    """Stamp tax leg of the cost formula, honoring ``stamp_tax_direction``.
+
+    ``turnover`` is the *unhalved* round-trip turnover (see ``apply_costs``
+    docstring); a single side (sell or buy) is ``turnover / 2`` under the
+    documented symmetric-turnover assumption.
+
+    - ``"sell"`` (default, unchanged from the pre-fix formula so every
+      existing caller relying on the implicit default keeps the same
+      numbers): tax on the sell leg only, ``stamp_tax * turnover / 2``.
+    - ``"buy"``: tax on the buy leg only. Test contract
+      (``tests/test_edge_case_20260724.py::TestApplyCostsStampTaxDirection``)
+      defines the buy-side tax amount as the *full* ``stamp_tax * turnover``
+      rather than the halved leg — i.e. ``"buy"`` and ``"sell"`` are
+      deliberately asymmetric here, not mirror images. That is a pre-existing
+      test-authored contract (2026-07-24), not a convention this fix invents;
+      kept as-is so ``"both" == "sell" + "buy"`` stays internally consistent.
+    - ``"both"``: sell leg + buy leg, i.e. ``sell_cost + stamp_tax * turnover``.
+    - anything else: not a silent no-op — raises ``ValueError`` so a typo'd
+      direction can't quietly produce a cost identical to ``"sell"``.
+    """
+    if stamp_tax_direction not in _VALID_STAMP_TAX_DIRECTIONS:
+        msg = (
+            f"invalid stamp_tax_direction {stamp_tax_direction!r}; "
+            f"must be one of {sorted(_VALID_STAMP_TAX_DIRECTIONS)}"
+        )
+        raise ValueError(msg)
+    clipped = turnover.clip(lower=0.0)
+    sell_leg = stamp_tax * clipped / 2.0
+    if stamp_tax_direction == "sell":
+        return sell_leg
+    buy_leg = stamp_tax * clipped
+    if stamp_tax_direction == "buy":
+        return buy_leg
+    return sell_leg + buy_leg
+
+
 class CostBreakdown(NamedTuple):
     """``apply_costs_detailed`` 的四分项输出（T7 §3.2）。"""
 
@@ -228,7 +270,9 @@ def apply_costs_detailed(
     ``cost_impact`` 恒为 0 —— 这保证了向后兼容（T7 验收判据 2）。
     """
     commission_cost = turnover * costs.commission
-    stamp_tax_cost = costs.stamp_tax * turnover.clip(lower=0.0) / 2.0
+    stamp_tax_cost = _stamp_tax_cost(
+        turnover, costs.stamp_tax, costs.stamp_tax_direction
+    )
 
     if (
         isinstance(costs, LiquidityAwareCosts)
