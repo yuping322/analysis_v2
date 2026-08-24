@@ -144,22 +144,26 @@ def yoy_ndarray(
 ) -> np.ndarray:
     """YoY growth rate for flat ndarray + group labels.
 
-    (decumulated_current - decumulated_lag_4) / |decumulated_lag_4|
+    (current - lag_4) / |lag_4|，直接用原始累计值同比对比同一累计口径的
+    去年同期（如 Q3 累计 vs 去年 Q3 累计），不做去累计——中国财报的
+    累计值本身就是可比的同比基数，去累计后比较的是"单季"而非"累计"，
+    与 compute() 侧的 `_calc_yoy_growth`/`_calc_yoy_growth_quarter_aware`
+    参照实现（以及本文件里各 *_yoy 因子 detail 文档的公式）不一致，
+    只有 Q1（无需去累计）会碰巧对上，其余季度会系统性算错
+    （见 test_equivalence_financials_*.py 等的回归）。
     """
     if values is None or len(values) == 0 or np.all(np.isnan(values)):
         return values
     from .group_rolling import (
-        _decumulate_quarterly,
         group_ratio_change,
         group_shift_n_periods,
     )
 
     ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-    decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)
-    lagged = group_shift_n_periods(decum, gl, ng, report_months, 4).to_numpy(
+    lagged = group_shift_n_periods(values, gl, ng, report_months, 4).to_numpy(
         dtype=float
     )
-    return group_ratio_change(decum, lagged).to_numpy(dtype=float)
+    return group_ratio_change(values, lagged).to_numpy(dtype=float)
 
 
 def qoq_ndarray(

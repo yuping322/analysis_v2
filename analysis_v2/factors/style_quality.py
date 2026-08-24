@@ -502,35 +502,57 @@ class DEGM8YFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        degm_factor = FactorRegistry.get("degm_ttm")
-        if degm_factor is None:
-            return pd.DataFrame()
-        sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
-        degm = degm_factor.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **sub_kwargs
+        # 不能直接对 degm_ttm 的（日频广播）wide 输出做行维度 sliding_window_
+        # view(window=8)——那是"8 行/8 个交易日"而不是"8 个报告期"，跟
+        # group_shift_n 直接用在日频数组上是同一类 bug（见 fin_avgq 的
+        # 说明）。这里改用 ctx.gl/report_months 在"按报告期去重"的口径上
+        # 滚动求积，再广播回日频网格。
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.indicators.kernels.group_rolling import (
+            _period_id_within_group,
+            group_shift_n_periods,
         )
-        if degm.empty:
-            return pd.DataFrame()
 
-        window = 8
-        min_periods = 4
-        vals = (1 + degm.values).astype(float)
-        result_vals = np.full_like(vals, np.nan)
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        revenue_ttm = ctx.fin_ttm("total_revenue")
+        cost_ttm = ctx.fin_ttm("operating_cost")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            gm = np.where(
+                revenue_ttm != 0, (revenue_ttm - cost_ttm) / revenue_ttm, np.nan
+            )
+            gm_lag = group_shift_n_periods(gm, gl, ng, ctx.report_months, 4).to_numpy(
+                dtype=float
+            )
+            gm_ratio = np.where(gm_lag != 0, gm / gm_lag, np.nan)
+            degm = np.clip(gm_ratio - 1, -10, 10)
 
-        if vals.shape[0] >= window:
-            from numpy.lib.stride_tricks import sliding_window_view
+        window, min_periods = 8, 4
+        pid = _period_id_within_group(ctx.report_months, gl)
+        df = pd.DataFrame({"v": 1 + degm, "g": gl, "pid": pid})
+        valid = df["pid"] >= 0
+        period_first = df[valid].groupby(["g", "pid"], sort=False)["v"].first()
+        rolled = period_first.groupby(level="g").transform(
+            lambda s: s.rolling(window=window, min_periods=min_periods).apply(
+                np.prod, raw=True
+            )
+        )
+        cagr = rolled ** (1.0 / window) - 1
+        cagr_df = cagr.reset_index().rename(columns={"v": "_cagr"})
+        merged = df.merge(cagr_df, on=["g", "pid"], how="left")
+        result = merged["_cagr"].to_numpy(dtype=float)
 
-            windows = sliding_window_view(vals, window, axis=0)
-            nan_cnt = np.sum(np.isnan(windows), axis=2)
-            has_enough = (window - nan_cnt) >= min_periods
-            prods = np.nanprod(windows, axis=2)
-            prods = np.where(has_enough, prods, np.nan)
-            result_vals[window - 1 :] = prods ** (1.0 / window) - 1
-
-        result = type(degm)(result_vals, index=degm.index, columns=degm.columns)
-        if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date)]
-        return result
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register(
@@ -1117,12 +1139,16 @@ class SGAIFactor(FactorBase):
         revenue = ctx.fin("total_revenue")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import (
+            group_shift_n_periods,
+        )
 
         with np.errstate(divide="ignore", invalid="ignore"):
             sga = sale_exp + admin_exp
             ratio = np.where(revenue != 0, sga / revenue, np.nan)
-            ratio_lag = group_shift_n(ratio, gl, ng, 4)
+            ratio_lag = group_shift_n_periods(
+                ratio, gl, ng, ctx.report_months, 4
+            ).to_numpy(dtype=float)
             result = np.where(ratio_lag != 0, ratio / ratio_lag, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -1189,9 +1215,13 @@ class SGIFactor(FactorBase):
         revenue = ctx.fin("total_revenue")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import (
+            group_shift_n_periods,
+        )
 
-        revenue_lag = group_shift_n(revenue, gl, ng, 4)
+        revenue_lag = group_shift_n_periods(
+            revenue, gl, ng, ctx.report_months, 4
+        ).to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(revenue_lag != 0, revenue / revenue_lag, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -1395,7 +1425,7 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
     ) -> pd.DataFrame:
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.indicators.kernels.group_rolling import (
-            rolling_mean,
+            group_rolling_sum_n_periods,
         )
 
         ctx = get_or_create_ctx(
@@ -1413,8 +1443,14 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
         npay = np.nan_to_num(ctx.fin("notes_payable"), nan=0.0)
         prep = np.nan_to_num(ctx.fin("prepayments"), nan=0.0)
         total_ap = ap + npay + prep
-        avg_ap = rolling_mean(total_ap, ctx.gl, window=4, min_periods=4).to_numpy(
-            dtype=float
+        # 按报告期滚动 4 期均值（不是按行/按天，见 fin_avgq 的说明）。
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        avg_ap = (
+            group_rolling_sum_n_periods(
+                total_ap, gl, ng, ctx.report_months, 4, 4
+            ).to_numpy(dtype=float)
+            / 4
         )
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_ap) > 1e-12, cost_ttm / avg_ap, np.nan)
@@ -3071,7 +3107,9 @@ class InventoryTurnoverDaysFactor(FactorBase):
         target = FactorRegistry.get("inventory_turnover_rate")
         if target is None:
             return pd.DataFrame()
-        df = target.compute_batch(symbols, end_date=end_date, _ctx=_ctx, **kwargs)
+        df = target.compute_batch(
+            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
+        )
         return safe_divide(365, df)
 
 
@@ -5524,7 +5562,21 @@ class ROICTTMQualityFactor(FactorBase):
         invested_capital = (
             equity + total_liab - interest_free_current - interest_free_non_current
         )
-        result = safe_divide(net_profit_parent_ttm, invested_capital)
+        # compute() 侧用的是 AvgQ(4) 后的投资资本，不是当期原始值——见
+        # _calc_avg_q(invested_capital) 与 fin_avgq 的说明。
+        from analysis_v2.indicators.kernels.group_rolling import (
+            group_rolling_sum_n_periods,
+        )
+
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        avg_ic = (
+            group_rolling_sum_n_periods(
+                invested_capital, gl, ng, ctx.report_months, 4, 4
+            ).to_numpy(dtype=float)
+            / 4
+        )
+        result = safe_divide(net_profit_parent_ttm, avg_ic)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
@@ -6224,11 +6276,15 @@ class DeltaLeverFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import (
+            group_shift_n_periods,
+        )
 
         with np.errstate(divide="ignore", invalid="ignore"):
             dar = np.where(total_assets != 0, total_liab / total_assets, np.nan)
-            dar_prev = group_shift_n(dar, gl, ng, 4)
+            dar_prev = group_shift_n_periods(
+                dar, gl, ng, ctx.report_months, 4
+            ).to_numpy(dtype=float)
             delta = dar - dar_prev
             result = np.where(delta < 0, 1.0, 0.0)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

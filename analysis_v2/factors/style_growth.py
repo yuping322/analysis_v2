@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from ..core.utils import safe_divide
@@ -33,6 +34,29 @@ def _find_column(df: pd.DataFrame, candidates: list[str]) -> str | None:
         if col in df.columns:
             return col
     return None
+
+
+def _ttm_yoy(ctx, field: str) -> np.ndarray:
+    """TTM 同比增长率 = (TTM - TTM₋₄) / |TTM₋₄|，对应 compute() 侧的
+    `_calc_ttm_growth`（去累计 + 滚动4期求和 + 同比）。
+
+    注意：不能直接用 `ctx.fin_yoy(field)`——那个是原始累计值的同比
+    （(累计值 - 累计值₋₄) / |累计值₋₄|），语义上是"累计口径同比"，
+    与这里"TTM 同比"是两个不同的量，只用同一个 fin_yoy 名字会把两类
+    因子都算错（见 test_equivalence_misc.py 的回归）。
+    """
+    from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
+
+    ttm = ctx.fin_ttm(field)
+    gl = ctx.gl
+    ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+    ttm_lag4 = group_shift_n_periods(ttm, gl, ng, ctx.report_months, 4).to_numpy(
+        dtype=float
+    )
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(
+            np.abs(ttm_lag4) > 1e-12, (ttm - ttm_lag4) / np.abs(ttm_lag4), np.nan
+        )
 
 
 def _calc_ttm_growth(series: pd.Series) -> pd.Series:
@@ -129,7 +153,7 @@ class NpParentGrowthFactor(FactorBase):
             include_financial=True,
             **kwargs,
         )
-        result = ctx.fin_yoy("net_profit_parent")
+        result = _ttm_yoy(ctx, "net_profit_parent")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
@@ -202,7 +226,7 @@ class RevenueGrowthFactor(FactorBase):
             include_financial=True,
             **kwargs,
         )
-        result = ctx.fin_yoy("operating_revenue")
+        result = _ttm_yoy(ctx, "operating_revenue")
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 

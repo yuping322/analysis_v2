@@ -104,6 +104,12 @@ class DividendYieldTrailingFactor(FactorBase):
 
     name = "dividend_yield_trailing"
     category = "events"
+    # compute_batch() 里 252 交易日滚动求和要求满窗（min_periods=window），
+    # 不声明 min_history 时 get_or_create_ctx 只给 WARMUP_MARGIN=50 个交易日
+    # 边际，窗口头 ~200 个交易日会被错误地判定为"数据不够"而给 NaN——
+    # compute() 用全量历史不受此限制，两边在窗口起点附近系统性不一致
+    # （见 test_equivalence_barra_events.py::dividend_yield_trailing）。
+    min_history = 252
     description = "过去12个月累计现金分红 / 当前市值"
     detail = (
         "构造：对 `get_dividend` 返回的 `cash_dividend` 按自然日展铺为日频（非分红日填 0），"
