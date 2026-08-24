@@ -14,7 +14,9 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
-from scipy.stats import f_oneway, mannwhitneyu, pearsonr, spearmanr
+from scipy.stats import f_oneway, mannwhitneyu, pearsonr
+
+from analysis_v2.core.ic_core import cross_sectional_ic
 
 logger = logging.getLogger(__name__)
 
@@ -91,34 +93,25 @@ def test_regime_conditional_ic(
     r = forward_returns.loc[common_dates]
     labs = regime_labels.loc[common_dates]
 
-    # Full sample IC
-    ics: list[float] = []
-    for d in common_dates:
-        fv = f.loc[d].dropna()
-        rv = r.loc[d].dropna()
-        stocks = fv.index.intersection(rv.index)
-        if len(stocks) < 10:
-            continue
-        ic_val, _ = spearmanr(fv[stocks], rv[stocks])
-        if not np.isnan(ic_val):
-            ics.append(ic_val)
+    # Full sample IC（委托 core.ic_core 的规范实现，唯一 IC 源）
+    ics: list[float] = (
+        cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna().tolist()
+    )
 
     result.full_sample_ic = float(np.mean(ics)) if ics else 0.0
 
     # Per-regime IC
     regimes = sorted(labs.unique())
+    regime_ic_groups: dict[str, list[float]] = {}
     for regime in regimes:
         regime_dates = common_dates[labs.values == regime]
-        regime_ics: list[float] = []
-        for d in regime_dates:
-            fv = f.loc[d].dropna()
-            rv = r.loc[d].dropna()
-            stocks = fv.index.intersection(rv.index)
-            if len(stocks) < 10:
-                continue
-            ic_val, _ = spearmanr(fv[stocks], rv[stocks])
-            if not np.isnan(ic_val):
-                regime_ics.append(ic_val)
+        regime_ics: list[float] = (
+            cross_sectional_ic(
+                f.loc[regime_dates], r.loc[regime_dates], method="rank", min_stocks=10
+            )
+            .dropna()
+            .tolist()
+        )
 
         n_days = len(regime_ics)
         result.regime_n_days[regime] = n_days
@@ -131,22 +124,12 @@ def test_regime_conditional_ic(
             result.regime_ic[regime] = 0.0
             result.regime_ir[regime] = 0.0
 
+        # ANOVA 分组直接复用上面算好的 regime_ics，避免重复截面 IC 计算
+        if n_days >= 5:
+            regime_ic_groups[regime] = regime_ics
+
     # ANOVA across regimes (are IC distributions different?)
-    ic_groups: list[list[float]] = []
-    for regime in regimes:
-        regime_dates = common_dates[labs.values == regime]
-        group: list[float] = []
-        for d in regime_dates:
-            fv = f.loc[d].dropna()
-            rv = r.loc[d].dropna()
-            stocks = fv.index.intersection(rv.index)
-            if len(stocks) < 10:
-                continue
-            ic_val, _ = spearmanr(fv[stocks], rv[stocks])
-            if not np.isnan(ic_val):
-                group.append(ic_val)
-        if len(group) >= 5:
-            ic_groups.append(group)
+    ic_groups = list(regime_ic_groups.values())
 
     if len(ic_groups) >= 2:
         _f_stat, p_val = f_oneway(*ic_groups)

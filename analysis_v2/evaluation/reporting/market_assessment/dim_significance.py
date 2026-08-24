@@ -39,6 +39,9 @@ _TECH_ALL = ["Defense", "Alpha", "Theme", "Activity", "Oscillator"]
 
 def load_alpha() -> pd.DataFrame:
     """Load and clean merged daily alpha."""
+    if not ALPHA_FILE.exists():
+        logger.warning("%s not found; returning empty DataFrame.", ALPHA_FILE)
+        return pd.DataFrame()
     df = pd.read_csv(ALPHA_FILE, parse_dates=["date"]).set_index("date")
     # Remove bad days (5+ dims identical due to NaN placeholder bug)
     _tech_cols = [c for c in _TECH_ALL if c in df.columns]

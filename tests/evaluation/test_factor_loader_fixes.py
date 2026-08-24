@@ -1243,6 +1243,9 @@ class TestDimensionFactorMapIntegrity:
         "Growth",
         "Macro",
         "Sector",
+        # Analyst: 分析师预期数据未接入，DIMENSION_FACTOR_MAP 里显式标注的
+        # 空占位维度（18d 预设完整性用），与 Macro 同类，故一并跳过。
+        "Analyst",
     }
 
     def test_all_factors_lists_nonempty(self):
@@ -2132,30 +2135,30 @@ class TestLoadDailyReturns:
     """Tests load_daily_returns — no market data should return empty."""
 
     def test_no_market_data_returns_empty(self, tmp_path):
-        """Without market_data dir, returns empty dict."""
+        """Without market_data dir, returns empty DataFrame."""
         result = load_daily_returns(cache_dir=str(tmp_path))
         # NOTE: < 500 symbols triggers data quality filter, returns empty DataFrame
-        assert isinstance(result, dict)
+        assert isinstance(result, pd.DataFrame)
         assert len(result) == 0
 
     def test_empty_partition_dirs(self, tmp_path):
-        """Market data exists but no partition dirs -> empty dict."""
+        """Market data exists but no partition dirs -> empty DataFrame."""
         market_dir = tmp_path / "market_data" / "daily" / "stock_daily"
         market_dir.mkdir(parents=True)
         result = load_daily_returns(cache_dir=str(tmp_path))
         # NOTE: < 500 symbols triggers data quality filter, returns empty DataFrame
-        assert isinstance(result, dict)
+        assert isinstance(result, pd.DataFrame)
         assert len(result) == 0
 
     def test_with_partition_dir_no_parquet(self, tmp_path):
-        """Partition dir exists but empty -> empty dict."""
+        """Partition dir exists but empty -> empty DataFrame."""
         market_dir = (
             tmp_path / "market_data" / "daily" / "stock_daily" / "date=2026-06-15"
         )
         market_dir.mkdir(parents=True)
         result = load_daily_returns(cache_dir=str(tmp_path))
         # NOTE: < 500 symbols triggers data quality filter, returns empty DataFrame
-        assert isinstance(result, dict)
+        assert isinstance(result, pd.DataFrame)
         assert len(result) == 0
 
     def test_with_valid_parquet(self, tmp_path):
@@ -2599,11 +2602,17 @@ class TestFindFactorFiles:
 class TestLoadDimensions:
     """Tests load_dimensions - loading factor panels grouped by dimension."""
 
-    def _make_factor(self, base, date, columns):
+    def _make_factor(self, base, date, columns, n_symbols=500):
+        # _load_factor_panels 会丢弃 < 500 只股票的分区（防半批次污染，见
+        # factor_loader.py 里 "small factor partition" 的说明），因此测试
+        # fixture 也要满足这条最低广度，否则数据会被静默过滤掉。
         d = base / "factors" / "2026" / date
         d.mkdir(parents=True)
-        data = {"symbol": ["s0001"], "date": date}
-        data.update(columns)
+        symbols = [f"s{i:04d}" for i in range(n_symbols)]
+        data = {"symbol": symbols, "date": [date] * n_symbols}
+        for col, values in columns.items():
+            value = values[0] if isinstance(values, list) else values
+            data[col] = [value] * n_symbols
         pd.DataFrame(data).to_parquet(d / "factors_financial.parquet")
 
     def test_unknown_dimension_does_not_crash(self, tmp_path):
@@ -2808,6 +2817,7 @@ class TestLoadOhlcvForDates:
                 "high": [11.0] * len(symbols),
                 "low": [9.0] * len(symbols),
                 "close": [10.5] * len(symbols),
+                "pre_close": [10.0] * len(symbols),
                 "volume": [1000] * len(symbols),
                 "amount": [10500] * len(symbols),
                 "change_pct": [0.5] * len(symbols),
