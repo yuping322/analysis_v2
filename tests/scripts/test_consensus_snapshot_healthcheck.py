@@ -211,6 +211,7 @@ def test_setup_launchd_handles_both_plists():
     assert "consensus-snapshot-healthcheck" in text
 
 
+@requires_zsh
 def test_setup_launchd_zsh_syntax_ok():
     result = subprocess.run(
         ["zsh", "-n", str(SETUP_SH)], capture_output=True, text=True
