@@ -88,18 +88,21 @@ def synthetic_factor_catalog() -> pd.DataFrame:
 
 
 @pytest.fixture
-def temp_factor_data_dir(
-    synthetic_factor_df: pd.DataFrame,
-) -> Generator[Path, None, None]:
+def temp_factor_data_dir() -> Generator[Path, None, None]:
     """Temp dir with synthetic consolidated parquet files.
 
     Structure: <root>/consolidated_merged/factors_2024.parquet
     (matches load_factors_consolidated expected layout)
+
+    Uses 120 symbols/day (not the shared synthetic_factor_df's 30) —
+    historical_dim_alpha_v2.main()'s per-day alpha loop requires
+    len(valid) >= 100 rows or it skips the day (see
+    temp_file_group_dir's identical 120-symbol comment below).
     """
     tmp = Path(tempfile.mkdtemp())
     merged_dir = tmp / "consolidated_merged"
     merged_dir.mkdir(parents=True, exist_ok=True)
-    df = synthetic_factor_df
+    df = make_synthetic_factor_data(n_dates=20, n_symbols=120, n_factors=10)
     # Single consolidated file per year as expected by load_factors_consolidated
     out_path = merged_dir / "factors_2024.parquet"
     df.to_parquet(out_path, index=False)

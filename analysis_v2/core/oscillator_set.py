@@ -58,9 +58,9 @@ OSCILLATOR_FACTOR_NAMES: list[str] = [
     # McClellan (1)
     "mcclellan_osc",
     # Money Flow / Williams / CCI alt (3)
-    "MFI14",
-    "WILLR14",
-    "CCI5",
+    "talib_MFI_14",
+    "talib_WILLR_14",
+    "talib_CCI_20",
     # RSI (2)
     "rsi_6",
     "rsi_14",

@@ -42,7 +42,13 @@ class TestResearchDuckDBPanel:
         assert callable(r._cmd_html_report)
 
     def test_r3_duckdb_usage_in_source(self):
-        """源代码中使用 duckdb 替代旧的 per-date parquet 加载."""
+        """源代码中使用 FactorCache 替代旧的 per-date parquet 加载。
+
+        注: 早期草稿曾用 duckdb 做面板查询，随后改用 FactorCache.get()
+        （见 db6b7c9 "走 FactorCache.get（替代手写扫描 factors_*.parquet
+        文件）"），遗留的 `import duckdb` 已在 0946e41 lint 清理里作为
+        死代码删除，这里改为断言实际留下来的 FactorCache 用法。
+        """
         import ast
 
         src = pathlib.Path("analysis_v2/cli_commands/research.py").read_text()
@@ -57,7 +63,7 @@ class TestResearchDuckDBPanel:
                 func_body = "\n".join(lines)
                 break
         assert func_body, "未找到 _cmd_html_report"
-        assert "import duckdb" in func_body, "_cmd_html_report 中使用 duckdb"
+        assert "FactorCache().get(" in func_body, "_cmd_html_report 中使用 FactorCache"
         assert "for yr in range(" not in func_body, "函数体中有旧循环"
         assert "yr_dir = FACTOR_CACHE / str(yr)" not in func_body, (
             "函数体中有旧目录遍历"

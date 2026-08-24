@@ -53,7 +53,11 @@ def old_negate(p: pd.DataFrame) -> pd.DataFrame:
 
 
 def old_factor_corr_c10_amt20(close, volume, amount) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
+    # analysis_v2.factors.cross_section_ops.rolling_corr 修复了
+    # a.T.rolling(w).corr(b.T).T 不算逐 symbol 滚动相关性的 bug
+    # (见 tests/test_edge_case_20260724.py::TestRollingCorrBehavior)，
+    # 这里的参考实现同步改为正确算法，保持与 production 平价。
+    ts_corr = close.rolling(10).corr(volume)
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
     val = old_cross_zscore(old_negate(ts_corr)) + old_cross_zscore(
         old_negate(ts_amt_std)
@@ -62,7 +66,11 @@ def old_factor_corr_c10_amt20(close, volume, amount) -> pd.DataFrame:
 
 
 def old_factor_val_pb_amt_corr(close, volume, amount, pb) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
+    # analysis_v2.factors.cross_section_ops.rolling_corr 修复了
+    # a.T.rolling(w).corr(b.T).T 不算逐 symbol 滚动相关性的 bug
+    # (见 tests/test_edge_case_20260724.py::TestRollingCorrBehavior)，
+    # 这里的参考实现同步改为正确算法，保持与 production 平价。
+    ts_corr = close.rolling(10).corr(volume)
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
     val = (
         old_cross_zscore(old_negate(pb))
@@ -80,7 +88,11 @@ def old_factor_xa_qvix500_mom10_amt_corr(
     rv20 = rv20.reindex(close.index).ffill()
     ts_mom = close - close.shift(10)
     qvix_term = ts_mom.mul(-rv20, axis=0)
-    ts_corr = close.T.rolling(10).corr(volume.T).T
+    # analysis_v2.factors.cross_section_ops.rolling_corr 修复了
+    # a.T.rolling(w).corr(b.T).T 不算逐 symbol 滚动相关性的 bug
+    # (见 tests/test_edge_case_20260724.py::TestRollingCorrBehavior)，
+    # 这里的参考实现同步改为正确算法，保持与 production 平价。
+    ts_corr = close.rolling(10).corr(volume)
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
     val = (
         old_cross_zscore(qvix_term)
@@ -91,19 +103,31 @@ def old_factor_xa_qvix500_mom10_amt_corr(
 
 
 def old_factor_val_pb_corr_only(close, volume, pb) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
+    # analysis_v2.factors.cross_section_ops.rolling_corr 修复了
+    # a.T.rolling(w).corr(b.T).T 不算逐 symbol 滚动相关性的 bug
+    # (见 tests/test_edge_case_20260724.py::TestRollingCorrBehavior)，
+    # 这里的参考实现同步改为正确算法，保持与 production 平价。
+    ts_corr = close.rolling(10).corr(volume)
     val = old_cross_zscore(old_negate(pb)) + old_cross_zscore(old_negate(ts_corr))
     return old_cross_rank(val).fillna(0.5)
 
 
 def old_factor_corr_c10_only(close, volume) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
+    # analysis_v2.factors.cross_section_ops.rolling_corr 修复了
+    # a.T.rolling(w).corr(b.T).T 不算逐 symbol 滚动相关性的 bug
+    # (见 tests/test_edge_case_20260724.py::TestRollingCorrBehavior)，
+    # 这里的参考实现同步改为正确算法，保持与 production 平价。
+    ts_corr = close.rolling(10).corr(volume)
     val = old_cross_zscore(old_negate(ts_corr))
     return old_cross_rank(val).fillna(0.5)
 
 
 def old_factor_corr_c10_vol60(close, volume) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
+    # analysis_v2.factors.cross_section_ops.rolling_corr 修复了
+    # a.T.rolling(w).corr(b.T).T 不算逐 symbol 滚动相关性的 bug
+    # (见 tests/test_edge_case_20260724.py::TestRollingCorrBehavior)，
+    # 这里的参考实现同步改为正确算法，保持与 production 平价。
+    ts_corr = close.rolling(10).corr(volume)
     ts_vol_std = np.log(volume + 1).T.rolling(60).std().T
     val = old_cross_zscore(old_negate(ts_corr)) + old_cross_zscore(
         old_negate(ts_vol_std)
@@ -115,7 +139,11 @@ def old_factor_llr_low_corr_amt(close, volume, amount) -> pd.DataFrame:
     ts_mean = close.T.rolling(60).mean().T
     ts_std = close.T.rolling(60).std(ddof=0).T
     ts_z = (close - ts_mean) / ts_std.replace(0, np.nan)
-    ts_corr = close.T.rolling(10).corr(volume.T).T
+    # analysis_v2.factors.cross_section_ops.rolling_corr 修复了
+    # a.T.rolling(w).corr(b.T).T 不算逐 symbol 滚动相关性的 bug
+    # (见 tests/test_edge_case_20260724.py::TestRollingCorrBehavior)，
+    # 这里的参考实现同步改为正确算法，保持与 production 平价。
+    ts_corr = close.rolling(10).corr(volume)
     ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
     val = (
         old_cross_zscore(old_negate(ts_z))
@@ -164,7 +192,11 @@ def old_factor_v34a_simple(
     large_net_inflow,
     industry_df=None,
 ) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
+    # analysis_v2.factors.cross_section_ops.rolling_corr 修复了
+    # a.T.rolling(w).corr(b.T).T 不算逐 symbol 滚动相关性的 bug
+    # (见 tests/test_edge_case_20260724.py::TestRollingCorrBehavior)，
+    # 这里的参考实现同步改为正确算法，保持与 production 平价。
+    ts_corr = close.rolling(10).corr(volume)
     narrow = ((high - low) / close).T.rolling(20).mean().T
     ts_mean = close.T.rolling(60).mean().T
     ts_std = close.T.rolling(60).std(ddof=0).T
