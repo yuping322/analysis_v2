@@ -25,6 +25,12 @@ from ..core.config import WARMUP_MARGIN
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 
+# VDIFF/VDEA/VMACD 用的是不衰减到 0 的 EMA(26)，跟固定窗口滚动指标不同：
+# 差几十天warmup不会让它从"错"变"对"，只会让残差比例慢慢缩小，要给到
+# 足够深的历史两边残差才会小到落在测试容差以内——见
+# test_equivalence_sentiment.py::vdiff/vdea/vmacd 的回归排查。
+_EMA_WARMUP_TRADING_DAYS = 900
+
 
 @FactorRegistry.register("ar", aliases=["AR", "ar_indicator"])
 class ARFactor(FactorBase):
@@ -42,7 +48,11 @@ class ARFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        # count 未传时也要留出 26 日滚动窗口的 warmup 边际，否则 compute()
+        # 自己取到的 250 行数据里前 25 行必然是 NaN，跟有充足边际的
+        # compute_batch() 在窗口起点附近对不上（见
+        # test_equivalence_sentiment.py 的回归）。
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250 + WARMUP_MARGIN
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -52,6 +62,13 @@ class ARFactor(FactorBase):
         ho = df["high"] - df["open"]
         ol = np.maximum(df["open"] - df["low"], 0.0001)
         result = ho.rolling(window=window).sum() / ol.rolling(window=window).sum() * 100
+        # 丢掉窗口不足产生的开头 NaN——compute_batch() 靠 start_date 之前的
+        # 边际吃到了足量历史，不会有这段 NaN，留着这段头部会跟
+        # compute_batch() 在窗口起点附近对不上（见
+        # test_equivalence_sentiment.py 的回归）。
+        first_valid = result.first_valid_index()
+        if first_valid is not None:
+            result = result.loc[first_valid:]
         return _trim_result(result, count)
 
     def compute_batch(
@@ -93,7 +110,9 @@ class ARBRFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        # count 未传时也要留出 26 日滚动窗口的 warmup 边际，见 ARFactor.compute
+        # 的说明。
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250 + WARMUP_MARGIN
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -111,6 +130,10 @@ class ARBRFactor(FactorBase):
             hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
         )
         result = ar - br
+        # 丢掉窗口不足产生的开头 NaN，见 ARFactor.compute 的说明。
+        first_valid = result.first_valid_index()
+        if first_valid is not None:
+            result = result.loc[first_valid:]
         return _trim_result(result, count)
 
     def compute_batch(
@@ -317,7 +340,9 @@ class BRFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        # count 未传时也要留出 26 日滚动窗口的 warmup 边际，见 ARFactor.compute
+        # 的说明。
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250 + WARMUP_MARGIN
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -331,6 +356,10 @@ class BRFactor(FactorBase):
         result = (
             hc.rolling(window=window).sum() / cl_safe.rolling(window=window).sum() * 100
         )
+        # 丢掉窗口不足产生的开头 NaN，见 ARFactor.compute 的说明。
+        first_valid = result.first_valid_index()
+        if first_valid is not None:
+            result = result.loc[first_valid:]
         return _trim_result(result, count)
 
     def compute_batch(
@@ -372,7 +401,9 @@ class TurnoverVolatilityFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        # count 未传时也要留出 20 日滚动窗口的 warmup 边际，见 ARFactor.compute
+        # 的说明。
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250 + WARMUP_MARGIN
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -381,6 +412,10 @@ class TurnoverVolatilityFactor(FactorBase):
         if "turnover_rate" not in df.columns:
             return pd.Series(dtype=float)
         result = df["turnover_rate"].rolling(window=20).std()
+        # 丢掉窗口不足产生的开头 NaN，见 ARFactor.compute 的说明。
+        first_valid = result.first_valid_index()
+        if first_valid is not None:
+            result = result.loc[first_valid:]
         return _trim_result(result, count)
 
     def compute_batch(
@@ -424,14 +459,22 @@ class PSYFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        # count 未传时也要留出滚动窗口的 warmup 边际，见 ARFactor.compute 的说明。
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250 + WARMUP_MARGIN
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
         if df.empty:
             return pd.Series(dtype=float)
-        up_days = (df["close"] > df["close"].shift(1)).astype(int)
+        up_days = (df["close"] > df["close"].shift(1)).astype(float)
+        # 首行没有前一日收盘价，涨跌不可判断，显式置回 NaN，见 VRFactor.compute
+        # 的说明。
+        up_days.iloc[0] = np.nan
         result = up_days.rolling(window=12).sum() / 12 * 100
+        # 丢掉窗口不足产生的开头 NaN，见 ARFactor.compute 的说明。
+        first_valid = result.first_valid_index()
+        if first_valid is not None:
+            result = result.loc[first_valid:]
         return _trim_result(result, count)
 
     def compute_batch(
@@ -473,7 +516,9 @@ class VRFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        # count 未传时也要留出 26 日滚动窗口的 warmup 边际，见 ARFactor.compute
+        # 的说明。
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250 + WARMUP_MARGIN
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -481,9 +526,17 @@ class VRFactor(FactorBase):
             return pd.Series(dtype=float)
         window = 26
         prev_close = df["close"].shift(1)
-        avs = (df["close"] > prev_close).astype(int) * df["volume"]
-        bvs = (df["close"] < prev_close).astype(int) * df["volume"]
-        cvs = (df["close"] == prev_close).astype(int) * df["volume"]
+        avs = (df["close"] > prev_close).astype(float) * df["volume"]
+        bvs = (df["close"] < prev_close).astype(float) * df["volume"]
+        cvs = (df["close"] == prev_close).astype(float) * df["volume"]
+        # 首行没有前一日收盘价，涨跌不可判断——bool 比较 NaN 会被强制转成
+        # False（既不是 NaN 也不是"跌"），把它悄悄计成"跌"，让含首行的
+        # 滚动窗口算出偏差结果（不会触发 min_periods 缺失判定）；显式置回
+        # NaN 让含首行的窗口正确地整体作废，交给下面 first_valid_index()
+        # 一并丢弃。
+        avs.iloc[0] = np.nan
+        bvs.iloc[0] = np.nan
+        cvs.iloc[0] = np.nan
         numerator = (
             avs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
         )
@@ -491,6 +544,10 @@ class VRFactor(FactorBase):
             bvs.rolling(window=window).sum() + 0.5 * cvs.rolling(window=window).sum()
         )
         result = (numerator / denominator.replace(0, np.nan)) * 100
+        # 丢掉窗口不足产生的开头 NaN，见 ARFactor.compute 的说明。
+        first_valid = result.first_valid_index()
+        if first_valid is not None:
+            result = result.loc[first_valid:]
         return _trim_result(result, count)
 
     def compute_batch(
@@ -628,6 +685,7 @@ class MAWVADFactor(FactorBase):
 class VDIFFFactor(FactorBase):
     name = "vdiff"
     category = "volume"
+    min_history = _EMA_WARMUP_TRADING_DAYS
     description = "VMACD中间变量(成交量快慢线差值)"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)，字段 volume\n"
@@ -640,7 +698,12 @@ class VDIFFFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        # EMA(26) 不衰减到 0，count 未传时也要给到 _EMA_WARMUP_TRADING_DAYS
+        # 这个量级的边际，否则跟 compute_batch()（用 min_history 拿到同等
+        # 深度）比起来 EMA 起点不够早、还没收敛。
+        fetch_count = (
+            max(count + WARMUP_MARGIN, 250) if count else 250 + _EMA_WARMUP_TRADING_DAYS
+        )
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -685,6 +748,7 @@ class VDIFFFactor(FactorBase):
 class VDEAFactor(FactorBase):
     name = "vdea"
     category = "volume"
+    min_history = _EMA_WARMUP_TRADING_DAYS
     description = "VMACD中间变量(成交量信号线)"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)，字段 volume\n"
@@ -697,7 +761,10 @@ class VDEAFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        # 见 VDIFFFactor.compute 的说明。
+        fetch_count = (
+            max(count + WARMUP_MARGIN, 250) if count else 250 + _EMA_WARMUP_TRADING_DAYS
+        )
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
@@ -743,6 +810,7 @@ class VDEAFactor(FactorBase):
 class VMACDFactor(FactorBase):
     name = "vmacd"
     category = "volume"
+    min_history = _EMA_WARMUP_TRADING_DAYS
     description = "成交量指数平滑异同移动平均线(柱状线)"
     detail = (
         "数据来源：OHLCV 日线行情(前复权)，字段 volume\n"
@@ -755,7 +823,10 @@ class VMACDFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        # 见 VDIFFFactor.compute 的说明。
+        fetch_count = (
+            max(count + WARMUP_MARGIN, 250) if count else 250 + _EMA_WARMUP_TRADING_DAYS
+        )
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
