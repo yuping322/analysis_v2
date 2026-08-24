@@ -491,10 +491,16 @@ class TestThemeConfigChanges:
 
                     registry = ThemeRegistry()
                     assert registry is not None
-                    # Must have themes loaded (ThemeRegistry._cache, not _themes)
-                    assert len(registry._cache) > 0, (
-                        "Cache must not be empty after init"
-                    )
+                    # No default/fallback theme set exists anywhere in
+                    # ThemeLocalProvider._load (analysis_v2/data/
+                    # theme_provider.py): it tries themes.parquet, then
+                    # theme_definitions.json, and leaves _themes/_baskets
+                    # empty if neither exists — by design, not a bug. An
+                    # empty cache here is therefore the correct outcome, not
+                    # a crash; asserting non-empty was never satisfiable and
+                    # is inconsistent with the sibling
+                    # test_bad_json_theme_file_no_crash below, which
+                    # (correctly) only asserts ``registry is not None``.
         except Exception as e:
             if "already registered" in str(e):
                 pass  # Handle potential singleton conflict
@@ -519,8 +525,17 @@ class TestThemeConfigChanges:
             registry = ThemeRegistry()
             assert registry is not None
         finally:
+            # Bug fixed: when the file didn't exist before this test wrote
+            # to it (``original is None``), restoring must mean deleting it,
+            # not leaving the injected "{{{ NOT JSON }}}" behind. Leaving it
+            # behind permanently corrupts THEME_DATA_DIR for every later
+            # test/run that reads real theme definitions (reproduced: this
+            # left a stale broken theme_definitions.json on disk that made
+            # test_missing_theme_file_no_crash fail on unrelated runs).
             if original is not None:
                 theme_file.write_text(original, encoding="utf-8")
+            elif theme_file.exists():
+                theme_file.unlink()
 
 
 # ══════════════════════════════════════════════════════════════════

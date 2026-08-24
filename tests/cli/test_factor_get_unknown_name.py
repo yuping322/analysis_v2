@@ -42,8 +42,14 @@ def test_near_miss_suggests_candidates():
 
 
 def test_registered_factor_passes_through():
-    """真实注册的因子必须放行——护栏不能把正常查询挡掉。"""
-    assert _unknown_factor_error("MOM20") is None
+    """真实注册的因子必须放行——护栏不能把正常查询挡掉。
+
+    ``register_qlib_factors``（analysis_v2/factors/qlib_factors.py）注册时
+    一律加 ``qlib_<factor_set>_`` 前缀（同一短名在 Alpha158 / Alpha158vwap
+    等不同因子集下含义不同，靠前缀避免冲突），从未注册过裸的 ``MOM20``——
+    真实注册名是 ``qlib_alpha158_MOM20``。
+    """
+    assert _unknown_factor_error("qlib_alpha158_MOM20") is None
 
 
 def test_alias_is_accepted():
@@ -51,9 +57,9 @@ def test_alias_is_accepted():
     而不是拿 `list_factors()` 做字符串包含。"""
     from analysis_v2.factors import FactorRegistry
 
-    aliases = FactorRegistry.get_aliases("MOM20")
+    aliases = FactorRegistry.get_aliases("qlib_alpha158_MOM20")
     if not aliases:
         import pytest
 
-        pytest.skip("MOM20 没有注册别名，这条断言无从验证")
+        pytest.skip("qlib_alpha158_MOM20 没有注册别名，这条断言无从验证")
     assert _unknown_factor_error(aliases[0]) is None
