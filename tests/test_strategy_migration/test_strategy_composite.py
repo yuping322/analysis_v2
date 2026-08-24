@@ -83,14 +83,19 @@ def test_all_strategies_have_valid_weights():
     ``Strategy.generate()`` logic instead of a flat factor-weight composite
     (e.g. regime-conditional factor selection), so an empty ``weights`` dict
     is expected for them.
+
+    ``weights`` is legacy and superseded by ``directional_weights`` (I7 v2;
+    see ``StrategyMeta`` docstring) — a strategy declared via
+    ``directional_weights`` legitimately has an empty ``weights``.
     """
     for sname, meta in ALL_STRATEGIES.items():
         if meta.strategy_class:
             continue
-        assert meta.weights, f"Strategy '{sname}' has empty weights"
-        total_weight = sum(meta.weights.values())
+        weights = meta.weights or meta.directional_weights
+        assert weights, f"Strategy '{sname}' has empty weights"
+        total_weight = sum(weights.values())
         assert total_weight > 0, f"Strategy '{sname}' weights sum to zero"
-        for factor_name in meta.weights:
+        for factor_name in weights:
             assert factor_name, f"Strategy '{sname}' has empty factor name"
 
 

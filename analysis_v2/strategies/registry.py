@@ -770,6 +770,7 @@ def _register_builtin_strategies() -> None:
         "analysis_v2.strategies.etf_kalman_rotation",
         "analysis_v2.strategies.etf_alpha_two_layer",
         "analysis_v2.strategies.etf_momentum_gated",
+        "analysis_v2.strategies.etf_timing_gated",
     ):
         try:
             importlib.import_module(_mod)
