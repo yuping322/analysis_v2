@@ -27,7 +27,7 @@ EVALUATION_DIR = (
 # Files that legitimately call stats.spearmanr for non-IC purposes
 SPEARMANR_WHITELIST: frozenset[str] = frozenset(
     {
-        "statistics/pit_audit.py",  # PIT audit: per-stock spearmanr (not cross-sectional IC)
+        "statistics/audit/pit_audit.py",  # PIT audit: per-stock spearmanr (not cross-sectional IC)
         "statistics/adversarial.py",  # shuffled single-series comparison
         "statistics/anti_overfit.py",  # shuffled single-series comparison
         "statistics/quality_gate.py",  # quintile monotonicity test

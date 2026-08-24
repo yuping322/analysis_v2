@@ -288,20 +288,21 @@ class FactorCertificate:
         }
         return d
 
-    def summary(self) -> str:
-        """简要摘要卡片（返回格式化字符串）。"""
-        lines = [
-            f"Factor: {self.factor_name}",
-            f"Status: {self.status}  Grade: {self.grade}  Score: {self.score:.2f}",
-            f"Gates ({len(self.gates)} total):",
-        ]
-        for name, g in self.gates.items():
-            icon = "\u2705" if g.passed else "\u274c"
-            detail = ""
-            if g.warnings:
-                detail = f" - {g.warnings[0][:80]}"
-            lines.append(f"  {icon} {name}{detail}")
-        return "\n".join(lines)
+    def summary(self) -> dict[str, Any]:
+        """简要摘要卡片（返回 dict；调用方常在其上追加字段后直接落盘 JSON，
+        见 factor_pool_routing.py / fast_batch_evaluator.py）。"""
+        gates = {
+            name: ("\u2705" if g.passed else "\u274c") for name, g in self.gates.items()
+        }
+        return {
+            "factor": self.factor_name,
+            "status": self.status,
+            "grade": self.grade,
+            "score": self.score,
+            "gates": gates,
+            "n_warnings": len(self.warnings),
+            "n_recommendations": len(self.recommendations),
+        }
 
 
 # ═══════════════════════════════════════════════════════════════
