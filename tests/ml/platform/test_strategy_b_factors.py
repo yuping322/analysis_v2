@@ -154,7 +154,13 @@ def old_factor_llr_low_corr_amt(close, volume, amount) -> pd.DataFrame:
 
 
 def old_ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataFrame:
-    ind_map = dict(zip(industry_df["symbol"].str.lower(), industry_df["industry_code"], strict=False))
+    ind_map = dict(
+        zip(
+            industry_df["symbol"].str.lower(),
+            industry_df["industry_code"],
+            strict=False,
+        )
+    )
     result = factor.copy() * np.nan
     for date, row in factor.iterrows():
         valid = row.dropna()

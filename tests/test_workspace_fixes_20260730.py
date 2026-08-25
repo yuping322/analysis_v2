@@ -52,9 +52,7 @@ class TestF1GetStockPoolDataFrameFallback:
         # 让任一 config 路径走通：模拟 get_index_components 始终返回空 DataFrame
         mock_ds = MagicMock()
         mock_ds.get_index_components.return_value = empty_df
-        with patch.object(
-            DataSourceContext, "get_data_source", return_value=mock_ds
-        ):
+        with patch.object(DataSourceContext, "get_data_source", return_value=mock_ds):
             result = symbols_mod.get_stock_pool("HS300", date="2024-12-31")
         assert result == [], "空 DataFrame fallback 应返回 []，不抛异常"
 
@@ -67,9 +65,7 @@ class TestF1GetStockPoolDataFrameFallback:
 
         mock_ds = MagicMock()
         mock_ds.get_index_components.return_value = None
-        with patch.object(
-            DataSourceContext, "get_data_source", return_value=mock_ds
-        ):
+        with patch.object(DataSourceContext, "get_data_source", return_value=mock_ds):
             result = symbols_mod.get_stock_pool("HS300", date="2024-12-31")
         assert result == []
 

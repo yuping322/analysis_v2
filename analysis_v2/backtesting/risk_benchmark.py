@@ -116,9 +116,7 @@ def calculate_capture_ratios(
     # down_capture: 用 abs() 符合标准定义，避免下行日正收益抵消负收益
     bench_down_sum = bench[down_mask].sum()
     if abs(bench_down_sum) > 1e-10:
-        down_capture = float(
-            abs(strat[down_mask]).sum() / abs(bench[down_mask]).sum()
-        )
+        down_capture = float(abs(strat[down_mask]).sum() / abs(bench[down_mask]).sum())
     else:
         down_capture = 0.0
     return up_capture, down_capture
