@@ -1,6 +1,9 @@
 # 框架层总纲：契约、落位与演进路径
 
 > **状态**: 提议（§5 根对象待拍板）| **类别**: 架构总纲 | **日期**: 2026-08-25
+> **修订**: 2026-08-25 第二版 —— 逐条对着代码复核，把"新建"改成"扩展"，
+> 修正 4 处事实错误、新增 2 处发现。**复核记录见 §13**，F0 净新增代码由
+> ~350 行降到 ~120 行。
 > **前置**: `capability_positioning_and_strategy_20260820.md`（战略：对标衍复）·
 > `quant_alpha_platform_reuse_plan_20260820.md` §9（C1–C7 契约）·
 > `alpha_backend_detailed_design_20260820.md`（后端三层）·
@@ -130,33 +133,43 @@ T+0/T+1、涨跌停规则、可否做空、交易时段、币种——现在散�
 
 | # | 契约 | 不变的部分 | 参数化的部分 | 现有基础 | 目标落位 |
 |---|---|---|---|---|---|
-| **C0** | **RunContext** | 四个时点 + 运行身份 | 频率、市场、模式 | 🟡 `domain/etf/types.py::DecisionContext` **已实现，需上提** | `core/run_context.py` |
-| **C0'** | **ArtifactRef** | 产物身份与血统 | 产物类型 | ❌ 各模块自建 manifest | `core/artifact.py` |
+| **C0** | **DecisionContext** | 四个时点 + 运行模式 | 频率、市场、模式 | 🟡 `domain/etf/types.py::DecisionContext` **已实现，原名上提** | `core/decision_context.py` |
+| **C0'** | **产物血统** | 产物身份与上游链 | 产物类型 | 🟡 `core/run_context.py::RunContext.write_manifest` **已在写 manifest** | 同左，**加 4 个字段** |
 | **C1** | Panel | `DataFrame[index=DatetimeIndex, columns=symbol]` | index 频率、symbol 语义 | ✅ `core/contracts.py` 5 个 validator | 不动 |
 | **C2** | Provider | `f(as_of, ...) -> 值` | 数据源、市场 | ✅ 协议 `strategies/context.py:42-64`；🟡 实现在 mengxi 分支 `data/providers/` | `data/providers/` |
 | **C3** | ScorePanel | date×symbol 打分 | 模型、频段、标签 | ✅ `validate_score_panel` | 不动 |
 | **C4** | RiskModel | `(B: n×k, Σf: k×k, Δ: n)` | 因子集、估计法 | 🟡 形状被 `risk_decomp.py` 入参定死；实现在 mengxi 分支 | `factors/risk_model/`（§11 裁决） |
-| **C5** | ConstraintSet | 可行域的**声明式**描述 | 约束项、松紧、软硬 | 🟡 mengxi 分支 `backtesting/portfolio/constraints.py` | 同左 |
-| **C6** | **Weights / Positions** | 权重（相对）与持仓（绝对）**成对** | 多空、杠杆 | ✅ `validate_weights`；❌ Positions 无 | `core/contracts.py` |
+| **C5** | ConstraintSet | 可行域的**声明式**描述 | 约束项、松紧、软硬 | 🟡 主链 `optimization.py::OptimizationConstraints` 已有 5 项；mengxi 分支有 `portfolio/constraints.py` | `backtesting/portfolio/` |
+| **C6** | **Weights / Positions** | 权重（相对）与持仓（绝对）**成对** | 多空、杠杆 | ✅ `validate_weights`；✅ `backtesting/types.py::HoldingEntry(code, weight, shares)` **已同时带权重与股数** | 补 validator |
 | **C7** | ExecutionResult | 执行的**会计恒等式** | 成本模型、撮合、频率 | ✅ 5 字段 `strategy_runner.py:44` | 扩展，见 §7 |
 | **C8** | **ProductLineSpec** | 一条产品线的**可哈希根配置** | 全部 | ❌ 散在五处 | **§5 待拍板** |
-| **C9** | **Instrument** | 标的的**交易事实** | 资产类别、市场 | 🟡 `domain/etf/types.py::ETFInstrument` **已实现，需泛化** | `core/instrument.py` |
-| **C10** | **Calendar / Horizon** | 交易日历 + 四轴跨度 | 市场、频率 | 🟡 `core/date_utils.py` 有日历；Horizon ❌ | `core/calendar.py` |
-| **C11** | **Account** | 现金 + 持仓 + 保证金的**状态** | 杠杆、多账户 | ❌（`backtesting/multi_asset.py` 有雏形） | `backtesting/account.py` |
+| **C9** | **Instrument** | 标的的**交易事实** | 资产类别、市场 | 🟡 `ETFInstrument` 已实现；`schemas` 的 `stock_info` 表已有上市/退市/名称 | `core/instrument.py` |
+| **C10** | **Calendar / Horizon** | 交易日历 + 四轴跨度 | 市场、频率 | 🟡 `trading_calendar` 已是注册表；四轴的 3 条**已散落在 `StrategyMeta` 上** | `core/calendar.py`（归拢） |
+| **C11** | **Account** | 现金 + 持仓 + 保证金的**状态** | 杠杆、多账户 | 🟡 `multi_asset.py` 有现金/持仓循环；`risk/cash_allocator.py` 有现金分配；`position.py` 有 gross/net 敞口 | `backtesting/account.py` |
 
-### 4.1 C0 RunContext —— 直接上提 `DecisionContext`
+### 4.1 C0 DecisionContext —— 原名上提，不要改名
+
+> **⚠️ 名字冲突（代码验证发现）**：`analysis_v2/core/run_context.py::RunContext`
+> **已经存在**——它是 CLI 每次调用的运行生命周期对象（`run_id` / `log_dir` /
+> `output_dir()` / `write_result` / `write_report` / `write_manifest` / `run_scope`）。
+> 初稿把上提后的类叫 `RunContext` 会直接撞名。
+>
+> **结论：保留 `DecisionContext` 这个原名上提**，落 `core/decision_context.py`。
+> 零改名、零冲突，而且两个对象的职责本来就不同：
+> `RunContext` 管**这次运行**（进程级、写盘、日志），
+> `DecisionContext` 管**这个决策时点**（业务级、PIT、口径）。二者正交，都保留。
 
 `domain/etf/types.py::DecisionContext` 已经是正确答案，一个字段都不用改，只需要
-**从 ETF 域上提到 `core/`**，并补两个跨度字段（见 4.2）：
+**从 ETF 域上提到 `core/`**，并补一个跨度字段（见 4.2）：
 
 ```python
 @dataclass(frozen=True)
-class RunContext:
-    run_id: str
+class DecisionContext:                   # ← 原名，不改
+    run_id: str                          # 与 core/run_context.py 的 run_id 对齐
     as_of: pd.Timestamp                  # t_info：信息可得时点上界
     decision_time: pd.Timestamp          # t_decide
     execution_time: pd.Timestamp         # t_exec
-    horizon: Horizon                     # 【新增】预测期与调仓间隔，见 4.2
+    horizon: Horizon                     # 【唯一新增字段】见 4.2
     frequency: str = "1d"                # 数据频率 f_data
     calendar: str = "XSHG"               # C10
     mode: Literal["research", "backtest", "paper", "live"] = "research"
@@ -209,6 +222,26 @@ class RunContext:
 **落地后**：`Horizon` 成为一等对象，上表所有 shift 与 lag 都是它的**派生量**，
 并由**一条**架构测试守护而不是六条专项测试。
 
+> **代码验证：`Horizon` 不是发明一个新对象，是把已有字段归拢。** 四条轴里有
+> **三条已经在代码里了**，只是各自为政、谁也不知道谁：
+>
+> | 轴 | 已有实现 | 位置 |
+> |---|---|---|
+> | `rebalance` 调仓间隔 | `rebalance_days: int = 5` | `strategies/config.py::StrategyMeta` |
+> | `predict` 预测期 | `holding_periods: list[str] \| None` | 同上 |
+> | `decide_to_exec` | `execution_lag: int = 1` | `V4Config`、`execute_weights` 参数 |
+> | `data_freq` 数据频率 | 隐含为日频，无字段 | —— |
+>
+> 另有两套**已实现的调仓日程器**可直接复用，不要重写：
+> `backtesting/rebalancing.py`（`RebalancingConfig` / `calculate_rebalancing_trades`
+> / `apply_rebalancing_schedule` / `threshold_rebalance`）与
+> `backtesting/multi_asset.py::RebalanceCalendar`（fixed / threshold / conditional
+> 三种模式 + `get_rebalance_dates`）。
+>
+> 所以 `Horizon` 的落地方式是：**新建一个 dataclass 把这三个字段收进来，
+> `StrategyMeta` 保留原字段并从 `Horizon` 派生**（向后兼容），
+> 日程计算一律委托上面两个已有模块。净新增代码约 40 行。
+
 ```python
 @dataclass(frozen=True)
 class Horizon:
@@ -249,33 +282,70 @@ class Instrument:
 ```
 
 **这些字段不是"配置"，是市场事实**——它们不随策略、模型、求解器改变，符合 §3 判据。
-`backtesting/multi_asset.py` 里硬编码的 `ValidAssetTypes` 与按资产类别分档的成本，
+`backtesting/multi_asset.py` 里硬编码的
+`ValidAssetTypes = ("stock","etf","bond","commodity")` 与按资产类别分档的成本，
 落地后改为查 `Instrument`。
 
-### 4.4 C0' ArtifactRef —— 产物身份与血统
+> **代码验证：一半的字段已经有数据源，不用新建表。**
+> `schemas/contracts/auxiliary.py` 里的 **`stock_info`** 表已注册
+> （`symbol / name / industry / list_date / delist_date / special_name`，
+> 主键 `[symbol, fetch_date]`，按 `fetch_date` 分区——**天然是 as-of 的**）。
+> `Instrument` 的正确落地方式是"**已有 `stock_info` + 交易事实字段**"：
+> 前者从表里读，后者（`multiplier` / `margin_rate` / `shortable` /
+> `settlement` / `price_limit` / `lot_size`）是**按资产类别的常量表**，
+> 不需要新增任何数据同步。涨跌停的逐日事实另有 `limit_up_pool` 表
+> （`factors/defense_event.py` 已在读它），执行层要用直接接。
 
-C1–C11 全是**形状**契约，没有一个回答"这个产物是谁"。现状是每个模块各自发明落盘：
-`factor_batch/store`、`ml.export_weights → ml_data/`、`risk_model` 的
-`manifest.json + spec_hash`、`temp/backtest/`。
+### 4.4 C0' 产物血统 —— 给已有的 manifest 加四个字段
+
+C1–C11 全是**形状**契约，没有一个回答"这个产物是谁"。
+
+> **代码验证：不要新建 `core/artifact.py`。** `core/run_context.py::RunContext`
+> **已经在写 manifest 了**——`write_manifest(category_dir, exit_code, elapsed, extras)`
+> 产出 `manifest.json`，字段为 `run_id / domain / command / started_at /
+> finished_at / exit_code / elapsed_seconds / outputs`，`extras` 可合并任意字段
+> （且已修过"多次调用覆盖"的 Bug C3）；`run_scope` 上下文管理器保证
+> `result.json + report.md + report.html + manifest.json` 四件套落盘；
+> `output_dir()` 已经按 `<category>/<run_id>/` 分目录。
+>
+> **真正的缺口只有两个**，都很小：
+> 1. manifest 里**没有** `code_commit` / `data_vintage` / `spec_hash` / `upstream`
+>    这四个字段——加进 `write_manifest` 即可，约 15 行；
+> 2. **非 CLI 的生产者绕过了它**。`ml/contract.py::save_score_panel` 与
+>    `export_weights` 直接 `panel.to_parquet(path)`，**一个字节的元数据都没写**
+>    ——而按 ADR-0009，这个文件正是 ml 交付给主链的唯一凭据。让它们走
+>    `run_scope` 即可。
+
+现状是每个模块各自发明落盘：`factor_batch/store`、
+`ml.export_weights → ml_data/`（无元数据）、`risk_model` 的
+`manifest.json + spec_hash`（私有一套）、`temp/backtest/`。
 
 结果：半年后拿到一个回测结果，答不出"哪个数据快照 + 哪版因子 + 哪版风险模型 + 哪个
 commit"。而**差异化目标（归因诊断、每日自动出表、能回答尽调数字）恰恰要求产物可追溯**。
 
 ```python
 @dataclass(frozen=True)
-class ArtifactRef:
-    kind: str                        # "factor_panel" | "score_panel" | "risk_model" | "weights" | "execution"
-    artifact_id: str                 # 内容寻址：sha256(payload) 前 16 位
-    spec_hash: str                   # 产生它的配置哈希（C8 的 line_hash 或各 spec 的 hash）
-    code_commit: str                 # git rev-parse HEAD
-    data_vintage: str                # 数据快照日（不是业务日期）
-    as_of: pd.Timestamp              # 业务口径的信息时点
-    upstream: tuple[ArtifactRef, ...] = ()   # 血统链
+# core/run_context.py::RunContext.write_manifest 现有输出
+manifest = {
+    "run_id": ..., "domain": ..., "command": ...,
+    "started_at": ..., "finished_at": ...,
+    "exit_code": ..., "elapsed_seconds": ..., "outputs": [...],
+}
+# ↓ 本设计要加的全部内容，就是下面四行
+manifest |= {
+    "code_commit":  ...,   # git rev-parse HEAD
+    "data_vintage": ...,   # 数据快照日（不是业务日期）
+    "spec_hash":    ...,   # 产生它的配置哈希（C8 的 line_hash 或各 spec 的 hash）
+    "upstream":     [...], # 上游产物的 run_id / spec_hash 列表 → 血统链
+}
 ```
 
-**统一规则**：所有落盘产物的 `manifest.json` 顶层必须是这个结构。`risk_model` 设计
-文档里那份 manifest 已经有 `spec_hash / commit / 数据快照`——它是对的，只是**私有**。
-上提为 C0' 之后，`store.py` 那类薄壳全部共用一套。
+**统一规则**：所有落盘产物的 `manifest.json` 都由 `RunContext.write_manifest` 产出，
+不再各写各的。`risk_model` 设计文档里那份 manifest 已经有
+`spec_hash / commit / 数据快照`——它是对的，只是**私有**；改为调用上面这一处即可。
+
+**改动量**：`write_manifest` 加 4 个字段约 15 行 + `ml/contract.py` 两个函数改走
+`run_scope` 约 10 行。**不新建任何模块。**
 
 ### 4.5 C11 Account —— 只在实盘/持仓态出现
 
@@ -292,6 +362,23 @@ class AccountState:
 **关键约束**：C11 是**运行时状态**，不是配置。回测时它由 `execute_orders` 内部演进
 （初值来自 `AccountSpec`）；实盘时它由券商回报同步。研究态可以完全不出现——这保证
 了推论 1 不会污染现在跑得好好的 180 个策略。
+
+> **代码验证：账户态的零件比初稿估计的多。** 下面每一项都已实现，`execute_orders`
+> 应当**组装**它们而不是重写：
+>
+> | 要什么 | 已有实现 |
+> |---|---|
+> | 现金 + 持仓的逐日演进循环 | `backtesting/multi_asset.py`：`cash` / `holdings: dict[(asset_class, symbol), shares]` / 每日盯市 / `nav_history` / `trade_log` |
+> | 持仓与成交的**类型** | `backtesting/types.py`：`HoldingEntry(code, weight, shares)` / `HoldingSnapshot(date, holdings)` / `TradeRecord(date, code, action, size, price, value)` |
+> | 多空敞口 | `backtesting/position.py`：`gross_exposure_series` / `net_exposure_series` 已算 |
+> | 现金分配（收敞口/仓位指令） | `strategies/risk/cash_allocator.py` |
+> | 最低持仓数（衍复 4000 只下限） | `strategies/risk/min_holdings.py` |
+> | 成交量可行性 | `backtesting/execution.py::check_volume_feasibility` |
+> | 涨跌停逐日事实 | `limit_up_pool` 表（已注册、已有 fetcher） |
+>
+> `HoldingEntry` **同时带 `weight` 和 `shares`** 这一点尤其关键：C6 所谓的
+> "权重与持仓成对"在类型层**已经成立**，缺的只是一个 `validate_positions`
+> 和把它接进执行核心。
 
 ---
 
@@ -377,12 +464,12 @@ class ProductLineSpec:
 ```
 analysis_v2/
 ├── core/                        【Layer 0 契约层】
-│   ├── contracts.py             C1/C3/C6  ← 5 个 validator 扩到 12 个
-│   ├── run_context.py    🆕     C0        ← 上提自 domain/etf/types.py::DecisionContext
-│   ├── artifact.py       🆕     C0'       ← 统一血统头，各模块 manifest 共用
-│   ├── instrument.py     🆕     C9        ← 泛化自 domain/etf/types.py::ETFInstrument
-│   ├── calendar.py       🆕     C10       ← 交易日历（多市场）+ Horizon
-│   └── product_line.py   🆕     C8        ← §5 拍板后落地
+│   ├── contracts.py             C1/C3/C6  ← 5 个 validator 扩到 12 个（扩展）
+│   ├── run_context.py           **已存在** · write_manifest 加 4 个字段（扩展）
+│   ├── decision_context.py 🆕   C0   ← 上提 domain/etf::DecisionContext（原名，纯搬）
+│   ├── instrument.py     🆕     C9   ← ETFInstrument 泛化 + stock_info 表 + 资产类别常量
+│   ├── calendar.py       🆕     C10  ← Horizon 归拢已有字段；日历复用 trading_calendar 表
+│   └── product_line.py   🆕     C8   ← §5 拍板后落地
 │
 ├── data/providers/              【Layer 0】C2  ← mengxi 分支已实现，直接并入
 │
@@ -390,18 +477,27 @@ analysis_v2/
 │   └── risk_model/              【Layer 1】C4  ← §11 裁决落此，mengxi 分支已实现
 │
 ├── backtesting/
-│   ├── portfolio/               【Layer 2】C5 → C6  ← mengxi 分支已实现
-│   ├── account.py        🆕     C11
-│   ├── execution_core.py 🆕     execute_orders（新唯一原语，见 §7）
-│   └── strategy_runner.py       execute_weights 保留为特例薄壳
+│   ├── portfolio/               【Layer 2】C5  ← 主链 OptimizationConstraints 上移并扩展
+│   ├── types.py                 **已存在** · HoldingEntry/Snapshot/TradeRecord 即 C6 持仓侧
+│   ├── rebalancing.py           **已存在** · Horizon 的日程计算全部委托它
+│   ├── account.py        🆕     C11  ← 组装 multi_asset 的现金/持仓循环，不重写
+│   ├── execution_core.py 🆕     execute_orders（见 §7）
+│   └── strategy_runner.py       execute_weights 保留为特例薄壳（签名不动）
 │
 ├── strategies/                  策略唯一家（ADR-0003/0007）+ ETF 策略并入
 ├── ml/platform/                 编排层，不进框架层，原地不动
 └── domain/                      收敛后仅剩 ETF 域特有逻辑（溢价/跟踪误差等）
 ```
 
-**改动性质**：`core/` 新增 5 个契约文件，其余全部是"把已经写好的东西挪到能被看见的
-位置"。真正的新算法是零。
+**改动性质（按代码逐条核过）**：`core/` 真正新增的文件只有 **3 个**
+（`decision_context.py` 纯搬、`instrument.py` 半搬、`calendar.py` 归拢），
+第 4 个 `product_line.py` 等 §5 拍板。初稿写的 `run_context.py` 与 `artifact.py`
+**都不新建**——前者已存在，后者是给前者加字段。
+
+`backtesting/` 侧真正要写的新代码只有 `execute_orders` 的组装逻辑，
+持仓类型、调仓日程、现金分配、成交量校验、涨跌停数据**全部已有**（见 §4.5 表）。
+
+**真正的新算法仍然是零。**
 
 ---
 
@@ -513,10 +609,42 @@ ADR-0009 已经处理过 ml 的定位，本文不重开。**唯一要做的是�
 2. **每个契约在 ADR 里登记唯一落位。**
    → `tests/test_architecture.py::test_contract_single_home`：C0–C11 的每个契约类名
    在 `analysis_v2/` 中只允许有一个定义点。
-3. **新增顶层包必须同时进 `tach.toml`。**
-   → `tests/test_architecture.py::test_all_packages_in_tach`：`analysis_v2/*/` 每个包
-   都必须在 `tach.toml` 有对应 `[[modules]]`。**这条直接堵住 `domain/` 那种漏网**——
-   一个不在分层管辖内的包，怎么 import 都不会报警，于是可以静静长成第二个框架。
+3. **每个包必须进 `tach.toml`。**
+   → `tests/test_architecture.py::test_all_packages_in_tach`：`analysis_v2/*/`
+   每个带 `__init__.py` 的包都必须在 `tach.toml` 有对应 `[[modules]]`。
+
+> **⚠️ 代码验证：漏网的不止 `domain/`，是 6 个包，其中包括 `strategies`。**
+>
+> `tach.toml` 现有 17 条 `[[modules]]`，实际有 22 个包。缺席的是：
+> **`strategies` · `api` · `data_quality` · `domain` · `notify` · `integrations`**。
+> （初稿把 `attribution` 也列进了缺席名单，**那是错的**——它在 tach.toml 第 22 行。）
+>
+> `strategies` 缺席比 `domain` 严重得多：ADR-0003 宣布"策略唯一家"、ADR-0007 宣布
+> "策略的唯一形态"，但这个包的依赖方向**从来没有被 tach 强制过**。守住它的只有
+> `tests/test_architecture.py` 里两条点名测试
+> （`test_backtesting_does_not_import_strategies_or_ml` /
+> `test_strategies_does_not_import_ml`），它们只挡 `ml` 这一个方向。
+>
+> **而且补上去会立刻爆一条真实的循环依赖：**
+>
+> ```
+> analysis_v2/strategies/hybrid_rotation.py:30       from analysis_v2.api.human_picks import ...
+> analysis_v2/strategies/etf_momentum_gated.py:165   from analysis_v2.api import north_money_gate
+> analysis_v2/strategies/etf_momentum_gated.py:175   from analysis_v2.api import _rsrs_gate_signal   ← 还是私有名
+> ```
+> 反过来 `api/` 有 5 处 import `analysis_v2.strategies`。
+> **`strategies ⇄ api` 双向依赖**，而 `tach.toml` 第 2 行赫然写着
+> `forbid_circular_dependencies = true` —— 只是这两个包都没注册，tach 从来没看见过。
+> （`api → cli_commands` 也是一处层级倒置：按 ADR-0006，`api` 是门面，
+> 应该被 `cli_commands` 消费，不是反过来。）
+>
+> **这不是新问题，是老问题第一次被看见。** `tach.toml` 自己的注释里记着一模一样的
+> 先例：2026-07-29 给 `core` 补上 `depends_on` 之后，"立刻暴露出 8 条早就存在、
+> 但从未被报告过的反向依赖"。这次会重演，而且这是好事——**它证明这条机制有用。**
+>
+> **落地方式（保持"少改动"）**：先把 6 个包按现状（照实声明现有出边）加进
+> `tach.toml` 让 `tach check` 变绿，再把 `strategies ⇄ api` 这条循环单独列为一个
+> 待修项。**先让规则可见，再修违规**——不要在同一次改动里既加规则又改代码。
 
 ### ⑥ 预算声明
 
@@ -581,13 +709,74 @@ class Budget:
 
 | 阶段 | 内容 | 验收（可执行） |
 |---|---|---|
-| **F0** 契约上提 | C0 RunContext / C9 Instrument / C10 Calendar+Horizon 从 `domain/etf/` 上提到 `core/`；C0' ArtifactRef 新建 | `pytest tests/core/test_contracts_v2.py`；`domain/etf/` 改为 import `core/` 的类型，`tests/domain/etf/` 保持全绿 |
-| **F1** 治理机制 | 机制⑤⑥：`test_contract_single_home` / `test_all_packages_in_tach` / Budget 声明；`domain` 与 `attribution` 等游离包补进 `tach.toml` | 两条新架构测试通过；`tach check` 绿；`risk_model_layer_design` 文首加裁决指向 |
+| **F0** 契约上提 | ① `DecisionContext` **原名**上提到 `core/decision_context.py`（纯搬）；② `Instrument` = `ETFInstrument` 泛化 + `stock_info` 表 + 资产类别常量表；③ `Horizon` 归拢 `rebalance_days`/`holding_periods`/`execution_lag` 三个已有字段，日程委托 `backtesting/rebalancing.py`；④ `RunContext.write_manifest` 加 4 个字段 + `ml/contract.py` 改走 `run_scope` | `domain/etf/` 改 import `core/` 的类型后 `tests/domain/etf/` 保持全绿；`StrategyMeta` 旧字段行为不变（从 `Horizon` 派生）；任跑一条 CLI，`manifest.json` 里出现 `code_commit`/`data_vintage` |
+| **F1** 治理机制 | 机制⑤⑥：`test_contract_single_home` / `test_all_packages_in_tach` / Budget 声明；**6 个游离包**（`strategies`/`api`/`data_quality`/`domain`/`notify`/`integrations`）按现状补进 `tach.toml` | 两条新架构测试通过；`tach check` 绿；`risk_model_layer_design` 文首加裁决指向。**预期副产物**：`strategies ⇄ api` 循环依赖被 tach 首次报出，单独立项修，不在本阶段改代码 |
 | **F2** 根对象 | §5 拍板后落地 C8；`core/contracts.py` 从 opt-in 改为在边界强制 | 同一份 ScorePanel + 两份 ConstraintSet → 两条产品线，`line_hash` 不同、产物血统可追溯到同一 ScorePanel 的 `ArtifactRef` |
 | **F3** 执行核心 | §7 三步：`execute_orders` + Positions + AccountState | `test_execute_weights_equivalence` 对现有 180 个策略逐值一致（容差 0）；CTA 多空与保证金用例可跑 |
 
 F0+F1 是纯搬运与治理，**不改任何算法，不动任何策略结果**，可以立刻开工且风险接近零。
+按 §13 逐条核对后，F0 的净新增代码约 **120 行**（初稿估计的三分之一），
+其中一半是 `Instrument` 的资产类别常量表——那是数据不是逻辑。
 F2 依赖 §5 拍板。F3 是通往实盘的那一步，也是唯一需要真正新写执行数学的一步。
+
+---
+
+## 13. 逐条代码验证（2026-08-25 复核）
+
+初稿是对着设计文档写的，本节是对着**代码**逐条核过之后的修订记录。
+原则：**凡是代码里已经有的，一律改为扩展，不新建。**
+
+### 13.1 修正表
+
+| # | 初稿的说法 | 代码实况 | 修正 |
+|---|---|---|---|
+| 1 | C0 落 `core/run_context.py::RunContext` | **该文件与该类名已存在**——CLI 运行生命周期对象 | **名字冲突**。上提的类保留原名 `DecisionContext`，落 `core/decision_context.py`。两者职责正交，都保留 |
+| 2 | C0′ 新建 `core/artifact.py`，"各模块自建 manifest" | `RunContext.write_manifest` 已产出 `manifest.json`（8 个字段 + `extras` 合并，已修过覆盖 Bug C3），`run_scope` 已保证四件套落盘 | **不新建**。加 4 个字段（约 15 行）+ 让 `ml/contract.py` 走 `run_scope`（约 10 行） |
+| 3 | C5 ConstraintSet "❌ 全新" | `backtesting/optimization.py::OptimizationConstraints` 已有 5 项：`weight_bounds` / `max_position_count` / `industry_bounds` / `turnover_limit` / `target_volatility` | **是扩展不是新建**。与 `risk_model` 设计 §8.2 的"加 `factor_exposure_bounds` 约 5 行"一致 |
+| 4 | C6 "Positions ❌ 无" | `backtesting/types.py::HoldingEntry(code, weight, shares)` **已同时带权重与股数**；另有 `HoldingSnapshot` / `TradeRecord(date, code, action, size, price, value)` | **类型已在**。"权重与持仓成对"在类型层已成立，缺的只是 `validate_positions` + 接线 |
+| 5 | C10 Horizon "需新建" | 四条轴有三条已在代码里：`StrategyMeta.rebalance_days` / `StrategyMeta.holding_periods` / `V4Config.execution_lag`；另有两套调仓日程器 `backtesting/rebalancing.py` 与 `multi_asset.py::RebalanceCalendar` | **是归拢不是发明**。新 dataclass 收字段，`StrategyMeta` 旧字段从它派生（向后兼容），日程全部委托已有模块。净新增约 40 行 |
+| 6 | C10 "日历已有" | 更准确：`trading_calendar` 是 `schemas/contracts/auxiliary.py` 里的**注册表契约**，`core/date_utils.py::dates_between` 是现成读取口（带 `bdate_range` 兜底） | 复用点写具体，别再"另起一个日历" |
+| 7 | C9 泛化 `ETFInstrument` | 补充：`stock_info` 表已注册（`symbol/name/industry/list_date/delist_date`，主键含 `fetch_date`，**天然 as-of**）；`limit_up_pool` 表也已有 fetcher | `Instrument` = `stock_info` 读出来 + 按资产类别的**常量表**，**不需要新增任何数据同步** |
+| 8 | C11 Account "❌ 全新，multi_asset 有雏形" | 现金/持仓循环、持仓与成交类型、gross/net 敞口、现金分配、最低持仓、成交量校验、涨跌停数据**七项全部已实现**（§4.5 表） | `execute_orders` 是**组装**，不是重写 |
+| 9 | F1"把 `domain` 与 **`attribution`** 等游离包补进 tach" | **`attribution` 在 tach.toml 第 22 行**，初稿写错了 | 真正缺席的是 6 个：`strategies` / `api` / `data_quality` / `domain` / `notify` / `integrations` |
+
+### 13.2 复核时新发现的两件事
+
+**① `analysis_v2.strategies` 不在 `tach.toml` 里。**
+
+比 `domain/` 那条严重得多。ADR-0003 宣布"策略唯一家"、ADR-0007 宣布"策略的唯一
+形态"，而这个包的依赖方向从来没有被 tach 强制过——守住它的只有两条点名的 pytest，
+且只挡 `ml` 一个方向。
+
+**② `strategies ⇄ api` 是一条真实的循环依赖。**
+
+```
+strategies/hybrid_rotation.py:30      from analysis_v2.api.human_picks import ...
+strategies/etf_momentum_gated.py:165  from analysis_v2.api import north_money_gate
+strategies/etf_momentum_gated.py:175  from analysis_v2.api import _rsrs_gate_signal   ← 私有名
+api/ 侧反向 import analysis_v2.strategies 共 5 处
+```
+
+`tach.toml` 第 2 行写着 `forbid_circular_dependencies = true`，但这两个包都没注册，
+所以这条循环从未被报出。另有 `api → cli_commands`，按 ADR-0006 是层级倒置
+（`api` 是门面，应被 `cli_commands` 消费）。
+
+这两件事都不是本设计引入的新问题，而是**老问题第一次被看见**。处理原则：
+**先让规则可见（补 tach 声明按现状写），再单独立项修违规**——不要在同一次改动里
+既加规则又改代码。
+
+### 13.3 复核后的改动量
+
+| 位置 | 初稿估计 | 复核后 | 性质 |
+|---|---|---|---|
+| `core/` 新增文件 | 5 个 | **3 个**（+1 个待 §5 拍板） | `decision_context.py` 纯搬 · `instrument.py` 半搬 · `calendar.py` 归拢 |
+| `core/run_context.py` | 新建 | **扩展 15 行** | 加 4 个 manifest 字段 |
+| `ml/contract.py` | 未提及 | **改 10 行** | 两个落盘函数走 `run_scope` |
+| `backtesting/` 新算法 | `execute_orders` + Positions + Account | **只有 `execute_orders` 的组装逻辑** | 七类零件全部已有 |
+| `optimization.py` | C5 全新 | **加字段** | 与 `risk_model` §8.2 一致 |
+| F0 净新增代码 | ~350 行 | **~120 行**，其中一半是常量表 | —— |
+
+**真正的新算法仍然是零。**
 
 ---
 
