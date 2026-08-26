@@ -67,9 +67,18 @@ class TestShutdownWaitFalse:
 # ═══════════════════════════════════════════════════════════════
 
 
-@pytest.fixture(scope="module")
-def _timeout_test_factors():
-    """注册 6 个测试因子（5 快 + 1 永挂）。"""
+@pytest.fixture
+def _timeout_test_factors(_isolate_factor_registry):
+    """注册 6 个测试因子（5 快 + 1 永挂）。
+
+    必须是 function scope，且显式依赖 conftest.py 的 autouse
+    ``_isolate_factor_registry``：那个 fixture 在每个测试 setup 时都会把
+    FactorRegistry 还原到 session 基线快照（防止全局状态跨测试污染）。
+    之前这里是 module scope，在它注册完之后、测试真正运行前，
+    ``_isolate_factor_registry`` 的 setup 又把注册表整个换成了不含这 6 个
+    测试因子的基线快照——所有 `_tp_tst_*` 因子在测试体里全部变成
+    "Unknown factor"。显式依赖它能保证 restore 先跑完，注册后跑。
+    """
     from analysis_v2.factors.base import FactorBase, FactorRegistry
 
     class _FastFactor(FactorBase):

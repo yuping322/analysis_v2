@@ -29,18 +29,56 @@ def _iter_schema_modules():
         yield path
 
 
+def _is_type_checking_guard(node: ast.If) -> bool:
+    """匹配 ``if TYPE_CHECKING:`` / ``if typing.TYPE_CHECKING:``。"""
+    test = node.test
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
+
+
 def _imported_modules(path: pathlib.Path) -> list[str]:
-    """返回该文件真实 import 的模块名（不含 docstring 里的示例）。"""
+    """返回该文件在模块加载期真正会执行的 import。
+
+    跳过三类不构成循环依赖风险的写法（schemas/ 下随处可见，且都有代码
+    注释说明"延迟 import 保持零依赖"）：
+      - ``if TYPE_CHECKING:`` 块里的 import —— 只给类型检查器看，运行时
+        (TYPE_CHECKING 恒为 False) 从不执行。
+      - 函数体内的 import —— 只在函数被调用时才执行，不在包加载时执行。
+      - ``analysis_v2.schemas`` 包内部的绝对 import（如
+        ``import analysis_v2.schemas.base``）—— 与相对 import 等价的包内
+        引用，不是对 core/data 等外层的反向依赖。
+    """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     mods: list[str] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            mods.extend(a.name for a in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            if node.level:  # 相对 import：包内部，允许
-                continue
-            if node.module:
-                mods.append(node.module)
+
+    def walk(stmts: list[ast.stmt]) -> None:
+        for stmt in stmts:
+            if isinstance(stmt, ast.Import):
+                for alias in stmt.names:
+                    if alias.name == "analysis_v2.schemas" or alias.name.startswith(
+                        "analysis_v2.schemas."
+                    ):
+                        continue
+                    mods.append(alias.name)
+            elif isinstance(stmt, ast.ImportFrom):
+                if stmt.level:  # 相对 import：包内部，允许
+                    continue
+                if stmt.module == "analysis_v2.schemas" or (
+                    stmt.module or ""
+                ).startswith("analysis_v2.schemas."):
+                    continue
+                if stmt.module:
+                    mods.append(stmt.module)
+            elif isinstance(stmt, ast.If):
+                if _is_type_checking_guard(stmt):
+                    continue  # 类型检查专用，运行时不执行
+                walk(stmt.body)
+                walk(stmt.orelse)
+            # FunctionDef/AsyncFunctionDef/ClassDef 的函数体故意不递归：
+            # 里面的 import 是延迟 import，不在加载期执行。
+
+    walk(tree.body)
     return mods
 
 
@@ -65,10 +103,18 @@ class TestSchemasIsZeroDependency:
     def test_only_stdlib_third_party_at_most(self):
         """记录 schemas 当前的外部依赖面，防止悄悄变重。
 
-        契约层应当只用 stdlib（当前仅 dataclasses / __future__）。若将来确有
-        必要引入第三方库，应当是一次显式决策——改这里的白名单，而不是顺手 import。
+        契约层应当只用 stdlib。若将来确有必要引入第三方库，应当是一次显式
+        决策——改这里的白名单，而不是顺手 import（stdlib 本身不受此约束，
+        新增的 stdlib 模块可以直接加进 allowed）。
         """
-        allowed = {"__future__", "dataclasses", "typing"}
+        allowed = {
+            "__future__",
+            "dataclasses",
+            "typing",
+            "datetime",
+            "importlib",
+            "pkgutil",
+        }
         unexpected: list[str] = []
         for path in _iter_schema_modules():
             for mod in _imported_modules(path):

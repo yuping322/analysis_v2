@@ -268,21 +268,21 @@ class TestLayerBoundary:
         )
 
     def test_evaluation_unified_types_back_reference_isolated(self):
-        """唯一剩下的 Layer-1→Layer-2 反向依赖是 batch_engine.compute_factor。
-
-        那是策略信号计算,不是因子实现,有意保留并隔离。
+        """曾经唯一的 Layer-1→Layer-2 反向依赖 batch_engine.compute_factor
+        已随死代码分支 `strategy_config`（FactorSpec 的第三种输入形态）
+        于 2026-08-15 一并删除（无测试覆盖、协议 yaml 无此键，见
+        unified_types.py::FactorSpec 类 docstring）。现在不应再出现
+        任何 factor_batch import。
         """
         text = (
             REPO_ROOT / "analysis_v2" / "evaluation" / "unified_types.py"
         ).read_text(encoding="utf-8")
-        assert (
-            "from analysis_v2.factor_batch.batch_engine import compute_factor" in text
-        )
-        lines = text.splitlines()
-        for i, line in enumerate(lines):
-            if "from analysis_v2.factor_batch.batch_engine" in line:
-                indent = len(line) - len(line.lstrip())
-                assert indent > 0, f"unified_types.py:{i + 1} 不应是模块顶层 import"
+        for i, line in enumerate(text.splitlines(), 1):
+            stripped = line.strip()
+            is_import = stripped.startswith(("import ", "from "))
+            assert not (is_import and "factor_batch" in stripped), (
+                f"unified_types.py:{i} 不应反向依赖 factor_batch: {stripped}"
+            )
 
 
 class TestNoCircularImport:
