@@ -644,6 +644,31 @@ def trim_result(result, count):
     return result
 
 
+def align_risk_factor_panels(
+    factor_panel: pd.DataFrame,
+    risk_factors: dict[str, pd.DataFrame],
+    factor_names: list[str],
+) -> list[pd.DataFrame]:
+    """按 factor_panel 的 index/columns 对齐一组风险因子面板，返回面板列表。
+
+    从 ``evaluation/neutralization.py::NeutralizationPipeline._build_design_matrix``
+    提取到这里（core 是 factors 与 evaluation 唯一的共同依赖，两边都需要同一套
+    对齐口径：中性化和风险模型的"因子暴露"定义不能漂移，见
+    factors/risk_model/factor_returns.py 的设计矩阵构建）。原方法保留，委托本函数。
+    """
+    panels = []
+    for factor_name in factor_names:
+        if factor_name in risk_factors:
+            factor_data = risk_factors[factor_name]
+            aligned = factor_data.reindex(
+                index=factor_panel.index, columns=factor_panel.columns
+            )
+            panels.append(aligned)
+        else:
+            logger.warning(f"风险因子 {factor_name} 不可用")
+    return panels
+
+
 def forward_fill_to_calendar(
     data: pd.DataFrame | pd.Series,
     trading_calendar: pd.DatetimeIndex,

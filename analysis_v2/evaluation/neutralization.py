@@ -18,6 +18,8 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 
+from analysis_v2.core.utils import align_risk_factor_panels
+
 logger = logging.getLogger(__name__)
 
 
@@ -148,21 +150,8 @@ class NeutralizationPipeline:
         risk_factors: dict[str, pd.DataFrame],
         factor_names: list[str],
     ) -> list[pd.DataFrame]:
-        """构建设计矩阵，返回风险因子面板列表"""
-        panels = []
-
-        for factor_name in factor_names:
-            if factor_name in risk_factors:
-                factor_data = risk_factors[factor_name]
-                # 对齐到factor_panel的索引和列
-                aligned = factor_data.reindex(
-                    index=factor_panel.index, columns=factor_panel.columns
-                )
-                panels.append(aligned)
-            else:
-                logger.warning(f"风险因子 {factor_name} 不可用")
-
-        return panels
+        """构建设计矩阵，返回风险因子面板列表。委托 core.utils（唯一实现）。"""
+        return align_risk_factor_panels(factor_panel, risk_factors, factor_names)
 
     def _cross_sectional_neutralize(
         self,

@@ -4,8 +4,11 @@
 
 ⚠ 全流程最容易写错的地方：必须用 **t-1** 的暴露配 **t 日**收益。本模块把
 "取上一日暴露"做成显式的 ``.shift(1)``，并且设计矩阵对齐复用
-``evaluation/neutralization.py::NeutralizationPipeline._build_design_matrix``
-——中性化和风险模型用同一套对齐口径，两者的"因子暴露"定义不会漂移。
+``core/utils.py::align_risk_factor_panels``——中性化
+（evaluation/neutralization.py::NeutralizationPipeline._build_design_matrix
+委托的同一份实现）和风险模型用同一套对齐口径，两者的"因子暴露"定义不会
+漂移。放在 core 是因为 factors 主层不允许依赖 evaluation（tach.toml），
+core 是两边唯一的共同依赖。
 
 权重 = sqrt(市值)（Barra 标准做法）；行业因子的市值加权和被约束为 0
 （保留国家因子时的标准处理，见设计文档 §3.2 共线性处理）。
@@ -18,12 +21,10 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from analysis_v2.evaluation.neutralization import NeutralizationPipeline
+from analysis_v2.core.utils import align_risk_factor_panels
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-
-_ALIGNER = NeutralizationPipeline(steps=[])
 
 
 def _constrained_wls(
@@ -80,9 +81,7 @@ def estimate_factor_returns_panel(
         residuals: date × symbol（回归中未使用的 symbol 为 NaN）。
     """
     factor_names = list(exposure_panels.keys())
-    aligned = _ALIGNER._build_design_matrix(
-        returns_panel, exposure_panels, factor_names
-    )
+    aligned = align_risk_factor_panels(returns_panel, exposure_panels, factor_names)
     # ⚠ 前视闸门：所有暴露面板整体下移一天，第 t 行放的是 t-1 日的值。
     lagged = [panel.shift(1) for panel in aligned]
     cap_lagged = market_cap_panel.reindex(

@@ -25,7 +25,10 @@ dependencies = [
     "pytz>=2024.0",
     "jqdatasdk>=1.9.8",
     "matplotlib",
-    "plotly>=6.7.0",
+    # <7.0.0：plotly 7.0 移除了 scattermapbox（改名 scattermap），backtesting
+    # extra 的 vectorbt（无自身 plotly 上限声明）导入时直接崩，级联炸穿所有
+    # 依赖 vectorbt 的测试收集（CI PR #50 run 32948340441 实测复现）。
+    "plotly>=6.7.0,<7.0.0",
     "scikit-learn>=1.7.2",
     "tushare",
     "akshare>=1.18.60",
@@ -80,13 +83,18 @@ dl = ["torch>=2.0"]
 backtesting = ["vectorbt>=0.25.0"]
 
 # --- Visualization ---
-viz = ["matplotlib>=3.6.0", "plotly>=5.0.0"]
+# plotly 上限与主依赖（第 28 行）保持一致，理由同处。
+viz = ["matplotlib>=3.6.0", "plotly>=6.7.0,<7.0.0"]
 
 # --- Development ---
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
-    "ruff>=0.1.0",
+    # 锁死小版本：scripts/ci/lint_ratchet.sh 的错误计数依赖 ruff 具体规则集，
+    # 未封顶时 CI 每次 `pip install` 装到的最新版可能带来几百条新规则触发的
+    # "新增错误"，与代码质量无关（CI PR #50 run 32948340441 实测：本地
+    # 0.15.8 测出 9316 条，CI 装到的更新版本测出 10095 条）。
+    "ruff>=0.15.8,<0.16.0",
     "mypy>=1.0.0",
     # 没有它，仓库里所有 pd.Series / pd.DataFrame 标注对 mypy 都等于 Any——
     # 而数据/因子链路几乎每个函数都收发 DataFrame，等于类型检查在最需要的
