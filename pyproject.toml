@@ -90,6 +90,12 @@ viz = ["matplotlib>=3.6.0", "plotly>=6.7.0,<7.0.0"]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
+    # pytest.ini_options 里的 "timeout" marker 早就注册了、部分测试也已经
+    # 标了 @pytest.mark.timeout(30)，但这个包从没真正进过依赖列表——marker
+    # 没插件解释就是纯摆设，单测试卡死时没人能拦。见
+    # tests/test_tpe_shutdown.py::TestPhase2IndividualTimeout 那个真实
+    # 卡住过 CI 整个 job（6 小时 timeout 才被 GitHub 强制取消）的案例。
+    "pytest-timeout>=2.3.0",
     # 锁死小版本：scripts/ci/lint_ratchet.sh 的错误计数依赖 ruff 具体规则集，
     # 未封顶时 CI 每次 `pip install` 装到的最新版可能带来几百条新规则触发的
     # "新增错误"，与代码质量无关（CI PR #50 run 32948340441 实测：本地
