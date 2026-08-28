@@ -1463,7 +1463,7 @@ class SessionDataSource:
                 return
 
         if not df.empty:
-            df = df.rename(columns={"ts_code": "symbol"})
+            df = df.rename(columns={"index_code": "symbol"})
             for sym, grp in df.groupby("symbol", sort=False):
                 processed = grp.reset_index(drop=True).set_index(
                     pd.to_datetime(grp["date"])

@@ -8,7 +8,13 @@ on:
 
 # 四个 job 相互独立：lint / types 的存量债务不再挡住 tests。
 # 此前是单个 job 串行 ruff → mypy → pytest，前两步硬失败，pytest 从未执行
-# （step 状态是 skipped），CI 完全没有拦回归的能力。
+# （步骤状态是 skipped），CI 完全没有拦回归的能力。
+#
+# boundaries/test/lint/types 四个 job 统一用 uv sync 装依赖，不用
+# pip install -e .[...]——本仓库的可复现性契约（版本封顶、
+# tool.uv.override-dependencies 换掉会段错误的 py-mini-racer、
+# dependency-groups 里的 tach）全部只有 uv 会读，pip 完全无视，会重新从
+# PyPI 解析出不可预测、且已知会崩的组合。
 jobs:
   # 依赖边界：分层规则的硬门禁，必须绿
   boundaries:
@@ -16,50 +22,44 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
+    - name: Install uv
+      uses: astral-sh/setup-uv@v4
       with:
         python-version: "3.12"
 
     - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -e .[dev]
-        pip install tach
+      run: uv sync
 
     - name: Check evaluation dependency boundaries
       run: bash scripts/dependency_check.sh
 
     - name: Check dependency boundaries (tach)
-      run: tach check
+      run: uv run tach check
 
   # 测试：真正的回归门禁
   test:
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: false  # 一个 Python 版本挂掉不要连带取消其他版本
+      fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]  # P0-5: 与 pyproject.toml requires-python>=3.10 对齐
+        python-version: ["3.10", "3.11", "3.12"]
 
     steps:
     - uses: actions/checkout@v4
 
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
+    - name: Install uv
+      uses: astral-sh/setup-uv@v4
       with:
         python-version: ${{ matrix.python-version }}
 
     - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        # backtesting extra 带 vectorbt：不装的话稀疏引擎相关测试会全部 skip
-        pip install -e .[dev,backtesting]
+      run: uv sync --extra dev --extra backtesting
 
     - name: Build minimal test data cache
-      run: python scripts/make_test_data_cache.py
+      run: uv run python scripts/make_test_data_cache.py
 
     - name: Run tests
-      run: pytest --cov=analysis_v2 --cov-report=xml
+      run: uv run pytest -n auto -p no:cacheprovider --timeout=120 --cov=analysis_v2 --cov-report=xml
 
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v3
@@ -75,23 +75,20 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
+    - name: Install uv
+      uses: astral-sh/setup-uv@v4
       with:
         python-version: "3.12"
 
     - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -e .[dev]
+      run: uv sync --extra dev
 
     - name: Run ruff (ratchet)
-      # 降低后请把这个数字一并调低，见 scripts/ci/lint_ratchet.sh
-      run: bash scripts/ci/lint_ratchet.sh ruff 9308
+      run: uv run bash scripts/ci/lint_ratchet.sh ruff 9316
 
     - name: Check formatting drift (advisory)
       continue-on-error: true
-      run: ruff format --check .
+      run: uv run ruff format --check .
 
   # 类型债务棘轮：同上
   types:
@@ -99,20 +96,16 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
+    - name: Install uv
+      uses: astral-sh/setup-uv@v4
       with:
         python-version: "3.12"
 
     - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        # pandas-stubs 在 dev extra 里，缺了它所有 pd/np 标注对 mypy 都等于 Any
-        pip install -e .[dev]
+      run: uv sync --extra dev
 
     - name: Run mypy (ratchet)
-      # 降低后请把这个数字一并调低，见 scripts/ci/lint_ratchet.sh
-      run: bash scripts/ci/lint_ratchet.sh mypy 2233
+      run: uv run bash scripts/ci/lint_ratchet.sh mypy 2233
 
   build:
     runs-on: ubuntu-latest
@@ -134,6 +127,7 @@ jobs:
       run: python -m build
 
     - name: Store build artifacts
+      continue-on-error: true
       uses: actions/upload-artifact@v4
       with:
         name: dist

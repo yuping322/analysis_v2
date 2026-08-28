@@ -131,19 +131,27 @@ class TestGetDimensionFactors:
             assert c in synthetic_factor_df.columns
 
     def test_without_catalog_uses_keywords(self, synthetic_factor_df):
-        """无 catalog 时使用关键词匹配。"""
-        # synthetic 因子名是 factor_0..9, 不匹配任何关键词
-        # 所以应该 fallback 到 numeric columns
+        """无 catalog 且无关键词匹配时返回空列表（不再回退到全部数值列）。
+
+        synthetic 因子名是 factor_0..9，不匹配任何关键词，也不会被
+        assign_dimensions() 映射到任何维度。get_dimension_factors() 对此
+        故意不再 fallback 到"全部数值列"——见生产代码里的注释
+        "No match found — skip this dimension instead of polluting with all
+        columns / Previously returned all numeric columns, which caused
+        dimensions with zero mapped factors to use every available factor
+        (creating false signals)"，这是 db6b7c9 引入的既有修复，本测试之前的
+        断言（>= 1）和这条修复本身在同一个 PR 里就已经互相矛盾。
+        """
         cols = hist_mod.get_dimension_factors(synthetic_factor_df, "进攻Alpha(Alpha)")
-        assert len(cols) >= 1
+        assert cols == []
 
     def test_catalog_no_match_fallsback(self, synthetic_factor_df):
-        """catalog 中无匹配时回退到关键词。"""
+        """catalog 为空、关键词也无匹配时同样返回空列表，不污染维度。"""
         empty_cat = pd.DataFrame(columns=["dimension", "factor", "category"])
         cols = hist_mod.get_dimension_factors(
             synthetic_factor_df, "防御底仓(Defense)", empty_cat
         )
-        assert len(cols) >= 1
+        assert cols == []
 
     def test_all_factors_unavailable(self):
         """DataFrame 无匹配列时返回 numeric cols fallback。"""
@@ -245,10 +253,24 @@ class TestMain:
     """main() 端到端验证."""
 
     def test_main_creates_output_files(
-        self, temp_factor_data_dir, temp_output_dir, monkeypatch
+        self,
+        temp_factor_data_dir,
+        temp_output_dir,
+        synthetic_factor_catalog,
+        monkeypatch,
     ):
         output = str(temp_output_dir / "output")
         os.makedirs(output, exist_ok=True)
+
+        # get_dimension_factors() 故意不再 fallback 到"全部数值列"（见
+        # TestGetDimensionFactors 的说明），所以 synthetic 的 factor_0..9
+        # 必须靠 catalog 才能匹配到任何维度——main() 内部 load_factor_catalog()
+        # 读的是硬编码的仓库路径，测试沙箱里没有那个文件，这里注入合成 catalog
+        # 让 Step 2/3 有真实数据可算，否则 main() 会在"没有计算出任何 alpha"
+        # 分支提前 return，不写任何输出文件。
+        monkeypatch.setattr(
+            hist_mod, "load_factor_catalog", lambda: synthetic_factor_catalog
+        )
 
         test_args = [
             "historical_dim_alpha_v2.py",
@@ -279,10 +301,20 @@ class TestMain:
             assert os.path.exists(fpath), f"缺少输出文件: {fpath}"
 
     def test_main_with_file_group(
-        self, temp_file_group_dir, temp_output_dir, monkeypatch
+        self,
+        temp_file_group_dir,
+        temp_output_dir,
+        synthetic_factor_catalog,
+        monkeypatch,
     ):
         output = str(temp_output_dir / "output")
         os.makedirs(output, exist_ok=True)
+
+        # 同 test_main_creates_output_files：注入合成 catalog，否则 factor_0..9
+        # 匹配不到任何维度，main() 会提前 return，不写输出文件。
+        monkeypatch.setattr(
+            hist_mod, "load_factor_catalog", lambda: synthetic_factor_catalog
+        )
 
         test_args = [
             "historical_dim_alpha_v2.py",
@@ -462,7 +494,7 @@ class TestDataIntegrity:
         df = pd.DataFrame(
             {
                 "f_99pct_nan": [np.nan] * 99 + [1.0],
-                "f_70pct_nan": [np.nan] * 7 + [1.0, 2.0, 3.0],
+                "f_70pct_nan": [np.nan] * 70 + [1.0] * 30,
             }
         )
         assert df["f_99pct_nan"].isna().mean() == 0.99

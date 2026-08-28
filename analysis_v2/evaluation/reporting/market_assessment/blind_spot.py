@@ -65,8 +65,15 @@ def validate() -> dict:
     # Market regime distribution check
     logger.info("\n市场状态分布 (regime):")
     alpha_file = INPUT_DIR / "merged_daily_alpha.csv"
-    alpha = pd.read_csv(alpha_file, parse_dates=["date"], nrows=0)
-    logger.info("  merged_daily_alpha.csv: %d dims available", len(alpha.columns) - 1)
+    if alpha_file.exists():
+        alpha = pd.read_csv(alpha_file, parse_dates=["date"], nrows=0)
+        logger.info(
+            "  merged_daily_alpha.csv: %d dims available", len(alpha.columns) - 1
+        )
+    else:
+        logger.warning(
+            "merged_daily_alpha.csv not found. Run scripts/validate_blind_spots.py first."
+        )
 
     if not result:
         logger.warning("  blind_spot: empty result (input data may not exist)")

@@ -25,7 +25,10 @@ dependencies = [
     "pytz>=2024.0",
     "jqdatasdk>=1.9.8",
     "matplotlib",
-    "plotly>=6.7.0",
+    # <7.0.0：plotly 7.0 移除了 scattermapbox（改名 scattermap），backtesting
+    # extra 的 vectorbt（无自身 plotly 上限声明）导入时直接崩，级联炸穿所有
+    # 依赖 vectorbt 的测试收集（CI PR #50 run 32948340441 实测复现）。
+    "plotly>=6.7.0,<7.0.0",
     "scikit-learn>=1.7.2",
     "tushare",
     "akshare>=1.18.60",
@@ -38,6 +41,8 @@ dependencies = [
     "pyqlib>=0.9.7 ; python_full_version < '3.13'",
     "msgpack>=1.0.0",
     "httpx>=0.27.0",
+    "cvxpy>=1.4",
+    "osqp>=0.6",
 ]
 
 [project.scripts]
@@ -67,17 +72,35 @@ ml = [
 ]
 performance = ["numba>=0.58.0"]
 
+# --- Deep learning (T8, 可控引入) ---
+# 与上面 ml extra 里的树模型不同：DL 不是核心链路的必需品，不装 torch 时
+# 系统应当完整可用（只是少一类模型）。未装 torch 时请求 NN 模型抛
+# analysis_v2.core.exceptions.ModelBackendUnavailable，不静默换成其他模型
+# ——见 docs/plans/backend_tasks/T8_deep_learning.md §3.1。
+dl = ["torch>=2.0"]
+
 # --- Backtesting ---
 backtesting = ["vectorbt>=0.25.0"]
 
 # --- Visualization ---
-viz = ["matplotlib>=3.6.0", "plotly>=5.0.0"]
+# plotly 上限与主依赖（第 28 行）保持一致，理由同处。
+viz = ["matplotlib>=3.6.0", "plotly>=6.7.0,<7.0.0"]
 
 # --- Development ---
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
-    "ruff>=0.1.0",
+    # pytest.ini_options 里的 "timeout" marker 早就注册了、部分测试也已经
+    # 标了 @pytest.mark.timeout(30)，但这个包从没真正进过依赖列表——marker
+    # 没插件解释就是纯摆设，单测试卡死时没人能拦。见
+    # tests/test_tpe_shutdown.py::TestPhase2IndividualTimeout 那个真实
+    # 卡住过 CI 整个 job（6 小时 timeout 才被 GitHub 强制取消）的案例。
+    "pytest-timeout>=2.3.0",
+    # 锁死小版本：scripts/ci/lint_ratchet.sh 的错误计数依赖 ruff 具体规则集，
+    # 未封顶时 CI 每次 `pip install` 装到的最新版可能带来几百条新规则触发的
+    # "新增错误"，与代码质量无关（CI PR #50 run 32948340441 实测：本地
+    # 0.15.8 测出 9316 条，CI 装到的更新版本测出 10095 条）。
+    "ruff>=0.15.8,<0.16.0",
     "mypy>=1.0.0",
     # 没有它，仓库里所有 pd.Series / pd.DataFrame 标注对 mypy 都等于 Any——
     # 而数据/因子链路几乎每个函数都收发 DataFrame，等于类型检查在最需要的
@@ -212,6 +235,10 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401", "E402", "PLC0415"]
+# T6 风险模型：X/y/C/B 等大写是回归/矩阵数理惯用记号（同 N806 的既有豁免理由），
+# .stack() 是构造 (date, symbol) MultiIndex 长表的标准写法，melt 做不到同等语义。
+"analysis_v2/factors/risk_model/factor_returns.py" = ["N803"]
+"analysis_v2/factors/risk_model/exposures.py" = ["PD013"]
 # 因子挂载审计测试 — subprocess 隔离 + AST 扫描机制本身需要：
 #   S603 (subprocess.run) / EM102 + TRY003 (raise with f-string) /
 #   C901 (函数复杂度高) / B007 / N806 / S603

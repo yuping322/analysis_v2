@@ -35,7 +35,8 @@ def mark_oscillators_deprecated() -> dict[str, int]:
     """Sweep FactorRegistry, 把 OSCILLATOR_FACTOR_NAMES 全部标 deprecated。
 
     这是兜底机制 — 解决 3 类无法用 class 属性覆盖的情况:
-      1. technical_talib.py 里 TA-Lib 包装函数动态注册 (MFI14 / WILLR14 / CCI5 / rsi_6 / rsi_14)
+      1. technical_talib.py 里 TA-Lib 包装函数动态注册
+         (talib_MFI_14 / talib_WILLR_14 / talib_CCI_20 / rsi_6 / rsi_14)
       2. kdj_kdj_k/d/j 等通过 alias 机制注册的子指标
       3. docstring 干扰类属性正则匹配的 (e.g. McClellanOscillatorFactor)
 

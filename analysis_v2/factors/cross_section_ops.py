@@ -141,7 +141,7 @@ def rolling_corr(
     Computes corr(a_col, b_col) over a rolling window per column (instrument).
     Both a, b should have same index/columns.
     """
-    return a.T.rolling(window).corr(b.T).T
+    return a.rolling(window).corr(b)
 
 
 def rolling_std(p: pd.DataFrame, window: int = 60, ddof: int = 0) -> pd.DataFrame:

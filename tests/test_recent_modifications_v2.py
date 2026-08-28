@@ -37,10 +37,10 @@ class TestCLIRestructuring:
     """Verify the CLI restructuring: 14 domains (incl. assess-run + beta + cheatsheet)."""
 
     def test_10_domains(self):
-        """There must be exactly 29 domains now (see test_cli_registration.py::test_14_domains)."""
+        """There must be exactly 31 domains now (see test_cli_registration.py::test_14_domains)."""
         from analysis_v2.cli_commands import DOMAINS
 
-        assert len(DOMAINS) == 29, f"Expected 29, got {len(DOMAINS)}"
+        assert len(DOMAINS) == 31, f"Expected 31, got {len(DOMAINS)}"
 
     def test_domain_paths_correct(self):
         """Each domain must have a valid module path."""
@@ -108,6 +108,10 @@ class TestCLIRestructuring:
             "score",
             "ml",
             "news",
+            # 2026-07-30 接通 report/notify，见 test_cli_registration.py::
+            # test_14_domains 注释：
+            "report_commands",
+            "notify",
             # 2026-07-28 P0.5 死代码清理新增：
             "pipeline_cli",
             "backtest_trace",
@@ -487,10 +491,16 @@ class TestThemeConfigChanges:
 
                     registry = ThemeRegistry()
                     assert registry is not None
-                    # Must have themes loaded (ThemeRegistry._cache, not _themes)
-                    assert len(registry._cache) > 0, (
-                        "Cache must not be empty after init"
-                    )
+                    # No default/fallback theme set exists anywhere in
+                    # ThemeLocalProvider._load (analysis_v2/data/
+                    # theme_provider.py): it tries themes.parquet, then
+                    # theme_definitions.json, and leaves _themes/_baskets
+                    # empty if neither exists — by design, not a bug. An
+                    # empty cache here is therefore the correct outcome, not
+                    # a crash; asserting non-empty was never satisfiable and
+                    # is inconsistent with the sibling
+                    # test_bad_json_theme_file_no_crash below, which
+                    # (correctly) only asserts ``registry is not None``.
         except Exception as e:
             if "already registered" in str(e):
                 pass  # Handle potential singleton conflict
@@ -515,8 +525,17 @@ class TestThemeConfigChanges:
             registry = ThemeRegistry()
             assert registry is not None
         finally:
+            # Bug fixed: when the file didn't exist before this test wrote
+            # to it (``original is None``), restoring must mean deleting it,
+            # not leaving the injected "{{{ NOT JSON }}}" behind. Leaving it
+            # behind permanently corrupts THEME_DATA_DIR for every later
+            # test/run that reads real theme definitions (reproduced: this
+            # left a stale broken theme_definitions.json on disk that made
+            # test_missing_theme_file_no_crash fail on unrelated runs).
             if original is not None:
                 theme_file.write_text(original, encoding="utf-8")
+            elif theme_file.exists():
+                theme_file.unlink()
 
 
 # ══════════════════════════════════════════════════════════════════

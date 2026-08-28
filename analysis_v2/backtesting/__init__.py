@@ -39,11 +39,19 @@ from analysis_v2.backtesting.analyzer import (
     optimize_weights,
 )
 from analysis_v2.backtesting.attribution import (
+    AttributionPeriod,
     BrinsonAttribution,
     FactorAttribution,
+    MultiPeriodAttribution,
     brinson_attribution,
+    compute_multi_period_attribution,
     compute_sector_weights_from_holdings,
+    decompose_excess_period,
     factor_attribution,
+    link_multi_period_attribution,
+)
+from analysis_v2.backtesting.attribution_report import (
+    generate_multi_period_attribution_report,
 )
 from analysis_v2.backtesting.comparison import (
     BatchResult,
@@ -51,7 +59,15 @@ from analysis_v2.backtesting.comparison import (
     run_batch_backtest,
     strategies_to_dataframe,
 )
-from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts, apply_costs
+from analysis_v2.backtesting.cost_model import (
+    DEFAULT_COSTS,
+    CostBreakdown,
+    LiquidityAwareCosts,
+    TradingCosts,
+    apply_costs,
+    apply_costs_detailed,
+    compute_adv20,
+)
 from analysis_v2.backtesting.data_prep import (
     align_data,
     extract_close_from_ohlcv,
@@ -61,6 +77,7 @@ from analysis_v2.backtesting.data_prep import (
 from analysis_v2.backtesting.engine import single_factor_backtest
 from analysis_v2.backtesting.execution import (
     ExecutionConfig,
+    apply_tradability_mask,
     check_volume_feasibility,
 )
 from analysis_v2.backtesting.factor_strategy import (
@@ -75,6 +92,10 @@ from analysis_v2.backtesting.factor_timing import (
     evaluate_timing_improvement,
     momentum_aware_weights,
     rolling_ic_weights,
+)
+from analysis_v2.backtesting.holdings_diagnostics import (
+    HoldingsDiagnostics,
+    compute_holdings_diagnostics,
 )
 from analysis_v2.backtesting.market_impact import (
     estimate_market_impact,
@@ -248,8 +269,12 @@ from analysis_v2.indicators.price_limit import (
 __all__ = [
     # Cost model (shared defaults across all engines)
     "DEFAULT_COSTS",
+    "CostBreakdown",
+    "LiquidityAwareCosts",
     "TradingCosts",
     "apply_costs",
+    "apply_costs_detailed",
+    "compute_adv20",
     "run_unified_backtest",
     "run_strategy_backtest",
     "StrategyBacktest",
@@ -270,6 +295,7 @@ __all__ = [
     "BatchResult",
     "BenchmarkComparison",
     # Attribution
+    "AttributionPeriod",
     "BrinsonAttribution",
     "DirectSignalGenerator",
     "EqualWeightAllocator",
@@ -278,6 +304,8 @@ __all__ = [
     "FactorAttribution",
     "FactorStrategyBacktest",
     "FactorStrategyConfig",
+    "HoldingsDiagnostics",
+    "MultiPeriodAttribution",
     # Shared types
     "FactorQualitySummary",
     "HoldingEntry",
@@ -326,6 +354,7 @@ __all__ = [
     "analyze_sparse_backtest",
     "analyze_trades",
     "apply_rebalancing_schedule",
+    "apply_tradability_mask",
     "black_litterman_optimization",
     "bootstrap_annual_return_ci",
     "bootstrap_sharpe_ci",
@@ -363,9 +392,11 @@ __all__ = [
     "compute_absolute_drawdown",
     "compute_drawdown",
     "compute_efficient_frontier",
+    "compute_holdings_diagnostics",
     "compute_holdings_snapshot",
     "compute_max_absolute_drawdown",
     "compute_max_drawdown",
+    "compute_multi_period_attribution",
     "compute_recovery_time",
     "compute_sector_weights_from_holdings",
     "compute_volatility_adjusted_position",
@@ -374,6 +405,7 @@ __all__ = [
     "convert_stock_code",
     "csv_signal_backtest",
     "daily_hold_backtest",
+    "decompose_excess_period",
     "decompose_risk",
     "decompose_signal_timing",
     "equal_weights",
@@ -383,11 +415,13 @@ __all__ = [
     "extract_close_from_ohlcv",
     "factor_attribution",
     "factor_risk_decomposition",
+    "generate_multi_period_attribution_report",
     "identify_stock_type",
     "inverse_covariance_weights",
     "inverse_volatility_weights",
     "kelly_criterion",
     "ledoit_wolf_shrinkage",
+    "link_multi_period_attribution",
     "mean_variance_optimization",
     "monte_carlo_var",
     "multi_factor_backtest",

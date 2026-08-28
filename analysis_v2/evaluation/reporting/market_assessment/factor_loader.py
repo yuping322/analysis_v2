@@ -1341,13 +1341,16 @@ def _load_ohlcv_for_dates(
     # 走 FactorCache.load_market_panel（统一入口，避免遍历 date= 分区）
     from analysis_v2.core import FactorCache
 
-    cache = FactorCache()
+    cache = FactorCache(cache_dir=cache_dir)
     start = min(dates) if dates else "2020-01-01"
     end = max(dates) if dates else pd.Timestamp.now().strftime("%Y-%m-%d")
     ohlcv = cache.load_market_panel(
         start,
         end,
         columns=["open", "high", "low", "close", "pre_close", "volume", "amount"],
+        # 本函数是「抢救稀疏 OHLCV」的兜底路径，不套用 load_market_panel
+        # 面向全市场面板的 500 只最低广度过滤。
+        min_symbols=1,
     )
     if not ohlcv or "close" not in ohlcv:
         return pd.DataFrame()
@@ -1620,7 +1623,7 @@ def _compute_missing_factor_panels(
     # 走 FactorCache.load_market_panel
     from analysis_v2.core import FactorCache
 
-    cache = FactorCache()
+    cache = FactorCache(cache_dir=cache_dir)
     all_date_strs = sorted(all_date_strs)
     start = all_date_strs[0] if all_date_strs else "2020-01-01"
     end = (
@@ -1630,6 +1633,9 @@ def _compute_missing_factor_panels(
         start,
         end,
         columns=["open", "high", "low", "close", "pre_close", "volume", "amount"],
+        # 这里是从原始 OHLCV 兜底计算基本因子，目的就是抢救稀疏/窄口径数据，
+        # 不套用 load_market_panel 面向全市场面板的 500 只最低广度过滤。
+        min_symbols=1,
     )
     if not ohlcv or "close" not in ohlcv:
         logger.warning(
@@ -1783,6 +1789,9 @@ def _build_factor_panels(
 
     回退: 如果 unstack 因重复索引失败，降级到原 pivot_table 方式。
     """
+    if raw.empty or "date" not in raw.columns or "symbol" not in raw.columns:
+        return {}
+
     if factor_cols is None:
         factor_cols = [c for c in raw.columns if c not in ("date", "symbol")]
     else:
@@ -1802,7 +1811,10 @@ def _build_factor_panels(
         indexed = raw.set_index(["date", "symbol"])
         for col in factor_cols:
             try:
-                panel = indexed[col].unstack("symbol")
+                series = indexed[col]
+                if not pd.api.types.is_numeric_dtype(series):
+                    series = pd.to_numeric(series, errors="coerce")
+                panel = series.unstack("symbol")
                 panel = panel.sort_index()
                 panels[col] = panel
             except (ValueError, TypeError, KeyError) as _e:

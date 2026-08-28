@@ -48,6 +48,12 @@ FROZEN_META_FIELDS = frozenset(
         "top_k",
         "rebalance_days",
         "min_factors_required",
+        # T3 (2026-08-21) — declared foundation revision, see
+        # docs/plans/backend_tasks/T3_constraint_set.md and
+        # docs/tasks/add_strategy.md. Optional (default None); does not
+        # touch the sealed P0 declarative shell or the compile/execute/
+        # compare seam — it is inert metadata until a T4 consumer reads it.
+        "constraints",
     }
 )
 
@@ -70,7 +76,23 @@ def test_strategy_meta_fields_frozen() -> None:
 # ── 2. Compose op set ───────────────────────────────────────────────────
 
 FROZEN_COMPOSE_OPS = frozenset(
-    {"equal", "ic_weighted", "ir_weighted", "rolling_ic", "risk_parity", "inverse_vol"}
+    {
+        "equal",
+        "ic_weighted",
+        "ir_weighted",
+        "rolling_ic",
+        "risk_parity",
+        "inverse_vol",
+        # T9 (docs/plans/backend_tasks/T9_fusion_ops.md, 2026-08-21): fusion
+        # ops requested by 龙旗/鸣石/诚奇 profiles — corr-penalized IC
+        # weighting, return/drawdown-ratio weighting, and two decorators
+        # (weight cap, decay-tier gating) also registered by name so
+        # ``resolve_compose_op`` resolves them directly.
+        "corr_penalized",
+        "return_drawdown_ratio",
+        "cap_weights",
+        "decay_gated",
+    }
 )
 
 

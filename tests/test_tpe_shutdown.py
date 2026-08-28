@@ -19,9 +19,18 @@ from analysis_v2.factor_batch import BatchConfig, BatchResult
 from analysis_v2.data.context import DataSourceContext
 
 
+# 有限但足够长：验证的是"调用方不等它"（shutdown(wait=False) 立即返回），
+# 不是"它真的永不停"。真无限循环（while True）会在整个 pytest 进程退出时
+# 卡死——concurrent.futures.thread 模块注册了 atexit 钩子，无论 shutdown
+# 传的是 wait=True 还是 wait=False，都会在解释器退出前 join 每一个曾经
+# 创建过的 worker 线程；线程若真的永不返回，这个 join 就永远等不到，整个
+# CI job 会卡到平台默认的 6 小时超时才被强制杀掉（已实测复现）。有限时长
+# 保证测试跑完后线程终会自然退出，join 不会真的等待。
+_HANG_DURATION_S = 20
+
+
 def _hanging_worker(*_a, **_kw):
-    while True:
-        time.sleep(10)
+    time.sleep(_HANG_DURATION_S)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -67,9 +76,18 @@ class TestShutdownWaitFalse:
 # ═══════════════════════════════════════════════════════════════
 
 
-@pytest.fixture(scope="module")
-def _timeout_test_factors():
-    """注册 6 个测试因子（5 快 + 1 永挂）。"""
+@pytest.fixture
+def _timeout_test_factors(_isolate_factor_registry):
+    """注册 6 个测试因子（5 快 + 1 永挂）。
+
+    必须是 function scope，且显式依赖 conftest.py 的 autouse
+    ``_isolate_factor_registry``：那个 fixture 在每个测试 setup 时都会把
+    FactorRegistry 还原到 session 基线快照（防止全局状态跨测试污染）。
+    之前这里是 module scope，在它注册完之后、测试真正运行前，
+    ``_isolate_factor_registry`` 的 setup 又把注册表整个换成了不含这 6 个
+    测试因子的基线快照——所有 `_tp_tst_*` 因子在测试体里全部变成
+    "Unknown factor"。显式依赖它能保证 restore 先跑完，注册后跑。
+    """
     from analysis_v2.factors.base import FactorBase, FactorRegistry
 
     class _FastFactor(FactorBase):
@@ -82,8 +100,8 @@ def _timeout_test_factors():
         category = "test_tpe"
 
         def compute(self, symbol, end_date=None, count=None, **_):
-            while True:
-                time.sleep(10)
+            # 有限时长，理由见文件顶部 _HANG_DURATION_S 的说明。
+            time.sleep(_HANG_DURATION_S)
 
     names: list[str] = []
     for i in range(5):
@@ -244,11 +262,16 @@ class TestPhase2IndividualTimeout:
             self._make_env()
         )
 
-        def _mock_md(*_a, **kw):
-            fg_name = kw.get("fg_name", "")
+        def _mock_md(*args, **kw):
+            # fg_name 是 _phase2_multi_date 的第 3 个位置参数
+            # （config, fg_factors, fg_name, ...），_run_one_group 按位置传，
+            # 不是关键字——kw.get("fg_name") 从来读不到，一直落回默认空串，
+            # 导致 slow_group 也被当成瞬间返回，这个 mock 从没真的模拟出
+            # "一快一慢"，两组谁先被判定 done 全凭线程调度运气。
+            fg_name = kw.get("fg_name") or (args[2] if len(args) > 2 else "")
             if fg_name == "slow_group":
-                while True:
-                    time.sleep(10)
+                # 有限时长，理由见文件顶部 _HANG_DURATION_S 的说明。
+                time.sleep(_HANG_DURATION_S)
             return (1, 0)
 
         call_count = [0]
@@ -262,7 +285,20 @@ class TestPhase2IndividualTimeout:
             )
 
         with (
-            patch("analysis_v2.factor_batch.pipeline._phase2_multi_date", _mock_md),
+            # patch 目标必须是 _phase_compute 自己的模块全局，不是
+            # pipeline 那份 re-export（`from ._phase_compute import
+            # _phase2_multi_date as _phase2_multi_date`）——_run_one_group
+            # 是在 _phase_compute.py 里定义并直接引用同模块全局的
+            # _phase2_multi_date，patch pipeline 那份只改了 pipeline 自己
+            # 的名字绑定，_phase_compute 内部调用的还是真实、未打桩的实现，
+            # 导致 fast_group 也要走真实（更慢的）数据加载，在 mock 的 3s
+            # 硬编码窗口内完不成，跟 slow_group 一起被判超时取消——这个测试
+            # 从写出来就没真的验证过它声称要测的东西（"fast_group 不被
+            # slow_group 拖累"），因为此前 wait=True 的 bug 让它每次都卡死，
+            # 从没机会跑到这条断言。
+            patch(
+                "analysis_v2.factor_batch._phase_compute._phase2_multi_date", _mock_md
+            ),
             patch("analysis_v2.factor_batch._phase_compute.fut_wait", _mock_fut_wait),
         ):
             _phase2_individual(
@@ -329,8 +365,14 @@ class TestPhase2IndividualTimeout:
                 pass  # KeyboardInterrupt 是预期行为，捕获掉
 
         assert len(shutdown_kwargs_list) >= 1
+        # 断言写反过：本测试自己的 docstring 和同文件
+        # test_keyboard_interrupt_handler_logic 的参照实现都是
+        # shutdown(wait=False)——is True 会在 wait=False 是正确行为时把
+        # 测试判红，是断言本身的 bug（正好被 _phase_compute.py 里同一处的
+        # wait=True 生产 bug "抵消"过，两个 bug 互相掩盖，改一个必须跟着
+        # 改另一个）。
         for kw in shutdown_kwargs_list:
-            assert kw.get("wait") is True
+            assert kw.get("wait") is False
 
 
 # ═══════════════════════════════════════════════════════════════

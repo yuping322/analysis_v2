@@ -197,6 +197,7 @@ class AdjustedProfitPerShareFactor(FactorBase):
                 "deducted_net_profit",
                 "扣非净利润",
                 "净利润(扣除非经常性损益)",
+                "adjusted_net_profit",
             ],
         )
         if adjusted is None:
@@ -859,7 +860,8 @@ class FinancingCashGrowthRateFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         ctx = get_or_create_ctx(
             _ctx,
@@ -871,34 +873,15 @@ class FinancingCashGrowthRateFactor(FactorBase):
             include_financial=True,
             **kwargs,
         )
-        fcf_ttm_factor = FactorRegistry.get("net_finance_cash_flow_ttm")
-        result_df = fcf_ttm_factor.compute_batch(
-            symbols, end_date=end_date, _ctx=ctx, **kwargs
-        )
-        daily = ctx.daily
-        dates = pd.to_datetime(daily["date"])
-        syms = daily["symbol"].to_numpy()
-        out = {}
-        for sym in symbols:
-            mask = syms == sym
-            if mask.any():
-                sym_dates = dates[mask]
-                if sym in result_df.columns:
-                    fcf_series = result_df[sym].reindex(sym_dates)
-                else:
-                    fcf_series = pd.Series(np.full(mask.sum(), np.nan), index=sym_dates)
-                growth = safe_divide(fcf_series, fcf_series.shift(4)) - 1
-                out[sym] = growth
-            else:
-                out[sym] = pd.Series(dtype=float)
-        frame = pd.DataFrame(out)
-        _start = start_date or (ctx.start_date if hasattr(ctx, "start_date") else None)
-        if _start and not frame.empty:
-            frame = frame.loc[frame.index >= pd.Timestamp(_start)]
-        _count = kwargs.get("count") or (ctx.count if hasattr(ctx, "count") else None)
-        if _count and not frame.empty:
-            frame = frame.tail(int(_count))
-        return frame
+        fcf_ttm = ctx.fin_ttm("financing_cash_flow")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        fcf_lag4 = group_shift_n_periods(
+            fcf_ttm, gl, ng, ctx.report_months, 4
+        ).to_numpy(dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(np.abs(fcf_lag4) > 1e-12, fcf_ttm / fcf_lag4 - 1, np.nan)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register(

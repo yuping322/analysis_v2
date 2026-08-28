@@ -301,3 +301,128 @@ def calculate_rolling_metrics(
         rolling_win_rate=roll_win,
         window=window,
     )
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# T0 baseline-diagnostic "B tier" metrics — pure statistics, no external
+# component dependency (see docs/plans/backend_tasks/T0_baseline_diagnostic.md).
+# ═══════════════════════════════════════════════════════════════════════
+
+
+def calculate_excess_recovery_days(
+    strategy_returns: pd.Series,
+    benchmark_returns: pd.Series,
+) -> float:
+    """Trading days for the excess (strategy - benchmark) equity curve to
+    recover from its worst drawdown back to the pre-drawdown peak.
+
+    "Recovery" is measured from the trough of the single deepest excess
+    drawdown to the first later date on which excess equity closes at or
+    above the peak value that preceded that trough. Returns ``0.0`` if the
+    excess curve never draws down, and ``nan`` if it draws down but has not
+    recovered by the end of the series.
+    """
+    common = strategy_returns.dropna().align(benchmark_returns.dropna(), join="inner")
+    if len(common[0]) < 2:
+        return float("nan")
+    excess = common[0] - common[1]
+    equity = (1 + excess).cumprod()
+    peak = equity.cummax()
+    drawdown = equity / peak - 1.0
+    if (drawdown >= 0).all():
+        return 0.0
+    trough_pos = int(np.argmin(drawdown.to_numpy()))
+    peak_at_trough = peak.iloc[trough_pos]
+    after = equity.iloc[trough_pos + 1 :]
+    recovered = after[after >= peak_at_trough]
+    if recovered.empty:
+        return float("nan")
+    recovery_pos = equity.index.get_loc(recovered.index[0])
+    return float(recovery_pos - trough_pos)
+
+
+def calculate_excess_period_win_rate(
+    strategy_returns: pd.Series,
+    benchmark_returns: pd.Series,
+    freq: str = "ME",
+) -> float:
+    """Fraction of resampled periods (default calendar month) with positive
+    excess (strategy - benchmark) return.
+
+    Args:
+        freq: pandas offset alias for the resample period, e.g. ``"ME"``
+            (month-end, default — 月胜率) or ``"W"`` (week — 周胜率).
+            Requires a ``DatetimeIndex`` on both inputs.
+    """
+    common = strategy_returns.dropna().align(benchmark_returns.dropna(), join="inner")
+    if len(common[0]) == 0:
+        return 0.0
+    if not isinstance(common[0].index, pd.DatetimeIndex):
+        msg = "strategy_returns/benchmark_returns need a DatetimeIndex"
+        raise TypeError(msg)
+    excess = common[0] - common[1]
+    period_excess = (
+        (1 + excess).groupby(pd.Grouper(freq=freq)).apply(lambda x: x.prod() - 1)
+    )
+    period_excess = period_excess.dropna()
+    if period_excess.empty:
+        return 0.0
+    return float((period_excess > 0).mean())
+
+
+def calculate_effective_holdings(
+    weights: pd.Series | pd.DataFrame,
+    threshold: float = 0.001,
+) -> float | pd.Series:
+    """Count of positions with weight above ``threshold`` (default 0.1%,
+    i.e. "权重 > 1‰ 的股票数").
+
+    Args:
+        weights: a single weight vector (``Series``, symbol -> weight) or a
+            date x symbol weight history (``DataFrame``).
+
+    Returns:
+        ``float`` for a single vector, or a per-date ``Series`` of counts
+        for a weight history.
+    """
+    if isinstance(weights, pd.Series):
+        return float((weights.abs() > threshold).sum())
+    return (weights.abs() > threshold).sum(axis=1).astype(float)
+
+
+def calculate_market_cap_tier_weights(
+    weights: pd.DataFrame,
+    market_cap: pd.DataFrame,
+    tiers: tuple[float, ...] = (0.7, 0.9),
+    labels: tuple[str, ...] = ("small", "mid", "large"),
+) -> pd.DataFrame:
+    """Portfolio weight sum per market-cap tier, per date ("市值分层分布").
+
+    Tiers are defined per date from the cross-sectional market-cap
+    percentile rank over the columns shared by ``weights`` and
+    ``market_cap`` (the full universe present in both panels that day, not
+    just the held names), so a name's tier reflects its rank among all
+    covered symbols, not only the portfolio. ``tiers`` gives the ascending
+    cumulative cut points, e.g. ``(0.7, 0.9)`` with the default labels
+    means small=[0,70%), mid=[70%,90%), large=[90%,100%].
+
+    Symbols with a missing market-cap value on a given date fall into no
+    tier that day (their weight is excluded from every column), so a row's
+    total can be less than the portfolio's total weight that day.
+    """
+    if len(labels) != len(tiers) + 1:
+        msg = "labels must have exactly one more entry than tiers"
+        raise ValueError(msg)
+    idx = weights.index.intersection(market_cap.index)
+    cols = weights.columns.intersection(market_cap.columns)
+    w = weights.loc[idx, cols]
+    cap = market_cap.loc[idx, cols]
+    ranks = cap.rank(axis=1, pct=True)
+    cut_points = (*tiers, 1.0 + 1e-9)
+    out = pd.DataFrame(0.0, index=idx, columns=list(labels))
+    lower = 0.0
+    for label, upper in zip(labels, cut_points, strict=True):
+        mask = (ranks > lower) & (ranks <= upper)
+        out[label] = w.where(mask, 0.0).sum(axis=1)
+        lower = upper
+    return out

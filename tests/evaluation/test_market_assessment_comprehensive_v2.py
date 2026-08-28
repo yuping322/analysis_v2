@@ -713,7 +713,10 @@ class TestBuildMarkdownReportDeep:
         )
         assert isinstance(report, str)
         assert len(report) > 100
-        for keyword in ["Defense", "Alpha", "SMB", "Theme", "大盘防御", "2026-07-03"]:
+        # 报告里的"最近日期"取自 dim_alpha.index[-1]（函数不读 results["market_state"]），
+        # 所以这里用 dim_alpha 自身的最后一天，而不是 fixture 里 market_state 的 latest_date。
+        latest_date = str(dim_alpha.index[-1].date())
+        for keyword in ["Defense", "Alpha", "SMB", "Theme", "大盘防御", latest_date]:
             assert keyword in report, f"Missing keyword: {keyword}"
 
     def test_single_dim_report(self):

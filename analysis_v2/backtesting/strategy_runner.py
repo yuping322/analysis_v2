@@ -25,7 +25,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts, apply_costs
+from analysis_v2.backtesting.cost_model import (
+    DEFAULT_COSTS,
+    TradingCosts,
+    apply_costs_detailed,
+)
 from analysis_v2.core.types import BacktestResult
 
 
@@ -49,6 +53,13 @@ class ExecutionResult:
     cost: pd.Series
     turnover: pd.Series
     executed_weights: pd.DataFrame
+    # T7: cost broken into four components; cost == their sum. Populated by
+    # execute_weights (never None in practice), but kept optional so
+    # ExecutionResult stays constructible without them elsewhere.
+    cost_commission: pd.Series | None = None
+    cost_stamp_tax: pd.Series | None = None
+    cost_slippage: pd.Series | None = None
+    cost_impact: pd.Series | None = None
 
 
 def execute_weights(
@@ -85,14 +96,29 @@ def execute_weights(
 
     executed = w.shift(execution_lag).fillna(0.0) if execution_lag else w
     gross_returns = (executed.shift(1).fillna(0.0) * r).sum(axis=1)
-    turnover = executed.diff().abs().sum(axis=1).fillna(executed.abs().sum(axis=1))
-    net_returns, cost = apply_costs(gross_returns, turnover, costs)
+    # Per-symbol trade size (T7: needed for liquidity-tiered costs). Summing
+    # this across columns reproduces the pre-T7 aggregate turnover exactly:
+    # `executed.diff()` is NaN only on the very first row (no prior row to
+    # diff against, and `executed` itself has no NaN elsewhere since it was
+    # already `.fillna(0.0)`-ed above), so an elementwise `.fillna(0.0)` here
+    # is equivalent to the old `.sum(axis=1).fillna(executed.abs().sum(axis=1))`
+    # (whose fillna was in fact always a no-op, since summing an all-NaN row
+    # with skipna=True already yields 0.0, not NaN).
+    weight_diff = executed.diff().abs().fillna(0.0)
+    turnover = weight_diff.sum(axis=1)
+    breakdown = apply_costs_detailed(
+        gross_returns, turnover, costs, weight_diff=weight_diff
+    )
     return ExecutionResult(
         gross_returns=gross_returns,
-        net_returns=net_returns,
-        cost=cost,
+        net_returns=breakdown.net_returns,
+        cost=breakdown.cost,
         turnover=turnover,
         executed_weights=executed,
+        cost_commission=breakdown.cost_commission,
+        cost_stamp_tax=breakdown.cost_stamp_tax,
+        cost_slippage=breakdown.cost_slippage,
+        cost_impact=breakdown.cost_impact,
     )
 
 

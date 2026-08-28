@@ -22,7 +22,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.stats import pearsonr, spearmanr
+
+from analysis_v2.core.ic_core import cross_sectional_ic
 
 # ─────────────────── 常量 ───────────────────
 
@@ -480,34 +481,9 @@ def _series_ic(
     rets: pd.DataFrame,
     method: str = "spearman",
 ) -> float:
-    """逐截面算 IC，返回均值。就地用 scipy/pandas (避免 FactorEval 循环依赖)."""
-    corr_func = pearsonr if method == "pearson" else spearmanr
-    ic_series = _cross_sectional_corr(factor, rets, corr_func)
+    """逐截面算 IC，返回均值。委托 core.ic_core 的规范实现（唯一 IC 源）。"""
+    ic_method = "pearson" if method == "pearson" else "rank"
+    ic_series = cross_sectional_ic(factor, rets, method=ic_method, min_stocks=5)
     if ic_series.empty:
         return float("nan")
     return float(np.nanmean(ic_series))
-
-
-def _cross_sectional_corr(
-    factor: pd.DataFrame,
-    rets: pd.DataFrame,
-    corr_func,
-) -> pd.Series:
-    """逐行算截面 IC。"""
-    common = factor.index.intersection(rets.index)
-    out_vals: list[float] = []
-    out_idx: list = []
-    for d in common:
-        f_arr = factor.loc[d].values
-        r_arr = rets.loc[d].values
-        mask = ~(np.isnan(f_arr) | np.isnan(r_arr))
-        if mask.sum() < 5:
-            continue
-        try:
-            c, _ = corr_func(f_arr[mask], r_arr[mask])
-            out_vals.append(float(c) if np.isfinite(c) else float("nan"))
-            out_idx.append(d)
-        except Exception:
-            out_vals.append(float("nan"))
-            out_idx.append(d)
-    return pd.Series(out_vals, index=out_idx)

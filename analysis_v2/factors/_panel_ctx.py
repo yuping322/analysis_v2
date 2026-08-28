@@ -875,19 +875,31 @@ class PanelContext:
         return qoq_ndarray(val, self.gl, self._report_months)
 
     def fin_avgq(self, name: str, window: int = 4) -> np.ndarray:
-        """滚动 N 期均值（用于资产负债表项，不做 decumulate）。"""
+        """滚动 N 期均值（用于资产负债表项，不做 decumulate）。
+
+        必须按报告期（report_months 变化）滚动，不能按行/按天——`self.fin()`
+        取到的是广播到日频网格的值（同一份报告在公告日到下一份报告公告日
+        之间逐行重复），若直接用 `group_rolling_sum_n` 在行维度上滚动 N
+        行求平均，一个季度内随便 4 个交易日的均值恒等于当季自己这一个值，
+        根本没有跨季度平均，与 compute() 侧 `_calc_avg_q`（在按季度去重的
+        Series 上 `.rolling(4).mean()`）不等价（见
+        test_equivalence_style_quality.py 里 turnover/ROAEBITTTM 等因子的
+        回归）。
+        """
         val = self.fin(name)
         if val is None or len(val) == 0 or np.all(np.isnan(val)):
             return val
+        if not hasattr(self, "_report_months"):
+            return np.full(len(val), np.nan, dtype=np.float32)
         from analysis_v2.indicators.kernels.group_rolling import (
-            group_rolling_sum_n,
+            group_rolling_sum_n_periods,
         )
 
         ng = int(self.gl.max()) + 1 if len(self.gl) > 0 else 0
         return (
-            group_rolling_sum_n(val, self.gl, ng, window, window).to_numpy(
-                dtype=np.float32
-            )
+            group_rolling_sum_n_periods(
+                val, self.gl, ng, self._report_months, window, window
+            ).to_numpy(dtype=np.float32)
             / window
         )
 

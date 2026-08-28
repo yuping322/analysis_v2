@@ -16,7 +16,7 @@
 from __future__ import annotations
 
 import logging
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
@@ -30,11 +30,19 @@ import pytest
 
 class TestF1GetStockPoolDataFrameFallback:
     """F1: 空 DataFrame 回返时报 "truth value of a DataFrame is ambiguous"
-    在改 len() 之后必须不报。"""
+    在改 len() 之后必须不报。
+
+    2026-07-31 起 get_stock_pool/_filter_by_prefix 已从 core/symbols.py
+    下沉到 data/stock_pools.py（见该文件模块 docstring），且改成从
+    ``DataSourceContext.get_data_source()`` 拿到的数据源对象上调用
+    ``ds.get_index_components(...)`` 方法，不再是裸的模块级函数——测试跟着
+    改 import 路径和 mock 方式。
+    """
 
     def test_empty_dataframe_no_crash(self, monkeypatch) -> None:
         # 直接验证 len() fallback 行为，不走真实数据源
-        import analysis_v2.core.symbols as symbols_mod
+        import analysis_v2.data.stock_pools as symbols_mod
+        from analysis_v2.data.context import DataSourceContext
 
         empty_df = pd.DataFrame()
 
@@ -42,17 +50,22 @@ class TestF1GetStockPoolDataFrameFallback:
         monkeypatch.setattr(symbols_mod, "_filter_by_prefix", lambda syms, _ex: syms)
 
         # 让任一 config 路径走通：模拟 get_index_components 始终返回空 DataFrame
-        with patch("analysis_v2.data.get_index_components", return_value=empty_df):
+        mock_ds = MagicMock()
+        mock_ds.get_index_components.return_value = empty_df
+        with patch.object(DataSourceContext, "get_data_source", return_value=mock_ds):
             result = symbols_mod.get_stock_pool("HS300", date="2024-12-31")
         assert result == [], "空 DataFrame fallback 应返回 []，不抛异常"
 
     def test_none_returned_no_crash(self, monkeypatch) -> None:
         """None 同样用 `is not None` 过滤，不抛 truth value 异常。"""
-        import analysis_v2.core.symbols as symbols_mod
+        import analysis_v2.data.stock_pools as symbols_mod
+        from analysis_v2.data.context import DataSourceContext
 
         monkeypatch.setattr(symbols_mod, "_filter_by_prefix", lambda syms, _ex: syms)
 
-        with patch("analysis_v2.data.get_index_components", return_value=None):
+        mock_ds = MagicMock()
+        mock_ds.get_index_components.return_value = None
+        with patch.object(DataSourceContext, "get_data_source", return_value=mock_ds):
             result = symbols_mod.get_stock_pool("HS300", date="2024-12-31")
         assert result == []
 
@@ -69,7 +82,7 @@ class TestF1GetStockPoolDataFrameFallback:
         """源码静态检查：get_stock_pool 必须用 `len(raw) > 0` 而非 `if raw:`"""
         import inspect
 
-        from analysis_v2.core import symbols as symbols_mod
+        from analysis_v2.data import stock_pools as symbols_mod
 
         src = inspect.getsource(symbols_mod.get_stock_pool)
         assert "len(raw) > 0" in src, "F1 修复后必须用 len(raw) > 0"

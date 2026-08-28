@@ -29,13 +29,16 @@ def _collect_leaf_commands(
 
 
 def test_14_domains() -> None:
-    """There must be exactly 29 top-level domains.
+    """There must be exactly 31 top-level domains.
 
     2026-07-28 P0.5 死代码清理新增 4 个（pipeline/trace/schema/dt，见
     docs/research/code_config_doc_boundary_20260728.md §6）：之前写了
     register() 但从未接进 _DOMAIN_SPECS，全库零 import 路径。
+
+    2026-07-30 接通 report/notify 两个域（见 cli_commands/__init__.py 同日期
+    注释）：两个 module 已存在但 CLI 未接线，29 → 31。
     """
-    assert len(DOMAINS) == 29, f"Expected 29 domains, got {len(DOMAINS)}"
+    assert len(DOMAINS) == 31, f"Expected 31 domains, got {len(DOMAINS)}"
 
 
 @pytest.mark.slow
@@ -80,6 +83,9 @@ def test_all_domains_register() -> None:
         "trace",
         "schema",
         "dt",
+        # 2026-07-30 接通，见 test_14_domains 注释：
+        "report",
+        "notify",
     }
     assert registered == expected, f"Domain mismatch: {registered} != {expected}"
 
@@ -127,7 +133,13 @@ def test_critical_commands_exist() -> None:
 
 @pytest.mark.slow
 def test_market_aggregator_has_five_subcommands() -> None:
-    """The 'market' domain aggregates all registered sub-commands."""
+    """The 'market' domain aggregates all registered sub-commands.
+
+    2026-07-30 接通 sentiment 一批扁平别名（sentiment-collect/-real/-run/-s1/
+    -s2/-tushare/-verify）以及 dims 的别名 preset，见
+    docs/reference/cli_command_map.md ALIAS 一节：这些都不是独立能力，只是
+    `market sentiment X` / `market dims` 的第二个入口。
+    """
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers()
     for d in DOMAINS:
@@ -145,9 +157,17 @@ def test_market_aggregator_has_five_subcommands() -> None:
             "assess",
             "assess-run",
             "dims",
+            "preset",
             "news",
             "score",
             "sentiment",
+            "sentiment-collect",
+            "sentiment-real",
+            "sentiment-run",
+            "sentiment-s1",
+            "sentiment-s2",
+            "sentiment-tushare",
+            "sentiment-verify",
         }
     assert sub_actions == expected, (
         f"Market sub-commands mismatch: {sub_actions} != {expected}"

@@ -149,18 +149,18 @@ class IncTotalRevenueYOYFactor(FactorBase):
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import (
-            _decumulate_quarterly,
             group_shift_n_periods,
         )
 
-        decum = _decumulate_quarterly(revenue, gl, ng, ctx.report_months, np.nan)
-        lagged = group_shift_n_periods(decum, gl, ng, ctx.report_months, 4).to_numpy(
+        # 直接用原始累计值同比对比去年同期（同一累计口径），不做去累计——
+        # 见 financial_ops.py::yoy_ndarray 同一处修复的说明。
+        lagged = group_shift_n_periods(revenue, gl, ng, ctx.report_months, 4).to_numpy(
             dtype=float
         )
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(lagged) > 1e-12,
-                (decum - lagged) / np.abs(lagged) * 100,
+                (revenue - lagged) / np.abs(lagged) * 100,
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -321,16 +321,26 @@ class LongTermPredictedEarningsGrowthFactor(FactorBase):
             return pd.Series(dtype=float)
 
         forecast = af.sort_index()
-        numeric_cols = forecast.select_dtypes(include="number").columns.tolist()
-        eps_cols = [
-            c for c in numeric_cols if "eps" in c.lower() or "mean" in c.lower()
-        ]
-        if not eps_cols:
-            eps_cols = numeric_cols
-        if len(eps_cols) < 2:
-            return pd.Series(dtype=float)
+        # 与 compute_batch() 对齐：优先取 eps_mean（当期一致预期）→ eps_max
+        # （更乐观的预期，proxy 为"上修空间"），列名不存在时才退回按
+        # "eps"/"mean" 泛匹配的前两列——旧实现只做泛匹配，列顺序恰好是
+        # [eps_mean, eps_min, ...]，取到的是 eps_min 而非 eps_max，与
+        # compute_batch() 用的字段不一致（见 test_equivalence_financials_1.py
+        # 的回归）。
+        if "eps_mean" in forecast.columns and "eps_max" in forecast.columns:
+            current_col, next_col = "eps_mean", "eps_max"
+        else:
+            numeric_cols = forecast.select_dtypes(include="number").columns.tolist()
+            eps_cols = [
+                c for c in numeric_cols if "eps" in c.lower() or "mean" in c.lower()
+            ]
+            if not eps_cols:
+                eps_cols = numeric_cols
+            if len(eps_cols) < 2:
+                return pd.Series(dtype=float)
+            current_col, next_col = eps_cols[0], eps_cols[1]
 
-        forecast_vals = forecast[eps_cols].dropna(how="all").iloc[-1]
+        forecast_vals = forecast[[current_col, next_col]].dropna(how="all").iloc[-1]
         if len(forecast_vals) < 2:
             return pd.Series(dtype=float)
 

@@ -298,13 +298,26 @@ def _phase2_individual(
                     _log_result(fg_name, ok_, fail_, elapsed, fg_count)
                     gc.collect()
         except KeyboardInterrupt:
+            # wait=False：跟下面 finally 块同理——KeyboardInterrupt 触发时
+            # pending 里可能有真正卡死的任务，wait=True 会让 Ctrl-C 本身
+            # 再也按不出来。测试自己的 docstring
+            # （test_phase2_keyboard_interrupt_code_path："验证
+            # KeyboardInterrupt 时 cancel futures + shutdown(wait=False)"）
+            # 和同文件 test_keyboard_interrupt_handler_logic 里的参照实现
+            # 都是 wait=False，此前这里的 wait=True 与两者都矛盾，是真 bug。
             logger.warning("KeyboardInterrupt: cancelling file group tasks...")
             for f in list(pending):
                 f.cancel()
-            ex.shutdown(wait=True, cancel_futures=True)
+            ex.shutdown(wait=False, cancel_futures=True)
             raise
         finally:
-            ex.shutdown(wait=True, cancel_futures=True)
+            # wait=False：不能等还在跑的 worker 线程自然退出——超时/被取消
+            # 的那些任务如果是真的卡死（如无限循环），wait=True 会让本函数
+            # 连带调用方永远挂住。跟 base.py::compute_factors_batch 的
+            # 同类 shutdown 保持一致（tests/test_tpe_shutdown.py 锁定的
+            # "3 层 ThreadPoolExecutor 超时/关闭修复" 第 3 层，这里此前一直
+            # 是 wait=True，与模块自己的 docstring 承诺不符，是真 bug）。
+            ex.shutdown(wait=False, cancel_futures=True)
 
 
 def _phase2_multi_date(

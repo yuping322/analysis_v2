@@ -218,7 +218,7 @@ class RawBetaFactor(FactorBase):
 
         rolling_cov = stock_ret.rolling(252, min_periods=20).cov(market_ret)
         var = market_ret.rolling(252, min_periods=20).var()
-        rolling_var = np.where(var != 0, var, np.nan)
+        rolling_var = var.where(var != 0, np.nan)
         raw_beta = safe_divide(rolling_cov, rolling_var)
 
         if count and count > 0:
@@ -584,7 +584,11 @@ class CumulativeRangeFactor(FactorBase):
         **kwargs,
     ) -> pd.Series:
         count = kwargs.get("count")
-        need_count = (count + window if count else window + 10) + 20
+        # +1：close.shift(1) 让取到的第一行必然是 NaN；不留这 1 行边际的话，
+        # 第一个输出行（iloc[window-1]）的 252 日窗口会把这行 NaN 也算进去，
+        # 与 compute_batch()（数据边际充足，同一位置不含这个边界 NaN）在
+        # 窗口最后一行附近对不上（见 test_equivalence_barra_events.py）。
+        need_count = (count + window if count else window + 10) + 20 + 1
 
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count, adjust="qfq"

@@ -247,6 +247,58 @@ def test_no_qsearch_import():
     )
 
 
+def _except_handler_exception_names(node: ast.expr | None) -> set[str]:
+    """Return the exception type name(s) an `except` clause catches."""
+    if node is None:
+        return set()
+    if isinstance(node, ast.Name):
+        return {node.id}
+    if isinstance(node, ast.Tuple):
+        names: set[str] = set()
+        for elt in node.elts:
+            names |= _except_handler_exception_names(elt)
+        return names
+    return set()
+
+
+def test_no_silent_optimizer_fallback():
+    """T1 (docs/plans/backend_tasks/T1_solver_dependency.md): a solver-backed
+    optimizer must never quietly swap itself for a simpler algorithm (e.g.
+    TopNEqualWeightOptimizer) inside an `except ImportError:` handler — that
+    hides a missing/broken dependency behind results that look normal. Solver
+    unavailability must raise (SolverUnavailable/SolverFailed), not degrade."""
+    scan_dirs = [
+        _REPO_ROOT / "analysis_v2" / "backtesting",
+        _REPO_ROOT / "analysis_v2" / "ml" / "platform",
+    ]
+    fallback_name_re = _re.compile(r"(EqualWeight|TopN)", _re.IGNORECASE)
+    offenders = []
+    for scan_dir in scan_dirs:
+        if not scan_dir.exists():
+            continue
+        for path in sorted(scan_dir.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ExceptHandler):
+                    continue
+                if "ImportError" not in _except_handler_exception_names(node.type):
+                    continue
+                offenders.extend(
+                    f"{path.relative_to(_REPO_ROOT)}:{sub.lineno}: "
+                    f"except ImportError constructs {sub.func.id}(...) — "
+                    "silent solver fallback is forbidden, raise instead"
+                    for sub in ast.walk(node)
+                    if isinstance(sub, ast.Call)
+                    and isinstance(sub.func, ast.Name)
+                    and fallback_name_re.search(sub.func.id)
+                )
+    assert not offenders, (
+        "except ImportError must not silently construct a fallback optimizer "
+        "(see docs/plans/backend_tasks/T1_solver_dependency.md):\n"
+        + "\n".join(offenders)
+    )
+
+
 def test_backtesting_does_not_import_strategies_or_ml():
     backtesting_dir = _REPO_ROOT / "analysis_v2" / "backtesting"
     offenders = []
@@ -273,6 +325,83 @@ def test_strategies_does_not_import_ml():
                     f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
                 )
     assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
+
+
+def test_backtesting_portfolio_does_not_import_strategies_or_ml():
+    """T2 (docs/plans/backend_tasks/T2_qp_descent.md): PortfolioBuilder is a
+    computation primitive migrated into backtesting/portfolio/ specifically
+    so the main chain (strategies -> backtesting) can use it without
+    depending on ml. Guard the subpackage the same way as backtesting/ as a
+    whole (test_backtesting_does_not_import_strategies_or_ml)."""
+    portfolio_dir = _REPO_ROOT / "analysis_v2" / "backtesting" / "portfolio"
+    offenders = []
+    for path in sorted(portfolio_dir.rglob("*.py")):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            m = _IMPORT_RE.match(line)
+            if m and m.group(1) in ("strategies", "ml"):
+                offenders.append(
+                    f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
+                )
+    assert not offenders, (
+        "backtesting/portfolio/ must not import strategies/ml:\n" + "\n".join(offenders)
+    )
+
+
+# T5（2026-08-21）：PIT Provider "缺失即失败" 规则的静态守卫——见
+# docs/plans/backend_tasks/T5_pit_providers.md §3.2/§6。Provider 的 as-of
+# 查询命中不到快照必须直接抛 ProviderDataMissing，不允许用 ffill/
+# fillna(method=...)/取最近一条兜底把"没有这天的数据"悄悄变成"用别的
+# 日期顶替"——那正是幸存者偏差的主要来源。
+_PIT_PROVIDERS_DIR = pathlib.Path("analysis_v2/data/providers")
+_PIT_FALLBACK_PATTERNS: tuple[tuple[str, _re.Pattern[str]], ...] = (
+    ("ffill", _re.compile(r"\bffill\s*\(")),
+    ("fillna(method=", _re.compile(r"fillna\s*\(\s*method\s*=")),
+    ("取最近一条 (latest_partition_value)", _re.compile(r"\blatest_partition_value\s*\(")),
+    ("取最近一条 (nearest/asof merge)", _re.compile(r"\b(?:merge_asof|reindex\s*\([^)]*method\s*=)")),
+)
+
+
+def test_pit_providers_have_no_fallback_patterns():
+    """`data/providers/` 下禁止出现 ffill/fillna(method=)/取最近一条模式。"""
+    root = _REPO_ROOT / _PIT_PROVIDERS_DIR
+    offenders = []
+    for path in sorted(root.rglob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        for label, pattern in _PIT_FALLBACK_PATTERNS:
+            for m in pattern.finditer(text):
+                lineno = text.count("\n", 0, m.start()) + 1
+                offenders.append(
+                    f"{path.relative_to(_REPO_ROOT)}:{lineno}: forbidden pattern "
+                    f"[{label}]"
+                )
+    assert not offenders, (
+        "data/providers/ must not silently fall back to nearest/latest "
+        "values (see T5_pit_providers.md §3.2 rule 2):\n" + "\n".join(offenders)
+    )
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# T3 — ConstraintSet is a solver-free contract (docs/plans/backend_tasks/
+# T3_constraint_set.md §5 判据 2): "what" (the feasible region) and "how"
+# (the solver) must stay separate — constraints.py must never import cvxpy
+# or scipy.optimize.
+# ═══════════════════════════════════════════════════════════════════════════
+
+_SOLVER_IMPORT_RE = _re.compile(r"^\s*(?:from|import)\s+(cvxpy|scipy\.optimize)\b")
+
+
+def test_constraint_set_has_no_solver_dependency():
+    path = _REPO_ROOT / "analysis_v2" / "backtesting" / "portfolio" / "constraints.py"
+    offenders = [
+        f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if _SOLVER_IMPORT_RE.match(line)
+    ]
+    assert not offenders, (
+        "backtesting/portfolio/constraints.py must not import cvxpy or "
+        "scipy.optimize — constraint description and solving are "
+        "deliberately decoupled (T3):\n" + "\n".join(offenders)
+    )
 
 
 # P6-B3（2026-08-07）：test_data_v2_does_not_eagerly_import_legacy_data_
