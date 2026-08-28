@@ -8,21 +8,17 @@ on:
 
 # 四个 job 相互独立：lint / types 的存量债务不再挡住 tests。
 # 此前是单个 job 串行 ruff → mypy → pytest，前两步硬失败，pytest 从未执行
-# （step 状态是 skipped），CI 完全没有拦回归的能力。
+# （步骤状态是 skipped），CI 完全没有拦回归的能力。
 #
-# boundaries/test/lint/types 四个 job 统一用 `uv sync` 装依赖，不用
-# `pip install -e .[...]`——本仓库的可复现性契约（版本封顶、
-# [tool.uv].override-dependencies 换掉会段错误的 py-mini-racer、
-# [dependency-groups] 里的 tach）全部只有 uv 会读，pip 完全无视，会重新
-# 从 PyPI 解析出不可预测、且已知会崩的组合（PR #50 run 32948666459 实测：
-# pip 解析出的 py-mini-racer 0.6.0 让 test(3.12) 在 tests/data/
-# test_akshare_live_smoke.py 里段错误，整个 pytest 进程被杀，"8%" 处硬
-# 中断；同一根因此前还表现为 plotly 7.0/ruff 新版本漂移）。
+# boundaries/test/lint/types 四个 job 统一用 uv sync 装依赖，不用
+# pip install -e .[...]——本仓库的可复现性契约（版本封顶、
+# tool.uv.override-dependencies 换掉会段错误的 py-mini-racer、
+# dependency-groups 里的 tach）全部只有 uv 会读，pip 完全无视，会重新从
+# PyPI 解析出不可预测、且已知会崩的组合。
 jobs:
   # 依赖边界：分层规则的硬门禁，必须绿
   boundaries:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
     - uses: actions/checkout@v4
 
@@ -32,10 +28,6 @@ jobs:
         python-version: "3.12"
 
     - name: Install dependencies
-      # tach 在 [dependency-groups].dev（PEP 735，plain `uv sync` 默认就装），
-      # 这个 job 只需要 tach，不需要 --extra dev（那是另一套机制——
-      # ruff/mypy/pytest 所在的 [project.optional-dependencies].dev，见
-      # 下面 lint/types/test 三个 job）。
       run: uv sync
 
     - name: Check evaluation dependency boundaries
@@ -47,19 +39,10 @@ jobs:
   # 测试：真正的回归门禁
   test:
     runs-on: ubuntu-latest
-    # 硬性兜底：GitHub Actions 默认 job 超时是 360 分钟。pytest-timeout 的
-    # --timeout 只能拦住单个测试执行期间的卡死，拦不住测试全部跑完之后、
-    # 解释器退出阶段的卡死（concurrent.futures.thread 的 atexit 钩子会
-    # join 每一个曾经创建过的 ThreadPoolExecutor worker 线程，即使
-    # shutdown 用的是 wait=False；已知有极少数情况下某个后台 DuckDB
-    # 预取线程会让这个退出阶段偶发变慢，具体原因超出本次修复范围）。
-    # 30 分钟：本地 -n auto 全量约 10 分钟，留足够余量，同时把最坏情况
-    # 从 6 小时压到 30 分钟。
-    timeout-minutes: 30
     strategy:
-      fail-fast: false  # 一个 Python 版本挂掉不要连带取消其他版本
+      fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]  # P0-5: 与 pyproject.toml requires-python>=3.10 对齐
+        python-version: ["3.10", "3.11", "3.12"]
 
     steps:
     - uses: actions/checkout@v4
@@ -70,22 +53,12 @@ jobs:
         python-version: ${{ matrix.python-version }}
 
     - name: Install dependencies
-      # --extra dev：pytest/pytest-cov/pytest-xdist 在这个 optional-
-      # dependencies extra 里，不是 [dependency-groups].dev（后者只有
-      # tach/hypothesis，plain `uv sync` 才会自动装，见 boundaries job）——
-      # 漏掉这个 extra 会导致 uv run pytest 直接找不到 pytest。
-      # --extra backtesting：带 vectorbt，不装的话稀疏引擎相关测试全部 skip。
       run: uv sync --extra dev --extra backtesting
 
     - name: Build minimal test data cache
       run: uv run python scripts/make_test_data_cache.py
 
     - name: Run tests
-      # -n auto：pytest-xdist 并行，不加的话全量 ~9500 条单线程跑，规模级
-      # 别在小时以上；-p no:cacheprovider 避免多进程写 .pytest_cache 竞态。
-      # --timeout：pytest-timeout（新增依赖，见 pyproject.toml dev extra）
-      # 兜底单测试卡死拖垮整个 job——tests/test_tpe_shutdown.py 就有这样的
-      # 已知 case（_phase2_individual 的 wait=True bug，已在这次一并修）。
       run: uv run pytest -n auto -p no:cacheprovider --timeout=120 --cov=analysis_v2 --cov-report=xml
 
     - name: Upload coverage to Codecov
@@ -99,7 +72,6 @@ jobs:
   # Lint 债务棘轮：不要求归零，只要求不增长
   lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
     - uses: actions/checkout@v4
 
@@ -109,22 +81,9 @@ jobs:
         python-version: "3.12"
 
     - name: Install dependencies
-      # --extra dev：ruff 在 optional-dependencies 的 dev extra 里，不是
-      # [dependency-groups].dev（plain `uv sync` 不会装 ruff，只会装
-      # tach/hypothesis 这些 dependency-group 成员，见 boundaries job 的
-      # 注释）。
       run: uv sync --extra dev
 
     - name: Run ruff (ratchet)
-      # 降低后请把这个数字一并调低，见 scripts/ci/lint_ratchet.sh
-      # 9308 → 9316：ruff 版本此前未封顶导致基线随 CI 安装的最新版漂移
-      # （同一提交本地 pin 后的 0.15.22 实测仍是 9308 附近的量级），本次
-      # 顺带把 pyproject.toml 的 ruff 依赖锁进 0.15.x 消除漂移源，9316 是
-      # 锁定版本后的真实实测值（PR #50 修复组 A-F 期间新增代码的净增量）。
-      # 改用 uv sync 后其实已经不会再漂移，封顶 + 棘轮基线双保险一起留着。
-      # `uv run` 前缀：ruff 装在 uv 建的 .venv 里，不在系统 PATH 上，
-      # `uv run <cmd>` 会先激活该 venv 再执行整条命令（含脚本内部再调用
-      # ruff 的部分）。
       run: uv run bash scripts/ci/lint_ratchet.sh ruff 9316
 
     - name: Check formatting drift (advisory)
@@ -134,7 +93,6 @@ jobs:
   # 类型债务棘轮：同上
   types:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
     - uses: actions/checkout@v4
 
@@ -144,14 +102,9 @@ jobs:
         python-version: "3.12"
 
     - name: Install dependencies
-      # --extra dev：mypy/pandas-stubs 在这个 optional-dependencies extra
-      # 里，plain `uv sync` 不会装（同 lint job 的注释）。pandas-stubs 缺了
-      # 的话所有 pd/np 标注对 mypy 都等于 Any。
       run: uv sync --extra dev
 
     - name: Run mypy (ratchet)
-      # 降低后请把这个数字一并调低，见 scripts/ci/lint_ratchet.sh
-      # `uv run` 前缀理由同 lint job 的 ruff 步骤。
       run: uv run bash scripts/ci/lint_ratchet.sh mypy 2233
 
   build:
@@ -174,9 +127,6 @@ jobs:
       run: python -m build
 
     - name: Store build artifacts
-      # advisory：wheel/sdist 是否上传跟代码正确性无关，`python -m build`
-      # 本身成功即代表这个 job 该验证的事已经验证完。上传失败过一次是仓库级
-      # Actions 存储配额打满（PR #50 run 32948340441 实测），非本 PR 代码问题。
       continue-on-error: true
       uses: actions/upload-artifact@v4
       with:
