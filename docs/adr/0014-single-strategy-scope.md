@@ -85,7 +85,8 @@
 
 **不是删除，是搬迁**：上述代码整体移入暂存包 `portfolio_lab/`
 （与 `analysis_v2/` 平行、不被 `analysis_v2` 依赖），待后续整体迁出到独立项目。
-搬迁清单与步骤见 `docs/design/single_strategy_consolidation_design_20260901.md` §3。
+搬迁清单与步骤见 `docs/design/single_strategy_consolidation_design_20260901.md` §3，
+逐文件施工图见 `docs/plans/single_strategy_execution_plan_20260901.md`。
 
 ### 4. 三条硬规则
 

@@ -4,6 +4,9 @@
 > **依据**: ADR-0014《项目定位收敛为「单策略研究平台」》
 > **范围**: 只给设计与契约，不含实现
 > **配套**: `docs/research/single_strategy_scope_and_duplication_20260901.md`（背景与重复清单）
+> **施工图**: `docs/plans/single_strategy_execution_plan_20260901.md`（逐文件改动、验收命令、回滚）
+> **2026-09-01 复查更正**: 合成实现是 **6 份**不是 5 份——漏了
+> `evaluation/statistics/composite/builder.py:45 build_composite`（z-score 加权）。完整清单见施工图 §3.1。
 
 ---
 
@@ -481,7 +484,7 @@ ModuleNotFoundError: No module named 'vectorbt'
 |---|---|---|
 | **C1** | `ml/`（27061 行）搬不搬？ | 本期不动，S3 之后单独评估。它按 ADR-0009 已经是零耦合旁挂，不构成主链负担 |
 | **C2** | `scoring/`（ETF/基金评分，5154 行）怎么办？ | 与个股单策略无关，也不属于 `portfolio_lab`。建议单独开一个决策，不要塞进这次 |
-| **C3** | vectorbt 转正式依赖吗？ | 保持可选，但缺失时的报错要指明 `uv sync --extra backtesting` |
+| ~~**C3**~~ | ~~vectorbt 转正式依赖吗？~~ | **已决定：保持可选**。报错文案改造见施工图 W0 |
 | **C4** | `StrategyMeta` 什么时候删？ | S2 之后逐个迁移 107 个调用点，全部迁完再删，不设时限 |
 
 ---
