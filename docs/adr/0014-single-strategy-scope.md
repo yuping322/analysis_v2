@@ -37,7 +37,8 @@
 | 能力 | 归属 |
 |---|---|
 | 因子计算 | `factors/` |
-| 因子合成（多因子 → 一张分数表） | `factors/combine/`（唯一家，见配套设计文档 §1） |
+| 因子合成（多因子 → 一张分数表），**公式口径** | `factors/combine/`（唯一家，见配套设计文档 §1） |
+| 因子合成，**模型口径**（GBDT / 神经网络，滚动训练后输出打分） | `ml/models/` + `ml/rolling_walk_forward.py`（ADR-0009 分数工厂，输出 ScorePanel） |
 | 选股与建仓（分数表 → 权重表） | `strategies/` |
 | 回测执行（权重表 → 收益） | `backtesting/strategy_runner.py::execute_weights`（ADR-0005 不变） |
 | 因子评估（IC / 分层 / FDR） | `evaluation/` |
@@ -51,9 +52,38 @@
 | 多策略 / 多模型配权、模型相关性与防塌陷 | 同上 |
 | 风险模型（B / Σf / Δ）与因子归因 | 只在组合优化与产品尽调场景下才需要 |
 | 实盘下单、实盘风控、撮合、交易所合规 | 交给下游项目 |
-| 深度学习后端（torch） | 与"最少的事做到极致"冲突 |
+| ML 执行编排框架 `ml/platform/`（21150 行 / 101 文件） | 它是第二套组件/执行框架（fusion 分叉、portfolio 组件、backtest 组件都出自这里），与 ADR-0005 的唯一执行核心重叠 |
 
-**处置方式不是删除，是搬迁**：上述代码整体移入暂存包 `portfolio_lab/`
+**深度学习不在范围外**（2026-09-01 修订）：`ml/models/`（1481 行，含 `torch_backend/`
+598 行）产出的是**打分**，属于 ADR-0009 定义的"分数工厂"，也就是本项目的 alpha 模型的
+一种实现，**留在范围内**。范围外的是 `ml/platform/` 那套执行编排框架，不是模型本身。
+判据是"它是否自带执行核心"（ADR-0005 / ADR-0009 硬规则 4），不是"它用不用神经网络"。
+
+### 3.1 划分原则：按"谁做决策"切，不按"用哪些因子"切
+
+组合优化用的因子（Barra 十风格：beta / momentum / size / book_to_price ...）
+与 alpha 用的因子**本来就大量重合**——它们就注册在同一个 `FactorRegistry` 里
+（`factors/barra.py`，注册名 `"beta"` / `"momentum"` / `"size"` ...），
+`factors/risk_model/registry.py` 只是引用了这十个**名字**，计算逻辑一行都没重复。
+中性化的设计矩阵同理：`core/utils.py:654` 是共享实现，`evaluation/neutralization.py`
+与 `factors/risk_model/factor_returns.py` 都调它。
+
+所以切分线不是"哪些因子归谁"，而是：
+
+- **因子计算层（`data/` `factors/` `indicators/` `core/`）是共享地基，不切分、不复制。**
+- **搬走的只是"消费因子面板做组合决策"的那部分逻辑**（求解器、协方差估计、归因）。
+- **依赖方向单向且允许**：`portfolio_lab` → `analysis_v2`（消费方），
+  反向禁止。这与 ADR-0006 里 qsearch 消费 `analysis_v2/api/` 的关系完全同构，
+  是仓库已验证过的模式，不是新发明。
+
+实测支持这个切法：`factors/risk_model/` 全部 8 个文件只 import 了
+`core.utils` 与 `core.registry` 两个模块；`backtesting/portfolio/` 除自身
+子模块外只 import `core.exceptions` / `core.contracts` / `factors.risk_model.model`。
+**搬出去不会撕裂任何共用组件。**
+
+### 3.2 处置方式
+
+**不是删除，是搬迁**：上述代码整体移入暂存包 `portfolio_lab/`
 （与 `analysis_v2/` 平行、不被 `analysis_v2` 依赖），待后续整体迁出到独立项目。
 搬迁清单与步骤见 `docs/design/single_strategy_consolidation_design_20260901.md` §3。
 

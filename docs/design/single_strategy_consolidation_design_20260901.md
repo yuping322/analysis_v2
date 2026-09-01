@@ -190,10 +190,19 @@ def generate(self, factor_panels, close_panel, **kwargs) -> DataFrame   # 权重
 @dataclass(frozen=True)
 class AlphaSpec:
     name: str
-    factors: Mapping[str, float]          # 因子名 → 先验权重/方向（等权就全填 1.0）
-    combine: CombineSpec = CombineSpec()  # 怎么合成（§1.3）
+    factors: Mapping[str, float]                 # 因子名 → 先验权重/方向（等权就全填 1.0）
+    combine: CombineSpec | ModelSpec = CombineSpec()   # 公式合成 或 模型合成（§2.3a）
     standardize: str = "zscore"
-    neutralize: tuple[str, ...] = ()      # ("industry", "size")
+    neutralize: tuple[str, ...] = ()             # ("industry", "size")
+
+@dataclass(frozen=True)
+class ModelSpec:
+    """训练出来的合成器——与 CombineSpec 处在同一位置的另一种取值。"""
+    kind: str                       # "lightgbm" / "xgboost" / "torch_mlp" / "torch_gru"
+    label: LabelSpec                # 预测什么：未来 N 日收益 / 截面排序标签
+    train: TrainSpec                # 滚动窗口长度、再训练频率、样本权重
+    params: Mapping[str, Any] = field(default_factory=dict)
+    artifact: str | None = None     # 已训练模型路径；None = 按 train 现场滚动训练
 
 # ── 第 2 段：个股（选股 + 配权）──────────────────────────────
 @dataclass(frozen=True)
@@ -231,6 +240,34 @@ class StrategySpec:
 | **`weighting` 现在只有 `"equal"` 一个取值** | **故意的**。这就是将来接约束求解的插座：加一个 `"optimized"` 实现即可，`AlphaSpec` / `SelectionSpec` / `RunSpec` 的签名一个字不改。本期不实现它，但位置留出来 |
 | **`universe` / `exclude` 放第 2 段而不是第 3 段** | 股票池决定"能买什么"，属于选股；成本决定"买了亏多少"，属于执行。混在一起会导致"换个股票池要重跑执行层"这种无意义耦合 |
 | **不设 `ConstraintSet` 字段** | ADR-0014 已把约束移出。留一个永远为 `None` 的字段就是重演 `StrategyMeta.constraints` 的死字段 |
+
+### 2.3a 为什么模型合成与公式合成放在同一个字段
+
+"把 N 个因子变成一个分数"这件事有两种做法，**它们是同一步的两种实现，不是两条路**：
+
+| | 公式合成（`CombineSpec`） | 模型合成（`ModelSpec`） |
+|---|---|---|
+| 怎么定权重 | 人写死，或用 IC/IR 反推 | 用标签训练出来 |
+| 典型实现 | equal / ic_weighted / rolling_ic | LightGBM / XGBoost / MLP / GRU |
+| 能否表达非线性与交互 | 不能 | 能 |
+| 样本外稳健性 | 高（参数少） | 依赖滚动训练与正则 |
+| 训练成本 | 无 | 有 |
+
+放同一个字段的好处是：换合成方式不改上下游签名，且**两者可以在同一张参数扫描表里
+直接比较**（同样的因子集、同样的选股规则、同样的成本，只换合成方式）。
+如果分成两条路，这个对比就要跨两套代码，做出来的数字不可比——这正是现在
+`strategies/_runtime/weight/compose.py`（公式）与 `ml/platform/components/fusion/`
+（模型侧）分家的后果。
+
+**一条硬约束**：`ModelSpec` 必须走滚动训练（walk-forward，仓库已有
+`ml/rolling_walk_forward.py`）。用全样本训练出的模型去回测，样本内夏普可以刷到任意高，
+数字没有意义。`CombineSpec` 里的 `ic_weighted` / `ir_weighted` 有同样的问题——
+它们的 docstring 已明说是 **IN-SAMPLE**（`compose.py:6-12`），
+参数扫描的结果表里必须把这一列标出来，否则会拿样本内的数去和样本外的数比。
+
+**边界仍然清晰**：`ModelSpec` 只负责产出 date×symbol 打分（ADR-0009 的 ScorePanel
+契约），建仓与回测一律交给 `SelectionSpec` + `execute_weights`。
+模型自带执行核心才是越界，用不用神经网络不是。
 
 ### 2.4 执行接口
 
@@ -349,8 +386,9 @@ ADR-0007"策略的唯一形态是 `Strategy` 协议"结论不变；变的是**�
 
 | 模块 | 行数 | 待定理由 |
 |---|---|---|
-| `ml/`（含 `ml/platform` 21150 行） | 27061 | ADR-0009 已把它定为"独立旁挂的分数工厂"，产物靠文件搬运，与主链零耦合。它产出的是 alpha，理论上在单策略范围内；但 21k 行的 platform 执行框架显然超出"最少的事"。建议 S3 之后单独评估 |
-| `ml/models/torch_backend/`（T8） | — | ADR-0014 已列为范围外，但它在 `ml/` 内部，随 `ml/` 一起决定 |
+| `ml/models/` + `ml/rolling_walk_forward.py`（含 `torch_backend/` 598 行） | 1481+ | **留下**。它是 alpha 模型的一种实现（模型口径的因子合成），ADR-0014 已明确在范围内，见 §2.3a |
+| `ml/platform/` | 21150 | **建议搬走或退役**，但不在第一批。它是第二套组件/执行编排框架——fusion 分叉（S1 会消灭）、portfolio 组件（第一批已搬）、backtest 组件（已委托 `execute_weights`）都出自这里；这三块收敛完之后剩下什么，再决定 |
+| `ml/` 其余根目录文件（bridge / pipelines / service / promotion ...） | ~4400 | 随 `ml/platform` 的结论一起定 |
 | `data/providers/`（T5 PIT Provider） | 555 | 单策略也需要股票池与 ST 剔除（`SelectionSpec.universe` / `exclude` 就靠它），**建议留下** |
 | `backtesting/risk_*.py`（8 个文件） | 1499 | 是回测诊断（回撤/波动/压力测试），不是组合优化，**建议留下** |
 | `scoring/`（ETF/基金评分） | 5154 | 与个股单策略无关，但也不属于 `portfolio_lab`。属于第三个方向，单独决定 |
@@ -445,3 +483,100 @@ ModuleNotFoundError: No module named 'vectorbt'
 | **C2** | `scoring/`（ETF/基金评分，5154 行）怎么办？ | 与个股单策略无关，也不属于 `portfolio_lab`。建议单独开一个决策，不要塞进这次 |
 | **C3** | vectorbt 转正式依赖吗？ | 保持可选，但缺失时的报错要指明 `uv sync --extra backtesting` |
 | **C4** | `StrategyMeta` 什么时候删？ | S2 之后逐个迁移 107 个调用点，全部迁完再删，不设时限 |
+
+---
+
+## 7. 名词与机制说明
+
+写给后来者，也用来把几个反复出现的词钉死口径。
+
+### 7.1 因子归因（factor attribution）
+
+**一句话**：把组合赚的钱拆开，看多少是"暴露在某些共同风格上"赚的，
+多少是"选股真本事"赚的。
+
+```
+组合当日超额收益
+  = Σ(风格暴露 × 风格因子收益)     ← 比如"重仓了小盘股，而当天小盘涨"
+  + Σ(行业暴露 × 行业因子收益)     ← 比如"超配了电子，而当天电子涨"
+  + 特异收益                        ← 剩下的残差，才是真选股能力
+  − 交易成本
+
+Pure Alpha = 特异收益累计 / 总超额累计
+```
+
+**为什么它必须和风险模型一起搬**：要做这个拆分，先得知道每只股票在每个风格上的
+暴露（B 矩阵）和每个风格当天赚了多少（因子收益 f）——这两样正是风险模型的产出。
+`backtesting/attribution.py:24` 和 `holdings_diagnostics.py:36` import 的就是
+`factors.risk_model.model.RiskModel`。没有风险模型，因子归因是空壳。
+
+**为什么单策略先不做**：它回答的是"给投资人解释钱从哪来"（产品化需求），
+以及"这策略是不是只是变相买了小盘股"。后一个问题在研究阶段有更便宜的答法：
+看持仓的市值分布、算策略收益与小盘指数的相关性——不需要整套风险模型。
+
+### 7.2 MVO（Mean-Variance Optimization，均值-方差优化）
+
+**一句话**：马科维茨那套。给定"每只股票的预期收益 μ"和"股票之间的协方差 Σ"，
+解一个二次规划，求让"收益减风险惩罚"最大的权重。
+
+```
+max_w   μᵀw  −  (λ/2)·wᵀΣw        λ 越大越保守
+s.t.    Σw = 1,  w ≥ 0,  ...
+```
+
+`backtesting/optimization.py`（506 行）里有它和两个变体：
+**风险平价**（不看 μ，只让每只股票对组合总风险的贡献相等）、
+**Black-Litterman**（把"市场隐含收益"和"你的观点"按置信度融合出 μ）。
+
+**和"等权买前 30 只"的区别**：等权是"选出来的都一样重"；
+MVO 是"预期收益高、且与其他持仓不相关的，给更多权重"。
+
+**为什么单策略先不做**（两条，都是硬的）：
+
+1. **MVO 对 Σ 的估计误差极度敏感**。n=4000 只股票的协方差矩阵有约 800 万个自由度，
+   历史数据估不准；而优化器会**专门往估计误差最大的方向配重**——它以为那个方向
+   风险低，其实只是估错了。这是数学上的必然，业内叫"误差最大化机器"。
+   要压住它就得上收缩估计 + 因子结构分解 + 特征值调整，也就是**整个风险模型**。
+2. **它把"选股"和"配权"耦合成一件事**，研究阶段想单独看"我的 alpha 对不对"
+   就看不清了——收益变差到底是因子不行还是优化器配歪了，分不出来。
+
+所以业界的顺序也是先把 alpha 做对，再谈优化器。研究阶段用等权是**正解，不是将就**。
+
+### 7.3 `execute_weights`：为什么指标必须从这一个函数出
+
+**它的契约**（`backtesting/strategy_runner.py:64`）：
+
+```python
+execute_weights(
+    weights,           # date × symbol 决策权重（你想持有多少）
+    returns,           # date × symbol 当日收益（close.pct_change()）
+    costs=DEFAULT_COSTS,
+    execution_lag=1,   # 决策后隔几根 bar 才成交
+) -> ExecutionResult(gross_returns, net_returns, cost, turnover,
+                     executed_weights, 成本四分项)
+```
+
+**它只做四件事，但每一件都是"各写各的就会错"的地方**：
+
+| 步骤 | 代码 | 各写各的会怎样 |
+|---|---|---|
+| ① 决策延迟 | `executed = w.shift(execution_lag)` | 有人 shift 1 有人 shift 0；后者是当天决策当天成交，等于偷看未来 |
+| ② 持仓吃收益 | `(executed.shift(1) * r).sum(axis=1)` | 这里**再 shift 一次**：t 日建的仓只能吃 t+1 的收益。少 shift 一次，夏普凭空变高 |
+| ③ 换手率 | `executed.diff().abs().sum(axis=1)` | **历史上真出过事**：`unified_bt` 除以 2、`run_strategy_backtest` 不除 2，同一笔交易成本差 **2 倍**（ADR-0005 §背景 2，有量化验证） |
+| ④ 扣费 | `apply_costs_detailed(...)` | 佣金/印花税/滑点/冲击成本各家公式不同，数字不可比 |
+
+**为什么"必须一律走它"**：这四步里任何一步口径不同，两条策略的夏普就没法比。
+而策略研究平台的核心产出恰恰就是**比较**——A 因子组合比 B 好多少、
+参数 60 比参数 20 好多少。口径不统一，比较就是假的。
+
+**"建仓层可以不同，执行层必须相同"**：
+选股规则、配权方式、调仓频率、止损覆盖层，这些是策略的**本质差异**，
+本来就该各写各的（ADR-0005 称之为"合法差异化"）。
+但"权重表 → 收益/成本/换手/指标"这一段是**纯数学**，没有任何策略特色可言，
+两份实现只会给出两个不同的答案，而其中至少一个是错的。
+
+这也是 §2.4 把接口切成 `build_alpha → build_weights → execute` 三段的原因：
+前两段允许百花齐放，第三段只有一个实现。
+
+**ADR-0005 已经做到大半**（`ml` 的两个引擎、`unified_bt` 都已改为委托）。
+本期要补的是 `strategy_compose` 那条借道事件驱动引擎、把换手率写死 `0.0` 的路（§4.2）。
