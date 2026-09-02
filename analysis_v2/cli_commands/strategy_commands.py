@@ -535,11 +535,9 @@ def _parse_grid(raw: str | None) -> dict[str, tuple]:
 
 def _cmd_eval(args):
     """一组参数 → 一行结果（ADR-0014 §S3）。"""
-    from analysis_v2.api.strategy_eval import sweep
+    from analysis_v2.api import sweep
     from analysis_v2.core.config import TEMP_EVALUATION_DIR
-    from analysis_v2.strategies.context import StrategyContext
-    from analysis_v2.strategies.registry import ALL_STRATEGIES
-    from analysis_v2.strategies.spec import from_meta
+    from analysis_v2.strategies import ALL_STRATEGIES, StrategyContext, from_meta
 
     name = args.alpha
     if name not in ALL_STRATEGIES:
@@ -565,7 +563,11 @@ def _cmd_eval(args):
     if args.output:
         TEMP_EVALUATION_DIR.mkdir(parents=True, exist_ok=True)
         stem = TEMP_EVALUATION_DIR / args.output
-        table.to_parquet(stem.with_suffix(".parquet"))
+        # 用 CSV 不用 parquet：扫描结果是实验性输出，没有登记表 schema，
+        # 直接 to_parquet 会绕开 StoreManager 的 schema 校验 + quality_gate
+        # （tests/test_architecture.py::test_no_new_write_parquet_bypass）。
+        # 一行一个参数组合，量小且需要人读，CSV 更合适。
+        table.to_csv(stem.with_suffix(".csv"), index=False)
         # spec 快照落盘：任何一行结果都能追回是哪组参数跑出来的
         stem.with_suffix(".spec.json").write_text(
             json.dumps(
@@ -579,7 +581,7 @@ def _cmd_eval(args):
             ),
             encoding="utf-8",
         )
-        out("Saved: " + str(stem.with_suffix(".parquet")))
+        out("Saved: " + str(stem.with_suffix(".csv")))
     return 0
 
 

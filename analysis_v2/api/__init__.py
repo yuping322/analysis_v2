@@ -1677,7 +1677,13 @@ from analysis_v2.api.industry_signal import (
     generate_industry_signals,
 )
 
+# ── ADR-0014 §S3：一组参数 → 一行结果，本项目对外的唯一出口形态 ──
+from analysis_v2.api.strategy_eval import RESULT_COLUMNS, eval_strategy, sweep
+
 __all__ = [
+    "RESULT_COLUMNS",
+    "eval_strategy",
+    "sweep",
     # ── 统一入口 ──
     "do",
     # ── 数据加载 ──

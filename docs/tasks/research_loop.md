@@ -177,7 +177,8 @@ schema 见 [`docs/reference/factor_file_contract.md`](../reference/factor_file_c
 ```bash
 analysis-v2 strategy add --name <名>                   # 生成策略模板并注册
 analysis-v2 backtest run --strategy <名> --start <起> --end <止>
-analysis-v2 backtest optimize                          # 组合优化
+analysis-v2 strategy eval --alpha <名> --start <起> --end <止> \
+    --params 'selection.top_k=10,20,30'                # 一组参数 → 一行结果；扫描即多行
 analysis-v2 backtest analyze                           # 组合分析
 analysis-v2 backtest risk                              # 凯利公式仓位
 analysis-v2 backtest report                            # Markdown 报告

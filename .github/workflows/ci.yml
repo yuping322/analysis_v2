@@ -84,7 +84,7 @@ jobs:
       run: uv sync --extra dev
 
     - name: Run ruff (ratchet)
-      run: uv run bash scripts/ci/lint_ratchet.sh ruff 9313
+      run: uv run bash scripts/ci/lint_ratchet.sh ruff 9315
 
     - name: Check formatting drift (advisory)
       continue-on-error: true

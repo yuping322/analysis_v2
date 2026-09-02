@@ -6,6 +6,8 @@ from analysis_v2.strategies.adapters import (
     CombinedStrategyAdapter,
 )
 from analysis_v2.strategies.base import BaseStrategy
+from analysis_v2.strategies.build import build_alpha, build_weights, execute, run
+from analysis_v2.strategies.context import StrategyContext
 from analysis_v2.strategies.config import DEFAULT_V4_CONFIG, StrategyMeta, V4Config
 from analysis_v2.strategies.profiles import (
     FactorProfile,
@@ -13,6 +15,14 @@ from analysis_v2.strategies.profiles import (
     profile_to_strategy,
 )
 from analysis_v2.strategies.protocol import Strategy, WeightedCompositeStrategy
+from analysis_v2.strategies.spec import (
+    AlphaSpec,
+    ModelSpec,
+    RunSpec,
+    SelectionSpec,
+    StrategySpec,
+    from_meta,
+)
 from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
     StrategyRegistry,
@@ -77,6 +87,17 @@ def __getattr__(name):
 
 
 __all__ = [
+    "AlphaSpec",
+    "ModelSpec",
+    "RunSpec",
+    "SelectionSpec",
+    "StrategyContext",
+    "StrategySpec",
+    "build_alpha",
+    "build_weights",
+    "execute",
+    "from_meta",
+    "run",
     "ALL_STRATEGIES",
     "BT_PERIODS",
     "DEFAULT_V4_CONFIG",
